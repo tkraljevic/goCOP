@@ -146,6 +146,12 @@ func startNode(t *testing.T, ctx context.Context, id string) *node {
 // drugi nazove, oba vide isti kod i oba potvrde
 func pair(t *testing.T, ctx context.Context, a, b *node) {
 	t.Helper()
+	pairIshod(t, ctx, a, b)
+}
+
+// pairIshod je pair koji vraća ishod uparivanja na A i na B
+func pairIshod(t *testing.T, ctx context.Context, a, b *node) (outA, outB peers.PairOutcome) {
+	t.Helper()
 	if err := a.svc.StartListening(); err != nil {
 		t.Fatal(err)
 	}
@@ -173,6 +179,7 @@ func pair(t *testing.T, ctx context.Context, a, b *node) {
 		t.Fatalf("potvrda na A: %+v err=%v", ra.out, ra.err)
 	}
 	t.Logf("uparivanje: A → %q | B → %q", ra.out.Message, outB.Message)
+	return ra.out, outB
 }
 
 // founder osniva mrežu na čvoru — prvi korak prije ikakve razmjene

@@ -6796,6 +6796,10 @@ h3.kis-podnaslov { margin:1rem 0 0.4rem; display:flex; align-items:center; gap:0
 .stranica-uparivanje .err { color: var(--md-sys-color-error); }
 .stranica-uparivanje .ok { color: var(--success); }
 .stranica-uparivanje .me { font: var(--md-type-body-small); color: var(--md-sys-color-on-surface-variant); margin: 8px 0 0; padding-top: 12px; border-top: 1px solid var(--md-sys-color-outline-variant); overflow-wrap: anywhere; }
+/* otisak ključa mreže uz naziv: skupine od četiri znaka ostaju zajedno */
+.otisak-mreze { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; white-space: nowrap; }
+.upar-otisak { display: flex; flex-direction: column; align-items: center; gap: 4px; margin-top: 12px; padding: 12px; border: 1px solid var(--md-sys-color-outline-variant); border-radius: var(--shape-medium); color: var(--md-sys-color-on-surface); text-align: center; }
+.upar-otisak b { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 1.5rem; font-weight: 600; letter-spacing: 0.1em; white-space: nowrap; }
 @media (max-width: 599px) {
   .upar-stranica { padding: 0; }
   .upar-kartica { margin-top: 0; min-height: 100vh; border: 0; border-radius: 0; padding: 20px 16px; }

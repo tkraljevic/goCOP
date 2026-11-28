@@ -884,6 +884,10 @@ type PairOutcome struct {
 	// istina kad je ovo računalo samo ušlo u mrežu ni kad je drugo već bilo član
 	Primljen bool   `json:"primljen"`
 	Message  string `json:"message"` // što se dogodilo, ljudskim jezikom
+	// OtisakMreze je otisak ključa mreže ovog računala nakon uparivanja
+	// (OtisakKljucaMreze), za usporedbu s drugim računalom; prazan kad
+	// drugo računalo nakon uparivanja nije član iste mreže (Member)
+	OtisakMreze string `json:"otisak_mreze,omitempty"`
 }
 
 // ConfirmPair je odluka čovjeka o kodu na ekranu. Oba čvora moraju
@@ -974,9 +978,14 @@ func (s *Service) spremiUparenog(ctx context.Context, res *razmjena.PairResult) 
 func (s *Service) primiDobrodoslicu(ctx context.Context, res *razmjena.PairResult, theirs json.RawMessage, given *welcomePack) PairOutcome {
 	out, err := s.acceptWelcome(ctx, theirs, res.Peer.DeviceID, res.PeerKey, given)
 	if err != nil {
-		return PairOutcome{Paired: true, Message: err.Error()}
+		out = PairOutcome{Message: err.Error()}
 	}
 	out.Paired = true
+	// otisak ima smisla usporediti samo kad su oba računala u istoj mreži;
+	// uz grešku ili bez članstva ostaje samo poruka
+	if out.Member {
+		out.OtisakMreze = s.NetworkInfo().Otisak()
+	}
 	return out
 }
 

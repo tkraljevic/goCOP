@@ -36,14 +36,14 @@
     </form>
     {{else if .Uvezeno}}
 
-    <div class="alert alert-success">Ovo računalo je primljeno u mrežu <b>{{.Uvezeno.Mreza}}</b>{{if .Uvezeno.Ovlast}}, s ovlašću da i samo prima računala{{end}}.</div>
+    <div class="alert alert-success">Ovo računalo je primljeno u mrežu <b>{{.Uvezeno.Mreza}}</b>{{with .OtisakMreze}} (otisak <span class="mono otisak-mreze">{{.}}</span>){{end}}{{if .Uvezeno.Ovlast}}, s ovlašću da i samo prima računala{{end}}.{{if .OtisakMreze}} Provjerite da računalo koje ga je primilo pokazuje isti otisak. Ako se razlikuje, ne upisujte ništa na ovo računalo i javite administratoru.{{end}}</div>
     <p class="upar-uvod">Sinkronizacija je krenula{{with .Uvezeno.Cvorovi}} s {{range $i, $c := .}}{{if $i}}, {{end}}<b>{{$c}}</b>{{end}}{{else}}, ali potvrda nije navela nijedan čvor s adresom. Kad se prijavite, upišite adresu ureda u Administraciji › Ovo računalo i mreža, pod Domenski čvorovi{{end}}.
     Djelatnici, registri i podaci stižu od tamo; kad stignu, ova stranica sama vodi na prijavu, a prijavljujete se svojim računom.</p>
     <script>setTimeout(function () { location.href = '/postavljanje{{if .Kod}}?kod={{.Kod}}{{end}}'; }, 15000);</script>
 
     {{else if .UMrezi}}
 
-    <p class="upar-uvod">Ovo računalo je u mreži <b>{{.UMrezi}}</b>. Čeka se da sinkronizacijom stignu djelatnici; kad stignu, ova stranica sama vodi na prijavu, a prijavljujete se svojim računom.</p>
+    <p class="upar-uvod">Ovo računalo je u mreži <b>{{.UMrezi}}</b>{{with .OtisakMreze}}, otisak mreže <span class="mono otisak-mreze">{{.}}</span>{{end}}. Čeka se da sinkronizacijom stignu djelatnici; kad stignu, ova stranica sama vodi na prijavu, a prijavljujete se svojim računom.</p>
     <p class="muted">Ako dugo ništa ne stiže, provjerite je li računalo na internetu i radi li čvor od kojeg je primljeno.</p>
     <script>setTimeout(function () { location.reload(); }, 15000);</script>
 

@@ -69,6 +69,7 @@ type PostavljanjeData struct {
 	Mreza, Korisnik, Ime, Email string
 	KodPrimanja                 string // kod zahtjeva na čekanju, za primatelja telefonom
 	UMrezi                      string // mreža u koju je čvor već primljen (djelatnici još stižu)
+	OtisakMreze                 string // otisak ključa te mreže (peers.OtisakKljucaMreze)
 	Uvezeno                     *peers.UvozPotvrde
 }
 
@@ -131,7 +132,7 @@ func (h *PostavljanjeHandler) podaci(r *http.Request, kod string) PostavljanjeDa
 			d.KodPrimanja = kod
 		}
 		if n := h.peers.NetworkInfo(); n != nil {
-			d.UMrezi = n.Name
+			d.UMrezi, d.OtisakMreze = n.Name, n.Otisak()
 		}
 	}
 	return d
@@ -343,7 +344,7 @@ func (h *PostavljanjeHandler) Potvrda(w http.ResponseWriter, r *http.Request) {
 	}
 	log.Printf("Postavljanje: primljeno u mrežu %q na daljinu (potvrda od %s); sinkronizacija s %v", uvoz.Mreza, uvoz.Izdao, uvoz.Cvorovi)
 	go h.peers.SyncAll(context.Background())
-	d.UMrezi = uvoz.Mreza
+	d.UMrezi, d.OtisakMreze = uvoz.Mreza, h.peers.NetworkInfo().Otisak()
 	d.KodPrimanja = ""
 	d.Uvezeno = &uvoz
 	w.Header().Set("Cache-Control", "no-store")

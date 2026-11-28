@@ -230,7 +230,13 @@ type PairPageData struct {
 	PairPort  int
 	InNetwork bool
 	Network   string
-	Peers     []peers.Peer
+	// OtisakMreze je kratki otisak ključa mreže uz naziv: dvije mreže mogu
+	// se zvati isto (peers.OtisakKljucaMreze)
+	OtisakMreze string
+	// MozePrimati je istina kad ovo računalo smije primati članove, pa
+	// računalo koje ulazi pokaže otisak nakon uparivanja
+	MozePrimati bool
+	Peers       []peers.Peer
 	// Kod je kod iz dnevnika s kojim je stranica otvorena bez prijave; ide
 	// uz svaki poziv čarobnjaka
 	Kod string
@@ -252,7 +258,7 @@ func (h *PairHandler) ShowWizard(w http.ResponseWriter, r *http.Request) {
 		data.Kod = kodIz(r)
 	}
 	if n := h.peers.NetworkInfo(); n != nil {
-		data.InNetwork, data.Network = true, n.Name
+		data.InNetwork, data.Network, data.OtisakMreze, data.MozePrimati = true, n.Name, n.Otisak(), n.CanAdmit
 	}
 	if list, err := h.peers.ListPeers(r.Context()); err == nil {
 		for _, p := range list {
@@ -402,7 +408,15 @@ func (h *PairHandler) HandleConfirm(w http.ResponseWriter, r *http.Request) {
 	if outcome.Primljen {
 		zapisiClanstvo(r, o.korisnik, "primio je u mrežu računalo %q uparivanjem", racunalo)
 	}
-	writeJSON(w, map[string]any{"success": true, "paired": outcome.Paired, "member": outcome.Member, "message": outcome.Message})
+	writeJSON(w, odgovorPotvrde(outcome))
+}
+
+// odgovorPotvrde je odgovor na odluku o kodu uparivanja, isti u čarobnjaku
+// i u postavkama. otisak_mreze čita samo čarobnjak (uparivanje.html), da
+// nakon uparivanja pokaže otisak ključa mreže za usporedbu s drugim
+// računalom; postavke ga pokažu u poruci i nakon ponovnog učitavanja.
+func odgovorPotvrde(outcome peers.PairOutcome) map[string]any {
+	return map[string]any{"success": true, "paired": outcome.Paired, "member": outcome.Member, "message": outcome.Message, "otisak_mreze": outcome.OtisakMreze}
 }
 
 func (h *PairHandler) HandleDiscover(w http.ResponseWriter, r *http.Request) {
