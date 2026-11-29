@@ -242,6 +242,27 @@ vezu*, i uz isključenu prijavu. Oni tada vide javnu IP adresu i port
 računala, i ništa drugo. `stun = []` isključuje te upite.
 Bez tih veza osnovni rad ostaje dostupan.
 
+**Pomoćnik preko MCP-a.** Program s modelom (LM Studio, goose, Claude i
+drugi koji znaju MCP) može čitati goCOP u ime jednog korisnika. Spaja se
+na adresu `/mcp` istog web porta, npr. `http://ime-racunala/mcp`, kao MCP
+poslužitelj preko Streamable HTTP-a, a uz svaki upit šalje zaglavlje
+`Authorization: Bearer <ključ>`. Ključ korisnik sam izradi u Profilu
+(„Ključevi za pomoćnika”); vidi se samo jednom, u bazi ostaje samo njegov
+sažetak, a vrijedi samo na računalu na kojem je izrađen (ne putuje
+razmjenom). Ključ daje korisnikove trenutne ovlasti: isključen račun,
+račun s privremenom lozinkom i račun bez važeće dužnosti ne prolaze (401).
+`/mcp` prima samo upite s ovog računala, iz lokalne mreže i preko
+Tailscalea (uz `[web] tailscale_lokalno`); kroz tunel i s javne adrese
+odgovara 403. Najviše 60 upita u minuti po ključu i 300 ukupno, inače
+429. Pomoćnik samo čita, a svaki poziv alata ostaje u zapisu poziva na
+čvoru. U programu s modelom upisuje se otprilike ovo (oblik ovisi o
+programu):
+
+```json
+{"mcpServers": {"goCOP": {"type": "http", "url": "http://ime-racunala/mcp",
+  "headers": {"Authorization": "Bearer gocop_…"}}}}
+```
+
 **Za vatrozid:** pristup ograničiti na računala koja sudjeluju u testu.
 Port 4711 otvarati samo tijekom uparivanja, a 4712 zadržati u lokalnoj mreži.
 UDP 4713 treba samo uz uključen WEB sync. goCOP sam ne mijenja pravila

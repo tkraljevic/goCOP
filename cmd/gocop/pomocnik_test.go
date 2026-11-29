@@ -34,6 +34,9 @@ func TestPokreniPomocnika(t *testing.T) {
 	if p.servis == nil || len(p.servis.SviAlati()) != 2 {
 		t.Fatalf("pomoćnik bez servisa ili alata: %+v", p)
 	}
+	if w := p.Web(); w.MCP == nil || w.Kljucevi == nil {
+		t.Errorf("web bez MCP-a ili ključeva: %+v", w)
+	}
 	if _, err := os.Stat(filepath.Join(dir, "sjemenke.db")); err != nil {
 		t.Errorf("sjemenke.db nije uz bazu: %v", err)
 	}
@@ -48,6 +51,9 @@ func TestPokreniPomocnika(t *testing.T) {
 	}
 	if p := pokreniPomocnika(filepath.Join(blokiran, "gocop.db"), baza, moduli, ustroj, ""); p.servis != nil || p.Zatvori() != nil {
 		t.Error("pomoćnik bez sjemenke.db")
+	} else if w := p.Web(); w.MCP != nil || w.Kljucevi == nil {
+		// bez MCP-a /mcp javlja da pomoćnik nije pokrenut, a ključevi ostaju
+		t.Errorf("web bez sjemenki: %+v", w)
 	}
 
 	// Pomoć se ne čita

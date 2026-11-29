@@ -1,0 +1,184 @@
+package pomocnik
+
+import (
+	"context"
+	"encoding/json"
+	"log"
+	"net/http"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+// MCP poslužitelj (plan „Pomoćnik i MCP”, PR 2): isti sloj alata izlazi
+// kao MCP preko Streamable HTTP-a, da ga može koristiti bilo koji program s
+// modelom. Poslužitelj je bez stanja: za svaki zahtjev slaže se iznova s
+// alatima koje korisnik ključa vidi u tom trenutku, pa ovlasti uvijek
+// vrijede kakve su sada. Svaki poziv alata ide kroz Servis.Pozovi (prava,
+// moduli i zapis poziva s izvorom „mcp”), i poziv alata koji korisnik ne
+// vidi: takav se ne izvodi, a u zapisu ostaje kao odbijen. Sjemenke su i
+// MCP prompts, da ih vanjski program učita kao skill.
+//
+// Tko je korisnik, odlučuje web (osobni ključ, samo lokalna mreža,
+// ograničenje upita) i stavlja ga u kontekst sa SKorisnikom.
+
+// IzvorMCP je izvor poziva u zapisu poziva
+const IzvorMCP = "mcp"
+
+// predmetakLokalne stoji ispred imena administratorove sjemenke u popisu
+// MCP prompts, da se ne sudari s ugrađenom istog imena
+const predmetakLokalne = "lokalno-"
+
+// najviseBajtovaZahtjeva: upit alatu je kratak JSON
+const najviseBajtovaZahtjeva = 1 << 20
+
+// uputaPosluzitelja ide programu s modelom pri spajanju
+const uputaPosluzitelja = "goCOP je program za obranu od poplava. Radiš u ime korisnika čiji je ključ i samo s " +
+	"njegovim pravima; sve samo čitaš. Na početku pozovi whoami. Kako se nešto radi u programu traži alatom " +
+	"search_knowledge ili učitaj prompt kako-raditi-s-gocopom. Podatke uvijek čitaj alatima i navedi izvor."
+
+// Upute su sjemenke koje MCP nudi kao prompts (Znanje)
+type Upute interface {
+	Sjemenke(ctx context.Context) ([]ZapisSjemenke, error)
+}
+
+// MCP je http.Handler za /mcp
+type MCP struct {
+	servis  *Servis
+	upute   Upute
+	izdanje string
+	h       *mcp.StreamableHTTPHandler
+}
+
+type kljucKorisnikaMCP struct{}
+
+type kljucPosluziteljaMCP struct{}
+
+// SKorisnikom stavlja u kontekst korisnika u čije ime MCP radi
+func SKorisnikom(ctx context.Context, k Korisnik) context.Context {
+	return context.WithValue(ctx, kljucKorisnikaMCP{}, k)
+}
+
+// NoviMCP slaže MCP poslužitelj nad servisom i sjemenkama; izdanje je
+// inačica programa
+func NoviMCP(s *Servis, upute Upute, izdanje string) *MCP {
+	m := &MCP{servis: s, upute: upute, izdanje: izdanje}
+	m.h = mcp.NewStreamableHTTPHandler(posluziteljZahtjeva, &mcp.StreamableHTTPOptions{
+		Stateless: true, JSONResponse: true, MaxRequestBodyBytes: najviseBajtovaZahtjeva})
+	return m
+}
+
+// posluziteljZahtjeva je poslužitelj koji je ServeHTTP složio za zahtjev
+func posluziteljZahtjeva(r *http.Request) *mcp.Server {
+	srv, _ := r.Context().Value(kljucPosluziteljaMCP{}).(*mcp.Server)
+	return srv
+}
+
+// ServeHTTP složi poslužitelj za korisnika iz konteksta i preda mu zahtjev
+func (m *MCP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	k, ok := r.Context().Value(kljucKorisnikaMCP{}).(Korisnik)
+	if !ok {
+		http.Error(w, http.StatusText(http.StatusUnauthorized), http.StatusUnauthorized)
+		return
+	}
+	srv, err := m.posluzitelj(r.Context(), k)
+	if err != nil {
+		log.Printf("pomoćnik: MCP za %s nije složen: %v", k.User.Username, err)
+		http.Error(w, "Pomoćnik trenutno ne radi. Pokušajte ponovno za koji trenutak.", http.StatusInternalServerError)
+		return
+	}
+	m.h.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), kljucPosluziteljaMCP{}, srv)))
+}
+
+// posluzitelj su alati koje korisnik sada vidi i sve sjemenke
+func (m *MCP) posluzitelj(ctx context.Context, k Korisnik) (*mcp.Server, error) {
+	alati, err := m.servis.Alati(ctx, k)
+	if err != nil {
+		return nil, err
+	}
+	sjemenke, err := m.upute.Sjemenke(ctx)
+	if err != nil {
+		return nil, err
+	}
+	srv := mcp.NewServer(&mcp.Implementation{Name: "goCOP", Version: m.izdanje},
+		&mcp.ServerOptions{Instructions: uputaPosluzitelja})
+	vidljivi := map[string]bool{}
+	for _, a := range alati {
+		vidljivi[a.Ime] = true
+		srv.AddTool(alatMCP(a), m.izvedba(k, a.Ime))
+	}
+	for _, s := range sjemenke {
+		srv.AddPrompt(promptSjemenke(s), tekstSjemenke(s))
+	}
+	srv.AddReceivingMiddleware(m.skriveniAlati(k, vidljivi))
+	return srv, nil
+}
+
+// alatMCP je alat kako ga vidi program s modelom
+func alatMCP(a Alat) *mcp.Tool {
+	return &mcp.Tool{Name: a.Ime, Description: a.Opis, InputSchema: a.Ulaz,
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: a.SamoCita, IdempotentHint: a.SamoCita}}
+}
+
+// izvedba alata za korisnika
+func (m *MCP) izvedba(k Korisnik, ime string) mcp.ToolHandler {
+	return func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		return m.pozovi(ctx, k, ime, req.Params.Arguments), nil
+	}
+}
+
+// skriveniAlati: poziv alata koji korisnik ne vidi (ili ga nema) ide
+// kroz Pozovi kao i ostali, pa se ne izvodi, a ostaje u zapisu
+func (m *MCP) skriveniAlati(k Korisnik, vidljivi map[string]bool) mcp.Middleware {
+	return func(next mcp.MethodHandler) mcp.MethodHandler {
+		return func(ctx context.Context, metoda string, req mcp.Request) (mcp.Result, error) {
+			if poziv, ok := req.(*mcp.CallToolRequest); ok && !vidljivi[poziv.Params.Name] {
+				return m.pozovi(ctx, k, poziv.Params.Name, poziv.Params.Arguments), nil
+			}
+			return next(ctx, metoda, req)
+		}
+	}
+}
+
+// pozovi izvodi alat kroz servis; greška alata ide modelu kao tekst
+func (m *MCP) pozovi(ctx context.Context, k Korisnik, ime string, ulaz json.RawMessage) *mcp.CallToolResult {
+	if len(ulaz) == 0 || string(ulaz) == "null" {
+		ulaz = json.RawMessage(`{}`)
+	}
+	rez, err := m.servis.Pozovi(ctx, k, ime, ulaz, IzvorMCP)
+	if err != nil {
+		return rezultatAlata(err.Error(), true)
+	}
+	b, err := json.Marshal(rez)
+	if err != nil {
+		return rezultatAlata("odgovor alata nije JSON: "+err.Error(), true)
+	}
+	return rezultatAlata(string(b), false)
+}
+
+// rezultatAlata je odgovor alata kao jedan tekst
+func rezultatAlata(tekst string, greska bool) *mcp.CallToolResult {
+	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: tekst}}, IsError: greska}
+}
+
+// imePrompta: ugrađena sjemenka pod svojim imenom, administratorova s
+// predmetkom
+func imePrompta(s ZapisSjemenke) string {
+	if s.Vrsta == VrstaAdministrator {
+		return predmetakLokalne + s.Ime
+	}
+	return s.Ime
+}
+
+// promptSjemenke je sjemenka u popisu prompts: ime, naslov i kad se koristi
+func promptSjemenke(s ZapisSjemenke) *mcp.Prompt {
+	return &mcp.Prompt{Name: imePrompta(s), Title: s.Naslov, Description: s.Kada}
+}
+
+// tekstSjemenke vraća uputu kao jednu poruku
+func tekstSjemenke(s ZapisSjemenke) mcp.PromptHandler {
+	tekst := "# " + s.Naslov + "\n\nKad se koristi: " + s.Kada + "\n\n" + s.Tekst
+	return func(context.Context, *mcp.GetPromptRequest) (*mcp.GetPromptResult, error) {
+		return &mcp.GetPromptResult{Description: s.Kada,
+			Messages: []*mcp.PromptMessage{{Role: "user", Content: &mcp.TextContent{Text: tekst}}}}, nil
+	}
+}

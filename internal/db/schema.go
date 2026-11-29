@@ -1093,6 +1093,22 @@ func InitSchema(database *sql.DB) error {
 		);`,
 		`CREATE INDEX IF NOT EXISTS idx_pomocnik_pozivi_korisnik ON pomocnik_pozivi(korisnik_id, vrijeme);`,
 
+		// Osobni ključevi pomoćnika (pomocnik/kljucevi.go): ključ kojim
+		// program s modelom ulazi na /mcp u ime korisnika. Pamti se samo
+		// sažetak (SHA-256) ključa, nikad sam ključ. Lokalno, kao lozinke
+		// sesija: ne ide u knjigu ni u razmjenu, ključ vrijedi samo na
+		// čvoru na kojem je izrađen.
+		`CREATE TABLE IF NOT EXISTS pomocnik_kljucevi (
+			id TEXT PRIMARY KEY,
+			korisnik_id TEXT NOT NULL,
+			ime TEXT NOT NULL,
+			sazetak TEXT NOT NULL UNIQUE,
+			izraden DATETIME NOT NULL,
+			zadnja_upotreba DATETIME,
+			opozvan DATETIME
+		);`,
+		`CREATE INDEX IF NOT EXISTS idx_pomocnik_kljucevi_korisnik ON pomocnik_kljucevi(korisnik_id, izraden);`,
+
 		// Primljene promjene prava koje čekaju potvrdu globalnog
 		// administratora (repository/apply_ograda_prava.go): po jedna za
 		// svaku verziju računa ili dužnosti koja nekome daje ili oduzima

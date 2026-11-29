@@ -28,6 +28,7 @@
     {{/* Odluke (15. 11. 2026.), Profil 4: uz privremenu lozinku ostali odjeljci su zaključani i to piše */}}
     {{range list "Prijava izvana" "E-pošta tvrtke" "Sandučić" "Potpisi" "Moja dežurstva i sati" "Moje prijave" "Ovo računalo i ured"}}<span class="profil-zakljucano" aria-disabled="true">{{icon "lock"}}<span>{{.}}<small>otvara se nakon promjene lozinke</small></span></span>
     {{end}}
+    {{if .Pomocnik}}<span class="profil-zakljucano" aria-disabled="true">{{icon "lock"}}<span>Ključevi za pomoćnika<small>otvara se nakon promjene lozinke</small></span></span>{{end}}
     {{else}}
     {{with .PrijavaIzvana}}<a href="#prijava-izvana">{{icon "shield"}}<span>Prijava izvana{{if not .TudjimOcima}}<small>PIN {{if .Ukljuceno}}uključen{{else}}isključen{{end}} · {{if .RezervniOd}}{{.Rezervnih}} od 10 kodova{{else}}bez rezervnih kodova{{end}}</small>{{end}}</span></a>{{end}}
     <a href="#posta">{{icon "mail"}}<span>E-pošta tvrtke<small>{{with .DomenaPoste}}samo uz adresu @{{.}}{{else}}{{if .PostaRacun}}povezano{{else}}nije povezano{{end}}{{end}}</small></span></a>
@@ -36,6 +37,7 @@
     <a href="#dezurstva">{{icon "users"}}<span>Moja dežurstva i sati{{with .StanjeDezurstava}}<small>{{.}}</small>{{end}}</span></a>
     <a href="#moje-prijave">{{icon "bug"}}<span>Moje prijave{{with .StanjePrijava}}<small>{{.}}</small>{{end}}</span></a>
     <a href="#racunalo">{{icon "radio-tower"}}<span>Ovo računalo i ured{{with .PrijavaIzvana}}{{with .Cvor}}<small>{{.}}</small>{{end}}{{end}}</span></a>
+    {{with .Pomocnik}}<a href="#pomocnik">{{icon "key-round"}}<span>Ključevi za pomoćnika{{if not .TudjimOcima}}<small>{{.Stanje}}</small>{{end}}</span></a>{{end}}
     {{end}}
   </nav>
   <div class="profil-sadrzaj">
@@ -409,6 +411,63 @@
         {{if .VidiAdministraciju}}<li><a href="/sinkronizacija">{{icon "refresh-cw"}}<span><strong>Stanje razmjene</strong><small>s kim se ovo računalo razmjenjuje i ručna razmjena</small></span>{{icon "chevron-right"}}</a></li>{{end}}
       </ul>
     </section>
+
+    {{with .Pomocnik}}
+    {{/* Ključevi za pomoćnika po crtežu (22, odjeljci 8 i 8a): ključ je
+         lokalan za čvor, u bazi je samo sažetak, a novi se pokaže jednom */}}
+    <section class="detail-section profil-kartica profil-odjeljak" id="pomocnik">
+      <h2>Ključevi za pomoćnika</h2>
+      <p class="page-desc">Ključ dopušta programu s modelom (npr. LM Studio ili Claude) da čita goCOP u vaše ime i samo s vašim pravima. Pomoćnik ništa ne sprema. Ključ vrijedi samo na ovom računalu i samo iz lokalne mreže; opozvan ključ odmah prestaje raditi.</p>
+      {{if .TudjimOcima}}
+      <p class="page-desc">Dok gledate tuđim očima, ključevi te osobe ne vide se i ne mijenjaju. Vratite se svojim očima.</p>
+      {{else}}
+      {{with .Novi}}
+      <div class="alert alert-success d-block" id="novi-kljuc-okvir">
+        <strong>{{icon "key-round"}} Vaš novi ključ „{{.Ime}}”</strong>
+        <div class="mono" id="novi-kljuc" style="font-size:1.1rem; font-weight:700; letter-spacing:0.02em; margin:0.5rem 0; user-select:all; overflow-wrap:anywhere;">{{.Kljuc}}</div>
+        Kopirajte ga sada i upišite u program s modelom. Prikazuje se samo sada; goCOP pamti samo njegov sažetak. Ključ radi samo na ovom računalu i iz lokalne mreže, s vašim pravima. Ako ga izgubite, opozovite ga i izradite novi.
+        <div class="profil-gumbi mt-2"><button type="button" class="btn btn-primary btn-sm" id="kopiraj-kljuc">Kopiraj ključ</button></div>
+      </div>
+      {{/* adresa je /profile/kljucevi-pomocnika (odgovor na POST): osvježavanje
+           bi napravilo novi ključ, a obrasci s ove stranice vraćali bi se na nju */}}
+      <script>
+        try { history.replaceState(null, '', '/profile#pomocnik'); } catch (e) {}
+        document.getElementById('kopiraj-kljuc').addEventListener('click', function () {
+          var el = document.getElementById('novi-kljuc');
+          var gotovo = function () { if (window.showToast) window.showToast('Ključ je kopiran.'); };
+          if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(el.textContent.trim()).then(gotovo); return; }
+          var r = document.createRange(); r.selectNodeContents(el);
+          var s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+          try { if (document.execCommand('copy')) gotovo(); } catch (e) {}
+        });
+      </script>
+      {{end}}
+      {{if .Greska}}<div class="alert alert-error">{{.Greska}}</div>{{end}}
+      {{if .Kljucevi}}
+      <ul class="profil-redci">
+        {{range .Kljucevi}}
+        <li class="profil-redak">{{icon "key-round"}}<span><strong>{{.Ime}}</strong><small>izrađen {{.Izraden}} · {{.Upotreba}}</small></span>
+          <form method="POST" action="/profile/kljucevi-pomocnika/{{.ID}}/opozovi" class="m-0" onsubmit="return confirm('Opozvati ključ „{{.Ime}}”? Program koji ga koristi odmah prestaje čitati goCOP.')">
+            <button type="submit" class="btn btn-sm btn-link">Opozovi</button>
+          </form>
+        </li>
+        {{end}}
+      </ul>
+      {{end}}
+      <h3 class="obrazac-podnaslov">Novi ključ</h3>
+      <form method="POST" action="/profile/kljucevi-pomocnika" class="form-page" autocomplete="off">
+        <div class="form-group">
+          <label class="form-label" for="ime-kljuca">Ime ključa *</label>
+          <input type="text" class="form-control" id="ime-kljuca" name="ime" required maxlength="60" aria-describedby="ime-kljuca-pomoc">
+          <div class="form-help" id="ime-kljuca-pomoc">Po imenu znate gdje se ključ koristi, npr. „LM Studio na laptopu”. Ključ se prikaže samo jednom, odmah nakon izrade.</div>
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">Izradi ključ</button>
+        </div>
+      </form>
+      {{end}}
+    </section>
+    {{end}}
     {{end}}
   </div>
 </div>
