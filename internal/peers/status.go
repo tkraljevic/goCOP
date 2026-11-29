@@ -361,8 +361,6 @@ type Status struct {
 	Alerts        []string     `json:"alerts"`
 	GeneratedAt   time.Time    `json:"generated_at"`
 	LanDiscovered []Discovered `json:"lan,omitempty"`
-	// Karta je karta bez interneta ovog računala, za usporedbu s drugima
-	Karta *razmjena.ZnanjeKarte `json:"karta,omitempty"`
 }
 
 // Status slaže nadzornu ploču: tko je na mreži, koliko ih odgovara, tko
@@ -373,7 +371,6 @@ func (s *Service) Status(ctx context.Context, lan bool) (*Status, error) {
 	st := &Status{NodeID: s.node.ID, NodeName: s.node.Name, Network: s.NetworkInfo(),
 		IntervalSec: int(every.Seconds()), AutoSync: s.autoSync(), GeneratedAt: now}
 	st.Program, st.Gradnja = s.Program()
-	st.Karta = s.znanjeKarte()
 
 	if counts, err := s.rec.Count(ctx); err == nil {
 		for _, n := range counts {

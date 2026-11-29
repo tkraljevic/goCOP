@@ -20,6 +20,7 @@ import (
 	"gocop/internal/peers"
 	"gocop/internal/repository"
 	"gocop/internal/service"
+	"gocop/internal/vektorskakarta"
 )
 
 // probnaPMTiles je najmanja vektorska karta koju program prima
@@ -105,7 +106,7 @@ func TestKartaBezInterneta(t *testing.T) {
 	if k == nil || k.Naziv != "Baranja" || !kartaOvdje(k) || !imaVektorskuKartu() {
 		t.Fatalf("zadana karta: %+v", k)
 	}
-	if s := akti.KartaBezInterneta(context.Background()); s == nil || s.Otisak != k.Otisak || s.Dio != peers.VelicinaDijelaKarte || len(s.Dijelovi) != 1 {
+	if s := akti.KartaBezInterneta(context.Background()); s == nil || s.Otisak != k.Otisak || s.Dio != vektorskakarta.VelicinaDijelaKarte || len(s.Dijelovi) != 1 {
 		t.Fatalf("spremljen opis karte: %+v", s)
 	}
 	zapisKarte := func() string {
@@ -138,7 +139,7 @@ func TestKartaBezInterneta(t *testing.T) {
 	if !strings.Contains(w.Header().Get("Content-Disposition"), "gocop-karta-baranja.cop") || !bytes.HasPrefix(paket, []byte("PK")) {
 		t.Fatalf("paket karte: %v", w.Header())
 	}
-	if err := os.Remove(peers.PutKarte(mapaKarataCvora(), k.Otisak)); err != nil {
+	if err := os.Remove(vektorskakarta.PutKarte(mapaKarataCvora(), k.Otisak)); err != nil {
 		t.Fatal(err)
 	}
 	if kartaOvdje(k) || adresaVektorskeKarte(k) != "" {
@@ -206,7 +207,7 @@ func TestKartaBezInterneta(t *testing.T) {
 	if models.PostavkeKartePrograma().Vektorska != nil || akti.KartaBezInterneta(context.Background()) != nil {
 		t.Error("karta nije maknuta")
 	}
-	if _, err := os.Stat(peers.PutKarte(mapaKarataCvora(), k.Otisak)); !os.IsNotExist(err) {
+	if _, err := os.Stat(vektorskakarta.PutKarte(mapaKarataCvora(), k.Otisak)); !os.IsNotExist(err) {
 		t.Errorf("datoteka karte ostala: %v", err)
 	}
 	w = httptest.NewRecorder()

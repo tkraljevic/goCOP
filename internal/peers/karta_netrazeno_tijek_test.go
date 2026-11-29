@@ -6,8 +6,8 @@ package peers_test
 // redak „karta: …”. Zaključano prije nego što karta izađe iz peers (N04,
 // PR 1); poruke su bajt po bajt kao u karta_tijek_test.go. Očekivanja se
 // do kraja N04 ne mijenjaju. Priprema se mijenja: test koristi unutarnje
-// pomoćnike paketa i PostaviKarte, pa u N04 prelazi u peers_test, a karta
-// se prijavljuje kroz vektorskakarta.
+// pomoćnike paketa i prijavu karte, pa je u N04 prešao u peers_test, a karta
+// se prijavljuje kroz vektorskakarta (postaviKarte).
 
 import (
 	"context"
@@ -16,8 +16,8 @@ import (
 	"sync"
 	"testing"
 
-	"gocop/internal/peers"
 	"gocop/internal/sadrzaj"
+	"gocop/internal/vektorskakarta"
 )
 
 // dnevnikRazgovora skuplja retke dnevnika o sadržaju i dijelovima karte
@@ -71,7 +71,7 @@ func dnevnikTijeka(t *testing.T) *dnevnikRazgovora {
 }
 
 // PDF koji čvor traži stigne kao dio karte, a čvor ima prijavljenu kartu,
-// kao goCOP (main.go uvijek zove PostaviKarte). Dio se ne upiše ni kad
+// kao goCOP (main.go je uvijek prijavi). Dio se ne upiše ni kad
 // korak karte u razgovoru ne radi, ni kad radi:
 //   - druga strana nema oznaku (oznake se ne slažu);
 //   - druga strana ima oznaku, ali kod čvora traje obrana, a veza nije
@@ -88,13 +88,13 @@ func TestTijekDioKarteSOtiskomPDFa(t *testing.T) {
 	d := dnevnikTijeka(t)
 	var sp *sadrzaj.Spremiste
 	kaoDio := salje(kindSadrzaj, sadrzajMsg{Stavke: []stavkaSadrzaja{
-		{Otisak: otisakTudji, Vrsta: peers.VrstaDijelaKarte, Bajtova: len(pdfTudji), Podaci: []byte(pdfTudji)},
+		{Otisak: otisakTudji, Vrsta: vektorskakarta.VrstaDijela, Bajtova: len(pdfTudji), Podaci: []byte(pdfTudji)},
 	}})
 	// prijavi: karta kojoj nedostaju svi dijelovi, uz obranu ili bez nje
 	prijavi := func(obrana bool) func() {
 		return func() {
 			sp = sSadrzajem(t, s)
-			s.PostaviKarte(t.TempDir(), o.citaj, func(context.Context) bool { return obrana })
+			postaviKarte(t, s, t.TempDir(), o.citaj, func(context.Context) bool { return obrana })
 			d.uzmi()
 		}
 	}

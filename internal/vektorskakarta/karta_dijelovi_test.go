@@ -1,4 +1,4 @@
-package peers
+package vektorskakarta
 
 // Prijenos karte u dijelovima na jednom računalu, bez mreže: stanje s
 // diska, koje dijelove računalo traži, što daje drugima, upis primljenog,
@@ -21,6 +21,8 @@ import (
 
 	"gocop/internal/models"
 )
+
+var ctxRub = context.Background()
 
 // probniBajtoviKarte su karta od n bajtova: zaglavlje probne karte i
 // pseudoslučajne pločice (sjeme), da se dijelovi razlikuju
@@ -756,24 +758,25 @@ func TestDijeloviKarteGreskeDiska(t *testing.T) {
 }
 
 // Stanje za stranicu: bez prijenosa prazno, a obranu javlja samo dok karta
-// stiže
+// stiže. Prijenos drži goCOP (main.go) i daje ga webu; bez njega (nil) je
+// stanje prazno, kao prije kad ga je držao Service.
 func TestStanjeKarteServisa(t *testing.T) {
-	s := rubniCvor(t, "laptop-baranja")
-	if st := s.StanjeKarte(ctxRub); st != (StanjeKarte{}) {
+	var bez *Prijenos
+	if st := bez.Stanje(ctxRub); st != (Stanje{}) {
 		t.Errorf("bez prijenosa: %+v", st)
 	}
 	k, _, izvor := kartaUDijelovima(t, 1000, 128, 12)
 	obrana := true
 	o := &opisKarte{}
 	o.postavi(&k)
-	s.PostaviKarte(t.TempDir(), o.citaj, func(context.Context) bool { return obrana })
-	smiri(s.karte.Load().d.Load())
-	if st := s.StanjeKarte(ctxRub); !st.Prenosi || !st.UObrani || st.Slozena {
+	p := Novi(t.TempDir(), o.citaj, func(context.Context) bool { return obrana })
+	p.Cekaj()
+	if st := p.Stanje(ctxRub); !st.Prenosi || !st.UObrani || st.Slozena {
 		t.Errorf("u obrani: %+v", st)
 	}
-	s.PostaviKarte(izvor, o.citaj, nil)
-	smiri(s.karte.Load().d.Load())
-	if st := s.StanjeKarte(ctxRub); !st.Slozena || st.UObrani {
+	p.Postavi(izvor, o.citaj, nil)
+	p.Cekaj()
+	if st := p.Stanje(ctxRub); !st.Slozena || st.UObrani {
 		t.Errorf("složena: %+v", st)
 	}
 	if MapaKarata(filepath.Join("a", "gocop.db")) != filepath.Join("a", "karte") {

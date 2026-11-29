@@ -87,7 +87,7 @@ var pravilaRuta = map[string]pravilo{
 	"POST /administracija/zig":                    {tijelo: 3 << 20},                                        // žig do models.ZigMaxBytes
 	"POST /organizacija/sektori/{id}/zig":         {tijelo: 3 << 20},                                        // žig do models.ZigMaxBytes
 	"POST /administracija/karte/ikona":            {tijelo: 64 << 10},                                       // SVG ikona do models.NajvecaIkonaSVG
-	"POST /administracija/karte/vektorska":        {dugo: true, tijelo: 2<<30 + 2<<20},                      // karta do peers.NajvecaKarta, paket uz 1 MiB
+	"POST /administracija/karte/vektorska":        {dugo: true, tijelo: 2<<30 + 2<<20},                      // karta do vektorskakarta.NajvecaKarta, paket uz 1 MiB
 	"GET /administracija/karte/vektorska.cop":     {dugo: true},                                             // paket karte, stotine MB
 	"GET /karta/vektor/{ime}":                     {dugo: true},                                             // karta po dijelovima (Range)
 	"POST /profile/potpis-slika":                  {tijelo: 2 << 20},                                        // potpis do 1 MiB

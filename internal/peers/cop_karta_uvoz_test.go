@@ -21,15 +21,16 @@ import (
 	"gocop/internal/models"
 	"gocop/internal/peers"
 	"gocop/internal/sadrzaj"
+	"gocop/internal/vektorskakarta"
 )
 
 // KartaManifest je opis paketa karte
-type KartaManifest = peers.KartaManifest
+type KartaManifest = vektorskakarta.KartaManifest
 
 // spremiMaluKartu spremi najmanju probnu kartu u mapu
 func spremiMaluKartu(t *testing.T, mapa string) models.VektorskaKarta {
 	t.Helper()
-	k, err := peers.SpremiKartu(bytes.NewReader(probnaKarta(1)), mapa, " Baranja ", "OpenStreetMap (proba)")
+	k, err := vektorskakarta.SpremiKartu(bytes.NewReader(probnaKarta(1)), mapa, " Baranja ", "OpenStreetMap (proba)")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,12 +97,12 @@ func zipCopa(t *testing.T, dat ...datotekaCopa) []byte {
 // izveziKartu piše paket karte čvora s u datoteku
 func izveziKartu(t *testing.T, s *peers.Service, k models.VektorskaKarta, mapa string) string {
 	t.Helper()
-	put := filepath.Join(t.TempDir(), peers.ImePaketaKarte(k))
+	put := filepath.Join(t.TempDir(), vektorskakarta.ImePaketaKarte(k))
 	f, err := os.Create(put)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := peers.IzveziKartu(s.Node(), k, peers.PutKarte(mapa, k.Otisak), f); err != nil {
+	if _, err := vektorskakarta.IzveziKartu(s.Node(), k, vektorskakarta.PutKarte(mapa, k.Otisak), f); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.Close(); err != nil {
@@ -117,20 +118,20 @@ func TestPaketKarteIzmedjuCvorovaMreze(t *testing.T) {
 	put := izveziKartu(t, a, k, mapaA)
 
 	// primatelj iz mreže učita kartu s istim otiskom
-	dobio, err := peers.UveziKartu(ctxRub, b, put, mapaB)
+	dobio, err := vektorskakarta.UveziKartu(ctxRub, b, put, mapaB)
 	if err != nil || !reflect.DeepEqual(dobio, k) {
 		t.Fatalf("uvoz: %+v %v", dobio, err)
 	}
-	if _, err := os.Stat(peers.PutKarte(mapaB, k.Otisak)); err != nil {
+	if _, err := os.Stat(vektorskakarta.PutKarte(mapaB, k.Otisak)); err != nil {
 		t.Error("karta nije spremljena")
 	}
 	// izdavač učita i svoj paket
-	if _, err := peers.UveziKartu(ctxRub, a, put, filepath.Join(t.TempDir(), "opet")); err != nil {
+	if _, err := vektorskakarta.UveziKartu(ctxRub, a, put, filepath.Join(t.TempDir(), "opet")); err != nil {
 		t.Errorf("vlastiti paket: %v", err)
 	}
 	// čvor izvan mreže ne može provjeriti izdavača
 	stranac := rubniCvor(t, "stranac")
-	if _, err := peers.UveziKartu(ctxRub, stranac, put, t.TempDir()); err == nil || !strings.Contains(err.Error(), "nije u mreži") {
+	if _, err := vektorskakarta.UveziKartu(ctxRub, stranac, put, t.TempDir()); err == nil || !strings.Contains(err.Error(), "nije u mreži") {
 		t.Errorf("čvor bez mreže: %v", err)
 	}
 	// paket karte nije paket podataka
@@ -141,13 +142,13 @@ func TestPaketKarteIzmedjuCvorovaMreze(t *testing.T) {
 	if err := peers.ProcitajCop(paket); err == nil || !strings.Contains(err.Error(), "Administraciji › Karte") {
 		t.Errorf("paket karte u Održavanju baze: %v", err)
 	}
-	if _, err := peers.IzveziKartu(a.Node(), k, filepath.Join(t.TempDir(), "nema.pmtiles"), &bytes.Buffer{}); err == nil {
+	if _, err := vektorskakarta.IzveziKartu(a.Node(), k, filepath.Join(t.TempDir(), "nema.pmtiles"), &bytes.Buffer{}); err == nil {
 		t.Error("izvoz karte koje nema")
 	}
 }
 
 // prepakirajKartu mijenja paket karte: manifest i kartu po želji
-func prepakirajKartu(t *testing.T, put string, manifest func(*peers.KartaManifest), karta []byte) string {
+func prepakirajKartu(t *testing.T, put string, manifest func(*vektorskakarta.KartaManifest), karta []byte) string {
 	t.Helper()
 	m, k := procitajPaketKarte(t, put)
 	if manifest != nil {
@@ -173,7 +174,7 @@ func TestPaketKarteOdbija(t *testing.T) {
 
 	nepostojeci := filepath.Join(t.TempDir(), "nema.cop")
 	bezKarte := filepath.Join(t.TempDir(), "bez-karte.cop")
-	mb, _ := json.Marshal(peers.KartaManifest{Inacica: 1, Vrsta: peers.VrstaPaketaKarte}) // samo tekst
+	mb, _ := json.Marshal(vektorskakarta.KartaManifest{Inacica: 1, Vrsta: vektorskakarta.VrstaPaketaKarte}) // samo tekst
 	if err := os.WriteFile(bezKarte, zipCopa(t, datotekaCopa{ime: "manifest.json", b: mb}), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -186,15 +187,15 @@ func TestPaketKarteOdbija(t *testing.T) {
 		"bez karte":         {bezKarte, "nema karte"},
 		"bez opisa":         {bezOpisa, "nema opisa karte"},
 		"izmijenjena karta": {prepakirajKartu(t, put, nil, druga), "ne odgovara otisku"},
-		"izmijenjen naziv":  {prepakirajKartu(t, put, func(m *peers.KartaManifest) { m.Karta.Naziv = "Podmetnuta" }, nil), "potpis ne odgovara"},
-		"bez potpisa":       {prepakirajKartu(t, put, func(m *peers.KartaManifest) { m.Potpis = nil }, nil), "nije potpisan"},
-		"pokvaren ključ":    {prepakirajKartu(t, put, func(m *peers.KartaManifest) { m.Potpis.Kljuc = "x" }, nil), "ključ izdavača"},
-		"noviji program":    {prepakirajKartu(t, put, func(m *peers.KartaManifest) { m.Inacica = 9 }, nil), "noviji program"},
-		"paket podataka":    {prepakirajKartu(t, put, func(m *peers.KartaManifest) { m.Vrsta = "" }, nil), "nije paket karte"},
-		"tuđe ime":          {prepakirajKartu(t, put, func(m *peers.KartaManifest) { m.Izdao = "nepoznati-cvor" }, nil), "potpis ne odgovara"},
+		"izmijenjen naziv":  {prepakirajKartu(t, put, func(m *vektorskakarta.KartaManifest) { m.Karta.Naziv = "Podmetnuta" }, nil), "potpis ne odgovara"},
+		"bez potpisa":       {prepakirajKartu(t, put, func(m *vektorskakarta.KartaManifest) { m.Potpis = nil }, nil), "nije potpisan"},
+		"pokvaren ključ":    {prepakirajKartu(t, put, func(m *vektorskakarta.KartaManifest) { m.Potpis.Kljuc = "x" }, nil), "ključ izdavača"},
+		"noviji program":    {prepakirajKartu(t, put, func(m *vektorskakarta.KartaManifest) { m.Inacica = 9 }, nil), "noviji program"},
+		"paket podataka":    {prepakirajKartu(t, put, func(m *vektorskakarta.KartaManifest) { m.Vrsta = "" }, nil), "nije paket karte"},
+		"tuđe ime":          {prepakirajKartu(t, put, func(m *vektorskakarta.KartaManifest) { m.Izdao = "nepoznati-cvor" }, nil), "potpis ne odgovara"},
 	} {
 		mapaB := t.TempDir()
-		if _, err := peers.UveziKartu(ctxRub, b, c.put, mapaB); err == nil || !strings.Contains(err.Error(), c.zeli) {
+		if _, err := vektorskakarta.UveziKartu(ctxRub, b, c.put, mapaB); err == nil || !strings.Contains(err.Error(), c.zeli) {
 			t.Errorf("%s: %v, želi %q", opis, err, c.zeli)
 		}
 		if f, err := os.ReadDir(mapaB); err != nil || len(f) != 0 {
@@ -237,7 +238,7 @@ func TestPaketKarteRubovi(t *testing.T) {
 	stranac := rubniCvor(t, "stranac")
 	strMapa := filepath.Join(t.TempDir(), "s")
 	sk := spremiMaluKartu(t, strMapa)
-	if _, err := peers.UveziKartu(ctxRub, b, izveziKartu(t, stranac, sk, strMapa), t.TempDir()); err == nil || !strings.Contains(err.Error(), "nije član naše mreže") {
+	if _, err := vektorskakarta.UveziKartu(ctxRub, b, izveziKartu(t, stranac, sk, strMapa), t.TempDir()); err == nil || !strings.Contains(err.Error(), "nije član naše mreže") {
 		t.Errorf("paket čvora izvan mreže: %v", err)
 	}
 
@@ -277,7 +278,7 @@ func TestPaketKarteRubovi(t *testing.T) {
 		"karta nije PMTiles":      {prepakirajKartu(t, put, nil, []byte("nije karta")), "nije karta u obliku PMTiles"},
 	} {
 		mapaB := t.TempDir()
-		if _, err := peers.UveziKartu(ctxRub, b, c.put, mapaB); err == nil || !strings.Contains(err.Error(), c.zeli) {
+		if _, err := vektorskakarta.UveziKartu(ctxRub, b, c.put, mapaB); err == nil || !strings.Contains(err.Error(), c.zeli) {
 			t.Errorf("%s: %v, želi %q", opis, err, c.zeli)
 		}
 		if f, err := os.ReadDir(mapaB); err != nil || len(f) != 0 {
@@ -287,14 +288,14 @@ func TestPaketKarteRubovi(t *testing.T) {
 
 	// pisanje paketa koje ne uspije javi grešku
 	velika := append(probnaKarta(1), bytes.Repeat([]byte{1}, 64<<10)...)
-	vk, err := peers.SpremiKartu(bytes.NewReader(velika), mapa, "Velika", "")
+	vk, err := vektorskakarta.SpremiKartu(bytes.NewReader(velika), mapa, "Velika", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := peers.IzveziKartu(a.Node(), vk, peers.PutKarte(mapa, vk.Otisak), pisacKarteKojiPada{}); err == nil {
+	if _, err := vektorskakarta.IzveziKartu(a.Node(), vk, vektorskakarta.PutKarte(mapa, vk.Otisak), pisacKarteKojiPada{}); err == nil {
 		t.Error("pisanje paketa koje ne uspije")
 	}
-	if peers.ImePaketaKarte(models.VektorskaKarta{Naziv: "???", Otisak: k.Otisak}) != "gocop-karta-"+k.Otisak[:12]+".cop" {
+	if vektorskakarta.ImePaketaKarte(models.VektorskaKarta{Naziv: "???", Otisak: k.Otisak}) != "gocop-karta-"+k.Otisak[:12]+".cop" {
 		t.Error("ime paketa bez slova u nazivu")
 	}
 	// mapa karata koja se ne da napraviti
@@ -302,23 +303,23 @@ func TestPaketKarteRubovi(t *testing.T) {
 	if err := os.WriteFile(datoteka, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := peers.SpremiKartu(bytes.NewReader(probnaKarta(1)), filepath.Join(datoteka, "karte"), "X", ""); err == nil {
+	if _, err := vektorskakarta.SpremiKartu(bytes.NewReader(probnaKarta(1)), filepath.Join(datoteka, "karte"), "X", ""); err == nil {
 		t.Error("spremanje u mapu koja se ne da napraviti")
 	}
 	samoCitanje := filepath.Join(t.TempDir(), "samo-citanje")
 	if err := os.Mkdir(samoCitanje, 0o500); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := peers.SpremiKartu(bytes.NewReader(probnaKarta(1)), samoCitanje, "X", ""); err == nil {
+	if _, err := vektorskakarta.SpremiKartu(bytes.NewReader(probnaKarta(1)), samoCitanje, "X", ""); err == nil {
 		t.Error("spremanje u mapu u koju se ne smije pisati")
 	}
-	if _, err := peers.SpremiKartu(iotest.ErrReader(os.ErrClosed), mapa, "X", ""); err == nil || !strings.Contains(err.Error(), "nije do kraja stigla") {
+	if _, err := vektorskakarta.SpremiKartu(iotest.ErrReader(os.ErrClosed), mapa, "X", ""); err == nil || !strings.Contains(err.Error(), "nije do kraja stigla") {
 		t.Errorf("prekinuto učitavanje: %v", err)
 	}
-	stara := peers.NajvecaKarta
-	peers.NajvecaKarta = 100
-	defer func() { peers.NajvecaKarta = stara }()
-	if _, err := peers.SpremiKartu(bytes.NewReader(probnaKarta(1)), mapa, "X", ""); err == nil || !strings.Contains(err.Error(), "prevelika") {
+	stara := vektorskakarta.NajvecaKarta
+	vektorskakarta.NajvecaKarta = 100
+	defer func() { vektorskakarta.NajvecaKarta = stara }()
+	if _, err := vektorskakarta.SpremiKartu(bytes.NewReader(probnaKarta(1)), mapa, "X", ""); err == nil || !strings.Contains(err.Error(), "prevelika") {
 		t.Errorf("prevelika karta: %v", err)
 	}
 }
@@ -339,8 +340,8 @@ func otisciDijelova(b []byte, velicina int) []string {
 // izračunatim na ovom računalu, i kad je popis u paketu podmetnut (dijelovi
 // nisu dio potpisa).
 func TestSpremiKartuRacunaDijelove(t *testing.T) {
-	stara := peers.VelicinaDijelaKarte
-	t.Cleanup(func() { peers.VelicinaDijelaKarte = stara })
+	stara := vektorskakarta.VelicinaDijelaKarte
+	t.Cleanup(func() { vektorskakarta.VelicinaDijelaKarte = stara })
 	b := probnaKarta(1)
 	if len(b) != 191 {
 		t.Fatalf("probna karta ima %d bajtova, a dijelovi niže računaju sa 191", len(b))
@@ -348,8 +349,8 @@ func TestSpremiKartuRacunaDijelove(t *testing.T) {
 	mapa := filepath.Join(t.TempDir(), "karte")
 
 	for _, velicina := range []int{50, 191, 64, 1 << 20} {
-		peers.VelicinaDijelaKarte = int64(velicina)
-		k, err := peers.SpremiKartu(iotest.OneByteReader(bytes.NewReader(b)), mapa, "Baranja", "")
+		vektorskakarta.VelicinaDijelaKarte = int64(velicina)
+		k, err := vektorskakarta.SpremiKartu(iotest.OneByteReader(bytes.NewReader(b)), mapa, "Baranja", "")
 		if err != nil {
 			t.Fatalf("dio %d: %v", velicina, err)
 		}
@@ -365,11 +366,11 @@ func TestSpremiKartuRacunaDijelove(t *testing.T) {
 	mapaA := filepath.Join(t.TempDir(), "a")
 	k := spremiMaluKartu(t, mapaA)
 	put := izveziKartu(t, a, k, mapaA)
-	podmetnut := prepakirajKartu(t, put, func(m *peers.KartaManifest) { m.Karta.Dijelovi = []string{strings.Repeat("ab", 32)} }, nil)
+	podmetnut := prepakirajKartu(t, put, func(m *vektorskakarta.KartaManifest) { m.Karta.Dijelovi = []string{strings.Repeat("ab", 32)} }, nil)
 
-	peers.VelicinaDijelaKarte = 64
+	vektorskakarta.VelicinaDijelaKarte = 64
 	for opis, p := range map[string]string{"paket": put, "podmetnut popis": podmetnut} {
-		dobio, err := peers.UveziKartu(ctxRub, prim, p, filepath.Join(t.TempDir(), "b"))
+		dobio, err := vektorskakarta.UveziKartu(ctxRub, prim, p, filepath.Join(t.TempDir(), "b"))
 		if err != nil {
 			t.Fatalf("%s: %v", opis, err)
 		}
@@ -379,7 +380,7 @@ func TestSpremiKartuRacunaDijelove(t *testing.T) {
 	}
 	// opis karte koja ne odgovara manifestu ostaje opis iz manifesta, uz grešku
 	druga := prepakirajKartu(t, put, nil, append(probnaKarta(1), 'x'))
-	if dobio, err := peers.UveziKartu(ctxRub, prim, druga, t.TempDir()); err == nil || dobio.Otisak != k.Otisak {
+	if dobio, err := vektorskakarta.UveziKartu(ctxRub, prim, druga, t.TempDir()); err == nil || dobio.Otisak != k.Otisak {
 		t.Errorf("izmijenjena karta: %+v %v", dobio, err)
 	}
 }
@@ -392,12 +393,12 @@ func TestPaketKarteNeBrisePostojecuKartuKadOtisakNeOdgovara(t *testing.T) {
 	k := spremiMaluKartu(t, mapaA)
 	put := izveziKartu(t, a, k, mapaA)
 	postojeciBajtovi := append(probnaKarta(1), 'x')
-	postojeca, err := peers.SpremiKartu(bytes.NewReader(postojeciBajtovi), mapaB, "Postojeća", "proba")
+	postojeca, err := vektorskakarta.SpremiKartu(bytes.NewReader(postojeciBajtovi), mapaB, "Postojeća", "proba")
 	if err != nil {
 		t.Fatal(err)
 	}
 	pogresan := prepakirajKartu(t, put, nil, postojeciBajtovi)
-	if _, err := peers.UveziKartu(ctxRub, b, pogresan, mapaB); err == nil || !strings.Contains(err.Error(), "ne odgovara otisku") {
+	if _, err := vektorskakarta.UveziKartu(ctxRub, b, pogresan, mapaB); err == nil || !strings.Contains(err.Error(), "ne odgovara otisku") {
 		t.Fatalf("paket s pogrešnom kartom: %v", err)
 	}
 	provjeriJedinuKartu(t, mapaB, postojeca.Otisak, postojeciBajtovi)
@@ -411,7 +412,7 @@ func TestPonovljeniUvozKarteNeOstavljaDuplikate(t *testing.T) {
 	k := spremiMaluKartu(t, mapaA)
 	put := izveziKartu(t, a, k, mapaA)
 	for i := range 2 {
-		dobio, err := peers.UveziKartu(ctxRub, b, put, mapaB)
+		dobio, err := vektorskakarta.UveziKartu(ctxRub, b, put, mapaB)
 		if err != nil || !reflect.DeepEqual(dobio, k) {
 			t.Fatalf("uvoz %d: %+v, %v", i+1, dobio, err)
 		}
@@ -421,7 +422,7 @@ func TestPonovljeniUvozKarteNeOstavljaDuplikate(t *testing.T) {
 
 func provjeriJedinuKartu(t *testing.T, mapa, otisak string, zeli []byte) {
 	t.Helper()
-	put := peers.PutKarte(mapa, otisak)
+	put := vektorskakarta.PutKarte(mapa, otisak)
 	b, err := os.ReadFile(put)
 	if err != nil || !bytes.Equal(b, zeli) {
 		t.Fatalf("postojeća karta nije sačuvana: %v", err)

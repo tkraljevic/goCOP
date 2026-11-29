@@ -1,8 +1,9 @@
 package peers
 
-// Karta bez interneta u razgovoru, bez druge razmjene: ograda dijelova po
-// putu, ista lokalna mreža, mreže sučelja i ponavljanje razgovora zbog
-// karte. Testovi karte s dva čvora su u karta_razgovor_mreza_test.go.
+// Veza dodatnog koraka razgovora, bez druge razmjene: ista lokalna mreža,
+// mreže sučelja i ponavljanje razgovora zbog koraka. Ogradu dijelova karte
+// po putu provjerava TestOgradaDijelovaPoPutu (karta_ograda_test.go), a
+// testovi karte s dva čvora su u karta_razgovor_mreza_test.go.
 
 import (
 	"context"
@@ -10,7 +11,6 @@ import (
 	"slices"
 	"testing"
 
-	"gocop/internal/models"
 	"gocop/internal/razmjena"
 )
 
@@ -20,49 +20,6 @@ func razgovorZa(s *Service, put razmjena.Put, njihove ...string) *razgovorSCvoro
 	return &razgovorSCvorom{s: s, c: &razmjena.Conn{Put: put}, myWants: Wants{All: true},
 		moja:   frontierMsg{Znanje: razmjena.Znanje{Mogucnosti: s.mojeMogucnosti()}},
 		theirs: frontierMsg{Wants: &Wants{All: true}, Znanje: razmjena.Znanje{Mogucnosti: njihove}}}
-}
-
-// Ograda dijelova po putu: lokalna mreža i privatna adresa 48 MiB, javna
-// adresa i Tailscale 16 MiB, tunel, probijanje i nepoznat put 8 MiB.
-// Dolazna veza s adrese ovog računala (posrednik na istom računalu) nije
-// lokalna mreža, a odlazna na nju jest. Ograda ne gleda sučelja ovog
-// računala: privatna adresa izvan njihovih mreža i dalje dobiva 48 MiB.
-func TestOgradaDijelovaPoPutu(t *testing.T) {
-	suceljaRacunala(t, []string{"192.168.1.5/24"})
-	s := rubniCvor(t, "laptop-baranja")
-	kljuc := rubniCvor(t, "cop-osijek").node.key
-	privatna := vezaIzMreze(t, s, kljuc, "10.0.0.1", "10.0.0.2:4710")
-	javna := vezaIzMreze(t, s, kljuc, "10.0.0.1", "203.0.113.5:4710")
-	ovdje := vezaIzMreze(t, s, kljuc, "10.0.0.1", "127.0.0.1:4710")
-	ovdje6 := vezaIzMreze(t, s, kljuc, "10.0.0.1", "[::ffff:127.0.0.1]:4710")
-	for _, c := range []struct {
-		veza      *razmjena.Conn
-		put       razmjena.Put
-		zvao      bool
-		ograda    int64
-		uLokalnoj bool
-		opisVeze  string
-	}{
-		{privatna, razmjena.PutLAN, false, 48 << 20, true, "lan"},
-		{privatna, razmjena.PutAdresa, true, 48 << 20, true, "privatna adresa"},
-		{privatna, razmjena.PutAdresa, false, 48 << 20, true, "dolazna s privatne adrese"},
-		{ovdje, razmjena.PutAdresa, true, 48 << 20, true, "na ovo računalo"},
-		{ovdje, razmjena.PutAdresa, false, 16 << 20, false, "dolazna s ovog računala"},
-		{ovdje6, razmjena.PutAdresa, false, 16 << 20, false, "dolazna s ovog računala (IPv6)"},
-		{javna, razmjena.PutAdresa, true, 16 << 20, false, "javna adresa"},
-		{privatna, razmjena.PutTailscale, true, 16 << 20, false, "tailscale"},
-		{privatna, razmjena.PutKrozTunel, true, 8 << 20, false, "tunel"},
-		{privatna, razmjena.PutProbijeno, true, 8 << 20, false, "probijeno"},
-		{privatna, "", true, 8 << 20, false, "nepoznat put"},
-	} {
-		c.veza.Put = c.put
-		if got := zadaneOgrade.poPutu(vezaRazgovora{c: c.veza, zvao: c.zvao}); got != c.ograda || putULokalnojMrezi(c.veza, c.zvao) != c.uLokalnoj {
-			t.Errorf("%s: ograda %d, u lokalnoj mreži %v", c.opisVeze, got, putULokalnojMrezi(c.veza, c.zvao))
-		}
-	}
-	if adresaOvogRacunala("localhost:4710") || !adresaOvogRacunala("::1") || adresaOvogRacunala("10.0.0.2") {
-		t.Error("adresa ovog računala")
-	}
 }
 
 // suceljaRacunala podmetne sučelja ovog računala za trajanje testa: svako
@@ -146,10 +103,16 @@ func TestMrezeSucelja(t *testing.T) {
 }
 
 // Ponavljanje zbog karte: najviše osam dodatnih razgovora u jednom krugu,
-// a pun razgovor ponavlja se i dalje; greška krug prekida
+// a pun razgovor ponavlja se i dalje; greška krug prekida. Karta je u
+// svom paketu (vektorskakarta.NajviseRazgovora), pa njezino mjesto ovdje
+// drži probni korak s istom ogradom od osam razgovora.
 func TestPonavljanjeZbogKarteImaGranicu(t *testing.T) {
 	s := rubniCvor(t, "laptop-baranja")
-	s.PostaviKarte(t.TempDir(), func() *models.VektorskaKarta { return nil }, nil) // prijavi kartu
+	prijava := probnaPrijava()
+	prijava.NajviseDodatnih = 8
+	if err := s.PrijaviKorak(prijava); err != nil {
+		t.Fatal(err)
+	}
 	zbogKarte, ponovljeno := 0, 0
 	for range 20 {
 		s.josKoraka.Store("cop-osijek", true)
@@ -158,7 +121,7 @@ func TestPonavljanjeZbogKarteImaGranicu(t *testing.T) {
 		}
 		ponovljeno++
 	}
-	if ponovljeno != najviseRazgovoraZaKartu {
+	if ponovljeno != prijava.NajviseDodatnih {
 		t.Errorf("zbog karte ponovljeno %d puta", ponovljeno)
 	}
 	s.josKoraka.Store("cop-osijek", true)
@@ -173,41 +136,5 @@ func TestPonavljanjeZbogKarteImaGranicu(t *testing.T) {
 	}
 	if _, _, krugova, err := s.razgovoriZaRedom(ctxRub, "nepoznat"); krugova != 1 || err == nil {
 		t.Errorf("nepoznat čvor: %d razgovora, %v", krugova, err)
-	}
-}
-
-// vezaKorakaULAN je veza lokalnom mrežom, za korak bez pravog razgovora
-type vezaKorakaULAN struct{}
-
-func (vezaKorakaULAN) Put() razmjena.Put      { return razmjena.PutLAN }
-func (vezaKorakaULAN) Pozivatelj() bool       { return true }
-func (vezaKorakaULAN) LokalnaMreza() bool     { return true }
-func (vezaKorakaULAN) IstaLokalnaMreza() bool { return true }
-
-// Karta broji poslano prije nego što biblioteka reže (stavkeUOstatku), a
-// broj je ipak točan: Daj daje samo ono što stane u ostatak, pa biblioteka
-// ništa ne odreže, ni uz ostatak manji od nule
-func TestDajKarteStajeUOstatak(t *testing.T) {
-	k, _, izvor := kartaUDijelovima(t, 1000, 128, 9)
-	d, _ := prijenosU(izvor, &k)
-	smiri(d)
-	for _, c := range []struct {
-		o    Ostatak
-		ide  int
-		opis string
-	}{
-		{Ostatak{Bajtova: 1 << 20, Stavki: 200}, 8, "sve stane"},
-		{Ostatak{Bajtova: 300, Stavki: 200}, 2, "ograda bajtova"},
-		{Ostatak{Bajtova: 1 << 20, Stavki: 3}, 3, "ograda stavki"},
-		{Ostatak{Bajtova: 0, Stavki: 5}, 0, "bez bajtova"},
-		{Ostatak{Bajtova: -1, Stavki: 5}, 0, "bajtova manje od nule"},
-		{Ostatak{Bajtova: 1 << 20, Stavki: 0}, 0, "bez stavki"},
-		{Ostatak{Bajtova: 1 << 20, Stavki: -1}, 0, "stavki manje od nule"},
-	} {
-		tk := &tijekKarte{d: d, v: vezaKorakaULAN{}, ograde: zadaneOgrade}
-		dao := tk.Daj(k.Dijelovi, c.o)
-		if ide := stavkeUOstatku(dao, c.o); len(dao) != c.ide || len(ide) != len(dao) || tk.poslano != len(ide) {
-			t.Errorf("%s: dao %d, ide %d, poslano %d, a treba %d", c.opis, len(dao), len(ide), tk.poslano, c.ide)
-		}
 	}
 }

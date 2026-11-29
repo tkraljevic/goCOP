@@ -38,6 +38,7 @@ import (
 	"gocop/internal/repository"
 	"gocop/internal/sadrzaj"
 	"gocop/internal/service"
+	"gocop/internal/vektorskakarta"
 	"gocop/internal/web"
 )
 
@@ -871,8 +872,13 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	zid := service.NewZidService(recorder, journalRepo, sectionRepo, mtsRepo, userRepo, stationRepo, episodeRepo)
 	postaviZid(zid, aktService, prijavaService, journalService)
 	// karta bez interneta stiže razmjenom u dijelovima; dok traje obrana,
-	// samo u lokalnoj mreži
-	peersService.PostaviKarte(peers.MapaKarata(*dbPath), models.VektorskaKartaPrograma, zid.ObranaTraje)
+	// samo u lokalnoj mreži. Prijenos se prijavi razmjeni prije Serve,
+	// Announce, RunAutoSync i weba.
+	prijenosKarte := vektorskakarta.Novi(vektorskakarta.MapaKarata(*dbPath), models.VektorskaKartaPrograma, zid.ObranaTraje)
+	if err := prijenosKarte.Prijavi(peersService); err != nil {
+		log.Fatalf("karta bez interneta: dijelovi karte ne idu razmjenom: %v", err)
+	}
+	server.SetPrijenosKarte(prijenosKarte)
 	server.SetZid(zid)
 	server.SetKarta(cfg.Karta.Plocice, cfg.Karta.Zasluge, cfg.Karta.NajviseZ)
 	if len(cfg.Web.PouzdaniPosrednici) > 0 || cfg.Web.ZaglavljeKlijenta != "" { // prazan popis = zadane mreže

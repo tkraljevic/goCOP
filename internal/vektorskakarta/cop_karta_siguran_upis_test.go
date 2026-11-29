@@ -1,4 +1,4 @@
-package peers
+package vektorskakarta
 
 import (
 	"archive/zip"
@@ -40,6 +40,32 @@ func TestPrekinutoUcitavanjeNeDiraPostojecuKartu(t *testing.T) {
 		t.Fatalf("prekinuto učitavanje: %v", err)
 	}
 	provjeriJedinuKartu(t, mapa, k.Otisak, b)
+}
+
+// datotekaCopa je datoteka u ZIP-u paketa
+type datotekaCopa struct {
+	ime string
+	b   []byte
+}
+
+// zipCopa slaže ZIP paketa od zadanih datoteka
+func zipCopa(t *testing.T, dat ...datotekaCopa) []byte {
+	t.Helper()
+	var out bytes.Buffer
+	z := zip.NewWriter(&out)
+	for _, d := range dat {
+		w, err := z.Create(d.ime)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.Write(d.b); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := z.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return out.Bytes()
 }
 
 func provjeriJedinuKartu(t *testing.T, mapa, otisak string, zeli []byte) {

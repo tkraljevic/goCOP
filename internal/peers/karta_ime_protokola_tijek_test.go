@@ -12,6 +12,7 @@ import (
 
 	"gocop/internal/peers"
 	"gocop/internal/sadrzaj"
+	"gocop/internal/vektorskakarta"
 )
 
 func TestTijekKarteUzImeProtokolaIzOznake(t *testing.T) {
@@ -19,7 +20,7 @@ func TestTijekKarteUzImeProtokolaIzOznake(t *testing.T) {
 	o := &opisKarte{}
 	o.postavi(&k)
 	kaoDio := salje(kindSadrzaj, sadrzajMsg{Stavke: []stavkaSadrzaja{
-		{Otisak: otisakTudji, Vrsta: peers.VrstaDijelaKarte, Bajtova: len(pdfTudji), Podaci: []byte(pdfTudji)},
+		{Otisak: otisakTudji, Vrsta: vektorskakarta.VrstaDijela, Bajtova: len(pdfTudji), Podaci: []byte(pdfTudji)},
 	}})
 	netrazeno := "dnevnik karta: 1 primljenih dijelova karte nije upisano (zadnji: dio nije tražen)"
 	pdfCeka := "spremište ima tuđi=false, traži tuđi=true, zatražen=true"
@@ -31,7 +32,7 @@ func TestTijekKarteUzImeProtokolaIzOznake(t *testing.T) {
 		var sp *sadrzaj.Spremiste
 		pripremi := func() {
 			sp = sSadrzajem(t, s)
-			s.PostaviKarte(t.TempDir(), o.citaj, func(context.Context) bool { return false })
+			postaviKarte(t, s, t.TempDir(), o.citaj, func(context.Context) bool { return false })
 			d.uzmi()
 		}
 		nakon := func() []string { return append(append(stanjeSadrzaja(&sp)(), d.uzmi()...), kartaCvora(s)()...) }

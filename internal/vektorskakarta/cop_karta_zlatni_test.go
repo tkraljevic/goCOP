@@ -1,4 +1,4 @@
-package peers
+package vektorskakarta
 
 // Zlatni test paketa karte: potpisani bajtovi (kanonskaKarta), potpis
 // ed25519 stalnim ključem i ime datoteke paketa. Paket karte koji je
@@ -21,6 +21,7 @@ import (
 	"gocop/internal/db"
 	"gocop/internal/ledger"
 	"gocop/internal/models"
+	"gocop/internal/peers"
 	"gocop/internal/razmjena"
 )
 
@@ -64,7 +65,7 @@ func TestZlatniPaketKarte(t *testing.T) {
 	if got := base64.StdEncoding.EncodeToString(ed25519.Sign(kljuc, []byte(zlatniBajtoviKarte))); got != zlatniPotpisKarte {
 		t.Errorf("potpis: %s", got)
 	}
-	m.Potpis = &CopPotpis{Kljuc: zlatniKljucKarte, Potpis: zlatniPotpisKarte}
+	m.Potpis = &peers.CopPotpis{Kljuc: zlatniKljucKarte, Potpis: zlatniPotpisKarte}
 	if javni, err := ProvjeriKartaPotpis(m); err != nil || !bytes.Equal(javni, kljuc.Public().(ed25519.PublicKey)) {
 		t.Errorf("zlatni potpis ne prolazi provjeru: %v", err)
 	}
@@ -97,7 +98,7 @@ func TestZlatniPaketKarte(t *testing.T) {
 // zlatni potpis, i isti opis karte
 func TestIzvezenaKartaNosiZlatniPotpis(t *testing.T) {
 	dir := t.TempDir()
-	if err := razmjena.SaveKey(filepath.Join(dir, KeyFileName), stalniKljucKarte()); err != nil {
+	if err := razmjena.SaveKey(filepath.Join(dir, peers.KeyFileName), stalniKljucKarte()); err != nil {
 		t.Fatal(err)
 	}
 	dbPath := filepath.Join(dir, "gocop.db")
@@ -106,11 +107,11 @@ func TestIzvezenaKartaNosiZlatniPotpis(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { baza.Close() })
-	n, err := LoadNode(dbPath, "cop-osijek", "cop-osijek", "test")
+	n, err := peers.LoadNode(dbPath, "cop-osijek", "cop-osijek", "test")
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := NewService(baza, ledger.New(baza, "cop-osijek"), n, Ports{})
+	s, err := peers.NewService(baza, ledger.New(baza, "cop-osijek"), n, peers.Ports{})
 	if err != nil {
 		t.Fatal(err)
 	}

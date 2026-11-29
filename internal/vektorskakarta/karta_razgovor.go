@@ -1,11 +1,11 @@
-package peers
+package vektorskakarta
 
 // Dijelovi karte u razgovoru (karta_dijelovi.go), kao dodatni korak
-// razgovora (korak_razgovora.go): oznaka dijelovi-karte/1, vrsta karta-dio.
+// razgovora (peers.PrijaviKorak): oznaka dijelovi-karte/1, vrsta karta-dio.
 // Korak traži i daje dijelove iza PDF-ova, u ostatku iste ograde od 48 MiB
 // i 200 stavki, najviše do ograde puta (ogradeKarte.poPutu), koju
 // primatelj primijeni na svoje želje, a pošiljatelj istom funkcijom na ono
-// što daje. O vezi zna samo ono što daje VezaKoraka, a razmjenu koristi
+// što daje. O vezi zna samo ono što daje peers.VezaKoraka, a razmjenu koristi
 // samo kroz njezino javno sučelje (Prijavi).
 //
 // Dok je na ovom računalu proglašen stadij obrane, dijelovi idu samo s
@@ -25,8 +25,13 @@ import (
 	"log"
 	"slices"
 
+	"gocop/internal/peers"
 	"gocop/internal/razmjena"
 )
+
+// Oznaka je oznaka mogućnosti dijelova karte u granici i u pozdravu WEB
+// synca; obje strane je moraju objaviti, inače dijelovi ne idu
+const Oznaka = "dijelovi-karte/1"
 
 // ogradeKarte su ograde dijelova karte po razgovoru, po putu veze
 type ogradeKarte struct {
@@ -40,43 +45,49 @@ type ogradeKarte struct {
 // slanja od 60 s već uz oko 1,5 Mbit/s.
 var zadaneOgrade = ogradeKarte{lan: 48 << 20, internet: 16 << 20, tunel: 8 << 20}
 
-// najviseRazgovoraZaKartu je koliko dodatnih razgovora zbog karte smije
-// doći u jednom krugu
-const najviseRazgovoraZaKartu = 8
+// NajviseRazgovora je koliko dodatnih razgovora zbog karte smije doći u
+// jednom krugu
+const NajviseRazgovora = 8
 
-// errNijeNoviPrijenos: prijenos nema ograda, jer nije napravljen s
-// NoviPrijenosKarte
-var errNijeNoviPrijenos = errors.New("prijenos karte nije napravljen s NoviPrijenosKarte")
+// ErrNijeNoviPrijenos: Prijavi odbije prijenos koji nema ograda, jer nije
+// napravljen s Novi
+var ErrNijeNoviPrijenos = errors.New("prijenos karte nije napravljen s Novi")
 
 // Prijavi prijavi prijenos razmjeni kao dodatni korak razgovora (oznaka
 // dijelovi-karte/1, vrsta karta-dio) i dopunom znanja daje polje karta u
 // granici i u pozdravu WEB synca. Zove se jednom, poslije PostaviProtokol
-// i prije Serve. Prijenos koji nije napravljen s NoviPrijenosKarte (nulta
-// vrijednost, i uz Postavi) nema ograda po putu i ne bi tražio ni dao
-// nijedan dio, pa ga Prijavi odbije. Ograde daje samo NoviPrijenosKarte, i
-// to uvijek uz stanje, pa prijenos s ogradama ima i stanje.
-func (p *PrijenosKarte) Prijavi(s *Service) error {
+// i prije Serve; druga prijava na istom čvoru ne prolazi
+// (peers.ErrKorakPrijavljen), pa čvor ima najviše jedan prijenos karte.
+// Prijenos koji nije napravljen s Novi (nulta vrijednost, i uz Postavi)
+// nema ograda po putu i ne bi tražio ni dao nijedan dio, pa ga Prijavi
+// odbije. Ograde daje samo Novi, i to uvijek uz stanje, pa prijenos s
+// ogradama ima i stanje.
+func (p *Prijenos) Prijavi(s *peers.Service) error {
 	if p.ograde == (ogradeKarte{}) {
-		return errNijeNoviPrijenos
+		return ErrNijeNoviPrijenos
 	}
-	if err := s.PrijaviKorak(PrijavaKoraka{Oznaka: razmjena.OznakaDijeloviKarte, Vrsta: VrstaDijelaKarte,
-		NajviseDodatnih: najviseRazgovoraZaKartu, Korak: korakKarte{p}}); err != nil {
+	if err := s.PrijaviKorak(peers.PrijavaKoraka{Oznaka: Oznaka, Vrsta: VrstaDijela,
+		NajviseDodatnih: NajviseRazgovora, Korak: korakKarte{p}}); err != nil {
 		return err
 	}
-	s.DopuniZnanje(func(z *razmjena.Znanje) { z.Karta = p.Znanje() })
+	s.DopuniZnanje(p.dopuni)
 	return nil
 }
 
+// dopuni daje polje karta u znanju koje ovo računalo javlja: ono što o
+// svojoj karti zna prijenos (Znanje)
+func (p *Prijenos) dopuni(z *razmjena.Znanje) { z.Karta = p.Znanje() }
+
 // korakKarte su dijelovi karte kao dodatni korak razgovora. Stanje prijenosa
 // čita tek kad razgovor počne, jer ga Postavi može zamijeniti.
-type korakKarte struct{ p *PrijenosKarte }
+type korakKarte struct{ p *Prijenos }
 
 // Zapocni: razgovor prenosi dijelove karte, a dok traje obrana samo kad je
 // druga strana u istoj lokalnoj mreži (Odluke (30. 10. 2026.)). Stanje
 // prijenosa tu uvijek postoji: Prijavi prima samo prijenos s ogradama, a
-// njega je napravio NoviPrijenosKarte, koji odmah postavi i stanje;
-// Postavi ga samo zamijeni.
-func (k korakKarte) Zapocni(ctx context.Context, v VezaKoraka) TijekKoraka {
+// njega je napravio Novi, koji odmah postavi i stanje; Postavi ga samo
+// zamijeni.
+func (k korakKarte) Zapocni(ctx context.Context, v peers.VezaKoraka) peers.TijekKoraka {
 	d := k.p.d.Load()
 	if !v.IstaLokalnaMreza() && d.obrana(ctx) {
 		return nil
@@ -85,7 +96,7 @@ func (k korakKarte) Zapocni(ctx context.Context, v VezaKoraka) TijekKoraka {
 }
 
 // Odbaci: dijelove iz razgovora u kojem karta ne ide nitko nije tražio
-func (korakKarte) Odbaci(stavke []StavkaKoraka) {
+func (korakKarte) Odbaci(stavke []peers.StavkaKoraka) {
 	zapisiOdbacene(len(stavke), errNetrazenDio)
 }
 
@@ -94,7 +105,7 @@ func (korakKarte) Odbaci(stavke []StavkaKoraka) {
 // je poslano i upisano
 type tijekKarte struct {
 	d                  *dijeloviKarte
-	v                  VezaKoraka
+	v                  peers.VezaKoraka
 	ograde             ogradeKarte
 	mojiDijelovi       []string
 	poslano, primljeno int
@@ -104,7 +115,7 @@ type tijekKarte struct {
 // ostane i do ograde puta. zeljeni daje najviše o.Stavki, pa biblioteka
 // ništa ne odreže (otisciUOstatku) i mojiDijelovi su baš ono što je
 // traženo.
-func (t *tijekKarte) Trazi(o Ostatak) []string {
+func (t *tijekKarte) Trazi(o peers.Ostatak) []string {
 	t.mojiDijelovi = t.d.zeljeni(min(t.ograde.poPutu(t.v), o.Bajtova), o.Stavki)
 	return t.mojiDijelovi
 }
@@ -120,7 +131,7 @@ func (t *tijekKarte) Izdvoji(otisci []string) (moji, ostali []string) {
 // pravilom (budžet ne veći od o.Bajtova, najviše o.Stavki, kraj na prvom
 // dijelu koji ne stane), pa biblioteka ništa ne odreže
 // (TestDajKarteStajeUOstatak). Isto je brojao i 0.0.71.
-func (t *tijekKarte) Daj(otisci []string, o Ostatak) []StavkaKoraka {
+func (t *tijekKarte) Daj(otisci []string, o peers.Ostatak) []peers.StavkaKoraka {
 	stavke := dijeloviZaSlanje(t.d, otisci, min(t.ograde.poPutu(t.v), o.Bajtova), o.Stavki)
 	t.poslano = len(stavke)
 	return stavke
@@ -128,7 +139,7 @@ func (t *tijekKarte) Daj(otisci []string, o Ostatak) []StavkaKoraka {
 
 // Primi upiše primljene dijelove karte koje je ovaj razgovor tražio;
 // netraženi i krivi se odbace, a dnevnik dobije jedan redak po razgovoru
-func (t *tijekKarte) Primi(stavke []StavkaKoraka) {
+func (t *tijekKarte) Primi(stavke []peers.StavkaKoraka) {
 	var odbaceno int
 	var zadnja error
 	for _, st := range stavke {
@@ -168,7 +179,7 @@ func zapisiOdbacene(odbaceno int, zadnja error) {
 var errNetrazenDio = errors.New("dio nije tražen")
 
 // poPutu je koliko bajtova dijelova karte ide jednim razgovorom tim putem
-func (o ogradeKarte) poPutu(v VezaKoraka) int64 {
+func (o ogradeKarte) poPutu(v peers.VezaKoraka) int64 {
 	switch {
 	case v.LokalnaMreza():
 		return o.lan
@@ -180,8 +191,8 @@ func (o ogradeKarte) poPutu(v VezaKoraka) int64 {
 
 // dijeloviZaSlanje su traženi dijelovi koji su ovdje, do budžeta bajtova i
 // najviše stavki
-func dijeloviZaSlanje(d *dijeloviKarte, otisci []string, budzet int64, najvise int) []StavkaKoraka {
-	var out []StavkaKoraka
+func dijeloviZaSlanje(d *dijeloviKarte, otisci []string, budzet int64, najvise int) []peers.StavkaKoraka {
+	var out []peers.StavkaKoraka
 	for _, o := range otisci {
 		b, ok := d.procitaj(o)
 		if !ok {
@@ -191,7 +202,7 @@ func dijeloviZaSlanje(d *dijeloviKarte, otisci []string, budzet int64, najvise i
 			break
 		}
 		budzet -= int64(len(b))
-		out = append(out, StavkaKoraka{Otisak: o, Bajtova: len(b), Podaci: b})
+		out = append(out, peers.StavkaKoraka{Otisak: o, Bajtova: len(b), Podaci: b})
 	}
 	return out
 }
