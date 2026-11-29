@@ -1076,6 +1076,23 @@ func InitSchema(database *sql.DB) error {
 			PRIMARY KEY (dan, vrsta, put, razlog, racunalo)
 		);`,
 
+		// Zapis poziva alata pomoćnika (pomocnik/zapis.go): tko, koji
+		// alat, skraćen ulaz, koliko je trajalo, ishod i odakle je poziv
+		// došao. Odgovor alata se ne pamti. Lokalno: ne ide u knjigu ni u
+		// razmjenu; svaki čvor pamti pozive na sebi.
+		`CREATE TABLE IF NOT EXISTS pomocnik_pozivi (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			vrijeme DATETIME NOT NULL,
+			korisnik_id TEXT NOT NULL DEFAULT '',
+			alat TEXT NOT NULL,
+			ulaz TEXT NOT NULL DEFAULT '',
+			trajanje_ms INTEGER NOT NULL DEFAULT 0,
+			ishod TEXT NOT NULL,
+			greska TEXT NOT NULL DEFAULT '',
+			izvor TEXT NOT NULL DEFAULT ''
+		);`,
+		`CREATE INDEX IF NOT EXISTS idx_pomocnik_pozivi_korisnik ON pomocnik_pozivi(korisnik_id, vrijeme);`,
+
 		// Primljene promjene prava koje čekaju potvrdu globalnog
 		// administratora (repository/apply_ograda_prava.go): po jedna za
 		// svaku verziju računa ili dužnosti koja nekome daje ili oduzima

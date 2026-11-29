@@ -1,0 +1,72 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"gocop/internal/db"
+	"gocop/internal/ledger"
+	"gocop/internal/pomocnik"
+	"gocop/internal/repository"
+	"gocop/internal/service"
+)
+
+// Čvor slaže pomoćnika uz bazu: sjemenke.db nastane uz gocop.db, a alati su
+// na popisu. Kad sjemenke.db, Pomoć ili popis alata ne valjaju, čvor radi
+// dalje bez pomoćnika.
+func TestPokreniPomocnika(t *testing.T) {
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "gocop.db")
+	baza, err := db.OpenDB(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer baza.Close()
+	if err := db.InitSchema(baza); err != nil {
+		t.Fatal(err)
+	}
+	knjiga := ledger.New(baza, "cvor-p")
+	moduli := service.NewModuleService(repository.NewModuleRepository(baza, knjiga))
+	ustroj := service.NewOrgService(repository.NewOrgRepository(baza, knjiga), nil)
+
+	p := pokreniPomocnika(dbPath, baza, moduli, ustroj, "0.0.0-test")
+	if p.servis == nil || len(p.servis.SviAlati()) != 2 {
+		t.Fatalf("pomoćnik bez servisa ili alata: %+v", p)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "sjemenke.db")); err != nil {
+		t.Errorf("sjemenke.db nije uz bazu: %v", err)
+	}
+	if err := p.Zatvori(); err != nil {
+		t.Fatal(err)
+	}
+
+	// sjemenke.db je mapa: nema pomoćnika, a ni greške pri zatvaranju
+	blokiran := t.TempDir()
+	if err := os.Mkdir(filepath.Join(blokiran, "sjemenke.db"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if p := pokreniPomocnika(filepath.Join(blokiran, "gocop.db"), baza, moduli, ustroj, ""); p.servis != nil || p.Zatvori() != nil {
+		t.Error("pomoćnik bez sjemenke.db")
+	}
+
+	// Pomoć se ne čita
+	stari := predlozakPomoci
+	predlozakPomoci = "templates/nema.html"
+	if p := pokreniPomocnika(dbPath, baza, moduli, ustroj, ""); p.servis != nil {
+		t.Error("pomoćnik bez Pomoći")
+	}
+	predlozakPomoci = stari
+
+	// neispravan popis alata: znanje se ipak zatvara
+	stariAlati := alatiPomocnika
+	alatiPomocnika = func(pomocnik.Izvori) []pomocnik.Alat { return []pomocnik.Alat{{Ime: "bez_opisa"}} }
+	defer func() { alatiPomocnika = stariAlati }()
+	p = pokreniPomocnika(dbPath, baza, moduli, ustroj, "")
+	if p.servis != nil || p.znanje == nil {
+		t.Fatalf("neispravan popis alata: %+v", p)
+	}
+	if err := p.Zatvori(); err != nil {
+		t.Fatal(err)
+	}
+}

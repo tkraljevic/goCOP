@@ -705,6 +705,9 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	readingRepo := repository.NewReadingRepository(database, recorder)
 	moduleRepo := repository.NewModuleRepository(database, recorder)
 	moduleService := service.NewModuleService(moduleRepo)
+	// sloj alata pomoćnika (sjemenke.db uz bazu); još ga ništa ne izlaže
+	pomocnikCvora := pokreniPomocnika(*dbPath, database, moduleService, orgService, punaVerzija())
+	defer pomocnikCvora.Zatvori() //nolint:errcheck // sjemenke.db se slaže iznova pri svakom pokretanju
 	readingService := service.NewReadingService(readingRepo, stationRepo, structureRepo, sectionService, userService)
 	episodeRepo := repository.NewEpisodeRepository(database, recorder)
 	episodeService := service.NewEpisodeService(episodeRepo, readingRepo, stationRepo)
