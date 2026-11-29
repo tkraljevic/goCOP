@@ -24,11 +24,11 @@ const BezObrane = "preventivna obrana (nema proglašenog stadija)"
 func alatGetDefenseStatus(iz IzvoriRegistara) Alat {
 	return Alat{
 		Ime: "get_defense_status",
-		Opis: "Proglašeni stadiji obrane po dionicama, kao kartica dionice u Registrima: stadij koji vrijedi i od " +
+		Opis: "Proglašeni stadiji obrane po dionicama, kao kartica dionice: stadij koji vrijedi i od " +
 			"kada, niži stadiji u pozadini, akti koji tek stupaju na snagu i, kad korisnik vidi Dokumente, akt o " +
 			"proglašenju (oznaka, tko je ovjerio). Stanje se računa iz ovjerenih akata, ne iz vodostaja. Za jednu " +
 			"dionicu daje i povijest obrana za razdoblje (zadano zadnjih godinu dana): tko je proglasio i prekinuo.",
-		Modul: models.ModuleRegisters, SamoCita: true,
+		Modul: Uvijek, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
 			`"section":{"type":"string","description":"šifra dionice, npr. B.16.2; tada i povijest obrana"},` +
 			`"sector":{"type":"string","description":"oznaka sektora, npr. B"},` +

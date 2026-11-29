@@ -32,8 +32,8 @@ var imenaRegistara = []string{"list_sections", "get_section", "list_structures",
 	"list_events", "list_watercourses", "list_areas"}
 
 // Alati registara su u Registrima, a Događanja u Dokumentima: vodočuvar ih
-// ne vidi i ne zove, preglednik vidi registre bez Događanja, a
-// rukovoditelj područja sve.
+// ne vidi i ne zove, osim stanja obrane koje vidi svatko; preglednik vidi
+// registre bez Događanja, a rukovoditelj područja sve.
 func TestAlatiRegistaraPoModulima(t *testing.T) {
 	o := novaOkolinaRegistara(t)
 	s := o.servisPomocnika(t)
@@ -43,7 +43,8 @@ func TestAlatiRegistaraPoModulima(t *testing.T) {
 		vidi   []string
 		nevidi []string
 	}{
-		{korisnik("vodocuvar", false, vodocuvar()), nil, imenaRegistara},
+		{korisnik("vodocuvar", false, vodocuvar()), []string{"get_defense_status"},
+			slices.DeleteFunc(slices.Clone(imenaRegistara), func(a string) bool { return a == "get_defense_status" })},
 		{korisnik("preglednik", false, preglednikSektora()), imenaRegistara[:5], []string{"list_events"}},
 		{korisnik("rukovoditelj", false, rukovoditeljPodrucja()), imenaRegistara, nil},
 	} {

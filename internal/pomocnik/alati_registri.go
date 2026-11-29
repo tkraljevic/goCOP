@@ -14,8 +14,10 @@ import (
 )
 
 // Alati registara i obrane (plan „Pomoćnik i MCP”, PR 5). Dionice, objekti,
-// vode, ustroj i stanje obrane po dionicama su na webu u Registrima, pa su
-// i ovi alati u modulu Registri; Događanja su pod Dokumentima. Kao na
+// vode i ustroj su na webu u Registrima, pa su i ovi alati u modulu
+// Registri; Događanja su pod Dokumentima. Stanje obrane naslovna pokazuje
+// svima, pa get_defense_status vidi svaki korisnik (Odluke (29. 11. 2026.)).
+// Kao na
 // webu, svaki od tih modula vidi sve zapise registra, bez obzira na
 // područje korisnika. Očitanja objekta stoje na stranici Očitanja, pa ih
 // get_structure daje samo onome tko vidi i Očitanja; akt o proglašenju

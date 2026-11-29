@@ -421,7 +421,7 @@ func (o *okolinaMCP) izvoriRegistara(rec *ledger.Recorder, dionice *service.Sect
 }
 
 // Alati Registara i Događanja preko MCP-a: vodočuvar (Teren i Očitanja)
-// ne vidi nijedan, preglednik (uz Registre, bez Dokumenata) vidi alate
+// vidi samo stanje obrane, koje vidi svatko, preglednik (uz Registre, bez Dokumenata) vidi alate
 // registara bez Događanja i zove ih (izmišljena dionica), a rukovoditelj
 // područja vidi i Događanja.
 func TestMCPAlatiRegistara(t *testing.T) {
@@ -432,13 +432,14 @@ func TestMCPAlatiRegistara(t *testing.T) {
 	}
 	registri := []string{"list_sections", "get_section", "list_structures", "get_structure", "get_defense_status",
 		"list_watercourses", "list_areas"}
+	bezObrane := slices.DeleteFunc(slices.Clone(registri), func(a string) bool { return a == "get_defense_status" })
 	p, a := "P", 91
 	for _, s := range []struct {
 		ime          string
 		d            *models.Duty
 		vidi, nevidi []string
 	}{
-		{"iivic", vodocuvarP(), nil, append(registri, "list_events")},
+		{"iivic", vodocuvarP(), []string{"get_defense_status"}, append(bezObrane, "list_events")},
 		{"ppreglednik", &models.Duty{Title: "Preglednik", Role: models.RoleViewer, ScopeType: models.ScopeSector, SectorID: &p,
 			IsActive: true, IsPrimary: true}, registri, []string{"list_events"}},
 		{"rrukovoditelj", &models.Duty{Title: "Rukovoditelj područja 91", Role: models.RoleAreaLeader, ScopeType: models.ScopeArea,
