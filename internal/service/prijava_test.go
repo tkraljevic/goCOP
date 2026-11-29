@@ -274,7 +274,14 @@ func TestStaraLozinkaNeVrijediUOtvorenojPrijavi(t *testing.T) {
 	if _, _, err := c.auth.AuthenticateSession(staraSesija.ID); err != nil {
 		t.Fatalf("sesija bez provjere: %v", err)
 	}
+	if c.auth.ZakljucanaLozinka(stari) {
+		t.Error("bez provjere lozinka ne zaključava")
+	}
 	c.auth.SetZakljucanaLozinka(func(h string) bool { return h == stari.PasswordHash })
+	// ista provjera vrijedi i za ključ pomoćnika (/mcp)
+	if !c.auth.ZakljucanaLozinka(stari) || c.auth.ZakljucanaLozinka(ana) {
+		t.Error("ZakljucanaLozinka ne prati provjeru sesije")
+	}
 	if _, _, err := c.auth.AuthenticateSession(staraSesija.ID); !errors.Is(err, service.ErrSessionExpired) {
 		t.Errorf("sesija računa sa starom lozinkom: %v", err)
 	}
