@@ -4,8 +4,9 @@ package web
 // ulazi osobnim ključem iz Profila (Authorization: Bearer …), samo s ovog
 // računala, iz lokalne mreže ili preko Tailscalea, nikad kroz tunel ni s
 // javne adrese. Ključ daje korisnika, a ovlasti su njegove trenutne, kao
-// kod prijave na webu: isključen račun, račun s privremenom lozinkom i
-// račun bez važeće dužnosti (osim globalnog administratora) ne prolaze.
+// kod prijave na webu: isključen račun, račun s privremenom lozinkom, račun
+// koji zaključava stara početna lozinka i račun bez važeće dužnosti (osim
+// globalnog administratora) ne prolaze.
 // Broj upita ograničen je po ključu i ukupno.
 
 import (
@@ -106,7 +107,7 @@ func (s *Server) korisnikKljuca(r *http.Request, kljucevi *pomocnik.Kljucevi) (p
 		return pomocnik.Korisnik{}, kljuc, false
 	}
 	perms, err := s.authService.PermissionsFor(id)
-	if err != nil || !smijeKljucem(perms, time.Now()) {
+	if err != nil || !smijeKljucem(perms, time.Now()) || s.authService.ZakljucanaLozinka(&perms.User) {
 		return pomocnik.Korisnik{}, kljuc, false
 	}
 	return pomocnik.Korisnik{User: &perms.User, Perms: perms}, kljuc, true

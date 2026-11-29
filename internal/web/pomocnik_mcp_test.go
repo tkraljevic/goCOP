@@ -266,6 +266,11 @@ func TestMCPKljucBezPrava(t *testing.T) {
 	if _, err := o.baza.Exec(`UPDATE users SET must_change_password = 1 WHERE id = ?`, privremena.ID.String()); err != nil {
 		t.Fatal(err)
 	}
+	zakljucan, kljucZakljucanog := o.osoba(t, "zakljucan", false, vodocuvarP())
+	if _, err := o.baza.Exec(`UPDATE users SET password_hash = 'stara-pocetna' WHERE id = ?`, zakljucan.ID.String()); err != nil {
+		t.Fatal(err)
+	}
+	o.server.authService.SetZakljucanaLozinka(func(sazetak string) bool { return sazetak == "stara-pocetna" })
 	nepoznat, _, err := o.kljucevi.Izradi(ctx, uuid.NewString(), "nepostojeći račun")
 	if err != nil {
 		t.Fatal(err)
@@ -275,7 +280,8 @@ func TestMCPKljucBezPrava(t *testing.T) {
 		t.Fatal(err)
 	}
 	for ime, k := range map[string]string{"bez važeće dužnosti": bezDuznosti, "isključen": kljucIskljucenog,
-		"privremena lozinka": kljucPrivremene, "nepostojeći račun": nepoznat, "nije uuid": nijeID} {
+		"privremena lozinka": kljucPrivremene, "zaključana stara lozinka": kljucZakljucanog,
+		"nepostojeći račun": nepoznat, "nije uuid": nijeID} {
 		if res := o.posalji(t, k, nil); res.StatusCode != http.StatusUnauthorized {
 			t.Errorf("%s: %d", ime, res.StatusCode)
 		}
