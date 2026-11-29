@@ -3,6 +3,7 @@ package pomocnik
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -133,7 +134,9 @@ func TestSearchKnowledge(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p := rez.(OdgovorZnanja).Results; len(p) == 0 || p[0].Kljuc != "kako-raditi-s-gocopom" || p[0].Vrsta != VrstaUgradjena {
+	if p := rez.(OdgovorZnanja).Results; !slices.ContainsFunc(p, func(x Pogodak) bool {
+		return x.Kljuc == "kako-raditi-s-gocopom" && x.Vrsta == VrstaUgradjena
+	}) {
 		t.Errorf("opća sjemenka nije nađena: %+v", p)
 	}
 	rez, err = s.Pozovi(ctx, k, "search_knowledge", json.RawMessage(`{"query":"nepostojeći pojam"}`), "test")

@@ -122,6 +122,9 @@ type UserPageData struct {
 	// Prijava izvana na vlastitom profilu: PIN, zapamćena računala i
 	// rezervni kodovi; nil kad drugi korak na čvoru nije spojen
 	PrijavaIzvana *ProfilPrijaveIzvana
+	// Pomocnik: ključevi za pomoćnika na vlastitom profilu; nil kad
+	// pomoćnik na čvoru nije pokrenut
+	Pomocnik *ProfilPomocnika
 	// Izvana: stranica je otvorena izvana (tunel ili javna adresa), pa se
 	// vlastita adresa e-pošte ne mijenja, a obrasci za pravo globalnog
 	// administratora i prijavu izvana traže lozinku računa
@@ -434,7 +437,7 @@ func (h *UsersHandler) ShowDutyEditForm(w http.ResponseWriter, r *http.Request) 
 
 // ShowProfile prikazuje vlastiti profil: kontakti i promjena lozinke
 func (h *UsersHandler) ShowProfile(w http.ResponseWriter, r *http.Request) {
-	h.prikaziProfil(w, r, nil)
+	h.prikaziProfil(w, r, jednomNaProfilu{})
 }
 
 // dodajMojePrijave puni Moje prijave; profil radi i kad se ne mogu pročitati
@@ -486,9 +489,9 @@ func smijeUparivatiSProfila(r *http.Request, data UserPageData) bool {
 	return data.Permissions != nil && data.Permissions.IsGlobalAdmin && !viewing && !data.User.MustChangePassword
 }
 
-// prikaziProfil slaže profil; kodovi su upravo napravljeni rezervni kodovi,
-// koji se pokazuju samo na ovoj stranici
-func (h *UsersHandler) prikaziProfil(w http.ResponseWriter, r *http.Request, kodovi []string) {
+// prikaziProfil slaže profil; jednom su upravo napravljeni rezervni kodovi
+// ili ključ pomoćnika, koji se pokazuju samo na ovoj stranici
+func (h *UsersHandler) prikaziProfil(w http.ResponseWriter, r *http.Request, jednom jednomNaProfilu) {
 	data := h.pageData(r)
 	if data.CurrentUser == nil {
 		http.Redirect(w, r, "/login", http.StatusSeeOther)
@@ -513,10 +516,11 @@ func (h *UsersHandler) prikaziProfil(w http.ResponseWriter, r *http.Request, kod
 	if h.potpisniKljuc != nil {
 		data.Kljuc = h.potpisniKljuc(r.Context(), data.User.ID.String())
 	}
-	data.PrijavaIzvana = h.profilPrijaveIzvana(r, data.User, kodovi)
+	data.PrijavaIzvana = h.profilPrijaveIzvana(r, data.User, jednom.kodovi)
+	data.Pomocnik = h.profilPomocnika(r, jednom.kljuc)
 	h.dodajMojePrijave(r.Context(), &data)
 
-	if kodovi != nil {
+	if jednom.prikaziJednom() {
 		w.Header().Set("Cache-Control", "no-store")
 	}
 	if err := h.tmplProfile.ExecuteTemplate(w, "profile.html", data); err != nil {

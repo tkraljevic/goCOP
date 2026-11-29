@@ -7,15 +7,18 @@ import (
 	"path/filepath"
 
 	"gocop/internal/pomocnik"
+	"gocop/internal/web"
 	webdatoteke "gocop/web"
 )
 
-// pomocnikCvora je sloj alata pomoćnika na ovom čvoru: servis i baza
-// sjemenki (sjemenke.db uz gocop.db). Još ga ništa ne izlaže; MCP dolazi
-// poslije (plan „Pomoćnik i MCP”, PR 2).
+// pomocnikCvora je sloj alata pomoćnika na ovom čvoru: servis, baza
+// sjemenki (sjemenke.db uz gocop.db), MCP poslužitelj nad njima i osobni
+// ključevi (u gocop.db), kojima program s modelom ulazi na /mcp
 type pomocnikCvora struct {
-	servis *pomocnik.Servis
-	znanje *pomocnik.Znanje
+	servis   *pomocnik.Servis
+	znanje   *pomocnik.Znanje
+	mcp      *pomocnik.MCP
+	kljucevi *pomocnik.Kljucevi
 }
 
 // predlozakPomoci je Pomoć programa, iz koje se slažu odlomci za pretragu
@@ -30,24 +33,36 @@ var alatiPomocnika = pomocnik.OsnovniAlati
 // dalje i bez njega.
 func pokreniPomocnika(dbPath string, baza *sql.DB, moduli pomocnik.Vidljivost, ustroj pomocnik.Ustroj, izdanje string) *pomocnikCvora {
 	put := filepath.Join(filepath.Dir(dbPath), "sjemenke.db")
+	kljucevi := pomocnik.NoviKljucevi(baza)
 	pomoc, err := webdatoteke.Files.ReadFile(predlozakPomoci)
 	if err != nil {
 		log.Printf("Pomoćnik nije pokrenut: Pomoć se ne čita: %v", err)
-		return &pomocnikCvora{}
+		return &pomocnikCvora{kljucevi: kljucevi}
 	}
 	znanje, err := pomocnik.PripremiZnanje(context.Background(), put, string(pomoc), izdanje)
 	if err != nil {
 		log.Printf("Pomoćnik nije pokrenut: sjemenke %s: %v", put, err)
-		return &pomocnikCvora{}
+		return &pomocnikCvora{kljucevi: kljucevi}
 	}
 	servis, err := pomocnik.Novi(pomocnik.Postavke{
 		Alati:  alatiPomocnika(pomocnik.Izvori{Ustroj: ustroj, Moduli: moduli, Znanje: znanje}),
 		Moduli: moduli, Zapis: pomocnik.NoviZapisPoziva(baza)})
 	if err != nil {
 		log.Printf("Pomoćnik nije pokrenut: %v", err)
-		return &pomocnikCvora{znanje: znanje}
+		return &pomocnikCvora{znanje: znanje, kljucevi: kljucevi}
 	}
-	return &pomocnikCvora{servis: servis, znanje: znanje}
+	return &pomocnikCvora{servis: servis, znanje: znanje, kljucevi: kljucevi,
+		mcp: pomocnik.NoviMCP(servis, znanje, izdanje)}
+}
+
+// Web su vrata /mcp i ključevi za Profil; bez MCP-a /mcp javlja da
+// pomoćnik nije pokrenut, a ključevi se i dalje vide i opozivaju
+func (p *pomocnikCvora) Web() web.Pomocnik {
+	w := web.Pomocnik{Kljucevi: p.kljucevi}
+	if p.mcp != nil {
+		w.MCP = p.mcp
+	}
+	return w
 }
 
 // Zatvori zatvara bazu sjemenki, kad je otvorena

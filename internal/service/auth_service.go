@@ -251,6 +251,12 @@ func (s *AuthService) zakljucan(u *models.User) bool {
 	return s.zakljucana != nil && s.zakljucana(u.PasswordHash)
 }
 
+// ZakljucanaLozinka javlja zaključava li lozinka računa prijavu, isto kao
+// kod sesije; po tome ni osobni ključ pomoćnika takvom računu ne vrijedi
+func (s *AuthService) ZakljucanaLozinka(u *models.User) bool {
+	return s.zakljucan(u)
+}
+
 // odbaciSesijuIskljucenog briše sesiju računa koji je isključen, kao pri
 // odjavi: ponovno uključenje računa ne smije vratiti staru prijavu
 func (s *AuthService) odbaciSesijuIskljucenog(sessionID uuid.UUID) error {

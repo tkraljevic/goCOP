@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"gocop/internal/models"
+	"gocop/internal/pomocnik"
 	"gocop/internal/service"
 
 	"github.com/google/uuid"
@@ -48,6 +49,9 @@ type UsersHandler struct {
 	// lozinkaRacuna provjerava lozinku prijavljene osobe za radnje izvana
 	// nad pravom globalnog administratora i prijavom izvana (racuni_izvana.go)
 	lozinkaRacuna func(uuid.UUID, string) error
+	// kljuceviPomocnika daje osobne ključeve pomoćnika, za profil
+	// (profil_pomocnik.go); nil dok se ne spoji
+	kljuceviPomocnika func() *pomocnik.Kljucevi
 }
 
 // SetPlanovi spaja profil s planom dežurstava: osoba na profilu vidi svoje
