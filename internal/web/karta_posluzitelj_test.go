@@ -50,7 +50,12 @@ func TestKartaBezInternetaKrozPosluzitelj(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.SetAkti(o.akti)
-	s.SetPrijenosKarte(kp)
+	if s.PrijenosKarte() != nil {
+		t.Fatal("poslužitelj ima prijenos karte prije SetPrijenosKarte")
+	}
+	if s.SetPrijenosKarte(kp); s.PrijenosKarte() != kp {
+		t.Fatal("poslužitelj nije zapamtio prijenos karte")
+	}
 
 	admin := &models.User{ID: uuid.New(), Username: "iivic-admin", FullName: "Ivo Ivić", IsActive: true, IsGlobalAdmin: true, OrgType: models.OrgHrvatskeVode}
 	if err := o.userRepo.CreateUser(admin, nil); err != nil {
