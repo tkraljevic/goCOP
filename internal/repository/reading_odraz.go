@@ -11,13 +11,12 @@ import (
 	"github.com/google/uuid"
 )
 
-// Očitanje objekta piše vodostaj i na povezane letve (Odluke (15. 11. 2026.)).
-// Na objektu ostaje cijelo očitanje (vodostaj, stanje, zapornica, agregati),
-// a istim upisom na letvu objekta ide njegov odraz: vodostaj (LevelCm) na
-// letvu objekta, kod crpne stanice unutarnju a kod ustave uzvodnu, i drugi
-// vodostaj (Level2Cm) na drugu letvu, vanjsku ili nizvodnu. Odraz je obično
-// ručno očitanje letve, pa ide u graf, provjeru kvara i prognozu i putuje na
-// druga računala kao svoja verzija. Ispravlja se i briše samo s objektom.
+// Odraz (Odluke (15. 11. 2026.)) je otpao Odlukama (29. 11. 2026.), 1: novo
+// očitanje objekta vodostaj piše samo na letve (reading_preko_objekta.go).
+// Ovdje ostaje samo ono što drži odraze upisane od 15. do 29. 11. 2026. u
+// skladu s objektom dok ih prijenos ne prebaci: na objektu je cijelo
+// očitanje, a na letvi kopija vodostaja (SourceRef „objekt:…”), koja se
+// ispravlja i briše samo s objektom.
 
 // idOdraza je stalni identifikator odraza: isti za isto očitanje objekta i
 // istu stranu, pa se odraz pri izmjeni prepiše, a ne udvostruči.
@@ -25,8 +24,29 @@ func idOdraza(ocitanjeObjekta string, strana int) uuid.UUID {
 	return db.StableID("reading", "objekt|"+ocitanjeObjekta+"|"+strconv.Itoa(strana))
 }
 
-// odrazi upisuje, mijenja ili briše odraze očitanja objekta na njegovim
-// letvama, u transakciji upisa samog očitanja
+// odraziStaro drži odraze staroga očitanja objekta u skladu s objektom;
+// očitanje bez odraza ga ni ne dobiva
+func (r *ReadingRepository) odraziStaro(ctx context.Context, tx *sql.Tx, rd *models.Reading) error {
+	ima, err := imaOdraz(ctx, tx, rd.ID.String())
+	if err != nil || !ima {
+		return err
+	}
+	return r.odrazi(ctx, tx, rd)
+}
+
+// imaOdraz javlja ima li očitanje objekta bar jedan odraz na letvi
+func imaOdraz(ctx context.Context, tx *sql.Tx, ocitanjeObjekta string) (bool, error) {
+	for strana := 1; strana <= 2; strana++ {
+		o, err := getReadingTx(ctx, tx, idOdraza(ocitanjeObjekta, strana).String())
+		if err != nil || o != nil {
+			return o != nil, err
+		}
+	}
+	return false, nil
+}
+
+// odrazi mijenja ili briše odraze očitanja objekta na njegovim letvama, u
+// transakciji izmjene samog očitanja
 func (r *ReadingRepository) odrazi(ctx context.Context, tx *sql.Tx, rd *models.Reading) error {
 	if rd.StructureID == "" {
 		return nil
@@ -57,17 +77,9 @@ func (r *ReadingRepository) odraziStranu(ctx context.Context, tx *sql.Tx, rd *mo
 	if letva == "" || cm == nil {
 		return nil
 	}
-	o := models.Reading{ID: id, StationID: letva, MeasuredAt: rd.MeasuredAt, LevelCm: cm,
-		Source: rd.Source, Origin: rd.Origin, SourceRef: models.IzvorOdrazaObjekta + rd.ID.String(),
-		Observer: rd.Observer, UserID: rd.UserID, CreatedAt: rd.CreatedAt, UpdatedAt: rd.UpdatedAt}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO readings (`+readingColumns+`)
-		VALUES (`+readingMjesta+`)
-		ON CONFLICT(id) DO UPDATE SET measured_at = excluded.measured_at, level_cm = excluded.level_cm,
-			source = excluded.source, observer = excluded.observer, updated_at = excluded.updated_at`, readingArgs(&o)...); err != nil {
-		return err
-	}
-	_, err := r.zabiljeziUTx(ctx, tx, id.String())
-	return err
+	o := vodostajNaLetvi(rd, id, letva, cm)
+	o.SourceRef = models.IzvorOdrazaObjekta + rd.ID.String()
+	return r.upisiNaLetvu(ctx, tx, &o)
 }
 
 // makniStariOdraz briše postojeći odraz kad ga više ne treba ili kad je na
@@ -85,45 +97,5 @@ func (r *ReadingRepository) makniStariOdraz(ctx context.Context, tx *sql.Tx, id 
 
 // obrisiOdraze briše odraze očitanja objekta koje se briše
 func (r *ReadingRepository) obrisiOdraze(ctx context.Context, tx *sql.Tx, rd *models.Reading) error {
-	if rd.StructureID == "" {
-		return nil
-	}
-	for strana := 1; strana <= 2; strana++ {
-		o, err := getReadingTx(ctx, tx, idOdraza(rd.ID.String(), strana).String())
-		if err != nil {
-			return err
-		}
-		if o == nil {
-			continue
-		}
-		if err := r.obrisiUTx(ctx, tx, o); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// zabiljeziUTx računa kanal upisanog očitanja i bilježi njegovu verziju u
-// knjigu, u istoj transakciji; vraća upisano očitanje
-func (r *ReadingRepository) zabiljeziUTx(ctx context.Context, tx *sql.Tx, id string) (*models.Reading, error) {
-	saved, err := getReadingTx(ctx, tx, id)
-	if err != nil {
-		return nil, err
-	}
-	channel := readingChannel(ctx, tx, saved)
-	if _, err := tx.ExecContext(ctx, `UPDATE readings SET channel = ? WHERE id = ?`, channel, id); err != nil {
-		return nil, err
-	}
-	_, err = r.rec.RecordIn(ctx, tx, channel, EntityReadings, id, saved)
-	return saved, err
-}
-
-// obrisiUTx briše očitanje i bilježi spomenik u njegovu kanalu
-func (r *ReadingRepository) obrisiUTx(ctx context.Context, tx *sql.Tx, rd *models.Reading) error {
-	channel := readingChannel(ctx, tx, rd)
-	if _, err := tx.ExecContext(ctx, `DELETE FROM readings WHERE id = ?`, rd.ID.String()); err != nil {
-		return err
-	}
-	_, err := r.rec.ArchiveIn(ctx, tx, channel, EntityReadings, rd.ID.String(), rd)
-	return err
+	return r.obrisiVezana(ctx, tx, idOdraza(rd.ID.String(), 1), idOdraza(rd.ID.String(), 2))
 }

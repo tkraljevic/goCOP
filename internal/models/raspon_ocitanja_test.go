@@ -320,3 +320,15 @@ func TestJeOdrazObjekta(t *testing.T) {
 		t.Error("odraz se ne prepoznaje")
 	}
 }
+
+// Vodostaj letve upisan preko objekta prepoznaje se po objektu, a uz objekt
+// je vezan i odraz (Odluke (29. 11. 2026.), 5)
+func TestVezanoUzObjekt(t *testing.T) {
+	preko, odraz, letva := Reading{PrekoObjekta: "ustava"}, Reading{SourceRef: IzvorOdrazaObjekta + "abc"}, Reading{SourceRef: "directus:1"}
+	if !preko.UpisanoPrekoObjekta() || odraz.UpisanoPrekoObjekta() || letva.UpisanoPrekoObjekta() {
+		t.Error("upis preko objekta se ne prepoznaje")
+	}
+	if !preko.VezanoUzObjekt() || !odraz.VezanoUzObjekt() || letva.VezanoUzObjekt() {
+		t.Error("veza s objektom se ne prepoznaje")
+	}
+}

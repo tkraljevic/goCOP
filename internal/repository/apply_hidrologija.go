@@ -113,7 +113,7 @@ func primijeniOcitanje(ctx context.Context, tx *sql.Tx, v ledger.Version) error 
 			structure_state = excluded.structure_state, gate = excluded.gate, gate_pct = excluded.gate_pct, ag_hours_1 = excluded.ag_hours_1,
 			ag_hours_2 = excluded.ag_hours_2, ag_hours_3 = excluded.ag_hours_3, note = excluded.note,
 			vrsta_biljeske = excluded.vrsta_biljeske, izdanje = excluded.izdanje,
-			updated_at = excluded.updated_at
+			preko_objekta = excluded.preko_objekta, updated_at = excluded.updated_at
 	`, readingArgs(&rd)...)
 	if err != nil {
 		return err

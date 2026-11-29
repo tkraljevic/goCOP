@@ -191,19 +191,19 @@ func pisePoPodrucju(perms *models.UserPermissions, podrucje int) bool {
 // postaje po PravaLetve.MozeIspraviti (Odluke (8. 10. 2026.), pitanje 9);
 // na objektu kao dosad: tko ga je upisao, ili tko smije upisivati na objekt.
 func (s *ReadingService) CanEdit(ctx context.Context, perms *models.UserPermissions, rd *models.Reading) bool {
-	return !jeOdraz(rd) && s.smijeDirati(ctx, perms, rd, func(p PravaLetve) bool { return p.MozeIspraviti(rd, time.Now()) })
+	return !upisanoSObjekta(rd) && s.smijeDirati(ctx, perms, rd, func(p PravaLetve) bool { return p.MozeIspraviti(rd, time.Now()) })
 }
 
 // CanDelete javlja smije li korisnik obrisati očitanje. Na letvi postaje
 // samo tko za nju odgovara, pa ni autor ne briše svoje ako za letvu ne
 // odgovara (PravaLetve.MozeObrisati); na objektu kao dosad, isto kao izmjena.
 func (s *ReadingService) CanDelete(ctx context.Context, perms *models.UserPermissions, rd *models.Reading) bool {
-	return !jeOdraz(rd) && s.smijeDirati(ctx, perms, rd, PravaLetve.MozeObrisati)
+	return !upisanoSObjekta(rd) && s.smijeDirati(ctx, perms, rd, PravaLetve.MozeObrisati)
 }
 
-// jeOdraz: očitanje letve upisano s objekta ispravlja se i briše samo s
+// upisanoSObjekta: očitanje letve upisano s objekta ispravlja se i briše samo s
 // očitanjem objekta, pa ga na letvi ne dira nitko, ni administrator
-func jeOdraz(rd *models.Reading) bool { return rd != nil && rd.JeOdrazObjekta() }
+func upisanoSObjekta(rd *models.Reading) bool { return rd != nil && rd.VezanoUzObjekt() }
 
 // smijeDirati je zajednički put izmjene i brisanja: administrator sve,
 // objekt po dosadašnjem pravilu, letva postaje po pravilu sud
@@ -397,7 +397,7 @@ func (s *ReadingService) Update(ctx context.Context, perms *models.UserPermissio
 	if existing == nil {
 		return fmt.Errorf("očitanje ne postoji")
 	}
-	if existing.JeOdrazObjekta() {
+	if existing.VezanoUzObjekt() {
 		return ErrOdrazObjekta
 	}
 	if !s.CanEdit(ctx, perms, existing) {
@@ -419,7 +419,7 @@ func (s *ReadingService) Delete(ctx context.Context, perms *models.UserPermissio
 	if existing == nil {
 		return nil, fmt.Errorf("očitanje ne postoji")
 	}
-	if existing.JeOdrazObjekta() {
+	if existing.VezanoUzObjekt() {
 		return nil, ErrOdrazObjekta
 	}
 	if !s.CanDelete(ctx, perms, existing) {

@@ -131,9 +131,9 @@ func TestObjektImaUvozIIzvoz(t *testing.T) {
 	}
 }
 
-// Vodostaj upisan na crpnoj stanici vidi se na njezinoj letvi s napomenom
-// odakle je, bez olovke za ispravak (Odluke (15. 11. 2026.))
-func TestOdrazNaStraniciLetve(t *testing.T) {
+// Vodostaj upisan na crpnoj stanici stoji na njezinoj letvi s napomenom
+// odakle je, bez olovke za ispravak (Odluke (29. 11. 2026.), 1)
+func TestVodostajPrekoObjektaNaStraniciLetve(t *testing.T) {
 	p := noviPosluziteljOcitanja(t)
 	ctx := context.Background()
 	cs := &models.Structure{Code: "cs-primjerovo", Name: "CS Primjerovo", Kind: models.StructureKindPumpingStation, SectorID: "P", AreaID: 1,
@@ -154,5 +154,41 @@ func TestOdrazNaStraniciLetve(t *testing.T) {
 	}
 	if strings.Contains(s, "/readings/edit/") {
 		t.Error("vodostaj s objekta ima olovku na letvi")
+	}
+}
+
+// Stranica ustave i popis očitanja pokazuju uzvodni i nizvodni vodostaj
+// novog upisa kao i dosad, iako oba stoje samo na letvama ustave (Odluke
+// (29. 11. 2026.), 1)
+func TestUstavaPokazujeVodostajeSLetava(t *testing.T) {
+	p := noviPosluziteljOcitanja(t)
+	ctx := context.Background()
+	nizvodna := uuid.NewString()
+	if _, err := p.baza.Exec(`INSERT INTO stations (id, code, name, created_at, updated_at) VALUES (?, 'donjevo', 'Donjevo', '2026-01-01', '2026-01-01')`, nizvodna); err != nil {
+		t.Fatal(err)
+	}
+	ustava := &models.Structure{Code: "u-primjerovo", Name: "Ustava Primjerovo", Kind: models.StructureKindSluice, SectorID: "P", AreaID: 1,
+		StationID: p.letva.ID.String(), StationDownID: nizvodna}
+	if err := p.structures.Create(ctx, &models.UserPermissions{IsGlobalAdmin: true}, ustava); err != nil {
+		t.Fatal(err)
+	}
+	gore, dolje := 213, 187
+	rd := models.Reading{StructureID: ustava.ID.String(), MeasuredAt: time.Now().Add(-time.Hour), LevelCm: &gore, Level2Cm: &dolje, Gate: models.GateClosed,
+		Source: models.ReadingSourceManual, UserID: p.osobe["dežurni"].ID.String(), Observer: "Ivo Ivić"}
+	if err := p.ocitanja.Create(ctx, &rd); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := p.baza.QueryRow(`SELECT count(*) FROM readings WHERE station_id = ? AND preko_objekta = ?`, nizvodna, ustava.ID.String()).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("nizvodna letva ima %d očitanja (%v)", n, err)
+	}
+	w := p.posalji("uprava", http.MethodGet, "/readings/structure/"+ustava.ID.String(), nil, "")
+	s := html.UnescapeString(w.Body.String())
+	if w.Code != http.StatusOK || !strings.Contains(s, "213 cm") || !strings.Contains(s, "187 cm nizvodno") {
+		t.Fatalf("stranica ustave ne pokazuje oba vodostaja: %d", w.Code)
+	}
+	w = p.posalji("uprava", http.MethodGet, "/readings", nil, "")
+	if s = html.UnescapeString(w.Body.String()); w.Code != http.StatusOK || !strings.Contains(s, "nizvodno 187 cm") {
+		t.Errorf("popis očitanja ne pokazuje nizvodni vodostaj ustave: %d", w.Code)
 	}
 }
