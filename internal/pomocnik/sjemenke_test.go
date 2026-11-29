@@ -76,7 +76,8 @@ func TestSvakiAlatImaSjemenku(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	servis, err := Novi(Postavke{Alati: OsnovniAlati(Izvori{}), Moduli: lazneVidljivosti{}, Zapis: &lazniZapis{}})
+	servis, err := Novi(Postavke{Alati: append(OsnovniAlati(Izvori{}), AlatiOcitanja(IzvoriOcitanja{})...),
+		Moduli: lazneVidljivosti{}, Zapis: &lazniZapis{}})
 	if err != nil {
 		t.Fatal(err)
 	}
