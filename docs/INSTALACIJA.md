@@ -73,6 +73,7 @@ Detaljni postupci i ovlasti opisani su u ugrađenoj stranici **Pomoć**.
   | `vodostaji.db` (+ `-wal`, `-shm`) | obnovljiva hidrološka arhiva i evidencija primljenih izdanja |
   | `prognoze.db` (+ `-wal`, `-shm`) | lokalna i primljena izdanja prognoza, parametri i rezultati provjere |
   | `oborine.db` (+ `-wal`, `-shm`) | mjerenja i prognozirane oborine |
+  | `sjemenke.db` (+ `-wal`, `-shm`) | upute pomoćniku i odlomci Pomoći za pretragu; ugrađene upute program upiše iznova pri svakom pokretanju, a upute administratora čvora ostaju |
   | `gocop.toml` | postavke, s komentarima; program je zapiše pri prvom pokretanju, a poslije je mijenja samo kad administrator spremi postavke u programu |
   | `gocop.toml.20261012-153000` | prethodne inačice `gocop.toml` koje program spremi prije svake izmjene; čuva zadnjih pet |
   | `gocop.toml.primjer` | opisi i primjeri svih postavki tekuće inačice; program ga piše pri svakom pokretanju i ne čita ga |
