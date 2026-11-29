@@ -34,6 +34,7 @@ type okolinaMCP struct {
 	izvedeno int // izvedbe alata modula Administracija
 	moduli   *service.ModuleService
 	postaje  *repository.StationRepository
+	dionice  *repository.SectionRepository
 }
 
 // pomocMCP je mala Pomoć za kazalo znanja
@@ -67,12 +68,14 @@ func novaOkolinaMCP(t *testing.T) *okolinaMCP {
 		}
 	})
 	o := &okolinaMCP{baza: baza, repo: repo, kljucevi: pomocnik.NoviKljucevi(baza), moduli: moduli,
-		postaje: repository.NewStationRepository(baza, rec)}
+		postaje: repository.NewStationRepository(baza, rec), dionice: repository.NewSectionRepository(baza, rec)}
 	dionice := service.NewSectionService(repository.NewSectionRepository(baza, rec), service.NewSSEBroker())
 	ocitanja := pomocnik.AlatiOcitanja(pomocnik.IzvoriOcitanja{Letve: service.NewStationService(o.postaje, dionice, service.NewSSEBroker()),
 		Ocitanja: service.NewReadingService(repository.NewReadingRepository(baza, rec), o.postaje,
 			repository.NewStructureRepository(baza, rec), dionice, nil), Ustroj: ustroj, Moduli: moduli})
 	alati := append(append(pomocnik.OsnovniAlati(pomocnik.Izvori{Ustroj: ustroj, Moduli: moduli, Znanje: znanje}), ocitanja...),
+		pomocnik.AlatiRegistara(o.izvoriRegistara(rec, dionice, ustroj, moduli))...)
+	alati = append(alati,
 		pomocnik.Alat{Ime: "get_node_status", Opis: "stanje čvora", Modul: models.ModuleAdmin, SamoCita: true,
 			Ulaz: json.RawMessage(`{"type":"object"}`),
 			Izvedi: func(context.Context, pomocnik.Korisnik, json.RawMessage) (any, error) {
@@ -394,5 +397,86 @@ func TestMCPAlatiOcitanja(t *testing.T) {
 	}
 	if r, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "list_stations"}); err == nil && !r.IsError {
 		t.Errorf("preglednik bez Očitanja pozvao list_stations: %+v", r)
+	}
+}
+
+// izvoriRegistara su pravi servisi registara, obrane i Događanja nad bazom
+// okoline
+func (o *okolinaMCP) izvoriRegistara(rec *ledger.Recorder, dionice *service.SectionService, ustroj *service.OrgService,
+	moduli *service.ModuleService) pomocnik.IzvoriRegistara {
+	objekti := repository.NewStructureRepository(o.baza, rec)
+	citanja := repository.NewReadingRepository(o.baza, rec)
+	teritorij := repository.NewTerritoryRepository(o.baza, rec)
+	epizode := repository.NewEpisodeRepository(o.baza, rec)
+	ljudi := service.NewUserService(o.repo, nil, nil)
+	epizodeS := service.NewEpisodeService(epizode, citanja, o.postaje)
+	akti := service.NewAktService(repository.NewAktiRepository(o.baza, rec), o.postaje, o.dionice, teritorij, citanja, ljudi, epizodeS, "cvor-p")
+	return pomocnik.IzvoriRegistara{Dionice: dionice, Teritorij: service.NewTerritoryService(teritorij, dionice),
+		Objekti: service.NewStructureService(objekti), Vode: service.NewWatercourseService(repository.NewWatercourseRepository(o.baza, rec)),
+		Letve:    service.NewStationService(o.postaje, dionice, service.NewSSEBroker()),
+		Ocitanja: service.NewReadingService(citanja, o.postaje, objekti, dionice, nil), Obrana: akti, Epizode: epizodeS, Imenik: ljudi,
+		Zid: service.NewZidService(rec, repository.NewJournalRepository(o.baza, rec), o.dionice, repository.NewMtsRepository(o.baza, rec),
+			o.repo, o.postaje, epizode),
+		Ustroj: ustroj, Moduli: moduli}
+}
+
+// Alati Registara i Događanja preko MCP-a: vodočuvar (Teren i Očitanja)
+// ne vidi nijedan, preglednik (uz Registre, bez Dokumenata) vidi alate
+// registara bez Događanja i zove ih (izmišljena dionica), a rukovoditelj
+// područja vidi i Događanja.
+func TestMCPAlatiRegistara(t *testing.T) {
+	o := novaOkolinaMCP(t)
+	ctx := context.Background()
+	if err := o.dionice.SaveSection(ctx, &models.Section{Code: "P.91.1", AreaID: 91, Parts: []models.SectionPart{{Seq: 1}}}); err != nil {
+		t.Fatal(err)
+	}
+	registri := []string{"list_sections", "get_section", "list_structures", "get_structure", "get_defense_status",
+		"list_watercourses", "list_areas"}
+	p, a := "P", 91
+	for _, s := range []struct {
+		ime          string
+		d            *models.Duty
+		vidi, nevidi []string
+	}{
+		{"iivic", vodocuvarP(), nil, append(registri, "list_events")},
+		{"ppreglednik", &models.Duty{Title: "Preglednik", Role: models.RoleViewer, ScopeType: models.ScopeSector, SectorID: &p,
+			IsActive: true, IsPrimary: true}, registri, []string{"list_events"}},
+		{"rrukovoditelj", &models.Duty{Title: "Rukovoditelj područja 91", Role: models.RoleAreaLeader, ScopeType: models.ScopeArea,
+			SectorID: &p, AreaID: &a, IsActive: true, IsPrimary: true}, append(registri, "list_events"), nil},
+	} {
+		_, kljuc := o.osoba(t, s.ime, false, s.d)
+		cs, err := o.spoji(kljuc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		imena := imenaAlata(t, cs)
+		if slices.ContainsFunc(s.vidi, func(a string) bool { return !slices.Contains(imena, a) }) ||
+			slices.ContainsFunc(s.nevidi, func(a string) bool { return slices.Contains(imena, a) }) {
+			t.Errorf("%s vidi %v", s.ime, imena)
+		}
+		for _, a := range s.nevidi {
+			if r, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: a}); err == nil && !r.IsError {
+				t.Errorf("%s pozvao %s: %+v", s.ime, a, r)
+			}
+		}
+		if len(s.vidi) > 0 {
+			r, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "get_defense_status", Arguments: map[string]any{"section": "P.91.1"}})
+			if err != nil || r.IsError {
+				t.Fatalf("%s get_defense_status: %+v, %v", s.ime, r, err)
+			}
+			var stanje pomocnik.OdgovorObrane
+			if err := json.Unmarshal([]byte(r.Content[0].(*mcp.TextContent).Text), &stanje); err != nil || stanje.Total != 1 ||
+				stanje.Sections[0].Phase != pomocnik.BezObrane {
+				t.Errorf("%s stanje obrane: %+v, %v", s.ime, stanje, err)
+			}
+		}
+		if slices.Contains(s.vidi, "list_events") {
+			r, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "list_events", Arguments: map[string]any{"module": "registar"}})
+			var zid pomocnik.OdgovorDogadjanja
+			if err != nil || r.IsError || json.Unmarshal([]byte(r.Content[0].(*mcp.TextContent).Text), &zid) != nil || zid.Total == 0 {
+				t.Errorf("%s list_events: %+v, %v, %+v", s.ime, r, err, zid)
+			}
+		}
+		cs.Close()
 	}
 }

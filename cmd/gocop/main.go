@@ -31,6 +31,7 @@ import (
 	"gocop/internal/mletva"
 	"gocop/internal/models"
 	"gocop/internal/peers"
+	"gocop/internal/pomocnik"
 	"gocop/internal/posta"
 	"gocop/internal/prognoza"
 	"gocop/internal/propisi"
@@ -975,7 +976,10 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	// sloj alata pomoćnika (sjemenke.db uz bazu); izlazi na /mcp. Slaže se
 	// tek uz kvar mjerila, jer ga get_station javlja kao stranica letve.
 	pomocnikCvora := pokreniPomocnika(*dbPath, database, izvoriPomocnika{moduli: moduleService, ustroj: orgService,
-		letve: stationService, ocitanja: readingService, kvarovi: kvarovi}, punaVerzija())
+		letve: stationService, ocitanja: readingService, kvarovi: kvarovi,
+		registri: pomocnik.IzvoriRegistara{Dionice: sectionService, Teritorij: territoryService, Objekti: structureService,
+			Vode: watercourseService, Letve: stationService, Ocitanja: readingService, Obrana: aktService, Epizode: episodeService,
+			Imenik: userService, Zid: zid, Ustroj: orgService, Moduli: moduleService}}, punaVerzija())
 	defer pomocnikCvora.Zatvori() //nolint:errcheck // sjemenke.db se slaže iznova pri svakom pokretanju
 	server.SetPomocnik(pomocnikCvora.Web())
 	javniUvoznik.Preuzima = func() bool { return peersService.TrenutneUloge().Preuzima }
