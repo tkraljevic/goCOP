@@ -189,6 +189,35 @@ func (z *Znanje) SpremiSjemenkuAdministratora(ctx context.Context, s Sjemenka) e
 	return tx.Commit()
 }
 
+// ZapisSjemenke je sjemenka iz sjemenke.db s vrstom (ugrađena ili
+// administratorova)
+type ZapisSjemenke struct {
+	Vrsta string
+	Sjemenka
+}
+
+// Sjemenke su sve sjemenke iz sjemenke.db: prvo ugrađene, pa
+// administratorove, svaka skupina po imenu
+func (z *Znanje) Sjemenke(ctx context.Context) ([]ZapisSjemenke, error) {
+	rows, err := z.db.QueryContext(ctx, `SELECT vrsta, ime, naslov, alati, kada, tekst FROM sjemenke
+		ORDER BY vrsta = ?, ime`, VrstaAdministrator)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []ZapisSjemenke
+	for rows.Next() {
+		var s ZapisSjemenke
+		var alati string
+		if err := rows.Scan(&s.Vrsta, &s.Ime, &s.Naslov, &alati, &s.Kada, &s.Tekst); err != nil {
+			return nil, err
+		}
+		s.Alati = popisAlata(alati)
+		out = append(out, s)
+	}
+	return out, rows.Err()
+}
+
 // Pogodak je jedan rezultat pretrage znanja s izvorom
 type Pogodak struct {
 	Vrsta     string   `json:"kind"`

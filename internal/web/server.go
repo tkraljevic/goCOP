@@ -69,6 +69,8 @@ func (k KartaPostavke) Ima() bool { return k.Plocice != "" }
 type Server struct {
 	prijaveGresaka *service.PrijavaGreskeService // prijave grešaka i prijedlozi s kukca u gornjoj traci
 	propisi        *service.PropisiService       // Dokumenti › Propisi, propisi_rute.go
+	pomocnik       Pomocnik                      // vrata /mcp i ključevi pomoćnika, pomocnik_mcp.go
+	ogranicenjeMCP *ogranicenjeUpita             // granica upita na /mcp
 
 	stareLozinke *stareLozinke                                     // računi sa starom zajedničkom lozinkom, stare_lozinke.go
 	postavljanje *PostavljanjeHandler                              // stranica Postavljanje svježeg čvora
@@ -1166,6 +1168,8 @@ func (s *Server) setupRoutes() {
 	s.mux.Handle("POST /profile/racunala/zaboravi-sva", s.authMiddleware(http.HandlerFunc(usersH.HandleZaboraviSvaRacunala)))
 	s.mux.Handle("POST /profile/rezervni-kodovi", s.authMiddleware(http.HandlerFunc(usersH.HandleRezervniKodovi)))
 	s.mux.Handle("POST /profile/rezervni-kodovi.txt", s.authMiddleware(http.HandlerFunc(usersH.HandleRezervniKodoviTxt)))
+	// pomoćnik: vrata /mcp i osobni ključevi na profilu
+	s.rutePomocnika(usersH)
 
 	// Pregled tuđim očima — administrator vidi program kao odabrani djelatnik
 	s.mux.Handle("POST /view-as/stop", s.authMiddleware(http.HandlerFunc(authH.HandleStopViewAs)))

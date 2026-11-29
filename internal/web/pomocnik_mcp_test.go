@@ -1,0 +1,341 @@
+package web
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"gocop/internal/db"
+	"gocop/internal/ledger"
+	"gocop/internal/models"
+	"gocop/internal/pomocnik"
+	"gocop/internal/repository"
+	"gocop/internal/service"
+)
+
+// okolinaMCP je pravi web poslužitelj s vratima /mcp nad pravim slojem
+// alata, ključevima i računima, s izmišljenim ljudima
+type okolinaMCP struct {
+	baza     *sql.DB
+	repo     *repository.UserRepository
+	kljucevi *pomocnik.Kljucevi
+	server   *Server
+	url      string
+	izvedeno int // izvedbe alata modula Administracija
+}
+
+// pomocMCP je mala Pomoć za kazalo znanja
+const pomocMCP = `{{define "content"}}<section class="detail-section" id="profil"><h2>Profil</h2>
+<h3 id="kljucevi">Ključevi za pomoćnika</h3><p>Ključ se izrađuje u Profilu.</p></section>{{end}}`
+
+func novaOkolinaMCP(t *testing.T) *okolinaMCP {
+	t.Helper()
+	dir := t.TempDir()
+	baza, err := db.BazaIzPredloska(filepath.Join(dir, "mcp.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { baza.Close() })
+	if _, err := baza.Exec(`INSERT INTO sectors (id, name, vgo_name, center_cop) VALUES ('P', 'Sektor P — izmišljeni', 'VGO P', 'COP Ravnica');
+		INSERT INTO areas (id, sector_id, name, vgi_name) VALUES (91, 'P', 'Mali sliv Ravnica', 'VGI Ravnica')`); err != nil {
+		t.Fatal(err)
+	}
+	rec := ledger.New(baza, "cvor-p")
+	repo := repository.NewUserRepository(baza, rec)
+	auth := service.NewAuthService(repo, repository.NewSessionRepository(baza))
+	moduli := service.NewModuleService(repository.NewModuleRepository(baza, rec))
+	ustroj := service.NewOrgService(repository.NewOrgRepository(baza, rec), nil)
+	znanje, err := pomocnik.PripremiZnanje(context.Background(), filepath.Join(dir, "sjemenke.db"), pomocMCP, "0.0.0-test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := znanje.Zatvori(); err != nil {
+			t.Error(err)
+		}
+	})
+	o := &okolinaMCP{baza: baza, repo: repo, kljucevi: pomocnik.NoviKljucevi(baza)}
+	alati := append(pomocnik.OsnovniAlati(pomocnik.Izvori{Ustroj: ustroj, Moduli: moduli, Znanje: znanje}),
+		pomocnik.Alat{Ime: "get_node_status", Opis: "stanje čvora", Modul: models.ModuleAdmin, SamoCita: true,
+			Ulaz: json.RawMessage(`{"type":"object"}`),
+			Izvedi: func(context.Context, pomocnik.Korisnik, json.RawMessage) (any, error) {
+				o.izvedeno++
+				return map[string]string{"stanje": "uredno"}, nil
+			}})
+	servis, err := pomocnik.Novi(pomocnik.Postavke{Alati: alati, Moduli: moduli, Zapis: pomocnik.NoviZapisPoziva(baza)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	o.server = &Server{authService: auth, moduleService: moduli, mux: http.NewServeMux()}
+	o.server.rutePomocnika(NewUsersHandler(nil, nil))
+	o.server.SetPomocnik(Pomocnik{MCP: pomocnik.NoviMCP(servis, znanje, "0.0.0-test"), Kljucevi: o.kljucevi})
+	ts := httptest.NewServer(o.server.Handler())
+	t.Cleanup(ts.Close)
+	o.url = ts.URL + "/mcp"
+	return o
+}
+
+// osoba upiše izmišljeni račun s dužnošću (nil: bez dužnosti) i vrati ga s
+// novim ključem
+func (o *okolinaMCP) osoba(t *testing.T, ime string, admin bool, d *models.Duty) (*models.User, string) {
+	t.Helper()
+	u := &models.User{Username: ime, FullName: "Ivo Ivić", PasswordHash: "sazetak", IsActive: true,
+		IsGlobalAdmin: admin, OrgType: models.OrgHrvatskeVode}
+	if err := o.repo.CreateUser(u, d); err != nil {
+		t.Fatal(err)
+	}
+	kljuc, _, err := o.kljucevi.Izradi(context.Background(), u.ID.String(), "proba")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return u, kljuc
+}
+
+// vodocuvarP je dužnost vodočuvara dionice u izmišljenom sektoru P
+func vodocuvarP() *models.Duty {
+	p, a := "P", 91
+	return &models.Duty{Title: "Vodočuvar dionice P.91.1", Role: models.RoleWaterGuard, ScopeType: models.ScopeSection,
+		SectorID: &p, AreaID: &a, SectionCodes: "P.91.1", IsActive: true, IsPrimary: true}
+}
+
+// sKljucem dodaje ključ svakom zahtjevu klijenta
+type sKljucem struct {
+	kljuc string
+	dalje http.RoundTripper
+}
+
+func (k sKljucem) RoundTrip(r *http.Request) (*http.Response, error) {
+	r = r.Clone(r.Context())
+	r.Header.Set("Authorization", "Bearer "+k.kljuc)
+	return k.dalje.RoundTrip(r)
+}
+
+// spoji otvara MCP klijenta iz iste biblioteke s ključem
+func (o *okolinaMCP) spoji(kljuc string) (*mcp.ClientSession, error) {
+	c := mcp.NewClient(&mcp.Implementation{Name: "proba", Version: "1"}, nil)
+	return c.Connect(context.Background(), &mcp.StreamableClientTransport{Endpoint: o.url, MaxRetries: -1,
+		HTTPClient: &http.Client{Transport: sKljucem{kljuc: kljuc, dalje: http.DefaultTransport}}}, nil)
+}
+
+// posalji šalje jedan sirov MCP upit i vraća odgovor
+func (o *okolinaMCP) posalji(t *testing.T, kljuc string, zaglavlja map[string]string) *http.Response {
+	t.Helper()
+	r, err := http.NewRequest(http.MethodPost, o.url, strings.NewReader(
+		`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"proba","version":"1"}}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Header.Set("Content-Type", "application/json")
+	r.Header.Set("Accept", "application/json, text/event-stream")
+	if kljuc != "" {
+		r.Header.Set("Authorization", "Bearer "+kljuc)
+	}
+	for k, v := range zaglavlja {
+		r.Header.Set(k, v)
+	}
+	res, err := http.DefaultClient.Do(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	return res
+}
+
+func imenaAlata(t *testing.T, cs *mcp.ClientSession) []string {
+	t.Helper()
+	alati, err := cs.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var imena []string
+	for _, a := range alati.Tools {
+		imena = append(imena, a.Name)
+	}
+	return imena
+}
+
+// Od kraja do kraja: s ključem program vidi svoje alate, whoami vraća
+// korisnika ključa, alat modula koji korisnik nema se ne vidi i ne izvodi;
+// bez ključa i s opozvanim ključem 401, izvana 403, previše upita 429.
+func TestMCPOdKrajaDoKraja(t *testing.T) {
+	o := novaOkolinaMCP(t)
+	ctx := context.Background()
+	ivo, kljuc := o.osoba(t, "iivic", false, vodocuvarP())
+
+	cs, err := o.spoji(kljuc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if imena := imenaAlata(t, cs); !slices.Contains(imena, "whoami") || !slices.Contains(imena, "search_knowledge") ||
+		slices.Contains(imena, "get_node_status") {
+		t.Errorf("vodočuvar vidi alate %v", imena)
+	}
+	r, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "whoami"})
+	if err != nil || r.IsError {
+		t.Fatalf("whoami: %+v, %v", r, err)
+	}
+	var ja pomocnik.Ja
+	if err := json.Unmarshal([]byte(r.Content[0].(*mcp.TextContent).Text), &ja); err != nil || ja.Username != ivo.Username {
+		t.Errorf("whoami ne vraća korisnika ključa: %+v, %v", ja, err)
+	}
+	r, err = cs.CallTool(ctx, &mcp.CallToolParams{Name: "get_node_status"})
+	if err != nil || !r.IsError || o.izvedeno != 0 {
+		t.Errorf("skriven alat: %+v, %v, izveden %d puta", r, err, o.izvedeno)
+	}
+	cs.Close()
+	popis, err := o.kljucevi.Popis(ctx, ivo.ID.String())
+	if err != nil || len(popis) != 1 || popis[0].ZadnjaUpotreba == nil {
+		t.Errorf("zadnja upotreba nije upisana: %+v, %v", popis, err)
+	}
+	var mcpPoziva int
+	if err := o.baza.QueryRow(`SELECT COUNT(*) FROM pomocnik_pozivi WHERE izvor = 'mcp' AND korisnik_id = ?`, ivo.ID.String()).Scan(&mcpPoziva); err != nil || mcpPoziva != 2 {
+		t.Errorf("zapis poziva: %d, %v", mcpPoziva, err)
+	}
+
+	// globalni administrator vidi i alat Administracije
+	_, kljucAdmina := o.osoba(t, "admin", true, nil)
+	cs, err = o.spoji(kljucAdmina)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if imena := imenaAlata(t, cs); !slices.Contains(imena, "get_node_status") {
+		t.Errorf("administrator vidi alate %v", imena)
+	}
+	cs.Close()
+
+	// bez ključa, s krivim i s opozvanim ključem: 401 bez detalja
+	res := o.posalji(t, "", nil)
+	if res.StatusCode != http.StatusUnauthorized || res.Header.Get("WWW-Authenticate") == "" {
+		t.Errorf("bez ključa: %d %v", res.StatusCode, res.Header)
+	}
+	if res := o.posalji(t, "gocop_nijeKljuc", nil); res.StatusCode != http.StatusUnauthorized {
+		t.Errorf("krivi ključ: %d", res.StatusCode)
+	}
+	if err := o.kljucevi.Opozovi(ctx, ivo.ID.String(), popis[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if res := o.posalji(t, kljuc, nil); res.StatusCode != http.StatusUnauthorized {
+		t.Errorf("opozvan ključ: %d", res.StatusCode)
+	}
+	if _, err := o.spoji(kljuc); err == nil {
+		t.Error("klijent s opozvanim ključem spojen")
+	}
+
+	// izvana (kroz tunel), i s ispravnim ključem: 403
+	if res := o.posalji(t, kljucAdmina, map[string]string{ZaglavljeCloudflare: "198.51.100.7"}); res.StatusCode != http.StatusForbidden {
+		t.Errorf("izvana: %d", res.StatusCode)
+	}
+
+	// previše upita po ključu: 429 s Retry-After
+	o.server.ogranicenjeMCP = novoOgranicenjeUpita(2, 100, time.Minute)
+	for i := range 2 {
+		if res := o.posalji(t, kljucAdmina, nil); res.StatusCode != http.StatusOK {
+			t.Fatalf("upit %d: %d", i, res.StatusCode)
+		}
+	}
+	res = o.posalji(t, kljucAdmina, nil)
+	if res.StatusCode != http.StatusTooManyRequests || res.Header.Get("Retry-After") == "" {
+		t.Errorf("previše upita: %d, Retry-After %q", res.StatusCode, res.Header.Get("Retry-After"))
+	}
+}
+
+// Ključ ne prolazi kad korisnik sada ne smije u program, kad ključ ne
+// vodi na račun i kad pomoćnik nije pokrenut
+func TestMCPKljucBezPrava(t *testing.T) {
+	o := novaOkolinaMCP(t)
+	ctx := context.Background()
+	istekla := vodocuvarP()
+	prosli := time.Now().Add(-48 * time.Hour)
+	istekla.ExpiresAt = &prosli
+	_, bezDuznosti := o.osoba(t, "bezduznosti", false, istekla)
+	iskljucen, kljucIskljucenog := o.osoba(t, "iskljucen", false, vodocuvarP())
+	if _, err := o.baza.Exec(`UPDATE users SET is_active = 0 WHERE id = ?`, iskljucen.ID.String()); err != nil {
+		t.Fatal(err)
+	}
+	privremena, kljucPrivremene := o.osoba(t, "privremena", false, vodocuvarP())
+	if _, err := o.baza.Exec(`UPDATE users SET must_change_password = 1 WHERE id = ?`, privremena.ID.String()); err != nil {
+		t.Fatal(err)
+	}
+	zakljucan, kljucZakljucanog := o.osoba(t, "zakljucan", false, vodocuvarP())
+	if _, err := o.baza.Exec(`UPDATE users SET password_hash = 'stara-pocetna' WHERE id = ?`, zakljucan.ID.String()); err != nil {
+		t.Fatal(err)
+	}
+	o.server.authService.SetZakljucanaLozinka(func(sazetak string) bool { return sazetak == "stara-pocetna" })
+	nepoznat, _, err := o.kljucevi.Izradi(ctx, uuid.NewString(), "nepostojeći račun")
+	if err != nil {
+		t.Fatal(err)
+	}
+	nijeID, _, err := o.kljucevi.Izradi(ctx, "nije-uuid", "pokvaren zapis")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for ime, k := range map[string]string{"bez važeće dužnosti": bezDuznosti, "isključen": kljucIskljucenog,
+		"privremena lozinka": kljucPrivremene, "zaključana stara lozinka": kljucZakljucanog,
+		"nepostojeći račun": nepoznat, "nije uuid": nijeID} {
+		if res := o.posalji(t, k, nil); res.StatusCode != http.StatusUnauthorized {
+			t.Errorf("%s: %d", ime, res.StatusCode)
+		}
+	}
+
+	// zadnja upotreba se ne da upisati: upit ipak prolazi
+	_, kljuc := o.osoba(t, "ivo", false, vodocuvarP())
+	if _, err := o.baza.Exec(`CREATE TRIGGER bez_upotrebe BEFORE UPDATE OF zadnja_upotreba ON pomocnik_kljucevi
+		BEGIN SELECT RAISE(ABORT, 'izmišljen kvar'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if res := o.posalji(t, kljuc, nil); res.StatusCode != http.StatusOK {
+		t.Errorf("bez upisa upotrebe: %d", res.StatusCode)
+	}
+
+	// baza ključeva ne radi: 401
+	if err := o.baza.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if res := o.posalji(t, kljuc, nil); res.StatusCode != http.StatusUnauthorized {
+		t.Errorf("bez baze: %d", res.StatusCode)
+	}
+
+	// pomoćnik nije pokrenut: 503
+	o.server.SetPomocnik(Pomocnik{})
+	if res := o.posalji(t, kljuc, nil); res.StatusCode != http.StatusServiceUnavailable {
+		t.Errorf("bez pomoćnika: %d", res.StatusCode)
+	}
+}
+
+// Ključ iz zaglavlja i ograničenje ukupnog broja upita
+func TestMCPZaglavljeIOgranicenje(t *testing.T) {
+	for zaglavlje, want := range map[string]string{"Bearer gocop_x": "gocop_x", "bearer  gocop_y ": "gocop_y",
+		"Basic gocop_x": "", "": "", "Bearer": ""} {
+		r := httptest.NewRequest(http.MethodPost, "/mcp", nil)
+		r.Header.Set("Authorization", zaglavlje)
+		if got := kljucIzZaglavlja(r); got != want {
+			t.Errorf("%q: %q, želim %q", zaglavlje, got, want)
+		}
+	}
+	sad := time.Date(2026, 3, 10, 7, 30, 0, 0, time.UTC)
+	o := novoOgranicenjeUpita(5, 3, time.Minute)
+	o.sat = func() time.Time { return sad }
+	for _, k := range []string{"a", "b", "c"} {
+		if _, ok := o.dopusti(k); !ok {
+			t.Fatalf("upit %s odbijen", k)
+		}
+	}
+	cekaj, ok := o.dopusti("d")
+	if ok || cekaj != time.Minute {
+		t.Errorf("ukupna granica: %v %v", cekaj, ok)
+	}
+	sad = sad.Add(time.Minute)
+	if _, ok := o.dopusti("d"); !ok {
+		t.Error("novi prozor ne pušta")
+	}
+}

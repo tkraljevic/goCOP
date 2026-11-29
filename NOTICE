@@ -100,12 +100,20 @@ GRAFIČKI ZNAKOVI
 OVISNOSTI I UGRAĐENI RESURSI
   MIT: github.com/digitorus/pkcs7, github.com/pelletier/go-toml/v2,
        github.com/yuin/goldmark, github.com/dustin/go-humanize,
-       github.com/mattn/go-isatty, github.com/ncruces/go-strftime i KaTeX.
+       github.com/mattn/go-isatty, github.com/ncruces/go-strftime,
+       github.com/google/jsonschema-go, github.com/segmentio/encoding,
+       github.com/segmentio/asm i KaTeX.
+  Apache-2.0 i MIT: github.com/modelcontextprotocol/go-sdk (MCP poslužitelj
+       pomoćnika na /mcp); projekt MCP prelazi s licence MIT na Apache-2.0,
+       pa su noviji dijelovi pod Apache-2.0, a stariji ostaju pod MIT-om
+       (vidi LICENSE uz modul).
   BSD-3: Go i standardna biblioteka, github.com/google/uuid,
-         github.com/remyoudompheng/bigfft, golang.org/x/crypto,
-         golang.org/x/image, golang.org/x/net, golang.org/x/text,
-         golang.org/x/sys, modernc.org/sqlite, modernc.org/libc,
-         modernc.org/mathutil, modernc.org/memory i Go fontovi.
+         github.com/remyoudompheng/bigfft, github.com/yosida95/uritemplate,
+         golang.org/x/crypto, golang.org/x/image, golang.org/x/net,
+         golang.org/x/oauth2, golang.org/x/sync, golang.org/x/text,
+         golang.org/x/time, golang.org/x/sys, modernc.org/sqlite,
+         modernc.org/libc, modernc.org/mathutil, modernc.org/memory i Go
+         fontovi.
   BSD-2: Leaflet.
   ISC/MIT: Lucide ikone; dio izveden iz projekta Feather pod licencom MIT.
   SQLite jezgra je u javnom vlasništvu; Go omotač modernc.org/sqlite zasebno
