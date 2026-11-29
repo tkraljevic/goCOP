@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"gocop/internal/db"
@@ -29,10 +30,23 @@ func TestPokreniPomocnika(t *testing.T) {
 	knjiga := ledger.New(baza, "cvor-p")
 	moduli := service.NewModuleService(repository.NewModuleRepository(baza, knjiga))
 	ustroj := service.NewOrgService(repository.NewOrgRepository(baza, knjiga), nil)
+	postaje := repository.NewStationRepository(baza, knjiga)
+	dionice := service.NewSectionService(repository.NewSectionRepository(baza, knjiga), service.NewSSEBroker())
+	iz := izvoriPomocnika{moduli: moduli, ustroj: ustroj,
+		letve: service.NewStationService(postaje, dionice, service.NewSSEBroker()),
+		ocitanja: service.NewReadingService(repository.NewReadingRepository(baza, knjiga), postaje,
+			repository.NewStructureRepository(baza, knjiga), dionice, nil)}
 
-	p := pokreniPomocnika(dbPath, baza, moduli, ustroj, "0.0.0-test")
-	if p.servis == nil || len(p.servis.SviAlati()) != 2 {
-		t.Fatalf("pomoćnik bez servisa ili alata: %+v", p)
+	p := pokreniPomocnika(dbPath, baza, iz, "0.0.0-test")
+	if p.servis == nil {
+		t.Fatalf("pomoćnik bez servisa: %+v", p)
+	}
+	var imena []string
+	for _, a := range p.servis.SviAlati() {
+		imena = append(imena, a.Ime)
+	}
+	if strings.Join(imena, ",") != "search_knowledge,whoami,list_stations,get_station,get_readings,get_latest_readings" {
+		t.Errorf("alati na čvoru: %v", imena)
 	}
 	if w := p.Web(); w.MCP == nil || w.Kljucevi == nil {
 		t.Errorf("web bez MCP-a ili ključeva: %+v", w)
@@ -49,7 +63,7 @@ func TestPokreniPomocnika(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(blokiran, "sjemenke.db"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if p := pokreniPomocnika(filepath.Join(blokiran, "gocop.db"), baza, moduli, ustroj, ""); p.servis != nil || p.Zatvori() != nil {
+	if p := pokreniPomocnika(filepath.Join(blokiran, "gocop.db"), baza, iz, ""); p.servis != nil || p.Zatvori() != nil {
 		t.Error("pomoćnik bez sjemenke.db")
 	} else if w := p.Web(); w.MCP != nil || w.Kljucevi == nil {
 		// bez MCP-a /mcp javlja da pomoćnik nije pokrenut, a ključevi ostaju
@@ -59,16 +73,16 @@ func TestPokreniPomocnika(t *testing.T) {
 	// Pomoć se ne čita
 	stari := predlozakPomoci
 	predlozakPomoci = "templates/nema.html"
-	if p := pokreniPomocnika(dbPath, baza, moduli, ustroj, ""); p.servis != nil {
+	if p := pokreniPomocnika(dbPath, baza, iz, ""); p.servis != nil {
 		t.Error("pomoćnik bez Pomoći")
 	}
 	predlozakPomoci = stari
 
 	// neispravan popis alata: znanje se ipak zatvara
 	stariAlati := alatiPomocnika
-	alatiPomocnika = func(pomocnik.Izvori) []pomocnik.Alat { return []pomocnik.Alat{{Ime: "bez_opisa"}} }
+	alatiPomocnika = func(izvoriPomocnika, *pomocnik.Znanje) []pomocnik.Alat { return []pomocnik.Alat{{Ime: "bez_opisa"}} }
 	defer func() { alatiPomocnika = stariAlati }()
-	p = pokreniPomocnika(dbPath, baza, moduli, ustroj, "")
+	p = pokreniPomocnika(dbPath, baza, iz, "")
 	if p.servis != nil || p.znanje == nil {
 		t.Fatalf("neispravan popis alata: %+v", p)
 	}

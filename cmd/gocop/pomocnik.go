@@ -24,14 +24,29 @@ type pomocnikCvora struct {
 // predlozakPomoci je Pomoć programa, iz koje se slažu odlomci za pretragu
 var predlozakPomoci = "templates/pomoc.html"
 
-// alatiPomocnika su alati na popisu pomoćnika (test podmeće neispravan popis)
-var alatiPomocnika = pomocnik.OsnovniAlati
+// izvoriPomocnika su servisi čvora koje alati pomoćnika čitaju, isti kao
+// na webu; kvarovi smiju biti prazni (bez provjere kvara mjerila)
+type izvoriPomocnika struct {
+	moduli   pomocnik.Vidljivost
+	ustroj   pomocnik.Ustroj
+	letve    pomocnik.Letve
+	ocitanja pomocnik.Ocitanja
+	kvarovi  pomocnik.Kvarovi
+}
+
+// alatiPomocnika su alati na popisu pomoćnika: osnovni i alati Očitanja
+// (test podmeće neispravan popis)
+var alatiPomocnika = func(iz izvoriPomocnika, znanje *pomocnik.Znanje) []pomocnik.Alat {
+	return append(pomocnik.OsnovniAlati(pomocnik.Izvori{Ustroj: iz.ustroj, Moduli: iz.moduli, Znanje: znanje}),
+		pomocnik.AlatiOcitanja(pomocnik.IzvoriOcitanja{Letve: iz.letve, Ocitanja: iz.ocitanja, Kvarovi: iz.kvarovi,
+			Ustroj: iz.ustroj, Moduli: iz.moduli})...)
+}
 
 // pokreniPomocnika otvara sjemenke.db, upiše u nju sjemenke i Pomoć ovog
-// izdanja i složi servis s osnovnim alatima. Kad sjemenke.db ne može
-// otvoriti, to zapiše u dnevnik i vrati pomoćnika bez servisa: čvor radi
-// dalje i bez njega.
-func pokreniPomocnika(dbPath string, baza *sql.DB, moduli pomocnik.Vidljivost, ustroj pomocnik.Ustroj, izdanje string) *pomocnikCvora {
+// izdanja i složi servis s alatima. Kad sjemenke.db ne može otvoriti, to
+// zapiše u dnevnik i vrati pomoćnika bez servisa: čvor radi dalje i bez
+// njega.
+func pokreniPomocnika(dbPath string, baza *sql.DB, iz izvoriPomocnika, izdanje string) *pomocnikCvora {
 	put := filepath.Join(filepath.Dir(dbPath), "sjemenke.db")
 	kljucevi := pomocnik.NoviKljucevi(baza)
 	pomoc, err := webdatoteke.Files.ReadFile(predlozakPomoci)
@@ -45,8 +60,8 @@ func pokreniPomocnika(dbPath string, baza *sql.DB, moduli pomocnik.Vidljivost, u
 		return &pomocnikCvora{kljucevi: kljucevi}
 	}
 	servis, err := pomocnik.Novi(pomocnik.Postavke{
-		Alati:  alatiPomocnika(pomocnik.Izvori{Ustroj: ustroj, Moduli: moduli, Znanje: znanje}),
-		Moduli: moduli, Zapis: pomocnik.NoviZapisPoziva(baza)})
+		Alati:  alatiPomocnika(iz, znanje),
+		Moduli: iz.moduli, Zapis: pomocnik.NoviZapisPoziva(baza)})
 	if err != nil {
 		log.Printf("Pomoćnik nije pokrenut: %v", err)
 		return &pomocnikCvora{znanje: znanje, kljucevi: kljucevi}

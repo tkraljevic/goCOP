@@ -32,6 +32,8 @@ type okolinaMCP struct {
 	server   *Server
 	url      string
 	izvedeno int // izvedbe alata modula Administracija
+	moduli   *service.ModuleService
+	postaje  *repository.StationRepository
 }
 
 // pomocMCP je mala Pomoć za kazalo znanja
@@ -64,8 +66,13 @@ func novaOkolinaMCP(t *testing.T) *okolinaMCP {
 			t.Error(err)
 		}
 	})
-	o := &okolinaMCP{baza: baza, repo: repo, kljucevi: pomocnik.NoviKljucevi(baza)}
-	alati := append(pomocnik.OsnovniAlati(pomocnik.Izvori{Ustroj: ustroj, Moduli: moduli, Znanje: znanje}),
+	o := &okolinaMCP{baza: baza, repo: repo, kljucevi: pomocnik.NoviKljucevi(baza), moduli: moduli,
+		postaje: repository.NewStationRepository(baza, rec)}
+	dionice := service.NewSectionService(repository.NewSectionRepository(baza, rec), service.NewSSEBroker())
+	ocitanja := pomocnik.AlatiOcitanja(pomocnik.IzvoriOcitanja{Letve: service.NewStationService(o.postaje, dionice, service.NewSSEBroker()),
+		Ocitanja: service.NewReadingService(repository.NewReadingRepository(baza, rec), o.postaje,
+			repository.NewStructureRepository(baza, rec), dionice, nil), Ustroj: ustroj, Moduli: moduli})
+	alati := append(append(pomocnik.OsnovniAlati(pomocnik.Izvori{Ustroj: ustroj, Moduli: moduli, Znanje: znanje}), ocitanja...),
 		pomocnik.Alat{Ime: "get_node_status", Opis: "stanje čvora", Modul: models.ModuleAdmin, SamoCita: true,
 			Ulaz: json.RawMessage(`{"type":"object"}`),
 			Izvedi: func(context.Context, pomocnik.Korisnik, json.RawMessage) (any, error) {
@@ -337,5 +344,55 @@ func TestMCPZaglavljeIOgranicenje(t *testing.T) {
 	sad = sad.Add(time.Minute)
 	if _, ok := o.dopusti("d"); !ok {
 		t.Error("novi prozor ne pušta")
+	}
+}
+
+// Alati Očitanja preko MCP-a: vodočuvar s modulom Očitanja ih vidi i
+// zove (izmišljena letva), a preglednik kojem je administrator sakrio
+// Očitanja ih ne vidi i ne može pozvati.
+func TestMCPAlatiOcitanja(t *testing.T) {
+	o := novaOkolinaMCP(t)
+	ctx := context.Background()
+	if err := o.postaje.CreateStation(ctx, &models.Station{ID: uuid.New(), Code: "p-ravnica", Name: "Ravnica", Watercourse: "Ravna"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := o.moduli.SetRoleRule(ctx, &models.UserPermissions{IsGlobalAdmin: true}, models.RoleViewer, []string{models.ModuleField}); err != nil {
+		t.Fatal(err)
+	}
+	ocitanja := []string{"list_stations", "get_station", "get_readings", "get_latest_readings"}
+
+	_, kljuc := o.osoba(t, "iivic", false, vodocuvarP())
+	cs, err := o.spoji(kljuc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if imena := imenaAlata(t, cs); slices.ContainsFunc(ocitanja, func(a string) bool { return !slices.Contains(imena, a) }) {
+		t.Errorf("vodočuvar ne vidi sve alate Očitanja: %v", imena)
+	}
+	r, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "list_stations", Arguments: map[string]any{"query": "ravn"}})
+	if err != nil || r.IsError {
+		t.Fatalf("list_stations: %+v, %v", r, err)
+	}
+	var letve pomocnik.OdgovorLetava
+	if err := json.Unmarshal([]byte(r.Content[0].(*mcp.TextContent).Text), &letve); err != nil || letve.Total != 1 ||
+		letve.Stations[0].Code != "p-ravnica" {
+		t.Errorf("list_stations: %+v, %v", letve, err)
+	}
+	cs.Close()
+
+	p := "P"
+	_, kljucPreglednika := o.osoba(t, "ppreglednik", false, &models.Duty{Title: "Preglednik", Role: models.RoleViewer,
+		ScopeType: models.ScopeSector, SectorID: &p, IsActive: true, IsPrimary: true})
+	cs, err = o.spoji(kljucPreglednika)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cs.Close()
+	imena := imenaAlata(t, cs)
+	if !slices.Contains(imena, "whoami") || slices.ContainsFunc(ocitanja, func(a string) bool { return slices.Contains(imena, a) }) {
+		t.Errorf("preglednik bez Očitanja vidi %v", imena)
+	}
+	if r, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "list_stations"}); err == nil && !r.IsError {
+		t.Errorf("preglednik bez Očitanja pozvao list_stations: %+v", r)
 	}
 }
