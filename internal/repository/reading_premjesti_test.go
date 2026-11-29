@@ -94,8 +94,8 @@ func TestPremjestiNaLetvu(t *testing.T) {
 			t.Errorf("zadnja verzija očitanja %s nosi letvu %q", rd.ID, u.StationID)
 		}
 	}
-	if got, _ := repo.Get(ctx, ostaje.ID); got.StationID != "primjerovo" {
-		t.Errorf("očitanje druge letve premješteno je na %q", got.StationID)
+	if got, err := repo.Get(ctx, ostaje.ID); err != nil || got.StationID != "primjerovo" {
+		t.Errorf("očitanje druge letve: %v, %+v", err, got)
 	}
 	if n, err := repo.PremjestiNaLetvu(ctx, "gornji", "donji"); err != nil || n != 0 {
 		t.Errorf("letva bez očitanja: %d, %v", n, err)
@@ -123,8 +123,8 @@ func TestPremjestiNaLetvuOdbija(t *testing.T) {
 		})
 	}
 	for rd, letva := range map[*models.Reading]string{obicno: "gornji", odraz: "donji"} {
-		if got, _ := repo.Get(ctx, rd.ID); got.StationID != letva {
-			t.Errorf("očitanje %s je na %q, a treba ostati na %q", rd.ID, got.StationID, letva)
+		if got, err := repo.Get(ctx, rd.ID); err != nil || got.StationID != letva {
+			t.Errorf("očitanje %s: %v, a treba ostati na %q", rd.ID, err, letva)
 		}
 	}
 }
