@@ -70,11 +70,15 @@ func novaOkolinaMCP(t *testing.T) *okolinaMCP {
 	o := &okolinaMCP{baza: baza, repo: repo, kljucevi: pomocnik.NoviKljucevi(baza), moduli: moduli,
 		postaje: repository.NewStationRepository(baza, rec), dionice: repository.NewSectionRepository(baza, rec)}
 	dionice := service.NewSectionService(repository.NewSectionRepository(baza, rec), service.NewSSEBroker())
-	ocitanja := pomocnik.AlatiOcitanja(pomocnik.IzvoriOcitanja{Letve: service.NewStationService(o.postaje, dionice, service.NewSSEBroker()),
+	letve := service.NewStationService(o.postaje, dionice, service.NewSSEBroker())
+	ocitanja := pomocnik.AlatiOcitanja(pomocnik.IzvoriOcitanja{Letve: letve,
 		Ocitanja: service.NewReadingService(repository.NewReadingRepository(baza, rec), o.postaje,
 			repository.NewStructureRepository(baza, rec), dionice, nil), Ustroj: ustroj, Moduli: moduli})
-	alati := append(append(pomocnik.OsnovniAlati(pomocnik.Izvori{Ustroj: ustroj, Moduli: moduli, Znanje: znanje}), ocitanja...),
-		pomocnik.AlatiRegistara(o.izvoriRegistara(rec, dionice, ustroj, moduli))...)
+	// bazu prognoza test daje poslije: alati prognoze čitaju je tek pri pozivu
+	o.server = &Server{authService: auth, moduleService: moduli, mux: http.NewServeMux()}
+	prognoze := pomocnik.AlatiPrognoze(pomocnik.IzvoriPrognoze{Letve: letve, Prognoze: o.server.PrognozePomocnika()})
+	alati := slices.Concat(pomocnik.OsnovniAlati(pomocnik.Izvori{Ustroj: ustroj, Moduli: moduli, Znanje: znanje}), ocitanja,
+		prognoze, pomocnik.AlatiRegistara(o.izvoriRegistara(rec, dionice, ustroj, moduli)))
 	alati = append(alati,
 		pomocnik.Alat{Ime: "get_node_status", Opis: "stanje čvora", Modul: models.ModuleAdmin, SamoCita: true,
 			Ulaz: json.RawMessage(`{"type":"object"}`),
@@ -86,7 +90,6 @@ func novaOkolinaMCP(t *testing.T) *okolinaMCP {
 	if err != nil {
 		t.Fatal(err)
 	}
-	o.server = &Server{authService: auth, moduleService: moduli, mux: http.NewServeMux()}
 	o.server.rutePomocnika(NewUsersHandler(nil, nil))
 	o.server.SetPomocnik(Pomocnik{MCP: pomocnik.NoviMCP(servis, znanje, "0.0.0-test"), Kljucevi: o.kljucevi})
 	ts := httptest.NewServer(o.server.Handler())
@@ -479,5 +482,68 @@ func TestMCPAlatiRegistara(t *testing.T) {
 			}
 		}
 		cs.Close()
+	}
+}
+
+// Alati prognoze preko MCP-a: vodočuvar s modulom Očitanja (u kojem su i
+// Prognoze) ih vidi i zove nad bazom prognoza koju čvor otvori poslije
+// pomoćnika (izmišljene letve i brojevi), a preglednik bez Očitanja ih ne
+// vidi i ne može pozvati.
+func TestMCPAlatiPrognoze(t *testing.T) {
+	o := novaOkolinaMCP(t)
+	ctx := context.Background()
+	if err := o.postaje.CreateStation(ctx, &models.Station{ID: uuid.New(), Code: "p-donja", Name: "Donja", Watercourse: "Ravna"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := o.moduli.SetRoleRule(ctx, &models.UserPermissions{IsGlobalAdmin: true}, models.RoleViewer, []string{models.ModuleField}); err != nil {
+		t.Fatal(err)
+	}
+	c, err := OtvoriPrognoze(bazaPomocnika(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { c.Close() })
+	o.server.SetPrognoze(c)
+	o.server.prognozeH = NewPrognozeHandler(nil, o.server.Prognoze, nil)
+	alatiPrognoze := []string{"get_forecast", "compare_forecasts", "get_rain", "get_snow"}
+
+	_, kljuc := o.osoba(t, "iivic", false, vodocuvarP())
+	cs, err := o.spoji(kljuc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if imena := imenaAlata(t, cs); slices.ContainsFunc(alatiPrognoze, func(a string) bool { return !slices.Contains(imena, a) }) {
+		t.Errorf("vodočuvar ne vidi sve alate prognoze: %v", imena)
+	}
+	r, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "get_forecast", Arguments: map[string]any{"station": "Donja"}})
+	if err != nil || r.IsError {
+		t.Fatalf("get_forecast: %+v, %v", r, err)
+	}
+	var p pomocnik.OdgovorPrognoze
+	if err := json.Unmarshal([]byte(r.Content[0].(*mcp.TextContent).Text), &p); err != nil || !p.InIssue ||
+		p.Issue.IssuedBy != "cvor-p" || *p.Screen[0].LevelCm != 224 || len(p.Days) != 6 {
+		t.Errorf("get_forecast: %+v, %v", p, err)
+	}
+	r, err = cs.CallTool(ctx, &mcp.CallToolParams{Name: "compare_forecasts", Arguments: map[string]any{"station": "p-donja"}})
+	var u pomocnik.OdgovorUsporedbe
+	if err != nil || r.IsError || json.Unmarshal([]byte(r.Content[0].(*mcp.TextContent).Text), &u) != nil ||
+		len(u.Rows) != 2 || u.Sources[0].Newer == nil {
+		t.Errorf("compare_forecasts: %+v, %v, %+v", r, err, u)
+	}
+	cs.Close()
+
+	pp := "P"
+	_, kljucPreglednika := o.osoba(t, "ppreglednik", false, &models.Duty{Title: "Preglednik", Role: models.RoleViewer,
+		ScopeType: models.ScopeSector, SectorID: &pp, IsActive: true, IsPrimary: true})
+	cs, err = o.spoji(kljucPreglednika)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cs.Close()
+	if imena := imenaAlata(t, cs); slices.ContainsFunc(alatiPrognoze, func(a string) bool { return slices.Contains(imena, a) }) {
+		t.Errorf("preglednik bez Očitanja vidi %v", imena)
+	}
+	if r, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "get_forecast", Arguments: map[string]any{"station": "p-donja"}}); err == nil && !r.IsError {
+		t.Errorf("preglednik bez Očitanja pozvao get_forecast: %+v", r)
 	}
 }

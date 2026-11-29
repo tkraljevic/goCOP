@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"log"
 	"path/filepath"
+	"slices"
 
 	"gocop/internal/pomocnik"
 	"gocop/internal/web"
@@ -25,23 +26,28 @@ type pomocnikCvora struct {
 var predlozakPomoci = "templates/pomoc.html"
 
 // izvoriPomocnika su servisi čvora koje alati pomoćnika čitaju, isti kao
-// na webu; kvarovi smiju biti prazni (bez provjere kvara mjerila)
+// na webu; kvarovi smiju biti prazni (bez provjere kvara mjerila).
+// Prognoze čitaju bazu prognoza, kišu i snijeg poslužitelja tek pri
+// pozivu, pa ih čvor smije dati prije nego što ih otvori.
 type izvoriPomocnika struct {
 	moduli   pomocnik.Vidljivost
 	ustroj   pomocnik.Ustroj
 	letve    pomocnik.Letve
 	ocitanja pomocnik.Ocitanja
 	kvarovi  pomocnik.Kvarovi
+	prognoze pomocnik.Prognoze
 	registri pomocnik.IzvoriRegistara
 }
 
-// alatiPomocnika su alati na popisu pomoćnika: osnovni, alati Očitanja i
-// alati Registara s Događanjima (test podmeće neispravan popis)
+// alatiPomocnika su alati na popisu pomoćnika: osnovni, alati Očitanja,
+// alati prognoze i alati Registara s Događanjima (test podmeće neispravan
+// popis)
 var alatiPomocnika = func(iz izvoriPomocnika, znanje *pomocnik.Znanje) []pomocnik.Alat {
-	alati := append(pomocnik.OsnovniAlati(pomocnik.Izvori{Ustroj: iz.ustroj, Moduli: iz.moduli, Znanje: znanje}),
+	return slices.Concat(pomocnik.OsnovniAlati(pomocnik.Izvori{Ustroj: iz.ustroj, Moduli: iz.moduli, Znanje: znanje}),
 		pomocnik.AlatiOcitanja(pomocnik.IzvoriOcitanja{Letve: iz.letve, Ocitanja: iz.ocitanja, Kvarovi: iz.kvarovi,
-			Ustroj: iz.ustroj, Moduli: iz.moduli})...)
-	return append(alati, pomocnik.AlatiRegistara(iz.registri)...)
+			Ustroj: iz.ustroj, Moduli: iz.moduli}),
+		pomocnik.AlatiPrognoze(pomocnik.IzvoriPrognoze{Letve: iz.letve, Prognoze: iz.prognoze}),
+		pomocnik.AlatiRegistara(iz.registri))
 }
 
 // pokreniPomocnika otvara sjemenke.db, upiše u nju sjemenke i Pomoć ovog

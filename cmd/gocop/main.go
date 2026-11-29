@@ -975,8 +975,11 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	go pripremiKvarove(syncCtx, kvarovi)
 	// sloj alata pomoćnika (sjemenke.db uz bazu); izlazi na /mcp. Slaže se
 	// tek uz kvar mjerila, jer ga get_station javlja kao stranica letve.
+	// Prognoze, kišu i snijeg alati čitaju s poslužitelja pri pozivu: baza
+	// prognoza otvara se niže (postaviCitacPrognoza), a kiša i snijeg u
+	// pokreniPrognozu.
 	pomocnikCvora := pokreniPomocnika(*dbPath, database, izvoriPomocnika{moduli: moduleService, ustroj: orgService,
-		letve: stationService, ocitanja: readingService, kvarovi: kvarovi,
+		letve: stationService, ocitanja: readingService, kvarovi: kvarovi, prognoze: server.PrognozePomocnika(),
 		registri: pomocnik.IzvoriRegistara{Dionice: sectionService, Teritorij: territoryService, Objekti: structureService,
 			Vode: watercourseService, Letve: stationService, Ocitanja: readingService, Obrana: aktService, Epizode: episodeService,
 			Imenik: userService, Zid: zid, Ustroj: orgService, Moduli: moduleService}}, punaVerzija())

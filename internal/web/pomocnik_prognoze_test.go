@@ -1,0 +1,331 @@
+package web
+
+import (
+	"context"
+	"errors"
+	"math"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"gocop/internal/models"
+	"gocop/internal/pomocnik"
+	"gocop/internal/prognoza"
+	"gocop/internal/snijeg"
+)
+
+// izdanoPomocnika je izmišljeno izdanje: 10. 3. 2026. u 7 h našeg vremena
+var izdanoPomocnika = time.Date(2026, 3, 10, 6, 0, 0, 0, time.UTC)
+
+// bazaPomocnika je mala baza prognoza s izmišljenim letvama i brojevima:
+// p-donja se računa iz p-gornje (satni lanac do 96 h i dnevni model do 6.
+// dana), p-tiha nema prognoze, uz izdanje su kiša međusliva P1, izbor
+// inačice, napomene i mađarska prognoza u izdanju i stigla poslije
+func bazaPomocnika(t *testing.T) string {
+	t.Helper()
+	put := filepath.Join(t.TempDir(), "prognoze.db")
+	db, err := prognoza.Otvori(put)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	sat := izdanoPomocnika.Unix() / 3600
+	if err := prognoza.Spremi(db, []prognoza.Pojas{{Letva: "p-donja", Velicina: "vodostaj", Od: -200, Do: 900, Rasap: 8,
+		Ulazi: []prognoza.Ulaz{{Letva: "p-gornja", Velicina: "vodostaj", PomakH: 6, Sirina: 3, Nagib: 1}}}},
+		"2026-03-01T10:00:00+01:00"); err != nil {
+		t.Fatal(err)
+	}
+	var izdane []prognoza.Izdana
+	for h := int64(0); h <= 96; h++ {
+		v := 200 + float64(h)
+		izdane = append(izdane,
+			prognoza.Izdana{Letva: "p-donja", Velicina: "vodostaj", Izdano: sat, Ciljni: sat + h, Vrijednost: v,
+				Dolje: v - float64(h)/4, Gore: v + float64(h)/4, Model: prognoza.ModelLanac},
+			prognoza.Izdana{Letva: "p-gornja", Velicina: "vodostaj", Izdano: sat, Ciljni: sat + h, Vrijednost: 150,
+				Dolje: 150, Gore: 150, Model: prognoza.ModelLanac})
+	}
+	if err := prognoza.SpremiIzdane(db, izdane); err != nil {
+		t.Fatal(err)
+	}
+	var dnevne []prognoza.DnevnaIzdana
+	for d := 0; d <= 6; d++ {
+		dnevne = append(dnevne, prognoza.DnevnaIzdana{Letva: "p-donja", Izdano: sat, Dan: d, Ciljni: sat + int64(24*d),
+			Vrijednost: 210 + float64(10*d), Dolje: 200, Gore: 260, Q: 40, ImaQ: d == 1})
+	}
+	if err := prognoza.SpremiDnevne(db, dnevne); err != nil {
+		t.Fatal(err)
+	}
+	if err := prognoza.SpremiIzbor(db, sat, map[string]prognoza.Izbor{
+		"p-donja": {Inacica: 1, Opis: "rezerva: p-gornja umjesto p-gornja"}, "preneseno:p-donja": {Inacica: 1, Opis: "p-gornja|4|3|0"},
+		"oborina": {Inacica: 1, Opis: "prognoza računa s kišom"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := prognoza.SpremiZapisIzdanja(db, prognoza.ZapisIzdanja{Izdano: sat, Cvor: "cvor-p",
+		Tude: map[string]int64{prognoza.Podrijetlo: sat - 5},
+		Kisa: map[string]prognoza.DnevniNiz{prognoza.OborinaKljuc("P1"): {-1: 2.5, 0: 1, 1: 4},
+			prognoza.OborinaKljuc("kisomjer:p-mjesto"): {0: 9}},
+		Upozorenja: []prognoza.Upozorenje{
+			{Vrsta: prognoza.VrstaBezPrognoze, Tezina: prognoza.TezinaUpozorenje, Letva: "p-tiha", Opis: "nema mjerenja"},
+			{Vrsta: prognoza.VrstaUlaz, Tezina: prognoza.TezinaUpozorenje, Letva: "p-gornja", Zadnje: sat - 3,
+				Upitno: []prognoza.Upitno{{Letva: "p-donja", OdSata: 12}}},
+			{Vrsta: prognoza.VrstaKisa, Tezina: prognoza.TezinaNapomena, Opis: "kiša kasni"}}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, x := range []struct {
+		izdano, ciljni int64
+		cm             float64
+	}{{sat - 5, sat + 25, 300}, {sat - 5, sat + 49, 310}, {sat - 5, sat - 6, 290}, {sat + 2, sat + 25, 305}} {
+		if _, err := db.Exec(`INSERT INTO tude (izvor, letva, izdano, ciljni, vrijednost, raspon) VALUES (?, 'p-donja', ?, ?, ?, 10)`,
+			prognoza.Podrijetlo, x.izdano, x.ciljni, x.cm); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return put
+}
+
+// posluziteljPomocnika je poslužitelj s bazom prognoza i stranicom
+// Prognoze, kao nakon setupRoutes
+func posluziteljPomocnika(t *testing.T, put string) *Server {
+	t.Helper()
+	c, err := OtvoriPrognoze(put)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { c.Close() })
+	s := &Server{prognoze: c}
+	s.prognozeH = NewPrognozeHandler(nil, s.Prognoze, nil)
+	return s
+}
+
+// Pomoćnik dobiva isti niz koji stoji na zaslonu (tablica, graf letve), uz
+// satni lanac i dnevni model zasebno, napomene i izbor kao na kartici, i
+// letve bez prognoze.
+func TestIzdanjeZaPomocnika(t *testing.T) {
+	s := posluziteljPomocnika(t, bazaPomocnika(t))
+	ctx := context.Background()
+	p := s.PrognozePomocnika()
+	izd, err := p.Izdanje(ctx, "p-donja", time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !izd.UIzdanju || !izd.Izdano.Equal(izdanoPomocnika) || izd.Izdavac != "cvor-p" || izd.Verzija != 1 ||
+		izd.Model != "2026-03-01T10:00:00+01:00" || izd.Racuna != "vodostaj" || *izd.SadaCm != 200 || izd.SadaQ != nil ||
+		izd.Zastarjelo == "" || izd.Nacin == "" || izd.Nastalo.IsZero() {
+		t.Errorf("izdanje: %+v", izd.Izdanje)
+	}
+	graf := s.prognozeH.PrikazZaLetvu(ctx, "p-donja", "vodostaj")
+	for i, tocka := range graf.Tocke[1:] {
+		z := izd.Zaslon[i+1]
+		if !z.Ima || z.Vrijednost != tocka.Vrijednost || z.Dolje != tocka.Dolje || z.Gore != tocka.Gore {
+			t.Fatalf("sat %d: na zaslonu %+v, graf %+v", i+1, z, tocka)
+		}
+	}
+	if len(izd.Zaslon) != SatiPrikaza+1 || izd.Zaslon[24].Model != oznakaSatnog.Naslov ||
+		izd.Zaslon[SatiPrikaza].Model != oznakaDnevnog.Naslov {
+		t.Errorf("zaslon: %d sati, %+v, %+v", len(izd.Zaslon), izd.Zaslon[24], izd.Zaslon[SatiPrikaza])
+	}
+	if len(izd.Satni) != 97 || izd.Satni[0].Ima || izd.Satni[48].Vrijednost != 248 || izd.Satni[48].Gore != 260 {
+		t.Errorf("satni lanac: %d, %+v", len(izd.Satni), izd.Satni[48])
+	}
+	if len(izd.Dnevni) != 7 || izd.Dnevni[2].Vrijednost != 230 || izd.Dnevni[1].Q == nil || izd.Dnevni[2].Q != nil {
+		t.Errorf("dnevni model: %+v", izd.Dnevni)
+	}
+	if len(izd.Dani) != prognoza.DnevniDosezi || izd.Dani[0].Kad.In(models.Zagreb).Hour() != 7 || izd.Dani[0].Naslov == "" {
+		t.Errorf("stupci dana: %+v", izd.Dani)
+	}
+	if len(izd.Napomene) != 1 || !izd.Napomene[0].Upozorenje || !strings.Contains(izd.Napomene[0].Sto, "p-gornja") ||
+		len(izd.Upitno) != 1 || !strings.Contains(izd.Upitno[0], "p-gornja") {
+		t.Errorf("napomene: %+v, upitno %v", izd.Napomene, izd.Upitno)
+	}
+	if izd.Rezerva == "" || !strings.Contains(izd.Preneseno, "prenesena") || izd.KisaModela != "prognoza računa s kišom" ||
+		len(izd.Inacice) != 2 || izd.Inacice[0] != (pomocnik.Inacica{Kljuc: "p-donja", Inacica: 1}) {
+		t.Errorf("izbor: %q, %q, %q, %+v", izd.Rezerva, izd.Preneseno, izd.KisaModela, izd.Inacice)
+	}
+	if len(izd.BezPrognoze) != 1 || izd.BezPrognoze[0].Letva != "p-tiha" || !strings.Contains(izd.BezPrognoze[0].Zasto, "nema prognoze") {
+		t.Errorf("bez prognoze: %+v", izd.BezPrognoze)
+	}
+
+	// izdanje traženog sata nije zastarjelo; letva koje u izdanju nema
+	if izd, err := p.Izdanje(ctx, "p-tiha", izdanoPomocnika.Add(2*time.Hour)); err != nil || izd.UIzdanju ||
+		izd.Zastarjelo != "" || len(izd.BezPrognoze) != 1 || !izd.Izdano.Equal(izdanoPomocnika) {
+		t.Errorf("letva bez prognoze u traženom izdanju: %+v, %v", izd, err)
+	}
+	if _, err := p.Izdanje(ctx, "p-donja", izdanoPomocnika.Add(-time.Hour)); !errors.Is(err, pomocnik.ErrBezIzdanja) {
+		t.Errorf("prije prvog izdanja: %v", err)
+	}
+}
+
+// Izdanje koje se ne da pročitati javlja grešku čitanja
+func TestIzdanjeZaPomocnikaKvar(t *testing.T) {
+	put := bazaPomocnika(t)
+	db, err := prognoza.Otvori(put)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`DROP TABLE promasaji`); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	if _, err := posluziteljPomocnika(t, put).PrognozePomocnika().Izdanje(context.Background(), "p-donja", time.Time{}); err == nil ||
+		errors.Is(err, pomocnik.ErrBezIzdanja) {
+		t.Errorf("pokvarena baza: %v", err)
+	}
+	if k, err := (*CitacPrognoza)(nil).KisaIzdanja(izdanoPomocnika); k != nil || err != nil {
+		t.Errorf("kiša bez čitača: %v, %v", k, err)
+	}
+}
+
+// Bez baze prognoza, bez stranice i bez izdanja pomoćnik to kaže, a kiša
+// bez izdanja ima samo karticu.
+func TestPrognozaPomocnikaBezBaze(t *testing.T) {
+	ctx := context.Background()
+	p := (&Server{}).PrognozePomocnika()
+	if _, err := p.Izdanje(ctx, "p-donja", time.Time{}); !errors.Is(err, errBezBazePrognoza) {
+		t.Errorf("bez baze: %v", err)
+	}
+	if _, err := p.Tude(ctx, "p-donja", izdanoPomocnika); !errors.Is(err, errBezBazePrognoza) {
+		t.Errorf("tuđe bez baze: %v", err)
+	}
+	if k, err := p.Kisa(ctx, time.Time{}); err != nil || !k.Izdano.IsZero() || len(k.Kartica) != 0 {
+		t.Errorf("kiša bez baze: %+v, %v", k, err)
+	}
+	if _, err := p.Kisa(ctx, izdanoPomocnika); !errors.Is(err, errBezBazePrognoza) {
+		t.Errorf("kiša traženog izdanja bez baze: %v", err)
+	}
+	put := filepath.Join(t.TempDir(), "prognoze.db")
+	prazna, err := prognoza.Otvori(put)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prazna.Close()
+	if _, err := posluziteljPomocnika(t, put).PrognozePomocnika().Izdanje(ctx, "p-donja", time.Time{}); !errors.Is(err, pomocnik.ErrBezIzdanja) {
+		t.Errorf("bez izdanja: %v", err)
+	}
+}
+
+// cmpGreska vraća grešku čitanja kad je ima, inače zadanu
+func TestCmpGreska(t *testing.T) {
+	kvar := errors.New("kvar")
+	if cmpGreska(kvar, pomocnik.ErrBezIzdanja) != kvar || cmpGreska(nil, pomocnik.ErrBezIzdanja) != pomocnik.ErrBezIzdanja {
+		t.Error("cmpGreska")
+	}
+}
+
+// Letva koja nije spojena sa živom vodom stoji među letvama bez prognoze
+// s porukom kartice, i uz samu letvu
+func TestNepovezanaZaPomocnika(t *testing.T) {
+	l := PregledLetve{Letva: "p-donja", Nepovezana: true, Ulazi: []string{"p-gornja"}, PragPovezanosti: 40,
+		Sada: map[string]float64{"protok": 12}}
+	bez := bezPrognoze(pisacUpozorenja{}, nil, []PregledLetve{l, {Letva: "p-gornja"}}, nil)
+	if len(bez) != 1 || bez[0].Zasto != porukaNepovezane(l, nil) || !strings.HasPrefix(bez[0].Zasto, "p-donja sad nije spojen") {
+		t.Errorf("bez prognoze: %+v", bez)
+	}
+	postaje := map[string]models.Station{"p-donja": {Name: "Donja"}, "p-gornja": {Name: "Gornja"}}
+	if got := porukaNepovezane(l, postaje); !strings.HasPrefix(got, "Donja sad nije spojen sa živom vodom (Gornja ispod 40") {
+		t.Errorf("poruka s imenima: %q", got)
+	}
+	var out pomocnik.IzdanjeLetve
+	PrognozePomocnika{}.letvaIzdanja(&out, l, nizoviIzdanja{}, nil)
+	if out.Nepovezana == "" || out.SadaCm != nil || *out.SadaQ != 12 || len(out.Zaslon) != 0 {
+		t.Errorf("nepovezana letva: %+v", out)
+	}
+}
+
+// Tuđa prognoza: izdanje koje je bilo u našem (izdanja.tude) i novije;
+// izvori bez prognoze za letvu se ne javljaju
+func TestTudeZaPomocnika(t *testing.T) {
+	s := posluziteljPomocnika(t, bazaPomocnika(t))
+	tude, err := s.PrognozePomocnika().Tude(context.Background(), "p-donja", izdanoPomocnika)
+	if err != nil || len(tude) != 1 {
+		t.Fatalf("tuđe: %+v, %v", tude, err)
+	}
+	hu := tude[0]
+	sat := izdanoPomocnika.Unix() / 3600
+	if hu.Oznaka != "HU" || hu.UIzdanju == nil || hu.Poslije == nil || hu.UIzdanju.Izdano.Unix()/3600 != sat-5 ||
+		hu.Poslije.Izdano.Unix()/3600 != sat+2 || len(hu.UIzdanju.Tocke) != 2 || hu.UIzdanju.Tocke[0].Cm != 300 ||
+		hu.UIzdanju.Tocke[1].Cm != 310 || hu.UIzdanju.Tocke[0].PlusMin != 10 || hu.Poslije.Tocke[0].Cm != 305 {
+		t.Errorf("mađarska: %+v, u izdanju %+v, poslije %+v", hu, hu.UIzdanju, hu.Poslije)
+	}
+	if izd, tocke, ok := (*CitacPrognoza)(nil).TudaLetve(prognoza.Podrijetlo, "p-donja", 0, math.MaxInt64); ok || izd != 0 || tocke != nil {
+		t.Error("tuđa bez čitača")
+	}
+	if tudeIzdanje(0, nil, false) != nil {
+		t.Error("tuđe izdanje bez točaka")
+	}
+	s.Prognoze().Close()
+	if _, _, ok := s.Prognoze().TudaLetve(prognoza.Podrijetlo, "p-donja", 0, math.MaxInt64); ok {
+		t.Error("tuđa iz zatvorene baze")
+	}
+}
+
+// Kiša izdanja po međuslivu i kartica Jače oborine sa pragovima i porastom
+func TestKisaZaPomocnika(t *testing.T) {
+	s := posluziteljPomocnika(t, bazaPomocnika(t))
+	kraj := izdanoPomocnika.Add(48 * time.Hour)
+	s.kisaSlivova = func(context.Context) ([]prognoza.StanjeSliva, map[string][]prognoza.DnevnaIzdana, error) {
+		return []prognoza.StanjeSliva{{Sliv: "P1", Ima: true, Palo24: 12, Palo72: 30, Dolazi48: 20, Razina: 1, Zasto: "palo",
+				Ucestalost: "tri puta godišnje", Letve: []string{"p-donja"}, Poslije48: 3, ImaPoslije48: true,
+				Pragovi: prognoza.PragoviKise{Dan1: [3]float64{10, 20, 30}, Dan3: [3]float64{25, 40, 60}, Godina: 30}},
+				{Sliv: "P2"}},
+			map[string][]prognoza.DnevnaIzdana{"p-donja": {{Dan: 0, Vrijednost: 200, Izdano: izdanoPomocnika.Unix() / 3600},
+				{Dan: 2, Vrijednost: 260, Ciljni: kraj.Unix() / 3600}}}, nil
+	}
+	k, err := s.PrognozePomocnika().Kisa(context.Background(), time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !k.Izdano.Equal(izdanoPomocnika) || k.Racun != "prognoza računa s kišom" || k.BezKise || len(k.Izdanja) != 1 ||
+		k.Izdanja[0].Sliv != "P1" || k.Izdanja[0].Dani[-1] != 2.5 || k.Izdanja[0].Dani[1] != 4 {
+		t.Errorf("kiša izdanja: %+v", k)
+	}
+	if len(k.Kartica) != 2 || k.Kartica[0].Prag72 != [3]float64{25, 40, 60} || k.Kartica[0].Godina != 30 ||
+		*k.Kartica[0].Poslije48 != 3 || k.Kartica[1].Poslije48 != nil || k.Kartica[0].Oznaka != "pojačana kiša" ||
+		len(k.Kartica[0].Porast) != 1 || !k.Kartica[0].Porast[0].Ima || k.Kartica[0].Porast[0].Cm != 60 ||
+		!k.Kartica[0].Porast[0].Kad.Equal(kraj) || k.PorastIzdano.IsZero() {
+		t.Errorf("kartica: %+v", k.Kartica)
+	}
+	if _, err := s.PrognozePomocnika().Kisa(context.Background(), izdanoPomocnika.Add(-time.Hour)); !errors.Is(err, pomocnik.ErrBezIzdanja) {
+		t.Errorf("kiša prije prvog izdanja: %v", err)
+	}
+}
+
+// Snijeg kao kartica: slivovi, uzbuna na vrhu i redak uzbune rijeke; bez
+// izvora i kad se snijeg ne čita, greška
+func TestSnijegZaPomocnika(t *testing.T) {
+	ctx := context.Background()
+	s := &Server{}
+	if _, err := s.PrognozePomocnika().Snijeg(ctx); err == nil {
+		t.Error("snijeg bez izvora")
+	}
+	sad := time.Date(2026, 3, 10, 9, 0, 0, 0, time.UTC)
+	s.snijeg = izvorSnijegaZaTest(sad)
+	sn, err := s.PrognozePomocnika().Snijeg(ctx)
+	if err != nil || len(sn.Slivovi) != len(snijeg.Alpski) || sn.Uzbuna != nil || len(sn.UzbunaRijeke) != 0 {
+		t.Errorf("snijeg: %+v, %v", sn, err)
+	}
+	s.snijeg.Tocke = func() ([]prognoza.OborinskaTocka, error) { return nil, errors.New("izmišljen kvar") }
+	s.snijeg.Zaboravi()
+	if _, err := s.PrognozePomocnika().Snijeg(ctx); err == nil || !strings.Contains(err.Error(), "izmišljen kvar") {
+		t.Errorf("kvar snijega: %v", err)
+	}
+
+	slivovi := []snijeg.StanjeSliva{{Sliv: snijeg.Alpski[2], Ima: true, Dan: sad.Unix()/86400 - 1, Mm: 300, PunoZaDoba: true,
+		Alarm: &snijeg.AlarmRijeke{Rijeka: "Dunav", Mm: 81, Topljenje: 53, Godina: 2}}}
+	a := snijegAlpa(slivovi, sad)
+	if !a.NaNaslovnoj || a.Uzbuna == nil || a.Uzbuna.Naslov != "Kiša i topljenje na puno snijega!" ||
+		!strings.Contains(a.UzbunaRijeke["Dunav"], "53 mm") || a.Kasni != "" {
+		t.Errorf("uzbuna: %+v", a)
+	}
+}
+
+// Izbor na kartici: rezerve redom, pa vrh lanca; bez izbora prazno
+func TestOpisIzbora(t *testing.T) {
+	izbor := map[string]prognoza.Izbor{"dnevni:p-donja": {Opis: "dnevni iz rezerve"}, "vrh:p-donja": {Opis: "vrh po dnevnom"}}
+	if got := opisIzbora(izbor, "p-donja", nil); !strings.HasSuffix(got, " vrh po dnevnom") || len(got) <= len(" vrh po dnevnom") {
+		t.Errorf("opis izbora: %q", got)
+	}
+	if opisIzbora(izbor, "p-gornja", nil) != "" {
+		t.Error("izbor druge letve")
+	}
+}

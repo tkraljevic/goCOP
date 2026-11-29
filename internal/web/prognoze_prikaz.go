@@ -58,6 +58,10 @@ type tockaPrikaza struct {
 type nizPrikaza struct {
 	Cm, Q   []tockaPrikaza
 	Ugodjen bool // satni lanac i dnevni model zajedno (prognoza.UgadjanjeLetve, prognoza.UgadjanjeCvorova)
+	// OdSada: letva nema satnog lanca, pa dnevni model u nizu kreće od
+	// izmjerenog u satu izdanja (dnevniOdSada); prvi dan tablice uzima se
+	// iz niza, da pokazuje isto što i graf
+	OdSada bool
 }
 
 // izvorSata daje vrijednost jednog modela u satu h od izdanja. drzi kaže da je
@@ -268,7 +272,8 @@ func prikazLetve(odDana int, l PregledLetve, dnevne []prognoza.DnevnaIzdana, cil
 	sidra, izvori := sidraDana(ciljevi, izdanoH), izvoriSDnevnim(odDana, l, dCm, ciljevi, izdanoH)
 	cm := map[izvorDana]izvorSata{izSatnog: satniIzvor(l.Satno, izdanoH), izDnevnog: dCm}
 	q := map[izvorDana]izvorSata{izSatnog: satniIzvor(l.SatnoQ, izdanoH), izDnevnog: dQ}
-	return nizPrikaza{Cm: spojiStupce(sidra, izvori, cm, SatiPrikaza), Q: spojiStupce(sidra, izvori, q, SatiPrikaza)}
+	return nizPrikaza{Cm: spojiStupce(sidra, izvori, cm, SatiPrikaza), Q: spojiStupce(sidra, izvori, q, SatiPrikaza),
+		OdSada: len(l.Satno) == 0}
 }
 
 // ugodjeniNiz je niz letve s ugađanjem: u svakom satu dnevni model i satni
@@ -325,6 +330,7 @@ func izLancaCvora(letva string, satni, dnevni izvorSata) []tockaPrikaza {
 
 // celijeIzNiza upisuje iz niza stupce dana koje tablica sama ne zna složiti:
 // letvama s ugađanjem oznakom ds gdje su satni lanac i dnevni model zajedno,
+// letvama bez satnog lanca dnevni model pomaknut od izmjerenog (dnevniOdSada),
 // a vrijednostima iz susjeda oznakom p, s rasponom i protokom iz niza. Gdje
 // niz ima samo satni lanac (dnevne u izdanju nema), stupci ostaju kakve ih je
 // složila tablica.
@@ -343,7 +349,7 @@ func celijeLetveIzNiza(x *LetvaPrognoze, n nizPrikaza, ciljevi []int64, izdanoH 
 		if h > SatiPrikaza || !n.Cm[h].Ima {
 			continue
 		}
-		if t := n.Cm[h]; t.Susjedi > 0 || n.Ugodjen && t.Dnevni > 0 {
+		if t := n.Cm[h]; t.Susjedi > 0 || (n.Ugodjen || n.OdSada) && t.Dnevni > 0 {
 			upisiIzNiza(&x.Dani[k], t, n.Q[h], st)
 		}
 	}
@@ -526,7 +532,8 @@ func (u ulazPrikaza) prikazIzSusjeda(l PregledLetve, vlastiti nizPrikaza, w floa
 	}
 	cm := map[izvorDana]izvorSata{izSatnog: satniIzvor(l.Satno, u.izdanoH), izDnevnog: dCm, izSusjeda: susjedi}
 	q := map[izvorDana]izvorSata{izSatnog: satniIzvor(l.SatnoQ, u.izdanoH), izDnevnog: dQ}
-	return nizPrikaza{Cm: spojiStupce(sidra, izvori, cm, SatiPrikaza), Q: spojiStupce(sidra, izvori, q, SatiPrikaza)}
+	return nizPrikaza{Cm: spojiStupce(sidra, izvori, cm, SatiPrikaza), Q: spojiStupce(sidra, izvori, q, SatiPrikaza),
+		OdSada: len(l.Satno) == 0}
 }
 
 // satniStupci upisuje stupce +6 h i +12 h iz niza, da tablica ondje pokazuje
@@ -572,13 +579,7 @@ func (h *PrognozeHandler) PrikazZaLetvu(ctx context.Context, letva, velicina str
 	if err != nil || len(letve) == 0 {
 		return nil
 	}
-	dnevne, _ := c.DnevnoZa(izdano) // bez dnevne prognoze graf ide satnim lancem, kao i tablica
-	postaje := h.postaje(ctx)
-	_, ciljevi := daniPregleda(izdano)
-	susjedi, srednjaci := h.susjediIzdanja(ctx, postaje, izdano)
-	n, ima := prikazIzdanja(ulazPrikaza{pregled: letve, dnevne: dnevne, postaje: postaje, ciljevi: ciljevi,
-		izdanoH: izdano.Unix() / 3600, nacin: h.nacini(ctx).PrognozaPrikaz, susjedi: susjedi, srednjak: srednjaci,
-		krivulje: h.krivuljeSusjeda(ctx)})[letva]
+	n, ima := h.nizoviIzdanja(ctx, c, izdano, letve, h.postaje(ctx)).nizovi[letva]
 	if !ima {
 		return nil
 	}
@@ -589,6 +590,30 @@ func (h *PrognozeHandler) PrikazZaLetvu(ctx context.Context, letva, velicina str
 	u, _ := c.Upozorenja(izdano)
 	p.Upitno = upitnoLetve(u, letva)
 	return p
+}
+
+// nizoviIzdanja su nizovi letava jednog izdanja kako ih pokazuju tablica,
+// grafovi i stranica letve, uz dnevni model i stupce dana iz kojih su
+// složeni.
+type nizoviIzdanja struct {
+	nizovi  map[string]nizPrikaza
+	dnevne  map[string][]prognoza.DnevnaIzdana
+	naslovi []string // naslovi stupaca dana
+	ciljevi []int64  // sati stupaca dana od epohe
+}
+
+// nizoviIzdanja slaže nizove izdanja istim pravilom kao tablica (način
+// prikaza, susjedi, krivulje susjeda); bez dnevne prognoze niz ide satnim
+// lancem, kao i tablica.
+func (h *PrognozeHandler) nizoviIzdanja(ctx context.Context, c *CitacPrognoza, izdano time.Time, letve []PregledLetve,
+	postaje map[string]models.Station) nizoviIzdanja {
+	dnevne, _ := c.DnevnoZa(izdano) // bez dnevne prognoze niz ide satnim lancem, kao i tablica
+	naslovi, ciljevi := daniPregleda(izdano)
+	susjedi, srednjaci := h.susjediIzdanja(ctx, postaje, izdano)
+	return nizoviIzdanja{dnevne: dnevne, naslovi: naslovi, ciljevi: ciljevi,
+		nizovi: prikazIzdanja(ulazPrikaza{pregled: letve, dnevne: dnevne, postaje: postaje, ciljevi: ciljevi,
+			izdanoH: izdano.Unix() / 3600, nacin: h.nacini(ctx).PrognozaPrikaz, susjedi: susjedi, srednjak: srednjaci,
+			krivulje: h.krivuljeSusjeda(ctx)})}
 }
 
 // uVelicini je niz u vodostaju ili protoku.

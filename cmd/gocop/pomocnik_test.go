@@ -46,6 +46,7 @@ func TestPokreniPomocnika(t *testing.T) {
 		imena = append(imena, a.Ime)
 	}
 	if strings.Join(imena, ",") != "search_knowledge,whoami,list_stations,get_station,get_readings,get_latest_readings,"+
+		"get_forecast,compare_forecasts,get_rain,get_snow,"+
 		"list_sections,get_section,list_structures,get_structure,get_defense_status,list_events,list_watercourses,list_areas" {
 		t.Errorf("alati na čvoru: %v", imena)
 	}

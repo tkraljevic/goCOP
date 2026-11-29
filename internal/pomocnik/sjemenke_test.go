@@ -1,6 +1,7 @@
 package pomocnik
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -76,7 +77,8 @@ func TestSvakiAlatImaSjemenku(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	servis, err := Novi(Postavke{Alati: append(append(OsnovniAlati(Izvori{}), AlatiOcitanja(IzvoriOcitanja{})...), AlatiRegistara(IzvoriRegistara{})...),
+	servis, err := Novi(Postavke{Alati: slices.Concat(OsnovniAlati(Izvori{}), AlatiOcitanja(IzvoriOcitanja{}),
+		AlatiPrognoze(IzvoriPrognoze{}), AlatiRegistara(IzvoriRegistara{})),
 		Moduli: lazneVidljivosti{}, Zapis: &lazniZapis{}})
 	if err != nil {
 		t.Fatal(err)
