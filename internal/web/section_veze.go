@@ -142,7 +142,7 @@ func vrstaIspred(rijeci []rijecNaziva, i int) string {
 //
 // Objekt se prepoznaje po nazivu iz registra koji stoji u zapisu („ustava
 // Draž,Q=1,50m3/s" → Ustava Draž). Više pogodaka razrješava područje dionice
-// pa duži naziv. Voda poddionice ne predlaže se — „r. Drava postaje granična
+// (matično objektu ili koje ga prati) pa duži naziv. Voda poddionice ne predlaže se — „r. Drava postaje granična
 // rijeka" na Dravi nije veza. Kad izbor ostane nejasan, prijedloga nema.
 func predloziVezu(naziv string, areaID int, areaText, vodaPoddionice string, objekti []models.Structure, vode []models.Watercourse) *PrijedlogVeze {
 	zapis := rijeciNaziva(naziv)
@@ -153,7 +153,7 @@ func predloziVezu(naziv string, areaID int, areaText, vodaPoddionice string, obj
 	var najbolji *models.Structure
 	bodovi := func(s *models.Structure) int {
 		b := len(rijeciNaziva(s.Name)) * 2
-		if s.AreaID == areaID {
+		if s.UPodrucju(areaID) {
 			b++
 		}
 		return b

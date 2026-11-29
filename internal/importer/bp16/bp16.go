@@ -398,7 +398,7 @@ func Run(ctx context.Context, src Source, deps Deps) (Report, error) {
 		logf = func(string, ...any) {}
 	}
 
-	structures, err := deps.Structures.ListStructures(ctx, "", 16, "", "")
+	structures, err := deps.Structures.ListMaticne(ctx, "", 16, "", "")
 	if err != nil {
 		return rep, err
 	}

@@ -160,7 +160,7 @@ func (h *MaintenanceHandler) pageFor(r *http.Request) (MaintenancePageData, erro
 
 	if data.CanEdit {
 		data.Candidates, _ = h.waters.ListWatercourses(ctx, "", "", false)
-		data.Embankments, _ = h.structures.List(ctx, "", area.ID, models.StructureKindEmbankment, "")
+		data.Embankments, _ = h.structures.ListMaticne(ctx, "", area.ID, models.StructureKindEmbankment, "") // bez popisa nasipa obrazac i dalje radi
 	}
 	return data, nil
 }

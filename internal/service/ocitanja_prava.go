@@ -39,14 +39,14 @@ func (s *ReadingService) dosegLetve(st *models.Station) dosegLetve {
 			d.sektori = append(d.sektori, sec.SectorID)
 		}
 	}
-	d.sektori = append(d.sektori, st.SektoriPracenja(s.sektoriPodrucja(st))...)
+	d.sektori = append(d.sektori, st.SektoriPracenja(s.sektoriPodrucja(st.PratePodrucja))...)
 	return d
 }
 
 // sektoriPodrucja su sektori područja iz registra (područje → sektor), samo
-// kad ih upisano praćenje letve treba
-func (s *ReadingService) sektoriPodrucja(st *models.Station) map[int]string {
-	if len(st.PratePodrucja) == 0 || s.userService == nil {
+// kad ih upisano praćenje letve ili objekta treba (pratePodrucja)
+func (s *ReadingService) sektoriPodrucja(pratePodrucja []int) map[int]string {
+	if len(pratePodrucja) == 0 || s.userService == nil {
 		return nil
 	}
 	podrucja, _ := s.userService.ListAreas("")

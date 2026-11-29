@@ -2043,6 +2043,11 @@ func migrateSchema(database *sql.DB) error {
 		{"structures", "broj_agregata", "INTEGER NOT NULL DEFAULT 0"},
 		// smjer rada crpne stanice: odvodnja, navodnjavanje ili oboje
 		{"structures", "smjer_rada", "TEXT NOT NULL DEFAULT ''"},
+		// Sektori i branjena područja koji objekt prate uz matično
+		// područje, kao kod letve: šifre sektora i brojevi područja
+		// odvojeni zarezom (Odluke (29. 11. 2026.), 3).
+		{"structures", "prate_sektori", "TEXT NOT NULL DEFAULT ''"},
+		{"structures", "prate_podrucja", "TEXT NOT NULL DEFAULT ''"},
 	}
 
 	// Vrijednosti koje su promijenile ime nakon što su upisane

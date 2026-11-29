@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -130,15 +131,28 @@ func (s *ReadingService) CanRecordStation(perms *models.UserPermissions, st *mod
 // stoji, kad je objekt iz područja te dionice. Objekt koji nije vezan ni na
 // jednu dionicu pripada području, pa na njemu upisuje i tko u tom području
 // ima dužnost na dionicama. Objekt drugog područja koji stoji i na dionici
-// (CS Budžak područja 16 na B.34.1) vodi njegovo područje.
+// (CS Budžak područja 16 na B.34.1) vodi njegovo područje. Sektor i
+// područje koje objekt prati daju isto pravo kao matično
+// (upisujePoPracenju; Odluke (29. 11. 2026.), 3).
 func (s *ReadingService) CanRecordStructure(perms *models.UserPermissions, st *models.Structure) bool {
 	if perms == nil || st == nil {
 		return false
 	}
-	if perms.IsGlobalAdmin || perms.AdminSectors[st.SectorID] || perms.AdminAreas[st.AreaID] ||
-		perms.AllowedSectors[st.SectorID] || perms.AllowedAreas[st.AreaID] {
+	return upisujeNaMaticno(perms, st) || s.upisujePoPracenju(perms, st)
+}
+
+// upisujeNaMaticno: pravo upisa po matičnom sektoru i području objekta i po
+// dionicama uz koje stoji
+func upisujeNaMaticno(perms *models.UserPermissions, st *models.Structure) bool {
+	if perms.IsGlobalAdmin || pisePoSektoru(perms, st.SectorID) || perms.AdminAreas[st.AreaID] || perms.AllowedAreas[st.AreaID] {
 		return true
 	}
+	return upisujeNaDionicama(perms, st)
+}
+
+// upisujeNaDionicama: dužnost na dionicama matičnog područja objekta, na
+// dionici uz koju objekt stoji; objekt bez dionica pripada cijelom području
+func upisujeNaDionicama(perms *models.UserPermissions, st *models.Structure) bool {
 	if !perms.RadiNaDionicamaU(st.AreaID) {
 		return false
 	}
@@ -148,6 +162,29 @@ func (s *ReadingService) CanRecordStructure(perms *models.UserPermissions, st *m
 		}
 	}
 	return len(st.SectionCodes) == 0
+}
+
+// upisujePoPracenju: sektor koji objekt prati, i sektor područja koje ga
+// prati, daje pravo upisa kao matični sektor (uprava ili pisanje po
+// sektoru), a područje koje ga prati kao matično područje objekta bez
+// dionica (uprava, pisanje po području ili dužnost na njegovim dionicama)
+func (s *ReadingService) upisujePoPracenju(perms *models.UserPermissions, st *models.Structure) bool {
+	sektori := st.SektoriPracenja(s.sektoriPodrucja(st.PratePodrucja))
+	if slices.ContainsFunc(sektori, func(sektor string) bool { return pisePoSektoru(perms, sektor) }) {
+		return true
+	}
+	return slices.ContainsFunc(st.PratePodrucja, func(a int) bool { return pisePoPodrucju(perms, a) })
+}
+
+// pisePoSektoru: uprava sektora ili pisanje po cijelom sektoru
+func pisePoSektoru(perms *models.UserPermissions, sektor string) bool {
+	return perms.AdminSectors[sektor] || perms.AllowedSectors[sektor]
+}
+
+// pisePoPodrucju: uprava područja, pisanje po cijelom području ili dužnost
+// na njegovim dionicama
+func pisePoPodrucju(perms *models.UserPermissions, podrucje int) bool {
+	return perms.AdminAreas[podrucje] || perms.AllowedAreas[podrucje] || perms.RadiNaDionicamaU(podrucje)
 }
 
 // CanEdit javlja smije li korisnik ispraviti postojeće očitanje. Na letvi
