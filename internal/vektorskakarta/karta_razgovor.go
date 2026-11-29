@@ -24,6 +24,7 @@ import (
 	"errors"
 	"log"
 	"slices"
+	"sync"
 
 	"gocop/internal/peers"
 	"gocop/internal/razmjena"
@@ -40,9 +41,9 @@ type ogradeKarte struct {
 	tunel    int64 // tunel i probijanje
 }
 
-// zadaneOgrade dobije svaki novi prijenos karte; var, da ih test smanji. Uz
-// tunel i probijanje poruka od 8 MiB (kao base64 oko 11 MB) stane u rok
-// slanja od 60 s već uz oko 1,5 Mbit/s.
+// zadaneOgrade dobije svaki novi prijenos karte (Novi); test ih prijenosu
+// smanji s SmanjiOgrade. Uz tunel i probijanje poruka od 8 MiB (kao base64
+// oko 11 MB) stane u rok slanja od 60 s već uz oko 1,5 Mbit/s.
 var zadaneOgrade = ogradeKarte{lan: 48 << 20, internet: 16 << 20, tunel: 8 << 20}
 
 // NajviseRazgovora je koliko dodatnih razgovora zbog karte smije doći u
@@ -53,24 +54,49 @@ const NajviseRazgovora = 8
 // napravljen s Novi
 var ErrNijeNoviPrijenos = errors.New("prijenos karte nije napravljen s Novi")
 
+// errDrugiCvor: prijenos je već prijavljen drugom čvoru, a drži jednu mapu
+// karata, pa ne ide i ovome
+var errDrugiCvor = errors.New("prijenos karte je već prijavljen drugom čvoru")
+
+// errVecPrijavljen: ograde prijenosa koji je prijavljen čitaju razgovori,
+// pa se više ne mijenjaju (SmanjiOgrade)
+var errVecPrijavljen = errors.New("prijenos karte je već prijavljen")
+
+// prijavaKarte je čvor kojem je prijenos prijavljen; mu drže Prijavi i
+// SmanjiOgrade
+type prijavaKarte struct {
+	mu   sync.Mutex
+	cvor *peers.Service // nil dok prijenos nije prijavljen
+}
+
 // Prijavi prijavi prijenos razmjeni kao dodatni korak razgovora (oznaka
 // dijelovi-karte/1, vrsta karta-dio) i dopunom znanja daje polje karta u
-// granici i u pozdravu WEB synca. Zove se jednom, poslije PostaviProtokol
-// i prije Serve; druga prijava na istom čvoru ne prolazi
-// (peers.ErrKorakPrijavljen), pa čvor ima najviše jedan prijenos karte.
+// granici i u pozdravu WEB synca. Zove se poslije PostaviProtokol i prije
+// Serve. Prijenos se čvoru prijavi jednom: ponovni Prijavi istog prijenosa
+// na istom čvoru, i istodobni, samo vrati nil. Drugi prijenos na istom čvoru
+// ne prolazi (peers.ErrKorakPrijavljen), pa čvor ima najviše jedan prijenos
+// karte, a prijenos prijavljen jednom čvoru ne ide drugom (errDrugiCvor).
 // Prijenos koji nije napravljen s Novi (nulta vrijednost, i uz Postavi)
 // nema ograda po putu i ne bi tražio ni dao nijedan dio, pa ga Prijavi
 // odbije. Ograde daje samo Novi, i to uvijek uz stanje, pa prijenos s
-// ogradama ima i stanje.
+// ogradama ima i stanje. Ne uzima bravu razmjene.
 func (p *Prijenos) Prijavi(s *peers.Service) error {
-	if p.ograde == (ogradeKarte{}) {
+	p.prijava.mu.Lock()
+	defer p.prijava.mu.Unlock()
+	switch {
+	case p.ograde == (ogradeKarte{}):
 		return ErrNijeNoviPrijenos
+	case p.prijava.cvor != nil && p.prijava.cvor == s:
+		return nil
+	case p.prijava.cvor != nil:
+		return errDrugiCvor
 	}
 	if err := s.PrijaviKorak(peers.PrijavaKoraka{Oznaka: Oznaka, Vrsta: VrstaDijela,
 		NajviseDodatnih: NajviseRazgovora, Korak: korakKarte{p}}); err != nil {
 		return err
 	}
 	s.DopuniZnanje(p.dopuni)
+	p.prijava.cvor = s
 	return nil
 }
 
@@ -86,7 +112,8 @@ type korakKarte struct{ p *Prijenos }
 // druga strana u istoj lokalnoj mreži (Odluke (30. 10. 2026.)). Stanje
 // prijenosa tu uvijek postoji: Prijavi prima samo prijenos s ogradama, a
 // njega je napravio Novi, koji odmah postavi i stanje; Postavi ga samo
-// zamijeni.
+// zamijeni. Ograde se čitaju bez brave, jer se nakon Prijavi ne mijenjaju
+// (SmanjiOgrade).
 func (k korakKarte) Zapocni(ctx context.Context, v peers.VezaKoraka) peers.TijekKoraka {
 	d := k.p.d.Load()
 	if !v.IstaLokalnaMreza() && d.obrana(ctx) {
@@ -130,7 +157,9 @@ func (t *tijekKarte) Izdvoji(otisci []string) (moji, ostali []string) {
 // (stavkeUOstatku), a broj je ipak točan: dijeloviZaSlanje staje u o istim
 // pravilom (budžet ne veći od o.Bajtova, najviše o.Stavki, kraj na prvom
 // dijelu koji ne stane), pa biblioteka ništa ne odreže
-// (TestDajKarteStajeUOstatak). Isto je brojao i 0.0.71.
+// (TestDajKarteStajeUOstatak, a uz pravo pravilo biblioteke
+// TestDajKarteURazgovoruStajeUOstatak u peers_test). Isto je brojao i
+// 0.0.71.
 func (t *tijekKarte) Daj(otisci []string, o peers.Ostatak) []peers.StavkaKoraka {
 	stavke := dijeloviZaSlanje(t.d, otisci, min(t.ograde.poPutu(t.v), o.Bajtova), o.Stavki)
 	t.poslano = len(stavke)

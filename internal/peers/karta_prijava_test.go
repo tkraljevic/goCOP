@@ -83,9 +83,11 @@ func prijavaKarte(p *peers.PrijavaKoraka) bool {
 // main.go): bez nje korak nije prijavljen, a oznake u granici su iste, jer
 // je dijelovi-karte/1 još u razmjena.NaseMogucnosti. Prijava karte ima
 // oznaku koja je i prije išla u granicu, pa se popis oznaka ne mijenja,
-// druga prijava ne prolazi, a ni drugi Prijavi ni Postavi ne prijavljuju
-// ponovno. Kad je korak već prijavljen, Prijavi kartu ne prijavi i vrati
-// grešku, koju main.go zapiše; dopune znanja tada nema.
+// druga prijava ne prolazi, a ni drugi Prijavi istog prijenosa ni Postavi
+// ne prijavljuju ponovno: drugi Prijavi samo prođe, kao prije drugi
+// PostaviKarte. Kad je korak već prijavljen, Prijavi kartu ne prijavi i
+// vrati grešku; redak koji od nje zapiše pokretanje provjerava
+// TestPrijaviKartu (cmd/gocop). Dopune znanja tada nema.
 func TestPrijaviKorakKartuPrijaviPostaviKarte(t *testing.T) {
 	s := rubniCvor(t, "cop-osijek")
 	if p := s.Prijavljeno(); p != nil {
@@ -126,7 +128,7 @@ func TestPrijaviKorakKartuPrijaviPostaviKarte(t *testing.T) {
 		t.Errorf("druga prijava: %v, prijavljeno %+v", err, s.Prijavljeno())
 	}
 	kp.Postavi(t.TempDir(), bezKarte, nil)
-	if err := kp.Prijavi(s); !errors.Is(err, peers.ErrKorakPrijavljen) || s.Prijavljeno() != p {
+	if err := kp.Prijavi(s); err != nil || s.Prijavljeno() != p {
 		t.Errorf("drugi Prijavi je prijavio kartu ponovno: %v", err)
 	}
 	// kad je korak već prijavljen, Prijavi kartu ne prijavi, nego vrati
@@ -166,7 +168,9 @@ func TestPrijenosKarteNultaVrijednost(t *testing.T) {
 		t.Errorf("prijenos bez stanja: %+v, znanje %+v", st, z)
 	}
 	prazan.Cekaj()
-	prazan.SmanjiOgrade(1, 1, 1)
+	if err := prazan.SmanjiOgrade(1, 1, 1); !errors.Is(err, vektorskakarta.ErrNijeNoviPrijenos) {
+		t.Errorf("SmanjiOgrade nulte vrijednosti: %v", err)
+	}
 	s := bezPrijave(t, "cop-osijek")
 	if err := prazan.Prijavi(s); !errors.Is(err, vektorskakarta.ErrNijeNoviPrijenos) {
 		t.Errorf("Prijavi nulte vrijednosti: %v", err)
@@ -193,25 +197,14 @@ func probneKarte(t *testing.T, n int, sjeme uint32) (karte []models.VektorskaKar
 	return karte, mape
 }
 
-// Prijava ne uzima s.mu, a istodobne prijave osam prijenosa istog čvora
-// prijave jedan: ostali dobiju grešku, a korak i dopuna su od istog
-// prijenosa. Prijava ništa ne zapiše u dnevnik.
-func TestPostaviKarteIstodobno(t *testing.T) {
-	var dnevnik bytes.Buffer
-	stari := log.Writer()
-	log.SetOutput(&dnevnik)
-	t.Cleanup(func() { log.SetOutput(stari) })
-	s := rubniCvor(t, "cop-osijek")
-	karte, mape := probneKarte(t, 8, 60)
-	greske := make([]error, len(karte))
-	prijenosi := make([]*vektorskakarta.Prijenos, len(karte))
+// istodobnoPodBravom zove f iz n goroutina dok je brava razmjene čvora
+// zaključana; test pada kad f na nju čeka
+func istodobnoPodBravom(t *testing.T, s *peers.Service, n int, f func(i int)) {
+	t.Helper()
 	s.ZakljucajServis()
 	var wg sync.WaitGroup
-	for i := range karte {
-		wg.Go(func() {
-			prijenosi[i] = vektorskakarta.Novi(mape[i], func() *models.VektorskaKarta { return &karte[i] }, nil)
-			greske[i] = prijenosi[i].Prijavi(s)
-		})
+	for i := range n {
+		wg.Go(func() { f(i) })
 	}
 	gotovo := make(chan struct{})
 	go func() { wg.Wait(); close(gotovo) }()
@@ -222,6 +215,42 @@ func TestPostaviKarteIstodobno(t *testing.T) {
 		t.Fatal("Prijavi čeka na s.mu")
 	}
 	s.OtkljucajServis()
+}
+
+// Prijava ne uzima s.mu. Osam istodobnih prijava istog prijenosa (kao
+// prije osam istodobnih PostaviKarte) sve prođu, a prijenos se prijavi
+// jednom. Od osam istodobnih prijava različitih prijenosa istog čvora
+// prođe jedna, a ostale dobiju grešku; korak i dopuna su od istog
+// prijenosa. Prijava ništa ne zapiše u dnevnik.
+func TestPostaviKarteIstodobno(t *testing.T) {
+	var dnevnik bytes.Buffer
+	stari := log.Writer()
+	log.SetOutput(&dnevnik)
+	t.Cleanup(func() { log.SetOutput(stari) })
+	karte, mape := probneKarte(t, 8, 60)
+
+	s := rubniCvor(t, "cop-osijek")
+	kp := vektorskakarta.Novi(mape[0], func() *models.VektorskaKarta { return &karte[0] }, nil)
+	greske := make([]error, len(karte))
+	istodobnoPodBravom(t, s, len(karte), func(i int) { greske[i] = kp.Prijavi(s) })
+	for i, err := range greske {
+		if err != nil {
+			t.Errorf("prijava istog prijenosa %d: %v", i, err)
+		}
+	}
+	if kp.Cekaj(); !prijavaKarte(s.Prijavljeno()) || !prijavljenaKarta(t, s, karte[0]) {
+		t.Fatalf("prijava istog prijenosa: %+v", s.Prijavljeno())
+	}
+	if z := s.MojeZnanje(ctxRub).Karta; !s.ImaDopunu() || z == nil || z.Otisak != karte[0].Otisak {
+		t.Errorf("dopuna znanja istog prijenosa: %+v", z)
+	}
+
+	s = rubniCvor(t, "laptop-baranja")
+	prijenosi := make([]*vektorskakarta.Prijenos, len(karte))
+	istodobnoPodBravom(t, s, len(karte), func(i int) {
+		prijenosi[i] = vektorskakarta.Novi(mape[i], func() *models.VektorskaKarta { return &karte[i] }, nil)
+		greske[i] = prijenosi[i].Prijavi(s)
+	})
 	prijavljen := -1
 	for i, err := range greske {
 		switch {
@@ -250,6 +279,12 @@ func TestPostaviKarteIstodobno(t *testing.T) {
 // napravi i prijavi svoj. Prvi se tada ne prijavi, nego dobije grešku:
 // prijava i dopuna ostaju od drugog, a njegovu kartu prvi ne dira. U
 // dnevniku nema retka o karti.
+//
+// Namjerno promijenjeno (N04, PR 7): prije je spori prvi PostaviKarte
+// završio kao Postavi na prijenosu drugog poziva, pa je mapa bila od prvog.
+// Sad svaki poziv ima svoj prijenos (Novi), a razmjena ne drži prijenos na
+// koji bi prvi poziv mogao zvati Postavi. goCOP prijenos pravi i prijavljuje
+// jednom (main.go), a grešku prijave zapiše i izađe.
 func TestPostaviKarteIzgubljeniPrviPoziv(t *testing.T) {
 	var dnevnik bytes.Buffer
 	stari := log.Writer()

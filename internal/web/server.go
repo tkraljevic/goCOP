@@ -37,11 +37,11 @@ import (
 	"gocop/internal/repository"
 	"gocop/internal/service"
 	"gocop/internal/snijeg"
+	"gocop/internal/vektorskakarta"
 	webassets "gocop/web"
 
 	"github.com/google/uuid"
 	"github.com/yuin/goldmark"
-	"gocop/internal/vektorskakarta"
 )
 
 type contextKey string
@@ -2135,6 +2135,10 @@ func (s *Server) SetDatabase(db *sql.DB, path string) {
 // Karte iz njega piše koliko je karte stiglo, a stanje razmjene nosi kartu
 // ovog računala. Zove se prije Start.
 func (s *Server) SetPrijenosKarte(p *vektorskakarta.Prijenos) { s.prijenosKarte = p }
+
+// PrijenosKarte je prijenos karte bez interneta koji je poslužitelj dobio
+// (SetPrijenosKarte); nil bez njega
+func (s *Server) PrijenosKarte() *vektorskakarta.Prijenos { return s.prijenosKarte }
 
 // SetKarta daje poslužitelju izvor pločica za kartu. Prazan predložak URL-a
 // znači da se karta ne prikazuje — čvor bez interneta i bez preuzetih pločica

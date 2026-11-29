@@ -148,7 +148,9 @@ func postaviKarteCvoru(s *peers.Service, mapa string, opis func() *models.Vektor
 	}
 	p := vektorskakarta.Novi(mapa, opis, uObrani)
 	if o := ogradeTesta; o != nil {
-		p.SmanjiOgrade(o[0], o[1], o[2])
+		if err := p.SmanjiOgrade(o[0], o[1], o[2]); err != nil {
+			return nil, err
+		}
 	}
 	if err := p.Prijavi(s); err != nil {
 		return nil, err

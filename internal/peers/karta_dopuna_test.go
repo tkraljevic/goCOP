@@ -60,12 +60,12 @@ func TestDopuniZnanjeKartuDajePostaviKarte(t *testing.T) {
 // dobije prazno znanje i daje samo polje karta, a polja biblioteke ne može
 // promijeniti. Nova dopuna zamijeni staru, a nil je makne.
 // Pločica ovog računala kartu i dalje čita sama: web je pita prijenos
-// karte (Znanje), ne razmjenu.
+// karte (Znanje), ne razmjenu. Da ključ karta u stanju razmjene ostaje i
+// bez dopune, provjerava TestKartaBezInternetaKrozPosluzitelj (web).
 func TestDopuniZnanje(t *testing.T) {
-	s, kp := cvorSKartom(t, "cop-osijek", 45)
+	s, _ := cvorSKartom(t, "cop-osijek", 45)
 	biblioteke := s.MojeZnanje(ctxRub)
 	biblioteke.Karta = nil
-	pocetna := kp.Znanje()
 
 	s.DopuniZnanje(nil)
 	if s.ImaDopunu() {
@@ -76,9 +76,6 @@ func TestDopuniZnanje(t *testing.T) {
 	}
 	if z := s.ZnanjeZaPozdrav(); z.Karta != nil {
 		t.Errorf("pozdrav WEB synca bez dopune: %+v", z.Karta)
-	}
-	if z := kp.Znanje(); z == nil || z.Otisak != pocetna.Otisak {
-		t.Errorf("pločica bez dopune: %+v", z)
 	}
 
 	// dopuna dobije prazno znanje, a što upiše u polja biblioteke ne ide

@@ -14,7 +14,8 @@ package vektorskakarta
 // Cekaj pričeka da prijenos pročita stanje karte s diska i završi
 // slaganje karte iz dijelova, posao koji ide u pozadini. Prije čekanja
 // stanje osvježi, kao Stanje, pa nakon Postavi počne i čitanje novog
-// stanja. Za testove, koji nakon toga gledaju što je na disku.
+// stanja. Samo za testove, koji nakon toga gledaju što je na disku; goCOP
+// ga ne zove.
 func (p *Prijenos) Cekaj() {
 	d := p.d.Load()
 	if d == nil {
@@ -29,13 +30,21 @@ func (p *Prijenos) Cekaj() {
 }
 
 // SmanjiOgrade zamijeni ograde dijelova karte po putu (lokalna mreža,
-// internet, tunel) koje prijenos dobije od Novi. Zove se prije Prijavi.
-// Za testove razgovora, da karta od nekoliko stotina kB ide kroz više
-// razgovora. Prijenos koji nije napravljen s Novi ostaje bez ograda, pa ga
-// Prijavi i dalje odbije.
-func (p *Prijenos) SmanjiOgrade(lan, internet, tunel int64) {
-	if p.d.Load() == nil {
-		return
+// internet, tunel) koje prijenos dobije od Novi. Samo za testove razgovora,
+// da karta od nekoliko stotina kB ide kroz više razgovora; goCOP ga ne
+// zove. Ograde mijenja samo prijenosu iz Novi koji još nije prijavljen:
+// nultoj vrijednosti, i uz Postavi, vrati ErrNijeNoviPrijenos, pa je Prijavi
+// i dalje odbije, a prijavljenom errVecPrijavljen, jer njegove ograde
+// razgovori čitaju bez brave.
+func (p *Prijenos) SmanjiOgrade(lan, internet, tunel int64) error {
+	p.prijava.mu.Lock()
+	defer p.prijava.mu.Unlock()
+	switch {
+	case p.ograde == (ogradeKarte{}):
+		return ErrNijeNoviPrijenos
+	case p.prijava.cvor != nil:
+		return errVecPrijavljen
 	}
 	p.ograde = ogradeKarte{lan: lan, internet: internet, tunel: tunel}
+	return nil
 }

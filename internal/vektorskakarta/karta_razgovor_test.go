@@ -22,7 +22,9 @@ func (vezaKorakaULAN) IstaLokalnaMreza() bool { return true }
 
 // uOstatku su stavke koje razmjena od Daj pošalje: redom dok stanu u o, po
 // len(Podaci) i po broju stavki, a prva koja ne stane prekida popis
-// (peers.Ostatak; u razmjeni stavkeUOstatku)
+// (peers.Ostatak; u razmjeni stavkeUOstatku). Ovo je kopija pravila
+// razmjene; uz pravo pravilo isto provjerava
+// TestDajKarteURazgovoruStajeUOstatak (peers_test).
 func uOstatku(stavke []peers.StavkaKoraka, o peers.Ostatak) []peers.StavkaKoraka {
 	bajtova := o.Bajtova
 	for i, st := range stavke {

@@ -115,7 +115,8 @@ var errKartaNeOdgovara = errors.New("složena karta ne odgovara opisu")
 // disku između upisa i slaganja, a ne kriv opis, pa se karta preuzme iznova.
 var errDioNaDisku = errors.New("dio karte na disku više ne odgovara otisku")
 
-// MapaKarata je mapa karata čvora, uz bazu; istu računaju razmjena i web
+// MapaKarata je mapa karata čvora, uz bazu; istu računaju goCOP (main.go)
+// i web
 func MapaKarata(dbPath string) string {
 	return filepath.Join(filepath.Dir(dbPath), "karte")
 }
@@ -160,8 +161,9 @@ type dijeloviKarte struct {
 // koristi samo kroz njezino javno sučelje. Pravi se s Novi: nulta
 // vrijednost nema ograda, pa je Prijavi odbije.
 type Prijenos struct {
-	d      atomic.Pointer[dijeloviKarte]
-	ograde ogradeKarte
+	d       atomic.Pointer[dijeloviKarte]
+	ograde  ogradeKarte
+	prijava prijavaKarte // kojem je čvoru prijavljen (Prijavi)
 }
 
 // Novi je prijenos karte nad mapom karata, uz opis zadane karte i obranu;

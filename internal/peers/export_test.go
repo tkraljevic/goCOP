@@ -190,7 +190,7 @@ func RazgovorKrozTunel(t *testing.T, kasnjenje time.Duration, pozivatelj, pozvan
 }
 
 // RazgovorKoraka je razgovor čvora s drugom stranom bez mreže, za test
-// dodatnog koraka (razgovorZa u karta_razgovor_test.go)
+// dodatnog koraka (razgovorZa u veza_koraka_test.go)
 type RazgovorKoraka struct{ r *razgovorSCvorom }
 
 // RazgovorZa je razgovor čvora s drugom stranom koja javlja oznake
@@ -221,6 +221,9 @@ func (r *RazgovorKoraka) SadrzajIKraj(ctx context.Context, c *razmjena.Conn) err
 
 // RazdvojiPrimljeno odvoji stavke vrste koraka od ostalog sadržaja
 var RazdvojiPrimljeno = razdvojiPrimljeno
+
+// StavkeUOstatku su stavke koje razmjena od Daj koraka stvarno pošalje
+var StavkeUOstatku = stavkeUOstatku
 
 // Okvir tijeka razgovora (razgovor_tijek_test.go): druga strana je skripta
 // poteza, a zapis razgovora se uspoređuje redak po redak

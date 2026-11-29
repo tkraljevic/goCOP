@@ -66,7 +66,9 @@ func noviCvor(t *testing.T, id string) *peers.Service {
 }
 
 // Ograda dijelova po putu: lokalna mreža, Tailscale i javna adresa, a sve
-// drugo (tunel, probijanje) dobiva ogradu tunela
+// drugo (tunel, probijanje, nepoznat put) dobiva ogradu tunela. Točne
+// vrijednosti u bajtovima čuva ovaj test; TestOgradaDijelovaPoPutu
+// (peers_test) gleda isto kroz pravu vezu razgovora, na dijelove od 1 MiB.
 func TestOgradeKartePoPutu(t *testing.T) {
 	for _, c := range []struct {
 		v      vezaKoraka
@@ -78,6 +80,7 @@ func TestOgradeKartePoPutu(t *testing.T) {
 		{vezaKoraka{put: razmjena.PutTailscale}, 16 << 20},
 		{vezaKoraka{put: razmjena.PutKrozTunel}, 8 << 20},
 		{vezaKoraka{put: razmjena.PutProbijeno}, 8 << 20},
+		{vezaKoraka{}, 8 << 20}, // nepoznat put
 	} {
 		if got := zadaneOgrade.poPutu(c.v); got != c.ograda {
 			t.Errorf("%+v: ograda %d, a treba %d", c.v, got, c.ograda)
@@ -97,7 +100,9 @@ func TestKorakKarteIzmedjuPrijenosa(t *testing.T) {
 	var obrana atomic.Bool
 	daje := Novi(izvor, opis, nil)
 	prima := Novi(t.TempDir(), opis, func(context.Context) bool { return obrana.Load() })
-	prima.SmanjiOgrade(3*128, 2*128, 128)
+	if err := prima.SmanjiOgrade(3*128, 2*128, 128); err != nil {
+		t.Fatal(err)
+	}
 	daje.Cekaj()
 	prima.Cekaj()
 	lan := vezaKoraka{put: razmjena.PutLAN, lokalna: true, ista: true}
@@ -174,7 +179,7 @@ func TestKorakKarteIzmedjuPrijenosa(t *testing.T) {
 // Znanje i Stanje prijenosa: bez prijenosa nil i prazno, bez karte prazan
 // otisak, a opis čiji dijelovi ne daju kartu (odbačen) također prazan
 // otisak, uz Los u stanju. Cekaj i SmanjiOgrade na prijenosu bez stanja ne
-// rade ništa.
+// rade ništa; SmanjiOgrade vrati ErrNijeNoviPrijenos.
 func TestZnanjePrijenosa(t *testing.T) {
 	var bez *Prijenos
 	if bez.Znanje() != nil || bez.Stanje(ctxRub) != (Stanje{}) {
@@ -182,7 +187,9 @@ func TestZnanjePrijenosa(t *testing.T) {
 	}
 	prazan := &Prijenos{}
 	prazan.Cekaj()
-	prazan.SmanjiOgrade(1, 1, 1)
+	if err := prazan.SmanjiOgrade(1, 1, 1); !errors.Is(err, ErrNijeNoviPrijenos) {
+		t.Errorf("SmanjiOgrade bez stanja: %v", err)
+	}
 	if prazan.Znanje() != nil || prazan.Stanje(ctxRub) != (Stanje{}) || prazan.ograde != (ogradeKarte{}) {
 		t.Errorf("prijenos bez stanja: %+v, ograde %+v", prazan.Znanje(), prazan.ograde)
 	}
@@ -211,12 +218,16 @@ func TestZnanjePrijenosa(t *testing.T) {
 }
 
 // Prijavi: nulta vrijednost ne prolazi, ni uz SmanjiOgrade, prvi prijenos
-// se prijavi, a druga prijava na istom čvoru ne prolazi. Dopuna daje polje
-// karta iz Znanje.
+// se prijavi, a ponovna prijava istog prijenosa na istom čvoru samo prođe.
+// Drugi prijenos na istom čvoru ne prolazi, a ni prijavljeni prijenos na
+// drugom čvoru. Prijavljenom prijenosu SmanjiOgrade ograde ne mijenja.
+// Dopuna daje polje karta iz Znanje.
 func TestPrijaviKartuCvoru(t *testing.T) {
 	s := noviCvor(t, "cop-osijek")
 	prazan := &Prijenos{}
-	prazan.SmanjiOgrade(1, 1, 1)
+	if err := prazan.SmanjiOgrade(1, 1, 1); !errors.Is(err, ErrNijeNoviPrijenos) {
+		t.Errorf("SmanjiOgrade nulte vrijednosti: %v", err)
+	}
 	if err := prazan.Prijavi(s); !errors.Is(err, ErrNijeNoviPrijenos) {
 		t.Errorf("nulta vrijednost: %v", err)
 	}
@@ -225,8 +236,17 @@ func TestPrijaviKartuCvoru(t *testing.T) {
 	if err := p.Prijavi(s); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.Prijavi(s); !errors.Is(err, peers.ErrKorakPrijavljen) {
-		t.Errorf("druga prijava: %v", err)
+	if err := p.Prijavi(s); err != nil {
+		t.Errorf("ponovna prijava istog prijenosa: %v", err)
+	}
+	if err := Novi(izvor, func() *models.VektorskaKarta { return &k }, nil).Prijavi(s); !errors.Is(err, peers.ErrKorakPrijavljen) {
+		t.Errorf("drugi prijenos na istom čvoru: %v", err)
+	}
+	if err := p.Prijavi(noviCvor(t, "laptop-baranja")); !errors.Is(err, errDrugiCvor) {
+		t.Errorf("prijavljeni prijenos na drugom čvoru: %v", err)
+	}
+	if err := p.SmanjiOgrade(1, 1, 1); !errors.Is(err, errVecPrijavljen) || p.ograde != zadaneOgrade {
+		t.Errorf("SmanjiOgrade prijavljenog prijenosa: %v, ograde %+v", err, p.ograde)
 	}
 	p.Cekaj()
 	var z razmjena.Znanje

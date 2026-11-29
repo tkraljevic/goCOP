@@ -16,20 +16,24 @@ import (
 	"gocop/internal/razmjena"
 )
 
-// velikaKarta je opis karte od 64 MiB u dijelovima od 4 MiB koje ovo
+// dioVelikeKarte je veličina dijela velikaKarta: ograda puta se vidi na
+// 1 MiB točno
+const dioVelikeKarte = 1 << 20
+
+// velikaKarta je opis karte od 64 MiB u dijelovima od 1 MiB koje ovo
 // računalo nema; bajtova nema nigdje, jer ih test ne traži, nego samo gleda
 // koliko ih korak zatraži
 func velikaKarta() *models.VektorskaKarta {
-	k := &models.VektorskaKarta{Naziv: "Baranja", Otisak: strings.Repeat("ab", 32), Bajtova: 64 << 20, Dio: 4 << 20,
+	k := &models.VektorskaKarta{Naziv: "Baranja", Otisak: strings.Repeat("ab", 32), Bajtova: 64 << 20, Dio: dioVelikeKarte,
 		Obuhvat: [4]float64{18.3, 45.5, 18.95, 45.95}, NajviseZ: 15}
-	for i := range 16 {
+	for i := range 64 {
 		k.Dijelovi = append(k.Dijelovi, fmt.Sprintf("%064x", i+1))
 	}
 	return k
 }
 
 // ogradaNaVezi je koliko bajtova dijelova karta zatraži jednim razgovorom
-// na vezi v: dijelovi su po 4 MiB, a od razmjene ostaje dovoljno
+// na vezi v: dijelovi su po 1 MiB, a od razmjene ostaje dovoljno
 func ogradaNaVezi(t *testing.T, s *peers.Service, v peers.VezaKoraka) int64 {
 	t.Helper()
 	tijek := s.Prijavljeno().Korak.Zapocni(context.Background(), v)
@@ -37,7 +41,7 @@ func ogradaNaVezi(t *testing.T, s *peers.Service, v peers.VezaKoraka) int64 {
 		t.Fatal("karta u razgovoru ne radi")
 	}
 	defer tijek.Zavrsi()
-	return int64(len(tijek.Trazi(peers.Ostatak{Bajtova: 1 << 40, Stavki: 1000}))) * (4 << 20)
+	return int64(len(tijek.Trazi(peers.Ostatak{Bajtova: 1 << 40, Stavki: 1000}))) * dioVelikeKarte
 }
 
 // Ograda dijelova po putu: lokalna mreža i privatna adresa 48 MiB, javna
@@ -45,6 +49,8 @@ func ogradaNaVezi(t *testing.T, s *peers.Service, v peers.VezaKoraka) int64 {
 // Dolazna veza s adrese ovog računala (posrednik na istom računalu) nije
 // lokalna mreža, a odlazna na nju jest. Ograda ne gleda sučelja ovog
 // računala: privatna adresa izvan njihovih mreža i dalje dobiva 48 MiB.
+// Vrijednost u bajtovima, ispod 1 MiB, čuva TestOgradeKartePoPutu
+// (vektorskakarta).
 func TestOgradaDijelovaPoPutu(t *testing.T) {
 	suceljaRacunala(t, []string{"192.168.1.5/24"})
 	s := rubniCvor(t, "laptop-baranja")
@@ -83,5 +89,41 @@ func TestOgradaDijelovaPoPutu(t *testing.T) {
 	}
 	if peers.AdresaOvogRacunala("localhost:4710") || !peers.AdresaOvogRacunala("::1") || peers.AdresaOvogRacunala("10.0.0.2") {
 		t.Error("adresa ovog računala")
+	}
+}
+
+// Korak karte broji poslane dijelove prije nego što razmjena reže
+// (stavkeUOstatku), a broj je ipak točan: Daj prijavljenog koraka daje samo
+// ono što po pravilu razmjene stane u ostatak, pa razmjena ništa ne odreže,
+// ni uz ostatak manji od nule. Uz lokalnu kopiju pravila isto gleda
+// TestDajKarteStajeUOstatak (vektorskakarta).
+func TestDajKarteURazgovoruStajeUOstatak(t *testing.T) {
+	k, _, izvor := kartaUDijelovima(t, 1000, 128, 9)
+	s := rubniCvor(t, "laptop-baranja")
+	postaviKarte(t, s, izvor, func() *models.VektorskaKarta { return &k }, nil)
+	smiri(s)
+	for _, c := range []struct {
+		o    peers.Ostatak
+		ide  int
+		opis string
+	}{
+		{peers.Ostatak{Bajtova: 1 << 20, Stavki: 200}, 8, "sve stane"},
+		{peers.Ostatak{Bajtova: 300, Stavki: 200}, 2, "ograda bajtova"},
+		{peers.Ostatak{Bajtova: 128*7 + 103, Stavki: 200}, 7, "zadnji dio ne stane za bajt"},
+		{peers.Ostatak{Bajtova: 1 << 20, Stavki: 3}, 3, "ograda stavki"},
+		{peers.Ostatak{Bajtova: 0, Stavki: 5}, 0, "bez bajtova"},
+		{peers.Ostatak{Bajtova: -1, Stavki: 5}, 0, "bajtova manje od nule"},
+		{peers.Ostatak{Bajtova: 1 << 20, Stavki: 0}, 0, "bez stavki"},
+		{peers.Ostatak{Bajtova: 1 << 20, Stavki: -1}, 0, "stavki manje od nule"},
+	} {
+		tijek := s.Prijavljeno().Korak.Zapocni(ctxRub, vezaULAN{})
+		if tijek == nil {
+			t.Fatal("karta u razgovoru ne radi")
+		}
+		dao := tijek.Daj(k.Dijelovi, c.o)
+		tijek.Zavrsi()
+		if ide := peers.StavkeUOstatku(dao, c.o); len(dao) != c.ide || len(ide) != len(dao) {
+			t.Errorf("%s: dao %d, ide %d, a treba %d", c.opis, len(dao), len(ide), c.ide)
+		}
 	}
 }
