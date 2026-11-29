@@ -570,13 +570,15 @@ func vrijednost(v any) any {
 }
 
 // OpisIzdanja je izdanje u bazi: za koji sat, kad je nastalo, koji ga je
-// čvor izdao, je li stiglo razmjenom i koja je to verzija sata.
+// čvor izdao, je li stiglo razmjenom, koja je to verzija sata i kad je bio
+// namješten satni lanac s kojim je računato.
 type OpisIzdanja struct {
 	Izdano    time.Time
 	Nastalo   time.Time
 	Cvor      string
 	Primljeno bool
-	Verzija   int // veća od 1 kad je sat izdan iznova; opisuje se zadnja
+	Verzija   int    // veća od 1 kad je sat izdan iznova; opisuje se zadnja
+	Model     string // kad su namješteni pojasi lanca (RFC 3339); prazno kad se ne zna
 }
 
 // OpisZadnjegIzdanja opisuje zadnje izdanje; ok je false dok izdanja nema.
@@ -584,7 +586,7 @@ func OpisZadnjegIzdanja(db *sql.DB) (OpisIzdanja, bool) {
 	if db == nil {
 		return OpisIzdanja{}, false
 	}
-	return opisIzdanja(db.QueryRow(`SELECT izdano, verzija, nastalo, cvor, knjiga FROM izdanja
+	return opisIzdanja(db.QueryRow(`SELECT izdano, verzija, nastalo, cvor, knjiga, model FROM izdanja
 		ORDER BY izdano DESC, verzija DESC LIMIT 1`))
 }
 
@@ -595,7 +597,7 @@ func OpisIzdanjaZa(db *sql.DB, izdano int64) (OpisIzdanja, bool) {
 	if db == nil {
 		return OpisIzdanja{}, false
 	}
-	return opisIzdanja(db.QueryRow(`SELECT izdano, verzija, nastalo, cvor, knjiga FROM izdanja
+	return opisIzdanja(db.QueryRow(`SELECT izdano, verzija, nastalo, cvor, knjiga, model FROM izdanja
 		WHERE izdano = ? ORDER BY verzija DESC LIMIT 1`, izdano))
 }
 
@@ -604,7 +606,7 @@ func opisIzdanja(r *sql.Row) (OpisIzdanja, bool) {
 	var o OpisIzdanja
 	var izdano, nastalo int64
 	var knjiga string
-	if r.Scan(&izdano, &o.Verzija, &nastalo, &o.Cvor, &knjiga) != nil {
+	if r.Scan(&izdano, &o.Verzija, &nastalo, &o.Cvor, &knjiga, &o.Model) != nil {
 		return OpisIzdanja{}, false
 	}
 	o.Izdano, o.Nastalo, o.Primljeno = time.Unix(izdano*3600, 0), time.Unix(nastalo, 0), knjiga != ""

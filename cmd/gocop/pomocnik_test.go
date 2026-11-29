@@ -45,7 +45,8 @@ func TestPokreniPomocnika(t *testing.T) {
 	for _, a := range p.servis.SviAlati() {
 		imena = append(imena, a.Ime)
 	}
-	if strings.Join(imena, ",") != "search_knowledge,whoami,list_stations,get_station,get_readings,get_latest_readings" {
+	if strings.Join(imena, ",") != "search_knowledge,whoami,list_stations,get_station,get_readings,get_latest_readings,"+
+		"get_forecast,compare_forecasts,get_rain,get_snow" {
 		t.Errorf("alati na čvoru: %v", imena)
 	}
 	if w := p.Web(); w.MCP == nil || w.Kljucevi == nil {

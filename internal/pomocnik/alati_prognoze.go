@@ -1,0 +1,432 @@
+package pomocnik
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math"
+	"time"
+
+	"gocop/internal/models"
+)
+
+// Alati prognoze (modul Očitanja, u kojem su i Prognoze; plan „Pomoćnik i
+// MCP”, PR 4). Brojke daje izvor Prognoze istim putem kao stranica Prognoze
+// i kartice Naslovne (web.PrognozePomocnika), bez vlastitih pravila; ovdje
+// se samo biraju dosezi i slaže odgovor. Prognozu vidi svatko tko ima
+// modul, kao i stranicu.
+
+// Prognoze su izdanja prognoze, kiša i snijeg kako ih pokazuju stranica
+// Prognoze, kartica Jače oborine i kartica Snijeg u Alpama
+type Prognoze interface {
+	// Izdanje je letva (šifra) u izdanju zadanog sata ili najbližem
+	// ranijem; nula je zadnje izdanje
+	Izdanje(ctx context.Context, letva string, sat time.Time) (IzdanjeLetve, error)
+	// Tude su mađarska, srpska i austrijska prognoza letve uz izdanje sata
+	// izdano: ona koja je bila u izdanju i novija, stigla poslije
+	Tude(ctx context.Context, letva string, izdano time.Time) ([]TudaPrognoza, error)
+	// Kisa je kiša po međuslivovima: s kojom je računalo izdanje (sat kao
+	// kod Izdanje) i kakva je sada na kartici Jače oborine
+	Kisa(ctx context.Context, sat time.Time) (KisaSlivova, error)
+	// Snijeg je snijeg u Alpama kao kartica Snijeg u Alpama
+	Snijeg(ctx context.Context) (SnijegAlpa, error)
+}
+
+// IzvoriPrognoze su servisi alata prognoze: letve iz registra (letva se
+// zadaje id-om, šifrom ili imenom) i prognoze
+type IzvoriPrognoze struct {
+	Letve    Letve
+	Prognoze Prognoze
+}
+
+// AlatiPrognoze su alati prognoze: get_forecast, compare_forecasts,
+// get_rain i get_snow
+func AlatiPrognoze(iz IzvoriPrognoze) []Alat {
+	return []Alat{alatGetForecast(iz), alatCompareForecasts(iz), alatGetRain(iz), alatGetSnow(iz)}
+}
+
+// Izdanje je jedno izdanje prognoze
+type Izdanje struct {
+	Izdano, Nastalo time.Time
+	Izdavac         string // čvor koji je izdao
+	Primljeno       bool   // stiglo razmjenom s drugog čvora
+	Verzija         int    // veća od 1 kad je sat izdan iznova
+	Model           string // kad je namješten satni lanac (RFC 3339); prazno kad se ne zna
+	Nacin           string // koji model daje dane na zaslonu, opisno
+	Zastarjelo      string // upozorenje stranice kad je izdanje staro
+}
+
+// SatNiza je vrijednost niza u jednom satu od izdanja; Model kaže iz čega
+// je, kao oznaka uz broj na stranici
+type SatNiza struct {
+	Ima                     bool
+	Vrijednost, Dolje, Gore float64
+	Model                   string
+}
+
+// DanModela je dan dnevnog modela: 0 je izmjereni srednjak, 1–6 prognoza
+type DanModela struct {
+	Dan                     int
+	Kraj                    time.Time // sat kojim dan završava
+	Vrijednost, Dolje, Gore float64
+	Q                       *float64 // protok iz krivulje, gdje je ima
+}
+
+// StupacDana je stupac dana na stranici Prognoze (7 h)
+type StupacDana struct {
+	Naslov string
+	Kad    time.Time
+}
+
+// Napomena je upozorenje izdanja kako ga stranica piše
+type Napomena struct {
+	Sto, Upitno string
+	Upozorenje  bool // otvoreno upozorenje; inače sklopljena napomena
+}
+
+// Inacica je izbor računa letve u izdanju: ključ izbora i inačica (0
+// glavna, 1… rezerve, −1 bez svježeg ulaza)
+type Inacica struct {
+	Kljuc   string
+	Inacica int
+}
+
+// LetvaBezPrognoze je letva izdanja bez prognoze i zašto
+type LetvaBezPrognoze struct {
+	Letva, Ime, Zasto string
+}
+
+// IzdanjeLetve je letva u izdanju. Zaslon je niz koji stoji na stranici
+// Prognoze (tablica, graf), Satni satni lanac, Dnevni dnevni model; indeks
+// niza je sat od izdanja.
+type IzdanjeLetve struct {
+	Izdanje
+	UIzdanju        bool
+	Racuna          string // u čemu model radi (vodostaj ili protok)
+	Nepovezana      string // poruka kad letva nije spojena sa živom vodom
+	SadaCm, SadaQ   *float64
+	Zaslon, ZaslonQ []SatNiza
+	Satni           []SatNiza
+	Dnevni          []DanModela
+	Dani            []StupacDana
+	Upitno          []string // redci kartice: što je u prognozi letve upitno
+	Napomene        []Napomena
+	Rezerva         string // iz koje je inačice letva računata
+	Preneseno       string // srpska letva: odakle je prognoza prenesena
+	Inacice         []Inacica
+	KisaModela      string // s kakvom je kišom dnevni model računao
+	BezPrognoze     []LetvaBezPrognoze
+}
+
+// ErrBezIzdanja: prognoza u bazi nema izdanja za traženi sat
+var ErrBezIzdanja = errors.New("za to vrijeme nema izdanja prognoze")
+
+// dosezi su sati od izdanja koje get_forecast daje uz stupce dana
+var dosezi = []int{24, 48, 72, 96}
+
+func alatGetForecast(iz IzvoriPrognoze) Alat {
+	return Alat{
+		Ime: "get_forecast",
+		Opis: "Izdanje prognoze vodostaja za letvu, kao stranica Prognoze: tko ga je izdao i kad, kad je namješten " +
+			"model, vrijednost koja stoji na zaslonu za 24, 48, 72 i 96 h i u stupcima dana do 6. dana (raspon, iz " +
+			"kojeg je modela, stadij po pragovima letve), vrh vala ako ga ima, satni lanac i dnevni model zasebno, " +
+			"napomene izdanja i inačica računa za letvu, i letve bez prognoze u izdanju. Zadano zadnje izdanje.",
+		Modul: models.ModuleReadings, SamoCita: true,
+		Ulaz: json.RawMessage(`{"type":"object","properties":{` + ulazLetvePrognoze +
+			`},"required":["station"],"additionalProperties":false}`),
+		Izvedi: iz.getForecast,
+	}
+}
+
+// ulazLetvePrognoze su letva i sat izdanja
+const ulazLetvePrognoze = `"station":{"type":"string","description":"id, šifra ili ime letve iz list_stations"},` +
+	`"issued_at":{"type":"string","description":"sat izdanja, npr. 2026-03-10T07:00 (naše vrijeme); ` +
+	`zadano zadnje izdanje, a sat bez izdanja daje najbliže ranije"}`
+
+// upitPrognoze je ulaz alata prognoze
+type upitPrognoze struct {
+	Station  string `json:"station"`
+	IssuedAt string `json:"issued_at"`
+	Target   string `json:"target"`
+}
+
+// prognozaLetve je letva iz registra i njezino izdanje
+type prognozaLetve struct {
+	u   upitPrognoze
+	st  *models.Station
+	izd IzdanjeLetve
+}
+
+// izdanjeZa čita ulaz, nalazi letvu i čita njezino izdanje
+func (iz IzvoriPrognoze) izdanjeZa(ctx context.Context, alat string, ulaz json.RawMessage) (prognozaLetve, error) {
+	var p prognozaLetve
+	if err := procitajUlaz(alat, ulaz, &p.u); err != nil {
+		return p, err
+	}
+	sat, err := trenutakIli(p.u.IssuedAt, false, time.Time{})
+	if err != nil {
+		return p, err
+	}
+	if p.st, err = (IzvoriOcitanja{Letve: iz.Letve}).nadjiLetvu(ctx, p.u.Station); err != nil {
+		return p, err
+	}
+	p.izd, err = iz.Prognoze.Izdanje(ctx, p.st.Code, sat)
+	return p, err
+}
+
+// OdgovorPrognoze je odgovor alata get_forecast
+type OdgovorPrognoze struct {
+	Station          LetvaKratko  `json:"station"`
+	Issue            IzdanjeJa    `json:"issue"`
+	InIssue          bool         `json:"in_issue"`
+	ComputesIn       string       `json:"computes_in,omitempty"`
+	NotConnected     string       `json:"not_connected,omitempty"`
+	NowLevelCm       *float64     `json:"now_level_cm,omitempty"`
+	NowFlowM3s       *float64     `json:"now_flow_m3s,omitempty"`
+	Screen           []TerminJa   `json:"screen"`
+	Days             []TerminJa   `json:"days"`
+	Peak             *TerminJa    `json:"peak,omitempty"`
+	HourlyChain      []TerminJa   `json:"hourly_chain"`
+	ChainReachH      int          `json:"hourly_chain_reach_h"`
+	DailyModel       []DanJa      `json:"daily_model"`
+	Doubtful         []string     `json:"doubtful,omitempty"`
+	Notes            []NapomenaJa `json:"notes,omitempty"`
+	Variant          string       `json:"variant,omitempty"`
+	Transferred      string       `json:"transferred,omitempty"`
+	Choices          []InacicaJa  `json:"choices,omitempty"`
+	RainInDailyModel string       `json:"rain_in_daily_model,omitempty"`
+	WithoutForecast  []LetvaBezJa `json:"stations_without_forecast"`
+}
+
+// IzdanjeJa je izdanje u odgovoru
+type IzdanjeJa struct {
+	IssuedAt      time.Time  `json:"issued_at"`
+	ComputedAt    *time.Time `json:"computed_at,omitempty"`
+	IssuedBy      string     `json:"issued_by,omitempty"`
+	Received      bool       `json:"received_from_other_node"`
+	Version       int        `json:"version,omitempty"`
+	ModelFittedAt string     `json:"model_fitted_at,omitempty"`
+	ModelAgeDays  *int       `json:"model_age_days,omitempty"`
+	DisplayMode   string     `json:"display_mode,omitempty"`
+	Stale         string     `json:"stale,omitempty"`
+}
+
+// TerminJa je vrijednost prognoze u jednom satu, zaokružena kao na zaslonu
+type TerminJa struct {
+	Label   string    `json:"label"`
+	At      time.Time `json:"at"`
+	Hours   int       `json:"hours_from_issue"`
+	LevelCm *float64  `json:"level_cm,omitempty"`
+	Low     *float64  `json:"low_cm,omitempty"`
+	High    *float64  `json:"high_cm,omitempty"`
+	FlowM3s *float64  `json:"flow_m3s,omitempty"`
+	Model   string    `json:"model,omitempty"`
+	Phase   string    `json:"phase,omitempty"`
+}
+
+// DanJa je dan dnevnog modela u odgovoru
+type DanJa struct {
+	Day     int       `json:"day"`
+	Ends    time.Time `json:"ends_at"`
+	LevelCm *float64  `json:"level_cm"`
+	Low     *float64  `json:"low_cm"`
+	High    *float64  `json:"high_cm"`
+	FlowM3s *float64  `json:"flow_m3s,omitempty"`
+}
+
+// NapomenaJa je napomena izdanja u odgovoru
+type NapomenaJa struct {
+	What     string `json:"what"`
+	Doubtful string `json:"doubtful,omitempty"`
+	Warning  bool   `json:"warning"`
+}
+
+// InacicaJa je izbor računa letve u odgovoru
+type InacicaJa struct {
+	Key     string `json:"key"`
+	Variant int    `json:"variant"`
+}
+
+// LetvaBezJa je letva bez prognoze u odgovoru
+type LetvaBezJa struct {
+	Code string `json:"code"`
+	Name string `json:"name"`
+	Why  string `json:"why"`
+}
+
+// getForecast: izdanje prognoze za letvu, kao stranica Prognoze
+func (iz IzvoriPrognoze) getForecast(ctx context.Context, _ Korisnik, ulaz json.RawMessage) (any, error) {
+	p, err := iz.izdanjeZa(ctx, "get_forecast", ulaz)
+	if err != nil {
+		return nil, err
+	}
+	izd := p.izd
+	return OdgovorPrognoze{Station: letvaKratko(*p.st), Issue: izdanjeJa(izd.Izdanje), InIssue: izd.UIzdanju,
+		ComputesIn: izd.Racuna, NotConnected: izd.Nepovezana, NowLevelCm: zaokruzeno(izd.SadaCm),
+		NowFlowM3s: zaokruzeno(izd.SadaQ), Screen: p.zaslon(), Days: p.stupciDana(), Peak: p.vrh(),
+		HourlyChain: p.satniLanac(), ChainReachH: doseg(izd.Satni), DailyModel: daniModela(izd.Dnevni),
+		Doubtful: izd.Upitno, Notes: napomeneJa(izd.Napomene), Variant: izd.Rezerva, Transferred: izd.Preneseno,
+		Choices: inaciceJa(izd.Inacice), RainInDailyModel: izd.KisaModela, WithoutForecast: bezPrognozeJa(izd.BezPrognoze)}, nil
+}
+
+// izdanjeJa: izdanje u našem vremenu, sa starošću modela u danima do sata
+// izdanja
+func izdanjeJa(i Izdanje) IzdanjeJa {
+	out := IzdanjeJa{IssuedAt: i.Izdano.In(models.Zagreb), IssuedBy: i.Izdavac, Received: i.Primljeno, Version: i.Verzija,
+		ModelFittedAt: i.Model, DisplayMode: i.Nacin, Stale: i.Zastarjelo}
+	if !i.Nastalo.IsZero() {
+		n := i.Nastalo.In(models.Zagreb)
+		out.ComputedAt = &n
+	}
+	if m, err := time.Parse(time.RFC3339, i.Model); err == nil {
+		dana := int(i.Izdano.Sub(m).Hours() / 24)
+		out.ModelAgeDays = &dana
+	}
+	return out
+}
+
+// zaokruzeno je broj kakav stoji na zaslonu (cijeli); nil ostaje nil
+func zaokruzeno(v *float64) *float64 {
+	if v == nil {
+		return nil
+	}
+	r := math.Round(*v)
+	return &r
+}
+
+// satNiza je vrijednost niza u satu h od izdanja, kad je ima
+func satNiza(n []SatNiza, h int) (SatNiza, bool) {
+	if h < 0 || h >= len(n) || !n[h].Ima {
+		return SatNiza{}, false
+	}
+	return n[h], true
+}
+
+// termin je vrijednost niza n u satu h od izdanja, sa stadijem po pragovima
+// letve; ok je false kad je niz u tom satu nema
+func (p prognozaLetve) termin(n []SatNiza, naslov string, h int) (TerminJa, bool) {
+	t := TerminJa{Label: naslov, At: p.izd.Izdano.Add(time.Duration(h) * time.Hour).In(models.Zagreb), Hours: h}
+	v, ok := satNiza(n, h)
+	if ok {
+		t.LevelCm, t.Low, t.High, t.Model = zaokruzeno(&v.Vrijednost), zaokruzeno(&v.Dolje), zaokruzeno(&v.Gore), v.Model
+		t.Phase = stadijPrognoze(p.st, v.Vrijednost)
+	}
+	return t, ok
+}
+
+// naZaslonu je vrijednost na zaslonu u satu h, s protokom gdje ga ima
+func (p prognozaLetve) naZaslonu(naslov string, h int) TerminJa {
+	t, _ := p.termin(p.izd.Zaslon, naslov, h)
+	if q, ok := satNiza(p.izd.ZaslonQ, h); ok {
+		t.FlowM3s = zaokruzeno(&q.Vrijednost)
+	}
+	return t
+}
+
+// stadijPrognoze je stadij obrane koji vrijednost doseže po pragovima letve
+// (isto pravilo kao boja ćelije na stranici); razini akumulacije pragovi ne
+// pripadaju
+func stadijPrognoze(st *models.Station, cm float64) string {
+	if st.KotaNM {
+		return ""
+	}
+	return stadij(st.CalculateDefensePhase(int(math.Floor(cm))))
+}
+
+// zaslon su vrijednosti na zaslonu za 24, 48, 72 i 96 h
+func (p prognozaLetve) zaslon() []TerminJa {
+	out := make([]TerminJa, 0, len(dosezi))
+	for _, h := range dosezi {
+		out = append(out, p.naZaslonu(fmt.Sprintf("+%d h", h), h))
+	}
+	return out
+}
+
+// stupciDana su stupci dana stranice (7 h), do 6. dana
+func (p prognozaLetve) stupciDana() []TerminJa {
+	out := make([]TerminJa, 0, len(p.izd.Dani))
+	for _, d := range p.izd.Dani {
+		out = append(out, p.naZaslonu(d.Naslov, int(d.Kad.Sub(p.izd.Izdano).Hours())))
+	}
+	return out
+}
+
+// vrh je najviša vrijednost na zaslonu kad je viša od sadašnje i kad poslije
+// nje voda pada: val koji prolazi unutar dosega. Kad niz raste do kraja,
+// vrha nema.
+func (p prognozaLetve) vrh() *TerminJa {
+	n := p.izd.Zaslon
+	vrh, zadnji := najvisiSat(n)
+	if vrh < 0 || n[zadnji].Vrijednost >= n[vrh].Vrijednost || p.izd.SadaCm != nil && n[vrh].Vrijednost <= *p.izd.SadaCm {
+		return nil
+	}
+	t := p.naZaslonu("vrh", vrh)
+	return &t
+}
+
+// najvisiSat je sat prve najviše vrijednosti niza i zadnji sat s vrijednošću;
+// −1 kad niz nema vrijednosti
+func najvisiSat(n []SatNiza) (vrh, zadnji int) {
+	vrh, zadnji = -1, -1
+	for h, v := range n {
+		if !v.Ima {
+			continue
+		}
+		if vrh < 0 || v.Vrijednost > n[vrh].Vrijednost {
+			vrh = h
+		}
+		zadnji = h
+	}
+	return vrh, zadnji
+}
+
+// satniLanac su vrijednosti satnog lanca za 24, 48, 72 i 96 h, dokle seže
+func (p prognozaLetve) satniLanac() []TerminJa {
+	out := []TerminJa{}
+	for _, h := range dosezi {
+		if t, ok := p.termin(p.izd.Satni, fmt.Sprintf("+%d h", h), h); ok {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+// doseg je zadnji sat niza s vrijednošću; 0 bez nje
+func doseg(n []SatNiza) int {
+	_, zadnji := najvisiSat(n)
+	return max(zadnji, 0)
+}
+
+func daniModela(dani []DanModela) []DanJa {
+	out := make([]DanJa, 0, len(dani))
+	for _, d := range dani {
+		out = append(out, DanJa{Day: d.Dan, Ends: d.Kraj.In(models.Zagreb), LevelCm: zaokruzeno(&d.Vrijednost),
+			Low: zaokruzeno(&d.Dolje), High: zaokruzeno(&d.Gore), FlowM3s: zaokruzeno(d.Q)})
+	}
+	return out
+}
+
+func napomeneJa(n []Napomena) []NapomenaJa {
+	out := make([]NapomenaJa, 0, len(n))
+	for _, x := range n {
+		out = append(out, NapomenaJa{What: x.Sto, Doubtful: x.Upitno, Warning: x.Upozorenje})
+	}
+	return out
+}
+
+func inaciceJa(n []Inacica) []InacicaJa {
+	out := make([]InacicaJa, 0, len(n))
+	for _, x := range n {
+		out = append(out, InacicaJa{Key: x.Kljuc, Variant: x.Inacica})
+	}
+	return out
+}
+
+func bezPrognozeJa(n []LetvaBezPrognoze) []LetvaBezJa {
+	out := make([]LetvaBezJa, 0, len(n))
+	for _, x := range n {
+		out = append(out, LetvaBezJa{Code: x.Letva, Name: x.Ime, Why: x.Zasto})
+	}
+	return out
+}
