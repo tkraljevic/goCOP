@@ -705,9 +705,6 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	readingRepo := repository.NewReadingRepository(database, recorder)
 	moduleRepo := repository.NewModuleRepository(database, recorder)
 	moduleService := service.NewModuleService(moduleRepo)
-	// sloj alata pomoćnika (sjemenke.db uz bazu); izlazi na /mcp
-	pomocnikCvora := pokreniPomocnika(*dbPath, database, moduleService, orgService, punaVerzija())
-	defer pomocnikCvora.Zatvori() //nolint:errcheck // sjemenke.db se slaže iznova pri svakom pokretanju
 	readingService := service.NewReadingService(readingRepo, stationRepo, structureRepo, sectionService, userService)
 	episodeRepo := repository.NewEpisodeRepository(database, recorder)
 	episodeService := service.NewEpisodeService(episodeRepo, readingRepo, stationRepo)
@@ -812,7 +809,6 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 		log.Printf("e-pošta: spremljene lozinke nisu pripremljene: %v (takve se lozinke ne koriste dok se ne upišu ponovno)", err)
 	}
 	server.SetDrugiKorak(drugiKorak)
-	server.SetPomocnik(pomocnikCvora.Web())
 	// rok članstva u mreži i kopija ključa mreže: e-pošta administratorima
 	// (G9b); zaustavlja se prije zatvaranja baze
 	defer pokreniObavijesti(ctx, peersService, drugiKorak)()
@@ -976,6 +972,12 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	kvarovi := kvaroviMjerila(*dbPath, arhivaPut, pragovi)
 	server.SetKvaroviMjerila(kvarovi)
 	go pripremiKvarove(syncCtx, kvarovi)
+	// sloj alata pomoćnika (sjemenke.db uz bazu); izlazi na /mcp. Slaže se
+	// tek uz kvar mjerila, jer ga get_station javlja kao stranica letve.
+	pomocnikCvora := pokreniPomocnika(*dbPath, database, izvoriPomocnika{moduli: moduleService, ustroj: orgService,
+		letve: stationService, ocitanja: readingService, kvarovi: kvarovi}, punaVerzija())
+	defer pomocnikCvora.Zatvori() //nolint:errcheck // sjemenke.db se slaže iznova pri svakom pokretanju
+	server.SetPomocnik(pomocnikCvora.Web())
 	javniUvoznik.Preuzima = func() bool { return peersService.TrenutneUloge().Preuzima }
 	javniUvoznik.Minuta = minutaPreuzimanja(cfg, log.Printf)
 	javniUvoznik.Biljeg = filepath.Join(filepath.Dir(*dbPath), biljegPreuzimanja)
