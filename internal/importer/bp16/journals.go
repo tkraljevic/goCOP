@@ -318,7 +318,7 @@ func RunJournals(ctx context.Context, src Source, deps JournalDeps) (JournalRepo
 	// bez popisa nasipa i voda uvoz bi upisao nasip drugi put, a vodi dao
 	// šifru koja je već zauzeta, pa greška čitanja prekida uvoz
 	embByKey := map[string]string{}
-	embs, err := deps.Structures.ListStructures(ctx, "", deps.AreaID, models.StructureKindEmbankment, "")
+	embs, err := deps.Structures.ListMaticne(ctx, "", deps.AreaID, models.StructureKindEmbankment, "")
 	if err != nil {
 		return rep, fmt.Errorf("čitanje nasipa područja: %w", err)
 	}

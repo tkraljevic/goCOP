@@ -122,13 +122,17 @@ func najniziZaSifon(r *http.Request, imaSifon bool) *int {
 	return parseThresholdInput(r.FormValue("sifon_min_cm")).Cm
 }
 
-// podrucjaSObjektima su branjena područja s barem jednom crpnom stanicom ili ustavom
+// podrucjaSObjektima su branjena područja s barem jednom crpnom stanicom ili
+// ustavom, svojom ili koju prate
 func (h *StructuresHandler) podrucjaSObjektima(ctx context.Context) map[int]bool {
 	ima := map[int]bool{}
 	for _, vrsta := range []string{models.StructureKindPumpingStation, models.StructureKindSluice} {
 		if l, err := h.structureService.List(ctx, "", 0, vrsta, ""); err == nil {
 			for _, o := range l {
 				ima[o.AreaID] = true
+				for _, a := range o.PratePodrucja {
+					ima[a] = true
+				}
 			}
 		}
 	}

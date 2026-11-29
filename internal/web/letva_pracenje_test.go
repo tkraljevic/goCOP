@@ -79,10 +79,10 @@ func TestIzborIOpisPracenja(t *testing.T) {
 	}
 	st := models.Station{PrateSektori: []string{"P", "Q", "Z"}, PratePodrucja: []int{3, 2, 99}}
 	want := []string{"Sektor P — Primjerski sliv", "Sektor Q", "Sektor Z", "BP 3 Mali sliv Drugdje", "BP 2", "BP 99"}
-	if got := opisPracenja(st, sektori, podrucja); !reflect.DeepEqual(got, want) {
+	if got := opisPracenja(st.Pracenje(), sektori, podrucja); !reflect.DeepEqual(got, want) {
 		t.Errorf("opis praćenja: %q", got)
 	}
-	if got := opisPracenja(models.Station{}, sektori, podrucja); got != nil {
+	if got := opisPracenja(models.Pracenje{}, sektori, podrucja); got != nil {
 		t.Errorf("letva bez praćenja: %q", got)
 	}
 

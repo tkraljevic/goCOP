@@ -101,6 +101,10 @@ type StructurePageData struct {
 	// sklopu crpne stanice
 	USklopu *models.Structure
 	Ustave  []models.Structure
+	// IzborPracenja su sektori s područjima za kvačice na obrascu, a
+	// Pracenje nazivi onih koji objekt prate, za karticu
+	IzborPracenja []SektorPracenja
+	Pracenje      []string
 
 	SuccessMessage string
 	ErrorMessage   string
@@ -219,6 +223,7 @@ func (h *StructuresHandler) ShowStructure(w http.ResponseWriter, r *http.Request
 	}
 	data.Station, data.StationDown = h.letvaObjekta(ctx, st.StationID), h.letvaObjekta(ctx, st.StationDownID)
 	data.USklopu, data.Ustave = h.structureService.Sklop(ctx, st)
+	data.Pracenje = h.pracenjeObjekta(st)
 	if imaMjerodavneVodomjere(st.Kind) {
 		data.Mjerodavni = h.mjerodavniVodomjeri(ctx, st.ID.String(), st.Kind, data.Sections)
 	}
@@ -265,6 +270,7 @@ func (h *StructuresHandler) ShowStructureForm(w http.ResponseWriter, r *http.Req
 	}
 	data.Sectors, _ = h.userService.ListSectors()
 	data.Areas, _ = h.userService.ListAreas("")
+	data.IzborPracenja = izborPracenja(data.Sectors, data.Areas)
 	data.Stations, _ = h.stationService.ListStations(ctx, "", "", "", false)
 	if cs, err := h.structureService.List(ctx, "", 0, models.StructureKindPumpingStation, ""); err == nil {
 		data.CrpneStanice = cs
@@ -333,6 +339,7 @@ func (h *StructuresHandler) HandleCreate(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	st := structureFromForm(r)
+	pracenjeObjektaIzObrasca(r.Form, &st, nil)
 	h.fillSector(&st)
 	if err := h.structureService.Create(r.Context(), perms, &st); err != nil {
 		redirectWith(w, r, "/structures/new", "error", err.Error())
@@ -355,6 +362,8 @@ func (h *StructuresHandler) HandleUpdate(w http.ResponseWriter, r *http.Request)
 	}
 	st := structureFromForm(r)
 	st.ID = id
+	staro, _ := h.structureService.Get(r.Context(), id) // bez starog obrazac bez kvačica ostavlja praćenje prazno
+	pracenjeObjektaIzObrasca(r.Form, &st, staro)
 	h.fillSector(&st)
 	if err := h.structureService.Update(r.Context(), perms, &st); err != nil {
 		redirectWith(w, r, st.Path()+"/edit", "error", err.Error())

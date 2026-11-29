@@ -469,7 +469,7 @@ func (h *MtsHandler) popuniObrazacPrometa(r *http.Request, data *MtsPageData, sk
 	}
 	data.Podrucja, _ = h.users.ListAreas(sk.Sektor)
 	if h.structures != nil {
-		data.Objekti, _ = h.structures.List(r.Context(), sk.Sektor, 0, "", "")
+		data.Objekti, _ = h.structures.ListMaticne(r.Context(), sk.Sektor, 0, "", "") // bez registra izbornik ostaje prazan
 	}
 	data.MjestaNa = h.svc().MjestaNaTerenu(r.Context(), "", sk.Sektor)
 	h.receniceObrasca(r, data, sk)

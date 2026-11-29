@@ -13,7 +13,8 @@ import (
 // pitanja 8 i 9) stoje u stupcima prate_sektori i prate_podrucja kao popis
 // odvojen zarezom. U knjizi verzija putuju kao polja letve prate_sektori i
 // prate_podrucja: čvor 0.0.34 ih ne poznaje, pa ih čuva i prenosi, a pri
-// svojoj izmjeni letve knjiga ih prepiše iz prethodne verzije.
+// svojoj izmjeni letve knjiga ih prepiše iz prethodne verzije. Objekt ih od
+// Odluka (29. 11. 2026.), 3 ima na isti način (structure_pracenje.go).
 
 // sektoriUTekst slaže šifre sektora za stupac
 func sektoriUTekst(sektori []string) string {
@@ -56,14 +57,20 @@ func podrucjaIzTeksta(tekst string) []int {
 // registru, opisan za poruku („sektor X”, „branjeno područje 99”); prazno
 // kad su svi u registru
 func (r *StationRepository) NepoznatoPracenje(ctx context.Context, sektori []string, podrucja []int) (string, error) {
+	return nepoznatoPracenje(ctx, r.db, sektori, podrucja)
+}
+
+// nepoznatoPracenje je zajednička provjera letve i objekta: prvi sektor ili
+// područje kojeg nema u registru, opisan za poruku
+func nepoznatoPracenje(ctx context.Context, q rowQuerier, sektori []string, podrucja []int) (string, error) {
 	for _, s := range sektori {
-		ima, err := r.uRegistru(ctx, `SELECT 1 FROM sectors WHERE id = ?`, s)
+		ima, err := uRegistru(ctx, q, `SELECT 1 FROM sectors WHERE id = ?`, s)
 		if err != nil || !ima {
 			return "sektor " + s, err
 		}
 	}
 	for _, a := range podrucja {
-		ima, err := r.uRegistru(ctx, `SELECT 1 FROM areas WHERE id = ?`, a)
+		ima, err := uRegistru(ctx, q, `SELECT 1 FROM areas WHERE id = ?`, a)
 		if err != nil || !ima {
 			return fmt.Sprintf("branjeno područje %d", a), err
 		}
@@ -72,9 +79,9 @@ func (r *StationRepository) NepoznatoPracenje(ctx context.Context, sektori []str
 }
 
 // uRegistru javlja vraća li upit ijedan redak
-func (r *StationRepository) uRegistru(ctx context.Context, upit string, arg any) (bool, error) {
+func uRegistru(ctx context.Context, q rowQuerier, upit string, arg any) (bool, error) {
 	var x int
-	err := r.db.QueryRowContext(ctx, upit, arg).Scan(&x)
+	err := q.QueryRowContext(ctx, upit, arg).Scan(&x)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}

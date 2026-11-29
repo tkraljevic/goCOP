@@ -38,16 +38,19 @@ func (r *StructureRepository) SektorPodrucja(ctx context.Context, areaID int) (s
 const structureColumns = `id, code, name, kind, sector_id, area_id, watercourse_code, station_id,
 	zero_datum, zero_datum_system, capacity_text, start_cm, start_text, stop_cm, stop_text,
 	notes, origin, latitude, longitude, created_at, updated_at, station_down_id, geometry, ima_ustavu, u_sklopu_id,
-	vodotok_druge_strane, reverzibilna, ima_sifon, sifon_min_cm, broj_agregata, smjer_rada`
+	vodotok_druge_strane, reverzibilna, ima_sifon, sifon_min_cm, broj_agregata, smjer_rada,
+	prate_sektori, prate_podrucja`
 
 func scanStructure(row rowScanner) (models.Structure, error) {
 	var s models.Structure
 	var idStr string
 	var wc, st, zds, cap, stt, spt, notes, origin, dole, geo sql.NullString
+	var prateSek, pratePod string
 	var zd, lat, lon sql.NullFloat64
 	var startCm, stopCm, sifonMin sql.NullInt64
 	err := row.Scan(&idStr, &s.Code, &s.Name, &s.Kind, &s.SectorID, &s.AreaID, &wc, &st,
-		&zd, &zds, &cap, &startCm, &stt, &stopCm, &spt, &notes, &origin, &lat, &lon, &s.CreatedAt, &s.UpdatedAt, &dole, &geo, &s.ImaUstavu, &s.USklopuID, &s.VodotokDrugeStrane, &s.Reverzibilna, &s.ImaSifon, &sifonMin, &s.BrojAgregata, &s.SmjerRada)
+		&zd, &zds, &cap, &startCm, &stt, &stopCm, &spt, &notes, &origin, &lat, &lon, &s.CreatedAt, &s.UpdatedAt, &dole, &geo, &s.ImaUstavu, &s.USklopuID, &s.VodotokDrugeStrane, &s.Reverzibilna, &s.ImaSifon, &sifonMin, &s.BrojAgregata, &s.SmjerRada,
+		&prateSek, &pratePod)
 	if err != nil {
 		return s, err
 	}
@@ -55,6 +58,7 @@ func scanStructure(row rowScanner) (models.Structure, error) {
 	s.WatercourseCode, s.StationID, s.ZeroDatumSystem = wc.String, st.String, zds.String
 	s.StationDownID = dole.String
 	s.Geometry = geo.String
+	s.PrateSektori, s.PratePodrucja = sektoriIzTeksta(prateSek), podrucjaIzTeksta(pratePod)
 	s.CapacityText, s.StartText, s.StopText, s.Notes, s.Origin = cap.String, stt.String, spt.String, notes.String, origin.String
 	if zd.Valid {
 		v := zd.Float64
@@ -83,50 +87,11 @@ func getStructureTx(ctx context.Context, q rowQuerier, id string) (models.Struct
 	return scanStructure(q.QueryRowContext(ctx, "SELECT "+structureColumns+" FROM structures WHERE id = ?", id))
 }
 
-// ListStructures vraća objekte, po želji sužene na sektor, područje, vrstu ili tekst
+// ListStructures vraća objekte, po želji sužene na sektor, područje, vrstu
+// ili tekst. Za sektor i područje vraća i objekte koje ono prati
+// (structure_pracenje.go); samo matične daje ListMaticne.
 func (r *StructureRepository) ListStructures(ctx context.Context, sectorID string, areaID int, kind, search string) ([]models.Structure, error) {
-	query := "SELECT " + structureColumns + " FROM structures WHERE 1=1"
-	var args []any
-	if sectorID != "" {
-		query += " AND sector_id = ?"
-		args = append(args, sectorID)
-	}
-	if areaID > 0 {
-		query += " AND area_id = ?"
-		args = append(args, areaID)
-	}
-	if kind != "" {
-		query += " AND kind = ?"
-		args = append(args, kind)
-	}
-	if term := strings.TrimSpace(search); term != "" {
-		query += " AND (name LIKE ? OR code LIKE ? OR notes LIKE ?)"
-		like := "%" + term + "%"
-		args = append(args, like, like, like)
-	}
-	query += " ORDER BY area_id, kind, name COLLATE NOCASE"
-
-	rows, err := r.db.QueryContext(ctx, query, args...)
-	if err != nil {
-		return nil, fmt.Errorf("greška pri dohvaćanju objekata: %w", err)
-	}
-	defer rows.Close()
-
-	var out []models.Structure
-	for rows.Next() {
-		s, err := scanStructure(rows)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, s)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	for i := range out {
-		r.decorate(ctx, &out[i])
-	}
-	return out, nil
+	return r.popis(ctx, filterObjekata{sektor: sectorID, podrucje: areaID, vrsta: kind, trazi: search})
 }
 
 // decorate puni izvedena polja: dionice, naziv vodomjera, naziv područja
@@ -222,10 +187,11 @@ func (r *StructureRepository) CreateStructure(ctx context.Context, s *models.Str
 	defer tx.Rollback()
 
 	if _, err := tx.ExecContext(ctx, `INSERT INTO structures (`+structureColumns+`)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		s.ID.String(), s.Code, s.Name, s.Kind, s.SectorID, s.AreaID, s.WatercourseCode, s.StationID,
 		s.ZeroDatum, s.ZeroDatumSystem, s.CapacityText, s.StartCm, s.StartText, s.StopCm, s.StopText,
-		s.Notes, s.Origin, s.Latitude, s.Longitude, s.CreatedAt, s.UpdatedAt, s.StationDownID, s.Geometry, s.ImaUstavu, s.USklopuID, s.VodotokDrugeStrane, s.Reverzibilna, s.ImaSifon, s.SifonMinCm, s.BrojAgregata, s.SmjerRada); err != nil {
+		s.Notes, s.Origin, s.Latitude, s.Longitude, s.CreatedAt, s.UpdatedAt, s.StationDownID, s.Geometry, s.ImaUstavu, s.USklopuID, s.VodotokDrugeStrane, s.Reverzibilna, s.ImaSifon, s.SifonMinCm, s.BrojAgregata, s.SmjerRada,
+		sektoriUTekst(s.PrateSektori), podrucjaUTekst(s.PratePodrucja)); err != nil {
 		return fmt.Errorf("greška pri upisu objekta: %w", err)
 	}
 	saved, err := getStructureTx(ctx, tx, s.ID.String())
@@ -252,10 +218,12 @@ func (r *StructureRepository) UpdateStructure(ctx context.Context, s *models.Str
 		watercourse_code = ?, station_id = ?, zero_datum = ?, zero_datum_system = ?, capacity_text = ?,
 		start_cm = ?, start_text = ?, stop_cm = ?, stop_text = ?, notes = ?, origin = ?, latitude = ?, longitude = ?,
 		updated_at = ?, station_down_id = ?, ima_ustavu = ?, u_sklopu_id = ?,
-		vodotok_druge_strane = ?, reverzibilna = ?, ima_sifon = ?, sifon_min_cm = ?, broj_agregata = ?, smjer_rada = ? WHERE id = ?`,
+		vodotok_druge_strane = ?, reverzibilna = ?, ima_sifon = ?, sifon_min_cm = ?, broj_agregata = ?, smjer_rada = ?,
+		prate_sektori = ?, prate_podrucja = ? WHERE id = ?`,
 		s.Code, s.Name, s.Kind, s.SectorID, s.AreaID, s.WatercourseCode, s.StationID, s.ZeroDatum, s.ZeroDatumSystem,
 		s.CapacityText, s.StartCm, s.StartText, s.StopCm, s.StopText, s.Notes, s.Origin, s.Latitude, s.Longitude,
-		s.UpdatedAt, s.StationDownID, s.ImaUstavu, s.USklopuID, s.VodotokDrugeStrane, s.Reverzibilna, s.ImaSifon, s.SifonMinCm, s.BrojAgregata, s.SmjerRada, s.ID.String()); err != nil {
+		s.UpdatedAt, s.StationDownID, s.ImaUstavu, s.USklopuID, s.VodotokDrugeStrane, s.Reverzibilna, s.ImaSifon, s.SifonMinCm, s.BrojAgregata, s.SmjerRada,
+		sektoriUTekst(s.PrateSektori), podrucjaUTekst(s.PratePodrucja), s.ID.String()); err != nil {
 		return fmt.Errorf("greška pri izmjeni objekta: %w", err)
 	}
 	saved, err := getStructureTx(ctx, tx, s.ID.String())
