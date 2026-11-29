@@ -137,6 +137,7 @@ type Server struct {
 	kisMjerenja        *kisomjeri.Spremiste     // mjerenja stvarnih kišomjera i oborine s Open-Meteo; nil dok se ne postavi
 	kisaSlivova        KisaSlivovaFunc          // kiša po slivovima za naslovnu; nil dok se ne postavi
 	snijeg             *snijeg.Izvor            // snijeg na tlu u alpskim slivovima; nil dok se ne postavi
+	prognozeH          *PrognozeHandler         // stranica Prognoze, i za alate pomoćnika; nil prije ruta
 	tjedna             func() StanjeTjedne      // tjedna priprema lanca; nil dok se ne postavi
 	svjeza             func() SvjezaArhiva      // stanje svježe arhive za Izvore arhive; nil dok se ne postavi
 	razmjena           RazmjenaFunc             // stanje razmjene za pločicu na naslovnoj
@@ -1031,6 +1032,7 @@ func (s *Server) setupRoutes() {
 	s.mux.Handle("GET /pomoc", s.authMiddleware(http.HandlerFunc(pomocH.ShowPomoc)))
 
 	prognozeH := NewPrognozeHandler(s.templates["prognoze.html"], s.Prognoze, s.stationService)
+	s.prognozeH = prognozeH // i alatima pomoćnika (PrognozePomocnika)
 	prognozeH.SetUsers(s.userService)
 	prognozeH.SetMetoda(s.templates["prognoze_metoda.html"])
 	prognozeH.SetPostavke(s.templates["prognoze_postavke.html"])

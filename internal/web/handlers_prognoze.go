@@ -170,6 +170,32 @@ func (l LetvaPrognoze) ulaziLanca() []string {
 	return l.Ulazi
 }
 
+// prefiksiRezerve su izbori uz satni lanac letve: dnevni model, druga obala
+// i susjedi, redom kojim ih kartica piše
+var prefiksiRezerve = []string{"dnevni:", "zamjena:", "rekonstrukcija:"}
+
+// opisIzbora je redak „rezerva” na kartici letve: iz koje je inačice računa
+// letva u izdanju uzeta (satni lanac, dnevni model, druga obala, susjedi) i
+// kako je dobila budućnost kao vrh lanca; prazno kad je sve iz glavne.
+func opisIzbora(izbor map[string]prognoza.Izbor, kod string, postaje map[string]models.Station) string {
+	var out string
+	dodaj := func(s string) {
+		if out != "" {
+			out += " "
+		}
+		out += s
+	}
+	for _, kljuc := range append([]string{""}, prefiksiRezerve...) {
+		if iz, ima := izbor[kljuc+kod]; ima {
+			dodaj(opisRezerve(iz.Opis, postaje))
+		}
+	}
+	if iz, ima := izbor["vrh:"+kod]; ima {
+		dodaj(iz.Opis)
+	}
+	return out
+}
+
 // opisPrenesenog piše za karticu odakle je srpskoj letvi prenesena prognoza:
 // zapis izbora je „izvori|rasap|dana|pomak".
 func opisPrenesenog(zapis string, postaje map[string]models.Station) string {
@@ -632,28 +658,12 @@ func (h *PrognozeHandler) podaci(r *http.Request, nacin string) PrognozePageData
 	}
 	for i := range data.Letve {
 		kod := data.Letve[i].Kod
-		if iz, ima := izbor[kod]; ima {
-			data.Letve[i].Rezerva = opisRezerve(iz.Opis, postaje)
-		}
-		for _, prefiks := range []string{"dnevni:", "zamjena:", "rekonstrukcija:"} {
-			iz, ima := izbor[prefiks+kod]
-			if !ima {
-				continue
-			}
-			if data.Letve[i].Rezerva != "" {
-				data.Letve[i].Rezerva += " "
-			}
-			data.Letve[i].Rezerva += opisRezerve(iz.Opis, postaje)
-		}
+		data.Letve[i].Rezerva = opisIzbora(izbor, kod, postaje)
 		if iz, ima := izbor["preneseno:"+kod]; ima {
 			data.Letve[i].Preneseno = opisPrenesenog(iz.Opis, postaje)
 			data.Letve[i].Pregledna = false // ima našu prognozu, nije više samo za pregled
 		}
 		if iz, ima := izbor["vrh:"+kod]; ima {
-			if data.Letve[i].Rezerva != "" {
-				data.Letve[i].Rezerva += " "
-			}
-			data.Letve[i].Rezerva += iz.Opis
 			if iz.Inacica == 2 {
 				// tuđa prognoza ispred računa (izdanje do 22. 10. 2026.):
 				// letva je ovaj put vrh
@@ -830,19 +840,7 @@ func (h *PrognozeHandler) opisiLetve(popis map[string]models.Station, letve []Pr
 			SadaCmV: ptr(sadaCm, imaSadaCm), SadaQV: ptr(sadaQ, imaSadaQ),
 		}
 		if l.Nepovezana {
-			ulaz := ""
-			if len(l.Ulazi) > 0 {
-				ulaz = l.Ulazi[0]
-				if st, ima := popis[ulaz]; ima {
-					ulaz, _ = imeIDrzava(st.Name)
-				}
-			}
-			naziv := l.Letva
-			if st, ima := popis[l.Letva]; ima {
-				naziv = st.Name
-			}
-			red.Nepovezana = fmt.Sprintf("%s sad nije spojen sa živom vodom (%s ispod %s cm), pa prognoze nema.",
-				naziv, ulaz, brojHRf(l.PragPovezanosti, 0))
+			red.Nepovezana = porukaNepovezane(l, popis)
 		}
 		if st, ima := popis[l.Letva]; ima {
 			red.Naziv, red.Voda, red.Stacionaza = st.Name, st.Watercourse, st.Stationing
@@ -887,6 +885,24 @@ func (h *PrognozeHandler) opisiLetve(popis map[string]models.Station, letve []Pr
 		out = append(out, red)
 	}
 	return out
+}
+
+// porukaNepovezane je poruka kartice letve koja u satu izdanja nije bila
+// spojena sa živom vodom, pa prognoze nema.
+func porukaNepovezane(l PregledLetve, popis map[string]models.Station) string {
+	ulaz := ""
+	if len(l.Ulazi) > 0 {
+		ulaz = l.Ulazi[0]
+		if st, ima := popis[ulaz]; ima {
+			ulaz, _ = imeIDrzava(st.Name)
+		}
+	}
+	naziv := l.Letva
+	if st, ima := popis[l.Letva]; ima {
+		naziv = st.Name
+	}
+	return fmt.Sprintf("%s sad nije spojen sa živom vodom (%s ispod %s cm), pa prognoze nema.",
+		naziv, ulaz, brojHRf(l.PragPovezanosti, 0))
 }
 
 // granice ispisuje raspon uz prognozu.

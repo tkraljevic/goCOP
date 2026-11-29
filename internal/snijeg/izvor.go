@@ -70,9 +70,13 @@ type StanjeSliva struct {
 	Razina     int  // 0–3 (Razina)
 	Ukljucen   bool // sliv drži karticu na Naslovnoj (Ukljucen)
 	PunoZaDoba bool // snijeg je neobično velik za ovo doba godine (PunoZaDoba)
-	Trend      string
-	Sezona     []TockaKrivulje // od 1. 8. do Dan
-	Procjena   []TockaKrivulje // od Dan do pet dana od danas
+	// ZaDoba je udio vrijednosti istog doba ranijih godina manjih od Mm, a
+	// UzorakZaDoba koliko ih je (UdioIspodZaDoba); iz istog niza kao PunoZaDoba
+	ZaDoba       float64
+	UzorakZaDoba int
+	Trend        string
+	Sezona       []TockaKrivulje // od 1. 8. do Dan
+	Procjena     []TockaKrivulje // od Dan do pet dana od danas
 	// Alarm je upozorenje „Kiša i topljenje na puno snijega!” za rijeku
 	// sliva, isto za sve njezine slivove; nil kad ga nema.
 	Alarm *AlarmRijeke
@@ -169,6 +173,7 @@ func (i *Izvor) izracunajSlivove(sad time.Time) ([]StanjeSliva, error) {
 		p, ima := pragovi[s.Oznaka]
 		st := stanjeSliva(s, po[s.Oznaka], nizovi, dani, p, ima, od, danas)
 		st.PunoZaDoba = st.Ima && PunoZaDoba(i.povijest[s.Oznaka], st.Dan, st.Mm)
+		st.ZaDoba, st.UzorakZaDoba = UdioIspodZaDoba(i.povijest[s.Oznaka], st.Dan, st.Mm)
 		out = append(out, st)
 	}
 	i.dodajAlarme(out, sad)

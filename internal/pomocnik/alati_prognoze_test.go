@@ -1,0 +1,324 @@
+package pomocnik
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"testing"
+	"time"
+
+	"gocop/internal/models"
+	"gocop/internal/snijeg"
+)
+
+// izdanoProbe je izmišljeno izdanje: 10. 3. 2026. u 7 h našeg vremena
+var izdanoProbe = time.Date(2026, 3, 10, 6, 0, 0, 0, time.UTC)
+
+// laznaPrognoza vraća zadano izdanje, tuđe prognoze, kišu i snijeg (sve
+// izmišljeno) i pamti s čime je pozvana
+type laznaPrognoza struct {
+	izd                            IzdanjeLetve
+	tude                           []TudaPrognoza
+	kisa                           KisaSlivova
+	snijeg                         SnijegAlpa
+	greska, gTude, gKise, gSnijega error
+	letva                          string
+	sat, tudeZa                    time.Time
+}
+
+func (l *laznaPrognoza) Izdanje(_ context.Context, letva string, sat time.Time) (IzdanjeLetve, error) {
+	l.letva, l.sat = letva, sat
+	return l.izd, l.greska
+}
+func (l *laznaPrognoza) Tude(_ context.Context, _ string, izdano time.Time) ([]TudaPrognoza, error) {
+	l.tudeZa = izdano
+	return l.tude, l.gTude
+}
+func (l *laznaPrognoza) Kisa(_ context.Context, sat time.Time) (KisaSlivova, error) {
+	l.sat = sat
+	return l.kisa, l.gKise
+}
+func (l *laznaPrognoza) Snijeg(context.Context) (SnijegAlpa, error) { return l.snijeg, l.gSnijega }
+
+// valIzdanja je izmišljen val: na zaslonu raste od 250 do vrha 310 u 60. satu
+// pa pada do 6. dana; satni lanac do 96 h, dnevni model sedam dana
+func valIzdanja() IzdanjeLetve {
+	izd := IzdanjeLetve{Izdanje: Izdanje{Izdano: izdanoProbe, Nastalo: izdanoProbe.Add(4 * time.Minute), Izdavac: "cvor-p",
+		Verzija: 2, Model: "2026-03-01T10:00:00+01:00", Nacin: "kombinacija", Zastarjelo: "staro"},
+		UIzdanju: true, Racuna: "vodostaj", SadaCm: new(250.0), Zaslon: make([]SatNiza, 145), ZaslonQ: make([]SatNiza, 145),
+		Satni: make([]SatNiza, 97), Upitno: []string{"Prognoza može biti manje točna od +12 h."},
+		Napomene: []Napomena{{Sto: "Gornja: nema mjerenja.", Upitno: "upitno", Upozorenje: true}},
+		Rezerva:  "iz rezerve", Preneseno: "preneseno", Inacice: []Inacica{{Kljuc: "p-ravnica", Inacica: 1}},
+		KisaModela: "s kišom", BezPrognoze: []LetvaBezPrognoze{{Letva: "p-tiho", Ime: "Tiho", Zasto: "nema mjerenja"}}}
+	for h := 1; h <= 144; h++ {
+		v := 250 + float64(min(h, 60)) - float64(max(h-60, 0))/2
+		izd.Zaslon[h] = SatNiza{Ima: true, Vrijednost: v + 0.4, Dolje: v - 5, Gore: v + 5, Model: "iz satnog lanca"}
+		if h <= 96 {
+			izd.Satni[h] = SatNiza{Ima: true, Vrijednost: v - 10, Dolje: v - 20, Gore: v, Model: "iz satnog lanca"}
+		}
+	}
+	izd.ZaslonQ[24] = SatNiza{Ima: true, Vrijednost: 41.6}
+	for d := 0; d <= 6; d++ {
+		izd.Dnevni = append(izd.Dnevni, DanModela{Dan: d, Kraj: izdanoProbe.Add(time.Duration(24*d) * time.Hour),
+			Vrijednost: 260 + float64(d), Dolje: 250, Gore: 280})
+		if d > 0 {
+			izd.Dani = append(izd.Dani, StupacDana{Naslov: "dan", Kad: izdanoProbe.Add(time.Duration(24*d) * time.Hour)})
+		}
+	}
+	izd.Dnevni[1].Q = new(40.2)
+	return izd
+}
+
+// servisPrognoze je servis s alatima prognoze nad pravim letvama okoline
+func (o *okolinaOcitanja) servisPrognoze(t *testing.T, p Prognoze) *Servis {
+	t.Helper()
+	s, err := Novi(Postavke{Moduli: o.moduli, Zapis: NoviZapisPoziva(o.baza),
+		Alati: AlatiPrognoze(IzvoriPrognoze{Letve: o.letve, Prognoze: p})})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+// greskaAlata izvodi alat koji mora javiti grešku; uz zadanu (ne nil) baš tu
+func greskaAlata(t *testing.T, s *Servis, k Korisnik, alat, ulaz string, zelim error) {
+	t.Helper()
+	_, err := s.Pozovi(context.Background(), k, alat, json.RawMessage(ulaz), "test")
+	if err == nil || zelim != nil && !errors.Is(err, zelim) {
+		t.Errorf("%s %s: greška %v, želim %v", alat, ulaz, err, zelim)
+	}
+}
+
+// get_forecast: izdanje, vrijednost na zaslonu za 24–96 h i u stupcima dana
+// (zaokružena kao na stranici, sa stadijem po pragovima letve), vrh vala,
+// satni lanac i dnevni model zasebno, napomene, izbor i letve bez prognoze
+func TestGetForecast(t *testing.T) {
+	o := novaOkolinaOcitanja(t)
+	lp := &laznaPrognoza{izd: valIzdanja()}
+	s := o.servisPrognoze(t, lp)
+	k := izmisljeni("aanic", vodocuvar())
+	out := pozovi[OdgovorPrognoze](t, s, k, "get_forecast", `{"station":"Ravnica"}`)
+	if lp.letva != "p-ravnica" || !lp.sat.IsZero() || out.Station.Code != "p-ravnica" || !out.InIssue ||
+		out.ComputesIn != "vodostaj" || *out.NowLevelCm != 250 || out.NowFlowM3s != nil {
+		t.Errorf("letva: %+v, pozvano %q %v", out, lp.letva, lp.sat)
+	}
+	i := out.Issue
+	if !i.IssuedAt.Equal(izdanoProbe) || i.IssuedAt.Location() != models.Zagreb || i.ComputedAt == nil || i.IssuedBy != "cvor-p" ||
+		i.Version != 2 || *i.ModelAgeDays != 8 || i.DisplayMode != "kombinacija" || i.Stale != "staro" {
+		t.Errorf("izdanje: %+v", i)
+	}
+	if len(out.Screen) != 4 || out.Screen[0].Label != "+24 h" || *out.Screen[0].LevelCm != 274 || *out.Screen[0].Low != 269 ||
+		*out.Screen[0].High != 279 || *out.Screen[0].FlowM3s != 42 || out.Screen[0].Phase != "" ||
+		out.Screen[0].Model != "iz satnog lanca" || out.Screen[2].Phase != models.PhasePrep.Label() ||
+		!out.Screen[3].At.Equal(izdanoProbe.Add(96*time.Hour)) {
+		t.Errorf("zaslon: %+v", out.Screen)
+	}
+	if len(out.Days) != 6 || out.Days[5].Hours != 144 || *out.Days[5].LevelCm != 268 || out.Days[0].Label != "dan" {
+		t.Errorf("dani: %+v", out.Days)
+	}
+	if out.Peak == nil || out.Peak.Hours != 60 || *out.Peak.LevelCm != 310 || out.Peak.Label != "vrh" {
+		t.Errorf("vrh: %+v", out.Peak)
+	}
+	if len(out.HourlyChain) != 4 || *out.HourlyChain[0].LevelCm != 264 || out.ChainReachH != 96 {
+		t.Errorf("satni lanac: %+v, doseg %d", out.HourlyChain, out.ChainReachH)
+	}
+	if len(out.DailyModel) != 7 || *out.DailyModel[1].FlowM3s != 40 || out.DailyModel[2].FlowM3s != nil || *out.DailyModel[3].LevelCm != 263 {
+		t.Errorf("dnevni model: %+v", out.DailyModel)
+	}
+	if len(out.Doubtful) != 1 || len(out.Notes) != 1 || !out.Notes[0].Warning || out.Variant != "iz rezerve" ||
+		out.Transferred != "preneseno" || len(out.Choices) != 1 || out.Choices[0].Variant != 1 || out.RainInDailyModel != "s kišom" ||
+		len(out.WithoutForecast) != 1 || out.WithoutForecast[0].Code != "p-tiho" {
+		t.Errorf("napomene i izbor: %+v", out)
+	}
+
+	// zadano izdanje ide izvoru kao sat našeg vremena
+	pozovi[OdgovorPrognoze](t, s, k, "get_forecast", `{"station":"p-ravnica","issued_at":"2026-03-09T07:00"}`)
+	if !lp.sat.Equal(time.Date(2026, 3, 9, 6, 0, 0, 0, time.UTC)) {
+		t.Errorf("traženo izdanje: %v", lp.sat)
+	}
+
+	// letve u izdanju nema: brojeva nema, ali izdanje i letve bez prognoze da
+	lp.izd = IzdanjeLetve{Izdanje: Izdanje{Izdano: izdanoProbe, Model: "nepoznato"}, BezPrognoze: valIzdanja().BezPrognoze}
+	out = pozovi[OdgovorPrognoze](t, s, k, "get_forecast", `{"station":"p-ravnica"}`)
+	if out.InIssue || out.Screen[0].LevelCm != nil || out.Peak != nil || len(out.HourlyChain) != 0 || out.ChainReachH != 0 ||
+		out.Issue.ModelAgeDays != nil || out.Issue.ComputedAt != nil || len(out.WithoutForecast) != 1 {
+		t.Errorf("letva izvan izdanja: %+v", out)
+	}
+
+	for _, ulaz := range []string{`{"station":1}`, `{"station":"p-ravnica","issued_at":"jučer"}`, `{"station":"nema-je"}`} {
+		greskaAlata(t, s, k, "get_forecast", ulaz, nil)
+	}
+	lp.greska = ErrBezIzdanja
+	greskaAlata(t, s, k, "get_forecast", `{"station":"p-ravnica"}`, ErrBezIzdanja)
+}
+
+// Vrha nema kad voda raste do kraja dosega, kad nije iznad sadašnje i kad
+// niza nema; razini akumulacije pragovi ne pripadaju
+func TestVrhIStadijPrognoze(t *testing.T) {
+	st := &models.Station{Prep: models.Threshold{Cm: new(300)}}
+	niz := func(v ...float64) []SatNiza {
+		out := make([]SatNiza, len(v)+1)
+		for i, x := range v {
+			out[i+1] = SatNiza{Ima: true, Vrijednost: x}
+		}
+		return out
+	}
+	for ime, izd := range map[string]IzdanjeLetve{
+		"raste do kraja":  {Zaslon: niz(1, 2, 3)},
+		"ravno na kraju":  {Zaslon: niz(1, 3, 3)},
+		"ispod sadašnjeg": {Zaslon: niz(1, 2, 1), SadaCm: new(5.0)},
+		"bez niza":        {},
+	} {
+		if v := (prognozaLetve{st: st, izd: izd}).vrh(); v != nil {
+			t.Errorf("%s: vrh %+v", ime, v)
+		}
+	}
+	if v := (prognozaLetve{st: st, izd: IzdanjeLetve{Zaslon: niz(1, 4, 2)}}).vrh(); v == nil || v.Hours != 2 {
+		t.Errorf("vrh bez sadašnjeg: %+v", v)
+	}
+	if stadijPrognoze(st, 300.9) != models.PhasePrep.Label() || stadijPrognoze(st, 299.9) != "" {
+		t.Error("stadij po pragu letve")
+	}
+	st.KotaNM = true
+	if stadijPrognoze(st, 900) != "" {
+		t.Error("stadij uz razinu akumulacije")
+	}
+}
+
+// compare_forecasts: naša na zaslonu uz tuđe za iste ciljne sate, s
+// izdanjem koje je bilo u našem i novijim; zadan cilj je jedini redak
+func TestCompareForecasts(t *testing.T) {
+	o := novaOkolinaOcitanja(t)
+	sat := func(h int) time.Time { return izdanoProbe.Add(time.Duration(h) * time.Hour) }
+	lp := &laznaPrognoza{izd: valIzdanja(), tude: []TudaPrognoza{
+		{Izvor: "hydroinfo.hu", Oznaka: "HU", Naslov: "Mađarska",
+			UIzdanju: &TudeIzdanje{Izdano: sat(-5), Tocke: []TudaTocka{{Kad: sat(-6), Cm: 1}, {Kad: sat(25), Cm: 300.4, PlusMin: 9.6},
+				{Kad: sat(49), Cm: 310}}},
+			Poslije: &TudeIzdanje{Izdano: sat(2), Tocke: []TudaTocka{{Kad: sat(25), Cm: 305}}}},
+		{Izvor: "hidmet.gov.rs", Oznaka: "RS", Naslov: "Srpska", Poslije: &TudeIzdanje{Izdano: sat(3), Tocke: []TudaTocka{{Kad: sat(25), Cm: 290}}}},
+	}}
+	s := o.servisPrognoze(t, lp)
+	k := izmisljeni("aanic", vodocuvar())
+	out := pozovi[OdgovorUsporedbe](t, s, k, "compare_forecasts", `{"station":"p-ravnica"}`)
+	if !lp.tudeZa.Equal(izdanoProbe) || len(out.Rows) != 2 || out.Rows[0].Hours != 25 || out.Rows[1].Hours != 49 || out.Note != "" {
+		t.Fatalf("redci: %+v", out.Rows)
+	}
+	r := out.Rows[0]
+	hu, rs := r.Foreign[0], r.Foreign[1]
+	if *r.Ours.LevelCm != 275 || *hu.InIssueCm != 300 || *hu.InIssuePlusMinus != 10 || *hu.NewerCm != 305 ||
+		rs.InIssueCm != nil || *rs.NewerCm != 290 || out.Rows[1].Foreign[0].NewerCm != nil {
+		t.Errorf("25. sat: %+v, HU %+v, RS %+v", r, hu, rs)
+	}
+	if len(out.Sources) != 2 || !out.Sources[0].InIssue.Equal(sat(-5)) || !out.Sources[0].Newer.Equal(sat(2)) ||
+		out.Sources[1].InIssue != nil || out.Sources[0].Country != "HU" {
+		t.Errorf("izvori: %+v", out.Sources)
+	}
+	out = pozovi[OdgovorUsporedbe](t, s, k, "compare_forecasts", `{"station":"p-ravnica","target":"2026-03-11T08:00"}`)
+	if len(out.Rows) != 1 || out.Rows[0].Hours != 25 {
+		t.Errorf("zadan cilj: %+v", out.Rows)
+	}
+
+	lp.tude = nil
+	if out := pozovi[OdgovorUsporedbe](t, s, k, "compare_forecasts", `{"station":"p-ravnica"}`); out.Note != porukaBezTudih ||
+		len(out.Rows) != 0 || len(out.Sources) != 0 {
+		t.Errorf("bez tuđih: %+v", out)
+	}
+	for _, ulaz := range []string{`{"station":"nema-je"}`, `{"station":"p-ravnica","target":"sutra"}`} {
+		greskaAlata(t, s, k, "compare_forecasts", ulaz, nil)
+	}
+	lp.gTude = errors.New("izmišljen kvar")
+	greskaAlata(t, s, k, "compare_forecasts", `{"station":"p-ravnica"}`, nil)
+}
+
+// get_rain: kiša izdanja zbrojena na palu (7 dana) i prognoziranu (6 dana)
+// po danima, i kartica Jače oborine s pragovima i porastom letava
+func TestGetRain(t *testing.T) {
+	o := novaOkolinaOcitanja(t)
+	dani := map[int]float64{}
+	for d := -6; d <= 6; d++ {
+		dani[d] = 1.04
+	}
+	lp := &laznaPrognoza{kisa: KisaSlivova{Izdano: izdanoProbe, Racun: "s kišom", Izdanja: []KisaIzdanjaSliva{{Sliv: "P1",
+		Naziv: "Ravna", Dani: dani}}, PorastIzdano: izdanoProbe,
+		Kartica: []KisaKartice{{Sliv: "P1", Naziv: "Ravna", Ima: true, Palo24: 12.34, Palo72: 30, Dolazi48: 20, Poslije48: new(3.06),
+			Razina: 2, Oznaka: "jaka kiša", Zasto: "palo", Ucestalost: "jednom godišnje", Prag24: [3]float64{10, 20, 30.04},
+			Prag72: [3]float64{25, 40, 60}, Godina: 30, Porast: []PorastSliva{{Letva: "p-ravnica", Naziv: "Ravnica", Ima: true,
+				Cm: 41.6, Dan: 2, Kad: izdanoProbe.Add(48 * time.Hour)}, {Letva: "p-brdo", Naziv: "Brdo", Ima: true, Cm: 3, Dan: 1},
+				{Letva: "p-tiho", Naziv: "Tiho"}}},
+			{Sliv: "P2"}}}}
+	s := o.servisPrognoze(t, lp)
+	k := izmisljeni("aanic", vodocuvar())
+	out := pozovi[OdgovorKise](t, s, k, "get_rain", `{}`)
+	b := out.Issue.Basins[0]
+	if !lp.sat.IsZero() || out.Issue == nil || out.Issue.DailyModelRain != "s kišom" || b.Fell7dMm != 7.3 || b.Next6dMm != 6.2 ||
+		b.DaysFell != 7 || b.DaysAhead != 6 || b.ByDay[0].Day != -6 || b.ByDay[0].Mm != 1 {
+		t.Errorf("kiša izdanja: %+v", out.Issue)
+	}
+	c := out.Card
+	p1, p2 := c.Basins[0], c.Basins[1]
+	if c.AboveUsual != 1 || c.RiseIssuedAt == nil || c.ThresholdNote == "" || p1.Fell24hMm != 12.3 || *p1.After48hMm != 3.1 ||
+		p1.Thresholds24.OnceIn5Years != 30 || p1.Thresholds72.OncePerYear != 40 || p1.Years != 30 || p1.Level != 2 ||
+		p2.Thresholds24 != nil || p2.After48hMm != nil || p2.HasData {
+		t.Errorf("kartica: %+v", c)
+	}
+	if len(p1.Rise) != 3 || *p1.Rise[0].RiseCm != 42 || p1.Rise[0].DayEndsAt == nil || p1.Rise[1].DayEndsAt != nil ||
+		p1.Rise[2].HasDaily || p1.Rise[2].RiseCm != nil {
+		t.Errorf("porast: %+v", p1.Rise)
+	}
+
+	lp.kisa = KisaSlivova{Greska: "nema kiše"}
+	out = pozovi[OdgovorKise](t, s, k, "get_rain", `{"issued_at":"2026-03-09"}`)
+	if out.Issue != nil || out.Card.Error != "nema kiše" || out.Card.RiseIssuedAt != nil || len(out.Card.Basins) != 0 ||
+		!lp.sat.Equal(time.Date(2026, 3, 8, 23, 0, 0, 0, time.UTC)) {
+		t.Errorf("bez izdanja: %+v, sat %v", out, lp.sat)
+	}
+	for _, ulaz := range []string{`"tekst"`, `{"issued_at":"jučer"}`} {
+		greskaAlata(t, s, k, "get_rain", ulaz, nil)
+	}
+	lp.gKise = ErrBezIzdanja
+	greskaAlata(t, s, k, "get_rain", `{}`, nil)
+}
+
+// get_snow: slivovi po rijeci kao na kartici, s pragovima zima, udjelom
+// istog doba i uzbunom s razlogom
+func TestGetSnow(t *testing.T) {
+	o := novaOkolinaOcitanja(t)
+	dan := izdanoProbe.Unix()/86400 - 1
+	lp := &laznaPrognoza{snijeg: SnijegAlpa{NaNaslovnoj: true, Kasni: "kasni",
+		Uzbuna:       &UzbunaSnijega{Naslov: "Kiša i topljenje na puno snijega!", Tekst: "tekst", Savjet: "savjet"},
+		UzbunaRijeke: map[string]string{"Dunav": "idućih 5 dana stiže"},
+		Slivovi: []snijeg.StanjeSliva{
+			{Sliv: snijeg.Alpski[0], Ima: true, Dan: dan, Mm: 120.4, Razina: 1, Ukljucen: true, Trend: "raste",
+				Pragovi: snijeg.Pragovi{100.2, 150, 200}, ImaPragove: true, ZaDoba: 0.934, UzorakZaDoba: 400},
+			{Sliv: snijeg.Alpski[1]},
+			{Sliv: snijeg.Alpski[2], Ima: true, Dan: dan, Mm: 300, PunoZaDoba: true,
+				Alarm: &snijeg.AlarmRijeke{Rijeka: "Dunav", Mm: 81.2, Topljenje: 53.4, Godina: 2}}}}}
+	s := o.servisPrognoze(t, lp)
+	k := izmisljeni("aanic", vodocuvar())
+	out := pozovi[OdgovorSnijega](t, s, k, "get_snow", `{}`)
+	if !out.OnHomePage || out.Late != "kasni" || out.Alarm == nil || out.Alarm.Advice != "savjet" || len(out.Rivers) != 2 {
+		t.Fatalf("snijeg: %+v", out)
+	}
+	drava, dunav := out.Rivers[0], out.Rivers[1]
+	a, b, kk := drava.Basins[0], drava.Basins[1], dunav.Basins[0]
+	if drava.River != "Drava" || drava.Alarm != nil || len(drava.Basins) != 2 || a.OnceInWinters != 3 ||
+		a.Thresholds.Winters3 != 100 || *a.SeasonPct != 93 || a.SeasonSample != 400 || *a.SnowWaterMm != 120 ||
+		a.Date != "2026-03-09" || !a.HoldsCard || a.Trend != "raste" {
+		t.Errorf("Drava: %+v, A %+v", drava, a)
+	}
+	if b.HasData || b.SnowWaterMm != nil || b.Thresholds != nil || b.Date != "" || b.Area == "" {
+		t.Errorf("sliv bez podataka: %+v", b)
+	}
+	if dunav.Alarm == nil || dunav.Alarm.Next5dMm != 81 || dunav.Alarm.MeltMm != 53 || dunav.Alarm.ReturnYears != 2 ||
+		dunav.Alarm.Text != "idućih 5 dana stiže" || !kk.Unusual || !kk.HoldsCard || kk.SeasonPct != nil || kk.OnceInWinters != 0 {
+		t.Errorf("Dunav: %+v, %+v", dunav, kk)
+	}
+
+	lp.snijeg = SnijegAlpa{}
+	if out := pozovi[OdgovorSnijega](t, s, k, "get_snow", `{}`); out.Alarm != nil || len(out.Rivers) != 0 {
+		t.Errorf("bez snijega: %+v", out)
+	}
+	greskaAlata(t, s, k, "get_snow", `"tekst"`, nil)
+	lp.gSnijega = errors.New("izmišljen kvar")
+	greskaAlata(t, s, k, "get_snow", `{}`, nil)
+}

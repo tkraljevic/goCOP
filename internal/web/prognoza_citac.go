@@ -95,11 +95,18 @@ func (c *CitacPrognoza) PocetciZapisa() (prognoza.Pocetci, bool) {
 // KisaZapisana javlja je li uz izdanje zadanog sata zapisana kiša po
 // međuslivovima.
 func (c *CitacPrognoza) KisaZapisana(izdano time.Time) bool {
-	if c == nil || c.db == nil {
-		return false
-	}
-	kisa, err := prognoza.KisaIzdanja(c.db, izdano.Unix()/3600)
+	kisa, err := c.KisaIzdanja(izdano)
 	return err == nil && len(kisa) > 0
+}
+
+// KisaIzdanja je kiša po međuslivovima s kojom je računalo izdanje zadanog
+// sata (prognoza.KisaIzdanja): ključ prognoza.OborinaKljuc, dan 0 su 24 sata
+// do izdanja, negativni dani pala kiša, pozitivni prognoza. Bez baze prazna.
+func (c *CitacPrognoza) KisaIzdanja(izdano time.Time) (map[string]prognoza.DnevniNiz, error) {
+	if c == nil || c.db == nil {
+		return nil, nil
+	}
+	return prognoza.KisaIzdanja(c.db, izdano.Unix()/3600)
 }
 
 // OpisIzdanja opisuje zadnju verziju izdanja zadanog sata.
@@ -244,6 +251,32 @@ func (c *CitacPrognoza) Tude(izvor string, sada time.Time) map[string]map[int64]
 		out[l][t] = v
 	}
 	return out
+}
+
+// TudaLetve je zadnje izdanje tuđe prognoze letve izdano od sata od do sata
+// do (sati od epohe), istim pravilom kao Tude: sat izdanja i vrijednosti iza
+// njega. ok je false kad takvog izdanja nema.
+func (c *CitacPrognoza) TudaLetve(izvor, letva string, od, do int64) (int64, map[int64]TudaVrijednost, bool) {
+	if c == nil || c.db == nil {
+		return 0, nil, false
+	}
+	r, err := c.db.Query(`SELECT t.izdano, t.ciljni, t.vrijednost, t.raspon FROM tude t
+		WHERE t.izvor = ?1 AND t.letva = ?2 AND t.ciljni > t.izdano AND t.izdano = (SELECT max(izdano) FROM tude
+			WHERE izvor = ?1 AND letva = ?2 AND izdano BETWEEN ?3 AND ?4)`, izvor, letva, od, do)
+	if err != nil {
+		return 0, nil, false
+	}
+	defer r.Close()
+	var izdano int64
+	out := map[int64]TudaVrijednost{}
+	for r.Next() {
+		var t int64
+		var v TudaVrijednost
+		if r.Scan(&izdano, &t, &v.Cm, &v.PlusMin) == nil {
+			out[t] = v
+		}
+	}
+	return izdano, out, len(out) > 0
 }
 
 // Namjesteno vraća namještene pojase satnog lanca i izmjerene promašaje po

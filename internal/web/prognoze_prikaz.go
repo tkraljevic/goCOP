@@ -572,13 +572,7 @@ func (h *PrognozeHandler) PrikazZaLetvu(ctx context.Context, letva, velicina str
 	if err != nil || len(letve) == 0 {
 		return nil
 	}
-	dnevne, _ := c.DnevnoZa(izdano) // bez dnevne prognoze graf ide satnim lancem, kao i tablica
-	postaje := h.postaje(ctx)
-	_, ciljevi := daniPregleda(izdano)
-	susjedi, srednjaci := h.susjediIzdanja(ctx, postaje, izdano)
-	n, ima := prikazIzdanja(ulazPrikaza{pregled: letve, dnevne: dnevne, postaje: postaje, ciljevi: ciljevi,
-		izdanoH: izdano.Unix() / 3600, nacin: h.nacini(ctx).PrognozaPrikaz, susjedi: susjedi, srednjak: srednjaci,
-		krivulje: h.krivuljeSusjeda(ctx)})[letva]
+	n, ima := h.nizoviIzdanja(ctx, c, izdano, letve, h.postaje(ctx)).nizovi[letva]
 	if !ima {
 		return nil
 	}
@@ -589,6 +583,30 @@ func (h *PrognozeHandler) PrikazZaLetvu(ctx context.Context, letva, velicina str
 	u, _ := c.Upozorenja(izdano)
 	p.Upitno = upitnoLetve(u, letva)
 	return p
+}
+
+// nizoviIzdanja su nizovi letava jednog izdanja kako ih pokazuju tablica,
+// grafovi i stranica letve, uz dnevni model i stupce dana iz kojih su
+// složeni.
+type nizoviIzdanja struct {
+	nizovi  map[string]nizPrikaza
+	dnevne  map[string][]prognoza.DnevnaIzdana
+	naslovi []string // naslovi stupaca dana
+	ciljevi []int64  // sati stupaca dana od epohe
+}
+
+// nizoviIzdanja slaže nizove izdanja istim pravilom kao tablica (način
+// prikaza, susjedi, krivulje susjeda); bez dnevne prognoze niz ide satnim
+// lancem, kao i tablica.
+func (h *PrognozeHandler) nizoviIzdanja(ctx context.Context, c *CitacPrognoza, izdano time.Time, letve []PregledLetve,
+	postaje map[string]models.Station) nizoviIzdanja {
+	dnevne, _ := c.DnevnoZa(izdano) // bez dnevne prognoze niz ide satnim lancem, kao i tablica
+	naslovi, ciljevi := daniPregleda(izdano)
+	susjedi, srednjaci := h.susjediIzdanja(ctx, postaje, izdano)
+	return nizoviIzdanja{dnevne: dnevne, naslovi: naslovi, ciljevi: ciljevi,
+		nizovi: prikazIzdanja(ulazPrikaza{pregled: letve, dnevne: dnevne, postaje: postaje, ciljevi: ciljevi,
+			izdanoH: izdano.Unix() / 3600, nacin: h.nacini(ctx).PrognozaPrikaz, susjedi: susjedi, srednjak: srednjaci,
+			krivulje: h.krivuljeSusjeda(ctx)})}
 }
 
 // uVelicini je niz u vodostaju ili protoku.
