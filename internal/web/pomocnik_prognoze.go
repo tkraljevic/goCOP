@@ -44,7 +44,10 @@ func (p PrognozePomocnika) citac(sat time.Time) (*CitacPrognoza, time.Time, erro
 	if !sat.IsZero() {
 		izdano, ok = c.IzdanjeDo(sat)
 	}
-	if !ok {
+	switch {
+	case !ok && sat.IsZero():
+		return nil, time.Time{}, pomocnik.ErrNemaIzdanja
+	case !ok:
 		return nil, time.Time{}, pomocnik.ErrBezIzdanja
 	}
 	return c.Na(izdano.Unix() / 3600), izdano, nil
