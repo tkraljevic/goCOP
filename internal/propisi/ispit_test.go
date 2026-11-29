@@ -146,6 +146,48 @@ func TestIspitniSkupNarodnihNovina(t *testing.T) {
 		a.bezNeprepoznatog(t)
 	})
 
+	// Odluke (25. 11. 2026.): pročišćeni tekst slaže se stanje po stanje.
+	// Izmjena NN 84/21 ide na izvorni tekst, a NN 47/23 na to stanje. Zamjenu
+	// „u cijelom tekstu … u određenom broju i padežu” program ne radi sam;
+	// sve ostale upute se primjenjuju.
+	t.Run("stanja Zakona o vodama", func(t *testing.T) {
+		stanje1 := primjenaIspita(t, akti["2021_07_84_1560"], osnova, zov.d.Dijelovi, 7, 1)
+		stanje2 := primjenaIspita(t, akti["2023_05_47_808"], osnova, stanje1.Dijelovi, 27, 0)
+		var clanci []string
+		for _, d := range stanje2.Dijelovi {
+			if d.Vrsta == models.DioClanak {
+				clanci = append(clanci, d.Broj)
+			}
+		}
+		if len(clanci) != 258 {
+			t.Errorf("%d članaka nakon NN 47/23, želi 258 (254, šest dodanih, dva brisana)", len(clanci))
+		}
+		const zeli = " 97. 97.a 100. 100.a 100.b 100.c 100.d 101. 101.a 102. "
+		if redom := " " + strings.Join(clanci, " ") + " "; !strings.Contains(redom, zeli) {
+			i := strings.Index(redom, " 96. ")
+			t.Errorf("članci iza 96. su %q, želi %q", redom[i:min(i+len(zeli)+20, len(redom))], zeli)
+		}
+		for _, s := range []struct{ clanak, stavci string }{{"clanak-4", "(1) (2) (3) (4)"}, {"clanak-225", "(1) (2) (3) (4)"}, {"clanak-212", "(1) (2) (3) (4) (5) (6) (7)"}} {
+			if got := oznakeStavaka(stanje2.Dijelovi, s.clanak); got != s.stavci {
+				t.Errorf("stavci u %s: %s, želi %s", s.clanak, got, s.stavci)
+			}
+		}
+		for _, s := range []struct {
+			clanak, ima string
+			nema        []string
+		}{{"clanak-4", "70. 71. 71.a 72.", []string{"95.", "99."}}, {"clanak-225", "15. 15.a 15.b 15.c", []string{"15.d"}}} {
+			got := " " + tockePrvogStavka(stanje2.Dijelovi, s.clanak) + " "
+			if !strings.Contains(got, " "+s.ima+" ") {
+				t.Errorf("točke prvog stavka u %s: nema redom %q", s.clanak, s.ima)
+			}
+			for _, n := range s.nema {
+				if strings.Contains(got, " "+n+" ") {
+					t.Errorf("točke prvog stavka u %s: točka %s nije brisana", s.clanak, n)
+				}
+			}
+		}
+	})
+
 	// Isti akt kao zalijepljen tekst daje istu podjelu na dijelove.
 	for ime, zeli := range map[string]map[string]int{
 		"dpop":            {models.DioPlana: 10, models.DioTocka: 45},
@@ -400,4 +442,50 @@ func (u upute) razlicitiCiljevi() []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// primjenaIspita primjenjuje izmjenu na stanje i provjerava koliko je
+// uputa koje mijenjaju propis i koliko ih program nije primijenio.
+func primjenaIspita(t *testing.T, a *procitanAkt, osnova *models.Propis, stanje []models.DioPropisa, upute, neprimijenjene int) Primjena {
+	t.Helper()
+	p := Primijeni(stanje, a.upute(t, osnova))
+	ne := 0
+	for _, x := range p.Ishodi {
+		if !x.Primijenjena {
+			ne++
+			t.Logf("NN %d/%d, uputa %d u %v: %s", a.p.NN.Broj, a.p.NN.Godina, x.Redni, x.Dijelovi, x.Napomena)
+		}
+	}
+	if len(p.Ishodi) != upute || ne != neprimijenjene {
+		t.Errorf("NN %d/%d: %d uputa, %d nije primijenjeno; želi %d i %d", a.p.NN.Broj, a.p.NN.Godina, len(p.Ishodi), ne, upute, neprimijenjene)
+	}
+	return p
+}
+
+// oznakeStavaka su oznake stavaka članka, odvojene razmakom.
+func oznakeStavaka(d []models.DioPropisa, oznaka string) string {
+	var o []string
+	for _, x := range d {
+		if x.Oznaka != oznaka {
+			continue
+		}
+		for _, s := range x.Stavci {
+			o = append(o, s.Oznaka)
+		}
+	}
+	return strings.Join(o, " ")
+}
+
+// tockePrvogStavka su oznake točaka prvog stavka članka, odvojene razmakom.
+func tockePrvogStavka(d []models.DioPropisa, oznaka string) string {
+	var o []string
+	for _, x := range d {
+		if x.Oznaka != oznaka || len(x.Stavci) == 0 {
+			continue
+		}
+		for _, tocka := range x.Stavci[0].Tocke {
+			o = append(o, tocka.Oznaka)
+		}
+	}
+	return strings.Join(o, " ")
 }

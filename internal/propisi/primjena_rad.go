@@ -1,0 +1,276 @@
+package propisi
+
+import (
+	"slices"
+	"strconv"
+	"strings"
+
+	"gocop/internal/models"
+)
+
+// tekstURadu je tekst propisa dok se na njega primjenjuju upute jedne
+// izmjene: dijelovi redom, a stavci i točke kao stablo čvorova koji pamte
+// svoj broj iz teksta prije izmjene.
+type tekstURadu struct {
+	dijelovi []*radniDio
+}
+
+// radniDio je dio propisa sa stavcima u obliku stabla.
+type radniDio struct {
+	dio    models.DioPropisa // bez stavaka; stavci su u stavci
+	stavci []*cvor
+	novi   bool // dodala ga je ova izmjena
+}
+
+// cvor je stavak ili točka nabrajanja. Staro je broj u tekstu prije
+// izmjene, bez zagrada i završne točke („3”, „71.a”, „2.1”, „a”); stavak i
+// podstavak bez oznake broje se redom. Čvor koji je izmjena dodala nema
+// starog broja i uputa ga ne pogađa.
+type cvor struct {
+	staro    string
+	novi     bool
+	tocka    bool   // točka nabrajanja, a ne stavak
+	vrsta    string // models.Tocka* za točku
+	oznaka   string // kako piše: „(3)”, „71.”, „a)”
+	tekst    string
+	nastavak string
+	tablica  *models.TablicaPropisa
+	navod    bool
+	djeca    []*cvor
+}
+
+// uRad pretvara tekst propisa u tekst u radu.
+func uRad(dijelovi []models.DioPropisa) *tekstURadu {
+	t := &tekstURadu{}
+	for _, d := range dijelovi {
+		t.dijelovi = append(t.dijelovi, radniDioIz(d, false))
+	}
+	return t
+}
+
+func radniDioIz(d models.DioPropisa, novi bool) *radniDio {
+	stavci := d.Stavci
+	d.Stavci = nil
+	r := &radniDio{dio: d, novi: novi}
+	for _, s := range stavci {
+		r.stavci = append(r.stavci, &cvor{oznaka: s.Oznaka, tekst: s.Tekst, nastavak: s.Nastavak,
+			tablica: s.Tablica, navod: s.Navod, djeca: cvoroviTocaka(s.Tocke)})
+	}
+	numeriraj(r.stavci)
+	if novi {
+		oznaciNovo(r.stavci)
+	}
+	return r
+}
+
+// oznaciNovo označi čvorove i sve ispod njih kao dodane ovom izmjenom.
+func oznaciNovo(cc []*cvor) {
+	for _, c := range cc {
+		c.novi = true
+		oznaciNovo(c.djeca)
+	}
+}
+
+func cvoroviTocaka(tocke []models.TockaPropisa) []*cvor {
+	var out []*cvor
+	for _, x := range tocke {
+		out = append(out, &cvor{tocka: true, vrsta: x.Vrsta, oznaka: x.Oznaka, tekst: x.Tekst, djeca: cvoroviTocaka(x.Tocke)})
+	}
+	numeriraj(out)
+	return out
+}
+
+// numeriraj upisuje stari broj čvorovima jednog popisa: oznaka bez zagrada
+// i završne točke, a čvor bez oznake redni broj među čvorovima bez oznake.
+func numeriraj(popis []*cvor) {
+	redni := 0
+	for _, c := range popis {
+		if c.oznaka == "" {
+			redni++
+			c.staro = strconv.Itoa(redni)
+			continue
+		}
+		c.staro = svedenaOznaka(c.oznaka)
+	}
+}
+
+// svedenaOznaka je oznaka kako je piše uputa: „(3)” je „3”, „71.” je „71”,
+// „2.1.” je „2.1”, „a)” je „a”.
+func svedenaOznaka(o string) string {
+	return strings.TrimSuffix(strings.TrimSuffix(strings.TrimPrefix(o, "("), ")"), ".")
+}
+
+// izRada vraća tekst u radu u dijelove propisa.
+func (t *tekstURadu) izRada() []models.DioPropisa {
+	out := make([]models.DioPropisa, 0, len(t.dijelovi))
+	for _, r := range t.dijelovi {
+		d := r.dio
+		for _, c := range r.stavci {
+			d.Stavci = append(d.Stavci, models.StavakPropisa{Oznaka: c.oznaka, Tekst: c.tekst, Tocke: tockeIz(c.djeca),
+				Nastavak: c.nastavak, Tablica: c.tablica, Navod: c.navod})
+		}
+		out = append(out, d)
+	}
+	return out
+}
+
+func tockeIz(cc []*cvor) []models.TockaPropisa {
+	var out []models.TockaPropisa
+	for _, c := range cc {
+		out = append(out, models.TockaPropisa{Vrsta: c.vrsta, Oznaka: c.oznaka, Tekst: c.tekst, Tocke: tockeIz(c.djeca)})
+	}
+	return out
+}
+
+// dio je dio s oznakom; nil kad ga nema.
+func (t *tekstURadu) dio(oznaka string) *radniDio {
+	for _, r := range t.dijelovi {
+		if r.dio.Oznaka == oznaka {
+			return r
+		}
+	}
+	return nil
+}
+
+// mjesto je čvor u svom popisu: popis su stavci dijela ili djeca čvora.
+type mjesto struct {
+	popis *[]*cvor
+	c     *cvor
+}
+
+// razinaCilja su brojevi jedne razine cilja upute i naziv razine za
+// napomenu.
+type razinaCilja struct {
+	brojevi []string
+	naziv   string
+}
+
+// razineCilja su stavak, točka i podtočka cilja. Podstavak stavka bez
+// točke („stavku 2. podstavku 1.”) čitač upisuje kao podtočku, a u tekstu
+// je na razini točke, pa se tamo i traži.
+func razineCilja(c models.CiljUpute) []razinaCilja {
+	tocke := razinaCilja{popisBrojeva(c.Tocka), "točke"}
+	podtocke := razinaCilja{popisBrojeva(c.Podtocka), "podtočke"}
+	if len(tocke.brojevi) == 0 {
+		tocke, podtocke = podtocke, tocke
+	}
+	return []razinaCilja{{c.Stavci, "stavka"}, tocke, podtocke}
+}
+
+// popisBrojeva rastavlja „95, 99” u brojeve.
+func popisBrojeva(s string) []string {
+	if s == "" {
+		return nil
+	}
+	return strings.Split(s, ", ")
+}
+
+// mjesta su stavci, točke ili podtočke dijela na koje cilj upute pokazuje.
+// Razina koju cilj ne navodi se preskače: točka bez stavka traži se u svim
+// stavcima. Cilj bez ijedne razine je cijeli dio, pa mjesta nema.
+func (r *radniDio) mjesta(c models.CiljUpute) ([]mjesto, string) {
+	popisi := []*[]*cvor{&r.stavci}
+	var nadjena []mjesto
+	for _, raz := range razineCilja(c) {
+		if len(raz.brojevi) == 0 {
+			popisi = djecaPopisa(popisi)
+			continue
+		}
+		var nema string
+		if nadjena, nema = nadji(popisi, raz.brojevi); nema != "" {
+			return nil, "U tekstu nema " + raz.naziv + " " + nema + "."
+		}
+		popisi = djecaMjesta(nadjena)
+	}
+	return nadjena, ""
+}
+
+// nadji traži čvorove sa starim brojevima u popisima. Čvor koji je izmjena
+// dodala se ne pogađa. Vraća i prvi broj koji nije našao.
+func nadji(popisi []*[]*cvor, brojevi []string) ([]mjesto, string) {
+	var out []mjesto
+	for _, b := range brojevi {
+		m, ok := nadjiJedan(popisi, b)
+		if !ok {
+			return nil, b
+		}
+		out = append(out, m)
+	}
+	return out, ""
+}
+
+func nadjiJedan(popisi []*[]*cvor, broj string) (mjesto, bool) {
+	for _, p := range popisi {
+		for _, c := range *p {
+			if !c.novi && c.staro == broj {
+				return mjesto{popis: p, c: c}, true
+			}
+		}
+	}
+	return mjesto{}, false
+}
+
+func djecaPopisa(popisi []*[]*cvor) []*[]*cvor {
+	var out []*[]*cvor
+	for _, p := range popisi {
+		for _, c := range *p {
+			out = append(out, &c.djeca)
+		}
+	}
+	return out
+}
+
+func djecaMjesta(m []mjesto) []*[]*cvor {
+	out := make([]*[]*cvor, 0, len(m))
+	for _, x := range m {
+		out = append(out, &x.c.djeca)
+	}
+	return out
+}
+
+// polozaj je mjesto čvora u njegovu popisu.
+func (m mjesto) polozaj() int {
+	return slices.Index(*m.popis, m.c)
+}
+
+// zamijeniCvor stavlja nove čvorove na mjesto čvora.
+func (m mjesto) zamijeniCvor(novi []*cvor) {
+	i := m.polozaj()
+	p := *m.popis
+	*m.popis = append(append(append([]*cvor(nil), p[:i]...), novi...), p[i+1:]...)
+}
+
+// umetniIza stavlja nove čvorove iza čvora i iza čvorova koje je izmjena
+// već dodala iza njega, da dodano ostane redom kojim je dodavano.
+func (m mjesto) umetniIza(novi []*cvor) {
+	i := m.polozaj() + 1
+	p := *m.popis
+	for i < len(p) && p[i].novi {
+		i++
+	}
+	*m.popis = append(append(append([]*cvor(nil), p[:i]...), novi...), p[i:]...)
+}
+
+// ukloni miče čvor iz njegova popisa.
+func (m mjesto) ukloni() {
+	i := m.polozaj()
+	p := *m.popis
+	*m.popis = append(append([]*cvor(nil), p[:i]...), p[i+1:]...)
+}
+
+// preoznaci daje čvorovima nove brojeve u obliku stare oznake: „(3)”
+// postaje „(4)”, „3.” postaje „4.”, „3)” postaje „4)”. Stari broj ostaje,
+// pa ga sljedeća uputa iste izmjene i dalje pogađa kao „dosadašnji”.
+func preoznaci(m []mjesto, brojevi []string) {
+	for i, x := range m {
+		o := x.c.oznaka
+		switch {
+		case strings.HasPrefix(o, "("):
+			x.c.oznaka = "(" + brojevi[i] + ")"
+		case strings.HasSuffix(o, ")"):
+			x.c.oznaka = brojevi[i] + ")"
+		default:
+			x.c.oznaka = brojevi[i] + "."
+		}
+	}
+}
