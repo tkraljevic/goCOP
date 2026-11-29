@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strings"
 	"testing"
@@ -185,6 +186,33 @@ func TestIspitniSkupNarodnihNovina(t *testing.T) {
 					t.Errorf("točke prvog stavka u %s: točka %s nije brisana", s.clanak, n)
 				}
 			}
+		}
+	})
+
+	// Odluke (29. 11. 2026.): usporedba po riječima od izvornog teksta preko
+	// NN 84/21 do NN 47/23. Promjene su samo u člancima koje izmjene diraju,
+	// svaka nosi svoju izmjenu, brisani članci su „brisan NN 47/23”, a iz
+	// odsječaka se dobije svako od tri stanja.
+	t.Run("usporedba Zakona o vodama", func(t *testing.T) {
+		a84, a47 := akti["2021_07_84_1560"], akti["2023_05_47_808"]
+		stanje1 := Primijeni(zov.d.Dijelovi, a84.upute(t, osnova)).Dijelovi
+		stanje2 := Primijeni(stanje1, a47.upute(t, osnova)).Dijelovi
+		u := novaUsporedbaIspita(zov.d.Dijelovi, stanje1, stanje2, a84.p.NN, a47.p.NN)
+		u.provjeri(t)
+		if u.brisani != "clanak-98 clanak-99" || u.dodani != "clanak-97a clanak-100a clanak-100b clanak-100c clanak-100d clanak-101a" {
+			t.Errorf("brisani %s, dodani %s", u.brisani, u.dodani)
+		}
+		if got := u.mijenja[a84.p.NN]; got != "clanak-110 clanak-141 clanak-212 clanak-236" {
+			t.Errorf("NN 84/21 mijenja %s", got)
+		}
+		// Članci 97. i 101. su samo mjesto iza kojeg se dodaju novi članci.
+		const zeli47 = "clanak-1 clanak-2 clanak-4 clanak-5 clanak-25 clanak-50 clanak-97a clanak-100 clanak-100a " +
+			"clanak-100b clanak-100c clanak-100d clanak-101a clanak-103 clanak-105 clanak-210 clanak-224 clanak-225 clanak-226"
+		if got := u.mijenja[a47.p.NN]; got != zeli47 {
+			t.Errorf("NN 47/23 mijenja %s, želi %s", got, zeli47)
+		}
+		if u.dodanoPaIzbrisano != 0 {
+			t.Errorf("%d odsječaka koje je dodala NN 84/21 a izbrisala NN 47/23; izmjene ne diraju iste članke", u.dodanoPaIzbrisano)
 		}
 	})
 
@@ -488,4 +516,107 @@ func tockePrvogStavka(d []models.DioPropisa, oznaka string) string {
 		}
 	}
 	return strings.Join(o, " ")
+}
+
+// usporedbaIspita su usporedbe svih članaka kroz tri stanja, sažete u
+// oznake, da u porukama ne bude teksta propisa.
+type usporedbaIspita struct {
+	stanja            [][]models.DioPropisa
+	izmjene           []models.IzdanjeNN
+	oznake            []string
+	brisani, dodani   string
+	mijenja           map[models.IzdanjeNN]string
+	dodanoPaIzbrisano int
+}
+
+func novaUsporedbaIspita(izvorni, stanje1, stanje2 []models.DioPropisa, nn1, nn2 models.IzdanjeNN) *usporedbaIspita {
+	u := &usporedbaIspita{stanja: [][]models.DioPropisa{izvorni, stanje1, stanje2},
+		izmjene: []models.IzdanjeNN{{}, nn1, nn2}, mijenja: map[models.IzdanjeNN]string{}}
+	ima := map[string]bool{}
+	for _, dd := range u.stanja {
+		for _, d := range dd {
+			if d.Vrsta == models.DioClanak && !ima[d.Oznaka] {
+				ima[d.Oznaka] = true
+				u.oznake = append(u.oznake, d.Oznaka)
+			}
+		}
+	}
+	sort.SliceStable(u.oznake, func(i, j int) bool { return redniClanka(u.oznake[i]) < redniClanka(u.oznake[j]) })
+	return u
+}
+
+// redniClanka je broj članka za redoslijed: „clanak-100a” iza „clanak-100”.
+func redniClanka(oznaka string) int {
+	o := strings.TrimPrefix(oznaka, "clanak-")
+	broj, slovo := 0, 0
+	for _, r := range o {
+		if r >= '0' && r <= '9' {
+			broj = broj*10 + int(r-'0')
+		} else {
+			slovo = int(r-'a') + 1
+		}
+	}
+	return broj*100 + slovo
+}
+
+// provjeri uspoređuje svaki članak, provjerava da se iz odsječaka dobiju
+// sva stanja i da je usporedba ista i drugi put, i sažme promjene.
+func (u *usporedbaIspita) provjeri(t *testing.T) {
+	t.Helper()
+	var brisani, dodani []string
+	mijenja := map[models.IzdanjeNN][]string{}
+	for _, o := range u.oznake {
+		sd, st := u.stanjaClanka(o)
+		oo := UsporediDio(sd)
+		if !reflect.DeepEqual(oo, UsporediDio(sd)) {
+			t.Errorf("%s: druga usporedba je drukčija", o)
+		}
+		if len(oo) == 1 && oo[0].Vrsta == OdsjecakBrisan {
+			brisani = append(brisani, o)
+			continue
+		}
+		if lose := losaStanja(st, oo); len(lose) != 0 {
+			t.Errorf("%s: iz odsječaka se ne dobiju stanja %v", o, lose)
+		}
+		if sd[0].Dio == nil {
+			dodani = append(dodani, o)
+		}
+		for nn := range izmjeneUOdsjeccima(oo) {
+			mijenja[nn] = append(mijenja[nn], o)
+		}
+		for _, x := range oo {
+			if x.Dodala != (models.IzdanjeNN{}) {
+				u.dodanoPaIzbrisano++
+			}
+		}
+	}
+	u.brisani, u.dodani = strings.Join(brisani, " "), strings.Join(dodani, " ")
+	for nn, oo := range mijenja {
+		u.mijenja[nn] = strings.Join(oo, " ")
+	}
+}
+
+// stanjaClanka su tri stanja članka kao dijelovi i kao tekstovi.
+func (u *usporedbaIspita) stanjaClanka(oznaka string) ([]StanjeDijela, []StanjeTeksta) {
+	sd := make([]StanjeDijela, len(u.stanja))
+	st := make([]StanjeTeksta, len(u.stanja))
+	for k, dd := range u.stanja {
+		sd[k], st[k] = StanjeDijela{Izmjena: u.izmjene[k]}, StanjeTeksta{Izmjena: u.izmjene[k]}
+		for i := range dd {
+			if dd[i].Oznaka == oznaka {
+				sd[k].Dio, st[k].Tekst = &dd[i], tekstZaUsporedbu(dd[i])
+			}
+		}
+	}
+	return sd, st
+}
+
+func izmjeneUOdsjeccima(oo []Odsjecak) map[models.IzdanjeNN]bool {
+	out := map[models.IzdanjeNN]bool{}
+	for _, o := range oo {
+		if o.Vrsta != OdsjecakIsti {
+			out[o.Izmjena] = true
+		}
+	}
+	return out
 }
