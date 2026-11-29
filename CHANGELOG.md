@@ -4,6 +4,50 @@ Verzije prate [shemu iz administratorskih uputa](docs/INSTALACIJA.md#8-verzije):
 `0.y.x` od `0.1.0` (`v0.1.0-beta`), stabilno `z.y.x` od `1.0.0` (`v1.0.0`).
 Alfa traje dok se ne zaokruže funkcionalnosti koje program treba imati.
 
+## 0.0.72-alfa — 29. 11. 2026.
+
+Pomoćnik preko MCP-a, vodostaj ustava i crpnih stanica na letvama i objekti
+koje prate i druga područja. Baza se mijenja: objekti i očitanja dobivaju
+po jedno ili dva nova polja, a uz bazu nastaje `sjemenke.db`; program ih
+doda sam pri pokretanju. **Ovo izdanje mora biti na svim računalima prije
+nego se počne upisivati očitanje na ustavi ili crpnoj stanici.** Stariji
+program vodostaj takvog novog upisa na objektu pokazuje kao „—”. Ostala
+razmjena s 0.0.71-alfa ide kao i dosad.
+
+- **Pomoćnik preko MCP-a.** Program s modelom (LM Studio, goose i drugi
+  koji znaju MCP) može čitati goCOP u ime jednog korisnika, samo s
+  njegovim pravima. Ključ za to svatko sam izradi i opozove u Profilu, u
+  odjeljku „Ključevi za pomoćnika”. Pomoćnik samo čita: letve i očitanja,
+  prognozu, kišu i snijeg, usporedbu s mađarskom, srpskom i austrijskom
+  prognozom, dionice, objekte, stanje obrane, Događanja, vodotoke i
+  područja. Vidi samo ono što korisnik vidi u izborniku. Spaja se samo s
+  ovog računala, iz lokalne mreže i preko Tailscalea. Upute su u
+  administratorskim uputama.
+- **Vodostaj upisan na ustavi ili crpnoj stanici ide na letve.** Uzvodni
+  ili unutarnji vodostaj upisuje se na letvu objekta, a nizvodni ili
+  vanjski na drugu letvu. Na objektu ostaje samo zapornica, odnosno stanje
+  i sati agregata. Zato se novi upisi vide i u grafu letve, u provjeri
+  kvara i u prognozi. Stranica objekta, popis očitanja, naslovna,
+  izvješća i dnevnik vodočuvara pokazuju isto kao prije. Stara očitanja
+  zasad ostaju na objektu.
+- **Objekt prate i druga područja.** Kao letvu, i objekt sad mogu pratiti
+  sektori i branjena područja uz matično. Ustava Kopačevo je u BP 16, a
+  prati je i BP 34, kojem pripada nizvodna letva. Takav objekt vidi se u
+  registru, povezanosti, prijavama s terena i obrascu dionice područja
+  koje ga prati.
+- **Sakadaš je nizvodna letva Ustave Kopačevo.** Ista letva bila je
+  upisana dvaput, pa su ručna i javna očitanja stajala na dvije letve.
+  Očitanja su premještena na Ustavu Kopačevo (nizvodno), a uvoz iz
+  evidencije VGI Baranja Sakadaš sad upisuje ondje.
+- **Prognoze.** Letva bez dnevne prognoze više ne nestaje bez riječi: uz
+  izdanje piše zašto, npr. da letva uzvodno nema mjerenja i od kada. Na
+  letvama sa samo dnevnim modelom prvi dan u tablici sad je isti kao na
+  grafu; prije se znao razlikovati do jednog i pol centimetra.
+- **Iznutra.** Pripremljen je prijedlog pročišćenog teksta propisa nakon
+  izmjene i usporedba teksta riječ po riječ; u programu se to još ne
+  vidi. Karta bez interneta razmjenu sad koristi kroz zasebno sučelje, kao
+  priprema za izdvojeni paket razmjene. Za razmjenu se ništa ne mijenja.
+
 ## 0.0.71-alfa — 27. 11. 2026.
 
 Ispravci nakon 0.0.70 te dopune Propisa i Pomoći. Baza se ne mijenja.
