@@ -19,6 +19,16 @@ type Structure struct {
 	Kind     string    `json:"kind"` // StructureKind*
 	SectorID string    `json:"sector_id"`
 	AreaID   int       `json:"area_id"`
+	// PrateSektori i PratePodrucja su sektori i branjena područja koji
+	// objekt prate uz matično područje (AreaID), koje ga održava; isto
+	// pravilo kao kod letve (Odluke (29. 11. 2026.), 3). Ustava Kopačevo je
+	// u BP 16, a prati je i BP 34, gdje je nizvodna letva. Objekt se tada
+	// vidi i u popisima tih područja, a ondje se na njega i upisuje.
+	// Čvor starije inačice ova polja ne poznaje: čuva ih u knjizi i
+	// prenosi, a pri svojoj izmjeni objekta knjiga ih prepiše iz prethodne
+	// verzije.
+	PrateSektori  []string `json:"prate_sektori,omitempty"`
+	PratePodrucja []int    `json:"prate_podrucja,omitempty"`
 
 	WatercourseCode string `json:"watercourse_code,omitempty"` // voda na kojoj objekt stoji
 	StationID       string `json:"station_id,omitempty"`       // vodomjer na objektu, ako postoji; kod ustave uzvodni

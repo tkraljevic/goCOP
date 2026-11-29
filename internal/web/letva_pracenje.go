@@ -56,17 +56,17 @@ func izborPracenja(sektori []models.Sector, podrucja []models.Area) []SektorPrac
 // pracenjeLetve su nazivi sektora i područja koji letvu prate
 func (h *StationsHandler) pracenjeLetve(st models.Station) []string {
 	sektori, podrucja := h.sektoriIPodrucja()
-	return opisPracenja(st, sektori, podrucja)
+	return opisPracenja(st.Pracenje(), sektori, podrucja)
 }
 
-// opisPracenja su nazivi sektora i područja koji letvu prate, za karticu;
-// šifra koje nema u registru ostaje kakva je upisana
-func opisPracenja(st models.Station, sektori []models.Sector, podrucja []models.Area) []string {
+// opisPracenja su nazivi sektora i područja koji letvu ili objekt prate, za
+// karticu; šifra koje nema u registru ostaje kakva je upisana
+func opisPracenja(p models.Pracenje, sektori []models.Sector, podrucja []models.Area) []string {
 	var out []string
-	for _, id := range st.PrateSektori {
+	for _, id := range p.Sektori {
 		out = append(out, nazivSektora(id, sektori))
 	}
-	for _, id := range st.PratePodrucja {
+	for _, id := range p.Podrucja {
 		out = append(out, nazivPodrucja(id, podrucja))
 	}
 	return out

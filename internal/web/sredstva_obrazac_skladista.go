@@ -84,7 +84,7 @@ func (h *MtsHandler) renderObrazacSkladista(w http.ResponseWriter, r *http.Reque
 	sk := data.Skladiste
 	var objekti []models.Structure
 	if h.structures != nil {
-		objekti, _ = h.structures.List(r.Context(), sk.Sektor, 0, "", "") // bez registra ostaje upisani objekt
+		objekti, _ = h.structures.ListMaticne(r.Context(), sk.Sektor, 0, "", "") // bez registra ostaje upisani objekt
 	}
 	var firme []models.Contractor
 	if h.org != nil {

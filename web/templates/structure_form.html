@@ -49,6 +49,38 @@
   </div>
   </section>
 
+  {{if .IzborPracenja}}
+  <section class="list-kartica">
+  <h3>Sektori i područja koji objekt prate</h3>
+  <p class="form-help">
+    Neobavezno. Objekt je u području koje ga održava; ovdje se upisuje sektor ili područje koje ga
+    još prati, npr. područje u kojem je nizvodna letva ustave. Objekt se tada vidi i u popisima tog
+    područja, a očitanje na njega upisuje i tko ondje upisuje. Područje donosi i svoj sektor.
+  </p>
+  <input type="hidden" name="prate_obrazac" value="1">
+  <div>
+    {{range .IzborPracenja}}
+    <div class="mb-2">
+      <label class="form-check d-flex items-center gap-2">
+        <input type="checkbox" name="prate_sektor" value="{{.Sektor.ID}}" {{if $.Structure.PratiSektor .Sektor.ID}}checked{{end}}>
+        <strong>{{if .Sektor.Name}}{{.Sektor.Name}}{{else}}Sektor {{.Sektor.ID}}{{end}}</strong>
+      </label>
+      {{if .Podrucja}}
+      <div class="lob-podrucja">
+        {{range .Podrucja}}
+        <label class="form-check d-flex items-center gap-2">
+          <input type="checkbox" name="prate_podrucje" value="{{.ID}}" {{if $.Structure.PratiPodrucje .ID}}checked{{end}}>
+          <span>BP {{.ID}} {{.Name}}</span>
+        </label>
+        {{end}}
+      </div>
+      {{end}}
+    </div>
+    {{end}}
+  </div>
+  </section>
+  {{end}}
+
   <section class="list-kartica">
   <h3>Strane i letve</h3>
   {{/* Natpis letve ovisi o vrsti objekta i mijenja se s izborom vrste. Vodostaj

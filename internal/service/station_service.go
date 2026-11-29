@@ -374,14 +374,7 @@ func (s *StationService) provjeriIzmjenuIPracenje(ctx context.Context, perms *mo
 func (s *StationService) provjeriPracenje(ctx context.Context, station, staro *models.Station) error {
 	station.UrediPracenje()
 	sektori, podrucja := station.NovoPracenje(staro)
-	nepoznato, err := s.stationRepo.NepoznatoPracenje(ctx, sektori, podrucja)
-	if err != nil {
-		return err
-	}
-	if nepoznato != "" {
-		return fmt.Errorf("%s nije u registru, pa ne može pratiti letvu", nepoznato)
-	}
-	return nil
+	return pracenjeURegistru(ctx, s.stationRepo.NepoznatoPracenje, sektori, podrucja, "letvu")
 }
 
 // requireAnySectionAccess traži ovlast nad barem jednom dionicom postaje

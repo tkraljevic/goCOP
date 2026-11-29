@@ -231,12 +231,12 @@ const SECTION = {{.SectionJSON}};
 const TERR_LABELS = {{.TerritoryLabels}};
 const WATERS = [{{range .Watercourses}}{code:{{.Code}}, name:{{.OfficialName}}, kind:{{.Kind}}},{{end}}];
 const STATIONS = [{{range .Stations}}{id:{{.ID.String}}, name:{{.Name}}, label:{{.Name}}{{if .HasWatercourse}} + " · " + {{.Watercourse}}{{end}}},{{end}}];
-const STRUCTURES = [{{range .Structures}}{id:{{.ID.String}}, name:{{.Name}}, kind:{{.KindLabel}}, area:{{.AreaID}}},{{end}}];
+const STRUCTURES = [{{range .Structures}}{id:{{.ID.String}}, name:{{.Name}}, kind:{{.KindLabel}}, area:{{.AreaID}}, prate:[{{range $i, $a := .PratePodrucja}}{{if $i}},{{end}}{{$a}}{{end}}]},{{end}}];
 const AREAS = {};{{range .Areas}} AREAS[{{.ID}}] = {{.Name}};{{end}}
 const OBJECT_KINDS = [{{range .ObjectKinds}}{code:{{.Code}}, label:{{.Label}}},{{end}}];
 const WATER_KINDS = [{{range .WaterKinds}}{{.}},{{end}}];
 const CAN_ADD_WATER = {{.CanAddWater}};
-const EMBANKMENTS = [{{range .Embankments}}{id:{{.ID.String}}, name:{{.Name}}, area:{{.AreaID}}, kind:{{.KindLabel}}},{{end}}];
+const EMBANKMENTS = [{{range .Embankments}}{id:{{.ID.String}}, name:{{.Name}}, area:{{.AreaID}}, kind:{{.KindLabel}}, prate:[{{range $i, $a := .PratePodrucja}}{{if $i}},{{end}}{{$a}}{{end}}]},{{end}}];
 
 function kmOf(text) {
   // stacionaža dolazi i s oznakom vrste ("rkm 1428+010"); parseFloat na njoj
@@ -524,6 +524,8 @@ function selectedAreaID() {
   const area = document.getElementById('area_id');
   return area ? parseInt(area.value || '0', 10) : 0;
 }
+// objekt je u području dionice kad mu je ono matično ili ga prati
+function uPodrucju(x, area) { return x.area === area || x.prate.includes(area); }
 function fillEmbankmentChoices(row) {
   const sel = row.querySelector('[data-field=embankment_choice]');
   const input = row.querySelector('[data-field=name]');
@@ -531,7 +533,7 @@ function fillEmbankmentChoices(row) {
   const area = selectedAreaID();
   const currentID = hidden.value;
   const currentName = input.value.trim();
-  const choices = EMBANKMENTS.filter(e => !area || e.area === area);
+  const choices = EMBANKMENTS.filter(e => !area || uPodrucju(e, area));
   sel.innerHTML = '';
   const first = document.createElement('option'); first.value = ''; first.textContent = choices.length ? '— odaberi postojeći —' : '— nema postojećih u ovom području —'; sel.appendChild(first);
   for (const e of choices) {
@@ -598,7 +600,7 @@ function fillVeza(row, value) {
   const opt = (parent, v, t) => { const o = document.createElement('option'); o.value = v; o.textContent = t; parent.appendChild(o); return o; };
   const grupa = label => { const g = document.createElement('optgroup'); g.label = label; sel.appendChild(g); return g; };
   opt(sel, '', '— bez veze (samo redak) —');
-  const svoji = STRUCTURES.filter(x => area && x.area === area), tudji = STRUCTURES.filter(x => !(area && x.area === area));
+  const svoji = STRUCTURES.filter(x => area && uPodrucju(x, area)), tudji = STRUCTURES.filter(x => !(area && uPodrucju(x, area)));
   if (svoji.length) { const g = grupa('Objekti područja'); for (const x of svoji) opt(g, 's:' + x.id, x.name + ' · ' + x.kind); }
   if (tudji.length) { const g = grupa(area ? 'Objekti drugih područja' : 'Objekti'); for (const x of tudji) opt(g, 's:' + x.id, x.name + ' · ' + x.kind + (AREAS[x.area] ? ' · ' + AREAS[x.area] : '')); }
   if (WATERS.length) { const g = grupa('Vode'); for (const w of WATERS) opt(g, 'w:' + w.code, w.name); }
