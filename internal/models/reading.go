@@ -57,6 +57,10 @@ type Reading struct {
 	SourceRef string `json:"source_ref,omitempty"` // npr. directus:vodostaji_na_crpnim_stanicama:26860
 	Observer  string `json:"observer,omitempty"`   // tko je očitao, kako je zapisano
 	UserID    string `json:"user_id,omitempty"`    // korisnik goCOP-a koji je upisao
+	// PrekoObjekta je objekt (identifikator) preko čijeg je očitanja upisan
+	// ovaj vodostaj letve. Vodostaj stoji samo na letvi, a objekt ga
+	// prikazuje (Odluke (29. 11. 2026.), 1 i 5). Prazno: upisano na letvi.
+	PrekoObjekta string `json:"preko_objekta,omitempty"`
 
 	StructureState string `json:"structure_state,omitempty"` // stanje crpne stanice, StructureState*
 	Gate           string `json:"gate,omitempty"`            // zapornica ustave, Gate*
@@ -255,6 +259,14 @@ const IzvorOdrazaObjekta = "objekt:"
 // JeOdrazObjekta javlja je li očitanje letve odraz očitanja objekta; takvo
 // se ispravlja i briše samo na objektu
 func (r Reading) JeOdrazObjekta() bool { return strings.HasPrefix(r.SourceRef, IzvorOdrazaObjekta) }
+
+// UpisanoPrekoObjekta javlja je li vodostaj letve upisan preko očitanja
+// objekta (Odluke (29. 11. 2026.), 5)
+func (r Reading) UpisanoPrekoObjekta() bool { return r.PrekoObjekta != "" }
+
+// VezanoUzObjekt javlja je li očitanje letve upisano s objekta, kao odraz ili
+// preko objekta; takvo se ispravlja i briše samo s očitanjem objekta
+func (r Reading) VezanoUzObjekt() bool { return r.JeOdrazObjekta() || r.UpisanoPrekoObjekta() }
 
 func (r Reading) SourceLabel() string { return ReadingSourceLabel(r.Source) }
 

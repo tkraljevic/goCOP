@@ -2065,6 +2065,9 @@ func migrateSchema(database *sql.DB) error {
 		// odvojeni zarezom (Odluke (29. 11. 2026.), 3).
 		{"structures", "prate_sektori", "TEXT NOT NULL DEFAULT ''"},
 		{"structures", "prate_podrucja", "TEXT NOT NULL DEFAULT ''"},
+		// objekt preko čijeg je očitanja upisan vodostaj letve
+		// (models.Reading.PrekoObjekta, Odluke (29. 11. 2026.), 5)
+		{"readings", "preko_objekta", "TEXT NOT NULL DEFAULT ''"},
 	}
 
 	// Vrijednosti koje su promijenile ime nakon što su upisane

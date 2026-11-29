@@ -1640,7 +1640,7 @@ func (h *ReadingsHandler) ispravljiva(perms *models.UserPermissions, station *mo
 	prava, sad := h.readingService.PravaNaLetvu(perms, station), time.Now()
 	for i := range ocitanja {
 		// vodostaj upisan s objekta ispravlja se na objektu
-		out[ocitanja[i].ID] = !ocitanja[i].JeOdrazObjekta() && prava.MozeIspraviti(&ocitanja[i], sad)
+		out[ocitanja[i].ID] = !ocitanja[i].VezanoUzObjekt() && prava.MozeIspraviti(&ocitanja[i], sad)
 	}
 	return out
 }

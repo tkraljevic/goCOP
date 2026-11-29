@@ -229,7 +229,7 @@
         {{if .Phase.InForce}}<span class="badge {{.Phase.BadgeClass}}" style="margin-left:0.4rem;">{{.Phase.Label}}</span>{{end}}
       </span>
       <span>{{if index $.Ispravlja .ID}}<a href="/readings/edit/{{.ID}}" class="btn btn-sm btn-link" style="padding:0; color:var(--text-muted);">{{icon "pencil"}}</a>{{end}}</span>
-      {{if or .StructureState .Gate .Observer .Note .HasAgHours (ne .Source "RUČNO") .OriginLabel (not .IsMeasured) .JeOdrazObjekta}}
+      {{if or .StructureState .Gate .Observer .Note .HasAgHours (ne .Source "RUČNO") .OriginLabel (not .IsMeasured) .VezanoUzObjekt}}
       <span class="extra">
         {{if .StructureState}}{{.StateLabel}}{{end}}
         {{if .Gate}}zapornica {{.GateLabel}}{{end}}
@@ -240,7 +240,7 @@
         {{if ne .Source "RUČNO"}} · {{.SourceLabel}}{{end}}
         {{with .OriginLabel}} · {{.}}{{end}}
         {{with .OpisIspravka}} · {{.}}{{end}}
-        {{if .JeOdrazObjekta}} · upisano na objektu, ondje se i ispravlja{{end}}
+        {{if .VezanoUzObjekt}} · upisano na objektu, ondje se i ispravlja{{end}}
       </span>
       {{end}}
     </div>

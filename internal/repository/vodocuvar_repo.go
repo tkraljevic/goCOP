@@ -506,35 +506,65 @@ type OcitanjeDana struct {
 // OcitanjaDana vraća vodostaje koje je korisnik upisao tog dana, po postajama
 func (r *VodocuvarRepository) OcitanjaDana(ctx context.Context, userID string, dan time.Time) ([]OcitanjeDana, error) {
 	od := time.Date(dan.In(models.Zagreb).Year(), dan.In(models.Zagreb).Month(), dan.In(models.Zagreb).Day(), 0, 0, 0, 0, models.Zagreb)
-	// Očitanje objekta nosi ime i vrstu objekta. Njegove kopije na letvama
-	// objekta (source_ref „objekt:…”) se preskaču, da isto ne stoji dvaput.
-	rows, err := r.db.QueryContext(ctx, `SELECT CASE WHEN r.structure_id != '' THEN COALESCE(o.name, '') ELSE COALESCE(s.name, '') END,
+	// Očitanje objekta nosi ime i vrstu objekta, a vodostaje s letava na
+	// koje je upisan preko objekta. Očitanja letava upisana preko objekta i
+	// odrazi (source_ref „objekt:…”) se preskaču, da isto ne stoji dvaput.
+	rows, err := r.db.QueryContext(ctx, `SELECT r.id, r.structure_id,
+		CASE WHEN r.structure_id != '' THEN COALESCE(o.name, '') ELSE COALESCE(s.name, '') END,
 		CASE WHEN r.structure_id != '' THEN COALESCE(o.kind, '') ELSE '' END, r.measured_at, r.level_cm, r.level2_cm
 		FROM readings r LEFT JOIN stations s ON s.id = r.station_id LEFT JOIN structures o ON o.id = r.structure_id
-		WHERE r.user_id = ? AND r.measured_at >= ? AND r.measured_at < ? AND r.level_cm IS NOT NULL AND r.source_ref NOT LIKE 'objekt:%'
+		WHERE r.user_id = ? AND r.measured_at >= ? AND r.measured_at < ? AND (r.level_cm IS NOT NULL OR r.structure_id != '')
+			AND r.source_ref NOT LIKE 'objekt:%' AND r.preko_objekta = ''
 		ORDER BY r.measured_at`, userID, od.UTC(), od.AddDate(0, 0, 1).UTC())
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	var out []OcitanjeDana
-	for rows.Next() {
-		var o OcitanjeDana
-		var v, v2 sql.NullInt64
-		if err := rows.Scan(&o.Postaja, &o.Vrsta, &o.Kad, &v, &v2); err != nil {
-			return nil, err
-		}
-		if v.Valid {
-			n := int(v.Int64)
-			o.Vodostaj = &n
-		}
-		if v2.Valid {
-			n := int(v2.Int64)
-			o.Vodostaj2 = &n
-		}
-		out = append(out, o)
+	rds, imena, err := procitajOcitanjaDana(rows)
+	if err != nil {
+		return nil, err
 	}
-	return out, rows.Err()
+	if err := dopuniSLetava(ctx, r.db, rds); err != nil {
+		return nil, err
+	}
+	var out []OcitanjeDana
+	for i, rd := range rds {
+		if rd.LevelCm != nil {
+			imena[i].Vodostaj, imena[i].Vodostaj2 = rd.LevelCm, rd.Level2Cm
+			out = append(out, imena[i])
+		}
+	}
+	return out, nil
+}
+
+// idOcitanja je identifikator očitanja iz baze; neispravan (stari zapis)
+// ostaje prazan, pa očitanje nema vodostaja s letava
+func idOcitanja(s string) uuid.UUID {
+	id, err := uuid.Parse(s)
+	if err != nil {
+		return uuid.Nil
+	}
+	return id
+}
+
+// procitajOcitanjaDana čita retke upita OcitanjaDana: očitanja (identitet,
+// objekt i vodostaji, za dopunu s letava) i uz njih ime, vrstu i vrijeme
+func procitajOcitanjaDana(rows *sql.Rows) ([]models.Reading, []OcitanjeDana, error) {
+	defer rows.Close()
+	var rds []models.Reading
+	var imena []OcitanjeDana
+	for rows.Next() {
+		var rd models.Reading
+		var o OcitanjeDana
+		var id string
+		var v, v2 sql.NullInt64
+		if err := rows.Scan(&id, &rd.StructureID, &o.Postaja, &o.Vrsta, &o.Kad, &v, &v2); err != nil {
+			return nil, nil, err
+		}
+		rd.ID = idOcitanja(id)
+		rd.LevelCm, rd.Level2Cm = nullInt(v), nullInt(v2)
+		rds, imena = append(rds, rd), append(imena, o)
+	}
+	return rds, imena, rows.Err()
 }
 
 // ---- zadaci ----
