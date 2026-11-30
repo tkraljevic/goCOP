@@ -39,6 +39,13 @@ type Area struct {
 	// vremenske prilike (Open-Meteo), npr. sjedište ispostave; nula = nema
 	Latitude  float64 `json:"latitude,omitempty"`
 	Longitude float64 `json:"longitude,omitempty"`
+	// Adrese i veze ispostave i podcentra za zaglavlje akata koje potpisuje
+	// rukovoditelj područja (npr. "Primjerna 5, 31000 Primjerovo"); prazno
+	// = nije upisano, pa zaglavlje nosi samo naziv i mjesto
+	VgiAddress       string `json:"vgi_address,omitempty"`
+	SubcenterAddress string `json:"subcenter_address,omitempty"`
+	SubcenterPhone   string `json:"subcenter_phone,omitempty"`
+	SubcenterEmail   string `json:"subcenter_email,omitempty"`
 }
 
 // ImaKoordinate javlja je li za područje upisana točka za vremenske prilike

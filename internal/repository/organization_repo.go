@@ -128,13 +128,32 @@ func scanArea(row rowScannerOrg) (models.Area, error) {
 	var a models.Area
 	var sub, contractor, vgiPhone sql.NullString
 	var direct int
-	err := row.Scan(&a.ID, &a.SectorID, &a.Name, &a.VgiName, &sub, &contractor, &direct, &a.Latitude, &a.Longitude, &vgiPhone)
+	err := row.Scan(&a.ID, &a.SectorID, &a.Name, &a.VgiName, &sub, &contractor, &direct, &a.Latitude, &a.Longitude, &vgiPhone,
+		&a.VgiAddress, &a.SubcenterAddress, &a.SubcenterPhone, &a.SubcenterEmail)
 	a.Subcenter, a.ContractorName, a.DirectToSector, a.VgiPhone = sub.String, contractor.String, direct != 0, vgiPhone.String
 	return a, err
 }
 
+// areaUpsert upisuje branjeno područje sa svim poljima, i iz obrasca i iz
+// razmjene (areaArgs daje vrijednosti istim redom)
+const areaUpsert = `
+		INSERT INTO areas (id, sector_id, name, vgi_name, subcenter, contractor_name, direct_to_sector, latitude, longitude, vgi_phone,
+			vgi_address, subcenter_address, subcenter_phone, subcenter_email)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(id) DO UPDATE SET sector_id = excluded.sector_id, name = excluded.name,
+			vgi_name = excluded.vgi_name, subcenter = excluded.subcenter, contractor_name = excluded.contractor_name,
+			direct_to_sector = excluded.direct_to_sector, latitude = excluded.latitude, longitude = excluded.longitude,
+			vgi_phone = excluded.vgi_phone, vgi_address = excluded.vgi_address, subcenter_address = excluded.subcenter_address,
+			subcenter_phone = excluded.subcenter_phone, subcenter_email = excluded.subcenter_email`
+
+func areaArgs(a *models.Area) []any {
+	return []any{a.ID, a.SectorID, a.Name, a.VgiName, a.Subcenter, a.ContractorName, boolToInt(a.DirectToSector), a.Latitude, a.Longitude, a.VgiPhone,
+		a.VgiAddress, a.SubcenterAddress, a.SubcenterPhone, a.SubcenterEmail}
+}
+
 const sectorSelect = `SELECT id, name, vgo_name, center_cop, address, phone, email, level, vgo_phone FROM sectors`
-const areaSelect = `SELECT id, sector_id, name, vgi_name, subcenter, contractor_name, direct_to_sector, latitude, longitude, vgi_phone FROM areas`
+const areaSelect = `SELECT id, sector_id, name, vgi_name, subcenter, contractor_name, direct_to_sector, latitude, longitude, vgi_phone,
+	vgi_address, subcenter_address, subcenter_phone, subcenter_email FROM areas`
 
 // ListSectors vraća sektore; Direkcija prva, ostali po oznaci
 func (r *OrgRepository) ListSectors(ctx context.Context) ([]models.Sector, error) {
@@ -260,14 +279,7 @@ func (r *OrgRepository) SaveArea(ctx context.Context, a *models.Area) error {
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO areas (id, sector_id, name, vgi_name, subcenter, contractor_name, direct_to_sector, latitude, longitude, vgi_phone)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT(id) DO UPDATE SET sector_id = excluded.sector_id, name = excluded.name,
-			vgi_name = excluded.vgi_name, subcenter = excluded.subcenter, contractor_name = excluded.contractor_name,
-			direct_to_sector = excluded.direct_to_sector, latitude = excluded.latitude, longitude = excluded.longitude,
-			vgi_phone = excluded.vgi_phone`,
-		a.ID, a.SectorID, a.Name, a.VgiName, a.Subcenter, a.ContractorName, boolToInt(a.DirectToSector), a.Latitude, a.Longitude, a.VgiPhone); err != nil {
+	if _, err := tx.ExecContext(ctx, areaUpsert, areaArgs(a)...); err != nil {
 		return fmt.Errorf("upis branjenog područja %d: %w", a.ID, err)
 	}
 	if err := zabiljeziSDjecom(ctx, tx, r.rec, EntityAreas, strconv.Itoa(a.ID), a); err != nil {

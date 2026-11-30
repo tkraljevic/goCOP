@@ -581,7 +581,7 @@ func (s *AktService) potpisnik(a *models.Akt) string {
 	if a.Stupanj == models.PhaseEmergency || a.Stupanj == models.PhaseState {
 		return "Rukovoditelj obrane od poplava Sektora " + a.Sektor
 	}
-	return fmt.Sprintf("Rukovoditelj obrane od poplava za branjeno područje %d", a.AreaID)
+	return models.PotpisnikPodrucja(a.AreaID)
 }
 
 // TkoOvjerava je rečenica za obrazac novog akta: tko ovjerava akt zadanog
@@ -1150,7 +1150,7 @@ func (s *AktService) zakljuciOvjeru(ctx context.Context, potpisnikPerms *models.
 // on, a ne sektor
 func odrediPotpisnika(potpisnikPerms *models.UserPermissions, u *models.User, a *models.Akt) {
 	if a.Stupanj == models.PhaseState && !potpisnikPerms.IsGlobalAdmin && !razinaSektora(potpisnikPerms, a) {
-		a.Potpisnik = fmt.Sprintf("Rukovoditelj obrane od poplava za branjeno područje %d", a.AreaID)
+		a.Potpisnik = models.PotpisnikPodrucja(a.AreaID)
 		a.UZamjeni = !models.Akt{Stupanj: models.PhaseRegular, AreaID: a.AreaID, Sektor: a.Sektor}.NositeljFunkcije(u.Duties)
 		return
 	}

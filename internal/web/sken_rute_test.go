@@ -120,6 +120,13 @@ func TestRucniPotpisISkenKrozRute(t *testing.T) {
 		mux.ServeHTTP(w, r.WithContext(c))
 		return w
 	}
+	// akta kojeg nema: ni ovjera ni ispis
+	for _, r := range []*http.Request{httptest.NewRequest(http.MethodPost, "/akti/nema-ga/ovjeri", nil),
+		httptest.NewRequest(http.MethodGet, "/akti/nema-ga/za-ispis.pdf", nil)} {
+		if w := zovi(r); w.Code != http.StatusNotFound {
+			t.Errorf("%s %s: %d", r.Method, r.URL.Path, w.Code)
+		}
+	}
 	posalji := func(id, potpisnik, ime string, podaci []byte) string {
 		var tijelo bytes.Buffer
 		mw := multipart.NewWriter(&tijelo)

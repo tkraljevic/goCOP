@@ -1833,6 +1833,12 @@ func migrateSchema(database *sql.DB) error {
 		{"vodocuvarski_listovi", "prilozi", "TEXT NOT NULL DEFAULT '[]'"},
 		{"subscriptions", "drzi_dana", "INTEGER NOT NULL DEFAULT 0"},
 		{"areas", "vgi_phone", "TEXT NOT NULL DEFAULT ''"},
+		// adresa ispostave te adresa, telefon i e-pošta podcentra, za
+		// zaglavlje akata koje potpisuje rukovoditelj branjenog područja
+		{"areas", "vgi_address", "TEXT NOT NULL DEFAULT ''"},
+		{"areas", "subcenter_address", "TEXT NOT NULL DEFAULT ''"},
+		{"areas", "subcenter_phone", "TEXT NOT NULL DEFAULT ''"},
+		{"areas", "subcenter_email", "TEXT NOT NULL DEFAULT ''"},
 		{"municipalities", "email", "TEXT NOT NULL DEFAULT ''"},
 		{"municipalities", "phone", "TEXT NOT NULL DEFAULT ''"},
 		{"municipalities", "website", "TEXT NOT NULL DEFAULT ''"},

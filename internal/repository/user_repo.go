@@ -1039,8 +1039,9 @@ func (r *UserRepository) ListSectors() ([]models.Sector, error) {
 
 // ListAreas vraća branjena područja
 func (r *UserRepository) ListAreas(sectorID string) ([]models.Area, error) {
-	// subcenter i contractor_name smiju biti NULL
-	query := "SELECT id, sector_id, name, vgi_name, COALESCE(subcenter, ''), COALESCE(contractor_name, ''), COALESCE(vgi_phone, '') FROM areas"
+	// sa svim poljima, kao OrgRepository.ListAreas: zaglavlje akta treba i
+	// ispostavu i podcentar
+	query := areaSelect
 	var args []any
 	if sectorID != "" {
 		query += " WHERE sector_id = ?"
@@ -1056,13 +1057,13 @@ func (r *UserRepository) ListAreas(sectorID string) ([]models.Area, error) {
 
 	var areas []models.Area
 	for rows.Next() {
-		var a models.Area
-		if err := rows.Scan(&a.ID, &a.SectorID, &a.Name, &a.VgiName, &a.Subcenter, &a.ContractorName, &a.VgiPhone); err != nil {
+		a, err := scanArea(rows)
+		if err != nil {
 			return nil, err
 		}
 		areas = append(areas, a)
 	}
-	return areas, nil
+	return areas, rows.Err()
 }
 
 // ChangePassword ažurira lozinku korisnika i postavlja must_change_password na 0

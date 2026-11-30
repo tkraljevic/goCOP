@@ -980,8 +980,7 @@ func (h *AktiHandler) HandleOvjeri(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// PDF s otiskom žiga i skeniranog potpisa postaje izvornik i dijeli se
-	sek, area := h.sektorIPodrucje(a)
-	if err := s.SpremiIzvornikPDF(r.Context(), a, PDFAktaSaZigom(a, models.Terms(), sek, area, s.OtisciAkta(r.Context(), a))); err != nil {
+	if err := s.SpremiIzvornikPDF(r.Context(), a, PDFAktaSaZigom(a, models.Terms(), h.ustrojAkta(a), s.OtisciAkta(r.Context(), a))); err != nil {
 		redirectWith(w, r, "/akti/"+a.ID, "error", "Akt je ovjeren, ali izvornik nije spremljen: "+err.Error())
 		return
 	}
@@ -1031,8 +1030,7 @@ func (h *AktiHandler) IzvoziPDF(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// bez izvornika akt se crta iznova, sa žigom, ali bez skena potpisa
-	sek, area := h.sektorIPodrucje(a)
-	_, _ = w.Write(PDFAktaSaZigom(a, models.Terms(), sek, area, s.OtisciIspisa(r.Context(), a)))
+	_, _ = w.Write(PDFAktaSaZigom(a, models.Terms(), h.ustrojAkta(a), s.OtisciIspisa(r.Context(), a)))
 }
 
 // porukaPDFAktaNijeOvdje: izvornik akta postoji, a PDF još nije stigao na
@@ -1080,11 +1078,10 @@ func (h *AktiHandler) IzvoziZaIspis(w http.ResponseWriter, r *http.Request) {
 	if a == nil {
 		return
 	}
-	sek, area := h.sektorIPodrucje(a)
 	ime := strings.TrimSuffix(strings.TrimSuffix(imeDatotekeAkta(a), ".pdf"), "-nacrt")
 	w.Header().Set("Content-Type", "application/pdf")
 	w.Header().Set("Content-Disposition", `inline; filename="`+ime+`-za-ispis.pdf"`)
-	_, _ = w.Write(PDFAktaZaIspis(a, models.Terms(), sek, area))
+	_, _ = w.Write(PDFAktaZaIspis(a, models.Terms(), h.ustrojAkta(a)))
 }
 
 // HandleZamijeniSken stavlja novi sken ovjerenog akta umjesto dosadašnjeg,
@@ -1190,6 +1187,23 @@ func (h *AktiHandler) sektorIPodrucje(a *models.Akt) (*models.Sector, *models.Ar
 		}
 	}
 	return sek, area
+}
+
+// ustrojAkta su sektor, područje i, za akt područja ovjeren u zamjeni,
+// onaj tko ga je ovjerio, s dužnostima: po njemu se bira zaglavlje
+func (h *AktiHandler) ustrojAkta(a *models.Akt) UstrojAkta {
+	var u UstrojAkta
+	u.Sektor, u.Podrucje = h.sektorIPodrucje(a)
+	if !a.Ovjeren() || !a.UZamjeni || !a.PotpisujePodrucje() {
+		return u
+	}
+	if id, err := uuid.Parse(a.OvjerioID); err == nil {
+		// bez računa ovjeritelja na ovom čvoru zaglavlje ostaje sektorsko
+		if o, err := h.users.GetUserByID(id); err == nil {
+			u.Ovjeritelj = o
+		}
+	}
+	return u
 }
 
 // imeDatotekeAkta je naziv PDF-a po uzoru na dosadašnje: vodomjer, radnja,

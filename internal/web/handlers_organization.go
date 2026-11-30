@@ -875,7 +875,8 @@ func areaFromForm(r *http.Request) *models.Area {
 	lat, _ := strconv.ParseFloat(strings.ReplaceAll(f("latitude"), ",", "."), 64)
 	lon, _ := strconv.ParseFloat(strings.ReplaceAll(f("longitude"), ",", "."), 64)
 	return &models.Area{ID: id, SectorID: f("sector_id"), Name: f("name"), VgiName: f("vgi_name"), VgiPhone: f("vgi_phone"),
-		Subcenter: f("subcenter"), DirectToSector: r.FormValue("direct_to_sector") == "1", Latitude: lat, Longitude: lon}
+		Subcenter: f("subcenter"), DirectToSector: r.FormValue("direct_to_sector") == "1", Latitude: lat, Longitude: lon,
+		VgiAddress: f("vgi_address"), SubcenterAddress: f("subcenter_address"), SubcenterPhone: f("subcenter_phone"), SubcenterEmail: f("subcenter_email")}
 }
 
 // HandleSaveSector upisuje sektor iz obrasca (nov ili izmijenjen)
