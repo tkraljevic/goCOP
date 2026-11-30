@@ -5485,6 +5485,11 @@ details.letva-ploca.prog-sklop { padding-left: 20px; }
 .snijeg-tablica .snijeg-proba-red { grid-template-columns: minmax(0, 1.4fr) repeat(6, minmax(0, 1fr)) minmax(120px, 1.1fr); gap: 8px; }
 .snijeg-proba-red .snijeg-greska { grid-column: 2 / 8; color: var(--md-sys-color-on-surface-variant); }
 .snijeg-razlog { width: 520px; max-width: 100%; }
+/* Postavke: Led (sezona): dan i mjesec u jednom polju */
+.led-sezona-unos select { flex: 1 1 auto; min-width: 0; min-height: 46px; padding: 0 4px; border: 0; background: none; font-size: 1rem;
+  color: var(--md-sys-color-on-surface); outline: none; }
+.led-sezona-unos input { flex: 0 0 3rem; }
+.led-sezona-citanje { display: block; font-size: 0.75rem; line-height: 1.4; color: var(--md-sys-color-on-surface-variant); }
 @media (max-width: 700px) {
   .snijeg-tablica .uv-glava { display: none; }
   .snijeg-tablica .snijeg-proba-red { grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 8px 12px; }

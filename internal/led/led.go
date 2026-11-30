@@ -17,8 +17,8 @@ func KodTocke(postaja string) string { return PrefiksTocke + postaja }
 
 // MjesecDan je dan u godini bez godine (početak i kraj sezone).
 type MjesecDan struct {
-	Mjesec time.Month
-	Dan    int
+	Mjesec time.Month `json:"mjesec"`
+	Dan    int        `json:"dan"`
 }
 
 // Postaja je postaja za koju se procjenjuje led.

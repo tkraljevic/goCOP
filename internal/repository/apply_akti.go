@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 
+	"gocop/internal/led"
 	"gocop/internal/ledger"
 	"gocop/internal/models"
 	"gocop/internal/posta"
@@ -229,6 +230,8 @@ func primijeniPostavku(ctx context.Context, tx *sql.Tx, v ledger.Version) error 
 		models.SetPostavkeKarte(models.CitajPostavkeKarte(p.Vrijednost))
 	case PostavkaKartaBezInterneta:
 		models.SetVektorskaKarta(models.CitajVektorskuKartu(p.Vrijednost))
+	case PostavkaLed:
+		led.SetSezona(led.CitajSezonu(p.Vrijednost))
 	}
 	return nil
 }
@@ -252,6 +255,8 @@ func makniPostavku(ctx context.Context, tx *sql.Tx, v ledger.Version) error {
 		models.SetPostavkeKarte(models.ZadanePostavkeKarte())
 	case PostavkaKartaBezInterneta:
 		models.SetVektorskaKarta(nil)
+	case PostavkaLed:
+		led.SetSezona(led.ZadanaSezona())
 	}
 	return nil
 }

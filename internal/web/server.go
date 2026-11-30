@@ -1051,6 +1051,7 @@ func (s *Server) setupRoutes() {
 		return s.akti.IzmijeniOpcije(ctx, p, izmjena)
 	})
 	prognozeH.SetNapomena(s.napomenaPodataka, s.spremiNapomenuPodataka)
+	prognozeH.SetSezonaLeda(s.sezonaLeda, s.spremiSezonuLeda)
 	prognozeH.SetReadings(s.readingService)
 	prognozeH.kisa = func() KisaSlivovaFunc { return s.kisaSlivova }
 	prognozeH.SetWatercourses(s.watercourseService)
@@ -1090,6 +1091,7 @@ func (s *Server) setupRoutes() {
 	s.mux.Handle("POST /prognoze/postavke", s.authMiddleware(http.HandlerFunc(prognozeH.SpremiPostavke)))
 	s.mux.Handle("POST /prognoze/postavke/snijeg", s.samoAdmin(http.HandlerFunc(prognozeH.SpremiSnijeg)))
 	s.mux.Handle("POST /prognoze/napomena-podataka", s.samoAdmin(http.HandlerFunc(prognozeH.SpremiNapomenu)))
+	s.mux.Handle("POST /prognoze/postavke/led", s.samoAdmin(http.HandlerFunc(prognozeH.SpremiSezonuLeda)))
 	s.mux.Handle("GET /prognoze/pricuvno.xlsx", s.authMiddleware(http.HandlerFunc(prognozeH.IzvoziPricuvno)))
 	// krug traje i po nekoliko minuta i pita sve izvore, pa ga rukom
 	// pokreću samo dežurni i administrator (Odluke (30. 10. 2026.), 7)
@@ -1732,6 +1734,24 @@ func (s *Server) spremiNapomenuPodataka(ctx context.Context, p *models.UserPermi
 		return fmt.Errorf("Napomena nije spremljena: na ovom računalu to sada nije moguće.")
 	}
 	return s.akti.SpremiNapomenuPodataka(ctx, p, tekst)
+}
+
+// sezonaLeda vraća sezonu leda; dok servis akata nije spojen, vrijedi ona s
+// kojom računalo radi
+func (s *Server) sezonaLeda(ctx context.Context) led.Sezona {
+	if s.akti == nil {
+		return led.SezonaURadu()
+	}
+	return s.akti.SezonaLeda(ctx)
+}
+
+// spremiSezonuLeda sprema sezonu leda; dok servis akata nije spojen, ništa
+// se ne sprema
+func (s *Server) spremiSezonuLeda(ctx context.Context, p *models.UserPermissions, sez led.Sezona) error {
+	if s.akti == nil {
+		return fmt.Errorf("Sezona leda nije spremljena: na ovom računalu to sada nije moguće.")
+	}
+	return s.akti.SpremiSezonuLeda(ctx, p, sez)
 }
 
 // izmijeniOpcije mijenja dio općih prekidača; dok servis akata nije spojen,

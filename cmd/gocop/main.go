@@ -27,6 +27,7 @@ import (
 	"gocop/internal/importer/csvlevels"
 	"gocop/internal/importer/ugovor"
 	"gocop/internal/javnivodostaji"
+	"gocop/internal/led"
 	"gocop/internal/ledger"
 	"gocop/internal/mletva"
 	"gocop/internal/models"
@@ -800,6 +801,7 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	models.SetTema(aktService.Tema(context.Background()))
 	models.SetPostavkeKarte(aktService.PostavkeKarte(context.Background()))
 	models.SetVektorskaKarta(aktService.KartaBezInterneta(context.Background()))
+	led.SetSezona(aktService.SezonaLeda(context.Background()))
 	aktService.SetKljuc(node.PrivateKey())
 	aktService.SetPosta(posta.Postavke{Nacin: cfg.Posta.Nacin, Posluzitelj: cfg.Posta.Posluzitelj, Domena: cfg.Posta.Domena, Port: cfg.Posta.Port, Sigurnost: cfg.Posta.Sigurnost})
 	server.SetAkti(aktService)

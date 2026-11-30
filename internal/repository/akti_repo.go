@@ -1242,6 +1242,11 @@ const PostavkaKarta = "karta"
 // zapis i tako bi opis maknuo svim čvorovima.
 const PostavkaKartaBezInterneta = "karta_bez_interneta"
 
+// PostavkaLed je ključ sezone leda iz Postavki prognoze › Led (JSON
+// led.Sezona): vrijedi u cijeloj mreži, jer o njoj ovise i izdavač
+// (kad preuzima temperature) i ostala računala (kad pokazuju led).
+const PostavkaLed = "led"
+
 // PostavkaNapomenaPodataka je ključ napomene administratora na vrhu stranice
 // Prognoze (obični tekst); prazna vrijednost znači da napomene nema.
 const PostavkaNapomenaPodataka = "napomena_podataka"
