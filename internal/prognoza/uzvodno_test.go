@@ -536,7 +536,9 @@ func TestDnevnoSUzvodnimLetvama(t *testing.T) {
 	}
 
 	satni := o.satniCilja(context.Background(), batina, zadnji.Add(-Unatrag))
-	if _, ima := satni["achleiten"]; !ima || len(satni) != 4 {
+	// Batina i ulaz cilja, letve dviju rezervi Budimpešte (komarom,
+	// mohacs, dunafoldvar, esztergom) i dvije uzvodne
+	if _, ima := satni["achleiten"]; !ima || len(satni) != 8 {
 		t.Errorf("nizovi Batine: %v", slices.Sorted(maps.Keys(satni)))
 	}
 	satni = o.satniCilja(context.Background(), DnevniCilj{Letva: "komarom", Ulazi: []string{"ulaz"}}, zadnji.Add(-Unatrag))
@@ -725,5 +727,32 @@ func TestUzvodniOtisak(t *testing.T) {
 	postavi(t, &DnevnihAnalogija, 20)
 	if otisakDnevnogModela() == uzvodniOtisak {
 		t.Error("otisak ne vidi promjenu broja analogija")
+	}
+}
+
+// Kad Budimpešta ne javlja, Batina računa rezervom s Dunaföldvárom, i to
+// bez uzvodnog ispravka: on je naučen na glavnom modelu. S Budimpeštom
+// računa glavni model s ispravkom, kao prije.
+func TestBatinaRezervaBudimpesteBezUzvodnog(t *testing.T) {
+	zadnji := time.Date(2026, 10, 2, 5, 0, 0, 0, time.UTC)
+	sada := zadnji.Unix() / 3600
+	glavni := DnevniCilj{Letva: "batina", Ulazi: []string{"komarom", "budapest", "mohacs"}}
+	rezerva := DnevniCilj{Letva: "batina", Ulazi: DnevneRezerve["batina"][0]}
+	if rezerva.Ulazi[1] != "dunafoldvar" || DnevneRezerve["batina"][1][1] != "esztergom" || !jeRezerva(rezerva) || jeRezerva(glavni) {
+		t.Fatalf("rezerve Batine: %v", DnevneRezerve["batina"])
+	}
+	razine := map[string]int{"batina": 150, "komarom": 100, "mohacs": 120, "dunafoldvar": 110,
+		"achleiten": 400, "wildungsmauer": 300}
+	o := dnevneProbe(t, zadnji, []DnevniCilj{glavni}, map[string][]*DnevniModel{"batina": {{Cilj: glavni}, {Cilj: rezerva}}}, razine)
+
+	dnevne, _, _, izbor, _, _ := o.dnevno(context.Background(), sada, zadnji.Add(-Unatrag))
+	if len(dnevne) != DnevniDosezi+1 || izbor["dnevni:batina"].Inacica != 1 || !strings.Contains(izbor["dnevni:batina"].Opis, "dunafoldvar") || dnevne[6].Model != ModelDnevni || dnevne[6].Vrijednost != 150 {
+		t.Fatalf("bez Budimpešte: %d dana, %+v, izbor %+v", len(dnevne), dnevne[len(dnevne)-1], izbor["dnevni:batina"])
+	}
+
+	dodajSatnaOcitanja(t, o.Ocitanja, "budapest", zadnji.Add(-120*time.Hour), zadnji, func(int) int { return 90 })
+	dnevne, _, _, izbor, _, _ = o.dnevno(context.Background(), sada, zadnji.Add(-Unatrag))
+	if izbor["dnevni:batina"].Inacica != 0 || dnevne[6].Model != ModelDnevniUzv || math.Abs(dnevne[6].Vrijednost-150.404) > 1e-9 {
+		t.Fatalf("s Budimpeštom: %+v, izbor %+v", dnevne[6], izbor["dnevni:batina"])
 	}
 }

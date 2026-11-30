@@ -234,11 +234,43 @@ var VrhoviIzDnevnog = map[string]bool{"letenye": true, "gorican": true}
 // uzimaju kad glavni ulaz nema zadnja četiri dana. Borl I (ARSO) zna
 // zakazati danima; Varaždin je između Borla i Botova, dnevni niz ima od
 // 1900. i javna je letva uživo. Svaka rezerva je zaseban naučen model.
+//
+// Budimpešta (vizugy.hu, a s njom i DanubeHIS) zna danima ne objaviti
+// mjerenja, a tada dnevni model Dunava i Osijeka nije računao. Rezerva je
+// najprije Dunaföldvár (nizvodno, bliže Batini), pa Esztergom (uzvodno);
+// obje imaju dnevni niz od 1901. Nagymaros i Vác javljaju se uživo, ali u
+// arhivi nemaju povijesti (Odluke (30. 11. 2026.)).
 var DnevneRezerve = map[string][][]string{
 	"botovo":         {{"mursko-sredisce", "varazdin"}},
 	"terezino-polje": {{"botovo", "mursko-sredisce", "varazdin"}},
 	"donji-miholjac": {{"terezino-polje", "botovo", "mursko-sredisce", "varazdin"}},
 	"belisce":        {{"donji-miholjac", "terezino-polje", "botovo", "varazdin"}},
+	"osijek":         bezBudimpeste("belisce", "donji-miholjac", "botovo", "aljmas", "mohacs", "budapest", "komarom"),
+	"batina":         bezBudimpeste("komarom", "budapest", "mohacs"),
+	"aljmas":         bezBudimpeste("komarom", "budapest", "mohacs", "batina", "osijek", "donji-miholjac"),
+	"vukovar":        bezBudimpeste("komarom", "budapest", "mohacs", "batina", "osijek", "donji-miholjac"),
+	"ilok":           bezBudimpeste("komarom", "budapest", "mohacs", "batina", "osijek", "donji-miholjac"),
+}
+
+// RezerveBudimpeste su letve koje u rezervama dnevnog modela redom
+// zamjenjuju Budimpeštu.
+var RezerveBudimpeste = []string{"dunafoldvar", "esztergom"}
+
+// bezBudimpeste su rezerve ulaza: isti ulazi, a umjesto Budimpešte redom
+// RezerveBudimpeste.
+func bezBudimpeste(ulazi ...string) [][]string {
+	var out [][]string
+	for _, z := range RezerveBudimpeste {
+		r := slices.Clone(ulazi)
+		r[slices.Index(r, "budapest")] = z
+		out = append(out, r)
+	}
+	return out
+}
+
+// jeRezerva javlja je li inačica cilja jedna od njegovih rezervi.
+func jeRezerva(c DnevniCilj) bool {
+	return slices.ContainsFunc(DnevneRezerve[c.Letva], func(r []string) bool { return slices.Equal(r, c.Ulazi) })
 }
 
 // Inacice vraća cilj i njegove rezerve kao zasebne ciljeve, redom: glavni pa
@@ -1351,7 +1383,13 @@ func PrognozirajDnevno(m *DnevniModel, satni map[string]Niz, oborine map[string]
 		return nil, &NepotpuniDani{Letva: m.Cilj.Letva, Fali: fali, Rupe: rupe}
 	}
 	promjena, raspon := m.Prognoziraj(x)
-	pomak, skup := UzvodniIspravak(m.Cilj.Letva, satni, sada, x[2])
+	// uzvodni ispravak naučen je na greškama glavnog modela; rezervi s
+	// drugim ulazima ne pripada
+	var pomak [DnevniDosezi + 1]float64
+	var skup int
+	if !jeRezerva(m.Cilj) {
+		pomak, skup = UzvodniIspravak(m.Cilj.Letva, satni, sada, x[2])
+	}
 	sad := x[1]
 	model := oznakaDnevnog(len(m.Cilj.Slivovi) > 0, skup)
 	out := []DnevnaIzdana{{Letva: m.Cilj.Letva, Izdano: sada, Dan: 0, Ciljni: sada,
