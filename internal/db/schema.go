@@ -354,6 +354,21 @@ func InitSchema(database *sql.DB) error {
 			svedeno TEXT NOT NULL DEFAULT ''
 		);`,
 		`CREATE INDEX IF NOT EXISTS idx_propisi_dijelovi_propis ON propisi_dijelovi(propis_id, izmjena_id, redni);`,
+		// Potvrde članaka: potvrđen tekst jednog dijela propisa nakon jedne
+		// izmjene (models.PotvrdaClanka u stupcu sadrzaj). Pročišćeni tekst
+		// se ne sprema, nego slaže iz potvrda (propisi.SloziStanje). Potvrda
+		// odlazi s propisom i s izmjenom.
+		`CREATE TABLE IF NOT EXISTS propisi_potvrde (
+			id TEXT PRIMARY KEY,
+			propis_id TEXT NOT NULL REFERENCES propisi(id) ON DELETE CASCADE,
+			izmjena_id TEXT NOT NULL REFERENCES propisi_izmjene(id) ON DELETE CASCADE,
+			oznaka TEXT NOT NULL,
+			sadrzaj TEXT NOT NULL,
+			potvrdjeno DATETIME NOT NULL,
+			created_at DATETIME NOT NULL
+		);`,
+		`CREATE INDEX IF NOT EXISTS idx_propisi_potvrde_propis ON propisi_potvrde(propis_id);`,
+		`CREATE INDEX IF NOT EXISTS idx_propisi_potvrde_izmjena ON propisi_potvrde(izmjena_id, oznaka);`,
 		// Prijave grešaka i prijedlozi s ikone kukca; stanje je nova verzija
 		// istog zapisa. Korisnik nije strani ključ: prijava ostaje i kad račun
 		// ode, a na drugo računalo smije stići prije računa.

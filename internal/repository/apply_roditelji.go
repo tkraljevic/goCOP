@@ -68,6 +68,8 @@ var vezeNaRoditelje = []vezaNaRoditelja{
 	{EntitySectionTerritories, "municipality_id", EntityMunicipalities},
 	{EntitySectionTerritories, "settlement_id", EntitySettlements},
 	vezaIzmjenePropisa,
+	vezaPotvrdePropisa,
+	vezaPotvrdeIzmjene,
 }
 
 // vezeDjeteta i vezeRoditelja su iste veze, po entitetu djeteta i po
