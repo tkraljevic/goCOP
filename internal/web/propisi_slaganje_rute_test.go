@@ -1,0 +1,126 @@
+package web
+
+import (
+	"context"
+	"net/http"
+	"net/url"
+	"strings"
+	"testing"
+)
+
+// Slaganje i čitanje pročišćenog teksta kroz stranice (crtež 15g, 2b, 2c,
+// 6b i 7), na izmišljenom zakonu iz propisi_rute_test.go: izmjena mijenja
+// članak 2., briše članak 1. i ima zamjenu u cijelom tekstu koju program
+// ne zna primijeniti, pa čekaju i ostali dijelovi.
+
+func TestSlaganjePrekoStranica(t *testing.T) {
+	o := novaOkolinaPropisa(t)
+	defer o.zatvori()
+	o.napuni()
+	ctx := context.Background()
+	const zakon = "/propisi/zakon-o-cuvanju-nasipa"
+
+	w := o.get(zakon+"/slaganje", o.admin)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "Složi pročišćeni tekst") || !strings.Contains(w.Body.String(), "čeka potvrdu") {
+		t.Fatalf("slaganje: %d\n%s", w.Code, w.Body.String())
+	}
+	sl, err := o.svc.Slaganje(ctx, "zakon-o-cuvanju-nasipa", "", "")
+	if err != nil || len(sl.Clanci) < 2 {
+		t.Fatalf("%v %+v", err, sl)
+	}
+
+	// uređivač: obrazac s tekstom prijedloga, pregled promjena i razlog
+	put := zakon + "/slaganje/" + nnIzmjeneRute.ID() + "/ispravi"
+	w = o.get(put+"?clanak=clanak-2", o.admin)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "Nasip čuva ophodar.") || !strings.Contains(w.Body.String(), "Razlog ispravka") {
+		t.Fatalf("uređivač: %d\n%s", w.Code, w.Body.String())
+	}
+	var c2 = sl.Clanci[0]
+	for _, c := range sl.Clanci {
+		if c.Oznaka == "clanak-2" {
+			c2 = c
+		}
+	}
+	forma := url.Values{"clanak": {"clanak-2"}, "tekst": {"Nasip čuva ophodar <b>uz potok</b>."}, "otisak_izmjene": {c2.OtisakIzmjene},
+		"otisak_prije": {c2.OtisakPrije}}
+	forma.Set("radnja", "pregled")
+	if w = o.posalji(put, o.admin, forma); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `<ins class="boja-izmjene-1">`) ||
+		strings.Contains(w.Body.String(), "<b>uz potok</b>") {
+		t.Fatalf("pregled ispravka: %d\n%s", w.Code, w.Body.String())
+	}
+	forma.Set("radnja", "spremi")
+	if w = o.posalji(put, o.admin, forma); w.Code != http.StatusUnprocessableEntity || !strings.Contains(w.Body.String(), porukaRazlogIspravka) {
+		t.Fatalf("bez razloga: %d", w.Code)
+	}
+	forma.Set("razlog", "Primjer razloga.")
+	if w = o.posalji(put, o.admin, forma); w.Code != http.StatusSeeOther || !strings.Contains(w.Header().Get("Location"), "success=") {
+		t.Fatalf("ispravak: %d %s", w.Code, w.Header().Get("Location"))
+	}
+	// isti otisci su sad zastarjeli? ne: članak je potvrđen, pa ga ponovna potvrda ne traži
+	if w = o.posalji(zakon+"/slaganje/"+nnIzmjeneRute.ID()+"/potvrdi", o.admin, url.Values{"clanak": {"clanak-2"},
+		"otisak_izmjene": {"staro"}, "otisak_prije": {"staro"}}); w.Code != http.StatusSeeOther || !strings.Contains(w.Header().Get("Location"), "error=") {
+		t.Fatalf("stari otisci: %d %s", w.Code, w.Header().Get("Location"))
+	}
+
+	// ostale članke potvrdi gumbom „Potvrdi članak”
+	sl, _ = o.svc.Slaganje(ctx, "zakon-o-cuvanju-nasipa", "", "")
+	for _, c := range sl.Clanci {
+		if c.Potvrden() {
+			continue
+		}
+		w = o.posalji(zakon+"/slaganje/"+nnIzmjeneRute.ID()+"/potvrdi", o.admin, url.Values{"clanak": {c.Oznaka},
+			"otisak_izmjene": {c.OtisakIzmjene}, "otisak_prije": {c.OtisakPrije}})
+		if w.Code != http.StatusSeeOther || strings.Contains(w.Header().Get("Location"), "error=") {
+			t.Fatalf("potvrda %s: %d %s", c.Oznaka, w.Code, w.Header().Get("Location"))
+		}
+	}
+
+	// vodočuvar čita pročišćeni tekst, s promjenama u boji izmjene
+	w = o.get(zakon, o.vodocuvar)
+	tijelo := w.Body.String()
+	if w.Code != http.StatusOK || !strings.Contains(tijelo, "pročišćeni tekst · NN 12/26, 47/26") || strings.Contains(tijelo, "Složi pročišćeni tekst") {
+		t.Fatalf("pročišćeni tekst: %d\n%s", w.Code, tijelo)
+	}
+	if w = o.get(zakon+"/clanak-1", o.vodocuvar); !strings.Contains(w.Body.String(), "Članak 1. (brisan NN 47/26)") {
+		t.Fatalf("brisan članak: %d\n%s", w.Code, w.Body.String())
+	}
+	w = o.get(zakon+"/glava-i?pokazi=1&od=sve", o.vodocuvar)
+	if tijelo = w.Body.String(); w.Code != http.StatusOK || !strings.Contains(tijelo, `<ins class="boja-izmjene-1">`) ||
+		!strings.Contains(tijelo, `<del class="boja-izmjene-1">`) || !strings.Contains(tijelo, "Svaka izmjena ima svoju boju") ||
+		!strings.Contains(tijelo, "/clanak-2?promjene=sve") {
+		t.Fatalf("promjene: %d\n%s", w.Code, tijelo)
+	}
+	if w = o.get(zakon+"/clanak-1?stanje=izvorni", o.vodocuvar); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "izvorni tekst") {
+		t.Fatalf("izvorni članak: %d", w.Code)
+	}
+	w = o.get(zakon+"/stanja?dan=2026-07-01", o.vodocuvar)
+	if tijelo = w.Body.String(); w.Code != http.StatusOK || !strings.Contains(tijelo, "Pročišćeni tekst po stanjima") ||
+		!strings.Contains(tijelo, "Na dan 1. 7. 2026. vrijedilo je stanje NN 12/26, 47/26") || strings.Contains(tijelo, "Složi stanje") {
+		t.Fatalf("stanja: %d\n%s", w.Code, tijelo)
+	}
+}
+
+// Uređivač brisanog članka nema teksta, a nepoznat članak ili izmjena vode
+// natrag ili na 404
+func TestSlaganjeRubniSlucajevi(t *testing.T) {
+	o := novaOkolinaPropisa(t)
+	defer o.zatvori()
+	o.napuni()
+	const zakon = "/propisi/zakon-o-cuvanju-nasipa"
+	if w := o.get(zakon+"/slaganje/"+nnIzmjeneRute.ID()+"/ispravi?clanak=clanak-1", o.admin); w.Code != http.StatusSeeOther ||
+		!strings.Contains(w.Header().Get("Location"), "error=") {
+		t.Errorf("ispravak brisanog: %d %s", w.Code, w.Header().Get("Location"))
+	}
+	if w := o.get(zakon+"/slaganje/"+nnIzmjeneRute.ID()+"/ispravi?clanak=nema", o.admin); w.Code != http.StatusSeeOther {
+		t.Errorf("nepoznat članak: %d", w.Code)
+	}
+	if w := o.get(zakon+"/slaganje/nn-1-1-1", o.admin); w.Code != http.StatusNotFound {
+		t.Errorf("nepoznata izmjena: %d", w.Code)
+	}
+	if w := o.get("/propisi/plan-obrane-primjerova/slaganje", o.admin); w.Code != http.StatusNotFound {
+		t.Errorf("propis bez izmjena: %d", w.Code)
+	}
+	if w := o.get("/propisi/plan-obrane-primjerova/stanja", o.vodocuvar); w.Code != http.StatusOK {
+		t.Errorf("stanja propisa bez izmjena: %d", w.Code)
+	}
+}
