@@ -41,7 +41,7 @@ func memorandumIspostave(t models.OrgTerms, area *models.Area) memorandum {
 	t = t.Filled()
 	sliv, mjesto := slivIMjesto(area.VgiName, t.AreaOfficeShort)
 	m := memorandum{jedinica: []string{strings.ToUpper(t.AreaOffice)}, mjesto: mjesto, telefon: area.VgiPhone,
-		centar: nazivPodcentra(area), adresa: adresaHR(area.SubcenterAddress),
+		centar: nazivPodcentra(area), adresa: adresaHR(adresaPodcentra(area)),
 		telCentra: area.SubcenterPhone, epostaCentra: area.SubcenterEmail}
 	if sliv != "" {
 		m.jedinica = append(m.jedinica, "ZA MALI SLIV „"+strings.ToUpper(sliv)+"”")
@@ -72,6 +72,15 @@ func slivIMjesto(vgi, kratica string) (sliv, mjesto string) {
 		}
 	}
 	return vgi, mjesto
+}
+
+// adresaPodcentra je upisana adresa podcentra, a bez nje adresa ispostave:
+// podcentar je u pravilu u zgradi ispostave (Odluke (30. 11. 2026.))
+func adresaPodcentra(area *models.Area) string {
+	if strings.TrimSpace(area.SubcenterAddress) != "" {
+		return area.SubcenterAddress
+	}
+	return area.VgiAddress
 }
 
 // nazivPodcentra je naslov bloka ispod zaglavlja ispostave: "Podcentar

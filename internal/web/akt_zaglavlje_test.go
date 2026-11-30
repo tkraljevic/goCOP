@@ -243,3 +243,15 @@ func TestPDFAktaNosiZaglavljePotpisnika(t *testing.T) {
 	provjeri("BP bez adrese", bp17, []string{"VODNOGOSPODARSKA ISPOSTAVA", "ZA MALI SLIV „PROBNA” Primjerovo", "Podcentar obrane od poplava Primjerovo"},
 		[]string{"VODNOGOSPODARSKI ODJEL", "Telefon:", "e-mail:"})
 }
+
+// Podcentar bez upisane adrese ima adresu ispostave; upisana adresa vrijedi.
+func TestAdresaPodcentra(t *testing.T) {
+	a := &models.Area{VgiAddress: "Ulica izmišljena 9, 31999 Probnovo"}
+	if got := adresaPodcentra(a); got != a.VgiAddress {
+		t.Errorf("bez adrese podcentra: %q", got)
+	}
+	a.SubcenterAddress = "Nasipska 7, 31999 Probnovo"
+	if got := adresaPodcentra(a); got != a.SubcenterAddress {
+		t.Errorf("s adresom podcentra: %q", got)
+	}
+}
