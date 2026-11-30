@@ -77,6 +77,7 @@
     {{if .VrijediUpisan}}<input type="hidden" name="vrijedi" value="{{.LocalValue}}">{{end}}
     {{with .Unos.Prognoza}}<input type="hidden" name="prognoza" value="{{.}}">{{end}}
     {{with .Unos.Napomena}}<input type="hidden" name="napomena" value="{{.}}">{{end}}
+    {{if .Unos.Led}}<input type="hidden" name="led" value="1">{{end}}
     <noscript><div class="form-actions"><button type="submit" class="btn btn-primary">Dalje</button></div></noscript>
   </form>
 
@@ -94,6 +95,11 @@
       <select id="stupanj" name="stupanj" class="form-control">
         {{range .Stupnjevi}}<option value="{{.}}" {{if eq . $.Stupanj}}selected{{end}}>{{.Label}}</option>{{end}}
       </select>
+    </div>
+    {{/* Obrana od leda (Državni plan, XXII.–XXIV.): skripta skriva kvačicu uz izvanredno stanje, za koje plan nema okidača za led. */}}
+    <div class="list-blok" id="akt-led">
+      <label class="checkbox-label akt-potvrda"><input type="checkbox" name="led" value="1"{{if .Unos.Led}} checked{{end}}> Obrana od leda</label>
+      <div class="form-help">Za pripremno stanje, redovnu i izvanrednu obranu zbog ledene pojave. Naslov akta glasi „… obrane od leda”, a umjesto vodostaja akt navodi pojavu leda. Prekid preuzima razlog akta koji stavlja izvan snage.</div>
     </div>
     {{/* Bez skripte blok uvijek stoji, da se akt za prekid može izabrati; skripta ga skriva kad radnja nije prekid. */}}
     <div class="list-blok" id="prekid-akt">
@@ -194,6 +200,10 @@
     document.getElementById('prekid-akt').hidden = radnja() !== 'PREKID';
     document.querySelectorAll('.akt-novi [data-radnja]').forEach((el) => { el.hidden = el.dataset.radnja !== radnja(); });
     document.querySelectorAll('.akt-novi [data-stupanj]').forEach((el) => { el.hidden = el.dataset.stupanj !== stupanj.value; });
+    // izvanredno stanje se ne proglašava zbog leda
+    const led = document.getElementById('akt-led');
+    led.hidden = stupanj.value === 'IZVANREDNO_STANJE';
+    led.querySelector('input').disabled = led.hidden;
   };
   // Uz izabrano branjeno područje stoje samo njegove dionice i akti za prekid;
   // dionice drugog se ne šalju.
@@ -238,6 +248,8 @@
       prenesi('stupanj', stupanj.value);
       prenesi('prognoza', document.getElementById('prognoza').value);
       prenesi('napomena', document.getElementById('napomena').value);
+      const led = obrazac.querySelector('input[name="led"]');
+      prenesi('led', led.checked && !led.disabled ? '1' : '');
       const vrijedi = document.getElementById('vrijedi');
       if (vrijedi.value !== vrijedi.defaultValue || izbor.querySelector('input[name="vrijedi"]')) prenesi('vrijedi', vrijedi.value);
     }

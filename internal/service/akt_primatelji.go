@@ -104,6 +104,9 @@ func (s *AktService) sloziPrimatelje(ctx context.Context, a *models.Akt) ([]mode
 	if a.Stupanj == models.PhaseState {
 		s.dodajSamoupravu(ctx, ter, p)
 	}
+	if a.Led {
+		s.dodajPrimateljeLeda(ctx, a.Sektor, p)
+	}
 	s.dodajOsobe(dionice, p)
 	p.dodaj(models.SkupinaPismohrana, "Pismohrana", "")
 	sort.SliceStable(p.popis, func(i, j int) bool { return redSkupine(p.popis[i].Skupina) < redSkupine(p.popis[j].Skupina) })
@@ -246,6 +249,24 @@ func registarZaAkt(x models.Primatelj, a *models.Akt, podrucja []int) bool {
 		return true
 	}
 	return x.Skupina == models.SkupinaIspostava && sadrziBroj(podrucja, x.AreaID) && x.Vrijedi(x.AreaID, a.Stupanj)
+}
+
+// dodajPrimateljeLeda dodaje primatelje koje špranča sektora upisuje samo
+// za akte o obrani od leda (npr. lučku kapetaniju); bez skupine idu među
+// službe
+func (s *AktService) dodajPrimateljeLeda(ctx context.Context, sektor string, p *slaganjePrimatelja) {
+	sp, err := s.repo.GetSpranca(ctx, sektor)
+	if err != nil {
+		p.upozori("špranča sektora %s nije pročitana: nema primatelja koji idu samo uz obranu od leda", sektor)
+		return
+	}
+	for _, x := range sp.PrimateljiLed {
+		skupina := x.Skupina
+		if skupina == "" {
+			skupina = models.SkupinaSluzbe
+		}
+		p.dodaj(skupina, x.Naziv, x.Email)
+	}
 }
 
 // dodajFirme dodaje licencirane pravne osobe za obranu na branjenom
