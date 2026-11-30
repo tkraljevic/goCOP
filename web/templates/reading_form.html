@@ -120,8 +120,12 @@
     <div class="form-row">
       <div class="form-group">
         <label class="form-label" for="temp_c">Temperatura vode (°C)</label>
+        {{/* Zimi zna biti ispod nule (led), a decimalna tipkovnica nema minus */}}
+        <div class="unos-predznak">
+        <button type="button" class="btn btn-secondary predznak-gumb" data-predznak-za="temp_c" aria-label="Promijeni predznak (plus ili minus)" title="Plus ili minus">±</button>
         <input type="text" inputmode="decimal" id="temp_c" name="temp_c" class="form-control level-input"
                value="{{if .Reading.TempC}}{{brojHRf (deref .Reading.TempC) 1}}{{end}}" placeholder="npr. 12,5">
+        </div>
         <div class="form-help">Očitana na letvi ili termometrom u vodi; jedna decimala je dovoljna.</div>
       </div>
       <div class="form-group">
