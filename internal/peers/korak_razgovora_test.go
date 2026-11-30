@@ -35,55 +35,44 @@ func bezPrijave(t *testing.T, id string) *Service {
 	return s
 }
 
-// Iznimka vrijedi samo za oznaku iz razmjena.NaseMogucnosti. Tuđa oznaka
-// pada po pravilu iz TestPrijaviKorakImeProtokolaKaoDio (ime protokola kao
-// cijeli dio imena, broj iza '/' se ne gleda), i kad joj je ime ono iz
-// NaseMogucnosti, a broj drugi: dijelovi-karte/21 pada uz karte, dijelovi
-// i dijelovi-karte, a uz e i 1 prolazi, jer ni e ni 1 nije cijeli dio
-// imena dijelovi-karte (Odluke (28. 11. 2026.)). Oznaka s imenom
-// protokola kao prvim dijelom pada uz svako ime. Oznaka iz NaseMogucnosti
-// prolazi i uz probni korak, bez karte.
+// Ime protokola u oznaci koju prijavljuje aplikacija ne smeta (Odluke
+// (30. 11. 2026.)): uz svako od pet imena protokola prijavi se i oznaka s
+// imenom protokola kao prvim dijelom i dijelovi-karte/21, a ostale provjere
+// vrijede i za oznaku karte dijelovi-karte/1, koja prolazi i uz probni
+// korak, bez karte.
+//
+// Namjerno promijenjeno: N04, Odluke (30. 11. 2026.). Prije je oznaka s
+// imenom protokola kao cijelim dijelom imena padala s ErrOznakaSProtokolom
+// (iznimka je bila samo oznaka iz razmjena.NaseMogucnosti); tog pravila ni
+// greške više nema, a dijelovi-karte/1 nije oznaka biblioteke.
 func TestPrijaviKorakImeProtokolaUTudjojOznaci(t *testing.T) {
-	for _, k := range []struct {
-		ime       string
-		tudjaPada bool // pada li dijelovi-karte/21
-	}{
-		{"karte", true}, {"dijelovi", true}, {"e", false}, {"1", false}, {"dijelovi-karte", true},
-	} {
-		ime := k.ime
-		for _, c := range []struct {
-			oznaka string
-			pada   bool
-		}{
-			{ime + "-korak/1", true},
-			{"dijelovi-karte/21", k.tudjaPada},
-		} {
+	for _, ime := range []string{"karte", "dijelovi", "e", "1", "dijelovi-karte"} {
+		for _, oznaka := range []string{ime + "-korak/1", "dijelovi-karte/21"} {
 			s := bezPrijave(t, "cop-osijek")
 			s.PostaviProtokol(ime)
 			p := probnaPrijava()
-			p.Oznaka = c.oznaka
-			err := s.PrijaviKorak(p)
-			if c.pada && !errors.Is(err, ErrOznakaSProtokolom) || !c.pada && err != nil {
-				t.Errorf("%s, %s: %v, pada %v", ime, c.oznaka, err, c.pada)
+			p.Oznaka = oznaka
+			if err := s.PrijaviKorak(p); err != nil {
+				t.Errorf("%s, %s: %v", ime, oznaka, err)
 			}
-			if prijavljeno := s.korak.Load() != nil; prijavljeno == c.pada {
-				t.Fatalf("%s, %s: prijavljeno %v", ime, c.oznaka, prijavljeno)
+			if k := s.korak.Load(); k == nil || k.Oznaka != oznaka {
+				t.Fatalf("%s, %s: prijavljeno %+v", ime, oznaka, k)
 			}
 		}
 		s := bezPrijave(t, "cop-osijek")
 		s.PostaviProtokol(ime)
-		// ostale provjere vrijede i za oznaku iz NaseMogucnosti
+		// ostale provjere vrijede i za oznaku karte
 		p := probnaPrijava()
-		p.Oznaka, p.Vrsta = razmjena.OznakaDijeloviKarte, ""
+		p.Oznaka, p.Vrsta = "dijelovi-karte/1", ""
 		if err := s.PrijaviKorak(p); !errors.Is(err, ErrNeispravanKorak) {
-			t.Errorf("%s: oznaka biblioteke bez vrste: %v", ime, err)
+			t.Errorf("%s: oznaka karte bez vrste: %v", ime, err)
 		}
-		// a ispravna prijava s oznakom iz NaseMogucnosti prolazi i bez
-		// karte, uz probni korak
+		// a ispravna prijava s oznakom karte prolazi i bez karte, uz probni
+		// korak
 		p = probnaPrijava()
-		p.Oznaka = razmjena.OznakaDijeloviKarte
+		p.Oznaka = "dijelovi-karte/1"
 		if err := s.PrijaviKorak(p); err != nil {
-			t.Errorf("%s: probni korak s oznakom iz NaseMogucnosti: %v", ime, err)
+			t.Errorf("%s: probni korak s oznakom karte: %v", ime, err)
 		}
 		if k := s.korak.Load(); k == nil || k.Oznaka != p.Oznaka || k.Korak != p.Korak {
 			t.Errorf("%s: prijavljeno %+v", ime, k)
@@ -110,7 +99,6 @@ func TestPrijaviKorakOdbija(t *testing.T) {
 		{"potpis verzije", func(p *PrijavaKoraka) { p.Oznaka = razmjena.OznakaPotpisVerzije }, ErrOznakaBiblioteke},
 		{"web", func(p *PrijavaKoraka) { p.Oznaka = razmjena.OznakaWeb }, ErrOznakaBiblioteke},
 		{"sadrzaj", func(p *PrijavaKoraka) { p.Oznaka = "sadrzaj/1" }, ErrOznakaBiblioteke},
-		{"ime protokola", func(p *PrijavaKoraka) { p.Oznaka = "proba-n04-korak/1" }, ErrOznakaSProtokolom},
 		{"bez vrste", func(p *PrijavaKoraka) { p.Vrsta = "" }, ErrNeispravanKorak},
 		{"manje od nule", func(p *PrijavaKoraka) { p.NajviseDodatnih = -1 }, ErrNeispravanKorak},
 		{"bez koraka", func(p *PrijavaKoraka) { p.Korak = nil }, ErrNeispravanKorak},
@@ -124,41 +112,42 @@ func TestPrijaviKorakOdbija(t *testing.T) {
 			t.Fatalf("%s: prijava je ostala", k.ime)
 		}
 	}
-	// ime protokola gleda se u trenutku prijave
-	s.PostaviProtokol(Protocol)
+	// namjerno promijenjeno: N04, Odluke (30. 11. 2026.); oznaka s imenom
+	// protokola više nije greška, pa se prijavi, i uz zadano ime gocop bez
+	// PostaviProtokol
 	p := probnaPrijava()
 	p.Oznaka = "proba-n04-korak/1"
 	if err := s.PrijaviKorak(p); err != nil {
-		t.Errorf("uz drugo ime protokola: %v", err)
+		t.Errorf("uz ime protokola u oznaci: %v", err)
 	}
-	// PRIJELAZNO do N05c: bez PostaviProtokol vrijedi zadano ime gocop
-	if err := bezPrijave(t, "laptop-baranja").PrijaviKorak(PrijavaKoraka{Oznaka: "gocop-korak/1", Vrsta: "x", Korak: &probniKorak{}}); !errors.Is(err, ErrOznakaSProtokolom) {
+	if err := bezPrijave(t, "laptop-baranja").PrijaviKorak(PrijavaKoraka{Oznaka: "gocop-korak/1", Vrsta: "x", Korak: &probniKorak{}}); err != nil {
 		t.Errorf("uz zadano ime protokola: %v", err)
 	}
 }
 
-// Ime protokola odbija oznaku samo kad je cijeli dio imena oznake, ne kad
-// se nađe bilo gdje u oznaci (Odluke (28. 11. 2026.)); prazno ime protokola
-// je čvor bez PostaviProtokol, uz zadano ime gocop
+// Ime protokola u oznaci, kao cijeli dio imena ili unutar njega, više ne
+// odbija prijavu (Odluke (30. 11. 2026.)); prazno ime protokola je čvor bez
+// PostaviProtokol, uz zadano ime gocop.
+//
+// Namjerno promijenjeno: N04, Odluke (30. 11. 2026.). Prije su oznake s
+// imenom protokola kao cijelim dijelom imena (karte/1, x-karte/1, x-1/1,
+// gocop-korak/1 …) padale s ErrOznakaSProtokolom; sad se sve prijave.
 func TestPrijaviKorakImeProtokolaKaoDio(t *testing.T) {
-	for _, k := range []struct {
-		protokol, oznaka string
-		greska           error
-	}{
-		{"karte", "probni-korak/1", nil},
-		{"karte", "kartesko-korak/1", nil},
-		{"karte", "karte/1", ErrOznakaSProtokolom},
-		{"karte", "x-karte/1", ErrOznakaSProtokolom},
-		{"karte", "karte-x/1", ErrOznakaSProtokolom},
-		{"karte", "x-karte-y/1", ErrOznakaSProtokolom},
-		{"1", "x/1", nil},
-		{"1", "x-1/1", ErrOznakaSProtokolom},
-		{"proba-n04", "proba-korak/1", nil},
-		{"proba-n04", "x-proba-n04/1", ErrOznakaSProtokolom},
-		{"gocop-sim", "gocop-korak/1", nil},
-		{"gocop", "gocop-korak/1", ErrOznakaSProtokolom},
-		{"", "gocop-korak/1", ErrOznakaSProtokolom},
-		{"", "probni-korak/1", nil},
+	for _, k := range []struct{ protokol, oznaka string }{
+		{"karte", "probni-korak/1"},
+		{"karte", "kartesko-korak/1"},
+		{"karte", "karte/1"},
+		{"karte", "x-karte/1"},
+		{"karte", "karte-x/1"},
+		{"karte", "x-karte-y/1"},
+		{"1", "x/1"},
+		{"1", "x-1/1"},
+		{"proba-n04", "proba-korak/1"},
+		{"proba-n04", "x-proba-n04/1"},
+		{"gocop-sim", "gocop-korak/1"},
+		{"gocop", "gocop-korak/1"},
+		{"", "gocop-korak/1"},
+		{"", "probni-korak/1"},
 	} {
 		s := bezPrijave(t, "cop-osijek")
 		if k.protokol != "" {
@@ -166,12 +155,11 @@ func TestPrijaviKorakImeProtokolaKaoDio(t *testing.T) {
 		}
 		p := probnaPrijava()
 		p.Oznaka = k.oznaka
-		err := s.PrijaviKorak(p)
-		if k.greska == nil && err != nil || k.greska != nil && !errors.Is(err, k.greska) {
-			t.Errorf("protokol %q, oznaka %s: %v, treba %v", k.protokol, k.oznaka, err, k.greska)
+		if err := s.PrijaviKorak(p); err != nil {
+			t.Errorf("protokol %q, oznaka %s: %v", k.protokol, k.oznaka, err)
 		}
-		if prijavljeno := s.korak.Load() != nil; prijavljeno != (k.greska == nil) {
-			t.Errorf("protokol %q, oznaka %s: prijavljeno %v", k.protokol, k.oznaka, prijavljeno)
+		if prijavljeno := s.korak.Load(); prijavljeno == nil || prijavljeno.Oznaka != k.oznaka {
+			t.Errorf("protokol %q, oznaka %s: prijavljeno %+v", k.protokol, k.oznaka, prijavljeno)
 		}
 	}
 }
