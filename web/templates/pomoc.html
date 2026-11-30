@@ -688,7 +688,8 @@
       mjerodavne letve gumb <em>Proglasi / prekini</em> otvara nacrt rješenja ili obavijesti o stupnju
       obrane; gumb vidi samo Centar obrane od poplava sektora, koji nacrt sastavlja (vidi
       <a href="#akti">Rješenja i obavijesti</a>). Stanje obrane dionice računa se iz
-      ovjerenih akata, a akt stupa na snagu kad u njemu piše. Sam program obranu ne proglašava.</p>
+      ovjerenih akata, a akt stupa na snagu kad u njemu piše. Sam program obranu ne proglašava.
+      Obrana zbog leda proglašava se istim aktom, s kvačicom <em>Obrana od leda</em>.</p>
     <p>Stadiji se <strong>slažu</strong>: pripremno stanje, redovna i izvanredna obrana i
       izvanredno stanje proglašavaju se prema gore, a ukidaju obrnutim redom. Kad se ukine
       redovna obrana, i dalje vrijedi pripremno stanje dok se i ono ne ukine. Veći stadij smije se
@@ -830,6 +831,9 @@
       bi toj visini na letvi odgovarao. Kote se prikazuju u novom visinskom sustavu, preračunate
       iz onoga u kojem je profil snimljen; razlika se računa iz kota nule same letve. Na sredini
       vode stoji zadnje očitanje s kotom vodne plohe.</p>
+    <p>Na stranici očitanja letve ispod crteža stoji <strong>dubina nad dnom</strong>. To je
+      razlika između razine vode po zadnjem očitanju i najniže točke snimljenog presjeka. Dno
+      korita i obale snimka pišu se u centimetrima na letvi, kao vodostaj.</p>
     <p>Isprekidane crte su stupnjevi obrane ucrtani na korito — po njima se vidi ono što se iz
       brojke ne vidi: koliko korita ostaje iznad izvanrednog stanja. Osjenčani pojas je raspon
       kroz koji je voda išla u prikazanom razdoblju.</p>
@@ -855,6 +859,13 @@
     <p>Razdvojeno je namjerno. Dok je sve stajalo na jednoj stranici, do pragova se dolazilo kroz
       sedam odjeljaka povijesti. Podaci su isti i skupljaju se istim putem, pa se dvije stranice ne
       mogu razići.</p>
+    <p>Vodostaj na Historijatu dolazi iz <strong>arhive</strong>, a ne iz Očitanja. Računalo s
+      ulogom <em>Preuzima vodostaje s izvora</em> svaki dan poslije ponoći samo uloži završene
+      dane u arhivu i odmah ih ugradi. Ostala
+      računala te dane dobivaju paketom arhive, najviše jednom tjedno, a odmah kad je promjena
+      velika (vidi <a href="#arhiva-unos">Unos i ulaganje kroz sučelje</a>). Zato zadnji vodostaj
+      na Historijatu kasni dan, a na nekim računalima do tjedan dana. Za stanje sada gledajte
+      <a href="#readings">Očitanja</a>.</p>
 
     <h3 id="letva-izvjesce">Izvoz u Excel</h3>
     <p>Gumb <strong>Excel</strong> sastavlja <code>.xlsx</code> s onim što stoji na
@@ -1266,6 +1277,14 @@
       Gumb se vidi kad ovo računalo drži izvorne datoteke arhive te letve, a stranica unosa tada
       već ima upisanu tu letvu. Ulaganje, pospremanje, izdanja i brisanje nizova bez datoteke radi
       samo globalni administrator, pa ih drugi na stranici ne vide.</p>
+    <p><strong>Svježi podaci ulaze sami.</strong> Računalo s ulogom <em>Preuzima vodostaje s
+      izvora</em> svaki dan poslije ponoći uloži završene dane: vodostaje, protoke i temperaturu
+      vode s letava. Računalo s ulogom <em>Izdaje prognozu</em> isto radi s kišom, snijegom i
+      temperaturom zraka oborinskih točaka. Letve odmah ugradi u svoju arhivu, a ostalima izda
+      paket letve najviše jednom tjedno. Paket ide odmah kad je promjena velika: dnevni srednjak
+      vodostaja promijeni se za više od 30 cm od dana do dana, voda za više od 10 cm prijeđe
+      najviši vodostaj zadnjih 30 dana ili na oborinskoj točki u danu padne 30 mm kiše ili više.
+      Stanje se vidi na kartici <em>Svježa arhiva</em> u Izvorima arhive.</p>
 
     <h3 id="arhiva-postupak">Gradnja iz izvornih datoteka</h3>
     <p>Arhiva se gradi iz izvornih datoteka u mapi <code>vodostaji/</code>, složenih po slivu i letvi.
@@ -2206,6 +2225,20 @@
       (npr. Batina za BP 16 i BP 34), iznad dionica se bira područje i vide se samo njegove
       dionice. Za drugo područje sastavlja se zaseban akt. Prekid se veže samo na akt o uspostavi
       istog područja.</p>
+    <p><strong>Obrana od leda.</strong> Kad se obrana proglašava zbog leda, u obrascu <em>Novi
+      akt</em> označite kvačicu <em>Obrana od leda</em>. Ima je pripremno stanje, redovna i
+      izvanredna obrana. Uz izvanredno stanje kvačice nema, jer Državni plan za njega nema
+      okidač za led. Akt tada glasi „… obrane od leda na r. …”, s istim člankom Državnog plana po
+      stupnju. Umjesto rečenice o vodostaju stoji „a vezano na pojavu leda na r. …” i pojava
+      koja daje stupanj: ploveći led na 25 % vodne površine za pripremno stanje (XXII.),
+      ledostaj za redovnu obranu (XXIII.) i ledeni čep u koritu za izvanrednu obranu (XXIV.).
+      Tu rečenicu u nacrtu smijete ispraviti. I završna rečenica govori o mjerama obrane od
+      leda. Na popisu akata uz letvu tada piše „obrana od leda”.</p>
+    <p>Akt o prekidu preuzima razlog akta koji stavlja izvan snage, bez obzira na kvačicu.
+      Razdoblje obrane iz akta o ledu ima osnovu „ledene pojave”, a ne prijeđen prag ili
+      prognozu. Primatelje koji akt dobivaju samo kod leda, na primjer lučku kapetaniju, upisuje
+      uprava sektora u špranci akata (gumb <em>Špranca</em> iznad popisa akata). Zadano ih nema.
+      Ondje se mijenjaju i pojava leda po stupnju i završna rečenica, za buduće nacrte.</p>
     <p>Akt se izdaje isključivo u <strong>Centru obrane od poplava</strong>. Nacrt sastavljaju samo
       voditelj centra, njegov zamjenik i dežurni operater u COP-u sektora akta, dok im dužnost
       vrijedi; samo njima se nude <em>Novi akt</em> i <em>Proglasi / prekini</em>. Nacrt ispravlja
@@ -2243,6 +2276,18 @@
       pojedinačno; za probu postoji radnja <em>Probno samo meni</em>. Šalje onaj tko akt smije
       ovjeriti i Centar obrane od poplava sektora akta (voditelj centra, njegov zamjenik i dežurni
       operater), dok im dužnost vrijedi.</p>
+    <p><strong>Zaglavlje akta</strong> ovisi o tome tko ga potpisuje. Akt koji potpisuje
+      rukovoditelj sektora ili zamjenik i akt područja koje pripada izravno sektoru (npr. BP 34)
+      imaju zaglavlje vodnogospodarskog odjela, a ispod blok Centra obrane od poplava sektora,
+      kao i dosad. Akt branjenog područja koji ovjeri rukovoditelj tog područja ili njegov
+      zamjenik ima zaglavlje vodnogospodarske ispostave, a ispod blok podcentra obrane od
+      poplava. Kad takav akt u zamjeni ovjeri netko drugi, npr. rukovoditelj sektora, dobiva
+      zaglavlje sektora. Nacrt pokazuje zaglavlje onoga tko bi ga trebao potpisati.</p>
+    <p>Naziv, telefon i adresu ispostave te adresu, telefon i e-poštu podcentra upisuje globalni
+      administrator u obrascu branjenog područja, pod <em>Administrativna organizacija</em>, u
+      dijelu <em>Ispostava i podcentar</em>. Bez adrese podcentra uzima se adresa ispostave. Što
+      nije upisano, na aktu se ne piše: bez adrese zaglavlje ima samo naziv ispostave i mjesto.
+      Područje bez upisanog naziva ispostave i dalje ima zaglavlje sektora.</p>
     <p>Poništen akt i akt čiji elektronički potpis ne vrijedi ne šalju se, ni probno. Na poništenom
       aktu umjesto slanja stoji popis adresa na koje je akt otišao prije poništenja. Ako akt treba
       ispraviti, izdaje se novi akt. Ako ne, primateljima treba javiti da je poništen običnom
