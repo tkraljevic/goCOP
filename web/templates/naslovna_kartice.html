@@ -137,7 +137,7 @@
   {{range .Motrenje}}<p>{{.}}</p>{{end}}
 </div>{{end}}
 <div class="snijeg-uvod">
-  <p class="kisa-lanac-natpis">Zbroj hladnih dana po postajama: tamniji dio trake je danas, svjetliji najviše u prognozi za 8 dana · vjerojatnost leda i ledostaja u tom stanju</p>
+  <p class="kisa-lanac-natpis">Zbroj hladnih dana po postajama: prvi dio trake je zbroj danas, a drugi koliko naraste u prognozi za 8 dana · vjerojatnost leda i ledostaja u tom stanju</p>
 </div>
 {{range .Skupine}}
 <p class="snijeg-rijeka">{{.Naziv}}</p>
@@ -147,7 +147,8 @@
     <div class="led-redak-tijelo">
       <span class="kisa-redak-glava"><span class="kisa-redak-ime">{{$r.Naziv}}</span>{{with $r.Stanje}}<span class="badge {{$r.Klasa}}">{{.}}</span>{{end}}</span>
       <span class="kisa-traka" role="img" aria-label="{{$r.Opis}}">{{range $r.Dijelovi}}<span class="kisa-traka-dio led-traka-dio{{if .Ocekivano}} ocekivano{{end}}" style="left: {{.Lijevo}}%; width: {{.Sirina}}%"></span>{{end}}{{range $r.Crtice}}<span class="kisa-traka-crtica {{.Klasa}}" style="left: {{.Lijevo}}%" title="{{.Naslov}}"></span>{{end}}</span>
-      <span class="snijeg-redak-dno"><span class="kisa-redak-palo">{{$r.Zbroj}}</span>{{with $r.Vjerojatnost}}<span class="kisa-redak-sporedno">{{.}}</span>{{end}}</span>
+      <span class="kisa-redak-palo">{{$r.Zbroj}}</span>
+      {{with $r.Vjerojatnost}}<span class="kisa-redak-sporedno">{{.}}</span>{{end}}
     </div>
   </li>
   {{end}}

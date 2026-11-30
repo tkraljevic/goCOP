@@ -5,6 +5,7 @@ import (
 	"log"
 	"math"
 	"strings"
+	"time"
 
 	"gocop/internal/led"
 )
@@ -94,7 +95,7 @@ func karticaLeda(stanja []led.Stanje) KarticaNaslovne {
 		}
 		if s.Uzbuna {
 			p.Uzbune = append(p.Uzbune, fmt.Sprintf("%s: prognoza do %s prelazi 100. Ledostaj je vjerojatan.",
-				s.Postaja.Naziv, s.DanNajvise.Format("2. 1.")))
+				s.Postaja.Naziv, datumLeda(s.DanNajvise)))
 		}
 	}
 	return KarticaNaslovne{ID: kLed, Naslov: "Led na rijekama", Tijelo: "led", Podaci: p}
@@ -118,7 +119,7 @@ func porukaMotrenja(s led.Stanje) string {
 	case s.DanMotrenja.Equal(s.Dan):
 		return fmt.Sprintf("%s: zbroj hladnih dana je %s. Počnite motrenje leda.", s.Postaja.Naziv, brojHRf(math.Round(s.FDD), 0))
 	default:
-		return fmt.Sprintf("%s: oko %s zbroj hladnih dana doći će do 20. Pripremite motrenje leda.", s.Postaja.Naziv, s.DanMotrenja.Format("2. 1."))
+		return fmt.Sprintf("%s: oko %s zbroj hladnih dana doći će do 20. Pripremite motrenje leda.", s.Postaja.Naziv, datumLeda(s.DanMotrenja))
 	}
 }
 
@@ -143,13 +144,17 @@ func redakLeda(s led.Stanje) RedakLeda {
 func zbrojLeda(s led.Stanje) string {
 	z := "zbroj " + brojHRf(math.Round(s.FDD), 0)
 	if s.Najvise > s.FDD+0.5 {
-		z += ", najviše " + brojHRf(math.Round(s.Najvise), 0) + " do " + s.DanNajvise.Format("2. 1.")
+		z += ", najviše " + brojHRf(math.Round(s.Najvise), 0) + " do " + datumLeda(s.DanNajvise)
 	}
 	return z
 }
 
-// postoLeda: „45 %”
-func postoLeda(v float64) string { return brojHRf(math.Round(v*100), 0) + " %" }
+// postoLeda: „45 %”, s nelomljivim razmakom, da se postotak u uskoj kartici
+// ne raspadne u dva retka
+func postoLeda(v float64) string { return brojHRf(math.Round(v*100), 0) + "\u00a0%" }
+
+// datumLeda: „22. 1.”, s nelomljivim razmakom iz istog razloga
+func datumLeda(t time.Time) string { return t.Format("2.\u00a01.") }
 
 // trakaLeda: traka do zbroja 100 (prag ledostaja), danas tamnije, a rast u
 // prognozi svjetlije; crtice su granice razreda.
