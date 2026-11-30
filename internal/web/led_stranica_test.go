@@ -184,3 +184,15 @@ func TestKarticaLedaPoveznice(t *testing.T) {
 		t.Errorf("poveznice %+v", p.Skupine[1].Retci)
 	}
 }
+
+func TestPostajaLedaUzbuna(t *testing.T) {
+	osi := stanjaLedaPrimjer()[4] // Osijek: 130, prognoza 140 do 21. 1.
+	p := postajaLeda(osi)
+	if !p.Uzbuna || len(p.Poruke) != 2 || p.Poruke[0] != "Prognoza do 21. 1. prelazi 100. Ledostaj je vjerojatan." ||
+		p.Poruke[1] != "Osijek: zbroj hladnih dana je 130. Počnite motrenje leda." {
+		t.Errorf("poruke %q", p.Poruke)
+	}
+	if !p.Razredi[4].Danas || p.Razredi[4].Raspon != "100 i više" {
+		t.Errorf("ključ %+v", p.Razredi[4])
+	}
+}
