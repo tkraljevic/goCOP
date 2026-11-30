@@ -151,8 +151,8 @@ var (
 //
 // Ime protokola u oznaci nije greška (Odluke (30. 11. 2026.)): na žici
 // ne smeta, jer ime protokola ulazi u potpise u obliku
-// <protokol>-<vrsta>-v1|, a oznaka tako ne može izgledati. Zato npr.
-// dijelovi karte idu razmjenom i uz ime protokola „karte” ili „e”.
+// <protokol>-<vrsta>-v1|, a oznaka tako ne može izgledati. Zato oznaka
+// koju prijavi aplikacija ide razmjenom uz svako ime protokola.
 func (s *Service) PrijaviKorak(p PrijavaKoraka) error {
 	if err := s.provjeriPrijavu(p); err != nil {
 		return err
@@ -163,7 +163,8 @@ func (s *Service) PrijaviKorak(p PrijavaKoraka) error {
 	return nil
 }
 
-// provjeriPrijavu odbije prijavu koja ne smije u razgovor
+// provjeriPrijavu odbije prijavu koja ne smije u razgovor. Ne gleda čvor;
+// metoda je radi testova (export_test.go).
 func (s *Service) provjeriPrijavu(p PrijavaKoraka) error {
 	ime, _, err := razmjena.ProvjeriOznaku(p.Oznaka)
 	switch {
@@ -207,12 +208,13 @@ func (s *Service) DopuniZnanje(f func(*razmjena.Znanje)) {
 }
 
 // prednost su oznake koje ovaj program objavljuje, bez web/1: oznake
-// biblioteke (razmjena.NaseMogucnosti) i oznaka prijavljenog koraka, bez
-// ponavljanja. U ogradi onoga što je druga strana javila one imaju
-// prednost (Znanje.OciscenoUz).
+// biblioteke (razmjena.NaseMogucnosti) i oznaka prijavljenog koraka, koja
+// nikad nije među njima (provjeriPrijavu odbije ime oznake biblioteke). U
+// ogradi onoga što je druga strana javila one imaju prednost
+// (Znanje.OciscenoUz).
 func (s *Service) prednost() []string {
 	out := razmjena.NaseMogucnosti()
-	if p := s.korak.Load(); p != nil && !slices.Contains(out, p.Oznaka) {
+	if p := s.korak.Load(); p != nil {
 		out = append(out, p.Oznaka)
 	}
 	return out

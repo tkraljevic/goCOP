@@ -19,10 +19,11 @@ package razmjena
 //     promijenjeno značenje smiju samo kad Dogovor kaže da obje strane imaju
 //     oznaku.
 //
-// Oznake biblioteke nikad ne sadrže ime protokola ni „gocop”. Oznaka koju
-// prijavljuje aplikacija (peers.PrijaviKorak, npr. dijelovi karte) smije
-// sadržavati ime protokola (Odluke (30. 11. 2026.)): ime protokola ulazi u
-// potpise u obliku <protokol>-<vrsta>-v1|, a oznaka tako ne može izgledati.
+// Oznake biblioteke nikad ne sadrže zadano ime protokola „gocop”. Ime
+// protokola iz postavke smije biti dio oznake, i biblioteke i one koju
+// prijavljuje aplikacija (peers.PrijaviKorak), jer na žici ne smeta
+// (Odluke (30. 11. 2026.)): ime protokola ulazi u potpise u obliku
+// <protokol>-<vrsta>-v1|, a oznaka tako ne može izgledati.
 // NaseMogucnosti su samo oznake biblioteke; oznake koje prijavi aplikacija
 // pozivatelj dodaje sam, pa čišćenje (OciscenoUz, NepoznateOznakeUz) uvijek
 // dobije popis kao argument.
