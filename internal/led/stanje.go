@@ -1,6 +1,9 @@
 package led
 
-import "time"
+import (
+	"math"
+	"time"
+)
 
 // DanaPrognoze je koliko dana prognoze ide u najveći zbroj („najviše u 8
 // dana”): Open-Meteo daje osam dana, a današnji je prvi od njih.
@@ -12,6 +15,11 @@ type TockaPuta struct {
 	FDD      float64
 	Temp     float64
 	Prognoza bool
+	// Otapanje je zbroj kad topli dani od danas nadalje led otapaju
+	// postupno (svaki stupanj iznad nule oduzima se od zbroja) umjesto da
+	// ga pravila vrate na nulu; do danas je jednak FDD-u. Siva crta na
+	// grafikonu.
+	Otapanje float64
 }
 
 // Stanje je procjena leda na postaji za danas.
@@ -66,7 +74,7 @@ func stanjePostaje(p Postavke, po Postaja, dani []Dan, danas time.Time) Stanje {
 	s.DanMotrenja, s.Motrenje = prviDoseg(dani, f, i, p.DanaMotrenja, p.PragMotrenja)
 	s.Uzbuna = s.Najvise >= p.PragUzbune
 	s.Hladno = hladnoUPrognozi(dani, i)
-	s.Put = put(dani, f)
+	s.Put = put(dani, f, i)
 	return s
 }
 
@@ -112,11 +120,17 @@ func hladnoUPrognozi(dani []Dan, i int) bool {
 	return false
 }
 
-// put su zbrojevi svih dana, za grafikon.
-func put(dani []Dan, f []float64) []TockaPuta {
+// put su zbrojevi svih dana, za grafikon; danas je dan i.
+func put(dani []Dan, f []float64, i int) []TockaPuta {
 	out := make([]TockaPuta, len(dani))
-	for i, d := range dani {
-		out[i] = TockaPuta{Datum: d.Datum, FDD: f[i], Temp: d.Temp, Prognoza: d.Prognoza}
+	o := 0.0
+	for j, d := range dani {
+		if j <= i {
+			o = f[j]
+		} else {
+			o = math.Max(0, o-d.Temp)
+		}
+		out[j] = TockaPuta{Datum: d.Datum, FDD: f[j], Temp: d.Temp, Prognoza: d.Prognoza, Otapanje: math.Round(o*10) / 10}
 	}
 	return out
 }

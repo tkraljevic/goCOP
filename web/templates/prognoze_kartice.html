@@ -1,7 +1,8 @@
-{{/* Kartice Prognoza: Vodostaji i Vrijeme (goCOP-m3, 13 · Prognoze). To su
+{{/* Kartice Prognoza: Vodostaji, Vrijeme i Led (goCOP-m3, 13 · Prognoze). To su
      poveznice, pa rade i bez skripte; odabrana nosi aria-current. Ulaz je
-     ime odabrane kartice: "vodostaji" ili "vrijeme". */}}
+     ime odabrane kartice: "vodostaji", "vrijeme" ili "led". */}}
 {{define "prognozeKartice"}}<nav class="prog-odjeli" aria-label="Prognoze">
   <a href="/prognoze" class="prog-odjel"{{if eq . "vodostaji"}} aria-current="page"{{end}}>Vodostaji</a>
   <a href="/prognoze/vrijeme" class="prog-odjel"{{if eq . "vrijeme"}} aria-current="page"{{end}}>Vrijeme</a>
+  <a href="/prognoze/led" class="prog-odjel"{{if eq . "led"}} aria-current="page"{{end}}>Led</a>
 </nav>{{end}}
