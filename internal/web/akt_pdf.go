@@ -14,20 +14,20 @@ import (
 // naslov, područje i dionice, dan i sat, završna rečenica; potpisnik desno;
 // "O tome obavijest" sitnim slovima u dva stupca, naziv i e-pošta; poveznice
 // na dnu. Nacrt nosi vidljivu oznaku; ovjeren nosi tko, kad i kod za provjeru.
-func PDFAkta(a *models.Akt, t models.OrgTerms, sek *models.Sector, area *models.Area) []byte {
-	return pdfAkta(a, t, sek, area, nacinProgram, models.OtisciAkta{})
+func PDFAkta(a *models.Akt, t models.OrgTerms, u UstrojAkta) []byte {
+	return pdfAkta(a, t, u, nacinProgram, models.OtisciAkta{})
 }
 
 // PDFAktaSaZigom je PDF ovjerenog akta sa skeniranim žigom centra i
 // skeniranim potpisom ovjeritelja uz blok elektroničke ovjere
-func PDFAktaSaZigom(a *models.Akt, t models.OrgTerms, sek *models.Sector, area *models.Area, o models.OtisciAkta) []byte {
-	return pdfAkta(a, t, sek, area, nacinProgram, o)
+func PDFAktaSaZigom(a *models.Akt, t models.OrgTerms, u UstrojAkta, o models.OtisciAkta) []byte {
+	return pdfAkta(a, t, u, nacinProgram, o)
 }
 
 // PDFAktaZaIspis je PDF nacrta za ispis, vlastoručni potpis i žig: crta za
 // potpis, mjesto pečata, bez oznake nacrta
-func PDFAktaZaIspis(a *models.Akt, t models.OrgTerms, sek *models.Sector, area *models.Area) []byte {
-	return pdfAkta(a, t, sek, area, nacinIspis, models.OtisciAkta{})
+func PDFAktaZaIspis(a *models.Akt, t models.OrgTerms, u UstrojAkta) []byte {
+	return pdfAkta(a, t, u, nacinIspis, models.OtisciAkta{})
 }
 
 // Načini PDF-a akta
@@ -36,7 +36,8 @@ const (
 	nacinIspis          // za ispis, vlastoručni potpis i žig
 )
 
-func pdfAkta(a *models.Akt, t models.OrgTerms, sek *models.Sector, area *models.Area, nacin int, otisci models.OtisciAkta) []byte {
+func pdfAkta(a *models.Akt, t models.OrgTerms, u UstrojAkta, nacin int, otisci models.OtisciAkta) []byte {
+	sek, area := u.Sektor, u.Podrucje
 	zaPotpis := nacin == nacinIspis // ispis bez oznake nacrta, s mjestom za potpis i žig
 	naslov := a.Naslov() + " " + a.Oznaka()
 	if zaPotpis {
@@ -55,7 +56,7 @@ func pdfAkta(a *models.Akt, t models.OrgTerms, sek *models.Sector, area *models.
 		d.TekstDesno(d.W-d.Desno, d.H-d.Dolje+30, 6.5, false, fmt.Sprintf("stranica %d od %d", stranica, ukupno))
 	}
 
-	crtajMemorandum(d, t, memorandumAkta(a, t, sek, area), true)
+	crtajMemorandum(d, t, memorandumAkta(a, t, u), true)
 
 	if !a.Ovjeren() && !zaPotpis {
 		d.Odlomak("NACRT — nije ovjeren", 10, true, pdfw.Desno)
@@ -247,6 +248,16 @@ func memorandumSektora(sek *models.Sector) memorandum {
 // crtajMemorandum crta znak organizacije s jedinicom lijevo, telefon
 // jedinice desno i ispod blok centra; e-pošta centra ide samo uz sEpostom
 func crtajMemorandum(d *pdfw.Doc, t models.OrgTerms, m memorandum, sEpostom bool) {
+	crtajJedinicu(d, t, m)
+	if m.centar != "" {
+		crtajCentar(d, m, sEpostom)
+	}
+	d.Y += 16
+}
+
+// crtajJedinicu crta znak i naziv organizacije, jedinicu s mjestom i
+// telefon jedinice desno; d.Y ostavlja ispod svega, na retku centra
+func crtajJedinicu(d *pdfw.Doc, t models.OrgTerms, m memorandum) {
 	top := d.Y
 	x := d.Lijevo
 	if t.HasLogo() && t.LogoMime == "image/png" {
@@ -273,23 +284,24 @@ func crtajMemorandum(d *pdfw.Doc, t models.OrgTerms, m memorandum, sEpostom bool
 		d.TekstDesno(d.W-d.Desno, top+40, 8, false, "Telefon: "+m.telefon)
 	}
 	d.Y = max(y, top+51) + 14
+}
 
-	if m.centar != "" {
-		d.Tekst(d.Lijevo, d.Y, 8.5, true, m.centar)
-		if m.adresa != "" {
-			d.Y += 10
-			d.Tekst(d.Lijevo, d.Y, 7.5, false, m.adresa)
-		}
-		if m.telCentra != "" {
-			d.Y += 9
-			d.Tekst(d.Lijevo, d.Y, 7.5, false, "Telefon:  "+m.telCentra)
-		}
-		if sEpostom && m.epostaCentra != "" {
-			d.Y += 9
-			d.Tekst(d.Lijevo, d.Y, 7.5, false, "e-mail:  "+m.epostaCentra)
-		}
+// crtajCentar crta blok centra ili podcentra: naziv, adresu, telefon i,
+// uz sEpostom, e-poštu
+func crtajCentar(d *pdfw.Doc, m memorandum, sEpostom bool) {
+	d.Tekst(d.Lijevo, d.Y, 8.5, true, m.centar)
+	if m.adresa != "" {
+		d.Y += 10
+		d.Tekst(d.Lijevo, d.Y, 7.5, false, m.adresa)
 	}
-	d.Y += 16
+	if m.telCentra != "" {
+		d.Y += 9
+		d.Tekst(d.Lijevo, d.Y, 7.5, false, "Telefon:  "+m.telCentra)
+	}
+	if sEpostom && m.epostaCentra != "" {
+		d.Y += 9
+		d.Tekst(d.Lijevo, d.Y, 7.5, false, "e-mail:  "+m.epostaCentra)
+	}
 }
 
 // odjelIMjesto slaže naziv odjela u dva retka velikim slovima i mjesto s

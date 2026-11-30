@@ -261,11 +261,11 @@ func (h *AktiHandler) HandlePosalji(w http.ResponseWriter, r *http.Request) {
 		redirectWith(w, r, natrag, "error", "Neispravan obrazac")
 		return
 	}
-	sek, area := h.sektorIPodrucje(a)
-	por := porukaAkta(a, sek, u)
+	ust := h.ustrojAkta(a)
+	por := porukaAkta(a, ust.Sektor, u)
 	// privitak je izvornik; crtež bez skena potpisa šalje se samo kad akt
 	// izvornika nema, a izvornik koji nije ovdje servis crtežom ne zamjenjuje
-	por.PDF = PDFAktaSaZigom(a, models.Terms(), sek, area, s.OtisciIspisa(r.Context(), a))
+	por.PDF = PDFAktaSaZigom(a, models.Terms(), ust, s.OtisciIspisa(r.Context(), a))
 	dodatne := posta.Adrese(r.FormValue("dodatne"))
 	if r.FormValue("dodatne") != "" && len(dodatne) == 0 {
 		redirectWith(w, r, natrag+"#slanje", "error", "Dodatne adrese nisu ispravne: "+r.FormValue("dodatne"))

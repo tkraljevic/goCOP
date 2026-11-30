@@ -67,7 +67,7 @@ func TestZaglavljeAktaPoPotpisniku(t *testing.T) {
 		{"akt bez potpisnika", &models.Akt{AreaID: 16}, ispostavaZaglavlja},
 		{"bez akta", nil, ispostavaZaglavlja},
 	} {
-		if m := memorandumAkta(s.a, terms, sektorZaglavlja, s.area); !reflect.DeepEqual(m, vgo) {
+		if m := memorandumAkta(s.a, terms, UstrojAkta{Sektor: sektorZaglavlja, Podrucje: s.area}); !reflect.DeepEqual(m, vgo) {
 			t.Errorf("%s: zaglavlje nije VGO kao prije: %+v", s.ime, m)
 		}
 	}
@@ -80,7 +80,7 @@ func TestZaglavljeAktaPoPotpisniku(t *testing.T) {
 		telefon: "031/111-111", centar: "Podcentar obrane od poplava Probnovo", adresa: "31999 Probnovo, Nasipska 7",
 		telCentra: "031/111-222", epostaCentra: "podcentar@primjer.test"}
 	for _, a := range []*models.Akt{aktZaZaglavlje(models.PhasePrep, 16), aktZaZaglavlje(models.PhaseRegular, 16), is} {
-		if m := memorandumAkta(a, terms, sektorZaglavlja, ispostavaZaglavlja); !reflect.DeepEqual(m, zeli) {
+		if m := memorandumAkta(a, terms, UstrojAkta{Sektor: sektorZaglavlja, Podrucje: ispostavaZaglavlja}); !reflect.DeepEqual(m, zeli) {
 			t.Errorf("%s: zaglavlje ispostave\n dobio %+v\n  želi %+v", a.Stupanj, m, zeli)
 		}
 	}
@@ -89,7 +89,7 @@ func TestZaglavljeAktaPoPotpisniku(t *testing.T) {
 	samoNaziv := models.Area{ID: 16, SectorID: "P", VgiName: "VGI Primjerica, Probnovo", Subcenter: "Podcentar Probnovo"}
 	zeli = memorandum{jedinica: []string{"VODNOGOSPODARSKA ISPOSTAVA", "ZA MALI SLIV „PRIMJERICA”"}, mjesto: "Probnovo",
 		centar: "Podcentar obrane od poplava Probnovo"}
-	if m := memorandumAkta(aktZaZaglavlje(models.PhasePrep, 16), terms, sektorZaglavlja, &samoNaziv); !reflect.DeepEqual(m, zeli) {
+	if m := memorandumAkta(aktZaZaglavlje(models.PhasePrep, 16), terms, UstrojAkta{Sektor: sektorZaglavlja, Podrucje: &samoNaziv}); !reflect.DeepEqual(m, zeli) {
 		t.Errorf("bez adrese\n dobio %+v\n  želi %+v", m, zeli)
 	}
 }
@@ -161,20 +161,55 @@ func TestPDFAktaNosiZaglavljePotpisnika(t *testing.T) {
 
 	akt := func(stupanj models.DefensePhase, podrucje int) []byte {
 		a := aktZaZaglavlje(stupanj, podrucje)
-		sek, area := h.sektorIPodrucje(a)
-		if area == nil || sek == nil {
+		u := h.ustrojAkta(a)
+		if u.Podrucje == nil || u.Sektor == nil {
 			t.Fatalf("BP %d: nema sektora ili područja", podrucje)
 		}
-		if podrucje == 34 && !area.DirectToSector {
+		if podrucje == 34 && !u.Podrucje.DirectToSector {
 			t.Fatal("rukovatelj ne čita oznaku „izravno sektoru”")
 		}
-		return PDFAkta(a, models.DefaultTerms(), sek, area)
+		return PDFAkta(a, models.DefaultTerms(), u)
 	}
 	sektorPotpisuje := akt(models.PhaseEmergency, 16)
 	bp34 := akt(models.PhaseRegular, 34)
 	bp16 := akt(models.PhasePrep, 16)
 	bp17 := akt(models.PhasePrep, 17)
-	ispis := PDFAktaZaIspis(aktZaZaglavlje(models.PhaseRegular, 16), models.DefaultTerms(), sektorZaglavlja, ispostavaZaglavlja)
+	ispis := PDFAktaZaIspis(aktZaZaglavlje(models.PhaseRegular, 16), models.DefaultTerms(), UstrojAkta{Sektor: sektorZaglavlja, Podrucje: ispostavaZaglavlja})
+
+	// isti akt BP-a ovjeren: rukovoditelj sektora u zamjeni daje zaglavlje
+	// sektora, zamjenik rukovoditelja BP-a i nositelj funkcije ispostavu
+	sektor, podrucje := "P", 16
+	ovjeritelj := func(korisnik string, d *models.Duty) *models.User {
+		t.Helper()
+		u := &models.User{Username: korisnik, PasswordHash: "x", FullName: "Probni " + korisnik, OrgType: models.OrgHrvatskeVode, IsActive: true}
+		if err := userRepo.CreateUser(u, d); err != nil {
+			t.Fatal(err)
+		}
+		return u
+	}
+	ovjereno := func(u *models.User, uz bool) (*models.Akt, UstrojAkta) {
+		t.Helper()
+		a := aktZaZaglavlje(models.PhasePrep, 16)
+		kad := time.Now().Add(time.Hour)
+		a.Status, a.OvjerioID, a.Ovjerio, a.OvjerenoAt, a.UZamjeni, a.OvjeraKod = models.AktOvjeren, u.ID.String(), u.FullName, &kad, uz, "PROBA1"
+		ust := h.ustrojAkta(a)
+		if uz && (ust.Ovjeritelj == nil || ust.Ovjeritelj.ID != u.ID) {
+			t.Fatalf("rukovatelj nije pročitao ovjeritelja %s", u.Username)
+		}
+		return a, ust
+	}
+	sektorUZ, ustSektor := ovjereno(ovjeritelj("rsektora", &models.Duty{Title: "Rukovoditelj Sektora P", Role: models.RoleSectorLeader,
+		ScopeType: models.ScopeSector, SectorID: &sektor, IsPrimary: true}), true)
+	zamjenikUZ, ustZamjenik := ovjereno(ovjeritelj("zbp16", &models.Duty{Title: "Zamjenik rukovoditelja BP 16", Role: models.RoleAreaDeputy,
+		ScopeType: models.ScopeArea, SectorID: &sektor, AreaID: &podrucje, IsPrimary: true}), true)
+	nositelj, ustNositelj := ovjereno(ovjeritelj("rbp16", &models.Duty{Title: "Rukovoditelj BP 16", Role: models.RoleAreaLeader,
+		ScopeType: models.ScopeArea, SectorID: &sektor, AreaID: &podrucje, IsPrimary: true}), false)
+	if ustNositelj.Ovjeritelj != nil {
+		t.Error("ovjeritelj se čita i kad akt nije ovjeren u zamjeni")
+	}
+	ovjerenSektor := PDFAktaSaZigom(sektorUZ, models.DefaultTerms(), ustSektor, models.OtisciAkta{})
+	ovjerenZamjenik := PDFAktaSaZigom(zamjenikUZ, models.DefaultTerms(), ustZamjenik, models.OtisciAkta{})
+	ovjerenNositelj := PDFAktaSaZigom(nositelj, models.DefaultTerms(), ustNositelj, models.OtisciAkta{})
 
 	if _, err := exec.LookPath("pdftotext"); err != nil {
 		t.Skip("pdftotext nije dostupan; tekst PDF-a se ne provjerava")
@@ -202,6 +237,9 @@ func TestPDFAktaNosiZaglavljePotpisnika(t *testing.T) {
 		"e-mail: podcentar@primjer.test", "Rukovoditelj obrane od poplava za branjeno područje 16"}
 	provjeri("BP s ispostavom", bp16, ispostava, []string{"VODNOGOSPODARSKI ODJEL", "Centar obrane od poplava Sektora P"})
 	provjeri("ispis za potpis", ispis, ispostava, []string{"VODNOGOSPODARSKI ODJEL", "Centar obrane od poplava Sektora P"})
+	provjeri("rukovoditelj sektora u.z.", ovjerenSektor, append(vgo, "u.z. Probni rsektora"), []string{"ISPOSTAVA", "Podcentar"})
+	provjeri("zamjenik rukovoditelja BP-a u.z.", ovjerenZamjenik, append(ispostava, "u.z. Probni zbp16"), []string{"VODNOGOSPODARSKI ODJEL", "Centar obrane od poplava Sektora P"})
+	provjeri("rukovoditelj BP-a", ovjerenNositelj, ispostava, []string{"VODNOGOSPODARSKI ODJEL", "Centar obrane od poplava Sektora P", "u.z."})
 	provjeri("BP bez adrese", bp17, []string{"VODNOGOSPODARSKA ISPOSTAVA", "ZA MALI SLIV „PROBNA” Primjerovo", "Podcentar obrane od poplava Primjerovo"},
 		[]string{"VODNOGOSPODARSKI ODJEL", "Telefon:", "e-mail:"})
 }

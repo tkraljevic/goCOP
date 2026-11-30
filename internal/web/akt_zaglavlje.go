@@ -5,20 +5,32 @@ import (
 	"strings"
 
 	"gocop/internal/models"
+	"gocop/internal/service"
 )
 
+// UstrojAkta su sektor i branjeno područje akta te onaj tko ga je ovjerio,
+// za zaglavlje i tekst PDF-a; Ovjeritelj treba samo za akt područja
+// ovjeren u zamjeni
+type UstrojAkta struct {
+	Sektor     *models.Sector
+	Podrucje   *models.Area
+	Ovjeritelj *models.User
+}
+
 // memorandumAkta bira zaglavlje akta po potpisniku (Odluke (30. 11. 2026.)):
-// akt koji donosi rukovoditelj branjenog područja s vlastitom ispostavom nosi
-// ispostavu i podcentar tog područja. Akt koji donosi rukovoditelj sektora,
-// akt područja izravno sektoru i akt područja bez upisane ispostave nose
-// odjel i centar sektora, kao prije. Nacrt se ravna po predviđenom
-// potpisniku, ovjeren akt po onome s ovjere.
-func memorandumAkta(a *models.Akt, t models.OrgTerms, sek *models.Sector, area *models.Area) memorandum {
-	if a != nil && a.PotpisujePodrucje() && area != nil && area.ID == a.AreaID &&
+// akt koji potpisuje rukovoditelj branjenog područja ili njegov zamjenik, a
+// područje ima vlastitu ispostavu, nosi ispostavu i podcentar tog područja.
+// Akt koji potpisuje rukovoditelj sektora, i kad ovjerava u zamjeni za
+// rukovoditelja područja, akt područja izravno sektoru i akt područja bez
+// upisane ispostave nose odjel i centar sektora, kao prije. Nacrt se ravna
+// po predviđenom potpisniku, ovjeren akt po onome tko ga je ovjerio.
+func memorandumAkta(a *models.Akt, t models.OrgTerms, u UstrojAkta) memorandum {
+	area := u.Podrucje
+	if service.PotpisaoRukovoditeljPodrucja(a, u.Ovjeritelj) && area != nil && area.ID == a.AreaID &&
 		!area.DirectToSector && strings.TrimSpace(area.VgiName) != "" {
 		return memorandumIspostave(t, area)
 	}
-	return memorandumSektora(sek)
+	return memorandumSektora(u.Sektor)
 }
 
 // memorandumIspostave je zaglavlje ispostave i podcentra: "VGI Primjer,
