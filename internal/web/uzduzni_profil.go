@@ -104,6 +104,9 @@ type UzduzniProfil struct {
 	Odabrano                int         // doseg odabranog termina: ta crta se vidi, ostale su skrivene
 	NulaKratko              string      // razdoblje nule: „zadnjih 30 dana” ili „od 20. 9.”
 	Izostavljeno            []string    // letve koje nisu na crtežu i zašto: „Siga — mjerni uređaj stoji …”
+	// Letve su letve na crtežu nizvodno, s točkama ušća, kakve ih crtež
+	// čita; alati pomoćnika iz njih daju brojke profila
+	Letve []LetvaProfila
 }
 
 // NulaNaziv je natpis crte nule: „voda zadnjih 30 dana”.
@@ -296,7 +299,7 @@ func crtajUzduzni(ime string, letve []LetvaProfila, usca []UsceUlaz, brane ...Br
 	korisne = akumulacijeMeduLetvama(korisne)
 
 	p := &UzduzniProfil{Ime: ime, Oznaka: oznakaImena(ime), Width: 1600, Height: 560,
-		Lijevo: 86, Desno: 96, Vrh: 64, Dno: 76}
+		Lijevo: 86, Desno: 96, Vrh: 64, Dno: 76, Letve: korisne}
 	r, uSlici, dugiUSlici, svUSlici := visinaCrteza(korisne, p)
 	najOd, najDo := r.najOd, r.najDo
 	rub := (najDo - najOd) / 10

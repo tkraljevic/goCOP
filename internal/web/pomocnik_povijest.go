@@ -1,0 +1,241 @@
+package web
+
+// Povijest letve i uzdužni profil za alate pomoćnika (plan „Pomoćnik i
+// MCP”, PR 6): isti put kojim ih pokazuju kartica i historijat letve
+// (krajnostiLetve, visiVrhIzSazetka, valovi obrane) i stranica Prognoze
+// (profiliIzdanja). Novo je samo „kad je zadnji put bilo ovoliko”: zadnji
+// dan najboljeg spojenog niza (kao valovi) na razini.
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"math"
+	"strings"
+	"time"
+
+	"gocop/internal/models"
+	"gocop/internal/pomocnik"
+	"gocop/internal/repository"
+)
+
+// PovijestPomocnika je izvor alata get_history (pomocnik.Povijest) nad
+// stranicama letve ovog poslužitelja. Arhivu čita u trenutku poziva, pa se
+// smije dati pomoćniku prije nego što je čvor otvori.
+type PovijestPomocnika struct{ s *Server }
+
+// PovijestPomocnika je izvor povijesti letve ovog poslužitelja
+func (s *Server) PovijestPomocnika() PovijestPomocnika { return PovijestPomocnika{s: s} }
+
+// errBezStranicaLetve: poslužitelj još nema ruta stranica letve
+var errBezStranicaLetve = errors.New("stranice letve na ovom računalu nisu pokrenute")
+
+// Povijest je povijest letve kako je pokazuju kartica i historijat letve
+func (p PovijestPomocnika) Povijest(ctx context.Context, st models.Station, u pomocnik.UpitPovijesti) (pomocnik.PovijestLetve, error) {
+	h := p.s.stationsH
+	if h == nil {
+		return pomocnik.PovijestLetve{}, errBezStranicaLetve
+	}
+	a := h.arh()
+	var sazetak []models.SazetakVelicine
+	if a != nil && st.Code != "" {
+		sazetak, _ = a.SazetakZapamcen(ctx, st.Code) // bez arhive povijest je samo iz registra i očitanja, kao na kartici
+	}
+	out := pomocnik.PovijestLetve{Krajnosti: h.krajnostiLetve(ctx, st, sazetak), VisiVrh: visiVrhIzSazetka(sazetak),
+		Sada: zadnjeLetve(ctx, h, a, st)}
+	for _, s := range sazetak {
+		if s.Velicina == "vodostaj" {
+			out.ImaArhive, out.Niz = true, &pomocnik.NizArhive{Od: s.Od, Do: s.Do, Zapisa: s.Zapisa, Srednjak: s.Srednjak}
+		}
+	}
+	out.Razina = u.Razina
+	if out.Razina == nil && out.Sada != nil {
+		out.Razina = &out.Sada.Cm
+	}
+	if !out.ImaArhive {
+		return out, nil
+	}
+	if out.Razina != nil {
+		tocke, err := a.SpojNajbolji(ctx, st.Code, "vodostaj")
+		if err != nil {
+			return out, fmt.Errorf("niz letve %s u arhivi: %w", st.Name, err)
+		}
+		out.ZadnjiPut = zadnjiPutovi(daniNiza(tocke, u.Do), *out.Razina, u.Smjer)
+	}
+	if pragovi := st.PragoviObrane(); len(pragovi) > 0 {
+		out.Valovi, out.NizValova = h.valovi.Valovi(ctx, a, st.Code, pragovi)
+		out.ZbrojValova = models.ZbrojValova(out.Valovi, pragovi)
+	}
+	return out, nil
+}
+
+// zadnjeLetve je zadnji vodostaj letve: zadnje očitanje ili zadnja vrijednost
+// arhive (kao na historijatu), što je novije
+func zadnjeLetve(ctx context.Context, h *StationsHandler, a *repository.ArhivaRepository, st models.Station) *pomocnik.VrijednostLetve {
+	var out *pomocnik.VrijednostLetve
+	if a != nil && st.Code != "" {
+		for _, korak := range []string{"satni", "dnevni"} {
+			if v, err := a.SpojZadnje(ctx, st.Code, "vodostaj", korak); err == nil && v != nil {
+				out = &pomocnik.VrijednostLetve{Cm: v.Vrijednost, Kad: v.Kad, Izvor: "arhiva (" + v.Izvor + ")"}
+				break
+			}
+		}
+	}
+	if h.readingService == nil {
+		return out
+	}
+	ocitanja, err := h.readingService.List(ctx, repository.ReadingFilter{StationID: st.ID.String(), Limit: 20})
+	if err != nil {
+		return out
+	}
+	for _, rd := range ocitanja {
+		if rd.LevelCm == nil {
+			continue
+		}
+		if out == nil || rd.MeasuredAt.After(out.Kad) {
+			return &pomocnik.VrijednostLetve{Cm: float64(*rd.LevelCm), Kad: rd.MeasuredAt, Izvor: "očitanja"}
+		}
+		break
+	}
+	return out
+}
+
+// danNiza je najviši i najniži vodostaj jednog našeg dana
+type danNiza struct {
+	dan      time.Time // ponoć u našem vremenu
+	min, max float64
+}
+
+// daniNiza sažima niz (uzlazno po vremenu) po danima našeg vremena, do
+// kraja dana do (nula: cijeli niz)
+func daniNiza(tocke []models.HidroTocka, do time.Time) []danNiza {
+	var out []danNiza
+	for _, t := range tocke {
+		if !do.IsZero() && t.Kad.After(do) {
+			break
+		}
+		l := t.Kad.In(models.Zagreb)
+		dan := time.Date(l.Year(), l.Month(), l.Day(), 0, 0, 0, 0, models.Zagreb)
+		if n := len(out); n > 0 && out[n-1].dan.Equal(dan) {
+			out[n-1].min, out[n-1].max = math.Min(out[n-1].min, t.Vrijednost), math.Max(out[n-1].max, t.Vrijednost)
+			continue
+		}
+		out = append(out, danNiza{dan: dan, min: t.Vrijednost, max: t.Vrijednost})
+	}
+	return out
+}
+
+// zadnjiPutovi su zadnji put na razini u traženom smjeru, ili u oba
+func zadnjiPutovi(dani []danNiza, razina float64, smjer string) []pomocnik.ZadnjiPut {
+	var out []pomocnik.ZadnjiPut
+	if smjer != pomocnik.SmjerIspod {
+		out = append(out, zadnjiPut(dani, razina, false))
+	}
+	if smjer != pomocnik.SmjerIznad {
+		out = append(out, zadnjiPut(dani, razina, true))
+	}
+	return out
+}
+
+// zadnjiPut: kad je zadnji dan niza na razini (iznad ili ispod nje), od
+// kada neprekidno i koji je dan na razini bio prije toga; inače zadnji dan
+// na razini. Dan bez podataka prekida niz dana.
+func zadnjiPut(dani []danNiza, razina float64, ispod bool) pomocnik.ZadnjiPut {
+	na := func(d danNiza) bool { return d.max >= razina }
+	vrijednost := func(d danNiza) float64 { return d.max }
+	if ispod {
+		na = func(d danNiza) bool { return d.min <= razina }
+		vrijednost = func(d danNiza) float64 { return d.min }
+	}
+	z := pomocnik.ZadnjiPut{Ispod: ispod}
+	if len(dani) == 0 {
+		return z
+	}
+	i := len(dani) - 1
+	z.DoDana = dani[i].dan
+	if na(dani[i]) {
+		for i > 0 && na(dani[i-1]) && dani[i-1].dan.AddDate(0, 0, 1).Equal(dani[i].dan) {
+			i--
+		}
+		z.SadaJest, z.Od = true, dani[i].dan
+		i--
+	}
+	for ; i >= 0; i-- {
+		if na(dani[i]) {
+			z.Ima, z.Kad, z.Cm = true, dani[i].dan, vrijednost(dani[i])
+			break
+		}
+	}
+	return z
+}
+
+// errBezProfila: izdanje ne crta nijedan uzdužni profil
+var errBezProfila = errors.New("uzdužnog profila nema: treba barem dvije letve sa stacionažom, kotom nule, " +
+	"jutarnjim očitanjem i nizom u arhivi")
+
+// Profil je uzdužni profil vodotoka u izdanju kako ga crta stranica Prognoze
+func (p PrognozePomocnika) Profil(ctx context.Context, voda string, sat time.Time) (pomocnik.UzduzniProfil, error) {
+	c, izdano, err := p.citac(sat)
+	if err != nil {
+		return pomocnik.UzduzniProfil{}, err
+	}
+	izdano, letve, err := c.Pregled()
+	if err != nil || len(letve) == 0 {
+		return pomocnik.UzduzniProfil{}, cmpGreska(err, pomocnik.ErrBezIzdanja)
+	}
+	h := p.s.prognozeH
+	postaje := h.postaje(ctx)
+	n := h.nizoviIzdanja(ctx, c, izdano, letve, postaje)
+	sada := time.Now()
+	if !sat.IsZero() {
+		sada = izdano // kao ranije izdanje na stranici (sadZahtjeva)
+	}
+	pr, err := profilVodotoka(h.profiliIzdanja(ctx, postaje, letve, n.nizovi, izdano, sada, nil), voda)
+	if err != nil {
+		return pomocnik.UzduzniProfil{}, err
+	}
+	out := pomocnik.UzduzniProfil{Voda: pr.Ime, Izdanje: p.opisIzdanja(ctx, c, izdano, sat), Jutro: pr.JutroOpis,
+		Nula: pr.NulaKratko, Pad: pr.Pad, Izostavljeno: pr.Izostavljeno}
+	for _, t := range terminiProfila(n.naslovi, n.ciljevi, izdano.Unix()/3600) {
+		out.Termini = append(out.Termini, pomocnik.TerminProfila{Oznaka: t.Oznaka, Naslov: t.Naslov, Opis: t.Opis,
+			Doseg: t.Doseg, Kad: izdano.Add(time.Duration(t.Doseg) * time.Hour)})
+	}
+	for _, l := range pr.Letve {
+		if !l.Usce {
+			out.Letve = append(out.Letve, letvaUzduznog(l))
+		}
+	}
+	return out, nil
+}
+
+// profilVodotoka je profil vodotoka po imenu, bez obzira na velika slova i
+// kvačice; kad ga nema, greška kaže za koje vodotoke profil ima
+func profilVodotoka(profili []*UzduzniProfil, voda string) (*UzduzniProfil, error) {
+	if len(profili) == 0 {
+		return nil, errBezProfila
+	}
+	var imena []string
+	for _, p := range profili {
+		if p.Oznaka == oznakaImena(strings.TrimSpace(voda)) {
+			return p, nil
+		}
+		imena = append(imena, p.Ime)
+	}
+	return nil, fmt.Errorf("%w %q; profil ima za: %s", pomocnik.ErrNemaProfila, voda, strings.Join(imena, ", "))
+}
+
+// letvaUzduznog je letva profila: jutro, nula, uobičajena voda i vrijednost
+// u svakom terminu (0 je zadnje mjerenje)
+func letvaUzduznog(l LetvaProfila) pomocnik.LetvaUzduznog {
+	out := pomocnik.LetvaUzduznog{Sifra: l.Letva, Ime: l.Naziv, Rkm: l.Rkm, Akumulacija: l.Akumulacija, JutroCm: l.JutroCm,
+		NulaCm: l.UobicajenoCm, DugiMedijanCm: l.DugiMedijanCm, SrednjakCm: l.SrednjakCm, Razina: l.Razina,
+		Termini: map[int]pomocnik.VrijednostTermina{}}
+	for d, v := range l.Cm {
+		g, ima := l.Granice[d]
+		if !ima {
+			g = [2]float64{v, v}
+		}
+		out.Termini[d] = pomocnik.VrijednostTermina{Cm: v, Dolje: g[0], Gore: g[1]}
+	}
+	return out
+}

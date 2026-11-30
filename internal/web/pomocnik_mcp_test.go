@@ -77,8 +77,11 @@ func novaOkolinaMCP(t *testing.T) *okolinaMCP {
 	// bazu prognoza test daje poslije: alati prognoze čitaju je tek pri pozivu
 	o.server = &Server{authService: auth, moduleService: moduli, mux: http.NewServeMux()}
 	prognoze := pomocnik.AlatiPrognoze(pomocnik.IzvoriPrognoze{Letve: letve, Prognoze: o.server.PrognozePomocnika()})
+	o.server.stationsH = NewStationsHandler(letve, nil) // povijest letve bez arhive
+	povijest := pomocnik.AlatiPovijesti(pomocnik.IzvoriPovijesti{Letve: letve, Povijest: o.server.PovijestPomocnika(),
+		Profili: o.server.PrognozePomocnika()})
 	alati := slices.Concat(pomocnik.OsnovniAlati(pomocnik.Izvori{Ustroj: ustroj, Moduli: moduli, Znanje: znanje}), ocitanja,
-		prognoze, pomocnik.AlatiRegistara(o.izvoriRegistara(rec, dionice, ustroj, moduli)))
+		prognoze, pomocnik.AlatiRegistara(o.izvoriRegistara(rec, dionice, ustroj, moduli)), povijest)
 	alati = append(alati,
 		pomocnik.Alat{Ime: "get_node_status", Opis: "stanje čvora", Modul: models.ModuleAdmin, SamoCita: true,
 			Ulaz: json.RawMessage(`{"type":"object"}`),
@@ -545,5 +548,84 @@ func TestMCPAlatiPrognoze(t *testing.T) {
 	}
 	if r, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "get_forecast", Arguments: map[string]any{"station": "p-donja"}}); err == nil && !r.IsError {
 		t.Errorf("preglednik bez Očitanja pozvao get_forecast: %+v", r)
+	}
+}
+
+// Povijest, uzdužni profil i Pomoć preko MCP-a: vodočuvar s modulom
+// Očitanja vidi i zove get_history (izmišljena letva bez arhive) i
+// get_longitudinal_profile, a read_help vidi svatko; preglednik kojem je
+// administrator sakrio Očitanja ne vidi povijest i profil i ne može ih
+// pozvati, ali Pomoć čita
+func TestMCPAlatiPovijesti(t *testing.T) {
+	o := novaOkolinaMCP(t)
+	ctx := context.Background()
+	if err := o.postaje.CreateStation(ctx, &models.Station{ID: uuid.New(), Code: "p-ravnica", Name: "Ravnica", Watercourse: "Ravna"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := o.moduli.SetRoleRule(ctx, &models.UserPermissions{IsGlobalAdmin: true}, models.RoleViewer, []string{models.ModuleField}); err != nil {
+		t.Fatal(err)
+	}
+	povijest := []string{"get_history", "get_longitudinal_profile"}
+
+	_, kljuc := o.osoba(t, "iivic", false, vodocuvarP())
+	cs, err := o.spoji(kljuc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if imena := imenaAlata(t, cs); !slices.Contains(imena, "read_help") ||
+		slices.ContainsFunc(povijest, func(a string) bool { return !slices.Contains(imena, a) }) {
+		t.Errorf("vodočuvar ne vidi povijest, profil i Pomoć: %v", imena)
+	}
+	r, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "get_history", Arguments: map[string]any{"station": "p-ravnica"}})
+	if err != nil || r.IsError {
+		t.Fatalf("get_history: %+v, %v", r, err)
+	}
+	var pov pomocnik.OdgovorPovijesti
+	if err := json.Unmarshal([]byte(r.Content[0].(*mcp.TextContent).Text), &pov); err != nil || pov.Station.Code != "p-ravnica" ||
+		pov.HasArchive || pov.Note == "" {
+		t.Errorf("get_history: %+v, %v", pov, err)
+	}
+	// baze prognoza nema: profil javlja grešku, a ne ruši poziv
+	if r, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "get_longitudinal_profile",
+		Arguments: map[string]any{"watercourse": "Ravna"}}); err != nil || !r.IsError {
+		t.Errorf("profil bez baze prognoza: %+v, %v", r, err)
+	}
+	cs.Close()
+
+	p := "P"
+	_, kljucPreglednika := o.osoba(t, "ppreglednik", false, &models.Duty{Title: "Preglednik", Role: models.RoleViewer,
+		ScopeType: models.ScopeSector, SectorID: &p, IsActive: true, IsPrimary: true})
+	cs, err = o.spoji(kljucPreglednika)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cs.Close()
+	imena := imenaAlata(t, cs)
+	if !slices.Contains(imena, "read_help") || slices.ContainsFunc(povijest, func(a string) bool { return slices.Contains(imena, a) }) {
+		t.Errorf("preglednik bez Očitanja vidi %v", imena)
+	}
+	var prije int
+	if err := o.baza.QueryRow(`SELECT COUNT(*) FROM pomocnik_pozivi WHERE ishod = ?`, pomocnik.IshodOdbijen).Scan(&prije); err != nil {
+		t.Fatal(err)
+	}
+	for a, ulaz := range map[string]map[string]any{"get_history": {"station": "p-ravnica"},
+		"get_longitudinal_profile": {"watercourse": "Ravna"}} {
+		if r, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: a, Arguments: ulaz}); err == nil && !r.IsError {
+			t.Errorf("preglednik bez Očitanja pozvao %s: %+v", a, r)
+		}
+	}
+	var poslije int
+	if err := o.baza.QueryRow(`SELECT COUNT(*) FROM pomocnik_pozivi WHERE ishod = ?`, pomocnik.IshodOdbijen).Scan(&poslije); err != nil ||
+		poslije != prije+2 {
+		t.Errorf("odbijeni pozivi u zapisu: %d → %d, %v", prije, poslije, err)
+	}
+	r, err = cs.CallTool(ctx, &mcp.CallToolParams{Name: "read_help", Arguments: map[string]any{"anchor": "/pomoc#kljucevi"}})
+	if err != nil || r.IsError {
+		t.Fatalf("read_help: %+v, %v", r, err)
+	}
+	var pomoc pomocnik.OdgovorPomoci
+	if err := json.Unmarshal([]byte(r.Content[0].(*mcp.TextContent).Text), &pomoc); err != nil || pomoc.Chapter != "profil" ||
+		!strings.Contains(pomoc.Text, "Ključ se izrađuje u Profilu.") {
+		t.Errorf("read_help: %+v, %v", pomoc, err)
 	}
 }
