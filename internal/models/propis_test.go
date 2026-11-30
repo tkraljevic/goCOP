@@ -91,3 +91,17 @@ func TestPropisUJSONuImaImenaIzPlana(t *testing.T) {
 		t.Errorf("zapis se ne čita natrag: %+v", natrag)
 	}
 }
+
+// Izvedba stanja (30. 11. 2026.): potvrda članka ima stalni identitet iz
+// izmjene i oznake dijela, pa je ponovna potvrda isti zapis, a polja veza
+// zovu se kao stupci roditelja.
+func TestPotvrdaClankaIdentitetIImena(t *testing.T) {
+	iz := "nn-2026-12-201-izmjena-nn-2026-47-808"
+	if got := IDPotvrde(iz, "clanak-3a"); got != iz+"-potvrda-clanak-3a" {
+		t.Errorf("IDPotvrde: %q", got)
+	}
+	b, err := json.Marshal(PotvrdaClanka{PropisID: "p", IzmjenaID: iz})
+	if err != nil || !strings.Contains(string(b), `"propis_id":"p"`) || !strings.Contains(string(b), `"izmjena_id":"`+iz+`"`) {
+		t.Errorf("JSON potvrde: %s %v", b, err)
+	}
+}

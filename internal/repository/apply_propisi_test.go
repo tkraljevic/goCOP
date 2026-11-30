@@ -6,7 +6,7 @@ import (
 	"gocop/internal/ledger"
 )
 
-// Primjena propisa i izmjene s drugog računala javlja grešku kad sadržaj
+// Primjena propisa, izmjene i potvrde članka s drugog računala javlja grešku kad sadržaj
 // nije zapis (pokvaren JSON) i kad baza ne primi upis (zatvorena
 // transakcija), pa ApplyVersions verziju ostavlja među nedovršenima umjesto
 // da je tiho preskoči (Odluke (25. 11. 2026.)).
@@ -17,6 +17,7 @@ func TestPrimjenaPropisaJaviGresku(t *testing.T) {
 	}{
 		{EntityPropisi, primjenePropisa[EntityPropisi].upis},
 		{EntityPropisiIzmjene, primjenePropisa[EntityPropisiIzmjene].upis},
+		{EntityPropisiPotvrde, primjenePropisa[EntityPropisiPotvrde].upis},
 	} {
 		t.Run(s.entitet, func(t *testing.T) {
 			c := noviCvor(t, "server")

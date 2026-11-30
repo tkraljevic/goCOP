@@ -1047,6 +1047,26 @@ func slucajeviRazmjene() []slucajRazmjene {
 			},
 		},
 		{
+			entitet: EntityPropisiPotvrde, tablica: "propisi_potvrde", kljuc: "id",
+			napravi: func(t *testing.T, a *cvor) {
+				repo := NewPropisiRepository(a.db, a.rec)
+				iz := models.IzmjenaPropisa{ID: osnovaPropis + "-izmjena-nn-2001-3-3", PropisID: osnovaPropis}
+				nuzno(t, repo.SpremiIzmjenu(ctxRaz, &iz))
+				var p models.PotvrdaClanka
+				puni(&p)
+				p.IzmjenaID = iz.ID
+				nuzno(t, repo.SpremiPotvrdu(ctxRaz, &p))
+			},
+			uredi: func(t *testing.T, b *cvor, _ string, p []byte) {
+				x := teret[models.PotvrdaClanka](t, p)
+				x.Potvrdio += " (izmjena)"
+				nuzno(t, NewPropisiRepository(b.db, b.rec).SpremiPotvrdu(ctxRaz, x))
+			},
+			procitaj: func(_ *testing.T, n *cvor, id string, _ []byte) (any, error) {
+				return NewPropisiRepository(n.db, n.rec).Potvrda(ctxRaz, id)
+			},
+		},
+		{
 			entitet: EntitySprance, tablica: "akti_sprance", kljuc: "sektor",
 			napravi: func(t *testing.T, a *cvor) {
 				var sp models.Spranca

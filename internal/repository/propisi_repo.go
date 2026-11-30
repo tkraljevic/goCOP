@@ -206,7 +206,8 @@ func (r *PropisiRepository) Spremi(ctx context.Context, p *models.Propis) error 
 	})
 }
 
-// SpremiIzmjenu upisuje izmjenu propisa s verzijom u knjizi
+// SpremiIzmjenu upisuje izmjenu propisa s verzijom u knjizi. Uklonjena
+// izmjena se tako vraća, a s njom i potvrde koje su u knjizi žive.
 func (r *PropisiRepository) SpremiIzmjenu(ctx context.Context, iz *models.IzmjenaPropisa) error {
 	iz.Uklonjeno = nil
 	iz.Otisak = otisakDijelova(iz.Dijelovi)
@@ -218,14 +219,13 @@ func (r *PropisiRepository) SpremiIzmjenu(ctx context.Context, iz *models.Izmjen
 		if err := upisiIzmjenuPropisa(ctx, tx, iz); err != nil {
 			return err
 		}
-		_, err := r.rec.Record(ctx, tx, EntityPropisiIzmjene, iz.ID, iz)
-		return err
+		return zabiljeziSDjecom(ctx, tx, r.rec, EntityPropisiIzmjene, iz.ID, iz)
 	})
 }
 
 // Ukloni miče propis s površine i bilježi spomenik s razlogom, zajedno s
-// izmjenama: onima na površini i onima koje su u knjizi žive, a na površini
-// ih nema. Propis kojeg nema ne mijenja ništa.
+// izmjenama i potvrdama članaka: onima na površini i onima koje su u knjizi
+// žive, a na površini ih nema. Propis kojeg nema ne mijenja ništa.
 func (r *PropisiRepository) Ukloni(ctx context.Context, id string, u models.Uklanjanje) error {
 	return r.uTransakciji(ctx, func(tx *sql.Tx) error {
 		p, err := jedanZapis[models.Propis](ctx, tx, `SELECT sadrzaj FROM propisi WHERE id = ?`, id)
@@ -233,6 +233,9 @@ func (r *PropisiRepository) Ukloni(ctx context.Context, id string, u models.Ukla
 			return err
 		}
 		if err := r.spomeniciIzmjena(ctx, tx, id, &u); err != nil {
+			return err
+		}
+		if err := r.spomeniciPotvrda(ctx, tx, vezaPotvrdePropisa, id, &u); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM propisi WHERE id = ?`, id); err != nil {
@@ -261,12 +264,16 @@ func (r *PropisiRepository) spomeniciIzmjena(ctx context.Context, tx *sql.Tx, pr
 	return arhivirajSamoUKnjizi(ctx, tx, r.rec, vezaIzmjenePropisa, propisID)
 }
 
-// UkloniIzmjenu miče izmjenu s površine i bilježi spomenik s razlogom.
-// Izmjena koje nema ne mijenja ništa.
+// UkloniIzmjenu miče izmjenu s površine i bilježi spomenik s razlogom,
+// zajedno s potvrdama članaka iz nje (spomeniciPotvrda). Izmjena koje nema
+// ne mijenja ništa.
 func (r *PropisiRepository) UkloniIzmjenu(ctx context.Context, id string, u models.Uklanjanje) error {
 	return r.uTransakciji(ctx, func(tx *sql.Tx) error {
 		iz, err := jedanZapis[models.IzmjenaPropisa](ctx, tx, `SELECT sadrzaj FROM propisi_izmjene WHERE id = ?`, id)
 		if err != nil || iz == nil {
+			return err
+		}
+		if err := r.spomeniciPotvrda(ctx, tx, vezaPotvrdeIzmjene, id, &u); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM propisi_izmjene WHERE id = ?`, id); err != nil {
@@ -306,10 +313,12 @@ func (r *PropisiRepository) Izmjena(ctx context.Context, id string) (*models.Izm
 	return jedanZapis[models.IzmjenaPropisa](ctx, r.db, `SELECT sadrzaj FROM propisi_izmjene WHERE id = ?`, id)
 }
 
-// Izmjene su izmjene propisa redom izdanja u Narodnim novinama
+// Izmjene su izmjene propisa redom kojim se slaže stanje (propisi.RedIzmjena):
+// po stupanju na snagu, bez dana stupanja po danu objave, pa po izdanju u
+// Narodnim novinama (Odluke (30. 11. 2026.) uz potvrde)
 func (r *PropisiRepository) Izmjene(ctx context.Context, propisID string) ([]models.IzmjenaPropisa, error) {
 	return viseZapisa[models.IzmjenaPropisa](ctx, r.db, `SELECT sadrzaj FROM propisi_izmjene WHERE propis_id = ?
-		ORDER BY nn_godina, nn_broj, nn_akt, id`, propisID)
+		ORDER BY CASE WHEN stupa_na_snagu <> '' THEN stupa_na_snagu ELSE datum_objave END, nn_godina, nn_broj, nn_akt, id`, propisID)
 }
 
 // Popis su svi propisi bez teksta, po nazivu, s opsegom osnovnog teksta iz
