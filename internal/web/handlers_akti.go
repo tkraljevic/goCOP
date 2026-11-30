@@ -499,12 +499,13 @@ type UnosObrasca struct {
 	PrekidaAktID string
 	Prognoza     string
 	Napomena     string
+	Led          bool // obrana od leda
 }
 
 // unosObrasca čita unos iz adrese: prognozu i napomenu uvijek, a ostalo
 // samo iz povratka na obrazac s pitanjem
 func unosObrasca(q url.Values) UnosObrasca {
-	u := UnosObrasca{Prognoza: q.Get("prognoza"), Napomena: q.Get("napomena"), PrekidaAktID: q.Get("prekida_akt_id")}
+	u := UnosObrasca{Prognoza: q.Get("prognoza"), Napomena: q.Get("napomena"), PrekidaAktID: q.Get("prekida_akt_id"), Led: q.Get("led") == "1"}
 	// područje i akt za prekid nosi i novi akt umjesto poništenog
 	u.Podrucje, _ = strconv.Atoi(q.Get("podrucje")) // bez broja područje se bira iznova
 	if q.Get("potvrdi") != "vrijedi" {
@@ -556,7 +557,7 @@ func natragNaObrazac(natrag string, r *http.Request, err error) string {
 		return natrag
 	}
 	q := url.Values{"vrijedi": {r.FormValue("vrijedi")}, "potvrdi": {"vrijedi"}, "dionica": r.Form["dionica"]}
-	for _, k := range []string{"podrucje", "ocitanje_id", "vodostaj_rucno", "vodostaj_kad", "tendencija", "prekida_akt_id", "prognoza", "napomena"} {
+	for _, k := range []string{"podrucje", "ocitanje_id", "vodostaj_rucno", "vodostaj_kad", "tendencija", "prekida_akt_id", "prognoza", "napomena", "led"} {
 		q.Set(k, r.FormValue(k))
 	}
 	return natrag + "&" + q.Encode()
@@ -574,6 +575,9 @@ func (d AktiPageData) NoviUmjestoPonistenog() string {
 		"podrucje": {strconv.Itoa(a.AreaID)}, "napomena": {models.RecenicaZamjene(*a)}}
 	if a.PrekidaAktID != "" {
 		q.Set("prekida_akt_id", a.PrekidaAktID)
+	}
+	if a.Led {
+		q.Set("led", "1")
 	}
 	return "/akti/novi?" + q.Encode()
 }
@@ -622,7 +626,7 @@ func (h *AktiHandler) HandleCreate(w http.ResponseWriter, r *http.Request) {
 		StationID: r.FormValue("station_id"), Radnja: r.FormValue("radnja"), Stupanj: models.DefensePhase(r.FormValue("stupanj")),
 		Prognoza: r.FormValue("prognoza"), Napomena: r.FormValue("napomena"), Dionice: r.Form["dionica"],
 		OcitanjeID: r.FormValue("ocitanje_id"), Tendencija: r.FormValue("tendencija"), PrekidaAktID: r.FormValue("prekida_akt_id"),
-		PotvrdaVrijedi: r.FormValue("potvrda_vrijedi") == "1",
+		PotvrdaVrijedi: r.FormValue("potvrda_vrijedi") == "1", Led: r.FormValue("led") == "1",
 	}
 	z.Podrucje, _ = strconv.Atoi(r.FormValue("podrucje")) // bez broja servis traži izbor kad letva ima više područja
 	if t, err := vrijemeIzPolja(r.FormValue("vrijedi")); err == nil {
@@ -928,20 +932,39 @@ func (h *AktiHandler) HandleSpranca(w http.ResponseWriter, r *http.Request) {
 	}
 	sektor := r.FormValue("sektor")
 	natrag := "/akti/spranca?sektor=" + sektor
-	sp := models.ZadanaSpranca(sektor)
-	if r.FormValue("zadano") == "" {
-		sp.Osnova, sp.Zavrsno, sp.Poveznice = r.FormValue("osnova"), r.FormValue("zavrsno"), strings.TrimSpace(r.FormValue("poveznice"))
-		for _, p := range models.StupnjeviAkta {
-			if c := strings.TrimSpace(r.FormValue("clanak_" + string(p))); c != "" {
-				sp.Clanci[p] = c
-			}
-		}
-	}
+	sp := sprancaIzObrasca(r, sektor)
 	if err := s.SpremiSprancu(r.Context(), perms, u, &sp); err != nil {
 		redirectWith(w, r, natrag, "error", err.Error())
 		return
 	}
 	redirectWith(w, r, natrag, "success", "Špranca je spremljena; vrijedi za nove nacrte.")
+}
+
+// sprancaIzObrasca je špranča iz obrasca; uz "zadano" zadani tekst. Prazno
+// polje članka, pojave leda ili završne rečenice za led ostaje zadano.
+// Primatelji uz obranu od leda nisu tekst propisa, pa ih „Vrati zadano” ne briše.
+func sprancaIzObrasca(r *http.Request, sektor string) models.Spranca {
+	sp := models.ZadanaSpranca(sektor)
+	sp.PrimateljiLed = models.ProcitajPrimateljeLeda(r.FormValue("primatelji_led"))
+	if r.FormValue("zadano") != "" {
+		return sp
+	}
+	sp.Osnova, sp.Zavrsno, sp.Poveznice = r.FormValue("osnova"), r.FormValue("zavrsno"), strings.TrimSpace(r.FormValue("poveznice"))
+	upisi := func(m map[models.DefensePhase]string, p models.DefensePhase, polje string) {
+		if v := strings.TrimSpace(r.FormValue(polje)); v != "" {
+			m[p] = v
+		}
+	}
+	for _, p := range models.StupnjeviAkta {
+		upisi(sp.Clanci, p, "clanak_"+string(p))
+		if models.LedDopusten(p) {
+			upisi(sp.OkidaciLeda, p, "okidac_leda_"+string(p))
+		}
+	}
+	if z := strings.TrimSpace(r.FormValue("zavrsno_led")); z != "" {
+		sp.ZavrsnoLed = z
+	}
+	return sp
 }
 
 // HandleOvjeri ovjerava nacrt

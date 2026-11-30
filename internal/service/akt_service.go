@@ -168,6 +168,10 @@ type ZahtjevAkta struct {
 	// sata unatrag ili više od 3 dana unaprijed (Odluke (8. 10. 2026.),
 	// pitanje 17); potvrda se bilježi uz akt
 	PotvrdaVrijedi bool
+	// Led: obrana od leda (pripremno stanje, redovna i izvanredna obrana).
+	// Akt o prekidu ne gleda ovo polje kad ima akt koji prekida, nego
+	// nasljeđuje njegov razlog.
+	Led bool
 }
 
 // Pripremi sastavlja nacrt akta iz vodomjera: dionice, zadnji vodostaj s
@@ -196,7 +200,7 @@ func (s *AktService) Pripremi(ctx context.Context, perms *models.UserPermissions
 	a := &models.Akt{
 		Radnja: z.Radnja, Stupanj: z.Stupanj, StationID: st.ID.String(), StationName: st.Name,
 		Watercourse: nazivVode(st.Watercourse), Prognoza: strings.TrimSpace(z.Prognoza), Napomena: strings.TrimSpace(z.Napomena),
-		Vrijedi: z.Vrijedi, Status: models.AktNacrt,
+		Vrijedi: z.Vrijedi, Status: models.AktNacrt, Led: z.Led,
 		IzradioID: u.ID.String(), Izradio: u.FullName, IzradenoAt: time.Now(),
 	}
 	if a.Vrijedi.IsZero() {
@@ -223,14 +227,17 @@ func (s *AktService) Pripremi(ctx context.Context, perms *models.UserPermissions
 		if u, err := s.aktKojiSePrekida(ctx, a, z.PrekidaAktID); err != nil {
 			return nil, err
 		} else if u != nil {
-			a.PrekidaAktID, a.IzvanSnage = u.ID, models.RecenicaIzvanSnage(*u)
+			a.PrekidaAktID, a.IzvanSnage, a.Led = u.ID, models.RecenicaIzvanSnage(*u), u.Led
 		}
+	}
+	if a.Led && !models.LedDopusten(a.Stupanj) {
+		return nil, fmt.Errorf("izvanredno stanje se ne proglašava zbog leda; maknite kvačicu „Obrana od leda” ili odaberite pripremno stanje, redovnu ili izvanrednu obranu")
 	}
 	a.Potpisnik = s.potpisnik(a)
 	a.Potvrde = potvrdeVrijedi(a, u, z.PotvrdaVrijedi, time.Now())
 	a.Primatelji, a.UpozorenjaPrimatelja = s.sloziPrimatelje(ctx, a)
 	sp, _ := s.repo.GetSpranca(ctx, a.Sektor)
-	a.Uvod, a.Zavrsno, a.Poveznice = sp.Uvod(*a), sp.Zavrsno, strings.TrimSpace(sp.Poveznice)
+	a.Uvod, a.Zavrsno, a.Poveznice = sp.Uvod(*a), sp.ZavrsnoZa(*a), strings.TrimSpace(sp.Poveznice)
 	return a, nil
 }
 
@@ -512,6 +519,7 @@ func (s *AktService) SpremiSprancu(ctx context.Context, perms *models.UserPermis
 	}
 	sp.Osnova = strings.TrimSpace(sp.Osnova)
 	sp.Zavrsno = strings.TrimSpace(sp.Zavrsno)
+	sp.ZavrsnoLed = strings.TrimSpace(sp.ZavrsnoLed)
 	if sp.Osnova == "" || sp.Zavrsno == "" {
 		return fmt.Errorf("pravna osnova i završna rečenica ne smiju biti prazne")
 	}
@@ -736,8 +744,12 @@ func manjiOvjeritelj(a, b Ovjeritelj) bool {
 	return a.Ime < b.Ime
 }
 
-// osnovaEpizode je po čemu je obrana proglašena, za epizodu na dionici
+// osnovaEpizode je po čemu je obrana proglašena, za epizodu na dionici:
+// ledene pojave kad je akt o obrani od leda, inače prognoza ili prag
 func osnovaEpizode(a *models.Akt) string {
+	if a.Led {
+		return models.BasisIce
+	}
 	if a.Prognoza != "" {
 		return models.BasisForecast
 	}

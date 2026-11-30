@@ -1935,6 +1935,9 @@ func migrateSchema(database *sql.DB) error {
 		// zamjene skena ovjerenog akta (JSON): stari i novi sken, tko, kada
 		// i zašto
 		{"akti", "zamjene_skena", "TEXT NOT NULL DEFAULT ''"},
+		// obrana od leda (Državni plan, XXII.–XXIV.): naslov i tekst akta o
+		// ledu, osnova razdoblja obrane „ledene pojave”
+		{"akti", "led", "INTEGER NOT NULL DEFAULT 0"},
 		// kodovi ovjera koje rješenje sukoba oznake obuhvaća (JSON): isti
 		// nacrt ovjeren na dva čvora jedan je akt s dvije ovjere (Odluke
 		// (8. 10. 2026.), pitanje 4)
