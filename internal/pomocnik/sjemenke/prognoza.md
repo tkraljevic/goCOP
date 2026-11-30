@@ -1,7 +1,7 @@
 ---
 ime: prognoza
 naslov: Kako pročitati prognozu vodostaja
-alati: get_forecast, compare_forecasts, get_rain, get_snow
+alati: get_forecast, get_forecasts_summary, compare_forecasts, get_rain, get_snow
 kada: kad korisnik pita što kaže prognoza, traži pregled jutarnjeg izdanja, pita zašto letva nema prognozu, zašto se satni lanac i dnevni model razilaze, kakva je tuđa prognoza, koliko je kiše ili snijega
 ---
 ## Što je cilj
@@ -14,10 +14,15 @@ opiši to i reci „vjerojatno”, a ne „treba promijeniti”.
 
 ## Kojim alatom
 
+- **Pregled izdanja, npr. jutarnji, za više letava**: `get_forecasts_summary`,
+  jednim pozivom, po izboru samo za vodu (`water`, npr. Drava), sektor ili
+  branjeno područje. Za svaku letvu daje sada, 24, 48, 72 i 96 h, vrh i što
+  je upitno. Ne zovi `get_forecast` letvu po letvu za pregled.
 - **Što kaže prognoza za letvu**: `get_forecast`. Zadano je zadnje
   izdanje; za jutarnje ili ranije izdanje zadaj `issued_at` (sat bez
   izdanja daje najbliže ranije). Letvu zadaješ id-om, šifrom ili imenom
-  iz `list_stations`.
+  iz `list_stations`. Daje i satni lanac, dnevni model i napomene, pa
+  ga zovi kad o jednoj letvi treba više od retka pregleda.
 - **Naša prema mađarskoj, srpskoj i austrijskoj**: `compare_forecasts`, za
   sve ciljne sate tuđih prognoza ili za jedan (`target`).
 - **Kiša po slivovima**: `get_rain`.

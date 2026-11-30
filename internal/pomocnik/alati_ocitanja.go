@@ -155,7 +155,9 @@ func (u upitOcitanja) razdoblje(sad time.Time) (time.Time, time.Time, error) {
 	if od.After(do) {
 		return time.Time{}, time.Time{}, errors.New("početak razdoblja je iza kraja")
 	}
-	if do.Sub(od) > najduljeRazdoblje {
+	// u kalendarskim danima, ne u satima: cijeli listopad (1.–31., do
+	// 23:59:59) ima 744 sata i još sat zbog prelaska na zimsko vrijeme
+	if do.After(od.AddDate(0, 0, int(najduljeRazdoblje/(24*time.Hour)))) {
 		return time.Time{}, time.Time{}, errors.New("razdoblje je dulje od 31 dan; podijeli ga u više upita")
 	}
 	return od, do, nil

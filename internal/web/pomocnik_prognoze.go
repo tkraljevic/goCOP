@@ -55,29 +55,69 @@ func (p PrognozePomocnika) citac(sat time.Time) (*CitacPrognoza, time.Time, erro
 
 // Izdanje je letva u izdanju kakvu pokazuje stranica Prognoze
 func (p PrognozePomocnika) Izdanje(ctx context.Context, letva string, sat time.Time) (pomocnik.IzdanjeLetve, error) {
-	c, _, err := p.citac(sat)
+	o, err := p.osnovaIzdanja(ctx, sat)
 	if err != nil {
 		return pomocnik.IzdanjeLetve{}, err
 	}
+	i := slices.IndexFunc(o.letve, func(l PregledLetve) bool { return l.Letva == letva })
+	if i < 0 {
+		return o.zajednicko, nil
+	}
+	return o.letva(p, o.letve[i]), nil
+}
+
+// IzdanjeSvih su sve letve izdanja, redom kao na stranici; izdanje se
+// računa jednom
+func (p PrognozePomocnika) IzdanjeSvih(ctx context.Context, sat time.Time) ([]pomocnik.LetvaUIzdanju, error) {
+	o, err := p.osnovaIzdanja(ctx, sat)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]pomocnik.LetvaUIzdanju, 0, len(o.letve))
+	for _, l := range o.letve {
+		out = append(out, pomocnik.LetvaUIzdanju{Letva: l.Letva, Izdanje: o.letva(p, l)})
+	}
+	return out, nil
+}
+
+// osnovaIzdanja je ono što je u izdanju zajedničko svim letvama
+type osnovaIzdanja struct {
+	letve      []PregledLetve
+	n          nizoviIzdanja
+	postaje    map[string]models.Station
+	u          []prognoza.Upozorenje
+	pis        pisacUpozorenja
+	izbor      map[string]prognoza.Izbor
+	zajednicko pomocnik.IzdanjeLetve
+}
+
+// osnovaIzdanja čita izdanje sata (nula: zadnje) i računa nizove svih letava
+func (p PrognozePomocnika) osnovaIzdanja(ctx context.Context, sat time.Time) (osnovaIzdanja, error) {
+	c, _, err := p.citac(sat)
+	if err != nil {
+		return osnovaIzdanja{}, err
+	}
 	izdano, letve, err := c.Pregled()
 	if err != nil || len(letve) == 0 {
-		return pomocnik.IzdanjeLetve{}, cmpGreska(err, pomocnik.ErrBezIzdanja)
+		return osnovaIzdanja{}, cmpGreska(err, pomocnik.ErrBezIzdanja)
 	}
 	h := p.s.prognozeH
-	postaje := h.postaje(ctx)
-	n := h.nizoviIzdanja(ctx, c, izdano, letve, postaje)
-	u, _ := c.Upozorenja(izdano)
-	pis := pisacUpozorenja{postaje: postaje, dani: n.naslovi}
-	out := pomocnik.IzdanjeLetve{Izdanje: p.opisIzdanja(ctx, c, izdano, sat), Dani: stupciDana(n),
-		BezPrognoze: bezPrognoze(pis, u, letve, postaje)}
-	i := slices.IndexFunc(letve, func(l PregledLetve) bool { return l.Letva == letva })
-	if i < 0 {
-		return out, nil
-	}
-	p.letvaIzdanja(&out, letve[i], n, postaje)
-	out.Napomene, out.Upitno = napomeneLetve(pis, u, letva)
-	p.izborLetve(&out, c.Izbor(izdano), letva, postaje)
-	return out, nil
+	o := osnovaIzdanja{letve: letve, postaje: h.postaje(ctx), izbor: c.Izbor(izdano)}
+	o.n = h.nizoviIzdanja(ctx, c, izdano, letve, o.postaje)
+	o.u, _ = c.Upozorenja(izdano)
+	o.pis = pisacUpozorenja{postaje: o.postaje, dani: o.n.naslovi}
+	o.zajednicko = pomocnik.IzdanjeLetve{Izdanje: p.opisIzdanja(ctx, c, izdano, sat), Dani: stupciDana(o.n),
+		BezPrognoze: bezPrognoze(o.pis, o.u, letve, o.postaje)}
+	return o, nil
+}
+
+// letva je jedna letva izdanja uz zajedničko
+func (o osnovaIzdanja) letva(p PrognozePomocnika, l PregledLetve) pomocnik.IzdanjeLetve {
+	out := o.zajednicko
+	p.letvaIzdanja(&out, l, o.n, o.postaje)
+	out.Napomene, out.Upitno = napomeneLetve(o.pis, o.u, l.Letva)
+	p.izborLetve(&out, o.izbor, l.Letva, o.postaje)
+	return out
 }
 
 // cmpGreska je greška kad je ima, inače zadana
