@@ -22,7 +22,9 @@ import (
 )
 
 // danPovijesti je ponoć izmišljenog dana u našem vremenu
-func danPovijesti(m time.Month, d int) time.Time { return time.Date(2026, m, d, 0, 0, 0, 0, models.Zagreb) }
+func danPovijesti(m time.Month, d int) time.Time {
+	return time.Date(2026, m, d, 0, 0, 0, 0, models.Zagreb)
+}
 
 // arhivaPovijesti je mala arhiva s izmišljenim nizom letve p-ravnica:
 // dnevni od 1. 1. do 28. 2. 2026. (oko 200, s valom 10.–14. 1. do 420) i
