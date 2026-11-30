@@ -122,14 +122,7 @@ func (s *StanjePropisa) primijeniIzmjenu(iz *models.IzmjenaPropisa, potvrde []mo
 	prije := s.zivi()
 	prijedlog := Primijeni(prije, iz.Upute)
 	otisak := OtisakUputa(iz.Upute)
-	vazece, zastarjele := map[string]models.PotvrdaClanka{}, map[string]models.PotvrdaClanka{}
-	for _, pt := range potvrde {
-		if pt.OtisakIzmjene == otisak && pt.OtisakPrije == otisakUStanju(prije, pt.Oznaka) {
-			vazece[pt.Oznaka] = pt
-		} else {
-			zastarjele[pt.Oznaka] = pt
-		}
-	}
+	vazece, zastarjele := razvrstajPotvrde(potvrde, otisak, prije)
 	for _, o := range redPotvrda(prijedlog.Dijelovi, vazece) {
 		s.potvrdi(vazece[o], iz, prijedlog.Dijelovi)
 	}
@@ -141,20 +134,40 @@ func (s *StanjePropisa) primijeniIzmjenu(iz *models.IzmjenaPropisa, potvrde []mo
 	}
 	var cekaju []CekaPotvrdu
 	for _, o := range diraju {
-		if _, ok := vazece[o]; ok {
-			continue
+		if _, ok := vazece[o]; !ok {
+			cekaju = append(cekaju, cekaPotvrdu(iz, o, otisak, prije, prijedlog, napomene[o], zastarjele))
 		}
-		c := CekaPotvrdu{IzmjenaID: iz.ID, Izmjena: iz.NN, Oznaka: o, Napomene: napomene[o],
-			OtisakIzmjene: otisak, OtisakPrije: otisakUStanju(prije, o)}
-		if i := indeksDijela(prijedlog.Dijelovi, o); i >= 0 {
-			c.Prijedlog = &prijedlog.Dijelovi[i]
-		}
-		if z, ok := zastarjele[o]; ok {
-			c.Zastarjela, c.StaraPotvrda = true, &z
-		}
-		cekaju = append(cekaju, c)
 	}
 	return cekaju
+}
+
+// razvrstajPotvrde dijeli potvrde izmjene na važeće (otisak uputa i dijela
+// prije izmjene se slažu) i zastarjele
+func razvrstajPotvrde(potvrde []models.PotvrdaClanka, otisak string, prije []models.DioPropisa) (vazece, zastarjele map[string]models.PotvrdaClanka) {
+	vazece, zastarjele = map[string]models.PotvrdaClanka{}, map[string]models.PotvrdaClanka{}
+	for _, pt := range potvrde {
+		if pt.OtisakIzmjene == otisak && pt.OtisakPrije == otisakUStanju(prije, pt.Oznaka) {
+			vazece[pt.Oznaka] = pt
+		} else {
+			zastarjele[pt.Oznaka] = pt
+		}
+	}
+	return vazece, zastarjele
+}
+
+// cekaPotvrdu je dio o koji čeka potvrdu: prijedlog programa ako ga ima i
+// stara potvrda kad je zastarjela
+func cekaPotvrdu(iz *models.IzmjenaPropisa, o, otisak string, prije []models.DioPropisa, prijedlog Primjena,
+	napomene []string, zastarjele map[string]models.PotvrdaClanka) CekaPotvrdu {
+	c := CekaPotvrdu{IzmjenaID: iz.ID, Izmjena: iz.NN, Oznaka: o, Napomene: napomene,
+		OtisakIzmjene: otisak, OtisakPrije: otisakUStanju(prije, o)}
+	if i := indeksDijela(prijedlog.Dijelovi, o); i >= 0 {
+		c.Prijedlog = &prijedlog.Dijelovi[i]
+	}
+	if z, ok := zastarjele[o]; ok {
+		c.Zastarjela, c.StaraPotvrda = true, &z
+	}
+	return c
 }
 
 // OtisciPotvrde su otisci koje nosi potvrda dijela oznaka nakon izmjene
@@ -279,51 +292,66 @@ func redPotvrda(prijedlog []models.DioPropisa, potvrdjeno map[string]models.Potv
 // koje je prijedlog promijenio, a kad je program nije primijenio, dijelovi
 // sa starim riječima upute; i na kraju dijelovi koje je izmjena dodala.
 func dira(prije []models.DioPropisa, prijedlog Primjena, upute []models.UputaIzmjene) ([]string, map[string][]string) {
-	var out []string
-	napomene := map[string][]string{}
-	dodaj := func(o, napomena string) {
-		if !slices.Contains(out, o) {
-			out = append(out, o)
-		}
-		if napomena != "" && !slices.Contains(napomene[o], napomena) {
-			napomene[o] = append(napomene[o], napomena)
-		}
-	}
-	promijenjen := func(o string) bool {
-		i, j := indeksDijela(prije, o), indeksDijela(prijedlog.Dijelovi, o)
-		return i >= 0 && (j < 0 || !isti(prije[i], prijedlog.Dijelovi[j]))
-	}
-	stari := map[int]string{} // stare riječi upute po rednom broju
+	d := diranje{prije: prije, prijedlog: prijedlog, napomene: map[string][]string{}, stari: map[int]string{}}
 	for _, u := range upute {
-		stari[u.Redni] = u.Stari
+		d.stari[u.Redni] = u.Stari
 	}
 	for _, is := range prijedlog.Ishodi {
-		for _, o := range is.Dijelovi {
-			if !is.Primijenjena || promijenjen(o) {
-				dodaj(o, is.Napomena)
-			}
-		}
-		if len(is.Dijelovi) > 0 {
-			continue
-		}
-		korijeni := Korijeni(stari[is.Redni])
-		for _, d := range prije {
-			if promijenjen(d.Oznaka) || !is.Primijenjena && (len(korijeni) == 0 || ImaSveKorijene(Svedi(TekstDijela(d)), korijeni)) {
-				dodaj(d.Oznaka, is.Napomena)
-			}
+		d.ishod(is)
+	}
+	for _, dio := range prijedlog.Dijelovi {
+		if indeksDijela(prije, dio.Oznaka) < 0 {
+			d.dodaj(dio.Oznaka, "")
 		}
 	}
-	for _, d := range prijedlog.Dijelovi {
-		if indeksDijela(prije, d.Oznaka) < 0 {
-			dodaj(d.Oznaka, "")
+	return d.out, d.napomene
+}
+
+// diranje skuplja dijelove koje izmjena dira, s napomenama uputa
+type diranje struct {
+	prije     []models.DioPropisa
+	prijedlog Primjena
+	out       []string
+	napomene  map[string][]string
+	stari     map[int]string // stare riječi upute po rednom broju
+}
+
+func (d *diranje) dodaj(o, napomena string) {
+	if !slices.Contains(d.out, o) {
+		d.out = append(d.out, o)
+	}
+	if napomena != "" && !slices.Contains(d.napomene[o], napomena) {
+		d.napomene[o] = append(d.napomene[o], napomena)
+	}
+}
+
+// promijenjen: dio je u prijedlogu drukčiji ili ga više nema
+func (d *diranje) promijenjen(o string) bool {
+	i, j := indeksDijela(d.prije, o), indeksDijela(d.prijedlog.Dijelovi, o)
+	return i >= 0 && (j < 0 || !isti(d.prije[i], d.prijedlog.Dijelovi[j]))
+}
+
+// ishod dodaje dijelove jedne upute: iz njezina cilja, a kod upute za cijeli
+// tekst promijenjene dijelove i, kad je program nije primijenio, dijelove sa
+// starim riječima (bez starih riječi sve)
+func (d *diranje) ishod(is IshodUpute) {
+	for _, o := range is.Dijelovi {
+		if !is.Primijenjena || d.promijenjen(o) {
+			d.dodaj(o, is.Napomena)
 		}
 	}
-	return out, napomene
+	if len(is.Dijelovi) > 0 {
+		return
+	}
+	korijeni := Korijeni(d.stari[is.Redni])
+	for _, dio := range d.prije {
+		if d.promijenjen(dio.Oznaka) || !is.Primijenjena && (len(korijeni) == 0 || ImaSveKorijene(Svedi(TekstDijela(dio)), korijeni)) {
+			d.dodaj(dio.Oznaka, is.Napomena)
+		}
+	}
 }
 
 // isti javlja imaju li dva dijela isti sadržaj
 func isti(a, b models.DioPropisa) bool {
-	x, _ := json.Marshal(a) // strukture bez mapa, kanala i funkcija: ne može pasti
-	y, _ := json.Marshal(b)
-	return string(x) == string(y)
+	return otisak(a) == otisak(b)
 }
