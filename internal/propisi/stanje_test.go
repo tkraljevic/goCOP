@@ -59,7 +59,7 @@ func prihvati(cekaju []CekaPotvrdu, propisID string) []models.PotvrdaClanka {
 	var out []models.PotvrdaClanka
 	for _, c := range cekaju {
 		pt := models.PotvrdaClanka{ID: models.IDPotvrde(c.IzmjenaID, c.Oznaka), PropisID: propisID, IzmjenaID: c.IzmjenaID,
-			Oznaka: c.Oznaka, Potvrdio: "Pero Perić", PotvrdioID: "pperic"}
+			Oznaka: c.Oznaka, Potvrdio: "Pero Perić", PotvrdioID: "pperic", OtisakIzmjene: c.OtisakIzmjene, OtisakPrije: c.OtisakPrije}
 		if c.Prijedlog == nil {
 			pt.Brisan = true
 		} else {
@@ -223,6 +223,9 @@ func TestStanjeNeobicnePotvrde(t *testing.T) {
 		{PropisID: p.ID, IzmjenaID: a.ID, Oznaka: "clanak-9", Brisan: true},
 		{PropisID: p.ID, IzmjenaID: a.ID, Oznaka: "prilog-1", Dio: models.DioPropisa{Vrsta: models.DioPrilog, Naslov: "Prilog 1."}},
 	}
+	for i := range potvrde {
+		potvrde[i].OtisakIzmjene, potvrde[i].OtisakPrije, _ = OtisciPotvrde(p, []models.IzmjenaPropisa{a}, nil, a.ID, potvrde[i].Oznaka)
+	}
 	s := SloziStanje(p, []models.IzmjenaPropisa{a}, potvrde, 1)
 	if got := oznakeStanja(s.Dijelovi); got != "glava-i clanak-1 clanak-2 glava-ii clanak-3 clanak-4 clanak-5 prilog-1" {
 		t.Errorf("stanje s neobičnim potvrdama: %s", got)
@@ -261,5 +264,99 @@ func TestMjestoNovogDijela(t *testing.T) {
 	}
 	if i := s.mjestoZa("clanak-9", prijedlog); i != 1 {
 		t.Errorf("mjesto dijela izvan prijedloga %d", i)
+	}
+}
+
+// Odluke (30. 11. 2026.) uz potvrde: potvrda je zastarjela kad se poslije
+// promijene upute izmjene ili tekst dijela u prethodnom stanju. Zastarjela
+// potvrda ne ide na stanje, a dio čeka potvrdu uz staru potvrdu, i kad ga
+// izmjena više ne dira.
+func TestZastarjelaPotvrda(t *testing.T) {
+	p := propisZaStanje(t)
+	a := izmjenaZaStanje(t, p, nnStanjaA, "2026-06-01", "2026-06-09",
+		[]string{"U članku 3. stavku 1. riječi: »i noću« brišu se."},
+		[]string{"Članak 4. briše se."})
+	b := izmjenaZaStanje(t, p, nnStanjaB, "2026-08-24", "2026-09-01",
+		[]string{"U članku 3. stavku 3. broj: »9« zamjenjuje se brojem: »15«."})
+	izmjene := []models.IzmjenaPropisa{a, b}
+	potvrde := prihvati(SloziStanje(p, izmjene, nil, 1).Cekaju, p.ID)
+	potvrde = append(potvrde, prihvati(SloziStanje(p, izmjene, potvrde, 2).Cekaju, p.ID)...)
+	if s := SloziStanje(p, izmjene, potvrde, 2); !s.Potvrdeno {
+		t.Fatalf("sve potvrđeno, a čekaju %s", oznakeCekanja(s.Cekaju))
+	}
+
+	// ispravak članka 3. iz A mijenja tekst na koji se odnosi potvrda iz B
+	ispravak := potvrde[0]
+	ispravak.Ispravljeno = true
+	ispravak.Dio.Stavci = append([]models.StavakPropisa(nil), ispravak.Dio.Stavci...)
+	ispravak.Dio.Stavci[0].Tekst = "(1) Čuvar obilazi nasip svaki dan, i za praznika."
+	ispravljene := append([]models.PotvrdaClanka{ispravak}, potvrde[1:]...)
+	s := SloziStanje(p, izmjene, ispravljene, 2)
+	if s.Potvrdeno || oznakeCekanja(s.Cekaju) != "clanak-3" {
+		t.Fatalf("nakon ispravka u A čekaju %s", oznakeCekanja(s.Cekaju))
+	}
+	c := s.Cekaju[0]
+	if !c.Zastarjela || c.StaraPotvrda == nil || c.StaraPotvrda.IzmjenaID != b.ID || c.IzmjenaID != b.ID || c.Prijedlog == nil {
+		t.Errorf("zastarjela potvrda članka 3. iz B: %+v", c)
+	}
+	if d := dioStanja(t, s, "clanak-3"); d.IzmjenaID != a.ID || !strings.Contains(ispisDijela(d.Dio), "za praznika") || strings.Contains(ispisDijela(d.Dio), "15 dana") {
+		t.Errorf("članak 3. mora ostati iz ispravka u A:\n%s", ispisDijela(d.Dio))
+	}
+	if !strings.Contains(ispisDijela(*c.Prijedlog), "za praznika") || !strings.Contains(ispisDijela(*c.Prijedlog), "15 dana") {
+		t.Errorf("novi prijedlog članka 3. iz B:\n%s", ispisDijela(*c.Prijedlog))
+	}
+
+	// izmjena A poslije učitana bez brisanja članka 4.: obje potvrde iz A zastare
+	a.Upute = a.Upute[:1]
+	a.Upute[0].Novi = "ni noću"
+	a.Upute[0].Vrsta = models.UputaZamjenaRijeci
+	s = SloziStanje(p, []models.IzmjenaPropisa{a, b}, potvrde, 1)
+	if oznakeCekanja(s.Cekaju) != "clanak-3 clanak-4" || !s.Cekaju[0].Zastarjela || !s.Cekaju[1].Zastarjela || s.Cekaju[1].Prijedlog == nil {
+		t.Fatalf("nakon promjene uputa A čekaju %+v", s.Cekaju)
+	}
+	if got := oznakeStanja(s.Dijelovi); got != "glava-i clanak-1 clanak-2 glava-ii clanak-3 clanak-4 clanak-5" {
+		t.Errorf("zastarjele potvrde promijenile su stanje: %s", got)
+	}
+}
+
+// Otisci potvrde izmjene koje nema ne postoje; potvrda s otiscima iz
+// OtisciPotvrde je važeća.
+func TestOtisciPotvrde(t *testing.T) {
+	p := propisZaStanje(t)
+	a, b := dvijeIzmjene(t, p)
+	if _, _, ok := OtisciPotvrde(p, []models.IzmjenaPropisa{a, b}, nil, "nema", "clanak-1"); ok {
+		t.Error("otisci izmjene koje nema")
+	}
+	oi, op, ok := OtisciPotvrde(p, []models.IzmjenaPropisa{b, a}, nil, b.ID, "clanak-3a")
+	if !ok || oi != OtisakUputa(b.Upute) || op != OtisakDijela(nil) {
+		t.Errorf("otisci novog članka iz B: %s %s %v", oi, op, ok)
+	}
+	c := SloziStanje(p, []models.IzmjenaPropisa{a, b}, nil, 1).Cekaju[0]
+	if oi, op, _ := OtisciPotvrde(p, []models.IzmjenaPropisa{a, b}, nil, a.ID, c.Oznaka); oi != c.OtisakIzmjene || op != c.OtisakPrije {
+		t.Errorf("otisci se ne slažu s onima uz prijedlog")
+	}
+}
+
+// Uputu za cijeli tekst koju program nije primijenio provodi čovjek: čekaju
+// svi dijelovi u kojima su stare riječi, s napomenom upute, a bez starih
+// riječi u uputi svi dijelovi propisa.
+func TestNeprimijenjenaUputaZaCijeliTekst(t *testing.T) {
+	p := propisZaStanje(t)
+	iz := izmjenaZaStanje(t, p, nnStanjaA, "2026-06-01", "",
+		[]string{"U cijelom tekstu Zakona o čuvanju nasipa (»Narodne novine«, br. 12/01.) riječi: »čuvar« u određenom broju i padežu zamjenjuju se riječima: »vodočuvar«."})
+	s := SloziStanje(p, []models.IzmjenaPropisa{iz}, nil, 1)
+	if got := oznakeCekanja(s.Cekaju); got != "clanak-2 glava-ii clanak-3" {
+		t.Fatalf("čekaju %s", got)
+	}
+	for _, c := range s.Cekaju {
+		if len(c.Napomene) != 1 || c.Napomene[0] != napomenaPadezi {
+			t.Errorf("%s: napomene %v", c.Oznaka, c.Napomene)
+		}
+	}
+
+	iz.Upute = []models.UputaIzmjene{{Redni: 1, Vrsta: models.UputaCijeliTekst, Tekst: "U cijelom tekstu riječi se zamjenjuju u odgovarajućem padežu."}}
+	s = SloziStanje(p, []models.IzmjenaPropisa{iz}, nil, 1)
+	if got := oznakeCekanja(s.Cekaju); got != "glava-i clanak-1 clanak-2 glava-ii clanak-3 clanak-4 clanak-5" {
+		t.Errorf("bez starih riječi čekaju %s", got)
 	}
 }

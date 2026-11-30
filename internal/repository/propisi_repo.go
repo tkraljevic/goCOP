@@ -313,10 +313,12 @@ func (r *PropisiRepository) Izmjena(ctx context.Context, id string) (*models.Izm
 	return jedanZapis[models.IzmjenaPropisa](ctx, r.db, `SELECT sadrzaj FROM propisi_izmjene WHERE id = ?`, id)
 }
 
-// Izmjene su izmjene propisa redom izdanja u Narodnim novinama
+// Izmjene su izmjene propisa redom kojim se slaže stanje (propisi.RedIzmjena):
+// po stupanju na snagu, bez dana stupanja po danu objave, pa po izdanju u
+// Narodnim novinama (Odluke (30. 11. 2026.) uz potvrde)
 func (r *PropisiRepository) Izmjene(ctx context.Context, propisID string) ([]models.IzmjenaPropisa, error) {
 	return viseZapisa[models.IzmjenaPropisa](ctx, r.db, `SELECT sadrzaj FROM propisi_izmjene WHERE propis_id = ?
-		ORDER BY nn_godina, nn_broj, nn_akt, id`, propisID)
+		ORDER BY CASE WHEN stupa_na_snagu <> '' THEN stupa_na_snagu ELSE datum_objave END, nn_godina, nn_broj, nn_akt, id`, propisID)
 }
 
 // Popis su svi propisi bez teksta, po nazivu, s opsegom osnovnog teksta iz

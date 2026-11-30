@@ -14,18 +14,23 @@ import "time"
 // potvrda istog dijela nova verzija istog zapisa, a dva administratora koji
 // na dva računala potvrde različite dijelove ne pregaze jedan drugoga.
 type PotvrdaClanka struct {
-	ID          string      `json:"id"`         // = IDPotvrde(IzmjenaID, Oznaka)
-	PropisID    string      `json:"propis_id"`  // ime kao stupac roditelja
-	IzmjenaID   string      `json:"izmjena_id"` // ime kao stupac roditelja
-	Oznaka      string      `json:"oznaka"`     // ista oznaka kao u kazalu dijelova: "clanak-2"
-	Dio         DioPropisa  `json:"dio"`        // potvrđen tekst dijela; kod brisanog samo oznaka, vrsta i broj
-	Brisan      bool        `json:"brisan,omitempty"`
-	Ispravljeno bool        `json:"ispravljeno,omitempty"` // administrator je ispravio prijedlog programa
-	Potvrdio    string      `json:"potvrdio"`              // puno ime
-	PotvrdioID  string      `json:"potvrdio_id"`
-	Potvrdjeno  time.Time   `json:"potvrdjeno"`          // zadnja potvrda
-	Uklonjeno   *Uklanjanje `json:"uklonjeno,omitempty"` // samo u spomeniku
-	CreatedAt   time.Time   `json:"created_at"`          // prva potvrda
+	ID          string     `json:"id"`         // = IDPotvrde(IzmjenaID, Oznaka)
+	PropisID    string     `json:"propis_id"`  // ime kao stupac roditelja
+	IzmjenaID   string     `json:"izmjena_id"` // ime kao stupac roditelja
+	Oznaka      string     `json:"oznaka"`     // ista oznaka kao u kazalu dijelova: "clanak-2"
+	Dio         DioPropisa `json:"dio"`        // potvrđen tekst dijela; kod brisanog samo oznaka, vrsta i broj
+	Brisan      bool       `json:"brisan,omitempty"`
+	Ispravljeno bool       `json:"ispravljeno,omitempty"` // administrator je ispravio prijedlog programa
+	// Otisci onoga na što se potvrda odnosi (propisi.OtisciPotvrde): uputa
+	// izmjene i teksta dijela u stanju prije izmjene. Kad se jedno od toga
+	// promijeni, potvrda je zastarjela i dio opet čeka potvrdu.
+	OtisakIzmjene string      `json:"otisak_izmjene,omitempty"`
+	OtisakPrije   string      `json:"otisak_prije,omitempty"`
+	Potvrdio      string      `json:"potvrdio"` // puno ime
+	PotvrdioID    string      `json:"potvrdio_id"`
+	Potvrdjeno    time.Time   `json:"potvrdjeno"`          // zadnja potvrda
+	Uklonjeno     *Uklanjanje `json:"uklonjeno,omitempty"` // samo u spomeniku
+	CreatedAt     time.Time   `json:"created_at"`          // prva potvrda
 }
 
 // IDPotvrde je stalni identitet potvrde dijela oznaka nakon izmjene

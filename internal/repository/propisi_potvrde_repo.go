@@ -7,6 +7,7 @@ import (
 	"errors"
 
 	"gocop/internal/models"
+	"gocop/internal/propisi"
 )
 
 // Potvrde članaka (izvedba stanja, 30. 11. 2026.): za svaki dio propisa koji
@@ -47,7 +48,9 @@ func upisiPotvrdu(ctx context.Context, tx *sql.Tx, p *models.PotvrdaClanka) erro
 
 // SpremiPotvrdu upisuje potvrdu dijela nakon izmjene s verzijom u knjizi.
 // Identitet i propis izvodi iz izmjene i oznake dijela, a vrijeme prve
-// potvrde zadržava iz zapisa na površini. Ponovna potvrda istog dijela je
+// potvrde zadržava iz zapisa na površini. Otiske prijedloga koji je
+// administrator gledao (propisi.CekaPotvrdu) predaje pozivatelj; bez njih ih
+// repozitorij izračuna iz onoga što je sad na površini. Ponovna potvrda istog dijela je
 // nova verzija istog zapisa; na dva računala vrijedi kasnija.
 func (r *PropisiRepository) SpremiPotvrdu(ctx context.Context, p *models.PotvrdaClanka) error {
 	return r.uTransakciji(ctx, func(tx *sql.Tx) error {
@@ -66,6 +69,11 @@ func (r *PropisiRepository) SpremiPotvrdu(ctx context.Context, p *models.Potvrda
 		}
 		if prije != nil {
 			p.CreatedAt = prije.CreatedAt
+		}
+		if p.OtisakIzmjene == "" || p.OtisakPrije == "" {
+			if p.OtisakIzmjene, p.OtisakPrije, err = otisciPotvrde(ctx, tx, iz, p.Oznaka); err != nil {
+				return err
+			}
 		}
 		p.CreatedAt, p.Potvrdjeno = vremenaZapisa(p.CreatedAt)
 		if err := staneURazmjenu(p); err != nil {
@@ -125,4 +133,24 @@ func (r *PropisiRepository) Potvrda(ctx context.Context, id string) (*models.Pot
 func (r *PropisiRepository) PotvrdeClanaka(ctx context.Context, propisID string) ([]models.PotvrdaClanka, error) {
 	return viseZapisa[models.PotvrdaClanka](ctx, r.db, `SELECT sadrzaj FROM propisi_potvrde WHERE propis_id = ?
 		ORDER BY izmjena_id, oznaka`, propisID)
+}
+
+// otisciPotvrde su otisci za potvrdu dijela oznaka nakon izmjene iz, iz
+// propisa, izmjena i potvrda na površini (propisi.OtisciPotvrde). Propis
+// izmjene uvijek postoji (strani ključ).
+func otisciPotvrde(ctx context.Context, tx *sql.Tx, iz *models.IzmjenaPropisa, oznaka string) (string, string, error) {
+	p, err := jedanZapis[models.Propis](ctx, tx, `SELECT sadrzaj FROM propisi WHERE id = ?`, iz.PropisID)
+	var izmjene []models.IzmjenaPropisa
+	var potvrde []models.PotvrdaClanka
+	if err == nil {
+		izmjene, err = viseZapisa[models.IzmjenaPropisa](ctx, tx, `SELECT sadrzaj FROM propisi_izmjene WHERE propis_id = ?`, iz.PropisID)
+	}
+	if err == nil {
+		potvrde, err = viseZapisa[models.PotvrdaClanka](ctx, tx, `SELECT sadrzaj FROM propisi_potvrde WHERE propis_id = ?`, iz.PropisID)
+	}
+	if err != nil || p == nil {
+		return "", "", err
+	}
+	o1, o2, _ := propisi.OtisciPotvrde(*p, izmjene, potvrde, iz.ID, oznaka) // izmjena je među izmjenama: pročitana je u istoj transakciji
+	return o1, o2, nil
 }

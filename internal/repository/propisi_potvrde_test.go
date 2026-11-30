@@ -371,3 +371,98 @@ func TestPotvrdeKvarBaze(t *testing.T) {
 		})
 	}
 }
+
+// Odluke (30. 11. 2026.) uz potvrde: potvrda bez otisaka dobiva otiske iz
+// onoga što je na površini, a otisci koje preda pozivatelj (uz prijedlog
+// koji je administrator gledao) ostaju. Kad se izmjena poslije učita s
+// drugim uputama, potvrde zastare i članci opet čekaju, i na drugom
+// računalu.
+func TestOtisciIZastarjelaPotvrda(t *testing.T) {
+	sNedovrsenima(t)
+	ured, server := noviCvor(t, "ured"), noviCvor(t, "server")
+	repo := NewPropisiRepository(ured.db, ured.rec)
+	p, iz, pt := propisIzmjenaIPotvrda(t, ured)
+	oi, op, _ := propisi.OtisciPotvrde(*p, []models.IzmjenaPropisa{*iz}, nil, iz.ID, "clanak-2")
+	if pt.OtisakIzmjene != oi || pt.OtisakPrije != op || oi == "" {
+		t.Errorf("izračunati otisci %q %q, a trebaju %q %q", pt.OtisakIzmjene, pt.OtisakPrije, oi, op)
+	}
+	predani := potvrdaClanka2(iz)
+	predani.Oznaka, predani.OtisakIzmjene, predani.OtisakPrije = "clanak-1", "otisak-uputa", "otisak-teksta"
+	nuzno(t, repo.SpremiPotvrdu(ctxRaz, predani))
+	if x, err := repo.Potvrda(ctxRaz, predani.ID); err != nil || x.OtisakIzmjene != "otisak-uputa" || x.OtisakPrije != "otisak-teksta" {
+		t.Errorf("predani otisci: %+v %v", x, err)
+	}
+
+	promijenjena := *iz
+	promijenjena.Upute = append([]models.UputaIzmjene(nil), iz.Upute...)
+	promijenjena.Upute[0].Novi = "nasip prvog reda"
+	nuzno(t, repo.SpremiIzmjenu(ctxRaz, &promijenjena))
+	posalji(t, ured, server)
+	srepo := NewPropisiRepository(server.db, server.rec)
+	propis, err := srepo.Get(ctxRaz, p.ID)
+	nuzno(t, err)
+	izmjene, err := srepo.Izmjene(ctxRaz, p.ID)
+	nuzno(t, err)
+	potvrde, err := srepo.PotvrdeClanaka(ctxRaz, p.ID)
+	nuzno(t, err)
+	s := propisi.SloziStanje(*propis, izmjene, potvrde, 1)
+	var zastarjele []string
+	for _, c := range s.Cekaju {
+		if c.Zastarjela {
+			zastarjele = append(zastarjele, c.Oznaka)
+		}
+	}
+	if s.Potvrdeno || len(zastarjele) != 2 || zastarjele[0] != "clanak-2" {
+		t.Errorf("na serveru nakon promjene izmjene: potvrđeno %v, zastarjele %v", s.Potvrdeno, zastarjele)
+	}
+	slozni(t, ured, server)
+}
+
+// Izmjene su na popisu istim redom kojim se slaže stanje: po stupanju na
+// snagu, bez dana stupanja po danu objave, a ne po broju Narodnih novina.
+func TestIzmjeneRedomStupanja(t *testing.T) {
+	_, repo := cvorPropisa(t, "ured")
+	p := zakonNasipa(nnZakona)
+	nuzno(t, repo.Spremi(ctxRaz, p))
+	kasnija := izmjenaNasipa(p, models.IzdanjeNN{Godina: 2026, Broj: 10, Akt: 1})
+	kasnija.StupaNaSnagu = "2026-12-01"
+	ranija := izmjenaNasipa(p, models.IzdanjeNN{Godina: 2026, Broj: 90, Akt: 1})
+	ranija.StupaNaSnagu, ranija.DatumObjave = "", "2026-07-01"
+	nuzno(t, repo.SpremiIzmjenu(ctxRaz, kasnija))
+	nuzno(t, repo.SpremiIzmjenu(ctxRaz, ranija))
+	izmjene, err := repo.Izmjene(ctxRaz, p.ID)
+	nuzno(t, err)
+	if len(izmjene) != 2 || izmjene[0].ID != ranija.ID {
+		t.Fatalf("red izmjena: %+v", izmjene)
+	}
+	if red := propisi.RedIzmjena(izmjene); red[0].ID != izmjene[0].ID || red[1].ID != izmjene[1].ID {
+		t.Errorf("red stanja %s, %s nije red popisa", red[0].ID, red[1].ID)
+	}
+}
+
+// Izračun otisaka javlja grešku kad se propis, druga izmjena ili druga
+// potvrda istog propisa ne da pročitati, i ne upisuje ništa.
+func TestOtisciPotvrdeKvarBaze(t *testing.T) {
+	for _, s := range []struct{ ime, kvar string }{
+		{"propis", `UPDATE propisi SET sadrzaj = 'nije json'`},
+		{"druga izmjena", `UPDATE propisi_izmjene SET sadrzaj = 'nije json' WHERE id <> (SELECT izmjena_id FROM propisi_potvrde)`},
+		{"potvrda drugog članka", `UPDATE propisi_potvrde SET sadrzaj = 'nije json'`},
+	} {
+		t.Run(s.ime, func(t *testing.T) {
+			c, repo := cvorPropisa(t, "ured")
+			p, iz, _ := propisIzmjenaIPotvrda(t, c)
+			nuzno(t, repo.SpremiIzmjenu(ctxRaz, izmjenaNasipa(p, models.IzdanjeNN{Godina: 2026, Broj: 60, Akt: 900})))
+			_, err := c.db.Exec(s.kvar)
+			nuzno(t, err)
+			prije := brojRedaka(t, c.db, `SELECT count(*) FROM record_versions`)
+			nova := potvrdaClanka2(iz)
+			nova.Oznaka = "clanak-1"
+			if err := repo.SpremiPotvrdu(ctxRaz, nova); err == nil {
+				t.Error("kvar nije javljen")
+			}
+			if poslije := brojRedaka(t, c.db, `SELECT count(*) FROM record_versions`); poslije != prije {
+				t.Errorf("neuspjela potvrda upisala je %d verzija", poslije-prije)
+			}
+		})
+	}
+}

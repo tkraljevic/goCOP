@@ -2,6 +2,8 @@ package propisi
 
 import (
 	"cmp"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"slices"
 
@@ -20,6 +22,14 @@ import (
 // tekst, dijelovi koje je prijedlog promijenio. Na stanje ide samo potvrđen tekst:
 // dio koji čeka potvrdu ostaje kakav je bio u prethodnom stanju, a stanje
 // nije potvrđeno dok ijedan dio izmjena do k čeka.
+//
+// Odluke (30. 11. 2026.) uz potvrde: potvrda pamti otisak uputa izmjene i
+// otisak teksta dijela u prethodnom stanju (OtisciPotvrde). Kad se upute
+// izmjene ili prethodni tekst dijela poslije promijene, potvrda je
+// zastarjela: ne ide na stanje, a dio opet čeka potvrdu, uz staru potvrdu.
+// Uputu za cijeli tekst koju program nije primijenio čovjek mora provesti
+// sam, pa čekaju svi dijelovi u kojima se pojavljuju stare riječi te upute
+// (svi dijelovi, kad uputa starih riječi nema).
 
 // DioStanja je dio propisa u jednom stanju. Brisan dio ostaje u stanju kao
 // redak „brisan NN …” (Odluke 29. 11. 2026.), s oznakom, vrstom i brojem, a
@@ -47,6 +57,12 @@ type CekaPotvrdu struct {
 	Oznaka    string
 	Prijedlog *models.DioPropisa // tekst koji predlaže program; nil kad dijela u prijedlogu nema (brisan je)
 	Napomene  []string           // zašto program neku uputu za taj dio nije primijenio
+
+	// otisci za potvrdu ovog prijedloga (models.PotvrdaClanka)
+	OtisakIzmjene, OtisakPrije string
+
+	Zastarjela   bool                  // dio ima potvrdu, ali izmjena ili prethodni tekst su se poslije promijenili
+	StaraPotvrda *models.PotvrdaClanka // zastarjela potvrda; nil kad je nema
 }
 
 // StanjePropisa je tekst propisa nakon jedne izmjene, složen iz potvrda.
@@ -100,29 +116,84 @@ func SloziStanje(p models.Propis, izmjene []models.IzmjenaPropisa, potvrde []mod
 }
 
 // primijeniIzmjenu stavlja na stanje potvrde jedne izmjene i vraća dijelove
-// koje izmjena dira, a nemaju potvrdu.
+// koje izmjena dira, a nemaju važeću potvrdu, pa dijelove čija je potvrda
+// zastarjela, a izmjena ih ne dira.
 func (s *StanjePropisa) primijeniIzmjenu(iz *models.IzmjenaPropisa, potvrde []models.PotvrdaClanka) []CekaPotvrdu {
 	prije := s.zivi()
 	prijedlog := Primijeni(prije, iz.Upute)
-	potvrdjeno := map[string]models.PotvrdaClanka{}
+	otisak := OtisakUputa(iz.Upute)
+	vazece, zastarjele := map[string]models.PotvrdaClanka{}, map[string]models.PotvrdaClanka{}
 	for _, pt := range potvrde {
-		potvrdjeno[pt.Oznaka] = pt
+		if pt.OtisakIzmjene == otisak && pt.OtisakPrije == otisakUStanju(prije, pt.Oznaka) {
+			vazece[pt.Oznaka] = pt
+		} else {
+			zastarjele[pt.Oznaka] = pt
+		}
 	}
-	for _, o := range redPotvrda(prijedlog.Dijelovi, potvrdjeno) {
-		s.potvrdi(potvrdjeno[o], iz, prijedlog.Dijelovi)
+	for _, o := range redPotvrda(prijedlog.Dijelovi, vazece) {
+		s.potvrdi(vazece[o], iz, prijedlog.Dijelovi)
+	}
+	diraju, napomene := dira(prije, prijedlog, iz.Upute)
+	for _, o := range redPotvrda(nil, zastarjele) {
+		if !slices.Contains(diraju, o) {
+			diraju = append(diraju, o)
+		}
 	}
 	var cekaju []CekaPotvrdu
-	for _, o := range dira(prije, prijedlog) {
-		if _, ok := potvrdjeno[o]; ok {
+	for _, o := range diraju {
+		if _, ok := vazece[o]; ok {
 			continue
 		}
-		c := CekaPotvrdu{IzmjenaID: iz.ID, Izmjena: iz.NN, Oznaka: o, Napomene: napomeneZa(o, prijedlog.Ishodi)}
+		c := CekaPotvrdu{IzmjenaID: iz.ID, Izmjena: iz.NN, Oznaka: o, Napomene: napomene[o],
+			OtisakIzmjene: otisak, OtisakPrije: otisakUStanju(prije, o)}
 		if i := indeksDijela(prijedlog.Dijelovi, o); i >= 0 {
 			c.Prijedlog = &prijedlog.Dijelovi[i]
+		}
+		if z, ok := zastarjele[o]; ok {
+			c.Zastarjela, c.StaraPotvrda = true, &z
 		}
 		cekaju = append(cekaju, c)
 	}
 	return cekaju
+}
+
+// OtisciPotvrde su otisci koje nosi potvrda dijela oznaka nakon izmjene
+// izmjenaID: otisak uputa izmjene i otisak dijela u stanju prije te
+// izmjene, složenom iz danih potvrda. ok je false kad izmjene nema.
+func OtisciPotvrde(p models.Propis, izmjene []models.IzmjenaPropisa, potvrde []models.PotvrdaClanka,
+	izmjenaID, oznaka string) (otisakIzmjene, otisakPrije string, ok bool) {
+	red := RedIzmjena(izmjene)
+	k := slices.IndexFunc(red, func(iz models.IzmjenaPropisa) bool { return iz.ID == izmjenaID })
+	if k < 0 {
+		return "", "", false
+	}
+	s := SloziStanje(p, red, potvrde, k)
+	return OtisakUputa(red[k].Upute), otisakUStanju(s.zivi(), oznaka), true
+}
+
+// OtisakUputa je sha256 JSON-a uputa izmjene, heksadecimalno
+func OtisakUputa(upute []models.UputaIzmjene) string {
+	return otisak(upute)
+}
+
+// OtisakDijela je sha256 JSON-a dijela, heksadecimalno; dio kojeg nema
+// (nil) ima svoj stalni otisak
+func OtisakDijela(d *models.DioPropisa) string {
+	return otisak(d)
+}
+
+func otisak(x any) string {
+	b, _ := json.Marshal(x) // strukture bez mapa, kanala i funkcija: ne može pasti
+	z := sha256.Sum256(b)
+	return hex.EncodeToString(z[:])
+}
+
+// otisakUStanju je otisak dijela s oznakom među dijelovima d
+func otisakUStanju(d []models.DioPropisa, oznaka string) string {
+	if i := indeksDijela(d, oznaka); i >= 0 {
+		return OtisakDijela(&d[i])
+	}
+	return OtisakDijela(nil)
 }
 
 // zivi su dijelovi stanja koji nisu brisani: tekst na koji se primjenjuje
@@ -201,42 +272,53 @@ func redPotvrda(prijedlog []models.DioPropisa, potvrdjeno map[string]models.Potv
 	return append(out, ostale...)
 }
 
-// dira su oznake dijelova koje izmjena dira, redom uputa: dio iz cilja
-// upute koju program nije primijenio ili koja je dio promijenila ili
-// brisala (članak iza kojeg se dodaje novi ostaje isti, pa ne čeka), kod
-// upute za cijeli tekst dijelovi koje je prijedlog promijenio, i na kraju
-// dijelovi koje je izmjena dodala.
-func dira(prije []models.DioPropisa, prijedlog Primjena) []string {
+// dira su oznake dijelova koje izmjena dira, redom uputa, s napomenama
+// uputa koje program nije primijenio: dio iz cilja upute koju program nije
+// primijenio ili koja je dio promijenila ili brisala (članak iza kojeg se
+// dodaje novi ostaje isti, pa ne čeka); kod upute za cijeli tekst dijelovi
+// koje je prijedlog promijenio, a kad je program nije primijenio, dijelovi
+// sa starim riječima upute; i na kraju dijelovi koje je izmjena dodala.
+func dira(prije []models.DioPropisa, prijedlog Primjena, upute []models.UputaIzmjene) ([]string, map[string][]string) {
 	var out []string
-	dodaj := func(o string) {
+	napomene := map[string][]string{}
+	dodaj := func(o, napomena string) {
 		if !slices.Contains(out, o) {
 			out = append(out, o)
+		}
+		if napomena != "" && !slices.Contains(napomene[o], napomena) {
+			napomene[o] = append(napomene[o], napomena)
 		}
 	}
 	promijenjen := func(o string) bool {
 		i, j := indeksDijela(prije, o), indeksDijela(prijedlog.Dijelovi, o)
 		return i >= 0 && (j < 0 || !isti(prije[i], prijedlog.Dijelovi[j]))
 	}
+	stari := map[int]string{} // stare riječi upute po rednom broju
+	for _, u := range upute {
+		stari[u.Redni] = u.Stari
+	}
 	for _, is := range prijedlog.Ishodi {
 		for _, o := range is.Dijelovi {
 			if !is.Primijenjena || promijenjen(o) {
-				dodaj(o)
+				dodaj(o, is.Napomena)
 			}
 		}
-		if len(is.Dijelovi) == 0 {
-			for _, d := range prije {
-				if promijenjen(d.Oznaka) {
-					dodaj(d.Oznaka)
-				}
+		if len(is.Dijelovi) > 0 {
+			continue
+		}
+		korijeni := Korijeni(stari[is.Redni])
+		for _, d := range prije {
+			if promijenjen(d.Oznaka) || !is.Primijenjena && (len(korijeni) == 0 || ImaSveKorijene(Svedi(TekstDijela(d)), korijeni)) {
+				dodaj(d.Oznaka, is.Napomena)
 			}
 		}
 	}
 	for _, d := range prijedlog.Dijelovi {
 		if indeksDijela(prije, d.Oznaka) < 0 {
-			dodaj(d.Oznaka)
+			dodaj(d.Oznaka, "")
 		}
 	}
-	return out
+	return out, napomene
 }
 
 // isti javlja imaju li dva dijela isti sadržaj
@@ -244,16 +326,4 @@ func isti(a, b models.DioPropisa) bool {
 	x, _ := json.Marshal(a) // strukture bez mapa, kanala i funkcija: ne može pasti
 	y, _ := json.Marshal(b)
 	return string(x) == string(y)
-}
-
-// napomeneZa su napomene uputa koje se odnose na dio, a program ih nije
-// primijenio; uputa za cijeli tekst odnosi se na svaki dio.
-func napomeneZa(oznaka string, ishodi []IshodUpute) []string {
-	var out []string
-	for _, is := range ishodi {
-		if is.Napomena != "" && (len(is.Dijelovi) == 0 || slices.Contains(is.Dijelovi, oznaka)) && !slices.Contains(out, is.Napomena) {
-			out = append(out, is.Napomena)
-		}
-	}
-	return out
 }
