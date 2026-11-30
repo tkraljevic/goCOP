@@ -7,12 +7,15 @@ import (
 )
 
 // Odlomak je dio Pomoći pod jednim naslovom (h2 ili h3), očišćen od HTML-a:
-// sidro za poveznicu (/pomoc#sidro), naslov s poglavljem i tekst. Pomoć
-// ostaje za ljude; sjemenka se na odlomak poziva, ne prepisuje ga.
+// sidro za poveznicu (/pomoc#sidro), naslov s poglavljem i tekst, i sidro i
+// naslov poglavlja u kojem stoji (za read_help). Pomoć ostaje za ljude;
+// sjemenka se na odlomak poziva, ne prepisuje ga.
 type Odlomak struct {
-	Sidro  string
-	Naslov string
-	Tekst  string
+	Sidro           string
+	Naslov          string
+	Tekst           string
+	Poglavlje       string
+	NaslovPoglavlja string
 }
 
 var (
@@ -72,7 +75,8 @@ func (r *razdioba) granica(t string, g []int, kraj int) {
 	}
 	puni := r.naslovUPoglavlju(t[g[4]:g[5]], naslov)
 	if tekst := ocisti(t[g[1]:kraj]); tekst != "" && sidro != "" {
-		r.odlomci = append(r.odlomci, Odlomak{Sidro: sidro, Naslov: puni, Tekst: tekst})
+		r.odlomci = append(r.odlomci, Odlomak{Sidro: sidro, Naslov: puni, Tekst: tekst,
+			Poglavlje: r.poglavljeSidro, NaslovPoglavlja: r.poglavlje})
 	}
 }
 

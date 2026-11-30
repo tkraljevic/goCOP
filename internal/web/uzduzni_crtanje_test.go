@@ -94,7 +94,7 @@ func TestUzduzniProfilDraveOstajeIsti(t *testing.T) {
 	if p == nil {
 		t.Fatal("nema profila")
 	}
-	zapis := fmt.Sprintf("%+v", *p)
+	zapis := zapisCrteza(p)
 	if got := fmt.Sprintf("%x", sha256.Sum256([]byte(zaokruziZapis(zapis)))); got != sazetakDrave {
 		t.Errorf("crtež Drave se promijenio: %s\n%s", got, zapis)
 	}
@@ -181,7 +181,7 @@ func TestUzduzniProfilDunavaOstajeIsti(t *testing.T) {
 	if p == nil || len(p.Pragovi) == 0 {
 		t.Fatal("nema profila ili pragova")
 	}
-	zapis := fmt.Sprintf("%+v", *p)
+	zapis := zapisCrteza(p)
 	if got := fmt.Sprintf("%x", sha256.Sum256([]byte(zaokruziZapis(zapis)))); got != sazetakDunava {
 		t.Errorf("crtež Dunava se promijenio: %s\n%s", got, zapis)
 	}
@@ -404,4 +404,12 @@ func TestUzduzniUsceProduziCrtezZaBranu(t *testing.T) {
 	if len(p.Usca) != 0 || len(p.Brane) != 0 {
 		t.Errorf("ušća %+v, brane %+v", p.Usca, p.Brane)
 	}
+}
+
+// zapisCrteza je crtež bez letvi iz kojih je nacrtan: one su ulaz (za
+// alate pomoćnika), a sažetak čuva samu sliku, isti kao prije tog polja
+func zapisCrteza(p *UzduzniProfil) string {
+	c := *p
+	c.Letve = nil
+	return strings.Replace(fmt.Sprintf("%+v", c), " Letve:[]}", "}", 1)
 }

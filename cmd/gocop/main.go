@@ -975,14 +975,15 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	go pripremiKvarove(syncCtx, kvarovi)
 	// sloj alata pomoćnika (sjemenke.db uz bazu); izlazi na /mcp. Slaže se
 	// tek uz kvar mjerila, jer ga get_station javlja kao stranica letve.
-	// Prognoze, kišu i snijeg alati čitaju s poslužitelja pri pozivu: baza
-	// prognoza otvara se niže (postaviCitacPrognoza), a kiša i snijeg u
-	// pokreniPrognozu.
+	// Prognoze, kišu, snijeg, povijest letve (arhiva) i uzdužni profil alati
+	// čitaju s poslužitelja pri pozivu: baza prognoza otvara se niže
+	// (postaviCitacPrognoza), a kiša i snijeg u pokreniPrognozu.
 	pomocnikCvora := pokreniPomocnika(*dbPath, database, izvoriPomocnika{moduli: moduleService, ustroj: orgService,
 		letve: stationService, ocitanja: readingService, kvarovi: kvarovi, prognoze: server.PrognozePomocnika(),
 		registri: pomocnik.IzvoriRegistara{Dionice: sectionService, Teritorij: territoryService, Objekti: structureService,
 			Vode: watercourseService, Letve: stationService, Ocitanja: readingService, Obrana: aktService, Epizode: episodeService,
-			Imenik: userService, Zid: zid, Ustroj: orgService, Moduli: moduleService}}, punaVerzija())
+			Imenik: userService, Zid: zid, Ustroj: orgService, Moduli: moduleService},
+		povijest: server.PovijestPomocnika(), profili: server.PrognozePomocnika()}, punaVerzija())
 	defer pomocnikCvora.Zatvori() //nolint:errcheck // sjemenke.db se slaže iznova pri svakom pokretanju
 	server.SetPomocnik(pomocnikCvora.Web())
 	javniUvoznik.Preuzima = func() bool { return peersService.TrenutneUloge().Preuzima }

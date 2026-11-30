@@ -17,9 +17,11 @@ type Ustroj interface {
 	ListAreas(ctx context.Context, sectorID string) ([]models.Area, error)
 }
 
-// Trazilica pretražuje sjemenke i Pomoć (Znanje)
+// Trazilica pretražuje sjemenke i Pomoć i čita poglavlje Pomoći po sidru
+// (Znanje)
 type Trazilica interface {
 	Trazi(ctx context.Context, upit string, n int) ([]Pogodak, error)
+	Poglavlje(ctx context.Context, sidro string) (PoglavljePomoci, error)
 }
 
 // Izvori su servisi koje koriste osnovni alati
@@ -36,7 +38,8 @@ const (
 	najvisePogodaka = 10
 )
 
-// OsnovniAlati su alati koje vidi svaki korisnik: search_knowledge i whoami
+// OsnovniAlati su alati koje vidi svaki korisnik: search_knowledge, whoami
+// i read_help
 func OsnovniAlati(iz Izvori) []Alat {
 	if iz.Sat == nil {
 		iz.Sat = time.Now
@@ -62,6 +65,7 @@ func OsnovniAlati(iz Izvori) []Alat {
 			Ulaz:   json.RawMessage(`{"type":"object","properties":{},"additionalProperties":false}`),
 			Izvedi: iz.whoami,
 		},
+		alatReadHelp(iz),
 	}
 }
 

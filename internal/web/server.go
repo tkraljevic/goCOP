@@ -138,6 +138,7 @@ type Server struct {
 	kisaSlivova        KisaSlivovaFunc          // kiša po slivovima za naslovnu; nil dok se ne postavi
 	snijeg             *snijeg.Izvor            // snijeg na tlu u alpskim slivovima; nil dok se ne postavi
 	prognozeH          *PrognozeHandler         // stranica Prognoze, i za alate pomoćnika; nil prije ruta
+	stationsH          *StationsHandler         // stranice letve, i za povijest u alatima pomoćnika; nil prije ruta
 	tjedna             func() StanjeTjedne      // tjedna priprema lanca; nil dok se ne postavi
 	svjeza             func() SvjezaArhiva      // stanje svježe arhive za Izvore arhive; nil dok se ne postavi
 	razmjena           RazmjenaFunc             // stanje razmjene za pločicu na naslovnoj
@@ -727,6 +728,7 @@ func (s *Server) setupRoutes() {
 	territoriesH.SetKarta(func() KartaPostavke { return s.karta })
 	territoriesH.SetVodnaPodrucja(s.userService, s.sectionService)
 	stationsH := NewStationsHandler(s.stationService, s.templates["stations.html"])
+	s.stationsH = stationsH // i alatima pomoćnika (PovijestPomocnika)
 	stationsH.SetPageTemplates(s.templates["station_detail.html"], s.templates["station_form.html"],
 		s.templates["station_history.html"], s.templates["station_history_form.html"],
 		s.sectionService, s.watercourseService)

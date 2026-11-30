@@ -28,7 +28,8 @@ var predlozakPomoci = "templates/pomoc.html"
 // izvoriPomocnika su servisi čvora koje alati pomoćnika čitaju, isti kao
 // na webu; kvarovi smiju biti prazni (bez provjere kvara mjerila).
 // Prognoze čitaju bazu prognoza, kišu i snijeg poslužitelja tek pri
-// pozivu, pa ih čvor smije dati prije nego što ih otvori.
+// pozivu, pa ih čvor smije dati prije nego što ih otvori; isto povijest
+// (arhiva) i uzdužni profil.
 type izvoriPomocnika struct {
 	moduli   pomocnik.Vidljivost
 	ustroj   pomocnik.Ustroj
@@ -37,17 +38,20 @@ type izvoriPomocnika struct {
 	kvarovi  pomocnik.Kvarovi
 	prognoze pomocnik.Prognoze
 	registri pomocnik.IzvoriRegistara
+	povijest pomocnik.Povijest
+	profili  pomocnik.Profili
 }
 
 // alatiPomocnika su alati na popisu pomoćnika: osnovni, alati Očitanja,
-// alati prognoze i alati Registara s Događanjima (test podmeće neispravan
-// popis)
+// alati prognoze, alati Registara s Događanjima, i povijest letve s
+// uzdužnim profilom (test podmeće neispravan popis)
 var alatiPomocnika = func(iz izvoriPomocnika, znanje *pomocnik.Znanje) []pomocnik.Alat {
 	return slices.Concat(pomocnik.OsnovniAlati(pomocnik.Izvori{Ustroj: iz.ustroj, Moduli: iz.moduli, Znanje: znanje}),
 		pomocnik.AlatiOcitanja(pomocnik.IzvoriOcitanja{Letve: iz.letve, Ocitanja: iz.ocitanja, Kvarovi: iz.kvarovi,
 			Ustroj: iz.ustroj, Moduli: iz.moduli}),
 		pomocnik.AlatiPrognoze(pomocnik.IzvoriPrognoze{Letve: iz.letve, Prognoze: iz.prognoze}),
-		pomocnik.AlatiRegistara(iz.registri))
+		pomocnik.AlatiRegistara(iz.registri),
+		pomocnik.AlatiPovijesti(pomocnik.IzvoriPovijesti{Letve: iz.letve, Povijest: iz.povijest, Profili: iz.profili}))
 }
 
 // pokreniPomocnika otvara sjemenke.db, upiše u nju sjemenke i Pomoć ovog
