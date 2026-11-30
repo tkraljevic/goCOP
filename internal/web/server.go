@@ -226,6 +226,8 @@ func templateFuncs() template.FuncMap {
 		"svjeze":             func() int64 { return time.Now().Unix() },
 		"osStacionaze":       models.OsStacionaze,
 		"vrsteBiljeske":      func() []struct{ Vrsta, Naziv, Opis string } { return models.VrsteBiljeske },
+		"ledenePojave":       func() []string { return models.LedenePojave },
+		"nazivLeda":          models.NazivLeda,
 		"vrstaBiljeskeNaziv": models.NazivVrsteBiljeske,
 		// ogradeZaNiz spaja izdavačevu ogradu, koja stiže s paketom i stoji uz
 		// sam niz, s vlastitima koje je upisao operater.
@@ -1081,7 +1083,7 @@ func (s *Server) setupRoutes() {
 	s.mux.Handle("GET /prognoze/vrijeme/dio", s.authMiddleware(http.HandlerFunc(prognozeVrijemeH.ShowDio)))
 	// Prognoze › Led: zbroj hladnih dana po postajama
 	prognozeLedH := &LedPrognozaHandler{tmpl: s.templates["prognoze_led.html"], glava: prognozeH.zaglavlje,
-		izvor: func() *led.Izvor { return s.led }}
+		izvor: func() *led.Izvor { return s.led }, opazanja: s.readingService.ZadnjiLed}
 	s.mux.Handle("GET /prognoze/led", s.authMiddleware(http.HandlerFunc(prognozeLedH.ShowLed)))
 	s.mux.Handle("GET /prognoze/o-prognozi", s.authMiddleware(http.HandlerFunc(prognozeH.ShowMetoda)))
 	s.mux.Handle("GET /prognoze/postavke", s.authMiddleware(http.HandlerFunc(prognozeH.ShowPostavke)))

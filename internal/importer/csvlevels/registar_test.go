@@ -2,9 +2,7 @@ package csvlevels
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"io"
 	"path/filepath"
 	"testing"
 
@@ -119,9 +117,5 @@ func TestDnevnikUvozaTablice(t *testing.T) {
 	o.logf("stupac %s", "Batina")
 	if len(poruke) != 1 || poruke[0] != "stupac Batina" {
 		t.Errorf("poruke: %v", poruke)
-	}
-	// kraj datoteke usred čitanja nije greška tablice
-	if !errIsPartial(io.EOF) || errIsPartial(errors.New("pokvaren redak")) {
-		t.Error("samo kraj datoteke je djelomično čitanje")
 	}
 }

@@ -38,6 +38,11 @@ type Reading struct {
 	// RainMm je kiša izmjerena na kišomjeru uz letvu (Borovik), u mm. Očitava
 	// se ujutro i vrijedi za prethodni dan; prazno nije isto što i 0 mm.
 	RainMm *float64 `json:"rain_mm,omitempty"`
+	// Led je ledena pojava na letvi (Led*), a LedPosto postotak površine pod
+	// plovećim ledom uz ledohod. Novo polje (prosinac 2026.): stariji program
+	// ga ne zna, a pri izmjeni ga čuva (ledger.spojiNepoznata).
+	Led      string `json:"led,omitempty"`
+	LedPosto *int   `json:"led_posto,omitempty"`
 	// Svaka veličina nosi svoju bilješku: ono što vrijedi uz vodostaj (očitan
 	// maksimum, voda preko letve) nema smisla uz temperaturu ili protok.
 	TempNote   string `json:"temp_note,omitempty"`   // uz temperaturu, npr. led uz obalu
@@ -248,7 +253,7 @@ func (r Reading) HasFlow() bool { return r.FlowM3s != nil }
 
 // HasAnyValue javlja nosi li očitanje bar jednu izmjerenu veličinu
 func (r Reading) HasAnyValue() bool {
-	return r.HasLevel() || r.HasTemp() || r.HasFlow() || r.RainMm != nil
+	return r.HasLevel() || r.HasTemp() || r.HasFlow() || r.RainMm != nil || r.ImaLed()
 }
 
 // IzvorOdrazaObjekta je početak SourceRef odraza: očitanja letve koje je

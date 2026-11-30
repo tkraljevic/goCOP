@@ -602,6 +602,8 @@ a:hover { color: var(--accent); }
   flex-direction: column;
   gap: 0.25rem;
 }
+/* polje koje se pokazuje samo uz izbor (postotak zapornice, ploveći led) */
+.form-group[hidden] { display: none; }
 
 .form-label {
   font-size: 0.75rem;

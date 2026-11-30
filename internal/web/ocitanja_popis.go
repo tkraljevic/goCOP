@@ -91,6 +91,8 @@ func redakOcitanja(g models.GaugeSummary, protok ProtokLetve, znak ZnakLetve, sa
 		r.Vrijed = fmt.Sprintf("%d cm", *l.LevelCm)
 	case l.Level2Cm != nil:
 		r.Vrijed = "—"
+	case l.ImaLed():
+		r.Vrijed = models.NazivLeda(l.Led) // letva pod ledom: samo ledena pojava
 	default:
 		r.Vrijed = "nije očitan"
 	}
@@ -119,6 +121,9 @@ func opisOcitanja(l models.Reading, protok ProtokLetve) string {
 	}
 	if l.RainMm != nil {
 		dijelovi = append(dijelovi, "kiša "+brojHRf(*l.RainMm, 1)+" mm")
+	}
+	if led := l.OpisLeda(); led != "" {
+		dijelovi = append(dijelovi, "led: "+led)
 	}
 	return strings.Join(dijelovi, " · ")
 }

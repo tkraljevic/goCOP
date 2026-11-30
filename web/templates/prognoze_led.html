@@ -44,6 +44,7 @@
 </div>
 <div class="led-izvjestaj">
   {{range .Izvjestaj}}<p>{{.}}</p>{{end}}
+  {{with .Opazanje}}<p class="led-opazanje">{{.}}</p>{{end}}
 </div>
 <section class="led-graf" aria-labelledby="led-graf-naslov">
   <h3 id="led-graf-naslov" class="led-podnaslov">Zbroj hladnih dana kroz sezonu</h3>

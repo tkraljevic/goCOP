@@ -260,7 +260,7 @@ func (s *ReadingService) validate(rd *models.Reading, kota bool) error {
 		return o
 	}
 	if !rd.ImaSadrzaj() {
-		return fmt.Errorf("upišite vodostaj, temperaturu ili protok, ili bar napomenu zašto nije očitano")
+		return fmt.Errorf("upišite vodostaj, temperaturu, protok ili led, ili bar napomenu zašto nije očitano")
 	}
 	if izvan := models.VrijednostiIzvanRaspona(*rd, kota); len(izvan) > 0 {
 		return izvan[0]
@@ -272,12 +272,24 @@ func (s *ReadingService) validate(rd *models.Reading, kota bool) error {
 	default:
 		return fmt.Errorf("nepoznat način očitanja")
 	}
-	if err := provjeriStanjeObjekta(rd); err != nil {
+	if err := provjeriLedIObjekt(rd); err != nil {
 		return err
 	}
 	rd.Note = strings.TrimSpace(rd.Note)
 	rd.Observer = strings.TrimSpace(rd.Observer)
 	return nil
+}
+
+// provjeriLedIObjekt: ledena pojava samo uz letvu i ispravna, pa stanje
+// objekta i zapornica
+func provjeriLedIObjekt(rd *models.Reading) error {
+	if rd.ImaLed() && rd.StructureID != "" {
+		return fmt.Errorf("ledena pojava upisuje se uz očitanje letve, ne objekta")
+	}
+	if err := rd.ProvjeriLed(); err != nil {
+		return err
+	}
+	return provjeriStanjeObjekta(rd)
 }
 
 // provjeriStanjeObjekta: stanje crpne stanice i položaj zapornice postoje
@@ -739,4 +751,14 @@ func (s *ReadingService) UveziZalijepljena(ctx context.Context, perms *models.Us
 		}
 	}
 	return s.repo.ImportBatch(ctx, ocitanja)
+}
+
+// ZadnjiLed vraća zadnje opažanje leda po šifri letve od trenutka od
+// (repository.ReadingRepository.ZadnjiLed).
+// Bez servisa (poslužitelj bez očitanja) opažanja nema.
+func (s *ReadingService) ZadnjiLed(ctx context.Context, kodovi []string, od time.Time) (map[string]models.Reading, error) {
+	if s == nil {
+		return nil, nil
+	}
+	return s.repo.ZadnjiLed(ctx, kodovi, od)
 }

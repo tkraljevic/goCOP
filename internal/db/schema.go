@@ -2108,6 +2108,10 @@ func migrateSchema(database *sql.DB) error {
 		// objekt preko čijeg je očitanja upisan vodostaj letve
 		// (models.Reading.PrekoObjekta, Odluke (29. 11. 2026.), 5)
 		{"readings", "preko_objekta", "TEXT NOT NULL DEFAULT ''"},
+		// ledena pojava uz očitanje i postotak površine pod ledom uz
+		// ledohod (models.Reading.Led, LedPosto; plan prognoze leda, faza 2)
+		{"readings", "led", "TEXT NOT NULL DEFAULT ''"},
+		{"readings", "led_posto", "INTEGER"},
 	}
 
 	// Vrijednosti koje su promijenile ime nakon što su upisane

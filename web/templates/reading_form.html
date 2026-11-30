@@ -24,7 +24,7 @@
        otvorena; temperatura i protok su rjeđi, pa stoje sa strane, ali u
        istom obrascu — sve se sprema jednim gumbom. -->
   <div class="kartice" role="tablist" aria-label="Što upisujete">
-    <button type="button" class="kartica-gumb" role="tab" aria-selected="true" aria-controls="kartica-vodostaj" data-polja="level_cm,level2_cm,note,oborina_mm">{{icon "waves"}} Vodostaj</button>
+    <button type="button" class="kartica-gumb" role="tab" aria-selected="true" aria-controls="kartica-vodostaj" data-polja="level_cm,level2_cm,note,oborina_mm,led,led_posto">{{icon "waves"}} Vodostaj</button>
     <button type="button" class="kartica-gumb" role="tab" aria-selected="false" aria-controls="kartica-temperatura" data-polja="temp_c,temp_note">{{icon "sun"}} Temperatura</button>
     <button type="button" class="kartica-gumb" role="tab" aria-selected="false" aria-controls="kartica-protok" data-polja="flow_m3s,flow_method,flow_note">{{icon "activity"}} Protok</button>
   </div>
@@ -61,6 +61,28 @@
     </div>
     {{end}}
   </div>
+
+  {{/* Ledena pojava (faza 2 prognoze leda) samo uz letvu; očitanje smije
+       imati samo nju, kad je letva pod ledom ili nedostupna. */}}
+  {{if .Reading.StationID}}
+  <div class="form-row">
+    <div class="form-group">
+      <label class="form-label" for="led">Led</label>
+      <select id="led" name="led" class="form-control">
+        <option value="">— nije zapisano —</option>
+        {{range ledenePojave}}<option value="{{.}}" {{if eq . $.Reading.Led}}selected{{end}}>{{nazivLeda .}}</option>{{end}}
+        {{if eq .Reading.Led "led"}}<option value="led" selected>{{nazivLeda "led"}}</option>{{end}}
+      </select>
+      <div class="form-help">Ako je letva pod ledom, upiši samo led, bez vodostaja.</div>
+    </div>
+    <div class="form-group" data-led-postotak {{if ne .Reading.Led "ledohod"}}hidden{{end}}>
+      <label class="form-label" for="led_posto">Ploveći led (% površine)</label>
+      <input type="text" inputmode="numeric" pattern="[0-9]*" id="led_posto" name="led_posto" class="form-control max-w-11"
+             value="{{with .Reading.LedPosto}}{{.}}{{end}}" placeholder="npr. 25">
+      <div class="form-help">Koliki dio površine rijeke prekriva ploveći led, od 0 do 100.</div>
+    </div>
+  </div>
+  {{end}}
 
   {{with .ZapornicaNa}}<p class="form-help">Ustava je u sklopu crpne stanice, pa se zapornica upisuje u očitanju stanice: <a href="/readings/new?structure={{.ID}}">{{.Name}}</a>.</p>{{end}}
   {{if .ImaZapornicu}}

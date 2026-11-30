@@ -1,14 +1,17 @@
 package web
 
 import (
+	"context"
 	"fmt"
 	"html/template"
 	"log"
 	"math"
 	"net/http"
 	"strings"
+	"time"
 
 	"gocop/internal/led"
+	"gocop/internal/models"
 )
 
 // Prognoze › Led (crtež od 30. 11. 2026.): za izabranu postaju četiri
@@ -37,6 +40,9 @@ type PostajaLeda struct {
 	Graf      template.HTML
 	Razredi   []RazredKljuca // ključ boja ispod grafikona
 	Dani      []DanLeda
+	// Opazanje je zadnja ledena pojava upisana uz očitanje letve u sezoni,
+	// riječima; prazno kad se ne zna (bez očitanja ili uzvodna postaja).
+	Opazanje string
 }
 
 // RazredKljuca je stanje iz interpretacijske tablice u ključu grafikona:
@@ -63,6 +69,9 @@ type LedPrognozaHandler struct {
 	tmpl  *template.Template
 	glava func(*http.Request) PrognozePageData
 	izvor func() *led.Izvor
+	// opazanja daju zadnje očitanje s ledom po šifri letve od trenutka od;
+	// nil kad očitanja nema odakle čitati
+	opazanja func(ctx context.Context, kodovi []string, od time.Time) (map[string]models.Reading, error)
 }
 
 // ShowLed pokazuje stranicu; ?postaja= bira postaju
@@ -77,11 +86,36 @@ func (h *LedPrognozaHandler) ShowLed(w http.ResponseWriter, r *http.Request) {
 		i := odabranaPostajaLeda(stanja, r.URL.Query().Get("postaja"))
 		data.Postaje = cipoviLeda(stanja, i)
 		p := postajaLeda(stanja[i])
+		p.Opazanje = h.opazanjeLeda(r.Context(), stanja[i])
 		data.Odabrana = &p
 	}
 	if err := h.tmpl.ExecuteTemplate(w, "prognoze_led.html", data); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}
+}
+
+// opazanjeLeda je zadnja ledena pojava na letvi postaje od početka čitanja
+// temperatura, riječima: „ledohod, 25 % površine, 30. 11. u 7:15 (Ivan
+// Horvat)”. Uzvodna postaja i postaja bez očitanja nemaju ništa.
+func (h *LedPrognozaHandler) opazanjeLeda(ctx context.Context, s led.Stanje) string {
+	if h.opazanja == nil || s.Postaja.Uzvodna || len(s.Put) == 0 {
+		return ""
+	}
+	o, err := h.opazanja(ctx, []string{s.Postaja.Kod}, s.Put[0].Datum)
+	if err != nil {
+		log.Printf("led: opažanja: %v", err)
+		return ""
+	}
+	rd, ima := o[s.Postaja.Kod]
+	if !ima {
+		return "U ovoj sezoni led na letvi nije upisan."
+	}
+	t := rd.MeasuredAt.In(models.Zagreb)
+	tekst := fmt.Sprintf("Zadnje opažanje na letvi: %s, %d. %d. u %s", rd.OpisLeda(), t.Day(), t.Month(), t.Format("15:04"))
+	if o := strings.TrimSpace(rd.Observer); o != "" {
+		tekst += " (" + o + ")"
+	}
+	return tekst + "."
 }
 
 // stanja čita procjenu; bez nje kaže zašto je nema

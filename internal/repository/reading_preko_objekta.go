@@ -152,11 +152,11 @@ func (r *ReadingRepository) izmijeni(ctx context.Context, tx *sql.Tx, rd, staro 
 // prepisi mijenja polja očitanja koja obrazac mijenja i bilježi verziju;
 // vraća upisano očitanje
 func (r *ReadingRepository) prepisi(ctx context.Context, tx *sql.Tx, rd *models.Reading) (*models.Reading, error) {
-	if _, err := tx.ExecContext(ctx, `UPDATE readings SET measured_at = ?, level_cm = ?, level2_cm = ?, temp_c = ?, flow_m3s = ?, rain_mm = ?,
+	if _, err := tx.ExecContext(ctx, `UPDATE readings SET measured_at = ?, level_cm = ?, level2_cm = ?, temp_c = ?, flow_m3s = ?, rain_mm = ?, led = ?, led_posto = ?,
 		temp_note = ?, flow_method = ?, flow_note = ?, source = ?,
 		observer = ?, structure_state = ?, gate = ?, gate_pct = ?, ag_hours_1 = ?, ag_hours_2 = ?, ag_hours_3 = ?, note = ?, updated_at = ?
 		WHERE id = ?`,
-		rd.MeasuredAt.UTC(), rd.LevelCm, rd.Level2Cm, rd.TempC, rd.FlowM3s, rd.RainMm, rd.TempNote, rd.FlowMethod, rd.FlowNote, rd.Source, rd.Observer, rd.StructureState, rd.Gate, rd.GatePct,
+		rd.MeasuredAt.UTC(), rd.LevelCm, rd.Level2Cm, rd.TempC, rd.FlowM3s, rd.RainMm, rd.Led, rd.LedPosto, rd.TempNote, rd.FlowMethod, rd.FlowNote, rd.Source, rd.Observer, rd.StructureState, rd.Gate, rd.GatePct,
 		rd.AgHours1, rd.AgHours2, rd.AgHours3, rd.Note, rd.UpdatedAt, rd.ID.String()); err != nil {
 		return nil, fmt.Errorf("greška pri izmjeni očitanja: %w", err)
 	}
