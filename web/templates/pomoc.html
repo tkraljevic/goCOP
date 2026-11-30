@@ -82,7 +82,7 @@
     <h3>Svaki dan</h3>
     <a class="pomoc-tema" href="#dashboard">{{icon "house"}}<span>Naslovna</span><small>9 podnaslova</small>{{icon "chevron-right"}}</a>
     <a class="pomoc-tema" href="#readings">{{icon "ruler"}}<span>Očitanja</span><small>11 podnaslova</small>{{icon "chevron-right"}}</a>
-    <a class="pomoc-tema" href="#prognoze">{{icon "chart-column"}}<span>Prognoze</span><small>8 podnaslova</small>{{icon "chevron-right"}}</a>
+    <a class="pomoc-tema" href="#prognoze">{{icon "chart-column"}}<span>Prognoze</span><small>10 podnaslova</small>{{icon "chevron-right"}}</a>
     <a class="pomoc-tema" href="#karta">{{icon "map"}}<span>Karta</span>{{icon "chevron-right"}}</a>
     <a class="pomoc-tema" href="#obilazak">{{icon "ruler"}}<span>Obilazak letava</span>{{icon "chevron-right"}}</a>
   </div>
@@ -1378,9 +1378,11 @@
   <h2>{{icon "chart-column"}} Prognoze</h2>
   <div class="pomoc-poglavlje">
   <details class="pomoc-podnaslovi" data-pomoc-podnaslovi open>
-    <summary><small>U ovom poglavlju</small><span>8 podnaslova</span>{{icon "chevron-down"}}</summary>
+    <summary><small>U ovom poglavlju</small><span>10 podnaslova</span>{{icon "chevron-down"}}</summary>
     <nav aria-label="U ovom poglavlju: Prognoze">
       <a href="#prognoze-citanje">Kako čitati prognozu</a>
+      <a href="#prognoze-madjarska">Mađarska prognoza</a>
+      <a href="#prognoze-srpska">Srpska prognoza</a>
       <a href="#prognoze-upozorenja">Upozorenja uz izdanje</a>
       <a href="#prognoze-profil">Uzdužni profil</a>
       <a href="#prognoze-ranija">Ranija prognoza</a>
@@ -1451,6 +1453,29 @@
     <p>Kad je zadnje izdanje starije od tri sata, na vrhu piše „Zadnja prognoza je za …, prije
       N h. Novija nije stigla ni izračunata, pa su sve vrijednosti upitne.” Kad izdanja nema,
       stranica piše „Nijedna prognoza još nije izdana.”</p>
+
+    <h3 id="prognoze-madjarska">Mađarska prognoza</h3>
+    <p>Mađarsku prognozu izdaje mađarska hidrološka prognostička služba (OVSZ) na stranici
+      hydroinfo.hu, jednom na dan, ujutro, za Dunav, Tisu i Dravu šest dana unaprijed. Program je
+      preuzima kakva jest i pokazuje sitno ispod naše vrijednosti, s oznakom HU i njihovim
+      rasponom (±).</p>
+    <p>Računaju je vlastitim sustavom koji prenosi val niz rijeku i uzima prognozu kiše i
+      temperature za šest dana. Prva dva-tri dana ovisi uglavnom o vodi koja je već u rijeci, a
+      dalje sve više o vremenskoj prognozi; zato joj raspon raste iz dana u dan.</p>
+    <p>Mađarska prognoza ima samo jedan broj na dan, za 7 sati ujutro. Iz nje se zato ne vidi kako
+      se vodostaj mijenja tijekom dana, na primjer kad elektrane na Dravi danju puštaju više vode, a
+      noću manje.</p>
+    <p>Izdaje se jednom, ujutro, a naša svaki sat. Navečer je zato mađarska prognoza stara već
+      dvanaestak sati, i dio razlike prema našoj dolazi samo od toga.</p>
+    <p>Mađarska prognoza u naš račun ne ulazi. Kad se od nas razlikuje, to nije greška ni jedne ni
+      druge, nego znak da treba pratiti gornju granicu raspona.</p>
+
+    <h3 id="prognoze-srpska">Srpska prognoza</h3>
+    <p>Srpsku prognozu izdaje Republički hidrometeorološki zavod Srbije na stranici hidmet.gov.rs,
+      jednom na dan, za dva do četiri dana unaprijed. Na našem dijelu Dunava daje je za Bezdan,
+      Apatin, Bogojevo i Bačku Palanku, s druge strane rijeke. Daje samo jedan broj, bez raspona.
+      Program je pokazuje sitno ispod naše vrijednosti, s oznakom RS. Kao i mađarska, u naš račun
+      ne ulazi.</p>
 
     <h3 id="prognoze-upozorenja">Upozorenja uz izdanje</h3>
     <p>Kad pri izdavanju nešto ne radi, iznad kartica stoji traka s jednim upozorenjem i

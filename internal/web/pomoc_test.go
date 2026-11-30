@@ -433,6 +433,9 @@ func TestPomocOpisujeDubinuArhivuLedIZaglavlje(t *testing.T) {
 		"osnovu „ledene pojave”",
 		"Bez adrese podcentra uzima se adresa ispostave",
 		"Područje bez upisanog naziva ispostave i dalje ima zaglavlje sektora",
+		"Mađarska prognoza ima samo jedan broj na dan, za 7 sati ujutro",
+		"dvanaestak sati, i dio razlike prema našoj dolazi samo od toga",
+		"Daje samo jedan broj, bez raspona.",
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("Pomoć ne kaže %q", want)
