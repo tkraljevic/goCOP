@@ -125,10 +125,10 @@ func TestSezona(t *testing.T) {
 	if !p.USezoni(dan(2026, time.January, 20)) || p.USezoni(dan(2026, time.March, 1)) {
 		t.Error("sezona unutar godine")
 	}
-	if got := pocetakCitanja(ZadanePostavke(), dan(2026, time.January, 22)); !got.Equal(dan(2025, time.November, 1)) {
+	if got := ZadanePostavke().PocetakCitanja(dan(2026, time.January, 22)); !got.Equal(dan(2025, time.November, 1)) {
 		t.Errorf("čitanje od %s, želim 1. 11. 2025.", got)
 	}
-	if got := pocetakCitanja(ZadanePostavke(), dan(2025, time.December, 5)); !got.Equal(dan(2025, time.November, 1)) {
+	if got := ZadanePostavke().PocetakCitanja(dan(2025, time.December, 5)); !got.Equal(dan(2025, time.November, 1)) {
 		t.Errorf("čitanje od %s, želim 1. 11. 2025.", got)
 	}
 }

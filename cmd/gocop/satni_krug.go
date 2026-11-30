@@ -204,7 +204,8 @@ func (k *satniKrug) preuzmiOborine(ctx context.Context) {
 }
 
 // preuzmiLed preuzme temperature postaja za procjenu leda (Open-Meteo) u
-// sezoni leda. Ide uz izdanje kao i kiša, pa je dobiju i čvorovi koji
+// sezoni leda. Ide uz izdanje kao i kiša (zadnjih 48 sati, a jednom na dan
+// cijela sezona, vidi sezonaLedaUzIzdanje), pa je dobiju i čvorovi koji
 // prognozu ne izdaju. Bez baze oborina ili izvan sezone ne radi ništa.
 func (k *satniKrug) preuzmiLed(ctx context.Context, sada time.Time) {
 	if k.led == nil || !led.PostavkeURadu().Preuzima(sada.In(models.Zagreb)) {

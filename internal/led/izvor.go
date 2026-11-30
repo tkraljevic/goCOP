@@ -29,7 +29,7 @@ func (iz *Izvor) Stanja() ([]Stanje, error) {
 	if !p.Ukljucen || !p.USezoni(sada) {
 		return nil, nil
 	}
-	od := pocetakCitanja(p, sada)
+	od := p.PocetakCitanja(sada)
 	do := sada.Add(DanaPrognoze * 24 * time.Hour)
 	sati, err := iz.Temperature(od.Unix()/3600, do.Unix()/3600)
 	if err != nil {
@@ -49,8 +49,9 @@ func (iz *Izvor) sada() time.Time {
 	return iz.Sada()
 }
 
-// pocetakCitanja je DanaPrijeSezone prije početka sezone kojoj dan pripada.
-func pocetakCitanja(p Postavke, sada time.Time) time.Time {
+// PocetakCitanja je DanaPrijeSezone prije početka sezone kojoj dan
+// pripada: od tada se čitaju temperature i od tada ih izdanje šalje.
+func (p Postavke) PocetakCitanja(sada time.Time) time.Time {
 	god := sada.Year()
 	pocetak := time.Date(god, p.SezonaOd.Mjesec, p.SezonaOd.Dan, 0, 0, 0, 0, sada.Location())
 	if pocetak.After(sada) {
