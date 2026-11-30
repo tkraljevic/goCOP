@@ -84,7 +84,7 @@ func TestAktBezLedaNepromijenjen(t *testing.T) {
 	if l.Sazetak() == a.Sazetak() || l.KodOvjere("x", time.Unix(0, 0)) == a.KodOvjere("x", time.Unix(0, 0)) {
 		t.Error("kod ovjere ne razlikuje akt o ledu")
 	}
-	if b, _ := json.Marshal(a); strings.Contains(string(b), `"led"`) {
+	if b, err := json.Marshal(a); err != nil || strings.Contains(string(b), `"led"`) {
 		t.Errorf("akt bez leda nosi polje led: %s", b)
 	}
 }

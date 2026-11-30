@@ -68,7 +68,10 @@ func TestObranaOdLedaKrozRute(t *testing.T) {
 		Duties: []models.Duty{{Title: "Dežurni operater u COP-u", Role: models.RoleOperator, ScopeType: models.ScopeSector, SectorID: &sektor, IsActive: true}}}
 	perms := &models.UserPermissions{IsGlobalAdmin: true, User: *admin}
 
-	templatesFS, _ := fs.Sub(webassets.Files, "templates")
+	templatesFS, err := fs.Sub(webassets.Files, "templates")
+	if err != nil {
+		t.Fatal(err)
+	}
 	tmpl := func(stranica string) *template.Template {
 		t.Helper()
 		tp, err := template.New("base.html").Funcs(templateFuncs()).ParseFS(templatesFS, DijeloviPredloska(stranica)...)
@@ -129,7 +132,10 @@ func TestObranaOdLedaKrozRute(t *testing.T) {
 		"okidac_leda_REDOVNA": {"ledostaj od Primjerova do ušća"}, "okidac_leda_IZVANREDNO_STANJE": {"ne ide"},
 		"zavrsno_led":    {"Za vrijeme obrane od leda postupiti prema planu."},
 		"primatelji_led": {"Lučka kapetanija Primjerovo: kapetanija@primjer.test\n"}})
-	sp, _ := akti.Spranca(ctx, "P")
+	sp, err := akti.Spranca(ctx, "P")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if sp.OkidacLeda(models.PhaseRegular) != "ledostaj od Primjerova do ušća" || sp.OkidaciLeda[models.PhaseState] != "" ||
 		sp.ZavrsnoLeda() != "Za vrijeme obrane od leda postupiti prema planu." || len(sp.PrimateljiLed) != 1 {
 		t.Fatalf("spremljena špranča: %+v", sp)
@@ -140,7 +146,7 @@ func TestObranaOdLedaKrozRute(t *testing.T) {
 	}
 	// „Vrati zadano” vraća tekst, a primatelje uz led ostavlja
 	spremi(url.Values{"sektor": {"P"}, "zadano": {"1"}, "primatelji_led": {"Lučka kapetanija Primjerovo: kapetanija@primjer.test"}})
-	if sp, _ = akti.Spranca(ctx, "P"); sp.OkidacLeda(models.PhaseRegular) != "ledostaj na vodotoku" || len(sp.PrimateljiLed) != 1 {
+	if sp, err = akti.Spranca(ctx, "P"); err != nil || sp.OkidacLeda(models.PhaseRegular) != "ledostaj na vodotoku" || len(sp.PrimateljiLed) != 1 {
 		t.Fatalf("vraćena zadana špranča: %+v", sp)
 	}
 	spremi(url.Values{"sektor": {"P"}, "osnova": {zadana.Osnova}, "zavrsno": {zadana.Zavrsno},
@@ -156,7 +162,10 @@ func TestObranaOdLedaKrozRute(t *testing.T) {
 	w = zovi(http.MethodPost, "/akti/novi", url.Values{"station_id": {st.ID.String()}, "radnja": {"USPOSTAVA"}, "stupanj": {"REDOVNA"},
 		"vrijedi": {time.Now().In(models.Zagreb).Format("2006-01-02T15:04")}, "dionica": {"P.1.1"}, "led": {"1"}})
 	putanja := strings.SplitN(w.Header().Get("Location"), "?", 2)[0]
-	a, _ := akti.Get(ctx, strings.TrimPrefix(putanja, "/akti/"))
+	a, err := akti.Get(ctx, strings.TrimPrefix(putanja, "/akti/"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	if a == nil || !a.Led {
 		t.Fatalf("nacrt o ledu: %d %s", w.Code, w.Header().Get("Location"))
 	}

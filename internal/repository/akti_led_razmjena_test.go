@@ -77,10 +77,10 @@ func TestObranaOdLedaRazmjenomIStarijiCvor(t *testing.T) {
 	}
 	b.posalji(t, a, "")
 	isto(ra, "nakon izmjene starijeg čvora")
-	if got, _ := ra.GetSpranca(ctx, "B"); got.Zavrsno != "Postupiti prema planu." {
-		t.Errorf("izmjena starijeg čvora nije stigla: %q", got.Zavrsno)
+	if got, err := ra.GetSpranca(ctx, "B"); err != nil || got.Zavrsno != "Postupiti prema planu." {
+		t.Errorf("izmjena starijeg čvora nije stigla: %v %q", err, got.Zavrsno)
 	}
-	if x, _ := ra.GetAkt(ctx, akt.ID); x == nil || x.Napomena != "dopuna sa starijeg čvora" {
-		t.Errorf("napomena starijeg čvora nije stigla: %+v", x)
+	if x, err := ra.GetAkt(ctx, akt.ID); err != nil || x == nil || x.Napomena != "dopuna sa starijeg čvora" {
+		t.Errorf("napomena starijeg čvora nije stigla: %v %+v", err, x)
 	}
 }
