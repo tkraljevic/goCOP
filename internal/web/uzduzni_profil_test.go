@@ -365,6 +365,30 @@ func TestPadPoRijeci(t *testing.T) {
 	}
 }
 
+// Kad je vodno lice nizvodno tek koji centimetar niže ili više, zaokruženo je
+// 0,0 m: natpis kaže da miruje, a ne „pada -0,0 m”. Kad je nizvodno više,
+// kaže da raste, bez minusa.
+func TestPadVodnogLicaBezNuleIMinusa(t *testing.T) {
+	p := crtajUzduzni("Drava", []LetvaProfila{letvaProfila("a", 120, 100, 50), letvaProfila("b", 108, 100, 52)}, nil)
+	if p.Pad != "Drava, a → b: vodno lice jutros miruje" {
+		t.Errorf("pad: %q", p.Pad)
+	}
+	for _, s := range []struct {
+		pad  float64
+		want string
+	}{
+		{0.9, "pada 0,9 m na 12 km"},
+		{0.04, "miruje"},
+		{-0.04, "miruje"},
+		{-0.0001, "miruje"},
+		{-0.3, "raste 0,3 m na 12 km"},
+	} {
+		if got := padVodnogLica(s.pad, 12); got != s.want {
+			t.Errorf("padVodnogLica(%v) = %q, želim %q", s.pad, got, s.want)
+		}
+	}
+}
+
 func xKrajnje(put string) float64 {
 	polja := strings.Fields(strings.NewReplacer("M", " ", "L", " ", "C", " ").Replace(put))
 	if len(polja) < 2 {
