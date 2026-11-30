@@ -105,20 +105,20 @@ var pravilaUloga = []struct {
 
 // karticeZaUlogu su kartice Naslovne po ulozi, redom
 var karticeZaUlogu = map[string][]string{
-	uAdmin:     {kStanjeObrane, kZaRijesiti, kVodostaji, kVrijeme, kJaceOborine, kSnijeg, kDogadjanja, kSustav},
-	uUprava:    {kStanjeObrane, kZaRijesiti, kVodostaji, kVrijeme, kJaceOborine, kSnijeg, kDogadjanja},
-	uSektor:    {kStanjeSektora, kZaRijesiti, kDnevnikCOP, kNaloziDao, kVodostaji, kVrijeme, kJaceOborine, kSnijeg},
-	uDezurni:   {kMojeDezurstvo, kZaRijesiti, kStanjeSektora, kDnevnikCOP, kVodostaji, kVrijeme, kJaceOborine, kSnijeg},
-	uPodrucje:  {kPodrucje, kZaRijesiti, kZadaciPodrucja, kCrpneStanice, kUstave, kNaloziDao, kVodostaji, kVrijeme, kJaceOborine, kSnijeg},
-	uDionica:   {kMojeDionice, kZaRijesiti, kObjektiDionica, kNaloziDao, kVodostaji, kVrijeme, kJaceOborine, kSnijeg},
-	uVodocuvar: {kDnevniList, kZadaci, kMojeLetve, kVrijeme},
-	uUgovor:    {kUgovor, kZaRijesiti, kNalozi, kVodostaji, kVrijeme, kJaceOborine, kSnijeg},
+	uAdmin:     {kStanjeObrane, kZaRijesiti, kVodostaji, kVrijeme, kJaceOborine, kSnijeg, kLed, kDogadjanja, kSustav},
+	uUprava:    {kStanjeObrane, kZaRijesiti, kVodostaji, kVrijeme, kJaceOborine, kSnijeg, kLed, kDogadjanja},
+	uSektor:    {kStanjeSektora, kZaRijesiti, kDnevnikCOP, kNaloziDao, kVodostaji, kVrijeme, kJaceOborine, kSnijeg, kLed},
+	uDezurni:   {kMojeDezurstvo, kZaRijesiti, kStanjeSektora, kDnevnikCOP, kVodostaji, kVrijeme, kJaceOborine, kSnijeg, kLed},
+	uPodrucje:  {kPodrucje, kZaRijesiti, kZadaciPodrucja, kCrpneStanice, kUstave, kNaloziDao, kVodostaji, kVrijeme, kJaceOborine, kSnijeg, kLed},
+	uDionica:   {kMojeDionice, kZaRijesiti, kObjektiDionica, kNaloziDao, kVodostaji, kVrijeme, kJaceOborine, kSnijeg, kLed},
+	uVodocuvar: {kDnevniList, kZadaci, kMojeLetve, kVrijeme, kLed},
+	uUgovor:    {kUgovor, kZaRijesiti, kNalozi, kVodostaji, kVrijeme, kJaceOborine, kSnijeg, kLed},
 	uUsluga:    {kDnevnikRadova, kNaloziOvl, kLjudiNaTerenu, kVrijeme},
-	uIzvObrana: {kStanjeObrane, kDnevnikRadova, kNaloziOvl, kLjudiNaTerenu, kVodostaji, kVrijeme, kJaceOborine, kSnijeg},
+	uIzvObrana: {kStanjeObrane, kDnevnikRadova, kNaloziOvl, kLjudiNaTerenu, kVodostaji, kVrijeme, kJaceOborine, kSnijeg, kLed},
 	uObjekt:    {kMojiObjekti, kNaloziObjektu, kVrijeme},
 	uSkladiste: {kZaRijesiti, kSkladiste, kSredstvaTeren, kPrometSredstva},
-	uPregled:   {kStanjeObrane, kDogadjanja, kVodostaji, kVrijeme, kJaceOborine, kSnijeg},
-	uGost:      {kStanjeObrane, kVodostaji, kVrijeme, kJaceOborine, kSnijeg},
+	uPregled:   {kStanjeObrane, kDogadjanja, kVodostaji, kVrijeme, kJaceOborine, kSnijeg, kLed},
+	uGost:      {kStanjeObrane, kVodostaji, kVrijeme, kJaceOborine, kSnijeg, kLed},
 }
 
 // imaUlogu: osoba ima valjanu dužnost s ulogom
@@ -161,10 +161,13 @@ func (h *DashboardHandler) kartice(r *http.Request, perms *models.UserPermission
 }
 
 // karticaKojaPostoji slaže karticu po oznaci; Snijeg u Alpama postoji samo
-// dok ima puno snijega
+// dok ima puno snijega, a Led na rijekama samo u sezoni leda dok je hladno
 func (h *DashboardHandler) karticaKojaPostoji(r *http.Request, perms *models.UserPermissions, data *DashboardViewData, id string) (KarticaNaslovne, bool) {
 	if id == kSnijeg {
 		return h.karticaSnijega(data.Modules)
+	}
+	if id == kLed {
+		return h.karticaLeda()
 	}
 	return h.kartica(r, perms, data, id), true
 }
@@ -316,7 +319,7 @@ func (h *DashboardHandler) sporaKartica(r *http.Request, perms *models.UserPermi
 
 // zajednickeKartice rukovoditelj dionice ima kao i ostale uloge; ostale
 // njegove kartice slaže karticaRukovoditeljaDionice
-var zajednickeKartice = []string{kVrijeme, kJaceOborine, kSnijeg, kZaRijesiti, kNaloziDao}
+var zajednickeKartice = []string{kVrijeme, kJaceOborine, kSnijeg, kLed, kZaRijesiti, kNaloziDao}
 
 // sporeKartice: kako se računa tijelo koje spore kartice; ostalo je Sustav
 var sporeKartice = map[string]func(h *DashboardHandler, r *http.Request, perms *models.UserPermissions, id string, sad time.Time) KarticaNaslovne{

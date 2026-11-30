@@ -93,3 +93,31 @@ func TestPreuzmiISatne(t *testing.T) {
 		t.Errorf("nakon ponovnog kruga sat sada = %v, želim 9", v)
 	}
 }
+
+// Temperature za led traže cijelu sezonu: DanaUnatrag mijenja past_days, a
+// bez njega ostaje sedam dana.
+func TestPreuzmiDanaUnatrag(t *testing.T) {
+	var zahtjev string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		zahtjev = r.URL.RawQuery
+		fmt.Fprint(w, `[{"latitude":45.8,"longitude":18.9,"hourly":{"time":[],"precipitation":[],"snowfall":[],"temperature_2m":[]}}]`)
+	}))
+	defer srv.Close()
+	d, err := Otvori(filepath.Join(t.TempDir(), "oborine.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	u := &Uvoznik{DB: d, Adresa: srv.URL, DanaUnatrag: 92, Tocke: func() ([]Tocka, error) {
+		return []Tocka{{"led-batina", 45.8458, 18.8547}}, nil
+	}}
+	if _, err := u.Preuzmi(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(zahtjev, "past_days=92") {
+		t.Errorf("zahtjev bez past_days=92: %s", zahtjev)
+	}
+	if (&Uvoznik{}).unatrag() != Unatrag {
+		t.Error("bez DanaUnatrag nije sedam dana")
+	}
+}

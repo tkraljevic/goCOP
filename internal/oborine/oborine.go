@@ -58,6 +58,18 @@ type Uvoznik struct {
 	Tocke   func() ([]Tocka, error)
 	Adresa  string       // prazno znači Adresa
 	Klijent *http.Client // prazno znači zadani s vremenskim ograničenjem
+	// DanaUnatrag je koliko dana prošlosti se traži; 0 znači Unatrag.
+	// Temperature za led traže cijelu sezonu (najviše 92 dana, koliko
+	// Open-Meteo daje), jer zbroj hladnih dana gleda sve dane od početka
+	// hladnoće.
+	DanaUnatrag int
+}
+
+func (u *Uvoznik) unatrag() int {
+	if u.DanaUnatrag > 0 {
+		return u.DanaUnatrag
+	}
+	return Unatrag
 }
 
 // Otvori otvara (i po potrebi stvara) bazu oborina.
@@ -141,7 +153,7 @@ func (u *Uvoznik) Preuzmi(ctx context.Context) (int, error) {
 	q.Set("latitude", strings.Join(lats, ","))
 	q.Set("longitude", strings.Join(lons, ","))
 	q.Set("hourly", "precipitation,snowfall,temperature_2m")
-	q.Set("past_days", strconv.Itoa(Unatrag))
+	q.Set("past_days", strconv.Itoa(u.unatrag()))
 	q.Set("forecast_days", strconv.Itoa(Unaprijed))
 	q.Set("timezone", "UTC")
 	adresa := u.Adresa

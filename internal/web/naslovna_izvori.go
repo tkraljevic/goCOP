@@ -17,6 +17,7 @@ func (s *Server) izvoriNaslovne() IzvoriNaslovne {
 	return IzvoriNaslovne{
 		Kisa:     s.podaciKiseSlivova,
 		Snijeg:   s.snijegSlivova,
+		Led:      s.stanjaLeda,
 		Razmjena: s.razmjenaNaslovne,
 		Brojke:   s.brojkePodataka,
 		Vrijeme:  s.vrijemeNaslovne,

@@ -28,6 +28,7 @@ import (
 	"gocop/internal/hydro"
 	"gocop/internal/javnivodostaji"
 	"gocop/internal/kisomjeri"
+	"gocop/internal/led"
 	"gocop/internal/ledger"
 	"gocop/internal/models"
 	"gocop/internal/peers"
@@ -137,6 +138,7 @@ type Server struct {
 	kisMjerenja        *kisomjeri.Spremiste     // mjerenja stvarnih kišomjera i oborine s Open-Meteo; nil dok se ne postavi
 	kisaSlivova        KisaSlivovaFunc          // kiša po slivovima za naslovnu; nil dok se ne postavi
 	snijeg             *snijeg.Izvor            // snijeg na tlu u alpskim slivovima; nil dok se ne postavi
+	led                *led.Izvor               // procjena leda na Dravi i Dunavu; nil dok se ne postavi
 	prognozeH          *PrognozeHandler         // stranica Prognoze, i za alate pomoćnika; nil prije ruta
 	stationsH          *StationsHandler         // stranice letve, i za povijest u alatima pomoćnika; nil prije ruta
 	tjedna             func() StanjeTjedne      // tjedna priprema lanca; nil dok se ne postavi
@@ -2153,6 +2155,17 @@ func (s *Server) SetKisomjeriMjerenja(sp *kisomjeri.Spremiste) { s.kisMjerenja =
 // SetSnijegNaTlu daje poslužitelju snijeg na tlu u alpskim slivovima
 // (SNOWGRID): kartica na Naslovnoj, stranica kišomjera i Slivovi.
 func (s *Server) SetSnijegNaTlu(i *snijeg.Izvor) { s.snijeg = i }
+
+// SetLed daje poslužitelju procjenu leda na Dravi i Dunavu
+func (s *Server) SetLed(i *led.Izvor) { s.led = i }
+
+// stanjaLeda je procjena leda po postajama; bez izvora prazna
+func (s *Server) stanjaLeda() ([]led.Stanje, error) {
+	if s.led == nil {
+		return nil, nil
+	}
+	return s.led.Stanja()
+}
 
 // snijegSlivova je snijeg na tlu po alpskim međuslivovima; bez izvora
 // prazan
