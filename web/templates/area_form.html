@@ -63,10 +63,29 @@
         <input type="tel" id="vgi_phone" name="vgi_phone" class="form-control" value="{{.Area.VgiPhone}}" placeholder="npr. 031/740-100">
       </div>
     </div>
-    <div class="form-group mb-0">
+    <div class="form-group">
+      <label class="form-label" for="vgi_address">Adresa ispostave</label>
+      <input type="text" id="vgi_address" name="vgi_address" class="form-control" value="{{.Area.VgiAddress}}" placeholder="ulica i broj, poštanski broj i mjesto">
+    </div>
+    <div class="form-group">
       <label class="form-label" for="subcenter">{{term "podcentar"}}</label>
       <input type="text" id="subcenter" name="subcenter" class="form-control" value="{{.Area.Subcenter}}" placeholder="npr. Podcentar Darda">
     </div>
+    <div class="form-group">
+      <label class="form-label" for="subcenter_address">Adresa podcentra</label>
+      <input type="text" id="subcenter_address" name="subcenter_address" class="form-control" value="{{.Area.SubcenterAddress}}" placeholder="ulica i broj, poštanski broj i mjesto">
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label" for="subcenter_phone">Telefon podcentra</label>
+        <input type="tel" id="subcenter_phone" name="subcenter_phone" class="form-control" value="{{.Area.SubcenterPhone}}">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="subcenter_email">E-pošta podcentra</label>
+        <input type="email" id="subcenter_email" name="subcenter_email" class="form-control" value="{{.Area.SubcenterEmail}}">
+      </div>
+    </div>
+    <p class="form-help mb-0">Ispostava i podcentar idu u zaglavlje akata koje potpisuje rukovoditelj branjenog područja. Što nije upisano, na aktu se ne piše.</p>
   </div>
   </section>
 

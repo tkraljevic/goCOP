@@ -55,7 +55,7 @@ func pdfAkta(a *models.Akt, t models.OrgTerms, sek *models.Sector, area *models.
 		d.TekstDesno(d.W-d.Desno, d.H-d.Dolje+30, 6.5, false, fmt.Sprintf("stranica %d od %d", stranica, ukupno))
 	}
 
-	zaglavlje(d, t, sek, true)
+	crtajMemorandum(d, t, memorandumAkta(a, t, sek, area), true)
 
 	if !a.Ovjeren() && !zaPotpis {
 		d.Odlomak("NACRT — nije ovjeren", 10, true, pdfw.Desno)
@@ -217,6 +217,36 @@ func pdfAkta(a *models.Akt, t models.OrgTerms, sek *models.Sector, area *models.
 // zaglavlje crta memorandum; e-pošta centra ide samo na akte, dokumenti
 // vodočuvara je ne nose
 func zaglavlje(d *pdfw.Doc, t models.OrgTerms, sek *models.Sector, sEpostom bool) {
+	crtajMemorandum(d, t, memorandumSektora(sek), sEpostom)
+}
+
+// memorandum su podaci zaglavlja: jedinica (odjel ili ispostava) s mjestom
+// gore lijevo, njezin telefon desno, a ispod blok centra ili podcentra
+// obrane od poplava s adresom, telefonom i e-poštom
+type memorandum struct {
+	jedinica     []string // naziv jedinice velikim slovima, redak po redak
+	mjesto       string
+	telefon      string // telefon jedinice, desno
+	centar       string // naslov bloka ispod; prazno: bez bloka
+	adresa       string
+	telCentra    string
+	epostaCentra string
+}
+
+// memorandumSektora je zaglavlje odjela (VGO) i centra obrane sektora
+func memorandumSektora(sek *models.Sector) memorandum {
+	if sek == nil {
+		return memorandum{}
+	}
+	m := memorandum{telefon: sek.VgoPhone, centar: "Centar obrane od poplava Sektora " + sek.ID,
+		adresa: adresaHR(sek.Address), telCentra: sek.Phone, epostaCentra: sek.Email}
+	m.jedinica, m.mjesto = odjelIMjesto(sek)
+	return m
+}
+
+// crtajMemorandum crta znak organizacije s jedinicom lijevo, telefon
+// jedinice desno i ispod blok centra; e-pošta centra ide samo uz sEpostom
+func crtajMemorandum(d *pdfw.Doc, t models.OrgTerms, m memorandum, sEpostom bool) {
 	top := d.Y
 	x := d.Lijevo
 	if t.HasLogo() && t.LogoMime == "image/png" {
@@ -230,34 +260,33 @@ func zaglavlje(d *pdfw.Doc, t models.OrgTerms, sek *models.Sector, sEpostom bool
 	}
 	d.Tekst(x, top+14, 15, true, org)
 	y := top + 14
-	odjel, mjesto := odjelIMjesto(sek)
-	for _, redak := range odjel {
+	for _, redak := range m.jedinica {
 		y += 9.5
 		d.Tekst(x, y, 8, true, redak)
 	}
-	if mjesto != "" {
+	if m.mjesto != "" {
 		y += 9.5
-		d.Tekst(x, y, 8, false, mjesto)
+		d.Tekst(x, y, 8, false, m.mjesto)
 	}
-	// desno uz odjel ide telefon odjela; telefon centra piše se ispod, uz centar
-	if sek != nil && sek.VgoPhone != "" {
-		d.TekstDesno(d.W-d.Desno, top+40, 8, false, "Telefon: "+sek.VgoPhone)
+	// desno uz jedinicu ide njezin telefon; telefon centra piše se ispod, uz centar
+	if m.telefon != "" {
+		d.TekstDesno(d.W-d.Desno, top+40, 8, false, "Telefon: "+m.telefon)
 	}
 	d.Y = max(y, top+51) + 14
 
-	if sek != nil {
-		d.Tekst(d.Lijevo, d.Y, 8.5, true, "Centar obrane od poplava Sektora "+sek.ID)
-		if a := adresaHR(sek.Address); a != "" {
+	if m.centar != "" {
+		d.Tekst(d.Lijevo, d.Y, 8.5, true, m.centar)
+		if m.adresa != "" {
 			d.Y += 10
-			d.Tekst(d.Lijevo, d.Y, 7.5, false, a)
+			d.Tekst(d.Lijevo, d.Y, 7.5, false, m.adresa)
 		}
-		if sek.Phone != "" {
+		if m.telCentra != "" {
 			d.Y += 9
-			d.Tekst(d.Lijevo, d.Y, 7.5, false, "Telefon:  "+sek.Phone)
+			d.Tekst(d.Lijevo, d.Y, 7.5, false, "Telefon:  "+m.telCentra)
 		}
-		if sEpostom && sek.Email != "" {
+		if sEpostom && m.epostaCentra != "" {
 			d.Y += 9
-			d.Tekst(d.Lijevo, d.Y, 7.5, false, "e-mail:  "+sek.Email)
+			d.Tekst(d.Lijevo, d.Y, 7.5, false, "e-mail:  "+m.epostaCentra)
 		}
 	}
 	d.Y += 16

@@ -121,6 +121,8 @@ func (s *OrgService) SaveArea(ctx context.Context, perms *models.UserPermissions
 	a.SectorID = strings.ToUpper(strings.TrimSpace(a.SectorID))
 	a.Name, a.VgiName = strings.TrimSpace(a.Name), strings.TrimSpace(a.VgiName)
 	a.Subcenter, a.ContractorName = strings.TrimSpace(a.Subcenter), strings.TrimSpace(a.ContractorName)
+	a.VgiAddress, a.SubcenterAddress = strings.TrimSpace(a.VgiAddress), strings.TrimSpace(a.SubcenterAddress)
+	a.SubcenterPhone, a.SubcenterEmail = strings.TrimSpace(a.SubcenterPhone), strings.TrimSpace(a.SubcenterEmail)
 	if a.ID <= 0 {
 		return fmt.Errorf("broj branjenog područja je obavezan i veći od nule")
 	}

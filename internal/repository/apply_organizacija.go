@@ -51,14 +51,7 @@ func primijeniPodrucje(ctx context.Context, tx *sql.Tx, v ledger.Version) error 
 	if err := json.Unmarshal(v.Payload, &a); err != nil {
 		return err
 	}
-	_, err := tx.ExecContext(ctx, `
-		INSERT INTO areas (id, sector_id, name, vgi_name, subcenter, contractor_name, direct_to_sector, latitude, longitude, vgi_phone)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT(id) DO UPDATE SET sector_id = excluded.sector_id, name = excluded.name,
-			vgi_name = excluded.vgi_name, subcenter = excluded.subcenter, contractor_name = excluded.contractor_name,
-			direct_to_sector = excluded.direct_to_sector, latitude = excluded.latitude, longitude = excluded.longitude,
-			vgi_phone = excluded.vgi_phone
-	`, a.ID, a.SectorID, a.Name, a.VgiName, a.Subcenter, a.ContractorName, boolToInt(a.DirectToSector), a.Latitude, a.Longitude, a.VgiPhone)
+	_, err := tx.ExecContext(ctx, areaUpsert, areaArgs(&a)...)
 	return err
 }
 
