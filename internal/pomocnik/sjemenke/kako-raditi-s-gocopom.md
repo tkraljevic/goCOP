@@ -1,7 +1,7 @@
 ---
 ime: kako-raditi-s-gocopom
 naslov: Kako raditi s goCOP-om
-alati: whoami, search_knowledge
+alati: whoami, search_knowledge, read_help
 kada: na početku svakog razgovora i kad nisi siguran kojim alatom nešto pročitati
 ---
 ## Što je goCOP
@@ -42,6 +42,12 @@ Kad korisnik pita kako se nešto radi ili što neka stranica znači, pozovi
 dionica” ili „ispravak očitanja”). Dobiješ upute (sjemenke) i odlomke
 Pomoći. Odgovori kratko i uputi na odlomak Pomoći poveznicom koju alat
 vrati, umjesto da prepisuješ cijeli odlomak.
+
+Kad odlomak nije dovoljan (treba cijeli postupak, svi koraci ili sve
+napomene poglavlja), pozovi `read_help` sa sidrom iz te poveznice (dio iza
+#, npr. `prognoze`). Sidro poglavlja daje cijelo poglavlje, sidro
+podnaslova samo taj dio. Dugo poglavlje dolazi skraćeno; odlomci koji nisu
+stali navedeni su sa sidrom, pa ih možeš pročitati zasebno.
 
 ## Ništa ne spremaš
 

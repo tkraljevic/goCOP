@@ -727,11 +727,7 @@ func (h *PrognozeHandler) podaci(r *http.Request, nacin string) PrognozePageData
 	if data.Izbor != nil {
 		samo = skupKodova(data.Izbor.kodovi)
 	}
-	naProfilu := letveProfila(postaje, letve)
-	jutro := h.jutarnje(r.Context(), postaje, naProfilu, sadZahtjeva(r))
-	data.Profili = uzduzniProfili(postaje, letve, data.prikaz, izdano,
-		h.mjerenoUnatrag(r.Context(), postaje, letve, izdano), h.usca(r.Context(), postaje, samoGlavne(letve)),
-		h.uobicajeno(r.Context(), postaje, naProfilu), h.mjesecno(r.Context(), postaje, naProfilu, jutro.Dan), jutro, samo)
+	data.Profili = h.profiliIzdanja(r.Context(), postaje, letve, data.prikaz, izdano, sadZahtjeva(r), samo)
 	for _, p := range data.Profili {
 		p.Odabrano = data.Termin.Doseg
 	}
@@ -1109,6 +1105,19 @@ func uDosezima(d int) bool {
 		}
 	}
 	return false
+}
+
+// profiliIzdanja su uzdužni profili izdanja kako ih crta stranica Prognoze:
+// jutro prema trenutku sada (uz ranije izdanje sat izdanja), nula,
+// uobičajena voda i mjerenja unatrag. Isto čitaju i alati pomoćnika
+// (PrognozePomocnika.Profil), pa se ne mogu razići sa stranicom.
+func (h *PrognozeHandler) profiliIzdanja(ctx context.Context, postaje map[string]models.Station, letve []PregledLetve,
+	prikaz map[string]nizPrikaza, izdano, sada time.Time, samo map[string]bool) []*UzduzniProfil {
+	naProfilu := letveProfila(postaje, letve)
+	jutro := h.jutarnje(ctx, postaje, naProfilu, sada)
+	return uzduzniProfili(postaje, letve, prikaz, izdano,
+		h.mjerenoUnatrag(ctx, postaje, letve, izdano), h.usca(ctx, postaje, samoGlavne(letve)),
+		h.uobicajeno(ctx, postaje, naProfilu), h.mjesecno(ctx, postaje, naProfilu, jutro.Dan), jutro, samo)
 }
 
 // uzduzniProfili slaže profil za svaki tok na kojem ima dovoljno letvi.

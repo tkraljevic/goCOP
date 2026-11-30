@@ -45,9 +45,10 @@ func TestPokreniPomocnika(t *testing.T) {
 	for _, a := range p.servis.SviAlati() {
 		imena = append(imena, a.Ime)
 	}
-	if strings.Join(imena, ",") != "search_knowledge,whoami,list_stations,get_station,get_readings,get_latest_readings,"+
+	if strings.Join(imena, ",") != "search_knowledge,whoami,read_help,list_stations,get_station,get_readings,get_latest_readings,"+
 		"get_forecast,get_forecasts_summary,compare_forecasts,get_rain,get_snow,"+
-		"list_sections,get_section,list_structures,get_structure,get_defense_status,list_events,list_watercourses,list_areas" {
+		"list_sections,get_section,list_structures,get_structure,get_defense_status,list_events,list_watercourses,list_areas,"+
+		"get_history,get_longitudinal_profile" {
 		t.Errorf("alati na čvoru: %v", imena)
 	}
 	if w := p.Web(); w.MCP == nil || w.Kljucevi == nil {
