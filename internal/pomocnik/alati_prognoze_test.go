@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -22,6 +23,7 @@ type laznaPrognoza struct {
 	kisa                           KisaSlivova
 	snijeg                         SnijegAlpa
 	greska, gTude, gKise, gSnijega error
+	svih                           []LetvaUIzdanju
 	letva                          string
 	sat, tudeZa                    time.Time
 }
@@ -29,6 +31,10 @@ type laznaPrognoza struct {
 func (l *laznaPrognoza) Izdanje(_ context.Context, letva string, sat time.Time) (IzdanjeLetve, error) {
 	l.letva, l.sat = letva, sat
 	return l.izd, l.greska
+}
+func (l *laznaPrognoza) IzdanjeSvih(_ context.Context, sat time.Time) ([]LetvaUIzdanju, error) {
+	l.sat = sat
+	return l.svih, l.greska
 }
 func (l *laznaPrognoza) Tude(_ context.Context, _ string, izdano time.Time) ([]TudaPrognoza, error) {
 	l.tudeZa = izdano
@@ -327,5 +333,67 @@ func TestNemaIzdanja(t *testing.T) {
 	if !errors.Is(ErrNemaIzdanja, ErrBezIzdanja) || errors.Is(ErrBezIzdanja, ErrNemaIzdanja) ||
 		ErrNemaIzdanja.Error() != "na ovom računalu još nema nijednog izdanja prognoze" {
 		t.Fatal(ErrNemaIzdanja)
+	}
+}
+
+// get_forecasts_summary: sve letve izdanja jednim pozivom, s filtrima kao
+// get_latest_readings; letve koje registar ne zna se preskaču
+func TestGetForecastsSummary(t *testing.T) {
+	o := novaOkolinaOcitanja(t)
+	val := valIzdanja()
+	bez := val
+	bez.SadaCm, bez.Upitno, bez.Rezerva = new(120.0), nil, ""
+	lp := &laznaPrognoza{svih: []LetvaUIzdanju{{"p-ravnica", val}, {"p-brdo", bez}, {"q-daleko", bez}, {"x-nepoznata", bez}}}
+	s := o.servisPrognoze(t, lp)
+	k := izmisljeni("aanic", vodocuvar())
+
+	out := pozovi[OdgovorPregledaPrognoza](t, s, k, "get_forecasts_summary", `{}`)
+	if !lp.sat.IsZero() || out.Total != 3 || len(out.Stations) != 3 || !out.Issue.IssuedAt.Equal(izdanoProbe) ||
+		out.Issue.IssuedBy != "cvor-p" || len(out.WithoutForecast) != 1 || out.WithoutForecast[0].Code != "p-tiho" {
+		t.Fatalf("sve: %+v", out)
+	}
+	r := out.Stations[0]
+	if r.Station.Code != "p-ravnica" || *r.NowLevelCm != 250 || len(r.Screen) != 4 || *r.Screen[0].LevelCm != 274 ||
+		r.Peak == nil || r.Peak.Hours != 60 || len(r.Doubtful) != 1 || r.Variant != "iz rezerve" {
+		t.Errorf("Ravnica: %+v", r)
+	}
+	if b := out.Stations[1]; b.Station.Code != "p-brdo" || *b.NowLevelCm != 120 || b.Doubtful != nil || b.Variant != "" {
+		t.Errorf("Brdo: %+v", b)
+	}
+
+	for ulaz, hoce := range map[string][]string{
+		`{"area":91}`:       {"p-ravnica"},
+		`{"area":92}`:       {"p-brdo", "q-daleko"},
+		`{"water":"ravna"}`: {"p-ravnica", "q-daleko"},
+		`{"sector":"Z"}`:    {},
+	} {
+		out := pozovi[OdgovorPregledaPrognoza](t, s, k, "get_forecasts_summary", ulaz)
+		var kodovi []string
+		for _, x := range out.Stations {
+			kodovi = append(kodovi, x.Station.Code)
+		}
+		if strings.Join(kodovi, ",") != strings.Join(hoce, ",") || out.Total != len(hoce) {
+			t.Errorf("%s: %v", ulaz, kodovi)
+		}
+		if tiho := len(out.WithoutForecast) == 1; tiho != (ulaz == `{"area":91}`) {
+			t.Errorf("%s: bez prognoze %+v", ulaz, out.WithoutForecast)
+		}
+	}
+
+	pozovi[OdgovorPregledaPrognoza](t, s, k, "get_forecasts_summary", `{"issued_at":"2026-03-10T07:00"}`)
+	if !lp.sat.Equal(izdanoProbe) {
+		t.Errorf("sat izdanja: %v", lp.sat)
+	}
+	lp.greska = ErrNemaIzdanja
+	greskaAlata(t, s, k, "get_forecasts_summary", `{}`, ErrBezIzdanja)
+}
+
+// Pregled izdanja vraća grešku registra letava
+func TestLetveIzdanjaGreske(t *testing.T) {
+	kvar := errors.New("kvar registra")
+	for _, l := range []lazneLetve{{popis: kvar}, {dosezi: kvar}} {
+		if _, err := (IzvoriPrognoze{Letve: l}).letveIzdanja(context.Background()); !errors.Is(err, kvar) {
+			t.Errorf("%+v: %v", l, err)
+		}
 	}
 }
