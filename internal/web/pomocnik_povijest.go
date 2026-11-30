@@ -43,11 +43,7 @@ func (p PovijestPomocnika) Povijest(ctx context.Context, st models.Station, u po
 	}
 	out := pomocnik.PovijestLetve{Krajnosti: h.krajnostiLetve(ctx, st, sazetak), VisiVrh: visiVrhIzSazetka(sazetak),
 		Sada: zadnjeLetve(ctx, h, a, st)}
-	for _, s := range sazetak {
-		if s.Velicina == "vodostaj" {
-			out.ImaArhive, out.Niz = true, &pomocnik.NizArhive{Od: s.Od, Do: s.Do, Zapisa: s.Zapisa, Srednjak: s.Srednjak}
-		}
-	}
+	out.ImaArhive, out.Niz = nizIzSazetka(sazetak)
 	out.Razina = u.Razina
 	if out.Razina == nil && out.Sada != nil {
 		out.Razina = &out.Sada.Cm
@@ -55,10 +51,26 @@ func (p PovijestPomocnika) Povijest(ctx context.Context, st models.Station, u po
 	if !out.ImaArhive {
 		return out, nil
 	}
+	return out, h.dopuniIzArhive(ctx, a, st, u, &out)
+}
+
+// nizIzSazetka je opis niza vodostaja iz sažetka arhive; false kad ga nema
+func nizIzSazetka(sazetak []models.SazetakVelicine) (bool, *pomocnik.NizArhive) {
+	for _, s := range sazetak {
+		if s.Velicina == "vodostaj" {
+			return true, &pomocnik.NizArhive{Od: s.Od, Do: s.Do, Zapisa: s.Zapisa, Srednjak: s.Srednjak}
+		}
+	}
+	return false, nil
+}
+
+// dopuniIzArhive dodaje „zadnji put” i valove obrane iz niza arhive
+func (h *StationsHandler) dopuniIzArhive(ctx context.Context, a *repository.ArhivaRepository, st models.Station,
+	u pomocnik.UpitPovijesti, out *pomocnik.PovijestLetve) error {
 	if out.Razina != nil {
 		tocke, err := a.SpojNajbolji(ctx, st.Code, "vodostaj")
 		if err != nil {
-			return out, fmt.Errorf("niz letve %s u arhivi: %w", st.Name, err)
+			return fmt.Errorf("niz letve %s u arhivi: %w", st.Name, err)
 		}
 		out.ZadnjiPut = zadnjiPutovi(daniNiza(tocke, u.Do), *out.Razina, u.Smjer)
 	}
@@ -66,38 +78,47 @@ func (p PovijestPomocnika) Povijest(ctx context.Context, st models.Station, u po
 		out.Valovi, out.NizValova = h.valovi.Valovi(ctx, a, st.Code, pragovi)
 		out.ZbrojValova = models.ZbrojValova(out.Valovi, pragovi)
 	}
-	return out, nil
+	return nil
 }
 
 // zadnjeLetve je zadnji vodostaj letve: zadnje očitanje ili zadnja vrijednost
 // arhive (kao na historijatu), što je novije
 func zadnjeLetve(ctx context.Context, h *StationsHandler, a *repository.ArhivaRepository, st models.Station) *pomocnik.VrijednostLetve {
-	var out *pomocnik.VrijednostLetve
-	if a != nil && st.Code != "" {
-		for _, korak := range []string{"satni", "dnevni"} {
-			if v, err := a.SpojZadnje(ctx, st.Code, "vodostaj", korak); err == nil && v != nil {
-				out = &pomocnik.VrijednostLetve{Cm: v.Vrijednost, Kad: v.Kad, Izvor: "arhiva (" + v.Izvor + ")"}
-				break
-			}
+	out := zadnjeIzArhive(ctx, a, st)
+	if rd := zadnjeOcitanje(ctx, h, st); rd != nil && (out == nil || rd.Kad.After(out.Kad)) {
+		return rd
+	}
+	return out
+}
+
+// zadnjeIzArhive je zadnja satna, inače dnevna vrijednost spojenog niza
+func zadnjeIzArhive(ctx context.Context, a *repository.ArhivaRepository, st models.Station) *pomocnik.VrijednostLetve {
+	if a == nil || st.Code == "" {
+		return nil
+	}
+	for _, korak := range []string{"satni", "dnevni"} {
+		if v, err := a.SpojZadnje(ctx, st.Code, "vodostaj", korak); err == nil && v != nil {
+			return &pomocnik.VrijednostLetve{Cm: v.Vrijednost, Kad: v.Kad, Izvor: "arhiva (" + v.Izvor + ")"}
 		}
 	}
+	return nil
+}
+
+// zadnjeOcitanje je najnovije očitanje letve s vodostajem
+func zadnjeOcitanje(ctx context.Context, h *StationsHandler, st models.Station) *pomocnik.VrijednostLetve {
 	if h.readingService == nil {
-		return out
+		return nil
 	}
 	ocitanja, err := h.readingService.List(ctx, repository.ReadingFilter{StationID: st.ID.String(), Limit: 20})
 	if err != nil {
-		return out
+		return nil
 	}
 	for _, rd := range ocitanja {
-		if rd.LevelCm == nil {
-			continue
-		}
-		if out == nil || rd.MeasuredAt.After(out.Kad) {
+		if rd.LevelCm != nil {
 			return &pomocnik.VrijednostLetve{Cm: float64(*rd.LevelCm), Kad: rd.MeasuredAt, Izvor: "očitanja"}
 		}
-		break
 	}
-	return out
+	return nil
 }
 
 // danNiza je najviši i najniži vodostaj jednog našeg dana
@@ -175,7 +196,7 @@ var errBezProfila = errors.New("uzdužnog profila nema: treba barem dvije letve 
 
 // Profil je uzdužni profil vodotoka u izdanju kako ga crta stranica Prognoze
 func (p PrognozePomocnika) Profil(ctx context.Context, voda string, sat time.Time) (pomocnik.UzduzniProfil, error) {
-	c, izdano, err := p.citac(sat)
+	c, _, err := p.citac(sat)
 	if err != nil {
 		return pomocnik.UzduzniProfil{}, err
 	}

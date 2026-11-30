@@ -125,7 +125,10 @@ func TestPovijestPomocnika(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sazetak, _ := arh.SazetakZapamcen(ctx, st.Code)
+	sazetak, err := arh.SazetakZapamcen(ctx, st.Code)
+	if err != nil {
+		t.Fatal(err)
+	}
 	kartica := s.stationsH.krajnostiLetve(ctx, st, sazetak)
 	if !p.ImaArhive || p.Niz == nil || p.Niz.Od != "2026-01-01" || p.Niz.Do != "2026-02-28" || len(p.Krajnosti) != len(kartica) {
 		t.Fatalf("niz i krajnosti: %+v %+v, kartica %+v", p, p.Niz, kartica)
