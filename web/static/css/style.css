@@ -11550,3 +11550,19 @@ td .odr-sitno { margin-top: 2px; }
   .samo-racunalo { display: none; }
   .propisi-podaci { grid-template-columns: 1fr; }
 }
+
+/* Led na rijekama na Naslovnoj (plan-prognoza-leda.md): retci i traka kao
+   Snijeg u Alpama, ali bez poveznice; poruke o motrenju žute, a ledostaj
+   crven. */
+.led-redak > .led-redak-tijelo { display: grid; gap: 6px; padding: 10px 12px; border-left: 4px solid var(--md-sys-color-outline-variant); border-radius: 8px; background: var(--surface-2); color: var(--text); }
+.led-redak.kisa-zuto > .led-redak-tijelo { border-left-color: var(--faza-r-crta); }
+.led-redak.kisa-narancasto > .led-redak-tijelo { border-left-color: var(--faza-i-crta); }
+.led-redak.kisa-crveno > .led-redak-tijelo { border-left-color: var(--faza-s-crta); }
+.led-redak.snijeg-ispod > .led-redak-tijelo { background: var(--md-sys-color-surface-container-high); color: var(--text-secondary); }
+.led-redak .badge::before { display: none; }
+.led-redak .badge { padding-left: var(--space-8); }
+.led-traka-dio { border-right: 0; }
+.led-poruke { display: grid; gap: 6px; margin: 0 16px 12px; padding: 10px 14px; border: 1.5px solid var(--faza-r-crta); border-radius: 8px; background: var(--faza-r-bg); color: var(--faza-r-fg); font-size: 13px; line-height: 18px; }
+.led-poruke p { margin: 0; }
+.led-uzbuna { display: flex; gap: 6px; align-items: flex-start; font-weight: 700; color: var(--md-sys-color-error); }
+.led-uzbuna svg { flex: none; width: 16px; height: 16px; margin-top: 1px; }

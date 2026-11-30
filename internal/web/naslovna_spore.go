@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 
 	"gocop/internal/dhmz"
+	"gocop/internal/led"
 	"gocop/internal/models"
 	"gocop/internal/repository"
 	"gocop/internal/service"
@@ -26,7 +27,9 @@ import (
 type IzvoriNaslovne struct {
 	Kisa func(context.Context) kisaSlivovaPodaci
 	// Snijeg je snijeg na tlu u alpskim međuslivovima (SNOWGRID)
-	Snijeg     func() ([]snijeg.StanjeSliva, error)
+	Snijeg func() ([]snijeg.StanjeSliva, error)
+	// Led je procjena leda na Dravi i Dunavu po postajama
+	Led        func() ([]led.Stanje, error)
 	Razmjena   func(context.Context) (RazmjenaStanje, bool)
 	Brojke     func(context.Context) *BrojkePodataka
 	Vrijeme    func(*http.Request) PlocaVremena

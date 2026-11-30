@@ -22,6 +22,7 @@ import (
 	"gocop/internal/config"
 	"gocop/internal/javnivodostaji"
 	"gocop/internal/kisomjeri"
+	"gocop/internal/led"
 	"gocop/internal/models"
 	"gocop/internal/oborine"
 	"gocop/internal/peers"
@@ -110,6 +111,7 @@ type satniKrug struct {
 	osvjezivac  *prognoza.Osvjezivac
 	oborine     *oborine.Uvoznik   // nil kad oborine nisu uključene
 	kisomjeri   *kisomjeri.Uvoznik // nil kad stvarni kišomjeri nisu uključeni
+	led         *oborine.Uvoznik   // temperature postaja za led; nil bez baze oborina
 	posluzitelj arhivaKisomjera
 	razmjenaArh *razmjenaArhive // nil bez arhive
 	podaci      string          // stablo izvornih datoteka arhive; prazno bez njega
@@ -176,6 +178,7 @@ func (k *satniKrug) vrti(ctx context.Context) {
 	if oborineUvoznik != nil {
 		k.preuzmiOborine(ctx)
 	}
+	k.preuzmiLed(ctx, time.Now())
 	if kisUvoznik != nil {
 		k.preuzmiKisomjere(ctx)
 	}
@@ -198,6 +201,38 @@ func (k *satniKrug) preuzmiOborine(ctx context.Context) {
 	if iz, err := izvorOborina(database, osvjezivac.Arhiva, oborineUvoznik); err == nil && iz != nil {
 		osvjezivac.Oborine = iz
 	}
+}
+
+// preuzmiLed preuzme temperature postaja za procjenu leda (Open-Meteo) u
+// sezoni leda. Ide uz izdanje kao i kiša, pa je dobiju i čvorovi koji
+// prognozu ne izdaju. Bez baze oborina ili izvan sezone ne radi ništa.
+func (k *satniKrug) preuzmiLed(ctx context.Context, sada time.Time) {
+	if k.led == nil || !led.ZadanePostavke().Preuzima(sada.In(models.Zagreb)) {
+		return
+	}
+	k.uvoznik.Korak("temperature za led (Open-Meteo)", 96)
+	k.led.DanaUnatrag = ledDanaUnatragZa(k.led.DB, sada)
+	c, otkazi := context.WithTimeout(ctx, 2*time.Minute)
+	defer otkazi()
+	if n, err := k.led.Preuzmi(c); err != nil {
+		log.Printf("led: %v", err)
+		k.uvoznik.Redak("temperature za led: %v", err)
+	} else {
+		k.uvoznik.Redak("temperature za led: %d %s", n, models.UzBrojHR(n, "sat", "sata", "sati"))
+	}
+}
+
+// ledDanaUnatragZa: 92 dana (koliko Open-Meteo daje) kad baza nema prošlih
+// sati za led ili je zadnji stariji od šest dana (prvo pokretanje usred
+// zime, dulji prekid), a inače sedam dana kao kiša. Tako se cijela sezona
+// ne preuzima svaki sat.
+func ledDanaUnatragZa(ob *sql.DB, sada time.Time) int {
+	var zadnji sql.NullInt64
+	err := ob.QueryRow(`SELECT max(sat) FROM satne WHERE kisomjer LIKE ? AND prognoza = 0`, led.PrefiksTocke+"%").Scan(&zadnji)
+	if err != nil || !zadnji.Valid || zadnji.Int64 < sada.Unix()/3600-6*24 {
+		return ledDanaUnatrag
+	}
+	return oborine.Unatrag
 }
 
 // preuzmiKisomjere preuzme mjerenja stvarnih kišomjera i jednom dnevno

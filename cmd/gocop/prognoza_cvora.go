@@ -17,6 +17,7 @@ import (
 	"gocop/internal/hidroview"
 	"gocop/internal/javnivodostaji"
 	"gocop/internal/kisomjeri"
+	"gocop/internal/led"
 	"gocop/internal/ledger"
 	"gocop/internal/models"
 	"gocop/internal/oborine"
@@ -158,6 +159,7 @@ func pokreniPrognozu(o ovisnostiPrognoze) *sql.DB {
 	server.SetKisaSlivova(kisaSlivova(osvjezivac, arhivaRO, pb, peersService))
 	oborineUvoznik, kisUvoznik, ob := pripremiOborine(database, dbPath, node, server, osvjezivac)
 	oborineDB = ob
+	ledUvoznik := pripremiLed(database, oborineUvoznik, server)
 	if oborineUvoznik != nil {
 		pokreniSnijegNaTlu(syncCtx, snijegCvora{registar: database, arhiva: arhivaRO, oborine: oborineUvoznik,
 			posluzitelj: server, izdaje: func() bool { return peersService.TrenutneUloge().Izdaje },
@@ -165,7 +167,7 @@ func pokreniPrognozu(o ovisnostiPrognoze) *sql.DB {
 	}
 	krug := &satniKrug{
 		uvoznik: javniUvoznik, mreza: peersService, baza: database, prognoze: pb,
-		osvjezivac: osvjezivac, oborine: oborineUvoznik, kisomjeri: kisUvoznik,
+		osvjezivac: osvjezivac, oborine: oborineUvoznik, kisomjeri: kisUvoznik, led: ledUvoznik,
 		posluzitelj: server, razmjenaArh: razmjenaArh, podaci: o.podaci, objavi: objaviIzdanje,
 		svjeza: novaSvjezaArhiva(database, oborineDB, o.podaci, peersService.TrenutneUloge, server, razmjenaArh),
 	}
@@ -271,6 +273,45 @@ func pripremiOborine(database *sql.DB, dbPath string, node *peers.Node, server *
 		}
 	}
 	return oborineUvoznik, kisUvoznik, oborineDB
+}
+
+// pripremiLed daje poslužitelju procjenu leda iz temperatura u bazi oborina
+// i vraća uvoznik temperatura postaja leda; nil bez baze oborina. Točke su
+// postaje iz registra letvi, a temperature traže cijelu sezonu unatrag.
+func pripremiLed(registar *sql.DB, ob *oborine.Uvoznik, server postaviLed) *oborine.Uvoznik {
+	if ob == nil {
+		return nil
+	}
+	server.SetLed(&led.Izvor{Postavke: led.ZadanePostavke, Lokacija: models.Zagreb,
+		Temperature: func(od, do int64) (map[string]map[int64]float64, error) {
+			_, temp, err := ob.SnijegITemperatura(od, do)
+			return temp, err
+		}})
+	return &oborine.Uvoznik{DB: ob.DB, Tocke: tockeLeda(registar)}
+}
+
+// postaviLed je poslužitelj koji prima izvor procjene leda.
+type postaviLed interface{ SetLed(*led.Izvor) }
+
+// ledDanaUnatrag je najviše dana prošlosti koje Open-Meteo daje: dovoljno
+// da zbroj hladnih dana na prvom pokretanju usred zime bude potpun
+// (ledDanaUnatragZa).
+const ledDanaUnatrag = 92
+
+// tockeLeda su postaje leda iz registra kao točke za preuzimanje.
+func tockeLeda(registar *sql.DB) func() ([]oborine.Tocka, error) {
+	tocke := led.TockeIzRegistra(registar, led.ZadanePostavke)
+	return func() ([]oborine.Tocka, error) {
+		t, err := tocke()
+		if err != nil {
+			return nil, err
+		}
+		out := make([]oborine.Tocka, len(t))
+		for i, x := range t {
+			out[i] = oborine.Tocka{Code: x.Code, Lat: x.Lat, Lon: x.Lon}
+		}
+		return out, nil
+	}
 }
 
 // izvorOborina slaže odakle prognoza uzima kišu: izvedene točke i stvarne
