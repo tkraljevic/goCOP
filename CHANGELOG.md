@@ -4,6 +4,52 @@ Verzije prate [shemu iz administratorskih uputa](docs/INSTALACIJA.md#8-verzije):
 `0.y.x` od `0.1.0` (`v0.1.0-beta`), stabilno `z.y.x` od `1.0.0` (`v1.0.0`).
 Alfa traje dok se ne zaokruže funkcionalnosti koje program treba imati.
 
+## 0.0.73-alfa — 30. 11. 2026.
+
+Prognoza leda, akti o obrani od leda i zaglavlje ispostave na aktima.
+Baza se mijenja: akti i branjena područja dobivaju nova polja, a propisi
+tablicu potvrda članaka; program ih doda sam pri pokretanju. **Ovo izdanje
+mora biti na svim računalima prije prvog ovjerenog akta o obrani od
+leda.** Stariji program za takav akt pokazuje neispravan potpis. Ostala
+razmjena s 0.0.72-alfa ide kao i dosad.
+
+- **Led na rijekama.** Od 1. 12. do 31. 3. program iz temperature zraka
+  (Open-Meteo) računa zbroj hladnih dana (FDD) za Mohács, Baju, Batinu,
+  Aljmaš, Vukovar, Ilok, Donji Miholjac i Osijek, danas i za 8 dana
+  prognoze. Zbroj se razvrstava u stanja iz tablice „pojava leda”, od
+  „Bez leda” do „Ledostaj vjerojatan”, uz vjerojatnost leda i ledostaja
+  iz zima 1947.–1979. Kad je hladno, na Naslovnoj se pojavi kartica „Led
+  na rijekama” s porukom kad treba početi motrenje leda (zbroj 20) i kad
+  je ledostaj vjerojatan (iznad 100). Kartica vodi na novu stranicu
+  Prognoze › Led: zbroj danas i najviši u 8 dana, izvješće riječima,
+  grafikon zbroja kroz zimu s ključem stanja i tablica dana prognoze.
+  Obrana od leda i dalje se proglašava prema opažanju na rijeci.
+  Temperature preuzima računalo koje izdaje prognozu, a ostala ih dobivaju
+  uz izdanje, za zadnjih 48 sati. Zato je na njima zbroj potpun tek kad
+  su prognozu primala od početka hladnoće.
+- **Akti o obrani od leda.** U obrascu Novi akt je kvačica „Obrana od
+  leda”. Akt tada glasi „obrane od leda”, umjesto vodostaja navodi pojavu
+  leda, a razdoblje obrane dobiva osnovu „ledene pojave”. Špranča sektora
+  ima karticu „Obrana od leda”.
+- **Zaglavlje ispostave na aktima.** Akt koji potpisuje rukovoditelj
+  branjenog područja s vlastitom ispostavom ima gore ispostavu, a ispod
+  podcentar obrane od poplava. Adresa ispostave te adresa, telefon i
+  e-pošta podcentra upisuju se u Administracija › Administrativna
+  organizacija › branjeno područje. Akti sektora ostaju kakvi jesu.
+- **Prognoze.** Dnevni model Dunava (Batina, Aljmaš, Vukovar, Ilok,
+  Osijek) računa i kad Budimpešta ne javlja: umjesto nje uzima
+  Dunaföldvár, pa Esztergom. Uzdužni profil piše „vodno lice jutros
+  miruje” umjesto „pada -0,0 m”, a kad je nizvodno više, „raste”.
+- **Očitanja.** Uz temperaturu vode je gumb ±, pa se s mobitela može
+  upisati temperatura ispod nule.
+- **Pomoćnik preko MCP-a.** Novi alati: pregled cijelog izdanja prognoze
+  jednim pozivom, povijest letve (krajnosti, rekord, valovi obrane),
+  uzdužni profil i čitanje cijelog poglavlja Pomoći. Upit za cijeli
+  listopad ili ožujak više se ne odbija, a uz svaki vodostaj stoji i
+  vrijeme očitanja.
+- **Iznutra.** Propisi dobivaju potvrdu članka nakon izmjene, iz koje će
+  se slagati pročišćeni tekst; u programu se to još ne vidi.
+
 ## 0.0.72-alfa — 29. 11. 2026.
 
 Pomoćnik preko MCP-a, vodostaj ustava i crpnih stanica na letvama i objekti
