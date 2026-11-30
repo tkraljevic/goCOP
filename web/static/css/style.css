@@ -11566,3 +11566,66 @@ td .odr-sitno { margin-top: 2px; }
 .led-poruke p { margin: 0; }
 .led-uzbuna { display: flex; gap: 6px; align-items: flex-start; font-weight: 700; color: var(--md-sys-color-error); }
 .led-uzbuna svg { flex: none; width: 16px; height: 16px; margin-top: 1px; }
+
+/* Prognoze › Led (crtež od 30. 11. 2026.): pločice, izvješće, grafikon
+   zbroja hladnih dana s pojasevima stanja i dani prognoze. */
+.led-naslov { margin: 16px 0 12px; font-size: 1.25rem; }
+.led-podnaslov { margin: 20px 0 8px; font-size: 1rem; }
+.led-plocice { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 12px 0; }
+.led-plocica { display: grid; gap: 2px; padding: 12px 14px; border-left: 4px solid var(--md-sys-color-outline-variant); border-radius: 8px; background: var(--surface-2); }
+.led-plocica.kisa-zuto { border-left-color: var(--faza-r-crta); }
+.led-plocica.kisa-narancasto { border-left-color: var(--faza-i-crta); }
+.led-plocica.kisa-crveno { border-left-color: var(--faza-s-crta); }
+.led-plocica-natpis { font-size: 12px; color: var(--text-secondary); }
+.led-plocica-broj { font-size: 28px; line-height: 34px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.led-plocica-pod { font-size: 12px; color: var(--text-secondary); }
+.led-izvjestaj { display: grid; gap: 6px; max-width: 72ch; }
+.led-izvjestaj p { margin: 0; }
+.led-naslov ~ .led-poruke { margin: 0 0 12px; }
+.graf-leda-pojas { stroke: none; fill: none; }
+.graf-leda-pojas.razred-1 { fill: var(--tint-blue-bg); }
+.graf-leda-pojas.razred-2 { fill: var(--faza-r-bg); }
+.graf-leda-pojas.razred-3 { fill: var(--faza-i-bg); }
+.graf-leda-pojas.razred-4 { fill: var(--faza-s-bg); fill-opacity: 0.18; }
+.graf-leda-natpis { fill: var(--text-secondary); font-size: 11px; }
+.graf-leda-zbroj, .graf-leda-prognoza, .graf-leda-otapanje { fill: none; stroke: var(--graf-mjereno); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.graf-leda-prognoza { stroke-dasharray: 6 4; }
+.graf-leda-otapanje { stroke: var(--text-muted, #64748b); stroke-width: 1.5; stroke-dasharray: 3 4; }
+.graf-leda-danas-tocka { fill: var(--graf-mjereno); }
+.graf-leda-temp.hladno { fill: var(--graf-mjereno); }
+.graf-leda-temp.toplo { fill: var(--faza-i-crta); }
+.graf-leda-temp.prognoza { fill-opacity: 0.45; }
+.graf-leda-nula { stroke: var(--md-sys-color-outline); stroke-width: 1; }
+.led-kljuc { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 8px 0 0; padding: 0; list-style: none; font-size: 12px; color: var(--text-secondary); }
+.led-kljuc li { display: inline-flex; align-items: center; gap: 6px; }
+.led-kljuc-crta { display: inline-block; width: 22px; border-top: 2.5px solid var(--graf-mjereno); }
+.led-kljuc-crta.prognoza { border-top-style: dashed; }
+.led-kljuc-crta.otapanje { border-top: 1.5px dotted var(--text-muted, #64748b); }
+.led-kljuc-stupac { display: inline-block; width: 6px; height: 12px; background: var(--graf-mjereno); }
+.led-dani { width: 100%; max-width: 640px; border-collapse: collapse; font-size: 0.875rem; line-height: 20px; }
+.led-dani th { padding: 8px 12px; text-align: left; font-size: 0.8125rem; font-weight: 500; color: var(--text-secondary); border-bottom: 1px solid var(--border); }
+.led-dani td { padding: 6px 12px; border-bottom: 1px solid var(--md-sys-color-outline-variant, var(--border)); }
+.led-dani th:nth-child(2), .led-dani th:nth-child(3), .led-dani td:nth-child(2), .led-dani td:nth-child(3) { text-align: right; font-variant-numeric: tabular-nums; }
+.led-dani-danas td { font-weight: 600; }
+.led-dani .badge::before { display: none; }
+.led-podnozje { padding: 16px 0 0; }
+@media (max-width: 767px) {
+  .led-plocice { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .led-plocica-broj { font-size: 24px; line-height: 30px; }
+  .led-dani th, .led-dani td { padding-left: 6px; padding-right: 6px; }
+}
+.led-redak-ime { color: var(--primary); text-decoration: none; }
+.led-redak-ime:hover { text-decoration: underline; }
+/* ključ stanja ispod grafikona leda: iste boje kao pojasevi */
+.led-razredi { gap: 8px; margin: 12px 0 0; }
+.led-razredi li { align-items: flex-start; }
+.led-razredi .kisa-kljuc-boja { margin-top: 3px; border: 1.5px solid var(--md-sys-color-outline-variant); }
+.kisa-kljuc-boja.led-razred-0 { background: transparent; }
+.kisa-kljuc-boja.led-razred-1 { background: var(--tint-blue-bg); border-color: var(--tint-blue-fg); }
+.kisa-kljuc-boja.led-razred-2 { background: var(--faza-r-bg); border-color: var(--faza-r-crta); }
+.kisa-kljuc-boja.led-razred-3 { background: var(--faza-i-bg); border-color: var(--faza-i-crta); }
+.kisa-kljuc-boja.led-razred-4 { background: color-mix(in srgb, var(--faza-s-bg) 18%, transparent); border-color: var(--faza-s-crta); }
+.led-razredi strong { color: var(--text); font-weight: 600; }
+.led-razred-recenica { display: block; }
+.led-razred-danas strong { color: var(--primary); }
+.led-definicija { max-width: 72ch; margin: 0 0 12px; padding: 10px 14px; border-radius: 8px; background: var(--tint-blue-bg); color: var(--text); font-size: 13px; line-height: 18px; }

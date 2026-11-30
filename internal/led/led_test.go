@@ -321,3 +321,20 @@ func TestToploNijeVazno(t *testing.T) {
 		t.Errorf("toplo: %+v", s)
 	}
 }
+
+func TestOtapanje(t *testing.T) {
+	// −10 tri dana (zbroj 30), danas je treći; zatim +5: pravila zbroj
+	// vraćaju na nulu, a postupno otapanje skida 5 na dan do nule
+	dani := niz(dan(2026, time.January, 1), -10, -10, -10, 5, 5, 5, 5, 5, 5, 5)
+	p := ZadanePostavke()
+	s := Izracunaj(Postavke{Postaje: p.Postaje[1:2]}, map[string][]Dan{p.Postaje[1].Kod: dani}, dan(2026, time.January, 3))[0]
+	zeli := []float64{10, 20, 30, 25, 20, 15, 10, 5, 0, 0}
+	for j, tp := range s.Put {
+		if tp.Otapanje != zeli[j] {
+			t.Errorf("dan %d: otapanje %.1f, želim %.1f", j, tp.Otapanje, zeli[j])
+		}
+	}
+	if s.Put[3].FDD != 0 {
+		t.Errorf("pravila: %.1f, želim 0 nakon +5", s.Put[3].FDD)
+	}
+}

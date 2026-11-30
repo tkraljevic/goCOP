@@ -45,7 +45,7 @@ func stanjaLedaPrimjer() []led.Stanje {
 }
 
 func TestKarticaLeda(t *testing.T) {
-	k := karticaLeda(stanjaLedaPrimjer())
+	k := karticaLeda(stanjaLedaPrimjer(), "/prognoze/led")
 	p := k.Podaci.(LedNaslovne)
 	if k.ID != kLed || k.Naslov != "Led na rijekama" || k.Tijelo != "led" || len(p.Skupine) != 3 {
 		t.Fatalf("kartica %+v", k)

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"gocop/internal/led"
+	"gocop/internal/models"
 )
 
 // Kartica Led na rijekama na Naslovnoj (plan-prognoza-leda.md, crtež od
@@ -28,6 +29,7 @@ type LedNaslovne struct {
 	Motrenje []string // „Batina: zbroj hladnih dana je 34. Počnite motrenje leda.”
 	Uzbune   []string // „Batina: prognoza do 27. 1. prelazi 100. Ledostaj je vjerojatan.”
 	Skupine  []SkupinaLeda
+	Vise     string // adresa Prognoze › Led; prazno kad je račun ne vidi
 }
 
 // SkupinaLeda su postaje jedne rijeke („Dunav”, „Dunav uzvodno, Mađarska”).
@@ -39,6 +41,7 @@ type SkupinaLeda struct {
 // RedakLeda je postaja na kartici.
 type RedakLeda struct {
 	Naziv, Klasa, Stanje string
+	URL                  string // postaja na Prognoze › Led; prazno bez poveznice
 	Zbroj                string // „zbroj 34, najviše 48 do 22. 1.”
 	Vjerojatnost         string // „led 45 %, ledostaj 3 %”; prazno za uzvodnu
 	Dijelovi             []DioTrakeLeda
@@ -55,7 +58,7 @@ type DioTrakeLeda struct {
 // karticaLeda je kartica Led na rijekama kad ijedna postaja ima led ili
 // hladnoću u prognozi; bez izvora, izvan sezone ili kad se temperature ne
 // daju pročitati kartice nema.
-func (h *DashboardHandler) karticaLeda() (KarticaNaslovne, bool) {
+func (h *DashboardHandler) karticaLeda(vis models.Visibility) (KarticaNaslovne, bool) {
 	if h.izvori.Led == nil {
 		return KarticaNaslovne{}, false
 	}
@@ -67,7 +70,11 @@ func (h *DashboardHandler) karticaLeda() (KarticaNaslovne, bool) {
 	if !ledVazan(stanja) {
 		return KarticaNaslovne{}, false
 	}
-	return karticaLeda(stanja), true
+	vise := "/prognoze/led"
+	if m := moduleForPath(vise); m != "" && !vis.Sees(m) {
+		vise = ""
+	}
+	return karticaLeda(stanja, vise), true
 }
 
 // ledVazan kaže drži li ijedna postaja karticu
@@ -80,16 +87,21 @@ func ledVazan(stanja []led.Stanje) bool {
 	return false
 }
 
-// karticaLeda slaže karticu iz stanja postaja
-func karticaLeda(stanja []led.Stanje) KarticaNaslovne {
-	var p LedNaslovne
+// karticaLeda slaže karticu iz stanja postaja; vise je adresa Prognoze ›
+// Led, a prazna kad je račun ne vidi
+func karticaLeda(stanja []led.Stanje, vise string) KarticaNaslovne {
+	p := LedNaslovne{Vise: vise}
 	for _, s := range stanja {
 		naziv := nazivSkupineLeda(s.Postaja)
 		if n := len(p.Skupine); n == 0 || p.Skupine[n-1].Naziv != naziv {
 			p.Skupine = append(p.Skupine, SkupinaLeda{Naziv: naziv})
 		}
 		sk := &p.Skupine[len(p.Skupine)-1]
-		sk.Retci = append(sk.Retci, redakLeda(s))
+		r := redakLeda(s)
+		if vise != "" && s.Ima {
+			r.URL = vise + "?postaja=" + s.Postaja.Kod
+		}
+		sk.Retci = append(sk.Retci, r)
 		if m := porukaMotrenja(s); m != "" {
 			p.Motrenje = append(p.Motrenje, m)
 		}

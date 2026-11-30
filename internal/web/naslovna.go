@@ -167,7 +167,7 @@ func (h *DashboardHandler) karticaKojaPostoji(r *http.Request, perms *models.Use
 		return h.karticaSnijega(data.Modules)
 	}
 	if id == kLed {
-		return h.karticaLeda()
+		return h.karticaLeda(data.Modules)
 	}
 	return h.kartica(r, perms, data, id), true
 }
