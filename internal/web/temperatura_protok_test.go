@@ -159,9 +159,9 @@ func TestTemperaturaIProtokKrozRute(t *testing.T) {
 	if w.Code != http.StatusSeeOther || !strings.Contains(w.Header().Get("Location"), "success") {
 		t.Fatalf("upis temperature ispod nule: %d %s", w.Code, w.Header().Get("Location"))
 	}
-	if minus, _ := readingRepo.List(ctx, repository.ReadingFilter{StationID: st.ID.String(), Limit: 1}); len(minus) != 1 ||
-		minus[0].TempC == nil || *minus[0].TempC != -0.4 {
-		t.Fatalf("temperatura ispod nule: %+v", minus)
+	minus, err := readingRepo.List(ctx, repository.ReadingFilter{StationID: st.ID.String(), Limit: 1})
+	if err != nil || len(minus) != 1 || minus[0].TempC == nil || *minus[0].TempC != -0.4 {
+		t.Fatalf("temperatura ispod nule: %v %+v", err, minus)
 	}
 }
 
