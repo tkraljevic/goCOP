@@ -5,6 +5,8 @@ import (
 	"errors"
 	"math"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -114,6 +116,11 @@ func TestIzdanjeZaPomocnika(t *testing.T) {
 		izd.Zastarjelo == "" || izd.Nacin == "" || izd.Nastalo.IsZero() {
 		t.Errorf("izdanje: %+v", izd.Izdanje)
 	}
+	sve, err := p.IzdanjeSvih(ctx, time.Time{})
+	i := slices.IndexFunc(sve, func(l pomocnik.LetvaUIzdanju) bool { return l.Letva == "p-donja" })
+	if err != nil || i < 0 || !reflect.DeepEqual(sve[i].Izdanje, izd) {
+		t.Errorf("sve letve: %v, p-donja na %d", err, i)
+	}
 	graf := s.prognozeH.PrikazZaLetvu(ctx, "p-donja", "vodostaj")
 	for i, tocka := range graf.Tocke[1:] {
 		z := izd.Zaslon[i+1]
@@ -199,6 +206,9 @@ func TestPrognozaPomocnikaBezBaze(t *testing.T) {
 		t.Fatal(err)
 	}
 	prazna.Close()
+	if _, err := posluziteljPomocnika(t, put).PrognozePomocnika().IzdanjeSvih(ctx, time.Time{}); !errors.Is(err, pomocnik.ErrBezIzdanja) {
+		t.Errorf("sve letve bez izdanja: %v", err)
+	}
 	_, err = posluziteljPomocnika(t, put).PrognozePomocnika().Izdanje(ctx, "p-donja", time.Time{})
 	if !errors.Is(err, pomocnik.ErrBezIzdanja) || err.Error() != "na ovom računalu još nema nijednog izdanja prognoze" {
 		t.Errorf("bez izdanja: %v", err)

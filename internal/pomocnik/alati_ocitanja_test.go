@@ -414,3 +414,18 @@ func TestAlatiOcitanjaGreske(t *testing.T) {
 		t.Errorf("zadani sat: %v", err)
 	}
 }
+
+// Cijeli listopad (31 dan, s prelaskom na zimsko vrijeme) prolazi, a
+// 32 dana ne.
+func TestRazdobljeCijeliMjesec(t *testing.T) {
+	sad := time.Date(2026, 11, 30, 7, 0, 0, 0, models.Zagreb)
+	if _, _, err := (upitOcitanja{From: "2026-10-01", To: "2026-10-31"}).razdoblje(sad); err != nil {
+		t.Errorf("listopad: %v", err)
+	}
+	if _, _, err := (upitOcitanja{From: "2026-03-01", To: "2026-03-31"}).razdoblje(sad); err != nil {
+		t.Errorf("ožujak (ljetno vrijeme): %v", err)
+	}
+	if _, _, err := (upitOcitanja{From: "2026-10-01", To: "2026-11-01"}).razdoblje(sad); err == nil {
+		t.Error("32 dana prolaze")
+	}
+}

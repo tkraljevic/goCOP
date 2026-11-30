@@ -4111,8 +4111,8 @@ document.addEventListener('change', function (e) {
   if (polje) polje.hidden = e.target.value !== 'OTVORENA';
 });
 
-// Gumb ± uz polje vodostaja mijenja predznak: brojčana tipkovnica na
-// mobitelu (iPhone) nema znak minus
+// Gumb ± uz polje vodostaja i temperature mijenja predznak: brojčana i
+// decimalna tipkovnica na mobitelu (iPhone) nemaju znak minus
 document.addEventListener('click', function (e) {
   var gumb = e.target.closest && e.target.closest('[data-predznak-za]');
   if (!gumb) return;

@@ -23,6 +23,9 @@ type Prognoze interface {
 	// Izdanje je letva (šifra) u izdanju zadanog sata ili najbližem
 	// ranijem; nula je zadnje izdanje
 	Izdanje(ctx context.Context, letva string, sat time.Time) (IzdanjeLetve, error)
+	// IzdanjeSvih su sve letve izdanja zadanog sata (kao Izdanje), redom
+	// kao na stranici; izdanje se računa jednom za sve
+	IzdanjeSvih(ctx context.Context, sat time.Time) ([]LetvaUIzdanju, error)
 	// Tude su mađarska, srpska i austrijska prognoza letve uz izdanje sata
 	// izdano: ona koja je bila u izdanju i novija, stigla poslije
 	Tude(ctx context.Context, letva string, izdano time.Time) ([]TudaPrognoza, error)
@@ -40,10 +43,10 @@ type IzvoriPrognoze struct {
 	Prognoze Prognoze
 }
 
-// AlatiPrognoze su alati prognoze: get_forecast, compare_forecasts,
-// get_rain i get_snow
+// AlatiPrognoze su alati prognoze: get_forecast, get_forecasts_summary,
+// compare_forecasts, get_rain i get_snow
 func AlatiPrognoze(iz IzvoriPrognoze) []Alat {
-	return []Alat{alatGetForecast(iz), alatCompareForecasts(iz), alatGetRain(iz), alatGetSnow(iz)}
+	return []Alat{alatGetForecast(iz), alatGetForecastsSummary(iz), alatCompareForecasts(iz), alatGetRain(iz), alatGetSnow(iz)}
 }
 
 // Izdanje je jedno izdanje prognoze
