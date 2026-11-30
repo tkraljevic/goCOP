@@ -199,7 +199,8 @@ func TestPrognozaPomocnikaBezBaze(t *testing.T) {
 		t.Fatal(err)
 	}
 	prazna.Close()
-	if _, err := posluziteljPomocnika(t, put).PrognozePomocnika().Izdanje(ctx, "p-donja", time.Time{}); !errors.Is(err, pomocnik.ErrBezIzdanja) {
+	_, err = posluziteljPomocnika(t, put).PrognozePomocnika().Izdanje(ctx, "p-donja", time.Time{})
+	if !errors.Is(err, pomocnik.ErrBezIzdanja) || err.Error() != "na ovom računalu još nema nijednog izdanja prognoze" {
 		t.Errorf("bez izdanja: %v", err)
 	}
 }

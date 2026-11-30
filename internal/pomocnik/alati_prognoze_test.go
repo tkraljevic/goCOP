@@ -322,3 +322,10 @@ func TestGetSnow(t *testing.T) {
 	lp.gSnijega = errors.New("izmišljen kvar")
 	greskaAlata(t, s, k, "get_snow", `{}`, nil)
 }
+
+func TestNemaIzdanja(t *testing.T) {
+	if !errors.Is(ErrNemaIzdanja, ErrBezIzdanja) || errors.Is(ErrBezIzdanja, ErrNemaIzdanja) ||
+		ErrNemaIzdanja.Error() != "na ovom računalu još nema nijednog izdanja prognoze" {
+		t.Fatal(ErrNemaIzdanja)
+	}
+}

@@ -29,7 +29,11 @@ Ne pokušavaj doći do istog podatka drugim alatom i ne pogađaj.
 - Kad alata za podatak nema ili ne vrati ništa, reci da ne znaš. Ne
   izmišljaj broj, datum ni ime.
 - Uz svaki podatak u odgovoru navedi izvor: koji je alat to vratio i za
-  koji zapis (letva, dionica, list, akt), s vremenom kad je to bitno.
+  koji zapis (letva, dionica, list, akt).
+- Uz svaki vodostaj, protok, prognozu ili kišu napiši i kada je izmjereno
+  ili izdano: datum i sat, npr. „očitano 29. 11. 2026. u 7:00”.
+  „Danas”, „jutros” ili „zadnje očitanje” bez sata nisu dovoljni: u obrani
+  je važno je li broj od prije deset minuta ili od jučer.
 
 ## Kako se nešto radi u programu
 
