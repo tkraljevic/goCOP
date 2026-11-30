@@ -21,6 +21,7 @@ type PotvrdaClanka struct {
 	Dio         DioPropisa `json:"dio"`        // potvrđen tekst dijela; kod brisanog samo oznaka, vrsta i broj
 	Brisan      bool       `json:"brisan,omitempty"`
 	Ispravljeno bool       `json:"ispravljeno,omitempty"` // administrator je ispravio prijedlog programa
+	Razlog      string     `json:"razlog,omitempty"`      // zašto je ispravljen; obavezan uz ispravak
 	// Otisci onoga na što se potvrda odnosi (propisi.OtisciPotvrde): uputa
 	// izmjene i teksta dijela u stanju prije izmjene. Kad se jedno od toga
 	// promijeni, potvrda je zastarjela i dio opet čeka potvrdu.

@@ -127,7 +127,11 @@ func tekstZaUsporedbu(d models.DioPropisa) string {
 
 func tockeZaUsporedbu(tocke []models.TockaPropisa, dodaj func(oznaka, tekst string)) {
 	for _, t := range tocke {
-		dodaj(t.Oznaka, t.Tekst)
+		oznaka := t.Oznaka
+		if oznaka == "" && t.Vrsta == models.TockaPodstavak {
+			oznaka = "–" // podstavak se i u usporedbi vidi kao podstavak
+		}
+		dodaj(oznaka, t.Tekst)
 		tockeZaUsporedbu(t.Tocke, dodaj)
 	}
 }

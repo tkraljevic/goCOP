@@ -1,0 +1,89 @@
+package propisi
+
+import (
+	"reflect"
+	"strings"
+	"testing"
+
+	"gocop/internal/models"
+)
+
+// Uređivač teksta propisa: retci u stavke i točke i natrag, na izmišljenom
+// članku.
+
+func clanakZaUredjivac() models.DioPropisa {
+	return models.DioPropisa{Oznaka: "clanak-3", Vrsta: models.DioClanak, Broj: "3.", Naslov: "Čuvanje", Roditelj: "glava-i",
+		Stavci: []models.StavakPropisa{
+			{Oznaka: "(1)", Tekst: "Nasip čuvaju:", Tocke: []models.TockaPropisa{
+				{Vrsta: models.TockaBroj, Oznaka: "1.", Tekst: "vodočuvar", Tocke: []models.TockaPropisa{
+					{Vrsta: models.TockaPodstavak, Tekst: "danju"},
+					{Vrsta: models.TockaPodstavak, Tekst: "noću"}}},
+				{Vrsta: models.TockaBroj, Oznaka: "1.a", Tekst: "pomoćni vodočuvar"},
+				{Vrsta: models.TockaBroj, Oznaka: "2.", Tekst: "ophodar", Tocke: []models.TockaPropisa{
+					{Vrsta: models.TockaSlovo, Oznaka: "a)", Tekst: "na nasipu"}}},
+			}, Nastavak: "ako nije drukčije određeno."},
+			{Oznaka: "(2)", Tekst: "Stupnjevi su u tablici:"},
+			{Tablica: &models.TablicaPropisa{Retci: [][]models.CelijaTablice{{{Tekst: "Stupanj"}}}}},
+			{Oznaka: "(3)", Tekst: "Čuvar piše »izvješće«."},
+		}}
+}
+
+func TestUredjivacNatragIstiClanak(t *testing.T) {
+	d := clanakZaUredjivac()
+	retci := RetciDijela(d)
+	want := strings.Join([]string{
+		"(1) Nasip čuvaju:", "  1. vodočuvar", "    – danju", "    – noću", "  1.a pomoćni vodočuvar", "  2. ophodar",
+		"    a) na nasipu", "ako nije drukčije određeno.", "(2) Stupnjevi su u tablici:", RedakTablice, "(3) Čuvar piše »izvješće«.",
+	}, "\n")
+	if retci != want {
+		t.Fatalf("retci:\n%s\nželjeno:\n%s", retci, want)
+	}
+	natrag, err := DioIzRedaka(d, d.Naslov, retci)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(natrag, d) {
+		t.Fatalf("natrag:\n%+v\nželjeno:\n%+v", natrag, d)
+	}
+}
+
+// Redak bez uvlake ide na razinu po vrsti točke, a razmaci i prazni retci
+// ne smetaju
+func TestUredjivacBezUvlake(t *testing.T) {
+	d, err := DioIzRedaka(models.DioPropisa{Oznaka: "clanak-1", Vrsta: models.DioClanak, Broj: "1."}, " ",
+		"(1)  Prvi   stavak\r\n\r\n1. točka\na) slovo\n– crtica\n2) zagrada\n(2) Drugi\nTreći bez oznake")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(d.Stavci) != 3 || d.Stavci[0].Tekst != "Prvi stavak" || d.Stavci[2].Oznaka != "" || d.Stavci[2].Tekst != "Treći bez oznake" {
+		t.Fatalf("stavci: %+v", d.Stavci)
+	}
+	tt := d.Stavci[0].Tocke
+	if len(tt) != 2 || tt[0].Oznaka != "1." || len(tt[0].Tocke) != 1 || tt[0].Tocke[0].Oznaka != "a)" ||
+		len(tt[0].Tocke[0].Tocke) != 1 || tt[0].Tocke[0].Tocke[0].Vrsta != models.TockaPodstavak || tt[1].Vrsta != models.TockaZagrada {
+		t.Fatalf("točke: %+v", tt)
+	}
+}
+
+func TestUredjivacGreske(t *testing.T) {
+	osnova := models.DioPropisa{Oznaka: "clanak-1", Vrsta: models.DioClanak}
+	for _, tekst := range []string{"", "  \n\n", RedakTablice} {
+		if _, err := DioIzRedaka(osnova, "", tekst); err == nil {
+			t.Errorf("%q: nema greške", tekst)
+		}
+	}
+	// točka bez stavka dobiva stavak bez teksta
+	d, err := DioIzRedaka(osnova, "", "1. prva\n2. druga")
+	if err != nil || len(d.Stavci) != 1 || len(d.Stavci[0].Tocke) != 2 {
+		t.Fatalf("%v %+v", err, d.Stavci)
+	}
+}
+
+func TestRazineRedaka(t *testing.T) {
+	retci := []string{"(1) Nasip čuvaju:", "– danju", "– noću", "(2) Čuvari su:", "1. vodočuvar", "– na nasipu", "a) ophodar",
+		"– noću", "2. strojar", "b) pomoćnik", "ako nije drukčije određeno.", "a) slovo odmah ispod rečenice"}
+	want := []int{0, 1, 1, 0, 1, 2, 2, 3, 1, 2, 0, 1}
+	if got := RazineRedaka(retci); !reflect.DeepEqual(got, want) {
+		t.Fatalf("razine %v, a treba %v", got, want)
+	}
+}

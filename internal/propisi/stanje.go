@@ -72,6 +72,47 @@ type StanjePropisa struct {
 	Dijelovi  []DioStanja
 	Potvrdeno bool          // nijedan dio izmjena do ove ne čeka potvrdu
 	Cekaju    []CekaPotvrdu // redom izmjena, pa redom prijedloga
+	// Izmjene su izmjene do ove, redom stupanja, sa svim dijelovima koje
+	// diraju (potvrđenima i onima koji čekaju), za slaganje po članku
+	Izmjene []StanjeIzmjene
+}
+
+// StanjeIzmjene je jedna izmjena pri slaganju stanja: dijelovi koje dira,
+// redom kao u tekstu propisa, svaki s prethodnim tekstom, prijedlogom
+// programa i potvrdom kad je ima.
+type StanjeIzmjene struct {
+	Izmjena *models.IzmjenaPropisa
+	Clanci  []ClanakIzmjene
+}
+
+// Potvrdjeno je broj dijelova izmjene s važećom potvrdom
+func (s StanjeIzmjene) Potvrdjeno() int {
+	n := 0
+	for _, c := range s.Clanci {
+		if c.Potvrda != nil {
+			n++
+		}
+	}
+	return n
+}
+
+// Zadnja je zadnja važeća potvrda izmjene; nil kad je nema
+func (s StanjeIzmjene) Zadnja() *models.PotvrdaClanka {
+	var z *models.PotvrdaClanka
+	for _, c := range s.Clanci {
+		if c.Potvrda != nil && (z == nil || c.Potvrda.Potvrdjeno.After(z.Potvrdjeno)) {
+			z = c.Potvrda
+		}
+	}
+	return z
+}
+
+// ClanakIzmjene je dio propisa koji izmjena dira. Potvrda je nil dok dio
+// čeka; tada je u CekaPotvrdu isti dio.
+type ClanakIzmjene struct {
+	CekaPotvrdu
+	Prije   *models.DioPropisa    // dio u stanju prije izmjene; nil kad ga izmjena dodaje
+	Potvrda *models.PotvrdaClanka // važeća potvrda; nil kad dio čeka
 }
 
 // RedIzmjena su izmjene redom stupanja na snagu (bez dana stupanja: dan
@@ -108,17 +149,23 @@ func SloziStanje(p models.Propis, izmjene []models.IzmjenaPropisa, potvrde []mod
 	}
 	for i := range k {
 		iz := &red[i]
-		s.Cekaju = append(s.Cekaju, s.primijeniIzmjenu(iz, poIzmjeni[iz.ID])...)
+		si := s.primijeniIzmjenu(iz, poIzmjeni[iz.ID])
+		for _, c := range si.Clanci {
+			if c.Potvrda == nil {
+				s.Cekaju = append(s.Cekaju, c.CekaPotvrdu)
+			}
+		}
+		s.Izmjene = append(s.Izmjene, si)
 		s.Izmjena, s.VrijediOd = iz, danIzmjene(*iz)
 	}
 	s.Potvrdeno = len(s.Cekaju) == 0
 	return s
 }
 
-// primijeniIzmjenu stavlja na stanje potvrde jedne izmjene i vraća dijelove
-// koje izmjena dira, a nemaju važeću potvrdu, pa dijelove čija je potvrda
-// zastarjela, a izmjena ih ne dira.
-func (s *StanjePropisa) primijeniIzmjenu(iz *models.IzmjenaPropisa, potvrde []models.PotvrdaClanka) []CekaPotvrdu {
+// primijeniIzmjenu stavlja na stanje potvrde jedne izmjene i vraća sve
+// dijelove koje izmjena dira, redom kao u tekstu: s važećom potvrdom, bez
+// nje i one čija je potvrda zastarjela, a izmjena ih ne dira.
+func (s *StanjePropisa) primijeniIzmjenu(iz *models.IzmjenaPropisa, potvrde []models.PotvrdaClanka) StanjeIzmjene {
 	prije := s.zivi()
 	prijedlog := Primijeni(prije, iz.Upute)
 	otisak := OtisakUputa(iz.Upute)
@@ -132,13 +179,53 @@ func (s *StanjePropisa) primijeniIzmjenu(iz *models.IzmjenaPropisa, potvrde []mo
 			diraju = append(diraju, o)
 		}
 	}
-	var cekaju []CekaPotvrdu
-	for _, o := range diraju {
-		if _, ok := vazece[o]; !ok {
-			cekaju = append(cekaju, cekaPotvrdu(iz, o, otisak, prije, prijedlog, napomene[o], zastarjele))
+	for o := range vazece {
+		if !slices.Contains(diraju, o) {
+			diraju = append(diraju, o)
 		}
 	}
-	return cekaju
+	si := StanjeIzmjene{Izmjena: iz}
+	for _, o := range redomTeksta(diraju, prije, prijedlog.Dijelovi) {
+		c := ClanakIzmjene{CekaPotvrdu: cekaPotvrdu(iz, o, otisak, prije, prijedlog, napomene[o], zastarjele)}
+		if i := indeksDijela(prije, o); i >= 0 {
+			c.Prije = &prije[i]
+		}
+		if pt, ok := vazece[o]; ok {
+			c.Potvrda, c.Zastarjela, c.StaraPotvrda = &pt, false, nil
+		}
+		si.Clanci = append(si.Clanci, c)
+	}
+	return si
+}
+
+// redomTeksta slaže oznake redom kojim dijelovi stoje u tekstu: redom
+// prijedloga, a dio koji je izmjena brisala na svom mjestu iz prethodnog
+// teksta. Oznake kojih nema ni u jednom idu na kraj, redom kako su došle.
+func redomTeksta(oznake []string, prije, prijedlog []models.DioPropisa) []string {
+	var red []string
+	dodaj := func(o string) {
+		if slices.Contains(oznake, o) && !slices.Contains(red, o) {
+			red = append(red, o)
+		}
+	}
+	i := 0
+	for _, d := range prijedlog {
+		if j := indeksDijela(prije, d.Oznaka); j >= 0 {
+			for ; i < j; i++ {
+				if indeksDijela(prijedlog, prije[i].Oznaka) < 0 {
+					dodaj(prije[i].Oznaka)
+				}
+			}
+		}
+		dodaj(d.Oznaka)
+	}
+	for _, d := range prije {
+		dodaj(d.Oznaka)
+	}
+	for _, o := range oznake {
+		dodaj(o)
+	}
+	return red
 }
 
 // razvrstajPotvrde dijeli potvrde izmjene na važeće (otisak uputa i dijela
