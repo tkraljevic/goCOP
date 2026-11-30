@@ -55,8 +55,10 @@ func TestDogovor(t *testing.T) {
 		{"prazan popis", NaseMogucnosti(), []string{}, map[string]int{"razmjena": 1}},
 		// namjerno promijenjeno: G4 (plan WEB synca, §3); i granica-odbijenih.
 		// namjerno promijenjeno: G4b; i rupe. namjerno promijenjeno: karta
-		// razmjenom; i dijelovi-karte
-		{"isti popis", NaseMogucnosti(), NaseMogucnosti(), map[string]int{"dijelovi-karte": 1, "granica-odbijenih": 1, "potpis-verzije": 1, "razmjena": 1, "rupe": 1}},
+		// razmjenom; i dijelovi-karte. namjerno promijenjeno: N04; bez
+		// dijelovi-karte, jer oznaku karte prijavljuje aplikacija, a ne
+		// biblioteka
+		{"isti popis", NaseMogucnosti(), NaseMogucnosti(), map[string]int{"granica-odbijenih": 1, "potpis-verzije": 1, "razmjena": 1, "rupe": 1}},
 		{"druga strana bez granice odbijenih", NaseMogucnosti(), []string{"razmjena/1"}, map[string]int{"razmjena": 1}},
 		{"nepoznate se zanemaruju", NaseMogucnosti(), []string{"razmjena/1", "web/1", "gocop-veza/1", "roj/3"}, map[string]int{"razmjena": 1}},
 		{"neispravne se zanemaruju", []string{"razmjena/1", "web/01"}, []string{"razmjena/01", "razmjena/1", "web/01"}, map[string]int{"razmjena": 1}},
@@ -81,21 +83,23 @@ func TestDogovor(t *testing.T) {
 	}
 }
 
-// Naš popis: dijelovi-karte/1, granica-odbijenih/1, razmjena/1 i rupe/1, ispravne oznake,
-// poredan i bez ponavljanja. Oznake nikad ne nose ime protokola (ALPN je ime
-// protokola, '-' i oznaka), a imena koja pripadaju kasnijim fazama ili
-// rezervirana ne objavljuju se.
+// Naš popis: granica-odbijenih/1, potpis-verzije/1, razmjena/1 i rupe/1,
+// ispravne oznake, poredan i bez ponavljanja. Oznake biblioteke nikad ne
+// nose ime protokola ni „gocop” (ALPN je ime protokola, '-' i oznaka), a
+// imena koja pripadaju kasnijim fazama ili rezervirana ne objavljuju se.
 //
 // Namjerno promijenjeno: G4 (plan WEB synca, §3). Do G4 popis je bio
 // samo razmjena/1, a dijeljenje popisa provjeravalo se na prvoj oznaci.
 // Namjerno promijenjeno: G4b; uz rupe/1. Namjerno promijenjeno: karta
 // razmjenom; uz dijelovi-karte/1. Namjerno promijenjeno: potpis autora
-// verzije (3d.4); uz potpis-verzije/1.
+// verzije (3d.4); uz potpis-verzije/1. Namjerno promijenjeno: N04; bez
+// dijelovi-karte/1, koju sad prijavljuje aplikacija (peers.PrijaviKorak),
+// pa je ni konstante dijelova karte u razmjena više nema.
 func TestNaseMogucnosti(t *testing.T) {
 	nase := NaseMogucnosti()
-	ocekivano := []string{"dijelovi-karte/1", "granica-odbijenih/1", "potpis-verzije/1", "razmjena/1", "rupe/1"}
+	ocekivano := []string{"granica-odbijenih/1", "potpis-verzije/1", "razmjena/1", "rupe/1"}
 	if !slices.Equal(nase, ocekivano) || OznakaRazmjena != "razmjena/1" || OznakaGranicaOdbijenih != "granica-odbijenih/1" || OznakaRupe != "rupe/1" ||
-		OznakaDijeloviKarte != "dijelovi-karte/1" || OznakaPotpisVerzije != "potpis-verzije/1" {
+		OznakaPotpisVerzije != "potpis-verzije/1" {
 		t.Fatalf("naše mogućnosti: %v", nase)
 	}
 	if !slices.IsSorted(nase) || len(slices.Compact(slices.Clone(nase))) != len(nase) {
@@ -159,7 +163,7 @@ func TestZnanjeOcisceno(t *testing.T) {
 		Vrste:           map[string]int{"akti": 1, "nema-ga": 3, "Akti": 1, "": 1, "a b": 1, "dnevna_izvjesca": 2, "nula": 0, "minus": -1, strings.Repeat("v", 65): 1},
 		CekaNadogradnju: -5,
 	}
-	o := z.Ocisceno()
+	o := z.OciscenoUz(NaseMogucnosti())
 	if !slices.Equal(o.Mogucnosti, []string{"gocop-veza/1", "razmjena/1", "web/1"}) {
 		t.Errorf("oznake: %v", o.Mogucnosti)
 	}
@@ -169,10 +173,10 @@ func TestZnanjeOcisceno(t *testing.T) {
 	if o.CekaNadogradnju != 0 {
 		t.Errorf("na čekanju: %d", o.CekaNadogradnju)
 	}
-	if prazno := (Znanje{CekaNadogradnju: 7}).Ocisceno(); prazno.Mogucnosti != nil || prazno.Vrste != nil || prazno.CekaNadogradnju != 7 {
+	if prazno := (Znanje{CekaNadogradnju: 7}).OciscenoUz(NaseMogucnosti()); prazno.Mogucnosti != nil || prazno.Vrste != nil || prazno.CekaNadogradnju != 7 {
 		t.Errorf("bez popisa: %+v", prazno)
 	}
-	neispravno := Znanje{Mogucnosti: []string{"Razmjena/1"}, Vrste: map[string]int{"Akti": 1, "nula": 0}}.Ocisceno()
+	neispravno := Znanje{Mogucnosti: []string{"Razmjena/1"}, Vrste: map[string]int{"Akti": 1, "nula": 0}}.OciscenoUz(NaseMogucnosti())
 	if neispravno.Mogucnosti != nil || neispravno.Vrste != nil {
 		t.Errorf("bez ijedne ispravne: %+v", neispravno)
 	}
@@ -184,13 +188,13 @@ func TestZnanjeOcisceno(t *testing.T) {
 	for i := range 1100 {
 		mnogo.Vrste[fmt.Sprintf("vrsta_%04d", i)] = 1
 	}
-	o = mnogo.Ocisceno()
+	o = mnogo.OciscenoUz(NaseMogucnosti())
 	if len(o.Mogucnosti) != najviseOznaka || o.Mogucnosti[0] != "oznaka-00/1" || o.Mogucnosti[najviseOznaka-1] != "oznaka-31/1" {
 		t.Errorf("ograda oznaka: %d %v", len(o.Mogucnosti), o.Mogucnosti)
 	}
 	// razmjena/1 je po abecedi iza ograde, a ostaje jer je ima i ovaj program
 	mnogo.Mogucnosti = append(mnogo.Mogucnosti, OznakaRazmjena)
-	o = mnogo.Ocisceno()
+	o = mnogo.OciscenoUz(NaseMogucnosti())
 	if len(o.Mogucnosti) != najviseOznaka || !slices.IsSorted(o.Mogucnosti) || !slices.Contains(o.Mogucnosti, OznakaRazmjena) ||
 		o.Mogucnosti[najviseOznaka-2] != "oznaka-30/1" {
 		t.Errorf("ograda uz našu oznaku: %d %v", len(o.Mogucnosti), o.Mogucnosti)
@@ -215,7 +219,7 @@ func TestDogovorIzSpremljenog(t *testing.T) {
 		{"granica_odbijenih/1", "Web/1"}, append(slices.Clone(ispredRazmjene), "razmjena/1"), bezRazmjene}
 	for _, stiglo := range stigli {
 		uzivo := Dogovor(NaseMogucnosti(), stiglo)
-		if spremljeno := Dogovor(NaseMogucnosti(), Znanje{Mogucnosti: stiglo}.Ocisceno().Mogucnosti); !maps.Equal(uzivo, spremljeno) {
+		if spremljeno := Dogovor(NaseMogucnosti(), Znanje{Mogucnosti: stiglo}.OciscenoUz(NaseMogucnosti()).Mogucnosti); !maps.Equal(uzivo, spremljeno) {
 			t.Errorf("%v: uživo %v, iz spremljenog %v", stiglo, uzivo, spremljeno)
 		}
 	}

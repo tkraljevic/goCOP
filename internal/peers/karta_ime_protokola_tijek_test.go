@@ -1,10 +1,12 @@
 package peers_test
 
 // Odluke (28. 11. 2026.): uz ime protokola koje je dio oznake
-// dijelovi-karte/1 razgovor s dijelovima karte ide kao uz zadano gocop.
-// Poruke i ishod su oni iz TestTijekDioKarteSOtiskomPDFa: granica nosi
-// polje karta, želje nose dijelove karte, a dio karte s otiskom traženog
-// PDF-a ne ide u spremište sadržaja.
+// dijelovi-karte/1 razgovor s dijelovima karte ide kao uz zadano gocop. Od
+// N04 oznaku karte prijavljuje aplikacija, a ime protokola u njoj ne smeta
+// (Odluke (30. 11. 2026.)); granica i dalje nosi cijeli popis oznaka
+// (oznakeSKartom). Poruke i ishod su oni iz TestTijekDioKarteSOtiskomPDFa:
+// granica nosi polje karta, želje nose dijelove karte, a dio karte s
+// otiskom traženog PDF-a ne ide u spremište sadržaja.
 
 import (
 	"context"

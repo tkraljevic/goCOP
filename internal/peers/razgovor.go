@@ -148,9 +148,9 @@ func (s *Service) mojeZnanje(ctx context.Context) razmjena.Znanje {
 		var dopuna razmjena.Znanje
 		(*f)(&dopuna)
 		// karta iz dopune očisti se kao karta koju javi druga strana
-		// (Znanje.Ocisceno), pa na žicu ne ide ništa što primatelj ne bi
+		// (Znanje.OciscenoUz), pa na žicu ne ide ništa što primatelj ne bi
 		// spremio
-		z.Karta = razmjena.Znanje{Karta: dopuna.Karta}.Ocisceno().Karta
+		z.Karta = razmjena.Znanje{Karta: dopuna.Karta}.OciscenoUz(s.prednost()).Karta
 	}
 	return z
 }

@@ -165,8 +165,8 @@ func TestPrijaviKorakImeProtokolaKaoDio(t *testing.T) {
 }
 
 // Popis imena biblioteke ne zaostaje za NaseMogucnosti: ima svako ime iz
-// nje osim dijelova karte, koje prijavljuje aplikacija, i uz to web i
-// sadrzaj
+// nje i uz to web i sadrzaj. Namjerno promijenjeno: N04; dijelova karte više
+// nema u NaseMogucnosti, pa se nijedno ime ne preskače.
 func TestImenaBibliotekeUzNaseMogucnosti(t *testing.T) {
 	treba := []string{razmjena.ImeWeb, "sadrzaj"}
 	for _, o := range razmjena.NaseMogucnosti() {
@@ -174,9 +174,7 @@ func TestImenaBibliotekeUzNaseMogucnosti(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if ime != razmjena.ImeDijeloviKarte {
-			treba = append(treba, ime)
-		}
+		treba = append(treba, ime)
 	}
 	got := slices.Clone(imenaBiblioteke)
 	slices.Sort(got)

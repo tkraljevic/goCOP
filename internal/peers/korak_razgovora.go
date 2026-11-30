@@ -126,10 +126,9 @@ type VezaKoraka interface {
 }
 
 // imenaBiblioteke su imena oznaka koje daje ili čuva sama biblioteka:
-// imena iz NaseMogucnosti osim dijelova karte, web i sadrzaj (rezervirano
-// za roj, razmjena/mogucnosti.go). Popis je stalan i ne gleda
-// NaseMogucnosti, jer je u njoj zasad i oznaka dijelova karte; da ne
-// zaostane za njom, provjerava test.
+// imena iz NaseMogucnosti, web i sadrzaj (rezervirano za roj,
+// razmjena/mogucnosti.go). Popis je stalan; da ne zaostane za
+// NaseMogucnosti, provjerava test.
 var imenaBiblioteke = []string{
 	strings.TrimSuffix(razmjena.OznakaRazmjena, "/1"), razmjena.ImeGranicaOdbijenih, razmjena.ImeRupe,
 	razmjena.ImePotpisVerzije, razmjena.ImeWeb, "sadrzaj",

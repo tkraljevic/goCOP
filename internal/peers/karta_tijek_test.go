@@ -21,10 +21,16 @@ import (
 	"gocop/internal/vektorskakarta"
 )
 
+// oznakeSKartom su mogućnosti čvora s prijavljenom kartom kako idu žicom:
+// oznake biblioteke (naseOznake) i oznaka karte koju prijavljuje aplikacija
+// (vektorskakarta.Oznaka). goCOP kartu uvijek prijavi, pa je ovo popis koji
+// objavljuje, isti kao u 0.0.71 i 0.0.72.
+const oznakeSKartom = `["dijelovi-karte/1","granica-odbijenih/1","potpis-verzije/1","razmjena/1","rupe/1"]`
+
 // granicaSKartom je granica novijeg čvora koji javlja dijelovi-karte/1 i još
 // nema ništa
 var granicaSKartom = frontierMsg{Frontier: map[string]string{}, Wants: &Wants{All: true}, Program: "0.0.47-alfa",
-	Znanje: razmjena.Znanje{Mogucnosti: []string{razmjena.OznakaDijeloviKarte, razmjena.OznakaRazmjena}}}
+	Znanje: razmjena.Znanje{Mogucnosti: []string{vektorskakarta.Oznaka, razmjena.OznakaRazmjena}}}
 
 // granica druge strane kako je exchange vrati, pomaknuta do v1
 const sKartomDoV1 = `granica {"frontier":{"laptop-baranja|ocitanja/16/2026":"` + tijekV1 + `"},"wants":{"all":true},"program":"0.0.47-alfa","mogucnosti":["dijelovi-karte/1","razmjena/1"]}`
@@ -83,7 +89,7 @@ func granicaSKartomCvora(k models.VektorskaKarta, slozena bool) string {
 	if slozena {
 		karta = fmt.Sprintf(`{"otisak":"%s","slozena":true,"dijelova":%d,"svih":%d}`, k.Otisak, len(k.Dijelovi), len(k.Dijelovi))
 	}
-	return odCvora(kindFrontier, `{"frontier":{"laptop-baranja|ocitanja/16/2026":"`+tijekV1+`"},"wants":{"all":true},`+programCvora+`,"mogucnosti":`+naseOznake+`,"karta":`+karta+`}`)
+	return odCvora(kindFrontier, `{"frontier":{"laptop-baranja|ocitanja/16/2026":"`+tijekV1+`"},"wants":{"all":true},`+programCvora+`,"mogucnosti":`+oznakeSKartom+`,"karta":`+karta+`}`)
 }
 
 // kartaCvora je redak zapisa: koliko dijelova karte čvor ima i je li složena

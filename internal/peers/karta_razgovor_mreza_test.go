@@ -157,7 +157,7 @@ func TestDijeloviNeIduCvoruBezOznake(t *testing.T) {
 	if bez.ZapocniKorak(ctxRub) || len(bez.SadrzajZaDrugu(ctxRub, k.Dijelovi)) != 0 {
 		t.Error("dijelovi su dani čvoru bez oznake")
 	}
-	sOznakom := razgovorZa(a.Service, razmjena.PutLAN, razmjena.OznakaDijeloviKarte, razmjena.OznakaRazmjena)
+	sOznakom := razgovorZa(a.Service, razmjena.PutLAN, vektorskakarta.Oznaka, razmjena.OznakaRazmjena)
 	sOznakom.ZapocniKorak(ctxRub)
 	if got := sOznakom.SadrzajZaDrugu(ctxRub, k.Dijelovi[:3]); len(got) != 3 || got[0].Vrsta != vektorskakarta.VrstaDijela || got[0].Kanal != "" {
 		t.Errorf("čvoru s oznakom: %d stavki", len(got))
@@ -185,7 +185,7 @@ func TestKrivDioKarteSeOdbacuje(t *testing.T) {
 	l := cv[1]
 	l.SnimajKorak()
 	smiri(l.Service)
-	r := razgovorZa(l.Service, razmjena.PutLAN, razmjena.OznakaDijeloviKarte, razmjena.OznakaRazmjena)
+	r := razgovorZa(l.Service, razmjena.PutLAN, vektorskakarta.Oznaka, razmjena.OznakaRazmjena)
 	r.ZapocniKorak(ctxRub)
 	if trazi := tijekKarteU(t, r).Trazi(peers.Ostatak{Bajtova: 3 * 128, Stavki: 10}); !slices.Equal(trazi, k.Dijelovi[:3]) {
 		t.Fatalf("traži %v", trazi)
@@ -219,7 +219,7 @@ func TestDvaRazgovoraNeTraziIsteDijelove(t *testing.T) {
 	l.SnimajKorak()
 	smiri(l.Service)
 	novi := func() *peers.RazgovorKoraka {
-		r := razgovorZa(l.Service, razmjena.PutLAN, razmjena.OznakaDijeloviKarte, razmjena.OznakaRazmjena)
+		r := razgovorZa(l.Service, razmjena.PutLAN, vektorskakarta.Oznaka, razmjena.OznakaRazmjena)
 		r.ZapocniKorak(ctxRub)
 		return r
 	}
@@ -241,7 +241,7 @@ func TestDvaRazgovoraNeTraziIsteDijelove(t *testing.T) {
 	a := cv[0]
 	veza := vezaIzMreze(t, l.Service, a.Node().PrivateKey(), "10.0.0.1", "10.0.0.2:4710")
 	veza.Put = razmjena.PutLAN
-	pukne := razgovorZa(l.Service, razmjena.PutLAN, razmjena.OznakaDijeloviKarte, razmjena.OznakaRazmjena)
+	pukne := razgovorZa(l.Service, razmjena.PutLAN, vektorskakarta.Oznaka, razmjena.OznakaRazmjena)
 	if err := pukne.SadrzajIKraj(ctxRub, veza); err == nil {
 		t.Fatal("razgovor s vezom koja se zatvori nije pukao")
 	}
@@ -322,7 +322,7 @@ func TestKartaUzPDFIOgradu(t *testing.T) {
 		t.Fatal(err)
 	}
 	// želje: PDF i jedan dio, toliko od ograde ostane
-	zeli := razgovorZa(l.Service, razmjena.PutLAN, razmjena.OznakaDijeloviKarte, razmjena.OznakaRazmjena)
+	zeli := razgovorZa(l.Service, razmjena.PutLAN, vektorskakarta.Oznaka, razmjena.OznakaRazmjena)
 	zeli.ZapocniKorak(ctxRub)
 	if z := zeli.MojeZelje(ctxRub); len(z) != 2 || z[0] != o {
 		t.Errorf("uz PDF od 40 KiB i ogradu od 64 KiB želi %d stavki, očekivano PDF i jedan dio", len(z))
@@ -343,7 +343,7 @@ func TestKartaUzPDFIOgradu(t *testing.T) {
 
 	// i onaj tko daje reže svojom ogradom puta, kad druga strana traži više
 	a.SnimajKorak()
-	daje := razgovorZa(a.Service, razmjena.PutKrozTunel, razmjena.OznakaDijeloviKarte, razmjena.OznakaRazmjena)
+	daje := razgovorZa(a.Service, razmjena.PutKrozTunel, vektorskakarta.Oznaka, razmjena.OznakaRazmjena)
 	daje.ZapocniKorak(ctxRub)
 	if got := daje.SadrzajZaDrugu(ctxRub, k.Dijelovi); len(got) != 2 || tijekKarteU(t, daje).Dano != 2 {
 		t.Errorf("kroz tunel dano %d dijelova", len(got))
@@ -373,12 +373,12 @@ func TestKartaUzGranicuStavki(t *testing.T) {
 	}
 	l.SnimajKorak()
 	a.SnimajKorak()
-	zeli := razgovorZa(l.Service, razmjena.PutLAN, razmjena.OznakaDijeloviKarte, razmjena.OznakaRazmjena)
+	zeli := razgovorZa(l.Service, razmjena.PutLAN, vektorskakarta.Oznaka, razmjena.OznakaRazmjena)
 	zeli.ZapocniKorak(ctxRub)
 	if z := zeli.MojeZelje(ctxRub); len(z) != peers.NajviseSadrzajaPoRazmjeni || len(tijekKarteU(t, zeli).Trazeno) != 1 {
 		t.Errorf("želi %d stavki, od toga %d dijelova", len(z), len(tijekKarteU(t, zeli).Trazeno))
 	}
-	daje := razgovorZa(a.Service, razmjena.PutLAN, razmjena.OznakaDijeloviKarte, razmjena.OznakaRazmjena)
+	daje := razgovorZa(a.Service, razmjena.PutLAN, vektorskakarta.Oznaka, razmjena.OznakaRazmjena)
 	daje.ZapocniKorak(ctxRub)
 	if got := daje.SadrzajZaDrugu(ctxRub, append(slices.Clone(pdfovi), k.Dijelovi...)); len(got) != peers.NajviseSadrzajaPoRazmjeni || tijekKarteU(t, daje).Dano != 1 {
 		t.Errorf("dano %d stavki, od toga %d dijelova", len(got), tijekKarteU(t, daje).Dano)

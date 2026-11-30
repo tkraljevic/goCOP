@@ -11,14 +11,25 @@ import (
 	"testing"
 )
 
+// mogucnostiPrije su oznake koje je program objavljivao prije N04
+// (0.0.71, 0.0.72): NaseMogucnosti iz tog vremena, s oznakom dijelova
+// karte. Od N04 je dijelovi-karte/1 oznaka aplikacije (goCOP je prijavi
+// kroz peers.PrijaviKorak), pa program i dalje objavljuje ovaj popis.
+var mogucnostiPrije = []string{"dijelovi-karte/1", OznakaGranicaOdbijenih, OznakaPotpisVerzije, OznakaRazmjena, OznakaRupe}
+
+// uzKartu su oznake biblioteke i oznaka aplikacije dijelovi-karte/1:
+// prednost i znam kakve peers daje uz prijavljenu kartu
+func uzKartu() []string { return append(NaseMogucnosti(), "dijelovi-karte/1") }
+
 // staroOcisceneOznake i staroNepoznateOznake su doslovne kopije onoga
 // što je bilo prije nego što su poznate oznake postale argument (N04).
-// Ne mijenjaju se: po njima se vidi da omotači i funkcije „Uz” s
-// NaseMogucnosti daju isto što i prije.
+// Ne mijenjaju se: po njima se vidi da funkcije „Uz” s oznakama koje
+// program objavljuje daju isto što i prije. Namjerno promijenjeno: N04;
+// umjesto NaseMogucnosti() stoji mogucnostiPrije, popis iz tog vremena.
 func staroOcisceneOznake(oznake []string) []string {
 	sve := ispravne(oznake)
 	var out []string
-	for _, oznaka := range NaseMogucnosti() {
+	for _, oznaka := range mogucnostiPrije {
 		if sve[oznaka] {
 			out = append(out, oznaka)
 		}
@@ -34,7 +45,7 @@ func staroOcisceneOznake(oznake []string) []string {
 
 func staroNepoznateOznake(njihove []string) []string {
 	znam := map[string]bool{}
-	for _, o := range append(NaseMogucnosti(), OznakaWeb) {
+	for _, o := range append(slices.Clone(mogucnostiPrije), OznakaWeb) {
 		ime, _, _ := procitajOznaku(o)
 		znam[ime] = true
 	}
@@ -49,13 +60,14 @@ func staroNepoznateOznake(njihove []string) []string {
 
 // popisiOznaka su ulazi za usporedbu starog i novog: prazni, s
 // neispravnima i ponavljanjem, i dulji od ograde (40 i 1000 oznaka), sa i
-// bez naših oznaka i web/1, uz slučajne popise iz istog bazena
+// bez naših oznaka i web/1, uz slučajne popise iz istog bazena. Popisi su
+// isti kao prije N04 (mogucnostiPrije umjesto NaseMogucnosti).
 func popisiOznaka() [][]string {
 	var bazen []string
 	for i := range 45 {
 		bazen = append(bazen, fmt.Sprintf("oznaka-%02d/1", i))
 	}
-	bazen = append(bazen, NaseMogucnosti()...)
+	bazen = append(bazen, mogucnostiPrije...)
 	bazen = append(bazen, OznakaWeb, "web/2", "razmjena/2", "rupe/3", "probni-korak/1", "zzz/1",
 		"losa oznaka", "", "razmjena/01", "Razmjena/1", strings.Repeat("a", 33)+"/1")
 
@@ -74,12 +86,12 @@ func popisiOznaka() [][]string {
 		nil,
 		{},
 		{"losa oznaka"},
-		NaseMogucnosti(),
-		append(NaseMogucnosti(), NaseMogucnosti()...),
+		slices.Clone(mogucnostiPrije),
+		append(slices.Clone(mogucnostiPrije), mogucnostiPrije...),
 		{OznakaRazmjena, OznakaRupe, "web/1", "web/2", "stranice/2", "losa oznaka", "razmjena/2"},
 		cetrdeset(),
-		cetrdeset(NaseMogucnosti()...),
-		cetrdeset(OznakaWeb, OznakaDijeloviKarte),
+		cetrdeset(mogucnostiPrije...),
+		cetrdeset(OznakaWeb, "dijelovi-karte/1"),
 		cetrdeset(OznakaWeb, "zzz/1", "web/2"),
 		append(tisucu, OznakaRazmjena),
 	}
@@ -94,35 +106,34 @@ func popisiOznaka() [][]string {
 	return popisi
 }
 
-// Omotači i funkcije „Uz” s NaseMogucnosti daju bajt po bajt isto što i
-// kod prije N04, i uz više od 32 oznake: spremljeno znanje
-// (peer_sync.mogucnosti) i Zapis odbijenog ostaju isti.
+// Funkcije „Uz” s oznakama koje program objavljuje (oznake biblioteke i
+// prijavljena oznaka karte) daju bajt po bajt isto što i kod prije N04, i
+// uz više od 32 oznake: spremljeno znanje (peer_sync.mogucnosti) i Zapis
+// odbijenog ostaju isti. Namjerno promijenjeno: N04; omotača Ocisceno i
+// NepoznateOznake više nema, a popis je uzKartu umjesto NaseMogucnosti,
+// jer karta više nije oznaka biblioteke.
 func TestOznakeUzIstoKaoPrije(t *testing.T) {
-	uzWeb := append(NaseMogucnosti(), OznakaWeb)
+	uzWeb := append(uzKartu(), OznakaWeb)
 	for _, p := range popisiOznaka() {
 		staro := staroOcisceneOznake(p)
 		for ime, got := range map[string][]string{
-			"Ocisceno":                       Znanje{Mogucnosti: p}.Ocisceno().Mogucnosti,
-			"OciscenoUz(NaseMogucnosti)":     Znanje{Mogucnosti: p}.OciscenoUz(NaseMogucnosti()).Mogucnosti,
-			"ocisceneOznake(NaseMogucnosti)": ocisceneOznake(p, NaseMogucnosti()),
+			"OciscenoUz(uzKartu)":     Znanje{Mogucnosti: p}.OciscenoUz(uzKartu()).Mogucnosti,
+			"ocisceneOznake(uzKartu)": ocisceneOznake(p, uzKartu()),
 			// web/1 u prednosti ne dobiva prednost u ogradi, pa ne mijenja ništa
-			"OciscenoUz(NaseMogucnosti uz web/1)":     Znanje{Mogucnosti: p}.OciscenoUz(uzWeb).Mogucnosti,
-			"ocisceneOznake(NaseMogucnosti uz web/1)": ocisceneOznake(p, uzWeb),
+			"OciscenoUz(uzKartu uz web/1)":     Znanje{Mogucnosti: p}.OciscenoUz(uzWeb).Mogucnosti,
+			"ocisceneOznake(uzKartu uz web/1)": ocisceneOznake(p, uzWeb),
 		} {
 			if !reflect.DeepEqual(got, staro) {
 				t.Fatalf("%s(%q) = %q, prije %q", ime, p, got, staro)
 			}
 		}
 		staro = staroNepoznateOznake(p)
-		if got := NepoznateOznake(p); !reflect.DeepEqual(got, staro) {
-			t.Fatalf("NepoznateOznake(%q) = %q, prije %q", p, got, staro)
-		}
-		if got := NepoznateOznakeUz(p, NaseMogucnosti()); !reflect.DeepEqual(got, staro) {
-			t.Fatalf("NepoznateOznakeUz(%q, NaseMogucnosti) = %q, prije %q", p, got, staro)
+		if got := NepoznateOznakeUz(p, uzKartu()); !reflect.DeepEqual(got, staro) {
+			t.Fatalf("NepoznateOznakeUz(%q, uzKartu) = %q, prije %q", p, got, staro)
 		}
 		// web/1 u znam ne dobiva prednost u ogradi, pa ne mijenja ništa
 		if got := NepoznateOznakeUz(p, uzWeb); !reflect.DeepEqual(got, staro) {
-			t.Fatalf("NepoznateOznakeUz(%q, NaseMogucnosti uz web/1) = %q, prije %q", p, got, staro)
+			t.Fatalf("NepoznateOznakeUz(%q, uzKartu uz web/1) = %q, prije %q", p, got, staro)
 		}
 	}
 	// prednost ne mijenja ostala polja znanja: ona se čiste kao i bez nje
@@ -152,7 +163,7 @@ func TestOznakeUzPrijavljenu(t *testing.T) {
 	if len(got) != najviseOznaka || !slices.IsSorted(got) || !slices.Contains(got, "probni-korak/1") || !slices.Contains(got, OznakaRazmjena) {
 		t.Errorf("uz prednost: %d oznaka %q", len(got), got)
 	}
-	if got := (Znanje{Mogucnosti: njihove}).Ocisceno().Mogucnosti; slices.Contains(got, "probni-korak/1") {
+	if got := (Znanje{Mogucnosti: njihove}).OciscenoUz(NaseMogucnosti()).Mogucnosti; slices.Contains(got, "probni-korak/1") {
 		t.Errorf("bez prednosti probni-korak/1 ne stane u ogradu, a ima ga: %q", got)
 	}
 
