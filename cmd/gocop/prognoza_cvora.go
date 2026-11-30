@@ -282,7 +282,7 @@ func pripremiLed(registar *sql.DB, ob *oborine.Uvoznik, server postaviLed) *obor
 	if ob == nil {
 		return nil
 	}
-	server.SetLed(&led.Izvor{Postavke: led.ZadanePostavke, Lokacija: models.Zagreb,
+	server.SetLed(&led.Izvor{Postavke: led.PostavkeURadu, Lokacija: models.Zagreb,
 		Temperature: func(od, do int64) (map[string]map[int64]float64, error) {
 			_, temp, err := ob.SnijegITemperatura(od, do)
 			return temp, err
@@ -300,7 +300,7 @@ const ledDanaUnatrag = 92
 
 // tockeLeda su postaje leda iz registra kao točke za preuzimanje.
 func tockeLeda(registar *sql.DB) func() ([]oborine.Tocka, error) {
-	tocke := led.TockeIzRegistra(registar, led.ZadanePostavke)
+	tocke := led.TockeIzRegistra(registar, led.PostavkeURadu)
 	return func() ([]oborine.Tocka, error) {
 		t, err := tocke()
 		if err != nil {
