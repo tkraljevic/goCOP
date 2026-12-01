@@ -228,3 +228,77 @@ func statistika(t *testing.T, r *repository.ReadingRepository) (int, time.Time, 
 	}
 	return n, time.Time{}, prvi, zadnji
 }
+
+// „Led” u ćeliji je letva pod ledom: upisuje se ledena pojava bez vodostaja,
+// a ne prazno očitanje. Ponovni uvoz je ne udvostručuje, a dan s vodostajem
+// i ledom u tablici ne javlja razliku.
+func TestLedUTablici(t *testing.T) {
+	deps, readings := pripremi(t)
+	ctx := context.Background()
+	path := napisi(t, []string{
+		"Datum;Primjerica - Primjerovo",
+		"01.09.2026.;-118",
+		"02.09.2026.;led",
+		"03.09.2026.;LED",
+	})
+	rep, err := Run(ctx, Options{Path: path, Deps: deps})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.Inserted != 3 || rep.BadValues != 0 {
+		t.Fatalf("upisano %d, nečitljivih %d; želim 3 i 0", rep.Inserted, rep.BadValues)
+	}
+	letva, err := deps.Stations.GetStationByCode(ctx, "primjerovo")
+	if err != nil || letva == nil {
+		t.Fatal("nema postaje primjerovo")
+	}
+	sva, err := readings.ListForGauges(ctx, []string{letva.ID.String()}, nil,
+		time.Date(2026, 8, 31, 0, 0, 0, 0, models.Zagreb), time.Date(2026, 9, 4, 0, 0, 0, 0, models.Zagreb))
+	if err != nil {
+		t.Fatal(err)
+	}
+	leda := 0
+	for _, rd := range sva {
+		if rd.Led == models.LedNeodredjen {
+			leda++
+			if rd.LevelCm != nil {
+				t.Errorf("led s vodostajem %d", *rd.LevelCm)
+			}
+		}
+	}
+	if leda != 2 {
+		t.Errorf("očitanja s ledom %d, želim 2", leda)
+	}
+	rep, err = Run(ctx, Options{Path: path, DryRun: true, Deps: deps})
+	if err != nil || rep.Inserted != 0 || rep.Skipped != 3 || rep.Conflicts != 0 {
+		t.Errorf("ponovni prolaz: %+v %v", rep, err)
+	}
+	// vodostaj uz isti dan s ledom nije razlika
+	path = napisi(t, []string{"Datum;Primjerica - Primjerovo", "02.09.2026.;-110"})
+	if rep, err = Run(ctx, Options{Path: path, DryRun: true, Deps: deps}); err != nil || rep.Conflicts != 0 || rep.Skipped != 1 {
+		t.Errorf("vodostaj na dan s ledom: %+v %v", rep, err)
+	}
+}
+
+// Led u nemogućem trenutku (budućnost) se preskače kao prazna ćelija.
+func TestLedIzvanVremena(t *testing.T) {
+	c := &Column{Key: "station:x"}
+	sada := time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)
+	if _, ok := c.ledenaPojava(sada.AddDate(0, 1, 0), sada, sada, &Options{}); ok || c.Values != 0 {
+		t.Errorf("led u budućnosti: %v %d", ok, c.Values)
+	}
+	if rd, ok := c.ledenaPojava(sada.Add(-time.Hour), sada, sada, &Options{}); !ok || rd.Led != models.LedNeodredjen || rd.LevelCm != nil {
+		t.Errorf("led: %+v %v", rd, ok)
+	}
+}
+
+// Navodnik bez para ne ruši uvoz: ćelija se čita kakva jest (nečitljiv
+// vodostaj), a ostatak tablice ulazi.
+func TestNavodnikBezPara(t *testing.T) {
+	deps, _ := pripremi(t)
+	path := napisi(t, []string{"Datum;Primjerica - Primjerovo", `01.09.2026.;"12`, `02.09.2026.;13`})
+	rep, err := Run(context.Background(), Options{Path: path, Deps: deps, DryRun: true})
+	if err != nil || rep.Rows == 0 {
+		t.Errorf("navodnik bez para: %+v %v", rep, err)
+	}
+}

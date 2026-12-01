@@ -307,9 +307,7 @@ func karticaMojihLetava(letve []models.GaugeSummary, sad time.Time) KarticaNaslo
 			if o := strings.TrimSpace(g.Danas.Observer); o != "" {
 				r.Sporedno += " · " + o
 			}
-			if g.Danas.LevelCm != nil {
-				r.Vrijednost = fmt.Sprintf("%d cm", *g.Danas.LevelCm)
-			}
+			r.Vrijednost = vrijednostDanas(g.Danas)
 		} else {
 			r.Sporedno, r.Gumb = "danas još nije očitana", &GumbNaslovne{Tekst: "Upiši", URL: g.NewURL + "&back=/"}
 		}

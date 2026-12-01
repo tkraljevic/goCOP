@@ -1089,7 +1089,7 @@ func izvorniTrenutak(r *http.Request, polje string, procitano time.Time) time.Ti
 // u obrazac (adresom preusmjeravanja), da se upisano ne izgubi
 var poljaUpisa = []string{"level_cm", "level2_cm", "oborina_mm", "temp_c", "temp_note", "flow_m3s",
 	"flow_method", "flow_note", "gate", "gate_pct", "structure_state", "ag_hours_1", "ag_hours_2",
-	"ag_hours_3", "vrsta_biljeske", "note", "measured_at", "source", "observer"}
+	"ag_hours_3", "vrsta_biljeske", "note", "measured_at", "source", "observer", "led", "led_posto"}
 
 // upisanoUObrascu je dio adrese s onim što je u obrazac bilo upisano
 // noviIzUpita postavi letvu ili objekt iz upita. Upis koji nije prošao
@@ -1185,12 +1185,29 @@ func readingFromForm(r *http.Request) (*models.Reading, error) {
 	if err := decimaleIzObrasca(r, rd); err != nil {
 		return nil, err
 	}
+	if err := ledIzObrasca(r, rd); err != nil {
+		return nil, err
+	}
 	rd.TempNote = strings.TrimSpace(r.FormValue("temp_note"))
 	rd.FlowNote = strings.TrimSpace(r.FormValue("flow_note"))
 	if m := strings.ToUpper(strings.TrimSpace(r.FormValue("flow_method"))); models.JeFlowMethod(m) {
 		rd.FlowMethod = m
 	}
 	return rd, nil
+}
+
+// ledIzObrasca čita ledenu pojavu; postotak površine vrijedi samo uz
+// ledohod, pa se uz drugu pojavu ne čita (ostao bi od ranijeg izbora).
+func ledIzObrasca(r *http.Request, rd *models.Reading) error {
+	rd.Led = strings.TrimSpace(r.FormValue("led"))
+	if rd.Led != models.LedLedohod {
+		return nil
+	}
+	var err error
+	if rd.LedPosto, err = parseOptionalInt(r.FormValue("led_posto")); err != nil {
+		return fmt.Errorf("ploveći led: %w", err)
+	}
+	return nil
 }
 
 // decimaleIzObrasca čita temperaturu, protok i kišu s kišomjera uz letvu
