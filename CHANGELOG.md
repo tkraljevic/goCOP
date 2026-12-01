@@ -34,12 +34,20 @@ kao i dosad.
   i prijedlog s promjenama u boji, pa članak potvrdi ili ispravi. Kad su
   potvrđeni svi članci izmjene, stranica propisa pokazuje pročišćeni
   tekst. Čitatelj bira stanje ili dan, a „Pokaži promjene” prekriži
-  izbrisano i podcrta dodano.
+  izbrisano i podcrta dodano. Učitavanje propisa iz Narodnih novina više
+  ne gubi priloge iz drugog i trećeg stupca stranice, poput popisa
+  melioracijskih građevina po branjenim područjima.
 - **Pomoć.** Objašnjena je dubina nad dnom ispod presjeka korita, kako
   arhiva sama ulaže završene dane, akti o obrani od leda, zaglavlje
-  ispostave te mađarska i srpska prognoza.
-- **Pomoćnik preko MCP-a.** Izvor navodi riječima korisnika, bez imena
-  alata, i ne dodaje ništa što izvor ne kaže.
+  ispostave, mađarska i srpska prognoza, stranica Led sa sezonom i upisom
+  leda uz očitanje, tko računu bez uloge daje prvu dužnost i što znači ±
+  uz prognozu.
+- **Pomoćnik preko MCP-a.** Novi alat računa razlike i postotke i
+  pretvara jedinice, pa model ne računa napamet. Pregled prognoza nosi
+  napomene izdanja, a letva se nalazi i bez države u zagradi i bez
+  kvačica. Izvor navodi riječima korisnika, bez imena alata, i ne dodaje
+  ništa što izvor ne kaže. Kad ga se traži da nešto upiše ili preda, kaže
+  da to radi korisnik sam i daje uputu iz Pomoći.
 - **Iznutra.** Prijenos karte bez interneta odvojen je od dijela razmjene
   koji postaje zasebna biblioteka. Na žici se ništa ne mijenja.
 
