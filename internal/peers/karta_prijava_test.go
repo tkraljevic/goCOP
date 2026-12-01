@@ -72,18 +72,26 @@ func prijavljenaKarta(t *testing.T, s *peers.Service, k models.VektorskaKarta) b
 	return slices.Equal(moji, k.Dijelovi) && len(ostali) == 0
 }
 
-// prijavaKarte: prijava je karta, s oznakom koja je već u
-// razmjena.NaseMogucnosti, vrstom karta-dio i do osam dodatnih razgovora
+// prijavaKarte: prijava je karta, s oznakom dijelovi-karte/1 (ista kao u
+// 0.0.71), vrstom karta-dio i do osam dodatnih razgovora. Namjerno
+// promijenjeno: N04; oznaka se uspoređuje s tekstom, jer je u
+// razmjena.NaseMogucnosti više nema.
 func prijavaKarte(p *peers.PrijavaKoraka) bool {
-	return p != nil && p.Oznaka == vektorskakarta.Oznaka && vektorskakarta.Oznaka == razmjena.OznakaDijeloviKarte &&
+	return p != nil && p.Oznaka == vektorskakarta.Oznaka && vektorskakarta.Oznaka == "dijelovi-karte/1" &&
 		p.Vrsta == vektorskakarta.VrstaDijela && p.NajviseDodatnih == vektorskakarta.NajviseRazgovora
 }
 
+// sKartom su oznake koje čvor objavljuje uz prijavljenu kartu: oznake
+// biblioteke i vektorskakarta.Oznaka, poredane. To je popis koji goCOP
+// objavljuje, isti kao razmjena.NaseMogucnosti u 0.0.71 i 0.0.72.
+func sKartom() []string {
+	return slices.Sorted(slices.Values(append(razmjena.NaseMogucnosti(), vektorskakarta.Oznaka)))
+}
+
 // Kartu ne prijavljuje NewService, nego Prijavi prijenosa karte (goCOP,
-// main.go): bez nje korak nije prijavljen, a oznake u granici su iste, jer
-// je dijelovi-karte/1 još u razmjena.NaseMogucnosti. Prijava karte ima
-// oznaku koja je i prije išla u granicu, pa se popis oznaka ne mijenja,
-// druga prijava ne prolazi, a ni drugi Prijavi istog prijenosa ni Postavi
+// main.go): bez nje korak nije prijavljen, a u granici su samo oznake
+// biblioteke. Prijava karte doda dijelovi-karte/1, pa je popis isti kao
+// prije N04 (sKartom), druga prijava ne prolazi, a ni drugi Prijavi istog prijenosa ni Postavi
 // ne prijavljuju ponovno: drugi Prijavi samo prođe, kao prije drugi
 // PostaviKarte. Kad je korak već prijavljen, Prijavi kartu ne prijavi i
 // vrati grešku; redak koji od nje zapiše pokretanje provjerava
@@ -93,7 +101,9 @@ func TestPrijaviKorakKartuPrijaviPostaviKarte(t *testing.T) {
 	if p := s.Prijavljeno(); p != nil {
 		t.Fatalf("NewService je prijavio korak: %+v", p)
 	}
-	if got := s.MojeMogucnosti(); !slices.Equal(got, razmjena.NaseMogucnosti()) {
+	// namjerno promijenjeno: N04; razmjena.NaseMogucnosti više nema
+	// dijelovi-karte/1, pa je bez prijave karte nema ni u granici
+	if got := s.MojeMogucnosti(); !slices.Equal(got, razmjena.NaseMogucnosti()) || slices.Contains(got, vektorskakarta.Oznaka) {
 		t.Errorf("mogućnosti bez prijave karte: %v", got)
 	}
 	k, _, _ := kartaUDijelovima(t, 1000, 128, 43)
@@ -111,13 +121,15 @@ func TestPrijaviKorakKartuPrijaviPostaviKarte(t *testing.T) {
 	if kp.Cekaj(); !prijavljenaKarta(t, s, k) {
 		t.Error("prijavljen je korak drugog prijenosa")
 	}
-	if got := s.MojeMogucnosti(); !slices.Equal(got, razmjena.NaseMogucnosti()) {
+	// namjerno promijenjeno: N04; oznaku karte u popis doda prijava, a ne
+	// razmjena.NaseMogucnosti, pa je popis sKartom, isti kao prije
+	if got := s.MojeMogucnosti(); !slices.Equal(got, sKartom()) {
 		t.Errorf("mogućnosti uz prijavu karte: %v", got)
 	}
-	if got := s.Prednost(); !slices.Equal(got, razmjena.NaseMogucnosti()) {
+	if got := s.Prednost(); !slices.Equal(got, append(razmjena.NaseMogucnosti(), vektorskakarta.Oznaka)) {
 		t.Errorf("prednost: %v", got)
 	}
-	if got := s.Znam(); !slices.Equal(got, append(razmjena.NaseMogucnosti(), razmjena.OznakaWeb)) {
+	if got := s.Znam(); !slices.Equal(got, append(razmjena.NaseMogucnosti(), vektorskakarta.Oznaka, razmjena.OznakaWeb)) {
 		t.Errorf("znam: %v", got)
 	}
 	if s.VrstaKoraka() != vektorskakarta.VrstaDijela {
@@ -356,9 +368,10 @@ func TestPostaviKarteIzgubljeniPrviPoziv(t *testing.T) {
 	}
 }
 
-// Odluke (28. 11. 2026.): ime protokola koje je dio oznake
-// dijelovi-karte/1 ne smeta prijavi karte, jer tu oznaku biblioteka
-// objavljuje i bez prijave. Uz svako ime je isto kao uz zadano gocop:
+// Ime protokola koje je dio oznake dijelovi-karte/1 ne smeta prijavi karte
+// (Odluke (28. 11. 2026.)); od N04 ime protokola u oznaci aplikacije ne
+// smeta nikad (Odluke (30. 11. 2026.)). Uz svako ime je isto kao uz zadano
+// gocop:
 // korak i dopuna su postavljeni, vrsta je karta-dio, granica i pozdrav WEB
 // synca nose polje karta, a primljena stavka karta-dio ne ide u spremište,
 // ni s otiskom PDF-a.
@@ -384,7 +397,9 @@ func TestPrijavaKarteUzImeProtokolaIzOznake(t *testing.T) {
 		if !s.ImaDopunu() || s.VrstaKoraka() != vektorskakarta.VrstaDijela {
 			t.Errorf("%s: dopuna %v, vrsta %q", ime, s.ImaDopunu(), s.VrstaKoraka())
 		}
-		if got := s.MojeMogucnosti(); !slices.Equal(got, razmjena.NaseMogucnosti()) {
+		// namjerno promijenjeno: N04; oznaku karte doda prijava, pa je
+		// popis sKartom, isti kao prije
+		if got := s.MojeMogucnosti(); !slices.Equal(got, sKartom()) {
 			t.Errorf("%s: mogućnosti: %v", ime, got)
 		}
 		ocekivano := kp.Znanje()

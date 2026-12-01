@@ -21,6 +21,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -528,8 +529,11 @@ func izradiVektore(t *testing.T, protokol string) vektoriZice {
 		"odbijeno": int(KodOdbijeno), "nije-clan": int(KodNijeClan), "upis-zauzet": int(KodUpisZauzet),
 		"bez-tailscalea": int(KodBezTailscalea),
 	}
-	v.Mogucnosti = NaseMogucnosti()
-	v.DogovorSaStarim = Dogovor(NaseMogucnosti(), nil)
+	// oznaka aplikacije: dijelovi-karte/1 prijavljuje goCOP
+	// (vektorskakarta.Oznaka, peers.PrijaviKorak), a na žici je u istom
+	// popisu kao oznake biblioteke
+	v.Mogucnosti = slices.Sorted(slices.Values(append(NaseMogucnosti(), "dijelovi-karte/1")))
+	v.DogovorSaStarim = Dogovor(v.Mogucnosti, nil)
 
 	// signal: potpisani poziv i okvir
 	p := Potpisi(privA, protokol, VrstaPoziv, TijeloPoruke{

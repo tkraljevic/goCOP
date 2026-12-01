@@ -9,7 +9,7 @@ import (
 )
 
 // Karta iz dopune ide na žicu očišćena kao karta koju javi druga strana
-// (Znanje.Ocisceno): neispravan otisak daje nil, a brojevi se ograde. Isto
+// (Znanje.OciscenoUz): neispravan otisak daje nil, a brojevi se ograde. Isto
 // vrijedi za granicu i za pozdrav WEB synca.
 func TestDopunaKarteOciscena(t *testing.T) {
 	otisak := strings.Repeat("ab", 32)

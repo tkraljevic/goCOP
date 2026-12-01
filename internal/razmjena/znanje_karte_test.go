@@ -23,7 +23,7 @@ func TestOcisceneKarta(t *testing.T) {
 		{"više dijelova nego svih", &ZnanjeKarte{Otisak: otisak, Dijelova: 9, Svih: 5}, &ZnanjeKarte{Otisak: otisak, Dijelova: 5, Svih: 5}},
 		{"složena bez otiska", &ZnanjeKarte{Slozena: true}, &ZnanjeKarte{}},
 	} {
-		got := Znanje{Karta: c.ulaz}.Ocisceno().Karta
+		got := Znanje{Karta: c.ulaz}.OciscenoUz(NaseMogucnosti()).Karta
 		if (got == nil) != (c.zeli == nil) || got != nil && *got != *c.zeli {
 			t.Errorf("%s: %+v", c.ime, got)
 		}

@@ -19,12 +19,14 @@ package razmjena
 //     promijenjeno značenje smiju samo kad Dogovor kaže da obje strane imaju
 //     oznaku.
 //
-// Oznake biblioteke nikad ne sadrže „gocop”, a oznaka koju prijavljuje
-// aplikacija nema ime protokola kao cijeli dio imena (peers.PrijaviKorak):
-// ALPN je ime protokola, '-' i oznaka, a ime protokola postaje postavka.
-// Iznimka je oznaka iz NaseMogucnosti koja nije oznaka biblioteke (danas
-// samo dijelovi-karte/1): nju aplikacija smije prijaviti uz svako ime
-// protokola, privremeno do PR-a 8 (Odluke (28. 11. 2026.)).
+// Oznake biblioteke nikad ne sadrže zadano ime protokola „gocop”. Ime
+// protokola iz postavke smije biti dio oznake, i biblioteke i one koju
+// prijavljuje aplikacija (peers.PrijaviKorak), jer na žici ne smeta
+// (Odluke (30. 11. 2026.)): ime protokola ulazi u potpise u obliku
+// <protokol>-<vrsta>-v1|, a oznaka tako ne može izgledati.
+// NaseMogucnosti su samo oznake biblioteke; oznake koje prijavi aplikacija
+// pozivatelj dodaje sam, pa čišćenje (OciscenoUz, NepoznateOznakeUz) uvijek
+// dobije popis kao argument.
 // sadrzaj/1 je rezervirano za roj; web/1 (od F3b) javlja samo računalo
 // prijavljeno za WEB sync.
 //
@@ -66,21 +68,11 @@ const ImeRupe = "rupe"
 // OznakaRupe je prva inačica rupa u nizu
 const OznakaRupe = ImeRupe + "/1"
 
-// ImeDijeloviKarte je ime oznake dijelova karte bez interneta: želje
-// smiju nositi otiske dijelova karte, a sadržaj stavke vrste "karta-dio"
-// bez kanala. Primatelj bez oznake takvu stavku ne razumije (upisao bi je
-// među sadržaje kao siroče), pa se dijelovi traže i šalju samo kad Dogovor
-// kaže da je obje strane imaju.
-const ImeDijeloviKarte = "dijelovi-karte"
-
-// OznakaDijeloviKarte je prva inačica dijelova karte
-const OznakaDijeloviKarte = ImeDijeloviKarte + "/1"
-
 // ImeWeb je ime oznake WEB synca (plan WEB synca, F3b): računalo prima
 // pozive WEB synca preko sastajališta i na njih odgovara, uz web_sync =
 // false odzivom „isključeno”. Javlja je samo računalo koje je prijavljeno
 // za WEB sync (internal/peers), pa je nema u NaseMogucnosti, ali je ovaj
-// program zna (NepoznateOznake).
+// program zna (NepoznateOznakeUz).
 const ImeWeb = "web"
 
 // OznakaWeb je prva inačica WEB synca
@@ -162,10 +154,11 @@ const (
 	UlogaPreuzima = "preuzima" // preuzima vodostaje s izvora
 )
 
-// NaseMogucnosti su oznake koje ovaj program objavljuje, poredane i bez
-// ponavljanja. Svaki poziv daje novi popis.
+// NaseMogucnosti su oznake koje objavljuje sama biblioteka, poredane i bez
+// ponavljanja. Oznake koje prijavi aplikacija (peers.PrijaviKorak) nisu
+// ovdje. Svaki poziv daje novi popis.
 func NaseMogucnosti() []string {
-	return []string{OznakaDijeloviKarte, OznakaGranicaOdbijenih, OznakaPotpisVerzije, OznakaRazmjena, OznakaRupe}
+	return []string{OznakaGranicaOdbijenih, OznakaPotpisVerzije, OznakaRazmjena, OznakaRupe}
 }
 
 // ErrNeispravnaOznaka: oznaka nije oblika ime/N iz pravila mogućnosti
@@ -180,11 +173,6 @@ func ProvjeriOznaku(oznaka string) (ime string, n int, err error) {
 		return "", 0, fmt.Errorf("%w: %q", ErrNeispravnaOznaka, oznaka)
 	}
 	return ime, n, nil
-}
-
-// NepoznateOznake su NepoznateOznakeUz s oznakama iz NaseMogucnosti
-func NepoznateOznake(njihove []string) []string {
-	return NepoznateOznakeUz(njihove, NaseMogucnosti())
 }
 
 // NepoznateOznakeUz su ispravne oznake druge strane čije ime ovaj program
@@ -226,11 +214,6 @@ func Dogovor(moje, njihove []string) map[string]int {
 		}
 	}
 	return out
-}
-
-// Ocisceno je OciscenoUz s prednošću oznaka iz NaseMogucnosti
-func (z Znanje) Ocisceno() Znanje {
-	return z.OciscenoUz(NaseMogucnosti())
 }
 
 // OciscenoUz je znanje druge strane kakvo se smije spremiti: ispravne

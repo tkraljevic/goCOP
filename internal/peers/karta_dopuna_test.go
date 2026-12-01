@@ -205,7 +205,7 @@ func TestZnanjeKarteVecOcisceno(t *testing.T) {
 		if !reflect.DeepEqual(zk, c.ocekivano) {
 			t.Fatalf("%s: Znanje %+v, a očekivano %+v", c.opis, zk, c.ocekivano)
 		}
-		if o := (razmjena.Znanje{Karta: zk}).Ocisceno().Karta; !reflect.DeepEqual(o, zk) {
+		if o := (razmjena.Znanje{Karta: zk}).OciscenoUz(c.s.Prednost()).Karta; !reflect.DeepEqual(o, zk) {
 			t.Errorf("%s: čišćenje mijenja goCOP-ovu kartu: %+v, a Znanje %+v", c.opis, o, zk)
 		}
 		// na žici: znanje s neočišćenom kartom, kao prije, i znanje iz

@@ -18,10 +18,10 @@ package peers
 // još, pozivatelj odmah ponovi razgovor, najviše NajviseDodatnih puta po
 // krugu (dalje); pozvani ne ponavlja ništa.
 //
-// Korak prijavi aplikacija (PrijaviKorak), poslije PostaviProtokol i prije
-// Serve; bez prijave razgovor nema dodatnog koraka. Ono što korak javlja
-// drugoj strani u znanju ide kroz PRIVREMENU dopunu znanja (DopuniZnanje),
-// dok se ne odluči kako korak javlja svoje znanje.
+// Korak prijavi aplikacija (PrijaviKorak), prije Serve; bez prijave
+// razgovor nema dodatnog koraka. Ono što korak javlja drugoj strani u
+// znanju ide kroz PRIVREMENU dopunu znanja (DopuniZnanje), dok se ne
+// odluči kako korak javlja svoje znanje.
 
 import (
 	"context"
@@ -126,10 +126,9 @@ type VezaKoraka interface {
 }
 
 // imenaBiblioteke su imena oznaka koje daje ili čuva sama biblioteka:
-// imena iz NaseMogucnosti osim dijelova karte, web i sadrzaj (rezervirano
-// za roj, razmjena/mogucnosti.go). Popis je stalan i ne gleda
-// NaseMogucnosti, jer je u njoj zasad i oznaka dijelova karte; da ne
-// zaostane za njom, provjerava test.
+// imena iz NaseMogucnosti, web i sadrzaj (rezervirano za roj,
+// razmjena/mogucnosti.go). Popis je stalan; da ne zaostane za
+// NaseMogucnosti, provjerava test.
 var imenaBiblioteke = []string{
 	strings.TrimSuffix(razmjena.OznakaRazmjena, "/1"), razmjena.ImeGranicaOdbijenih, razmjena.ImeRupe,
 	razmjena.ImePotpisVerzije, razmjena.ImeWeb, "sadrzaj",
@@ -137,28 +136,23 @@ var imenaBiblioteke = []string{
 
 // Greške prijave koraka
 var (
-	ErrKorakPrijavljen   = errors.New("korak razgovora je već prijavljen")
-	ErrOznakaBiblioteke  = errors.New("oznaka koraka ima ime oznake biblioteke")
-	ErrOznakaSProtokolom = errors.New("oznaka koraka sadrži ime protokola")
-	ErrNeispravanKorak   = errors.New("prijava koraka nije potpuna")
+	ErrKorakPrijavljen  = errors.New("korak razgovora je već prijavljen")
+	ErrOznakaBiblioteke = errors.New("oznaka koraka ima ime oznake biblioteke")
+	ErrNeispravanKorak  = errors.New("prijava koraka nije potpuna")
 )
 
-// PrijaviKorak prijavi dodatni korak razgovora. Zove se poslije
-// PostaviProtokol i prije Serve: ime protokola gleda se u trenutku
-// prijave. Zasad smije biti samo jedan korak, pa je druga prijava greška;
-// više koraka može doći bez promjene sučelja. Greška je i neispravna
-// oznaka (razmjena.ProvjeriOznaku), ime oznake biblioteke, oznaka s imenom
-// protokola (ime protokola kao cijeli dio imena oznake, imaDio, osim
-// oznake koju biblioteka već objavljuje, oznakaSProtokolom), prazna
-// vrsta, NajviseDodatnih manji od nule i korak bez vrijednosti. Vrsta ne
-// smije biti vrsta sadržaja iz spremišta (PrijavaKoraka.Vrsta); to se ne
-// provjerava.
+// PrijaviKorak prijavi dodatni korak razgovora. Zove se prije Serve.
+// Zasad smije biti samo jedan korak, pa je druga prijava greška; više
+// koraka može doći bez promjene sučelja. Greška je i neispravna oznaka
+// (razmjena.ProvjeriOznaku), ime oznake biblioteke (imenaBiblioteke),
+// prazna vrsta, NajviseDodatnih manji od nule i korak bez vrijednosti.
+// Vrsta ne smije biti vrsta sadržaja iz spremišta (PrijavaKoraka.Vrsta);
+// to se ne provjerava.
 //
-// Ime protokola je ono iz protokol(), isto kojim idu CN, ALPN,
-// pronalaženje i potpis verzije: zadano s PostaviProtokol, a bez njega
-// Protocol. PRIJELAZNO do N05c, dok biblioteka ima zadano ime protokola.
-// Uz zadano ime Protocol se ne gleda, jer tada ne ide u mrežu, pa uz
-// gocop-sim prolazi gocop-korak/1.
+// Ime protokola u oznaci nije greška (Odluke (30. 11. 2026.)): na žici
+// ne smeta, jer ime protokola ulazi u potpise u obliku
+// <protokol>-<vrsta>-v1|, a oznaka tako ne može izgledati. Zato oznaka
+// koju prijavi aplikacija ide razmjenom uz svako ime protokola.
 func (s *Service) PrijaviKorak(p PrijavaKoraka) error {
 	if err := s.provjeriPrijavu(p); err != nil {
 		return err
@@ -169,7 +163,8 @@ func (s *Service) PrijaviKorak(p PrijavaKoraka) error {
 	return nil
 }
 
-// provjeriPrijavu odbije prijavu koja ne smije u razgovor
+// provjeriPrijavu odbije prijavu koja ne smije u razgovor. Ne gleda čvor;
+// metoda je radi testova (export_test.go).
 func (s *Service) provjeriPrijavu(p PrijavaKoraka) error {
 	ime, _, err := razmjena.ProvjeriOznaku(p.Oznaka)
 	switch {
@@ -177,8 +172,6 @@ func (s *Service) provjeriPrijavu(p PrijavaKoraka) error {
 		return err
 	case slices.Contains(imenaBiblioteke, ime):
 		return fmt.Errorf("%w: %s", ErrOznakaBiblioteke, p.Oznaka)
-	case s.oznakaSProtokolom(ime, p.Oznaka):
-		return fmt.Errorf("%w: %s", ErrOznakaSProtokolom, p.Oznaka)
 	case p.Vrsta == "":
 		return fmt.Errorf("%w: nema vrste stavke", ErrNeispravanKorak)
 	case p.NajviseDodatnih < 0:
@@ -187,19 +180,6 @@ func (s *Service) provjeriPrijavu(p PrijavaKoraka) error {
 		return fmt.Errorf("%w: nema koraka", ErrNeispravanKorak)
 	}
 	return nil
-}
-
-// oznakaSProtokolom: ime protokola je cijeli dio imena oznake (imaDio), a
-// oznaka nije iz razmjena.NaseMogucnosti. Oznaku iz NaseMogucnosti
-// biblioteka objavljuje i bez prijave, pa za nju ime protokola u oznaci ne
-// vrijedi. Inače bi uz ime protokola koje je cijeli dio imena te oznake
-// (npr. "karte" ili "dijelovi" za dijelovi-karte/1) oznaka i dalje išla u
-// granicu, a korak ne bi radio; prije nego što je korak išao kroz
-// PrijaviKorak, radio je uz svako ime (Odluke (28. 11. 2026.)).
-// PRIVREMENO: pitanje se vraća u PR-u 8, kad oznaka izlazi iz
-// NaseMogucnosti; tada treba odlučiti vrijedi li iznimka i dalje.
-func (s *Service) oznakaSProtokolom(ime, oznaka string) bool {
-	return imaDio(ime, s.protokol()) && !slices.Contains(razmjena.NaseMogucnosti(), oznaka)
 }
 
 // DopuniZnanje je PRIVREMENO, dok se ne odluči kako korak javlja svoje
@@ -227,22 +207,14 @@ func (s *Service) DopuniZnanje(f func(*razmjena.Znanje)) {
 	s.dopunaZnanja.Store(&f)
 }
 
-// imaDio kaže je li ime protokola cijeli dio imena oznake: imena se
-// rastave na dijelove odvojene crticom, a ime protokola mora biti jedan ili
-// više uzastopnih cijelih dijelova (Odluke (28. 11. 2026.)). Broj iza '/'
-// ne gleda se, pa uz ime protokola „1” prolazi x/1; uz „karte” pada
-// karte-x, a prolazi kartesko.
-func imaDio(ime, protokol string) bool {
-	return strings.Contains("-"+ime+"-", "-"+protokol+"-")
-}
-
 // prednost su oznake koje ovaj program objavljuje, bez web/1: oznake
-// biblioteke (razmjena.NaseMogucnosti) i oznaka prijavljenog koraka, bez
-// ponavljanja. U ogradi onoga što je druga strana javila one imaju
-// prednost (Znanje.OciscenoUz).
+// biblioteke (razmjena.NaseMogucnosti) i oznaka prijavljenog koraka, koja
+// nikad nije među njima (provjeriPrijavu odbije ime oznake biblioteke). U
+// ogradi onoga što je druga strana javila one imaju prednost
+// (Znanje.OciscenoUz).
 func (s *Service) prednost() []string {
 	out := razmjena.NaseMogucnosti()
-	if p := s.korak.Load(); p != nil && !slices.Contains(out, p.Oznaka) {
+	if p := s.korak.Load(); p != nil {
 		out = append(out, p.Oznaka)
 	}
 	return out

@@ -71,8 +71,9 @@ type prijavaKarte struct {
 
 // Prijavi prijavi prijenos razmjeni kao dodatni korak razgovora (oznaka
 // dijelovi-karte/1, vrsta karta-dio) i dopunom znanja daje polje karta u
-// granici i u pozdravu WEB synca. Zove se poslije PostaviProtokol i prije
-// Serve. Prijenos se čvoru prijavi jednom: ponovni Prijavi istog prijenosa
+// granici i u pozdravu WEB synca. Zove se prije Serve. Oznaka ide
+// razmjenom uz svako ime protokola, i uz „karte”, „dijelovi” ili „e”
+// (Odluke (30. 11. 2026.)). Prijenos se čvoru prijavi jednom: ponovni Prijavi istog prijenosa
 // na istom čvoru, i istodobni, samo vrati nil. Drugi prijenos na istom čvoru
 // ne prolazi (peers.ErrKorakPrijavljen), pa čvor ima najviše jedan prijenos
 // karte, a prijenos prijavljen jednom čvoru ne ide drugom (errDrugiCvor).
