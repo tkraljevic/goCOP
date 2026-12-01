@@ -104,6 +104,9 @@ type UzduzniProfil struct {
 	Odabrano                int         // doseg odabranog termina: ta crta se vidi, ostale su skrivene
 	NulaKratko              string      // razdoblje nule: „zadnjih 30 dana” ili „od 20. 9.”
 	Izostavljeno            []string    // letve koje nisu na crtežu i zašto: „Siga — mjerni uređaj stoji …”
+	// Letve su letve na crtežu nizvodno, s točkama ušća, kakve ih crtež
+	// čita; alati pomoćnika iz njih daju brojke profila
+	Letve []LetvaProfila
 }
 
 // NulaNaziv je natpis crte nule: „voda zadnjih 30 dana”.
@@ -296,7 +299,7 @@ func crtajUzduzni(ime string, letve []LetvaProfila, usca []UsceUlaz, brane ...Br
 	korisne = akumulacijeMeduLetvama(korisne)
 
 	p := &UzduzniProfil{Ime: ime, Oznaka: oznakaImena(ime), Width: 1600, Height: 560,
-		Lijevo: 86, Desno: 96, Vrh: 64, Dno: 76}
+		Lijevo: 86, Desno: 96, Vrh: 64, Dno: 76, Letve: korisne}
 	r, uSlici, dugiUSlici, svUSlici := visinaCrteza(korisne, p)
 	najOd, najDo := r.najOd, r.najDo
 	rub := (najDo - najOd) / 10
@@ -806,10 +809,24 @@ func oznakeVisine(najOd, najDo float64, yOf func(float64) float64) []ChartTick {
 // opisiProfila piše pad vodnog lica i opis crteža od prve do zadnje prave letve.
 func opisiProfila(p *UzduzniProfil, ime string, prva, zadnja LetvaProfila) {
 	pad := (prva.KotaNule + prva.JutroCm/100) - (zadnja.KotaNule + zadnja.JutroCm/100)
-	p.Pad = fmt.Sprintf("%s, %s → %s: vodno lice jutros pada %s m na %s km", ime, prva.Naziv, zadnja.Naziv,
-		brojHRf(pad, 1), brojHRf(prva.Rkm-zadnja.Rkm, 0))
+	p.Pad = fmt.Sprintf("%s, %s → %s: vodno lice jutros %s", ime, prva.Naziv, zadnja.Naziv,
+		padVodnogLica(pad, prva.Rkm-zadnja.Rkm))
 	p.Opis = "Uzdužni profil " + ime + ": vodostaj od " + prva.Naziv + " do " + zadnja.Naziv +
 		", u centimetrima iznad ili ispod vode zadnjih 30 dana, jutros i u prognozi"
+}
+
+// padVodnogLica: „pada 0,9 m na 12 km”, „raste 0,3 m na 12 km” ili „miruje”
+// kad je razlika manja od 5 cm i zaokružena ispada 0,0 m. Broj je uvijek
+// bez predznaka, pa ni „-0,0” ni „pada -0,3 m” ne mogu se pojaviti.
+func padVodnogLica(padM, km float64) string {
+	zaokruzeno := math.Round(padM*10) / 10
+	switch {
+	case zaokruzeno > 0:
+		return "pada " + brojHRf(zaokruzeno, 1) + " m na " + brojHRf(km, 0) + " km"
+	case zaokruzeno < 0:
+		return "raste " + brojHRf(-zaokruzeno, 1) + " m na " + brojHRf(km, 0) + " km"
+	}
+	return "miruje"
 }
 
 // nizProfila je ono što oblačić treba: za svaku letvu vrijednost u svakom

@@ -59,7 +59,8 @@ type PaketIzdanja struct {
 	// kišomjera i satna kiša Open-Meteo po točkama slivova, s prognozom,
 	// a od 0.0.68 i snijeg na tlu tekuće sezone (TablicaSnijegaNaTlu).
 	// Čvor koji ne izdaje prognozu kišu i snijeg ne preuzima, pa ih ima
-	// odavde; stariji primatelj tablicu koju ne zna preskače.
+	// odavde; stariji primatelj tablicu koju ne zna preskače. Jednom na
+	// dan ide i sezona temperatura leda (TablicaTemperatureLeda).
 	Oborine map[string]Tablica `json:"oborine,omitempty"`
 }
 
@@ -207,6 +208,43 @@ func SastaviOborine(ob *sql.DB, sada int64) (map[string]Tablica, error) {
 	return out, nil
 }
 
+// TablicaTemperatureLeda je ključ u kiši izdanja pod kojim jednom na dan
+// ide cijela sezona izmjerenih temperatura točaka leda, od početka čitanja
+// do OborineUnatragSati prije izdanja (noviji sati idu u „satne”). Čvor koji
+// je počeo primati usred zime tako dobije zbroj hladnih dana od početka.
+// Stariji primatelj ključ ne zna i preskače ga.
+const TablicaTemperatureLeda = "temperature_leda"
+
+// SastaviTemperatureLeda čita izmjerene sate točaka čija šifra počinje s
+// prefiks, od sata od do OborineUnatragSati prije sata sada.
+func SastaviTemperatureLeda(ob *sql.DB, prefiks string, od, sada int64) (Tablica, error) {
+	t, err := citajTablicu(ob, `SELECT * FROM satne WHERE kisomjer LIKE ? AND prognoza = 0 AND sat >= ? AND sat <= ?`,
+		prefiks+"%", od, sada-OborineUnatragSati)
+	if err != nil {
+		return t, fmt.Errorf("temperature za led: %w", err)
+	}
+	zaokruzi(&t)
+	return t, nil
+}
+
+// upisiTemperatureLeda upisuje sezonu temperatura leda u satne: sat koji
+// primatelj nema dodaje se, sat koji ima samo kao prognozu zamjenjuje se
+// izmjerenim, a izmjereni sat ostaje kakav jest.
+func upisiTemperatureLeda(tx *sql.Tx, t Tablica) error {
+	return upisiTablicuUz(tx, "satne", t, "", func(stupci []string) string {
+		var set []string
+		for _, s := range stupci {
+			if s != "kisomjer" && s != "sat" {
+				set = append(set, s+" = excluded."+s)
+			}
+		}
+		if len(set) == 0 {
+			return " ON CONFLICT(kisomjer, sat) DO NOTHING"
+		}
+		return " ON CONFLICT(kisomjer, sat) DO UPDATE SET " + strings.Join(set, ", ") + " WHERE satne.prognoza <> 0"
+	})
+}
+
 // imaTablicu javlja ima li baza tablicu s tim imenom.
 func imaTablicu(db interface {
 	QueryRow(string, ...any) *sql.Row
@@ -217,7 +255,7 @@ func imaTablicu(db interface {
 
 // PrimiOborine upisuje kišu i snijeg na tlu iz izdanja; novije prepisuje
 // starije, kao kad je izvor sam dopuni. Tablicu koje baza oborina nema
-// preskače.
+// preskače. Sezona temperatura leda samo dopunjuje (upisiTemperatureLeda).
 func PrimiOborine(ob *sql.DB, t map[string]Tablica) error {
 	if ob == nil || len(t) == 0 {
 		return nil
@@ -231,6 +269,9 @@ func PrimiOborine(ob *sql.DB, t map[string]Tablica) error {
 		if err := upisiTablicu(tx, ime, t[ime], "OR REPLACE"); err != nil {
 			return fmt.Errorf("oborine %s: %w", ime, err)
 		}
+	}
+	if err := upisiTemperatureLeda(tx, t[TablicaTemperatureLeda]); err != nil {
+		return fmt.Errorf("oborine %s: %w", TablicaTemperatureLeda, err)
 	}
 	return tx.Commit()
 }
@@ -507,41 +548,60 @@ func citajTablicu(db *sql.DB, upit string, args ...any) (Tablica, error) {
 // upisiTablicu upisuje retke; stupce kojih ova baza nema preskače, da
 // izdanje novije inačice programa ne zapne na starijoj.
 func upisiTablicu(tx *sql.Tx, ime string, t Tablica, nacin string) error {
+	return upisiTablicuUz(tx, ime, t, nacin, nil)
+}
+
+// upisiTablicuUz je upisiTablicu kojoj naSukob dopiše „ON CONFLICT …” za
+// stupce koji se upisuju; nil znači bez toga.
+func upisiTablicuUz(tx *sql.Tx, ime string, t Tablica, nacin string, naSukob func(stupci []string) string) error {
 	if len(t.Redci) == 0 {
 		return nil
 	}
-	postoje := map[string]bool{}
-	r, err := tx.Query(`SELECT name FROM pragma_table_info(?)`, ime)
+	stupci, indeksi, err := stupciZaUpis(tx, ime, t.Stupci)
 	if err != nil {
 		return err
 	}
-	for r.Next() {
-		var s string
-		if err := r.Scan(&s); err != nil {
-			r.Close()
-			return err
-		}
+	upit := `INSERT ` + nacin + ` INTO ` + ime + ` (` + strings.Join(stupci, ", ") + `) VALUES (?` + strings.Repeat(", ?", len(stupci)-1) + `)`
+	if naSukob != nil {
+		upit += naSukob(stupci)
+	}
+	return upisiRetke(tx, upit, t, indeksi)
+}
+
+// postojeciStupci su stupci tablice u ovoj bazi; bez tablice nijedan.
+func postojeciStupci(tx *sql.Tx, ime string) map[string]bool {
+	var imena sql.NullString
+	_ = tx.QueryRow(`SELECT group_concat(name, ',') FROM pragma_table_info(?)`, ime).Scan(&imena) // bez tablice nema stupaca, pa upis javi grešku
+	postoje := map[string]bool{}
+	for _, s := range strings.Split(imena.String, ",") {
 		postoje[s] = true
 	}
-	r.Close()
-	var stupci []string
-	var indeksi []int
-	for i, s := range t.Stupci {
+	return postoje
+}
+
+// stupciZaUpis su stupci paketa koje ova baza ima, s mjestom u retku.
+func stupciZaUpis(tx *sql.Tx, ime string, svi []string) (stupci []string, indeksi []int, err error) {
+	postoje := postojeciStupci(tx, ime)
+	for i, s := range svi {
 		if postoje[s] {
 			stupci = append(stupci, s)
 			indeksi = append(indeksi, i)
 		}
 	}
 	if len(stupci) == 0 {
-		return fmt.Errorf("nijedan stupac ne postoji")
+		return nil, nil, fmt.Errorf("nijedan stupac ne postoji")
 	}
-	upit := `INSERT ` + nacin + ` INTO ` + ime + ` (` + strings.Join(stupci, ", ") + `) VALUES (?` + strings.Repeat(", ?", len(stupci)-1) + `)`
+	return stupci, indeksi, nil
+}
+
+// upisiRetke upisuje retke tablice upitom, vrijednosti s mjesta indeksi.
+func upisiRetke(tx *sql.Tx, upit string, t Tablica, indeksi []int) error {
 	stmt, err := tx.Prepare(upit)
 	if err != nil {
 		return err
 	}
 	defer stmt.Close()
-	args := make([]any, len(stupci))
+	args := make([]any, len(indeksi))
 	for _, red := range t.Redci {
 		if len(red) != len(t.Stupci) {
 			return fmt.Errorf("redak s %d vrijednosti za %d stupaca", len(red), len(t.Stupci))
@@ -570,13 +630,15 @@ func vrijednost(v any) any {
 }
 
 // OpisIzdanja je izdanje u bazi: za koji sat, kad je nastalo, koji ga je
-// čvor izdao, je li stiglo razmjenom i koja je to verzija sata.
+// čvor izdao, je li stiglo razmjenom, koja je to verzija sata i kad je bio
+// namješten satni lanac s kojim je računato.
 type OpisIzdanja struct {
 	Izdano    time.Time
 	Nastalo   time.Time
 	Cvor      string
 	Primljeno bool
-	Verzija   int // veća od 1 kad je sat izdan iznova; opisuje se zadnja
+	Verzija   int    // veća od 1 kad je sat izdan iznova; opisuje se zadnja
+	Model     string // kad su namješteni pojasi lanca (RFC 3339); prazno kad se ne zna
 }
 
 // OpisZadnjegIzdanja opisuje zadnje izdanje; ok je false dok izdanja nema.
@@ -584,7 +646,7 @@ func OpisZadnjegIzdanja(db *sql.DB) (OpisIzdanja, bool) {
 	if db == nil {
 		return OpisIzdanja{}, false
 	}
-	return opisIzdanja(db.QueryRow(`SELECT izdano, verzija, nastalo, cvor, knjiga FROM izdanja
+	return opisIzdanja(db.QueryRow(`SELECT izdano, verzija, nastalo, cvor, knjiga, model FROM izdanja
 		ORDER BY izdano DESC, verzija DESC LIMIT 1`))
 }
 
@@ -595,7 +657,7 @@ func OpisIzdanjaZa(db *sql.DB, izdano int64) (OpisIzdanja, bool) {
 	if db == nil {
 		return OpisIzdanja{}, false
 	}
-	return opisIzdanja(db.QueryRow(`SELECT izdano, verzija, nastalo, cvor, knjiga FROM izdanja
+	return opisIzdanja(db.QueryRow(`SELECT izdano, verzija, nastalo, cvor, knjiga, model FROM izdanja
 		WHERE izdano = ? ORDER BY verzija DESC LIMIT 1`, izdano))
 }
 
@@ -604,7 +666,7 @@ func opisIzdanja(r *sql.Row) (OpisIzdanja, bool) {
 	var o OpisIzdanja
 	var izdano, nastalo int64
 	var knjiga string
-	if r.Scan(&izdano, &o.Verzija, &nastalo, &o.Cvor, &knjiga) != nil {
+	if r.Scan(&izdano, &o.Verzija, &nastalo, &o.Cvor, &knjiga, &o.Model) != nil {
 		return OpisIzdanja{}, false
 	}
 	o.Izdano, o.Nastalo, o.Primljeno = time.Unix(izdano*3600, 0), time.Unix(nastalo, 0), knjiga != ""

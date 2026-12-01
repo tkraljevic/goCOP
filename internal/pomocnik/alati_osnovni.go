@@ -1,0 +1,244 @@
+package pomocnik
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"gocop/internal/models"
+)
+
+// Ustroj su sektori i branjena područja (service.OrgService)
+type Ustroj interface {
+	ListSectors(ctx context.Context) ([]models.Sector, error)
+	ListAreas(ctx context.Context, sectorID string) ([]models.Area, error)
+}
+
+// Trazilica pretražuje sjemenke i Pomoć i čita poglavlje Pomoći po sidru
+// (Znanje)
+type Trazilica interface {
+	Trazi(ctx context.Context, upit string, n int) ([]Pogodak, error)
+	Poglavlje(ctx context.Context, sidro string) (PoglavljePomoci, error)
+}
+
+// Izvori su servisi koje koriste osnovni alati
+type Izvori struct {
+	Ustroj Ustroj
+	Moduli Vidljivost
+	Znanje Trazilica
+	Sat    func() time.Time // prazno: time.Now
+}
+
+// Koliko pogodaka search_knowledge vraća bez zadanog broja i najviše
+const (
+	zadanoPogodaka  = 5
+	najvisePogodaka = 10
+)
+
+// OsnovniAlati su alati koje vidi svaki korisnik: search_knowledge, whoami,
+// read_help i calculate
+func OsnovniAlati(iz Izvori) []Alat {
+	if iz.Sat == nil {
+		iz.Sat = time.Now
+	}
+	return []Alat{
+		{
+			Ime: "search_knowledge",
+			Opis: "Traži u sjemenkama (uputama kako čitati goCOP i raditi s njim) i u Pomoći programa. " +
+				"Vraća odlomke s izvorom: ime sjemenke ili poveznicu na Pomoć. Koristi prije odgovora o tome kako " +
+				"se nešto radi u programu; podatke (vodostaje, dionice, ljude) uvijek čitaj alatima, ne iz ovih odlomaka.",
+			Modul: Uvijek, SamoCita: true,
+			Ulaz: json.RawMessage(`{"type":"object","properties":{` +
+				`"query":{"type":"string","description":"riječi koje se traže, npr. stadij obrane dionica"},` +
+				`"limit":{"type":"integer","minimum":1,"maximum":10,"description":"najviše odlomaka (zadano 5)"}},` +
+				`"required":["query"],"additionalProperties":false}`),
+			Izvedi: iz.searchKnowledge,
+		},
+		{
+			Ime: "whoami",
+			Opis: "Tko je korisnik u čije ime radiš: ime, uloga, valjane dužnosti s dosegom, sektori i branjena " +
+				"područja tih dužnosti i moduli programa koje vidi. Bez lozinki, ključeva i kontakata.",
+			Modul: Uvijek, SamoCita: true,
+			Ulaz:   json.RawMessage(`{"type":"object","properties":{},"additionalProperties":false}`),
+			Izvedi: iz.whoami,
+		},
+		alatReadHelp(iz),
+		alatCalculate(),
+	}
+}
+
+// upitZnanja je ulaz alata search_knowledge
+type upitZnanja struct {
+	Query string `json:"query"`
+	Limit int    `json:"limit"`
+}
+
+// OdgovorZnanja je odgovor alata search_knowledge
+type OdgovorZnanja struct {
+	Results []Pogodak `json:"results"`
+}
+
+// searchKnowledge: upit u sjemenke i Pomoć, najviše najvisePogodaka
+func (iz Izvori) searchKnowledge(ctx context.Context, _ Korisnik, ulaz json.RawMessage) (any, error) {
+	u, err := procitajUpitZnanja(ulaz)
+	if err != nil {
+		return nil, err
+	}
+	p, err := iz.Znanje.Trazi(ctx, u.Query, u.Limit)
+	if err != nil {
+		return nil, err
+	}
+	return OdgovorZnanja{Results: append([]Pogodak{}, p...)}, nil
+}
+
+// procitajUpitZnanja čita i provjerava ulaz; broj pogodaka je od 1 do
+// najvisePogodaka, zadano zadanoPogodaka
+func procitajUpitZnanja(ulaz json.RawMessage) (upitZnanja, error) {
+	var u upitZnanja
+	if err := json.Unmarshal(ulaz, &u); err != nil {
+		return u, fmt.Errorf("ulaz alata search_knowledge: %w", err)
+	}
+	if u.Query = strings.TrimSpace(u.Query); u.Query == "" {
+		return u, errors.New("upit za search_knowledge je prazan")
+	}
+	if u.Limit <= 0 {
+		u.Limit = zadanoPogodaka
+	}
+	u.Limit = min(u.Limit, najvisePogodaka)
+	return u, nil
+}
+
+// Ja je odgovor alata whoami: korisnik, dužnosti, mjesta i moduli, bez
+// lozinki, ključeva i kontakata
+type Ja struct {
+	Username     string       `json:"username"`
+	FullName     string       `json:"full_name"`
+	Title        string       `json:"title,omitempty"`
+	Organization string       `json:"organization,omitempty"`
+	Role         string       `json:"role"`
+	GlobalAdmin  bool         `json:"global_admin"`
+	Duties       []DuznostJa  `json:"duties"`
+	Sectors      []SektorJa   `json:"sectors"`
+	Areas        []PodrucjeJa `json:"areas"`
+	Modules      []ModulJa    `json:"modules"`
+}
+
+// DuznostJa je valjana dužnost korisnika s dosegom
+type DuznostJa struct {
+	Title     string     `json:"title"`
+	Role      string     `json:"role"`
+	RoleID    string     `json:"role_id"`
+	Scope     string     `json:"scope"`
+	SectorID  string     `json:"sector_id,omitempty"`
+	AreaID    int        `json:"area_id,omitempty"`
+	Sections  []string   `json:"sections,omitempty"`
+	Primary   bool       `json:"primary,omitempty"`
+	Temporary bool       `json:"temporary,omitempty"`
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+}
+
+// SektorJa je sektor u kojem korisnik ima dužnost
+type SektorJa struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// PodrucjeJa je branjeno područje u kojem korisnik ima dužnost
+type PodrucjeJa struct {
+	ID       int    `json:"id"`
+	SectorID string `json:"sector_id"`
+	Name     string `json:"name"`
+}
+
+// ModulJa je modul programa koji korisnik vidi u izborniku
+type ModulJa struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
+}
+
+// whoami: tko je korisnik, s istim modulima kao izbornik na webu
+func (iz Izvori) whoami(ctx context.Context, k Korisnik, _ json.RawMessage) (any, error) {
+	v, err := iz.Moduli.Visibility(ctx, k.User, k.Perms)
+	if err != nil {
+		return nil, err
+	}
+	duznosti := models.VazecaZaduzenja(k.User.Duties, iz.Sat())
+	sektori, err := iz.Ustroj.ListSectors(ctx)
+	if err != nil {
+		return nil, err
+	}
+	podrucja, err := iz.Ustroj.ListAreas(ctx, "")
+	if err != nil {
+		return nil, err
+	}
+	u := k.User
+	return Ja{Username: u.Username, FullName: u.FullName, Title: u.Title, Organization: u.OrgName,
+		Role: u.PrimaryRole().Label(), GlobalAdmin: u.IsGlobalAdmin || k.Perms.IsGlobalAdmin,
+		Duties: duznostiJa(duznosti), Sectors: sektoriDuznosti(duznosti, sektori),
+		Areas: podrucjaDuznosti(duznosti, podrucja), Modules: moduliJa(v)}, nil
+}
+
+// duznostiJa su dužnosti za odgovor
+func duznostiJa(duznosti []models.Duty) []DuznostJa {
+	out := []DuznostJa{}
+	for _, d := range duznosti {
+		dj := DuznostJa{Title: d.Title, Role: d.Role.Label(), RoleID: string(d.Role), Scope: string(d.Doseg()),
+			Sections: d.Dionice(), Primary: d.IsPrimary, Temporary: d.IsTemporary, ExpiresAt: d.ExpiresAt}
+		if d.SectorID != nil {
+			dj.SectorID = *d.SectorID
+		}
+		if d.AreaID != nil {
+			dj.AreaID = *d.AreaID
+		}
+		out = append(out, dj)
+	}
+	return out
+}
+
+// sektoriDuznosti su sektori dužnosti s nazivom iz registra, svaki jednom
+func sektoriDuznosti(duznosti []models.Duty, sektori []models.Sector) []SektorJa {
+	imena := map[string]string{}
+	for _, s := range sektori {
+		imena[s.ID] = s.Name
+	}
+	out, vidjeno := []SektorJa{}, map[string]bool{}
+	for _, d := range duznosti {
+		if d.SectorID == nil || *d.SectorID == "" || vidjeno[*d.SectorID] {
+			continue
+		}
+		vidjeno[*d.SectorID] = true
+		out = append(out, SektorJa{ID: *d.SectorID, Name: imena[*d.SectorID]})
+	}
+	return out
+}
+
+// podrucjaDuznosti su branjena područja dužnosti s nazivom iz registra,
+// svako jednom
+func podrucjaDuznosti(duznosti []models.Duty, podrucja []models.Area) []PodrucjeJa {
+	poID := map[int]models.Area{}
+	for _, a := range podrucja {
+		poID[a.ID] = a
+	}
+	out, vidjeno := []PodrucjeJa{}, map[int]bool{}
+	for _, d := range duznosti {
+		if d.AreaID == nil || vidjeno[*d.AreaID] {
+			continue
+		}
+		vidjeno[*d.AreaID] = true
+		a := poID[*d.AreaID]
+		out = append(out, PodrucjeJa{ID: *d.AreaID, SectorID: a.SectorID, Name: a.Name})
+	}
+	return out
+}
+
+// moduliJa su vidljivi moduli redom izbornika
+func moduliJa(v models.Visibility) []ModulJa {
+	out := []ModulJa{}
+	for _, id := range v.List() {
+		out = append(out, ModulJa{ID: id, Label: models.ModuleLabel(id)})
+	}
+	return out
+}

@@ -19,6 +19,7 @@ import (
 	"gocop/internal/poslovi"
 	"gocop/internal/repository"
 	"gocop/internal/service"
+	"gocop/internal/vektorskakarta"
 )
 
 // Akti: rješenja i obavijesti o stupnju obrane. Sastave se po vodomjeru,
@@ -42,6 +43,10 @@ type AktiHandler struct {
 	tmplTema                                     *template.Template
 	tmplKarte                                    *template.Template
 	peers                                        *peers.Service // paketi karte
+	// prijenos je prijenos karte bez interneta ovog računala (goCOP ga
+	// napravi i prijavi razmjeni, main.go); nil dok se ne spoji, a funkcija
+	// smije vratiti nil
+	prijenos func() *vektorskakarta.Prijenos
 	// drugiKorak daje drugi korak prijave izvana (račun koji šalje PIN,
 	// sklopka); nil dok se ne spoji
 	drugiKorak func() *service.DrugiKorak
@@ -499,12 +504,13 @@ type UnosObrasca struct {
 	PrekidaAktID string
 	Prognoza     string
 	Napomena     string
+	Led          bool // obrana od leda
 }
 
 // unosObrasca čita unos iz adrese: prognozu i napomenu uvijek, a ostalo
 // samo iz povratka na obrazac s pitanjem
 func unosObrasca(q url.Values) UnosObrasca {
-	u := UnosObrasca{Prognoza: q.Get("prognoza"), Napomena: q.Get("napomena"), PrekidaAktID: q.Get("prekida_akt_id")}
+	u := UnosObrasca{Prognoza: q.Get("prognoza"), Napomena: q.Get("napomena"), PrekidaAktID: q.Get("prekida_akt_id"), Led: q.Get("led") == "1"}
 	// područje i akt za prekid nosi i novi akt umjesto poništenog
 	u.Podrucje, _ = strconv.Atoi(q.Get("podrucje")) // bez broja područje se bira iznova
 	if q.Get("potvrdi") != "vrijedi" {
@@ -556,7 +562,7 @@ func natragNaObrazac(natrag string, r *http.Request, err error) string {
 		return natrag
 	}
 	q := url.Values{"vrijedi": {r.FormValue("vrijedi")}, "potvrdi": {"vrijedi"}, "dionica": r.Form["dionica"]}
-	for _, k := range []string{"podrucje", "ocitanje_id", "vodostaj_rucno", "vodostaj_kad", "tendencija", "prekida_akt_id", "prognoza", "napomena"} {
+	for _, k := range []string{"podrucje", "ocitanje_id", "vodostaj_rucno", "vodostaj_kad", "tendencija", "prekida_akt_id", "prognoza", "napomena", "led"} {
 		q.Set(k, r.FormValue(k))
 	}
 	return natrag + "&" + q.Encode()
@@ -574,6 +580,9 @@ func (d AktiPageData) NoviUmjestoPonistenog() string {
 		"podrucje": {strconv.Itoa(a.AreaID)}, "napomena": {models.RecenicaZamjene(*a)}}
 	if a.PrekidaAktID != "" {
 		q.Set("prekida_akt_id", a.PrekidaAktID)
+	}
+	if a.Led {
+		q.Set("led", "1")
 	}
 	return "/akti/novi?" + q.Encode()
 }
@@ -622,7 +631,7 @@ func (h *AktiHandler) HandleCreate(w http.ResponseWriter, r *http.Request) {
 		StationID: r.FormValue("station_id"), Radnja: r.FormValue("radnja"), Stupanj: models.DefensePhase(r.FormValue("stupanj")),
 		Prognoza: r.FormValue("prognoza"), Napomena: r.FormValue("napomena"), Dionice: r.Form["dionica"],
 		OcitanjeID: r.FormValue("ocitanje_id"), Tendencija: r.FormValue("tendencija"), PrekidaAktID: r.FormValue("prekida_akt_id"),
-		PotvrdaVrijedi: r.FormValue("potvrda_vrijedi") == "1",
+		PotvrdaVrijedi: r.FormValue("potvrda_vrijedi") == "1", Led: r.FormValue("led") == "1",
 	}
 	z.Podrucje, _ = strconv.Atoi(r.FormValue("podrucje")) // bez broja servis traži izbor kad letva ima više područja
 	if t, err := vrijemeIzPolja(r.FormValue("vrijedi")); err == nil {
@@ -928,20 +937,39 @@ func (h *AktiHandler) HandleSpranca(w http.ResponseWriter, r *http.Request) {
 	}
 	sektor := r.FormValue("sektor")
 	natrag := "/akti/spranca?sektor=" + sektor
-	sp := models.ZadanaSpranca(sektor)
-	if r.FormValue("zadano") == "" {
-		sp.Osnova, sp.Zavrsno, sp.Poveznice = r.FormValue("osnova"), r.FormValue("zavrsno"), strings.TrimSpace(r.FormValue("poveznice"))
-		for _, p := range models.StupnjeviAkta {
-			if c := strings.TrimSpace(r.FormValue("clanak_" + string(p))); c != "" {
-				sp.Clanci[p] = c
-			}
-		}
-	}
+	sp := sprancaIzObrasca(r, sektor)
 	if err := s.SpremiSprancu(r.Context(), perms, u, &sp); err != nil {
 		redirectWith(w, r, natrag, "error", err.Error())
 		return
 	}
 	redirectWith(w, r, natrag, "success", "Špranca je spremljena; vrijedi za nove nacrte.")
+}
+
+// sprancaIzObrasca je špranča iz obrasca; uz "zadano" zadani tekst. Prazno
+// polje članka, pojave leda ili završne rečenice za led ostaje zadano.
+// Primatelji uz obranu od leda nisu tekst propisa, pa ih „Vrati zadano” ne briše.
+func sprancaIzObrasca(r *http.Request, sektor string) models.Spranca {
+	sp := models.ZadanaSpranca(sektor)
+	sp.PrimateljiLed = models.ProcitajPrimateljeLeda(r.FormValue("primatelji_led"))
+	if r.FormValue("zadano") != "" {
+		return sp
+	}
+	sp.Osnova, sp.Zavrsno, sp.Poveznice = r.FormValue("osnova"), r.FormValue("zavrsno"), strings.TrimSpace(r.FormValue("poveznice"))
+	upisi := func(m map[models.DefensePhase]string, p models.DefensePhase, polje string) {
+		if v := strings.TrimSpace(r.FormValue(polje)); v != "" {
+			m[p] = v
+		}
+	}
+	for _, p := range models.StupnjeviAkta {
+		upisi(sp.Clanci, p, "clanak_"+string(p))
+		if models.LedDopusten(p) {
+			upisi(sp.OkidaciLeda, p, "okidac_leda_"+string(p))
+		}
+	}
+	if z := strings.TrimSpace(r.FormValue("zavrsno_led")); z != "" {
+		sp.ZavrsnoLed = z
+	}
+	return sp
 }
 
 // HandleOvjeri ovjerava nacrt
@@ -957,8 +985,7 @@ func (h *AktiHandler) HandleOvjeri(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// PDF s otiskom žiga i skeniranog potpisa postaje izvornik i dijeli se
-	sek, area := h.sektorIPodrucje(a)
-	if err := s.SpremiIzvornikPDF(r.Context(), a, PDFAktaSaZigom(a, models.Terms(), sek, area, s.OtisciAkta(r.Context(), a))); err != nil {
+	if err := s.SpremiIzvornikPDF(r.Context(), a, PDFAktaSaZigom(a, models.Terms(), h.ustrojAkta(a), s.OtisciAkta(r.Context(), a))); err != nil {
 		redirectWith(w, r, "/akti/"+a.ID, "error", "Akt je ovjeren, ali izvornik nije spremljen: "+err.Error())
 		return
 	}
@@ -1008,8 +1035,7 @@ func (h *AktiHandler) IzvoziPDF(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// bez izvornika akt se crta iznova, sa žigom, ali bez skena potpisa
-	sek, area := h.sektorIPodrucje(a)
-	_, _ = w.Write(PDFAktaSaZigom(a, models.Terms(), sek, area, s.OtisciIspisa(r.Context(), a)))
+	_, _ = w.Write(PDFAktaSaZigom(a, models.Terms(), h.ustrojAkta(a), s.OtisciIspisa(r.Context(), a)))
 }
 
 // porukaPDFAktaNijeOvdje: izvornik akta postoji, a PDF još nije stigao na
@@ -1057,11 +1083,10 @@ func (h *AktiHandler) IzvoziZaIspis(w http.ResponseWriter, r *http.Request) {
 	if a == nil {
 		return
 	}
-	sek, area := h.sektorIPodrucje(a)
 	ime := strings.TrimSuffix(strings.TrimSuffix(imeDatotekeAkta(a), ".pdf"), "-nacrt")
 	w.Header().Set("Content-Type", "application/pdf")
 	w.Header().Set("Content-Disposition", `inline; filename="`+ime+`-za-ispis.pdf"`)
-	_, _ = w.Write(PDFAktaZaIspis(a, models.Terms(), sek, area))
+	_, _ = w.Write(PDFAktaZaIspis(a, models.Terms(), h.ustrojAkta(a)))
 }
 
 // HandleZamijeniSken stavlja novi sken ovjerenog akta umjesto dosadašnjeg,
@@ -1167,6 +1192,23 @@ func (h *AktiHandler) sektorIPodrucje(a *models.Akt) (*models.Sector, *models.Ar
 		}
 	}
 	return sek, area
+}
+
+// ustrojAkta su sektor, područje i, za akt područja ovjeren u zamjeni,
+// onaj tko ga je ovjerio, s dužnostima: po njemu se bira zaglavlje
+func (h *AktiHandler) ustrojAkta(a *models.Akt) UstrojAkta {
+	var u UstrojAkta
+	u.Sektor, u.Podrucje = h.sektorIPodrucje(a)
+	if !a.Ovjeren() || !a.UZamjeni || !a.PotpisujePodrucje() {
+		return u
+	}
+	if id, err := uuid.Parse(a.OvjerioID); err == nil {
+		// bez računa ovjeritelja na ovom čvoru zaglavlje ostaje sektorsko
+		if o, err := h.users.GetUserByID(id); err == nil {
+			u.Ovjeritelj = o
+		}
+	}
+	return u
 }
 
 // imeDatotekeAkta je naziv PDF-a po uzoru na dosadašnje: vodomjer, radnja,

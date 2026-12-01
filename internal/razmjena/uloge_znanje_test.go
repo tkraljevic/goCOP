@@ -35,7 +35,7 @@ func TestUlogeOciscene(t *testing.T) {
 		{[]string{UlogaPreuzima, UlogaIzdaje, UlogaPreuzima, "brise-sve"}, []string{UlogaIzdaje, UlogaPreuzima}},
 		{[]string{UlogaPreuzima}, []string{UlogaPreuzima}},
 	} {
-		if o := (Znanje{Uloge: x.stiglo}).Ocisceno(); !slices.Equal(o.Uloge, x.ostaje) || (x.ostaje == nil && o.Uloge != nil) {
+		if o := (Znanje{Uloge: x.stiglo}).OciscenoUz(NaseMogucnosti()); !slices.Equal(o.Uloge, x.ostaje) || (x.ostaje == nil && o.Uloge != nil) {
 			t.Errorf("%q: ostaje %q, a treba %q", x.stiglo, o.Uloge, x.ostaje)
 		}
 	}

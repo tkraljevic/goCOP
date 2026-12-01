@@ -415,3 +415,34 @@ func TestPomocOpisujeIzbornikNaMobitelu(t *testing.T) {
 		}
 	}
 }
+
+// Pomoć objašnjava dubinu nad dnom, zašto Historijat kasni za Očitanjima
+// (svježa arhiva iz 0.0.69), obranu od leda u aktima i zaglavlje akta po
+// potpisniku. Granice moraju biti iste kao u programu (svjeza.DanPromjena,
+// svjeza.NoviVrh, svjeza.JakaKisa).
+func TestPomocOpisujeDubinuArhivuLedIZaglavlje(t *testing.T) {
+	h := pomocHTML(t)
+	for _, want := range []string{
+		"razlika između razine vode po zadnjem očitanju i najniže točke snimljenog presjeka",
+		"kasni dan, a na nekim računalima do tjedan dana",
+		"promijeni se za više od 30 cm od dana do dana",
+		"najviši vodostaj zadnjih 30 dana",
+		"padne 30 mm kiše ili više",
+		"Uz izvanredno stanje kvačice nema",
+		"Akt o prekidu preuzima razlog akta koji stavlja izvan snage",
+		"osnovu „ledene pojave”",
+		"Bez adrese podcentra uzima se adresa ispostave",
+		"Područje bez upisanog naziva ispostave i dalje ima zaglavlje sektora",
+		"Mađarska prognoza ima samo jedan broj na dan, za 7 sati ujutro",
+		"dvanaestak sati, i dio razlike prema našoj dolazi samo od toga",
+		"Daje samo jedan broj, bez raspona.",
+		"jednom na dan, za četiri dana unaprijed",
+		"Zbroj hladnih dana čita temperature od 30 dana prije početka sezone",
+		"Kad je letva pod ledom ili joj se ne može prići, upišite samo",
+		"upisuje se kao led bez vrste, a ne kao prazno",
+	} {
+		if !strings.Contains(h, want) {
+			t.Errorf("Pomoć ne kaže %q", want)
+		}
+	}
+}

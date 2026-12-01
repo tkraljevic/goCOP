@@ -27,10 +27,12 @@ import (
 	"gocop/internal/importer/csvlevels"
 	"gocop/internal/importer/ugovor"
 	"gocop/internal/javnivodostaji"
+	"gocop/internal/led"
 	"gocop/internal/ledger"
 	"gocop/internal/mletva"
 	"gocop/internal/models"
 	"gocop/internal/peers"
+	"gocop/internal/pomocnik"
 	"gocop/internal/posta"
 	"gocop/internal/prognoza"
 	"gocop/internal/propisi"
@@ -42,7 +44,7 @@ import (
 
 // verzijaPrograma je izdanje goCOP-a. Alfa traje dok se ne zaokruže
 // funkcionalnosti koje program treba imati; mijenja se pri izdavanju.
-const verzijaPrograma = "0.0.71-alfa"
+const verzijaPrograma = "0.0.74-alfa"
 
 // version se može zadati pri prevođenju (-ldflags "-X main.version=…");
 // prazno znači verzijaPrograma, s oznakom commita iz kojega je prevedeno.
@@ -799,6 +801,7 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	models.SetTema(aktService.Tema(context.Background()))
 	models.SetPostavkeKarte(aktService.PostavkeKarte(context.Background()))
 	models.SetVektorskaKarta(aktService.KartaBezInterneta(context.Background()))
+	led.SetSezona(aktService.SezonaLeda(context.Background()))
 	aktService.SetKljuc(node.PrivateKey())
 	aktService.SetPosta(posta.Postavke{Nacin: cfg.Posta.Nacin, Posluzitelj: cfg.Posta.Posluzitelj, Domena: cfg.Posta.Domena, Port: cfg.Posta.Port, Sigurnost: cfg.Posta.Sigurnost})
 	server.SetAkti(aktService)
@@ -870,8 +873,11 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	zid := service.NewZidService(recorder, journalRepo, sectionRepo, mtsRepo, userRepo, stationRepo, episodeRepo)
 	postaviZid(zid, aktService, prijavaService, journalService)
 	// karta bez interneta stiže razmjenom u dijelovima; dok traje obrana,
-	// samo u lokalnoj mreži
-	peersService.PostaviKarte(peers.MapaKarata(*dbPath), models.VektorskaKartaPrograma, zid.ObranaTraje)
+	// samo u lokalnoj mreži. Prijenos se prijavi razmjeni prije Serve,
+	// Announce, RunAutoSync i weba.
+	if err := prijaviKartu(server, peersService, *dbPath, zid.ObranaTraje); err != nil {
+		log.Fatal(err)
+	}
 	server.SetZid(zid)
 	server.SetKarta(cfg.Karta.Plocice, cfg.Karta.Zasluge, cfg.Karta.NajviseZ)
 	if len(cfg.Web.PouzdaniPosrednici) > 0 || cfg.Web.ZaglavljeKlijenta != "" { // prazan popis = zadane mreže
@@ -972,6 +978,19 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	kvarovi := kvaroviMjerila(*dbPath, arhivaPut, pragovi)
 	server.SetKvaroviMjerila(kvarovi)
 	go pripremiKvarove(syncCtx, kvarovi)
+	// sloj alata pomoćnika (sjemenke.db uz bazu); izlazi na /mcp. Slaže se
+	// tek uz kvar mjerila, jer ga get_station javlja kao stranica letve.
+	// Prognoze, kišu, snijeg, povijest letve (arhiva) i uzdužni profil alati
+	// čitaju s poslužitelja pri pozivu: baza prognoza otvara se niže
+	// (postaviCitacPrognoza), a kiša i snijeg u pokreniPrognozu.
+	pomocnikCvora := pokreniPomocnika(*dbPath, database, izvoriPomocnika{moduli: moduleService, ustroj: orgService,
+		letve: stationService, ocitanja: readingService, kvarovi: kvarovi, prognoze: server.PrognozePomocnika(),
+		registri: pomocnik.IzvoriRegistara{Dionice: sectionService, Teritorij: territoryService, Objekti: structureService,
+			Vode: watercourseService, Letve: stationService, Ocitanja: readingService, Obrana: aktService, Epizode: episodeService,
+			Imenik: userService, Zid: zid, Ustroj: orgService, Moduli: moduleService},
+		povijest: server.PovijestPomocnika(), profili: server.PrognozePomocnika()}, punaVerzija())
+	defer pomocnikCvora.Zatvori() //nolint:errcheck // sjemenke.db se slaže iznova pri svakom pokretanju
+	server.SetPomocnik(pomocnikCvora.Web())
 	javniUvoznik.Preuzima = func() bool { return peersService.TrenutneUloge().Preuzima }
 	javniUvoznik.Minuta = minutaPreuzimanja(cfg, log.Printf)
 	javniUvoznik.Biljeg = filepath.Join(filepath.Dir(*dbPath), biljegPreuzimanja)

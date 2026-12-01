@@ -38,6 +38,10 @@ type Akt struct {
 	VodostajKad time.Time `json:"vodostaj_kad,omitempty"`
 	Tendencija  string    `json:"tendencija,omitempty"` // TendencijaPorast, TendencijaOpadanje, TendencijaStagnacija
 	Prognoza    string    `json:"prognoza,omitempty"`   // tekst prognoze kad se donosi po njoj, umjesto vodostaja
+	// Led: obrana od leda (Državni plan, XXII.–XXIV.). Naslov i tekst akta
+	// govore o ledu umjesto o poplavi, a razdoblje obrane ima osnovu
+	// „ledene pojave”. Akt o prekidu nosi razlog akta koji prekida.
+	Led bool `json:"led,omitempty"`
 
 	// Uvod i Zavrsno su tekst akta sastavljen iz špranče pri sastavljanju
 	// nacrta; do ovjere se smiju ispraviti, poslije ovjere stoje kako su
@@ -278,7 +282,7 @@ func (a Akt) TekstZavrsni() string {
 	if strings.TrimSpace(a.Zavrsno) != "" {
 		return a.Zavrsno
 	}
-	return ZadanaSpranca(a.Sektor).Zavrsno
+	return ZadanaSpranca(a.Sektor).ZavrsnoZa(a)
 }
 
 // Spranca je predložak teksta akata za sektor: pravna osnova, članci
@@ -292,6 +296,13 @@ type Spranca struct {
 	Clanci    map[DefensePhase]string `json:"clanci"`
 	Zavrsno   string                  `json:"zavrsno"`
 	Poveznice string                  `json:"poveznice"`
+	// Obrana od leda: pojava leda po stupnju koja stoji umjesto rečenice o
+	// vodostaju (prijedlog, nacrt se smije ispraviti), završna rečenica i
+	// primatelji koji akt o ledu dobivaju uz ostale (npr. lučka
+	// kapetanija). Primatelja zadano nema; upisuje ih uprava sektora.
+	OkidaciLeda   map[DefensePhase]string `json:"okidaci_leda,omitempty"`
+	ZavrsnoLed    string                  `json:"zavrsno_led,omitempty"`
+	PrimateljiLed []AktPrimatelj          `json:"primatelji_led,omitempty"`
 	// Uredio i kada, za prikaz; putuje knjigom verzija
 	Uredio    string    `json:"uredio,omitempty"`
 	UpdatedAt time.Time `json:"updated_at"`
@@ -308,6 +319,10 @@ func ZadanaSpranca(sektor string) Spranca {
 		Clanci: map[DefensePhase]string{PhasePrep: "XXII", PhaseRegular: "XXIII", PhaseEmergency: "XXIV", PhaseState: "XXV"},
 		Zavrsno: "Za vrijeme provođenja mjera obrane od poplava treba postupiti prema odredbama Državnog plana obrane od poplava " +
 			"(N.N. br. 84/10) i Glavnog provedbenog plana obrane od poplava (Hrvatske vode, ožujak 2022.)!",
+		OkidaciLeda: map[DefensePhase]string{PhasePrep: ZadaniOkidacLeda(PhasePrep), PhaseRegular: ZadaniOkidacLeda(PhaseRegular),
+			PhaseEmergency: ZadaniOkidacLeda(PhaseEmergency)},
+		ZavrsnoLed: "Za vrijeme provođenja mjera obrane od leda treba postupiti prema odredbama Državnog plana obrane od poplava " +
+			"(N.N. br. 84/10) i Glavnog provedbenog plana obrane od poplava (Hrvatske vode, ožujak 2022.)!",
 		Poveznice: "Glavni provedbeni plan obrane od poplava: https://www.voda.hr/hr/novost/glavni-provedbeni-plan-obrane-od-poplava\n" +
 			"Državni plan obrane od poplava: https://narodne-novine.nn.hr/clanci/sluzbeni/2010_07_84_2389.html",
 	}
@@ -321,18 +336,98 @@ func (sp Spranca) ClanakZa(p DefensePhase) string {
 	return ZadaniClanak(p)
 }
 
+// OkidacLeda je pojava leda za stupanj po ovoj špranči, ili zadana
+func (sp Spranca) OkidacLeda(p DefensePhase) string {
+	if o := strings.TrimSpace(sp.OkidaciLeda[p]); o != "" {
+		return o
+	}
+	return ZadaniOkidacLeda(p)
+}
+
+// ZavrsnoZa je završna rečenica za akt: za obranu od leda njezina, inače
+// ona o poplavi
+func (sp Spranca) ZavrsnoZa(a Akt) string {
+	if a.Led {
+		return sp.ZavrsnoLeda()
+	}
+	return sp.Zavrsno
+}
+
+// ZavrsnoLeda je završna rečenica akta o obrani od leda po ovoj špranči,
+// ili zadana
+func (sp Spranca) ZavrsnoLeda() string {
+	if z := strings.TrimSpace(sp.ZavrsnoLed); z != "" {
+		return z
+	}
+	return ZadanaSpranca(sp.Sektor).ZavrsnoLed
+}
+
+// PrimateljiLedTekst su primatelji samo uz obranu od leda za obrazac
+// špranče, jedan po retku: "naziv: adresa", ili samo naziv
+func (sp Spranca) PrimateljiLedTekst() string {
+	var b strings.Builder
+	for _, p := range sp.PrimateljiLed {
+		b.WriteString(p.Naziv)
+		if p.Email != "" {
+			b.WriteString(": " + p.Email)
+		}
+		b.WriteString("\n")
+	}
+	return strings.TrimSuffix(b.String(), "\n")
+}
+
+// ProcitajPrimateljeLeda čita primatelje samo uz obranu od leda iz obrasca
+// špranče: jedan po retku, "naziv: adresa" (adresa nije obvezna, više ih se
+// odvaja s ";"). Prazni retci se preskaču; svi idu među službe.
+func ProcitajPrimateljeLeda(tekst string) []AktPrimatelj {
+	var out []AktPrimatelj
+	for _, l := range strings.Split(tekst, "\n") {
+		naziv, email := strings.TrimSpace(l), ""
+		if i := strings.LastIndex(naziv, ":"); i >= 0 && strings.Contains(naziv[i+1:], "@") {
+			naziv, email = strings.TrimSpace(naziv[:i]), strings.TrimSpace(naziv[i+1:])
+		}
+		if naziv == "" {
+			continue
+		}
+		out = append(out, AktPrimatelj{Naziv: naziv, Email: email, Skupina: SkupinaSluzbe})
+	}
+	return out
+}
+
 // Uvod sastavlja prvi odlomak akta: osnova s člankom, rečenica o vodostaju
-// ili prognozi, i "donosim"
+// ili prognozi (kod obrane od leda o pojavi leda), i "donosim"
 func (sp Spranca) Uvod(a Akt) string {
 	osnova := strings.TrimSpace(strings.ReplaceAll(sp.Osnova, "{clanak}", sp.ClanakZa(a.Stupanj)))
 	osnova = strings.TrimSuffix(osnova, ",")
-	return osnova + ", " + a.Osnova() + ", donosim"
+	vezano := a.Osnova()
+	if a.Led {
+		vezano = a.OsnovaLeda(sp.OkidacLeda(a.Stupanj))
+	}
+	return osnova + ", " + vezano + ", donosim"
 }
 
 // Predmet je ono što akt uspostavlja ili prekida, u genitivu, kako stoji u
 // naslovu: "pripremnog stanja obrane od poplava", "izvanrednih mjera obrane
-// od poplava"
+// od poplava". Kod obrane od leda umjesto "obrane od poplava" stoji
+// "obrane od leda na r. …", kao na dosadašnjim rješenjima.
 func (a Akt) Predmet() string {
+	p := a.predmetPoplava()
+	if !a.Led {
+		return p
+	}
+	return strings.Replace(p, "obrane od poplava", a.obranaOdLeda(), 1)
+}
+
+// obranaOdLeda je "obrane od leda na r. Drava"; bez vode samo "obrane od leda"
+func (a Akt) obranaOdLeda() string {
+	if v := strings.TrimSpace(a.Watercourse); v != "" {
+		return "obrane od leda na " + v
+	}
+	return "obrane od leda"
+}
+
+// predmetPoplava je predmet akta o obrani od poplava
+func (a Akt) predmetPoplava() string {
 	switch a.Stupanj {
 	case PhasePrep:
 		return "pripremnog stanja obrane od poplava"
@@ -369,10 +464,12 @@ func (a Akt) Naslov() string {
 // pripremnog stanja i redovne obrane bez „obrane od poplava”, na primjer
 // „Obavijest o uspostavi pripremnog stanja”, „Rješenje o uspostavi redovne
 // obrane” i „Rješenje o prekidu redovnih mjera”. Izvanredna obrana i
-// izvanredno stanje ostaju puni, kao na papiru.
+// izvanredno stanje ostaju puni, kao na papiru. Akt o obrani od leda ostaje
+// pun, da se iz naslova vidi da je riječ o ledu.
 func (a Akt) KratkiNaslov() string {
 	predmet := a.Predmet()
 	switch {
+	case a.Led:
 	case a.Stupanj == PhasePrep, a.Stupanj == PhaseRegular && a.Radnja == AktPrekid:
 		predmet = strings.TrimSuffix(predmet, " obrane od poplava")
 	case a.Stupanj == PhaseRegular:
@@ -456,6 +553,43 @@ func (a Akt) Osnova() string {
 	return s
 }
 
+// LedDopusten javlja smije li se stupanj proglasiti zbog leda: pripremno
+// stanje, redovna i izvanredna obrana (Državni plan, XXII.–XXIV.). Za
+// izvanredno stanje plan nema okidača za led.
+func LedDopusten(p DefensePhase) bool {
+	return p == PhasePrep || p == PhaseRegular || p == PhaseEmergency
+}
+
+// ZadaniOkidacLeda je pojava leda koja po Državnom planu daje stupanj:
+// ploveći led na 25 % vodne površine (XXII.), ledostaj (XXIII.), ledeni čep
+// u koritu (XXIV.); prazno za izvanredno stanje
+func ZadaniOkidacLeda(p DefensePhase) string {
+	switch p {
+	case PhasePrep:
+		return "ploveći led na 25 % vodne površine"
+	case PhaseRegular:
+		return "ledostaj na vodotoku"
+	case PhaseEmergency:
+		return "ledeni čep u koritu"
+	}
+	return ""
+}
+
+// OsnovaLeda je rečenica o ledu umjesto rečenice o vodostaju, bez uvodnog
+// "Na temelju…" i bez završnog "donosim": "a vezano na pojavu leda na
+// r. Drava: ledostaj na vodotoku"
+func (a Akt) OsnovaLeda(okidac string) string {
+	voda := strings.TrimSpace(a.Watercourse)
+	if voda == "" {
+		voda = "vodotoku"
+	}
+	s := "a vezano na pojavu leda na " + voda
+	if okidac = strings.TrimSpace(okidac); okidac != "" {
+		s += ": " + okidac
+	}
+	return s
+}
+
 // Sifre su šifre dionica akta, poredane
 func (a Akt) Sifre() []string {
 	out := make([]string, 0, len(a.Dionice))
@@ -471,6 +605,10 @@ func (a Akt) Sifre() []string {
 func (a Akt) Sazetak() string {
 	var b strings.Builder
 	b.WriteString(a.Sektor + "|" + fmt.Sprint(a.AreaID) + "|" + a.Radnja + "|" + string(a.Stupanj) + "|" + a.StationID + "|")
+	// samo uz led, da kod i potpis akata o poplavi ostanu kakvi su bili
+	if a.Led {
+		b.WriteString("led|")
+	}
 	if a.VodostajCm != nil {
 		fmt.Fprintf(&b, "%d@%s|", *a.VodostajCm, a.VodostajKad.UTC().Format(time.RFC3339))
 	}

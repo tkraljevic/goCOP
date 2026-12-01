@@ -82,7 +82,7 @@
     <h3>Svaki dan</h3>
     <a class="pomoc-tema" href="#dashboard">{{icon "house"}}<span>Naslovna</span><small>9 podnaslova</small>{{icon "chevron-right"}}</a>
     <a class="pomoc-tema" href="#readings">{{icon "ruler"}}<span>Očitanja</span><small>11 podnaslova</small>{{icon "chevron-right"}}</a>
-    <a class="pomoc-tema" href="#prognoze">{{icon "chart-column"}}<span>Prognoze</span><small>8 podnaslova</small>{{icon "chevron-right"}}</a>
+    <a class="pomoc-tema" href="#prognoze">{{icon "chart-column"}}<span>Prognoze</span><small>11 podnaslova</small>{{icon "chevron-right"}}</a>
     <a class="pomoc-tema" href="#karta">{{icon "map"}}<span>Karta</span>{{icon "chevron-right"}}</a>
     <a class="pomoc-tema" href="#obilazak">{{icon "ruler"}}<span>Obilazak letava</span>{{icon "chevron-right"}}</a>
   </div>
@@ -470,7 +470,10 @@
 
     <h3 id="dashboard-bez-uloge">Račun bez uloge</h3>
     <p>Račun koji još nema dužnost vidi stariju Naslovnu, uz obavijest „Vaš račun čeka da mu
-      administrator dodijeli ulogu. Dotad možete samo gledati.” Istu Naslovnu, bez te obavijesti,
+      administrator dodijeli ulogu. Dotad možete samo gledati.” Prvu dužnost takvom računu
+      dodjeljuje globalni administrator u modulu <em>Djelatnici</em>, kao i računu kojem su sve
+      dužnosti istekle ili opozvane. Uprava sektora i područja zadužuje samo račune koji već imaju
+      važeću dužnost. Istu Naslovnu, bez te obavijesti,
       vidi i račun čija dužnost još nema svoju Naslovnu, ili joj fali upisano područje ili sektor.
       Na njoj su prijavljeni
       djelatnik s gumbima <em>Profil</em> i <em>Djelatnici</em>, gumbi modula, vrijeme i vode,
@@ -688,7 +691,8 @@
       mjerodavne letve gumb <em>Proglasi / prekini</em> otvara nacrt rješenja ili obavijesti o stupnju
       obrane; gumb vidi samo Centar obrane od poplava sektora, koji nacrt sastavlja (vidi
       <a href="#akti">Rješenja i obavijesti</a>). Stanje obrane dionice računa se iz
-      ovjerenih akata, a akt stupa na snagu kad u njemu piše. Sam program obranu ne proglašava.</p>
+      ovjerenih akata, a akt stupa na snagu kad u njemu piše. Sam program obranu ne proglašava.
+      Obrana zbog leda proglašava se istim aktom, s kvačicom <em>Obrana od leda</em>.</p>
     <p>Stadiji se <strong>slažu</strong>: pripremno stanje, redovna i izvanredna obrana i
       izvanredno stanje proglašavaju se prema gore, a ukidaju obrnutim redom. Kad se ukine
       redovna obrana, i dalje vrijedi pripremno stanje dok se i ono ne ukine. Veći stadij smije se
@@ -830,6 +834,9 @@
       bi toj visini na letvi odgovarao. Kote se prikazuju u novom visinskom sustavu, preračunate
       iz onoga u kojem je profil snimljen; razlika se računa iz kota nule same letve. Na sredini
       vode stoji zadnje očitanje s kotom vodne plohe.</p>
+    <p>Na stranici očitanja letve ispod crteža stoji <strong>dubina nad dnom</strong>. To je
+      razlika između razine vode po zadnjem očitanju i najniže točke snimljenog presjeka. Dno
+      korita i obale snimka pišu se u centimetrima na letvi, kao vodostaj.</p>
     <p>Isprekidane crte su stupnjevi obrane ucrtani na korito — po njima se vidi ono što se iz
       brojke ne vidi: koliko korita ostaje iznad izvanrednog stanja. Osjenčani pojas je raspon
       kroz koji je voda išla u prikazanom razdoblju.</p>
@@ -855,6 +862,13 @@
     <p>Razdvojeno je namjerno. Dok je sve stajalo na jednoj stranici, do pragova se dolazilo kroz
       sedam odjeljaka povijesti. Podaci su isti i skupljaju se istim putem, pa se dvije stranice ne
       mogu razići.</p>
+    <p>Vodostaj na Historijatu dolazi iz <strong>arhive</strong>, a ne iz Očitanja. Računalo s
+      ulogom <em>Preuzima vodostaje s izvora</em> svaki dan poslije ponoći samo uloži završene
+      dane u arhivu i odmah ih ugradi. Ostala
+      računala te dane dobivaju paketom arhive, najviše jednom tjedno, a odmah kad je promjena
+      velika (vidi <a href="#arhiva-unos">Unos i ulaganje kroz sučelje</a>). Zato zadnji vodostaj
+      na Historijatu kasni dan, a na nekim računalima do tjedan dana. Za stanje sada gledajte
+      <a href="#readings">Očitanja</a>.</p>
 
     <h3 id="letva-izvjesce">Izvoz u Excel</h3>
     <p>Gumb <strong>Excel</strong> sastavlja <code>.xlsx</code> s onim što stoji na
@@ -989,6 +1003,11 @@
       <li><strong>Očitao</strong> — tko je letvu očitao. Prazno znači vi. Ime upišite kad upisujete
         tuđe očitanje, npr. vodočuvara koji vam ga je javio telefonom.</li>
     </ul>
+    <p><strong>Led.</strong> Uz očitanje letve u polju <em>Led</em> izaberite što vidite na rijeci:
+      nema leda, frazil i sante, obalni led, ledohod ili ledostaj. Uz ledohod upišite i koliki dio
+      površine prekriva ploveći led. Kad je letva pod ledom ili joj se ne može prići, upišite samo
+      led, bez vodostaja. Polje je samo uz letvu, ne uz ustavu ili crpnu stanicu. Zadnji upisani led
+      vidi se na <a href="#prognoze-led">Prognoze › Led</a>.</p>
     <p>Kad letva nije u vašem sektoru, umjesto polja Očitao stoji <strong>Tko je očitao i kako ste
       dobili vrijednost</strong>, i bez njega se očitanje ne sprema, npr. „vodočuvar Ivan, telefonom”.
       Tako se upisuje pojedino očitanje, npr. kad telemetrija ne radi pa vrijednost dobijete
@@ -1165,6 +1184,9 @@
       ovom računalu ili iz lokalne mreže; izvana se gumb ne vidi.</p>
     <p>Očitanja s javnih stranica preuzima jedno računalo u mreži, ono kojem je to zadano; ostala
       računala ta očitanja dobiju od njega.</p>
+    <p>Kad administrator poslužitelja uvozi tablicu jutarnjih vodostaja centra (letve u stupcima,
+      dani u redcima), ćelija u kojoj piše „led” upisuje se kao led bez vrste, a ne kao prazno
+      očitanje. Vrstu leda poslije možete ispraviti u očitanju.</p>
   </div>
   </div>
   {{template "pomocPoglavljeNav" (list "Letve" "#stations" "Arhiva vodostaja" "#arhiva")}}
@@ -1266,6 +1288,14 @@
       Gumb se vidi kad ovo računalo drži izvorne datoteke arhive te letve, a stranica unosa tada
       već ima upisanu tu letvu. Ulaganje, pospremanje, izdanja i brisanje nizova bez datoteke radi
       samo globalni administrator, pa ih drugi na stranici ne vide.</p>
+    <p><strong>Svježi podaci ulaze sami.</strong> Računalo s ulogom <em>Preuzima vodostaje s
+      izvora</em> svaki dan poslije ponoći uloži završene dane: vodostaje, protoke i temperaturu
+      vode s letava. Računalo s ulogom <em>Izdaje prognozu</em> isto radi s kišom, snijegom i
+      temperaturom zraka oborinskih točaka. Letve odmah ugradi u svoju arhivu, a ostalima izda
+      paket letve najviše jednom tjedno. Paket ide odmah kad je promjena velika: dnevni srednjak
+      vodostaja promijeni se za više od 30 cm od dana do dana, voda za više od 10 cm prijeđe
+      najviši vodostaj zadnjih 30 dana ili na oborinskoj točki u danu padne 30 mm kiše ili više.
+      Stanje se vidi na kartici <em>Svježa arhiva</em> u Izvorima arhive.</p>
 
     <h3 id="arhiva-postupak">Gradnja iz izvornih datoteka</h3>
     <p>Arhiva se gradi iz izvornih datoteka u mapi <code>vodostaji/</code>, složenih po slivu i letvi.
@@ -1359,9 +1389,11 @@
   <h2>{{icon "chart-column"}} Prognoze</h2>
   <div class="pomoc-poglavlje">
   <details class="pomoc-podnaslovi" data-pomoc-podnaslovi open>
-    <summary><small>U ovom poglavlju</small><span>8 podnaslova</span>{{icon "chevron-down"}}</summary>
+    <summary><small>U ovom poglavlju</small><span>11 podnaslova</span>{{icon "chevron-down"}}</summary>
     <nav aria-label="U ovom poglavlju: Prognoze">
       <a href="#prognoze-citanje">Kako čitati prognozu</a>
+      <a href="#prognoze-madjarska">Mađarska prognoza</a>
+      <a href="#prognoze-srpska">Srpska prognoza</a>
       <a href="#prognoze-upozorenja">Upozorenja uz izdanje</a>
       <a href="#prognoze-profil">Uzdužni profil</a>
       <a href="#prognoze-ranija">Ranija prognoza</a>
@@ -1369,6 +1401,7 @@
       <a href="#prognoze-ogranicenja">Ograničenja i provjera</a>
       <a href="#prognoze-cvorovi">Koji čvor izdaje prognozu</a>
       <a href="#prognoze-model">Model za novu letvu</a>
+      <a href="#prognoze-led">Led</a>
     </nav>
   </details>
   <div class="reg-card pomoc-tekst">
@@ -1392,8 +1425,9 @@
       protok kad ga letva ima. Oznaka poput „↑ pripremno od sub 28. 11.” kaže od kojeg termina
       prognoza doseže višu fazu obrane nego što je sada.</p>
     {{template "pomocSlika" (list "prognoze-kartica" "Kartica letve Aljmaš: 431 cm, oznaka pripremno od subote 28. 11., pragovi P 450, R 550 i I 650 cm, te prognoza za +6 h, +12 h i šest dana u 7 h, svaka s rasponom i oznakom ds ili d." "736")}}
-    <p>Ispod broja je <strong>raspon</strong>: voda u 70 % slučajeva ostane unutar njega, a u
-      30 % izađe, podjednako iznad i ispod. Za odluku gledajte gornju granicu, ne samo sredinu.
+    <p>Ispod broja je <strong>raspon</strong>, ono ± uz vrijednost: voda u 70 % slučajeva ostane
+      unutar njega, a u 30 % izađe, po 15 % iznad i ispod. Toliko je vjerojatno da se prognoza
+      ostvari unutar raspona. Za odluku gledajte gornju granicu, ne samo sredinu.
       Veliki val na Dravi prognoza od trećeg dana podcjenjuje, jer dotok iz Slovenije ne znamo
       unaprijed; ondje pratite gornju granicu i isprekidani obrub. Dan obojen bojom faze obrane znači da sama prognoza doseže taj prag. Dan s isprekidanim
       obrubom znači da prag doseže tek gornja granica raspona. Boje se pale samo na danima, ne na
@@ -1432,6 +1466,29 @@
     <p>Kad je zadnje izdanje starije od tri sata, na vrhu piše „Zadnja prognoza je za …, prije
       N h. Novija nije stigla ni izračunata, pa su sve vrijednosti upitne.” Kad izdanja nema,
       stranica piše „Nijedna prognoza još nije izdana.”</p>
+
+    <h3 id="prognoze-madjarska">Mađarska prognoza</h3>
+    <p>Mađarsku prognozu izdaje mađarska hidrološka prognostička služba (OVSZ) na stranici
+      hydroinfo.hu, jednom na dan, ujutro, za Dunav, Tisu i Dravu šest dana unaprijed. Program je
+      preuzima kakva jest i pokazuje sitno ispod naše vrijednosti, s oznakom HU i njihovim
+      rasponom (±).</p>
+    <p>Računaju je vlastitim sustavom koji prenosi val niz rijeku i uzima prognozu kiše i
+      temperature za šest dana. Prva dva-tri dana ovisi uglavnom o vodi koja je već u rijeci, a
+      dalje sve više o vremenskoj prognozi; zato joj raspon raste iz dana u dan.</p>
+    <p>Mađarska prognoza ima samo jedan broj na dan, za 7 sati ujutro. Iz nje se zato ne vidi kako
+      se vodostaj mijenja tijekom dana, na primjer kad elektrane na Dravi danju puštaju više vode, a
+      noću manje.</p>
+    <p>Izdaje se jednom, ujutro, a naša svaki sat. Navečer je zato mađarska prognoza stara već
+      dvanaestak sati, i dio razlike prema našoj dolazi samo od toga.</p>
+    <p>Mađarska prognoza u naš račun ne ulazi. Kad se od nas razlikuje, to nije greška ni jedne ni
+      druge, nego znak da treba pratiti gornju granicu raspona.</p>
+
+    <h3 id="prognoze-srpska">Srpska prognoza</h3>
+    <p>Srpsku prognozu izdaje Republički hidrometeorološki zavod Srbije na stranici hidmet.gov.rs,
+      jednom na dan, za četiri dana unaprijed. Na našem dijelu Dunava daje je za Bezdan,
+      Apatin, Bogojevo i Bačku Palanku, s druge strane rijeke. Daje samo jedan broj, bez raspona.
+      Program je pokazuje sitno ispod naše vrijednosti, s oznakom RS. Kao i mađarska, u naš račun
+      ne ulazi.</p>
 
     <h3 id="prognoze-upozorenja">Upozorenja uz izdanje</h3>
     <p>Kad pri izdavanju nešto ne radi, iznad kartica stoji traka s jednim upozorenjem i
@@ -1707,6 +1764,26 @@
       kao prije njega. Takav model čuva i jednu prethodnu inačicu: <strong>Vrati prethodni
       model</strong> vraća je odmah, uz razlog, a sadašnja tada postaje prethodna. Dok traje satni krug prognoze, model
       se ne može primijeniti, vratiti ni ukloniti; pokušajte za minutu.</p>
+
+    <h3 id="prognoze-led">Led</h3>
+    <p>Kartica <em>Led</em> na vrhu Prognoza procjenjuje led na Dunavu i Dravi iz <strong>zbroja
+      hladnih dana</strong> (FDD). To je zbroj srednjih dnevnih temperatura zraka ispod 0 °C, bez
+      predznaka: tri dana po −5 °C daju 15. Što je zbroj veći, rijeka se dulje hladila i led je
+      vjerojatniji. Temperature su s Open-Meteo.</p>
+    <p>Gore birate postaju. Za nju stoje stanje, izvješće, grafikon zbroja kroz sezonu s prognozom
+      za 8 dana i tablica dana prognoze. Mohács i Baja imaju samo zbroj, jer led odande stiže
+      nizvodno. Motrenje leda počinje pri zbroju 20, a iznad 100 ledostaj je vjerojatan. Obrana od
+      leda ne proglašava se po zbroju, nego po onome što se opazi na rijeci (vidi
+      <a href="#akti">Rješenja i obavijesti</a>).</p>
+    <p>Ispod izvješća stoji zadnji led upisan uz očitanje letve u ovoj sezoni, s vremenom i imenom
+      onoga tko je letvu očitao. Kad ga nema, piše „U ovoj sezoni led na letvi nije upisan.”</p>
+    <p><strong>Sezona.</strong> Sezonu prognoze leda mijenja globalni administrator u Postavkama
+      prognoze, na kartici <em>Led</em>: prognozu može isključiti ili promijeniti početak i kraj
+      sezone (zadano od 1. 12. do 31. 3.). Spremljena sezona vrijedi na svim računalima mreže.</p>
+    <p>Zbroj hladnih dana čita temperature od 30 dana prije početka sezone, pa je potpun i kad je
+      hladnoća počela ranije. Uz početak 1. 12. čita se od 1. 11.</p>
+    <p>Temperature za led stižu uz izdanje prognoze. Jednom na dan izdanje nosi cijelu sezonu, pa
+      računalo koje je tek uključeno ima isti zbroj kao izdavač najkasnije za dan.</p>
   </div>
   </div>
   {{template "pomocPoglavljeNav" (list "Arhiva vodostaja" "#arhiva" "Dokumenti" "#journals")}}
@@ -2206,6 +2283,20 @@
       (npr. Batina za BP 16 i BP 34), iznad dionica se bira područje i vide se samo njegove
       dionice. Za drugo područje sastavlja se zaseban akt. Prekid se veže samo na akt o uspostavi
       istog područja.</p>
+    <p><strong>Obrana od leda.</strong> Kad se obrana proglašava zbog leda, u obrascu <em>Novi
+      akt</em> označite kvačicu <em>Obrana od leda</em>. Ima je pripremno stanje, redovna i
+      izvanredna obrana. Uz izvanredno stanje kvačice nema, jer Državni plan za njega nema
+      okidač za led. Akt tada glasi „… obrane od leda na r. …”, s istim člankom Državnog plana po
+      stupnju. Umjesto rečenice o vodostaju stoji „a vezano na pojavu leda na r. …” i pojava
+      koja daje stupanj: ploveći led na 25 % vodne površine za pripremno stanje (XXII.),
+      ledostaj za redovnu obranu (XXIII.) i ledeni čep u koritu za izvanrednu obranu (XXIV.).
+      Tu rečenicu u nacrtu smijete ispraviti. I završna rečenica govori o mjerama obrane od
+      leda. Na popisu akata uz letvu tada piše „obrana od leda”.</p>
+    <p>Akt o prekidu preuzima razlog akta koji stavlja izvan snage, bez obzira na kvačicu.
+      Razdoblje obrane iz akta o ledu ima osnovu „ledene pojave”, a ne prijeđen prag ili
+      prognozu. Primatelje koji akt dobivaju samo kod leda, na primjer lučku kapetaniju, upisuje
+      uprava sektora u špranci akata (gumb <em>Špranca</em> iznad popisa akata). Zadano ih nema.
+      Ondje se mijenjaju i pojava leda po stupnju i završna rečenica, za buduće nacrte.</p>
     <p>Akt se izdaje isključivo u <strong>Centru obrane od poplava</strong>. Nacrt sastavljaju samo
       voditelj centra, njegov zamjenik i dežurni operater u COP-u sektora akta, dok im dužnost
       vrijedi; samo njima se nude <em>Novi akt</em> i <em>Proglasi / prekini</em>. Nacrt ispravlja
@@ -2243,6 +2334,18 @@
       pojedinačno; za probu postoji radnja <em>Probno samo meni</em>. Šalje onaj tko akt smije
       ovjeriti i Centar obrane od poplava sektora akta (voditelj centra, njegov zamjenik i dežurni
       operater), dok im dužnost vrijedi.</p>
+    <p><strong>Zaglavlje akta</strong> ovisi o tome tko ga potpisuje. Akt koji potpisuje
+      rukovoditelj sektora ili zamjenik i akt područja koje pripada izravno sektoru (npr. BP 34)
+      imaju zaglavlje vodnogospodarskog odjela, a ispod blok Centra obrane od poplava sektora,
+      kao i dosad. Akt branjenog područja koji ovjeri rukovoditelj tog područja ili njegov
+      zamjenik ima zaglavlje vodnogospodarske ispostave, a ispod blok podcentra obrane od
+      poplava. Kad takav akt u zamjeni ovjeri netko drugi, npr. rukovoditelj sektora, dobiva
+      zaglavlje sektora. Nacrt pokazuje zaglavlje onoga tko bi ga trebao potpisati.</p>
+    <p>Naziv, telefon i adresu ispostave te adresu, telefon i e-poštu podcentra upisuje globalni
+      administrator u obrascu branjenog područja, pod <em>Administrativna organizacija</em>, u
+      dijelu <em>Ispostava i podcentar</em>. Bez adrese podcentra uzima se adresa ispostave. Što
+      nije upisano, na aktu se ne piše: bez adrese zaglavlje ima samo naziv ispostave i mjesto.
+      Područje bez upisanog naziva ispostave i dalje ima zaglavlje sektora.</p>
     <p>Poništen akt i akt čiji elektronički potpis ne vrijedi ne šalju se, ni probno. Na poništenom
       aktu umjesto slanja stoji popis adresa na koje je akt otišao prije poništenja. Ako akt treba
       ispraviti, izdaje se novi akt. Ako ne, primateljima treba javiti da je poništen običnom
@@ -2355,10 +2458,23 @@
       „XXIII.” ili „članak 119”. Pretraga nalazi i druge padeže.</p>
     <p>Svaki dio ima stalnu adresu, npr. /propisi/zakon-o-vodama/clanak-119, pa je možete poslati
       kolegi.</p>
-    <p>Uz članak koji je izmjena mijenjala stoji oznaka „mijenjan NN 47/23”. Otvorite je i vidite
-      odredbu izmjene. Prikazan je izvorni tekst. Službeni tekst je onaj u Narodnim novinama.</p>
+    <p>Kad propis ima izmjene, program pokazuje pročišćeni tekst: izvorni tekst s unesenim
+      izmjenama. Pročišćeni tekst služi za snalaženje. Službeni tekst je onaj u Narodnim
+      novinama.</p>
+    <p>Gore na stranici propisa birate stanje, npr. „NN 66/19, 84/21”. Za akt iz prošlosti
+      upišite dan u polje <em>Stanje na dan…</em> i vidite tekst koji je tada vrijedio. Kvačica
+      <em>Pokaži promjene</em> boji ono što su izmjene promijenile. Izbrisano je prekriženo, a
+      dodano podcrtano isprekidanom crtom. Svaka izmjena ima svoju boju i oznaku uz promjenu.
+      Sva stanja i izmjene, svaka posebno, su na stranici <em>Stanja i izmjene</em>.</p>
+    <p>Dok izmjena nije unesena u tekst, uz članak koji mijenja stoji oznaka „mijenjan
+      NN 47/23”. Otvorite je i vidite odredbu izmjene.</p>
     <p>Propise učitava, izmjene dodaje i uklanja ih globalni administrator, na računalu s
       internetom. Ostala računala ih dobiju razmjenom.</p>
+    <p>Pročišćeni tekst slaže globalni administrator gumbom <em>Složi pročišćeni tekst</em>.
+      Za svaki članak koji izmjena dira program predloži novi tekst, a administrator ga
+      usporedi s prethodnim tekstom i odredbom izmjene. Ako je prijedlog dobar, potvrdi ga.
+      Ako nije, ispravi ga u uređivaču i upiše razlog. Program ništa ne potvrđuje sam. Kad su
+      potvrđeni svi članci izmjene, čitatelji vide novo stanje.</p>
     <p><a class="btn btn-secondary btn-sm" href="/propisi">{{icon "scale"}} Otvori propise</a></p>
   </div>
   </div>

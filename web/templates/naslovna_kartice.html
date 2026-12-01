@@ -45,7 +45,7 @@
 {{if .Gumbi}}<div class="kartica-gumbi">{{range .Gumbi}}{{template "gumbNaslovne" .}}{{end}}</div>{{end}}
 {{end}}
 
-{{define "posebnoTijeloNaslovne"}}{{if eq .Tijelo "kisa"}}{{template "tijeloKiseNaslovne" .Podaci}}{{else if eq .Tijelo "snijeg"}}{{template "tijeloSnijegaNaslovne" .Podaci}}{{end}}{{end}}
+{{define "posebnoTijeloNaslovne"}}{{if eq .Tijelo "kisa"}}{{template "tijeloKiseNaslovne" .Podaci}}{{else if eq .Tijelo "snijeg"}}{{template "tijeloSnijegaNaslovne" .Podaci}}{{else if eq .Tijelo "led"}}{{template "tijeloLedaNaslovne" .Podaci}}{{end}}{{end}}
 
 {{/* Jača kiša (crtež 11a, 14. 11. 2026.): lanac međuslivova niz rijeku
      s kišom u 72 h, pa svaki međusliv iznad praga s trakom prema pragu.
@@ -127,3 +127,37 @@
 {{end}}
 
 {{define "gumbNaslovne"}}<a class="btn {{if .Glavni}}btn-primary{{else}}btn-secondary{{end}}{{if .SamoSiroko}} samo-siroko{{end}}" href="{{.URL}}">{{.Tekst}}</a>{{end}}
+
+{{/* Led na rijekama (plan-prognoza-leda.md, crtež 30. 11. 2026.): poruke o
+     motrenju leda i ledostaju, pa postaje po rijekama s trakom zbroja hladnih
+     dana do 100, stanjem i vjerojatnošću leda u tom stanju. */}}
+{{define "tijeloLedaNaslovne"}}
+{{if or .Motrenje .Uzbune}}<div class="led-poruke" role="status">
+  {{range .Uzbune}}<p class="led-uzbuna">{{icon "triangle-alert"}}<span>{{.}}</span></p>{{end}}
+  {{range .Motrenje}}<p>{{.}}</p>{{end}}
+</div>{{end}}
+<div class="snijeg-uvod">
+  <p class="kisa-lanac-natpis">Zbroj hladnih dana po postajama: prvi dio trake je zbroj danas, a drugi koliko naraste u prognozi za 8 dana · vjerojatnost leda i ledostaja u tom stanju</p>
+</div>
+{{range .Skupine}}
+<p class="snijeg-rijeka">{{.Naziv}}</p>
+<ul class="kisa-retci snijeg-retci">
+  {{range $r := .Retci}}
+  <li class="kisa-redak led-redak {{$r.Klasa}}">
+    <div class="led-redak-tijelo">
+      <span class="kisa-redak-glava">{{if $r.URL}}<a class="kisa-redak-ime led-redak-ime" href="{{$r.URL}}">{{$r.Naziv}}</a>{{else}}<span class="kisa-redak-ime">{{$r.Naziv}}</span>{{end}}{{with $r.Stanje}}<span class="badge {{$r.Klasa}}">{{.}}</span>{{end}}</span>
+      <span class="kisa-traka" role="img" aria-label="{{$r.Opis}}">{{range $r.Dijelovi}}<span class="kisa-traka-dio led-traka-dio{{if .Ocekivano}} ocekivano{{end}}" style="left: {{.Lijevo}}%; width: {{.Sirina}}%"></span>{{end}}{{range $r.Crtice}}<span class="kisa-traka-crtica {{.Klasa}}" style="left: {{.Lijevo}}%" title="{{.Naslov}}"></span>{{end}}</span>
+      <span class="kisa-redak-palo">{{$r.Zbroj}}</span>
+      {{with $r.Vjerojatnost}}<span class="kisa-redak-sporedno">{{.}}</span>{{end}}
+    </div>
+  </li>
+  {{end}}
+</ul>
+{{end}}
+<div class="snijeg-podnozje">
+  <p><strong>FDD (zbroj hladnih dana)</strong> je zbroj srednjih dnevnih temperatura zraka ispod 0 °C, bez predznaka: tri dana po −5 °C daju 15. Motrenje leda počinje pri 20, a iznad 100 ledostaj je vjerojatan.</p>
+  <p>Ploveći led na 25 % površine, ledostaj i ledeni čep opažaju se na rijeci; prema njima se proglašava obrana od leda.</p>
+  <p>Vjerojatnost je udio dana s ledom i ledostajem u istom stanju u zimama 1947.–1979. Temperature: Open-Meteo.</p>
+</div>
+{{with .Vise}}<a class="snijeg-vise" href="{{.}}"><span>Više na Prognoze › Led</span>{{icon "chevron-right"}}</a>{{end}}
+{{end}}

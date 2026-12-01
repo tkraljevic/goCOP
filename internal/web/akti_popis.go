@@ -68,6 +68,17 @@ func (AktiPageData) NatpisClanka(p models.DefensePhase) string {
 	return "Članak za " + strings.ReplaceAll(strings.ToLower(p.Label()), "na obrana", "nu obranu")
 }
 
+// StupnjeviLeda su stupnjevi koji se proglašavaju zbog leda, za polja
+// špranče i kvačicu u obrascu akta
+func (AktiPageData) StupnjeviLeda() []models.DefensePhase {
+	return slices.DeleteFunc(slices.Clone(models.StupnjeviAkta), func(p models.DefensePhase) bool { return !models.LedDopusten(p) })
+}
+
+// NatpisOkidacaLeda je natpis polja pojave leda na šprancu: „Pojava leda za redovnu obranu”.
+func (d AktiPageData) NatpisOkidacaLeda(p models.DefensePhase) string {
+	return "Pojava leda za " + strings.TrimPrefix(d.NatpisClanka(p), "Članak za ")
+}
+
 // SkupinaPrimatelja je kartica na stranici primatelja: „Službe (9)”.
 type SkupinaPrimatelja struct {
 	Naziv      string

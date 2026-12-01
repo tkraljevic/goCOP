@@ -18,7 +18,6 @@ import (
 	"context"
 	"encoding/csv"
 	"fmt"
-	"io"
 	"math"
 	"os"
 	"sort"
@@ -127,10 +126,7 @@ func Run(ctx context.Context, o Options) (Report, error) {
 		return rep, err
 	}
 	text := decode(raw)
-	records, sep, err := readCSV(text)
-	if err != nil {
-		return rep, err
-	}
+	records, sep := readCSV(text)
 	o.logf("Uvoz tablice: %s, razdjelnik %q, redaka %d", o.Path, sep, len(records))
 	if len(records) < 2 {
 		return rep, fmt.Errorf("%s: tablica nema ni zaglavlje ni jedan redak", o.Path)
@@ -153,10 +149,7 @@ func Run(ctx context.Context, o Options) (Report, error) {
 
 	var batch []models.Reading
 	sada := time.Now()
-	for _, row := range records[1:] {
-		if len(row) == 0 {
-			continue
-		}
+	for _, row := range records[1:] { // čitač CSV-a prazne retke preskače, pa redak ima barem datum
 		day, ok := parseDate(strings.TrimSpace(row[0]))
 		if !ok {
 			if strings.TrimSpace(row[0]) != "" {
@@ -176,13 +169,9 @@ func Run(ctx context.Context, o Options) (Report, error) {
 			if i >= len(row) {
 				continue
 			}
-			cm, status, odbacena := col.procitaj(row[i], at, sada)
-			if status != levelOK {
-				rep.prebrojiPreskocenu(status, odbacena)
-				continue
+			if rd, ok := rep.celija(col, row[i], at, day, sada, &o); ok {
+				batch = append(batch, rd)
 			}
-			col.Values++
-			batch = append(batch, col.ocitanje(cm, at, day, &o))
 		}
 	}
 	for _, c := range cols {
@@ -205,16 +194,7 @@ func Run(ctx context.Context, o Options) (Report, error) {
 	if err != nil {
 		return rep, err
 	}
-	byDay := map[string]models.Reading{}
-	for _, rd := range known {
-		if rd.LevelCm == nil {
-			continue
-		}
-		k := rd.GaugeKey() + "|" + rd.LocalTime().Format("2006-01-02")
-		if have, ok := byDay[k]; !ok || rd.MeasuredAt.Before(have.MeasuredAt) {
-			byDay[k] = rd // jutarnje očitanje je ono ranije u danu
-		}
-	}
+	byDay := jutarnjaPoDanu(known)
 
 	var fresh []models.Reading
 	for _, rd := range batch {
@@ -225,15 +205,7 @@ func Run(ctx context.Context, o Options) (Report, error) {
 			continue
 		}
 		rep.Skipped++
-		if *have.LevelCm != *rd.LevelCm {
-			rep.Conflicts++
-			if len(rep.Differs) < o.MaxShown {
-				rep.Differs = append(rep.Differs, Difference{
-					Gauge: gaugeName(cols, rd), Day: rd.LocalTime(), Have: *have.LevelCm,
-					HaveAt: have.LocalTime(), From: have.OriginLabel(), New: *rd.LevelCm,
-				})
-			}
-		}
+		rep.usporedi(have, rd, cols, o.MaxShown)
 	}
 
 	if o.DryRun {
@@ -259,6 +231,65 @@ func Run(ctx context.Context, o Options) (Report, error) {
 		o.logf("Uvoz tablice: upisano %d od %d", rep.Inserted, len(fresh))
 	}
 	return rep, nil
+}
+
+// celija čita ćeliju stupca i vraća očitanje za uvoz; ćeliju koja se ne
+// uvozi broji u izvješću. „Led” je letva pod ledom: upisuje se ledena
+// pojava bez vodostaja, a ne prazno očitanje.
+func (r *Report) celija(col *Column, celija string, at, day, sada time.Time, o *Options) (models.Reading, bool) {
+	if strings.EqualFold(strings.TrimSpace(celija), "led") {
+		return col.ledenaPojava(at, day, sada, o)
+	}
+	cm, status, odbacena := col.procitaj(celija, at, sada)
+	if status != levelOK {
+		r.prebrojiPreskocenu(status, odbacena)
+		return models.Reading{}, false
+	}
+	col.Values++
+	return col.ocitanje(cm, at, day, o), true
+}
+
+// ledenaPojava je očitanje s ledom bez vrste i bez vodostaja; led u
+// nemogućem trenutku se preskače kao prazna ćelija.
+func (c *Column) ledenaPojava(at, day, sada time.Time, o *Options) (models.Reading, bool) {
+	if models.VrijemeIzvanRaspona(at, sada) != nil {
+		return models.Reading{}, false
+	}
+	c.Values++
+	rd := c.ocitanje(0, at, day, o)
+	rd.LevelCm, rd.Led = nil, models.LedNeodredjen
+	return rd, true
+}
+
+// jutarnjaPoDanu je zatečeno jutarnje očitanje (ranije u danu) po letvi i
+// danu, s vodostajem ili ledom.
+func jutarnjaPoDanu(known []models.Reading) map[string]models.Reading {
+	byDay := map[string]models.Reading{}
+	for _, rd := range known {
+		if rd.LevelCm == nil && !rd.ImaLed() {
+			continue
+		}
+		k := rd.GaugeKey() + "|" + rd.LocalTime().Format("2006-01-02")
+		if have, ok := byDay[k]; !ok || rd.MeasuredAt.Before(have.MeasuredAt) {
+			byDay[k] = rd
+		}
+	}
+	return byDay
+}
+
+// usporedi bilježi razliku zatečenog i novog vodostaja istog dana; led bez
+// vodostaja nije razlika.
+func (r *Report) usporedi(have, rd models.Reading, cols map[int]*Column, najvise int) {
+	if have.LevelCm == nil || rd.LevelCm == nil || *have.LevelCm == *rd.LevelCm {
+		return
+	}
+	r.Conflicts++
+	if len(r.Differs) < najvise {
+		r.Differs = append(r.Differs, Difference{
+			Gauge: gaugeName(cols, rd), Day: rd.LocalTime(), Have: *have.LevelCm,
+			HaveAt: have.LocalTime(), From: have.OriginLabel(), New: *rd.LevelCm,
+		})
+	}
 }
 
 // procitaj čita ćeliju stupca i provjerava je zajedničkim rasponom svih
@@ -593,20 +624,16 @@ var cp1250 = [128]rune{
 }
 
 // readCSV čita tablicu s razdjelnikom kakav zatekne
-func readCSV(text string) ([][]string, string, error) {
+func readCSV(text string) ([][]string, string) {
 	sep := detectSeparator(text)
 	r := csv.NewReader(strings.NewReader(text))
 	r.Comma = sep
 	r.FieldsPerRecord = -1
 	r.LazyQuotes = true
-	rows, err := r.ReadAll()
-	if err != nil && !errIsPartial(err) {
-		return nil, string(sep), err
-	}
-	return rows, string(sep), nil
+	// Navodnik bez para ostaje dio ćelije, a nedovršen zadnji redak se pročita.
+	rows, _ := r.ReadAll() // uz LazyQuotes i slobodan broj stupaca čitanje teksta ne pada
+	return rows, string(sep)
 }
-
-func errIsPartial(err error) bool { return err == io.EOF }
 
 func detectSeparator(text string) rune {
 	line := text

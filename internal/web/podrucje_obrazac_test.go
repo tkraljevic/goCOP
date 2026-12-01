@@ -18,7 +18,8 @@ import (
 // samo skriva polja ispostave, a Obriši je zaseban obrazac na istoj adresi.
 func TestObrazacPodrucjaPoCrtezu(t *testing.T) {
 	podrucje := models.Area{ID: 16, SectorID: "P", Name: "Mali sliv Primjerica", VgiName: "VGI Primjerica, Primjerovo", VgiPhone: "031/000-001",
-		Subcenter: "Podcentar Primjerovo", DirectToSector: true, Latitude: 45.5548793, Longitude: 18.6953685}
+		Subcenter: "Podcentar Primjerovo", DirectToSector: true, Latitude: 45.5548793, Longitude: 18.6953685,
+		VgiAddress: "Probna ulica 3, 31000 Primjerovo", SubcenterAddress: "Nasipska 7, 31000 Primjerovo", SubcenterPhone: "031/000-002", SubcenterEmail: "podcentar@primjer.test"}
 	stranica := iscrtaj(t, "area_form.html", OrgPageData{CurrentUser: &models.User{FullName: "Ana Anić"}, Permissions: &models.UserPermissions{IsGlobalAdmin: true},
 		Terms: models.Terms(), Area: podrucje, IsEdit: true, SectorOptions: []models.Sector{{ID: "P", Name: "Sektor P", Level: 2}}})
 
@@ -41,7 +42,8 @@ func TestObrazacPodrucjaPoCrtezu(t *testing.T) {
 		forma.Set("sector_id", "P")
 		broj["sector_id"]++
 	}
-	for _, p := range []string{"is_new", "id", "sector_id", "name", "vgi_name", "vgi_phone", "subcenter", "latitude", "longitude", "direct_to_sector"} {
+	for _, p := range []string{"is_new", "id", "sector_id", "name", "vgi_name", "vgi_phone", "subcenter", "latitude", "longitude", "direct_to_sector",
+		"vgi_address", "subcenter_address", "subcenter_phone", "subcenter_email"} {
 		if broj[p] != 1 {
 			t.Errorf("polje %s %d puta", p, broj[p])
 		}

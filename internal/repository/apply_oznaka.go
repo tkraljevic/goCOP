@@ -89,6 +89,7 @@ var oznakeUSadrzaju = map[string]oznakaIzSadrzaja{
 	EntityPrijaveGresakaOdgovori: oznakaPolja(func(x *models.OdgovorNaPrijavu) string { return x.ID }),
 	EntityPropisi:                oznakaPolja(func(x *models.Propis) string { return x.ID }),
 	EntityPropisiIzmjene:         oznakaPolja(func(x *models.IzmjenaPropisa) string { return x.ID }),
+	EntityPropisiPotvrde:         oznakaPolja(func(x *models.PotvrdaClanka) string { return x.ID }),
 	EntityWatercourses:           oznakaPolja(func(x *models.Watercourse) string { return x.Code }),
 	EntityStructures:             oznakaPolja(func(x *models.Structure) string { return x.ID.String() }),
 	EntitySections:               oznakaPolja(func(x *models.Section) string { return x.Code }),

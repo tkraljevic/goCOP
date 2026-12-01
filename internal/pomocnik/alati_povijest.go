@@ -1,0 +1,629 @@
+package pomocnik
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math"
+	"strings"
+	"time"
+
+	"gocop/internal/models"
+)
+
+// Alati povijesti letve i uzdužnog profila (modul Očitanja, u kojem su i
+// Prognoze; plan „Pomoćnik i MCP”, PR 6). Brojke daju historijat letve i
+// stranica Prognoze istim putem kao na webu (web.PovijestPomocnika i
+// web.PrognozePomocnika); ovdje se samo čita ulaz i slaže odgovor.
+
+// Povijest je povijest letve kako je pokazuju kartica i historijat letve
+type Povijest interface {
+	Povijest(ctx context.Context, st models.Station, u UpitPovijesti) (PovijestLetve, error)
+}
+
+// Profili su uzdužni profili vodotoka kako ih crta stranica Prognoze
+type Profili interface {
+	// Profil je profil vodotoka u izdanju zadanog sata ili najbližem
+	// ranijem; nula je zadnje izdanje
+	Profil(ctx context.Context, voda string, sat time.Time) (UzduzniProfil, error)
+}
+
+// IzvoriPovijesti su servisi alata povijesti i profila: letve iz registra
+// (letva se zadaje id-om, šifrom ili imenom), povijest i profili
+type IzvoriPovijesti struct {
+	Letve    Letve
+	Povijest Povijest
+	Profili  Profili
+}
+
+// AlatiPovijesti su get_history i get_longitudinal_profile
+func AlatiPovijesti(iz IzvoriPovijesti) []Alat {
+	return []Alat{alatGetHistory(iz), alatGetLongitudinalProfile(iz)}
+}
+
+// ErrNemaProfila: za traženi vodotok stranica Prognoze ne crta uzdužni
+// profil
+var ErrNemaProfila = errors.New("za taj vodotok nema uzdužnog profila")
+
+// UpitPovijesti je razina za „kad je zadnji put bilo ovoliko”: zadana ili
+// (Razina nil) sadašnji vodostaj; smjer iznad, ispod ili oba (prazno), i
+// do kojeg dana se gleda (nula: do kraja niza)
+type UpitPovijesti struct {
+	Razina *float64
+	Smjer  string
+	Do     time.Time
+}
+
+// Smjerovi razine u UpitPovijesti
+const (
+	SmjerIznad = "above"
+	SmjerIspod = "below"
+)
+
+// NizArhive je dnevni niz vodostaja letve u arhivi (sažetak historijata)
+type NizArhive struct {
+	Od, Do   string
+	Zapisa   int
+	Srednjak float64
+}
+
+// VrijednostLetve je vodostaj s vremenom i izvorom
+type VrijednostLetve struct {
+	Cm    float64
+	Kad   time.Time
+	Izvor string
+}
+
+// ZadnjiPut je zadnji dan kad je vodostaj bio na razini ili iznad nje
+// (ispod nje, kad je Ispod). SadaJest: zadnji dan niza je na toj razini,
+// neprekidno od Od; Kad je tada zadnji dan prije toga. Cm je najviši
+// (najniži) vodostaj toga dana.
+type ZadnjiPut struct {
+	Ispod    bool
+	SadaJest bool
+	Od       time.Time
+	Ima      bool
+	Kad      time.Time
+	Cm       float64
+	DoDana   time.Time
+}
+
+// PovijestLetve je ono što kartica i historijat letve pokazuju o njezinoj
+// prošlosti: niz u arhivi, krajnosti iz niza (arhiva i očitanja), viši vrh
+// iz izvornog niza, sadašnji vodostaj, zadnji put na razini i valovi obrane
+// izračunati iz niza (najnoviji prvi)
+type PovijestLetve struct {
+	ImaArhive   bool
+	Niz         *NizArhive
+	Krajnosti   []models.KrajnostIzNiza
+	VisiVrh     *models.VisiVrh
+	Sada        *VrijednostLetve
+	Razina      *float64
+	ZadnjiPut   []ZadnjiPut
+	Valovi      []models.Val
+	NizValova   models.RazdobljeNiza
+	ZbrojValova []models.ZbrojStupnja
+}
+
+// najviseValova je koliko najnovijih valova get_history daje
+const najviseValova = 10
+
+func alatGetHistory(iz IzvoriPovijesti) Alat {
+	return Alat{
+		Ime: "get_history",
+		Opis: "Povijest letve kao kartica i historijat letve: zabilježeni ekstremi i rekord iz registra, najviši i " +
+			"najniži vodostaj iz niza u arhivi i iz očitanja (s datumom i izvorom), povratni vodostaji, zadnji dan kad je " +
+			"vodostaj bio na zadanoj razini ili iznad (ispod) nje — zadano sadašnji vodostaj, oba smjera — i valovi " +
+			"obrane izračunati iz niza po pragovima letve. Letva bez niza u arhivi daje samo registar i očitanja.",
+		Modul: models.ModuleReadings, SamoCita: true,
+		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
+			`"station":{"type":"string","description":"id, šifra ili ime letve iz list_stations"},` +
+			`"level_cm":{"type":"number","description":"razina za „kad je zadnji put bilo ovoliko”, vodostaj na letvi; zadano sadašnji"},` +
+			`"direction":{"type":"string","enum":["above","below"],"description":"na razini ili iznad (above), ili ispod (below); zadano oba"},` +
+			`"until":{"type":"string","description":"gledaj samo do tog dana, npr. 2013-12-31; zadano do kraja niza"}},` +
+			`"required":["station"],"additionalProperties":false}`),
+		Izvedi: iz.getHistory,
+	}
+}
+
+// upitPovijesti je ulaz alata get_history
+type upitPovijesti struct {
+	Station   string   `json:"station"`
+	LevelCm   *float64 `json:"level_cm"`
+	Direction string   `json:"direction"`
+	Until     string   `json:"until"`
+}
+
+// OdgovorPovijesti je odgovor alata get_history
+type OdgovorPovijesti struct {
+	Station          LetvaKratko      `json:"station"`
+	Page             string           `json:"page"`
+	HasArchive       bool             `json:"has_archive"`
+	Note             string           `json:"note,omitempty"`
+	Series           *NizJa           `json:"series,omitempty"`
+	RecordedExtremes []EkstremJa      `json:"recorded_extremes"`
+	Record           *PragJa          `json:"record,omitempty"`
+	FromSeries       []KrajnostJa     `json:"extremes_from_series"`
+	HigherPeak       *VisiVrhJa       `json:"higher_peak_in_source,omitempty"`
+	ReturnLevels     []PovratniJa     `json:"return_levels,omitempty"`
+	Now              *VrijednostJa    `json:"now,omitempty"`
+	LastTime         *ZadnjiPutRazine `json:"last_time,omitempty"`
+	Waves            *ValoviJa        `json:"defense_waves,omitempty"`
+}
+
+// NizJa je niz vodostaja u arhivi
+type NizJa struct {
+	From   string `json:"from"`
+	To     string `json:"to"`
+	Days   int    `json:"days"`
+	MeanCm int    `json:"mean_cm"`
+}
+
+// EkstremJa je ekstrem zabilježen u registru letve
+type EkstremJa struct {
+	Kind    string `json:"kind"`
+	LevelCm *int   `json:"level_cm,omitempty"`
+	Date    string `json:"date,omitempty"`
+	Quality string `json:"quality,omitempty"`
+	Source  string `json:"source,omitempty"`
+	Method  string `json:"method,omitempty"`
+	Note    string `json:"note,omitempty"`
+}
+
+// KrajnostJa je najviši ili najniži vodostaj iz niza
+type KrajnostJa struct {
+	Kind     string `json:"kind"`
+	LevelCm  int    `json:"level_cm"`
+	Date     string `json:"date"`
+	Source   string `json:"source,omitempty"`
+	Measured bool   `json:"measured_here"`
+	From     string `json:"from"`
+}
+
+// VisiVrhJa je vrh koji jedan izvorni niz drži iznad spojenoga
+type VisiVrhJa struct {
+	LevelCm int    `json:"level_cm"`
+	At      string `json:"at"`
+	Source  string `json:"source,omitempty"`
+	Hours   int    `json:"hours"`
+}
+
+// PovratniJa je povratni vodostaj iz registra
+type PovratniJa struct {
+	Years   int    `json:"years"`
+	LevelCm *int   `json:"level_cm,omitempty"`
+	LowCm   *int   `json:"low_cm,omitempty"`
+	HighCm  *int   `json:"high_cm,omitempty"`
+	Method  string `json:"method,omitempty"`
+	Series  string `json:"series,omitempty"`
+}
+
+// VrijednostJa je vodostaj s vremenom i izvorom
+type VrijednostJa struct {
+	LevelCm int       `json:"level_cm"`
+	At      time.Time `json:"at"`
+	Source  string    `json:"source"`
+}
+
+// ZadnjiPutRazine je odgovor na „kad je zadnji put bilo ovoliko”
+type ZadnjiPutRazine struct {
+	LevelCm  int           `json:"level_cm"`
+	LevelIs  string        `json:"level_is"`
+	SeriesTo string        `json:"series_to,omitempty"`
+	Results  []ZadnjiPutJa `json:"results"`
+}
+
+// ZadnjiPutJa je zadnji dan na razini u jednom smjeru
+type ZadnjiPutJa struct {
+	Direction   string `json:"direction"`
+	Condition   string `json:"condition"`
+	AtLevelNow  bool   `json:"at_level_at_series_end"`
+	Since       string `json:"since,omitempty"`
+	LastDay     string `json:"last_day_before,omitempty"`
+	DayLevelCm  *int   `json:"day_level_cm,omitempty"`
+	NeverBefore bool   `json:"never_before,omitempty"`
+}
+
+// ValoviJa su valovi obrane izračunati iz niza
+type ValoviJa struct {
+	SeriesFrom string      `json:"series_from"`
+	SeriesTo   string      `json:"series_to"`
+	Total      int         `json:"total"`
+	ByStage    []StupanjJa `json:"by_stage"`
+	Recent     []ValJa     `json:"recent"`
+}
+
+// StupanjJa je zbroj valova po stadiju
+type StupanjJa struct {
+	Phase        string  `json:"phase"`
+	ThresholdCm  int     `json:"threshold_cm"`
+	Waves        int     `json:"waves"`
+	TotalHours   float64 `json:"total_hours"`
+	LongestHours float64 `json:"longest_hours"`
+	LongestFrom  string  `json:"longest_from,omitempty"`
+}
+
+// ValJa je jedan val obrane
+type ValJa struct {
+	Start          time.Time `json:"start"`
+	End            time.Time `json:"end"`
+	PeakCm         int       `json:"peak_cm"`
+	PeakAt         time.Time `json:"peak_at"`
+	HighestPhase   string    `json:"highest_phase,omitempty"`
+	HoursAbovePrep float64   `json:"hours_above_first_threshold"`
+	Resolution     string    `json:"resolution"`
+}
+
+// getHistory: povijest letve iz registra, arhive i očitanja
+func (iz IzvoriPovijesti) getHistory(ctx context.Context, _ Korisnik, ulaz json.RawMessage) (any, error) {
+	var u upitPovijesti
+	if err := procitajUlaz("get_history", ulaz, &u); err != nil {
+		return nil, err
+	}
+	upit, err := u.upit()
+	if err != nil {
+		return nil, err
+	}
+	st, err := (IzvoriOcitanja{Letve: iz.Letve}).nadjiLetvu(ctx, u.Station)
+	if err != nil {
+		return nil, err
+	}
+	p, err := iz.Povijest.Povijest(ctx, *st, upit)
+	if err != nil {
+		return nil, err
+	}
+	out := OdgovorPovijesti{Station: letvaKratko(*st), Page: "/stations/" + st.ID.String() + "/historijat",
+		HasArchive: p.ImaArhive, RecordedExtremes: ekstremiJa(st.Extremes), Record: pragJa("najviši zabilježeni vodostaj", st.Record),
+		FromSeries: krajnostiJa(p.Krajnosti), HigherPeak: visiVrhJa(p.VisiVrh), ReturnLevels: povratniJa(st.ReturnLevels),
+		Now: vrijednostJa(p.Sada), LastTime: zadnjiPutJa(p, upit), Waves: valoviJa(p)}
+	if !p.ImaArhive {
+		out.Note = "Letva nema niz vodostaja u arhivi na ovom računalu: nema zadnjeg puta na razini ni valova iz " +
+			"niza, a krajnosti su samo iz zabilježenih ekstrema i očitanja."
+	}
+	if p.Niz != nil {
+		out.Series = &NizJa{From: p.Niz.Od, To: p.Niz.Do, Days: p.Niz.Zapisa, MeanCm: int(math.Round(p.Niz.Srednjak))}
+	}
+	return out, nil
+}
+
+// upit provjerava smjer i dan do kojeg se gleda
+func (u upitPovijesti) upit() (UpitPovijesti, error) {
+	out := UpitPovijesti{Razina: u.LevelCm, Smjer: strings.TrimSpace(u.Direction)}
+	if out.Smjer != "" && out.Smjer != SmjerIznad && out.Smjer != SmjerIspod {
+		return out, fmt.Errorf("smjer %q nije above ni below", u.Direction)
+	}
+	if strings.TrimSpace(u.Until) != "" {
+		do, err := procitajTrenutak(u.Until, true)
+		if err != nil {
+			return out, err
+		}
+		out.Do = do
+	}
+	return out, nil
+}
+
+// pragJa je prag s brojem ili tekstom; nil kad nije upisan
+func pragJa(faza string, p models.Threshold) *PragJa {
+	if p.Cm == nil && strings.TrimSpace(p.Raw) == "" {
+		return nil
+	}
+	return &PragJa{Phase: faza, Cm: p.Cm, Raw: p.Raw}
+}
+
+// ekstremiJa su ekstremi iz registra letve
+func ekstremiJa(e []models.StationExtreme) []EkstremJa {
+	out := []EkstremJa{}
+	for _, x := range e {
+		vrsta := "najviši"
+		if x.Kind == models.ExtremeMin {
+			vrsta = "najniži"
+		}
+		out = append(out, EkstremJa{Kind: vrsta, LevelCm: x.LevelCm, Date: x.OnDate, Quality: models.QualityLabel(x.Quality),
+			Source: x.Source, Method: x.Method, Note: x.Note})
+	}
+	return out
+}
+
+// krajnostiJa su krajnosti iz niza, redom kao na kartici
+func krajnostiJa(k []models.KrajnostIzNiza) []KrajnostJa {
+	out := []KrajnostJa{}
+	for _, x := range k {
+		out = append(out, KrajnostJa{Kind: x.Naslov(), LevelCm: x.LevelCm, Date: x.OnDate, Source: x.Izvor,
+			Measured: x.JeMjerena(), From: x.Odakle})
+	}
+	return out
+}
+
+func visiVrhJa(v *models.VisiVrh) *VisiVrhJa {
+	if v == nil {
+		return nil
+	}
+	return &VisiVrhJa{LevelCm: int(math.Round(v.Vrijednost)), At: v.Kad, Source: v.Izvor, Hours: v.Sati}
+}
+
+func povratniJa(p []models.StationReturnLevel) []PovratniJa {
+	var out []PovratniJa
+	for _, x := range p {
+		out = append(out, PovratniJa{Years: x.Years, LevelCm: x.LevelCm, LowCm: x.LowCm, HighCm: x.HighCm,
+			Method: x.Method, Series: x.Series})
+	}
+	return out
+}
+
+func vrijednostJa(v *VrijednostLetve) *VrijednostJa {
+	if v == nil {
+		return nil
+	}
+	return &VrijednostJa{LevelCm: int(math.Round(v.Cm)), At: v.Kad.In(models.Zagreb), Source: v.Izvor}
+}
+
+// zadnjiPutJa je zadnji put na razini, kad je razina poznata
+func zadnjiPutJa(p PovijestLetve, u UpitPovijesti) *ZadnjiPutRazine {
+	if p.Razina == nil || len(p.ZadnjiPut) == 0 {
+		return nil
+	}
+	out := &ZadnjiPutRazine{LevelCm: int(math.Round(*p.Razina)), LevelIs: "zadana", Results: []ZadnjiPutJa{}}
+	if u.Razina == nil {
+		out.LevelIs = "sadašnji vodostaj"
+	}
+	for _, z := range p.ZadnjiPut {
+		if !z.DoDana.IsZero() {
+			out.SeriesTo = datum(z.DoDana)
+		}
+		out.Results = append(out.Results, zadnjiPutSmjera(z))
+	}
+	return out
+}
+
+// zadnjiPutSmjera je zadnji put u jednom smjeru
+func zadnjiPutSmjera(z ZadnjiPut) ZadnjiPutJa {
+	out := ZadnjiPutJa{Direction: SmjerIznad, Condition: "na razini ili iznad", AtLevelNow: z.SadaJest, NeverBefore: !z.Ima}
+	if z.Ispod {
+		out.Direction, out.Condition = SmjerIspod, "na razini ili ispod"
+	}
+	if z.SadaJest {
+		out.Since = datum(z.Od)
+	}
+	if z.Ima {
+		cm := int(math.Round(z.Cm))
+		out.LastDay, out.DayLevelCm = datum(z.Kad), &cm
+	}
+	return out
+}
+
+// datum je dan u našem vremenu
+func datum(t time.Time) string {
+	return t.In(models.Zagreb).Format(time.DateOnly)
+}
+
+// valoviJa: zbroj po stadiju i najnoviji valovi; nil bez valova i pragova
+func valoviJa(p PovijestLetve) *ValoviJa {
+	if len(p.ZbrojValova) == 0 {
+		return nil
+	}
+	out := &ValoviJa{SeriesFrom: datum(p.NizValova.Od), SeriesTo: datum(p.NizValova.Do), Total: len(p.Valovi),
+		ByStage: []StupanjJa{}, Recent: []ValJa{}}
+	for _, z := range p.ZbrojValova {
+		s := StupanjJa{Phase: z.Stupanj.Label(), ThresholdCm: z.PragCm, Waves: z.Valova, TotalHours: sati(z.Ukupno),
+			LongestHours: sati(z.Najdulji)}
+		if !z.NajduljiKad.IsZero() {
+			s.LongestFrom = datum(z.NajduljiKad)
+		}
+		out.ByStage = append(out.ByStage, s)
+	}
+	for _, v := range p.Valovi[:min(len(p.Valovi), najviseValova)] {
+		val := ValJa{Start: v.Pocelo.In(models.Zagreb), End: v.Zavrsilo.In(models.Zagreb), PeakCm: int(math.Round(v.VrhCm)),
+			PeakAt: v.VrhKad.In(models.Zagreb), HoursAbovePrep: sati(v.Trajanje()), Resolution: v.Korak}
+		if n := len(v.Stupnjevi); n > 0 {
+			val.HighestPhase = v.Stupnjevi[n-1].Stupanj.Label()
+		}
+		out.Recent = append(out.Recent, val)
+	}
+	return out
+}
+
+// sati je trajanje u satima, na jednu decimalu
+func sati(d time.Duration) float64 {
+	return math.Round(d.Hours()*10) / 10
+}
+
+// UzduzniProfil je uzdužni profil jednog vodotoka kako ga crta stranica
+// Prognoze: letve nizvodno, termini (sada, +12 h, dani u 7 h), jutarnje
+// stanje i nula crteža (medijan vode zadnjih dana)
+type UzduzniProfil struct {
+	Voda         string
+	Izdanje      Izdanje
+	Termini      []TerminProfila
+	Jutro        string // „jutro 27. 9. u 7 h”
+	Nula         string // razdoblje nule: „zadnjih 30 dana” ili „od 20. 9.”
+	Pad          string
+	Letve        []LetvaUzduznog
+	Izostavljeno []string
+}
+
+// TerminProfila je čip termina na profilu
+type TerminProfila struct {
+	Oznaka, Naslov, Opis string
+	Doseg                int
+	Kad                  time.Time
+}
+
+// LetvaUzduznog je jedna letva na profilu. Vrijednosti su vodostaj na
+// letvi; uz akumulaciju kota vodnog lica nad morem u centimetrima.
+type LetvaUzduznog struct {
+	Sifra, Ime    string
+	Rkm           float64
+	Akumulacija   bool
+	JutroCm       float64
+	NulaCm        float64
+	DugiMedijanCm float64 // 0: nema
+	SrednjakCm    float64 // 0: nema
+	Termini       map[int]VrijednostTermina
+	Razina        string // stadij po pragovima sada: prep, regular, emerg, crit
+}
+
+// VrijednostTermina je vrijednost letve u terminu (0 je zadnje mjerenje)
+// s rasponom prognoze
+type VrijednostTermina struct {
+	Cm, Dolje, Gore float64
+}
+
+func alatGetLongitudinalProfile(iz IzvoriPovijesti) Alat {
+	return Alat{
+		Ime: "get_longitudinal_profile",
+		Opis: "Uzdužni profil vodotoka kao na stranici Prognoze: letve nizvodno sa stacionažom (rkm), jutarnjim " +
+			"vodostajem u 7 h, vodostajem u odabranom terminu (sada, +12 h ili dan u 7 h, s rasponom prognoze), " +
+			"odstupanjem od nule crteža (medijan vode zadnjih dana) i od medijana deset godina, i stadijem po pragovima " +
+			"letve sada. Letve koje stranica izostavlja daje s razlogom. Zadano zadnje izdanje i termin sada.",
+		Modul: models.ModuleReadings, SamoCita: true,
+		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
+			`"water":{"type":"string","description":"vodotok, npr. Drava ili Dunav"},` +
+			`"term":{"type":"string","enum":["sada","12h","1","2","3","4","5","6"],"description":"termin: sada (zadnje mjerenje), 12h ili dan 1–6 u 7 h; zadano sada"},` +
+			`"issued_at":{"type":"string","description":"sat izdanja, npr. 2026-03-10T07:00 (naše vrijeme); zadano zadnje izdanje, a sat bez izdanja daje najbliže ranije"}},` +
+			`"required":["water"],"additionalProperties":false}`),
+		Izvedi: iz.getLongitudinalProfile,
+	}
+}
+
+// upitProfila je ulaz alata get_longitudinal_profile
+type upitProfila struct {
+	Water    string `json:"water"`
+	Term     string `json:"term"`
+	IssuedAt string `json:"issued_at"`
+}
+
+// OdgovorProfila je odgovor alata get_longitudinal_profile
+type OdgovorProfila struct {
+	Water    string            `json:"water"`
+	Page     string            `json:"page"`
+	Issue    IzdanjeJa         `json:"issue"`
+	Term     TerminJaProfila   `json:"term"`
+	Terms    []TerminJaProfila `json:"terms"`
+	Morning  string            `json:"morning"`
+	ZeroLine string            `json:"zero_line"`
+	Drop     string            `json:"drop,omitempty"`
+	Stations []LetvaProfilaJa  `json:"stations"`
+	Omitted  []string          `json:"omitted,omitempty"`
+}
+
+// TerminJaProfila je termin profila
+type TerminJaProfila struct {
+	Code  string    `json:"code"`
+	Title string    `json:"title"`
+	At    time.Time `json:"at"`
+}
+
+// LetvaProfilaJa je letva na profilu, zaokruženo kao na crtežu
+type LetvaProfilaJa struct {
+	Code          string  `json:"code"`
+	Name          string  `json:"name"`
+	Rkm           float64 `json:"rkm"`
+	Reservoir     bool    `json:"reservoir_elevation,omitempty"`
+	MorningCm     int     `json:"morning_cm"`
+	MorningVsZero int     `json:"morning_vs_zero_cm"`
+	LevelCm       *int    `json:"level_cm,omitempty"`
+	LowCm         *int    `json:"low_cm,omitempty"`
+	HighCm        *int    `json:"high_cm,omitempty"`
+	VsZeroCm      *int    `json:"vs_zero_cm,omitempty"`
+	VsMedian10yCm *int    `json:"vs_median_10y_cm,omitempty"`
+	ZeroCm        int     `json:"zero_cm"`
+	Median10yCm   *int    `json:"median_10y_cm,omitempty"`
+	Mean10yCm     *int    `json:"mean_10y_cm,omitempty"`
+	PhaseNow      string  `json:"phase_now,omitempty"`
+}
+
+// getLongitudinalProfile: profil vodotoka u izdanju i terminu
+func (iz IzvoriPovijesti) getLongitudinalProfile(ctx context.Context, _ Korisnik, ulaz json.RawMessage) (any, error) {
+	var u upitProfila
+	if err := procitajUlaz("get_longitudinal_profile", ulaz, &u); err != nil {
+		return nil, err
+	}
+	if u.Water = strings.TrimSpace(u.Water); u.Water == "" {
+		return nil, errors.New("vodotok nije zadan")
+	}
+	sat, err := trenutakIli(u.IssuedAt, false, time.Time{})
+	if err != nil {
+		return nil, err
+	}
+	p, err := iz.Profili.Profil(ctx, u.Water, sat)
+	if err != nil {
+		return nil, err
+	}
+	t, err := terminProfila(p.Termini, u.Term)
+	if err != nil {
+		return nil, err
+	}
+	out := OdgovorProfila{Water: p.Voda, Page: "/prognoze", Issue: izdanjeJa(p.Izdanje), Term: terminJa(t),
+		Terms: []TerminJaProfila{}, Morning: p.Jutro, ZeroLine: "medijan vode " + p.Nula, Drop: p.Pad,
+		Stations: []LetvaProfilaJa{}, Omitted: p.Izostavljeno}
+	for _, x := range p.Termini {
+		out.Terms = append(out.Terms, terminJa(x))
+	}
+	for _, l := range p.Letve {
+		out.Stations = append(out.Stations, letvaProfilaJa(l, t.Doseg))
+	}
+	return out, nil
+}
+
+// terminProfila je traženi termin (zadano sada) iz termina profila
+func terminProfila(termini []TerminProfila, oznaka string) (TerminProfila, error) {
+	if oznaka = strings.TrimSpace(oznaka); oznaka == "" {
+		oznaka = "sada"
+	}
+	for _, t := range termini {
+		if t.Oznaka == oznaka {
+			return t, nil
+		}
+	}
+	return TerminProfila{}, fmt.Errorf("termin %q nije na profilu; ima ih: sada, 12h i dani 1–%d", oznaka, max(len(termini)-2, 0))
+}
+
+func terminJa(t TerminProfila) TerminJaProfila {
+	return TerminJaProfila{Code: t.Oznaka, Title: t.Opis, At: t.Kad.In(models.Zagreb)}
+}
+
+// letvaProfilaJa: vrijednosti zaokružene na centimetar, rkm na jednu
+// decimalu, kao natpisi crteža
+func letvaProfilaJa(l LetvaUzduznog, doseg int) LetvaProfilaJa {
+	out := LetvaProfilaJa{Code: l.Sifra, Name: l.Ime, Rkm: math.Round(l.Rkm*10) / 10, Reservoir: l.Akumulacija,
+		MorningCm: cijeli(l.JutroCm), MorningVsZero: cijeli(l.JutroCm - l.NulaCm), ZeroCm: cijeli(l.NulaCm),
+		Median10yCm: cijeliIli(l.DugiMedijanCm), Mean10yCm: cijeliIli(l.SrednjakCm), PhaseNow: stadijRazine(l.Razina)}
+	if v, ima := l.Termini[doseg]; ima {
+		out.LevelCm, out.VsZeroCm = ptrCijeli(v.Cm), ptrCijeli(v.Cm-l.NulaCm)
+		if v.Dolje != v.Gore {
+			out.LowCm, out.HighCm = ptrCijeli(v.Dolje), ptrCijeli(v.Gore)
+		}
+		if l.DugiMedijanCm != 0 {
+			out.VsMedian10yCm = ptrCijeli(v.Cm - l.DugiMedijanCm)
+		}
+	}
+	return out
+}
+
+func cijeli(v float64) int { return int(math.Round(v)) }
+
+func ptrCijeli(v float64) *int {
+	c := cijeli(v)
+	return &c
+}
+
+// cijeliIli: 0 znači da vrijednosti nema
+func cijeliIli(v float64) *int {
+	if v == 0 {
+		return nil
+	}
+	return ptrCijeli(v)
+}
+
+// stadiji su nazivi razina obrane s profila
+var stadiji = map[string]models.DefensePhase{"prep": models.PhasePrep, "regular": models.PhaseRegular,
+	"emerg": models.PhaseEmergency, "crit": models.PhaseState}
+
+// stadijRazine je naziv stadija po pragovima; prazno bez stadija
+func stadijRazine(r string) string {
+	if f, ima := stadiji[r]; ima {
+		return f.Label()
+	}
+	return ""
+}

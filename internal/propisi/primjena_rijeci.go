@@ -1,0 +1,215 @@
+package propisi
+
+import (
+	"regexp"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"gocop/internal/models"
+)
+
+// Radnje uputa koje mijenjaju riječi u tekstu: zamjena, brisanje i
+// dodavanje riječi te zamjena u cijelom tekstu.
+
+// zamjena zamjenjuje riječi ili broj u cilju upute.
+func (t *tekstURadu) zamjena(u models.UputaIzmjene) string {
+	return t.uTekstovima(u, u.Stari, u.Novi)
+}
+
+// uzorakRecenice je „druga rečenica” iz upute „Druga rečenica briše se.”.
+var uzorakRecenice = regexp.MustCompile(`^(prva|druga|treća|četvrta|peta|zadnja|posljednja) rečenica$`)
+
+// brisanjeRijeci briše riječi u cilju upute. Brisanje cijele rečenice
+// program ne radi sam, jer se rečenice ne daju pouzdano odvojiti.
+func (t *tekstURadu) brisanjeRijeci(u models.UputaIzmjene) string {
+	if uzorakRecenice.MatchString(u.Stari) && !strings.Contains(u.Tekst, "»"+u.Stari+"«") {
+		return napomenaRecenica
+	}
+	return t.uTekstovima(u, u.Stari, "")
+}
+
+// dodavanjeRijeci dodaje riječi iza ili ispred riječi iz upute, ili na
+// kraj teksta, gdje se završna točka zamjenjuje zarezom.
+func (t *tekstURadu) dodavanjeRijeci(u models.UputaIzmjene) string {
+	switch {
+	case u.Iza == "ispred riječi":
+		return t.uTekstovima(u, u.Stari, u.Novi+" "+u.Stari)
+	case strings.HasPrefix(u.Iza, "na kraju"):
+		return t.naKraju(u)
+	}
+	return t.uTekstovima(u, u.Stari, u.Stari+razdjelnikIza(u)+u.Novi)
+}
+
+// razdjelnikIza je zarez kad uputa kaže „iza riječi: »…« stavlja se zarez i
+// dodaju riječi”, a inače razmak.
+func razdjelnikIza(u models.UputaIzmjene) string {
+	if strings.Contains(u.Tekst, "»"+u.Stari+"« stavlja se zarez") {
+		return ", "
+	}
+	return " "
+}
+
+// naKraju dodaje riječi na kraj zadnjeg teksta u cilju upute: „… tekst.”
+// postaje „… tekst, nove riječi.”.
+func (t *tekstURadu) naKraju(u models.UputaIzmjene) string {
+	if u.Novi == "" {
+		return napomenaBlok
+	}
+	return t.uClancima(u, func(d *radniDio) string { return dodajNaKraj(d, u) })
+}
+
+func dodajNaKraj(d *radniDio, u models.UputaIzmjene) string {
+	cc, napomena := cvoroviCilja(d, u.Cilj)
+	if napomena != "" {
+		return napomena
+	}
+	s := zadnjiTekst(tekstoviCvorova(cc, false))
+	if s == nil || !strings.HasSuffix(*s, ".") {
+		return napomenaNaKraju
+	}
+	*s = strings.TrimSuffix(*s, ".") + ", " + strings.TrimSuffix(u.Novi, ".") + "."
+	return ""
+}
+
+// cijeliTekst zamjenjuje riječi u cijelom tekstu propisa, i u naslovima
+// članaka. Kad ih uputa mijenja i u drugim padežima, program ih ne dira,
+// jer drugi padež ne zna složiti.
+func (t *tekstURadu) cijeliTekst(u models.UputaIzmjene) string {
+	if strings.Contains(u.Tekst, "padež") {
+		return napomenaPadezi
+	}
+	var svi []*string
+	for _, d := range t.dijelovi {
+		svi = append(append(svi, &d.dio.Naslov), tekstoviCvorova(d.stavci, false)...)
+	}
+	if zamijeniUSvima(svi, u.Stari, u.Novi) == 0 {
+		return nemaRijeci(u.Stari)
+	}
+	return ""
+}
+
+// uTekstovima zamjenjuje izraz u tekstovima cilja upute, u svakom članku
+// cilja. Bez ijednog pogotka u članku vraća napomenu.
+func (t *tekstURadu) uTekstovima(u models.UputaIzmjene, stari, novi string) string {
+	return t.uClancima(u, func(d *radniDio) string { return zamijeniUDijelu(d, u.Cilj, stari, novi) })
+}
+
+func zamijeniUDijelu(d *radniDio, c models.CiljUpute, stari, novi string) string {
+	cc, napomena := cvoroviCilja(d, c)
+	if napomena != "" {
+		return napomena
+	}
+	if zamijeniUSvima(tekstoviCvorova(cc, c.UvodnaRecenica), stari, novi) == 0 {
+		return nemaRijeci(stari)
+	}
+	return ""
+}
+
+func nemaRijeci(stari string) string {
+	return "U tekstu na koji se odredba odnosi nema riječi »" + stari + "«."
+}
+
+// cvoroviCilja su čvorovi na koje se uputa odnosi: nađena mjesta, ili svi
+// stavci dijela kad cilj ne navodi stavak ni točku.
+func cvoroviCilja(d *radniDio, c models.CiljUpute) ([]*cvor, string) {
+	m, napomena := d.mjesta(c)
+	if napomena != "" || m == nil {
+		return d.stavci, napomena
+	}
+	out := make([]*cvor, 0, len(m))
+	for _, x := range m {
+		out = append(out, x.c)
+	}
+	return out, ""
+}
+
+// tekstoviCvorova su tekstovi čvorova redom kojim se čitaju: tekst, točke
+// ispod njega i rečenica iza nabrajanja. Uz uvodnu rečenicu to je samo
+// tekst ispred nabrajanja.
+func tekstoviCvorova(cc []*cvor, uvodna bool) []*string {
+	var out []*string
+	for _, c := range cc {
+		out = append(out, &c.tekst)
+		if !uvodna {
+			out = append(append(out, tekstoviCvorova(c.djeca, false)...), &c.nastavak)
+		}
+	}
+	return out
+}
+
+// zadnjiTekst je zadnji tekst koji nije prazan; nil kad takvog nema.
+func zadnjiTekst(tt []*string) *string {
+	for i := len(tt) - 1; i >= 0; i-- {
+		if *tt[i] != "" {
+			return tt[i]
+		}
+	}
+	return nil
+}
+
+// zamijeniUSvima zamjenjuje izraz u svim tekstovima i vraća broj zamjena.
+// Tekst u kojem je nešto zamijenjeno dobiva uredne razmake.
+func zamijeniUSvima(tt []*string, stari, novi string) int {
+	ukupno := 0
+	for _, p := range tt {
+		s, n := zamijeni(*p, stari, novi)
+		if n > 0 {
+			*p = urediRazmake(s)
+			ukupno += n
+		}
+	}
+	return ukupno
+}
+
+// zamijeni zamjenjuje svaku pojavu izraza stari izrazom novi, ali samo kao
+// cijele riječi: „voda” u „vodama” i „9.” u „19.” nisu pogoci. Vraća
+// tekst i broj zamjena.
+func zamijeni(s, stari, novi string) (string, int) {
+	if stari == "" {
+		return s, 0
+	}
+	var b strings.Builder
+	n, od := 0, 0
+	for {
+		i := strings.Index(s[od:], stari)
+		if i < 0 {
+			break
+		}
+		i += od
+		kraj := i + len(stari)
+		if !naGranici(s, i, kraj) {
+			_, w := utf8.DecodeRuneInString(s[i:])
+			kraj = i + w
+			b.WriteString(s[od:kraj])
+		} else {
+			b.WriteString(s[od:i] + novi)
+			n++
+		}
+		od = kraj
+	}
+	b.WriteString(s[od:])
+	return b.String(), n
+}
+
+// naGranici javlja je li izraz s[i:j] cijela riječ: ispred i iza njega nije
+// slovo ni znamenka. Kraj izraza koji nije slovo ni znamenka („9.”) smije
+// dotaknuti bilo što.
+func naGranici(s string, i, j int) bool {
+	prije, _ := utf8.DecodeLastRuneInString(s[:i])
+	iza, _ := utf8.DecodeRuneInString(s[j:])
+	prvi, _ := utf8.DecodeRuneInString(s[i:j])
+	zadnji, _ := utf8.DecodeLastRuneInString(s[i:j])
+	return !(dioRijeci(prvi) && dioRijeci(prije)) && !(dioRijeci(zadnji) && dioRijeci(iza))
+}
+
+func dioRijeci(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
+
+// uredniRazmaci su zamjene koje miču razmak preostao iza izbrisanih riječi.
+var uredniRazmaci = strings.NewReplacer("  ", " ", " ,", ",", " .", ".", " ;", ";", " :", ":", " )", ")", "( ", "(")
+
+// urediRazmake miče razmak koji ostane iza izbrisanih riječi: dvostruki
+// razmak i razmak ispred zareza, točke i zagrade.
+func urediRazmake(s string) string {
+	return uredniRazmaci.Replace(strings.TrimSpace(s))
+}

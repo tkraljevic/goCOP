@@ -272,22 +272,23 @@ type stationSpec struct {
 }
 
 var gaugeStations = map[string]stationSpec{
-	"Dunav - Batina":                     {Code: "batina"},
-	"Dunav - Tikveš":                     {Code: "tikves"},
-	"Drava - Belišće":                    {Code: "belisce"},
-	"Drava - Osijek":                     {Code: "osijek"},
-	"P. Karašica - Branjin vrh":          {Code: "branjin-vrh"},
-	"P. Karašica - Popovac":              {Code: "popovac"},
-	"O.K. Karašica - Luč":                {Code: "luc"},
-	"Drava - CS Velika":                  {Code: "cs-velika"},
-	"Dunav - Mohacs (HU)":                {Code: "mohacs", Name: "Mohács (HU)", Watercourse: "Dunav", Note: "Mađarska uzvodna postaja na Dunavu; očitanja se prepisuju iz mađarskog hidrološkog servisa."},
-	"Dunav - Budapest (HU)":              {Code: "budapest", Name: "Budapest (HU)", Watercourse: "Dunav", Note: "Mađarska uzvodna postaja na Dunavu; očitanja se prepisuju iz mađarskog hidrološkog servisa."},
-	"Menetfok":                           {Code: "menetfok", Name: "Menetfok (HU)", Note: "Mađarska uzvodna postaja iz evidencije VGI Baranja; voda nije utvrđena."},
-	"Dunav - Zlatna Greda":               {Code: "zlatna-greda", Name: "Zlatna Greda", Watercourse: "Dunav", Note: "Letva na Dunavu kod CS Zlatna Greda, iz evidencije VGI Baranja."},
-	"Dunav - Zmajevac":                   {Code: "dunav-zmajevac", Name: "Ustava Zmajevac (nizvodno)", Watercourse: "Zmajevački Dunavac", Note: "Nizvodna letva Ustave Zmajevac, na Zmajevačkom Dunavcu u inundaciji Dunava (BP 34); evidencija VGI Baranja je vodi kao „Dunav – Zmajevac“. Nije isto što i letva na lateralnom kanalu."},
-	"P. Karašica - Villány (HU)":         {Code: "villany", Name: "Villány (HU)", Watercourse: "Karašica", Note: "Mađarska uzvodna postaja na Karašici."},
-	"P. Karašica - Szederkény (HU)":      {Code: "szederkeny", Name: "Szederkény (HU)", Watercourse: "Karašica", Note: "Mađarska uzvodna postaja na Karašici."},
-	"Dunav - Sakadaš (Kopačevo vanjski)": {Code: "sakadas", Name: "Sakadaš (Kopačevo vanjski)", Watercourse: "Dunav", Note: "Vanjska letva kod Kopačeva, iz evidencije VGI Baranja."},
+	"Dunav - Batina":                {Code: "batina"},
+	"Dunav - Tikveš":                {Code: "tikves"},
+	"Drava - Belišće":               {Code: "belisce"},
+	"Drava - Osijek":                {Code: "osijek"},
+	"P. Karašica - Branjin vrh":     {Code: "branjin-vrh"},
+	"P. Karašica - Popovac":         {Code: "popovac"},
+	"O.K. Karašica - Luč":           {Code: "luc"},
+	"Drava - CS Velika":             {Code: "cs-velika"},
+	"Dunav - Mohacs (HU)":           {Code: "mohacs", Name: "Mohács (HU)", Watercourse: "Dunav", Note: "Mađarska uzvodna postaja na Dunavu; očitanja se prepisuju iz mađarskog hidrološkog servisa."},
+	"Dunav - Budapest (HU)":         {Code: "budapest", Name: "Budapest (HU)", Watercourse: "Dunav", Note: "Mađarska uzvodna postaja na Dunavu; očitanja se prepisuju iz mađarskog hidrološkog servisa."},
+	"Menetfok":                      {Code: "menetfok", Name: "Menetfok (HU)", Note: "Mađarska uzvodna postaja iz evidencije VGI Baranja; voda nije utvrđena."},
+	"Dunav - Zlatna Greda":          {Code: "zlatna-greda", Name: "Zlatna Greda", Watercourse: "Dunav", Note: "Letva na Dunavu kod CS Zlatna Greda, iz evidencije VGI Baranja."},
+	"Dunav - Zmajevac":              {Code: "dunav-zmajevac", Name: "Ustava Zmajevac (nizvodno)", Watercourse: "Zmajevački Dunavac", Note: "Nizvodna letva Ustave Zmajevac, na Zmajevačkom Dunavcu u inundaciji Dunava (BP 34); evidencija VGI Baranja je vodi kao „Dunav – Zmajevac“. Nije isto što i letva na lateralnom kanalu."},
+	"P. Karašica - Villány (HU)":    {Code: "villany", Name: "Villány (HU)", Watercourse: "Karašica", Note: "Mađarska uzvodna postaja na Karašici."},
+	"P. Karašica - Szederkény (HU)": {Code: "szederkeny", Name: "Szederkény (HU)", Watercourse: "Karašica", Note: "Mađarska uzvodna postaja na Karašici."},
+	// Sakadaš je ista letva kao Ustava Kopačevo (nizvodno), pa se vodi pod njom
+	"Dunav - Sakadaš (Kopačevo vanjski)": {Code: "ustava-kopacevo-nizvodno"},
 }
 
 var (
@@ -397,7 +398,7 @@ func Run(ctx context.Context, src Source, deps Deps) (Report, error) {
 		logf = func(string, ...any) {}
 	}
 
-	structures, err := deps.Structures.ListStructures(ctx, "", 16, "", "")
+	structures, err := deps.Structures.ListMaticne(ctx, "", 16, "", "")
 	if err != nil {
 		return rep, err
 	}

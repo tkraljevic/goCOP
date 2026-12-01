@@ -39,6 +39,8 @@ var obnovaPovrsine = []struct{ entitet, naziv string }{
 	// nakon nadogradnje stavlja na površinu ova obnova
 	{EntityPropisi, "propisi"},
 	{EntityPropisiIzmjene, "izmjene propisa"},
+	// potvrde članaka iza izmjena; čvor na 0.0.72 ih drži samo u knjizi
+	{EntityPropisiPotvrde, "potvrde članaka propisa"},
 }
 
 // paketObnove je koliko zapisa ide u jednu transakciju površine i u jedan

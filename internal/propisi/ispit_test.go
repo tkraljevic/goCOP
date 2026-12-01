@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strings"
 	"testing"
@@ -146,6 +147,75 @@ func TestIspitniSkupNarodnihNovina(t *testing.T) {
 		a.bezNeprepoznatog(t)
 	})
 
+	// Odluke (25. 11. 2026.): pročišćeni tekst slaže se stanje po stanje.
+	// Izmjena NN 84/21 ide na izvorni tekst, a NN 47/23 na to stanje. Zamjenu
+	// „u cijelom tekstu … u određenom broju i padežu” program ne radi sam;
+	// sve ostale upute se primjenjuju.
+	t.Run("stanja Zakona o vodama", func(t *testing.T) {
+		stanje1 := primjenaIspita(t, akti["2021_07_84_1560"], osnova, zov.d.Dijelovi, 7, 1)
+		stanje2 := primjenaIspita(t, akti["2023_05_47_808"], osnova, stanje1.Dijelovi, 27, 0)
+		var clanci []string
+		for _, d := range stanje2.Dijelovi {
+			if d.Vrsta == models.DioClanak {
+				clanci = append(clanci, d.Broj)
+			}
+		}
+		if len(clanci) != 258 {
+			t.Errorf("%d članaka nakon NN 47/23, želi 258 (254, šest dodanih, dva brisana)", len(clanci))
+		}
+		const zeli = " 97. 97.a 100. 100.a 100.b 100.c 100.d 101. 101.a 102. "
+		if redom := " " + strings.Join(clanci, " ") + " "; !strings.Contains(redom, zeli) {
+			i := strings.Index(redom, " 96. ")
+			t.Errorf("članci iza 96. su %q, želi %q", redom[i:min(i+len(zeli)+20, len(redom))], zeli)
+		}
+		for _, s := range []struct{ clanak, stavci string }{{"clanak-4", "(1) (2) (3) (4)"}, {"clanak-225", "(1) (2) (3) (4)"}, {"clanak-212", "(1) (2) (3) (4) (5) (6) (7)"}} {
+			if got := oznakeStavaka(stanje2.Dijelovi, s.clanak); got != s.stavci {
+				t.Errorf("stavci u %s: %s, želi %s", s.clanak, got, s.stavci)
+			}
+		}
+		for _, s := range []struct {
+			clanak, ima string
+			nema        []string
+		}{{"clanak-4", "70. 71. 71.a 72.", []string{"95.", "99."}}, {"clanak-225", "15. 15.a 15.b 15.c", []string{"15.d"}}} {
+			got := " " + tockePrvogStavka(stanje2.Dijelovi, s.clanak) + " "
+			if !strings.Contains(got, " "+s.ima+" ") {
+				t.Errorf("točke prvog stavka u %s: nema redom %q", s.clanak, s.ima)
+			}
+			for _, n := range s.nema {
+				if strings.Contains(got, " "+n+" ") {
+					t.Errorf("točke prvog stavka u %s: točka %s nije brisana", s.clanak, n)
+				}
+			}
+		}
+	})
+
+	// Odluke (29. 11. 2026.): usporedba po riječima od izvornog teksta preko
+	// NN 84/21 do NN 47/23. Promjene su samo u člancima koje izmjene diraju,
+	// svaka nosi svoju izmjenu, brisani članci su „brisan NN 47/23”, a iz
+	// odsječaka se dobije svako od tri stanja.
+	t.Run("usporedba Zakona o vodama", func(t *testing.T) {
+		a84, a47 := akti["2021_07_84_1560"], akti["2023_05_47_808"]
+		stanje1 := Primijeni(zov.d.Dijelovi, a84.upute(t, osnova)).Dijelovi
+		stanje2 := Primijeni(stanje1, a47.upute(t, osnova)).Dijelovi
+		u := novaUsporedbaIspita(zov.d.Dijelovi, stanje1, stanje2, a84.p.NN, a47.p.NN)
+		u.provjeri(t)
+		if u.brisani != "clanak-98 clanak-99" || u.dodani != "clanak-97a clanak-100a clanak-100b clanak-100c clanak-100d clanak-101a" {
+			t.Errorf("brisani %s, dodani %s", u.brisani, u.dodani)
+		}
+		if got := u.mijenja[a84.p.NN]; got != "clanak-110 clanak-141 clanak-212 clanak-236" {
+			t.Errorf("NN 84/21 mijenja %s", got)
+		}
+		// Članci 97. i 101. su samo mjesto iza kojeg se dodaju novi članci.
+		const zeli47 = "clanak-1 clanak-2 clanak-4 clanak-5 clanak-25 clanak-50 clanak-97a clanak-100 clanak-100a " +
+			"clanak-100b clanak-100c clanak-100d clanak-101a clanak-103 clanak-105 clanak-210 clanak-224 clanak-225 clanak-226"
+		if got := u.mijenja[a47.p.NN]; got != zeli47 {
+			t.Errorf("NN 47/23 mijenja %s, želi %s", got, zeli47)
+		}
+		if u.dodanoPaIzbrisano != 0 {
+			t.Errorf("%d odsječaka koje je dodala NN 84/21 a izbrisala NN 47/23; izmjene ne diraju iste članke", u.dodanoPaIzbrisano)
+		}
+	})
+
 	// Isti akt kao zalijepljen tekst daje istu podjelu na dijelove.
 	for ime, zeli := range map[string]map[string]int{
 		"dpop":            {models.DioPlana: 10, models.DioTocka: 45},
@@ -163,6 +233,94 @@ func TestIspitniSkupNarodnihNovina(t *testing.T) {
 			a.d = Podijeli(a.p.Odlomci)
 			a.vrste(t, zeli)
 		})
+	}
+}
+
+// Odluke (1. 12. 2026.): ostali propisi o obrani. Narodne novine priloge
+// nekih akata stavljaju u drugi i treći stupac stranice, prilog može biti
+// bez broja, a obrazac u prilogu ima svoju klasu i potpis koji nisu
+// završetak akta. Snimke su u skupu od 1. 12. 2026., uz skup od 25. 11.
+func TestIspitniSkupPriloga(t *testing.T) {
+	dir := os.Getenv("GOCOP_PROPISI_ISPIT")
+	if dir == "" {
+		t.Skip("ispitni skup je izvan repozitorija; zadaj GOCOP_PROPISI_ISPIT")
+	}
+	dir = mapaIspita(dir, "2026-12-01")
+	t.Run("popis voda 1. reda", func(t *testing.T) {
+		a := procitajIspit(t, filepath.Join(dir, "2010_06_79_2264.html"))
+		a.izdanje(t, models.IzdanjeNN{Godina: 2010, Broj: 79, Akt: 2264}, "2010-06-24", "2010-07-02")
+		a.vrste(t, map[string]int{models.DioTocka: 4, models.DioUvod: 1, models.DioZavrsetak: 1})
+		a.tocke(t, map[string]int{models.TockaBroj: 4, models.TockaPodstavak: 366, models.TockaSlovo: 10})
+		a.bezNeprepoznatog(t)
+	})
+	// Obrasci u prilozima imaju „KLASA:”, potpis i M.P., a centrirani
+	// „»OVLASTI” stoji usred članka 12.
+	t.Run("pravilnik o ispitu za vodočuvara", func(t *testing.T) {
+		a := procitajIspit(t, filepath.Join(dir, "2021_10_116_1990.html"))
+		a.izdanje(t, models.IzdanjeNN{Godina: 2021, Broj: 116, Akt: 1990}, "2021-10-27", "2021-11-04")
+		a.vrste(t, map[string]int{models.DioGlava: 6, models.DioClanak: 21, models.DioPrilog: 3, models.DioZavrsetak: 1})
+		a.prilozi(t, 1, "", "", "")
+		a.bezNeprepoznatog(t)
+	})
+	// Popis građevina po branjenim područjima je u drugom stupcu stranice.
+	t.Run("melioracijske građevine", func(t *testing.T) {
+		a := procitajIspit(t, filepath.Join(dir, "2024_04_43_744.html"))
+		a.izdanje(t, models.IzdanjeNN{Godina: 2024, Broj: 43, Akt: 744}, "2024-04-10", "2024-04-18")
+		a.vrste(t, map[string]int{models.DioTocka: 6, models.DioPrilog: 1, models.DioZavrsetak: 1})
+		a.prilozi(t, 29, "")
+		a.bezNeprepoznatog(t)
+	})
+	t.Run("granice vodnih područja", func(t *testing.T) {
+		a := procitajIspit(t, filepath.Join(dir, "2025_08_116_1671.html"))
+		a.izdanje(t, models.IzdanjeNN{Godina: 2025, Broj: 116, Akt: 1671}, "2025-08-29", "2025-09-06")
+		a.vrste(t, map[string]int{models.DioClanak: 8, models.DioPrilog: 1, models.DioZavrsetak: 1})
+		a.prilozi(t, 0, "KARTOGRAFSKI PRIKAZ GRANICA VODNIH PODRUČJA U REPUBLICI HRVATSKOJ")
+		a.bezNeprepoznatog(t)
+	})
+	// Karte su u drugom, a popis gradova i općina po sektoru u trećem stupcu.
+	t.Run("podslivovi, mali slivovi i sektori", func(t *testing.T) {
+		a := procitajIspit(t, filepath.Join(dir, "2025_09_121_1735.html"))
+		a.izdanje(t, models.IzdanjeNN{Godina: 2025, Broj: 121, Akt: 1735}, "2025-09-17", "2025-09-25")
+		a.vrste(t, map[string]int{models.DioClanak: 9, models.DioPrilog: 3, models.DioZavrsetak: 1})
+		a.prilozi(t, 0, "KARTOGRAFSKI PRIKAZ GRANICA VODNIH PODRUČJA I PODRUČJA PODSLIVOVA U REPUBLICI HRVATSKOJ",
+			"KARTOGRAFSKI PRIKAZ GRANICA PODRUČJA MALIH SLIVOVA I PODRUČJA SEKTORA U REPUBLICI HRVATSKOJ",
+			"POPIS JEDINICA PODRUČNE (REGIONALNE) I LOKALNE SAMOUPRAVE KOJE SU U OBUHVATU SEKTORA, ODNOSNO PODRUČJA MALOGA SLIVA")
+		a.bezNeprepoznatog(t)
+	})
+}
+
+// mapaIspita je mapa skupa od zadanog dana. GOCOP_PROPISI_ISPIT smije biti
+// mapa cijelog skupa ili mapa jednog dana (2026-11-25), kao do sada.
+func mapaIspita(dir, dan string) string {
+	if uDanu := filepath.Join(filepath.Dir(dir), dan); filepath.Base(dir) != dan && postoji(uDanu) {
+		return uDanu
+	}
+	return filepath.Join(dir, dan)
+}
+
+func postoji(put string) bool {
+	_, err := os.Stat(put)
+	return err == nil
+}
+
+// prilozi provjerava broj tablica u prilozima i naslove priloga redom.
+func (a *procitanAkt) prilozi(t *testing.T, tablica int, naslovi ...string) {
+	t.Helper()
+	var got []string
+	n := 0
+	for _, d := range a.d.Dijelovi {
+		if d.Vrsta != models.DioPrilog {
+			continue
+		}
+		got = append(got, d.Naslov)
+		for _, s := range d.Stavci {
+			if s.Tablica != nil {
+				n++
+			}
+		}
+	}
+	if n != tablica || !reflect.DeepEqual(got, naslovi) {
+		t.Errorf("prilozi: %d tablica, naslovi %q; želi %d, %q", n, got, tablica, naslovi)
 	}
 }
 
@@ -399,5 +557,154 @@ func (u upute) razlicitiCiljevi() []string {
 		out = append(out, c)
 	}
 	sort.Strings(out)
+	return out
+}
+
+// primjenaIspita primjenjuje izmjenu na stanje i provjerava koliko je
+// uputa koje mijenjaju propis i koliko ih program nije primijenio.
+func primjenaIspita(t *testing.T, a *procitanAkt, osnova *models.Propis, stanje []models.DioPropisa, upute, neprimijenjene int) Primjena {
+	t.Helper()
+	p := Primijeni(stanje, a.upute(t, osnova))
+	ne := 0
+	for _, x := range p.Ishodi {
+		if !x.Primijenjena {
+			ne++
+			t.Logf("NN %d/%d, uputa %d u %v: %s", a.p.NN.Broj, a.p.NN.Godina, x.Redni, x.Dijelovi, x.Napomena)
+		}
+	}
+	if len(p.Ishodi) != upute || ne != neprimijenjene {
+		t.Errorf("NN %d/%d: %d uputa, %d nije primijenjeno; želi %d i %d", a.p.NN.Broj, a.p.NN.Godina, len(p.Ishodi), ne, upute, neprimijenjene)
+	}
+	return p
+}
+
+// oznakeStavaka su oznake stavaka članka, odvojene razmakom.
+func oznakeStavaka(d []models.DioPropisa, oznaka string) string {
+	var o []string
+	for _, x := range d {
+		if x.Oznaka != oznaka {
+			continue
+		}
+		for _, s := range x.Stavci {
+			o = append(o, s.Oznaka)
+		}
+	}
+	return strings.Join(o, " ")
+}
+
+// tockePrvogStavka su oznake točaka prvog stavka članka, odvojene razmakom.
+func tockePrvogStavka(d []models.DioPropisa, oznaka string) string {
+	var o []string
+	for _, x := range d {
+		if x.Oznaka != oznaka || len(x.Stavci) == 0 {
+			continue
+		}
+		for _, tocka := range x.Stavci[0].Tocke {
+			o = append(o, tocka.Oznaka)
+		}
+	}
+	return strings.Join(o, " ")
+}
+
+// usporedbaIspita su usporedbe svih članaka kroz tri stanja, sažete u
+// oznake, da u porukama ne bude teksta propisa.
+type usporedbaIspita struct {
+	stanja            [][]models.DioPropisa
+	izmjene           []models.IzdanjeNN
+	oznake            []string
+	brisani, dodani   string
+	mijenja           map[models.IzdanjeNN]string
+	dodanoPaIzbrisano int
+}
+
+func novaUsporedbaIspita(izvorni, stanje1, stanje2 []models.DioPropisa, nn1, nn2 models.IzdanjeNN) *usporedbaIspita {
+	u := &usporedbaIspita{stanja: [][]models.DioPropisa{izvorni, stanje1, stanje2},
+		izmjene: []models.IzdanjeNN{{}, nn1, nn2}, mijenja: map[models.IzdanjeNN]string{}}
+	ima := map[string]bool{}
+	for _, dd := range u.stanja {
+		for _, d := range dd {
+			if d.Vrsta == models.DioClanak && !ima[d.Oznaka] {
+				ima[d.Oznaka] = true
+				u.oznake = append(u.oznake, d.Oznaka)
+			}
+		}
+	}
+	sort.SliceStable(u.oznake, func(i, j int) bool { return redniClanka(u.oznake[i]) < redniClanka(u.oznake[j]) })
+	return u
+}
+
+// redniClanka je broj članka za redoslijed: „clanak-100a” iza „clanak-100”.
+func redniClanka(oznaka string) int {
+	o := strings.TrimPrefix(oznaka, "clanak-")
+	broj, slovo := 0, 0
+	for _, r := range o {
+		if r >= '0' && r <= '9' {
+			broj = broj*10 + int(r-'0')
+		} else {
+			slovo = int(r-'a') + 1
+		}
+	}
+	return broj*100 + slovo
+}
+
+// provjeri uspoređuje svaki članak, provjerava da se iz odsječaka dobiju
+// sva stanja i da je usporedba ista i drugi put, i sažme promjene.
+func (u *usporedbaIspita) provjeri(t *testing.T) {
+	t.Helper()
+	var brisani, dodani []string
+	mijenja := map[models.IzdanjeNN][]string{}
+	for _, o := range u.oznake {
+		sd, st := u.stanjaClanka(o)
+		oo := UsporediDio(sd)
+		if !reflect.DeepEqual(oo, UsporediDio(sd)) {
+			t.Errorf("%s: druga usporedba je drukčija", o)
+		}
+		if len(oo) == 1 && oo[0].Vrsta == OdsjecakBrisan {
+			brisani = append(brisani, o)
+			continue
+		}
+		if lose := losaStanja(st, oo); len(lose) != 0 {
+			t.Errorf("%s: iz odsječaka se ne dobiju stanja %v", o, lose)
+		}
+		if sd[0].Dio == nil {
+			dodani = append(dodani, o)
+		}
+		for nn := range izmjeneUOdsjeccima(oo) {
+			mijenja[nn] = append(mijenja[nn], o)
+		}
+		for _, x := range oo {
+			if x.Dodala != (models.IzdanjeNN{}) {
+				u.dodanoPaIzbrisano++
+			}
+		}
+	}
+	u.brisani, u.dodani = strings.Join(brisani, " "), strings.Join(dodani, " ")
+	for nn, oo := range mijenja {
+		u.mijenja[nn] = strings.Join(oo, " ")
+	}
+}
+
+// stanjaClanka su tri stanja članka kao dijelovi i kao tekstovi.
+func (u *usporedbaIspita) stanjaClanka(oznaka string) ([]StanjeDijela, []StanjeTeksta) {
+	sd := make([]StanjeDijela, len(u.stanja))
+	st := make([]StanjeTeksta, len(u.stanja))
+	for k, dd := range u.stanja {
+		sd[k], st[k] = StanjeDijela{Izmjena: u.izmjene[k]}, StanjeTeksta{Izmjena: u.izmjene[k]}
+		for i := range dd {
+			if dd[i].Oznaka == oznaka {
+				sd[k].Dio, st[k].Tekst = &dd[i], tekstZaUsporedbu(dd[i])
+			}
+		}
+	}
+	return sd, st
+}
+
+func izmjeneUOdsjeccima(oo []Odsjecak) map[models.IzdanjeNN]bool {
+	out := map[models.IzdanjeNN]bool{}
+	for _, o := range oo {
+		if o.Vrsta != OdsjecakIsti {
+			out[o.Izmjena] = true
+		}
+	}
 	return out
 }

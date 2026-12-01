@@ -352,7 +352,7 @@ func TestPropisiBezServisa503(t *testing.T) {
 			t.Errorf("%s bez servisa: %d %s", put, w.Code, w.Body.String())
 		}
 	}
-	h := NewPropisiHandler(func() *service.PropisiService { return nil }, nil, nil, nil)
+	h := NewPropisiHandler(func() *service.PropisiService { return nil }, nil, nil, nil, nil)
 	for ime, f := range map[string]http.HandlerFunc{"popis": h.Popis, "propis": h.Propis, "dio": h.Dio, "izmjena": h.Izmjena} {
 		w := httptest.NewRecorder()
 		f(w, httptest.NewRequest(http.MethodGet, "/propisi", nil))
@@ -367,7 +367,7 @@ func TestPropisiBezServisa503(t *testing.T) {
 func TestPropisiKvarDajeRecenicu(t *testing.T) {
 	o := novaOkolinaPropisa(t)
 	o.napuni()
-	h := NewPropisiHandler(func() *service.PropisiService { return o.svc }, o.server.templates["propisi.html"], o.server.templates["propis.html"], o.server.templates["propis_izmjena.html"])
+	h := NewPropisiHandler(func() *service.PropisiService { return o.svc }, o.server.templates["propisi.html"], o.server.templates["propis.html"], o.server.templates["propis_izmjena.html"], o.server.templates["propisi_stanja.html"])
 	zahtjev := func(f http.HandlerFunc, put string, vrijednosti map[string]string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(http.MethodGet, put, nil)
 		for k, v := range vrijednosti {

@@ -213,13 +213,15 @@ var uzvodniKoefW = map[string][DnevniDosezi + 1][]float64{
 }
 
 // uzvodniOtisak su postavke dnevnog modela s kojima su izračunate greške na
-// kojima su tablice naučene, i račun promjena uzvodnih letvi.
+// kojima su tablice naučene, i račun promjena uzvodnih letvi. Rezerve
+// Budimpešte (30. 11. 2026.) dodane su bez novog učenja: glavni model je isti,
+// a ispravak se na rezerve ne primjenjuje (jeRezerva).
 // TestUzvodniOtisak pada kad se koja promijeni: tablice tada treba
 // izračunati iznova (vidi gore), pa otisak prepisati.
-const uzvodniOtisak = `batina: ulazi [komarom budapest mohacs], kiša [H I J], rezerve []
-aljmas: ulazi [komarom budapest mohacs batina osijek donji-miholjac], kiša [H I J], rezerve []
-vukovar: ulazi [komarom budapest mohacs batina osijek donji-miholjac], kiša [H I J], rezerve []
-ilok: ulazi [komarom budapest mohacs batina osijek donji-miholjac], kiša [H I J], rezerve []
+const uzvodniOtisak = `batina: ulazi [komarom budapest mohacs], kiša [H I J], rezerve [[komarom dunafoldvar mohacs] [komarom esztergom mohacs]]
+aljmas: ulazi [komarom budapest mohacs batina osijek donji-miholjac], kiša [H I J], rezerve [[komarom dunafoldvar mohacs batina osijek donji-miholjac] [komarom esztergom mohacs batina osijek donji-miholjac]]
+vukovar: ulazi [komarom budapest mohacs batina osijek donji-miholjac], kiša [H I J], rezerve [[komarom dunafoldvar mohacs batina osijek donji-miholjac] [komarom esztergom mohacs batina osijek donji-miholjac]]
+ilok: ulazi [komarom budapest mohacs batina osijek donji-miholjac], kiša [H I J], rezerve [[komarom dunafoldvar mohacs batina osijek donji-miholjac] [komarom esztergom mohacs batina osijek donji-miholjac]]
 dosezi 6, udio regresije 0.75, analogija 25, težinske false, režim kiše 0, kvadrati kiše false
 kiša: dani [1 3 7], unaprijed [2 4 6] (true), korijen false, težina u analogijama 0.5
 dan uživo iz najmanje 18 sati

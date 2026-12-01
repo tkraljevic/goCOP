@@ -164,7 +164,7 @@ const putRezervnihKodova = "/profile/rezervni-kodovi"
 // povratnaAdresaProfila je sigurnaPovratnaAdresa, ali sa stranice novih
 // rezervnih kodova vodi na profil
 func povratnaAdresaProfila(r *http.Request, zadano string) string {
-	if p := sigurnaPovratnaAdresa(r, zadano); p != putRezervnihKodova {
+	if p := sigurnaPovratnaAdresa(r, zadano); p != putRezervnihKodova && p != putKljucaPomocnika {
 		return p
 	}
 	return "/profile"
@@ -208,7 +208,7 @@ func (h *UsersHandler) HandleRezervniKodovi(w http.ResponseWriter, r *http.Reque
 		redirectWith(w, r, natragPrijavaIzvana, "error", err.Error())
 		return
 	}
-	h.prikaziProfil(w, r, kodovi)
+	h.prikaziProfil(w, r, jednomNaProfilu{kodovi: kodovi})
 }
 
 // HandleRezervniKodoviTxt napravi novi niz rezervnih kodova i da ga kao

@@ -161,14 +161,19 @@ type OznakaIzmjene struct {
 type DioNaStranici struct {
 	models.DioPropisa
 	Oznake        []OznakaIzmjene
-	Raspon        string // „članci 224.–227.”
-	Poveznica     string // stalna adresa: „/propisi/zakon-o-vodama/clanak-224”
-	OpisPoveznice string // „Stalna adresa članka 224.”
+	BrisanU       string          // u pročišćenom tekstu: „brisan NN 47/23”
+	Promjene      *PromjeneDijela // promjene prema stanju od kojeg se gledaju; nil kad ih nema ili nisu uključene
+	Raspon        string          // „članci 224.–227.”
+	Poveznica     string          // stalna adresa: „/propisi/zakon-o-vodama/clanak-224”
+	OpisPoveznice string          // „Stalna adresa članka 224.”
 }
 
 // Brisan javlja je li dio izmjenom brisan; stranica mu tada tekst ispisuje
 // prekriženo i posivljeno, da ga nitko ne čita kao važeći
 func (d DioNaStranici) Brisan() bool {
+	if d.BrisanU != "" {
+		return true
+	}
 	for _, o := range d.Oznake {
 		if o.Vrsta == OznakaBrisan && o.VrijediOd == "" {
 			return true
@@ -225,22 +230,16 @@ type StranicaPropisa struct {
 	SviClanci         bool               // akt bez glava, dijelova i priloga: naslovnica pokazuje sve
 	Opseg             propisi.Opseg
 	PoveznicaNN       string
+	// Stanje je izbor pročišćenog teksta i prikaz promjena; nil kad propis
+	// nema izmjena
+	Stanje *PrikazStanja
 }
 
-// Propis je naslovnica propisa po stalnoj adresi ili oznaci zapisa
+// Propis je naslovnica propisa po stalnoj adresi ili oznaci zapisa, u
+// zadanom stanju: zadnjem potvrđenom pročišćenom tekstu koji već vrijedi,
+// a bez njega izvornom tekstu
 func (s *PropisiService) Propis(ctx context.Context, adresa string) (*StranicaPropisa, error) {
-	p, err := s.repo.PoAdresi(ctx, adresa)
-	if err != nil {
-		return nil, err
-	}
-	if p == nil {
-		return nil, ErrNemaPropisa
-	}
-	izmjene, err := s.repo.Izmjene(ctx, p.ID)
-	if err != nil {
-		return nil, err
-	}
-	return slaziStranicu(p, izmjene, s.danas()), nil
+	return s.PropisUStanju(ctx, adresa, IzborStanja{})
 }
 
 // danas je današnji dan po našem vremenu, „2026-11-27”
@@ -256,9 +255,16 @@ func josNeVrijedi(stupa, danas string) bool {
 
 // slaziStranicu slaže naslovnicu propisa s oznakama izmjena
 func slaziStranicu(p *models.Propis, izmjene []models.IzmjenaPropisa, danas string) *StranicaPropisa {
+	return slaziStranicuZa(p, izmjene, izmjene, danas)
+}
+
+// slaziStranicuZa slaže naslovnicu propisa s oznakama samo onih izmjena
+// koje još nisu unesene u tekst (zaOznake); u pročišćenom tekstu to su
+// izmjene iza prikazanog stanja
+func slaziStranicuZa(p *models.Propis, izmjene, zaOznake []models.IzmjenaPropisa, danas string) *StranicaPropisa {
 	st := &StranicaPropisa{Propis: p, Izmjene: izmjene, Opseg: propisi.OpsegIz(p.Dijelovi),
 		PoveznicaNN: adresaNN(p.NN), Neucitane: neucitaneIzmjene(p, izmjene), SviClanci: true}
-	st.Oznake, st.CijeliTekst, st.Nepovezane = oznakeIzmjena(p, izmjene, danas)
+	st.Oznake, st.CijeliTekst, st.Nepovezane = oznakeIzmjena(p, zaOznake, danas)
 	for _, iz := range izmjene {
 		st.PopisIzmjena = append(st.PopisIzmjena, RedakIzmjene{NN: iz.NN, Naziv: iz.Naziv,
 			Stupila: danHR(iz.StupaNaSnagu), JosNeVrijedi: josNeVrijedi(iz.StupaNaSnagu, danas),
@@ -598,7 +604,12 @@ func (s *StranicaDijela) Vrh() string {
 
 // Dio je stranica jednog dijela propisa po stalnoj adresi
 func (s *PropisiService) Dio(ctx context.Context, adresa, oznaka string) (*StranicaDijela, error) {
-	st, err := s.Propis(ctx, adresa)
+	return s.DioUStanju(ctx, adresa, oznaka, IzborStanja{})
+}
+
+// DioUStanju je stalna adresa dijela propisa u izabranom stanju
+func (s *PropisiService) DioUStanju(ctx context.Context, adresa, oznaka string, izbor IzborStanja) (*StranicaDijela, error) {
+	st, err := s.PropisUStanju(ctx, adresa, izbor)
 	if err != nil {
 		return nil, err
 	}

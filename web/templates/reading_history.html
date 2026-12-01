@@ -61,7 +61,7 @@
   <div>
     <div class="letva-vrh">
       <div class="letva-vodostaj">
-        {{if .Latest.LevelCm}}{{intOf .Latest.LevelCm}} cm{{else}}<span class="letva-nije">nije očitan</span>{{end}}
+        {{if .Latest.LevelCm}}{{intOf .Latest.LevelCm}} cm{{else if .Latest.Led}}<span class="letva-nije">{{nazivLeda .Latest.Led}}</span>{{else}}<span class="letva-nije">nije očitan</span>{{end}}
       </div>
       {{if .Latest.Level2Cm}}<span class="reading-meta">nizvodno <strong>{{intOf .Latest.Level2Cm}} cm</strong></span>{{end}}
       {{if .Latest.Phase.InForce}}<span class="badge {{.Latest.Phase.BadgeClass}}">{{.Latest.Phase.Label}}</span>{{end}}
@@ -71,6 +71,7 @@
       <span class="badge badge-inactive" title="Nema novijeg očitanja više od dana">{{icon "triangle-alert"}} kasni</span>{{end}} · {{formatDate .Latest.LocalTime}}
       {{if .Latest.TempC}} · voda <strong>{{brojHRf (deref .Latest.TempC) 1}} °C</strong>{{end}}
       {{if .Latest.RainMm}} · kiša <strong>{{brojHRf (deref .Latest.RainMm) 1}} mm</strong>{{end}}
+      {{with .Latest.OpisLeda}} · led <strong>{{.}}</strong>{{end}}
       {{if not .Station}}{{if .Latest.FlowM3s}} · protok <strong>{{brojHRf (deref .Latest.FlowM3s) 1}} m³/s</strong> izmjereno{{else}}{{with protokHR .Krivulje .Latest.LocalTime .Latest.LevelCm}} · <strong>{{.}} m³/s</strong> <span title="procjena iz HQ krivulje">iz krivulje</span> {{if protokIzvan $.Krivulje $.Latest.LocalTime $.Latest.LevelCm}}<span class="badge badge-inactive" title="vodostaj je do {{prosirenjeKrivulje}} cm izvan raspona u kojem je krivulja umjerena; procjena je produljenje rubnog odsječka">izvan raspona krivulje</span>{{end}}{{end}}{{end}}{{end}}
       {{if .Latest.StructureState}} · {{.Latest.StateLabel}}{{end}}
       {{if .Latest.Gate}} · zapornica {{.Latest.GateLabel}}{{end}}
@@ -226,10 +227,11 @@
         {{if .FlowM3s}}<span class="reading-meta protok" title="protok i odakle je"> · {{brojHRf (deref .FlowM3s) 1}} m³/s {{opisProtoka .FlowMethod .FlowNote}}</span>{{else}}{{$r := .}}{{with protokHR $.Krivulje .LocalTime .LevelCm}}<span class="reading-meta" title="procjena protoka iz HQ krivulje{{if protokIzvan $.Krivulje $r.LocalTime $r.LevelCm}}, {{prosirenjeKrivulje}} cm izvan umjerenog raspona{{end}}"> · {{.}} m³/s{{if protokIzvan $.Krivulje $r.LocalTime $r.LevelCm}} <span class="izvan-krivulje">izvan raspona krivulje</span>{{end}}</span>{{end}}{{end}}
         {{if .TempC}}<span class="reading-meta" title="temperatura vode"> · {{brojHRf (deref .TempC) 1}} °C{{if .TempNote}} ({{.TempNote}}){{end}}</span>{{end}}
         {{if .RainMm}}<span class="reading-meta" title="kiša s kišomjera uz letvu, za prethodni dan"> · kiša {{brojHRf (deref .RainMm) 1}} mm</span>{{end}}
+        {{with .OpisLeda}}<span class="reading-meta" title="ledena pojava na letvi"> · led: {{.}}</span>{{end}}
         {{if .Phase.InForce}}<span class="badge {{.Phase.BadgeClass}}" style="margin-left:0.4rem;">{{.Phase.Label}}</span>{{end}}
       </span>
       <span>{{if index $.Ispravlja .ID}}<a href="/readings/edit/{{.ID}}" class="btn btn-sm btn-link" style="padding:0; color:var(--text-muted);">{{icon "pencil"}}</a>{{end}}</span>
-      {{if or .StructureState .Gate .Observer .Note .HasAgHours (ne .Source "RUČNO") .OriginLabel (not .IsMeasured) .JeOdrazObjekta}}
+      {{if or .StructureState .Gate .Observer .Note .HasAgHours (ne .Source "RUČNO") .OriginLabel (not .IsMeasured) .VezanoUzObjekt}}
       <span class="extra">
         {{if .StructureState}}{{.StateLabel}}{{end}}
         {{if .Gate}}zapornica {{.GateLabel}}{{end}}
@@ -240,7 +242,7 @@
         {{if ne .Source "RUČNO"}} · {{.SourceLabel}}{{end}}
         {{with .OriginLabel}} · {{.}}{{end}}
         {{with .OpisIspravka}} · {{.}}{{end}}
-        {{if .JeOdrazObjekta}} · upisano na objektu, ondje se i ispravlja{{end}}
+        {{if .VezanoUzObjekt}} · upisano na objektu, ondje se i ispravlja{{end}}
       </span>
       {{end}}
     </div>

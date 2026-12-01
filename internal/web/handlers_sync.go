@@ -8,6 +8,7 @@ import (
 
 	"gocop/internal/models"
 	"gocop/internal/peers"
+	"gocop/internal/razmjena"
 )
 
 // Nadzorna ploča sinkronizacije: tko je na mreži, koliko ih odgovara, s kim
@@ -32,6 +33,9 @@ type SyncHandler struct {
 	// prava su potvrde primljenih promjena prava (sinkronizacija_prava.go);
 	// nil: bloka nema
 	prava *potvrdePrava
+	// znanjeKarte je karta bez interneta ovog računala za ključ karta u
+	// stanju (prijenos karte, Znanje); nil: ključa nema
+	znanjeKarte func() *razmjena.ZnanjeKarte
 }
 
 func NewSyncHandler(peersSvc *peers.Service, tmpl *template.Template) *SyncHandler {
@@ -110,9 +114,12 @@ func (h *SyncHandler) HandleStatus(w http.ResponseWriter, r *http.Request) {
 // stanjeZaPrikaz je stanje sinkronizacije za stranicu. Administrator uz
 // njega dobije pokušaje spajanja po adresi, a drugi korisnik s modulom
 // Administracija stanje bez adresa i bez sirovih grešaka, koje nose adrese
-// (plan WEB synca, F1).
+// (plan WEB synca, F1). Karta je karta bez interneta ovog računala, za
+// usporedbu s drugima; razmjena za nju ne zna, pa je dodaje web, iza svih
+// ključeva stanja, kao prije kad je bila zadnje polje stanja.
 type stanjeZaPrikaz struct {
 	*peers.Status
+	Karta    *razmjena.ZnanjeKarte              `json:"karta,omitempty"`
 	Pokusaji map[string][]peers.PokusajSpajanja `json:"pokusaji,omitempty"`
 }
 
@@ -120,11 +127,15 @@ func (h *SyncHandler) zaPrikaz(r *http.Request, st *peers.Status) stanjeZaPrikaz
 	if st == nil {
 		return stanjeZaPrikaz{}
 	}
+	var karta *razmjena.ZnanjeKarte
+	if h.znanjeKarte != nil {
+		karta = h.znanjeKarte()
+	}
 	if !jeAdministrator(r) {
 		bezAdresa(st)
-		return stanjeZaPrikaz{Status: st}
+		return stanjeZaPrikaz{Status: st, Karta: karta}
 	}
-	out := stanjeZaPrikaz{Status: st, Pokusaji: map[string][]peers.PokusajSpajanja{}}
+	out := stanjeZaPrikaz{Status: st, Karta: karta, Pokusaji: map[string][]peers.PokusajSpajanja{}}
 	for _, p := range st.Peers {
 		if l := h.peers.PokusajiSpajanja(p.NodeID); len(l) > 0 {
 			out.Pokusaji[p.NodeID] = l

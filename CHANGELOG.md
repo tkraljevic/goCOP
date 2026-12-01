@@ -4,6 +4,143 @@ Verzije prate [shemu iz administratorskih uputa](docs/INSTALACIJA.md#8-verzije):
 `0.y.x` od `0.1.0` (`v0.1.0-beta`), stabilno `z.y.x` od `1.0.0` (`v1.0.0`).
 Alfa traje dok se ne zaokruže funkcionalnosti koje program treba imati.
 
+## 0.0.74-alfa — 1. 12. 2026.
+
+Led uz očitanje letve, sezona leda u postavkama i potpun zbroj hladnih
+dana na svim računalima. Baza se mijenja: očitanja dobivaju dva polja za
+led; program ih doda sam pri pokretanju. **Ovo izdanje mora biti na svim
+računalima prije nego se počne upisivati led bez vodostaja.** Stariji
+program takvo očitanje pokazuje kao „—”. Ostala razmjena s 0.0.73-alfa ide
+kao i dosad.
+
+- **Led uz očitanje.** U obrascu očitanja letve je polje Led: nema leda,
+  sitni led i sige, obalni led, ledohod (uz postotak površine pod ledom) i
+  ledostaj. Očitanje smije imati samo led, kad se vodostaj ne može
+  očitati. Led se vidi na popisu očitanja i u povijesti letve, a na
+  Prognoze › Led uz svaku postaju stoji zadnje opažanje i kad je upisano.
+  Iz CSV-a letve „led” umjesto vodostaja upisuje se kao led bez vrste.
+- **Sezona leda.** U Postavkama prognoze je kartica Led: uključeno ili
+  isključeno, početak i kraj sezone (zadano 1. 12. do 31. 3.). Mijenja je
+  globalni administrator, a vrijedi na svim računalima. Temperature se
+  počinju čitati 30 dana prije početka sezone.
+- **Zbroj hladnih dana na svim računalima.** Računalo koje izdaje
+  prognozu prvim izdanjem nakon pokretanja i zatim jednom na dan šalje
+  sve izmjerene temperature od početka sezone, ne samo zadnjih 48 sati.
+  Računalo koje se uključilo usred hladnoće tako ima isti zbroj kao
+  izdavač. Najprije treba nadograditi kućni server, jer on izdaje
+  prognozu.
+- **Propisi.** Globalni administrator slaže pročišćeni tekst zakona:
+  za svaki članak koji izmjena dira vidi prethodni tekst, odredbu izmjene
+  i prijedlog s promjenama u boji, pa članak potvrdi ili ispravi. Kad su
+  potvrđeni svi članci izmjene, stranica propisa pokazuje pročišćeni
+  tekst. Čitatelj bira stanje ili dan, a „Pokaži promjene” prekriži
+  izbrisano i podcrta dodano. Učitavanje propisa iz Narodnih novina više
+  ne gubi priloge iz drugog i trećeg stupca stranice, poput popisa
+  melioracijskih građevina po branjenim područjima.
+- **Pomoć.** Objašnjena je dubina nad dnom ispod presjeka korita, kako
+  arhiva sama ulaže završene dane, akti o obrani od leda, zaglavlje
+  ispostave, mađarska i srpska prognoza, stranica Led sa sezonom i upisom
+  leda uz očitanje, tko računu bez uloge daje prvu dužnost i što znači ±
+  uz prognozu.
+- **Pomoćnik preko MCP-a.** Novi alat računa razlike i postotke i
+  pretvara jedinice, pa model ne računa napamet. Pregled prognoza nosi
+  napomene izdanja, a letva se nalazi i bez države u zagradi i bez
+  kvačica. Izvor navodi riječima korisnika, bez imena alata, i ne dodaje
+  ništa što izvor ne kaže. Kad ga se traži da nešto upiše ili preda, kaže
+  da to radi korisnik sam i daje uputu iz Pomoći.
+- **Iznutra.** Prijenos karte bez interneta odvojen je od dijela razmjene
+  koji postaje zasebna biblioteka. Na žici se ništa ne mijenja.
+
+## 0.0.73-alfa — 30. 11. 2026.
+
+Prognoza leda, akti o obrani od leda i zaglavlje ispostave na aktima.
+Baza se mijenja: akti i branjena područja dobivaju nova polja, a propisi
+tablicu potvrda članaka; program ih doda sam pri pokretanju. **Ovo izdanje
+mora biti na svim računalima prije prvog ovjerenog akta o obrani od
+leda.** Stariji program za takav akt pokazuje neispravan potpis. Ostala
+razmjena s 0.0.72-alfa ide kao i dosad.
+
+- **Led na rijekama.** Od 1. 12. do 31. 3. program iz temperature zraka
+  (Open-Meteo) računa zbroj hladnih dana (FDD) za Mohács, Baju, Batinu,
+  Aljmaš, Vukovar, Ilok, Donji Miholjac i Osijek, danas i za 8 dana
+  prognoze. Zbroj se razvrstava u stanja iz tablice „pojava leda”, od
+  „Bez leda” do „Ledostaj vjerojatan”, uz vjerojatnost leda i ledostaja
+  iz zima 1947.–1979. Kad je hladno, na Naslovnoj se pojavi kartica „Led
+  na rijekama” s porukom kad treba početi motrenje leda (zbroj 20) i kad
+  je ledostaj vjerojatan (iznad 100). Kartica vodi na novu stranicu
+  Prognoze › Led: zbroj danas i najviši u 8 dana, izvješće riječima,
+  grafikon zbroja kroz zimu s ključem stanja i tablica dana prognoze.
+  Obrana od leda i dalje se proglašava prema opažanju na rijeci.
+  Temperature preuzima računalo koje izdaje prognozu, a ostala ih dobivaju
+  uz izdanje, za zadnjih 48 sati. Zato je na njima zbroj potpun tek kad
+  su prognozu primala od početka hladnoće.
+- **Akti o obrani od leda.** U obrascu Novi akt je kvačica „Obrana od
+  leda”. Akt tada glasi „obrane od leda”, umjesto vodostaja navodi pojavu
+  leda, a razdoblje obrane dobiva osnovu „ledene pojave”. Špranča sektora
+  ima karticu „Obrana od leda”.
+- **Zaglavlje ispostave na aktima.** Akt koji potpisuje rukovoditelj
+  branjenog područja s vlastitom ispostavom ima gore ispostavu, a ispod
+  podcentar obrane od poplava. Adresa ispostave te adresa, telefon i
+  e-pošta podcentra upisuju se u Administracija › Administrativna
+  organizacija › branjeno područje. Akti sektora ostaju kakvi jesu.
+- **Prognoze.** Dnevni model Dunava (Batina, Aljmaš, Vukovar, Ilok,
+  Osijek) računa i kad Budimpešta ne javlja: umjesto nje uzima
+  Dunaföldvár, pa Esztergom. Uzdužni profil piše „vodno lice jutros
+  miruje” umjesto „pada -0,0 m”, a kad je nizvodno više, „raste”.
+- **Očitanja.** Uz temperaturu vode je gumb ±, pa se s mobitela može
+  upisati temperatura ispod nule.
+- **Pomoćnik preko MCP-a.** Novi alati: pregled cijelog izdanja prognoze
+  jednim pozivom, povijest letve (krajnosti, rekord, valovi obrane),
+  uzdužni profil i čitanje cijelog poglavlja Pomoći. Upit za cijeli
+  listopad ili ožujak više se ne odbija, a uz svaki vodostaj stoji i
+  vrijeme očitanja.
+- **Iznutra.** Propisi dobivaju potvrdu članka nakon izmjene, iz koje će
+  se slagati pročišćeni tekst; u programu se to još ne vidi.
+
+## 0.0.72-alfa — 29. 11. 2026.
+
+Pomoćnik preko MCP-a, vodostaj ustava i crpnih stanica na letvama i objekti
+koje prate i druga područja. Baza se mijenja: objekti i očitanja dobivaju
+po jedno ili dva nova polja, a uz bazu nastaje `sjemenke.db`; program ih
+doda sam pri pokretanju. **Ovo izdanje mora biti na svim računalima prije
+nego se počne upisivati očitanje na ustavi ili crpnoj stanici.** Stariji
+program vodostaj takvog novog upisa na objektu pokazuje kao „—”. Ostala
+razmjena s 0.0.71-alfa ide kao i dosad.
+
+- **Pomoćnik preko MCP-a.** Program s modelom (LM Studio, goose i drugi
+  koji znaju MCP) može čitati goCOP u ime jednog korisnika, samo s
+  njegovim pravima. Ključ za to svatko sam izradi i opozove u Profilu, u
+  odjeljku „Ključevi za pomoćnika”. Pomoćnik samo čita: letve i očitanja,
+  prognozu, kišu i snijeg, usporedbu s mađarskom, srpskom i austrijskom
+  prognozom, dionice, objekte, stanje obrane, Događanja, vodotoke i
+  područja. Vidi samo ono što korisnik vidi u izborniku. Spaja se samo s
+  ovog računala, iz lokalne mreže i preko Tailscalea. Upute su u
+  administratorskim uputama.
+- **Vodostaj upisan na ustavi ili crpnoj stanici ide na letve.** Uzvodni
+  ili unutarnji vodostaj upisuje se na letvu objekta, a nizvodni ili
+  vanjski na drugu letvu. Na objektu ostaje samo zapornica, odnosno stanje
+  i sati agregata. Zato se novi upisi vide i u grafu letve, u provjeri
+  kvara i u prognozi. Stranica objekta, popis očitanja, naslovna,
+  izvješća i dnevnik vodočuvara pokazuju isto kao prije. Stara očitanja
+  zasad ostaju na objektu.
+- **Objekt prate i druga područja.** Kao letvu, i objekt sad mogu pratiti
+  sektori i branjena područja uz matično. Ustava Kopačevo je u BP 16, a
+  prati je i BP 34, kojem pripada nizvodna letva. Takav objekt vidi se u
+  registru, povezanosti, prijavama s terena i obrascu dionice područja
+  koje ga prati.
+- **Sakadaš je nizvodna letva Ustave Kopačevo.** Ista letva bila je
+  upisana dvaput, pa su ručna i javna očitanja stajala na dvije letve.
+  Očitanja su premještena na Ustavu Kopačevo (nizvodno), a uvoz iz
+  evidencije VGI Baranja Sakadaš sad upisuje ondje.
+- **Prognoze.** Letva bez dnevne prognoze više ne nestaje bez riječi: uz
+  izdanje piše zašto, npr. da letva uzvodno nema mjerenja i od kada. Na
+  letvama sa samo dnevnim modelom prvi dan u tablici sad je isti kao na
+  grafu; prije se znao razlikovati do jednog i pol centimetra.
+- **Iznutra.** Pripremljen je prijedlog pročišćenog teksta propisa nakon
+  izmjene i usporedba teksta riječ po riječ; u programu se to još ne
+  vidi. Karta bez interneta razmjenu sad koristi kroz zasebno sučelje, kao
+  priprema za izdvojeni paket razmjene. Za razmjenu se ništa ne mijenja.
+
 ## 0.0.71-alfa — 27. 11. 2026.
 
 Ispravci nakon 0.0.70 te dopune Propisa i Pomoći. Baza se ne mijenja.

@@ -6,8 +6,8 @@ package peers_test
 // „djelomično” i ostaje spremljena i uz mnogo oznaka, i što nosi pozdrav
 // WEB synca. Testovi prolaze na 0.0.71, a očekivanja se do kraja N04 ne
 // mijenjaju. Mijenja se samo priprema u pomoćnicima postaviKartu i
-// spremiProbnuKartu: samo oni zovu kartu (PostaviKarte, SpremiKartu,
-// VelicinaDijelaKarte), a to u N04 seli u vektorskakarta.
+// spremiProbnuKartu: samo oni zovu kartu (prijenos karte, SpremiKartu,
+// VelicinaDijelaKarte), koja je od N04 u paketu vektorskakarta.
 
 import (
 	"bytes"
@@ -23,12 +23,15 @@ import (
 
 	"gocop/internal/models"
 	"gocop/internal/peers"
+	"gocop/internal/vektorskakarta"
 )
 
 // postaviKartu prijavi kartu bez interneta kako to radi goCOP (main.go):
 // mapa karata, opis zadane karte i bez obrane. Opis nil znači da karte nema.
 func postaviKartu(n *node, mapa string, k *models.VektorskaKarta) {
-	n.svc.PostaviKarte(mapa, func() *models.VektorskaKarta { return k }, nil)
+	if _, err := postaviKarteCvoru(n.svc, mapa, func() *models.VektorskaKarta { return k }, nil); err != nil {
+		panic(err) // prijava karte na čvoru iz testa ne pada
+	}
 }
 
 // bajtoviProbneKarte su PMTiles karta od n bajtova: zaglavlje (inačica 3,
@@ -50,10 +53,10 @@ func bajtoviProbneKarte(n int) []byte {
 // u mapu i vrati njezin opis
 func spremiProbnuKartu(t *testing.T, mapa string, n int, dio int64) models.VektorskaKarta {
 	t.Helper()
-	stara := peers.VelicinaDijelaKarte
-	peers.VelicinaDijelaKarte = dio
-	defer func() { peers.VelicinaDijelaKarte = stara }()
-	k, err := peers.SpremiKartu(bytes.NewReader(bajtoviProbneKarte(n)), mapa, "Baranja", "OpenStreetMap (proba)")
+	stara := vektorskakarta.VelicinaDijelaKarte
+	vektorskakarta.VelicinaDijelaKarte = dio
+	defer func() { vektorskakarta.VelicinaDijelaKarte = stara }()
+	k, err := vektorskakarta.SpremiKartu(bytes.NewReader(bajtoviProbneKarte(n)), mapa, "Baranja", "OpenStreetMap (proba)")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -159,20 +162,18 @@ func TestKartaUStupcuRazmjene(t *testing.T) {
 }
 
 // cekajSlozenuKartu čeka da računalo složi kartu otiska koju je dobilo
-// razmjenom; slaže je u pozadini, odmah nakon zadnjeg dijela
+// razmjenom; slaže je u pozadini, odmah nakon zadnjeg dijela. Što računalo
+// zna o svojoj karti daje njegov prijenos karte (Znanje).
 func cekajSlozenuKartu(t *testing.T, ctx context.Context, n *node, otisak string) {
 	t.Helper()
 	rok := time.Now().Add(10 * time.Second)
 	for {
-		st, err := n.svc.Status(ctx, false)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if st.Karta != nil && st.Karta.Otisak == otisak && st.Karta.Slozena {
+		z := prijenos(n.svc).Znanje()
+		if z != nil && z.Otisak == otisak && z.Slozena {
 			return
 		}
-		if time.Now().After(rok) {
-			t.Fatalf("%s nije složio kartu: %+v", n.id, st.Karta)
+		if time.Now().After(rok) || ctx.Err() != nil {
+			t.Fatalf("%s nije složio kartu: %+v", n.id, z)
 		}
 		time.Sleep(10 * time.Millisecond)
 	}

@@ -1,0 +1,220 @@
+package propisi
+
+import (
+	"slices"
+	"strings"
+
+	"gocop/internal/models"
+)
+
+// Radnje uputa koje mijenjaju dijelove: novi tekst članka, stavka ili
+// točke, dodavanje i brisanje dijelova te novi brojevi stavaka i točaka.
+// Novi tekst je u bloku u navodnicima iza „… glasi:”.
+
+// noviTekst zamjenjuje cilj upute tekstom iz bloka: naslov iznad članka,
+// cijeli članak, ili stavke i točke.
+func (t *tekstURadu) noviTekst(u models.UputaIzmjene) string {
+	retci := retciBloka(u.Blok)
+	if len(retci) == 0 {
+		return napomenaBlok
+	}
+	return t.uClancima(u, func(d *radniDio) string { return noviTekstDijela(d, u.Cilj, retci) })
+}
+
+func noviTekstDijela(d *radniDio, c models.CiljUpute, retci []Odlomak) string {
+	if c.NaslovIznad {
+		d.dio.Naslov = spojiRetke(retci)
+		return ""
+	}
+	m, napomena := d.mjesta(c)
+	if napomena != "" {
+		return napomena
+	}
+	if m == nil {
+		return d.noviStavci(retci)
+	}
+	novi := cvoroviBloka(retci, m[0].c.tocka)
+	if novi == nil {
+		return napomenaBlok
+	}
+	m[0].zamijeniCvor(novi)
+	for _, x := range m[1:] {
+		x.ukloni()
+	}
+	return ""
+}
+
+// noviStavci zamjenjuje sve stavke dijela. Redak „Članak 99.” na početku
+// bloka se preskače, a naslov iznad članka ostaje.
+func (r *radniDio) noviStavci(retci []Odlomak) string {
+	if uzorakClanka.MatchString(retci[0].Tekst) {
+		retci = retci[1:]
+	}
+	novi := cvoroviBloka(retci, false)
+	if novi == nil {
+		return napomenaBlok
+	}
+	r.stavci = novi
+	return ""
+}
+
+// dodavanjeDijela dodaje tekst iz bloka iza cilja upute: članke iza
+// članka, stavke iza stavka, točke iza točke.
+func (t *tekstURadu) dodavanjeDijela(u models.UputaIzmjene) string {
+	retci := retciBloka(u.Blok)
+	if len(retci) == 0 {
+		return napomenaBlok
+	}
+	return t.uClancima(u, func(d *radniDio) string { return t.dodajIza(d, u.Cilj, retci) })
+}
+
+func (t *tekstURadu) dodajIza(d *radniDio, c models.CiljUpute, retci []Odlomak) string {
+	m, napomena := d.mjesta(c)
+	if napomena != "" {
+		return napomena
+	}
+	if m == nil {
+		return t.dodajDijeloveIza(d, retci)
+	}
+	zadnje := m[len(m)-1]
+	novi := cvoroviBloka(retci, zadnje.c.tocka)
+	if novi == nil {
+		return napomenaBlok
+	}
+	zadnje.umetniIza(novi)
+	return ""
+}
+
+// dodajDijeloveIza dijeli blok na članke, s naslovima iznad njih, i stavlja
+// ih iza članka sidra. Novi članci su u istoj glavi ili odjeljku kao sidro.
+func (t *tekstURadu) dodajDijeloveIza(sidro *radniDio, retci []Odlomak) string {
+	novi, napomena := t.noviDijelovi(retci, sidro.dio.Roditelj)
+	if napomena != "" {
+		return napomena
+	}
+	i := t.polozaj(sidro) + 1
+	for i < len(t.dijelovi) && t.dijelovi[i].novi {
+		i++
+	}
+	t.dijelovi = append(append(append([]*radniDio(nil), t.dijelovi[:i]...), novi...), t.dijelovi[i:]...)
+	return ""
+}
+
+// noviDijelovi su dijelovi iz bloka. Blok koji se ne da podijeliti na
+// dijelove ili dio čija oznaka već postoji daju napomenu.
+func (t *tekstURadu) noviDijelovi(retci []Odlomak, roditelj string) ([]*radniDio, string) {
+	var novi []*radniDio
+	for _, d := range Podijeli(retci).Dijelovi {
+		if d.Neprepoznato {
+			return nil, napomenaBlok
+		}
+		if t.dio(d.Oznaka) != nil {
+			return nil, napomenaPostoji
+		}
+		if d.Roditelj == "" {
+			d.Roditelj = roditelj
+		}
+		novi = append(novi, radniDioIz(d, true))
+	}
+	if novi == nil {
+		return nil, napomenaBlok
+	}
+	return novi, ""
+}
+
+// brisanjeDijela briše članke, stavke ili točke iz cilja upute. Brojevi
+// ostalih stavaka i točaka ostaju, osim kad ih izmjena izričito mijenja.
+func (t *tekstURadu) brisanjeDijela(u models.UputaIzmjene) string {
+	return t.uClancima(u, func(d *radniDio) string { return t.obrisiUDijelu(d, u.Cilj) })
+}
+
+func (t *tekstURadu) obrisiUDijelu(d *radniDio, c models.CiljUpute) string {
+	m, napomena := d.mjesta(c)
+	if napomena != "" {
+		return napomena
+	}
+	if m == nil {
+		i := t.polozaj(d)
+		t.dijelovi = append(append([]*radniDio(nil), t.dijelovi[:i]...), t.dijelovi[i+1:]...)
+		return ""
+	}
+	for _, x := range m {
+		x.ukloni()
+	}
+	return ""
+}
+
+// preoznacavanje daje dosadašnjim stavcima ili točkama nove brojeve
+// („Dosadašnji stavak 3. postaje stavak 4.”).
+func (t *tekstURadu) preoznacavanje(u models.UputaIzmjene) string {
+	return t.uClancima(u, func(d *radniDio) string { return preoznaciUDijelu(d, u) })
+}
+
+func preoznaciUDijelu(d *radniDio, u models.UputaIzmjene) string {
+	m, napomena := d.mjesta(u.Cilj)
+	switch {
+	case napomena != "":
+		return napomena
+	case m == nil:
+		return napomenaPreoznaka
+	case len(m) != len(u.NoveOznake):
+		return napomenaNeprepoznata
+	}
+	preoznaci(m, u.NoveOznake)
+	return ""
+}
+
+// polozaj je mjesto dijela u tekstu.
+func (t *tekstURadu) polozaj(r *radniDio) int {
+	return slices.Index(t.dijelovi, r)
+}
+
+// retciBloka su retci bloka u navodnicima kao odlomci, bez » na početku
+// bloka i bez «. na kraju.
+func retciBloka(blok []string) []Odlomak {
+	var out []Odlomak
+	for i, r := range blok {
+		if i == 0 {
+			r = strings.TrimPrefix(r, "»")
+		}
+		if i == len(blok)-1 {
+			r = krajBloka.ReplaceAllString(r, "")
+		}
+		if r = strings.TrimSpace(r); r != "" {
+			out = append(out, Odlomak{Tekst: r})
+		}
+	}
+	return out
+}
+
+// cvoroviBloka slaže retke bloka u stavke ili, kad je cilj točka, u točke.
+// Blok koji nije u obliku cilja („(2) …” umjesto točke) daje nil.
+func cvoroviBloka(retci []Odlomak, tocka bool) []*cvor {
+	cc := radniDioIz(models.DioPropisa{Stavci: slozStavke(retci)}, true).stavci
+	if samoTocke(cc) {
+		if !tocka {
+			return nil
+		}
+		cc = cc[0].djeca
+	}
+	for _, c := range cc {
+		if c.tocka != tocka {
+			return nil
+		}
+	}
+	return cc
+}
+
+// samoTocke javlja je li blok samo nabrajanje: slaganje stavaka stavlja
+// točke bez stavka u jedan prazan stavak.
+func samoTocke(cc []*cvor) bool {
+	return len(cc) == 1 && cc[0].oznaka == "" && cc[0].tekst == "" && len(cc[0].djeca) > 0
+}
+
+func spojiRetke(retci []Odlomak) string {
+	t := make([]string, 0, len(retci))
+	for _, r := range retci {
+		t = append(t, r.Tekst)
+	}
+	return strings.Join(t, " ")
+}

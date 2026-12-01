@@ -1,0 +1,83 @@
+{{template "base.html" .}}
+
+{{define "title"}}goCOP — Propisi{{end}}
+
+{{/* Znak „?” vodi na odjeljak Pomoći o propisima */}}
+{{define "sidroPomoci"}}#propisi{{end}}
+
+{{/* Složi pročišćeni tekst (goCOP-m3, 15g · Dokumenti · Propisi, 6b): članci koje izmjena dira, svaki
+     s prethodnim stanjem, odredbom izmjene i prijedlogom programa. Administrator potvrdi ili ispravi
+     članak po članak; program ništa ne potvrđuje sam. Samo globalni administrator. */}}
+{{define "content"}}
+{{with .Slaganje}}{{$s := .}}{{$p := .Propis}}
+<a href="/propisi/{{$p.Adresa}}" class="povratna-poveznica">← {{$p.Naziv}}</a>
+<div class="page-header list-glava">
+  <div>
+    <h1 class="page-title" data-naziv-stranice>Složi pročišćeni tekst</h1>
+    <p class="page-desc">{{$p.Naziv}} · slaže se stanje {{.Stanje}}, na prethodno stanje {{.Prethodno}}</p>
+  </div>
+  <a href="/propisi/{{$p.Adresa}}/stanja" class="btn btn-link">Stanja i izmjene</a>
+</div>
+
+{{if gt (len .Izmjene) 1}}
+<nav class="propis-izbor-stanja" aria-label="Stanje koje se slaže">
+  {{range .Izmjene}}<a href="{{.Poveznica}}" class="propis-cip{{if .Odabrana}} odabrano{{end}}"{{if .Odabrana}} aria-current="page"{{end}}>{{if eq .Potvrdjeno .Ukupno}}{{icon "check"}} {{end}}{{.Stanje}} <small>{{.Potvrdjeno}}/{{.Ukupno}}</small></a>{{end}}
+</nav>
+{{end}}
+{{if not .PrethodnoOK}}<div class="dash-traka propis-traka" role="status">{{icon "triangle-alert"}}<span>Prethodno stanje {{.Prethodno}} još nije potvrđeno. Potvrde ovog stanja slažu se na njega, pa će članak koji se ondje promijeni opet tražiti potvrdu.</span></div>{{end}}
+
+<section class="reg-card propis-slaganje-napredak">
+  <h2>Potvrđeno {{.Potvrdjeno}} od {{len .Clanci}} {{uzBroj (len .Clanci) "članka" "članka" "članaka"}}</h2>
+  <progress max="{{len .Clanci}}" value="{{.Potvrdjeno}}" aria-label="Potvrđeni članci">{{.Potvrdjeno}} od {{len .Clanci}}</progress>
+  <p class="form-help">Članci koje dira izmjena {{.Izmjena.NN.Kratko}}{{with .Opis}}: {{.}}{{end}}.{{if gt (len .Izmjene) 1}} Prethodno stanje, {{.Prethodno}}, ostaje sačuvano.{{end}}</p>
+  <nav class="propis-cipovi" aria-label="Članci izmjene">
+    {{range .Clanci}}<a href="{{.Poveznica}}" class="propis-cip{{if .Potvrden}} potvrden{{end}}{{if and $s.Odabran (eq .Oznaka $s.Odabran.Oznaka)}} odabrano{{end}}"{{if and $s.Odabran (eq .Oznaka $s.Odabran.Oznaka)}} aria-current="true"{{end}}>{{if .Potvrden}}{{icon "check"}} {{end}}{{.Naziv}}{{if eq .Vrsta "brisan"}} · briše se{{else if eq .Vrsta "nov"}} · nov{{end}}</a>{{end}}
+  </nav>
+  <p class="form-help">Svaki potvrđeni članak pamti izmjenu iz koje je nastao, tko ga je potvrdio i kada.{{with .Zadnja}} Zadnji potvrđen: {{$s.ZadnjaUz}}, {{.Potvrdio}}, {{vrijemeHR .Potvrdjeno}}.{{end}}</p>
+</section>
+
+{{with .Odabran}}{{$c := .}}
+<section class="reg-card propis-slaganje-clanak" id="clanak">
+  <div class="propis-slaganje-glava">
+    <h2>{{.Naziv}}{{with .Cjelina}} · {{.}}{{end}} <span class="propis-stanje-cip{{if .Potvrden}} potvrden{{end}}">{{if .Potvrden}}potvrđen{{else}}čeka potvrdu{{end}}</span></h2>
+    <span class="form-help">članak {{.Redni}} od {{len $s.Clanci}}</span>
+  </div>
+  {{if .Zastarjela}}{{with .StaraPotvrda}}<div class="dash-traka propis-traka" role="status">{{icon "info"}}<span>Članak je potvrdio {{.Potvrdio}} {{vrijemeHR .Potvrdjeno}}, ali se poslije promijenila izmjena ili prethodni tekst članka. Pogledajte ga i potvrdite ponovno.</span></div>{{end}}{{end}}
+  {{range .Napomene}}<div class="dash-traka propis-traka" role="status">{{icon "triangle-alert"}}<span>{{.}}</span></div>{{end}}
+  <div class="propis-slaganje-stupci">
+    <div class="propis-stupac">
+      <h3>Prethodno stanje · {{$s.Prethodno}}</h3>
+      {{with .Prije}}{{template "propisStavci" .}}{{else}}<p class="form-help">Članka nema: dodaje ga ova izmjena.</p>{{end}}
+    </div>
+    <div class="propis-stupac propis-stupac-odredba">
+      <h3>Odredba izmjene · {{$s.Izmjena.NN.Puno}}</h3>
+      {{range .Odredbe}}<p>{{.Tekst}}</p>{{with .Blok}}<div class="propis-navod">{{range .}}<p>{{.}}</p>{{end}}</div>{{end}}{{else}}<p class="form-help">Program nije našao odredbu uz ovaj članak.</p>{{end}}
+      <p><a href="/propisi/{{$p.Adresa}}/izmjene/{{$s.Izmjena.NN.ID}}">Otvori izmjenu</a></p>
+    </div>
+    <div class="propis-stupac">
+      <h3>{{if .Potvrden}}Potvrđeni tekst{{else}}Predloženi novi tekst{{end}}</h3>
+      {{template "propisPromjene" .Promjene}}
+      {{with .Potvrda}}<p class="form-help">Potvrdio {{.Potvrdio}}, {{vrijemeHR .Potvrdjeno}}{{if .Ispravljeno}}, ispravljeno{{with .Razlog}}: {{.}}{{end}}{{end}}.</p>{{end}}
+    </div>
+  </div>
+  <p class="form-help">Usporedite {{if .Potvrden}}potvrđeni tekst{{else}}prijedlog{{end}} s prethodnim stanjem i odredbom izmjene. Izbrisano je prekriženo, a dodano crtkano podcrtano, oboje u boji izmjene. Program ništa ne potvrđuje sam.</p>
+  <div class="propisi-gumbi propis-slaganje-gumbi samo-racunalo">
+    {{if ne .Vrsta "brisan"}}<a href="/propisi/{{$p.Adresa}}/slaganje/{{$s.Izmjena.NN.ID}}/ispravi?clanak={{.Oznaka}}" class="btn btn-link">{{if .Potvrden}}Ispravi tekst{{else}}Ispravi prijedlog{{end}}</a>{{end}}
+    {{if not .Potvrden}}
+    <form method="POST" action="/propisi/{{$p.Adresa}}/slaganje/{{$s.Izmjena.NN.ID}}/potvrdi">
+      <input type="hidden" name="clanak" value="{{.Oznaka}}">
+      <input type="hidden" name="otisak_izmjene" value="{{.OtisakIzmjene}}">
+      <input type="hidden" name="otisak_prije" value="{{.OtisakPrije}}">
+      <button type="submit" class="btn btn-primary">{{if eq .Vrsta "brisan"}}Potvrdi brisanje{{else}}Potvrdi članak{{end}}</button>
+    </form>
+    {{else}}{{with $s.Sljedeci}}<a href="{{.}}" class="btn btn-secondary">Sljedeći koji čeka</a>{{end}}{{end}}
+  </div>
+  <p class="form-help propis-samo-mobitel">Na mobitelu se pročišćeni tekst samo pregledava. Potvrdite ga na računalu.</p>
+</section>
+{{end}}
+
+{{if .Gotovo}}
+<div class="dash-traka propis-traka" role="status">{{icon "check"}}<span>Potvrđeni su svi članci izmjene {{.Izmjena.NN.Kratko}}. {{if .PrethodnoOK}}Stanje {{.Stanje}} je potvrđeno i čitatelji ga vide kao zadano{{if .Izmjena.StupaNaSnagu}} od dana kad izmjena stupa na snagu{{end}}. Prethodna stanja ostaju sačuvana.{{else}}Stanje {{.Stanje}} bit će potvrđeno kad se potvrdi i prethodno stanje.{{end}} Pročišćeni tekst služi za snalaženje. Službeni tekst je onaj u Narodnim novinama.</span></div>
+{{end}}
+{{end}}
+{{end}}

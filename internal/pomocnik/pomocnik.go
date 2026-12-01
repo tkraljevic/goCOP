@@ -1,0 +1,207 @@
+// Package pomocnik je sloj alata kojim model pregledava goCOP s pravima
+// korisnika u čije ime radi (plan „Pomoćnik i MCP”, faza 1). Svaki alat
+// zove isti servis kao web, a vidi samo module koje korisnik ima u
+// izborniku. Alat izvan njegovih modula se ne izvodi. Svaki poziv ostaje u
+// zapisu poziva na ovom čvoru. U fazi pregleda alati samo čitaju.
+//
+// Uz alate idu sjemenke: upute modelu kako čitati goCOP i raditi s njim, u
+// zasebnoj bazi sjemenke.db zajedno s odlomcima Pomoći (znanje.go).
+package pomocnik
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"time"
+
+	"gocop/internal/models"
+)
+
+// Uvijek je modul alata koji vidi svaki korisnik (search_knowledge, whoami)
+const Uvijek = "uvijek"
+
+// Greške poziva: korisnik je nepoznat, alat ne postoji ili ga korisnik
+// nema u svojim modulima
+var (
+	ErrBezKorisnika   = errors.New("alat radi samo u ime prijavljenog korisnika")
+	ErrNepoznatAlat   = errors.New("nema takvog alata")
+	ErrAlatNedostupan = errors.New("alat nije u modulima koje korisnik vidi")
+)
+
+// Korisnik je djelatnik u čije ime alat radi, kao prijava na webu
+// (service.SessionView): račun i njegove ovlasti.
+type Korisnik struct {
+	User  *models.User
+	Perms *models.UserPermissions
+}
+
+// provjeri traži uključen račun s ovlastima istog računa
+func (k Korisnik) provjeri() error {
+	if k.User == nil || k.Perms == nil || k.Perms.User.ID != k.User.ID {
+		return ErrBezKorisnika
+	}
+	if !k.User.IsActive {
+		return fmt.Errorf("%w: račun je isključen", ErrBezKorisnika)
+	}
+	return nil
+}
+
+// Izvedba je ono što alat radi; uvijek dobiva korisnika i radi s njegovim
+// pravima. Ulaz je JSON prema shemi alata.
+type Izvedba func(ctx context.Context, k Korisnik, ulaz json.RawMessage) (any, error)
+
+// Alat je jedan alat sloja: ime na engleskom (kao u planu treninga), opis
+// na hrvatskom, modul iz models.Modules ili Uvijek, JSON shema ulaza.
+type Alat struct {
+	Ime      string
+	Opis     string
+	Modul    string
+	SamoCita bool
+	Ulaz     json.RawMessage
+	Izvedi   Izvedba
+}
+
+// Vidljivost je isto pravilo vidljivosti modula kao izbornik na webu
+// (service.ModuleService.Visibility)
+type Vidljivost interface {
+	Visibility(ctx context.Context, u *models.User, perms *models.UserPermissions) (models.Visibility, error)
+}
+
+// Zapisnik pamti pozive alata (ZapisPoziva)
+type Zapisnik interface {
+	Zapisi(ctx context.Context, p Poziv) error
+}
+
+// Postavke servisa pomoćnika
+type Postavke struct {
+	Alati  []Alat
+	Moduli Vidljivost
+	Zapis  Zapisnik
+	Sat    func() time.Time // prazno: time.Now
+}
+
+// Servis je sloj alata: popis alata, provjera modula i zapis poziva
+type Servis struct {
+	alati   []Alat
+	poImenu map[string]*Alat
+	moduli  Vidljivost
+	zapis   Zapisnik
+	sat     func() time.Time
+}
+
+// Novi slaže servis i provjerava popis alata
+func Novi(p Postavke) (*Servis, error) {
+	if p.Moduli == nil || p.Zapis == nil {
+		return nil, errors.New("pomoćnik treba vidljivost modula i zapis poziva")
+	}
+	s := &Servis{alati: p.Alati, poImenu: map[string]*Alat{}, moduli: p.Moduli, zapis: p.Zapis, sat: p.Sat}
+	if s.sat == nil {
+		s.sat = time.Now
+	}
+	for i := range s.alati {
+		if err := s.dodaj(&s.alati[i]); err != nil {
+			return nil, err
+		}
+	}
+	return s, nil
+}
+
+// dodaj upisuje alat u kazalo po imenu
+func (s *Servis) dodaj(a *Alat) error {
+	if err := provjeriAlat(a); err != nil {
+		return err
+	}
+	if _, ima := s.poImenu[a.Ime]; ima {
+		return fmt.Errorf("alat %s je dvaput na popisu", a.Ime)
+	}
+	s.poImenu[a.Ime] = a
+	return nil
+}
+
+// provjeriAlat: ime, opis, izvedba, poznat modul, valjana shema; u fazi
+// pregleda svaki alat samo čita
+func provjeriAlat(a *Alat) error {
+	if a.Ime == "" || a.Opis == "" || a.Izvedi == nil {
+		return fmt.Errorf("alat %q nema ime, opis ili izvedbu", a.Ime)
+	}
+	if !a.SamoCita {
+		return fmt.Errorf("alat %s: u fazi pregleda alati samo čitaju", a.Ime)
+	}
+	if !json.Valid(a.Ulaz) {
+		return fmt.Errorf("alat %s: shema ulaza nije valjan JSON", a.Ime)
+	}
+	return provjeriModul(a)
+}
+
+// provjeriModul: modul alata je Uvijek ili jedan iz models.Modules
+func provjeriModul(a *Alat) error {
+	if a.Modul != Uvijek && !models.IsModule(a.Modul) {
+		return fmt.Errorf("alat %s: nepoznat modul %q", a.Ime, a.Modul)
+	}
+	return nil
+}
+
+// SviAlati su svi alati na popisu, za provjere (svaki alat ima sjemenku)
+func (s *Servis) SviAlati() []Alat {
+	return append([]Alat(nil), s.alati...)
+}
+
+// Alati su alati koje korisnik vidi: Uvijek i alati modula iz njegova
+// izbornika, redom popisa
+func (s *Servis) Alati(ctx context.Context, k Korisnik) ([]Alat, error) {
+	v, err := s.vidljivo(ctx, k)
+	if err != nil {
+		return nil, err
+	}
+	var out []Alat
+	for _, a := range s.alati {
+		if vidi(v, a.Modul) {
+			out = append(out, a)
+		}
+	}
+	return out, nil
+}
+
+// vidljivo su moduli korisnika po pravilu izbornika
+func (s *Servis) vidljivo(ctx context.Context, k Korisnik) (models.Visibility, error) {
+	if err := k.provjeri(); err != nil {
+		return nil, err
+	}
+	return s.moduli.Visibility(ctx, k.User, k.Perms)
+}
+
+// vidi: alat Uvijek vidi svatko, ostale samo tko ima modul. Prazan skup
+// ne otvara ništa (models.Visibility.Sees bi ga pustio).
+func vidi(v models.Visibility, modul string) bool {
+	return modul == Uvijek || v[modul]
+}
+
+// Pozovi izvodi alat u ime korisnika i zapisuje poziv. Izvor je odakle je
+// poziv došao (npr. mcp, pomocnik).
+func (s *Servis) Pozovi(ctx context.Context, k Korisnik, ime string, ulaz json.RawMessage, izvor string) (any, error) {
+	pocetak := s.sat()
+	rez, err := s.izvedi(ctx, k, ime, ulaz)
+	p := noviPoziv(k, ime, ulaz, izvor, pocetak, s.sat().Sub(pocetak), err)
+	if zerr := s.zapis.Zapisi(ctx, p); zerr != nil {
+		log.Printf("pomoćnik: poziv alata %s nije zapisan: %v", ime, zerr)
+	}
+	return rez, err
+}
+
+// izvedi provjerava smije li korisnik alat i izvodi ga
+func (s *Servis) izvedi(ctx context.Context, k Korisnik, ime string, ulaz json.RawMessage) (any, error) {
+	a, ok := s.poImenu[ime]
+	if !ok {
+		return nil, fmt.Errorf("%w: %s", ErrNepoznatAlat, ime)
+	}
+	v, err := s.vidljivo(ctx, k)
+	if err != nil {
+		return nil, err
+	}
+	if !vidi(v, a.Modul) {
+		return nil, fmt.Errorf("%w: %s (modul %s)", ErrAlatNedostupan, ime, models.ModuleLabel(a.Modul))
+	}
+	return a.Izvedi(ctx, k, ulaz)
+}

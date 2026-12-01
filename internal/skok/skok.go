@@ -68,16 +68,18 @@ func Prevelik(a, b Tocka, prag float64) bool {
 
 // vratioSe javlja je li se iduće očitanje n nakon sumnjive vrijednosti s
 // vratilo na razinu z od koje je s odskočila: n je blizu z, a daleko od s.
-// Kad n nije blizu z, vrijednost s se prihvaća: n je nastavio novu razinu
-// (pravi val ili ispuštanje elektrane) ili je otišao dalje.
+// Kad je n blizu s, vrijednost s se prihvaća: n je nastavio novu razinu
+// (pravi val ili ispuštanje elektrane). Kad je otišao dalje, odlučuje
+// stepenica.
 func vratioSe(z, s, n Tocka, prag float64) bool {
 	return !Prevelik(z, n, prag) && Prevelik(s, n, prag)
 }
 
 // Procijeni odlučuje o svakoj točki niza poredanog po vremenu. Vrijednost
 // koja od zadnje prihvaćene odskoči više od praga (Prevelik) odbacuje se kad
-// se iduće očitanje vrati na staru razinu, prihvaća se kad ostane na novoj
-// ili ode dalje, a dok idućeg nema, čeka. Odbačena vrijednost ne postaje
+// se iduće očitanje vrati na staru razinu, prihvaća se kad ostane na novoj,
+// a kad iduće ode još dalje, odluka čeka da se niz vrati ili stane
+// (stepenica). Dok idućeg nema, čeka. Odbačena vrijednost ne postaje
 // razina od koje se mjeri iduća. Stalna točka se uvijek prihvaća.
 //
 // Točka bez bliske razine prije sebe (prva u nizu, ili prva nakon rupe u
@@ -120,10 +122,42 @@ func odluci(tocke []Tocka, z, i int, prag float64) Odluka {
 		return Prihvaceno
 	case i+1 == len(tocke):
 		return Ceka
-	case vratioSe(*prije, t, tocke[i+1], prag):
+	}
+	return nakonSkoka(tocke, *prije, i, prag)
+}
+
+// nakonSkoka je odluka o točki i koja je odskočila od razine z, prema
+// idućem očitanju: vratilo se (odbaci), ostalo na novoj razini (prihvati)
+// ili otišlo još dalje u istom smjeru (stepenica). Iduće koje se okrene,
+// ali ne do z, prihvaća točku kao i prije.
+func nakonSkoka(tocke []Tocka, z Tocka, i int, prag float64) Odluka {
+	t, n := tocke[i], tocke[i+1]
+	switch {
+	case vratioSe(z, t, n, prag):
 		return Odbaceno
+	case Prevelik(t, n, prag) && (t.Cm-z.Cm)*(n.Cm-t.Cm) > 0:
+		return stepenica(tocke, z, i, prag)
 	}
 	return Prihvaceno
+}
+
+// stepenica je odluka o točki i koja je odskočila od razine z, a iduće je
+// otišlo još dalje. Mjerilo u kvaru zna rasti u stepenicama, svaki sat
+// sve više, dok susjedne letve stoje, pa iduće koje ode dalje skok ne
+// potvrđuje. Niz se prati do
+// NajduljeCekanje: kad se vrati na razinu z, točka se odbacuje, a kad stane
+// (dva uzastopna očitanja blizu), prihvaća se. Dok ni jedno ni drugo nije
+// stiglo, točka čeka.
+func stepenica(tocke []Tocka, z Tocka, i int, prag float64) Odluka {
+	for j := i + 1; j < len(tocke) && tocke[j].Kad.Sub(tocke[i].Kad) <= NajduljeCekanje; j++ {
+		if !Prevelik(z, tocke[j], prag) {
+			return Odbaceno
+		}
+		if !Prevelik(tocke[j-1], tocke[j], prag) {
+			return Prihvaceno
+		}
+	}
+	return Ceka
 }
 
 // poRupi je odluka o točki i prema iduća dva očitanja n i n2: odbacuje se

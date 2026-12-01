@@ -19,15 +19,24 @@ package razmjena
 //     promijenjeno značenje smiju samo kad Dogovor kaže da obje strane imaju
 //     oznaku.
 //
-// Oznake nikad ne sadrže ime protokola ni „gocop”: ALPN je ime protokola,
-// '-' i oznaka, a ime protokola postaje postavka. sadrzaj/1 je rezervirano
-// za roj; web/1 (od F3b) javlja samo računalo prijavljeno za WEB sync.
+// Oznake biblioteke nikad ne sadrže zadano ime protokola „gocop”. Ime
+// protokola iz postavke smije biti dio oznake, i biblioteke i one koju
+// prijavljuje aplikacija (peers.PrijaviKorak), jer na žici ne smeta
+// (Odluke (30. 11. 2026.)): ime protokola ulazi u potpise u obliku
+// <protokol>-<vrsta>-v1|, a oznaka tako ne može izgledati.
+// NaseMogucnosti su samo oznake biblioteke; oznake koje prijavi aplikacija
+// pozivatelj dodaje sam, pa čišćenje (OciscenoUz, NepoznateOznakeUz) uvijek
+// dobije popis kao argument.
+// sadrzaj/1 je rezervirano za roj; web/1 (od F3b) javlja samo računalo
+// prijavljeno za WEB sync.
 //
 // Tipovi polja su zauvijek: mogucnosti je popis teksta, vrste mapa teksta na
 // cijeli broj, cekaNadogradnju cijeli broj. Drugi tip srušio bi kod starijeg
 // čvora dekodiranje cijele granice, pa novi oblik ide samo pod novi ključ.
 
 import (
+	"errors"
+	"fmt"
 	"maps"
 	"slices"
 	"strconv"
@@ -59,21 +68,11 @@ const ImeRupe = "rupe"
 // OznakaRupe je prva inačica rupa u nizu
 const OznakaRupe = ImeRupe + "/1"
 
-// ImeDijeloviKarte je ime oznake dijelova karte bez interneta: želje
-// smiju nositi otiske dijelova karte, a sadržaj stavke vrste "karta-dio"
-// bez kanala. Primatelj bez oznake takvu stavku ne razumije (upisao bi je
-// među sadržaje kao siroče), pa se dijelovi traže i šalju samo kad Dogovor
-// kaže da je obje strane imaju.
-const ImeDijeloviKarte = "dijelovi-karte"
-
-// OznakaDijeloviKarte je prva inačica dijelova karte
-const OznakaDijeloviKarte = ImeDijeloviKarte + "/1"
-
 // ImeWeb je ime oznake WEB synca (plan WEB synca, F3b): računalo prima
 // pozive WEB synca preko sastajališta i na njih odgovara, uz web_sync =
 // false odzivom „isključeno”. Javlja je samo računalo koje je prijavljeno
 // za WEB sync (internal/peers), pa je nema u NaseMogucnosti, ali je ovaj
-// program zna (NepoznateOznake).
+// program zna (NepoznateOznakeUz).
 const ImeWeb = "web"
 
 // OznakaWeb je prva inačica WEB synca
@@ -155,24 +154,43 @@ const (
 	UlogaPreuzima = "preuzima" // preuzima vodostaje s izvora
 )
 
-// NaseMogucnosti su oznake koje ovaj program objavljuje, poredane i bez
-// ponavljanja. Svaki poziv daje novi popis.
+// NaseMogucnosti su oznake koje objavljuje sama biblioteka, poredane i bez
+// ponavljanja. Oznake koje prijavi aplikacija (peers.PrijaviKorak) nisu
+// ovdje. Svaki poziv daje novi popis.
 func NaseMogucnosti() []string {
-	return []string{OznakaDijeloviKarte, OznakaGranicaOdbijenih, OznakaPotpisVerzije, OznakaRazmjena, OznakaRupe}
+	return []string{OznakaGranicaOdbijenih, OznakaPotpisVerzije, OznakaRazmjena, OznakaRupe}
 }
 
-// NepoznateOznake su ispravne oznake druge strane čije ime ovaj program ne
-// zna (G7: djelomično razumljeno), poredane. Gledaju se samo oznake koje
-// se pamte (ocisceneOznake), pa ih nikad nije više od najviseOznaka.
-func NepoznateOznake(njihove []string) []string {
-	znam := map[string]bool{}
-	for _, o := range append(NaseMogucnosti(), OznakaWeb) {
-		ime, _, _ := procitajOznaku(o)
-		znam[ime] = true
+// ErrNeispravnaOznaka: oznaka nije oblika ime/N iz pravila mogućnosti
+var ErrNeispravnaOznaka = errors.New("oznaka mogućnosti nije oblika ime/N")
+
+// ProvjeriOznaku rastavi oznaku ime/N po pravilu mogućnosti, a za sve
+// drugo vrati ErrNeispravnaOznaka. Služi onome tko oznaku tek objavljuje
+// (npr. dodatni korak razgovora), da neispravnu odbije prije razgovora.
+func ProvjeriOznaku(oznaka string) (ime string, n int, err error) {
+	ime, n, ok := procitajOznaku(oznaka)
+	if !ok {
+		return "", 0, fmt.Errorf("%w: %q", ErrNeispravnaOznaka, oznaka)
+	}
+	return ime, n, nil
+}
+
+// NepoznateOznakeUz su ispravne oznake druge strane čije ime ovaj program
+// ne zna (G7: djelomično razumljeno), poredane. znam su oznake koje ovaj
+// program objavljuje (prednost iz OciscenoUz), sa ili bez web/1; ime web
+// je uvijek poznato. Gledaju se samo oznake koje se pamte (ocisceneOznake
+// uz prednost znam, kao kod spremljenog znanja), pa ih nikad nije više od
+// najviseOznaka.
+func NepoznateOznakeUz(njihove, znam []string) []string {
+	imena := map[string]bool{ImeWeb: true}
+	for _, o := range znam {
+		if ime, _, ok := procitajOznaku(o); ok {
+			imena[ime] = true
+		}
 	}
 	var out []string
-	for _, o := range ocisceneOznake(njihove) {
-		if ime, _, _ := procitajOznaku(o); !znam[ime] {
+	for _, o := range ocisceneOznake(njihove, znam) {
+		if ime, _, _ := procitajOznaku(o); !imena[ime] {
 			out = append(out, o)
 		}
 	}
@@ -198,15 +216,17 @@ func Dogovor(moje, njihove []string) map[string]int {
 	return out
 }
 
-// Ocisceno je znanje druge strane kakvo se smije spremiti: ispravne oznake
-// bez ponavljanja, poredane i ograđene, vrste s ispravnim imenom i shemom
-// od 1 naviše, i broj na čekanju ne manji od nule. Nepoznate oznake
-// ostaju, jer se po njima vidi što druga strana zna, a ovaj program ne.
-// Bez ijedne ispravne oznake ili vrste to polje je nil, pa spremljene
-// oznake daju isti Dogovor kao popis koji je stigao. Od uloga ostaju samo
-// poznate.
-func (z Znanje) Ocisceno() Znanje {
-	return Znanje{Mogucnosti: ocisceneOznake(z.Mogucnosti), Vrste: ocisceneVrste(z.Vrste), CekaNadogradnju: max(z.CekaNadogradnju, 0),
+// OciscenoUz je znanje druge strane kakvo se smije spremiti: ispravne
+// oznake bez ponavljanja, poredane i ograđene, vrste s ispravnim imenom i
+// shemom od 1 naviše, i broj na čekanju ne manji od nule. U ogradi oznaka
+// prednost imaju one iz prednost (oznake koje ovaj program objavljuje),
+// sa ili bez web/1: oznake imena web prednost ne dobivaju, kao u 0.0.71.
+// Nepoznate oznake ostaju, jer se po njima vidi što druga strana zna, a
+// ovaj program ne. Bez ijedne ispravne oznake ili vrste to polje je nil,
+// pa spremljene oznake daju isti Dogovor kao popis koji je stigao. Od
+// uloga ostaju samo poznate.
+func (z Znanje) OciscenoUz(prednost []string) Znanje {
+	return Znanje{Mogucnosti: ocisceneOznake(z.Mogucnosti, prednost), Vrste: ocisceneVrste(z.Vrste), CekaNadogradnju: max(z.CekaNadogradnju, 0),
 		Uloge: ocisceneUloge(z.Uloge), Karta: ocisceneKarta(z.Karta)}
 }
 
@@ -261,11 +281,12 @@ func ispravne(oznake []string) map[string]bool {
 }
 
 // ocisceneOznake su ispravne oznake, poredane i bez ponavljanja, najviše
-// najviseOznaka; bez ijedne nil. Ograda prvo zadrži oznake koje ima i ovaj
-// program, a tek onda prve po abecedi, pa ne mijenja Dogovor.
-func ocisceneOznake(oznake []string) []string {
+// najviseOznaka; bez ijedne nil. Ograda prvo zadrži oznake iz prednost
+// (one koje ima i ovaj program) osim onih imena web, a tek onda prve po
+// abecedi, pa ne mijenja Dogovor.
+func ocisceneOznake(oznake, prednost []string) []string {
 	sve := ispravne(oznake)
-	out := zajednicke(sve)
+	out := zajednicke(sve, prednost)
 	for _, oznaka := range slices.Sorted(maps.Keys(sve)) {
 		if len(out) < najviseOznaka && !slices.Contains(out, oznaka) {
 			out = append(out, oznaka)
@@ -275,11 +296,17 @@ func ocisceneOznake(oznake []string) []string {
 	return out
 }
 
-// zajednicke su naše oznake koje ima i druga strana; bez ijedne nil
-func zajednicke(njihove map[string]bool) []string {
+// zajednicke su oznake iz prednost koje ima i druga strana, redom iz
+// prednost, bez ponavljanja i najviše najviseOznaka; bez ijedne nil. Oznake
+// imena web se preskaču: web/1 javlja samo računalo prijavljeno za WEB
+// sync, pa ga 0.0.71 u ogradi nije stavljao naprijed.
+func zajednicke(njihove map[string]bool, prednost []string) []string {
 	var out []string
-	for _, oznaka := range NaseMogucnosti() {
-		if njihove[oznaka] {
+	for _, oznaka := range prednost {
+		if ime, _, _ := procitajOznaku(oznaka); ime == ImeWeb {
+			continue
+		}
+		if len(out) < najviseOznaka && njihove[oznaka] && !slices.Contains(out, oznaka) {
 			out = append(out, oznaka)
 		}
 	}

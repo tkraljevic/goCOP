@@ -105,7 +105,8 @@ func TestTemperaturaIProtokKrozRute(t *testing.T) {
 	// obrazac ima tri kartice, vodostaj prva
 	mora(zovi(http.MethodGet, "/readings/new?station="+st.ID.String(), nil), "obrazac",
 		`aria-controls="kartica-vodostaj"`, "Temperatura", "Protok", `name="temp_c"`, `name="flow_m3s"`, "nema krivulju protoka",
-		`name="temp_note"`, `name="flow_method"`, `name="flow_note"`, "Napomena uz vodostaj")
+		`name="temp_note"`, `name="flow_method"`, `name="flow_note"`, "Napomena uz vodostaj",
+		`data-predznak-za="level_cm"`, `data-predznak-za="temp_c"`)
 
 	// Očitanje je od jučer: povijest letve zadano pokazuje zadnjih 30 dana,
 	// pa bi stalan datum s vremenom ispao iz nje.
@@ -152,6 +153,16 @@ func TestTemperaturaIProtokKrozRute(t *testing.T) {
 	samoTemp, _ := readingRepo.List(ctx, repository.ReadingFilter{StationID: st.ID.String(), Limit: 1})
 	mux.HandleFunc("GET /readings/edit/{id}", h.ShowForm)
 	mora(zovi(http.MethodGet, "/readings/edit/"+samoTemp[0].ID.String(), nil), "uređivanje", `value="8,0"`)
+
+	// temperatura ispod nule (gumb ± dodaje minus ispred upisanog)
+	w = zovi(http.MethodPost, "/readings/create", url.Values{"station_id": {st.ID.String()}, "temp_c": {"-0,4"}, "measured_at": {jucer + "T11:00"}})
+	if w.Code != http.StatusSeeOther || !strings.Contains(w.Header().Get("Location"), "success") {
+		t.Fatalf("upis temperature ispod nule: %d %s", w.Code, w.Header().Get("Location"))
+	}
+	minus, err := readingRepo.List(ctx, repository.ReadingFilter{StationID: st.ID.String(), Limit: 1})
+	if err != nil || len(minus) != 1 || minus[0].TempC == nil || *minus[0].TempC != -0.4 {
+		t.Fatalf("temperatura ispod nule: %v %+v", err, minus)
+	}
 }
 
 // Protok stoji i na slici korita, ispod natpisa vode

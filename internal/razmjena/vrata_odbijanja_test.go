@@ -127,19 +127,21 @@ func TestVrataJavljajuZastoNisuPustila(t *testing.T) {
 
 // Oznake druge strane koje ovaj program ne zna, poredane, bez neispravnih.
 // web/1 program zna od F3b, iako ga javlja samo računalo s WEB syncom.
+// Omotača NepoznateOznake od N04 nema, pa se zove NepoznateOznakeUz s
+// oznakama biblioteke; očekivanja su ista.
 func TestNepoznateOznake(t *testing.T) {
-	got := NepoznateOznake([]string{OznakaRazmjena, OznakaRupe, "web/1", "web/2", "stranice/2", "losa oznaka", "razmjena/2"})
+	got := NepoznateOznakeUz([]string{OznakaRazmjena, OznakaRupe, "web/1", "web/2", "stranice/2", "losa oznaka", "razmjena/2"}, NaseMogucnosti())
 	if want := []string{"stranice/2"}; !slices.Equal(got, want) {
 		t.Errorf("nepoznate oznake %v, želim %v", got, want)
 	}
-	if NepoznateOznake(NaseMogucnosti()) != nil {
+	if NepoznateOznakeUz(NaseMogucnosti(), NaseMogucnosti()) != nil {
 		t.Error("vlastite oznake su nepoznate")
 	}
 	var mnogo []string
 	for i := range 1000 {
 		mnogo = append(mnogo, fmt.Sprintf("oznaka-%04d/1", i))
 	}
-	got = NepoznateOznake(append(mnogo, OznakaRazmjena))
+	got = NepoznateOznakeUz(append(mnogo, OznakaRazmjena), NaseMogucnosti())
 	if len(got) != najviseOznaka-1 || !slices.IsSorted(got) || got[0] != "oznaka-0000/1" {
 		t.Errorf("od 1000 nepoznatih javljeno %d: %v…", len(got), got[:min(3, len(got))])
 	}

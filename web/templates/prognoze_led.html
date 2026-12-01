@@ -1,0 +1,98 @@
+{{template "base.html" .}}
+
+{{define "title"}}goCOP — Prognoze · Led{{end}}
+
+{{define "content"}}
+{{template "prognozeKartice" "led"}}
+{{/* Prognoze › Led (crtež od 30. 11. 2026.): postaje kao čipovi, na
+     mobitelu padajući izbornik; za izabranu postaju pločice, izvješće,
+     grafikon zbroja hladnih dana kroz sezonu i dani prognoze. */}}
+{{with .Poruka}}<p class="kartica-prazna izrada">{{.}}</p>{{end}}
+{{if .Postaje}}
+<nav class="prog-izbor" aria-label="Postaja">
+  <div class="prog-cipovi">
+    {{range .Postaje}}{{if .Prazan}}<span class="uzd-cip prog-cip prog-cip-prazan" title="{{.Napomena}}" aria-disabled="true">{{.Naziv}}</span>
+    {{else}}<a href="{{.URL}}" class="uzd-cip prog-cip"{{if .Odabran}} aria-current="true"{{end}}>{{.Naziv}}</a>
+    {{end}}{{end}}
+  </div>
+</nav>
+<form method="get" action="/prognoze/led" class="prog-izbor-mob led-postaja-mob">
+  <label class="prog-polje"><span class="prog-polje-natpis">Postaja</span>
+    <select name="postaja" class="prog-polje-izbor">
+      {{range .Postaje}}<option value="{{.Oznaka}}"{{if .Odabran}} selected{{end}}>{{.Naziv}}</option>
+      {{end}}
+    </select>{{icon "chevron-down"}}</label>
+  <button type="submit" class="btn btn-secondary prog-prikazi">Prikaži</button>
+</form>
+{{end}}
+
+{{with .Odabrana}}
+<h2 class="led-naslov">{{.Naziv}}</h2>
+<p class="led-definicija"><strong>FDD (zbroj hladnih dana)</strong> je zbroj srednjih dnevnih temperatura zraka ispod 0 °C, bez predznaka. Primjer: tri dana po −5 °C daju FDD 15. Što je zbroj veći, rijeka se dulje hladila i led je vjerojatniji.</p>
+{{if not .Ima}}
+<p class="kartica-prazna nedostupno">{{icon "triangle-alert"}} Za ovu postaju nema temperatura za danas.</p>
+{{else}}
+{{if .Poruke}}<div class="led-poruke" role="status">
+  {{range $i, $p := .Poruke}}{{if and $.Odabrana.Uzbuna (eq $i 0)}}<p class="led-uzbuna">{{icon "triangle-alert"}}<span>{{$p}}</span></p>{{else}}<p>{{$p}}</p>{{end}}{{end}}
+</div>{{end}}
+<div class="led-plocice">
+  {{range .Plocice}}<div class="led-plocica {{.Klasa}}">
+    <span class="led-plocica-natpis">{{.Natpis}}</span>
+    <span class="led-plocica-broj">{{.Vrijednost}}</span>
+    <span class="led-plocica-pod">{{.Pod}}</span>
+  </div>{{end}}
+</div>
+<div class="led-izvjestaj">
+  {{range .Izvjestaj}}<p>{{.}}</p>{{end}}
+  {{with .Opazanje}}<p class="led-opazanje">{{.}}</p>{{end}}
+</div>
+<section class="led-graf" aria-labelledby="led-graf-naslov">
+  <h3 id="led-graf-naslov" class="led-podnaslov">Zbroj hladnih dana kroz sezonu</h3>
+  {{.Graf}}
+  <ul class="kisa-kljuc led-razredi" aria-label="Stanja iz interpretacijske tablice">
+    {{range .Razredi}}<li{{if .Danas}} class="led-razred-danas"{{end}}><span class="kisa-kljuc-boja led-razred-{{.Razred}}"></span><span><strong>{{.Naziv}}</strong> · {{.Raspon}}{{if .Danas}} (danas){{end}}<span class="led-razred-recenica">{{.Recenica}}</span></span></li>
+    {{end}}
+  </ul>
+  <ul class="led-kljuc">
+    <li><span class="led-kljuc-crta zbroj"></span>zbroj do danas</li>
+    <li><span class="led-kljuc-crta prognoza"></span>prognoza za 8 dana</li>
+    <li><span class="led-kljuc-crta otapanje"></span>ako se led otapa postupno</li>
+    <li><span class="led-kljuc-stupac"></span>srednja dnevna temperatura zraka</li>
+  </ul>
+</section>
+<section aria-labelledby="led-dani-naslov">
+  <h3 id="led-dani-naslov" class="led-podnaslov">Dani prognoze</h3>
+  <div class="table-wrapper">
+    <table class="led-dani">
+      <thead><tr><th>Dan</th><th>Temperatura</th><th>Zbroj</th><th>Stanje</th></tr></thead>
+      <tbody>
+        {{range .Dani}}<tr{{if .Danas}} class="led-dani-danas"{{end}}>
+          <td>{{.Datum}}{{if .Danas}} (danas){{end}}</td>
+          <td>{{.Temp}}</td>
+          <td>{{.Zbroj}}</td>
+          <td><span class="badge {{.Klasa}}">{{.Stanje}}</span></td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+</section>
+{{end}}
+{{end}}
+
+<div class="snijeg-podnozje led-podnozje">
+  <p>Zbroj počinje prvog dana niza od tri dana ispod nule, a vraća se na nulu nakon dva dana s +2 °C ili jednog s +4 °C. Siva crta pokazuje koliko bi zbroja ostalo kad bi topli dani led otapali postupno.</p>
+  <p>Motrenje leda počinje pri 20, a iznad 100 ledostaj je vjerojatan. Ploveći led na 25 % površine, ledostaj i ledeni čep opažaju se na rijeci; prema njima se proglašava obrana od leda.</p>
+  <p>Vjerojatnost je udio dana s ledom i ledostajem u istom stanju u zimama 1947.–1979. Temperature: Open-Meteo.</p>
+</div>
+<script>
+// na mobitelu izbor postaje šalje sama promjena
+(function () {
+  var f = document.querySelector('.led-postaja-mob');
+  if (f) {
+    f.querySelector('.prog-prikazi').hidden = true;
+    f.postaja.addEventListener('change', function () { f.submit(); });
+  }
+})();
+</script>
+{{end}}

@@ -724,7 +724,7 @@ func buildIndex(ctx context.Context, d Deps, area models.Area) (*index, error) {
 	for _, w := range waters {
 		ix.addWater(w)
 	}
-	embankments, err := d.Structures.ListStructures(ctx, "", area.ID, models.StructureKindEmbankment, "")
+	embankments, err := d.Structures.ListMaticne(ctx, "", area.ID, models.StructureKindEmbankment, "")
 	if err != nil {
 		return nil, err
 	}

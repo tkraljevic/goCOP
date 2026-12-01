@@ -26,6 +26,13 @@ func (s *StructureService) List(ctx context.Context, sectorID string, areaID int
 	return s.repo.ListStructures(ctx, sectorID, areaID, kind, search)
 }
 
+// ListMaticne su objekti po matičnom sektoru i području, bez onih koje
+// sektor ili područje samo prati: za mjesta koja rade s objektima koje
+// područje održava (program održavanja, skladišta)
+func (s *StructureService) ListMaticne(ctx context.Context, sectorID string, areaID int, kind, search string) ([]models.Structure, error) {
+	return s.repo.ListMaticne(ctx, sectorID, areaID, kind, search)
+}
+
 func (s *StructureService) Get(ctx context.Context, id uuid.UUID) (*models.Structure, error) {
 	return s.repo.GetStructure(ctx, id)
 }
@@ -63,10 +70,15 @@ func (s *StructureService) CanCreate(perms *models.UserPermissions) bool {
 		len(perms.AllowedSectors) > 0 || len(perms.AllowedAreas) > 0)
 }
 
-// provjeriVeze: sektor dolazi iz područja, broj agregata je razuman, smjer
-// rada poznat, a ustava smije biti u sklopu crpne stanice
-func (s *StructureService) provjeriVeze(ctx context.Context, st *models.Structure) error {
+// provjeriVeze: sektor dolazi iz područja, sektori i područja koji objekt
+// prate su u registru (staro je objekt prije izmjene, nil za novi), broj
+// agregata je razuman, smjer rada poznat, a ustava smije biti u sklopu
+// crpne stanice
+func (s *StructureService) provjeriVeze(ctx context.Context, st, staro *models.Structure) error {
 	if err := s.sektorIzPodrucja(ctx, st); err != nil {
+		return err
+	}
+	if err := s.provjeriPracenje(ctx, st, staro); err != nil {
 		return err
 	}
 	if err := st.ProvjeriBrojAgregata(); err != nil {
@@ -148,7 +160,7 @@ func (s *StructureService) UstaveUSklopu(ctx context.Context, cs *models.Structu
 	return out, nil
 }
 
-func (s *StructureService) validate(ctx context.Context, st *models.Structure) error {
+func (s *StructureService) validate(ctx context.Context, st, staro *models.Structure) error {
 	st.Name = strings.TrimSpace(st.Name)
 	if st.Name == "" {
 		return errors.New("naziv objekta je obavezan")
@@ -156,7 +168,7 @@ func (s *StructureService) validate(ctx context.Context, st *models.Structure) e
 	if st.AreaID <= 0 {
 		return errors.New("objekt mora pripadati sektoru i branjenom području")
 	}
-	if err := s.provjeriVeze(ctx, st); err != nil {
+	if err := s.provjeriVeze(ctx, st, staro); err != nil {
 		return err
 	}
 	known := false
@@ -196,7 +208,7 @@ func (s *StructureService) sektorIzPodrucja(ctx context.Context, st *models.Stru
 }
 
 func (s *StructureService) Create(ctx context.Context, perms *models.UserPermissions, st *models.Structure) error {
-	if err := s.validate(ctx, st); err != nil {
+	if err := s.validate(ctx, st, nil); err != nil {
 		return err
 	}
 	if !s.CanEdit(perms, st) {
@@ -225,7 +237,7 @@ func (s *StructureService) Update(ctx context.Context, perms *models.UserPermiss
 	if st.Origin == "" {
 		st.Origin = current.Origin
 	}
-	if err := s.validate(ctx, st); err != nil {
+	if err := s.validate(ctx, st, current); err != nil {
 		return err
 	}
 	// premještaj u drugo područje traži pravo i ondje; tko objekt uređuje po

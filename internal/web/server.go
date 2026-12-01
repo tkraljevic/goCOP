@@ -28,6 +28,7 @@ import (
 	"gocop/internal/hydro"
 	"gocop/internal/javnivodostaji"
 	"gocop/internal/kisomjeri"
+	"gocop/internal/led"
 	"gocop/internal/ledger"
 	"gocop/internal/models"
 	"gocop/internal/peers"
@@ -37,6 +38,7 @@ import (
 	"gocop/internal/repository"
 	"gocop/internal/service"
 	"gocop/internal/snijeg"
+	"gocop/internal/vektorskakarta"
 	webassets "gocop/web"
 
 	"github.com/google/uuid"
@@ -69,6 +71,8 @@ func (k KartaPostavke) Ima() bool { return k.Plocice != "" }
 type Server struct {
 	prijaveGresaka *service.PrijavaGreskeService // prijave grešaka i prijedlozi s kukca u gornjoj traci
 	propisi        *service.PropisiService       // Dokumenti › Propisi, propisi_rute.go
+	pomocnik       Pomocnik                      // vrata /mcp i ključevi pomoćnika, pomocnik_mcp.go
+	ogranicenjeMCP *ogranicenjeUpita             // granica upita na /mcp
 
 	stareLozinke *stareLozinke                                     // računi sa starom zajedničkom lozinkom, stare_lozinke.go
 	postavljanje *PostavljanjeHandler                              // stranica Postavljanje svježeg čvora
@@ -135,6 +139,9 @@ type Server struct {
 	kisMjerenja        *kisomjeri.Spremiste     // mjerenja stvarnih kišomjera i oborine s Open-Meteo; nil dok se ne postavi
 	kisaSlivova        KisaSlivovaFunc          // kiša po slivovima za naslovnu; nil dok se ne postavi
 	snijeg             *snijeg.Izvor            // snijeg na tlu u alpskim slivovima; nil dok se ne postavi
+	led                *led.Izvor               // procjena leda na Dravi i Dunavu; nil dok se ne postavi
+	prognozeH          *PrognozeHandler         // stranica Prognoze, i za alate pomoćnika; nil prije ruta
+	stationsH          *StationsHandler         // stranice letve, i za povijest u alatima pomoćnika; nil prije ruta
 	tjedna             func() StanjeTjedne      // tjedna priprema lanca; nil dok se ne postavi
 	svjeza             func() SvjezaArhiva      // stanje svježe arhive za Izvore arhive; nil dok se ne postavi
 	razmjena           RazmjenaFunc             // stanje razmjene za pločicu na naslovnoj
@@ -147,6 +154,7 @@ type Server struct {
 	followRepo         *repository.FollowRepository
 	onFollowChange     func()
 	peersService       *peers.Service
+	prijenosKarte      *vektorskakarta.Prijenos // karta bez interneta; nil dok se ne postavi
 	db                 *sql.DB
 	dbPath             string
 	arhiva             *repository.ArhivaRepository
@@ -220,6 +228,8 @@ func templateFuncs() template.FuncMap {
 		"svjeze":             func() int64 { return time.Now().Unix() },
 		"osStacionaze":       models.OsStacionaze,
 		"vrsteBiljeske":      func() []struct{ Vrsta, Naziv, Opis string } { return models.VrsteBiljeske },
+		"ledenePojave":       func() []string { return models.LedenePojave },
+		"nazivLeda":          models.NazivLeda,
 		"vrstaBiljeskeNaziv": models.NazivVrsteBiljeske,
 		// ogradeZaNiz spaja izdavačevu ogradu, koja stiže s paketom i stoji uz
 		// sam niz, s vlastitima koje je upisao operater.
@@ -634,7 +644,7 @@ func NewServer(
 	for _, page := range []string{"dashboard.html", "registri.html", "users.html", "user_detail.html", "user_form.html", "duty_form.html", "profile.html", "sections.html", "section_detail.html", "section_form.html", "territories.html", "county_form.html", "municipality_form.html", "municipality_detail.html", "stations.html", "station_detail.html", "station_form.html", "station_history.html", "station_history_form.html", "paket_pregled.html", "watercourses.html", "watercourse_detail.html", "watercourse_form.html", "slivovi.html", "kisomjer_form.html", "kisomjer.html", "karta.html", "structures.html", "structure_detail.html", "structure_form.html", "povezanost_objekata.html", "readings.html", "reading_history.html", "reading_form.html", "arhiva_ispravci.html", "moduli.html", "settings.html", "odrzavanje.html", "organizacija.html", "sector_form.html", "area_form.html", "contractor_form.html", "firme.html", "nazivi.html", "sudionici.html",
 		"administracija.html", "administracija_prijave.html", "administracija_prijava.html", "uvozi.html", "sinkronizacija.html", "pretplate.html", "baza.html", "baza_paket.html", "izvori.html", "uvoz_niza.html",
 		"dnevnici.html", "dnevnici_izbor.html", "administracija_potpisi.html", "prijave.html", "prijava_form.html", "prijava.html", "vodocuvar.html", "vodocuvar_list.html", "vodocuvar_kalendar.html", "posao.html", "dnevnik_form.html", "dnevnik.html", "dnevnik_cop.html", "dnevnik_cop_form.html", "dnevnik_list.html", "dnevnik_obracun.html", "dnevnik_dezurstva.html", "dnevnik_iors.html", "izvjesca.html", "izvjesce_form.html", "izvjesce.html", "sektorsko_form.html", "sektorsko.html", "obracun_postavke.html",
-		"sredstva.html", "katalog.html", "skladiste.html", "zaprimi.html", "potrebe_form.html", "potrebe.html", "dogadjanja.html", "skladiste_form.html", "promet_form.html", "promet.html", "gdje_ima.html", "na_terenu.html", "popisi.html", "popis_form.html", "popis.html", "pomoc.html", "prognoze.html", "prognoze_vrijeme.html", "prognoze_metoda.html", "prognoze_postavke.html", "prognoze_model.html", "prognoze_racun.html", "akti.html", "akt_form.html", "akt.html", "primatelji.html", "spranca.html", "posta_racun.html", "administracija_posta.html", "posta_sanducic.html", "posta_pismo.html", "posta_novo.html", "posta_potpis.html", "sektor.html", "administracija_opcije.html", "administracija_tema.html", "administracija_karte.html", "administracija_telemetrija.html", "imenik_exchange.html", "county_detail.html", "djelatnici_dezurstva.html", "odbijenica.html", "administracija_prijava_izvana.html", "propisi.html", "propis.html", "propis_izmjena.html", "propisi_ucitaj.html", "propisi_provjera.html", "propisi_provjera_izmjene.html"} {
+		"sredstva.html", "katalog.html", "skladiste.html", "zaprimi.html", "potrebe_form.html", "potrebe.html", "dogadjanja.html", "skladiste_form.html", "promet_form.html", "promet.html", "gdje_ima.html", "na_terenu.html", "popisi.html", "popis_form.html", "popis.html", "pomoc.html", "prognoze.html", "prognoze_vrijeme.html", "prognoze_led.html", "prognoze_metoda.html", "prognoze_postavke.html", "prognoze_model.html", "prognoze_racun.html", "akti.html", "akt_form.html", "akt.html", "primatelji.html", "spranca.html", "posta_racun.html", "administracija_posta.html", "posta_sanducic.html", "posta_pismo.html", "posta_novo.html", "posta_potpis.html", "sektor.html", "administracija_opcije.html", "administracija_tema.html", "administracija_karte.html", "administracija_telemetrija.html", "imenik_exchange.html", "county_detail.html", "djelatnici_dezurstva.html", "odbijenica.html", "administracija_prijava_izvana.html", "propisi.html", "propis.html", "propis_izmjena.html", "propisi_ucitaj.html", "propisi_provjera.html", "propisi_provjera_izmjene.html", "propisi_slaganje.html", "propisi_ispravi.html", "propisi_stanja.html"} {
 		t, err := template.New("base.html").Funcs(tmplFuncs).ParseFS(templatesFS, DijeloviPredloska(page)...)
 		if err != nil {
 			return nil, fmt.Errorf("greška pri parsiranju predloška %s: %w", page, err)
@@ -724,6 +734,7 @@ func (s *Server) setupRoutes() {
 	territoriesH.SetKarta(func() KartaPostavke { return s.karta })
 	territoriesH.SetVodnaPodrucja(s.userService, s.sectionService)
 	stationsH := NewStationsHandler(s.stationService, s.templates["stations.html"])
+	s.stationsH = stationsH // i alatima pomoćnika (PovijestPomocnika)
 	stationsH.SetPageTemplates(s.templates["station_detail.html"], s.templates["station_form.html"],
 		s.templates["station_history.html"], s.templates["station_history_form.html"],
 		s.sectionService, s.watercourseService)
@@ -1029,6 +1040,7 @@ func (s *Server) setupRoutes() {
 	s.mux.Handle("GET /pomoc", s.authMiddleware(http.HandlerFunc(pomocH.ShowPomoc)))
 
 	prognozeH := NewPrognozeHandler(s.templates["prognoze.html"], s.Prognoze, s.stationService)
+	s.prognozeH = prognozeH // i alatima pomoćnika (PrognozePomocnika)
 	prognozeH.SetUsers(s.userService)
 	prognozeH.SetMetoda(s.templates["prognoze_metoda.html"])
 	prognozeH.SetPostavke(s.templates["prognoze_postavke.html"])
@@ -1043,6 +1055,7 @@ func (s *Server) setupRoutes() {
 		return s.akti.IzmijeniOpcije(ctx, p, izmjena)
 	})
 	prognozeH.SetNapomena(s.napomenaPodataka, s.spremiNapomenuPodataka)
+	prognozeH.SetSezonaLeda(s.sezonaLeda, s.spremiSezonuLeda)
 	prognozeH.SetReadings(s.readingService)
 	prognozeH.kisa = func() KisaSlivovaFunc { return s.kisaSlivova }
 	prognozeH.SetWatercourses(s.watercourseService)
@@ -1070,6 +1083,10 @@ func (s *Server) setupRoutes() {
 		podrucja: s.podrucjaVremena}
 	s.mux.Handle("GET /prognoze/vrijeme", s.authMiddleware(http.HandlerFunc(prognozeVrijemeH.ShowVrijeme)))
 	s.mux.Handle("GET /prognoze/vrijeme/dio", s.authMiddleware(http.HandlerFunc(prognozeVrijemeH.ShowDio)))
+	// Prognoze › Led: zbroj hladnih dana po postajama
+	prognozeLedH := &LedPrognozaHandler{tmpl: s.templates["prognoze_led.html"], glava: prognozeH.zaglavlje,
+		izvor: func() *led.Izvor { return s.led }, opazanja: s.readingService.ZadnjiLed}
+	s.mux.Handle("GET /prognoze/led", s.authMiddleware(http.HandlerFunc(prognozeLedH.ShowLed)))
 	s.mux.Handle("GET /prognoze/o-prognozi", s.authMiddleware(http.HandlerFunc(prognozeH.ShowMetoda)))
 	s.mux.Handle("GET /prognoze/postavke", s.authMiddleware(http.HandlerFunc(prognozeH.ShowPostavke)))
 	s.mux.Handle("GET /prognoze/model", s.authMiddleware(http.HandlerFunc(prognozeH.ShowModel)))
@@ -1078,6 +1095,7 @@ func (s *Server) setupRoutes() {
 	s.mux.Handle("POST /prognoze/postavke", s.authMiddleware(http.HandlerFunc(prognozeH.SpremiPostavke)))
 	s.mux.Handle("POST /prognoze/postavke/snijeg", s.samoAdmin(http.HandlerFunc(prognozeH.SpremiSnijeg)))
 	s.mux.Handle("POST /prognoze/napomena-podataka", s.samoAdmin(http.HandlerFunc(prognozeH.SpremiNapomenu)))
+	s.mux.Handle("POST /prognoze/postavke/led", s.samoAdmin(http.HandlerFunc(prognozeH.SpremiSezonuLeda)))
 	s.mux.Handle("GET /prognoze/pricuvno.xlsx", s.authMiddleware(http.HandlerFunc(prognozeH.IzvoziPricuvno)))
 	// krug traje i po nekoliko minuta i pita sve izvore, pa ga rukom
 	// pokreću samo dežurni i administrator (Odluke (30. 10. 2026.), 7)
@@ -1166,6 +1184,8 @@ func (s *Server) setupRoutes() {
 	s.mux.Handle("POST /profile/racunala/zaboravi-sva", s.authMiddleware(http.HandlerFunc(usersH.HandleZaboraviSvaRacunala)))
 	s.mux.Handle("POST /profile/rezervni-kodovi", s.authMiddleware(http.HandlerFunc(usersH.HandleRezervniKodovi)))
 	s.mux.Handle("POST /profile/rezervni-kodovi.txt", s.authMiddleware(http.HandlerFunc(usersH.HandleRezervniKodoviTxt)))
+	// pomoćnik: vrata /mcp i osobni ključevi na profilu
+	s.rutePomocnika(usersH)
 
 	// Pregled tuđim očima — administrator vidi program kao odabrani djelatnik
 	s.mux.Handle("POST /view-as/stop", s.authMiddleware(http.HandlerFunc(authH.HandleStopViewAs)))
@@ -1415,6 +1435,7 @@ func (s *Server) setupRoutes() {
 	s.mux.Handle("POST /administracija/karte/ikona", s.samoAdmin(http.HandlerFunc(aktiH.HandleVlastitaIkona)))
 	s.mux.Handle("POST /administracija/karte/ikona/obrisi", s.samoAdmin(http.HandlerFunc(aktiH.HandleObrisiIkonu)))
 	aktiH.SetPeers(s.peersService)
+	aktiH.SetPrijenosKarte(func() *vektorskakarta.Prijenos { return s.prijenosKarte })
 	s.mux.Handle("POST /administracija/karte/vektorska", s.samoAdmin(http.HandlerFunc(aktiH.HandleUcitajKartu)))
 	s.mux.Handle("GET /administracija/karte/vektorska.cop", s.samoAdmin(http.HandlerFunc(aktiH.HandleIzveziKartu)))
 	s.mux.Handle("POST /administracija/karte/vektorska/makni", s.samoAdmin(http.HandlerFunc(aktiH.HandleMakniKartu)))
@@ -1622,6 +1643,7 @@ func (s *Server) setupRoutes() {
 	syncH.gumbProvjere = s.gumbProvjereVeze
 	syncH.mjeriMrezu = s.mjeriMrezu
 	syncH.prava = s.potvrdePrava()
+	syncH.znanjeKarte = func() *razmjena.ZnanjeKarte { return s.prijenosKarte.Znanje() }
 	s.mux.Handle("GET /sinkronizacija", s.authMiddleware(http.HandlerFunc(syncH.ShowDashboard)))
 	s.mux.Handle("POST /sinkronizacija/provjeri-vezu", s.samoAdmin(http.HandlerFunc(syncH.handleProvjeriRacunalo)))
 	s.mux.Handle("POST /sinkronizacija/prava", s.samoAdmin(http.HandlerFunc(syncH.handleOdlukaPrava)))
@@ -1720,6 +1742,24 @@ func (s *Server) spremiNapomenuPodataka(ctx context.Context, p *models.UserPermi
 	return s.akti.SpremiNapomenuPodataka(ctx, p, tekst)
 }
 
+// sezonaLeda vraća sezonu leda; dok servis akata nije spojen, vrijedi ona s
+// kojom računalo radi
+func (s *Server) sezonaLeda(ctx context.Context) led.Sezona {
+	if s.akti == nil {
+		return led.SezonaURadu()
+	}
+	return s.akti.SezonaLeda(ctx)
+}
+
+// spremiSezonuLeda sprema sezonu leda; dok servis akata nije spojen, ništa
+// se ne sprema
+func (s *Server) spremiSezonuLeda(ctx context.Context, p *models.UserPermissions, sez led.Sezona) error {
+	if s.akti == nil {
+		return fmt.Errorf("Sezona leda nije spremljena: na ovom računalu to sada nije moguće.")
+	}
+	return s.akti.SpremiSezonuLeda(ctx, p, sez)
+}
+
 // izmijeniOpcije mijenja dio općih prekidača; dok servis akata nije spojen,
 // ništa se ne sprema
 func (s *Server) izmijeniOpcije(ctx context.Context, p *models.UserPermissions, izmjena func(*models.Opcije)) error {
@@ -1740,11 +1780,11 @@ func DijeloviPredloska(stranica string) []string {
 		dijelovi = append(dijelovi, "akt_papir.html")
 	case "dashboard.html":
 		dijelovi = append(dijelovi, "naslovna_kartice.html")
-	case "prognoze.html", "prognoze_vrijeme.html":
+	case "prognoze.html", "prognoze_vrijeme.html", "prognoze_led.html":
 		dijelovi = append(dijelovi, "prognoze_kartice.html")
 	case "settings.html", "pretplate.html", "baza.html", "administracija_karte.html", "administracija_potpisi.html":
 		dijelovi = append(dijelovi, "postavke_cvora.html")
-	case "propis.html", "propis_izmjena.html", "propisi_provjera.html", "propisi_provjera_izmjene.html":
+	case "propis.html", "propis_izmjena.html", "propisi_provjera.html", "propisi_provjera_izmjene.html", "propisi_slaganje.html", "propisi_ispravi.html":
 		dijelovi = append(dijelovi, "propisi_dijelovi.html")
 	case "vodocuvar_list.html":
 		// Oznaka stanja lista stoji u vodocuvar.html. Stranica lista čita se zadnja,
@@ -2120,6 +2160,16 @@ func (s *Server) SetDatabase(db *sql.DB, path string) {
 	postaviMapuKarata(path)
 }
 
+// SetPrijenosKarte daje poslužitelju prijenos karte bez interneta ovog
+// računala (vektorskakarta.Novi, prijavljen razmjeni): Administracija ›
+// Karte iz njega piše koliko je karte stiglo, a stanje razmjene nosi kartu
+// ovog računala. Zove se prije Start.
+func (s *Server) SetPrijenosKarte(p *vektorskakarta.Prijenos) { s.prijenosKarte = p }
+
+// PrijenosKarte je prijenos karte bez interneta koji je poslužitelj dobio
+// (SetPrijenosKarte); nil bez njega
+func (s *Server) PrijenosKarte() *vektorskakarta.Prijenos { return s.prijenosKarte }
+
 // SetKarta daje poslužitelju izvor pločica za kartu. Prazan predložak URL-a
 // znači da se karta ne prikazuje — čvor bez interneta i bez preuzetih pločica
 // nema što crtati, pa je bolje ne prikazati ništa nego prazan okvir.
@@ -2145,6 +2195,17 @@ func (s *Server) SetKisomjeriMjerenja(sp *kisomjeri.Spremiste) { s.kisMjerenja =
 // SetSnijegNaTlu daje poslužitelju snijeg na tlu u alpskim slivovima
 // (SNOWGRID): kartica na Naslovnoj, stranica kišomjera i Slivovi.
 func (s *Server) SetSnijegNaTlu(i *snijeg.Izvor) { s.snijeg = i }
+
+// SetLed daje poslužitelju procjenu leda na Dravi i Dunavu
+func (s *Server) SetLed(i *led.Izvor) { s.led = i }
+
+// stanjaLeda je procjena leda po postajama; bez izvora prazna
+func (s *Server) stanjaLeda() ([]led.Stanje, error) {
+	if s.led == nil {
+		return nil, nil
+	}
+	return s.led.Stanja()
+}
 
 // snijegSlivova je snijeg na tlu po alpskim međuslivovima; bez izvora
 // prazan

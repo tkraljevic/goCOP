@@ -1,0 +1,86 @@
+{{template "base.html" .}}
+
+{{define "title"}}goCOP — Propisi{{end}}
+
+{{/* Znak „?” vodi na odjeljak Pomoći o propisima */}}
+{{define "sidroPomoci"}}#propisi{{end}}
+
+{{/* Ispravi članak (goCOP-m3, 15g · Dokumenti · Propisi, 7): uređivač teksta propisa uz prethodno
+     stanje i odredbu izmjene. Polje bez skripte je tekst redak po redak („(1) …”, „  1. …”); skripta
+     ga pretvara u uređivač s alatnom trakom kao u e-pošti, a brojeve stavaka i točaka vodi sama.
+     Spremanje je potvrda članka s ispravljenim tekstom i obaveznim razlogom. Samo globalni
+     administrator, na računalu. */}}
+{{define "content"}}
+{{with .Uredjivanje}}{{$u := .}}{{$p := .Propis}}{{$c := .Odabran}}
+<a href="{{$c.Poveznica}}" class="povratna-poveznica">← Složi pročišćeni tekst</a>
+<div class="page-header list-glava">
+  <div>
+    <h1 class="page-title" data-naziv-stranice>Ispravi {{$c.NazivMalo}}</h1>
+    <p class="page-desc">{{$p.Naziv}}{{with $c.Cjelina}} · {{.}}{{end}} · slaže se stanje {{.Stanje}}</p>
+  </div>
+</div>
+
+{{range $c.Napomene}}<div class="dash-traka propis-traka" role="status">{{icon "triangle-alert"}}<span>Program nije primijenio odredbu izmjene: {{.}} Ispravite članak ručno, prema prethodnom stanju i odredbi izmjene.</span></div>{{end}}
+{{with .Greska}}<div class="dash-traka propis-traka propis-greska" role="alert">{{icon "triangle-alert"}}<span>{{.}}</span></div>{{end}}
+
+<div class="propis-slaganje-stupci propis-ispravak-izvori">
+  <div class="propis-stupac">
+    <h3>Prethodno stanje · {{.Prethodno}}</h3>
+    {{with $c.Prije}}{{template "propisStavci" .}}{{else}}<p class="form-help">Članka nema: dodaje ga ova izmjena.</p>{{end}}
+  </div>
+  <div class="propis-stupac propis-stupac-odredba">
+    <h3>Odredba izmjene · {{.Izmjena.NN.Puno}}</h3>
+    {{range $c.Odredbe}}<p>{{.Tekst}}</p>{{with .Blok}}<div class="propis-navod">{{range .}}<p>{{.}}</p>{{end}}</div>{{end}}{{end}}
+    <p><a href="/propisi/{{$p.Adresa}}/izmjene/{{.Izmjena.NN.ID}}">Otvori izmjenu</a></p>
+  </div>
+</div>
+
+<form method="POST" action="/propisi/{{$p.Adresa}}/slaganje/{{.Izmjena.NN.ID}}/ispravi" class="propis-ispravak">
+  <input type="hidden" name="clanak" value="{{$c.Oznaka}}">
+  <input type="hidden" name="otisak_izmjene" value="{{$c.OtisakIzmjene}}">
+  <input type="hidden" name="otisak_prije" value="{{$c.OtisakPrije}}">
+  <section class="reg-card propis-ispravak-polje">
+    {{if or .Naslov .Clanak}}
+    <div class="form-group list-polje">{{icon "pencil"}}<label class="form-label" for="naslov-iznad">Naslov iznad članka</label><input class="form-control" id="naslov-iznad" name="naslov" value="{{.Naslov}}"></div>
+    {{end}}
+    <label class="form-label" for="tekst-clanka">Novi tekst: {{$c.NazivMalo}}</label>
+    <div class="urednik urednik-propisa" id="urednik-propisa" hidden>
+      <div class="urednik-alat" role="toolbar" aria-label="Alati uređivača">
+        <button type="button" data-vrsta="stavak" title="Stavak (1), (2)…">(1) stavak</button>
+        <button type="button" data-vrsta="tocka" title="Točka 1., 2.…">1. točka</button>
+        <button type="button" data-vrsta="podtocka" title="Podtočka ispod točke">1.1. podtočka</button>
+        <button type="button" data-vrsta="tekst" title="Rečenica bez broja">tekst</button>
+        <span class="urednik-crta"></span>
+        <button type="button" data-navodnici title="Hrvatski navodnici">»…«</button>
+        <span class="urednik-crta"></span>
+        <button type="button" data-cmd="undo" title="Poništi (Ctrl+Z)">Poništi</button>
+        <button type="button" data-cmd="redo" title="Ponovi (Ctrl+Shift+Z)">Ponovi</button>
+      </div>
+      <div class="urednik-polje form-control urednik-propisa-polje" contenteditable="true" spellcheck="true" aria-label="Tekst članka"></div>
+    </div>
+    <textarea class="form-control propis-retci" id="tekst-clanka" name="tekst" rows="16" spellcheck="true">{{.Tekst}}</textarea>
+    <p class="form-help urednik-uputa-bez">Svaki stavak i svaka točka u svom retku: „(1) …”, „1. …”, „a) …” ili „– …”. Točku ispod točke uvucite s dva razmaka.{{if .Tablica}} Redak „[tablica]” je tablica iz teksta; ona se ovdje ne mijenja.{{end}}</p>
+    <p class="form-help urednik-uputa" hidden>Brojeve stavaka (1), (2) i točaka 1., 2. vodi uređivač: ne tipkaju se, a kad se stavak ili točka doda ili obriše, brojevi se slože sami. Broj s dodanim slovom (4.a) ostaje kakav jest. Zalijepljeni tekst gubi oblikovanje.{{if .Tablica}} Redak „[tablica]” je tablica iz teksta; ona se ovdje ne mijenja.{{end}}</p>
+    <button type="submit" name="radnja" value="pregled" class="btn btn-secondary btn-sm" formnovalidate>Pokaži promjene</button>
+  </section>
+
+  <section class="reg-card propis-ispravak-promjene">
+    <h2>Promjene prema prethodnom stanju</h2>
+    {{template "propisPromjene" .Promjene}}
+    <p class="form-help">Izbrisano je prekriženo, a dodano crtkano podcrtano, oboje u boji izmjene, isto kao u čitanju propisa. Nakon upisa pritisnite „Pokaži promjene”.</p>
+  </section>
+
+  <section class="reg-card propis-ispravak-razlog">
+    <div class="form-group list-polje">{{icon "pencil"}}<label class="form-label" for="razlog-ispravka">Razlog ispravka (obavezno)</label><textarea class="form-control" id="razlog-ispravka" name="razlog" rows="2" required>{{.Razlog}}</textarea></div>
+    <p class="form-help">Spremanje potvrđuje članak s ovim tekstom, uz vaše ime, vrijeme i razlog. Prijašnji tekst ostaje u povijesti članka.</p>
+  </section>
+
+  <div class="propisi-gumbi propis-ispravak-gumbi">
+    <a href="{{$c.Poveznica}}" class="btn btn-link">Odustani</a>
+    <button type="submit" name="radnja" value="spremi" class="btn btn-primary">Spremi ispravak</button>
+  </div>
+</form>
+{{end}}
+{{end}}
+
+{{define "scripts"}}<script src="{{statika "js/urednik-propisa.js"}}" defer></script>{{end}}

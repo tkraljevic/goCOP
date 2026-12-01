@@ -138,7 +138,7 @@ func PoznatiEntiteti() []string {
 		EntityVodocuvarski, EntityZadaci, EntityVodocuvarskiIzvornici,
 		EntityPotpisniKljucevi, EntityPotpisniIzdavatelji,
 		EntityPrijave, EntityPrijaveIzvornici, EntityPrijaveGresaka, EntityPrijaveGresakaOdgovori, EntityPotvrdePrava,
-		EntityPropisi, EntityPropisiIzmjene,
+		EntityPropisi, EntityPropisiIzmjene, EntityPropisiPotvrde,
 		// zapisuje ih sloj razmjene (peers), a površinu osvježava applyOne
 		"peers", "memberships", "ovlasti", "opozivi",
 	}

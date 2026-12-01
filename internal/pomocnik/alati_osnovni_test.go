@@ -1,0 +1,164 @@
+package pomocnik
+
+import (
+	"context"
+	"encoding/json"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"gocop/internal/models"
+)
+
+// servisOkoline je servis s osnovnim alatima nad pravim servisima okoline
+func servisOkoline(t *testing.T, o *okolina, sat func() time.Time) *Servis {
+	t.Helper()
+	s, err := Novi(Postavke{Moduli: o.moduli, Zapis: NoviZapisPoziva(o.baza),
+		Alati: OsnovniAlati(Izvori{Ustroj: o.ustroj, Moduli: o.moduli, Znanje: o.znanje, Sat: sat})})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+// whoami: valjane dužnosti, sektori i područja s nazivom iz registra i
+// moduli kao u izborniku; bez lozinke, e-pošte i telefona.
+func TestWhoami(t *testing.T) {
+	o := novaOkolina(t)
+	ctx := context.Background()
+	sad := time.Date(2026, 3, 10, 8, 0, 0, 0, time.UTC)
+	s := servisOkoline(t, o, func() time.Time { return sad })
+	istekla := vodocuvar()
+	istekla.Title, istekla.AreaID, istekla.IsPrimary = "Istekla ispomoć", brojPtr(92), false
+	istekla.ExpiresAt = new(sad.Add(-time.Hour))
+	privremena := models.Duty{ID: uuid.New(), Title: "Rukovoditelj područja (ispomoć)", Role: models.RoleAreaLeader,
+		ScopeType: models.ScopeArea, SectorID: tekstPtr("P"), AreaID: brojPtr(91), IsActive: true, IsTemporary: true,
+		ExpiresAt: new(sad.Add(48 * time.Hour))}
+	k := izmisljeni("aanic", vodocuvar(), istekla, privremena)
+
+	rez, err := s.Pozovi(ctx, k, "whoami", json.RawMessage(`{}`), "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ja := rez.(Ja)
+	if ja.Username != "aanic" || ja.FullName != "Ana Anić" || ja.Organization != "VGI Ravnica" || ja.GlobalAdmin {
+		t.Errorf("korisnik %+v", ja)
+	}
+	if ja.Role != models.RoleWaterGuard.Label() || len(ja.Duties) != 2 || !ja.Duties[1].Temporary || ja.Duties[1].ExpiresAt == nil {
+		t.Errorf("uloga %q, dužnosti %+v", ja.Role, ja.Duties)
+	}
+	if d := ja.Duties[0]; d.Scope != string(models.ScopeSection) || strings.Join(d.Sections, ",") != "P.91.1" || d.AreaID != 91 || d.SectorID != "P" {
+		t.Errorf("dužnost vodočuvara %+v", d)
+	}
+	if len(ja.Sectors) != 1 || ja.Sectors[0].Name != "Sektor P — izmišljeni" {
+		t.Errorf("sektori %+v", ja.Sectors)
+	}
+	if len(ja.Areas) != 1 || ja.Areas[0].Name != "Mali sliv Ravnica" || ja.Areas[0].SectorID != "P" {
+		t.Errorf("područja %+v (istekla dužnost ne daje područje 92)", ja.Areas)
+	}
+	var moduli []string
+	for _, m := range ja.Modules {
+		moduli = append(moduli, m.ID+"="+m.Label)
+	}
+	ocekivani, err := o.moduli.Visibility(ctx, k.User, k.Perms)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(moduli) != len(ocekivani.List()) || !strings.Contains(strings.Join(moduli, ","), models.ModuleReadings+"=Očitanja") {
+		t.Errorf("moduli %v, izbornik %v", moduli, ocekivani.List())
+	}
+	b, err := json.Marshal(ja)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tajno := range []string{"tajni-sazetak", "aanic@primjer.test", "000-000"} {
+		if strings.Contains(string(b), tajno) {
+			t.Errorf("whoami vraća %q", tajno)
+		}
+	}
+
+	// dužnost bez sektora i područja, i sektor kojeg nema u registru
+	nepoznat := izmisljeni("iivic", models.Duty{Title: "Preglednik", Role: models.RoleViewer, ScopeType: models.ScopeAll, IsActive: true},
+		models.Duty{Title: "Vodočuvar drugog sektora", Role: models.RoleWaterGuard, SectorID: tekstPtr("Q"), AreaID: brojPtr(99), IsActive: true})
+	rez, err = s.Pozovi(ctx, nepoznat, "whoami", nil, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ja = rez.(Ja)
+	if len(ja.Sectors) != 1 || ja.Sectors[0].ID != "Q" || ja.Sectors[0].Name != "" || len(ja.Areas) != 1 || ja.Areas[0].Name != "" {
+		t.Errorf("nepoznata mjesta %+v %+v", ja.Sectors, ja.Areas)
+	}
+}
+
+// lazniUstroj javlja grešku sektora ili područja
+type lazniUstroj struct{ sektori, podrucja error }
+
+func (l lazniUstroj) ListSectors(context.Context) ([]models.Sector, error) { return nil, l.sektori }
+func (l lazniUstroj) ListAreas(context.Context, string) ([]models.Area, error) {
+	return nil, l.podrucja
+}
+
+func TestWhoamiGreske(t *testing.T) {
+	ctx := context.Background()
+	k := izmisljeni("aanic", vodocuvar())
+	for ime, iz := range map[string]Izvori{
+		"moduli":   {Moduli: lazneVidljivosti{err: errIzmisljena}, Ustroj: lazniUstroj{}, Sat: time.Now},
+		"sektori":  {Moduli: lazneVidljivosti{}, Ustroj: lazniUstroj{sektori: errIzmisljena}, Sat: time.Now},
+		"područja": {Moduli: lazneVidljivosti{}, Ustroj: lazniUstroj{podrucja: errIzmisljena}, Sat: time.Now},
+	} {
+		if _, err := iz.whoami(ctx, k, nil); err == nil {
+			t.Errorf("%s: greška se izgubila", ime)
+		}
+	}
+}
+
+// search_knowledge vraća sjemenke i Pomoć s izvorom; prazan ili neispravan
+// upit je greška, a broj pogodaka je od 1 do 10.
+func TestSearchKnowledge(t *testing.T) {
+	o := novaOkolina(t)
+	ctx := context.Background()
+	s := servisOkoline(t, o, nil)
+	k := izmisljeni("aanic", vodocuvar())
+	rez, err := s.Pozovi(ctx, k, "search_knowledge", json.RawMessage(`{"query":"proglašavanje obrane"}`), "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := rez.(OdgovorZnanja).Results
+	if len(p) == 0 || p[0].Poveznica != "/pomoc#dionica-obrana" {
+		t.Fatalf("pogoci %+v", p)
+	}
+	rez, err = s.Pozovi(ctx, k, "search_knowledge", json.RawMessage(`{"query":"whoami"}`), "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := rez.(OdgovorZnanja).Results; !slices.ContainsFunc(p, func(x Pogodak) bool {
+		return x.Kljuc == "kako-raditi-s-gocopom" && x.Vrsta == VrstaUgradjena
+	}) {
+		t.Errorf("opća sjemenka nije nađena: %+v", p)
+	}
+	rez, err = s.Pozovi(ctx, k, "search_knowledge", json.RawMessage(`{"query":"nepostojeći pojam"}`), "test")
+	if err != nil || rez.(OdgovorZnanja).Results == nil {
+		t.Errorf("bez pogodaka: %v, %v", rez, err)
+	}
+	for _, los := range []string{`{"query":"   "}`, `{"query":5}`, `nije json`} {
+		if _, err := s.Pozovi(ctx, k, "search_knowledge", json.RawMessage(los), "test"); err == nil {
+			t.Errorf("ulaz %s prošao", los)
+		}
+	}
+	for ulaz, n := range map[string]int{`{"query":"a"}`: zadanoPogodaka, `{"query":"a","limit":0}`: zadanoPogodaka,
+		`{"query":"a","limit":3}`: 3, `{"query":"a","limit":50}`: najvisePogodaka} {
+		u, err := procitajUpitZnanja(json.RawMessage(ulaz))
+		if err != nil || u.Limit != n {
+			t.Errorf("%s: broj %d, želim %d (%v)", ulaz, u.Limit, n, err)
+		}
+	}
+	if err := o.znanje.Zatvori(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Pozovi(ctx, k, "search_knowledge", json.RawMessage(`{"query":"obrana"}`), "test"); err == nil {
+		t.Error("pretraga zatvorenog znanja prošla")
+	}
+}

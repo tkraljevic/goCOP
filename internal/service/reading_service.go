@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -130,15 +131,28 @@ func (s *ReadingService) CanRecordStation(perms *models.UserPermissions, st *mod
 // stoji, kad je objekt iz područja te dionice. Objekt koji nije vezan ni na
 // jednu dionicu pripada području, pa na njemu upisuje i tko u tom području
 // ima dužnost na dionicama. Objekt drugog područja koji stoji i na dionici
-// (CS Budžak područja 16 na B.34.1) vodi njegovo područje.
+// (CS Budžak područja 16 na B.34.1) vodi njegovo područje. Sektor i
+// područje koje objekt prati daju isto pravo kao matično
+// (upisujePoPracenju; Odluke (29. 11. 2026.), 3).
 func (s *ReadingService) CanRecordStructure(perms *models.UserPermissions, st *models.Structure) bool {
 	if perms == nil || st == nil {
 		return false
 	}
-	if perms.IsGlobalAdmin || perms.AdminSectors[st.SectorID] || perms.AdminAreas[st.AreaID] ||
-		perms.AllowedSectors[st.SectorID] || perms.AllowedAreas[st.AreaID] {
+	return upisujeNaMaticno(perms, st) || s.upisujePoPracenju(perms, st)
+}
+
+// upisujeNaMaticno: pravo upisa po matičnom sektoru i području objekta i po
+// dionicama uz koje stoji
+func upisujeNaMaticno(perms *models.UserPermissions, st *models.Structure) bool {
+	if perms.IsGlobalAdmin || pisePoSektoru(perms, st.SectorID) || perms.AdminAreas[st.AreaID] || perms.AllowedAreas[st.AreaID] {
 		return true
 	}
+	return upisujeNaDionicama(perms, st)
+}
+
+// upisujeNaDionicama: dužnost na dionicama matičnog područja objekta, na
+// dionici uz koju objekt stoji; objekt bez dionica pripada cijelom području
+func upisujeNaDionicama(perms *models.UserPermissions, st *models.Structure) bool {
 	if !perms.RadiNaDionicamaU(st.AreaID) {
 		return false
 	}
@@ -150,23 +164,46 @@ func (s *ReadingService) CanRecordStructure(perms *models.UserPermissions, st *m
 	return len(st.SectionCodes) == 0
 }
 
+// upisujePoPracenju: sektor koji objekt prati, i sektor područja koje ga
+// prati, daje pravo upisa kao matični sektor (uprava ili pisanje po
+// sektoru), a područje koje ga prati kao matično područje objekta bez
+// dionica (uprava, pisanje po području ili dužnost na njegovim dionicama)
+func (s *ReadingService) upisujePoPracenju(perms *models.UserPermissions, st *models.Structure) bool {
+	sektori := st.SektoriPracenja(s.sektoriPodrucja(st.PratePodrucja))
+	if slices.ContainsFunc(sektori, func(sektor string) bool { return pisePoSektoru(perms, sektor) }) {
+		return true
+	}
+	return slices.ContainsFunc(st.PratePodrucja, func(a int) bool { return pisePoPodrucju(perms, a) })
+}
+
+// pisePoSektoru: uprava sektora ili pisanje po cijelom sektoru
+func pisePoSektoru(perms *models.UserPermissions, sektor string) bool {
+	return perms.AdminSectors[sektor] || perms.AllowedSectors[sektor]
+}
+
+// pisePoPodrucju: uprava područja, pisanje po cijelom području ili dužnost
+// na njegovim dionicama
+func pisePoPodrucju(perms *models.UserPermissions, podrucje int) bool {
+	return perms.AdminAreas[podrucje] || perms.AllowedAreas[podrucje] || perms.RadiNaDionicamaU(podrucje)
+}
+
 // CanEdit javlja smije li korisnik ispraviti postojeće očitanje. Na letvi
 // postaje po PravaLetve.MozeIspraviti (Odluke (8. 10. 2026.), pitanje 9);
 // na objektu kao dosad: tko ga je upisao, ili tko smije upisivati na objekt.
 func (s *ReadingService) CanEdit(ctx context.Context, perms *models.UserPermissions, rd *models.Reading) bool {
-	return !jeOdraz(rd) && s.smijeDirati(ctx, perms, rd, func(p PravaLetve) bool { return p.MozeIspraviti(rd, time.Now()) })
+	return !upisanoSObjekta(rd) && s.smijeDirati(ctx, perms, rd, func(p PravaLetve) bool { return p.MozeIspraviti(rd, time.Now()) })
 }
 
 // CanDelete javlja smije li korisnik obrisati očitanje. Na letvi postaje
 // samo tko za nju odgovara, pa ni autor ne briše svoje ako za letvu ne
 // odgovara (PravaLetve.MozeObrisati); na objektu kao dosad, isto kao izmjena.
 func (s *ReadingService) CanDelete(ctx context.Context, perms *models.UserPermissions, rd *models.Reading) bool {
-	return !jeOdraz(rd) && s.smijeDirati(ctx, perms, rd, PravaLetve.MozeObrisati)
+	return !upisanoSObjekta(rd) && s.smijeDirati(ctx, perms, rd, PravaLetve.MozeObrisati)
 }
 
-// jeOdraz: očitanje letve upisano s objekta ispravlja se i briše samo s
+// upisanoSObjekta: očitanje letve upisano s objekta ispravlja se i briše samo s
 // očitanjem objekta, pa ga na letvi ne dira nitko, ni administrator
-func jeOdraz(rd *models.Reading) bool { return rd != nil && rd.JeOdrazObjekta() }
+func upisanoSObjekta(rd *models.Reading) bool { return rd != nil && rd.VezanoUzObjekt() }
 
 // smijeDirati je zajednički put izmjene i brisanja: administrator sve,
 // objekt po dosadašnjem pravilu, letva postaje po pravilu sud
@@ -223,7 +260,7 @@ func (s *ReadingService) validate(rd *models.Reading, kota bool) error {
 		return o
 	}
 	if !rd.ImaSadrzaj() {
-		return fmt.Errorf("upišite vodostaj, temperaturu ili protok, ili bar napomenu zašto nije očitano")
+		return fmt.Errorf("upišite vodostaj, temperaturu, protok ili led, ili bar napomenu zašto nije očitano")
 	}
 	if izvan := models.VrijednostiIzvanRaspona(*rd, kota); len(izvan) > 0 {
 		return izvan[0]
@@ -235,12 +272,24 @@ func (s *ReadingService) validate(rd *models.Reading, kota bool) error {
 	default:
 		return fmt.Errorf("nepoznat način očitanja")
 	}
-	if err := provjeriStanjeObjekta(rd); err != nil {
+	if err := provjeriLedIObjekt(rd); err != nil {
 		return err
 	}
 	rd.Note = strings.TrimSpace(rd.Note)
 	rd.Observer = strings.TrimSpace(rd.Observer)
 	return nil
+}
+
+// provjeriLedIObjekt: ledena pojava samo uz letvu i ispravna, pa stanje
+// objekta i zapornica
+func provjeriLedIObjekt(rd *models.Reading) error {
+	if rd.ImaLed() && rd.StructureID != "" {
+		return fmt.Errorf("ledena pojava upisuje se uz očitanje letve, ne objekta")
+	}
+	if err := rd.ProvjeriLed(); err != nil {
+		return err
+	}
+	return provjeriStanjeObjekta(rd)
 }
 
 // provjeriStanjeObjekta: stanje crpne stanice i položaj zapornice postoje
@@ -360,7 +409,7 @@ func (s *ReadingService) Update(ctx context.Context, perms *models.UserPermissio
 	if existing == nil {
 		return fmt.Errorf("očitanje ne postoji")
 	}
-	if existing.JeOdrazObjekta() {
+	if existing.VezanoUzObjekt() {
 		return ErrOdrazObjekta
 	}
 	if !s.CanEdit(ctx, perms, existing) {
@@ -382,7 +431,7 @@ func (s *ReadingService) Delete(ctx context.Context, perms *models.UserPermissio
 	if existing == nil {
 		return nil, fmt.Errorf("očitanje ne postoji")
 	}
-	if existing.JeOdrazObjekta() {
+	if existing.VezanoUzObjekt() {
 		return nil, ErrOdrazObjekta
 	}
 	if !s.CanDelete(ctx, perms, existing) {
@@ -702,4 +751,14 @@ func (s *ReadingService) UveziZalijepljena(ctx context.Context, perms *models.Us
 		}
 	}
 	return s.repo.ImportBatch(ctx, ocitanja)
+}
+
+// ZadnjiLed vraća zadnje opažanje leda po šifri letve od trenutka od
+// (repository.ReadingRepository.ZadnjiLed).
+// Bez servisa (poslužitelj bez očitanja) opažanja nema.
+func (s *ReadingService) ZadnjiLed(ctx context.Context, kodovi []string, od time.Time) (map[string]models.Reading, error) {
+	if s == nil {
+		return nil, nil
+	}
+	return s.repo.ZadnjiLed(ctx, kodovi, od)
 }

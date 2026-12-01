@@ -132,6 +132,11 @@ var adminRutePropisa = []struct{ metoda, put string }{
 	{http.MethodPost, "/propisi/zakon-o-cuvanju-nasipa/dodaj-izmjenu/spremi"},
 	{http.MethodPost, "/propisi/zakon-o-cuvanju-nasipa/ukloni"},
 	{http.MethodPost, "/propisi/zakon-o-cuvanju-nasipa/izmjene/nn-2026-47-808/ukloni"},
+	{http.MethodGet, "/propisi/zakon-o-cuvanju-nasipa/slaganje"},
+	{http.MethodGet, "/propisi/zakon-o-cuvanju-nasipa/slaganje/nn-2026-47-808"},
+	{http.MethodPost, "/propisi/zakon-o-cuvanju-nasipa/slaganje/nn-2026-47-808/potvrdi"},
+	{http.MethodGet, "/propisi/zakon-o-cuvanju-nasipa/slaganje/nn-2026-47-808/ispravi?clanak=clanak-2"},
+	{http.MethodPost, "/propisi/zakon-o-cuvanju-nasipa/slaganje/nn-2026-47-808/ispravi"},
 }
 
 // Učitava, dopunjuje i uklanja propise samo globalni administrator: drugi
@@ -467,7 +472,7 @@ func zahtjevAdminaPropisa(metoda, put string, forma url.Values, putanja map[stri
 func TestUcitavanjeBezServisaIKvar(t *testing.T) {
 	o := novaOkolinaPropisa(t)
 	o.napuni()
-	bez := NewPropisiUcitajHandler(NewPropisiHandler(func() *service.PropisiService { return nil }, nil, nil, nil), nil, nil, nil)
+	bez := NewPropisiUcitajHandler(NewPropisiHandler(func() *service.PropisiService { return nil }, nil, nil, nil, nil), nil, nil, nil)
 	for ime, f := range map[string]http.HandlerFunc{"obrazac": bez.ObrazacUcitaj, "učitaj": bez.Ucitaj, "provjera": bez.Provjera, "spremi": bez.SpremiPropis,
 		"obrazac izmjene": bez.ObrazacIzmjene, "učitaj izmjenu": bez.UcitajIzmjenu, "provjera izmjene": bez.ProvjeraIzmjene, "spremi izmjenu": bez.SpremiIzmjenu,
 		"ukloni": bez.UkloniPropis, "ukloni izmjenu": bez.UkloniIzmjenu} {
@@ -478,7 +483,7 @@ func TestUcitavanjeBezServisaIKvar(t *testing.T) {
 		}
 	}
 
-	citanje := NewPropisiHandler(func() *service.PropisiService { return o.svc }, o.server.templates["propisi.html"], o.server.templates["propis.html"], o.server.templates["propis_izmjena.html"])
+	citanje := NewPropisiHandler(func() *service.PropisiService { return o.svc }, o.server.templates["propisi.html"], o.server.templates["propis.html"], o.server.templates["propis_izmjena.html"], o.server.templates["propisi_stanja.html"])
 	h := NewPropisiUcitajHandler(citanje, o.server.templates["propisi_ucitaj.html"], o.server.templates["propisi_provjera.html"], o.server.templates["propisi_provjera_izmjene.html"])
 	zakon := zakonZaRute()
 	kljucIzmjene := h.izmjene.stavi(uuid.Nil.String(), &service.PregledIzmjene{Propis: zakon, Izmjena: *izmjenaZaRute(zakon)})
@@ -575,7 +580,8 @@ func TestUpisneRutePropisaIduKrozSamoAdmin(t *testing.T) {
 		if !strings.Contains(redak, "s.mux.Handle(") {
 			continue
 		}
-		upis := strings.Contains(redak, `"POST `) || strings.Contains(redak, "/ucitaj") || strings.Contains(redak, "/dodaj-izmjenu")
+		upis := strings.Contains(redak, `"POST `) || strings.Contains(redak, "/ucitaj") || strings.Contains(redak, "/dodaj-izmjenu") ||
+			strings.Contains(redak, "/slaganje")
 		if upis {
 			nadjeno++
 		}

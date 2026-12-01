@@ -1,0 +1,138 @@
+---
+ime: prognoza
+naslov: Kako pročitati prognozu vodostaja
+alati: get_forecast, get_forecasts_summary, compare_forecasts, get_rain, get_snow
+kada: kad korisnik pita što kaže prognoza, traži pregled jutarnjeg izdanja, pita zašto letva nema prognozu, zašto se satni lanac i dnevni model razilaze, kakva je tuđa prognoza, koliko je kiše ili snijega
+---
+## Što je cilj
+
+Dežurnom ili rukovoditelju za minutu reći: kakvo je stanje sada, što
+prognoza kaže za 24, 48 i 72 sata, što je sumnjivo i što nedostaje. To je
+**opis izdanja, ne ocjena modela**. Ne predlaži ispravak modela i ne nudi
+analizu točnosti dok korisnik to sam ne otvori. Kad nešto izgleda krivo,
+opiši to i reci „vjerojatno”, a ne „treba promijeniti”.
+
+## Kojim alatom
+
+- **Pregled izdanja, npr. jutarnji, za više letava**: `get_forecasts_summary`,
+  jednim pozivom, po izboru samo za vodu (`water`, npr. Drava), sektor ili
+  branjeno područje. Za svaku letvu daje sada, 24, 48, 72 i 96 h, vrh i što
+  je upitno. Ne zovi `get_forecast` letvu po letvu za pregled.
+- **Što kaže prognoza za letvu**: `get_forecast`. Zadano je zadnje
+  izdanje; za jutarnje ili ranije izdanje zadaj `issued_at` (sat bez
+  izdanja daje najbliže ranije). Letvu zadaješ id-om, šifrom ili imenom
+  iz `list_stations`. Daje i satni lanac, dnevni model i napomene, pa
+  ga zovi kad o jednoj letvi treba više od retka pregleda.
+- **Naša prema mađarskoj, srpskoj i austrijskoj**: `compare_forecasts`, za
+  sve ciljne sate tuđih prognoza ili za jedan (`target`).
+- **Kiša po slivovima**: `get_rain`.
+- **Snijeg u Alpama i uzbuna o topljenju**: `get_snow`.
+- Za izmjereno stanje sada služi `get_latest_readings`, a za tijek
+  vodostaja `get_readings`; prognoza nije mjerenje.
+
+## Uživo je javni izvor prvi
+
+Baza čvora je ono što je zadnje preuzeto. Uz svaku brojku reci koliko je
+stara: vrijeme izdanja (`issue.issued_at`) i zadnjeg mjerenja. Kad je
+izdanje staro, `issue.stale` to kaže rečenicom sa stranice; tada ne
+govori o „današnjoj” prognozi. Ako korisnik pita što je baš sada na
+rijeci, uputi ga na javni izvor mjerenja letve (adresa je uz letvu u
+`get_station`).
+
+## Izdanje
+
+`issue` kaže tko je izdao (`issued_by`, `received_from_other_node` kad je
+stiglo s drugog računala), kad je izračunato i kad je namješten model
+(`model_fitted_at`, `model_age_days`). Reci tko je izdao i koliko je model
+star. `display_mode` kaže koji model daje dane na zaslonu (način prikaza
+iz postavki prognoze).
+
+## Što stoji na zaslonu
+
+Broj koji korisnik vidi na stranici Prognoze je `screen` (24, 48, 72 i
+96 h) i `days` (stupci dana u 7 h, do 6. dana). Uvijek odgovaraj tim
+brojem, a ne satnim lancem ni dnevnim modelom posebno. Uz svaki broj
+`model` kaže iz čega je:
+
+- **Dunav** (letve s ugađanjem): zaslon je dnevni model ugođen satnim
+  lancem. Udio satnog lanca je pun u satu izdanja, oko pola do 72. sata i
+  pada na nulu do 96. sata; dalje je samo dnevni model. Zato zna biti
+  skok između 72. i 96. sata kad se satni lanac i dnevni model razilaze.
+- **Drava**: nema miješanja nego prijelaz. Do određenog dana stoji satni
+  lanac, a od njega dnevni model; pri niskoj i srednjoj vodi dnevni model
+  dolazi ranije (već od 1. ili 2. dana), pri visokoj kasnije. Zato je pri
+  niskoj vodi Drava na zaslonu već rano na dnevnom modelu.
+- **Ostale letve**: satni lanac dokle seže, a dalje dnevni model gdje ga
+  ima.
+- Letva bez vlastitog dnevnog modela dane posuđuje od susjednih postaja
+  („iz susjednih postaja”); reci da je to procjena.
+
+`hourly_chain` (satni lanac, `hourly_chain_reach_h` dokle seže) i
+`daily_model` (dnevni model, dan 0 je izmjereni srednjak) daj samo kad se
+bitno razlikuju od zaslona ili kad korisnik pita zašto. Raspon je
+`low_cm`–`high_cm`. `peak` je vrh vala unutar dosega, kad ga ima.
+`phase` je stadij koji vrijednost doseže po pragovima letve; to nije
+proglašena obrana.
+
+## Dnevni ritam elektrana
+
+Na Botovu i Novom Virju vodostaj se tijekom dana diže i spušta s radom
+elektrana. Jutarnje mjerenje samo za sebe ne znači ništa; uspoređuj s
+jučer u isto vrijeme ili sa srednjakom dana. Satni lanac ondje nosi oštar
+zub tog ritma, ali na zaslonu je pri niskoj vodi dnevni model, pa se zub
+ne vidi.
+
+## Napomene, rezerve i letve bez prognoze
+
+- `doubtful` su redci s kartice letve: od kojeg je dosega prognoza
+  upitna i zašto. Navedi ih uz brojke.
+- `notes` su upozorenja i napomene izdanja koje imenuju letvu. Stalno
+  stanje (ista napomena iz izdanja u izdanje) reci jednom rečenicom.
+- `variant` kaže da je letva računata iz rezervne inačice (drugi ulaz,
+  druga obala, susjedi); `choices` su izbori po ključu (0 glavna, veći
+  broj rezerva, −1 bez svježeg ulaza). `transferred` je prognoza
+  prenesena s naših letava.
+- `stations_without_forecast` su letve izdanja bez prognoze i zašto (nema
+  mjerenja, nije spojena sa živom vodom). Kad letve nema u izdanju
+  (`in_issue` netočno), to reci i ne izmišljaj brojke.
+
+## Tuđe prognoze
+
+`compare_forecasts` uz našu (na zaslonu) daje tuđu za isti ciljni sat.
+Pazi koje je izdanje tuđe prognoze bilo u našem izdanju
+(`in_issue_issued_at`), a koje je stiglo poslije (`newer_issued_at`):
+novija tuđa prognoza nije bila pred izdavačem, pa razlika prema njoj nije
+greška našeg izdanja. Tuđa prognoza ima svoj raspon (±).
+
+## Kiša i snijeg
+
+- `get_rain` u `issue` daje kišu s kojom je izdanje računalo (pala u
+  zadnjih 7 dana, prognozirana za 6, po danima; dan 0 su 24 sata do
+  izdanja) i je li dnevni model računao bez kiše. `card` je kartica Jače
+  oborine sada: palo u 24 i 72 sata, očekuje se u 48, razina prema
+  pragovima i koliko je rijetko, i na kojim će letvama porasti voda.
+- `get_snow` daje snijeg na tlu u alpskim slivovima (mm vode), razinu
+  prema zimama i udio istog doba ranijih godina koji je manji. Kad je
+  `alarm` upaljen („Kiša i topljenje na puno snijega!”), to stavi na
+  početak odgovora s razlogom (koliko vode stiže idućih 5 dana i koliko
+  je od toga otopljeni snijeg).
+- Nakon kiše dnevni model zna pretjerati s porastom; tada ga čitaj kao
+  gornju granicu i reci to.
+
+## Oblik odgovora
+
+1. Jedna rečenica: koje izdanje, tko ga je izdao, koliko su mjerenja
+   stara.
+2. Tablica po rijeci, letve redom niz vodu: sada | 24 h | 48 h | 72 h (i
+   96 h kad se nešto događa), s brojem sa zaslona.
+3. „Što se izdvaja”: najviše pet točaka (nagla promjena, razlaz satnog
+   lanca i dnevnog modela, tuđa prognoza bitno drukčija, letva bez
+   prognoze i zašto, uzbuna o kiši i snijegu).
+4. Zaključak u dvije-tri rečenice: smjer po rijeci i razlog (kiša, suho
+   vrijeme, elektrane).
+5. Kad je nešto bilo sumnjivo, na kraju: „opis izdanja, ne ocjena
+   modela”.
+
+Bez imena alata, polja i tablica u odgovoru dežurnom; to samo kad
+korisnik pita kako je nešto izračunato. Vremena piši našim vremenom,
+npr. „29. 11. u 7 h”, a brojeve hrvatski, s decimalnim zarezom.

@@ -1,4 +1,4 @@
-package peers
+package peers_test
 
 import (
 	"testing"
@@ -15,37 +15,38 @@ func TestRazmjenaJavljaKartu(t *testing.T) {
 	o.postavi(&k)
 	cv := clanovi(t, "cop-osijek", "laptop-baranja")
 	a, l := cv[0], cv[1]
-	if l.znanjeKarte() != nil {
+	if prijenos(l).Znanje() != nil {
 		t.Fatal("bez prijenosa karata znanje o karti mora biti nil")
 	}
-	a.PostaviKarte(izvor, o.citaj, nil)
-	l.PostaviKarte(t.TempDir(), o.citaj, nil)
-	smiri(a.karte.Load())
-	smiri(l.karte.Load())
-	if z := l.znanjeKarte(); z == nil || z.Otisak != k.Otisak || z.Slozena || z.Svih != len(k.Dijelovi) {
+	postaviKarte(t, a, izvor, o.citaj, nil)
+	postaviKarte(t, l, t.TempDir(), o.citaj, nil)
+	smiri(a)
+	smiri(l)
+	if z := prijenos(l).Znanje(); z == nil || z.Otisak != k.Otisak || z.Slozena || z.Svih != len(k.Dijelovi) {
 		t.Fatalf("prije prijenosa: %+v", z)
 	}
-	if _, _, err := l.SyncWith(ctxRub, a.node.ID); err != nil {
+	if _, _, err := l.SyncWith(ctxRub, a.Node().ID); err != nil {
 		t.Fatal(err)
 	}
-	stanja, err := l.syncStates(ctxRub)
+	stanja, err := l.SyncStates(ctxRub)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if z := stanja[a.node.ID].Karta; z == nil || z.Otisak != k.Otisak || !z.Slozena || z.Dijelova != len(k.Dijelovi) {
+	if z := stanja[a.Node().ID].Karta; z == nil || z.Otisak != k.Otisak || !z.Slozena || z.Dijelova != len(k.Dijelovi) {
 		t.Errorf("što L zna o karti A: %+v", z)
 	}
-	st, err := l.Status(ctxRub, false)
-	if err != nil || st.Karta == nil || st.Karta.Otisak != k.Otisak {
-		t.Errorf("pločica L o svojoj karti: %+v %v", st, err)
+	// pločicu ovog računala web slaže iz prijenosa karte (Znanje), ne iz
+	// stanja razmjene
+	if z := prijenos(l).Znanje(); z == nil || z.Otisak != k.Otisak {
+		t.Errorf("pločica L o svojoj karti: %+v", z)
 	}
 
 	// bez opisa karte računalo javlja da je nema
 	prazno := &opisKarte{}
 	b := clanovi(t, "ured-vukovar")[0]
-	b.PostaviKarte(t.TempDir(), prazno.citaj, nil)
-	smiri(b.karte.Load())
-	if z := b.znanjeKarte(); z == nil || z.Otisak != "" {
+	postaviKarte(t, b, t.TempDir(), prazno.citaj, nil)
+	smiri(b)
+	if z := prijenos(b).Znanje(); z == nil || z.Otisak != "" {
 		t.Errorf("bez karte: %+v", z)
 	}
 }

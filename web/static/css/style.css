@@ -602,6 +602,8 @@ a:hover { color: var(--accent); }
   flex-direction: column;
   gap: 0.25rem;
 }
+/* polje koje se pokazuje samo uz izbor (postotak zapornice, ploveći led) */
+.form-group[hidden] { display: none; }
 
 .form-label {
   font-size: 0.75rem;
@@ -4381,13 +4383,13 @@ table.akt-poveznice { margin-top: 0.75rem; }
 .profil-posljedice li { margin-bottom: 4px; }
 /* Odredišta u odjeljku (E-pošta tvrtke): redak s ikonom, nazivom, opisom i strelicom */
 .profil-redci { display: flex; flex-direction: column; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
-.profil-redci a {
+.profil-redci a, .profil-redci .profil-redak {
   display: flex; align-items: center; gap: 16px; min-height: 56px; padding: 8px 16px; border-radius: 12px;
   border: 1px solid var(--border); color: var(--text); text-decoration: none;
 }
 .profil-redci a:hover { background: var(--surface-hover); text-decoration: none; }
-.profil-redci a > .icon { flex: none; width: 22px; height: 22px; color: var(--md-sys-color-on-surface-variant, var(--text-secondary)); }
-.profil-redci a > span { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.profil-redci a > .icon, .profil-redak > .icon { flex: none; width: 22px; height: 22px; color: var(--md-sys-color-on-surface-variant, var(--text-secondary)); }
+.profil-redci a > span, .profil-redak > span { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .profil-redci strong { font-weight: 500; }
 .profil-redci small { color: var(--md-sys-color-on-surface-variant, var(--text-secondary)); font-size: 0.8rem; }
 .profil-plan-veze { margin-left: auto; display: inline-flex; gap: 4px; }
@@ -5485,6 +5487,11 @@ details.letva-ploca.prog-sklop { padding-left: 20px; }
 .snijeg-tablica .snijeg-proba-red { grid-template-columns: minmax(0, 1.4fr) repeat(6, minmax(0, 1fr)) minmax(120px, 1.1fr); gap: 8px; }
 .snijeg-proba-red .snijeg-greska { grid-column: 2 / 8; color: var(--md-sys-color-on-surface-variant); }
 .snijeg-razlog { width: 520px; max-width: 100%; }
+/* Postavke: Led (sezona): dan i mjesec u jednom polju */
+.led-sezona-unos select { flex: 1 1 auto; min-width: 0; min-height: 46px; padding: 0 4px; border: 0; background: none; font-size: 1rem;
+  color: var(--md-sys-color-on-surface); outline: none; }
+.led-sezona-unos input { flex: 0 0 3rem; }
+.led-sezona-citanje { display: block; font-size: 0.75rem; line-height: 1.4; color: var(--md-sys-color-on-surface-variant); }
 @media (max-width: 700px) {
   .snijeg-tablica .uv-glava { display: none; }
   .snijeg-tablica .snijeg-proba-red { grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 8px 12px; }
@@ -11554,3 +11561,164 @@ td .odr-sitno { margin-top: 2px; }
   .samo-racunalo { display: none; }
   .propisi-podaci { grid-template-columns: 1fr; }
 }
+
+/* Pročišćeni tekst (15g, 2b, 2c, 6b i 7; Odluke 25. i 27. 11. 2026.): svaka izmjena svojom bojom,
+   i za izbrisano i za dodano. Izbrisano je prekriženo, a dodano podcrtano isprekidanom crtom, da se ne
+   zamijeni s poveznicom (puna crta); tako se razlikuju i bez boje i na ispisu. */
+.boja-izmjene-1 { --boja-izmjene: var(--md-sys-color-tertiary); }
+.boja-izmjene-2 { --boja-izmjene: var(--md-sys-color-secondary); }
+.boja-izmjene-3 { --boja-izmjene: var(--md-sys-color-primary); }
+.boja-izmjene-4 { --boja-izmjene: var(--warning-fg); }
+.propis-tekst del, .propis-stupac del, .propis-ispravak-promjene del { color: var(--boja-izmjene, inherit); text-decoration: line-through; text-decoration-thickness: 1px; }
+.propis-tekst ins, .propis-stupac ins, .propis-ispravak-promjene ins {
+  color: var(--boja-izmjene, inherit); text-decoration: underline dashed; text-decoration-thickness: 1px; text-underline-offset: 3px;
+}
+.propis-promjena-nn {
+  display: inline-block; padding: 0 6px; border: 1px solid var(--boja-izmjene, var(--md-sys-color-outline)); border-radius: 999px;
+  color: var(--boja-izmjene, inherit); font-size: 0.6875rem; line-height: 1.4; white-space: nowrap; vertical-align: 1px; text-decoration: none;
+}
+.propis-promjene-redak { margin: 0 0 6px; line-height: 1.6; overflow-wrap: anywhere; }
+.propis-promjene-redak.razina-1 { padding-left: 1.5rem; }
+.propis-promjene-redak.razina-2 { padding-left: 3rem; }
+.propis-promjene-redak.razina-3 { padding-left: 4.5rem; }
+.propis-promjene-brisan { margin: 4px 0; }
+.propis-legenda { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; font-size: 0.8125rem; color: var(--md-sys-color-on-surface-variant); }
+.propis-brisan-redak { margin: 0; padding: 8px 0; color: var(--md-sys-color-on-surface-variant); }
+.propis-samo-mobitel { display: none; }
+@media (max-width: 599px) { .propis-samo-mobitel { display: block; } }
+
+/* Složi pročišćeni tekst (6b) i Ispravi članak (7) */
+.propis-slaganje-napredak, .propis-slaganje-clanak, .propis-ispravak-polje, .propis-ispravak-promjene, .propis-ispravak-razlog, .propis-stanja-popis, .propis-stanja-dan, .propis-stanje-izbor {
+  --list-podloga: var(--surface); gap: 12px; padding: 16px; margin-bottom: 16px;
+}
+.propis-slaganje-napredak > *, .propis-slaganje-clanak > *, .propis-ispravak-polje > *, .propis-ispravak-promjene > *, .propis-ispravak-razlog > *,
+.propis-stanja-popis > *, .propis-stanja-dan > *, .propis-stanje-izbor > * { margin-top: 0; margin-bottom: 0; }
+.propis-slaganje-napredak h2, .propis-slaganje-clanak h2, .propis-ispravak-promjene h2, .propis-stanja-popis h2, .propis-stanja-dan h2 { margin: 0; font-size: 1rem; font-weight: 500; }
+.propis-slaganje-napredak progress, .propis-stanje-napredak progress { width: 100%; height: 6px; accent-color: var(--md-sys-color-primary); }
+.propis-cipovi, .propis-izbor-stanja { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.propis-cip {
+  display: inline-flex; align-items: center; gap: 4px; padding: 4px 12px; border: 1px solid var(--md-sys-color-outline-variant); border-radius: 8px;
+  color: var(--md-sys-color-on-surface); font-size: 0.8125rem; text-decoration: none; background: var(--md-sys-color-surface);
+}
+.propis-cip .icon { width: 14px; height: 14px; }
+.propis-cip.potvrden { border-color: transparent; background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
+.propis-cip.odabrano { border: 2px solid var(--md-sys-color-primary); padding: 3px 11px; }
+.propis-cip small { color: var(--md-sys-color-on-surface-variant); }
+.propis-slaganje-glava { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; }
+.propis-stanje-cip { margin-left: 6px; padding: 1px 8px; border: 1px solid var(--md-sys-color-outline); border-radius: 6px; font-size: 0.75rem; font-weight: 400; vertical-align: 2px; }
+.propis-stanje-cip.potvrden { border-color: transparent; background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
+.propis-slaganje-stupci { display: grid; gap: 12px; margin-bottom: 16px; }
+@media (min-width: 900px) { .propis-slaganje-stupci { grid-template-columns: repeat(3, minmax(0, 1fr)); } .propis-ispravak-izvori { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.propis-stupac { min-width: 0; padding: 12px; border: 1px solid var(--rub-kartica); border-radius: 8px; background: var(--md-sys-color-surface-container-low); font-size: 0.875rem; }
+.propis-stupac h3 { margin: 0 0 8px; font-size: 0.75rem; font-weight: 500; color: var(--md-sys-color-on-surface-variant); }
+.propis-stupac p { margin: 0 0 6px; line-height: 1.5; overflow-wrap: anywhere; }
+.propis-stupac-odredba > p:not(:last-child) { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 0.8125rem; }
+.propis-slaganje-gumbi, .propis-ispravak-gumbi { justify-content: flex-end; align-items: center; }
+.propis-slaganje-gumbi form { margin: 0; }
+.propis-greska { border-color: var(--danger); }
+.propis-ispravak-polje > button[value="pregled"] { align-self: flex-start; }
+/* Izbor stanja na stranici propisa (2b) i stranica Stanja i izmjene (2c) */
+.propis-stanje-polja { display: grid; gap: 12px; }
+@media (min-width: 900px) { .propis-stanje-polja { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); } }
+.propis-stanje-promjene { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; font-size: 0.875rem; }
+.propis-prekidac, .propis-od label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.propis-od { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; color: var(--md-sys-color-on-surface-variant); }
+.propis-od label { color: var(--md-sys-color-on-surface); }
+.propis-stanja-retci { display: grid; gap: 8px; }
+.propis-stanja-redak { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 10px 12px; border: 1px solid var(--md-sys-color-outline-variant); border-radius: 8px; }
+.propis-stanja-redak.odabrano { border: 2px solid var(--md-sys-color-primary); padding: 9px 11px; }
+.propis-stanja-redak > .redak-tekst { flex: 1 1 16rem; min-width: 0; }
+.propis-stanje-napredak { display: grid; gap: 2px; flex: 0 1 14rem; font-size: 0.8125rem; }
+.propis-stanje-napredak small { color: var(--md-sys-color-on-surface-variant); }
+.propis-stanje-dan-obrazac { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.propis-stanje-dan-obrazac .form-group { margin: 0; min-width: 12rem; }
+.propis-retci { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 0.8125rem; white-space: pre; }
+/* Uređivač propisa: isti okvir i traka kao u e-pošti; brojeve crta CSS iz data-broj, pa se ne tipkaju */
+.urednik-propisa .urednik-alat button[aria-pressed="true"] { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
+.urednik-propisa-polje { min-height: 18rem; line-height: 1.6; }
+.pu-redak { position: relative; margin: 0 0 4px; padding-left: 2.5rem; min-height: 1.6em; overflow-wrap: anywhere; }
+.pu-redak::before { content: attr(data-broj); position: absolute; left: 0; width: 2.25rem; color: var(--md-sys-color-on-surface-variant); font-variant-numeric: tabular-nums; user-select: none; }
+.pu-redak[data-razina="1"] { margin-left: 2rem; }
+.pu-redak[data-razina="2"] { margin-left: 4rem; }
+.pu-redak[data-razina="3"] { margin-left: 6rem; }
+.pu-redak[data-vrsta="tekst"] { padding-left: 0; }
+.pu-redak[data-vrsta="tablica"] { padding: 4px 8px; border: 1px dashed var(--md-sys-color-outline); border-radius: 6px; color: var(--md-sys-color-on-surface-variant); font-size: 0.8125rem; }
+
+/* Led na rijekama na Naslovnoj (plan-prognoza-leda.md): retci i traka kao
+   Snijeg u Alpama, ali bez poveznice; poruke o motrenju žute, a ledostaj
+   crven. */
+.led-redak > .led-redak-tijelo { display: grid; gap: 6px; padding: 10px 12px; border-left: 4px solid var(--md-sys-color-outline-variant); border-radius: 8px; background: var(--surface-2); color: var(--text); }
+.led-redak.kisa-zuto > .led-redak-tijelo { border-left-color: var(--faza-r-crta); }
+.led-redak.kisa-narancasto > .led-redak-tijelo { border-left-color: var(--faza-i-crta); }
+.led-redak.kisa-crveno > .led-redak-tijelo { border-left-color: var(--faza-s-crta); }
+.led-redak.snijeg-ispod > .led-redak-tijelo { background: var(--md-sys-color-surface-container-high); color: var(--text-secondary); }
+.led-redak .badge::before { display: none; }
+.led-redak .badge { padding-left: var(--space-8); }
+.led-traka-dio { border-right: 0; }
+.led-poruke { display: grid; gap: 6px; margin: 0 16px 12px; padding: 10px 14px; border: 1.5px solid var(--faza-r-crta); border-radius: 8px; background: var(--faza-r-bg); color: var(--faza-r-fg); font-size: 13px; line-height: 18px; }
+.led-poruke p { margin: 0; }
+.led-uzbuna { display: flex; gap: 6px; align-items: flex-start; font-weight: 700; color: var(--md-sys-color-error); }
+.led-uzbuna svg { flex: none; width: 16px; height: 16px; margin-top: 1px; }
+
+/* Prognoze › Led (crtež od 30. 11. 2026.): pločice, izvješće, grafikon
+   zbroja hladnih dana s pojasevima stanja i dani prognoze. */
+.led-naslov { margin: 16px 0 12px; font-size: 1.25rem; }
+.led-podnaslov { margin: 20px 0 8px; font-size: 1rem; }
+.led-plocice { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 12px 0; }
+.led-plocica { display: grid; gap: 2px; padding: 12px 14px; border-left: 4px solid var(--md-sys-color-outline-variant); border-radius: 8px; background: var(--surface-2); }
+.led-plocica.kisa-zuto { border-left-color: var(--faza-r-crta); }
+.led-plocica.kisa-narancasto { border-left-color: var(--faza-i-crta); }
+.led-plocica.kisa-crveno { border-left-color: var(--faza-s-crta); }
+.led-plocica-natpis { font-size: 12px; color: var(--text-secondary); }
+.led-plocica-broj { font-size: 28px; line-height: 34px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.led-plocica-pod { font-size: 12px; color: var(--text-secondary); }
+.led-izvjestaj { display: grid; gap: 6px; max-width: 72ch; }
+.led-izvjestaj p { margin: 0; }
+.led-naslov ~ .led-poruke { margin: 0 0 12px; }
+.graf-leda-pojas { stroke: none; fill: none; }
+.graf-leda-pojas.razred-1 { fill: var(--tint-blue-bg); }
+.graf-leda-pojas.razred-2 { fill: var(--faza-r-bg); }
+.graf-leda-pojas.razred-3 { fill: var(--faza-i-bg); }
+.graf-leda-pojas.razred-4 { fill: var(--faza-s-bg); fill-opacity: 0.18; }
+.graf-leda-natpis { fill: var(--text-secondary); font-size: 11px; }
+.graf-leda-zbroj, .graf-leda-prognoza, .graf-leda-otapanje { fill: none; stroke: var(--graf-mjereno); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.graf-leda-prognoza { stroke-dasharray: 6 4; }
+.graf-leda-otapanje { stroke: var(--text-muted, #64748b); stroke-width: 1.5; stroke-dasharray: 3 4; }
+.graf-leda-danas-tocka { fill: var(--graf-mjereno); }
+.graf-leda-temp.hladno { fill: var(--graf-mjereno); }
+.graf-leda-temp.toplo { fill: var(--faza-i-crta); }
+.graf-leda-temp.prognoza { fill-opacity: 0.45; }
+.graf-leda-nula { stroke: var(--md-sys-color-outline); stroke-width: 1; }
+.led-kljuc { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 8px 0 0; padding: 0; list-style: none; font-size: 12px; color: var(--text-secondary); }
+.led-kljuc li { display: inline-flex; align-items: center; gap: 6px; }
+.led-kljuc-crta { display: inline-block; width: 22px; border-top: 2.5px solid var(--graf-mjereno); }
+.led-kljuc-crta.prognoza { border-top-style: dashed; }
+.led-kljuc-crta.otapanje { border-top: 1.5px dotted var(--text-muted, #64748b); }
+.led-kljuc-stupac { display: inline-block; width: 6px; height: 12px; background: var(--graf-mjereno); }
+.led-dani { width: 100%; max-width: 640px; border-collapse: collapse; font-size: 0.875rem; line-height: 20px; }
+.led-dani th { padding: 8px 12px; text-align: left; font-size: 0.8125rem; font-weight: 500; color: var(--text-secondary); border-bottom: 1px solid var(--border); }
+.led-dani td { padding: 6px 12px; border-bottom: 1px solid var(--md-sys-color-outline-variant, var(--border)); }
+.led-dani th:nth-child(2), .led-dani th:nth-child(3), .led-dani td:nth-child(2), .led-dani td:nth-child(3) { text-align: right; font-variant-numeric: tabular-nums; }
+.led-dani-danas td { font-weight: 600; }
+.led-dani .badge::before { display: none; }
+.led-podnozje { padding: 16px 0 0; }
+@media (max-width: 767px) {
+  .led-plocice { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .led-plocica-broj { font-size: 24px; line-height: 30px; }
+  .led-dani th, .led-dani td { padding-left: 6px; padding-right: 6px; }
+}
+.led-redak-ime { color: var(--primary); text-decoration: none; }
+.led-redak-ime:hover { text-decoration: underline; }
+/* ključ stanja ispod grafikona leda: iste boje kao pojasevi */
+.led-razredi { gap: 8px; margin: 12px 0 0; }
+.led-razredi li { align-items: flex-start; }
+.led-razredi .kisa-kljuc-boja { margin-top: 3px; border: 1.5px solid var(--md-sys-color-outline-variant); }
+.kisa-kljuc-boja.led-razred-0 { background: transparent; }
+.kisa-kljuc-boja.led-razred-1 { background: var(--tint-blue-bg); border-color: var(--tint-blue-fg); }
+.kisa-kljuc-boja.led-razred-2 { background: var(--faza-r-bg); border-color: var(--faza-r-crta); }
+.kisa-kljuc-boja.led-razred-3 { background: var(--faza-i-bg); border-color: var(--faza-i-crta); }
+.kisa-kljuc-boja.led-razred-4 { background: color-mix(in srgb, var(--faza-s-bg) 18%, transparent); border-color: var(--faza-s-crta); }
+.led-razredi strong { color: var(--text); font-weight: 600; }
+.led-razred-recenica { display: block; }
+.led-razred-danas strong { color: var(--primary); }
+.led-definicija { max-width: 72ch; margin: 0 0 12px; padding: 10px 14px; border-radius: 8px; background: var(--tint-blue-bg); color: var(--text); font-size: 13px; line-height: 18px; }

@@ -30,7 +30,10 @@ package peers
 // provjere gotovo), bez uvjeta, a ne kao grana u postojećem koraku. Granica
 // odbijenih (G4) i rupe (G4b) su dio koraka granica, a ne novi poziv u
 // exchange: idu odmah iza njih (nakonGranica) i samo uz oznake koje objave
-// obje strane, pa razgovor sa starijim čvorom ostaje isti.
+// obje strane, pa razgovor sa starijim čvorom ostaje isti. Dodatni korak
+// koji prijavi aplikacija (korak_razgovora.go) nema svoju poruku: njegovi
+// otisci idu u želje, a stavke u sadržaj, uvijek iza onih iz spremišta, i
+// samo kad obje strane objave njegovu oznaku.
 
 import (
 	"context"
@@ -89,15 +92,14 @@ type razgovorSCvorom struct {
 	bacio                      map[string]baceno
 	ceka                       cekanje
 	preskoceni                 map[string]string
-	// mojiSadrzaji su sadržaji (ne dijelovi karte) koje je ovaj razgovor
-	// zatražio, po otisku; prima se samo od njih (trazeniSadrzaji)
+	// mojiSadrzaji su sadržaji iz spremišta (ne stavke koraka) koje je ovaj
+	// razgovor zatražio, po otisku; prima se samo od njih (trazeniSadrzaji)
 	mojiSadrzaji map[string]sadrzaj.Zelja
-	// dijelovi karte (karta_razgovor.go): karta je prijenos karte kad ga
-	// ovaj razgovor smije voditi (nil: ne smije), mojiDijelovi dijelovi koje
-	// je ovaj čvor zatražio, a brojači koliko ih je poslano i upisano
-	karta                              *dijeloviKarte
-	mojiDijelovi                       []string
-	poslanoDijelova, primljenoDijelova int
+	// dodatni korak (korak_razgovora.go): korak je njegov tijek kad u ovom
+	// razgovoru radi (nil: ne radi), a trazioKorak da je korak u željama
+	// tražio barem jedan otisak
+	korak       TijekKoraka
+	trazioKorak bool
 }
 
 // zapocniRazgovor pročita sve što razgovor treba prije prve poruke: granicu
@@ -130,27 +132,40 @@ func (r *razgovorSCvorom) mojaGranica(mine map[string]string, znanje razmjena.Zn
 	return frontierMsg{Frontier: mine, Wants: &r.myWants, Program: program, Gradnja: gradnja, Znanje: znanje}
 }
 
-// mojeZnanje je ono što ovaj čvor javlja u granici: svoje oznake, vrste
-// zapisa koje razumije i koliko zapisa kod njega čeka nadogradnju. Broj je
-// samo obavijest, pa greška brojanja nije greška razgovora: broja tada nema,
-// a razlog ide u dnevnik.
+// mojeZnanje je ono što ovaj čvor javlja u granici i u pozdravu WEB synca:
+// svoje oznake, vrste zapisa koje razumije, koliko zapisa kod njega čeka
+// nadogradnju i uloge, a na kraju očišćeno polje karta iz dopune
+// aplikacije (DopuniZnanje). Broj je samo obavijest, pa greška brojanja
+// nije greška razgovora: broja tada nema, a razlog ide u dnevnik.
 func (s *Service) mojeZnanje(ctx context.Context) razmjena.Znanje {
 	ceka, err := s.rec.CekaNadogradnju(ctx)
 	if err != nil {
 		log.Printf("razmjena: koliko zapisa čeka nadogradnju nije izbrojeno: %v", err)
 	}
-	return razmjena.Znanje{Mogucnosti: s.mojeMogucnosti(), Vrste: s.mojKatalog(), CekaNadogradnju: ceka,
-		Uloge: s.TrenutneUloge().Oznake(), Karta: s.znanjeKarte()}
+	z := razmjena.Znanje{Mogucnosti: s.mojeMogucnosti(), Vrste: s.mojKatalog(), CekaNadogradnju: ceka,
+		Uloge: s.TrenutneUloge().Oznake()}
+	if f := s.dopunaZnanja.Load(); f != nil {
+		var dopuna razmjena.Znanje
+		(*f)(&dopuna)
+		// karta iz dopune očisti se kao karta koju javi druga strana
+		// (Znanje.OciscenoUz), pa na žicu ne ide ništa što primatelj ne bi
+		// spremio
+		z.Karta = razmjena.Znanje{Karta: dopuna.Karta}.OciscenoUz(s.prednost()).Karta
+	}
+	return z
 }
 
 // mojeMogucnosti su oznake koje ovaj program objavljuje
-// (razmjena.NaseMogucnosti), uz web/1 dok računalo ima uključen WEB sync
-// (priprema_weba.go), ili oznake koje je čvoru dao test (s.mogucnosti)
+// (razmjena.NaseMogucnosti i oznaka prijavljenog koraka, prednost),
+// poredane, uz web/1 dok računalo ima uključen WEB sync (priprema_weba.go),
+// ili oznake koje je čvoru dao test (s.mogucnosti)
 func (s *Service) mojeMogucnosti() []string {
 	if s.mogucnosti != nil {
 		return s.mogucnosti()
 	}
-	return s.uzWeb(razmjena.NaseMogucnosti())
+	oznake := s.prednost()
+	slices.Sort(oznake)
+	return s.uzWeb(oznake)
 }
 
 // uzWeb doda oznaku web/1 dok računalo ima uključen WEB sync, poredano.
@@ -411,10 +426,11 @@ func (r *razgovorSCvorom) zaUpis(ctx context.Context, stiglo []ledger.Version) [
 // kraj; tada je razgovor gotov bez sadržaja. Novi korak nakon upisa ide
 // ovamo, iza provjere gotovo, jer druga strana koja je poslala kraj čeka još
 // samo naš kraj. Želje druga strana šalje tek kad je upisala primljeno, pa
-// se tek tada pamti što je nakon uvoza dobila (zapamtiUvoz).
+// se tek tada pamti što je nakon uvoza dobila (zapamtiUvoz). Dodatni korak
+// počne prije želja i završi na svakom izlazu.
 func (r *razgovorSCvorom) sadrzajIKraj(ctx context.Context) error {
-	r.karta = r.smijeKartu(ctx)
-	defer r.pustiDijelove()
+	r.korak = r.zapocniKorak(ctx)
+	defer r.zavrsiKorak()
 	njihove, gotovo, err := r.zelje(ctx)
 	if err != nil || gotovo {
 		return err
@@ -423,7 +439,7 @@ func (r *razgovorSCvorom) sadrzajIKraj(ctx context.Context) error {
 	if err = r.sadrzaj(ctx, njihove); err != nil {
 		return err
 	}
-	r.zapamtiKartu()
+	r.zapamtiKorak()
 	return r.kraj()
 }
 
@@ -489,24 +505,25 @@ func (r *razgovorSCvorom) sadrzaj(ctx context.Context, njihove zeljeMsg) error {
 // primiNjihovSadrzaj prima sadržaj druge strane i upiše ga kad brava stigne
 // na vrijeme; što nije upisano, ostaje među željama i traži se sljedećom
 // razmjenom. Upisuje se samo ono što je ovaj razgovor tražio
-// (trazeniSadrzaji). Dijelovi karte idu ravno u djelomičnu datoteku karte,
-// bez brave upisa i nikad u spremište (karta_razgovor.go).
+// (trazeniSadrzaji). Stavke prijavljene vrste idu dodatnom koraku, bez
+// brave upisa i nikad u spremište (predajKoraku).
 func (r *razgovorSCvorom) primiNjihovSadrzaj(ctx context.Context) error {
 	var stigao sadrzajMsg
 	if err := r.ocekujDo(kindSadrzaj, r.ogradaSadrzaja(), &stigao); err != nil {
 		return err
 	}
-	dijelovi, ostalo := razdvojiPrimljeno(stigao.Stavke)
+	koraka, ostalo := razdvojiPrimljeno(stigao.Stavke, r.s.vrstaKoraka())
 	r.s.primiSadrzajAkoStigne(ctx, razmjena.PublicKeyString(r.c.PeerKey), r.trazeniSadrzaji(ostalo))
-	r.upisiDijelove(dijelovi)
+	r.predajKoraku(koraka)
 	return nil
 }
 
 // ogradaSadrzaja je najveća poruka sadržaja koju razgovor prima: kad ovaj
-// čvor nije tražio ništa, druga strana šalje prazan popis (sadrzajZa šalje
-// samo traženo, i u starijim izdanjima), pa stiže samo kratka poruka
+// čvor nije tražio ništa, ni iz spremišta ni za dodatni korak, druga strana
+// šalje prazan popis (sadrzajZa šalje samo traženo, i u starijim
+// izdanjima), pa stiže samo kratka poruka
 func (r *razgovorSCvorom) ogradaSadrzaja() int64 {
-	if len(r.mojiSadrzaji) == 0 && len(r.mojiDijelovi) == 0 {
+	if len(r.mojiSadrzaji) == 0 && !r.trazioKorak {
 		return ogradaPoruke(kindDone)
 	}
 	return ogradaPoruke(kindSadrzaj)

@@ -183,8 +183,8 @@ func TestSlivoviUpozorenje(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !sl[0].PunoZaDoba || sl[3].PunoZaDoba {
-		t.Errorf("za ovo doba: A %v, L %v", sl[0].PunoZaDoba, sl[3].PunoZaDoba)
+	if !sl[0].PunoZaDoba || sl[3].PunoZaDoba || sl[0].ZaDoba < 0.9 || sl[0].UzorakZaDoba < 300 {
+		t.Errorf("za ovo doba: A %v (%.2f od %d), L %v", sl[0].PunoZaDoba, sl[0].ZaDoba, sl[0].UzorakZaDoba, sl[3].PunoZaDoba)
 	}
 	a := sl[0].Alarm
 	if a == nil || sl[1].Alarm != a || a.Rijeka != "Drava" || math.Abs(a.Mm-160) > 1e-9 || math.Abs(a.Topljenje-60) > 1e-9 || a.Godina != 5 {

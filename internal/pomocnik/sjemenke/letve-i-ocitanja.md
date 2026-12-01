@@ -1,0 +1,109 @@
+---
+ime: letve-i-ocitanja
+naslov: Letve i očitanja
+alati: list_stations, get_station, get_readings, get_latest_readings
+kada: kad korisnik pita za vodostaj, letvu, stanje na vodama, kvar mjernog uređaja ili razliku ručnog i telemetrije
+---
+## Kojim alatom
+
+- **Kakvo je stanje sada** (na svim vodama, na jednoj vodi, u sektoru ili
+  branjenom području): `get_latest_readings`. Vraća zadnje očitanje svake
+  letve, koliko je staro i je li neki stadij obrane po pragovima letve.
+- **Koja letva, kako se točno zove, koje letve su na vodi ili u
+  području**: `list_stations`. Vraća id i šifru koje koristiš u drugim
+  alatima. Kad nisi siguran koja je letva, prvo nju.
+- **Sve o jednoj letvi** (kota nule, pragovi, tko je prati, odakle se
+  preuzima, kvar uređaja, ispravak telemetrije): `get_station`.
+- **Kako se vodostaj kretao** (danas, jučer, zadnji tjedan, oko nekog
+  datuma): `get_readings`. Zadano je zadnjih 7 dana, najviše 31 dan u
+  jednom upitu; dulje razdoblje podijeli u više upita.
+
+Letvu zadaješ id-om, šifrom ili imenom. Kad više letava ima isto ime,
+alat to javi; tada uzmi šifru iz `list_stations`.
+
+## Kako čitati letvu
+
+- **Vodostaj** je visina vode na letvi iznad njezine nule, u centimetrima.
+  Nije dubina vode i nije visina nad morem. Vodostaj može biti i ispod
+  nule (negativan broj), to nije greška.
+- **Kota nule** je visina nule letve nad morem, u metrima. `get_station`
+  daje je u visinskom sustavu u kojem je upisana: novi (HVRS71), stari
+  (Trst) i ponekad izvorna baltička. Sustavi se ne preračunavaju jedan u
+  drugi; razlika između njih nije pomak letve. Visina vode nad morem je
+  kota nule plus vodostaj pretvoren u metre, u istom sustavu.
+- Kad je uz letvu `level_is_elevation`, letva ne vodi vodostaj nego kotu
+  vodnog lica nad morem (razina akumulacije). Takav broj ne uspoređuj s
+  vodostajima drugih letava.
+- **Pragovi obrane** su vodostaji na kojima počinje pojedini stadij:
+  pripremno stanje, redovna obrana, izvanredna obrana i izvanredno stanje.
+  Prag bez broja, samo s tekstom iz dokumentacije, ne služi za izračun.
+- **Stadij uz očitanje** (`phase`) samo kaže koji je prag vodostaj prešao.
+  To nije proglašena obrana: obranu na dionici proglašava čovjek, i to se
+  čita drugim alatom. Kad korisnik pita je li obrana proglašena, ne
+  odgovaraj iz pragova.
+- Najviši zabilježeni vodostaj (`record`) nije prag obrane.
+
+## Ručno, javna stranica i telemetrija
+
+Uz svako očitanje piše izvor (`source`):
+
+- **ručno**: očitao je čovjek na letvi (vodočuvar, dežurni). Tko je
+  očitao piše u `observer`.
+- **telemetrija**: vrijednost mjernog uređaja na letvi, preuzeta
+  automatski.
+- **javna stranica**: preuzeto s javne stranice službe (domaće ili strane);
+  odakle, piše u `origin`.
+- **arhiva**, **stara evidencija**, **uvoz**: preneseno iz starijih zapisa.
+
+Kvaliteta (`quality`) kaže je li vrijednost izmjerena na toj letvi,
+rekonstruirana iz druge postaje (`derived_from`) ili sumnjiva.
+Rekonstruiranu vrijednost nikad ne predstavljaj kao mjerenje.
+
+Kad telemetrija ima `device_cm` i `correction`, uređaj je pokazao
+`device_cm`, a program je vrijednost ispravio po ručnom očitanju. U
+odgovoru navedi ispravljenu vrijednost i reci da je ispravljena.
+
+## Kvar mjernog uređaja
+
+`get_station` u `meter_fault` kaže je li program prepoznao kvar koji
+traje, i rečenicom opisuje kakav. Uz `probably_meter_bottom` uređaj
+vjerojatno nije u kvaru, nego je voda ispod njegova dosega (dno mjernog
+uređaja). Kad provjera nije napravljena (`checked` je netočno), ne tvrdi
+da kvara nema.
+
+Kad u `get_readings` vidiš da telemetrija dugo stoji na istoj vrijednosti
+(ravna crta satima ili danima, a vodostaj se inače mijenja), a ručno
+očitanje u istom vremenu pokazuje drukčije, vjerojatniji je kvar uređaja
+ili dno mjernog uređaja nego stvarno stanje vode. Tada vjeruj ručnom
+očitanju i reci to korisniku. Ne ispravljaj brojeve sam.
+
+`telemetry_correction` u `get_station` kaže za koliko se telemetrija
+trenutno ispravlja po ručnom očitanju; `needs_field_check` znači da je
+razlika tolika da uređaj treba pregledati na terenu, a
+`awaiting_confirmation` da zadnje ručno odstupa i čeka se sljedeće.
+
+## Vrijeme
+
+Sva vremena su u našem vremenu (Europe/Zagreb), s pomakom u zapisu
+(+01:00 zimi, +02:00 ljeti). Tako ih i piši korisniku, npr. „7. 3. u
+7:00”. U `get_readings` vrijeme bez pomaka i sam datum znače naše vrijeme.
+
+Zadnje očitanje starije od 36 sati kasni (`stale`). Kad kasni, reci to
+uz vrijednost, i ne govori o „trenutnom” vodostaju.
+
+## Kako odgovoriti
+
+- Uz svaki vodostaj navedi letvu, vrijeme očitanja i izvor, npr. „letva
+  X, 7:00, ručno”.
+- Ne zaokružuj i ne procjenjuj vrijednosti koje alat nije vratio. Kad
+  očitanja nema, reci da ga nema.
+- Za promjenu reci razdoblje: „porasla je za toliko od jučer u 7:00”.
+- Za prognozu ovi alati ne služe: daju samo ono što je izmjereno.
+
+## Kad netko traži da upišeš očitanje
+
+Ti očitanja ne upisuješ. Kad korisnik kaže vodostaj koji želi upisati
+na nekoj letvi, prvo pročitaj zadnje očitanje te letve
+(`get_latest_readings` ili `get_station`) i reci ga s vremenom i izvorom.
+Kad se brojevi bitno razlikuju, reci to, jer je možda kriva letva ili
+znamenka. Zatim uputi na *Upiši očitanje* na stranici letve.

@@ -32,7 +32,7 @@ func bazaRanijih(t *testing.T) *sql.DB {
 	izdaj(10, 100, ZapisIzdanja{Cvor: "cvor-a", Kisa: map[string]DnevniNiz{OborinaKljuc("A"): {0: 1}}})
 	izdaj(13, 130, ZapisIzdanja{Cvor: "cvor-a", Tude: map[string]int64{"primjer.hu": 9},
 		Kisa: map[string]DnevniNiz{OborinaKljuc("A"): {0: 3}}})
-	izdaj(13, 131, ZapisIzdanja{Cvor: "cvor-b", Knjiga: "v7", Tude: map[string]int64{"primjer.hu": 12},
+	izdaj(13, 131, ZapisIzdanja{Cvor: "cvor-b", Knjiga: "v7", Model: "2026-03-01T10:00:00+01:00", Tude: map[string]int64{"primjer.hu": 12},
 		Kisa: map[string]DnevniNiz{OborinaKljuc("A"): {0: 5, 1: 8}}})
 	return db
 }
@@ -76,7 +76,8 @@ func TestIzdanjeDo(t *testing.T) {
 func TestZadnjaVerzijaRanijegIzdanja(t *testing.T) {
 	db := bazaRanijih(t)
 	o, ok := OpisIzdanjaZa(db, 13)
-	if !ok || o.Verzija != 2 || o.Cvor != "cvor-b" || !o.Primljeno || o.Izdano.Unix() != 13*3600 {
+	if !ok || o.Verzija != 2 || o.Cvor != "cvor-b" || !o.Primljeno || o.Izdano.Unix() != 13*3600 ||
+		o.Model != "2026-03-01T10:00:00+01:00" {
 		t.Errorf("opis 13. sata: %+v %v", o, ok)
 	}
 	if o, ok := OpisIzdanjaZa(db, 10); !ok || o.Verzija != 1 || o.Primljeno {

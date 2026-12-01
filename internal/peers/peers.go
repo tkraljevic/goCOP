@@ -125,17 +125,20 @@ type Service struct {
 	// otisci: otisak stanja s početka zadnjeg razgovora po čvoru
 	// (napredak.go), iz zadnjeg SyncWith
 	otisci sync.Map // nodeID → string
-	// kartaTece: razgovori koji su prenijeli dijelove karte, a nekoj strani
-	// još nedostaju; josKarte isto po čvoru, iz zadnjeg SyncWith
-	// (karta_razgovor.go)
-	kartaTece sync.Map // *razmjena.Conn → bool
-	josKarte  sync.Map // nodeID → bool
-	// karte je prijenos karte bez interneta (PostaviKarte); nil bez njega
-	karte atomic.Pointer[dijeloviKarte]
-	db    *sql.DB
-	rec   *ledger.Recorder
-	node  *Node
-	ports Ports
+	// korakTece: razgovori u kojima je dodatni korak javio da ima još
+	// (korak_razgovora.go); josKoraka isto po čvoru, iz zadnjeg SyncWith
+	korakTece sync.Map // *razmjena.Conn → bool
+	josKoraka sync.Map // nodeID → bool
+	// korak je prijavljeni dodatni korak razgovora (PrijaviKorak); nil bez
+	// prijave
+	korak atomic.Pointer[PrijavaKoraka]
+	// dopunaZnanja je PRIVREMENA dopuna znanja koje ovaj čvor javlja
+	// (DopuniZnanje); nil bez dopune
+	dopunaZnanja atomic.Pointer[func(*razmjena.Znanje)]
+	db           *sql.DB
+	rec          *ledger.Recorder
+	node         *Node
+	ports        Ports
 
 	mu      sync.Mutex
 	pending *razmjena.PairResult // uparivanje koje čeka odluku čovjeka
@@ -290,7 +293,8 @@ type Service struct {
 	// (granica_nakon_uvoza.go)
 	uvozi pamcenjeUvoza
 	// mogucnosti su oznake koje čvor javlja u granici (mojeMogucnosti); nil
-	// je razmjena.NaseMogucnosti. Test njime glumi čvor bez neke oznake.
+	// su oznake ovog programa (prednost) uz web/1 (mojeMogucnosti). Test
+	// njime glumi čvor bez neke oznake.
 	mogucnosti func() []string
 	// rupeMijenja raste kad nekom ključu u zapisu rupa naraste raspon za
 	// koji ovo računalo ne jamči (rupe.go); praviloPrihvata je pravilo
@@ -1079,11 +1083,11 @@ func (s *Service) primiRazmjenu(ctx context.Context, c *razmjena.Conn) {
 	started := time.Now()
 	applied, sent, theirs, err := s.exchange(ctx, c, false)
 	s.skracene.Delete(c)
-	s.kartaTece.Delete(c)
+	s.korakTece.Delete(c)
 	if praznaVeza(theirs, err) {
 		return
 	}
-	o := ishodRazmjene(applied, sent, theirs, time.Since(started), err)
+	o := ishodRazmjene(applied, sent, theirs, s.prednost(), time.Since(started), err)
 	o.dolazna = true
 	s.zabiljeziKasnije(ctx, peer, c, o)
 }
@@ -1139,8 +1143,8 @@ func (k *krug) razmijeni(ctx context.Context, conn *razmjena.Conn, kk kandidat) 
 	applied, sent, theirs, err := s.exchange(ctx, conn, true)
 	_, skraceno := s.skracene.LoadAndDelete(conn)
 	s.josIma.Store(nodeID, skraceno && err == nil)
-	_, karta := s.kartaTece.LoadAndDelete(conn)
-	s.josKarte.Store(nodeID, karta && err == nil)
+	_, korak := s.korakTece.LoadAndDelete(conn)
+	s.josKoraka.Store(nodeID, korak && err == nil)
 	s.otisci.Store(nodeID, theirs.otisak)
 	conn.Close()
 	if s.odbioTailscale(ctx, nodeID, err) {
@@ -1148,7 +1152,7 @@ func (k *krug) razmijeni(ctx context.Context, conn *razmjena.Conn, kk kandidat) 
 		k.bez(kk)
 		return 0, 0, true, err
 	}
-	o := ishodRazmjene(applied, sent, theirs, time.Since(started), err)
+	o := ishodRazmjene(applied, sent, theirs, s.prednost(), time.Since(started), err)
 	o.razlog = k.razlog()
 	s.zabiljezi(ctx, k.peer, conn, o)
 	return applied, sent, false, err

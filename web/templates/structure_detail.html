@@ -73,6 +73,11 @@
     {{if $s.Latitude}}<dt>Položaj</dt><dd class="mono">{{derefFloat $s.Latitude 5}}, {{derefFloat $s.Longitude 5}}</dd>{{end}}
     <dt>Zapis</dt><dd>{{$s.OriginLabel}}{{if not $s.UpdatedAt.IsZero}} · izmijenjen {{datumDana $s.UpdatedAt}}{{end}}</dd>
   </dl>
+  {{if .Pracenje}}
+  <p class="reg-card-sub mt-2" title="Sektori i branjena područja upisani u obrascu objekta, uz područje koje ga održava">
+    {{icon "users"}} Prate ga: {{range $i, $p := .Pracenje}}{{if $i}}, {{end}}{{$p}}{{end}}
+  </p>
+  {{end}}
 </section>
 
 {{if $s.IsPumpingStation}}

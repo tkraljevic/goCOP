@@ -4,7 +4,7 @@
 
 {{define "content"}}
 {{/* Raspored po dizajnu (goCOP-m3, 13 · Prognoze · Postavke): kartice M3 redom
-     Satni ili dnevni model, Model prognoze, Model snijega (s rezultatom probe), Generiranje,
+     Satni ili dnevni model, Model prognoze, Model snijega (s rezultatom probe), Led, Generiranje,
      Ranija prognoza, Napomena o podacima i Priprema modela. */}}
 <a href="/prognoze" class="povratna-poveznica">← Prognoze</a>
 <div class="prog-str-glava">
@@ -126,6 +126,42 @@
   <p class="reg-card-sub">Promjena vrijedi tek nakon primjene; dotad prognoza računa s primijenjenim postavkama.</p>
 </section>
 {{end}}{{end}}
+{{end}}
+
+{{with .Led}}
+<section class="letva-ploca prog-ploca" id="led">
+  <h2>Led</h2>
+  <p>Kad se računa zbroj hladnih dana i pokazuju kartica Led na rijekama i stranica Prognoze › Led. Vrijedi na svim
+    računalima: spremljena sezona razmjenom stiže na ostala.</p>
+  <form method="POST" action="/prognoze/postavke/led" class="prog-prikaz-obrazac">
+    <fieldset class="snijeg-polja"{{if not .SmijeUrediti}} disabled{{end}}>
+      <label class="snijeg-prekidac" for="led_ukljucen">
+        <span><span class="snijeg-prekidac-naslov">Prognoza leda uključena</span>
+          <small>Isključena se ne računa, a kartica i stranica Led se ne pokazuju.</small></span>
+        <input type="checkbox" class="prekidac" role="switch" id="led_ukljucen" name="ukljucen" value="1"{{if .Ukljucen}} checked{{end}}>
+      </label>
+      <div class="snijeg-red">
+        {{$k := .}}
+        <div class="snijeg-polje">
+          <label for="led_od_dan">Početak sezone</label>
+          <span class="snijeg-unos led-sezona-unos"><input type="number" id="led_od_dan" name="od_dan" value="{{.OdDan}}" min="1" max="31" required inputmode="numeric" aria-label="Dan početka sezone">
+            <select name="od_mjesec" aria-label="Mjesec početka sezone">{{range .Mjeseci}}<option value="{{.Broj}}"{{if eq .Broj $k.OdMj}} selected{{end}}>{{.Naziv}}</option>{{end}}</select></span>
+        </div>
+        <div class="snijeg-polje">
+          <label for="led_do_dan">Kraj sezone</label>
+          <span class="snijeg-unos led-sezona-unos"><input type="number" id="led_do_dan" name="do_dan" value="{{.DoDan}}" min="1" max="31" required inputmode="numeric" aria-label="Dan kraja sezone">
+            <select name="do_mjesec" aria-label="Mjesec kraja sezone">{{range .Mjeseci}}<option value="{{.Broj}}"{{if eq .Broj $k.DoMj}} selected{{end}}>{{.Naziv}}</option>{{end}}</select></span>
+        </div>
+      </div>
+      <small class="led-sezona-citanje">Temperature se čitaju 30 dana prije početka, sada od {{.Citanje}}, da zbroj koji počne
+        prije sezone bude potpun.</small>
+    </fieldset>
+    <div class="prog-postavke-gumbi">
+    {{if .SmijeUrediti}}<button type="submit" class="btn btn-primary">Spremi</button>
+    {{else}}<p class="reg-card-sub">Sezonu leda mijenja globalni administrator.</p>{{end}}
+    </div>
+  </form>
+</section>
 {{end}}
 
 {{if .MozeGenerirati}}

@@ -354,6 +354,21 @@ func InitSchema(database *sql.DB) error {
 			svedeno TEXT NOT NULL DEFAULT ''
 		);`,
 		`CREATE INDEX IF NOT EXISTS idx_propisi_dijelovi_propis ON propisi_dijelovi(propis_id, izmjena_id, redni);`,
+		// Potvrde članaka: potvrđen tekst jednog dijela propisa nakon jedne
+		// izmjene (models.PotvrdaClanka u stupcu sadrzaj). Pročišćeni tekst
+		// se ne sprema, nego slaže iz potvrda (propisi.SloziStanje). Potvrda
+		// odlazi s propisom i s izmjenom.
+		`CREATE TABLE IF NOT EXISTS propisi_potvrde (
+			id TEXT PRIMARY KEY,
+			propis_id TEXT NOT NULL REFERENCES propisi(id) ON DELETE CASCADE,
+			izmjena_id TEXT NOT NULL REFERENCES propisi_izmjene(id) ON DELETE CASCADE,
+			oznaka TEXT NOT NULL,
+			sadrzaj TEXT NOT NULL,
+			potvrdjeno DATETIME NOT NULL,
+			created_at DATETIME NOT NULL
+		);`,
+		`CREATE INDEX IF NOT EXISTS idx_propisi_potvrde_propis ON propisi_potvrde(propis_id);`,
+		`CREATE INDEX IF NOT EXISTS idx_propisi_potvrde_izmjena ON propisi_potvrde(izmjena_id, oznaka);`,
 		// Prijave grešaka i prijedlozi s ikone kukca; stanje je nova verzija
 		// istog zapisa. Korisnik nije strani ključ: prijava ostaje i kad račun
 		// ode, a na drugo računalo smije stići prije računa.
@@ -1076,6 +1091,39 @@ func InitSchema(database *sql.DB) error {
 			PRIMARY KEY (dan, vrsta, put, razlog, racunalo)
 		);`,
 
+		// Zapis poziva alata pomoćnika (pomocnik/zapis.go): tko, koji
+		// alat, skraćen ulaz, koliko je trajalo, ishod i odakle je poziv
+		// došao. Odgovor alata se ne pamti. Lokalno: ne ide u knjigu ni u
+		// razmjenu; svaki čvor pamti pozive na sebi.
+		`CREATE TABLE IF NOT EXISTS pomocnik_pozivi (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			vrijeme DATETIME NOT NULL,
+			korisnik_id TEXT NOT NULL DEFAULT '',
+			alat TEXT NOT NULL,
+			ulaz TEXT NOT NULL DEFAULT '',
+			trajanje_ms INTEGER NOT NULL DEFAULT 0,
+			ishod TEXT NOT NULL,
+			greska TEXT NOT NULL DEFAULT '',
+			izvor TEXT NOT NULL DEFAULT ''
+		);`,
+		`CREATE INDEX IF NOT EXISTS idx_pomocnik_pozivi_korisnik ON pomocnik_pozivi(korisnik_id, vrijeme);`,
+
+		// Osobni ključevi pomoćnika (pomocnik/kljucevi.go): ključ kojim
+		// program s modelom ulazi na /mcp u ime korisnika. Pamti se samo
+		// sažetak (SHA-256) ključa, nikad sam ključ. Lokalno, kao lozinke
+		// sesija: ne ide u knjigu ni u razmjenu, ključ vrijedi samo na
+		// čvoru na kojem je izrađen.
+		`CREATE TABLE IF NOT EXISTS pomocnik_kljucevi (
+			id TEXT PRIMARY KEY,
+			korisnik_id TEXT NOT NULL,
+			ime TEXT NOT NULL,
+			sazetak TEXT NOT NULL UNIQUE,
+			izraden DATETIME NOT NULL,
+			zadnja_upotreba DATETIME,
+			opozvan DATETIME
+		);`,
+		`CREATE INDEX IF NOT EXISTS idx_pomocnik_kljucevi_korisnik ON pomocnik_kljucevi(korisnik_id, izraden);`,
+
 		// Primljene promjene prava koje čekaju potvrdu globalnog
 		// administratora (repository/apply_ograda_prava.go): po jedna za
 		// svaku verziju računa ili dužnosti koja nekome daje ili oduzima
@@ -1785,6 +1833,12 @@ func migrateSchema(database *sql.DB) error {
 		{"vodocuvarski_listovi", "prilozi", "TEXT NOT NULL DEFAULT '[]'"},
 		{"subscriptions", "drzi_dana", "INTEGER NOT NULL DEFAULT 0"},
 		{"areas", "vgi_phone", "TEXT NOT NULL DEFAULT ''"},
+		// adresa ispostave te adresa, telefon i e-pošta podcentra, za
+		// zaglavlje akata koje potpisuje rukovoditelj branjenog područja
+		{"areas", "vgi_address", "TEXT NOT NULL DEFAULT ''"},
+		{"areas", "subcenter_address", "TEXT NOT NULL DEFAULT ''"},
+		{"areas", "subcenter_phone", "TEXT NOT NULL DEFAULT ''"},
+		{"areas", "subcenter_email", "TEXT NOT NULL DEFAULT ''"},
 		{"municipalities", "email", "TEXT NOT NULL DEFAULT ''"},
 		{"municipalities", "phone", "TEXT NOT NULL DEFAULT ''"},
 		{"municipalities", "website", "TEXT NOT NULL DEFAULT ''"},
@@ -1887,6 +1941,9 @@ func migrateSchema(database *sql.DB) error {
 		// zamjene skena ovjerenog akta (JSON): stari i novi sken, tko, kada
 		// i zašto
 		{"akti", "zamjene_skena", "TEXT NOT NULL DEFAULT ''"},
+		// obrana od leda (Državni plan, XXII.–XXIV.): naslov i tekst akta o
+		// ledu, osnova razdoblja obrane „ledene pojave”
+		{"akti", "led", "INTEGER NOT NULL DEFAULT 0"},
 		// kodovi ovjera koje rješenje sukoba oznake obuhvaća (JSON): isti
 		// nacrt ovjeren na dva čvora jedan je akt s dvije ovjere (Odluke
 		// (8. 10. 2026.), pitanje 4)
@@ -2043,6 +2100,18 @@ func migrateSchema(database *sql.DB) error {
 		{"structures", "broj_agregata", "INTEGER NOT NULL DEFAULT 0"},
 		// smjer rada crpne stanice: odvodnja, navodnjavanje ili oboje
 		{"structures", "smjer_rada", "TEXT NOT NULL DEFAULT ''"},
+		// Sektori i branjena područja koji objekt prate uz matično
+		// područje, kao kod letve: šifre sektora i brojevi područja
+		// odvojeni zarezom (Odluke (29. 11. 2026.), 3).
+		{"structures", "prate_sektori", "TEXT NOT NULL DEFAULT ''"},
+		{"structures", "prate_podrucja", "TEXT NOT NULL DEFAULT ''"},
+		// objekt preko čijeg je očitanja upisan vodostaj letve
+		// (models.Reading.PrekoObjekta, Odluke (29. 11. 2026.), 5)
+		{"readings", "preko_objekta", "TEXT NOT NULL DEFAULT ''"},
+		// ledena pojava uz očitanje i postotak površine pod ledom uz
+		// ledohod (models.Reading.Led, LedPosto; plan prognoze leda, faza 2)
+		{"readings", "led", "TEXT NOT NULL DEFAULT ''"},
+		{"readings", "led_posto", "INTEGER"},
 	}
 
 	// Vrijednosti koje su promijenile ime nakon što su upisane

@@ -62,6 +62,7 @@ U mapi podataka su:
 |---|---|
 | `gocop.db` (uz `-wal` i `-shm`) | glavna baza |
 | `sadrzaj.db`, `prognoze.db`, `oborine.db` | popis privitaka, prognoze, kiša |
+| `sjemenke.db` | upute pomoćniku i odlomci Pomoći za pretragu |
 | `sadrzaj/` | privitci (PDF-ovi, fotografije, paketi arhive), po vrsti i mjesecu: `pdf/2026-11/<otisak>.pdf` |
 | `vodostaji.db` | hidrološka arhiva (može narasti na desetak GB) |
 | `node-key` | ključ čvora (`0600`) — identitet ovog računala na mreži |

@@ -10,7 +10,7 @@ i bez interneta; kopije na različitim računalima međusobno se usklađuju.
 Repozitorij nosi program i praznu shemu baze, a podatke unosi ili uvozi
 organizacija koja ga koristi.
 
-> **Status: alfa, izdanje 0.0.71-alfa (27. 11. 2026.), za testiranje i daljnji
+> **Status: alfa, izdanje 0.0.74-alfa (1. 12. 2026.), za testiranje i daljnji
 > razvoj.** Nije za operativnu upotrebu. Sve se još mijenja. Što je u kojem
 > izdanju, piše u [popisu izmjena](../CHANGELOG.md).
 >
@@ -73,6 +73,7 @@ Detaljni postupci i ovlasti opisani su u ugrađenoj stranici **Pomoć**.
   | `vodostaji.db` (+ `-wal`, `-shm`) | obnovljiva hidrološka arhiva i evidencija primljenih izdanja |
   | `prognoze.db` (+ `-wal`, `-shm`) | lokalna i primljena izdanja prognoza, parametri i rezultati provjere |
   | `oborine.db` (+ `-wal`, `-shm`) | mjerenja i prognozirane oborine |
+  | `sjemenke.db` (+ `-wal`, `-shm`) | upute pomoćniku i odlomci Pomoći za pretragu; ugrađene upute program upiše iznova pri svakom pokretanju, a upute administratora čvora ostaju |
   | `gocop.toml` | postavke, s komentarima; program je zapiše pri prvom pokretanju, a poslije je mijenja samo kad administrator spremi postavke u programu |
   | `gocop.toml.20261012-153000` | prethodne inačice `gocop.toml` koje program spremi prije svake izmjene; čuva zadnjih pet |
   | `gocop.toml.primjer` | opisi i primjeri svih postavki tekuće inačice; program ga piše pri svakom pokretanju i ne čita ga |
@@ -240,6 +241,27 @@ ga javnom adresom vide, a isto napravi i kad administrator pritisne *Provjeri
 vezu*, i uz isključenu prijavu. Oni tada vide javnu IP adresu i port
 računala, i ništa drugo. `stun = []` isključuje te upite.
 Bez tih veza osnovni rad ostaje dostupan.
+
+**Pomoćnik preko MCP-a.** Program s modelom (LM Studio, goose, Claude i
+drugi koji znaju MCP) može čitati goCOP u ime jednog korisnika. Spaja se
+na adresu `/mcp` istog web porta, npr. `http://ime-racunala/mcp`, kao MCP
+poslužitelj preko Streamable HTTP-a, a uz svaki upit šalje zaglavlje
+`Authorization: Bearer <ključ>`. Ključ korisnik sam izradi u Profilu
+(„Ključevi za pomoćnika”); vidi se samo jednom, u bazi ostaje samo njegov
+sažetak, a vrijedi samo na računalu na kojem je izrađen (ne putuje
+razmjenom). Ključ daje korisnikove trenutne ovlasti: isključen račun,
+račun s privremenom lozinkom i račun bez važeće dužnosti ne prolaze (401).
+`/mcp` prima samo upite s ovog računala, iz lokalne mreže i preko
+Tailscalea (uz `[web] tailscale_lokalno`); kroz tunel i s javne adrese
+odgovara 403. Najviše 60 upita u minuti po ključu i 300 ukupno, inače
+429. Pomoćnik samo čita, a svaki poziv alata ostaje u zapisu poziva na
+čvoru. U programu s modelom upisuje se otprilike ovo (oblik ovisi o
+programu):
+
+```json
+{"mcpServers": {"goCOP": {"type": "http", "url": "http://ime-racunala/mcp",
+  "headers": {"Authorization": "Bearer gocop_…"}}}}
+```
 
 **Za vatrozid:** pristup ograničiti na računala koja sudjeluju u testu.
 Port 4711 otvarati samo tijekom uparivanja, a 4712 zadržati u lokalnoj mreži.

@@ -1,0 +1,384 @@
+package web
+
+// Prognoza, kiša i snijeg za alate pomoćnika (plan „Pomoćnik i MCP”, PR 4):
+// isti put kojim ih pokazuju stranica Prognoze, kartica Jače oborine i
+// kartica Snijeg u Alpama. Ovdje se ništa ne računa iznova: niz na zaslonu
+// je niz tablice i grafa (nizoviIzdanja), napomene pišu se kao na stranici
+// (pisacUpozorenja), a kiša i snijeg su podaci kartica.
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"maps"
+	"math"
+	"slices"
+	"strings"
+	"time"
+
+	"gocop/internal/models"
+	"gocop/internal/pomocnik"
+	"gocop/internal/prognoza"
+	"gocop/internal/snijeg"
+)
+
+// PrognozePomocnika je izvor alata prognoze (pomocnik.Prognoze) nad ovim
+// poslužiteljem. Bazu prognoza, kišu i snijeg čita u trenutku poziva, pa
+// se smije dati pomoćniku prije nego što ih čvor otvori.
+type PrognozePomocnika struct{ s *Server }
+
+// PrognozePomocnika je izvor alata prognoze ovog poslužitelja
+func (s *Server) PrognozePomocnika() PrognozePomocnika { return PrognozePomocnika{s: s} }
+
+// errBezBazePrognoza: čvor nema bazu prognoza
+var errBezBazePrognoza = errors.New("baza prognoza na ovom računalu nije otvorena")
+
+// citac je čitač prikovan na izdanje sata (nula: zadnje), kao ranije
+// izdanje na stranici: tuđe prognoze su one koje je izdavač tada imao
+func (p PrognozePomocnika) citac(sat time.Time) (*CitacPrognoza, time.Time, error) {
+	c := p.s.Prognoze()
+	if c == nil || p.s.prognozeH == nil {
+		return nil, time.Time{}, errBezBazePrognoza
+	}
+	izdano, ok := c.ZadnjeIzdano()
+	if !sat.IsZero() {
+		izdano, ok = c.IzdanjeDo(sat)
+	}
+	switch {
+	case !ok && sat.IsZero():
+		return nil, time.Time{}, pomocnik.ErrNemaIzdanja
+	case !ok:
+		return nil, time.Time{}, pomocnik.ErrBezIzdanja
+	}
+	return c.Na(izdano.Unix() / 3600), izdano, nil
+}
+
+// Izdanje je letva u izdanju kakvu pokazuje stranica Prognoze
+func (p PrognozePomocnika) Izdanje(ctx context.Context, letva string, sat time.Time) (pomocnik.IzdanjeLetve, error) {
+	o, err := p.osnovaIzdanja(ctx, sat)
+	if err != nil {
+		return pomocnik.IzdanjeLetve{}, err
+	}
+	i := slices.IndexFunc(o.letve, func(l PregledLetve) bool { return l.Letva == letva })
+	if i < 0 {
+		return o.zajednicko, nil
+	}
+	return o.letva(p, o.letve[i]), nil
+}
+
+// IzdanjeSvih su sve letve izdanja, redom kao na stranici; izdanje se
+// računa jednom
+func (p PrognozePomocnika) IzdanjeSvih(ctx context.Context, sat time.Time) ([]pomocnik.LetvaUIzdanju, error) {
+	o, err := p.osnovaIzdanja(ctx, sat)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]pomocnik.LetvaUIzdanju, 0, len(o.letve))
+	for _, l := range o.letve {
+		out = append(out, pomocnik.LetvaUIzdanju{Letva: l.Letva, Izdanje: o.letva(p, l)})
+	}
+	return out, nil
+}
+
+// osnovaIzdanja je ono što je u izdanju zajedničko svim letvama
+type osnovaIzdanja struct {
+	letve      []PregledLetve
+	n          nizoviIzdanja
+	postaje    map[string]models.Station
+	u          []prognoza.Upozorenje
+	pis        pisacUpozorenja
+	izbor      map[string]prognoza.Izbor
+	zajednicko pomocnik.IzdanjeLetve
+}
+
+// osnovaIzdanja čita izdanje sata (nula: zadnje) i računa nizove svih letava
+func (p PrognozePomocnika) osnovaIzdanja(ctx context.Context, sat time.Time) (osnovaIzdanja, error) {
+	c, _, err := p.citac(sat)
+	if err != nil {
+		return osnovaIzdanja{}, err
+	}
+	izdano, letve, err := c.Pregled()
+	if err != nil || len(letve) == 0 {
+		return osnovaIzdanja{}, cmpGreska(err, pomocnik.ErrBezIzdanja)
+	}
+	h := p.s.prognozeH
+	o := osnovaIzdanja{letve: letve, postaje: h.postaje(ctx), izbor: c.Izbor(izdano)}
+	o.n = h.nizoviIzdanja(ctx, c, izdano, letve, o.postaje)
+	o.u, _ = c.Upozorenja(izdano)
+	o.pis = pisacUpozorenja{postaje: o.postaje, dani: o.n.naslovi}
+	o.zajednicko = pomocnik.IzdanjeLetve{Izdanje: p.opisIzdanja(ctx, c, izdano, sat), Dani: stupciDana(o.n),
+		BezPrognoze: bezPrognoze(o.pis, o.u, letve, o.postaje)}
+	return o, nil
+}
+
+// letva je jedna letva izdanja uz zajedničko
+func (o osnovaIzdanja) letva(p PrognozePomocnika, l PregledLetve) pomocnik.IzdanjeLetve {
+	out := o.zajednicko
+	p.letvaIzdanja(&out, l, o.n, o.postaje)
+	out.Napomene, out.Upitno = napomeneLetve(o.pis, o.u, l.Letva)
+	p.izborLetve(&out, o.izbor, l.Letva, o.postaje)
+	return out
+}
+
+// cmpGreska je greška kad je ima, inače zadana
+func cmpGreska(err, zadana error) error {
+	if err != nil {
+		return err
+	}
+	return zadana
+}
+
+// opisIzdanja: tko je izdao i kad, model, način prikaza; zastarjelost samo
+// uz zadnje izdanje, jer ranije izdanje nije zastarjelo (sadZahtjeva)
+func (p PrognozePomocnika) opisIzdanja(ctx context.Context, c *CitacPrognoza, izdano, sat time.Time) pomocnik.Izdanje {
+	o, _ := c.OpisIzdanja(izdano)
+	out := pomocnik.Izdanje{Izdano: izdano, Nastalo: o.Nastalo, Izdavac: o.Cvor, Primljeno: o.Primljeno, Verzija: o.Verzija,
+		Model: o.Model, Nacin: models.OpisNacinaPrognoze(p.s.prognozeH.nacini(ctx).PrognozaPrikaz)}
+	if sat.IsZero() {
+		out.Zastarjelo = zastarjelo(izdano, time.Now())
+	}
+	return out
+}
+
+// stupciDana su stupci dana stranice: naslov i sat
+func stupciDana(n nizoviIzdanja) []pomocnik.StupacDana {
+	out := make([]pomocnik.StupacDana, 0, len(n.ciljevi))
+	for k, c := range n.ciljevi {
+		out = append(out, pomocnik.StupacDana{Naslov: n.naslovi[k], Kad: satOdEpohe(c)})
+	}
+	return out
+}
+
+// letvaIzdanja upisuje letvu: sada, niz na zaslonu, satni lanac i dnevni
+// model
+func (p PrognozePomocnika) letvaIzdanja(out *pomocnik.IzdanjeLetve, l PregledLetve, n nizoviIzdanja,
+	postaje map[string]models.Station) {
+	out.UIzdanju, out.Racuna = true, l.Racuna
+	if l.Nepovezana {
+		out.Nepovezana = porukaNepovezane(l, postaje)
+	}
+	out.SadaCm, out.SadaQ = vrijednostSada(l.Sada, "vodostaj"), vrijednostSada(l.Sada, "protok")
+	niz := n.nizovi[l.Letva]
+	out.Zaslon, out.ZaslonQ = satiZaslona(niz.Cm), satiZaslona(niz.Q)
+	out.Satni = satiLanca(l.Satno, out.Izdano)
+	out.Dnevni = daniDnevnog(n.dnevne[l.Letva])
+}
+
+// vrijednostSada je vrijednost u satu izdanja; nil kad je nema
+func vrijednostSada(sada map[string]float64, velicina string) *float64 {
+	v, ima := sada[velicina]
+	return ptr(v, ima)
+}
+
+// satiZaslona je niz zaslona po satu od izdanja, s oznakom modela kao na
+// stranici
+func satiZaslona(niz []tockaPrikaza) []pomocnik.SatNiza {
+	out := make([]pomocnik.SatNiza, len(niz))
+	for h, t := range niz {
+		if t.Ima {
+			out[h] = pomocnik.SatNiza{Ima: true, Vrijednost: t.Vrijednost, Dolje: t.Dolje, Gore: t.Gore,
+				Model: oznakaTocke(t).Naslov}
+		}
+	}
+	return out
+}
+
+// satiLanca je satni lanac (vodostaj) po satu od izdanja
+func satiLanca(satno map[int64]PregledVrijednost, izdano time.Time) []pomocnik.SatNiza {
+	izdanoH := izdano.Unix() / 3600
+	out := []pomocnik.SatNiza{}
+	for t, v := range satno {
+		h := int(t - izdanoH)
+		for len(out) <= h {
+			out = append(out, pomocnik.SatNiza{})
+		}
+		out[h] = pomocnik.SatNiza{Ima: true, Vrijednost: v.Vrijednost, Dolje: v.Dolje, Gore: v.Gore,
+			Model: oznakaSatnog.Naslov}
+	}
+	return out
+}
+
+// daniDnevnog su dani dnevnog modela letve
+func daniDnevnog(dnevne []prognoza.DnevnaIzdana) []pomocnik.DanModela {
+	out := make([]pomocnik.DanModela, 0, len(dnevne))
+	for _, d := range dnevne {
+		out = append(out, pomocnik.DanModela{Dan: d.Dan, Kraj: satOdEpohe(d.Ciljni), Vrijednost: d.Vrijednost,
+			Dolje: d.Dolje, Gore: d.Gore, Q: ptr(d.Q, d.ImaQ)})
+	}
+	return out
+}
+
+// bezPrognoze su letve izdanja bez prognoze: napomena „nema prognoze” i
+// letve koje nisu spojene sa živom vodom
+func bezPrognoze(pis pisacUpozorenja, u []prognoza.Upozorenje, letve []PregledLetve,
+	postaje map[string]models.Station) []pomocnik.LetvaBezPrognoze {
+	out := []pomocnik.LetvaBezPrognoze{}
+	for _, x := range u {
+		if x.Vrsta == prognoza.VrstaBezPrognoze {
+			out = append(out, pomocnik.LetvaBezPrognoze{Letva: x.Letva, Ime: pis.ime(x.Letva), Zasto: pis.sto(x)})
+		}
+	}
+	for _, l := range letve {
+		if l.Nepovezana {
+			out = append(out, pomocnik.LetvaBezPrognoze{Letva: l.Letva, Ime: pis.ime(l.Letva), Zasto: porukaNepovezane(l, postaje)})
+		}
+	}
+	return out
+}
+
+// napomeneLetve su upozorenja izdanja koja imenuju letvu, kako ih piše
+// popis na stranici, i redci kartice letve
+func napomeneLetve(pis pisacUpozorenja, u []prognoza.Upozorenje, letva string) ([]pomocnik.Napomena, []string) {
+	var napomene []pomocnik.Napomena
+	var upitno []string
+	for _, x := range u {
+		if !slices.Contains(letveUpozorenja(x), letva) {
+			continue
+		}
+		napomene = append(napomene, pomocnik.Napomena{Sto: pis.sto(x), Upitno: pis.upitno(x),
+			Upozorenje: x.Tezina >= prognoza.TezinaUpozorenje})
+		if q, ima := upitnaLetva(x, letva); ima {
+			upitno = append(upitno, pis.naKartici(x, q))
+		}
+	}
+	return napomene, upitno
+}
+
+// kljuceviIzbora su izbori uz letvu: glavni račun, rezerve, prenesena i vrh
+var kljuceviIzbora = append(append([]string{""}, prefiksiRezerve...), "preneseno:", "vrh:")
+
+// izborLetve: rezerva i prenesena prognoza kao na kartici, izbori po
+// ključu i kiša dnevnog modela
+func (p PrognozePomocnika) izborLetve(out *pomocnik.IzdanjeLetve, izbor map[string]prognoza.Izbor, letva string,
+	postaje map[string]models.Station) {
+	out.Rezerva = opisIzbora(izbor, letva, postaje)
+	if iz, ima := izbor["preneseno:"+letva]; ima {
+		out.Preneseno = opisPrenesenog(iz.Opis, postaje)
+	}
+	for _, k := range kljuceviIzbora {
+		if iz, ima := izbor[k+letva]; ima {
+			out.Inacice = append(out.Inacice, pomocnik.Inacica{Kljuc: k + letva, Inacica: iz.Inacica})
+		}
+	}
+	out.KisaModela = izbor["oborina"].Opis
+}
+
+// Tude su tuđe prognoze letve uz izdanje: izdanje koje je izdavač imao u
+// rukama (izdanja.tude) i novije, stiglo poslije; kao na stranici, tuđe
+// izdanje starije od dva dana od našega ne uzima se
+func (p PrognozePomocnika) Tude(_ context.Context, letva string, izdano time.Time) ([]pomocnik.TudaPrognoza, error) {
+	c := p.s.Prognoze()
+	if c == nil {
+		return nil, errBezBazePrognoza
+	}
+	sat := izdano.Unix() / 3600
+	pin := c.Na(sat)
+	out := []pomocnik.TudaPrognoza{}
+	for _, t := range tudiIzvori {
+		do := pin.doTudih(t.izvor)
+		x := pomocnik.TudaPrognoza{Izvor: t.izvor, Oznaka: t.oznaka, Naslov: t.naslov,
+			UIzdanju: tudeIzdanje(c.TudaLetve(t.izvor, letva, sat-48, do)),
+			Poslije:  tudeIzdanje(c.TudaLetve(t.izvor, letva, do+1, math.MaxInt64))}
+		if x.UIzdanju != nil || x.Poslije != nil {
+			out = append(out, x)
+		}
+	}
+	return out, nil
+}
+
+// tudeIzdanje je izdanje tuđe prognoze s točkama redom; nil kad ga nema
+func tudeIzdanje(izdano int64, tocke map[int64]TudaVrijednost, ok bool) *pomocnik.TudeIzdanje {
+	if !ok {
+		return nil
+	}
+	out := &pomocnik.TudeIzdanje{Izdano: satOdEpohe(izdano)}
+	for _, t := range slices.Sorted(maps.Keys(tocke)) {
+		out.Tocke = append(out.Tocke, pomocnik.TudaTocka{Kad: satOdEpohe(t), Cm: tocke[t].Cm, PlusMin: tocke[t].PlusMin})
+	}
+	return out
+}
+
+// Kisa je kiša s kojom je računalo izdanje i kartica Jače oborine sada.
+// Bez izdanja ostaje samo kartica; traženo izdanje kojeg nema je greška.
+func (p PrognozePomocnika) Kisa(ctx context.Context, sat time.Time) (pomocnik.KisaSlivova, error) {
+	out := pomocnik.KisaSlivova{}
+	nazivi := p.s.naziviSlivova(ctx)
+	c, izdano, err := p.citac(sat)
+	switch {
+	case err == nil:
+		kisa, _ := c.KisaIzdanja(izdano) // izdanje bez zapisane kiše nema međuslivova
+		out.Izdano, out.Izdanja = izdano, slivoviIzdanja(kisa, nazivi)
+		if iz, ima := c.Izbor(izdano)["oborina"]; ima {
+			out.Racun, out.BezKise = iz.Opis, iz.Inacica == 2
+		}
+	case !sat.IsZero():
+		return out, err
+	}
+	k := p.s.podaciKiseSlivova(ctx)
+	out.Greska, out.PorastIzdano = k.Greska, k.Izdano
+	for _, s := range k.Slivovi {
+		out.Kartica = append(out.Kartica, slivKartice(s))
+	}
+	return out, nil
+}
+
+// slivoviIzdanja su međuslivovi kiše izdanja, redom oznaka. Kišomjeri koje
+// dnevni model čita pojedinačno (ključ s „kisomjer:”) nisu međuslivovi i ne
+// nabrajaju se.
+func slivoviIzdanja(kisa map[string]prognoza.DnevniNiz, nazivi map[string]string) []pomocnik.KisaIzdanjaSliva {
+	out := []pomocnik.KisaIzdanjaSliva{}
+	for _, k := range slices.Sorted(maps.Keys(kisa)) {
+		sliv := strings.TrimPrefix(k, prognoza.OborinaKljuc(""))
+		if strings.Contains(sliv, ":") {
+			continue
+		}
+		x := pomocnik.KisaIzdanjaSliva{Sliv: sliv, Naziv: nazivi[sliv], Dani: map[int]float64{}}
+		for d, mm := range kisa[k] {
+			x.Dani[int(d)] = mm
+		}
+		out = append(out, x)
+	}
+	return out
+}
+
+// slivKartice je međusliv kartice Jače oborine
+func slivKartice(s SlivUKisi) pomocnik.KisaKartice {
+	out := pomocnik.KisaKartice{Sliv: s.Sliv, Naziv: s.Naziv, Ima: s.Ima, Palo24: s.Palo24, Palo72: s.Palo72,
+		Dolazi48: s.Dolazi48, Poslije48: ptr(s.Poslije48, s.ImaPoslije48), Razina: s.Razina, Oznaka: s.Oznaka,
+		Zasto: s.Zasto, Ucestalost: s.Ucestalost, Prag24: s.Pragovi.Dan1, Prag72: s.Pragovi.Dan3, Godina: s.Pragovi.Godina}
+	for _, l := range s.Letve {
+		out.Porast = append(out.Porast, pomocnik.PorastSliva{Letva: l.Letva, Naziv: l.Naziv, Ima: l.Ima, Cm: l.Cm,
+			Dan: l.Dan, Kad: l.Kad})
+	}
+	return out
+}
+
+// Snijeg je snijeg u Alpama kao kartica Snijeg u Alpama: stanje slivova i
+// tekst uzbune iz same kartice
+func (p PrognozePomocnika) Snijeg(context.Context) (pomocnik.SnijegAlpa, error) {
+	if p.s.snijeg == nil {
+		return pomocnik.SnijegAlpa{}, errors.New("snijeg na tlu se na ovom računalu ne prati")
+	}
+	slivovi, err := p.s.snijegSlivova()
+	if err != nil {
+		return pomocnik.SnijegAlpa{}, fmt.Errorf("snijeg na tlu: %w", err)
+	}
+	return snijegAlpa(slivovi, time.Now()), nil
+}
+
+// snijegAlpa slaže snijeg za pomoćnika iz kartice (karticaSnijega): stoji
+// li na Naslovnoj, kasne li podaci, uzbuna na vrhu i redak uzbune rijeke
+func snijegAlpa(slivovi []snijeg.StanjeSliva, sad time.Time) pomocnik.SnijegAlpa {
+	k := karticaSnijega(slivovi, sad, "").Podaci.(SnijegNaslovne)
+	out := pomocnik.SnijegAlpa{Slivovi: slivovi, NaNaslovnoj: snijegUkljucen(slivovi), Kasni: k.Kasni,
+		UzbunaRijeke: map[string]string{}}
+	if k.Alarm != nil {
+		out.Uzbuna = &pomocnik.UzbunaSnijega{Naslov: k.Alarm.Naslov, Tekst: k.Alarm.Tekst, Savjet: k.Alarm.Savjet}
+	}
+	for _, sk := range k.Skupine {
+		if sk.Alarm != "" {
+			out.UzbunaRijeke[sk.Rijeka] = sk.Alarm
+		}
+	}
+	return out
+}

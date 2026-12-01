@@ -16,6 +16,7 @@ import (
 
 	"gocop/internal/hydro"
 	"gocop/internal/javnivodostaji"
+	"gocop/internal/led"
 	"gocop/internal/models"
 	"gocop/internal/poslovi"
 	"gocop/internal/prognoza"
@@ -72,7 +73,10 @@ type PrognozeHandler struct {
 
 	napomena       func(ctx context.Context) string // napomena administratora na vrhu stranice
 	spremiNapomenu func(ctx context.Context, p *models.UserPermissions, tekst string) error
-	nedostaju      zapamcenoNedostaju // popis podataka koji ne stižu
+	// sezona leda (Postavke prognoze › Led), opća postavka cijele mreže
+	sezonaLeda       func(ctx context.Context) led.Sezona
+	spremiSezonuLeda func(ctx context.Context, p *models.UserPermissions, s led.Sezona) error
+	nedostaju        zapamcenoNedostaju // popis podataka koji ne stižu
 
 	// Priprema modela (namještanje lanca, promašaji, ponovno izdavanje).
 	priprema     PripremaModela
@@ -168,6 +172,32 @@ func (l LetvaPrognoze) ulaziLanca() []string {
 		return nil
 	}
 	return l.Ulazi
+}
+
+// prefiksiRezerve su izbori uz satni lanac letve: dnevni model, druga obala
+// i susjedi, redom kojim ih kartica piše
+var prefiksiRezerve = []string{"dnevni:", "zamjena:", "rekonstrukcija:"}
+
+// opisIzbora je redak „rezerva” na kartici letve: iz koje je inačice računa
+// letva u izdanju uzeta (satni lanac, dnevni model, druga obala, susjedi) i
+// kako je dobila budućnost kao vrh lanca; prazno kad je sve iz glavne.
+func opisIzbora(izbor map[string]prognoza.Izbor, kod string, postaje map[string]models.Station) string {
+	var out string
+	dodaj := func(s string) {
+		if out != "" {
+			out += " "
+		}
+		out += s
+	}
+	for _, kljuc := range append([]string{""}, prefiksiRezerve...) {
+		if iz, ima := izbor[kljuc+kod]; ima {
+			dodaj(opisRezerve(iz.Opis, postaje))
+		}
+	}
+	if iz, ima := izbor["vrh:"+kod]; ima {
+		dodaj(iz.Opis)
+	}
+	return out
 }
 
 // opisPrenesenog piše za karticu odakle je srpskoj letvi prenesena prognoza:
@@ -402,9 +432,10 @@ type PrognozePageData struct {
 
 	NacinPrikaza   string // koji model daje dane u tablici i na grafovima, opisno
 	Opcije         models.Opcije
-	SmijeMijenjati bool            // može mijenjati način prikaza (uprava)
-	SmijeNapomenu  bool            // može upisati napomenu o podacima (globalni administrator)
-	Snijeg         *KarticaSnijega // kartica „Model snijega” postavki; nil bez baze prognoza
+	SmijeMijenjati bool                 // može mijenjati način prikaza (uprava)
+	SmijeNapomenu  bool                 // može upisati napomenu o podacima (globalni administrator)
+	Snijeg         *KarticaSnijega      // kartica „Model snijega” postavki; nil bez baze prognoza
+	Led            *KarticaLedaPostavki // kartica „Led” postavki: sezona prognoze leda
 
 	MozeGenerirati bool // ima krug preuzimanja, pa gumb „Generiraj” ima što pokrenuti
 	// SmijeGenerirati: ima krug preuzimanja, a osoba je dežurni ili
@@ -452,6 +483,7 @@ func (h *PrognozeHandler) ShowPostavke(w http.ResponseWriter, r *http.Request) {
 	data.Opcije = h.nacini(r.Context())
 	data.SmijeMijenjati = h.izmijeniOpcije != nil && data.Permissions != nil && data.Permissions.IsGlobalAdmin
 	data.Snijeg = h.karticaSnijega(r)
+	data.Led = h.karticaLedaPostavki(r, data.Permissions)
 	if data.SmijeNapomenu {
 		data.NapomenaPodataka = h.napomena(r.Context())
 	}
@@ -632,28 +664,12 @@ func (h *PrognozeHandler) podaci(r *http.Request, nacin string) PrognozePageData
 	}
 	for i := range data.Letve {
 		kod := data.Letve[i].Kod
-		if iz, ima := izbor[kod]; ima {
-			data.Letve[i].Rezerva = opisRezerve(iz.Opis, postaje)
-		}
-		for _, prefiks := range []string{"dnevni:", "zamjena:", "rekonstrukcija:"} {
-			iz, ima := izbor[prefiks+kod]
-			if !ima {
-				continue
-			}
-			if data.Letve[i].Rezerva != "" {
-				data.Letve[i].Rezerva += " "
-			}
-			data.Letve[i].Rezerva += opisRezerve(iz.Opis, postaje)
-		}
+		data.Letve[i].Rezerva = opisIzbora(izbor, kod, postaje)
 		if iz, ima := izbor["preneseno:"+kod]; ima {
 			data.Letve[i].Preneseno = opisPrenesenog(iz.Opis, postaje)
 			data.Letve[i].Pregledna = false // ima našu prognozu, nije više samo za pregled
 		}
 		if iz, ima := izbor["vrh:"+kod]; ima {
-			if data.Letve[i].Rezerva != "" {
-				data.Letve[i].Rezerva += " "
-			}
-			data.Letve[i].Rezerva += iz.Opis
 			if iz.Inacica == 2 {
 				// tuđa prognoza ispred računa (izdanje do 22. 10. 2026.):
 				// letva je ovaj put vrh
@@ -717,11 +733,7 @@ func (h *PrognozeHandler) podaci(r *http.Request, nacin string) PrognozePageData
 	if data.Izbor != nil {
 		samo = skupKodova(data.Izbor.kodovi)
 	}
-	naProfilu := letveProfila(postaje, letve)
-	jutro := h.jutarnje(r.Context(), postaje, naProfilu, sadZahtjeva(r))
-	data.Profili = uzduzniProfili(postaje, letve, data.prikaz, izdano,
-		h.mjerenoUnatrag(r.Context(), postaje, letve, izdano), h.usca(r.Context(), postaje, samoGlavne(letve)),
-		h.uobicajeno(r.Context(), postaje, naProfilu), h.mjesecno(r.Context(), postaje, naProfilu, jutro.Dan), jutro, samo)
+	data.Profili = h.profiliIzdanja(r.Context(), postaje, letve, data.prikaz, izdano, sadZahtjeva(r), samo)
 	for _, p := range data.Profili {
 		p.Odabrano = data.Termin.Doseg
 	}
@@ -830,19 +842,7 @@ func (h *PrognozeHandler) opisiLetve(popis map[string]models.Station, letve []Pr
 			SadaCmV: ptr(sadaCm, imaSadaCm), SadaQV: ptr(sadaQ, imaSadaQ),
 		}
 		if l.Nepovezana {
-			ulaz := ""
-			if len(l.Ulazi) > 0 {
-				ulaz = l.Ulazi[0]
-				if st, ima := popis[ulaz]; ima {
-					ulaz, _ = imeIDrzava(st.Name)
-				}
-			}
-			naziv := l.Letva
-			if st, ima := popis[l.Letva]; ima {
-				naziv = st.Name
-			}
-			red.Nepovezana = fmt.Sprintf("%s sad nije spojen sa živom vodom (%s ispod %s cm), pa prognoze nema.",
-				naziv, ulaz, brojHRf(l.PragPovezanosti, 0))
+			red.Nepovezana = porukaNepovezane(l, popis)
 		}
 		if st, ima := popis[l.Letva]; ima {
 			red.Naziv, red.Voda, red.Stacionaza = st.Name, st.Watercourse, st.Stationing
@@ -887,6 +887,24 @@ func (h *PrognozeHandler) opisiLetve(popis map[string]models.Station, letve []Pr
 		out = append(out, red)
 	}
 	return out
+}
+
+// porukaNepovezane je poruka kartice letve koja u satu izdanja nije bila
+// spojena sa živom vodom, pa prognoze nema.
+func porukaNepovezane(l PregledLetve, popis map[string]models.Station) string {
+	ulaz := ""
+	if len(l.Ulazi) > 0 {
+		ulaz = l.Ulazi[0]
+		if st, ima := popis[ulaz]; ima {
+			ulaz, _ = imeIDrzava(st.Name)
+		}
+	}
+	naziv := l.Letva
+	if st, ima := popis[l.Letva]; ima {
+		naziv = st.Name
+	}
+	return fmt.Sprintf("%s sad nije spojen sa živom vodom (%s ispod %s cm), pa prognoze nema.",
+		naziv, ulaz, brojHRf(l.PragPovezanosti, 0))
 }
 
 // granice ispisuje raspon uz prognozu.
@@ -1093,6 +1111,19 @@ func uDosezima(d int) bool {
 		}
 	}
 	return false
+}
+
+// profiliIzdanja su uzdužni profili izdanja kako ih crta stranica Prognoze:
+// jutro prema trenutku sada (uz ranije izdanje sat izdanja), nula,
+// uobičajena voda i mjerenja unatrag. Isto čitaju i alati pomoćnika
+// (PrognozePomocnika.Profil), pa se ne mogu razići sa stranicom.
+func (h *PrognozeHandler) profiliIzdanja(ctx context.Context, postaje map[string]models.Station, letve []PregledLetve,
+	prikaz map[string]nizPrikaza, izdano, sada time.Time, samo map[string]bool) []*UzduzniProfil {
+	naProfilu := letveProfila(postaje, letve)
+	jutro := h.jutarnje(ctx, postaje, naProfilu, sada)
+	return uzduzniProfili(postaje, letve, prikaz, izdano,
+		h.mjerenoUnatrag(ctx, postaje, letve, izdano), h.usca(ctx, postaje, samoGlavne(letve)),
+		h.uobicajeno(ctx, postaje, naProfilu), h.mjesecno(ctx, postaje, naProfilu, jutro.Dan), jutro, samo)
 }
 
 // uzduzniProfili slaže profil za svaki tok na kojem ima dovoljno letvi.
