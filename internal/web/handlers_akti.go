@@ -19,6 +19,7 @@ import (
 	"gocop/internal/poslovi"
 	"gocop/internal/repository"
 	"gocop/internal/service"
+	"gocop/internal/vektorskakarta"
 )
 
 // Akti: rješenja i obavijesti o stupnju obrane. Sastave se po vodomjeru,
@@ -42,6 +43,10 @@ type AktiHandler struct {
 	tmplTema                                     *template.Template
 	tmplKarte                                    *template.Template
 	peers                                        *peers.Service // paketi karte
+	// prijenos je prijenos karte bez interneta ovog računala (goCOP ga
+	// napravi i prijavi razmjeni, main.go); nil dok se ne spoji, a funkcija
+	// smije vratiti nil
+	prijenos func() *vektorskakarta.Prijenos
 	// drugiKorak daje drugi korak prijave izvana (račun koji šalje PIN,
 	// sklopka); nil dok se ne spoji
 	drugiKorak func() *service.DrugiKorak

@@ -129,9 +129,6 @@ type Service struct {
 	// (korak_razgovora.go); josKoraka isto po čvoru, iz zadnjeg SyncWith
 	korakTece sync.Map // *razmjena.Conn → bool
 	josKoraka sync.Map // nodeID → bool
-	// karte je prijenos karte bez interneta (PostaviKarte, spoj_karte.go);
-	// nil bez njega
-	karte atomic.Pointer[PrijenosKarte]
 	// korak je prijavljeni dodatni korak razgovora (PrijaviKorak); nil bez
 	// prijave
 	korak atomic.Pointer[PrijavaKoraka]

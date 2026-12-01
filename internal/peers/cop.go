@@ -364,6 +364,10 @@ func ProvjeriCopPotpis(m CopManifest) (ed25519.PublicKey, error) {
 	return javni, nil
 }
 
+// vrstaPaketaKarte je vrsta u manifestu paketa karte
+// (vektorskakarta.VrstaPaketaKarte); paket kanala nju ne prima
+const vrstaPaketaKarte = "karta"
+
 // citajManifestCopa čita manifest paketa kanala; paket karte ima svoje
 // mjesto (Administracija › Karte)
 func citajManifestCopa(mb []byte, m *CopManifest) error {
@@ -371,7 +375,7 @@ func citajManifestCopa(mb []byte, m *CopManifest) error {
 		return fmt.Errorf("manifest nije čitljiv: %w", err)
 	}
 	var vrsta struct{ Vrsta string }
-	if json.Unmarshal(mb, &vrsta) == nil && vrsta.Vrsta == VrstaPaketaKarte {
+	if json.Unmarshal(mb, &vrsta) == nil && vrsta.Vrsta == vrstaPaketaKarte {
 		return fmt.Errorf("ovo je paket karte; učitava se u Administraciji › Karte")
 	}
 	return nil

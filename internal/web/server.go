@@ -38,6 +38,7 @@ import (
 	"gocop/internal/repository"
 	"gocop/internal/service"
 	"gocop/internal/snijeg"
+	"gocop/internal/vektorskakarta"
 	webassets "gocop/web"
 
 	"github.com/google/uuid"
@@ -153,6 +154,7 @@ type Server struct {
 	followRepo         *repository.FollowRepository
 	onFollowChange     func()
 	peersService       *peers.Service
+	prijenosKarte      *vektorskakarta.Prijenos // karta bez interneta; nil dok se ne postavi
 	db                 *sql.DB
 	dbPath             string
 	arhiva             *repository.ArhivaRepository
@@ -1433,6 +1435,7 @@ func (s *Server) setupRoutes() {
 	s.mux.Handle("POST /administracija/karte/ikona", s.samoAdmin(http.HandlerFunc(aktiH.HandleVlastitaIkona)))
 	s.mux.Handle("POST /administracija/karte/ikona/obrisi", s.samoAdmin(http.HandlerFunc(aktiH.HandleObrisiIkonu)))
 	aktiH.SetPeers(s.peersService)
+	aktiH.SetPrijenosKarte(func() *vektorskakarta.Prijenos { return s.prijenosKarte })
 	s.mux.Handle("POST /administracija/karte/vektorska", s.samoAdmin(http.HandlerFunc(aktiH.HandleUcitajKartu)))
 	s.mux.Handle("GET /administracija/karte/vektorska.cop", s.samoAdmin(http.HandlerFunc(aktiH.HandleIzveziKartu)))
 	s.mux.Handle("POST /administracija/karte/vektorska/makni", s.samoAdmin(http.HandlerFunc(aktiH.HandleMakniKartu)))
@@ -1640,6 +1643,7 @@ func (s *Server) setupRoutes() {
 	syncH.gumbProvjere = s.gumbProvjereVeze
 	syncH.mjeriMrezu = s.mjeriMrezu
 	syncH.prava = s.potvrdePrava()
+	syncH.znanjeKarte = func() *razmjena.ZnanjeKarte { return s.prijenosKarte.Znanje() }
 	s.mux.Handle("GET /sinkronizacija", s.authMiddleware(http.HandlerFunc(syncH.ShowDashboard)))
 	s.mux.Handle("POST /sinkronizacija/provjeri-vezu", s.samoAdmin(http.HandlerFunc(syncH.handleProvjeriRacunalo)))
 	s.mux.Handle("POST /sinkronizacija/prava", s.samoAdmin(http.HandlerFunc(syncH.handleOdlukaPrava)))
@@ -2155,6 +2159,16 @@ func (s *Server) SetDatabase(db *sql.DB, path string) {
 	s.db, s.dbPath = db, path
 	postaviMapuKarata(path)
 }
+
+// SetPrijenosKarte daje poslužitelju prijenos karte bez interneta ovog
+// računala (vektorskakarta.Novi, prijavljen razmjeni): Administracija ›
+// Karte iz njega piše koliko je karte stiglo, a stanje razmjene nosi kartu
+// ovog računala. Zove se prije Start.
+func (s *Server) SetPrijenosKarte(p *vektorskakarta.Prijenos) { s.prijenosKarte = p }
+
+// PrijenosKarte je prijenos karte bez interneta koji je poslužitelj dobio
+// (SetPrijenosKarte); nil bez njega
+func (s *Server) PrijenosKarte() *vektorskakarta.Prijenos { return s.prijenosKarte }
 
 // SetKarta daje poslužitelju izvor pločica za kartu. Prazan predložak URL-a
 // znači da se karta ne prikazuje — čvor bez interneta i bez preuzetih pločica

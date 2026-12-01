@@ -1,8 +1,8 @@
-package peers
+package vektorskakarta
 
 // Karta bez interneta na disku: spremanje PMTiles karte, privremena
 // datoteka paketa i veličina dijela. Paket karte (.cop) između izdavača i
-// primatelja je u cop_karta_uvoz_test.go.
+// primatelja je u internal/peers (cop_karta_uvoz_test.go, peers_test).
 
 import (
 	"bytes"

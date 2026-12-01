@@ -15,6 +15,7 @@ import (
 	"gocop/internal/models"
 	"gocop/internal/peers"
 	"gocop/internal/razmjena"
+	"gocop/internal/vektorskakarta"
 )
 
 // kljuceviObjekta su ključevi JSON objekta, redom kojim su zapisani
@@ -40,21 +41,26 @@ func kljuceviObjekta(t *testing.T, b []byte) []string {
 }
 
 // prijaviProbnuKartu spremi probnu kartu u tri dijela i prijavi je kako to
-// radi goCOP (main.go), bez obrane; vrati njezin opis. Samo ovaj pomoćnik
-// zove kartu (SpremiKartu, VelicinaDijelaKarte, PostaviKarte), a to u N04
-// seli u vektorskakarta: tada se mijenja samo on, očekivanja testa ne.
-func prijaviProbnuKartu(t *testing.T, s *peers.Service) models.VektorskaKarta {
+// radi goCOP (main.go), bez obrane; vrati njezin opis i prijenos karte, koji
+// goCOP daje webu. Samo ovaj pomoćnik zove kartu (SpremiKartu,
+// VelicinaDijelaKarte, Novi i Prijavi), koja je od N04 u vektorskakarta:
+// mijenja se samo on i to da stanje kartu dobije od prijenosa, a
+// očekivanja testa ne.
+func prijaviProbnuKartu(t *testing.T, s *peers.Service) (models.VektorskaKarta, *vektorskakarta.Prijenos) {
 	t.Helper()
-	stara := peers.VelicinaDijelaKarte
-	peers.VelicinaDijelaKarte = 64
+	stara := vektorskakarta.VelicinaDijelaKarte
+	vektorskakarta.VelicinaDijelaKarte = 64
 	mapa := filepath.Join(t.TempDir(), "karte")
-	k, err := peers.SpremiKartu(bytes.NewReader(probnaPMTiles()), mapa, "Baranja", "OpenStreetMap (proba)")
-	peers.VelicinaDijelaKarte = stara
+	k, err := vektorskakarta.SpremiKartu(bytes.NewReader(probnaPMTiles()), mapa, "Baranja", "OpenStreetMap (proba)")
+	vektorskakarta.VelicinaDijelaKarte = stara
 	if err != nil || len(k.Dijelovi) != 3 {
 		t.Fatalf("probna karta: %d dijelova, %v", len(k.Dijelovi), err)
 	}
-	s.PostaviKarte(mapa, func() *models.VektorskaKarta { return &k }, nil)
-	return k
+	kp := vektorskakarta.Novi(mapa, func() *models.VektorskaKarta { return &k }, nil)
+	if err := kp.Prijavi(s); err != nil {
+		t.Fatal(err)
+	}
+	return k, kp
 }
 
 // Ključevi stanja razmjene redom. karta je iza svih ključeva stanja, i
@@ -73,7 +79,7 @@ var (
 // (N04, PR 1).
 func TestStanjeRazmjeneNosiKartu(t *testing.T) {
 	s, baza := cvorIBazaZaWeb(t, "cop-osijek")
-	k := prijaviProbnuKartu(t, s)
+	k, kp := prijaviProbnuKartu(t, s)
 	kljuc, _, err := ed25519.GenerateKey(nil)
 	if err != nil {
 		t.Fatal(err)
@@ -88,6 +94,7 @@ func TestStanjeRazmjeneNosiKartu(t *testing.T) {
 	}
 	moja := `{"otisak":"` + k.Otisak + `","slozena":true,"dijelova":3,"svih":3}`
 	h := NewSyncHandler(s, nil)
+	h.znanjeKarte = kp.Znanje
 
 	provjeri := func(ime string, b []byte, kljucevi []string) {
 		t.Helper()

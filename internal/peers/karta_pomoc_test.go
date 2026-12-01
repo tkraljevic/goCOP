@@ -1,10 +1,11 @@
 package peers_test
 
-// Pomoćnici za testove karte bez interneta koji trebaju dva čvora (N04).
-// Karta razmjenu koristi samo kroz njezino javno sučelje, pa ovi testovi
-// rade izvan paketa: čvorove, mrežu, razgovor i okvir tijeka dobiju iz
-// export_test.go, a kartu kroz javne funkcije (PostaviKarte, SpremiKartu,
-// StanjeKarte). Pomoćnici imaju ista imena kao u paketu, pa su testovi
+// Pomoćnici za testove karte bez interneta koji trebaju čvor ili dva čvora
+// (N04). Karta je u svom paketu (vektorskakarta) i razmjenu koristi samo
+// kroz njezino javno sučelje, pa ovi testovi rade izvan paketa peers:
+// čvorove, mrežu, razgovor i okvir tijeka dobiju iz export_test.go, a kartu
+// kroz javno sučelje paketa karte (Novi, Prijavi, Postavi, Stanje, Znanje,
+// Cekaj, SpremiKartu). Pomoćnici imaju ista imena kao prije, pa su testovi
 // ostali kakvi su bili.
 
 import (
@@ -14,6 +15,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -21,6 +23,7 @@ import (
 	"gocop/internal/peers"
 	"gocop/internal/razmjena"
 	"gocop/internal/sadrzaj"
+	"gocop/internal/vektorskakarta"
 )
 
 var ctxRub = context.Background()
@@ -103,12 +106,69 @@ var (
 	vezaIzMreze       = peers.VezaIzMreze
 	razgovorZa        = peers.RazgovorZa
 	razdvojiPrimljeno = peers.RazdvojiPrimljeno
-	smanjiOgrade      = peers.SmanjiOgrade
 )
+
+// karteCvorova su prijenosi karte koje je čvorovima u testu dao
+// postaviKarte: *peers.Service → *vektorskakarta.Prijenos. Prijenos drži
+// goCOP (main.go), a ne razmjena. Čvor ostaje zapisan do kraja testova, kao
+// što goCOP prijenos drži dok radi.
+var karteCvorova sync.Map
+
+// ogradeTesta su ograde dijelova po putu koje dobije svaki prijenos karte
+// u testu (smanjiOgrade); nil: zadane
+var ogradeTesta *[3]int64
+
+// smanjiOgrade smanji ograde dijelova karte po putu (lokalna mreža,
+// internet, tunel) koje dobije svaki novi prijenos karte, za trajanje testa
+func smanjiOgrade(t *testing.T, lan, internet, tunel int64) {
+	t.Helper()
+	prije := ogradeTesta
+	ogradeTesta = &[3]int64{lan, internet, tunel}
+	t.Cleanup(func() { ogradeTesta = prije })
+}
+
+// postaviKarte daje čvoru prijenos karte kao goCOP (main.go): prvi poziv
+// napravi prijenos (vektorskakarta.Novi) i prijavi ga razmjeni (Prijavi),
+// a svaki sljedeći zamijeni mapu, opis i obranu (Postavi)
+func postaviKarte(t *testing.T, s *peers.Service, mapa string, opis func() *models.VektorskaKarta, uObrani func(context.Context) bool) *vektorskakarta.Prijenos {
+	t.Helper()
+	p, err := postaviKarteCvoru(s, mapa, opis, uObrani)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// postaviKarteCvoru je postaviKarte za pomoćnik bez testa; vraća grešku
+// prijave
+func postaviKarteCvoru(s *peers.Service, mapa string, opis func() *models.VektorskaKarta, uObrani func(context.Context) bool) (*vektorskakarta.Prijenos, error) {
+	if p := prijenos(s); p != nil {
+		p.Postavi(mapa, opis, uObrani)
+		return p, nil
+	}
+	p := vektorskakarta.Novi(mapa, opis, uObrani)
+	if o := ogradeTesta; o != nil {
+		if err := p.SmanjiOgrade(o[0], o[1], o[2]); err != nil {
+			return nil, err
+		}
+	}
+	if err := p.Prijavi(s); err != nil {
+		return nil, err
+	}
+	karteCvorova.Store(s, p)
+	return p, nil
+}
+
+// prijenos je prijenos karte koji je čvoru dao postaviKarte; nil bez njega
+func prijenos(s *peers.Service) *vektorskakarta.Prijenos {
+	p, _ := karteCvorova.Load(s)
+	kp, _ := p.(*vektorskakarta.Prijenos)
+	return kp
+}
 
 // smiri pričeka da prijenos karte čvora pročita stanje s diska i završi
 // slaganje
-func smiri(s *peers.Service) { peers.SmiriKartu(s.PrijenosKarte()) }
+func smiri(s *peers.Service) { prijenos(s).Cekaj() }
 
 // probnaKarta je najmanja PMTiles datoteka koju program prima: zaglavlje
 // v3 s vektorskim pločicama i obuhvatom Baranje, pa malo „podataka”
@@ -138,12 +198,12 @@ func probniBajtoviKarte(n int, sjeme uint32) []byte {
 // novu mapu; vraća opis, bajtove i mapu
 func kartaUDijelovima(t *testing.T, n int, dio int64, sjeme uint32) (models.VektorskaKarta, []byte, string) {
 	t.Helper()
-	stara := peers.VelicinaDijelaKarte
-	peers.VelicinaDijelaKarte = dio
-	defer func() { peers.VelicinaDijelaKarte = stara }()
+	stara := vektorskakarta.VelicinaDijelaKarte
+	vektorskakarta.VelicinaDijelaKarte = dio
+	defer func() { vektorskakarta.VelicinaDijelaKarte = stara }()
 	b := probniBajtoviKarte(n, sjeme)
 	mapa := filepath.Join(t.TempDir(), "karte")
-	k, err := peers.SpremiKartu(bytes.NewReader(b), mapa, "Baranja", "OpenStreetMap (proba)")
+	k, err := vektorskakarta.SpremiKartu(bytes.NewReader(b), mapa, "Baranja", "OpenStreetMap (proba)")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -171,7 +231,7 @@ func naDisku(put string) bool {
 
 // putDjelomicne je datoteka karte koja se slaže iz dijelova
 func putDjelomicne(mapa, otisak string) string {
-	return peers.PutKarte(mapa, otisak) + ".djelomicno"
+	return vektorskakarta.PutKarte(mapa, otisak) + ".djelomicno"
 }
 
 // pokvari promijeni jedan bajt datoteke
@@ -195,6 +255,7 @@ func pokvari(t *testing.T, put string, na int64) {
 // cvorKarte je član mreže s prijenosom karte u svojoj mapi
 type cvorKarte struct {
 	*peers.Service
+	kp     *vektorskakarta.Prijenos
 	mapa   string
 	obrana atomic.Bool
 	sp     *sadrzaj.Spremiste
@@ -217,7 +278,7 @@ func mrezaKarte(t *testing.T, k models.VektorskaKarta, izvor string, ids ...stri
 		c.sp, _ = spremisteNaDisku(t)
 		s.SetSpremiste(c.sp)
 		s.SetWantsAll(true)
-		s.PostaviKarte(c.mapa, o.citaj, func(context.Context) bool { return c.obrana.Load() })
+		c.kp = postaviKarte(t, s, c.mapa, o.citaj, func(context.Context) bool { return c.obrana.Load() })
 		smiri(s) // stanje s diska čita se u pozadini; dotad se ne traži ništa
 		out = append(out, c)
 	}
@@ -247,12 +308,12 @@ func tunel(t *testing.T, a, b *cvorKarte) bool {
 }
 
 // stigloKarte je koliko dijelova karte čvor ima
-func stigloKarte(c *cvorKarte) int { return c.StanjeKarte(ctxRub).Dijelova }
+func stigloKarte(c *cvorKarte) int { return c.kp.Stanje(ctxRub).Dijelova }
 
 // imaKartu: čvor ima složenu kartu, bajt po bajt
 func imaKartu(t *testing.T, c *cvorKarte, k models.VektorskaKarta, b []byte) bool {
 	t.Helper()
-	got, err := os.ReadFile(peers.PutKarte(c.mapa, k.Otisak))
+	got, err := os.ReadFile(vektorskakarta.PutKarte(c.mapa, k.Otisak))
 	return err == nil && bytes.Equal(got, b)
 }
 

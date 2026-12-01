@@ -13,6 +13,7 @@ import (
 
 	"gocop/internal/models"
 	"gocop/internal/peers"
+	"gocop/internal/vektorskakarta"
 )
 
 // Karta bez interneta u Administraciji › Karte: učitava se izvezena PMTiles
@@ -25,7 +26,7 @@ import (
 var mapaKarata atomic.Pointer[string]
 
 func postaviMapuKarata(dbPath string) {
-	m := peers.MapaKarata(dbPath)
+	m := vektorskakarta.MapaKarata(dbPath)
 	mapaKarata.Store(&m)
 }
 
@@ -50,7 +51,7 @@ func kartaOvdje(k *models.VektorskaKarta) bool {
 	if k == nil || mapa == "" {
 		return false
 	}
-	fi, err := os.Stat(peers.PutKarte(mapa, k.Otisak))
+	fi, err := os.Stat(vektorskakarta.PutKarte(mapa, k.Otisak))
 	return err == nil && fi.Size() == k.Bajtova
 }
 
@@ -63,6 +64,10 @@ func imaVektorskuKartu() bool {
 // paketi karte
 func (h *AktiHandler) SetPeers(p *peers.Service) { h.peers = p }
 
+// SetPrijenosKarte daje rukovatelju prijenos karte bez interneta, za
+// rečenicu o karti koja stiže razmjenom; funkcija smije vratiti nil
+func (h *AktiHandler) SetPrijenosKarte(p func() *vektorskakarta.Prijenos) { h.prijenos = p }
+
 // ServeVektorskaKarta poslužuje zadanu kartu, s dijelovima (Range) koje
 // preglednik traži za svaku pločicu
 func ServeVektorskaKarta(w http.ResponseWriter, r *http.Request) {
@@ -73,7 +78,7 @@ func ServeVektorskaKarta(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/vnd.pmtiles")
 	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable") // adresa nosi otisak
-	http.ServeFile(w, r, peers.PutKarte(mapaKarataCvora(), k.Otisak))
+	http.ServeFile(w, r, vektorskakarta.PutKarte(mapaKarataCvora(), k.Otisak))
 }
 
 // HandleUcitajKartu prima PMTiles kartu ili paket karte (.cop), sprema je
@@ -101,18 +106,20 @@ func (h *AktiHandler) HandleUcitajKartu(w http.ResponseWriter, r *http.Request) 
 // računalo koje je ima
 const cekanjeKarte = 30 * time.Minute
 
-// prijenosKarte je rečenica o prijenosu zadane karte na ovaj čvor
+// prijenosKarte je rečenica o prijenosu zadane karte na ovaj čvor; bez
+// prijenosa karte stanje je prazno
 func (h *AktiHandler) prijenosKarte(r *http.Request) string {
-	if h.peers == nil {
-		return "Učitajte njezin .cop paket ispod."
+	var p *vektorskakarta.Prijenos
+	if h.prijenos != nil {
+		p = h.prijenos()
 	}
-	return prijenosKarteRijecima(h.peers.StanjeKarte(r.Context()), time.Now())
+	return prijenosKarteRijecima(p.Stanje(r.Context()), time.Now())
 }
 
 // prijenosKarteRijecima: koliko je karte stiglo razmjenom, čeka li
 // računalo koje je ima i miruje li prijenos izvan iste lokalne mreže zbog
 // obrane
-func prijenosKarteRijecima(st peers.StanjeKarte, sad time.Time) string {
+func prijenosKarteRijecima(st vektorskakarta.Stanje, sad time.Time) string {
 	switch {
 	case st.Los:
 		return "Karta koja je stigla ne odgovara opisu. Učitajte je ponovno na računalu koje je ima."
@@ -171,14 +178,14 @@ func (h *AktiHandler) ucitajKartu(r *http.Request) (models.VektorskaKarta, error
 func (h *AktiHandler) kartaIzDatoteke(r *http.Request, br *bufio.Reader, mapa string, polja map[string]string) (models.VektorskaKarta, error) {
 	pocetak, _ := br.Peek(2) // kraća datoteka nije ni paket ni karta, pa je odbije SpremiKartu
 	if string(pocetak) != "PK" {
-		return peers.SpremiKartu(br, mapa, polja["naziv"], polja["izvor"])
+		return vektorskakarta.SpremiKartu(br, mapa, polja["naziv"], polja["izvor"])
 	}
-	tmp, err := peers.PrivremenaDatoteka(br, mapa, "paket-*.cop", peers.NajvecaKarta+1<<20)
+	tmp, err := vektorskakarta.PrivremenaDatoteka(br, mapa, "paket-*.cop", vektorskakarta.NajvecaKarta+1<<20)
 	defer os.Remove(tmp) //nolint:errcheck // paket je samo prijenosnik; prazna putanja ne briše ništa
 	if err != nil {
 		return models.VektorskaKarta{}, err
 	}
-	return peers.UveziKartu(r.Context(), h.peers, tmp, mapa)
+	return vektorskakarta.UveziKartu(r.Context(), h.peers, tmp, mapa)
 }
 
 // HandleIzveziKartu daje potpisani paket zadane karte za druga računala
@@ -189,8 +196,8 @@ func (h *AktiHandler) HandleIzveziKartu(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	w.Header().Set("Content-Type", "application/zip")
-	w.Header().Set("Content-Disposition", `attachment; filename="`+peers.ImePaketaKarte(*k)+`"`)
-	if _, err := peers.IzveziKartu(h.peers.Node(), *k, peers.PutKarte(mapaKarataCvora(), k.Otisak), w); err != nil {
+	w.Header().Set("Content-Disposition", `attachment; filename="`+vektorskakarta.ImePaketaKarte(*k)+`"`)
+	if _, err := vektorskakarta.IzveziKartu(h.peers.Node(), *k, vektorskakarta.PutKarte(mapaKarataCvora(), k.Otisak), w); err != nil {
 		// zaglavlje je već poslano: preglednik dobije krnju datoteku, a
 		// uvoz je odbije po otisku
 		return
@@ -211,7 +218,7 @@ func (h *AktiHandler) HandleMakniKartu(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if stara != nil && mapaKarataCvora() != "" && strings.TrimSpace(stara.Otisak) != "" {
-		_ = os.Remove(peers.PutKarte(mapaKarataCvora(), stara.Otisak)) // karte možda ni nije bilo na ovom računalu
+		_ = os.Remove(vektorskakarta.PutKarte(mapaKarataCvora(), stara.Otisak)) // karte možda ni nije bilo na ovom računalu
 	}
 	redirectWith(w, r, "/administracija/karte#karta-bez-interneta", "success", "Karta bez interneta je maknuta.")
 }

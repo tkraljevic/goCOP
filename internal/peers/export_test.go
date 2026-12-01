@@ -39,10 +39,12 @@ func (s *Service) ZadajMogucnosti(oznake ...string) {
 	s.mogucnosti = func() []string { return slices.Clone(oznake) }
 }
 
-// Pomoćnici za testove karte bez interneta u peers_test (N04). Karta
-// razmjenu koristi samo kroz njezino javno sučelje, pa njezini testovi koji
-// trebaju dva čvora idu u peers_test, a čvorove, mrežu i razgovor dobiju
-// odavde.
+// Pomoćnici za testove karte bez interneta u peers_test (N04). Karta je u
+// svom paketu (gocop/internal/vektorskakarta) i razmjenu koristi samo kroz
+// njezino javno sučelje, a peers za nju ne zna; zato se testovi karte koji
+// trebaju čvor, dva čvora ili razgovor vode iz peers_test, koji smije
+// uvesti vektorskakarta. Odavde dobiju čvorove, mrežu i razgovor, i samo
+// opće stvari o dodatnom koraku, bez ijedne riječi karte.
 
 // Čvorovi i mreža (petlja_test.go, rubovi_test.go, cop_rubovi_test.go)
 var (
@@ -60,15 +62,6 @@ var (
 
 // NajviseSadrzajaPoRazmjeni je ograda broja stavki sadržaja po razgovoru
 const NajviseSadrzajaPoRazmjeni = najviseSadrzajaPoRazmjeni
-
-// SmanjiOgrade smanji ograde dijelova karte po putu koje dobije svaki novi
-// prijenos karte, za trajanje testa
-func SmanjiOgrade(t *testing.T, lan, internet, tunel int64) {
-	t.Helper()
-	prije := zadaneOgrade
-	zadaneOgrade = ogradeKarte{lan: lan, internet: internet, tunel: tunel}
-	t.Cleanup(func() { zadaneOgrade = prije })
-}
 
 // ZadajNajviseBajtovaPoRazmjeni smanji ogradu bajtova sadržaja po
 // razgovoru za trajanje testa
@@ -197,7 +190,7 @@ func RazgovorKrozTunel(t *testing.T, kasnjenje time.Duration, pozivatelj, pozvan
 }
 
 // RazgovorKoraka je razgovor čvora s drugom stranom bez mreže, za test
-// dodatnog koraka (razgovorZa u karta_razgovor_test.go)
+// dodatnog koraka (razgovorZa u veza_koraka_test.go)
 type RazgovorKoraka struct{ r *razgovorSCvorom }
 
 // RazgovorZa je razgovor čvora s drugom stranom koja javlja oznake
@@ -228,6 +221,9 @@ func (r *RazgovorKoraka) SadrzajIKraj(ctx context.Context, c *razmjena.Conn) err
 
 // RazdvojiPrimljeno odvoji stavke vrste koraka od ostalog sadržaja
 var RazdvojiPrimljeno = razdvojiPrimljeno
+
+// StavkeUOstatku su stavke koje razmjena od Daj koraka stvarno pošalje
+var StavkeUOstatku = stavkeUOstatku
 
 // Okvir tijeka razgovora (razgovor_tijek_test.go): druga strana je skripta
 // poteza, a zapis razgovora se uspoređuje redak po redak
@@ -299,56 +295,83 @@ func ProcitajCop(b []byte) error {
 	return err
 }
 
-// Karta bez interneta iznutra. Ovo nije javno sučelje karte, a testovi u
-// peers_test ga trebaju: kad karta izađe u svoj paket, ovo treba drugo
-// rješenje.
+// Dodatni korak iznutra, za testove karte u peers_test: što je prijavljeno,
+// što čvor javlja u granici i u pozdravu WEB synca, i veza koraka za vezu
+// razgovora
 
-// NajviseRazgovoraZaKartu je koliko dodatnih razgovora zbog karte smije
-// doći u jednom krugu
-const NajviseRazgovoraZaKartu = najviseRazgovoraZaKartu
+// Prijavljeno je prijava dodatnog koraka čvora; nil bez prijave
+func (s *Service) Prijavljeno() *PrijavaKoraka { return s.korak.Load() }
 
-// PrijenosKarte je prijenos karte koji je čvoru dao PostaviKarte
-func (s *Service) PrijenosKarte() *PrijenosKarte { return s.karte.Load() }
+// ImaDopunu: čvor ima dopunu znanja (DopuniZnanje)
+func (s *Service) ImaDopunu() bool { return s.dopunaZnanja.Load() != nil }
 
-// ZnanjeKarte je ono što pločica ovog računala pokazuje o njegovoj karti;
-// nil bez PostaviKarte
-func (s *Service) ZnanjeKarte() *razmjena.ZnanjeKarte { return s.znanjeKarte() }
+func (s *Service) MojeMogucnosti() []string                       { return s.mojeMogucnosti() }
+func (s *Service) Prednost() []string                             { return s.prednost() }
+func (s *Service) Znam() []string                                 { return s.znam() }
+func (s *Service) VrstaKoraka() string                            { return s.vrstaKoraka() }
+func (s *Service) ProvjeriPrijavu(p PrijavaKoraka) error          { return s.provjeriPrijavu(p) }
+func (s *Service) MojeZnanje(ctx context.Context) razmjena.Znanje { return s.mojeZnanje(ctx) }
+func (s *Service) ZnanjeZaPozdrav() *razmjena.Znanje              { return s.znanjeZaPozdrav() }
 
-// SmiriKartu pričeka da prijenos pročita stanje s diska i završi slaganje
-// (smiri)
-func SmiriKartu(p *PrijenosKarte) { smiri(p.d.Load()) }
+// ZakljucajServis i OtkljucajServis drže bravu servisa (s.mu), kao kad je
+// drži drugi posao
+func (s *Service) ZakljucajServis() { s.mu.Lock() }
+func (s *Service) OtkljucajServis() { s.mu.Unlock() }
 
-// CekajKartu pričeka posao prijenosa u pozadini (čitanje stanja, slaganje)
-func CekajKartu(p *PrijenosKarte) { p.d.Load().pozadina.Wait() }
+// ProbnaPrijava je ispravna prijava probnog koraka (probnaPrijava)
+var ProbnaPrijava = probnaPrijava
 
-// PustiDijelove oslobodi dijelove koje su razgovori zatražili
-func PustiDijelove(p *PrijenosKarte, otisci []string) { p.d.Load().pusti(otisci) }
+// VezaRazgovora je veza koraka za vezu razgovora c; zvao: ovo računalo je
+// nazvalo
+func VezaRazgovora(c *razmjena.Conn, zvao bool) VezaKoraka { return vezaRazgovora{c: c, zvao: zvao} }
 
-// ZauzetiDijelovi su dijelovi koje je neki razgovor zatražio, a nije ih
-// oslobodio
-func ZauzetiDijelovi(p *PrijenosKarte) int {
-	d := p.d.Load()
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	return len(d.zauzeto)
+var (
+	PutULokalnojMrezi  = putULokalnojMrezi
+	AdresaOvogRacunala = adresaOvogRacunala
+)
+
+// SnimajKorak: prijavljeni korak čvora odsad pamti, u svakom razgovoru u
+// kojem radi, što je zadnje tražio (Trazi) i koliko je stavki zadnje dao
+// (Daj); inače radi isto. Test tako vidi ono što druga strana dobije od
+// koraka, bez unutrašnjosti koraka.
+func (s *Service) SnimajKorak() {
+	p := *s.korak.Load()
+	p.Korak = snimacKoraka{p.Korak}
+	s.korak.Store(&p)
 }
 
-// TijekKarte je tijek karte koji je razgovor počeo; nil kad karta u
-// razgovoru ne radi
-func (r *RazgovorKoraka) TijekKarte() *TijekKarte {
-	tijek, _ := r.r.korak.(*tijekKarte)
-	return tijek
+type snimacKoraka struct{ DodatniKorak }
+
+func (k snimacKoraka) Zapocni(ctx context.Context, v VezaKoraka) TijekKoraka {
+	t := k.DodatniKorak.Zapocni(ctx, v)
+	if t == nil {
+		return nil
+	}
+	return &SnimljeniTijek{TijekKoraka: t}
 }
 
-// TijekKarte su dijelovi karte u jednom razgovoru (tijekKarte)
-type TijekKarte = tijekKarte
+// SnimljeniTijek je tijek koraka koji pamti što je zadnje tražio i koliko
+// je stavki zadnje dao
+type SnimljeniTijek struct {
+	TijekKoraka
+	Trazeno []string
+	Dano    int
+}
 
-func (t *tijekKarte) MojiDijelovi() []string { return t.mojiDijelovi }
-func (t *tijekKarte) Poslano() int           { return t.poslano }
-func (t *tijekKarte) Primljeno() int         { return t.primljeno }
+func (t *SnimljeniTijek) Trazi(o Ostatak) []string {
+	t.Trazeno = t.TijekKoraka.Trazi(o)
+	return t.Trazeno
+}
 
-// TraziDijelove: razgovor je zatražio dijelove koji ovdje nedostaju, do
-// budžeta bajtova i najviše stavki
-func (t *tijekKarte) TraziDijelove(budzet int64, najvise int) {
-	t.mojiDijelovi = t.d.zeljeni(budzet, najvise)
+func (t *SnimljeniTijek) Daj(otisci []string, o Ostatak) []StavkaKoraka {
+	stavke := t.TijekKoraka.Daj(otisci, o)
+	t.Dano = len(stavke)
+	return stavke
+}
+
+// Tijek je snimljeni tijek koraka koji je razgovor počeo (SnimajKorak); nil
+// kad korak u razgovoru ne radi ili se ne snima
+func (r *RazgovorKoraka) Tijek() *SnimljeniTijek {
+	t, _ := r.r.korak.(*SnimljeniTijek)
+	return t
 }

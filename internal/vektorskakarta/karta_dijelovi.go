@@ -1,4 +1,4 @@
-package peers
+package vektorskakarta
 
 // Karta bez interneta stiže razmjenom, u dijelovima. Opis karte
 // (models.VektorskaKarta, postavka karta_bez_interneta) putuje knjigom i
@@ -53,8 +53,8 @@ import (
 	"gocop/internal/razmjena"
 )
 
-// VrstaDijelaKarte je vrsta stavke sadržaja koja nosi dio karte
-const VrstaDijelaKarte = "karta-dio"
+// VrstaDijela je vrsta stavke sadržaja koja nosi dio karte
+const VrstaDijela = "karta-dio"
 
 // rokZauzeca: dio koji je razgovor zatražio ne traži drugi razgovor dok
 // prvi ne završi, a najdulje toliko (razgovor koji je zapeo)
@@ -115,7 +115,8 @@ var errKartaNeOdgovara = errors.New("složena karta ne odgovara opisu")
 // disku između upisa i slaganja, a ne kriv opis, pa se karta preuzme iznova.
 var errDioNaDisku = errors.New("dio karte na disku više ne odgovara otisku")
 
-// MapaKarata je mapa karata čvora, uz bazu; istu računaju razmjena i web
+// MapaKarata je mapa karata čvora, uz bazu; istu računaju goCOP (main.go)
+// i web
 func MapaKarata(dbPath string) string {
 	return filepath.Join(filepath.Dir(dbPath), "karte")
 }
@@ -153,29 +154,29 @@ type dijeloviKarte struct {
 	predCitanje func()            // samo za testove: zove se prije čitanja stanja s diska
 }
 
-// PrijenosKarte je prijenos karte bez interneta jednog računala: mapa
-// karata, opis zadane karte, javlja li računalo obranu i ograde dijelova po
-// putu (karta_razgovor.go). Razmjeni se prijavi kao dodatni korak razgovora
+// Prijenos je prijenos karte bez interneta jednog računala: mapa karata,
+// opis zadane karte, javlja li računalo obranu i ograde dijelova po putu
+// (karta_razgovor.go). Razmjeni se prijavi kao dodatni korak razgovora
 // (Prijavi); bez prijave se dijelovi karte ne traže ni ne daju. Razmjenu
-// koristi samo kroz njezino javno sučelje. Pravi se s NoviPrijenosKarte:
-// nulta vrijednost nema ograda, pa je Prijavi odbije.
-type PrijenosKarte struct {
-	d      atomic.Pointer[dijeloviKarte]
-	ograde ogradeKarte
+// koristi samo kroz njezino javno sučelje. Pravi se s Novi: nulta
+// vrijednost nema ograda, pa je Prijavi odbije.
+type Prijenos struct {
+	d       atomic.Pointer[dijeloviKarte]
+	ograde  ogradeKarte
+	prijava prijavaKarte // kojem je čvoru prijavljen (Prijavi)
 }
 
-// NoviPrijenosKarte je prijenos karte nad mapom karata, uz opis zadane karte
-// i obranu; stanje karte s diska počne se čitati odmah, a mapa karata se
-// počisti
-func NoviPrijenosKarte(mapa string, opis func() *models.VektorskaKarta, uObrani func(context.Context) bool) *PrijenosKarte {
-	p := &PrijenosKarte{ograde: zadaneOgrade}
+// Novi je prijenos karte nad mapom karata, uz opis zadane karte i obranu;
+// stanje karte s diska počne se čitati odmah, a mapa karata se počisti
+func Novi(mapa string, opis func() *models.VektorskaKarta, uObrani func(context.Context) bool) *Prijenos {
+	p := &Prijenos{ograde: zadaneOgrade}
 	p.Postavi(mapa, opis, uObrani)
 	return p
 }
 
 // Postavi zamijeni mapu, opis i obranu, kao da je prijenos nov: stanje
 // karte s diska počne se čitati odmah, a mapa karata se počisti
-func (p *PrijenosKarte) Postavi(mapa string, opis func() *models.VektorskaKarta, uObrani func(context.Context) bool) {
+func (p *Prijenos) Postavi(mapa string, opis func() *models.VektorskaKarta, uObrani func(context.Context) bool) {
 	d := noviPrijenos(mapa, opis, uObrani)
 	d.mu.Lock()
 	d.osvjezi()
@@ -795,9 +796,9 @@ func davnoMijenjana(f fs.DirEntry) bool {
 	return err == nil && time.Since(fi.ModTime()) > rokNoveKarte
 }
 
-// StanjeKarte je prijenos karte bez interneta na ovom računalu, za stranicu
+// Stanje je prijenos karte bez interneta na ovom računalu, za stranicu
 // Administracija › Karte
-type StanjeKarte struct {
+type Stanje struct {
 	Prenosi  bool // karta ima dijelove i prijenos je uključen
 	Slozena  bool // karta je na ovom računalu
 	Los      bool // opis je kriv: dijelovi su stigli ispravni, a karta mu ne odgovara
@@ -810,30 +811,34 @@ type StanjeKarte struct {
 	UObrani  bool      // preko interneta prijenos miruje
 }
 
-// Stanje je stanje prijenosa zadane karte; bez opisa s dijelovima prazno
-func (p *PrijenosKarte) Stanje(ctx context.Context) StanjeKarte {
+// Stanje je stanje prijenosa zadane karte; bez prijenosa (nil) i bez
+// opisa s dijelovima prazno
+func (p *Prijenos) Stanje(ctx context.Context) Stanje {
+	if p == nil {
+		return Stanje{}
+	}
 	d := p.d.Load()
 	if d == nil {
-		return StanjeKarte{}
+		return Stanje{}
 	}
 	st := d.stanje()
 	st.UObrani = st.Prenosi && !st.Slozena && d.obrana(ctx)
 	return st
 }
 
-func (d *dijeloviKarte) stanje() StanjeKarte {
+func (d *dijeloviKarte) stanje() Stanje {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if k := d.opis(); k != nil && d.odbacen(k) {
 		// složena karta odbačenog opisa je ovdje, ali ne ide dalje
-		return StanjeKarte{Los: true, Slozena: slozenaNaDisku(d.mapa, k), Ukupno: k.Bajtova, Svih: len(k.Dijelovi)}
+		return Stanje{Los: true, Slozena: slozenaNaDisku(d.mapa, k), Ukupno: k.Bajtova, Svih: len(k.Dijelovi)}
 	}
 	d.osvjezi()
 	k := d.k // i dok se stanje djelomične datoteke još čita
 	if k == nil {
-		return StanjeKarte{}
+		return Stanje{}
 	}
-	st := StanjeKarte{Prenosi: true, Slozena: d.slozena, Svih: len(k.Dijelovi), Ukupno: k.Bajtova, Od: d.pocelo, Zadnji: d.zadnji}
+	st := Stanje{Prenosi: true, Slozena: d.slozena, Svih: len(k.Dijelovi), Ukupno: k.Bajtova, Od: d.pocelo, Zadnji: d.zadnji}
 	for i, ima := range d.ima {
 		if ima {
 			st.Dijelova++
@@ -850,9 +855,13 @@ func (d *dijeloviKarte) obrana(ctx context.Context) bool {
 
 // Znanje je stanje karte bez interneta za znanje u razgovoru (samo za
 // prikaz na Stanju razmjene druge strane): prazan otisak kad karte nema ili
-// je opis odbačen. Već je očišćeno kao karta koju javi druga strana, pa ga
-// čišćenje dopune (mojeZnanje) ne mijenja (TestZnanjeKarteVecOcisceno)
-func (p *PrijenosKarte) Znanje() *razmjena.ZnanjeKarte {
+// je opis odbačen, a nil bez prijenosa (nil). Već je očišćeno kao karta koju
+// javi druga strana, pa ga čišćenje dopune u razmjeni ne mijenja
+// (TestZnanjeKarteVecOcisceno)
+func (p *Prijenos) Znanje() *razmjena.ZnanjeKarte {
+	if p == nil {
+		return nil
+	}
 	d := p.d.Load()
 	if d == nil {
 		return nil

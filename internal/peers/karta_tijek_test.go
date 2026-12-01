@@ -18,6 +18,7 @@ import (
 	"gocop/internal/models"
 	"gocop/internal/peers"
 	"gocop/internal/razmjena"
+	"gocop/internal/vektorskakarta"
 )
 
 // granicaSKartom je granica novijeg čvora koji javlja dijelovi-karte/1 i još
@@ -48,7 +49,7 @@ func dijeloviDrugog(k models.VektorskaKarta, b []byte, redom ...int) potez {
 	var m sadrzajMsg
 	for _, i := range redom {
 		d := dio(k, b, i)
-		m.Stavke = append(m.Stavke, stavkaSadrzaja{Otisak: k.Dijelovi[i], Vrsta: peers.VrstaDijelaKarte, Bajtova: len(d), Podaci: d})
+		m.Stavke = append(m.Stavke, stavkaSadrzaja{Otisak: k.Dijelovi[i], Vrsta: vektorskakarta.VrstaDijela, Bajtova: len(d), Podaci: d})
 	}
 	return salje(kindSadrzaj, m)
 }
@@ -88,8 +89,8 @@ func granicaSKartomCvora(k models.VektorskaKarta, slozena bool) string {
 // kartaCvora je redak zapisa: koliko dijelova karte čvor ima i je li složena
 func kartaCvora(s *peers.Service) func() []string {
 	return func() []string {
-		peers.CekajKartu(s.PrijenosKarte())
-		st := s.StanjeKarte(ctxRub)
+		smiri(s)
+		st := prijenos(s).Stanje(ctxRub)
 		return []string{fmt.Sprintf("karta %d od %d, složena %v", st.Dijelova, st.Svih, st.Slozena)}
 	}
 }
@@ -104,8 +105,8 @@ func TestTijekDijeloviKarte(t *testing.T) {
 	ishod := []string{"ishod applied=1 sent=1 err=nil", sKartomDoV1, obicno, "knjiga v1 d1"}
 	sviDijelovi := []int{0, 1, 2, 3, 4, 5, 6, 7}
 	for _, pozivatelj := range []bool{true, false} {
-		trazi := func() { s.PostaviKarte(t.TempDir(), o.citaj, nil) }
-		daje := func() { s.PostaviKarte(izvor, o.citaj, nil) }
+		trazi := func() { postaviKarte(t, s, t.TempDir(), o.citaj, nil) }
+		daje := func() { postaviKarte(t, s, izvor, o.citaj, nil) }
 		provjeriSlucajeve(t, a, s, pozivatelj, []slucaj{
 			{ime: "čvor traži", pripremi: trazi, nakon: kartaCvora(s), ishod: append(ishod, "karta 8 od 8, složena true"),
 				potezi: tokKarte(pozivatelj, granicaSKartomCvora(k, false), granicaSKartom, zeljeDijelovaCvora(k.Dijelovi), sadrzajPrazan, salje(kindZelje, zeljeMsg{}), dijeloviDrugog(k, b, sviDijelovi...))},
@@ -114,9 +115,9 @@ func TestTijekDijeloviKarte(t *testing.T) {
 			{ime: "druga strana šalje netraženo i krivo", pripremi: trazi, nakon: kartaCvora(s), ishod: append(ishod, "karta 1 od 8, složena false"),
 				potezi: tokKarte(pozivatelj, granicaSKartomCvora(k, false), granicaSKartom, zeljeDijelovaCvora(k.Dijelovi), sadrzajPrazan, salje(kindZelje, zeljeMsg{}),
 					salje(kindSadrzaj, sadrzajMsg{Stavke: []stavkaSadrzaja{
-						{Otisak: k.Dijelovi[0], Vrsta: peers.VrstaDijelaKarte, Podaci: dio(k, b, 1)},
-						{Otisak: strings.Repeat("ab", 32), Vrsta: peers.VrstaDijelaKarte, Podaci: dio(k, b, 1)},
-						{Otisak: k.Dijelovi[2], Vrsta: peers.VrstaDijelaKarte, Podaci: dio(k, b, 2)},
+						{Otisak: k.Dijelovi[0], Vrsta: vektorskakarta.VrstaDijela, Podaci: dio(k, b, 1)},
+						{Otisak: strings.Repeat("ab", 32), Vrsta: vektorskakarta.VrstaDijela, Podaci: dio(k, b, 1)},
+						{Otisak: k.Dijelovi[2], Vrsta: vektorskakarta.VrstaDijela, Podaci: dio(k, b, 2)},
 					}}))},
 		})
 	}
@@ -132,10 +133,10 @@ func TestTijekBezOznakeNemaDijelovaKarte(t *testing.T) {
 	a, s := cistiPar(t)
 	for _, pozivatelj := range []bool{true, false} {
 		provjeriSlucajeve(t, a, s, pozivatelj, []slucaj{
-			{ime: "čvor kartu treba", pripremi: func() { s.PostaviKarte(t.TempDir(), o.citaj, nil) }, nakon: kartaCvora(s),
+			{ime: "čvor kartu treba", pripremi: func() { postaviKarte(t, s, t.TempDir(), o.citaj, nil) }, nakon: kartaCvora(s),
 				ishod:  append(nakonDelte("nil"), "karta 0 od 8, složena false"),
 				potezi: tokKarte(pozivatelj, granicaSKartomCvora(k, false), granicaDrugog, zeljePrazne, sadrzajPrazan, salje(kindZelje, zeljeMsg{}), salje(kindSadrzaj, sadrzajMsg{}))},
-			{ime: "čvor kartu ima", pripremi: func() { s.PostaviKarte(izvor, o.citaj, nil) }, nakon: kartaCvora(s),
+			{ime: "čvor kartu ima", pripremi: func() { postaviKarte(t, s, izvor, o.citaj, nil) }, nakon: kartaCvora(s),
 				ishod:  append(nakonDelte("nil"), "karta 8 od 8, složena true"),
 				potezi: tokKarte(pozivatelj, granicaSKartomCvora(k, true), granicaDrugog, zeljePrazne, sadrzajPrazan, salje(kindZelje, zeljeMsg{Otisci: k.Dijelovi[:2]}), salje(kindSadrzaj, sadrzajMsg{}))},
 		})

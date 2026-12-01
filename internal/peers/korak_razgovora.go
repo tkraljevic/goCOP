@@ -210,11 +210,9 @@ func (s *Service) oznakaSProtokolom(ime, oznaka string) bool {
 // promijeniti. Znanje ide u granicu i u pozdrav WEB synca. f se zove za
 // svaku granicu i svaki pozdrav, možda istodobno iz više goroutina, pa mora
 // biti siguran za istodobne pozive. Ne smije čekati na mrežu ni dugo
-// držati bravu, jer granica i pozdrav dotle čekaju. goCOP-ova dopuna
-// (karta bez interneta) radi pod bravom prijenosa karte: pogleda kartu na
-// disku, a kad se opis karte promijeni, pospremi i mapu karata. Na tu
-// bravu može i pričekati dok je drugi dio prijenosa karte kratko drži, npr.
-// dok preimenuje složenu kartu.
+// držati bravu, jer granica i pozdrav dotle čekaju. Smije pogledati disk i
+// kratko pričekati na svoju bravu dok je drugi dio aplikacije drži, npr.
+// dok preimenuje datoteku.
 //
 // f ne smije paničariti. Za granicu vrijedi isto što i uz DodatniKorak.
 // Pozdrav WEB synca priprema se izvan razgovora (WebSync.zovi, novaSesija),

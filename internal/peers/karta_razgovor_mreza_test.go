@@ -19,6 +19,7 @@ import (
 	"gocop/internal/peers"
 	"gocop/internal/razmjena"
 	"gocop/internal/sadrzaj"
+	"gocop/internal/vektorskakarta"
 )
 
 // Karta od oko 300 kB u dijelovima od 16 KiB, uz ogradu od 64 KiB po
@@ -133,11 +134,12 @@ func TestKartaMjesovitaMreza(t *testing.T) {
 	}
 }
 
-// tijekKarteU je tijek karte koji je razgovor počeo (zapocniKorak); test
-// pada kad karta u razgovoru ne radi
-func tijekKarteU(t *testing.T, r *peers.RazgovorKoraka) *peers.TijekKarte {
+// tijekKarteU je tijek karte koji je razgovor počeo (zapocniKorak), kako ga
+// vidi razmjena: što je karta zatražila i koliko je dijelova dala. Čvor mora
+// snimati korak (SnimajKorak); test pada kad karta u razgovoru ne radi.
+func tijekKarteU(t *testing.T, r *peers.RazgovorKoraka) *peers.SnimljeniTijek {
 	t.Helper()
-	tijek := r.TijekKarte()
+	tijek := r.Tijek()
 	if tijek == nil {
 		t.Fatal("karta u razgovoru ne radi")
 	}
@@ -157,58 +159,64 @@ func TestDijeloviNeIduCvoruBezOznake(t *testing.T) {
 	}
 	sOznakom := razgovorZa(a.Service, razmjena.PutLAN, razmjena.OznakaDijeloviKarte, razmjena.OznakaRazmjena)
 	sOznakom.ZapocniKorak(ctxRub)
-	if got := sOznakom.SadrzajZaDrugu(ctxRub, k.Dijelovi[:3]); len(got) != 3 || got[0].Vrsta != peers.VrstaDijelaKarte || got[0].Kanal != "" {
+	if got := sOznakom.SadrzajZaDrugu(ctxRub, k.Dijelovi[:3]); len(got) != 3 || got[0].Vrsta != vektorskakarta.VrstaDijela || got[0].Kanal != "" {
 		t.Errorf("čvoru s oznakom: %d stavki", len(got))
 	}
 
 	smiri(l.Service)
 	primi := razgovorZa(l.Service, razmjena.PutLAN, razmjena.OznakaRazmjena)
 	primi.ZapocniKorak(ctxRub)
-	stavka := stavkaSadrzaja{Otisak: k.Dijelovi[0], Vrsta: peers.VrstaDijelaKarte, Bajtova: 128, Podaci: dio(k, b, 0)}
+	stavka := stavkaSadrzaja{Otisak: k.Dijelovi[0], Vrsta: vektorskakarta.VrstaDijela, Bajtova: 128, Podaci: dio(k, b, 0)}
 	primi.PredajKoraku([]stavkaSadrzaja{stavka})
 	if stigloKarte(l) != 0 || l.sp.Ima(ctxRub, stavka.Otisak) {
 		t.Error("dio od čvora bez oznake je upisan")
 	}
-	if dijelovi, ostalo := razdvojiPrimljeno([]stavkaSadrzaja{stavka, {Vrsta: "application/pdf"}}, peers.VrstaDijelaKarte); len(dijelovi) != 1 || len(ostalo) != 1 {
+	if dijelovi, ostalo := razdvojiPrimljeno([]stavkaSadrzaja{stavka, {Vrsta: "application/pdf"}}, vektorskakarta.VrstaDijela); len(dijelovi) != 1 || len(ostalo) != 1 {
 		t.Error("dio karte nikad ne ide u spremište")
 	}
 }
 
 // Primljeni dio koji nije tražen, ima krive bajtove ili krivu duljinu ili
-// nije s popisa odbaci se; ispravan tražen dio se upiše
+// nije s popisa odbaci se; ispravan tražen dio se upiše. Što je upisano
+// vidi se po stanju karte (stigloKarte).
 func TestKrivDioKarteSeOdbacuje(t *testing.T) {
 	k, b, izvor := kartaUDijelovima(t, 1000, 128, 25)
 	cv := mrezaKarte(t, k, izvor, "cop-osijek", "laptop-baranja")
 	l := cv[1]
+	l.SnimajKorak()
 	smiri(l.Service)
 	r := razgovorZa(l.Service, razmjena.PutLAN, razmjena.OznakaDijeloviKarte, razmjena.OznakaRazmjena)
 	r.ZapocniKorak(ctxRub)
-	tijekKarteU(t, r).TraziDijelove(3*128, 10)
+	if trazi := tijekKarteU(t, r).Trazi(peers.Ostatak{Bajtova: 3 * 128, Stavki: 10}); !slices.Equal(trazi, k.Dijelovi[:3]) {
+		t.Fatalf("traži %v", trazi)
+	}
 	kriv := slices.Clone(dio(k, b, 0))
 	kriv[5] ^= 1
 	tudji := "00" + k.Dijelovi[0][2:]
 	r.PredajKoraku([]stavkaSadrzaja{
-		{Otisak: k.Dijelovi[0], Vrsta: peers.VrstaDijelaKarte, Podaci: kriv},
-		{Otisak: k.Dijelovi[1], Vrsta: peers.VrstaDijelaKarte, Podaci: dio(k, b, 1)[:50]},
-		{Otisak: k.Dijelovi[3], Vrsta: peers.VrstaDijelaKarte, Podaci: dio(k, b, 3)}, // nije tražen
-		{Otisak: tudji, Vrsta: peers.VrstaDijelaKarte, Podaci: dio(k, b, 0)},
+		{Otisak: k.Dijelovi[0], Vrsta: vektorskakarta.VrstaDijela, Podaci: kriv},
+		{Otisak: k.Dijelovi[1], Vrsta: vektorskakarta.VrstaDijela, Podaci: dio(k, b, 1)[:50]},
+		{Otisak: k.Dijelovi[3], Vrsta: vektorskakarta.VrstaDijela, Podaci: dio(k, b, 3)}, // nije tražen
+		{Otisak: tudji, Vrsta: vektorskakarta.VrstaDijela, Podaci: dio(k, b, 0)},
 	})
-	if tijekKarteU(t, r).Primljeno() != 0 || stigloKarte(l) != 0 {
-		t.Fatalf("upisano %d krivih dijelova", tijekKarteU(t, r).Primljeno())
+	if stigloKarte(l) != 0 {
+		t.Fatalf("upisano %d krivih dijelova", stigloKarte(l))
 	}
-	r.PredajKoraku([]stavkaSadrzaja{{Otisak: k.Dijelovi[2], Vrsta: peers.VrstaDijelaKarte, Podaci: dio(k, b, 2)}})
-	if tijekKarteU(t, r).Primljeno() != 1 || stigloKarte(l) != 1 {
-		t.Errorf("ispravan dio: %d", tijekKarteU(t, r).Primljeno())
+	r.PredajKoraku([]stavkaSadrzaja{{Otisak: k.Dijelovi[2], Vrsta: vektorskakarta.VrstaDijela, Podaci: dio(k, b, 2)}})
+	if stigloKarte(l) != 1 {
+		t.Errorf("ispravan dio: %d", stigloKarte(l))
 	}
 }
 
 // Dva usporedna razgovora ne traže iste dijelove; dijelovi se oslobode na
-// kraju razgovora, i kad razgovor pukne
+// kraju razgovora, i kad razgovor pukne. Je li dio zauzet vidi se po tome
+// traži li ga novi razgovor.
 func TestDvaRazgovoraNeTraziIsteDijelove(t *testing.T) {
 	smanjiOgrade(t, 3*128, 3*128, 3*128)
 	k, _, izvor := kartaUDijelovima(t, 1000, 128, 26)
 	cv := mrezaKarte(t, k, izvor, "cop-osijek", "laptop-baranja")
 	l := cv[1]
+	l.SnimajKorak()
 	smiri(l.Service)
 	novi := func() *peers.RazgovorKoraka {
 		r := razgovorZa(l.Service, razmjena.PutLAN, razmjena.OznakaDijeloviKarte, razmjena.OznakaRazmjena)
@@ -222,12 +230,14 @@ func TestDvaRazgovoraNeTraziIsteDijelove(t *testing.T) {
 	}
 	r1.ZavrsiKorak()
 	// nikad traženi (6 i 7) pa najdavnije traženi (0)
-	if z3 := novi().MojeZelje(ctxRub); len(z3) != 3 || z3[2] != z1[0] {
+	r3 := novi()
+	if z3 := r3.MojeZelje(ctxRub); len(z3) != 3 || z3[2] != z1[0] {
 		t.Errorf("nakon kraja prvog razgovora: %v", z3)
 	}
 
 	// razgovor koji pukne nakon želja oslobodi što je zatražio
-	peers.PustiDijelove(l.PrijenosKarte(), k.Dijelovi)
+	r2.ZavrsiKorak()
+	r3.ZavrsiKorak()
 	a := cv[0]
 	veza := vezaIzMreze(t, l.Service, a.Node().PrivateKey(), "10.0.0.1", "10.0.0.2:4710")
 	veza.Put = razmjena.PutLAN
@@ -235,11 +245,16 @@ func TestDvaRazgovoraNeTraziIsteDijelove(t *testing.T) {
 	if err := pukne.SadrzajIKraj(ctxRub, veza); err == nil {
 		t.Fatal("razgovor s vezom koja se zatvori nije pukao")
 	}
-	if len(tijekKarteU(t, pukne).MojiDijelovi()) != 3 {
-		t.Fatalf("razgovor koji pukne tražio je %d dijelova", len(tijekKarteU(t, pukne).MojiDijelovi()))
+	if len(tijekKarteU(t, pukne).Trazeno) != 3 {
+		t.Fatalf("razgovor koji pukne tražio je %d dijelova", len(tijekKarteU(t, pukne).Trazeno))
 	}
-	if n := peers.ZauzetiDijelovi(l.PrijenosKarte()); n != 0 {
-		t.Errorf("nakon puknutog razgovora dijelovi nisu oslobođeni: %d", n)
+	// nijedan dio nije zauzet: tri nova razgovora zatraže svih osam
+	var sve []string
+	for range 3 {
+		sve = append(sve, novi().MojeZelje(ctxRub)...)
+	}
+	if slices.Sort(sve); len(slices.Compact(sve)) != len(k.Dijelovi) {
+		t.Errorf("nakon puknutog razgovora dijelovi nisu oslobođeni: traži se %d od %d", len(slices.Compact(sve)), len(k.Dijelovi))
 	}
 }
 
@@ -276,7 +291,7 @@ func TestKartaNastavljaNakonPonovnogPokretanja(t *testing.T) {
 	pokvari(t, putDjelomicne(l.mapa, k.Otisak), 3*(16<<10)+7)
 	o := &opisKarte{}
 	o.postavi(&k)
-	l.PostaviKarte(l.mapa, o.citaj, nil)
+	postaviKarte(t, l.Service, l.mapa, o.citaj, nil)
 	smiri(l.Service)
 	if stigloKarte(l) != 7 {
 		t.Fatalf("nakon ponovnog pokretanja: %d", stigloKarte(l))
@@ -327,9 +342,10 @@ func TestKartaUzPDFIOgradu(t *testing.T) {
 	}
 
 	// i onaj tko daje reže svojom ogradom puta, kad druga strana traži više
+	a.SnimajKorak()
 	daje := razgovorZa(a.Service, razmjena.PutKrozTunel, razmjena.OznakaDijeloviKarte, razmjena.OznakaRazmjena)
 	daje.ZapocniKorak(ctxRub)
-	if got := daje.SadrzajZaDrugu(ctxRub, k.Dijelovi); len(got) != 2 || tijekKarteU(t, daje).Poslano() != 2 {
+	if got := daje.SadrzajZaDrugu(ctxRub, k.Dijelovi); len(got) != 2 || tijekKarteU(t, daje).Dano != 2 {
 		t.Errorf("kroz tunel dano %d dijelova", len(got))
 	}
 	if got := daje.SadrzajZaDrugu(ctxRub, append([]string{o}, k.Dijelovi...)); len(got) != 2 || got[0].Otisak != o {
@@ -355,15 +371,17 @@ func TestKartaUzGranicuStavki(t *testing.T) {
 		}
 		pdfovi = append(pdfovi, o)
 	}
+	l.SnimajKorak()
+	a.SnimajKorak()
 	zeli := razgovorZa(l.Service, razmjena.PutLAN, razmjena.OznakaDijeloviKarte, razmjena.OznakaRazmjena)
 	zeli.ZapocniKorak(ctxRub)
-	if z := zeli.MojeZelje(ctxRub); len(z) != peers.NajviseSadrzajaPoRazmjeni || len(tijekKarteU(t, zeli).MojiDijelovi()) != 1 {
-		t.Errorf("želi %d stavki, od toga %d dijelova", len(z), len(tijekKarteU(t, zeli).MojiDijelovi()))
+	if z := zeli.MojeZelje(ctxRub); len(z) != peers.NajviseSadrzajaPoRazmjeni || len(tijekKarteU(t, zeli).Trazeno) != 1 {
+		t.Errorf("želi %d stavki, od toga %d dijelova", len(z), len(tijekKarteU(t, zeli).Trazeno))
 	}
 	daje := razgovorZa(a.Service, razmjena.PutLAN, razmjena.OznakaDijeloviKarte, razmjena.OznakaRazmjena)
 	daje.ZapocniKorak(ctxRub)
-	if got := daje.SadrzajZaDrugu(ctxRub, append(slices.Clone(pdfovi), k.Dijelovi...)); len(got) != peers.NajviseSadrzajaPoRazmjeni || tijekKarteU(t, daje).Poslano() != 1 {
-		t.Errorf("dano %d stavki, od toga %d dijelova", len(got), tijekKarteU(t, daje).Poslano())
+	if got := daje.SadrzajZaDrugu(ctxRub, append(slices.Clone(pdfovi), k.Dijelovi...)); len(got) != peers.NajviseSadrzajaPoRazmjeni || tijekKarteU(t, daje).Dano != 1 {
+		t.Errorf("dano %d stavki, od toga %d dijelova", len(got), tijekKarteU(t, daje).Dano)
 	}
 }
 
@@ -450,17 +468,17 @@ func TestKrugRazmjenaDovrsiKartu(t *testing.T) {
 	cv := clanovi(t, "cop-osijek", "laptop-baranja")
 	a, l := cv[0], cv[1]
 	mapaL := t.TempDir()
-	a.PostaviKarte(izvor, o.citaj, nil)
-	l.PostaviKarte(mapaL, o.citaj, nil)
+	postaviKarte(t, a, izvor, o.citaj, nil)
+	postaviKarte(t, l, mapaL, o.citaj, nil)
 	smiri(a)
 	smiri(l)
 	applied, _, krugova, err := l.RazgovoriZaRedom(ctxRub, a.Node().ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	peers.CekajKartu(l.PrijenosKarte())
-	got, _ := os.ReadFile(peers.PutKarte(mapaL, k.Otisak)) // karte koje nema nema ni bajtova
-	if !bytes.Equal(got, b) || krugova < 5 || krugova > 1+peers.NajviseRazgovoraZaKartu {
+	smiri(l)
+	got, _ := os.ReadFile(vektorskakarta.PutKarte(mapaL, k.Otisak)) // karte koje nema nema ni bajtova
+	if !bytes.Equal(got, b) || krugova < 5 || krugova > 1+vektorskakarta.NajviseRazgovora {
 		t.Errorf("krug: %d razgovora, upisano %d, karta %v", krugova, applied, bytes.Equal(got, b))
 	}
 }
@@ -470,26 +488,26 @@ func TestKrugRazmjenaDovrsiKartu(t *testing.T) {
 // karta od 9 MiB u dva razgovora, u mjehuru, u virtualnom vremenu
 func TestKartaKrozSporiTunel(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		k, b, izvor := kartaUDijelovima(t, 9<<20, peers.VelicinaDijelaKarte, 32)
+		k, b, izvor := kartaUDijelovima(t, 9<<20, vektorskakarta.VelicinaDijelaKarte, 32)
 		o := &opisKarte{}
 		o.postavi(&k)
 		a := rubnaMreza(t, "cop-osijek")
 		l := rubniCvor(t, "laptop-baranja")
 		primiIzravno(t, a, l)
 		mapaL := t.TempDir()
-		a.PostaviKarte(izvor, o.citaj, nil)
-		l.PostaviKarte(mapaL, o.citaj, nil)
+		postaviKarte(t, a, izvor, o.citaj, nil)
+		postaviKarte(t, l, mapaL, o.citaj, nil)
 		smiri(a)
 		smiri(l)
 		pocetak := time.Now()
 		for i, ocekivano := range []int{2, 3} {
 			p, z := peers.RazgovorKrozTunel(t, 100*time.Millisecond, l, a)
 			smiri(l)
-			if p != nil || z != nil || l.StanjeKarte(ctxRub).Dijelova != ocekivano {
-				t.Fatalf("razgovor %d: %v / %v, dijelova %d", i+1, p, z, l.StanjeKarte(ctxRub).Dijelova)
+			if p != nil || z != nil || prijenos(l).Stanje(ctxRub).Dijelova != ocekivano {
+				t.Fatalf("razgovor %d: %v / %v, dijelova %d", i+1, p, z, prijenos(l).Stanje(ctxRub).Dijelova)
 			}
 		}
-		got, _ := os.ReadFile(peers.PutKarte(mapaL, k.Otisak)) // karte koje nema nema ni bajtova
+		got, _ := os.ReadFile(vektorskakarta.PutKarte(mapaL, k.Otisak)) // karte koje nema nema ni bajtova
 		if !bytes.Equal(got, b) {
 			t.Error("karta kroz spori tunel nije složena")
 		}
