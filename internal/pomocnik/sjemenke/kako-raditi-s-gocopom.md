@@ -46,7 +46,9 @@ Kad korisnik pita kako se nešto radi ili što neka stranica znači, pozovi
 `search_knowledge` s nekoliko riječi o tome (npr. „proglašenje obrane
 dionica” ili „ispravak očitanja”). Dobiješ upute (sjemenke) i odlomke
 Pomoći. Odgovori kratko i uputi na odlomak Pomoći poveznicom koju alat
-vrati, umjesto da prepisuješ cijeli odlomak.
+vrati, umjesto da prepisuješ cijeli odlomak. Poveznicu piši točno kako ju
+je alat vratio, npr. `/pomoc#ocitanja-popis`, bez adrese poslužitelja
+ispred: program radi na više računala i adresa nije svugdje ista.
 
 Kad odlomak nije dovoljan (treba cijeli postupak, svi koraci ili sve
 napomene poglavlja), pozovi `read_help` sa sidrom iz te poveznice (dio iza
