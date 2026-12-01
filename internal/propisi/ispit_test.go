@@ -236,6 +236,94 @@ func TestIspitniSkupNarodnihNovina(t *testing.T) {
 	}
 }
 
+// Odluke (1. 12. 2026.): ostali propisi o obrani. Narodne novine priloge
+// nekih akata stavljaju u drugi i treći stupac stranice, prilog može biti
+// bez broja, a obrazac u prilogu ima svoju klasu i potpis koji nisu
+// završetak akta. Snimke su u skupu od 1. 12. 2026., uz skup od 25. 11.
+func TestIspitniSkupPriloga(t *testing.T) {
+	dir := os.Getenv("GOCOP_PROPISI_ISPIT")
+	if dir == "" {
+		t.Skip("ispitni skup je izvan repozitorija; zadaj GOCOP_PROPISI_ISPIT")
+	}
+	dir = mapaIspita(dir, "2026-12-01")
+	t.Run("popis voda 1. reda", func(t *testing.T) {
+		a := procitajIspit(t, filepath.Join(dir, "2010_06_79_2264.html"))
+		a.izdanje(t, models.IzdanjeNN{Godina: 2010, Broj: 79, Akt: 2264}, "2010-06-24", "2010-07-02")
+		a.vrste(t, map[string]int{models.DioTocka: 4, models.DioUvod: 1, models.DioZavrsetak: 1})
+		a.tocke(t, map[string]int{models.TockaBroj: 4, models.TockaPodstavak: 366, models.TockaSlovo: 10})
+		a.bezNeprepoznatog(t)
+	})
+	// Obrasci u prilozima imaju „KLASA:”, potpis i M.P., a centrirani
+	// „»OVLASTI” stoji usred članka 12.
+	t.Run("pravilnik o ispitu za vodočuvara", func(t *testing.T) {
+		a := procitajIspit(t, filepath.Join(dir, "2021_10_116_1990.html"))
+		a.izdanje(t, models.IzdanjeNN{Godina: 2021, Broj: 116, Akt: 1990}, "2021-10-27", "2021-11-04")
+		a.vrste(t, map[string]int{models.DioGlava: 6, models.DioClanak: 21, models.DioPrilog: 3, models.DioZavrsetak: 1})
+		a.prilozi(t, 1, "", "", "")
+		a.bezNeprepoznatog(t)
+	})
+	// Popis građevina po branjenim područjima je u drugom stupcu stranice.
+	t.Run("melioracijske građevine", func(t *testing.T) {
+		a := procitajIspit(t, filepath.Join(dir, "2024_04_43_744.html"))
+		a.izdanje(t, models.IzdanjeNN{Godina: 2024, Broj: 43, Akt: 744}, "2024-04-10", "2024-04-18")
+		a.vrste(t, map[string]int{models.DioTocka: 6, models.DioPrilog: 1, models.DioZavrsetak: 1})
+		a.prilozi(t, 29, "")
+		a.bezNeprepoznatog(t)
+	})
+	t.Run("granice vodnih područja", func(t *testing.T) {
+		a := procitajIspit(t, filepath.Join(dir, "2025_08_116_1671.html"))
+		a.izdanje(t, models.IzdanjeNN{Godina: 2025, Broj: 116, Akt: 1671}, "2025-08-29", "2025-09-06")
+		a.vrste(t, map[string]int{models.DioClanak: 8, models.DioPrilog: 1, models.DioZavrsetak: 1})
+		a.prilozi(t, 0, "KARTOGRAFSKI PRIKAZ GRANICA VODNIH PODRUČJA U REPUBLICI HRVATSKOJ")
+		a.bezNeprepoznatog(t)
+	})
+	// Karte su u drugom, a popis gradova i općina po sektoru u trećem stupcu.
+	t.Run("podslivovi, mali slivovi i sektori", func(t *testing.T) {
+		a := procitajIspit(t, filepath.Join(dir, "2025_09_121_1735.html"))
+		a.izdanje(t, models.IzdanjeNN{Godina: 2025, Broj: 121, Akt: 1735}, "2025-09-17", "2025-09-25")
+		a.vrste(t, map[string]int{models.DioClanak: 9, models.DioPrilog: 3, models.DioZavrsetak: 1})
+		a.prilozi(t, 0, "KARTOGRAFSKI PRIKAZ GRANICA VODNIH PODRUČJA I PODRUČJA PODSLIVOVA U REPUBLICI HRVATSKOJ",
+			"KARTOGRAFSKI PRIKAZ GRANICA PODRUČJA MALIH SLIVOVA I PODRUČJA SEKTORA U REPUBLICI HRVATSKOJ",
+			"POPIS JEDINICA PODRUČNE (REGIONALNE) I LOKALNE SAMOUPRAVE KOJE SU U OBUHVATU SEKTORA, ODNOSNO PODRUČJA MALOGA SLIVA")
+		a.bezNeprepoznatog(t)
+	})
+}
+
+// mapaIspita je mapa skupa od zadanog dana. GOCOP_PROPISI_ISPIT smije biti
+// mapa cijelog skupa ili mapa jednog dana (2026-11-25), kao do sada.
+func mapaIspita(dir, dan string) string {
+	if uDanu := filepath.Join(filepath.Dir(dir), dan); filepath.Base(dir) != dan && postoji(uDanu) {
+		return uDanu
+	}
+	return filepath.Join(dir, dan)
+}
+
+func postoji(put string) bool {
+	_, err := os.Stat(put)
+	return err == nil
+}
+
+// prilozi provjerava broj tablica u prilozima i naslove priloga redom.
+func (a *procitanAkt) prilozi(t *testing.T, tablica int, naslovi ...string) {
+	t.Helper()
+	var got []string
+	n := 0
+	for _, d := range a.d.Dijelovi {
+		if d.Vrsta != models.DioPrilog {
+			continue
+		}
+		got = append(got, d.Naslov)
+		for _, s := range d.Stavci {
+			if s.Tablica != nil {
+				n++
+			}
+		}
+	}
+	if n != tablica || !reflect.DeepEqual(got, naslovi) {
+		t.Errorf("prilozi: %d tablica, naslovi %q; želi %d, %q", n, got, tablica, naslovi)
+	}
+}
+
 // procitanAkt je akt iz ispitnog skupa, pročitan i podijeljen.
 type procitanAkt struct {
 	p *Procitano

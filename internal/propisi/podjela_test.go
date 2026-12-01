@@ -285,9 +285,9 @@ func TestNeprepoznatoOstajeSMjestom(t *testing.T) {
 func TestDvojnikOznakeDobivaNastavak(t *testing.T) {
 	p := Podijeli([]Odlomak{
 		od("clanak", "Članak 1."), od("t-9-8", "Prvi."), od("clanak", "Članak 1."), od("t-9-8", "Drugi."),
-		od("clanak", "Članak 1."), od("klasa2", "Klasa: 1"), od("prilog", "PRILOG 1."), od("klasa2", "Klasa: 2"),
+		od("clanak", "Članak 1."), od("klasa2", "Klasa: 1"), od("t-9-8-potpis", "Potpis"), od("clanak", "Članak 2."), od("klasa2", "Klasa: 2"),
 	})
-	zeli := []string{"clanak-1", "clanak-1-2", "clanak-1-3", "zavrsetak", "prilog-1", "zavrsetak-2"}
+	zeli := []string{"clanak-1", "clanak-1-2", "clanak-1-3", "zavrsetak", "clanak-2", "zavrsetak-2"}
 	if got := oznake(p.Dijelovi); !reflect.DeepEqual(got, zeli) {
 		t.Fatalf("oznake %v, želi %v", got, zeli)
 	}
@@ -308,5 +308,34 @@ func TestUpozorenjeOMijesanomPismu(t *testing.T) {
 	}
 	if len(pismo) != 1 || pismo[0].Dio != "clanak-2" || !strings.HasPrefix(pismo[0].Sto, "U članku 2. je slovo iz ćirilice") {
 		t.Errorf("upozorenja o pismu %+v", pismo)
+	}
+}
+
+// Odluke (1. 12. 2026.): „PRILOG” bez broja je prilog, a naslov ispod njega
+// naslov priloga. U prilogu su „KLASA:”, potpis i M.P. dio obrasca, a ne
+// novi završetak akta. Centrirani redak usred članka („»OVLASTI”) ostaje u
+// članku; centrirani redak iza klase je završetak.
+func TestPrilogBezBrojaIObrazac(t *testing.T) {
+	p := Podijeli([]Odlomak{
+		od("clanak", "Članak 1."), od("t-9-8", "Iskaznica ima tekst:"), od("t-9-8-sredina", "»OVLASTI"), od("t-9-8", "Nositelj smije.«"),
+		od("klasa2", "Klasa: 1"), od("t-9-8-sredina", "HRVATSKI SABOR"), od("t-9-8-potpis", "Predsjednik"),
+		od("prilog", "PRILOG"), od("t-10-9-sred", "KARTOGRAFSKI PRIKAZ"),
+		od("prilog", "Prilog 2."), od("t-9-8", "KLASA:"), od("klasa2", "Klasa:"), od("t-9-8-sredina", "M.P."), od("t-9-8-potpis", "za Hrvatske vode"),
+	})
+	zeli := []string{"clanak-1", "zavrsetak", "prilog-1", "prilog-2"}
+	if got := oznake(p.Dijelovi); !reflect.DeepEqual(got, zeli) || len(p.Upozorenja) != 0 {
+		t.Fatalf("oznake %v (upozorenja %+v), želi %v", got, p.Upozorenja, zeli)
+	}
+	if c := dio(t, p, "clanak-1"); len(c.Stavci) != 3 {
+		t.Errorf("članak 1. ima %d stavaka, želi 3: %+v", len(c.Stavci), c.Stavci)
+	}
+	if z := dio(t, p, "zavrsetak"); len(z.Stavci) != 3 || z.Stavci[1].Tekst != "HRVATSKI SABOR" {
+		t.Errorf("završetak %+v", z.Stavci)
+	}
+	if p1 := dio(t, p, "prilog-1"); p1.Broj != "" || p1.Naslov != "KARTOGRAFSKI PRIKAZ" {
+		t.Errorf("prilog bez broja %+v", p1)
+	}
+	if p2 := dio(t, p, "prilog-2"); p2.Broj != "2." || len(p2.Stavci) != 4 {
+		t.Errorf("obrazac u prilogu 2. %+v", p2)
 	}
 }
