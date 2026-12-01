@@ -97,7 +97,7 @@ func TestMCPAlatiIPrompts(t *testing.T) {
 			t.Errorf("alat %s nije označen kao samo čitanje", a.Name)
 		}
 	}
-	if !slices.Equal(imena, []string{"list_stations", "read_help", "search_knowledge", "whoami"}) {
+	if !slices.Equal(imena, []string{"calculate", "list_stations", "read_help", "search_knowledge", "whoami"}) {
 		t.Errorf("alati: %v", imena)
 	}
 

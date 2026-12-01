@@ -478,33 +478,33 @@ func alatGetLongitudinalProfile(iz IzvoriPovijesti) Alat {
 			"letve sada. Letve koje stranica izostavlja daje s razlogom. Zadano zadnje izdanje i termin sada.",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
-			`"watercourse":{"type":"string","description":"vodotok, npr. Drava ili Dunav"},` +
+			`"water":{"type":"string","description":"vodotok, npr. Drava ili Dunav"},` +
 			`"term":{"type":"string","enum":["sada","12h","1","2","3","4","5","6"],"description":"termin: sada (zadnje mjerenje), 12h ili dan 1–6 u 7 h; zadano sada"},` +
 			`"issued_at":{"type":"string","description":"sat izdanja, npr. 2026-03-10T07:00 (naše vrijeme); zadano zadnje izdanje, a sat bez izdanja daje najbliže ranije"}},` +
-			`"required":["watercourse"],"additionalProperties":false}`),
+			`"required":["water"],"additionalProperties":false}`),
 		Izvedi: iz.getLongitudinalProfile,
 	}
 }
 
 // upitProfila je ulaz alata get_longitudinal_profile
 type upitProfila struct {
-	Watercourse string `json:"watercourse"`
-	Term        string `json:"term"`
-	IssuedAt    string `json:"issued_at"`
+	Water    string `json:"water"`
+	Term     string `json:"term"`
+	IssuedAt string `json:"issued_at"`
 }
 
 // OdgovorProfila je odgovor alata get_longitudinal_profile
 type OdgovorProfila struct {
-	Watercourse string            `json:"watercourse"`
-	Page        string            `json:"page"`
-	Issue       IzdanjeJa         `json:"issue"`
-	Term        TerminJaProfila   `json:"term"`
-	Terms       []TerminJaProfila `json:"terms"`
-	Morning     string            `json:"morning"`
-	ZeroLine    string            `json:"zero_line"`
-	Drop        string            `json:"drop,omitempty"`
-	Stations    []LetvaProfilaJa  `json:"stations"`
-	Omitted     []string          `json:"omitted,omitempty"`
+	Water    string            `json:"water"`
+	Page     string            `json:"page"`
+	Issue    IzdanjeJa         `json:"issue"`
+	Term     TerminJaProfila   `json:"term"`
+	Terms    []TerminJaProfila `json:"terms"`
+	Morning  string            `json:"morning"`
+	ZeroLine string            `json:"zero_line"`
+	Drop     string            `json:"drop,omitempty"`
+	Stations []LetvaProfilaJa  `json:"stations"`
+	Omitted  []string          `json:"omitted,omitempty"`
 }
 
 // TerminJaProfila je termin profila
@@ -539,14 +539,14 @@ func (iz IzvoriPovijesti) getLongitudinalProfile(ctx context.Context, _ Korisnik
 	if err := procitajUlaz("get_longitudinal_profile", ulaz, &u); err != nil {
 		return nil, err
 	}
-	if u.Watercourse = strings.TrimSpace(u.Watercourse); u.Watercourse == "" {
+	if u.Water = strings.TrimSpace(u.Water); u.Water == "" {
 		return nil, errors.New("vodotok nije zadan")
 	}
 	sat, err := trenutakIli(u.IssuedAt, false, time.Time{})
 	if err != nil {
 		return nil, err
 	}
-	p, err := iz.Profili.Profil(ctx, u.Watercourse, sat)
+	p, err := iz.Profili.Profil(ctx, u.Water, sat)
 	if err != nil {
 		return nil, err
 	}
@@ -554,7 +554,7 @@ func (iz IzvoriPovijesti) getLongitudinalProfile(ctx context.Context, _ Korisnik
 	if err != nil {
 		return nil, err
 	}
-	out := OdgovorProfila{Watercourse: p.Voda, Page: "/prognoze", Issue: izdanjeJa(p.Izdanje), Term: terminJa(t),
+	out := OdgovorProfila{Water: p.Voda, Page: "/prognoze", Issue: izdanjeJa(p.Izdanje), Term: terminJa(t),
 		Terms: []TerminJaProfila{}, Morning: p.Jutro, ZeroLine: "medijan vode " + p.Nula, Drop: p.Pad,
 		Stations: []LetvaProfilaJa{}, Omitted: p.Izostavljeno}
 	for _, x := range p.Termini {

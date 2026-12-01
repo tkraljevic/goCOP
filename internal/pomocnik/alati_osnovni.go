@@ -38,8 +38,8 @@ const (
 	najvisePogodaka = 10
 )
 
-// OsnovniAlati su alati koje vidi svaki korisnik: search_knowledge, whoami
-// i read_help
+// OsnovniAlati su alati koje vidi svaki korisnik: search_knowledge, whoami,
+// read_help i calculate
 func OsnovniAlati(iz Izvori) []Alat {
 	if iz.Sat == nil {
 		iz.Sat = time.Now
@@ -66,6 +66,7 @@ func OsnovniAlati(iz Izvori) []Alat {
 			Izvedi: iz.whoami,
 		},
 		alatReadHelp(iz),
+		alatCalculate(),
 	}
 }
 

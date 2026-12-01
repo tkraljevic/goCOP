@@ -7,8 +7,12 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/google/uuid"
+	"golang.org/x/text/runes"
+	"golang.org/x/text/transform"
+	"golang.org/x/text/unicode/norm"
 
 	"gocop/internal/javnivodostaji"
 	"gocop/internal/models"
@@ -316,23 +320,56 @@ func postoji(st *models.Station, err error) (*models.Station, error) {
 	return st, err
 }
 
-// letvaPoImenu je jedina letva tog imena; više istih imena traži šifru
+// letvaPoImenu je jedina letva tog imena. Kad ni jedna nema točno to ime,
+// traži se bez države u zagradi i bez dijakritika („Bezdan” je „Bezdan
+// (Srbija)”, „Mohacs” je „Mohács”). Više letava istog imena traži šifru, a
+// greška ih nabraja sa šiframa.
 func (iz IzvoriOcitanja) letvaPoImenu(ctx context.Context, ime string) (*models.Station, error) {
+	ime = strings.TrimSpace(ime)
 	postaje, err := iz.Letve.ListStations(ctx, "", "", "", false)
 	if err != nil {
 		return nil, err
 	}
-	var nadjene []models.Station
+	nadjene := letveImena(postaje, func(st models.Station) bool { return strings.EqualFold(strings.TrimSpace(st.Name), ime) })
+	if len(nadjene) == 0 {
+		k := kljucImena(ime)
+		nadjene = letveImena(postaje, func(st models.Station) bool { return k != "" && kljucImena(st.Name) == k })
+	}
+	switch len(nadjene) {
+	case 0:
+		return nil, ErrNemaLetve
+	case 1:
+		return postoji(iz.Letve.GetStation(ctx, nadjene[0].ID))
+	}
+	var popis []string
+	for _, st := range nadjene {
+		popis = append(popis, fmt.Sprintf("%s (šifra %s)", strings.TrimSpace(st.Name), st.Code))
+	}
+	return nil, fmt.Errorf("imenu %q odgovara više letava: %s; zadaj šifru", ime, strings.Join(popis, ", "))
+}
+
+func letveImena(postaje []models.Station, odgovara func(models.Station) bool) []models.Station {
+	var out []models.Station
 	for _, st := range postaje {
-		if strings.EqualFold(strings.TrimSpace(st.Name), ime) {
-			nadjene = append(nadjene, st)
+		if odgovara(st) {
+			out = append(out, st)
 		}
 	}
-	if len(nadjene) > 1 {
-		return nil, fmt.Errorf("više letava se zove %q; zadaj id ili šifru iz list_stations", ime)
+	return out
+}
+
+// kljucImena je ime letve za usporedbu: mala slova, bez dodatka u zagradi
+// na kraju i bez dijakritika
+func kljucImena(ime string) string {
+	ime = strings.ToLower(strings.TrimSpace(ime))
+	if i := strings.LastIndex(ime, "("); i > 0 && strings.HasSuffix(ime, ")") {
+		ime = ime[:i]
 	}
-	if len(nadjene) == 0 {
-		return nil, ErrNemaLetve
+	ime = strings.ReplaceAll(ime, "đ", "d")
+	// rastavi slovo i kvačicu pa makni kvačicu; lanac nije za istodobnu
+	// upotrebu, pa se slaže za svaki poziv
+	if t, _, err := transform.String(transform.Chain(norm.NFD, runes.Remove(runes.In(unicode.Mn)), norm.NFC), ime); err == nil {
+		ime = t
 	}
-	return postoji(iz.Letve.GetStation(ctx, nadjene[0].ID))
+	return strings.Join(strings.Fields(ime), " ")
 }

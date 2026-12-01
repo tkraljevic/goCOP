@@ -45,7 +45,7 @@ func TestPokreniPomocnika(t *testing.T) {
 	for _, a := range p.servis.SviAlati() {
 		imena = append(imena, a.Ime)
 	}
-	if strings.Join(imena, ",") != "search_knowledge,whoami,read_help,list_stations,get_station,get_readings,get_latest_readings,"+
+	if strings.Join(imena, ",") != "search_knowledge,whoami,read_help,calculate,list_stations,get_station,get_readings,get_latest_readings,"+
 		"get_forecast,get_forecasts_summary,compare_forecasts,get_rain,get_snow,"+
 		"list_sections,get_section,list_structures,get_structure,get_defense_status,list_events,list_watercourses,list_areas,"+
 		"get_history,get_longitudinal_profile" {
