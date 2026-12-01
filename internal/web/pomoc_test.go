@@ -436,6 +436,10 @@ func TestPomocOpisujeDubinuArhivuLedIZaglavlje(t *testing.T) {
 		"Mađarska prognoza ima samo jedan broj na dan, za 7 sati ujutro",
 		"dvanaestak sati, i dio razlike prema našoj dolazi samo od toga",
 		"Daje samo jedan broj, bez raspona.",
+		"jednom na dan, za četiri dana unaprijed",
+		"Zbroj hladnih dana čita temperature od 30 dana prije početka sezone",
+		"Kad je letva pod ledom ili joj se ne može prići, upišite samo",
+		"upisuje se kao led bez vrste, a ne kao prazno",
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("Pomoć ne kaže %q", want)
