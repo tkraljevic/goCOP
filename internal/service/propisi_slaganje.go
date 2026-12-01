@@ -1,6 +1,7 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -69,6 +70,15 @@ type StranicaSlaganja struct {
 	Izmjene     []IzmjenaNaSlaganju
 	Boje        []BojaIzmjene
 	Poveznica   string // stranica slaganja ove izmjene
+}
+
+// boje su boje izmjena propisa kao u legendi
+func (s StranicaSlaganja) boje() map[models.IzdanjeNN]int {
+	out := make(map[models.IzdanjeNN]int, len(s.Boje))
+	for _, b := range s.Boje {
+		out[b.NN] = b.Boja
+	}
+	return out
 }
 
 // Gotovo javlja jesu li potvrđeni svi članci izmjene
@@ -275,41 +285,47 @@ func naziviSvihDijelova(p *models.Propis, si propisi.StanjeIzmjene) map[string]s
 // one koje ga dodaju i zamjene u cijelom tekstu
 func odredbeZaClanak(iz *models.IzmjenaPropisa, c propisi.ClanakIzmjene) []OdredbaIzmjene {
 	broj := ""
-	for _, d := range []*models.DioPropisa{c.Prije, c.Prijedlog} {
-		if d != nil && broj == "" {
-			broj = strings.TrimSuffix(d.Broj, ".")
-		}
+	if d := cmp.Or(c.Prije, c.Prijedlog); d != nil {
+		broj = strings.TrimSuffix(d.Broj, ".")
 	}
 	var out []OdredbaIzmjene
 	for _, u := range iz.Upute {
-		cijeli := u.Vrsta == models.UputaCijeliTekst && len(c.Napomene) > 0
-		dodaje := u.Vrsta == models.UputaDodavanjeDijela && broj != "" && slices.ContainsFunc(u.NoveOznake, func(o string) bool {
-			return strings.TrimSuffix(o, ".") == broj
-		})
-		if slices.Contains(u.Cilj.Clanci, c.Oznaka) || dodaje || cijeli || u.Vrsta == models.UputaCijeliTekst && c.Prije != nil && c.Prijedlog != nil {
+		if odredbaDira(u, c, broj) {
 			out = append(out, OdredbaIzmjene{Tekst: u.Tekst, Blok: u.Blok})
 		}
 	}
 	return out
 }
 
+// odredbaDira: uputa ima članak u cilju, dodaje ga (broj bez točke) ili je
+// zamjena u cijelom tekstu koja ga mijenja ili koju program nije primijenio
+func odredbaDira(u models.UputaIzmjene, c propisi.ClanakIzmjene, broj string) bool {
+	switch u.Vrsta {
+	case models.UputaCijeliTekst:
+		return len(c.Napomene) > 0 || c.Prije != nil && c.Prijedlog != nil
+	case models.UputaDodavanjeDijela:
+		if broj != "" && slices.ContainsFunc(u.NoveOznake, func(o string) bool { return strings.TrimSuffix(o, ".") == broj }) {
+			return true
+		}
+	}
+	return slices.Contains(u.Cilj.Clanci, c.Oznaka)
+}
+
 // cjelinaDijela je glava ili dio Plana pod kojim članak stoji: „Glava XV.
 // PREKRŠAJNE ODREDBE”
 func cjelinaDijela(p *models.Propis, c propisi.ClanakIzmjene) string {
-	roditelj := ""
-	for _, d := range []*models.DioPropisa{c.Prije, c.Prijedlog} {
-		if d != nil && roditelj == "" {
-			roditelj = d.Roditelj
-		}
+	d := cmp.Or(c.Prije, c.Prijedlog)
+	if d == nil {
+		return ""
 	}
-	if i := indeksDijela(p.Dijelovi, roditelj); i >= 0 {
-		r := p.Dijelovi[i]
-		if r.Broj != "" && r.Naslov != "" {
-			return r.Naziv() + " " + r.Naslov
-		}
-		return r.Naziv()
+	i := indeksDijela(p.Dijelovi, d.Roditelj)
+	if i < 0 {
+		return ""
 	}
-	return ""
+	if r := p.Dijelovi[i]; r.Broj != "" && r.Naslov != "" {
+		return r.Naziv() + " " + r.Naslov
+	}
+	return p.Dijelovi[i].Naziv()
 }
 
 // poveznicaSlaganja je stranica slaganja izmjene, s člankom kad je zadan
@@ -419,11 +435,7 @@ func (s *PropisiService) Uredjivanje(ctx context.Context, adresa, kljuc, oznaka 
 		u.Greska = err.Error()
 		return u, nil
 	}
-	boje := bojeIzmjena([]models.IzmjenaPropisa{*st.Izmjena})
-	for _, b := range st.Boje {
-		boje[b.NN] = b.Boja
-	}
-	u.Promjene = promjeneDijela([]propisi.StanjeDijela{{Dio: c.Prije}, {Izmjena: st.Izmjena.NN, Dio: &d}}, boje)
+	u.Promjene = promjeneDijela([]propisi.StanjeDijela{{Dio: c.Prije}, {Izmjena: st.Izmjena.NN, Dio: &d}}, st.boje())
 	return u, nil
 }
 

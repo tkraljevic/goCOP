@@ -111,14 +111,14 @@ func (h *PropisiSlaganjeHandler) Potvrdi(w http.ResponseWriter, r *http.Request)
 // potvrđeni članak s porukom da je stanje potvrđeno
 func (h *PropisiSlaganjeHandler) naSljedeci(w http.ResponseWriter, r *http.Request, svc *service.PropisiService, oznaka, poruka string) {
 	st, err := svc.Slaganje(r.Context(), r.PathValue("propis"), r.PathValue("izmjena"), oznaka)
-	switch {
-	case err != nil:
-		redirectWith(w, r, putSlaganja(r, oznaka), "success", poruka)
-	case st.Sljedeci != "":
+	if err == nil && st.Sljedeci != "" {
 		redirectWith(w, r, st.Sljedeci, "success", poruka)
-	default:
-		redirectWith(w, r, putSlaganja(r, oznaka), "success", poruka+" Potvrđeni su svi članci izmjene "+st.Izmjena.NN.Kratko()+".")
+		return
 	}
+	if err == nil {
+		poruka += " Potvrđeni su svi članci izmjene " + st.Izmjena.NN.Kratko() + "."
+	}
+	redirectWith(w, r, putSlaganja(r, oznaka), "success", poruka)
 }
 
 // ObrazacIspravka je uređivač za jedan članak

@@ -71,7 +71,7 @@ type StanjePropisa struct {
 	VrijediOd string                 // "2026-06-09": stupanje izmjene (ili propisa) na snagu
 	Dijelovi  []DioStanja
 	Potvrdeno bool          // nijedan dio izmjena do ove ne čeka potvrdu
-	Cekaju    []CekaPotvrdu // redom izmjena, pa redom prijedloga
+	Cekaju    []CekaPotvrdu // redom izmjena, pa redom kojim dijelovi stoje u tekstu
 	// Izmjene su izmjene do ove, redom stupanja, sa svim dijelovima koje
 	// diraju (potvrđenima i onima koji čekaju), za slaganje po članku
 	Izmjene []StanjeIzmjene

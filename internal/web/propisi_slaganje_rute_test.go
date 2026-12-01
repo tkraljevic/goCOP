@@ -2,10 +2,14 @@ package web
 
 import (
 	"context"
+	"errors"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
+
+	"gocop/internal/service"
 )
 
 // Slaganje i čitanje pročišćenog teksta kroz stranice (crtež 15g, 2b, 2c,
@@ -56,14 +60,16 @@ func TestSlaganjePrekoStranica(t *testing.T) {
 	if w = o.posalji(put, o.admin, forma); w.Code != http.StatusSeeOther || !strings.Contains(w.Header().Get("Location"), "success=") {
 		t.Fatalf("ispravak: %d %s", w.Code, w.Header().Get("Location"))
 	}
-	// isti otisci su sad zastarjeli? ne: članak je potvrđen, pa ga ponovna potvrda ne traži
+	// potvrda sa starim otiscima se odbija s rečenicom
 	if w = o.posalji(zakon+"/slaganje/"+nnIzmjeneRute.ID()+"/potvrdi", o.admin, url.Values{"clanak": {"clanak-2"},
 		"otisak_izmjene": {"staro"}, "otisak_prije": {"staro"}}); w.Code != http.StatusSeeOther || !strings.Contains(w.Header().Get("Location"), "error=") {
 		t.Fatalf("stari otisci: %d %s", w.Code, w.Header().Get("Location"))
 	}
 
 	// ostale članke potvrdi gumbom „Potvrdi članak”
-	sl, _ = o.svc.Slaganje(ctx, "zakon-o-cuvanju-nasipa", "", "")
+	if sl, err = o.svc.Slaganje(ctx, "zakon-o-cuvanju-nasipa", "", ""); err != nil {
+		t.Fatal(err)
+	}
 	for _, c := range sl.Clanci {
 		if c.Potvrden() {
 			continue
@@ -122,5 +128,69 @@ func TestSlaganjeRubniSlucajevi(t *testing.T) {
 	}
 	if w := o.get("/propisi/plan-obrane-primjerova/stanja", o.vodocuvar); w.Code != http.StatusOK {
 		t.Errorf("stanja propisa bez izmjena: %d", w.Code)
+	}
+}
+
+func TestPorukeSlaganjaIIzborStanja(t *testing.T) {
+	for err, want := range map[error]string{
+		service.ErrClanakPromijenjen:              porukaClanakPromijenjen,
+		service.ErrClanakNeCeka:                   porukaClanakNeCeka,
+		service.ErrRazlogIspravka:                 porukaRazlogIspravka,
+		service.ErrIspravakBrisanog:               porukaIspravakBrisanog,
+		service.GreskaPropisa("Tekst je prazan."): "Tekst je prazan.",
+		errors.New("kvar"):                        porukaPotvrdaNeSprema,
+	} {
+		if got := porukaSlaganja(err); got != want {
+			t.Errorf("%v: %q", err, got)
+		}
+	}
+	for upit, want := range map[string]service.IzborStanja{
+		"":                               {},
+		"stanje=izvorni&dan=+2022-03-15": {Stanje: "izvorni", Dan: "2022-03-15"},
+		"pokazi=1":                       {Promjene: service.PromjeneSve},
+		"pokazi=1&od=zadnja":             {Promjene: service.PromjeneZadnja},
+		"od=zadnja&promjene=sve":         {},
+		"promjene=zadnja":                {Promjene: service.PromjeneZadnja},
+	} {
+		r := httptest.NewRequest(http.MethodGet, "/propisi/x?"+upit, nil)
+		if got := izborStanja(r); got != want {
+			t.Errorf("%q: %+v", upit, got)
+		}
+	}
+}
+
+// Nepoznat propis ili izmjena daju 404, a zadnji potvrđeni članak kaže da
+// su potvrđeni svi
+func TestSlaganjeNepoznatoIZadnjiClanak(t *testing.T) {
+	o := novaOkolinaPropisa(t)
+	defer o.zatvori()
+	o.napuni()
+	for _, put := range []string{"/propisi/nema/stanja", "/propisi/nema/slaganje/" + nnIzmjeneRute.ID() + "/ispravi?clanak=clanak-2"} {
+		if w := o.get(put, o.admin); w.Code != http.StatusNotFound {
+			t.Errorf("%s: %d", put, w.Code)
+		}
+	}
+	if w := o.posalji("/propisi/zakon-o-cuvanju-nasipa/slaganje/nn-1-1-1/potvrdi", o.admin, url.Values{"clanak": {"clanak-2"}}); w.Code != http.StatusNotFound {
+		t.Errorf("potvrda nepoznate izmjene: %d", w.Code)
+	}
+	sl, err := o.svc.Slaganje(context.Background(), "zakon-o-cuvanju-nasipa", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var zadnja *http.Response
+	for _, c := range sl.Clanci {
+		w := o.posalji("/propisi/zakon-o-cuvanju-nasipa/slaganje/"+nnIzmjeneRute.ID()+"/potvrdi", o.admin, url.Values{"clanak": {c.Oznaka},
+			"otisak_izmjene": {c.OtisakIzmjene}, "otisak_prije": {c.OtisakPrije}})
+		zadnja = w.Result()
+	}
+	if lok, err := url.QueryUnescape(zadnja.Header.Get("Location")); err != nil || !strings.Contains(lok, "Potvrđeni su svi članci izmjene NN 47/26.") {
+		t.Errorf("zadnja potvrda: %s %v", lok, err)
+	}
+	// bez servisa uređivač odgovara 503
+	bez := NewPropisiSlaganjeHandler(NewPropisiHandler(func() *service.PropisiService { return nil }, nil, nil, nil, nil), nil, nil)
+	w := httptest.NewRecorder()
+	bez.ObrazacIspravka(w, httptest.NewRequest(http.MethodGet, "/propisi/x/slaganje/y/ispravi", nil))
+	if w.Code != http.StatusServiceUnavailable {
+		t.Errorf("uređivač bez servisa: %d", w.Code)
 	}
 }

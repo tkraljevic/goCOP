@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -123,44 +124,41 @@ func danPrije(iso string) string {
 // Nepotvrđeno stanje se ne čita. Uz dan je i rečenica što je tada
 // vrijedilo, a poDanu kaže je li stanje nađeno po danu.
 func odabranoStanje(opcije []OpcijaStanja, stanja []propisi.StanjePropisa, izbor IzborStanja) (k int, poruka string, poDanu bool) {
-	zadano := 0
-	for k, o := range opcije {
-		if o.Zadano {
-			zadano = k
-		}
-	}
+	zadano := slices.IndexFunc(opcije, func(o OpcijaStanja) bool { return o.Zadano })
 	if izbor.Dan != "" {
-		if _, err := time.Parse(danUpisaOblik, izbor.Dan); err != nil {
-			return zadano, "Dan nije upisan kao datum. Upišite ga kao dd. mm. gggg.", false
-		}
-		if izbor.Dan < stanja[0].VrijediOd {
-			return zadano, "Na dan " + danHR(izbor.Dan) + " propis još nije vrijedio. Prikazano je zadano stanje.", false
-		}
-		k = 0
-		for j, s := range stanja {
-			if s.VrijediOd <= izbor.Dan && opcije[j].Potvrdeno {
-				k = j
-			}
-		}
-		poruka = "Na dan " + danHR(izbor.Dan) + " vrijedilo je stanje " + opcije[k].Natpis + " (od " + opcije[k].Od
-		if opcije[k].Do != "" {
-			poruka += " do " + opcije[k].Do
-		}
-		poruka += ")."
-		for j := k + 1; j < len(stanja); j++ {
-			if stanja[j].VrijediOd <= izbor.Dan && !opcije[j].Potvrdeno {
-				poruka += " Izmjena koja je tada već vrijedila još nije unesena u pročišćeni tekst, pa je prikazano zadnje potvrđeno stanje prije nje."
-				break
-			}
-		}
-		return k, poruka, true
+		return stanjeNaDan(opcije, stanja, izbor.Dan, max(zadano, 0))
 	}
-	for j, o := range opcije {
-		if izbor.Stanje != "" && o.Kljuc == izbor.Stanje && o.Potvrdeno {
-			return j, "", false
+	if j := slices.IndexFunc(opcije, func(o OpcijaStanja) bool { return o.Kljuc == izbor.Stanje && o.Potvrdeno }); izbor.Stanje != "" && j >= 0 {
+		return j, "", false
+	}
+	return max(zadano, 0), "", false
+}
+
+// stanjeNaDan je zadnje potvrđeno stanje koje je na dan već vrijedilo, s
+// rečenicom što je tada vrijedilo; krivi dan i dan prije propisa daju
+// zadano stanje i rečenicu zašto
+func stanjeNaDan(opcije []OpcijaStanja, stanja []propisi.StanjePropisa, dan string, zadano int) (int, string, bool) {
+	if _, err := time.Parse(danUpisaOblik, dan); err != nil {
+		return zadano, "Dan nije upisan kao datum. Upišite ga kao dd. mm. gggg.", false
+	}
+	if dan < stanja[0].VrijediOd {
+		return zadano, "Na dan " + danHR(dan) + " propis još nije vrijedio. Prikazano je zadano stanje.", false
+	}
+	k := 0
+	for j, s := range stanja {
+		if s.VrijediOd <= dan && opcije[j].Potvrdeno {
+			k = j
 		}
 	}
-	return zadano, "", false
+	poruka := "Na dan " + danHR(dan) + " vrijedilo je stanje " + opcije[k].Natpis + " (od " + opcije[k].Od
+	if opcije[k].Do != "" {
+		poruka += " do " + opcije[k].Do
+	}
+	poruka += ")."
+	if slices.ContainsFunc(stanja[k+1:], func(s propisi.StanjePropisa) bool { return s.VrijediOd <= dan }) {
+		poruka += " Izmjena koja je tada već vrijedila još nije unesena u pročišćeni tekst, pa je prikazano zadnje potvrđeno stanje prije nje."
+	}
+	return k, poruka, true
 }
 
 // PropisUStanju je naslovnica propisa u izabranom stanju, s promjenama kad
@@ -183,12 +181,25 @@ func (s *PropisiService) PropisUStanju(ctx context.Context, adresa string, izbor
 		ps.ImaStanja = ps.ImaStanja || j > 0 && o.Potvrdeno
 		ps.ImaSlaganja = ps.ImaSlaganja || !o.Potvrdeno
 	}
+	var st *StranicaPropisa
 	if k == 0 {
-		st := slaziStranicu(p, red, danas)
+		st = slaziStranicu(p, red, danas)
 		st.Stanje = ps
-		zadrziIzbor(st, opcije[k])
-		return st, nil
+	} else {
+		st = procisceniTekst(p, red, stanja, k, danas, ps)
+		if izbor.Promjene == PromjeneSve || izbor.Promjene == PromjeneZadnja {
+			prikaziPromjene(st, red, stanja, k, izbor.Promjene)
+		}
 	}
+	zadrziIzbor(st, opcije[k])
+	return st, nil
+}
+
+// procisceniTekst je stranica propisa sa dijelovima stanja k: brisani
+// dijelovi su retci „brisan NN …”, a oznake „mijenjan NN …” stoje samo za
+// izmjene koje još nisu u tekstu. Stranica čita dijelove pročišćenog
+// teksta, pa i stalna adresa članka koji je izmjena dodala vodi na njega.
+func procisceniTekst(p *models.Propis, red []models.IzmjenaPropisa, stanja []propisi.StanjePropisa, k int, danas string, ps *PrikazStanja) *StranicaPropisa {
 	pv := *p
 	pv.Dijelovi = nil
 	brisani := map[string]string{}
@@ -198,32 +209,33 @@ func (s *PropisiService) PropisUStanju(ctx context.Context, adresa string, izbor
 			brisani[d.Dio.Oznaka] = d.Natpis()
 		}
 	}
-	// stranica čita dijelove pročišćenog teksta, pa i stalna adresa članka
-	// koji je izmjena dodala vodi na njega
 	st := slaziStranicuZa(&pv, red, red[k:], danas)
 	st.Stanje = ps
+	for i := range st.Dijelovi {
+		st.Dijelovi[i].BrisanU = brisani[st.Dijelovi[i].Oznaka]
+	}
 	ps.ZadnjaNN = red[k-1].NN.Kratko()
 	for _, iz := range red[k:] {
 		ps.NeUnesene = append(ps.NeUnesene, RedakIzmjene{NN: iz.NN, Naziv: iz.Naziv, Stupila: danHR(iz.StupaNaSnagu),
 			JosNeVrijedi: josNeVrijedi(iz.StupaNaSnagu, danas), Poveznica: poveznicaIzmjene(p, iz.NN)})
 	}
-	if izbor.Promjene == PromjeneSve || izbor.Promjene == PromjeneZadnja {
-		ps.Promjene = izbor.Promjene
-		od := 0
-		if izbor.Promjene == PromjeneZadnja {
-			od = k - 1
-		}
-		boje := bojeIzmjena(red)
-		for _, iz := range red[od:k] {
-			ps.Legenda = append(ps.Legenda, BojaIzmjene{NN: iz.NN, Boja: boje[iz.NN]})
-		}
-		dodajPromjene(st, stanja[od:k+1], red, od, boje)
+	return st
+}
+
+// prikaziPromjene dodaje dijelovima stanja k promjene od izvornog teksta
+// (PromjeneSve) ili samo zadnje izmjene (PromjeneZadnja), s legendom boja
+func prikaziPromjene(st *StranicaPropisa, red []models.IzmjenaPropisa, stanja []propisi.StanjePropisa, k int, promjene string) {
+	ps := st.Stanje
+	ps.Promjene = promjene
+	od := 0
+	if promjene == PromjeneZadnja {
+		od = k - 1
 	}
-	for i := range st.Dijelovi {
-		st.Dijelovi[i].BrisanU = brisani[st.Dijelovi[i].Oznaka]
+	boje := bojeIzmjena(red)
+	for _, iz := range red[od:k] {
+		ps.Legenda = append(ps.Legenda, BojaIzmjene{NN: iz.NN, Boja: boje[iz.NN]})
 	}
-	zadrziIzbor(st, opcije[k])
-	return st, nil
+	dodajPromjene(st, stanja[od:k+1], red, od, boje)
 }
 
 // zadrziIzbor dodaje izbor stanja i prikaza promjena poveznicama na

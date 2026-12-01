@@ -212,11 +212,11 @@ func TestSlaganjeIPotvrdaClanaka(t *testing.T) {
 		ss.Stanja[1].Ukupno != 3 || ss.Akti[1].Opis != "mijenja 1 članak, dodaje 1, briše 1" || ss.Akti[0].Od != "2. 3. 2026." || !ss.Stanja[2].Zadano || ss.DanStanje == nil || ss.DanStanje.Kljuc != nnDruge.ID() {
 		t.Fatalf("stanja: %v %+v", err, ss)
 	}
-	if ss, _ := s.Stanja(ctx, p.Adresa, "2001-01-01"); ss.DanStanje != nil || !strings.Contains(ss.DanPoruka, "još nije vrijedio") {
-		t.Errorf("dan prije propisa: %+v", ss)
+	if ss, err := s.Stanja(ctx, p.Adresa, "2001-01-01"); err != nil || ss.DanStanje != nil || !strings.Contains(ss.DanPoruka, "još nije vrijedio") {
+		t.Errorf("dan prije propisa: %v %+v", err, ss)
 	}
-	if ss, _ := s.Stanja(ctx, p.Adresa, "krivo"); ss.DanStanje != nil || !strings.HasPrefix(ss.DanPoruka, "Dan nije") {
-		t.Errorf("krivi dan: %+v", ss)
+	if ss, err := s.Stanja(ctx, p.Adresa, "krivo"); err != nil || ss.DanStanje != nil || !strings.HasPrefix(ss.DanPoruka, "Dan nije") {
+		t.Errorf("krivi dan: %v %+v", err, ss)
 	}
 }
 
@@ -229,6 +229,140 @@ func TestOpisClanakaIBrojRijecju(t *testing.T) {
 	} {
 		if n != want {
 			t.Errorf("%q, a treba %q", n, want)
+		}
+	}
+}
+
+// Rubni slučajevi slaganja i ispravka: nepoznata izmjena, brisan članak,
+// tekst koji se ne da pročitati, stari otisci i potvrda bez osobe
+func TestSlaganjeRubniSlucajevi(t *testing.T) {
+	s, repo, _ := servisPropisa(t)
+	ctx := context.Background()
+	p := zakonNasipa()
+	spremiPropise(t, repo, p, planObrane())
+	spremiIzmjene(t, repo, prvaIzmjenaNasipa(p))
+	kljuc := nnIzmjene.ID()
+
+	if _, err := s.Slaganje(ctx, "plan-obrane-primjerova", "", ""); !errors.Is(err, ErrNemaIzmjene) {
+		t.Errorf("propis bez izmjena: %v", err)
+	}
+	if _, err := s.Slaganje(ctx, p.Adresa, "nn-1-1-1", ""); !errors.Is(err, ErrNemaIzmjene) {
+		t.Errorf("nepoznata izmjena: %v", err)
+	}
+	if _, err := s.Slaganje(ctx, "nema", "", ""); !errors.Is(err, ErrNemaPropisa) {
+		t.Errorf("nepoznat propis: %v", err)
+	}
+	if _, err := s.Uredjivanje(ctx, p.Adresa, kljuc, "clanak-3", nil); !errors.Is(err, ErrIspravakBrisanog) {
+		t.Errorf("uređivač brisanog članka: %v", err)
+	}
+	if _, err := s.Uredjivanje(ctx, p.Adresa, kljuc, "clanak-1", nil); !errors.Is(err, ErrClanakNeCeka) {
+		t.Errorf("uređivač članka koji izmjena ne dira: %v", err)
+	}
+	u, err := s.Uredjivanje(ctx, p.Adresa, kljuc, "clanak-2", &IspravakClanka{Tekst: " \n "})
+	if err != nil || u.Greska == "" {
+		t.Errorf("prazan tekst u pregledu: %v %+v", err, u)
+	}
+
+	sl, err := s.Slaganje(ctx, p.Adresa, kljuc, "clanak-2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := sl.Odabran
+	isp := IspravakClanka{Tekst: "(1) Nasip čuva čuvar.", Razlog: "primjer", OtisakIzmjene: c.OtisakIzmjene, OtisakPrije: c.OtisakPrije}
+	for opis, x := range map[string]struct {
+		perms  *models.UserPermissions
+		tko    *models.User
+		isp    IspravakClanka
+		oz     string
+		greska func(error) bool
+	}{
+		"bez osobe":    {adminPropisa, nil, isp, "clanak-2", func(e error) bool { return errors.Is(e, ErrPotvrdaBezPotpisa) }},
+		"bez prava":    {&models.UserPermissions{}, upisivac, isp, "clanak-2", func(e error) bool { return e != nil }},
+		"prazan tekst": {adminPropisa, upisivac, IspravakClanka{Tekst: "", Razlog: "x", OtisakIzmjene: c.OtisakIzmjene, OtisakPrije: c.OtisakPrije}, "clanak-2", func(e error) bool { var g GreskaPropisa; return errors.As(e, &g) }},
+		"stari otisci": {adminPropisa, upisivac, IspravakClanka{Tekst: "x", Razlog: "x"}, "clanak-2", func(e error) bool { return errors.Is(e, ErrClanakPromijenjen) }},
+	} {
+		if err := s.IspraviClanak(ctx, x.perms, x.tko, p.Adresa, kljuc, x.oz, x.isp); !x.greska(err) {
+			t.Errorf("%s: %v", opis, err)
+		}
+	}
+	if err := s.PotvrdiClanak(ctx, adminPropisa, nil, p.Adresa, kljuc, "clanak-2", c.OtisakIzmjene, c.OtisakPrije); !errors.Is(err, ErrPotvrdaBezPotpisa) {
+		t.Errorf("potvrda bez osobe: %v", err)
+	}
+	brisan := sl.Clanci[2]
+	if err := s.IspraviClanak(ctx, adminPropisa, upisivac, p.Adresa, kljuc, brisan.Oznaka, IspravakClanka{Tekst: "x", Razlog: "x",
+		OtisakIzmjene: brisan.OtisakIzmjene, OtisakPrije: brisan.OtisakPrije}); !errors.Is(err, ErrIspravakBrisanog) {
+		t.Errorf("ispravak brisanog: %v", err)
+	}
+
+	// sve potvrđeno: bez ključa se otvara zadnja izmjena, a odabran brisan
+	// članak pokazuje prekriženi tekst iz potvrde
+	potvrdiSve(t, s, p.Adresa, nnIzmjene)
+	sl, err = s.Slaganje(ctx, p.Adresa, "", "clanak-3")
+	if err != nil || !sl.Gotovo() || sl.Sljedeci != "" || sl.Odabran.Promjene.Brisan == "" || sl.ZadnjaUz == "" {
+		t.Fatalf("gotova izmjena: %v %+v", err, sl)
+	}
+	u, err = s.Uredjivanje(ctx, p.Adresa, kljuc, "clanak-2", nil)
+	if err != nil || !strings.Contains(u.Tekst, "čuvar") || u.Odabran.Cjelina != "Glava I. OPĆE ODREDBE" {
+		t.Errorf("uređivač potvrđenog članka: %v %+v", err, u)
+	}
+}
+
+func TestOsnovaIspravkaICjelina(t *testing.T) {
+	prije := &models.DioPropisa{Oznaka: "clanak-1", Broj: "1.", Roditelj: "dio-1", Stavci: stavak("prije")}
+	prijedlog := &models.DioPropisa{Oznaka: "clanak-1", Broj: "1.", Stavci: stavak("prijedlog")}
+	potvrda := &models.PotvrdaClanka{Dio: models.DioPropisa{Stavci: stavak("potvrda")}}
+	stara := &models.PotvrdaClanka{Dio: models.DioPropisa{Stavci: stavak("stara")}}
+	for opis, x := range map[string]struct {
+		c    propisi.ClanakIzmjene
+		want string
+	}{
+		"potvrđen":         {propisi.ClanakIzmjene{Potvrda: potvrda}, "potvrda"},
+		"prijedlog":        {propisi.ClanakIzmjene{CekaPotvrdu: propisi.CekaPotvrdu{Prijedlog: prijedlog}}, "prijedlog"},
+		"zastarjela":       {propisi.ClanakIzmjene{CekaPotvrdu: propisi.CekaPotvrdu{StaraPotvrda: stara}}, "stara"},
+		"potvrđeno brisan": {propisi.ClanakIzmjene{Potvrda: &models.PotvrdaClanka{Brisan: true}}, ""},
+		"brisan":           {propisi.ClanakIzmjene{Prije: prije}, ""},
+	} {
+		d := osnovaIspravka(x.c)
+		if got := ""; d != nil {
+			got = d.Stavci[0].Tekst
+			if got != x.want {
+				t.Errorf("%s: %q", opis, got)
+			}
+		} else if x.want != "" {
+			t.Errorf("%s: nema osnove", opis)
+		}
+	}
+	plan := planObrane()
+	if got := cjelinaDijela(plan, propisi.ClanakIzmjene{Prije: prije}); got != "UVODNE ODREDBE" {
+		t.Errorf("dio Plana: %q", got)
+	}
+	if cjelinaDijela(plan, propisi.ClanakIzmjene{}) != "" || cjelinaDijela(plan, propisi.ClanakIzmjene{Prije: prijedlog}) != "" {
+		t.Error("cjelina bez roditelja")
+	}
+}
+
+func TestOdredbaDira(t *testing.T) {
+	prije := &models.DioPropisa{Oznaka: "clanak-4", Broj: "4."}
+	nov := propisi.ClanakIzmjene{CekaPotvrdu: propisi.CekaPotvrdu{Oznaka: "clanak-4a", Prijedlog: &models.DioPropisa{Broj: "4.a"}}}
+	izmijenjen := propisi.ClanakIzmjene{CekaPotvrdu: propisi.CekaPotvrdu{Oznaka: "clanak-4", Prijedlog: prije}, Prije: prije}
+	cijeli := models.UputaIzmjene{Vrsta: models.UputaCijeliTekst}
+	dodaje := models.UputaIzmjene{Vrsta: models.UputaDodavanjeDijela, Cilj: models.CiljUpute{Clanci: []string{"clanak-4"}}, NoveOznake: []string{"4.a"}}
+	for opis, x := range map[string]struct {
+		u    models.UputaIzmjene
+		c    propisi.ClanakIzmjene
+		broj string
+		want bool
+	}{
+		"cijeli tekst uz izmijenjen": {cijeli, izmijenjen, "4", true},
+		"cijeli tekst uz nov":        {cijeli, nov, "4.a", false},
+		"cijeli tekst s napomenom":   {cijeli, propisi.ClanakIzmjene{CekaPotvrdu: propisi.CekaPotvrdu{Napomene: []string{"x"}}}, "", true},
+		"dodaje novi članak":         {dodaje, nov, "4.a", true},
+		"dodavanje iza članka":       {dodaje, izmijenjen, "4", true},
+		"dodavanje drugog članka":    {dodaje, propisi.ClanakIzmjene{CekaPotvrdu: propisi.CekaPotvrdu{Oznaka: "clanak-9"}}, "9", false},
+		"cilj":                       {models.UputaIzmjene{Vrsta: models.UputaNoviTekst, Cilj: models.CiljUpute{Clanci: []string{"clanak-4"}}}, izmijenjen, "4", true},
+	} {
+		if got := odredbaDira(x.u, x.c, x.broj); got != x.want {
+			t.Errorf("%s: %v", opis, got)
 		}
 	}
 }

@@ -87,61 +87,82 @@ type redakUredjivaca struct {
 // osnove se uzimaju i tablice, za retke „[tablica]”. Greška kaže što ne
 // valja, rečenicom za korisnika.
 func DioIzRedaka(osnova models.DioPropisa, naslov, tekst string) (models.DioPropisa, error) {
-	d := models.DioPropisa{Oznaka: osnova.Oznaka, Vrsta: osnova.Vrsta, Broj: osnova.Broj, Roditelj: osnova.Roditelj,
-		Naslov: ocisti(naslov)}
-	var tablice []*models.TablicaPropisa
+	sl := slaganjeRedaka{d: models.DioPropisa{Oznaka: osnova.Oznaka, Vrsta: osnova.Vrsta, Broj: osnova.Broj,
+		Roditelj: osnova.Roditelj, Naslov: ocisti(naslov)}}
 	for _, s := range osnova.Stavci {
 		if s.Tablica != nil {
-			tablice = append(tablice, s.Tablica)
+			sl.tablice = append(sl.tablice, s.Tablica)
 		}
 	}
 	tekst = strings.ReplaceAll(strings.ReplaceAll(tekst, "\r\n", "\n"), "\r", "\n")
-	var trenutni *models.StavakPropisa
-	var redovi []redakUredjivaca // točke trenutnog stavka
-	zatvori := func() {
-		if trenutni != nil {
-			trenutni.Tocke = stabloTocaka(redovi)
-			d.Stavci = append(d.Stavci, *trenutni)
-		}
-		trenutni, redovi = nil, nil
-	}
 	for i, r := range strings.Split(tekst, "\n") {
-		uvlaka := len(r) - len(strings.TrimLeft(r, " \t"))
-		r = ocisti(r)
-		if r == "" {
-			continue
-		}
-		if r == RedakTablice {
-			if len(tablice) == 0 {
-				return d, fmt.Errorf("U %d. retku stoji „%s”, a tablice u tekstu nema. Obrišite taj redak.", i+1, RedakTablice)
-			}
-			zatvori()
-			d.Stavci = append(d.Stavci, models.StavakPropisa{Tablica: tablice[0]})
-			tablice = tablice[1:]
-			continue
-		}
-		red := procitajRedak(r, uvlaka)
-		switch {
-		case red.stavak != nil:
-			zatvori()
-			trenutni = red.stavak
-		case red.razina > 0:
-			if trenutni == nil {
-				trenutni = &models.StavakPropisa{}
-			}
-			redovi = append(redovi, red)
-		case trenutni != nil && len(redovi) > 0 && trenutni.Nastavak == "":
-			trenutni.Nastavak = red.tekst
-		default:
-			zatvori()
-			trenutni = &models.StavakPropisa{Tekst: red.tekst}
+		if err := sl.redak(i+1, r); err != nil {
+			return sl.d, err
 		}
 	}
-	zatvori()
-	if len(d.Stavci) == 0 {
-		return d, fmt.Errorf("Tekst je prazan. Upišite barem jedan stavak.")
+	sl.zatvori()
+	if len(sl.d.Stavci) == 0 {
+		return sl.d, fmt.Errorf("Tekst je prazan. Upišite barem jedan stavak.")
 	}
-	return d, nil
+	return sl.d, nil
+}
+
+// slaganjeRedaka slaže dio iz redaka uređivača, stavak po stavak
+type slaganjeRedaka struct {
+	d        models.DioPropisa
+	tablice  []*models.TablicaPropisa // tablice osnove koje još nisu upotrijebljene
+	trenutni *models.StavakPropisa
+	redovi   []redakUredjivaca // točke trenutnog stavka
+}
+
+// zatvori dodaje trenutni stavak s točkama dijelu
+func (sl *slaganjeRedaka) zatvori() {
+	if sl.trenutni != nil {
+		sl.trenutni.Tocke = stabloTocaka(sl.redovi)
+		sl.d.Stavci = append(sl.d.Stavci, *sl.trenutni)
+	}
+	sl.trenutni, sl.redovi = nil, nil
+}
+
+// redak dodaje jedan redak (broj n, od 1): tablicu, stavak, točku,
+// rečenicu iza nabrajanja ili stavak bez oznake
+func (sl *slaganjeRedaka) redak(n int, r string) error {
+	uvlaka := len(r) - len(strings.TrimLeft(r, " \t"))
+	r = ocisti(r)
+	switch {
+	case r == "":
+		return nil
+	case r == RedakTablice:
+		return sl.tablica(n)
+	}
+	red := procitajRedak(r, uvlaka)
+	switch {
+	case red.stavak != nil:
+		sl.zatvori()
+		sl.trenutni = red.stavak
+	case red.razina > 0:
+		if sl.trenutni == nil {
+			sl.trenutni = &models.StavakPropisa{}
+		}
+		sl.redovi = append(sl.redovi, red)
+	case sl.trenutni != nil && len(sl.redovi) > 0 && sl.trenutni.Nastavak == "":
+		sl.trenutni.Nastavak = red.tekst
+	default:
+		sl.zatvori()
+		sl.trenutni = &models.StavakPropisa{Tekst: red.tekst}
+	}
+	return nil
+}
+
+// tablica stavlja sljedeću tablicu osnove kao zaseban stavak
+func (sl *slaganjeRedaka) tablica(n int) error {
+	if len(sl.tablice) == 0 {
+		return fmt.Errorf("U %d. retku stoji „%s”, a tablice u tekstu nema. Obrišite taj redak.", n, RedakTablice)
+	}
+	sl.zatvori()
+	sl.d.Stavci = append(sl.d.Stavci, models.StavakPropisa{Tablica: sl.tablice[0]})
+	sl.tablice = sl.tablice[1:]
+	return nil
 }
 
 // procitajRedak prepoznaje oznaku retka: stavak „(1)”, točku „1.”, „1)”,

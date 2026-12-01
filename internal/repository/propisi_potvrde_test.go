@@ -412,7 +412,8 @@ func TestOtisciIZastarjelaPotvrda(t *testing.T) {
 			zastarjele = append(zastarjele, c.Oznaka)
 		}
 	}
-	if s.Potvrdeno || len(zastarjele) != 2 || zastarjele[0] != "clanak-2" {
+	// članci čekaju redom kojim stoje u tekstu propisa
+	if s.Potvrdeno || len(zastarjele) != 2 || zastarjele[0] != "clanak-1" || zastarjele[1] != "clanak-2" {
 		t.Errorf("na serveru nakon promjene izmjene: potvrđeno %v, zastarjele %v", s.Potvrdeno, zastarjele)
 	}
 	slozni(t, ured, server)
