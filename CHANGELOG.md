@@ -4,6 +4,45 @@ Verzije prate [shemu iz administratorskih uputa](docs/INSTALACIJA.md#8-verzije):
 `0.y.x` od `0.1.0` (`v0.1.0-beta`), stabilno `z.y.x` od `1.0.0` (`v1.0.0`).
 Alfa traje dok se ne zaokruže funkcionalnosti koje program treba imati.
 
+## 0.0.74-alfa — 1. 12. 2026.
+
+Led uz očitanje letve, sezona leda u postavkama i potpun zbroj hladnih
+dana na svim računalima. Baza se mijenja: očitanja dobivaju dva polja za
+led; program ih doda sam pri pokretanju. **Ovo izdanje mora biti na svim
+računalima prije nego se počne upisivati led bez vodostaja.** Stariji
+program takvo očitanje pokazuje kao „—”. Ostala razmjena s 0.0.73-alfa ide
+kao i dosad.
+
+- **Led uz očitanje.** U obrascu očitanja letve je polje Led: nema leda,
+  sitni led i sige, obalni led, ledohod (uz postotak površine pod ledom) i
+  ledostaj. Očitanje smije imati samo led, kad se vodostaj ne može
+  očitati. Led se vidi na popisu očitanja i u povijesti letve, a na
+  Prognoze › Led uz svaku postaju stoji zadnje opažanje i kad je upisano.
+  Iz CSV-a letve „led” umjesto vodostaja upisuje se kao led bez vrste.
+- **Sezona leda.** U Postavkama prognoze je kartica Led: uključeno ili
+  isključeno, početak i kraj sezone (zadano 1. 12. do 31. 3.). Mijenja je
+  globalni administrator, a vrijedi na svim računalima. Temperature se
+  počinju čitati 30 dana prije početka sezone.
+- **Zbroj hladnih dana na svim računalima.** Računalo koje izdaje
+  prognozu prvim izdanjem nakon pokretanja i zatim jednom na dan šalje
+  sve izmjerene temperature od početka sezone, ne samo zadnjih 48 sati.
+  Računalo koje se uključilo usred hladnoće tako ima isti zbroj kao
+  izdavač. Najprije treba nadograditi kućni server, jer on izdaje
+  prognozu.
+- **Propisi.** Globalni administrator slaže pročišćeni tekst zakona:
+  za svaki članak koji izmjena dira vidi prethodni tekst, odredbu izmjene
+  i prijedlog s promjenama u boji, pa članak potvrdi ili ispravi. Kad su
+  potvrđeni svi članci izmjene, stranica propisa pokazuje pročišćeni
+  tekst. Čitatelj bira stanje ili dan, a „Pokaži promjene” prekriži
+  izbrisano i podcrta dodano.
+- **Pomoć.** Objašnjena je dubina nad dnom ispod presjeka korita, kako
+  arhiva sama ulaže završene dane, akti o obrani od leda, zaglavlje
+  ispostave te mađarska i srpska prognoza.
+- **Pomoćnik preko MCP-a.** Izvor navodi riječima korisnika, bez imena
+  alata, i ne dodaje ništa što izvor ne kaže.
+- **Iznutra.** Prijenos karte bez interneta odvojen je od dijela razmjene
+  koji postaje zasebna biblioteka. Na žici se ništa ne mijenja.
+
 ## 0.0.73-alfa — 30. 11. 2026.
 
 Prognoza leda, akti o obrani od leda i zaglavlje ispostave na aktima.
