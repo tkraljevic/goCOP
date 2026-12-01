@@ -587,7 +587,7 @@ func TestMCPAlatiPovijesti(t *testing.T) {
 	}
 	// baze prognoza nema: profil javlja grešku, a ne ruši poziv
 	if r, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "get_longitudinal_profile",
-		Arguments: map[string]any{"watercourse": "Ravna"}}); err != nil || !r.IsError {
+		Arguments: map[string]any{"water": "Ravna"}}); err != nil || !r.IsError {
 		t.Errorf("profil bez baze prognoza: %+v, %v", r, err)
 	}
 	cs.Close()
@@ -609,7 +609,7 @@ func TestMCPAlatiPovijesti(t *testing.T) {
 		t.Fatal(err)
 	}
 	for a, ulaz := range map[string]map[string]any{"get_history": {"station": "p-ravnica"},
-		"get_longitudinal_profile": {"watercourse": "Ravna"}} {
+		"get_longitudinal_profile": {"water": "Ravna"}} {
 		if r, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: a, Arguments: ulaz}); err == nil && !r.IsError {
 			t.Errorf("preglednik bez Očitanja pozvao %s: %+v", a, r)
 		}

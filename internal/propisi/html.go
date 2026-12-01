@@ -35,24 +35,28 @@ type Procitano struct {
 }
 
 // ProcitajHTML čita stranicu akta s narodne-novine.nn.hr: metapodatke iz
-// zaglavlja i desnog stupca te odlomke iz stupca s tekstom akta, redom kako
-// stoje, i kad su umotani u druge okvire. Stranica bez tog stupca daje
+// zaglavlja i desnog stupca te odlomke iz stupaca s tekstom akta, redom kako
+// stoje, i kad su umotani u druge okvire. Narodne novine priloge nekih akata
+// stavljaju u drugi i treći stupac (popis građevina po branjenim područjima,
+// popis općina po sektoru), pa se čitaju svi. Stranica bez takvog stupca daje
 // ErrNemaTijelaAkta.
 func ProcitajHTML(r io.Reader) (*Procitano, error) {
 	doc, err := html.Parse(r)
 	if err != nil {
 		return nil, err
 	}
-	tijelo := nadjiCvor(doc, func(n *html.Node) bool {
+	stupci := sviCvorovi(doc, func(n *html.Node) bool {
 		return n.DataAtom == atom.Div && imaKlasu(n, "article-column")
 	})
-	if tijelo == nil {
+	if len(stupci) == 0 {
 		return nil, ErrNemaTijelaAkta
 	}
 	p := &Procitano{}
 	procitajMeta(doc, p)
 	var s sakupljac
-	s.hodaj(tijelo)
+	for _, stupac := range stupci {
+		s.hodaj(stupac)
+	}
 	p.Odlomci = s.odlomci
 	return p, nil
 }
@@ -200,6 +204,19 @@ func nadjiCvor(n *html.Node, uvjet func(*html.Node) bool) *html.Node {
 		}
 	}
 	return nil
+}
+
+// sviCvorovi vraća sve elemente koji ispunjavaju uvjet, redom kako stoje u
+// dokumentu; u pronađeni element ne ulazi, pa ugniježđeni nisu dvaput.
+func sviCvorovi(n *html.Node, uvjet func(*html.Node) bool) []*html.Node {
+	if n.Type == html.ElementNode && uvjet(n) {
+		return []*html.Node{n}
+	}
+	var nadjeni []*html.Node
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		nadjeni = append(nadjeni, sviCvorovi(c, uvjet)...)
+	}
+	return nadjeni
 }
 
 // hodajSve zove f za svaki element dokumenta.

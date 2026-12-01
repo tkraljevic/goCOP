@@ -343,6 +343,8 @@ func TestGetForecastsSummary(t *testing.T) {
 	val := valIzdanja()
 	bez := val
 	bez.SadaCm, bez.Upitno, bez.Rezerva = new(120.0), nil, ""
+	// ista napomena izdanja stoji uz obje letve, a u pregledu ide jednom
+	bez.Napomene = append([]Napomena{{Sto: "Budimpešta: izdanje kasni."}}, val.Napomene...)
 	lp := &laznaPrognoza{svih: []LetvaUIzdanju{{"p-ravnica", val}, {"p-brdo", bez}, {"q-daleko", bez}, {"x-nepoznata", bez}}}
 	s := o.servisPrognoze(t, lp)
 	k := izmisljeni("aanic", vodocuvar())
@@ -351,6 +353,10 @@ func TestGetForecastsSummary(t *testing.T) {
 	if !lp.sat.IsZero() || out.Total != 3 || len(out.Stations) != 3 || !out.Issue.IssuedAt.Equal(izdanoProbe) ||
 		out.Issue.IssuedBy != "cvor-p" || len(out.WithoutForecast) != 1 || out.WithoutForecast[0].Code != "p-tiho" {
 		t.Fatalf("sve: %+v", out)
+	}
+	if len(out.Notes) != 2 || out.Notes[0].What != "Gornja: nema mjerenja." || !out.Notes[0].Warning ||
+		out.Notes[1].What != "Budimpešta: izdanje kasni." {
+		t.Errorf("napomene: %+v", out.Notes)
 	}
 	r := out.Stations[0]
 	if r.Station.Code != "p-ravnica" || *r.NowLevelCm != 250 || len(r.Screen) != 4 || *r.Screen[0].LevelCm != 274 ||
@@ -377,6 +383,9 @@ func TestGetForecastsSummary(t *testing.T) {
 		}
 		if tiho := len(out.WithoutForecast) == 1; tiho != (ulaz == `{"area":91}`) {
 			t.Errorf("%s: bez prognoze %+v", ulaz, out.WithoutForecast)
+		}
+		if n := map[string]int{`{"area":91}`: 1, `{"area":92}`: 2, `{"water":"ravna"}`: 2}[ulaz]; len(out.Notes) != n {
+			t.Errorf("%s: napomene %+v", ulaz, out.Notes)
 		}
 	}
 

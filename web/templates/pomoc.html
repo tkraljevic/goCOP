@@ -82,7 +82,7 @@
     <h3>Svaki dan</h3>
     <a class="pomoc-tema" href="#dashboard">{{icon "house"}}<span>Naslovna</span><small>9 podnaslova</small>{{icon "chevron-right"}}</a>
     <a class="pomoc-tema" href="#readings">{{icon "ruler"}}<span>Očitanja</span><small>11 podnaslova</small>{{icon "chevron-right"}}</a>
-    <a class="pomoc-tema" href="#prognoze">{{icon "chart-column"}}<span>Prognoze</span><small>10 podnaslova</small>{{icon "chevron-right"}}</a>
+    <a class="pomoc-tema" href="#prognoze">{{icon "chart-column"}}<span>Prognoze</span><small>11 podnaslova</small>{{icon "chevron-right"}}</a>
     <a class="pomoc-tema" href="#karta">{{icon "map"}}<span>Karta</span>{{icon "chevron-right"}}</a>
     <a class="pomoc-tema" href="#obilazak">{{icon "ruler"}}<span>Obilazak letava</span>{{icon "chevron-right"}}</a>
   </div>
@@ -470,7 +470,10 @@
 
     <h3 id="dashboard-bez-uloge">Račun bez uloge</h3>
     <p>Račun koji još nema dužnost vidi stariju Naslovnu, uz obavijest „Vaš račun čeka da mu
-      administrator dodijeli ulogu. Dotad možete samo gledati.” Istu Naslovnu, bez te obavijesti,
+      administrator dodijeli ulogu. Dotad možete samo gledati.” Prvu dužnost takvom računu
+      dodjeljuje globalni administrator u modulu <em>Djelatnici</em>, kao i računu kojem su sve
+      dužnosti istekle ili opozvane. Uprava sektora i područja zadužuje samo račune koji već imaju
+      važeću dužnost. Istu Naslovnu, bez te obavijesti,
       vidi i račun čija dužnost još nema svoju Naslovnu, ili joj fali upisano područje ili sektor.
       Na njoj su prijavljeni
       djelatnik s gumbima <em>Profil</em> i <em>Djelatnici</em>, gumbi modula, vrijeme i vode,
@@ -1000,6 +1003,11 @@
       <li><strong>Očitao</strong> — tko je letvu očitao. Prazno znači vi. Ime upišite kad upisujete
         tuđe očitanje, npr. vodočuvara koji vam ga je javio telefonom.</li>
     </ul>
+    <p><strong>Led.</strong> Uz očitanje letve u polju <em>Led</em> izaberite što vidite na rijeci:
+      nema leda, frazil i sante, obalni led, ledohod ili ledostaj. Uz ledohod upišite i koliki dio
+      površine prekriva ploveći led. Kad je letva pod ledom ili joj se ne može prići, upišite samo
+      led, bez vodostaja. Polje je samo uz letvu, ne uz ustavu ili crpnu stanicu. Zadnji upisani led
+      vidi se na <a href="#prognoze-led">Prognoze › Led</a>.</p>
     <p>Kad letva nije u vašem sektoru, umjesto polja Očitao stoji <strong>Tko je očitao i kako ste
       dobili vrijednost</strong>, i bez njega se očitanje ne sprema, npr. „vodočuvar Ivan, telefonom”.
       Tako se upisuje pojedino očitanje, npr. kad telemetrija ne radi pa vrijednost dobijete
@@ -1176,6 +1184,9 @@
       ovom računalu ili iz lokalne mreže; izvana se gumb ne vidi.</p>
     <p>Očitanja s javnih stranica preuzima jedno računalo u mreži, ono kojem je to zadano; ostala
       računala ta očitanja dobiju od njega.</p>
+    <p>Kad administrator poslužitelja uvozi tablicu jutarnjih vodostaja centra (letve u stupcima,
+      dani u redcima), ćelija u kojoj piše „led” upisuje se kao led bez vrste, a ne kao prazno
+      očitanje. Vrstu leda poslije možete ispraviti u očitanju.</p>
   </div>
   </div>
   {{template "pomocPoglavljeNav" (list "Letve" "#stations" "Arhiva vodostaja" "#arhiva")}}
@@ -1378,7 +1389,7 @@
   <h2>{{icon "chart-column"}} Prognoze</h2>
   <div class="pomoc-poglavlje">
   <details class="pomoc-podnaslovi" data-pomoc-podnaslovi open>
-    <summary><small>U ovom poglavlju</small><span>10 podnaslova</span>{{icon "chevron-down"}}</summary>
+    <summary><small>U ovom poglavlju</small><span>11 podnaslova</span>{{icon "chevron-down"}}</summary>
     <nav aria-label="U ovom poglavlju: Prognoze">
       <a href="#prognoze-citanje">Kako čitati prognozu</a>
       <a href="#prognoze-madjarska">Mađarska prognoza</a>
@@ -1390,6 +1401,7 @@
       <a href="#prognoze-ogranicenja">Ograničenja i provjera</a>
       <a href="#prognoze-cvorovi">Koji čvor izdaje prognozu</a>
       <a href="#prognoze-model">Model za novu letvu</a>
+      <a href="#prognoze-led">Led</a>
     </nav>
   </details>
   <div class="reg-card pomoc-tekst">
@@ -1413,8 +1425,9 @@
       protok kad ga letva ima. Oznaka poput „↑ pripremno od sub 28. 11.” kaže od kojeg termina
       prognoza doseže višu fazu obrane nego što je sada.</p>
     {{template "pomocSlika" (list "prognoze-kartica" "Kartica letve Aljmaš: 431 cm, oznaka pripremno od subote 28. 11., pragovi P 450, R 550 i I 650 cm, te prognoza za +6 h, +12 h i šest dana u 7 h, svaka s rasponom i oznakom ds ili d." "736")}}
-    <p>Ispod broja je <strong>raspon</strong>: voda u 70 % slučajeva ostane unutar njega, a u
-      30 % izađe, podjednako iznad i ispod. Za odluku gledajte gornju granicu, ne samo sredinu.
+    <p>Ispod broja je <strong>raspon</strong>, ono ± uz vrijednost: voda u 70 % slučajeva ostane
+      unutar njega, a u 30 % izađe, po 15 % iznad i ispod. Toliko je vjerojatno da se prognoza
+      ostvari unutar raspona. Za odluku gledajte gornju granicu, ne samo sredinu.
       Veliki val na Dravi prognoza od trećeg dana podcjenjuje, jer dotok iz Slovenije ne znamo
       unaprijed; ondje pratite gornju granicu i isprekidani obrub. Dan obojen bojom faze obrane znači da sama prognoza doseže taj prag. Dan s isprekidanim
       obrubom znači da prag doseže tek gornja granica raspona. Boje se pale samo na danima, ne na
@@ -1472,7 +1485,7 @@
 
     <h3 id="prognoze-srpska">Srpska prognoza</h3>
     <p>Srpsku prognozu izdaje Republički hidrometeorološki zavod Srbije na stranici hidmet.gov.rs,
-      jednom na dan, za dva do četiri dana unaprijed. Na našem dijelu Dunava daje je za Bezdan,
+      jednom na dan, za četiri dana unaprijed. Na našem dijelu Dunava daje je za Bezdan,
       Apatin, Bogojevo i Bačku Palanku, s druge strane rijeke. Daje samo jedan broj, bez raspona.
       Program je pokazuje sitno ispod naše vrijednosti, s oznakom RS. Kao i mađarska, u naš račun
       ne ulazi.</p>
@@ -1751,6 +1764,26 @@
       kao prije njega. Takav model čuva i jednu prethodnu inačicu: <strong>Vrati prethodni
       model</strong> vraća je odmah, uz razlog, a sadašnja tada postaje prethodna. Dok traje satni krug prognoze, model
       se ne može primijeniti, vratiti ni ukloniti; pokušajte za minutu.</p>
+
+    <h3 id="prognoze-led">Led</h3>
+    <p>Kartica <em>Led</em> na vrhu Prognoza procjenjuje led na Dunavu i Dravi iz <strong>zbroja
+      hladnih dana</strong> (FDD). To je zbroj srednjih dnevnih temperatura zraka ispod 0 °C, bez
+      predznaka: tri dana po −5 °C daju 15. Što je zbroj veći, rijeka se dulje hladila i led je
+      vjerojatniji. Temperature su s Open-Meteo.</p>
+    <p>Gore birate postaju. Za nju stoje stanje, izvješće, grafikon zbroja kroz sezonu s prognozom
+      za 8 dana i tablica dana prognoze. Mohács i Baja imaju samo zbroj, jer led odande stiže
+      nizvodno. Motrenje leda počinje pri zbroju 20, a iznad 100 ledostaj je vjerojatan. Obrana od
+      leda ne proglašava se po zbroju, nego po onome što se opazi na rijeci (vidi
+      <a href="#akti">Rješenja i obavijesti</a>).</p>
+    <p>Ispod izvješća stoji zadnji led upisan uz očitanje letve u ovoj sezoni, s vremenom i imenom
+      onoga tko je letvu očitao. Kad ga nema, piše „U ovoj sezoni led na letvi nije upisan.”</p>
+    <p><strong>Sezona.</strong> Sezonu prognoze leda mijenja globalni administrator u Postavkama
+      prognoze, na kartici <em>Led</em>: prognozu može isključiti ili promijeniti početak i kraj
+      sezone (zadano od 1. 12. do 31. 3.). Spremljena sezona vrijedi na svim računalima mreže.</p>
+    <p>Zbroj hladnih dana čita temperature od 30 dana prije početka sezone, pa je potpun i kad je
+      hladnoća počela ranije. Uz početak 1. 12. čita se od 1. 11.</p>
+    <p>Temperature za led stižu uz izdanje prognoze. Jednom na dan izdanje nosi cijelu sezonu, pa
+      računalo koje je tek uključeno ima isti zbroj kao izdavač najkasnije za dan.</p>
   </div>
   </div>
   {{template "pomocPoglavljeNav" (list "Arhiva vodostaja" "#arhiva" "Dokumenti" "#journals")}}

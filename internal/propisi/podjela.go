@@ -129,6 +129,7 @@ type podjela struct {
 	cekaNaslov []Odlomak // naslov iznad članka koji čeka članak
 	// oznake tekuće glave, odjeljka i dijela Plana
 	glava, odjeljak, dio string
+	prilog               bool // otvoren je prvi prilog; sve iza njega su prilozi
 	zauzeto              map[string]bool
 	brojac               map[string]int
 }
@@ -141,8 +142,22 @@ func jeZaglavlje(_ *podjela, o Odlomak) bool {
 	return false
 }
 
-func jeZavrsetak(_ *podjela, o Odlomak) bool {
-	return o.Klasa == klasaKlasa || o.Klasa == klasaTijeloPotpisa || o.Klasa == klasaPotpis
+// jeZavrsetak: klasa, urbroj, mjesto i datum te potpis su završetak akta.
+// Centrirani redak (klasa tijela potpisa) je završetak samo iza njih, jer
+// usred članka stoji i centrirani naslov („»OVLASTI”). U prilogu ništa od
+// toga nije završetak akta, nego dio obrasca („KLASA:”, potpis, M.P.).
+func jeZavrsetak(p *podjela, o Odlomak) bool {
+	if p.prilog {
+		return false
+	}
+	switch o.Klasa {
+	case klasaKlasa, klasaPotpis:
+		return true
+	case klasaTijeloPotpisa:
+		d := p.tekuci()
+		return d != nil && d.Vrsta == models.DioZavrsetak
+	}
+	return false
 }
 
 func jeUvod(p *podjela, o Odlomak) bool {
@@ -250,7 +265,7 @@ func (p *podjela) naslov(o Odlomak) {
 		p.dio, p.glava, p.odjeljak = p.tekuci().Oznaka, "", ""
 	case models.DioPrilog:
 		p.novi(models.DioPropisa{Vrsta: vrsta, Broj: broj}, "")
-		p.dio, p.glava, p.odjeljak = "", "", ""
+		p.dio, p.glava, p.odjeljak, p.prilog = "", "", "", true
 	}
 }
 
