@@ -204,8 +204,8 @@ func TestGetLongitudinalProfile(t *testing.T) {
 	s := o.servisPovijesti(t, lp)
 	k := izmisljeni("aanic", vodocuvar())
 
-	out := pozovi[OdgovorProfila](t, s, k, "get_longitudinal_profile", `{"watercourse":" ravna "}`)
-	if lp.voda != "ravna" || !lp.sat.IsZero() || out.Watercourse != "Ravna" || out.Page != "/prognoze" ||
+	out := pozovi[OdgovorProfila](t, s, k, "get_longitudinal_profile", `{"water":" ravna "}`)
+	if lp.voda != "ravna" || !lp.sat.IsZero() || out.Water != "Ravna" || out.Page != "/prognoze" ||
 		!out.Issue.IssuedAt.Equal(izdanoProbe) || out.Term.Code != "sada" || len(out.Terms) != 3 ||
 		out.Morning != "jutro 10. 3. u 7 h" || out.ZeroLine != "medijan vode zadnjih 30 dana" || out.Drop == "" ||
 		len(out.Omitted) != 1 || len(out.Stations) != 3 {
@@ -224,7 +224,7 @@ func TestGetLongitudinalProfile(t *testing.T) {
 		t.Errorf("akumulacija: %+v", a)
 	}
 
-	out = pozovi[OdgovorProfila](t, s, k, "get_longitudinal_profile", `{"watercourse":"Ravna","term":"12h","issued_at":"2026-03-09T07:00"}`)
+	out = pozovi[OdgovorProfila](t, s, k, "get_longitudinal_profile", `{"water":"Ravna","term":"12h","issued_at":"2026-03-09T07:00"}`)
 	if !lp.sat.Equal(time.Date(2026, 3, 9, 6, 0, 0, 0, time.UTC)) || out.Term.Code != "12h" ||
 		!out.Term.At.Equal(izdanoProbe.Add(12*time.Hour)) {
 		t.Errorf("termin +12 h: %+v, sat %v", out.Term, lp.sat)
@@ -236,12 +236,12 @@ func TestGetLongitudinalProfile(t *testing.T) {
 		t.Errorf("letva bez prognoze za +12 h: %+v", d)
 	}
 
-	for _, ulaz := range []string{`{"watercourse":1}`, `{"watercourse":"  "}`, `{"watercourse":"Ravna","issued_at":"jučer"}`,
-		`{"watercourse":"Ravna","term":"6"}`} {
+	for _, ulaz := range []string{`{"water":1}`, `{"water":"  "}`, `{"water":"Ravna","issued_at":"jučer"}`,
+		`{"water":"Ravna","term":"6"}`} {
 		greskaAlata(t, s, k, "get_longitudinal_profile", ulaz, nil)
 	}
 	lp.gProfa = ErrNemaProfila
-	greskaAlata(t, s, k, "get_longitudinal_profile", `{"watercourse":"Ravna"}`, ErrNemaProfila)
+	greskaAlata(t, s, k, "get_longitudinal_profile", `{"water":"Ravna"}`, ErrNemaProfila)
 }
 
 // Povijest i profil su u modulu Očitanja: korisnik koji ga ne vidi ne vidi
@@ -259,7 +259,7 @@ func TestPovijestSamoSOcitanjima(t *testing.T) {
 		t.Errorf("bez Očitanja vidi %v, %v", alati, err)
 	}
 	greskaAlata(t, s, k, "get_history", `{"station":"p-ravnica"}`, ErrAlatNedostupan)
-	greskaAlata(t, s, k, "get_longitudinal_profile", `{"watercourse":"Ravna"}`, ErrAlatNedostupan)
+	greskaAlata(t, s, k, "get_longitudinal_profile", `{"water":"Ravna"}`, ErrAlatNedostupan)
 	if lp.letva != "" || lp.voda != "" {
 		t.Errorf("izvor pitan bez prava: %q %q", lp.letva, lp.voda)
 	}
