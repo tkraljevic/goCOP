@@ -235,3 +235,22 @@ func odlomakSTablicom(t *testing.T) *html.Node {
 type citacSGreskom struct{ err error }
 
 func (c citacSGreskom) Read([]byte) (int, error) { return 0, c.err }
+
+// Odluke (1. 12. 2026.): Narodne novine priloge nekih akata stavljaju u
+// drugi i treći stupac stranice (article-column centralcolumn). Čitaju se svi
+// stupci redom, a stupac umotan u stupac samo jednom.
+func TestPriloziUDrugomStupcu(t *testing.T) {
+	p, err := ProcitajHTML(strings.NewReader(`<div class="article-column leftcolumn"><p class="clanak">I.</p><p class="t-9-8">Popis je u Prilogu 1.</p></div>` +
+		`<div class="article-column centralcolumn"><p class="prilog">PRILOG 1.</p>` +
+		`<table class="t-9-8-bez-uvl"><tr><td>Kanal A</td><td>glavni odvodni kanal</td></tr></table></div>` +
+		`<div class="article-column leftcolumn"><div class="article-column"><p class="prilog">PRILOG 2.</p></div></div>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := tekstovi(p.Odlomci); !reflect.DeepEqual(got, []string{"I.", "Popis je u Prilogu 1.", "PRILOG 1.", "", "PRILOG 2."}) {
+		t.Fatalf("odlomci %q", got)
+	}
+	if tab := p.Odlomci[3].Tablica; tab == nil || tab.Retci[0][0].Tekst != "Kanal A" {
+		t.Errorf("tablica priloga %+v", p.Odlomci[3])
+	}
+}
