@@ -34,14 +34,35 @@ func TestSkokDonjegBrodaSeOdbacuje(t *testing.T) {
 }
 
 // Skok koji iduće očitanje potvrdi prihvaća se, s idućim (ispuštanje
-// elektrane, pravi val); i skok koji ide dalje ili stane između. Zadnje
-// koje opet odskoči čeka svoje iduće.
+// elektrane, pravi val); i skok koji ide dalje pa stane, ili stane između.
+// Zadnje koje opet odskoči čeka svoje iduće.
 func TestSkokKojiIducePotvrdiSePrihvaca(t *testing.T) {
-	for _, niz := range [][]float64{{100, 100, 300, 305}, {100, 100, 300, 500}, {100, 100, 300, 210}} {
+	for _, niz := range [][]float64{{100, 100, 300, 305}, {100, 100, 300, 500, 505}, {100, 100, 300, 210}} {
 		got := Procijeni(tockeOd(10, niz...), 100)
 		if !slices.Equal(got[:3], []Odluka{Prihvaceno, Prihvaceno, Prihvaceno}) || got[3] == Odbaceno {
 			t.Errorf("%v: %v", niz, got)
 		}
+	}
+}
+
+// Kvar koji raste u stepenicama: svaka stepenica od praga ode još dalje, pa
+// se mjerilo vrati na staru razinu. Odbacuju se sve stepenice; dok se niz ne
+// vrati ni ne stane, čeka. Vrijednosti su izmišljene.
+func TestStepeniceKvaraSeOdbacuju(t *testing.T) {
+	tocke := tockeOd(4, 60, 80, 200, 600, 1000)
+	tocke = append(tocke, Tocka{Kad: sat(11), Cm: 58}, Tocka{Kad: sat(12), Cm: 58})
+	got := Procijeni(tocke, 50)
+	want := []Odluka{Prihvaceno, Prihvaceno, Odbaceno, Odbaceno, Odbaceno, Prihvaceno, Prihvaceno}
+	if !slices.Equal(got, want) {
+		t.Errorf("odluke %v, želim %v", got, want)
+	}
+	if got := Procijeni(tockeOd(4, 60, 80, 200, 600, 1000), 50); !slices.Equal(got[2:], []Odluka{Ceka, Ceka, Ceka}) {
+		t.Errorf("bez povratka: %v", got)
+	}
+	// niz koji ni nakon NajduljeCekanje nije stao ni se vratio i dalje čeka
+	dugo := append(tockeOd(4, 60, 200, 600), Tocka{Kad: sat(13), Cm: 1400})
+	if got := Procijeni(dugo, 50); got[1] != Ceka {
+		t.Errorf("predugo: %v", got)
 	}
 }
 
