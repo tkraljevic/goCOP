@@ -4,6 +4,19 @@
 
 {{/* propisDio je jedan dio (service.DioNaStranici): naslov, oznake izmjena i stavci */}}
 {{define "propisDio"}}
+{{if and .BrisanU (not .Promjene)}}
+<section class="propis-dio propis-{{.Vrsta}} propis-brisan-u-stanju" id="{{.Oznaka}}">
+  <h3 class="propis-naslov">{{.Naziv}} ({{.BrisanU}}){{with .Poveznica}} <a class="propis-stalna" href="{{.}}" aria-label="{{$.OpisPoveznice}}">{{icon "link"}}</a>{{end}}</h3>
+</section>
+{{else if .Promjene}}
+<section class="propis-dio propis-{{.Vrsta}} propis-s-promjenama" id="{{.Oznaka}}">
+  {{with .Promjene.Naslov}}{{if eq $.Vrsta "clanak"}}<p class="propis-naslov-iznad">{{template "propisKomadi" .Komadi}}</p>{{end}}{{end}}
+  <h3 class="propis-naslov">{{.Naziv}}{{with .Poveznica}} <a class="propis-stalna" href="{{.}}" aria-label="{{$.OpisPoveznice}}">{{icon "link"}}</a>{{end}}</h3>
+  {{range .Oznake}}{{template "propisOznake" .}}{{end}}
+  {{with .Promjene}}{{if .Brisan}}<p class="propis-promjene-brisan boja-izmjene-{{.Boja}}"><span class="propis-promjena-nn">{{.Brisan}}</span></p>{{end}}
+  {{range .Retci}}<p class="propis-promjene-redak razina-{{.Razina}}">{{template "propisKomadi" .Komadi}}</p>{{end}}{{end}}
+</section>
+{{else}}
 <section class="propis-dio propis-{{.Vrsta}}{{if .Neprepoznato}} propis-neprepoznato{{end}}{{if .Brisan}} propis-brisan{{end}}{{if .BrisanNaslov}} propis-brisan-naslov{{end}}" id="{{.Oznaka}}">
   {{if .Cjelina}}
   <h2 class="propis-naslov-cjeline">{{.Naziv}}{{if and .Broj .Naslov}} <span>{{.Naslov}}</span>{{end}}{{with .Poveznica}} <a class="propis-stalna" href="{{.}}" aria-label="{{$.OpisPoveznice}}">{{icon "link"}}</a>{{end}}</h2>
@@ -14,6 +27,7 @@
   {{range .Oznake}}{{template "propisOznake" .}}{{end}}
   {{range .Stavci}}{{template "propisStavak" .}}{{end}}
 </section>
+{{end}}
 {{end}}
 
 {{/* propisStavak je stavak s oznakom „(1)” ili bez nje, s nabrajanjem, tablicom i rečenicom iza
@@ -55,3 +69,20 @@
   </div>
 </details>
 {{end}}
+
+{{/* propisPromjene je dio s promjenama prema prethodnom stanju (service.PromjeneDijela; crtež 15g,
+     2b, 6b i 7): izbrisano prekriženo, dodano crtkano podcrtano, oboje u boji izmjene, a iza
+     promjene oznaka izmjene u istoj boji. Točke su uvučene po razini. */}}
+{{define "propisPromjene"}}
+{{if .Brisan}}<p class="propis-promjene-brisan boja-izmjene-{{.Boja}}"><span class="propis-promjena-nn">{{.Brisan}}</span></p>{{end}}
+{{with .Naslov}}<p class="propis-naslov-iznad">{{template "propisKomadi" .Komadi}}</p>{{end}}
+{{range .Retci}}<p class="propis-promjene-redak razina-{{.Razina}}">{{template "propisKomadi" .Komadi}}</p>{{end}}
+{{end}}
+
+{{define "propisKomadi"}}{{range $k := .}}{{if eq $k.Vrsta "izbrisan"}}<del class="boja-izmjene-{{$k.Boja}}">{{$k.Tekst}}</del>{{else if eq $k.Vrsta "dodan"}}<ins class="boja-izmjene-{{$k.Boja}}">{{$k.Tekst}}</ins>{{else}}{{$k.Tekst}}{{end}}{{with $k.Oznaka}} <span class="propis-promjena-nn boja-izmjene-{{$k.Boja}}">{{.}}</span> {{end}}{{end}}{{end}}
+
+{{/* propisLegenda su boje izmjena (service.BojaIzmjene) */}}
+{{define "propisLegenda"}}{{if .}}<p class="propis-legenda">Svaka izmjena ima svoju boju: {{range .}}<span class="propis-promjena-nn boja-izmjene-{{.Boja}}">{{.NN.Kratko}}</span> {{end}}<span>Izbrisano je prekriženo, a dodano podcrtano isprekidanom crtom.</span></p>{{end}}{{end}}
+
+{{/* propisStavci su samo stavci dijela, bez naslova (prethodno stanje uz prijedlog) */}}
+{{define "propisStavci"}}{{if and .Naslov (eq .Vrsta "clanak")}}<p class="propis-naslov-iznad">{{.Naslov}}</p>{{end}}{{range .Stavci}}{{template "propisStavak" .}}{{end}}{{end}}

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"gocop/internal/models"
 )
@@ -358,5 +359,50 @@ func TestNeprimijenjenaUputaZaCijeliTekst(t *testing.T) {
 	s = SloziStanje(p, []models.IzmjenaPropisa{iz}, nil, 1)
 	if got := oznakeCekanja(s.Cekaju); got != "glava-i clanak-1 clanak-2 glava-ii clanak-3 clanak-4 clanak-5" {
 		t.Errorf("bez starih riječi čekaju %s", got)
+	}
+}
+
+// Stanje izmjene broji potvrđene članke i pamti zadnju potvrdu; članci su
+// redom teksta, s prethodnim tekstom i potvrdom
+func TestStanjeIzmjeneBrojiPotvrde(t *testing.T) {
+	p := propisZaStanje(t)
+	a, b := dvijeIzmjene(t, p)
+	izmjene := []models.IzmjenaPropisa{a, b}
+	s := SloziStanje(p, izmjene, nil, 2)
+	if len(s.Izmjene) != 2 || s.Izmjene[0].Potvrdjeno() != 0 || s.Izmjene[0].Zadnja() != nil || len(s.Izmjene[0].Clanci) != 2 {
+		t.Fatalf("bez potvrda: %+v", s.Izmjene)
+	}
+	if c := s.Izmjene[0].Clanci[0]; c.Prije == nil || c.Oznaka != "clanak-3" || c.Potvrda != nil {
+		t.Errorf("prvi članak izmjene A: %+v", c)
+	}
+	potvrde := prihvati(s.Cekaju[:2], p.ID)
+	potvrde[0].Potvrdjeno = time.Date(2026, 11, 30, 9, 0, 0, 0, time.UTC)
+	potvrde[1].Potvrdjeno = time.Date(2026, 11, 30, 10, 0, 0, 0, time.UTC)
+	s = SloziStanje(p, izmjene, potvrde, 2)
+	si := s.Izmjene[0]
+	if si.Potvrdjeno() != 2 || si.Zadnja() == nil || si.Zadnja().Oznaka != "clanak-4" || si.Clanci[1].Potvrda == nil {
+		t.Fatalf("potvrđena A: %d %+v", si.Potvrdjeno(), si.Zadnja())
+	}
+	// novi članak izmjene B nema prethodnog teksta i dolazi iza članka 3.
+	sb := s.Izmjene[1]
+	if oznake := oznakeClanaka(sb.Clanci); oznake != "clanak-1 clanak-3a" || sb.Clanci[1].Prije != nil {
+		t.Errorf("članci izmjene B: %s", oznake)
+	}
+}
+
+func oznakeClanaka(cc []ClanakIzmjene) string {
+	var out []string
+	for _, c := range cc {
+		out = append(out, c.Oznaka)
+	}
+	return strings.Join(out, " ")
+}
+
+// Podstavak u usporedbi nosi crticu, da se vidi kao podstavak
+func TestUsporedbaPodstavkaSCrticom(t *testing.T) {
+	d := models.DioPropisa{Oznaka: "clanak-1", Stavci: []models.StavakPropisa{{Oznaka: "(1)", Tekst: "Nasip čuvaju:", Tocke: []models.TockaPropisa{
+		{Vrsta: models.TockaPodstavak, Tekst: "vodočuvar"}, {Vrsta: models.TockaSlovo, Oznaka: "a)", Tekst: "ophodar"}}}}}
+	if got := tekstZaUsporedbu(d); got != "(1) Nasip čuvaju:\n– vodočuvar\na) ophodar" {
+		t.Errorf("tekst za usporedbu: %q", got)
 	}
 }

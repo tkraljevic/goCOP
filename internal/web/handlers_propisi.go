@@ -23,14 +23,14 @@ const (
 // PropisiHandler daje popis propisa, pretragu, naslovnicu propisa, stalnu
 // adresu dijela i stranicu izmjene
 type PropisiHandler struct {
-	svc                       func() *service.PropisiService
-	tPopis, tPropis, tIzmjena *template.Template
+	svc                                func() *service.PropisiService
+	tPopis, tPropis, tIzmjena, tStanja *template.Template
 }
 
 // NewPropisiHandler sastavlja rukovatelja; servis se čita pri svakom
 // zahtjevu, jer se spaja nakon ruta
-func NewPropisiHandler(svc func() *service.PropisiService, popis, propis, izmjena *template.Template) *PropisiHandler {
-	return &PropisiHandler{svc: svc, tPopis: popis, tPropis: propis, tIzmjena: izmjena}
+func NewPropisiHandler(svc func() *service.PropisiService, popis, propis, izmjena, stanja *template.Template) *PropisiHandler {
+	return &PropisiHandler{svc: svc, tPopis: popis, tPropis: propis, tIzmjena: izmjena, tStanja: stanja}
 }
 
 // PropisiPageData su stranice propisa: popis s pretragom, naslovnica ili
@@ -46,6 +46,11 @@ type PropisiPageData struct {
 	Stranica *service.StranicaPropisa
 	Dio      *service.StranicaDijela
 	Izmjena  *service.StranicaIzmjene
+	Stanja   *service.StranicaStanja
+
+	// slaganje pročišćenog teksta (globalni administrator, handlers_propisi_slaganje.go)
+	Slaganje    *service.StranicaSlaganja
+	Uredjivanje *service.UredjivanjeClanka
 
 	// učitavanje (globalni administrator, handlers_propisi_ucitaj.go)
 	Obrazac        *ObrazacPropisa
@@ -132,7 +137,7 @@ func (h *PropisiHandler) Propis(w http.ResponseWriter, r *http.Request) {
 	if svc == nil {
 		return
 	}
-	st, err := svc.Propis(r.Context(), r.PathValue("propis"))
+	st, err := svc.PropisUStanju(r.Context(), r.PathValue("propis"), izborStanja(r))
 	if err != nil {
 		h.greska(w, r, svc, err, "")
 		return
@@ -142,13 +147,46 @@ func (h *PropisiHandler) Propis(w http.ResponseWriter, r *http.Request) {
 	iscrtajPropise(w, h.tPropis, "propis.html", http.StatusOK, d)
 }
 
+// izborStanja čita izbor stanja iz adrese: ?stanje=, ?dan= i ?promjene=,
+// a iz obrasca na stranici kvačicu „Pokaži promjene” (pokazi=1) s izborom
+// od kojeg stanja (od=sve|zadnja)
+func izborStanja(r *http.Request) service.IzborStanja {
+	q := r.URL.Query()
+	iz := service.IzborStanja{Stanje: q.Get("stanje"), Dan: strings.TrimSpace(q.Get("dan")), Promjene: q.Get("promjene")}
+	if q.Get("pokazi") == "1" {
+		iz.Promjene = service.PromjeneSve
+		if q.Get("od") == service.PromjeneZadnja {
+			iz.Promjene = service.PromjeneZadnja
+		}
+	} else if q.Has("pokazi") || q.Has("od") {
+		iz.Promjene = ""
+	}
+	return iz
+}
+
+// Stanja je stranica „Stanja i izmjene” propisa
+func (h *PropisiHandler) Stanja(w http.ResponseWriter, r *http.Request) {
+	svc := h.servis(w)
+	if svc == nil {
+		return
+	}
+	st, err := svc.Stanja(r.Context(), r.PathValue("propis"), strings.TrimSpace(r.URL.Query().Get("dan")))
+	if err != nil {
+		h.greska(w, r, svc, err, "")
+		return
+	}
+	d := h.podaci(r)
+	d.Stanja = st
+	iscrtajPropise(w, h.tStanja, "propisi_stanja.html", http.StatusOK, d)
+}
+
 // Dio je stalna adresa dijela propisa
 func (h *PropisiHandler) Dio(w http.ResponseWriter, r *http.Request) {
 	svc := h.servis(w)
 	if svc == nil {
 		return
 	}
-	sd, err := svc.Dio(r.Context(), r.PathValue("propis"), r.PathValue("dio"))
+	sd, err := svc.DioUStanju(r.Context(), r.PathValue("propis"), r.PathValue("dio"), izborStanja(r))
 	if err != nil {
 		h.greska(w, r, svc, err, "dijela „"+r.PathValue("dio")+"”")
 		return
