@@ -9,7 +9,7 @@ import (
 
 // InacicaCitaca je inačica pravila podjele. Sprema se uz propis
 // (Propis.Citac), da se zna kojim je čitačem tekst podijeljen.
-const InacicaCitaca = 1
+const InacicaCitaca = 2
 
 // Vrste upozorenja podjele i povezivanja izmjene (Upozorenje.Vrsta).
 const (

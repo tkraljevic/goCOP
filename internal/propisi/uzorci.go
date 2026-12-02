@@ -20,6 +20,10 @@ const (
 	popisU = brojIliRimskiU + `(?:\s*(?:,|i|do)\s*` + brojIliRimskiU + `)*`
 	// riječ koja kaže razinu cilja
 	razinaU = `članku|člancima|stavku|stavcima|točki|točkama|podtočki|podtočkama|podstavku|alineji`
+	// oznaka novog dijela: broj kao gore ili točka sa slovom „5a)”
+	novaOznakaU = `(?:\d+[a-z]?\)|` + brojIliRimskiU + `)`
+	// popis oznaka koje dobivaju preoznačeni dijelovi: „5., 6. i 7.”, „21. do 29.”
+	popisOznakaU = brojU + `(?:\s*(?:,|i|do)\s*` + brojU + `)*`
 )
 
 var (
@@ -30,10 +34,11 @@ var (
 	dioMjesta         = regexp.MustCompile(`(` + razinaU + `)\s+(` + popisU + `)`)
 	// uzorakDosadasnjeg: „U dosadašnjem stavku 3., koji postaje stavak 4., ”
 	uzorakDosadasnjeg = regexp.MustCompile(`^U dosadašnjem (stavku|točki|članku) (` + brojU + `),? koj[ia] postaje (?:stavak|točka|članak) (` + brojU + `),?\s*`)
-	uzorakUvodneRec   = regexp.MustCompile(`^u uvodnoj rečenici,?\s*`)
-	// više radnji u jednoj rečenici: „…, a iza riječi: …”
-	razdjelnikRadnji = regexp.MustCompile(`,\s+a\s+(iza riječi|ispred riječi|riječi)`)
-	tokenBroja       = regexp.MustCompile(brojIliRimskiU + `|\bdo\b`)
+	uzorakUvodneRec   = regexp.MustCompile(`^(?:u\s+)?uvodnoj rečenici,?\s*`)
+	// više radnji u jednoj rečenici: „…, a iza riječi: …”, „…, a u
+	// podstavku 2. riječi: …”
+	razdjelnikRadnji = regexp.MustCompile(`,\s+a\s+((?:u\s+(?:` + razinaU + `)\s+` + brojU + `\s+)*(?:iza riječi|ispred riječi|riječi))`)
+	tokenBroja       = regexp.MustCompile(`\d+[a-z]?\)|` + brojIliRimskiU + `|\bdo\b`)
 	// glagol izmjene: rečenica s njim, a bez uzorka, nije prepoznata
 	glagolIzmjene = regexp.MustCompile(`(?i)zamjenjuj[eu] se|dodaj[eu] se|briš[eu] se|mijenja(?:ju)? se i glas|postaj[eu] `)
 	uzorakBlago   = regexp.MustCompile(`^riječi?:?\s*»(.*?)«?\s*zamjenjuj[eu] se riječ(?:ju|ima):?\s*»(.*?)«`)
@@ -55,6 +60,11 @@ var prepoznavaci = []prepoznavac{
 		func(m []string, c models.CiljUpute) models.UputaIzmjene {
 			return models.UputaIzmjene{Vrsta: models.UputaZamjenaRijeci, Cilj: c, Stari: m[1], Novi: m[2]}
 		}},
+	// druga radnja iste rečenice bez glagola: „…, a riječi: »X« riječima: »Y«”
+	{regexp.MustCompile(`^riječi?:?\s*` + izrazU + `\s*riječ(?:ju|ima):?\s*` + izrazU + `\.?$`),
+		func(m []string, c models.CiljUpute) models.UputaIzmjene {
+			return models.UputaIzmjene{Vrsta: models.UputaZamjenaRijeci, Cilj: c, Stari: m[1], Novi: m[2]}
+		}},
 	{regexp.MustCompile(`^broj(?:evi)?:?\s*` + izrazU + `\s*zamjenjuj[eu] se broj(?:em|evima):?\s*` + izrazU),
 		func(m []string, c models.CiljUpute) models.UputaIzmjene {
 			return models.UputaIzmjene{Vrsta: models.UputaZamjenaBroja, Cilj: c, Stari: m[1], Novi: m[2]}
@@ -73,16 +83,17 @@ var prepoznavaci = []prepoznavac{
 			c.NaslovIznad = true
 			return models.UputaIzmjene{Vrsta: models.UputaNoviTekst, Cilj: c}
 		}},
-	{regexp.MustCompile(`(?i)^(?:(članak|stavak|točka|podtočka)\s+(` + brojIliRimskiU + `)\s+)?mijenja(?:ju)? se i glas[ie]:$`),
+	{regexp.MustCompile(`(?i)^(?:(članak|stavak|točka|podtočka|podstavak|alineja)\s+(` + brojIliRimskiU + `)\s+)?(uvodna rečenica\s+)?mijenja(?:ju)? se i glas[ie]:$`),
 		func(m []string, c models.CiljUpute) models.UputaIzmjene {
 			if m[1] != "" {
 				postaviRazinu(&c, m[1], razvijPopis(m[2]))
 			}
+			c.UvodnaRecenica = m[3] != ""
 			return models.UputaIzmjene{Vrsta: models.UputaNoviTekst, Cilj: c}
 		}},
-	{regexp.MustCompile(`(?i)^iza\s+(članka|stavka|točke|podtočke)\s+(` + brojIliRimskiU + `)\s+dodaj[eu] se\s+(?:nov[iae]\s+)?(naslovi? iznad član(?:ka|aka) i\s+)?` +
-		`(?:članak|članci|stavak|stavci|točka|točke|podtočka|podtočke)\s+(` + brojIliRimskiU + `)` +
-		`(?:\s*(i|do)\s+(?:stavak\s+|točka\s+)?(` + brojIliRimskiU + `))?\s+koj[iae]\s+glas[ie]:$`),
+	{regexp.MustCompile(`(?i)^iza\s+(članka|stavka|točke|podtočke|podstavka)\s+(` + brojIliRimskiU + `)\s+dodaj[eu] se\s+(?:nov[iae]\s+)?(naslovi? iznad član(?:ka|aka) i\s+)?` +
+		`(?:članak|članci|stavak|stavci|točka|točke|podtočka|podtočke|podstavak|podstavci)\s+(` + novaOznakaU + `)` +
+		`(?:\s*(i|do)\s+(?:stavak\s+|točka\s+)?(` + novaOznakaU + `))?\s+koj[iae]\s+glas[ie]:$`),
 		func(m []string, c models.CiljUpute) models.UputaIzmjene {
 			postaviRazinu(&c, m[1], razvijPopis(m[2]))
 			c.NaslovIznad = m[3] != ""
@@ -95,8 +106,8 @@ var prepoznavaci = []prepoznavac{
 			c.NaslovIznad = m[1] != ""
 			return models.UputaIzmjene{Vrsta: models.UputaBrisanjeDijela, Cilj: c}
 		}},
-	{regexp.MustCompile(`(?i)^dosadašnj[iae]\s+(stavak|stavci|točka|točke|članak|članci)\s+(` + brojU + `(?:\s*(?:i|do)\s*` + brojU + `)?)` +
-		`\s+postaj[eu]\s+(?:stavak|stavci|točka|točke|članak|članci)\s+(` + brojU + `(?:\s*(?:i|do)\s*` + brojU + `)?)`),
+	{regexp.MustCompile(`(?i)^dosadašnj[iae]\s+(stavak|stavci|točka|točke|članak|članci|podstavak|podstavci)\s+(` + popisOznakaU + `)` +
+		`\s+postaj[eu]\s+(?:stavak|stavci|točka|točke|članak|članci|podstavak|podstavci)\s+(` + popisOznakaU + `)`),
 		func(m []string, c models.CiljUpute) models.UputaIzmjene {
 			postaviRazinu(&c, m[1], razvijPopis(m[2]))
 			return models.UputaIzmjene{Vrsta: models.UputaPreoznacavanje, Cilj: c, NoveOznake: razvijPopis(m[3])}

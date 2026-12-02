@@ -20,13 +20,14 @@ type oznakaTocke struct {
 }
 
 // oznakeTocaka su oblici oznaka točaka; podbroj je ispred broja, jer i
-// „2.1.” počinje s „2.”. Za podstavak NN piše samo crticu U+2013.
+// „2.1.” počinje s „2.”. Podstavak NN najčešće piše crticom „–” (U+2013),
+// ali u nekim aktima znakom minus „−” (U+2212) ili spojnicom „-”.
 var oznakeTocaka = []oznakaTocke{
 	{regexp.MustCompile(`^(\d+\.\d+\.)\s+`), models.TockaPodbroj, 2},
 	{regexp.MustCompile(`^(\d+\.[a-z]?)\s+`), models.TockaBroj, 1},
-	{regexp.MustCompile(`^(\d+\))\s+`), models.TockaZagrada, 2},
+	{regexp.MustCompile(`^(\d+[a-z]?\))\s+`), models.TockaZagrada, 2},
 	{regexp.MustCompile(`^([a-z]\))\s+`), models.TockaSlovo, 3},
-	{regexp.MustCompile(`^(–)\s+`), models.TockaPodstavak, 4},
+	{regexp.MustCompile(`^([–−-])\s+`), models.TockaPodstavak, 4},
 }
 
 // otvorenaTocka je točka pod koju može doći sljedeća točka niže razine.

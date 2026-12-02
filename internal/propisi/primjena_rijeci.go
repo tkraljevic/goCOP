@@ -95,15 +95,59 @@ func (t *tekstURadu) uTekstovima(u models.UputaIzmjene, stari, novi string) stri
 	return t.uClancima(u, func(d *radniDio) string { return zamijeniUDijelu(d, u.Cilj, stari, novi) })
 }
 
+// zamijeniUDijelu zamjenjuje izraz u cilju upute unutar jednog dijela.
+// Kad uputa navodi više stavaka ili točaka, izraz mora biti u svakom: u
+// ostalima se zamijeni, a napomena kaže gdje ga nema.
 func zamijeniUDijelu(d *radniDio, c models.CiljUpute, stari, novi string) string {
-	cc, napomena := cvoroviCilja(d, c)
+	m, napomena := d.mjesta(c)
 	if napomena != "" {
 		return napomena
 	}
-	if zamijeniUSvima(tekstoviCvorova(cc, c.UvodnaRecenica), stari, novi) == 0 {
+	if m == nil {
+		if zamijeniUSvima(tekstoviCvorova(d.stavci, c.UvodnaRecenica), stari, novi) == 0 {
+			return nemaRijeci(stari)
+		}
+		return ""
+	}
+	ukupno := 0
+	var bez []string
+	for _, x := range m {
+		n := zamijeniUSvima(tekstoviCvorova([]*cvor{x.c}, c.UvodnaRecenica), stari, novi)
+		if n == 0 {
+			bez = append(bez, x.c.staro)
+		}
+		ukupno += n
+	}
+	switch {
+	case ukupno == 0:
 		return nemaRijeci(stari)
+	case len(bez) > 0:
+		return "Riječi »" + stari + "« nema u " + nazivRazine(m[0].c) + " " + popisZaNapomenu(bez) +
+			", pa ondje nisu zamijenjene. Provjerite odredbu."
 	}
 	return ""
+}
+
+// popisZaNapomenu piše brojeve kako ih piše uputa: „3.”, „3. i 4.”,
+// „2., 3. i 5.”.
+func popisZaNapomenu(bb []string) string {
+	n := len(bb)
+	if n == 1 {
+		return bb[0] + "."
+	}
+	return strings.Join(bb[:n-1], "., ") + ". i " + bb[n-1] + "."
+}
+
+// nazivRazine je razina čvora u dativu, za napomenu: „stavku”, „točki”,
+// „podstavku”.
+func nazivRazine(c *cvor) string {
+	switch {
+	case !c.tocka:
+		return "stavku"
+	case c.vrsta == models.TockaPodstavak:
+		return "podstavku"
+	}
+	return "točki"
 }
 
 func nemaRijeci(stari string) string {
@@ -149,11 +193,18 @@ func zadnjiTekst(tt []*string) *string {
 }
 
 // zamijeniUSvima zamjenjuje izraz u svim tekstovima i vraća broj zamjena.
+// Izraz s malim početnim slovom pogađa i isti izraz s velikim na početku
+// rečenice („čelnik” i „Čelnik”), a novi tekst tada dobiva veliko slovo.
 // Tekst u kojem je nešto zamijenjeno dobiva uredne razmake.
 func zamijeniUSvima(tt []*string, stari, novi string) int {
 	ukupno := 0
 	for _, p := range tt {
 		s, n := zamijeni(*p, stari, novi)
+		if veliko := velikoPrvo(stari); veliko != stari && novi != "" {
+			var n2 int
+			s, n2 = zamijeni(s, veliko, velikoPrvo(novi))
+			n += n2
+		}
 		if n > 0 {
 			*p = urediRazmake(s)
 			ukupno += n
@@ -190,6 +241,15 @@ func zamijeni(s, stari, novi string) (string, int) {
 	}
 	b.WriteString(s[od:])
 	return b.String(), n
+}
+
+// velikoPrvo je tekst s velikim prvim slovom.
+func velikoPrvo(s string) string {
+	r, w := utf8.DecodeRuneInString(s)
+	if w == 0 {
+		return s
+	}
+	return string(unicode.ToUpper(r)) + s[w:]
 }
 
 // naGranici javlja je li izraz s[i:j] cijela riječ: ispred i iza njega nije

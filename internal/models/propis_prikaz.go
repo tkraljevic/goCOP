@@ -60,6 +60,7 @@ var opisiUputa = map[string]string{
 var dodaniDijelovi = map[string][2]string{
 	"članka": {"članak", "članci"}, "stavka": {"stavak", "stavci"},
 	"točke": {"točka", "točke"}, "podtočke": {"podtočka", "podtočke"},
+	"podstavka": {"podstavak", "podstavci"},
 }
 
 // OpisVrste kaže što uputa radi, kako stoji u stupcu „Što se mijenja”:
