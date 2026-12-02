@@ -40,11 +40,12 @@ type izvoriPomocnika struct {
 	registri pomocnik.IzvoriRegistara
 	povijest pomocnik.Povijest
 	profili  pomocnik.Profili
+	propisi  pomocnik.Propisi
 }
 
 // alatiPomocnika su alati na popisu pomoćnika: osnovni, alati Očitanja,
-// alati prognoze, alati Registara s Događanjima, i povijest letve s
-// uzdužnim profilom (test podmeće neispravan popis)
+// alati prognoze, alati Registara s Događanjima, povijest letve s
+// uzdužnim profilom i Propisi (test podmeće neispravan popis)
 var alatiPomocnika = func(iz izvoriPomocnika, znanje *pomocnik.Znanje) []pomocnik.Alat {
 	return slices.Concat(pomocnik.OsnovniAlati(pomocnik.Izvori{Ustroj: iz.ustroj, Moduli: iz.moduli, Znanje: znanje}),
 		pomocnik.AlatiOcitanja(pomocnik.IzvoriOcitanja{Letve: iz.letve, Ocitanja: iz.ocitanja, Kvarovi: iz.kvarovi,

@@ -26,6 +26,9 @@ func noviTekstDijela(d *radniDio, c models.CiljUpute, retci []Odlomak) string {
 		d.dio.Naslov = spojiRetke(retci)
 		return ""
 	}
+	if c.UvodnaRecenica {
+		return noviUvod(d, c, retci)
+	}
 	m, napomena := d.mjesta(c)
 	if napomena != "" {
 		return napomena
@@ -33,14 +36,57 @@ func noviTekstDijela(d *radniDio, c models.CiljUpute, retci []Odlomak) string {
 	if m == nil {
 		return d.noviStavci(retci)
 	}
-	novi := cvoroviBloka(retci, m[0].c.tocka)
+	novi := noviCvorovi(m[0].c, retci)
 	if novi == nil {
 		return napomenaBlok
+	}
+	if len(m) == 1 && len(novi) == 1 {
+		naslijedi(novi[0], m[0].c)
 	}
 	m[0].zamijeniCvor(novi)
 	for _, x := range m[1:] {
 		x.ukloni()
 	}
+	return ""
+}
+
+// noviCvorovi su čvorovi iz bloka u obliku starog čvora. Novi tekst
+// podstavka smije biti bez crtice.
+func noviCvorovi(stari *cvor, retci []Odlomak) []*cvor {
+	novi := cvoroviBloka(retci, stari.tocka)
+	if novi == nil && stari.vrsta == models.TockaPodstavak && len(retci) == 1 {
+		novi = []*cvor{{tocka: true, vrsta: models.TockaPodstavak, tekst: retci[0].Tekst, novi: true}}
+	}
+	return novi
+}
+
+// naslijedi daje novom tekstu jednog čvora stari broj, da ga sljedeća uputa
+// iste izmjene nađe, i staru oznaku kad je NN u novom tekstu ispusti
+// („Ministar …” umjesto „(2) Ministar …”).
+func naslijedi(novi, stari *cvor) {
+	novi.staro, novi.umjesto = stari.staro, true
+	if novi.oznaka == "" {
+		novi.oznaka = stari.oznaka
+	}
+}
+
+// noviUvod zamjenjuje uvodnu rečenicu nabrajanja: tekst stavka ili točke
+// ispred točaka. Cilj bez stavka je jedini stavak dijela s nabrajanjem.
+func noviUvod(d *radniDio, c models.CiljUpute, retci []Odlomak) string {
+	cc, napomena := cvoroviCilja(d, c)
+	if napomena != "" {
+		return napomena
+	}
+	var uvodi []*cvor
+	for _, x := range cc {
+		if len(x.djeca) > 0 {
+			uvodi = append(uvodi, x)
+		}
+	}
+	if len(uvodi) != 1 {
+		return napomenaUvod
+	}
+	uvodi[0].tekst = spojiRetke(retci)
 	return ""
 }
 

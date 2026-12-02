@@ -234,6 +234,38 @@ func TestUcitajProvjeriSpremiKrozRute(t *testing.T) {
 	}
 }
 
+// Akt kojeg nema u Narodnim novinama učita se tekstom bez broja NN, uz
+// upisano mjesto objave; stranice ga pokazuju umjesto broja NN i nemaju
+// poveznicu na Narodne novine
+func TestAktIzvanNNKrozRute(t *testing.T) {
+	o := novaOkolinaPropisa(t)
+	o.server.SetPropisi(service.NewPropisiService(o.repo, lazniDohvatRute{}))
+	izvan := "Stalna komisija za vode, XXII. zasjedanje"
+
+	w := o.posalji("/propisi/ucitaj", o.admin, url.Values{"nacin": {"tekst"}, "naziv": {"Pravilnik o čizmama"}, "tekst": {tekstPravilnikaRute}})
+	if w.Code != http.StatusUnprocessableEntity || !strings.Contains(w.Body.String(), "gdje je objavljen ili odobren") {
+		t.Fatalf("bez broja NN i mjesta objave: %d", w.Code)
+	}
+	_, upit := mjesto(t, o.posalji("/propisi/ucitaj", o.admin, url.Values{"nacin": {"tekst"}, "naziv": {"Pravilnik o čizmama"},
+		"izvan_nn": {izvan}, "datum_objave": {"2019-10-03"}, "tekst": {tekstPravilnikaRute}}))
+	provjera := o.get("/propisi/ucitaj/provjera?p="+upit.Get("p"), o.admin).Body.String()
+	for _, ima := range []string{"Objavljen ili odobren", izvan + " (nije u Narodnim novinama)"} {
+		if !strings.Contains(provjera, ima) {
+			t.Errorf("provjera nema %q", ima)
+		}
+	}
+	if strings.Contains(provjera, "NN 0/0") || strings.Contains(provjera, "Narodne novine za ovaj akt nemaju") {
+		t.Error("provjera akta izvan NN govori o Narodnim novinama")
+	}
+	put, _ := mjesto(t, o.posalji("/propisi/ucitaj/spremi", o.admin, url.Values{"p": {upit.Get("p")}, "skupina": {"Ostali"}}))
+	for _, stranica := range []string{put, put + "/stanja", "/propisi"} {
+		tijelo := o.get(stranica, o.admin).Body.String()
+		if !strings.Contains(tijelo, izvan) || strings.Contains(tijelo, "NN 0/") || strings.Contains(tijelo, "/eli/sluzbeni/0/") {
+			t.Errorf("%s ne pokazuje mjesto objave ili pokazuje prazan broj NN", stranica)
+		}
+	}
+}
+
 // Kad čitanje ne uspije, obrazac se vraća popunjen, s rečenicom zašto, i
 // ništa se ne sprema; datoteka .txt mora biti UTF-8
 func TestUcitavanjeGreskaVracaObrazac(t *testing.T) {

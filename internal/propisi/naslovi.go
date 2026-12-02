@@ -104,6 +104,7 @@ var (
 	uzorakMjesta  = regexp.MustCompile(`^\p{Lu}[\p{L} ]*,\s+\d{1,2}\.\s+\p{L}+\s+\d{4}\.?$`)
 	krajPotpisa   = regexp.MustCompile(`v\.\s?r\.$`)
 	krajRecenice  = regexp.MustCompile(`[.;:,]$`)
+	krajCjeline   = regexp.MustCompile(`[.;:!?»”"')]$`)
 	pocetakTijela = regexp.MustCompile(`^(\(|–|\d|»)`)
 )
 
@@ -176,16 +177,40 @@ func (t *razvrstavanje) klasa(i int) string {
 	case t.klasaIliMjesto(i):
 		t.potpis(i + 1)
 		return klasaKlasa
-	case rimskiBroj(uzorakGlave, s) != "":
+	case rimskiBroj(uzorakGlave, s) != "" && t.glava(i):
 		return klasaSredina
 	case velikimSlovima(s):
 		return t.naslovVelikim(i)
-	case t.naslovIznadClanka(i):
+	case t.naslovIznadClanka(i) && t.izaKraja(i):
 		return klasaNaslovClanka
 	case t.odjeljak(i):
 		return klasaSredina
 	}
 	return ""
+}
+
+// glava javlja je li redak s rimskim brojem naslov glave („I. OPĆE
+// ODREDBE”): iza broja je tekst velikim slovima ili odmah iza njega slijedi
+// članak ili odjeljak. Redak nabrajanja „III. stupanj – …” u članku nije
+// glava, ni kad iza njega stoji kratak redak bez točke.
+func (t *razvrstavanje) glava(i int) bool {
+	ostatak := strings.TrimSpace(strings.TrimPrefix(t.o[i].Tekst, rimskiBroj(uzorakGlave, t.o[i].Tekst)))
+	return velikimSlovima(ostatak) || t.clanak(i+1) || t.odjeljak(i+1)
+}
+
+// izaKraja javlja je li redak ispred i kraj cjeline: rečenica završena
+// točkom, navodnikom ili zagradom, ili naslov. Kratak redak bez točke iza
+// stavke nabrajanja („Izvanredno stanje” iza „III. stupanj – …”) dio je
+// nabrajanja, a ne naslov članka ispod njega.
+func (t *razvrstavanje) izaKraja(i int) bool {
+	if i == 0 {
+		return true
+	}
+	switch t.o[i-1].Klasa {
+	case klasaSredina, klasaDioPlana, klasaNaslov, klasaNaslovDalje, klasaDonositelj, klasaBrojAkta:
+		return true
+	}
+	return krajCjeline.MatchString(t.o[i-1].Tekst)
 }
 
 // klasaIliMjesto javlja je li redak „Klasa:”, „Urbroj:” ili mjesto i datum

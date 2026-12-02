@@ -54,7 +54,7 @@ var (
 )
 
 // SviZnakovi bilježi u dokumentu sav uobičajeni skup znakova (ASCII,
-// hrvatska slova, crtice i navodnici), pa naknadni dodaci mogu ispisivati
+// latinična slova s naglascima, crtice i navodnici), pa naknadni dodaci mogu ispisivati
 // bilo koje ime istim fontom, sa širinama koje dokument nosi
 func (d *Doc) SviZnakovi() {
 	for rez := range d.koristeno {
@@ -62,6 +62,12 @@ func (d *Doc) SviZnakovi() {
 			d.koristeno[rez] = map[rune]bool{}
 		}
 		for r := rune(32); r < 127; r++ {
+			d.koristeno[rez][r] = true
+		}
+		// latinična slova s naglascima (é, ü, ő, ł…): font u dokumentu je
+		// podskup, pa slovo koje ovdje nije zabilježeno u pečatu ne bi
+		// imalo oblika
+		for r := rune(0xA1); r <= 0x17F; r++ {
 			d.koristeno[rez][r] = true
 		}
 		for _, r := range "čćđšžČĆĐŠŽ·–—„”“’°€" {

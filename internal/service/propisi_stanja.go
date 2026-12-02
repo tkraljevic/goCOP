@@ -302,6 +302,7 @@ func dodajPromjene(st *StranicaPropisa, stanja []propisi.StanjePropisa, red []mo
 // objavljena u Narodnim novinama
 type AktUStanjima struct {
 	NN          models.IzdanjeNN
+	Izdanje     string // „NN 66/2019” ili gdje je objavljen akt izvan NN
 	Naziv       string
 	Objava, Od  string // „10. 7. 2019.”
 	Opis        string // „254 članka, 16 glava” ili „6 članaka; u propisu 13 izmijenjenih i 2 nova”
@@ -332,11 +333,11 @@ func (s *PropisiService) Stanja(ctx context.Context, adresa, dan string) (*Stran
 	danas := s.danas()
 	stanja := stanjaPropisa(p, red, potvrde)
 	st := &StranicaStanja{Propis: p, Stanja: opcijeStanja(p, red, stanja, danas), Dan: dan}
-	st.Akti = append(st.Akti, AktUStanjima{NN: p.NN, Naziv: p.Naziv, Objava: danHR(p.DatumObjave), Od: danHR(cmp.Or(p.StupaNaSnagu, p.DatumObjave)),
+	st.Akti = append(st.Akti, AktUStanjima{NN: p.NN, Izdanje: p.Izdanje(), Naziv: p.Naziv, Objava: danHR(p.DatumObjave), Od: danHR(cmp.Or(p.StupaNaSnagu, p.DatumObjave)),
 		Opis: propisi.OpsegIz(p.Dijelovi).Opis(), Izvorni: true, Poveznica: "/propisi/" + p.Adresa + "?stanje=" + StanjeIzvorni,
 		PoveznicaNN: adresaNN(p.NN)})
 	for k, iz := range red {
-		a := AktUStanjima{NN: iz.NN, Naziv: iz.Naziv, Objava: danHR(iz.DatumObjave), Od: danHR(iz.StupaNaSnagu),
+		a := AktUStanjima{NN: iz.NN, Izdanje: iz.NN.Puno(), Naziv: iz.Naziv, Objava: danHR(iz.DatumObjave), Od: danHR(iz.StupaNaSnagu),
 			JosNe: josNeVrijedi(iz.StupaNaSnagu, danas), Poveznica: poveznicaIzmjene(p, iz.NN), PoveznicaNN: adresaNN(iz.NN),
 			Opis: propisi.OpsegIz(iz.Dijelovi).Opis()}
 		brojac := map[string]int{}

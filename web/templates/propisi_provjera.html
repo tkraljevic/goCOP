@@ -14,7 +14,7 @@
 <div class="page-header list-glava">
   <div>
     <h1 class="page-title" data-naziv-stranice>Provjeri podjelu</h1>
-    <p class="page-desc">{{$p.Naziv}} · {{$p.NN.Puno}}{{with $p.Donositelj}} · {{.}}{{end}}</p>
+    <p class="page-desc">{{$p.Naziv}} · {{$p.Izdanje}}{{with $p.Donositelj}} · {{.}}{{end}}</p>
   </div>
 </div>
 
@@ -28,12 +28,12 @@
     <dt>Naziv</dt><dd>{{$p.Naziv}}</dd>
     <dt>Donositelj</dt><dd>{{with $p.Donositelj}}{{.}}{{else}}nije upisan{{end}}</dd>
     <dt>Datum objave</dt><dd>{{with .Objava}}{{.}}{{else}}nije upisan{{end}}</dd>
-    <dt>Izdanje</dt><dd>{{$p.NN.Puno}}, akt {{$p.NN.Akt}}</dd>
+    {{if $p.NN.UNN}}<dt>Izdanje</dt><dd>{{$p.NN.Puno}}, akt {{$p.NN.Akt}}</dd>{{else}}<dt>Objavljen ili odobren</dt><dd>{{$p.IzvanNN}} (nije u Narodnim novinama)</dd>{{end}}
     <dt>ELI</dt><dd>{{with $p.ELI}}{{.}}{{else}}nema{{end}}</dd>
     <dt>Tekst</dt><dd>{{.OpisTeksta}}</dd>
     <dt>Stupa na snagu</dt><dd>{{with .Stupa}}{{.}}{{else}}program nije našao odredbu{{end}}</dd>
   </dl>
-  {{if not $p.ELI}}<p class="form-help">Narodne novine za ovaj akt nemaju podatke o izmjenama. Izmjenu možete dodati sami, uz propis.</p>{{end}}
+  {{if and (not $p.ELI) $p.NN.UNN}}<p class="form-help">Narodne novine za ovaj akt nemaju podatke o izmjenama. Izmjenu možete dodati sami, uz propis.</p>{{end}}
 </section>
 
 <section class="reg-card propisi-podjela">

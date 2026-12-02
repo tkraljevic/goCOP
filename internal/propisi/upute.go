@@ -63,8 +63,13 @@ func (cl *clanakIzmjene) recenica(t string) {
 	c.UvodnaRecenica, c.NaslovIznad = false, false
 	c.Naslijedeno = len(c.Clanci) > 0
 	ostatak = mjestoUpute(ostatak, &c)
-	for _, radnja := range podijeliRadnje(ostatak) {
-		u := prepoznaj(radnja, c)
+	for i, radnja := range podijeliRadnje(ostatak) {
+		rc := c
+		if i > 0 && uzorakMjestaUpute.MatchString(radnja) {
+			rc.UvodnaRecenica = false
+			radnja = mjestoUpute(radnja, &rc)
+		}
+		u := prepoznaj(radnja, rc)
 		if cijeli && u.Vrsta != models.UputaVlastita && u.Vrsta != models.UputaNeprepoznata {
 			u.Vrsta, u.Cilj = models.UputaCijeliTekst, models.CiljUpute{}
 		}
@@ -108,6 +113,8 @@ func mjestoUpute(s string, c *models.CiljUpute) string {
 }
 
 // podijeliRadnje dijeli rečenicu s više radnji („…, a iza riječi: …”).
+// Radnja iza prve može imati svoje mjesto („…, a u podstavku 2. riječi:
+// …”); bez njega vrijedi mjesto s početka rečenice.
 // Indeksi pogodaka su na cijeloj rečenici, pa se reže samo po njoj.
 func podijeliRadnje(s string) []string {
 	var out []string

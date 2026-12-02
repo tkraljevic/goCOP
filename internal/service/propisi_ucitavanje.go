@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -39,6 +40,7 @@ const (
 	porukaPresretanje      GreskaPropisa = "Mreža ovog računala presreće vezu s Narodnim novinama, pa joj program ne vjeruje. Učitajte propis na drugoj mreži ili zalijepite tekst."
 	porukaPrevelikaStr     GreskaPropisa = "Stranica akta veća je od 8 MB, pa je program nije pročitao. Zalijepite tekst akta."
 	porukaBezNaziva        GreskaPropisa = "Upišite naziv propisa, pa podjela nije napravljena."
+	porukaBezIzvanNN       GreskaPropisa = "Upišite broj NN i broj akta ili, ako akta nema u Narodnim novinama, gdje je objavljen ili odobren. Podjela nije napravljena."
 	porukaBezTeksta        GreskaPropisa = "Zalijepite tekst akta ili izaberite datoteku .txt."
 	porukaKrivaAdresa      GreskaPropisa = "Stalna adresa smije imati samo mala slova bez kvačica, brojeve i crtice. Propis nije spremljen."
 	porukaBezClanka        GreskaPropisa = "Program u tekstu nije našao nijedan članak ni točku. Propis nije spremljen. Provjerite je li to stranica akta."
@@ -52,11 +54,18 @@ const najduljaSkupina = 60
 // UlazPropisa je ono što je administrator upisao u obrazac „Učitaj iz
 // Narodnih novina” ili „Dodaj izmjenu”. IzTeksta je sporedni put: tekst je
 // zalijepljen ili učitan iz datoteke .txt, pa se Narodne novine ne pitaju.
+// Propis kojeg nema u Narodnim novinama ima tekst bez broja NN i upisano
+// IzvanNN („Stalna hrvatsko-mađarska komisija, XXII. zasjedanje”).
 type UlazPropisa struct {
 	BrojNN, BrojAkta, Poveznica     string
 	Tekst, Naziv, Donositelj, Datum string
-	Skupina                         string
+	Skupina, IzvanNN                string
 	IzTeksta                        bool
+}
+
+// bezBrojaNN: nije upisan ni broj NN, ni broj akta, ni poveznica
+func (u UlazPropisa) bezBrojaNN() bool {
+	return strings.TrimSpace(u.BrojNN) == "" && strings.TrimSpace(u.BrojAkta) == "" && strings.TrimSpace(u.Poveznica) == ""
 }
 
 // PregledPropisa je pročitan i podijeljen propis koji čeka potvrdu
@@ -133,12 +142,12 @@ func (s *PropisiService) Procitaj(ctx context.Context, perms *models.UserPermiss
 	if err := requireGlobalAdmin(perms, "učitavanje propisa"); err != nil {
 		return nil, err
 	}
-	nn, pr, err := s.procitajAkt(ctx, u)
+	nn, pr, err := s.procitajAkt(ctx, u, true)
 	if err != nil {
 		return nil, err
 	}
 	podjela := propisi.Podijeli(pr.Odlomci)
-	p := models.Propis{ID: nn.ID(), NN: nn, Naziv: pr.Naziv, Vrsta: pr.Vrsta, Donositelj: pr.Donositelj, ELI: pr.ELI,
+	p := models.Propis{ID: idPropisa(nn, pr), NN: nn, IzvanNN: izvanNN(nn, u), Naziv: pr.Naziv, Vrsta: pr.Vrsta, Donositelj: pr.Donositelj, ELI: pr.ELI,
 		DatumObjave: pr.DatumObjave, Veze: pr.Veze, Izvor: izvorUlaza(u), Citac: propisi.InacicaCitaca,
 		Dijelovi: podjela.Dijelovi, Skupina: skupinaIliOstali(u.Skupina)}
 	p.StupaNaSnagu, _ = stupanje(podjela.Dijelovi, p.DatumObjave)
@@ -158,6 +167,22 @@ func (s *PropisiService) Procitaj(ctx context.Context, perms *models.UserPermiss
 	pregled.Neucitane = neucitaneIzmjene(&p, izmjene)
 	pregled.Propis = p
 	return pregled, nil
+}
+
+// idPropisa je ključ zapisa: iz izdanja NN, a izvan NN iz naziva i datuma
+func idPropisa(nn models.IzdanjeNN, pr *propisi.Procitano) string {
+	if nn.UNN() {
+		return nn.ID()
+	}
+	return models.IDAktaIzvanNN(propisi.AdresaIzNaziva(pr.Naziv), pr.DatumObjave)
+}
+
+// izvanNN je upisano mjesto objave akta kojeg nema u Narodnim novinama
+func izvanNN(nn models.IzdanjeNN, u UlazPropisa) string {
+	if nn.UNN() {
+		return ""
+	}
+	return strings.Join(strings.Fields(u.IzvanNN), " ")
 }
 
 // izvorUlaza: zalijepljen tekst ili stranica iz Narodnih novina
@@ -191,8 +216,16 @@ func stupanje(d []models.DioPropisa, datumObjave string) (dan, izraz string) {
 }
 
 // procitajAkt rastavi brojeve i poveznicu, pa dohvati stranicu akta ili
-// pročita zalijepljen tekst
-func (s *PropisiService) procitajAkt(ctx context.Context, u UlazPropisa) (models.IzdanjeNN, *propisi.Procitano, error) {
+// pročita zalijepljen tekst. Propis (smijeIzvanNN) smije biti tekst bez
+// broja NN kad je upisano gdje je objavljen; izmjena uvijek treba broj NN.
+func (s *PropisiService) procitajAkt(ctx context.Context, u UlazPropisa, smijeIzvanNN bool) (models.IzdanjeNN, *propisi.Procitano, error) {
+	if smijeIzvanNN && u.IzTeksta && u.bezBrojaNN() {
+		if strings.TrimSpace(u.IzvanNN) == "" {
+			return models.IzdanjeNN{}, nil, porukaBezIzvanNN
+		}
+		pr, err := procitajZalijepljeno(u)
+		return models.IzdanjeNN{}, pr, err
+	}
 	nn, err := propisi.RastaviUlaz(u.BrojNN, u.BrojAkta, u.Poveznica)
 	if err != nil {
 		return nn, nil, porukaUlaza(err)
@@ -267,7 +300,7 @@ func porukaDohvata(err error, nn models.IzdanjeNN) GreskaPropisa {
 }
 
 // slobodnaAdresa je stalna adresa iz naziva; kad je zauzeta, dobije godinu
-// izdanja („zakon-o-vodama-2019”)
+// izdanja („zakon-o-vodama-2019”), a akt izvan NN godinu objave
 func (s *PropisiService) slobodnaAdresa(ctx context.Context, p models.Propis) (string, error) {
 	adresa := propisi.AdresaIzNaziva(p.Naziv)
 	if adresa == "" {
@@ -277,7 +310,14 @@ func (s *PropisiService) slobodnaAdresa(ctx context.Context, p models.Propis) (s
 	if err != nil || !zauzeta {
 		return adresa, err
 	}
-	return fmt.Sprintf("%s-%d", adresa, p.NN.Godina), nil
+	godina := p.NN.Godina
+	if !p.NN.UNN() {
+		godina, _ = strconv.Atoi(strings.SplitN(p.DatumObjave, "-", 2)[0]) // bez datuma ostaje ključ zapisa
+		if godina == 0 {
+			return p.ID, nil
+		}
+	}
+	return fmt.Sprintf("%s-%d", adresa, godina), nil
 }
 
 // adresaZauzeta: adresu koristi program ili drugi propis
@@ -439,7 +479,7 @@ func (s *PropisiService) ProcitajIzmjenu(ctx context.Context, perms *models.User
 	if err != nil {
 		return nil, err
 	}
-	nn, pr, err := s.procitajAkt(ctx, u)
+	nn, pr, err := s.procitajAkt(ctx, u, false)
 	if err != nil {
 		return nil, err
 	}

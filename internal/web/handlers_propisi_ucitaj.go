@@ -41,13 +41,13 @@ const (
 type ObrazacPropisa struct {
 	BrojNN, BrojAkta, Poveznica     string
 	Naziv, Donositelj, Datum, Tekst string
-	Skupina                         string
+	Skupina, IzvanNN                string
 	IzTeksta, ZaIzmjenu             bool
 }
 
 func (o ObrazacPropisa) ulaz() service.UlazPropisa {
 	return service.UlazPropisa{BrojNN: o.BrojNN, BrojAkta: o.BrojAkta, Poveznica: o.Poveznica, Tekst: o.Tekst,
-		Naziv: o.Naziv, Donositelj: o.Donositelj, Datum: o.Datum, Skupina: o.Skupina, IzTeksta: o.IzTeksta}
+		Naziv: o.Naziv, Donositelj: o.Donositelj, Datum: o.Datum, Skupina: o.Skupina, IzvanNN: o.IzvanNN, IzTeksta: o.IzTeksta}
 }
 
 // PropisiUcitajHandler je učitavanje, dodavanje izmjena i uklanjanje
@@ -146,7 +146,7 @@ func procitajObrazacPropisa(r *http.Request) (ObrazacPropisa, error) {
 	}
 	o := ObrazacPropisa{BrojNN: r.FormValue("broj_nn"), BrojAkta: r.FormValue("broj_akta"), Poveznica: r.FormValue("poveznica"),
 		Naziv: r.FormValue("naziv"), Donositelj: r.FormValue("donositelj"), Datum: r.FormValue("datum_objave"),
-		Tekst: r.FormValue("tekst"), Skupina: skupinaIzObrasca(r), IzTeksta: r.FormValue("nacin") == "tekst",
+		Tekst: r.FormValue("tekst"), Skupina: skupinaIzObrasca(r), IzvanNN: r.FormValue("izvan_nn"), IzTeksta: r.FormValue("nacin") == "tekst",
 		ZaIzmjenu: r.PathValue("propis") != ""}
 	datoteka, err := tekstIzDatoteke(r)
 	if datoteka != "" {

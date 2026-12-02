@@ -65,3 +65,26 @@ func TestOpisVrsteUpute(t *testing.T) {
 		t.Error("prazan popis ili jedna oznaka")
 	}
 }
+
+// Akt kojeg nema u Narodnim novinama (pravilnik međudržavne komisije) nosi
+// umjesto broja NN mjesto gdje je objavljen ili odobren. Primjer je izmišljen.
+func TestIzdanjeAktaIzvanNN(t *testing.T) {
+	nn := IzdanjeNN{Godina: 2010, Broj: 84, Akt: 2400}
+	uNN := Propis{NN: nn}
+	izvan := Propis{IzvanNN: "Stalna komisija, XXII. zasjedanje"}
+	if !nn.UNN() || izvan.NN.UNN() {
+		t.Error("UNN")
+	}
+	if uNN.Izdanje() != "NN 84/2010" || izvan.Izdanje() != "Stalna komisija, XXII. zasjedanje" {
+		t.Errorf("Izdanje: %q %q", uNN.Izdanje(), izvan.Izdanje())
+	}
+	if uNN.IzdanjeKratko() != "NN 84/10" || izvan.IzdanjeKratko() != "izvorni tekst" {
+		t.Errorf("IzdanjeKratko: %q %q", uNN.IzdanjeKratko(), izvan.IzdanjeKratko())
+	}
+	if g := IDAktaIzvanNN("pravilnik-o-cuvanju-nasipa", "2019-10-03"); g != "akt-pravilnik-o-cuvanju-nasipa-2019-10-03" {
+		t.Errorf("ID s datumom: %q", g)
+	}
+	if g := IDAktaIzvanNN("pravilnik-o-cuvanju-nasipa", ""); g != "akt-pravilnik-o-cuvanju-nasipa" {
+		t.Errorf("ID bez datuma: %q", g)
+	}
+}

@@ -91,6 +91,9 @@ type RedakKartice struct {
 	// obrani u kartici Stanje obrane): prep, regular, emergency, state
 	Istaknuto string
 	Hitno     bool // iznad praga ili istekao rok: broji se u retku „Više”
+	// Ponisteno: zapis retka je poslije obrisan, pa je redak precrtan, a
+	// ispod piše kad i tko („Očitanje obrisano 2. 12. u 18:05 · Ana Anić”)
+	Ponisteno string
 	// Gumb je radnja retka desno („Upiši” uz letvu koja danas još nije
 	// očitana)
 	Gumb *GumbNaslovne

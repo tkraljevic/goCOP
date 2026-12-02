@@ -202,13 +202,14 @@
     {{range .PoDanima}}
     <h3 class="zid-dan">{{danTjedna .Dan}} {{.Dan.Format "2.1.2006."}}</h3>
     {{range .Dogadjaji}}
-    <article class="zid-redak{{if .Vazno}} vazno{{end}}">
+    <article class="zid-redak{{if .Vazno}} vazno{{end}}{{if .Ponisteno}} ponisteno{{end}}">
       <div class="zid-ikona" title="{{.ModulNaziv}}">{{icon .ModulIkona}}</div>
       <div class="zid-tijelo">
         <div class="zid-glava"><span class="zid-vrijeme mono">{{satHR .Kad}}</span> <strong>{{if .Link}}<a href="{{.Link}}">{{.Naslov}}</a>{{else}}{{.Naslov}}{{end}}</strong>
           {{if .Sektor}}<span class="reg-chip">{{.Sektor}}{{if .AreaID}} · BP {{.AreaID}}{{end}}</span>{{end}}</div>
         {{if .Tekst}}<div class="zid-tekst">{{.Tekst}}</div>{{end}}
         {{if .Tko}}<div class="reg-card-sub">{{.Tko}}</div>{{end}}
+        {{with .Ponisteno}}<div class="zid-ponisteno">{{.Redak}}</div>{{end}}
       </div>
     </article>
     {{end}}

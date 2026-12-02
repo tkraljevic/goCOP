@@ -185,13 +185,13 @@ func (h *DogadjanjaHandler) IzvoziDogadjanja(w http.ResponseWriter, r *http.Requ
 	}
 	k := &xlsxw.Knjiga{LogoPNG: z.LogoPNG}
 	B := xlsxw.T
-	const stupaca = 7
+	const stupaca = 8
 	l := k.NoviList("Događanja")
 	l.Vodoravno = true
-	l.Sirine = []float64{16, 13, 30, 70, 22, 8, 10}
+	l.Sirine = []float64{16, 13, 28, 54, 20, 7, 6, 25}
 	zaglavljeLista(l, z, "KRONOLOGIJA DOGAĐANJA", podnaslov, stupaca)
 	rr := l.Redak()
-	l.Dodaj(B("Vrijeme", xlsxw.Zaglavlje), B("Modul", xlsxw.Zaglavlje), B("Događaj", xlsxw.Zaglavlje), B("Što", xlsxw.Zaglavlje), B("Tko", xlsxw.Zaglavlje), B("Sektor", xlsxw.Zaglavlje), B("BP", xlsxw.Zaglavlje))
+	l.Dodaj(B("Vrijeme", xlsxw.Zaglavlje), B("Modul", xlsxw.Zaglavlje), B("Događaj", xlsxw.Zaglavlje), B("Što", xlsxw.Zaglavlje), B("Tko", xlsxw.Zaglavlje), B("Sektor", xlsxw.Zaglavlje), B("BP", xlsxw.Zaglavlje), B("Obrisano", xlsxw.Zaglavlje))
 	l.Visina(rr, 22)
 	l.PonoviRetke(rr, rr)
 	for _, d := range dogadjaji {
@@ -199,11 +199,21 @@ func (h *DogadjanjaHandler) IzvoziDogadjanja(w http.ResponseWriter, r *http.Requ
 		if d.AreaID > 0 {
 			bp = strconv.Itoa(d.AreaID)
 		}
+		obrisano := stupacObrisano(d)
 		r := l.Redak()
 		l.Dodaj(B(d.Kad.In(models.Zagreb).Format("02.01.2006. 15:04"), xlsxw.TablicaSredina), B(d.ModulNaziv(), xlsxw.Tablica), B(d.Naslov, xlsxw.Tablica),
-			B(d.Tekst, xlsxw.TablicaTekst), B(d.Tko, xlsxw.Tablica), B(d.Sektor, xlsxw.TablicaSredina), B(bp, xlsxw.TablicaSredina))
-		l.Visina(r, visinaTeksta(d.Tekst, 70, 18, 0))
+			B(d.Tekst, xlsxw.TablicaTekst), B(d.Tko, xlsxw.Tablica), B(d.Sektor, xlsxw.TablicaSredina), B(bp, xlsxw.TablicaSredina), B(obrisano, xlsxw.TablicaTekst))
+		l.Visina(r, visinaTeksta(d.Tekst, 54, 18, visinaTeksta(obrisano, 25, 18, 0)))
 	}
-	napomenaLista(l, "Iz knjige verzija programa goCOP: svaka promjena zapisa, s vremenom i osobom koja ju je napravila; očitanja samo iznad praga obrane.", stupaca, 24)
+	napomenaLista(l, "Iz knjige verzija programa goCOP: svaka promjena zapisa, s vremenom i osobom koja ju je napravila; očitanja samo iznad praga obrane. Stupac Obrisano: kad je zapis poslije obrisan i tko ga je obrisao.", stupaca, 24)
 	posaljiXLSX(w, "dogadjanja_"+time.Now().In(models.Zagreb).Format("2006-01-02")+".xlsx", k)
+}
+
+// stupacObrisano je stupac Obrisano u izvozu: kad i tko je zapis retka
+// obrisao; prazno dok zapis vrijedi
+func stupacObrisano(d service.Dogadjaj) string {
+	if d.Ponisteno == nil {
+		return ""
+	}
+	return d.Ponisteno.Izvoz()
 }

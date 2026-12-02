@@ -4551,6 +4551,9 @@ table.akt-poveznice { margin-top: 0.75rem; }
 .zid-tekst { font-size: 0.88rem; color: var(--text-secondary); margin-top: 0.15rem; white-space: pre-line; }
 .zid-redak { position: relative; }
 .zid-obrisi { margin-left: auto; align-self: flex-start; }
+/* obrisan zapis ostaje precrtan, s retkom kad i tko (Odluke (14. 10. 2026.)) */
+.zid-redak.ponisteno .zid-glava strong, .zid-redak.ponisteno .zid-tekst { text-decoration: line-through; color: var(--text-muted); }
+.zid-ponisteno { margin-top: 0.15rem; font-size: 0.78rem; color: var(--md-sys-color-error); }
 /* Dnevni list, obrazac: prvo mobitel. Polje je okvir s natpisom u njemu; od 600 px
    natpis sjeda na rub okvira, pa mu pozadina mora biti boja onoga na čemu polje stoji
    (--list-podloga). Razmake drže natpis i polje za upis, a ne okvir, a ikona ne prima
@@ -7440,6 +7443,9 @@ html.izbornik-uski .nav-dno { border-top: 0; padding-top: 0; }
 .kartica-redovi li.faza-regular .redak-vrijednost.tiho { color: var(--faza-r-fg); }
 .kartica-redovi li.faza-emerg .redak-vrijednost.tiho { color: var(--faza-i-fg); }
 .kartica-redovi li.staro .redak-glavno, .kartica-redovi li.staro .redak-vrijednost { color: var(--text-muted); }
+/* obrisan zapis ostaje precrtan, a ispod piše kad i tko (Odluke (14. 10. 2026.)) */
+.kartica-redovi li.ponisteno .redak-glavno, .kartica-redovi li.ponisteno .redak-sporedno { text-decoration: line-through; color: var(--text-muted); }
+.redak-tekst .redak-ponisteno { display: block; font-size: 14px; line-height: 20px; color: var(--md-sys-color-error); }
 /* tehničko upozorenje (naš prag kiše) i upozorenje DHMZ-a: crta bez plohe
    u boji faze (Odluke (31. 10. 2026.)) */
 .kartica-redovi li.faza-kisa { background: var(--surface-2); border-left-color: #64748b; }
@@ -9940,6 +9946,9 @@ table.cop-tablica { border-collapse: separate; border-spacing: 0 8px; }
 }
 .dog-tekst { margin: 2px 0 0; color: var(--md-sys-color-on-surface); }
 .dog-tko { margin: 2px 0 0; color: var(--md-sys-color-on-surface-variant); font-size: 0.75rem; }
+/* obrisan zapis ostaje precrtan, s retkom kad i tko (Odluke (14. 10. 2026.)) */
+.dog-redak.ponisteno .dog-naslov, .dog-redak.ponisteno .dog-naslov a, .dog-redak.ponisteno .dog-tekst { text-decoration: line-through; color: var(--md-sys-color-on-surface-variant); }
+.dog-ponisteno { margin: 2px 0 0; color: var(--md-sys-color-error); font-size: 0.75rem; }
 .dog-obrisi { margin: 0; }
 .dog-obrisi-gumb {
   display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; margin: -8px 0; padding: 0; border: 0; border-radius: 50%;

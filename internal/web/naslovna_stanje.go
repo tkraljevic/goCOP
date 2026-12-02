@@ -83,7 +83,11 @@ func karticaDogadjanja(zid []service.Dogadjaj, sad time.Time) KarticaNaslovne {
 				sporedno = append(sporedno, s)
 			}
 		}
-		k.Redovi = append(k.Redovi, RedakKartice{Ikona: d.ModulIkona(), Glavno: d.Naslov, Sporedno: strings.Join(sporedno, " · "), URL: d.Link, Hitno: d.Vazno})
+		r := RedakKartice{Ikona: d.ModulIkona(), Glavno: d.Naslov, Sporedno: strings.Join(sporedno, " · "), URL: d.Link, Hitno: d.Vazno}
+		if d.Ponisteno != nil {
+			r.Ponisteno = d.Ponisteno.Redak()
+		}
+		k.Redovi = append(k.Redovi, r)
 	}
 	if len(k.Redovi) == 0 {
 		k.Prazno = &PraznaKartica{Vrsta: PraznoCeka, Tekst: "Još nema događanja."}

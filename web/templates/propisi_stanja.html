@@ -14,7 +14,7 @@
 <div class="page-header list-glava">
   <div>
     <h1 class="page-title" data-naziv-stranice>Stanja i izmjene</h1>
-    <p class="page-desc">{{$p.Naziv}} · {{$p.NN.Kratko}}{{with $p.Donositelj}} · {{.}}{{end}}{{with (index .Akti 0).Od}} · na snazi od {{.}}{{end}}</p>
+    <p class="page-desc">{{$p.Naziv}} · {{$p.Izdanje}}{{with $p.Donositelj}} · {{.}}{{end}}{{with (index .Akti 0).Od}} · na snazi od {{.}}{{end}}</p>
   </div>
   {{if $.JeAdministrator}}<a href="/propisi/{{$p.Adresa}}/dodaj-izmjenu" class="btn btn-link samo-racunalo">Dodaj izmjenu</a>{{end}}
 </div>
@@ -26,10 +26,10 @@
   <p class="form-help">Kako su objavljeni u Narodnim novinama. Svaki se otvara kao zaseban akt, s poveznicom na Narodne novine.</p>
   <div class="propis-stanja-retci">
   {{range .Akti}}
-    <div class="redak propis-stanja-redak">{{icon "file-text"}}<span class="redak-tekst"><span class="redak-glavno">{{.NN.Puno}}, akt {{.NN.Akt}} · {{.Naziv}}</span><span class="redak-sporedno">{{with .Objava}}objavljeno {{.}}{{end}}{{if .Od}} · {{if .JosNe}}stupa na snagu{{else}}na snazi od{{end}} {{.Od}}{{end}}{{with .Opis}} · {{.}}{{end}}</span></span>
+    <div class="redak propis-stanja-redak">{{icon "file-text"}}<span class="redak-tekst"><span class="redak-glavno">{{.Izdanje}}{{if .NN.UNN}}, akt {{.NN.Akt}}{{end}} · {{.Naziv}}</span><span class="redak-sporedno">{{with .Objava}}objavljeno {{.}}{{end}}{{if .Od}} · {{if .JosNe}}stupa na snagu{{else}}na snazi od{{end}} {{.Od}}{{end}}{{with .Opis}} · {{.}}{{end}}</span></span>
       <span class="propis-stanje-cip">{{if .Izvorni}}izvorni tekst{{else}}izmjena{{end}}</span>
       <a href="{{.Poveznica}}">Otvori</a>
-      <a href="{{.PoveznicaNN}}" target="_blank" rel="noopener">{{.NN.Puno}} ↗</a>
+      {{if .PoveznicaNN}}<a href="{{.PoveznicaNN}}" target="_blank" rel="noopener">{{.Izdanje}} ↗</a>{{end}}
     </div>
   {{end}}
   </div>

@@ -95,7 +95,7 @@ type IzmjenaNaSlaganju struct {
 
 // natpisStanja je „NN 66/19, 84/21, 47/23” za stanje nakon izmjena red[:k]
 func natpisStanja(p *models.Propis, red []models.IzmjenaPropisa, k int) string {
-	natpis := p.NN.Kratko()
+	natpis := p.IzdanjeKratko()
 	for _, iz := range red[:k] {
 		natpis += ", " + strings.TrimPrefix(iz.NN.Kratko(), "NN ")
 	}

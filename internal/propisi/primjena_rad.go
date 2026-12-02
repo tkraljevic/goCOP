@@ -25,10 +25,13 @@ type radniDio struct {
 // cvor je stavak ili točka nabrajanja. Staro je broj u tekstu prije
 // izmjene, bez zagrada i završne točke („3”, „71.a”, „2.1”, „a”); stavak i
 // podstavak bez oznake broje se redom. Čvor koji je izmjena dodala nema
-// starog broja i uputa ga ne pogađa.
+// starog broja i uputa ga ne pogađa, osim kad je novi tekst jednog starog
+// čvora („Stavak 4. mijenja se i glasi:”): taj nosi njegov stari broj, pa
+// „Iza stavka 4. dodaje se …” u istoj izmjeni nađe novi stavak 4.
 type cvor struct {
 	staro    string
 	novi     bool
+	umjesto  bool   // novi tekst starog čvora; nosi njegov stari broj
 	tocka    bool   // točka nabrajanja, a ne stavak
 	vrsta    string // models.Tocka* za točku
 	oznaka   string // kako piše: „(3)”, „71.”, „a)”
@@ -204,7 +207,7 @@ func nadji(popisi []*[]*cvor, brojevi []string) ([]mjesto, string) {
 func nadjiJedan(popisi []*[]*cvor, broj string) (mjesto, bool) {
 	for _, p := range popisi {
 		for _, c := range *p {
-			if !c.novi && c.staro == broj {
+			if (!c.novi || c.umjesto) && c.staro == broj {
 				return mjesto{popis: p, c: c}, true
 			}
 		}
@@ -261,12 +264,14 @@ func (m mjesto) ukloni() {
 }
 
 // preoznaci daje čvorovima nove brojeve u obliku stare oznake: „(3)”
-// postaje „(4)”, „3.” postaje „4.”, „3)” postaje „4)”. Stari broj ostaje,
+// postaje „(4)”, „3.” postaje „4.”, „3)” postaje „4)”. Čvor bez oznake
+// ostaje bez nje. Stari broj ostaje,
 // pa ga sljedeća uputa iste izmjene i dalje pogađa kao „dosadašnji”.
 func preoznaci(m []mjesto, brojevi []string) {
 	for i, x := range m {
 		o := x.c.oznaka
 		switch {
+		case o == "": // podstavak „–” i stavak bez oznake nemaju broja u tekstu
 		case strings.HasPrefix(o, "("):
 			x.c.oznaka = "(" + brojevi[i] + ")"
 		case strings.HasSuffix(o, ")"):

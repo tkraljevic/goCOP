@@ -437,7 +437,11 @@ func (s *ReadingService) Delete(ctx context.Context, perms *models.UserPermissio
 	if !s.CanDelete(ctx, perms, existing) {
 		return nil, fmt.Errorf("nemate pravo brisati ovo očitanje")
 	}
-	return existing, s.repo.Delete(ctx, id)
+	obrisao := ""
+	if perms != nil {
+		obrisao = perms.User.ID.String()
+	}
+	return existing, s.repo.ObrisiKao(ctx, id, obrisao)
 }
 
 // Overview slaže pregled svih letvi sa zadnjim očitanjem, promjenom i fazom.
