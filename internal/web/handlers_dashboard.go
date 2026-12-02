@@ -267,5 +267,7 @@ func (h *DashboardHandler) glavaNaslovne(r *http.Request, perms *models.UserPerm
 		data.Teren, data.Traka = true, h.trakaZaPodrucje(r.Context(), *d.AreaID, *d.SectorID)
 	case uPregled, uGost:
 		data.Teren, data.Traka = true, &TrakaNaslovne{Tekst: TrakaPregleda, Ikona: "eye"}
+	case uCeka:
+		data.Teren, data.Traka = true, &TrakaNaslovne{Tekst: TrakaCekaUlogu, Ikona: "eye"}
 	}
 }

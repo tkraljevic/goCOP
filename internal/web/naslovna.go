@@ -44,6 +44,10 @@ const (
 	uObjekt    = "objekt"  // strojar, rukovatelj, voditelj posade
 	uPregled   = "pregled" // preglednik: samo čita, uz imena dežurnih i događanja
 	uGost      = "gost"    // gost obrane: samo gleda, bez imena
+	// uCeka je račun bez dužnosti: samo čita kao preglednik (Odluke
+	// (21. 11. 2026.)), ali nema područje, pa vidi samo kartice koje o
+	// području ne ovise
+	uCeka = "ceka"
 )
 
 // ulogaNaslovne je prva uloga osobe, po kojoj su traka i raspored Naslovne;
@@ -101,6 +105,7 @@ var pravilaUloga = []struct {
 	{uSkladiste, func(p *models.UserPermissions, sad time.Time) bool { return duznostSkladista(&p.User, sad) != nil }},
 	{uPregled, func(p *models.UserPermissions, sad time.Time) bool { return imaUlogu(&p.User, models.RoleViewer, sad) }},
 	{uGost, func(p *models.UserPermissions, sad time.Time) bool { return imaUlogu(&p.User, models.RoleGuest, sad) }},
+	{uCeka, func(p *models.UserPermissions, _ time.Time) bool { return cekaUlogu(&p.User) }},
 }
 
 // karticeZaUlogu su kartice Naslovne po ulozi, redom
@@ -119,6 +124,7 @@ var karticeZaUlogu = map[string][]string{
 	uSkladiste: {kZaRijesiti, kSkladiste, kSredstvaTeren, kPrometSredstva},
 	uPregled:   {kStanjeObrane, kDogadjanja, kVodostaji, kVrijeme, kJaceOborine, kSnijeg, kLed},
 	uGost:      {kStanjeObrane, kVodostaji, kVrijeme, kJaceOborine, kSnijeg, kLed},
+	uCeka:      {kVrijeme, kJaceOborine, kSnijeg, kLed},
 }
 
 // imaUlogu: osoba ima valjanu dužnost s ulogom
@@ -128,6 +134,9 @@ func imaUlogu(u *models.User, uloga models.Role, sad time.Time) bool {
 
 // TrakaPregleda je napomena iznad kartica gosta i preglednika
 const TrakaPregleda = "Račun za pregled: možete gledati, ali ne i upisivati."
+
+// TrakaCekaUlogu je napomena iznad kartica računa koji još nema dužnost
+const TrakaCekaUlogu = "Vaš račun čeka da mu administrator dodijeli ulogu. Dotad možete samo gledati."
 
 // karticeUloge su kartice Naslovne svih uloga osobe: najprije kartice prve
 // uloge, pa nove kartice svake sljedeće; nil znači dosadašnju Naslovnu. Za
