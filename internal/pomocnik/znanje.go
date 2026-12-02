@@ -49,7 +49,8 @@ var shemaZnanja = []string{
 		naslov TEXT NOT NULL,
 		tekst TEXT NOT NULL,
 		poglavlje TEXT NOT NULL DEFAULT '',
-		naslov_poglavlja TEXT NOT NULL DEFAULT ''
+		naslov_poglavlja TEXT NOT NULL DEFAULT '',
+		podnaslov TEXT NOT NULL DEFAULT ''
 	)`,
 	`CREATE VIRTUAL TABLE IF NOT EXISTS kazalo USING fts5(
 		naslov, alati, kada, tekst,
@@ -152,8 +153,8 @@ func upisiOdlomke(ctx context.Context, tx *sql.Tx, odlomci []Odlomak) error {
 		return err
 	}
 	for _, o := range odlomci {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO odlomci_pomoci (sidro, naslov, tekst, poglavlje, naslov_poglavlja)
-			VALUES (?, ?, ?, ?, ?)`, o.Sidro, o.Naslov, o.Tekst, o.Poglavlje, o.NaslovPoglavlja); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO odlomci_pomoci (sidro, naslov, tekst, poglavlje, naslov_poglavlja, podnaslov)
+			VALUES (?, ?, ?, ?, ?, ?)`, o.Sidro, o.Naslov, o.Tekst, o.Poglavlje, o.NaslovPoglavlja, o.Podnaslov); err != nil {
 			return err
 		}
 	}

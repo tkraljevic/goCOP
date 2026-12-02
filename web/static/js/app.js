@@ -682,11 +682,16 @@ function renderMarkdown(md) {
     document.querySelectorAll('.detail-section[id]').forEach(function (o) {
       var h2 = o.querySelector('h2');
       var poglavlje = h2 ? h2.textContent.trim() : '';
-      var podnaslov = '', sidro = o.id;
-      o.querySelectorAll('.pomoc-tekst h3, .pomoc-tekst p, .pomoc-tekst li, .pomoc-tekst dd').forEach(function (el) {
+      var podnaslov = '', h3 = '', sidro = o.id, sidroH3 = o.id;
+      o.querySelectorAll('.pomoc-tekst h3, .pomoc-tekst h4, .pomoc-tekst p, .pomoc-tekst li, .pomoc-tekst dd').forEach(function (el) {
         if (el.tagName === 'H3') {
-          podnaslov = el.textContent.trim();
-          if (el.id) { sidro = el.id; }
+          h3 = podnaslov = el.textContent.trim();
+          sidroH3 = sidro = el.id || o.id;
+          return;
+        }
+        if (el.tagName === 'H4') {
+          podnaslov = h3 ? h3 + ' — ' + el.textContent.trim() : el.textContent.trim();
+          sidro = el.id || sidroH3;
           return;
         }
         if (el.querySelector('p, li')) { return; }

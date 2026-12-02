@@ -2439,6 +2439,9 @@ textarea {
 .pomoc-tekst h3 {
   margin: 1.25rem 0 0.4rem; font-size: 0.95rem; color: var(--text-strong);
 }
+.pomoc-tekst h4 {
+  margin: 1rem 0 0.35rem; font-size: 0.875rem; font-weight: 600; color: var(--text-strong);
+}
 .pomoc-tekst ul, .pomoc-tekst ol { margin: 0 0 0.75rem; padding-left: 1.2rem; }
 .pomoc-tekst li { margin-bottom: 0.4rem; }
 .pomoc-pojmovi dt { font-weight: 700; color: var(--text-strong); margin-top: 0.6rem; }
@@ -2540,7 +2543,7 @@ textarea {
   .pomoc-podnaslovi nav { padding: 0 0.5rem 0.5rem; }
   .pomoc-podnaslovi nav::before { content: none; }
 }
-.detail-section[id], .pomoc-tekst li[id], .pomoc-tekst h3[id] { scroll-margin-top: calc(var(--vrh-visina, 4rem) + 1rem); }
+.detail-section[id], .pomoc-tekst li[id], .pomoc-tekst h3[id], .pomoc-tekst h4[id] { scroll-margin-top: calc(var(--vrh-visina, 4rem) + 1rem); }
 
 @media (max-width: 560px) {
   .pomoc-brzi > a { padding: 0.6rem; gap: 0.6rem; }
