@@ -195,7 +195,8 @@
 {{if .Ranije.Od}}
 <section class="letva-ploca prog-ploca" id="ranije">
   <h2>Ranija prognoza</h2>
-  <p>Baza prognoza čuva svako izdanje; najstarije je od {{.Ranije.Od}}. Odaberite dan i sat:
+  <p>Svako izdanje čuva se 90 dana. Od starijih ostaje jedno na dan, uz nisku vodu četiri, a sva oko obrane, akata,
+    prijeđenih pragova i naglog porasta. Dan možete i označiti, pa se čuva cijeli. Najstarije izdanje u bazi je od {{.Ranije.Od}}. Odaberite dan i sat:
     izvoz u Excel isti je kao za zadnje izdanje, s brojkama, upozorenjima, dnevnom prognozom i kišom toga izdanja, a
     mjerenja na grafovima sežu do sata izdanja. Koji dan daje satni, a koji dnevni model ide po izboru „Tablica, grafovi i izvoz”
     gore. Kad u tom satu prognoza nije izdana, nudi se najbliže ranije izdanje;
@@ -216,6 +217,36 @@
     {{else}}<p class="razmjena-upozorenje">{{icon "triangle-alert"}} {{.Ranije.Poruka}}</p>{{end}}
     {{with .Ranije.Drugi}}{{if .URL}}<p>{{.Tekst}} <a href="{{.URL}}">{{.Poveznica}}</a></p>{{end}}{{end}}
   </div>{{end}}
+  {{with .Cuvanje.Redak}}<div class="prog-dan-cuvanje" id="cuvanje-dana">
+    <div class="prog-dan-tekst">
+      <p class="prog-dan-naslov">{{.Naslov}}{{if .Oznacen}} <span class="prog-dan-cip">označen rukom</span>{{else}} · {{.Stanje}}{{end}}</p>
+      <p class="prog-dan-opis">{{.Opis}}</p>
+    </div>
+    {{if .Upis}}<form method="POST" action="/prognoze/postavke/cuvaj-dan" class="prog-dan-razlog">
+      <input type="hidden" name="dan" value="{{.Dan}}"><input type="hidden" name="sat" value="{{.Sat}}">
+      <span class="prog-ranije-polje prog-dan-razlog-polje"><label for="razlog_dana">Razlog</label>
+        <input type="text" name="razlog" id="razlog_dana" class="form-control" maxlength="500" required autofocus></span>
+      <button type="submit" class="btn btn-primary">Spremi</button>
+      <a href="{{.Odustani}}" class="btn btn-link">Odustani</a>
+    </form>
+    {{else if .MozeOznaciti}}<a href="{{.Oznaci}}" class="btn prog-obrub">Čuvaj cijeli dan</a>
+    {{else if .MozeMaknuti}}<form method="POST" action="/prognoze/postavke/makni-oznaku">
+      <input type="hidden" name="dan" value="{{.Dan}}"><input type="hidden" name="sat" value="{{.Sat}}">
+      <button type="submit" class="btn prog-obrub">Makni oznaku</button>
+    </form>{{end}}
+  </div>{{end}}
+  {{if .Cuvanje.Oznaceni}}{{$smije := .Cuvanje.Smije}}
+  <details class="prog-sklop prog-oznaceni-dani">
+    <summary><span class="prog-sklop-naslov">Dani označeni rukom ({{len .Cuvanje.Oznaceni}})</span>
+      <span class="prog-sklop-opis">tko je označio i zašto{{if $smije}}; oznaku se može maknuti{{end}}</span></summary>
+    <ul class="prog-oznaceni-popis">{{range .Cuvanje.Oznaceni}}
+      <li><div><span class="prog-dan-naslov">{{.Naslov}}</span> <span class="prog-dan-opis">{{.Opis}}</span></div>
+        {{if $smije}}<form method="POST" action="/prognoze/postavke/makni-oznaku">
+          <input type="hidden" name="dan" value="{{.Dan}}">
+          <button type="submit" class="btn btn-link">Makni oznaku</button>
+        </form>{{end}}</li>{{end}}
+    </ul>
+  </details>{{end}}
 </section>
 {{end}}
 

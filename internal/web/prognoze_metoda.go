@@ -238,7 +238,9 @@ func OpisMetode(udio int, izdaje string) []OdjeljakMetode {
 				"međuslivovima i tuđim prognozama koje je izdavač tada imao, ide razmjenom ostalim čvorovima. Uz "+
 				"vrijeme izdanja tada piše na kojem je čvoru izdano. Upozorenja uz izdanje zapisuje čvor koji izdaje, "+
 				"pa svi čvorovi pokazuju isto."),
-			tekstM("Baza prognoza čuva svako izdanje. Na stranici Postavke prognoze, u odjeljku „Ranija prognoza”, "+
+			tekstM("Svako izdanje čuva se 90 dana. Od starijih ostaje jedno na dan, uz nisku vodu četiri, a sva oko "+
+				"obrane, akata, prijeđenih pragova i naglog porasta, i na danima koje je netko označio. "+
+				"Na stranici Postavke prognoze, u odjeljku „Ranija prognoza”, "+
 				"birate dan i sat, a izvoz u Excel tada daje to izdanje kakvo je bilo, s upozorenjima, dnevnom "+
 				"prognozom, kišom i mjerenjima do sata izdanja. Koji dan daje satni, a koji dnevni model ide po "+
 				"današnjem izboru u Postavkama prognoze. Kad u tom satu prognoza nije izdana, uzima se najbliže "+

@@ -319,11 +319,13 @@ func TestOdlukeOPravimaStojeNadRutama(t *testing.T) {
 		t.Fatal(err)
 	}
 	for put, ograda := range map[string]string{
-		`"POST /pretplate/dodaj"`:         "smijePratiti(",
-		`"POST /pretplate/ukloni"`:        "smijePratiti(",
-		`"POST /pretplate/obrisi"`:        "smijePratiti(",
-		`"POST /prognoze/generiraj"`:      "trebaDezurnog(",
-		`"POST /administracija/ulaganje"`: "s.samoAdmin(",
+		`"POST /pretplate/dodaj"`:                "smijePratiti(",
+		`"POST /pretplate/ukloni"`:               "smijePratiti(",
+		`"POST /pretplate/obrisi"`:               "smijePratiti(",
+		`"POST /prognoze/generiraj"`:             "trebaDezurnog(",
+		`"POST /prognoze/postavke/cuvaj-dan"`:    "trebaDezurnog(",
+		`"POST /prognoze/postavke/makni-oznaku"`: "trebaDezurnog(",
+		`"POST /administracija/ulaganje"`:        "s.samoAdmin(",
 	} {
 		nadjena := false
 		for _, redak := range strings.Split(string(b), "\n") {
