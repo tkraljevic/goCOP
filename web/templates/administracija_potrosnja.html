@@ -1,0 +1,118 @@
+{{template "base.html" .}}
+
+{{define "title"}}goCOP — Potrošnja resursa{{end}}
+
+{{/* Znak „?” vodi na odjeljak Pomoći o ovoj stranici */}}
+{{define "sidroPomoci"}}#potrosnja-resursa{{end}}
+
+{{define "content"}}
+{{/* Potrošnja resursa po crtežu 18b · 7 (goCOP-m3): pločice, Memorija i
+     Procesor zadnjih 10 minuta jedno uz drugo (na mobitelu Procesor prvi),
+     Poslovi u pozadini, Prostor na disku. Snimka po poslovima i Sačuvane
+     snimke dolaze sa snimanjem. Brojke osvježava skripta dolje svakih 5 s,
+     samo dok je stranica vidljiva. */}}
+<div class="adm-stranica stranica-potrosnja">
+<a class="adm-natrag" href="/administracija">{{icon "arrow-left"}} Administracija</a>
+<div class="page-header">
+  <div>
+    <h1 class="page-title" data-naziv-stranice>Potrošnja resursa</h1>
+    <p class="page-desc">Koliko procesora i memorije troši goCOP na ovom računalu i koji posao to troši. Brojke se osvježavaju svakih 5 sekundi.</p>
+    <div class="rac-cipovi">
+      <span class="adm-doseg" title="Vrijedi samo na ovom računalu.">R · samo ovo računalo</span>
+      {{with .Racunalo}}<span class="rac-cip">{{.}}</span>{{end}}
+      <span class="rac-cip" data-polje="radi">{{.Brojke.Radi}}</span>
+      {{with .Izdanje}}<span class="rac-cip">{{.}}</span>{{end}}
+      <span class="rac-cip">{{.Sustav}}</span>
+    </div>
+  </div>
+</div>
+
+<div class="mod-napomena">{{icon "info"}}<span>Ovdje se vidi samo goCOP na ovom računalu. Za kućni server otvori ovu stranicu na njegovoj adresi.</span></div>
+
+{{with .Brojke}}
+<div class="baz-plocice">
+  <div class="baz-plocica"><span class="n" data-polje="procesor">{{.Procesor}}</span><span class="l">procesor, prosjek zadnje minute</span></div>
+  <div class="baz-plocica"><span class="n" data-polje="memorija">{{.Memorija}}</span><span class="l" data-polje="memorijaNatpis">{{.MemorijaNatpis}}</span></div>
+  <div class="baz-plocica"><span class="n" data-polje="zadataka">{{.Zadataka}}</span><span class="l">zadataka u radu (gorutina)</span></div>
+  <div class="baz-plocica"><span class="n" data-polje="ciscenje">{{.Ciscenje}}</span><span class="l">procesora za čišćenje memorije</span></div>
+</div>
+
+<div class="pot-par">
+<section class="adm-kartica pot-memorija" aria-labelledby="pot-memorija">
+  <h2 id="pot-memorija">Memorija <span class="rac-doseg" title="Vrijedi samo na ovom računalu.">R</span></h2>
+  <p class="form-help">Koliko memorije program drži sada i za što.</p>
+  <ul class="baz-prostor pot-dijelovi" data-popis="dijelovi">
+    {{range .Dijelovi}}<li>
+      <span class="baz-prostor-naziv">{{.Naziv}}</span>
+      <span class="baz-prostor-traka" aria-hidden="true"><span style="width: {{.Postotak}}%"></span></span>
+      <span class="baz-prostor-velicina">{{.Vrijednost}}</span>
+    </li>{{end}}
+  </ul>
+  <p class="form-help" data-polje="memorijaUkupno">{{.MemorijaUkupno}}</p>
+  <p class="form-help" data-polje="memorijaBaza">{{.MemorijaBaza}}</p>
+</section>
+
+<section class="adm-kartica pot-procesor" aria-labelledby="pot-procesor">
+  <h2 id="pot-procesor">Procesor zadnjih 10 minuta <span class="rac-doseg" title="Vrijedi samo na ovom računalu.">R</span></h2>
+  <p class="form-help">Udio svih jezgri koji je goCOP zauzeo, stupac po 15 sekundi.</p>
+  <div class="pot-graf" data-popis="stupci" role="img" aria-label="Udio procesora po 15 sekundi, zadnjih 10 minuta">
+    {{range .Stupci}}<span class="pot-stupac{{if .SatniKrug}} krug{{end}}" style="height: {{.Visina}}%" title="{{.Naslov}}"></span>{{end}}
+  </div>
+  <p class="pot-legenda"><span class="pot-oznaka krug"></span>dok radi satni krug <span class="pot-oznaka"></span>ostalo</p>
+  <p class="form-help" data-polje="procesorRecenica">{{.ProcesorRecenica}}</p>
+</section>
+</div>
+
+<section class="adm-kartica" aria-labelledby="pot-poslovi">
+  <h2 id="pot-poslovi">Poslovi u pozadini <span class="rac-doseg" title="Vrijedi samo na ovom računalu.">R</span></h2>
+  <p class="form-help">Koliko je dugo trajao svaki posao od pokretanja programa. Pamti se samo u memoriji, do sljedećeg pokretanja.</p>
+  <div class="pot-poslovi" role="table" aria-label="Poslovi u pozadini">
+    <div class="pot-posao pot-glava" role="row"><span role="columnheader">Posao</span><span role="columnheader">Zadnji put</span><span role="columnheader">Trajanje</span><span role="columnheader">Prosjek</span><span role="columnheader">Sada</span></div>
+    <div data-popis="poslovi" role="rowgroup">
+    {{range .Poslovi}}<div class="pot-posao" role="row">
+      <span class="pot-naziv" role="cell">{{.Naziv}}</span>
+      <span role="cell">{{.Zadnji}}</span><span role="cell">{{.Trajanje}}</span><span role="cell">{{.Prosjek}}</span>
+      <span role="cell" class="pot-sada{{if .Radi}} radi{{end}}">{{.Sada}}</span>
+      <span class="pot-kratko">{{.Zadnji}} · trajalo {{.Trajanje}} · prosjek {{.Prosjek}}</span>
+    </div>{{else}}<p class="form-help">Još nijedan posao nije završio od pokretanja programa.</p>{{end}}
+    </div>
+  </div>
+</section>
+{{end}}
+
+<section class="adm-kartica" aria-labelledby="pot-disk">
+  <h2 id="pot-disk">Prostor na disku <span class="rac-doseg" title="Vrijedi samo na ovom računalu.">R</span></h2>
+  <p class="form-help">Veličine baza i datoteka su na Održavanju baze.</p>
+  <a class="pot-poveznica" href="/administracija/baza#prostor">Održavanje baze › Što zauzima prostor {{icon "arrow-right"}}</a>
+</section>
+</div>
+
+<script>
+// Brojke uživo: svakih 5 s, samo dok je stranica vidljiva. Tekstovi stižu
+// već ispisani, pa skripta samo mijenja sadržaj.
+(() => {
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const crtaj = {
+    dijelovi: d => '<li><span class="baz-prostor-naziv">' + esc(d.naziv) + '</span><span class="baz-prostor-traka" aria-hidden="true"><span style="width: ' + (+d.postotak) + '%"></span></span><span class="baz-prostor-velicina">' + esc(d.vrijednost) + '</span></li>',
+    stupci: s => '<span class="pot-stupac' + (s.satniKrug ? ' krug' : '') + '" style="height: ' + (+s.visina) + '%" title="' + esc(s.naslov) + '"></span>',
+    poslovi: p => '<div class="pot-posao" role="row"><span class="pot-naziv" role="cell">' + esc(p.naziv) + '</span><span role="cell">' + esc(p.zadnji) + '</span><span role="cell">' + esc(p.trajanje) + '</span><span role="cell">' + esc(p.prosjek) + '</span><span role="cell" class="pot-sada' + (p.radi ? ' radi' : '') + '">' + esc(p.sada) + '</span><span class="pot-kratko">' + esc(p.zadnji) + ' · trajalo ' + esc(p.trajanje) + ' · prosjek ' + esc(p.prosjek) + '</span></div>',
+  };
+  const osvjezi = () => {
+    if (document.visibilityState !== 'visible') return;
+    fetch('/administracija/potrosnja/brojke', {headers: {'Accept': 'application/json'}})
+      .then(r => r.ok ? r.json() : null)
+      .then(b => {
+        if (!b) return;
+        document.querySelectorAll('[data-polje]').forEach(el => { const v = b[el.dataset.polje]; if (v != null) el.textContent = v; });
+        document.querySelectorAll('[data-popis]').forEach(el => {
+          const popis = b[el.dataset.popis], f = crtaj[el.dataset.popis];
+          if (Array.isArray(popis) && popis.length && f) el.innerHTML = popis.map(f).join('');
+        });
+      })
+      .catch(() => {});
+  };
+  setInterval(osvjezi, 5000);
+  document.addEventListener('visibilitychange', osvjezi);
+})();
+</script>
+{{end}}

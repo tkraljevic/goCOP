@@ -62,6 +62,9 @@ func TestWhoami(t *testing.T) {
 	var moduli []string
 	for _, m := range ja.Modules {
 		moduli = append(moduli, m.ID+"="+m.Label)
+		if m.ID == models.ModuleReadings && !strings.Contains(m.Contains, "prognoze") {
+			t.Errorf("Očitanja bez prognoza u contains: %q", m.Contains)
+		}
 	}
 	ocekivani, err := o.moduli.Visibility(ctx, k.User, k.Perms)
 	if err != nil {

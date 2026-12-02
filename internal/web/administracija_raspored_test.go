@@ -90,7 +90,7 @@ func TestAdministracijaSkupineRedom(t *testing.T) {
 	}
 	kartice := map[string][]string{
 		"skupina-ustroj":    {"/organizacija", "/users", "/administracija/prijava-izvana", "/administracija/sudionici", "/moduli", "/administracija/nazivi"},
-		"skupina-mreza":     {"/settings", "/sinkronizacija", "/pretplate", "/administracija/baza", "/administracija/prijave-gresaka"},
+		"skupina-mreza":     {"/settings", "/sinkronizacija", "/pretplate", "/administracija/baza", "/administracija/prijave-gresaka", "/administracija/potrosnja"},
 		"skupina-vodostaji": {"/administracija/telemetrija", "/administracija/izvori", "/administracija/uvoz-niza", "/prognoze/postavke"},
 		"skupina-akti":      {"/administracija/posta", "/administracija/zig", "/administracija/potpisi", "/administracija/obracun"},
 		"skupina-izgled":    {"/administracija/tema", "/administracija/karte"},
@@ -132,7 +132,7 @@ func TestDosegKartica(t *testing.T) {
 		"telemetrija": DosegRacunalo, "izvori": DosegRacunalo, "pretplate": DosegRacunalo,
 		"nazivi": DosegMreza, "organizacija": DosegMreza, "opcije": DosegMreza, "zig": DosegMreza,
 		"racunalo": DosegOboje, "karte": DosegOboje, "posta": DosegOboje, "baza": DosegOboje,
-		"prognoza": DosegMreza, "razmjena": "", "unos": "",
+		"prognoza": DosegMreza, "razmjena": "", "unos": "", "potrosnja": DosegRacunalo,
 	} {
 		if doseg[kljuc] != zeli {
 			t.Errorf("%s: %q, a treba %q", kljuc, doseg[kljuc], zeli)
@@ -163,7 +163,7 @@ func TestAdministracijaKarticePratePrava(t *testing.T) {
 	for _, href := range []string{"/administracija/telemetrija", "/administracija/izvori", "/administracija/uvoz-niza", "/moduli",
 		"/administracija/nazivi", "/administracija/sudionici", "/administracija/opcije", "/administracija/tema", "/administracija/karte",
 		"/administracija/posta", "/administracija/obracun", "/administracija/potpisi", "/administracija/zig", "/administracija/uvozi",
-		"/prognoze/postavke", "/organizacija", "/users", "/administracija/prijava-izvana"} {
+		"/prognoze/postavke", "/organizacija", "/users", "/administracija/prijava-izvana", "/administracija/potrosnja"} {
 		if strings.Contains(html, `href="`+href+`"`) {
 			t.Errorf("Ana vidi karticu %s", href)
 		}
