@@ -329,6 +329,31 @@ func (r *Recorder) LatestOf(ctx context.Context, entities []string) ([]Version, 
 	return r.query(ctx, q+` ORDER BY version_id`, args...)
 }
 
+// ZadnjeZapisa vraća za svaki navedeni zapis entiteta verziju koja je na
+// površini (kao Latest), po identifikatoru zapisa, jednim upitom na
+// najviše 500 zapisa. Zapis kojeg nema u knjizi u mapi nema.
+func (r *Recorder) ZadnjeZapisa(ctx context.Context, entity string, entityIDs []string) (map[string]Version, error) {
+	out := make(map[string]Version, len(entityIDs))
+	for pocetak := 0; pocetak < len(entityIDs); pocetak += 500 {
+		dio := entityIDs[pocetak:min(pocetak+500, len(entityIDs))]
+		args := make([]any, 0, len(dio)+1)
+		args = append(args, entity)
+		for _, id := range dio {
+			args = append(args, id)
+		}
+		verzije, err := r.query(ctx, `SELECT `+columns+` FROM record_versions v
+			WHERE entity = ? AND entity_id IN (?`+strings.Repeat(",?", len(dio)-1)+`)
+			AND version_id = (SELECT MAX(version_id) FROM record_versions w WHERE w.entity = v.entity AND w.entity_id = v.entity_id)`, args...)
+		if err != nil {
+			return nil, err
+		}
+		for _, v := range verzije {
+			out[v.EntityID] = v
+		}
+	}
+	return out, nil
+}
+
 // Verzije vraća verzije s navedenim identitetima, redom nastanka; identitet
 // kojeg nema u knjizi preskače
 func (r *Recorder) Verzije(ctx context.Context, versionIDs []string) ([]Version, error) {

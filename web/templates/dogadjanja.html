@@ -55,7 +55,7 @@
   </header>
   <ol class="dog-popis">
     {{range .Dogadjaji}}
-    <li class="dog-redak{{if .Vazno}} vazno{{end}}">
+    <li class="dog-redak{{if .Vazno}} vazno{{end}}{{if .Ponisteno}} ponisteno{{end}}">
       <span class="dog-sat mono">{{satHR .Kad}}</span>
       <span class="dog-ikona" title="{{.ModulNaziv}}">{{icon .ModulIkona}}</span>
       <div class="dog-tijelo">
@@ -65,6 +65,7 @@
         </div>
         {{if .Tekst}}<p class="dog-tekst">{{.Tekst}}</p>{{end}}
         {{if .Tko}}<p class="dog-tko">{{.Tko}}</p>{{end}}
+        {{with .Ponisteno}}<p class="dog-ponisteno">{{.Redak}}</p>{{end}}
       </div>
       {{if and $.SmijeBrisati (ne .Modul "djelatnici")}}<form method="POST" action="/dogadjanja/obrisi" class="dog-obrisi" onsubmit="return confirm('Obrisati ovaj zapis s oglasne ploče? Briše se ta verzija iz knjige na ovom čvoru.')"><input type="hidden" name="verzija" value="{{.VersionID}}"><button type="submit" class="dog-obrisi-gumb" title="Obriši s ploče" aria-label="Obriši s ploče">{{icon "trash"}}</button></form>{{end}}
     </li>
