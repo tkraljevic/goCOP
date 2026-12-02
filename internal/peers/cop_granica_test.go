@@ -3,13 +3,14 @@ package peers
 import (
 	"archive/zip"
 	"bytes"
+	"errors"
 	"io"
 	"testing"
 )
 
-// Granica broji stvarno pročitane bajtove svih dijelova jednog čitanja.
-// Svaki dio sam stane u granicu, ali drugi više ne stane u ono što je prvi
-// ostavio. Dio koji točno popuni ostatak čita se cijeli.
+// Prvi dio troši granicu; drugi više ne stane u ostatak (odbije ga već
+// zaglavlje); treći točno popuni ostatak i čita se cijeli. Da čitač broji
+// stvarne bajtove, a ne zaglavlje, pokazuje drugi dio testa.
 func TestGranicaCopaBrojiProcitano(t *testing.T) {
 	const poruka = "datoteke uvoza zajedno su veće od 1 MB kad se raspakiraju"
 	prvi := bytes.Repeat([]byte("a"), 600_000)
@@ -100,5 +101,20 @@ func TestBrojStavkiCopaNaGraniciCitanja(t *testing.T) {
 	}
 	if string(potpisZaglavljaCopa) != "PK\x01\x02" {
 		t.Errorf("potpis zaglavlja je %q", potpisZaglavljaCopa)
+	}
+}
+
+// citacSGreskom je ZIP koji se ne da pročitati, kao kad disk javi grešku.
+type citacSGreskom struct{ err error }
+
+func (c citacSGreskom) ReadAt([]byte, int64) (int, error) { return 0, c.err }
+
+// Greška čitanja vraća se pozivatelju; brojanje stavki ne smije zapeti u
+// petlji kad čitanje ništa ne da.
+func TestBrojStavkiCopaGreskaCitanja(t *testing.T) {
+	greska := errors.New("disk se ne da pročitati")
+	err := provjeriBrojStavkiCopa(citacSGreskom{greska}, 2*velicinaCitanjaCopa, 10)
+	if !errors.Is(err, greska) {
+		t.Errorf("greška čitanja: %v", err)
 	}
 }

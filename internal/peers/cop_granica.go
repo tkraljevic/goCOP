@@ -5,9 +5,7 @@ package peers
 // zna se raspakirati u mnogo puta više, pa se broje stvarno pročitani
 // bajtovi; veličina iz zaglavlja dijela je samo brza provjera prije čitanja.
 //
-// Isto radi i goCOP-ov paket raspakiraj, za uvoz datoteka. Ovdje je
-// namjerno zasebna kopija samo onoga što treba paketu kanala, da peers ne
-// ovisi o goCOP-ovim paketima. Poruke su iste kao u raspakiraj.
+// Tekst poruka se ne mijenja: korisnik ih već vidi u ovom obliku.
 
 import (
 	"archive/zip"
