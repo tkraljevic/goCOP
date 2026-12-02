@@ -94,13 +94,8 @@ func (s *ReadingService) StanjeIspravka(ctx context.Context, stationID string, s
 	return stanje
 }
 
-func hasAnyWriteRight(perms *models.UserPermissions) bool {
-	if perms == nil {
-		return false
-	}
-	return perms.IsGlobalAdmin || len(perms.AdminSectors) > 0 || len(perms.AdminAreas) > 0 ||
-		len(perms.AllowedSectors) > 0 || len(perms.AllowedAreas) > 0 || len(perms.AllowedSections) > 0
-}
+// hasAnyWriteRight javlja upisuje li osoba igdje (UserPermissions.UpisujeIgdje)
+func hasAnyWriteRight(perms *models.UserPermissions) bool { return perms.UpisujeIgdje() }
 
 // PrvoOcitanje vraća vrijeme najstarijeg očitanja vodostaja letve.
 func (s *ReadingService) PrvoOcitanje(ctx context.Context, stationID string) (time.Time, bool) {

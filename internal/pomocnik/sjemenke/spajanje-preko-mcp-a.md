@@ -40,8 +40,9 @@ Tailscalea. Kroz tunel i s javne adrese ne radi, ni s ispravnim ključem.
 
 Ključ nosi korisnika i njegove trenutne ovlasti, kao prijava u
 pregledniku. Vidiš samo alate modula koje on ima u izborniku. Kad mu
-dužnost istekne, istekne i ključu. Zato na početku pozovi `whoami`, a
-upute kako se nešto radi traži alatom `search_knowledge`. Ove upute
+dužnost istekne, istekne i ključu. Zato `whoami` pozovi kad odgovor ovisi
+o korisniku (njegova dionica, smije li upisivati), a upute kako se nešto
+radi traži alatom `search_knowledge`. Ove upute
 (sjemenke) dostupne su i kao MCP prompts; učitaj
 `kako-raditi-s-gocopom` prije prvog odgovora.
 

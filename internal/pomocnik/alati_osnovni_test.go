@@ -96,6 +96,88 @@ func TestWhoami(t *testing.T) {
 	}
 }
 
+// s pravima kakva program slaže iz dužnosti (NewUserPermissions)
+func sPravima(k Korisnik) Korisnik {
+	k.Perms = models.NewUserPermissions(*k.User)
+	k.User = &k.Perms.User
+	return k
+}
+
+// whoami: can_write uz modul po pravu upisa, ne po popisu modula. Gost i
+// Preglednik vide Teren i Očitanja, ali ondje samo čitaju; vodočuvar
+// upisuje na Terenu i u Očitanjima.
+func TestWhoamiPravoUpisa(t *testing.T) {
+	o := novaOkolina(t)
+	ctx := context.Background()
+	s := servisOkoline(t, o, time.Now)
+	upisi := func(k Korisnik) map[string]bool {
+		t.Helper()
+		rez, err := s.Pozovi(ctx, k, "whoami", nil, "test")
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[string]bool{}
+		for _, m := range rez.(Ja).Modules {
+			out[m.ID] = m.CanWrite
+		}
+		return out
+	}
+	for _, uloga := range []models.Role{models.RoleGuest, models.RoleViewer} {
+		k := sPravima(izmisljeni("bbabic", models.Duty{ID: uuid.New(), Title: uloga.Label(), Role: uloga,
+			ScopeType: models.ScopeAll, SectorID: tekstPtr("P"), IsActive: true, IsPrimary: true}))
+		moduli := upisi(k)
+		for _, m := range []string{models.ModuleField, models.ModuleReadings} {
+			if upisuje, vidi := moduli[m]; !vidi || upisuje {
+				t.Errorf("%s, modul %s: vidi %v, can_write %v (treba vidjeti i samo čitati)", uloga, m, vidi, upisuje)
+			}
+		}
+		for m, upisuje := range moduli {
+			if upisuje {
+				t.Errorf("%s upisuje u modulu %s", uloga, m)
+			}
+		}
+	}
+
+	moduli := upisi(sPravima(izmisljeni("aanic", vodocuvar())))
+	if !moduli[models.ModuleField] || !moduli[models.ModuleReadings] {
+		t.Errorf("vodočuvar ne upisuje na Terenu ili u Očitanjima: %v", moduli)
+	}
+	if upisuje, vidi := moduli[models.ModuleUsers]; vidi && upisuje {
+		t.Error("vodočuvar ne upravlja djelatnicima")
+	}
+
+	// polje can_write je u JSON-u i kad je false, uz stara polja
+	b, err := json.Marshal(ModulJa{ID: models.ModuleField, Label: "Teren", Contains: "obilazak"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), `"can_write":false`) || !strings.Contains(string(b), `"contains":"obilazak"`) {
+		t.Errorf("modul u JSON-u: %s", b)
+	}
+}
+
+// upisujeU: Administracija samo globalni administrator, Djelatnici samo
+// uprava, ostalo svatko s pravom upisa; bez ovlasti nigdje
+func TestUpisujeU(t *testing.T) {
+	admin := &models.UserPermissions{IsGlobalAdmin: true}
+	uprava := &models.UserPermissions{AdminAreas: map[int]bool{91: true}}
+	dionica := &models.UserPermissions{AllowedSections: map[string]bool{"P.91.1": true}}
+	for _, c := range []struct {
+		modul string
+		perms *models.UserPermissions
+		treba bool
+	}{
+		{models.ModuleAdmin, admin, true}, {models.ModuleAdmin, uprava, false},
+		{models.ModuleUsers, uprava, true}, {models.ModuleUsers, dionica, false},
+		{models.ModuleRegisters, dionica, true}, {models.ModuleJournals, &models.UserPermissions{}, false},
+		{models.ModuleField, nil, false}, {models.ModuleUsers, nil, false}, {models.ModuleAdmin, nil, false},
+	} {
+		if got := upisujeU(c.modul, c.perms); got != c.treba {
+			t.Errorf("upisujeU(%s, %+v) = %v", c.modul, c.perms, got)
+		}
+	}
+}
+
 // lazniUstroj javlja grešku sektora ili područja
 type lazniUstroj struct{ sektori, podrucja error }
 
