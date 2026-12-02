@@ -9,6 +9,7 @@ package main
 // svježu arhivu dobiju paketima.
 
 import (
+	"context"
 	"database/sql"
 	"log"
 	"os"
@@ -20,6 +21,7 @@ import (
 	"gocop/internal/db"
 	"gocop/internal/models"
 	"gocop/internal/peers"
+	"gocop/internal/potrosnja"
 	"gocop/internal/svjeza"
 	"gocop/internal/web"
 )
@@ -68,6 +70,13 @@ func (s *svjezaArhiva) jednomDnevno(sada time.Time) {
 		return
 	}
 	defer s.radi.Unlock()
+	// Pokreće se iz satnog kruga, pa bi bez svoje oznake u snimci potrošnje
+	// izgledala kao satni krug.
+	potrosnja.Radi(context.Background(), potrosnja.SvjezaArhiva, func(context.Context) { s.uloziIIzdaj(sada, dan, ulozeno) })
+}
+
+// uloziIIzdaj je posao svježe arhive kad je na redu; zove se pod s.radi
+func (s *svjezaArhiva) uloziIIzdaj(sada time.Time, dan string, ulozeno bool) {
 	if !ulozeno {
 		ulaze, gotovo, ulozene := s.ulozi(sada)
 		if !gotovo {

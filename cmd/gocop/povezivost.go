@@ -27,6 +27,7 @@ import (
 
 	"gocop/internal/config"
 	"gocop/internal/peers"
+	"gocop/internal/potrosnja"
 	"gocop/internal/razmjena"
 	"gocop/internal/web"
 )
@@ -118,7 +119,9 @@ func pokreniPovezivost(ctx context.Context, cfg config.Povezivost, dir string, c
 		return stani
 	}
 	p.pokreniSignal(cvor, w)
-	p.teku.Go(func() { p.radi(ctx, w.Slusa()) })
+	p.teku.Go(func() {
+		potrosnja.Stalno(ctx, potrosnja.Povezivost, func(ctx context.Context) { p.radi(ctx, w.Slusa()) })
+	})
 	return stani
 }
 

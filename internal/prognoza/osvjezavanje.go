@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"gocop/internal/models"
+	"gocop/internal/potrosnja"
 	"gocop/internal/skok"
 )
 
@@ -293,7 +294,9 @@ func (o *Osvjezivac) Osvjezi(ctx context.Context) (*Ishod, error) {
 		najdalje = 96
 	}
 	for _, letva := range Redom(pojasi) {
-		izdane, err := r.Prognoziraj(letva, najdalje, o.Model)
+		var izdane []Izdana
+		var err error
+		potrosnja.Korak(ctx, potrosnja.KorakSatniLanac, func(context.Context) { izdane, err = r.Prognoziraj(letva, najdalje, o.Model) })
 		if err != nil {
 			ishod.BezPrognoze[letva] = err
 			continue
@@ -333,7 +336,9 @@ func (o *Osvjezivac) Osvjezi(ctx context.Context) (*Ishod, error) {
 	ishod.Izdane = append(ishod.Izdane, sidraDrugih(druge, sada)...)
 	var sidra []Izdana
 	var izborDnevni map[string]Izbor
-	ishod.Dnevne, sidra, ishod.BezDnevne, izborDnevni, ishod.Kisa, ishod.Uzvodno = o.dnevno(ctx, sada, od)
+	potrosnja.Korak(ctx, potrosnja.KorakDnevniModel, func(ctx context.Context) {
+		ishod.Dnevne, sidra, ishod.BezDnevne, izborDnevni, ishod.Kisa, ishod.Uzvodno = o.dnevno(ctx, sada, od)
+	})
 	for k, v := range izborDnevni {
 		ishod.Izbor[k] = v
 	}
@@ -380,8 +385,10 @@ func (o *Osvjezivac) Osvjezi(ctx context.Context) (*Ishod, error) {
 	ishod.Upozorenja = Upozori(ishod, pojasi, nizovi, vrhovi)
 	// Letve iz zapisa modela računaju se tek sad, pa glavni račun ne mogu ni
 	// srušiti ni usporiti.
-	o.dodatniKrug(ctx, ishod, glavniRacun{racunalo: r, inacice: inacice, pojasi: pojasi, nizovi: nizovi, od: od, najdalje: najdalje})
-	o.dnevniKrugZapisa(ctx, ishod, inacice, od)
+	potrosnja.Korak(ctx, potrosnja.KorakSatniLanac, func(ctx context.Context) {
+		o.dodatniKrug(ctx, ishod, glavniRacun{racunalo: r, inacice: inacice, pojasi: pojasi, nizovi: nizovi, od: od, najdalje: najdalje})
+	})
+	potrosnja.Korak(ctx, potrosnja.KorakDnevniModel, func(ctx context.Context) { o.dnevniKrugZapisa(ctx, ishod, inacice, od) })
 	return ishod, nil
 }
 

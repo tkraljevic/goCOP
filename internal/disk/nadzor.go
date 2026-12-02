@@ -7,6 +7,8 @@ import (
 	"slices"
 	"sync"
 	"time"
+
+	"gocop/internal/potrosnja"
 )
 
 // Nadzor povremeno mjeri diskove i pamti zadnje mjerenje za pločicu
@@ -40,7 +42,7 @@ func (n *Nadzor) Vrti(ctx context.Context, svakih time.Duration) {
 	t := time.NewTicker(svakih)
 	defer t.Stop()
 	for {
-		n.Provjeri()
+		potrosnja.Radi(ctx, potrosnja.NadzorDiska, func(context.Context) { n.Provjeri() })
 		select {
 		case <-ctx.Done():
 			return

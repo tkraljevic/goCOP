@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"gocop/internal/models"
+	"gocop/internal/potrosnja"
 	"gocop/internal/prognoza"
 	"gocop/internal/repository"
 	"gocop/internal/service"
@@ -643,14 +644,14 @@ func (h *PrognozeHandler) krajnosti(kodovi []string) (out map[string][2]*Krajnos
 		h.godisnji.puni = true
 		h.godisnji.mu.Unlock()
 		if kreni {
-			go func() {
+			go potrosnja.Radi(context.Background(), potrosnja.GodisnjeKrajnosti, func(ctx context.Context) {
 				defer func() {
 					h.godisnji.mu.Lock()
 					h.godisnji.puni = false
 					h.godisnji.mu.Unlock()
 				}()
-				h.godisnje(context.Background(), fale)
-			}()
+				h.godisnje(ctx, fale)
+			})
 		}
 	}
 	return out, cekaju

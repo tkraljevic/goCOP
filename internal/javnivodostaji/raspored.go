@@ -17,6 +17,8 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"gocop/internal/potrosnja"
 )
 
 // cekanjeKruga je koliko krug iz rasporeda čeka prije nego što opet pogleda
@@ -90,7 +92,7 @@ func (u *Uvoznik) krugPoRasporedu(ctx context.Context) {
 		}
 	}
 	defer u.krug.Unlock()
-	u.preuzmiSve(ctx)
+	potrosnja.Radi(ctx, potrosnja.SatniKrug, func(ctx context.Context) { u.preuzmiSve(ctx) })
 }
 
 // zadnjePreuzimanje čita iz biljega kad su letve zadnji put preuzete.

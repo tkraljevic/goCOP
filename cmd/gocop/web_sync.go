@@ -19,6 +19,7 @@ import (
 	"crypto/ed25519"
 	"time"
 
+	"gocop/internal/potrosnja"
 	"gocop/internal/razmjena"
 )
 
@@ -75,7 +76,12 @@ func (p *povezivost) pokreniWebPodBravom() {
 		p.javi("povezivost: WEB sync ne radi: %v", err)
 		return
 	}
-	stani := p.webCvor.PokreniWebSync(p.ctx, w, p.cfg.WebSync, p.osvjeziMrezu)
+	// gorutine WEB synca nasljeđuju oznaku, pa se u snimci potrošnje vide
+	// kao WEB sync, a ne kao posao iz kojeg je pokrenut
+	var stani func()
+	potrosnja.Stalno(p.ctx, potrosnja.WebSync, func(ctx context.Context) {
+		stani = p.webCvor.PokreniWebSync(ctx, w, p.cfg.WebSync, p.osvjeziMrezu)
+	})
 	p.mu.Lock()
 	p.web = &webPovezivosti{w: w, u: u, stani: stani}
 	p.mu.Unlock()

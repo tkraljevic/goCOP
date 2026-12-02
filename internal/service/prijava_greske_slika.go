@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"gocop/internal/models"
+	"gocop/internal/potrosnja"
 )
 
 // najviseTocakaSlike ograđuje sliku zaslona: i pet zaslona 4K stane, a slika od
@@ -193,7 +194,7 @@ func (s *PrijavaGreskeService) PokreniCiscenjeSlika(ctx context.Context) func() 
 	var teku sync.WaitGroup
 	teku.Go(func() {
 		for {
-			s.ocistiSlike(ctx)
+			potrosnja.Radi(ctx, potrosnja.CiscenjeSlika, s.ocistiSlike)
 			select {
 			case <-ctx.Done():
 				return

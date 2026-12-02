@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"gocop/internal/peers"
+	"gocop/internal/potrosnja"
 	"gocop/internal/razmjena"
 	"gocop/internal/web"
 )
@@ -123,7 +124,7 @@ const svjezeMjerenje = time.Minute
 // prijaviSe pokrene prijavu kod sastajališta, kad je ima
 func (p *povezivost) prijaviSe(ctx context.Context) {
 	if p.klijent != nil {
-		p.teku.Go(func() { p.klijent.Radi(ctx) })
+		p.teku.Go(func() { potrosnja.Stalno(ctx, potrosnja.Sastajaliste, p.klijent.Radi) })
 	}
 }
 
@@ -137,7 +138,7 @@ func (p *povezivost) zatvoriSastajaliste() {
 // cuvajMrezu pokrene čuvara mreže
 func (p *povezivost) cuvajMrezu(ctx context.Context) {
 	c := &peers.CuvarMreze{Sat: time.Now, Adrese: lokalneAdrese, BezRute: p.bezRute, Puls: p.puls, Ponovno: p.ponovno}
-	p.teku.Go(func() { c.Radi(ctx) })
+	p.teku.Go(func() { potrosnja.Stalno(ctx, potrosnja.CuvarMreze, c.Radi) })
 }
 
 // lokalneAdrese su adrese sučelja, a obnoviUticnicu otvara novu UDP

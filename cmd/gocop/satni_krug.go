@@ -26,6 +26,7 @@ import (
 	"gocop/internal/models"
 	"gocop/internal/oborine"
 	"gocop/internal/peers"
+	"gocop/internal/potrosnja"
 	"gocop/internal/prognoza"
 )
 
@@ -158,7 +159,8 @@ func (k *satniKrug) vrti(ctx context.Context) {
 	oborineUvoznik, kisUvoznik := k.oborine, k.kisomjeri
 	if k.svjeza != nil {
 		// Svježa arhiva ide u pozadini: gradnja i izdavanje letvi traju, a
-		// krug mora izdati prognozu za ovaj sat.
+		// krug mora izdati prognozu za ovaj sat. U snimci potrošnje ima
+		// svoju oznaku (jednomDnevno), a ne oznaku satnog kruga.
 		go k.svjeza.jednomDnevno(time.Now())
 	}
 	if !peersService.TrenutneUloge().Izdaje {
@@ -169,20 +171,22 @@ func (k *satniKrug) vrti(ctx context.Context) {
 	}
 	// Tuđe prognoze: svaka se čita svaki krug, a zapisuje samo novo; greška
 	// jedne ne zaustavlja ostale
-	hu, otkazi := context.WithTimeout(ctx, time.Minute)
-	for _, iz := range stranePrognoze() {
-		javniUvoznik.Korak(iz.korak, iz.postotak)
-		preuzmiStranuPrognozu(hu, javniUvoznik, pb, iz)
-	}
-	otkazi()
+	potrosnja.Korak(ctx, potrosnja.KorakTudePrognoze, func(ctx context.Context) {
+		hu, otkazi := context.WithTimeout(ctx, time.Minute)
+		defer otkazi()
+		for _, iz := range stranePrognoze() {
+			javniUvoznik.Korak(iz.korak, iz.postotak)
+			preuzmiStranuPrognozu(hu, javniUvoznik, pb, iz)
+		}
+	})
 	if oborineUvoznik != nil {
-		k.preuzmiOborine(ctx)
+		potrosnja.Korak(ctx, potrosnja.KorakOborine, k.preuzmiOborine)
 	}
-	k.preuzmiLed(ctx, time.Now())
+	potrosnja.Korak(ctx, potrosnja.KorakLed, func(ctx context.Context) { k.preuzmiLed(ctx, time.Now()) })
 	if kisUvoznik != nil {
-		k.preuzmiKisomjere(ctx)
+		potrosnja.Korak(ctx, potrosnja.KorakKisomjeri, k.preuzmiKisomjere)
 	}
-	k.izracunajIIzdaj(ctx)
+	potrosnja.Korak(ctx, potrosnja.KorakIzracun, k.izracunajIIzdaj)
 }
 
 // preuzmiOborine preuzme satne oborine za kišomjere (Open-Meteo)
@@ -249,14 +253,14 @@ func (k *satniKrug) preuzmiKisomjere(ctx context.Context) {
 		javniUvoznik.Redak("stvarni kišomjeri: %v", err)
 	}
 	javniUvoznik.Redak("%s", opisMjerenjaKisomjera(n))
-	k.ulaziKisomjereJednomDnevno(time.Now())
+	k.ulaziKisomjereJednomDnevno(ctx, time.Now())
 }
 
 // ulaziKisomjereJednomDnevno: jednom dnevno, nakon ponoći, završeni dani
 // idu u arhivu. Čvor bez stabla izvornih datoteka ih ne ulaže: gradnja
 // letvu slaže iz stabla, pa bi čvoru koji je arhivu dobio paketima
 // povijest kišomjera svela na zadnje dane.
-func (k *satniKrug) ulaziKisomjereJednomDnevno(sada time.Time) {
+func (k *satniKrug) ulaziKisomjereJednomDnevno(ctx context.Context, sada time.Time) {
 	dan := sada.In(kisomjeri.Zagreb).Format("2006-01-02")
 	if dan == k.kisUlozeno || k.podaci == "" {
 		return
@@ -267,9 +271,11 @@ func (k *satniKrug) ulaziKisomjereJednomDnevno(sada time.Time) {
 		k.kisUlozeno = dan
 		return
 	}
-	if k.ulaziKisomjere(sada) {
-		k.kisUlozeno = dan
-	}
+	potrosnja.Radi(ctx, potrosnja.UlaganjeKisomjera, func(context.Context) {
+		if k.ulaziKisomjere(sada) {
+			k.kisUlozeno = dan
+		}
+	})
 }
 
 // ulaziKisomjere uloži u arhivu zadnja četiri dana mjerenja, da krug koji

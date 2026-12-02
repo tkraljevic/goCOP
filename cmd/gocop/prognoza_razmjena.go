@@ -13,6 +13,7 @@ import (
 	"gocop/internal/led"
 	"gocop/internal/ledger"
 	"gocop/internal/models"
+	"gocop/internal/potrosnja"
 	"gocop/internal/prognoza"
 )
 
@@ -174,7 +175,8 @@ func (p *primateljIzdanja) primi(verzije []ledger.Version) {
 		}
 	}
 	if len(nase) > 0 {
-		go p.upisi(nase)
+		// upis u snimci potrošnje nosi svoju oznaku, a ne oznaku razmjene
+		go potrosnja.Radi(context.Background(), potrosnja.PrimanjeIzdanja, func(context.Context) { p.upisi(nase) })
 	}
 }
 
@@ -279,19 +281,21 @@ func prorjedjujIzdanja(ctx context.Context, rec *ledger.Recorder) {
 	t := time.NewTicker(6 * time.Hour)
 	defer t.Stop()
 	for {
-		if n, err := rec.Prorijedi(ctx, prognoza.EntitetIzdanja, time.Now().AddDate(0, 0, -DrziIzdanjaDana)); err != nil {
-			log.Printf("prognoza: %v", err)
-		} else if n > 0 {
-			log.Printf("prognoza: iz knjige uklonjeno %d izdanja starijih od %d dana", n, DrziIzdanjaDana)
-		}
-		// kazalo arhive: vrijedi samo zadnje izdanje letve, starije verzije
-		// nemaju povijesnu vrijednost (i nakupile su se dok su se dva čvora
-		// nadglasavala, 0.0.19)
-		if n, err := rec.ProrijediZamijenjene(ctx, EntitetArhive); err != nil {
-			log.Printf("arhiva: %v", err)
-		} else if n > 0 {
-			log.Printf("arhiva: iz knjige uklonjeno %d zamijenjenih verzija kazala", n)
-		}
+		potrosnja.Radi(ctx, potrosnja.ProrjedjivanjeIzdanja, func(ctx context.Context) {
+			if n, err := rec.Prorijedi(ctx, prognoza.EntitetIzdanja, time.Now().AddDate(0, 0, -DrziIzdanjaDana)); err != nil {
+				log.Printf("prognoza: %v", err)
+			} else if n > 0 {
+				log.Printf("prognoza: iz knjige uklonjeno %d izdanja starijih od %d dana", n, DrziIzdanjaDana)
+			}
+			// kazalo arhive: vrijedi samo zadnje izdanje letve, starije verzije
+			// nemaju povijesnu vrijednost (i nakupile su se dok su se dva čvora
+			// nadglasavala, 0.0.19)
+			if n, err := rec.ProrijediZamijenjene(ctx, EntitetArhive); err != nil {
+				log.Printf("arhiva: %v", err)
+			} else if n > 0 {
+				log.Printf("arhiva: iz knjige uklonjeno %d zamijenjenih verzija kazala", n)
+			}
+		})
 		select {
 		case <-ctx.Done():
 			return

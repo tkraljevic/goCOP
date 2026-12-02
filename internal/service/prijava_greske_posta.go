@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	"gocop/internal/models"
+	"gocop/internal/potrosnja"
 )
 
 // E-pošta o novoj prijavi: šalje je samo računalo na kojem je prijava nastala,
@@ -45,7 +46,7 @@ func (s *PrijavaGreskeService) PokreniPoruke(ctx context.Context, p PosiljateljP
 			case <-ctx.Done():
 				return
 			case prijava := <-s.red:
-				s.javiPrijavu(ctx, p, adresa, prijava)
+				potrosnja.Radi(ctx, potrosnja.PostaPrijava, func(ctx context.Context) { s.javiPrijavu(ctx, p, adresa, prijava) })
 			}
 		}
 	})

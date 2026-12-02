@@ -37,6 +37,7 @@ import (
 	"sync"
 
 	"gocop/internal/peers"
+	"gocop/internal/potrosnja"
 	"gocop/internal/service"
 )
 
@@ -343,7 +344,7 @@ func (h *PostavljanjeHandler) Potvrda(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	log.Printf("Postavljanje: primljeno u mrežu %q na daljinu (potvrda od %s); sinkronizacija s %v", uvoz.Mreza, uvoz.Izdao, uvoz.Cvorovi)
-	go h.peers.SyncAll(context.Background())
+	go potrosnja.Radi(context.Background(), peers.PosaoSlanje, func(ctx context.Context) { h.peers.SyncAll(ctx) })
 	d.UMrezi, d.OtisakMreze = uvoz.Mreza, h.peers.NetworkInfo().Otisak()
 	d.KodPrimanja = ""
 	d.Uvezeno = &uvoz

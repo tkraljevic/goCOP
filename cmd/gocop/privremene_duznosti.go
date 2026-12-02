@@ -5,6 +5,7 @@ import (
 	"log"
 	"time"
 
+	"gocop/internal/potrosnja"
 	"gocop/internal/service"
 )
 
@@ -16,9 +17,11 @@ func pratiPrivremeneDuznosti(ctx context.Context, us *service.UserService, svaki
 	t := time.NewTicker(svaki)
 	defer t.Stop()
 	for {
-		if err := us.UskladiPrivremene(); err != nil {
-			log.Printf("privremena imenovanja: %v", err)
-		}
+		potrosnja.Radi(ctx, potrosnja.PrivremeneDuznosti, func(context.Context) {
+			if err := us.UskladiPrivremene(); err != nil {
+				log.Printf("privremena imenovanja: %v", err)
+			}
+		})
 		select {
 		case <-ctx.Done():
 			return

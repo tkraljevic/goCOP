@@ -6,6 +6,7 @@ import (
 	"log"
 	"time"
 
+	"gocop/internal/potrosnja"
 	"gocop/internal/sadrzaj"
 )
 
@@ -23,7 +24,9 @@ const odgodaSeljenja = 5 * time.Minute
 // datoteka ide na disk posebno, a nadogradnja čeka da se program javi.
 func preseliSadrzaj(cekaj func(), sp *sadrzaj.Spremiste) {
 	cekaj()
-	uDnevnik(porukaSeljenja(sp.PreseliIzBaze(context.Background())))
+	potrosnja.Radi(context.Background(), potrosnja.SeljenjeSadrzaja, func(ctx context.Context) {
+		uDnevnik(porukaSeljenja(sp.PreseliIzBaze(ctx)))
+	})
 }
 
 func porukaSeljenja(n int, err error) string {
@@ -40,9 +43,11 @@ func porukaSeljenja(n int, err error) string {
 // i čeka do sljedećeg pospremanja
 func pospremajSadrzaj(dalje func() bool, otpusti func(context.Context) (int, int64, error), sp *sadrzaj.Spremiste) {
 	for dalje() {
-		for _, p := range pospremiSadrzaj(context.Background(), otpusti, sp) {
-			uDnevnik(p)
-		}
+		potrosnja.Radi(context.Background(), potrosnja.PospremanjeSadrzaja, func(ctx context.Context) {
+			for _, p := range pospremiSadrzaj(ctx, otpusti, sp) {
+				uDnevnik(p)
+			}
+		})
 	}
 }
 
