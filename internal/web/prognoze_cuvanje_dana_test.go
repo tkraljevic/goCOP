@@ -49,7 +49,10 @@ func TestCuvanjeDanaNaPostavkama(t *testing.T) {
 		r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(obrazac.Encode()))
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		rukovatelj(w, sPravima(r, dezurni))
-		loc, _ := url.Parse(w.Header().Get("Location"))
+		loc, err := url.Parse(w.Header().Get("Location"))
+		if err != nil {
+			t.Fatalf("preusmjerenje: %v", err)
+		}
 		return loc.Path + "?" + loc.RawQuery, loc.Query().Get("success") + loc.Query().Get("error")
 	}
 	ima := func(html string, trebaju ...string) {
