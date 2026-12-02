@@ -148,6 +148,9 @@ func TestCuvanjeDanaNaPostavkama(t *testing.T) {
 		t.Errorf("micanje na zatvorenoj bazi: %q", poruka)
 	}
 
+	if (&Server{}).cuvaniDani() != nil || (&Server{db: baza}).cuvaniDani() == nil {
+		t.Error("oznake dana ne slijede glavnu bazu")
+	}
 	bez := NewPrognozeHandler(nil, nil, nil)
 	if kamo, poruka := posalji(bez.CuvajDan, url.Values{"dan": {"2026-10-05"}, "razlog": {"proba"}}); kamo != "/prognoze/postavke?error="+url.QueryEscape(poruka) || !strings.Contains(poruka, "nema baze za oznake") {
 		t.Errorf("bez baze oznaka: %s %q", kamo, poruka)

@@ -37,10 +37,11 @@ func StanjeDanaZa(db *sql.DB, dan string) (StanjeDana, error) {
 		return StanjeDana{}, err
 	}
 	s.Prorijedjen = dokle >= od
-	if s.Dogadaj, err = uPojasuDogadaja(db, d); err != nil {
-		return StanjeDana{}, err
-	}
-	err = db.QueryRow(`SELECT count(*) > 0 FROM dani_dogadaja WHERE vrsta = ? AND dan = ?`, DogadajNiskaVoda, dan).Scan(&s.NiskaVoda)
+	pojas, args := pojasPoVrsti()
+	args = append([]any{DogadajNiskaVoda, DogadajRucno, dan}, args...)
+	args = append(args, DogadajNiskaVoda, dan, d.AddDate(0, 0, -najsiriPojas).Format(time.DateOnly), d.AddDate(0, 0, najsiriPojas).Format(time.DateOnly))
+	err = db.QueryRow(`SELECT coalesce(max(vrsta NOT IN (?, ?) AND abs(julianday(dan) - julianday(?)) <= `+pojas+`), 0),
+		coalesce(max(vrsta = ? AND dan = ?), 0) FROM dani_dogadaja WHERE dan BETWEEN ? AND ?`, args...).Scan(&s.Dogadaj, &s.NiskaVoda)
 	if err != nil {
 		return StanjeDana{}, fmt.Errorf("stanje dana: %w", err)
 	}
@@ -51,35 +52,13 @@ func StanjeDanaZa(db *sql.DB, dan string) (StanjeDana, error) {
 // čuva dan
 const najsiriPojas = 7
 
-// uPojasuDogadaja: neki događaj (osim niske vode i oznake rukom) čuva dan
-func uPojasuDogadaja(db *sql.DB, d time.Time) (bool, error) {
-	rows, err := db.Query(`SELECT dan, vrsta FROM dani_dogadaja WHERE vrsta NOT IN (?, ?) AND dan BETWEEN ? AND ?`,
-		DogadajNiskaVoda, DogadajRucno, d.AddDate(0, 0, -najsiriPojas).Format(time.DateOnly), d.AddDate(0, 0, najsiriPojas).Format(time.DateOnly))
-	if err != nil {
-		return false, fmt.Errorf("stanje dana: %w", err)
+// pojasPoVrsti je izraz CASE s pojasom (PojasDogadaja) svake poznate vrste
+// događaja i njegovi parametri; nepoznata vrsta dobiva pojas prazne
+func pojasPoVrsti() (string, []any) {
+	izraz, args := "CASE vrsta", []any{}
+	for _, v := range []string{DogadajObrana, DogadajAkt, DogadajPrag, DogadajPrognozaPraga, DogadajPorast} {
+		izraz += " WHEN ? THEN ?"
+		args = append(args, v, PojasDogadaja(v))
 	}
-	defer rows.Close()
-	cuva := false
-	for rows.Next() {
-		var dan, vrsta string
-		if err := rows.Scan(&dan, &vrsta); err != nil {
-			return false, err
-		}
-		cuva = cuva || unutarPojasa(d, dan, PojasDogadaja(vrsta))
-	}
-	return cuva, rows.Err()
-}
-
-// unutarPojasa: dan događaja je najviše pojas dana od d
-func unutarPojasa(d time.Time, dan string, pojas int) bool {
-	e, err := time.ParseInLocation(time.DateOnly, dan, models.Zagreb)
-	if err != nil {
-		return false // dan koji nije datum ne čuva ništa; ne zapisuje ga ovaj program
-	}
-	for i := -pojas; i <= pojas; i++ {
-		if d.AddDate(0, 0, i).Equal(e) {
-			return true
-		}
-	}
-	return false
+	return izraz + " ELSE ? END", append(args, PojasDogadaja(""))
 }

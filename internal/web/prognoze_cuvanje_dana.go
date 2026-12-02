@@ -52,6 +52,14 @@ type CuvanjeDana struct {
 // SetCuvaniDani daje stranici oznake dana iz glavne baze
 func (h *PrognozeHandler) SetCuvaniDani(r *repository.CuvaniDaniRepository) { h.cuvaniDani = r }
 
+// cuvaniDani su oznake dana u glavnoj bazi; nil bez nje
+func (s *Server) cuvaniDani() *repository.CuvaniDaniRepository {
+	if s.db == nil {
+		return nil
+	}
+	return repository.NewCuvaniDaniRepository(s.db, s.recorder)
+}
+
 // datumDana je „28. 10. 2026.” za dan 2006-01-02
 func datumDana(dan string) string {
 	d, err := time.ParseInLocation(time.DateOnly, dan, models.Zagreb)

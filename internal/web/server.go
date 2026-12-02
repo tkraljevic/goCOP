@@ -1056,9 +1056,7 @@ func (s *Server) setupRoutes() {
 	})
 	prognozeH.SetNapomena(s.napomenaPodataka, s.spremiNapomenuPodataka)
 	prognozeH.SetSezonaLeda(s.sezonaLeda, s.spremiSezonuLeda)
-	if s.db != nil {
-		prognozeH.SetCuvaniDani(repository.NewCuvaniDaniRepository(s.db, s.recorder))
-	}
+	prognozeH.SetCuvaniDani(s.cuvaniDani())
 	prognozeH.SetReadings(s.readingService)
 	prognozeH.kisa = func() KisaSlivovaFunc { return s.kisaSlivova }
 	prognozeH.SetWatercourses(s.watercourseService)
