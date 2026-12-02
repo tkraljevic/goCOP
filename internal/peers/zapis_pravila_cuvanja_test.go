@@ -108,7 +108,10 @@ func zapisiRetke(t *testing.T, b *strings.Builder, baza *sql.DB, upit string) {
 		t.Fatal(err)
 	}
 	defer rows.Close()
-	stupci, _ := rows.Columns()
+	stupci, err := rows.Columns()
+	if err != nil {
+		t.Fatal(err)
+	}
 	for rows.Next() {
 		vrijednosti := make([]sql.NullString, len(stupci))
 		polja := make([]any, len(stupci))

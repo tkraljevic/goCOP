@@ -53,8 +53,10 @@ func odbijenicaSDrugeStrane(t *testing.T, odbij func(*Service, *razmjena.Conn)) 
 	ctx, otkazi := context.WithTimeout(ctxRub, 10*time.Second)
 	defer otkazi()
 	gotovo := make(chan struct{})
+	// greška posluživanja je samo kraj konteksta na kraju testa
+	stala := make(chan error, 1)
 	go func() {
-		_ = razmjena.ServeExchangeOn(ctx, b.node.key, Protocol, nil, ln, func(ed25519.PublicKey, []byte) bool { return true },
+		stala <- razmjena.ServeExchangeOn(ctx, b.node.key, Protocol, nil, ln, func(ed25519.PublicKey, []byte) bool { return true },
 			func(c *razmjena.Conn) {
 				defer close(gotovo)
 				odbij(b, c)
@@ -65,7 +67,10 @@ func odbijenicaSDrugeStrane(t *testing.T, odbij func(*Service, *razmjena.Conn)) 
 		t.Fatal(err)
 	}
 	defer conn.Close()
-	kraj, _ := razmjena.NewEnvelope(kindDone, doneMsg{})
+	kraj, err := razmjena.NewEnvelope(kindDone, doneMsg{})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := conn.Send(kraj); err != nil {
 		t.Fatal(err)
 	}
