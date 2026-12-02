@@ -29,8 +29,8 @@ pokazuje kao grešku.
   listove.
 - **Naslovna računa bez uloge.** Djelatnik kojem administrator još nije
   dodijelio ulogu više ne dobiva staru Naslovnu s velikim zaglavljem. Vidi
-  novu, s napomenom da čeka ulogu, i kartice vremena, jače kiše, snijega i
-  leda.
+  novu, s napomenom da čeka ulogu, i kartice vodostaja, vremena, jače kiše,
+  snijega i leda.
 - **Pomoćnik.** Novi alat daje prognozu leda po postajama i zadnju ledenu
   pojavu upisanu uz očitanje. Poveznice na Pomoć piše bez adrese
   poslužitelja.
