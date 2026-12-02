@@ -62,6 +62,11 @@ type Reading struct {
 	SourceRef string `json:"source_ref,omitempty"` // npr. directus:vodostaji_na_crpnim_stanicama:26860
 	Observer  string `json:"observer,omitempty"`   // tko je očitao, kako je zapisano
 	UserID    string `json:"user_id,omitempty"`    // korisnik goCOP-a koji je upisao
+	// ObrisaoID je korisnik goCOP-a koji je očitanje obrisao. Stoji samo u
+	// verziji brisanja (spomeniku), da Događanja uz precrtano očitanje
+	// iznad praga napišu tko ga je obrisao. Novo polje (prosinac 2026.):
+	// spomenik starijeg programa ga nema, pa se zna samo kad.
+	ObrisaoID string `json:"obrisao_id,omitempty"`
 	// PrekoObjekta je objekt (identifikator) preko čijeg je očitanja upisan
 	// ovaj vodostaj letve. Vodostaj stoji samo na letvi, a objekt ga
 	// prikazuje (Odluke (29. 11. 2026.), 1 i 5). Prazno: upisano na letvi.

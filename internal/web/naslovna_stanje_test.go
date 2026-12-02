@@ -63,6 +63,16 @@ func TestKarticaDogadjanja(t *testing.T) {
 	if k.Redovi[0].Ikona == "" {
 		t.Error("redak bez ikone modula")
 	}
+	if k.Redovi[1].Ponisteno != "" {
+		t.Errorf("zapis koji vrijedi je precrtan: %+v", k.Redovi[1])
+	}
+	// obrisano očitanje ostaje, precrtano, a ispod piše kad i tko
+	obrisano := service.Dogadjaj{Modul: "ocitanja", Naslov: "Očitanje iznad praga", Tekst: "Primjerovo: +520 cm", Kad: sad.Add(-2 * time.Hour),
+		Ponisteno: &service.Ponistenje{Sto: "Očitanje obrisano", Kad: sad.Add(-time.Hour), Tko: "Ivo Ivić"}}
+	if r := karticaDogadjanja([]service.Dogadjaj{obrisano}, sad).Redovi[0]; r.Ponisteno != "Očitanje obrisano 2. 11. u 09:00 · Ivo Ivić" ||
+		r.Glavno != "Očitanje iznad praga" || r.Hitno {
+		t.Errorf("obrisano očitanje: %+v", r)
+	}
 	if p := karticaDogadjanja(nil, sad); p.Prazno == nil || p.Prazno.Vrsta != PraznoCeka {
 		t.Errorf("prazna: %+v", p)
 	}

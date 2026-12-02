@@ -91,6 +91,38 @@ type Dogadjaj struct {
 	// (sektorLetve). Tekst, a ne popis, da se događaji i dalje daju
 	// uspoređivati.
 	josSektora string
+
+	// Ponisteno: zapis iz kojeg je redak nastao poslije je obrisan. Redak
+	// ne nestaje nego ostaje precrtan, a uz njega piše kad je obrisan i tko
+	// ga je obrisao (Odluke (14. 10. 2026.)). Nil dok zapis vrijedi.
+	Ponisteno *Ponistenje
+}
+
+// Ponistenje je brisanje zapisa iz kojeg je nastao redak zida: što se
+// dogodilo („Očitanje obrisano”), kad i tko; Tko je prazan kad se ne zna
+type Ponistenje struct {
+	Sto string
+	Kad time.Time
+	Tko string
+}
+
+// Redak je redak ispod precrtanog: „Očitanje obrisano 2. 12. u 18:05 ·
+// Ana Anić”
+func (p Ponistenje) Redak() string {
+	kad := p.Kad.In(models.Zagreb)
+	return dodajTko(p.Sto+" "+kad.Format("2. 1.")+" u "+kad.Format("15:04"), p.Tko)
+}
+
+// Izvoz je stupac „Obrisano” u Excelu: „02.12.2026. 18:05 · Ana Anić”
+func (p Ponistenje) Izvoz() string {
+	return dodajTko(p.Kad.In(models.Zagreb).Format("02.01.2006. 15:04"), p.Tko)
+}
+
+func dodajTko(tekst, tko string) string {
+	if tko == "" {
+		return tekst
+	}
+	return tekst + " · " + tko
 }
 
 // ostaliSektori su sektori kojima redak pripada uz Sektor
@@ -261,6 +293,7 @@ func (s *ZidService) Zadnji(ctx context.Context, perms *models.UserPermissions, 
 			prije = ""
 			break
 		}
+		c.ucitajBrisanjaOcitanja(verzije)
 		for i, v := range verzije {
 			prije = v.VersionID
 			d, ok := c.opisiPromjenu(v)
@@ -427,6 +460,9 @@ type opisivac struct {
 	podrucja  map[int]string
 	// prijave: po prijavi verzija objave i verzija rješenja
 	prijave map[string][2]string
+	// brisanjaOcitanja: po očitanju (identifikator zapisa u knjizi) njegovo
+	// brisanje, nil dok očitanje vrijedi (ucitajBrisanjaOcitanja)
+	brisanjaOcitanja map[string]*Ponistenje
 }
 
 func (c *opisivac) journal(id string) *models.Journal {
@@ -929,7 +965,72 @@ func (c *opisivac) ocitanjeIznadPraga(d *Dogadjaj, v ledger.Version, nova bool) 
 	d.Link = "/stations/" + r.StationID
 	d.Tko = c.ime(r.UserID)
 	c.sektorLetve(d, st)
+	if p := c.brisanjeOcitanja(v.EntityID); p != nil {
+		// obrisano očitanje ostaje na zidu precrtano, ali više nije važno
+		d.Ponisteno, d.Vazno = p, false
+	}
 	return true
+}
+
+// ucitajBrisanjaOcitanja jednim upitom čita zadnju verziju svih novih
+// očitanja u komadu knjige koji zid opisuje, pa redak očitanja iznad praga
+// ne traži knjigu zasebno. Očitanje čija je zadnja verzija spomenik je
+// obrisano; očitanje obrisano pa vraćeno (nova živa verzija) nije. Kad se
+// knjiga ne da pročitati, očitanja vrijede kao i prije.
+func (c *opisivac) ucitajBrisanjaOcitanja(verzije []ledger.Version) {
+	if c.brisanjaOcitanja == nil {
+		c.brisanjaOcitanja = map[string]*Ponistenje{}
+	}
+	ids := c.novaOcitanjaBezBrisanja(verzije)
+	if len(ids) == 0 {
+		return
+	}
+	var zadnje map[string]ledger.Version
+	if c.s.rec != nil {
+		zadnje, _ = c.s.rec.ZadnjeZapisa(c.ctx, repository.EntityReadings, ids) // bez knjige očitanja vrijede
+	}
+	for _, id := range ids {
+		c.brisanjaOcitanja[id] = nil
+		if v, ok := zadnje[id]; ok && v.Archived {
+			c.brisanjaOcitanja[id] = c.ponistenjeOcitanja(v)
+		}
+	}
+}
+
+// novaOcitanjaBezBrisanja su zapisi novih očitanja u komadu knjige čije
+// brisanje zid još nije pročitao, svaki jednom
+func (c *opisivac) novaOcitanjaBezBrisanja(verzije []ledger.Version) []string {
+	var ids []string
+	for _, v := range verzije {
+		if v.Entity != repository.EntityReadings || v.Archived || v.Supersedes != "" {
+			continue
+		}
+		if _, ima := c.brisanjaOcitanja[v.EntityID]; !ima && !slices.Contains(ids, v.EntityID) {
+			ids = append(ids, v.EntityID)
+		}
+	}
+	return ids
+}
+
+// brisanjeOcitanja je brisanje očitanja, nil dok vrijedi; redak opisan
+// mimo Zadnji (bez ucitajBrisanjaOcitanja) čita knjigu za to očitanje
+func (c *opisivac) brisanjeOcitanja(id string) *Ponistenje {
+	if p, ima := c.brisanjaOcitanja[id]; ima {
+		return p
+	}
+	c.ucitajBrisanjaOcitanja([]ledger.Version{{Entity: repository.EntityReadings, EntityID: id}})
+	return c.brisanjaOcitanja[id]
+}
+
+// ponistenjeOcitanja opisuje spomenik očitanja: kad je nastao i tko je
+// očitanje obrisao, kad to spomenik nosi
+func (c *opisivac) ponistenjeOcitanja(spomenik ledger.Version) *Ponistenje {
+	p := &Ponistenje{Sto: "Očitanje obrisano", Kad: spomenik.CreatedAt}
+	var r models.Reading
+	if json.Unmarshal(spomenik.Payload, &r) == nil && r.ObrisaoID != "" {
+		p.Tko = c.ime(r.ObrisaoID)
+	}
+	return p
 }
 
 // novoOcitanje je novo, živo očitanje s vodostajem i letvom

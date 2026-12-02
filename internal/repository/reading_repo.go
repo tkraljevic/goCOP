@@ -366,6 +366,12 @@ func (r *ReadingRepository) ispraviPreuzeto(ctx context.Context, tx *sql.Tx, i m
 
 // Delete briše očitanje i arhivira verziju
 func (r *ReadingRepository) Delete(ctx context.Context, id uuid.UUID) error {
+	return r.ObrisiKao(ctx, id, "")
+}
+
+// ObrisiKao briše očitanje kao Delete, a u verziju brisanja upiše tko ga
+// je obrisao (models.Reading.ObrisaoID); prazno ne upisuje nikoga
+func (r *ReadingRepository) ObrisiKao(ctx context.Context, id uuid.UUID, obrisao string) error {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -378,6 +384,7 @@ func (r *ReadingRepository) Delete(ctx context.Context, id uuid.UUID) error {
 	if existing == nil {
 		return fmt.Errorf("očitanje ne postoji")
 	}
+	existing.ObrisaoID = obrisao
 	if err := r.obrisiUTx(ctx, tx, existing); err != nil {
 		return err
 	}
