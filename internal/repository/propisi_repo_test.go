@@ -517,3 +517,13 @@ func TestPropisiKvarBaze(t *testing.T) {
 
 // drugo vraća samo grešku poziva koji vraća i vrijednost
 func drugo[T any](_ T, err error) error { return err }
+
+// Popis nosi mjesto objave akta kojeg nema u Narodnim novinama, pa se uz
+// njega ne ispisuje „NN 0/0”
+func TestSazetakAktaIzvanNN(t *testing.T) {
+	uNN := SazetakPropisa{NN: models.IzdanjeNN{Godina: 2010, Broj: 84, Akt: 2400}}
+	izvan := SazetakPropisa{IzvanNN: "Stalna komisija"}
+	if uNN.Izdanje() != "NN 84/2010" || izvan.Izdanje() != "Stalna komisija" {
+		t.Errorf("Izdanje: %q %q", uNN.Izdanje(), izvan.Izdanje())
+	}
+}
