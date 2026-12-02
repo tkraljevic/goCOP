@@ -4,6 +4,36 @@ Verzije prate [shemu iz administratorskih uputa](docs/INSTALACIJA.md#8-verzije):
 `0.y.x` od `0.1.0` (`v0.1.0-beta`), stabilno `z.y.x` od `1.0.0` (`v1.0.0`).
 Alfa traje dok se ne zaokruže funkcionalnosti koje program treba imati.
 
+## 0.0.75-alfa — 2. 12. 2026.
+
+Pitanje kukcem, kvar mjerila u stepenicama, otisak mreže pri uparivanju i
+vodočuvareva knjiga s Naslovne. Baza se ne mijenja, a razmjena s
+0.0.74-alfa ide kao i dosad. Stariji program pitanje poslano s novijeg
+pokazuje kao grešku.
+
+- **Pitanje kukcem.** Uz grešku i prijedlog kukcem u gornjoj traci sad se
+  može poslati i pitanje („Što te zanima?”). Odgovor stiže u Moje prijave.
+  Pitanje s odgovorom može, bez imena, poslije ući u Najčešća pitanja u
+  Pomoći i u učenje pomoćnika. U Administraciji se prijave filtriraju i
+  po vrsti, a stranica se zove Prijave grešaka, prijedlozi i pitanja.
+- **Kvar mjerila u stepenicama.** Mjerilo koje svaki sat javi sve više,
+  dok susjedne letve stoje, više se ne upisuje kao izmjereno. Skok iza
+  kojeg niz ide dalje u istom smjeru čeka do šest sati: ako se niz vrati
+  na staru razinu, odbacuje se, a ako stane, prihvaća se. Pravi val koji
+  brzo raste zato se može pojaviti do šest sati kasnije.
+- **Otisak mreže.** Pri uparivanju uz naziv mreže stoji i kratki otisak
+  njezina ključa. Dvije mreže istog naziva tako se mogu razlikovati, a na
+  oba računala mora pisati isti otisak.
+- **Vodočuvareva knjiga.** Kartica Dnevni list na Naslovnoj uz „Otvori
+  list” ima i „Moja knjiga”, pa vodočuvar opet nalazi svoje ranije
+  listove.
+- **Pomoćnik.** Novi alat daje prognozu leda po postajama i zadnju ledenu
+  pojavu upisanu uz očitanje. Poveznice na Pomoć piše bez adrese
+  poslužitelja.
+- **Pomoć.** U Pojmovniku su objašnjene ledene pojave, od frazila do
+  ledenog čepa. Temperatura, protok, led i kiša uz vodostaj imaju svoj
+  odlomak.
+
 ## 0.0.74-alfa — 1. 12. 2026.
 
 Led uz očitanje letve, sezona leda u postavkama i potpun zbroj hladnih
