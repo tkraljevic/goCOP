@@ -449,3 +449,14 @@ func TestPomocOpisujeDubinuArhivuLedIZaglavlje(t *testing.T) {
 		}
 	}
 }
+
+// Pod-podnaslov h4 je zaseban komad za pomoćnika i mjesto u pretrazi, pa
+// mora imati vlastito sidro (Plan pojednostavljenja Pomoći, 2. 12. 2026.).
+func TestSvakiH4UPomociImaSidro(t *testing.T) {
+	h := pomocHTML(t)
+	for _, m := range regexp.MustCompile(`<h4\b([^>]*)>(.*?)</h4>`).FindAllStringSubmatch(h, -1) {
+		if !strings.Contains(m[1], `id="`) {
+			t.Errorf("h4 bez sidra: %q", m[2])
+		}
+	}
+}

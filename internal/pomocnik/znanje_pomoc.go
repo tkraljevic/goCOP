@@ -13,7 +13,7 @@ var ErrNemaSidra = errors.New("u Pomoći nema tog sidra; uzmi sidro iz poveznice
 // stupciPoglavlja su stupci odlomaka Pomoći dodani za read_help. Baza
 // sjemenki iz ranijeg izdanja ih nema, a odlomci se upisuju iznova pri
 // svakom pokretanju, pa se stupci samo dodaju.
-var stupciPoglavlja = []string{"poglavlje", "naslov_poglavlja"}
+var stupciPoglavlja = []string{"poglavlje", "naslov_poglavlja", "podnaslov"}
 
 // dopuniOdlomke dodaje stupce poglavlja odlomcima Pomoći iz ranijeg izdanja
 func dopuniOdlomke(d *sql.DB) error {
@@ -45,14 +45,15 @@ type PoglavljePomoci struct {
 }
 
 // Poglavlje čita Pomoć po sidru (i iz poveznice /pomoc#sidro): sidro
-// poglavlja daje cijelo poglavlje, sidro podnaslova samo taj odlomak
+// poglavlja daje cijelo poglavlje, sidro podnaslova h3 njegov odlomak i
+// odlomke njegovih h4, a sidro h4 samo taj odlomak
 func (z *Znanje) Poglavlje(ctx context.Context, sidro string) (PoglavljePomoci, error) {
 	sidro = ocistiSidro(sidro)
 	if sidro == "" {
 		return PoglavljePomoci{}, errors.New("sidro Pomoći nije zadano")
 	}
 	rows, err := z.db.QueryContext(ctx, `SELECT sidro, naslov, tekst, poglavlje, naslov_poglavlja FROM odlomci_pomoci
-		WHERE poglavlje = ?1 OR sidro = ?1 ORDER BY id`, sidro)
+		WHERE poglavlje = ?1 OR sidro = ?1 OR podnaslov = ?1 ORDER BY id`, sidro)
 	if err != nil {
 		return PoglavljePomoci{}, err
 	}
