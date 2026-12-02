@@ -5,9 +5,8 @@ import "testing"
 // Zaključava točne adrese baze za sva četiri oblika koje koriste peers i
 // sadrzaj: Adresa(put) (izvoz arhive), SamoZaCitanje(put) (uvoz arhive),
 // Adresa s query_only i busy_timeout (čitanje ključa čvora) i ZaPisanje s
-// journal_mode(WAL) (baza sadržaja). Tablica je ista kao u testu istog imena
-// u internal/db, koji provjerava omotnice: jedan znak razlike i baza se
-// otvori s drugim postavkama ili na drugom putu.
+// journal_mode(WAL) (baza sadržaja). Tablica zaključava točne nizove: jedan
+// znak razlike i baza se otvori s drugim postavkama ili na drugom putu.
 //
 // SamoZaCitanje, za razliku od Adresa i ZaPisanje, uvijek dodaje „file:” i
 // šifrira put, i za „:memory:” i za put koji već počinje s „file:”.

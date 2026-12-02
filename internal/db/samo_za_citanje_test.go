@@ -110,7 +110,8 @@ func TestBazaZaCitanjeSamoPrekoPomocnika(t *testing.T) {
 			}
 			pregledano++
 			if strings.Contains(string(b), `"?mode=ro`) {
-				t.Errorf("%s otvara bazu s „?mode=ro” iza običnog puta; treba db.SamoZaCitanje", p)
+				// namjerno promijenjeno: N05 (SamoZaCitanje je preselio u adresabaze)
+				t.Errorf("%s otvara bazu s „?mode=ro” iza običnog puta; treba SamoZaCitanje (db ili adresabaze)", p)
 			}
 			return nil
 		})
