@@ -119,7 +119,7 @@ type OznakaJa struct {
 	Provisions   []string `json:"provisions"`
 	ValidFrom    string   `json:"in_force_from,omitempty"`
 	Link         string   `json:"link"`
-	NNLink       string   `json:"nn_link"`
+	NNLink       string   `json:"nn_link,omitempty"`
 }
 
 // IzmjenaUkratkoJa je izmjena propisa ukratko
@@ -197,7 +197,7 @@ func oznakaDijela(dijelovi []models.DioPropisa, upit string) (string, error) {
 // odgovorDijela slaže odgovor iz stranice dijela
 func odgovorDijela(sd *service.StranicaDijela, izbor service.IzborStanja, granica int) OdgovorDijelaPropisa {
 	p := sd.Propis
-	out := OdgovorDijelaPropisa{Regulation: propisUkratko(p.Naziv, p.Adresa, p.NN), Version: inacica(sd.Stanje, p),
+	out := OdgovorDijelaPropisa{Regulation: propisUkratko(p.Naziv, p.Adresa, p.Izdanje(), p.NN), Version: inacica(sd.Stanje, p),
 		Part: dioJa(sd.Dio, sd.Put, granica),
 		Explained: "Tekst u part.text navodi se doslovno, uz propis, dio i stanje teksta (text_version.label). " +
 			"amendment_marks su izmjene uz ovaj dio koje NISU unesene u prikazani tekst; reci ih prije navoda. " +
@@ -247,18 +247,28 @@ func susjedJa(d *models.DioPropisa) *DioUkratkoJa {
 // stanje s datumima
 func inacica(ps *service.PrikazStanja, p *models.Propis) StanjeTekstaJa {
 	if ps == nil {
-		return StanjeTekstaJa{Label: "izvorni tekst " + p.NN.Kratko() + " (propis nema učitanih izmjena)"}
+		return StanjeTekstaJa{Label: izvorniTekst(p) + " (propis nema učitanih izmjena)"}
 	}
 	o := ps.Odabrano
-	in := StanjeTekstaJa{Label: o.Natpis, Consolidated: ps.Procisceno, ValidFrom: o.Od, ValidTo: o.Do, Key: o.Kljuc,
+	in := StanjeTekstaJa{Label: izvorniTekst(p), Consolidated: ps.Procisceno, ValidFrom: o.Od, ValidTo: o.Do, Key: o.Kljuc,
 		DateMessage: ps.DanPoruka}
 	if ps.Procisceno {
 		in.Label = "pročišćeni tekst " + o.Natpis
 		in.Official = napomenaSluzbeni
-	} else {
-		in.Label = "izvorni tekst " + o.Natpis
+		if !p.NN.UNN() {
+			in.Label = "pročišćeni tekst (" + o.Natpis + ")"
+		}
 	}
 	return in
+}
+
+// izvorniTekst: „izvorni tekst NN 12/26” ili, za akt izvan Narodnih
+// novina, „izvorni tekst (gdje je objavljen)”
+func izvorniTekst(p *models.Propis) string {
+	if p.NN.UNN() {
+		return "izvorni tekst " + p.NN.Kratko()
+	}
+	return "izvorni tekst (" + p.IzvanNN + ")"
 }
 
 func dioJa(d service.DioNaStranici, put []models.DioPropisa, granica int) DioPropisaJa {

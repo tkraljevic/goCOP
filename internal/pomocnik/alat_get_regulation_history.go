@@ -40,7 +40,7 @@ type OdgovorPovijestiPropisa struct {
 
 // AktPropisaJa je izvorni tekst ili izmjena kako je objavljena u NN
 type AktPropisaJa struct {
-	NN            string `json:"nn"`
+	NN            string `json:"published_in"`
 	Name          string `json:"name"`
 	Original      bool   `json:"original,omitempty"`
 	Published     string `json:"published"`
@@ -48,7 +48,7 @@ type AktPropisaJa struct {
 	NotYetInForce bool   `json:"not_yet_in_force,omitempty"`
 	What          string `json:"what,omitempty"`
 	Link          string `json:"link"`
-	NNLink        string `json:"nn_link"`
+	NNLink        string `json:"nn_link,omitempty"`
 }
 
 // StanjePropisaJa je jedno stanje teksta propisa
@@ -98,7 +98,7 @@ func (iz IzvoriPropisa) getRegulationHistory(ctx context.Context, _ Korisnik, ul
 		return nil, err
 	}
 	p := ss.Propis
-	out := OdgovorPovijestiPropisa{Regulation: propisUkratko(p.Naziv, p.Adresa, p.NN), Date: dan, DateMessage: ss.DanPoruka, Official: napomenaSluzbeni,
+	out := OdgovorPovijestiPropisa{Regulation: propisUkratko(p.Naziv, p.Adresa, p.Izdanje(), p.NN), Date: dan, DateMessage: ss.DanPoruka, Official: napomenaSluzbeni,
 		Explained: "Stanje je tekst propisa nakon izmjena navedenih u oznaci (npr. NN 66/19, 84/21). Pročišćeni tekst " +
 			"čitatelji vide tek kad administrator potvrdi sve članke izmjene (confirmed); dotad stranica pokazuje " +
 			"prethodno stanje s oznakama „mijenjan NN …”. default_state je stanje koje stranica i get_regulation_part " +
@@ -123,7 +123,7 @@ func (iz IzvoriPropisa) getRegulationHistory(ctx context.Context, _ Korisnik, ul
 func aktiJa(akti []service.AktUStanjima) []AktPropisaJa {
 	out := []AktPropisaJa{}
 	for _, a := range akti {
-		out = append(out, AktPropisaJa{NN: a.NN.Kratko(), Name: a.Naziv, Original: a.Izvorni, Published: a.Objava,
+		out = append(out, AktPropisaJa{NN: a.Izdanje, Name: a.Naziv, Original: a.Izvorni, Published: a.Objava,
 			InForceFrom: a.Od, NotYetInForce: a.JosNe, What: a.Opis, Link: a.Poveznica, NNLink: a.PoveznicaNN})
 	}
 	return out

@@ -51,22 +51,26 @@ var (
 	errBezPropisa     = errors.New("propisi nisu dostupni na ovom računalu")
 )
 
-// PropisUkratko je propis uz odgovor: naziv, stalna adresa, izdanje NN i
-// poveznice
+// PropisUkratko je propis uz odgovor: naziv, stalna adresa, izdanje i
+// poveznice. Akt koji nije u Narodnim novinama umjesto izdanja NN ima mjesto
+// gdje je objavljen ili odobren, a poveznice na NN nema.
 type PropisUkratko struct {
 	Name    string `json:"name"`
 	Address string `json:"address"`
-	NN      string `json:"nn"`
+	NN      string `json:"published_in"`
 	Link    string `json:"link"`
-	NNLink  string `json:"nn_link"`
+	NNLink  string `json:"nn_link,omitempty"`
 }
 
-func propisUkratko(naziv, adresa string, nn models.IzdanjeNN) PropisUkratko {
-	return PropisUkratko{Name: naziv, Address: adresa, NN: nn.Puno(), Link: "/propisi/" + adresa, NNLink: adresaNN(nn)}
+func propisUkratko(naziv, adresa, izdanje string, nn models.IzdanjeNN) PropisUkratko {
+	return PropisUkratko{Name: naziv, Address: adresa, NN: izdanje, Link: "/propisi/" + adresa, NNLink: adresaNN(nn)}
 }
 
-// adresaNN je akt u Narodnim novinama
+// adresaNN je akt u Narodnim novinama; prazno za akt izvan NN
 func adresaNN(nn models.IzdanjeNN) string {
+	if !nn.UNN() {
+		return ""
+	}
 	return "https://" + propisi.PosluziteljNN + nn.PutELI()
 }
 
@@ -108,10 +112,10 @@ func (iz IzvoriPropisa) nadjiPropis(ctx context.Context, upit string) (string, e
 	return "", nijeNadjen(upit, dijelom, svi)
 }
 
-// tocnoIme: upit je adresa, cijeli naziv ili izdanje propisa
+// tocnoIme: upit je adresa, cijeli naziv ili izdanje NN propisa
 func tocnoIme(p repository.SazetakPropisa, upit, q string) bool {
 	return p.Adresa == strings.TrimSpace(upit) || svediNaziv(p.Naziv) == q ||
-		q == svediNaziv(p.NN.Kratko()) || q == svediNaziv(p.NN.Puno())
+		p.NN.UNN() && (q == svediNaziv(p.NN.Kratko()) || q == svediNaziv(p.NN.Puno()))
 }
 
 // nijeNadjen kaže zašto propis nije nađen: dio naziva pogađa više njih,
@@ -187,7 +191,7 @@ func (iz IzvoriPropisa) listRegulations(ctx context.Context, _ Korisnik, ulaz js
 			if q != "" && !strings.Contains(svediNaziv(p.Naziv), q) {
 				continue
 			}
-			g.Regulations = append(g.Regulations, PropisPopisaJa{PropisUkratko: propisUkratko(p.Naziv, p.Adresa, p.NN),
+			g.Regulations = append(g.Regulations, PropisPopisaJa{PropisUkratko: propisUkratko(p.Naziv, p.Adresa, p.Izdanje(), p.NN),
 				Scope: p.Opseg.Opis(), Amendments: p.Izmjena})
 		}
 		if len(g.Regulations) > 0 {

@@ -95,8 +95,16 @@ func planProbe() *models.Propis {
 		}}
 }
 
+// aktIzvanNN je pravilnik koji nije objavljen u Narodnim novinama
+func aktIzvanNN() *models.Propis {
+	return &models.Propis{ID: models.IDAktaIzvanNN("pravilnik-o-ledu", "2019-10-03"), Adresa: "pravilnik-o-ledu",
+		Naziv: "Pravilnik o ledu Primjerova", Skupina: "Ostali", IzvanNN: "Zapisnik izmišljene komisije, 2019.",
+		DatumObjave: "2019-10-03", Izvor: models.IzvorPropisaTekst,
+		Dijelovi: []models.DioPropisa{{Oznaka: "clanak-1", Vrsta: models.DioClanak, Broj: "1.", Stavci: stavciProbe("Led se motri danju.")}}}
+}
+
 // servisPropisaProbe: zakon s potvrđenom izmjenom i budućom izmjenom koja
-// čeka potvrdu, i plan bez izmjena
+// čeka potvrdu, plan bez izmjena i akt izvan Narodnih novina
 func servisPropisaProbe(t *testing.T) *Servis {
 	t.Helper()
 	ctx := context.Background()
@@ -107,7 +115,7 @@ func servisPropisaProbe(t *testing.T) *Servis {
 	t.Cleanup(func() { baza.Close() })
 	repo := repository.NewPropisiRepository(baza, ledger.New(baza, "ured"))
 	zakon := zakonProbe()
-	for _, p := range []*models.Propis{zakon, planProbe()} {
+	for _, p := range []*models.Propis{zakon, planProbe(), aktIzvanNN()} {
 		if err := repo.Spremi(ctx, p); err != nil {
 			t.Fatal(err)
 		}
@@ -156,7 +164,7 @@ func TestListRegulations(t *testing.T) {
 	s := servisPropisaProbe(t)
 	k := izmisljeni("aanic", vodocuvar())
 	out := pozovi[OdgovorPopisaPropisa](t, s, k, "list_regulations", `{}`)
-	if out.Count != 2 || len(out.Groups) != 1 || out.Groups[0].Name != "O obrani od poplava" || out.Explained == "" {
+	if out.Count != 3 || len(out.Groups) != 2 || out.Groups[0].Name != "O obrani od poplava" || out.Explained == "" {
 		t.Fatalf("popis: %+v", out)
 	}
 	z := out.Groups[0].Regulations[1]
@@ -165,10 +173,13 @@ func TestListRegulations(t *testing.T) {
 		z.Amendments != 2 || !strings.Contains(z.Scope, "5 članaka") {
 		t.Errorf("zakon: %+v", z)
 	}
+	if a := out.Groups[1].Regulations[0]; a.NN != "Zapisnik izmišljene komisije, 2019." || a.NNLink != "" {
+		t.Errorf("akt izvan NN: %+v", a)
+	}
 	if out := pozovi[OdgovorPopisaPropisa](t, s, k, "list_regulations", `{"query":"CUVANJU"}`); out.Count != 1 {
 		t.Errorf("dio naziva bez kvačica: %+v", out)
 	}
-	if out := pozovi[OdgovorPopisaPropisa](t, s, k, "list_regulations", `{"query":"pravilnik"}`); out.Count != 0 || out.Groups == nil {
+	if out := pozovi[OdgovorPopisaPropisa](t, s, k, "list_regulations", `{"query":"uredba"}`); out.Count != 0 || out.Groups == nil {
 		t.Errorf("bez pogodaka: %+v", out)
 	}
 	greskaAlata(t, s, k, "list_regulations", `{"query":1}`, nil)
@@ -275,6 +286,12 @@ func TestGetRegulationPart(t *testing.T) {
 		t.Errorf("dio Plana: %+v", dio.Part)
 	}
 
+	// akt izvan NN: izdanje je mjesto objave, bez poveznice na NN
+	if akt := pozovi[OdgovorDijelaPropisa](t, s, k, "get_regulation_part", `{"regulation":"pravilnik o ledu","part":"1"}`); akt.Regulation.NNLink != "" ||
+		akt.Version.Label != "izvorni tekst (Zapisnik izmišljene komisije, 2019.) (propis nema učitanih izmjena)" {
+		t.Errorf("akt izvan NN: %+v", akt)
+	}
+
 	greskaAlata(t, s, k, "get_regulation_part", `{"regulation":"zakon-o-cuvanju-nasipa","part":"članak 300"}`, ErrNepoznatDio)
 	greskaAlata(t, s, k, "get_regulation_part", `{"regulation":"zakon-o-cuvanju-nasipa","part":"2","date":"jučer"}`, nil)
 	greskaAlata(t, s, k, "get_regulation_part", `{"regulation":"","part":"2"}`, nil)
@@ -285,7 +302,7 @@ func TestGetRegulationHistory(t *testing.T) {
 	s := servisPropisaProbe(t)
 	k := izmisljeni("aanic", vodocuvar())
 	out := pozovi[OdgovorPovijestiPropisa](t, s, k, "get_regulation_history", `{"regulation":"zakon-o-cuvanju-nasipa","date":"2026-07-01"}`)
-	if len(out.Acts) != 3 || !out.Acts[0].Original || out.Acts[1].NN != "NN 47/26" || out.Acts[1].InForceFrom != "9. 6. 2026." ||
+	if len(out.Acts) != 3 || !out.Acts[0].Original || out.Acts[1].NN != "NN 47/2026" || out.Acts[1].InForceFrom != "9. 6. 2026." ||
 		!out.Acts[2].NotYetInForce || out.Acts[1].NNLink == "" || out.Official == "" {
 		t.Fatalf("akti: %+v", out.Acts)
 	}
