@@ -279,6 +279,20 @@ CREATE TABLE IF NOT EXISTS model_postavke (
 	kad     TEXT NOT NULL DEFAULT '',  -- kad je primijenjeno, kako stoji uz promjenu
 	sadrzaj TEXT NOT NULL              -- JSON
 ) WITHOUT ROWID;
+-- Dani događaja (dani_dogadaja.go): dani koji pri prorjeđivanju izdanja
+-- ostaju sa svim izdanjima. Lokalno; svako računalo ih prepoznaje samo.
+CREATE TABLE IF NOT EXISTS dani_dogadaja (
+	dan   TEXT NOT NULL,                  -- 2006-01-02, po našem vremenu
+	vrsta TEXT NOT NULL,                  -- obrana, akt, prag, prognoza-praga
+	izvor TEXT NOT NULL DEFAULT '',       -- dionica, akt ili letva
+	PRIMARY KEY (dan, vrsta, izvor)
+) WITHOUT ROWID;
+-- Dokle je koja vrsta prepoznavanja došla, da se iduće noći ne čita sve
+-- iznova (npr. zadnji pregledani sat izdanja).
+CREATE TABLE IF NOT EXISTS dani_dogadaja_do (
+	vrsta TEXT PRIMARY KEY,
+	dokle INTEGER NOT NULL
+) WITHOUT ROWID;
 -- Nacrt računa letve, dok ga stručnjak slaže (NacrtLetve). Ostaje na ovom
 -- računalu: nije među tablicama modela, pa ne putuje i izdanje ga ne čita.
 CREATE TABLE IF NOT EXISTS model_nacrt (
