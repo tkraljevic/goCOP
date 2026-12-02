@@ -12,7 +12,36 @@ import (
 const (
 	VrstaPrijaveGreska    = "greska"
 	VrstaPrijavePrijedlog = "prijedlog"
+	VrstaPrijavePitanje   = "pitanje"
 )
+
+// VrstePrijave su sve vrste redom kojim stoje u obrascu i na popisu
+var VrstePrijave = []string{VrstaPrijaveGreska, VrstaPrijavePrijedlog, VrstaPrijavePitanje}
+
+// VrstaZaPrikaz je vrsta kako je ovaj program prikazuje i filtrira: nepoznata
+// vrsta s novijeg računala vodi se kao greška.
+func VrstaZaPrikaz(vrsta string) string {
+	if vrsta == VrstaPrijavePrijedlog || vrsta == VrstaPrijavePitanje {
+		return vrsta
+	}
+	return VrstaPrijaveGreska
+}
+
+// JeVrstaPrijave javlja je li vrijednost jedna od vrsta prijave
+func JeVrstaPrijave(vrsta string) bool {
+	return vrsta == VrstaPrijaveGreska || vrsta == VrstaPrijavePrijedlog || vrsta == VrstaPrijavePitanje
+}
+
+// NazivVrstePrijave je vrsta riječima, u jednini
+func NazivVrstePrijave(vrsta string) string {
+	switch VrstaZaPrikaz(vrsta) {
+	case VrstaPrijavePrijedlog:
+		return "Prijedlog"
+	case VrstaPrijavePitanje:
+		return "Pitanje"
+	}
+	return "Greška"
+}
 
 // Stanja prijave, u redoslijedu kojim prijava obično ide
 const (
@@ -49,7 +78,7 @@ const (
 	SlikaPrijaveWebP = "image/webp"
 )
 
-// PrijavaGreske je greška ili prijedlog koji je korisnik poslao s neke
+// PrijavaGreske je greška, prijedlog ili pitanje koje je korisnik poslao s neke
 // stranice. Tekst napiše korisnik, a stranicu, izdanje, računalo i preglednik
 // zabilježi program. Stanje upisuje administrator kao novu verziju istog zapisa,
 // a svaki odgovor je zaseban zapis, da ga promjena stanja na drugom računalu
@@ -105,12 +134,7 @@ func (o *OdgovorNaPrijavu) Kad() string {
 }
 
 // VrstaNaziv je vrsta prijave riječima
-func (p *PrijavaGreske) VrstaNaziv() string {
-	if p.Vrsta == VrstaPrijavePrijedlog {
-		return "Prijedlog"
-	}
-	return "Greška"
-}
+func (p *PrijavaGreske) VrstaNaziv() string { return NazivVrstePrijave(p.Vrsta) }
 
 // StanjeNaziv je stanje prijave riječima
 func (p *PrijavaGreske) StanjeNaziv() string { return NazivStanjaPrijave(p.Stanje) }
@@ -224,8 +248,11 @@ func (p *PrijavaGreske) ImeStranice() string {
 
 // Naslov je naslov otvorene prijave
 func (p *PrijavaGreske) Naslov() string {
-	if p.Vrsta == VrstaPrijavePrijedlog {
+	switch VrstaZaPrikaz(p.Vrsta) {
+	case VrstaPrijavePrijedlog:
 		return "Prijedlog za stranicu " + p.ImeStranice()
+	case VrstaPrijavePitanje:
+		return "Pitanje sa stranice " + p.ImeStranice()
 	}
 	return "Greška na stranici " + p.ImeStranice()
 }

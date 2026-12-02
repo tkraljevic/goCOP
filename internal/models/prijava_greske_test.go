@@ -148,6 +148,15 @@ func TestPrijavaGreskeNatpisi(t *testing.T) {
 	if p.Naslov() != "Prijedlog za stranicu Karta" || p.VrstaNaziv() != "Prijedlog" || p.Racunalo() != "Windows · laptop" {
 		t.Errorf("%q %q %q", p.Naslov(), p.VrstaNaziv(), p.Racunalo())
 	}
+	p = PrijavaGreske{Vrsta: VrstaPrijavePitanje, NazivStranice: "Karta"}
+	if p.Naslov() != "Pitanje sa stranice Karta" || p.VrstaNaziv() != "Pitanje" {
+		t.Errorf("%q %q", p.Naslov(), p.VrstaNaziv())
+	}
+	// vrsta s novijeg računala koju ovaj program ne zna prikazuje se kao greška
+	p = PrijavaGreske{Vrsta: "pohvala", Stranica: "/karta"}
+	if p.Naslov() != "Greška na stranici /karta" || p.VrstaNaziv() != "Greška" || JeVrstaPrijave(p.Vrsta) || !JeVrstaPrijave(VrstaPrijavePitanje) {
+		t.Errorf("%q %q", p.Naslov(), p.VrstaNaziv())
+	}
 	if (&PrijavaGreske{Cvor: "laptop"}).Racunalo() != "laptop" || (&PrijavaGreske{Sustav: "iOS"}).Racunalo() != "iOS" {
 		t.Error("računalo bez jednog dijela")
 	}

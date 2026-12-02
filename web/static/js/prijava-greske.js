@@ -1,4 +1,4 @@
-// Prijava greške ili prijedloga s ikone kukca u gornjoj traci. Skripta se
+// Prijava greške, prijedloga ili pitanja s ikone kukca u gornjoj traci. Skripta se
 // učitava prva, da zapamti i greške drugih skripti na stranici. Ništa ovdje ne
 // smije smetati radu: svaka greška prijave ostaje u obrascu, a stranica se
 // ne mijenja. Šalje se samo što je osoba upisala i podaci o stranici, nikad
@@ -14,6 +14,14 @@
   var ROK_SLANJA_SLIKE_MS = 180000;
   var NAJVECA_SLIKA = 2 * 1024 * 1024;
   var VRSTE_SLIKE = ['image/png', 'image/jpeg', 'image/webp'];
+  var NATPIS_OPISA = {
+    greska: 'Što se dogodilo?',
+    prijedlog: 'Što ti se ne sviđa i što predlažeš?',
+    pitanje: 'Što te zanima?'
+  };
+  var SALJEMO_UZ_PRIJAVU = 'Uz prijavu šaljemo i izdanje programa, računalo, preglednik i zadnje greške ove stranice.';
+  var SALJEMO_UZ_PITANJE = 'Uz pitanje šaljemo izdanje programa, računalo i preglednik. Odgovor stiže u Moje prijave. ' +
+    'Pitanje s odgovorom može, bez tvog imena, ući u Najčešća pitanja u Pomoći i u učenje pomoćnika.';
   var greske = [];
   var izvorniFetch = window.fetch ? window.fetch.bind(window) : null;
 
@@ -113,6 +121,7 @@
     var obrazac = okno.querySelector('form');
     var opis = okno.querySelector('[name=opis]');
     var natpisOpisa = okno.querySelector('label[for="pg-opis"]');
+    var stoSaljemo = okno.querySelector('.pg-sto-saljemo');
     var poruka = okno.querySelector('.pg-poruka');
     var posalji = okno.querySelector('.pg-posalji');
     var dioObrasca = okno.querySelector('.pg-dio-obrazac');
@@ -178,11 +187,16 @@
       dioPotvrde.hidden = !potvrda;
     }
 
+    function odabranaVrsta() {
+      return okno.querySelector('[name=vrsta]:checked').value;
+    }
+
     // Nova prijava je greška, a izbor ostaje dok se okno samo zatvori bez slanja
     function natpis() {
       if (!okno.querySelector('[name=vrsta]:checked')) okno.querySelector('[name=vrsta][value=greska]').checked = true;
-      var prijedlog = okno.querySelector('[name=vrsta]:checked').value === 'prijedlog';
-      natpisOpisa.textContent = prijedlog ? 'Što ti se ne sviđa i što predlažeš?' : 'Što se dogodilo?';
+      var vrsta = odabranaVrsta();
+      natpisOpisa.textContent = NATPIS_OPISA[vrsta] || NATPIS_OPISA.greska;
+      stoSaljemo.textContent = vrsta === 'pitanje' ? SALJEMO_UZ_PITANJE : SALJEMO_UZ_PRIJAVU;
     }
 
     gumb.addEventListener('click', function () {
@@ -236,7 +250,8 @@
       podaci.set('stranica', location.pathname + location.search);
       podaci.set('naziv_stranice', naziv);
       podaci.set('zaslon', window.innerWidth + ' × ' + window.innerHeight);
-      greske.forEach(function (g) { podaci.append('greske', g); });
+      // uz pitanje greške stranice ne idu, to obrazac i kaže
+      if (odabranaVrsta() !== 'pitanje') greske.forEach(function (g) { podaci.append('greske', g); });
       javi('');
       posalji.disabled = true;
       var prekid = window.AbortController ? new AbortController() : null;

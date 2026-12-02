@@ -180,12 +180,12 @@ func TestPrijavaGreskeNepoznatoStanje(t *testing.T) {
 	p.Stanje = "odbijeno"
 	nuzno(t, r.Save(ctxRaz, p))
 	nuzno(t, r.Save(ctxRaz, novaPrijavaGreske("b")))
-	broj, err := r.BrojPoStanju(ctxRaz)
+	broj, err := r.BrojPoStanju(ctxRaz, "")
 	nuzno(t, err)
 	if broj[models.StanjePrijaveNova] != 2 || broj["odbijeno"] != 0 {
 		t.Errorf("po stanju: %v", broj)
 	}
-	nove, err := r.Popis(ctxRaz, models.StanjePrijaveNova)
+	nove, err := r.Popis(ctxRaz, models.StanjePrijaveNova, "")
 	nuzno(t, err)
 	if len(nove) != 2 {
 		t.Errorf("nove: %d", len(nove))
@@ -194,6 +194,42 @@ func TestPrijavaGreskeNepoznatoStanje(t *testing.T) {
 	nuzno(t, err)
 	if x.Stanje != "odbijeno" {
 		t.Errorf("čitanje smije samo prikazati drukčije, a ne promijeniti zapis: %q", x.Stanje)
+	}
+}
+
+// Pitanja i prijedlozi imaju svoj izbor, a vrsta s novijeg računala koju ovaj
+// program ne zna ide uz greške, jer se tako i prikazuje
+func TestPrijavaGreskePopisPoVrsti(t *testing.T) {
+	c := noviCvor(t, "ured")
+	r := NewPrijavaGreskeRepository(c.db, c.rec)
+	greska, prijedlog, pitanje, nepoznata := novaPrijavaGreske("a"), novaPrijavaGreske("a"), novaPrijavaGreske("b"), novaPrijavaGreske("b")
+	prijedlog.Vrsta, pitanje.Vrsta, nepoznata.Vrsta = models.VrstaPrijavePrijedlog, models.VrstaPrijavePitanje, "pohvala"
+	for _, p := range []*models.PrijavaGreske{greska, prijedlog, pitanje, nepoznata} {
+		nuzno(t, r.Save(ctxRaz, p))
+	}
+	_, err := r.Odgovori(ctxRaz, pitanje.ID, models.StanjePrijaveRijeseno, "Odgovor.", "Ivo Ivić")
+	nuzno(t, err)
+	for vrsta, zeli := range map[string]int{"": 4, models.VrstaPrijaveGreska: 2, models.VrstaPrijavePrijedlog: 1, models.VrstaPrijavePitanje: 1} {
+		popis, err := r.Popis(ctxRaz, "", vrsta)
+		nuzno(t, err)
+		if len(popis) != zeli {
+			t.Errorf("vrsta %q: %d, a treba %d", vrsta, len(popis), zeli)
+		}
+	}
+	nova, err := r.Popis(ctxRaz, models.StanjePrijaveNova, models.VrstaPrijavePitanje)
+	nuzno(t, err)
+	if len(nova) != 0 {
+		t.Errorf("nova pitanja: %d", len(nova))
+	}
+	broj, err := r.BrojPoStanju(ctxRaz, models.VrstaPrijavePitanje)
+	nuzno(t, err)
+	if broj[models.StanjePrijaveRijeseno] != 1 || broj[models.StanjePrijaveNova] != 0 {
+		t.Errorf("pitanja po stanju: %v", broj)
+	}
+	broj, err = r.BrojPoStanju(ctxRaz, models.VrstaPrijaveGreska)
+	nuzno(t, err)
+	if broj[models.StanjePrijaveNova] != 2 {
+		t.Errorf("greške po stanju: %v", broj)
 	}
 }
 
@@ -213,17 +249,17 @@ func TestPrijavaGreskePopisiIBrojevi(t *testing.T) {
 	_, err := r.Odgovori(ctxRaz, treca.ID, models.StanjePrijaveURadu, "", "Ivo Ivić")
 	nuzno(t, err)
 
-	sve, err := r.Popis(ctxRaz, "")
+	sve, err := r.Popis(ctxRaz, "", "")
 	nuzno(t, err)
 	if len(sve) != 3 || sve[0].ID != treca.ID || sve[2].ID != prva.ID {
 		t.Errorf("popis, najnovije prve: %d", len(sve))
 	}
-	nove, err := r.Popis(ctxRaz, models.StanjePrijaveNova)
+	nove, err := r.Popis(ctxRaz, models.StanjePrijaveNova, "")
 	nuzno(t, err)
 	if len(nove) != 2 {
 		t.Errorf("nove: %d", len(nove))
 	}
-	broj, err := r.BrojPoStanju(ctxRaz)
+	broj, err := r.BrojPoStanju(ctxRaz, "")
 	nuzno(t, err)
 	if broj[models.StanjePrijaveNova] != 2 || broj[models.StanjePrijaveURadu] != 1 {
 		t.Errorf("po stanju: %v", broj)
@@ -345,13 +381,13 @@ func TestPrijavaGreskeKvarBaze(t *testing.T) {
 		if _, err := r.Odgovori(ctx, p.ID, models.StanjePrijaveURadu, "", "x"); err == nil {
 			t.Error("Odgovori")
 		}
-		if _, err := r.Popis(ctx, ""); err == nil {
+		if _, err := r.Popis(ctx, "", ""); err == nil {
 			t.Error("Popis")
 		}
 		if _, err := r.PoKorisniku(ctx, "a", 5); err == nil {
 			t.Error("PoKorisniku")
 		}
-		if _, err := r.BrojPoStanju(ctx); err == nil {
+		if _, err := r.BrojPoStanju(ctx, ""); err == nil {
 			t.Error("BrojPoStanju")
 		}
 		if _, err := r.ZadnjaVremena(ctx, "a", 5); err == nil {
@@ -373,10 +409,10 @@ func TestPrijavaGreskePopisPoStanju(t *testing.T) {
 	nuzno(t, r.Save(ctxRaz, p))
 	_, err := r.Odgovori(ctxRaz, p.ID, models.StanjePrijaveURadu, "", "x")
 	nuzno(t, err)
-	if u, err := r.Popis(ctxRaz, models.StanjePrijaveURadu); err != nil || len(u) != 1 {
+	if u, err := r.Popis(ctxRaz, models.StanjePrijaveURadu, ""); err != nil || len(u) != 1 {
 		t.Errorf("u radu: %d %v", len(u), err)
 	}
-	if u, err := r.Popis(ctxRaz, models.StanjePrijaveNova); err != nil || len(u) != 0 {
+	if u, err := r.Popis(ctxRaz, models.StanjePrijaveNova, ""); err != nil || len(u) != 0 {
 		t.Errorf("nove: %d %v", len(u), err)
 	}
 }

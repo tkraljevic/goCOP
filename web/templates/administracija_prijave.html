@@ -1,17 +1,20 @@
 {{template "base.html" .}}
 
-{{define "title"}}goCOP — Prijave grešaka i prijedlozi{{end}}
+{{define "title"}}goCOP — Prijave grešaka, prijedlozi i pitanja{{end}}
 
 {{/* Znak „?” vodi na odjeljak Pomoći o ovoj stranici */}}
 {{define "sidroPomoci"}}#prijava-greske-pomoc{{end}}
 
 {{define "content"}}
 <a class="pg-natrag" href="/administracija">{{icon "arrow-left"}} Administracija</a>
-<h1 class="pg-naslov-stranice" data-naziv-stranice>Prijave grešaka i prijedlozi</h1>
+<h1 class="pg-naslov-stranice" data-naziv-stranice>Prijave grešaka, prijedlozi i pitanja</h1>
 <p class="pg-podnaslov">Što su korisnici prijavili, s bilo koje stranice programa.</p>
 
 <div class="ocitanja-cipovi pg-cipovi">
   {{range .Cipovi}}<a class="ocitanja-cip" href="{{.Href}}"{{if .Odabran}} aria-pressed="true"{{end}}>{{if .Odabran}}{{icon "check"}} {{end}}{{.Naziv}} {{.Broj}}</a>{{end}}
+</div>
+<div class="ocitanja-cipovi pg-cipovi pg-cipovi-vrste">
+  {{range .CipoviVrste}}<a class="ocitanja-cip" href="{{.Href}}"{{if .Odabran}} aria-pressed="true"{{end}}>{{if .Odabran}}{{icon "check"}} {{end}}{{.Naziv}}</a>{{end}}
 </div>
 
 {{if .Prijave}}
@@ -35,6 +38,6 @@
 {{template "pager" .Pager}}
 </div>
 {{else}}
-<div class="reg-empty">Još nema prijava s ovim stanjem.</div>
+<div class="reg-empty">Još nema prijava s ovim izborom.</div>
 {{end}}
 {{end}}

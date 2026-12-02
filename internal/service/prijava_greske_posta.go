@@ -145,7 +145,7 @@ func tekstPorukeOPrijavi(p *models.PrijavaGreske, adresa string) (predmet, tekst
 	if adresa = strings.TrimRight(strings.TrimSpace(adresa), "/"); adresa != "" {
 		b.WriteString("Otvori prijavu: " + adresa + "/administracija/prijave-gresaka/" + p.ID + "\n\n")
 	} else {
-		b.WriteString("Prijava je u programu, pod Administracija, Prijave grešaka i prijedlozi.\n\n")
+		b.WriteString("Prijava je u programu, pod Administracija, Prijave grešaka, prijedlozi i pitanja.\n\n")
 	}
 	redak := func(naziv, vrijednost string) {
 		if vrijednost = strings.Join(strings.Fields(vrijednost), " "); vrijednost != "" {
@@ -168,8 +168,11 @@ func tekstPorukeOPrijavi(p *models.PrijavaGreske, adresa string) (predmet, tekst
 // predmetPoruke sastavlja samo program, od vrste prijave i imena s računa
 func predmetPoruke(p *models.PrijavaGreske) string {
 	predmet := "goCOP: prijava greške"
-	if p.Vrsta == models.VrstaPrijavePrijedlog {
+	switch models.VrstaZaPrikaz(p.Vrsta) {
+	case models.VrstaPrijavePrijedlog:
 		predmet = "goCOP: prijedlog"
+	case models.VrstaPrijavePitanje:
+		predmet = "goCOP: pitanje"
 	}
 	if ime := strings.Join(strings.Fields(p.Ime), " "); ime != "" {
 		predmet += ", šalje " + ime
