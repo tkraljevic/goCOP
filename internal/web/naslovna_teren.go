@@ -226,10 +226,12 @@ func DezurstvoTraje(stadij models.DefensePhase, t time.Time) bool {
 	return false
 }
 
-// karticaDnevnogLista: je li današnji list otvoren i predan, i gumb za njega
+// karticaDnevnogLista: je li današnji list otvoren i predan, i gumb za njega.
+// „Moja knjiga” vodi na sve listove: Dokumente terenske uloge zadano ne
+// vide, pa vodočuvaru bez nje do ranijih listova ne vodi nijedna poveznica.
 func karticaDnevnogLista(l *models.VodocuvarskiList, sad time.Time) KarticaNaslovne {
 	k := KarticaNaslovne{ID: kDnevniList, Naslov: "Dnevni list · " + danUTjednu(sad)}
-	k.Gumbi = []GumbNaslovne{{Tekst: "Otvori list", URL: "/vodocuvar/dan", Glavni: true}}
+	k.Gumbi = []GumbNaslovne{{Tekst: "Otvori list", URL: "/vodocuvar/dan", Glavni: true}, {Tekst: "Moja knjiga", URL: "/vodocuvar"}}
 	switch {
 	case l == nil:
 		k.Tekst = "Danas još nije otvoren."

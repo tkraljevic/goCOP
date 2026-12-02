@@ -66,11 +66,15 @@ func TestDezurstvoTraje(t *testing.T) {
 // Dnevni list, zadaci i moje letve vodočuvara
 func TestKarticeVodocuvara(t *testing.T) {
 	sad := time.Date(2026, 11, 2, 10, 0, 0, 0, models.Zagreb)
-	if k := karticaDnevnogLista(nil, sad); k.Naslov != "Dnevni list · pon 2. 11." || k.Tekst != "Danas još nije otvoren." || len(k.Gumbi) != 1 {
+	if k := karticaDnevnogLista(nil, sad); k.Naslov != "Dnevni list · pon 2. 11." || k.Tekst != "Danas još nije otvoren." || len(k.Gumbi) != 2 {
 		t.Errorf("bez lista: %+v", k)
 	}
+	// do knjige vodi samo ova kartica, pa se vidi i na mobitelu
+	if k := karticaDnevnogLista(nil, sad); k.Gumbi[1].Tekst != "Moja knjiga" || k.Gumbi[1].URL != "/vodocuvar" || k.Gumbi[1].SamoSiroko {
+		t.Errorf("moja knjiga: %+v", k.Gumbi)
+	}
 	otvoren := &models.VodocuvarskiList{ID: "l1", CreatedAt: sad.Add(-3 * time.Hour)}
-	if k := karticaDnevnogLista(otvoren, sad); k.Tekst != "Otvoren u 07:00 · još nije predan" || len(k.Gumbi) != 2 || !k.Gumbi[1].SamoSiroko || k.Gumbi[1].URL != "/vodocuvar/l1/list" {
+	if k := karticaDnevnogLista(otvoren, sad); k.Tekst != "Otvoren u 07:00 · još nije predan" || len(k.Gumbi) != 3 || !k.Gumbi[2].SamoSiroko || k.Gumbi[2].URL != "/vodocuvar/l1/list" {
 		t.Errorf("otvoren list: %+v", k)
 	}
 	predano := sad.Add(-time.Hour)
