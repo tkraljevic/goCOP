@@ -34,6 +34,8 @@ type Prognoze interface {
 	Kisa(ctx context.Context, sat time.Time) (KisaSlivova, error)
 	// Snijeg je snijeg u Alpama kao kartica Snijeg u Alpama
 	Snijeg(ctx context.Context) (SnijegAlpa, error)
+	// Led je procjena leda kao stranica Prognoze › Led
+	Led(ctx context.Context) (StanjeLeda, error)
 }
 
 // IzvoriPrognoze su servisi alata prognoze: letve iz registra (letva se
@@ -44,9 +46,10 @@ type IzvoriPrognoze struct {
 }
 
 // AlatiPrognoze su alati prognoze: get_forecast, get_forecasts_summary,
-// compare_forecasts, get_rain i get_snow
+// compare_forecasts, get_rain, get_snow i get_ice
 func AlatiPrognoze(iz IzvoriPrognoze) []Alat {
-	return []Alat{alatGetForecast(iz), alatGetForecastsSummary(iz), alatCompareForecasts(iz), alatGetRain(iz), alatGetSnow(iz)}
+	return []Alat{alatGetForecast(iz), alatGetForecastsSummary(iz), alatCompareForecasts(iz), alatGetRain(iz), alatGetSnow(iz),
+		alatGetIce(iz)}
 }
 
 // Izdanje je jedno izdanje prognoze

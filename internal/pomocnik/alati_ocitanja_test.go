@@ -265,10 +265,11 @@ func TestGetReadings(t *testing.T) {
 	rucno, tele := r.Readings[0], r.Readings[1]
 	if rucno.Source != IzvorRucno || *rucno.LevelCm != 420 || rucno.Phase != models.PhaseRegular.Label() || rucno.Observer != "vodočuvar" ||
 		rucno.Note != "voda mutna" || rucno.NoteKind != models.NazivVrsteBiljeske(models.BiljeskaProcjena) || rucno.Quality != "izmjereno" ||
-		*rucno.FlowM3s != 12.5 || !strings.Contains(rucno.FlowHow, "krilo") || rucno.At.Location() != models.Zagreb || rucno.At.Hour() != 7 {
+		*rucno.FlowM3s != 12.5 || !strings.Contains(rucno.FlowHow, "krilo") || rucno.At.Location() != models.Zagreb || rucno.At.Hour() != 7 ||
+		rucno.Ice != "ledohod, 30 % površine" {
 		t.Errorf("ručno %+v", rucno)
 	}
-	if tele.Source != IzvorTelemetrija || *tele.DeviceCm != 404 || !strings.Contains(tele.Correction, "+6") || tele.FlowHow != "" ||
+	if tele.Source != IzvorTelemetrija || *tele.DeviceCm != 404 || !strings.Contains(tele.Correction, "+6") || tele.FlowHow != "" || tele.Ice != "" ||
 		tele.Phase != models.PhaseRegular.Label() {
 		t.Errorf("telemetrija %+v", tele)
 	}

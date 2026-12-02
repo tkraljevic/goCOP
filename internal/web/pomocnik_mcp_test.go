@@ -508,7 +508,7 @@ func TestMCPAlatiPrognoze(t *testing.T) {
 	t.Cleanup(func() { c.Close() })
 	o.server.SetPrognoze(c)
 	o.server.prognozeH = NewPrognozeHandler(nil, o.server.Prognoze, nil)
-	alatiPrognoze := []string{"get_forecast", "compare_forecasts", "get_rain", "get_snow"}
+	alatiPrognoze := []string{"get_forecast", "compare_forecasts", "get_rain", "get_snow", "get_ice"}
 
 	_, kljuc := o.osoba(t, "iivic", false, vodocuvarP())
 	cs, err := o.spoji(kljuc)

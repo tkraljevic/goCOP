@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"gocop/internal/led"
 	"gocop/internal/models"
 	"gocop/internal/pomocnik"
 	"gocop/internal/prognoza"
@@ -381,4 +382,22 @@ func snijegAlpa(slivovi []snijeg.StanjeSliva, sad time.Time) pomocnik.SnijegAlpa
 		}
 	}
 	return out
+}
+
+// Led je procjena leda kao stranica Prognoze › Led: isti izvor, ista poruka
+// kad procjene nema i isto zadnje opažanje leda uz očitanje letve
+func (p PrognozePomocnika) Led(ctx context.Context) (pomocnik.StanjeLeda, error) {
+	// ZadnjiLed bez servisa očitanja ne nalazi ništa
+	h := &LedPrognozaHandler{izvor: func() *led.Izvor { return p.s.led }, opazanja: p.s.readingService.ZadnjiLed}
+	out := pomocnik.StanjeLeda{Postavke: led.PostavkeURadu(), Opazanja: map[string]string{}}
+	if p.s.led != nil {
+		out.Postavke = p.s.led.Postavke()
+	}
+	out.Stanja, out.Poruka = h.stanja()
+	for _, s := range out.Stanja {
+		if o := h.opazanjeLeda(ctx, s); o != "" {
+			out.Opazanja[s.Postaja.Kod] = o
+		}
+	}
+	return out, nil
 }

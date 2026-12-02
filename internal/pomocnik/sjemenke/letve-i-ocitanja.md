@@ -42,6 +42,10 @@ alat to javi; tada uzmi šifru iz `list_stations`.
   čita drugim alatom. Kad korisnik pita je li obrana proglašena, ne
   odgovaraj iz pragova.
 - Najviši zabilježeni vodostaj (`record`) nije prag obrane.
+- **Led uz očitanje** (`ice`) je ledena pojava koju je čovjek vidio na
+  rijeci kod letve, npr. ledohod s postotkom površine pod plovećim ledom.
+  Kad je letva pod ledom, očitanje ima samo led, bez vodostaja. Za
+  prognozu leda služi `get_ice`.
 
 ## Ručno, javna stranica i telemetrija
 

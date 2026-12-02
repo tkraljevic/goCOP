@@ -22,7 +22,9 @@ type laznaPrognoza struct {
 	tude                           []TudaPrognoza
 	kisa                           KisaSlivova
 	snijeg                         SnijegAlpa
+	led                            StanjeLeda
 	greska, gTude, gKise, gSnijega error
+	gLeda                          error
 	svih                           []LetvaUIzdanju
 	letva                          string
 	sat, tudeZa                    time.Time
@@ -45,6 +47,7 @@ func (l *laznaPrognoza) Kisa(_ context.Context, sat time.Time) (KisaSlivova, err
 	return l.kisa, l.gKise
 }
 func (l *laznaPrognoza) Snijeg(context.Context) (SnijegAlpa, error) { return l.snijeg, l.gSnijega }
+func (l *laznaPrognoza) Led(context.Context) (StanjeLeda, error)    { return l.led, l.gLeda }
 
 // valIzdanja je izmišljen val: na zaslonu raste od 250 do vrha 310 u 60. satu
 // pa pada do 6. dana; satni lanac do 96 h, dnevni model sedam dana

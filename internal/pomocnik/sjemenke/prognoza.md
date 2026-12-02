@@ -1,8 +1,8 @@
 ---
 ime: prognoza
 naslov: Kako pročitati prognozu vodostaja
-alati: get_forecast, get_forecasts_summary, compare_forecasts, get_rain, get_snow
-kada: kad korisnik pita što kaže prognoza, traži pregled jutarnjeg izdanja, pita zašto letva nema prognozu, zašto se satni lanac i dnevni model razilaze, kakva je tuđa prognoza, koliko je kiše ili snijega
+alati: get_forecast, get_forecasts_summary, compare_forecasts, get_rain, get_snow, get_ice
+kada: kad korisnik pita što kaže prognoza, traži pregled jutarnjeg izdanja, pita zašto letva nema prognozu, zašto se satni lanac i dnevni model razilaze, kakva je tuđa prognoza, koliko je kiše ili snijega, hoće li biti leda
 ---
 ## Što je cilj
 
@@ -27,6 +27,8 @@ opiši to i reci „vjerojatno”, a ne „treba promijeniti”.
   sve ciljne sate tuđih prognoza ili za jedan (`target`).
 - **Kiša po slivovima**: `get_rain`.
 - **Snijeg u Alpama i uzbuna o topljenju**: `get_snow`.
+- **Led na Dunavu i Dravi** (zbroj hladnih dana, motrenje, ledostaj):
+  `get_ice`; kako ga čitati, kaže uputa za led.
 - Za izmjereno stanje sada služi `get_latest_readings`, a za tijek
   vodostaja `get_readings`; prognoza nije mjerenje.
 

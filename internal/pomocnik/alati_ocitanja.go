@@ -32,7 +32,7 @@ func alatGetReadings(iz IzvoriOcitanja) Alat {
 		Ime: "get_readings",
 		Opis: "Očitanja jedne letve za razdoblje, najnovije prvo, kao tablica na stranici letve: vrijeme u našem " +
 			"vremenu (Europe/Zagreb, s pomakom), vodostaj, izvor (ručno, javna stranica, telemetrija, arhiva), " +
-			"kvaliteta, vrijednost uređaja i ispravak po ručnom, bilješke i stadij obrane po pragovima letve. " +
+			"kvaliteta, vrijednost uređaja i ispravak po ručnom, bilješke, ledena pojava i stadij obrane po pragovima letve. " +
 			"Zadano zadnjih 7 dana, najviše 31 dan po upitu.",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
@@ -103,6 +103,9 @@ type OcitanjeJa struct {
 	Note        string    `json:"note,omitempty"`
 	NoteKind    string    `json:"note_kind,omitempty"`
 	Phase       string    `json:"phase,omitempty"`
+	// Ice je ledena pojava upisana uz očitanje letve, riječima (npr.
+	// „ledohod, 30 % površine”)
+	Ice string `json:"ice,omitempty"`
 }
 
 // getReadings: očitanja letve za razdoblje, kao stranica letve
@@ -205,7 +208,8 @@ func (iz IzvoriOcitanja) ocitanjeJa(st *models.Station, rd models.Reading) Ocita
 	o := OcitanjeJa{At: rd.LocalTime(), LevelCm: rd.LevelCm, Level2Cm: rd.Level2Cm, DeviceCm: rd.SirovoCm,
 		Correction: rd.OpisIspravka(), FlowM3s: rd.FlowM3s, TempC: rd.TempC, RainMm: rd.RainMm,
 		Source: vrstaIzvora(rd), Origin: rd.OriginLabel(), Quality: models.QualityLabel(rd.Quality),
-		DerivedFrom: rd.DerivedFrom, Observer: rd.Observer, Note: rd.Note, NoteKind: models.NazivVrsteBiljeske(rd.VrstaBiljeske)}
+		DerivedFrom: rd.DerivedFrom, Observer: rd.Observer, Note: rd.Note, NoteKind: models.NazivVrsteBiljeske(rd.VrstaBiljeske),
+		Ice: rd.OpisLeda()}
 	if rd.FlowM3s != nil {
 		o.FlowHow = models.OpisProtoka(rd.FlowMethod, rd.FlowNote)
 	}
