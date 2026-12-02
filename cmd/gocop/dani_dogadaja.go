@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"gocop/internal/models"
+	"gocop/internal/potrosnja"
 	"gocop/internal/prognoza"
 	"gocop/internal/repository"
 )
@@ -55,16 +56,18 @@ func (p *prepoznavanjeDogadaja) jednomDnevno(ctx context.Context, sad time.Time)
 	if p.dan == dan {
 		return
 	}
-	novih, potpuno, err := p.prepoznaj(ctx, sad)
-	if err != nil {
-		log.Printf("dani događaja: %v", err)
-		return
-	}
-	p.dan = dan
-	if novih > 0 {
-		log.Printf("dani događaja: zapisano %d novih", novih)
-	}
-	p.prorijedi(sad, potpuno)
+	potrosnja.Radi(ctx, potrosnja.DaniDogadaja, func(ctx context.Context) {
+		novih, potpuno, err := p.prepoznaj(ctx, sad)
+		if err != nil {
+			log.Printf("dani događaja: %v", err)
+			return
+		}
+		p.dan = dan
+		if novih > 0 {
+			log.Printf("dani događaja: zapisano %d novih", novih)
+		}
+		p.prorijedi(sad, potpuno)
+	})
 }
 
 // prorijedi briše stara izdanja kad je prepoznavanje bilo potpuno (s

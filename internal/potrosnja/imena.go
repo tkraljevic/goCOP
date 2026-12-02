@@ -34,6 +34,8 @@ const (
 	GodisnjeKrajnosti     = "izvoz grafova"
 	KartaBezInterneta     = "karta bez interneta"
 	KvaroviMjerila        = "kvarovi mjerila"
+	DaniDogadaja          = "dani događaja i stara izdanja"
+	SazimanjeBaza         = "sažimanje baza"
 	PregledStarihLozinki  = "pregled starih lozinki"
 )
 
