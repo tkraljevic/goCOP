@@ -90,11 +90,11 @@ func TestOznakaDanaGreskeBaze(t *testing.T) {
 	if err := repo.Makni(ctxRaz, "2026-10-28"); err == nil {
 		t.Error("micanje bez spomenika u knjizi")
 	}
-	if x, _ := repo.Dan(ctxRaz, "2026-10-29"); x != nil {
-		t.Error("dan upisan bez verzije")
+	if x, err := repo.Dan(ctxRaz, "2026-10-29"); err != nil || x != nil {
+		t.Errorf("dan upisan bez verzije: %+v %v", x, err)
 	}
-	if x, _ := repo.Dan(ctxRaz, "2026-10-28"); x == nil {
-		t.Error("oznaka maknuta bez spomenika")
+	if x, err := repo.Dan(ctxRaz, "2026-10-28"); err != nil || x == nil {
+		t.Errorf("oznaka maknuta bez spomenika: %v", err)
 	}
 	izvedi(`DROP TRIGGER bez_verzije`)
 
