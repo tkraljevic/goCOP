@@ -21,7 +21,7 @@
     <div class="upar-znak"><img src="{{logo}}" alt=""><span><span class="upar-org">{{term "org"}}</span><span class="upar-ime">goCOP</span></span></div>
     <h1>Poveži ovo računalo s uredom</h1>
     <p class="upar-uvod">
-      {{if .InNetwork}}Ovo računalo je član mreže <b>{{.Network}}</b>. Ovdje ga možete upariti s još jednim računalom ili odmah pokrenuti razmjenu podataka.
+      {{if .InNetwork}}Ovo računalo je član mreže <b>{{.Network}}</b>, otisak mreže <span class="mono otisak-mreze">{{.OtisakMreze}}</span>. Ovdje ga možete upariti s još jednim računalom ili odmah pokrenuti razmjenu podataka.
       {{else}}Ovo računalo još nije u mreži. Dok se ne upari s uredom, u njemu nema ni djelatnika ni registara.
       Za uparivanje treba osoba i na drugoj strani: oba ekrana pokažu isti kod i oboje ga potvrde.{{end}}
     </p>
@@ -59,6 +59,7 @@
           <div id="pending" class="upar-ploca" hidden>
             <p class="m-0">Računalo <b id="peer-name"></b> <span class="muted mono" id="peer-id"></span></p>
             <div class="sas" id="sas"></div>
+            {{if .InNetwork}}<p class="desc" id="otisak-prije">Otisak mreže <span class="mono otisak-mreze">{{.OtisakMreze}}</span>. Na oba računala mora pisati isti otisak{{if .MozePrimati}}; računalo koje tek ulazi u mrežu pokaže ga nakon uparivanja{{end}}.</p>{{end}}
             {{if .TraziLozinku}}<div class="form-group list-polje">{{icon "lock"}}<label class="form-label" for="lozinka-racuna">Lozinka vašeg računa</label><input type="password" id="lozinka-racuna" class="form-control" autocomplete="current-password"></div>
             <p class="desc">Izvana se računala uparuju samo uz lozinku.</p>{{end}}
             <div class="actions upar-desno">
@@ -156,13 +157,21 @@ async function confirmPair(approved) {
     $('pending').hidden = true;
     if (r.paired) {
       on('step-code', 'done'); on('step-sync', 'on');
-      $('code-result').innerHTML = '<span class="ok">' + escPronadjeno(r.message || 'Računala su uparena.') + '</span>';
+      $('code-result').innerHTML = '<span class="ok">' + escPronadjeno(r.message || 'Računala su uparena.') + '</span>' + otisakNakon(r.otisak_mreze);
       $('sync-btn').disabled = false;
     } else {
       on('step-code', ''); on('step-find', 'on');
       $('code-result').innerHTML = '<span class="err">' + escPronadjeno(r.message || 'Uparivanje odbijeno.') + '</span>';
     }
   } catch (e) { $('code-result').innerHTML = '<span class="err">' + escPronadjeno(e.message) + '</span>'; }
+}
+// otisakNakon je otisak ključa mreže nakon uparivanja, krupno, za
+// usporedbu s drugim računalom; što učiniti piše u poruci iznad. Računalo
+// koje je upravo ušlo u mrežu prije potvrde ga ne zna, a uz grešku ili bez
+// članstva ga nema
+function otisakNakon(otisak) {
+  if (!otisak) return '';
+  return '<span class="upar-otisak" id="otisak-nakon"><span>Otisak mreže</span><b class="mono">' + escPronadjeno(otisak) + '</b></span>';
 }
 let pronadjeni = [];
 async function discover() {

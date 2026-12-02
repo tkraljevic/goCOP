@@ -223,7 +223,7 @@ func (h *SettingsHandler) HandlePairConfirm(w http.ResponseWriter, r *http.Reque
 	if outcome.Primljen {
 		zapisiClanstvo(r, prijavljeni(r), "primio je u mrežu računalo %q uparivanjem", racunalo)
 	}
-	writeJSON(w, map[string]any{"success": true, "paired": outcome.Paired, "member": outcome.Member, "message": outcome.Message})
+	writeJSON(w, odgovorPotvrde(outcome))
 }
 
 // --- mreža i članstvo ---

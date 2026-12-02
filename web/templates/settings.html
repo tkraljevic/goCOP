@@ -123,6 +123,7 @@
     <p class="desc">Računala iste mreže vjeruju jedno drugome jer im je članstvo potpisao ključ mreže; provjerava se pri svakoj razmjeni. Druga organizacija s istim programom ima drugi ključ i time ništa zajedničko s nama.</p>
     <dl class="kv">
       <dt>Naziv</dt><dd><b>{{.Network.Name}}</b></dd>
+      <dt>Otisak mreže</dt><dd><span class="mono otisak-mreze">{{.Network.Otisak}}</span><div class="form-help">Na svim računalima iste mreže piše isti otisak. Mrežu određuje ključ, a ne naziv.</div></dd>
       <dt>Ključ mreže</dt><dd class="mono text-xs">{{.Network.PublicKey}}</dd>
       <dt>Ovo računalo</dt><dd>{{if .Network.DrziKljuc}}<span class="badge badge-active">drži ključ mreže — može primati članove</span>{{else if .Network.Ovlast}}<span class="badge badge-active">ovlašteni primatelj — može primati članove</span> do {{formatDate .Network.Ovlast.ExpiresAt}}{{else}}član{{end}} · od {{formatDate .Network.JoinedAt}}</dd>
       {{with .RokClanstva}}<dt>Članstvo</dt><dd><span class="badge {{.Oznaka}}">{{.Opis}}</span>{{if $.Permissions.IsGlobalAdmin}} <button type="button" class="btn btn-sm btn-secondary" onclick="obnoviClanstvo()">Obnovi članstvo</button>{{end}}
@@ -239,6 +240,7 @@
       <div id="pair-pending" style="display:none;">
         <p class="mt-2 mb-0">Čvor <b id="pair-peer-name"></b> (<span id="pair-peer-id" class="mono"></span>) traži uparivanje. Usporedite kod na oba ekrana:</p>
         <div class="sas" id="pair-sas"></div>
+        {{if .Network}}<p class="desc" id="pair-otisak">Otisak mreže <span class="mono otisak-mreze">{{.Network.Otisak}}</span>. Na oba računala mora pisati isti otisak{{if .Network.CanAdmit}}; računalo koje tek ulazi u mrežu pokaže ga nakon uparivanja{{end}}.</p>{{end}}
         {{if .Izvana}}<div class="form-group mb-2">
           <label class="form-label" for="pair-lozinka">Lozinka vašeg računa (izvana se računala uparuju samo uz nju)</label>
           <input type="password" id="pair-lozinka" class="form-control" autocomplete="current-password" style="max-width:220px;">

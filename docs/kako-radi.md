@@ -242,7 +242,9 @@ Mrežu osniva prvo računalo i drži njezin ključ. Novo računalo ulazi u mrež
 uparivanjem s računalom koje smije primati članove: s onim koje drži ključ
 mreže ili s onim kojem je ono dalo ovlast za primanje. Uparivanje traži
 čovjeka na oba ekrana. Oba računala pokažu isti šesteroznamenkasti kod i
-oba ga potvrde. Na novom računalu, dok je još prazno, uparivanje ide i
+oba ga potvrde. Mrežu određuje njezin ključ, a naziv je samo natpis, pa
+uz naziv stoji i kratki otisak ključa mreže. Nakon uparivanja na oba
+računala mora pisati isti otisak. Na novom računalu, dok je još prazno, uparivanje ide i
 bez prijave, za tim računalom ili uz kod iz dnevnika programa. U mrežu ga
 ipak prima prijavljeni globalni administrator na računalu koje prima.
 Računalo koje drži ključ mreže ili ovlast za primanje uparivanje bez

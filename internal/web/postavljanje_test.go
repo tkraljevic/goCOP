@@ -46,7 +46,7 @@ func novaOkolinaPostavljanja(t *testing.T) *okolinaPostavljanja {
 		svi, err := o.repo.ListUsers("", 0, "", "", "")
 		return err == nil && len(svi) <= 1
 	}
-	tmpl := template.Must(template.New("postavljanje.html").Parse(`{{if .Dopusteno}}dopusteno{{else}}zakljucano{{end}}|{{.Error}}|{{.Cvor}}|kod-primanja={{.KodPrimanja}}|u-mrezi={{.UMrezi}}`))
+	tmpl := template.Must(template.New("postavljanje.html").Parse(`{{if .Dopusteno}}dopusteno{{else}}zakljucano{{end}}|{{.Error}}|{{.Cvor}}|kod-primanja={{.KodPrimanja}}|u-mrezi={{.UMrezi}}|otisak={{.OtisakMreze}}`))
 	h := &PostavljanjeHandler{users: service.NewUserService(o.repo, o.auth, service.NewSSEBroker()), auth: o.auth,
 		peers: mreza, tmpl: tmpl, svjez: svjez, kod: "7KQ4-M2XD"}
 	o.mux.HandleFunc("GET /postavljanje", h.Prikazi)
@@ -312,14 +312,16 @@ func TestPostavljanjeNaDaljinu(t *testing.T) {
 		t.Errorf("podmetnuta potvrda: %d %q", w.Code, w.Body.String())
 	}
 
+	// uz naziv ide otisak ključa mreže koja je primila ovo računalo
+	otisak := "|otisak=" + ured.NetworkInfo().Otisak()
 	w = o.postPotvrdu(lokalno, potvrda, url.Values{})
-	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "u-mrezi=Hrvatske vode") {
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "u-mrezi=Hrvatske vode"+otisak) {
 		t.Fatalf("potvrda: %d %q", w.Code, w.Body.String())
 	}
 	if n := o.mreza.NetworkInfo(); n == nil || n.Name != "Hrvatske vode" {
 		t.Fatalf("mreža nakon potvrde: %+v", n)
 	}
-	if w := o.get(lokalno, ""); !strings.Contains(w.Body.String(), "u-mrezi=Hrvatske vode") || strings.Contains(w.Body.String(), "kod-primanja="+kod) {
+	if w := o.get(lokalno, ""); !strings.Contains(w.Body.String(), "u-mrezi=Hrvatske vode"+otisak) || strings.Contains(w.Body.String(), "kod-primanja="+kod) {
 		t.Errorf("stranica nakon primanja: %q", w.Body.String())
 	}
 	if w := noviZahtjev(lokalno, url.Values{}); w.Code != http.StatusConflict {

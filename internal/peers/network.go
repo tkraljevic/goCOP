@@ -695,7 +695,11 @@ func (s *Service) acceptWelcome(ctx context.Context, raw json.RawMessage, peerID
 		if theirs.Mine != nil {
 			_ = s.saveMembership(ctx, *theirs.Mine) // potvrda druge strane samo ubrzava prvu razmjenu; stiže i razmjenom
 		}
-		return PairOutcome{Member: true, Message: fmt.Sprintf("Ovaj čvor je primljen u mrežu %q.", theirs.NetworkName)}, nil
+		// Ključ mreže ovo računalo dozna tek s potvrdom, pa otisak ne može
+		// pokazati prije nje: čovjek ga usporedi s drugim računalom sada
+		return PairOutcome{Member: true, Message: fmt.Sprintf("Računalo je primljeno u mrežu %q (otisak %s). Provjerite da drugo računalo pokazuje isti otisak. "+
+			"Ako se razlikuje, ne upisujte ništa na ovo računalo i javite administratoru.",
+			theirs.NetworkName, s.NetworkInfo().Otisak())}, nil
 	}
 
 	// u mreži smo: druga strana je ili iste mreže, ili ju mi primamo, ili ništa
@@ -711,7 +715,7 @@ func (s *Service) acceptWelcome(ctx context.Context, raw json.RawMessage, peerID
 		if err := s.saveMembership(ctx, *given.ForYou); err != nil {
 			return PairOutcome{}, err
 		}
-		return PairOutcome{Member: true, Primljen: true, Message: fmt.Sprintf("Čvor %s je primljen u mrežu %q.", peerID, network.Name)}, nil
+		return PairOutcome{Member: true, Primljen: true, Message: fmt.Sprintf("Računalo %s je primljeno u mrežu %q (otisak %s).", peerID, network.Name, OtisakKljucaMreze(ourKey))}, nil
 	}
 	return PairOutcome{Message: fmt.Sprintf("Čvor %s je uparen, ali NIJE član mreže — primiti ga može samo nositelj mrežnog ključa ili ovlašteni primatelj.", peerID)}, nil
 }

@@ -183,6 +183,11 @@ uparivanje treba osoba i na drugoj strani.
 4. Oba ekrana pokažu isti kod od šest znamenki. Ako je isti, oboje kliknu
    **Kod se podudara — upari**. Ako nije isti, odbijte. Bez tog koda
    računala se ne upare.
+   Novo računalo zatim pokaže otisak mreže u koju je primljeno, npr.
+   `872E 1B7E 92D8`. Isti otisak mora pisati na drugom računalu, uz naziv
+   mreže. Dvije mreže mogu se zvati isto, ali nemaju isti otisak. Ako se
+   otisak razlikuje, ne upisujte ništa na novo računalo i javite
+   administratoru.
 5. Razmjena zatim krene sama. Na novom računalu gumb **Sinkroniziraj** u
    istom čarobnjaku pokreće je odmah, a na drugom računalu gumb **Razmijeni
    sa svima** na stranici Stanje razmjene.
