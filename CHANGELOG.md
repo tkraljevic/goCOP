@@ -6,8 +6,8 @@ Alfa traje dok se ne zaokruže funkcionalnosti koje program treba imati.
 
 ## 0.0.75-alfa — 2. 12. 2026.
 
-Pitanje kukcem, kvar mjerila u stepenicama, otisak mreže pri uparivanju i
-vodočuvareva knjiga s Naslovne. Baza se ne mijenja, a razmjena s
+Pitanje kukcem, kvar mjerila u stepenicama, otisak mreže pri uparivanju,
+vodočuvareva knjiga s Naslovne i nova Naslovna za račun bez uloge. Baza se ne mijenja, a razmjena s
 0.0.74-alfa ide kao i dosad. Stariji program pitanje poslano s novijeg
 pokazuje kao grešku.
 
@@ -27,6 +27,10 @@ pokazuje kao grešku.
 - **Vodočuvareva knjiga.** Kartica Dnevni list na Naslovnoj uz „Otvori
   list” ima i „Moja knjiga”, pa vodočuvar opet nalazi svoje ranije
   listove.
+- **Naslovna računa bez uloge.** Djelatnik kojem administrator još nije
+  dodijelio ulogu više ne dobiva staru Naslovnu s velikim zaglavljem. Vidi
+  novu, s napomenom da čeka ulogu, i kartice vremena, jače kiše, snijega i
+  leda.
 - **Pomoćnik.** Novi alat daje prognozu leda po postajama i zadnju ledenu
   pojavu upisanu uz očitanje. Poveznice na Pomoć piše bez adrese
   poslužitelja.
