@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"gocop/internal/ledger"
 	"gocop/internal/models"
 )
 
@@ -65,5 +66,58 @@ func TestOznakaDana(t *testing.T) {
 	}
 	if err := repo.Oznaci(ctxRaz, &models.CuvaniDan{Dan: "2026-09-02", Razlog: "x"}); err == nil {
 		t.Error("oznaka na zatvorenoj bazi")
+	}
+}
+
+// Greška baze pri oznaci ili micanju ne ostavlja oznaku napola: ni dan bez
+// verzije ni verziju bez dana. Nečitljiva primljena oznaka ne ide na
+// površinu.
+func TestOznakaDanaGreskeBaze(t *testing.T) {
+	c := noviCvor(t, "ured")
+	repo := NewCuvaniDaniRepository(c.db, c.rec)
+	izvedi := func(q string) {
+		t.Helper()
+		if _, err := c.db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	nuzno(t, repo.Oznaci(ctxRaz, &models.CuvaniDan{Dan: "2026-10-28", Razlog: "val"}))
+
+	izvedi(`CREATE TRIGGER bez_verzije BEFORE INSERT ON record_versions BEGIN SELECT RAISE(ABORT, 'knjiga'); END`)
+	if err := repo.Oznaci(ctxRaz, &models.CuvaniDan{Dan: "2026-10-29", Razlog: "val"}); err == nil {
+		t.Error("oznaka bez verzije u knjizi")
+	}
+	if err := repo.Makni(ctxRaz, "2026-10-28"); err == nil {
+		t.Error("micanje bez spomenika u knjizi")
+	}
+	if x, _ := repo.Dan(ctxRaz, "2026-10-29"); x != nil {
+		t.Error("dan upisan bez verzije")
+	}
+	if x, _ := repo.Dan(ctxRaz, "2026-10-28"); x == nil {
+		t.Error("oznaka maknuta bez spomenika")
+	}
+	izvedi(`DROP TRIGGER bez_verzije`)
+
+	izvedi(`CREATE TRIGGER bez_upisa BEFORE INSERT ON cuvani_dani BEGIN SELECT RAISE(ABORT, 'upis'); END`)
+	izvedi(`CREATE TRIGGER bez_brisanja BEFORE DELETE ON cuvani_dani BEGIN SELECT RAISE(ABORT, 'brisanje'); END`)
+	if err := repo.Oznaci(ctxRaz, &models.CuvaniDan{Dan: "2026-10-30", Razlog: "val"}); err == nil {
+		t.Error("zaključan upis, a greška nije javljena")
+	}
+	if err := repo.Makni(ctxRaz, "2026-10-28"); err == nil {
+		t.Error("zaključano brisanje, a greška nije javljena")
+	}
+
+	tx, err := c.db.BeginTx(ctxRaz, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback() // samo provjera
+	if err := primijeniCuvaniDan(ctxRaz, tx, ledger.Version{Payload: []byte("{")}); err == nil {
+		t.Error("nečitljiva oznaka primijenjena")
+	}
+
+	_ = c.db.Close() // zatvorena baza
+	if err := repo.Makni(ctxRaz, "2026-10-28"); err == nil {
+		t.Error("micanje na zatvorenoj bazi")
 	}
 }
