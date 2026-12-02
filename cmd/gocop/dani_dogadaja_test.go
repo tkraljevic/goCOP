@@ -129,7 +129,7 @@ func TestPrepoznajDaneDogadaja(t *testing.T) {
 		},
 	}
 	p := z.prepoznavanje(pb)
-	novih, err := p.prepoznaj(context.Background(), studeni(20, 12))
+	novih, potpuno, err := p.prepoznaj(context.Background(), studeni(20, 12))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,7 +138,7 @@ func TestPrepoznajDaneDogadaja(t *testing.T) {
 		"2026-11-03 obrana", "2026-11-04 akt", "2026-11-04 obrana",
 		"2026-11-12 prag", "2026-11-13 porast", "2026-11-15 prognoza-praga",
 	}
-	if !slices.Equal(got, want) || novih != len(want) {
+	if !slices.Equal(got, want) || novih != len(want) || !potpuno {
 		t.Errorf("dani %v (novih %d), treba %v", got, novih, want)
 	}
 }
@@ -194,7 +194,7 @@ func arhivaDogadaja(t *testing.T, sSpojem bool) string {
 }
 
 // Pravi izvori: ovjereni akti i letve iz registra, izmjereni vodostaj iz
-// arhive; bez arhive se prag gleda samo u izdanjima
+// arhive; bez arhive prepoznavanje nije potpuno
 func TestNovoPrepoznavanjeDogadaja(t *testing.T) {
 	registar, err := db.OpenDB(filepath.Join(t.TempDir(), "gocop.db"))
 	if err != nil {
@@ -209,7 +209,7 @@ func TestNovoPrepoznavanjeDogadaja(t *testing.T) {
 	ctx := context.Background()
 
 	p := novoPrepoznavanjeDogadaja(pb, registar, arhivaDogadaja(t, true))
-	if _, err := p.prepoznaj(ctx, studeni(20, 12)); err != nil {
+	if _, _, err := p.prepoznaj(ctx, studeni(20, 12)); err != nil {
 		t.Fatal(err)
 	}
 	akti, err := p.akti(ctx)
@@ -225,8 +225,11 @@ func TestNovoPrepoznavanjeDogadaja(t *testing.T) {
 		t.Error("arhiva bez spoja prošla bez greške")
 	}
 	bez := novoPrepoznavanjeDogadaja(pb, registar, filepath.Join(t.TempDir(), "nema.db"))
-	if err := bez.nizovi(ctx, []string{"batina"}, func(string, []models.HidroTocka) { t.Error("bez arhive nema niza") }); err != nil {
+	if err := bez.nizovi(ctx, []string{"batina"}, func(string, []models.HidroTocka) { t.Error("bez arhive nema niza") }); !errors.Is(err, errBezArhive) {
 		t.Errorf("bez arhive: %v", err)
+	}
+	if _, potpuno, err := bez.prepoznaj(ctx, studeni(20, 12)); potpuno || err != nil {
+		t.Errorf("bez arhive: potpuno %v, %v", potpuno, err)
 	}
 }
 
@@ -238,12 +241,12 @@ func TestPrepoznavanjeGreske(t *testing.T) {
 		pb := bazaPrognozaDogadaja(t)
 		izdanjeNa(t, pb, "batina", studeni(10, 7), 350)
 		z := &izvoriDogadaja{greska: errors.New("kvar"), kvar: kvar, letve: []models.Station{{Code: "batina", Prep: prag(300)}}}
-		if _, err := z.prepoznavanje(pb).prepoznaj(ctx, studeni(20, 12)); err == nil {
+		if _, _, err := z.prepoznavanje(pb).prepoznaj(ctx, studeni(20, 12)); err == nil {
 			t.Errorf("%s: greška izvora nije javljena", kvar)
 		}
 	}
 	z := &izvoriDogadaja{}
-	if n, err := z.prepoznavanje(bazaPrognozaDogadaja(t)).prepoznaj(ctx, studeni(20, 12)); n != 0 || err != nil || z.poziva != 0 {
+	if n, _, err := z.prepoznavanje(bazaPrognozaDogadaja(t)).prepoznaj(ctx, studeni(20, 12)); n != 0 || err != nil || z.poziva != 0 {
 		t.Errorf("bez izdanja: %d, %v, akti čitani %d puta", n, err, z.poziva)
 	}
 }
@@ -284,4 +287,53 @@ func TestPokreniPrepoznavanje(t *testing.T) {
 	if z2.poziva != 0 {
 		t.Error("ugašeno prije odgode, a prepoznavalo je")
 	}
+}
+
+// brojIzdanja je broj izdanih sati u bazi
+func brojIzdanja(t *testing.T, pb *sql.DB) int {
+	t.Helper()
+	var n int
+	if err := pb.QueryRow(`SELECT count(DISTINCT izdano) FROM izdane`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+// Nakon prepoznavanja s arhivom izdanja starija od 90 dana se prorijede;
+// bez arhive i dok traje obrana ostaju sva
+func TestPrepoznavanjeProrjedjuje(t *testing.T) {
+	ctx := context.Background()
+	pb := bazaPrognozaDogadaja(t)
+	for h := 0; h < 24; h++ {
+		izdanjeNa(t, pb, "batina", studeni(10, h), 250)
+	}
+	sad := time.Date(2027, 3, 1, 12, 0, 0, 0, models.Zagreb)
+
+	bez := &izvoriDogadaja{greska: errBezArhive, kvar: "nizovi"}
+	bez.prepoznavanje(pb).jednomDnevno(ctx, sad)
+	if n := brojIzdanja(t, pb); n != 24 {
+		t.Fatalf("bez arhive ostalo %d izdanja, treba 24", n)
+	}
+
+	obrana := &izvoriDogadaja{akti: []models.Akt{{ID: "u", Radnja: models.AktUspostava, Stupanj: models.PhasePrep,
+		Status: models.AktOvjeren, Vrijedi: sad.AddDate(0, 0, -1), Dionice: []models.AktDionica{{Code: "P.1.1"}}}}}
+	p := obrana.prepoznavanje(pb)
+	p.jednomDnevno(ctx, sad)
+	if n := brojIzdanja(t, pb); n != 24 {
+		t.Fatalf("za obrane ostalo %d izdanja, treba 24", n)
+	}
+	if _, err := pb.Exec(`DELETE FROM dani_dogadaja WHERE vrsta = 'obrana'`); err != nil {
+		t.Fatal(err)
+	}
+	p.prorijedi(sad, true)
+	if n := brojIzdanja(t, pb); n != 1 {
+		t.Errorf("mirni dan: ostalo %d izdanja, treba 1", n)
+	}
+
+	if _, err := pb.Exec(`DROP TABLE dani_dogadaja_do`); err != nil {
+		t.Fatal(err)
+	}
+	p.prorijedi(sad, true) // greška se samo zapiše
+	_ = pb.Close()
+	p.prorijedi(sad, true)
 }

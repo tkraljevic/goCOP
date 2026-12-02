@@ -125,7 +125,7 @@ const preklopPrognozePraga = 48
 // koja prošli put nisu pregledana; gdje je stao, pamti se u bazi tek kad su
 // dani zapisani (ZapisiDaneDogadaja), pa se prekinut pregled ponovi.
 func DaniPrognozePraga(db *sql.DB, pragovi map[string]float64) (dani []DanDogadaja, dokle int64, err error) {
-	if dokle, err = doklePregledano(db); err != nil {
+	if dokle, err = doklePosla(db, DogadajPrognozaPraga); err != nil {
 		return nil, 0, err
 	}
 	rows, err := db.Query(`SELECT letva, izdano, max(vrijednost) FROM izdane
@@ -158,10 +158,10 @@ func naPragu(pragovi map[string]float64, letva string, cm float64) bool {
 	return ima && cm >= prag
 }
 
-// doklePregledano je sat zadnjeg izdanja koje je pregled prognoze praga
-// zapisao, ili nula
-func doklePregledano(db *sql.DB) (dokle int64, err error) {
-	if err := db.QueryRow(`SELECT coalesce(max(dokle), 0) FROM dani_dogadaja_do WHERE vrsta = ?`, DogadajPrognozaPraga).Scan(&dokle); err != nil {
+// doklePosla je sat zadnjeg izdanja koje je posao (pregled prognoze praga
+// ili prorjeđivanje) obradio, ili nula
+func doklePosla(db *sql.DB, posao string) (dokle int64, err error) {
+	if err := db.QueryRow(`SELECT coalesce(max(dokle), 0) FROM dani_dogadaja_do WHERE vrsta = ?`, posao).Scan(&dokle); err != nil {
 		return 0, fmt.Errorf("dani događaja: %w", err)
 	}
 	return dokle, nil
