@@ -227,7 +227,7 @@ func TestGetRegulationPart(t *testing.T) {
 		out.Version.Label != "pročišćeni tekst NN 12/26, 47/26" || out.Version.Official == "" || out.Version.ValidFrom != "9. 6. 2026." {
 		t.Fatalf("stanje: %+v", out.Version)
 	}
-	if out.Part.Name != "Članak 2." || out.Part.Text != "(1) Nasip čuva čuvar.\n(2) Vodočuvar obilazi nasip." ||
+	if out.Part.Name != "Članak 2." || out.Part.Text != "(1) Nasip čuva čuvar.\n(2) Čuvar obilazi nasip." ||
 		out.Part.Link != "/propisi/zakon-o-cuvanju-nasipa/clanak-2" || !slices.Equal(out.Part.Path, []string{"Glava I. OPĆE ODREDBE"}) ||
 		out.Part.Deleted {
 		t.Errorf("dio: %+v", out.Part)

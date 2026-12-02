@@ -1,6 +1,7 @@
 package propisi
 
 import (
+	"slices"
 	"strings"
 
 	"gocop/internal/models"
@@ -37,6 +38,7 @@ const (
 	napomenaBlok         = "Program nije prepoznao novi tekst u odredbi."
 	napomenaPostoji      = "Dio s tom oznakom već postoji u tekstu."
 	napomenaPreoznaka    = "Program ne preoznačuje članke sam."
+	napomenaUvod         = "U tekstu nema jedne uvodne rečenice nabrajanja na koju se odredba odnosi."
 )
 
 // Primijeni primjenjuje upute jedne izmjene na tekst propisa, redom kojim
@@ -48,7 +50,7 @@ const (
 func Primijeni(dijelovi []models.DioPropisa, upute []models.UputaIzmjene) Primjena {
 	t := uRad(dijelovi)
 	var ishodi []IshodUpute
-	for _, u := range upute {
+	for _, u := range redomPrimjene(upute) {
 		if !u.MijenjaPropis() {
 			continue
 		}
@@ -56,7 +58,37 @@ func Primijeni(dijelovi []models.DioPropisa, upute []models.UputaIzmjene) Primje
 		ishodi = append(ishodi, IshodUpute{Redni: u.Redni, Dijelovi: append([]string(nil), u.Cilj.Clanci...),
 			Primijenjena: napomena == "", Napomena: napomena})
 	}
+	slices.SortStableFunc(ishodi, func(a, b IshodUpute) int { return a.Redni - b.Redni })
 	return Primjena{Dijelovi: t.izRada(), Ishodi: ishodi}
+}
+
+// redomPrimjene su upute redom kojim se primjenjuju: redom iz izmjene, osim
+// zamjena riječi iz iste rečenice kad je izraz jedne dio izraza druge.
+// Duži izraz ide prvi, jer bi ga kraći inače razbio: u „riječi: »Uprave«
+// zamjenjuju se riječju: »Ministarstva«, a riječi: »čelnik Uprave«
+// riječju: »ministar«” druga zamjena ide prva.
+func redomPrimjene(upute []models.UputaIzmjene) []models.UputaIzmjene {
+	out := slices.Clone(upute)
+	for i := range out {
+		for j := i + 1; j < len(out); j++ {
+			if obuhvaca(out[j], out[i]) {
+				duza := out[j]
+				copy(out[i+1:j+1], out[i:j])
+				out[i] = duza
+			}
+		}
+	}
+	return out
+}
+
+// obuhvaca javlja je li izraz zamjene a dulji izraz koji sadrži izraz
+// zamjene b iz iste rečenice.
+func obuhvaca(a, b models.UputaIzmjene) bool {
+	zamjena := func(u models.UputaIzmjene) bool {
+		return u.Vrsta == models.UputaZamjenaRijeci || u.Vrsta == models.UputaZamjenaBroja
+	}
+	return zamjena(a) && zamjena(b) && a.IzClanka == b.IzClanka && a.Tekst == b.Tekst &&
+		a.Stari != b.Stari && strings.Contains(a.Stari, b.Stari)
 }
 
 // radnjeUputa su radnje po vrsti upute. Vraćaju napomenu kad uputu ne mogu
