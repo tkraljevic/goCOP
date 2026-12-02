@@ -1,0 +1,96 @@
+== ocitanja/16/2024 (vrsta ocitanja)
+@kanal = string "ocitanja/16/2024"
+@podrucje = int "16"
+@godina = string "2024"
+@cvor = string "cvor-a"
+-- tablica odbacena_ocitanja
+obrisi=false: SELECT o, count(*) FROM (SELECT (EXISTS (SELECT 1 FROM record_versions v WHERE v.entity = 'odbacena_ocitanja' AND v.entity_id = odbacena_ocitanja.id AND +v.node_id = @cvor)) AS o FROM odbacena_ocitanja WHERE (id IN (SELECT entity_id FROM record_versions WHERE channel = @kanal AND entity = 'odbacena_ocitanja'))) GROUP BY o
+obrisi=true: DELETE FROM odbacena_ocitanja WHERE (id IN (SELECT entity_id FROM record_versions WHERE channel = @kanal AND entity = 'odbacena_ocitanja')) AND NOT (EXISTS (SELECT 1 FROM record_versions v WHERE v.entity = 'odbacena_ocitanja' AND v.entity_id = odbacena_ocitanja.id AND +v.node_id = @cvor))
+obrisi=true: SELECT count(*) FROM odbacena_ocitanja WHERE (id IN (SELECT entity_id FROM record_versions WHERE channel = @kanal AND entity = 'odbacena_ocitanja')) AND (EXISTS (SELECT 1 FROM record_versions v WHERE v.entity = 'odbacena_ocitanja' AND v.entity_id = odbacena_ocitanja.id AND +v.node_id = @cvor))
+-- tablica readings
+obrisi=false: SELECT o, count(*) FROM (SELECT (EXISTS (SELECT 1 FROM record_versions v WHERE v.entity = 'readings' AND v.entity_id = readings.id AND +v.node_id = @cvor)) AS o FROM readings WHERE (channel = @kanal)) GROUP BY o
+obrisi=true: DELETE FROM readings WHERE (channel = @kanal) AND NOT (EXISTS (SELECT 1 FROM record_versions v WHERE v.entity = 'readings' AND v.entity_id = readings.id AND +v.node_id = @cvor))
+obrisi=true: SELECT count(*) FROM readings WHERE (channel = @kanal) AND (EXISTS (SELECT 1 FROM record_versions v WHERE v.entity = 'readings' AND v.entity_id = readings.id AND +v.node_id = @cvor))
+== dnevnici/16/2024 (vrsta dnevnici)
+@kanal = string "dnevnici/16/2024"
+@podrucje = int "16"
+@godina = string "2024"
+@cvor = string "cvor-a"
+-- tablica journal_sheets
+obrisi=false: SELECT o, count(*) FROM (SELECT (EXISTS (SELECT 1 FROM record_versions v WHERE v.entity = 'journal_sheets' AND v.entity_id = journal_sheets.id AND +v.node_id = @cvor)) AS o FROM journal_sheets WHERE (journal_id IN (SELECT id FROM journals WHERE channel = @kanal))) GROUP BY o
+obrisi=true: DELETE FROM journal_sheets WHERE (journal_id IN (SELECT id FROM journals WHERE channel = @kanal)) AND NOT (EXISTS (SELECT 1 FROM record_versions v WHERE v.entity = 'journal_sheets' AND v.entity_id = journal_sheets.id AND +v.node_id = @cvor))
+obrisi=true: SELECT count(*) FROM journal_sheets WHERE (journal_id IN (SELECT id FROM journals WHERE channel = @kanal)) AND (EXISTS (SELECT 1 FROM record_versions v WHERE v.entity = 'journal_sheets' AND v.entity_id = journal_sheets.id AND +v.node_id = @cvor))
+-- tablica journal_entries
+obrisi=false: SELECT o, count(*) FROM (SELECT (EXISTS (SELECT 1 FROM record_versions v WHERE v.entity = 'journal_entries' AND v.entity_id = journal_entries.id AND +v.node_id = @cvor)) AS o FROM journal_entries WHERE (journal_id IN (SELECT id FROM journals WHERE channel = @kanal))) GROUP BY o
+obrisi=true: DELETE FROM journal_entries WHERE (journal_id IN (SELECT id FROM journals WHERE channel = @kanal)) AND NOT (EXISTS (SELECT 1 FROM record_versions v WHERE v.entity = 'journal_entries' AND v.entity_id = journal_entries.id AND +v.node_id = @cvor))
+obrisi=true: SELECT count(*) FROM journal_entries WHERE (journal_id IN (SELECT id FROM journals WHERE channel = @kanal)) AND (EXISTS (SELECT 1 FROM record_versions v WHERE v.entity = 'journal_entries' AND v.entity_id = journal_entries.id AND +v.node_id = @cvor))
+-- tablica journal_izvornici
+obrisi=false: SELECT o, count(*) FROM (SELECT (EXISTS (SELECT 1 FROM record_versions v WHERE v.entity = 'journal_izvornici' AND v.entity_id = journal_izvornici.journal_id AND +v.node_id = @cvor)) AS o FROM journal_izvornici WHERE (journal_id IN (SELECT id FROM journals WHERE channel = @kanal))) GROUP BY o
+obrisi=true: DELETE FROM journal_izvornici WHERE (journal_id IN (SELECT id FROM journals WHERE channel = @kanal)) AND NOT (EXISTS (SELECT 1 FROM record_versions v WHERE v.entity = 'journal_izvornici' AND v.entity_id = journal_izvornici.journal_id AND +v.node_id = @cvor))
+obrisi=true: SELECT count(*) FROM journal_izvornici WHERE (journal_id IN (SELECT id FROM journals WHERE channel = @kanal)) AND (EXISTS (SELECT 1 FROM record_versions v WHERE v.entity = 'journal_izvornici' AND v.entity_id = journal_izvornici.journal_id AND +v.node_id = @cvor))
+-- tablica dnevna_izvjesca
+obrisi=false: SELECT o, count(*) FROM (SELECT (EXISTS (SELECT 1 FROM record_versions v WHERE v.entity = 'dnevna_izvjesca' AND v.entity_id = dnevna_izvjesca.id AND +v.node_id = @cvor)) AS o FROM dnevna_izvjesca WHERE (journal_id IN (SELECT id FROM journals WHERE channel = @kanal))) GROUP BY o
+obrisi=true: DELETE FROM dnevna_izvjesca WHERE (journal_id IN (SELECT id FROM journals WHERE channel = @kanal)) AND NOT (EXISTS (SELECT 1 FROM record_versions v WHERE v.entity = 'dnevna_izvjesca' AND v.entity_id = dnevna_izvjesca.id AND +v.node_id = @cvor))
+obrisi=true: SELECT count(*) FROM dnevna_izvjesca WHERE (journal_id IN (SELECT id FROM journals WHERE channel = @kanal)) AND (EXISTS (SELECT 1 FROM record_versions v WHERE v.entity = 'dnevna_izvjesca' AND v.entity_id = dnevna_izvjesca.id AND +v.node_id = @cvor))
+-- tablica dezurstva
+obrisi=false: SELECT o, count(*) FROM (SELECT (EXISTS (SELECT 1 FROM record_versions v WHERE v.entity = 'dezurstva' AND v.entity_id = dezurstva.id AND +v.node_id = @cvor)) AS o FROM dezurstva WHERE (journal_id IN (SELECT id FROM journals WHERE channel = @kanal))) GROUP BY o
+obrisi=true: DELETE FROM dezurstva WHERE (journal_id IN (SELECT id FROM journals WHERE channel = @kanal)) AND NOT (EXISTS (SELECT 1 FROM record_versions v WHERE v.entity = 'dezurstva' AND v.entity_id = dezurstva.id AND +v.node_id = @cvor))
+obrisi=true: SELECT count(*) FROM dezurstva WHERE (journal_id IN (SELECT id FROM journals WHERE channel = @kanal)) AND (EXISTS (SELECT 1 FROM record_versions v WHERE v.entity = 'dezurstva' AND v.entity_id = dezurstva.id AND +v.node_id = @cvor))
+-- tablica sektorska_izvjesca
+obrisi=false: SELECT o, count(*) FROM (SELECT (EXISTS (SELECT 1 FROM record_versions v WHERE v.entity = 'sektorska_izvjesca' AND v.entity_id = sektorska_izvjesca.id AND +v.node_id = @cvor)) AS o FROM sektorska_izvjesca WHERE (journal_id IN (SELECT id FROM journals WHERE channel = @kanal))) GROUP BY o
+obrisi=true: DELETE FROM sektorska_izvjesca WHERE (journal_id IN (SELECT id FROM journals WHERE channel = @kanal)) AND NOT (EXISTS (SELECT 1 FROM record_versions v WHERE v.entity = 'sektorska_izvjesca' AND v.entity_id = sektorska_izvjesca.id AND +v.node_id = @cvor))
+obrisi=true: SELECT count(*) FROM sektorska_izvjesca WHERE (journal_id IN (SELECT id FROM journals WHERE channel = @kanal)) AND (EXISTS (SELECT 1 FROM record_versions v WHERE v.entity = 'sektorska_izvjesca' AND v.entity_id = sektorska_izvjesca.id AND +v.node_id = @cvor))
+-- tablica journals
+obrisi=false: SELECT o, count(*) FROM (SELECT (EXISTS (SELECT 1 FROM record_versions v WHERE v.entity = 'journals' AND v.entity_id = journals.id AND +v.node_id = @cvor) OR EXISTS (SELECT 1 FROM journal_sheets c WHERE c.journal_id = journals.id AND EXISTS (SELECT 1 FROM record_versions v WHERE v.entity = 'journal_sheets' AND v.entity_id = c.id AND +v.node_id = @cvor)) OR EXISTS (SELECT 1 FROM journal_entries c WHERE c.journal_id = journals.id AND EXISTS (SELECT 1 FROM record_versions v WHERE v.entity = 'journal_entries' AND v.entity_id = c.id AND +v.node_id = @cvor)) OR EXISTS (SELECT 1 FROM journal_izvornici c WHERE c.journal_id = journals.id AND EXISTS (SELECT 1 FROM record_versions v WHERE v.entity = 'journal_izvornici' AND v.entity_id = c.journal_id AND +v.node_id = @cvor)) OR EXISTS (SELECT 1 FROM dnevna_izvjesca c WHERE c.journal_id = journals.id AND EXISTS (SELECT 1 FROM record_versions v WHERE v.entity = 'dnevna_izvjesca' AND v.entity_id = c.id AND +v.node_id = @cvor)) OR EXISTS (SELECT 1 FROM dezurstva c WHERE c.journal_id = journals.id AND EXISTS (SELECT 1 FROM record_versions v WHERE v.entity = 'dezurstva' AND v.entity_id = c.id AND +v.node_id = @cvor)) OR EXISTS (SELECT 1 FROM sektorska_izvjesca c WHERE c.journal_id = journals.id AND EXISTS (SELECT 1 FROM record_versions v WHERE v.entity = 'sektorska_izvjesca' AND v.entity_id = c.id AND +v.node_id = @cvor))) AS o FROM journals WHERE (channel = @kanal)) GROUP BY o
+obrisi=true: DELETE FROM journals WHERE (channel = @kanal) AND NOT (EXISTS (SELECT 1 FROM record_versions v WHERE v.entity = 'journals' AND v.entity_id = journals.id AND +v.node_id = @cvor) OR EXISTS (SELECT 1 FROM journal_sheets c WHERE c.journal_id = journals.id AND EXISTS (SELECT 1 FROM record_versions v WHERE v.entity = 'journal_sheets' AND v.entity_id = c.id AND +v.node_id = @cvor)) OR EXISTS (SELECT 1 FROM journal_entries c WHERE c.journal_id = journals.id AND EXISTS (SELECT 1 FROM record_versions v WHERE v.entity = 'journal_entries' AND v.entity_id = c.id AND +v.node_id = @cvor)) OR EXISTS (SELECT 1 FROM journal_izvornici c WHERE c.journal_id = journals.id AND EXISTS (SELECT 1 FROM record_versions v WHERE v.entity = 'journal_izvornici' AND v.entity_id = c.journal_id AND +v.node_id = @cvor)) OR EXISTS (SELECT 1 FROM dnevna_izvjesca c WHERE c.journal_id = journals.id AND EXISTS (SELECT 1 FROM record_versions v WHERE v.entity = 'dnevna_izvjesca' AND v.entity_id = c.id AND +v.node_id = @cvor)) OR EXISTS (SELECT 1 FROM dezurstva c WHERE c.journal_id = journals.id AND EXISTS (SELECT 1 FROM record_versions v WHERE v.entity = 'dezurstva' AND v.entity_id = c.id AND +v.node_id = @cvor)) OR EXISTS (SELECT 1 FROM sektorska_izvjesca c WHERE c.journal_id = journals.id AND EXISTS (SELECT 1 FROM record_versions v WHERE v.entity = 'sektorska_izvjesca' AND v.entity_id = c.id AND +v.node_id = @cvor)))
+obrisi=true: SELECT count(*) FROM journals WHERE (channel = @kanal) AND (EXISTS (SELECT 1 FROM record_versions v WHERE v.entity = 'journals' AND v.entity_id = journals.id AND +v.node_id = @cvor) OR EXISTS (SELECT 1 FROM journal_sheets c WHERE c.journal_id = journals.id AND EXISTS (SELECT 1 FROM record_versions v WHERE v.entity = 'journal_sheets' AND v.entity_id = c.id AND +v.node_id = @cvor)) OR EXISTS (SELECT 1 FROM journal_entries c WHERE c.journal_id = journals.id AND EXISTS (SELECT 1 FROM record_versions v WHERE v.entity = 'journal_entries' AND v.entity_id = c.id AND +v.node_id = @cvor)) OR EXISTS (SELECT 1 FROM journal_izvornici c WHERE c.journal_id = journals.id AND EXISTS (SELECT 1 FROM record_versions v WHERE v.entity = 'journal_izvornici' AND v.entity_id = c.journal_id AND +v.node_id = @cvor)) OR EXISTS (SELECT 1 FROM dnevna_izvjesca c WHERE c.journal_id = journals.id AND EXISTS (SELECT 1 FROM record_versions v WHERE v.entity = 'dnevna_izvjesca' AND v.entity_id = c.id AND +v.node_id = @cvor)) OR EXISTS (SELECT 1 FROM dezurstva c WHERE c.journal_id = journals.id AND EXISTS (SELECT 1 FROM record_versions v WHERE v.entity = 'dezurstva' AND v.entity_id = c.id AND +v.node_id = @cvor)) OR EXISTS (SELECT 1 FROM sektorska_izvjesca c WHERE c.journal_id = journals.id AND EXISTS (SELECT 1 FROM record_versions v WHERE v.entity = 'sektorska_izvjesca' AND v.entity_id = c.id AND +v.node_id = @cvor)))
+== vodocuvarski/16/2024 (vrsta vodocuvarski)
+@kanal = string "vodocuvarski/16/2024"
+@podrucje = int "16"
+@godina = string "2024"
+@cvor = string "cvor-a"
+-- tablica vodocuvarski_izvornici
+obrisi=false: SELECT o, count(*) FROM (SELECT (EXISTS (SELECT 1 FROM record_versions v WHERE v.entity = 'vodocuvarski_izvornici' AND v.entity_id = vodocuvarski_izvornici.list_id AND +v.node_id = @cvor)) AS o FROM vodocuvarski_izvornici WHERE (list_id IN (SELECT id FROM vodocuvarski_listovi WHERE area_id = @podrucje AND substr(datum, 1, 4) = @godina))) GROUP BY o
+obrisi=true: DELETE FROM vodocuvarski_izvornici WHERE (list_id IN (SELECT id FROM vodocuvarski_listovi WHERE area_id = @podrucje AND substr(datum, 1, 4) = @godina)) AND NOT (EXISTS (SELECT 1 FROM record_versions v WHERE v.entity = 'vodocuvarski_izvornici' AND v.entity_id = vodocuvarski_izvornici.list_id AND +v.node_id = @cvor))
+obrisi=true: SELECT count(*) FROM vodocuvarski_izvornici WHERE (list_id IN (SELECT id FROM vodocuvarski_listovi WHERE area_id = @podrucje AND substr(datum, 1, 4) = @godina)) AND (EXISTS (SELECT 1 FROM record_versions v WHERE v.entity = 'vodocuvarski_izvornici' AND v.entity_id = vodocuvarski_izvornici.list_id AND +v.node_id = @cvor))
+-- tablica vodocuvarski_zadaci
+obrisi=false: SELECT o, count(*) FROM (SELECT (EXISTS (SELECT 1 FROM record_versions v WHERE v.entity = 'vodocuvarski_zadaci' AND v.entity_id = vodocuvarski_zadaci.id AND +v.node_id = @cvor)) AS o FROM vodocuvarski_zadaci WHERE (id IN (SELECT z.entity_id FROM record_versions z WHERE z.channel = @kanal AND z.entity = 'vodocuvarski_zadaci'
+	AND z.version_id = (SELECT MAX(m.version_id) FROM record_versions m WHERE m.entity = z.entity AND m.entity_id = z.entity_id)))) GROUP BY o
+obrisi=true: DELETE FROM vodocuvarski_zadaci WHERE (id IN (SELECT z.entity_id FROM record_versions z WHERE z.channel = @kanal AND z.entity = 'vodocuvarski_zadaci'
+	AND z.version_id = (SELECT MAX(m.version_id) FROM record_versions m WHERE m.entity = z.entity AND m.entity_id = z.entity_id))) AND NOT (EXISTS (SELECT 1 FROM record_versions v WHERE v.entity = 'vodocuvarski_zadaci' AND v.entity_id = vodocuvarski_zadaci.id AND +v.node_id = @cvor))
+obrisi=true: SELECT count(*) FROM vodocuvarski_zadaci WHERE (id IN (SELECT z.entity_id FROM record_versions z WHERE z.channel = @kanal AND z.entity = 'vodocuvarski_zadaci'
+	AND z.version_id = (SELECT MAX(m.version_id) FROM record_versions m WHERE m.entity = z.entity AND m.entity_id = z.entity_id))) AND (EXISTS (SELECT 1 FROM record_versions v WHERE v.entity = 'vodocuvarski_zadaci' AND v.entity_id = vodocuvarski_zadaci.id AND +v.node_id = @cvor))
+-- tablica vodocuvarski_listovi
+obrisi=false: SELECT o, count(*) FROM (SELECT (EXISTS (SELECT 1 FROM record_versions v WHERE v.entity = 'vodocuvarski_listovi' AND v.entity_id = vodocuvarski_listovi.id AND +v.node_id = @cvor)) AS o FROM vodocuvarski_listovi WHERE (area_id = @podrucje AND substr(datum, 1, 4) = @godina)) GROUP BY o
+obrisi=true: DELETE FROM vodocuvarski_listovi WHERE (area_id = @podrucje AND substr(datum, 1, 4) = @godina) AND NOT (EXISTS (SELECT 1 FROM record_versions v WHERE v.entity = 'vodocuvarski_listovi' AND v.entity_id = vodocuvarski_listovi.id AND +v.node_id = @cvor))
+obrisi=true: SELECT count(*) FROM vodocuvarski_listovi WHERE (area_id = @podrucje AND substr(datum, 1, 4) = @godina) AND (EXISTS (SELECT 1 FROM record_versions v WHERE v.entity = 'vodocuvarski_listovi' AND v.entity_id = vodocuvarski_listovi.id AND +v.node_id = @cvor))
+== prijave/16/2024 (vrsta prijave)
+@kanal = string "prijave/16/2024"
+@podrucje = int "16"
+@godina = string "2024"
+@cvor = string "cvor-a"
+-- tablica prijave_izvornici
+obrisi=false: SELECT o, count(*) FROM (SELECT (EXISTS (SELECT 1 FROM record_versions v WHERE v.entity = 'prijave_izvornici' AND v.entity_id = prijave_izvornici.prijava_id AND +v.node_id = @cvor)) AS o FROM prijave_izvornici WHERE (prijava_id IN (SELECT id FROM prijave WHERE area_id = @podrucje AND substr(datum, 1, 4) = @godina))) GROUP BY o
+obrisi=true: DELETE FROM prijave_izvornici WHERE (prijava_id IN (SELECT id FROM prijave WHERE area_id = @podrucje AND substr(datum, 1, 4) = @godina)) AND NOT (EXISTS (SELECT 1 FROM record_versions v WHERE v.entity = 'prijave_izvornici' AND v.entity_id = prijave_izvornici.prijava_id AND +v.node_id = @cvor))
+obrisi=true: SELECT count(*) FROM prijave_izvornici WHERE (prijava_id IN (SELECT id FROM prijave WHERE area_id = @podrucje AND substr(datum, 1, 4) = @godina)) AND (EXISTS (SELECT 1 FROM record_versions v WHERE v.entity = 'prijave_izvornici' AND v.entity_id = prijave_izvornici.prijava_id AND +v.node_id = @cvor))
+-- tablica prijave
+obrisi=false: SELECT o, count(*) FROM (SELECT (EXISTS (SELECT 1 FROM record_versions v WHERE v.entity = 'prijave' AND v.entity_id = prijave.id AND +v.node_id = @cvor)) AS o FROM prijave WHERE (area_id = @podrucje AND substr(datum, 1, 4) = @godina)) GROUP BY o
+obrisi=true: DELETE FROM prijave WHERE (area_id = @podrucje AND substr(datum, 1, 4) = @godina) AND NOT (EXISTS (SELECT 1 FROM record_versions v WHERE v.entity = 'prijave' AND v.entity_id = prijave.id AND +v.node_id = @cvor))
+obrisi=true: SELECT count(*) FROM prijave WHERE (area_id = @podrucje AND substr(datum, 1, 4) = @godina) AND (EXISTS (SELECT 1 FROM record_versions v WHERE v.entity = 'prijave' AND v.entity_id = prijave.id AND +v.node_id = @cvor))
+== arhiva/16/2024 (vrsta arhiva)
+@kanal = string "arhiva/16/2024"
+@podrucje = int "16"
+@godina = string "2024"
+@cvor = string "cvor-a"
+koraci: nil
+== nepoznata/16/2024 (vrsta nepoznata)
+@kanal = string "nepoznata/16/2024"
+@podrucje = int "16"
+@godina = string "2024"
+@cvor = string "cvor-a"
+koraci: nil
+== zaObnovu
+SELECT DISTINCT t.entity, t.entity_id FROM record_versions t
+	WHERE t.channel = @kanal AND (
+	  (t.node_id <> @cvor AND EXISTS (SELECT 1 FROM record_versions o WHERE o.entity = t.entity AND o.entity_id = t.entity_id AND +o.node_id = @cvor))
+	  OR (t.node_id = @cvor AND t.entity IN ('vodocuvarski_listovi', 'vodocuvarski_izvornici')))
