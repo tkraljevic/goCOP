@@ -11379,6 +11379,40 @@ td .odr-sitno { margin-top: 2px; }
   .baz-prostor-traka { grid-column: 1 / -1; grid-row: 2; }
 }
 
+/* Potrošnja resursa po crtežu 18b · 7: Memorija i Procesor jedno uz drugo,
+   na mobitelu Procesor prvi; stupci procesora (narančasto dok radi satni
+   krug); poslovi kao tablica, na mobitelu redak s kratkim opisom. */
+.pot-par { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.pot-memorija .baz-prostor li { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1.4fr) 4.5rem; }
+.pot-graf { display: flex; align-items: flex-end; justify-content: flex-end; gap: 3px; height: 96px; padding-top: 4px; }
+.pot-stupac { flex: 0 0 calc((100% - 117px) / 40); min-width: 2px; min-height: 2px; border-radius: 2px 2px 0 0; background: var(--graf-mjereno); }
+.pot-stupac.krug { background: var(--graf-prognoza); }
+.pot-legenda { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 0.75rem; color: var(--md-sys-color-on-surface-variant); }
+.pot-oznaka { display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: var(--graf-mjereno); }
+.pot-oznaka.krug { background: var(--graf-prognoza); }
+.pot-oznaka:not(.krug) { margin-left: 8px; }
+.pot-poslovi { display: flex; flex-direction: column; gap: 4px; font-size: 0.875rem; }
+.pot-poslovi [data-popis] { display: flex; flex-direction: column; gap: 4px; }
+.pot-posao { display: grid; grid-template-columns: minmax(0, 1fr) 7rem 8rem 8rem 4rem; gap: 12px; align-items: center; padding: 8px 10px; border-radius: 8px; background: var(--md-sys-color-surface); font-variant-numeric: tabular-nums; }
+.pot-glava { padding-block: 4px; background: transparent; font-size: 0.75rem; color: var(--md-sys-color-on-surface-variant); }
+.pot-kratko { display: none; }
+.pot-sada.radi { font-weight: 500; }
+.pot-poveznica { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; font-size: 0.875rem; color: var(--md-sys-color-primary); text-decoration: none; }
+.pot-poveznica:hover { text-decoration: underline; }
+.pot-poveznica .icon { width: 16px; height: 16px; margin: 0; }
+@media (max-width: 1023px) {
+  .pot-par { grid-template-columns: minmax(0, 1fr); }
+  .pot-procesor { order: -1; }
+}
+@media (max-width: 767px) {
+  .pot-glava { display: none; }
+  .pot-posao { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; }
+  .pot-posao > [role="cell"]:not(.pot-naziv):not(.pot-sada) { display: none; }
+  .pot-posao .pot-sada:not(.radi) { display: none; }
+  .pot-posao .pot-sada.radi { padding: 0 6px; border: 1px solid var(--md-sys-color-outline); border-radius: 4px; font-size: 0.75rem; }
+  .pot-kratko { display: block; grid-column: 1 / -1; font-size: 0.75rem; color: var(--md-sys-color-on-surface-variant); }
+}
+
 /* Telemetrija: letve sa stupcem Zadnji dohvat i gumbom Provjeri sada
    (Odluke (18. 11. 2026.)); na mobitelu dohvat ide u svoj red */
 .uv-glava.tel-cetiri, .uv-redak.tel-cetiri { grid-template-columns: minmax(0, 1.2fr) auto minmax(0, 2fr) auto; }

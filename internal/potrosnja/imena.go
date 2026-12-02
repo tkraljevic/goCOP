@@ -34,6 +34,7 @@ const (
 	GodisnjeKrajnosti     = "izvoz grafova"
 	KartaBezInterneta     = "karta bez interneta"
 	KvaroviMjerila        = "kvarovi mjerila"
+	PregledStarihLozinki  = "pregled starih lozinki"
 )
 
 // Koraci satnog kruga (oznaka korak).

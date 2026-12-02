@@ -964,6 +964,8 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	kvarovi := kvaroviMjerila(*dbPath, arhivaPut, pragovi)
 	server.SetKvaroviMjerila(kvarovi)
 	go potrosnja.Radi(syncCtx, potrosnja.KvaroviMjerila, func(ctx context.Context) { pripremiKvarove(ctx, kvarovi) })
+	// procesor zadnjih 10 minuta za stranicu Potrošnja resursa
+	go potrosnja.Uzorkuj(syncCtx)
 	// sloj alata pomoćnika (sjemenke.db uz bazu); izlazi na /mcp. Slaže se
 	// tek uz kvar mjerila, jer ga get_station javlja kao stranica letve.
 	// Prognoze, kišu, snijeg, povijest letve (arhiva) i uzdužni profil alati
@@ -1025,7 +1027,7 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	// Graceful shutdown
 	stop := make(chan os.Signal, 1)
 	server.JaviPostavljanje(*addr)
-	go server.PregledajStareLozinke(syncCtx)
+	go potrosnja.Radi(syncCtx, potrosnja.PregledStarihLozinki, server.PregledajStareLozinke)
 	if z.podPostavom {
 		// Windows nema SIGTERM, pa Postava čvor gasi zatvaranjem cijevi na
 		// standardnom ulazu. Zatvori se i kad Postava padne, pa čvor ne

@@ -21,7 +21,7 @@
       <span class="rac-cip">uloge: {{if and .Uloge.Preuzima .Uloge.Izdaje}}preuzima i izdaje{{else if .Uloge.Preuzima}}preuzima vodostaje{{else if .Uloge.Izdaje}}izdaje prognozu{{else}}nijedna{{end}}</span>
     </div>
   </div>
-  <div class="page-actions"><a href="/sinkronizacija" class="btn btn-link">Stanje razmjene</a></div>
+  <div class="page-actions">{{if .Permissions.IsGlobalAdmin}}<a href="/administracija/potrosnja" class="btn btn-link">Potrošnja resursa</a>{{end}}<a href="/sinkronizacija" class="btn btn-link">Stanje razmjene</a></div>
 </div>
 
 {{template "trakaPonovnogPokretanja" .Postavke}}
