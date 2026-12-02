@@ -116,6 +116,7 @@ var karticeAdministracije = []karticaAdministracije{
 	{"pretplate", skupinaMreza, DosegRacunalo, svakome},
 	{"baza", skupinaMreza, DosegOboje, svakome},
 	{"prijave", skupinaMreza, DosegMreza, samoAdministrator},
+	{"potrosnja", skupinaMreza, DosegRacunalo, samoAdministrator},
 
 	{"telemetrija", skupinaVodostaji, DosegRacunalo, samoAdministrator},
 	{"izvori", skupinaVodostaji, DosegRacunalo, samoAdministrator},

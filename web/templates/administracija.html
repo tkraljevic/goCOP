@@ -200,6 +200,17 @@
       </div>
       <div class="dash-card-footer"><a href="/administracija/prijave-gresaka" class="btn btn-link dash-btn">Otvori<span class="sr-only"> Prijave grešaka</span>{{icon "arrow-right"}}{{icon "chevron-right"}}</a></div>
     </div>{{end}}
+    {{if .Vidi.potrosnja}}<div class="dash-card" id="kartica-potrosnja">
+      <div class="dash-card-header">
+        <div class="dash-card-icon-box">{{icon "gauge"}}</div>
+        <div class="dash-card-oznake">{{template "dosegKartice" .Doseg.potrosnja}}</div>
+      </div>
+      <div class="dash-card-body">
+        <h2 class="dash-card-title">Potrošnja resursa</h2>
+        <p class="dash-card-desc">Procesor i memorija programa na ovom računalu; snimka po poslovima.</p>
+      </div>
+      <div class="dash-card-footer"><a href="/administracija/potrosnja" class="btn btn-link dash-btn">Otvori<span class="sr-only"> Potrošnja resursa</span>{{icon "arrow-right"}}{{icon "chevron-right"}}</a></div>
+    </div>{{end}}
     </div>
   </section>
   {{end}}
