@@ -151,6 +151,7 @@ func pokreniPrognozu(o ovisnostiPrognoze) *sql.DB {
 		}
 	})
 	go prorjedjujIzdanja(syncCtx, recorder)
+	go pokreniPrepoznavanjeDogadaja(syncCtx, novoPrepoznavanjeDogadaja(pb, database, o.arhivaPut))
 	// Pričuvni Excel: veze naših letvi s mađarskim i srpskim iz arhive, uz
 	// predupis zadnjih tuđih prognoza — za dan kad naša prognoza ne radi.
 	server.SetPricuvno(func(ctx context.Context) prognoza.PricuvniPodaci {
