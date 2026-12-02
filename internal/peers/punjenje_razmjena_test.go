@@ -24,6 +24,7 @@ import (
 // samo račun admin
 func napuniBezPodataka(t *testing.T, s *Service) {
 	t.Helper()
+	kaoProgram(s) // namjerno promijenjeno: N05
 	staraMapa, stariImenik := db.DataDir, db.ImenikPath
 	defer func() { db.DataDir, db.ImenikPath = staraMapa, stariImenik }()
 	db.DataDir = t.TempDir()
@@ -37,6 +38,7 @@ func napuniBezPodataka(t *testing.T, s *Service) {
 // preuzme popis lozinki
 func napuniIzImenika(t *testing.T, s *Service) {
 	t.Helper()
+	kaoProgram(s) // namjerno promijenjeno: N05
 	db.KoristiIzmisljenePodatke(t)
 	if _, err := db.SeedInitialData(s.db); err != nil {
 		t.Fatal(err)
@@ -44,6 +46,14 @@ func napuniIzImenika(t *testing.T, s *Service) {
 	if err := db.PocetneLozinkePreuzete(s.db); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// kaoProgram zadaje razmjeni ono što joj pri pokretanju zada program:
+// pri ulasku u mrežu koja je postojala i prije odbaci oznake punjenja.
+// Odbacivanje je prije bilo ugrađeno u upisiMrezu, a sad ide kroz spojnicu
+// koju postavi program (namjerno promijenjeno: N05).
+func kaoProgram(s *Service) {
+	s.PostaviPriPrimanjuUMrezu(db.OdbaciPunjenjePriPrimanju)
 }
 
 // upisiPunjenjeNa upisuje punjenje računala u knjigu kao program pri

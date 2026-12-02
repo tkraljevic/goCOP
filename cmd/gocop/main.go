@@ -615,6 +615,8 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	if err != nil {
 		log.Fatalf("Kritična greška (mreža čvora): %v", err)
 	}
+	// odmah, prije svakog puta do osnivanja mreže i primanja u nju
+	postaviPrimanjeUMrezu(peersService)
 	// izdanje putuje u razmjeni, da drugi čvorovi vide tko radi na starijem
 	peersService.PostaviProgram(verzijaPrograma, punaVerzija())
 	// razmjena se u snimci potrošnje resursa vidi kao svoj posao
@@ -1109,6 +1111,15 @@ func postaviRazmjenu(s *peers.Service, cfg config.Config) {
 	s.SetWantsAll(cfg.Sync.All)
 	s.PostaviTailscale(cfg.Sync.Tailscale)
 	s.PostaviProtokol(cfg.Sync.Protokol)
+}
+
+// postaviPrimanjeUMrezu zadaje razmjeni što radi kad računalo uđe u mrežu
+// koja je postojala i prije: odbaci oznake prvog punjenja, jer djelatnike i
+// organizaciju tada daje mreža, a verzije iz datoteka uz bazu bile bi
+// novije od svega u njoj i vratile bi stanje iz datoteka na sva računala
+// (db.OdbaciPunjenjePriPrimanju, Odluke (26. 11. 2026.))
+func postaviPrimanjeUMrezu(s *peers.Service) {
+	s.PostaviPriPrimanjuUMrezu(db.OdbaciPunjenjePriPrimanju)
 }
 
 // potpisStanjaPrava potpisuje stanje prava ključem mreže, kad ga ovo
