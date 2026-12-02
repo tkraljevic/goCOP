@@ -17,7 +17,7 @@
 <div class="page-header list-glava">
   <div>
     <h1 class="page-title" data-naziv-stranice>{{$p.Naziv}}</h1>
-    <p class="page-desc">{{$p.NN.Puno}}{{with $p.Donositelj}} · {{.}}{{end}} · {{if and $st $st.Procisceno}}pročišćeni tekst · {{$st.Odabrano.Natpis}}{{else}}izvorni tekst{{end}}{{with .Opseg.Opis}} · {{.}}{{end}} · učitano {{datumDana $p.CreatedAt}}</p>
+    <p class="page-desc">{{$p.Izdanje}}{{with $p.Donositelj}} · {{.}}{{end}} · {{if and $st $st.Procisceno}}pročišćeni tekst · {{$st.Odabrano.Natpis}}{{else}}izvorni tekst{{end}}{{with .Opseg.Opis}} · {{.}}{{end}} · učitano {{datumDana $p.CreatedAt}}</p>
   </div>
   {{if $st}}<a href="/propisi/{{$p.Adresa}}/stanja" class="btn btn-link">{{icon "history"}} Stanja i izmjene</a>{{end}}
 </div>
@@ -26,16 +26,19 @@
      jer na nju vode Pomoć, akti i pretraga, a čitatelj inače ne bi znao da tekst nije pročišćen. */}}
 <div class="reg-card propis-napomena">
   {{if and $st $st.Procisceno}}
-  <p>Ovo je pročišćeni tekst za stanje {{$st.Odabrano.Natpis}}, od {{$st.Odabrano.Od}} Služi za snalaženje, a službeni tekst je onaj u Narodnim novinama.</p>
+  <p>Ovo je pročišćeni tekst za stanje {{$st.Odabrano.Natpis}}, od {{$st.Odabrano.Od}} Služi za snalaženje, a službeni tekst je {{if $p.NN.UNN}}onaj u Narodnim novinama{{else}}odobreni akt{{end}}.</p>
   <p>Izmjene: {{range $i, $iz := .PopisIzmjena}}{{if $i}} · {{end}}<a href="{{$iz.Poveznica}}">{{$iz.NN.Puno}}</a>{{with $iz.Stupila}}, {{if $iz.JosNeVrijedi}}stupa{{else}}stupila{{end}} na snagu {{.}}{{end}}{{end}}</p>
   {{with $st.NeUnesene}}<p>{{range $i, $iz := .}}{{if $i}}, {{end}}{{$iz.NN.Puno}}{{end}} {{if eq (len .) 1}}nije unesena{{else}}nisu unesene{{end}} u ovaj tekst; uz članke koje mijenja stoji oznaka „mijenjan NN …”.</p>{{end}}
+  {{else if not $p.NN.UNN}}
+  <p>Ovo je tekst akta kojeg nema u Narodnim novinama. Objavljen je ili odobren: {{$p.IzvanNN}}.</p>
+  {{if .Izmjene}}<p>Izmjene: {{range $i, $iz := .PopisIzmjena}}{{if $i}} · {{end}}<a href="{{$iz.Poveznica}}">{{$iz.NN.Puno}}</a>{{end}}</p>{{end}}
   {{else if .Izmjene}}
   <p>Ovo je izvorni tekst iz Narodnih novina. Izmjene nisu unesene u tekst, nego uz članke koje mijenjaju stoji oznaka „mijenjan NN …”.</p>
   <p>Izmjene: {{range $i, $iz := .PopisIzmjena}}{{if $i}} · {{end}}<a href="{{$iz.Poveznica}}">{{$iz.NN.Puno}}</a>{{with $iz.Stupila}}, {{if $iz.JosNeVrijedi}}stupa{{else}}stupila{{end}} na snagu {{.}}{{end}}{{end}}</p>
   {{else}}
   <p>Ovo je izvorni tekst iz Narodnih novina. Propis u programu nema izmjena.</p>
   {{end}}
-  <p><a href="{{.PoveznicaNN}}" target="_blank" rel="noopener">Narodne novine {{$p.NN.Broj}}/{{$p.NN.Godina}} ↗</a></p>
+  {{with .PoveznicaNN}}<p><a href="{{.}}" target="_blank" rel="noopener">Narodne novine {{$p.NN.Broj}}/{{$p.NN.Godina}} ↗</a></p>{{end}}
 </div>
 {{with $st}}{{if or .ImaStanja .Dan}}
 <form method="GET" action="" class="reg-card propis-stanje-izbor" aria-label="Stanje propisa">

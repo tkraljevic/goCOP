@@ -173,8 +173,8 @@ func TestProcitajIzNNKrozLazniDohvat(t *testing.T) {
 }
 
 // Zalijepljen tekst traži broj NN i akta (isti akt na dva računala je isti
-// zapis) i naziv; donositelj i datum nisu obavezni (Odluke (25. 11. 2026.),
-// O9)
+// zapis) ili, za akt izvan Narodnih novina, gdje je objavljen, te naziv;
+// donositelj i datum nisu obavezni (Odluke (25. 11. 2026.), O9)
 func TestProcitajIzTekstaTraziBrojeveINaziv(t *testing.T) {
 	dohvat := &lazniDohvat{}
 	svc, _ := servisSDohvatom(t, dohvat)
@@ -184,7 +184,10 @@ func TestProcitajIzTekstaTraziBrojeveINaziv(t *testing.T) {
 		ulaz UlazPropisa
 		sto  GreskaPropisa
 	}{
-		{UlazPropisa{IzTeksta: true, Tekst: tekst, Naziv: "Zakon"}, porukaKriviBroj},
+		{UlazPropisa{IzTeksta: true, Tekst: tekst, Naziv: "Zakon"}, porukaBezIzvanNN},
+		{UlazPropisa{IzTeksta: true, Tekst: tekst, Naziv: "Zakon", IzvanNN: "  "}, porukaBezIzvanNN},
+		{UlazPropisa{IzTeksta: true, BrojNN: "12/2026", Tekst: tekst, Naziv: "Zakon", IzvanNN: "komisija"}, porukaKriviBroj},
+		{UlazPropisa{Naziv: "Zakon", IzvanNN: "komisija"}, porukaKriviBroj},
 		{UlazPropisa{IzTeksta: true, BrojNN: "12/2026", BrojAkta: "201", Naziv: "Zakon"}, porukaBezTeksta},
 		{UlazPropisa{IzTeksta: true, BrojNN: "12/2026", BrojAkta: "201", Tekst: tekst, Naziv: "  "}, porukaBezNaziva},
 	} {
@@ -208,6 +211,77 @@ func TestProcitajIzTekstaTraziBrojeveINaziv(t *testing.T) {
 	}
 	if dohvat.pitano != 0 {
 		t.Error("zalijepljen tekst je pitao Narodne novine")
+	}
+}
+
+// Akt kojeg nema u Narodnim novinama (pravilnik međudržavne komisije) učita
+// se lijepljenjem teksta uz upisano mjesto objave. Ključ zapisa je iz naziva
+// i datuma, pa isti akt na dva računala daje isti zapis; izmjena i dalje
+// traži broj NN.
+func TestAktIzvanNarodnihNovina(t *testing.T) {
+	dohvat := &lazniDohvat{}
+	svc, repo := servisSDohvatom(t, dohvat)
+	ctx := context.Background()
+	ulaz := UlazPropisa{IzTeksta: true, Naziv: "Pravilnik o čuvanju nasipa", Datum: "2019-10-03",
+		IzvanNN: " Stalna  komisija,\nXXII. zasjedanje ", Tekst: "Članak 1.\nNasip čuva vodočuvar.\nČlanak 2.\nOphodar pomaže vodočuvaru."}
+	pr, err := svc.Procitaj(ctx, adminPropisa, ulaz)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := pr.Propis
+	if p.ID != "akt-pravilnik-o-cuvanju-nasipa-2019-10-03" || p.NN.UNN() || p.IzvanNN != "Stalna komisija, XXII. zasjedanje" ||
+		p.Adresa != "pravilnik-o-cuvanju-nasipa" || p.Izdanje() != "Stalna komisija, XXII. zasjedanje" || pr.Opseg.Clanci != 2 {
+		t.Errorf("akt izvan NN: %+v", p)
+	}
+	spremljen, err := svc.Spremi(ctx, adminPropisa, upisivac, pr, OdabirPropisa{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	popis, err := repo.Popis(ctx)
+	if err != nil || len(popis) != 1 || popis[0].Izdanje() != "Stalna komisija, XXII. zasjedanje" {
+		t.Errorf("popis: %+v %v", popis, err)
+	}
+	// isti akt učitan ponovno je isti zapis, s istom adresom
+	pr, err = svc.Procitaj(ctx, adminPropisa, ulaz)
+	if err != nil || pr.Postoji == nil || pr.Propis.ID != spremljen.ID || pr.Propis.Adresa != spremljen.Adresa {
+		t.Errorf("ponovno učitan: %+v %v", pr, err)
+	}
+	if _, err := svc.ProcitajIzmjenu(ctx, adminPropisa, spremljen.Adresa, UlazPropisa{IzTeksta: true, Naziv: "Izmjena",
+		IzvanNN: "komisija", Tekst: "Članak 1.\nU članku 2. riječ »vodočuvaru« briše se."}); !errors.Is(err, porukaKriviBroj) {
+		t.Errorf("izmjena bez broja NN: %v", err)
+	}
+	st, err := svc.Stanja(ctx, spremljen.Adresa, "")
+	if err != nil || st.Akti[0].PoveznicaNN != "" || st.Akti[0].Izdanje != "Stalna komisija, XXII. zasjedanje" {
+		t.Errorf("stanja: %+v %v", st, err)
+	}
+	if dohvat.pitano != 0 {
+		t.Error("akt izvan NN je pitao Narodne novine")
+	}
+}
+
+// Drugi akt izvan NN s istim nazivom dobiva adresu s godinom iz datuma, a
+// bez datuma ključ zapisa
+func TestAdresaAktaIzvanNNKadJeNazivZauzet(t *testing.T) {
+	svc, _ := servisSDohvatom(t, &lazniDohvat{})
+	ctx := context.Background()
+	ulaz := UlazPropisa{IzTeksta: true, Naziv: "Pravilnik o čuvanju nasipa", Datum: "2019-10-03",
+		IzvanNN: "Stalna komisija", Tekst: "Članak 1.\nNasip čuva vodočuvar."}
+	pr, err := svc.Procitaj(ctx, adminPropisa, ulaz)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Spremi(ctx, adminPropisa, upisivac, pr, OdabirPropisa{}); err != nil {
+		t.Fatal(err)
+	}
+	ulaz.Datum = "2021-05-20"
+	pr, err = svc.Procitaj(ctx, adminPropisa, ulaz)
+	if err != nil || pr.Propis.Adresa != "pravilnik-o-cuvanju-nasipa-2021" {
+		t.Errorf("s datumom: %q %v", pr.Propis.Adresa, err)
+	}
+	ulaz.Datum = ""
+	pr, err = svc.Procitaj(ctx, adminPropisa, ulaz)
+	if err != nil || pr.Propis.Adresa != "akt-pravilnik-o-cuvanju-nasipa" {
+		t.Errorf("bez datuma: %q %v", pr.Propis.Adresa, err)
 	}
 }
 

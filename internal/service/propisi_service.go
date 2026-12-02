@@ -289,8 +289,11 @@ func slaziStranicuZa(p *models.Propis, izmjene, zaOznake []models.IzmjenaPropisa
 	return st
 }
 
-// adresaNN je akt u Narodnim novinama
+// adresaNN je akt u Narodnim novinama; prazno za akt izvan NN
 func adresaNN(nn models.IzdanjeNN) string {
+	if !nn.UNN() {
+		return ""
+	}
 	return "https://" + propisi.PosluziteljNN + nn.PutELI()
 }
 

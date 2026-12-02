@@ -45,6 +45,25 @@ func TestTekstTockePlana(t *testing.T) {
 	}
 }
 
+// Nabrajanje s rimskim brojevima u članku („I. stupanj – …”) nije glava, a
+// kratak redak bez točke na kraju tog nabrajanja nije naslov sljedećeg
+// članka (Pravilnik za obranu od leda na Dunavu, čl. 1.). Naslov članka iza
+// završene rečenice ostaje naslov.
+func TestTekstNabrajanjeSRimskimBrojevima(t *testing.T) {
+	p := podijeliTekst("Članak 1.\nStupnjevi pripravnosti su:\nI. stupanj – pripravnost u lukama\nII. stupanj – polazak\n" +
+		"Izvanredno stanje\nČlanak 2.\nTekst drugog članka.\nPredmet\nČlanak 3.\nTekst.")
+	zeli := []string{"clanak-1", "clanak-2", "clanak-3"}
+	if got := oznake(p.Dijelovi); !reflect.DeepEqual(got, zeli) {
+		t.Fatalf("oznake %v, želi %v", got, zeli)
+	}
+	if c := p.Dijelovi[0]; len(c.Stavci) != 4 || c.Stavci[3].Tekst != "Izvanredno stanje" {
+		t.Errorf("članak 1. %+v", c)
+	}
+	if p.Dijelovi[1].Naslov != "" || p.Dijelovi[2].Naslov != "Predmet" {
+		t.Errorf("naslovi: %q %q", p.Dijelovi[1].Naslov, p.Dijelovi[2].Naslov)
+	}
+}
+
 // Odluke (25. 11. 2026.): redak velikim slovima je naslov akta kad je iza
 // njega još jedan takav redak ili nastavak „O …”, a inače naslov glave ili
 // dijela. Glava s rimskim brojem i odjeljak ispred naslova članka
