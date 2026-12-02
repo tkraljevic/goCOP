@@ -67,7 +67,9 @@ func TestNaslovnaIDogadjanjaKrozRute(t *testing.T) {
 	opcije := models.Opcije{}
 	dogH.SetOpcije(func(context.Context) models.Opcije { return opcije })
 
-	voditelj := &models.User{ID: uuid.New(), FullName: "Voditelj Centra", OrgName: "Hrvatske vode"}
+	// dužnost bez vlastite Naslovne: račun dobiva dosadašnju stranicu
+	voditelj := &models.User{ID: uuid.New(), FullName: "Voditelj Centra", OrgName: "Hrvatske vode",
+		Duties: []models.Duty{{Role: models.Role("bez-naslovne"), IsActive: true}}}
 	uprava := &models.UserPermissions{AdminSectors: map[string]bool{"B": true}, AllowedSectors: map[string]bool{"B": true}, User: *voditelj}
 	zovi := func(putanja string) *httptest.ResponseRecorder {
 		t.Helper()
