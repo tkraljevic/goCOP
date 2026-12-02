@@ -138,3 +138,23 @@ func TestNaslovnaGostaIPreglednika(t *testing.T) {
 		t.Error("gost je preglednik")
 	}
 }
+
+// Račun bez dužnosti dobije novu Naslovnu s napomenom da čeka ulogu, ne
+// staru stranicu; bez sektora nema stanja obrane ni događanja
+func TestNaslovnaRacunaBezDuznosti(t *testing.T) {
+	o := novaOkolinaNaslovne(t)
+	s := o.zovi("/", dozvoleNaslovne(false)).Body.String()
+	for _, zeli := range []string{TrakaCekaUlogu, `class="naslovna teren"`, `id="kartica-vrijeme"`, `data-lijeno="/naslovna/kartica/jace-oborine"`, "/naslovna/kartica/vodostaji"} {
+		if !strings.Contains(s, zeli) {
+			t.Errorf("Naslovna računa bez dužnosti nema %q", zeli)
+		}
+	}
+	for _, ne := range []string{"hero-title", TrakaPregleda, `id="kartica-stanje-obrane"`, `id="kartica-dogadjanja"`} {
+		if strings.Contains(s, ne) {
+			t.Errorf("Naslovna računa bez dužnosti ima %q", ne)
+		}
+	}
+	if strings.Count(s, TrakaCekaUlogu) != 1 {
+		t.Error("napomena da račun čeka ulogu nije točno jednom")
+	}
+}
