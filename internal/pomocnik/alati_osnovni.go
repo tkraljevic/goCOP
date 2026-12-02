@@ -60,7 +60,10 @@ func OsnovniAlati(iz Izvori) []Alat {
 		{
 			Ime: "whoami",
 			Opis: "Tko je korisnik u čije ime radiš: ime, uloga, valjane dužnosti s dosegom, sektori i branjena " +
-				"područja tih dužnosti i moduli programa koje vidi. Bez lozinki, ključeva i kontakata.",
+				"područja tih dužnosti i moduli programa koje vidi. Svaki modul nosi popis stranica koje su u njemu " +
+				"(contains): Prognoze su u modulu Očitanja, Sredstva za obranu u Registrima, Događanja, rješenja i " +
+				"obavijesti u Dokumentima. Stranica koja nije zaseban modul nije zato skrivena; traži je u contains. " +
+				"Bez lozinki, ključeva i kontakata.",
 			Modul: Uvijek, SamoCita: true,
 			Ulaz:   json.RawMessage(`{"type":"object","properties":{},"additionalProperties":false}`),
 			Izvedi: iz.whoami,
@@ -153,10 +156,12 @@ type PodrucjeJa struct {
 	Name     string `json:"name"`
 }
 
-// ModulJa je modul programa koji korisnik vidi u izborniku
+// ModulJa je modul programa koji korisnik vidi u izborniku, s popisom
+// stranica u njemu (npr. Prognoze su u Očitanjima)
 type ModulJa struct {
-	ID    string `json:"id"`
-	Label string `json:"label"`
+	ID       string `json:"id"`
+	Label    string `json:"label"`
+	Contains string `json:"contains"`
 }
 
 // whoami: tko je korisnik, s istim modulima kao izbornik na webu
@@ -237,8 +242,12 @@ func podrucjaDuznosti(duznosti []models.Duty, podrucja []models.Area) []Podrucje
 // moduliJa su vidljivi moduli redom izbornika
 func moduliJa(v models.Visibility) []ModulJa {
 	out := []ModulJa{}
+	opis := map[string]string{}
+	for _, m := range models.Modules {
+		opis[m.ID] = m.Desc
+	}
 	for _, id := range v.List() {
-		out = append(out, ModulJa{ID: id, Label: models.ModuleLabel(id)})
+		out = append(out, ModulJa{ID: id, Label: models.ModuleLabel(id), Contains: opis[id]})
 	}
 	return out
 }
