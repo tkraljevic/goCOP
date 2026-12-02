@@ -8,9 +8,10 @@
 {{define "content"}}
 {{/* Potrošnja resursa po crtežu 18b · 7 (goCOP-m3): pločice, Memorija i
      Procesor zadnjih 10 minuta jedno uz drugo (na mobitelu Procesor prvi),
-     Poslovi u pozadini, Prostor na disku. Snimka po poslovima i Sačuvane
-     snimke dolaze sa snimanjem. Brojke osvježava skripta dolje svakih 5 s,
-     samo dok je stranica vidljiva. */}}
+     Snimka po poslovima (7a potvrda u obrani, 7b snimanje u tijeku),
+     Sačuvane snimke, Poslovi u pozadini, Prostor na disku. Na mobitelu
+     snimke stoje odmah ispod pločica. Brojke osvježava skripta dolje
+     svakih 5 s, samo dok je stranica vidljiva. */}}
 <div class="adm-stranica stranica-potrosnja">
 <a class="adm-natrag" href="/administracija">{{icon "arrow-left"}} Administracija</a>
 <div class="page-header">
@@ -63,7 +64,56 @@
 </section>
 </div>
 
-<section class="adm-kartica" aria-labelledby="pot-poslovi">
+{{with $.Snimke}}{{if .Ukljuceno}}
+<section class="adm-kartica" id="snimka" aria-labelledby="pot-snimka">
+  <h2 id="pot-snimka">Snimka po poslovima <span class="rac-doseg" title="Vrijedi samo na ovom računalu.">R</span></h2>
+  <p class="form-help">Program 30 sekundi bilježi na čemu radi procesor i to podijeli po poslovima. Za to vrijeme radi malo sporije, oko 5 %. Odjednom može trajati samo jedna snimka.</p>
+  {{if .PotvrdaObrane}}
+  <div class="dash-traka">{{icon "triangle-alert"}}<span>Traje obrana od poplava. Snimka usporava program oko 5 % na 30 sekundi. Snimaj samo ako je program primjetno spor.</span></div>
+  <form method="POST" action="/administracija/potrosnja/snimi" class="pot-gumbi pot-gumbi-desno">
+    <input type="hidden" name="potvrda" value="da">
+    <a href="/administracija/potrosnja#snimka" class="btn btn-secondary">Odustani</a>
+    <button type="submit" class="btn btn-primary">Snimi ipak</button>
+  </form>
+  {{else}}
+  <div class="pot-tece" data-snimka{{if not $.Brojke.Snimka.Tece}} hidden{{end}}>
+    <div class="pot-tece-red">{{icon "loader"}}<span data-snimka-recenica>{{$.Brojke.Snimka.Recenica}}</span>
+      <form method="POST" action="/administracija/potrosnja/prekini"><button type="submit" class="btn btn-secondary">Prekini</button></form>
+    </div>
+    <span class="baz-prostor-traka pot-napredak" aria-hidden="true"><span data-snimka-napredak style="width: {{$.Brojke.Snimka.Postotak}}%"></span></span>
+  </div>
+  <form method="POST" action="/administracija/potrosnja/snimi" class="pot-gumbi">
+    <button type="submit" class="btn btn-primary" data-snimi{{if $.Brojke.Snimka.Tece}} disabled{{end}}>{{if $.Brojke.Snimka.Tece}}Snimka u tijeku{{else}}Snimi 30 s{{end}}</button>
+  </form>
+  {{end}}
+  {{with .Greska}}<p class="form-help">{{.}}</p>{{end}}
+  {{if .Zadnje}}
+  <h3 class="pot-podnaslov">{{if .SveVidljive}}Sve snimke{{else}}Zadnje snimke{{end}}</h3>
+  <ul class="pot-snimke">
+    {{range .Zadnje}}{{template "redakSnimkePotrosnje" .}}{{end}}
+  </ul>
+  {{if and (not .SveVidljive) (gt .Svih (len .Zadnje))}}<a class="pot-poveznica" href="/administracija/potrosnja?sve=1#snimka">Prikaži sve snimke ({{.Svih}}) {{icon "arrow-right"}}</a>{{end}}
+  {{else if not .Greska}}<p class="form-help">Još nema snimki na ovom računalu.</p>{{end}}
+  <p class="form-help">Obične snimke brišu se same kad ih je više od 50 ili zauzmu više od 500 MB. Sačuvane ostaju dok ih ne obrišeš.</p>
+</section>
+
+<section class="adm-kartica pot-sacuvane" aria-labelledby="pot-sacuvane">
+  <h2 id="pot-sacuvane">Sačuvane snimke <span class="rac-doseg" title="Vrijedi samo na ovom računalu.">R</span></h2>
+  <p class="form-help">Ove snimke se ne brišu same. Snimku sačuvaš ručno na njezinu rezultatu.</p>
+  <div class="pot-mapa"><span>Mapa snimki</span><span>{{.Mapa}}</span></div>
+  <span class="baz-prostor-traka" aria-hidden="true"><span style="width: {{.MapaPostotak}}%"></span></span>
+  <p class="form-help">{{.MapaSacuvane}}</p>
+  {{if .Sacuvane}}
+  <ul class="pot-snimke">
+    {{range .Sacuvane}}{{template "redakSnimkePotrosnje" .}}{{end}}
+  </ul>
+  {{if gt .Sacuvanih (len .Sacuvane)}}<a class="pot-poveznica" href="/administracija/potrosnja?sve=1#snimka">Prikaži sve snimke ({{.Svih}}) {{icon "arrow-right"}}</a>{{end}}
+  {{end}}
+  <p class="form-help">Obriši sačuvane snimke koje više ne trebaš.</p>
+</section>
+{{end}}{{end}}
+
+<section class="adm-kartica pot-poslije" aria-labelledby="pot-poslovi">
   <h2 id="pot-poslovi">Poslovi u pozadini <span class="rac-doseg" title="Vrijedi samo na ovom računalu.">R</span></h2>
   <p class="form-help">Koliko je dugo trajao svaki posao od pokretanja programa. Pamti se samo u memoriji, do sljedećeg pokretanja.</p>
   <div class="pot-poslovi" role="table" aria-label="Poslovi u pozadini">
@@ -80,7 +130,7 @@
 </section>
 {{end}}
 
-<section class="adm-kartica" aria-labelledby="pot-disk">
+<section class="adm-kartica pot-poslije" aria-labelledby="pot-disk">
   <h2 id="pot-disk">Prostor na disku <span class="rac-doseg" title="Vrijedi samo na ovom računalu.">R</span></h2>
   <p class="form-help">Veličine baza i datoteka su na Održavanju baze.</p>
   <a class="pot-poveznica" href="/administracija/baza#prostor">Održavanje baze › Što zauzima prostor {{icon "arrow-right"}}</a>
@@ -104,6 +154,17 @@
       .then(b => {
         if (!b) return;
         document.querySelectorAll('[data-polje]').forEach(el => { const v = b[el.dataset.polje]; if (v != null) el.textContent = v; });
+        const sn = b.snimka || {}, okvir = document.querySelector('[data-snimka]');
+        if (okvir) {
+          // snimka je završila: popis snimki se mijenja, pa cijela stranica iznova
+          if (!okvir.hidden && !sn.tece) { location.reload(); return; }
+          okvir.hidden = !sn.tece;
+          const r = okvir.querySelector('[data-snimka-recenica]'), n = okvir.querySelector('[data-snimka-napredak]');
+          if (r && sn.recenica) r.textContent = sn.recenica;
+          if (n) n.style.width = (+sn.postotak || 0) + '%';
+          const g = document.querySelector('[data-snimi]');
+          if (g) { g.disabled = !!sn.tece; g.textContent = sn.tece ? 'Snimka u tijeku' : 'Snimi 30 s'; }
+        }
         document.querySelectorAll('[data-popis]').forEach(el => {
           const popis = b[el.dataset.popis], f = crtaj[el.dataset.popis];
           if (Array.isArray(popis) && popis.length && f) el.innerHTML = popis.map(f).join('');
@@ -111,8 +172,18 @@
       })
       .catch(() => {});
   };
+  // dok snimka teče, traka napretka svake sekunde
   setInterval(osvjezi, 5000);
+  setInterval(() => { const o = document.querySelector('[data-snimka]'); if (o && !o.hidden) osvjezi(); }, 1000);
   document.addEventListener('visibilitychange', osvjezi);
 })();
 </script>
 {{end}}
+
+{{/* redakSnimkePotrosnje je jedna snimka u popisu: ikona, datum i trajanje,
+     rečenica, veličina i oznaka sačuvane */}}
+{{define "redakSnimkePotrosnje"}}<li><a class="pot-snimka" href="{{.Href}}">
+  {{icon "chart-column"}}
+  <span class="pot-snimka-tekst"><span class="pot-snimka-naslov">{{.Naslov}}{{if .Sacuvana}} <span class="rac-cip">sačuvana</span>{{end}}</span><span class="pot-snimka-opis">{{.Opis}}</span></span>
+  <span class="pot-snimka-velicina">{{.Velicina}}</span>{{icon "chevron-right"}}
+</a></li>{{end}}

@@ -1,0 +1,52 @@
+{{template "base.html" .}}
+
+{{define "title"}}goCOP — {{.Naslov}}{{end}}
+
+{{/* Znak „?” vodi na odjeljak Pomoći o ovoj stranici */}}
+{{define "sidroPomoci"}}#potrosnja-resursa{{end}}
+
+{{define "content"}}
+{{/* Snimka po crtežu 18b · 7c (obična) i 7d (sačuvana): glava sa
+     Sačuvaj / Vrati u obične i preuzimanjima, oznake, Za detalje i brisanje.
+     Tablice po poslu, funkcijama i zadacima dolaze s čitačem snimke. */}}
+<div class="adm-stranica stranica-potrosnja">
+<a class="adm-natrag" href="/administracija/potrosnja#snimka">{{icon "arrow-left"}} Potrošnja resursa</a>
+<div class="page-header">
+  <div>
+    <h1 class="page-title" data-naziv-stranice>{{.Naslov}}</h1>
+    <p class="page-desc">{{.Opis}}</p>
+    <div class="rac-cipovi">
+      <span class="adm-doseg" title="Vrijedi samo na ovom računalu.">R · samo ovo računalo</span>
+      {{with .Snimka.Racunalo}}<span class="rac-cip">{{.}}</span>{{end}}
+      <span class="rac-cip">{{.Trajanje}}</span>
+      {{if .Snimka.Sacuvana}}<span class="rac-cip">sačuvana</span>{{else}}<span class="rac-cip">obična snimka</span>{{end}}
+      {{if .Snimka.Prekinuta}}<span class="rac-cip">prekinuta</span>{{end}}
+      {{if .Snimka.Obrana}}<span class="rac-cip pozor">u obrani</span>{{end}}
+      {{with .Snimka.Izdanje}}<span class="rac-cip">{{.}}</span>{{end}}
+    </div>
+  </div>
+  <div class="page-actions pot-gumbi">
+    <form method="POST" action="{{.Href}}/sacuvaj">
+      {{if .Snimka.Sacuvana}}<input type="hidden" name="sacuvana" value="ne"><button type="submit" class="btn btn-secondary">Vrati u obične</button>
+      {{else}}<input type="hidden" name="sacuvana" value="da"><button type="submit" class="btn btn-primary">Sačuvaj</button>{{end}}
+    </form>
+    <a class="btn btn-secondary" href="{{.Href}}/cpu.pb.gz" download>Preuzmi procesor (.pb.gz)</a>
+    <a class="btn btn-secondary" href="{{.Href}}/heap.pb.gz" download>Preuzmi memoriju (.pb.gz)</a>
+  </div>
+</div>
+
+<section class="adm-kartica" aria-labelledby="pot-detalji">
+  <h2 id="pot-detalji">Za detalje <span class="rac-doseg" title="Vrijedi samo na ovom računalu.">R</span></h2>
+  <p class="form-help">Preuzmi snimku procesora i otvori je na računalu s Go-om:</p>
+  <code class="pot-naredba">go tool pprof -http=:8080 {{.DatotekaCPU}}</code>
+  <p class="form-help">Snimka memorije pokazuje tko je zauzeo memoriju po funkciji, ne po poslu. Baza SQLite se u njoj ne vidi.</p>
+</section>
+
+<div class="pot-dno">
+  <p class="form-help">{{if .Snimka.Sacuvana}}Sačuvana snimka ne briše se sama. „Vrati u obične” je vraća među obične, koje se brišu same kad ih je više od 50 ili zauzmu više od 500 MB.{{else}}Obična snimka briše se sama kad ih je više od 50 ili zauzmu više od 500 MB. „Sačuvaj” je čuva dok je ne obrišeš.{{end}}</p>
+  <form method="POST" action="{{.Href}}/obrisi" onsubmit="return confirm('Obrisati snimku? Ne može se vratiti.')">
+    <button type="submit" class="btn btn-secondary">Obriši snimku</button>
+  </form>
+</div>
+</div>
+{{end}}

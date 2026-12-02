@@ -966,6 +966,12 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	go potrosnja.Radi(syncCtx, potrosnja.KvaroviMjerila, func(ctx context.Context) { pripremiKvarove(ctx, kvarovi) })
 	// procesor zadnjih 10 minuta za stranicu Potrošnja resursa
 	go potrosnja.Uzorkuj(syncCtx)
+	// snimke po poslovima u mapi potrosnja uz bazu; ne idu razmjenom. Pri
+	// gašenju se snimka u tijeku zaustavi i spremi.
+	snimac := potrosnja.NoviSnimac(filepath.Join(filepath.Dir(*dbPath), "potrosnja"),
+		func() string { return imeCvora(peersService.Node()) }, punaVerzija())
+	server.SetSnimacPotrosnje(snimac)
+	defer snimac.Zaustavi()
 	// sloj alata pomoćnika (sjemenke.db uz bazu); izlazi na /mcp. Slaže se
 	// tek uz kvar mjerila, jer ga get_station javlja kao stranica letve.
 	// Prognoze, kišu, snijeg, povijest letve (arhiva) i uzdužni profil alati

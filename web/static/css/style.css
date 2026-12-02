@@ -11400,11 +11400,38 @@ td .odr-sitno { margin-top: 2px; }
 .pot-poveznica { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; font-size: 0.875rem; color: var(--md-sys-color-primary); text-decoration: none; }
 .pot-poveznica:hover { text-decoration: underline; }
 .pot-poveznica .icon { width: 16px; height: 16px; margin: 0; }
+.pot-gumbi { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; }
+.pot-gumbi form { margin: 0; }
+.pot-gumbi-desno { justify-content: flex-end; }
+.pot-tece { display: flex; flex-direction: column; gap: 10px; padding: 10px 12px; border: 1px solid var(--upozorenje-tehnicko-rub); border-radius: 8px; background: var(--upozorenje-tehnicko-ploha); }
+.pot-tece[hidden] { display: none; }
+.pot-tece-red { display: flex; align-items: center; gap: 10px; font-size: 0.875rem; }
+.pot-tece-red > span { flex: 1; min-width: 0; }
+.pot-tece-red form { margin: 0; }
+.pot-tece-red > .icon { flex: none; width: 20px; height: 20px; margin: 0; }
+.pot-napredak { display: block; }
+.pot-podnaslov { margin: 4px 0 0; font-size: 0.875rem; font-weight: 500; }
+.pot-snimke { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.pot-snimka { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 8px; background: var(--md-sys-color-surface); color: var(--md-sys-color-on-surface); text-decoration: none; }
+.pot-snimka:hover { background: var(--md-sys-color-surface-container-high); }
+.pot-snimka > .icon { flex: none; width: 20px; height: 20px; margin: 0; color: var(--md-sys-color-on-surface-variant); }
+.pot-snimka-tekst { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 2px; }
+.pot-snimka-naslov { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 0.875rem; }
+.pot-snimka-opis { font-size: 0.75rem; color: var(--md-sys-color-on-surface-variant); }
+.pot-snimka-velicina { flex: none; font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
+.pot-mapa { display: flex; justify-content: space-between; gap: 8px; font-size: 0.875rem; }
+.pot-naredba { display: block; padding: 8px 10px; border-radius: 6px; background: var(--md-sys-color-surface); font-size: 0.8125rem; overflow-x: auto; white-space: nowrap; }
+.pot-dno { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.pot-dno .form-help { flex: 1 1 20rem; margin: 0; }
+.pot-dno form { margin: 0; }
 @media (max-width: 1023px) {
   .pot-par { grid-template-columns: minmax(0, 1fr); }
   .pot-procesor { order: -1; }
 }
 @media (max-width: 767px) {
+  /* na mobitelu snimke odmah ispod pločica (crtež 18b · 7, mobitel) */
+  .stranica-potrosnja > .pot-par { order: 1; }
+  .stranica-potrosnja > .pot-poslije { order: 2; }
   .pot-glava { display: none; }
   .pot-posao { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; }
   .pot-posao > [role="cell"]:not(.pot-naziv):not(.pot-sada) { display: none; }
