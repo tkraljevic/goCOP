@@ -7,7 +7,6 @@ package main
 // prije. Ljudi u izmišljenom skupu podataka su izmišljeni (testdata/sektor-p).
 
 import (
-	"bytes"
 	"context"
 	"database/sql"
 	"log"
@@ -58,11 +57,10 @@ func TestPrimanjeUMrezuOdbacujePunjenje(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	var zapis bytes.Buffer
-	stari, zastavice := log.Writer(), log.Flags()
-	log.SetOutput(&zapis)
+	zapis := zapisDnevnika(t)
+	zastavice := log.Flags()
 	log.SetFlags(0)
-	t.Cleanup(func() { log.SetOutput(stari); log.SetFlags(zastavice) })
+	t.Cleanup(func() { log.SetFlags(zastavice) })
 
 	if err := s.CreateNetwork(context.Background(), "Hrvatske vode"); err != nil {
 		t.Fatal(err)

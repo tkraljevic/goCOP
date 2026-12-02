@@ -49,9 +49,7 @@ func napuniIzImenika(t *testing.T, s *Service) {
 }
 
 // kaoProgram zadaje razmjeni ono što joj pri pokretanju zada program:
-// pri ulasku u mrežu koja je postojala i prije odbaci oznake punjenja.
-// Odbacivanje je prije bilo ugrađeno u upisiMrezu, a sad ide kroz spojnicu
-// koju postavi program (namjerno promijenjeno: N05).
+// pri ulasku u mrežu koja je postojala i prije odbaci oznake punjenja
 func kaoProgram(s *Service) {
 	s.PostaviPriPrimanjuUMrezu(db.OdbaciPunjenjePriPrimanju)
 }
