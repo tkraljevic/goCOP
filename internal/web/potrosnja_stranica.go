@@ -9,6 +9,7 @@ package web
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
 	"fmt"
 	"html/template"
@@ -41,6 +42,7 @@ type BrojkePotrosnje struct {
 	ProcesorRecenica string            `json:"procesorRecenica"`
 	Poslovi          []RedakPosla      `json:"poslovi"`
 	Radi             string            `json:"radi"`
+	Snimka           SnimkaUTijeku     `json:"snimka"`
 }
 
 // DioMemorije je jedna traka u kartici Memorija.
@@ -364,6 +366,7 @@ type PotrosnjaPageData struct {
 	Izdanje        string
 	Sustav         string
 	Brojke         BrojkePotrosnje
+	Snimke         PrikazSnimki
 	SuccessMessage string
 	ErrorMessage   string
 	ViewAsBanner
@@ -372,8 +375,19 @@ type PotrosnjaPageData struct {
 // potrosnjaStranica je rukovatelj stranice i brojki uživo
 type potrosnjaStranica struct {
 	tmpl        *template.Template
+	tmplSnimka  *template.Template
 	imeRacunala func() string
 	ulaz        func() ulazPotrosnje
+	snimac      func() *potrosnja.Snimac   // nil kad snimanje nije uključeno
+	uObrani     func(context.Context) bool // traje li obrana od poplava
+	sad         func() time.Time
+}
+
+// brojkeSada su brojke uživo sa stanjem snimke
+func (h *potrosnjaStranica) brojkeSada() BrojkePotrosnje {
+	b := slozBrojke(h.ulaz())
+	b.Snimka = snimkaUTijeku(h.snimac(), h.sad())
+	return b
 }
 
 // prikazi ispisuje stranicu s brojkama u trenutku otvaranja
@@ -384,8 +398,9 @@ func (h *potrosnjaStranica) prikazi(w http.ResponseWriter, r *http.Request) {
 	data := PotrosnjaPageData{
 		CurrentUser: u, Permissions: perms, ActiveNav: "admin", ViewAsBanner: viewBanner(r),
 		Racunalo: h.imeRacunala(), Izdanje: verzijaPrograma, Sustav: sustavHR(runtime.GOOS, potrosnja.Jezgri()),
-		Brojke: slozBrojke(h.ulaz()),
+		Brojke: h.brojkeSada(), SuccessMessage: r.URL.Query().Get("success"), ErrorMessage: r.URL.Query().Get("error"),
 	}
+	data.Snimke = h.prikazSnimki(r)
 	if err := h.tmpl.ExecuteTemplate(w, "administracija_potrosnja.html", data); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}
@@ -395,7 +410,7 @@ func (h *potrosnjaStranica) prikazi(w http.ResponseWriter, r *http.Request) {
 func (h *potrosnjaStranica) brojke(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	if err := json.NewEncoder(w).Encode(slozBrojke(h.ulaz())); err != nil {
+	if err := json.NewEncoder(w).Encode(h.brojkeSada()); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}
 }
@@ -420,7 +435,12 @@ func ogradaPotrosnje(next http.HandlerFunc) http.Handler { return samoNaCvoru(za
 
 // stranicaPotrosnje je stranica s pravim brojkama ovog programa
 func (s *Server) stranicaPotrosnje() *potrosnjaStranica {
-	return &potrosnjaStranica{tmpl: s.templates["administracija_potrosnja.html"], imeRacunala: s.imeOvogRacunala, ulaz: ulazSada}
+	return &potrosnjaStranica{
+		tmpl: s.templates["administracija_potrosnja.html"], tmplSnimka: s.templates["administracija_potrosnja_snimka.html"],
+		imeRacunala: s.imeOvogRacunala, ulaz: ulazSada, sad: time.Now,
+		snimac:  func() *potrosnja.Snimac { return s.snimacPotrosnje },
+		uObrani: func(ctx context.Context) bool { return s.zidService != nil && s.zidService.ObranaTraje(ctx) },
+	}
 }
 
 // rutePotrosnje spaja stranicu Potrošnja resursa
@@ -428,4 +448,10 @@ func (s *Server) rutePotrosnje() {
 	h := s.stranicaPotrosnje()
 	s.mux.Handle("GET /administracija/potrosnja", s.samoAdmin(ogradaPotrosnje(h.prikazi)))
 	s.mux.Handle("GET /administracija/potrosnja/brojke", s.samoAdmin(ogradaPotrosnje(h.brojke)))
+	s.mux.Handle("POST /administracija/potrosnja/snimi", s.samoAdmin(ogradaPotrosnje(h.snimi)))
+	s.mux.Handle("POST /administracija/potrosnja/prekini", s.samoAdmin(ogradaPotrosnje(h.prekini)))
+	s.mux.Handle("GET /administracija/potrosnja/snimke/{ime}", s.samoAdmin(ogradaPotrosnje(h.snimka)))
+	s.mux.Handle("GET /administracija/potrosnja/snimke/{ime}/{datoteka}", s.samoAdmin(ogradaPotrosnje(h.preuzmi)))
+	s.mux.Handle("POST /administracija/potrosnja/snimke/{ime}/sacuvaj", s.samoAdmin(ogradaPotrosnje(h.sacuvaj)))
+	s.mux.Handle("POST /administracija/potrosnja/snimke/{ime}/obrisi", s.samoAdmin(ogradaPotrosnje(h.obrisi)))
 }

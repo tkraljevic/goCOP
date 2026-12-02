@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"encoding/json"
 	"html/template"
 	"net/http"
@@ -125,7 +126,7 @@ func TestBrojkeKadSustavNistaNeZna(t *testing.T) {
 }
 
 func TestJSONBrojkiImaSvaPolja(t *testing.T) {
-	h := &potrosnjaStranica{ulaz: ulazZaProbu}
+	h := &potrosnjaStranica{ulaz: ulazZaProbu, snimac: bezSnimaca, sad: time.Now}
 	w := httptest.NewRecorder()
 	h.brojke(w, httptest.NewRequest(http.MethodGet, "/administracija/potrosnja/brojke", nil))
 	if w.Code != http.StatusOK || !strings.HasPrefix(w.Header().Get("Content-Type"), "application/json") {
@@ -136,17 +137,17 @@ func TestJSONBrojkiImaSvaPolja(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, ime := range []string{"procesor", "memorija", "memorijaNatpis", "zadataka", "ciscenje", "dijelovi", "memorijaUkupno",
-		"memorijaBaza", "stupci", "procesorRecenica", "poslovi", "radi"} {
+		"memorijaBaza", "stupci", "procesorRecenica", "poslovi", "radi", "snimka"} {
 		if len(polja[ime]) == 0 {
 			t.Errorf("JSON nema polja %s", ime)
 		}
 	}
-	if len(polja) != 12 {
+	if len(polja) != 13 {
 		t.Errorf("JSON ima %d polja", len(polja))
 	}
 	// pravi ulaz ovog procesa ne smije pasti
 	w = httptest.NewRecorder()
-	(&potrosnjaStranica{ulaz: ulazSada}).brojke(w, httptest.NewRequest(http.MethodGet, "/administracija/potrosnja/brojke", nil))
+	(&potrosnjaStranica{ulaz: ulazSada, snimac: bezSnimaca, sad: time.Now}).brojke(w, httptest.NewRequest(http.MethodGet, "/administracija/potrosnja/brojke", nil))
 	if w.Code != http.StatusOK {
 		t.Fatalf("pravi ulaz: %d", w.Code)
 	}
@@ -156,7 +157,7 @@ func TestJSONBrojkiImaSvaPolja(t *testing.T) {
 // računala ili iz lokalne mreže; izvana i kroz tunel ni gledanje (Odluke
 // (2. 12. 2026.), 1)
 func TestPotrosnjaSamoAdministratoruNaRacunalu(t *testing.T) {
-	h := &potrosnjaStranica{tmpl: predlozakStranice(t, "administracija_potrosnja.html"), imeRacunala: func() string { return "Laptop za probu" },
+	h := &potrosnjaStranica{tmpl: predlozakStranice(t, "administracija_potrosnja.html"), snimac: bezSnimaca, sad: time.Now, imeRacunala: func() string { return "Laptop za probu" },
 		ulaz: ulazZaProbu}
 	for _, ruta := range []struct {
 		putanja string
@@ -189,10 +190,19 @@ func TestPotrosnjaSamoAdministratoruNaRacunalu(t *testing.T) {
 func TestRutePotrosnjeTrazePrijavu(t *testing.T) {
 	s := &Server{mux: http.NewServeMux(), templates: map[string]*template.Template{}}
 	s.rutePotrosnje()
-	for _, putanja := range []string{"/administracija/potrosnja", "/administracija/potrosnja/brojke"} {
-		r := httptest.NewRequest(http.MethodGet, putanja, nil)
-		if _, uzorak := s.mux.Handler(r); uzorak != "GET "+putanja {
-			t.Errorf("%s: uzorak %q", putanja, uzorak)
+	for _, x := range []struct{ metoda, putanja, uzorak string }{
+		{http.MethodGet, "/administracija/potrosnja", "/administracija/potrosnja"},
+		{http.MethodGet, "/administracija/potrosnja/brojke", "/administracija/potrosnja/brojke"},
+		{http.MethodPost, "/administracija/potrosnja/snimi", "/administracija/potrosnja/snimi"},
+		{http.MethodPost, "/administracija/potrosnja/prekini", "/administracija/potrosnja/prekini"},
+		{http.MethodGet, "/administracija/potrosnja/snimke/2026-12-02-144500", "/administracija/potrosnja/snimke/{ime}"},
+		{http.MethodGet, "/administracija/potrosnja/snimke/2026-12-02-144500/cpu.pb.gz", "/administracija/potrosnja/snimke/{ime}/{datoteka}"},
+		{http.MethodPost, "/administracija/potrosnja/snimke/2026-12-02-144500/sacuvaj", "/administracija/potrosnja/snimke/{ime}/sacuvaj"},
+		{http.MethodPost, "/administracija/potrosnja/snimke/2026-12-02-144500/obrisi", "/administracija/potrosnja/snimke/{ime}/obrisi"},
+	} {
+		r := httptest.NewRequest(x.metoda, x.putanja, nil)
+		if _, uzorak := s.mux.Handler(r); uzorak != x.metoda+" "+x.uzorak {
+			t.Errorf("%s %s: uzorak %q", x.metoda, x.putanja, uzorak)
 		}
 	}
 }
@@ -265,6 +275,9 @@ func TestIspisBrojevaPotrosnje(t *testing.T) {
 	}
 }
 
+// bezSnimaca je računalo na kojem se ne snima
+func bezSnimaca() *potrosnja.Snimac { return nil }
+
 func TestRedoslijedPoslova(t *testing.T) {
 	poredak := []string{potrosnja.SatniKrug, potrosnja.SatniKrugRucno, "javni izvori", potrosnja.PosaoWeb}
 	for i, ime := range poredak {
@@ -276,12 +289,12 @@ func TestRedoslijedPoslova(t *testing.T) {
 
 func TestBrojkeKadVezaPadne(t *testing.T) {
 	w := &pisacKojiPada{zaglavlja: http.Header{}}
-	(&potrosnjaStranica{ulaz: ulazZaProbu}).brojke(w, httptest.NewRequest(http.MethodGet, "/administracija/potrosnja/brojke", nil))
+	(&potrosnjaStranica{ulaz: ulazZaProbu, snimac: bezSnimaca, sad: time.Now}).brojke(w, httptest.NewRequest(http.MethodGet, "/administracija/potrosnja/brojke", nil))
 	if w.kod != http.StatusInternalServerError {
 		t.Fatalf("%d", w.kod)
 	}
 	w = &pisacKojiPada{zaglavlja: http.Header{}}
-	h := &potrosnjaStranica{tmpl: predlozakStranice(t, "administracija_potrosnja.html"), imeRacunala: func() string { return "Laptop za probu" }, ulaz: ulazZaProbu}
+	h := &potrosnjaStranica{tmpl: predlozakStranice(t, "administracija_potrosnja.html"), imeRacunala: func() string { return "Laptop za probu" }, ulaz: ulazZaProbu, snimac: bezSnimaca, sad: time.Now}
 	h.prikazi(w, httptest.NewRequest(http.MethodGet, "/administracija/potrosnja", nil))
 	if w.kod != http.StatusInternalServerError {
 		t.Fatalf("stranica: %d", w.kod)
@@ -311,5 +324,14 @@ func TestStranicaPotrosnjeIzPrograma(t *testing.T) {
 	}
 	if b := slozBrojke(h.ulaz()); b.Procesor == "" {
 		t.Fatalf("%+v", b)
+	}
+	if h.snimac() != nil || h.uObrani(context.Background()) || h.sad().IsZero() {
+		t.Fatal("bez snimača i zida nema snimanja ni obrane")
+	}
+	s := &Server{templates: map[string]*template.Template{}}
+	sn := potrosnja.NoviSnimac(t.TempDir(), func() string { return "Laptop za probu" }, "0.0.99-alfa")
+	s.SetSnimacPotrosnje(sn)
+	if s.stranicaPotrosnje().snimac() != sn {
+		t.Fatal("stranica ne snima snimačem programa")
 	}
 }
