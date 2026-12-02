@@ -845,7 +845,8 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	prijaveGresaka := service.NewPrijavaGreskeService(repository.NewPrijavaGreskeRepository(database, recorder), imeCvora(node))
 	server.SetPrijaveGresaka(prijaveGresaka)
 	// Propisi; dohvaća ih samo ovo računalo, kad globalni administrator učita propis
-	server.SetPropisi(service.NewPropisiService(repository.NewPropisiRepository(database, recorder), propisi.NoviDohvat(javnivodostaji.JavniKlijent(30*time.Second))))
+	propisiService := service.NewPropisiService(repository.NewPropisiRepository(database, recorder), propisi.NoviDohvat(javnivodostaji.JavniKlijent(30*time.Second)))
+	server.SetPropisi(propisiService)
 	// e-pošta o novoj prijavi ide u pozadini; zaustavlja se prije zatvaranja baze
 	defer prijaveGresaka.PokreniPoruke(ctx, drugiKorak, func() string { return cfg.JavnaAdresa })()
 	// slika zaslona briše se 30 dana nakon što je prijava riješena
@@ -988,7 +989,7 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 		registri: pomocnik.IzvoriRegistara{Dionice: sectionService, Teritorij: territoryService, Objekti: structureService,
 			Vode: watercourseService, Letve: stationService, Ocitanja: readingService, Obrana: aktService, Epizode: episodeService,
 			Imenik: userService, Zid: zid, Ustroj: orgService, Moduli: moduleService},
-		povijest: server.PovijestPomocnika(), profili: server.PrognozePomocnika()}, punaVerzija())
+		povijest: server.PovijestPomocnika(), profili: server.PrognozePomocnika(), propisi: propisiService}, punaVerzija())
 	defer pomocnikCvora.Zatvori() //nolint:errcheck // sjemenke.db se slaže iznova pri svakom pokretanju
 	server.SetPomocnik(pomocnikCvora.Web())
 	javniUvoznik.Preuzima = func() bool { return peersService.TrenutneUloge().Preuzima }
