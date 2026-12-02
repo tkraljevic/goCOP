@@ -441,3 +441,21 @@ func TestZamjenaCijelihRijeci(t *testing.T) {
 		}
 	}
 }
+
+// Rečenica iza nabrajanja točke ostaje na točki kad izmjena dira članak, a
+// zamjena u cijelom tekstu mijenja i nju
+func TestPrimjenaNastavkaTocke(t *testing.T) {
+	p := Podijeli(ProcitajTekst(strings.Join([]string{"ZAKON O ČUVANJU NASIPA", "Članak 1.", "(1) Pojmovi:",
+		"1. čuvar obilazi:", "a) nasip", "b) ustavu.", "Čuvar obilazi i kanal.", "2. ophodar pomaže čuvaru.",
+		"Članak 2.", "Ovaj Zakon stupa na snagu osmoga dana od dana objave u »Narodnim novinama«."}, "\n")).Odlomci)
+	osnova := &models.Propis{Naziv: "Zakon o čuvanju nasipa", Dijelovi: p.Dijelovi}
+	if got := dioPoOznaci(t, osnova.Dijelovi, "clanak-1").Stavci[0].Tocke[0].Nastavak; got != "Čuvar obilazi i kanal." {
+		t.Fatalf("podjela: nastavak točke 1. %q", got)
+	}
+	pr := primijeniIzmjenu(t, osnova, []string{"U cijelom tekstu Zakona o čuvanju nasipa (»Narodne novine«, br. 12/01.) riječi: »kanal« zamjenjuju se riječima: »odvodni kanal«."})
+	sveUputePrimijenjene(t, pr, 1)
+	st := dioPoOznaci(t, pr.Dijelovi, "clanak-1").Stavci[0]
+	if len(st.Tocke) != 2 || st.Tocke[0].Nastavak != "Čuvar obilazi i odvodni kanal." || st.Nastavak != "" {
+		t.Errorf("stavak nakon izmjene %+v", st)
+	}
+}

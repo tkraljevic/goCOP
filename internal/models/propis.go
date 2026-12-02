@@ -146,11 +146,14 @@ type StavakPropisa struct {
 }
 
 // TockaPropisa je točka, podtočka, slovo ili podstavak nabrajanja.
+// Nastavak je rečenica iza nabrajanja točke, kad iza nje nabrajanje stavka
+// ide dalje (Zakon o vodama, čl. 4. st. 1. točka 101.).
 type TockaPropisa struct {
-	Vrsta  string         `json:"vrsta"` // Tocka* (broj, zagrada, podbroj, slovo, podstavak)
-	Oznaka string         `json:"oznaka,omitempty"`
-	Tekst  string         `json:"tekst"`
-	Tocke  []TockaPropisa `json:"tocke,omitempty"`
+	Vrsta    string         `json:"vrsta"` // Tocka* (broj, zagrada, podbroj, slovo, podstavak)
+	Oznaka   string         `json:"oznaka,omitempty"`
+	Tekst    string         `json:"tekst"`
+	Tocke    []TockaPropisa `json:"tocke,omitempty"`
+	Nastavak string         `json:"nastavak,omitempty"` // rečenica iza nabrajanja točke
 }
 
 // TablicaPropisa je tablica iz teksta propisa, redak po redak.

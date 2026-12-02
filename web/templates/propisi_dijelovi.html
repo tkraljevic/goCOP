@@ -41,8 +41,9 @@
 </div>
 {{end}}
 
-{{/* propisTocka je točka, podtočka, slovo ili podstavak, s točkama niže razine */}}
-{{define "propisTocka"}}<li class="propis-tocka">{{with .Oznaka}}<span class="propis-oznaka-tocke">{{.}}</span> {{end}}{{if eq .Vrsta "podstavak"}}– {{end}}{{.Tekst}}{{with .Tocke}}<ul class="propis-tocke">{{range .}}{{template "propisTocka" .}}{{end}}</ul>{{end}}</li>{{end}}
+{{/* propisTocka je točka, podtočka, slovo ili podstavak, s točkama niže razine i rečenicom iza
+     njihova nabrajanja */}}
+{{define "propisTocka"}}<li class="propis-tocka">{{with .Oznaka}}<span class="propis-oznaka-tocke">{{.}}</span> {{end}}{{if eq .Vrsta "podstavak"}}– {{end}}{{.Tekst}}{{with .Tocke}}<ul class="propis-tocke">{{range .}}{{template "propisTocka" .}}{{end}}</ul>{{end}}{{with .Nastavak}}<p class="propis-nastavak-tocke">{{.}}</p>{{end}}</li>{{end}}
 
 {{/* propisTablica: prvi redak je zaglavlje, a ćelije zadržavaju raspon iz Narodnih novina */}}
 {{define "propisTablica"}}{{if .Retci}}

@@ -39,13 +39,18 @@ type otvorenaTocka struct {
 type slaganjeStavaka struct {
 	stavci []models.StavakPropisa
 	stog   []otvorenaTocka
+	// stogPrijeNastavka su točke otvorene prije rečenice iza nabrajanja,
+	// dok se ne zna pripada li rečenica stavku ili točki
+	stogPrijeNastavka []otvorenaTocka
 }
 
 // slozStavke slaže odlomke dijela u stavke: „(1) …” otvara stavak, točke
 // i podstavci idu u nabrajanje tekućeg stavka, a odlomak bez oznake iza
 // nabrajanja u označenom stavku rečenica je iza nabrajanja (Nastavak).
-// Odlomak bez oznake inače je novi stavak bez oznake. Tablica i redak
-// bloka u navodnicima su zasebni stavci.
+// Kad iza te rečenice nabrajanje stavka ide dalje, rečenica pripada točki
+// čije je nabrajanje upravo završilo (TockaPropisa.Nastavak). Odlomak bez
+// oznake inače je novi stavak bez oznake. Tablica i redak bloka u
+// navodnicima su zasebni stavci.
 func slozStavke(o []Odlomak) []models.StavakPropisa {
 	s := &slaganjeStavaka{}
 	for _, od := range o {
@@ -72,7 +77,7 @@ func (s *slaganjeStavaka) dodaj(o Odlomak) {
 
 func (s *slaganjeStavaka) novi(st models.StavakPropisa) {
 	s.stavci = append(s.stavci, st)
-	s.stog = nil
+	s.stog, s.stogPrijeNastavka = nil, nil
 }
 
 // bezOznake dodaje odlomak bez oznake: iza nabrajanja u označenom stavku
@@ -81,6 +86,9 @@ func (s *slaganjeStavaka) bezOznake(t string) {
 	if n := len(s.stavci); n > 0 && s.stavci[n-1].Oznaka != "" && len(s.stavci[n-1].Tocke) > 0 {
 		st := &s.stavci[n-1]
 		st.Nastavak = strings.TrimPrefix(st.Nastavak+"\n"+t, "\n")
+		if len(s.stog) > 0 {
+			s.stogPrijeNastavka = s.stog
+		}
 		s.stog = nil
 		return
 	}
@@ -99,10 +107,29 @@ func (s *slaganjeStavaka) tocka(t string) bool {
 		if ot.vrsta == models.TockaPodstavak {
 			nova.Oznaka = ""
 		}
+		s.nastavakTocke()
 		s.umetni(nova, ot.razina)
 		return true
 	}
 	return false
+}
+
+// nastavakTocke: nabrajanje stavka ide dalje iza rečenice bez oznake, pa
+// rečenica nije iza nabrajanja stavka, nego iza nabrajanja točke koja ga
+// je otvorila (roditelja zadnje točke; u ravnom nabrajanju zadnje točke).
+// Točke ispod te točke ostaju otvorene.
+func (s *slaganjeStavaka) nastavakTocke() {
+	otvorene := s.stogPrijeNastavka
+	s.stogPrijeNastavka = nil
+	if len(otvorene) == 0 || len(s.stavci) == 0 || s.stavci[len(s.stavci)-1].Nastavak == "" {
+		return
+	}
+	k := max(len(otvorene)-2, 0)
+	st := &s.stavci[len(s.stavci)-1]
+	t := otvorene[k].tocka
+	t.Nastavak = strings.TrimPrefix(t.Nastavak+"\n"+st.Nastavak, "\n")
+	st.Nastavak = ""
+	s.stog = otvorene[:k]
 }
 
 // umetni stavlja točku pod najbližu otvorenu točku pod koju smije: nižu

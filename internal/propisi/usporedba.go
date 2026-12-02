@@ -133,6 +133,7 @@ func tockeZaUsporedbu(tocke []models.TockaPropisa, dodaj func(oznaka, tekst stri
 		}
 		dodaj(oznaka, t.Tekst)
 		tockeZaUsporedbu(t.Tocke, dodaj)
+		dodaj("", t.Nastavak)
 	}
 }
 
