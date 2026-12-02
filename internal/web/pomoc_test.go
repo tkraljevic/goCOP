@@ -440,6 +440,9 @@ func TestPomocOpisujeDubinuArhivuLedIZaglavlje(t *testing.T) {
 		"Zbroj hladnih dana čita temperature od 30 dana prije početka sezone",
 		"Kad je letva pod ledom ili joj se ne može prići, upišite samo",
 		"upisuje se kao led bez vrste, a ne kao prazno",
+		"Od ledohoda se razlikuje po tome što led stoji.",
+		"Od ledostaja se razlikuje po tome što zatvara protok",
+		`<a href="#pojmovi-led">`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("Pomoć ne kaže %q", want)
