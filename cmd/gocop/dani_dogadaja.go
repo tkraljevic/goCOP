@@ -36,6 +36,8 @@ type prepoznavanjeDogadaja struct {
 	// jednu po jednu, da cijela povijest svih letvi ne stoji u memoriji
 	// odjednom; bez arhive vraća errBezArhive
 	nizovi func(ctx context.Context, letve []string, svaki func(letva string, niz []models.HidroTocka)) error
+	// rucniDani su dani označeni rukom (models.CuvaniDan), iz glavne baze
+	rucniDani func(context.Context) ([]string, error)
 
 	mu  sync.Mutex
 	dan string // dan zadnjeg uspješnog prepoznavanja
@@ -66,13 +68,14 @@ func (p *prepoznavanjeDogadaja) jednomDnevno(ctx context.Context, sad time.Time)
 		if novih > 0 {
 			log.Printf("dani događaja: zapisano %d novih", novih)
 		}
-		p.prorijedi(sad, potpuno)
+		p.prorijedi(ctx, sad, potpuno)
 	})
 }
 
 // prorijedi briše stara izdanja kad je prepoznavanje bilo potpuno (s
-// arhivom) i ne traje obrana; greška se ponovi idući dan
-func (p *prepoznavanjeDogadaja) prorijedi(sad time.Time, potpuno bool) {
+// arhivom) i ne traje obrana, a dane označene rukom prije toga prepiše u
+// bazu prognoza; greška se ponovi idući dan
+func (p *prepoznavanjeDogadaja) prorijedi(ctx context.Context, sad time.Time, potpuno bool) {
 	if !potpuno {
 		log.Printf("prorjeđivanje izdanja: %v, stara izdanja ostaju sva", errBezArhive)
 		return
@@ -84,6 +87,10 @@ func (p *prepoznavanjeDogadaja) prorijedi(sad time.Time, potpuno bool) {
 		}
 		return
 	}
+	if err := p.prepisiRucneDane(ctx); err != nil {
+		log.Printf("prorjeđivanje izdanja: %v, stara izdanja ostaju sva", err)
+		return
+	}
 	n, err := prognoza.ProrijediIzdanja(p.prognoze, sad)
 	if err != nil {
 		log.Printf("prorjeđivanje izdanja: %v", err)
@@ -91,6 +98,16 @@ func (p *prepoznavanjeDogadaja) prorijedi(sad time.Time, potpuno bool) {
 	if n > 0 {
 		log.Printf("prorjeđivanje izdanja: obrisano %d izdanja starijih od %d dana", n, prognoza.DrziSvaIzdanjaDana)
 	}
+}
+
+// prepisiRucneDane prepiše dane označene rukom iz glavne baze u bazu
+// prognoza; bez njih se ne prorjeđuje
+func (p *prepoznavanjeDogadaja) prepisiRucneDane(ctx context.Context) error {
+	dani, err := p.rucniDani(ctx)
+	if err != nil {
+		return err
+	}
+	return prognoza.PostaviRucneDane(p.prognoze, dani)
 }
 
 // prepoznaj zapisuje dane događaja i vraća koliko ih je novih; potpuno je
@@ -183,6 +200,7 @@ func odDana(dani []prognoza.DanDogadaja, od time.Time) []prognoza.DanDogadaja {
 func novoPrepoznavanjeDogadaja(pb, registar *sql.DB, arhivaPut string) *prepoznavanjeDogadaja {
 	aktiRepo := repository.NewAktiRepository(registar, nil)
 	letveRepo := repository.NewStationRepository(registar, nil)
+	cuvaniRepo := repository.NewCuvaniDaniRepository(registar, nil)
 	return &prepoznavanjeDogadaja{
 		prognoze: pb,
 		akti: func(ctx context.Context) ([]models.Akt, error) {
@@ -190,6 +208,14 @@ func novoPrepoznavanjeDogadaja(pb, registar *sql.DB, arhivaPut string) *prepozna
 		},
 		letve: func(ctx context.Context) ([]models.Station, error) {
 			return letveRepo.ListStations(ctx, "", "", "", false)
+		},
+		rucniDani: func(ctx context.Context) ([]string, error) {
+			oznake, err := cuvaniRepo.Popis(ctx)
+			dani := make([]string, 0, len(oznake))
+			for _, o := range oznake {
+				dani = append(dani, o.Dan)
+			}
+			return dani, err
 		},
 		nizovi: func(ctx context.Context, letve []string, svaki func(string, []models.HidroTocka)) error {
 			a, err := repository.OpenArhiva(arhivaPut)

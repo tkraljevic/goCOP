@@ -979,6 +979,23 @@ func slucajeviRazmjene() []slucajRazmjene {
 			},
 		},
 		{
+			entitet: EntityCuvaniDani, tablica: "cuvani_dani", kljuc: "dan",
+			napravi: func(t *testing.T, a *cvor) {
+				var d models.CuvaniDan
+				puni(&d)
+				d.Dan = "2026-10-28"
+				nuzno(t, NewCuvaniDaniRepository(a.db, a.rec).Oznaci(ctxRaz, &d))
+			},
+			uredi: func(t *testing.T, b *cvor, _ string, p []byte) {
+				d := teret[models.CuvaniDan](t, p)
+				d.Razlog += " (izmjena)"
+				nuzno(t, NewCuvaniDaniRepository(b.db, b.rec).Oznaci(ctxRaz, d))
+			},
+			procitaj: func(_ *testing.T, n *cvor, id string, _ []byte) (any, error) {
+				return NewCuvaniDaniRepository(n.db, n.rec).Dan(ctxRaz, id)
+			},
+		},
+		{
 			entitet: EntityPrijaveGresaka, tablica: "prijave_gresaka", kljuc: "id",
 			napravi: func(t *testing.T, a *cvor) {
 				var x models.PrijavaGreske

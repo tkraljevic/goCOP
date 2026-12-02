@@ -369,6 +369,16 @@ func InitSchema(database *sql.DB) error {
 		);`,
 		`CREATE INDEX IF NOT EXISTS idx_propisi_potvrde_propis ON propisi_potvrde(propis_id);`,
 		`CREATE INDEX IF NOT EXISTS idx_propisi_potvrde_izmjena ON propisi_potvrde(izmjena_id, oznaka);`,
+		// Dani čija izdanja prognoze ostaju sva i nakon 90 dana, označeni
+		// rukom (models.CuvaniDan); putuju razmjenom, a prorjeđivanje ih
+		// prepisuje u bazu prognoza
+		`CREATE TABLE IF NOT EXISTS cuvani_dani (
+			dan TEXT PRIMARY KEY,
+			razlog TEXT NOT NULL,
+			oznacio TEXT NOT NULL DEFAULT '',
+			oznacio_id TEXT NOT NULL DEFAULT '',
+			oznaceno DATETIME NOT NULL
+		);`,
 		// Prijave grešaka i prijedlozi s ikone kukca; stanje je nova verzija
 		// istog zapisa. Korisnik nije strani ključ: prijava ostaje i kad račun
 		// ode, a na drugo računalo smije stići prije računa.

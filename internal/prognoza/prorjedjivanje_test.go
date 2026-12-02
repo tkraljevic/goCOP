@@ -205,3 +205,48 @@ func TestProrijediIzdanjaGreske(t *testing.T) {
 		t.Error("dani na zatvorenoj bazi")
 	}
 }
+
+// Dan označen rukom ostaje sa svim izdanjima, bez pojasa oko sebe; oznaka
+// maknuta prije prorjeđivanja više ga ne čuva
+func TestRucniDanOstajeCijeli(t *testing.T) {
+	db := bazaDogadaja(t)
+	for _, d := range []string{"2026-11-09", "2026-11-10", "2026-11-11", "2026-11-12"} {
+		for _, h := range satiNasegDana(d) {
+			izdanjeSvuda(t, db, h)
+		}
+	}
+	if err := PostaviRucneDane(db, []string{"2026-11-10", "2026-11-12"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := PostaviRucneDane(db, []string{"2026-11-10", "2026-11-10"}); err != nil { // 12. 11. maknut
+		t.Fatal(err)
+	}
+	if _, err := ProrijediIzdanja(db, time.Date(2027, 3, 1, 12, 0, 0, 0, models.Zagreb)); err != nil {
+		t.Fatal(err)
+	}
+	for d, treba := range map[string]int{"2026-11-09": 1, "2026-11-10": 24, "2026-11-11": 1, "2026-11-12": 1} {
+		if got := satiUTablici(t, db, "izdane", d); len(got) != treba {
+			t.Errorf("%s: ostalo %d izdanja, treba %d", d, len(got), treba)
+		}
+	}
+	if PojasDogadaja(DogadajRucno) != 0 {
+		t.Error("dan označen rukom ne smije čuvati susjedne dane")
+	}
+
+	if _, err := db.Exec(`CREATE TRIGGER ne BEFORE INSERT ON dani_dogadaja BEGIN SELECT RAISE(ABORT, 'ne'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if err := PostaviRucneDane(db, []string{"2026-11-10"}); err == nil {
+		t.Error("upis zaključan, a greška nije javljena")
+	}
+	if _, err := db.Exec(`DROP TABLE dani_dogadaja`); err != nil {
+		t.Fatal(err)
+	}
+	if err := PostaviRucneDane(db, nil); err == nil {
+		t.Error("bez tablice, a greška nije javljena")
+	}
+	_ = db.Close() // zatvorena baza
+	if err := PostaviRucneDane(db, nil); err == nil {
+		t.Error("zatvorena baza")
+	}
+}
