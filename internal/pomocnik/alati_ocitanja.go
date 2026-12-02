@@ -50,7 +50,9 @@ func alatGetLatestReadings(iz IzvoriOcitanja) Alat {
 		Ime: "get_latest_readings",
 		Opis: "Zadnje stanje letava koje korisnik vidi, kao stranica Očitanja: zadnji vodostaj, vrijeme u našem " +
 			"vremenu, koliko je star i kasni li (više od 36 sati), izvor, promjena prema prethodnom očitanju i " +
-			"stadij obrane po pragovima letve. Po izboru samo jedna voda, sektor ili branjeno područje.",
+			"stadij obrane po pragovima letve. Po izboru samo jedna voda, sektor ili branjeno područje. " +
+			"Ne traži po imenu i nema polje query: za jednu letvu pozovi get_station ili get_readings, " +
+			"a ime letve ili objekta prvo nađi s list_stations ili list_structures.",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` + filtriLetava + `},` +
 			`"additionalProperties":false}`),
