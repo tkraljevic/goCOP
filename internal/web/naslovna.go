@@ -45,8 +45,8 @@ const (
 	uPregled   = "pregled" // preglednik: samo čita, uz imena dežurnih i događanja
 	uGost      = "gost"    // gost obrane: samo gleda, bez imena
 	// uCeka je račun bez dužnosti: samo čita kao preglednik (Odluke
-	// (21. 11. 2026.)), ali nema područje, pa vidi samo kartice koje o
-	// području ne ovise
+	// (21. 11. 2026.)), ali nema sektor, pa nema ni stanje obrane ni
+	// događanja, koja se filtriraju po sektoru osobe
 	uCeka = "ceka"
 )
 
@@ -124,7 +124,7 @@ var karticeZaUlogu = map[string][]string{
 	uSkladiste: {kZaRijesiti, kSkladiste, kSredstvaTeren, kPrometSredstva},
 	uPregled:   {kStanjeObrane, kDogadjanja, kVodostaji, kVrijeme, kJaceOborine, kSnijeg, kLed},
 	uGost:      {kStanjeObrane, kVodostaji, kVrijeme, kJaceOborine, kSnijeg, kLed},
-	uCeka:      {kVrijeme, kJaceOborine, kSnijeg, kLed},
+	uCeka:      {kVodostaji, kVrijeme, kJaceOborine, kSnijeg, kLed},
 }
 
 // imaUlogu: osoba ima valjanu dužnost s ulogom
