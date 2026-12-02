@@ -32,6 +32,7 @@ import (
 	"gocop/internal/disk"
 	"gocop/internal/ledger"
 	"gocop/internal/peers"
+	"gocop/internal/potrosnja"
 	"gocop/internal/prognoza"
 	"gocop/internal/repository"
 	"gocop/internal/sadrzaj"
@@ -508,18 +509,20 @@ func (r *razmjenaArhive) vrti(ctx context.Context) {
 	defer t.Stop()
 	var pospremljeno time.Time
 	for {
-		r.mu.Lock()
-		if n, err := r.objavi(ctx); err != nil {
-			log.Printf("arhiva: objava kazala: %v", err)
-		} else if n > 0 {
-			log.Printf("arhiva: u kazalo za razmjenu upisano %d paketa", n)
-		}
-		r.primi(ctx)
-		if time.Since(pospremljeno) >= pospremanjeSvakih {
-			r.pospremi(ctx)
-			pospremljeno = time.Now()
-		}
-		r.mu.Unlock()
+		potrosnja.Radi(ctx, potrosnja.RazmjenaArhive, func(ctx context.Context) {
+			r.mu.Lock()
+			defer r.mu.Unlock()
+			if n, err := r.objavi(ctx); err != nil {
+				log.Printf("arhiva: objava kazala: %v", err)
+			} else if n > 0 {
+				log.Printf("arhiva: u kazalo za razmjenu upisano %d paketa", n)
+			}
+			r.primi(ctx)
+			if time.Since(pospremljeno) >= pospremanjeSvakih {
+				r.pospremi(ctx)
+				pospremljeno = time.Now()
+			}
+		})
 		select {
 		case <-ctx.Done():
 			return

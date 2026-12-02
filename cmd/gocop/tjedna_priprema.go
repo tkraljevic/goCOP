@@ -21,6 +21,7 @@ import (
 	"gocop/internal/models"
 	"gocop/internal/peers"
 	"gocop/internal/poslovi"
+	"gocop/internal/potrosnja"
 	"gocop/internal/prognoza"
 	"gocop/internal/web"
 )
@@ -128,11 +129,13 @@ func (t *tjednaPriprema) provjeri(ctx context.Context) {
 	if len(zadnje) > 0 && !zadnje[0].Kad.Before(termin) {
 		return // za ovaj termin već je zapisana
 	}
-	ishod := t.pripremi(ctx, termin)
-	if err := prognoza.UpisiTjednu(t.pb, ishod); err != nil {
-		log.Printf("tjedna priprema, zapis: %v", err)
-	}
-	log.Printf("tjedna priprema %s: %s", termin.Format("2.1.2006."), opisTjedne(ishod))
+	potrosnja.Radi(ctx, potrosnja.TjednaPriprema, func(ctx context.Context) {
+		ishod := t.pripremi(ctx, termin)
+		if err := prognoza.UpisiTjednu(t.pb, ishod); err != nil {
+			log.Printf("tjedna priprema, zapis: %v", err)
+		}
+		log.Printf("tjedna priprema %s: %s", termin.Format("2.1.2006."), opisTjedne(ishod))
+	})
 }
 
 // pripremi je jedna tjedna priprema za termin.

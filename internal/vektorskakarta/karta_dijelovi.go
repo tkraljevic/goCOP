@@ -50,6 +50,7 @@ import (
 	"time"
 
 	"gocop/internal/models"
+	"gocop/internal/potrosnja"
 	"gocop/internal/razmjena"
 )
 
@@ -615,7 +616,9 @@ func (d *dijeloviKarte) mozdaSlozi() {
 	}
 	d.slaze = true
 	d.pozadina.Add(1)
-	go d.slozi(*d.k, d.narastaj)
+	k, n := *d.k, d.narastaj
+	// slaganje ima svoju oznaku u snimci potrošnje, a ne oznaku razmjene
+	go potrosnja.Radi(context.Background(), potrosnja.KartaBezInterneta, func(context.Context) { d.slozi(k, n) })
 }
 
 // slozi provjeri cijelu kartu stanja narastaja n i preimenuje je u PutKarte

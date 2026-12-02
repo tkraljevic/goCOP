@@ -19,6 +19,7 @@ import (
 	"gocop/internal/led"
 	"gocop/internal/models"
 	"gocop/internal/poslovi"
+	"gocop/internal/potrosnja"
 	"gocop/internal/prognoza"
 	"gocop/internal/repository"
 	"gocop/internal/service"
@@ -772,11 +773,11 @@ func (h *PrognozeHandler) Generiraj(w http.ResponseWriter, r *http.Request) {
 		redirectWith(w, r, "/prognoze/postavke#generiraj", "success", "Krug preuzimanja već traje.")
 		return
 	}
-	go func() {
-		ctx, otkazi := context.WithTimeout(prognoza.SIznova(context.Background()), 15*time.Minute)
+	go potrosnja.Radi(context.Background(), potrosnja.SatniKrugRucno, func(ctx context.Context) {
+		ctx, otkazi := context.WithTimeout(prognoza.SIznova(ctx), 15*time.Minute)
 		defer otkazi()
 		u.PreuzmiSve(ctx)
-	}()
+	})
 	redirectWith(w, r, "/prognoze/postavke#generiraj", "success", "Pokrenuto: preuzimanje vodostaja svih letvi, tuđih prognoza i izračun naše.")
 }
 

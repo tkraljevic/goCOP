@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"gocop/internal/peers"
+	"gocop/internal/potrosnja"
 	"gocop/internal/service"
 )
 
@@ -81,9 +82,9 @@ func obavijestiORoku(ctx context.Context, p *peers.Service, dk posiljateljObavij
 		case <-ctx.Done():
 			return
 		case <-potakni:
-			o.posalji(ctx)
+			potrosnja.Radi(ctx, potrosnja.ObavijestiORoku, o.posalji)
 		case <-t.C:
-			o.posalji(ctx)
+			potrosnja.Radi(ctx, potrosnja.ObavijestiORoku, o.posalji)
 			t.Reset(razmak)
 		}
 	}

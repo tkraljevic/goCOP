@@ -34,6 +34,7 @@ import (
 	"gocop/internal/peers"
 	"gocop/internal/pomocnik"
 	"gocop/internal/posta"
+	"gocop/internal/potrosnja"
 	"gocop/internal/prognoza"
 	"gocop/internal/propisi"
 	"gocop/internal/repository"
@@ -616,6 +617,8 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	}
 	// izdanje putuje u razmjeni, da drugi čvorovi vide tko radi na starijem
 	peersService.PostaviProgram(verzijaPrograma, punaVerzija())
+	// razmjena se u snimci potrošnje resursa vidi kao svoj posao
+	peersService.PostaviOmotPosla(potrosnja.Radi)
 	// od sada ono što program u knjizi ne razumije ide i u zapis odbijenog
 	// (G7); zamjenjuje dnevnik postavljen gore, pa ono što je u knjizi već
 	// bilo pri pokretanju ide samo u dnevnik i ne broji se iznova
@@ -769,15 +772,7 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	authService.SetZastitaPrijave(drugiKorak)
 
 	// Čišćenje starih sesija (i isteklog drugog koraka prijave) periodički
-	go func() {
-		for {
-			time.Sleep(1 * time.Hour)
-			_ = sessionRepo.CleanExpiredSessions()
-			if _, err := drugiKorak.Ocisti(context.Background()); err != nil {
-				log.Printf("čišćenje drugog koraka prijave: %v", err)
-			}
-		}
-	}()
+	go cistiSesije(ctx, sessionRepo, drugiKorak, razmakCiscenjaSesija)
 
 	// 5. Inicijalizacija web poslužitelja s ugrađenim embed.FS resursima
 	server, err := web.NewServer(*addr, authService, userService, sectionService, territoryService, stationService, watercourseService, structureService, readingService, episodeService, moduleService, maintenanceService, journalService, orgService, supportContact(cfg),
@@ -854,17 +849,7 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	// primljeni sadržaj kojem je istekao rok otpušta se, a višak datoteka miče
 	go pospremajSadrzaj(func() bool { time.Sleep(pospremanjeSadrzajaSvakih); return true }, peersService.OtpustiStare, spremiste)
 	// izvorne fotografije s terena brišu se nakon roka iz opcija; PDF ih nosi trajno
-	go func() {
-		for {
-			dani := aktService.Opcije(context.Background()).CuvanjeSlika()
-			if n, err := prijavaService.ObrisiStareSlike(context.Background(), dani); err != nil {
-				log.Printf("brisanje starih fotografija: %v", err)
-			} else if n > 0 {
-				log.Printf("obrisano %d fotografija s terena starijih od %d dana (PDF ih nosi)", n, dani)
-			}
-			time.Sleep(24 * time.Hour)
-		}
-	}()
+	go brisiStareFotografije(ctx, aktService, prijavaService, razmakBrisanjaFotografija)
 	potpisService := service.NewPotpisService(repository.NewPotpisRepository(database, recorder), userService, node.ID, node.PrivateKey(), authService.CheckPassword)
 	if err := potpisService.Pokreni(context.Background()); err != nil {
 		log.Printf("elektronički potpis nije dostupan: %v", err)
@@ -955,7 +940,7 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	}
 	if *discoveryPort > 0 {
 		go func() {
-			if err := peersService.Announce(syncCtx); err != nil {
+			if err := pronalazenjeNaLAN(syncCtx, peersService); err != nil {
 				log.Printf("Pronalaženje na lokalnoj mreži nije dostupno: %v", err)
 			}
 		}()
@@ -978,7 +963,7 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	// prognoza (Odluke (25. 10. 2026.)).
 	kvarovi := kvaroviMjerila(*dbPath, arhivaPut, pragovi)
 	server.SetKvaroviMjerila(kvarovi)
-	go pripremiKvarove(syncCtx, kvarovi)
+	go potrosnja.Radi(syncCtx, potrosnja.KvaroviMjerila, func(ctx context.Context) { pripremiKvarove(ctx, kvarovi) })
 	// sloj alata pomoćnika (sjemenke.db uz bazu); izlazi na /mcp. Slaže se
 	// tek uz kvar mjerila, jer ga get_station javlja kao stranica letve.
 	// Prognoze, kišu, snijeg, povijest letve (arhiva) i uzdužni profil alati

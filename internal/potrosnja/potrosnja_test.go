@@ -236,3 +236,16 @@ func TestWebSeNeOznacavaDvaput(t *testing.T) {
 		t.Fatalf("jedan zahtjev zabilježen %d puta", s.Pokretanja-prije.Pokretanja)
 	}
 }
+
+func TestStalniPosaoImaOznakuBezTrajanja(t *testing.T) {
+	var posao string
+	Stalno(context.Background(), "stalno za probu", func(ctx context.Context) {
+		posao, _ = pprof.Label(ctx, KljucPosla)
+	})
+	if posao != "stalno za probu" {
+		t.Fatalf("oznaka %q", posao)
+	}
+	if _, ok := Posao("stalno za probu"); ok {
+		t.Fatal("stalnom poslu ne smije se bilježiti trajanje")
+	}
+}

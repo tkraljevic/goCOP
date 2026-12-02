@@ -35,6 +35,7 @@ import (
 
 	"gocop/internal/arhiva"
 	"gocop/internal/models"
+	"gocop/internal/potrosnja"
 )
 
 // Snijeg na tlu u arhivi: izvor, veličina i vrsta niza.
@@ -533,10 +534,14 @@ func (s *SnijegNaTlu) krug(ctx context.Context) time.Duration {
 	if s.Smije != nil && !s.Smije() {
 		return provjeraUloge
 	}
-	n, err := s.Nadopuni(ctx)
-	if n > 0 && s.NakonUpisa != nil {
-		s.NakonUpisa()
-	}
+	var n int
+	var err error
+	potrosnja.Radi(ctx, potrosnja.SnijegNaTlu, func(ctx context.Context) {
+		n, err = s.Nadopuni(ctx)
+		if n > 0 && s.NakonUpisa != nil {
+			s.NakonUpisa()
+		}
+	})
 	if err != nil {
 		s.javi("snijeg na tlu (SNOWGRID): %v", err)
 		return ponovnoNakonGreske

@@ -5,6 +5,7 @@ import (
 	"log"
 	"time"
 
+	"gocop/internal/potrosnja"
 	"gocop/internal/service"
 )
 
@@ -37,7 +38,7 @@ func pratiAkteNaSnazi(ctx context.Context, akti *service.AktService, svaki time.
 	defer t.Stop()
 	g := granicaAkata{zadnji: time.Now().Add(-unatragPriPokretanju)}
 	for {
-		g = prolazAkataNaSnazi(ctx, akti, g, time.Now())
+		potrosnja.Radi(ctx, potrosnja.AktiNaSnazi, func(ctx context.Context) { g = prolazAkataNaSnazi(ctx, akti, g, time.Now()) })
 		select {
 		case <-ctx.Done():
 			return

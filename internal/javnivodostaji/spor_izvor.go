@@ -3,6 +3,8 @@ package javnivodostaji
 import (
 	"context"
 	"errors"
+
+	"gocop/internal/potrosnja"
 )
 
 // SporIzvorNakon je koliko letvi zaredom jednom izvoru smije isteći čekanje
@@ -25,10 +27,15 @@ func (u *Uvoznik) ocitanjaIzvora(ctx context.Context, izvor Izvor, adresa string
 	if u.sporIzvor(naziv) {
 		return nil, errSporIzvor
 	}
-	redci, err := izvor.Ocitanja(ctx, adresa)
-	if err != nil && isteklo(err) && ctx.Err() == nil {
+	var redci []Redak
+	var err error
+	// u snimci potrošnje vidi se koji izvor je koliko radio
+	potrosnja.Oznaci(ctx, func(ctx context.Context) {
 		redci, err = izvor.Ocitanja(ctx, adresa)
-	}
+		if err != nil && isteklo(err) && ctx.Err() == nil {
+			redci, err = izvor.Ocitanja(ctx, adresa)
+		}
+	}, potrosnja.KljucKoraka, potrosnja.KorakUvozVodostaja, potrosnja.KljucIzvora, naziv)
 	u.zabiljeziOdziv(naziv, err)
 	return redci, err
 }

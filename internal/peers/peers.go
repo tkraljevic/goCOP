@@ -132,6 +132,9 @@ type Service struct {
 	// korak je prijavljeni dodatni korak razgovora (PrijaviKorak); nil bez
 	// prijave
 	korak atomic.Pointer[PrijavaKoraka]
+	// omotPosla označava poslove razmjene za snimku potrošnje
+	// (oznake_poslova.go); nil bez omota
+	omotPosla atomic.Pointer[OmotPosla]
 	// dopunaZnanja je PRIVREMENA dopuna znanja koje ovaj čvor javlja
 	// (DopuniZnanje); nil bez dopune
 	dopunaZnanja atomic.Pointer[func(*razmjena.Znanje)]
@@ -1075,6 +1078,11 @@ func (s *Service) primi(ctx context.Context, put razmjena.Put) func(*razmjena.Co
 // pozivatelj zatvorio prije svoje granice ne bilježi se: zvao je više
 // adresa usporedno, a razgovor ide na drugoj (redoslijed.go).
 func (s *Service) primiRazmjenu(ctx context.Context, c *razmjena.Conn) {
+	s.posao(ctx, PosaoPrimanje, func(ctx context.Context) { s.odradiDolaznu(ctx, c) })
+}
+
+// odradiDolaznu je posao primiRazmjenu, pod oznakom primanja
+func (s *Service) odradiDolaznu(ctx context.Context, c *razmjena.Conn) {
 	defer c.Close()
 	peer, _ := s.peerByKey(ctx, c.PeerKey, c.Vjerodajnice)
 	if s.odbijTailscale(c, peer) {
@@ -1678,9 +1686,11 @@ func (s *Service) RunAutoSync(ctx context.Context, every time.Duration) {
 		case <-prva.C:
 		case <-t.C:
 		}
-		for node, note := range s.SyncDue(ctx) {
-			log.Printf("sinkronizacija s %s: %s", node, note)
-		}
+		s.posao(ctx, PosaoSlanje, func(ctx context.Context) {
+			for node, note := range s.SyncDue(ctx) {
+				log.Printf("sinkronizacija s %s: %s", node, note)
+			}
+		})
 	}
 }
 

@@ -162,7 +162,7 @@ func TestKisomjeriBezPopisaPostaja(t *testing.T) {
 	}
 
 	k.kisomjeri.Postaje = postaje
-	k.ulaziKisomjereJednomDnevno(time.Now())
+	k.ulaziKisomjereJednomDnevno(context.Background(), time.Now())
 	if *pozvano != 1 || k.kisUlozeno == "" {
 		t.Errorf("idući krug: uloženo %d puta, dan %q", *pozvano, k.kisUlozeno)
 	}
@@ -179,15 +179,15 @@ func TestKisomjeriBezStabla(t *testing.T) {
 	pozvano := lazanUlog(t, nil, nil)
 	sada := time.Date(2026, 10, 14, 6, 30, 0, 0, time.UTC)
 
-	k.ulaziKisomjereJednomDnevno(sada)
-	k.ulaziKisomjereJednomDnevno(sada.Add(time.Hour))
+	k.ulaziKisomjereJednomDnevno(context.Background(), sada)
+	k.ulaziKisomjereJednomDnevno(context.Background(), sada.Add(time.Hour))
 	bez := redciS(k.uvoznik.Napredak().Redci, "stvarni kišomjeri: na ovom čvoru nema stabla")
 	if len(bez) != 1 || k.kisUlozeno != "2026-10-14" || *pozvano != 0 {
 		t.Errorf("bez stabla: redci %q, dan %q, uloženo %d puta", bez, k.kisUlozeno, *pozvano)
 	}
 
 	k.podaci, k.kisUlozeno = "", ""
-	k.ulaziKisomjereJednomDnevno(sada)
+	k.ulaziKisomjereJednomDnevno(context.Background(), sada)
 	if k.kisUlozeno != "" || *pozvano != 0 {
 		t.Errorf("bez zadanog stabla: dan %q, uloženo %d puta", k.kisUlozeno, *pozvano)
 	}

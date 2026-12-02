@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"gocop/internal/models"
+	"gocop/internal/potrosnja"
 	"gocop/internal/repository"
 )
 
@@ -127,8 +128,8 @@ func (s *Server) brojkePodataka(ctx context.Context) *BrojkePodataka {
 	if !st.broji && (st.desetljeca == nil || time.Since(st.desetljecaKad) > DesetljecaOsvjezavanje) {
 		if a := s.Arhiva(); a != nil {
 			st.broji = true
-			go func() {
-				d, err := a.PoDesetljecima(context.Background())
+			go potrosnja.Radi(context.Background(), potrosnja.BrojkePodataka, func(ctx context.Context) {
+				d, err := a.PoDesetljecima(ctx)
 				st.mu.Lock()
 				defer st.mu.Unlock()
 				st.broji = false
@@ -136,7 +137,7 @@ func (s *Server) brojkePodataka(ctx context.Context) *BrojkePodataka {
 				if err == nil {
 					st.desetljeca = d
 				}
-			}()
+			})
 		}
 	}
 	kopija := *st.b

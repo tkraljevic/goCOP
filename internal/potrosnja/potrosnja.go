@@ -167,6 +167,14 @@ func Radi(ctx context.Context, ime string, f func(context.Context)) {
 	zadana.pod(ctx, noveOznake(ctx, KljucPosla, ime), ime, f)
 }
 
+// Stalno označava posao koji traje dok radi program (WEB sync, pronalaženje
+// na LAN-u, povezivost). Oznake su iste kao uz Radi, ali se trajanje ne
+// bilježi: jedno pokretanje koje traje danima ne kaže ništa. Gorutine koje
+// posao pokrene nasljeđuju oznaku.
+func Stalno(ctx context.Context, ime string, f func(context.Context)) {
+	zadana.pod(ctx, noveOznake(ctx, KljucPosla, ime), "", f)
+}
+
 // Korak označava dio posla (npr. „izračun prognoze” u satnom krugu). Oznaka
 // posla ostaje iz ctx; trajanje koraka se ne bilježi.
 func Korak(ctx context.Context, ime string, f func(context.Context)) {
