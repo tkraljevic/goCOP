@@ -226,6 +226,15 @@ func TestPrijavaGreskePopisOdgovorIMojePrijave(t *testing.T) {
 	if w := o.zahtjev(http.MethodGet, putPopisaPrijava+"?stanje=rijeseno", o.ivo, nil, nil); strings.Contains(w.Body.String(), `href="`+put+`"`) {
 		t.Error("izbor Riješeno pokazuje novu prijavu")
 	}
+	// izbor vrste: greška nije među pitanjima, a izbor stanja ostaje uz čipove vrste
+	w = o.zahtjev(http.MethodGet, putPopisaPrijava+"?vrsta=pitanje&stanje=nova", o.ivo, nil, nil)
+	html = w.Body.String()
+	if strings.Contains(html, `href="`+put+`"`) || !strings.Contains(html, "Nova 0") || !strings.Contains(html, `href="/administracija/prijave-gresaka?stanje=nova&amp;vrsta=greska"`) {
+		t.Errorf("izbor Pitanja:\n%s", html)
+	}
+	if w := o.zahtjev(http.MethodGet, putPopisaPrijava+"?vrsta=greska", o.ivo, nil, nil); !strings.Contains(w.Body.String(), `href="`+put+`"`) {
+		t.Error("izbor Greške ne pokazuje grešku")
+	}
 
 	w = o.zahtjev(http.MethodGet, put, o.ivo, nil, nil)
 	html = w.Body.String()
@@ -299,8 +308,14 @@ func TestPrijavaGreskeNepoznatoStanjeUObrascu(t *testing.T) {
 // Dok vrijedi privremena lozinka prijava ne može proći, pa ni kukca nema
 func TestPrijavaGreskeBezKukcaSPrivremenomLozinkom(t *testing.T) {
 	o := novaOkolinaPrijaveGreske(t)
-	if !strings.Contains(o.zahtjev(http.MethodGet, "/profile", o.mara, nil, nil).Body.String(), `id="vrh-prijava-greske"`) {
+	profil := o.zahtjev(http.MethodGet, "/profile", o.mara, nil, nil).Body.String()
+	if !strings.Contains(profil, `id="vrh-prijava-greske"`) {
 		t.Error("nema kukca uz običnu lozinku")
+	}
+	for _, vrsta := range models.VrstePrijave {
+		if !strings.Contains(profil, `name="vrsta" value="`+vrsta+`"`) {
+			t.Errorf("obrazac kukca bez vrste %q", vrsta)
+		}
 	}
 	sesija := o.osobaSPrivremenomLozinkom()
 	html := o.zahtjev(http.MethodGet, "/profile?force=1", sesija, nil, nil).Body.String()

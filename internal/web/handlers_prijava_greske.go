@@ -41,7 +41,7 @@ func (s *Server) brojNovihPrijava(ctx context.Context) int {
 	if s.prijaveGresaka == nil {
 		return 0
 	}
-	broj, err := s.prijaveGresaka.BrojPoStanju(ctx)
+	broj, err := s.prijaveGresaka.BrojPoStanju(ctx, "")
 	if err != nil {
 		return 0
 	}
@@ -266,9 +266,10 @@ type PrijaveGresakaPageData struct {
 	SuccessMessage string
 	ErrorMessage   string
 
-	Cipovi  []CipStanjaPrijave
-	Prijave []models.PrijavaGreske
-	Pager   Pager
+	Cipovi      []CipStanjaPrijave
+	CipoviVrste []CipStanjaPrijave
+	Prijave     []models.PrijavaGreske
+	Pager       Pager
 
 	Prijava   *models.PrijavaGreske
 	SlikaTu   bool // slika zaslona je već na ovom računalu
@@ -287,21 +288,54 @@ func (h *PrijaveGresakaHandler) pageData(r *http.Request) PrijaveGresakaPageData
 // stanjaPrijave su sva stanja redom kojim stoje na stranici
 var stanjaPrijave = []string{models.StanjePrijaveNova, models.StanjePrijaveURadu, models.StanjePrijaveRijeseno}
 
+// adresaPrijava je popis prijava s izborom stanja i vrste
+func adresaPrijava(stanje, vrsta string) string {
+	q := url.Values{}
+	if stanje != "" {
+		q.Set("stanje", stanje)
+	}
+	if vrsta != "" {
+		q.Set("vrsta", vrsta)
+	}
+	if len(q) == 0 {
+		return putPopisaPrijava
+	}
+	return putPopisaPrijava + "?" + q.Encode()
+}
+
 // cipoviStanja slaže izbore Sve, Nova, U radu i Riješeno s brojem prijava
-func cipoviStanja(broj map[string]int, odabrano string) []CipStanjaPrijave {
+// odabrane vrste; izbor vrste ostaje
+func cipoviStanja(broj map[string]int, odabrano, vrsta string) []CipStanjaPrijave {
 	ukupno := 0
 	for _, n := range broj {
 		ukupno += n
 	}
-	cipovi := []CipStanjaPrijave{{Naziv: "Sve", Broj: ukupno, Href: putPopisaPrijava, Odabran: odabrano == ""}}
+	cipovi := []CipStanjaPrijave{{Naziv: "Sve", Broj: ukupno, Href: adresaPrijava("", vrsta), Odabran: odabrano == ""}}
 	for _, st := range stanjaPrijave {
 		cipovi = append(cipovi, CipStanjaPrijave{Naziv: models.NazivStanjaPrijave(st), Broj: broj[st],
-			Href: putPopisaPrijava + "?stanje=" + url.QueryEscape(st), Odabran: odabrano == st})
+			Href: adresaPrijava(st, vrsta), Odabran: odabrano == st})
 	}
 	return cipovi
 }
 
-// ShowPopis je popis prijava, s izborom po stanju
+// nazivVrsteUMnozini je natpis čipa vrste
+var nazivVrsteUMnozini = map[string]string{
+	models.VrstaPrijaveGreska:    "Greške",
+	models.VrstaPrijavePrijedlog: "Prijedlozi",
+	models.VrstaPrijavePitanje:   "Pitanja",
+}
+
+// cipoviVrste slaže izbore Sve vrste, Greške, Prijedlozi i Pitanja; izbor
+// stanja ostaje
+func cipoviVrste(stanje, odabrano string) []CipStanjaPrijave {
+	cipovi := []CipStanjaPrijave{{Naziv: "Sve vrste", Href: adresaPrijava(stanje, ""), Odabran: odabrano == ""}}
+	for _, v := range models.VrstePrijave {
+		cipovi = append(cipovi, CipStanjaPrijave{Naziv: nazivVrsteUMnozini[v], Href: adresaPrijava(stanje, v), Odabran: odabrano == v})
+	}
+	return cipovi
+}
+
+// ShowPopis je popis prijava, s izborom po stanju i vrsti
 func (h *PrijaveGresakaHandler) ShowPopis(w http.ResponseWriter, r *http.Request) {
 	svc := h.svc()
 	if svc == nil {
@@ -313,18 +347,23 @@ func (h *PrijaveGresakaHandler) ShowPopis(w http.ResponseWriter, r *http.Request
 	if !models.JeStanjePrijave(stanje) {
 		stanje = ""
 	}
-	broj, err := svc.BrojPoStanju(ctx)
+	vrsta := r.URL.Query().Get("vrsta")
+	if !models.JeVrstaPrijave(vrsta) {
+		vrsta = ""
+	}
+	broj, err := svc.BrojPoStanju(ctx, vrsta)
 	if err != nil {
 		http.Error(w, "Prijave se trenutno ne mogu pročitati. Pokušaj ponovno za koji trenutak.", http.StatusInternalServerError)
 		return
 	}
-	prijave, err := svc.Popis(ctx, stanje)
+	prijave, err := svc.Popis(ctx, stanje, vrsta)
 	if err != nil {
 		http.Error(w, "Prijave se trenutno ne mogu pročitati. Pokušaj ponovno za koji trenutak.", http.StatusInternalServerError)
 		return
 	}
 	data := h.pageData(r)
-	data.Cipovi = cipoviStanja(broj, stanje)
+	data.Cipovi = cipoviStanja(broj, stanje, vrsta)
+	data.CipoviVrste = cipoviVrste(stanje, vrsta)
 	data.Prijave, data.Pager = paginate(prijave, r, registryPerPage)
 	if err := h.tmplPopis.ExecuteTemplate(w, "administracija_prijave.html", data); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)

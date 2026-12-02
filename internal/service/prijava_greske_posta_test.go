@@ -307,7 +307,10 @@ func TestTekstPoruke(t *testing.T) {
 	if predmet != "goCOP: prijedlog, šalje Mara Marić" {
 		t.Errorf("predmet: %q", predmet)
 	}
-	if !strings.Contains(tekst, "pod Administracija, Prijave grešaka i prijedlozi") || strings.Contains(tekst, "http") || strings.Contains(tekst, "slika zaslona") {
+	if pr := predmetPoruke(&models.PrijavaGreske{Vrsta: models.VrstaPrijavePitanje, Ime: "Mara Marić"}); pr != "goCOP: pitanje, šalje Mara Marić" {
+		t.Errorf("predmet pitanja: %q", pr)
+	}
+	if !strings.Contains(tekst, "pod Administracija, Prijave grešaka, prijedlozi i pitanja") || strings.Contains(tekst, "http") || strings.Contains(tekst, "slika zaslona") {
 		t.Errorf("bez adrese i slike:\n%s", tekst)
 	}
 	if strings.Count(tekst, "ž") != najviseOpisaUPoruci || !strings.Contains(tekst, "…") {

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -312,16 +313,41 @@ func (r *PrijavaGreskeRepository) IstaNedavna(ctx context.Context, userID, vrsta
 	return &prijave[0], nil
 }
 
-// Popis daje prijave, najnovije prve; prazno stanje znači sve, a uz nove idu i
-// prijave u stanju koje ovaj program ne zna
-func (r *PrijavaGreskeRepository) Popis(ctx context.Context, stanje string) ([]models.PrijavaGreske, error) {
+// Popis daje prijave, najnovije prve. Prazno stanje i prazna vrsta znače sve;
+// uz nove idu i prijave u stanju koje ovaj program ne zna, a uz greške prijave
+// vrste koju ne zna.
+func (r *PrijavaGreskeRepository) Popis(ctx context.Context, stanje, vrsta string) ([]models.PrijavaGreske, error) {
+	uvjeti, args := uvjetVrste(vrsta)
 	switch stanje {
 	case "":
-		return r.citaj(ctx, `SELECT `+prijavaGreskeColumns+` FROM prijave_gresaka ORDER BY id DESC`)
 	case models.StanjePrijaveNova:
-		return r.citaj(ctx, `SELECT `+prijavaGreskeColumns+` FROM prijave_gresaka WHERE stanje NOT IN (?, ?) ORDER BY id DESC`, models.StanjePrijaveURadu, models.StanjePrijaveRijeseno)
+		uvjeti = append(uvjeti, `stanje NOT IN (?, ?)`)
+		args = append(args, models.StanjePrijaveURadu, models.StanjePrijaveRijeseno)
+	default:
+		uvjeti = append(uvjeti, `stanje = ?`)
+		args = append(args, stanje)
 	}
-	return r.citaj(ctx, `SELECT `+prijavaGreskeColumns+` FROM prijave_gresaka WHERE stanje = ? ORDER BY id DESC`, stanje)
+	return r.citaj(ctx, `SELECT `+prijavaGreskeColumns+` FROM prijave_gresaka`+gdjePrijava(uvjeti)+` ORDER BY id DESC`, args...)
+}
+
+// uvjetVrste je uvjet upita za jednu vrstu; greška obuhvaća i vrstu koju ovaj
+// program ne zna, jer je tako i prikazuje
+func uvjetVrste(vrsta string) ([]string, []any) {
+	switch vrsta {
+	case "":
+		return nil, nil
+	case models.VrstaPrijaveGreska:
+		return []string{`vrsta NOT IN (?, ?)`}, []any{models.VrstaPrijavePrijedlog, models.VrstaPrijavePitanje}
+	}
+	return []string{`vrsta = ?`}, []any{vrsta}
+}
+
+// gdjePrijava spaja uvjete upita
+func gdjePrijava(uvjeti []string) string {
+	if len(uvjeti) == 0 {
+		return ""
+	}
+	return ` WHERE ` + strings.Join(uvjeti, ` AND `)
 }
 
 // PoKorisniku daje prijave jedne osobe s odgovorima, najnovije prve
@@ -362,9 +388,11 @@ func (r *PrijavaGreskeRepository) citaj(ctx context.Context, upit string, args .
 	return prijave, rows.Err()
 }
 
-// BrojPoStanju broji prijave po stanju; nepoznato stanje broji se kao nova
-func (r *PrijavaGreskeRepository) BrojPoStanju(ctx context.Context) (map[string]int, error) {
-	rows, err := r.db.QueryContext(ctx, `SELECT stanje, COUNT(*) FROM prijave_gresaka GROUP BY stanje`)
+// BrojPoStanju broji prijave po stanju, unutar vrste kad je zadana; nepoznato
+// stanje broji se kao nova
+func (r *PrijavaGreskeRepository) BrojPoStanju(ctx context.Context, vrsta string) (map[string]int, error) {
+	uvjeti, args := uvjetVrste(vrsta)
+	rows, err := r.db.QueryContext(ctx, `SELECT stanje, COUNT(*) FROM prijave_gresaka`+gdjePrijava(uvjeti)+` GROUP BY stanje`, args...)
 	if err != nil {
 		return nil, err
 	}

@@ -106,6 +106,17 @@ func TestPosaljiOdbija(t *testing.T) {
 	}
 }
 
+func TestPosaljiPitanje(t *testing.T) {
+	s, u := servisPrijavaGreske(t)
+	p, err := s.Posalji(context.Background(), u, UlazPrijaveGreske{Vrsta: models.VrstaPrijavePitanje, Opis: "Što znači ljubičasta crta?", NazivStranice: "Uzdužni profil"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Vrsta != models.VrstaPrijavePitanje || p.VrstaNaziv() != "Pitanje" || p.Naslov() != "Pitanje sa stranice Uzdužni profil" {
+		t.Errorf("%q %q %q", p.Vrsta, p.VrstaNaziv(), p.Naslov())
+	}
+}
+
 // Dvadeset prijava u satu prolazi, dvadeset prva ne, a nakon sata opet prolazi.
 // Druga osoba za to vrijeme šalje normalno.
 func TestPosaljiOgranicavaBrojPoOsobi(t *testing.T) {
@@ -216,11 +227,11 @@ func TestOdgovori(t *testing.T) {
 	if err != nil || len(x.Odgovori) != 1 || x.Odgovori[0].Tekst != "Popravljeno." || x.Odgovori[0].Odgovorio != "Ivo Ivić" {
 		t.Errorf("%+v %v", x, err)
 	}
-	broj, err := s.BrojPoStanju(ctx)
+	broj, err := s.BrojPoStanju(ctx, "")
 	if err != nil || broj[models.StanjePrijaveRijeseno] != 1 {
 		t.Errorf("%v %v", broj, err)
 	}
-	if svi, err := s.Popis(ctx, ""); err != nil || len(svi) != 1 {
+	if svi, err := s.Popis(ctx, "", ""); err != nil || len(svi) != 1 {
 		t.Errorf("%d %v", len(svi), err)
 	}
 	if g, err := s.Get(ctx, p.ID); err != nil || g == nil {

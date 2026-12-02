@@ -78,10 +78,7 @@ func (s *PrijavaGreskeService) Posalji(ctx context.Context, u *models.User, ulaz
 	case len([]rune(opis)) > models.NajviseOpisaPrijave:
 		return nil, ErrPrijavaPreduga
 	}
-	vrsta := models.VrstaPrijaveGreska
-	if ulaz.Vrsta == models.VrstaPrijavePrijedlog {
-		vrsta = models.VrstaPrijavePrijedlog
-	}
+	vrsta := models.VrstaZaPrikaz(ulaz.Vrsta)
 	p := &models.PrijavaGreske{
 		UserID: u.ID.String(), Ime: u.FullName, Uloga: ulaz.Uloga, Vrsta: vrsta, Opis: opis,
 		Stranica:      models.OcistiStranicu(ulaz.Stranica),
@@ -185,9 +182,9 @@ func (s *PrijavaGreskeService) Odgovori(ctx context.Context, admin *models.User,
 	return p, nil
 }
 
-// Popis daje prijave za Administraciju; prazno stanje znači sve
-func (s *PrijavaGreskeService) Popis(ctx context.Context, stanje string) ([]models.PrijavaGreske, error) {
-	return s.repo.Popis(ctx, stanje)
+// Popis daje prijave za Administraciju; prazno stanje ili vrsta znači sve
+func (s *PrijavaGreskeService) Popis(ctx context.Context, stanje, vrsta string) ([]models.PrijavaGreske, error) {
+	return s.repo.Popis(ctx, stanje, vrsta)
 }
 
 // Get čita jednu prijavu
@@ -204,9 +201,9 @@ func (s *PrijavaGreskeService) MojePrijave(ctx context.Context, userID string) (
 	return prijave, err
 }
 
-// BrojPoStanju broji prijave po stanju
-func (s *PrijavaGreskeService) BrojPoStanju(ctx context.Context) (map[string]int, error) {
-	return s.repo.BrojPoStanju(ctx)
+// BrojPoStanju broji prijave po stanju, unutar vrste kad je zadana
+func (s *PrijavaGreskeService) BrojPoStanju(ctx context.Context, vrsta string) (map[string]int, error) {
+	return s.repo.BrojPoStanju(ctx, vrsta)
 }
 
 // RedniBroj je redni broj prijave na ovom računalu

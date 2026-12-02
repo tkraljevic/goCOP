@@ -137,7 +137,7 @@ func TestPrijavaGreskeSlikaKrozRutu(t *testing.T) {
 	if w := o.obrazacSaSlikom(o.ivo, "Moja prijava.", "a.png", "image/png", slika); w.Code != http.StatusOK {
 		t.Fatalf("%d %s", w.Code, w.Body.String())
 	}
-	sve, err := o.repo.Popis(context.Background(), "")
+	sve, err := o.repo.Popis(context.Background(), "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
