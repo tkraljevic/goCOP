@@ -24,7 +24,8 @@ func alatListEvents(iz IzvoriRegistara) Alat {
 		Opis: "Događanja (zid) kao stranica Događanja u Dokumentima: kronologija promjena, najnovije prvo, s " +
 			"vremenom, modulom (obrana, dnevnik COP-a, dežurstva, izvješća, prijave, sredstva, očitanja iznad " +
 			"praga, registri, djelatnici), naslovom, tekstom i tko je promjenu napravio. Stornirani zapisi stoje " +
-			"kao zaseban redak. Filtri po razdoblju, modulu, sektoru, području i osobi; za starije pošalji before " +
+			"kao zaseban redak. Redak čiji je zapis poslije obrisan (npr. očitanje iznad praga obrisano kao kvar " +
+			"mjernog uređaja) ostaje, a u deleted piše što je obrisano, kad i tko; to nije stvarno stanje. Filtri po razdoblju, modulu, sektoru, području i osobi; za starije pošalji before " +
 			"iz prethodnog odgovora.",
 		Modul: models.ModuleJournals, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
@@ -73,6 +74,25 @@ type DogadjajJa struct {
 	AreaID    int       `json:"area_id,omitempty"`
 	Important bool      `json:"important,omitempty"`
 	Page      string    `json:"page,omitempty"`
+	// Deleted: zapis iz kojeg je redak nastao poslije je obrisan, pa je na
+	// stranici Događanja redak precrtan (service.Dogadjaj.Ponisteno)
+	Deleted *PonistenjeJa `json:"deleted,omitempty"`
+}
+
+// PonistenjeJa je brisanje zapisa iz kojeg je nastao redak Događanja: što
+// („Očitanje obrisano”), kad i tko; tko izostaje kad se ne zna
+type PonistenjeJa struct {
+	What string    `json:"what"`
+	At   time.Time `json:"at"`
+	Who  string    `json:"who,omitempty"`
+}
+
+// ponistenjeJa je brisanje retka za odgovor, nil dok zapis vrijedi
+func ponistenjeJa(p *service.Ponistenje) *PonistenjeJa {
+	if p == nil {
+		return nil
+	}
+	return &PonistenjeJa{What: p.Sto, At: p.Kad.In(models.Zagreb), Who: p.Tko}
 }
 
 // ModulZidaJa je modul Događanja koji korisnik vidi
@@ -111,7 +131,8 @@ func (iz IzvoriRegistara) listEvents(ctx context.Context, k Korisnik, ulaz json.
 	out := OdgovorDogadjanja{Total: len(dogadjaji), Events: []DogadjajJa{}, Next: dalje, Modules: moduliZida(f.Skriveni)}
 	for _, d := range dogadjaji {
 		out.Events = append(out.Events, DogadjajJa{At: d.Kad.In(models.Zagreb), Module: d.ModulNaziv(), Title: d.Naslov,
-			Text: d.Tekst, Who: d.Tko, SectorID: d.Sektor, AreaID: d.AreaID, Important: d.Vazno, Page: d.Link})
+			Text: d.Tekst, Who: d.Tko, SectorID: d.Sektor, AreaID: d.AreaID, Important: d.Vazno, Page: d.Link,
+			Deleted: ponistenjeJa(d.Ponisteno)})
 	}
 	return out, nil
 }

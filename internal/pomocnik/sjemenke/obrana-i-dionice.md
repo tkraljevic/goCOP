@@ -76,6 +76,14 @@ storniran zapis ne nestaje: stoji kao zaseban redak, pa uz proglašenje
 provjeri ima li kasnije i poništenje. Za starije događaje pošalji `before`
 s vrijednošću `next` iz prethodnog odgovora.
 
+Redak s `deleted` je precrtan na stranici Događanja: zapis iz kojeg je
+nastao poslije je obrisan. `deleted` kaže što je obrisano, kad i tko (tko
+izostaje kad se ne zna). Takav redak **nije stvarno stanje**. Najčešće je
+to očitanje iznad praga koje je netko obrisao kad je provjerom utvrdio da
+je bio kvar mjernog uređaja. Zato ga ne navodi kao vodostaj u stadiju
+obrane ni kao razlog za obranu. Ako ga spominješ, reci da je očitanje
+obrisano, kad i tko ga je obrisao.
+
 ## Kako odgovoriti
 
 - Uz stadij navedi dionicu, od kada vrijedi i po kojem aktu, ako ga
