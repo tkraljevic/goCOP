@@ -87,3 +87,30 @@ func TestRazineRedaka(t *testing.T) {
 		t.Fatalf("razine %v, a treba %v", got, want)
 	}
 }
+
+// Rečenica iza nabrajanja točke u uređivaču je redak bez uvlake iza točaka
+// te točke, a iz redaka se vraća na istu točku
+func TestUredjivacNastavakTocke(t *testing.T) {
+	d := models.DioPropisa{Oznaka: "clanak-4", Vrsta: models.DioClanak, Broj: "4.", Stavci: []models.StavakPropisa{
+		{Oznaka: "(1)", Tekst: "Pojmovi:", Tocke: []models.TockaPropisa{
+			{Vrsta: models.TockaBroj, Oznaka: "1.", Tekst: "prvi su:", Tocke: []models.TockaPropisa{
+				{Vrsta: models.TockaSlovo, Oznaka: "a)", Tekst: "jedno"},
+				{Vrsta: models.TockaSlovo, Oznaka: "b)", Tekst: "drugo."}},
+				Nastavak: "Prvi uključuje i treće."},
+			{Vrsta: models.TockaBroj, Oznaka: "2.", Tekst: "drugi"},
+		}, Nastavak: "Završna rečenica."},
+	}}
+	retci := RetciDijela(d)
+	want := strings.Join([]string{"(1) Pojmovi:", "  1. prvi su:", "    a) jedno", "    b) drugo.", "Prvi uključuje i treće.",
+		"  2. drugi", "Završna rečenica."}, "\n")
+	if retci != want {
+		t.Fatalf("retci:\n%s\nželjeno:\n%s", retci, want)
+	}
+	natrag, err := DioIzRedaka(d, "", retci)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(natrag, d) {
+		t.Fatalf("natrag:\n%+v\nželjeno:\n%+v", natrag, d)
+	}
+}

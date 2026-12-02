@@ -339,3 +339,36 @@ func TestPrilogBezBrojaIObrazac(t *testing.T) {
 		t.Errorf("obrazac u prilogu 2. %+v", p2)
 	}
 }
+
+// Rečenica bez oznake iza koje nabrajanje stavka ide dalje pripada točki
+// čije je nabrajanje upravo završilo, a ne kraju stavka (Zakon o vodama,
+// čl. 4. st. 1. točka 101.). Rečenica iza zadnje točke ostaje rečenica iza
+// nabrajanja stavka.
+func TestNastavakTocke(t *testing.T) {
+	s := slozStavke([]Odlomak{
+		od("", "(1) Pojmovi:"), od("", "1. prvi pojam su:"), od("", "a) jedno"), od("", "b) drugo."),
+		od("", "Prvi pojam uključuje i treće."), od("", "2. drugi pojam"), od("", "3. treći pojam:"), od("", "a) samo jedno."),
+		od("", "Završna rečenica stavka."),
+	})
+	if len(s) != 1 || len(s[0].Tocke) != 3 || s[0].Nastavak != "Završna rečenica stavka." {
+		t.Fatalf("stavci %+v", s)
+	}
+	if prvi := s[0].Tocke[0]; len(prvi.Tocke) != 2 || prvi.Nastavak != "Prvi pojam uključuje i treće." {
+		t.Errorf("točka 1. %+v", prvi)
+	}
+	if treci := s[0].Tocke[2]; len(treci.Tocke) != 1 || treci.Nastavak != "" {
+		t.Errorf("točka 3. %+v", treci)
+	}
+
+	// ravno nabrajanje: rečenica ide na točku ispred sebe
+	s = slozStavke([]Odlomak{od("", "(1) Uvod:"), od("", "1. prvo"), od("", "Rečenica."), od("", "2. drugo")})
+	if len(s) != 1 || len(s[0].Tocke) != 2 || s[0].Tocke[0].Nastavak != "Rečenica." || s[0].Nastavak != "" {
+		t.Errorf("ravno nabrajanje %+v", s)
+	}
+
+	// novi stavak iza rečenice: rečenica ostaje iza nabrajanja stavka
+	s = slozStavke([]Odlomak{od("", "(1) Uvod:"), od("", "1. prvo:"), od("", "a) slovo"), od("", "Rečenica."), od("", "(2) Drugi."), od("", "1. točka")})
+	if len(s) != 2 || s[0].Nastavak != "Rečenica." || s[0].Tocke[0].Nastavak != "" {
+		t.Errorf("novi stavak %+v", s)
+	}
+}

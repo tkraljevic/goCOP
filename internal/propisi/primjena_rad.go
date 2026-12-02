@@ -77,7 +77,8 @@ func oznaciNovo(cc []*cvor) {
 func cvoroviTocaka(tocke []models.TockaPropisa) []*cvor {
 	var out []*cvor
 	for _, x := range tocke {
-		out = append(out, &cvor{tocka: true, vrsta: x.Vrsta, oznaka: x.Oznaka, tekst: x.Tekst, djeca: cvoroviTocaka(x.Tocke)})
+		out = append(out, &cvor{tocka: true, vrsta: x.Vrsta, oznaka: x.Oznaka, tekst: x.Tekst, nastavak: x.Nastavak,
+			djeca: cvoroviTocaka(x.Tocke)})
 	}
 	numeriraj(out)
 	return out
@@ -120,7 +121,8 @@ func (t *tekstURadu) izRada() []models.DioPropisa {
 func tockeIz(cc []*cvor) []models.TockaPropisa {
 	var out []models.TockaPropisa
 	for _, c := range cc {
-		out = append(out, models.TockaPropisa{Vrsta: c.vrsta, Oznaka: c.oznaka, Tekst: c.tekst, Tocke: tockeIz(c.djeca)})
+		out = append(out, models.TockaPropisa{Vrsta: c.vrsta, Oznaka: c.oznaka, Tekst: c.tekst, Tocke: tockeIz(c.djeca),
+			Nastavak: c.nastavak})
 	}
 	return out
 }

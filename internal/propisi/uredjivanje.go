@@ -70,6 +70,9 @@ func retciTocaka(retci []string, tocke []models.TockaPropisa, razina int) []stri
 		}
 		retci = append(retci, strings.Repeat("  ", razina)+strings.TrimSpace(oznaka+" "+t.Tekst))
 		retci = retciTocaka(retci, t.Tocke, razina+1)
+		if t.Nastavak != "" {
+			retci = append(retci, t.Nastavak)
+		}
 	}
 	return retci
 }
@@ -80,6 +83,9 @@ type redakUredjivaca struct {
 	tocka  models.TockaPropisa
 	stavak *models.StavakPropisa // stavak s oznakom ili bez nje
 	tekst  string                // rečenica bez oznake
+	// nastavak je rečenica bez oznake iza točaka stavka: iza nabrajanja
+	// stavka ili, kad točke idu dalje, iza nabrajanja točke (nastavciTocaka)
+	nastavak bool
 }
 
 // DioIzRedaka slaže dio propisa iz redaka uređivača. Oznaka, vrsta, broj i
@@ -118,7 +124,12 @@ type slaganjeRedaka struct {
 // zatvori dodaje trenutni stavak s točkama dijelu
 func (sl *slaganjeRedaka) zatvori() {
 	if sl.trenutni != nil {
-		sl.trenutni.Tocke = stabloTocaka(sl.redovi)
+		redovi := sl.redovi
+		if n := len(redovi); n > 0 && redovi[n-1].nastavak {
+			sl.trenutni.Nastavak = redovi[n-1].tekst
+			redovi = redovi[:n-1]
+		}
+		sl.trenutni.Tocke = stabloTocaka(nastavciTocaka(redovi))
 		sl.d.Stavci = append(sl.d.Stavci, *sl.trenutni)
 	}
 	sl.trenutni, sl.redovi = nil, nil
@@ -145,8 +156,8 @@ func (sl *slaganjeRedaka) redak(n int, r string) error {
 			sl.trenutni = &models.StavakPropisa{}
 		}
 		sl.redovi = append(sl.redovi, red)
-	case sl.trenutni != nil && len(sl.redovi) > 0 && sl.trenutni.Nastavak == "":
-		sl.trenutni.Nastavak = red.tekst
+	case sl.trenutni != nil && len(sl.redovi) > 0 && !sl.redovi[len(sl.redovi)-1].nastavak:
+		sl.redovi = append(sl.redovi, redakUredjivaca{nastavak: true, tekst: red.tekst})
 	default:
 		sl.zatvori()
 		sl.trenutni = &models.StavakPropisa{Tekst: red.tekst}
@@ -197,6 +208,33 @@ func redakTocke(t models.TockaPropisa, uvlaka int) redakUredjivaca {
 		razina = rangTocke[t.Vrsta]
 	}
 	return redakUredjivaca{razina: razina, tocka: t}
+}
+
+// nastavciTocaka stavlja rečenice iza kojih točke idu dalje na točku čije
+// je nabrajanje završilo, po istom pravilu kao čitač (slozStavke): na
+// roditelja zadnje točke ispred rečenice, a u ravnom nabrajanju na zadnju
+// točku. Vraća samo retke točaka.
+func nastavciTocaka(redovi []redakUredjivaca) []redakUredjivaca {
+	out := make([]redakUredjivaca, 0, len(redovi))
+	for _, red := range redovi {
+		if !red.nastavak {
+			out = append(out, red)
+			continue
+		}
+		if len(out) == 0 {
+			continue
+		}
+		vlasnik := len(out) - 1
+		for j := vlasnik - 1; j >= 0; j-- {
+			if out[j].razina < out[len(out)-1].razina {
+				vlasnik = j
+				break
+			}
+		}
+		t := &out[vlasnik].tocka
+		t.Nastavak = strings.TrimPrefix(t.Nastavak+"\n"+red.tekst, "\n")
+	}
+	return out
 }
 
 // stabloTocaka slaže točke po razinama: točka dublje razine ide pod

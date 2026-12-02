@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -72,6 +73,13 @@ func TestIspitniSkupNarodnihNovina(t *testing.T) {
 		pismo := a.upozorenja(UpozorenjePismo)
 		if len(pismo) != 1 || pismo[0] != "clanak-2" {
 			t.Errorf("upozorenja o pismu %v, želi [clanak-2]", pismo)
+		}
+		// čl. 4. st. 1.: rečenica iza slova a) i b) pripada točki 101., a
+		// nabrajanje stavka ide dalje do točke 107.
+		st := dioPoOznaci(t, a.d.Dijelovi, "clanak-4").Stavci[0]
+		i := slices.IndexFunc(st.Tocke, func(x models.TockaPropisa) bool { return x.Oznaka == "101." })
+		if i < 0 || st.Tocke[i].Nastavak == "" || st.Nastavak != "" || st.Tocke[len(st.Tocke)-1].Oznaka != "107." {
+			t.Errorf("čl. 4. st. 1.: točka 101. na mjestu %d, rečenica iza nabrajanja stavka %d znakova", i, len(st.Nastavak))
 		}
 		a.bezNeprepoznatog(t)
 	})

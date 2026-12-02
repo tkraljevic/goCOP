@@ -37,5 +37,6 @@ func dodajTocke(tocke []models.TockaPropisa, dodaj func(string)) {
 	for _, t := range tocke {
 		dodaj(t.Tekst)
 		dodajTocke(t.Tocke, dodaj)
+		dodaj(t.Nastavak)
 	}
 }
