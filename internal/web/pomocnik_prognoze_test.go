@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"gocop/internal/led"
 	"gocop/internal/models"
 	"gocop/internal/pomocnik"
 	"gocop/internal/prognoza"
@@ -338,5 +339,27 @@ func TestOpisIzbora(t *testing.T) {
 	}
 	if opisIzbora(izbor, "p-gornja", nil) != "" {
 		t.Error("izbor druge letve")
+	}
+}
+
+// Led za pomoćnika je isto što i stranica Prognoze › Led: bez izvora
+// poruka i zadane postavke, s izvorom stanja postaja
+func TestLedZaPomocnika(t *testing.T) {
+	ctx := context.Background()
+	s := &Server{}
+	l, err := s.PrognozePomocnika().Led(ctx)
+	if err != nil || len(l.Stanja) != 0 || !strings.Contains(l.Poruka, "čeka prvo preuzimanje temperatura") || l.Postavke.PragUzbune != 100 {
+		t.Errorf("bez izvora: %+v, %v", l, err)
+	}
+	p := led.ZadanePostavke()
+	p.PragMotrenja = 25
+	s.SetLed(izvorLedaProba(p))
+	l, err = s.PrognozePomocnika().Led(ctx)
+	if err != nil || l.Poruka != "" || len(l.Stanja) != len(p.Postaje) || l.Postavke.PragMotrenja != 25 ||
+		l.Opazanja["batina"] != "U ovoj sezoni led na letvi nije upisan." || l.Opazanja["mohacs"] != "" || l.Opazanja["vukovar"] != "" {
+		t.Fatalf("s izvorom: %+v, %v", l, err)
+	}
+	if b := l.Stanja[2]; b.Postaja.Kod != "batina" || !b.Ima || b.FDD != 54 {
+		t.Errorf("Batina: %+v", b)
 	}
 }
