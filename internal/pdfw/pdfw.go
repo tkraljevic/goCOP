@@ -356,8 +356,8 @@ func (d *Doc) Bajtovi() []byte {
 		if p == podebljano {
 			rez = 1
 		}
-		desc, toUni := fontDijelovi(p, naziv, d.koristeno[rez], obj)
-		font := fmt.Sprintf("<< /Type /Font /Subtype /Type0 /BaseFont /%s /Encoding /Identity-H /DescendantFonts [ %d 0 R ] /ToUnicode %d 0 R >>", naziv, desc, toUni)
+		desc, toUni, ime := fontDijelovi(p, naziv, d.koristeno[rez], obj)
+		font := fmt.Sprintf("<< /Type /Font /Subtype /Type0 /BaseFont /%s /Encoding /Identity-H /DescendantFonts [ %d 0 R ] /ToUnicode %d 0 R >>", ime, desc, toUni)
 		zamjene = append(zamjene, zamjena{rezervirano, font})
 	}
 	fontObj("@@FONT1@@", obicno, "GoRegular")
@@ -432,14 +432,19 @@ func (d *Doc) Bajtovi() []byte {
 type zamjena struct{ od, na string }
 
 // fontDijelovi upisuje opisnik fonta, datoteku i tablicu prema Unicodeu i
-// vraća njihove brojeve; širine i tablica nose samo glifove koje dokument
-// koristi
-func fontDijelovi(p *pismo, naziv string, znakovi map[rune]bool, obj func(string) int) (desc, toUni int) {
+// vraća njihove brojeve i ime fonta (s oznakom podskupa); font, širine i
+// tablica nose samo glifove koje dokument koristi
+func fontDijelovi(p *pismo, naziv string, znakovi map[rune]bool, obj func(string) int) (desc, toUni int, ime string) {
+	glifovi := make([]uint16, 0, len(znakovi))
+	for r := range znakovi {
+		glifovi = append(glifovi, uint16(p.glif(r)))
+	}
+	ttf, naziv := fontZaDokument(p.ttf, glifovi, naziv)
 	var z bytes.Buffer
 	zw := zlib.NewWriter(&z)
-	_, _ = zw.Write(p.ttf)
+	_, _ = zw.Write(ttf) // pisanje u memoriju ne pada
 	_ = zw.Close()
-	file := obj(fmt.Sprintf("<< /Length %d /Length1 %d /Filter /FlateDecode >>\nstream\n%s\nendstream", z.Len(), len(p.ttf), z.Bytes()))
+	file := obj(fmt.Sprintf("<< /Length %d /Length1 %d /Filter /FlateDecode >>\nstream\n%s\nendstream", z.Len(), len(ttf), z.Bytes()))
 
 	var buf sfnt.Buffer
 	m, _ := p.f.Metrics(&buf, fixed.Int26_6(p.upem<<6), font.HintingNone)
@@ -466,7 +471,7 @@ func fontDijelovi(p *pismo, naziv string, znakovi map[rune]bool, obj func(string
 	tu := "/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n/CMapName /Adobe-Identity-UCS def\n/CMapType 2 def\n1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n" +
 		fmt.Sprintf("%d beginbfchar\n%sendbfchar\n", n, cmap.String()) + "endcmap\nCMapName currentdict /CMap defineresource pop\nend\nend"
 	toUni = obj(fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", len(tu), tu))
-	return desc, toUni
+	return desc, toUni, naziv
 }
 
 // nevidljiv javlja znak koji se u tekstu ne vidi (razmak nulte širine,
