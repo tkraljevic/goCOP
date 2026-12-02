@@ -18,6 +18,10 @@ import (
 // tome gdje je napisan. Omotnica se hvata na drugoj strani veze i uspoređuje
 // s literalom prepisanim iz ispisa koda prije N05, kao u
 // TestOznakeFormataStalne. U vektorima razgovora ovih odbijenica nema.
+// Tekst oba razloga uz konstante već drži TestOdbijeniceCvora0038, a
+// odbijenicu bez Tailscalea na žici TestOdbijenaTailscaleRazmjenaNepoznatogCvora.
+// Ovaj test dodaje cijelu odbijenicu kao literal, bez oslonca na ime
+// konstante, i odbijenicu zavrsiZauzet s kodom 262 na žici.
 func TestRazloziOdbijanjaNaZiciStalni(t *testing.T) {
 	for _, x := range []struct {
 		ime   string
@@ -53,14 +57,13 @@ func odbijenicaSDrugeStrane(t *testing.T, odbij func(*Service, *razmjena.Conn)) 
 	ctx, otkazi := context.WithTimeout(ctxRub, 10*time.Second)
 	defer otkazi()
 	gotovo := make(chan struct{})
-	// greška posluživanja je samo kraj konteksta na kraju testa
-	stala := make(chan error, 1)
+	vjeruje := func(ed25519.PublicKey, []byte) bool { return true }
+	posluzi := func(c *razmjena.Conn) {
+		defer close(gotovo)
+		odbij(b, c)
+	}
 	go func() {
-		stala <- razmjena.ServeExchangeOn(ctx, b.node.key, Protocol, nil, ln, func(ed25519.PublicKey, []byte) bool { return true },
-			func(c *razmjena.Conn) {
-				defer close(gotovo)
-				odbij(b, c)
-			})
+		_ = razmjena.ServeExchangeOn(ctx, b.node.key, Protocol, nil, ln, vjeruje, posluzi) // staje s ctx; odbijenicu test provjerava na drugoj strani veze
 	}()
 	conn, err := razmjena.DialExchange(ctx, a.node.key, Protocol, nil, ln.Addr().String(), b.javni())
 	if err != nil {
