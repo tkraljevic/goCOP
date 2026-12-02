@@ -74,6 +74,19 @@ func izdanjeNa(t *testing.T, pb *sql.DB, letva string, kad time.Time, cm float64
 	}
 }
 
+// nizSkokom: godinu i pol jednak vodostaj, pa skok za metar na dan skok
+func nizSkokom(skok time.Time) []models.HidroTocka {
+	var niz []models.HidroTocka
+	for kad := skok.AddDate(0, -18, 0); !kad.After(skok.AddDate(0, 0, 3)); kad = kad.AddDate(0, 0, 1) {
+		cm := 100.0
+		if !kad.Before(skok) {
+			cm = 200
+		}
+		niz = append(niz, models.HidroTocka{Kad: kad, Vrijednost: cm})
+	}
+	return niz
+}
+
 // zapisaniDaniDogadaja su zapisani dani kao „dan vrsta”, redom
 func zapisaniDaniDogadaja(t *testing.T, pb *sql.DB) []string {
 	t.Helper()
@@ -108,9 +121,12 @@ func TestPrepoznajDaneDogadaja(t *testing.T) {
 			{ID: "kraj", Radnja: models.AktPrekid, Stupanj: models.PhasePrep, Status: models.AktOvjeren,
 				Vrijedi: studeni(4, 8), Dionice: []models.AktDionica{{Code: "P.1.1"}}},
 		},
-		letve: []models.Station{{Code: "batina", Prep: prag(300)}, {Code: "bez-praga"}},
-		nizovi: map[string][]models.HidroTocka{"batina": {
-			{Kad: studeni(1, 6), Vrijednost: 400}, {Kad: studeni(12, 6), Vrijednost: 305}}},
+		letve: []models.Station{{Code: "batina", Prep: prag(300)}, {Code: "bez-praga"},
+			{Code: "dalj", SectionCodes: []string{"P.1.1"}}},
+		nizovi: map[string][]models.HidroTocka{
+			"batina": {{Kad: studeni(1, 6), Vrijednost: 400}, {Kad: studeni(12, 6), Vrijednost: 305}},
+			"dalj":   nizSkokom(studeni(13, 7)),
+		},
 	}
 	p := z.prepoznavanje(pb)
 	novih, err := p.prepoznaj(context.Background(), studeni(20, 12))
@@ -120,7 +136,7 @@ func TestPrepoznajDaneDogadaja(t *testing.T) {
 	got := zapisaniDaniDogadaja(t, pb)
 	want := []string{
 		"2026-11-03 obrana", "2026-11-04 akt", "2026-11-04 obrana",
-		"2026-11-12 prag", "2026-11-15 prognoza-praga",
+		"2026-11-12 prag", "2026-11-13 porast", "2026-11-15 prognoza-praga",
 	}
 	if !slices.Equal(got, want) || novih != len(want) {
 		t.Errorf("dani %v (novih %d), treba %v", got, novih, want)

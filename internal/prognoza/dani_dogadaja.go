@@ -24,6 +24,10 @@ const (
 	DogadajAkt           = "akt"            // dan kad vrijedi ovjeren akt
 	DogadajPrag          = "prag"           // izmjerena voda na najnižem pragu obrane ili iznad
 	DogadajPrognozaPraga = "prognoza-praga" // izdanje je prognoziralo vodu na pragu obrane
+	DogadajPorast        = "porast"         // nagli porast vodostaja (DaniPorastaINiskeVode)
+	// DogadajNiskaVoda nije dan događaja: dan niske vode zadrži rjeđa
+	// izdanja, ne sva, pa ga CuvaniDani preskače
+	DogadajNiskaVoda = "niska-voda"
 )
 
 // PojasDogadaja je koliko dana prije i poslije dana događaja ostaje sa svim
@@ -190,9 +194,10 @@ func ZapisiDaneDogadaja(db *sql.DB, dani []DanDogadaja, dokle int64) (int, error
 }
 
 // CuvaniDani su svi dani koji pri prorjeđivanju ostaju sa svim izdanjima:
-// dani događaja i pojas oko svakoga (PojasDogadaja)
+// dani događaja i pojas oko svakoga (PojasDogadaja); dani niske vode nisu
+// među njima
 func CuvaniDani(db *sql.DB) (map[string]bool, error) {
-	rows, err := db.Query(`SELECT DISTINCT dan, vrsta FROM dani_dogadaja`)
+	rows, err := db.Query(`SELECT DISTINCT dan, vrsta FROM dani_dogadaja WHERE vrsta <> ?`, DogadajNiskaVoda)
 	if err != nil {
 		return nil, fmt.Errorf("dani događaja: %w", err)
 	}

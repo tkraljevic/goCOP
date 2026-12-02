@@ -3,7 +3,8 @@ package main
 // Prepoznavanje dana događaja (prognoza.DaniObrane i ostali): jednom dnevno
 // svako računalo iz svojih ovjerenih akata, arhive vodostaja i izdanja
 // prognoze zapiše dane koji pri prorjeđivanju izdanja ostaju sa svim
-// izdanjima. Brisanja ovdje nema (plan optimizacije diska, korak 3a).
+// izdanjima, i dane niske vode. Brisanja ovdje nema (plan optimizacije
+// diska, koraci 3a i 3b).
 
 import (
 	"context"
@@ -76,20 +77,43 @@ func (p *prepoznavanjeDogadaja) prepoznaj(ctx context.Context, sad time.Time) (i
 		return 0, err
 	}
 	pragovi := pragoviLetvi(letve)
-	sifre := make([]string, 0, len(pragovi))
-	for letva := range pragovi {
-		sifre = append(sifre, letva)
-	}
-	if err := p.nizovi(ctx, sifre, func(letva string, niz []models.HidroTocka) {
-		dani = append(dani, prognoza.DaniPraga(letva, niz, pragovi[letva], od)...)
-	}); err != nil {
+	izmjereni, err := p.daniIzArhive(ctx, letve, pragovi, od, sad)
+	if err != nil {
 		return 0, err
 	}
 	prognozirani, dokle, err := prognoza.DaniPrognozePraga(p.prognoze, pragovi)
 	if err != nil {
 		return 0, err
 	}
-	return prognoza.ZapisiDaneDogadaja(p.prognoze, odDana(append(dani, prognozirani...), od), dokle)
+	dani = append(append(dani, izmjereni...), prognozirani...)
+	return prognoza.ZapisiDaneDogadaja(p.prognoze, odDana(dani, od), dokle)
+}
+
+// daniIzArhive su dani iz izmjerenog vodostaja: voda na pragu (letve s
+// pragom) te nagli porast i niska voda (letve dionica)
+func (p *prepoznavanjeDogadaja) daniIzArhive(ctx context.Context, letve []models.Station, pragovi map[string]float64,
+	od, sad time.Time) ([]prognoza.DanDogadaja, error) {
+	dionice := map[string]bool{}
+	sifre := make([]string, 0, len(letve))
+	for _, l := range letve {
+		_, imaPrag := pragovi[l.Code]
+		if len(l.SectionCodes) > 0 {
+			dionice[l.Code] = true
+		}
+		if imaPrag || dionice[l.Code] {
+			sifre = append(sifre, l.Code)
+		}
+	}
+	var dani []prognoza.DanDogadaja
+	err := p.nizovi(ctx, sifre, func(letva string, niz []models.HidroTocka) {
+		if prag, ima := pragovi[letva]; ima {
+			dani = append(dani, prognoza.DaniPraga(letva, niz, prag, od)...)
+		}
+		if dionice[letva] {
+			dani = append(dani, prognoza.DaniPorastaINiskeVode(letva, niz, od, sad)...)
+		}
+	})
+	return dani, err
 }
 
 // pragoviLetvi su najniži pragovi obrane (cm) letvi koje ih imaju
