@@ -280,6 +280,12 @@ func TestBrojkeKadVezaPadne(t *testing.T) {
 	if w.kod != http.StatusInternalServerError {
 		t.Fatalf("%d", w.kod)
 	}
+	w = &pisacKojiPada{zaglavlja: http.Header{}}
+	h := &potrosnjaStranica{tmpl: predlozakStranice(t, "administracija_potrosnja.html"), imeRacunala: func() string { return "Laptop za probu" }, ulaz: ulazZaProbu}
+	h.prikazi(w, httptest.NewRequest(http.MethodGet, "/administracija/potrosnja", nil))
+	if w.kod != http.StatusInternalServerError {
+		t.Fatalf("stranica: %d", w.kod)
+	}
 }
 
 // Ime računala je ime čvora; bez razmjene ime koje daje sustav
