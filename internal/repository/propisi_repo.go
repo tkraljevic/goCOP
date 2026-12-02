@@ -64,10 +64,14 @@ func NewPropisiRepository(db *sql.DB, rec *ledger.Recorder) *PropisiRepository {
 type SazetakPropisa struct {
 	ID, Adresa, Naziv, Skupina, ELI string
 	NN                              models.IzdanjeNN
+	IzvanNN                         string // gdje je objavljen akt kojeg nema u NN
 	Opseg                           propisi.Opseg
 	Izmjena                         int
 	CreatedAt, UpdatedAt            time.Time
 }
+
+// Izdanje je „NN 84/2010” ili gdje je objavljen akt izvan NN
+func (s SazetakPropisa) Izdanje() string { return models.IzdanjePropisa(s.NN, s.IzvanNN) }
 
 // RedakKazala je jedan dio propisa ili izmjene iz kazala: oznaka, put i
 // spljošten tekst. IzmjenaID je prazan za osnovni tekst propisa.
@@ -329,6 +333,7 @@ func (r *PropisiRepository) Popis(ctx context.Context) ([]SazetakPropisa, error)
 		return nil, err
 	}
 	rows, err := r.db.QueryContext(ctx, `SELECT p.id, `+adresaPoveznice+`, p.naziv, p.skupina, p.eli, p.nn_godina, p.nn_broj, p.nn_akt,
+		coalesce(json_extract(p.sadrzaj, '$.izvan_nn'), ''),
 		(SELECT count(*) FROM propisi_izmjene i WHERE i.propis_id = p.id), p.created_at, p.updated_at
 		FROM propisi p ORDER BY p.naziv, p.id`)
 	if err != nil {
@@ -339,7 +344,7 @@ func (r *PropisiRepository) Popis(ctx context.Context) ([]SazetakPropisa, error)
 	for err == nil && rows.Next() {
 		var s SazetakPropisa
 		err = rows.Scan(&s.ID, &s.Adresa, &s.Naziv, &s.Skupina, &s.ELI, &s.NN.Godina, &s.NN.Broj, &s.NN.Akt,
-			&s.Izmjena, &s.CreatedAt, &s.UpdatedAt)
+			&s.IzvanNN, &s.Izmjena, &s.CreatedAt, &s.UpdatedAt)
 		s.Opseg = opsezi[s.ID]
 		out = append(out, s)
 	}

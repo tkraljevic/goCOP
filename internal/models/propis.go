@@ -85,6 +85,29 @@ func (i IzdanjeNN) Puno() string {
 	return fmt.Sprintf("NN %d/%d", i.Broj, i.Godina)
 }
 
+// UNN javlja je li akt u Narodnim novinama. Akt koji nije objavljen u NN
+// (pravilnik međudržavne komisije) ima prazno izdanje.
+func (i IzdanjeNN) UNN() bool { return i.Godina > 0 }
+
+// IDAktaIzvanNN je ključ zapisa propisa koji nije u Narodnim novinama: iz
+// adrese naziva i datuma objave, pa isti akt upisan na dva računala daje
+// isti zapis („akt-pravilnik-za-obranu-od-leda-2019-10-03”).
+func IDAktaIzvanNN(adresa, datum string) string {
+	if datum == "" {
+		return "akt-" + adresa
+	}
+	return "akt-" + adresa + "-" + datum
+}
+
+// IzdanjePropisa je izdanje za prikaz: „NN 84/2010” ili, za akt izvan
+// Narodnih novina, gdje je objavljen ili odobren
+func IzdanjePropisa(nn IzdanjeNN, izvanNN string) string {
+	if nn.UNN() {
+		return nn.Puno()
+	}
+	return izvanNN
+}
+
 // VezaELI je veza akta s drugim aktom kako je navode Narodne novine.
 type VezaELI struct {
 	Vrsta string `json:"vrsta"` // amended_by, changed_by, amends, changes, corrected_by, repeals, based_on
@@ -100,14 +123,16 @@ type Uklanjanje struct {
 }
 
 // Propis je izvorni tekst akta iz Narodnih novina, podijeljen na dijelove.
+// Akt koji nije u Narodnim novinama ima prazno NN i upisano IzvanNN.
 type Propis struct {
-	ID           string       `json:"id"`     // = NN.ID()
+	ID           string       `json:"id"`     // = NN.ID(), a izvan NN IDAktaIzvanNN
 	Adresa       string       `json:"adresa"` // "zakon-o-vodama"; postavi se pri prvom spremanju
 	Naziv        string       `json:"naziv"`
 	Vrsta        string       `json:"vrsta"` // iz NN: Zakon, Pravilnik, Ostalo…
 	Donositelj   string       `json:"donositelj"`
 	Skupina      string       `json:"skupina"` // "O obrani od poplava" | "Vodočuvari" | "Zaštita na radu" | "Ostali" | upisana
 	NN           IzdanjeNN    `json:"nn"`
+	IzvanNN      string       `json:"izvan_nn,omitempty"` // gdje je objavljen ili odobren kad nije u NN
 	ELI          string       `json:"eli,omitempty"`
 	DatumObjave  string       `json:"datum_objave"`             // "2010-07-07"
 	StupaNaSnagu string       `json:"stupa_na_snagu,omitempty"` // "2010-07-07"
@@ -121,6 +146,18 @@ type Propis struct {
 	Uklonjeno    *Uklanjanje  `json:"uklonjeno,omitempty"` // samo u zadnjem zapisu uklonjenog propisa
 	CreatedAt    time.Time    `json:"created_at"`
 	UpdatedAt    time.Time    `json:"updated_at"`
+}
+
+// Izdanje je „NN 84/2010” ili, izvan Narodnih novina, gdje je akt objavljen
+func (p Propis) Izdanje() string { return IzdanjePropisa(p.NN, p.IzvanNN) }
+
+// IzdanjeKratko je „NN 84/10” ili „izvorni tekst” za akt izvan Narodnih
+// novina (natpis stanja „izvorni tekst, NN 47/23”)
+func (p Propis) IzdanjeKratko() string {
+	if p.NN.UNN() {
+		return p.NN.Kratko()
+	}
+	return "izvorni tekst"
 }
 
 // DioPropisa je glava, odjeljak, dio Plana, članak, točka Plana, prilog,
