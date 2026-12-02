@@ -29,6 +29,8 @@ func TestUlogeIKartaPrijenosaUZnanjuStalne(t *testing.T) {
 			}
 		}
 	}
+	// jedino mjesto postave uloga; kad tip Uloge izađe iz peers (N05-PR33),
+	// mijenja se samo ovaj poziv, a očekivani nizovi ostaju isti
 	uloge := func(s *peers.Service) {
 		t.Helper()
 		s.ZadajMogucnosti(razmjena.OznakaRazmjena)
@@ -46,6 +48,8 @@ func TestUlogeIKartaPrijenosaUZnanjuStalne(t *testing.T) {
 	s, kp := cvorSKartom(t, "laptop-baranja", 45)
 	uloge(s)
 	z := kp.Znanje()
+	// složena karta javlja dijelova jednako svih (svi dijelovi su tu), pa su
+	// oba broja namjerno z.Svih: test pada i kad dijelova odstupi od svih
 	provjeri("složena karta", s, fmt.Sprintf(`{"mogucnosti":["razmjena/1"],"uloge":["izdaje","preuzima"],"karta":{"otisak":"%s","slozena":true,"dijelova":%d,"svih":%d}}`,
 		z.Otisak, z.Svih, z.Svih))
 	if z.Svih < 2 {

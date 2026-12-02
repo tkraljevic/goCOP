@@ -16,6 +16,21 @@ import (
 // otisakProbneKarte je izmišljen otisak karte od 64 heksadekadna znaka
 var otisakProbneKarte = strings.Repeat("ab", 32)
 
+// Uloge su u ovim testovima doslovni nizovi "izdaje" i "preuzima", jer to
+// ide žicom i u bazu, a ne imena iz razmjena ili tip Uloge, koji u N05
+// izlaze iz biblioteke (PR33). Kad PR33 uvede popis poznatih uloga, u ovim
+// testovima mijenja se samo postava: postaviProbneUloge i prijava poznatih
+// uloga uz rubniCvor i cistiPar. Provjere ostaju iste.
+
+// postaviProbneUloge postavi uloge čvora kao na stranici Postavke; jedino
+// mjesto u ovim testovima koje zna kako se uloge zadaju
+func postaviProbneUloge(t *testing.T, s *Service, izdaje, preuzima bool) {
+	t.Helper()
+	if err := s.PostaviUloge(ctxRub, Uloge{Izdaje: izdaje, Preuzima: preuzima}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // Zaključava bajtove granice i znanja u pozdravu WEB synca kako rastu:
 // bez uloga, s obje uloge (poredane: izdaje, preuzima), s dopunom karte bez
 // karte ({"otisak":""}) i s dopunom složene karte. Polje uloge ide iza
@@ -46,9 +61,7 @@ func TestUlogeIKartaUZnanjuStalne(t *testing.T) {
 	}
 
 	provjeri("bez uloga", `{"mogucnosti":["razmjena/1"]}`)
-	if err := s.PostaviUloge(ctxRub, Uloge{Preuzima: true, Izdaje: true}); err != nil {
-		t.Fatal(err)
-	}
+	postaviProbneUloge(t, s, true, true)
 	provjeri("obje uloge", `{"mogucnosti":["razmjena/1"],"uloge":["izdaje","preuzima"]}`)
 	s.DopuniZnanje(func(z *razmjena.Znanje) { z.Karta = &razmjena.ZnanjeKarte{} })
 	provjeri("dopuna bez karte", `{"mogucnosti":["razmjena/1"],"uloge":["izdaje","preuzima"],"karta":{"otisak":""}}`)
@@ -84,18 +97,16 @@ func TestUlogeCvoraURetcimaStalne(t *testing.T) {
 		t.Fatalf("prije PostaviUloge: %q", r)
 	}
 	for _, x := range []struct {
-		u     Uloge
-		treba []string
+		izdaje, preuzima bool
+		treba            []string
 	}{
-		{Uloge{Preuzima: true}, []string{"izdaje|0|text", "preuzima|1|text"}},
-		{Uloge{Izdaje: true}, []string{"izdaje|1|text", "preuzima|0|text"}},
-		{Uloge{}, []string{"izdaje|0|text", "preuzima|0|text"}},
+		{false, true, []string{"izdaje|0|text", "preuzima|1|text"}},
+		{true, false, []string{"izdaje|1|text", "preuzima|0|text"}},
+		{false, false, []string{"izdaje|0|text", "preuzima|0|text"}},
 	} {
-		if err := s.PostaviUloge(ctxRub, x.u); err != nil {
-			t.Fatal(err)
-		}
+		postaviProbneUloge(t, s, x.izdaje, x.preuzima)
 		if r := retci(); !slices.Equal(r, x.treba) {
-			t.Errorf("%+v: %q, treba %q", x.u, r, x.treba)
+			t.Errorf("izdaje=%v preuzima=%v: %q, treba %q", x.izdaje, x.preuzima, r, x.treba)
 		}
 	}
 }
@@ -112,13 +123,17 @@ func stupciUlogaIKarte(t *testing.T, s *Service, cvor string) string {
 
 // Zaključava sirove stupce peer_sync.uloge i peer_sync.karta: JSON kakav
 // je stigao, očišćen, a prazno je prazan tekst. Brisanje zapisa računala
-// (obrisiZapisCvora) briše uloge, a kartu ostavlja.
+// (obrisiZapisCvora) briše uloge, a kartu ostavlja. Što uloge znače i da
+// nestanu nakon brisanja već drži TestZapamceneUlogeDrugogCvora, a bajtove
+// stupca karta TestKartaUStupcuRazmjene. Ovaj test dodaje sirov stupac
+// uloge, ograđen broj dijelova, kriv otisak i to da karta ostaje nakon
+// obrisiZapisCvora.
 func TestUlogeIKartaDrugogCvoraUStupcima(t *testing.T) {
 	s := rubniCvor(t, "cop-osijek")
 	javi := func(z razmjena.Znanje) {
 		s.zapamtiZnanje(ctxRub, "laptop-baranja", syncOutcome{program: "0.0.75-alfa", znanje: z})
 	}
-	javi(razmjena.Znanje{Uloge: []string{razmjena.UlogaPreuzima, "nepoznata", razmjena.UlogaIzdaje},
+	javi(razmjena.Znanje{Uloge: []string{"preuzima", "nepoznata", "izdaje"},
 		Karta: &razmjena.ZnanjeKarte{Otisak: otisakProbneKarte, Slozena: true, Dijelova: 7, Svih: 5}})
 	if g, treba := stupciUlogaIKarte(t, s, "laptop-baranja"),
 		`["izdaje","preuzima"] | {"otisak":"`+otisakProbneKarte+`","slozena":true,"dijelova":5,"svih":5}`; g != treba {
@@ -128,11 +143,11 @@ func TestUlogeIKartaDrugogCvoraUStupcima(t *testing.T) {
 	if g, treba := stupciUlogaIKarte(t, s, "laptop-baranja"), ` | {"otisak":""}`; g != treba {
 		t.Errorf("bez uloga, bez karte: %q, treba %q", g, treba)
 	}
-	javi(razmjena.Znanje{Uloge: []string{razmjena.UlogaIzdaje}, Karta: &razmjena.ZnanjeKarte{Otisak: "kriv"}})
+	javi(razmjena.Znanje{Uloge: []string{"izdaje"}, Karta: &razmjena.ZnanjeKarte{Otisak: "kriv"}})
 	if g, treba := stupciUlogaIKarte(t, s, "laptop-baranja"), `["izdaje"] | `; g != treba {
 		t.Errorf("kriv otisak: %q, treba %q", g, treba)
 	}
-	javi(razmjena.Znanje{Uloge: []string{razmjena.UlogaIzdaje}, Karta: &razmjena.ZnanjeKarte{Otisak: otisakProbneKarte}})
+	javi(razmjena.Znanje{Uloge: []string{"izdaje"}, Karta: &razmjena.ZnanjeKarte{Otisak: otisakProbneKarte}})
 
 	tx, err := s.db.BeginTx(ctxRub, nil)
 	if err != nil {
@@ -150,10 +165,11 @@ func TestUlogeIKartaDrugogCvoraUStupcima(t *testing.T) {
 }
 
 // Zaključava da kriv tip polja uloge ili karta u tuđoj granici sruši
-// razgovor odmah, za obje uloge (čvor nakon nje ne pošalje ništa i ništa
-// ne upiše), a ostatak granice ipak ide u bilješku: granica koju razgovor
-// vrati i ono što se zapamti o drugom čvoru. Kod "karta":"x" zapamti se
-// karta s praznim otiskom. Tekst greške nije zaključan.
+// razgovor odmah, za obje uloge (čvor nakon nje ne pošalje ništa i ne
+// upiše ništa u knjigu), a ostatak granice ipak ide u bilješku: granica
+// koju razgovor vrati i ono što se zapamti o drugom čvoru (peer_sync). Kod
+// "karta":"x" zapamti se karta s praznim otiskom. Tekst greške nije
+// zaključan.
 func TestKrivTipUlogaIliKarteRusiGranicu(t *testing.T) {
 	for _, x := range []struct {
 		ime, payload, granica, stupci string
