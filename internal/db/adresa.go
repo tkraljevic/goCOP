@@ -1,10 +1,9 @@
 package db
 
-import "strings"
+import "gocop/internal/adresabaze"
 
-// sifrirajPut šifrira znakove koji u „file:” adresi imaju značenje: „?”
-// počinje postavke, „#” završava put, a „%” uvodi šifrirani znak
-var sifrirajPut = strings.NewReplacer("%", "%25", "?", "%3F", "#", "%23")
+// Adresa, ZaPisanje i SamoZaCitanje slaže paket adresabaze; ovdje su
+// omotnice istih imena, da pozivi u ostatku programa ostanu kakvi jesu.
 
 // Adresa je adresa baze s postavkama, npr.
 // Adresa(put, "_pragma=busy_timeout(5000)"). Put se šifrira kao „file:”
@@ -13,18 +12,7 @@ var sifrirajPut = strings.NewReplacer("%", "%25", "?", "%3F", "#", "%23")
 // Baza u memoriji (":memory:") i adresa koja već počinje s „file:” ostaju
 // kakve jesu, a postavke se samo dopišu.
 func Adresa(put string, postavke ...string) string {
-	adresa := put
-	if put != ":memory:" && !strings.HasPrefix(put, "file:") {
-		adresa = "file:" + sifrirajPut.Replace(put)
-	}
-	if len(postavke) == 0 {
-		return adresa
-	}
-	znak := "?"
-	if strings.Contains(adresa, "?") {
-		znak = "&"
-	}
-	return adresa + znak + strings.Join(postavke, "&")
+	return adresabaze.Adresa(put, postavke...)
 }
 
 // ZaPisanje je adresa baze u koju program piše: Adresa s trajnim upisom
@@ -32,5 +20,5 @@ func Adresa(put string, postavke ...string) string {
 // i s čekanjem do pet sekundi kad bazu drži drugi pisac. Bez čekanja bi
 // transakcija koja traži pravo pisanja na početku odmah pala.
 func ZaPisanje(put string, postavke ...string) string {
-	return Adresa(put, append(postavke, "_pragma=busy_timeout(5000)", TrajniUpis, UpisOdPocetka)...)
+	return adresabaze.ZaPisanje(put, postavke...)
 }

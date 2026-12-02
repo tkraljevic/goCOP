@@ -26,7 +26,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	gocopdb "gocop/internal/db"
+	"gocop/internal/adresabaze"
 	_ "modernc.org/sqlite"
 )
 
@@ -75,7 +75,7 @@ func Otvori(put string) (*Spremiste, error) {
 		}
 		// Popis sadržaja mora na disk prije zapisa u glavnoj bazi koji ga
 		// navodi, inače nakon nestanka struje može ostati akt bez skena.
-		dsn = gocopdb.ZaPisanje(put, "_pragma=journal_mode(WAL)")
+		dsn = adresabaze.ZaPisanje(put, "_pragma=journal_mode(WAL)")
 	}
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
