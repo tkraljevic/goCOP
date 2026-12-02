@@ -18,7 +18,6 @@ import (
 	"strings"
 
 	"gocop/internal/ledger"
-	"gocop/internal/raspakiraj"
 )
 
 // Granice dijelova paketa. Zapisi cijelog zajedničkog kanala danas su oko
@@ -45,7 +44,7 @@ const prefiksSadrzajaCopa = "sadrzaj/"
 // pročitan manifest.
 type copPaket struct {
 	dijelovi map[string]*zip.File
-	g        *raspakiraj.Granica
+	g        *granicaCopa
 	m        CopManifest
 }
 
@@ -53,7 +52,7 @@ type copPaket struct {
 // nepoznatim dijelom ne čita se dalje. Vraća paket i kad javi grešku, da se
 // vidi što je o manifestu poznato.
 func otvoriCop(r io.ReaderAt, size int64) (*copPaket, error) {
-	p := &copPaket{g: raspakiraj.Nova(najviseStavkiCopa, najveciCop)}
+	p := &copPaket{g: novaGranicaCopa(najveciCop)}
 	z, err := otvoriZipCopa(r, size)
 	if err != nil {
 		return p, err
@@ -80,7 +79,7 @@ func otvoriCop(r io.ReaderAt, size int64) (*copPaket, error) {
 // stavki: zip.NewReader drži zapis za svaku stavku, pa se broj provjerava
 // prije njega.
 func otvoriZipCopa(r io.ReaderAt, size int64) (*zip.Reader, error) {
-	if err := raspakiraj.ProvjeriBrojStavki(r, size, najviseStavkiCopa); err != nil {
+	if err := provjeriBrojStavkiCopa(r, size, najviseStavkiCopa); err != nil {
 		return nil, err
 	}
 	z, err := zip.NewReader(r, size)
@@ -147,7 +146,7 @@ func (p *copPaket) citaj(ime string, najvise int64) ([]byte, error) {
 // otvori otvara dio uz granicu dijela i granicu g. archive/zip ne pročita
 // više od veličine iz zaglavlja dijela (javi ErrFormat), pa je zaglavlje
 // dovoljno za granicu dijela; g broji stvarno pročitano.
-func (p *copPaket) otvori(ime string, g *raspakiraj.Granica, najvise int64) (io.ReadCloser, error) {
+func (p *copPaket) otvori(ime string, g *granicaCopa, najvise int64) (io.ReadCloser, error) {
 	f, ima := p.dijelovi[ime]
 	if !ima {
 		return nil, fmt.Errorf("u paketu nema %s", ime)
@@ -155,7 +154,7 @@ func (p *copPaket) otvori(ime string, g *raspakiraj.Granica, najvise int64) (io.
 	if f.UncompressedSize64 > uint64(najvise) {
 		return nil, fmt.Errorf("dio %s paketa je prevelik: smije imati najviše %d MB", ime, najvise>>20)
 	}
-	rc, err := g.Otvori(f)
+	rc, err := g.otvoriDio(f)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", ime, err)
 	}
@@ -380,7 +379,7 @@ func (p *copPaket) provjeriSadrzaj(otisak string) error {
 // procitajSadrzaj čita jedan uključeni sadržaj za upis. Otisak je već
 // provjeren (provjeriSadrzaje), pa ne troši ukupnu granicu još jednom.
 func (p *copPaket) procitajSadrzaj(otisak string) ([]byte, error) {
-	rc, err := p.otvori(prefiksSadrzajaCopa+otisak, raspakiraj.Nova(1, najveciSadrzajCopa), najveciSadrzajCopa)
+	rc, err := p.otvori(prefiksSadrzajaCopa+otisak, novaGranicaCopa(najveciSadrzajCopa), najveciSadrzajCopa)
 	if err != nil {
 		return nil, err
 	}
