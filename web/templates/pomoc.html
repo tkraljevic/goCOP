@@ -972,9 +972,9 @@
     <p>Vodostaj se upisuje ovim redom: otvorite letvu, pritisnite <em>Upiši očitanje</em>,
       upišite vodostaj u centimetrima i pritisnite <em>Spremi očitanje</em>. Vrijeme je zadano
       sad; promijenite ga samo kad upisujete naknadno. Brojčana tipkovnica na mobitelu nema
-      minus, pa predznak mijenja gumb <strong>±</strong> uz polje. Temperatura vode i izmjereni
-      protok upisuju se na karticama <em>Temperatura</em> i <em>Protok</em> istog obrasca, a sve
-      se sprema jednim gumbom.</p>
+      minus, pa predznak mijenja gumb <strong>±</strong> uz polje. Temperatura vode, protok, led i
+      kiša upisuju se u istom obrascu (<a href="#ocitanja-uz-vodostaj">Temperatura, protok, led i
+      kiša</a>).</p>
     {{template "pomocSlika" (list "ocitanja-upis" "Upis vodostaja na mobitelu za letvu Donji Miholjac: ispod naslova je zadnje očitanje, otvorena je kartica Vodostaj, a u veliko polje upisano je 145 cm, uz gumb ± za minus." "359")}}
     <p><strong>Bez signala</strong> se očitanje ne može spremiti: program radi samo dok mobitel ima
       vezu. Zapišite vodostaj i vrijeme očitanja, a upišite ih kad se spojite. U obrascu tada
@@ -1003,11 +1003,6 @@
       <li><strong>Očitao</strong> — tko je letvu očitao. Prazno znači vi. Ime upišite kad upisujete
         tuđe očitanje, npr. vodočuvara koji vam ga je javio telefonom.</li>
     </ul>
-    <p><strong>Led.</strong> Uz očitanje letve u polju <em>Led</em> izaberite što vidite na rijeci:
-      nema leda, frazil i sante, obalni led, ledohod ili ledostaj. Uz ledohod upišite i koliki dio
-      površine prekriva ploveći led. Kad je letva pod ledom ili joj se ne može prići, upišite samo
-      led, bez vodostaja. Polje je samo uz letvu, ne uz ustavu ili crpnu stanicu. Zadnji upisani led
-      vidi se na <a href="#prognoze-led">Prognoze › Led</a>.</p>
     <p>Kad letva nije u vašem sektoru, umjesto polja Očitao stoji <strong>Tko je očitao i kako ste
       dobili vrijednost</strong>, i bez njega se očitanje ne sprema, npr. „vodočuvar Ivan, telefonom”.
       Tako se upisuje pojedino očitanje, npr. kad telemetrija ne radi pa vrijednost dobijete
@@ -1025,11 +1020,23 @@
       olovku uz očitanje, upišite točnu vrijednost i spremite. Olovka stoji samo uz očitanja koja
       smijete ispraviti.</p>
     {{template "pomocSlika" (list "ocitanja-ispravak" "Svježa očitanja letve Donji Miholjac na mobitelu vodočuvara: tri jutarnja očitanja, svako s vodostajem, kotom i imenom vodočuvara, a desno olovka za ispravak." "359")}}
-    <p>Na letvi uz koju stoji kišomjer (Borovik) obrazac ima i polje <strong>Oborina (mm)</strong>.
-      Kiša očitana ujutro upisuje se pod prethodni dan. Prazno polje znači da nije očitana, a 0 da
-      nije padala. Kiša se odmah vidi uz vodostaj, a na kišomjeru se pojavi u roku od sat vremena.</p>
     <p>Ako letva ima adresu podržane javne stranice, program jednom na sat sam preuzme objavljeno
       očitanje. Uz takvo očitanje piše <em>uvoz</em>, pa se ne miješa s ručnim upisom vodočuvara.</p>
+
+    <h3 id="ocitanja-uz-vodostaj">Temperatura, protok, led i kiša</h3>
+    <p>Uz vodostaj se u istom obrascu upisuje i ono što ste izmjerili ili vidjeli na letvi. Sve se
+      sprema jednim gumbom, <em>Spremi očitanje</em>.</p>
+    <p><strong>Temperatura vode</strong> upisuje se na kartici <em>Temperatura</em>, u °C, a
+      <strong>izmjereni protok</strong> na kartici <em>Protok</em>, u m³/s. Obje kartice su na vrhu
+      obrasca, pokraj kartice <em>Vodostaj</em>. Upišite ih samo kad ste ih stvarno izmjerili.</p>
+    <p><strong>Led.</strong> Uz očitanje letve u polju <em>Led</em> izaberite što vidite na rijeci:
+      nema leda, frazil i sante, obalni led, ledohod ili ledostaj. Uz ledohod upišite i koliki dio
+      površine prekriva ploveći led. Kad je letva pod ledom ili joj se ne može prići, upišite samo
+      led, bez vodostaja. Polje je samo uz letvu, ne uz ustavu ili crpnu stanicu. Zadnji upisani led
+      vidi se na <a href="#prognoze-led">Prognoze › Led</a>.</p>
+    <p><strong>Kiša.</strong> Na letvi uz koju stoji kišomjer (Borovik) obrazac ima i polje <strong>Oborina (mm)</strong>.
+      Kiša očitana ujutro upisuje se pod prethodni dan. Prazno polje znači da nije očitana, a 0 da
+      nije padala. Kiša se odmah vidi uz vodostaj, a na kišomjeru se pojavi u roku od sat vremena.</p>
 
     <h3 id="ocitanja-objekti">Ustave i crpne stanice</h3>
     <p>Ustava i crpna stanica imaju svoje očitanje, s više polja nego letva. Na stranici objekta
@@ -2888,7 +2895,7 @@
       nacionalnih službi Austrije, Mađarske, Slovenije i Slovačke preuzeti su s DanubeHIS-a (dnevni
       zbroj od 2024.) i zasad se ne osvježavaju sami.</p>
     <p>Ručni kišomjer uz letvu nema izvor na mreži. U njegovom obrascu bira se <em>Uz letvu</em>, a
-      kiša se upisuje uz očitanje te letve (<a href="#ocitanja-popis">Upis i popis očitanja</a>).
+      kiša se upisuje uz očitanje te letve (<a href="#ocitanja-uz-vodostaj">Temperatura, protok, led i kiša</a>).
       Jedna letva ima najviše jedan kišomjer. Dnevni model letve na rječici može uz kišu međusliva
       izabrati i kišu jednog stvarnog kišomjera (<a href="#prognoze-model">Model za novu letvu</a>).</p>
     <p>Na stranici slivova svaki međusliv ima oba popisa, izvedene točke i prave kišomjere, a svaka

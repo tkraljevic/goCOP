@@ -1,6 +1,8 @@
 package pomocnik
 
 import (
+	"context"
+	"slices"
 	"strings"
 	"testing"
 
@@ -57,4 +59,32 @@ func ostaoHTML(s string) bool {
 		}
 	}
 	return false
+}
+
+// Prirodni upiti vodočuvara nalaze kratki odlomak o tome gdje se upisuje,
+// među prvih pet (zadano za search_knowledge). Dugi odlomak s mnogo tema
+// pretraga gura dolje, pa je temperatura izdvojena (pitanje iz treninga
+// pomoćnika, 1. 12. 2026.).
+func TestPretragaNalaziUpisUzVodostaj(t *testing.T) {
+	b, err := webassets.Files.ReadFile("templates/pomoc.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	z := otvorenoZnanje(t)
+	if err := z.Ucitaj(context.Background(), nil, OdlomciPomoci(string(b)), "test"); err != nil {
+		t.Fatal(err)
+	}
+	for upit, sidro := range map[string]string{
+		"unos temperature vode":     "/pomoc#ocitanja-uz-vodostaj",
+		"gdje upisujem temperaturu": "/pomoc#ocitanja-uz-vodostaj",
+		"upis izmjerenog protoka":   "/pomoc#ocitanja-uz-vodostaj",
+	} {
+		var nadjene []string
+		for _, p := range trazi(t, z, upit, zadanoPogodaka) {
+			nadjene = append(nadjene, p.Poveznica)
+		}
+		if !slices.Contains(nadjene, sidro) {
+			t.Errorf("%q: nema %s među %v", upit, sidro, nadjene)
+		}
+	}
 }
