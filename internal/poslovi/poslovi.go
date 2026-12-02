@@ -12,11 +12,14 @@
 package poslovi
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"gocop/internal/potrosnja"
 )
 
 // Koliko se gotov posao još drži da ga stranica stigne pročitati i pokazati
@@ -211,13 +214,15 @@ func (r *Registar) Pokreni(naziv, korisnik, odrediste string, f func(*Posao) err
 	r.m[p.ID] = p
 	r.mu.Unlock()
 
+	// Posao se u snimci potrošnje vidi pod svojim nazivom, a ne kao web
+	// zahtjev iz kojeg je pokrenut (gorutina bi inače naslijedila oznaku).
 	r.rade.Go(func() {
 		defer func() {
 			if x := recover(); x != nil {
 				p.zavrsi(fmt.Errorf("posao je pukao: %v", x))
 			}
 		}()
-		p.zavrsi(f(p))
+		potrosnja.Radi(context.Background(), naziv, func(context.Context) { p.zavrsi(f(p)) })
 	})
 	return p
 }

@@ -1,12 +1,17 @@
 package poslovi
 
 import (
+	"bytes"
+	"context"
 	"fmt"
+	"runtime/pprof"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"gocop/internal/potrosnja"
 )
 
 func cekajKraj(t *testing.T, p *Posao) Pogled {
@@ -157,4 +162,39 @@ func TestPricekajCekaPosao(t *testing.T) {
 			t.Fatal("Pricekaj se nije vratio kad je posao završio")
 		}
 	})
+}
+
+// Posao pokrenut iz web zahtjeva se u snimci potrošnje vidi pod svojim
+// nazivom, ne kao web zahtjev, i trajanje mu se bilježi.
+func TestPosaoImaSvojuOznakuPotrosnje(t *testing.T) {
+	r := NoviRegistar()
+	stani := make(chan struct{})
+	var p *Posao
+	potrosnja.Web(context.Background(), "POST /proba/{id}", true, func(context.Context) {
+		p = r.Pokreni("Proba oznake posla", "covjek", "", func(*Posao) error {
+			<-stani
+			return nil
+		})
+	})
+	oznaka := `labels: {"posao":"Proba oznake posla"}`
+	var snimka bytes.Buffer
+	for range 200 {
+		snimka.Reset()
+		if err := pprof.Lookup("goroutine").WriteTo(&snimka, 1); err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(snimka.String(), oznaka) {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if !strings.Contains(snimka.String(), oznaka) {
+		t.Fatalf("u snimci zadataka nema %s:\n%s", oznaka, snimka.String())
+	}
+	close(stani)
+	cekajKraj(t, p)
+	r.Pricekaj()
+	if s, ok := potrosnja.Posao("Proba oznake posla"); !ok || s.Pokretanja != 1 || s.RadiSada != 0 {
+		t.Fatalf("trajanje posla nije zabilježeno: %+v", s)
+	}
 }

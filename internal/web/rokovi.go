@@ -16,12 +16,14 @@ package web
 // izravan pristup u lokalnoj mreži.
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"net/http"
 	"time"
 
 	"gocop/internal/models"
+	"gocop/internal/potrosnja"
 	"gocop/internal/razmjena"
 )
 
@@ -187,58 +189,76 @@ var pravilaRuta = map[string]pravilo{
 	"GET /sektorsko-izvjesce/{id}/izvjesce.xlsx":  {dugo: true},
 }
 
-// praviloZa traži pravilo rute koju bi mux odabrao za zahtjev
-func (s *Server) praviloZa(r *http.Request) pravilo {
+// praviloZa traži pravilo i uzorak rute koju bi mux odabrao za zahtjev
+func (s *Server) praviloZa(r *http.Request) (pravilo, string) {
 	if s.mux == nil {
-		return pravilo{}
+		return pravilo{}, ""
 	}
 	_, uzorak := s.mux.Handler(r)
-	return pravilaRuta[uzorak]
+	return pravilaRuta[uzorak], uzorak
 }
 
-// rokovi postavlja rokove čitanja i pisanja i najveću veličinu tijela po ruti
+// oznakaRute je oznaka web zahtjeva u snimci potrošnje: uzorak rute kako
+// je registriran, nikad stvarna adresa
+func oznakaRute(uzorak string) string {
+	if uzorak == "" {
+		return "bez rute"
+	}
+	return uzorak
+}
+
+// rokovi postavlja rokove čitanja i pisanja i najveću veličinu tijela po
+// ruti. Usput zahtjev označava uzorkom rute za snimku potrošnje resursa;
+// tok događaja i tunel traju satima, pa im se trajanje ne bilježi.
 func (s *Server) rokovi(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		p := s.praviloZa(r)
-		if p.netaknuto {
-			// tunel preuzima vezu i sam postavlja rokove po poruci; rok
-			// pisanja ostao od prethodnog zahtjeva na istoj vezi se briše
-			rc := http.NewResponseController(w)
-			_ = rc.SetReadDeadline(time.Time{})
-			_ = rc.SetWriteDeadline(time.Time{})
-			next.ServeHTTP(w, r)
-			return
-		}
-
-		najvise := p.tijelo
-		if najvise <= 0 {
-			najvise = najveceTijelo
-		}
-		if r.ContentLength > najvise {
-			odbijPreveliko(w, najvise)
-			return
-		}
-		if r.Body != nil && r.Body != http.NoBody {
-			r.Body = http.MaxBytesReader(w, r.Body, najvise)
-		}
-
-		// greška znači da omotač odgovora ne zna za rokove; tada vrijedi
-		// samo ReadHeaderTimeout i IdleTimeout poslužitelja
-		rc := http.NewResponseController(w)
-		sad := time.Now()
-		switch {
-		case p.tok:
-			_ = rc.SetReadDeadline(time.Time{})
-			_ = rc.SetWriteDeadline(time.Time{})
-		case p.dugo:
-			_ = rc.SetReadDeadline(sad.Add(rokDugogPosla))
-			_ = rc.SetWriteDeadline(sad.Add(rokDugogPosla))
-		default:
-			_ = rc.SetReadDeadline(sad.Add(rokCitanja))
-			_ = rc.SetWriteDeadline(sad.Add(rokPisanja))
-		}
-		next.ServeHTTP(w, r)
+		p, uzorak := s.praviloZa(r)
+		potrosnja.Web(r.Context(), oznakaRute(uzorak), !p.tok && !p.netaknuto, func(ctx context.Context) {
+			s.rokoviZahtjeva(w, r.WithContext(ctx), p, next)
+		})
 	})
+}
+
+// rokoviZahtjeva postavlja rokove i ogradu tijela za jedan zahtjev
+func (s *Server) rokoviZahtjeva(w http.ResponseWriter, r *http.Request, p pravilo, next http.Handler) {
+	if p.netaknuto {
+		// tunel preuzima vezu i sam postavlja rokove po poruci; rok
+		// pisanja ostao od prethodnog zahtjeva na istoj vezi se briše
+		rc := http.NewResponseController(w)
+		_ = rc.SetReadDeadline(time.Time{})
+		_ = rc.SetWriteDeadline(time.Time{})
+		next.ServeHTTP(w, r)
+		return
+	}
+
+	najvise := p.tijelo
+	if najvise <= 0 {
+		najvise = najveceTijelo
+	}
+	if r.ContentLength > najvise {
+		odbijPreveliko(w, najvise)
+		return
+	}
+	if r.Body != nil && r.Body != http.NoBody {
+		r.Body = http.MaxBytesReader(w, r.Body, najvise)
+	}
+
+	// greška znači da omotač odgovora ne zna za rokove; tada vrijedi
+	// samo ReadHeaderTimeout i IdleTimeout poslužitelja
+	rc := http.NewResponseController(w)
+	sad := time.Now()
+	switch {
+	case p.tok:
+		_ = rc.SetReadDeadline(time.Time{})
+		_ = rc.SetWriteDeadline(time.Time{})
+	case p.dugo:
+		_ = rc.SetReadDeadline(sad.Add(rokDugogPosla))
+		_ = rc.SetWriteDeadline(sad.Add(rokDugogPosla))
+	default:
+		_ = rc.SetReadDeadline(sad.Add(rokCitanja))
+		_ = rc.SetWriteDeadline(sad.Add(rokPisanja))
+	}
+	next.ServeHTTP(w, r)
 }
 
 // odbijPreveliko odgovara 413 kad tijelo prelazi granicu rute
