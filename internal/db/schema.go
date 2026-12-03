@@ -379,6 +379,17 @@ func InitSchema(database *sql.DB) error {
 			oznacio_id TEXT NOT NULL DEFAULT '',
 			oznaceno DATETIME NOT NULL
 		);`,
+		// Razdoblja u kojima su javna očitanja jedne letve i jednog
+		// podrijetla obrisana iz ove baze jer ih drži arhiva vodostaja
+		// (ReadingRepository.dopuniIzArhive). Lokalno: ne putuje, svako
+		// računalo briše prema svojoj arhivi. Kraj (do_) ne ulazi.
+		`CREATE TABLE IF NOT EXISTS zaboravljena_javna (
+			station_id TEXT NOT NULL,
+			origin TEXT NOT NULL,
+			od DATETIME NOT NULL,
+			do_ DATETIME NOT NULL,
+			PRIMARY KEY (station_id, origin, od)
+		) WITHOUT ROWID;`,
 		// Prijave grešaka i prijedlozi s ikone kukca; stanje je nova verzija
 		// istog zapisa. Korisnik nije strani ključ: prijava ostaje i kad račun
 		// ode, a na drugo računalo smije stići prije računa.

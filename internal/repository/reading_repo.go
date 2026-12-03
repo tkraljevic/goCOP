@@ -28,8 +28,9 @@ const readingMjesta = `?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 
 // ReadingRepository čuva očitanja vodostaja. Svaki upis ostavlja verziju u
 // knjizi — i uvoz, jer uvoz radi jedan čvor, a očitanja trebaju svi.
 type ReadingRepository struct {
-	db  *sql.DB
-	rec *ledger.Recorder
+	db    *sql.DB
+	rec   *ledger.Recorder
+	javna *javnaIzArhive // dopuna obrisanih javnih očitanja iz arhive
 }
 
 func NewReadingRepository(db *sql.DB, rec *ledger.Recorder) *ReadingRepository {
@@ -143,7 +144,15 @@ func (r *ReadingRepository) List(ctx context.Context, f ReadingFilter) ([]models
 	if f.Limit > 0 {
 		q += fmt.Sprintf(" LIMIT %d", f.Limit)
 	}
-	return r.procitajZaPrikaz(ctx, q, args...)
+	out, err := r.procitajZaPrikaz(ctx, q, args...)
+	if err != nil || f.StationID == "" || f.StructureID != "" {
+		return out, err
+	}
+	out, err = r.dopuniIzArhive(ctx, []string{f.StationID}, f.From, f.To, out)
+	if f.Limit > 0 && len(out) > f.Limit {
+		out = out[:f.Limit]
+	}
+	return out, err
 }
 
 // procitajZaPrikaz čita očitanja upitom q i očitanjima objekta dodaje
@@ -632,7 +641,11 @@ func (r *ReadingRepository) ListForGauges(ctx context.Context, stationIDs, struc
 		q += " AND measured_at <= ?"
 		args = append(args, to.UTC())
 	}
-	return r.procitajZaPrikaz(ctx, q, args...)
+	out, err := r.procitajZaPrikaz(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	return r.dopuniIzArhive(ctx, stationIDs, from, to, out)
 }
 
 // PrvoOcitanje vraća vrijeme najstarijeg očitanja vodostaja letve u evidenciji.

@@ -40,6 +40,7 @@ import (
 	"gocop/internal/repository"
 	"gocop/internal/sadrzaj"
 	"gocop/internal/service"
+	"gocop/internal/svjeza"
 	"gocop/internal/web"
 )
 
@@ -917,6 +918,8 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 		server.SetArhivaPut(arhivaPut)
 		log.Printf("Arhiva vodostaja: %s", arhivaPut)
 	}
+	// javna očitanja obrisana iz baze jer ih drži arhiva čitaju se iz arhive
+	readingRepo.PostaviJavnaIzArhive(server.Arhiva, svjeza.IzvoriUzivo)
 
 	// Sinkronizacija: prima razmjene, odgovara na probe s lokalne mreže,
 	// povremeno sam nazove poznate čvorove
