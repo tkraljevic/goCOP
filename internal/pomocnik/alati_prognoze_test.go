@@ -270,6 +270,9 @@ func TestGetRain(t *testing.T) {
 		p2.Thresholds24 != nil || p2.After48hMm != nil || p2.HasData {
 		t.Errorf("kartica: %+v", c)
 	}
+	if p1.LevelLabel != "jaka kiša" || p1.LevelColor != "narančasto" || p2.LevelColor != "bez upozorenja" {
+		t.Errorf("razina riječima: %q %q, %q", p1.LevelLabel, p1.LevelColor, p2.LevelColor)
+	}
 	if len(p1.Rise) != 3 || *p1.Rise[0].RiseCm != 42 || p1.Rise[0].DayEndsAt == nil || p1.Rise[1].DayEndsAt != nil ||
 		p1.Rise[2].HasDaily || p1.Rise[2].RiseCm != nil {
 		t.Errorf("porast: %+v", p1.Rise)
@@ -286,6 +289,28 @@ func TestGetRain(t *testing.T) {
 	}
 	lp.gKise = ErrBezIzdanja
 	greskaAlata(t, s, k, "get_rain", `{}`, nil)
+}
+
+// level_color za sve četiri razine kiše; razina izvan 0–3 ostaje prazna
+func TestBojaRazine(t *testing.T) {
+	for r, boja := range map[int]string{0: "bez upozorenja", 1: "žuto", 2: "narančasto", 3: "crveno", 4: "", -1: ""} {
+		if got := bojaRazine(r); got != boja {
+			t.Errorf("razina %d: %q, treba %q", r, got, boja)
+		}
+	}
+}
+
+// same_season_note: 80 % riječima, i krajevi bez „0 %” i „100 %”
+func TestBiljeskaDoba(t *testing.T) {
+	for posto, tekst := range map[float64]string{
+		80:  "više snijega nego u 80 % dana istog doba ranijih godina",
+		100: "više snijega nego u svim danima istog doba ranijih godina",
+		0:   "nijedan dan istog doba ranijih godina nije imao manje snijega",
+	} {
+		if got := biljeskaDoba(posto); got != tekst {
+			t.Errorf("%v %%: %q", posto, got)
+		}
+	}
 }
 
 // get_snow: slivovi po rijeci kao na kartici, s pragovima zima, udjelom
@@ -314,6 +339,10 @@ func TestGetSnow(t *testing.T) {
 		a.Thresholds.Winters3 != 100 || *a.SeasonPct != 93 || a.SeasonSample != 400 || *a.SnowWaterMm != 120 ||
 		a.Date != "2026-03-09" || !a.HoldsCard || a.Trend != "raste" {
 		t.Errorf("Drava: %+v, A %+v", drava, a)
+	}
+	if a.SeasonNote != "više snijega nego u 93 % dana istog doba ranijih godina" || kk.SeasonNote != "" ||
+		!strings.Contains(out.Explained, "jednom u 3, 5 i 10 zima") {
+		t.Errorf("bilješka doba %q, %q; kako čitati %q", a.SeasonNote, kk.SeasonNote, out.Explained)
 	}
 	if b.HasData || b.SnowWaterMm != nil || b.Thresholds != nil || b.Date != "" || b.Area == "" {
 		t.Errorf("sliv bez podataka: %+v", b)

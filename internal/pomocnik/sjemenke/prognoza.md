@@ -113,8 +113,16 @@ greška našeg izdanja. Tuđa prognoza ima svoj raspon (±).
   izdanja) i je li dnevni model računao bez kiše. `card` je kartica Jače
   oborine sada: palo u 24 i 72 sata, očekuje se u 48, razina prema
   pragovima i koliko je rijetko, i na kojim će letvama porasti voda.
+- `level` je razina kiše: 0 bez upozorenja, 1 žuto, 2 narančasto,
+  3 crveno. Riječima je u `level_color`; prepiši je, ne prevodi broj sam.
+- `by_day` je kiša svakog dana posebno, ne zbroj za 48 sati. Zbroj za
+  48 sati je `next_48h_mm`, a za dane izdanja `fell_last_7_days_mm` i
+  `forecast_next_6_days_mm`.
 - `get_snow` daje snijeg na tlu u alpskim slivovima (mm vode), razinu
-  prema zimama i udio istog doba ranijih godina koji je manji. Kad je
+  prema zimama i udio istog doba ranijih godina koji je manji.
+  `same_season_below_pct` 80 znači više snijega nego u 80 % dana istog
+  doba ranijih godina, a ne 80 % snijega. Rečenicu za to daje
+  `same_season_note`, a `how_to_read` kaže kako čitati ostale brojke. Kad je
   `alarm` upaljen („Kiša i topljenje na puno snijega!”), to stavi na
   početak odgovora s razlogom (koliko vode stiže idućih 5 dana i koliko
   je od toga otopljeni snijeg).
