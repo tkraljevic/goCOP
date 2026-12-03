@@ -35,6 +35,12 @@ var (
 	ErrSlikaPrevelika      = errors.New("slika zaslona je prevelika")
 	ErrSlikaNeispravna     = errors.New("datoteka nije slika PNG, JPEG ili WebP")
 	ErrPreviseSlika        = errors.New("previše slika u satu")
+
+	ErrNijePitanje            = errors.New("u Najčešća pitanja ide samo pitanje")
+	ErrPitanjeBezOdgovora     = errors.New("pitanje još nema odgovor")
+	ErrPitanjeZaObjavuPrazno  = errors.New("prazno pitanje za objavu")
+	ErrPitanjeZaObjavuPredugo = errors.New("predugo pitanje za objavu")
+	ErrKrivaTema              = errors.New("nepoznata tema pitanja")
 )
 
 // UlazPrijaveGreske je ono što stiže iz obrasca i preglednika
@@ -180,6 +186,63 @@ func (s *PrijavaGreskeService) Odgovori(ctx context.Context, admin *models.User,
 		return nil, ErrPrijavaNePostoji
 	}
 	return p, nil
+}
+
+// Objavi uvrštava pitanje u Najčešća pitanja u Pomoći ili ga odande povlači.
+// Uvrstiti se smije samo pitanje koje ima barem jedan odgovor, neovisno o
+// stanju (Odluke (1. 12. 2026.), 1). Odgovor za objavu je kopija zadnjeg
+// odgovora: kasniji odgovor pitaču Pomoć ne mijenja dok administrator ponovno
+// ne spremi. Povlačenje ostavlja pitanje, odgovor i temu. Kad se ništa ne
+// mijenja, nova verzija se ne piše.
+func (s *PrijavaGreskeService) Objavi(ctx context.Context, admin *models.User, id string, ukljuci bool, pitanje, tema string) (*models.PrijavaGreske, error) {
+	if admin == nil {
+		return nil, ErrPrijavaBezKorisnika
+	}
+	p, err := s.repo.Get(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if p == nil {
+		return nil, ErrPrijavaNePostoji
+	}
+	if models.VrstaZaPrikaz(p.Vrsta) != models.VrstaPrijavePitanje {
+		return nil, ErrNijePitanje
+	}
+	if !ukljuci {
+		if !p.UPomoci {
+			return p, nil
+		}
+		p.UPomoci = false
+		return p, s.repo.SpremiObjavu(ctx, p)
+	}
+	pitanje, err = pitanjeZaObjavu(pitanje, tema)
+	if err != nil {
+		return nil, err
+	}
+	odgovor := p.ZadnjiOdgovor()
+	if odgovor == "" {
+		return nil, ErrPitanjeBezOdgovora
+	}
+	if p.UPomoci && p.PitanjeZaObjavu == pitanje && p.OdgovorZaObjavu == odgovor && p.TemaObjave == tema {
+		return p, nil
+	}
+	p.UPomoci, p.PitanjeZaObjavu, p.OdgovorZaObjavu, p.TemaObjave = true, pitanje, odgovor, tema
+	p.Objavio, p.ObjavljenoAt = admin.FullName, s.sat().UTC()
+	return p, s.repo.SpremiObjavu(ctx, p)
+}
+
+// pitanjeZaObjavu čisti pitanje kao opis prijave i provjerava ga s temom
+func pitanjeZaObjavu(pitanje, tema string) (string, error) {
+	pitanje = models.OcistiTekst(pitanje)
+	switch {
+	case pitanje == "":
+		return "", ErrPitanjeZaObjavuPrazno
+	case len([]rune(pitanje)) > models.NajvisePitanjaZaObjavu:
+		return "", ErrPitanjeZaObjavuPredugo
+	case !models.JeTemaPitanja(tema):
+		return "", ErrKrivaTema
+	}
+	return pitanje, nil
 }
 
 // Popis daje prijave za Administraciju; prazno stanje ili vrsta znači sve
