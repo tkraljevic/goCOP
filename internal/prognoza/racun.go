@@ -280,12 +280,31 @@ type ostatak struct {
 	stalni float64 // stalni dio pogreške (medijan u prozoru); ostaje cijelim dosegom
 	sat    int64   // sat mjerenja od kojeg se ispravak nosi naprijed
 	ima    bool
+	// poStanju: ispravak nosi poluvijek i udio stalnog dijela iz
+	// IspravakPoStanju umjesto PoluvijekIspravka i cijelog stalnog dijela.
+	poStanju  bool
+	poluvijek float64
+	udio      float64
 }
 
 // ispravakU je ispravak modela u satu t: stalni dio cijeli, prolazni blijedi.
+// S ispravkom po stanju vode ostaje samo udio stalnog dijela, a ostatak
+// razlike blijedi s poluvijekom tog stanja; u satu mjerenja ispravak je i
+// dalje cijela razlika.
 func (o ostatak) ispravakU(t int64) float64 {
-	return o.stalni + (o.iznos-o.stalni)*math.Exp2(-float64(t-o.sat)/PoluvijekIspravka)
+	poluvijek, stalni := PoluvijekIspravka, o.stalni
+	if o.poStanju {
+		poluvijek, stalni = o.poluvijek, o.udio*o.stalni
+	}
+	return stalni + (o.iznos-stalni)*math.Exp2(-float64(t-o.sat)/poluvijek)
 }
+
+// IspravakPoStanju, kad nije nil, daje za kariku poluvijek prolaznog dijela
+// ispravka (sati) i udio stalnog dijela koji ostaje (0–1), prema stanju vode
+// u satu izdavanja; mjereno je niz karike do tog sata. ok=false ostavlja
+// današnji ispravak. Živa prognoza ga ne postavlja: zasad služi samo
+// mjerenju ispravka po stanju vode (plan u goCOP-private, 3. 12. 2026.).
+var IspravakPoStanju func(iz Izvor, mjereno Niz, sat int64) (poluvijek, udio float64, ok bool)
 
 // upamceno pamti i neuspjeh: sat za koji ulaza nema neće ih dobiti ni kad se
 // za njim posegne drugi put, a lanac za njim poseže iz svakog nizvodnog sata.
@@ -439,8 +458,21 @@ func (r *Racunalo) ostatakZa(iz Izvor) ostatak {
 		if o.ima && r.slijediStalno(iz) {
 			o.stalni = r.stalniDio(iz, sat)
 		}
+		o = r.poStanju(iz, o)
 	}
 	r.ostaci[iz] = o
+	return o
+}
+
+// poStanju ostatku dodaje poluvijek i udio stalnog dijela iz
+// IspravakPoStanju, kad je postavljen i za ovu kariku nešto kaže.
+func (r *Racunalo) poStanju(iz Izvor, o ostatak) ostatak {
+	if !o.ima || IspravakPoStanju == nil {
+		return o
+	}
+	if p, u, ok := IspravakPoStanju(iz, r.mjereno[iz], r.sada); ok && p > 0 {
+		o.poStanju, o.poluvijek, o.udio = true, p, math.Min(math.Max(u, 0), 1)
+	}
 	return o
 }
 
