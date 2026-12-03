@@ -108,6 +108,12 @@ func TestUcitajZaboravljeno(t *testing.T) {
 		Od: satJavni(1, 0), Do: satJavni(3, 0)}); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := repo.db.Exec(`INSERT INTO zaboravljena_javna VALUES ('x', 'y', 'nije vrijeme', 'ni ovo')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := UcitajZaboravljeno(ctx, repo.db); err == nil {
+		t.Error("nečitljivo razdoblje prošlo je bez greške")
+	}
 	if _, err := repo.db.Exec(`DROP TABLE zaboravljena_javna`); err != nil {
 		t.Fatal(err)
 	}

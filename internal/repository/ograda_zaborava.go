@@ -43,16 +43,20 @@ func UcitajZaboravljeno(ctx context.Context, baza *sql.DB) error {
 		k := kljucZaborava(r.StationID, r.Origin)
 		z[k] = append(z[k], r)
 	}
-	if err := rows.Err(); err != nil {
-		return err
+	err = rows.Err()
+	if err == nil {
+		zaboravljenaJavna.Store(z.zaPamcenje())
 	}
+	return err
+}
+
+// zaPamcenje je ono što se pamti: bez razdoblja ništa, pa primanje zbog
+// ograde zaborava ne čita sadržaj očitanja.
+func (z zaborav) zaPamcenje() *zaborav {
 	if len(z) == 0 {
-		// bez razdoblja primanje ne čita sadržaj očitanja zbog ograde
-		zaboravljenaJavna.Store(nil)
 		return nil
 	}
-	zaboravljenaJavna.Store(&z)
-	return nil
+	return &z
 }
 
 // uZaboravu javlja pada li očitanje u razdoblje u kojem su javna očitanja

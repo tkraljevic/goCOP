@@ -71,21 +71,31 @@ func KeepReadingVersion(payload []byte) bool {
 	if !ograda && zaboravljenaJavna.Load() == nil {
 		return true
 	}
-	var rd struct {
-		MeasuredAt  time.Time `json:"measured_at"`
-		StationID   string    `json:"station_id"`
-		StructureID string    `json:"structure_id"`
-		Source      string    `json:"source"`
-		Origin      string    `json:"origin"`
-	}
-	if err := json.Unmarshal(payload, &rd); err != nil || rd.MeasuredAt.IsZero() {
+	rd, ok := primljenoOcitanje(payload)
+	switch {
+	case !ok:
+		return true
+	case uZaboravu(rd.StationID, rd.Origin, rd.Source, rd.MeasuredAt):
+		return false // javno očitanje obrisano jer ga drži arhiva ne vraća se
+	case !ograda:
 		return true
 	}
-	// javno očitanje obrisano jer ga drži arhiva ne vraća se
-	if uZaboravu(rd.StationID, rd.Origin, rd.Source, rd.MeasuredAt) {
-		return false
+	return p.drzi(rd)
+}
+
+// primljenoOcitanje su polja primljenog očitanja o kojima ovise ograde;
+// neupotrebljiv sadržaj ne prolazi kroz ograde (ok = false).
+func primljenoOcitanje(payload []byte) (rd models.Reading, ok bool) {
+	if err := json.Unmarshal(payload, &rd); err != nil || rd.MeasuredAt.IsZero() {
+		return rd, false
 	}
-	if !ograda || rd.MeasuredAt.After(time.Now().AddDate(0, -p.Months, 0)) {
+	return rd, true
+}
+
+// drzi javlja drži li pravilo čuvanja očitanje: unutar razdoblja za sve
+// letve, a za praćene letve cijelu povijest.
+func (p *ReadingHistoryPolicy) drzi(rd models.Reading) bool {
+	if rd.MeasuredAt.After(time.Now().AddDate(0, -p.Months, 0)) {
 		return true
 	}
 	key := (models.Reading{StationID: rd.StationID, StructureID: rd.StructureID}).GaugeKey()
