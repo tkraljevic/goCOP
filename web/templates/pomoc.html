@@ -81,7 +81,7 @@
   <div class="pomoc-skupina">
     <h3>Svaki dan</h3>
     <a class="pomoc-tema" href="#dashboard">{{icon "house"}}<span>Naslovna</span><small>9 podnaslova</small>{{icon "chevron-right"}}</a>
-    <a class="pomoc-tema" href="#readings">{{icon "ruler"}}<span>Očitanja</span><small>11 podnaslova</small>{{icon "chevron-right"}}</a>
+    <a class="pomoc-tema" href="#readings">{{icon "ruler"}}<span>Očitanja</span><small>12 podnaslova</small>{{icon "chevron-right"}}</a>
     <a class="pomoc-tema" href="#prognoze">{{icon "chart-column"}}<span>Prognoze</span><small>12 podnaslova</small>{{icon "chevron-right"}}</a>
     <a class="pomoc-tema" href="#karta">{{icon "map"}}<span>Karta</span><small>4 podnaslova</small>{{icon "chevron-right"}}</a>
     <a class="pomoc-tema" href="#obilazak">{{icon "ruler"}}<span>Obilazak letava</span>{{icon "chevron-right"}}</a>
@@ -89,9 +89,9 @@
   <div class="pomoc-skupina">
     <h3>Obrana i dokumenti</h3>
     <a class="pomoc-tema" href="#journals">{{icon "file-text"}}<span>Dokumenti</span><small>11 podnaslova</small>{{icon "chevron-right"}}</a>
-    <a class="pomoc-tema" href="#potpisi">{{icon "lock"}}<span>Potpisi, žigovi i izvornici</span>{{icon "chevron-right"}}</a>
+    <a class="pomoc-tema" href="#potpisi">{{icon "lock"}}<span>Potpisi, žigovi i izvornici</span><small>6 podnaslova</small>{{icon "chevron-right"}}</a>
     <a class="pomoc-tema" href="#sredstva">{{icon "package"}}<span>Sredstva</span>{{icon "chevron-right"}}</a>
-    <a class="pomoc-tema" href="#posta">{{icon "mailbox"}}<span>Sandučić i adresar tvrtke</span>{{icon "chevron-right"}}</a>
+    <a class="pomoc-tema" href="#posta">{{icon "mailbox"}}<span>Sandučić i adresar tvrtke</span><small>5 podnaslova</small>{{icon "chevron-right"}}</a>
   </div>
   <div class="pomoc-skupina">
     <h3>Ljudi i postavke</h3>
@@ -167,9 +167,10 @@
       kada.</p>
     <p>Novi akt koji ispravlja poništeni u napomeni kaže koji akt zamjenjuje. Ispravak prijave s
       terena je nova prijava. Upis u dnevniku stornira se i upisuje se novi.</p>
-    <p><strong>Kad se potpisani PDF ipak mijenja.</strong> Potpisani PDF ostaje kakav je, uz dvije
-      iznimke. Kad se prijava s terena urudžbira, na njezin potpisani PDF dopiše se bilješka o
-      urudžbi. Druga iznimka je zamjena skena ovjerenog akta.</p>
+    <p><strong>Kad se potpisani PDF ipak mijenja.</strong> Potpisani PDF ostaje kakav je, uz tri
+      iznimke. Ovjera dnevnog lista dopiše potpis rukovoditelja na izvornik predaje, a potpis
+      vodočuvara i dalje vrijedi. Kad se prijava s terena urudžbira, na njezin potpisani PDF
+      dopiše se bilješka o urudžbi. Treća iznimka je zamjena skena ovjerenog akta.</p>
     <p><strong>Zamjena skena.</strong> Sken ovjerenog akta smije zamijeniti onaj tko akt smije
       ovjeriti, uz upisan razlog. Stari sken ostaje u povijesti akta.</p>
 
@@ -414,28 +415,35 @@
   </details>
   <div class="reg-card pomoc-tekst">
     <p>Naslovna je složena od kartica prema vašoj dužnosti. Vodočuvar na njoj ima dnevni list,
-      zadatke i svoje letve, rukovoditelj branjenog područja stanje područja i ono što čeka
-      njega, a dežurni svoje dežurstvo i dnevnik COP-a. Kartica pokazuje samo ono najvažnije, a
-      poveznica desno od naslova ili redak vode na stranicu na kojoj se radi.</p>
+      zadatke i svoje letve. Rukovoditelj branjenog područja ima stanje područja i ono što čeka
+      njega, a dežurni svoje dežurstvo i dnevnik COP-a.</p>
+    <p>Kartica pokazuje samo ono najvažnije. Poveznica desno od naslova ili redak vode na stranicu
+      na kojoj se radi.</p>
 
     <h3 id="dashboard-kartice">Kako se slažu kartice</h3>
-    <p>Svaka kartica ima naslov, a mnoge desno i poveznicu na cijeli popis, npr.
+    <p>Svaka kartica na Naslovnoj ima naslov, a mnoge desno i poveznicu na cijeli popis, npr.
       <em>Prognoze</em> ili <em>Akti</em>. Na računalu i tabletu kartica pokazuje najviše 5
       redaka, a na mobitelu 3. Kartica s poveznicom ostalo nabraja u zadnjem retku <em>Više: još
-      N</em>, a <em>Za riješiti</em> uz naslov piše koliko stavki ima. Prazna kartica to kaže jednom rečenicom,
-      npr. „Nema ništa za riješiti.” ili „Nijedna letva nije iznad praga.”</p>
+      N</em>. Kartica <em>Za riješiti</em> uz naslov piše koliko stavki ima.</p>
+    <p>Prazna kartica to kaže jednom rečenicom, npr. „Nema ništa za riješiti.” ili „Nijedna letva
+      nije iznad praga.”</p>
     <p>Neke kartice podatke dohvaćaju nakon što se stranica otvori, pa dotad pišu
       <em>Učitavam…</em>. Ako se ne učitaju, pišu da podaci trenutačno nisu dostupni i da
       stranicu osvježite za koju minutu. Poveznica u dio programa koji ne vidite se ne
       prikazuje.</p>
     <p>Kartice su istim redom na svim uređajima. Na mobitelu idu jedna ispod druge, na tabletu u
-      dva stupca, a na računalu u tri. Vodočuvar, skladištar, izvođač, strojar, rukovatelj,
-      voditelj posade, preglednik i gost imaju najviše dva stupca: na računalu dva, a na tabletu
-      i mobitelu jedan.</p>
+      dva stupca, a na računalu u tri.</p>
+    <p><strong>Najviše dva stupca.</strong> Vodočuvar, skladištar, izvođač, strojar, rukovatelj,
+      voditelj posade, preglednik, gost i račun bez uloge imaju najviše dva stupca. Na
+      računalu su dva, a na tabletu i mobitelu jedan. Izvođač je ovdje voditelj usluga i
+      rukovoditelj obrane izvođača. Kod osobe s više dužnosti raspored se ravna po prvoj ulozi
+      (vidi <a href="#dashboard-uloge">Kartice po ulogama</a>).</p>
 
     <h3 id="dashboard-uloge">Kartice po ulogama</h3>
+    <p>Koje kartice tko ima na Naslovnoj, ovisi o dužnosti:</p>
     <ul>
-      <li><strong>Vodočuvar</strong>: Dnevni list, Zadaci rukovoditelja, Moje letve, Vrijeme.</li>
+      <li><strong>Vodočuvar</strong>: Dnevni list, Zadaci rukovoditelja, Moje letve, Vrijeme, a u
+        sezoni leda i Led na rijekama.</li>
       <li><strong>Rukovoditelj branjenog područja i zamjenik</strong>: kartica područja (BP),
         Za riješiti, Zadaci vodočuvarima, Crpne stanice, Ustave, Nalozi koje sam dao,
         Vodostaji, Vrijeme, Jača kiša.</li>
@@ -447,6 +455,8 @@
         Za riješiti, Dnevnik COP-a, Nalozi koje sam dao, Vodostaji, Vrijeme, Jača kiša.</li>
       <li><strong>Glavni rukovoditelj, voditelj Glavnog centra i zamjenici</strong>: Stanje obrane,
         Za riješiti, Vodostaji, Vrijeme, Jača kiša, Događanja.</li>
+      <li><strong>Globalni administrator</strong>: iste kartice kao glavni rukovoditelj, a uz njih
+        i Sustav.</li>
       <li><strong>Ovlaštenik za praćenje ugovora A.2 i A.3</strong>: Ugovor, Za riješiti, Nalozi,
         Vodostaji, Vrijeme, Jača kiša.</li>
       <li><strong>Izvođač</strong>: voditelj usluga ima Dnevnik radova, Nalozi, Na terenu danas i
@@ -455,40 +465,56 @@
       <li><strong>Skladištar</strong>: Za riješiti, Skladište, Na terenu, Zadnji promet.</li>
       <li><strong>Preglednik i gost</strong>: Stanje obrane, Vodostaji, Vrijeme, Jača kiša, a
         preglednik i Događanja. Iznad kartica piše da račun služi samo za pregled.</li>
+      <li><strong>Račun bez uloge</strong>: Vodostaji, Vrijeme, Jača kiša
+        (vidi <a href="#dashboard-bez-uloge">Račun bez uloge</a>).</li>
     </ul>
     <p>Dok u Alpama ima puno snijega, većina uloga uz Jaču kišu ima i karticu <em>Snijeg u
-      Alpama</em>. Tko ima više dužnosti, vidi kartice svih svojih uloga, svaku samo jednom:
-      najprije kartice uloge koja je prva po redu prednosti (uprava prije sektora, sektor prije
-      dežurnog, područje prije dionice, dionica prije vodočuvara), pa nove kartice ostalih.
-      Kartica <em>Za riješiti</em> tada spaja posao svih uloga; ako je prva uloga nema, ide na
-      vrh.</p>
+      Alpama</em>. U sezoni leda, dok se zbrajaju hladni dani ili prognoza najavljuje hladnoću,
+      iste uloge imaju i karticu <em>Led na rijekama</em> (vidi <a href="#prognoze-led">Led</a>).
+      Ima je i vodočuvar.</p>
+    <p><strong>Više dužnosti.</strong> Tko ima više dužnosti, vidi kartice svih svojih uloga,
+      svaku samo jednom. Najprije idu kartice uloge koja je prva po redu prednosti, a zatim nove
+      kartice ostalih uloga. Uprava ide prije sektora, sektor prije dežurnog, područje prije
+      dionice, a dionica prije vodočuvara.</p>
+    <p>Kartica <em>Za riješiti</em> tada spaja posao svih uloga. Ako je prva uloga nema, ta
+      kartica ide na vrh.</p>
 
     <h3 id="dashboard-teren">Vodočuvar</h3>
-    <p>Na vrhu je traka sa stanjem obrane vašeg branjenog područja, npr. „BP 16: preventivna
-      obrana” ili „BP 16: redovna obrana od 06:15”. Kad je drugdje u sektoru proglašen viši
-      stupanj, traka to dopisuje. Ispod su gumbi <em>Nova prijava</em> (vidi <a href="#prijave">Prijave
-      i obavijesti s terena</a>) i <em>Nazovi</em>. <em>Nazovi</em> nudi dežurnog u COP-u dok
-      dežurstvo traje, rukovoditelja područja i zamjenika, rukovoditelja vaše dionice i
-      zamjenika te voditelja COP-a; pritisak na ime na mobitelu zove broj.</p>
+    <p>Vodočuvar na vrhu Naslovne ima traku sa stanjem obrane svog branjenog područja, npr. „BP 16:
+      preventivna obrana” ili „BP 16: redovna obrana od 06:15”. Kad je drugdje u sektoru
+      proglašen viši stupanj, traka to dopisuje.</p>
+    <p>Ispod trake su gumbi <em>Nova prijava</em> (vidi <a href="#prijave">Prijave
+      i obavijesti s terena</a>) i <em>Nazovi</em>. <em>Nazovi</em> nudi:</p>
+    <ul>
+      <li>dežurnog u COP-u, dok dežurstvo traje,</li>
+      <li>rukovoditelja područja i zamjenika,</li>
+      <li>rukovoditelja vaše dionice i zamjenika,</li>
+      <li>voditelja COP-a.</li>
+    </ul>
+    <p>Na mobitelu pritisak na ime zove broj.</p>
     {{template "pomocSlika" (list "naslovna-vodocuvar" "Vrh Naslovne vodočuvara na mobitelu: traka BP 16: preventivna obrana, gumbi Nova prijava i Nazovi, a ispod otvoren izbor Nazovi s rukovoditeljem i zamjenikom BP 16, rukovoditeljem i zamjenikom dionice i voditeljem COP-a." "359")}}
     <p>Kartica <em>Dnevni list</em> kaže je li današnji list otvoren i predan, a gumb
       <em>Otvori list</em> vodi na njega. <em>Moja knjiga</em> otvara sve vaše listove u godini,
-      i ranije predane. <em>Zadaci rukovoditelja</em> nabrajaju otvorene
-      zadatke, s tim tko ih je zadao i kada. <em>Moje letve</em> su letve koje ste u zadnjih 90
-      dana sami očitavali: neočitana ima gumb <em>Upiši</em>, koji se nakon upisa vraća na
-      Naslovnu (vidi <a href="#obilazak">Obilazak letava</a>).</p>
+      i ranije predane. <em>Zadaci rukovoditelja</em> nabrajaju otvorene zadatke, s tim tko ih je
+      zadao i kada.</p>
     {{template "pomocSlika" (list "vodocuvar-naslovna" "Naslovna vodočuvara na mobitelu: kartica Dnevni list s gumbom Otvori list, a ispod kartica Zadaci rukovoditelja sa zadatkom Obilazak l.o. Dravskog nasipa od mađarske granice do CS Velika." "359")}}
-    <p>Kad prošli dnevni list nije predan, iznad trake stoji upozorenje „Niste potpisali i
-      predali dnevni list za …”, s poveznicom na svaki takav list.</p>
+    <p><em>Moje letve</em> su letve koje ste u zadnjih 90 dana sami očitavali. Neočitana letva ima
+      gumb <em>Upiši</em>, koji se nakon upisa vraća na Naslovnu (vidi <a href="#obilazak">Obilazak
+      letava</a>).</p>
+    <p><strong>Nepredan list.</strong> Kad prošli dnevni list nije predan, iznad trake stoji
+      upozorenje „Niste potpisali i predali dnevni list za …”. U njemu je poveznica na svaki takav
+      list, do pet listova. Kad ih je više, ostali se sažmu u „i još N dana”, s poveznicom na
+      dnevnik vodočuvara.</p>
 
     <h3 id="dashboard-podrucje">Rukovoditelj područja i dionice</h3>
-    <p>Rukovoditelj branjenog područja i zamjenik na prvoj kartici imaju stanje obrane područja,
-      broj vodočuvara koji su danas otvorili dnevni list i koliko područje ima crpnih stanica,
-      ustava i dionica. <em>Zadaci vodočuvarima</em> pokazuju otvorene i
-      nedavno zaključene zadatke, a gumb <em>Novi zadatak</em> vodi na zadavanje.
-      <em>Crpne stanice</em> pokazuju samo stanice koje rade, sifoniraju ili su u kvaru, a
-      <em>Ustave</em> samo ustave kojima se zapornica promijenila od prethodnog očitanja.
-      <em>Nalozi koje sam dao</em> stavljaju na vrh naloge izvođaču koji čekaju vašu
+    <p>Rukovoditelj branjenog područja i zamjenik na prvoj kartici Naslovne imaju stanje obrane
+      područja. Uz njega su broj vodočuvara koji su danas otvorili dnevni list i koliko područje
+      ima crpnih stanica, ustava i dionica.</p>
+    <p><em>Zadaci vodočuvarima</em> pokazuju otvorene i nedavno zaključene zadatke, a gumb
+      <em>Novi zadatak</em> vodi na zadavanje.</p>
+    <p><em>Crpne stanice</em> pokazuju samo stanice koje rade, sifoniraju ili su u kvaru.
+      <em>Ustave</em> pokazuju samo ustave kojima se zapornica promijenila od prethodnog
+      očitanja. <em>Nalozi koje sam dao</em> stavljaju na vrh naloge izvođaču koji čekaju vašu
       potvrdu.</p>
     {{template "pomocSlika" (list "naslovna-bp" "Prve tri kartice rukovoditelja BP 16 na računalu: kartica područja s preventivnom obranom, jednim vodočuvarom na terenu i objektima, Za riješiti s dvije prijave s terena i Zadaci vodočuvarima sa zadatkom obilaska i gumbom Novi zadatak." "736")}}
     <p>Rukovoditelj dionice i zamjenik u kartici <em>Moje dionice</em> vide svaku svoju dionicu i
@@ -497,116 +523,170 @@
       prethodnog očitanja.</p>
 
     <h3 id="dashboard-za-rijesiti">Za riješiti</h3>
-    <p>Kartica <em>Za riješiti</em> skuplja ono što čeka baš vas; broj uz naslov je broj
-      redaka. Rukovoditelj branjenog područja u njoj vidi dnevne listove koji čekaju ovjeru,
-      listove koji nisu predani i objavljene prijave s terena koje još nisu riješene: prijave iz
-      zadnjih 7 dana svaku u svom retku, a starije u jednom retku s brojem. Rukovoditelj dionice
-      vidi listove koji čekaju parafu i prijave svojih dionica, a ovlaštenik listove koji čekaju
-      potvrdu nadzora i naloge preko roka.</p>
-    <p>Rukovoditelj sektora i voditelj COP-a uz to vide akte koji čekaju potpis, a dok je sektor
-      u obrani i sektorsko izvješće koje još nije sastavljeno (rok 10:00). Dežurni i Glavni
-      centar vide sektorska izvješća koja nedostaju u sektorima u obrani i nepredane dnevne
-      listove po sektorima. Rukovoditelj područja i dionice vide robu koja stiže na teren, a
-      sektor i dežurni pošiljke na putu dulje od 24 sata. Skladištar vidi pošiljke koje stižu u
-      njegova skladišta, a u prosincu i godišnji popis koji još nije zaključen. Redak vodi ravno
-      na posao.</p>
+    <p>Kartica <em>Za riješiti</em> na Naslovnoj skuplja ono što čeka baš vas. Broj uz naslov je
+      broj redaka. Redak vodi ravno na posao.</p>
+    <p>Rukovoditelj branjenog područja u njoj vidi dnevne listove koji čekaju ovjeru, listove koji
+      nisu predani i objavljene prijave s terena koje još nisu riješene.
+      Prijave iz zadnjih 7 dana stoje svaka u svom retku, a starije u jednom retku s brojem.</p>
+    <p>Rukovoditelj dionice vidi listove koji čekaju parafu i prijave svojih dionica. Ovlaštenik
+      vidi listove koji čekaju potvrdu nadzora i naloge preko roka.</p>
+    <p>Rukovoditelj sektora i njegovi zamjenici vide i akte koji čekaju njihov potpis. Voditelj
+      COP-a ima istu karticu, ali u njoj nema akata, jer akte ne ovjerava.</p>
+    <p>Dok je sektor u obrani, rukovoditelj sektora i voditelj COP-a vide i sektorsko izvješće
+      koje još nije sastavljeno (rok 10:00).</p>
+    <p>Dežurni i Glavni centar vide sektorska izvješća koja nedostaju u sektorima u obrani i
+      nepredane dnevne listove po sektorima.</p>
+    <p>Rukovoditelj područja i rukovoditelj dionice vide robu koja stiže na teren. Uprava sektora i
+      dežurni vide pošiljke na putu dulje od 24 sata. Skladištar vidi pošiljke koje stižu u
+      njegova skladišta, a u prosincu i godišnji popis koji još nije zaključen.</p>
     {{template "pomocSlika" (list "naslovna-za-rijesiti" "Kartica Za riješiti rukovoditelja BP 16 na mobitelu: broj 2 uz naslov i dvije objavljene prijave s terena, o otpadu kod CS Velika i o rupama od divljači kod ustave Bakanka, s dionicom, vodočuvarom i vremenom objave." "359")}}
 
     <h3 id="dashboard-stanje">COP, sektor i stanje obrane</h3>
-    <p><em>Stanje obrane · Sektor</em> pokazuje svako branjeno područje sektora s rukovoditeljem i
-      brojem ljudi na terenu; područja u obrani idu na vrh, s bojom i stupnjem obrane.
-      <em>Moje dežurstvo</em> kaže do kada dežurate i tko preuzima smjenu, ili tko dežura sada.
-      <em>Dnevnik COP-a</em> pokazuje zadnje upise i gumb <em>Upiši u dnevnik</em>; dok sektor
+    <p>Kartica <em>Stanje obrane · Sektor</em> na Naslovnoj dežurnog i uprave sektora pokazuje
+      svako branjeno područje sektora s rukovoditeljem i brojem ljudi na terenu. Područja u
+      obrani idu na vrh, s bojom i stupnjem obrane.</p>
+    <p><em>Moje dežurstvo</em> kaže do kada dežurate i tko preuzima smjenu, ili tko dežura sada.
+      <em>Dnevnik COP-a</em> pokazuje zadnje upise i gumb <em>Upiši u dnevnik</em>. Dok sektor
       nije u obrani, dnevnik nije otvoren.</p>
     {{template "pomocSlika" (list "naslovna-dezurni" "Prve tri kartice dežurnog operatera: Moje dežurstvo kaže da je Sektor B u preventivnoj obrani pa dežurstva nema, Za riješiti nema ništa, a Stanje obrane · Sektor B pokazuje BP 16 u preventivnoj obrani s rukovoditeljem i jednim čovjekom na terenu." "371")}}
-    <p>Kartica <em>Stanje obrane</em> (uprava, preglednik, gost te rukovoditelj obrane izvođača i
-      zamjenik) daje sve sektore koje smijete vidjeti: sektor u obrani u svom retku, s dežurnim i brojem dionica u obrani, a
-      sektori bez obrane zajedno u jednom retku. Izvođač i gost ne vide ime dežurnog, a redak
-      vodi u dnevnik COP-a samo onoga tko ima Dokumente. Kartica <em>Događanja</em> pokazuje
-      zadnje zapise sa zida događanja; cijeli zid je pod <em>Dokumenti → Događanja</em>, a na
-      njemu su samo događaji modula koje vidite.</p>
+    <p>Kartica <em>Stanje obrane</em> daje sve sektore koje smijete vidjeti. Imaju je uprava,
+      preglednik, gost te rukovoditelj obrane izvođača i zamjenik. Sektor u obrani je u svom
+      retku, s dežurnim i brojem dionica u obrani. Sektori bez obrane su zajedno u jednom
+      retku.</p>
+    <p><strong>Izvođač i gost.</strong> Izvođač i gost ne vide ime dežurnog. Redak vodi u dnevnik
+      COP-a samo onoga tko ima Dokumente, a izvođača ni tada.</p>
+    <p>Kartica <em>Događanja</em> pokazuje zadnje zapise sa zida događanja. Cijeli zid je pod
+      <em>Dokumenti → Događanja</em>, a na njemu su samo događaji modula koje vidite.</p>
 
     <h3 id="dashboard-vrijeme">Vodostaji, vrijeme i kiša</h3>
-    <p><em>Vodostaji</em> pokazuju letve s vodostajem, vremenom očitanja i promjenom u 24 sata.
-      Uprava, preglednik i gost vide letve iznad praga u cijeloj državi, a dežurni i
-      rukovoditelj obrane izvođača letve iznad praga u svom sektoru. Uprava sektora vidi sve
-      letve sektora, rukovoditelj područja i ovlaštenik sve letve svog područja, a rukovoditelj
-      dionice letve svojih dionica; letve iznad praga su na vrhu. Očitanje starije od 36 sati je
-      sivo, a letva koja se tri dana nije očitala ne stoji na kartici kao da je danas iznad
-      praga.</p>
-    <p><em>Vrijeme</em> je za mjesto vašeg branjenog područja, a bez njega za Osijek: upozorenja
-      DHMZ-a, broj upozorenja drugdje u Hrvatskoj, trenutno vrijeme s kišom na najbližem
-      kišomjeru i prognoza za regiju. Poveznica <em>Prognoze</em> vodi na cijelu prognozu
-      vremena.</p>
+    <p>Kartica <em>Vodostaji</em> na Naslovnoj pokazuje letve s vodostajem, vremenom očitanja i
+      promjenom u 24 sata. Letve iznad praga su na vrhu.</p>
+    <p>Uprava, preglednik, gost i račun bez uloge vide letve iznad praga u cijeloj državi.
+      Dežurni i rukovoditelj obrane izvođača vide letve iznad praga u svom sektoru. Uprava
+      sektora vidi sve letve sektora, rukovoditelj područja i ovlaštenik sve letve svog područja,
+      a rukovoditelj dionice letve svojih dionica.</p>
+    <p><strong>Stara očitanja.</strong> Očitanje starije od 36 sati je sivo. Letva koja se tri dana
+      nije očitala ne stoji na kartici kao da je danas iznad praga.</p>
+    <p><em>Vrijeme</em> je za mjesto vašeg branjenog područja, a bez njega za Osijek. Kartica
+      pokazuje upozorenja DHMZ-a, broj upozorenja drugdje u Hrvatskoj, trenutno vrijeme s kišom
+      na najbližem kišomjeru i prognozu za regiju. Poveznica <em>Prognoze</em> vodi na cijelu
+      prognozu vremena.</p>
     <p><em>Jača kiša</em> pokazuje međuslivove u kojima je palo ili se očekuje više kiše nego što
-      je ondje uobičajeno: <strong>žuto</strong> koliko prosječno padne tri puta godišnje,
-      <strong>narančasto</strong> jednom godišnje, <strong>crveno</strong> jednom u pet godina.
-      Redak kaže koliko je palo u 3 dana i u zadnja 24 sata, koliko još dolazi u 2 dana i na
-      kojoj će letvi porasti voda prema prognozi. Gleda se i kiša koja tek dolazi, pa se
+      je ondje uobičajeno. Boja kaže koliko je to kiše:</p>
+    <ul>
+      <li><strong>žuto</strong>: koliko ondje prosječno padne tri puta godišnje,</li>
+      <li><strong>narančasto</strong>: koliko padne jednom godišnje,</li>
+      <li><strong>crveno</strong>: koliko padne jednom u pet godina.</li>
+    </ul>
+    <p>Redak kaže koliko je palo u 3 dana i u zadnja 24 sata i koliko još dolazi u 2 dana. Kaže
+      i na kojoj će letvi porasti voda prema prognozi. Gleda se i kiša koja tek dolazi, pa se
       upozorenje može pojaviti dan-dva prije nego kiša padne. Bez jače kiše kartica kaže „Nema
       jače kiše.”</p>
 
     <h3 id="dashboard-razmjena">Razmjena s čvorovima</h3>
-    <p>Globalni administrator na kartici <em>Sustav</em> vidi koliko je računala usklađeno, kad je
-      izdana prognoza (i upozorenje kad je izdanje starije od tri sata) te koliko podataka program
-      ima. Pojedinosti razmjene su pod <a href="#sync">Stanje razmjene</a>. Cijela pločica razmjene,
-      opisana u nastavku, stoji samo na starijoj Naslovnoj (vidi <a href="#dashboard-bez-uloge">Račun
-      bez uloge</a>).</p>
+    <p>Globalni administrator na kartici <em>Sustav</em> na Naslovnoj vidi koliko je računala
+      usklađeno i kad je izdana prognoza. Kartica upozorava kad je izdanje starije od tri sata i
+      pokazuje koliko podataka program ima. Pojedinosti razmjene su pod <a href="#sync">Stanje
+      razmjene</a>.</p>
+    <p>Cijela pločica razmjene, opisana u nastavku, stoji samo na starijoj Naslovnoj. Nju vidi
+      račun čija dužnost još nema svoju Naslovnu ili joj fali upisano područje ili sektor (vidi
+      <a href="#dashboard-bez-uloge">Račun bez uloge</a>).</p>
 
-    <p>Pločica pokazuje s kojim se čvorovima ovo računalo usklađuje, kada je bila zadnja
-      razmjena, koliko još treba poslati ili primiti, dokle je stigla ugradnja arhive vodostaja i
-      koji čvor izdaje prognozu. Uz svaki čvor stoji izdanje programa na kojem radi i put kojim
-      je prošla zadnja razmjena: LAN sync (lokalna mreža), SERVER sync (preko poslužitelja),
-      Tailscale ili WEB sync, uz vrijeme obilaska do drugog računala, npr. „LAN sync, 3 ms”.
-      Kad razmjena ne ide boljim putem, ispod piše zašto, npr. „Računalo se ne javlja u
-      lokalnoj mreži; podaci idu preko poslužitelja (SERVER sync).” Uz računalo do kojeg ovo
-      nema puta piše „SERVER sync, preko cop.primjer.hr: podaci stižu do 10 min kasnije.”:
-      oba se razmjenjuju sa stalnim čvorom, pa podaci idu preko njega u dva kruga. Kad je
-      računalo prijavljeno za WEB sync, ispod naslova stoji kod koga, npr. „WEB sync:
-      prijavljen kod cop.primjer.hr od 12:01. Podaci još idu kao prije.”, a na stalnom čvoru
-      koji je sastajalište koliko je računala prijavljeno. Kad prijava ne uspije, pločica kaže
-      zašto, npr. da na još jednom računalu radi kopija ovog goCOP-a. Adrese i
-      poruke o greškama pločica nema, jer je vidi svaki prijavljeni korisnik. Kad drugi
-      čvor radi na drukčijem ili starijem izdanju, pločica to javlja upozorenjem i savjetuje
-      nadogradnju. Najprije se nadograđuje stalni čvor, a odmah zatim ostala računala. Kad je
-      sve usklađeno, stoji jedan redak. Osvježava se sama svakih pola minute; više je pod
-      <a href="#sync">Stanje razmjene</a>.</p>
-    <p>Noviji goCOP može poslati zapise koje stariji program još ne razumije. Računalo ih čuva i
-      šalje dalje, a primijeni ih nakon nadogradnje. Pločica kaže koliko ih je, na primjer
-      „Stiglo je 120 zapisa koje ovaj program još ne razumije. Primijenit će ih nakon nadogradnje
-      goCOP-a.” Isto kaže i za druga računala, na primjer „Windows čuva 120 zapisa koje će
-      primijeniti nakon nadogradnje.” Računalo s izdanjem 0.0.38 ili starijim taj broj ne javlja,
-      pa uz njega toga retka nema. Broj drugog računala je iz zadnje razmjene s njim; kad ona nije
-      od danas, piše i kad ga je javilo.</p>
-    <p>Zapis koji stariji program već poznaje, a promijenio ga je noviji, vidi se odmah, ali se ne
-      može mijenjati dok se goCOP ne nadogradi.</p>
-    <p>Na vrhu pločice stoji i upozorenje kad na disku ostane malo mjesta: manje od 10 GB ili
-      manje od 10 % diska. Program svakih deset minuta pogleda diskove na kojima su baza, arhiva
-      vodostaja, izvorne datoteke arhive i paketi. Upozorenje kaže na kojem je čvoru disk i koliko
-      je mjesta ostalo, na primjer „Na disku čvora COP Osijek s bazom i arhivom ostalo je 8,2 GB
-      (6 % diska)”. Upozorenje se vidi i kad čvor nije ni u jednoj mreži. Razmjena zbog toga ne staje.</p>
+    <h4 id="naslovna-razmjena-plocica">Pločica razmjene</h4>
+    <p>Pločica razmjene stoji na starijoj Naslovnoj. Nju vidi račun čija dužnost nema svoju
+      Naslovnu ili joj fali upisano područje ili sektor. Pločica pokazuje kako se ovo računalo
+      razmjenjuje s drugim čvorovima. Na njoj piše:</p>
+    <ul>
+      <li>s kojim se čvorovima ovo računalo usklađuje,</li>
+      <li>kada je bila zadnja razmjena,</li>
+      <li>koliko još treba poslati i prima li se još nešto,</li>
+      <li>dokle je stigla ugradnja arhive vodostaja,</li>
+      <li>koji čvor izdaje prognozu.</li>
+    </ul>
+    <p>Uz svaki čvor stoji izdanje programa na kojem radi. Stoji i put kojim je prošla zadnja
+      razmjena: LAN sync (lokalna mreža), SERVER sync (preko poslužitelja), Tailscale ili WEB
+      sync. Uz put je vrijeme obilaska do drugog računala, npr. „LAN sync, 3 ms”.</p>
+    <p><strong>Sporiji put.</strong> Kad razmjena ne ide boljim putem, ispod piše zašto, npr.
+      „Računalo se ne javlja u lokalnoj mreži; podaci idu preko poslužitelja (SERVER sync).”</p>
+    <p><strong>Računalo bez izravnog puta.</strong> Uz računalo do kojeg ovo nema puta piše
+      „SERVER sync, preko cop.primjer.hr: podaci stižu do 10 min kasnije.” Oba se razmjenjuju
+      sa stalnim čvorom, pa podaci idu preko njega u dva kruga.</p>
+    <p><strong>WEB sync.</strong> Kad je računalo prijavljeno za WEB sync, ispod naslova pločice
+      stoji kod koga, npr. „WEB sync: prijavljen kod cop.primjer.hr od 12:01. Podaci još idu kao
+      prije.” Na stalnom čvoru koji je sastajalište stoji koliko je računala prijavljeno. Kad
+      prijava ne uspije, pločica kaže zašto, npr. da na još jednom računalu radi kopija ovog
+      goCOP-a.</p>
+    <p><strong>Bez adresa i grešaka.</strong> Pločicu može otvoriti svaki prijavljeni korisnik.
+      Zato na njoj nema IP adresa računala ni sirovih poruka o greškama razmjene. Poslužitelj
+      stoji samo imenom, npr. cop.primjer.hr.</p>
+    <p><strong>Drukčije izdanje.</strong> Kad drugi čvor radi na drukčijem ili starijem izdanju,
+      pločica to javlja upozorenjem i savjetuje nadogradnju. Nadograđuje se redom: najprije
+      stalni čvor, odmah zatim ostala računala.</p>
+    <p>Kad je sve usklađeno, na pločici stoji jedan redak. Pločica se sama osvježava svakih pola
+      minute. Više je pod <a href="#sync">Stanje razmjene</a>.</p>
+
+    <h4 id="naslovna-razmjena-novije">Zapisi novijeg goCOP-a</h4>
+    <p>Kad drugo računalo radi na novijem izdanju, noviji goCOP može poslati zapise koje
+      stariji program još ne razumije. Računalo ih čuva i šalje dalje, a primijeni ih nakon
+      nadogradnje.</p>
+    <p>Pločica razmjene na starijoj Naslovnoj kaže koliko ih je, na primjer „Stiglo je 120 zapisa
+      koje ovaj program još ne razumije. Primijenit će ih nakon nadogradnje goCOP-a.” Isto kaže i
+      za druga računala, na primjer „Windows čuva 120 zapisa koje će primijeniti nakon
+      nadogradnje.”</p>
+    <p>Broj drugog računala je iz zadnje razmjene s njim.
+      Kad ona nije od danas, piše i kad ga je javilo.</p>
+    <p><strong>Izdanje 0.0.38 i starije.</strong>
+      Računalo s izdanjem 0.0.38 ili starijim taj broj ne javlja, pa uz njega toga retka nema.</p>
+    <p><strong>Poznati zapis.</strong> Zapis koji stariji program već poznaje, a
+      promijenio ga je noviji, vidi se odmah, ali se ne može mijenjati dok se goCOP ne
+      nadogradi.</p>
+
+    <h4 id="naslovna-razmjena-disk">Malo mjesta na disku</h4>
+    <p>Na vrhu pločice razmjene, na starijoj Naslovnoj, stoji upozorenje kad na disku ostane
+      malo mjesta: manje od 10 GB ili manje od 10 % diska. Program svakih deset minuta pogleda
+      diskove na kojima su baza, arhiva vodostaja, izvorne datoteke arhive i paketi.</p>
+    <p>Upozorenje kaže na kojem je čvoru disk i koliko je mjesta ostalo. Na primjer: „Na disku
+      čvora COP Osijek s bazom i arhivom ostalo je 8,2 GB (6 % diska)”. Upozorenje se vidi i kad
+      čvor nije ni u jednoj mreži. Razmjena zbog toga ne staje.</p>
     <p>Uz upozorenje svi vide i što učiniti, na primjer „Oslobodite mjesto ili premjestite arhivu
       na drugi disk. Ako ne znate kako, javite administratoru.”</p>
-    <p>Isto upozorenje stiže i e-poštom, jednom na dan dok mjesta bude malo. Primaju ga osobe koje su
-      na tom računalu spremile lozinku sandučića (Profil › Lozinka e-pošte), svaka sa svoje
-      adrese na svoju. Tko nije spremio sandučić, upozorenje vidi samo na naslovnoj.</p>
-    <p>Arhivu, izvorne datoteke i pakete administrator premješta na veći
-      disk tako da ugasi čvor, premjesti ih i upiše nove putanje u <code>gocop.toml</code>
-      (<code>arhiva</code>, <code>podaci</code>, <code>pakete</code>). U Dockeru se umjesto toga
-      mijenja montaža mape <code>/arhiva</code>. Gdje su sada, piše u Administraciji pod
-      <em>Održavanje baze</em>.</p>
+    <p><strong>E-pošta.</strong> Isto upozorenje stiže i e-poštom, jednom na dan dok mjesta bude
+      malo. Primaju ga osobe koje su na tom računalu spremile lozinku sandučića (Profil › Lozinka
+      e-pošte), svaka sa svoje adrese na svoju.</p>
+    <p>Tko nije spremio sandučić, upozorenje vidi samo na pločici razmjene, a nju ima samo
+      starija Naslovna. Kartica <em>Sustav</em> ga ne pokazuje.</p>
+    <p><strong>Premještanje na veći disk.</strong> Arhivu, izvorne datoteke i pakete administrator
+      premješta na veći disk ovim redom:</p>
+    <ol>
+      <li>Ugasi čvor.</li>
+      <li>Premjesti arhivu, izvorne datoteke i pakete.</li>
+      <li>Upiše nove putanje u <code>gocop.toml</code> (<code>arhiva</code>,
+        <code>podaci</code>, <code>pakete</code>).</li>
+    </ol>
+    <p>U Dockeru se umjesto toga mijenja montaža mape <code>/arhiva</code>. Gdje su arhiva,
+      izvorne datoteke i paketi sada, piše u Administraciji pod <em>Održavanje baze</em>.</p>
 
     <h3 id="dashboard-bez-uloge">Račun bez uloge</h3>
-    <p>Račun koji još nema dužnost vidi stariju Naslovnu, uz obavijest „Vaš račun čeka da mu
-      administrator dodijeli ulogu. Dotad možete samo gledati.” Prvu dužnost takvom računu
-      dodjeljuje globalni administrator u modulu <em>Djelatnici</em>, kao i računu kojem su sve
-      dužnosti istekle ili opozvane. Uprava sektora i područja zadužuje samo račune koji već imaju
-      važeću dužnost. Istu Naslovnu, bez te obavijesti,
-      vidi i račun čija dužnost još nema svoju Naslovnu, ili joj fali upisano područje ili sektor.
-      Na njoj su prijavljeni
-      djelatnik s gumbima <em>Profil</em> i <em>Djelatnici</em>, gumbi modula, vrijeme i vode,
-      kiša po slivovima, sektori obrane, podaci u sustavu, pločica razmjene, prečaci i zid
-      događanja. Prikazuju se samo moduli koje račun vidi. To administrator uređuje pod
+    <p>Račun bez uloge je račun koji još nema važeću dužnost. Takav račun dobiva Naslovnu za
+      pregled, uz obavijest „Vaš račun čeka da mu administrator dodijeli ulogu. Dotad možete
+      samo gledati.”</p>
+    <p>Na njoj su <em>Vodostaji</em> s letvama iznad praga u cijeloj državi, <em>Vrijeme</em> za
+      Osijek i <em>Jača kiša</em>. Kad ih ima, tu su i <em>Snijeg u Alpama</em> i <em>Led na
+      rijekama</em>. Kartice su u najviše dva stupca. Stanja obrane i Događanja nema, jer račun
+      još nema sektor.</p>
+    <p>Prvu dužnost takvom računu dodjeljuje globalni administrator u modulu <em>Djelatnici</em>,
+      kao i računu kojem su sve dužnosti istekle ili opozvane. Uprava sektora i područja zadužuje
+      samo račune koji već imaju važeću dužnost.</p>
+    <p><strong>Starija Naslovna.</strong> Stariju Naslovnu, bez te obavijesti, vidi račun čija
+      dužnost još nema svoju Naslovnu, ili joj fali upisano područje ili sektor. Na njoj su:</p>
+    <ul>
+      <li>prijavljeni djelatnik s gumbima <em>Profil</em> i <em>Djelatnici</em>,</li>
+      <li>gumbi modula,</li>
+      <li>vrijeme i vode, kiša po slivovima i sektori obrane,</li>
+      <li>podaci u sustavu i pločica razmjene,</li>
+      <li>prečaci i zid događanja.</li>
+    </ul>
+    <p>Na starijoj Naslovnoj prikazuju se samo moduli koje račun vidi. To administrator uređuje pod
       <em>Administracija → Vidljivost modula</em>, a iznimku za jedan račun na kartonu
       djelatnika.</p>
   </div>
@@ -1088,11 +1168,12 @@
   <h2>{{icon "ruler"}} Očitanja</h2>
   <div class="pomoc-poglavlje">
   <details class="pomoc-podnaslovi" data-pomoc-podnaslovi open>
-    <summary><small>U ovom poglavlju</small><span>11 podnaslova</span>{{icon "chevron-down"}}</summary>
+    <summary><small>U ovom poglavlju</small><span>12 podnaslova</span>{{icon "chevron-down"}}</summary>
     <nav aria-label="U ovom poglavlju: Očitanja">
       <a href="#ocitanja-zadnje">Zadnje očitanje</a>
       <a href="#ocitanja-graf">Kretanje vodostaja</a>
       <a href="#ocitanja-popis">Upis i popis očitanja</a>
+      <a href="#ocitanja-uz-vodostaj">Temperatura, protok, led i kiša</a>
       <a href="#ocitanja-objekti">Ustave i crpne stanice</a>
       <a href="#ocitanja-vaznost">Zašto je ručno očitanje važno</a>
       <a href="#ocitanja-raspon">Vrijednosti izvan raspona</a>
@@ -1104,116 +1185,169 @@
     </nav>
   </details>
   <div class="reg-card pomoc-tekst">
-    <p>Očitanja koja ovaj program sam vodi: ono što vodočuvar upiše, što se uveze s letva.voda.hr
-      ili što stigne telemetrijom, odnosno drugim kanalima koje program podržava. Za razliku od arhive,
-      ova se očitanja <strong>mogu ispraviti</strong>, a vide ih i <strong>drugi uredi</strong> koji
-      prate letvu.</p>
+    <p>Ovo poglavlje opisuje očitanja koja program sam vodi. To je ono što vodočuvar upiše, što se
+      uveze s letva.voda.hr i što stigne telemetrijom ili drugim kanalima koje program podržava.
+      Očitanja vide i <strong>drugi uredi</strong> koji prate letvu.</p>
+    <p>Očitanje se <strong>može ispraviti</strong>. Ispravak ga stvarno mijenja, a program pamti kad
+      je i što promijenjeno. Arhiva vodostaja radi drukčije: izvorna vrijednost ostaje netaknuta, a
+      ispravak se upisuje kao zaseban zapis preko nje.</p>
     <p><strong>Popis letava</strong> pokazuje zadnje očitanje svake letve, složeno po vodi
       (Dunav, Drava…), s objektima s letvom na kraju. Uz letvu su strelica kretanja, sat očitanja,
-      kako je očitano i tko je očitao, stupanj obrane ako je na snazi, a crvenim slovima i
-      <span class="ocitanja-kvar">Mjerni uređaj je vjerojatno u kvaru.</span> kad mjerenje ne izgleda pravo.</p>
-    {{template "pomocSlika" (list "ocitanja-popis" "Popis letava po vodama: Batina raste i u pripremnom je stanju, uz Belišće piše da je mjerni uređaj vjerojatno u kvaru, Donji Miholjac pada i očitao ga je vodočuvar." "736")}}
-    <p>Čipovi iznad popisa sužavaju ga: <strong>Moje letve</strong> ostavlja letve koje ste
+      kako je očitano i tko je očitao te stupanj obrane ako je na snazi.</p>
+    <p>Čipovi iznad popisa sužavaju ga. <strong>Moje letve</strong> ostavlja letve koje ste
       u zadnjih 90 dana sami očitali, a <strong>Sektor</strong> i <strong>Područje</strong> otvaraju
       izbor. Povećalo otvara pretragu po nazivu, a karta otvara Kartu zumiranu na letve s popisa.
       Ispod popisa je poveznica na sve letve iz registara, i one bez očitanja.</p>
+    <p><strong>Mjerni uređaj u kvaru.</strong> Kad mjerenje ne izgleda pravo, uz letvu crvenim
+      slovima piše <span class="ocitanja-kvar">Mjerni uređaj je vjerojatno u kvaru.</span> Više o
+      tome piše pod <a href="#ocitanja-kvar">Kvar mjernog uređaja</a>.</p>
+    {{template "pomocSlika" (list "ocitanja-popis" "Popis letava po vodama: Batina raste i u pripremnom je stanju, uz Belišće piše da je mjerni uređaj vjerojatno u kvaru, Donji Miholjac pada i očitao ga je vodočuvar." "736")}}
     <p>Letva ima kartice <strong>Kartica</strong> (što letva jest), <strong>Očitanja</strong>,
-      <strong>Historijat</strong> i <strong>Uvoz i izvoz</strong>. Desno su <em>Uredi</em> i <em>Upiši očitanje</em>; na mobitelu i
-      tabletu Upiši očitanje je gumb dolje desno, iznad donjeg izbornika. Na širokom zaslonu popis ostaje lijevo
-      od otvorene letve, s istim filtrima, pa se iz letve u letvu prelazi jednim klikom.</p>
+      <strong>Historijat</strong> i <strong>Uvoz i izvoz</strong>. Desno su <em>Uredi</em> i
+      <em>Upiši očitanje</em>.</p>
     {{template "pomocSlika" (list "ocitanja-upisi-gumb" "Vrh stranice letve Batina na računalu: desno su Uredi i gumb Upiši očitanje, ispod kartice Kartica, Očitanja, Historijat te Uvoz i izvoz." "728")}}
+    <p><strong>Mobitel i tablet.</strong> Na mobitelu i tabletu <em>Upiši očitanje</em> je gumb
+      dolje desno. Na mobitelu stoji iznad donjeg izbornika. Tablet donjeg izbornika nema, jer mu je
+      izbornik uska traka sa strane.</p>
+    <p><strong>Široki zaslon.</strong> Na širokom zaslonu popis ostaje lijevo od otvorene letve, s
+      istim filtrima, pa se iz letve u letvu prelazi jednim klikom.</p>
     {{if .VidiOcitanja}}<p><a class="btn btn-secondary btn-sm" href="/readings">{{icon "ruler"}} Otvori Očitanja</a></p>{{end}}
 
     <h3 id="ocitanja-zadnje">Zadnje očitanje</h3>
-    <p>Gore stoji zadnje očitanje i uz njega sve što se iz njega da izračunati:</p>
+    <p>Na vrhu stranice letve stoji zadnje očitanje i uz njega sve što se iz njega da izračunati:</p>
     <ul>
       <li><strong>Kota vode</strong> — apsolutna visina vodne plohe, u svakom visinskom sustavu
-        koji letva ima. Letva mjeri od svoje nule; kota kaže koliko je voda visoka nad morem.
-        Po tome se na terenu računa koliko obranu treba nadvisiti vrećama, box barijerama ili
-        drugim sredstvima obrane.</li>
-      <li><strong>Protok</strong> — koliko vode prolazi, u m³/s. Računa se službenom krivuljom
-        DHMZ-a koja je vrijedila u trenutku tog očitanja. Krivulje nema za svaku letvu, a ni za
-        svaki vodostaj. Do 20 cm izvan kraja krivulje program može prikazati procjenu uz jasno
-        upozorenje; dalje od toga protok ne izmišlja.</li>
+        koji letva ima. Letva mjeri od svoje nule, a kota kaže koliko je voda visoka nad morem. Po
+        tome se na terenu računa koliko obranu treba nadvisiti vrećama, box barijerama ili drugim
+        sredstvima obrane.</li>
+      <li><strong>Protok</strong> — koliko vode prolazi, u m³/s. Računa se krivuljom protoka koja
+        je vrijedila na dan tog očitanja. Najčešće je to službena krivulja DHMZ-a, a gdje nje nema,
+        krivulja iz drugog izvora, npr. Hrvatskih voda za Donju Dubravu.</li>
       <li><strong>Mjereni protok i temperatura vode</strong> — upisuju se kad su stvarno izmjereni.
-        Mjereni protok ima prednost pred izračunom iz krivulje protoka, ali oba ostaju objašnjena.
-        Protok koji uz vodostaj stigne s javne stranice Hrvatskih voda ili s mađarskog vizugy.hu
-        nosi način <em>iz krivulje</em>: služba ga je izračunala iz vodostaja, pa nije
-        hidrometrijsko mjerenje.</li>
+        Mjereni protok ima prednost pred izračunom iz krivulje protoka, ali oba ostaju objašnjena.</li>
       <li><strong>Pragovi</strong> — četiri stupnja obrane te najviši i najniži zabilježeni vodostaj.</li>
     </ul>
     {{template "pomocSlika" (list "ocitanja-zadnje" "Zadnje očitanje letve Batina: 524 cm uz oznaku Pripremno stanje, vrijeme i način očitanja, kota vode u metrima nad morem te pragovi P, R, I, IS i najviši i najniži zabilježeni vodostaj." "728")}}
+    <p><strong>Bez krivulje.</strong> Krivulje protoka nema za svaku letvu, a ni za svaki vodostaj.
+      Do 20 cm izvan kraja krivulje program može prikazati procjenu uz jasno upozorenje. Dalje od
+      toga protok ne izmišlja.</p>
+    <p><strong>Protok s javne stranice.</strong> Protok koji uz vodostaj stigne s javne stranice
+      Hrvatskih voda ili s mađarskog vizugy.hu nosi način <em>iz krivulje</em>. Služba ga je
+      izračunala iz vodostaja, pa nije hidrometrijsko mjerenje.</p>
 
     <h3 id="ocitanja-graf">Kretanje vodostaja</h3>
-    <p>Graf pokazuje isto razdoblje koje je odabrano u <em>Pogledu</em> ispod njega — zadano
-      zadnjih 30 dana. Prijelaz mišem preko crte pokazuje vrijednost i vrijeme. Kad se lista
-      tablica, na grafu se osjenča dio koji je upravo u njoj; sam graf se ne prerazapinje, da se
-      vidi gdje ste u cjelini. Kad letva ima prognozu, crta se nastavlja prognozom s rasponom do
-      kraja razdoblja, a ispod grafa piše kad je izdana i u koliko slučajeva vrijednost ostaje u
-      rasponu.</p>
+    <p>Graf na stranici letve pokazuje isto razdoblje koje je odabrano u <em>Pogledu</em> ispod
+      njega, zadano zadnjih 30 dana. Prijelaz mišem preko crte pokazuje vrijednost i vrijeme.</p>
+    <p>Kad letva ima prognozu, crta se nastavlja prognozom s rasponom do kraja razdoblja. Ispod
+      grafa piše kad je prognoza izdana i u koliko slučajeva vrijednost ostaje u rasponu.</p>
+    <p><strong>Osjenčani dio.</strong> Kad tablica očitanja ima više stranica, na grafu je osjenčan
+      dio koji je u tablici kad se stranica otvori. Listanje tablice tu sjenu ne pomiče, dok se
+      stranica ponovno ne učita. Sam graf se pri listanju ne prerazapinje, da se vidi gdje ste u
+      cjelini.</p>
     {{template "pomocSlika" (list "ocitanja-graf" "Graf vodostaja letve Batina s čipovima 7 i 30 dana: vodostaj raste preko crtkane crte pripremnog stanja, a dalje se nastavlja crvena crta prognoze s rasponom do 1. 12.; osjenčan je dio koji je u tablici, a ispod grafa piše kad je prognoza izdana." "694")}}
-    <p>Prekid u crti znači da podataka nema. Crta se namjerno ne povlači preko praznine — to bi
-      tvrdilo da podatak postoji ondje gdje ga nema.</p>
+    <p><strong>Prekid u crti</strong> znači da podataka nema. Crta se namjerno ne povlači preko
+      praznine, jer bi to tvrdilo da podatak postoji ondje gdje ga nema.</p>
     <p>Ispod grafa stoji <a href="#letva-korito">presjek korita</a> s vodom ucrtanom po zadnjem
       očitanju razdoblja.</p>
 
     <h3 id="ocitanja-popis">Upis i popis očitanja</h3>
-    <p>Popis upisanih očitanja, novije prvo. Uz svako stoji odakle je došlo (ručno, uvoz,
-      telemetrija) i tko ga je upisao. Na telefonu se očitanje upisuje
-      velikim poljem za broj — na terenu se ne pogađa sitna tipka.</p>
-    <p>Vodostaj se upisuje ovim redom: otvorite letvu, pritisnite <em>Upiši očitanje</em>,
-      upišite vodostaj u centimetrima i pritisnite <em>Spremi očitanje</em>. Vrijeme je zadano
-      sad; promijenite ga samo kad upisujete naknadno. Brojčana tipkovnica na mobitelu nema
-      minus, pa predznak mijenja gumb <strong>±</strong> uz polje. Temperatura vode, protok, led i
-      kiša upisuju se u istom obrascu (<a href="#ocitanja-uz-vodostaj">Temperatura, protok, led i
-      kiša</a>).</p>
+    <p>Vodostaj letve upisuje se ovim redom:</p>
+    <ol>
+      <li>Otvorite letvu.</li>
+      <li>Pritisnite <em>Upiši očitanje</em>.</li>
+      <li>Upišite vodostaj u centimetrima.</li>
+      <li>Pritisnite <em>Spremi očitanje</em>.</li>
+    </ol>
+    <p>Na telefonu se očitanje upisuje velikim poljem za broj, da se na terenu ne pogađa sitna
+      tipka. Brojčana tipkovnica na mobitelu nema minus, pa predznak mijenja gumb
+      <strong>±</strong> uz polje.</p>
     {{template "pomocSlika" (list "ocitanja-upis" "Upis vodostaja na mobitelu za letvu Donji Miholjac: ispod naslova je zadnje očitanje, otvorena je kartica Vodostaj, a u veliko polje upisano je 145 cm, uz gumb ± za minus." "359")}}
-    <p><strong>Bez signala</strong> se očitanje ne može spremiti: program radi samo dok mobitel ima
-      vezu. Zapišite vodostaj i vrijeme očitanja, a upišite ih kad se spojite. U obrascu tada
-      <em>Vrijeme očitanja</em> promijenite na vrijeme kad ste letvu stvarno očitali. Kad je to više od
-      pola sata prije upisa, program pita je li vrijeme točno; potvrdite.</p>
-    <p>U planu je lagana aplikacija za mobitel koja će očitanje spremiti i bez signala i poslati ga
-      sama kad se veza vrati, pa olovka i papir više neće trebati. Zasad je nema, pa vrijedi
+    <p>Vrijeme je zadano sad. Promijenite ga samo kad upisujete naknadno. Temperatura vode, protok,
+      led i kiša upisuju se u istom obrascu (<a href="#ocitanja-uz-vodostaj">Temperatura, protok,
+      led i kiša</a>).</p>
+    <p><strong>Bez signala</strong> se očitanje ne može spremiti, jer program radi samo dok mobitel
+      ima vezu. Tada ovako:</p>
+    <ol>
+      <li>Zapišite vodostaj i vrijeme očitanja.</li>
+      <li>Kad se spojite, upišite vodostaj u obrazac.</li>
+      <li><em>Vrijeme očitanja</em> promijenite na vrijeme kad ste letvu stvarno očitali.</li>
+      <li>Kad je to više od pola sata prije upisa, program pita je li vrijeme točno. Potvrdite.</li>
+    </ol>
+    <p>U planu je lagana aplikacija za mobitel koja će očitanje spremiti i bez signala. Poslat će
+      ga sama kad se veza vrati, pa olovka i papir više neće trebati. Zasad je nema, pa vrijedi
       postupak iznad.</p>
-    <p>Ostala polja obrasca:</p>
+
+    <h4 id="ocitanja-polja">Ostala polja obrasca očitanja</h4>
+    <p>Uz vodostaj i vrijeme, obrazac kojim se upisuje očitanje letve ima još nekoliko polja. Polje
+      <strong>Što ovo očitanje jest</strong> ima zadano <em>obična napomena</em>. Drugo odaberite kad
+      vrijednost nije obično očitanje:</p>
     <ul>
-      <li><strong>Što ovo očitanje jest</strong> — zadano je <em>obična napomena</em>. Drugo odaberite
-        kad vrijednost nije obično očitanje: <em>očitan maksimum</em> ili <em>očitan minimum</em> kad ste
-        vidjeli vrh ili dno vala (u arhivi ulaze među zabilježene vrhove i dna), <em>voda preko
-        letve</em> (prava razina je viša), <em>letva na suhom</em> (prava razina je niža),
-        <em>procjena, nije očitano</em>, <em>nepouzdano očitanje</em> (npr. led ili oštećena letva) i
-        <em>događaj</em> (npr. proboj ili zatvorena ustava; vodostaj ostaje kakav jest). Izbor ostaje uz
-        vodostaj i kad očitanje uđe u arhivu. Kad u napomenu upišete npr. „maksimum” ili „minimum”,
-        program sam predloži vrstu.</li>
+      <li><em>očitan maksimum</em> ili <em>očitan minimum</em> kad ste vidjeli vrh ili dno vala,</li>
+      <li><em>voda preko letve</em>: prava razina je viša,</li>
+      <li><em>letva na suhom</em>: prava razina je niža,</li>
+      <li><em>procjena, nije očitano</em>,</li>
+      <li><em>nepouzdano očitanje</em>, npr. led ili oštećena letva,</li>
+      <li><em>događaj</em>, npr. proboj ili zatvorena ustava; vodostaj ostaje kakav jest.</li>
+    </ul>
+    <p>Izbor ostaje uz vodostaj i kad očitanje uđe u arhivu. Tada se vidi kao značka uz vrijednost
+      na kartici <strong>Historijat</strong>.</p>
+    <p>Oznaka zasad ne mijenja zabilježeni najviši i najniži vodostaj letve. On se računa iz arhive i
+      svih očitanja, s oznakom ili bez nje.</p>
+    <p>Kad u napomenu upišete npr. „maksimum” ili „minimum”, program sam predloži vrstu.</p>
+    <p>Uz to obrazac ima još ova polja:</p>
+    <ul>
       <li><strong>Napomena uz vodostaj</strong> — slobodan tekst, npr. „letva oštećena, procjena”.</li>
       <li><strong>Vrijeme očitanja</strong> — ako ga ne dirate, vrijedi trenutak kad pritisnete
         <em>Spremi očitanje</em>.</li>
       <li><strong>Način</strong> — <em>ručno</em> kad ste letvu očitali vi ili vam je vrijednost
         javljena, <em>automatski</em> kad prepisujete vrijednost mjernog uređaja. Samo ručno očitanje
-        služi za <a href="#ocitanja-rucno">ispravak mjernog uređaja</a>. Vodočuvar, strojar i ostali
-        na terenu ovo polje ne vide: njihovo očitanje je uvijek ručno.</li>
+        služi za <a href="#ocitanja-rucno">ispravak mjernog uređaja</a>.</li>
       <li><strong>Očitao</strong> — tko je letvu očitao. Prazno znači vi. Ime upišite kad upisujete
         tuđe očitanje, npr. vodočuvara koji vam ga je javio telefonom.</li>
     </ul>
-    <p>Kad letva nije u vašem sektoru, umjesto polja Očitao stoji <strong>Tko je očitao i kako ste
-      dobili vrijednost</strong>, i bez njega se očitanje ne sprema, npr. „vodočuvar Ivan, telefonom”.
-      Tako se upisuje pojedino očitanje, npr. kad telemetrija ne radi pa vrijednost dobijete
+    <p><strong>Na terenu nema polja Način.</strong> Vodočuvar, strojar i ostali na terenu polje
+      <em>Način</em> ne vide. Njihovo očitanje je uvijek ručno.</p>
+
+    <h4 id="ocitanja-tko-upisuje">Tko upisuje, ispravlja i briše očitanje</h4>
+    <p>Očitanje na letvu upisuje svatko s dužnošću u sektoru koji letvu prati, i Dežurni operater
+      u COP-u. Gost i Preglednik ne upisuju.</p>
+    <p>Sektor letve dolazi preko njezinih dionica. Stranoj letvi sektor se upisuje u obrascu letve
+      (<a href="#stations">Letve</a>). Letvu bez ijednog sektora upisuje svatko tko igdje upisuje,
+      dok joj se sektor ne upiše.</p>
+    <p>Svoje očitanje ispravljate dok imate dužnost u sektoru letve, a kad je izgubite, još 72 sata
+      od upisa.</p>
+    <p>Brisati, i ispravljati tuđe, smije samo onaj tko odgovara za letvu. To su dužnost na njezinoj
+      dionici, uprava njezina branjenog područja ili sektora i razina 1. Za letvu bez dionica
+      odgovara uprava sektora koji je prati. Obrisano očitanje ostaje u povijesti zapisa.</p>
+    <p><strong>Letva izvan vašeg sektora.</strong> Kad letva nije u vašem sektoru, umjesto polja
+      <em>Očitao</em> stoji <strong>Tko je očitao i kako ste dobili vrijednost</strong>. Bez njega se
+      očitanje ne sprema, npr. „vodočuvar Ivan, telefonom”.</p>
+    <p>Tako se upisuje pojedino očitanje, npr. kad telemetrija ne radi pa vrijednost dobijete
       telefonom. Uvoz više očitanja odjednom i ispravak tuđih očitanja na takvoj letvi ostaju onima
       iz njezina sektora.</p>
-    <p>Očitanje na letvu upisuje svatko s dužnošću u sektoru koji letvu prati, i Dežurni operater
-      u COP-u; Gost i Preglednik ne upisuju. Sektor letve dolazi preko njezinih dionica, a stranoj
-      letvi upisuje se u obrascu letve (<a href="#stations">Letve</a>). Letvu bez ijednog
-      sektora upisuje svatko tko igdje upisuje, dok joj se sektor ne upiše.</p>
-    <p>Svoje očitanje ispravljate dok imate dužnost u sektoru letve, a kad je izgubite, još 72 sata
-      od upisa. Brisati, i ispravljati tuđe, smije samo onaj tko odgovara za letvu: dužnost na
-      njezinoj dionici, uprava njezina branjenog područja ili sektora i razina 1; za letvu bez
-      dionica uprava sektora koji je prati. Obrisano očitanje ostaje u povijesti zapisa.</p>
-    <p>Krivo upisan vodostaj ispravite ovako: na letvi u popisu <em>Svježa očitanja</em> pritisnite
-      olovku uz očitanje, upišite točnu vrijednost i spremite. Olovka stoji samo uz očitanja koja
-      smijete ispraviti.</p>
+
+    <h4 id="ocitanja-svjeza">Svježa očitanja: popis, ispravak i preuzimanje</h4>
+    <p>Na stranici letve popis <em>Svježa očitanja</em> pokazuje upisana očitanja te letve, novije
+      prvo. Uz svako piše tko je očitao, kako je upisano u polju <em>Očitao</em>. Ako je polje
+      ostalo prazno, to je onaj tko je očitanje upisao.</p>
+    <p>Uz očitanje koje nije upisano ručno piše i odakle je došlo: <em>uvoz</em> ili
+      <em>automatski</em>. Uvoz su i očitanja preuzeta s javnih stranica i telemetrije. Uz njih
+      umjesto imena stoji adresa izvora, npr. hdv.voda.hr. Ručno upisano očitanje te oznake nema.</p>
+    <p>Krivo upisan vodostaj ispravite ovako:</p>
+    <ol>
+      <li>Na letvi u popisu <em>Svježa očitanja</em> pritisnite olovku uz očitanje.</li>
+      <li>Upišite točnu vrijednost.</li>
+      <li>Spremite.</li>
+    </ol>
+    <p>Olovka stoji samo uz očitanja koja smijete ispraviti.</p>
     {{template "pomocSlika" (list "ocitanja-ispravak" "Svježa očitanja letve Donji Miholjac na mobitelu vodočuvara: tri jutarnja očitanja, svako s vodostajem, kotom i imenom vodočuvara, a desno olovka za ispravak." "359")}}
-    <p>Ako letva ima adresu podržane javne stranice, program jednom na sat sam preuzme objavljeno
-      očitanje. Uz takvo očitanje piše <em>uvoz</em>, pa se ne miješa s ručnim upisom vodočuvara.</p>
+    <p><strong>Satno preuzimanje.</strong> Letva može imati adresu podržane javne stranice. Kad je
+      u obrascu letve uključeno <em>Preuzimaj očitanja s javne stranice svaki sat</em>, program
+      jednom na sat sam preuzme objavljena očitanja koja još nema.</p>
+    <p>Isto vrijedi kad je uključeno <em>Čitaj vodostaj s telemetrije umjesto s javne stranice</em> i
+      upisana postaja na telemetriji. Bez uključene sklopke adresa služi samo za gumb
+      <em>Preuzmi s …</em> na stranici letve.</p>
+    <p>Uz preuzeto očitanje piše <em>uvoz</em>, pa se ne miješa s ručnim upisom vodočuvara.</p>
 
     <h3 id="ocitanja-uz-vodostaj">Temperatura, protok, led i kiša</h3>
     <p>Uz vodostaj se u istom obrascu upisuje i ono što ste izmjerili ili vidjeli na letvi. Sve se
@@ -1223,34 +1357,37 @@
       obrasca, pokraj kartice <em>Vodostaj</em>. Upišite ih samo kad ste ih stvarno izmjerili.</p>
     <p><strong>Led.</strong> Uz očitanje letve u polju <em>Led</em> izaberite što vidite na rijeci:
       nema leda, frazil i sante, obalni led, ledohod ili ledostaj. Uz ledohod upišite i koliki dio
-      površine prekriva ploveći led. Kad je letva pod ledom ili joj se ne može prići, upišite samo
-      led, bez vodostaja. Polje je samo uz letvu, ne uz ustavu ili crpnu stanicu. Zadnji upisani led
-      vidi se na <a href="#prognoze-led">Prognoze › Led</a>. Što koja riječ znači piše u
+      površine prekriva ploveći led.</p>
+    <p>Kad je letva pod ledom ili joj se ne može prići, upišite samo led, bez vodostaja. Polje je
+      samo uz letvu, ne uz ustavu ili crpnu stanicu. Zadnji upisani led vidi se na
+      <a href="#prognoze-led">Prognoze › Led</a>. Što koja riječ znači piše u
       <a href="#pojmovi-led">Pojmovniku</a>.</p>
-    <p><strong>Kiša.</strong> Na letvi uz koju stoji kišomjer (Borovik) obrazac ima i polje <strong>Oborina (mm)</strong>.
-      Kiša očitana ujutro upisuje se pod prethodni dan. Prazno polje znači da nije očitana, a 0 da
-      nije padala. Kiša se odmah vidi uz vodostaj, a na kišomjeru se pojavi u roku od sat vremena.</p>
+    <p><strong>Kiša.</strong> Na letvi uz koju stoji kišomjer (Borovik) obrazac ima i polje
+      <strong>Oborina (mm)</strong>. Kiša očitana ujutro upisuje se pod prethodni dan. Prazno polje
+      znači da nije očitana, a 0 da nije padala.</p>
+    <p>Kiša se odmah vidi uz vodostaj, a na kišomjeru se pojavi u roku od sat vremena.</p>
 
     <h3 id="ocitanja-objekti">Ustave i crpne stanice</h3>
-    <p>Ustava i crpna stanica imaju svoje očitanje, s više polja nego letva. Na stranici objekta
-      pritisnite <em>Upiši očitanje</em>.</p>
+    <p>Ustava i crpna stanica imaju svoje očitanje, s više polja nego letva. Upisuje se na stranici
+      objekta, gumbom <em>Upiši očitanje</em>.</p>
     <p>Na <strong>ustavi</strong> obrazac traži <strong>uzvodni</strong> i <strong>nizvodni
       vodostaj</strong> te položaj zapornice: <em>zatvorena</em> ili <em>otvorena</em>. Uz otvorenu se
-      pojavi polje <strong>Koliko je otvorena (%)</strong>, od 1 do 100; potpuno otvorena je 100.
+      pojavi polje <strong>Koliko je otvorena (%)</strong>, od 1 do 100, a potpuno otvorena je 100.
       Postotak nije obavezan.</p>
     {{template "pomocSlika" (list "ocitanja-ustava" "Upis očitanja ustave na mobitelu: uzvodni vodostaj 312 cm, nizvodni 287 cm, zapornica otvorena i ispod nje polje Koliko je otvorena s upisanih 40 posto." "359")}}
-    <p>Kad je ustava u sklopu crpne stanice, njezina se zapornica upisuje u očitanju te stanice.
-      Obrazac ustave tada umjesto zapornice pokaže poveznicu na stanicu.</p>
+    <p><strong>Ustava u sklopu crpne stanice.</strong> Njezina se zapornica upisuje u očitanju te
+      stanice. Obrazac ustave tada umjesto zapornice pokaže poveznicu na stanicu.</p>
     <p>Na <strong>crpnoj stanici</strong> upisuju se vodostaj i <strong>stanje crpne
       stanice</strong>: mirovanje, pokretanje, zaustavljanje ili kvar, a stanici sa sifonom i
-      sifoniranje. Pod <em>Sati rada agregata</em> upisuju se sati rada svakog agregata. Obrazac nudi
-      onoliko agregata koliko ih stanica ima, ali najviše tri; za četvrti i dalje sati se zasad ne
-      bilježe. Crpna stanica s ugrađenom ustavom ima i polje zapornice.</p>
+      sifoniranje. Pod <em>Sati rada agregata</em> upisuju se sati rada svakog agregata.</p>
+    <p>Obrazac nudi onoliko agregata koliko ih stanica ima, ali najviše tri. Za četvrti i dalje sati
+      se zasad ne bilježe. Crpna stanica s ugrađenom ustavom ima i polje zapornice.</p>
     <p>Crpna stanica s letvom i s vanjske strane traži dva vodostaja: <strong>Unutarnja strana,
       kanal</strong> i <strong>Vanjska strana</strong>.</p>
     <p>Vodostaj upisan na objektu program upiše i na njegove letve: kod ustave uzvodni i nizvodni,
-      kod crpne stanice unutarnju i vanjsku stranu. Tako ulazi i u graf i u prognozu letve. Takvo
-      očitanje letve ispravlja se i briše samo na objektu.</p>
+      kod crpne stanice unutarnju i vanjsku stranu. Tako ulazi i u graf i u prognozu letve.</p>
+    <p><strong>Ispravak prenesenog vodostaja.</strong> Takvo očitanje letve ispravlja se i briše
+      samo na objektu.</p>
 
     <h3 id="ocitanja-vaznost">Zašto je ručno očitanje važno</h3>
     <p>Mjerni uređaj s vremenom zna odlutati, zastati ili odskočiti, a letva ne griješi. Zato je
@@ -1261,13 +1398,14 @@
         očitanju</a>). Ispravak vrijedi tek kad ga potvrde dva uzastopna ručna očitanja, pa je svako
         važno.</li>
       <li><strong>Otkriva kvar.</strong> Kad uređaj stane ili odskoči, ručno očitanje je jedina prava
-        vrijednost tog dana, a vidi se i je li uređaj zaista u kvaru
+        vrijednost tog dana. Po njemu se vidi i je li uređaj zaista u kvaru
         (<a href="#ocitanja-kvar">Kvar mjernog uređaja</a>).</li>
       <li><strong>Puni arhivu.</strong> Ručna očitanja ostaju u arhivi vodostaja uz automatska. Što
         su nizovi duži i točniji, to su dugoročno bolje i prognoze.</li>
     </ul>
     <p>Zato: <strong>tko god je na terenu i prođe pored letve, neka je očita i upiše.</strong> To
-      traje minutu. Ako letva nije u vašem sektoru, program očitanje svejedno primi, samo uz podatak
+      traje minutu.</p>
+    <p><strong>Letva izvan vašeg sektora.</strong> Program očitanje svejedno primi, samo uz podatak
       tko je očitao i kako, npr. „na terenu, u prolazu”. Gost i preglednik ne upisuju.</p>
 
     <h3 id="ocitanja-raspon">Vrijednosti izvan raspona</h3>
@@ -1280,13 +1418,23 @@
       <li>vrijeme najviše sat unaprijed.</li>
     </ul>
     <p>Kad vrijednost izvan toga <strong>upišete</strong> u obrazac, program očitanje ne sprema.
-      Na vrhu obrasca piše što je krivo i koji raspon program prima, npr. <em>vodostaj 3500 cm je
-      izvan raspona: program prima od −500 do 3000 cm. Provjerite broj.</em> Sve što ste upisali
-      ostaje u obrascu: ispravite broj i spremite ponovno. Vrijednost izvan raspona koju
-      <strong>zalijepite</strong> program isto ne upiše i kaže zašto.</p>
+      Na vrhu obrasca piše što je krivo i koji raspon program prima. Na primjer: <em>vodostaj 3500 cm
+      je izvan raspona: program prima od −500 do 3000 cm. Provjerite broj.</em></p>
+    <p>Kod novog očitanja sve što ste upisali ostaje u obrascu: ispravite broj i spremite ponovno.</p>
     {{template "pomocSlika" (list "ocitanja-izvan-raspona" "Obrazac novog očitanja za Donji Miholjac na mobitelu: na vrhu crvena poruka da je vodostaj 3500 cm izvan raspona i da program prima od −500 do 3000 cm, a u polju vodostaja i dalje stoji 3500." "359")}}
-    <p>Ono što stiže <strong>samo</strong> — satno preuzimanje s javnih stranica i telemetrije te
-      uvoz iz evidencije BP16 i tablice centra — program izvan raspona ne upisuje:</p>
+    <p><strong>Zalijepljene vrijednosti.</strong> Vrijednost izvan raspona koju
+      <strong>zalijepite</strong> program isto ne upiše i kaže zašto.</p>
+    <p><strong>Izmjena postojećeg očitanja.</strong> Kad je vrijednost izvan raspona upisana pri
+      izmjeni, obrazac se ponovno otvori sa spremljenim vrijednostima. Izmjenu tada upišite opet.</p>
+    <p><strong>Letve akumulacija HEP-a.</strong> Letve uz brane na Dravi
+      (Varaždin, Čakovec, Dubrava) ne vode vodostaj nego kotu vodnog lica nad morem. Zato primaju
+      vrijednosti od 5000 do 40 000 cm. Uz naziv letve piše <strong>kota u cm n. m.</strong>
+      Oznaku postavlja program; u obrascu letve se ne mijenja.</p>
+
+    <h4 id="ocitanja-raspon-preuzimanje">Odbačeno pri preuzimanju i uvozu</h4>
+    <p>Vrijednost izvan raspona program ne upisuje ni kad očitanje stiže <strong>samo</strong>, bez
+      ručnog upisa. To su satno preuzimanje s javnih stranica i telemetrije te uvoz iz
+      evidencije BP16 i tablice centra. Iz njih program radi ovako:</p>
     <ul>
       <li>kad je kriv vodostaj ili kota, ne upisuje se cijelo očitanje, jer krivom zapisu pripada i
         protok koji izvor računa iz vodostaja. Sat tako ostaje slobodan, pa ga popuni rezervni izvor
@@ -1297,18 +1445,16 @@
       preuzimanje i uvoz poslije ne dopunjuju.</p>
     <p>Stranica letve pokazuje samo broj i zadnju odbačenu vrijednost, s danom i satom, npr.
       <em>Odbačeno izvan raspona: 50, zadnje −1102 cm u 03 h</em>. Popisa svih odbačenih vrijednosti
-      nema; uvoz u sažetku kaže koliko ih je odbacio. Kad to stiže s preuzimanja,
-      mjerni uređaj je vjerojatno u kvaru. Kad stiže iz uvoza starih evidencija, to je
-      greška u zapisu, pa je treba ispraviti ondje. Broj se ne poništava, ali uz zadnju vrijednost piše datum,
-      pa se vidi traje li to još. Broj vidi svako računalo koje prati letvu.</p>
-    <p>Isto tako se ne upisuje <strong>lažni skok</strong>: vodostaj s preuzimanja koji odskoči
-      više nego što ta letva inače skače u satu (najmanje 50 cm), a iduće očitanje se vrati na staru
-      razinu. I on se broji kao odbačen, npr. <em>zadnje skok na 830 cm</em>. Skok koji iduće
-      očitanje potvrdi upisuje se normalno. Ručno upisano očitanje na skok se ne provjerava. Prognoza
-      takve vrijednosti ne uzima i to napiše uz izdanje.</p>
-    <p>Letve akumulacija HEP-a uz brane na Dravi (Varaždin, Čakovec, Dubrava) ne vode vodostaj nego
-      kotu vodnog lica nad morem, pa primaju vrijednosti od 5000 do 40 000 cm. Uz naziv letve piše
-      <strong>kota u cm n. m.</strong> Oznaku postavlja program; u obrascu letve se ne mijenja.</p>
+      nema. Uvoz u sažetku kaže koliko ih je odbacio.</p>
+    <p>Kad odbačene vrijednosti stižu s preuzimanja, mjerni uređaj je vjerojatno u kvaru. Kad
+      stižu iz uvoza starih evidencija, to je greška u zapisu, pa je treba ispraviti ondje.</p>
+    <p>Broj se ne poništava, ali uz zadnju vrijednost piše datum, pa se vidi traje li to još.
+      Broj vidi svako računalo koje prati letvu.</p>
+    <p><strong>Lažni skok.</strong> Isto tako se ne upisuje lažni skok s preuzimanja. To je vodostaj
+      koji odskoči više nego što ta letva inače skače u satu (najmanje 50 cm), a iduće očitanje se
+      vrati na staru razinu. I on se broji kao odbačen, npr. <em>zadnje skok na 830 cm</em>.</p>
+    <p>Skok koji iduće očitanje potvrdi upisuje se normalno. Ručno upisano očitanje na skok se ne
+      provjerava. Prognoza takve vrijednosti ne uzima i to napiše uz izdanje.</p>
 
     <h3 id="ocitanja-kvar">Kvar mjernog uređaja</h3>
     <p><strong>Što napraviti:</strong> ako ste blizu letve, očitajte je i upišite vodostaj. Ručno
@@ -1316,76 +1462,107 @@
       (<a href="#ocitanja-vaznost">Zašto je ručno očitanje važno</a>).</p>
     <p>Uređaj koji zaglavi pokazuje istu vrijednost satima, a voda se u međuvremenu mijenja. Program
       to javlja kad automatsko očitanje stoji unutar 1 cm dulje nego što ta letva u arhivi normalno
-      stoji (najmanje 6 sati), a uz to se susjedna letva iste rijeke u tom vremenu pomaknula, ili se
-      u tu vrijednost skočilo, ili je ona daleko izvan uobičajenog raspona letve. Isto se javlja kad
-      mjerni uređaj odskoči daleko od prave razine i ondje se drži, npr. 1385 cm umjesto oko −120 cm.
-      Tada je na vrhu stranice letve okvir <em>Mjerni uređaj je vjerojatno u kvaru</em>, a u popisu
+      stoji (najmanje 6 sati). Uz to mora vrijediti jedno od ovoga:</p>
+    <ul>
+      <li>susjedna letva iste rijeke u tom se vremenu pomaknula,</li>
+      <li>u tu se vrijednost skočilo,</li>
+      <li>vrijednost je daleko izvan uobičajenog raspona letve.</li>
+    </ul>
+    <p>Isto se javlja kad mjerni uređaj odskoči daleko od prave razine i ondje se drži, npr. 1385 cm
+      umjesto oko −120 cm.</p>
+    <p>Tada je na vrhu stranice letve okvir <em>Mjerni uređaj je vjerojatno u kvaru</em>, a u popisu
       Očitanja uz letvu trokut i ista rečenica. Okvir nestane sam kad mjerni uređaj opet radi.</p>
     {{template "pomocSlika" (list "ocitanja-kvar" "Okvir na vrhu stranice letve: mjerenje stoji na istoj vrijednosti od jučer, a u nju se skočilo; ispod je zadnje očitanje s pragovima." "728")}}
-    <p>Očitanja se zbog toga ne brišu. Kad kvar potvrđuje susjedna letva, prognoza ta očitanja ne uzima i
-      računa kao da mjerenja nema; inače ih uzima, a uz izdanje stoji napomena.</p>
-    <p>Niska vrijednost koja stoji dok se susjedne letve samo spuštaju vjerojatno nije kvar: voda je
-      pala ispod dosega mjernog uređaja. Tada okvir kaže <em>Voda je vjerojatno ispod dosega mjernog uređaja</em>, a
-      prognoza ta očitanja uzima, jer prava razina nije viša od njih.</p>
-    <p>Mjerni uređaj koji u tjedan dana barem tri puta lažno odskoči i vrati se dobije okvir
-      <em>Mjerni uređaj često odskoči</em> s popisom odbačenih skokova. Ustave, crpne stanice, elektrane i
-      akumulacije se ne provjeravaju, jer njihovu razinu vodi čovjek ili elektrana.</p>
+    <p>Očitanja se zbog toga ne brišu. Kad kvar potvrđuje susjedna letva, prognoza ta očitanja ne
+      uzima i računa kao da mjerenja nema. Inače ih uzima, a uz izdanje stoji napomena.</p>
+    <p><strong>Voda ispod dosega uređaja.</strong> Niska vrijednost koja stoji dok se susjedne letve
+      samo spuštaju vjerojatno nije kvar: voda je pala ispod dosega mjernog uređaja. Tada okvir kaže
+      <em>Voda je vjerojatno ispod dosega mjernog uređaja</em>. Prognoza ta očitanja uzima, jer prava
+      razina nije viša od njih.</p>
+    <p><strong>Uređaj koji često odskoči.</strong> Mjerni uređaj koji u tjedan dana barem tri puta
+      lažno odskoči i vrati se dobije okvir <em>Mjerni uređaj često odskoči</em> s popisom
+      odbačenih skokova.</p>
+    <p><strong>Objekti se ne provjeravaju.</strong> Ustave, crpne stanice, elektrane i akumulacije
+      se ne provjeravaju, jer njihovu razinu vodi čovjek ili elektrana.</p>
 
     <h3 id="ocitanja-rucno">Ispravak po ručnom očitanju</h3>
     <p>Mjerni uređaj s vremenom zna odlutati, pa pokazuje više ili manje nego što stoji na letvi.
       Ručno očitanje je mjerodavno. Kad ga upišete na letvi koja se preuzima automatski, program ga
       usporedi s onim što je uređaj pokazao u isto vrijeme.</p>
-    <p>Razliku do 5 cm program ne dira, jer je to unutar točnosti uređaja. Veću razliku ispravlja tek
-      kad je potvrde dva uzastopna ručna očitanja koja se slažu na 10 cm. Jedna pogrešno upisana
-      znamenka tako ne pomiče ništa. Od tada svako preuzeto očitanje dobiva tu razliku, sve do
-      sljedećeg ručnog očitanja. Uz ispravljeno očitanje piše što je pokazao uređaj i za koliko je
-      ispravljeno, npr. <em>uređaj 355 cm, ispravljeno −43 cm po ručnom očitanju</em>.</p>
+    <p>Razliku do 5 cm program ne dira, jer je to unutar točnosti uređaja. Veću razliku ispravlja
+      tek kad je potvrde dva uzastopna ručna očitanja koja se slažu na 10 cm. Jedna pogrešno upisana
+      znamenka tako ne pomiče ništa.</p>
+    <p>Od tada svako preuzeto očitanje dobiva tu razliku, sve do sljedećeg ručnog očitanja. Uz
+      ispravljeno očitanje piše što je pokazao uređaj i za koliko je ispravljeno, npr. <em>uređaj
+      355 cm, ispravljeno −43 cm po ručnom očitanju</em>.</p>
     <p>Kad je ispravak 10 cm ili veći, na vrhu stranice letve stoji okvir <em>Mjerni uređaj treba
-      ispraviti na terenu</em>, a u popisu Očitanja uz letvu ista rečenica. To je znak ekipi koja
+      ispraviti na terenu</em>. Ista rečenica stoji i uz letvu u popisu Očitanja. To je znak ekipi koja
       održava uređaje. Ispravak prestaje sam kad se ručno očitanje i uređaj opet slože na 5 cm.</p>
-    <p>Dok razliku još nije potvrdilo drugo očitanje, okvir kaže <em>Ručno očitanje odstupa od mjernog
-      uređaja</em>. Ako je očitanje krivo upisano, ispravite ga; program tada sam ponovno izračuna
-      preuzeta očitanja poslije njega.</p>
+    <p><strong>Razlika još nije potvrđena.</strong> Dok razliku nije potvrdilo drugo očitanje, okvir
+      kaže <em>Ručno očitanje odstupa od mjernog uređaja</em>.</p>
     {{template "pomocSlika" (list "ocitanja-odstupa" "Okvir na vrhu stranice letve Osijek: ručno očitanje u 17:00 je 276 cm, a uređaj je tada pokazivao 300 cm; ispravljati se počinje kad razliku potvrdi sljedeće ručno očitanje. Ispod je zadnje očitanje s pragovima." "728")}}
+    <p><strong>Krivo upisano ručno očitanje.</strong> Ako je očitanje krivo upisano, ispravite ga.
+      Program tada sam ponovno izračuna preuzeta očitanja poslije njega.</p>
 
     <h3 id="ocitanja-skupno">Unos više odjednom</h3>
     <p>Unos više očitanja, izvoz i ispravak u tablici su na kartici letve <strong>Uvoz i
       izvoz</strong>. Excel izvješće za odabrano razdoblje tamo može preuzeti svatko tko vidi
-      letvu, a CSV, ispravke i skupni unos onaj tko smije upisivati očitanja.</p>
+      letvu. CSV, ispravke i skupni unos može onaj tko smije upisivati očitanja.</p>
     <p>Umjesto upisa jednog po jednog, može se zalijepiti tablica s letva.voda.hr ili priložiti
-      Excel datoteka. Program prvo pokaže <strong>što bi se upisalo</strong> i tek nakon potvrde
-      upisuje. Vrijeme se čita kao lokalno, onako kako piše na zaslonu izvora.</p>
+      Excel datoteka:</p>
+    <ol>
+      <li>Zalijepite tablicu ili odaberite datoteku.</li>
+      <li>Pritisnite <em>Pogledaj što bi se upisalo</em>.</li>
+      <li>Program prvo pokaže <strong>što bi se upisalo</strong>. Tek nakon potvrde upisuje.</li>
+    </ol>
+    <p>Vrijeme se čita kao lokalno, onako kako piše na zaslonu izvora.</p>
     {{template "pomocSlika" (list "ocitanja-skupno" "Kartica Uvoz i izvoz letve Batina: u polje su zalijepljena tri satna očitanja s letva.voda.hr, ispod je izbor datoteke i gumb Pogledaj što bi se upisalo." "728")}}
-    <p>Vlastitu tablicu složite s dva stupca: u prvom redu naslovi <strong>Vrijeme</strong> i
-      <strong>Vodostaj (cm)</strong>, a ispod svaki sat u svom retku, npr. <code>25.11.2026. 07:00</code>
-      i <code>512</code>. Vrijeme smije biti i pravi Excelov datum. Spremite je kao Excel (.xlsx) ili
-      CSV; CSV smije imati točku-zarez ili zarez. Primjer za preuzimanje:
-      <a href="{{statika "predlosci/ocitanja-primjer.xlsx"}}" download>ocitanja-primjer.xlsx</a> ili
-      <a href="{{statika "predlosci/ocitanja-primjer.csv"}}" download>ocitanja-primjer.csv</a>.</p>
+    <p><strong>Vlastita tablica.</strong> Složite je s dva stupca. U prvom redu su naslovi
+      <strong>Vrijeme</strong> i <strong>Vodostaj (cm)</strong>, a ispod svaki sat u svom retku, npr.
+      <code>25.11.2026. 07:00</code> i <code>512</code>. Vrijeme smije biti i pravi Excelov datum.</p>
+    <p>Spremite je kao Excel (.xlsx) ili CSV. CSV smije imati točku-zarez ili zarez.</p>
     {{template "pomocSlika" (list "ocitanja-tablica" "Primjer tablice u Excelu: u prvom redu naslovi Vrijeme i Vodostaj (cm), ispod pet satnih očitanja od 25.11.2026. 07:00 do 11:00, s vodostajima od 512 do 521 cm." "620")}}
 
     <h3 id="ocitanja-ispravak">Provjera i ispravak u tablici</h3>
-    <p>Očitanja se izvoze u CSV — cijelo odabrano razdoblje ili sve — pa se u tablici pregledaju
-      i po potrebi isprave. Ispravljena datoteka vraća se natrag i program prvo pokaže
-      <strong>što bi se promijenilo</strong>, staro pored novoga; tek nakon potvrde upisuje.</p>
-    <p>Prvi stupac <em>id</em> govori koji je redak koji, zato se ne dira i zato se datoteci ne
-      dodaju novi redci — za nova očitanja služi lijepljenje iznad. Mijenjaju se vrijeme,
-      vodostaj, nizvodni vodostaj, tko je očitao i napomena; za brisanje se u stupac
-      <em>obrisi</em> upiše „da“. Iz datoteke vrijede ista prava kao za pojedino očitanje: redak
-      koji ne smijete ispraviti ili obrisati pregled označi i ne upisuje.</p>
-    <p>Ispravak očitanja nije isto što i ispravak arhive: očitanje je živ zapis ovog programa pa
-      se stvarno mijenja, i to se pamti isto kao izmjena jednog po jednog. Poslije se zna
-      tko je i kad što promijenio.</p>
+    <p>Očitanja letve mogu se pregledati i ispraviti u tablici:</p>
+    <ol>
+      <li>Izvezite očitanja u CSV, cijelo odabrano razdoblje ili sve.</li>
+      <li>U tablici ih pregledajte i po potrebi ispravite.</li>
+      <li>Ispravljenu datoteku vratite natrag.</li>
+      <li>Program prvo pokaže <strong>što bi se promijenilo</strong>, staro pored novoga. Tek nakon
+        potvrde upisuje.</li>
+    </ol>
+    <p>Prvi stupac <em>id</em> govori koji je redak koji, zato se ne dira. Zato se datoteci ne
+      dodaju ni novi redci. Za nova očitanja služi lijepljenje
+      (<a href="#ocitanja-skupno">Unos više odjednom</a>).</p>
+    <p>Mijenjaju se vrijeme, vodostaj, nizvodni vodostaj, temperatura, protok, oborina, tko je
+      očitao i napomena. Za brisanje se u stupac <em>obrisi</em> upiše „da“.</p>
+    <p><strong>Starija datoteka.</strong> Ako u datoteci nema stupca <em>temperatura_c</em>,
+      <em>protok_m3s</em> ili <em>oborina_mm</em>, ta se vrijednost ne mijenja.</p>
+    <p>Iz datoteke vrijede ista prava kao za pojedino očitanje. Redak koji ne smijete ispraviti ili
+      obrisati pregled označi i ne upisuje.</p>
+    <p>Ispravak očitanja nije isto što i ispravak arhive. Očitanje je živ zapis ovog programa pa se
+      stvarno mijenja, i to se pamti isto kao izmjena jednog po jednog.</p>
+    <p>Poslije se zna kad je i što promijenjeno te na kojem računalu. Za brisanje se pamti i tko je
+      obrisao. Za ispravak program zasad ne pamti tko je ispravio, a uz očitanje ostaje zapisano tko
+      ga je upisao.</p>
 
     <h3 id="ocitanja-administrator">Za administratora</h3>
-    <p><strong>Čuvaj povijest</strong> govori ovom računalu da drži cijelu povijest te letve, a
-      ne samo zadnjih nekoliko očitanja. Odluka vrijedi samo za ovo računalo — druga računala
-      ostaju kakva jesu. Kao i ostale postavke ovog računala, mijenja je globalni administrator na
-      ovom računalu ili iz lokalne mreže; izvana se gumb ne vidi.</p>
-    <p>Očitanja s javnih stranica preuzima jedno računalo u mreži, ono kojem je to zadano; ostala
+    <p><strong>Čuvaj povijest</strong> je gumb na stranici letve, uz očitanja. Njime globalni
+      administrator kaže ovom računalu da drži cijelu povijest te letve, i očitanja koja stignu s
+      drugih računala.</p>
+    <p>Bez toga računalo drži onoliko mjeseci tuđih očitanja koliko piše u postavci
+      <em>Povijest tuđih očitanja (mjeseci)</em>, npr. 12. Postavka je na stranici
+      <a href="#profil-pracenje">Što ovo računalo prati</a>.</p>
+    <p>Kad je u postavci 0, računalo ionako drži sve, pa gumb ništa ne mijenja. Tako je zadano.
+      Vlastita i uvezena očitanja čuvaju se uvijek.</p>
+    <p>Odluka vrijedi samo za ovo računalo, a druga računala ostaju kakva jesu. Kao i ostale
+      postavke ovog računala, mijenja je globalni administrator na ovom računalu ili iz lokalne
+      mreže. Izvana se gumb ne vidi.</p>
+    <p>Očitanja s javnih stranica preuzima jedno računalo u mreži, ono kojem je to zadano. Ostala
       računala ta očitanja dobiju od njega.</p>
-    <p>Kad administrator poslužitelja uvozi tablicu jutarnjih vodostaja centra (letve u stupcima,
-      dani u redcima), ćelija u kojoj piše „led” upisuje se kao led bez vrste, a ne kao prazno
+    <p>Administrator poslužitelja uvozi tablicu jutarnjih vodostaja centra, s letvama u stupcima i
+      danima u redcima. Ćelija u kojoj piše „led” upisuje se kao led bez vrste, a ne kao prazno
       očitanje. Vrstu leda poslije možete ispraviti u očitanju.</p>
   </div>
   </div>
@@ -3389,112 +3566,282 @@
 <section class="detail-section" id="sredstva">
   <h2>{{icon "package"}} Sredstva</h2>
   <div class="reg-card pomoc-tekst">
-    <p>Sredstva se vode po skladištima branjenih područja. Stanje se ne prepisuje ručno nego se
-      računa iz knjige prometa: početno stanje i primka povećavaju zalihu, a izdavanje, utrošak i
-      otpis je smanjuju. Povrat vraća sredstvo, a prijenos stvara povezani izlaz iz jednog i ulaz
-      u drugo skladište.</p>
-    <p>Prijenos upisuje strana koja šalje, i u skladište drugog sektora, bez potvrde primitka:
-      stanje ciljnog skladišta raste odmah, a ulaz nosi vezu na izvorno skladište. Ciljni sektor
-      na zidu događanja dobiva istaknutu obavijest <em>Prijenos iz Sektora …</em> s nazivom
-      izvornog skladišta.</p>
+    <p>Sredstva se vode po skladištima branjenih područja. Stanje se ne prepisuje ručno, nego se
+      računa iz knjige prometa.</p>
+    <p>Početno stanje i primka povećavaju zalihu skladišta, a izdavanje, otpis i prijenos je
+      smanjuju. Povrat vraća sredstvo s terena u skladište.</p>
+    <p><strong>Utrošak.</strong> Utrošak se upisuje na mjestu na terenu, kad je sredstvo ugrađeno
+      ili potrošeno. Ne smanjuje zalihu skladišta, nego količinu izdanu na teren: iz skladišta je
+      sredstvo izašlo već izdavanjem.</p>
+    <p>Skladištar piše za svoje područje, a uprava područja i sektora za svoj doseg.</p>
     <ul>
       <li><strong>Katalog vrsta</strong> određuje naziv, jedinicu i oblike sredstva. Korištena se
-        vrsta ne briše nego gasi.</li>
+        vrsta ne briše, nego gasi.</li>
       <li><strong>Promet</strong> pamti količinu, mjesto, nalog, osobu koja je preuzela ili
         dopremila i dokument. Potvrda ili otpremnica te cijela knjiga izvoze se u Excel.</li>
       <li><strong>Gdje ima</strong> pokazuje zalihu odabrane vrste kroz sva dostupna skladišta.</li>
-      <li><strong>Inventura</strong> uspoređuje prebrojano s knjižnim stanjem. Zaključivanjem se
-        razlika knjiži i dokument se više ne mijenja.<br>
-        Promet koji se poslije upiše s danom prije inventure zaključena inventura ne vidi. Tada
-        je globalni administrator može otključati gumbom <em>Otključaj inventuru</em>: inventura
-        se vraća u nacrt, a usklađenja koja je zaključenje upisalo brišu se. Ponovno zaključenje
-        razliku računa iznova s knjižnim stanjem toga dana. U napomenu inventure upiše se tko ju je
-        i kada otključao. Kad skladište iza nje ima noviju zaključenu inventuru, najprije se
-        otključava novija. Ponovno ih zaključite redom, od starije prema novijoj.</li>
-      <li><strong>Potrebe za nabavom</strong> vode se odvojeno po godini; nisu dio inventure.</li>
     </ul>
-    <p>Skladištar piše za svoje područje, a uprava područja i sektora za svoj doseg. Excel za
-      Glavni centar daje stanje svih skladišta na odabrani dan.</p>
+    <p>Inventura skladišta uspoređuje prebrojano s knjižnim stanjem. Zaključivanjem se razlika
+      knjiži i dokument se više ne mijenja.</p>
+    <p><strong>Promet upisan naknadno.</strong> Zaključena inventura ne vidi promet koji se
+      poslije upiše s danom prije inventure. Tada je globalni administrator može otključati:</p>
+    <ol>
+      <li>Ako skladište iza nje ima noviju zaključenu inventuru, najprije se otključava
+        novija.</li>
+      <li>Gumbom <em>Otključaj inventuru</em> inventura se vraća u nacrt, a usklađenja koja je
+        zaključenje upisalo brišu se. U napomenu inventure upiše se tko ju je i kada
+        otključao.</li>
+      <li>Inventure se ponovno zaključuju redom, od starije prema novijoj. Ponovno zaključenje
+        razliku računa iznova, s knjižnim stanjem toga dana.</li>
+    </ol>
+    <p><strong>Potrebe za nabavom</strong> vode se odvojeno po godini i nisu dio inventure.</p>
+    <p>Gumb <em>Excel za GCOP</em>, na kartici <em>Tablica za Glavni centar</em>, daje stanje
+      svih skladišta odabranog sektora na odabrani dan, s potrebama za nabavom. Kartica
+      je na stranicama Sredstva i Inventura i vidi se tek kad je odabran sektor.</p>
+
+    <h4 id="sredstva-prijenos">Prijenos i roba na putu</h4>
+    <p>Prijenosom skladištar ili uprava premješta sredstvo iz jednog skladišta u drugo, pa i u
+      skladište drugog sektora. Upisuje ga strana koja šalje. Program odmah upiše izlaz iz
+      izvornog skladišta, a roba je zatim na putu.</p>
+    <p>Ciljno skladište pošiljku zaprima na kartici <em>Stiže</em>. Tek tada nastaje povezani
+      ulaz, koji nosi vezu na izvorno skladište, i tek tada raste knjižno stanje ciljnog
+      skladišta.</p>
+    <p>Dok čeka, roba se vidi kao „na putu” prema tom skladištu. U stanju sektora i u <em>Gdje
+      ima</em> pribrojena je odredištu, ali zasebno označena. Tablica za Glavni centar robu na
+      putu ne pribraja.</p>
+    <p>Na zidu događanja slanje stoji kao <em>Poslano na put</em>, a primitak kao
+      <em>Zaprimljeno</em>, s nazivom izvornog skladišta. Ta obavijest nije istaknuta.</p>
+    <p>Skladištar ciljnog skladišta pošiljku vidi na Naslovnoj, u kartici <em>Za riješiti</em>
+      (redak <em>Stiže</em>), i na kartici <em>Stiže</em> svog skladišta. Pošiljku koja je na putu
+      dulje od 24 sata na Naslovnoj vide i uprava sektora i dežurni COP-a.</p>
+    <p><strong>Stiglo je manje.</strong> Pošiljka se može zaprimiti i djelomično. Razlika ostaje na
+      putu ili se otpisuje kao manjak pri prijevozu, uz razlog.</p>
+    <p><strong>Zaprimanje umjesto odredišta.</strong> Pošiljku zaprima skladištar ili uprava
+      ciljnog skladišta. Umjesto njih smije i dežurni COP-a sektora odredišta, uz ime osobe koja
+      je robu preuzela.</p>
+    <p><strong>Povrat i izdavanje.</strong> I oni idu na put. Povrat skladište zaprima na kartici
+      <em>Stiže</em>, a izdano sredstvo teren zaprima na stranici <em>Na terenu</em>.</p>
+    <p><strong>Stari prijenosi.</strong> Prijenos upisan prije uvođenja robe na putu ima ulaz
+      odmah, bez zaprimanja. Kad je takav prijenos došao iz skladišta drugog sektora, ciljni
+      sektor na zidu dobiva istaknutu obavijest <em>Prijenos iz Sektora …</em> s nazivom
+      izvornog skladišta.</p>
   </div>
   {{template "pomocPoglavljeNav" (list "Dokumenti" "#journals" "Sandučić i adresar" "#posta")}}
 </section>
 
 <section class="detail-section" id="posta">
   <h2>{{icon "mailbox"}} Sandučić i adresar tvrtke</h2>
+  <div class="pomoc-poglavlje">
+  <details class="pomoc-podnaslovi" data-pomoc-podnaslovi open>
+    <summary><small>U ovom poglavlju</small><span>5 podnaslova</span>{{icon "chevron-down"}}</summary>
+    <nav aria-label="U ovom poglavlju: Sandučić i adresar tvrtke">
+      <a href="#posta-lozinka">Lozinka e-pošte</a>
+      <a href="#posta-sanducic">Mape i popis pisama</a>
+      <a href="#posta-pismo">Čitanje i slanje pisma</a>
+      <a href="#posta-adresar">Adresar tvrtke</a>
+      <a href="#posta-administrator">Za administratora</a>
+    </nav>
+  </details>
   <div class="reg-card pomoc-tekst">
+    <p>Sandučić je pošta vašeg računa s poslužitelja e-pošte tvrtke. U njemu čitate, pišete i
+      šaljete pisma. Uz njega je adresar tvrtke. Za oboje treba vlastita lozinka e-pošte,
+      spremljena na Profilu.</p>
+    <p>Ako je poslužitelj tvrtke nedostupan ili je lozinka e-pošte pogrešna, to ne blokira rad
+      ostalih dijelova programa.</p>
+    <p><strong>Adresa izvan tvrtke.</strong> Sandučić i e-pošta tvrtke rade samo s adresom tvrtke.
+      Tko u profilu ima drugu adresu, na primjer izvođač s Gmailom, na Profilu pod
+      <em>E-pošta tvrtke</em> vidi samo tu napomenu. Poveznica na Sandučić, lozinku e-pošte,
+      potpis e-pošte i adresar tvrtke ondje nema. Stavka Sandučić u izborniku ipak ostaje, ali
+      bez lozinke e-pošte tvrtke ne radi.</p>
+
+    <h3 id="posta-lozinka">Lozinka e-pošte</h3>
+    <p>Lozinku e-pošte svaki korisnik sprema sam, za svoj račun. To radi na Profilu, nakon što
+      administrator postavi poslužitelj e-pošte:</p>
+    <ol>
+      <li>Na Profilu, pod <em>E-pošta tvrtke</em>, otvorite <em>Upiši lozinku e-pošte</em>.</li>
+      <li>Upišite korisničko ime i lozinku svog računa e-pošte.</li>
+      <li>Pritisnite <em>Spremi lozinku</em>.</li>
+    </ol>
+    <p>Kad je lozinka već upisana, poveznica se zove <em>Lozinka e-pošte</em>, a gumb
+      <em>Spremi novu lozinku</em>.</p>
+    <p>Lozinka se provjerava pri upisu i šifrira ključem ovog računala. Ne šalje se drugim
+      računalima, pa je na drugom računalu upišite ponovno. Dok poslužitelj nije podešen,
+      lozinka e-pošte se ne sprema.</p>
+    <p><strong>Promjena lozinke računa.</strong> Lozinka e-pošte vrijedi dok se ne promijeni
+      lozinka računa u goCOP-u. Poništenje lozinke računa i lozinka koju upiše administrator
+      brišu je odmah.</p>
+    <p>Nakon vlastite promjene lozinke računa, i kad nova lozinka stigne s drugog čvora, lozinka
+      e-pošte se ne briše odmah.
+      Tada prestaje vrijediti i briše se pri prvoj sljedećoj uporabi ili pokretanju čvora. Zatim
+      je upišite ponovno.</p>
+    <p><strong>Drugi poslužitelj.</strong> Lozinka vrijedi samo za poslužitelj za koji je
+      upisana. Kad administrator promijeni poslužitelj ili njegove postavke, program je briše,
+      pa je upišite ponovno (<a href="#posta-administrator">Za administratora</a>).</p>
+
+    <h3 id="posta-sanducic">Mape i popis pisama</h3>
+    <p>Sandučić se otvara iz izbornika ili s Profila. Na računalu su mape lijevo, a pisma desno.
+      Na tabletu i mobitelu mape su iznad popisa. Ispod popisa piše koliko je pisama u mapi i
+      koja su prikazana.</p>
+    <p>Kad označite pisma, pojave se radnje: obriši, arhiviraj, pročitano, nepročitano i
+      premjesti u drugu mapu. Iz mape Obrisano briše se trajno.</p>
+    <p><strong>Arhiva.</strong> Arhiviraj se nudi samo kad u sandučiću postoji mapa Arhiva.</p>
+    <p><strong>Skice.</strong> Mapa Skice se ne prikazuje, jer goCOP skicu ne zna ni spremiti ni
+      nastaviti pisati. Skice ostaju u Outlooku.</p>
+
+    <h3 id="posta-pismo">Čitanje i slanje pisma</h3>
+    <p>Na otvorenom pismu u Sandučiću su odgovor, odgovor svima i prosljeđivanje. Arhivirati i
+      premjestiti ga može se i izravno, bez povratka u popis.</p>
+    <p>Novo pismo koristi imenik djelatnika, primatelja i adresar tvrtke. Ima uređivač
+      oblikovanog teksta i potpis e-pošte. Privitke možete dodavati i micati jedan po jedan, a pri
+      prosljeđivanju izostaviti privitak izvornog pisma.</p>
+    <p><strong>Neispravna adresa.</strong> Adresa koja nije ispravna ne preskače se: pismo ne ide,
+      a poruka kaže koju adresu treba ispraviti.</p>
+    <p><strong>Slanje nije uspjelo.</strong> Ako slanje ne uspije, napisano ostaje u obrascu.
+      Datoteke koje ste sami dodali tada odaberite ponovno. Privitci proslijeđenog pisma
+      ostaju.</p>
+    <p><strong>Slike u pismu.</strong> Slike s interneta u pismu učitavaju se kad otvorite pismo.
+      Pošiljatelj tako može doznati da je pismo otvoreno i kada.</p>
+
+    <h3 id="posta-adresar">Adresar tvrtke</h3>
+    <p>Adresar tvrtke pretražuje poslužitelj tvrtke. Tražiti u adresaru može svatko s računom, s
+      Profila, kad je na tom računalu spremio lozinku e-pošte.</p>
+    <p>Uprava sektora u modulu Djelatnici adresarom uspoređuje službene kontakte s goCOP
+      imenikom i preuzima odabrane razlike. Usporedba ide jedan po jedan sektor, da poslužitelj
+      e-pošte ne zaključa račun zbog previše prijava.</p>
+    <p>Razlike se ne prepisuju automatski: korisnik bira što želi preuzeti.</p>
+    <p><strong>Samo uz Exchange.</strong> Adresar radi samo kad je poslužitelj tvrtke
+      Exchange/EWS. Uz SMTP ne radi.</p>
+
+    <h3 id="posta-administrator">Za administratora</h3>
     <p>Administrator pod <em>Administracija → E-pošta</em> postavlja Exchange/EWS ili SMTP
-      poslužitelj. Svaki korisnik zatim na profilu sprema vlastitu lozinku e-pošte. Lozinka se
-      provjerava pri upisu, šifrira ključem ovog računala i ne ulazi u zajedničku knjigu verzija;
-      na drugom računalu upisuje se ponovno. Vrijedi dok se ne promijeni lozinka računa u
-      goCOP-u: poništenje i lozinka koju upiše administrator brišu je odmah; nakon vlastite
-      promjene lozinke, i kad nova lozinka stigne s drugog čvora, prestaje vrijediti i briše se
-      pri prvoj sljedećoj uporabi ili pokretanju čvora. Lozinku e-pošte tada upišite ponovno.
-      Lozinka vrijedi i samo za poslužitelj za koji je upisana: kad administrator upiše drugi
-      poslužitelj, način, port, šifriranje ili domenu, program spremljene lozinke e-pošte i račun
-      za slanje PIN-a ne šalje novom poslužitelju, nego ih briše, pa se upisuju ponovno. Dok
-      poslužitelj nije podešen, lozinka e-pošte se ne sprema. Gumb
-      <em>Ispitaj poslužitelj</em> za poslužitelj koji još nije spremljen radi samo s ovog
-      računala ili iz lokalne mreže.</p>
-    <p>Sandučić se otvara iz izbornika ili s Profila. Na računalu su mape lijevo, a pisma desno;
-      na tabletu i mobitelu mape su iznad popisa. Ispod popisa piše koliko je pisama u mapi i
-      koja su prikazana. Kad označite pisma, pojave se radnje: obriši, arhiviraj, pročitano,
-      nepročitano i premjesti u drugu mapu. Iz mape Obrisano briše se trajno. Mapa Skice se ne
-      prikazuje, jer goCOP skicu ne zna ni spremiti ni nastaviti pisati; skice ostaju u Outlooku.
-      Arhiviraj se nudi samo kad u sandučiću postoji mapa Arhiva.</p>
-    <p>Na pismu su odgovor, odgovor svima i prosljeđivanje, a arhivirati i premjestiti ga može se
-      i izravno, bez povratka u popis. Novo pismo koristi imenik djelatnika, primatelja i adresar
-      tvrtke, uređivač oblikovanog teksta i potpis e-pošte. Privitke možete dodavati i micati
-      jedan po jedan, a pri prosljeđivanju izostaviti privitak izvornog pisma. Adresa koja nije
-      ispravna ne preskače se: pismo ne ide, a poruka kaže koju adresu treba ispraviti. Ako slanje
-      ne uspije, napisano ostaje u obrascu; privitke tada treba odabrati ponovno.</p>
-    <p>Sandučić radi samo s adresom tvrtke. Tko u profilu ima drugu adresu, na primjer izvođač s
-      Gmailom, nema ni Sandučić ni e-poštu tvrtke.</p>
-    <p>Adresar tvrtke pretražuje poslužitelj tvrtke i uspoređuje službene kontakte s goCOP
-      imenikom, jedan po jedan sektor, da poslužitelj e-pošte ne zaključa račun zbog previše
-      prijava. Razlike se ne prepisuju automatski: korisnik bira što želi preuzeti.
-      Tražiti u adresaru može svatko s računom, s Profila; uspoređuje i preuzima uprava
-      sektora u modulu Djelatnici.</p>
-    <p>Slike s interneta u pismu učitavaju se kad otvorite pismo, pa pošiljatelj tako može
-      doznati da je pismo otvoreno i kada. Ako je poslužitelj tvrtke nedostupan ili je lozinka
-      pogrešna, to ne blokira rad ostalih dijelova programa.</p>
+      poslužitelj. Tek tada korisnici mogu spremiti svoje lozinke e-pošte.</p>
+    <p>Dok novi poslužitelj još nije spremljen, gumb <em>Ispitaj poslužitelj</em> radi samo s
+      ovog računala ili iz lokalne mreže.</p>
+    <p><strong>SMTP.</strong> Sandučić i adresar tvrtke rade samo uz Exchange/EWS. Uz SMTP
+      program poštu samo šalje.</p>
+    <p><strong>Promjena poslužitelja.</strong> Kad administrator upiše drugi poslužitelj, način,
+      port, šifriranje ili domenu, program briše spremljene lozinke e-pošte i račun za slanje
+      PIN-a. Novom poslužitelju ih ne šalje, pa ih treba upisati ponovno.</p>
+  </div>
   </div>
   {{template "pomocPoglavljeNav" (list "Sredstva" "#sredstva" "Potpisi i izvornici" "#potpisi")}}
 </section>
 
 <section class="detail-section" id="potpisi">
   <h2>{{icon "lock"}} Potpisi, žigovi i izvornici</h2>
+  <div class="pomoc-poglavlje">
+  <details class="pomoc-podnaslovi" data-pomoc-podnaslovi open>
+    <summary><small>U ovom poglavlju</small><span>6 podnaslova</span>{{icon "chevron-down"}}</summary>
+    <nav aria-label="U ovom poglavlju: Potpisi, žigovi i izvornici">
+      <a href="#potpisi-osobni">Osobni elektronički potpis</a>
+      <a href="#potpisi-ovjera">Ovjera akta: u goCOP-u ili na papiru</a>
+      <a href="#potpisi-ponistenje">Poništenje akta (storno)</a>
+      <a href="#potpisi-sken-zig">Sken potpisa i žig centra</a>
+      <a href="#potpisi-simulirani">Simulirani potpis</a>
+      <a href="#potpisi-izvornik">Izvornik i što nosi</a>
+    </nav>
+  </details>
   <div class="reg-card pomoc-tekst">
+    <p>Ovdje piše kako se u goCOP-u potpisuje, ovjerava i poništava i što nosi izvornik
+      dokumenta. Osobni potpis je napredni elektronički potpis, a ne kvalificirani.</p>
+
+    <h3 id="potpisi-osobni">Osobni elektronički potpis</h3>
+    <p>Osobni elektronički potpis korisnik izrađuje na profilu. Njime potpisuje dnevni list,
+      prijavu s terena i dnevnik COP-a. Privatni ključ zaključan je lozinkom korisnika.</p>
+    <p>Lozinka se traži pri svakom potpisu, a i pri izradi i
+      uklanjanju ključa (tuđim očima ni jedno ni drugo).</p>
+    <p>Certifikat izdaje čvor, a drugi upareni čvorovi priznaju njegova izdavatelja.</p>
+    <p>Certifikat uz puno ime nosi korisničko ime, u obliku „Ime Prezime (korisnicko)”. Razlog je
+      što puno ime osoba mijenja sama. U certifikatu zagrade iz punog imena se izostavljaju, pa
+      zagrada na kraju uvijek nosi korisničko ime.</p>
+    <p><strong>Stariji certifikati.</strong> Stariji certifikati nose samo ime, bez korisničkog
+      imena.</p>
+
+    <h3 id="potpisi-ovjera">Ovjera akta: u goCOP-u ili na papiru</h3>
+    <p>Akt se ovjerava u goCOP-u ili vlastoručnim potpisom i žigom na papiru. Ovjerom akt dobiva
+      izvornik.</p>
+    <p>Ovjera u goCOP-u potpisuje akt ključem čvora, a ne osobnim ključem. Akt dobiva broj i kod
+      ovjere. Izvornik postaje PDF s oznakom ovjere i žigom centra.</p>
+    <p>Na izvorniku je i sken potpisa osobe koja ovjerava, ako ga je spremila na profilu. Program
+      poslije provjerava da sadržaj nije mijenjan od ovjere.</p>
+    <p>Vlastoručni potpis i žig na papiru koriste se kad treba i papir. Postupak je ovaj:</p>
+    <ol>
+      <li>Ispišite nacrt.</li>
+      <li>Potpišite ispisani nacrt i ovjerite ga žigom.</li>
+      <li>Učitajte sken kao izvornik.</li>
+    </ol>
+    <p><strong>Potpis na skenu.</strong> Potpis na skenu program ne može provjeriti.</p>
+
+    <h3 id="potpisi-ponistenje">Poništenje akta (storno)</h3>
+    <p>Poništenje (storno) je za akt koji uopće nije trebao biti izdan. Ispravak ide novim aktom,
+      a ne poništenjem.</p>
+    <p>Akt poništava onaj tko ga je pripremio ili tko ga smije ovjeriti. Poništenje traži razlog.
+      Akt se poništava ovako:</p>
+    <ol>
+      <li>Na stranici akta, u popisu <em>Još</em>, odaberite <em>Poništi akt (storno)</em>.</li>
+      <li>U polje <em>Zašto se akt poništava</em> upišite razlog.</li>
+      <li>Kliknite <em>Poništi akt</em> i potvrdite.</li>
+    </ol>
+    <p>Poništen akt ostaje u popisu, označen kao poništen, i ne ulazi u stanje obrane. Poništenje
+      se potpisuje ključem čvora i šalje ostalim čvorovima.</p>
+    <p>Na stranici poništenog akta, u kartici Poništenje, gumb <em>Novi akt</em> otvara obrazac s
+      istom letvom, radnjom i stupnjem. U napomeni već piše koji akt novi akt zamjenjuje.</p>
+    <p><strong>Samo najkasniji akt.</strong> Poništava se najkasniji akt dionice.</p>
+
+    <h3 id="potpisi-sken-zig">Sken potpisa i žig centra</h3>
+    <p>Sken vlastoručnog potpisa korisnik sprema na profilu. Sken ostaje šifriran na tom čvoru i
+      kao zasebna slika ne napušta računalo na kojem je spremljen. Drugima putuje samo gotovi PDF
+      izvornik sa skenom, a ne nezaštićena slika potpisa.</p>
+    <p>Sken potpisa ide na PDF samo u izvornik, u trenutku ovjere, predaje ili objave. Ispis akta
+      ili lista bez izvornika i knjiga vodočuvara crtaju se bez njega.</p>
+    <p>Žig centra uređuje samo uprava sektora, na stranici sektora. Žig se dijeli sa svim
+      računalima u mreži, jer svako računalo akt bez izvornika crta iznova, sa žigom centra.</p>
+    <p><strong>Tuđim očima.</strong> Tko gleda program tuđim očima, sken potpisa te osobe ne vidi.
+      Ne može ga ni spremiti ni ukloniti.</p>
+
+    <h3 id="potpisi-simulirani">Simulirani potpis</h3>
+    <p>Simulirani potpis postoji isključivo za testiranje. Njime administrator koji gleda tuđim
+      očima potpisuje u ime djelatnika. Nema pravnu ni poslovnu vrijednost.</p>
+    <p>Za to u Administraciji moraju biti uključeni <em>Upisi tuđim očima</em> i <em>Simulacija
+      potpisnog ključa</em>. Simulirani ključ zamjenjuje osobni, pa ga nose samo dnevni list,
+      prijava s terena i dnevnik COP-a.</p>
+    <p>Simulirani potpis je crven i nosi riječ SIMULACIJA. Uz simulirani potpis pravi sken potpisa
+      ne stoji nikad.</p>
+    <p>Dnevni list i dnevnik COP-a potpisani simuliranim ključem nose preko cijele stranice veliki
+      crveni pečat „SIMULACIJA · BEZVRIJEDNO”.</p>
+    <p><strong>Prijava s terena.</strong> Prijava s terena potpisana simuliranim ključem nema
+      pečat preko stranice. Na njoj stoji samo crveni blok „SIMULIRANI POTPIS · BEZVRIJEDNO”.</p>
+
+    <h3 id="potpisi-izvornik">Izvornik i što nosi</h3>
+    <p>Izvornik dokumenta je PDF koji se sprema uz sažetak (SHA-256). Nosi ono što je na dokumentu
+      bilo u trenutku ovjere, predaje ili objave. Što je jednom potpisano, ostaje kakvo jest, osim
+      u slučajevima na kraju ovog dijela.</p>
+    <p>Izvornik akta ovjerenog u goCOP-u nosi oznaku ovjere, žig centra i sken potpisa onoga tko
+      ovjerava, ako ga je spremio. Natpis „ELEKTRONIČKI OVJERENO U goCOP-u” na tom PDF-u je oznaka
+      ovjere. Elektroničkog potpisa u samom PDF-u nema. Ključem čvora potpisan je akt, a uz PDF je
+      spremljen sažetak tog PDF-a.</p>
+    <p>Dnevni list, prijava s terena i dnevnik COP-a elektronički su potpisani u samom PDF-u,
+      ključem osobe. Izmjena potpisanog sadržaja zato ruši provjeru potpisa. Dnevnik COP-a bez
+      ključa se ne može ovjeriti.</p>
+    <p>Na dnevni list i prijavu s terena ide i sken potpisa te osobe, ako ga je spremila. Dnevnik
+      COP-a nosi samo elektronički potpis, bez skena.</p>
+    <p>Kod ovjere na papiru izvornik je sken potpisanog i žigom ovjerenog papira.</p>
+    <p><strong>Bez ključa.</strong> Dnevni list i prijava s terena mogu se predati, ovjeriti ili
+      objaviti i bez ključa. Tada nemaju elektronički potpis. List nosi oznaku „PREDANO U goCOP-u”
+      ili „OVJERENO U goCOP-u”, a prijava oznaku „OBJAVLJENO U goCOP-u”. Uz oznaku je sken potpisa,
+      ako je spremljen.</p>
+    <p><strong>Kad se izvorniku nešto dopiše.</strong> Izvorniku se poslije nešto dopiše ili ga se
+      zamijeni samo u tri slučaja:</p>
     <ul>
-      <li><strong>Osobni elektronički potpis</strong> izrađuje se na profilu. Privatni ključ
-        zaključan je lozinkom korisnika; lozinka se traži pri svakom potpisu, a i pri izradi i
-        uklanjanju ključa (tuđim očima ni jedno ni drugo). Certifikat izdaje čvor i drugi upareni
-        čvorovi priznaju njegova izdavatelja. Certifikat uz puno ime nosi korisničko ime,
-        „Ime Prezime (korisnicko)”, jer puno ime osoba mijenja sama; zagrade iz punog imena se
-        izostavljaju, pa zagrada na kraju uvijek nosi korisničko ime. Stariji certifikati nose
-        samo ime.</li>
-      <li><strong>Ovjera u goCOP-u</strong> potpisuje akt ključem čvora. Akt dobiva broj i kod
-        ovjere, a izvornik postaje PDF sa žigom centra i skenom potpisa osobe koja ovjerava, ako
-        ga je spremila na profilu. Program poslije provjerava da sadržaj nije mijenjan od ovjere.</li>
-      <li><strong>Poništenje (storno)</strong> je za akt koji uopće nije trebao biti izdan;
-        ispravak ide novim aktom. Poništava onaj tko je akt pripremio ili tko ga smije ovjeriti,
-        uz razlog, gumbom <em>Poništi akt (storno)</em> na stranici akta. Poništava se najkasniji
-        akt dionice. Poništen akt ostaje u popisu, označen, a ne ulazi u stanje obrane;
-        poništenje se potpisuje ključem čvora i šalje ostalim čvorovima. Na stranici poništenog
-        akta, u kartici Poništenje, gumb <em>Novi akt</em> otvara obrazac s istom letvom, radnjom
-        i stupnjem, a u napomeni već piše koji akt novi akt zamjenjuje.</li>
-      <li><strong>Vlastoručni potpis i žig na papiru</strong> koriste se kad treba i papir: nacrt
-        se ispiše, potpiše i ovjeri žigom, a sken se učita kao izvornik. Potpis na skenu program
-        ne može provjeriti. Sken potpisa na profilu ostaje šifriran na tom čvoru i tuđim očima se
-        ne prikazuje, ne sprema ni ne uklanja. Na PDF ide samo u izvornik, u trenutku ovjere,
-        predaje ili objave; ispis akta ili lista bez izvornika i knjiga vodočuvara crtaju se bez
-        njega, a uz simulirani potpis pravi sken ne stoji nikad. Žig centra
-        uređuje samo uprava sektora, na stranici sektora. Drugima putuje gotovi PDF izvornik, ne nezaštićene slike.</li>
-      <li><strong>Simulirani potpis</strong> postoji isključivo za testiranje tuđim očima. Crven je,
-        nosi riječ SIMULACIJA i veliki žig „BEZVRIJEDNO”; nema pravnu ni poslovnu vrijednost.</li>
+      <li>Ovjera dnevnog lista dopisuje potpis rukovoditelja na izvornik predaje. Potpis
+        vodočuvara i dalje vrijedi.</li>
+      <li>Sken akta ovjerenog na papiru smije se zamijeniti uz upisani razlog.</li>
+      <li>Pri urudžbi se na PDF prijave s terena dopiše bilješka s klasom i urudžbenim brojem.
+        Potpis vodočuvara, ako ga ima, ostaje kakav jest.</li>
     </ul>
-    <p>Izvornik je zaključani PDF koji sadrži potpise i otiske. Naknadna izmjena dokumenta ruši
-      provjeru. Brisanje ovjerenog izvornika dostupno je samo posebnom testnom opcijom i ne smije
-      biti uključeno u operativnom radu.</p>
+    <p><strong>Brisanje ovjerenog izvornika.</strong> Brisanje ovjerenog izvornika dostupno je samo
+      posebnom testnom opcijom. Ta opcija ne smije biti uključena u operativnom radu.</p>
+  </div>
   </div>
   {{template "pomocPoglavljeNav" (list "Sandučić i adresar" "#posta" "Djelatnici i dežurstva" "#users")}}
 </section>
@@ -4882,45 +5229,66 @@
     <h3>Što je goCOP</h3>
     <p><strong>goCOP je otvoreni, lokalno usmjeren informacijski sustav za obranu od poplava.</strong>
       Na jednom mjestu povezuje operativne vodostaje i hidrološku arhivu, branjene dionice,
-      vodne građevine, teren, dnevnike, izvješća, akte, sredstva i ljude koji sudjeluju u obrani.
-      Svako računalo može raditi sa svojom bazom i bez stalne veze s internetom, a odabrani se
-      sadržaj među ovlaštenim čvorovima usklađuje kada je mreža dostupna.</p>
-    <p>Program je prvenstveno nastao za potrebe Hrvatskih voda, ali je zamišljen tako da ga mogu
-      prilagoditi i druge vodoprivredne organizacije. goCOP pomaže urediti podatke, postupke i
-      dokazni trag; ne zamjenjuje stručnu prosudbu, službene hidrološke prognoze ni odluke
-      odgovornih osoba.</p>
+      vodne građevine, teren, dnevnike, izvješća, akte, sredstva i ljude koji sudjeluju u obrani.</p>
+    <p>Svako računalo može raditi sa svojom bazom i bez stalne veze s internetom. Kad je mreža
+      dostupna, odabrani se sadržaj usklađuje među ovlaštenim čvorovima.</p>
+    <p>Program je prvenstveno nastao za potrebe Hrvatskih voda. Zamišljen je tako da ga mogu
+      prilagoditi i druge vodoprivredne organizacije.</p>
+    <p>goCOP pomaže urediti podatke, postupke i dokazni trag. Ne zamjenjuje stručnu prosudbu,
+      službene hidrološke prognoze ni odluke odgovornih osoba.</p>
     <p>Stanje obrane dionice izvodi se iz <a href="#dionica-obrana">ovjerenih akata</a>, prema
       vremenu njihova stupanja na snagu. Stadiji se proglašavaju prema gore i ukidaju obrnutim
-      redom; poništeni akt ostaje u evidenciji s razlogom, ali ne određuje stanje obrane.</p>
+      redom.</p>
+    <p><strong>Poništeni akt.</strong> Poništeni akt ostaje u evidenciji s razlogom, ali ne
+      određuje stanje obrane.</p>
+
     <h3>Stalni čvor i terenska računala</h3>
-    <p>Stalni čvor može preuzimati vodostaje i kišu te izdavati satne i dnevne prognoze.
-      Ostala računala mogu primati gotova izdanja, umjesto da svako ponavlja preuzimanje i
-      izračun. Uloge <em>Preuzima vodostaje s izvora</em> i <em>Izdaje prognozu</em> uključuje
-      globalni administrator na stranici {{if .VidiAdministraciju}}<a href="/settings#uloge">Ovo računalo i mreža</a>{{else}}Ovo računalo i mreža{{end}}. Novi čvor nema nijednu dok
-      mu se ne uključi; ako ih u mreži nema nijedan čvor, vodostaji i prognoza se ne obnavljaju.
-      Kad nema veze, dostupni ostaju lokalno spremljeni
-      podaci; to ne znači da su očitanja i prognoze još svježi.</p>
+    <p>Stalni čvor može preuzimati vodostaje i kišu te izdavati satne i dnevne prognoze. Ostala
+      računala mogu primati gotova izdanja, umjesto da svako ponavlja preuzimanje i izračun.</p>
+    <p>Uloge <em>Preuzima vodostaje s izvora</em> i <em>Izdaje prognozu</em> uključuje
+      globalni administrator na stranici {{if .VidiAdministraciju}}<a href="/settings#uloge">Ovo računalo i mreža</a>{{else}}Ovo računalo i mreža{{end}}.
+      Novi čvor nema nijednu od tih uloga dok mu se ne uključi.</p>
+    <p><strong>Mreža bez tih uloga.</strong> Ako u mreži nijedan čvor nema te uloge, vodostaji
+      i prognoza se ne obnavljaju.</p>
+    <p><strong>Bez veze.</strong> Kad nema veze, dostupni ostaju lokalno spremljeni podaci. To ne
+      znači da su očitanja i prognoze još svježi.</p>
     <p>Razmjena radi na lokalnoj mreži i kroz HTTPS/WebSocket tunel, uz ključeve uparenih
-      čvorova. Nove članove može primati nositelj ključa mreže ili ovlašteni primatelj, i na
-      daljinu zahtjevom, potvrdom i kodom dojavljenim drugim putem.
-      Kazalo arhive putuje među čvorovima, a potpisani <code>.cop</code> paketi
-      dohvaćaju se prema pretplati. Na naslovnoj pločica <em>Razmjena s čvorovima</em>
-      pokazuje tijek usklađivanja, napredak arhive i tko je izdao posljednju prognozu.</p>
+      čvorova. Kazalo arhive putuje među čvorovima, a potpisani <code>.cop</code> paketi
+      dohvaćaju se prema pretplati.</p>
+    <p>Nove članove može primati nositelj ključa mreže ili ovlašteni primatelj. Primati ih
+      može i na daljinu: zahtjevom, potvrdom i kodom dojavljenim drugim putem.</p>
+    <p>Na naslovnoj pločica <em>Razmjena s čvorovima</em> pokazuje tijek usklađivanja, napredak
+      arhive i tko je izdao posljednju prognozu.</p>
+
     <h3>Razvojna faza i odgovornost</h3>
     <p>Program je u alfa fazi, za testiranje i daljnji razvoj, ne za operativnu upotrebu.
       Funkcionalnosti i shema podataka još se mijenjaju, a sigurnosno učvršćivanje nije
-      završeno. Ugrađene su zaštita od zahtjeva s tuđih stranica (CSRF), sigurni sesijski
-      kolačići iza HTTPS-a, ograničenja prijave i mrežnih zahtjeva te administratorsko
-      odobravanje uparivanja, a od 0.0.26-alfa prijava izvana može tražiti PIN (prekidač
-      zadano isključen). Članstva i ovlasti za primanje drugih čvorova imaju potpisan opoziv
-      koji djeluje na drugom čvoru kad mu stigne razmjenom. Potpisane ovlasti izdavatelja
-      prognoza i arhiva te trenutačna dostava opoziva ostaju razvojni zadaci.
-      Prije nadogradnje treba izraditi sigurnosnu kopiju i uskladiti izdanja svih čvorova:
-      stanje obrane s poništenim aktima zahtijeva 0.0.34-alfa ili novije, a pravila iz
-      0.0.35-alfa vrijede tek kad su svi čvorovi na toj inačici. Instalacija i uvjeti
-      izlaganja čvora mreži opisani su u <code>docs/INSTALACIJA.md</code> uz izvorni kod;
-      verzija pokrenutog programa prikazana je u podnožju.</p>
-    <p>Nositelj prava na program naveden u repozitoriju su <strong>Hrvatske vode</strong>.
+      završeno.</p>
+    <p>Ugrađene su ove zaštite:</p>
+    <ul>
+      <li>zaštita od zahtjeva s tuđih stranica (CSRF),</li>
+      <li>sigurni sesijski kolačići iza HTTPS-a,</li>
+      <li>ograničenja prijave i mrežnih zahtjeva,</li>
+      <li>administratorsko odobravanje uparivanja.</li>
+    </ul>
+    <p>Od 0.0.26-alfa prijava izvana može tražiti PIN. Prekidač za to je zadano isključen.</p>
+    <p>Članstva i ovlasti za primanje drugih čvorova imaju potpisan opoziv. Opoziv djeluje na
+      drugom čvoru kad mu stigne razmjenom.</p>
+    <p>Potpisane ovlasti izdavatelja prognoza i arhiva te trenutačna dostava opoziva
+      ostaju razvojni zadaci.</p>
+
+    <h4 id="oprogramu-nadogradnja">Nadogradnja i instalacija</h4>
+    <p>Tko nadograđuje goCOP na čvoru, prije toga treba izraditi sigurnosnu kopiju i uskladiti
+      izdanja svih čvorova.</p>
+    <p>Stanje obrane s poništenim aktima zahtijeva 0.0.34-alfa ili novije. Pravila iz
+      0.0.35-alfa vrijede na svakom čvoru s tom inačicom, a čvor na 0.0.34 zadržava staro
+      ponašanje. Zato sve čvorove treba nadograditi, da bi cijela mreža radila po istim
+      pravilima.</p>
+    <p>Instalacija i uvjeti izlaganja čvora mreži opisani su u <code>docs/INSTALACIJA.md</code>
+      uz izvorni kod. Verzija pokrenutog programa prikazana je u podnožju.</p>
+
+    <h4 id="oprogramu-autori">Nositelj prava i autori</h4>
+    <p>Nositelj prava na program goCOP naveden u repozitoriju su <strong>Hrvatske vode</strong>.
       Program je osmislio i izgradio <strong>Tomislav Kraljević</strong>. Sloj razmjene
       <code>internal/razmjena</code> razvili su Tomislav Kraljević i Mario Kraljević.</p>
 
@@ -4929,48 +5297,62 @@
       <a href="https://interoperable-europe.ec.europa.eu/collection/eupl/eupl-text-eupl-12"
         target="_blank" rel="noopener"><strong>European Union Public Licence 1.2
         (EUPL‑1.2)</strong></a>. Licenca dopušta uporabu, proučavanje, izmjenu i daljnju
-      distribuciju uz poštovanje njezinih uvjeta, uključujući očuvanje obavijesti o autorstvu i
-      odgovarajuće licenciranje izvedenica. Program se daje bez jamstva, u granicama dopuštenim
-      zakonom. U distribuciji su mjerodavni tekst <code>LICENSE</code>, hrvatska inačica
-      <code>LICENSE_hr.txt</code> i obavijesti u datoteci <code>NOTICE</code>.</p>
-    <p>EUPL pokriva programski kod goCOP-a. Ne prenosi prava na službeni naziv i znak Hrvatskih
-      voda, niti mijenja prava nad podacima, kartama, fotografijama, dokumentima i drugim
-      sadržajem koji korisnik unese ili preuzme iz vanjskog izvora.</p>
+      distribuciju uz poštovanje njezinih uvjeta. Među uvjetima su očuvanje obavijesti o
+      autorstvu i odgovarajuće licenciranje izvedenica.</p>
+    <p>Program se daje bez jamstva, u granicama dopuštenim zakonom. U distribuciji su mjerodavni
+      tekst <code>LICENSE</code>, hrvatska inačica <code>LICENSE_hr.txt</code> i obavijesti u
+      datoteci <code>NOTICE</code>.</p>
+    <p>EUPL pokriva programski kod goCOP-a, osim sloja razmjene <code>internal/razmjena</code>,
+      koji je pod licencom MIT. Ugrađene Lucide ikone i ugrađena geometrija za kartu zadržavaju svoje
+      licence, kako piše u <code>NOTICE</code>.</p>
+    <p>EUPL ne prenosi prava na službeni naziv i znak Hrvatskih voda. Ne mijenja ni prava nad
+      podacima, kartama, fotografijama, dokumentima i drugim sadržajem koji korisnik unese ili
+      preuzme iz vanjskog izvora.</p>
 
     <h3>Korišteni otvoreni kod i ugrađeni resursi</h3>
-    <p>goCOP se oslanja na sljedeće komponente. Svaka zadržava vlastitu licencu; njihove pune
+    <p>goCOP se oslanja na sljedeće komponente. Svaka zadržava vlastitu licencu. Njihove pune
       obavijesti nalaze se uz izvorni kod ili u pripadajućem modulu.</p>
     <dl class="pomoc-licence">
       <div><dt>EUPL‑1.2</dt><dd>goCOP, osim posebno označenih dijelova.</dd></div>
       <div><dt>MIT</dt><dd>sloj <code>internal/razmjena</code>, <code>digitorus/pkcs7</code>, <code>go-toml/v2</code>,
         <code>goldmark</code>, <code>go-humanize</code>, <code>go-isatty</code>,
-        <code>go-strftime</code>, KaTeX i Leaflet-Geoman Free (crtanje na karti).</dd></div>
+        <code>go-strftime</code>, <code>quic-go</code>, <code>google/jsonschema-go</code>,
+        <code>segmentio/encoding</code> i <code>segmentio/asm</code>. U pregledniku KaTeX i
+        Leaflet-Geoman Free (crtanje na karti).</dd></div>
+      <div><dt>Apache‑2.0 i MIT</dt><dd><code>modelcontextprotocol/go-sdk</code>, poslužitelj MCP
+        na <code>/mcp</code>.</dd></div>
       <div><dt>BSD 3-Clause</dt><dd>Go i njegova standardna biblioteka, <code>google/uuid</code>,
-        <code>golang.org/x/crypto</code>, <code>x/net</code> (WebSocket), <code>x/image</code>, <code>x/text</code> i
-        <code>x/sys</code>, <code>bigfft</code>, modernc biblioteke
-        (<code>sqlite</code>, <code>libc</code>, <code>mathutil</code> i <code>memory</code>),
-        protomaps-leaflet, koji crta kartu bez interneta, te ugrađeni Go fontovi.</dd></div>
+        <code>yosida95/uritemplate</code> i <code>bigfft</code>. Iz <code>golang.org/x</code>:
+        <code>x/crypto</code>, <code>x/net</code> (WebSocket i čitanje HTML-a), <code>x/image</code>,
+        <code>x/text</code>, <code>x/sys</code>, <code>x/oauth2</code>, <code>x/sync</code> i
+        <code>x/time</code>. Modernc biblioteke (<code>sqlite</code>, <code>libc</code>,
+        <code>mathutil</code> i <code>memory</code>), protomaps-leaflet, koji crta kartu bez
+        interneta, te ugrađeni Go fontovi.</dd></div>
       <div><dt>BSD 2-Clause</dt><dd>Leaflet, biblioteka za interaktivne karte.</dd></div>
       <div><dt>ISC / MIT</dt><dd>Lucide ikone; dio ikona izveden je iz projekta Feather pod
         licencom MIT.</dd></div>
       <div><dt>Javno vlasništvo</dt><dd>Jezgra SQLite; Go omotač modernc.org/sqlite zasebno je
         pod licencom BSD 3-Clause.</dd></div>
     </dl>
+    <p><strong>Program za postavljanje.</strong> Uz to <code>gocop-postava</code> koristi
+      <code>gogpu/systray</code> i <code>go-webgpu/goffi</code> pod licencom MIT te
+      <code>godbus/dbus</code> pod licencom BSD 2-Clause.</p>
 
     <h3>Karte, vanjski podaci i mrežne usluge</h3>
     <ul>
       <li><strong>OpenStreetMap</strong> — kartografski podaci © suradnici OpenStreetMapa,
-        licenca ODbL; zadane mrežne pločice pruža OpenStreetMap (tile.openstreetmap.org), a
+        licenca ODbL. Zadane mrežne pločice pruža OpenStreetMap (tile.openstreetmap.org), a
         pretraživanje mjesta Nominatim. Karta bez interneta izvezena je iz istih podataka i nosi
         isti navod. Zasluga se prikazuje i na samoj karti.</li>
       <li><strong>Open‑Meteo</strong> — meteorološki podaci dostupni su pod licencom CC BY 4.0.
         Usluga radi samo kada je internet dostupan.</li>
       <li><strong>Hrvatske vode, Direkcija</strong> — granice sektora i branjenih područja na karti
-        teritorija (podloga u HTRS96/TM, za prikaz pretvorena u WGS84 i pojednostavljena).</li>
+        teritorija. Podloga je u HTRS96/TM, a za prikaz je pretvorena u WGS84 i pojednostavljena.</li>
       <li><strong>Državna geodetska uprava</strong> — granice naselja iz Registra prostornih
-        jedinica; sadrži informacije Državne geodetske uprave u skladu s Otvorenom dozvolom.</li>
+        jedinica. Sadrži informacije Državne geodetske uprave u skladu s Otvorenom dozvolom.</li>
       <li><strong>ICPDR DanubeHIS</strong> — vodostaji, protoci i kišomjeri država dunavskog sliva
-        u arhivi, pod licencom CC BY‑NC‑SA 4.0: samo nekomercijalna uporaba, uz navođenje izvora.</li>
+        u arhivi, pod licencom CC BY‑NC‑SA 4.0. Smiju se koristiti samo nekomercijalno, uz
+        navođenje izvora.</li>
       <li><strong>HydroBASINS / HydroSHEDS</strong> — poligoni međuslivova dostupni su pod
         licencom CC BY 4.0.</li>
       <li><strong>Wikipedija</strong> — opisni podaci o pojedinim vodotocima nose izvor i
