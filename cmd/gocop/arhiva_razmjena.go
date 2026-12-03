@@ -45,6 +45,28 @@ const EntitetArhive = "arhiva_paket"
 // VrstaPaketa je vrsta .cop paketa u spremištu sadržaja
 const VrstaPaketa = "application/vnd.gocop.arhiva"
 
+// otvoriSadrzaj otvara spremište sadržaja i prijavljuje mu mapu paketa
+// arhive: paketi-arhive/GGGG-MM/<otisak>.cop. Prijava ide prije prvog
+// upisa i prije seljenja iz baze, inače bi novi paketi završili u ostalo,
+// bez nastavka.
+func otvoriSadrzaj(put string) (*sadrzaj.Spremiste, error) {
+	return otvoriSadrzajSMapomPaketa(put, "paketi-arhive", ".cop")
+}
+
+// otvoriSadrzajSMapomPaketa otvara spremište i prijavljuje mu mapu i
+// nastavak paketa arhive; spremište kojem prijava ne uspije zatvara
+func otvoriSadrzajSMapomPaketa(put, mapa, nastavak string) (*sadrzaj.Spremiste, error) {
+	sp, err := sadrzaj.Otvori(put)
+	if err != nil {
+		return nil, err
+	}
+	if err := sp.PostaviMapuVrste(VrstaPaketa, mapa, nastavak); err != nil {
+		_ = sp.Zatvori() // vraća se greška prijave, ne zatvaranja
+		return nil, err
+	}
+	return sp, nil
+}
+
 // paketUKnjizi je kazalo paketa kako stoji u knjizi
 type paketUKnjizi struct {
 	Letva   string `json:"letva"`

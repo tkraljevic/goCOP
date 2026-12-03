@@ -334,3 +334,90 @@ func TestUlaganjeUmjereneLetve(t *testing.T) {
 		t.Errorf("umjerena letva: %+v", r)
 	}
 }
+
+// Ispravljeni vodostaj ide u zaseban niz, samo za sate u kojima je ispravak
+// vrijedio. Kad ručno očitanje ispravak promijeni unatrag, zadnjih
+// prepisIspravka dana upiše se iznova, a stariji sat ostaje.
+func TestUlaganjeIspravljenog(t *testing.T) {
+	u, koren := cvor(t)
+	isp := arhiva.Ispravljeni("hv-uzivo")
+	sirovo := func(v int) *int { return &v }
+	upisi(t, u, "proba", javnivodostaji.Podrijetlo, zg(2026, 11, 1, 10), 110, sirovo(100), nil, "")
+	upisi(t, u, "proba", javnivodostaji.Podrijetlo, zg(2026, 11, 24, 10), 210, sirovo(205), nil, "")
+	upisi(t, u, "proba", javnivodostaji.Podrijetlo, zg(2026, 11, 24, 11), 206, sirovo(206), nil, "")
+	upisi(t, u, "proba", javnivodostaji.Podrijetlo, zg(2026, 11, 24, 12), 220, nil, nil, "")
+	if _, err := u.Ulozi(zg(2026, 11, 25, 1), true, false); err != nil {
+		t.Fatal(err)
+	}
+	r := redci(t, koren, "dunav", "proba", isp, "vodostaj")
+	if len(r) != 2 || r[0].Vrijednost != 110 || r[1].Vrijednost != 210 || !r[1].Vrijeme.Equal(zg(2026, 11, 24, 10)) {
+		t.Fatalf("ispravljeni niz: %+v", r)
+	}
+
+	// ispravak 24. 11. ukinut je unatrag, a 25. 11. je novi
+	if _, err := u.Baza.Exec(`UPDATE readings SET level_cm = sirovo_cm WHERE level_cm = 210`); err != nil {
+		t.Fatal(err)
+	}
+	upisi(t, u, "proba", javnivodostaji.Podrijetlo, zg(2026, 11, 25, 6), 310, sirovo(300), nil, "")
+	if _, err := u.Ulozi(zg(2026, 11, 26, 1), true, false); err != nil {
+		t.Fatal(err)
+	}
+	r = redci(t, koren, "dunav", "proba", isp, "vodostaj")
+	if len(r) != 2 || r[0].Vrijednost != 110 || r[1].Vrijednost != 310 {
+		t.Errorf("nakon promjene ispravka: %+v", r)
+	}
+	if hv := redci(t, koren, "dunav", "proba", "hv-uzivo", "vodostaj"); len(hv) != 5 {
+		t.Errorf("izvorni niz ima %d sati, očekivano 5: %+v", len(hv), hv)
+	}
+}
+
+// Letva koja je već uložena jednom uloži i starija očitanja iz baze, koja
+// su prije ostala izvan arhive, zajedno s ispravljenim vodostajem; poslije
+// se ulaže kao i prije, od zadnjeg uloženog dana.
+func TestJednokratnoUlaganjeStarijih(t *testing.T) {
+	u, koren := cvor(t)
+	if err := Pripremi(u.Baza); err != nil {
+		t.Fatal(err)
+	}
+	if err := u.zapamti("proba", VrstaLetva, zg(2026, 11, 20, 0), zg(2026, 11, 20, 1), false); err != nil {
+		t.Fatal(err)
+	}
+	sirovo := 100
+	upisi(t, u, "proba", javnivodostaji.Podrijetlo, zg(2026, 8, 1, 10), 110, &sirovo, nil, "")
+	upisi(t, u, "proba", javnivodostaji.Podrijetlo, zg(2026, 11, 24, 10), 210, nil, nil, "")
+	if _, err := u.Ulozi(zg(2026, 11, 25, 1), true, false); err != nil {
+		t.Fatal(err)
+	}
+	if hv := redci(t, koren, "dunav", "proba", "hv-uzivo", "vodostaj"); len(hv) != 2 || hv[0].Vrijednost != 100 {
+		t.Errorf("izvorni niz nakon jednokratnog ulaganja: %+v", hv)
+	}
+	if isp := redci(t, koren, "dunav", "proba", arhiva.Ispravljeni("hv-uzivo"), "vodostaj"); len(isp) != 1 || isp[0].Vrijednost != 110 {
+		t.Errorf("ispravljeni niz nakon jednokratnog ulaganja: %+v", isp)
+	}
+
+	upisi(t, u, "proba", javnivodostaji.Podrijetlo, zg(2026, 8, 2, 10), 120, nil, nil, "")
+	upisi(t, u, "proba", javnivodostaji.Podrijetlo, zg(2026, 11, 25, 10), 220, nil, nil, "")
+	if _, err := u.Ulozi(zg(2026, 11, 26, 1), true, false); err != nil {
+		t.Fatal(err)
+	}
+	if hv := redci(t, koren, "dunav", "proba", "hv-uzivo", "vodostaj"); len(hv) != 3 {
+		t.Errorf("drugo ulaganje opet je uzelo staro ili nije uzelo novo: %+v", hv)
+	}
+}
+
+// Bez tablice jednokratnog ulaganja ulaganje letve javlja grešku.
+func TestJednokratnoUlaganjeGreska(t *testing.T) {
+	u, _ := cvor(t)
+	if err := Pripremi(u.Baza); err != nil {
+		t.Fatal(err)
+	}
+	if err := u.zapamti("proba", VrstaLetva, zg(2026, 11, 20, 0), zg(2026, 11, 20, 1), false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := u.Baza.Exec(`DROP TABLE svjeza_starije`); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := u.odKada("proba", zapis{ima: true}); err == nil {
+		t.Error("bez tablice odKada je prošao bez greške")
+	}
+}

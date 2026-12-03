@@ -1,0 +1,102 @@
+package prognoza
+
+import (
+	"context"
+	"maps"
+	"slices"
+	"testing"
+	"time"
+
+	"gocop/internal/models"
+	"gocop/internal/plato"
+)
+
+// donjiBrodUKvaru: Donji Brod 22. 10. automatski raste od 400 cm po centimetar
+// na sat; u 3 h jedan sat odskoči na 900 cm, a od 10 do 15 h uređaj se drži
+// oko 1500 cm. U 12:10 letvu je očitao čovjek.
+func donjiBrodUKvaru(t *testing.T, k PrepoznavacKvarova) *Sito {
+	t.Helper()
+	db := praznaOcitanjaRacuna(t)
+	if _, err := db.Exec(`INSERT INTO stations VALUES ('d', 'donji-brod')`); err != nil {
+		t.Fatal(err)
+	}
+	upisi := func(kad time.Time, cm int, izvor string) {
+		// u bazi čvora vrijeme očitanja stoji u UTC-u
+		if _, err := db.Exec(`INSERT INTO readings (station_id, measured_at, level_cm, source) VALUES ('d', ?, ?, ?)`, kad.UTC(), cm, izvor); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for h := range 24 {
+		cm := 400 + h
+		switch {
+		case h == 3:
+			cm = 900
+		case h >= 10 && h <= 15:
+			cm = 1500 + h
+		}
+		upisi(satDB(h), cm, models.ReadingSourceImport)
+	}
+	upisi(satDB(12).Add(10*time.Minute), 405, models.ReadingSourceManual)
+	return NovoSito(db, nil, k)
+}
+
+func satiSita(p Prosijano) []int64 { return slices.Sorted(maps.Keys(p.izbaceni)) }
+
+// Sito izbaci ono što i lanac: lažni skok i sate kvara koji potvrđuje susjedna
+// letva. Bez prepoznavača kvarova ostaje samo skok, a razdoblje se poštuje.
+func TestSitoIzbaciSkokIKvar(t *testing.T) {
+	ctx := context.Background()
+	k := &kvaroviZadani{kvarovi: []plato.Kvar{{Vrsta: plato.Odskocio, Od: satDB(10), Do: satDB(15), Cm: 1512, ImaPrije: true, Prije: 409,
+		Susjed: &plato.Pomak{Letva: "gornji-brod", Cm: 2}}}}
+	izbaceni, err := donjiBrodUKvaru(t, k).Prosij(ctx, "donji-brod", satDB(0), satDB(23))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []int64{satOd(satDB(3))}
+	for h := 10; h <= 15; h++ {
+		want = append(want, satOd(satDB(h)))
+	}
+	if !slices.Equal(satiSita(izbaceni), want) {
+		t.Errorf("izbačeni sati %v, želim %v", satiSita(izbaceni), want)
+	}
+	// očitanje pripada najbližem punom satu, kao u lancu
+	if !izbaceni.Izbaceno(satDB(3).Add(20*time.Minute)) || izbaceni.Izbaceno(satDB(3).Add(40*time.Minute)) {
+		t.Error("sat očitanja nije najbliži puni sat")
+	}
+	if !izbaceni.Gledano(satDB(23)) || izbaceni.Gledano(satDB(24)) || izbaceni.Izbacenih() != 7 {
+		t.Errorf("sito je gledalo sate 0–23 h, a izbacilo 7: %d", izbaceni.Izbacenih())
+	}
+	samoSkok, err := donjiBrodUKvaru(t, nil).Prosij(ctx, "donji-brod", satDB(0), satDB(23))
+	if err != nil || !slices.Equal(satiSita(samoSkok), want[:1]) {
+		t.Errorf("bez prepoznavača kvarova %v %v", satiSita(samoSkok), err)
+	}
+	doDevet, err := donjiBrodUKvaru(t, k).Prosij(ctx, "donji-brod", satDB(0), satDB(9))
+	if err != nil || !slices.Equal(satiSita(doDevet), want[:1]) || len(k.dobio) != 9 {
+		t.Errorf("do 9 h: %v %v, prepoznavač je dobio %d točaka", satiSita(doDevet), err, len(k.dobio))
+	}
+}
+
+// Kvar koji susjedna letva ne potvrđuje lanac uzima, pa ga ne izbaci ni sito;
+// baza koja se ne da čitati daje grešku.
+func TestSitoKaoLanac(t *testing.T) {
+	ctx := context.Background()
+	k := &kvaroviZadani{kvarovi: []plato.Kvar{{Vrsta: plato.Odskocio, Od: satDB(10), Do: satDB(15), Cm: 1512, Skokom: true}}}
+	s := donjiBrodUKvaru(t, k)
+	izbaceni, err := s.Prosij(ctx, "donji-brod", satDB(0), satDB(23))
+	if err != nil || izbaceni.Izbacenih() != 1 || !izbaceni.Izbaceno(satDB(3)) {
+		t.Errorf("bez potvrde susjeda %v %v", satiSita(izbaceni), err)
+	}
+	sati, err := s.o.ucitajSirovo(ctx, "donji-brod", satDB(0).UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for h := range 24 {
+		if _, uLancu := sati[satOd(satDB(h))]; uLancu == izbaceni.Izbaceno(satDB(h)) {
+			t.Errorf("sat %d h: lanac ga uzima %v, sito ga izbacuje %v", h, uLancu, izbaceni.Izbaceno(satDB(h)))
+		}
+	}
+	_ = s.o.Ocitanja.Close() // namjerno zatvorena: čitanje mora javiti grešku
+	if _, err := s.Prosij(ctx, "donji-brod", satDB(0), satDB(23)); err == nil {
+		t.Error("zatvorena baza nije javila grešku")
+	}
+}

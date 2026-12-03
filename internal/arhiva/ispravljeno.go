@@ -1,0 +1,141 @@
+package arhiva
+
+// Ispravljeni niz je vodostaj živog izvora ispravljen po ručnom očitanju
+// (ispravak telemetrije, Odluke (21. 11. 2026.)). Ulaže se uz izvorni niz,
+// pod istim izvorom s nastavkom -ispravljeno, i samo za sate u kojima je
+// ispravak vrijedio. U spoj ne ulazi nikad: arhiva drži što je izvor rekao,
+// a ručno očitanje ima svoj izvor. Treba ga popis starih očitanja kojih u
+// bazi čvora više nema (plan optimizacije diska, korak 4), da pokaže isti
+// vodostaj koji je čovjek vidio dok je očitanje bilo u bazi.
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+
+	"gocop/internal/trajno"
+)
+
+// NastavakIspravljeno je oznaka izvora ispravljenog po ručnom očitanju.
+const NastavakIspravljeno = "-ispravljeno"
+
+// napomenaIspravljeno stoji uz takav izvor na popisu izvora.
+const napomenaIspravljeno = "vodostaj ispravljen po ručnom očitanju, samo sati s ispravkom; ne ulazi u spoj"
+
+// JeIspravljeno javlja je li izvor ispravljen po ručnom očitanju.
+func JeIspravljeno(izvor string) bool { return strings.HasSuffix(izvor, NastavakIspravljeno) }
+
+// Ispravljeni je izvor pod kojim se ulaže ispravljeni vodostaj izvora.
+func Ispravljeni(izvor string) string { return izvor + NastavakIspravljeno }
+
+// PrepisiRazdoblje zamijeni retke niza u [od, do) zadanim retcima, a retke
+// izvan razdoblja ostavi. Ispravak se mijenja i unatrag, kad stigne ručno
+// očitanje, pa se razdoblje svaki put upisuje cijelo; sat kojem je ispravak
+// u međuvremenu ukinut tako nestane iz niza. Niz koji ostane bez ijednog
+// retka makne se iz stabla. Nepromijenjen niz se ne prepisuje.
+func PrepisiRazdoblje(koren, sliv, letva, izvor, velicina, vrsta string, od, do time.Time, redci []Redak) error {
+	if err := ProvjeriDjelove(letva, izvor, velicina, vrsta); err != nil {
+		return err
+	}
+	mapa, err := MapaLetve(koren, sliv, letva)
+	if err != nil {
+		return err
+	}
+	stare, err := PostojeciRedci(koren, sliv, letva, izvor, velicina, vrsta)
+	if err != nil {
+		return fmt.Errorf("niz nije prepisan, jer se zatečeni niz u stablu ne da pročitati do kraja: %w", err)
+	}
+	nove := prepisani(stare, redci, od, do)
+	switch {
+	case istiRedci(stare, nove):
+		return nil
+	case len(nove) == 0:
+		return makniDatotekeNiza(mapa, letva, izvor, velicina, vrsta)
+	}
+	_, err = Upisi(koren, sliv, letva, izvor, velicina, vrsta, nove)
+	return err
+}
+
+// prepisani su retci niza nakon prepisa, po vremenu: zatečeni izvan
+// razdoblja [od, do) i novi unutar njega.
+func prepisani(stare, redci []Redak, od, do time.Time) []Redak {
+	po := map[int64]Redak{}
+	for _, r := range stare {
+		if !uRazdoblju(r, od, do) {
+			po[r.Vrijeme.Unix()] = r
+		}
+	}
+	for _, r := range redci {
+		if uRazdoblju(r, od, do) {
+			po[r.Vrijeme.Unix()] = r
+		}
+	}
+	out := make([]Redak, 0, len(po))
+	for _, r := range po {
+		out = append(out, r)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Vrijeme.Before(out[j].Vrijeme) })
+	return out
+}
+
+func uRazdoblju(r Redak, od, do time.Time) bool { return !r.Vrijeme.Before(od) && r.Vrijeme.Before(do) }
+
+// istiRedci javlja nosi li niz u stablu točno nove retke, istim redom.
+func istiRedci(stare, nove []Redak) bool {
+	if len(stare) != len(nove) {
+		return false
+	}
+	for i := range stare {
+		if !stare[i].Vrijeme.Equal(nove[i].Vrijeme) || stare[i].Vrijednost != nove[i].Vrijednost {
+			return false
+		}
+	}
+	return true
+}
+
+// makniDatotekeNiza miče sve datoteke niza iz mape letve. Datoteka koja je
+// već nestala nije greška.
+func makniDatotekeNiza(mapa, letva, izvor, velicina, vrsta string) error {
+	uzorak := filepath.Join(mapa, strings.Join([]string{letva, izvor, velicina, vrsta}, "_")+"_*.csv")
+	puts, _ := filepath.Glob(uzorak) // dijelovi naziva su provjereni, pa uzorak nije kriv i Glob ne vraća grešku
+	var greske error
+	for _, p := range puts {
+		if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			greske = errors.Join(greske, err)
+		}
+	}
+	trajno.SpustiMapu(mapa)
+	return greske
+}
+
+// makniIspravljeneBezDatoteke briše iz arhive ispravljene nizove kojima je
+// datoteka nestala iz stabla, a sirotane ostale vraća. Takav niz nastaje samo
+// ulaganjem uz izvorni niz iste letve, pa s datotekom i nestaje: ispravak mu
+// je ukinut. Ostale sirotane i dalje miče čovjek (Sirotan).
+func makniIspravljeneBezDatoteke(db Izvrsitelj, sirotani []Sirotan) ([]Sirotan, error) {
+	out := sirotani[:0]
+	for _, o := range sirotani {
+		if !JeIspravljeno(o.Izvor) || o.Snimka || o.Krivulje {
+			out = append(out, o)
+			continue
+		}
+		for _, upit := range brisanjeNiza {
+			if _, err := db.Exec(upit, o.Letva, o.Izvor, o.Velicina, o.Vrsta); err != nil {
+				return nil, fmt.Errorf("brisanje ispravljenog niza %s · %s: %w", o.Letva, o.Izvor, err)
+			}
+		}
+	}
+	return out, nil
+}
+
+// brisanjeNiza su naredbe koje brišu jedan niz s očitanjima, po letvi,
+// izvoru, veličini i vrsti.
+var brisanjeNiza = []string{
+	`DELETE FROM ocitanja WHERE niz IN (SELECT id FROM nizovi WHERE letva=? AND izvor=? AND velicina=? AND vrsta=?)`,
+	`DELETE FROM nizovi WHERE letva=? AND izvor=? AND velicina=? AND vrsta=?`,
+}
