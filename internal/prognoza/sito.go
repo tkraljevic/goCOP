@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"time"
 
+	"gocop/internal/models"
 	"gocop/internal/skok"
 )
 
@@ -30,7 +31,7 @@ func NovoSito(ocitanja *sql.DB, pragovi *skok.Pragovi, kvarovi PrepoznavacKvarov
 // SGranicom daje situ gornju granicu letve kakvu ima i lanac
 // (Osvjezivac.Granica): automatsko očitanje iznad nje sito izbacuje, kao i
 // skok pred njim. Vraća isto sito.
-func (s *Sito) SGranicom(granica func(ctx context.Context, letva string) (float64, bool)) *Sito {
+func (s *Sito) SGranicom(granica func(ctx context.Context, letva string) (models.GranicaLetve, bool)) *Sito {
 	s.o.Granica = granica
 	return s
 }

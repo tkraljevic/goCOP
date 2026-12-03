@@ -14,8 +14,8 @@ import (
 
 // granicaProbne je granica izmišljene letve: najviši zabilježeni 700 cm, pa
 // s automatskog izvora prima do 800 cm.
-func granicaProbne(context.Context, string) (float64, bool) {
-	return 700 + models.IznadNajvisegCm, true
+func granicaProbne(context.Context, string) (models.GranicaLetve, bool) {
+	return models.GranicaLetve{Cm: 700 + models.IznadNajvisegCm}, true
 }
 
 // poljaOdbacenih su razlozi zabilježenih odbačenih vrijednosti, redom.
@@ -58,6 +58,27 @@ func TestKvarIznadGraniceLetveNijeUpisan(t *testing.T) {
 	}
 }
 
+// Kad je granica letve odmjerena od najvišeg praga obrane, zapis o odbačenoj
+// vrijednosti kaže prag, a ne najviši zabilježeni vodostaj. Vrijednost do
+// 100 cm iznad najvišeg praga upisuje se. Vrijednosti su izmišljene.
+func TestGranicaOdPragaUZapisuOdbacenog(t *testing.T) {
+	sat := time.Now().UTC().Truncate(time.Hour)
+	redak := func(prije, cm int) Redak {
+		return Redak{Kad: sat.Add(-time.Duration(prije) * time.Hour), LevelCm: intPtr(cm)}
+	}
+	u, sp, st := probnaLetva([]Redak{redak(3, 700), redak(2, 750), redak(1, 790), redak(0, 1340)})
+	u.Granica = func(context.Context, string) (models.GranicaLetve, bool) {
+		return models.GranicaLetve{Cm: 700 + models.IznadNajvisegCm, OdPraga: true}, true
+	}
+	s := u.Preuzmi(context.Background(), st)
+	if s.Greska != "" || s.Novih != 3 || s.Odbaceno != 1 || !slices.Equal(sp.upisaniCm(), []int{700, 750, 790}) {
+		t.Fatalf("stanje %+v, upisano %v", s, sp.upisaniCm())
+	}
+	if len(sp.odbaceno) != 1 || sp.odbaceno[0].Opis != "1340 cm (više od 100 cm iznad najvišeg praga obrane, 700 cm)" {
+		t.Errorf("odbačeno %+v", sp.odbaceno)
+	}
+}
+
 // Stepenice čekaju dok se ne zna kamo vode; čim stigne vrijednost iznad
 // granice letve, odbacuju se, a ne nakon šest sati.
 func TestStepenicePredGranicomOdbaceneCimStigneKvar(t *testing.T) {
@@ -92,8 +113,8 @@ func TestBezGraniceLetveNistaSeNeMijenja(t *testing.T) {
 		return Redak{Kad: sat.Add(-time.Duration(prije) * time.Hour), LevelCm: intPtr(cm)}
 	}
 	redci := []Redak{redak(5, 60), redak(4, 62), redak(3, 190), redak(2, 520), redak(1, 524), redak(0, 525)}
-	for ime, granica := range map[string]func(context.Context, string) (float64, bool){
-		"nema je": nil, "letva je nema": func(context.Context, string) (float64, bool) { return 0, false }, "ispod granice": granicaProbne,
+	for ime, granica := range map[string]func(context.Context, string) (models.GranicaLetve, bool){
+		"nema je": nil, "letva je nema": func(context.Context, string) (models.GranicaLetve, bool) { return models.GranicaLetve{}, false }, "ispod granice": granicaProbne,
 	} {
 		u, sp, st := probnaLetva(redci)
 		u.Granica = granica
@@ -112,7 +133,7 @@ func TestUpisanoIznadGraniceNijeRazina(t *testing.T) {
 		t.Fatalf("razine %v", razine)
 	}
 	rd := models.Reading{StationID: "s", MeasuredAt: kad(4), LevelCm: intPtr(63), Origin: Podrijetlo}
-	upis, ceka, odb := razvrstajSkokove([]models.Reading{rd}, razine, 100, 800, kad(5), nil)
+	upis, ceka, odb := razvrstajSkokove([]models.Reading{rd}, razine, 100, &models.GranicaLetve{Cm: 800}, kad(5), nil)
 	if len(upis) != 1 || len(ceka) != 0 || len(odb) != 0 {
 		t.Errorf("upis %d, čeka %d, odbačeno %d", len(upis), len(ceka), len(odb))
 	}

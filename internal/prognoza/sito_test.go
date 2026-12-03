@@ -104,8 +104,8 @@ func TestSitoKaoLanac(t *testing.T) {
 // Sito uz gornju granicu letve (najviši zabilježeni 700 cm) izbaci sate u
 // kojima je uređaj iznad nje i bez prepoznavača kvarova, kao lanac.
 func TestSitoIzbaciIznadGraniceLetve(t *testing.T) {
-	s := donjiBrodUKvaru(t, nil).SGranicom(func(_ context.Context, letva string) (float64, bool) {
-		return 700 + models.IznadNajvisegCm, letva == "donji-brod"
+	s := donjiBrodUKvaru(t, nil).SGranicom(func(_ context.Context, letva string) (models.GranicaLetve, bool) {
+		return models.GranicaLetve{Cm: 700 + models.IznadNajvisegCm}, letva == "donji-brod"
 	})
 	izbaceni, err := s.Prosij(context.Background(), "donji-brod", satDB(0), satDB(23))
 	if err != nil {

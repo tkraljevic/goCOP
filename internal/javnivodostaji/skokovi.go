@@ -19,10 +19,10 @@ import (
 // ručni upis, lijepljenje i uvoz evidencija pravilo ne dira.
 //
 // Granica po letvi: vrijednost iznad gornje granice letve (Uvoznik.Granica,
-// models.IznadNajvisegCm iznad najvišeg zabilježenog vodostaja) ne upisuje
-// se nikad i bilježi se s razlogom models.PoljeIznadNajviseg. Ona ništa ne
-// potvrđuje, pa se ne upisuju ni stepenice kojima je mjerilo do nje došlo
-// (skok.ProcijeniDo).
+// models.IznadNajvisegCm iznad najvišeg zabilježenog vodostaja i najvišeg
+// praga obrane) ne upisuje se nikad i bilježi se s razlogom
+// models.PoljeIznadNajviseg. Ona ništa ne potvrđuje, pa se ne upisuju ni
+// stepenice kojima je mjerilo do nje došlo (skok.ProcijeniDo).
 const (
 	// NajduljeCekanje je koliko sumnjiva vrijednost čeka iduće očitanje,
 	// od kad je prvi put stigla (i kad je stigla kasno, npr. s rezervnog
@@ -50,14 +50,14 @@ func (u *Uvoznik) pragZa(sifra string) float64 {
 	return u.Prag(sifra)
 }
 
-// granicaZa je gornja granica letve u cm; skok.BezGranice kad je letva nema
-func (u *Uvoznik) granicaZa(ctx context.Context, sifra string) float64 {
+// granicaZa je gornja granica letve; nil kad je letva nema
+func (u *Uvoznik) granicaZa(ctx context.Context, sifra string) *models.GranicaLetve {
 	if u.Granica != nil {
 		if g, ima := u.Granica(ctx, sifra); ima {
-			return g
+			return &g
 		}
 	}
-	return skok.BezGranice
+	return nil
 }
 
 // bezSkokova vraća nova očitanja bez lažnih skokova i bez vrijednosti iznad
@@ -79,7 +79,7 @@ func (u *Uvoznik) bezSkokova(ctx context.Context, st *models.Station, nova []mod
 	}
 	kandidati = bezUpisanih(kandidati, razine)
 	granica := u.granicaZa(ctx, st.Code)
-	upis, ceka, odbaceni := razvrstajSkokove(kandidati, uRasponu(razine, st.KotaNM, granica), u.pragZa(st.Code), granica, sada, c.prvo)
+	upis, ceka, odbaceni := razvrstajSkokove(kandidati, uRasponu(razine, st.KotaNM, granica.Najvise()), u.pragZa(st.Code), granica, sada, c.prvo)
 	if len(odbaceni) > 0 {
 		if err := u.Spremiste.ZabiljeziOdbacene(ctx, odbaceni); err != nil {
 			return nil, err
@@ -147,12 +147,12 @@ func uRasponu(razine map[int64]int, kota bool, granica float64) map[int64]int {
 // razvrstajSkokove odlučuje o kandidatima (poredanima po vremenu) uz
 // vodostaje koje letva već ima: što se upisuje, što čeka iduće očitanje i
 // što je odbačeno kao skok ili jer je iznad gornje granice letve (granica,
-// skok.BezGranice kad je nema). Sumnjiva vrijednost koja čeka dulje od
-// NajduljeCekanje od kad je prvi put stigla (prvo, po trenutku očitanja;
-// koje nema, stiglo je sada) odbacuje se.
-func razvrstajSkokove(kandidati []models.Reading, razine map[int64]int, prag, granica float64, sada time.Time, prvo map[int64]time.Time) (upis, ceka []models.Reading, odbaceni []models.OdbacenaVrijednost) {
+// nil kad je nema; tada nema ni odluke skok.IznadGranice). Sumnjiva
+// vrijednost koja čeka dulje od NajduljeCekanje od kad je prvi put stigla
+// (prvo, po trenutku očitanja; koje nema, stiglo je sada) odbacuje se.
+func razvrstajSkokove(kandidati []models.Reading, razine map[int64]int, prag float64, granica *models.GranicaLetve, sada time.Time, prvo map[int64]time.Time) (upis, ceka []models.Reading, odbaceni []models.OdbacenaVrijednost) {
 	tocke, kandidat := tockeSkoka(kandidati, razine)
-	for i, o := range skok.ProcijeniDo(tocke, prag, granica) {
+	for i, o := range skok.ProcijeniDo(tocke, prag, granica.Najvise()) {
 		if kandidat[i] < 0 {
 			continue
 		}
@@ -163,7 +163,7 @@ func razvrstajSkokove(kandidati []models.Reading, razine map[int64]int, prag, gr
 		case skok.Odbaceno:
 			odbaceni = append(odbaceni, models.OdbacenSkok(rd))
 		case skok.IznadGranice:
-			odbaceni = append(odbaceni, models.OdbacenoIznadGranice(rd, int(granica)))
+			odbaceni = append(odbaceni, models.OdbacenoIznadGranice(rd, *granica))
 		default:
 			ceka = append(ceka, rd)
 		}

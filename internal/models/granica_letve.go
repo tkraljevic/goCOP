@@ -2,6 +2,7 @@ package models
 
 import (
 	"fmt"
+	"math"
 	"regexp"
 	"strings"
 )
@@ -10,21 +11,30 @@ import (
 // sve letve, pa mjerni uređaj u kvaru (zaleđen, potopljen) može javiti
 // vrijednost koja je u rasponu, a za tu letvu nemoguća. Zato se vrijednost s
 // javne stranice, telemetrije ili rezervnog izvora koja je više od
-// IznadNajvisegCm iznad najvišeg zabilježenog vodostaja letve ne upisuje,
-// nego bilježi kao odbačena (PoljeIznadNajviseg). Ručni upis ovo ne dira:
-// čovjek smije upisati novi rekord.
+// IznadNajvisegCm iznad najvišeg zabilježenog vodostaja letve i iznad
+// njezina najvišeg praga obrane ne upisuje, nego bilježi kao odbačena
+// (PoljeIznadNajviseg). Ručni upis ovo ne dira: čovjek smije upisati novi
+// rekord.
+//
+// Granica se mjeri od većeg od ta dva broja (Station.GranicaAutomatskih).
+// Plan obrane računa s vodom do najvišeg praga i preko njega, pa mjerni
+// uređaj koji u velikoj poplavi javi vodu pola metra iznad najvišeg praga
+// ne smije biti odbačen samo zato što je upisani najviši nizak.
 //
 // Najviši zabilježeni uzima se iz registra (NajvisiZabiljezeniCm), ne iz
 // arhive: arhiva i sama nosi vrijednosti uređaja u kvaru, pa bi granicu
-// digla baš ondje gdje treba. Letva bez upisanog najvišeg nema granicu.
-// Nema je ni letva kojoj najviši uz pragove nije pouzdano vodostaj u cm
-// (NajvisiUzPragoveJeVodostaj): granica iz kote odbacila bi u poplavi prava
-// očitanja, a to je gore od kvara koji se ovime hvata. Iz istog razloga
-// nema je letva kojoj granica ne bi bila iznad svih pragova obrane u cm.
+// digla baš ondje gdje treba. Najviši uz pragove koji nije pouzdano
+// vodostaj u cm (NajvisiUzPragoveJeVodostaj) ne gleda se: granica iz kote
+// odbacila bi u poplavi prava očitanja, a to je gore od kvara koji se ovime
+// hvata. Letva bez najvišeg u cm mjeri se od praga samo kad joj je u cm
+// upisan prag izvanrednog stanja: letvi kojoj je upisan samo niži prag
+// granica bi bila preniska i u poplavi bi odbacila prava očitanja. Letva bez
+// najvišeg u cm i bez tog praga nema granicu.
 // Donje granice nema: male vode svake godine ruše najniže zabilježeno.
 const (
 	// IznadNajvisegCm je koliko vrijednost s automatskog izvora smije biti
-	// iznad najvišeg zabilježenog vodostaja letve.
+	// iznad najvišeg zabilježenog vodostaja letve i njezina najvišeg praga
+	// obrane.
 	IznadNajvisegCm = 100
 	// PoljeIznadNajviseg je razlog zapisa o odbačenoj vrijednosti kad je
 	// vodostaj u općem rasponu, ali iznad granice letve. Putuje razmjenom
@@ -78,33 +88,73 @@ func (s Station) NajvisiZabiljezeniCm() (int, bool) {
 	return *naj, true
 }
 
-// GranicaAutomatskihCm je najviša vrijednost koju letva prima s automatskog
-// izvora; netočno kad letva nema upisan najviši zabilježeni vodostaj. Netočno
-// je i kad granica ne bi bila iznad svih pragova obrane u cm: plan obrane
-// tada računa s vodom koju bi granica odbacila, pa je upisani najviši
-// prenizak da bi se po njemu sudilo.
-func (s Station) GranicaAutomatskihCm() (int, bool) {
-	naj, ima := s.NajvisiZabiljezeniCm()
-	if !ima || s.doPragaObrane(naj+IznadNajvisegCm) {
-		return 0, false
-	}
-	return naj + IznadNajvisegCm, true
+// GranicaLetve je gornja granica letve za automatske izvore.
+type GranicaLetve struct {
+	// Cm je najviša vrijednost koju letva prima s automatskog izvora.
+	Cm int
+	// OdPraga kaže da je granica odmjerena od najvišeg praga obrane: on je
+	// viši od najvišeg zabilježenog vodostaja ili najvišeg zabilježenog u cm
+	// nema. Inače je odmjerena od najvišeg zabilježenog.
+	OdPraga bool
 }
 
-// doPragaObrane javlja je li cm na nekom pragu obrane letve ili ispod njega.
-func (s Station) doPragaObrane(cm int) bool {
+// Najvise je granica kao broj za usporedbu s vodostajem; letva bez granice
+// (nil) prima svaku vrijednost.
+func (g *GranicaLetve) Najvise() float64 {
+	if g == nil {
+		return math.Inf(1)
+	}
+	return float64(g.Cm)
+}
+
+// Osnova je vodostaj od kojeg je granica odmjerena, u cm: najviši
+// zabilježeni ili, uz OdPraga, najviši prag obrane.
+func (g GranicaLetve) Osnova() int { return g.Cm - IznadNajvisegCm }
+
+// GranicaAutomatskih je gornja granica letve za automatske izvore:
+// IznadNajvisegCm iznad većeg od najvišeg zabilježenog vodostaja
+// (NajvisiZabiljezeniCm) i najvišeg praga obrane u cm. Kad najvišeg
+// zabilježenog nema, prag vrijedi samo uz upisan prag izvanrednog stanja.
+// Netočno kad letva nema ni jedno ni drugo.
+func (s Station) GranicaAutomatskih() (GranicaLetve, bool) {
+	naj, imaNaj := s.NajvisiZabiljezeniCm()
+	prag, imaPrag := s.najvisiPragCm()
+	if !imaNaj && s.State.Cm == nil {
+		imaPrag = false
+	}
+	switch {
+	case imaPrag && (!imaNaj || prag > naj):
+		return GranicaLetve{Cm: prag + IznadNajvisegCm, OdPraga: true}, true
+	case imaNaj:
+		return GranicaLetve{Cm: naj + IznadNajvisegCm}, true
+	}
+	return GranicaLetve{}, false
+}
+
+// najvisiPragCm je najviši prag obrane letve upisan u cm; netočno kad
+// nijedan nije u cm.
+func (s Station) najvisiPragCm() (int, bool) {
+	var naj *int
 	for _, p := range []Threshold{s.Prep, s.Regular, s.Emergency, s.State} {
-		if p.Cm != nil && cm <= *p.Cm {
-			return true
+		if p.Cm != nil && (naj == nil || *p.Cm > *naj) {
+			naj = p.Cm
 		}
 	}
-	return false
+	if naj == nil {
+		return 0, false
+	}
+	return *naj, true
 }
 
 // OdbacenoIznadGranice je zapis o vodostaju očitanja odbačenom jer je iznad
-// granice letve (granica), za stranicu letve. Očitanje mora imati vodostaj.
-func OdbacenoIznadGranice(rd Reading, granica int) OdbacenaVrijednost {
+// granice letve g, za stranicu letve: „1338 cm (najviši zabilježeni je
+// 700 cm)”, a kad je granica odmjerena od praga, „1338 cm (više od 100 cm
+// iznad najvišeg praga obrane, 700 cm)”. Očitanje mora imati vodostaj.
+func OdbacenoIznadGranice(rd Reading, g GranicaLetve) OdbacenaVrijednost {
+	razlog := fmt.Sprintf("najviši zabilježeni je %s cm", cijeliHR(g.Osnova()))
+	if g.OdPraga {
+		razlog = fmt.Sprintf("više od %d cm iznad najvišeg praga obrane, %s cm", IznadNajvisegCm, cijeliHR(g.Osnova()))
+	}
 	return OdbacenaVrijednost{Letva: rd.GaugeKey(), Kad: rd.MeasuredAt, Polje: PoljeIznadNajviseg,
-		Opis:  fmt.Sprintf("%s cm (najviši zabilježeni je %s cm)", cijeliHR(*rd.LevelCm), cijeliHR(granica-IznadNajvisegCm)),
-		Izvor: rd.Origin}
+		Opis: cijeliHR(*rd.LevelCm) + " cm (" + razlog + ")", Izvor: rd.Origin}
 }

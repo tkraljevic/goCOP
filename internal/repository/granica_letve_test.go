@@ -22,12 +22,12 @@ func TestOdbaceniSatiLetve(t *testing.T) {
 	sat := func(h int) time.Time { return kad.Add(time.Duration(h) * time.Hour) }
 	letva := models.Reading{StationID: jezero.ID.String()}.GaugeKey()
 	odb := []models.OdbacenaVrijednost{
-		models.OdbacenoIznadGranice(uvezeno(jezero, sat(0), 1338), 800),
+		models.OdbacenoIznadGranice(uvezeno(jezero, sat(0), 1338), models.GranicaLetve{Cm: 800}),
 		models.OdbacenSkok(uvezeno(jezero, sat(1), 520)),
 		{Letva: letva, Kad: sat(2), Polje: models.PoljeVodostaj, Opis: "5000 cm", Izvor: "hdv.voda.hr"},
 		{Letva: letva, Kad: sat(3), Polje: models.PoljeTemperatura, Opis: "90 °C", Izvor: "hdv.voda.hr"},
-		models.OdbacenoIznadGranice(uvezeno(jezero, sat(40), 1340), 800),
-		models.OdbacenoIznadGranice(uvezeno(druga, sat(4), 1340), 800),
+		models.OdbacenoIznadGranice(uvezeno(jezero, sat(40), 1340), models.GranicaLetve{Cm: 800}),
+		models.OdbacenoIznadGranice(uvezeno(druga, sat(4), 1340), models.GranicaLetve{Cm: 800}),
 	}
 	if err := repo.ZabiljeziOdbacene(ctx, odb); err != nil {
 		t.Fatal(err)
@@ -55,8 +55,8 @@ func TestOdbacenoIznadGraniceNeBrojiSeKadSeVodostajUpise(t *testing.T) {
 	kad := time.Date(2026, 11, 3, 6, 0, 0, 0, time.UTC)
 	upisan, ostaje, sDrugog := uvezeno(jezero, kad, 830), uvezeno(jezero, kad.Add(time.Hour), 1340), uvezeno(jezero, kad.Add(2*time.Hour), 1341)
 	sDrugog.Origin = "drugi izvor"
-	if err := repo.ZabiljeziOdbacene(ctx, []models.OdbacenaVrijednost{models.OdbacenoIznadGranice(upisan, 800),
-		models.OdbacenoIznadGranice(ostaje, 800), models.OdbacenoIznadGranice(sDrugog, 800)}); err != nil {
+	if err := repo.ZabiljeziOdbacene(ctx, []models.OdbacenaVrijednost{models.OdbacenoIznadGranice(upisan, models.GranicaLetve{Cm: 800}),
+		models.OdbacenoIznadGranice(ostaje, models.GranicaLetve{Cm: 800}), models.OdbacenoIznadGranice(sDrugog, models.GranicaLetve{Cm: 800})}); err != nil {
 		t.Fatal(err)
 	}
 	istiSat := uvezeno(jezero, sDrugog.MeasuredAt, 640)

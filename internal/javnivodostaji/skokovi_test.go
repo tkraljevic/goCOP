@@ -161,15 +161,15 @@ func TestRazvrstajSkokove(t *testing.T) {
 	}
 	razine := map[int64]int{kad(19).Unix(): -123, kad(20).Unix(): -123}
 	stiglo := map[int64]time.Time{kad(21).Unix(): kad(21)}
-	upis, ceka, odb := razvrstajSkokove([]models.Reading{rd(21, 830)}, razine, 90, skok.BezGranice, kad(21).Add(5*time.Hour), stiglo)
+	upis, ceka, odb := razvrstajSkokove([]models.Reading{rd(21, 830)}, razine, 90, nil, kad(21).Add(5*time.Hour), stiglo)
 	if len(upis) != 0 || len(ceka) != 1 || len(odb) != 0 {
 		t.Errorf("unutar čekanja: %d %d %d", len(upis), len(ceka), len(odb))
 	}
-	upis, ceka, odb = razvrstajSkokove([]models.Reading{rd(21, 830)}, razine, 90, skok.BezGranice, kad(21).Add(7*time.Hour), stiglo)
+	upis, ceka, odb = razvrstajSkokove([]models.Reading{rd(21, 830)}, razine, 90, nil, kad(21).Add(7*time.Hour), stiglo)
 	if len(upis) != 0 || len(ceka) != 0 || len(odb) != 1 || odb[0].Polje != models.PoljeSkok {
 		t.Errorf("nakon čekanja: %d %d %+v", len(upis), len(ceka), odb)
 	}
-	upis, ceka, odb = razvrstajSkokove([]models.Reading{rd(21, 830)}, razine, 90, skok.BezGranice, kad(21).Add(7*time.Hour), nil)
+	upis, ceka, odb = razvrstajSkokove([]models.Reading{rd(21, 830)}, razine, 90, nil, kad(21).Add(7*time.Hour), nil)
 	if len(upis) != 0 || len(ceka) != 1 || len(odb) != 0 {
 		t.Errorf("stiglo kasno: %d %d %d", len(upis), len(ceka), len(odb))
 	}
@@ -177,11 +177,11 @@ func TestRazvrstajSkokove(t *testing.T) {
 	// čeka iduća dva, a kad ne stignu za šest sati, upiše se (ništa ne kaže
 	// da je skok)
 	dnevno := map[int64]int{kad(21).Add(-24 * time.Hour).Unix(): -123}
-	upis, ceka, odb = razvrstajSkokove([]models.Reading{rd(21, 77)}, dnevno, 50, skok.BezGranice, kad(21).Add(5*time.Hour), stiglo)
+	upis, ceka, odb = razvrstajSkokove([]models.Reading{rd(21, 77)}, dnevno, 50, nil, kad(21).Add(5*time.Hour), stiglo)
 	if len(upis) != 0 || len(ceka) != 1 || len(odb) != 0 {
 		t.Errorf("dnevno, unutar čekanja: %d %d %d", len(upis), len(ceka), len(odb))
 	}
-	upis, ceka, odb = razvrstajSkokove([]models.Reading{rd(21, 77)}, dnevno, 50, skok.BezGranice, kad(21).Add(7*time.Hour), stiglo)
+	upis, ceka, odb = razvrstajSkokove([]models.Reading{rd(21, 77)}, dnevno, 50, nil, kad(21).Add(7*time.Hour), stiglo)
 	if len(upis) != 1 || len(ceka) != 0 || len(odb) != 0 {
 		t.Errorf("dnevno, nakon čekanja: %d %d %d", len(upis), len(ceka), len(odb))
 	}

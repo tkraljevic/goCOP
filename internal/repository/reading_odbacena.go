@@ -90,8 +90,9 @@ func (p *provjeraRaspona) kota(ctx context.Context, stationID string) (bool, err
 //     poslije potvrdio). Skok koji je čovjek ispravio rukom ili izvor drugom
 //     vrijednošću ostaje zapisan.
 //   - odbačenom jer je bilo iznad gornje granice letve, kad je isti izvor za
-//     isti trenutak sad dao vodostaj koji je upisan: najviši zabilježeni je
-//     u registru u međuvremenu povišen, ili je izvor vrijednost ispravio.
+//     isti trenutak sad dao vodostaj koji je upisan: najviši zabilježeni ili
+//     prag obrane u registru je u međuvremenu povišen, ili je izvor
+//     vrijednost ispravio.
 func (p *provjeraRaspona) primljeno(ctx context.Context, rd *models.Reading) error {
 	if err := ukloniPreranoOdbaceno(ctx, p.tx, p.rec, rd.GaugeKey(), rd.MeasuredAt); err != nil || rd.LevelCm == nil {
 		return err

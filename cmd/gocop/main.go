@@ -974,7 +974,8 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	kvarovi := kvaroviMjerila(*dbPath, arhivaPut, pragovi)
 	server.SetKvaroviMjerila(kvarovi)
 	// Vrijednost s izvora više od 100 cm iznad najvišeg zabilježenog
-	// vodostaja letve ne upisuje se; ista granica vrijedi i u prognozi.
+	// vodostaja i najvišeg praga obrane letve ne upisuje se; ista granica
+	// vrijedi i u prognozi.
 	javniUvoznik.Granica = kvarovi.GornjaGranica
 	// Što prognoza ne uzima kao mjerenje (lažni skok, vrijednost iznad
 	// granice letve, kvar koji potvrđuje susjedna letva), ne uzima ni
