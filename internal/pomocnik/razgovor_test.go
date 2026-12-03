@@ -16,6 +16,7 @@ import (
 type lazniModel struct {
 	odgovori []Poruka
 	err      error
+	errNa    int // err tek na tom upitu (1 je prvi); 0 je na svakom
 	upiti    [][]Poruka
 	alati    [][]OpisAlata
 }
@@ -23,7 +24,7 @@ type lazniModel struct {
 func (l *lazniModel) Odgovori(_ context.Context, poruke []Poruka, alati []OpisAlata) (Poruka, error) {
 	l.upiti = append(l.upiti, append([]Poruka(nil), poruke...))
 	l.alati = append(l.alati, alati)
-	if l.err != nil {
+	if l.err != nil && (l.errNa == 0 || l.errNa == len(l.upiti)) {
 		return Poruka{}, l.err
 	}
 	if len(l.odgovori) == 0 {
@@ -172,15 +173,20 @@ func TestPitajGreske(t *testing.T) {
 		t.Errorf("prazno pitanje: %v", err)
 	}
 	r, k, _, _ = probniRazgovor(t, &lazniModel{err: errIzmisljena})
-	if _, err := r.Pitaj(context.Background(), k, "a", nil); !errors.Is(err, errIzmisljena) {
+	if _, err := r.Pitaj(context.Background(), k, "a", nil); !errors.Is(err, errIzmisljena) || !errors.Is(err, ErrModel) {
 		t.Errorf("greška modela: %v", err)
+	}
+	// model se ne javi tek kad mora odgovoriti bez alata
+	r, k, _, _ = probniRazgovor(t, &lazniModel{err: errIzmisljena, errNa: najviseKoraka + 1})
+	if _, err := r.Pitaj(context.Background(), k, "a", nil); !errors.Is(err, ErrModel) {
+		t.Errorf("greška modela u zadnjem koraku: %v", err)
 	}
 	r, k, _, _ = probniRazgovor(t, &lazniModel{odgovori: []Poruka{tekstModela("  ")}})
 	if _, err := r.Pitaj(context.Background(), k, "a", nil); !errors.Is(err, ErrBezOdgovora) {
 		t.Errorf("prazan odgovor: %v", err)
 	}
 	r, _, _, _ = probniRazgovor(t, &lazniModel{})
-	if _, err := r.Pitaj(context.Background(), Korisnik{}, "a", nil); !errors.Is(err, ErrBezKorisnika) {
+	if _, err := r.Pitaj(context.Background(), Korisnik{}, "a", nil); !errors.Is(err, ErrBezKorisnika) || errors.Is(err, ErrModel) {
 		t.Errorf("bez korisnika: %v", err)
 	}
 }

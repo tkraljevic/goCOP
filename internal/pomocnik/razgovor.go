@@ -52,6 +52,8 @@ const (
 var (
 	ErrPraznoPitanje = errors.New("pitanje je prazno")
 	ErrBezOdgovora   = errors.New("model nije dao odgovor")
+	// ErrModel: model se nije javio ili je odbio upit; omata grešku modela
+	ErrModel = errors.New("model")
 )
 
 // Izmjena je jedna ranija poruka razgovora: Uloga je "user" ili
@@ -123,7 +125,7 @@ func (t *tijekRazgovora) vodi(ctx context.Context) (string, error) {
 	for range najviseKoraka {
 		odg, err := t.r.model.Odgovori(ctx, t.poruke, t.opisi)
 		if err != nil {
-			return "", err
+			return "", fmt.Errorf("%w: %w", ErrModel, err)
 		}
 		if len(odg.ToolCalls) == 0 {
 			return gotovOdgovor(odg)
@@ -134,7 +136,7 @@ func (t *tijekRazgovora) vodi(ctx context.Context) (string, error) {
 		"što si već pročitala, a za ostalo reci da nisi stigla provjeriti."})
 	odg, err := t.r.model.Odgovori(ctx, t.poruke, nil)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("%w: %w", ErrModel, err)
 	}
 	return gotovOdgovor(odg)
 }
