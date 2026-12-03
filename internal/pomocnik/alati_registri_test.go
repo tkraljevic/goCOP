@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	"gocop/internal/models"
+	"gocop/internal/repository"
 )
 
 // pozoviJSON izvodi alat i vraća odgovor kao JSON, ili grešku alata
@@ -150,6 +151,10 @@ func TestListStructures(t *testing.T) {
 	if zadano.Total != 3 {
 		t.Fatalf("crpne stanice i ustave: %+v", zadano)
 	}
+	// zbroj po vrsti odgovara broju stavki
+	if po := zadano.TotalByKind; len(po) != 2 || po["ustava"] != 2 || po["crpna stanica"] != 1 {
+		t.Errorf("po vrsti: %v", po)
+	}
 	// BP 91 vidi svoju ustavu i crpnu stanicu BP 92 koju prati
 	bp91 := pozovi[OdgovorObjekata](t, s, k, "list_structures", `{"area":91}`)
 	var imena []string
@@ -163,7 +168,8 @@ func TestListStructures(t *testing.T) {
 	if cs.AreaID != 92 || !slices.Contains(cs.FollowedBy, 91) || cs.Kind != "crpna stanica" {
 		t.Errorf("crpna stanica: %+v", cs)
 	}
-	if n := pozovi[OdgovorObjekata](t, s, k, "list_structures", `{"kind":"nasip","query":"dvojnik"}`); n.Total != 2 {
+	if n := pozovi[OdgovorObjekata](t, s, k, "list_structures", `{"kind":"nasip","query":"dvojnik"}`); n.Total != 2 ||
+		len(n.TotalByKind) != 1 || n.TotalByKind[n.Structures[0].Kind] != 2 {
 		t.Errorf("nasipi: %+v", n)
 	}
 	if _, err := pozoviJSON(t, s, k, "list_structures", `{"kind":"tvrđava"}`); err == nil {
@@ -377,11 +383,79 @@ func TestListWatercoursesIAreas(t *testing.T) {
 		t.Errorf("korištene vode kategorije: %+v", v)
 	}
 	u := pozovi[OdgovorUstroja](t, s, k, "list_areas", `{"sector":" p "}`)
-	if len(u.Sectors) != 1 || u.Sectors[0].Center != "COP Ravnica" || len(u.Sectors[0].Areas) != 2 || u.Sectors[0].Areas[1].Office != "VGI Brdo" {
+	if len(u.Sectors) != 1 || u.Sectors[0].Center != "COP Ravnica" || len(u.Sectors[0].Areas) != 2 || u.Sectors[0].Areas[1].Office != "VGI Brdo" ||
+		u.TotalSectors != 1 || u.TotalAreas != 2 {
 		t.Errorf("ustroj: %+v", u)
 	}
-	if u := pozovi[OdgovorUstroja](t, s, k, "list_areas", `{"sector":"Q"}`); len(u.Sectors) != 0 {
+	if u := pozovi[OdgovorUstroja](t, s, k, "list_areas", `{"sector":"Q"}`); len(u.Sectors) != 0 || u.TotalSectors != 0 || u.TotalAreas != 0 {
 		t.Errorf("nepoznat sektor: %+v", u)
+	}
+}
+
+// list_watercourses sa sektorom: vode s dionicom ili letvom u sektoru.
+// Tiha nema dionicu, ali ima letvu koju prati sektor Q.
+func TestListWatercoursesSektor(t *testing.T) {
+	o := novaOkolinaRegistara(t)
+	ctx := context.Background()
+	tiha := models.Watercourse{Code: "p-tiha", Name: "Tiha", Kind: "potok"}
+	if err := repository.NewWatercourseRepository(o.baza, o.knjiga).CreateWatercourse(ctx, &tiha); err != nil {
+		t.Fatal(err)
+	}
+	o.postaja(t, repository.NewStationRepository(o.baza, o.knjiga), models.Station{Code: "p-tiha", Name: "Tiha",
+		Watercourse: "Tiha", WatercourseCode: "p-tiha", PrateSektori: []string{"Q"}})
+	s := o.servisPomocnika(t)
+	k := korisnik("preglednik", false, preglednikSektora())
+	sifre := func(ulaz string) string {
+		t.Helper()
+		var out []string
+		v := pozovi[OdgovorVoda](t, s, k, "list_watercourses", ulaz)
+		for _, w := range v.Watercourses {
+			out = append(out, w.Code)
+		}
+		if v.Total != len(out) {
+			t.Errorf("%s: total %d, voda %d", ulaz, v.Total, len(out))
+		}
+		slices.Sort(out)
+		return strings.Join(out, ",")
+	}
+	for ulaz, treba := range map[string]string{
+		`{"sector":"P"}`:               "p-brdska,p-ravna",
+		`{"sector":" q "}`:             "p-tiha",
+		`{"sector":"Z"}`:               "",
+		`{"sector":"P","query":"rav"}`: "p-ravna",
+		`{}`:                           "p-brdska,p-ravna,p-tiha",
+	} {
+		if got := sifre(ulaz); got != treba {
+			t.Errorf("%s: %q, treba %q", ulaz, got, treba)
+		}
+	}
+}
+
+// letveSGreskom ruše popis letava ili njihov doseg
+type letveSGreskom struct {
+	lazneLetveRegistra
+	popis, doseg error
+}
+
+func (l letveSGreskom) ListStations(context.Context, string, string, string, bool) ([]models.Station, error) {
+	return nil, l.popis
+}
+func (l letveSGreskom) StationScopes(context.Context) (map[string][]string, map[string][]int, error) {
+	return nil, nil, l.doseg
+}
+
+// Greška dionica ili letava pri filtru sektora vraća se kao greška alata
+func TestListWatercoursesSektorGreske(t *testing.T) {
+	ctx := context.Background()
+	ulaz := json.RawMessage(`{"sector":"P"}`)
+	for ime, iz := range map[string]IzvoriRegistara{
+		"dionice": {Vode: lazniRegistri{}, Dionice: lazniRegistri{popisDio: errIzmisljena}},
+		"letve":   {Vode: lazniRegistri{}, Dionice: lazniRegistri{}, Letve: letveSGreskom{popis: errIzmisljena}},
+		"doseg":   {Vode: lazniRegistri{}, Dionice: lazniRegistri{}, Letve: letveSGreskom{doseg: errIzmisljena}},
+	} {
+		if _, err := iz.listWatercourses(ctx, Korisnik{}, ulaz); err == nil {
+			t.Errorf("%s: greška se izgubila", ime)
+		}
 	}
 }
 

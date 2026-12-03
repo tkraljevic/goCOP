@@ -17,7 +17,11 @@ kada: kad korisnik pita traje li obrana, koji je stadij na dionici, tko ju je pr
 - **Što se događalo** (proglašenja, dnevnik COP-a, dežurstva, izvješća,
   prijave, sredstva, očitanja iznad praga): `list_events`.
 - **Ustroj**: sektori i branjena područja `list_areas`, vode
-  `list_watercourses`.
+  `list_watercourses`. Vode jednog sektora (s dionicom ili letvom u
+  njemu) daje `list_watercourses` sa `sector`.
+- **Koliko čega ima**: zbrojeve čitaj iz polja, ne broji stavke sam.
+  `list_areas` daje `total_sectors` i `total_areas`, `list_watercourses`
+  daje `total`, a `list_structures` `total` i `total_by_kind`.
 
 ## Stadiji obrane
 
