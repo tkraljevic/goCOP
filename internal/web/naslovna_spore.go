@@ -67,6 +67,9 @@ type IzvoriNaslovne struct {
 	CekajuParafu func(ctx context.Context, perms *models.UserPermissions, area int) ([]models.VodocuvarskiList, error)
 	// AktiNaPotpis su nacrti akata sektora koje osoba smije ovjeriti
 	AktiNaPotpis func(ctx context.Context, perms *models.UserPermissions, sektor string) ([]models.Akt, error)
+	// PonudeLeda su letve na kojima opaženi led nudi akt o obrani od leda
+	// sektoru u kojem osoba sastavlja nacrte (service.AktService.PonudeLeda)
+	PonudeLeda func(ctx context.Context, perms *models.UserPermissions, sad time.Time) ([]service.PonudaLeda, error)
 	// Sredstva za obranu: skladišta sektora ili područja, stanje skladišta,
 	// sredstva na terenu sektora, promet, godišnji popisi i katalog
 	Skladista        func(ctx context.Context, sektor string, area int) ([]models.Skladiste, error)
@@ -511,6 +514,9 @@ func (h *DashboardHandler) zaRijesiti(r *http.Request, perms *models.UserPermiss
 		if slices.Contains(karticeZaUlogu[u], kZaRijesiti) {
 			kartice = append(kartice, h.zaRijesitiUloge(r, perms, u, sad))
 		}
+	}
+	if k, ima := h.ponudeLeda(r, perms, sad); ima && len(kartice) > 0 {
+		kartice = append([]KarticaNaslovne{k}, kartice...) // obrana od leda ide na vrh, kao akt na potpis
 	}
 	return spojiZaRijesiti(kartice)
 }
