@@ -55,12 +55,14 @@ func bazaSJavnim(t *testing.T) (*ReadingRepository, *ArhivaRepository) {
 		`INSERT INTO nizovi (id, sliv, letva, izvor, velicina, vrsta) VALUES
 			(1, 'drava', 'lipovac', 'hv-uzivo', 'vodostaj', 'satni'),
 			(2, 'drava', 'lipovac', 'hv-uzivo', 'protok', 'satni'),
-			(3, 'drava', 'lipovac', 'his2000', 'vodostaj', 'dnevni')`,
+			(3, 'drava', 'lipovac', 'his2000', 'vodostaj', 'dnevni'),
+			(4, 'drava', 'lipovac', 'hv-uzivo', 'temperatura', 'satni')`,
 		`INSERT INTO ocitanja VALUES
 			(1, `+itoa64(satJavni(1, 6).Unix())+`, 120.4),
 			(1, `+itoa64(satJavni(2, 6).Unix())+`, 130),
 			(1, `+itoa64(satJavni(3, 6).Unix())+`, 140),
 			(2, `+itoa64(satJavni(2, 6).Unix())+`, 55.5),
+			(4, `+itoa64(satJavni(2, 6).Unix())+`, 7.5),
 			(3, `+itoa64(satJavni(1, 0).Unix())+`, 999)`)
 	repo.PostaviJavnaIzArhive(func() *ArhivaRepository { return arh }, map[string]string{podrijetloJ: "hv-uzivo"})
 	return repo, arh
@@ -127,6 +129,9 @@ func TestJavnaIzArhiveDopunjujePopis(t *testing.T) {
 	}
 	if iz.FlowM3s == nil || *iz.FlowM3s != 55.5 {
 		t.Errorf("protok iz arhive nije uz vodostaj istog sata: %v", iz.FlowM3s)
+	}
+	if iz.TempC == nil || *iz.TempC != 7.5 {
+		t.Errorf("temperatura iz arhive nije uz vodostaj istog sata: %v", iz.TempC)
 	}
 	if want := db.StableID("reading", letvaJavna+"|"+podrijetloJ+":"+satJavni(2, 6).Format(time.RFC3339)); iz.ID != want {
 		t.Errorf("identitet očitanja iz arhive %s, pri preuzimanju je bio %s", iz.ID, want)

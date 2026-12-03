@@ -99,35 +99,49 @@ func (r *ReadingRepository) dopuniIzArhive(ctx context.Context, stationIDs []str
 		return out, nil
 	}
 	razdoblja, err := r.Zaboravljeno(ctx, stationIDs, od, do)
-	if err != nil || len(razdoblja) == 0 {
+	arh := r.javna.arhiva()
+	if err != nil || len(razdoblja) == 0 || arh == nil {
 		return out, err
 	}
-	arh := r.javna.arhiva()
-	if arh == nil {
-		return out, nil
-	}
-	ima := make(map[string]bool, len(out))
-	for _, rd := range out {
-		ima[rd.ID.String()] = true
-	}
-	dodano := false
+	nova := novaOcitanja(out)
 	for _, z := range razdoblja {
 		dio, err := r.javnaRazdoblja(ctx, arh, z, od, do)
 		if err != nil {
 			return out, err
 		}
-		for _, rd := range dio {
-			if !ima[rd.ID.String()] {
-				ima[rd.ID.String()] = true
-				out = append(out, rd)
-				dodano = true
-			}
-		}
+		out = nova.dodaj(out, dio)
 	}
-	if dodano {
+	if nova.dodano {
 		sort.SliceStable(out, func(i, j int) bool { return out[i].MeasuredAt.After(out[j].MeasuredAt) })
 	}
 	return out, nil
+}
+
+// noviIdentiteti pamti koja su očitanja već na popisu, da se isto očitanje
+// iz baze i iz arhive ne pokaže dvaput.
+type noviIdentiteti struct {
+	ima    map[string]bool
+	dodano bool
+}
+
+func novaOcitanja(postojeca []models.Reading) *noviIdentiteti {
+	n := &noviIdentiteti{ima: make(map[string]bool, len(postojeca))}
+	for _, rd := range postojeca {
+		n.ima[rd.ID.String()] = true
+	}
+	return n
+}
+
+// dodaj doda na popis očitanja kojih na njemu još nema.
+func (n *noviIdentiteti) dodaj(out, dio []models.Reading) []models.Reading {
+	for _, rd := range dio {
+		if !n.ima[rd.ID.String()] {
+			n.ima[rd.ID.String()] = true
+			out = append(out, rd)
+			n.dodano = true
+		}
+	}
+	return out
 }
 
 // javnaRazdoblja čita iz arhive javna očitanja jednog zaboravljenog
@@ -138,14 +152,7 @@ func (r *ReadingRepository) javnaRazdoblja(ctx context.Context, arh *ArhivaRepos
 	if izvor == "" {
 		return nil, nil
 	}
-	pocetak, kraj := z.Od, z.Do
-	if !od.IsZero() && od.After(pocetak) {
-		pocetak = od
-	}
-	// popis uzima i trenutak do, a arhiva broji cijele sekunde
-	if k := do.Truncate(time.Second).Add(time.Second); !do.IsZero() && k.Before(kraj) {
-		kraj = k
-	}
+	pocetak, kraj := z.odrezi(od, do)
 	var letva string
 	err := r.db.QueryRowContext(ctx, `SELECT code FROM stations WHERE id = ?`, z.StationID).Scan(&letva)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -163,6 +170,19 @@ func (r *ReadingRepository) javnaRazdoblja(ctx context.Context, arh *ArhivaRepos
 		out = append(out, javnoIzArhive(z.StationID, z.Origin, v))
 	}
 	return out, nil
+}
+
+// odrezi vraća dio razdoblja [Od, Do) unutar popisa [od, do]; prazno vrijeme
+// popisa ne reže. Popis uzima i trenutak do, a arhiva broji cijele sekunde.
+func (z ZaboravljenoRazdoblje) odrezi(od, do time.Time) (time.Time, time.Time) {
+	pocetak, kraj := z.Od, z.Do
+	if !od.IsZero() && od.After(pocetak) {
+		pocetak = od
+	}
+	if k := do.Truncate(time.Second).Add(time.Second); !do.IsZero() && k.Before(kraj) {
+		kraj = k
+	}
+	return pocetak, kraj
 }
 
 // javnoIzArhive složi očitanje iz arhivske vrijednosti. Identitet je isti kao

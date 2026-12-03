@@ -145,10 +145,19 @@ func (r *ReadingRepository) List(ctx context.Context, f ReadingFilter) ([]models
 		q += fmt.Sprintf(" LIMIT %d", f.Limit)
 	}
 	out, err := r.procitajZaPrikaz(ctx, q, args...)
-	if err != nil || f.StationID == "" || f.StructureID != "" {
-		return out, err
+	if err != nil {
+		return nil, err
 	}
-	out, err = r.dopuniIzArhive(ctx, []string{f.StationID}, f.From, f.To, out)
+	return r.dopuniPopis(ctx, f, out)
+}
+
+// dopuniPopis dodaje popisu jedne letve javna očitanja iz arhive (vidi
+// dopuniIzArhive) i drži granicu broja.
+func (r *ReadingRepository) dopuniPopis(ctx context.Context, f ReadingFilter, out []models.Reading) ([]models.Reading, error) {
+	if f.StationID == "" || f.StructureID != "" {
+		return out, nil
+	}
+	out, err := r.dopuniIzArhive(ctx, []string{f.StationID}, f.From, f.To, out)
 	if f.Limit > 0 && len(out) > f.Limit {
 		out = out[:f.Limit]
 	}
