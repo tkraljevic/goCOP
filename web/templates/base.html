@@ -236,6 +236,7 @@
     </div>
   </div>
   {{with letvicaOznaka}}<p class="letvica-oznaka">{{.}}</p>{{end}}
+  {{if .Sees "administracija"}}{{with letvicaUpozorenje}}<p class="letvica-upozorenje">{{.}}</p>{{end}}{{end}}
   <p class="letvica-napomena">Letvica može pogriješiti. Odgovor provjerite na stranici koju navede.</p>
   <div class="letvica-poruke" id="letvica-poruke" aria-live="polite"></div>
   <div class="letvica-prijedlozi" id="letvica-prijedlozi">

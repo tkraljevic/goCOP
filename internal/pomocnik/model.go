@@ -73,6 +73,8 @@ type PostavkeModela struct {
 	Adresa string `json:"adresa"`
 	Model  string `json:"model"`
 	Naziv  string `json:"naziv,omitempty"`
+	// Otisak upute i alata uz koje je model (adapter) učen (otisak.go)
+	Otisak string `json:"otisak,omitempty"`
 	Kljuc  string `json:"-"`
 }
 

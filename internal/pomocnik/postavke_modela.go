@@ -94,7 +94,7 @@ func zapisiKljucModela(put, kljuc string) error {
 
 // ModelCvora je model iz postavki uz bazu, ili nil kad ga nema ili se ne
 // može složiti (to ide u dnevnik, čvor radi dalje bez Letvice)
-func ModelCvora(mapa string) Davatelj {
+func ModelCvora(mapa string) *ModelAPI {
 	p, ok, err := UcitajPostavkeModela(mapa)
 	if err != nil {
 		log.Printf("Letvica nije uključena: %v", err)
