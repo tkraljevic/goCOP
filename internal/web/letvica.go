@@ -44,7 +44,7 @@ func letvicaUkljucena() bool { return letvicaNaCvoru.Load() }
 // OznakaLetvice stoji crveno u oknu razgovora dok model nije dovoljno
 // treniran (Odluke (3. 12. 2026.)); na samoj znački je nema. Miče se tek
 // kad korisnik kaže da je model dovoljno treniran: prazna se ne pokazuje.
-const OznakaLetvice = "EKSPERIMENTALNO – nije dovoljno trenirano"
+const OznakaLetvice = "EKSPERIMENTALNO"
 
 // letvicaOznaka je funkcija predloška: oznaka u oknu razgovora
 func letvicaOznaka() string { return OznakaLetvice }
