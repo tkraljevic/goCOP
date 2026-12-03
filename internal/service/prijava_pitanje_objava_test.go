@@ -60,7 +60,7 @@ func TestObjaviPitanje(t *testing.T) {
 	if err != nil || povuceno.UPomoci || povuceno.PitanjeZaObjavu == "" || povuceno.OdgovorZaObjavu == "" || povuceno.TemaObjave != "prognoza" {
 		t.Fatalf("povlačenje: %+v %v", povuceno, err)
 	}
-	if procitano, _ := s.Get(ctx, p.ID); procitano.UPomoci {
+	if procitano, err := s.Get(ctx, p.ID); err != nil || procitano.UPomoci {
 		t.Error("povučeno pitanje i dalje je u Pomoći")
 	}
 }
@@ -126,7 +126,7 @@ func TestObjaviOdbija(t *testing.T) {
 			t.Errorf("%s: %v, želi %v", x.ime, err, x.zeli)
 		}
 	}
-	if p, _ := s.Get(ctx, odgovoreno.ID); p.UPomoci {
+	if p, err := s.Get(ctx, odgovoreno.ID); err != nil || p.UPomoci {
 		t.Error("odbijeno pitanje je uvršteno")
 	}
 	// pitanje od točno 500 znakova prolazi

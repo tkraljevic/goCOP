@@ -2,13 +2,31 @@ package web
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/url"
 	"strings"
 	"testing"
 
 	"gocop/internal/models"
+	"gocop/internal/service"
 )
+
+// Svaka greška uvrštavanja ima svoju rečenicu, a nepoznata kaže da se pokuša ponovno
+func TestPorukaObjave(t *testing.T) {
+	for err, zeli := range map[error]string{
+		service.ErrPitanjeBezOdgovora:     "još nema odgovor",
+		service.ErrPitanjeZaObjavuPrazno:  "Upiši pitanje za objavu",
+		service.ErrPitanjeZaObjavuPredugo: "Najviše je 500 znakova",
+		service.ErrKrivaTema:              "Odaberi temu",
+		service.ErrNijePitanje:            "samo pitanje",
+		errors.New("baza zaključana"):     "Pokušaj ponovno",
+	} {
+		if p := porukaObjave(err); !strings.Contains(p, zeli) {
+			t.Errorf("%v: %q", err, p)
+		}
+	}
+}
 
 // Otvoreno pitanje ima kvačicu „Uvrsti u Najčešća pitanja u Pomoći”, a jedan
 // gumb Spremi sprema stanje, odgovor i uvrštavanje. Uvrštava samo globalni
@@ -44,7 +62,7 @@ func TestUvrstavanjePitanjaKrozRutu(t *testing.T) {
 	if w := o.zahtjev(http.MethodPost, put, o.mara, obrazac, nil); w.Code != http.StatusForbidden {
 		t.Errorf("obična osoba: %d", w.Code)
 	}
-	if p, _ := o.repo.Get(ctx, pitanje.ID); p.UPomoci || len(p.Odgovori) != 0 {
+	if p, err := o.repo.Get(ctx, pitanje.ID); err != nil || p.UPomoci || len(p.Odgovori) != 0 {
 		t.Fatalf("obična osoba uvrstila pitanje: %+v", p)
 	}
 
@@ -58,7 +76,7 @@ func TestUvrstavanjePitanjaKrozRutu(t *testing.T) {
 	if w.Code != http.StatusSeeOther || !strings.Contains(w.Header().Get("Location"), "error=") {
 		t.Fatalf("bez teme: %d %q", w.Code, w.Header().Get("Location"))
 	}
-	if p, _ := o.repo.Get(ctx, pitanje.ID); p.UPomoci || len(p.Odgovori) != 1 || p.Stanje != models.StanjePrijaveRijeseno {
+	if p, err := o.repo.Get(ctx, pitanje.ID); err != nil || p.UPomoci || len(p.Odgovori) != 1 || p.Stanje != models.StanjePrijaveRijeseno {
 		t.Fatalf("bez teme: %+v", p)
 	}
 
@@ -82,7 +100,7 @@ func TestUvrstavanjePitanjaKrozRutu(t *testing.T) {
 	if w := o.zahtjev(http.MethodPost, put, o.ivo, obrazac, nil); w.Code != http.StatusSeeOther || !strings.Contains(w.Header().Get("Location"), "success=") {
 		t.Fatalf("povlačenje: %d %q", w.Code, w.Header().Get("Location"))
 	}
-	if p, _ := o.repo.Get(ctx, pitanje.ID); p.UPomoci || p.PitanjeZaObjavu == "" {
+	if p, err := o.repo.Get(ctx, pitanje.ID); err != nil || p.UPomoci || p.PitanjeZaObjavu == "" {
 		t.Errorf("povučeno pitanje: %+v", p)
 	}
 }

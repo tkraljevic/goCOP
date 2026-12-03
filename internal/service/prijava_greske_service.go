@@ -195,25 +195,12 @@ func (s *PrijavaGreskeService) Odgovori(ctx context.Context, admin *models.User,
 // ne spremi. Povlačenje ostavlja pitanje, odgovor i temu. Kad se ništa ne
 // mijenja, nova verzija se ne piše.
 func (s *PrijavaGreskeService) Objavi(ctx context.Context, admin *models.User, id string, ukljuci bool, pitanje, tema string) (*models.PrijavaGreske, error) {
-	if admin == nil {
-		return nil, ErrPrijavaBezKorisnika
-	}
-	p, err := s.repo.Get(ctx, id)
+	p, err := s.pitanjeZaUvrstavanje(ctx, admin, id)
 	if err != nil {
 		return nil, err
 	}
-	if p == nil {
-		return nil, ErrPrijavaNePostoji
-	}
-	if models.VrstaZaPrikaz(p.Vrsta) != models.VrstaPrijavePitanje {
-		return nil, ErrNijePitanje
-	}
 	if !ukljuci {
-		if !p.UPomoci {
-			return p, nil
-		}
-		p.UPomoci = false
-		return p, s.repo.SpremiObjavu(ctx, p)
+		return s.povuci(ctx, p)
 	}
 	pitanje, err = pitanjeZaObjavu(pitanje, tema)
 	if err != nil {
@@ -228,6 +215,33 @@ func (s *PrijavaGreskeService) Objavi(ctx context.Context, admin *models.User, i
 	}
 	p.UPomoci, p.PitanjeZaObjavu, p.OdgovorZaObjavu, p.TemaObjave = true, pitanje, odgovor, tema
 	p.Objavio, p.ObjavljenoAt = admin.FullName, s.sat().UTC()
+	return p, s.repo.SpremiObjavu(ctx, p)
+}
+
+// pitanjeZaUvrstavanje čita prijavu koju administrator uvrštava ili povlači i
+// provjerava je li pitanje
+func (s *PrijavaGreskeService) pitanjeZaUvrstavanje(ctx context.Context, admin *models.User, id string) (*models.PrijavaGreske, error) {
+	if admin == nil {
+		return nil, ErrPrijavaBezKorisnika
+	}
+	p, err := s.repo.Get(ctx, id)
+	switch {
+	case err != nil:
+		return nil, err
+	case p == nil:
+		return nil, ErrPrijavaNePostoji
+	case models.VrstaZaPrikaz(p.Vrsta) != models.VrstaPrijavePitanje:
+		return nil, ErrNijePitanje
+	}
+	return p, nil
+}
+
+// povuci skida pitanje iz Najčešćih pitanja; neuvršteno ostaje bez nove verzije
+func (s *PrijavaGreskeService) povuci(ctx context.Context, p *models.PrijavaGreske) (*models.PrijavaGreske, error) {
+	if !p.UPomoci {
+		return p, nil
+	}
+	p.UPomoci = false
 	return p, s.repo.SpremiObjavu(ctx, p)
 }
 

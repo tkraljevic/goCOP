@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"context"
 	"encoding/json"
 	"path/filepath"
 	"slices"
@@ -179,8 +180,10 @@ func TestUvrstavanjeNeOvisiORedoslijedu(t *testing.T) {
 			t.Errorf("stanje nakon primanja: %+v", na)
 		}
 	}
-	ja, _ := json.Marshal(a)
-	jb, _ := json.Marshal(b)
+	ja, err := json.Marshal(a)
+	nuzno(t, err)
+	jb, err := json.Marshal(b)
+	nuzno(t, err)
 	if string(ja) != string(jb) {
 		t.Errorf("redoslijed primanja mijenja prijavu:\n redom   %s\n unatrag %s", ja, jb)
 	}
@@ -208,5 +211,34 @@ func TestMigracijaUvrstavanjaNaBaziSPrijavama(t *testing.T) {
 	nuzno(t, err)
 	if p == nil || p.Opis != "Gdje je arhiva?" || p.UPomoci || p.PitanjeZaObjavu != "" || !p.ObjavljenoAt.IsZero() {
 		t.Fatalf("prijava nakon migracije: %+v", p)
+	}
+}
+
+// Kvar baze pri uvrštavanju vraća grešku i ne ostavlja pola upisa
+func TestSpremiObjavuKvarBaze(t *testing.T) {
+	for _, x := range []struct {
+		ime   string
+		kvari string
+	}{{"bez tablice prijava", `DROP TABLE prijave_gresaka`}, {"bez knjige verzija", `DROP TABLE record_versions`}, {"otkazan zahtjev", ""}} {
+		t.Run(x.ime, func(t *testing.T) {
+			baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "kvar.db"))
+			nuzno(t, err)
+			t.Cleanup(func() { _ = baza.Close() }) // zatvaranje probne baze
+			r := NewPrijavaGreskeRepository(baza, ledger.New(baza, "ured"))
+			p := novaPrijavaGreske("osoba-1")
+			p.Vrsta, p.UPomoci = models.VrstaPrijavePitanje, true
+			ctx := ctxRaz
+			if x.kvari == "" {
+				c, otkazi := context.WithCancel(ctxRaz)
+				otkazi()
+				ctx = c
+			} else {
+				_, err = baza.Exec(x.kvari)
+				nuzno(t, err)
+			}
+			if err := r.SpremiObjavu(ctx, p); err == nil {
+				t.Error("kvar baze nije javljen")
+			}
+		})
 	}
 }
