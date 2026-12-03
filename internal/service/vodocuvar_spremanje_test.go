@@ -786,6 +786,21 @@ func TestOcitanjaNaListuPriPredaji(t *testing.T) {
 	if p, err := o.vs.Pripremi(ctx, u, dan); err != nil || p.Ocitanja != want {
 		t.Errorf("predan list je promijenio očitanja: %q %v", p.Ocitanja, err)
 	}
+
+	// ni list prenesen iz ranije evidencije: ostaje kakav je prenesen
+	sutra := vdDan(time.March, 11)
+	prenesen := &models.VodocuvarskiList{UserID: u.ID.String(), Ime: "Pero Perić", Sektor: "P", AreaID: 1, Datum: sutra,
+		Opis: "obilazak iz stare evidencije", Ocitanja: "Primjerovo: +12 cm (07:00)", Rekonstrukcija: true, Izvor: "probni-zapis-1"}
+	if err := o.repo.Save(ctx, prenesen); err != nil {
+		t.Fatal(err)
+	}
+	upisi(sutra.Add(9*time.Hour), cm(15), u.ID.String())
+	if p, err := o.vs.Pripremi(ctx, u, sutra); err != nil || p.Ocitanja != prenesen.Ocitanja {
+		t.Errorf("prenesen list je promijenio očitanja: %q %v", p.Ocitanja, err)
+	}
+	if b := o.vdListIzBaze(t, u, sutra); b.Ocitanja != prenesen.Ocitanja {
+		t.Errorf("spremljena očitanja prenesenog lista: %q", b.Ocitanja)
+	}
 }
 
 // Kad upis lista u bazu ne uspije, Spremi vraća grešku i list ne postoji.
