@@ -28,6 +28,12 @@ var (
 	razmakBrisanjaJavnih = time.Hour
 )
 
+// brisanjeJavnihUkljuceno kaže radi li dnevni posao brisanja. Brisanje je
+// nepovratno, pa čeka dok izdanje koje stara javna očitanja čita iz arhive
+// ne bude na svim računalima mreže (Odluke (3. 12. 2026.)): ovo izdanje ga
+// nosi isključenog, a uključuje ga sljedeće.
+var brisanjeJavnihUkljuceno = false
+
 // brisanjeJavnih je dnevni posao brisanja; testovi zamjenjuju funkcije
 type brisanjeJavnih struct {
 	zaboravi func(context.Context, time.Time) (repository.IshodZaborava, error)
@@ -69,8 +75,12 @@ func (b *brisanjeJavnih) jednomDnevno(ctx context.Context, sad time.Time) {
 }
 
 // pokreniBrisanjeJavnih vrti brisanje u pozadini: prvi put malo nakon
-// pokretanja, pa svaki novi dan
+// pokretanja, pa svaki novi dan. Dok je brisanje isključeno
+// (brisanjeJavnihUkljuceno), ne radi ništa.
 func pokreniBrisanjeJavnih(ctx context.Context, b *brisanjeJavnih) {
+	if !brisanjeJavnihUkljuceno {
+		return
+	}
 	cekaj := time.NewTimer(odgodaBrisanjaJavnih)
 	defer cekaj.Stop()
 	select {
