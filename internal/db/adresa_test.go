@@ -59,8 +59,11 @@ func TestAdresaBezPonovnogSifriranja(t *testing.T) {
 // Zaključava da program adresu baze s postavkama slaže samo pomoćnicima
 // (Adresa, ZaPisanje, SamoZaCitanje), u cmd/ i u internal/. Postavke
 // dopisane običnom putu kvare adresu kad u imenu mape stoji „?” ili „#”.
+//
+// Namjerno promijenjeno: N05. TrajniUpis i UpisOdPocetka preselili su u
+// paket adresabaze, pa test traži i njihovo dopisivanje iz tog paketa.
 func TestAdresaBazeSamoPrekoPomocnika(t *testing.T) {
-	sirovo := regexp.MustCompile(`"\?_|\+\s*(gocop)?db\.TrajniUpis`)
+	sirovo := regexp.MustCompile(`"\?_|\+\s*(gocop)?(db|adresabaze)\.(TrajniUpis|UpisOdPocetka)`)
 	pregledano := 0
 	for _, mapa := range []string{filepath.Join("..", "..", "cmd"), filepath.Join("..", "..", "internal")} {
 		err := filepath.WalkDir(mapa, func(p string, d fs.DirEntry, err error) error {

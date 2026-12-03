@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"gocop/internal/db"
+	"gocop/internal/adresabaze"
 	"gocop/internal/ledger"
 
 	_ "modernc.org/sqlite"
@@ -42,7 +42,7 @@ func (s *Service) ExportFile(ctx context.Context, path string, channels []string
 	}
 	jamstvo, _ := json.Marshal(rupe.zaIzvoz(s.rupeMijenja.Load(), versions))
 	_ = os.Remove(path)
-	out, err := sql.Open(upravljacArhive, db.Adresa(path))
+	out, err := sql.Open(upravljacArhive, adresabaze.Adresa(path))
 	if err != nil {
 		return 0, err
 	}
@@ -120,7 +120,7 @@ type ImportReport struct {
 // uvoz je ne smije mijenjati, a kad je nema, ne smije je napraviti.
 func (s *Service) ImportFile(ctx context.Context, path string) (ImportReport, error) {
 	rep := ImportReport{Channels: map[string]int{}}
-	in, err := sql.Open(upravljacArhive, db.SamoZaCitanje(path))
+	in, err := sql.Open(upravljacArhive, adresabaze.SamoZaCitanje(path))
 	if err != nil {
 		return rep, err
 	}
