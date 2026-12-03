@@ -51,7 +51,7 @@ type Spremiste struct {
 	// njoj; vrijedi dok PreseliIzBaze ne završi
 	stari atomic.Bool
 	// vrste su mapa i nastavak datoteka po vrsti sadržaja: zadane i
-	// one iz PostaviMapuVrste
+	// prijavljene (PostaviMapuVrste)
 	vrsteMu sync.RWMutex
 	vrste   map[string]mapaVrste
 }
@@ -359,8 +359,8 @@ func (s *Spremiste) PostaviKanal(ctx context.Context, otisak, kanal string) (boo
 }
 
 // OtisakPoUlozi vraća otisak sadržaja vezanog uz zapis u zadanoj ulozi;
-// prazno kad takve veze nema. Uloga fotografije nosi njezinu oznaku
-// ("slika:<id>"), pa se sadržaj nađe i bez znanja o otisku.
+// prazno kad takve veze nema. Aplikacija može ulozi dati oznaku po kojoj
+// se sadržaj nađe i bez znanja o otisku.
 func (s *Spremiste) OtisakPoUlozi(ctx context.Context, entitet, uloga string) string {
 	var otisak string
 	_ = s.db.QueryRowContext(ctx, `SELECT otisak FROM sadrzaj_veze WHERE entitet = ? AND uloga = ? LIMIT 1`, entitet, uloga).Scan(&otisak)
@@ -421,8 +421,8 @@ type BrisanjeKanala struct {
 
 // TrebaZapisu javlja treba li sadržaj (otisak) zapisu koji nakon brisanja
 // kanala ostaje na računalu. Takav sadržaj brisanje kanala ne miče, ni kad
-// je stigao s drugog čvora: inače bi zapis ostao, a njegova fotografija ne
-// bi, i više je nitko ne bi tražio.
+// je stigao s drugog čvora: inače bi zapis ostao, a njegov sadržaj ne bi,
+// i više ga nitko ne bi tražio.
 type TrebaZapisu func(ctx context.Context, otisak, entitet, id string) (bool, error)
 
 // PregledKanala kaže što bi ObrisiKanal obrisao, a ne briše ništa
@@ -434,9 +434,9 @@ func (s *Spremiste) PregledKanala(ctx context.Context, kanal string, treba Treba
 // ObrisiKanal miče s računala sadržaj jednog kanala koji je stigao s drugih
 // čvorova, s njegovim vezama, i popis za dohvat tog kanala. Radi se kad se
 // kanal briše s čvora, pa taj sadržaj više nema tko tražiti. Sadržaj nastao
-// ovdje ostaje, kao i kod Otpusti: ovaj čvor možda je jedini koji ga ima
-// (Odluke (13. 10. 2026.)). Ostaje i sadržaj koji treba zapisu koji ostaje
-// (treba; nil kad ne ostaje nijedan zapis).
+// ovdje ostaje, kao i kod Otpusti: ovaj čvor možda je jedini koji ga ima.
+// Ostaje i sadržaj koji treba zapisu koji ostaje (treba; nil kad ne ostaje
+// nijedan zapis).
 func (s *Spremiste) ObrisiKanal(ctx context.Context, kanal string, treba TrebaZapisu) (BrisanjeKanala, error) {
 	otisci, b, err := s.zaBrisanjeKanala(ctx, kanal, treba)
 	if err != nil || kanal == "" {

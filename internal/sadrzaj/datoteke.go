@@ -57,25 +57,52 @@ func zadaneMape() map[string]mapaVrste {
 	}
 }
 
-// PostaviMapuVrste određuje mapu i nastavak datoteka jedne vrste sadržaja,
-// uz zadane mape za PDF, JPEG i PNG. Mapa je jedno ime, bez „/”, a nastavak
-// je prazan ili jedan nastavak s točkom (".bin"). Vrijedi za nove
-// datoteke: sadržaj koji već ima datoteku ostaje gdje jest. Zato se zove
-// odmah iza Otvori, prije prvog upisa i prije seljenja iz baze.
+// PostaviMapuVrste prijavljuje mapu i nastavak datoteka jedne vrste
+// sadržaja. Bez prijave spremište zna samo PDF (pdf, .pdf), JPEG (slike,
+// .jpg) i PNG (slike, .png); vrsta koja nije prijavljena ide u
+// ostalo/<mjesec>/<otisak>, bez nastavka. Prijava može zamijeniti i zadanu
+// mapu, a kad se ista vrsta prijavi dvaput, vrijedi zadnja prijava.
+//
+// Mapa je jedno ime od malih slova, brojki i crtice, a nastavak je prazan ili
+// točka i takvo ime (".bin"), pa je ime datoteke isto na svakom sustavu.
+// Prijava vrijedi za nove datoteke: mjesto svake datoteke piše u popisu, pa
+// sadržaj koji već ima datoteku ostaje gdje jest, i kad se prijava između
+// dva pokretanja promijeni. Zato se prijava radi odmah iza Otvori, prije
+// prvog upisa i prije seljenja iz baze.
 func (s *Spremiste) PostaviMapuVrste(vrsta, mapa, nastavak string) error {
 	if vrsta == "" {
 		return errors.New("mapa vrste: vrsta je prazna")
 	}
-	if mapa == "" || mapa == "." || strings.ContainsAny(mapa, `/\`) || !filepath.IsLocal(mapa) {
+	if !ispravnoIme(mapa) {
 		return fmt.Errorf("mapa vrste %s: neispravna mapa %q", vrsta, mapa)
 	}
-	if nastavak != "" && (len(nastavak) < 2 || path.Ext(nastavak) != nastavak || strings.ContainsAny(nastavak, `/\`)) {
+	if nastavak != "" && (!strings.HasPrefix(nastavak, ".") || !ispravnoIme(nastavak[1:])) {
 		return fmt.Errorf("mapa vrste %s: neispravan nastavak %q", vrsta, nastavak)
 	}
 	s.vrsteMu.Lock()
 	defer s.vrsteMu.Unlock()
 	s.vrste[vrsta] = mapaVrste{mapa, nastavak}
 	return nil
+}
+
+// rezerviranaImena su imena koja Windows ne da za datoteku ni mapu
+var rezerviranaImena = map[string]bool{"con": true, "prn": true, "aux": true, "nul": true}
+
+// ispravnoIme: mapa vrste i nastavak bez točke smiju imati samo mala slova,
+// brojke i crticu, i ne smiju biti ime koje Windows ne da
+func ispravnoIme(ime string) bool {
+	if ime == "" || rezerviranaImena[ime] {
+		return false
+	}
+	if len(ime) == 4 && (strings.HasPrefix(ime, "com") || strings.HasPrefix(ime, "lpt")) && ime[3] >= '0' && ime[3] <= '9' {
+		return false
+	}
+	for _, r := range ime {
+		if (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '-' {
+			return false
+		}
+	}
+	return true
 }
 
 // noviPut je mjesto nove datoteke: mapa vrste, mjesec primitka, otisak s
