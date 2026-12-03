@@ -33,7 +33,7 @@ const (
 var Modules = []Module{
 	{ModuleField, "Teren", "rad vodočuvara na terenu: obilazak letvi (Moje letve na vrhu Očitanja), dnevni list i zadaci na Naslovnoj, prijave s terena"},
 	{ModuleReadings, "Očitanja", "zadnja očitanja svih letvi, povijest i graf, prognoze"},
-	{ModuleJournals, "Dokumenti", "dnevnik COP-a, događanja, rješenja i obavijesti, plan dežurstava i obračun sati, dnevna izvješća, dnevnici usluga A.02 i A.03"},
+	{ModuleJournals, "Dokumenti", "dnevnik COP-a, događanja, rješenja i obavijesti, plan dežurstava i obračun sati, dnevna izvješća, dnevnici usluga A.02 i A.03, propisi"},
 	{ModuleRegisters, "Registri", "dionice, područja, postaje, objekti, vodotoci, održavanje, licencirane firme, sredstva za obranu"},
 	{ModuleUsers, "Djelatnici", "imenik, zaduženja i ovlasti"},
 	{ModuleAdmin, "Administracija", "ustroj obrane, ovlasti, čvor i mreža, uvozi — sve što radi samo administrator"},
