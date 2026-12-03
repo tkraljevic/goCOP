@@ -40,6 +40,9 @@ func TestZaboraviJavna(t *testing.T) {
 	if iz.Obrisano != 2 || iz.Biljeska != 1 || iz.Kvar != 1 || iz.BezArhive != 2 {
 		t.Errorf("ishod %+v, očekivano obrisano 2, bilješka 1, kvar 1, bez arhive 2 (2. 3. 9 h i 3. 3. s ispravkom)", iz)
 	}
+	if iz.PoPodrijetlu[podrijetloJ] != 2 {
+		t.Errorf("po podrijetlu: %v", iz.PoPodrijetlu)
+	}
 	if iz.Verzija == 0 {
 		t.Error("iz knjige nije obrisana nijedna verzija")
 	}

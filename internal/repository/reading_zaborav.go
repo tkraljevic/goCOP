@@ -35,6 +35,8 @@ type IshodZaborava struct {
 	Biljeska  int   // ostala jer nose bilješku ili tvrdnju, ili nisu izmjerena
 	Kvar      int   // ostala jer je arhiva taj sat izdvojila u niz kvarova
 	BezArhive int   // ostala jer ih arhiva nema ili pokazuje drugi vodostaj
+
+	PoPodrijetlu map[string]int // obrisanih po živom podrijetlu
 }
 
 // kandidatZaborava je jedno javno očitanje starije od granice.
@@ -138,7 +140,13 @@ func (r *ReadingRepository) zaboraviKljuc(ctx context.Context, arh *ArhivaReposi
 	if err := r.upisiRazdoblja(ctx, k, kandidati, granica); err != nil {
 		return err
 	}
-	return r.obrisiJavna(ctx, ids, iz)
+	prije := iz.Obrisano
+	err = r.obrisiJavna(ctx, ids, iz)
+	if iz.PoPodrijetlu == nil {
+		iz.PoPodrijetlu = map[string]int{}
+	}
+	iz.PoPodrijetlu[k.origin] += iz.Obrisano - prije
+	return err
 }
 
 // kandidatiZaborava su javna očitanja letve i podrijetla prije granice, po

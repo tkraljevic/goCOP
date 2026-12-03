@@ -7,7 +7,10 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log"
+	"sort"
+	"strings"
 	"time"
 
 	"gocop/internal/models"
@@ -59,8 +62,8 @@ func (b *brisanjeJavnih) jednomDnevno(ctx context.Context, sad time.Time) {
 		}
 		b.dan = dan
 		if iz.Obrisano+iz.Biljeska+iz.Kvar+iz.BezArhive > 0 {
-			log.Printf("brisanje starih javnih očitanja: obrisano %d (%d verzija u knjizi); ostalo %d s bilješkom ili nije izmjereno, %d u kvaru, %d bez arhive",
-				iz.Obrisano, iz.Verzija, iz.Biljeska, iz.Kvar, iz.BezArhive)
+			log.Printf("brisanje starih javnih očitanja do %s: obrisano %d (%s; %d verzija u knjizi); ostalo %d s bilješkom ili nije izmjereno, %d u kvaru, %d bez arhive",
+				granicaJavnih(sad).Format(time.DateOnly), iz.Obrisano, poPodrijetlu(iz.PoPodrijetlu), iz.Verzija, iz.Biljeska, iz.Kvar, iz.BezArhive)
 		}
 	})
 }
@@ -85,4 +88,18 @@ func pokreniBrisanjeJavnih(ctx context.Context, b *brisanjeJavnih) {
 		case <-t.C:
 		}
 	}
+}
+
+// poPodrijetlu je broj obrisanih po podrijetlu, abecedom: „hv 120, vizugy 40”.
+func poPodrijetlu(n map[string]int) string {
+	podrijetla := make([]string, 0, len(n))
+	for p := range n {
+		podrijetla = append(podrijetla, p)
+	}
+	sort.Strings(podrijetla)
+	dijelovi := make([]string, len(podrijetla))
+	for i, p := range podrijetla {
+		dijelovi[i] = fmt.Sprintf("%s %d", p, n[p])
+	}
+	return strings.Join(dijelovi, ", ")
 }

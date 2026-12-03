@@ -93,3 +93,13 @@ func TestPokreniBrisanjeJavnih(t *testing.T) {
 	odgodaBrisanjaJavnih = time.Hour
 	pokreniBrisanjeJavnih(ctx2, b) // vraća se prije odgode
 }
+
+// Dnevnik nabraja obrisano po podrijetlu, abecedom.
+func TestPoPodrijetlu(t *testing.T) {
+	if got := poPodrijetlu(map[string]int{"vizugy": 40, "hv": 120}); got != "hv 120, vizugy 40" {
+		t.Errorf("poPodrijetlu = %q", got)
+	}
+	if got := poPodrijetlu(nil); got != "" {
+		t.Errorf("prazno = %q", got)
+	}
+}
