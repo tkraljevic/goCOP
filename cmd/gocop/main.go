@@ -973,8 +973,12 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	// prognoza (Odluke (25. 10. 2026.)).
 	kvarovi := kvaroviMjerila(*dbPath, arhivaPut, pragovi)
 	server.SetKvaroviMjerila(kvarovi)
-	// Što prognoza ne uzima kao mjerenje (lažni skok, kvar koji potvrđuje
-	// susjedna letva), ne uzima ni stranica Prognoze kad sama čita očitanja.
+	// Vrijednost s izvora više od 100 cm iznad najvišeg zabilježenog
+	// vodostaja letve ne upisuje se; ista granica vrijedi i u prognozi.
+	javniUvoznik.Granica = kvarovi.GornjaGranica
+	// Što prognoza ne uzima kao mjerenje (lažni skok, vrijednost iznad
+	// granice letve, kvar koji potvrđuje susjedna letva), ne uzima ni
+	// stranica Prognoze kad sama čita očitanja.
 	server.SetSitoPrognoze(sitoPrognoze(*dbPath, pragovi, kvarovi))
 	go potrosnja.Radi(syncCtx, potrosnja.KvaroviMjerila, func(ctx context.Context) { pripremiKvarove(ctx, kvarovi) })
 	// procesor zadnjih 10 minuta za stranicu Potrošnja resursa
@@ -1011,11 +1015,13 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	pbRazmjena = pokreniPrognozu(ovisnostiPrognoze{
 		baza: database, knjiga: recorder, mreza: peersService, cvor: node, posluzitelj: server,
 		uvoznik: javniUvoznik, razmjenaArh: razmjenaArh, ctx: syncCtx,
-		dbPath: *dbPath, prognozePut: prognozePut, arhivaPut: arhivaPut, pragovi: pragovi, kvarovi: kvarovi,
+		dbPath: *dbPath, prognozePut: prognozePut, arhivaPut: arhivaPut, pragovi: pragovi, kvarovi: kvarovi, granica: kvarovi.GornjaGranica,
 		podaci: z.podaci, nazivCvora: nazivCvora,
 		ulogePostavljene: ulogePostavljene, ulogeErr: ulogeErr,
 		obrana: obranaUAktima(zid.ObranaTraje, aktService.StanjaSektora, aktService.Get),
 	})
+	go pokreniBrisanjeJavnih(syncCtx, &brisanjeJavnih{zaboravi: readingRepo.ZaboraviJavna,
+		obrana: obranaUAktima(zid.ObranaTraje, aktService.StanjaSektora, aktService.Get)})
 	// Čitač prognoza dolazi tek sad: veza samo za čitanje bazu koje nema ne
 	// otvori, a pokreniPrognozu je napravi.
 	postaviCitacPrognoza(server, prognozePut)

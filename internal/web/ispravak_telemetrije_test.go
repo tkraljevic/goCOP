@@ -32,6 +32,12 @@ func TestOkvirIspravkaTelemetrije(t *testing.T) {
 			[]string{"Pokazuje 7 cm više od ručnog očitanja.", "ispravlja za -7 cm"}},
 		{"čeka potvrdu", models.StanjeIspravka{ImaRucno: true, RucnoKad: kad, RucnoCm: 312, SirovoCm: 355}, "Ručno očitanje odstupa od mjernog uređaja.",
 			[]string{"Ručno očitanje od 19. 11. u 07:00 je 312 cm, a uređaj je tada pokazivao 355 cm.", "kad razliku potvrdi sljedeće ručno očitanje"}},
+		{"prevelika razlika", models.StanjeIspravka{ImaRucno: true, RucnoKad: kad, RucnoCm: 160, SirovoCm: 640}, "Ručno očitanje i mjerni uređaj jako se razlikuju.",
+			[]string{"Ručno očitanje od 19. 11. u 07:00 je 160 cm, a uređaj je tada pokazivao 640 cm.", "Razliku veću od 150 cm program ne ispravlja", "vrijedi ručno očitanje"}},
+		{"prevelika razlika uz stari ispravak", models.StanjeIspravka{PomakCm: -480, ImaRucno: true, RucnoKad: kad, RucnoCm: 160, SirovoCm: 640}, "Ručno očitanje i mjerni uređaj jako se razlikuju.",
+			[]string{"program ne ispravlja"}},
+		{"stari preveliki ispravak", models.StanjeIspravka{PomakCm: -480}, "Mjerni uređaj je vjerojatno u kvaru.",
+			[]string{"upisano je uz ispravak od -480 cm", "veću od 150 cm program više ne ispravlja", "treba provjeriti"}},
 	} {
 		o := ispravakLetve(s.s)
 		if o == nil || o.Naslov != s.naslov {

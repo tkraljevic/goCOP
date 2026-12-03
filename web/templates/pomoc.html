@@ -1597,6 +1597,16 @@
       vrati na staru razinu. I on se broji kao odbačen, npr. <em>zadnje skok na 830 cm</em>.</p>
     <p>Skok koji iduće očitanje potvrdi upisuje se normalno. Ručno upisano očitanje na skok se ne
       provjerava. Prognoza takve vrijednosti ne uzima i to napiše uz izdanje.</p>
+    <p><strong>Iznad najvišeg zabilježenog.</strong> Ne upisuje se ni vodostaj s preuzimanja koji je
+      više od 100 cm iznad najvišeg zabilježenog vodostaja te letve, npr. 1340 cm na letvi kojoj je
+      najviši zabilježeni 700 cm. To nije voda nego kvar mjernog uređaja, recimo kad se zaledi. Ne
+      upisuju se ni skokovi kojima je uređaj do te vrijednosti došao.</p>
+    <p>I to se broji kao odbačeno, npr. <em>zadnje 1340 cm (najviši zabilježeni je 700 cm)</em>, a
+      prognoza takve vrijednosti ne uzima. Ako je voda stvarno tolika, upišite očitanje rukom: ručni
+      upis se ovako ne provjerava.</p>
+    <p>Ovu provjeru nema letva kojoj najviši zabilježeni vodostaj nije upisan. Nema je ni letva
+      kojoj je najviši upisan kao kota nad morem, a ne kao vodostaj u centimetrima, ni letva kojoj
+      je upisani najviši toliko nizak da bi granica bila na pragu obrane ili ispod njega.</p>
 
     <h3 id="ocitanja-kvar">Kvar mjernog uređaja</h3>
     <p><strong>Što napraviti:</strong> ako ste blizu letve, očitajte je i upišite vodostaj. Ručno
@@ -1614,6 +1624,8 @@
       umjesto oko −120 cm.</p>
     <p>Tada je na vrhu stranice letve okvir <em>Mjerni uređaj je vjerojatno u kvaru</em>, a u popisu
       Očitanja uz letvu trokut i ista rečenica. Okvir nestane sam kad mjerni uređaj opet radi.</p>
+    <p>Vrijednost koja je više od 100 cm iznad najvišeg zabilježenog vodostaja letve program uopće ne
+      upisuje (<a href="#ocitanja-raspon-preuzimanje">Odbačeno pri preuzimanju i uvozu</a>).</p>
     {{template "pomocSlika" (list "ocitanja-kvar" "Okvir na vrhu stranice letve: mjerenje stoji na istoj vrijednosti od jučer, a u nju se skočilo; ispod je zadnje očitanje s pragovima." "728")}}
     <p>Očitanja se zbog toga ne brišu. Kad kvar potvrđuje susjedna letva, prognoza ta očitanja ne
       uzima i računa kao da mjerenja nema. Inače ih uzima, a uz izdanje stoji napomena.</p>
@@ -1647,6 +1659,12 @@
     {{template "pomocSlika" (list "ocitanja-odstupa" "Okvir na vrhu stranice letve Osijek: ručno očitanje u 17:00 je 276 cm, a uređaj je tada pokazivao 300 cm; ispravljati se počinje kad razliku potvrdi sljedeće ručno očitanje. Ispod je zadnje očitanje s pragovima." "728")}}
     <p><strong>Krivo upisano ručno očitanje.</strong> Ako je očitanje krivo upisano, ispravite ga.
       Program tada sam ponovno izračuna preuzeta očitanja poslije njega.</p>
+    <p><strong>Prevelika razlika.</strong> Razliku veću od 150 cm program ne ispravlja. Toliko uređaj
+      ne odluta, nego je u kvaru, pa bi ispravak samo sakrio kvar. Okvir tada kaže <em>Ručno očitanje
+      i mjerni uređaj jako se razlikuju</em>.</p>
+    <p>Jedno takvo očitanje ne mijenja ispravak koji već vrijedi. Kad su dva zaredom, ispravak
+      prestaje. Dok uređaj ne proradi, vrijedi ručno očitanje. Program ne ispravlja ni po vrijednosti
+      uređaja koju je odbacio.</p>
 
     <h3 id="ocitanja-skupno">Unos više odjednom</h3>
     <p>Unos više očitanja, izvoz i ispravak u tablici su na kartici letve <strong>Uvoz i

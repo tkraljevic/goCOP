@@ -9,9 +9,10 @@ import (
 )
 
 // Sito kaže koja automatska očitanja letve prognoza ne uzima kao mjerenje:
-// lažni skok i vrijednost koja još čeka potvrdu (bezSkokova) te sate kvara
-// mjerila koji potvrđuje susjedna letva (bezZaglavljenih). Radi istim
-// čitanjem i istim pravilima kao lanac (ucitajSirovo), samo bez napomena.
+// lažni skok, vrijednost iznad gornje granice letve i vrijednost koja još
+// čeka potvrdu (bezSkokova) te sate kvara mjerila koji potvrđuje susjedna
+// letva (bezZaglavljenih). Radi istim čitanjem i istim pravilima kao lanac
+// (ucitajSirovo), samo bez napomena.
 //
 // Treba stranicama koje očitanja čitaju same, mimo izdanja: srednjak dana
 // letve kojoj dane daju susjedi te jutro i mjerilo uzdužnog profila. Bez
@@ -24,6 +25,14 @@ type Sito struct{ o *Osvjezivac }
 // kvarova kakve ima i lanac. Bez prepoznavača (nil) izbacuje samo skokove.
 func NovoSito(ocitanja *sql.DB, pragovi *skok.Pragovi, kvarovi PrepoznavacKvarova) *Sito {
 	return &Sito{o: &Osvjezivac{Ocitanja: ocitanja, Pragovi: pragovi, Kvarovi: kvarovi}}
+}
+
+// SGranicom daje situ gornju granicu letve kakvu ima i lanac
+// (Osvjezivac.Granica): automatsko očitanje iznad nje sito izbacuje, kao i
+// skok pred njim. Vraća isto sito.
+func (s *Sito) SGranicom(granica func(ctx context.Context, letva string) (float64, bool)) *Sito {
+	s.o.Granica = granica
+	return s
 }
 
 // Prosijano je što sito kaže o očitanjima letve u jednom razdoblju, po punim

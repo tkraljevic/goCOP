@@ -41,6 +41,9 @@ const nastavakKvara = "-kvar"
 
 func jeKvar(izvor string) bool { return strings.HasSuffix(izvor, nastavakKvara) }
 
+// Kvarni je izvor u koji se odvajaju krivi retci izvora.
+func Kvarni(izvor string) string { return izvor + nastavakKvara }
+
 // pogada javlja pripada li zapis ovom kvaru.
 func (k pravilo) pogada(z zapis) bool {
 	return uGranicama(k.od, z.t, k.do) && uRasponu(k.najmanje, z.v, k.najvise)

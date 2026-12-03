@@ -24,7 +24,8 @@ func satJavni(d, h int) time.Time { return time.Date(2026, 3, d, h, 0, 0, 0, tim
 
 // bazaSJavnim složi bazu s letvom, jednim javnim i jednim ručnim očitanjem
 // i arhivu s javnim vodostajem 1.–3. 3. 2026. u 6 h i protokom 2. 3. Vodostaj
-// 3. 3. ispravljen je po ručnom očitanju na 143.
+// 3. 3. ispravljen je po ručnom očitanju na 143, a 2. 3. u 8 h izdvojen je u
+// niz kvarova.
 func bazaSJavnim(t *testing.T) (*ReadingRepository, *ArhivaRepository) {
 	t.Helper()
 	// razdoblja zaborava drže se u memoriji paketa; svaki test kreće bez njih
@@ -61,7 +62,8 @@ func bazaSJavnim(t *testing.T) (*ReadingRepository, *ArhivaRepository) {
 			(2, 'drava', 'lipovac', 'hv-uzivo', 'protok', 'satni'),
 			(3, 'drava', 'lipovac', 'his2000', 'vodostaj', 'dnevni'),
 			(4, 'drava', 'lipovac', 'hv-uzivo', 'temperatura', 'satni'),
-			(5, 'drava', 'lipovac', 'hv-uzivo-ispravljeno', 'vodostaj', 'satni')`,
+			(5, 'drava', 'lipovac', 'hv-uzivo-ispravljeno', 'vodostaj', 'satni'),
+			(6, 'drava', 'lipovac', 'hv-uzivo-kvar', 'vodostaj', 'satni')`,
 		`INSERT INTO ocitanja VALUES
 			(1, `+itoa64(satJavni(1, 6).Unix())+`, 120.4),
 			(1, `+itoa64(satJavni(2, 6).Unix())+`, 130),
@@ -69,7 +71,8 @@ func bazaSJavnim(t *testing.T) (*ReadingRepository, *ArhivaRepository) {
 			(2, `+itoa64(satJavni(2, 6).Unix())+`, 55.5),
 			(4, `+itoa64(satJavni(2, 6).Unix())+`, 7.5),
 			(3, `+itoa64(satJavni(1, 0).Unix())+`, 999),
-			(5, `+itoa64(satJavni(3, 6).Unix())+`, 143)`)
+			(5, `+itoa64(satJavni(3, 6).Unix())+`, 143),
+			(6, `+itoa64(satJavni(2, 8).Unix())+`, 999)`)
 	repo.PostaviJavnaIzArhive(func() *ArhivaRepository { return arh }, map[string]string{podrijetloJ: "hv-uzivo"})
 	return repo, arh
 }

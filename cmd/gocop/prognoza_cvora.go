@@ -43,6 +43,8 @@ type ovisnostiPrognoze struct {
 	ctx         context.Context             // razmjena; gasi prorjeđivanje izdanja
 	pragovi     *skok.Pragovi               // pragovi lažnog skoka, isti kao pri preuzimanju
 	kvarovi     prognoza.PrepoznavacKvarova // kvar mjerila, isti kao na stranici letve; nil bez provjere
+	// granica je gornja granica letve za automatske izvore, ista kao pri preuzimanju; nil bez granice
+	granica func(ctx context.Context, sifra string) (float64, bool)
 
 	dbPath, prognozePut, arhivaPut string
 	podaci, nazivCvora             string
@@ -88,7 +90,7 @@ func kvaroviMjerila(dbPath, arhivaPut string, pragovi *skok.Pragovi) *plato.Proc
 // lažne skokove.
 func sitoPrognoze(dbPath string, pragovi *skok.Pragovi, kvarovi *plato.Procjenitelj) *prognoza.Sito {
 	ocitanja, _ := sql.Open("sqlite", db.SamoZaCitanje(dbPath)) // upravljač postoji, pa ne pada
-	return prognoza.NovoSito(ocitanja, pragovi, plato.BezCekanja{P: kvarovi})
+	return prognoza.NovoSito(ocitanja, pragovi, plato.BezCekanja{P: kvarovi}).SGranicom(kvarovi.GornjaGranica)
 }
 
 // pripremiKvarove uči svojstva letvi za kvar mjerila unaprijed, u
@@ -141,7 +143,7 @@ func pokreniPrognozu(o ovisnostiPrognoze) *sql.DB {
 		return nil
 	}
 	osvjezivac := &prognoza.Osvjezivac{Baza: pb, Ocitanja: ocitanjaRO,
-		Arhiva: arhivaRO, Najdalje: 96, Model: prognoza.ModelLanac, Cvor: nazivCvora, Pragovi: o.pragovi, Kvarovi: o.kvarovi}
+		Arhiva: arhivaRO, Najdalje: 96, Model: prognoza.ModelLanac, Cvor: nazivCvora, Pragovi: o.pragovi, Kvarovi: o.kvarovi, Granica: o.granica}
 	// Izdanje putuje razmjenom: ostali čvorovi ga upišu u svoju bazu
 	// prognoza, a namješteni model ide uz njega kad se promijeni.
 	var oborineDB *sql.DB // baza oborina; kiša ide uz izdanje

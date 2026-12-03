@@ -34,7 +34,14 @@ const (
 	// NajduljeCekanje iduće ne stigne (izvor javlja rijetko), vrijednost se
 	// uzima.
 	CekaIduca
+	// IznadGranice: vrijednost je iznad gornje granice letve (ProcijeniDo).
+	// Nije mjerenje nego kvar mjerila, pa se odbacuje odmah, ne čeka iduće i
+	// nije razina od koje se mjeri iduća.
+	IznadGranice
 )
+
+// BezGranice je gornja granica letve koja je nema.
+var BezGranice = math.Inf(1)
 
 // NajduljeCekanje je koliko vrijednost koja čeka smije čekati iduće
 // očitanje. Nakon toga se vrijednost koja je odskočila od zadnje razine
@@ -88,15 +95,49 @@ func vratioSe(z, s, n Tocka, prag float64) bool {
 // ispada mjerila često je baš ono krivo, a od razine prije 30 sati ne vidi
 // se ni skok od 950 cm.
 func Procijeni(tocke []Tocka, prag float64) []Odluka {
+	return ProcijeniDo(tocke, prag, BezGranice)
+}
+
+// ProcijeniDo je Procijeni uz gornju granicu letve u cm (BezGranice kad je
+// nema). Vrijednost iznad granice nije mjerenje (IznadGranice), pa ništa ne
+// potvrđuje: vrijednost koja je odskočila ili je prva nakon rupe, a iza nje
+// dolazi vrijednost iznad granice, odbacuje se odmah. Tako se mjerilo koje u
+// stepenicama raste u nemoguću vrijednost i ondje stane ne upisuje ni s
+// jednom stepenicom, a odluka ne čeka NajduljeCekanje. Stalna točka
+// granicu ne gleda.
+func ProcijeniDo(tocke []Tocka, prag, granica float64) []Odluka {
+	p := pravilo{tocke: tocke, prag: prag, granica: granica}
 	odluke := make([]Odluka, len(tocke))
 	z := -1
 	for i := range tocke {
-		odluke[i] = odluci(tocke, z, i, prag)
+		odluke[i] = p.odluci(z, i)
 		if odluke[i] == Prihvaceno {
 			z = i
 		}
 	}
 	return odluke
+}
+
+// predKvarom je odluka o točki koja se mjeri prema idućima, a iduća je iznad
+// granice letve: odbacuje se kad se promijenila od razine prije sebe
+// (imaPrije), a bez nje se prihvaća.
+func predKvarom(imaPrije bool) Odluka {
+	if imaPrije {
+		return Odbaceno
+	}
+	return Prihvaceno
+}
+
+// pravilo je niz točaka uz prag skoka i gornju granicu letve.
+type pravilo struct {
+	tocke   []Tocka
+	prag    float64
+	granica float64
+}
+
+// iznad javlja je li točka i iznad gornje granice letve; stalna nije nikad.
+func (p pravilo) iznad(i int) bool {
+	return !p.tocke[i].Stalna && p.tocke[i].Cm > p.granica
 }
 
 // PoRupi javlja mjeri li se točka t prema idućima, a ne prema zadnjoj
@@ -107,36 +148,39 @@ func PoRupi(z *Tocka, t Tocka, prag float64) bool {
 }
 
 // odluci je odluka o točki i, uz z kao zadnju prihvaćenu (−1 kad je nema).
-func odluci(tocke []Tocka, z, i int, prag float64) Odluka {
-	t := tocke[i]
+func (p pravilo) odluci(z, i int) Odluka {
+	t := p.tocke[i]
 	var prije *Tocka
 	if z >= 0 {
-		prije = &tocke[z]
+		prije = &p.tocke[z]
 	}
 	switch {
 	case t.Stalna:
 		return Prihvaceno
-	case PoRupi(prije, t, prag):
-		return poRupi(tocke, i, prag, prije != nil)
-	case !Prevelik(*prije, t, prag):
+	case p.iznad(i):
+		return IznadGranice
+	case PoRupi(prije, t, p.prag):
+		return p.poRupi(i, prije != nil)
+	case !Prevelik(*prije, t, p.prag):
 		return Prihvaceno
-	case i+1 == len(tocke):
+	case i+1 == len(p.tocke):
 		return Ceka
 	}
-	return nakonSkoka(tocke, *prije, i, prag)
+	return p.nakonSkoka(*prije, i)
 }
 
 // nakonSkoka je odluka o točki i koja je odskočila od razine z, prema
 // idućem očitanju: vratilo se (odbaci), ostalo na novoj razini (prihvati)
 // ili otišlo još dalje u istom smjeru (stepenica). Iduće koje se okrene,
-// ali ne do z, prihvaća točku kao i prije.
-func nakonSkoka(tocke []Tocka, z Tocka, i int, prag float64) Odluka {
-	t, n := tocke[i], tocke[i+1]
+// ali ne do z, prihvaća točku kao i prije. Iduće iznad granice letve ne
+// potvrđuje ništa: mjerilo je u kvaru, pa se odbacuje i skok pred njim.
+func (p pravilo) nakonSkoka(z Tocka, i int) Odluka {
+	t, n := p.tocke[i], p.tocke[i+1]
 	switch {
-	case vratioSe(z, t, n, prag):
+	case p.iznad(i+1) || vratioSe(z, t, n, p.prag):
 		return Odbaceno
-	case Prevelik(t, n, prag) && (t.Cm-z.Cm)*(n.Cm-t.Cm) > 0:
-		return stepenica(tocke, z, i, prag)
+	case Prevelik(t, n, p.prag) && (t.Cm-z.Cm)*(n.Cm-t.Cm) > 0:
+		return p.stepenica(z, i)
 	}
 	return Prihvaceno
 }
@@ -145,15 +189,16 @@ func nakonSkoka(tocke []Tocka, z Tocka, i int, prag float64) Odluka {
 // otišlo još dalje. Mjerilo u kvaru zna rasti u stepenicama, svaki sat
 // sve više, dok susjedne letve stoje, pa iduće koje ode dalje skok ne
 // potvrđuje. Niz se prati do
-// NajduljeCekanje: kad se vrati na razinu z, točka se odbacuje, a kad stane
-// (dva uzastopna očitanja blizu), prihvaća se. Dok ni jedno ni drugo nije
-// stiglo, točka čeka.
-func stepenica(tocke []Tocka, z Tocka, i int, prag float64) Odluka {
+// NajduljeCekanje: kad se vrati na razinu z ili prijeđe gornju granicu
+// letve, točka se odbacuje, a kad stane (dva uzastopna očitanja blizu),
+// prihvaća se. Dok ništa od toga nije stiglo, točka čeka.
+func (p pravilo) stepenica(z Tocka, i int) Odluka {
+	tocke := p.tocke
 	for j := i + 1; j < len(tocke) && tocke[j].Kad.Sub(tocke[i].Kad) <= NajduljeCekanje; j++ {
-		if !Prevelik(z, tocke[j], prag) {
+		if p.iznad(j) || !Prevelik(z, tocke[j], p.prag) {
 			return Odbaceno
 		}
-		if !Prevelik(tocke[j-1], tocke[j], prag) {
+		if !Prevelik(tocke[j-1], tocke[j], p.prag) {
 			return Prihvaceno
 		}
 	}
@@ -165,19 +210,25 @@ func stepenica(tocke []Tocka, z Tocka, i int, prag float64) Odluka {
 // razina je druga, a t je stršio sam); prihvaća se kad joj je n blizu ili se
 // n2 ne slaže s n. Dok n nije stiglo, čeka (CekaIduca); kad je n stiglo, a
 // nije blizu, čeka n2 kao skok (Ceka). Točka koja nema ni razinu prije
-// (imaPrije) ni iduće nema od čega odskočiti, pa se prihvaća.
-func poRupi(tocke []Tocka, i int, prag float64, imaPrije bool) Odluka {
-	t := tocke[i]
+// (imaPrije) ni iduće nema od čega odskočiti, pa se prihvaća. Kad je n
+// iznad granice letve, točka koja se od razine prije sebe promijenila
+// odbacuje se (prvo očitanje nakon ispada, a mjerilo je odmah zatim u
+// kvaru), a ona bez razine prije sebe prihvaća, jer ništa ne govori da je
+// kriva; n2 iznad granice ne govori ništa o n.
+func (p pravilo) poRupi(i int, imaPrije bool) Odluka {
+	tocke, t := p.tocke, p.tocke[i]
 	switch {
 	case i+1 == len(tocke) && !imaPrije:
 		return Prihvaceno
 	case i+1 == len(tocke):
 		return CekaIduca
-	case !Prevelik(t, tocke[i+1], prag):
+	case p.iznad(i + 1):
+		return predKvarom(imaPrije)
+	case !Prevelik(t, tocke[i+1], p.prag):
 		return Prihvaceno
 	case i+2 == len(tocke):
 		return Ceka
-	case Prevelik(t, tocke[i+2], prag) && !Prevelik(tocke[i+1], tocke[i+2], prag):
+	case !p.iznad(i+2) && Prevelik(t, tocke[i+2], p.prag) && !Prevelik(tocke[i+1], tocke[i+2], p.prag):
 		return Odbaceno
 	}
 	return Prihvaceno

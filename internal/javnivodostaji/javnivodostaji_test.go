@@ -64,6 +64,13 @@ type probnoSpremiste struct {
 func (p *probnoSpremiste) Vodostaji(context.Context, string, time.Time, time.Time) ([]models.UpisanoOcitanje, error) {
 	return p.vodostaji, p.greskaVodostaja
 }
+func (p *probnoSpremiste) OdbaceniSati(context.Context, string, time.Time, time.Time) (map[int64]bool, error) {
+	out := map[int64]bool{}
+	for _, o := range p.odbaceno {
+		out[o.Kad.Unix()] = true
+	}
+	return out, nil
+}
 func (p *probnoSpremiste) Ispravi(_ context.Context, i []models.IspravljenoOcitanje) error {
 	p.ispravljeno = append(p.ispravljeno, i...)
 	return p.greskaIspravka
