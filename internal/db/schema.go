@@ -2368,6 +2368,7 @@ func rekeySeedIdentities(database *sql.DB) error {
 			`UPDATE structures SET station_id = ? WHERE station_id = ?`,
 			`UPDATE defense_episodes SET station_id = ? WHERE station_id = ?`,
 			`UPDATE akti SET station_id = ? WHERE station_id = ?`,
+			`UPDATE zaboravljena_javna SET station_id = ? WHERE station_id = ?`,
 		); err != nil {
 			return err
 		}
