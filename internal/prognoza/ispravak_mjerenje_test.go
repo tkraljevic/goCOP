@@ -43,10 +43,11 @@ func TestMjeriIspravakPoStanjuNaProbnomLancu(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if k := m.Karike(); len(k) != 1 || k[0] != donjaVodostaj {
+	donja := Karika{Izvor: donjaVodostaj}
+	if k := m.Karike(); len(k) != 1 || k[0] != donja {
 		t.Fatalf("karike %v, želim samo donju", k)
 	}
-	if g := m.Godine(donjaVodostaj); len(g) != 2 || g[0] != 2024 || g[1] != 2025 {
+	if g := m.Godine(donja); len(g) != 2 || g[0] != 2024 || g[1] != 2025 {
 		t.Errorf("vodne godine %v, želim 2024 i 2025", g)
 	}
 	if !strings.Contains(dnevnik.String(), "vodna godina 2025") {
@@ -55,14 +56,17 @@ func TestMjeriIspravakPoStanjuNaProbnomLancu(t *testing.T) {
 	sve := func(int) bool { return true }
 	n := 0
 	for s := StanjeVode(0); s < BrojStanja; s++ {
-		n += m.Izdanja(donjaVodostaj, s, sve)
+		n += m.Izdanja(donja, s, sve)
+	}
+	if g := m.PuneGodine(donja, sve); math.Abs(g-float64(n*48)/(365.25*24)) > 1e-9 || g < 0.8 {
+		t.Errorf("%d izdanja po 48 h daje %g punih godina", n, g)
 	}
 	// Bez prva tri dana (stanje traži 72 h unatrag) i bez rupe u gornjoj.
 	if n < 150 || n > 183 {
 		t.Errorf("%d izdanja, želim između 150 i 183", n)
 	}
 	// Model je stalno 12 cm ispod: stalni dio cijeli najmanje promašuje.
-	danas, naucen := m.OcijeniIzostavljanjem(donjaVodostaj, sve, func(StanjeVode) bool { return true })
+	danas, naucen := m.OcijeniIzostavljanjem(donja, sve, func(StanjeVode) bool { return true })
 	for hi := range SatiIspravka {
 		if naucen.RMS(hi) > danas.RMS(hi)+1e-6 {
 			t.Errorf("sat %d: naučeno %g lošije od današnjeg %g", SatiIspravka[hi], naucen.RMS(hi), danas.RMS(hi))
@@ -163,18 +167,23 @@ func TestGraniceIStanjeProtoka(t *testing.T) {
 func TestMjerenjeIspravkaRubovi(t *testing.T) {
 	m := noviMjerenjeIspravka(2001, 2002)
 	o := ostatak{iznos: 5, stalni: 5, sat: 0, ima: true}
-	a := Izvor{Letva: "a", Velicina: "vodostaj"}
-	aq := Izvor{Letva: "a", Velicina: "protok"}
-	b := Izvor{Letva: "b", Velicina: "vodostaj"}
+	a := Karika{Izvor: Izvor{Letva: "a", Velicina: "vodostaj"}}
+	a1 := Karika{Izvor: a.Izvor, Inacica: 1}
+	aq := Karika{Izvor: Izvor{Letva: "a", Velicina: "protok"}}
+	b := Karika{Izvor: Izvor{Letva: "b", Velicina: "vodostaj"}}
 	s := NovoStanje(SmjerMiruje, RazinaSrednja)
-	for _, iz := range []Izvor{b, aq, a} {
-		m.dodaj(iz, s, 0, 0, 5, o, 1)
-		m.izdanja[iz][int(s)*m.godina()]++
+	for _, k := range []Karika{b, a1, aq, a} {
+		m.dodaj(k, s, 0, 0, 5, o, 1)
+		m.izdanja[k][int(s)*m.godina()]++
 	}
-	if k := m.Karike(); len(k) != 3 || k[0] != aq || k[1] != a || k[2] != b {
+	if k := m.Karike(); len(k) != 4 || k[0] != aq || k[1] != a || k[2] != a1 || k[3] != b {
 		t.Errorf("poredak karika %v", k)
 	}
-	nema := Izvor{Letva: "nema", Velicina: "vodostaj"}
+	// Rezervna inačica ima svoje izdanje, glavna svoje: ne zbrajaju se.
+	if m.Izdanja(a, s, func(int) bool { return true }) != 1 {
+		t.Error("izdanje rezervne inačice ušlo je u glavnu")
+	}
+	nema := Karika{Izvor: Izvor{Letva: "nema", Velicina: "vodostaj"}}
 	sve := func(int) bool { return true }
 	if m.Godine(nema) != nil || m.Izdanja(nema, s, sve) != 0 {
 		t.Error("karika bez izdanja ima godine ili izdanja")
@@ -199,7 +208,7 @@ func TestMjerenjeIspravkaRubovi(t *testing.T) {
 		t.Errorf("izostavljena godina ocijenjena u %d slučaja", danas.Slucaja[0])
 	}
 	// Tablica bez ove karike ostavlja današnji ispravak.
-	f := IspravakIzTablice(map[Izvor]GraniceStanja{a: {Visoka: 300}}, nil)
+	f := IspravakIzTablice(map[Izvor]GraniceStanja{a.Izvor: {Visoka: 300}}, nil)
 	if _, _, ok := f(a, ravanNiz(400, 500, 200, 0), 500); ok {
 		t.Error("karika bez naučenih brojeva mora ostati na današnjem ispravku")
 	}

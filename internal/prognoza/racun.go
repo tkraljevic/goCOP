@@ -299,12 +299,13 @@ func (o ostatak) ispravakU(t int64) float64 {
 	return stalni + (o.iznos-stalni)*math.Exp2(-float64(t-o.sat)/poluvijek)
 }
 
-// IspravakPoStanju, kad nije nil, daje za kariku poluvijek prolaznog dijela
+// IspravakPoStanju, kad nije nil, daje za kariku (letvu i inačicu koja je u
+// izdanju računa) poluvijek prolaznog dijela
 // ispravka (sati) i udio stalnog dijela koji ostaje (0–1), prema stanju vode
 // u satu izdavanja; mjereno je niz karike do tog sata. ok=false ostavlja
 // današnji ispravak. Živa prognoza ga ne postavlja: zasad služi samo
 // mjerenju ispravka po stanju vode (plan u goCOP-private, 3. 12. 2026.).
-var IspravakPoStanju func(iz Izvor, mjereno Niz, sat int64) (poluvijek, udio float64, ok bool)
+var IspravakPoStanju func(k Karika, mjereno Niz, sat int64) (poluvijek, udio float64, ok bool)
 
 // upamceno pamti i neuspjeh: sat za koji ulaza nema neće ih dobiti ni kad se
 // za njim posegne drugi put, a lanac za njim poseže iz svakog nizvodnog sata.
@@ -464,13 +465,23 @@ func (r *Racunalo) ostatakZa(iz Izvor) ostatak {
 	return o
 }
 
+// inacica je inačica računa kojom se karika računa u ovom izdanju; 0 kad
+// karika nema račun.
+func (r *Racunalo) inacica(iz Izvor) int {
+	if ps := r.poVelicini[iz]; len(ps) > 0 {
+		return ps[0].Inacica
+	}
+	return 0
+}
+
 // poStanju ostatku dodaje poluvijek i udio stalnog dijela iz
 // IspravakPoStanju, kad je postavljen i za ovu kariku nešto kaže.
 func (r *Racunalo) poStanju(iz Izvor, o ostatak) ostatak {
 	if !o.ima || IspravakPoStanju == nil {
 		return o
 	}
-	if p, u, ok := IspravakPoStanju(iz, r.mjereno[iz], r.sada); ok && p > 0 {
+	k := Karika{Izvor: iz, Inacica: r.inacica(iz)}
+	if p, u, ok := IspravakPoStanju(k, r.mjereno[iz], r.sada); ok && p > 0 {
 		o.poStanju, o.poluvijek, o.udio = true, p, math.Min(math.Max(u, 0), 1)
 	}
 	return o
