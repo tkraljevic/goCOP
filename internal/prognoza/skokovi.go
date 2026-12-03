@@ -26,6 +26,11 @@ import (
 // −122) dizao je srednjak 24 sata dnevnog modela četrdesetak cm, 18 izdanja
 // zaredom.
 //
+// Isto vrijedi i za gornju granicu letve (Osvjezivac.Granica,
+// models.IznadNajvisegCm iznad najvišeg zabilježenog vodostaja): vrijednost
+// iznad nje, upisana prije te granice ili stigla razmjenom, ne ulazi u
+// prognozu, a ni skok ili stepenica pred njom (skok.ProcijeniDo).
+//
 // bezSkoka (uzvodno.go) je drugo: uzvodnom ispravku zamjenjuje lažnu
 // vrijednost satom prije, s pragom iz kojeg je ispravak naučen, i prepoznaje
 // i skok od dva sata. Ovaj filtar ide prije njega i samo izbacuje.
@@ -50,6 +55,13 @@ type IzbaceniSkok struct {
 	// Poslije i Poslije2; Prije tada ne znači ništa.
 	NakonRupe bool
 	Poslije2  float64
+	// IznadNajviseg: vrijednost je iznad gornje granice letve; Najvisi je
+	// najviši zabilježeni vodostaj letve. Ostalo tada ne znači ništa.
+	IznadNajviseg bool
+	Najvisi       float64
+	// UKvar: vrijednost je odskočila ili stigla nakon rupe, a očitanja iza
+	// nje otišla su iznad gornje granice letve.
+	UKvar bool
 }
 
 // skokoviKruga skuplja izbačene skokove jednog izdanja: ista letva čita
@@ -100,18 +112,49 @@ func skokoviIzdanja(ctx context.Context) []IzbaceniSkok {
 // ručno upisana očitanja ostaju i služe kao razina od koje se mjeri.
 // Vrijednost nakon rupe kojoj iduće ni nakon skok.NajduljeCekanje nije
 // stiglo ulazi, kao i pri preuzimanju (izvor koji javlja rijetko).
+// Izbacuje i vrijednosti iznad gornje granice letve, osim ručno upisanih.
 func (o *Osvjezivac) bezSkokova(ctx context.Context, letva string, sati map[int64]sirovoOcitanje) {
 	redom, tocke := tockeSirovih(sati, models.JeLetvaAkumulacijeHEP(letva))
-	prag := o.Pragovi.Za(letva)
+	prag, granica := o.Pragovi.Za(letva), o.granicaZa(ctx, letva)
+	odluke := skok.ProcijeniDo(tocke, prag, granica)
 	z := -1
-	for i, odl := range skok.Procijeni(tocke, prag) {
+	for i, odl := range odluke {
 		if odl == skok.Prihvaceno || (odl == skok.CekaIduca && time.Since(tocke[i].Kad) > skok.NajduljeCekanje) {
 			z = i
 			continue
 		}
 		delete(sati, redom[i])
-		zabiljeziSkok(ctx, izbaceni(letva, redom, tocke, z, i, prag))
+		s := izbaceni(letva, redom, tocke, z, i, prag)
+		switch {
+		case odl == skok.IznadGranice:
+			s = IzbaceniSkok{Letva: letva, Sat: redom[i], Cm: tocke[i].Cm, IznadNajviseg: true, Najvisi: granica - models.IznadNajvisegCm}
+		case odl == skok.Odbaceno:
+			s.UKvar = vodiIznadGranice(odluke[i+1:])
+		}
+		zabiljeziSkok(ctx, s)
 	}
+}
+
+// granicaZa je gornja granica letve u cm; skok.BezGranice kad je nema.
+func (o *Osvjezivac) granicaZa(ctx context.Context, letva string) float64 {
+	if o.Granica != nil {
+		if g, ima := o.Granica(ctx, letva); ima {
+			return g
+		}
+	}
+	return skok.BezGranice
+}
+
+// vodiIznadGranice javlja jesu li odluke iza odbačene točke došle do
+// vrijednosti iznad gornje granice letve prije prve prihvaćene: točka je
+// tada odbačena kao dio kvara, a ne zato što se niz vratio.
+func vodiIznadGranice(iza []skok.Odluka) bool {
+	for _, o := range iza {
+		if o == skok.Prihvaceno || o == skok.IznadGranice {
+			return o == skok.IznadGranice
+		}
+	}
+	return false
 }
 
 // izbaceni opisuje izbačenu točku i uz zadnju prihvaćenu z (−1 kad je nema).
@@ -178,16 +221,43 @@ func upozorenjaSkokova(skokovi []IzbaceniSkok, sada int64) []Upozorenje {
 // opisSkokova je napomena o izbačenim skokovima jedne letve, npr.
 // „prognoza ne uzima 830 cm iz 24. 10. u 21 h: odskočilo je od −123 cm, a
 // iduće očitanje vratilo se na −121 cm”.
+//
+// Vrijednosti iznad gornje granice letve stoje zajedno, jer ih mjerni uređaj
+// u kvaru daje satima: „prognoza ne uzima 14 očitanja od 2. 12. u 23 h do
+// 3. 12. u 12 h: viša su od najvišeg zabilježenog vodostaja letve (700 cm)
+// za više od 100 cm”.
 func opisSkokova(s []IzbaceniSkok) string {
-	dijelovi := make([]string, len(s))
-	for i, x := range s {
-		dijelovi[i] = opisSkoka(x)
+	var dijelovi []string
+	var iznad []IzbaceniSkok
+	for _, x := range s {
+		if x.IznadNajviseg {
+			iznad = append(iznad, x)
+			continue
+		}
+		dijelovi = append(dijelovi, opisSkoka(x))
+	}
+	if len(iznad) > 0 {
+		dijelovi = append(dijelovi, opisIznadNajviseg(iznad))
 	}
 	return "prognoza ne uzima " + strings.Join(dijelovi, "; ")
 }
 
+// opisIznadNajviseg opisuje vrijednosti iznad gornje granice letve (redom
+// vremena, barem jednu).
+func opisIznadNajviseg(s []IzbaceniSkok) string {
+	razlog := fmt.Sprintf("od najvišeg zabilježenog vodostaja letve (%s cm) za više od %d cm", cmHR(s[0].Najvisi), models.IznadNajvisegCm)
+	if len(s) == 1 {
+		return fmt.Sprintf("%s cm iz %s: više je %s", cmHR(s[0].Cm), satOpisa(s[0].Sat), razlog)
+	}
+	return fmt.Sprintf("%d %s od %s do %s: viša su %s", len(s), models.UzBrojHR(len(s), "očitanje", "očitanja", "očitanja"),
+		satOpisa(s[0].Sat), satOpisa(s[len(s)-1].Sat), razlog)
+}
+
 func opisSkoka(s IzbaceniSkok) string {
 	o := fmt.Sprintf("%s cm iz %s: ", cmHR(s.Cm), satOpisa(s.Sat))
+	if s.UKvar {
+		return o + opisPredKvarom(s)
+	}
 	switch {
 	case s.NakonRupe && s.Ceka:
 		return o + "stiglo je nakon rupe u očitanjima, a idućih očitanja još nema, pa čeka potvrdu"
@@ -197,6 +267,16 @@ func opisSkoka(s IzbaceniSkok) string {
 		return o + "odskočilo je od " + cmHR(s.Prije) + " cm, a idućeg očitanja još nema, pa čeka potvrdu"
 	}
 	return o + "odskočilo je od " + cmHR(s.Prije) + " cm, a iduće očitanje vratilo se na " + cmHR(s.Poslije) + " cm"
+}
+
+// opisPredKvarom kaže zašto je izbačena vrijednost iza koje su očitanja
+// otišla iznad gornje granice letve.
+func opisPredKvarom(s IzbaceniSkok) string {
+	const iza = ", a iduća očitanja su iznad najvišeg zabilježenog vodostaja letve"
+	if s.NakonRupe {
+		return "stiglo je nakon rupe u očitanjima" + iza
+	}
+	return "odskočilo je od " + cmHR(s.Prije) + " cm" + iza
 }
 
 // cmHR piše cijele centimetre s pravim znakom minus, kako se piše u tekstu.

@@ -31,6 +31,9 @@ type Stanica struct {
 	Stacionaza     string // npr. „rkm 1.380,30”, „rkm 1424+850”, „km 4,045”
 	KotaNM         bool   // akumulacija HEP-a: kota, ne vodostaj
 	UzObjekt       bool   // vodomjer ustave ili crpne stanice (structures.station_id)
+	// Najvisi je najviši zabilježeni vodostaj letve iz registra, u cm; nil
+	// kad nije upisan (GornjaGranica).
+	Najvisi *int
 }
 
 // VodiCovjek su letve kojima razinu vodi čovjek, a registar to ne kaže ni

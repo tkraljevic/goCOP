@@ -100,3 +100,22 @@ func TestSitoKaoLanac(t *testing.T) {
 		t.Error("zatvorena baza nije javila grešku")
 	}
 }
+
+// Sito uz gornju granicu letve (najviši zabilježeni 700 cm) izbaci sate u
+// kojima je uređaj iznad nje i bez prepoznavača kvarova, kao lanac.
+func TestSitoIzbaciIznadGraniceLetve(t *testing.T) {
+	s := donjiBrodUKvaru(t, nil).SGranicom(func(_ context.Context, letva string) (float64, bool) {
+		return 700 + models.IznadNajvisegCm, letva == "donji-brod"
+	})
+	izbaceni, err := s.Prosij(context.Background(), "donji-brod", satDB(0), satDB(23))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []int64{satOd(satDB(3))}
+	for h := 10; h <= 15; h++ {
+		want = append(want, satOd(satDB(h)))
+	}
+	if !slices.Equal(satiSita(izbaceni), want) {
+		t.Errorf("izbačeni sati %v, želim %v", satiSita(izbaceni), want)
+	}
+}

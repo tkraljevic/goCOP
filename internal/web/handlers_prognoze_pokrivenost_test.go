@@ -51,6 +51,9 @@ func (*spremisteKruga) Vodostaji(context.Context, string, time.Time, time.Time) 
 	return nil, nil
 }
 func (*spremisteKruga) Ispravi(context.Context, []models.IspravljenoOcitanje) error { return nil }
+func (*spremisteKruga) OdbaceniSati(context.Context, string, time.Time, time.Time) (map[int64]bool, error) {
+	return nil, nil
+}
 
 // primi čeka vrijednost s kanala do roka. Rok je samo ograda da test padne,
 // a ne visi, kad krug zapne; ishod o njemu ne ovisi.

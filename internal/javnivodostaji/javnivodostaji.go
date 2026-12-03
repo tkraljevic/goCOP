@@ -443,6 +443,10 @@ type Spremiste interface {
 	// Vodostaji vraća vodostaje koje letva ima u razdoblju i zadnji preuzeti
 	// prije njega: iz njih se računa ispravak po ručnom očitanju
 	Vodostaji(ctx context.Context, stationID string, od, do time.Time) ([]models.UpisanoOcitanje, error)
+	// OdbaceniSati vraća trenutke (UTC, unix) u razdoblju za koje je letvi
+	// odbačen vodostaj (izvan raspona, skok, iznad granice letve): iz takve
+	// vrijednosti uređaja ispravak po ručnom očitanju se ne izvodi
+	OdbaceniSati(ctx context.Context, stationID string, od, do time.Time) (map[int64]bool, error)
 	// Ispravi mijenja vodostaj već upisanih preuzetih očitanja kad se ispravak
 	// promijeni
 	Ispravi(ctx context.Context, ispravci []models.IspravljenoOcitanje) error
@@ -457,8 +461,9 @@ type StanjeLetve struct {
 	ZadnjeKad  time.Time // najnovije očitanje sa stranice
 	UkupnoNovo int       // od pokretanja programa
 	// Odbaceno je koliko vrijednosti zadnjeg preuzimanja nije upisano jer su
-	// izvan raspona (Odluke (8. 10. 2026.), pitanje 21). Ukupan broj po
-	// letvi putuje razmjenom i vidi se na stranici letve.
+	// izvan raspona (Odluke (8. 10. 2026.), pitanje 21) ili iznad gornje
+	// granice letve (bezSkokova). Ukupan broj po letvi putuje razmjenom i
+	// vidi se na stranici letve.
 	Odbaceno int
 	// Skokova je koliko vrijednosti zadnjeg preuzimanja nije upisano jer su
 	// lažni skok (Odluke (25. 10. 2026.), bezSkokova); broje se i na
@@ -502,6 +507,11 @@ type Uvoznik struct {
 	// Prag je prag lažnog skoka letve po šifri, u cm u satu (skok.Pragovi);
 	// nil znači skok.ZadaniPrag za svaku letvu.
 	Prag func(sifra string) float64
+
+	// Granica je gornja granica letve po šifri, u cm
+	// (plato.Procjenitelj.GornjaGranica): vrijednost s izvora iznad nje ne
+	// upisuje se. Netočno kad je letva nema; nil znači da je nema nijedna.
+	Granica func(ctx context.Context, sifra string) (float64, bool)
 
 	// Krivulje daje naše krivulje protoka letve iz arhive. Kad izvor da
 	// vodostaj bez protoka, protok se izračuna njima (protokIzKrivulje); nil
@@ -934,8 +944,9 @@ func (u *Uvoznik) Preuzmi(ctx context.Context, st *models.Station) StanjeLetve {
 }
 
 // upisiNovo upiše od redaka izvora ono što letva još nema, bez vrijednosti
-// izvan raspona (upis ih odbaci i zabilježi) i bez lažnih skokova
-// (bezSkokova), i to zapiše u stanje letve.
+// izvan raspona (upis ih odbaci i zabilježi), bez lažnih skokova i bez
+// vrijednosti iznad gornje granice letve (bezSkokova), i to zapiše u stanje
+// letve.
 func (u *Uvoznik) upisiNovo(ctx context.Context, st *models.Station, svi []izRedak, od, do time.Time, s *StanjeLetve) {
 	postojeca, err := u.Spremiste.Postojeca(ctx, st.ID.String(), od.Add(-time.Minute), do.Add(time.Minute))
 	if err != nil {

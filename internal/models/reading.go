@@ -429,6 +429,12 @@ const (
 	// VelikiIspravak je ispravak od kojeg mjerni uređaj treba ispraviti na
 	// terenu.
 	VelikiIspravak = 10
+	// NajveciIspravak je najveća razlika prema ručnom očitanju koja se još
+	// ispravlja. Uređaji odlutaju i stotinjak centimetara; veća razlika nije
+	// odstupanje nego kvar, pa se ne ispravlja (uređaj koji stoji na 1300 cm
+	// uz ručno očitanje 160 cm dao bi ravnu crtu na 160 cm, a to nije
+	// mjerenje).
+	NajveciIspravak = 150
 )
 
 // OpisIspravka kaže, uz ispravljeno očitanje, što je pokazao mjerni uređaj i
@@ -495,12 +501,24 @@ func (s StanjeIspravka) TrebaTeren() bool { return apsCm(s.PomakCm) >= VelikiIsp
 // CekaPotvrdu javlja da zadnje ručno očitanje odstupa od mjernog uređaja, a
 // ispravak ga još ne prati: čeka se sljedeće ručno očitanje.
 func (s StanjeIspravka) CekaPotvrdu() bool {
-	if !s.ImaRucno {
+	if !s.ImaRucno || s.PrevelikaRazlika() {
 		return false
 	}
 	razlika := s.RucnoCm - s.SirovoCm
 	return apsCm(razlika) > TocnostTelemetrije && (s.PomakCm == 0 || apsCm(razlika-s.PomakCm) > SlicanIspravak)
 }
+
+// PrevelikaRazlika javlja da zadnje ručno očitanje odstupa od mjernog
+// uređaja više od NajveciIspravak: to je kvar uređaja, pa se ne ispravlja i
+// ne čeka potvrdu.
+func (s StanjeIspravka) PrevelikaRazlika() bool {
+	return s.ImaRucno && apsCm(s.RucnoCm-s.SirovoCm) > NajveciIspravak
+}
+
+// PrevelikIspravak javlja da je zadnje preuzeto očitanje upisano uz ispravak
+// veći od NajveciIspravak, dok te granice još nije bilo: takav se više ne
+// primjenjuje, a očitanja upisana uz njega treba provjeriti.
+func (s StanjeIspravka) PrevelikIspravak() bool { return apsCm(s.PomakCm) > NajveciIspravak }
 
 func apsCm(v int) int {
 	if v < 0 {

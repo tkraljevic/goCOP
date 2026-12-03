@@ -89,12 +89,15 @@ func (p *provjeraRaspona) kota(ctx context.Context, stationID string) (bool, err
 //     bio skok (vrijednost odbačena nakon šest sati čekanja, a izvor ju je
 //     poslije potvrdio). Skok koji je čovjek ispravio rukom ili izvor drugom
 //     vrijednošću ostaje zapisan.
+//   - odbačenom jer je bilo iznad gornje granice letve, kad je isti izvor za
+//     isti trenutak sad dao vodostaj koji je upisan: najviši zabilježeni je
+//     u registru u međuvremenu povišen, ili je izvor vrijednost ispravio.
 func (p *provjeraRaspona) primljeno(ctx context.Context, rd *models.Reading) error {
 	if err := ukloniPreranoOdbaceno(ctx, p.tx, p.rec, rd.GaugeKey(), rd.MeasuredAt); err != nil || rd.LevelCm == nil {
 		return err
 	}
-	return ukloniOdbacene(ctx, p.tx, p.rec, `letva = ? AND kad = ? AND polje = ? AND izvor = ? AND opis = ?`,
-		rd.GaugeKey(), rd.MeasuredAt.UTC(), models.PoljeSkok, rd.Origin, models.OdbacenSkok(*rd).Opis)
+	return ukloniOdbacene(ctx, p.tx, p.rec, `letva = ? AND kad = ? AND izvor = ? AND (polje = ? OR (polje = ? AND opis = ?))`,
+		rd.GaugeKey(), rd.MeasuredAt.UTC(), rd.Origin, models.PoljeIznadNajviseg, models.PoljeSkok, models.OdbacenSkok(*rd).Opis)
 }
 
 // ukloniPreranoOdbaceno uklanja zapise o očitanju letve za dani trenutak
