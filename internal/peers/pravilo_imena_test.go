@@ -2,8 +2,8 @@ package peers
 
 // Pravilo za ime računala u zahtjevu za primanje na daljinu daje
 // aplikacija (PostaviPraviloImena). Bez pravila zahtjev ide ravno na
-// potpis; s pravilom greška pravila dolazi prije greške potpisa i glasi
-// „ime čvora u zahtjevu: …”.
+// potpis; s pravilom se ime provjerava nakon oblika, a prije potpisa i
+// koda, i greška glasi „ime čvora u zahtjevu: …”.
 
 import (
 	"encoding/json"
@@ -67,9 +67,33 @@ func TestPraviloImenaZahtjeva(t *testing.T) {
 		t.Errorf("pravilo je dobilo imena %q", dobio)
 	}
 
-	// isto pravilo vrijedi i pri primanju, prije koda
-	if _, err := p.PrimiZahtjev(ctxRub, zahtjev, kod, false); err == nil || err.Error() != ocekivano {
-		t.Errorf("primanje s pravilom: %v", err)
+	// isto pravilo vrijedi i pri primanju, i to prije koda: s krivim kodom
+	// greška je opet ona od imena
+	for _, k := range []string{kod, "krivi", "AAAA-AAAA"} {
+		if _, err := p.PrimiZahtjev(ctxRub, zahtjev, k, false); err == nil || err.Error() != ocekivano || errors.Is(err, ErrKodPrimanja) {
+			t.Errorf("primanje s pravilom, kod %q: %v", k, err)
+		}
+	}
+
+	// oblik se provjerava prije imena: pravilo koje odbija svako ime ne
+	// mijenja grešku za zahtjev koji nije dobrog oblika
+	s := rubnaMreza(t, "cop-osijek")
+	s.PostaviPraviloImena(func(string) error { return errImeTesta })
+	druga := map[string]any{}
+	for k, x := range m {
+		druga[k] = x
+	}
+	druga["v"] = "gocop-zahtjev/9"
+	drugaInacica, _ := json.Marshal(druga)
+	for ime, raw := range map[string][]byte{
+		"prevelik":      make([]byte, najveciZahtjev+1),
+		"nije JSON":     []byte("nije json"),
+		"prazno":        []byte("{}"),
+		"druga inačica": drugaInacica,
+	} {
+		if _, err := s.ProcitajZahtjev(raw); err == nil || errors.Is(err, errImeTesta) || strings.HasPrefix(err.Error(), "ime čvora") {
+			t.Errorf("oblik prije imena, %s: %v", ime, err)
+		}
 	}
 
 	// ime koje pravilo prihvaća prolazi do kraja
