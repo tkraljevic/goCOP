@@ -55,9 +55,8 @@ func TestPostojeciCvorBezKljucaNeKrece(t *testing.T) {
 	if nema.Kljuc != kljuc || nema.Baza != put {
 		t.Errorf("odbijanje: %+v", nema)
 	}
-	// namjerno promijenjeno: N05. Uputu korisniku (što učiniti, zastavica,
-	// INSTALACIJA.md) piše goCOP; cijeli tekst čuva TestUputaKljucaCijeliTekst
-	// u cmd/gocop. Ovdje ostaje kratak tekst s putovima.
+	// namjerno promijenjeno: N05. Uputu korisniku piše aplikacija iz polja
+	// greške; ovdje ostaje kratak tekst s putovima.
 	poruka := err.Error()
 	if want := "nema ključa čvora " + kljuc + ", a baza " + put + " već ima podatke"; poruka != want {
 		t.Errorf("poruka:\n%s\nočekivano:\n%s", poruka, want)
@@ -70,8 +69,7 @@ func TestPostojeciCvorBezKljucaNeKrece(t *testing.T) {
 	}
 }
 
-// Kad uz ključ nema ni postavki (kućni server, 5. 10. 2026.: mover je odnio
-// oboje), odbijanje kaže i za njih
+// Kad uz ključ nema ni postavki, odbijanje kaže i za njih
 func TestOdbijanjeKadNemaNiPostavki(t *testing.T) {
 	dir := t.TempDir()
 	e := &KljucNedostaje{
@@ -79,9 +77,8 @@ func TestOdbijanjeKadNemaNiPostavki(t *testing.T) {
 		Baza:     filepath.Join(dir, "gocop.db"),
 		Postavke: filepath.Join(dir, "gocop.toml"),
 	}
-	// namjerno promijenjeno: N05. Uputu s postavkama i zadanim imenom čvora
-	// piše goCOP (TestUputaKljucaCijeliTekst u cmd/gocop); peers u kratkom
-	// tekstu kaže samo da ni postavki nema.
+	// namjerno promijenjeno: N05. Uputu korisniku piše aplikacija iz polja
+	// greške; ovdje ostaje kratak tekst s putovima, i da ni postavki nema.
 	poruka := e.Error()
 	want := "nema ključa čvora " + e.Kljuc + ", a baza " + e.Baza + " već ima podatke; uz bazu nema ni postavki " + e.Postavke
 	if poruka != want {

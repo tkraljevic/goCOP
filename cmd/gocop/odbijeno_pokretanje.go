@@ -34,6 +34,29 @@ func provjeriPokretanje(cfg config.Config, cfgFrom string, dopustiNovi bool) err
 	return kopijaUzPokretanje(cfg.DB)
 }
 
+// porukaPokretanja daje tekst za korisnika kad provjera pokretanja ne pusti
+// čvor. peers vraća grešku s podacima i kratkim tekstom, a uputu (Exchange,
+// Docker, NAS, docs/INSTALACIJA.md, zadano ime čvora) piše goCOP, na ovom
+// jednom mjestu, za pokretanje s gocop.toml i bez njega. Prevedena greška
+// omata izvornu, pa errors.As i dalje nalazi *peers.KljucNedostaje. Ostale
+// greške prolaze kakve jesu.
+func porukaPokretanja(err error) error {
+	var nema *peers.KljucNedostaje
+	if errors.As(err, &nema) {
+		return &odbijenoPokretanje{tekst: uputaKljuca(nema), uzrok: err}
+	}
+	return err
+}
+
+// odbijenoPokretanje je greška provjere pokretanja s tekstom za korisnika
+type odbijenoPokretanje struct {
+	tekst string
+	uzrok error
+}
+
+func (e *odbijenoPokretanje) Error() string { return e.tekst }
+func (e *odbijenoPokretanje) Unwrap() error { return e.uzrok }
+
 // provjeriKljuc je provjera ključa čvora pri pokretanju
 // (peers.ProvjeriKljucCvora) uz ono što zna samo pokretanje: nedostaje li
 // uz bazu i gocop.toml, a s njim i ime čvora (kućni server, 5. 10. 2026.: mover
