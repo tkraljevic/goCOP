@@ -1,6 +1,7 @@
 package pomocnik
 
 import (
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -42,8 +43,8 @@ func TestGetIce(t *testing.T) {
 	}
 	moh, bat, ilok := out.Stations[0], out.Stations[2], out.Stations[5]
 	// zbroj: 10 dana po 4 = 40, pa 7 dana po 6 = 82 na kraju
-	if bat.Code != "batina" || !bat.HasToday || bat.Today != "2026-12-10" || bat.FDD != 40 || bat.State != led.Razredi[2].Naziv ||
-		bat.Sentence == "" || *bat.IcePct != 45 || *bat.IceCoverPct != 3 || bat.MaxFDD != 82 || bat.MaxFDDDay != "2026-12-17" ||
+	if bat.Code != "batina" || !bat.HasToday || bat.Today != "2026-12-10" || *bat.FDD != 40 || bat.State != led.Razredi[2].Naziv ||
+		bat.Sentence == "" || *bat.IcePct != 45 || *bat.IceCoverPct != 3 || *bat.MaxFDD != 82 || bat.MaxFDDDay != "2026-12-17" ||
 		bat.MaxState != led.Razredi[3].Naziv || !bat.Watch || bat.WatchFrom != "2026-12-10" || bat.Alarm || !bat.ColdAhead ||
 		!strings.Contains(bat.Observation, "ledohod") {
 		t.Errorf("Batina: %+v", bat)
@@ -57,11 +58,22 @@ func TestGetIce(t *testing.T) {
 		bat.Days[13].TempC != -6 || !bat.Days[13].Forecast {
 		t.Errorf("dani: %+v", bat.Days)
 	}
-	if !moh.Upstream || moh.IcePct != nil || moh.IceCoverPct != nil || moh.Observation != "" || moh.FDD != 40 {
+	if !moh.Upstream || moh.IcePct != nil || moh.IceCoverPct != nil || moh.Observation != "" || *moh.FDD != 40 {
 		t.Errorf("Mohács: %+v", moh)
 	}
-	if ilok.HasToday || ilok.FDD != 0 || ilok.State != "" || ilok.Days != nil || ilok.IcePct != nil {
+	if ilok.HasToday || ilok.FDD != nil || ilok.MaxFDD != nil || ilok.State != "" || ilok.Days != nil || ilok.IcePct != nil {
 		t.Errorf("Ilok bez temperatura: %+v", ilok)
+	}
+	// bez današnjih temperatura zbroja nema u JSON-u, a ne piše 0
+	b, err := json.Marshal(ilok)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(b), "fdd_today") || strings.Contains(string(b), "max_fdd_8_days") {
+		t.Errorf("Ilok u JSON-u: %s", b)
+	}
+	if b, err = json.Marshal(bat); err != nil || !strings.Contains(string(b), `"fdd_today":40`) || out.ForecastDays != 8 {
+		t.Errorf("Batina u JSON-u: %s, dana prognoze %d", b, out.ForecastDays)
 	}
 
 	// jedna postaja: šifra ili ime bez kvačica

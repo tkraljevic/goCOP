@@ -29,7 +29,9 @@ vidi na rijeci (ploveći led na četvrtini površine, ledostaj, ledeni čep).
 `message` kaže zašto: prognoza je isključena u postavkama, dan je izvan
 sezone (`season`) ili temperature još nisu stigle. Tada to reci tom
 rečenicom i ne izmišljaj brojke. Postaja s `has_temperatures_today`
-netočno nema brojki za danas.
+netočno nema brojki za danas: nema ni `fdd_today` ni `max_fdd_8_days`.
+Tada reci da zbroj hladnih dana za danas nije poznat. Ne piši 0: nula bi
+značila da hladnih dana nije bilo.
 
 ## Kako čitati brojke
 
@@ -47,7 +49,8 @@ netočno nema brojki za danas.
   otprilike svakom dvadesetom danu”, a ne „5 % rijeke”. Mohács i Baja
   (`upstream_only_fdd`) imaju samo zbroj: led odande stiže nizvodno.
 - `max_fdd_8_days` i `max_fdd_day` su najveći zbroj do kraja prognoze
-  temperature i dan kad ga doseže; `max_state` je stanje tada.
+  temperature i dan kad ga doseže; `max_state` je stanje tada. Koliko
+  dana prognoze ide u taj zbroj kaže `forecast_days`.
 - `watch` je upaljen kad je zbroj na pragu motrenja (`thresholds.watch_fdd`)
   ili ga prognoza doseže unutar `watch_announced_days_ahead` dana;
   `watch_from` je taj dan. Kad prognoza prag dostiže kasnije, motrenje

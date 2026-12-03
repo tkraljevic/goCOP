@@ -28,7 +28,9 @@ func alatGetIce(iz IzvoriPrognoze) Alat {
 		Opis: "Prognoza leda na Dunavu i Dravi kao stranica Prognoze › Led: za svaku postaju zbroj hladnih dana " +
 			"(FDD) danas i stanje leda, vjerojatnost leda i ledostaja u tom stanju (zime 1947.–1979.), najveći " +
 			"zbroj u prognozi za 8 dana i dan kad ga doseže, motrenje i uzbuna po pragovima, srednje dnevne " +
-			"temperature po danima i zadnja ledena pojava upisana uz očitanje letve. Po izboru samo jedna postaja.",
+			"temperature po danima i zadnja ledena pojava upisana uz očitanje letve. Koliko dana prognoze ide u " +
+			"najveći zbroj kaže forecast_days. Postaja bez današnjih temperatura nema fdd_today ni max_fdd_8_days: " +
+			"zbroj za danas nije poznat. Po izboru samo jedna postaja.",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
 			`"station":{"type":"string","description":"šifra ili ime postaje leda, npr. Batina; zadano sve postaje"}},` +
@@ -41,11 +43,12 @@ func alatGetIce(iz IzvoriPrognoze) Alat {
 type OdgovorLeda struct {
 	// Message kaže zašto procjene nema (isključena, izvan sezone, nema
 	// temperatura); tada postaja nema
-	Message    string         `json:"message,omitempty"`
-	Season     string         `json:"season"`
-	Thresholds PragoviLedaJa  `json:"thresholds"`
-	Stations   []PostajaLedJa `json:"stations"`
-	Explained  string         `json:"how_to_read"`
+	Message      string         `json:"message,omitempty"`
+	Season       string         `json:"season"`
+	Thresholds   PragoviLedaJa  `json:"thresholds"`
+	ForecastDays int            `json:"forecast_days"` // dana prognoze u najvećem zbroju (max_fdd_8_days)
+	Stations     []PostajaLedJa `json:"stations"`
+	Explained    string         `json:"how_to_read"`
 }
 
 // PragoviLedaJa su pragovi motrenja i uzbune
@@ -57,20 +60,20 @@ type PragoviLedaJa struct {
 
 // PostajaLedJa je postaja leda
 type PostajaLedJa struct {
-	Code     string  `json:"code"`
-	Name     string  `json:"name"`
-	River    string  `json:"river"`
-	Upstream bool    `json:"upstream_only_fdd,omitempty"`
-	HasToday bool    `json:"has_temperatures_today"`
-	Today    string  `json:"today,omitempty"`
-	FDD      float64 `json:"fdd_today"`
-	State    string  `json:"state,omitempty"`
-	Sentence string  `json:"state_sentence,omitempty"`
+	Code     string   `json:"code"`
+	Name     string   `json:"name"`
+	River    string   `json:"river"`
+	Upstream bool     `json:"upstream_only_fdd,omitempty"`
+	HasToday bool     `json:"has_temperatures_today"`
+	Today    string   `json:"today,omitempty"`
+	FDD      *float64 `json:"fdd_today,omitempty"` // bez današnjih temperatura nepoznat, ne 0 (i MaxFDD)
+	State    string   `json:"state,omitempty"`
+	Sentence string   `json:"state_sentence,omitempty"`
 	// postoci su udio dana s ledom i ledostajem u istom stanju; uzvodna
 	// postaja ih nema
 	IcePct      *int           `json:"ice_probability_pct,omitempty"`
 	IceCoverPct *int           `json:"ice_cover_probability_pct,omitempty"`
-	MaxFDD      float64        `json:"max_fdd_8_days"`
+	MaxFDD      *float64       `json:"max_fdd_8_days,omitempty"`
 	MaxFDDDay   string         `json:"max_fdd_day,omitempty"`
 	MaxState    string         `json:"max_state,omitempty"`
 	Watch       bool           `json:"watch"`
@@ -118,7 +121,7 @@ func (iz IzvoriPrognoze) getIce(ctx context.Context, _ Korisnik, ulaz json.RawMe
 		return nil, err
 	}
 	p := s.Postavke
-	out := OdgovorLeda{Message: s.Poruka, Explained: opisLeda,
+	out := OdgovorLeda{Message: s.Poruka, Explained: opisLeda, ForecastDays: led.DanaPrognoze,
 		Season:     fmt.Sprintf("%d. %d. – %d. %d.", p.SezonaOd.Dan, p.SezonaOd.Mjesec, p.SezonaDo.Dan, p.SezonaDo.Mjesec),
 		Thresholds: PragoviLedaJa{WatchFDD: p.PragMotrenja, WatchDaysLead: p.DanaMotrenja, AlarmFDD: p.PragUzbune},
 		Stations:   []PostajaLedJa{}}
@@ -160,12 +163,12 @@ func postajaLedJa(s led.Stanje, opazanje string) PostajaLedJa {
 	if !s.Ima {
 		return out
 	}
-	out.Today, out.FDD = datumLedaJa(s.Dan), desetinka(s.FDD)
+	out.Today, out.FDD = datumLedaJa(s.Dan), new(desetinka(s.FDD))
 	out.State, out.Sentence = led.Razredi[s.Razred].Naziv, po.Recenica(s.Razred)
 	if !po.Uzvodna {
 		out.IcePct, out.IceCoverPct = new(postotak(s.PLed)), new(postotak(s.PLedostaj))
 	}
-	out.MaxFDD, out.MaxFDDDay, out.MaxState = desetinka(s.Najvise), datumLedaJa(s.DanNajvise), led.Razredi[po.Razred(s.Najvise)].Naziv
+	out.MaxFDD, out.MaxFDDDay, out.MaxState = new(desetinka(s.Najvise)), datumLedaJa(s.DanNajvise), led.Razredi[po.Razred(s.Najvise)].Naziv
 	out.Watch, out.Alarm, out.ColdAhead = s.Motrenje, s.Uzbuna, s.Hladno
 	if s.Motrenje {
 		out.WatchFrom = datumLedaJa(s.DanMotrenja)
