@@ -973,6 +973,9 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	// prognoza (Odluke (25. 10. 2026.)).
 	kvarovi := kvaroviMjerila(*dbPath, arhivaPut, pragovi)
 	server.SetKvaroviMjerila(kvarovi)
+	// Vrijednost s izvora više od 100 cm iznad najvišeg zabilježenog
+	// vodostaja letve ne upisuje se; ista granica vrijedi i u prognozi.
+	javniUvoznik.Granica = kvarovi.GornjaGranica
 	go potrosnja.Radi(syncCtx, potrosnja.KvaroviMjerila, func(ctx context.Context) { pripremiKvarove(ctx, kvarovi) })
 	// procesor zadnjih 10 minuta za stranicu Potrošnja resursa
 	go potrosnja.Uzorkuj(syncCtx)
@@ -1008,7 +1011,7 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	pbRazmjena = pokreniPrognozu(ovisnostiPrognoze{
 		baza: database, knjiga: recorder, mreza: peersService, cvor: node, posluzitelj: server,
 		uvoznik: javniUvoznik, razmjenaArh: razmjenaArh, ctx: syncCtx,
-		dbPath: *dbPath, prognozePut: prognozePut, arhivaPut: arhivaPut, pragovi: pragovi, kvarovi: kvarovi,
+		dbPath: *dbPath, prognozePut: prognozePut, arhivaPut: arhivaPut, pragovi: pragovi, kvarovi: kvarovi, granica: kvarovi.GornjaGranica,
 		podaci: z.podaci, nazivCvora: nazivCvora,
 		ulogePostavljene: ulogePostavljene, ulogeErr: ulogeErr,
 		obrana: obranaUAktima(zid.ObranaTraje, aktService.StanjaSektora, aktService.Get),

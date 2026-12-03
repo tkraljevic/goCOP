@@ -38,9 +38,20 @@ func TestStanjeIspravka(t *testing.T) {
 		{"ručno odstupa, ispravka nema", StanjeIspravka{ImaRucno: true, RucnoCm: 312, SirovoCm: 355}, false, true},
 		{"ručno unutar točnosti", StanjeIspravka{ImaRucno: true, RucnoCm: 100, SirovoCm: 104}, false, false},
 		{"ručno odstupa od ispravka koji vrijedi", StanjeIspravka{PomakCm: -43, ImaRucno: true, RucnoCm: 335, SirovoCm: 355}, true, true},
+		{"razlika prevelika za ispravak", StanjeIspravka{ImaRucno: true, RucnoCm: 160, SirovoCm: 640}, false, false},
 	} {
 		if s.s.TrebaTeren() != s.teren || s.s.CekaPotvrdu() != s.ceka {
 			t.Errorf("%s: teren %v, čeka %v", s.ime, s.s.TrebaTeren(), s.s.CekaPotvrdu())
 		}
+	}
+	// razlika veća od NajveciIspravak je kvar uređaja: ne ispravlja se i ne
+	// čeka potvrdu; do te granice se još ispravlja
+	kvar := StanjeIspravka{ImaRucno: true, RucnoCm: 160, SirovoCm: 640}
+	if !kvar.PrevelikaRazlika() || kvar.PrevelikIspravak() || (StanjeIspravka{RucnoCm: 160, SirovoCm: 640}).PrevelikaRazlika() {
+		t.Errorf("prevelika razlika: %+v", kvar)
+	}
+	rub := StanjeIspravka{PomakCm: -NajveciIspravak, ImaRucno: true, RucnoCm: 100, SirovoCm: 100 + NajveciIspravak}
+	if rub.PrevelikaRazlika() || rub.PrevelikIspravak() || !(StanjeIspravka{PomakCm: NajveciIspravak + 1}).PrevelikIspravak() {
+		t.Errorf("na granici: %+v", rub)
 	}
 }

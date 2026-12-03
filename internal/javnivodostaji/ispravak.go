@@ -14,7 +14,12 @@ package javnivodostaji
 //     ne pomiče telemetriju;
 //   - ručno očitanje koje se slaže s mjernim uređajem odmah ukida ispravak;
 //   - ispravak vrijedi do sljedećeg ručnog očitanja, koliko god ga dugo nema;
-//   - uz ispravljeno očitanje ostaje vrijednost mjernog uređaja (SirovoCm).
+//   - uz ispravljeno očitanje ostaje vrijednost mjernog uređaja (SirovoCm);
+//   - razlika veća od models.NajveciIspravak nije odstupanje nego kvar uređaja,
+//     pa se ne ispravlja: jedno takvo ručno očitanje ne mijenja ništa, a kad
+//     isto kaže i prethodno, ispravak koji je vrijedio prestaje;
+//   - ispravak se ne izvodi iz vrijednosti uređaja koja je odbačena (izvan
+//     raspona, skok) ili je iznad gornje granice letve (zaIspravak).
 //
 // Ispravljaju se samo retci izvora s kojeg se letva preuzima; ono što je čovjek
 // upisao ili zalijepio ostaje kakvo jest.
@@ -75,8 +80,16 @@ func (u *Uvoznik) ispraviPoRucnom(ctx context.Context, st *models.Station, podri
 	if err != nil {
 		return err
 	}
+	odbaceni, err := u.Spremiste.OdbaceniSati(ctx, st.ID.String(), od.Add(-rasponIspravka), do.Add(time.Minute))
+	if err != nil {
+		return err
+	}
 	umjeriRetke(st, redci)
-	plan := sloziPlanIspravka(upisana, redci, podrijetlo, st.Umjeri)
+	// Plan se slaže samo iz valjanih vrijednosti uređaja, a ispravlja sve
+	// retke izvora; upisano očitanje s vrijednošću uređaja iznad granice
+	// letve ostaje kakvo jest.
+	valjani, upisana := zaIspravak(st, redci, upisana, odbaceni, u.granicaZa(ctx, st.Code))
+	plan := sloziPlanIspravka(upisana, valjani, podrijetlo, st.Umjeri)
 	for i := range redci {
 		ispraviRedak(&redci[i], plan.pomakU(redci[i].Kad))
 	}
@@ -87,6 +100,28 @@ func (u *Uvoznik) ispraviPoRucnom(ctx context.Context, st *models.Station, podri
 	u.Zapisnik("javni vodostaji: %s: ispravak po ručnom očitanju sada je %+d cm, usklađeno %d upisanih očitanja",
 		st.Name, plan[len(plan)-1].pomak, len(promjene))
 	return u.Spremiste.Ispravi(ctx, promjene)
+}
+
+// zaIspravak ostavlja od redaka izvora (već umjerenih) i upisanih očitanja
+// ona iz čije se vrijednosti uređaja smije izvoditi ispravak. Otpadaju retci
+// bez vodostaja, s vodostajem izvan raspona ili iznad gornje granice letve
+// (granica) i oni za trenutke u kojima je letvi vodostaj već odbačen
+// (odbaceni), te upisana preuzeta očitanja kojima je vrijednost uređaja iznad
+// granice. Ručna očitanja ostaju sva.
+func zaIspravak(st *models.Station, redci []Redak, upisana []models.UpisanoOcitanje, odbaceni map[int64]bool, granica float64) ([]Redak, []models.UpisanoOcitanje) {
+	valjani := make([]Redak, 0, len(redci))
+	for _, r := range redci {
+		if r.LevelCm != nil && models.VodostajURasponu(float64(*r.LevelCm), st.KotaNM) && float64(*r.LevelCm) <= granica && !odbaceni[r.Kad.Unix()] {
+			valjani = append(valjani, r)
+		}
+	}
+	valjana := make([]models.UpisanoOcitanje, 0, len(upisana))
+	for _, o := range upisana {
+		if o.Rucno || float64(st.Umjeri(o.Sirovo())) <= granica {
+			valjana = append(valjana, o)
+		}
+	}
+	return valjani, valjana
 }
 
 // rasponRedaka je vrijeme prvog i zadnjeg retka s vodostajem.
@@ -160,10 +195,18 @@ func sloziPlanIspravka(upisana []models.UpisanoOcitanje, redci []Redak, podrijet
 // noviIspravak je ispravak koji vrijedi nakon ručnog očitanja s razlikom
 // prema mjernom uređaju: nula kad se slažu, razlika kad je potvrđuje ispravak
 // koji već vrijedi ili prethodno ručno očitanje, a inače ostaje dotadašnji.
+// Razlika veća od models.NajveciIspravak je kvar uređaja i nikad ne postaje
+// ispravak: prva ne mijenja ništa (može biti i tipkarska greška), a kad je i
+// prethodna bila tolika, ispravak prestaje.
 func noviIspravak(razlika, vrijedi int, prethodna *int) int {
 	switch {
 	case aps(razlika) <= models.TocnostTelemetrije:
 		return 0
+	case aps(razlika) > models.NajveciIspravak:
+		if prethodna != nil && aps(*prethodna) > models.NajveciIspravak {
+			return 0
+		}
+		return vrijedi
 	case vrijedi != 0 && aps(razlika-vrijedi) <= models.SlicanIspravak:
 		return razlika
 	case prethodna != nil && aps(*prethodna) > models.TocnostTelemetrije && aps(razlika-*prethodna) <= models.SlicanIspravak:
@@ -199,7 +242,8 @@ func razvrstajUpisana(upisana []models.UpisanoOcitanje, podrijetlo string) (rucn
 // pocetniIspravak je ispravak zadnjeg preuzetog očitanja prije prvog ručnog u
 // rasponu; bez ručnih, zadnjeg preuzetog uopće. Tako ispravak nadživi raspon.
 // Očitanje bez vrijednosti uređaja upisano je kakvo ga je izvor dao, prije
-// umjerenja, pa ne nosi nikakav ispravak.
+// umjerenja, pa ne nosi nikakav ispravak. Ispravak veći od
+// models.NajveciIspravak (upisan prije te granice) ne prenosi se dalje.
 func pocetniIspravak(rucna, preuzeta []models.UpisanoOcitanje, umjeri func(int) int) int {
 	pomak := 0
 	for _, o := range preuzeta {
@@ -210,6 +254,9 @@ func pocetniIspravak(rucna, preuzeta []models.UpisanoOcitanje, umjeri func(int) 
 		if o.SirovoCm != nil {
 			pomak = o.Cm - umjeri(*o.SirovoCm)
 		}
+	}
+	if aps(pomak) > models.NajveciIspravak {
+		return 0
 	}
 	return pomak
 }

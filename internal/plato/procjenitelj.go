@@ -85,11 +85,12 @@ func (p *Procjenitelj) registar(ctx context.Context) ([]Stanica, error) {
 	return s, nil
 }
 
-// citajRegistar čita letve: šifru, ime, vodu, stacionažu, oznaku kote i je
-// li vodomjer uz ustavu ili crpnu stanicu.
+// citajRegistar čita letve: šifru, ime, vodu, stacionažu, oznaku kote, je
+// li vodomjer uz ustavu ili crpnu stanicu i najviši zabilježeni vodostaj.
 func citajRegistar(ctx context.Context, baza *sql.DB) ([]Stanica, error) {
 	rows, err := baza.QueryContext(ctx, `SELECT s.id, s.code, s.name, s.watercourse_code, s.stationing, s.kota_nm,
-		EXISTS(SELECT 1 FROM structures o WHERE o.station_id = s.id AND o.kind IN ('USTAVA', 'CRPNA_STANICA'))
+		EXISTS(SELECT 1 FROM structures o WHERE o.station_id = s.id AND o.kind IN ('USTAVA', 'CRPNA_STANICA')),
+		s.record_cm, s.extremes
 		FROM stations s`)
 	if err != nil {
 		return nil, fmt.Errorf("registar letvi: %w", err)
@@ -98,9 +99,12 @@ func citajRegistar(ctx context.Context, baza *sql.DB) ([]Stanica, error) {
 	out := []Stanica{}
 	for rows.Next() {
 		var s Stanica
-		if err := rows.Scan(&s.ID, &s.Sifra, &s.Ime, &s.Voda, &s.Stacionaza, &s.KotaNM, &s.UzObjekt); err != nil {
+		var rekord sql.NullInt64
+		var krajnosti sql.NullString
+		if err := rows.Scan(&s.ID, &s.Sifra, &s.Ime, &s.Voda, &s.Stacionaza, &s.KotaNM, &s.UzObjekt, &rekord, &krajnosti); err != nil {
 			return nil, fmt.Errorf("registar letvi: %w", err)
 		}
+		s.Najvisi = najvisiIzRegistra(rekord, krajnosti.String)
 		out = append(out, s)
 	}
 	return out, rows.Err()

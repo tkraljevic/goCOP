@@ -66,6 +66,67 @@ func TestStepeniceKvaraSeOdbacuju(t *testing.T) {
 	}
 }
 
+// Mjerilo raste u stepenicama do vrijednosti iznad granice letve i ondje
+// stane. Bez granice bi sve bilo prihvaćeno čim niz stane; uz granicu se
+// stepenice odbacuju čim stigne prva vrijednost iznad nje, a vrijednosti
+// iznad granice nisu razina od koje se mjeri. Kad mjerilo proradi, prva
+// prava vrijednost prolazi. Vrijednosti su izmišljene.
+func TestStepeniceDoIznadGraniceSeOdbacuju(t *testing.T) {
+	const granica = 800
+	stepenice := tockeOd(4, 60, 62, 190, 520)
+	stepenice = append(stepenice, tockeOd(9, 1210, 1340, 1338, 1339)...) // sat 8 bez vrijednosti
+	want := []Odluka{Prihvaceno, Prihvaceno, Odbaceno, Odbaceno, IznadGranice, IznadGranice, IznadGranice, IznadGranice}
+	if got := ProcijeniDo(stepenice, 50, granica); !slices.Equal(got, want) {
+		t.Errorf("odluke %v, želim %v", got, want)
+	}
+	if got := Procijeni(stepenice, 50); slices.Contains(got, Odbaceno) || slices.Contains(got, IznadGranice) {
+		t.Errorf("bez granice se ništa ne odbacuje: %v", got)
+	}
+	// odluka ne čeka da niz stane: dovoljna je prva vrijednost iznad granice
+	if got := ProcijeniDo(stepenice[:5], 50, granica); !slices.Equal(got[2:], []Odluka{Odbaceno, Odbaceno, IznadGranice}) {
+		t.Errorf("čim stigne vrijednost iznad granice: %v", got)
+	}
+	// dok je nema, stepenice čekaju kao i dosad
+	if got := ProcijeniDo(stepenice[:4], 50, granica); !slices.Equal(got[2:], []Odluka{Ceka, Ceka}) {
+		t.Errorf("prije vrijednosti iznad granice: %v", got)
+	}
+	proradilo := append(slices.Clone(stepenice), tockeOd(13, 64, 65)...)
+	if got := ProcijeniDo(proradilo, 50, granica); !slices.Equal(got[8:], []Odluka{Prihvaceno, Prihvaceno}) {
+		t.Errorf("nakon kvara: %v", got)
+	}
+}
+
+// Vrijednost iznad granice letve ništa ne potvrđuje: ni jedan skok ispod
+// granice, ni prvo očitanje nakon rupe. Stalna točka (ručno očitanje)
+// granicu ne gleda. Ispod granice pravilo radi kao i bez nje.
+func TestIznadGraniceNePotvrdjuje(t *testing.T) {
+	const granica = 800
+	rupa := func(cm ...float64) []Tocka {
+		return append([]Tocka{{Kad: sat(21).Add(-30 * time.Hour), Cm: 60}}, tockeOd(21, cm...)...)
+	}
+	rucno := tockeOd(10, 700, 860, 790)
+	rucno[1].Stalna = true
+	for _, x := range []struct {
+		ime   string
+		tocke []Tocka
+		want  []Odluka
+	}{
+		{"jedan skok pa iznad granice", tockeOd(10, 60, 61, 760, 840), []Odluka{Prihvaceno, Prihvaceno, Odbaceno, IznadGranice}},
+		{"odmah iznad granice", tockeOd(10, 60, 61, 1300, 1301, 62), []Odluka{Prihvaceno, Prihvaceno, IznadGranice, IznadGranice, Prihvaceno}},
+		{"nakon rupe pa iznad granice", rupa(500, 1300), []Odluka{Prihvaceno, Odbaceno, IznadGranice}},
+		{"prvo ikad pa iznad granice", tockeOd(10, 60, 1300, 1301), []Odluka{Prihvaceno, IznadGranice, IznadGranice}},
+		{"nakon rupe, drugo iduće iznad granice", rupa(64, 400, 1300), []Odluka{Prihvaceno, Prihvaceno, Odbaceno, IznadGranice}},
+		{"ručno iznad granice ostaje", rucno, []Odluka{Prihvaceno, Prihvaceno, Prihvaceno}},
+		{"ispuštanje elektrane", tockeOd(10, 100, 100, 300, 305), []Odluka{Prihvaceno, Prihvaceno, Prihvaceno, Prihvaceno}},
+		{"val do blizu granice", tockeOd(10, 600, 640, 700, 760, 790), []Odluka{Prihvaceno, Prihvaceno, Prihvaceno, Prihvaceno, Prihvaceno}},
+		{"lažni skok ispod granice", tockeOd(10, 60, 61, 500, 62), []Odluka{Prihvaceno, Prihvaceno, Odbaceno, Prihvaceno}},
+	} {
+		if got := ProcijeniDo(x.tocke, 90, granica); !slices.Equal(got, x.want) {
+			t.Errorf("%s: %v, želim %v", x.ime, got, x.want)
+		}
+	}
+}
+
 // Zadnja vrijednost koja odskoči čeka iduće očitanje; stalna (već
 // upisana, ručna) se nikad ne odbacuje, ali je razina od koje se mjeri.
 func TestCekanjePrvaIStalna(t *testing.T) {

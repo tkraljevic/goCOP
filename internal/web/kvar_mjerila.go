@@ -97,6 +97,16 @@ func odstupanjeUredjaja(pomak int) string {
 // ispravakLetve slaže okvir o ispravku telemetrije; nil kad se nema što reći.
 func ispravakLetve(s models.StanjeIspravka) *IspravakLetve {
 	switch {
+	case s.PrevelikaRazlika():
+		t := s.RucnoKad.In(models.Zagreb)
+		return &IspravakLetve{Teren: true, Naslov: "Ručno očitanje i mjerni uređaj jako se razlikuju.",
+			Tekst: fmt.Sprintf("Ručno očitanje od %d. %d. u %s je %d cm, a uređaj je tada pokazivao %d cm. "+
+				"Razliku veću od %d cm program ne ispravlja, jer to nije odstupanje nego kvar uređaja. Dok uređaj ne proradi, vrijedi ručno očitanje.",
+				t.Day(), int(t.Month()), t.Format("15:04"), s.RucnoCm, s.SirovoCm, models.NajveciIspravak)}
+	case s.PrevelikIspravak():
+		return &IspravakLetve{Teren: true, Naslov: "Mjerni uređaj je vjerojatno u kvaru.",
+			Tekst: fmt.Sprintf("Zadnje preuzeto očitanje upisano je uz ispravak od %+d cm. Razliku veću od %d cm program više ne ispravlja, "+
+				"jer to nije odstupanje nego kvar uređaja. Očitanja upisana uz toliki ispravak treba provjeriti.", s.PomakCm, models.NajveciIspravak)}
 	case s.TrebaTeren():
 		return &IspravakLetve{Teren: true, Naslov: "Mjerni uređaj treba ispraviti na terenu.",
 			Tekst: odstupanjeUredjaja(s.PomakCm) + fmt.Sprintf(" Dok se ne ispravi, program njegova očitanja ispravlja za %+d cm, a uz svako čuva i vrijednost uređaja. "+

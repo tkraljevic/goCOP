@@ -84,6 +84,11 @@ type Osvjezivac struct {
 	// Kvarovi prepoznaju kvar mjerila (bezZaglavljenih); nil znači da se
 	// ne provjerava.
 	Kvarovi PrepoznavacKvarova
+	// Granica je gornja granica letve u cm, ista kao pri preuzimanju
+	// (plato.Procjenitelj.GornjaGranica): automatsko očitanje iznad nje ne
+	// ulazi u prognozu (bezSkokova). Netočno kad je letva nema; nil znači da
+	// je nema nijedna.
+	Granica func(ctx context.Context, letva string) (float64, bool)
 }
 
 // Ishod je što je jedno osvježavanje dalo.
