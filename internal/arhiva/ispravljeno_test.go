@@ -62,8 +62,8 @@ func TestPrepisiRazdoblje(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if puts, _ := filepath.Glob(filepath.Join(koren, "dunav", "proba", "*.csv")); len(puts) != 0 {
-		t.Errorf("niz bez redaka ostao je u stablu: %v", puts)
+	if puts, err := filepath.Glob(filepath.Join(koren, "dunav", "proba", "*.csv")); err != nil || len(puts) != 0 {
+		t.Errorf("niz bez redaka ostao je u stablu: %v %v", puts, err)
 	}
 }
 
@@ -97,7 +97,11 @@ func TestPrepisiRazdobljeGreske(t *testing.T) {
 	if err := os.Chmod(mapa, 0o555); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = os.Chmod(mapa, 0o755) })
+	t.Cleanup(func() {
+		if err := os.Chmod(mapa, 0o755); err != nil {
+			t.Error(err)
+		}
+	})
 	if err := PrepisiRazdoblje(koren, "dunav", "proba", izvor, "vodostaj", "satni",
 		satU(11, 1), satU(12, 1), nil); err == nil {
 		t.Error("niz koji se nije dao maknuti prošao je bez greške")
@@ -188,5 +192,38 @@ func TestMakniIspravljeneBezDatotekeGreska(t *testing.T) {
 	if _, err := makniIspravljeneBezDatoteke(db, []Sirotan{{Letva: "proba", Izvor: Ispravljeni("hv-uzivo"),
 		Velicina: "vodostaj", Vrsta: "satni"}}); err == nil {
 		t.Error("brisanje bez tablica prošlo je bez greške")
+	}
+}
+
+// Greška baze pri brisanju ispravljenog niza bez datoteke prekida popis
+// sirotana; popis izvora bez tablice nizova javlja grešku.
+func TestIspravljeniGreskeGradnje(t *testing.T) {
+	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "krnja.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	for _, q := range []string{
+		`CREATE TABLE nizovi (id INTEGER PRIMARY KEY, letva TEXT, izvor TEXT, velicina TEXT, vrsta TEXT,
+			zapisa INTEGER, osvjezeno INTEGER)`,
+		`CREATE TABLE primljena_izdanja (letva TEXT, primljeno INTEGER)`,
+		`INSERT INTO nizovi VALUES (1, 'proba', 'hv-uzivo-ispravljeno', 'vodostaj', 'satni', 1, 0)`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := bezDatoteke(db, t.TempDir(), map[string]*niz{}, "proba", nil); err == nil {
+		t.Error("brisanje bez tablice očitanja prošlo je bez greške")
+	}
+	if _, err := db.Exec(`DROP TABLE nizovi`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`CREATE TABLE izvori (naziv TEXT PRIMARY KEY, tocnost REAL, red INTEGER, ukljucen INTEGER,
+		mapa TEXT, napomena TEXT)`); err != nil {
+		t.Fatal(err)
+	}
+	if err := upisiZadaneIzvore(db); err == nil {
+		t.Error("popis izvora bez tablice nizova prošao je bez greške")
 	}
 }

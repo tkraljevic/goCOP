@@ -50,18 +50,7 @@ func PrepisiRazdoblje(koren, sliv, letva, izvor, velicina, vrsta string, od, do 
 	if err != nil {
 		return fmt.Errorf("niz nije prepisan, jer se zatečeni niz u stablu ne da pročitati do kraja: %w", err)
 	}
-	po := map[int64]Redak{}
-	for _, r := range stare {
-		if r.Vrijeme.Before(od) || !r.Vrijeme.Before(do) {
-			po[r.Vrijeme.Unix()] = r
-		}
-	}
-	for _, r := range redci {
-		if !r.Vrijeme.Before(od) && r.Vrijeme.Before(do) {
-			po[r.Vrijeme.Unix()] = r
-		}
-	}
-	nove := poredaniRedci(po)
+	nove := prepisani(stare, redci, od, do)
 	switch {
 	case istiRedci(stare, nove):
 		return nil
@@ -72,8 +61,20 @@ func PrepisiRazdoblje(koren, sliv, letva, izvor, velicina, vrsta string, od, do 
 	return err
 }
 
-// poredaniRedci su retci po vremenu.
-func poredaniRedci(po map[int64]Redak) []Redak {
+// prepisani su retci niza nakon prepisa, po vremenu: zatečeni izvan
+// razdoblja [od, do) i novi unutar njega.
+func prepisani(stare, redci []Redak, od, do time.Time) []Redak {
+	po := map[int64]Redak{}
+	for _, r := range stare {
+		if !uRazdoblju(r, od, do) {
+			po[r.Vrijeme.Unix()] = r
+		}
+	}
+	for _, r := range redci {
+		if uRazdoblju(r, od, do) {
+			po[r.Vrijeme.Unix()] = r
+		}
+	}
 	out := make([]Redak, 0, len(po))
 	for _, r := range po {
 		out = append(out, r)
@@ -81,6 +82,8 @@ func poredaniRedci(po map[int64]Redak) []Redak {
 	sort.Slice(out, func(i, j int) bool { return out[i].Vrijeme.Before(out[j].Vrijeme) })
 	return out
 }
+
+func uRazdoblju(r Redak, od, do time.Time) bool { return !r.Vrijeme.Before(od) && r.Vrijeme.Before(do) }
 
 // istiRedci javlja nosi li niz u stablu točno nove retke, istim redom.
 func istiRedci(stare, nove []Redak) bool {
@@ -98,8 +101,8 @@ func istiRedci(stare, nove []Redak) bool {
 // makniDatotekeNiza miče sve datoteke niza iz mape letve. Datoteka koja je
 // već nestala nije greška.
 func makniDatotekeNiza(mapa, letva, izvor, velicina, vrsta string) error {
-	puts, _ := filepath.Glob(filepath.Join(mapa,
-		strings.Join([]string{letva, izvor, velicina, vrsta}, "_")+"_*.csv"))
+	uzorak := filepath.Join(mapa, strings.Join([]string{letva, izvor, velicina, vrsta}, "_")+"_*.csv")
+	puts, _ := filepath.Glob(uzorak) // dijelovi naziva su provjereni, pa uzorak nije kriv i Glob ne vraća grešku
 	var greske error
 	for _, p := range puts {
 		if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {

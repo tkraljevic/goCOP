@@ -252,4 +252,7 @@ func TestJavnaIzArhiveIspravljeno(t *testing.T) {
 	if sva[2].SirovoCm != nil {
 		t.Errorf("sat bez ispravka nosi vrijednost izvora %d", *sva[2].SirovoCm)
 	}
+	if cmIz(nil) != nil {
+		t.Error("vodostaj kojeg nema dobio je vrijednost")
+	}
 }
