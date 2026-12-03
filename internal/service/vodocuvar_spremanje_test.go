@@ -803,6 +803,44 @@ func TestOcitanjaNaListuPriPredaji(t *testing.T) {
 	}
 }
 
+// Kad se očitanja ne mogu pročitati, list se i dalje otvara i predaje.
+// Nacrt i predan list zadrže popis koji je nacrt imao, a nov list ostane
+// bez popisa.
+func TestOcitanjaKadSeNeMoguProcitati(t *testing.T) {
+	o := novaOkolinaVodocuvara(t)
+	ctx := context.Background()
+	u := vdVodocuvar()
+	dan := vdDan(time.March, 10)
+	o.naDan(dan)
+	cm := 250
+	if err := o.readings.Create(ctx, &models.Reading{ID: uuid.New(), StationID: o.letva.ID.String(), MeasuredAt: dan.Add(8 * time.Hour).UTC(),
+		LevelCm: &cm, UserID: u.ID.String(), Source: models.ReadingSourceManual}); err != nil {
+		t.Fatal(err)
+	}
+	const want = "Primjerovo: +250 cm (08:00)"
+	l, err := o.vs.Spremi(ctx, u, dan, vdUnos(""), false)
+	if err != nil || l.Ocitanja != want {
+		t.Fatalf("nacrt prije kvara: %q %v", l.Ocitanja, err)
+	}
+
+	// tablica očitanja više se ne može čitati
+	if _, err := o.baza.Exec(`ALTER TABLE readings RENAME TO readings_nedostupna`); err != nil {
+		t.Fatal(err)
+	}
+	if l, err = o.vs.Pripremi(ctx, u, dan); err != nil || l.Ocitanja != want {
+		t.Errorf("nacrt je izgubio zatečeni popis: %q %v", l.Ocitanja, err)
+	}
+	if l, err = o.vs.Spremi(ctx, u, dan, vdUnos("obilazak"), true); err != nil || l.Ocitanja != want {
+		t.Errorf("predaja je izgubila zatečeni popis: %q %v", l.Ocitanja, err)
+	}
+
+	sutra := vdDan(time.March, 11)
+	o.naDan(sutra)
+	if l, err = o.vs.Pripremi(ctx, u, sutra); err != nil || l.Ocitanja != "" {
+		t.Errorf("nov list bez očitanja: %q %v", l.Ocitanja, err)
+	}
+}
+
 // Kad upis lista u bazu ne uspije, Spremi vraća grešku i list ne postoji.
 func TestNeuspjeliUpisLista(t *testing.T) {
 	o := novaOkolinaVodocuvara(t)

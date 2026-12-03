@@ -642,7 +642,10 @@ func (s *VodocuvarService) predaj(ctx context.Context, l *models.VodocuvarskiLis
 		}
 		return nil, "", fmt.Errorf("%w; upisano je spremljeno kao nacrt", err)
 	}
-	l.Ocitanja = s.ocitanja(ctx, l.UserID, dan)
+	// kad se očitanja ne mogu pročitati, na listu ostaje zatečeni popis
+	if o, err := s.ocitanjaDana(ctx, l.UserID, dan); err == nil {
+		l.Ocitanja = o
+	}
 	kad := time.Now()
 	l.PredanoAt = &kad
 	// Zadatak koji drugi list zaključi između čitanja evidencije i upisa
