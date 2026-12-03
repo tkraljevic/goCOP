@@ -403,6 +403,20 @@ func (p *Procjenitelj) Stanje(ctx context.Context, sifra string) (*Kvar, error) 
 	return k, nil
 }
 
+// BezCekanja prepoznaje kvarove kao Procjenitelj, ali ne čeka učenje iz
+// arhive, za stranice: dok svojstva letve nisu naučena, kvarova nema, a
+// učenje ide u pozadini (kao Stanje).
+type BezCekanja struct{ P *Procjenitelj }
+
+// Kvarovi su Procjenitelj.Kvarovi letve čija su svojstva već naučena.
+func (b BezCekanja) Kvarovi(ctx context.Context, sifra string, tocke []Tocka) ([]Kvar, error) {
+	if _, ima := b.P.zapamcena(b.P.svojstva, sifra); !ima {
+		b.P.uciUPozadini(sifra)
+		return nil, nil
+	}
+	return b.P.Kvarovi(ctx, sifra, tocke)
+}
+
 // uciUPozadini uči svojstva letve u pozadini, jednom u isto vrijeme.
 func (p *Procjenitelj) uciUPozadini(sifra string) {
 	p.mu.Lock()

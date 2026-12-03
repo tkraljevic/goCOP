@@ -84,6 +84,15 @@ func kvaroviMjerila(dbPath, arhivaPut string, pragovi *skok.Pragovi) *plato.Proc
 	return plato.Novi(ocitanja, arhiva, pragovi, prognoza.SusjediKvara())
 }
 
+// sitoPrognoze daje stranici Prognoze ista pravila kojima lanac izbacuje
+// očitanja, kroz vlastitu vezu samo za čitanje. Stranica ne čeka učenje iz
+// arhive (plato.BezCekanja): dok svojstva letve nisu naučena, izbacuje samo
+// lažne skokove.
+func sitoPrognoze(dbPath string, pragovi *skok.Pragovi, kvarovi *plato.Procjenitelj) *prognoza.Sito {
+	ocitanja, _ := sql.Open("sqlite", db.SamoZaCitanje(dbPath)) // upravljač postoji, pa ne pada
+	return prognoza.NovoSito(ocitanja, pragovi, plato.BezCekanja{P: kvarovi}).SGranicom(kvarovi.GornjaGranica)
+}
+
 // pripremiKvarove uči svojstva letvi za kvar mjerila unaprijed, u
 // pozadini; greška se samo zabilježi (stranica i prognoza ih tada uče kad
 // zatrebaju).

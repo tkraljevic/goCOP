@@ -963,9 +963,28 @@ type sirovoOcitanje struct {
 // (bezSkokova) i bez sati kvara mjerila koji potvrđuje susjed
 // (bezZaglavljenih).
 func (o *Osvjezivac) ucitajSirovo(ctx context.Context, letva string, od time.Time) (map[int64]sirovoOcitanje, error) {
-	r, err := o.Ocitanja.QueryContext(ctx, `SELECT o.measured_at, o.level_cm, o.flow_m3s, o.source = ?
+	sati, err := o.citajSate(ctx, letva, od, time.Time{})
+	if sati == nil {
+		return nil, err
+	}
+	o.bezSkokova(ctx, letva, sati)
+	o.bezZaglavljenih(ctx, letva, sati)
+	return sati, err
+}
+
+// citajSate čita očitanja letve od od po satima, kako su u evidenciji; kad
+// je do zadan, samo do njega. Kad čitanje stane na pola, vraća pročitano uz
+// grešku, a kad ne krene, nil.
+func (o *Osvjezivac) citajSate(ctx context.Context, letva string, od, do time.Time) (map[int64]sirovoOcitanje, error) {
+	upit := `SELECT o.measured_at, o.level_cm, o.flow_m3s, o.source = ?
 		FROM readings o JOIN stations s ON s.id = o.station_id
-		WHERE s.code = ? AND o.measured_at >= ?`, models.ReadingSourceManual, letva, od)
+		WHERE s.code = ? AND o.measured_at >= ?`
+	args := []any{models.ReadingSourceManual, letva, od}
+	if !do.IsZero() {
+		upit += ` AND o.measured_at <= ?`
+		args = append(args, do)
+	}
+	r, err := o.Ocitanja.QueryContext(ctx, upit, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -986,8 +1005,6 @@ func (o *Osvjezivac) ucitajSirovo(ctx context.Context, letva string, od time.Tim
 		// Na pune sate isto kao namještanje iz arhive (poSatu).
 		sati.dodaj(t.Unix(), s)
 	}
-	o.bezSkokova(ctx, letva, sati.vrijednosti)
-	o.bezZaglavljenih(ctx, letva, sati.vrijednosti)
 	return sati.vrijednosti, r.Err()
 }
 

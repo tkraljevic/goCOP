@@ -976,6 +976,10 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	// Vrijednost s izvora više od 100 cm iznad najvišeg zabilježenog
 	// vodostaja letve ne upisuje se; ista granica vrijedi i u prognozi.
 	javniUvoznik.Granica = kvarovi.GornjaGranica
+	// Što prognoza ne uzima kao mjerenje (lažni skok, vrijednost iznad
+	// granice letve, kvar koji potvrđuje susjedna letva), ne uzima ni
+	// stranica Prognoze kad sama čita očitanja.
+	server.SetSitoPrognoze(sitoPrognoze(*dbPath, pragovi, kvarovi))
 	go potrosnja.Radi(syncCtx, potrosnja.KvaroviMjerila, func(ctx context.Context) { pripremiKvarove(ctx, kvarovi) })
 	// procesor zadnjih 10 minuta za stranicu Potrošnja resursa
 	go potrosnja.Uzorkuj(syncCtx)

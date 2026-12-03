@@ -1627,6 +1627,8 @@
     {{template "pomocSlika" (list "ocitanja-kvar" "Okvir na vrhu stranice letve: mjerenje stoji na istoj vrijednosti od jučer, a u nju se skočilo; ispod je zadnje očitanje s pragovima." "728")}}
     <p>Očitanja se zbog toga ne brišu. Kad kvar potvrđuje susjedna letva, prognoza ta očitanja ne
       uzima i računa kao da mjerenja nema. Inače ih uzima, a uz izdanje stoji napomena.</p>
+    <p>Očitanja koja prognoza ne uzima ne ulaze ni u dane prema susjedima (oznaka <em>p</em>) ni u
+      jutarnju crtu uzdužnog profila.</p>
     <p><strong>Voda ispod dosega uređaja.</strong> Niska vrijednost koja stoji dok se susjedne letve
       samo spuštaju vjerojatno nije kvar: voda je pala ispod dosega mjernog uređaja. Tada okvir kaže
       <em>Voda je vjerojatno ispod dosega mjernog uređaja</em>. Prognoza ta očitanja uzima, jer prava
@@ -2169,6 +2171,9 @@
       tablicu, grafove i izvoz u Excel.</p>
     <p>Tu bira i hoće li letve bez dnevnog modela dobiti dane prema susjedima (oznaka <em>p</em>) ili
       samo satni lanac dokle seže. Ostali vide izbor, ali ga ne mogu promijeniti.</p>
+    <p>Dani prema susjedima polaze od srednjaka mjerenja letve u zadnja 24 sata. Letva koja u ta
+      24 sata nema barem 18 sati mjerenja, npr. zbog kvara mjernog uređaja, ostaje na satnom
+      lancu.</p>
     <p>Graf pokazuje isto što i tablica: u 7 h svakog dana crta prolazi kroz broj iz tablice. Kad
       jedan dan daje satni lanac, a idući dnevni model, crta kroz taj dan postupno prelazi s jednoga
       na drugi. Tako je na uzdužnom profilu, na grafu letve i na grafovima u Excelu.</p>
@@ -2290,6 +2295,9 @@
       očitanja nema, crta stoji na najnovijem očitanju od 4 sata. Iza ponoći ostaje jučerašnje jutro
       dok današnje ne stigne s barem pola letvi. Točka letve obojena je bojom faze obrane prema
       zadnjem mjerenju.</p>
+    <p>Kad je letva oko 7 sati očitana i ručno, jutro je ručno očitanje. Očitanje koje prognoza ne
+      uzima zbog kvara mjernog uređaja nije jutro. Takva letva čeka ručno očitanje ili popravak
+      uređaja, a dotad je na profilu nema.</p>
 
     <h4 id="prognoze-profil-termini">Termini, crte i razmak letvi na profilu</h4>
     <p>Na uzdužnom profilu čipovi iznad crteža biraju termin. „Sada” je zadnje mjerenje, a tu su još

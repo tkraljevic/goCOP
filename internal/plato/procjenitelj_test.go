@@ -414,3 +414,33 @@ func TestUcenjeJednom(t *testing.T) {
 		t.Error("bez povratka")
 	}
 }
+
+// Stranica ne čeka učenje iz arhive: dok svojstva letve nisu naučena, kvarova
+// nema, a učenje krene u pozadini. Kad su naučena, kvarovi su isti kao iz
+// procjenitelja: Donji Brod se osam sati držao na 1400 cm umjesto 100, a
+// Gornji Brod je mirovao.
+func TestBezCekanja(t *testing.T) {
+	ctx := context.Background()
+	baza := probnaBaza(t)
+	upisi(t, baza, "d", models.ReadingSourceImport, 0, spoji(isto(100, 14), isto(1400, 8), isto(100, 4))...)
+	upisi(t, baza, "g", models.ReadingSourceImport, 0, isto(60, 26)...)
+	p := Novi(baza, nil, nil, nil)
+	tocke, err := p.Ocitanja(ctx, "donji-brod", sat(0), sat(40))
+	if err != nil || len(tocke) != 26 {
+		t.Fatalf("očitanja %d %v", len(tocke), err)
+	}
+	b := BezCekanja{P: p}
+	if k, err := b.Kvarovi(ctx, "donji-brod", tocke); err != nil || k != nil {
+		t.Errorf("prije učenja %+v %v", k, err)
+	}
+	for rok := time.Now().Add(5 * time.Second); ; {
+		if _, ima := p.zapamcena(p.svojstva, "donji-brod"); ima || time.Now().After(rok) {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	k, err := b.Kvarovi(ctx, "donji-brod", tocke)
+	if err != nil || len(k) != 1 || !k[0].BezPrognoze() || !k[0].Od.Equal(sat(14)) || !k[0].Do.Equal(sat(21)) {
+		t.Errorf("nakon učenja %+v %v", k, err)
+	}
+}
