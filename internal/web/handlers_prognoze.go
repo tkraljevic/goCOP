@@ -86,6 +86,8 @@ type PrognozeHandler struct {
 	tmplPosao    *template.Template
 	// tjedna je stanje tjedne pripreme lanca; nil dok ga program ne postavi
 	tjedna func() *StanjeTjedne
+	// cuvaniDani su dani označeni rukom (Ranija prognoza); nil bez glavne baze
+	cuvaniDani *repository.CuvaniDaniRepository
 }
 
 // SetUsers daje izvozu sektore i osobe za zaglavlje i potpise.
@@ -422,7 +424,8 @@ type PrognozePageData struct {
 	NapomenaPodataka string
 	Nedostaju        []RedakNedostaju
 
-	Ranije RanijiIzvoz // izvoz ranijeg izdanja: odjeljak postavki i napomena izvoza
+	Ranije  RanijiIzvoz // izvoz ranijeg izdanja: odjeljak postavki i napomena izvoza
+	Cuvanje CuvanjeDana // redak dana uz ranije izdanje i dani označeni rukom
 
 	// Za izvoz: satni nizovi izdanja i registar letvi, iz kojih se crtaju
 	// grafovi. Stranica ih ne prikazuje.
@@ -474,6 +477,7 @@ func (h *PrognozeHandler) ShowPostavke(w http.ResponseWriter, r *http.Request) {
 	}
 	data := h.zaglavlje(r)
 	data.Ranije = h.ranijiIzvoz(r)
+	data.Cuvanje = h.cuvanjeDana(r, data.Ranije, data.Permissions)
 	data.SmijeNapomenu = h.napomena != nil && data.Permissions != nil && data.Permissions.IsGlobalAdmin
 	if !data.MozeGenerirati && !data.MozePripremiti && data.Ranije.Od == "" && !data.SmijeNapomenu {
 		http.Redirect(w, r, "/prognoze", http.StatusSeeOther)

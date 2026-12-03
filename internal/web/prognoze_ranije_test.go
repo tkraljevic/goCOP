@@ -271,7 +271,7 @@ func TestPostavkeRanijaPrognoza(t *testing.T) {
 	if kod != http.StatusOK {
 		t.Fatalf("postavke bez kruga preuzimanja: %d — izvoz ranije prognoze mora biti dostupan", kod)
 	}
-	for _, want := range []string{`id="ranije"`, "najstarije je od 5.10.2026. u 10:00", `min="2026-10-05"`, `name="sat"`, "23:00"} {
+	for _, want := range []string{`id="ranije"`, "Najstarije izdanje u bazi je od 5.10.2026. u 10:00", `min="2026-10-05"`, `name="sat"`, "23:00"} {
 		if !strings.Contains(html, want) {
 			t.Errorf("odjeljak nema %q", want)
 		}
@@ -479,7 +479,7 @@ func TestIzvozRanijegBezZapisa(t *testing.T) {
 		return w.Body.String()
 	}
 	html := stranica("")
-	for _, want := range []string{"najstarije je od 3.10.2026. u 10:00",
+	for _, want := range []string{"Najstarije izdanje u bazi je od 3.10.2026. u 10:00",
 		"Uz starija izdanja nije zapisano sve: dnevna prognoza od 5.10.2026. u 10:00; kiša po međuslivovima i tuđe " +
 			"prognoze koje je izdavač imao od 5.10.2026. u 10:00; upozorenja od 5.10.2026. u 10:00."} {
 		if !strings.Contains(html, want) {

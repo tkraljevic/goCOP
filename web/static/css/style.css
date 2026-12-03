@@ -5563,6 +5563,24 @@ details.letva-ploca.prog-sklop { padding-left: 20px; }
   padding: 8px 8px 8px 16px; border-radius: 8px; font-size: 0.875rem; background: var(--md-sys-color-surface, var(--surface)); }
 .prog-ranije-ishod p { margin: 0; }
 .prog-ranije-ishod > p:last-child:not(:first-child) { flex: 1 0 100%; }
+/* Redak dana uz ranije izdanje i dani označeni rukom (crtež 13a, čuvanje dana) */
+.prog-dan-cuvanje { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px;
+  margin-top: 8px; padding: 8px 8px 8px 16px; border-radius: 8px; background: var(--md-sys-color-surface, var(--surface)); }
+.prog-dan-tekst { flex: 1 1 320px; min-width: 0; }
+.prog-dan-naslov { margin: 0; font-size: 0.875rem; color: var(--md-sys-color-on-surface, var(--text)); }
+.prog-dan-opis { margin: 2px 0 0; font-size: 0.75rem; color: var(--md-sys-color-on-surface-variant, var(--text-secondary)); }
+.prog-dan-cip { display: inline-block; margin-left: 4px; padding: 0 8px; border-radius: 4px; font-size: 0.75rem; line-height: 20px;
+  color: var(--md-sys-color-on-primary-container, var(--primary)); background: var(--md-sys-color-primary-container, var(--surface)); }
+.prog-dan-razlog { display: flex; flex: 1 0 100%; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.prog-dan-razlog-polje { flex: 1 1 320px; }
+.prog-dan-razlog .btn { min-height: 40px; }
+.prog-dan-cuvanje > a.btn, .prog-dan-cuvanje > form .btn { min-height: 40px; }
+.prog-oznaceni-dani { margin-top: 8px; }
+.prog-oznaceni-popis { margin: 0; padding: 0; list-style: none; }
+.prog-oznaceni-popis li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px;
+  padding: 8px 0; border-top: 1px solid var(--md-sys-color-outline-variant, var(--border)); }
+.prog-oznaceni-popis li > div { flex: 1 1 320px; min-width: 0; }
+.prog-oznaceni-popis .prog-dan-opis { display: inline; }
 @media (max-width: 599px) {
   .prog-str-glava { flex-direction: column; align-items: stretch; }
   .prog-str-glava > div:first-child { flex: 0 0 auto; }
@@ -5572,6 +5590,9 @@ details.letva-ploca.prog-sklop { padding-left: 20px; }
   .prog-segment-gumbi span { padding: 0 10px; }
   .prog-ranije-obrazac { flex-direction: column; align-items: stretch; }
   .prog-ranije-dan, .prog-ranije-sat { width: auto; }
+  .prog-dan-cuvanje { flex-direction: column; align-items: stretch; }
+  .prog-dan-cuvanje .btn, .prog-oznaceni-popis .btn { min-height: 48px; }
+  .prog-dan-razlog { flex-direction: column; align-items: stretch; }
   .prog-generiraj-red { flex-direction: column; align-items: stretch; }
   .prog-postavke-gumbi { flex-direction: column; align-items: stretch; }
 }

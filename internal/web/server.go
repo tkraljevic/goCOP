@@ -1058,6 +1058,7 @@ func (s *Server) setupRoutes() {
 	})
 	prognozeH.SetNapomena(s.napomenaPodataka, s.spremiNapomenuPodataka)
 	prognozeH.SetSezonaLeda(s.sezonaLeda, s.spremiSezonuLeda)
+	prognozeH.SetCuvaniDani(s.cuvaniDani())
 	prognozeH.SetReadings(s.readingService)
 	prognozeH.kisa = func() KisaSlivovaFunc { return s.kisaSlivova }
 	prognozeH.SetWatercourses(s.watercourseService)
@@ -1102,6 +1103,10 @@ func (s *Server) setupRoutes() {
 	// krug traje i po nekoliko minuta i pita sve izvore, pa ga rukom
 	// pokreću samo dežurni i administrator (Odluke (30. 10. 2026.), 7)
 	s.mux.Handle("POST /prognoze/generiraj", s.authMiddleware(trebaDezurnog(http.HandlerFunc(prognozeH.Generiraj))))
+	// dan da izdanja ostanu sva i nakon 90 dana označavaju isti koji rukom
+	// pokreću prognozu (Odluke (2. 12. 2026.))
+	s.mux.Handle("POST /prognoze/postavke/cuvaj-dan", s.authMiddleware(trebaDezurnog(http.HandlerFunc(prognozeH.CuvajDan))))
+	s.mux.Handle("POST /prognoze/postavke/makni-oznaku", s.authMiddleware(trebaDezurnog(http.HandlerFunc(prognozeH.MakniOznakuDana))))
 	// Priprema modela mijenja brojke svih prognoza, pa je samo za globalnog
 	// administratora. Posao se traži pri pozivu jer ga main postavlja poslije ruta.
 	prognozeH.SetPripremaModela(func(ctx context.Context, p *poslovi.Posao) error {
