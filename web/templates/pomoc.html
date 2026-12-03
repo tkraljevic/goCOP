@@ -103,7 +103,7 @@
     <h3>Registri i arhiva</h3>
     <a class="pomoc-tema" href="#registers">{{icon "layers"}}<span>Registri</span>{{icon "chevron-right"}}</a>
     <a class="pomoc-tema" href="#sections">{{icon "file-text"}}<span>Dionice</span><small>5 podnaslova</small>{{icon "chevron-right"}}</a>
-    <a class="pomoc-tema" href="#stations">{{icon "gauge"}}<span>Letve</span><small>9 podnaslova</small>{{icon "chevron-right"}}</a>
+    <a class="pomoc-tema" href="#stations">{{icon "gauge"}}<span>Letve</span><small>10 podnaslova</small>{{icon "chevron-right"}}</a>
     <a class="pomoc-tema" href="#arhiva">{{icon "history"}}<span>Arhiva vodostaja</span><small>7 podnaslova</small>{{icon "chevron-right"}}</a>
     <a class="pomoc-tema" href="#slivovi">{{icon "cloud-rain"}}<span>Slivovi i kišomjeri</span><small>1 podnaslov</small>{{icon "chevron-right"}}</a>
   </div>
@@ -792,122 +792,197 @@
   </details>
   <div class="reg-card pomoc-tekst">
     <p>Branjena dionica je dio vodotoka koji se brani kao cjelina. Nosi šifru oblika
-      <em>sektor.područje.broj</em> — B.34.1 je prva dionica područja 34 u sektoru B — i sve
-      ostalo visi na njoj: obuhvat, nasipi, objekti, ugrožena naselja, mjerodavne letve i ljudi
-      koji su za nju zaduženi.</p>
+      <em>sektor.područje.broj</em>: B.34.1 je prva dionica područja 34 u sektoru B.</p>
+    <p>Sve ostalo visi na dionici: obuhvat, nasipi, objekti, ugrožena naselja, mjerodavne letve
+      i ljudi koji su za nju zaduženi.</p>
 
     <h3 id="dionica-poddionice">Poddionice</h3>
     <p>Dionica se sastoji od <strong>poddionica</strong>. Jedna poddionica je jedna voda s jednim
-      obuhvatom: rijeka Dunav, desna obala, rkm 1421+770 – 1433+060. Dionica na jednoj vodi ima
-      jednu poddionicu; ona koja hvata i rijeku i kanal ima dvije.</p>
-    <p>Ista voda s lijevim i desnim nasipom <strong>nije</strong> dvije poddionice nego jedna s
-      dva nasipa. Podjela ide po vodi i obuhvatu, ne po nasipu.</p>
-    <p>Svaka poddionica nosi: obuhvat i obalu, stacionažu (rkm za rijeke, pkm, bkm ili kkm za
-      ostalo), ugrožena naselja s pripadnošću županiji i općini, nasipe i brane, objekte
-      (crpne stanice, ustave, sifoni, mostovi, propusti) i mjerodavne vodomjere.</p>
-    <p>Objekt se upisuje nazivom iz plana, a u stupcu <em>Veza s registrom</em> redak se veže na
-      objekt ili vodu iz registra, i na objekt drugog područja. Program predloži zapis po nazivu;
-      kad ga u registru nema, bira se novi zapis koji nastaje pri spremanju dionice. Naziv iz
-      plana ostaje kakav je.</p>
-    <p>Opis dionice program slaže sam iz poddionica. Kad ga netko prepiše rukom, ostaje njegov i
-      program ga više ne dira.</p>
+      obuhvatom, na primjer: rijeka Dunav, desna obala, rkm 1421+770 – 1433+060.</p>
+    <p>Dionica na jednoj vodi s jednim obuhvatom ima jednu poddionicu. Dionica koja hvata i rijeku
+      i kanal ima dvije.</p>
+    <p>Svaka poddionica nosi:</p>
+    <ul>
+      <li>obuhvat i obalu;</li>
+      <li>stacionažu: rkm za rijeku, pkm za potok, bkm za bujicu, kkm za kanal ili nkm po kruni
+        nasipa;</li>
+      <li>ugrožena naselja s pripadnošću županiji i općini;</li>
+      <li>nasipe i brane;</li>
+      <li>objekte (crpne stanice, ustave, sifoni, mostovi, propusti);</li>
+      <li>mjerodavne vodomjere.</li>
+    </ul>
+    <p>Vrsta stacionaže bira se u obrascu poddionice, u polju <em>Stacionaža po</em>.</p>
+    <p>Objekt se upisuje nazivom iz plana. U stupcu <em>Veza s registrom</em> redak se veže na
+      objekt ili vodu iz registra, pa i na objekt drugog područja.</p>
+    <p>Program predloži zapis po nazivu. Kad ga u registru nema, bira se novi zapis koji nastaje
+      pri spremanju dionice. Naziv iz plana ostaje kakav je.</p>
+    <p>Opis dionice program slaže sam iz poddionica.</p>
+    <p><strong>Ista voda, dva nasipa.</strong> Ista voda s lijevim i desnim nasipom
+      <strong>nije</strong> dvije poddionice nego jedna s dva nasipa. Podjela ide po vodi i
+      obuhvatu, ne po nasipu.</p>
+    <p><strong>Ista voda, više obuhvata.</strong> Kad plan istu vodu dijeli na više obuhvata, svaki
+      obuhvat je zasebna poddionica. Na primjer, B.34.12 ima Dravu na rkm 0+000 – 15+000 i na
+      rkm 15+000 – 29+300. Isto vrijedi za potok i akumulaciju na njemu.</p>
+    <p><strong>Opis prepisan rukom.</strong> Kad netko opis dionice prepiše rukom, opis ostaje
+      njegov i program ga više ne dira.</p>
 
     <h3 id="dionica-nasipi">Nasipi, objekti i ugroženo područje</h3>
     <p>Na kartici dionice poddionica s nasipima ima po jedan redak za svaki nasip ili branu. Uz
-      nasip stoje objekti na njemu i naselja koja taj nasip brani (ugroženo područje). Zadnji redak,
-      <strong>Bez nasipa</strong>, skuplja objekte koji ne stoje ni uz jedan nasip i naselja koja
-      nisu upisana uz nasip. Isto se slaže i u izvozu dionice u Excel.</p>
-    <p><strong>Više nasipa, isto ugroženo područje.</strong> Kad više nasipa jedne poddionice
-      brani ista naselja, ne upisujte ih uz svaki nasip posebno. Upišite ih jednom, pod <em>Ugroženo područje</em> s izborom <em>Uz nasip: cijela poddionica</em>, a uz
-      nasipe koji ih brane uključite kvačicu <em>Vrijedi i ugroženo područje cijele
-      poddionice</em>. Nasip s kvačicom na kartici pokazuje svoja naselja i naselja cijele
-      poddionice, a nasip bez kvačice samo svoja. Redak <em>Bez nasipa</em> tada ostaje samo
-      kad poddionica ima objekte izvan nasipa, ili naselje čiji je nasip u međuvremenu preimenovan
-      ili uklonjen.</p>
-    <p>Kvačice uključujte tek kad sva računala u mreži imaju 0.0.46 ili novije izdanje. Kad
-      dionicu spremi računalo sa starijim izdanjem, kvačice se izgube i treba ih ponovno
-      uključiti. Naselja se pritom ne gube.</p>
-    <p><strong>Objekt bez upisanog nasipa.</strong> Objekt kojem je u stupcu <em>Na nasipu</em>
-      upisan nasip stoji uz taj nasip. Objekt s izborom <em>na vodotoku</em> program sam stavi uz
-      nasip čiji raspon <em>Uz vodu od – do</em> pokriva stacionažu objekta iste vrste (rkm uz
-      rkm), i to samo uz nasip njegove obale:</p>
+      nasip stoje objekti na njemu i naselja koja taj nasip brani (ugroženo područje).</p>
+    <p>Zadnji redak, <strong>Bez nasipa</strong>, skuplja objekte koji ne stoje ni uz jedan nasip
+      i naselja koja nisu upisana uz nasip. Isto se slaže i u izvozu dionice u Excel.</p>
+
+    <h4 id="dionica-nasipi-naselja">Ista naselja uz više nasipa</h4>
+    <p>Ovaj dio je za one koji upisuju dionicu, kad više nasipa jedne poddionice brani ista
+      naselja. Takva naselja ne upisujte uz svaki nasip posebno, nego ovako:</p>
+    <ol>
+      <li>Upišite ih jednom, pod <em>Ugroženo područje</em>, s izborom <em>Uz nasip: cijela
+        poddionica</em>.</li>
+      <li>Uz nasipe koji ih brane uključite kvačicu <em>Vrijedi i ugroženo područje cijele
+        poddionice</em>.</li>
+    </ol>
+    <p>Nasip s kvačicom na kartici pokazuje svoja naselja i naselja cijele poddionice. Nasip bez
+      kvačice pokazuje samo svoja.</p>
+    <p>Redak <em>Bez nasipa</em> tada ostaje samo kad poddionica ima objekte izvan nasipa. Ostaje
+      i kad postoji naselje čiji je nasip u međuvremenu preimenovan ili uklonjen.</p>
+    <p><strong>Starije izdanje u mreži.</strong> Kvačice uključujte tek kad sva računala u mreži
+      imaju 0.0.46 ili novije izdanje. Kad dionicu spremi računalo sa starijim izdanjem, kvačice
+      se izgube i treba ih ponovno uključiti. Naselja se pritom ne gube.</p>
+
+    <h4 id="dionica-nasipi-objekti">Uz koji nasip stoji objekt</h4>
+    <p>Ovaj dio je za one koji upisuju objekte u dionicu. Kaže uz koji nasip ih program stavlja na
+      kartici dionice i u izvozu u Excel.</p>
+    <p>Objekt kojem je u stupcu <em>Na nasipu</em> upisan nasip stoji uz taj nasip.</p>
+    <p>Objekt s izborom <em>na vodotoku</em> program sam stavi uz nasip čiji raspon <em>Uz vodu
+      od – do</em> pokriva stacionažu objekta. Uspoređuje se samo ista vrsta stacionaže (rkm uz
+      rkm). Objekt pritom ide samo uz nasip svoje obale:</p>
     <ul>
-      <li>objekt lijeve obale (L) stoji uz nasip lijeve obale, objekt desne obale (D) uz nasip
-        desne obale;</li>
-      <li>objekt obiju obala (LD), ili objekt na poddionici bez upisane obale, stoji uz oba;</li>
-      <li>kad stacionažu objekta pokriva više takvih nasipa, objekt ide uz onaj s najkraćim
-        rasponom, a uz više njih samo kad su im rasponi jednako dugi.</li>
+      <li>objekt lijeve obale (L) stoji uz nasip lijeve obale;</li>
+      <li>objekt desne obale (D) stoji uz nasip desne obale;</li>
+      <li>objekt obiju obala (LD), ili objekt na poddionici bez upisane obale, stoji uz nasip
+        lijeve i uz nasip desne obale.</li>
     </ul>
-    <p>Obalu nasipa program čita iz naziva: „l.o.” ili „Lijevi…” je lijeva obala, „d.o.” ili
-      „Desni…” desna. Nasip bez obale u nazivu, ili s obje, brani obje obale. Objekt čiju
-      stacionažu ne pokriva nijedan nasip njegove obale ide u redak <em>Bez nasipa</em>, kao i
-      objekt bez stacionaže. Objekt kojem obala nije posebno upisana ima obalu poddionice.
-      Program pritom ništa ne upisuje u dionicu, mijenja se samo prikaz.</p>
-    <p>Odluke (29. 10. 2026.): nasipi uz kanale razdvajaju se na nasip lijeve i nasip desne
-      obale kad tako stoje u planu i GIS-u. Objekt koji prelazi vodotok, npr. most, propust ili
-      ušće, upisuje se jednom, bez nasipa, s obalom LD. Na poddionici obiju obala (LD) objekt tu
-      obalu dobije sam. Tako stoji uz oba nasipa kad su im rasponi uz vodu jednaki.</p>
+    <p>Obalu nasipa program čita iz naziva. „l.o.” ili „Lijevi…” je lijeva obala, a „d.o.” ili
+      „Desni…” desna. Nasip bez obale u nazivu, ili s obje, brani obje obale.</p>
+    <p>Objekt kojem obala nije posebno upisana ima obalu poddionice.</p>
+    <p>Kad program tako slaže objekte uz nasipe, ništa ne upisuje u dionicu. Mijenja se samo
+      prikaz.</p>
+    <p><strong>Više nasipa iste obale.</strong> Kad stacionažu objekta pokriva više nasipa iste
+      obale, objekt ide uz onaj s najkraćim rasponom. Uz više njih ide samo kad su im rasponi
+      jednako dugi, s razlikom do jednog metra.</p>
+    <p><strong>Objekt obiju obala.</strong> Objekt obiju obala (LD), kao i objekt na poddionici bez
+      upisane obale, stoji uz najuži nasip lijeve i uz najuži nasip desne obale. To vrijedi i kad
+      rasponi tih dvaju nasipa nisu jednaki.</p>
+    <p><strong>Objekt bez nasipa.</strong> Objekt čiju stacionažu ne pokriva nijedan nasip njegove
+      obale ide u redak <em>Bez nasipa</em>. Isto vrijedi za objekt bez stacionaže.</p>
+    <p><strong>Odluke (29. 10. 2026.).</strong> Nasipi uz kanale razdvajaju se na nasip lijeve i
+      nasip desne obale kad tako stoje u planu i GIS-u. Objekt koji prelazi vodotok, npr. most,
+      propust ili ušće, upisuje se jednom, bez nasipa, s obalom LD.</p>
+    <p>Na poddionici obiju obala (LD) objekt tu obalu dobije sam. Tako stoji uz najuži nasip
+      lijeve i uz najuži nasip desne obale, kao svaki objekt obiju obala.</p>
 
     <h3 id="dionica-vodomjeri">Mjerodavni vodomjeri</h3>
     <p>Dionica ne drži vlastite pragove. Ona <strong>pridruži letvu</strong> koja joj je
-      mjerodavna, a pragovi dolaze s te letve — pripremno stanje, redovna obrana, izvanredna
-      obrana, izvanredno stanje i najviši zabilježeni vodostaj. Promijeni li se prag na letvi,
-      promijenio se svugdje gdje je ta letva mjerodavna, bez ijednog dodatnog upisa.</p>
+      mjerodavna, a pragovi dolaze s te letve: pripremno stanje, redovna obrana, izvanredna
+      obrana, izvanredno stanje i najviši zabilježeni vodostaj.</p>
+    <p>Promijeni li se prag na letvi, promijenio se svugdje gdje je ta letva mjerodavna, bez
+      ijednog dodatnog upisa.</p>
+    <p>Letva se pridružuje u obrascu dionice:</p>
+    <ol>
+      <li>Otvorite poddionicu. U obrascu je otvorena jedna poddionica, a ostale su redak sa
+        sažetkom i otvaraju se klikom na taj redak.</li>
+      <li>Pod <em>Mjerodavne letve</em> upišite naziv iz registra postaja.</li>
+      <li>Pritisnite <em>Dodaj letvu</em>.</li>
+    </ol>
     <p><strong>Ista letva može biti mjerodavna za više dionica.</strong> Batina vodi i B.34.1 i
-      B.34.2; obje vide iste pragove i isti niz, a obrana se svejedno proglašava po dionici — u
-      istom valu svaka može biti na svom stupnju.</p>
-    <p>Letva se pridružuje u obrascu dionice, pod <em>Mjerodavne letve</em>: upiše se naziv
-      iz registra postaja i doda gumbom <em>Dodaj letvu</em>. U obrascu je otvorena jedna poddionica;
-      ostale su redak sa sažetkom i otvaraju se klikom na taj redak. Kad je dionica došla iz prijepisa dokumentacije, gumb
-      <em>Prepiši iz dokumentacije</em> pridruži letve koje u zapisu piše, a što se nije našlo u
-      registru program izričito nabroji umjesto da tiho preskoči.</p>
-    <p>Zapis iz dokumentacije koji <strong>nije</strong> vodomjer — kota u metrima, uputa na
-      pravilnik — ne ulazi u registar postaja nego ostaje uz poddionicu kao kriterij, jer se iz
-      njega ne da računati stupanj obrane.</p>
-    <p><strong>Na stranici nasipa i brane</strong> stoji blok <em>Mjerodavni vodomjeri</em>. Nasip
-      rijetko ima svoju letvu, pa program skupi mjerodavne vodomjere svih poddionica na kojima je
-      nasip upisan. Za svaku letvu stoji kartica s vodom, stacionažom, pragovima P, R, I i IS sa
-      same letve i oznakama dionica za koje vrijedi. Ista letva na više poddionica stoji jednom. Kriterij koji
-      nije letva iz registra stoji kao redak s pragovima iz zapisa dionice.</p>
+      B.34.2, pa obje vide iste pragove i isti niz. Obrana se svejedno proglašava po dionici. U
+      istom valu svaka dionica može biti na svom stupnju.</p>
+    <p><strong>Dionica iz prijepisa dokumentacije.</strong> Kad je dionica došla iz prijepisa
+      dokumentacije, pod <em>Mjerodavne letve</em> stoji gumb <em>Prepiši iz dokumentacije</em>.
+      Gumb pridruži letve koje piše u zapisu dokumentacije. Što se nije našlo u registru,
+      program izričito nabroji umjesto da tiho preskoči.</p>
+    <p><strong>Kriterij koji nije vodomjer.</strong> Zapis iz dokumentacije koji
+      <strong>nije</strong> vodomjer, kao kota u metrima ili uputa na pravilnik, ne ulazi u
+      registar postaja. Ostaje uz poddionicu kao kriterij, jer se iz njega ne da računati stupanj
+      obrane.</p>
+
+    <h4 id="dionica-vodomjeri-nasip">Mjerodavne letve na stranici nasipa i brane</h4>
+    <p>Na stranici nasipa i brane stoji blok <em>Mjerodavne letve</em>. Uz naslov bloka stoji
+      broj kartica i redaka u njemu.</p>
+    <p>Nasip rijetko ima svoju letvu, pa program skupi mjerodavne vodomjere svih poddionica na
+      kojima je nasip upisan. Ista letva na više poddionica stoji jednom.</p>
+    <p>Za svaku letvu stoji kartica s vodom, stacionažom, pragovima P, R, I i IS sa same letve i
+      oznakama dionica za koje vrijedi. Kriterij koji nije letva iz registra stoji kao redak s
+      pragovima iz zapisa dionice.</p>
     <p>Na stranici nasipa ništa se ne upisuje. Mjerodavni vodomjer dodaje se u obrascu dionice,
-      pod <em>Mjerodavne letve</em>, a pragovi se mijenjaju na kartici letve. Nasip s vlastitom
-      letvom ima i blok <em>Vodomjer na objektu</em>.</p>
-    <p><strong>Letve crpne stanice i ustave</strong> biraju se u obrascu objekta, pod <em>Strane i
-      letve</em>. Crpna stanica ima unutarnju letvu na kanalu i vanjsku letvu na vodi u koju crpi, a
-      ustava uzvodnu i nizvodnu. Vodostaj upisan na objektu zapisuje se i na te letve, pa se vidi na
-      njihovim stranicama i grafu. Ispravlja se i briše na objektu. Ista letva može biti uz više
-      objekata, na primjer uz crpnu stanicu i ustavu na istom kanalu.</p>
+      pod <em>Mjerodavne letve</em>. Pragovi se mijenjaju na kartici letve.</p>
+    <p><strong>Nasip s vlastitom letvom.</strong> Takav nasip ima i blok <em>Vodomjer na
+      objektu</em>.</p>
+
+    <h4 id="dionica-vodomjeri-objekt">Letve crpne stanice i ustave</h4>
+    <p>Letve crpne stanice i ustave biraju se u obrascu objekta, pod <em>Strane i letve</em>.
+      Crpna stanica ima unutarnju letvu na kanalu i vanjsku letvu na vodi u koju crpi. Ustava ima
+      uzvodnu i nizvodnu letvu.</p>
+    <p>Vodostaj upisan na objektu zapisuje se i na te letve, pa se vidi na njihovim stranicama i
+      grafu. Ispravlja se i briše na objektu.</p>
+    <p>Ista letva može biti uz više objekata, na primjer uz crpnu stanicu i ustavu na istom
+      kanalu.</p>
 
     <h3 id="dionica-obrana">Proglašavanje obrane</h3>
-    <p>Obranu proglašava i prekida <strong>čovjek</strong>, aktom. Na stranici očitanja
-      mjerodavne letve gumb <em>Proglasi / prekini</em> otvara nacrt rješenja ili obavijesti o stupnju
-      obrane; gumb vidi samo Centar obrane od poplava sektora, koji nacrt sastavlja (vidi
-      <a href="#akti">Rješenja i obavijesti</a>). Stanje obrane dionice računa se iz
-      ovjerenih akata, a akt stupa na snagu kad u njemu piše. Sam program obranu ne proglašava.
-      Obrana zbog leda proglašava se istim aktom, s kvačicom <em>Obrana od leda</em>.</p>
-    <p>Stadiji se <strong>slažu</strong>: pripremno stanje, redovna i izvanredna obrana i
-      izvanredno stanje proglašavaju se prema gore, a ukidaju obrnutim redom. Kad se ukine
-      redovna obrana, i dalje vrijedi pripremno stanje dok se i ono ne ukine. Veći stadij smije se
-      proglasiti odmah; kad se ukine, a uvjeti za niži postoje, niži se proglašava novim aktom.
-      Ukida se samo najviši stadij koji traje, a niži se proglašava tek kad viši završi: akt koji
-      bi to prekršio ne ovjerava se, a poruka kaže što tada traje. Kartica dionice pokazuje
-      stadij koji vrijedi, niže u pozadini i akte koji tek stupaju na snagu.</p>
-    <p>Program bilježi i kad vodostaj na mjerodavnoj letvi prijeđe prag.
-      To zabilježi uz razdoblje obrane, pa se
-      poslije vidi je li obrana proglašena prije ili poslije prijelaza i koliko sati prije.</p>
-    <p>To je namjerno: obrana se redovito proglašava ispred vode, po prognozi ili po stanju
-      nasipa. Na Batini je razlika sati, na Belišću zna biti tjedana — i to je podatak, ne
-      greška.</p>
-    <p>Razdoblje obrane izvodi se iz akata: tko je proglasio, kada, najviši stadij, po kojoj osnovi
-      i tko je prekinuo. Kartica dionice pokazuje obranu koja traje i broj zabilježenih. Cijela povijest obrana
-      vodi se na historijatu mjerodavne letve, pod <em>Obrane vođene po ovoj letvi</em>.</p>
+    <p>Obranu proglašava i prekida <strong>čovjek</strong>, aktom. Sam program obranu ne
+      proglašava.</p>
+    <p>Na stranici očitanja mjerodavne letve gumb <em>Proglasi / prekini</em> otvara nacrt
+      rješenja ili obavijesti o stupnju obrane. Gumb vidi samo Centar obrane od poplava sektora,
+      koji nacrt sastavlja (vidi <a href="#akti">Rješenja i obavijesti</a>).</p>
+    <p>Stanje obrane dionice računa se iz ovjerenih akata. Akt stupa na snagu kad u njemu piše.</p>
+    <p>Obrana zbog leda proglašava se istim aktom, s kvačicom <em>Obrana od leda</em>.</p>
+
+    <h4 id="dionica-obrana-stadiji">Redoslijed stadija obrane</h4>
+    <p>Stadiji obrane na dionici se <strong>slažu</strong>. Pripremno stanje, redovna i
+      izvanredna obrana i izvanredno stanje proglašavaju se prema gore, a ukidaju obrnutim
+      redom.</p>
+    <p>Kad se ukine redovna obrana, i dalje vrijedi pripremno stanje dok se i ono ne ukine.</p>
+    <p>Veći stadij smije se proglasiti odmah. Kad se ukine, a uvjeti za niži postoje, niži se
+      proglašava novim aktom.</p>
+    <p>Ukida se samo najviši stadij koji traje, a niži se proglašava tek kad viši završi. Akt
+      koji bi to prekršio ne ovjerava se, a poruka kaže što tada traje.</p>
+    <p>Kartica dionice pokazuje stadij koji vrijedi, niže stadije u pozadini i akte koji tek
+      stupaju na snagu.</p>
+
+    <h4 id="dionica-obrana-prag">Povijest obrana i prijelaz praga</h4>
+    <p>Ovaj dio je za one koji prate obranu dionice. Razdoblje obrane program izvodi iz akata: tko
+      je proglasio, kada, najviši stadij, po kojoj osnovi i tko je prekinuo.</p>
+    <p>Kartica dionice pokazuje obranu koja traje i broj zabilježenih. Cijela povijest obrana vodi
+      se na historijatu mjerodavne letve, pod <em>Obrane vođene po ovoj letvi</em>.</p>
+    <p>Uz razdoblje obrane program bilježi i kad je vodostaj na mjerodavnoj letvi prešao prag
+      pripremnog stanja. Bilježi ga kad se razdoblje prvi put upisuje: pri ovjeri akta ili kad akt
+      stupi na snagu.</p>
+    <p>Program tada gleda očitanja od 14 dana prije početka obrane do tog trenutka. Ako je
+      vodostaj do tada dosegao prag, zabilježi prvo očitanje na pragu ili iznad njega.</p>
+    <p>Kad je prijelaz zabilježen, vidi se je li obrana proglašena prije njega:</p>
+    <ul>
+      <li>na kartici dionice, dok obrana traje, piše koliko je sati prije prijelaza proglašena;</li>
+      <li>na historijatu letve, u popisu obrana, uz takvu obranu stoji „(prije praga)”, bez
+        sati.</li>
+    </ul>
+    <p>Obrana proglašena poslije prijelaza nigdje se posebno ne označava.</p>
+    <p>Proglašenje prije prijelaza nije greška. Obrana se redovito proglašava ispred vode, po
+      prognozi ili po stanju nasipa. Na Batini je razlika sati, a na Belišću zna biti tjedana, i
+      to je podatak.</p>
+    <p><strong>Voda prijeđe prag poslije.</strong> Prijelaz koji dođe poslije upisa razdoblja
+      program ne bilježi. Razlika se zato vidi samo kad voda prijeđe prag nakon početka obrane, a
+      prije ovjere akta.</p>
+    <p>Kad se obrana proglasi ispred vode, a akt se odmah ovjeri, prijelaza u zapisu nema. Kartica
+      dionice tada, dok obrana traje, piše da vodostaj još nije prešao prag pripremnog stanja. To
+      piše i kad ga je voda u međuvremenu prešla.</p>
 
     <h3 id="dionica-ljudi">Tko je zadužen</h3>
-    <p>Ljudi se ne upisuju na dionicu izravno nego kroz <strong>dužnosti</strong>: djelatnik
+    <p>Ljudi se ne upisuju na dionicu izravno nego kroz <strong>dužnosti</strong>. Djelatnik
       dobiva dužnost na dionici ili na cijelom branjenom području, i time pravo da po njoj
-      upisuje. Na kartici dionice zaduženi su jedan redak s brojem ljudi i razina; dodirom se
-      otvara popis po razinama, s funkcijom i brojem telefona.</p>
-    <p>Gumb <strong>Excel</strong> na kartici dionice daje karticu za ispis na A4; isti gumb na
+      upisuje.</p>
+    <p>Na kartici dionice zaduženi stoje u jednom retku, s brojem ljudi i razina. Dodirom retka
+      otvara se popis po razinama, s funkcijom i brojem telefona.</p>
+    <p>Gumb <strong>Excel</strong> na kartici dionice daje karticu za ispis na A4. Isti gumb na
       popisu dionica izvozi popis po odabranom sektoru, području i pretrazi.</p>
   </div>
   </div>
@@ -918,7 +993,7 @@
   <h2>{{icon "gauge"}} Letve</h2>
   <div class="pomoc-poglavlje">
   <details class="pomoc-podnaslovi" data-pomoc-podnaslovi open>
-    <summary><small>U ovom poglavlju</small><span>9 podnaslova</span>{{icon "chevron-down"}}</summary>
+    <summary><small>U ovom poglavlju</small><span>10 podnaslova</span>{{icon "chevron-down"}}</summary>
     <nav aria-label="U ovom poglavlju: Letve">
       <a href="#letva-kota">Kota nule i visinski sustavi</a>
       <a href="#letva-pragovi">Pragovi i stupanj obrane</a>
@@ -929,156 +1004,223 @@
       <a href="#letva-karta">Karta položaja</a>
       <a href="#letva-historijat">Historijat letve</a>
       <a href="#letva-izvjesce">Izvoz u Excel</a>
+      <a href="#letva-administrator">Za administratora</a>
     </nav>
   </details>
   <div class="reg-card pomoc-tekst">
-    <p>Letva je mjesto na kojem se mjeri vodostaj. Kartica letve skuplja sve što se o njoj zna i
-      sve što se iz njezina niza da izračunati — od kote nule do stogodišnje vode.</p>
+    <p>Letva je mjesto na kojem se mjeri vodostaj. Kartica letve i Historijat zajedno skupljaju
+      sve što se o letvi zna i sve što se iz njezina niza da izračunati.</p>
+    <p>Kartica letve pokazuje što letva jest: gdje stoji, pragove, kotu nule, zabilježene
+      ekstreme, napomenu, povijest postaje i dionice. Uz zabilježene ekstreme stoje i najviši i
+      najniži vodostaj iz samih podataka. Na Historijatu su niz iz arhive i valovi obrane
+      izračunati iz njega. Ondje su i povratni vodostaji i promjene kote nule
+      (<a href="#letva-historijat">Historijat letve</a>).</p>
     <p>Registar letvi nosi šifru, vodotok na kojem letva <em>fizički stoji</em>, stacionažu i
-      vodno područje. Vodotok nije isto što i vode za koje je letva mjerodavna: Batina stoji na
-      Dunavu, a mjerodavna je i za dionice na Karašici.</p>
+      vodno područje. Vodotok nije isto što i vode za koje je letva mjerodavna. Batina, na
+      primjer, stoji na Dunavu, a mjerodavna je i za dionice na Karašici.</p>
     <p>U registru su i strane letve iz susjednih država, s državom na kartici. Mađarske i srpske
-      letve iz njihovih prognoza nose našu šifru, pa se uz njih pamti i prognoza njihove službe.
-      Popis se sužava izborom <em>Država</em>, a gumb <em>Karta</em> otvara Kartu zumiranu na letve
-      s te stranice popisa. Čip <em>Čeka pregled</em> pokazuje samo letve koje treba provjeriti.</p>
-    <p>U obrascu letve upisuju se i <strong>sektori i područja koji letvu prate</strong>. Domaća
-      letva je preko svojih dionica ionako u sektoru i branjenom području; stranoj letvi (Mohács,
-      Letenye, Barcs…) upisuje se sektor koji je prati, a može se dodati i još koji sektor ili
-      područje (područje donosi i svoj sektor). Upisuje ih onaj tko smije uređivati letvu, a kartica
-      ih pokazuje uz dionice. Po njima se zna tko na letvu upisuje očitanje
-      (<a href="#ocitanja-popis">Upis i popis očitanja</a>).</p>
+      letve iz njihovih prognoza nose našu šifru, pa se uz njih pamti i prognoza njihove službe.</p>
+    <p>Popis letvi sužava se izborom <em>Država</em>. Gumb <em>Karta</em> otvara Kartu zumiranu
+      na letve s te stranice popisa. Čip <em>Čeka pregled</em> pokazuje samo letve koje treba
+      provjeriti.</p>
+    <p>U obrascu letve upisuju se i <strong>sektori i područja koji letvu prate</strong>. Po
+      njima se zna tko na letvu upisuje očitanje (<a href="#ocitanja-popis">Upis i popis
+      očitanja</a>). Upisuje ih onaj tko smije uređivati letvu, a kartica ih pokazuje uz
+      dionice.</p>
+    <p><strong>Domaća i strana letva.</strong> Domaća letva je preko svojih dionica ionako u
+      sektoru i branjenom području. Stranoj letvi (Mohács, Letenye, Barcs…) upisuje se sektor
+      koji je prati. Letvi se može dodati i još koji sektor ili područje. Dodano područje donosi
+      i svoj sektor.</p>
 
     <h3 id="letva-kota">Kota nule i visinski sustavi</h3>
-    <p>Letva mjeri od svoje nule; kota nule kaže koliko je ta nula visoka nad morem. Vodi se u
-      odvojenim poljima <strong>Trst, HVRS71 i Baltička</strong>. Baltička čuva izvornu
-      vrijednost, oznaku sustava i izvor; nije zamjena za Trst i ne ulazi automatski u
-      izračun kota u hrvatskim sustavima. Preračun zahtijeva potvrđenu transformaciju za
-      konkretnu lokaciju, a ne zajedničku korekciju za sve države. Na Batini razlika
-      upisanih kota Trst i HVRS71 iznosi 0,261 m.</p>
+    <p>Letva mjeri od svoje nule. Kota nule kaže koliko je ta nula visoka nad morem. Vodi se u
+      odvojenim poljima <strong>Trst, HVRS71 i Baltička</strong>. Na Batini je razlika upisanih
+      kota Trst i HVRS71 0,261 m.</p>
+    <p>Polje Baltička čuva izvornu vrijednost, oznaku sustava i izvor. U zapisu letve baltička
+      kota nije zamjena za Trst i ne mijenja polje Trst. Na kartici i u obrascu letve ne
+      preračunava se u hrvatske sustave. Za upis u polja Trst i HVRS71 preračun traži
+      transformaciju potvrđenu za tu lokaciju, a ne zajedničku korekciju za sve države.</p>
     <p>Kota se s vremenom mijenja: letva se premjesti, obnovi ili dobije novi elaborat. Te
       promjene se upisuju s datumom od kojeg vrijede. Vodostaji u bazi <strong>svi su svedeni na
-      zadnju kotu</strong> i ne preračunavaju se; povijest promjena služi da se zna što je koja
-      starija evidencija zapravo mjerila. Bez toga se stari minimumi čitaju krivo — mađarski
-      Mohács je 1943. spustio nulu za 200 cm, i dok to nije bilo zapisano, rekonstruirani
-      Batinin minimum ispadao je metar niži nego što jest.</p>
+      zadnju kotu</strong> i ne preračunavaju se.</p>
+    <p>Povijest promjena služi da se zna što je koja starija evidencija zapravo mjerila. Bez nje
+      se stari minimumi čitaju krivo. Mađarski Mohács je 1943. spustio nulu za 200 cm. Dok to
+      nije bilo zapisano, rekonstruirani Batinin minimum iz 1909. ispadao je gotovo dva metra
+      niži nego što jest.</p>
+    <p><strong>Uzdužni profil.</strong> Samo za crtanje uzdužnog profila baltička kota služi
+      umjesto Trsta. Letvi bez kote u Trstu, kojoj je baltička kota u mađarskom sustavu mBf,
+      profil računa Trst kao baltičku kotu uvećanu za 0,675 m. Pad vodnog lica tako računa u
+      Trstu (<a href="#prognoze-profil">Uzdužni profil</a>).</p>
+    <p><strong>Korekcija od 0,675 m.</strong> To je jedna korekcija za sve mađarske kote u mBf,
+      provjerena na Letenyeu i Goričanu. Vrijedi samo na profilu i ne upisuje se u polje Trst.
+      Baltičku kotu u drugom sustavu, npr. Bpv, profil ne preračunava.</p>
 
     <h3 id="letva-pragovi">Pragovi i stupanj obrane</h3>
-    <p>Četiri praga u centimetrima na letvi — pripremno stanje, redovna obrana, izvanredna
-      obrana, izvanredno stanje — određuju stupanj koji program javlja. Uz njih stoji i najviši
-      zabilježeni vodostaj.</p>
-    <p>Prag zapisan samo tekstom („206,30 m n. m.“) čuva se kakav jest, ali ne ulazi u izračun:
-      iz njega se ne da računati, a nagađanjem bi se izmislio prijelaz kojeg nema. Letva bez
-      ijednog praga u centimetrima to i kaže umjesto da javi „bez mjera obrane“.</p>
+    <p>Četiri praga u centimetrima na letvi određuju stupanj obrane koji program javlja:
+      pripremno stanje, redovna obrana, izvanredna obrana i izvanredno stanje. Uz njih stoji i
+      najviši zabilježeni vodostaj.</p>
     <p>Isti pragovi prikazuju se i u <strong>apsolutnoj koti</strong> vodne plohe i u
-      <strong>protoku</strong> po krivulji, jer se na terenu računa koliko obranu treba
-      nadvisiti, a u izvještajima se traži protok.</p>
+      <strong>protoku</strong> po krivulji. Na terenu se računa koliko obranu treba nadvisiti,
+      a u izvještajima se traži protok.</p>
+    <p><strong>Prag zapisan samo tekstom.</strong> Prag zapisan samo tekstom („206,30 m n. m.“)
+      čuva se kakav jest, ali ne ulazi u izračun. Iz njega se ne da računati, a nagađanjem bi se
+      izmislio prijelaz kojeg nema.</p>
+    <p><strong>Letva bez pragova.</strong> Letva bez ijednog praga u centimetrima to i kaže,
+      umjesto da javi „bez mjera obrane“.</p>
 
     <h3 id="letva-ekstremi">Zabilježeni ekstremi</h3>
-    <p>Najviši i najniži vodostaj s datumom. Vrijednost koja <strong>nije izmjerena na ovoj
-      letvi</strong> — preračunata iz susjedne postaje ili preuzeta iz starije evidencije — nosi
-      podrijetlo, izvor i način, i <em>ne ulazi</em> u pragove ni u izračun faze. Batina najviši
-      vodostaj iz 1965. nema izmjeren nego preračunat iz Bezdana; prikazan kao mjerenje tvrdio bi
-      nešto što se nije dogodilo.</p>
-    <p>Zato stoje dvije brojke: „koliko je najviše izmjereno“ i „koliko je najviše bilo“. To su
-      odgovori na različita pitanja.</p>
-    <p>Uz zabilježene ekstreme kartica prikazuje i <strong>krajnosti iz samih podataka</strong>
-      (najviši i najniži vodostaj zabilježen u bazi), pa se odmah vidi slažu li se podaci u arhivi
-      sa službeno evidentiranim ekstremom letve.</p>
+    <p>Zabilježeni ekstremi na kartici letve su najviši i najniži vodostaj s datumom. Uz njih
+      kartica prikazuje i <strong>krajnosti iz samih podataka</strong>: najviši i najniži
+      vodostaj zabilježen u bazi. Tako se odmah vidi slažu li se podaci u arhivi sa službeno
+      evidentiranim ekstremom letve.</p>
+    <p><strong>Vrijednost koja nije izmjerena na ovoj letvi.</strong> Ekstrem može biti
+      preračunat iz susjedne postaje ili preuzet iz starije evidencije. Takva vrijednost nosi
+      podrijetlo, izvor i način. Ona <em>ne ulazi</em> u pragove ni u izračun faze. Prikazana
+      kao mjerenje, tvrdila bi nešto što se nije dogodilo.</p>
+    <p>Batinin najviši vodostaj iz 1956., na primjer, preračunat je iz mađarskog Mohácsa, a ne
+      izmjeren na letvi. Zato stoje dvije brojke: „koliko je najviše izmjereno“ i „koliko je
+      najviše bilo“. To su odgovori na različita pitanja.</p>
 
     <h3 id="letva-povratni">Povratni vodostaji</h3>
-    <p>Za letvu s dovoljno dugim nizom upisuje se koliko visoko voda dođe <strong>jednom u 25, 50
-      ili 100 godina</strong>. To nije mjerenje nego procjena iz niza, pa uz svaku brojku stoji
-      metoda, niz na kojem je računata i raspon unutar kojeg vrijednost pouzdano leži. Brojka bez
-      toga izgledala bi kao izmjeren podatak.</p>
-    <p>Uz svaku procjenu piše i <strong>postotak po godini</strong>, jer se „jednom u sto godina“
-      redovito čita krivo — kao da se takva voda neće ponoviti prije isteka stoljeća. Znači
-      suprotno: svake pojedine godine ima 1 % izgleda da dođe, neovisno o tome je li došla lani.
-      Dvije stogodišnje vode uzastopce nisu nemoguće ni neobjašnjive.</p>
+    <p>Za letvu s dovoljno dugim nizom upisuju se povratni vodostaji: koliko visoko voda dođe
+      <strong>jednom u 25, 50 ili 100 godina</strong>. To nije mjerenje nego procjena iz niza.
+      Upisuje se pod <em>Uredi</em> na historijatu letve.</p>
+    <p>Uz svaku brojku mogu se upisati metoda, niz na kojem je računata i raspon unutar kojeg
+      vrijednost pouzdano leži. Program ih ne traži, ali ih prikazuje kad su upisani. Zato ih
+      upišite: brojka bez njih izgleda kao izmjeren podatak.</p>
+    <p>Uz svaku procjenu piše i <strong>postotak po godini</strong>. „Jednom u sto godina“
+      redovito se čita krivo, kao da se takva voda neće ponoviti prije isteka stoljeća. Znači
+      suprotno: stogodišnja voda svake pojedine godine ima 1 % izgleda da dođe, neovisno o tome
+      je li došla lani. Dvije stogodišnje vode uzastopce nisu nemoguće ni neobjašnjive.</p>
     <p>Povratni vodostaj <strong>nije prag obrane</strong> i ne ulazi u izračun stupnja. Prag je
-      propisana granica pri kojoj se poduzimaju mjere; povratni vodostaj govori samo koliko je
-      koja visina rijetka. Upisuje se pod <em>Uredi</em> na historijatu letve.</p>
+      propisana granica pri kojoj se poduzimaju mjere. Povratni vodostaj govori samo koliko je
+      koja visina rijetka.</p>
+    <p><strong>Raspon.</strong> Raspon se prikazuje samo kad su upisane obje granice, donja i
+      gornja. Inače u tablici stoji crtica.</p>
 
     <h3 id="letva-valovi">Valovi obrane u nizu</h3>
-    <p>Za svaki val u cijelom nizu program izračuna <strong>kada bi po vodostaju počelo i
-      završilo koje stanje</strong> i koliko bi trajalo. Isto što se poslije svake obrane upisuje
-      u obrazac, samo unatrag kroz cijelu povijest.</p>
+    <p>Na historijatu letve program za svaki val u cijelom nizu izračuna <strong>kada bi po
+      vodostaju počelo i završilo koje stanje</strong> i koliko bi trajalo. To je isto što se
+      poslije svake obrane upisuje u obrazac, samo unatrag kroz cijelu povijest.</p>
+    <p>Ovo je <strong>izračun iz mjerenja, a ne evidencija</strong>. Izračun kaže što bi po vodi
+      bilo, a evidencija što je odlučeno. Proglašene obrane stoje u zasebnoj tablici ispod
+      valova.</p>
     <p>Trajanja se broje <strong>po stanjima koja se ne preklapaju</strong>, kako i stoje u
-      obrascu: dok traje redovna obrana, pripremno stanje ne teče; kad se redovna prekine,
+      obrascu. Dok traje redovna obrana, pripremno stanje ne teče. Kad se redovna prekine,
       pripremno se nastavlja. Zbroj svih stanja zato daje trajanje cijeloga vala. Uz to stoji i
       vrijeme <em>iznad praga</em>, koje uključuje i više stupnjeve.</p>
-    <p>Ovo je <strong>izračun iz mjerenja, a ne evidencija</strong>. Izračun kaže što bi po vodi
-      bilo, evidencija što je odlučeno; proglašene obrane stoje u zasebnoj tablici ispod.</p>
     <p>Prijelaz praga traži se pravocrtno između dva mjerenja, pa i dnevni niz daje trajanje
-      točnije od dana. Gdje ima satnih mjerenja, računa se po njima. Znak <strong>+</strong> uz
-      trajanje znači da val dodiruje rub niza, pa je trajanje najmanje toliko. Pad ispod
-      pripremnog stanja kraći od tri dana ne prekida val; ako voda u istom valu prag prijeđe
-      dvaput, piše „u 2 navrata“ i vrijeme između se ne broji.</p>
-    <p>Na vrhu stoji zbroj za cijeli niz: koliko je puta koje stanje nastupilo, koliko je ukupno
-      trajalo i koji je val bio najdulji.</p>
+      točnije od dana. Gdje ima satnih mjerenja, računa se po njima.</p>
+    <p>Na vrhu stoji zbroj za cijeli niz: koliko je puta koje stanje nastupilo i koliko je
+      ukupno trajalo. Za svako stanje stoji i koliko je trajalo u najduljem valu i koje je
+      godine taj val bio.</p>
+    <p><strong>Znak + uz trajanje.</strong> Znači da val dodiruje rub niza, pa je trajanje
+      najmanje toliko.</p>
+    <p><strong>Kratak pad i dva prijelaza.</strong> Pad ispod pripremnog stanja kraći od tri dana
+      ne prekida val. Ako voda u istom valu prag prijeđe dvaput, piše „u 2 navrata“, a vrijeme
+      između se ne broji.</p>
 
     <h3 id="letva-korito">Korito i voda u njemu</h3>
-    <p>Poprečni presjek korita, snimljen geodetski, s vodom ucrtanom po zadnjem vodostaju.
-      Presjek se <strong>spaja iz svih snimaka</strong>: novija ima prednost svugdje gdje seže,
-      starija popunjava ono što novija ne pokriva — tako se dobiva cijela visina korita bez
-      miješanja dna kroz godine. Snimke se prije toga svode na zajedničku stacionažu, jer se
-      između epoha ponovno stacioniraju.</p>
+    <p>Crtež korita pokazuje poprečni presjek korita na letvi, snimljen geodetski, s vodom
+      ucrtanom po zadnjem vodostaju. Presjeka nema za svaku letvu.</p>
+    <p>Presjek se <strong>spaja iz svih snimaka</strong>. Novija snimka ima prednost svugdje gdje
+      seže, a starija popunjava ono što novija ne pokriva. Gdje se snimke glatko nastavljaju,
+      tako se dobiva cijela visina korita bez miješanja dna kroz godine. Snimke se prije toga
+      svode na zajedničku stacionažu, jer se između epoha ponovno stacioniraju.</p>
     <p>Crtež ima <strong>dvije osi</strong>: s jedne strane apsolutna kota, s druge vodostaj koji
       bi toj visini na letvi odgovarao. Kote se prikazuju u novom visinskom sustavu, preračunate
-      iz onoga u kojem je profil snimljen; razlika se računa iz kota nule same letve. Na sredini
-      vode stoji zadnje očitanje s kotom vodne plohe.</p>
+      iz onoga u kojem je profil snimljen. Razlika se računa iz kota nule same letve.</p>
+    <p>Na sredini vode stoji zadnje očitanje s kotom vodne plohe. Isprekidane crte su stupnjevi
+      obrane ucrtani na korito. Po njima se vidi ono što se iz brojke ne vidi: koliko korita
+      ostaje iznad izvanrednog stanja. Osjenčani pojas je raspon kroz koji je voda išla u
+      prikazanom razdoblju. Stacionaža se mjeri od <strong>lijeve obale</strong>.</p>
     <p>Na stranici očitanja letve ispod crteža stoji <strong>dubina nad dnom</strong>. To je
       razlika između razine vode po zadnjem očitanju i najniže točke snimljenog presjeka. Dno
       korita i obale snimka pišu se u centimetrima na letvi, kao vodostaj.</p>
-    <p>Isprekidane crte su stupnjevi obrane ucrtani na korito — po njima se vidi ono što se iz
-      brojke ne vidi: koliko korita ostaje iznad izvanrednog stanja. Osjenčani pojas je raspon
-      kroz koji je voda išla u prikazanom razdoblju.</p>
-    <p>Stacionaža se mjeri od <strong>lijeve obale</strong>. Kad je voda viša od niže obale
-      snimka, crtež je pri toj razini presječen i program to napiše umjesto da iz presječenog
-      crteža računa koliko korita ostaje. Rub snimljenog profila <strong>nije kruna
-      nasipa</strong>: to je zasebna kota koja se vodi uz obranu. Presjeka nema za svaku letvu.</p>
+    <p><strong>Stepenica na spoju.</strong> Starija snimka popunjava samo ondje gdje se na spoju
+      glatko nastavlja na već nacrtani presjek. Gdje bi na spoju nastala stepenica, više od pola
+      metra iznad onoga što dopušta nagib terena, taj se dio ne crta. Profil je tada kraći, ali
+      bez izmišljene stepenice.</p>
+    <p><strong>Voda iznad niže obale.</strong> Kad je voda viša od niže obale snimka, crtež je pri
+      toj razini presječen. Program to tada napiše, umjesto da iz presječenog crteža računa
+      koliko korita ostaje.</p>
+    <p><strong>Kruna nasipa.</strong> Rub snimljenog profila <strong>nije kruna nasipa</strong>:
+      to je zasebna kota koja se vodi uz obranu.</p>
 
     <h3 id="letva-karta">Karta položaja</h3>
-    <p>Letva s upisanim koordinatama prikazuje se na karti. Podloga dolazi s mreže; program sam
-      ne treba internet, pa gdje mreže nema karta to i napiše, a koordinate i poveznica na
-      vanjsku kartu vrijede i dalje. Bez mreže izaberite podlogu <em>Karta bez interneta</em>,
-      ako je čvor ima (<a href="#karte">Karte</a>). Izvor obične karte postavlja se u
-      <code>gocop.toml</code> ili pod <em>Administracija › Karte</em>.</p>
+    <p>Letva s upisanim koordinatama prikazuje se na karti. Podloga karte dolazi s mreže, ali
+      program sam ne treba internet. Gdje mreže nema, karta to i napiše, a koordinate i poveznica
+      na vanjsku kartu vrijede i dalje.</p>
+    <p>Bez mreže izaberite podlogu <em>Karta bez interneta</em>, ako je računalo ima
+      (<a href="#karte">Karte</a>). Izvor obične karte postavlja administrator
+      (<a href="#letva-administrator">Za administratora</a>).</p>
 
     <h3 id="letva-historijat">Historijat letve</h3>
-    <p>Kartica letve odgovara na pitanje <strong>što letva jest</strong> — gdje stoji, koji su joj
-      pragovi, kota nule i zabilježeni ekstremi, te kad je postaja počela raditi i kakav je
-      vodokaz. Gumb <strong>Historijat</strong> otvara ono što se <strong>dogodilo</strong>:
-      zadnji vodostaj i protok iz spojenog niza, cijeli niz iz arhive s izvorima i razradom po
-      godinama, povratne vodostaje, promjene kote nule, valove obrane i obrane proglašene po
-      dionicama.</p>
-    <p>Razdvojeno je namjerno. Dok je sve stajalo na jednoj stranici, do pragova se dolazilo kroz
-      sedam odjeljaka povijesti. Podaci su isti i skupljaju se istim putem, pa se dvije stranice ne
+    <p>Kartica letve odgovara na pitanje <strong>što letva jest</strong>. Pokazuje gdje letva
+      stoji, koji su joj pragovi, kota nule i zabilježeni ekstremi, kad je postaja počela raditi
+      i kakav je vodokaz.</p>
+    <p>Kartica <strong>Historijat</strong>, među karticama na vrhu stranice letve, otvara ono što
+      se <strong>dogodilo</strong>:</p>
+    <ul>
+      <li>zadnji vodostaj iz spojenog niza (satnog, a bez njega dnevnog), protok preračunat iz
+        krivulje protoka za taj vodostaj i kotu vodne plohe,</li>
+      <li>cijeli niz iz arhive s izvorima i razradom po godinama,</li>
+      <li>povratne vodostaje i promjene kote nule,</li>
+      <li>valove obrane i obrane proglašene po dionicama.</li>
+    </ul>
+    <p>Razdvojeno je namjerno. Dok je sve stajalo na jednoj stranici, kartica je nosila i ono što
+      letva jest i cijelu njezinu povijest. Do pragova se dolazilo tek kroz sedam odjeljaka
+      povijesti. Podaci su isti i skupljaju se istim putem, pa se dvije stranice ne
       mogu razići.</p>
     <p>Vodostaj na Historijatu dolazi iz <strong>arhive</strong>, a ne iz Očitanja. Računalo s
       ulogom <em>Preuzima vodostaje s izvora</em> svaki dan poslije ponoći samo uloži završene
-      dane u arhivu i odmah ih ugradi. Ostala
-      računala te dane dobivaju paketom arhive, najviše jednom tjedno, a odmah kad je promjena
-      velika (vidi <a href="#arhiva-unos">Unos i ulaganje kroz sučelje</a>). Zato zadnji vodostaj
-      na Historijatu kasni dan, a na nekim računalima do tjedan dana. Za stanje sada gledajte
-      <a href="#readings">Očitanja</a>.</p>
+      dane u arhivu i odmah ih ugradi. Ostala računala te dane dobivaju paketom arhive, najviše
+      jednom tjedno, a odmah kad je promjena velika (vidi <a href="#arhiva-unos">Unos i
+      ulaganje kroz sučelje</a>).</p>
+    <p>Zato zadnji vodostaj na Historijatu kasni dan, a na nekim računalima do tjedan dana. Za
+      stanje sada gledajte <a href="#readings">Očitanja</a>.</p>
 
     <h3 id="letva-izvjesce">Izvoz u Excel</h3>
-    <p>Gumb <strong>Excel</strong> sastavlja <code>.xlsx</code> s onim što stoji na
-      stranici s koje je pokrenut, i ništa više. S kartice letve to su osnovni podaci, pragovi s
-      kotama i protokom, kota nule, zabilježeni ekstremi i napomena. S historijata su to povratni
-      vodostaji s metodom, promjene kote nule, doseg niza i odakle podaci dolaze, krivulje protoka,
-      valovi obrane sa zbrojem za cijeli niz i najviših dvadeset pet poimence — za svaki val i kada
-      bi po vodostaju počeo i završio svaki dosegnuti stupanj — te proglašene obrane.</p>
-    <p>Dva dokumenta imaju različita imena, pa se u mapi preuzimanja ne prepisuju.</p>
+    <p>Gumb <strong>Excel</strong> na kartici letve i na historijatu sastavlja <code>.xlsx</code>
+      s onim što stoji na stranici s koje je pokrenut. Na vrhu su uvijek osnovni podaci letve:
+      naziv, šifra, vodotok, stacionaža, vodno područje, položaj i dionice. Na dnu piše tko je i
+      kada sastavio izvoz.</p>
+    <p>S kartice letve uz to idu pragovi s kotama i protokom, kota nule, zabilježeni ekstremi i
+      napomena.</p>
+    <p>S historijata idu povratni vodostaji s metodom, promjene kote nule, doseg niza i odakle
+      podaci dolaze, krivulje protoka i proglašene obrane. Uz to idu valovi obrane sa zbrojem za
+      cijeli niz i najviših dvadeset pet poimence. Za svaki od tih valova piše kada bi po
+      vodostaju počeo i završio svaki dosegnuti stupanj.</p>
+    <p>Excel ima i stranica očitanja letve, a ondje prati odabrano razdoblje. Sva tri dokumenta,
+      s kartice, historijata i očitanja, imaju različita imena, pa se u mapi preuzimanja ne
+      prepisuju.</p>
     <p>Dokument izlazi na <strong>memorandumu</strong> centra: znak organizacije, ustanova,
-      ustrojstvena jedinica i centar. Ništa od toga nije upisano u izvoz — uzima se iz
-      <strong>Administracija → Nazivi</strong> i iz zapisa sektora, pa svaki centar dobiva svoj
-      memorandum. Sektor se određuje iz dionica na kojima je letva mjerodavna. Znak unesite kao
-      PNG; SVG se prikazuje u sučelju, ali se ne ugrađuje u Excel.</p>
+      ustrojstvena jedinica i centar. Ništa od toga nije upisano u izvoz, nego se uzima iz
+      postavki, pa svaki centar dobiva svoj memorandum (<a href="#letva-administrator">Za
+      administratora</a>). Sektor se određuje iz dionica na kojima je letva mjerodavna.</p>
     <p>Kartica u Excelu nosi koordinate postaje, ali ne i mrežnu kartu. Zato izvoz radi potpuno
-      bez interneta. Ograde koje na kartici stoje uz izračunate brojke prenose se i u datoteku.</p>
-    <p>Na stranici očitanja Excel prati odabrano razdoblje. CSV ostaje za sirovu obradu i povrat
-      ispravaka, a <code>.cop</code> za prijenos cijelog historijata među čvorovima.</p>
+      bez interneta.</p>
+    <p>CSV ostaje za sirovu obradu i povrat ispravaka, a <code>.cop</code> za prijenos cijelog
+      historijata među računalima.</p>
+    <p>Dio ograda koje stoje uz izračunate brojke prenosi se i u datoteku:</p>
+    <ul>
+      <li>uz zabilježene ekstreme podrijetlo i napomena da neizmjerena vrijednost ne ulazi u
+        pragove ni u izračun stupnja obrane,</li>
+      <li>uz povratne vodostaje napomena „Procjena iz niza, ne mjerenje i ne propis.”,</li>
+      <li>uz očitanja napomena da su kota vode i protok preračunati.</li>
+    </ul>
+    <p><strong>Što ne ide u Excel.</strong> Blok „Što stoji u podacima” s kartice, s krajnostima
+      iz niza i oznakom „preračunato”, ne ide u datoteku. Ni znak ≈ uz preračunate krajnosti niza
+      s historijata ne prelazi u datoteku.</p>
+
+    <h3 id="letva-administrator">Za administratora</h3>
+    <p>Ovaj dio je za administratora: odakle karta letve uzima podlogu i odakle izvoz letve u
+      Excel uzima memorandum.</p>
+    <p><strong>Izvor karte.</strong> Izvor obične karte postavlja se u <code>gocop.toml</code>
+      ili pod <em>Administracija › Karte</em>.</p>
+    <p><strong>Memorandum.</strong> Memorandum izvoza u Excel uzima se iz
+      <strong>Administracija → Nazivi</strong> i iz zapisa sektora. Znak unesite kao PNG. SVG se
+      prikazuje u sučelju, ali se ne ugrađuje u Excel.</p>
   </div>
   </div>
   {{template "pomocPoglavljeNav" (list "Dionice" "#sections" "Očitanja" "#readings")}}
