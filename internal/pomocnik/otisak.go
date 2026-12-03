@@ -90,3 +90,15 @@ func UsporediOtisak(modela, izdanja string) StanjeOtiska {
 
 // Otisak upisan uz model, ili prazno
 func (m *ModelAPI) Otisak() string { return m.p.Otisak }
+
+// Verzija modela (adaptera) upisana uz model, ili prazno
+func (m *ModelAPI) Verzija() string { return strings.TrimSpace(m.p.Verzija) }
+
+// OpisVerzije je verzija modela (adaptera) za korisnika: „model (adapter)
+// 0.1”, a bez nje „model (adapter) bez oznake verzije”
+func OpisVerzije(verzija string) string {
+	if v := strings.TrimSpace(verzija); v != "" {
+		return "model (adapter) " + v
+	}
+	return "model (adapter) bez oznake verzije"
+}

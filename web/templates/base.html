@@ -228,7 +228,7 @@
 </button>
 <section class="letvica-okno" id="letvica-razgovor" role="dialog" aria-labelledby="letvica-naslov" hidden>
   <div class="letvica-zaglavlje" id="letvica-scena">
-    <div class="letvica-naslov" id="letvica-naslov"><b>Letvica</b><span>pomoćnica u goCOP-u</span></div>
+    <div class="letvica-naslov" id="letvica-naslov"><b>Letvica</b><span>pomoćnica u goCOP-u</span>{{with letvicaVerzija}}<span class="letvica-verzija">{{.}}</span>{{end}}</div>
     <div class="letvica-gumbi">
       <button type="button" id="letvica-novi" title="Novi razgovor" aria-label="Novi razgovor">{{icon "refresh-cw"}}</button>
       <button type="button" id="letvica-sakrij" title="Sakrij Letvicu (vraća se na Profilu)" aria-label="Sakrij Letvicu">{{icon "eye-off"}}</button>

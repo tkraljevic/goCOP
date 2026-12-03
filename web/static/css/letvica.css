@@ -64,7 +64,9 @@
 .letvica-zaglavlje .poza.aktivna, .letvica-zaglavlje .poza-voda.aktivna { display: inline; }
 .letvica-naslov { position: absolute; left: 14px; top: 10px; line-height: 1.2; }
 .letvica-naslov b { font-size: 1rem; }
-.letvica-naslov > span:last-child { display: block; font-size: 0.75rem; color: #546e7a; }
+.letvica-naslov > span { display: block; font-size: 0.75rem; color: #546e7a; }
+/* verzija modela (adaptera): sitno ispod podnaslova, prelama se prije lika */
+.letvica-naslov > .letvica-verzija { max-width: 140px; margin-top: 2px; font-size: 0.6875rem; opacity: 0.8; }
 /* oznaka dok model nije dovoljno treniran (OznakaLetvice u letvica.go):
    crvena traka u oknu, ista crvena u obje teme (goCOP-m3, 25 · Pomoćnik
    Letvica, 5); na znački je nema (Odluke (3. 12. 2026.)) */

@@ -75,7 +75,10 @@ type PostavkeModela struct {
 	Naziv  string `json:"naziv,omitempty"`
 	// Otisak upute i alata uz koje je model (adapter) učen (otisak.go)
 	Otisak string `json:"otisak,omitempty"`
-	Kljuc  string `json:"-"`
+	// Verzija modela (adaptera), npr. "0.1": dodjeljuje je učenje,
+	// zasebno od izdanja programa; program je samo pokazuje
+	Verzija string `json:"verzija,omitempty"`
+	Kljuc   string `json:"-"`
 }
 
 // RokOdgovoraModela je krajnja granica jednog upita modelu. Lokalni model

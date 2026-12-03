@@ -33,6 +33,8 @@ type Pomocnik struct {
 	Letvica  *pomocnik.Razgovor
 	// OtisakLetvice: je li model Letvice učen za ovo izdanje
 	OtisakLetvice pomocnik.StanjeOtiska
+	// VerzijaLetvice je verzija modela (adaptera), prazno kad nije upisana
+	VerzijaLetvice string
 }
 
 // Granice upita na /mcp u minuti: po ključu i za sve ključeve zajedno
@@ -50,6 +52,7 @@ func (s *Server) SetPomocnik(p Pomocnik) {
 	s.pomocnik = p
 	letvicaNaCvoru.Store(p.Letvica != nil)
 	otisakLetvice.Store(int32(p.OtisakLetvice))
+	verzijaLetvice.Store(pomocnik.OpisVerzije(p.VerzijaLetvice))
 }
 
 // rutePomocnika su vrata /mcp (GET i DELETE odbija sam MCP, bez stanja) i
