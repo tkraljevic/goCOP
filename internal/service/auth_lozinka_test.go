@@ -180,3 +180,14 @@ func TestPocetakPregledaTudjimOcima(t *testing.T) {
 		t.Error("greška čitanja djelatnika nije vraćena")
 	}
 }
+
+// Oznaka inačice stare lozinke je kratka, stalna i ne otkriva lozinku
+func TestOznakaStareLozinke(t *testing.T) {
+	oznaka := service.OznakaStareLozinke()
+	if len(oznaka) != 16 || strings.Trim(oznaka, "0123456789abcdef") != "" || oznaka != service.OznakaStareLozinke() {
+		t.Errorf("oznaka %q", oznaka)
+	}
+	if strings.Contains(oznaka, service.StaraPocetnaLozinka) {
+		t.Error("oznaka nosi lozinku")
+	}
+}
