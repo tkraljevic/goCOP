@@ -131,9 +131,9 @@ func TestLetvicaCvoraOtisak(t *testing.T) {
 			t.Fatal(err)
 		}
 		d := dnevnikTesta(t)
-		r, stanje := letvicaCvora(s, mapa)
-		if r == nil || stanje != c.stanje {
-			t.Errorf("%q: razgovor %v, stanje %v", otisak, r, stanje)
+		r, stanje, verzija := letvicaCvora(s, mapa)
+		if r == nil || stanje != c.stanje || verzija != "" {
+			t.Errorf("%q: razgovor %v, stanje %v, verzija %q", otisak, r, stanje, verzija)
 		}
 		upozorenje := strings.Contains(d.String(), "Letvica: ")
 		if (c.dnevnik == "") == upozorenje || !strings.Contains(d.String(), c.dnevnik) {
@@ -143,8 +143,35 @@ func TestLetvicaCvoraOtisak(t *testing.T) {
 			t.Errorf("%q: web %v", otisak, w.OtisakLetvice)
 		}
 	}
-	if r, stanje := letvicaCvora(s, t.TempDir()); r != nil || stanje != pomocnik.OtisakIsti {
-		t.Errorf("bez modela: %v, %v", r, stanje)
+	if r, stanje, verzija := letvicaCvora(s, t.TempDir()); r != nil || stanje != pomocnik.OtisakIsti || verzija != "" {
+		t.Errorf("bez modela: %v, %v, %q", r, stanje, verzija)
+	}
+}
+
+// Verzija modela (adaptera) ide u dnevnik i webu; bez nje dnevnik kaže da
+// je nema.
+func TestLetvicaCvoraVerzija(t *testing.T) {
+	s, err := servisZaOtisak(bezModula{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for verzija, redak := range map[string]string{
+		"0.1": "Letvica je uključena: osnovni model Gemma, model (adapter) 0.1",
+		"":    "Letvica je uključena: osnovni model Gemma, model (adapter) bez oznake verzije",
+	} {
+		mapa := t.TempDir()
+		if err := pomocnik.ZapisiPostavkeModela(mapa, pomocnik.PostavkeModela{Adresa: "http://127.0.0.1:8000/v1",
+			Model: "m", Naziv: "Gemma", Otisak: otisakOvogIzdanja, Verzija: verzija}); err != nil {
+			t.Fatal(err)
+		}
+		d := dnevnikTesta(t)
+		r, _, v := letvicaCvora(s, mapa)
+		if v != verzija || !strings.Contains(d.String(), redak) {
+			t.Errorf("%q: verzija %q, dnevnik %q", verzija, v, d.String())
+		}
+		if w := (&pomocnikCvora{letvica: r, verzija: v}).Web(); w.VerzijaLetvice != verzija {
+			t.Errorf("%q: web %q", verzija, w.VerzijaLetvice)
+		}
 	}
 }
 

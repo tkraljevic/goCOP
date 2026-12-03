@@ -24,6 +24,8 @@ type pomocnikCvora struct {
 	letvica  *pomocnik.Razgovor
 	// otisak: je li model Letvice učen za ovo izdanje (otisak_letvice.go)
 	otisak pomocnik.StanjeOtiska
+	// verzija modela (adaptera) Letvice, prazno kad nije upisana
+	verzija string
 }
 
 // predlozakPomoci je Pomoć programa, iz koje se slažu odlomci za pretragu
@@ -84,20 +86,21 @@ func pokreniPomocnika(dbPath string, baza *sql.DB, iz izvoriPomocnika, izdanje s
 		log.Printf("Pomoćnik nije pokrenut: %v", err)
 		return &pomocnikCvora{znanje: znanje, kljucevi: kljucevi}
 	}
-	letvica, otisak := letvicaCvora(servis, filepath.Dir(dbPath))
+	letvica, otisak, verzija := letvicaCvora(servis, filepath.Dir(dbPath))
 	return &pomocnikCvora{servis: servis, znanje: znanje, kljucevi: kljucevi,
-		mcp: pomocnik.NoviMCP(servis, znanje, izdanje), letvica: letvica, otisak: otisak}
+		mcp: pomocnik.NoviMCP(servis, znanje, izdanje), letvica: letvica, otisak: otisak, verzija: verzija}
 }
 
 // letvicaCvora je razgovor s Letvicom nad modelom upisanim uz bazu (ili
-// nil) i je li model učen za ovo izdanje. Letvica radi u svakom slučaju;
-// razlika ide u dnevnik i administratoru u okno razgovora.
-func letvicaCvora(servis *pomocnik.Servis, mapa string) (*pomocnik.Razgovor, pomocnik.StanjeOtiska) {
+// nil), je li model učen za ovo izdanje i verzija modela (adaptera).
+// Letvica radi u svakom slučaju; razlika u otisku ide u dnevnik i
+// administratoru u okno razgovora.
+func letvicaCvora(servis *pomocnik.Servis, mapa string) (*pomocnik.Razgovor, pomocnik.StanjeOtiska, string) {
 	model := pomocnik.ModelCvora(mapa)
 	if model == nil {
-		return nil, pomocnik.OtisakIsti
+		return nil, pomocnik.OtisakIsti, ""
 	}
-	log.Printf("Letvica je uključena: model %s", model.Naziv())
+	log.Printf("Letvica je uključena: osnovni model %s, %s", model.Naziv(), pomocnik.OpisVerzije(model.Verzija()))
 	izdanja := servis.ZaOtisak().Otisak()
 	stanje := pomocnik.UsporediOtisak(model.Otisak(), izdanja)
 	switch stanje {
@@ -108,13 +111,14 @@ func letvicaCvora(servis *pomocnik.Servis, mapa string) (*pomocnik.Razgovor, pom
 		log.Printf("Letvica: uz model nije upisan otisak, pa nije poznato za koje je izdanje model (adapter) učen "+
 			"(otisak ovog izdanja %s; ispisuje ga gocop -otisak-letvice).", izdanja)
 	}
-	return pomocnik.NoviRazgovor(servis, model, nil), stanje
+	return pomocnik.NoviRazgovor(servis, model, nil), stanje, model.Verzija()
 }
 
 // Web su vrata /mcp, ključevi za Profil i razgovor s Letvicom; bez MCP-a /mcp javlja da
 // pomoćnik nije pokrenut, a ključevi se i dalje vide i opozivaju
 func (p *pomocnikCvora) Web() web.Pomocnik {
-	w := web.Pomocnik{Kljucevi: p.kljucevi, Letvica: p.letvica, OtisakLetvice: p.otisak}
+	w := web.Pomocnik{Kljucevi: p.kljucevi, Letvica: p.letvica, OtisakLetvice: p.otisak,
+		VerzijaLetvice: p.verzija}
 	if p.mcp != nil {
 		w.MCP = p.mcp
 	}

@@ -79,6 +79,21 @@ func TestOtisakUPostavkama(t *testing.T) {
 	}
 }
 
+// Verzija modela (adaptera) za korisnika; bez nje piše da je nema.
+func TestOpisVerzije(t *testing.T) {
+	if OpisVerzije(" 0.1 ") != "model (adapter) 0.1" || OpisVerzije("") != "model (adapter) bez oznake verzije" {
+		t.Errorf("%q, %q", OpisVerzije(" 0.1 "), OpisVerzije(""))
+	}
+	mapa := t.TempDir()
+	if err := ZapisiPostavkeModela(mapa, PostavkeModela{Adresa: "http://127.0.0.1:8000/v1", Model: "m",
+		Verzija: " 0.2 "}); err != nil {
+		t.Fatal(err)
+	}
+	if m := ModelCvora(mapa); m == nil || m.Verzija() != "0.2" {
+		t.Errorf("model %+v", m)
+	}
+}
+
 // Otisak ne ovisi o redoslijedu kojim su alati upisani u servis: model ih
 // uvijek dobiva abecedno.
 func TestOtisakNeOvisiORedoslijeduAlata(t *testing.T) {

@@ -266,3 +266,19 @@ func TestUpozorenjeLetviceAdministratoru(t *testing.T) {
 		}
 	}
 }
+
+// Verzija modela (adaptera) stoji u zaglavlju razgovora za sve; bez nje
+// piše da je nema.
+func TestVerzijaLetviceUZaglavlju(t *testing.T) {
+	t.Cleanup(func() { (&Server{}).SetPomocnik(Pomocnik{}) })
+	for verzija, tekst := range map[string]string{"0.1": "model (adapter) 0.1", "": "model (adapter) bez oznake verzije"} {
+		srv := serverLetvice(t, &modelLetvice{})
+		srv.SetPomocnik(Pomocnik{Letvica: srv.pomocnik.Letvica, VerzijaLetvice: verzija})
+		zaglavlje := dio(t, iscrtajSkoljku(t, DashboardViewData{CurrentUser: izmisljenaOsoba(),
+			ViewAsBanner: ViewAsBanner{Modules: models.Visibility{models.ModuleReadings: true}}}),
+			`id="letvica-naslov"`, `</div>`)
+		if !strings.Contains(zaglavlje, `<span class="letvica-verzija">`+tekst+`</span>`) {
+			t.Errorf("%q: %s", verzija, zaglavlje)
+		}
+	}
+}

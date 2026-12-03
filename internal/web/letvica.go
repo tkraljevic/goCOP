@@ -59,6 +59,17 @@ const (
 // otisakLetvice je pomocnik.StanjeOtiska modela na ovom čvoru
 var otisakLetvice atomic.Int32
 
+// verzijaLetvice je verzija modela (adaptera) za korisnika, npr.
+// „model (adapter) 0.1”
+var verzijaLetvice atomic.Value
+
+// letvicaVerzija je funkcija predloška: verzija modela (adaptera) u
+// zaglavlju razgovora, za sve (Odluke (3. 12. 2026.))
+func letvicaVerzija() string {
+	v, _ := verzijaLetvice.Load().(string)
+	return v
+}
+
 // letvicaUpozorenje je funkcija predloška: upozorenje administratoru, ili
 // prazno kad je model učen za ovo izdanje
 func letvicaUpozorenje() string {
