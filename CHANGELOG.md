@@ -4,6 +4,54 @@ Verzije prate [shemu iz administratorskih uputa](docs/INSTALACIJA.md#8-verzije):
 `0.y.x` od `0.1.0` (`v0.1.0-beta`), stabilno `z.y.x` od `1.0.0` (`v1.0.0`).
 Alfa traje dok se ne zaokruže funkcionalnosti koje program treba imati.
 
+## 0.0.77-alfa — 3. 12. 2026.
+
+Mjerni uređaj u kvaru više ne upisuje nemoguć vodostaj i ne kvari prognozu,
+stara javna očitanja čitaju se iz arhive, a Pomoć je prepisana u kraće
+odlomke. Glavna baza dobiva dvije tablice koje ostaju na računalu; program ih
+doda sam pri pokretanju. Razmjena s 0.0.76-alfa ide kao i dosad. Prvo se
+nadograđuje računalo koje preuzima vodostaje i izdaje prognozu.
+
+- **Vodostaj iznad granice letve.** Vrijednost s javne stranice, telemetrije
+  ili rezervnog izvora koja je više od 100 cm iznad najvišeg zabilježenog
+  vodostaja letve ne upisuje se, a ne upisuju se ni skokovi koji do nje vode.
+  Kad je najviši prag obrane viši od najvišeg zabilježenog, 100 cm se mjeri
+  od praga. Odbačeno se vidi na stranici letve. Letva bez najvišeg
+  zabilježenog u centimetrima ima ovu provjeru samo uz upisan prag
+  izvanrednog stanja. Nemaju je ni objekti kojima razinu vodi čovjek ili
+  elektrana. Ručni upis se ovako ne provjerava.
+- **Ispravak po ručnom očitanju.** Program više ne izvodi ispravak iz
+  vrijednosti koju je odbacio, a razliku veću od 150 cm između mjernog
+  uređaja i ručnog očitanja ne ispravlja. Očitanja koja su prije ovog izdanja
+  upisana uz preveliki ispravak treba obrisati rukom.
+- **Prognoze uz kvar mjernog uređaja.** Dok je mjerni uređaj letve u kvaru,
+  kartica više ne pokazuje porast od nekoliko metara u danima koje letvi daju
+  susjedi, a jutarnja točka i mjerilo uzdužnog profila ne uzimaju očitanja iz
+  kvara. Ručno očitanje unutar pola sata od 7 h ima prednost pred automatskim.
+- **Stara javna očitanja iz arhive.** Popis očitanja letve, izvozi i
+  pomoćnik znaju javna očitanja pročitati iz arhive vodostaja, uz vodostaj
+  ispravljen po ručnom očitanju kakav je bio u bazi. Svježa arhiva zato uz
+  izvorni niz ulaže i ispravljeni, a svaku letvu jednom uloži od početka
+  njezine povijesti u bazi, pa prvo ulaganje nakon nadogradnje traje dulje.
+  Brisanje javnih očitanja starijih od 90 dana iz baze u ovom je izdanju
+  isključeno; uključit će ga sljedeće, kad sva računala budu čitala iz arhive.
+- **Prijelaz praga nakon proglašenja.** Kad je obrana proglašena dok je voda
+  još bila ispod praga, kartica dionice sad zabilježi prijelaz čim ga
+  očitanja pokažu. Dosad je i dalje pisalo da vodostaj nije prešao prag.
+- **Arhiva.** Datoteka krivulja koja ispod zaglavlja ima samo prazne retke
+  više ne briše krivulje letve; gradnja stane s porukom.
+- **Pomoćnik.** Alati za propise spojeni u 0.0.76-alfa nisu bili na popisu
+  alata, pa ih pomoćnik nije mogao koristiti. Sad jesu.
+- **Propisi.** Mjesto objave upisano s točkom na kraju više ne završava s dvije
+  točke.
+- **Pomoć.** Profil, Kako se program koristi, Karta, Administracija,
+  Djelatnici, Prognoze, Dionice, Letve, Arhiva, Slivovi, Registri, Naslovna,
+  Očitanja, Sredstva, Sandučić i Potpisi imaju kraće odlomke i više
+  podnaslova. Usput je tekst usklađen s onim što program stvarno radi.
+- **Razmjena.** Priprema za izdvajanje razmjene u zaseban paket: poruke pri
+  pokretanju i pravilo za ime računala sad piše program. Tekstovi su isti i
+  korisnik ne vidi promjenu.
+
 ## 0.0.76-alfa — 3. 12. 2026.
 
 Prorjeđivanje starih izdanja prognoze i noćno sažimanje baza, nova stranica
