@@ -94,6 +94,10 @@ func Pripremi(baza *sql.DB) error {
 		ceka INTEGER NOT NULL DEFAULT 0,
 		velika INTEGER NOT NULL DEFAULT 0
 	);
+	CREATE TABLE IF NOT EXISTS svjeza_starije (
+		kljuc TEXT PRIMARY KEY,
+		ulozeno INTEGER NOT NULL
+	);
 	CREATE TABLE IF NOT EXISTS svjeza_arhiva_krug (
 		id INTEGER PRIMARY KEY CHECK (id = 1),
 		ulozeno INTEGER NOT NULL DEFAULT 0,
@@ -234,7 +238,10 @@ func (u *Ulagac) uloziLetvu(letva, sliv string, kraj, sada time.Time, iz *Ishod,
 	if err != nil {
 		return err
 	}
-	od := z.pocetak()
+	od, starije, err := u.odKada(letva, z)
+	if err != nil {
+		return err
+	}
 	ocitanja, err := u.ocitanja(letva, od.AddDate(0, 0, -prethodnihDana), kraj)
 	if err != nil {
 		return err
@@ -249,7 +256,35 @@ func (u *Ulagac) uloziLetvu(letva, sliv string, kraj, sada time.Time, iz *Ishod,
 	if err := u.prepisiIspravljene(sliv, letva, ocitanja, od, kraj, ostaci); err != nil {
 		return err
 	}
-	return u.zabiljezi(iz, letva, VrstaLetva, kraj, sada, VelikaPromjena(vodostajiPoDanu(ocitanja), z.prviNovi()))
+	return u.zabiljeziLetvu(iz, letva, z, ocitanja, kraj, sada, starije)
+}
+
+// zabiljeziLetvu zapamti uloženo u letvu, a uz jednokratno ulaganje starijih
+// očitanja i da je obavljeno.
+func (u *Ulagac) zabiljeziLetvu(iz *Ishod, letva string, z zapis, ocitanja []ocitanje, kraj, sada time.Time, starije bool) error {
+	if err := u.zabiljezi(iz, letva, VrstaLetva, kraj, sada, VelikaPromjena(vodostajiPoDanu(ocitanja), z.prviNovi())); err != nil || !starije {
+		return err
+	}
+	_, err := u.Baza.Exec(`INSERT OR IGNORE INTO svjeza_starije (kljuc, ulozeno) VALUES (?, ?)`, letva, sada.Unix())
+	return err
+}
+
+// odKada je prvi trenutak koji se ulaže u letvu. Letva koja je već uložena
+// jednom uloži cijelu svoju povijest iz baze (starije je istina): arhiva je
+// živa očitanja počela primati tek u rujnu 2026., a starija se iz baze
+// brišu samo kad ih arhiva drži (plan optimizacije diska, korak 4).
+func (u *Ulagac) odKada(letva string, z zapis) (od time.Time, starije bool, err error) {
+	if !z.ima {
+		return z.pocetak(), true, nil // prvo ulaganje ionako uzima sve
+	}
+	var n int
+	if err := u.Baza.QueryRow(`SELECT count(*) FROM svjeza_starije WHERE kljuc = ?`, letva).Scan(&n); err != nil {
+		return od, false, err
+	}
+	if n > 0 {
+		return z.pocetak(), false, nil
+	}
+	return time.Unix(0, 0).UTC(), true, nil
 }
 
 // dopuni upiše nizove u stablo, redom izvora i veličine.

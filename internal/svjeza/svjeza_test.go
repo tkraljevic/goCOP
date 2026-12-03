@@ -370,3 +370,54 @@ func TestUlaganjeIspravljenog(t *testing.T) {
 		t.Errorf("izvorni niz ima %d sati, očekivano 5: %+v", len(hv), hv)
 	}
 }
+
+// Letva koja je već uložena jednom uloži i starija očitanja iz baze, koja
+// su prije ostala izvan arhive, zajedno s ispravljenim vodostajem; poslije
+// se ulaže kao i prije, od zadnjeg uloženog dana.
+func TestJednokratnoUlaganjeStarijih(t *testing.T) {
+	u, koren := cvor(t)
+	if err := Pripremi(u.Baza); err != nil {
+		t.Fatal(err)
+	}
+	if err := u.zapamti("proba", VrstaLetva, zg(2026, 11, 20, 0), zg(2026, 11, 20, 1), false); err != nil {
+		t.Fatal(err)
+	}
+	sirovo := 100
+	upisi(t, u, "proba", javnivodostaji.Podrijetlo, zg(2026, 8, 1, 10), 110, &sirovo, nil, "")
+	upisi(t, u, "proba", javnivodostaji.Podrijetlo, zg(2026, 11, 24, 10), 210, nil, nil, "")
+	if _, err := u.Ulozi(zg(2026, 11, 25, 1), true, false); err != nil {
+		t.Fatal(err)
+	}
+	if hv := redci(t, koren, "dunav", "proba", "hv-uzivo", "vodostaj"); len(hv) != 2 || hv[0].Vrijednost != 100 {
+		t.Errorf("izvorni niz nakon jednokratnog ulaganja: %+v", hv)
+	}
+	if isp := redci(t, koren, "dunav", "proba", arhiva.Ispravljeni("hv-uzivo"), "vodostaj"); len(isp) != 1 || isp[0].Vrijednost != 110 {
+		t.Errorf("ispravljeni niz nakon jednokratnog ulaganja: %+v", isp)
+	}
+
+	upisi(t, u, "proba", javnivodostaji.Podrijetlo, zg(2026, 8, 2, 10), 120, nil, nil, "")
+	upisi(t, u, "proba", javnivodostaji.Podrijetlo, zg(2026, 11, 25, 10), 220, nil, nil, "")
+	if _, err := u.Ulozi(zg(2026, 11, 26, 1), true, false); err != nil {
+		t.Fatal(err)
+	}
+	if hv := redci(t, koren, "dunav", "proba", "hv-uzivo", "vodostaj"); len(hv) != 3 {
+		t.Errorf("drugo ulaganje opet je uzelo staro ili nije uzelo novo: %+v", hv)
+	}
+}
+
+// Bez tablice jednokratnog ulaganja ulaganje letve javlja grešku.
+func TestJednokratnoUlaganjeGreska(t *testing.T) {
+	u, _ := cvor(t)
+	if err := Pripremi(u.Baza); err != nil {
+		t.Fatal(err)
+	}
+	if err := u.zapamti("proba", VrstaLetva, zg(2026, 11, 20, 0), zg(2026, 11, 20, 1), false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := u.Baza.Exec(`DROP TABLE svjeza_starije`); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := u.odKada("proba", zapis{ima: true}); err == nil {
+		t.Error("bez tablice odKada je prošao bez greške")
+	}
+}
