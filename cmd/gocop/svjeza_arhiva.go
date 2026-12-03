@@ -11,8 +11,10 @@ package main
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"log"
 	"os"
+	"sort"
 	"sync"
 	"time"
 
@@ -40,7 +42,10 @@ type svjezaArhiva struct {
 	// izgradjene su letve izgrađene danas nakon ulaganja; pri izdavanju
 	// paketa ne grade se opet
 	izgradjene map[string]bool
-	javljeno   sync.Once // „nema stabla” ide u dnevnik jednom
+	// zaGradnju su uložene letve koje nisu izgrađene jer je arhiva bila
+	// zauzeta (npr. ugradnja paketa); grade se idući krug, isti dan
+	zaGradnju map[string]bool
+	javljeno  sync.Once // „nema stabla” ide u dnevnik jednom
 }
 
 // novaSvjezaArhiva slaže dnevno ulaganje čvora; oborine su nil bez baze
@@ -53,10 +58,10 @@ func novaSvjezaArhiva(baza, oborineDB *sql.DB, podaci string, uloge func() peers
 // jednomDnevno uloži svježe podatke ako danas još nisu uloženi i odmah
 // izgradi uložene letve u arhivu ovog čvora (njegov spoj i dnevni modeli
 // tako sutra ujutro vide nove dane), a paket ostalima izda samo letvama i
-// točkama kojima je na redu (svjeza.NaRedu); točku tada i izgradi. Letve kojima gradnja ili
-// izdavanje paketa nije uspjelo (npr. arhiva je bila zauzeta) pokušaju se
-// idući krug. Drugo
-// ulaganje koje upravo traje se preskače. Zove se iz satnog kruga, u
+// točkama kojima je na redu (svjeza.NaRedu); točku tada i izgradi. Letve
+// koje nisu izgrađene jer je arhiva bila zauzeta, i letve kojima izdavanje
+// paketa nije uspjelo, pokušaju se idući krug. Drugo ulaganje koje upravo
+// traje se preskače. Zove se iz satnog kruga, u
 // pozadini, jer gradnja i izdavanje traju.
 func (s *svjezaArhiva) jednomDnevno(sada time.Time) {
 	if s == nil || s.ulagac == nil {
@@ -88,12 +93,25 @@ func (s *svjezaArhiva) uloziIIzdaj(sada time.Time, dan string, ulozeno bool) {
 		if !ulaze {
 			return
 		}
-		s.izgradjene = s.izgradi(ulozene)
+		s.naGradnju(ulozene)
 	}
+	s.izgradi()
 	sve := s.izdajNaRedu(sada)
 	s.mu.Lock()
-	s.ostalo = !sve
+	s.ostalo = !sve || len(s.zaGradnju) > 0
 	s.mu.Unlock()
+}
+
+// naGradnju stavi danas uložene letve na gradnju, uz one koje od prije
+// čekaju jer je arhiva bila zauzeta.
+func (s *svjezaArhiva) naGradnju(ulozene []string) {
+	s.izgradjene = map[string]bool{}
+	if s.zaGradnju == nil {
+		s.zaGradnju = map[string]bool{}
+	}
+	for _, l := range ulozene {
+		s.zaGradnju[l] = true
+	}
 }
 
 // ulozi je ulaganje završenih dana. ulaze javlja ulaže li ovaj čvor uopće
@@ -123,21 +141,37 @@ func (s *svjezaArhiva) ulozi(sada time.Time) (ulaze, gotovo bool, ulozene []stri
 	return true, true, iz.Letve
 }
 
-// izgradi izgradi letve u arhivu ovog čvora, bez paketa; vraća izgrađene. Letva kojoj gradnja ne uspije izgradi se pri izdavanju paketa
+// izgradi izgradi uložene letve u arhivu ovog čvora, bez paketa. Kad je
+// arhiva zauzeta, staje: ta i preostale letve grade se idući krug. Letva
+// kojoj gradnja ne uspije iz drugog razloga izgradi se pri izdavanju paketa
 // ili sutra, kad se opet uloži.
-func (s *svjezaArhiva) izgradi(letve []string) map[string]bool {
-	pocetak := time.Now()
-	out := map[string]bool{}
+func (s *svjezaArhiva) izgradi() {
+	if len(s.zaGradnju) == 0 {
+		return
+	}
+	letve := make([]string, 0, len(s.zaGradnju))
+	for l := range s.zaGradnju {
+		letve = append(letve, l)
+	}
+	sort.Strings(letve)
+	pocetak, izgradjeno := time.Now(), 0
 	for _, l := range letve {
-		if _, err := s.arh.IzgradiLetvu(l, nil); err != nil {
+		_, err := s.arh.IzgradiLetvu(l, nil)
+		var zauzeto *arhiva.Zauzeto
+		if errors.As(err, &zauzeto) {
+			log.Printf("svježa arhiva: gradnja odgođena za idući krug, %d letvi čeka: %v", len(s.zaGradnju), err)
+			break
+		}
+		delete(s.zaGradnju, l)
+		if err != nil {
 			log.Printf("svježa arhiva, gradnja %s: %v", l, err)
 			continue
 		}
-		out[l] = true
+		s.izgradjene[l] = true
+		izgradjeno++
 	}
 	log.Printf("svježa arhiva: u arhivu ovog računala izgrađeno %d od %d letvi (%s)",
-		len(out), len(letve), time.Since(pocetak).Round(time.Second))
-	return out
+		izgradjeno, len(letve), time.Since(pocetak).Round(time.Second))
 }
 
 // izdajNaRedu izgradi i izda letve i točke kojima je paket na redu i
@@ -179,6 +213,8 @@ func (s *svjezaArhiva) izdaj(letve []string) ([]string, int) {
 				log.Printf("svježa arhiva, gradnja %s: %v", l, err)
 				continue
 			}
+			s.izgradjene[l] = true
+			delete(s.zaGradnju, l)
 		}
 		iz, err := s.arh.IzdajArhivu(l, false, nil)
 		if err != nil {
