@@ -1,6 +1,8 @@
 package service
 
 import (
+	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -118,5 +120,39 @@ func TestZadaciPodrucjaPoPravuZadavanja(t *testing.T) {
 	o.baza.Close()
 	if _, _, err := o.vs.ZadaciPodrucja(ctx, rukovoditelj, 1, time.Time{}); err == nil {
 		t.Error("zadaci područja bez baze bez greške")
+	}
+}
+
+// Kartica Zadaci rukovoditelja čita zadatke preko Zadaci. Vodočuvar ima 120
+// zadataka: najstariji je još otvoren, a ostali su obavljeni. Otvoreni mora
+// doći bez obzira na granicu od 100, a zaključenih dođe najviše 100,
+// najnoviji. Vodočuvar je izmišljen.
+func TestZadaciNeGubeStarOtvoreni(t *testing.T) {
+	o := novaOkolinaVodocuvara(t)
+	ctx := t.Context()
+	const vodocuvar = "01900000-0000-7000-8000-00000000b120"
+	pocetak := time.Date(2026, 1, 5, 8, 0, 0, 0, models.Zagreb)
+	for i := range 120 {
+		z := &models.Zadatak{ID: fmt.Sprintf("z-%03d", i), UserID: vodocuvar, AreaID: 1, Tekst: "obići nasip",
+			ZadanoAt: pocetak.Add(time.Duration(i) * time.Hour), Status: models.ZadatakObavljen}
+		if i == 0 {
+			z.Tekst, z.Status = "pregledati ustavu", models.ZadatakOtvoren
+		} else {
+			ob := z.ZadanoAt.Add(30 * time.Minute)
+			z.Obavljeno, z.ObavljenoAt = "obiđeno", &ob
+		}
+		if err := o.repo.SaveZadatak(ctx, z); err != nil {
+			t.Fatal(err)
+		}
+	}
+	zadaci := o.vs.Zadaci(ctx, vodocuvar)
+	if !slices.ContainsFunc(zadaci, func(z models.Zadatak) bool { return z.ID == "z-000" && z.Otvoren() }) {
+		t.Fatal("najstariji otvoreni zadatak izostao")
+	}
+	if len(zadaci) != 101 {
+		t.Errorf("%d zadataka, htio otvoreni i 100 zaključenih", len(zadaci))
+	}
+	if zadaci[0].ID != "z-119" || zadaci[len(zadaci)-1].ID != "z-000" {
+		t.Errorf("redoslijed: prvi %s, zadnji %s", zadaci[0].ID, zadaci[len(zadaci)-1].ID)
 	}
 }
