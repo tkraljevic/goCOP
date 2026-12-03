@@ -20,13 +20,14 @@ import (
 // migracije: ključ čvora (provjeriKljuc), pa ime protokola mreže pod kojim
 // je baza ušla u mrežu (peers.ProvjeriProtokolMreze). Kopirana mapa
 // podataka pokrenuta s drugim [sync] protokol ne kreće, da testna simulacija
-// ne radi s pravim članstvom. Obje provjere bazu samo čitaju.
+// ne radi s pravim članstvom. Obje provjere bazu samo čitaju. Tekst za
+// korisnika daje porukaPokretanja, ovdje i nigdje drugdje.
 func provjeriPokretanje(cfg config.Config, cfgFrom string, dopustiNovi bool) error {
 	if err := provjeriKljuc(cfg, cfgFrom, dopustiNovi); err != nil {
-		return err
+		return porukaPokretanja(err)
 	}
 	if err := peers.ProvjeriProtokolMreze(cfg.DB, cfg.Sync.Protokol); err != nil {
-		return err
+		return porukaPokretanja(err)
 	}
 	// prvo pokretanje novog izdanja kopira bazu prije nego je promijeni, i
 	// bez Postave (slika za Docker, ručno pokretanje); bazu ne dira

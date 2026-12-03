@@ -11,7 +11,6 @@ import (
 	"testing"
 
 	"gocop/internal/db"
-	"gocop/internal/imecvora"
 )
 
 // bazaZaKljuc napravi bazu sa shemom uz koju nema ključa čvora; sVerzijom
@@ -44,8 +43,7 @@ func zapisDnevnika(t *testing.T) *bytes.Buffer {
 }
 
 // Postojeći čvor (knjiga nije prazna) bez ključa uz bazu ne kreće: greška
-// kaže koja datoteka nedostaje i gdje, da bi novi ključ bio novi identitet
-// koji upareni čvorovi odbijaju, i kako dalje. Ključ se pritom ne stvara.
+// kaže koja datoteka nedostaje i gdje. Ključ se pritom ne stvara.
 func TestPostojeciCvorBezKljucaNeKrece(t *testing.T) {
 	put := bazaZaKljuc(t, true)
 	novi, err := ProvjeriKljucCvora(put, false)
@@ -57,19 +55,15 @@ func TestPostojeciCvorBezKljucaNeKrece(t *testing.T) {
 	if nema.Kljuc != kljuc || nema.Baza != put {
 		t.Errorf("odbijanje: %+v", nema)
 	}
+	// namjerno promijenjeno: N05. Uputu korisniku (što učiniti, zastavica,
+	// INSTALACIJA.md) piše goCOP; cijeli tekst čuva TestUputaKljucaCijeliTekst
+	// u cmd/gocop. Ovdje ostaje kratak tekst s putovima.
 	poruka := err.Error()
-	for _, mora := range []string{
-		"Čvor se ne pokreće", kljuc, put, "novi identitet", "odbili bi razmjenu",
-		"Vratite izvornu datoteku node-key u " + filepath.Dir(put), "sigurnosne kopije",
-		"-novi-kljuc-cvora uz ovu bazu (-db " + put + ")", "kao korisnik pod kojim inače radi",
-		"INSTALACIJA.md, poglavlje 3", "opozovite mu članstvo",
-	} {
-		if !strings.Contains(poruka, mora) {
-			t.Errorf("u poruci nema %q:\n%s", mora, poruka)
-		}
+	if want := "nema ključa čvora " + kljuc + ", a baza " + put + " već ima podatke"; poruka != want {
+		t.Errorf("poruka:\n%s\nočekivano:\n%s", poruka, want)
 	}
-	if strings.Contains(poruka, "gocop.toml") {
-		t.Errorf("postavke su na mjestu, a poruka ih spominje:\n%s", poruka)
+	if nema.Postavke != "" || strings.Contains(poruka, "postavki") {
+		t.Errorf("postavke su na mjestu, a odbijanje ih spominje: %+v", nema)
 	}
 	if _, err := os.Stat(kljuc); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("provjera je napravila ključ: %v", err)
@@ -77,9 +71,7 @@ func TestPostojeciCvorBezKljucaNeKrece(t *testing.T) {
 }
 
 // Kad uz ključ nema ni postavki (kućni server, 5. 10. 2026.: mover je odnio
-// oboje), odbijanje kaže i za njih: treba vratiti obje datoteke, a ako
-// postavki više nema, napisati ih s dosadašnjim imenom prije novog ključa,
-// jer bi čvor inače s novim ključem krenuo pod zadanim imenom
+// oboje), odbijanje kaže i za njih
 func TestOdbijanjeKadNemaNiPostavki(t *testing.T) {
 	dir := t.TempDir()
 	e := &KljucNedostaje{
@@ -87,16 +79,13 @@ func TestOdbijanjeKadNemaNiPostavki(t *testing.T) {
 		Baza:     filepath.Join(dir, "gocop.db"),
 		Postavke: filepath.Join(dir, "gocop.toml"),
 	}
+	// namjerno promijenjeno: N05. Uputu s postavkama i zadanim imenom čvora
+	// piše goCOP (TestUputaKljucaCijeliTekst u cmd/gocop); peers u kratkom
+	// tekstu kaže samo da ni postavki nema.
 	poruka := e.Error()
-	for _, mora := range []string{
-		"Uz bazu nema ni postavki " + e.Postavke, "ime čvora u mreži",
-		"Vratite izvorne datoteke node-key i gocop.toml u " + dir,
-		"id = \"…\" pod [node]", "pod zadanim imenom " + imecvora.Stari,
-		"-novi-kljuc-cvora",
-	} {
-		if !strings.Contains(poruka, mora) {
-			t.Errorf("u poruci nema %q:\n%s", mora, poruka)
-		}
+	want := "nema ključa čvora " + e.Kljuc + ", a baza " + e.Baza + " već ima podatke; uz bazu nema ni postavki " + e.Postavke
+	if poruka != want {
+		t.Errorf("poruka:\n%s\nočekivano:\n%s", poruka, want)
 	}
 }
 
