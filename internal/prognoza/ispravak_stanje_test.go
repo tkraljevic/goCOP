@@ -8,7 +8,7 @@ import (
 
 // Svi nizovi u ovim testovima su izmišljeni.
 
-func postaviIspravakPoStanju(t *testing.T, f func(Izvor, Niz, int64) (float64, float64, bool)) {
+func postaviIspravakPoStanju(t *testing.T, f func(Karika, Niz, int64) (float64, float64, bool)) {
 	t.Helper()
 	staro := IspravakPoStanju
 	IspravakPoStanju = f
@@ -31,8 +31,8 @@ func TestIspravakPoStanjuMijenjaSamoKadJePostavljen(t *testing.T) {
 		t.Fatalf("bez ispravka po stanju na +12 h %g, želim 130", x)
 	}
 
-	postaviIspravakPoStanju(t, func(iz Izvor, _ Niz, _ int64) (float64, float64, bool) {
-		return 6, 0, iz == donja
+	postaviIspravakPoStanju(t, func(k Karika, _ Niz, _ int64) (float64, float64, bool) {
+		return 6, 0, k == Karika{Izvor: donja}
 	})
 	izdane, err = NovoRacunalo(lanac(1, 0, 5, 3), nizovi, sada).Prognoziraj("donja", 24, "proba")
 	if err != nil {
@@ -117,7 +117,7 @@ func TestGraniceIzNiza(t *testing.T) {
 // Kad pogreška karike blijedi s poluvijekom 12 h i stalnog dijela nema,
 // učenje mora naći 12 h i udio 0; kad je pogreška stalna, udio 1.
 func TestNauciNalaziPoluvijekIUdio(t *testing.T) {
-	iz := Izvor{Letva: "donja", Velicina: "vodostaj"}
+	iz := Karika{Izvor: Izvor{Letva: "donja", Velicina: "vodostaj"}}
 	m := noviMjerenjeIspravka(2001, 2003)
 	brzo := NovoStanje(SmjerRaste, RazinaVisoka)
 	stalno := NovoStanje(SmjerMiruje, RazinaNiska)
@@ -163,15 +163,46 @@ func TestIspravakIzTablice(t *testing.T) {
 	par := DanasnjiIspravak()
 	s := NovoStanje(SmjerMiruje, RazinaSrednja)
 	par[s] = ParametriIspravka{Poluvijek: 24, Udio: 0.5, Naucen: true}
-	f := IspravakIzTablice(map[Izvor]GraniceStanja{iz: g}, map[Izvor][BrojStanja]ParametriIspravka{iz: par})
+	k := Karika{Izvor: iz}
+	f := IspravakIzTablice(map[Izvor]GraniceStanja{iz: g}, map[Karika][BrojStanja]ParametriIspravka{k: par})
 	sat := int64(500000)
-	if p, u, ok := f(iz, ravanNiz(sat-100, sat, 200, 0), sat); !ok || p != 24 || u != 0.5 {
+	if p, u, ok := f(k, ravanNiz(sat-100, sat, 200, 0), sat); !ok || p != 24 || u != 0.5 {
 		t.Errorf("naučeno stanje: %g %g %v", p, u, ok)
 	}
-	if _, _, ok := f(iz, ravanNiz(sat-100, sat, 350, 0), sat); ok {
+	if _, _, ok := f(Karika{Izvor: iz, Inacica: 1}, ravanNiz(sat-100, sat, 200, 0), sat); ok {
+		t.Error("rezervna inačica bez svoje tablice mora ostati na današnjem ispravku")
+	}
+	if _, _, ok := f(k, ravanNiz(sat-100, sat, 350, 0), sat); ok {
 		t.Error("nenaučeno stanje mora ostati na današnjem ispravku")
 	}
-	if _, _, ok := f(Izvor{Letva: "druga", Velicina: "vodostaj"}, ravanNiz(sat-100, sat, 200, 0), sat); ok {
+	if _, _, ok := f(Karika{Izvor: Izvor{Letva: "druga", Velicina: "vodostaj"}}, ravanNiz(sat-100, sat, 200, 0), sat); ok {
 		t.Error("karika bez tablice mora ostati na današnjem ispravku")
+	}
+}
+
+// Kuka dobiva inačicu koja kariku stvarno računa: ostatak rezervne
+// inačice ne smije dobiti brojeve naučene na glavnoj.
+func TestIspravakPoStanjuDobivaInacicu(t *testing.T) {
+	sada := int64(1000)
+	gornja := Izvor{Letva: "gornja", Velicina: "vodostaj"}
+	donja := Izvor{Letva: "donja", Velicina: "vodostaj"}
+	nizovi := map[Izvor]Niz{gornja: ravanNiz(900, sada, 100, 0), donja: ravanNiz(900, sada, 130, 0)}
+	pojasi := lanac(1, 0, 5, 3)
+	for i := range pojasi["donja"] {
+		pojasi["donja"][i].Inacica = 1
+	}
+	var dobio []Karika
+	postaviIspravakPoStanju(t, func(k Karika, _ Niz, _ int64) (float64, float64, bool) {
+		dobio = append(dobio, k)
+		return 0, 0, false
+	})
+	if _, err := NovoRacunalo(pojasi, nizovi, sada).Prognoziraj("donja", 6, "proba"); err != nil {
+		t.Fatal(err)
+	}
+	if len(dobio) == 0 || dobio[0] != (Karika{Izvor: donja, Inacica: 1}) {
+		t.Errorf("kuka je dobila %v, želim donju u inačici 1", dobio)
+	}
+	if i := (&Racunalo{}).inacica(donja); i != 0 {
+		t.Errorf("karika bez računa: inačica %d, želim 0", i)
 	}
 }
