@@ -41,3 +41,19 @@ func TestIzvozPitanjaKrozRutu(t *testing.T) {
 		t.Error("gumb izvoza stoji i bez izbora Pitanja")
 	}
 }
+
+// Kad se pitanja ne daju pročitati, administrator dobije poruku, a ne pola datoteke
+func TestIzvozPitanjaKvarBaze(t *testing.T) {
+	o := novaOkolinaPrijaveGreske(t)
+	if _, err := o.baza.Exec(`DROP TABLE prijave_gresaka`); err != nil {
+		t.Fatal(err)
+	}
+	w := o.zahtjev(http.MethodGet, putIzvozaPitanja, o.ivo, nil, nil)
+	if w.Code != http.StatusInternalServerError || w.Header().Get("Content-Disposition") != "" || !strings.Contains(w.Body.String(), "ne mogu izvesti") {
+		t.Errorf("kvar baze: %d %q %q", w.Code, w.Header().Get("Content-Disposition"), w.Body.String())
+	}
+	o.server.SetPrijaveGresaka(nil)
+	if w := o.zahtjev(http.MethodGet, putIzvozaPitanja, o.ivo, nil, nil); w.Code != http.StatusNotFound {
+		t.Errorf("bez prijava: %d", w.Code)
+	}
+}

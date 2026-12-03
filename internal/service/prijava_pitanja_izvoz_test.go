@@ -83,3 +83,18 @@ func TestImaBrojke(t *testing.T) {
 		}
 	}
 }
+
+// Kratki id ostaje cijeli, upit i sidro ne idu u stranicu, a kvar baze je greška
+func TestIzvozPitanjaRubovi(t *testing.T) {
+	r := redakZaUcenje(&models.PrijavaGreske{ID: "abc", Stranica: "/karta#sloj", TemaObjave: "karte"})
+	if r.ID != "korisnik-abc" || r.Stranica != "/karta" || r.Brojke {
+		t.Errorf("%+v", r)
+	}
+	s, _, baza := servisPrijavaGreskeSBazom(t)
+	if _, err := baza.Exec(`DROP TABLE prijave_gresaka`); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.IzvozPitanja(context.Background()); err == nil {
+		t.Error("kvar baze nije javljen")
+	}
+}
