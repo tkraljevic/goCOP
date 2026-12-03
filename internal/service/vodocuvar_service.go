@@ -455,8 +455,10 @@ func (s *VodocuvarService) SetOrg(o *repository.OrgRepository) { s.org = o }
 
 // ocitanja slaže tekst vodostaja koje je vodočuvar očitao tog dana
 func (s *VodocuvarService) ocitanja(ctx context.Context, userID string, dan time.Time) string {
-	t, _ := s.ocitanjaDana(ctx, userID, dan)
-	return t
+	if t, err := s.ocitanjaDana(ctx, userID, dan); err == nil {
+		return t
+	}
+	return ""
 }
 
 // ocitanjaDana je ocitanja koji javlja i grešku čitanja
