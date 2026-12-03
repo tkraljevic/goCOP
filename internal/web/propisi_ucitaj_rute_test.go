@@ -266,6 +266,30 @@ func TestAktIzvanNNKrozRute(t *testing.T) {
 	}
 }
 
+// Mjesto objave upisano s točkom na kraju ne dobije na stranici propisa
+// drugu točku, a upisano bez točke dobije jednu. Primjeri su izmišljeni.
+func TestAktIzvanNNJednaTockaNaStranici(t *testing.T) {
+	o := novaOkolinaPropisa(t)
+	o.server.SetPropisi(service.NewPropisiService(o.repo, lazniDohvatRute{}))
+	for _, c := range []struct{ naziv, izvan, recenica string }{
+		{"Pravilnik o čizmama", "Sporazum dviju komisija, potpisan u Primjerovu 10. 6. 1994.",
+			"Objavljen je ili odobren: Sporazum dviju komisija, potpisan u Primjerovu 10. 6. 1994.</p>"},
+		{"Pravilnik o kabanicama", "Stalna komisija za vode, XXII. zasjedanje",
+			"Objavljen je ili odobren: Stalna komisija za vode, XXII. zasjedanje.</p>"},
+	} {
+		_, upit := mjesto(t, o.posalji("/propisi/ucitaj", o.admin, url.Values{"nacin": {"tekst"}, "naziv": {c.naziv},
+			"izvan_nn": {c.izvan}, "datum_objave": {"2019-10-03"}, "tekst": {tekstPravilnikaRute}}))
+		put, _ := mjesto(t, o.posalji("/propisi/ucitaj/spremi", o.admin, url.Values{"p": {upit.Get("p")}, "skupina": {"Ostali"}}))
+		tijelo := o.get(put, o.admin).Body.String()
+		if !strings.Contains(tijelo, c.recenica) || strings.Contains(tijelo, "..</p>") {
+			t.Errorf("%s: stranica nema rečenicu %q ili ima dvije točke", put, c.recenica)
+		}
+		if !strings.Contains(tijelo, c.izvan+" · ") {
+			t.Errorf("%s: pod naslovom ne stoji mjesto objave kako je upisano", put)
+		}
+	}
+}
+
 // Kad čitanje ne uspije, obrazac se vraća popunjen, s rečenicom zašto, i
 // ništa se ne sprema; datoteka .txt mora biti UTF-8
 func TestUcitavanjeGreskaVracaObrazac(t *testing.T) {
