@@ -360,7 +360,7 @@ func (h *SettingsHandler) HandleProcitajZahtjev(w http.ResponseWriter, r *http.R
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	z, err := peers.ProcitajZahtjev([]byte(req.Zahtjev))
+	z, err := h.peers.ProcitajZahtjev([]byte(req.Zahtjev))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
@@ -389,7 +389,7 @@ func (h *SettingsHandler) HandlePrimiZahtjev(w http.ResponseWriter, r *http.Requ
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	z, err := peers.ProcitajZahtjev([]byte(req.Zahtjev))
+	z, err := h.peers.ProcitajZahtjev([]byte(req.Zahtjev))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return

@@ -973,6 +973,9 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	// prognoza (Odluke (25. 10. 2026.)).
 	kvarovi := kvaroviMjerila(*dbPath, arhivaPut, pragovi)
 	server.SetKvaroviMjerila(kvarovi)
+	// Što prognoza ne uzima kao mjerenje (lažni skok, kvar koji potvrđuje
+	// susjedna letva), ne uzima ni stranica Prognoze kad sama čita očitanja.
+	server.SetSitoPrognoze(sitoPrognoze(*dbPath, pragovi, kvarovi))
 	go potrosnja.Radi(syncCtx, potrosnja.KvaroviMjerila, func(ctx context.Context) { pripremiKvarove(ctx, kvarovi) })
 	// procesor zadnjih 10 minuta za stranicu Potrošnja resursa
 	go potrosnja.Uzorkuj(syncCtx)
@@ -1124,11 +1127,14 @@ func splitPairs(s string) map[string]string {
 // postaviRazmjenu prenosi postavke iz [sync] u razmjenu: prati li čvor sve,
 // smije li razmjena koristiti Tailscale ([sync] tailscale = false: radi
 // kao da Tailscalea nema) i ime protokola mreže. Poziva se prije Serve i
-// Announce, koji rade pod imenom zadanim u tom trenutku.
+// Announce, koji rade pod imenom zadanim u tom trenutku. Uz to zadaje
+// pravilo za ime računala u zahtjevu za primanje na daljinu: isto ono
+// koje vrijedi za ime ovog čvora (imecvora.Provjeri).
 func postaviRazmjenu(s *peers.Service, cfg config.Config) {
 	s.SetWantsAll(cfg.Sync.All)
 	s.PostaviTailscale(cfg.Sync.Tailscale)
 	s.PostaviProtokol(cfg.Sync.Protokol)
+	s.PostaviPraviloImena(imecvora.Provjeri)
 }
 
 // postaviPrimanjeUMrezu zadaje razmjeni što radi kad računalo uđe u mrežu

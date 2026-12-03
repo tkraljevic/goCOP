@@ -65,3 +65,23 @@ func TestProtokolRazmjeneIzDatoteke(t *testing.T) {
 		t.Errorf("zadano ime uz mrežu simulacije: %v", err)
 	}
 }
+
+// Pokretanje zadaje razmjeni pravilo za ime računala u zahtjevu za
+// primanje na daljinu (imecvora.Provjeri), pa zahtjev s neispravnim imenom
+// dobije isti tekst kao prije, kad je pravilo bilo ugrađeno u razmjenu
+func TestPostaviRazmjenuZadajePraviloImena(t *testing.T) {
+	novi, _ := servisZaPostavke(t, "Velika Slova", "Probni")
+	zahtjev, _, err := novi.NapraviZahtjev()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, _ := servisZaPostavke(t, "cop-osijek", "Ured")
+	if _, err := s.ProcitajZahtjev(zahtjev); err != nil {
+		t.Fatalf("bez pravila ime se ne provjerava: %v", err)
+	}
+	postaviRazmjenu(s, config.Default())
+	const ocekivano = "ime čvora u zahtjevu: ime čvora smije imati mala slova bez kvačica, brojke i crticu (ne na početku ni kraju), npr. pperic-thinkpad"
+	if _, err := s.ProcitajZahtjev(zahtjev); err == nil || err.Error() != ocekivano {
+		t.Errorf("zahtjev s imenom „Velika Slova”: %v", err)
+	}
+}

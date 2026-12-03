@@ -469,7 +469,8 @@ func OpisMetode(udio int, izdaje string) []OdjeljakMetode {
 				"računa se u Trstu; mađarske kote preračunate su dodavanjem 0,675 m."),
 			tekstM("Letve stoje redom niz tok, ali razmak nije u mjerilu, da gusto posađene letve dobiju mjesta za "+
 				"natpis. Iznad letve piše jutarnji vodostaj, a boja točke je faza obrane. Prije 7 h stoji zadnje "+
-				"očitanje od 4 h. Peti i šesti dan daje dnevni model; letva bez njega uzima te dane od susjeda, a "+
+				"očitanje od 4 h. Ručno očitanje oko 7 h ima prednost pred automatskim, a očitanje koje prognoza ne "+
+				"uzima zbog kvara mjernog uređaja nije jutro. Peti i šesti dan daje dnevni model; letva bez njega uzima te dane od susjeda, a "+
 				"gdje nema ni toga, crta prestaje. Pragovi obrane ucrtaju se kad im se voda približi. Oko "+
 				"plave crte je svijetla ploha raspona, i za peti i šesti dan, ondje gdje ih daje dnevni model."),
 			tekstM("Profil Dunava kreće od Komároma. Nagybajcs i Wildungsmauer imaju samo satni lanac, koji vrh drži "+
