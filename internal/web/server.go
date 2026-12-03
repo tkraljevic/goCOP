@@ -74,6 +74,9 @@ type Server struct {
 	propisi        *service.PropisiService       // Dokumenti › Propisi, propisi_rute.go
 	pomocnik       Pomocnik                      // vrata /mcp i ključevi pomoćnika, pomocnik_mcp.go
 	ogranicenjeMCP *ogranicenjeUpita             // granica upita na /mcp
+	// granica pitanja Letvici i korisnici koji upravo čekaju odgovor (letvica.go)
+	ogranicenjeLetvice *ogranicenjeUpita
+	zauzetiLetvice     zauzetiLetvice
 
 	stareLozinke *stareLozinke                                     // računi sa starom zajedničkom lozinkom, stare_lozinke.go
 	postavljanje *PostavljanjeHandler                              // stranica Postavljanje svježeg čvora
@@ -452,6 +455,8 @@ func templateFuncs() template.FuncMap {
 		"postavkeKarte":     postavkeKarteZaStranicu,
 		"ikonaVrste":        models.IkonaVrste,
 		"imaVektorskuKartu": imaVektorskuKartu,
+		"letvica":           letvicaUkljucena,
+		"letvicaOznaka":     letvicaOznaka,
 		"roleOptions":       roleOptions,
 		"humanBytes":        humanBytes,
 		"velicinaDatoteke":  func(n int) string { return velicinaDatoteke(int64(n)) },
@@ -1196,6 +1201,9 @@ func (s *Server) setupRoutes() {
 	s.mux.Handle("POST /profile/rezervni-kodovi.txt", s.authMiddleware(http.HandlerFunc(usersH.HandleRezervniKodoviTxt)))
 	// pomoćnik: vrata /mcp i osobni ključevi na profilu
 	s.rutePomocnika(usersH)
+	// pitanje Letvici (letvica.go), s granicom pitanja u minuti
+	s.ogranicenjeLetvice = novoOgranicenjeUpita(pitanjaPoKorisniku, pitanjaUkupno, prozorUpita)
+	s.mux.Handle("POST /letvica/pitaj", s.authMiddleware(http.HandlerFunc(s.pitajLetvicu)))
 
 	// Pregled tuđim očima — administrator vidi program kao odabrani djelatnik
 	s.mux.Handle("POST /view-as/stop", s.authMiddleware(http.HandlerFunc(authH.HandleStopViewAs)))

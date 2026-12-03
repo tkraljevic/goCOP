@@ -1,0 +1,232 @@
+package web
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/google/uuid"
+
+	"gocop/internal/models"
+	"gocop/internal/pomocnik"
+)
+
+// modelLetvice odgovara zadanim porukama redom; blok zadrži prvi odgovor
+// dok test ne pusti
+type modelLetvice struct {
+	mu       sync.Mutex
+	odgovori []pomocnik.Poruka
+	err      error
+	blok     chan struct{}
+	krenuo   chan struct{}
+}
+
+func (m *modelLetvice) Odgovori(context.Context, []pomocnik.Poruka, []pomocnik.OpisAlata) (pomocnik.Poruka, error) {
+	if m.blok != nil {
+		m.krenuo <- struct{}{}
+		<-m.blok
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.err != nil {
+		return pomocnik.Poruka{}, m.err
+	}
+	o := m.odgovori[0]
+	m.odgovori = m.odgovori[1:]
+	return o, nil
+}
+
+func (m *modelLetvice) Naziv() string { return "Probni" }
+func (m *modelLetvice) Vanjski() bool { return false }
+
+type vidiOcitanja struct{}
+
+func (vidiOcitanja) Visibility(context.Context, *models.User, *models.UserPermissions) (models.Visibility, error) {
+	return models.Visibility{models.ModuleReadings: true}, nil
+}
+
+type bezZapisaLetvice struct{}
+
+func (bezZapisaLetvice) Zapisi(context.Context, pomocnik.Poziv) error { return nil }
+
+// serverLetvice je poslužitelj s Letvicom nad jednim alatom Očitanja
+func serverLetvice(t *testing.T, m *modelLetvice) *Server {
+	t.Helper()
+	s, err := pomocnik.Novi(pomocnik.Postavke{Moduli: vidiOcitanja{}, Zapis: bezZapisaLetvice{}, Alati: []pomocnik.Alat{{
+		Ime: "get_readings", Opis: "očitanja", Modul: models.ModuleReadings, SamoCita: true, Ulaz: []byte(`{"type":"object"}`),
+		Izvedi: func(context.Context, pomocnik.Korisnik, json.RawMessage) (any, error) {
+			return map[string]int{"cm": 312}, nil
+		},
+	}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &Server{mux: http.NewServeMux()}
+	srv.SetPomocnik(Pomocnik{Letvica: pomocnik.NoviRazgovor(s, m, nil)})
+	srv.ogranicenjeLetvice = novoOgranicenjeUpita(pitanjaPoKorisniku, pitanjaUkupno, prozorUpita)
+	return srv
+}
+
+// pitanje je zahtjev s prijavljenim korisnikom u kontekstu
+func pitanje(u *models.User, tijelo string, tudjim bool) *http.Request {
+	r := httptest.NewRequest(http.MethodPost, PutLetvice, strings.NewReader(tijelo))
+	ctx := context.WithValue(r.Context(), contextKeyUser, u)
+	ctx = context.WithValue(ctx, contextKeyPerms, &models.UserPermissions{User: *u})
+	ctx = context.WithValue(ctx, contextKeyViewing, tudjim)
+	return r.WithContext(ctx)
+}
+
+func procitajLetvicu(t *testing.T, w *httptest.ResponseRecorder) odgovorLetvice {
+	t.Helper()
+	var o odgovorLetvice
+	if err := json.Unmarshal(w.Body.Bytes(), &o); err != nil {
+		t.Fatalf("odgovor nije JSON: %s", w.Body)
+	}
+	return o
+}
+
+func izmisljenaOsoba() *models.User {
+	return &models.User{ID: uuid.New(), Username: "aanic", IsActive: true}
+}
+
+// Letvica pozove alat i odgovori; korisnik vidi tekst, što je pogledala
+// (riječima) i model.
+func TestPitajLetvicu(t *testing.T) {
+	srv := serverLetvice(t, &modelLetvice{odgovori: []pomocnik.Poruka{
+		{Role: "assistant", ToolCalls: []pomocnik.PozivAlat{{ID: "1", Type: "function",
+			Function: pomocnik.FunkcijaPoziv{Name: "get_readings", Arguments: "{}"}}}},
+		{Role: "assistant", Content: "Voda je 312 cm."},
+	}})
+	w := httptest.NewRecorder()
+	srv.pitajLetvicu(w, pitanje(izmisljenaOsoba(), `{"pitanje":"Koliko je voda?","povijest":[{"uloga":"user","tekst":"bok"}]}`, false))
+	o := procitajLetvicu(t, w)
+	if w.Code != http.StatusOK || o.Tekst != "Voda je 312 cm." || strings.Join(o.Pogledala, ",") != "očitanja" || o.Model != "Probni" {
+		t.Errorf("%d %+v", w.Code, o)
+	}
+	if !letvicaUkljucena() {
+		t.Error("značka se ne bi pokazala")
+	}
+}
+
+// Bez modela, tuđim očima, prazno pitanje i greška modela daju poruku
+// korisniku, a ne grešku programa.
+func TestPitajLetvicuGreske(t *testing.T) {
+	osoba := izmisljenaOsoba()
+	bez := &Server{mux: http.NewServeMux()}
+	bez.SetPomocnik(Pomocnik{})
+	w := httptest.NewRecorder()
+	bez.pitajLetvicu(w, pitanje(osoba, `{"pitanje":"a"}`, false))
+	if w.Code != http.StatusServiceUnavailable || procitajLetvicu(t, w).Greska != porukaLetvicaIskljucena || letvicaUkljucena() {
+		t.Errorf("bez modela: %d %s", w.Code, w.Body)
+	}
+	for ime, c := range map[string]struct {
+		model  *modelLetvice
+		tijelo string
+		tudjim bool
+		status int
+		poruka string
+	}{
+		"tuđim očima": {&modelLetvice{}, `{"pitanje":"a"}`, true, http.StatusForbidden, porukaLetvicaTudjim},
+		"prazno":      {&modelLetvice{}, `{"pitanje":"  "}`, false, http.StatusBadRequest, porukaLetvicaPrazno},
+		"nije JSON":   {&modelLetvice{}, `{`, false, http.StatusBadRequest, porukaLetvicaPrazno},
+		"model":       {&modelLetvice{err: context.Canceled}, `{"pitanje":"a"}`, false, 499, porukaLetvicaRok},
+		"rok":         {&modelLetvice{err: context.DeadlineExceeded}, `{"pitanje":"a"}`, false, http.StatusGatewayTimeout, porukaLetvicaRok},
+		"ne javlja":   {&modelLetvice{err: http.ErrHandlerTimeout}, `{"pitanje":"a"}`, false, http.StatusBadGateway, porukaLetvicaModel},
+	} {
+		srv := serverLetvice(t, c.model)
+		w := httptest.NewRecorder()
+		srv.pitajLetvicu(w, pitanje(osoba, c.tijelo, c.tudjim))
+		if o := procitajLetvicu(t, w); w.Code != c.status || o.Greska != c.poruka {
+			t.Errorf("%s: %d %+v", ime, w.Code, o)
+		}
+	}
+}
+
+// Dok Letvica odgovara, drugo pitanje istog korisnika čeka svoj red;
+// drugi korisnik može pitati.
+func TestPitajLetvicuJednoPoJedno(t *testing.T) {
+	m := &modelLetvice{blok: make(chan struct{}), krenuo: make(chan struct{}, 2),
+		odgovori: []pomocnik.Poruka{{Role: "assistant", Content: "prvi"}, {Role: "assistant", Content: "drugi"}}}
+	srv := serverLetvice(t, m)
+	osoba := izmisljenaOsoba()
+	gotovo := make(chan int)
+	go func() {
+		w := httptest.NewRecorder()
+		srv.pitajLetvicu(w, pitanje(osoba, `{"pitanje":"a"}`, false))
+		gotovo <- w.Code
+	}()
+	<-m.krenuo
+	w := httptest.NewRecorder()
+	srv.pitajLetvicu(w, pitanje(osoba, `{"pitanje":"b"}`, false))
+	if w.Code != http.StatusConflict || procitajLetvicu(t, w).Greska != porukaLetvicaZauzeta {
+		t.Errorf("drugo pitanje: %d %s", w.Code, w.Body)
+	}
+	drugi := make(chan int)
+	go func() {
+		w := httptest.NewRecorder()
+		srv.pitajLetvicu(w, pitanje(izmisljenaOsoba(), `{"pitanje":"c"}`, false))
+		drugi <- w.Code
+	}()
+	<-m.krenuo
+	m.blok <- struct{}{}
+	m.blok <- struct{}{}
+	if a, b := <-gotovo, <-drugi; a != http.StatusOK || b != http.StatusOK {
+		t.Errorf("odgovori %d, %d", a, b)
+	}
+	w = httptest.NewRecorder()
+	m.blok = nil
+	m.odgovori = []pomocnik.Poruka{{Role: "assistant", Content: "treći"}}
+	srv.pitajLetvicu(w, pitanje(osoba, `{"pitanje":"d"}`, false))
+	if w.Code != http.StatusOK {
+		t.Errorf("nakon odgovora: %d %s", w.Code, w.Body)
+	}
+}
+
+// Svaki alat pomoćnika ima naziv za korisnika; nepoznat ostaje kako jest,
+// a isti naziv se ne ponavlja.
+func TestNaziviAlata(t *testing.T) {
+	got := naziviAlata([]string{"search_knowledge", "read_help", "get_forecast", "novi_alat"})
+	if strings.Join(got, ",") != "Pomoć,prognoza,novi_alat" || !ImaNazivAlata("whoami") || ImaNazivAlata("novi_alat") {
+		t.Errorf("%v", got)
+	}
+}
+
+// Oznaka u oknu je tekst iz jednog mjesta u kodu.
+func TestOznakaLetvice(t *testing.T) {
+	if letvicaOznaka() != OznakaLetvice || OznakaLetvice == "" {
+		t.Errorf("%q", letvicaOznaka())
+	}
+}
+
+// Bez prijave nema pitanja; preko granice u minuti pitanje čeka, uz
+// Retry-After.
+func TestPitajLetvicuPrijavaIGranica(t *testing.T) {
+	srv := serverLetvice(t, &modelLetvice{odgovori: []pomocnik.Poruka{{Role: "assistant", Content: "prvi"}}})
+	w := httptest.NewRecorder()
+	srv.pitajLetvicu(w, httptest.NewRequest(http.MethodPost, PutLetvice, strings.NewReader(`{"pitanje":"a"}`)))
+	if w.Code != http.StatusUnauthorized {
+		t.Errorf("bez prijave: %d", w.Code)
+	}
+	srv.ogranicenjeLetvice = novoOgranicenjeUpita(1, 10, prozorUpita)
+	osoba := izmisljenaOsoba()
+	for i, ocekujem := range []int{http.StatusOK, http.StatusTooManyRequests} {
+		w := httptest.NewRecorder()
+		srv.pitajLetvicu(w, pitanje(osoba, `{"pitanje":"a"}`, false))
+		if w.Code != ocekujem || (i == 1 && (w.Header().Get("Retry-After") == "" || procitajLetvicu(t, w).Greska != porukaLetvicaPrevise)) {
+			t.Errorf("pitanje %d: %d %s", i+1, w.Code, w.Body)
+		}
+	}
+}
+
+// Odgovor koji se ne da poslati ne ruši poslužitelj.
+func TestPisiLetvicuVezaZatvorena(t *testing.T) {
+	p := &pisacKojiPada{zaglavlja: http.Header{}}
+	pisiLetvicu(p, http.StatusOK, odgovorLetvice{Tekst: "a"})
+	if p.kod != http.StatusOK {
+		t.Errorf("status %d", p.kod)
+	}
+}

@@ -25,11 +25,12 @@ import (
 	"gocop/internal/pomocnik"
 )
 
-// Pomocnik je ono što web treba od pomoćnika: MCP poslužitelj i osobni
-// ključevi
+// Pomocnik je ono što web treba od pomoćnika: MCP poslužitelj, osobni
+// ključevi i razgovor s Letvicom (nil kad na čvoru nije upisan model)
 type Pomocnik struct {
 	MCP      http.Handler
 	Kljucevi *pomocnik.Kljucevi
+	Letvica  *pomocnik.Razgovor
 }
 
 // Granice upita na /mcp u minuti: po ključu i za sve ključeve zajedno
@@ -45,6 +46,7 @@ const porukaSamoLokalno = "Pomoćnik radi samo s ovog računala i iz lokalne mre
 // SetPomocnik spaja vrata /mcp i ključeve u Profilu s pomoćnikom čvora
 func (s *Server) SetPomocnik(p Pomocnik) {
 	s.pomocnik = p
+	letvicaNaCvoru.Store(p.Letvica != nil)
 }
 
 // rutePomocnika su vrata /mcp (GET i DELETE odbija sam MCP, bez stanja) i

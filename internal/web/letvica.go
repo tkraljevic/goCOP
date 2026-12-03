@@ -1,0 +1,219 @@
+package web
+
+// Razgovor s Letvicom (plan „Letvica: demo izdanje”, PR 2). Prijavljeni
+// korisnik pita, Letvica čita goCOP alatima pomoćnika s njegovim pravima i
+// odgovara. Letvica postoji samo na čvoru s upisanim modelom
+// (pomocnik-model.json uz bazu). Tuđim očima se ne razgovara: pitanje bi
+// otišlo modelu u tuđe ime.
+//
+// Odgovor zna trajati minutama (spori lokalni model), pa ruta ima dug rok
+// (rokovi.go). Jedno pitanje po korisniku odjednom i granica u minuti, kao
+// na /mcp.
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log"
+	"math"
+	"net/http"
+	"strconv"
+	"sync"
+	"sync/atomic"
+
+	"gocop/internal/models"
+	"gocop/internal/pomocnik"
+)
+
+// PutLetvice je adresa pitanja Letvici (ruta je u server.go)
+const PutLetvice = "/letvica/pitaj"
+
+// Granice pitanja u minuti: po korisniku i za sve zajedno
+const (
+	pitanjaPoKorisniku = 20
+	pitanjaUkupno      = 60
+)
+
+// letvicaNaCvoru: na ovom čvoru je upisan model, pa stranice pokazuju
+// značku (funkcija predloška letvica)
+var letvicaNaCvoru atomic.Bool
+
+// letvicaUkljucena je funkcija predloška: ima li čvor Letvicu
+func letvicaUkljucena() bool { return letvicaNaCvoru.Load() }
+
+// OznakaLetvice stoji crveno u oknu razgovora dok model nije dovoljno
+// treniran (Odluke (3. 12. 2026.)); na samoj znački je nema. Miče se tek
+// kad korisnik kaže da je model dovoljno treniran: prazna se ne pokazuje.
+const OznakaLetvice = "EKSPERIMENTALNO – nije dovoljno trenirano"
+
+// letvicaOznaka je funkcija predloška: oznaka u oknu razgovora
+func letvicaOznaka() string { return OznakaLetvice }
+
+// upitLetvici je tijelo zahtjeva
+type upitLetvici struct {
+	Pitanje  string             `json:"pitanje"`
+	Povijest []pomocnik.Izmjena `json:"povijest"`
+}
+
+// odgovorLetvice je tijelo odgovora; Greska je poruka za korisnika
+type odgovorLetvice struct {
+	Tekst     string   `json:"tekst,omitempty"`
+	Pogledala []string `json:"pogledala,omitempty"`
+	Model     string   `json:"model,omitempty"`
+	Vanjski   bool     `json:"vanjski,omitempty"`
+	Greska    string   `json:"greska,omitempty"`
+}
+
+// Poruke korisniku
+const (
+	porukaLetvicaIskljucena = "Letvica nije uključena na ovom računalu."
+	porukaLetvicaTudjim     = "Tuđim očima Letvica ne odgovara."
+	porukaLetvicaZauzeta    = "Letvica još odgovara na prethodno pitanje. Pričekajte odgovor."
+	porukaLetvicaPrevise    = "Previše pitanja u kratkom vremenu. Pričekajte malo pa pitajte ponovno."
+	porukaLetvicaPrazno     = "Upišite pitanje."
+	porukaLetvicaRok        = "Model nije stigao odgovoriti na vrijeme. Pokušajte s kraćim pitanjem ili malo kasnije."
+	porukaLetvicaModel      = "Letvica sada ne može odgovoriti: model se ne javlja. Pokušajte malo kasnije."
+)
+
+// zauzetiLetvice su korisnici kojima Letvica upravo odgovara
+type zauzetiLetvice struct{ m sync.Map }
+
+// zauzmi vraća false kad korisnik već čeka odgovor
+func (z *zauzetiLetvice) zauzmi(id string) bool {
+	_, vec := z.m.LoadOrStore(id, struct{}{})
+	return !vec
+}
+
+func (z *zauzetiLetvice) oslobodi(id string) { z.m.Delete(id) }
+
+// pitajLetvicu odgovara na pitanje prijavljenog korisnika
+func (s *Server) pitajLetvicu(w http.ResponseWriter, r *http.Request) {
+	rz := s.pomocnik.Letvica
+	if rz == nil {
+		pisiLetvicu(w, http.StatusServiceUnavailable, odgovorLetvice{Greska: porukaLetvicaIskljucena})
+		return
+	}
+	if gleda, _ := r.Context().Value(contextKeyViewing).(bool); gleda {
+		pisiLetvicu(w, http.StatusForbidden, odgovorLetvice{Greska: porukaLetvicaTudjim})
+		return
+	}
+	k, ok := korisnikPrijave(r.Context())
+	if !ok {
+		pisiLetvicu(w, http.StatusUnauthorized, odgovorLetvice{Greska: http.StatusText(http.StatusUnauthorized)})
+		return
+	}
+	var upit upitLetvici
+	if err := json.NewDecoder(r.Body).Decode(&upit); err != nil {
+		pisiLetvicu(w, http.StatusBadRequest, odgovorLetvice{Greska: porukaLetvicaPrazno})
+		return
+	}
+	id := k.User.ID.String()
+	if cekaj, ok := s.ogranicenjeLetvice.dopusti(id); !ok {
+		w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(cekaj.Seconds()))))
+		pisiLetvicu(w, http.StatusTooManyRequests, odgovorLetvice{Greska: porukaLetvicaPrevise})
+		return
+	}
+	if !s.zauzetiLetvice.zauzmi(id) {
+		pisiLetvicu(w, http.StatusConflict, odgovorLetvice{Greska: porukaLetvicaZauzeta})
+		return
+	}
+	defer s.zauzetiLetvice.oslobodi(id)
+	odg, err := rz.Pitaj(r.Context(), k, upit.Pitanje, upit.Povijest)
+	if err != nil {
+		status, poruka := greskaLetvice(err)
+		pisiLetvicu(w, status, odgovorLetvice{Greska: poruka})
+		return
+	}
+	pisiLetvicu(w, http.StatusOK, odgovorLetvice{Tekst: odg.Tekst, Pogledala: naziviAlata(odg.Pogledala),
+		Model: odg.Model, Vanjski: odg.Vanjski})
+}
+
+// korisnikPrijave je prijavljeni korisnik iz konteksta (authMiddleware)
+func korisnikPrijave(ctx context.Context) (pomocnik.Korisnik, bool) {
+	u, _ := ctx.Value(contextKeyUser).(*models.User)
+	p, _ := ctx.Value(contextKeyPerms).(*models.UserPermissions)
+	if u == nil || p == nil {
+		return pomocnik.Korisnik{}, false
+	}
+	return pomocnik.Korisnik{User: u, Perms: p}, true
+}
+
+// greskaLetvice je status i poruka za grešku razgovora; greška modela ide
+// i u dnevnik
+func greskaLetvice(err error) (int, string) {
+	switch {
+	case errors.Is(err, pomocnik.ErrPraznoPitanje):
+		return http.StatusBadRequest, porukaLetvicaPrazno
+	case errors.Is(err, context.DeadlineExceeded):
+		return http.StatusGatewayTimeout, porukaLetvicaRok
+	case errors.Is(err, context.Canceled):
+		return 499, porukaLetvicaRok
+	}
+	log.Printf("Letvica: %v", err)
+	return http.StatusBadGateway, porukaLetvicaModel
+}
+
+// pisiLetvicu piše JSON odgovor
+func pisiLetvicu(w http.ResponseWriter, status int, o odgovorLetvice) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	if err := json.NewEncoder(w).Encode(o); err != nil {
+		log.Printf("Letvica: odgovor nije poslan: %v", err)
+	}
+}
+
+// naziviAlataLetvice su alati kako ih korisnik čita ispod odgovora
+// („Pogledala: prognoza, očitanja”)
+var naziviAlataLetvice = map[string]string{
+	"calculate":                "račun",
+	"compare_forecasts":        "usporedba prognoza",
+	"get_defense_status":       "stadiji obrane",
+	"get_forecast":             "prognoza",
+	"get_forecasts_summary":    "pregled prognoza",
+	"get_history":              "povijest letve",
+	"get_ice":                  "led",
+	"get_latest_readings":      "zadnja očitanja",
+	"get_longitudinal_profile": "uzdužni profil",
+	"get_rain":                 "kiša",
+	"get_readings":             "očitanja",
+	"get_regulation_history":   "izmjene propisa",
+	"get_regulation_part":      "propis",
+	"get_section":              "dionica",
+	"get_snow":                 "snijeg",
+	"get_station":              "letva",
+	"get_structure":            "objekt",
+	"list_areas":               "branjena područja",
+	"list_events":              "Događanja",
+	"list_regulations":         "propisi",
+	"list_sections":            "dionice",
+	"list_stations":            "letve",
+	"list_structures":          "objekti",
+	"list_watercourses":        "vode",
+	"read_help":                "Pomoć",
+	"search_knowledge":         "Pomoć",
+	"search_regulations":       "propisi",
+	"whoami":                   "vaše dužnosti",
+}
+
+// ImaNazivAlata: alat ima naziv za korisnika (test popisa alata čvora)
+func ImaNazivAlata(ime string) bool {
+	_, ok := naziviAlataLetvice[ime]
+	return ok
+}
+
+// naziviAlata su nazivi pozvanih alata redom, bez ponavljanja
+func naziviAlata(imena []string) []string {
+	var out []string
+	vidjeno := map[string]bool{}
+	for _, ime := range imena {
+		n := naziviAlataLetvice[ime]
+		if n == "" {
+			n = ime
+		}
+		if !vidjeno[n] {
+			vidjeno[n] = true
+			out = append(out, n)
+		}
+	}
+	return out
+}

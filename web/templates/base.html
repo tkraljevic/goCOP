@@ -14,6 +14,7 @@
   <link rel="stylesheet" href="{{statika "css/tokens.css"}}">
   <link rel="stylesheet" href="{{statika "css/style.css"}}">
   {{if .CurrentUser}}<link rel="stylesheet" href="{{statika "css/prijava-greske.css"}}">{{end}}
+  {{if and .CurrentUser letvica (not .Viewing)}}<link rel="stylesheet" href="{{statika "css/letvica.css"}}">{{end}}
   {{with temaCSS}}<link rel="stylesheet" href="{{.}}">{{end}}
   {{block "head" .}}{{end}}
   {{if .CurrentUser}}<script id="postavke-karte" type="application/json">{{postavkeKarte}}</script>{{end}}
@@ -151,6 +152,7 @@
   </nav>
 
   {{if .CurrentUser}}{{template "prijavaGreskeOkno" .}}{{end}}
+  {{if and .CurrentUser letvica (not .Viewing) (not .CurrentUser.MustChangePassword)}}{{template "letvicaOkno" .}}{{end}}
 
   <div id="toast-container" class="toast-container"></div>
   <script>
@@ -217,6 +219,39 @@
   {{block "scripts" .}}{{end}}
 </body>
 </html>
+
+{{/* Letvica: značka u kutu i okno razgovora (js/letvica.js); samo na
+     čvoru s upisanim modelom i ne tuđim očima */}}
+{{define "letvicaOkno"}}
+<button type="button" class="letvica-znacka" id="letvica-znacka" hidden aria-label="Pitaj Letvicu{{with letvicaOznaka}} ({{.}}){{end}}" title="Pitaj Letvicu" aria-haspopup="dialog" aria-controls="letvica-razgovor">
+  <span class="letvica-znacka-krug"><svg viewBox="-6 -4 140 140" aria-hidden="true"><path id="letvica-znacka-voda" d="M-32 110 q8 -5 16 0 t16 0 t16 0 t16 0 t16 0 t16 0 t16 0 t16 0 t16 0 t16 0 t16 0 V140 H-32 Z" fill="#3b82c4"/></svg></span>
+</button>
+<section class="letvica-okno" id="letvica-razgovor" role="dialog" aria-labelledby="letvica-naslov" hidden>
+  <div class="letvica-zaglavlje" id="letvica-scena">
+    <div class="letvica-naslov" id="letvica-naslov"><b>Letvica</b><span>pomoćnica u goCOP-u</span></div>
+    <div class="letvica-gumbi">
+      <button type="button" id="letvica-novi" title="Novi razgovor" aria-label="Novi razgovor">{{icon "refresh-cw"}}</button>
+      <button type="button" id="letvica-sakrij" title="Sakrij Letvicu (vraća se na Profilu)" aria-label="Sakrij Letvicu">{{icon "eye-off"}}</button>
+      <button type="button" id="letvica-zatvori" title="Zatvori" aria-label="Zatvori razgovor">{{icon "x"}}</button>
+    </div>
+  </div>
+  {{with letvicaOznaka}}<p class="letvica-oznaka">{{.}}</p>{{end}}
+  <p class="letvica-napomena">Letvica može pogriješiti. Odgovor provjerite na stranici koju navede.</p>
+  <div class="letvica-poruke" id="letvica-poruke" aria-live="polite"></div>
+  <div class="letvica-prijedlozi" id="letvica-prijedlozi">
+    <button type="button">Kakvo je stanje na mojoj dionici?</button>
+    <button type="button">Što kaže prognoza za Osijek?</button>
+    <button type="button">Kako upisati očitanje?</button>
+  </div>
+  <form class="letvica-obrazac" id="letvica-obrazac">
+    <textarea id="letvica-upit" rows="1" maxlength="2000" placeholder="Pitaj o programu ili stanju na vodama" aria-label="Pitanje Letvici"></textarea>
+    <button type="submit">Pošalji</button>
+  </form>
+</section>
+<script src="{{statika "js/letvica-crtez.js"}}" defer></script>
+<script src="{{statika "js/letvica-lik.js"}}" defer></script>
+<script src="{{statika "js/letvica.js"}}" defer></script>
+{{end}}
 
 {{/* Okno za prijavu greške, prijedloga ili pitanja; otvara ga kukac u gornjoj traci
      (js/prijava-greske.js). Stranicu, izdanje i preglednik doda program. */}}
