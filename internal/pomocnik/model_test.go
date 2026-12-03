@@ -89,11 +89,11 @@ func TestNoviModelAPI(t *testing.T) {
 		}
 	}
 	for adresa, vanjski := range map[string]bool{
-		"https://api.deepseek.com": true, "http://localhost:11434/v1": false, "http://192.168.1.20:8000/v1": false,
+		"https://model.primjer.hr/v1": true, "http://localhost:11434/v1": false, "http://192.168.1.20:8000/v1": false,
 		"http://100.110.205.90:8000/v1": false, "http://8.8.8.8/v1": true,
 	} {
-		m, err := NoviModelAPI(PostavkeModela{Adresa: adresa, Model: "m", Naziv: "DeepSeek"}, nil)
-		if err != nil || m.Vanjski() != vanjski || m.Naziv() != "DeepSeek" {
+		m, err := NoviModelAPI(PostavkeModela{Adresa: adresa, Model: "m", Naziv: "Gemma s adapterom"}, nil)
+		if err != nil || m.Vanjski() != vanjski || m.Naziv() != "Gemma s adapterom" {
 			t.Errorf("%s: %v, vanjski %v", adresa, err, m.Vanjski())
 		}
 	}
@@ -109,7 +109,7 @@ func TestPostavkeModela(t *testing.T) {
 	if ModelCvora(mapa) != nil {
 		t.Error("model bez postavki")
 	}
-	p := PostavkeModela{Adresa: "https://api.deepseek.com", Model: "deepseek-chat", Naziv: "DeepSeek", Kljuc: " tajna "}
+	p := PostavkeModela{Adresa: "https://model.primjer.hr/v1", Model: "gemma-4-e4b", Naziv: "Gemma s adapterom", Kljuc: " tajna "}
 	if err := ZapisiPostavkeModela(mapa, p); err != nil {
 		t.Fatal(err)
 	}
@@ -124,10 +124,10 @@ func TestPostavkeModela(t *testing.T) {
 		}
 	}
 	got, ok, err := UcitajPostavkeModela(mapa)
-	if err != nil || !ok || got.Kljuc != "tajna" || got.Model != "deepseek-chat" || got.Naziv != "DeepSeek" {
+	if err != nil || !ok || got.Kljuc != "tajna" || got.Model != "gemma-4-e4b" || got.Naziv != "Gemma s adapterom" {
 		t.Fatalf("učitano %+v, %v, %v", got, ok, err)
 	}
-	if m := ModelCvora(mapa); m == nil || m.Naziv() != "DeepSeek" || !m.Vanjski() {
+	if m := ModelCvora(mapa); m == nil || m.Naziv() != "Gemma s adapterom" || !m.Vanjski() {
 		t.Errorf("model čvora %v", m)
 	}
 	if runtime.GOOS != "windows" {

@@ -6,15 +6,17 @@ package pomocnik
 // i zapis poziva s izvorom „letvica”). Ništa se ne sprema: alati samo
 // čitaju, a razgovor ne ostaje u bazi.
 //
-// Uputa ne kaže da je Letvica naučena za obranu od poplava (Odluke
-// (30. 11. 2026.)): to smije tek model s našim adapterom. U demu je
-// Letvica obični model s alatima i to tako i kaže.
+// Uputa je ista kao u razgovorima na kojima adapter uči
+// (uputa_letvice.md). Odlomak „Tko si” kaže da je Letvica prilagođena za
+// obranu od poplava; to smije tek model s našim adapterom (Odluke
+// (30. 11. 2026.)), a demo ide samo s njim (Odluke (3. 12. 2026.)).
 
 import (
 	"context"
+	_ "embed"
 	"encoding/json"
 	"errors"
-	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -31,9 +33,13 @@ const (
 	najviseKoraka = 8
 	// najviseZnakovaRezultata je granica jednog rezultata alata za model
 	najviseZnakovaRezultata = 12000
+	// najviseZnakovaRezultataUkupno je granica svih rezultata alata u
+	// jednom pitanju: lokalni model (Gemma 4 E4B s adapterom) uči na
+	// razgovorima do oko 16 000 tokena, a uputa i alati već uzmu oko 7000
+	najviseZnakovaRezultataUkupno = 24000
 	// najviseZnakovaPovijesti je granica ranijih pitanja i odgovora;
 	// najnovije pitanje nikad ne otpada (iskustvo iz goEMM-a)
-	najviseZnakovaPovijesti = 12000
+	najviseZnakovaPovijesti = 6000
 	// najviseZnakovaPitanja je granica jednog pitanja
 	najviseZnakovaPitanja = 2000
 )
@@ -104,6 +110,7 @@ type tijekRazgovora struct {
 	opisi     []OpisAlata
 	pogledala []string
 	vidjeno   map[string]bool
+	procitano int // znakova rezultata alata do sada
 }
 
 // vodi pita model dok ne odgovori tekstom; nakon najviseKoraka traži
@@ -150,6 +157,10 @@ func (t *tijekRazgovora) izvedi(ctx context.Context, p PozivAlat) string {
 	if !json.Valid(ulaz) {
 		return "Greška: argumenti poziva nisu ispravan JSON."
 	}
+	ostalo := najviseZnakovaRezultataUkupno - t.procitano
+	if ostalo <= 0 {
+		return "Greška: za ovo pitanje pročitano je dovoljno podataka. Ne zovi više alate, odgovori s onim što imaš."
+	}
 	rez, err := t.r.servis.Pozovi(ctx, t.k, p.Function.Name, ulaz, IzvorLetvica)
 	if err != nil {
 		return "Greška: " + err.Error()
@@ -159,7 +170,9 @@ func (t *tijekRazgovora) izvedi(ctx context.Context, p PozivAlat) string {
 	if err != nil {
 		return "Greška: odgovor alata nije JSON."
 	}
-	return skratiRezultat(string(b))
+	out := skratiRezultat(string(b), min(najviseZnakovaRezultata, ostalo))
+	t.procitano += len([]rune(out))
+	return out
 }
 
 // zapamti uspješno pozvan alat, jednom
@@ -170,22 +183,25 @@ func (t *tijekRazgovora) zapamti(ime string) {
 	}
 }
 
-// skratiRezultat: predug rezultat se reže, uz napomenu modelu
-func skratiRezultat(s string) string {
+// skratiRezultat: rezultat dulji od granice se reže, uz napomenu modelu
+func skratiRezultat(s string, granica int) string {
 	r := []rune(s)
-	if len(r) <= najviseZnakovaRezultata {
+	if len(r) <= granica {
 		return s
 	}
-	return string(r[:najviseZnakovaRezultata]) + "\n[Rezultat je skraćen. Ako ti treba ostatak, suzi upit alatu.]"
+	return string(r[:granica]) + "\n[Rezultat je skraćen. Ako ti treba ostatak, suzi upit alatu.]"
 }
 
-// opisiAlata su alati kako ih model vidi
+// opisiAlata su alati kako ih model vidi, abecedno po imenu: tako ih
+// slaže i opencode u razgovorima na kojima adapter uči, pa model vidi isti
+// uvod kao u učenju
 func opisiAlata(alati []Alat) []OpisAlata {
 	out := make([]OpisAlata, 0, len(alati))
 	for _, a := range alati {
 		out = append(out, OpisAlata{Type: "function",
 			Function: FunkcijaAlat{Name: a.Ime, Description: a.Opis, Parameters: a.Ulaz}})
 	}
+	slices.SortFunc(out, func(a, b OpisAlata) int { return strings.Compare(a.Function.Name, b.Function.Name) })
 	return out
 }
 
@@ -215,22 +231,14 @@ func ogranicenaPovijest(povijest []Izmjena) []Poruka {
 	return out
 }
 
-// uputaLetvice je uputa modelu, sa sadašnjim vremenom u Hrvatskoj
+// uputaLetviceTekst je uputa modelu, zajednička s agentom letvica na
+// kojem adapter uči (Odluke (3. 12. 2026.): jedan tekst za oboje)
+//
+//go:embed uputa_letvice.md
+var uputaLetviceTekst string
+
+// uputaLetvice je uputa modelu sa sadašnjim vremenom u Hrvatskoj na kraju
 func uputaLetvice(sad time.Time) string {
-	return fmt.Sprintf(uputaLetviceTekst, sad.In(models.Zagreb).Format("2. 1. 2006. u 15:04"))
+	return strings.TrimSpace(uputaLetviceTekst) + "\n\nSada je " +
+		sad.In(models.Zagreb).Format("2. 1. 2006. u 15:04") + " (po hrvatskom vremenu).\n"
 }
-
-const uputaLetviceTekst = `Ti si Letvica, pomoćnica u goCOP-u, programu za obranu od poplava. Ovo je probna inačica: još učiš i nisi posebno naučena za obranu od poplava, pa to reci ako te pitaju tko si.
-
-Sada je %s (po hrvatskom vremenu).
-
-Pravila:
-- Piši na hrvatskom jeziku, latinicom. Nikad ćirilicom i nikad srpskim oblicima (uvijek, vrijeme, što, a ne uvek, vreme, šta).
-- Odgovaraj kratko i jasno, kao kolegi u službi. Bez uvoda i bez ponavljanja pitanja.
-- Podatke (vodostaje, prognoze, stadije obrane, dionice, ljude) uzimaj samo iz alata. Nikad ne izmišljaj broj, ime, datum ni stanje. Svaki broj u odgovoru mora biti iz rezultata alata.
-- Uz podatak reci odakle je i za koje vrijeme vrijedi (npr. „očitanje u 7 h”, „prognoza izdana u 8:15”).
-- Kako se nešto radi u programu i gdje je što u izborniku: prvo pozovi search_knowledge, pa navedi stranicu Pomoći.
-- Kad odgovor ovisi o korisniku (moja dionica, moje područje, smijem li ja…), pozovi whoami.
-- Ako alat javi grešku ili nema podataka, reci to iskreno. Ako nema alata za pitanje, reci da to ne možeš provjeriti.
-- Ti samo čitaš. Ništa ne možeš upisati, spremiti, poslati ni proglasiti; za to uputi na stranicu u programu.
-- Za odluke u obrani (proglašenje stadija, evakuacija) odlučuju ljudi po Planu; ti možeš samo pokazati podatke.`

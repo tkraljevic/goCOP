@@ -172,11 +172,11 @@ func TestOgranicenaPovijest(t *testing.T) {
 // Predug rezultat alata se reže s napomenom.
 func TestSkratiRezultat(t *testing.T) {
 	dugo := strings.Repeat("ž", najviseZnakovaRezultata+5)
-	s := skratiRezultat(dugo)
+	s := skratiRezultat(dugo, najviseZnakovaRezultata)
 	if !strings.HasPrefix(s, strings.Repeat("ž", najviseZnakovaRezultata)+"\n[Rezultat je skraćen.") {
 		t.Errorf("skraćeno: %q", s[len(s)-60:])
 	}
-	if skratiRezultat("kratko") != "kratko" {
+	if skratiRezultat("kratko", 6) != "kratko" {
 		t.Error("kratko se mijenja")
 	}
 	if _, err := json.Marshal(dugo); err != nil {
@@ -189,5 +189,43 @@ func TestNoviRazgovorSat(t *testing.T) {
 	r := NoviRazgovor(nil, &lazniModel{}, nil)
 	if d := time.Since(r.sat()); d < 0 || d > time.Minute {
 		t.Errorf("sat %v", d)
+	}
+}
+
+// Svi rezultati alata u jednom pitanju imaju zajedničku granicu: kad je
+// pročitano dovoljno, alat se više ne zove, a model dobije poruku.
+func TestPitajUkupnaGranicaRezultata(t *testing.T) {
+	var izvedeno int
+	s, err := Novi(Postavke{Moduli: lazneVidljivosti{v: models.Visibility{models.ModuleReadings: true}},
+		Zapis: &lazniZapis{}, Sat: stalniSat(), Alati: []Alat{{Ime: "get_readings", Opis: "probni alat",
+			Modul: models.ModuleReadings, SamoCita: true, Ulaz: []byte(`{"type":"object"}`),
+			Izvedi: func(context.Context, Korisnik, json.RawMessage) (any, error) {
+				izvedeno++
+				return strings.Repeat("a", najviseZnakovaRezultata+100), nil
+			}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := &lazniModel{odgovori: []Poruka{
+		{Role: "assistant", ToolCalls: []PozivAlat{poziv("1", "get_readings", `{}`), poziv("2", "get_readings", `{}`)}},
+		{Role: "assistant", ToolCalls: []PozivAlat{poziv("3", "get_readings", `{}`)}},
+		tekstModela("Voda je visoka."),
+	}}
+	odg, err := NoviRazgovor(s, m, stalniSat()).Pitaj(context.Background(), izmisljeni("aanic", vodocuvar()), "Stanje?", nil)
+	if err != nil || odg.Tekst != "Voda je visoka." {
+		t.Fatalf("%+v, %v", odg, err)
+	}
+	zadnji := m.upiti[len(m.upiti)-1]
+	treci := zadnji[len(zadnji)-1]
+	if izvedeno != 2 || !strings.HasPrefix(treci.Content, "Greška: za ovo pitanje pročitano je dovoljno") {
+		t.Errorf("izvedeno %d, treći rezultat %.60q", izvedeno, treci.Content)
+	}
+}
+
+// Alati idu modelu abecedno po imenu, kao u razgovorima za učenje.
+func TestOpisiAlataAbecedno(t *testing.T) {
+	o := opisiAlata([]Alat{{Ime: "whoami"}, {Ime: "calculate"}, {Ime: "get_ice"}})
+	if o[0].Function.Name != "calculate" || o[1].Function.Name != "get_ice" || o[2].Function.Name != "whoami" {
+		t.Errorf("%+v", o)
 	}
 }

@@ -2,8 +2,10 @@ package pomocnik
 
 // Veza s jezičnim modelom za razgovor s Letvicom (plan „Letvica: demo
 // izdanje”, PR 1). Model se zove preko API-ja u obliku OpenAI
-// (/chat/completions, tools, tool_calls), koji imaju DeepSeek, oMLX,
-// Ollama, LM Studio i llama-server. Bez SDK-a, samo net/http.
+// (/chat/completions, tools, tool_calls), kakav daju lokalni poslužitelji
+// modela (llama-server, mlx_lm.server, oMLX). Bez SDK-a, samo net/http.
+// Davatelj nije ugrađen: adresa, model i ključ su samo u datoteci uz bazu
+// (Odluke (3. 12. 2026.): demo radi na lokalnom modelu s adapterom).
 
 import (
 	"bytes"
