@@ -508,10 +508,10 @@ type Uvoznik struct {
 	// nil znači skok.ZadaniPrag za svaku letvu.
 	Prag func(sifra string) float64
 
-	// Granica je gornja granica letve po šifri, u cm
+	// Granica je gornja granica letve po šifri
 	// (plato.Procjenitelj.GornjaGranica): vrijednost s izvora iznad nje ne
 	// upisuje se. Netočno kad je letva nema; nil znači da je nema nijedna.
-	Granica func(ctx context.Context, sifra string) (float64, bool)
+	Granica func(ctx context.Context, sifra string) (models.GranicaLetve, bool)
 
 	// Krivulje daje naše krivulje protoka letve iz arhive. Kad izvor da
 	// vodostaj bez protoka, protok se izračuna njima (protokIzKrivulje); nil

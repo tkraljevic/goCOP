@@ -9,36 +9,38 @@ import (
 )
 
 // Gornja granica letve za automatske izvore (models.IznadNajvisegCm iznad
-// najvišeg zabilježenog vodostaja iz registra). Vrijednost iznad nje nije
+// najvišeg zabilježenog vodostaja i najvišeg praga obrane iz registra,
+// models.Station.GranicaAutomatskih). Vrijednost iznad nje nije
 // mjerenje nego kvar mjernog uređaja: satno preuzimanje je ne upisuje, a
 // prognoza je ne uzima. Letve kojima razinu vodi čovjek ili elektrana
 // (Stanica.Izuzeta) nemaju granicu, kao što im se ne prepoznaje ni kvar:
 // ustava i akumulacija smiju stajati i iznad svega zabilježenog.
 
-// GornjaGranica je najviša vrijednost u cm koju letva prima s automatskog
-// izvora; netočno kad je letva izuzeta ili u registru nema najviši
-// zabilježeni vodostaj koji je pouzdano u cm.
-func (s Stanica) GornjaGranica() (float64, bool) {
-	if s.Najvisi == nil || s.Izuzeta() {
-		return 0, false
+// GornjaGranica je gornja granica letve za automatske izvore; netočno kad
+// je letva izuzeta ili u registru nema ni najviši zabilježeni vodostaj koji
+// je pouzdano u cm ni prag obrane u cm.
+func (s Stanica) GornjaGranica() (models.GranicaLetve, bool) {
+	if s.Granica == nil || s.Izuzeta() {
+		return models.GranicaLetve{}, false
 	}
-	return float64(*s.Najvisi + models.IznadNajvisegCm), true
+	return *s.Granica, true
 }
 
 // GornjaGranica je gornja granica letve sa šifrom sifra
 // (Stanica.GornjaGranica); kad se registar ne da pročitati, nema je.
-func (p *Procjenitelj) GornjaGranica(ctx context.Context, sifra string) (float64, bool) {
+func (p *Procjenitelj) GornjaGranica(ctx context.Context, sifra string) (models.GranicaLetve, bool) {
 	st, err := p.stanica(ctx, sifra)
 	if err != nil {
-		return 0, false
+		return models.GranicaLetve{}, false
 	}
 	return st.GornjaGranica()
 }
 
-// zapisNajviseg su stupci registra iz kojih se čita najviši zabilježeni
-// vodostaj letve: najviši zabilježeni uz pragove (broj i izvorni zapis),
-// upisani najviši vodostaji (JSON) i četiri praga obrane, po kojima se vidi
-// vodi li plan obrane letvu u cm ili u kotama.
+// zapisNajviseg su stupci registra iz kojih se čita gornja granica letve:
+// najviši zabilježeni uz pragove (broj i izvorni zapis), upisani najviši
+// vodostaji (JSON) i četiri praga obrane. Po pragovima se vidi vodi li plan
+// obrane letvu u cm ili u kotama, a najviši među njima diže granicu kad je
+// iznad najvišeg zabilježenog.
 type zapisNajviseg struct {
 	rekord    sql.NullInt64
 	rekordRaw sql.NullString
@@ -56,10 +58,9 @@ func (z *zapisNajviseg) stupci() []any {
 	return out
 }
 
-// najvisi je najviši zabilježeni vodostaj letve u cm po kojem letva dobiva
-// granicu (models.Station.GranicaAutomatskihCm); nil kad ga nema, kad nije
-// pouzdano vodostaj u cm ili kad granica ne bi bila iznad pragova obrane.
-func (z zapisNajviseg) najvisi() *int {
+// granica je gornja granica letve po registru
+// (models.Station.GranicaAutomatskih); nil kad je nema.
+func (z zapisNajviseg) granica() *models.GranicaLetve {
 	prag := func(i int) models.Threshold {
 		return models.Threshold{Cm: cmIzStupca(z.pragCm[i]), Raw: z.pragRaw[i].String}
 	}
@@ -68,12 +69,11 @@ func (z zapisNajviseg) najvisi() *int {
 	if z.krajnosti.String != "" {
 		_ = json.Unmarshal([]byte(z.krajnosti.String), &st.Extremes) // neispravan zapis znači da ih nema
 	}
-	granica, ima := st.GranicaAutomatskihCm()
+	g, ima := st.GranicaAutomatskih()
 	if !ima {
 		return nil
 	}
-	naj := granica - models.IznadNajvisegCm
-	return &naj
+	return &g
 }
 
 // cmIzStupca je broj iz stupca registra; nil kad je stupac prazan.
