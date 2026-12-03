@@ -8,14 +8,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
 	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"time"
 
-	"gocop/internal/db"
 	"gocop/internal/razmjena"
 )
 
@@ -199,10 +197,8 @@ func (s *Service) joinNetwork(ctx context.Context, pack welcomePack) error {
 
 // upisiMrezu upisuje mrežu kojoj ovo računalo od sada pripada. Kad je mreža
 // postojala i prije (primanje u mrežu, osnivanje sa zatečenim ključem), u
-// istoj transakciji odbaci oznake prvog punjenja: djelatnike i organizaciju
-// tada daje mreža, a verzije iz datoteka uz bazu bile bi novije od svega u
-// njoj i vratile bi stanje iz datoteka na sva računala (db.OdbaciPunjenje,
-// Odluke (26. 11. 2026.)).
+// istoj transakciji zove ono što je aplikacija zadala s
+// PostaviPriPrimanjuUMrezu, a njegov nastavak tek kad je upis prošao.
 func (s *Service) upisiMrezu(ctx context.Context, naziv, kljuc string, kad time.Time, postojeca bool) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -213,15 +209,14 @@ func (s *Service) upisiMrezu(ctx context.Context, naziv, kljuc string, kad time.
 		naziv, kljuc, kad, s.protokol()); err != nil {
 		return err
 	}
-	var odbaceno int64
+	var nastavak func()
 	if postojeca {
-		if odbaceno, err = db.OdbaciPunjenje(ctx, tx); err != nil {
+		if nastavak, err = s.priPrimanjuUMrezu(ctx, tx, naziv); err != nil {
 			return err
 		}
 	}
-	if err = tx.Commit(); err == nil && odbaceno > 0 {
-		log.Printf("Mreža %q: djelatnici i organizacija iz datoteka uz bazu (%d zapisa) ne šalju se drugim računalima; dobivaju se od mreže. "+
-			"Ako je ovo prvo računalo nove mreže, a uz bazu je ostala datoteka network-key od ranijeg osnivanja, maknite je i bazu napunite iznova prije osnivanja", naziv, odbaceno)
+	if err = tx.Commit(); err == nil && nastavak != nil {
+		nastavak()
 	}
 	return err
 }

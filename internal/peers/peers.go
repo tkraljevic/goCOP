@@ -118,6 +118,10 @@ type Service struct {
 	// nakonKljuca se zove kad ovo računalo dobije ključ mreže (osnivanje
 	// mreže, učitana kopija ključa); potvrda_prava.go
 	nakonKljuca atomic.Pointer[func(context.Context)]
+	// priPrimanju se zove u transakciji upisa mreže koja je postojala i
+	// prije (primanje u mrežu, osnivanje sa zatečenim ključem);
+	// pri_primanju.go
+	priPrimanju atomic.Pointer[PriPrimanjuUMrezu]
 	// skracene: razgovori u kojima je delta skraćena zbog veličine, pa
 	// ima još; razmjena tada nastavlja odmah (syncPeers), ne za pet minuta
 	skracene sync.Map // *razmjena.Conn → bool

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"log"
 )
 
 // Prvo punjenje upisuje djelatnike, dužnosti, sektore i branjena područja
@@ -43,6 +44,23 @@ func OdbaciPunjenje(ctx context.Context, tx *sql.Tx) (int64, error) {
 		return 0, fmt.Errorf("oznake prvog punjenja nisu odbačene: %w", err)
 	}
 	return res.RowsAffected()
+}
+
+// OdbaciPunjenjePriPrimanju odbaci oznake prvog punjenja kad računalo uđe
+// u mrežu koja je postojala i prije: kad ga drugo računalo primi ili kad
+// osnuje mrežu s ključem zatečenim uz bazu. Zove ga razmjena u transakciji
+// upisa mreže (peers.PostaviPriPrimanjuUMrezu), a vraćeni nastavak, kad je
+// upis prošao, javi u dnevnik koliko je oznaka odbačeno (Odluke (26. 11.
+// 2026.)).
+func OdbaciPunjenjePriPrimanju(ctx context.Context, tx *sql.Tx, mreza string) (func(), error) {
+	odbaceno, err := OdbaciPunjenje(ctx, tx)
+	if err != nil || odbaceno == 0 {
+		return nil, err
+	}
+	return func() {
+		log.Printf("Mreža %q: djelatnici i organizacija iz datoteka uz bazu (%d zapisa) ne šalju se drugim računalima; dobivaju se od mreže. "+
+			"Ako je ovo prvo računalo nove mreže, a uz bazu je ostala datoteka network-key od ranijeg osnivanja, maknite je i bazu napunite iznova prije osnivanja", mreza, odbaceno)
+	}, nil
 }
 
 // oznaciZaKnjigu bilježi da je punjenje upisalo redak entiteta s tim id-om,
