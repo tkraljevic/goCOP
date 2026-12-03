@@ -457,6 +457,7 @@ func templateFuncs() template.FuncMap {
 		"imaVektorskuKartu": imaVektorskuKartu,
 		"letvica":           letvicaUkljucena,
 		"letvicaOznaka":     letvicaOznaka,
+		"letvicaUpozorenje": letvicaUpozorenje,
 		"roleOptions":       roleOptions,
 		"humanBytes":        humanBytes,
 		"velicinaDatoteke":  func(n int) string { return velicinaDatoteke(int64(n)) },

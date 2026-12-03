@@ -131,6 +131,9 @@ type zastavice struct {
 	podPostavom      bool
 	pripremi         bool
 	noviKljucCvora   bool
+	otisakLetvice    bool
+	korisnik         string
+	vrijeme          string
 	zadane           map[string]bool
 }
 
@@ -171,6 +174,9 @@ func procitajZastavice(args []string) (zastavice, error) {
 	fs.BoolVar(&z.ispisiIzdanje, "version", false, "Ispiši izdanje (\"goCOP 0.0.x-alfa\") i završi")
 	fs.BoolVar(&z.podPostavom, "upravitelj", false, "Čvor pod Postavom: uredno se gasi kad mu se zatvori standardni ulaz")
 	fs.BoolVar(&z.pripremi, "pripremi", false, "Zapiši gocop.toml uz bazu s imenom čvora (-node) prije prvog pokretanja i završi; postojeće ime se ne mijenja")
+	fs.BoolVar(&z.otisakLetvice, "otisak-letvice", false, "Za učenje modela (adaptera) Letvice: ispiši uputu, alate i otisak ovog izdanja (JSON) i završi; uz -db i -korisnik ono što Letvica šalje tom korisniku (baza samo za čitanje). -db samo na izmišljenoj bazi ili probnoj kopiji s probnim računima, nikad na bazi instalacije ni na kućnom serveru")
+	fs.StringVar(&z.korisnik, "korisnik", "", "Uz -otisak-letvice: korisničko ime čije alate ispisati")
+	fs.StringVar(&z.vrijeme, "vrijeme", "", "Uz -otisak-letvice i -korisnik: trenutak u uputi (RFC 3339), prazno je sada")
 	fs.BoolVar(&z.noviKljucCvora, peers.ZastavicaNovogKljuca, false, "Postojećoj bazi bez ključa čvora (node-key) izričito dopusti novi ključ, dakle novi identitet u mreži; samo za jedno pokretanje")
 	if err := fs.Parse(args); err != nil {
 		return z, err
@@ -506,6 +512,10 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 		// ovakav i ništa se prije njega ne ispisuje.
 		fmt.Println(redakIzdanja())
 		return 0
+	}
+	if z.otisakLetvice {
+		// samo ispis na izlaz: bez postavki čvora, a baza samo za čitanje
+		return otisakLetvice(z.db, z.korisnik, z.vrijeme, os.Stdout)
 	}
 	log.Printf("goCOP %s", punaVerzija())
 	web.SetVerzijaPrograma(punaVerzija())

@@ -49,6 +49,29 @@ const OznakaLetvice = "EKSPERIMENTALNO – nije dovoljno trenirano"
 // letvicaOznaka je funkcija predloška: oznaka u oknu razgovora
 func letvicaOznaka() string { return OznakaLetvice }
 
+// Upozorenja administratoru u oknu razgovora, kad model (adapter) nije
+// učen uz uputu i alate ovog izdanja (otisak, internal/pomocnik/otisak.go)
+const (
+	upozorenjeOtisakDrugi    = "Model (adapter) nije učen za ovo izdanje. Odgovori mogu biti lošiji."
+	upozorenjeOtisakNepoznat = "Nije poznato za koje je izdanje model (adapter) učen."
+)
+
+// otisakLetvice je pomocnik.StanjeOtiska modela na ovom čvoru
+var otisakLetvice atomic.Int32
+
+// letvicaUpozorenje je funkcija predloška: upozorenje administratoru, ili
+// prazno kad je model učen za ovo izdanje
+func letvicaUpozorenje() string {
+	switch pomocnik.StanjeOtiska(otisakLetvice.Load()) {
+	case pomocnik.OtisakDrugi:
+		return upozorenjeOtisakDrugi
+	case pomocnik.OtisakNepoznat:
+		return upozorenjeOtisakNepoznat
+	default:
+		return ""
+	}
+}
+
 // upitLetvici je tijelo zahtjeva
 type upitLetvici struct {
 	Pitanje  string             `json:"pitanje"`

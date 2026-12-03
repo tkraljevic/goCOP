@@ -230,3 +230,28 @@ func TestPisiLetvicuVezaZatvorena(t *testing.T) {
 		t.Errorf("status %d", p.kod)
 	}
 }
+
+// Kad model (adapter) nije učen za ovo izdanje, administrator to vidi u
+// oknu razgovora, ispod crvene oznake; ostali ne vide ništa.
+func TestUpozorenjeLetviceAdministratoru(t *testing.T) {
+	t.Cleanup(func() { (&Server{}).SetPomocnik(Pomocnik{}) })
+	m := &modelLetvice{}
+	for stanje, tekst := range map[pomocnik.StanjeOtiska]string{
+		pomocnik.OtisakIsti: "", pomocnik.OtisakDrugi: upozorenjeOtisakDrugi, pomocnik.OtisakNepoznat: upozorenjeOtisakNepoznat,
+	} {
+		srv := serverLetvice(t, m)
+		srv.SetPomocnik(Pomocnik{Letvica: srv.pomocnik.Letvica, OtisakLetvice: stanje})
+		if letvicaUpozorenje() != tekst {
+			t.Errorf("%v: %q", stanje, letvicaUpozorenje())
+		}
+		for _, admin := range []bool{true, false} {
+			moduli := models.Visibility{models.ModuleReadings: true, models.ModuleAdmin: admin}
+			okno := dio(t, iscrtajSkoljku(t, DashboardViewData{CurrentUser: izmisljenaOsoba(),
+				ViewAsBanner: ViewAsBanner{Modules: moduli}}), `id="letvica-razgovor"`, `id="letvica-poruke"`)
+			ima := strings.Contains(okno, "letvica-upozorenje")
+			if ima != (admin && tekst != "") || (ima && !strings.Contains(okno, tekst)) {
+				t.Errorf("%v, administrator %v: %s", stanje, admin, okno)
+			}
+		}
+	}
+}

@@ -31,6 +31,8 @@ type Pomocnik struct {
 	MCP      http.Handler
 	Kljucevi *pomocnik.Kljucevi
 	Letvica  *pomocnik.Razgovor
+	// OtisakLetvice: je li model Letvice učen za ovo izdanje
+	OtisakLetvice pomocnik.StanjeOtiska
 }
 
 // Granice upita na /mcp u minuti: po ključu i za sve ključeve zajedno
@@ -47,6 +49,7 @@ const porukaSamoLokalno = "Pomoćnik radi samo s ovog računala i iz lokalne mre
 func (s *Server) SetPomocnik(p Pomocnik) {
 	s.pomocnik = p
 	letvicaNaCvoru.Store(p.Letvica != nil)
+	otisakLetvice.Store(int32(p.OtisakLetvice))
 }
 
 // rutePomocnika su vrata /mcp (GET i DELETE odbija sam MCP, bez stanja) i

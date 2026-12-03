@@ -87,13 +87,13 @@ func (r *Razgovor) Pitaj(ctx context.Context, k Korisnik, pitanje string, povije
 	if pitanje == "" {
 		return Odgovor{}, ErrPraznoPitanje
 	}
-	alati, err := r.servis.Alati(ctx, k)
+	uvod, err := r.servis.ZaKorisnika(ctx, k, r.sat())
 	if err != nil {
 		return Odgovor{}, err
 	}
-	poruke := append([]Poruka{{Role: "system", Content: uputaLetvice(r.sat())}}, ogranicenaPovijest(povijest)...)
+	poruke := append([]Poruka{{Role: "system", Content: uvod.System}}, ogranicenaPovijest(povijest)...)
 	poruke = append(poruke, Poruka{Role: "user", Content: skratiNa(pitanje, najviseZnakovaPitanja)})
-	t := tijekRazgovora{r: r, k: k, poruke: poruke, opisi: opisiAlata(alati), vidjeno: map[string]bool{}}
+	t := tijekRazgovora{r: r, k: k, poruke: poruke, opisi: uvod.Tools, vidjeno: map[string]bool{}}
 	tekst, err := t.vodi(ctx)
 	if err != nil {
 		return Odgovor{}, err
