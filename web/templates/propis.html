@@ -30,7 +30,7 @@
   <p>Izmjene: {{range $i, $iz := .PopisIzmjena}}{{if $i}} · {{end}}<a href="{{$iz.Poveznica}}">{{$iz.NN.Puno}}</a>{{with $iz.Stupila}}, {{if $iz.JosNeVrijedi}}stupa{{else}}stupila{{end}} na snagu {{.}}{{end}}{{end}}</p>
   {{with $st.NeUnesene}}<p>{{range $i, $iz := .}}{{if $i}}, {{end}}{{$iz.NN.Puno}}{{end}} {{if eq (len .) 1}}nije unesena{{else}}nisu unesene{{end}} u ovaj tekst; uz članke koje mijenja stoji oznaka „mijenjan NN …”.</p>{{end}}
   {{else if not $p.NN.UNN}}
-  <p>Ovo je tekst akta kojeg nema u Narodnim novinama. Objavljen je ili odobren: {{$p.IzvanNN}}.</p>
+  <p>Ovo je tekst akta kojeg nema u Narodnim novinama. Objavljen je ili odobren: {{$p.IzvanNNBezTocke}}.</p>
   {{if .Izmjene}}<p>Izmjene: {{range $i, $iz := .PopisIzmjena}}{{if $i}} · {{end}}<a href="{{$iz.Poveznica}}">{{$iz.NN.Puno}}</a>{{end}}</p>{{end}}
   {{else if .Izmjene}}
   <p>Ovo je izvorni tekst iz Narodnih novina. Izmjene nisu unesene u tekst, nego uz članke koje mijenjaju stoji oznaka „mijenjan NN …”.</p>

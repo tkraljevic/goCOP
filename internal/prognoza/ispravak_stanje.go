@@ -188,6 +188,14 @@ type ParametriIspravka struct {
 	Naucen    bool
 }
 
+// Karika je letva u veličini i inačica računa koja ju je u izdanju
+// računala. Ispravak se uči i primjenjuje po inačici: ostatak glavne i
+// rezervne inačice nije isti, jer im ulazi nisu isti.
+type Karika struct {
+	Izvor
+	Inacica int
+}
+
 // DanasnjiIspravak je ispravak kakav je danas, za svako stanje isti.
 func DanasnjiIspravak() [BrojStanja]ParametriIspravka {
 	var p [BrojStanja]ParametriIspravka
@@ -218,8 +226,9 @@ type zbirIspravka struct {
 type MjerenjeIspravka struct {
 	OdGodine, DoGodine int
 	Granice            map[Izvor]GraniceStanja
-	izdanja            map[Izvor][]int // [stanje][godina]
-	zbir               map[Izvor][]zbirIspravka
+	Korak              int             // sati između dva izdanja
+	izdanja            map[Karika][]int // [stanje][godina]
+	zbir               map[Karika][]zbirIspravka
 }
 
 // VodnaGodina je godina kojoj pripada sat: od 1. 11. je već sljedeća.
@@ -239,21 +248,21 @@ func (m *MjerenjeIspravka) indeks(s StanjeVode, y, hi, ti int) int {
 
 func noviMjerenjeIspravka(od, do int) *MjerenjeIspravka {
 	return &MjerenjeIspravka{OdGodine: od, DoGodine: do, Granice: map[Izvor]GraniceStanja{},
-		izdanja: map[Izvor][]int{}, zbir: map[Izvor][]zbirIspravka{}}
+		izdanja: map[Karika][]int{}, zbir: map[Karika][]zbirIspravka{}}
 }
 
-func (m *MjerenjeIspravka) karika(iz Izvor) {
-	if m.zbir[iz] == nil {
-		m.izdanja[iz] = make([]int, BrojStanja*m.godina())
-		m.zbir[iz] = make([]zbirIspravka, BrojStanja*m.godina()*len(SatiIspravka)*len(PoluvijeciIspravka))
+func (m *MjerenjeIspravka) karika(k Karika) {
+	if m.zbir[k] == nil {
+		m.izdanja[k] = make([]int, BrojStanja*m.godina())
+		m.zbir[k] = make([]zbirIspravka, BrojStanja*m.godina()*len(SatiIspravka)*len(PoluvijeciIspravka))
 	}
 }
 
-// dodaj upisuje pogrešku karike e u satu t (sat hi iz SatiIspravka) uz
+// dodaj upisuje pogrešku karike e u satu t (sat hi k SatiIspravka) uz
 // ostatak izdanja o.
-func (m *MjerenjeIspravka) dodaj(iz Izvor, s StanjeVode, y, hi int, e float64, o ostatak, t int64) {
-	m.karika(iz)
-	z := m.zbir[iz]
+func (m *MjerenjeIspravka) dodaj(k Karika, s StanjeVode, y, hi int, e float64, o ostatak, t int64) {
+	m.karika(k)
+	z := m.zbir[k]
 	delta := float64(t - o.sat)
 	for ti, tau := range PoluvijeciIspravka {
 		d := math.Exp2(-delta / tau)
@@ -268,26 +277,29 @@ func (m *MjerenjeIspravka) dodaj(iz Izvor, s StanjeVode, y, hi int, e float64, o
 }
 
 // Karike su sve karike s barem jednim izdanjem, poredane.
-func (m *MjerenjeIspravka) Karike() []Izvor {
-	out := make([]Izvor, 0, len(m.zbir))
-	for iz := range m.zbir {
-		out = append(out, iz)
+func (m *MjerenjeIspravka) Karike() []Karika {
+	out := make([]Karika, 0, len(m.zbir))
+	for k := range m.zbir {
+		out = append(out, k)
 	}
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].Letva != out[j].Letva {
 			return out[i].Letva < out[j].Letva
 		}
-		return out[i].Velicina < out[j].Velicina
+		if out[i].Velicina != out[j].Velicina {
+			return out[i].Velicina < out[j].Velicina
+		}
+		return out[i].Inacica < out[j].Inacica
 	})
 	return out
 }
 
 // Godine su vodne godine u kojima karika ima izdanja.
-func (m *MjerenjeIspravka) Godine(iz Izvor) []int {
+func (m *MjerenjeIspravka) Godine(k Karika) []int {
 	var out []int
 	for y := 0; y < m.godina(); y++ {
 		for s := 0; s < BrojStanja; s++ {
-			if m.izdanja[iz] != nil && m.izdanja[iz][s*m.godina()+y] > 0 {
+			if m.izdanja[k] != nil && m.izdanja[k][s*m.godina()+y] > 0 {
 				out = append(out, m.OdGodine+y)
 				break
 			}
@@ -296,20 +308,31 @@ func (m *MjerenjeIspravka) Godine(iz Izvor) []int {
 	return out
 }
 
+// PuneGodine su sati izdanja karike u zadanim godinama u punim godinama
+// (izdanje nosi Korak sati). Inačica s malo vlastitih sati nema na čemu
+// naučiti stanja.
+func (m *MjerenjeIspravka) PuneGodine(k Karika, godine func(int) bool) float64 {
+	n := 0
+	for s := StanjeVode(0); s < BrojStanja; s++ {
+		n += m.Izdanja(k, s, godine)
+	}
+	return float64(n*m.Korak) / (365.25 * 24)
+}
+
 // Izdanja je broj izdanja karike u stanju s u zadanim godinama.
-func (m *MjerenjeIspravka) Izdanja(iz Izvor, s StanjeVode, godine func(int) bool) int {
+func (m *MjerenjeIspravka) Izdanja(k Karika, s StanjeVode, godine func(int) bool) int {
 	n := 0
 	for y := 0; y < m.godina(); y++ {
-		if godine(m.OdGodine+y) && m.izdanja[iz] != nil {
-			n += m.izdanja[iz][int(s)*m.godina()+y]
+		if godine(m.OdGodine+y) && m.izdanja[k] != nil {
+			n += m.izdanja[k][int(s)*m.godina()+y]
 		}
 	}
 	return n
 }
 
-func (m *MjerenjeIspravka) zbroji(iz Izvor, s StanjeVode, godine func(int) bool, hi, ti int) zbirIspravka {
+func (m *MjerenjeIspravka) zbroji(k Karika, s StanjeVode, godine func(int) bool, hi, ti int) zbirIspravka {
 	var out zbirIspravka
-	z := m.zbir[iz]
+	z := m.zbir[k]
 	if z == nil {
 		return out
 	}
@@ -327,12 +350,12 @@ func (m *MjerenjeIspravka) zbroji(iz Izvor, s StanjeVode, godine func(int) bool,
 }
 
 // Nauci nalazi za svako stanje poluvijek i udio stalnog dijela s kojima
-// karika u zadanim godinama najmanje promašuje, zbrojeno preko svih sati iz
+// karika u zadanim godinama najmanje promašuje, zbrojeno preko svih sati k
 // SatiIspravka. Stanje s premalo izdanja ostaje na današnjem.
-func (m *MjerenjeIspravka) Nauci(iz Izvor, godine func(int) bool) [BrojStanja]ParametriIspravka {
+func (m *MjerenjeIspravka) Nauci(k Karika, godine func(int) bool) [BrojStanja]ParametriIspravka {
 	p := DanasnjiIspravak()
 	for s := StanjeVode(0); s < BrojStanja; s++ {
-		n := m.Izdanja(iz, s, godine)
+		n := m.Izdanja(k, s, godine)
 		p[s].Izdanja = n
 		if n < NajmanjeIzdanjaStanja {
 			continue
@@ -341,7 +364,7 @@ func (m *MjerenjeIspravka) Nauci(iz Izvor, godine func(int) bool) [BrojStanja]Pa
 		for ti, tau := range PoluvijeciIspravka {
 			var rr, ru, uu float64
 			for hi := range SatiIspravka {
-				x := m.zbroji(iz, s, godine, hi, ti)
+				x := m.zbroji(k, s, godine, hi, ti)
 				rr, ru, uu = rr+x.rr, ru+x.ru, uu+x.uu
 			}
 			a := 1.0
@@ -358,7 +381,7 @@ func (m *MjerenjeIspravka) Nauci(iz Izvor, godine func(int) bool) [BrojStanja]Pa
 }
 
 // Ocjena je zbroj kvadrata pogreške karike nakon ispravka i broj slučaja, po
-// satu iz SatiIspravka.
+// satu k SatiIspravka.
 type Ocjena struct {
 	Kvadrati []float64
 	Slucaja  []int
@@ -396,7 +419,7 @@ func indeksPoluvijeka(tau float64) (int, bool) {
 
 // Ocijeni mjeri pogrešku karike s parametrima par u zadanim godinama i
 // stanjima.
-func (m *MjerenjeIspravka) Ocijeni(iz Izvor, godine func(int) bool, par [BrojStanja]ParametriIspravka,
+func (m *MjerenjeIspravka) Ocijeni(k Karika, godine func(int) bool, par [BrojStanja]ParametriIspravka,
 	stanja func(StanjeVode) bool) Ocjena {
 	o := NovaOcjena()
 	for s := StanjeVode(0); s < BrojStanja; s++ {
@@ -409,7 +432,7 @@ func (m *MjerenjeIspravka) Ocijeni(iz Izvor, godine func(int) bool, par [BrojSta
 		}
 		a := par[s].Udio
 		for hi := range SatiIspravka {
-			x := m.zbroji(iz, s, godine, hi, ti)
+			x := m.zbroji(k, s, godine, hi, ti)
 			o.Kvadrati[hi] += x.rr - 2*a*x.ru + a*a*x.uu
 			o.Slucaja[hi] += x.n
 		}
@@ -420,18 +443,18 @@ func (m *MjerenjeIspravka) Ocijeni(iz Izvor, godine func(int) bool, par [BrojSta
 // OcijeniIzostavljanjem mjeri današnji i naučeni ispravak tako da se svaka
 // godina ocjenjuje parametrima naučenima bez nje: val ili zima nikad nisu i
 // u učenju i u ocjeni.
-func (m *MjerenjeIspravka) OcijeniIzostavljanjem(iz Izvor, godine func(int) bool,
+func (m *MjerenjeIspravka) OcijeniIzostavljanjem(k Karika, godine func(int) bool,
 	stanja func(StanjeVode) bool) (danas, naucen Ocjena) {
 	danas, naucen = NovaOcjena(), NovaOcjena()
 	d := DanasnjiIspravak()
-	for _, y := range m.Godine(iz) {
+	for _, y := range m.Godine(k) {
 		if !godine(y) {
 			continue
 		}
 		ta := func(g int) bool { return g == y }
 		bez := func(g int) bool { return g != y && godine(g) }
-		danas.Dodaj(m.Ocijeni(iz, ta, d, stanja))
-		naucen.Dodaj(m.Ocijeni(iz, ta, m.Nauci(iz, bez), stanja))
+		danas.Dodaj(m.Ocijeni(k, ta, d, stanja))
+		naucen.Dodaj(m.Ocijeni(k, ta, m.Nauci(k, bez), stanja))
 	}
 	return danas, naucen
 }
@@ -439,13 +462,13 @@ func (m *MjerenjeIspravka) OcijeniIzostavljanjem(iz Izvor, godine func(int) bool
 // IspravakIzTablice slaže IspravakPoStanju iz granica i naučenih parametara.
 // Karika ili stanje bez naučenog ostaje na današnjem ispravku.
 func IspravakIzTablice(granice map[Izvor]GraniceStanja,
-	par map[Izvor][BrojStanja]ParametriIspravka) func(Izvor, Niz, int64) (float64, float64, bool) {
-	return func(iz Izvor, n Niz, sat int64) (float64, float64, bool) {
-		g, ima := granice[iz]
+	par map[Karika][BrojStanja]ParametriIspravka) func(Karika, Niz, int64) (float64, float64, bool) {
+	return func(k Karika, n Niz, sat int64) (float64, float64, bool) {
+		g, ima := granice[k.Izvor]
 		if !ima {
 			return 0, 0, false
 		}
-		p, ima := par[iz]
+		p, ima := par[k]
 		if !ima {
 			return 0, 0, false
 		}
@@ -476,6 +499,7 @@ func MjeriIspravakPoStanju(arhiva, baza *sql.DB, o OpcijeIspravka) (*MjerenjeIsp
 	}
 	od, do := o.Od.Unix()/3600, o.Do.Unix()/3600
 	m := noviMjerenjeIspravka(VodnaGodina(od), VodnaGodina(do))
+	m.Korak = o.Korak
 	m.postaviGranice(karike, nizovi)
 	m.pusti(inacice, nizovi, od, do, int64(o.Korak), o.Dnevnik)
 	return m, nil
@@ -584,14 +608,15 @@ func (m *MjerenjeIspravka) karikaUIzdanju(iz Izvor, r *Racunalo, izmjereno *izmj
 		return
 	}
 	y := VodnaGodina(t0) - m.OdGodine
-	if m.upisiSate(iz, s, y, ost, izmjereno, niz, t0) {
-		m.izdanja[iz][int(s)*m.godina()+y]++
+	k := Karika{Izvor: iz, Inacica: r.inacica(iz)}
+	if m.upisiSate(k, s, y, ost, izmjereno, niz, t0) {
+		m.izdanja[k][int(s)*m.godina()+y]++
 	}
 }
 
 // upisiSate upisuje pogrešku karike na svakom satu iz SatiIspravka za koji
 // ima i mjerenje i model; javlja je li upisan barem jedan.
-func (m *MjerenjeIspravka) upisiSate(iz Izvor, s StanjeVode, y int, ost ostatak, izmjereno *izmjereniRacun, niz Niz, t0 int64) bool {
+func (m *MjerenjeIspravka) upisiSate(k Karika, s StanjeVode, y int, ost ostatak, izmjereno *izmjereniRacun, niz Niz, t0 int64) bool {
 	upisano := false
 	for hi, h := range SatiIspravka {
 		t := t0 + int64(h)
@@ -599,8 +624,8 @@ func (m *MjerenjeIspravka) upisiSate(iz Izvor, s StanjeVode, y int, ost ostatak,
 		if !ima {
 			continue
 		}
-		if v, ok := izmjereno.racun().izracunaj(iz, t); ok {
-			m.dodaj(iz, s, y, hi, mj-v.Iznos, ost, t)
+		if v, ok := izmjereno.racun().izracunaj(k.Izvor, t); ok {
+			m.dodaj(k, s, y, hi, mj-v.Iznos, ost, t)
 			upisano = true
 		}
 	}
