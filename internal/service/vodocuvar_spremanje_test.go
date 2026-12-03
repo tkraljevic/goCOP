@@ -728,8 +728,9 @@ func TestIstodobnaPredajaListovaSIstimZadatkom(t *testing.T) {
 	}
 }
 
-// Vodostaji koje je vodočuvar taj dan upisao ulaze na list pri predaji;
-// nacrt ih ne osvježava.
+// Vodostaji koje je vodočuvar taj dan upisao stoje na nacrtu čim ga otvori
+// ili spremi, i kad ih je očitao poslije otvaranja lista. Pri predaji ulaze
+// na list, a predan list ih više ne mijenja.
 func TestOcitanjaNaListuPriPredaji(t *testing.T) {
 	o := novaOkolinaVodocuvara(t)
 	ctx := context.Background()
@@ -759,18 +760,31 @@ func TestOcitanjaNaListuPriPredaji(t *testing.T) {
 	upisi(dan.Add(-10*time.Minute), cm(100), u.ID.String())                 // prethodni dan
 	upisi(dan.AddDate(0, 0, 1).Add(10*time.Minute), cm(110), u.ID.String()) // sljedeći dan
 
-	if l, err = o.vs.Spremi(ctx, u, dan, vdUnos(""), false); err != nil || l.Ocitanja != "" {
-		t.Errorf("nacrt je osvježio očitanja: %q %v", l.Ocitanja, err)
+	want := "Primjerovo: +250 cm (08:15)\nPrimjerovo: -30 cm (23:50)"
+	if l, err = o.vs.Pripremi(ctx, u, dan); err != nil || l.Ocitanja != want {
+		t.Errorf("otvoren nacrt ne pokazuje nova očitanja: %q %v", l.Ocitanja, err)
+	}
+	if l, err = o.vs.Spremi(ctx, u, dan, vdUnos(""), false); err != nil || l.Ocitanja != want {
+		t.Errorf("spremljen nacrt ne nosi nova očitanja: %q %v", l.Ocitanja, err)
+	}
+	if b := o.vdListIzBaze(t, u, dan); b.Ocitanja != want {
+		t.Errorf("očitanja spremljenog nacrta: %q", b.Ocitanja)
 	}
 	l, err = o.vs.Spremi(ctx, u, dan, vdUnos("očitanje letve"), true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := "Primjerovo: +250 cm (08:15)\nPrimjerovo: -30 cm (23:50)"; l.Ocitanja != want {
+	if l.Ocitanja != want {
 		t.Errorf("očitanja na listu:\n%q\nočekivano\n%q", l.Ocitanja, want)
 	}
 	if b := o.vdListIzBaze(t, u, dan); b.Ocitanja != l.Ocitanja {
 		t.Errorf("spremljena očitanja: %q", b.Ocitanja)
+	}
+
+	// očitanje upisano poslije predaje ne mijenja predan list
+	upisi(dan.Add(23*time.Hour+55*time.Minute), cm(-35), u.ID.String())
+	if p, err := o.vs.Pripremi(ctx, u, dan); err != nil || p.Ocitanja != want {
+		t.Errorf("predan list je promijenio očitanja: %q %v", p.Ocitanja, err)
 	}
 }
 
