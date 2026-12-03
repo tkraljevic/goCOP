@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"gocop/internal/models"
 )
 
 // Otisak je uputa bez vremena i svi alati: ne ovisi o korisniku ni o
@@ -89,5 +91,23 @@ func TestOpisVerzije(t *testing.T) {
 	}
 	if m := ModelCvora(mapa); m == nil || m.Verzija() != "0.2" {
 		t.Errorf("model %+v", m)
+	}
+}
+
+// Otisak ne ovisi o redoslijedu kojim su alati upisani u servis: model ih
+// uvijek dobiva abecedno.
+func TestOtisakNeOvisiORedoslijeduAlata(t *testing.T) {
+	var n int
+	a, b := alatModula("get_readings", models.ModuleReadings, &n), alatModula("get_node_status", models.ModuleAdmin, &n)
+	otisak := func(alati ...Alat) string {
+		t.Helper()
+		s, err := Novi(Postavke{Moduli: lazneVidljivosti{}, Zapis: &lazniZapis{}, Alati: alati})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s.ZaOtisak().Otisak()
+	}
+	if otisak(a, b) != otisak(b, a) {
+		t.Error("obrnut redoslijed alata, drugi otisak")
 	}
 }

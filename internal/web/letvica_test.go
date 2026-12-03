@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -136,6 +137,8 @@ func TestPitajLetvicuGreske(t *testing.T) {
 		"model":       {&modelLetvice{err: context.Canceled}, `{"pitanje":"a"}`, false, 499, porukaLetvicaRok},
 		"rok":         {&modelLetvice{err: context.DeadlineExceeded}, `{"pitanje":"a"}`, false, http.StatusGatewayTimeout, porukaLetvicaRok},
 		"ne javlja":   {&modelLetvice{err: http.ErrHandlerTimeout}, `{"pitanje":"a"}`, false, http.StatusBadGateway, porukaLetvicaModel},
+		"bez odgovora": {&modelLetvice{odgovori: []pomocnik.Poruka{{Role: "assistant", Content: " "}}}, `{"pitanje":"a"}`, false,
+			http.StatusBadGateway, porukaLetvicaBezOdgovora},
 	} {
 		srv := serverLetvice(t, c.model)
 		w := httptest.NewRecorder()
@@ -143,6 +146,14 @@ func TestPitajLetvicuGreske(t *testing.T) {
 		if o := procitajLetvicu(t, w); w.Code != c.status || o.Greska != c.poruka {
 			t.Errorf("%s: %d %+v", ime, w.Code, o)
 		}
+	}
+}
+
+// Greška koja nije od modela (npr. baza) ne kaže da se model ne javlja.
+func TestGreskaLetviceNijeModel(t *testing.T) {
+	if status, poruka := greskaLetvice(errors.New("baza je zaključana")); status != http.StatusInternalServerError ||
+		poruka != porukaLetvicaGreska {
+		t.Errorf("%d %s", status, poruka)
 	}
 }
 

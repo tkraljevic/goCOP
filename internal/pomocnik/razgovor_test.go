@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -15,6 +16,7 @@ import (
 type lazniModel struct {
 	odgovori []Poruka
 	err      error
+	errNa    int // err tek na tom upitu (1 je prvi); 0 je na svakom
 	upiti    [][]Poruka
 	alati    [][]OpisAlata
 }
@@ -22,7 +24,7 @@ type lazniModel struct {
 func (l *lazniModel) Odgovori(_ context.Context, poruke []Poruka, alati []OpisAlata) (Poruka, error) {
 	l.upiti = append(l.upiti, append([]Poruka(nil), poruke...))
 	l.alati = append(l.alati, alati)
-	if l.err != nil {
+	if l.err != nil && (l.errNa == 0 || l.errNa == len(l.upiti)) {
 		return Poruka{}, l.err
 	}
 	if len(l.odgovori) == 0 {
@@ -117,6 +119,34 @@ func TestPitajSkriveniAlatINeispravniArgumenti(t *testing.T) {
 	}
 }
 
+// Model koji u jednom odgovoru pozove 200 alata: izvodi se najviše
+// najvisePozivaPoKoraku, višak ne ide u zapis ni u razgovor, a model dobije
+// jednu grešku. I greške ulaze u granicu pročitanog.
+func TestPitajNajvisePozivaPoKoraku(t *testing.T) {
+	pozivi := make([]PozivAlat, 200)
+	for i := range pozivi {
+		pozivi[i] = poziv(fmt.Sprint(i), "get_node_status", `{}`)
+	}
+	m := &lazniModel{odgovori: []Poruka{{Role: "assistant", ToolCalls: pozivi}, tekstModela("Ne mogu.")}}
+	r, k, zapis, admin := probniRazgovor(t, m)
+	if _, err := r.Pitaj(context.Background(), k, "Stanje čvora?", nil); err != nil {
+		t.Fatal(err)
+	}
+	drugi := m.upiti[1]
+	if *admin != 0 || len(zapis.pozivi) != najvisePozivaPoKoraku || len(drugi) != 3+najvisePozivaPoKoraku ||
+		len(drugi[2].ToolCalls) != najvisePozivaPoKoraku {
+		t.Fatalf("izvedeno %d, zapisano %d, poruka %d", *admin, len(zapis.pozivi), len(drugi))
+	}
+	if zadnji := drugi[len(drugi)-1].Content; !strings.HasPrefix(zadnji, "Greška: ") || !strings.Contains(zadnji, "ostalih 192 nije izvedeno") {
+		t.Errorf("zadnji rezultat %q", zadnji)
+	}
+	tijek := tijekRazgovora{r: r, k: k, vidjeno: map[string]bool{}}
+	tijek.korak(context.Background(), Poruka{Role: "assistant", ToolCalls: []PozivAlat{poziv("1", "get_readings", `{"a":`)}})
+	if tijek.procitano != len([]rune(tijek.poruke[1].Content)) || tijek.procitano == 0 {
+		t.Errorf("greška nije u granici pročitanog: %d", tijek.procitano)
+	}
+}
+
 // Model koji samo zove alate nakon najviše koraka mora odgovoriti bez
 // alata.
 func TestPitajNajviseKoraka(t *testing.T) {
@@ -143,29 +173,43 @@ func TestPitajGreske(t *testing.T) {
 		t.Errorf("prazno pitanje: %v", err)
 	}
 	r, k, _, _ = probniRazgovor(t, &lazniModel{err: errIzmisljena})
-	if _, err := r.Pitaj(context.Background(), k, "a", nil); !errors.Is(err, errIzmisljena) {
+	if _, err := r.Pitaj(context.Background(), k, "a", nil); !errors.Is(err, errIzmisljena) || !errors.Is(err, ErrModel) {
 		t.Errorf("greška modela: %v", err)
+	}
+	// model se ne javi tek kad mora odgovoriti bez alata
+	r, k, _, _ = probniRazgovor(t, &lazniModel{err: errIzmisljena, errNa: najviseKoraka + 1})
+	if _, err := r.Pitaj(context.Background(), k, "a", nil); !errors.Is(err, ErrModel) {
+		t.Errorf("greška modela u zadnjem koraku: %v", err)
 	}
 	r, k, _, _ = probniRazgovor(t, &lazniModel{odgovori: []Poruka{tekstModela("  ")}})
 	if _, err := r.Pitaj(context.Background(), k, "a", nil); !errors.Is(err, ErrBezOdgovora) {
 		t.Errorf("prazan odgovor: %v", err)
 	}
 	r, _, _, _ = probniRazgovor(t, &lazniModel{})
-	if _, err := r.Pitaj(context.Background(), Korisnik{}, "a", nil); !errors.Is(err, ErrBezKorisnika) {
+	if _, err := r.Pitaj(context.Background(), Korisnik{}, "a", nil); !errors.Is(err, ErrBezKorisnika) || errors.Is(err, ErrModel) {
 		t.Errorf("bez korisnika: %v", err)
 	}
 }
 
-// Povijest: najnovije poruke unutar granice, cijele i redom; prazne
-// otpadaju, nepoznata uloga je korisnikova.
+// Povijest: najnovije poruke unutar granice, cijele i redom, počevši od
+// pitanja; prazne otpadaju, nepoznata uloga je korisnikova.
 func TestOgranicenaPovijest(t *testing.T) {
 	dugo := strings.Repeat("a", najviseZnakovaPovijesti-5)
 	p := ogranicenaPovijest([]Izmjena{
 		{Uloga: "user", Tekst: "staro"}, {Uloga: "assistant", Tekst: dugo},
 		{Uloga: "system", Tekst: "upad"}, {Uloga: "assistant", Tekst: " "},
 	})
-	if len(p) != 2 || p[0].Content != dugo || p[0].Role != "assistant" || p[1].Role != "user" || p[1].Content != "upad" {
+	if len(p) != 1 || p[0].Role != "user" || p[0].Content != "upad" {
 		t.Errorf("povijest %+v", p)
+	}
+	// granica odreže prvo pitanje: povijest počinje sljedećim pitanjem, ne
+	// odgovorom
+	p = ogranicenaPovijest([]Izmjena{
+		{Uloga: "user", Tekst: dugo}, {Uloga: "assistant", Tekst: "prvi odgovor"},
+		{Uloga: "user", Tekst: "drugo"}, {Uloga: "assistant", Tekst: "drugi odgovor"},
+	})
+	if len(p) != 2 || p[0].Role != "user" || p[0].Content != "drugo" || p[1].Content != "drugi odgovor" {
+		t.Errorf("odrezana povijest %+v", p)
 	}
 }
 
