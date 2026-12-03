@@ -86,11 +86,13 @@ func (p *Procjenitelj) registar(ctx context.Context) ([]Stanica, error) {
 }
 
 // citajRegistar čita letve: šifru, ime, vodu, stacionažu, oznaku kote, je
-// li vodomjer uz ustavu ili crpnu stanicu i najviši zabilježeni vodostaj.
+// li vodomjer uz ustavu ili crpnu stanicu i najviši zabilježeni vodostaj
+// (uz pragove, po kojima se vidi je li on vodostaj u cm ili kota).
 func citajRegistar(ctx context.Context, baza *sql.DB) ([]Stanica, error) {
 	rows, err := baza.QueryContext(ctx, `SELECT s.id, s.code, s.name, s.watercourse_code, s.stationing, s.kota_nm,
 		EXISTS(SELECT 1 FROM structures o WHERE o.station_id = s.id AND o.kind IN ('USTAVA', 'CRPNA_STANICA')),
-		s.record_cm, s.extremes
+		s.record_cm, s.record_raw, s.extremes,
+		s.prep_cm, s.prep_raw, s.regular_cm, s.regular_raw, s.emergency_cm, s.emergency_raw, s.state_cm, s.state_raw
 		FROM stations s`)
 	if err != nil {
 		return nil, fmt.Errorf("registar letvi: %w", err)
@@ -99,12 +101,11 @@ func citajRegistar(ctx context.Context, baza *sql.DB) ([]Stanica, error) {
 	out := []Stanica{}
 	for rows.Next() {
 		var s Stanica
-		var rekord sql.NullInt64
-		var krajnosti sql.NullString
-		if err := rows.Scan(&s.ID, &s.Sifra, &s.Ime, &s.Voda, &s.Stacionaza, &s.KotaNM, &s.UzObjekt, &rekord, &krajnosti); err != nil {
+		var z zapisNajviseg
+		if err := rows.Scan(append([]any{&s.ID, &s.Sifra, &s.Ime, &s.Voda, &s.Stacionaza, &s.KotaNM, &s.UzObjekt}, z.stupci()...)...); err != nil {
 			return nil, fmt.Errorf("registar letvi: %w", err)
 		}
-		s.Najvisi = najvisiIzRegistra(rekord, krajnosti.String)
+		s.Najvisi = z.najvisi()
 		out = append(out, s)
 	}
 	return out, rows.Err()

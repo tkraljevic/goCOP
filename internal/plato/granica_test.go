@@ -37,8 +37,30 @@ func TestGornjaGranicaIzRegistra(t *testing.T) {
 	if _, ima := (Stanica{Sifra: "x", Najvisi: &naj, KotaNM: true}).GornjaGranica(); ima {
 		t.Error("letva s kotom ima granicu")
 	}
+	// najviši upisan kao kota (cijeli dio decimalnog broja) nije vodostaj u cm,
+	// a nije ni kad su pragovi obrane upisani samo u kotama: granice nema.
+	// Najviši vodostaj koji je netko upisao u cm vrijedi i tada.
+	for _, x := range []struct {
+		ime, upit string
+		granica   float64
+		ima       bool
+	}{
+		{"kota kao najviši", `UPDATE stations SET record_cm = 213, record_raw = '213,60 (5. 2015.) — plan obrane', extremes = '' WHERE code = 'donji-brod'`, 0, false},
+		{"pragovi u kotama", `UPDATE stations SET record_cm = 213, record_raw = '213', prep_raw = '212,40 m n. m.', state_raw = '213,60 m n. m.' WHERE code = 'donji-brod'`, 0, false},
+		{"jedan prag u cm", `UPDATE stations SET record_cm = 700, record_raw = '700', regular_cm = 500, regular_raw = '+500' WHERE code = 'donji-brod'`, 800, true},
+		{"najviši ispod praga redovne obrane", `UPDATE stations SET record_cm = 300, record_raw = '300', regular_cm = 450, regular_raw = '450' WHERE code = 'donji-brod'`, 0, false},
+		{"kota uz pragove, najviši upisan u cm", `UPDATE stations SET record_cm = 213, record_raw = '213,60', regular_cm = NULL, regular_raw = '',
+			extremes = '[{"kind":"MAX","level_cm":180}]' WHERE code = 'donji-brod'`, 280, true},
+	} {
+		if _, err := baza.Exec(x.upit); err != nil {
+			t.Fatal(err)
+		}
+		if g, ima := Novi(baza, nil, nil, nil).GornjaGranica(ctx, "donji-brod"); ima != x.ima || g != x.granica {
+			t.Errorf("%s: %v, %v", x.ime, g, ima)
+		}
+	}
 	// neispravan zapis najviših vodostaja znači da ih nema
-	if _, err := baza.Exec(`UPDATE stations SET record_cm = NULL, extremes = 'nije JSON' WHERE code = 'donji-brod'`); err != nil {
+	if _, err := baza.Exec(`UPDATE stations SET record_cm = NULL, record_raw = '', extremes = 'nije JSON' WHERE code = 'donji-brod'`); err != nil {
 		t.Fatal(err)
 	}
 	if _, ima := Novi(baza, nil, nil, nil).GornjaGranica(ctx, "donji-brod"); ima {
