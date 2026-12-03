@@ -14,7 +14,7 @@
 <div class="page-header list-glava">
   <div>
     <h1 class="page-title" data-naziv-stranice>Stanja i izmjene</h1>
-    <p class="page-desc">{{$p.Naziv}} · {{$p.Izdanje}}{{with $p.Donositelj}} · {{.}}{{end}}{{with (index .Akti 0).Od}} · na snazi od {{.}}{{end}}</p>
+    <p class="page-desc">{{$p.Naziv}} · {{$p.Izdanje}}{{with $p.Donositelj}} · {{.}}{{end}}{{with .Akti}}{{with (index . 0).Od}} · na snazi od {{.}}{{end}}{{end}}</p>
   </div>
   {{if $.JeAdministrator}}<a href="/propisi/{{$p.Adresa}}/dodaj-izmjenu" class="btn btn-link samo-racunalo">Dodaj izmjenu</a>{{end}}
 </div>
