@@ -22,14 +22,16 @@ func otvoriNaDisku(t *testing.T) (*Spremiste, string) {
 	return s, put
 }
 
-// datotekaSadrzaja je datoteka sadržaja upisanog ovaj mjesec
-func datotekaSadrzaja(t *testing.T, put, vrsta, otisak string) string {
+// datotekaSadrzaja je datoteka sadržaja upisanog ovaj mjesec u spremište s.
+// Namjerno promijenjeno: N05. Mapu vrste zna spremište, pa pomoćnik dobiva
+// spremište umjesto puta.
+func datotekaSadrzaja(t *testing.T, s *Spremiste, vrsta, otisak string) string {
 	t.Helper()
-	rel, err := noviPut(vrsta, otisak, time.Now())
+	rel, err := s.noviPut(vrsta, otisak, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
-	return filepath.Join(MapaUz(put), filepath.FromSlash(rel))
+	return filepath.Join(MapaUz(s.Put()), filepath.FromSlash(rel))
 }
 
 // PDF je obična datoteka uz bazu, a baza drži samo popis: bez stupca s
@@ -43,7 +45,7 @@ func TestSadrzajJeDatotekaUzBazu(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	na := datotekaSadrzaja(t, put, "application/pdf", otisak)
+	na := datotekaSadrzaja(t, s, "application/pdf", otisak)
 	if ocekivano := filepath.Join(MapaUz(put), "pdf", time.Now().UTC().Format("2006-01"), otisak+".pdf"); na != ocekivano {
 		t.Errorf("mjesto %s, treba %s", na, ocekivano)
 	}
@@ -84,7 +86,7 @@ func TestSadrzajJeDatotekaUzBazu(t *testing.T) {
 // Pospremanje paketa arhive miče datoteke paketa koji ne ostaju, a datoteka
 // paketa koji ostaje ostaje
 func TestPospremanjeMiceDatoteke(t *testing.T) {
-	s, put := otvoriNaDisku(t)
+	s, _ := otvoriNaDisku(t) // namjerno promijenjeno: N05, pomoćnik ne treba put
 	ctx := context.Background()
 	stari, err := s.Upisi(ctx, "application/vnd.gocop.arhiva", []byte("paket 1"), "ovdje")
 	if err != nil {
@@ -98,10 +100,10 @@ func TestPospremanjeMiceDatoteke(t *testing.T) {
 	if err != nil || n != 1 {
 		t.Fatalf("pospremljeno %d, %v; treba 1", n, err)
 	}
-	if _, err := os.Stat(datotekaSadrzaja(t, put, "application/vnd.gocop.arhiva", stari)); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(datotekaSadrzaja(t, s, "application/vnd.gocop.arhiva", stari)); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("stari paket ostavio je datoteku: %v", err)
 	}
-	if _, err := os.Stat(datotekaSadrzaja(t, put, "application/vnd.gocop.arhiva", novi)); err != nil {
+	if _, err := os.Stat(datotekaSadrzaja(t, s, "application/vnd.gocop.arhiva", novi)); err != nil {
 		t.Errorf("paket koji ostaje nema datoteku: %v", err)
 	}
 }
@@ -166,7 +168,7 @@ func TestSeljenjeIzBaze(t *testing.T) {
 			t.Errorf("nakon seljenja %s: %d bajtova, %v", o[:8], len(b), err)
 		}
 	}
-	if _, err := os.Stat(datotekaSadrzaja(t, put, "application/pdf", otisak)); err != nil {
+	if _, err := os.Stat(datotekaSadrzaja(t, s, "application/pdf", otisak)); err != nil {
 		t.Errorf("preseljeni PDF nije u mapi pdf/mjesec: %v", err)
 	}
 	poslije, err := os.Stat(put)
@@ -184,13 +186,18 @@ func TestSeljenjeIzBaze(t *testing.T) {
 // Otisak stiže i s drugih čvorova, a od njega nastaje ime datoteke: ništa
 // osim SHA-256 heksom ne smije postati ime, a mjesto ne smije izaći iz mape
 // sadržaja. Svaka vrsta ima svoju mapu, a nepoznata ide u ostalo.
+// Namjerno promijenjeno: N05. Mapu paketa arhive spremište više ne zna samo,
+// pa je test prijavi kao što to radi program; očekivana mjesta su ista.
 func TestOtisakNijePut(t *testing.T) {
 	s, _ := otvoriNaDisku(t)
+	if err := s.PostaviMapuVrste("application/vnd.gocop.arhiva", "paketi-arhive", ".cop"); err != nil {
+		t.Fatal(err)
+	}
 	for _, o := range []string{"", "../../gocop.db", "AB" + Otisak(nil)[2:], Otisak(nil) + "/x", "zz" + Otisak(nil)[2:]} {
 		if ispravanOtisak(o) || otisakIzImena(o+".pdf") != "" {
 			t.Errorf("%q prihvaćen kao otisak", o)
 		}
-		if _, err := noviPut("application/pdf", o, time.Now()); err == nil {
+		if _, err := s.noviPut("application/pdf", o, time.Now()); err == nil {
 			t.Errorf("%q: mjesto bez greške", o)
 		}
 	}
@@ -215,7 +222,7 @@ func TestOtisakNijePut(t *testing.T) {
 		"application/vnd.gocop.arhiva": "paketi-arhive/2026-11/" + o + ".cop",
 		"text/plain":                   "ostalo/2026-11/" + o,
 	} {
-		if rel, err := noviPut(vrsta, o, studeni); err != nil || rel != ocekivano {
+		if rel, err := s.noviPut(vrsta, o, studeni); err != nil || rel != ocekivano {
 			t.Errorf("%s: %q, %v; treba %q", vrsta, rel, err, ocekivano)
 		}
 	}
@@ -252,7 +259,7 @@ func TestPocistiDatoteke(t *testing.T) {
 	tudja := napravi("biljeska.txt", true)
 	prekinut := napravi(".novo-123", true)
 	svjez := napravi(Otisak([]byte("svjeze"))+".pdf", false)
-	zivaDatoteka := datotekaSadrzaja(t, put, "image/jpeg", zivi)
+	zivaDatoteka := datotekaSadrzaja(t, s, "image/jpeg", zivi)
 	if err := os.Chtimes(zivaDatoteka, staro, staro); err != nil {
 		t.Fatal(err)
 	}
@@ -331,7 +338,7 @@ func TestSeljenjePreskace(t *testing.T) {
 	if n, err := s.PreseliIzBaze(ctx); err != nil || n != 0 {
 		t.Errorf("preseljeno %d, %v; treba 0", n, err)
 	}
-	if b, err := os.ReadFile(datotekaSadrzaja(t, s.Put(), "application/pdf", Otisak(pdf))); err != nil || !bytes.Equal(b, pdf) {
+	if b, err := os.ReadFile(datotekaSadrzaja(t, s, "application/pdf", Otisak(pdf))); err != nil || !bytes.Equal(b, pdf) {
 		t.Errorf("datoteka ponovno primljenog PDF-a: %q, %v", b, err)
 	}
 }

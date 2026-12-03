@@ -1,9 +1,8 @@
-// Package sadrzaj je spremište nepromjenjivih sadržaja po otisku: PDF
-// izvornici, fotografije, skenovi, slike potpisa, paketi arhive. Bajtovi su
-// obične datoteke u mapi uz glavnu bazu (data/sadrzaj/), a popis s vrstom,
-// kanalom i vezama u vlastitoj SQLite datoteci (data/sadrzaj.db), bez knjige
-// verzija, jer sadržaj nema verzija: isti bajtovi imaju isti SHA-256 otisak
-// na svakom čvoru, a drukčiji bajtovi su drugi sadržaj.
+// Package sadrzaj je spremište nepromjenjivih sadržaja po otisku: datoteka
+// koje zapisi navode. Bajtovi su obične datoteke u mapi sadrzaj uz popis
+// (MapaUz), a popis s vrstom, kanalom i vezama je u vlastitoj SQLite
+// datoteci, bez knjige verzija, jer sadržaj nema verzija: isti bajtovi imaju
+// isti SHA-256 otisak na svakom čvoru, a drukčiji bajtovi su drugi sadržaj.
 //
 // Knjiga verzija glavne baze nosi samo otisak, vrstu i veličinu; bajtovi
 // putuju svojim putem, po dijelovima, koliko koji čvor prema pretplati treba.
@@ -51,6 +50,10 @@ type Spremiste struct {
 	// stari: baza još ima stupac podaci iz vremena kad su bajtovi bili u
 	// njoj; vrijedi dok PreseliIzBaze ne završi
 	stari atomic.Bool
+	// vrste su mapa i nastavak datoteka po vrsti sadržaja: zadane i
+	// prijavljene (PostaviMapuVrste)
+	vrsteMu sync.RWMutex
+	vrste   map[string]mapaVrste
 }
 
 // Otisak računa SHA-256 sadržaja, hex malim slovima: to je ime sadržaja
@@ -74,7 +77,8 @@ func Otvori(put string) (*Spremiste, error) {
 			}
 		}
 		// Popis sadržaja mora na disk prije zapisa u glavnoj bazi koji ga
-		// navodi, inače nakon nestanka struje može ostati akt bez skena.
+		// navodi, inače nakon nestanka struje može ostati zapis koji navodi
+		// sadržaj kojeg nema.
 		dsn = adresabaze.ZaPisanje(put, "_pragma=journal_mode(WAL)")
 	}
 	db, err := sql.Open("sqlite", dsn)
@@ -84,7 +88,7 @@ func Otvori(put string) (*Spremiste, error) {
 	if put == "" {
 		db.SetMaxOpenConns(1) // memorijska baza živi po vezi
 	}
-	s := &Spremiste{db: db, put: put, dat: &datoteke{}}
+	s := &Spremiste{db: db, put: put, dat: &datoteke{}, vrste: zadaneMape()}
 	if put != "" {
 		s.dat.mapa = MapaUz(put)
 	}
@@ -199,7 +203,7 @@ func (s *Spremiste) Put() string { return s.put }
 type Veza struct {
 	Entitet   string
 	EntitetID string
-	Uloga     string // izvornik, slika, sken, potpis
+	Uloga     string // čemu sadržaj služi zapisu; ime uloge daje aplikacija
 	Kanal     string
 }
 
@@ -355,8 +359,8 @@ func (s *Spremiste) PostaviKanal(ctx context.Context, otisak, kanal string) (boo
 }
 
 // OtisakPoUlozi vraća otisak sadržaja vezanog uz zapis u zadanoj ulozi;
-// prazno kad takve veze nema. Uloga fotografije nosi njezinu oznaku
-// ("slika:<id>"), pa se sadržaj nađe i bez znanja o otisku.
+// prazno kad takve veze nema. Aplikacija može ulozi dati oznaku po kojoj
+// se sadržaj nađe i bez znanja o otisku.
 func (s *Spremiste) OtisakPoUlozi(ctx context.Context, entitet, uloga string) string {
 	var otisak string
 	_ = s.db.QueryRowContext(ctx, `SELECT otisak FROM sadrzaj_veze WHERE entitet = ? AND uloga = ? LIMIT 1`, entitet, uloga).Scan(&otisak)
@@ -383,8 +387,8 @@ func (s *Spremiste) OdveziUlogu(ctx context.Context, entitet, entitetID, uloga s
 
 // OdveziIUkloni miče vezu jednog zapisa sa sadržajem. Kad sadržaj time ostane bez
 // ijedne veze, s računala nestaju i bajtovi i želja, pa ga više nitko ne traži.
-// Ostaje sadržaj koji drži neki drugi zapis i sadržaj druge vrste, jer primljeni
-// paketi nemaju veze. Javlja je li ta veza postojala.
+// Ostaje sadržaj koji drži neki drugi zapis i sadržaj druge vrste, koji može
+// živjeti i bez veza. Javlja je li ta veza postojala.
 func (s *Spremiste) OdveziIUkloni(ctx context.Context, otisak, vrsta string, v Veza) (bool, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -417,8 +421,8 @@ type BrisanjeKanala struct {
 
 // TrebaZapisu javlja treba li sadržaj (otisak) zapisu koji nakon brisanja
 // kanala ostaje na računalu. Takav sadržaj brisanje kanala ne miče, ni kad
-// je stigao s drugog čvora: inače bi zapis ostao, a njegova fotografija ne
-// bi, i više je nitko ne bi tražio.
+// je stigao s drugog čvora: inače bi zapis ostao, a njegov sadržaj ne bi,
+// i više ga nitko ne bi tražio.
 type TrebaZapisu func(ctx context.Context, otisak, entitet, id string) (bool, error)
 
 // PregledKanala kaže što bi ObrisiKanal obrisao, a ne briše ništa
@@ -430,9 +434,9 @@ func (s *Spremiste) PregledKanala(ctx context.Context, kanal string, treba Treba
 // ObrisiKanal miče s računala sadržaj jednog kanala koji je stigao s drugih
 // čvorova, s njegovim vezama, i popis za dohvat tog kanala. Radi se kad se
 // kanal briše s čvora, pa taj sadržaj više nema tko tražiti. Sadržaj nastao
-// ovdje ostaje, kao i kod Otpusti: ovaj čvor možda je jedini koji ga ima
-// (Odluke (13. 10. 2026.)). Ostaje i sadržaj koji treba zapisu koji ostaje
-// (treba; nil kad ne ostaje nijedan zapis).
+// ovdje ostaje, kao i kod Otpusti: ovaj čvor možda je jedini koji ga ima.
+// Ostaje i sadržaj koji treba zapisu koji ostaje (treba; nil kad ne ostaje
+// nijedan zapis).
 func (s *Spremiste) ObrisiKanal(ctx context.Context, kanal string, treba TrebaZapisu) (BrisanjeKanala, error) {
 	otisci, b, err := s.zaBrisanjeKanala(ctx, kanal, treba)
 	if err != nil || kanal == "" {
