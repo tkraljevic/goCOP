@@ -1165,6 +1165,16 @@ func InitSchema(database *sql.DB) error {
 			version_id TEXT PRIMARY KEY
 		);`,
 
+		// Zapamćen ishod provjere stare zajedničke početne lozinke
+		// (web/stare_lozinke.go): otvara li ona račun s tim sažetkom lozinke.
+		// Ključ je otisak sažetka (SHA-256), ne sam sažetak, uz oznaku
+		// inačice stare lozinke. Lokalno: ne ide u knjigu ni u razmjenu.
+		`CREATE TABLE IF NOT EXISTS stara_lozinka_ishod (
+			otisak TEXT PRIMARY KEY,
+			inacica TEXT NOT NULL,
+			otvara INTEGER NOT NULL
+		);`,
+
 		// Zadnji zahtjev za obnovu članstva koji je ovo računalo obradilo, po
 		// računalu (G9a, peers/obnova.go): isti zahtjev se ne obrađuje
 		// dvaput. Lokalno: ne ide u knjigu ni u razmjenu.

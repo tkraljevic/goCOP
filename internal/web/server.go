@@ -697,7 +697,8 @@ func NewServer(
 
 func (s *Server) setupRoutes() {
 	authH := NewAuthHandler(s.authService, s.templates["login.html"])
-	s.stareLozinke = &stareLozinke{provjeri: s.authService.ImaStaruLozinku}
+	s.stareLozinke = &stareLozinke{provjeri: s.authService.ImaStaruLozinku,
+		disk: &ishodNaDisku{baza: func() *sql.DB { return s.db }, inacica: service.OznakaStareLozinke()}}
 	authH.stareLozinke = s.stareLozinke
 	authH.SetSupport(s.support)
 	authH.SetAdminContact(s.userService.GlobalAdminContact)

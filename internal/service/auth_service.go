@@ -2,6 +2,8 @@ package service
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log"
@@ -118,6 +120,14 @@ func sazetakOdgovara(hash, password string) bool {
 // imenika i račun admin dobivali do izdanja 0.0.46-alfa. Novi računi je ne
 // dobivaju (db.SeedInitialData), a račun koji je još ima ne prijavljuje se.
 const StaraPocetnaLozinka = "gocop2026"
+
+// OznakaStareLozinke je oznaka inačice stare lozinke uz zapamćen ishod
+// provjere (web/stare_lozinke.go). Mijenja se sama kad se promijeni stara
+// lozinka, pa se tada svi sažeci provjere iznova.
+func OznakaStareLozinke() string {
+	otisak := sha256.Sum256([]byte(StaraPocetnaLozinka))
+	return hex.EncodeToString(otisak[:8])
+}
 
 // ImaStaruLozinku javlja otvara li stara zajednička početna lozinka račun s
 // tim sažetkom. Provjera sažetka traje (bcrypt), pa je ne treba zvati za

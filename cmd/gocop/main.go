@@ -1035,7 +1035,7 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	// Graceful shutdown
 	stop := make(chan os.Signal, 1)
 	server.JaviPostavljanje(*addr)
-	go potrosnja.Radi(syncCtx, potrosnja.PregledStarihLozinki, server.PregledajStareLozinke)
+	go potrosnja.Radi(syncCtx, potrosnja.ProvjeraStareLozinke, server.PregledajStareLozinke)
 	if z.podPostavom {
 		// Windows nema SIGTERM, pa Postava čvor gasi zatvaranjem cijevi na
 		// standardnom ulazu. Zatvori se i kad Postava padne, pa čvor ne

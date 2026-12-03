@@ -36,7 +36,7 @@ const (
 	KvaroviMjerila        = "kvarovi mjerila"
 	DaniDogadaja          = "dani događaja i stara izdanja"
 	SazimanjeBaza         = "sažimanje baza"
-	PregledStarihLozinki  = "pregled starih lozinki"
+	ProvjeraStareLozinke  = "provjera stare početne lozinke"
 )
 
 // Koraci satnog kruga (oznaka korak).
