@@ -50,11 +50,17 @@ const VrstaPaketa = "application/vnd.gocop.arhiva"
 // upisa i prije seljenja iz baze, inače bi novi paketi završili u ostalo,
 // bez nastavka.
 func otvoriSadrzaj(put string) (*sadrzaj.Spremiste, error) {
+	return otvoriSadrzajSMapomPaketa(put, "paketi-arhive", ".cop")
+}
+
+// otvoriSadrzajSMapomPaketa otvara spremište i prijavljuje mu mapu i
+// nastavak paketa arhive; spremište kojem prijava ne uspije zatvara
+func otvoriSadrzajSMapomPaketa(put, mapa, nastavak string) (*sadrzaj.Spremiste, error) {
 	sp, err := sadrzaj.Otvori(put)
 	if err != nil {
 		return nil, err
 	}
-	if err := sp.PostaviMapuVrste(VrstaPaketa, "paketi-arhive", ".cop"); err != nil {
+	if err := sp.PostaviMapuVrste(VrstaPaketa, mapa, nastavak); err != nil {
 		_ = sp.Zatvori() // vraća se greška prijave, ne zatvaranja
 		return nil, err
 	}

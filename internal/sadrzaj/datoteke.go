@@ -10,6 +10,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -85,24 +86,17 @@ func (s *Spremiste) PostaviMapuVrste(vrsta, mapa, nastavak string) error {
 	return nil
 }
 
-// rezerviranaImena su imena koja Windows ne da za datoteku ni mapu
-var rezerviranaImena = map[string]bool{"con": true, "prn": true, "aux": true, "nul": true}
+var (
+	// dopustenoIme: samo mala slova, brojke i crtica
+	dopustenoIme = regexp.MustCompile(`^[a-z0-9-]+$`)
+	// rezerviranoIme: imena koja Windows ne da za datoteku ni mapu
+	rezerviranoIme = regexp.MustCompile(`^(con|prn|aux|nul|com[0-9]|lpt[0-9])$`)
+)
 
 // ispravnoIme: mapa vrste i nastavak bez točke smiju imati samo mala slova,
 // brojke i crticu, i ne smiju biti ime koje Windows ne da
 func ispravnoIme(ime string) bool {
-	if ime == "" || rezerviranaImena[ime] {
-		return false
-	}
-	if len(ime) == 4 && (strings.HasPrefix(ime, "com") || strings.HasPrefix(ime, "lpt")) && ime[3] >= '0' && ime[3] <= '9' {
-		return false
-	}
-	for _, r := range ime {
-		if (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '-' {
-			return false
-		}
-	}
-	return true
+	return dopustenoIme.MatchString(ime) && !rezerviranoIme.MatchString(ime)
 }
 
 // noviPut je mjesto nove datoteke: mapa vrste, mjesec primitka, otisak s

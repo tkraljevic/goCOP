@@ -59,6 +59,11 @@ func TestSpremisteProgramaSpremaPaketUMapuArhive(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(sadrzaj.MapaUz(put), "ostalo")); !os.IsNotExist(err) {
 		t.Errorf("paket je završio i u mapi ostalo: %v", err)
 	}
+
+	// kad prijava mape ne uspije, program ne dobije spremište
+	if sp, err := otvoriSadrzajSMapomPaketa(filepath.Join(t.TempDir(), "sadrzaj.db"), "Paketi/Arhive", ".cop"); err == nil || sp != nil {
+		t.Errorf("spremište s neispravnom mapom paketa: %v, %v", sp, err)
+	}
 }
 
 // Spremište koje vrati otvaranje baze pri pokretanju sprema nove pakete
