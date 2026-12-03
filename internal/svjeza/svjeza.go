@@ -68,6 +68,10 @@ const (
 	preklop = 2
 	// prethodnihDana je razdoblje s kojim se uspoređuje novi vrh.
 	prethodnihDana = 30
+	// prepisIspravka je koliko se dana unatrag svaki put iznova upisuje
+	// ispravljeni vodostaj: ručno očitanje mijenja ispravak do deset dana
+	// unatrag (javnivodostaji, rasponIspravka), a dan više pokriva kasni upis.
+	prepisIspravka = 11
 )
 
 // Vrste zapisa u tablici svjeza_arhiva.
@@ -198,6 +202,9 @@ type ocitanje struct {
 	vodostaj     *float64
 	protok       *float64
 	temperatura  *float64
+	// ispravljeno je vodostaj ispravljen po ručnom očitanju, samo kad se
+	// razlikuje od onoga što je rekao izvor.
+	ispravljeno *float64
 }
 
 // uloziLetve uloži očitanja živih izvora svake letve koja ima mapu u stablu.
@@ -237,6 +244,9 @@ func (u *Ulagac) uloziLetvu(letva, sliv string, kraj, sada time.Time, iz *Ishod,
 		return nil
 	}
 	if err := u.dopuni(sliv, nizovi, ostaci); err != nil {
+		return err
+	}
+	if err := u.prepisiIspravljene(sliv, letva, ocitanja, od, kraj, ostaci); err != nil {
 		return err
 	}
 	return u.zabiljezi(iz, letva, VrstaLetva, kraj, sada, VelikaPromjena(vodostajiPoDanu(ocitanja), z.prviNovi()))
@@ -346,6 +356,9 @@ func (r redakOcitanja) ocitanje(letva string) ocitanje {
 	case r.sirovo.Valid:
 		st := models.Station{UmjerenjeOdsjecak: nullBroj(r.odsjecak), UmjerenjeNagib: nullBroj(r.nagib)}
 		o.vodostaj = broj(float64(st.Umjeri(int(r.sirovo.Int64))))
+		if r.razina.Valid && float64(r.razina.Int64) != *o.vodostaj {
+			o.ispravljeno = broj(float64(r.razina.Int64))
+		}
 	case r.razina.Valid:
 		o.vodostaj = broj(float64(r.razina.Int64))
 	}
@@ -369,22 +382,69 @@ func nullBroj(v sql.NullFloat64) *float64 {
 func broj(v float64) *float64 { return &v }
 
 // poNizovima slaže očitanja od trenutka od u nizove po izvoru i veličini.
-// Ulažu se puni sati, kao i u operativi; izvor koji u tom razdoblju puni sat
-// nema nijednom ulaže se kakav jest.
 func poNizovima(ocitanja []ocitanje, od time.Time) map[niz][]arhiva.Redak {
+	out := map[niz][]arhiva.Redak{}
+	for _, o := range zaUlaganje(ocitanja, od) {
+		dodajOcitanje(out, o)
+	}
+	return out
+}
+
+// zaUlaganje su očitanja od trenutka od koja se ulažu: puni sati, kao i u
+// operativi; izvor koji u tom razdoblju puni sat nema nijednom ulaže se
+// kakav jest.
+func zaUlaganje(ocitanja []ocitanje, od time.Time) []ocitanje {
 	punih := map[string]bool{}
 	for _, o := range ocitanja {
 		if !o.kad.Before(od) && punSat(o.kad) {
 			punih[o.izvor] = true
 		}
 	}
-	out := map[niz][]arhiva.Redak{}
+	var out []ocitanje
 	for _, o := range ocitanja {
 		if !o.kad.Before(od) && (!punih[o.izvor] || punSat(o.kad)) {
-			dodajOcitanje(out, o)
+			out = append(out, o)
 		}
 	}
 	return out
+}
+
+// ispravljeni slaže ispravljene vodostaje od trenutka od po izvoru. Svaki
+// izvor letve ima svoj popis, i prazan, da prepis makne sate kojima je
+// ispravak u međuvremenu ukinut.
+func ispravljeni(ocitanja []ocitanje, od time.Time) map[string][]arhiva.Redak {
+	out := map[string][]arhiva.Redak{}
+	for _, o := range zaUlaganje(ocitanja, od) {
+		redci := out[o.izvor]
+		if o.ispravljeno != nil && arhiva.MogucaVrijednost("vodostaj", *o.ispravljeno) {
+			redci = append(redci, arhiva.Redak{Vrijeme: o.kad.UTC(), Vrijednost: *o.ispravljeno})
+		}
+		out[o.izvor] = redci
+	}
+	return out
+}
+
+// prepisiIspravljene iznova upiše ispravljene vodostaje letve od trenutka od
+// do kraja, a barem zadnjih prepisIspravka dana, po izvoru
+// (arhiva.PrepisiRazdoblje).
+func (u *Ulagac) prepisiIspravljene(sliv, letva string, ocitanja []ocitanje, od, kraj time.Time, ostaci *error) error {
+	if zadnji := kraj.AddDate(0, 0, -prepisIspravka); zadnji.Before(od) {
+		od = zadnji
+	}
+	po := ispravljeni(ocitanja, od)
+	izvori := make([]string, 0, len(po))
+	for izvor := range po {
+		izvori = append(izvori, izvor)
+	}
+	sort.Strings(izvori)
+	for _, izvor := range izvori {
+		err := arhiva.PrepisiRazdoblje(u.Koren, sliv, letva, arhiva.Ispravljeni(izvor), "vodostaj", "satni",
+			od.UTC(), kraj.UTC(), po[izvor])
+		if err = arhiva.SkupiOstatak(err, ostaci); err != nil {
+			return fmt.Errorf("%s: %w", letva, err)
+		}
+	}
+	return nil
 }
 
 // dodajOcitanje doda vrijednosti očitanja u nizove njegovih veličina;
