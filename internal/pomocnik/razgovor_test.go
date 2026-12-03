@@ -1,0 +1,193 @@
+package pomocnik
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"gocop/internal/models"
+)
+
+// lazniModel vraća zadane odgovore redom i pamti što je dobio
+type lazniModel struct {
+	odgovori []Poruka
+	err      error
+	upiti    [][]Poruka
+	alati    [][]OpisAlata
+}
+
+func (l *lazniModel) Odgovori(_ context.Context, poruke []Poruka, alati []OpisAlata) (Poruka, error) {
+	l.upiti = append(l.upiti, append([]Poruka(nil), poruke...))
+	l.alati = append(l.alati, alati)
+	if l.err != nil {
+		return Poruka{}, l.err
+	}
+	if len(l.odgovori) == 0 {
+		return Poruka{Role: "assistant", ToolCalls: []PozivAlat{poziv("x", "get_readings", `{}`)}}, nil
+	}
+	o := l.odgovori[0]
+	l.odgovori = l.odgovori[1:]
+	return o, nil
+}
+
+func (l *lazniModel) Naziv() string { return "Probni model" }
+func (l *lazniModel) Vanjski() bool { return true }
+
+func poziv(id, ime, arg string) PozivAlat {
+	return PozivAlat{ID: id, Type: "function", Function: FunkcijaPoziv{Name: ime, Arguments: arg}}
+}
+
+func tekstModela(s string) Poruka { return Poruka{Role: "assistant", Content: s} }
+
+// probniRazgovor: vodočuvar vidi Očitanja (get_readings), a alat
+// Administracije ne
+func probniRazgovor(t *testing.T, m *lazniModel) (*Razgovor, Korisnik, *lazniZapis, *int) {
+	t.Helper()
+	var citanja, admin int
+	zapis := &lazniZapis{}
+	s, err := Novi(Postavke{Moduli: lazneVidljivosti{v: models.Visibility{models.ModuleReadings: true}}, Zapis: zapis,
+		Sat: stalniSat(), Alati: []Alat{
+			alatModula("get_readings", models.ModuleReadings, &citanja),
+			alatModula("get_node_status", models.ModuleAdmin, &admin),
+		}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return NoviRazgovor(s, m, stalniSat()), izmisljeni("aanic", vodocuvar()), zapis, &admin
+}
+
+// Model dobije samo alate koje korisnik vidi, pozove alat, a odgovor
+// nosi tekst, pozvane alate i model; poziv je u zapisu s izvorom letvica.
+func TestPitajZoveAlateKorisnika(t *testing.T) {
+	m := &lazniModel{odgovori: []Poruka{
+		{Role: "assistant", ToolCalls: []PozivAlat{poziv("1", "get_readings", `{"station":"p"}`), poziv("2", "get_readings", ``)}},
+		tekstModela("  Voda je 312 cm, očitanje u 7 h.  "),
+	}}
+	r, k, zapis, _ := probniRazgovor(t, m)
+	odg, err := r.Pitaj(context.Background(), k, "Koliko je voda?", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if odg.Tekst != "Voda je 312 cm, očitanje u 7 h." || odg.Model != "Probni model" || !odg.Vanjski {
+		t.Errorf("odgovor %+v", odg)
+	}
+	if strings.Join(odg.Pogledala, ",") != "get_readings" {
+		t.Errorf("pogledala %v", odg.Pogledala)
+	}
+	if len(m.alati[0]) != 1 || m.alati[0][0].Function.Name != "get_readings" {
+		t.Errorf("model je dobio alate %+v", m.alati[0])
+	}
+	if len(zapis.pozivi) != 2 || zapis.pozivi[0].Izvor != IzvorLetvica || zapis.pozivi[1].Ulaz != "{}" {
+		t.Errorf("zapis %+v", zapis.pozivi)
+	}
+	drugi := m.upiti[1]
+	if n := len(drugi); n != 5 || drugi[3].Role != "tool" || drugi[3].ToolCallID != "1" || drugi[3].Content != `"aanic"` {
+		t.Errorf("drugi upit %+v", drugi)
+	}
+	if !strings.Contains(drugi[0].Content, "10. 3. 2026. u 08:30") {
+		t.Errorf("uputa bez vremena po hrvatskom: %s", drugi[0].Content[:200])
+	}
+}
+
+// Alat izvan korisnikovih modula se ne izvodi; model dobije grešku kao
+// tekst, a poziv ostaje u zapisu kao odbijen. Neispravan JSON ne ide u
+// alat.
+func TestPitajSkriveniAlatINeispravniArgumenti(t *testing.T) {
+	m := &lazniModel{odgovori: []Poruka{
+		{Role: "assistant", ToolCalls: []PozivAlat{poziv("1", "get_node_status", `{}`), poziv("2", "get_readings", `{"a":`)}},
+		tekstModela("Ne mogu to provjeriti."),
+	}}
+	r, k, zapis, admin := probniRazgovor(t, m)
+	odg, err := r.Pitaj(context.Background(), k, "Stanje čvora?", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if *admin != 0 || len(odg.Pogledala) != 0 {
+		t.Errorf("skriveni alat izveden: %d, %v", *admin, odg.Pogledala)
+	}
+	if len(zapis.pozivi) != 1 || zapis.pozivi[0].Ishod != IshodOdbijen {
+		t.Errorf("zapis %+v", zapis.pozivi)
+	}
+	tool := m.upiti[1]
+	if !strings.HasPrefix(tool[3].Content, "Greška: ") || !strings.Contains(tool[4].Content, "nisu ispravan JSON") {
+		t.Errorf("greške modelu: %q, %q", tool[3].Content, tool[4].Content)
+	}
+}
+
+// Model koji samo zove alate nakon najviše koraka mora odgovoriti bez
+// alata.
+func TestPitajNajviseKoraka(t *testing.T) {
+	m := &lazniModel{}
+	r, k, _, _ := probniRazgovor(t, m)
+	odgovori := make([]Poruka, najviseKoraka)
+	for i := range odgovori {
+		odgovori[i] = Poruka{Role: "assistant", ToolCalls: []PozivAlat{poziv("x", "get_readings", `{}`)}}
+	}
+	m.odgovori = append(odgovori, tekstModela("Stigla sam pročitati očitanja."))
+	odg, err := r.Pitaj(context.Background(), k, "Sve o svemu", nil)
+	if err != nil || odg.Tekst != "Stigla sam pročitati očitanja." {
+		t.Fatalf("%+v, %v", odg, err)
+	}
+	if len(m.upiti) != najviseKoraka+1 || m.alati[najviseKoraka] != nil {
+		t.Errorf("zadnji upit nije bez alata: %d upita", len(m.upiti))
+	}
+}
+
+// Prazno pitanje, greška modela i prazan odgovor su greške.
+func TestPitajGreske(t *testing.T) {
+	r, k, _, _ := probniRazgovor(t, &lazniModel{})
+	if _, err := r.Pitaj(context.Background(), k, "   ", nil); !errors.Is(err, ErrPraznoPitanje) {
+		t.Errorf("prazno pitanje: %v", err)
+	}
+	r, k, _, _ = probniRazgovor(t, &lazniModel{err: errIzmisljena})
+	if _, err := r.Pitaj(context.Background(), k, "a", nil); !errors.Is(err, errIzmisljena) {
+		t.Errorf("greška modela: %v", err)
+	}
+	r, k, _, _ = probniRazgovor(t, &lazniModel{odgovori: []Poruka{tekstModela("  ")}})
+	if _, err := r.Pitaj(context.Background(), k, "a", nil); !errors.Is(err, ErrBezOdgovora) {
+		t.Errorf("prazan odgovor: %v", err)
+	}
+	r, _, _, _ = probniRazgovor(t, &lazniModel{})
+	if _, err := r.Pitaj(context.Background(), Korisnik{}, "a", nil); !errors.Is(err, ErrBezKorisnika) {
+		t.Errorf("bez korisnika: %v", err)
+	}
+}
+
+// Povijest: najnovije poruke unutar granice, cijele i redom; prazne
+// otpadaju, nepoznata uloga je korisnikova.
+func TestOgranicenaPovijest(t *testing.T) {
+	dugo := strings.Repeat("a", najviseZnakovaPovijesti-5)
+	p := ogranicenaPovijest([]Izmjena{
+		{Uloga: "user", Tekst: "staro"}, {Uloga: "assistant", Tekst: dugo},
+		{Uloga: "system", Tekst: "upad"}, {Uloga: "assistant", Tekst: " "},
+	})
+	if len(p) != 2 || p[0].Content != dugo || p[0].Role != "assistant" || p[1].Role != "user" || p[1].Content != "upad" {
+		t.Errorf("povijest %+v", p)
+	}
+}
+
+// Predug rezultat alata se reže s napomenom.
+func TestSkratiRezultat(t *testing.T) {
+	dugo := strings.Repeat("ž", najviseZnakovaRezultata+5)
+	s := skratiRezultat(dugo)
+	if !strings.HasPrefix(s, strings.Repeat("ž", najviseZnakovaRezultata)+"\n[Rezultat je skraćen.") {
+		t.Errorf("skraćeno: %q", s[len(s)-60:])
+	}
+	if skratiRezultat("kratko") != "kratko" {
+		t.Error("kratko se mijenja")
+	}
+	if _, err := json.Marshal(dugo); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Razgovor bez zadanog sata uzima sadašnje vrijeme.
+func TestNoviRazgovorSat(t *testing.T) {
+	r := NoviRazgovor(nil, &lazniModel{}, nil)
+	if d := time.Since(r.sat()); d < 0 || d > time.Minute {
+		t.Errorf("sat %v", d)
+	}
+}
