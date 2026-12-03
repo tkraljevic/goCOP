@@ -23,7 +23,8 @@ const (
 func satJavni(d, h int) time.Time { return time.Date(2026, 3, d, h, 0, 0, 0, time.UTC) }
 
 // bazaSJavnim složi bazu s letvom, jednim javnim i jednim ručnim očitanjem
-// i arhivu s javnim vodostajem 1.–3. 3. 2026. u 6 h i protokom 2. 3.
+// i arhivu s javnim vodostajem 1.–3. 3. 2026. u 6 h i protokom 2. 3. Vodostaj
+// 3. 3. ispravljen je po ručnom očitanju na 143.
 func bazaSJavnim(t *testing.T) (*ReadingRepository, *ArhivaRepository) {
 	t.Helper()
 	// razdoblja zaborava drže se u memoriji paketa; svaki test kreće bez njih
@@ -59,14 +60,16 @@ func bazaSJavnim(t *testing.T) (*ReadingRepository, *ArhivaRepository) {
 			(1, 'drava', 'lipovac', 'hv-uzivo', 'vodostaj', 'satni'),
 			(2, 'drava', 'lipovac', 'hv-uzivo', 'protok', 'satni'),
 			(3, 'drava', 'lipovac', 'his2000', 'vodostaj', 'dnevni'),
-			(4, 'drava', 'lipovac', 'hv-uzivo', 'temperatura', 'satni')`,
+			(4, 'drava', 'lipovac', 'hv-uzivo', 'temperatura', 'satni'),
+			(5, 'drava', 'lipovac', 'hv-uzivo-ispravljeno', 'vodostaj', 'satni')`,
 		`INSERT INTO ocitanja VALUES
 			(1, `+itoa64(satJavni(1, 6).Unix())+`, 120.4),
 			(1, `+itoa64(satJavni(2, 6).Unix())+`, 130),
 			(1, `+itoa64(satJavni(3, 6).Unix())+`, 140),
 			(2, `+itoa64(satJavni(2, 6).Unix())+`, 55.5),
 			(4, `+itoa64(satJavni(2, 6).Unix())+`, 7.5),
-			(3, `+itoa64(satJavni(1, 0).Unix())+`, 999)`)
+			(3, `+itoa64(satJavni(1, 0).Unix())+`, 999),
+			(5, `+itoa64(satJavni(3, 6).Unix())+`, 143)`)
 	repo.PostaviJavnaIzArhive(func() *ArhivaRepository { return arh }, map[string]string{podrijetloJ: "hv-uzivo"})
 	return repo, arh
 }
@@ -223,5 +226,36 @@ func TestJavnaIzArhiveGreskaBaze(t *testing.T) {
 	}
 	if _, err := repo.ListForGauges(ctx, []string{letvaJavna}, nil, time.Time{}, time.Time{}); err == nil {
 		t.Error("popis letava bez tablice zaborava prošao je bez greške")
+	}
+}
+
+// Sat s ispravkom po ručnom očitanju iz arhive dolazi s ispravljenim
+// vodostajem, a uz njega stoji što je rekao izvor, kao u bazi; sat bez
+// ispravka ostaje kakav je bio.
+func TestJavnaIzArhiveIspravljeno(t *testing.T) {
+	repo, _ := bazaSJavnim(t)
+	ctx := context.Background()
+	if _, err := repo.db.Exec(`DELETE FROM readings WHERE level_cm = 140`); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.ZapamtiZaboravljeno(ctx, ZaboravljenoRazdoblje{StationID: letvaJavna, Origin: podrijetloJ,
+		Od: satJavni(1, 0), Do: satJavni(4, 0)}); err != nil {
+		t.Fatal(err)
+	}
+	sva, err := repo.List(ctx, ReadingFilter{StationID: letvaJavna})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := razine(sva); !jednako(got, []int{143, 131, 130, 120}) {
+		t.Fatalf("popis: %v, očekivano 143, 131, 130, 120", got)
+	}
+	if isp := sva[0]; !isp.IzArhive || isp.SirovoCm == nil || *isp.SirovoCm != 140 || isp.IspravakCm() != 3 {
+		t.Errorf("ispravljeno očitanje: iz arhive %v, izvor %v, ispravak %d", isp.IzArhive, isp.SirovoCm, isp.IspravakCm())
+	}
+	if sva[2].SirovoCm != nil {
+		t.Errorf("sat bez ispravka nosi vrijednost izvora %d", *sva[2].SirovoCm)
+	}
+	if cmIz(nil) != nil {
+		t.Error("vodostaj kojeg nema dobio je vrijednost")
 	}
 }

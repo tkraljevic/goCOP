@@ -109,6 +109,7 @@ func zahtjevBezDokaza(s *Service) []byte {
 
 func TestZahtjevOdbijaNeispravno(t *testing.T) {
 	f := rubniCvor(t, "pperic-thinkpad")
+	f.PostaviPraviloImena(praviloImenaTesta) // namjerno promijenjeno: N05 (PR08)
 	dobar, _, err := f.NapraviZahtjev()
 	if err != nil {
 		t.Fatal(err)
@@ -134,8 +135,15 @@ func TestZahtjevOdbijaNeispravno(t *testing.T) {
 		"mijenjana sol":  izmijeni("sol", base64.StdEncoding.EncodeToString(make([]byte, 16))),
 		"mijenjan naziv": izmijeni("naziv", "uljez"),
 	} {
-		if _, err := ProcitajZahtjev(raw); err == nil {
+		// namjerno promijenjeno: N05 (PR08), čitanje zahtjeva je metoda
+		// servisa, a pravilo za ime daje aplikacija; slučaj „ime čvora”
+		// provjerava i tekst, ne samo da je odbijen
+		_, err := f.ProcitajZahtjev(raw)
+		if err == nil {
 			t.Errorf("%s: prihvaćen", ime)
+		}
+		if ime == "ime čvora" && (err == nil || err.Error() != "ime čvora u zahtjevu: "+errImeTesta.Error()) {
+			t.Errorf("ime čvora: %v", err)
 		}
 	}
 }
