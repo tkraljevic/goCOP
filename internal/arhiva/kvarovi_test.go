@@ -403,3 +403,10 @@ func TestRucnoOcitanjeUKvaruOstaje(t *testing.T) {
 		t.Errorf("spoj: %v iz %s, a telemetrije iz krivog dana %d", v, izvor, iz1Ozujka)
 	}
 }
+
+// Krivi retci izvora odvajaju se u izvor s nastavkom -kvar.
+func TestKvarni(t *testing.T) {
+	if k := Kvarni("hv-uzivo"); k != "hv-uzivo-kvar" || !jeKvar(k) {
+		t.Errorf("Kvarni = %q", k)
+	}
+}

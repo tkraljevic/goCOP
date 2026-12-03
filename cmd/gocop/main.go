@@ -1016,6 +1016,8 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 		ulogePostavljene: ulogePostavljene, ulogeErr: ulogeErr,
 		obrana: obranaUAktima(zid.ObranaTraje, aktService.StanjaSektora, aktService.Get),
 	})
+	go pokreniBrisanjeJavnih(syncCtx, &brisanjeJavnih{zaboravi: readingRepo.ZaboraviJavna,
+		obrana: obranaUAktima(zid.ObranaTraje, aktService.StanjaSektora, aktService.Get)})
 	// Čitač prognoza dolazi tek sad: veza samo za čitanje bazu koje nema ne
 	// otvori, a pokreniPrognozu je napravi.
 	postaviCitacPrognoza(server, prognozePut)

@@ -51,7 +51,7 @@ func TestUpisiUSinkroniziraneTabliceIduKrozRecorder(t *testing.T) {
 				primjenaPise[file] = true
 				continue
 			}
-			if !strings.Contains(code, "rec.Record") && !strings.Contains(code, "rec.Archive") && !upisRacuna(code) {
+			if !strings.Contains(code, "rec.Record") && !strings.Contains(code, "rec.Archive") && !upisRacuna(code) && !zaboravUKnjizi(code) {
 				t.Errorf("%s piše u tablicu %s, a nijednom ne poziva Recorder — verzija se ne bilježi", file, table)
 			}
 		}
@@ -70,6 +70,14 @@ func TestUpisiUSinkroniziraneTabliceIduKrozRecorder(t *testing.T) {
 func upisRacuna(code string) bool {
 	return strings.Contains(code, "func (r *UserRepository)") &&
 		(strings.Contains(code, "r.zapisi(ctx, tx, ") || strings.Contains(code, "r.arhiviraj(ctx, tx, "))
+}
+
+// zaboravUKnjizi: datoteka briše stara javna očitanja zajedno s njihovim
+// verzijama u knjizi (Recorder.ObrisiVerzijeZapisa) i pamti obrisano u
+// ogradi zaborava, pa se ništa ne vraća razmjenom ni obnovom
+// (reading_zaborav.go). Brisanje je lokalno i namjerno ne stvara verziju.
+func zaboravUKnjizi(code string) bool {
+	return strings.Contains(code, "r.rec.ObrisiVerzijeZapisa(") && strings.Contains(code, "UcitajZaboravljeno(")
 }
 
 // datotekePrimjene su datoteke primjena po skupinama koje pišu u

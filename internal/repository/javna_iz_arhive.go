@@ -44,16 +44,32 @@ func (r *ReadingRepository) PostaviJavnaIzArhive(arhiva func() *ArhivaRepository
 
 // ZapamtiZaboravljeno upisuje razdoblje u kojem su javna očitanja obrisana.
 func (r *ReadingRepository) ZapamtiZaboravljeno(ctx context.Context, z ZaboravljenoRazdoblje) error {
-	if !z.Od.Before(z.Do) {
-		return fmt.Errorf("razdoblje zaboravljenih očitanja nema trajanja")
-	}
-	_, err := r.db.ExecContext(ctx, `INSERT INTO zaboravljena_javna (station_id, origin, od, do_)
-		VALUES (?, ?, ?, ?) ON CONFLICT (station_id, origin, od) DO UPDATE SET do_ = max(do_, excluded.do_)`,
-		z.StationID, z.Origin, z.Od.UTC(), z.Do.UTC())
-	if err != nil {
+	if err := r.upisiZaborav(ctx, z); err != nil {
 		return err
 	}
 	return UcitajZaboravljeno(ctx, r.db)
+}
+
+// upisiZaborav upiše razdoblje bez ponovnog čitanja ograde. Razdoblje koje
+// počinje točno gdje zapisano završava produži zapisano, pa svakodnevno
+// brisanje ne gomila retke.
+func (r *ReadingRepository) upisiZaborav(ctx context.Context, z ZaboravljenoRazdoblje) error {
+	if !z.Od.Before(z.Do) {
+		return fmt.Errorf("razdoblje zaboravljenih očitanja nema trajanja")
+	}
+	res, err := r.db.ExecContext(ctx, `UPDATE zaboravljena_javna SET do_ = max(do_, ?)
+		WHERE station_id = ? AND origin = ? AND do_ = ?`, z.Do.UTC(), z.StationID, z.Origin, z.Od.UTC())
+	if err != nil {
+		return err
+	}
+	n, _ := res.RowsAffected() // SQLite broj promijenjenih redaka uvijek zna
+	if n > 0 {
+		return nil
+	}
+	_, err = r.db.ExecContext(ctx, `INSERT INTO zaboravljena_javna (station_id, origin, od, do_)
+		VALUES (?, ?, ?, ?) ON CONFLICT (station_id, origin, od) DO UPDATE SET do_ = max(do_, excluded.do_)`,
+		z.StationID, z.Origin, z.Od.UTC(), z.Do.UTC())
+	return err
 }
 
 // Zaboravljeno vraća razdoblja letvi koja sijeku [od, do]; prazno vrijeme ne
