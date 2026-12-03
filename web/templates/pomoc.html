@@ -74,7 +74,7 @@
 <nav class="pomoc-kazalo" id="pomoc-kazalo" aria-label="Sve teme">
   <div class="pomoc-skupina">
     <h3>Početak</h3>
-    <a class="pomoc-tema" href="#pocetak">{{icon "info"}}<span>Kako se program koristi</span><small>5 podnaslova</small>{{icon "chevron-right"}}</a>
+    <a class="pomoc-tema" href="#pocetak">{{icon "info"}}<span>Kako se program koristi</span><small>6 podnaslova</small>{{icon "chevron-right"}}</a>
     <a class="pomoc-tema" href="#pojmovi">{{icon "book-open"}}<span>Pojmovnik</span>{{icon "chevron-right"}}</a>
     <a class="pomoc-tema" href="#o-programu">{{icon "info"}}<span>O programu</span>{{icon "chevron-right"}}</a>
   </div>
@@ -121,11 +121,12 @@
   <h2>{{icon "info"}} Kako se program koristi</h2>
   <div class="pomoc-poglavlje">
   <details class="pomoc-podnaslovi" data-pomoc-podnaslovi open>
-    <summary><small>U ovom poglavlju</small><span>5 podnaslova</span>{{icon "chevron-down"}}</summary>
+    <summary><small>U ovom poglavlju</small><span>6 podnaslova</span>{{icon "chevron-down"}}</summary>
     <nav aria-label="U ovom poglavlju: Kako se program koristi">
       <a href="#pocetak-program">Što program vodi i što vidite</a>
       <a href="#pocetak-zapisi">Nacrt i službeni zapis</a>
       <a href="#prijava-greske-pomoc">Prijava greške, prijedloga ili pitanja</a>
+      <a href="#letvica">Pomoćnica Letvica</a>
       <a href="#karte">Karte</a>
       <a href="#karta-uredjivanje">Crtanje na karti</a>
     </nav>
@@ -231,6 +232,22 @@
       upisana javna adresa programa (<a href="#admin-potpisi">Administracija › Elektronički
       potpisi</a>). Inače u poruci piše da je prijava u programu pod <em>Administracija → Prijave
       grešaka, prijedlozi i pitanja</em>.</p>
+
+    <h3 id="letvica">Pomoćnica Letvica</h3>
+    <p>Letvica je pomoćnica u donjem desnom kutu stranica. Pritisnite je i napišite pitanje: kakvo je
+      stanje na vodi, što kaže prognoza, koji je stadij obrane ili kako se nešto radi u programu.</p>
+    <p>Letvica čita iste podatke koje smijete vidjeti i vi. Ništa ne upisuje, ne sprema i ne šalje.
+      Ispod odgovora piše što je pogledala i koji je model odgovorio.</p>
+    <p><strong>Eksperimentalno.</strong> Dok u razgovoru s Letvicom crveno piše <em>EKSPERIMENTALNO – nije
+      dovoljno trenirano</em>, model još uči i može pogriješiti. Odgovor provjerite na stranici koju
+      navede. Odluke u obrani donose ljudi po Planu, a ne Letvica.</p>
+    <p><strong>Kamo ide pitanje.</strong> Pitanje i podaci koje Letvica pročita idu modelu koji je
+      upisan na ovom računalu. Kad je model izvan mreže goCOP-a, uz odgovor to piše. Razgovor se ne
+      sprema u bazu: ostaje dok je kartica preglednika otvorena.</p>
+    <p><strong>Sakrivanje.</strong> Gumb s prekriženim okom u razgovoru sakrije Letvicu u ovom
+      pregledniku. Vraćate je na <a href="/profile#letvica">Profilu, pod Letvica</a>.</p>
+    <p>Kad Letvice nema u kutu, na ovom računalu nije upisan model. Nema je ni kad program gledate
+      tuđim očima.</p>
 
     <h3 id="karte">Karte</h3>
     <p>Gumbi gore desno na karti uključuju i isključuju <strong>puni zaslon</strong> te, uz
