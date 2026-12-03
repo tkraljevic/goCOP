@@ -96,7 +96,7 @@ func (s *Service) koraciZaKanal(ctx context.Context, kanal string) ([]korakBrisa
 	if err != nil {
 		return nil, err
 	}
-	if wants.Match(kanal, s.sectorLookup(ctx)) {
+	if s.pratiKanal(ctx, wants)(kanal) {
 		return nil, fmt.Errorf("Ništa nije obrisano: ovo računalo to još prati. Najprije maknite pretplatu, a zatim obrišite.")
 	}
 	vrsta, _, _ := ledger.SplitChannel(kanal)
