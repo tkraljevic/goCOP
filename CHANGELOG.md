@@ -4,6 +4,58 @@ Verzije prate [shemu iz administratorskih uputa](docs/INSTALACIJA.md#8-verzije):
 `0.y.x` od `0.1.0` (`v0.1.0-beta`), stabilno `z.y.x` od `1.0.0` (`v1.0.0`).
 Alfa traje dok se ne zaokruže funkcionalnosti koje program treba imati.
 
+## 0.0.76-alfa — 3. 12. 2026.
+
+Prorjeđivanje starih izdanja prognoze i noćno sažimanje baza, nova stranica
+Potrošnja resursa, brže pokretanje, manji PDF-ovi, precrtana obrisana očitanja
+u Događanjima i pomoćnik koji čita propise. Glavna baza dobiva dvije tablice, a
+baza prognoza dvije; program ih doda sam pri pokretanju. Razmjena s
+0.0.75-alfa ide kao i dosad. Dan označen da se čuva 0.0.75-alfa sprema i
+prosljeđuje, a primijeni ga tek nakon nadogradnje.
+
+- **Stara izdanja prognoze.** Program svaki dan zapiše dane događaja: obranu
+  na dionici, ovjerene akte, vodu na pragu, prognozu praga (i kad se nije
+  ostvarila) i nagli porast. Izdanja starija od 90 dana zatim se prorjeđuju:
+  oko dana događaja ostaju sva, uz nisku vodu jedno svakih 6 sati, a inače
+  jedno na dan. Prvo brisanje bit će oko 20. 12. Ne radi dok traje obrana ni
+  na računalu bez arhive vodostaja.
+- **Čuvaj cijeli dan.** U Ranijoj prognozi dežurni, voditelj centra i uprava
+  sektora mogu označiti dan s razlogom, pa ostaju sva njegova izdanja. Oznaka
+  stiže na sva računala. Već prorijeđen dan ne može se vratiti.
+- **Sažimanje baza.** Glavna baza i baza prognoza same se sažmu noću, između
+  4:30 i 4:55 i ne subotom, kad je barem četvrtina baze prazna, a baza veća od
+  100 MB. Ne radi dok traje obrana ni kad na disku nema dovoljno mjesta. Prvo
+  sažimanje očekuje se mjesec dana nakon što prorjeđivanje krene.
+- **Manji PDF-ovi.** PDF nosi samo slova koja koristi. Akt od jedne stranice
+  pao je sa 150 na 33 kB.
+- **Potrošnja resursa.** Nova stranica u Administraciji pokazuje procesor,
+  memoriju, poslove u pozadini i disk, uz osvježavanje svakih 5 sekundi. Vidi
+  je samo globalni administrator, na ovom računalu ili iz lokalne mreže. Gumb
+  „Snimi 30 s” sprema snimku za programere.
+- **Brže pokretanje.** Provjera stare početne lozinke pamti ishod na disku.
+  Na velikoj bazi pokretanje je trošilo oko 30 sekundi procesora, a sad oko
+  jedne. Prvo pokretanje nakon nadogradnje još traje kao prije. Račun koji
+  stara lozinka otvara i dalje se ne prijavljuje.
+- **Obrisano očitanje u Događanjima.** Očitanje iznad praga koje je poslije
+  obrisano ostaje precrtano, s kad i tko ga je obrisao, i na kartici na
+  Naslovnoj i u izvozu u Excel. Pomoćnik ga više ne navodi kao obranu.
+- **Vodočuvarski dnevnik.** Kartica Zadaci rukovoditelja više ne izostavlja
+  stari otvoreni zadatak kad vodočuvar ima više od 100 zadataka. Arhivirana
+  knjiga sad kaže ono što program i radi: više se ne upisuje, a predane listove
+  rukovoditelji i dalje mogu parafirati i ovjeriti.
+- **Pomoćnik.** Čita propise i navodi članak i Narodne novine. Zna koje su
+  stranice u kojem modulu i smije li korisnik ondje upisivati. Razine kiše,
+  snijeg i led dobiva napisane riječima, a bez današnjih temperatura više ne
+  javlja zbroj leda 0. Broj sektora, područja i objekata dobiva gotov, a vode
+  može tražiti po sektoru.
+- **Propisi.** Akt kojeg nema u Narodnim novinama, npr. pravilnik odobren u
+  međudržavnoj komisiji, može se učitati tekstom, uz mjesto objave. Program sam
+  primjenjuje izmjene podstavaka, uvodnih rečenica i točaka poput „5a)”, a
+  rečenica iza slova točke ostaje uz svoju točku. Već učitani propisi novo
+  čitanje dobivaju tek kad se ponovno učitaju.
+- **Pomoć.** Rješenja i obavijesti, Vodočuvarski dnevnik, Prijave i Dokumenti
+  imaju kraće odlomke i manje podnaslove, a pomoćnik Pomoć čita i po njima.
+
 ## 0.0.75-alfa — 2. 12. 2026.
 
 Pitanje kukcem, kvar mjerila u stepenicama, otisak mreže pri uparivanju,
