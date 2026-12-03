@@ -32,21 +32,34 @@ func (s *Service) protokol() string {
 }
 
 // ProtokolDrugeMreze je odbijeno pokretanje: baza je ušla u mrežu pod
-// jednim imenom protokola, a postavke zadaju drugo
+// jednim imenom protokola, a postavke zadaju drugo. Error je kratak;
+// rečenicu za korisnika, s imenima iz polja, piše aplikacija.
 type ProtokolDrugeMreze struct {
 	Upisan   string // ime upisano u bazi
-	Postavka string // [sync] protokol iz gocop.toml
+	Postavka string // ime protokola iz postavki
 }
 
 func (e *ProtokolDrugeMreze) Error() string {
-	return fmt.Sprintf("Čvor se ne pokreće: ova mapa podataka pripada mreži s imenom protokola „%s”, a u gocop.toml piše [sync] protokol = „%s”. Ispravi postavku ili pokreni goCOP s drugom mapom podataka.", e.Upisan, e.Postavka)
+	return fmt.Sprintf("baza pripada mreži s imenom protokola „%s”, a zadano je ime „%s”", e.Upisan, e.Postavka)
+}
+
+// NeispravnoImeProtokola je odbijeno pokretanje: ime protokola ne smije u
+// certifikat ni u soli. Error je kratak; rečenicu za korisnika piše
+// aplikacija.
+type NeispravnoImeProtokola struct {
+	Ime string // ime protokola iz postavki
+}
+
+func (e *NeispravnoImeProtokola) Error() string {
+	return fmt.Sprintf("neispravno ime protokola mreže %q: najviše %d znaka, samo mala slova, brojke i crtice između njih", e.Ime, najduzeImeProtokola)
 }
 
 // ProvjeriProtokolMreze pazi da baza radi pod imenom protokola pod kojim je
-// ušla u mrežu. Neispravno ime odbija se uvijek; drugo ime od upisanog vraća
-// *ProtokolDrugeMreze. Svježa mapa (baze, tablice network ili mreže još
-// nema) prolazi uz svako ispravno ime. Poziva se prije otvaranja baze, pa i
-// prije dodavanja stupca protokol; baza se pritom samo čita.
+// ušla u mrežu. Neispravno ime odbija se uvijek (*NeispravnoImeProtokola);
+// drugo ime od upisanog vraća *ProtokolDrugeMreze. Svježa mapa (baze,
+// tablice network ili mreže još nema) prolazi uz svako ispravno ime.
+// Poziva se prije otvaranja baze, pa i prije dodavanja stupca protokol;
+// baza se pritom samo čita.
 //
 // Bazu koja se ne da pročitati provjera samo zapiše u dnevnik i ne odbija:
 // ne otvori se ni poslije, pa čvor stane kao i do sada, a Postava ga pri
@@ -78,7 +91,7 @@ var oblikImenaProtokola = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 // (npr. prazno: certifikat „-sync”)
 func imeProtokola(p string) error {
 	if len(p) > najduzeImeProtokola || !oblikImenaProtokola.MatchString(p) {
-		return errors.New("Čvor se ne pokreće: [sync] protokol u gocop.toml smije imati najviše 32 znaka, samo mala slova, brojke i crtice, a crticu samo između slova ili brojki, npr. „gocop” ili „gocop-sim”. Ispravi postavku.")
+		return &NeispravnoImeProtokola{Ime: p}
 	}
 	return nil
 }

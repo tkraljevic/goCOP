@@ -35,17 +35,31 @@ func provjeriPokretanje(cfg config.Config, cfgFrom string, dopustiNovi bool) err
 }
 
 // porukaPokretanja daje tekst za korisnika kad provjera pokretanja ne pusti
-// čvor. peers vraća grešku s podacima i kratkim tekstom, a uputu (Exchange,
-// Docker, NAS, docs/INSTALACIJA.md, zadano ime čvora) piše goCOP, na ovom
-// jednom mjestu, za pokretanje s gocop.toml i bez njega. Prevedena greška
-// omata izvornu, pa errors.As i dalje nalazi *peers.KljucNedostaje. Ostale
-// greške prolaze kakve jesu.
+// čvor. peers vraća grešku s podacima i kratkim tekstom, a rečenicu (uputu
+// za ključ čvora s Exchangeom, Dockerom, NAS-om, docs/INSTALACIJA.md i
+// zadanim imenom čvora; gocop.toml i goCOP uz ime protokola) piše goCOP, na
+// ovom jednom mjestu, za pokretanje s gocop.toml i bez njega. Prevedena
+// greška omata izvornu, pa errors.As i dalje nalazi *peers.KljucNedostaje,
+// *peers.ProtokolDrugeMreze i *peers.NeispravnoImeProtokola. Ostale greške
+// prolaze kakve jesu.
 func porukaPokretanja(err error) error {
-	var nema *peers.KljucNedostaje
-	if errors.As(err, &nema) {
-		return &odbijenoPokretanje{tekst: uputaKljuca(nema), uzrok: err}
+	var (
+		nema  *peers.KljucNedostaje
+		drugi *peers.ProtokolDrugeMreze
+		krivo *peers.NeispravnoImeProtokola
+		tekst string
+	)
+	switch {
+	case errors.As(err, &nema):
+		tekst = uputaKljuca(nema)
+	case errors.As(err, &drugi):
+		tekst = porukaDrugeMreze(drugi)
+	case errors.As(err, &krivo):
+		tekst = porukaImenaProtokola
+	default:
+		return err
 	}
-	return err
+	return &odbijenoPokretanje{tekst: tekst, uzrok: err}
 }
 
 // odbijenoPokretanje je greška provjere pokretanja s tekstom za korisnika
