@@ -87,20 +87,34 @@ func (r *ReadingRepository) kljuceviZaborava(ctx context.Context, granica time.T
 		FROM readings r JOIN stations s ON s.id = r.station_id
 		WHERE r.source = ? AND r.measured_at < ? AND r.origin IN (?`+strings.Repeat(", ?", len(podrijetla)-1)+`)
 		ORDER BY s.code, r.origin`, args...)
+	var out []letvaZaborava
+	err = zaRedove(rows, err, func() error {
+		var k letvaZaborava
+		err := rows.Scan(&k.stationID, &k.letva, &k.origin)
+		k.izvor = r.javna.izvori[k.origin]
+		out = append(out, k)
+		return err
+	})
 	if err != nil {
 		return nil, fmt.Errorf("letve za brisanje javnih očitanja: %w", err)
 	}
-	defer rows.Close()
-	var out []letvaZaborava
-	for rows.Next() {
-		var k letvaZaborava
-		if err := rows.Scan(&k.stationID, &k.letva, &k.origin); err != nil {
-			return nil, err
-		}
-		k.izvor = r.javna.izvori[k.origin]
-		out = append(out, k)
+	return out, nil
+}
+
+// zaRedove pozove redak za svaki redak upita i zatvori redove; vraća prvu
+// grešku upita, čitanja ili redova.
+func zaRedove(rows *sql.Rows, err error, redak func() error) error {
+	if err != nil {
+		return err
 	}
-	return out, rows.Err()
+	defer rows.Close()
+	for err == nil && rows.Next() {
+		err = redak()
+	}
+	if err == nil {
+		err = rows.Err()
+	}
+	return err
 }
 
 // zaboraviKljuc odluči za svako očitanje letve i podrijetla briše li se, pa
@@ -134,24 +148,22 @@ func (r *ReadingRepository) kandidatiZaborava(ctx context.Context, k letvaZabora
 			note <> '' OR vrsta_biljeske <> '' OR quality NOT IN ('', ?)
 		FROM readings WHERE station_id = ? AND source = ? AND origin = ? AND measured_at < ?
 		ORDER BY measured_at`, models.QualityMeasured, k.stationID, models.ReadingSourceImport, k.origin, granica.UTC())
-	if err != nil {
-		return nil, fmt.Errorf("javna očitanja za brisanje: %w", err)
-	}
-	defer rows.Close()
 	var out []kandidatZaborava
-	for rows.Next() {
+	err = zaRedove(rows, err, func() error {
 		var c kandidatZaborava
 		var razina sql.NullInt64
-		if err := rows.Scan(&c.id, &c.kad, &razina, &c.trag); err != nil {
-			return nil, err
-		}
+		err := rows.Scan(&c.id, &c.kad, &razina, &c.trag)
 		if razina.Valid {
 			cm := int(razina.Int64)
 			c.razina = &cm
 		}
 		out = append(out, c)
+		return err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("javna očitanja za brisanje: %w", err)
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 // poTrenutku su vrijednosti arhive po trenutku (Unix).
@@ -231,36 +243,64 @@ func (r *ReadingRepository) upisiRazdoblja(ctx context.Context, k letvaZaborava,
 // krajZaborava je kraj zadnjeg zapisanog razdoblja letve i podrijetla;
 // nula kad ga nema.
 func (r *ReadingRepository) krajZaborava(ctx context.Context, k letvaZaborava) (time.Time, error) {
-	var kraj sql.NullTime
-	err := r.db.QueryRowContext(ctx, `SELECT max(do_) FROM zaboravljena_javna WHERE station_id = ? AND origin = ?`,
-		k.stationID, k.origin).Scan(&kraj)
-	return kraj.Time, err
+	// max(do_) bi izgubio vrstu stupca i vratio tekst; vrijeme je uvijek
+	// UTC, pa je poredak teksta poredak vremena
+	var kraj time.Time
+	err := r.db.QueryRowContext(ctx, `SELECT do_ FROM zaboravljena_javna WHERE station_id = ? AND origin = ?
+		ORDER BY do_ DESC LIMIT 1`, k.stationID, k.origin).Scan(&kraj)
+	if errors.Is(err, sql.ErrNoRows) {
+		return time.Time{}, nil
+	}
+	return kraj, err
 }
 
 // razdobljaZaborava složi razdoblja iz odluka o kandidatima (po vremenu).
 func razdobljaZaborava(k letvaZaborava, kandidati []kandidatZaborava, zadnje, granica time.Time) []ZaboravljenoRazdoblje {
-	var out []ZaboravljenoRazdoblje
-	dodaj := func(od, do time.Time) {
-		if od.Before(do) {
-			out = append(out, ZaboravljenoRazdoblje{StationID: k.stationID, Origin: k.origin, Od: od, Do: do})
-		}
-	}
-	otvoreno, pocetak := !zadnje.IsZero(), zadnje
+	s := slaganjeZaborava{k: k, zadnje: zadnje, otvoreno: !zadnje.IsZero(), pocetak: zadnje}
 	for _, c := range kandidati {
-		switch {
-		case c.brisi && c.kad.Before(zadnje):
-			dodaj(c.kad, c.kad.Add(time.Second))
-		case c.brisi && !otvoreno:
-			otvoreno, pocetak = true, c.kad
-		case !c.brisi && otvoreno && !c.kad.Before(pocetak):
-			dodaj(pocetak, c.kad)
-			otvoreno = false
+		if c.brisi {
+			s.obrisano(c.kad)
+		} else {
+			s.ostaje(c.kad)
 		}
 	}
-	if otvoreno {
-		dodaj(pocetak, granica)
+	if s.otvoreno {
+		s.dodaj(s.pocetak, granica)
 	}
-	return out
+	return s.out
+}
+
+// slaganjeZaborava je stanje slaganja razdoblja jedne letve i podrijetla.
+type slaganjeZaborava struct {
+	k               letvaZaborava
+	zadnje, pocetak time.Time
+	otvoreno        bool
+	out             []ZaboravljenoRazdoblje
+}
+
+func (s *slaganjeZaborava) dodaj(od, do time.Time) {
+	if od.Before(do) {
+		s.out = append(s.out, ZaboravljenoRazdoblje{StationID: s.k.stationID, Origin: s.k.origin, Od: od, Do: do})
+	}
+}
+
+// obrisano: očitanje unutar već zapisanog vremena dobije svoju sekundu,
+// inače otvori razdoblje ako nije otvoreno.
+func (s *slaganjeZaborava) obrisano(kad time.Time) {
+	switch {
+	case kad.Before(s.zadnje):
+		s.dodaj(kad, kad.Add(time.Second))
+	case !s.otvoreno:
+		s.otvoreno, s.pocetak = true, kad
+	}
+}
+
+// ostaje zatvori otvoreno razdoblje kod očitanja koje ostaje.
+func (s *slaganjeZaborava) ostaje(kad time.Time) {
+	if s.otvoreno && !kad.Before(s.pocetak) {
+		s.dodaj(s.pocetak, kad)
+		s.otvoreno = false
+	}
 }
 
 // obrisiJavna briše očitanja iz baze, pa njihove verzije iz knjige.

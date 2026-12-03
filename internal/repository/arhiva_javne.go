@@ -91,17 +91,15 @@ func (r *ArhivaRepository) SatiKvara(ctx context.Context, letva, izvor string, o
 	rows, err := r.db.QueryContext(ctx, `SELECT o.vrijeme FROM nizovi n JOIN ocitanja o ON o.niz = n.id
 		WHERE n.letva = ? AND n.izvor = ? AND n.velicina = 'vodostaj' AND o.vrijeme >= ? AND o.vrijeme < ?`,
 		letva, arhiva.Kvarni(izvor), od.Unix(), do.Unix())
+	out := map[int64]bool{}
+	err = zaRedove(rows, err, func() error {
+		var kad int64
+		err := rows.Scan(&kad)
+		out[kad] = true
+		return err
+	})
 	if err != nil {
 		return nil, fmt.Errorf("sati kvara iz arhive: %w", err)
 	}
-	defer rows.Close()
-	out := map[int64]bool{}
-	for rows.Next() {
-		var kad int64
-		if err := rows.Scan(&kad); err != nil {
-			return nil, err
-		}
-		out[kad] = true
-	}
-	return out, rows.Err()
+	return out, nil
 }

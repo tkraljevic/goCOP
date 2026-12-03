@@ -62,7 +62,8 @@ func (r *ReadingRepository) upisiZaborav(ctx context.Context, z ZaboravljenoRazd
 	if err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n > 0 { // SQLite broj promijenjenih redaka uvijek zna
+	n, _ := res.RowsAffected() // SQLite broj promijenjenih redaka uvijek zna
+	if n > 0 {
 		return nil
 	}
 	_, err = r.db.ExecContext(ctx, `INSERT INTO zaboravljena_javna (station_id, origin, od, do_)

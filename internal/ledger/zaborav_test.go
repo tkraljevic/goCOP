@@ -24,11 +24,15 @@ func TestObrisiVerzijeZapisa(t *testing.T) {
 	if _, err := rec.Record(ctx, db, "readings", "o-4", probni{"o-4", 1}); err != nil {
 		t.Fatal(err)
 	}
-	prije, _ := rec.Frontier(ctx)
-	if n, err := rec.ObrisiVerzijeZapisa(ctx, "readings", nil); err != nil || n != 0 {
+	prije, err := rec.Frontier(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var n int64
+	if n, err = rec.ObrisiVerzijeZapisa(ctx, "readings", nil); err != nil || n != 0 {
 		t.Fatalf("prazan popis: %d, %v", n, err)
 	}
-	n, err := rec.ObrisiVerzijeZapisa(ctx, "readings", []string{"o-1", "o-2", "o-4"})
+	n, err = rec.ObrisiVerzijeZapisa(ctx, "readings", []string{"o-1", "o-2", "o-4"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,14 +40,18 @@ func TestObrisiVerzijeZapisa(t *testing.T) {
 		t.Errorf("obrisano %d verzija, očekivano 4", n)
 	}
 	for id, ostaje := range map[string]int{"o-1": 0, "o-2": 0, "o-3": 2, "o-4": 1} {
-		if h, _ := rec.History(ctx, "readings", id); len(h) != ostaje {
+		h, err := rec.History(ctx, "readings", id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(h) != ostaje {
 			t.Errorf("%s: %d verzija, očekivano %d", id, len(h), ostaje)
 		}
 	}
-	if h, _ := rec.History(ctx, "stations", "o-1"); len(h) != 1 {
+	if h, err := rec.History(ctx, "stations", "o-1"); err != nil || len(h) != 1 {
 		t.Error("dirnut je drugi entitet istog identiteta")
 	}
-	if poslije, _ := rec.Frontier(ctx); prije["ured"] != poslije["ured"] {
+	if poslije, err := rec.Frontier(ctx); err != nil || prije["ured"] != poslije["ured"] {
 		t.Error("granica se pomaknula")
 	}
 }

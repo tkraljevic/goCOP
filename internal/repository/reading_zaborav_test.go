@@ -154,9 +154,51 @@ func TestZaboraviJavnaGreske(t *testing.T) {
 	if _, err := repo.ZaboraviJavna(ctx, satJavni(4, 0)); err == nil || obrisano() {
 		t.Errorf("bez tablice razdoblja: %v, obrisano %v", err, obrisano())
 	}
+	if _, err := repo.db.Exec(`CREATE TABLE zaboravljena_javna (station_id TEXT, origin TEXT, od DATETIME, do_ DATETIME,
+		PRIMARY KEY (station_id, origin, od))`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.db.Exec(`CREATE TRIGGER ne_brisi BEFORE DELETE ON readings
+		BEGIN SELECT RAISE(ABORT, 'brisanje zabranjeno'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.ZaboraviJavna(ctx, satJavni(4, 0)); err == nil || obrisano() {
+		t.Errorf("brisanje koje je baza odbila: %v, obrisano %v", err, obrisano())
+	}
+	if _, err := repo.db.Exec(`DROP TRIGGER ne_brisi; UPDATE readings SET level_cm = 'nije broj' WHERE level_cm = 120`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.ZaboraviJavna(ctx, satJavni(4, 0)); err == nil {
+		t.Error("nečitljivo očitanje prošlo je bez greške")
+	}
+	if _, err := repo.db.Exec(`UPDATE readings SET level_cm = 120 WHERE level_cm = 'nije broj'`); err != nil {
+		t.Fatal(err)
+	}
 	prazna := slozArhivu(t, nil, `CREATE TABLE nizovi (id INTEGER PRIMARY KEY, sliv TEXT, letva TEXT, izvor TEXT, velicina TEXT, vrsta TEXT)`)
 	repo.javna.arhiva = func() *ArhivaRepository { return prazna }
 	if _, err := repo.ZaboraviJavna(ctx, satJavni(4, 0)); err == nil || obrisano() {
 		t.Errorf("arhiva bez očitanja: %v, obrisano %v", err, obrisano())
+	}
+}
+
+// Razdoblje koje se nastavlja na zapisano produži ga, umjesto novog retka.
+func TestUpisiZaboravProduzuje(t *testing.T) {
+	ctx := context.Background()
+	repo, _ := bazaSJavnim(t)
+	for _, z := range []ZaboravljenoRazdoblje{
+		{StationID: "s-1", Origin: "hv", Od: satJavni(1, 0), Do: satJavni(2, 0)},
+		{StationID: "s-1", Origin: "hv", Od: satJavni(2, 0), Do: satJavni(3, 0)},
+	} {
+		if err := repo.upisiZaborav(ctx, z); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var n int
+	if err := repo.db.QueryRow(`SELECT count(*) FROM zaboravljena_javna WHERE station_id = 's-1'`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	kraj, err := repo.krajZaborava(ctx, letvaZaborava{stationID: "s-1", origin: "hv"})
+	if err != nil || n != 1 || !kraj.Equal(satJavni(3, 0)) {
+		t.Errorf("%d razdoblja, kraj %v, %v", n, kraj, err)
 	}
 }
