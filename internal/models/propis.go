@@ -2,6 +2,7 @@ package models
 
 import (
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -150,6 +151,11 @@ type Propis struct {
 
 // Izdanje je „NN 84/2010” ili, izvan Narodnih novina, gdje je akt objavljen
 func (p Propis) Izdanje() string { return IzdanjePropisa(p.NN, p.IzvanNN) }
+
+// IzvanNNBezTocke je IzvanNN za kraj rečenice: bez završne točke i razmaka,
+// jer točku stavlja rečenica. Upisano „… u Pečuhu 10. 6. 1994.” inače bi
+// na stranici završilo s dvije točke.
+func (p Propis) IzvanNNBezTocke() string { return strings.TrimRight(p.IzvanNN, ". \t\r\n") }
 
 // IzdanjeKratko je „NN 84/10” ili „izvorni tekst” za akt izvan Narodnih
 // novina (natpis stanja „izvorni tekst, NN 47/23”)

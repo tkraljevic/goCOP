@@ -88,3 +88,22 @@ func TestIzdanjeAktaIzvanNN(t *testing.T) {
 		t.Errorf("ID bez datuma: %q", g)
 	}
 }
+
+// Mjesto objave upisano s točkom na kraju („… 10. 6. 1994.”) u rečenici ne
+// smije dobiti drugu točku; točke unutar teksta ostaju. Primjer je izmišljen.
+func TestIzvanNNBezTocke(t *testing.T) {
+	for _, c := range []struct{ upisano, want string }{
+		{"Sporazum dviju komisija, potpisan u Primjerovu 10. 6. 1994.", "Sporazum dviju komisija, potpisan u Primjerovu 10. 6. 1994"},
+		{"Sporazum dviju komisija, potpisan u Primjerovu 10. 6. 1994", "Sporazum dviju komisija, potpisan u Primjerovu 10. 6. 1994"},
+		{"Stalna komisija, XXII. zasjedanje. ", "Stalna komisija, XXII. zasjedanje"},
+		{"", ""},
+	} {
+		p := Propis{IzvanNN: c.upisano}
+		if got := p.IzvanNNBezTocke(); got != c.want {
+			t.Errorf("%q: %q, a treba %q", c.upisano, got, c.want)
+		}
+		if p.IzvanNN != c.upisano || p.Izdanje() != c.upisano {
+			t.Errorf("%q: upisana vrijednost se promijenila", c.upisano)
+		}
+	}
+}
