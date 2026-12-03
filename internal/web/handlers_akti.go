@@ -838,7 +838,7 @@ func (h *AktiHandler) HandleRijesiOznaku(w http.ResponseWriter, r *http.Request)
 		redirectWith(w, r, "/akti/"+a.ID, "error", err.Error())
 		return
 	}
-	redirectWith(w, r, "/akti/"+a.ID, "success", "Sukob oznake "+a.Oznaka()+" označen je riješenim; rješenje vide svi čvorovi.")
+	redirectWith(w, r, "/akti/"+a.ID, "success", "Sukob oznake "+a.Oznaka()+" označen je riješenim; rješenje vide sva računala.")
 }
 
 // HandleTekst sprema ispravljeni tekst nacrta
@@ -1129,7 +1129,7 @@ func (h *AktiHandler) IzvoziZamijenjeniSken(w http.ResponseWriter, r *http.Reque
 	}
 	pdf := s.ZamijenjeniSken(r.Context(), a, r.PathValue("sazetak"))
 	if pdf == nil {
-		http.Error(w, "Ovog skena na ovom računalu nema. Ako je zamijenjen na drugom čvoru, stići će razmjenom.", http.StatusNotFound)
+		http.Error(w, "Ovog skena na ovom računalu nema. Ako je zamijenjen na drugom računalu, stići će razmjenom.", http.StatusNotFound)
 		return
 	}
 	w.Header().Set("Content-Type", "application/pdf")

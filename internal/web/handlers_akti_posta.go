@@ -136,7 +136,7 @@ func (h *AktiHandler) HandleAdminPosta(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if p.Podesena() {
-		redirectWith(w, r, "/administracija/posta", "success", "Postavke poslužitelja su spremljene i vrijede na svim čvorovima.")
+		redirectWith(w, r, "/administracija/posta", "success", "Postavke poslužitelja su spremljene i vrijede na svim računalima.")
 		return
 	}
 	redirectWith(w, r, "/administracija/posta", "success", "Slanje e-poštom je isključeno.")
