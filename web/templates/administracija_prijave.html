@@ -15,6 +15,7 @@
 </div>
 <div class="ocitanja-cipovi pg-cipovi pg-cipovi-vrste">
   {{range .CipoviVrste}}<a class="ocitanja-cip" href="{{.Href}}"{{if .Odabran}} aria-pressed="true"{{end}}>{{if .Odabran}}{{icon "check"}} {{end}}{{.Naziv}}</a>{{end}}
+  {{with .IzvozPitanja}}<a class="btn btn-secondary btn-sm pg-izvoz-pitanja" href="{{.}}" download>{{icon "download"}} Izvezi pitanja za učenje</a>{{end}}
 </div>
 
 {{if .Prijave}}
