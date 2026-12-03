@@ -88,14 +88,18 @@ Proširenja su:
   vode. Danas je ispravak jedan broj po letvi, pa ne vidi da model na
   vrlo niskoj vodi griješi drukčije nego na srednjoj. Ispravak se uči na
   jednim valovima, a ispituje na drugima, koje nije vidio.
-- Ustave i crpne stanice. Ustava povezuje uzvodni i nizvodni vodostaj i
-  bilježi je li zapornica otvorena ili zatvorena. Crpna stanica bilježi
-  početak i kraj rada svakog agregata posebno. Strojar upisuje vodostaje
-  na početku rada, tijekom rada i na kraju, a sve to ulazi u dnevnik
-  strojara. Dio je gotov (0.0.48-alfa do 0.0.72-alfa): zapornica se
-  upisuje kao otvorena, zatvorena ili otvorena koliko posto, vodostaj
-  upisan na objektu ide na njegove letve, a crpna stanica bilježi stanje i
-  sate rada agregata.
+- Ustave i crpne stanice. Dio je gotov (0.0.48-alfa do 0.0.72-alfa):
+  - zapornica se uz očitanje upisuje kao otvorena, zatvorena ili otvorena
+    koliko posto;
+  - vodostaj upisan na objektu ide na njegove letve;
+  - crpna stanica uz očitanje bilježi stanje (mirovanje, pokretanje,
+    zaustavljanje, sifoniranje, kvar) i sate rada za najviše tri agregata;
+  - stanica ima broj agregata i smjer rada.
+
+  Još dolazi: početak i kraj rada svakog agregata posebno i dnevnik
+  strojara, u koji ulaze vodostaji na početku rada, tijekom rada i na kraju.
+  Dolaze i nalozi rukovoditelja područja strojaru i rukovatelju; na
+  Naslovnoj ih zasad čeka kartica „U izradi”.
 - Karte. Svaki objekt, od vodotoka do crpne stanice, ima svoje mjesto na
   karti. Gotovo je: nasipi i drugi objekti ucrtavaju se na kartu i imaju
   svoje registre, izgled karata bira se u Administraciji › Karte
