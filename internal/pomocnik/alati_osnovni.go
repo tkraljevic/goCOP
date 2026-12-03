@@ -63,7 +63,10 @@ func OsnovniAlati(iz Izvori) []Alat {
 				"područja tih dužnosti i moduli programa koje vidi. Svaki modul nosi popis stranica koje su u njemu " +
 				"(contains): Prognoze su u modulu Očitanja, Sredstva za obranu u Registrima, Događanja, rješenja i " +
 				"obavijesti u Dokumentima. Stranica koja nije zaseban modul nije zato skrivena; traži je u contains. " +
-				"Bez lozinki, ključeva i kontakata.",
+				"Uz svaki modul can_write kaže smije li korisnik ondje išta upisati (u dosegu svojih dužnosti); " +
+				"false znači da samo čita. Gost i Preglednik samo čitaju u svim modulima. Opis modula (contains) ne " +
+				"govori o pravu upisa. Pozovi ga samo kad odgovor ovisi o korisniku (moja dionica, moje područje, " +
+				"smijem li ja…). Bez lozinki, ključeva i kontakata.",
 			Modul: Uvijek, SamoCita: true,
 			Ulaz:   json.RawMessage(`{"type":"object","properties":{},"additionalProperties":false}`),
 			Izvedi: iz.whoami,
@@ -157,11 +160,13 @@ type PodrucjeJa struct {
 }
 
 // ModulJa je modul programa koji korisnik vidi u izborniku, s popisom
-// stranica u njemu (npr. Prognoze su u Očitanjima)
+// stranica u njemu (npr. Prognoze su u Očitanjima) i pravom upisa u njemu
 type ModulJa struct {
 	ID       string `json:"id"`
 	Label    string `json:"label"`
 	Contains string `json:"contains"`
+	// CanWrite: smije li korisnik u modulu išta upisati (upisujeU)
+	CanWrite bool `json:"can_write"`
 }
 
 // whoami: tko je korisnik, s istim modulima kao izbornik na webu
@@ -183,7 +188,7 @@ func (iz Izvori) whoami(ctx context.Context, k Korisnik, _ json.RawMessage) (any
 	return Ja{Username: u.Username, FullName: u.FullName, Title: u.Title, Organization: u.OrgName,
 		Role: u.PrimaryRole().Label(), GlobalAdmin: u.IsGlobalAdmin || k.Perms.IsGlobalAdmin,
 		Duties: duznostiJa(duznosti), Sectors: sektoriDuznosti(duznosti, sektori),
-		Areas: podrucjaDuznosti(duznosti, podrucja), Modules: moduliJa(v)}, nil
+		Areas: podrucjaDuznosti(duznosti, podrucja), Modules: moduliJa(v, k.Perms)}, nil
 }
 
 // duznostiJa su dužnosti za odgovor
@@ -239,15 +244,30 @@ func podrucjaDuznosti(duznosti []models.Duty, podrucja []models.Area) []Podrucje
 	return out
 }
 
-// moduliJa su vidljivi moduli redom izbornika
-func moduliJa(v models.Visibility) []ModulJa {
+// moduliJa su vidljivi moduli redom izbornika, s pravom upisa u svakom
+func moduliJa(v models.Visibility, perms *models.UserPermissions) []ModulJa {
 	out := []ModulJa{}
 	opis := map[string]string{}
 	for _, m := range models.Modules {
 		opis[m.ID] = m.Desc
 	}
 	for _, id := range v.List() {
-		out = append(out, ModulJa{ID: id, Label: models.ModuleLabel(id), Contains: opis[id]})
+		out = append(out, ModulJa{ID: id, Label: models.ModuleLabel(id), Contains: opis[id], CanWrite: upisujeU(id, perms)})
 	}
 	return out
+}
+
+// upisujeU javlja smije li osoba u modulu išta upisati, po pravilima kojima
+// program pušta upis: Administraciju mijenja samo globalni administrator,
+// u Djelatnicima dužnosti i račune mijenja samo uprava, a u ostalim
+// modulima upisuje tko ima ikakvo pravo upisa (npr. očitanje na tuđu letvu
+// uz izvor). Gost i preglednik nemaju ga nigdje.
+func upisujeU(modul string, perms *models.UserPermissions) bool {
+	switch modul {
+	case models.ModuleAdmin:
+		return perms != nil && perms.IsGlobalAdmin
+	case models.ModuleUsers:
+		return perms.Upravlja()
+	}
+	return perms.UpisujeIgdje()
 }

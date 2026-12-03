@@ -878,6 +878,23 @@ func (p *UserPermissions) HasWriteAccess(sectorID string, areaID int, sectionCod
 	return false
 }
 
+// UpisujeIgdje javlja smije li osoba igdje išta upisati: globalni
+// administrator, uprava sektora ili područja i svaka dužnost s pravom upisa.
+// Gost i preglednik ne upisuju nigdje; bez ovlasti (nil) nema upisa.
+func (p *UserPermissions) UpisujeIgdje() bool {
+	if p == nil {
+		return false
+	}
+	return p.Upravlja() || len(p.AllowedSectors)+len(p.AllowedAreas)+len(p.AllowedSections) > 0
+}
+
+// Upravlja javlja upravlja li osoba igdje ljudima: globalni administrator,
+// uprava sektora ili uprava područja. Samo oni dodjeljuju i mijenjaju
+// dužnosti i račune djelatnika.
+func (p *UserPermissions) Upravlja() bool {
+	return p != nil && (p.IsGlobalAdmin || len(p.AdminSectors)+len(p.AdminAreas) > 0)
+}
+
 // CanAdminister provjerava može li korisnik administrirati zadanu prostornu
 // jedinicu; bez ovlasti (nil) ne može
 func (p *UserPermissions) CanAdminister(sectorID string, areaID int) bool {
