@@ -24,12 +24,9 @@ Prvo se pišu testovi, a tek onda se složen kod dijeli na manje dijelove, bez
 promjene ponašanja. Najvažniji dijelovi programa danas su gotovo potpuno
 pokriveni testovima: razmjena, arhiva, prognoza, uvozi, prijava i ovlasti,
 akti i stanje obrane. Najsloženiji dio, primjena podataka primljenih s
-drugih računala, već je podijeljen. Za izdanje 0.0.46-alfa na korake je
-razdvojeno još desetak najsloženijih funkcija, među njima dodavanje potpisa
-i pečata na PDF, crtanje uzdužnog profila i opis događaja na zidu, bez
-promjene ponašanja. Slijede složeni dijelovi prognoze,
-uvoza ugovora o održavanju i web stranica, a zatim veća pokrivenost
-testovima cijelog koda, s ciljem od 85 %.
+drugih računala, već je podijeljen. Ostale najsloženije funkcije
+razdvajaju se jedna po jedna, uz testove prije svake izmjene i bez promjene
+ponašanja. Cilj je pokrivenost cijelog koda od 85 %.
 
 Zašto: kod mora biti čitljiv onome tko ga mijenja, inače svaka izmjena nosi
 rizik. Automatska provjera ne pušta izmjenu koja pogoršava izmjereno stanje.
@@ -77,7 +74,7 @@ Ovo je glavni posao sada. Prema Odlukama (29. 10. 2026.) ide ovim redom:
 3. objekti;
 4. dizajn sučelja. Ekrani se jedan po jedan prenose u novi izgled, a uz
    prijenos se usput dorađuju i funkcije tog ekrana. Prva je prenesena
-   stranica prijave (0.0.45-alfa).
+   stranica prijave (0.0.45-alfa), a zadnja Administracija (0.0.60-alfa).
 
 Proširenja su:
 
@@ -95,16 +92,19 @@ Proširenja su:
   bilježi je li zapornica otvorena ili zatvorena. Crpna stanica bilježi
   početak i kraj rada svakog agregata posebno. Strojar upisuje vodostaje
   na početku rada, tijekom rada i na kraju, a sve to ulazi u dnevnik
-  strojara.
+  strojara. Dio je gotov (0.0.48-alfa do 0.0.72-alfa): zapornica se
+  upisuje kao otvorena, zatvorena ili otvorena koliko posto, vodostaj
+  upisan na objektu ide na njegove letve, a crpna stanica bilježi stanje i
+  sate rada agregata.
 - Karte. Svaki objekt, od vodotoka do crpne stanice, ima svoje mjesto na
   karti. Gotovo je: nasipi i drugi objekti ucrtavaju se na kartu i imaju
   svoje registre, izgled karata bira se u Administraciji › Karte
   (0.0.45-alfa), tok vodotoka crta se i uređuje istim alatom kao objekt, a
-  karta bez interneta drži se na samom računalu (0.0.46-alfa). Kartu bez
-  interneta, oko 120 MB za Sektor B, na svako računalo treba prenijeti
-  ručno, paketom .cop. Još dolazi modul Karte, koji sve to povezuje u
-  slojeve: vodotoci, nasipi i dionice, objekti, letve i obuhvati poplave iz
-  karata opasnosti od poplava.
+  karta bez interneta drži se na samom računalu (0.0.46-alfa) i stiže
+  razmjenom (0.0.47-alfa). Karta je u izborniku od 0.0.50-alfa: nasipi,
+  objekti, vodotoci, letve i granice na jednoj karti, sa slojevima koji se
+  pale i gase. Još dolaze obuhvati poplava iz karata opasnosti od
+  poplava.
 - Mobilna aplikacija za teren (goCOP-mobile, Flutter), kao pojednostavljen
   goCOP za mobitel: svima prognoza, stanje letvi i upis očitanja, vodočuvaru
   dnevni zadaci i dnevni list, rukovoditelju dionice dnevno izvješće. Nije
@@ -141,7 +141,9 @@ zapis o tome tko je što radio:
 - za administratora pregled po računalu, kanalu i vremenu: što je stiglo s
   kojeg računala i što ovo računalo drži, a još ne razumije;
 - u Događanjima poništeno i obrisano ostaje vidljivo, precrtano, uz
-  vrijeme, osobu i razlog (Odluke (14. 10. 2026.)).
+  vrijeme, osobu i razlog (Odluke (14. 10. 2026.)). Prvi dio izašao je u
+  0.0.76-alfa: obrisano očitanje iznad praga ostaje precrtano, s vremenom i
+  osobom.
 
 ## 5. Testna simulacija
 
@@ -168,7 +170,10 @@ sročeno od teksta. S priručnicima program izlazi kao beta.
 
 ## Za stabilnu inačicu
 
-Digitalni pomoćnik u programu. Pomaže na četiri načina:
+Digitalni pomoćnik u programu. Prvi dio postoji od 0.0.72-alfa: program s
+modelom, izvan goCOP-a, čita goCOP preko MCP-a u ime jednog korisnika,
+samo s njegovim pravima i samo čitanjem (ključ se izrađuje u Profilu, pod
+Ključevi za pomoćnika). Ugrađeni pomoćnik pomaže na četiri načina:
 
 - odgovara kako se što radi, samo iz priručnika, uz poveznicu na odjeljak,
   a kad odgovora nema, kaže da ne zna;

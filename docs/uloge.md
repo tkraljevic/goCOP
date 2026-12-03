@@ -259,11 +259,13 @@ promijeniti što ona vidi (Administracija → Moduli i ovlasti), a iznimku za
 jednu osobu upisuje na njezinoj stranici. Prava upisa time se ne mijenjaju.
 
 Akte, događanja, dnevnike i tuđe listove vodočuvara otvara samo tko vidi
-Dokumentaciju. Vodočuvar svoj dnevnik vodi i bez nje, osim kad mu je
-globalni administrator Dokumentaciju sakrio na njegovoj stranici.
+Dokumente. Vodočuvar svoj dnevnik vodi i bez njih, osim kad mu je
+globalni administrator Dokumente sakrio na njegovoj stranici.
 
-Propise iz Narodnih novina (Dokumenti › Propisi) čita svatko tko je
-prijavljen, i bez Dokumentacije, pa i vodočuvar svoj pravilnik. Propise
+Propise (Dokumenti › Propisi) čita svatko tko je prijavljen, i bez
+Dokumenata, pa i vodočuvar svoj pravilnik. To su propisi iz Narodnih
+novina i oni objavljeni drugdje, npr. pravilnik odobren u međudržavnoj
+komisiji. Propise
 učitava, izmjene dodaje i uklanja ih globalni administrator.
 
 ## Kako vaša organizacija zove uloge i razine
