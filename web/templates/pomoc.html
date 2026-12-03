@@ -74,7 +74,7 @@
 <nav class="pomoc-kazalo" id="pomoc-kazalo" aria-label="Sve teme">
   <div class="pomoc-skupina">
     <h3>Početak</h3>
-    <a class="pomoc-tema" href="#pocetak">{{icon "info"}}<span>Kako se program koristi</span><small>2 podnaslova</small>{{icon "chevron-right"}}</a>
+    <a class="pomoc-tema" href="#pocetak">{{icon "info"}}<span>Kako se program koristi</span><small>5 podnaslova</small>{{icon "chevron-right"}}</a>
     <a class="pomoc-tema" href="#pojmovi">{{icon "book-open"}}<span>Pojmovnik</span>{{icon "chevron-right"}}</a>
     <a class="pomoc-tema" href="#o-programu">{{icon "info"}}<span>O programu</span>{{icon "chevron-right"}}</a>
   </div>
@@ -83,7 +83,7 @@
     <a class="pomoc-tema" href="#dashboard">{{icon "house"}}<span>Naslovna</span><small>9 podnaslova</small>{{icon "chevron-right"}}</a>
     <a class="pomoc-tema" href="#readings">{{icon "ruler"}}<span>Očitanja</span><small>11 podnaslova</small>{{icon "chevron-right"}}</a>
     <a class="pomoc-tema" href="#prognoze">{{icon "chart-column"}}<span>Prognoze</span><small>11 podnaslova</small>{{icon "chevron-right"}}</a>
-    <a class="pomoc-tema" href="#karta">{{icon "map"}}<span>Karta</span>{{icon "chevron-right"}}</a>
+    <a class="pomoc-tema" href="#karta">{{icon "map"}}<span>Karta</span><small>4 podnaslova</small>{{icon "chevron-right"}}</a>
     <a class="pomoc-tema" href="#obilazak">{{icon "ruler"}}<span>Obilazak letava</span>{{icon "chevron-right"}}</a>
   </div>
   <div class="pomoc-skupina">
@@ -96,7 +96,7 @@
   <div class="pomoc-skupina">
     <h3>Ljudi i postavke</h3>
     <a class="pomoc-tema" href="#users">{{icon "users"}}<span>Djelatnici i dežurstva</span><small>4 podnaslova</small>{{icon "chevron-right"}}</a>
-    <a class="pomoc-tema" href="#profile">{{icon "user"}}<span>Profil</span><small>1 podnaslov</small>{{icon "chevron-right"}}</a>
+    <a class="pomoc-tema" href="#profile">{{icon "user"}}<span>Profil</span><small>3 podnaslova</small>{{icon "chevron-right"}}</a>
     <a class="pomoc-tema" href="#admin">{{icon "settings"}}<span>Administracija</span><small>4 podnaslova</small>{{icon "chevron-right"}}</a>
   </div>
   <div class="pomoc-skupina">
@@ -121,87 +121,192 @@
   <h2>{{icon "info"}} Kako se program koristi</h2>
   <div class="pomoc-poglavlje">
   <details class="pomoc-podnaslovi" data-pomoc-podnaslovi open>
-    <summary><small>U ovom poglavlju</small><span>2 podnaslova</span>{{icon "chevron-down"}}</summary>
+    <summary><small>U ovom poglavlju</small><span>5 podnaslova</span>{{icon "chevron-down"}}</summary>
     <nav aria-label="U ovom poglavlju: Kako se program koristi">
+      <a href="#pocetak-program">Što program vodi i što vidite</a>
+      <a href="#pocetak-zapisi">Nacrt i službeni zapis</a>
+      <a href="#prijava-greske-pomoc">Prijava greške, prijedloga ili pitanja</a>
       <a href="#karte">Karte</a>
       <a href="#karta-uredjivanje">Crtanje na karti</a>
     </nav>
   </details>
   <div class="reg-card pomoc-tekst">
+    <h3 id="pocetak-program">Što program vodi i što vidite</h3>
     <p>goCOP vodi evidenciju obrane od poplava: vodostaje, dionice, objekte, dnevnike, dokumente,
-      sredstva i ljude koji su u obrani. Osnovni rad ne treba internet — svaki čvor drži svoju
-      bazu, a računala se usklađuju kad se vide. Mrežne karte, javni vodostaji, vrijeme, Exchange
-      i sinkronizacija rade samo kada je njihova mreža dostupna.</p>
-    <p><strong>Što vidite ovisi o ulozi.</strong> Izbornik ne pokazuje sve svima: dijelovi
-      koje vaša uloga ne treba jednostavno nisu tu. Ako vam nešto nedostaje, a mislite da vam
-      treba, to uređuje administrator pod <em>Administracija → Vidljivost modula</em>.</p>
-    <p><strong>Nacrt još nije službeni zapis.</strong> Može se mijenjati dok ga ovlaštena osoba
-      ne objavi ili ovjeri. Tada se sadržaj, prilozi i potvrđeni prikaz zaključavaju i ulaze u
-      repozitorij službenih zapisa. Pogreška se ne ispravlja prepisivanjem izvornika, nego novim
-      povezanim zapisom koji kaže što zamjenjuje ili povlači.</p>
-    <p><strong>Službeni zapis nije uvijek trajna arhivska građa.</strong> Objavljeni i ovjereni
-      zapisi više se ne mijenjaju, ali pravilo čuvanja određuje čuvaju li se trajno ili se nakon
-      propisanog roka kontrolirano izlučuju. Stare tehničke verzije i operativna očitanja koja su
-      već sigurno spremljena posprema samo administrator, nakon provjere sadržaja i otiska.</p>
-    <p id="prijava-greske-pomoc"><strong>Prijava greške, prijedloga ili pitanja.</strong> Kukac {{icon "bug"}} u gornjoj traci
-      otvara kratak obrazac. Napišite što se dogodilo ili što predlažete i pošaljite. Kad nešto u programu ne
-      razumijete, odaberite <em>Pitanje</em> i pitajte bilo što. Odgovor administratora stiže u Moje prijave.
-      Pitanje s odgovorom može, bez vašeg imena, ući u najčešća pitanja i u učenje pomoćnika Letvice. Možete dodati jednu sliku zaslona
-      (PNG, JPEG ili WebP, najviše 2 MB). Prije slanja pogledajte što je na njoj, jer i ona ide na sva računala u mreži.
-      Vide je samo administrator i vi. Slika se briše sa svih računala 30 dana nakon što je prijava riješena, a prijava i
-      tekst ostaju. Program sam
-      doda stranicu na kojoj ste, izdanje programa, računalo, preglednik i zadnje greške te stranice. Prijava ostaje
-      unutar vaše mreže, a izvan nje ide samo poruka administratoru. Sadržaj stranice, lozinke i kolačići se ne šalju. Prijava stiže na sva
-      računala u mreži i ne može se povući, pa u nju ne pišite osobne podatke koji nisu nužni. Stanje prijave i odgovor
-      administratora vidite na <a href="/profile#moje-prijave">Profilu, pod Moje prijave</a>. Administrator ih čita pod
-      <em>Administracija → Prijave grešaka, prijedlozi i pitanja</em>, a kad je na računalu s kojeg šaljete podešena e-pošta,
-      dobije i poruku s vašim imenom, poveznicom i do 1000 znakova teksta, bez slike. Stranica koja javi samo kratku poruku o kvaru nema gornju
-      traku ni kukca: vratite se na prethodnu stranicu i prijavite odande.</p>
+      sredstva i ljude koji su u obrani.</p>
+    <p>Osnovni rad ne treba internet. Svaki čvor drži svoju bazu, a računala se usklađuju kad se
+      vide. Mrežne karte, javni vodostaji, vrijeme, Exchange i sinkronizacija rade samo kada je
+      njihova mreža dostupna.</p>
+    <p><strong>Što vidite ovisi o ulozi.</strong> Izbornik ne pokazuje sve svima: dijelovi koje vaša
+      uloga ne treba jednostavno nisu tu.</p>
+    <p>Ako vam nešto nedostaje, a mislite da vam treba, to uređuje globalni administrator. Pravilo za
+      ulogu postavlja pod <em>Administracija → Vidljivost modula</em>, a iznimku za jedan račun na
+      kartonu te osobe u Djelatnicima.</p>
     <p><strong>Na mobitelu</strong> izbornik otvara <em>Više</em> {{icon "layout-grid"}} u donjoj traci, a na
       tabletu gumb {{icon "menu"}} gore lijevo. Na mobitelu u gornjoj traci nema znaka <strong>?</strong>,
-      pa se Pomoć otvara iz izbornika. Grafovi i
-      tablice imaju svoj oblik za uski zaslon — isti podaci, drukčije složeni. Tablica koja ne
-      stane u širinu zaslona razlaže se u kartice, s naslovom stupca uz svaku vrijednost, pa se
-      ništa ne mora listati ustranu. Tablice koje stanu ostaju tablice.</p>
+      pa se Pomoć otvara iz izbornika.</p>
+    <p><strong>Uski zaslon.</strong> Grafovi i tablice imaju svoj oblik za uski zaslon: isti podaci,
+      drukčije složeni. Na mobitelu se popisi, na primjer letve, objekti, dionice, akti i dnevnici,
+      uvijek slažu u kartice. Druga tablica postaje kartice kad ne stane u širinu ili bi joj stupci
+      bili preuski. Tablice koje stanu ostaju tablice.</p>
+    <p>U karticama uz svaku vrijednost stoji naslov stupca, pa se ništa ne mora listati ustranu.</p>
+    <p><strong>Tablice koje se listaju ustranu.</strong> Neke tablice ni na uskom zaslonu ne postaju
+      kartice: tablice sektorskog izvješća, tablica uloga i modula u Administraciji i tablice u
+      tekstu propisa. Njih se lista ustranu.</p>
+
+    <h3 id="pocetak-zapisi">Nacrt i službeni zapis</h3>
+    <p><strong>Nacrt još nije službeni zapis.</strong> Može se mijenjati dok ga ovlaštena osoba ne
+      objavi ili ovjeri.</p>
+    <p>Objavom ili ovjerom zaključavaju se sadržaj zapisa s prilozima i njegov potpisani PDF,
+      izvornik. Zapis ostaje gdje je i bio, na primjer u Dokumentima, samo dobije stanje objavljen
+      ili ovjeren. Potpisani PDF program čuva zasebno i razmjenjuje ga s drugim računalima.</p>
+    <p>Sadržaj objavljenog ili ovjerenog zapisa više se ne mijenja. Uz zapis se poslije može upisati
+      poništenje, urudžbeni broj ili rješenje.</p>
+    <p>Pogreška se ne ispravlja prepisivanjem izvornika, nego poništenjem na samom zapisu i, gdje
+      treba, novim zapisom koji kaže što zamjenjuje. Poništenje (storno) bilježi se uz razlog, tko i
+      kada.</p>
+    <p>Novi akt koji ispravlja poništeni u napomeni kaže koji akt zamjenjuje. Ispravak prijave s
+      terena je nova prijava. Upis u dnevniku stornira se i upisuje se novi.</p>
+    <p><strong>Kad se potpisani PDF ipak mijenja.</strong> Potpisani PDF ostaje kakav je, uz dvije
+      iznimke. Kad se prijava s terena urudžbira, na njezin potpisani PDF dopiše se bilješka o
+      urudžbi. Druga iznimka je zamjena skena ovjerenog akta.</p>
+    <p><strong>Zamjena skena.</strong> Sken ovjerenog akta smije zamijeniti onaj tko akt smije
+      ovjeriti, uz upisan razlog. Stari sken ostaje u povijesti akta.</p>
+
+    <h4 id="pocetak-zapisi-cuvanje">Čuvanje i pospremanje službenih zapisa</h4>
+    <p>Objavljene i ovjerene zapise i njihove potpisane PDF-ove program čuva trajno i sam ih ne
+      briše. Za stare tehničke verzije i očitanja vrijede posebna pravila, opisana niže.</p>
+    <p>Ipak, službeni zapis nije uvijek trajna arhivska građa. Postoje dvije iznimke: fotografije uz
+      prijave s terena i trajno brisanje ovjerenog akta.</p>
+    <p><strong>Fotografije uz prijave.</strong> Izvorne fotografije uz prijave s terena brišu se
+      nakon roka čuvanja, zadano 180 dana od objave, ili odmah po objavi. Potpisani PDF ih i dalje
+      nosi (<a href="#prijave-fotografije">Fotografije i položaj</a>).</p>
+    <p><strong>Trajno brisanje akta.</strong> Ovjeren akt može trajno obrisati samo uprava
+      organizacije ili sektora. I to samo kad je u <em>Administracija › Opcije</em> uključeno trajno
+      brisanje ovjerenih akata (<a href="#admin-test">Testne opcije</a>).</p>
+    <p><strong>Pospremanje.</strong> Stare tehničke verzije i operativna očitanja koja su već sigurno
+      spremljena posprema samo administrator. Uložena očitanja program briše tek kad neposredno prije
+      brisanja ponovno nađe svaku vrijednost u arhivi: isti niz, isto vrijeme i istu vrijednost. Ako i
+      jedna nedostaje, ne briše se ništa.</p>
+    <p><strong>Sažimanje knjige verzija.</strong> Sažimanje briše samo starije verzije. Zadnja verzija
+      svakog zapisa, ovjere akata i listovi vodočuvara s dva potpisa ostaju.</p>
+
+    <h3 id="prijava-greske-pomoc">Prijava greške, prijedloga ili pitanja</h3>
+    <p>Kad u programu naiđete na grešku, imate prijedlog ili nešto ne razumijete, javite to
+      administratoru prijavom. Kukac {{icon "bug"}} u gornjoj traci otvara kratak obrazac.</p>
+    <ol>
+      <li>Pritisnite kukac {{icon "bug"}} u gornjoj traci.</li>
+      <li>Pod <em>Vrsta prijave</em> odaberite <em>Greška</em>, <em>Prijedlog</em> ili
+        <em>Pitanje</em>. Kad nešto u programu ne razumijete, odaberite <em>Pitanje</em> i pitajte
+        bilo što.</li>
+      <li>Napišite što se dogodilo ili što predlažete.</li>
+      <li>Po želji dodajte jednu sliku zaslona (PNG, JPEG ili WebP, najviše 2 MB).</li>
+      <li>Pritisnite <em>Pošalji</em>.</li>
+    </ol>
+    <p><strong>Slika zaslona.</strong> Slika ide na sva računala u mreži, kao i prijava, pa prije
+      slanja pogledajte što je na njoj. Vide je samo administrator i vi. Slika se briše sa svih
+      računala 30 dana nakon što je prijava riješena, a prijava i tekst ostaju.</p>
+    <p>Stanje prijave i odgovor administratora vidite na <a href="/profile#moje-prijave">Profilu, pod
+      Moje prijave</a>. Ondje stiže i odgovor na pitanje.</p>
+    <p><strong>Pitanje s odgovorom</strong> može, bez vašeg imena, ući u najčešća pitanja i u učenje
+      pomoćnika Letvice. Program to ne radi sam: pitanje se onamo prepisuje ručno.</p>
+    <p><strong>Stranica bez kukca.</strong> Stranica koja javi samo kratku poruku o kvaru nema gornju
+      traku ni kukca. Vratite se na prethodnu stranicu i prijavite odande.</p>
+
+    <h4 id="pocetak-prijava-slanje">Što se šalje uz prijavu i kome stiže</h4>
+    <p>Uz prijavu greške, prijedloga ili pitanja program sam doda podatke o stranici. Uz grešku i
+      prijedlog to su stranica na kojoj ste, izdanje programa, računalo, preglednik i zadnje greške te
+      stranice, najviše pet, otkad je stranica otvorena.</p>
+    <p>Uz pitanje se greške stranice ne šalju, nego samo stranica, izdanje programa, računalo i
+      preglednik. Sadržaj stranice, lozinke i kolačići se ne šalju.</p>
+    <p>Prijava stiže na sva računala u mreži i ne može se povući, pa u nju ne pišite osobne podatke
+      koji nisu nužni. Prijava ostaje unutar vaše mreže, a izvan nje ide samo poruka
+      administratoru.</p>
+    <p>Administrator prijave čita pod <em>Administracija → Prijave grešaka, prijedlozi i
+      pitanja</em>. Kad je na računalu s kojeg šaljete podešena e-pošta, dobije i poruku.</p>
+    <p>U poruci su vaše ime i uloga, stranica, izdanje programa, računalo i do 1000 znakova teksta.
+      Slike u poruci nema, samo napomena da je uz prijavu.</p>
+    <p><strong>Poveznica u poruci.</strong> Poruka ima poveznicu na prijavu samo kad je na tom računalu
+      upisana javna adresa programa (<a href="#admin-potpisi">Administracija › Elektronički
+      potpisi</a>). Inače u poruci piše da je prijava u programu pod <em>Administracija → Prijave
+      grešaka, prijedlozi i pitanja</em>.</p>
+
     <h3 id="karte">Karte</h3>
     <p>Gumbi gore desno na karti uključuju i isključuju <strong>puni zaslon</strong> te, uz
       dopuštenje preglednika, centriraju kartu na <strong>vaš položaj</strong>. Plavi krug pokazuje
-      približnu točnost. Kotačić miša ili pomak s dva prsta povećava i smanjuje kartu kao gumbi
-      <strong>+</strong> i <strong>−</strong>, a strelice je pomiču gore, dolje, lijevo i desno.
+      približnu točnost.</p>
+    <p>Kotačić miša ili pomak s dva prsta povećava i smanjuje kartu kao gumbi <strong>+</strong> i
+      <strong>−</strong>. Strelice je pomiču gore, dolje, lijevo i desno.
       Strelice, <strong>+</strong> i <strong>−</strong> stoje dolje desno, iznad gumba sa slojevima.
       Strelice su jedan kvadrat: pritisak uz njegov gornji, donji, lijevi ili desni rub pomiče kartu
-      na tu stranu. Na niskoj karti u stranici nema strelica, a na najnižoj ni gumba za položaj;
-      puni zaslon ih vraća.
-      Položaj služi samo za orijentaciju: ne sprema se i ne šalje programu.
-      Na obrascu prijave poseban gumb <em>Moj položaj</em> namjerno upisuje koordinate u obrazac.
+      na tu stranu.</p>
+    <p><strong>Niska karta.</strong> Na niskoj karti u stranici nema strelica, a na najnižoj ni gumba
+      za položaj. Puni zaslon ih vraća.</p>
+    <p><strong>Položaj</strong> služi samo za orijentaciju: ne sprema se i ne šalje programu. Na
+      obrascu prijave poseban gumb <em>Moj položaj</em> namjerno upisuje koordinate u obrazac.
       Određivanje položaja radi na lokalnom računalu ili preko zaštićene HTTPS veze.</p>
-    <p><strong>Ravnalo</strong> je gumb gore desno, ispod položaja. Mjeri <em>udaljenost</em> točku
-      po točku, uz duljinu svakog dijela, <em>površinu</em> lika u hektarima s opsegom, i duljinu
-      <em>po nasipu</em> ili vodi između dviju točaka, s km stacionaže na oba kraja kad ih crta
-      ima. Klik se lijepi na letve, objekte i crte. Dvoklik završava, Backspace miče zadnju
-      točku, a Esc zatvara ravnalo. Rezultat se može kopirati, a ništa se ne sprema. Na mobitelu
-      se karta pomakne da križić bude na točki, pa <em>Dodaj točku</em>. Dok se crta, ravnalo ne
-      radi, jer uređivač sam piše duljinu.</p>
-    <p><strong>Podloga</strong> se bira gumbom sa slojevima, dolje desno. Prva je uvijek obična
-      karta, a uz nju mogu biti satelit i druge podloge iz Administracije › Karte. Te podloge
-      obično dolaze s interneta. Kad interneta nema, izaberite podlogu
-      <strong>Karta bez interneta</strong>: to je karta iz OpenStreetMapa koju čvor drži na svom
-      disku. Pokriva samo područje za koje je izvezena, a vide je samo prijavljeni. Na računalu
-      na kojem ta karta nije učitana podloge nema; učitava se pod
+    <p><strong>Ravnalo</strong> je gumb gore desno, ispod položaja. Mjeri:</p>
+    <ul>
+      <li><em>udaljenost</em> točku po točku, uz duljinu svakog dijela,</li>
+      <li><em>površinu</em> lika s opsegom, do 1 ha u m², a iznad toga u hektarima,</li>
+      <li>duljinu <em>po nasipu</em> ili vodi između dviju točaka, s km stacionaže na oba kraja kad
+        ih crta ima.</li>
+    </ul>
+    <p>Klik se lijepi na letve, objekte i crte. Dvoklik završava, Backspace miče zadnju točku, a Esc
+      zatvara ravnalo. Rezultat se može kopirati, a ništa se ne sprema.</p>
+    <p><strong>Ravnalo na mobitelu.</strong> Na mobitelu pomaknite kartu tako da križić bude na točki
+      i pritisnite <em>Dodaj točku</em>.</p>
+    <p><strong>Ravnalo pri crtanju.</strong> Dok se crta, ravnalo ne radi, jer uređivač sam piše
+      duljinu.</p>
+    <p><strong>Podloga</strong> se bira gumbom sa slojevima, dolje desno. Prva je uvijek obična karta,
+      a uz nju mogu biti satelit i druge podloge iz Administracije › Karte. Te podloge obično dolaze s
+      interneta.</p>
+    <p><strong>Karta bez interneta.</strong> Kad interneta nema, izaberite podlogu
+      <strong>Karta bez interneta</strong>. To je karta iz OpenStreetMapa koju čvor drži na svom
+      disku. Pokriva samo područje za koje je izvezena, a vide je samo prijavljeni. Na računalu na
+      kojem ta karta nije učitana te podloge nema. Učitava se pod
       <a href="#admin-karta-bez-interneta">Administracija › Karte</a>.</p>
 
     <h3 id="karta-uredjivanje">Crtanje na karti</h3>
-    <p>Objekti, vodotoci i letve crtaju se i ispravljaju samo na <a href="#karta">Karti</a>, gdje
-      se vide i susjedni nasipi i tokovi. Crtanje se otvara na tri načina: gumbom <em>Uredi na
-      karti</em> u prozorčiću kad kliknete nasip, objekt, tok ili letvu; gumbom <em>Ucrtaj</em> u
-      popisu onoga što nedostaje; ili gumbom <em>Uredi na Karti</em> na stranici objekta, odnosno
-      <em>Uredi tok na Karti</em> na stranici vodotoka. Ploča desno tada pokazuje što se crta, a
-      gore lijevo na karti pojavi se traka s alatima:</p>
+    <p>Objekti, vodotoci i letve crtaju se i ispravljaju samo na <a href="#karta">Karti</a>, gdje se
+      vide i susjedni nasipi i tokovi.</p>
+    <p>Crtanje se otvara s Karte ili sa stranice zapisa:</p>
+    <ul>
+      <li>na Karti gumbom <em>Uredi na karti</em> u prozorčiću kad kliknete nasip, objekt, tok ili
+        letvu,</li>
+      <li>na Karti gumbom <em>Ucrtaj</em> u popisu onoga što nedostaje ili gumbom <em>Uredi</em> u
+        popisu ucrtanog,</li>
+      <li>gumbom <em>Uredi na Karti</em> na stranici objekta i u izmjeni objekta,</li>
+      <li>gumbom <em>Uredi tok na Karti</em> na stranici vodotoka, a kod površine vode gumbom
+        <em>Uredi na Karti</em>, odnosno <em>Ucrtaj na Karti</em> dok još nije ucrtana,</li>
+      <li>u izmjeni vode gumbom <em>Uredi na Karti</em> ili <em>Ucrtaj na Karti</em>,</li>
+      <li>gumbom <em>Postavi na Karti</em> u izmjeni letve.</li>
+    </ul>
+    <p>Ploča desno tada pokazuje što se crta. Kod objekta i vodotoka gore lijevo na karti pojavi se
+      traka s alatima (<a href="#karta-uredjivanje-alati">Traka s alatima</a>).</p>
+    <p><strong>Letva.</strong> Kod letve trake s alatima nema. Letva se povuče na pravo mjesto, a
+      letva bez položaja postavi se klikom na kartu.</p>
+    <p><strong>Bez crtanja.</strong> Položaj letve i objekta može se upisati i koordinatama, u
+      izmjeni letve ili objekta. Crtež objekta ili toka može se i učitati iz datoteke: KML iz Google
+      Eartha ili GeoJSON u WGS84 (EPSG:4326), npr. izvoz iz QGIS-a.</p>
+    <p><strong>Učitavanje iz datoteke.</strong> Na Karti alat <em>Učitaj</em> doda crtež iz datoteke
+      onome što je već nacrtano, pa se može pregledati i doraditi prije spremanja. Na stranici
+      objekta i vodotoka gumb za učitavanje KML-a ili GeoJSON-a odmah zamijeni cijeli zapis, na
+      vodotoku i točke rkm.</p>
+    <p>Program datoteku provjeri i, ako ne valja, kaže zašto. Prethodni crtež ostaje u povijesti
+      zapisa.</p>
+    <p><strong>Tko smije:</strong> objekt na karti crta onaj tko smije uređivati i sam objekt, a
+      letvu onaj tko smije mijenjati letvu. Tok vodotoka crta samo globalni administrator. Ostali
+      kartu samo gledaju.</p>
+
+    <h4 id="karta-uredjivanje-alati">Traka s alatima i prianjanje</h4>
+    <p>Kad na Karti crtate objekt ili vodotok, gore lijevo na karti je traka s ovim alatima:</p>
     <ul>
       <li><strong>Nova crta</strong>: kliknite prvu točku, pa sljedeće, a crtu završite klikom na
         zadnju točku ili gumbom <em>Završi</em>. Kod objekata koji nisu nasip ni brana tu su
         <em>Nova točka</em> i <em>Novi poligon</em>. Nova crta koja počne ili završi na kraju
-        postojeće nastavlja je, pa ostaje jedna crta.</li>
+        postojeće nastavlja je, pa ostaje jedna crta. Vodotok ucrtan kao površina vode crta se samo
+        alatom <em>Novi poligon</em>.</li>
       <li><strong>Učitaj</strong> i <strong>Izvezi</strong>: KML ili GeoJSON iz datoteke, odnosno
         crtež u datoteku, GeoJSON ili KML za Google Earth.</li>
       <li><strong>Pomiči točke i vrhove</strong>: povucite vrh na novo mjesto. Desni klik na vrh
@@ -211,60 +316,80 @@
       <li><strong>Pomakni cijeli dio</strong>, bez mijenjanja oblika.</li>
       <li><strong>Obriši dio</strong>: kliknite crtu, točku ili poligon koji treba maknuti.</li>
       <li><strong>Prianjanje</strong> (magnet): pali i gasi lijepljenje na susjedne crte i točke.
-        Zadano je uključeno i program pamti izbor. Dok držite tipku Alt, prianjanje je isključeno
-        samo za taj potez.</li>
+        Zadano je uključeno i program pamti izbor.</li>
       <li><strong>Poništi</strong> i <strong>Ponovi</strong> (Ctrl+Z, Ctrl+Shift+Z): korak natrag
         i naprijed, do 50 koraka, dok crtež nije spremljen.</li>
     </ul>
-    <p>Ploča pokazuje koliko je nacrtano. Kod nasipa uz to piše duljina po dionicama, na primjer
-      <em>Po dionici 2,19 km (B.16.1 · km 0+000 – 2+185). Crta je dulja za 21 m.</em>, a traka
-      pokazuje koliki je dio nacrtan.</p>
-    <p>Novi vrh i povučeni vrh lijepe se na susjedne crte vodotoka, nasipa i brana te na točke
-      objekata i letvi kad im se približite, pa ušće kanala sjedne na tok u koji se ulijeva, a kraj
-      nasipa na ustavu ili crpnu stanicu. Susjedne crte se pritom ne mijenjaju. Na iscrtkano
-      približno mjesto i na granice županija crta se ne lijepi. Tok na Karti je pojednostavljen
-      do oko 5 m, pa ušće može biti toliko daleko od ucrtanog toka.</p>
-    <p>Ništa nije spremljeno dok ne pritisnete <em>Spremi</em>. <em>Odustani</em> vraća kartu
-      kakva je bila. Prethodni crtež ostaje u povijesti zapisa. Kad je crta nasipa obrisana, a
-      ostale su samo točke km, ploča to kaže i <em>Spremi</em> ne radi: nacrtajte crtu, vratite je
-      s <em>Poništi</em> ili pritisnite <em>Odustani</em>.</p>
-    <p>Kad se crta nasipa dulje od 50 m poklapa s drugim nasipom, bliže od 10 m, ploča upozori,
-      na primjer <em>Crta se 456 m poklapa s nasipom Državna granica – Draž</em>. Kraj jednog
-      nasipa treba biti početak drugog. <em>Prikaži na karti</em> pokaže taj komad.</p>
-    <p>Na nasipu i brani <em>Nova točka</em> pita km stacionaže, npr. 1+250. Ako polje ostavite
-      prazno, točka je obična točka. Kad obrišete sve, program prije spremanja pita treba li
+    <p>Na ploči desno mogu biti i <em>Generiraj stacionažu</em> i <em>Prekini crtu</em>
+      (<a href="#karta-uredjivanje-stacionaza">Točke km i stacionaža</a>,
+      <a href="#karta-uredjivanje-dijelovi">Nasip u više dijelova</a>).</p>
+    <p><strong>Prianjanje.</strong> Novi vrh i povučeni vrh lijepe se na susjedne crte vodotoka,
+      nasipa i brana te na točke objekata i letvi kad im se približite. Tako ušće kanala sjedne na
+      tok u koji se ulijeva, a kraj nasipa na ustavu ili crpnu stanicu.</p>
+    <p>Susjedne crte se pritom ne mijenjaju. Na iscrtkano približno mjesto i na granice županija crta
+      se ne lijepi. Dok držite tipku Alt, prianjanje je isključeno samo za taj potez.</p>
+    <p><strong>Ušće malo dalje od toka.</strong> Tok na Karti je pojednostavljen do oko 5 m, pa ušće
+      može biti toliko daleko od ucrtanog toka.</p>
+
+    <h4 id="karta-uredjivanje-ploca">Ploča, spremanje i odustajanje</h4>
+    <p>Dok crtate na Karti, ploča desno pokazuje koliko je nacrtano. Kod nasipa uz to piše duljina po
+      dionicama, na primjer <em>Po dionici 2,19 km (B.16.1 · km 0+000 – 2+185). Crta je dulja za
+      21 m.</em> Traka pokazuje koliki je dio nacrtan.</p>
+    <p>Ništa nije spremljeno dok ne pritisnete <em>Spremi</em>. <em>Odustani</em> vraća kartu kakva
+      je bila. Prethodni crtež ostaje u povijesti zapisa.</p>
+    <p><strong>Preklapanje nasipa.</strong> Kad se crta nasipa dulje od 50 m poklapa s drugim
+      nasipom, bliže od 10 m, ploča upozori. Na primjer:
+      <em>Crta se 456 m poklapa s nasipom Državna granica – Draž. Kraj jednog nasipa treba biti
+      početak drugog.</em> <em>Prikaži na karti</em> pokaže taj komad.</p>
+    <p><strong>Obrisana crta nasipa.</strong> Kad je crta nasipa obrisana, a ostale su samo točke km,
+      ploča to kaže i <em>Spremi</em> ne radi. Nacrtajte crtu, vratite je s <em>Poništi</em> ili
+      pritisnite <em>Odustani</em>.</p>
+    <p><strong>Obrisano sve.</strong> Kad obrišete sve, program prije spremanja pita treba li
       obrisati crtu objekta.</p>
+    <p><strong>Vodotok.</strong> Na vodotoku se bez nove stacionaže spremaju samo crte toka, a
+      upisani rkm ostaju. Tok ne može ostati prazan: ako ste obrisali sve, nacrtajte barem jednu crtu
+      ili pritisnite <em>Odustani</em>.</p>
+
+    <h4 id="karta-uredjivanje-stacionaza">Točke km i stacionaža</h4>
+    <p>Točke km stacionaže na nasipu i brani dodaju se pri crtanju na Karti. <em>Nova točka</em> pita
+      km stacionaže, npr. 1+250. Ako polje ostavite prazno, točka je obična točka.</p>
     <p><strong>Generiraj stacionažu</strong> postavi točke km uzduž nacrtane crte: na svaki puni
-      kilometar i na oba kraja. Upišite početni km i odaberite kraj na kojem počinje (A je
-      zelena, a B crvena točka na karti). Kvačica <em>Rastegni na duljinu po dionici</em> rasporedi
-      km tako da zadnji bude službeni kraj iz dionice, i kad je nacrtana crta malo kraća ili dulja.
-      Dosadašnje točke km se zamijene, a spremaju se tek gumbom <em>Spremi</em>. Na vodotoku se
-      tako dobiju rkm, s km 0 obično na ušću (kraj B, jer se tok crta nizvodno). Dunavu i
-      Dravi stacionažu računa program prema ENC-u, pa se tamo ne generira. Kad oznake km smetaju
-      pri crtanju, prekidač <em>Oznake km</em> ih skrije; točke ostaju i spremaju se.</p>
-    <p>Nasip nacrtan u više dijelova, na primjer prekinut gdje spojni kanal iz CS Draž ulazi u
-      potok Karašicu, program složi u jedan niz od kraja do kraja i sam okrene dio nacrtan
-      obrnuto. Stacionaža teče kroz cijeli niz, a svaki dio dobije točku km na oba kraja. Praznina
-      između dijelova zadano ulazi u km, jer stacionaža na terenu ne staje na prekidu; kvačicom se
-      to isključi. Kad nasip prolazi kroz više dionica i nacrtan je u isto toliko dijelova, kvačica
-      <em>Svaki dio dobiva km svoje dionice</em> svakom dijelu da km iz njegove dionice, pa spoj
-      dijelova pada točno na granicu, na primjer na 18+000 između B.34.2 i B.34.3.</p>
-    <p><strong>Prekini crtu</strong> napravi takav prekid na već nacrtanoj crti: kliknite na crtu
-      gdje prekid počinje, pa gdje završava, i komad između se makne. Nasip ostaje isti zapis, samo
-      u dva dijela. Dvaput kliknuto isto mjesto razdvoji crtu bez praznine, na primjer na granici
-      dionica. Prekid se sprema gumbom <em>Spremi</em>, kao i sve ostalo.</p>
-    <p>Na vodotoku se bez nove stacionaže spremaju samo crte toka, a upisani rkm ostaju. Tok ne
-      može ostati prazan: ako ste obrisali sve, nacrtajte barem jednu crtu ili pritisnite
-      <em>Odustani</em>.</p>
-    <p>Letva se povuče na pravo mjesto, a letva bez položaja postavi se klikom na kartu.</p>
-    <p>Crtež se može i učitati iz datoteke: KML iz Google Eartha ili GeoJSON u WGS84 (EPSG:4326),
-      npr. izvoz iz QGIS-a. Na Karti alat <em>Učitaj</em> doda crtež iz datoteke onome što je već
-      nacrtano, pa se može pregledati i doraditi prije spremanja. Na stranici
-      objekta i vodotoka isti gumb odmah zamijeni cijeli zapis, na vodotoku i točke rkm. Program
-      datoteku provjeri i, ako ne valja, kaže zašto. Prethodni crtež ostaje u povijesti zapisa.</p>
-    <p><strong>Tko smije:</strong> objekt na karti crta onaj tko smije uređivati i sam objekt, a
-      letvu onaj tko smije mijenjati letvu. Tok vodotoka crta samo globalni administrator. Ostali
-      kartu samo gledaju.</p>
+      kilometar i na oba kraja.</p>
+    <ol>
+      <li>Na ploči otvorite <em>Generiraj stacionažu</em>.</li>
+      <li>Upišite početni km.</li>
+      <li>Odaberite kraj na kojem počinje (A je zelena, a B crvena točka na karti).</li>
+      <li>Po želji označite <em>Rastegni na duljinu po dionici</em>.</li>
+      <li>Pritisnite <em>Generiraj</em>, provjerite točke i pritisnite <em>Spremi</em>.</li>
+    </ol>
+    <p>Kvačica <em>Rastegni na duljinu po dionici</em> rasporedi km tako da zadnji bude službeni kraj
+      iz dionice, i kad je nacrtana crta malo kraća ili dulja.</p>
+    <p>Dosadašnje točke km se zamijene, a spremaju se tek gumbom <em>Spremi</em>.</p>
+    <p><strong>Vodotok.</strong> Na vodotoku se tako dobiju rkm, s km 0 obično na ušću (kraj B, jer
+      se tok crta nizvodno). Dunavu i Dravi stacionažu računa program prema ENC-u, pa se tamo ne
+      generira.</p>
+    <p><strong>Oznake km smetaju.</strong> Kad oznake km smetaju pri crtanju, prekidač <em>Oznake
+      km</em> ih skrije. Točke ostaju i spremaju se.</p>
+
+    <h4 id="karta-uredjivanje-dijelovi">Nasip u više dijelova i Prekini crtu</h4>
+    <p>Nasip na Karti može biti nacrtan u više dijelova, na primjer prekinut gdje spojni kanal iz
+      CS Draž ulazi u potok Karašicu. Program dijelove složi u jedan niz od kraja do kraja i sam
+      okrene dio nacrtan obrnuto.</p>
+    <p>Stacionaža teče kroz cijeli niz, a svaki dio dobije točku km na oba kraja. Praznina između
+      dijelova zadano ulazi u km, jer stacionaža na terenu ne staje na prekidu. Kvačicom
+      <em>Praznine između dijelova ulaze u km</em> to se isključi.</p>
+    <p><strong>Nasip kroz više dionica.</strong> Nasip ponekad prolazi kroz više dionica i nacrtan je
+      u isto toliko dijelova. Tada kvačica <em>Svaki dio dobiva km svoje dionice</em> svakom dijelu da
+      km iz njegove dionice. Spoj dijelova pada točno na granicu, na primjer na 18+000 između B.34.2 i
+      B.34.3.</p>
+    <p><strong>Prekini crtu</strong> na ploči napravi takav prekid na već nacrtanoj crti:</p>
+    <ol>
+      <li>Pritisnite <em>Prekini crtu</em>.</li>
+      <li>Kliknite na crtu gdje prekid počinje, pa gdje završava. Komad između se makne.</li>
+      <li>Pritisnite <em>Spremi</em>. Prekid se, kao i sve ostalo, sprema tek tim gumbom.</li>
+    </ol>
+    <p>Nasip ostaje isti zapis, samo u dva dijela. Dvaput kliknuto isto mjesto razdvoji crtu bez
+      praznine, na primjer na granici dionica.</p>
   </div>
   </div>
   {{template "pomocPoglavljeNav" (list "" "" "Naslovna" "#dashboard")}}
@@ -535,55 +660,119 @@
 
 <section class="detail-section" id="karta">
   <h2>{{icon "map"}} Karta</h2>
+  <div class="pomoc-poglavlje">
+  <details class="pomoc-podnaslovi" data-pomoc-podnaslovi open>
+    <summary><small>U ovom poglavlju</small><span>4 podnaslova</span>{{icon "chevron-down"}}</summary>
+    <nav aria-label="U ovom poglavlju: Karta">
+      <a href="#karta-ploca">Ploča Slojevi</a>
+      <a href="#karta-vode-podrucja">Vode i područja</a>
+      <a href="#karta-opsirnije">Što je ucrtano, a što nedostaje</a>
+      <a href="#karta-ispis">Ispis karte</a>
+    </nav>
+  </details>
   <div class="reg-card pomoc-tekst">
-    <p>Karta pokazuje na jednoj karti sve što je u programu ucrtano: nasipe, crpne stanice,
-      ustave, brane i ostale objekte, vodotoke, letve i granice područja. Slojeve pališ i gasiš
-      prekidačima u ploči <em>Slojevi</em>. Na računalu je ploča desno, a na tabletu i mobitelu
-      otvara se odozdo gumbom sa slojevima, dolje desno. Zatvara se s × ili povlačenjem prema
-      dolje. Prekidač uz naziv skupine pali ili gasi sve slojeve u njoj.</p>
-    <p><strong>Ispis</strong> otvara gumb s pisačem gore desno. Odaberite format, od A4 do A0, i
-      položaj papira, uspravno ili položeno. Na karti se pokaže okvir onoga što ide na papir;
-      uhvatite ga bilo gdje unutra, mišem ili prstom, i povucite na mjesto koje ispisujete, a kutom
-      mu promijenite veličinu. Mjerilo je obavezno: <em>Kao na
-      zaslonu</em> ispisuje okvir kakav jest, uz izračunato mjerilo, a okruglo mjerilo, na primjer
-      1 : 25 000, namjesti okvir točno na sebe (najbliže okviru je označeno). Pomicanjem okvir
-      zadržava mjerilo i veličinu; <em>Okvir na sredinu karte</em> dovede ga na sredinu onoga što
-      vidite. Kad okvir u odabranom mjerilu ne stane na zaslon, karta se odmakne. Naslov se upisuje,
-      a prekidači biraju legendu, mjerilo i sjever te datum, podlogu i tko je ispisao. Gumb
-      <em>Ispiši ili spremi PDF</em> postavi kartu za papir i otvara ispis preglednika; na pisaču
-      odaberite isti format i 100 %. Ako preglednik ne vrati kartu sam kad zatvorite ispis,
-      pritisnite <em>Natrag na kartu</em> ili Esc.</p>
-    <p>Vodotoci su u skupini <em>Vode</em> po redu vode: međudržavni, I. reda, II. reda te III. i
-      IV. reda, a veći red ima deblju crtu. Vodotok kojemu red nije upisan u registru voda stoji u
-      sloju <em>Vodotoci bez upisanog reda</em>, dok se red ne upiše. Jezera, akumulacije i retencije
-      su vode s površinom, u sloju <em>Retencije, akumulacije i jezera</em>; crtaju se na Karti alatom
-      <em>Novi poligon</em>, uz površinu u hektarima, a u registru voda imaju vrstu jezero, akumulacija
-      ili retencija. Skupina <em>Područja</em> ima
-      županije, gradove i općine te branjena područja, svako s granicom i imenom. Ime se vidi
-      kad je karta dovoljno približena: županije na pregledu, općine izbliza. Gradovi i općine
-      zadano su isključeni, jer ih je mnogo; adresa stranice pamti i kad su uključeni.</p>
-    <p>Uz svaki sloj piše koliko ga je ucrtano, na primjer <em>26 od 76 ucrtano</em>: toliko
-      nasipa iz registra ima crtu na karti. Crta se ovdje na Karti
-      (<a href="#karta-uredjivanje">Crtanje na karti</a>).</p>
-    <p>Ispod broja stoji <em>opširnije</em>. Klik otvara dva popisa, <em>Nedostaje</em> i <em>Ucrtano</em>.
-      Popis onoga što nedostaje ide po
-      branjenim područjima, a čipovi na vrhu suze ga na jedno područje. Uz svaki nasip piše u
-      kojoj je dionici i od kojeg do kojeg km, na primjer <em>B.16.1 · kanal Travnik · kkm 0+000 –
-      1+850</em>. Ako je vodotok ucrtan s km, uz njega se iscrtkano vidi približno mjesto nasipa,
-      uz lijevu ili desnu obalu. Objekt i letva dobiju iscrtkani krug na svom km. To nije crta
-      nasipa ni položaj objekta, samo pomoć da se zna gdje treba crtati. Klik na naziv približi
-      kartu na to mjesto, a <em>Ucrtaj</em> odmah otvori crtanje tog nasipa, objekta, toka ili
-      letve. Tko ga ne smije crtati, umjesto toga vidi <em>Otvori</em>, koji vodi na njegovu stranicu.
-      U popisu ucrtanog klik na naziv približi kartu na nasip, objekt, tok ili letvu, a <em>Uredi</em>
-      otvori njegovo crtanje.</p>
-    <p>Gdje mjesta nema, popis kaže zašto: dionica nema stacionažu, vodotok nije ucrtan, na njemu nisu
-      ucrtani km ili su km izvan ucrtanog dijela vodotoka. <em>Preuzmi popis</em> sprema popis kao tablicu za
-      Excel.</p>
-    <p>Podloga se bira na vrhu ploče: obična karta, satelit i podloge koje je uprava dodala u
-      Administraciji › Karte. Klik na nasip, objekt, vodotok ili letvu pokaže naziv i poveznicu
-      na njegovu stranicu, a onome tko ga smije mijenjati i gumb <em>Uredi na karti</em>.</p>
+    <p>Karta pokazuje zaštitni sustav, vode i područja na jednom mjestu. Na njoj su nasipi, crpne
+      stanice, ustave, brane i ostali objekti, vodotoci, retencije, akumulacije i jezera te letve.
+      Uz to su granice županija, gradova i općina i branjenih područja.</p>
+    <p><strong>Međuslivovi i kišomjeri.</strong> Njih na Karti nema. Oni su na karti u Slivovima
+      (<a href="#slivovi">Slivovi i kišomjeri</a>).</p>
+
+    <h3 id="karta-ploca">Ploča Slojevi</h3>
+    <p>Slojeve na Karti palite i gasite prekidačima u ploči <em>Slojevi</em>. Slojevi su u tri
+      skupine: <em>Zaštitni sustav</em>, <em>Vode</em> i <em>Područja</em>. Prekidač uz naziv
+      skupine pali ili gasi sve slojeve u njoj.</p>
+    <p>Na računalu je ploča desno. Na uskom zaslonu, kao na mobitelu i tabletu, otvara se odozdo
+      gumbom sa slojevima, dolje desno.</p>
+    <p>Ploča se zatvara s ×. Ploča otvorena odozdo zatvara se i kad je za ručku ili naslov
+      povučete prema dolje. Zatvorenu ploču vraća isti gumb sa slojevima, dolje desno.</p>
+    <p>Podloga se bira na vrhu ploče. Uz običnu kartu i satelit tu su i podloge koje je uprava
+      dodala u Administraciji › Karte.</p>
+    <p>Klik na nasip, objekt, vodotok ili letvu pokaže naziv i poveznicu na njegovu stranicu.
+      Onome tko ga smije mijenjati pokaže i gumb <em>Uredi na karti</em>.</p>
     <p>Adresa stranice pamti gdje je karta i koji su slojevi uključeni, pa se poveznica može
-      poslati kolegi. <em>Vrati zadano</em> uključi sve slojeve, kao kad se Karta otvori.</p>
+      poslati kolegi.</p>
+    <p><em>Vrati zadano</em> vrati slojeve kakvi su kad se Karta otvori. Tada su uključeni svi
+      slojevi osim gradova i općina.</p>
+    <p><strong>Karta otvorena poveznicom.</strong> Kad adresa stranice pamti slojeve, Karta se
+      otvori sa slojevima iz adrese, a ne sa zadanima.</p>
+
+    <h3 id="karta-vode-podrucja">Vode i područja</h3>
+    <p>Vodotoci su na Karti u skupini <em>Vode</em>, po redu vode: međudržavni, I. reda, II. reda
+      te III. i IV. reda. Veći red ima deblju crtu.</p>
+    <p>Vodotok kojemu red nije upisan u registru voda stoji u sloju <em>Vodotoci bez upisanog
+      reda</em>. Ondje ostaje dok se red ne upiše.</p>
+    <p>Jezera, akumulacije i retencije su vode s površinom. Na Karti su u sloju <em>Retencije,
+      akumulacije i jezera</em>. Crtaju se na Karti alatom <em>Novi poligon</em>, uz površinu u
+      hektarima. U registru voda imaju vrstu jezero, akumulacija ili retencija.</p>
+    <p>Skupina <em>Područja</em> ima županije, gradove i općine te branjena područja, svako s
+      granicom i imenom.</p>
+    <p>Ime područja vidi se samo na određenom povećanju karte: županije na pregledu, branjena
+      područja malo bliže, a općine izbliza. Kad kartu još više približite, imena županija i
+      branjenih područja nestanu.</p>
+    <p><strong>Gradovi i općine.</strong> Gradovi i općine zadano su isključeni, jer ih je mnogo.
+      Kad ih uključite, adresa stranice i to pamti.</p>
+
+    <h3 id="karta-opsirnije">Što je ucrtano, a što nedostaje</h3>
+    <p>U ploči <em>Slojevi</em> uz slojeve objekata i voda piše koliko ih je ucrtano. Na primjer,
+      <em>26 od 76 ucrtano</em> uz nasipe znači da toliko nasipa iz registra ima crtu na karti.
+      Crta se ovdje na Karti (<a href="#karta-uredjivanje">Crtanje na karti</a>).</p>
+    <p>Uz letve broj kaže koliko ih ima položaj, pa piše <em>s položajem</em> umjesto
+      <em>ucrtano</em>. Uz slojeve područja piše <em>granice i imena</em>. Kad u registru nema
+      nijednog takvog zapisa, uz sloj piše <em>nema ih u registru</em>, bez <em>opširnije</em>.</p>
+    <p>Ispod broja stoji <em>opširnije</em>. Klik otvara dva popisa, <em>Nedostaje</em> i
+      <em>Ucrtano</em>. Oba popisa idu po branjenim područjima, a letve po vodotoku. Čipovi na vrhu
+      suze popis na jedno područje, a kod letava na jedan vodotok. Kad je sve u jednoj skupini,
+      čipova nema.</p>
+    <p>Uz svaki nasip piše u kojoj je dionici i od kojeg do kojeg km. Na primjer: <em>B.16.1 ·
+      kanal Travnik · kkm 0+000 – 1+850</em>.</p>
+    <p>Uz popis <em>Nedostaje</em> karta pokazuje približno mjesto. Ako je vodotok ucrtan s km, uz
+      njega se iscrtkano vidi približno mjesto nasipa, uz lijevu ili desnu obalu. Objekt i letva
+      dobiju iscrtkani krug na svom km. To nije crta nasipa ni položaj objekta, samo pomoć da se
+      zna gdje treba crtati.</p>
+    <p>U popisu <em>Nedostaje</em> klik na naziv približi kartu na približno mjesto, ako ga zapis
+      ima. <em>Ucrtaj</em> odmah otvori crtanje tog nasipa, objekta, toka ili letve. Tko ga ne smije
+      crtati, umjesto toga vidi <em>Otvori</em>, koji vodi na njegovu stranicu.</p>
+    <p>U popisu <em>Ucrtano</em> klik na naziv približi kartu na nasip, objekt, tok ili letvu, a
+      <em>Uredi</em> otvori njegovo crtanje.</p>
+    <p><em>Preuzmi popis</em> sprema otvoreni popis kao tablicu za Excel. Kad je odabran čip,
+      sprema samo taj dio.</p>
+    <p><strong>Nema približnog mjesta.</strong> Gdje mjesta nema, popis kaže zašto:</p>
+    <ul>
+      <li>dionica nema stacionažu,</li>
+      <li>vodotok nije ucrtan,</li>
+      <li>na vodotoku nisu ucrtani km,</li>
+      <li>km su izvan ucrtanog dijela vodotoka.</li>
+    </ul>
+    <p><strong>Bez područja ili dionice.</strong> Objekt bez branjenog područja stoji u popisu pod
+      „Bez branjenog područja”, kao i vodotok čija dionica nema područje. Letva bez upisanog
+      vodotoka stoji pod „Bez vodotoka”. Vodotok koji nije ni u jednoj dionici stoji pod „Nije ni
+      u jednoj dionici”.</p>
+
+    <h3 id="karta-ispis">Ispis karte</h3>
+    <p>Dio Karte koji vam treba ispisujete na papir ili spremate kao PDF. Ispis ide ovim
+      redom:</p>
+    <ol>
+      <li>Gumbom s pisačem gore desno otvorite ploču <em>Ispis karte</em>.</li>
+      <li>Odaberite format, od A4 do A0, i položaj papira, uspravno ili položeno.</li>
+      <li>Namjestite okvir. Na karti se pokaže okvir onoga što ide na papir. Uhvatite ga
+        bilo gdje unutra, mišem ili prstom, i povucite na mjesto koje ispisujete. Kutom mu
+        promijenite veličinu.</li>
+      <li>Odaberite mjerilo: <em>Kao na zaslonu</em> ili okruglo mjerilo.</li>
+      <li>Po želji upišite naslov. Prekidačima odaberite što ide na papir: legendu, mjerilo i
+        sjever te datum, podlogu i tko je ispisao.</li>
+      <li>Pritisnite <em>Ispiši ili spremi PDF</em>. Gumb postavi kartu za papir i otvori ispis
+        preglednika.</li>
+      <li>Na pisaču odaberite isti format i 100 %.</li>
+    </ol>
+    <p>Mjerilo je obavezno. <em>Kao na
+      zaslonu</em> ispisuje okvir kakav jest, uz izračunato mjerilo. Okruglo mjerilo, na primjer
+      1 : 25 000, namjesti okvir točno na sebe. Okruglo mjerilo najbliže okviru je označeno.</p>
+    <p>Pomicanjem okvir zadržava mjerilo i veličinu. Kad mu kutom promijenite veličinu, mjerilo se
+      bira ponovno. <em>Okvir na sredinu karte</em> dovede ga na sredinu onoga što vidite. Kad okvir
+      u odabranom mjerilu ne stane na zaslon, karta se odmakne.</p>
+    <p><strong>Karta se ne vrati.</strong> Ako preglednik ne vrati kartu sam kad zatvorite ispis,
+      pritisnite <em>Natrag na kartu</em> ili Esc.</p>
+  </div>
   </div>
   {{template "pomocPoglavljeNav" (list "Obilazak letava" "#obilazak" "Dionice" "#sections")}}
 </section>
@@ -1224,7 +1413,7 @@
       se i uvijek se može ponovno napraviti iz izvornih datoteka.</p>
     <p>Arhiva ne ulazi u knjigu verzija kao niz mjerenja. Razmjenom putuje samo kazalo izdanih
       paketa, a potpisani <code>.cop</code> paket letve čvor dohvaća od bilo kojeg čvora koji ga
-      ima, ako ga pokriva pretplata (vidi <a href="#profile">Što ovo računalo prati</a>). Paket
+      ima, ako ga pokriva pretplata (vidi <a href="#profil-pracenje">Što ovo računalo prati</a>). Paket
       letve učitan s diska, na historijatu letve, ugrađuje se samo ako je potpisan, i to ključem
       ovog računala ili člana mreže; pregled prije ugradnje kaže tko ga je potpisao. Računalo koje
       još nije u mreži ne zna čiji je tuđi ključ, pa ugrađuje samo vlastiti paket, a
@@ -3826,101 +4015,182 @@
   <h2>{{icon "user"}} Profil</h2>
   <div class="pomoc-poglavlje">
   <details class="pomoc-podnaslovi" data-pomoc-podnaslovi open>
-    <summary><small>U ovom poglavlju</small><span>1 podnaslov</span>{{icon "chevron-down"}}</summary>
+    <summary><small>U ovom poglavlju</small><span>3 podnaslova</span>{{icon "chevron-down"}}</summary>
     <nav aria-label="U ovom poglavlju: Profil">
+      <a href="#profil-sadrzaj">Odjeljci, lozinka i dežurstva</a>
       <a href="#profil-prijava-izvana">Prijava izvana i PIN</a>
+      <a href="#profil-pracenje">Što ovo računalo prati</a>
     </nav>
   </details>
   <div class="reg-card pomoc-tekst">
+    <h3 id="profil-sadrzaj">Odjeljci profila, lozinka i dežurstva</h3>
     <p>Profil je podijeljen na odjeljke. Na računalu je popis odjeljaka lijevo, a odabrani
-      odjeljak desno; na mobitelu prvo vidite popis, a <em>← Profil</em> vas vraća na njega. Iz
+      odjeljak desno. Na mobitelu prvo vidite popis, a <em>← Profil</em> vas vraća na njega. Iz
       popisa se otvara i <em>Sandučić</em>.</p>
-    <p>Na profilu su kontakti, promjena lozinke i odjeljak <em>Ovo računalo i ured</em>, odakle se
-      otvara <em>Što ovo računalo prati</em>. Gumb <em>Moja zaduženja</em> otvara vašu stranicu
-      djelatnika sa zaduženjima i njihovom poviješću. Lozinka mora imati najmanje 10 znakova. Privremenu lozinku od administratora mijenjate pri prvoj prijavi; do tada ostatak programa
-      ostaje zatvoren. Račun koji još ima staru zajedničku početnu lozinku je zaključan i ne
-      prijavljuje se ni iz ureda: zamolite administratora da vam poništi lozinku i preda novu
-      privremenu. Promjena lozinke gasi
-      ostale prijave na istom čvoru, ne odmah i na drugim računalima.</p>
-    <p>Ovdje se postavljaju i lozinka službene e-pošte, potpis e-pošte, šifrirani sken
-      vlastoručnog potpisa i osobni elektronički ključ. Svaka od tih stavki uz sebe objašnjava
-      ostaje li samo na ovom čvoru ili se sigurno razmjenjuje.</p>
-    <p>Ovdje su i vaša dežurstva uz dnevnike COP-a. Za svaki centar u kojem ste u planu možete
-      otvoriti plan i vlastito izvješće o radnim satima bez traženja dnevnika u popisu.</p>
-    <p>Pod <strong>Što ovo računalo prati</strong> biraju se vrste zapisa, sektori, branjena
-      područja i godine koje ovaj čvor želi sinkronizirati. Stranicu vidi svatko. Pretplate mijenja
-      i podatke s računala briše samo globalni administrator, s tog računala ili iz lokalne
-      mreže. Izvana i kroz tunel stranica se samo gleda. Na vrhu stranice piše o kojem je
-      računalu riječ. Godina je ona na koju se podatak odnosi: dan mjerenja, dan lista ili dan
-      događaja prijave. Za PDF-ove i slike bira se i razina: samo kazalo, samo pregledi (slike,
-      bez PDF-ova) ili sve, te koliko se dana primljeni sadržaj lokalno drži. Zapisi uvijek
-      stižu cijeli, a sadržaj nastao na ovom računalu ne otpušta se. Uredski poslužitelj obično
-      prati sve, a terenski laptop samo ono što njegovu korisniku treba. Prijedlog iz zaduženja
-      vidi samo globalni administrator i slaže se iz njegovih zaduženja: nudi vodočuvarski
-      dnevnik, očitanja, prijave s terena i dnevnike radova njegova područja, samo ono što
-      računalo još ne prati.</p>
-    <p><em>Makni</em> uz pravilo samo ga makne: ništa se ne briše. Što pretplata više ne pokriva,
-      briše se u tablici <em>Što računalo drži</em>, gumbom <em>Obriši s računala</em>. Uz gumb
-      piše koliko će se zapisa i dokumenata obrisati i koliko ih ostaje. Briše se samo ono što je
-      stiglo s drugih računala. Ono što je nastalo na ovom računalu ostaje, jer ga možda još
-      nijedno drugo računalo nema: npr. list koji je vodočuvar napisao na laptopu bez veze, s
-      fotografijama. Ako je takav zapis drugo računalo poslije mijenjalo, ostaje onakav kakav je
-      napisan ovdje, a ako ga je obrisalo, ostaje obrisan. Obrisano se vraća razmjenom čim to
-      područje i godinu opet počnete pratiti. Iznimka su starija tuđa očitanja kad je u postavkama
-      upisana povijest tuđih očitanja u mjesecima: ona se ne vraćaju, osim za letve koje pratite.</p>
-    <p>Pakete arhive vodostaja dohvaća čvor koji prati sve, čvor s pravilom <em>Arhiva
-      vodostaja</em> i čvor s pravilom <em>Sve vrste</em>. Godine se tada ne gledaju, jer paket
-      nosi cijelu povijest letve. Ne gleda se ni sadržaj uz zapise: paket stiže i uz <em>Samo
-      pregledi</em> i <em>Samo kazalo</em>, jer su u njemu podaci, a ne slike. Pravilo <em>Sve
-      vrste</em> za sva područja tako donosi cijelu arhivu, sa stranim i meteorološkim letvama.
-      Rok držanja vrijedi i za pakete: kad istekne, paket se makne s računala, a arhiva ostaje
-      ugrađena. Kad pravilo <em>Sve vrste</em> ima popunjeno polje <em>Od godine</em>, paket
-      šalje samo računalo s izdanjem 0.0.38 ili novijim.</p>
+    <p>Na profilu su:</p>
+    <ul>
+      <li>kontakti,</li>
+      <li>promjena lozinke,</li>
+      <li>lozinka službene e-pošte i potpis e-pošte,</li>
+      <li>šifrirani sken vlastoručnog potpisa i osobni elektronički ključ,</li>
+      <li>vaša dežurstva uz dnevnike COP-a,</li>
+      <li>odjeljak <em>Ovo računalo i ured</em>, odakle se otvara <em>Što ovo računalo
+        prati</em>.</li>
+    </ul>
+    <p>Uz lozinku e-pošte, potpis e-pošte, sken potpisa i ključ piše ostaje li ta stavka samo na
+      ovom čvoru ili se sigurno razmjenjuje.</p>
+    <p>Gumb <em>Moja zaduženja</em> otvara vašu stranicu djelatnika, sa zaduženjima i njihovom
+      poviješću.</p>
+    <p>Lozinku za goCOP mijenjate na profilu, u odjeljku <em>Lozinka za goCOP</em>. Lozinka mora
+      imati najmanje 10 znakova.</p>
+    <p>Privremenu lozinku od administratora mijenjate pri prvoj prijavi. Do tada ostatak programa
+      ostaje zatvoren.</p>
+    <p><strong>Stara zajednička početna lozinka.</strong> Račun koji još ima staru zajedničku
+      početnu lozinku je zaključan i ne prijavljuje se ni iz ureda. Zamolite administratora da
+      vam poništi lozinku i preda novu privremenu.</p>
+    <p><strong>Prijave na drugim računalima.</strong> Promjena lozinke gasi
+      ostale prijave na istom čvoru. Prijave na drugim računalima ne gasi odmah.</p>
+    <p>Vaša dežurstva uz dnevnike COP-a su na profilu, u odjeljku <em>Moja dežurstva i
+      sati</em>. Kartica je po planu, odnosno po dnevniku COP-a u kojem imate dežurstva. Jedan
+      centar može imati više dnevnika, npr. zaključeni i tekući. Tada za taj centar vidite više
+      kartica.</p>
+    <p>Uz svaku karticu otvarate plan i vlastito izvješće o radnim satima, bez traženja dnevnika u
+      popisu. Gumbe <em>Plan</em> i <em>Izvješće o satima</em> vidi tko ima modul Dokumenti.</p>
+    <p><strong>Izvođač.</strong> Izvođač na profilu nema dežurstava ni izvješća o satima.</p>
 
     <h3 id="profil-prijava-izvana">Prijava izvana: PIN, zapamćena računala i rezervni kodovi</h3>
-    <p><strong>Kad se traži PIN.</strong> Ako je administrator uključio prijavu izvana s
-      PIN-om, prijava koja ne dolazi iz lokalne mreže čvora (dolazi kroz tunel ili s javne
-      adrese) ima dva koraka. Najprije upišete ime i lozinku, zatim šesteroznamenkasti PIN koji
-      program pošalje na vašu službenu adresu e-pošte. Iz lokalne mreže PIN se nikad ne traži.
-      PIN vrijedi 10 minuta i samo jednom. Pismo nosi naslov „goCOP: kod za prijavu”, a PIN nije
-      u naslovu. Ne stigne li, nakon minute može se zatražiti novi, najviše tri pisma u 15
-      minuta. Nakon pet krivih upisa prijava kreće ispočetka, a nakon deset krivih upisa u satu
-      upis kodova za vaš račun zaključa se na sat. Ako PIN niste tražili vi, netko zna vašu
-      lozinku: promijenite je.</p>
-    <p><strong>Zapamćena računala.</strong> Uz upis PIN-a može se označiti <em>Zapamti ovo
-      računalo</em>. Tada taj preglednik 30 dana traži samo lozinku, bez PIN-a; lozinka se traži
-      uvijek. Rok se korištenjem ne produžuje. Jedan zajednički uredski preglednik može zapamtiti
-      više djelatnika, svakoga posebno. Zapamćenje prestaje i promjenom ili poništenjem lozinke,
-      također kad je lozinka promijenjena na drugom čvoru, čim ta promjena stigne razmjenom. Na
-      profilu je popis zapamćenih računala s preglednikom, adresama i vremenom zadnjeg korištenja.
-      Svako se može zaboraviti zasebno, ili sva odjednom; računalo koje ne prepoznajete
-      zaboravite i promijenite lozinku.</p>
-    <p><strong>Rezervni kodovi.</strong> <em>Napravi rezervne kodove</em> traži vašu lozinku i
-      daje deset jednokratnih kodova oblika <code>R3-XXXX-XXXX</code>. Oznaka ispred crtice kaže
-      koji je to kod na popisu. Svaki kod jednom zamjenjuje PIN, a nakon prijave piše koliko ih je
-      ostalo. Kodovi se prikazuju samo jednom: ispišite ih ili preuzmite kao <code>.txt</code> i
-      držite u novčaniku, odvojeno od računala i telefona. Svako novo izdavanje, i preuzimanje
-      <code>.txt</code>, poništava prethodni popis. U kodovima nema znakova koji se lako zamijene
-      (0 i O, 1 i I), a mala slova, razmaci i izostavljene crtice ne smetaju. Rezervni kodovi
-      ostaju i nakon promjene lozinke. Vrijede samo na čvoru na kojem su napravljeni, pa ih
-      napravite na čvoru na koji se prijavljujete izvana. Tuđim očima kodovi se ne mogu napraviti
-      ni računala zaboraviti.</p>
-    <p><strong>Bez e-pošte ili kad PIN ne stigne.</strong> PIN se ne šalje kad na profilu nema
-      adrese, kad adresa nije u dopuštenoj domeni (zadano <code>@voda.hr</code>) a administrator je
-      nije potvrdio, kad istu adresu ima još netko ili kad slanje trenutno ne radi. Stranica tada kaže zašto i nudi upis
-      koda. Najprije pogledajte mapu neželjene pošte i pričekajte minutu. Zatim upišite rezervni
-      kod ili nazovite administratora za privremeni kod (<code>P-XXXX-XXXX</code>, 24 sata,
-      jednom; vidi <a href="#users-kod-prijave">Privremeni kod za prijavu</a>). Iz lokalne
-      mreže čvora prijava radi i bez PIN-a. Izvana prijava s PIN-om radi samo preko HTTPS-a
-      (kroz tunel); s javne adrese preko običnog <code>http://</code> program prijavu odbije i
-      PIN ne šalje.</p>
-    <p><strong>Adresa e-pošte.</strong> Promjena vlastite adrese traži trenutnu lozinku i adresu
-      u dopuštenoj domeni. Izvana se adresa ne može promijeniti: promijenite je iz lokalne mreže
-      ili zamolite administratora. Dok početna lozinka nije zamijenjena, adresa se ne mijenja.
-      Kad je pošiljatelj PIN-a postavljen, na staru adresu stiže obavijest o promjeni. Službenu
-      adresu izvan dopuštene domene (npr. u tvrtki izvođača) upisuje i potvrđuje administrator;
-      tada na profilu piše tko ju je potvrdio. Promijenite li je sami, potvrda prestaje (vidi
-      <a href="#users-potvrda-adrese">Adresa za PIN izvan domene</a>).</p>
+    <p>Ako je administrator uključio prijavu izvana s PIN-om, prijava koja ne dolazi iz lokalne
+      mreže čvora ima dva koraka. To je prijava kroz tunel ili s javne adrese.</p>
+    <ol>
+      <li>Upišite ime i lozinku.</li>
+      <li>Upišite šesteroznamenkasti PIN koji program pošalje na vašu službenu adresu
+        e-pošte.</li>
+    </ol>
+    <p>Iz lokalne mreže PIN se nikad ne traži.</p>
+    <p>PIN vrijedi 10 minuta i samo jednom. Pismo nosi naslov „goCOP: kod za prijavu”, a PIN nije
+      u naslovu. Nakon pet krivih upisa prijava kreće ispočetka. Nakon deset krivih upisa u satu
+      upis kodova za vaš račun zaključa se na sat.</p>
+    <p><strong>PIN ne stigne.</strong> Nakon minute može se zatražiti novi PIN. Program u 15
+      minuta pošalje najviše tri pisma. Što još možete učiniti, piše pod
+      <a href="#profil-bez-pina">Kad PIN ne stigne i adresa za PIN</a>.</p>
+    <p><strong>PIN koji niste tražili.</strong> Ako PIN niste tražili vi, netko zna vašu lozinku.
+      Promijenite je.</p>
+    <p>Uz upis PIN-a možete označiti <em>Zapamti ovo računalo</em>. Tada taj preglednik 30 dana
+      traži samo lozinku, bez PIN-a. Lozinka se traži uvijek.</p>
+    <p>Rok se korištenjem ne produžuje. Jedan zajednički uredski preglednik može zapamtiti više
+      djelatnika, svakoga posebno.</p>
+    <p>Zapamćenje prestaje promjenom ili poništenjem lozinke. Prestaje i kad je lozinka
+      promijenjena na drugom čvoru, čim ta promjena stigne razmjenom.</p>
+    <p>Na profilu je popis zapamćenih računala s preglednikom, adresama i vremenom zadnjeg
+      korištenja. Svako se može zaboraviti zasebno, ili sva odjednom.</p>
+    <p><strong>Računalo koje ne prepoznajete.</strong> Zaboravite ga i promijenite lozinku.</p>
+    <p><strong>Tuđim očima.</strong> Dok gledate tuđim očima, zapamćena računala te osobe ne možete
+      zaboraviti.</p>
+
+    <h4 id="profil-rezervni-kodovi">Rezervni kodovi</h4>
+    <p>Rezervni kodovi zamjenjuju PIN pri prijavi izvana. Svatko ih sam napravi na profilu, u
+      odjeljku <em>Prijava izvana</em>:</p>
+    <ol>
+      <li>Upišite svoju lozinku za goCOP.</li>
+      <li>Pritisnite <em>Napravi rezervne kodove</em>. Program pokaže deset jednokratnih
+        kodova.</li>
+      <li>Ispišite ih ili preuzmite kao <code>.txt</code>. Kodovi se prikazuju samo jednom.</li>
+      <li>Držite ih u novčaniku, odvojeno od računala i telefona.</li>
+    </ol>
+    <p>Kodovi imaju oblik <code>R1-XXXX-XXXX</code> do <code>R10-XXXX-XXXX</code>, npr.
+      <code>R3-XXXX-XXXX</code>. Oznaka ispred crtice kaže koji je to kod na popisu.</p>
+    <p>Svaki kod jednom zamjenjuje PIN. Poslije prijave rezervnim kodom program ne javlja koliko ih
+      je ostalo. Broj neiskorištenih kodova („N od 10”) piše na profilu, u odjeljku
+      <em>Prijava izvana</em> i u popisu odjeljaka.</p>
+    <p>U kodovima nema znakova koji se lako zamijene (0 i O, 1 i I). Mala slova, razmaci i
+      izostavljene crtice pri upisu ne smetaju.</p>
+    <p>Rezervni kodovi ostaju i nakon promjene lozinke. Vrijede samo na čvoru na kojem su
+      napravljeni, pa ih napravite na čvoru na koji se prijavljujete izvana.</p>
+    <p><strong>Novi niz kodova.</strong> Novi niz poništava prethodni popis. Novi niz nastaje
+      gumbom <em>Napravi rezervne kodove</em> ili <em>Napravi i preuzmi .txt</em>. Gumb
+      <em>Preuzmi ove kodove (.txt)</em> uz upravo napravljene kodove preuzima te iste kodove i
+      ništa ne poništava.</p>
+    <p><strong>Tuđim očima.</strong> Dok gledate tuđim očima, rezervne kodove te osobe ne možete
+      napraviti.</p>
+
+    <h4 id="profil-bez-pina">Kad PIN ne stigne i adresa za PIN</h4>
+    <p>Kad se izvana prijavljujete s PIN-om, a PIN ne stigne:</p>
+    <ol>
+      <li>Najprije pogledajte mapu neželjene pošte i pričekajte minutu.</li>
+      <li>Zatim upišite rezervni kod ili nazovite administratora za privremeni kod.</li>
+    </ol>
+    <p>Privremeni kod ima oblik <code>P-XXXX-XXXX</code>, vrijedi 24 sata i samo jednom.
+      Vidi <a href="#users-kod-prijave">Privremeni kod za prijavu</a>.</p>
+    <p>PIN se ne šalje u ovim slučajevima:</p>
+    <ul>
+      <li>na profilu nema adrese e-pošte,</li>
+      <li>adresa nije u dopuštenoj domeni (zadano <code>@voda.hr</code>) a administrator je nije
+        potvrdio,</li>
+      <li>istu adresu ima još netko,</li>
+      <li>slanje trenutno ne radi.</li>
+    </ul>
+    <p>Stranica tada kaže zašto i nudi upis koda.</p>
+    <p><strong>Lokalna mreža i HTTPS.</strong> Iz lokalne mreže čvora prijava radi i bez PIN-a.
+      Izvana prijava s PIN-om radi samo preko HTTPS-a (kroz tunel). S javne adrese preko običnog
+      <code>http://</code> program prijavu odbije i PIN ne šalje.</p>
+    <p>Adresu e-pošte na koju stiže PIN mijenjate na profilu, u odjeljku <em>Kontakti</em>.
+      Promjena vlastite adrese traži trenutnu lozinku i adresu u dopuštenoj domeni. Kad je
+      pošiljatelj PIN-a postavljen, na staru adresu stiže obavijest o promjeni.</p>
+    <p><strong>Izvana i s početnom lozinkom.</strong> Izvana se adresa ne može promijeniti.
+      Promijenite je iz lokalne mreže ili zamolite administratora. Dok početna lozinka nije
+      zamijenjena, adresa se ne mijenja.</p>
+    <p><strong>Adresa izvan domene.</strong> Službenu adresu izvan dopuštene domene (npr. u tvrtki
+      izvođača) upisuje i potvrđuje administrator. Tada na profilu piše tko ju je potvrdio.
+      Promijenite li je sami, potvrda prestaje. Vidi
+      <a href="#users-potvrda-adrese">Adresa za PIN izvan domene</a>.</p>
+
+    <h3 id="profil-pracenje">Što ovo računalo prati</h3>
+    <p>Stranica <em>Što ovo računalo prati</em> otvara se s profila, iz odjeljka <em>Ovo računalo
+      i ured</em>. Na njoj se biraju vrste zapisa, sektori, branjena područja i godine koje ovaj
+      čvor želi sinkronizirati. Na vrhu stranice piše o kojem je računalu riječ.</p>
+    <p>Stranicu vidi svatko. Pretplate mijenja i podatke s računala briše samo globalni
+      administrator, s tog računala ili iz lokalne mreže. Izvana i kroz tunel stranica se samo
+      gleda.</p>
+    <p>Uredski poslužitelj obično prati sve, a terenski laptop samo ono što njegovu korisniku
+      treba.</p>
+    <p>Godina je ona na koju se podatak odnosi: dan mjerenja, dan lista ili dan događaja
+      prijave.</p>
+    <p>Za PDF-ove i slike bira se i razina: samo kazalo, samo pregledi (slike,
+      bez PDF-ova) ili sve. Bira se i koliko se dana primljeni sadržaj lokalno drži. Zapisi uvijek
+      stižu cijeli, a sadržaj nastao na ovom računalu ne otpušta se.</p>
+    <p><strong>Prijedlog iz zaduženja.</strong> Prijedlog vidi samo globalni administrator.
+      Slaže se iz zaduženja administratora koji gleda stranicu: iz područja njegove primarne
+      dužnosti, inače iz prve aktivne dužnosti s područjem. Nudi vodočuvarski dnevnik, očitanja,
+      prijave s terena i dnevnike radova tog područja, samo ono što računalo još ne prati.</p>
+    <p>Prijedlog je praćenje od prošle godine. Za dnevnike i prijave stižu slike bez PDF-ova, a
+      primljeni sadržaj ostaje 90 dana. Ako administrator nema zaduženo područje, prijedloga
+      nema.</p>
+    <p>Pakete arhive vodostaja dohvaća čvor koji na ovoj stranici prati sve ili ima pravilo
+      <em>Arhiva vodostaja</em> ili <em>Sve vrste</em>. Godine se tada ne gledaju, jer paket
+      nosi cijelu povijest letve.</p>
+    <p>Ne gleda se ni sadržaj uz zapise: paket stiže i uz <em>Samo pregledi</em> i
+      <em>Samo kazalo</em>, jer su u njemu podaci, a ne slike.</p>
+    <p>Pravilo <em>Sve vrste</em> za sva područja
+      tako donosi cijelu arhivu, sa stranim i meteorološkim letvama.</p>
+    <p>Rok držanja vrijedi i za pakete. Kad istekne, paket se makne s računala, a arhiva ostaje
+      ugrađena.</p>
+    <p><strong>Polje Od godine.</strong> Kad pravilo <em>Sve vrste</em> ima popunjeno polje
+      <em>Od godine</em>, paket šalje samo računalo s izdanjem 0.0.38 ili novijim.</p>
+
+    <h4 id="profil-brisanje">Brisanje s računala</h4>
+    <p>Globalni administrator na stranici <em>Što ovo računalo prati</em> s računala briše ono što
+      pretplata više ne pokriva. To radi u tablici <em>Što računalo drži</em>, gumbom <em>Obriši s
+      računala</em>. Uz gumb piše koliko će se zapisa i dokumenata obrisati i koliko ih ostaje.</p>
+    <p><em>Makni</em> uz pravilo pretplate samo ga makne: ništa se ne briše.</p>
+    <p>Briše se samo ono što je stiglo s drugih računala. Ono što je nastalo na ovom računalu
+      ostaje, jer ga možda još nijedno drugo računalo nema. Primjer je list koji je vodočuvar
+      napisao na laptopu bez veze, s fotografijama.</p>
+    <p>Ako je takav zapis drugo računalo poslije mijenjalo, ostaje onakav kakav je napisan ovdje.
+      Ako ga je drugo računalo obrisalo, ostaje obrisan.</p>
+    <p>Obrisano se vraća razmjenom čim to područje i godinu opet počnete pratiti.</p>
+    <p><strong>Starija tuđa očitanja.</strong> U postavkama može biti upisana povijest tuđih
+      očitanja u mjesecima. Tada se starija tuđa očitanja ne vraćaju, osim za letve koje
+      pratite.</p>
   </div>
   </div>
   {{template "pomocPoglavljeNav" (list "Administracija" "#admin" "Pojmovnik" "#pojmovi")}}
