@@ -1,0 +1,83 @@
+package peers
+
+// Pravilo za ime računala u zahtjevu za primanje na daljinu daje
+// aplikacija (PostaviPraviloImena). Bez pravila zahtjev ide ravno na
+// potpis; s pravilom greška pravila dolazi prije greške potpisa i glasi
+// „ime čvora u zahtjevu: …”.
+
+import (
+	"encoding/json"
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// errImeTesta je greška izmišljenog pravila imena u testovima
+var errImeTesta = errors.New("ime ima velika slova ili razmak")
+
+// praviloImenaTesta je izmišljeno pravilo imena: bez velikih slova i
+// razmaka
+func praviloImenaTesta(ime string) error {
+	if ime != strings.ToLower(ime) || strings.Contains(ime, " ") {
+		return errImeTesta
+	}
+	return nil
+}
+
+func TestPraviloImenaZahtjeva(t *testing.T) {
+	f := rubniCvor(t, "Velika Slova")
+	zahtjev, kod, err := f.NapraviZahtjev()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m map[string]any
+	if err := json.Unmarshal(zahtjev, &m); err != nil {
+		t.Fatal(err)
+	}
+	m["cvor"] = "Drugo Ime"
+	mijenjan, _ := json.Marshal(m)
+
+	// bez pravila: ime se ne provjerava, ispravno potpisan zahtjev prolazi,
+	// a mijenjan pada tek na potpisu
+	p := rubnaMreza(t, "cop-osijek")
+	if z, err := p.ProcitajZahtjev(zahtjev); err != nil || z.Cvor != "Velika Slova" {
+		t.Fatalf("bez pravila: %+v %v", z, err)
+	}
+	if _, err := p.ProcitajZahtjev(mijenjan); err == nil || err.Error() != "potpis zahtjeva ne štima — datoteka je mijenjana" {
+		t.Errorf("bez pravila, mijenjan: %v", err)
+	}
+
+	// s pravilom: pravilo dobije ime iz zahtjeva, a njegova greška dolazi
+	// prije potpisa, omotana i s točnim tekstom
+	var dobio []string
+	p.PostaviPraviloImena(func(ime string) error {
+		dobio = append(dobio, ime)
+		return praviloImenaTesta(ime)
+	})
+	ocekivano := "ime čvora u zahtjevu: " + errImeTesta.Error()
+	for ime, raw := range map[string][]byte{"ispravno potpisan": zahtjev, "mijenjan": mijenjan} {
+		_, err := p.ProcitajZahtjev(raw)
+		if err == nil || err.Error() != ocekivano || !errors.Is(err, errImeTesta) {
+			t.Errorf("s pravilom, %s: %v", ime, err)
+		}
+	}
+	slices.Sort(dobio)
+	if !slices.Equal(dobio, []string{"Drugo Ime", "Velika Slova"}) {
+		t.Errorf("pravilo je dobilo imena %q", dobio)
+	}
+
+	// isto pravilo vrijedi i pri primanju, prije koda
+	if _, err := p.PrimiZahtjev(ctxRub, zahtjev, kod, false); err == nil || err.Error() != ocekivano {
+		t.Errorf("primanje s pravilom: %v", err)
+	}
+
+	// ime koje pravilo prihvaća prolazi do kraja
+	dobar, _, err := rubniCvor(t, "pperic-thinkpad").NapraviZahtjev()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if z, err := p.ProcitajZahtjev(dobar); err != nil || z.Cvor != "pperic-thinkpad" {
+		t.Errorf("ispravno ime s pravilom: %+v %v", z, err)
+	}
+}
