@@ -65,8 +65,7 @@ func imaStupacProtokol(t *testing.T, put string) bool {
 // odbijenoKao provjerava da je provjera odbila bazu upisanu pod jednim
 // imenom protokola, s postavkom drugog. Gledaju se tip i polja, a tekst
 // samo da ne spominje gocop.toml ni goCOP. namjerno promijenjeno: N05
-// (PR10): rečenicu za korisnika piše goCOP (cmd/gocop,
-// TestPorukeProtokolaCijeliTekst).
+// (PR10): rečenicu za korisnika piše aplikacija.
 func odbijenoKao(t *testing.T, err error, upisan, postavka string) {
 	t.Helper()
 	var drugi *ProtokolDrugeMreze
@@ -195,9 +194,8 @@ func TestImeProtokola(t *testing.T) {
 			t.Errorf("%q: greška %T %v", s.ime, err, err)
 		}
 	}
-	// namjerno promijenjeno: N05 (PR10): rečenicu za korisnika piše goCOP
-	// (cmd/gocop, TestPorukeProtokolaCijeliTekst); ovdje tip, polje i da
-	// tekst ne spominje gocop.toml ni goCOP
+	// namjerno promijenjeno: N05 (PR10): rečenicu za korisnika piše
+	// aplikacija; ovdje tip, polje i da tekst ne spominje gocop.toml ni goCOP
 	err := ProvjeriProtokolMreze(filepath.Join(t.TempDir(), "gocop.db"), "")
 	var krivo *NeispravnoImeProtokola
 	if !errors.As(err, &krivo) || krivo.Ime != "" {
