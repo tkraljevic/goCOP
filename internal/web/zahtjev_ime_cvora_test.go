@@ -27,7 +27,10 @@ func TestZahtjevSNeispravnimImenomIstiOdgovor(t *testing.T) {
 	}
 	const ocekivano = "ime čvora u zahtjevu: ime čvora smije imati mala slova bez kvačica, brojke i crticu (ne na početku ni kraju), npr. pperic-thinkpad\n"
 	for ime, rukovatelj := range map[string]http.HandlerFunc{"pročitaj": h.HandleProcitajZahtjev, "primi": h.HandlePrimiZahtjev} {
-		b, _ := json.Marshal(map[string]any{"zahtjev": string(zahtjev), "kod": kod})
+		b, err := json.Marshal(map[string]any{"zahtjev": string(zahtjev), "kod": kod})
+		if err != nil {
+			t.Fatal(err)
+		}
 		r := httptest.NewRequest(http.MethodPost, "/api/network/x", strings.NewReader(string(b)))
 		r.RemoteAddr, r.Host = "192.168.1.50:40000", adresaCvoraTesta // iz lokalne mreže lozinka računa ne treba
 		r.Header.Set("Content-Type", "application/json")

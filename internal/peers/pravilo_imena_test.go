@@ -36,7 +36,10 @@ func TestPraviloImenaZahtjeva(t *testing.T) {
 		t.Fatal(err)
 	}
 	m["cvor"] = "Drugo Ime"
-	mijenjan, _ := json.Marshal(m)
+	mijenjan, err := json.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	// bez pravila: ime se ne provjerava, ispravno potpisan zahtjev prolazi,
 	// a mijenjan pada tek na potpisu
@@ -84,7 +87,10 @@ func TestPraviloImenaZahtjeva(t *testing.T) {
 		druga[k] = x
 	}
 	druga["v"] = "gocop-zahtjev/9"
-	drugaInacica, _ := json.Marshal(druga)
+	drugaInacica, err := json.Marshal(druga)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for ime, raw := range map[string][]byte{
 		"prevelik":      make([]byte, najveciZahtjev+1),
 		"nije JSON":     []byte("nije json"),
