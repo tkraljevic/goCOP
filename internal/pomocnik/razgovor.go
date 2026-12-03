@@ -16,6 +16,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -31,6 +32,9 @@ const (
 	// najviseKoraka je broj odgovora modela s pozivima alata u jednom
 	// pitanju; nakon toga mora odgovoriti s onim što je pročitao
 	najviseKoraka = 8
+	// najvisePozivaPoKoraku je broj poziva alata koji se izvode iz jednog
+	// odgovora modela; ostali se ne izvode i ne bilježe
+	najvisePozivaPoKoraku = 8
 	// najviseZnakovaRezultata je granica jednog rezultata alata za model
 	najviseZnakovaRezultata = 12000
 	// najviseZnakovaRezultataUkupno je granica svih rezultata alata u
@@ -48,6 +52,8 @@ const (
 var (
 	ErrPraznoPitanje = errors.New("pitanje je prazno")
 	ErrBezOdgovora   = errors.New("model nije dao odgovor")
+	// ErrModel: model se nije javio ili je odbio upit; omata grešku modela
+	ErrModel = errors.New("model")
 )
 
 // Izmjena je jedna ranija poruka razgovora: Uloga je "user" ili
@@ -110,7 +116,7 @@ type tijekRazgovora struct {
 	opisi     []OpisAlata
 	pogledala []string
 	vidjeno   map[string]bool
-	procitano int // znakova rezultata alata do sada
+	procitano int // znakova rezultata alata i grešaka do sada
 }
 
 // vodi pita model dok ne odgovori tekstom; nakon najviseKoraka traži
@@ -119,23 +125,41 @@ func (t *tijekRazgovora) vodi(ctx context.Context) (string, error) {
 	for range najviseKoraka {
 		odg, err := t.r.model.Odgovori(ctx, t.poruke, t.opisi)
 		if err != nil {
-			return "", err
+			return "", fmt.Errorf("%w: %w", ErrModel, err)
 		}
 		if len(odg.ToolCalls) == 0 {
 			return gotovOdgovor(odg)
 		}
-		t.poruke = append(t.poruke, odg)
-		for _, p := range odg.ToolCalls {
-			t.poruke = append(t.poruke, Poruka{Role: "tool", ToolCallID: p.ID, Content: t.izvedi(ctx, p)})
-		}
+		t.korak(ctx, odg)
 	}
 	t.poruke = append(t.poruke, Poruka{Role: "user", Content: "Više ne zovi alate. Odgovori sada samo s onim " +
 		"što si već pročitala, a za ostalo reci da nisi stigla provjeriti."})
 	odg, err := t.r.model.Odgovori(ctx, t.poruke, nil)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("%w: %w", ErrModel, err)
 	}
 	return gotovOdgovor(odg)
+}
+
+// korak izvodi pozive alata iz jednog odgovora modela, najviše
+// najvisePozivaPoKoraku. Višak se ne izvodi, ne ide kroz Servis.Pozovi i
+// ne ostaje u razgovoru; model uz zadnji rezultat dobije jednu kratku
+// grešku. Svi rezultati, i greške, ulaze u granicu pročitanog.
+func (t *tijekRazgovora) korak(ctx context.Context, odg Poruka) {
+	visak := len(odg.ToolCalls) - najvisePozivaPoKoraku
+	if visak > 0 {
+		odg.ToolCalls = odg.ToolCalls[:najvisePozivaPoKoraku]
+	}
+	t.poruke = append(t.poruke, odg)
+	for i, p := range odg.ToolCalls {
+		out := t.izvedi(ctx, p)
+		if visak > 0 && i == len(odg.ToolCalls)-1 {
+			out += fmt.Sprintf("\nGreška: u jednom koraku izvodi se najviše %d poziva alata; ostalih %d nije izvedeno.",
+				najvisePozivaPoKoraku, visak)
+		}
+		t.procitano += len([]rune(out))
+		t.poruke = append(t.poruke, Poruka{Role: "tool", ToolCallID: p.ID, Content: out})
+	}
 }
 
 // gotovOdgovor je tekst odgovora bez praznina; prazan je greška
@@ -170,9 +194,7 @@ func (t *tijekRazgovora) izvedi(ctx context.Context, p PozivAlat) string {
 	if err != nil {
 		return "Greška: odgovor alata nije JSON."
 	}
-	out := skratiRezultat(string(b), min(najviseZnakovaRezultata, ostalo))
-	t.procitano += len([]rune(out))
-	return out
+	return skratiRezultat(string(b), min(najviseZnakovaRezultata, ostalo))
 }
 
 // zapamti uspješno pozvan alat, jednom
@@ -206,7 +228,8 @@ func opisiAlata(alati []Alat) []OpisAlata {
 }
 
 // ogranicenaPovijest su najnovije ranije poruke unutar granice znakova,
-// cijele; nepoznata uloga je korisnikova, prazne otpadaju
+// cijele, počevši od pitanja; nepoznata uloga je korisnikova, prazne
+// otpadaju
 func ogranicenaPovijest(povijest []Izmjena) []Poruka {
 	var out []Poruka
 	ukupno := 0
@@ -227,6 +250,11 @@ func ogranicenaPovijest(povijest []Izmjena) []Poruka {
 	}
 	for i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {
 		out[i], out[j] = out[j], out[i]
+	}
+	// odrezana povijest ne počinje odgovorom: razgovor za model ide
+	// pitanje pa odgovor, kao u razgovorima za učenje
+	for len(out) > 0 && out[0].Role == "assistant" {
+		out = out[1:]
 	}
 	return out
 }
