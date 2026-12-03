@@ -5,27 +5,32 @@ import (
 	"fmt"
 	"sort"
 	"time"
+
+	"gocop/internal/arhiva"
 )
 
 // JavnaVrijednost je jedan trenutak javnog izvora u arhivi: vodostaj, protok
 // i temperatura stoje u zasebnim nizovima, a ovdje su zajedno, kao u
-// očitanju.
+// očitanju. Ispravljeno je vodostaj ispravljen po ručnom očitanju, samo u
+// satima u kojima je ispravak vrijedio (arhiva.NastavakIspravljeno).
 type JavnaVrijednost struct {
 	Kad                           time.Time
 	Vodostaj, Protok, Temperatura *float64
+	Ispravljeno                   *float64
 }
 
 // JavneVrijednosti vraća vrijednosti jednog izvora letve u [od, do), po
 // vremenu. Čita izvorne nizove (ocitanja), ne spoj: spoj bira između izvora,
-// a ovdje treba baš ono što je taj izvor rekao.
+// a ovdje treba baš ono što je taj izvor rekao, uz ispravljeni vodostaj.
 func (r *ArhivaRepository) JavneVrijednosti(ctx context.Context, letva, izvor string, od, do time.Time) ([]JavnaVrijednost, error) {
 	if r == nil {
 		return nil, nil
 	}
-	rows, err := r.db.QueryContext(ctx, `SELECT o.vrijeme, n.velicina, o.vrijednost
+	rows, err := r.db.QueryContext(ctx, `SELECT o.vrijeme, n.velicina, n.izvor <> ?, o.vrijednost
 		FROM nizovi n JOIN ocitanja o ON o.niz = n.id
-		WHERE n.letva = ? AND n.izvor = ? AND n.velicina IN ('vodostaj', 'protok', 'temperatura')
-			AND o.vrijeme >= ? AND o.vrijeme < ?`, letva, izvor, od.Unix(), do.Unix())
+		WHERE n.letva = ? AND n.izvor IN (?, ?) AND n.velicina IN ('vodostaj', 'protok', 'temperatura')
+			AND o.vrijeme >= ? AND o.vrijeme < ?`,
+		izvor, letva, izvor, arhiva.Ispravljeni(izvor), od.Unix(), do.Unix())
 	if err != nil {
 		return nil, fmt.Errorf("javne vrijednosti iz arhive: %w", err)
 	}
@@ -34,9 +39,13 @@ func (r *ArhivaRepository) JavneVrijednosti(ctx context.Context, letva, izvor st
 	for rows.Next() {
 		var kad int64
 		var velicina string
+		var ispravljeno bool
 		var v float64
-		if err := rows.Scan(&kad, &velicina, &v); err != nil {
+		if err := rows.Scan(&kad, &velicina, &ispravljeno, &v); err != nil {
 			return nil, err
+		}
+		if ispravljeno {
+			velicina = "ispravljeno"
 		}
 		upisiJavnu(poTrenutku, kad, velicina, v)
 	}
@@ -58,6 +67,8 @@ func upisiJavnu(poTrenutku map[int64]*JavnaVrijednost, kad int64, velicina strin
 		jv.Vodostaj = &v
 	case "protok":
 		jv.Protok = &v
+	case "ispravljeno":
+		jv.Ispravljeno = &v
 	default:
 		jv.Temperatura = &v
 	}

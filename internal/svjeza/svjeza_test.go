@@ -334,3 +334,39 @@ func TestUlaganjeUmjereneLetve(t *testing.T) {
 		t.Errorf("umjerena letva: %+v", r)
 	}
 }
+
+// Ispravljeni vodostaj ide u zaseban niz, samo za sate u kojima je ispravak
+// vrijedio. Kad ručno očitanje ispravak promijeni unatrag, zadnjih
+// prepisIspravka dana upiše se iznova, a stariji sat ostaje.
+func TestUlaganjeIspravljenog(t *testing.T) {
+	u, koren := cvor(t)
+	isp := arhiva.Ispravljeni("hv-uzivo")
+	sirovo := func(v int) *int { return &v }
+	upisi(t, u, "proba", javnivodostaji.Podrijetlo, zg(2026, 11, 1, 10), 110, sirovo(100), nil, "")
+	upisi(t, u, "proba", javnivodostaji.Podrijetlo, zg(2026, 11, 24, 10), 210, sirovo(205), nil, "")
+	upisi(t, u, "proba", javnivodostaji.Podrijetlo, zg(2026, 11, 24, 11), 206, sirovo(206), nil, "")
+	upisi(t, u, "proba", javnivodostaji.Podrijetlo, zg(2026, 11, 24, 12), 220, nil, nil, "")
+	if _, err := u.Ulozi(zg(2026, 11, 25, 1), true, false); err != nil {
+		t.Fatal(err)
+	}
+	r := redci(t, koren, "dunav", "proba", isp, "vodostaj")
+	if len(r) != 2 || r[0].Vrijednost != 110 || r[1].Vrijednost != 210 || !r[1].Vrijeme.Equal(zg(2026, 11, 24, 10)) {
+		t.Fatalf("ispravljeni niz: %+v", r)
+	}
+
+	// ispravak 24. 11. ukinut je unatrag, a 25. 11. je novi
+	if _, err := u.Baza.Exec(`UPDATE readings SET level_cm = sirovo_cm WHERE level_cm = 210`); err != nil {
+		t.Fatal(err)
+	}
+	upisi(t, u, "proba", javnivodostaji.Podrijetlo, zg(2026, 11, 25, 6), 310, sirovo(300), nil, "")
+	if _, err := u.Ulozi(zg(2026, 11, 26, 1), true, false); err != nil {
+		t.Fatal(err)
+	}
+	r = redci(t, koren, "dunav", "proba", isp, "vodostaj")
+	if len(r) != 2 || r[0].Vrijednost != 110 || r[1].Vrijednost != 310 {
+		t.Errorf("nakon promjene ispravka: %+v", r)
+	}
+	if hv := redci(t, koren, "dunav", "proba", "hv-uzivo", "vodostaj"); len(hv) != 5 {
+		t.Errorf("izvorni niz ima %d sati, očekivano 5: %+v", len(hv), hv)
+	}
+}
