@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
+	"log"
 	"net/http"
 	"net/url"
 	"slices"
@@ -986,7 +987,8 @@ func (h *AktiHandler) HandleOvjeri(w http.ResponseWriter, r *http.Request) {
 	}
 	// PDF s otiskom žiga i skeniranog potpisa postaje izvornik i dijeli se
 	if err := s.SpremiIzvornikPDF(r.Context(), a, PDFAktaSaZigom(a, models.Terms(), h.ustrojAkta(a), s.OtisciAkta(r.Context(), a))); err != nil {
-		redirectWith(w, r, "/akti/"+a.ID, "error", "Akt je ovjeren, ali izvornik nije spremljen: "+err.Error())
+		log.Printf("akt %s: izvornik PDF nije spremljen: %v", a.ID, err)
+		redirectWith(w, r, "/akti/"+a.ID, "error", "Akt je ovjeren, ali PDF izvornika nije spremljen. Otvorite akt ponovno; ako PDF ni tada ne nastane, javite to kukcem.")
 		return
 	}
 	poruka := "Akt " + a.Oznaka() + " je ovjeren."
