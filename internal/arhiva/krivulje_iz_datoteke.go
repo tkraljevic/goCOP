@@ -135,7 +135,7 @@ const stupacaKrivulje = 8
 // provjeravaju prvi, da poruka kaže koji je redak i kad su oštećeni svi.
 func citajDatotekuKrivulja(put string) ([]krivuljaUPaketu, error) {
 	ime := filepath.Base(put)
-	sve, brojevi, err := redciDatotekeKrivulja(put)
+	sve, brojevi, prazniNaKraju, err := redciDatotekeKrivulja(put)
 	if err != nil {
 		return nil, err
 	}
@@ -146,7 +146,7 @@ func citajDatotekuKrivulja(put string) ([]krivuljaUPaketu, error) {
 		return nil, err
 	}
 	kriv := slozeneKrivulje(sve)
-	if err := procitanoIzKrivulja(ime, len(sve), len(kriv)); err != nil {
+	if err := procitanoIzKrivulja(ime, len(sve), len(kriv), prazniNaKraju); err != nil {
 		return nil, err
 	}
 	return kriv, nil
@@ -154,26 +154,31 @@ func citajDatotekuKrivulja(put string) ([]krivuljaUPaketu, error) {
 
 // redciDatotekeKrivulja čita sve retke datoteke krivulja, sa zaglavljem, i uz
 // svaki broj retka u datoteci, od 1. Prazne retke čitač preskače, pa se
-// redci ne mogu brojati sami.
-func redciDatotekeKrivulja(put string) (sve [][]string, brojevi []int, err error) {
+// redci ne mogu brojati sami. Zato javlja i ima li iza zadnjeg pročitanog
+// retka još redaka bez ijednog znaka: po njima se datoteka sa samim
+// zaglavljem razlikuje od one kojoj su ispod zaglavlja samo prazni redci
+// (procitanoIzKrivulja).
+func redciDatotekeKrivulja(put string) (sve [][]string, brojevi []int, prazniNaKraju bool, err error) {
 	b, err := os.ReadFile(put)
 	if err != nil {
-		return nil, nil, fmt.Errorf("datoteka krivulja %s: %w", filepath.Base(put), err)
+		return nil, nil, false, fmt.Errorf("datoteka krivulja %s: %w", filepath.Base(put), err)
 	}
 	cr := csv.NewReader(bytes.NewReader(b))
 	cr.Comma = ';'
 	cr.FieldsPerRecord = -1
+	var kraj int64
 	for {
 		r, err := cr.Read()
 		if errors.Is(err, io.EOF) {
-			return sve, brojevi, nil
+			return sve, brojevi, kraj < int64(len(b)), nil
 		}
 		if err != nil {
-			return nil, nil, fmt.Errorf("datoteka krivulja %s: %w", filepath.Base(put), err)
+			return nil, nil, false, fmt.Errorf("datoteka krivulja %s: %w", filepath.Base(put), err)
 		}
 		broj, _ := cr.FieldPos(0)
 		sve = append(sve, r)
 		brojevi = append(brojevi, broj)
+		kraj = cr.InputOffset()
 	}
 }
 
