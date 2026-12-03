@@ -33,7 +33,7 @@
   <label class="checkbox-label knjige-ceka"><input type="checkbox" name="ceka" value="1" {{if .Filtar.CekaPotvrdu}}checked{{end}} onchange="this.form.submit()"> samo listovi koji čekaju ovjeru</label>
 </form>
 
-{{if .Arhivirana}}<div class="alert alert-info">{{icon "lock"}} Knjiga za {{.Godina}}. je zaključena istekom godine: čuva se u arhivi i može se samo čitati i ispisati.</div>{{end}}
+{{if .Arhivirana}}<div class="alert alert-info">{{icon "lock"}} Knjiga za {{.Godina}}. je zaključena istekom godine: više se ne upisuje, a predane listove rukovoditelji i dalje mogu parafirati i ovjeriti.</div>{{end}}
 {{if .VodiDnevnik}}
 <section class="detail-section knjige-odjeljak">
   <h2>Moj dnevnik {{.Godina}}{{if .Arhivirana}} <span class="oznaka-stanja">arhiva</span>{{end}}</h2>
@@ -148,7 +148,7 @@
     {{if .Arhivirana}}<span class="oznaka-stanja">arhiva</span>{{end}}
   </div>
   {{end}}
-  {{if .Arhivirana}}<div class="alert alert-info">{{icon "lock"}} Knjiga za {{.Godina}}. je zaključena istekom godine: čuva se u arhivi i može se samo čitati i ispisati.</div>{{end}}
+  {{if .Arhivirana}}<div class="alert alert-info">{{icon "lock"}} Knjiga za {{.Godina}}. je zaključena istekom godine: više se ne upisuje, a predane listove rukovoditelji i dalje mogu parafirati i ovjeriti.</div>{{end}}
   {{template "moji-mjeseci" .}}
 </div>
 {{end}}
