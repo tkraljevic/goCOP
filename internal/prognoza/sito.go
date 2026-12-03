@@ -1,0 +1,69 @@
+package prognoza
+
+import (
+	"context"
+	"database/sql"
+	"time"
+
+	"gocop/internal/skok"
+)
+
+// Sito kaže koja automatska očitanja letve prognoza ne uzima kao mjerenje:
+// lažni skok i vrijednost koja još čeka potvrdu (bezSkokova) te sate kvara
+// mjerila koji potvrđuje susjedna letva (bezZaglavljenih). Radi istim
+// čitanjem i istim pravilima kao lanac (ucitajSirovo), samo bez napomena.
+//
+// Treba stranicama koje očitanja čitaju same, mimo izdanja: srednjak dana
+// letve kojoj dane daju susjedi te jutro i mjerilo uzdužnog profila. Bez
+// njega su računale i s očitanjima koja je lanac izbacio. Uređaj koji se
+// pola dana držao daleko iznad rekorda letve tako je, uz miran satni lanac,
+// dao porast od nekoliko metara u danima iz susjeda i brijeg na profilu.
+type Sito struct{ o *Osvjezivac }
+
+// NovoSito čita očitanja iz baze čvora, s pragovima skoka i prepoznavačem
+// kvarova kakve ima i lanac. Bez prepoznavača (nil) izbacuje samo skokove.
+func NovoSito(ocitanja *sql.DB, pragovi *skok.Pragovi, kvarovi PrepoznavacKvarova) *Sito {
+	return &Sito{o: &Osvjezivac{Ocitanja: ocitanja, Pragovi: pragovi, Kvarovi: kvarovi}}
+}
+
+// Prosijano je što sito kaže o očitanjima letve u jednom razdoblju, po punim
+// satima (od epohe). Sat očitanja je isti kao u lancu: najbliži puni.
+type Prosijano struct {
+	gledani  map[int64]bool // sati u kojima je sito vidjelo očitanje
+	izbaceni map[int64]bool // sati čije automatsko očitanje prognoza ne uzima
+}
+
+// Izbaceno javlja ne uzima li prognoza automatsko očitanje iz trenutka t.
+func (p Prosijano) Izbaceno(t time.Time) bool { return p.izbaceni[satOcitanja(t.Unix())] }
+
+// Gledano javlja je li sito vidjelo očitanje iz sata trenutka t. Očitanje
+// koje nije vidjelo stiglo je poslije, pa o njemu ne govori ništa.
+func (p Prosijano) Gledano(t time.Time) bool { return p.gledani[satOcitanja(t.Unix())] }
+
+// Izbacenih je koliko je sati sito izbacilo.
+func (p Prosijano) Izbacenih() int { return len(p.izbaceni) }
+
+// Prosij gleda automatska očitanja letve od od do do i kaže koja prognoza ne
+// uzima. Ručno upisano očitanje sito ne dira. Pravila gledaju i razinu prije
+// i očitanja poslije, pa razdoblje treba biti šire od onoga što se pokazuje.
+func (s *Sito) Prosij(ctx context.Context, letva string, od, do time.Time) (Prosijano, error) {
+	// u bazi čvora vrijeme očitanja stoji u UTC-u
+	sati, err := s.o.citajSate(ctx, letva, od.UTC(), do.UTC())
+	if err != nil {
+		return Prosijano{}, err
+	}
+	p := Prosijano{gledani: map[int64]bool{}, izbaceni: map[int64]bool{}}
+	automatski := map[int64]bool{}
+	for sat, x := range sati {
+		p.gledani[sat] = true
+		automatski[sat] = !x.rucno
+	}
+	s.o.bezSkokova(ctx, letva, sati)
+	s.o.bezZaglavljenih(ctx, letva, sati)
+	for sat, auto := range automatski {
+		if _, ostao := sati[sat]; auto && !ostao {
+			p.izbaceni[sat] = true
+		}
+	}
+	return p, nil
+}

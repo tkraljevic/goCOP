@@ -45,6 +45,9 @@ type PrognozeHandler struct {
 	stations *service.StationService
 	users    *service.UserService    // zaglavlje i potpisnici izvoza
 	readings *service.ReadingService // mjerenja unatrag, za mjerilo uzdužnog profila
+	sito     func() SitoOcitanja     // očitanja koja prognoza ne uzima; nil bez provjere
+	// prosijana pamti zadnji odgovor sita po letvi (SitoVrijedi)
+	prosijana zapamcenoSito
 
 	watercourses *service.WatercourseService // geometrija tokova, za ušća na profilu
 
@@ -1599,6 +1602,8 @@ func rijecniKm(stacionaza string) (float64, bool) {
 // mjerenoUnatrag čita vodostaje zadnjih dva dana za letve na profilu, po
 // satu prema izdanju. Služe samo mjerilu crteža, da val koji je upravo prošao
 // stane u sliku. Kad očitanja nisu na puni sat, uzima se najbliže punom satu.
+// Očitanja koja prognoza ne uzima kao mjerenje (mjerenja) ne ulaze: kvar
+// mjernog uređaja nije val i ne smije razvući mjerilo.
 func (h *PrognozeHandler) mjerenoUnatrag(ctx context.Context, postaje map[string]models.Station,
 	letve []PregledLetve, izdano time.Time) map[string]map[int]float64 {
 	if h.readings == nil {
@@ -1614,7 +1619,7 @@ func (h *PrognozeHandler) mjerenoUnatrag(ctx context.Context, postaje map[string
 		if _, _, naProfilu := profilVode(st); !naProfilu || IzvanProfila[l.Letva] {
 			continue
 		}
-		rs, err := h.readings.List(ctx, repository.ReadingFilter{StationID: st.ID.String(), From: od, To: izdano})
+		rs, err := h.mjerenja(ctx, st, od, izdano)
 		if err != nil {
 			continue
 		}

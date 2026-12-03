@@ -7,7 +7,6 @@ import (
 
 	"gocop/internal/models"
 	"gocop/internal/prognoza"
-	"gocop/internal/repository"
 )
 
 // Dani letvi bez dnevnog modela iz susjeda (Odluke (22. 10. 2026.)).
@@ -203,7 +202,10 @@ func tezinaSusjeda(postaje map[string]models.Station, s LetvaIzSusjeda) (float64
 }
 
 // srednjaciDana čita izmjereni srednjak 24 sata do izdanja letvama kojima dane
-// daju susjedi: njemu se dodaje promjena dana iz dnevnog modela susjeda.
+// daju susjedi: njemu se dodaje promjena dana iz dnevnog modela susjeda. U
+// srednjak ulaze samo očitanja koja prognoza uzima kao mjerenje (mjerenja).
+// Letva kojoj je uređaj u kvaru tako ostane bez dovoljno sati i bez
+// srednjaka, pa pokazuje samo satni lanac.
 func (h *PrognozeHandler) srednjaciDana(ctx context.Context, postaje map[string]models.Station, izdano time.Time) map[string]float64 {
 	out := map[string]float64{}
 	if h.readings == nil {
@@ -214,8 +216,7 @@ func (h *PrognozeHandler) srednjaciDana(ctx context.Context, postaje map[string]
 		if !ima {
 			continue
 		}
-		rs, err := h.readings.List(ctx, repository.ReadingFilter{StationID: st.ID.String(),
-			From: izdano.Add(-23*time.Hour - 30*time.Minute), To: izdano})
+		rs, err := h.mjerenja(ctx, st, izdano.Add(-23*time.Hour-30*time.Minute), izdano)
 		if err != nil {
 			// Letva ostaje bez srednjaka: dani iz dnevnog modela susjeda
 			// joj se ne računaju, a tablica pokazuje satni lanac kao i dosad.
