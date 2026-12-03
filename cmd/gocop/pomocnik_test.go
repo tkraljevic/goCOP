@@ -11,6 +11,7 @@ import (
 	"gocop/internal/pomocnik"
 	"gocop/internal/repository"
 	"gocop/internal/service"
+	"gocop/internal/web"
 )
 
 // Čvor slaže pomoćnika uz bazu: sjemenke.db nastane uz gocop.db, a alati su
@@ -51,8 +52,25 @@ func TestPokreniPomocnika(t *testing.T) {
 		"get_history,get_longitudinal_profile,list_regulations,search_regulations,get_regulation_part,get_regulation_history" {
 		t.Errorf("alati na čvoru: %v", imena)
 	}
-	if w := p.Web(); w.MCP == nil || w.Kljucevi == nil {
-		t.Errorf("web bez MCP-a ili ključeva: %+v", w)
+	if w := p.Web(); w.MCP == nil || w.Kljucevi == nil || w.Letvica != nil {
+		t.Errorf("web bez MCP-a ili ključeva, ili s Letvicom bez modela: %+v", w)
+	}
+	for _, ime := range imena {
+		if !web.ImaNazivAlata(ime) {
+			t.Errorf("alat %s nema naziv za korisnika ispod odgovora Letvice", ime)
+		}
+	}
+	if err := p.Zatvori(); err != nil {
+		t.Fatal(err)
+	}
+
+	// s upisanim modelom uz bazu čvor ima i Letvicu
+	if err := pomocnik.ZapisiPostavkeModela(dir, pomocnik.PostavkeModela{Adresa: "http://127.0.0.1:8000/v1", Model: "probni"}); err != nil {
+		t.Fatal(err)
+	}
+	p = pokreniPomocnika(dbPath, baza, iz, "0.0.0-test")
+	if p.Web().Letvica == nil {
+		t.Error("model je upisan, a Letvice nema")
 	}
 	if _, err := os.Stat(filepath.Join(dir, "sjemenke.db")); err != nil {
 		t.Errorf("sjemenke.db nije uz bazu: %v", err)

@@ -93,6 +93,7 @@ var pravilaRuta = map[string]pravilo{
 	"GET /administracija/karte/vektorska.cop":     {dugo: true},                                             // paket karte, stotine MB
 	"GET /karta/vektor/{ime}":                     {dugo: true},                                             // karta po dijelovima (Range)
 	"POST /profile/potpis-slika":                  {tijelo: 2 << 20},                                        // potpis do 1 MiB
+	"POST " + PutLetvice:                          {dugo: true},                                             // spori lokalni model zna odgovarati minutama
 	"POST /prijava-greske":                        {dugo: true, tijelo: models.NajvecaSlikaPrijave + 1<<20}, // slika zaslona i polja obrasca, i na sporoj vezi s terena
 	"POST /profile/potpis":                        {tijelo: 10 << 20},                                       // HTML potpisa e-pošte može nositi slike
 

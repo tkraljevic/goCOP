@@ -37,6 +37,7 @@
     <a href="#dezurstva">{{icon "users"}}<span>Moja dežurstva i sati{{with .StanjeDezurstava}}<small>{{.}}</small>{{end}}</span></a>
     <a href="#moje-prijave">{{icon "bug"}}<span>Moje prijave{{with .StanjePrijava}}<small>{{.}}</small>{{end}}</span></a>
     <a href="#racunalo">{{icon "radio-tower"}}<span>Ovo računalo i ured{{with .PrijavaIzvana}}{{with .Cvor}}<small>{{.}}</small>{{end}}{{end}}</span></a>
+    {{if and letvica (not .Viewing)}}<a href="#letvica">{{icon "message-square"}}<span>Letvica<small id="letvica-stanje-profila">prikazana na stranicama</small></span></a>{{end}}
     {{with .Pomocnik}}<a href="#pomocnik">{{icon "key-round"}}<span>Ključevi za pomoćnika{{if not .TudjimOcima}}<small>{{.Stanje}}</small>{{end}}</span></a>{{end}}
     {{end}}
   </nav>
@@ -411,6 +412,27 @@
         {{if .VidiAdministraciju}}<li><a href="/sinkronizacija">{{icon "refresh-cw"}}<span><strong>Stanje razmjene</strong><small>s kim se ovo računalo razmjenjuje i ručna razmjena</small></span>{{icon "chevron-right"}}</a></li>{{end}}
       </ul>
     </section>
+
+    {{if and letvica (not .Viewing)}}
+    {{/* Letvica (demo): sakriva se u razgovoru, a vraća ovdje; pamti
+         preglednik (localStorage), ne program */}}
+    <section class="detail-section profil-kartica profil-odjeljak" id="letvica">
+      <h2>Letvica</h2>
+      <p class="page-desc">Letvica je pomoćnica u donjem desnom kutu stranica. Odgovara na pitanja o programu i stanju na vodama, samo s vašim pravima, i ništa ne upisuje. Još uči, pa odgovor provjerite na stranici koju navede.</p>
+      <label class="form-check"><input type="checkbox" id="letvica-prikazi" checked> Prikaži Letvicu na stranicama u ovom pregledniku</label>
+      <script>
+        (function () {
+          var k = document.getElementById('letvica-prikazi');
+          try { k.checked = localStorage.getItem('letvica-skrivena') !== '1'; } catch (e) {}
+          k.addEventListener('change', function () {
+            try { if (k.checked) localStorage.removeItem('letvica-skrivena'); else localStorage.setItem('letvica-skrivena', '1'); } catch (e) {}
+            var z = document.getElementById('letvica-znacka');
+            if (z) z.hidden = !k.checked;
+          });
+        })();
+      </script>
+    </section>
+    {{end}}
 
     {{with .Pomocnik}}
     {{/* Ključevi za pomoćnika po crtežu (22, odjeljci 8 i 8a): ključ je

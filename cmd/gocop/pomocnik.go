@@ -13,13 +13,15 @@ import (
 )
 
 // pomocnikCvora je sloj alata pomoćnika na ovom čvoru: servis, baza
-// sjemenki (sjemenke.db uz gocop.db), MCP poslužitelj nad njima i osobni
-// ključevi (u gocop.db), kojima program s modelom ulazi na /mcp
+// sjemenki (sjemenke.db uz gocop.db), MCP poslužitelj nad njima, osobni
+// ključevi (u gocop.db), kojima program s modelom ulazi na /mcp, i
+// razgovor s Letvicom kad je uz bazu upisan model (pomocnik-model.json)
 type pomocnikCvora struct {
 	servis   *pomocnik.Servis
 	znanje   *pomocnik.Znanje
 	mcp      *pomocnik.MCP
 	kljucevi *pomocnik.Kljucevi
+	letvica  *pomocnik.Razgovor
 }
 
 // predlozakPomoci je Pomoć programa, iz koje se slažu odlomci za pretragu
@@ -81,13 +83,23 @@ func pokreniPomocnika(dbPath string, baza *sql.DB, iz izvoriPomocnika, izdanje s
 		return &pomocnikCvora{znanje: znanje, kljucevi: kljucevi}
 	}
 	return &pomocnikCvora{servis: servis, znanje: znanje, kljucevi: kljucevi,
-		mcp: pomocnik.NoviMCP(servis, znanje, izdanje)}
+		mcp: pomocnik.NoviMCP(servis, znanje, izdanje), letvica: letvicaCvora(servis, filepath.Dir(dbPath))}
 }
 
-// Web su vrata /mcp i ključevi za Profil; bez MCP-a /mcp javlja da
+// letvicaCvora je razgovor s Letvicom nad modelom upisanim uz bazu, ili nil
+func letvicaCvora(servis *pomocnik.Servis, mapa string) *pomocnik.Razgovor {
+	model := pomocnik.ModelCvora(mapa)
+	if model == nil {
+		return nil
+	}
+	log.Printf("Letvica je uključena: model %s", model.Naziv())
+	return pomocnik.NoviRazgovor(servis, model, nil)
+}
+
+// Web su vrata /mcp, ključevi za Profil i razgovor s Letvicom; bez MCP-a /mcp javlja da
 // pomoćnik nije pokrenut, a ključevi se i dalje vide i opozivaju
 func (p *pomocnikCvora) Web() web.Pomocnik {
-	w := web.Pomocnik{Kljucevi: p.kljucevi}
+	w := web.Pomocnik{Kljucevi: p.kljucevi, Letvica: p.letvica}
 	if p.mcp != nil {
 		w.MCP = p.mcp
 	}
