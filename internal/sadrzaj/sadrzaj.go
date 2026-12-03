@@ -1,9 +1,8 @@
-// Package sadrzaj je spremište nepromjenjivih sadržaja po otisku: PDF
-// izvornici, fotografije, skenovi, slike potpisa, paketi arhive. Bajtovi su
-// obične datoteke u mapi uz glavnu bazu (data/sadrzaj/), a popis s vrstom,
-// kanalom i vezama u vlastitoj SQLite datoteci (data/sadrzaj.db), bez knjige
-// verzija, jer sadržaj nema verzija: isti bajtovi imaju isti SHA-256 otisak
-// na svakom čvoru, a drukčiji bajtovi su drugi sadržaj.
+// Package sadrzaj je spremište nepromjenjivih sadržaja po otisku: datoteka
+// koje zapisi navode. Bajtovi su obične datoteke u mapi sadrzaj uz popis
+// (MapaUz), a popis s vrstom, kanalom i vezama je u vlastitoj SQLite
+// datoteci, bez knjige verzija, jer sadržaj nema verzija: isti bajtovi imaju
+// isti SHA-256 otisak na svakom čvoru, a drukčiji bajtovi su drugi sadržaj.
 //
 // Knjiga verzija glavne baze nosi samo otisak, vrstu i veličinu; bajtovi
 // putuju svojim putem, po dijelovima, koliko koji čvor prema pretplati treba.
@@ -51,6 +50,10 @@ type Spremiste struct {
 	// stari: baza još ima stupac podaci iz vremena kad su bajtovi bili u
 	// njoj; vrijedi dok PreseliIzBaze ne završi
 	stari atomic.Bool
+	// vrste su mapa i nastavak datoteka po vrsti sadržaja: zadane i
+	// one iz PostaviMapuVrste
+	vrsteMu sync.RWMutex
+	vrste   map[string]mapaVrste
 }
 
 // Otisak računa SHA-256 sadržaja, hex malim slovima: to je ime sadržaja
@@ -74,7 +77,8 @@ func Otvori(put string) (*Spremiste, error) {
 			}
 		}
 		// Popis sadržaja mora na disk prije zapisa u glavnoj bazi koji ga
-		// navodi, inače nakon nestanka struje može ostati akt bez skena.
+		// navodi, inače nakon nestanka struje može ostati zapis koji navodi
+		// sadržaj kojeg nema.
 		dsn = adresabaze.ZaPisanje(put, "_pragma=journal_mode(WAL)")
 	}
 	db, err := sql.Open("sqlite", dsn)
@@ -84,7 +88,7 @@ func Otvori(put string) (*Spremiste, error) {
 	if put == "" {
 		db.SetMaxOpenConns(1) // memorijska baza živi po vezi
 	}
-	s := &Spremiste{db: db, put: put, dat: &datoteke{}}
+	s := &Spremiste{db: db, put: put, dat: &datoteke{}, vrste: zadaneMape()}
 	if put != "" {
 		s.dat.mapa = MapaUz(put)
 	}
@@ -199,7 +203,7 @@ func (s *Spremiste) Put() string { return s.put }
 type Veza struct {
 	Entitet   string
 	EntitetID string
-	Uloga     string // izvornik, slika, sken, potpis
+	Uloga     string // čemu sadržaj služi zapisu; ime uloge daje aplikacija
 	Kanal     string
 }
 
@@ -383,8 +387,8 @@ func (s *Spremiste) OdveziUlogu(ctx context.Context, entitet, entitetID, uloga s
 
 // OdveziIUkloni miče vezu jednog zapisa sa sadržajem. Kad sadržaj time ostane bez
 // ijedne veze, s računala nestaju i bajtovi i želja, pa ga više nitko ne traži.
-// Ostaje sadržaj koji drži neki drugi zapis i sadržaj druge vrste, jer primljeni
-// paketi nemaju veze. Javlja je li ta veza postojala.
+// Ostaje sadržaj koji drži neki drugi zapis i sadržaj druge vrste, koji može
+// živjeti i bez veza. Javlja je li ta veza postojala.
 func (s *Spremiste) OdveziIUkloni(ctx context.Context, otisak, vrsta string, v Veza) (bool, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {

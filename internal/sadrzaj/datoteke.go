@@ -43,25 +43,54 @@ func ispravanOtisak(otisak string) bool {
 	return err == nil
 }
 
-// mapeVrsta su mapa i nastavak datoteke po vrsti sadržaja
-var mapeVrsta = map[string][2]string{
-	"application/pdf":              {"pdf", ".pdf"},
-	"image/jpeg":                   {"slike", ".jpg"},
-	"image/png":                    {"slike", ".png"},
-	"application/vnd.gocop.arhiva": {"paketi-arhive", ".cop"},
+// mapaVrste je mapa i nastavak datoteka jedne vrste sadržaja
+type mapaVrste struct {
+	mapa, nastavak string
+}
+
+// zadaneMape su mape vrsta koje spremište zna samo od sebe
+func zadaneMape() map[string]mapaVrste {
+	return map[string]mapaVrste{
+		"application/pdf": {"pdf", ".pdf"},
+		"image/jpeg":      {"slike", ".jpg"},
+		"image/png":       {"slike", ".png"},
+	}
+}
+
+// PostaviMapuVrste određuje mapu i nastavak datoteka jedne vrste sadržaja,
+// uz zadane mape za PDF, JPEG i PNG. Mapa je jedno ime, bez „/”, a nastavak
+// je prazan ili jedan nastavak s točkom (".bin"). Vrijedi za nove
+// datoteke: sadržaj koji već ima datoteku ostaje gdje jest. Zato se zove
+// odmah iza Otvori, prije prvog upisa i prije seljenja iz baze.
+func (s *Spremiste) PostaviMapuVrste(vrsta, mapa, nastavak string) error {
+	if vrsta == "" {
+		return errors.New("mapa vrste: vrsta je prazna")
+	}
+	if mapa == "" || mapa == "." || strings.ContainsAny(mapa, `/\`) || !filepath.IsLocal(mapa) {
+		return fmt.Errorf("mapa vrste %s: neispravna mapa %q", vrsta, mapa)
+	}
+	if nastavak != "" && (len(nastavak) < 2 || path.Ext(nastavak) != nastavak || strings.ContainsAny(nastavak, `/\`)) {
+		return fmt.Errorf("mapa vrste %s: neispravan nastavak %q", vrsta, nastavak)
+	}
+	s.vrsteMu.Lock()
+	defer s.vrsteMu.Unlock()
+	s.vrste[vrsta] = mapaVrste{mapa, nastavak}
+	return nil
 }
 
 // noviPut je mjesto nove datoteke: mapa vrste, mjesec primitka, otisak s
-// nastavkom. Vrsta koju program ne zna ide u ostalo, bez nastavka.
-func noviPut(vrsta, otisak string, primljeno time.Time) (string, error) {
+// nastavkom. Vrsta bez mape ide u ostalo, bez nastavka.
+func (s *Spremiste) noviPut(vrsta, otisak string, primljeno time.Time) (string, error) {
 	if !ispravanOtisak(otisak) {
 		return "", fmt.Errorf("neispravan otisak sadržaja %q", otisak)
 	}
-	m, ok := mapeVrsta[vrsta]
+	s.vrsteMu.RLock()
+	m, ok := s.vrste[vrsta]
+	s.vrsteMu.RUnlock()
 	if !ok {
-		m = [2]string{"ostalo", ""}
+		m = mapaVrste{"ostalo", ""}
 	}
-	return path.Join(m[0], primljeno.UTC().Format("2006-01"), otisak+m[1]), nil
+	return path.Join(m.mapa, primljeno.UTC().Format("2006-01"), otisak+m.nastavak), nil
 }
 
 // otisakIzImena vraća otisak iz imena datoteke sadržaja; prazno kad ime
@@ -217,13 +246,13 @@ func (s *Spremiste) mjesto(ctx context.Context, otisak, vrsta string, sad time.T
 	err := s.db.QueryRowContext(ctx, `SELECT datoteka, vrsta, primljeno FROM sadrzaj WHERE otisak = ?`, otisak).Scan(&rel, &vrstaRetka, &primljeno)
 	switch {
 	case err == sql.ErrNoRows:
-		return noviPut(vrsta, otisak, sad)
+		return s.noviPut(vrsta, otisak, sad)
 	case err != nil:
 		return "", err
 	case rel != "":
 		return rel, nil
 	}
-	return noviPut(vrstaRetka, otisak, primljeno)
+	return s.noviPut(vrstaRetka, otisak, primljeno)
 }
 
 // ukloniDatoteke miče datoteke na mjestima koja popis više ne navodi. Zove
@@ -384,7 +413,7 @@ func (s *Spremiste) preseliJedan(ctx context.Context, otisak string) (bool, erro
 	if err != nil {
 		return false, err
 	}
-	if rel, err = noviPut(vrsta, otisak, primljeno); err != nil {
+	if rel, err = s.noviPut(vrsta, otisak, primljeno); err != nil {
 		return false, err
 	}
 	if err := s.dat.zapisi(rel, b); err != nil {
