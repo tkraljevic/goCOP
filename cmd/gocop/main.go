@@ -40,6 +40,7 @@ import (
 	"gocop/internal/repository"
 	"gocop/internal/sadrzaj"
 	"gocop/internal/service"
+	"gocop/internal/svjeza"
 	"gocop/internal/web"
 )
 
@@ -416,7 +417,7 @@ func otvoriBazu(dbPath string) (*sql.DB, *sadrzaj.Spremiste, []db.PocetnaLozinka
 	// 2a. Spremište sadržaja: PDF-ovi i slike po otisku, kao datoteke u mapi
 	// sadrzaj uz glavnu bazu, s popisom u sadrzaj.db, da baze rastu s brojem
 	// zapisa a ne s megabajtima
-	spremiste, err := sadrzaj.Otvori(putSadrzaja(dbPath))
+	spremiste, err := otvoriSadrzaj(putSadrzaja(dbPath))
 	if err != nil {
 		_ = database.Close() // vraća se greška otvaranja, ne zatvaranja
 		return nil, nil, nil, fmt.Errorf("Kritična greška pri otvaranju spremišta sadržaja: %w", err)
@@ -593,6 +594,11 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 		postaviPraviloCuvanja(context.Background(), followRepo.Keys, cfg.Readings.HistoryMonths)
 	}
 	applyReadingPolicy()
+	// javna očitanja obrisana jer ih drži arhiva ne vraćaju se razmjenom,
+	// obnovom površine ni uvozom
+	if err := repository.UcitajZaboravljeno(context.Background(), database); err != nil {
+		log.Printf("Vodostaji: obrisana javna očitanja nisu pročitana: %v", err)
+	}
 
 	// Identitet čvora (ključ uz bazu). Učitava se prije prvog upisa u
 	// knjigu: svaku verziju koju ovo računalo upiše potpisuje ključem čvora,
@@ -917,6 +923,8 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 		server.SetArhivaPut(arhivaPut)
 		log.Printf("Arhiva vodostaja: %s", arhivaPut)
 	}
+	// javna očitanja obrisana iz baze jer ih drži arhiva čitaju se iz arhive
+	readingRepo.PostaviJavnaIzArhive(server.Arhiva, svjeza.IzvoriUzivo)
 
 	// Sinkronizacija: prima razmjene, odgovara na probe s lokalne mreže,
 	// povremeno sam nazove poznate čvorove

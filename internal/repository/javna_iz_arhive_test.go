@@ -1,0 +1,227 @@
+package repository
+
+import (
+	"context"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"gocop/internal/db"
+	"gocop/internal/ledger"
+	"gocop/internal/models"
+
+	"github.com/google/uuid"
+)
+
+// Letva Lipovac je izmišljena. Podrijetlo „hv-javno” arhiva drži pod izvorom
+// „hv-uzivo”, kao ulaganje živih izvora.
+const (
+	letvaJavna  = "11111111-2222-3333-4444-555555555555"
+	podrijetloJ = "hv-javno"
+)
+
+func satJavni(d, h int) time.Time { return time.Date(2026, 3, d, h, 0, 0, 0, time.UTC) }
+
+// bazaSJavnim složi bazu s letvom, jednim javnim i jednim ručnim očitanjem
+// i arhivu s javnim vodostajem 1.–3. 3. 2026. u 6 h i protokom 2. 3.
+func bazaSJavnim(t *testing.T) (*ReadingRepository, *ArhivaRepository) {
+	t.Helper()
+	// razdoblja zaborava drže se u memoriji paketa; svaki test kreće bez njih
+	zaboravljenaJavna.Store(nil)
+	t.Cleanup(func() { zaboravljenaJavna.Store(nil) })
+	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "proba.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { baza.Close() })
+	if _, err := baza.Exec(`INSERT INTO stations (id, code, name, created_at, updated_at)
+		VALUES (?, 'lipovac', 'Lipovac', '2026-01-01 00:00:00', '2026-01-01 00:00:00')`, letvaJavna); err != nil {
+		t.Fatal(err)
+	}
+	repo := NewReadingRepository(baza, ledger.New(baza, "cvor"))
+	cm := func(v int) *int { return &v }
+	javno := models.Reading{ID: db.StableID("reading", letvaJavna+"|"+podrijetloJ+":"+satJavni(3, 6).Format(time.RFC3339)),
+		StationID: letvaJavna, MeasuredAt: satJavni(3, 6), LevelCm: cm(140),
+		Source: models.ReadingSourceImport, Origin: podrijetloJ}
+	rucno := models.Reading{ID: uuid.New(), StationID: letvaJavna, MeasuredAt: satJavni(2, 7), LevelCm: cm(131),
+		Source: models.ReadingSourceManual, Origin: models.ReadingOriginGoCOP}
+	if _, err := repo.ImportBatch(context.Background(), []models.Reading{javno, rucno}); err != nil {
+		t.Fatal(err)
+	}
+	arh := slozArhivu(t, nil, `CREATE TABLE nizovi (id INTEGER PRIMARY KEY, zona TEXT NOT NULL DEFAULT '', sliv TEXT NOT NULL,
+			letva TEXT NOT NULL, izvor TEXT NOT NULL, velicina TEXT NOT NULL,
+			vrsta TEXT NOT NULL, po_danu INTEGER NOT NULL DEFAULT 0,
+			od TEXT NOT NULL DEFAULT '', do_ TEXT NOT NULL DEFAULT '',
+			zapisa INTEGER NOT NULL DEFAULT 0, otisak TEXT NOT NULL DEFAULT '')`,
+		`CREATE TABLE ocitanja (niz INTEGER NOT NULL, vrijeme INTEGER NOT NULL,
+			vrijednost REAL, PRIMARY KEY (niz, vrijeme)) WITHOUT ROWID`,
+		`INSERT INTO nizovi (id, sliv, letva, izvor, velicina, vrsta) VALUES
+			(1, 'drava', 'lipovac', 'hv-uzivo', 'vodostaj', 'satni'),
+			(2, 'drava', 'lipovac', 'hv-uzivo', 'protok', 'satni'),
+			(3, 'drava', 'lipovac', 'his2000', 'vodostaj', 'dnevni'),
+			(4, 'drava', 'lipovac', 'hv-uzivo', 'temperatura', 'satni')`,
+		`INSERT INTO ocitanja VALUES
+			(1, `+itoa64(satJavni(1, 6).Unix())+`, 120.4),
+			(1, `+itoa64(satJavni(2, 6).Unix())+`, 130),
+			(1, `+itoa64(satJavni(3, 6).Unix())+`, 140),
+			(2, `+itoa64(satJavni(2, 6).Unix())+`, 55.5),
+			(4, `+itoa64(satJavni(2, 6).Unix())+`, 7.5),
+			(3, `+itoa64(satJavni(1, 0).Unix())+`, 999)`)
+	repo.PostaviJavnaIzArhive(func() *ArhivaRepository { return arh }, map[string]string{podrijetloJ: "hv-uzivo"})
+	return repo, arh
+}
+
+func razine(ocitanja []models.Reading) []int {
+	var out []int
+	for _, rd := range ocitanja {
+		if rd.LevelCm != nil {
+			out = append(out, *rd.LevelCm)
+		}
+	}
+	return out
+}
+
+func jednako(a, b []int) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// Bez zaboravljenih razdoblja popis je isti kao prije: arhiva se ne čita.
+func TestJavnaIzArhiveBezZaboravaNistaNeDodaje(t *testing.T) {
+	repo, _ := bazaSJavnim(t)
+	ctx := context.Background()
+	sva, err := repo.List(ctx, ReadingFilter{StationID: letvaJavna})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := razine(sva); !jednako(got, []int{140, 131}) {
+		t.Errorf("popis bez zaborava: %v, a u bazi su 140 i 131", got)
+	}
+}
+
+// U zaboravljenom razdoblju javna očitanja dolaze iz arhive, poredana od
+// najnovijeg, s ručnim između; ono što je još u bazi ne udvostručuje se, a
+// tuđi izvor arhive (his2000) se ne miješa.
+func TestJavnaIzArhiveDopunjujePopis(t *testing.T) {
+	repo, _ := bazaSJavnim(t)
+	ctx := context.Background()
+	if err := repo.ZapamtiZaboravljeno(ctx, ZaboravljenoRazdoblje{StationID: letvaJavna, Origin: podrijetloJ,
+		Od: satJavni(1, 0), Do: satJavni(4, 0)}); err != nil {
+		t.Fatal(err)
+	}
+	sva, err := repo.List(ctx, ReadingFilter{StationID: letvaJavna})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := razine(sva); !jednako(got, []int{140, 131, 130, 120}) {
+		t.Fatalf("popis sa zaboravom: %v, očekivano 140, 131, 130, 120", got)
+	}
+	if sva[0].IzArhive {
+		t.Error("očitanje koje je još u bazi označeno je kao iz arhive")
+	}
+	iz := sva[2]
+	if !iz.IzArhive || iz.Origin != podrijetloJ || iz.Source != models.ReadingSourceImport {
+		t.Errorf("očitanje iz arhive: iz arhive %v, podrijetlo %q, izvor %q", iz.IzArhive, iz.Origin, iz.Source)
+	}
+	if iz.FlowM3s == nil || *iz.FlowM3s != 55.5 {
+		t.Errorf("protok iz arhive nije uz vodostaj istog sata: %v", iz.FlowM3s)
+	}
+	if iz.TempC == nil || *iz.TempC != 7.5 {
+		t.Errorf("temperatura iz arhive nije uz vodostaj istog sata: %v", iz.TempC)
+	}
+	if want := db.StableID("reading", letvaJavna+"|"+podrijetloJ+":"+satJavni(2, 6).Format(time.RFC3339)); iz.ID != want {
+		t.Errorf("identitet očitanja iz arhive %s, pri preuzimanju je bio %s", iz.ID, want)
+	}
+
+	// razdoblje popisa reže i arhivu: do je uključen, kao u bazi
+	dio, err := repo.List(ctx, ReadingFilter{StationID: letvaJavna, From: satJavni(1, 12), To: satJavni(2, 6)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := razine(dio); !jednako(got, []int{130}) {
+		t.Errorf("popis 1. 3. 12 h – 2. 3. 6 h: %v, očekivano samo 130", got)
+	}
+	// granica broja vrijedi i s dopunom
+	prva, err := repo.List(ctx, ReadingFilter{StationID: letvaJavna, Limit: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := razine(prva); !jednako(got, []int{140, 131}) {
+		t.Errorf("dva najnovija: %v", got)
+	}
+	// popis više letava čita isto
+	vise, err := repo.ListForGauges(ctx, []string{letvaJavna}, nil, satJavni(1, 0), satJavni(5, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(razine(vise)) != 4 {
+		t.Errorf("popis za letve: %v", razine(vise))
+	}
+}
+
+// Podrijetlo bez arhivskog izvora, letva koje nema i arhiva koje nema ne
+// ruše popis.
+func TestJavnaIzArhiveRubovi(t *testing.T) {
+	repo, arh := bazaSJavnim(t)
+	ctx := context.Background()
+	if err := repo.ZapamtiZaboravljeno(ctx, ZaboravljenoRazdoblje{StationID: letvaJavna, Origin: "nepoznato",
+		Od: satJavni(1, 0), Do: satJavni(4, 0)}); err != nil {
+		t.Fatal(err)
+	}
+	sva, err := repo.List(ctx, ReadingFilter{StationID: letvaJavna})
+	if err != nil || len(sva) != 2 {
+		t.Fatalf("podrijetlo bez izvora arhive: %d očitanja, %v", len(sva), err)
+	}
+	if err := repo.ZapamtiZaboravljeno(ctx, ZaboravljenoRazdoblje{StationID: letvaJavna, Origin: podrijetloJ,
+		Od: satJavni(4, 0), Do: satJavni(4, 0)}); err == nil {
+		t.Error("razdoblje bez trajanja je upisano")
+	}
+	if err := repo.ZapamtiZaboravljeno(ctx, ZaboravljenoRazdoblje{StationID: "nema", Origin: podrijetloJ,
+		Od: satJavni(1, 0), Do: satJavni(4, 0)}); err != nil {
+		t.Fatal(err)
+	}
+	if sva, err := repo.List(ctx, ReadingFilter{StationID: "nema"}); err != nil || len(sva) != 0 {
+		t.Errorf("obrisana letva: %d očitanja, %v", len(sva), err)
+	}
+	if err := repo.ZapamtiZaboravljeno(ctx, ZaboravljenoRazdoblje{StationID: letvaJavna, Origin: podrijetloJ,
+		Od: satJavni(1, 0), Do: satJavni(4, 0)}); err != nil {
+		t.Fatal(err)
+	}
+	repo.PostaviJavnaIzArhive(func() *ArhivaRepository { return nil }, map[string]string{podrijetloJ: "hv-uzivo"})
+	if sva, err := repo.List(ctx, ReadingFilter{StationID: letvaJavna}); err != nil || len(sva) != 2 {
+		t.Errorf("bez arhive: %d očitanja, %v", len(sva), err)
+	}
+	if z, err := repo.Zaboravljeno(ctx, nil, time.Time{}, time.Time{}); err != nil || z != nil {
+		t.Errorf("bez letava: %v, %v", z, err)
+	}
+	var prazna *ArhivaRepository
+	if v, err := prazna.JavneVrijednosti(ctx, "lipovac", "hv-uzivo", satJavni(1, 0), satJavni(4, 0)); v != nil || err != nil {
+		t.Errorf("arhiva koje nema: %v, %v", v, err)
+	}
+	arh.Close()
+	if _, err := arh.JavneVrijednosti(ctx, "lipovac", "hv-uzivo", satJavni(1, 0), satJavni(4, 0)); err == nil {
+		t.Error("zatvorena arhiva prošla je bez greške")
+	}
+}
+
+// Greška čitanja zaboravljenih razdoblja ide pozivatelju, ne tiho.
+func TestJavnaIzArhiveGreskaBaze(t *testing.T) {
+	repo, _ := bazaSJavnim(t)
+	ctx := context.Background()
+	if _, err := repo.db.Exec(`DROP TABLE zaboravljena_javna`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.List(ctx, ReadingFilter{StationID: letvaJavna}); err == nil {
+		t.Error("popis bez tablice zaborava prošao je bez greške")
+	}
+	if _, err := repo.ListForGauges(ctx, []string{letvaJavna}, nil, time.Time{}, time.Time{}); err == nil {
+		t.Error("popis letava bez tablice zaborava prošao je bez greške")
+	}
+}

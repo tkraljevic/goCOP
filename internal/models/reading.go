@@ -98,6 +98,9 @@ type Reading struct {
 	GaugeName string       `json:"-"`
 	Phase     DefensePhase `json:"-"`
 	UserName  string       `json:"-"`
+	// IzArhive: očitanje je obrisano iz ove baze i pročitano iz arhive
+	// vodostaja; ne može se ispraviti ni obrisati
+	IzArhive bool `json:"-"`
 }
 
 // Načini mjerenja protoka

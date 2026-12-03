@@ -1,0 +1,216 @@
+package repository
+
+// Javna očitanja starija od roka čuvaju se u arhivi vodostaja, a iz ove baze
+// se brišu (plan optimizacije diska, korak 4, Odluke (3. 12. 2026.)). Svako
+// obrisano razdoblje upisano je u zaboravljena_javna, po letvi i podrijetlu.
+// Popis očitanja unutar takvog razdoblja čita arhivu, pa korisnik i dalje vidi
+// staru vodu, samo po satu, kako je uložena.
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"math"
+	"sort"
+	"strings"
+	"time"
+
+	"gocop/internal/db"
+	"gocop/internal/models"
+)
+
+// ZaboravljenoRazdoblje je razdoblje [Od, Do) u kojem su javna očitanja
+// jedne letve i jednog podrijetla obrisana jer ih drži arhiva.
+type ZaboravljenoRazdoblje struct {
+	StationID string
+	Origin    string
+	Od, Do    time.Time
+}
+
+// javnaIzArhive zna odakle se čitaju obrisana javna očitanja: trenutni
+// čitač arhive i arhivski izvor svakog živog podrijetla.
+type javnaIzArhive struct {
+	arhiva func() *ArhivaRepository
+	izvori map[string]string
+}
+
+// PostaviJavnaIzArhive uključuje dopunu popisa očitanja iz arhive. Arhiva se
+// daje funkcijom jer se čitač arhive zamijeni kad stigne paket. Izvori su
+// živa podrijetla i arhivski izvor pod kojim se ulažu (svjeza.IzvoriUzivo).
+func (r *ReadingRepository) PostaviJavnaIzArhive(arhiva func() *ArhivaRepository, izvori map[string]string) {
+	r.javna = &javnaIzArhive{arhiva: arhiva, izvori: izvori}
+}
+
+// ZapamtiZaboravljeno upisuje razdoblje u kojem su javna očitanja obrisana.
+func (r *ReadingRepository) ZapamtiZaboravljeno(ctx context.Context, z ZaboravljenoRazdoblje) error {
+	if !z.Od.Before(z.Do) {
+		return fmt.Errorf("razdoblje zaboravljenih očitanja nema trajanja")
+	}
+	_, err := r.db.ExecContext(ctx, `INSERT INTO zaboravljena_javna (station_id, origin, od, do_)
+		VALUES (?, ?, ?, ?) ON CONFLICT (station_id, origin, od) DO UPDATE SET do_ = max(do_, excluded.do_)`,
+		z.StationID, z.Origin, z.Od.UTC(), z.Do.UTC())
+	if err != nil {
+		return err
+	}
+	return UcitajZaboravljeno(ctx, r.db)
+}
+
+// Zaboravljeno vraća razdoblja letvi koja sijeku [od, do]; prazno vrijeme ne
+// ograničava.
+func (r *ReadingRepository) Zaboravljeno(ctx context.Context, stationIDs []string, od, do time.Time) ([]ZaboravljenoRazdoblje, error) {
+	if len(stationIDs) == 0 {
+		return nil, nil
+	}
+	q := `SELECT station_id, origin, od, do_ FROM zaboravljena_javna
+		WHERE station_id IN (?` + strings.Repeat(", ?", len(stationIDs)-1) + `)`
+	args := make([]any, 0, len(stationIDs)+2)
+	for _, id := range stationIDs {
+		args = append(args, id)
+	}
+	if !od.IsZero() {
+		q += ` AND do_ > ?`
+		args = append(args, od.UTC())
+	}
+	if !do.IsZero() {
+		q += ` AND od <= ?`
+		args = append(args, do.UTC())
+	}
+	rows, err := r.db.QueryContext(ctx, q+` ORDER BY station_id, origin, od`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []ZaboravljenoRazdoblje
+	for rows.Next() {
+		var z ZaboravljenoRazdoblje
+		if err := rows.Scan(&z.StationID, &z.Origin, &z.Od, &z.Do); err != nil {
+			return nil, err
+		}
+		out = append(out, z)
+	}
+	return out, rows.Err()
+}
+
+// dopuniIzArhive dodaje očitanjima letvi javna očitanja iz arhive za
+// zaboravljena razdoblja unutar [od, do]. Očitanje koje u bazi još postoji
+// (isti identitet) ne dodaje se dvaput. Bez arhive ili bez zaboravljenih
+// razdoblja popis ostaje kakav jest.
+func (r *ReadingRepository) dopuniIzArhive(ctx context.Context, stationIDs []string, od, do time.Time,
+	out []models.Reading) ([]models.Reading, error) {
+	if r.javna == nil {
+		return out, nil
+	}
+	razdoblja, err := r.Zaboravljeno(ctx, stationIDs, od, do)
+	arh := r.javna.arhiva()
+	if err != nil || len(razdoblja) == 0 || arh == nil {
+		return out, err
+	}
+	nova := novaOcitanja(out)
+	for _, z := range razdoblja {
+		dio, err := r.javnaRazdoblja(ctx, arh, z, od, do)
+		if err != nil {
+			return out, err
+		}
+		out = nova.dodaj(out, dio)
+	}
+	if nova.dodano {
+		sort.SliceStable(out, func(i, j int) bool { return out[i].MeasuredAt.After(out[j].MeasuredAt) })
+	}
+	return out, nil
+}
+
+// noviIdentiteti pamti koja su očitanja već na popisu, da se isto očitanje
+// iz baze i iz arhive ne pokaže dvaput.
+type noviIdentiteti struct {
+	ima    map[string]bool
+	dodano bool
+}
+
+func novaOcitanja(postojeca []models.Reading) *noviIdentiteti {
+	n := &noviIdentiteti{ima: make(map[string]bool, len(postojeca))}
+	for _, rd := range postojeca {
+		n.ima[rd.ID.String()] = true
+	}
+	return n
+}
+
+// dodaj doda na popis očitanja kojih na njemu još nema.
+func (n *noviIdentiteti) dodaj(out, dio []models.Reading) []models.Reading {
+	for _, rd := range dio {
+		if !n.ima[rd.ID.String()] {
+			n.ima[rd.ID.String()] = true
+			out = append(out, rd)
+			n.dodano = true
+		}
+	}
+	return out
+}
+
+// javnaRazdoblja čita iz arhive javna očitanja jednog zaboravljenog
+// razdoblja, odrezanog na [od, do].
+func (r *ReadingRepository) javnaRazdoblja(ctx context.Context, arh *ArhivaRepository, z ZaboravljenoRazdoblje,
+	od, do time.Time) ([]models.Reading, error) {
+	izvor := r.javna.izvori[z.Origin]
+	if izvor == "" {
+		return nil, nil
+	}
+	pocetak, kraj := z.odrezi(od, do)
+	var letva string
+	err := r.db.QueryRowContext(ctx, `SELECT code FROM stations WHERE id = ?`, z.StationID).Scan(&letva)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil // letva je obrisana, njezina očitanja se ne prikazuju
+	}
+	if err != nil {
+		return nil, fmt.Errorf("letva zaboravljenih očitanja: %w", err)
+	}
+	vrijednosti, err := arh.JavneVrijednosti(ctx, letva, izvor, pocetak, kraj)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]models.Reading, 0, len(vrijednosti))
+	for _, v := range vrijednosti {
+		out = append(out, javnoIzArhive(z.StationID, z.Origin, v))
+	}
+	return out, nil
+}
+
+// odrezi vraća dio razdoblja [Od, Do) unutar popisa [od, do]; prazno vrijeme
+// popisa ne reže. Popis uzima i trenutak do, a arhiva broji cijele sekunde.
+func (z ZaboravljenoRazdoblje) odrezi(od, do time.Time) (time.Time, time.Time) {
+	pocetak, kraj := z.Od, z.Do
+	if !od.IsZero() && od.After(pocetak) {
+		pocetak = od
+	}
+	if k := do.Truncate(time.Second).Add(time.Second); !do.IsZero() && k.Before(kraj) {
+		kraj = k
+	}
+	return pocetak, kraj
+}
+
+// javnoIzArhive složi očitanje iz arhivske vrijednosti. Identitet je isti kao
+// pri preuzimanju (javnivodostaji.Ocitanje), pa očitanje koje je još u bazi
+// prepoznaje kao isto.
+func javnoIzArhive(stationID, origin string, v JavnaVrijednost) models.Reading {
+	ref := origin + ":" + v.Kad.UTC().Format(time.RFC3339)
+	rd := models.Reading{
+		ID:         db.StableID("reading", stationID+"|"+ref),
+		StationID:  stationID,
+		MeasuredAt: v.Kad.UTC(),
+		TempC:      v.Temperatura,
+		FlowM3s:    v.Protok,
+		Source:     models.ReadingSourceImport,
+		Origin:     origin,
+		SourceRef:  ref,
+		Observer:   origin,
+		Quality:    models.QualityMeasured,
+		CreatedAt:  v.Kad.UTC(),
+		UpdatedAt:  v.Kad.UTC(),
+		IzArhive:   true,
+	}
+	if v.Vodostaj != nil {
+		cm := int(math.Round(*v.Vodostaj))
+		rd.LevelCm = &cm
+	}
+	return rd
+}

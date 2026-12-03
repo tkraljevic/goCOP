@@ -1480,8 +1480,10 @@ func krivulje(db *sql.DB, koren, samo string) (krivuljeGradnje, error) {
 // Redak s podacima koji se ne čita zaustavio je gradnju već prije
 // (neispravanRedakKrivulja). Gradnja miče krivulje kojih u datoteci nema, pa
 // bi takva datoteka iz arhive odnijela sve krivulje letve. Samo zaglavlje
-// znači da letva krivulja nema.
-func procitanoIzKrivulja(ime string, redaka, krivulja int) error {
+// znači da letva krivulja nema. Redak bez ijednog znaka čitač preskače, pa
+// se ne broji u retke: za takve retke na kraju datoteke zna prazniNaKraju.
+// Bez toga se zaglavlje s takvim retcima ispod čitalo kao samo zaglavlje.
+func procitanoIzKrivulja(ime string, redaka, krivulja int, prazniNaKraju bool) error {
 	const (
 		stala     = "gradnja je stala i nije maknula nijednu krivulju protoka, jer "
 		ispravite = " Upišite krivulje u datoteku, ili samo zaglavlje ako letva krivulja nema, pa pokrenite gradnju ponovno."
@@ -1489,7 +1491,7 @@ func procitanoIzKrivulja(ime string, redaka, krivulja int) error {
 	switch {
 	case redaka == 0:
 		return fmt.Errorf(stala+"je datoteka krivulja %s prazna, bez ijednog retka."+ispravite, ime)
-	case redaka > 1 && krivulja == 0:
+	case krivulja == 0 && (redaka > 1 || prazniNaKraju):
 		return fmt.Errorf(stala+"datoteka krivulja %s ispod zaglavlja ima samo prazne retke."+ispravite, ime)
 	}
 	return nil
