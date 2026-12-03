@@ -30,7 +30,8 @@ func alatListStructures(iz IzvoriRegistara) Alat {
 		Ime: "list_structures",
 		Opis: "Popis objekata iz registra: zadano crpne stanice i ustave, po izboru druga vrsta (nasip, sifon…). " +
 			"Za svaki: id, šifra, naziv, vrsta, matično područje (koje ga održava) i područja koja ga prate, " +
-			"dionice, letve objekta. Filtar po sektoru i području vrijedi i za objekte koje područje samo prati.",
+			"dionice, letve objekta. Filtar po sektoru i području vrijedi i za objekte koje područje samo prati. " +
+			"Koliko je objekata kaže total, a po vrsti total_by_kind.",
 		Modul: models.ModuleRegisters, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
 			`"kind":{"type":"string",` + vrsteObjekata + `,"description":"vrsta objekta; zadano crpne stanice i ustave"},` +
@@ -84,8 +85,9 @@ type ObjektPopisa struct {
 
 // OdgovorObjekata je odgovor alata list_structures
 type OdgovorObjekata struct {
-	Total      int            `json:"total"`
-	Structures []ObjektPopisa `json:"structures"`
+	Total       int            `json:"total"`
+	TotalByKind map[string]int `json:"total_by_kind"` // po vrsti, npr. {"ustava": 14}
+	Structures  []ObjektPopisa `json:"structures"`
 }
 
 // listStructures: objekti registra po vrsti i mjestu, i oni koje područje
@@ -99,7 +101,7 @@ func (iz IzvoriRegistara) listStructures(ctx context.Context, _ Korisnik, ulaz j
 	if err != nil {
 		return nil, err
 	}
-	out := OdgovorObjekata{Structures: []ObjektPopisa{}}
+	out := OdgovorObjekata{Structures: []ObjektPopisa{}, TotalByKind: map[string]int{}}
 	for _, v := range vrste {
 		objekti, err := iz.Objekti.List(ctx, strings.ToUpper(strings.TrimSpace(u.Sector)), u.Area, v, strings.TrimSpace(u.Query))
 		if err != nil {
@@ -107,6 +109,7 @@ func (iz IzvoriRegistara) listStructures(ctx context.Context, _ Korisnik, ulaz j
 		}
 		for _, o := range objekti {
 			out.Structures = append(out.Structures, objektPopisa(o))
+			out.TotalByKind[o.KindLabel()]++
 		}
 	}
 	out.Total = len(out.Structures)

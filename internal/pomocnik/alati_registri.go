@@ -3,6 +3,7 @@ package pomocnik
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"time"
 
@@ -114,13 +115,14 @@ func alatListWatercourses(iz IzvoriRegistara) Alat {
 	return Alat{
 		Ime: "list_watercourses",
 		Opis: "Vode iz registra (stranica Vode u Registrima): šifra, naziv, vrsta, kategorija i red vode, duljina, " +
-			"kamo se ulijeva i koliko dionica i letava je na njoj. Po izboru dio naziva, kategorija i samo vode s " +
-			"dionicom ili letvom.",
+			"kamo se ulijeva i koliko dionica i letava je na njoj. Po izboru dio naziva, kategorija, samo vode s " +
+			"dionicom ili letvom i sektor (vode s dionicom ili letvom u tom sektoru). Koliko je voda kaže total.",
 		Modul: models.ModuleRegisters, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
 			`"query":{"type":"string","description":"dio naziva vode, npr. Drava"},` +
 			`"category":{"type":"string","description":"kategorija iz registra, npr. MEĐUDRŽAVNE VODE"},` +
-			`"only_used":{"type":"boolean","description":"samo vode na kojima je dionica ili letva"}},` +
+			`"only_used":{"type":"boolean","description":"samo vode na kojima je dionica ili letva"},` +
+			`"sector":{"type":"string","description":"oznaka sektora, npr. B: samo vode s dionicom ili letvom u njemu"}},` +
 			`"additionalProperties":false}`),
 		Izvedi: iz.listWatercourses,
 	}
@@ -131,6 +133,7 @@ type upitVoda struct {
 	Query    string `json:"query"`
 	Category string `json:"category"`
 	OnlyUsed bool   `json:"only_used"`
+	Sector   string `json:"sector"`
 }
 
 // VodaJa je jedna voda iz registra
@@ -164,6 +167,9 @@ func (iz IzvoriRegistara) listWatercourses(ctx context.Context, _ Korisnik, ulaz
 	if err != nil {
 		return nil, err
 	}
+	if vode, err = iz.vodeUSektoru(ctx, vode, strings.ToUpper(strings.TrimSpace(u.Sector))); err != nil {
+		return nil, err
+	}
 	out := OdgovorVoda{Total: len(vode), Watercourses: []VodaJa{}}
 	for _, w := range vode {
 		out.Watercourses = append(out.Watercourses, VodaJa{Code: w.Code, Name: w.Name, OfficialName: w.OfficialName,
@@ -173,12 +179,62 @@ func (iz IzvoriRegistara) listWatercourses(ctx context.Context, _ Korisnik, ulaz
 	return out, nil
 }
 
+// vodeUSektoru su vode s dionicom ili letvom u sektoru; bez sektora sve
+func (iz IzvoriRegistara) vodeUSektoru(ctx context.Context, vode []models.Watercourse, sektor string) ([]models.Watercourse, error) {
+	if sektor == "" {
+		return vode, nil
+	}
+	sifre, err := iz.vodeDionica(sektor)
+	if err != nil {
+		return nil, err
+	}
+	if err := iz.vodeLetava(ctx, sektor, sifre); err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(vode, func(w models.Watercourse) bool { return !sifre[w.Code] }), nil
+}
+
+// vodeDionica su šifre voda dionica sektora i njihovih poddionica
+func (iz IzvoriRegistara) vodeDionica(sektor string) (map[string]bool, error) {
+	dionice, err := iz.Dionice.ListSections(sektor, 0, "")
+	if err != nil {
+		return nil, err
+	}
+	sifre := map[string]bool{}
+	for _, d := range dionice {
+		sifre[d.WatercourseCode] = true
+		for _, p := range d.Parts {
+			sifre[p.WatercourseCode] = true
+		}
+	}
+	return sifre, nil
+}
+
+// vodeLetava dodaje šifre voda letava u sektoru: preko dionica letve ili
+// upisanog praćenja
+func (iz IzvoriRegistara) vodeLetava(ctx context.Context, sektor string, sifre map[string]bool) error {
+	letve, err := iz.Letve.ListStations(ctx, "", "", "", false)
+	if err != nil {
+		return err
+	}
+	sektori, _, err := iz.Letve.StationScopes(ctx)
+	if err != nil {
+		return err
+	}
+	for _, l := range letve {
+		if slices.Contains(sektori[l.ID.String()], sektor) || slices.Contains(l.PrateSektori, sektor) {
+			sifre[l.WatercourseCode] = true
+		}
+	}
+	return nil
+}
+
 func alatListAreas(iz IzvoriRegistara) Alat {
 	return Alat{
 		Ime: "list_areas",
 		Opis: "Ustroj obrane od poplava iz registra: sektori (oznaka, naziv, vodnogospodarski odjel, centar obrane) " +
 			"i njihova branjena područja (broj, naziv, ispostava, podcentar, ugovorna pravna osoba za obranu). " +
-			"Po izboru samo jedan sektor.",
+			"Po izboru samo jedan sektor. Koliko je sektora i područja kažu total_sectors i total_areas.",
 		Modul: models.ModuleRegisters, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
 			`"sector":{"type":"string","description":"oznaka sektora, npr. B"}},"additionalProperties":false}`),
@@ -207,7 +263,9 @@ type PodrucjeUstJa struct {
 
 // OdgovorUstroja je odgovor alata list_areas
 type OdgovorUstroja struct {
-	Sectors []SektorUstrojaJa `json:"sectors"`
+	TotalSectors int               `json:"total_sectors"`
+	TotalAreas   int               `json:"total_areas"`
+	Sectors      []SektorUstrojaJa `json:"sectors"`
 }
 
 // listAreas: sektori s područjima, redom registra
@@ -232,6 +290,10 @@ func (iz IzvoriRegistara) listAreas(ctx context.Context, _ Korisnik, ulaz json.R
 			out.Sectors = append(out.Sectors, sektorUstroja(s, podrucja))
 		}
 	}
+	for _, s := range out.Sectors {
+		out.TotalAreas += len(s.Areas)
+	}
+	out.TotalSectors = len(out.Sectors)
 	return out, nil
 }
 
