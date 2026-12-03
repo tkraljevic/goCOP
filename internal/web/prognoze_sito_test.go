@@ -1,0 +1,282 @@
+package web
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"math"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"gocop/internal/db"
+	"gocop/internal/ledger"
+	"gocop/internal/models"
+	"gocop/internal/plato"
+	"gocop/internal/prognoza"
+	"gocop/internal/repository"
+	"gocop/internal/service"
+)
+
+// rijekaSKvarom je izmišljena rijeka u bazi čvora: Gornja (rkm 200), Srednja
+// (rkm 175) i Donja (rkm 100). Stranica čita očitanja iz baze, a sito iz iste
+// baze prepoznaje kvar pravim pravilima (prognoza.Sito, plato.Procjenitelj
+// bez arhive). Brojevi su izmišljeni.
+type rijekaSKvarom struct {
+	t        *testing.T
+	baza     *sql.DB
+	ocitanja *repository.ReadingRepository
+	h        *PrognozeHandler
+	sito     *prognoza.Sito
+	postaje  map[string]models.Station
+}
+
+func novaRijekaSKvarom(t *testing.T) *rijekaSKvarom {
+	t.Helper()
+	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "kvar.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = baza.Close() // privremena baza testa, briše je t.TempDir
+	})
+	rec := ledger.New(baza, "test")
+	stanice := repository.NewStationRepository(baza, rec)
+	r := &rijekaSKvarom{t: t, baza: baza, ocitanja: repository.NewReadingRepository(baza, rec), postaje: map[string]models.Station{}}
+	kota := 80.0
+	for kod, km := range map[string]string{"gornja": "rkm 200,0", "srednja": "rkm 175,0", "donja": "rkm 100,0"} {
+		st := models.Station{ID: uuid.New(), Code: kod, Name: "Letva " + kod, Watercourse: "Primjerica",
+			WatercourseCode: "primjerica", Stationing: km, ZeroDatum: &kota}
+		if err := stanice.CreateStation(context.Background(), &st); err != nil {
+			t.Fatal(err)
+		}
+		r.postaje[kod] = st
+	}
+	r.sito = prognoza.NovoSito(baza, nil, plato.Novi(baza, nil, nil, nil))
+	r.h = &PrognozeHandler{readings: service.NewReadingService(r.ocitanja, stanice, nil, nil, nil)}
+	r.h.SetSito(func() SitoOcitanja { return r.sito })
+	return r
+}
+
+func (r *rijekaSKvarom) upisi(letva string, kad time.Time, cm int, izvor string) {
+	r.t.Helper()
+	if err := r.ocitanja.Create(context.Background(), &models.Reading{StationID: r.postaje[letva].ID.String(),
+		MeasuredAt: kad, LevelCm: &cm, Source: izvor}); err != nil {
+		r.t.Fatal(err)
+	}
+}
+
+// satno upisuje automatska satna očitanja letve od od do do; cm daje
+// vrijednost sata.
+func (r *rijekaSKvarom) satno(letva string, od, do time.Time, cm func(time.Time) int) {
+	r.t.Helper()
+	for kad := od; !kad.After(do); kad = kad.Add(time.Hour) {
+		r.upisi(letva, kad, cm(kad), models.ReadingSourceImport)
+	}
+}
+
+// uKvaru daje vrijednosti Srednje: 120 cm, a od od do do (uključivo) mjerni
+// uređaj javlja 1400 cm.
+func uKvaru(od, do time.Time) func(time.Time) int {
+	return func(kad time.Time) int {
+		if !kad.Before(od) && !kad.After(do) {
+			return 1400
+		}
+		return 120
+	}
+}
+
+func mirno(cm int) func(time.Time) int { return func(time.Time) int { return cm } }
+
+// Srednjoj je mjerni uređaj 12 sati javljao 1400 cm umjesto 120, pa se
+// vratio, a Gornja je cijelo vrijeme mirovala. Lanac ta očitanja ne uzima.
+// Bez sita je srednjak dana ipak računao s njima, pa je Srednja uz miran
+// satni lanac u danima iz susjeda pokazala porast od šest metara. Sa sitom
+// nema dovoljno sati za srednjak i ostaje satni lanac.
+func TestKvarMjerilaNeUlaziUDaneIzSusjeda(t *testing.T) {
+	u, _ := probaMedjuletve(t)
+	izdano := time.Unix(u.izdanoH*3600, 0).UTC()
+	r := novaRijekaSKvarom(t)
+	u.postaje = r.postaje
+	r.satno("srednja", izdano.Add(-47*time.Hour), izdano, uKvaru(izdano.Add(-14*time.Hour), izdano.Add(-3*time.Hour)))
+	r.satno("gornja", izdano.Add(-47*time.Hour), izdano, mirno(60))
+	ctx := context.Background()
+
+	bezSita := &PrognozeHandler{readings: r.h.readings}
+	u.srednjak = bezSita.srednjaciDana(ctx, r.postaje, izdano)
+	if s := u.srednjak["srednja"]; math.Abs(s-760) > 1e-9 {
+		t.Fatalf("bez sita srednjak %g, želim 760 (pola sati u kvaru)", s)
+	}
+	if n := prikazIzdanja(u)["srednja"]; n.Cm[120].Vrijednost < 700 || n.Cm[24].Susjedi == 0 {
+		t.Errorf("bez sita peti dan %g cm (susjedi %g): proba ne pokazuje grešku", n.Cm[120].Vrijednost, n.Cm[24].Susjedi)
+	}
+
+	u.srednjak = r.h.srednjaciDana(ctx, r.postaje, izdano)
+	if s, ima := u.srednjak["srednja"]; ima {
+		t.Fatalf("sa sitom srednjak %g, a 12 sati mjerenja nije dovoljno", s)
+	}
+	n := prikazIzdanja(u)["srednja"]
+	for _, h := range []int{24, 96} {
+		if !n.Cm[h].Ima || n.Cm[h].Vrijednost != 100 || n.Cm[h].Susjedi != 0 {
+			t.Errorf("sat %d: %+v, želim satni lanac (100 cm)", h, n.Cm[h])
+		}
+	}
+	if n.Cm[120].Ima {
+		t.Errorf("iza satnog lanca stoji %g cm, a susjedi bez srednjaka ne daju ništa", n.Cm[120].Vrijednost)
+	}
+}
+
+// Kvar od četiri sata ostavlja dovoljno mjerenja: srednjak se računa samo
+// iz njih. Ručno očitanje usred kvara ostaje mjerenje.
+func TestSrednjakDanaBezSatiKvara(t *testing.T) {
+	izmisljeniSusjedi(t)
+	izdano := time.Date(2026, 10, 12, 9, 0, 0, 0, time.UTC)
+	r := novaRijekaSKvarom(t)
+	r.satno("srednja", izdano.Add(-47*time.Hour), izdano, uKvaru(izdano.Add(-8*time.Hour), izdano.Add(-5*time.Hour)))
+	r.satno("gornja", izdano.Add(-47*time.Hour), izdano, mirno(60))
+	ctx := context.Background()
+	if s := r.h.srednjaciDana(ctx, r.postaje, izdano); s["srednja"] != 120 {
+		t.Errorf("srednjak %v, želim 120 iz dvadeset sati mjerenja", s)
+	}
+	od, do := izdano.Add(-10*time.Hour), izdano
+	r.upisi("srednja", izdano.Add(-6*time.Hour-40*time.Minute), 118, models.ReadingSourceManual)
+	rs, err := r.h.mjerenja(ctx, r.postaje["srednja"], od, do)
+	if err != nil || len(rs) != 8 {
+		t.Fatalf("mjerenja %d %v, želim sedam automatskih i ručno", len(rs), err)
+	}
+	for _, rd := range rs {
+		if *rd.LevelCm == 1400 {
+			t.Errorf("očitanje iz kvara u %s je mjerenje", rd.MeasuredAt)
+		}
+	}
+}
+
+// sitoSGreskom je sito koje se ne da pročitati.
+type sitoSGreskom struct{}
+
+func (sitoSGreskom) Prosij(context.Context, string, time.Time, time.Time) (prognoza.Prosijano, error) {
+	return prognoza.Prosijano{}, errors.New("baza je zauzeta")
+}
+
+// Bez sita stranica uzima sva očitanja; kad se sito ne da pročitati, letva
+// ostaje bez vrijednosti.
+func TestMjerenjaBezSitaISGreskom(t *testing.T) {
+	izmisljeniSusjedi(t)
+	izdano := time.Date(2026, 10, 12, 9, 0, 0, 0, time.UTC)
+	r := novaRijekaSKvarom(t)
+	r.satno("srednja", izdano.Add(-23*time.Hour), izdano, mirno(120))
+	ctx := context.Background()
+	r.h.SetSito(func() SitoOcitanja { return nil })
+	if rs, err := r.h.mjerenja(ctx, r.postaje["srednja"], izdano.Add(-5*time.Hour), izdano); err != nil || len(rs) != 6 {
+		t.Errorf("bez sita %d %v", len(rs), err)
+	}
+	r.h.SetSito(func() SitoOcitanja { return sitoSGreskom{} })
+	if s := r.h.srednjaciDana(ctx, r.postaje, izdano); len(s) != 0 {
+		t.Errorf("sito s greškom: srednjaci %v", s)
+	}
+	s := &Server{}
+	s.SetSitoPrognoze(sitoSGreskom{})
+	if s.sito == nil {
+		t.Error("poslužitelj nije zapamtio sito")
+	}
+}
+
+// Uzdužni profil: Srednjoj je mjerni uređaj od ponoći do 8 h javljao 1400 cm.
+// Jutarnja točka ne smije biti to očitanje, a ni mjerilo crteža ga ne smije
+// vidjeti. Letva bez drugog očitanja jutra nema; kad je čovjek očita u 7:20,
+// jutro je njegovo očitanje.
+func TestKvarMjerilaNijeJutroProfila(t *testing.T) {
+	dan := time.Date(2026, 10, 12, 0, 0, 0, 0, models.Zagreb)
+	sada := dan.Add(11*time.Hour + 30*time.Minute)
+	r := novaRijekaSKvarom(t)
+	r.satno("srednja", dan.Add(-40*time.Hour), dan.Add(11*time.Hour), uKvaru(dan, dan.Add(8*time.Hour)))
+	r.satno("gornja", dan.Add(-40*time.Hour), dan.Add(11*time.Hour), mirno(60))
+	ctx := context.Background()
+	letve := []string{"gornja", "srednja"}
+
+	bezSita := &PrognozeHandler{readings: r.h.readings}
+	if j := bezSita.jutarnje(ctx, r.postaje, letve, sada); j.Cm["srednja"] != 1400 {
+		t.Fatalf("bez sita jutro %v: proba ne pokazuje grešku", j.Cm)
+	}
+	j := r.h.jutarnje(ctx, r.postaje, letve, sada)
+	if cm, ima := j.Cm["srednja"]; ima || !j.Dan.Equal(dan) || j.Cm["gornja"] != 60 {
+		t.Errorf("jutro %v (dan %s), srednja %g: letva u kvaru čeka očitanje", j.Cm, j.Dan, cm)
+	}
+	pregled := []PregledLetve{{Letva: "gornja"}, {Letva: "srednja"}}
+	izdano := dan.Add(11 * time.Hour)
+	if m := bezSita.mjerenoUnatrag(ctx, r.postaje, pregled, izdano)["srednja"]; m[-4] != 1400 {
+		t.Fatalf("bez sita mjerilo %v: proba ne pokazuje grešku", m)
+	}
+	m := r.h.mjerenoUnatrag(ctx, r.postaje, pregled, izdano)["srednja"]
+	if _, ima := m[-4]; ima || m[-1] != 120 || m[-20] != 120 {
+		t.Errorf("mjerilo crteža vidi kvar: %v", m)
+	}
+
+	r.upisi("srednja", dan.Add(7*time.Hour+20*time.Minute), 118, models.ReadingSourceManual)
+	j = r.h.jutarnje(ctx, r.postaje, letve, sada)
+	if j.Cm["srednja"] != 118 || !j.Kad["srednja"].Equal(dan.Add(7*time.Hour+20*time.Minute)) {
+		t.Errorf("jutro %v u %s, želim ručno očitanje 118 cm u 7:20", j.Cm, j.Kad["srednja"])
+	}
+}
+
+// brojiloSita broji koliko je puta sito pitano.
+type brojiloSita struct {
+	SitoOcitanja
+	pitano int
+}
+
+func (b *brojiloSita) Prosij(ctx context.Context, letva string, od, do time.Time) (prognoza.Prosijano, error) {
+	b.pitano++
+	return b.SitoOcitanja.Prosij(ctx, letva, od, do)
+}
+
+// Jutro, srednjak dana i mjerilo crteža pitaju sito za istu letvu; odgovor
+// se pamti, pa ga jedno otvaranje stranice traži jednom. Očitanje koje je
+// stiglo poslije traži novi odgovor: kvar koji je upravo stigao ne smije
+// proći kao mjerenje zato što ga zapamćeni odgovor nije vidio.
+func TestSitoSePamtiDoNovogOcitanja(t *testing.T) {
+	izmisljeniSusjedi(t)
+	dan := time.Date(2026, 10, 12, 0, 0, 0, 0, models.Zagreb)
+	izdano := dan.Add(11 * time.Hour)
+	r := novaRijekaSKvarom(t)
+	r.satno("srednja", dan.Add(-70*time.Hour), izdano, mirno(120))
+	r.satno("gornja", dan.Add(-70*time.Hour), dan.Add(13*time.Hour), mirno(60))
+	b := &brojiloSita{SitoOcitanja: r.sito}
+	r.h.SetSito(func() SitoOcitanja { return b })
+	ctx := context.Background()
+	samoSrednja := map[string]models.Station{"srednja": r.postaje["srednja"]}
+	otvori := func(sada time.Time) Jutro {
+		t.Helper()
+		j := r.h.jutarnje(ctx, samoSrednja, []string{"srednja"}, sada)
+		if s := r.h.srednjaciDana(ctx, samoSrednja, izdano); s["srednja"] != 120 {
+			t.Errorf("srednjak %v, želim 120", s)
+		}
+		if m := r.h.mjerenoUnatrag(ctx, samoSrednja, []PregledLetve{{Letva: "srednja"}}, izdano)["srednja"]; m[-47] != 120 {
+			t.Errorf("mjerilo crteža %v", m)
+		}
+		return j
+	}
+	if j := otvori(izdano.Add(30 * time.Minute)); b.pitano != 1 || j.Cm["srednja"] != 120 {
+		t.Fatalf("sito pitano %d puta (jutro %v), želim jednom za cijelu stranicu", b.pitano, j.Cm)
+	}
+	if otvori(izdano.Add(40 * time.Minute)); b.pitano != 1 {
+		t.Errorf("drugo otvaranje pita sito ponovno: %d", b.pitano)
+	}
+
+	// u 12 h stiže očitanje 1400 cm: skok koji još nitko nije potvrdio
+	r.upisi("srednja", dan.Add(12*time.Hour), 1400, models.ReadingSourceImport)
+	rs, err := r.h.mjerenja(ctx, r.postaje["srednja"], dan.Add(9*time.Hour), dan.Add(12*time.Hour))
+	if err != nil || b.pitano != 2 {
+		t.Fatalf("novo očitanje nije tražilo sito: pitano %d, %v", b.pitano, err)
+	}
+	for _, rd := range rs {
+		if *rd.LevelCm == 1400 {
+			t.Errorf("očitanje u %s prošlo je kao mjerenje", rd.MeasuredAt)
+		}
+	}
+	if len(rs) != 3 {
+		t.Errorf("mjerenja %d, želim tri (9, 10 i 11 h)", len(rs))
+	}
+}

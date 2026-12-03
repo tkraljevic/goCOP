@@ -564,6 +564,30 @@ func TestJutroLetve(t *testing.T) {
 	}
 }
 
+// Ručno očitanje unutar pola sata od 7 h ima prednost pred automatskim, i
+// kad je automatsko bliže; od dva ručna vrijedi ono bliže 7 h. Ručno izvan
+// tog pola sata nema prednost.
+func TestJutroLetveRucnoImaPrednost(t *testing.T) {
+	dan := time.Date(2026, 9, 27, 0, 0, 0, 0, models.Zagreb)
+	u := func(h, m int, cm float64, rucno bool) ocitanje {
+		return ocitanje{Kad: dan.Add(time.Duration(h)*time.Hour + time.Duration(m)*time.Minute), Cm: cm, Rucno: rucno}
+	}
+	for _, redom := range [][]ocitanje{
+		{u(7, 0, 40, false), u(7, 20, 45, true), u(7, 30, 41, false)},
+		{u(7, 20, 45, true), u(7, 0, 40, false)},
+	} {
+		if cm, kad, ok := jutroLetve(redom, dan); !ok || cm != 45 || !kad.Equal(dan.Add(7*time.Hour+20*time.Minute)) {
+			t.Errorf("ručno u 7:20 uz automatsko u 7:00: %v u %s (%v)", cm, kad, ok)
+		}
+	}
+	if cm, _, ok := jutroLetve([]ocitanje{u(6, 40, 35, true), u(7, 0, 40, false), u(7, 10, 46, true)}, dan); !ok || cm != 46 {
+		t.Errorf("od dva ručna vrijedi bliže 7 h: %v %v", cm, ok)
+	}
+	if cm, _, ok := jutroLetve([]ocitanje{u(6, 10, 35, true), u(7, 0, 40, false)}, dan); !ok || cm != 40 {
+		t.Errorf("ručno u 6:10 nije jutarnje očitanje: %v %v", cm, ok)
+	}
+}
+
 // Današnje jutro vrijedi čim ga ima pola letvi; do tada stoji jučerašnje.
 func TestOdaberiJutro(t *testing.T) {
 	danas := time.Date(2026, 9, 27, 0, 0, 0, 0, models.Zagreb)

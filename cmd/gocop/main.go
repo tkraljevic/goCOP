@@ -973,6 +973,9 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	// prognoza (Odluke (25. 10. 2026.)).
 	kvarovi := kvaroviMjerila(*dbPath, arhivaPut, pragovi)
 	server.SetKvaroviMjerila(kvarovi)
+	// Što prognoza ne uzima kao mjerenje (lažni skok, kvar koji potvrđuje
+	// susjedna letva), ne uzima ni stranica Prognoze kad sama čita očitanja.
+	server.SetSitoPrognoze(sitoPrognoze(*dbPath, pragovi, kvarovi))
 	go potrosnja.Radi(syncCtx, potrosnja.KvaroviMjerila, func(ctx context.Context) { pripremiKvarove(ctx, kvarovi) })
 	// procesor zadnjih 10 minuta za stranicu Potrošnja resursa
 	go potrosnja.Uzorkuj(syncCtx)

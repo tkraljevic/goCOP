@@ -243,13 +243,17 @@ func dodajOcitanja(ctx context.Context, r *service.ReadingService, st models.Sta
 
 // ocitanje je jedno mjerenje vodostaja u vremenu.
 type ocitanje struct {
-	Kad time.Time
-	Cm  float64
+	Kad   time.Time
+	Cm    float64
+	Rucno bool // upisao ga je čovjek
 }
 
 // jutroLetve bira jutarnje stanje letve za dan (lokalna ponoć): očitanje
-// najbliže 7 h, unutar pola sata; dok ga nema, najnovije od 4 h. Letva bez
-// ičega u tom prozoru nema jutra i na profil ne ide dok očitanje ne stigne.
+// najbliže 7 h, unutar pola sata; dok ga nema, najnovije od 4 h. Ručno
+// očitanje unutar pola sata od 7 h ima prednost pred automatskim, i kad je
+// automatsko bliže: čovjek je letvu očitao baš za jutro, a mjerni uređaj
+// zna odstupati. Letva bez ičega u tom prozoru nema jutra i na profil ne ide
+// dok očitanje ne stigne.
 func jutroLetve(ocitanja []ocitanje, dan time.Time) (float64, time.Time, bool) {
 	sedam := dan.Add(JutroSat * time.Hour)
 	od, do := dan.Add(JutroOdSat*time.Hour), sedam.Add(30*time.Minute)
@@ -259,8 +263,7 @@ func jutroLetve(ocitanja []ocitanje, dan time.Time) (float64, time.Time, bool) {
 		if o.Kad.Before(od) || o.Kad.After(do) {
 			continue
 		}
-		if (o.Kad.Sub(sedam)).Abs() <= 30*time.Minute &&
-			(najbliza == nil || o.Kad.Sub(sedam).Abs() < najbliza.Kad.Sub(sedam).Abs()) {
+		if (o.Kad.Sub(sedam)).Abs() <= 30*time.Minute && blizeJutru(o, najbliza, sedam) {
 			najbliza = o
 		}
 		if najnovija == nil || o.Kad.After(najnovija.Kad) {
@@ -274,6 +277,15 @@ func jutroLetve(ocitanja []ocitanje, dan time.Time) (float64, time.Time, bool) {
 		return najnovija.Cm, najnovija.Kad, true
 	}
 	return 0, time.Time{}, false
+}
+
+// blizeJutru javlja je li očitanje o bolje jutro od dosad izabranog: ručno
+// pred automatskim, a među istima ono bliže 7 h.
+func blizeJutru(o, izabrano *ocitanje, sedam time.Time) bool {
+	if izabrano == nil || o.Rucno != izabrano.Rucno {
+		return izabrano == nil || o.Rucno
+	}
+	return o.Kad.Sub(sedam).Abs() < izabrano.Kad.Sub(sedam).Abs()
 }
 
 // Jutro je jutarnje stanje letvi za profil.
@@ -310,6 +322,8 @@ func odaberiJutro(ocitanja map[string][]ocitanje, sada time.Time) Jutro {
 }
 
 // jutarnje čita očitanja letvi profila od jučer u 4 h do sada i bira jutro.
+// Čita samo očitanja koja prognoza uzima kao mjerenje (mjerenja): letva
+// kojoj je mjerni uređaj u kvaru, a nitko je nije očitao, nema jutra.
 func (h *PrognozeHandler) jutarnje(ctx context.Context, postaje map[string]models.Station,
 	letve []string, sada time.Time) Jutro {
 	lok := sada.In(models.Zagreb)
@@ -321,13 +335,14 @@ func (h *PrognozeHandler) jutarnje(ctx context.Context, postaje map[string]model
 			if !ima {
 				continue
 			}
-			rs, err := h.readings.List(ctx, repository.ReadingFilter{StationID: st.ID.String(), From: od, To: sada})
+			rs, err := h.mjerenja(ctx, st, od, sada)
 			if err != nil {
 				continue
 			}
 			for _, rd := range rs {
 				if rd.LevelCm != nil {
-					sva[l] = append(sva[l], ocitanje{Kad: rd.MeasuredAt, Cm: float64(*rd.LevelCm)})
+					sva[l] = append(sva[l], ocitanje{Kad: rd.MeasuredAt, Cm: float64(*rd.LevelCm),
+						Rucno: rd.Source == models.ReadingSourceManual})
 				}
 			}
 		}

@@ -81,6 +81,7 @@ type Server struct {
 	tailscale    *tailscaleVeze                                    // veze na Tailscale adresu ovog računala; nil = zadano, tailscale.go
 	javni        *javnivodostaji.Uvoznik                           // preuzimanje javnih vodostaja; prazno kad nije uključeno
 	kvarovi      KvaroviMjerila                                    // kvar mjerila letve; nil kad se ne provjerava
+	sito         SitoOcitanja                                      // očitanja koja prognoza ne uzima; nil kad se ne provjerava
 	pricuvno     func(ctx context.Context) prognoza.PricuvniPodaci // pričuvni Excel prognoze
 	// ključ kojim se zaključavaju lozinke za Geolux HydroView; izveden iz
 	// ključa čvora, pa lozinka vrijedi samo na ovom računalu
@@ -1061,6 +1062,7 @@ func (s *Server) setupRoutes() {
 	prognozeH.SetSezonaLeda(s.sezonaLeda, s.spremiSezonuLeda)
 	prognozeH.SetCuvaniDani(s.cuvaniDani())
 	prognozeH.SetReadings(s.readingService)
+	prognozeH.SetSito(func() SitoOcitanja { return s.sito })
 	prognozeH.kisa = func() KisaSlivovaFunc { return s.kisaSlivova }
 	prognozeH.SetWatercourses(s.watercourseService)
 	prognozeH.SetArhiva(s.Arhiva)
@@ -2278,6 +2280,11 @@ func (s *Server) SetJavniUvoz(u *javnivodostaji.Uvoznik) { s.javni = u }
 // SetKvaroviMjerila daje poslužitelju prepoznavanje kvara mjerila letve
 // (stranica letve, popis Operativni vodostaji).
 func (s *Server) SetKvaroviMjerila(k KvaroviMjerila) { s.kvarovi = k }
+
+// SetSitoPrognoze daje stranici Prognoze sito očitanja: što prognoza ne
+// uzima kao mjerenje, ne ulazi ni u srednjak dana letvi iz susjeda ni u
+// jutro i mjerilo uzdužnog profila.
+func (s *Server) SetSitoPrognoze(k SitoOcitanja) { s.sito = k }
 
 // SetPricuvno daje poslužitelju račun pričuvnog Excela prognoze (veze iz
 // arhive i predupis tuđih prognoza); bez njega se Excel ne nudi.
