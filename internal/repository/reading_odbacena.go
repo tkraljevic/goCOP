@@ -50,6 +50,9 @@ func novaProvjeraRaspona(tx *sql.Tx, rec *ledger.Recorder) *provjeraRaspona {
 // propusti uklanja iz očitanja vrijednosti izvan raspona, bilježi ih i
 // javlja smije li se očitanje upisati
 func (p *provjeraRaspona) propusti(ctx context.Context, rd *models.Reading) (bool, error) {
+	if uZaboravu(rd.StationID, rd.Origin, rd.Source, rd.MeasuredAt) {
+		return false, nil // obrisano jer ga drži arhiva, ne vraća se uvozom
+	}
 	kota, err := p.kota(ctx, rd.StationID)
 	if err != nil {
 		return false, err

@@ -594,6 +594,11 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 		postaviPraviloCuvanja(context.Background(), followRepo.Keys, cfg.Readings.HistoryMonths)
 	}
 	applyReadingPolicy()
+	// javna očitanja obrisana jer ih drži arhiva ne vraćaju se razmjenom,
+	// obnovom površine ni uvozom
+	if err := repository.UcitajZaboravljeno(context.Background(), database); err != nil {
+		log.Printf("Vodostaji: obrisana javna očitanja nisu pročitana: %v", err)
+	}
 
 	// Identitet čvora (ključ uz bazu). Učitava se prije prvog upisa u
 	// knjigu: svaku verziju koju ovo računalo upiše potpisuje ključem čvora,

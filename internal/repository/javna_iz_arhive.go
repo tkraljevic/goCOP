@@ -50,7 +50,10 @@ func (r *ReadingRepository) ZapamtiZaboravljeno(ctx context.Context, z Zaboravlj
 	_, err := r.db.ExecContext(ctx, `INSERT INTO zaboravljena_javna (station_id, origin, od, do_)
 		VALUES (?, ?, ?, ?) ON CONFLICT (station_id, origin, od) DO UPDATE SET do_ = max(do_, excluded.do_)`,
 		z.StationID, z.Origin, z.Od.UTC(), z.Do.UTC())
-	return err
+	if err != nil {
+		return err
+	}
+	return UcitajZaboravljeno(ctx, r.db)
 }
 
 // Zaboravljeno vraća razdoblja letvi koja sijeku [od, do]; prazno vrijeme ne
