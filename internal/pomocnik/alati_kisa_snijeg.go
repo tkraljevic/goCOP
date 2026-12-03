@@ -3,6 +3,7 @@ package pomocnik
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"math"
 	"slices"
@@ -75,8 +76,9 @@ func alatGetRain(iz IzvoriPrognoze) Alat {
 		Ime: "get_rain",
 		Opis: "Kiša po međuslivovima (mm): s kojom je računalo izdanje prognoze, pala u zadnjih 7 dana i " +
 			"prognozirana za sljedećih 6 po danima, i kako je sada na kartici Jače oborine: palo u 24 i 72 h, " +
-			"očekuje se u 48 h, razina (žuto, narančasto, crveno), koliko je to rijetko, pragovi kartice i najveći " +
-			"porast letava u dnevnoj prognozi. Zadano zadnje izdanje.",
+			"očekuje se u 48 h, razina (level 0 bez upozorenja, 1 žuto, 2 narančasto, 3 crveno; isto riječima u " +
+			"level_color), koliko je to rijetko, pragovi kartice i najveći porast letava u dnevnoj prognozi. " +
+			"by_day je kiša svakog dana posebno, ne zbroj. Zadano zadnje izdanje.",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
 			`"issued_at":{"type":"string","description":"sat izdanja, npr. 2026-03-10T07:00 (naše vrijeme); zadano zadnje"}},` +
@@ -90,8 +92,9 @@ func alatGetSnow(iz IzvoriPrognoze) Alat {
 		Ime: "get_snow",
 		Opis: "Snijeg u Alpama kao kartica Snijeg u Alpama: po rijeci (Drava, Dunav) i alpskom međuslivu (Gornja " +
 			"Drava, Mura, Inn i Salzach, Traun i Enns) snijeg na tlu u mm vode iz SNOWGRID-a, razina prema " +
-			"pragovima za 3, 5 i 10 zima, koliki je udio istog doba ranijih godina manji, i je li upaljena " +
-			"uzbuna „Kiša i topljenje na puno snijega!” s razlogom.",
+			"pragovima za 3, 5 i 10 zima, koliki je udio istog doba ranijih godina manji (riječima u " +
+			"same_season_note), i je li upaljena uzbuna „Kiša i topljenje na puno snijega!” s razlogom. " +
+			"how_to_read kaže kako čitati brojke.",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz:   json.RawMessage(`{"type":"object","properties":{},"additionalProperties":false}`),
 		Izvedi: iz.getSnow,
@@ -149,6 +152,7 @@ type SlivKarticeJa struct {
 	After48hMm   *float64   `json:"from_48_to_72h_mm,omitempty"`
 	Level        int        `json:"level"`
 	LevelLabel   string     `json:"level_label,omitempty"`
+	LevelColor   string     `json:"level_color"` // razina riječima: bez upozorenja, žuto, narančasto, crveno
 	Why          string     `json:"why,omitempty"`
 	HowRare      string     `json:"how_rare,omitempty"`
 	Thresholds24 *PragoviJa `json:"thresholds_24h_mm,omitempty"`
@@ -173,6 +177,17 @@ type PorastJa struct {
 	RiseCm    *float64   `json:"max_rise_cm,omitempty"`
 	Day       int        `json:"day,omitempty"`
 	DayEndsAt *time.Time `json:"day_ends_at,omitempty"`
+}
+
+// bojeRazine su razine kiše riječima, od 0 do 3
+var bojeRazine = [4]string{"bez upozorenja", "žuto", "narančasto", "crveno"}
+
+// bojaRazine je razina kiše riječima; razina izvan 0–3 ostaje prazna
+func bojaRazine(r int) string {
+	if r < 0 || r >= len(bojeRazine) {
+		return ""
+	}
+	return bojeRazine[r]
 }
 
 // opisPragovaKise kaže što su pragovi kartice
@@ -246,7 +261,8 @@ func karticaKiseJa(k KisaSlivova) KarticaKiseJa {
 func slivKarticeJa(s KisaKartice) SlivKarticeJa {
 	out := SlivKarticeJa{Basin: s.Sliv, Name: s.Naziv, HasData: s.Ima, Fell24hMm: desetinka(s.Palo24),
 		Fell72hMm: desetinka(s.Palo72), Next48hMm: desetinka(s.Dolazi48), Level: s.Razina, LevelLabel: s.Oznaka,
-		Why: s.Zasto, HowRare: s.Ucestalost, Thresholds24: pragoviJa(s.Prag24, s.Godina),
+		LevelColor: bojaRazine(s.Razina),
+		Why:        s.Zasto, HowRare: s.Ucestalost, Thresholds24: pragoviJa(s.Prag24, s.Godina),
 		Thresholds72: pragoviJa(s.Prag72, s.Godina), Years: s.Godina}
 	if s.Poslije48 != nil {
 		v := desetinka(*s.Poslije48)
@@ -285,7 +301,16 @@ type OdgovorSnijega struct {
 	Late       string            `json:"late,omitempty"`
 	Alarm      *UzbunaJa         `json:"alarm"`
 	Rivers     []RijekaSnijegaJa `json:"rivers"`
+	Explained  string            `json:"how_to_read"`
 }
+
+// opisSnijega kaže kako čitati brojke, da model ne broji i ne pogađa
+var opisSnijega = fmt.Sprintf("Snijeg na tlu je u mm vode (SNOWGRID, GeoSphere Austria). level 0 znači manje "+
+	"od praga za %d zime; 1, 2 i 3 znače da je snijega kao jednom u %d, %d i %d zima ili više (pragovi u "+
+	"thresholds_mm). same_season_below_pct je udio vrijednosti istog doba ranijih godina (dani ±7 oko "+
+	"današnjeg datuma) s manje snijega nego sada: 80 znači više snijega nego u 80 %% tih dana. "+
+	"same_season_note kaže isto riječima. unusual_for_time_of_year znači barem 50 mm i više snijega nego u "+
+	"90 %% istog doba.", snijeg.Zime[0], snijeg.Zime[0], snijeg.Zime[1], snijeg.Zime[2])
 
 // UzbunaJa je uzbuna „Kiša i topljenje na puno snijega!”
 type UzbunaJa struct {
@@ -323,6 +348,7 @@ type SlivSnijegaJa struct {
 	Thresholds    *PragoviSnijegaJa `json:"thresholds_mm,omitempty"`
 	SeasonPct     *float64          `json:"same_season_below_pct,omitempty"`
 	SeasonSample  int               `json:"same_season_sample,omitempty"`
+	SeasonNote    string            `json:"same_season_note,omitempty"`
 	Unusual       bool              `json:"unusual_for_time_of_year"`
 	HoldsCard     bool              `json:"holds_card"`
 }
@@ -343,7 +369,7 @@ func (iz IzvoriPrognoze) getSnow(ctx context.Context, _ Korisnik, ulaz json.RawM
 	if err != nil {
 		return nil, err
 	}
-	out := OdgovorSnijega{OnHomePage: s.NaNaslovnoj, Late: s.Kasni, Rivers: []RijekaSnijegaJa{}}
+	out := OdgovorSnijega{OnHomePage: s.NaNaslovnoj, Late: s.Kasni, Rivers: []RijekaSnijegaJa{}, Explained: opisSnijega}
 	if s.Uzbuna != nil {
 		out.Alarm = &UzbunaJa{Title: s.Uzbuna.Naslov, Text: s.Uzbuna.Tekst, Advice: s.Uzbuna.Savjet}
 	}
@@ -384,7 +410,18 @@ func slivSnijegaJa(s snijeg.StanjeSliva) SlivSnijegaJa {
 	out.Date, out.SnowWaterMm, out.Trend = snijeg.Dan(s.Dan).Format(time.DateOnly), &mm, s.Trend
 	if s.UzorakZaDoba > 0 {
 		posto := math.Round(s.ZaDoba * 100)
-		out.SeasonPct, out.SeasonSample = &posto, s.UzorakZaDoba
+		out.SeasonPct, out.SeasonSample, out.SeasonNote = &posto, s.UzorakZaDoba, biljeskaDoba(posto)
 	}
 	return out
+}
+
+// biljeskaDoba je udio istog doba ranijih godina s manje snijega riječima
+func biljeskaDoba(posto float64) string {
+	switch {
+	case posto >= 100:
+		return "više snijega nego u svim danima istog doba ranijih godina"
+	case posto <= 0:
+		return "nijedan dan istog doba ranijih godina nije imao manje snijega"
+	}
+	return fmt.Sprintf("više snijega nego u %.0f %% dana istog doba ranijih godina", posto)
 }
