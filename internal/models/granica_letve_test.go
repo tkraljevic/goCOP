@@ -68,8 +68,10 @@ func TestGranicaSamoIzVodostajaUCm(t *testing.T) {
 
 // Granica se mjeri od najvišeg praga obrane u cm kad je on iznad najvišeg
 // zabilježenog ili kad najvišeg zabilježenog u cm nema: plan obrane računa s
-// vodom do tog praga i preko njega, pa je mjerni uređaj smije javiti. Letva
-// bez najvišeg u cm i bez praga u cm nema granicu. Vrijednosti su izmišljene.
+// vodom do tog praga i preko njega, pa je mjerni uređaj smije javiti. Bez
+// najvišeg zabilježenog u cm prag vrijedi samo kad je upisan prag
+// izvanrednog stanja: od samog nižeg praga granica bi bila preniska.
+// Vrijednosti su izmišljene.
 func TestGranicaOdNajvisegPragaObrane(t *testing.T) {
 	cm := func(v int) *int { return &v }
 	prag := func(v int) Threshold { return Threshold{Cm: cm(v), Raw: "+" + cijeliHR(v)} }
@@ -82,9 +84,9 @@ func TestGranicaOdNajvisegPragaObrane(t *testing.T) {
 		{"najviši ispod praga izvanrednog stanja", Station{Record: Threshold{Cm: cm(480), Raw: "480"}, Regular: prag(300), Emergency: prag(400), State: prag(500)}, 600},
 		{"upisani najviši ispod najvišeg praga", Station{Extremes: []StationExtreme{{Kind: ExtremeMax, LevelCm: cm(480)}}, State: prag(500)}, 600},
 		{"samo pragovi, bez najvišeg", Station{Prep: prag(200), Regular: prag(300), Emergency: prag(400), State: prag(500)}, 600},
-		{"najviši samo tekstom", Station{Record: Threshold{Raw: "+520 (prerač.)"}, Regular: prag(300)}, 400},
+		{"najviši samo tekstom", Station{Record: Threshold{Raw: "+520 (prerač.)"}, Regular: prag(300), State: prag(450)}, 550},
 		{"kota kao najviši, pragovi u cm", Station{Record: Threshold{Cm: cm(213), Raw: "213,60"}, Regular: prag(300), State: prag(500)}, 600},
-		{"prag ispod nule", Station{Prep: prag(-150)}, -50},
+		{"prag ispod nule", Station{State: prag(-150)}, -50},
 	} {
 		g, ima := s.st.GranicaAutomatskih()
 		if !ima || g.Cm != s.granica || !g.OdPraga || g.Osnova() != s.granica-IznadNajvisegCm {
@@ -94,6 +96,8 @@ func TestGranicaOdNajvisegPragaObrane(t *testing.T) {
 	for ime, st := range map[string]Station{
 		"kota bez pragova u cm": {Record: Threshold{Cm: cm(213), Raw: "213,60"}, Prep: Threshold{Raw: "212,40 m n. m."}},
 		"pragovi samo tekstom":  {Regular: Threshold{Raw: "prema pravilniku akumulacije"}},
+		"samo niži prag":        {Prep: prag(200), Regular: prag(300)},
+		"najviši samo tekstom, bez praga izvanrednog stanja": {Record: Threshold{Raw: "+520 (prerač.)"}, Regular: prag(300)},
 	} {
 		if g, ima := st.GranicaAutomatskih(); ima {
 			t.Errorf("%s: %+v", ime, g)

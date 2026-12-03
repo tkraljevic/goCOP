@@ -26,7 +26,10 @@ import (
 // digla baš ondje gdje treba. Najviši uz pragove koji nije pouzdano
 // vodostaj u cm (NajvisiUzPragoveJeVodostaj) ne gleda se: granica iz kote
 // odbacila bi u poplavi prava očitanja, a to je gore od kvara koji se ovime
-// hvata. Letva bez najvišeg u cm i bez praga u cm nema granicu.
+// hvata. Letva bez najvišeg u cm mjeri se od praga samo kad joj je u cm
+// upisan prag izvanrednog stanja: letvi kojoj je upisan samo niži prag
+// granica bi bila preniska i u poplavi bi odbacila prava očitanja. Letva bez
+// najvišeg u cm i bez tog praga nema granicu.
 // Donje granice nema: male vode svake godine ruše najniže zabilježeno.
 const (
 	// IznadNajvisegCm je koliko vrijednost s automatskog izvora smije biti
@@ -110,11 +113,15 @@ func (g GranicaLetve) Osnova() int { return g.Cm - IznadNajvisegCm }
 
 // GranicaAutomatskih je gornja granica letve za automatske izvore:
 // IznadNajvisegCm iznad većeg od najvišeg zabilježenog vodostaja
-// (NajvisiZabiljezeniCm) i najvišeg praga obrane u cm. Netočno kad letva
-// nema ni jedno ni drugo.
+// (NajvisiZabiljezeniCm) i najvišeg praga obrane u cm. Kad najvišeg
+// zabilježenog nema, prag vrijedi samo uz upisan prag izvanrednog stanja.
+// Netočno kad letva nema ni jedno ni drugo.
 func (s Station) GranicaAutomatskih() (GranicaLetve, bool) {
 	naj, imaNaj := s.NajvisiZabiljezeniCm()
 	prag, imaPrag := s.najvisiPragCm()
+	if !imaNaj && s.State.Cm == nil {
+		imaPrag = false
+	}
 	switch {
 	case imaPrag && (!imaNaj || prag > naj):
 		return GranicaLetve{Cm: prag + IznadNajvisegCm, OdPraga: true}, true
