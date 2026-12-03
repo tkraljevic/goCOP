@@ -427,7 +427,7 @@ func TestUkloniPropisIIzmjenu(t *testing.T) {
 	if w := o.get(izmjena, o.vodocuvar); w.Code != http.StatusNotFound {
 		t.Errorf("uklonjena izmjena: %d", w.Code)
 	}
-	if w := o.posalji(izmjena+"/ukloni", o.admin, url.Values{"razlog": {"opet"}}); w.Code != http.StatusNotFound || !strings.Contains(w.Body.String(), "nema izmjene „nn-2026-47-808”") {
+	if w := o.posalji(izmjena+"/ukloni", o.admin, url.Values{"razlog": {"opet"}}); w.Code != http.StatusNotFound || !strings.Contains(w.Body.String(), "nema te izmjene. Možda je uklonjena.") {
 		t.Errorf("izmjena koje nema: %d", w.Code)
 	}
 	if _, upit = mjesto(t, o.posalji("/propisi/zakon-o-cuvanju-nasipa/ukloni", o.admin, nil)); upit.Get("error") != string(service.ErrBezRazloga) {

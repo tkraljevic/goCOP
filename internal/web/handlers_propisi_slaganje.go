@@ -78,7 +78,7 @@ func (h *PropisiSlaganjeHandler) Slaganje(w http.ResponseWriter, r *http.Request
 	}
 	st, err := svc.Slaganje(r.Context(), r.PathValue("propis"), r.PathValue("izmjena"), r.URL.Query().Get("clanak"))
 	if err != nil {
-		h.greska(w, r, svc, err, "izmjene „"+r.PathValue("izmjena")+"”")
+		h.greska(w, r, svc, err, nemaIzmjenePropisa)
 		return
 	}
 	d := h.podaci(r)
@@ -99,7 +99,7 @@ func (h *PropisiSlaganjeHandler) Potvrdi(w http.ResponseWriter, r *http.Request)
 		r.PostFormValue("otisak_izmjene"), r.PostFormValue("otisak_prije"))
 	switch {
 	case nemaPropisa(err):
-		h.greska(w, r, svc, err, "izmjene „"+r.PathValue("izmjena")+"”")
+		h.greska(w, r, svc, err, nemaIzmjenePropisa)
 	case err != nil:
 		redirectWith(w, r, putSlaganja(r, oznaka), "error", porukaSlaganja(err))
 	default:
@@ -170,7 +170,7 @@ func (h *PropisiSlaganjeHandler) iscrtajIspravak(w http.ResponseWriter, r *http.
 	u *service.UredjivanjeClanka, err error, status int) {
 	switch {
 	case nemaPropisa(err):
-		h.greska(w, r, svc, err, "izmjene „"+r.PathValue("izmjena")+"”")
+		h.greska(w, r, svc, err, nemaIzmjenePropisa)
 		return
 	case err != nil:
 		redirectWith(w, r, putSlaganja(r, oznaka), "error", porukaSlaganja(err))
