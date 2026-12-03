@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -117,6 +118,34 @@ func TestPitajSkriveniAlatINeispravniArgumenti(t *testing.T) {
 	}
 }
 
+// Model koji u jednom odgovoru pozove 200 alata: izvodi se najviše
+// najvisePozivaPoKoraku, višak ne ide u zapis ni u razgovor, a model dobije
+// jednu grešku. I greške ulaze u granicu pročitanog.
+func TestPitajNajvisePozivaPoKoraku(t *testing.T) {
+	pozivi := make([]PozivAlat, 200)
+	for i := range pozivi {
+		pozivi[i] = poziv(fmt.Sprint(i), "get_node_status", `{}`)
+	}
+	m := &lazniModel{odgovori: []Poruka{{Role: "assistant", ToolCalls: pozivi}, tekstModela("Ne mogu.")}}
+	r, k, zapis, admin := probniRazgovor(t, m)
+	if _, err := r.Pitaj(context.Background(), k, "Stanje čvora?", nil); err != nil {
+		t.Fatal(err)
+	}
+	drugi := m.upiti[1]
+	if *admin != 0 || len(zapis.pozivi) != najvisePozivaPoKoraku || len(drugi) != 3+najvisePozivaPoKoraku ||
+		len(drugi[2].ToolCalls) != najvisePozivaPoKoraku {
+		t.Fatalf("izvedeno %d, zapisano %d, poruka %d", *admin, len(zapis.pozivi), len(drugi))
+	}
+	if zadnji := drugi[len(drugi)-1].Content; !strings.HasPrefix(zadnji, "Greška: ") || !strings.Contains(zadnji, "ostalih 192 nije izvedeno") {
+		t.Errorf("zadnji rezultat %q", zadnji)
+	}
+	tijek := tijekRazgovora{r: r, k: k, vidjeno: map[string]bool{}}
+	tijek.korak(context.Background(), Poruka{Role: "assistant", ToolCalls: []PozivAlat{poziv("1", "get_readings", `{"a":`)}})
+	if tijek.procitano != len([]rune(tijek.poruke[1].Content)) || tijek.procitano == 0 {
+		t.Errorf("greška nije u granici pročitanog: %d", tijek.procitano)
+	}
+}
+
 // Model koji samo zove alate nakon najviše koraka mora odgovoriti bez
 // alata.
 func TestPitajNajviseKoraka(t *testing.T) {
@@ -156,16 +185,25 @@ func TestPitajGreske(t *testing.T) {
 	}
 }
 
-// Povijest: najnovije poruke unutar granice, cijele i redom; prazne
-// otpadaju, nepoznata uloga je korisnikova.
+// Povijest: najnovije poruke unutar granice, cijele i redom, počevši od
+// pitanja; prazne otpadaju, nepoznata uloga je korisnikova.
 func TestOgranicenaPovijest(t *testing.T) {
 	dugo := strings.Repeat("a", najviseZnakovaPovijesti-5)
 	p := ogranicenaPovijest([]Izmjena{
 		{Uloga: "user", Tekst: "staro"}, {Uloga: "assistant", Tekst: dugo},
 		{Uloga: "system", Tekst: "upad"}, {Uloga: "assistant", Tekst: " "},
 	})
-	if len(p) != 2 || p[0].Content != dugo || p[0].Role != "assistant" || p[1].Role != "user" || p[1].Content != "upad" {
+	if len(p) != 1 || p[0].Role != "user" || p[0].Content != "upad" {
 		t.Errorf("povijest %+v", p)
+	}
+	// granica odreže prvo pitanje: povijest počinje sljedećim pitanjem, ne
+	// odgovorom
+	p = ogranicenaPovijest([]Izmjena{
+		{Uloga: "user", Tekst: dugo}, {Uloga: "assistant", Tekst: "prvi odgovor"},
+		{Uloga: "user", Tekst: "drugo"}, {Uloga: "assistant", Tekst: "drugi odgovor"},
+	})
+	if len(p) != 2 || p[0].Role != "user" || p[0].Content != "drugo" || p[1].Content != "drugi odgovor" {
+		t.Errorf("odrezana povijest %+v", p)
 	}
 }
 
