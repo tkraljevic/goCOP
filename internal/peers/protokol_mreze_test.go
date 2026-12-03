@@ -63,16 +63,17 @@ func imaStupacProtokol(t *testing.T, put string) bool {
 }
 
 // odbijenoKao provjerava da je provjera odbila bazu upisanu pod jednim
-// imenom protokola, s postavkom drugog, i to točnom rečenicom
+// imenom protokola, s postavkom drugog. Gledaju se tip i polja, a tekst
+// samo da ne spominje gocop.toml ni goCOP. namjerno promijenjeno: N05
+// (PR10): rečenicu za korisnika piše aplikacija.
 func odbijenoKao(t *testing.T, err error, upisan, postavka string) {
 	t.Helper()
 	var drugi *ProtokolDrugeMreze
 	if !errors.As(err, &drugi) || drugi.Upisan != upisan || drugi.Postavka != postavka {
 		t.Fatalf("baza pod „%s” s postavkom „%s”: %v", upisan, postavka, err)
 	}
-	ocekivano := "Čvor se ne pokreće: ova mapa podataka pripada mreži s imenom protokola „" + upisan + "”, a u gocop.toml piše [sync] protokol = „" + postavka + "”. Ispravi postavku ili pokreni goCOP s drugom mapom podataka."
-	if err.Error() != ocekivano {
-		t.Errorf("poruka:\n%s\nočekivano:\n%s", err, ocekivano)
+	if strings.Contains(err.Error(), "gocop.toml") || strings.Contains(err.Error(), "goCOP") {
+		t.Errorf("poruka spominje aplikaciju: %s", err)
 	}
 }
 
@@ -183,13 +184,25 @@ func TestImeProtokola(t *testing.T) {
 		{"gocop.sim", false},
 		{"čvor", false},
 	} {
-		if err := imeProtokola(s.ime); (err == nil) != s.ok {
+		err := imeProtokola(s.ime)
+		if (err == nil) != s.ok {
 			t.Errorf("%q: %v", s.ime, err)
 		}
+		// namjerno promijenjeno: N05 (PR10): odbijeno ime nosi tip s imenom
+		var krivo *NeispravnoImeProtokola
+		if err != nil && (!errors.As(err, &krivo) || krivo.Ime != s.ime) {
+			t.Errorf("%q: greška %T %v", s.ime, err, err)
+		}
 	}
-	ocekivano := "Čvor se ne pokreće: [sync] protokol u gocop.toml smije imati najviše 32 znaka, samo mala slova, brojke i crtice, a crticu samo između slova ili brojki, npr. „gocop” ili „gocop-sim”. Ispravi postavku."
-	if err := ProvjeriProtokolMreze(filepath.Join(t.TempDir(), "gocop.db"), ""); err == nil || err.Error() != ocekivano {
-		t.Errorf("prazno ime uz svježu mapu: %v", err)
+	// namjerno promijenjeno: N05 (PR10): rečenicu za korisnika piše
+	// aplikacija; ovdje tip, polje i da tekst ne spominje gocop.toml ni goCOP
+	err := ProvjeriProtokolMreze(filepath.Join(t.TempDir(), "gocop.db"), "")
+	var krivo *NeispravnoImeProtokola
+	if !errors.As(err, &krivo) || krivo.Ime != "" {
+		t.Fatalf("prazno ime uz svježu mapu: %v", err)
+	}
+	if strings.Contains(err.Error(), "gocop.toml") || strings.Contains(err.Error(), "goCOP") {
+		t.Errorf("poruka spominje aplikaciju: %s", err)
 	}
 }
 

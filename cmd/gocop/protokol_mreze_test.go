@@ -148,3 +148,47 @@ func TestKopiranaMapaSDrugimProtokolomNeKreceURunu(t *testing.T) {
 		t.Errorf("odbijeno pokretanje mijenjalo je postavke (%v):\n%s", err, b)
 	}
 }
+
+// Cijele rečenice o imenu protokola pri pokretanju, kako ih vide dnevnik i
+// ploča pod Postavom. Piše ih goCOP, a ne peers (N05-PR10), i moraju ostati
+// doslovno iste: s postavkama (gocop.toml je pročitan) i bez njih. Prevedena
+// greška i dalje nosi grešku iz peers s podacima.
+func TestPorukeProtokolaCijeliTekst(t *testing.T) {
+	for _, s := range []struct {
+		ime     string
+		cfgFrom bool
+	}{{"s postavkama", true}, {"bez postavki", false}} {
+		cfg := config.Default()
+		cfg.DB = mapa0039(t)
+		cfgFrom := ""
+		if s.cfgFrom {
+			cfgFrom = filepath.Join(filepath.Dir(cfg.DB), config.FileName)
+		}
+
+		cfg.Sync.Protokol = "gocop-sim"
+		err := provjeriPokretanje(cfg, cfgFrom, false)
+		var drugi *peers.ProtokolDrugeMreze
+		if !errors.As(err, &drugi) || drugi.Upisan != "gocop" || drugi.Postavka != "gocop-sim" {
+			t.Fatalf("%s, druga mreža: %v", s.ime, err)
+		}
+		if err.Error() != porukaDrugeMrezeGocop {
+			t.Errorf("%s, druga mreža: tekst se promijenio\n--- dobiveno ---\n%s\n--- očekivano ---\n%s", s.ime, err, porukaDrugeMrezeGocop)
+		}
+
+		for _, ime := range []string{"", "Gocop", "gocop sim", strings.Repeat("a", 33)} {
+			cfg.Sync.Protokol = ime
+			err := provjeriPokretanje(cfg, cfgFrom, false)
+			var krivo *peers.NeispravnoImeProtokola
+			if !errors.As(err, &krivo) || krivo.Ime != ime {
+				t.Fatalf("%s, ime %q: %v", s.ime, ime, err)
+			}
+			if err.Error() != porukaNeispravnogImena {
+				t.Errorf("%s, ime %q: tekst se promijenio\n--- dobiveno ---\n%s\n--- očekivano ---\n%s", s.ime, ime, err, porukaNeispravnogImena)
+			}
+		}
+	}
+}
+
+const porukaDrugeMrezeGocop = "Čvor se ne pokreće: ova mapa podataka pripada mreži s imenom protokola „gocop”, a u gocop.toml piše [sync] protokol = „gocop-sim”. Ispravi postavku ili pokreni goCOP s drugom mapom podataka."
+
+const porukaNeispravnogImena = "Čvor se ne pokreće: [sync] protokol u gocop.toml smije imati najviše 32 znaka, samo mala slova, brojke i crtice, a crticu samo između slova ili brojki, npr. „gocop” ili „gocop-sim”. Ispravi postavku."
