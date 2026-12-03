@@ -101,10 +101,10 @@
   </div>
   <div class="pomoc-skupina">
     <h3>Registri i arhiva</h3>
-    <a class="pomoc-tema" href="#registers">{{icon "layers"}}<span>Registri</span>{{icon "chevron-right"}}</a>
+    <a class="pomoc-tema" href="#registers">{{icon "layers"}}<span>Registri</span><small>5 podnaslova</small>{{icon "chevron-right"}}</a>
     <a class="pomoc-tema" href="#sections">{{icon "file-text"}}<span>Dionice</span><small>5 podnaslova</small>{{icon "chevron-right"}}</a>
     <a class="pomoc-tema" href="#stations">{{icon "gauge"}}<span>Letve</span><small>9 podnaslova</small>{{icon "chevron-right"}}</a>
-    <a class="pomoc-tema" href="#arhiva">{{icon "history"}}<span>Arhiva vodostaja</span><small>7 podnaslova</small>{{icon "chevron-right"}}</a>
+    <a class="pomoc-tema" href="#arhiva">{{icon "history"}}<span>Arhiva vodostaja</span><small>6 podnaslova</small>{{icon "chevron-right"}}</a>
     <a class="pomoc-tema" href="#slivovi">{{icon "cloud-rain"}}<span>Slivovi i kišomjeri</span><small>1 podnaslov</small>{{icon "chevron-right"}}</a>
   </div>
 </nav>
@@ -1396,190 +1396,349 @@
   <h2>{{icon "history"}} Arhiva vodostaja</h2>
   <div class="pomoc-poglavlje">
   <details class="pomoc-podnaslovi" data-pomoc-podnaslovi open>
-    <summary><small>U ovom poglavlju</small><span>7 podnaslova</span>{{icon "chevron-down"}}</summary>
+    <summary><small>U ovom poglavlju</small><span>6 podnaslova</span>{{icon "chevron-down"}}</summary>
     <nav aria-label="U ovom poglavlju: Arhiva vodostaja">
       <a href="#arhiva-karakteristike">Karakteristične vrijednosti</a>
       <a href="#arhiva-izvori">Spojeni niz i izvori</a>
       <a href="#arhiva-rekonstrukcija">Rekonstruirani nizovi</a>
       <a href="#arhiva-ispravci">Izvoz i ispravci</a>
       <a href="#arhiva-unos">Unos i ulaganje kroz sučelje</a>
-      <a href="#arhiva-postupak">Gradnja iz izvornih datoteka</a>
-      <a href="#arhiva-selidba">Prebacivanje u arhivu i pospremanje</a>
+      <a href="#arhiva-administrator">Za administratora</a>
     </nav>
   </details>
   <div class="reg-card pomoc-tekst">
-    <p>Arhiva je <strong>zasebna baza</strong> s mjerenjima starijim od programa — na Batini od
-      1901. Odvojena je zato što je velika i zato što nije naša: donesena je izvana, ne uređuje
-      se i uvijek se može ponovno napraviti iz izvornih datoteka.</p>
-    <p>Arhiva ne ulazi u knjigu verzija kao niz mjerenja. Razmjenom putuje samo kazalo izdanih
-      paketa, a potpisani <code>.cop</code> paket letve čvor dohvaća od bilo kojeg čvora koji ga
-      ima, ako ga pokriva pretplata (vidi <a href="#profil-pracenje">Što ovo računalo prati</a>). Paket
-      letve učitan s diska, na historijatu letve, ugrađuje se samo ako je potpisan, i to ključem
-      ovog računala ili člana mreže; pregled prije ugradnje kaže tko ga je potpisao. Računalo koje
-      još nije u mreži ne zna čiji je tuđi ključ, pa ugrađuje samo vlastiti paket, a
-      paket drugog računala tek kad uđe u mrežu. Čvor bez arhive i dalje radi: kartica letve se
-      otvara, samo bez povijesti. Dok su povijesni nizovi stajali u
-      glavnoj bazi, uz svaki je redak išla i verzija za razmjenu, pa je 45.547 očitanja jedne
-      letve zauzelo 61 % baze.</p>
+    <p>Arhiva je <strong>zasebna baza</strong> (<code>vodostaji.db</code>) s cijelom poviješću
+      vodostaja, protoka, temperature vode i meteoroloških podataka. Najveći dio tih mjerenja
+      stariji je od programa: na Batini niz seže od 1901.</p>
+    <p>Arhiva seže do nedavno. Računalo s ulogom <em>Preuzima vodostaje s izvora</em> uloži
+      završene dane svaki dan. Ostala računala ih dobiju paketom letve, najčešće do tjedan dana
+      kasnije (vidi <a href="#arhiva-svjeza">Svježi podaci ulaze sami</a>).</p>
+    <p>Odvojena je zato što je velika i zato što se gradi iz izvornih datoteka. U njima su većinom
+      mjerenja vanjskih izvora (DHMZ, Hrvatske vode, susjedne zemlje), donesena izvana. Uz njih su
+      i naša očitanja uložena u arhivu.</p>
+    <p>Arhiva se u programu ne uređuje. Ispravak ne mijenja vrijednost u arhivi, nego stoji uz nju
+      (vidi <a href="#arhiva-ispravci">Izvoz i ispravci arhive</a>).</p>
+    <p>Računalo koje drži izvorne datoteke uvijek može arhivu ponovno izgraditi iz njih. Računalo
+      koje letvu dobiva paketom s drugog računala nema njezine izvorne datoteke, pa paket ponovno
+      preuzme.</p>
+    <p>Arhiva ne ulazi u knjigu verzija kao niz mjerenja. Razmjenom putuju kazalo izdanih paketa te
+      ispravci i bilješke uz arhivske vrijednosti. Same vrijednosti niza putuju samo u paketu
+      letve.</p>
+    <p>Potpisani <code>.cop</code> paket letve čvor dohvaća od bilo kojeg čvora koji ga ima, ako ga
+      pokriva pretplata (vidi <a href="#profil-pracenje">Što ovo računalo prati</a>).</p>
+    <p><strong>Paket s diska.</strong> Paket letve može se učitati i s diska, na historijatu letve.
+      Ugrađuje se samo ako je potpisan, i to ključem ovog računala ili člana mreže. Pregled prije
+      ugradnje kaže tko ga je potpisao.</p>
+    <p><strong>Računalo izvan mreže.</strong> Računalo koje još nije u mreži ne zna čiji je tuđi
+      ključ, pa ugrađuje samo vlastiti paket. Paket drugog računala ugrađuje tek kad uđe u
+      mrežu.</p>
+    <p><strong>Čvor bez arhive.</strong> Čvor bez arhive i dalje radi: kartica letve se otvara,
+      samo bez povijesti.</p>
+    <p>Dok su povijesni nizovi stajali u glavnoj bazi, uz svaki je redak išla i verzija za
+      razmjenu. Tada je 45.547 očitanja jedne letve zauzelo 61 % baze.</p>
 
     <h3 id="arhiva-karakteristike">Karakteristične vrijednosti</h3>
-    <p>Po jedan redak za svaku veličinu — vodostaj, protok, temperatura vode, koncentracija i
-      pronos nanosa — sa srednjakom, maksimumom i minimumom i danima kad su nastupili. Pritisak
-      na redak prebacuje prikaz ispod na tu veličinu. Izbornici biraju veličinu, gustoću (dnevni
-      srednjak ili svaki sat) i godinu.</p>
+    <p>Karakteristične vrijednosti na historijatu letve imaju po jedan redak za svaku veličinu:
+      vodostaj, protok, temperaturu vode, koncentraciju i pronos nanosa. Redak ima srednjak,
+      maksimum i minimum te dane kad su maksimum i minimum nastupili.</p>
+    <p>Pritisak na redak prebacuje prikaz ispod na tu veličinu. Izbornici biraju veličinu, gustoću
+      (dnevni srednjak ili svaki sat) i godinu.</p>
 
     <h3 id="arhiva-izvori">Spojeni niz i izvori</h3>
-    <p>Isti dan redovito je mjeren iz više izvora. Program ih <strong>ne miješa</strong> nego
-      slaže u spojeni niz: za svaki trenutak uzima najtočniji izvor i piše koji je to bio, uz
+    <p>Isti dan na letvi redovito je mjeren iz više izvora. Program ih <strong>ne miješa</strong>
+      nego slaže u spojeni niz. Za svaki trenutak uzima najtočniji izvor i piše koji je to bio, uz
       oznaku točnosti. Uz svaku vrijednost tako stoji odakle je i koliko joj se vjeruje.</p>
-    <p>Gdje ima satnih mjerenja, računa se po njima; prije toga po dnevnima. Izračuni koji gledaju
-      cijelu povijest — valovi obrane, povratni vodostaji — uzimaju najbolju razlučivost koju
-      letva ima za svako razdoblje.</p>
+    <p>Gdje ima satnih mjerenja, računa se po njima, a prije toga po dnevnima. Izračuni koji gledaju
+      cijelu povijest, poput valova obrane i pomoćnikovog „zadnji put”, uzimaju najbolju
+      razlučivost koju letva ima. To je satni niz gdje ga ima, a dnevni prije i poslije njega.</p>
+    <p><strong>Povratni vodostaji.</strong> Povratni vodostaji se u programu ne računaju. Upisuju se
+      na letvi, uz metodu, niz na kojem su računati, tko ih je računao i datum izračuna.</p>
 
     <h3 id="arhiva-rekonstrukcija">Rekonstruirani nizovi</h3>
-    <p>Dio niza nije mjeren na toj letvi nego <strong>preračunat iz susjedne postaje</strong>.
-      Batinina letva utemeljena je 2001., a niz seže do 1901.: razdoblje 1960.–2001. preračunato je
-      iz srpskog Bezdana, 740 m uzvodno na drugoj obali (podaci RHMZ-a), a ono prije 1960. iz
-      mađarskog Mohácsa. Takav zapis nosi kvalitetu, izvor i način, i posvuda se označava — rekonstruirano
-      očitanje ne smije se poslije čitati kao mjerenje.</p>
-    <p>Pri preračunu se pazi na promjene kote nule izvorne postaje: Mohács je 1943. spustio nulu
-      za 200 cm, i bez tog ispravka Batinin minimum iz 1909. ispadao je metar niži nego što jest.
-      Zato se promjene kote vode kao podatak, s datumom od kojeg vrijede.</p>
+    <p>Dio niza u arhivi nije mjeren na toj letvi nego <strong>preračunat iz susjedne
+      postaje</strong>. Batinina letva utemeljena je 2001., a niz seže do 1901.</p>
+    <p>Razdoblje 1960.–2001. preračunato je iz srpskog Bezdana, 740 m uzvodno na drugoj obali
+      (podaci RHMZ-a). Ono prije 1960. preračunato je iz mađarskog Mohácsa. Takav zapis nosi
+      kvalitetu, izvor i način, i posvuda se označava.</p>
+    <p><strong>Preračun i mjerenje.</strong> Preračun s udaljene postaje ne čita se kao mjerenje.
+      Zato godina koju je većinom dao Mohács ne ulazi u karakteristične vrijednosti ni u rekorde
+      godišnjeg pregleda. Taj pregled su listovi godišnjih vodostaja i protoka u Excel izvozu
+      prognoze.</p>
+    <p><strong>Tablica na historijatu.</strong> Tablica karakterističnih vrijednosti na historijatu
+      letve uzima maksimum i minimum iz cijelog spojenog niza, i preračunatog. Preračunata krajnost
+      stoji u tablici, ali uz znak ≈.</p>
+    <p><strong>Preračun s bliske letve.</strong> Preračun s letve na gotovo istom mjestu u godišnjem
+      pregledu broji se kao izmjeren. Takav je Batinin niz 1960.–2001. iz Bezdana, 740 m dalje i
+      točan na oko ±5 cm. Ondje ulazi u karakteristične vrijednosti i rekorde, ali se razlikuje
+      oznakom. Na kartici letve, među izmjerenim krajnostima, nema nijednog preračuna, ni
+      Bezdanova.</p>
+    <p><strong>Kota nule izvorne postaje.</strong> Pri preračunu se pazi na promjene kote nule
+      izvorne postaje. Mohács je 1943. spustio nulu za 200 cm. Bez tog ispravka Batinin minimum iz
+      1909. ispadao je gotovo dva metra niži nego što jest.</p>
+    <p>Preko neispravljenog Mohácsa taj minimum ispada −298 cm, a preko ispravljenog −108 cm.
+      Evidencija COP-a za taj dan navodi −127 cm. Zato se promjene kote vode kao podatak, s datumom
+      od kojeg vrijede.</p>
 
     <h3 id="arhiva-ispravci">Izvoz i ispravci arhive</h3>
-    <p>Godina se izvozi u CSV, ispravi izvan programa i vrati natrag. Datoteka nosi stupce
-      <em>vrijeme</em>, vrijednost, <em>izvor</em>, <em>tocnost</em>, <em>ispravak</em> i
-      <em>razlog</em>; upisuje se <strong>ispravak</strong>, i uz njega obavezno
-      <strong>razlog</strong> — ispravak bez razloga program odbija.</p>
-    <p>Ključno: <strong>arhiva ostaje netaknuta</strong>. Ispravak ne prepisuje izvornu
-      vrijednost nego stoji uz nju; u nizu se vidi nova vrijednost, prekrižena stara i razlog, pa
-      se uvijek zna što je mjereno, a što ispravljeno. Ispravak se uvijek može povući.</p>
-    <p>Program prvo pokaže pregled svih ispravaka pa se tek nakon potvrde upisuju.</p>
+    <p>Vrijednost u arhivi ispravlja se preko CSV datoteke. Godina se izvozi u CSV, ispravi izvan
+      programa i vrati natrag. Ispravke upisuje globalni administrator: samo on smije vratiti
+      datoteku i potvrditi popis.</p>
+    <ol>
+      <li>Izvezite godinu u CSV.</li>
+      <li>U stupac <em>ispravak</em> upišite novu vrijednost, a u stupac <em>razlog</em> zašto.</li>
+      <li>Vratite datoteku natrag.</li>
+      <li>Pregledajte popis ispravaka i potvrdite ga.</li>
+    </ol>
+    <p>Datoteka nosi stupce <em>vrijeme</em>, vrijednost, <em>izvor</em>, <em>tocnost</em>,
+      <em>ispravak</em> i <em>razlog</em>. Uz <strong>ispravak</strong> je
+      <strong>razlog</strong> obavezan, a ispravak bez razloga program odbija. Program prvo pokaže
+      pregled svih ispravaka, a tek nakon potvrde ih upisuje.</p>
+    <p>Pri tome <strong>arhiva ostaje netaknuta</strong>. Ispravak ne prepisuje izvornu vrijednost
+      nego stoji uz nju. U nizu se vidi nova vrijednost, prekrižena stara i razlog, pa se uvijek
+      zna što je mjereno, a što ispravljeno.</p>
+    <p><strong>Povlačenje ispravka.</strong> Ispravak se u programu ne može povući ni obrisati.
+      Može se samo zamijeniti: novi ispravak istog trenutka, uz razlog, prepiše postojeći.
+      Izvorna vrijednost ne može se vratiti tako da je upišete kao ispravak. Takav redak program
+      vidi kao redak bez promjene, pa postojeći ispravak ostaje.</p>
 
     <h3 id="arhiva-unos">Unos i ulaganje kroz sučelje</h3>
-    <p>Podaci u arhivu ulaze kroz <strong>Administracija → Unos u arhivu</strong> na dva načina:</p>
-    <ul>
-      <li><strong>Vrata arhive (datoteke s diska)</strong> — prijenos CSV ili Excel datoteka u bilo
-        kojem obliku. Program sam prepozna koji je stupac vrijeme, a koji vrijednost, prikaže pregled
-        pročitanog i tek nakon vaše potvrde zapiše niz u stablo arhive i pokrene gradnju letve
-        u pozadini, uz praćenje posla i traku napretka.</li>
-      <li><strong>Očitanja iz programa (Ulaganje)</strong> — ono što su naši ljudi očitali na
-        terenu ili dojavili kroz operativni dio programa ulaže se u arhivu po letvi i razdoblju. Time očitanja
-        prelaze u arhivu i prestaju opterećivati operativnu bazu i knjigu verzija. Pri ulaganju se
-        točno razgraničuje: dojava u <code>cop</code>, ručno očitano na letvi u <code>cop-rucno</code>
-        (čovjek pred letvom je neovisna kontrola telemetrije i ne stapa se s njom), rekonstruirano u
-        <code>preracun-cop</code>, dok se sumnjiva očitanja ne ulažu.</li>
-      <li><strong>Pospremanje uloženog</strong> — brisanje očitanja iz operativne baze nakon ulaganja
-        u arhivu izvodi se kao zaseban korak uz izričitu potvrdu. Program neposredno prije brisanja
-        još jednom provjeri nalazi li se svaka pojedina vrijednost u arhivi — ako ijedna nedostaje,
-        ne briše se ništa.</li>
-      <li><strong>Izdanja arhive</strong> — izdavanje novih paketa arhive s izračunom SHA-256
-        otiska po samim podacima (ne po metapodacima). Dva čvora s istim stanjem dolaze do istog
-        otiska i verzije bez prethodnog dogovora.</li>
-      <li><strong>Izvori arhive</strong> — na stranici <em>Administracija → Izvori arhive</em>
-        uređuju se točnost, red povjerenja, mapa s datotekama, napomena i uključenost svakog
-        izvora. Izvori su postavka ovog računala, pa ih globalni administrator mijenja samo s ovog
-        računala ili iz lokalne mreže; izvana ih samo vidi. Red povjerenja svrstava izvor u tri skupine: <em>ovjereno</em> (službeni
-        revidirani nizovi), <em>s letve</em> (ono što je čovjek očitao) i <em>operativno</em>
-        (dojave automatike). Preračuni nose oznaku <em>preračun</em>.</li>
-    </ul>
+    <p>Podaci u arhivu ulaze kroz <strong>Administracija → Unos u arhivu</strong>, iz datoteka i iz
+      programa. Iz datoteka idu niz iz CSV ili Excel datoteke, krivulje protoka iz HIS-2000,
+      snimke profila korita i posebni izvori. Povijest s HydroViewa preuzima se izravno s
+      HydroViewa.</p>
+    <p>Očitanja iz programa ulaže samo globalni administrator. Svježi dani k tome ulaze sami svake
+      noći.</p>
+
+    <h4 id="arhiva-vrata">Niz iz datoteke: vrata arhive</h4>
+    <p><strong>Vrata arhive (datoteke s diska)</strong> služe za unos jednog niza iz datoteke, na
+      stranici Administracija → Unos u arhivu pod <em>Niz iz datoteke (CSV/Excel)</em>. Niz letve
+      unosi svatko tko smije uređivati tu letvu.</p>
+    <p>Vrata primaju CSV ili tekstualnu datoteku (razdjelnik <code>;</code>, tab, <code>,</code> ili
+      <code>|</code>) ili Excel <code>.xlsx</code>, ali ne stari <code>.xls</code>. Iz datoteke se
+      čita jedan niz: stupac s vremenom i prvi stupac s brojem iza njega. Zaglavlje i metapodaci
+      iznad podataka smiju postojati.</p>
+    <ol>
+      <li>Odaberite datoteku s diska. Program sam prepozna koji je stupac vrijeme, a koji
+        vrijednost.</li>
+      <li>Pregledajte što je program pročitao.</li>
+      <li>Potvrdite. Tek nakon vaše potvrde program zapiše niz u stablo arhive.</li>
+    </ol>
+    <p>Nakon zapisa program pokrene gradnju letve u pozadini, uz praćenje posla i traku
+      napretka.</p>
+    <p><strong>Niz koji već postoji.</strong> Kad letva taj niz već ima, pri upisu birate
+      <em>Dopuni</em> (zadano) ili <em>Zamijeni</em> (vidi <a href="#arhiva-revidirana">Revidirana
+      serija, dopuna i zamjena</a>).</p>
+    <p><strong>Drugi oblici.</strong> Izvozi s više nizova ili posebnog oblika idu kroz
+      <em>Posebne izvore</em> (vidi <a href="#arhiva-postupak">Gradnja iz izvornih
+      datoteka</a>).</p>
+
+    <h4 id="arhiva-letva">Unos za jednu letvu s kartice letve</h4>
     <p>Podatke jedne letve (niz, krivulje, snimke korita, posebni izvori, povijest s HydroViewa)
-      unosi svatko tko smije uređivati tu letvu, gumbom <em>Unos u arhivu</em> na kartici letve.
-      Gumb se vidi kad ovo računalo drži izvorne datoteke arhive te letve, a stranica unosa tada
-      već ima upisanu tu letvu. Ulaganje, pospremanje, izdanja i brisanje nizova bez datoteke radi
-      samo globalni administrator, pa ih drugi na stranici ne vide.</p>
-    <p><strong>Svježi podaci ulaze sami.</strong> Računalo s ulogom <em>Preuzima vodostaje s
-      izvora</em> svaki dan poslije ponoći uloži završene dane: vodostaje, protoke i temperaturu
-      vode s letava. Računalo s ulogom <em>Izdaje prognozu</em> isto radi s kišom, snijegom i
-      temperaturom zraka oborinskih točaka. Letve odmah ugradi u svoju arhivu, a ostalima izda
-      paket letve najviše jednom tjedno. Paket ide odmah kad je promjena velika: dnevni srednjak
-      vodostaja promijeni se za više od 30 cm od dana do dana, voda za više od 10 cm prijeđe
-      najviši vodostaj zadnjih 30 dana ili na oborinskoj točki u danu padne 30 mm kiše ili više.
-      Stanje se vidi na kartici <em>Svježa arhiva</em> u Izvorima arhive.</p>
+      unosi svatko tko smije uređivati tu letvu. Unos ide gumbom <em>Unos u arhivu</em> na kartici
+      letve.</p>
+    <p>Gumb se vidi kad ovo računalo drži izvorne datoteke arhive te letve.</p>
+    <p>Letva s kartice već je upisana u polja za krivulje, snimke korita, posebne izvore i povijest
+      s HydroViewa. Kod niza iz CSV ili Excel datoteke program letvu pogodi iz imena datoteke, kad
+      je ono oblika <code>letva_izvor_velicina_vrsta</code>. U pregledu se letva upiše ili
+      ispravi.</p>
 
-    <h3 id="arhiva-postupak">Gradnja iz izvornih datoteka</h3>
-    <p>Arhiva se gradi iz izvornih datoteka u mapi <code>vodostaji/</code>, složenih po slivu i letvi.
-      Ta mapa nikad ne ide u repozitorij: to su mjerenja Hrvatskih voda i DHMZ-a. Tako je arhiva uvijek
-      ponovljiva i uvijek se zna iz čega je nastala.</p>
-    <p>Postupak za novu ili revidiranu seriju ide kroz <strong>Administracija → Unos u arhivu</strong>:</p>
+    <h4 id="arhiva-svjeza">Svježi podaci ulaze sami</h4>
+    <p><strong>Svježi podaci ulaze sami</strong> u arhivu, svake noći. Računalo s ulogom
+      <em>Preuzima vodostaje s izvora</em> svaki dan poslije ponoći uloži završene dane. Ulaže
+      vodostaje, protoke i temperaturu vode s letava.</p>
+    <p>Računalo s ulogom <em>Izdaje prognozu</em> isto radi s kišom, snijegom i temperaturom zraka
+      oborinskih točaka.</p>
+    <p>Letve odmah ugradi u svoju arhivu, a ostalima izda paket letve najviše jednom tjedno. Paket
+      ide odmah kad je promjena velika:</p>
     <ul>
-      <li><strong>1. Datoteke.</strong> Obična tablica ide kroz vrata arhive. Izvozi posebnog oblika idu kroz
-        odjeljak <em>Posebni izvori</em>: izvoz postaje iz DHMZ-ova HIS-2000 (sve datoteke ili ZIP), ARSO,
-        eHYD, GKD, PEGELONLINE, izvoz Geolux zapisivača (SEBA) i hidrološki godišnjaci RHMZ Srbije. Svaki
-        se prvo pročita bez upisa i pokaže što bi se zapisalo. Svi ZIP-ovi jednog uvoza zajedno smiju imati
-        najviše 1000 datoteka i 256 MB kad se raspakiraju. Letva koja u stablu već postoji upisuje se u svoj
-        sliv; sliv se bira samo za novu letvu. Novi sliv, kojeg u stablu još nema, otvara samo globalni
-        administrator; ostali novu letvu stavljaju u sliv koji već postoji. Sliv, letva i izvor smiju
-        imati samo slova, brojke, crticu i točku.</li>
-      <li><strong>2. Gradnja.</strong> Nakon potvrde program zapiše datoteke u stablo i odmah u pozadini
-        izgradi letvu. Pri gradnji se izbacuju ispadi telemetrije i svi se vodostaji svode na današnju kotu
-        nule.</li>
-      <li><strong>3. Provjera.</strong> Ispis gradnje kaže koliko je zapisa ušlo, iz kojih izvora i u kojem
-        rasponu. Brojke se usporede s izvorom prije nego se na arhivu bilo što nasloni.</li>
+      <li>dnevni srednjak vodostaja promijeni se za više od 30 cm od dana do dana,</li>
+      <li>voda za više od 10 cm prijeđe najviši vodostaj zadnjih 30 dana,</li>
+      <li>na oborinskoj točki u danu padne 30 mm kiše ili više.</li>
     </ul>
-    <p>Povijest letve s Geolux HydroViewa preuzima se u istom odjeljku, pod <em>Povijest s HydroViewa</em>,
-      računom upisanim pod Administracija → Telemetrija. Uzimaju se svi zapisivači postaje i dopunjuju
-      zatečeni niz.</p>
-    <p>Revidirana serija <strong>zamjenjuje</strong> staru na istom mjestu: promijeni se datoteka
-      i arhiva se izgradi iznova. Ispravci upisani kroz sučelje stoje odvojeno od arhive, pa
+    <p>Stanje se vidi na kartici <em>Svježa arhiva</em> u Izvorima arhive.</p>
+
+    <h4 id="arhiva-ulaganje">Ulaganje i pospremanje očitanja</h4>
+    <p>Očitanja iz programa ulažu se u arhivu na stranici Administracija → Unos u arhivu, pod
+      <strong>Očitanja iz programa (Ulaganje)</strong>. Ulaganje, pospremanje, izdanja i brisanje
+      nizova bez datoteke radi samo globalni administrator, pa ih drugi na stranici ne vide.</p>
+    <p>Ulaganje ide po letvi i razdoblju. Uzima sva još neuložena očitanja letve u tom razdoblju iz
+      operativne baze. To je ono što su naši ljudi očitali na terenu ili dojavili kroz operativni dio
+      programa, ali i ono što je program preuzeo s izvora.</p>
+    <p>Pri ulaganju se točno razgraničuje:</p>
+    <ul>
+      <li>dojava ide u izvor <code>cop</code>,</li>
+      <li>ručno očitano na letvi ide u <code>cop-rucno</code>, jer je čovjek pred letvom neovisna
+        kontrola telemetrije i ne stapa se s njom,</li>
+      <li>rekonstruirano ide u <code>preracun-cop</code>,</li>
+      <li>sumnjiva očitanja se ne ulažu.</li>
+    </ul>
+    <p>Uložena očitanja i dalje stoje u operativnoj bazi i knjizi verzija. Opterećivati ih prestaju
+      tek nakon pospremanja, koje briše očitanja i njihove verzije.</p>
+    <p><strong>Pospremanje uloženog</strong> je brisanje očitanja iz operativne baze nakon ulaganja
+      u arhivu. Izvodi se kao zaseban korak, uz izričitu potvrdu. Program neposredno prije brisanja
+      još jednom provjeri nalazi li se svaka pojedina vrijednost u arhivi. Ako ijedna nedostaje, ne
+      briše se ništa.</p>
+
+    <h4 id="arhiva-izdanja">Izdanja i izvori arhive</h4>
+    <p>Izdanja arhive i izvore arhive vodi globalni administrator. <strong>Izdanja arhive</strong>
+      izdaju nove pakete arhive. Za paket se računa SHA-256 otisak po samim podacima, ne po
+      metapodacima. Dva čvora s istim stanjem zato dolaze do istog otiska i verzije bez prethodnog
+      dogovora.</p>
+    <p><strong>Izvori arhive</strong> uređuju se na stranici <em>Administracija → Izvori
+      arhive</em>. Za svaki izvor uređuju se točnost, red povjerenja, mapa s datotekama, napomena i
+      uključenost.</p>
+    <p>Izvori su postavka ovog računala, pa ih globalni administrator mijenja samo s ovog računala
+      ili iz lokalne mreže. Izvana ih samo vidi.</p>
+    <p>Red povjerenja svrstava izvor u tri skupine: <em>ovjereno</em> (službeni revidirani nizovi),
+      <em>s letve</em> (ono što je čovjek očitao) i <em>operativno</em> (dojave automatike).
+      Preračuni nose oznaku <em>preračun</em>.</p>
+
+    <h3 id="arhiva-administrator">Za administratora</h3>
+    <p>Ovaj dio je za one koji arhivu pripremaju i održavaju. Opisuje gradnju arhive iz izvornih
+      datoteka, dopunu i zamjenu niza te krivulje protoka pri gradnji. Opisuje i neispravnu
+      datoteku krivulja, nizove bez datoteke u stablu i prebacivanje operativnih očitanja u
+      arhivu.</p>
+
+    <h4 id="arhiva-postupak">Gradnja iz izvornih datoteka</h4>
+    <p>Arhiva se gradi iz izvornih datoteka u mapi <code>vodostaji/</code>, složenih po slivu i
+      letvi. Tako je arhiva uvijek ponovljiva i uvijek se zna iz čega je nastala.</p>
+    <p>Ta mapa nikad ne ide u repozitorij jer su u njoj mjerenja. Većinom su to tuđa mjerenja
+      Hrvatskih voda, DHMZ-a, susjednih hidroloških službi i drugih izvora, a uz njih i naša
+      uložena očitanja.</p>
+    <p>Postupak za novu ili revidiranu seriju ide kroz <strong>Administracija → Unos u
+      arhivu</strong>:</p>
+    <ol>
+      <li><strong>Datoteke.</strong> Obična tablica ide kroz vrata arhive. Izvozi posebnog oblika
+        idu kroz odjeljak <em>Posebni izvori</em>. Svaki se prvo pročita bez upisa i pokaže što bi
+        se zapisalo.</li>
+      <li><strong>Gradnja.</strong> Nakon potvrde program zapiše datoteke u stablo i odmah u
+        pozadini izgradi letvu. Pri gradnji se izbacuju ispadi telemetrije i svi se vodostaji
+        svode na današnju kotu nule.</li>
+      <li><strong>Provjera.</strong> Ispis gradnje kaže koliko je zapisa ušlo, iz kojih izvora i u
+        kojem rasponu. Brojke usporedite s izvorom prije nego se na arhivu bilo što nasloni.</li>
+    </ol>
+    <p><strong>Posebni izvori.</strong> Odjeljak <em>Posebni izvori</em> čita izvoz postaje iz
+      DHMZ-ova HIS-2000 (sve datoteke ili ZIP), ARSO, eHYD, GKD i PEGELONLINE. Čita i izvoz Geolux
+      zapisivača (SEBA) te hidrološke godišnjake RHMZ Srbije. Svi ZIP-ovi jednog uvoza zajedno
+      smiju imati najviše 1000 datoteka i 256 MB kad se raspakiraju.</p>
+    <p><strong>Sliv i nazivi.</strong> Letva koja u stablu već postoji upisuje se u svoj sliv, a
+      sliv se bira samo za novu letvu. Novi sliv, kojeg u stablu još nema, otvara samo globalni
+      administrator. Ostali novu letvu stavljaju u sliv koji već postoji. Sliv, letva i izvor
+      smiju imati samo slova, brojke, crticu i točku.</p>
+    <p class="reading-meta"><strong>Izvan aplikacije:</strong> administrator poslužitelja za
+      masovnu početnu pripremu ima i alate naredbenog retka. <code>arhiva-vodostaja</code> gradi
+      cijelu arhivu, ili jednu letvu s <code>-letva batina</code>. Nisu dio isporuke i za redovan
+      rad ne trebaju.</p>
+
+    <h4 id="arhiva-revidirana">Revidirana serija, dopuna i zamjena</h4>
+    <p>Kad na stranici Administracija → Unos u arhivu upisujete niz koji letva u stablu već ima,
+      nova datoteka zadano <strong>dopunjuje</strong> zatečeni niz. Ostaje sve što je bilo, a za
+      isti trenutak vrijedi nova vrijednost.</p>
+    <p>Revidirana serija <strong>zamjenjuje</strong> staru na istom mjestu tek kad se pri upisu
+      izabere <em>Zamijeni</em>. Tada ostaje samo ono iz datoteke, a pregled prije upisa kaže
+      koliko bi vrijednosti zamjena odnijela. Upisom se promijeni datoteka i arhiva se izgradi
+      iznova.</p>
+    <p><strong>Posebni izvori.</strong> ARSO i HydroView dopunjuju niz, a eHYD, GKD, PEGELONLINE i
+      SEBA zamjenjuju niz istog izvora. HIS-2000 ne dira zatečeni niz kad novi izvoz nema sve što
+      zatečeni ima. Ne dira ga ni kad se vrijednosti razlikuju, osim ako je označeno „prepiši
+      zatečeni niz i kad se vrijednosti razlikuju”.</p>
+    <p><strong>Povijest s HydroViewa.</strong> Povijest letve s Geolux HydroViewa preuzima se na
+      istoj stranici, izborom <em>Povijest s HydroViewa</em> pod <em>Što unosite</em>. To je
+      zaseban izbor uz <em>Posebne izvore</em>, ne dio njih. Preuzima se računom upisanim pod
+      Administracija → Telemetrija. Uzimaju se svi zapisivači postaje i dopunjuju zatečeni
+      niz.</p>
+    <p><strong>Ispravci ostaju.</strong> Ispravci upisani kroz sučelje stoje odvojeno od arhive, pa
       ponovna gradnja ne briše ono što je čovjek ispravio.</p>
-    <p>Krivulje protoka iz HIS-2000 ne zamjenjuju se cijele: izvoz dodaje nova razdoblja i zamjenjuje
-      ista, a zatečena razdoblja kojih u izvozu nema ostaju.</p>
-    <p>Sadržaj datoteke je istina. Krivulje protoka prate svoju datoteku: kad letva u stablu ima
-      datoteku krivulja, gradnja u arhivu postavi točno krivulje iz nje. Krivulju koje u datoteci
-      više nema gradnja makne, a u ispisu gradnje piše koja je to krivulja i kad je vrijedila.
-      Krivulje letve koja u stablu nema datoteku krivulja ostaju kakve jesu.</p>
-    <p>Iznimka je letva koja je stigla paketom s drugog čvora. Krivulje koje ta letva već ima u arhivi
-      gradnja ne dira. Ne miče ih ni kad ih u datoteci nema, a krivulja iz datoteke ne zamijeni krivulju
-      koja u arhivi vrijedi od istog dana. Iz datoteke se upišu samo krivulje kojih u arhivi još nema. U
-      ispisu gradnje tada piše koja krivulja nije maknuta ili nije upisana i zašto. Krivulju takve letve
-      treba ispraviti na čvoru koji letvu izdaje.</p>
-    <p>Datoteka krivulja koja se ne da pročitati zaustavi gradnju, a gradnja tada ne makne nijednu
-      krivulju letve. Prvi redak datoteke mora biti zaglavlje s imenima stupaca, npr.
-      <code>vrijedi_od;vrijedi_do;od_cm;do_cm;oblik;p1;p2;p3;p4;izvor;napomena</code>, a svaki redak
-      krivulje mora biti u svom retku. Gradnja stane i kad je datoteka prazna ili ispod zaglavlja ima
-      samo prazne retke. Stane i na retku koji nema svih osam stupaca odvojenih točkom-zarezom ili ne počinje datumom oblika 2001-01-01, i na retku u kojem stupac od_cm ili do_cm nema cijelog broja, u nekom od stupaca p1 do p4 piše nešto što nije broj ili u stupcu oblik piše nešto drugo nego polinom ili potencija, malim slovima. Najčešće je to zarez upisan umjesto točke-zareza. Ispis gradnje kaže koja je to datoteka,
-      a za takav redak i njegov broj.</p>
-    <p>Prazan redak gradnja preskače, a datoteka sa samim zaglavljem znači da letva krivulja nema. Prazno
-      polje u stupcu p1 do p4 gradnja čita kao nulu. Uvoz izvoza HIS-2000 prazan redak isto preskoči, a
-      datoteku kojoj ne valja zaglavlje ili neki redak ne spaja s izvozom, nego kaže koji redak treba
-      ispraviti.</p>
-    <p>Kad iz stabla nestane cijela datoteka niza, snimke korita ili krivulja protoka, gradnja ih iz
-      arhive ne briše sama. Pojave se na stranici <strong>Administracija → Unos u arhivu</strong>, pod
-      <em>Nizovi bez datoteke u stablu</em>, a iz arhive ih makne gumb <strong>Makni</strong>. Tako
-      vanjski disk koji nije priključen ne odnese podatke. Snimke i krivulje letve koja u stablu nema
-      svoju mapu na taj popis ne idu, npr. letve koju čvor samo prima paketom. Ne idu ni krivulje letve
-      koja je stigla paketom s drugog čvora. Gumb Makni prije micanja još jednom provjeri je li niz,
-      snimka ili krivulja i dalje na tom popisu. Ako je otkad je stranica otvorena dobila datoteku, letva
-      je stigla paketom ili disk s mapom izvora nije priključen, gumb ništa ne miče, nego to javi. Ni gradnja ni gumb
-      Makni datoteke u stablu nikad ne mijenjaju.</p>
-    <p>Datoteka snimke korita koja se ne da pročitati stoji na tom popisu kao zaseban redak, s razlogom i
-      bez gumba Makni. Takvu datoteku treba popraviti u stablu. Dok se ne popravi, popis za tu letvu ne
-      javlja snimke bez datoteke, jer se ne zna koju snimku ta datoteka drži.</p>
-    <p class="reading-meta"><strong>Izvan aplikacije:</strong> administrator poslužitelja za masovnu početnu
-      pripremu ima i alate naredbenog retka (<code>arhiva-vodostaja</code> gradi cijelu arhivu, ili jednu letvu
-      s <code>-letva batina</code>). Nisu dio isporuke i za redovan rad ne trebaju.</p>
 
-    <h3 id="arhiva-selidba">Prebacivanje operativnih očitanja u arhivu</h3>
-    <p>Povijesni niz nekad završi u operativnoj bazi — uveze se kao očitanja, pa se poslije vidi
-      da mu ondje nije mjesto. Takav se niz seli u arhivu (kroz sučelje pod <em>Ulaganje</em> ili
-      alatom iz naredbenog retka), ali se <strong>ne briše dok arhiva ne dokaže da ga pokriva</strong>.</p>
-    <p>Postupak ima dva koraka i drugi se ne izvodi dok prvi ne prođe:</p>
+    <h4 id="arhiva-krivulje">Krivulje protoka pri gradnji</h4>
+    <p>Krivulje protoka iz HIS-2000 pri uvozu se ne zamjenjuju cijele. Izvoz dodaje nova razdoblja i
+      zamjenjuje ista, a zatečena razdoblja kojih u izvozu nema ostaju.</p>
+    <p>Sadržaj datoteke je istina. Krivulje protoka prate svoju datoteku: kad letva u stablu ima
+      datoteku krivulja, gradnja u arhivu postavi točno krivulje iz nje.</p>
+    <p>Krivulju koje u datoteci više nema gradnja makne, a u ispisu gradnje piše koja je to krivulja
+      i kad je vrijedila. Krivulje letve koja u stablu nema datoteku krivulja ostaju kakve
+      jesu.</p>
+    <p><strong>Letva stigla paketom.</strong> Iznimka je letva koja je stigla paketom s drugog
+      čvora. Krivulje koje ta letva već ima u arhivi gradnja ne dira. Ne miče ih ni kad ih u
+      datoteci nema.</p>
+    <p>Letvi koja je stigla paketom krivulja iz datoteke ne zamijeni krivulju koja u arhivi vrijedi
+      od istog dana. Iz datoteke joj se upišu samo krivulje kojih u arhivi još nema. U ispisu
+      gradnje tada piše koja krivulja nije maknuta ili nije upisana i zašto. Krivulju takve letve
+      treba ispraviti na čvoru koji letvu izdaje.</p>
+
+    <h4 id="arhiva-datoteka-krivulja">Neispravna datoteka krivulja</h4>
+    <p>Datoteka krivulja koja se ne da pročitati zaustavi gradnju, a gradnja tada ne makne nijednu
+      krivulju letve. Ispis gradnje kaže koja je to datoteka, a za takav redak i njegov broj.</p>
+    <p>Prvi redak datoteke mora biti zaglavlje s imenima stupaca, npr.
+      <code>vrijedi_od;vrijedi_do;od_cm;do_cm;oblik;p1;p2;p3;p4;izvor;napomena</code>. Svaki redak
+      krivulje mora biti u svom retku.</p>
+    <p>Gradnja stane kad je datoteka prazna. Stane i kad ispod zaglavlja stoje samo redci bez
+      podataka, npr. sami razmaci ili sami točka-zarezi (<code>;;;;;;;;;;</code>).</p>
+    <p>Stane i na retku koji nema svih osam stupaca odvojenih točkom-zarezom ili ne počinje datumom
+      oblika 2001-01-01. Stane i na krivom broju: stupac od_cm ili do_cm nema cijelog broja,
+      u nekom od stupaca p1 do p4 piše nešto što nije broj. Stane i kad u stupcu oblik piše nešto
+      drugo nego polinom ili potencija, malim slovima.</p>
+    <p>Najčešće je to zarez upisan umjesto točke-zareza.</p>
+    <p>Prazan redak gradnja preskače, a datoteka sa samim zaglavljem znači da letva krivulja nema.
+      Prazno polje u stupcu p1 do p4 gradnja čita kao nulu.</p>
+    <p><strong>Samo prazni redci.</strong> Potpuno prazan redak, bez ijednog znaka, gradnja
+      preskače. Datoteka koja ispod zaglavlja ima samo takve retke zato se čita kao samo
+      zaglavlje. Gradnja tada letvi koja nije stigla paketom makne sve krivulje.</p>
+    <p><strong>Uvoz HIS-2000.</strong> Uvoz izvoza HIS-2000 prazan redak isto preskoči, a datoteku
+      kojoj ne valja zaglavlje ili neki redak ne spaja s izvozom. Umjesto toga kaže koji redak
+      treba ispraviti.</p>
+
+    <h4 id="arhiva-bez-datoteke">Nizovi bez datoteke u stablu</h4>
+    <p>Kad iz stabla nestane cijela datoteka niza, snimke korita ili krivulja protoka, gradnja ih iz
+      arhive ne briše sama. Pojave se na stranici <strong>Administracija → Unos u arhivu</strong>,
+      pod <em>Nizovi bez datoteke u stablu</em>. Iz arhive ih makne gumb <strong>Makni</strong>,
+      a to radi samo globalni administrator.</p>
+    <p>Tako vanjski disk koji nije priključen ne odnese podatke.</p>
+    <p>Snimke i krivulje letve koja u stablu nema svoju mapu na taj popis ne idu, npr. letve koju
+      čvor samo prima paketom. Ne idu ni krivulje letve koja je stigla paketom s drugog čvora.</p>
+    <p>Gumb Makni prije micanja još jednom provjeri je li niz, snimka ili krivulja i dalje na tom
+      popisu. Gumb ništa ne miče, nego to javi, kad:</p>
     <ul>
-      <li><strong>1. Provjera pokrivenosti.</strong> Alat <code>selidba-arhive</code> pokrene se
-        <em>bez</em> potvrde i samo usporedi: za svaki skup očitanja u operativnoj bazi provjeri
-        pokriva li arhiva isto razdoblje i isti broj zapisa. Ako ijedan zapis nije pokriven,
-        posao se odbija.</li>
-      <li><strong>2. Brisanje.</strong> Tek kad provjera prođe, isti se alat pokrene s
-        <code>-izvedi</code> i očitanja se uklone iz operativne baze. Epizode obrane izvedene iz
-        tih očitanja brišu se samo ako se to izričito zatraži.</li>
+      <li>je stavka otkad je stranica otvorena dobila datoteku,</li>
+      <li>je letva u međuvremenu stigla paketom,</li>
+      <li>disk s mapom izvora nije priključen.</li>
     </ul>
+    <p>Ni gradnja ni gumb Makni datoteke u stablu nikad ne mijenjaju.</p>
+    <p><strong>Nečitljiva snimka korita.</strong> Datoteka snimke korita koja se ne da pročitati
+      stoji na tom popisu kao zaseban redak, s razlogom i bez gumba Makni. Takvu datoteku treba
+      popraviti u stablu. Dok se ne popravi, popis za tu letvu ne javlja snimke bez datoteke, jer
+      se ne zna koju snimku ta datoteka drži.</p>
+
+    <h4 id="arhiva-selidba">Prebacivanje operativnih očitanja u arhivu</h4>
+    <p>Povijesni niz nekad završi u operativnoj bazi: uveze se kao očitanja, pa se poslije vidi da
+      mu ondje nije mjesto. Takav se niz seli u arhivu, kroz sučelje pod <em>Ulaganje</em> ili
+      alatom iz naredbenog retka. Niz se pritom
+      <strong>ne briše dok arhiva ne dokaže da ga pokriva</strong>.</p>
+    <p>U sučelju se selidba izvodi kroz <em>Administracija → Unos u arhivu → Očitanja iz
+      programa</em>, gdje radi za sve letve uz pregled i provjeru. Ondje program prije brisanja u
+      arhivi traži svaku pojedinu vrijednost.</p>
     <p>Nakon selidbe kartica letve izgleda isto: niz se čita iz arhive, a ne iz operativne baze.
       Razlika je u tome što se više ne razmjenjuje i ne opterećuje knjigu verzija.</p>
-    <p class="reading-meta"><strong>Kroz sučelje ili alat:</strong> selidba se izvodi
-      kroz <em>Administracija → Unos u arhivu → Očitanja iz programa</em>, gdje radi za sve letve uz
-      pregled i provjeru. Administrator poslužitelja ima za izravan rad i alat <code>selidba-arhive</code>,
-      koji nije dio isporuke.</p>
+    <p><strong>Alat selidba-arhive.</strong> Administrator poslužitelja ima za izravan rad i alat
+      <code>selidba-arhive</code>, koji nije dio isporuke. Postupak ima dva koraka, i drugi se ne
+      izvodi dok prvi ne prođe:</p>
+    <ol>
+      <li><strong>Provjera pokrivenosti.</strong> Alat se pokrene <em>bez</em> potvrde i samo
+        usporedi. Za svaki skup očitanja koji poznaje provjeri ima li arhiva taj niz i pokriva li
+        on cijelo razdoblje očitanja, od prvog do zadnjeg dana. Ne uspoređuje broj zapisa, nego
+        ga samo ispiše. Ako niza nema ili ne pokriva razdoblje, alat ništa ne briše.</li>
+      <li><strong>Brisanje.</strong> Tek kad provjera prođe, isti se alat pokrene s
+        <code>-izvedi</code>. Provjera se tada ponovi, a ako prođe, očitanja se uklone iz
+        operativne baze.</li>
+    </ol>
+    <p>Alat zna samo tri Batinina povijesna skupa: dnevne vodostaje iz HIS-2000 za 2001.–2024.,
+      preračun iz Mohácsa i satni niz s letva.voda.hr očitan u 7 h. Sva ostala očitanja ostaju u
+      operativnoj bazi.</p>
+    <p><strong>Epizode obrane.</strong> Epizode obrane brišu se samo uz zastavicu
+      <code>-epizode</code>. Tada se brišu sve epizode obrane u operativnoj bazi i njihove verzije,
+      ne samo one izvedene iz tih očitanja. Same se ne vraćaju. Epizode nastaju iz ovjerenih akata
+      o obrani, pa se one iz akata ponovno slože tek pri sljedećoj ovjeri ili stornu akta te
+      dionice.</p>
   </div>
   </div>
   {{template "pomocPoglavljeNav" (list "Očitanja" "#readings" "Prognoze" "#prognoze")}}
@@ -3843,58 +4002,129 @@
 
 <section class="detail-section" id="registers">
   <h2>{{icon "layers"}} Registri</h2>
+  <div class="pomoc-poglavlje">
+  <details class="pomoc-podnaslovi" data-pomoc-podnaslovi open>
+    <summary><small>U ovom poglavlju</small><span>5 podnaslova</span>{{icon "chevron-down"}}</summary>
+    <nav aria-label="U ovom poglavlju: Registri">
+      <a href="#registri-ustroj">Ustroj: organizacija i dionice</a>
+      <a href="#registri-mjerenja">Mjerenja: letve, slivovi i kišomjeri</a>
+      <a href="#structures">Objekti: nasipi, crpne stanice, ustave i brane</a>
+      <a href="#watercourses">Vode: vodotoci i vodna tijela</a>
+      <a href="#registri-ostalo">Ostalo: teritorij, službe, firme i održavanje</a>
+    </nav>
+  </details>
   <div class="reg-card pomoc-tekst">
-    <p>Podloga na koju se sve ostalo veže. Rijetko se mijenja, ali kad je kriva, krivo je i sve
-      što se iz nje računa.</p>
+    <p>Registri su podloga na koju se veže sve ostalo u programu. Rijetko se mijenjaju. Kad je
+      registar kriv, krivo je i sve što se iz njega računa.</p>
     <p>U izborniku su Registri jedna stavka. Ona otvara popis registara po skupinama: Ustroj,
       Mjerenja, Objekti, Vode i Ostalo.</p>
-    <ul>
-      <li id="organizacija"><strong>Administrativna organizacija</strong> — ustroj kuće:
-        sektori, područja, uredi. Oznaka i naziv sektora otvaraju stranicu sektora s njegovim podacima
-        i gumbom <em>Dionice sektora</em>.
-        Uprava sektora ondje mijenja i žig centra. Za to joj treba modul Registri, a
-        Administracija ne treba.</li>
-      <li><strong>Dionice</strong> — branjene dionice s pripadajućim letvama, objektima i
-        stupnjevima obrane. Razrađeno gore, <a href="#sections">Dionice</a>.</li>
-      <li id="territories"><strong>Teritorij</strong> — županije, općine, naselja.
-        Naziv, poštanski broj i broj stanovnika naselja globalni administrator mijenja na
-        stranici općine, u retku naselja, gumbom <em>Spremi</em>.</li>
-      <li><strong>Službe</strong> — stožeri, civilna zaštita, 112, policija, vatrogasci, Crveni
-        križ i druge službene adrese koje se mogu birati kao primatelji akata.</li>
-      <li><strong>Vodomjerne postaje</strong> — letve: šifra, vodotok, stacionaža, kota nule i
-        pragovi obrane. Razrađeno gore, <a href="#stations">Letve</a>.</li>
-      <li id="structures"><strong>Objekti</strong> — crpke, ustave, propusti i ostalo što ima
-        svoje stanje i zapornice. Naslov stranice objekta nosi ikonu njegove vrste, istu kao na
-        karti (Administracija › Karte). Kad je na karti krug, posebna letva ili vlastita ikona,
-        naslov ima uobičajeni znak te vrste. Stranica nasipa i brane ima blok <em>Mjerodavni
-        vodomjeri</em>, složen iz dionica (<a href="#dionica-vodomjeri">Mjerodavni
-        vodomjeri</a>). Objekt se na karti crta gumbom <em>Uredi na karti</em> (<a href="#karta-uredjivanje">Crtanje na karti</a>).</li>
-      <li id="watercourses"><strong>Vodotoci i vodna tijela</strong> — rijeke, potoci, kanali,
-        jezera, akumulacije i retencije. Popis je tablica s kategorijom, utokom, dionicama, letvama i
-        stupcem <em>Na karti</em>, koji kaže je li tok ucrtan; čipovi biraju sve vode ili samo one s
-        dionicom ili postajom, a na mobitelu je svaka voda kartica. Kartica vode ima kartu toka, a
-        dionice i letve su retci koji vode ravno na svoju karticu. Obrazac je složen u ploče: naziv i
-        vrsta, tok, brojke, na karti i letve te napomena.
-        <p>Tok se crta samo na Karti. Globalni administrator to radi gumbom <em>Uredi tok na
-        Karti</em>, i kad toka još nema (<a href="#karta-uredjivanje">Crtanje na karti</a>). Spremaju
-        se samo crte, a točke rkm ostaju iz zapisa. KML ili GeoJSON s tokom učitava se na kartici
-        vode.</p>
-        <p>Akumulacija, retencija i jezero na karti imaju površinu, a ne crtu. Dok površina nije
-        ucrtana, na kartici stoji okvir <em>Površina akumulacije još nije ucrtana</em> s gumbom
-        <em>Ucrtaj na Karti</em>. Zapremina i površina zasad se pišu u napomenu; zaseban registar
-        akumulacija dolazi kasnije.</p>
-        <p>Oznake rkm na detaljnoj OSM liniji kalibriraju se između susjednih sidara iz ENC-a:
-        Dunav 1295,600–1432,900 i Drava 0,100–23,200 (izdanja 2018.). Klik na liniju
-        pokazuje pokrivenost, a oznake izvan nje označene su kao orijentacijske.
-        Izračun ne mijenja koordinate ni upisani rkm postaja i nije za navigaciju.</p></li>
-      <li id="firme"><strong>Licencirane firme</strong> — izvođači.</li>
-      <li id="maintenance"><strong>Održavanje</strong> — lokacije izvršenja usluga i stavke
-        radova. Ugovor o održavanju uvozi se iz Excela samo za svoje branjeno područje. Vodu
-        koje nema u registru ugovor dodaje samo kad ga upisuje uprava tog područja ili
-        sektora. Ostali je vežu na vodu iz registra.</li>
-      <li><strong>Sredstva</strong> — katalog, skladišta, promet, inventure i potrebe;
-        detaljno u odjeljku <a href="#sredstva">Sredstva</a>.</li>
-    </ul>
+    <p><strong>Sredstva nisu u Registrima.</strong> Imaju svoju stavku u izborniku.
+      Ondje su katalog, skladišta, promet, sredstva na terenu, inventure i potrebe za
+      nabavom. Detaljno su opisana u odjeljku <a href="#sredstva">Sredstva</a>.</p>
+
+    <h3 id="registri-ustroj">Ustroj: organizacija i dionice</h3>
+    <p>Skupina Ustroj u Registrima ima dva registra: Administrativnu organizaciju i Dionice.</p>
+    <p id="organizacija"><strong>Administrativna organizacija</strong> ima tri razine. Na vrhu je
+      krovna jedinica (direkcija). Ispod nje su sektori s odjelima i centrima obrane, a zatim
+      branjena područja s ispostavama i podcentrima. Na njih se vežu ovlasti, dionice i
+      zaduženja.</p>
+    <p>Oznaka i naziv sektora otvaraju stranicu sektora. Na njoj su podaci sektora i gumb
+      <em>Dionice sektora</em>.</p>
+    <p><strong>Žig centra.</strong> Uprava sektora na stranici sektora mijenja i žig centra. Za to
+      joj treba modul Registri, a modul Administracija ne treba.</p>
+    <p><strong>Dionice</strong> su branjene dionice s pripadajućim letvama, objektima i stupnjevima
+      obrane. Razrađene su u poglavlju <a href="#sections">Dionice</a>.</p>
+
+    <h3 id="registri-mjerenja">Mjerenja: letve, slivovi i kišomjeri</h3>
+    <p>Skupina Mjerenja u Registrima ima dva registra: Vodomjerne postaje te Slivove i kišomjere.</p>
+    <p><strong>Vodomjerne postaje</strong> su letve. Uz svaku letvu stoje šifra, vodotok, stacionaža,
+      kota nule, pragovi obrane, dionice i izvor očitanja. Razrađene su u poglavlju
+      <a href="#stations">Letve</a>.</p>
+    <p>U registru <strong>Slivovi i kišomjeri</strong> su međuslivovi, kišomjeri i izvedene
+      točke za prognozu. Opisani su u poglavlju <a href="#slivovi">Slivovi i kišomjeri</a>.</p>
+
+    <h3 id="structures">Objekti: nasipi, crpne stanice, ustave i brane</h3>
+    <p>Skupina Objekti u Registrima ima pet registara: Nasipi, Crpne stanice, Ustave, Brane i
+      Ostali objekti. Ostali objekti su sifoni, čepovi, propusti, pragovi, pregrade i objekti
+      drugih vrsta.</p>
+    <p>Uz registre objekata je i popis <em>Povezanost ustava i crpnih stanica</em>. On kaže koja
+      ustava radi uz koju crpnu stanicu.</p>
+    <p>Stanje crpne stanice upisuje se uz njezino očitanje. Položaj zapornice upisuje se uz
+      očitanje ustave (<a href="#ocitanja-objekti">Ustave i crpne stanice</a>).</p>
+    <p><strong>Ustava u sklopu crpne stanice.</strong> Zapornica takve ustave upisuje se u
+      očitanju crpne stanice.</p>
+    <p>Ispod naslova stranice objekta piše njegova vrsta, sektor i branjeno područje. Objekt se na
+      karti crta gumbom <em>Uredi na Karti</em> (<a href="#karta-uredjivanje">Crtanje na
+      karti</a>).</p>
+    <p><strong>Nasip i brana.</strong> Stranica nasipa i brane ima blok <em>Mjerodavne
+      letve</em>. Blok je složen iz dionica na kojima objekt stoji
+      (<a href="#dionica-vodomjeri">Mjerodavni vodomjeri</a>).</p>
+
+    <h3 id="watercourses">Vode: vodotoci i vodna tijela</h3>
+    <p>Skupina Vode u Registrima ima registar <strong>Vodotoci</strong>. U njemu su vodotoci i
+      vodna tijela: rijeke, potoci, kanali, jezera, akumulacije i retencije.</p>
+    <p>Popis voda je tablica sa stupcima kategorija, utok, dionice, letve i <em>Na karti</em>.
+      Stupac <em>Na karti</em> kaže je li tok ucrtan. Čipovi biraju sve vode ili samo vode s
+      dionicom ili postajom. Na mobitelu je svaka voda kartica.</p>
+    <p>Kartica vode ima kartu toka. Dionice i letve su na kartici retci koji vode ravno na svoju
+      karticu.</p>
+    <p>Obrazac vode složen je u ploče: naziv i vrsta, tok, brojke, na karti i letve te
+      napomena.</p>
+
+    <h4 id="registri-crtanje-toka">Crtanje toka i točke rkm</h4>
+    <p>Tok vode crta globalni administrator, i to samo na Karti. Za to na kartici vode
+      ima gumb <em>Uredi tok na Karti</em>. Gumb radi i kad toka još nema
+      (<a href="#karta-uredjivanje">Crtanje na karti</a>).</p>
+    <p>Kad se na Karti mijenja samo crta toka, spremaju se samo crte. Točke rkm tada ostaju iz
+      zapisa.</p>
+    <p><strong>Nova stacionaža.</strong> Za vode osim Dunava i Drave na Karti se može generirati
+      nova stacionaža ili učitati datoteka s točkama km. Tada se sprema cijeli crtež, a nove točke
+      rkm zamijene stare (<a href="#karta-uredjivanje-stacionaza">Točke km i stacionaža</a>).</p>
+    <p>KML ili GeoJSON s tokom učitava se na kartici vode.</p>
+
+    <h4 id="registri-akumulacije">Akumulacije, retencije i jezera</h4>
+    <p>Akumulacija, retencija i jezero na karti imaju površinu, a ne crtu. Dok površina nije
+      ucrtana, na kartici vode stoji okvir <em>Površina akumulacije još nije ucrtana</em>. Za
+      jezero i retenciju u okviru piše „jezera” ili „retencije”.</p>
+    <p>Globalni administrator u okviru ima gumb <em>Ucrtaj na Karti</em>. Ucrtanu površinu mijenja
+      gumbom <em>Uredi na Karti</em> na kartici vode.</p>
+    <p>Zapremina i površina akumulacije zasad se pišu u napomenu. Zaseban registar akumulacija
+      dolazi kasnije.</p>
+
+    <h4 id="registri-rkm">Oznake rkm na Dunavu i Dravi</h4>
+    <p>Oznake rkm na detaljnoj OSM liniji Dunava i Drave kalibriraju se između susjednih sidara
+      iz ENC-a. Sidra pokrivaju Dunav 1295,600–1432,900 i Dravu 0,100–23,200 (izdanja
+      2018.).</p>
+    <p>Klik na liniju pokazuje pokrivenost. Oznake izvan nje označene su kao orijentacijske.</p>
+    <p>Izračun ne mijenja koordinate ni upisani rkm postaja. Nije za navigaciju.</p>
+
+    <h3 id="registri-ostalo">Ostalo: teritorij, službe, firme i održavanje</h3>
+    <p>Skupina Ostalo u Registrima ima tri registra: Teritorij, Licencirane firme i
+      Održavanje.</p>
+    <p id="territories"><strong>Teritorij</strong> čine županije, gradovi i općine te naselja.
+      Naziv, poštanski broj i broj stanovnika naselja mijenja globalni administrator:</p>
+    <ol>
+      <li>Na stranici grada ili općine pritisnite <em>Uredi</em>.</li>
+      <li>U odjeljku <em>Naselja</em> promijenite podatke u retku naselja.</li>
+      <li>Pritisnite <em>Spremi</em> u tom retku.</li>
+    </ol>
+    <p><strong>Spremi na dnu obrasca.</strong> Gumb <em>Spremi</em> na dnu obrasca sprema samo
+      podatke grada ili općine, a ne naselja.</p>
+    <p><strong>Službe</strong> su dio Teritorija, a ne zaseban registar. Upisuju se na kartici
+      županije, u odjeljku <em>Službe za obranu</em>. Služba vrijedi za cijelu županiju ili samo
+      za jedan grad ili općinu. Službe se mogu birati kao primatelji akata
+      (<a href="#akti-primatelji">Primatelji akta</a>).</p>
+    <p>Vrsta službe bira se u obrascu, u polju <em>Vrsta</em>. Ondje su područni ured civilne
+      zaštite, služba za prevenciju i pripravnost, županijski centar 112, policijska uprava i
+      policijska postaja. Tu su i lučka kapetanija, stožer civilne zaštite županije, vatrogasna
+      zajednica, Crveni križ i ostalo.</p>
+    <p>Službe upisuju globalni administrator i uprava sektora.</p>
+    <p id="firme"><strong>Licencirane firme</strong> su izvođači radova u obrani i održavanju.</p>
+    <p id="maintenance">U registru <strong>Održavanje</strong> su lokacije izvršenja usluga i stavke
+      radova. Ugovor o održavanju uvozi se iz Excela, i to samo za svoje branjeno područje.</p>
+    <p><strong>Voda koje nema u registru.</strong> Ugovor je dodaje samo kad ga upisuje uprava tog
+      područja ili sektora. Ostali vodu iz ugovora vežu na vodu iz registra.</p>
+  </div>
   </div>
   {{template "pomocPoglavljeNav" (list "Djelatnici i dežurstva" "#users" "Slivovi i kišomjeri" "#slivovi")}}
 </section>
@@ -3910,54 +4140,100 @@
   </details>
   <div class="reg-card pomoc-tekst">
     <p>Registar prikazuje <strong>međuslivove između susjednih vodomjernih postaja</strong>: dio
-      prostora s kojega voda pritječe između gornje i donje letve. Na karti su zajedno poligoni
-      međuslivova, tokovi rijeka, postaje i točke meteoroloških ulaza, pa se može provjeriti što
-      pripada kojem dijelu prognostičkog lanca.</p>
-    <p>Na vrhu stranice su brojke i tablica međuslivova: oznaka, naziv, površina, broj stvarnih
-      kišomjera, broj izvedenih točaka sa zbrojem težina i letve za koje međusliv ulazi u
-      prognozu. Zbroj težina koji nije oko 1 je istaknut. Naziv međusliva vodi na njegov odjeljak
-      niže, a na mobitelu je svaki međusliv kartica.</p>
-    <p>Na karti su svi međuslivovi plavi, a oznaka A–O stoji na sredini svakoga. Stvarni kišomjer
-      je puna točka, a izvedena točka prazan prsten u boji visinskog pojasa.</p>
+      prostora s kojega voda pritječe između gornje i donje letve.</p>
+    <p>Na karti su zajedno poligoni međuslivova, tokovi rijeka, postaje i točke meteoroloških
+      ulaza. Tako se može provjeriti što pripada kojem dijelu prognostičkog lanca.</p>
+    <p>Na vrhu stranice su brojke i tablica međuslivova. Tablica ima oznaku, naziv, površinu, broj
+      stvarnih kišomjera, broj izvedenih točaka sa zbrojem težina i letve za koje međusliv ulazi u
+      prognozu. Zbroj težina koji nije oko 1 je istaknut.</p>
+    <p>Naziv međusliva vodi na njegov odjeljak niže na stranici. Na mobitelu je svaki međusliv
+      kartica.</p>
+    <p>Ispod tablice međuslivova, a iznad karte, je tablica <strong>Kiša po međuslivovima</strong>.
+      Pokazuje što je palo u zadnja 72 i 24 sata i što se očekuje u idućih 48 sati. Pokazuje i
+      koliko je to rijetko te gdje će porasti voda. Jača kiša je na vrhu. Ista kiša piše i u
+      zaglavlju svakog međusliva.</p>
+    <p>Na karti su svi međuslivovi plavi, a oznaka međusliva (slovo A, B, C…) stoji na sredini
+      svakoga. Stvarni kišomjer je puna točka, a izvedena točka prazan prsten u boji visinskog
+      pojasa. Neaktivna izvedena točka je siva, s isprekidanim rubom.</p>
+    <p><strong>Izvor karte.</strong> Poligoni međuslivova potječu iz HydroBASINS/HydroSHEDS skupa
+      (CC BY 4.0). Tokovi rijeka su crte iz registra voda. Većina je iz OpenStreetMapa (ODbL), a
+      neke su ucrtane na Karti ili učitane iz KML-a ili GeoJSON-a. Izvor ostaje naveden uz
+      prikaz.</p>
 
     <h3 id="slivovi-kisomjeri">Kišomjeri i izvedene točke</h3>
-    <p>Registar razlikuje dvije vrste postaja. <strong>Stvarni kišomjeri</strong> mjere (DHMZ,
-      Hrvatske vode): imaju izvor, šifru postaje kod izvora i korak mjerenja, a nizovi im stoje u
-      hidrološkoj arhivi. Mjere samo svoje mjesto, pa nemaju težinu i model ih ne zbraja u oborinu
-      sliva; služe za usporedbu i ispravak izvedenih točaka. Stvarne kišomjere svaki krug čita
-      čvor koji izdaje prognozu: postaje DHMZ-a s letva.voda.hr, računom čvora za Hrvatske vode
-      (isti kao za mletva.voda.hr), a postaje mreže pljusak.com (amaterske) s javne tablice.
-      Ostali čvorovi mjerenja zadnjih 48 sati primaju uz izdanje prognoze. Jednom dnevno taj
-      čvor, ako drži izvorne datoteke arhive, uloži mjerenja u arhivu i odmah izda nove pakete;
-      pretplatnici ih dohvaćaju sami. Kišomjeri
-      nacionalnih službi Austrije, Mađarske, Slovenije i Slovačke preuzeti su s DanubeHIS-a (dnevni
-      zbroj od 2024.) i zasad se ne osvježavaju sami.</p>
-    <p>Ručni kišomjer uz letvu nema izvor na mreži. U njegovom obrascu bira se <em>Uz letvu</em>, a
-      kiša se upisuje uz očitanje te letve (<a href="#ocitanja-uz-vodostaj">Temperatura, protok, led i kiša</a>).
-      Jedna letva ima najviše jedan kišomjer. Dnevni model letve na rječici može uz kišu međusliva
-      izabrati i kišu jednog stvarnog kišomjera (<a href="#prognoze-model">Model za novu letvu</a>).</p>
-    <p>Na stranici slivova svaki međusliv ima oba popisa, izvedene točke i prave kišomjere, a svaka
-      kartica nosi dvije oznake: vrstu (<em>izvedena točka</em> ili <em>pravi kišomjer</em>) i ulazi
-      li postaja u dnevnu prognozu. U prognozu ulazi aktivna izvedena točka s težinom, u međuslivu čiju
-      kišu dnevni model čita; uz naslov međusliva piše za koje letve. Kad postaja ne ulazi, na kartici
-      piše zašto. Klik na karticu otvara stranicu kišomjera.</p>
-    <p>Stranica kišomjera počinje podacima o točki: vrsta, izvor i šifra postaje, korak, međusliv,
-      položaj, visina i koliko još točaka ima isti međusliv. Ispod je oborina zadnjih sedam dana po
-      danima, sa zbrojem; dan bez podatka piše „—”, a ne 0,0, da se ne zamijeni sa suhim danom.
-      Dalje su prognoza kiše, graf, popis očitanja i historijat.</p>
-    <p>Na vrhu stranice je tablica <strong>Kiša po međuslivovima</strong>: palo u zadnja 24 sata,
-      očekivano u idućih 48, koliko je to rijetko i gdje će porasti voda, s jačom kišom na vrhu.
-      Ista kiša piše i u zaglavlju svakog međusliva.</p>
-    <p><strong>Izvedene točke</strong> (kvazi-kišomjeri) nisu fizički uređaji. Točke predstavljaju dijelove međusliva i visinske pojaseve na kojima
-      program iz Open‑Metea preuzima oborinu, snijeg i temperaturu iz ERA5‑Land reanalize i vremenske
-      prognoze. Težina govori koliki dio međusliva točka zastupa; zbroj težina aktivnih točaka treba
-      biti približno 1. Meteorološki nizovi čuvaju se odvojeno od registra.</p>
-    <p>Globalni administrator može dodati i urediti točku ili je premjestiti izravno na karti.
-      U obrascu se ploča <em>Što predstavlja u međuslivu</em> (srednja visina, površina, težina)
-      vidi samo uz izvedenu točku.
-      Nakon izmjene treba provjeriti koordinate, visinski pojas, površinu i zbroj težina. Poligoni
-      potječu iz HydroBASINS/HydroSHEDS skupa (CC BY 4.0), a tokovi iz OpenStreetMapa (ODbL); izvor
-      ostaje naveden uz prikaz.</p>
+    <p>Registar razlikuje dvije vrste postaja: stvarne kišomjere i izvedene točke.</p>
+    <p><strong>Stvarni kišomjeri</strong> mjere (DHMZ, Hrvatske vode). Imaju izvor, šifru postaje
+      kod izvora i korak mjerenja, a nizovi im stoje u hidrološkoj arhivi.</p>
+    <p>Stvarni kišomjer mjeri samo svoje mjesto, pa nema težinu i model ga ne zbraja u oborinu
+      sliva. Stvarni kišomjeri služe za usporedbu s izvedenim točkama.</p>
+    <p><strong>Izvedene točke</strong> (kvazi-kišomjeri) nisu fizički uređaji. Točke predstavljaju
+      dijelove međusliva i visinske pojaseve. Na njima program iz Open‑Metea preuzima oborinu,
+      snijeg i temperaturu.</p>
+    <p>Uživo ih svaki sat preuzima čvor koji izdaje prognozu: za prošle dane analizu vremenskih
+      modela, a za iduće dane vremensku prognozu.</p>
+    <p>Povijest u hidrološkoj arhivi je reanaliza ERA5 (oborina i snijeg) i ERA5‑Land (temperatura
+      i visina snijega). Reanaliza kasni oko pet dana. Za zadnje dane zato u arhivi stoji analiza
+      s Open‑Metea, dok reanaliza ne stigne.</p>
+    <p>Težina govori koliki dio međusliva točka zastupa. Zbroj težina aktivnih točaka treba biti
+      približno 1. Meteorološki nizovi čuvaju se odvojeno od registra.</p>
+    <p><strong>Kišomjer u modelu rječice.</strong> Dnevni model letve na rječici može uz kišu
+      međusliva izabrati i kišu jednog stvarnog kišomjera
+      (<a href="#prognoze-model">Model za novu letvu</a>).</p>
+
+    <h4 id="slivovi-mjerenja">Odakle stižu mjerenja kišomjera</h4>
+    <p>Mjerenja stvarnih kišomjera svaki krug čita čvor koji izdaje prognozu. Postaje DHMZ-a čita s
+      letva.voda.hr, gdje se prijavljuje računom čvora za Hrvatske vode (istim kao za
+      mletva.voda.hr).</p>
+    <p>Postaje mreže pljusak.com (amaterske) isti čvor čita s javne tablice.</p>
+    <p>Ostali čvorovi mjerenja zadnjih 48 sati primaju uz izdanje prognoze.</p>
+    <p>Jednom dnevno čvor koji izdaje prognozu, ako drži izvorne datoteke arhive, uloži mjerenja u
+      arhivu. Odmah zatim izda nove pakete, a pretplatnici ih dohvaćaju sami.</p>
+    <p><strong>Kišomjeri drugih država</strong> preuzeti su s DanubeHIS-a. To su kišomjeri
+      nacionalnih službi Austrije, Mađarske, Slovenije i Slovačke. Imaju dnevni zbroj od rujna
+      2024., a neki od siječnja 2025. Zasad se ne osvježavaju sami.</p>
+    <p><strong>Ručni kišomjer uz letvu</strong> nema izvor na mreži. U
+      njegovom obrascu bira se <em>Uz letvu</em>, a kiša se upisuje uz očitanje te letve
+      (<a href="#ocitanja-uz-vodostaj">Temperatura, protok, led i kiša</a>). Jedna letva ima
+      najviše jedan kišomjer.</p>
+    <p>Polje <em>Izvor podataka</em> ručnom kišomjeru ipak treba popuniti, jer ga obrazac traži za
+      svaki stvarni kišomjer. Upiše se tko ga očitava, na primjer hv. Šifra postaje ostaje
+      prazna.</p>
+
+    <h4 id="slivovi-kartice">Kartice postaja na stranici slivova</h4>
+    <p>Na stranici slivova svaki međusliv ima oba popisa postaja: izvedene točke i prave kišomjere.
+      Svaka kartica postaje nosi dvije oznake: vrstu (<em>izvedena točka</em> ili <em>pravi
+      kišomjer</em>) i ulazi li postaja u dnevnu prognozu.</p>
+    <p>U prognozu ulazi aktivna izvedena točka s težinom, u međuslivu čiju kišu dnevni model čita.
+      Uz naslov međusliva piše za koje letve međusliv ulazi u prognozu.</p>
+    <p>Kad postaja ne ulazi u prognozu, na kartici piše zašto. Klik na karticu otvara stranicu
+      kišomjera.</p>
+
+    <h4 id="slivovi-stranica-kisomjera">Stranica kišomjera</h4>
+    <p>Stranica kišomjera otvara se klikom na karticu postaje na stranici slivova. Na vrhu su naziv,
+      vrsta, izvor i šifra postaje (kod izvedene točke visinski pojas) i međusliv.</p>
+    <p>Uz njih piše za koje letve točka ulazi u prognozu, a ako ne ulazi, zašto.</p>
+    <p>Na vrhu stranice su dvije kartice, <em>Očitanja</em> i <em>Historijat</em>. Na Historijatu
+      su nizovi iz hidrološke arhive, po godinama i mjesecima.</p>
+    <p>Na kartici Očitanja jedno uz drugo stoje oborina zadnjih sedam dana i ploča
+      <strong>Podaci</strong>. Na širokom zaslonu oborina je lijevo, a podaci desno. Na uskom je
+      oborina iznad podataka.</p>
+    <p>Oborina zadnjih sedam dana je po danima, sa zbrojem. Dan bez podatka piše „—”, a ne 0,0, da
+      se ne zamijeni sa suhim danom.</p>
+    <p>Ploča Podaci ima šifru, vrstu, izvor i šifru postaje, letvu uz koju kišomjer stoji, korak,
+      međusliv, položaj, visinu i je li točka aktivna. Na njoj piše i koliko još točaka ima isti
+      međusliv te napomena.</p>
+    <p>Ispod je odjeljak <strong>Sada</strong>: kiša u zadnjem satu, zadnja 24 i 72 sata i zbroj
+      za izabrano razdoblje. Uz to je prognoza kiše za 24 i 72 sata i po danima. Zatim slijede graf
+      kiše i popis očitanja.</p>
+    <p><strong>Izvedena točka</strong> ne mjeri, pa su njezine brojke procjena modela, a ne
+      mjerenje. Stranica to napiše i iznad odjeljka Sada.</p>
+
+    <h4 id="slivovi-administrator">Za administratora</h4>
+    <p>Točke u registru slivova može dodati i urediti globalni administrator. Točku može
+      premjestiti i izravno na karti.</p>
+    <p>U obrascu se ploča <em>Što predstavlja u međuslivu</em> (srednja visina, površina, težina)
+      vidi samo uz izvedenu točku.</p>
+    <p>Nakon izmjene treba provjeriti koordinate, visinski pojas, površinu i zbroj težina.</p>
   </div>
   </div>
   {{template "pomocPoglavljeNav" (list "Registri" "#registers" "Administracija" "#admin")}}
