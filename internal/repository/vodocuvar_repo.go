@@ -743,12 +743,17 @@ func (r *VodocuvarRepository) ZadaciZaList(ctx context.Context, listID string) (
 	return out, rows.Err()
 }
 
-// ZadaciVodocuvara vraća sve zadatke vodočuvara, najnoviji prvo
+// ZadaciVodocuvara vraća zadatke vodočuvara, najnoviji prvo: sve otvorene i
+// najviše limit zaključenih. Granica drži kratkim popis zadataka na stranici
+// lista; otvoreni zadatak nikad ne smije izostati, pa nje se ne tiče.
 func (r *VodocuvarRepository) ZadaciVodocuvara(ctx context.Context, userID string, limit int) ([]models.Zadatak, error) {
 	if limit <= 0 {
 		limit = 100
 	}
-	rows, err := r.db.QueryContext(ctx, `SELECT `+zadatakColumns+` FROM vodocuvarski_zadaci WHERE user_id = ? ORDER BY zadano_at DESC LIMIT ?`, userID, limit)
+	rows, err := r.db.QueryContext(ctx, `SELECT `+zadatakColumns+` FROM vodocuvarski_zadaci WHERE user_id = ?
+		AND (status IN ('', ?) OR id IN (SELECT id FROM vodocuvarski_zadaci WHERE user_id = ? AND status NOT IN ('', ?)
+			ORDER BY zadano_at DESC LIMIT ?))
+		ORDER BY zadano_at DESC`, userID, models.ZadatakOtvoren, userID, models.ZadatakOtvoren, limit)
 	if err != nil {
 		return nil, err
 	}

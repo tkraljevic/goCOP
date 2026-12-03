@@ -2,10 +2,14 @@ package web
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
+	"gocop/internal/db"
 	"gocop/internal/models"
 	"gocop/internal/service"
 
@@ -31,7 +35,7 @@ func imena(racuni []models.User) string {
 // Svaki sažetak provjerava se jednom, isključeni računi se ne provjeravaju;
 // na popisu su samo uključeni računi koje stara lozinka otvara, po
 // sadašnjem sažetku
-func TestPregledStarihLozinki(t *testing.T) {
+func TestProvjeraStareLozinke(t *testing.T) {
 	provjera := 0
 	s := &stareLozinke{provjeri: func(h string) bool { provjera++; return strings.HasPrefix(h, "stara") }}
 	ana := racunSaSazetkom("ana", "stara-1", true)
@@ -97,12 +101,12 @@ func TestStaraLozinkaZakljucavaSesiju(t *testing.T) {
 		t.Errorf("račun zabilježen pri prijavi: provjera %d", provjera)
 	}
 	if (&Server{}).StaraLozinkaZakljucava("stara") {
-		t.Error("bez pregleda starih lozinki sesija je zaključana")
+		t.Error("bez pregleda pri pokretanju sesija je zaključana")
 	}
 }
 
 // Račun zabilježen pri prijavi dok pregled traje ostaje zabilježen
-func TestPregledStarihLozinkiCuvaZabiljezeno(t *testing.T) {
+func TestProvjeraStareLozinkeCuvaZabiljezeno(t *testing.T) {
 	s := &stareLozinke{}
 	tudji := racunSaSazetkom("tudji", "stigao-razmjenom", true)
 	s.provjeri = func(string) bool { s.zabiljezi(&tudji); return false }
@@ -114,7 +118,7 @@ func TestPregledStarihLozinkiCuvaZabiljezeno(t *testing.T) {
 
 // Prekinut pregled ništa ne provjerava; prazan ili nepostojeći popis ne
 // pada
-func TestPregledStarihLozinkiPrekinut(t *testing.T) {
+func TestProvjeraStareLozinkePrekinut(t *testing.T) {
 	ctx, prekini := context.WithCancel(context.Background())
 	prekini()
 	s := &stareLozinke{provjeri: func(string) bool { t.Error("prekinut pregled provjerava"); return true }}
@@ -192,6 +196,190 @@ func TestPregledajStareLozinkeNaPosluzitelju(t *testing.T) {
 	}
 	if _, err := s.racuniSaStaromLozinkom(); err == nil {
 		t.Error("greška baze za stranicu Djelatnici se ne javlja")
+	}
+}
+
+// ishodUBazi je zapamćen ishod u praznoj bazi
+func ishodUBazi(t *testing.T, inacica string) *ishodNaDisku {
+	t.Helper()
+	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "lozinke.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { baza.Close() })
+	return &ishodNaDisku{baza: func() *sql.DB { return baza }, inacica: inacica}
+}
+
+// zapisiUBazi su reci tablice kao „otisak inačica otvara”, poredani
+func zapisiUBazi(t *testing.T, d *ishodNaDisku) []string {
+	t.Helper()
+	rows, err := d.baza().Query(`SELECT otisak || ' ' || inacica || ' ' || otvara FROM stara_lozinka_ishod ORDER BY 1`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var r string
+		if err := rows.Scan(&r); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, r)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// Ishod provjere pamti se na disku: drugo pokretanje s istim računima ne
+// provjerava nijedan sažetak i ne piše ništa, promijenjena lozinka se
+// provjeri, a zapis za sažetak kojeg više nema briše se. Na disku je
+// otisak sažetka, ne sam sažetak. Nova inačica stare lozinke provjeri sve
+// iznova.
+func TestProvjeraStareLozinkePamtiNaDisku(t *testing.T) {
+	disk := ishodUBazi(t, "v1")
+	provjera := 0
+	pokreni := func(d *ishodNaDisku) *stareLozinke {
+		return &stareLozinke{disk: d, provjeri: func(h string) bool { provjera++; return strings.HasPrefix(h, "stara") }}
+	}
+	racuni := []models.User{racunSaSazetkom("ana", "stara-1", true), racunSaSazetkom("iva", "nova", true),
+		racunSaSazetkom("admin", "stara-2", false), racunSaSazetkom("eva", "stara-1", true)}
+	dnevnik := dnevnikPrograma(t)
+
+	if got := imena(pokreni(disk).pregledaj(context.Background(), racuni)); got != "ana,eva" || provjera != 2 {
+		t.Fatalf("prvo pokretanje: %q, provjera %d", got, provjera)
+	}
+	zapisi := zapisiUBazi(t, disk)
+	if want := []string{otisakSazetka("nova") + " v1 0", otisakSazetka("stara-1") + " v1 1"}; !slices.Equal(zapisi, slices.Sorted(slices.Values(want))) {
+		t.Errorf("na disku: %q", zapisi)
+	}
+
+	// drugo pokretanje: tablica se ne smije ni dirati
+	if _, err := disk.baza().Exec(`CREATE TRIGGER bez_upisa BEFORE DELETE ON stara_lozinka_ishod BEGIN SELECT RAISE(ABORT, 'upis'); END`); err != nil {
+		t.Fatal(err)
+	}
+	provjera = 0
+	if got := imena(pokreni(disk).pregledaj(context.Background(), racuni)); got != "ana,eva" || provjera != 0 {
+		t.Errorf("drugo pokretanje: %q, provjera %d", got, provjera)
+	}
+	if dnevnik.Len() > 0 {
+		t.Errorf("drugo pokretanje: %q", dnevnik.String())
+	}
+	if _, err := disk.baza().Exec(`DROP TRIGGER bez_upisa`); err != nil {
+		t.Fatal(err)
+	}
+
+	// promijenjena lozinka
+	racuni[1].PasswordHash = "nova-2"
+	provjera = 0
+	if got := imena(pokreni(disk).pregledaj(context.Background(), racuni)); got != "ana,eva" || provjera != 1 {
+		t.Errorf("promijenjena lozinka: %q, provjera %d", got, provjera)
+	}
+	zapisi = zapisiUBazi(t, disk)
+	if want := []string{otisakSazetka("nova-2") + " v1 0", otisakSazetka("stara-1") + " v1 1"}; !slices.Equal(zapisi, slices.Sorted(slices.Values(want))) {
+		t.Errorf("nakon promjene: %q", zapisi)
+	}
+	for _, z := range zapisi {
+		if strings.Contains(z, "stara-1") || strings.Contains(z, "nova") {
+			t.Errorf("na disku je sam sažetak: %q", z)
+		}
+	}
+
+	// nova inačica stare lozinke
+	provjera = 0
+	druga := &ishodNaDisku{baza: disk.baza, inacica: "v2"}
+	if got := imena(pokreni(druga).pregledaj(context.Background(), racuni)); got != "ana,eva" || provjera != 2 {
+		t.Errorf("nova inačica: %q, provjera %d", got, provjera)
+	}
+	zapisi = zapisiUBazi(t, disk)
+	if len(zapisi) != 2 || !strings.Contains(zapisi[0], " v2 ") || !strings.Contains(zapisi[1], " v2 ") {
+		t.Errorf("nova inačica na disku: %q", zapisi)
+	}
+
+	// prekinut pregled ne piše na disk
+	ctx, prekini := context.WithCancel(context.Background())
+	prekini()
+	pokreni(&ishodNaDisku{baza: disk.baza, inacica: "v3"}).pregledaj(ctx, racuni)
+	if got := zapisiUBazi(t, disk); !slices.Equal(got, zapisi) {
+		t.Errorf("prekinut pregled: %q", got)
+	}
+}
+
+// Tablica koja se ne da pročitati ni pisati ne ruši pregled: provjere se
+// svi računi, a greške idu u dnevnik
+func TestProvjeraStareLozinkeBezTablice(t *testing.T) {
+	disk := ishodUBazi(t, "v1")
+	if _, err := disk.baza().Exec(`DROP TABLE stara_lozinka_ishod`); err != nil {
+		t.Fatal(err)
+	}
+	dnevnik := dnevnikPrograma(t)
+	provjera := 0
+	s := &stareLozinke{disk: disk, provjeri: func(h string) bool { provjera++; return h == "stara" }}
+	if got := imena(s.pregledaj(context.Background(), []models.User{racunSaSazetkom("ana", "stara", true)})); got != "ana" || provjera != 1 {
+		t.Errorf("bez tablice: %q, provjera %d", got, provjera)
+	}
+	if !strings.Contains(dnevnik.String(), "nije pročitana") || !strings.Contains(dnevnik.String(), "nije zapamćena") {
+		t.Errorf("dnevnik: %q", dnevnik.String())
+	}
+	if (&ishodNaDisku{}).db() != nil {
+		t.Error("ishod bez baze")
+	}
+
+	// upis koji ne prođe ne ostavlja pola tablice
+	disk = ishodUBazi(t, "v1")
+	if _, err := disk.baza().Exec(`CREATE TRIGGER bez_upisa BEFORE INSERT ON stara_lozinka_ishod BEGIN SELECT RAISE(ABORT, 'upis'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if err := disk.zapisi(context.Background(), zapamceno{}, map[string]bool{otisakSazetka("stara"): true}); err == nil {
+		t.Error("upis koji ne prođe ne javlja grešku")
+	}
+	if zapisi := zapisiUBazi(t, disk); len(zapisi) != 0 {
+		t.Errorf("nakon neuspjelog upisa: %q", zapisi)
+	}
+	if err := disk.baza().Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := disk.zapisi(context.Background(), zapamceno{}, map[string]bool{otisakSazetka("stara"): true}); err == nil {
+		t.Error("zatvorena baza ne javlja grešku")
+	}
+}
+
+// Nakon ponovnog pokretanja zapamćen ishod „otvara” i dalje blokira: prijava
+// starom lozinkom se odbija, otvorena prijava se gasi, a račun stoji na
+// popisu za stranicu Djelatnici, sve bez ijedne nove provjere sažetka
+func TestZapamcenaStaraLozinkaBlokiraNakonPokretanja(t *testing.T) {
+	o := novaOkolinaPrijave(t)
+	stari := o.racun("pperic", staraPocetnaLozinka, false, true)
+	o.racun("ana", "anina-lozinka", false, false)
+	korisnici := service.NewUserService(o.repo, o.auth, service.NewSSEBroker())
+	disk := &ishodNaDisku{baza: func() *sql.DB { return o.baza }, inacica: service.OznakaStareLozinke()}
+	prvo := &Server{userService: korisnici, authService: o.auth,
+		stareLozinke: &stareLozinke{provjeri: o.auth.ImaStaruLozinku, disk: disk}}
+	prvo.PregledajStareLozinke(context.Background())
+
+	drugo := &Server{userService: korisnici, authService: o.auth, stareLozinke: &stareLozinke{disk: disk,
+		provjeri: func(string) bool { t.Error("drugo pokretanje provjerava sažetak"); return false }}}
+	sesija, err := o.auth.OtvoriSesiju(stari, "192.168.1.50", "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	drugo.PregledajStareLozinke(context.Background())
+	if _, _, err := o.auth.AuthenticateSession(sesija.ID); err == nil {
+		t.Error("otvorena prijava računa sa starom lozinkom nije ugašena")
+	}
+	if racuni, err := drugo.racuniSaStaromLozinkom(); err != nil || imena(racuni) != "pperic" {
+		t.Errorf("za stranicu Djelatnici: %q %v", imena(racuni), err)
+	}
+	o.auth.SetZakljucanaLozinka(drugo.StaraLozinkaZakljucava)
+	if sesija, err = o.auth.OtvoriSesiju(stari, "192.168.1.50", "test"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := o.auth.AuthenticateSession(sesija.ID); !errors.Is(err, service.ErrSessionExpired) {
+		t.Errorf("prijava sa starom lozinkom nakon pokretanja: %v", err)
+	}
+	if _, err := o.auth.ProvjeriPrijavu("pperic", staraPocetnaLozinka); !errors.Is(err, service.ErrStaraLozinka) {
+		t.Errorf("prijava starom lozinkom: %v", err)
 	}
 }
 

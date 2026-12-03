@@ -249,9 +249,10 @@ func TestPopisiZadataka(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(idZadataka(l), []string{"z-obavljen", "z-luka"}) {
 		t.Errorf("zadaci lista %v, %v", idZadataka(l), err)
 	}
-	l, err = repo.ZadaciVodocuvara(ctx, vodocuvarMarko, 2)
-	if err != nil || !reflect.DeepEqual(idZadataka(l), []string{"z-ponoc-11", "z-vecer-10"}) {
-		t.Errorf("dva najnovija %v, %v", idZadataka(l), err)
+	// granica pazi samo na zaključene: četiri otvorena i jedan obavljen
+	l, err = repo.ZadaciVodocuvara(ctx, vodocuvarMarko, 1)
+	if err != nil || !reflect.DeepEqual(idZadataka(l), []string{"z-ponoc-11", "z-vecer-10", "z-obavljen", "z-plan-11", "z-plan-10"}) {
+		t.Errorf("uz granicu 1 %v, %v", idZadataka(l), err)
 	}
 	if l, err = repo.ZadaciVodocuvara(ctx, vodocuvarMarko, 0); err != nil || len(l) != 5 {
 		t.Errorf("bez ograničenja %d zadataka, htio 5", len(l))

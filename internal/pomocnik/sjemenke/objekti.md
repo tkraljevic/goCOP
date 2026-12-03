@@ -14,6 +14,8 @@ kada: kad korisnik pita za ustavu, crpnu stanicu, zapornicu, rad agregata ili vo
   očitanja): `get_structure`. Objekt zadaješ id-om, šifrom ili nazivom.
   Kad više objekata ima isti naziv, alat to javi; tada uzmi id iz
   `list_structures`.
+- **Koliko ih ima**: čitaj `total` i `total_by_kind` (broj po vrsti, npr.
+  koliko je ustava, a koliko crpnih stanica). Ne broji stavke sam.
 
 ## Matično područje i područja koja prate
 
@@ -26,8 +28,9 @@ praćenje navedi posebno.
 
 ## Ustava
 
-- Ustava drži dvije vode i ima letvu s obje strane: **uzvodno** i
-  **nizvodno** (`gauges`, polje `side`). Nizvodna letva može biti u
+- Ustava ima **zapornicu** i drži dvije vode, s letvom s obje strane:
+  **uzvodno** i **nizvodno** (`gauges`, polje `side`). Ustava nema
+  agregate ni sate rada; oni postoje samo na crpnoj stanici. Nizvodna letva može biti u
   drugom branjenom području od same ustave; to nije greška.
 - **Zapornica** je zatvorena ili otvorena, a uz otvorenu može pisati
   koliko je otvorena u postocima. Položaj zapornice čitaš iz zadnjeg

@@ -12,8 +12,10 @@ package web
 // račune vidi na stranici Djelatnici.
 //
 // Provjera jednog sažetka traje desetinku sekunde, pa se ishod pamti po
-// sažetku. Uključeni računi pregledaju se jednom, u pozadini nakon
-// pokretanja. Sažetak koji pregled nije vidio (prijava otvorena prije
+// sažetku, u memoriji i na disku ovog računala (stare_lozinke_disk.go).
+// Uključeni računi pregledaju se jednom, u pozadini nakon pokretanja, a
+// bcrypt ide samo za sažetke kojih nema u zapamćenom (novi račun,
+// promijenjena ili poništena lozinka, račun stigao razmjenom). Sažetak koji pregled nije vidio (prijava otvorena prije
 // pregleda, račun stigao razmjenom ili ponovno uključen) provjeri se kad
 // zatreba: pri zahtjevu prijavljene osobe i, nakon pregleda, na stranici
 // Djelatnici. Čim se lozinka promijeni ili poništi, račun više nije na
@@ -30,6 +32,7 @@ import (
 // stareLozinke pamti koje sažetke otvara stara zajednička početna lozinka
 type stareLozinke struct {
 	provjeri func(sazetak string) bool // sporo (bcrypt)
+	disk     *ishodNaDisku             // nil: ishod se pamti samo u memoriji
 
 	mu         sync.Mutex
 	otvara     map[string]bool // sažetak → otvara li ga stara lozinka
@@ -104,21 +107,21 @@ func (s *stareLozinke) gotovPregled() bool {
 // racuni i oni zabilježeni pri prijavi, pa promijenjene lozinke ne ostaju u
 // memoriji. Isključen račun se ne provjerava: ne prijavljuje se, a ako ga
 // netko uključi, provjeri se kad zatreba. Prekinut pregled pamti ono što je
-// stigao provjeriti.
+// stigao provjeriti, a na disk ne piše ništa. Gotov pregled ishod zapiše na
+// disk, a zapisi za sažetke kojih više nema se brišu.
 func (s *stareLozinke) pregledaj(ctx context.Context, racuni []models.User) []models.User {
+	staro, err := s.disk.procitaj(ctx)
+	if err != nil {
+		log.Printf("Prijava: zapamćena provjera stare početne lozinke nije pročitana, provjeravaju se svi računi: %v", err)
+	}
 	novo := make(map[string]bool, len(racuni))
 	for _, u := range racuni {
 		if ctx.Err() != nil {
 			break
 		}
-		if _, vec := novo[u.PasswordHash]; vec || !u.IsActive {
-			continue
+		if _, vec := novo[u.PasswordHash]; !vec && u.IsActive {
+			novo[u.PasswordHash] = s.ishod(u.PasswordHash, staro)
 		}
-		otvara, ok := s.poznato(u.PasswordHash)
-		if !ok {
-			otvara = s.provjeri(u.PasswordHash)
-		}
-		novo[u.PasswordHash] = otvara
 	}
 	s.mu.Lock()
 	for h := range s.prijava {
@@ -127,7 +130,33 @@ func (s *stareLozinke) pregledaj(ctx context.Context, racuni []models.User) []mo
 	s.otvara, s.prijava = novo, nil
 	s.pregledano = s.pregledano || ctx.Err() == nil
 	s.mu.Unlock()
+	if ctx.Err() == nil {
+		s.zapamti(ctx, staro, novo)
+	}
 	return s.medju(racuni)
+}
+
+// ishod javlja otvara li stara lozinka sažetak: iz memorije, iz zapamćenog
+// na disku, a tek bez njih provjerom
+func (s *stareLozinke) ishod(sazetak string, staro zapamceno) bool {
+	if otvara, ok := s.poznato(sazetak); ok {
+		return otvara
+	}
+	if otvara, ok := staro.otvara[otisakSazetka(sazetak)]; ok {
+		return otvara
+	}
+	return s.provjeri(sazetak)
+}
+
+// zapamti piše ishod pregleda (sažetak → otvara) na disk, po otisku sažetka
+func (s *stareLozinke) zapamti(ctx context.Context, staro zapamceno, novo map[string]bool) {
+	naDisk := make(map[string]bool, len(novo))
+	for h, otvara := range novo {
+		naDisk[otisakSazetka(h)] = otvara
+	}
+	if err := s.disk.zapisi(ctx, staro, naDisk); err != nil {
+		log.Printf("Prijava: provjera stare početne lozinke nije zapamćena na disku: %v", err)
+	}
 }
 
 // medju vraća uključene račune iz racuni koje otvara stara lozinka, po
