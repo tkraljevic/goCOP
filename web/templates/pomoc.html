@@ -2042,223 +2042,370 @@
     <h3 id="vodocuvar">Vodočuvarski dnevnik</h3>
     <p>Svaki vodočuvar ima godišnju knjigu s jednim dnevnim listom po danu. Na listu su radno
       vrijeme, vremenske prilike, naredbe i zadaci rukovoditelja, opis rada, zapažanja i vodostaji
-      koje je taj dan očitao. Rukovoditelj na list upisuje bilješke, parafira ga i ovjerava.</p>
+      koje je taj dan očitao.</p>
+    <p>Rukovoditelj na list upisuje bilješke, npr. napomenu ili nalaz obilaska, parafira ga i
+      ovjerava. Njegov upis stoji pod <em>Naredbe rukovoditelja</em>, s imenom, funkcijom i
+      vremenom. Upisati se može i na predan list.</p>
     <p><strong>Kako se vodi dnevni list.</strong></p>
     <ol>
-      <li>Na Naslovnoj, na kartici <em>Dnevni list</em>, pritisnite <em>Otvori list</em>. Ispod je
-        kartica <em>Zadaci rukovoditelja</em> s onim što vam je za danas zadano.</li>
-      <li>Upišite početak i svršetak rada i vremenske prilike.</li>
+      <li>Na Naslovnoj, na kartici <em>Dnevni list</em>, pritisnite <em>Otvori list</em>.</li>
+      <li>Provjerite početak i svršetak rada i vremenske prilike. Program ih upisuje sam, a vi ih
+        ispravite ako je dan bio drukčiji.</li>
       <li>Pod <em>Naredbe rukovoditelja</em> uz svaki zadatak označite je li obavljen, i ukratko
         upišite što je napravljeno ili zašto nije. Naredbe izdane usmeno upišite pod <em>Ostale
         naredbe</em>.</li>
       <li>Upišite <em>Opis radnih aktivnosti</em>; bez njega se list ne predaje. Što ste
-        primijetili, npr. procjeđivanje ili oštećenje, upišite pod <em>Posebna zapažanja</em>.
-        Vodostaje koje ste taj dan očitali ne prepisujete: upisuju se sami.</li>
+        primijetili, npr. procjeđivanje ili oštećenje, upišite pod <em>Posebna zapažanja</em>.</li>
       <li>Na kraju radnog dana pritisnite <em>Potpiši i predaj</em>.</li>
     </ol>
-    <p>Ranije listove nađete pod <em>Moja knjiga</em> na istoj kartici.</p>
-    {{template "pomocSlika" (list "vodocuvar-naslovna" "Naslovna vodočuvara na mobitelu: kartica Dnevni list s gumbom Otvori list, a ispod kartica Zadaci rukovoditelja sa zadatkom Obilazak l.o. Dravskog nasipa od mađarske granice do CS Velika." "359")}}
+    <p>Vodostaje koje ste taj dan očitali ne prepisujete: upisuju se sami.</p>
+    <p><strong>Radno vrijeme i vremenske prilike.</strong> Početak i svršetak rada program upisuje
+      iz redovnog radnog vremena, zadano od 07:30 do 15:30. Vremenske prilike upisuje iz vremenske
+      prognoze za vaše područje, npr. „kiša, 12 °C, oborina 3 mm”.</p>
+    <p><strong>Kad prognoze nema.</strong> Kad nema interneta ili područje nema upisane koordinate,
+      polje <em>Vremenske prilike</em> ostaje prazno, pa ih upišete sami. To polje nije
+      obavezno.</p>
     {{template "pomocSlika" (list "vodocuvar-list-vrh" "Dnevni list u pisanju na mobitelu: početak rada 07:00, svršetak 15:00, vremenske prilike, a pod Naredbe rukovoditelja zadatak obilaska Dravskog nasipa s označenim obavljeno i upisom što je napravljeno." "359")}}
-    <p><em>Spremi</em> sprema list kao nacrt, pa ga tijekom dana možete dopunjavati.
-      <em>Potpiši i predaj</em> list elektronički potpisuje vašim ključem; <em>Lozinka za
-      potpis</em> ga otključava i ne sprema se. Predan list više se ne mijenja. Ako predaja nije
-      dopuštena, npr. jer fali opis rada ili zadatak nije obavljen a nije obrazložen zašto,
-      upisano ostaje spremljeno kao nacrt, a poruka kaže što treba dopuniti.</p>
+    <p><strong>Kartice na Naslovnoj.</strong> Na kartici <em>Dnevni list</em> su gumbi <em>Otvori
+      list</em> za današnji list i <em>Moja knjiga</em> za ranije listove. Na računalu je uz njih i
+      <em>Ispiši list</em>, kad je današnji list već otvoren.</p>
+    <p>Ispod je kartica <em>Zadaci rukovoditelja</em>. Ona pokazuje vaše otvorene zadatke redom
+      kako su zadani, najstariji prvi: one od ranije koji se prenose i one za neki kasniji dan. Na
+      dnevni list zadatak dolazi tek na dan za koji je zadan.</p>
+    {{template "pomocSlika" (list "vodocuvar-naslovna" "Naslovna vodočuvara na mobitelu: kartica Dnevni list s gumbom Otvori list, a ispod kartica Zadaci rukovoditelja sa zadatkom Obilazak l.o. Dravskog nasipa od mađarske granice do CS Velika." "359")}}
+
+    <h4 id="vodocuvar-predaja">Spremanje i predaja lista</h4>
+    <p>Vodočuvar dnevni list sprema i predaje gumbima na dnu lista. <em>Spremi</em> sprema list kao
+      nacrt, pa ga tijekom dana možete dopunjavati.</p>
+    <p>Vodočuvar predan list više ne mijenja, ali rukovoditelj na njega i dalje može upisati
+      bilješku.</p>
+    <p>Vodočuvar list predaje gumbom <em>Potpiši i predaj</em>. Ako imate potpisni ključ,
+      <em>Potpiši i predaj</em> list elektronički potpisuje vašim ključem. Ključ izrađujete sami, u
+      svom Profilu.</p>
+    <p>Uz ključ na listu stoji polje <em>Lozinka za potpis</em>, u koje upisujete lozinku svog
+      računa. Lozinka otključava ključ i ne sprema se. Bez ključa list se predaje bez
+      elektroničkog potpisa.</p>
+    <p><strong>Kad predaja nije dopuštena.</strong> Predaja nije dopuštena kad fali opis rada ili
+      kad neobavljeni zadatak koji se prenosi nije obrazložen. Tada upisano ostaje spremljeno kao
+      nacrt, a poruka kaže što treba dopuniti.</p>
+    <p><strong>Zadatak bez upisa.</strong> Zadatak označen kao obavljen, ili kao neobavljen koji se
+      ne prenosi, traži upis u polje <em>Što je napravljeno ili zašto nije</em>. Ako je to polje
+      prazno, list se ne sprema ni ne predaje. Što ste tada upisali, ne pamti se, pa to treba
+      upisati ponovno.</p>
     {{template "pomocSlika" (list "vodocuvar-list-dno" "Dno dnevnog lista na mobitelu: opis rada s obilaskom Dravskog nasipa, zapažanje da je ustava Bakanka na crpnoj stanici zatvorena, ispod toga današnji vodostaji ustave Bakanka i CS Velika koji se upisuju sami, te gumbi Potpiši i predaj i Spremi." "359")}}
-    <p><strong>Zadaci i kalendar.</strong> Zadatak je nalog rukovoditelja za određeni dan, npr.
-      <em>Obilazak l.o. Dravskog nasipa od mađarske granice do CS Velika.</em> Letve uz put
-      zadatka očitajte i upišite. Zadatak koji nije obavljen, a
-      označite da se prenosi, uz obrazloženje prelazi na sljedeći list.</p>
-    <p>Kalendar zadataka pokazuje zadatke po danima. Zadatak stoji na dnevnom listu od planiranog
-      dana, a neobavljeni se prenosi dalje. Tko smije zadavati zadatke, zadaje ih na + u danu. Prošli
-      dani i dani dalje od 30 dana nemaju +, a vodočuvar koji vodi samo svoju knjigu nema ga uopće.</p>
-    <p>Na mobitelu je kalendar popis dana: danas i tri sljedeća dana, a ostali su sklopljeni. Dan
-      sa zadatkom uvijek se vidi. Prošli dani otvaraju se sami kad u njima ima otvoren zadatak.</p>
+
+    <h4 id="vodocuvar-nepredani">Upozorenje za nepredan list</h4>
+    <p>Vodočuvar dobiva upozorenje kad nije predao list za dan koji je prošao. Dan lista prošao je
+      od 00:00 idućeg dana. Dok takav list nije predan, vodočuvar na početnoj stranici i u svom
+      dnevniku vidi upozorenje „Niste potpisali i predali dnevni list za …”.</p>
+    <p>Upozorenje nabraja do pet takvih listova, svaki s poveznicom na list. Kad ih je više, za
+      ostale piše „i još N dana”, s poveznicom na dnevnik. List za prošli dan koji već postoji i
+      dalje se predaje, gumbom <em>Potpiši i predaj</em>.</p>
+    <p><strong>Kad upozorenja nema.</strong> Upozorenja nema za današnji i budući nacrt. Nema ga ni za
+      list prenesen iz ranije evidencije ni za list iz knjige prošle godine, jer se u arhiviranu
+      knjigu više ne upisuje.</p>
+    <p><strong>List koji je otvorio samo program.</strong> Program sam otvara list kad se na taj dan
+      upiše akt ili kad rukovoditelj pritisne „Upiši”. Ako vodočuvar na takvom listu nije ništa
+      upisao ni objavio prijavu, upozorenja nema: taj dan nije radio.</p>
+
+    <h4 id="vodocuvar-zadaci">Zadaci i kalendar zadataka</h4>
+    <p>Zadatak je nalog rukovoditelja vodočuvaru za određeni dan, npr. <em>Obilazak l.o. Dravskog
+      nasipa od mađarske granice do CS Velika.</em> Zadatak stoji na dnevnom listu od planiranog
+      dana. Letve uz put zadatka očitajte i upišite u Očitanjima.</p>
+    <p>Uz svaki zadatak vodočuvar na listu označi je li obavljen. Zadatak koji nije obavljen, a
+      vodočuvar označi da se prenosi, uz obrazloženje prelazi na sljedeći list. Takav zadatak stoji na
+      svakom sljedećem listu dok se ne zaključi.</p>
+    <p>Zadatak označen „nije obavljeno, ne prenosi se” zaključuje se na tom listu, uz razlog.</p>
+    <p>Kalendar zadataka pokazuje zadatke po danima. U kalendaru zadatak ostaje na danu za koji je
+      planiran, i kad se prenosi. Tko smije zadavati zadatke, zadaje ih na + u danu.</p>
+    <p><strong>Dani bez +.</strong> Prošli dani i dani dalje od 30 dana nemaju +, a vodočuvar koji
+      vodi samo svoju knjigu nema ga uopće.</p>
+    <p><strong>Na mobitelu.</strong> Na mobitelu je kalendar popis dana: danas i tri sljedeća dana, a
+      ostali su sklopljeni. Dan sa zadatkom od danas nadalje uvijek se vidi.</p>
+    <p>Prošli dani sa zadacima stoje u skupini „Prošli dani u …”. Prošli dani otvaraju se sami kad u
+      njima ima otvoren zadatak ili kad gledate prošli mjesec. Inače je ta skupina sklopljena.</p>
     {{template "pomocSlika" (list "vodocuvar-kalendar" "Kalendar zadataka vodočuvara na računalu, kako ga vidi rukovoditelj: mjesec po danima, na današnjem danu zadatak obilaska Dravskog nasipa, a od danas do 30 dana unaprijed uz svaki dan + za novi zadatak." "736")}}
-    <p><strong>Predaja i ovjera.</strong></p>
-    <p>Vodočuvar list predaje osobnim elektroničkim potpisom, a rukovoditelj branjenog područja
-      ili njegov zamjenik ga zatim ovjerava svojim. List ovjerava i onaj tko je vodočuvaru zadao
-      zadatak koji stoji na tom listu. Kad rukovoditelja i zamjenika nema, list ovjerava
-      rukovoditelj sektora ili zamjenik, ili glavni rukovoditelj ili zamjenik. Ako područje ima rukovoditelja ili zamjenika, program ih uz gumb
-      <em>Ovjeri list</em> pita da potvrde da ovjeravaju umjesto njega. Voditelj COP-a i
-      voditelj centra list ne ovjeravaju, osim kad je na njemu njihov zadatak. Ostali, npr.
-      tehničar ili poslovođa, list parafiraju; parafa nije ovjera. Nitko ne ovjerava svoj list:
-      tko je uz vodočuvara i rukovoditelj ili zamjenik, svoj list
-      ostavlja drugome.
-      Ako predaja nije dopuštena zbog nepotpunog opisa ili zadatka,
-      uneseno ostaje spremljeno kao nacrt, a poruka kaže što treba dopuniti.
-      Dok list kojemu je dan prošao (od 00:00 idućeg dana) nije predan, vodočuvar na početnoj
-      stranici i u svom dnevniku vidi upozorenje „Niste potpisali i predali dnevni list za …”,
-      s poveznicom na svaki takav list. Upozorenja nema za današnji i budući nacrt, za list
-      prenesen iz ranije evidencije ni za list iz knjige prošle godine, jer se u arhiviranu
-      knjigu više ne upisuje. Nema ga ni za list koji je otvorio samo program (upis akta ili
-      „Upiši” rukovoditelja), a vodočuvar na njemu nije ništa upisao ni objavio prijavu: taj
-      dan nije radio.
-      Potpisani PDF je izvornik; stranica provjerava svaki potpis i
-      pokazuje pokriva li cijeli dokument. Istekom godine knjiga prelazi u arhivu samo za čitanje
-      i ispis cijele knjige. Vodočuvar vidi samo svoju knjigu.</p>
-    <p><strong>Tko čita tuđe listove.</strong></p>
-    <p>Tuđe listove čitaju rukovoditelj branjenog područja, ovlaštenici za praćenje ugovora,
-      rukovoditelji dionica tog područja, uprava i dežurni operater u COP-u svog sektora.
-      Rukovoditelj branjenog područja, ovlaštenici i uprava parafiraju, upisuju bilješke i
-      zadaju zadatke. Rukovoditelj dionice parafira i upisuje bilješku samo na list vodočuvara
-      koji je na dan lista čuvao njegovu dionicu ili cijelo područje (i kad je to zaduženje
-      poslije isteklo, opozvano ili izmijenjeno; list s dana prije vodočuvarova prvog zaduženja u programu,
-      npr. prenesen iz BP16, vezan je uz zaduženje s kojim je vodočuvar ušao u program), a zadatak mu zadaje samo dok je vodočuvar na toj dionici
-      i na njoj traje redovna ili izvanredna obrana ili izvanredno stanje. Rukovoditelj dionice
-      kojemu na dužnosti nije upisana nijedna dionica vodi sve dionice svog područja. Dežurni operater
-      upisuje bilješku, ali ne parafira i ne zadaje zadatke; njegova bilješka nije naredba, pa na
-      listu i u njegovu PDF-u stoji pod posebnim zapažanjima, a ne pod naredbama rukovoditelja. Voditelj usluga / poslovođa
-      izvođača, rukovoditelj obrane izvođača i zamjenik, strojari i skladištari bez vodočuvarske
-      dužnosti dnevnik ne vide.</p>
-    <p>Vodočuvar na privremenoj ispomoći na drugom branjenom području ulazi i u doseg tog
-      područja: njegove listove i prijave iz vremena ispomoći čitaju, parafiraju i u njih upisuju
-      i tamošnji rukovoditelji, po istim pravilima (rukovoditelj dionice uz vezu sa svojom
-      dionicom), a zadatke mu zadaju dok ispomoć traje. Listovi od prije ispomoći ostaju samo
-      području na kojem su napisani, a ovjera ostaje rukovoditelju tog područja.</p>
-    <p><strong>Listovi za druge dane.</strong></p>
-    <p>List za dan koji još nije počeo smije postojati samo kao nacrt, najviše 30 dana
-      unaprijed. Takav nacrt nastaje kad se na taj dan nešto upiše: rukovoditeljev upis („Upiši”),
-      akt o obrani ili prijava s terena za sutrašnji dan. Vodočuvar ga zatim vidi u svom dnevniku
-      i može ga dopuniti. Nacrt nema redni broj (na popisu piše „Nacrt bez broja”); broj dobiva
-      prvim spremanjem ili predajom kad njegov dan počne, a najkasnije kad broj dobije list nekog
-      kasnijeg dana, i to prije njega, pa brojevi novih listova idu redom dana. Brojevi koje
-      listovi već imaju ne mijenjaju se. Potpisati i predati list može se tek od 00:00 toga dana,
-      a ovjeriti tek predan list, i to kad njegov dan počne.</p>
-    <p>List za dan koji je prošao (od 00:00 idućeg dana) više se ne otvara: tko list nije otvorio
-      na svoj dan, taj dan nije radio. Vodočuvar koji otvori takav dan, npr. jučerašnjim datumom u
-      adresi, vraća se na popis s porukom „za 09.10.2026. nema dnevnog lista, a list za dan koji je
-      prošao više se ne otvara: dnevni list otvara se na svoj dan”. Ni
-      rukovoditeljev „Upiši” za takav dan ne otvara list. List koji za prošli dan već postoji
-      (otvoren na svoj dan ili unaprijed) i dalje se dopunjuje, predaje, parafira i ovjerava.
-      Obrazac otvoren prije ponoći, a prvi put spremljen poslije nje, sprema se na svoj dan i
-      upisano se ne gubi: obrazac nosi potpisanu oznaku kad je otvoren, koju nitko ne može
-      prepraviti za drugi dan. Nakon ponovnog pokretanja programa takva oznaka više ne vrijedi,
-      pa obrazac koji je tada bio otvoren treba otvoriti iznova. Ni
-      program ne otvara list za prošli dan: ovjeren akt o obrani koji vrijedi od dana za koji
-      vodočuvar nema lista upisuje se na njegov današnji list, uz napomenu od kada akt vrijedi, a
-      prijava s terena za takav dan na današnji list, uz dan događaja. Listovi preneseni iz ranije
-      evidencije nikad ne dobivaju redni broj: akt ili prijava za dan s takvim
-      listom idu na današnji list, kao za dan bez lista, a rukovoditeljeva bilješka za taj dan
-      upisuje se na prenesen list. Upisuje se obrascem uz knjigu vodočuvara, jer na stranici
-      prenesenog lista obrasca nema; već upisane bilješke na toj stranici se vide. Obrazac uz knjigu
-      ima samo onaj tko tom vodočuvaru smije upisivati danas. Kad je vodočuvar premješten na drugu
-      dionicu ili područje, rukovoditelj dotadašnje dionice ili područja taj obrazac više nema, a
-      kad mu je račun isključen, nema ga nitko. Bilješku na njegov prenesen list tada nema gdje
-      upisati. Prenesen list nema radnog vremena, potpisa ni ovjere, pa ih stranica ne pokazuje.
-      Zadatak kojemu u ranijoj
-      evidenciji nema odgovora nosi sivu oznaku „bez upisanog odgovora”: iz izostanka upisa ne
-      slijedi da posao nije obavljen.</p>
-    <p><strong>Isti list na dva računala.</strong></p>
-    <p>Jedan vodočuvar za jedan dan ima jedan dnevni list, i kad ga pišu dva čvora bez veze
-      (npr. prijenosno računalo na terenu i poslužitelj sektora): nakon razmjene to je isti list.
-      Predan list ima prednost pred nacrtom s drugog čvora, a bilješke rukovoditelja s nacrta
-      ostaju na njemu. Isto vrijedi za list prenesen iz ranije evidencije: nacrt s drugog čvora
-      ga ne zamjenjuje, a preneseni obilasci s fotografijama ostaju na listu i kad je za taj dan
-      predan list. Od dva nacrta vrijedi tekst koji je vodočuvar zadnji spremio: bilješka
-      rukovoditelja, akt o obrani ili prijava upisani na čvoru koji vodočuvarov nacrt još nema
-      dodaju se listu, a njegov tekst ne brišu. Ako je isti list predan na dva čvora, ostaju oba
-      lista, svaki sa svojim potpisanim PDF-om i svojom ovjerom; „Upiši” na stranici jednog od njih
-      upisuje bilješku na taj list. Takvi listovi, kao i dva lista za
-      isti dan nastala ranije ili na čvoru sa starijim programom, ne brišu se: rukovoditelj
-      branjenog područja (i njegov zamjenik) i administrator vide ih pod „Dvostruki dnevni
-      listovi”, a kad su predana oba, svaki u knjizi nosi oznaku „dvostruki list: vidi i list
-      br. …”, a u ispisu cijele knjige „dvostruki list – vidi i list br. …”. Na stranici lista piše
-      „Dvostruki list: vidi i list br. …”, a tko čita tuđi list, drugi list vidi i u ploči radnji.
-      Svaki se list ovjerava zasebno.</p>
+    <p>Na slici + stoji od današnjeg dana do kraja zadnjeg tjedna u mreži, pa i na prvim danima
+      prosinca u tom tjednu. Ostali dani do 30 dana unaprijed vide se u sljedećem mjesecu.</p>
+
+    <h4 id="vodocuvar-ovjera">Ovjera i parafa lista</h4>
+    <p>Predan dnevni list vodočuvara ovjerava rukovoditelj branjenog područja ili njegov zamjenik,
+      gumbom <em>Ovjeri list</em>. Ovjera dolazi nakon predaje, kad dan lista počne.</p>
+    <p>Ako onaj tko ovjerava ima potpisni ključ, ovjera se elektronički potpisuje njegovim ključem,
+      uz <em>Lozinku za potpis</em>, i dopisuje u izvornik lista. Bez ključa list se ovjerava bez
+      elektroničkog potpisa.</p>
+    <p>List ovjerava i onaj tko je vodočuvaru zadao zadatak koji stoji na tom listu.</p>
+    <p><strong>Kad rukovoditelja nema.</strong> Kad rukovoditelja i zamjenika nema, list ovjerava
+      rukovoditelj sektora ili zamjenik, ili glavni rukovoditelj ili zamjenik. Ako područje ima
+      rukovoditelja ili zamjenika, program njih uz gumb <em>Ovjeri list</em> pita da potvrde da
+      ovjeravaju umjesto njega.</p>
+    <p><strong>Tko samo parafira.</strong> Voditelj COP-a i voditelj centra list ne ovjeravaju, osim
+      kad je na njemu njihov zadatak. Isto vrijedi za ostale koji smiju parafirati list, npr.
+      rukovoditelja dionice ili ovlaštenika za praćenje ugovora: inače list samo parafiraju.
+      Parafa nije ovjera.</p>
+    <p><strong>Svoj list.</strong> Nitko ne ovjerava svoj list: tko je uz vodočuvara i rukovoditelj
+      ili zamjenik, svoj list ostavlja drugome.</p>
+    <p><strong>Izvornik.</strong> Izvornik lista je PDF, a potpisani PDF nosi i elektroničke
+      potpise. Stranica lista provjerava svaki potpis i pokazuje pokriva li cijeli dokument.</p>
+    <p><strong>Arhiva.</strong> Istekom godine knjiga prelazi u arhivu. U arhiviranu knjigu više se
+      ne upisuje: vodočuvar list ne sprema ni ne predaje, a rukovoditelji na njega ne upisuju
+      bilješke. Arhiviranu knjigu možete čitati i ispisati cijelu.</p>
+
+    <h4 id="vodocuvar-tudi">Tko čita tuđe listove</h4>
+    <p>Tuđe dnevne listove vodočuvara čitaju rukovoditelj branjenog područja, ovlaštenici za
+      praćenje ugovora, rukovoditelji dionica tog područja, uprava i dežurni operater u COP-u svog
+      sektora. Sam vodočuvar vidi samo svoju knjigu.</p>
+    <p>Rukovoditelj branjenog područja, ovlaštenici i uprava parafiraju, upisuju bilješke i zadaju
+      zadatke. Njihov upis stoji na listu pod <em>Naredbe rukovoditelja</em>.</p>
+    <p><strong>Rukovoditelj dionice.</strong> Rukovoditelj dionice parafira i upisuje bilješku samo
+      na list vodočuvara koji je na dan lista čuvao njegovu dionicu ili cijelo područje (i kad je to
+      zaduženje poslije isteklo, opozvano ili izmijenjeno; list s dana prije vodočuvarova prvog
+      zaduženja u programu, npr. prenesen iz BP16, vezan je uz zaduženje s kojim je vodočuvar ušao
+      u program).</p>
+    <p>Zadatak vodočuvaru rukovoditelj dionice zadaje samo dok je vodočuvar na toj dionici i na njoj
+      traje redovna ili izvanredna obrana ili izvanredno stanje. Rukovoditelj dionice kojemu na
+      dužnosti nije upisana nijedna dionica vodi sve dionice svog područja.</p>
+    <p><strong>Dežurni operater.</strong> Dežurni operater upisuje bilješku, ali ne parafira i ne
+      zadaje zadatke; njegova bilješka nije naredba, pa na listu i u njegovu PDF-u stoji pod
+      posebnim zapažanjima, a ne pod naredbama rukovoditelja. Tako stoji upis svakoga tko list ne
+      smije parafirati.</p>
+    <p><strong>Tko dnevnik ne vidi.</strong> Voditelj usluga / poslovođa izvođača, rukovoditelj
+      obrane izvođača i zamjenik, strojari i skladištari bez vodočuvarske dužnosti dnevnik ne
+      vide.</p>
+    <p><strong>Privremena ispomoć.</strong> Vodočuvar na privremenoj ispomoći na drugom branjenom
+      području ulazi i u doseg tog područja. Njegove listove iz vremena ispomoći čitaju i tamošnji
+      rukovoditelji. Oni ih parafiraju i na njih upisuju bilješke po istim pravilima.</p>
+    <p>Rukovoditelj dionice pri tome treba vezu sa svojom dionicom. Zadatke vodočuvaru tamošnji
+      rukovoditelji zadaju dok ispomoć traje.</p>
+    <p>Tamošnji rukovoditelji prijave iz vremena ispomoći samo čitaju. Prijavu nitko ne parafira.
+      Urudžba i rješavanje ostaju upravi vodočuvarove knjige i ne prelaze na upravu područja
+      ispomoći.</p>
+    <p>Listovi od prije ispomoći ostaju samo području na kojem su napisani, a ovjera ostaje
+      rukovoditelju tog područja.</p>
+
+    <h4 id="vodocuvar-buduci">List za budući dan</h4>
+    <p>Dnevni list vodočuvara za dan koji još nije počeo smije postojati samo kao nacrt, najviše 30
+      dana unaprijed. Takav nacrt nastaje kad se na taj dan nešto upiše: rukovoditeljev upis
+      („Upiši”), akt o obrani ili prijava s terena za sutrašnji dan.</p>
+    <p>Vodočuvar ga zatim vidi u svom dnevniku i može ga dopuniti. Na takvom listu piše da njegov
+      dan još nije počeo i od kada se list može predati.</p>
+    <p><strong>Redni broj.</strong> Nacrt nema redni broj, pa na popisu piše „Nacrt bez broja”. Broj
+      dobiva prvim spremanjem ili predajom kad njegov dan počne. Najkasnije ga dobiva kad broj dobije
+      list nekog kasnijeg dana, i to prije njega, pa brojevi novih listova idu redom dana.</p>
+    <p>Brojevi koje listovi već imaju ne mijenjaju se.</p>
+    <p><strong>Predaja i ovjera.</strong> Potpisati i predati list može se tek od 00:00 toga dana.
+      Do tada gumb <em>Potpiši i predaj</em> na listu nije dostupan. Ovjeriti se može tek predan
+      list, i to kad njegov dan počne.</p>
+
+    <h4 id="vodocuvar-prosli">List za prošli dan</h4>
+    <p>Dnevni list vodočuvara za dan koji je prošao (od 00:00 idućeg dana) više se ne otvara.
+      Tko list nije otvorio na svoj dan, taj dan nije radio.</p>
+    <p>Vodočuvar koji otvori takav dan, npr. jučerašnjim datumom u adresi, vraća se na popis.
+      Ondje piše „za 09.10.2026. nema dnevnog lista, a list za dan koji je prošao više se ne otvara:
+      dnevni list otvara se na svoj dan”. Ni rukovoditeljev „Upiši” za takav dan ne otvara list.</p>
+    <p>List koji za prošli dan već postoji (otvoren na svoj dan ili unaprijed) i dalje se
+      dopunjuje, predaje, parafira i ovjerava.</p>
+    <p><strong>Obrazac otvoren prije ponoći.</strong> Obrazac otvoren prije ponoći, a prvi put
+      spremljen poslije nje, sprema se na svoj dan i upisano se ne gubi. Obrazac nosi potpisanu
+      oznaku kad je otvoren, koju nitko ne može prepraviti za drugi dan.</p>
+    <p>Nakon ponovnog pokretanja programa takva oznaka više ne vrijedi, pa obrazac koji je tada bio
+      otvoren treba otvoriti iznova.</p>
+    <p><strong>Akt i prijava za dan bez lista.</strong> Ni program ne otvara list za prošli dan.
+      Ovjeren akt o obrani koji vrijedi od dana za koji vodočuvar nema lista upisuje se na njegov
+      današnji list, uz napomenu od kada akt vrijedi.</p>
+    <p>Prijava s terena za takav dan upisuje se na današnji list, uz dan događaja.</p>
+
+    <h4 id="vodocuvar-preneseni">List prenesen iz ranije evidencije</h4>
+    <p>Dio dnevnih listova vodočuvara prenesen je iz ranije evidencije, npr. iz BP16. Listovi
+      preneseni iz ranije evidencije nikad ne dobivaju redni broj.</p>
+    <p>Prenesen list nema radnog vremena, potpisa ni ovjere, pa ih stranica ne pokazuje. Zadatak
+      kojemu u ranijoj evidenciji nema odgovora nosi sivu oznaku „bez upisanog odgovora”: iz
+      izostanka upisa ne slijedi da posao nije obavljen.</p>
+    <p><strong>Akt, prijava i bilješka za taj dan.</strong> Akt ili prijava za dan s takvim listom
+      idu na današnji list, kao za dan bez lista. Drukčije je s bilješkom: rukovoditeljeva bilješka
+      za taj dan upisuje se na prenesen list.</p>
+    <p>Upisuje se obrascem uz knjigu vodočuvara, jer na stranici prenesenog lista obrasca nema. Već
+      upisane bilješke na toj stranici se vide. Obrazac uz knjigu ima samo onaj tko tom vodočuvaru
+      smije upisivati danas.</p>
+    <p><strong>Premješten vodočuvar ili isključen račun.</strong> Kad je vodočuvar premješten na
+      drugu dionicu ili područje, rukovoditelj dotadašnje dionice ili područja taj obrazac više
+      nema. Kad je vodočuvaru račun isključen, obrazac nema nitko. Bilješku na njegov prenesen list
+      tada nema gdje upisati.</p>
+
+    <h4 id="vodocuvar-dva-cvora">Isti list na dva računala</h4>
+    <p>Jedan vodočuvar za jedan dan ima jedan dnevni list, i kad ga pišu dva čvora bez veze, npr.
+      prijenosno računalo na terenu i poslužitelj sektora. Nakon razmjene to je isti list.</p>
+    <p>Predan list ima prednost pred nacrtom s drugog čvora, a bilješke rukovoditelja s nacrta
+      ostaju na njemu. Isto vrijedi za list prenesen iz ranije evidencije: nacrt s drugog čvora ga
+      ne zamjenjuje. Preneseni obilasci s fotografijama ostaju na listu i kad je za taj dan predan
+      list.</p>
+    <p><strong>Dva nacrta.</strong> Od dva nacrta vrijedi tekst koji je vodočuvar zadnji spremio.
+      Bilješka rukovoditelja, akt o obrani ili prijava upisani na čvoru koji vodočuvarov nacrt još
+      nema dodaju se listu, a njegov tekst ne brišu.</p>
+    <p><strong>Dva predana lista.</strong> Ako je isti list predan na dva čvora, ostaju oba lista,
+      svaki sa svojim potpisanim PDF-om i svojom ovjerom. „Upiši” na stranici jednog od njih upisuje
+      bilješku na taj list. Svaki se list ovjerava zasebno.</p>
+    <p><strong>Dvostruki listovi.</strong> Takvi listovi ne brišu se, kao ni dva lista za isti dan
+      nastala ranije ili na čvoru sa starijim programom. Rukovoditelj branjenog područja, njegov
+      zamjenik i administrator vide ih pod „Dvostruki dnevni listovi”.</p>
+    <p>Kad su predana oba, svaki u knjizi nosi oznaku „dvostruki list: vidi i list br. …”. U
+      ispisu cijele knjige oznaka glasi „dvostruki list – vidi i list br. …”. Na stranici lista
+      piše „Dvostruki list: vidi i list br. …”. Tko čita tuđi list, drugi list vidi i u ploči
+      radnji.</p>
     {{if .VidiVodocuvarskiDnevnik}}<p><a class="btn btn-secondary btn-sm" href="/vodocuvar">{{icon "notebook"}} Otvori Vodočuvarski dnevnik</a></p>{{end}}
+
     <h3 id="prijave">Prijave i obavijesti s terena</h3>
     <p>Što vodočuvar zatekne na terenu, npr. rupe od divljači u kosini nasipa, otpad uz nasip ili
-      provalu u čuvarnicu, javlja prijavom s terena. Ona ima opis, mjesto na karti i fotografije, a objavom
-      postaje službeni zapis: dobiva broj i trajni PDF izvornik s ugrađenim fotografijama.</p>
-    <p>Postoje četiri vrste: <em>Obavijest</em> (što ste vidjeli), <em>Prijava</em> (šteta, otpad,
-      provala), <em>Izvješće</em> (rezultat obilaska) i <em>Zahtjev</em> (što treba nabaviti ili
-      popraviti). Jedino prijava ide iz kuće: ispisana i vlastoručno potpisana ulazi u urudžbeni
-      zapisnik kao dolazni akt. Ostale vrste ostaju u kući.</p>
-    <p><strong>Kako se piše prijava.</strong></p>
+      provalu u čuvarnicu, javlja prijavom s terena. Ona ima opis, mjesto na karti i fotografije.</p>
+    <p>Objavom prijava postaje službeni zapis: dobiva broj i trajni PDF izvornik s ugrađenim
+      fotografijama.</p>
+    <p>Postoje četiri vrste prijava s terena:</p>
+    <ul>
+      <li><em>Obavijest</em> (što ste vidjeli),</li>
+      <li><em>Prijava</em> (šteta, otpad, provala),</li>
+      <li><em>Izvješće</em> (rezultat obilaska),</li>
+      <li><em>Zahtjev</em> (što treba nabaviti ili popraviti).</li>
+    </ul>
+    <p>Jedino prijava ide iz kuće: ispisana i vlastoručno potpisana ulazi u urudžbeni zapisnik kao
+      dolazni akt. Ostale vrste ostaju u kući.</p>
+    <p>Vodočuvar svoje prijave otvara poveznicom <em>Moje prijave</em> u svojem Vodočuvarskom
+      dnevniku. Dokumente ne vidi dok mu ih administrator ne uključi, jer terenske uloge imaju
+      samo module Teren i Očitanja.</p>
+    <p>U Dokumentima, u skupini Teren, popis <em>Prijave s terena</em> otvaraju rukovoditelji (i
+      rukovoditelj dionice), ovlaštenici, uprava i dežurni operater. Ondje ga vidi i vodočuvar
+      kojemu su Dokumenti uključeni.</p>
+    <p>Popis se sužava po sektoru, branjenom području, stanju (nacrti, objavljene, riješene) i godini.
+      Polje <em>Traži</em> traži u naslovu, opisu i mjestu. Iznad kartica piše koliko je prijava za
+      odabrani izbor.</p>
+    <p>Na popisu su samo prijave koje smijete čitati. Na kartici je dan događaja, a dan objave piše
+      na stranici prijave.</p>
+    {{template "pomocSlika" (list "prijave-popis" "Popis Prijave i obavijesti s terena na mobitelu: gumb Nova prijava, izbori Sektor, Godina, Branjeno područje i Stanje, polje Traži, a ispod dvije prijave, nacrt o otpadu kod CS Velika i objavljena B-T-1/2026 o rupama od divljači s dvije fotografije." "359")}}
+    {{if .VidiVodocuvarskiDnevnik}}<p><a class="btn btn-secondary btn-sm" href="/prijave">{{icon "map-pin"}} Otvori Prijave s terena</a></p>{{end}}
+    <p><strong>Prenesene prijave.</strong> Prijave prenesene iz ranije evidencije (BP16) imaju
+      oznaku <em>rekonstrukcija</em>. PDF im je složen iz podataka i nema elektroničkog potpisa, a
+      uz neke stoji i <em>Sken potpisanog ispisa</em>. Ne pojavljuju se na zidu događanja.</p>
+
+    <h4 id="prijave-pisanje">Kako se piše prijava</h4>
+    <p>Vodočuvar prijavu s terena piše na mobitelu ili računalu. Prvo je spremi kao nacrt, a zatim
+      je objavi.</p>
     <ol>
       <li>Na Naslovnoj pritisnite <em>Nova prijava</em>. Isti gumb je i na popisu prijava
-        (Dokumenti, <em>Prijave s terena</em>).</li>
-      <li>Odaberite vrstu i dan događaja, pa upišite naslov i opis: što ste zatekli, kada, koliko
-        je hitno i što predlažete.</li>
-      <li>Pod <em>Mjesto</em> dodirnite kartu ili pritisnite <em>Moj položaj</em>, pa odaberite
-        vodu ili objekt. Građevina, važnost, dionica i stacionaža su na mobitelu pod <em>Više o
-        mjestu</em>.</li>
+        (<em>Moje prijave</em> u Vodočuvarskom dnevniku, odnosno Dokumenti, <em>Prijave s
+        terena</em>).</li>
+      <li>Odaberite vrstu (obavijest, prijava, izvješće ili zahtjev) i dan događaja.</li>
+      <li>Upišite naslov i opis: što ste zatekli, kada, koliko je hitno i što predlažete.</li>
+      <li>Pod <em>Mjesto</em> dodirnite kartu ili pritisnite <em>Moj položaj</em>.</li>
+      <li>Odaberite vodu ili objekt. Građevina, važnost, dionica i stacionaža su na mobitelu pod
+        <em>Više o mjestu</em>.</li>
       <li>Pod <em>Fotografije</em> pritisnite <em>Snimi fotografiju</em> (na računalu <em>Dodaj
         fotografije</em>). Prijava ima najviše 6 fotografija.</li>
-      <li>Pritisnite <em>Spremi nacrt</em>. Pregledajte ga, po želji i kao <em>PDF (pregled
-        nacrta)</em>, pa pritisnite <em>Objavi i potpiši</em>.</li>
+      <li>Pritisnite <em>Spremi nacrt</em>.</li>
+      <li>Pregledajte nacrt, po želji i kao <em>PDF (pregled nacrta)</em>.</li>
+      <li>Pritisnite <em>Objavi i potpiši</em>.</li>
     </ol>
     {{template "pomocSlika" (list "prijave-nova" "Nova prijava na mobitelu: odabrana vrsta Prijava s objašnjenjem šteta, otpad, provala, dan događaja 26. 11. 2026., naslov o rupama od divljači u kosini Dravskog nasipa kod ustave Bakanka i opis rupa." "359")}}
     <p>Nacrt vidite samo vi. Dok nije objavljen, možete ga urediti (<em>Uredi</em>), ukloniti
       pojedinu fotografiju ili ga obrisati (<em>Obriši nacrt</em>).</p>
     {{template "pomocSlika" (list "prijave-objava" "Nacrt prijave o otpadu uz nasip kod CS Velika: poveznice PDF (pregled nacrta) i Uredi, a ispod ploča Objavi i potpiši s gumbom za objavu i poveznicom Obriši nacrt." "359")}}
-    <p><strong>Fotografije i položaj.</strong> Ispod svake fotografije, na stranici i u PDF-u,
-      stoji što je zapisao fotoaparat: vrijeme snimanja, položaj i uređaj. Uz to je otisak SHA-256
-      izvorne datoteke, na stranici skraćen, a u PDF-u cijeli. To dokazuje da slika nije
-      izmišljena, pa snimajte s uključenom lokacijom na telefonu. Ako mjesto na karti ne označite,
-      prijava uzima položaj s fotografije; na karti ga možete pomaknuti.</p>
+
+    <h4 id="prijave-fotografije">Fotografije i položaj</h4>
+    <p>Ispod svake fotografije u prijavi s terena, na stranici i u PDF-u, stoji što je zapisao
+      fotoaparat: vrijeme snimanja, položaj i uređaj. Ako fotoaparat nije zapisao ništa, i to
+      piše.</p>
+    <p>Uz to je otisak SHA-256 izvorne datoteke, na stranici skraćen, a u PDF-u cijeli. Po otisku se
+      slika u PDF-u može vezati uz izvornu datoteku, ako se ona pojavi.</p>
+    <p>Zapis fotoaparata i otisak služe kao dokaz da slika nije izmišljena, pa snimajte s
+      uključenom lokacijom na telefonu. Program zapis ne provjerava, nego ga prenosi kako ga je zapisao
+      fotoaparat.</p>
     {{template "pomocSlika" (list "prijave-fotografija" "Prava fotografija rupa od divljači u kosini nasipa u prijavi, a ispod nje vrijeme snimanja 26. 11. 2026. 09:14:32, položaj 45,77140; 18,15290, uređaj i skraćeni otisak SHA-256." "325")}}
-    <p><strong>Što se događa objavom.</strong> Prijava dobiva broj, npr. B-T-1/2026 (sektor,
-      redni broj u godini). PDF s fotografijama postaje izvornik i više se ne mijenja; ispravak je
-      nova prijava. Prijava se upisuje na vaš dnevni list za dan događaja. Ako je taj dan prošao,
-      a lista nema ili je list tog dana prenesen iz ranije evidencije, upisuje se na današnji
-      list, uz dan događaja. Dnevni list i njegov potpisani PDF nose oznaku, vrstu i naslov svake
-      prijave objavljene za taj dan, i one za raniji dan koja je upisana na taj list: tko čita
-      list vidi ih, ali samu prijavu otvara samo tko je smije čitati.</p>
-    <p>Ako imate potpisni ključ, uz gumb upisujete <em>Lozinku za potpis</em> i PDF se potpisuje
-      vašim ključem. Bez ključa prijava se objavi bez osobnog elektroničkog potpisa, a na stranici
-      uz izvornik piše „bez elektroničkog potpisa”. U PDF-u na mjestu potpisa vodočuvara u oba
-      slučaja stoji okvir s imenom, vremenom objave i kodom za provjeru, a ispis prijave potpisuje
-      se i vlastoručno.</p>
+    <p>Ako mjesto na karti ne označite, prijava uzima položaj s fotografije. Na karti ga možete
+      pomaknuti.</p>
+    <p><strong>Pohrana fotografija.</strong> Program fotografije odmah smanjuje. Smanjene izvorne
+      slike čuvaju se na računalu 180 dana od objave.</p>
+    <p><strong>Rok čuvanja.</strong> Globalni administrator taj rok mijenja na stranici
+      <em>Održavanje baze</em>, u dijelu <em>Pohrana</em> (od 7 do 3650 dana). Može zadati i da se
+      slike brišu odmah po objavi.</p>
+    <p><strong>Kad slike više nema.</strong> Stranica tada kaže da je slika u PDF-u. PDF sa svim
+      fotografijama ostaje službeni izvornik. Potpisan je ključem vodočuvara ako ga ima, a inače je
+      bez elektroničkog potpisa.</p>
+
+    <h4 id="prijave-dnevni-list">Objava i dnevni list</h4>
+    <p>Kad vodočuvar objavi prijavu s terena, ona dobiva broj, npr. B-T-1/2026 (sektor, redni broj u
+      godini). PDF s fotografijama postaje izvornik.</p>
+    <p>Sadržaj i potpis izvornika nakon objave više se ne mijenjaju, pa je ispravak nova prijava.
+      Jedino urudžba dopisuje KLASU i URBROJ na PDF, kao bilješku preko prijemnog štambilja. Potpis
+      vodočuvara pritom ostaje valjan.</p>
+    <p>Prijava se upisuje na vaš dnevni list za dan događaja. Dnevni list i njegov potpisani PDF
+      nose oznaku, vrstu i naslov svake prijave objavljene za taj dan prije predaje lista. Isto
+      vrijedi za prijavu za raniji dan koja je upisana na taj list.</p>
+    <p>Stavke na listu nisu isto što i prijava: tko čita list vidi ih, ali samu prijavu otvara samo
+      tko je smije čitati.</p>
     {{template "pomocSlika" (list "prijave-objavljena" "Dio objavljene prijave: objavljeno 26. 11. 2026. u 18:12, dnevni list 001/2026 kao poveznica i izvornik PDF bez elektroničkog potpisa." "325")}}
-    <p><strong>Urudžba.</strong> Kad pisarnica primi ispisanu prijavu, na stranici prijave, pod
-      <em>Urudžbeni zapisnik</em>, upišite KLASU, URBROJ i dan primitka, pa pritisnite <em>Upiši
-      urudžbu</em>. Bez dana primitka uzima se današnji. Upisuje ih vodočuvar sam ili onaj tko
-      smije riješiti prijavu, bez ičijeg parafa. Klasa i broj dopisuju se na PDF preko prijemnog
-      štambilja kao bilješka, a potpis vodočuvara ostaje valjan. Na popisu takva prijava ima
-      oznaku <em>urudžbirano</em>. Obavijest, izvješće i zahtjev nemaju urudžbu.</p>
+    <p><strong>Dan događaja je prošao.</strong> Ako je dan događaja prošao, a lista nema ili je list
+      tog dana prenesen iz ranije evidencije, upisuje se na današnji list, uz dan događaja.</p>
+    <p><strong>List je već predan.</strong> Prijava objavljena poslije predaje lista upisuje se na
+      list i vidi se na stranici lista. U potpisanom PDF-u lista je nema, jer se taj PDF složi pri
+      predaji.</p>
+
+    <h4 id="prijave-urudzba">Potpis, ispis i urudžba</h4>
+    <p>Vodočuvar prijavu s terena potpisuje pri objavi, gumbom <em>Objavi i potpiši</em>. Ako imate
+      potpisni ključ, uz gumb upisujete <em>Lozinku za potpis</em> i PDF se potpisuje vašim
+      ključem.</p>
+    <p>Bez ključa prijava se objavi bez osobnog elektroničkog potpisa, a na stranici uz izvornik
+      piše „bez elektroničkog potpisa”.</p>
+    <p>U PDF-u na mjestu potpisa vodočuvara u oba slučaja stoji okvir s imenom, vremenom objave i
+      kodom za provjeru. Ispis prijave potpisuje se i vlastoručno.</p>
+    <p><strong>Urudžba.</strong> Urudžba se upisuje samo za vrstu <em>Prijava</em>, jer jedino ona
+      ide iz kuće: ispisana i vlastoručno potpisana ulazi u urudžbeni zapisnik kao dolazni akt.
+      Obavijest, izvješće i zahtjev nemaju urudžbu.</p>
+    <ol>
+      <li>Pričekajte da pisarnica primi ispisanu prijavu.</li>
+      <li>Na stranici prijave, pod <em>Urudžbeni zapisnik</em>, upišite KLASU, URBROJ i dan
+        primitka (<em>Primljeno</em>).</li>
+      <li>Pritisnite <em>Upiši urudžbu</em>.</li>
+    </ol>
+    <p>Bez dana primitka uzima se današnji. Urudžbu upisuje vodočuvar sam ili onaj tko smije
+      riješiti prijavu, bez ičijeg parafa.</p>
+    <p>Klasa i broj dopisuju se na PDF preko prijemnog štambilja kao bilješka, a potpis vodočuvara
+      ostaje valjan. Spremljeni PDF tada je inačica s tom bilješkom. Na popisu takva prijava ima
+      oznaku <em>urudžbirano</em>.</p>
     {{template "pomocSlika" (list "prijave-urudzba" "Ploča Urudžbeni zapisnik na objavljenoj prijavi: objašnjenje da jedino prijava ide iz kuće, upisana KLASA 325-02/26-01/0000123 i URBROJ 374-26-3, prazno polje Primljeno i gumb Upiši urudžbu." "359")}}
-    <p><strong>Gdje su prijave.</strong> Svoje prijave vodočuvar nalazi pod <em>Moje prijave</em> u
-      Vodočuvarskom dnevniku ili u Dokumentima, pod <em>Prijave s terena</em>. Popis se sužava po
-      sektoru, branjenom području, stanju (nacrti, objavljene, riješene) i godini, a polje
-      <em>Traži</em> traži u naslovu, opisu i mjestu. Iznad kartica piše koliko je prijava za
-      odabrani izbor; na popisu su samo prijave koje smijete čitati. Na kartici je dan događaja, a
-      dan objave piše na stranici prijave.</p>
-    {{template "pomocSlika" (list "prijave-popis" "Popis Prijave i obavijesti s terena na mobitelu: gumb Nova prijava, izbori Sektor, Godina, Branjeno područje i Stanje, polje Traži, a ispod dvije prijave, nacrt o otpadu kod CS Velika i objavljena B-T-1/2026 o rupama od divljači s dvije fotografije." "359")}}
-    {{if .VidiVodocuvarskiDnevnik}}<p><a class="btn btn-secondary btn-sm" href="/prijave">{{icon "map-pin"}} Otvori Prijave s terena</a></p>{{end}}
-    <p><strong>Pregledano i riješeno.</strong> Nakon pregleda prijavu pregledanom i riješenom
-      označava, gumbom <em>Pregledano, riješeno</em>, uprava vodočuvarove knjige: rukovoditelj branjenog područja i
-      zamjenik, rukovoditelj sektora i zamjenik, voditelj COP-a i zamjenik, glavni rukovoditelj i
-      zamjenik. To je stanje predmeta, a ne naknadno arhiviranje: PDF,
-      potpis i upis na list ostaju isti. Svoju prijavu nitko ne označava riješenom, pa ni onaj
-      tko je uz vodočuvara i rukovoditelj ili zamjenik. Rukovoditelj
-      branjenog područja neriješene prijave vidi na Naslovnoj, u kartici <em>Za riješiti</em>:
-      one mlađe od 7 dana svaku posebno, a starije u jednom retku s poveznicom na popis. Objava i
-      rješenje pojavljuju se i na zidu događanja, pod gumbom <em>Prijave s terena</em>, samo onima
-      koji prijavu smiju čitati.</p>
-    <p><strong>Tko čita prijave.</strong> Objavljenu prijavu čita tko čita vodočuvarov dnevnik:
-      rukovoditelj branjenog područja, ovlaštenici, uprava i dežurni operater u COP-u svog
-      sektora, a rukovoditelj dionice samo prijavu vezanu uz svoju dionicu: onu u kojoj je
-      navedena njegova dionica ili objekt koji je u registru na njegovoj dionici, i onu u kojoj
-      nije navedena ni dionica ni objekt s dionicom, kad mu je vezan i vodočuvarov list za taj dan
-      (vodočuvar je tada čuvao njegovu dionicu ili cijelo područje). Prijava koja navodi dionicu
-      ili objekt s dionicom vezana je samo uz tu dionicu, i kad je vodočuvar ne čuva.
-      Rukovoditelj dionice kojemu na dužnosti nije upisana nijedna dionica vodi sve dionice svog
-      područja i čita sve njegove prijave.</p>
-    <p>U polju <em>Dionica</em> program prepoznaje šifre dionica tog područja iz registra, bez
-      obzira na velika slova i na to jesu li odvojene zarezom, razmakom ili veznikom, a ono što
-      nije šifra dionice tog područja (npr. pogrešno upisana šifra) ne navodi nijednu dionicu.
-      Iznimka je područje koje u registru još nema dionica: tada se svaka upisana riječ uzima kao
-      šifra.</p>
-    <p><strong>Pohrana fotografija.</strong> Program fotografije odmah smanjuje. Smanjene
-      izvorne slike čuvaju se na računalu 180 dana od objave; globalni administrator taj rok
-      mijenja na stranici <em>Održavanje baze</em>, u dijelu <em>Pohrana</em> (od 7 do 3650 dana),
-      ili zadaje da se brišu odmah po objavi. Kad slike više nema, stranica kaže da je u PDF-u:
-      potpisani PDF sa svim slikama ostaje službeni izvornik.</p>
-    <p><strong>Prenesene prijave.</strong> Prijave prenesene iz ranije evidencije (BP16) imaju
-      oznaku <em>rekonstrukcija</em>. PDF im je složen iz podataka i nema elektroničkog potpisa, a
-      uz neke stoji i <em>Sken potpisanog ispisa</em>. Ne pojavljuju se na zidu događanja.</p>
+
+    <h4 id="prijave-tko-cita">Tko čita i tko rješava prijave</h4>
+    <p>Objavljenu prijavu s terena čita tko čita vodočuvarov dnevnik: rukovoditelj branjenog
+      područja, ovlaštenici, uprava i dežurni operater u COP-u svog sektora.</p>
+    <p><strong>Rukovoditelj dionice.</strong> Svi navedeni čitaju sve prijave tog dnevnika, a
+      rukovoditelj dionice samo prijavu vezanu uz svoju dionicu: onu u kojoj je navedena njegova
+      dionica ili objekt koji je u registru na njegovoj dionici.</p>
+    <p>Rukovoditelj dionice čita i onu u kojoj nije navedena ni dionica ni objekt s dionicom, kad
+      mu je vezan i vodočuvarov list za taj dan. List mu je vezan kad je vodočuvar tog dana čuvao
+      njegovu dionicu ili cijelo područje.</p>
+    <p>Prijava koja navodi dionicu ili objekt s dionicom vezana je samo uz tu dionicu, i kad je
+      vodočuvar ne čuva.</p>
+    <p><strong>Rukovoditelj bez upisane dionice.</strong> Rukovoditelj dionice kojemu na dužnosti
+      nije upisana nijedna dionica vodi sve dionice svog područja i čita sve njegove prijave.</p>
+    <p><strong>Polje Dionica.</strong> U polju <em>Dionica</em> program prepoznaje šifre dionica
+      područja prijave iz registra. Velika slova nisu bitna, kao ni to jesu li šifre odvojene
+      zarezom, razmakom ili veznikom. Pritom ono što nije šifra dionice tog područja (npr.
+      pogrešno upisana šifra) ne navodi nijednu dionicu.</p>
+    <p><strong>Područje bez dionica.</strong> Iznimka je područje koje u registru još nema
+      dionica: tada se svaka upisana riječ uzima kao šifra.</p>
+    <p>Nakon pregleda prijavu pregledanom i riješenom označava uprava vodočuvarove knjige, gumbom
+      <em>Pregledano, riješeno</em>. U upravi knjige su:</p>
+    <ul>
+      <li>rukovoditelj branjenog područja i zamjenik,</li>
+      <li>rukovoditelj sektora i zamjenik,</li>
+      <li>voditelj COP-a i zamjenik,</li>
+      <li>glavni rukovoditelj i zamjenik.</li>
+    </ul>
+    <p>To je stanje predmeta, a ne naknadno arhiviranje: PDF, potpis i upis na list ostaju isti.</p>
+    <p>Rukovoditelj branjenog područja neriješene prijave vidi na Naslovnoj, u kartici <em>Za
+      riješiti</em>. Prijave mlađe od 7 dana ondje su svaka posebno, a starije u jednom retku s
+      poveznicom na popis.</p>
+    <p>Objava i rješenje pojavljuju se i na zidu događanja, pod gumbom <em>Prijave s terena</em>,
+      samo onima koji prijavu smiju čitati.</p>
+    <p><strong>Svoja prijava.</strong> Svoju prijavu nitko ne označava riješenom, pa ni onaj tko je
+      uz vodočuvara i rukovoditelj ili zamjenik.</p>
 
     <h3 id="akti">Rješenja i obavijesti</h3>
     <p>Akt se sastavlja po letvi i branjenom području u aktivnoj obrani. Bira se očitanje ili
