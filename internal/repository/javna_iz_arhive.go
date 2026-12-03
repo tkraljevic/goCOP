@@ -208,9 +208,19 @@ func javnoIzArhive(stationID, origin string, v JavnaVrijednost) models.Reading {
 		UpdatedAt:  v.Kad.UTC(),
 		IzArhive:   true,
 	}
-	if v.Vodostaj != nil {
-		cm := int(math.Round(*v.Vodostaj))
-		rd.LevelCm = &cm
+	rd.LevelCm = cmIz(v.Vodostaj)
+	if v.Ispravljeno != nil {
+		// kao u bazi: vodostaj je ispravljen, a uz njega stoji što je rekao izvor
+		rd.SirovoCm, rd.LevelCm = rd.LevelCm, cmIz(v.Ispravljeno)
 	}
 	return rd
+}
+
+// cmIz je vodostaj u cijelim centimetrima; nil kad ga nema.
+func cmIz(v *float64) *int {
+	if v == nil {
+		return nil
+	}
+	cm := int(math.Round(*v))
+	return &cm
 }

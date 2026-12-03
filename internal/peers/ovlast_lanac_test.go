@@ -174,7 +174,8 @@ func TestPrimanjeNaDaljinu(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if z, err := peers.ProcitajZahtjev(zahtjev); err != nil || z.Cvor != f.id {
+	// namjerno promijenjeno: N05 (PR08), čitanje zahtjeva je metoda servisa
+	if z, err := a.svc.ProcitajZahtjev(zahtjev); err != nil || z.Cvor != f.id {
 		t.Fatalf("zahtjev: %+v %v", z, err)
 	}
 	if b, k, ok := f.svc.ZahtjevNaCekanju(); !ok || k != kod || !bytes.Equal(b, zahtjev) {
@@ -205,7 +206,7 @@ func TestPrimanjeNaDaljinu(t *testing.T) {
 	}
 	mapa["cvor"] = "uljez-laptop"
 	mijenjan, _ := json.Marshal(mapa)
-	if _, err := peers.ProcitajZahtjev(mijenjan); err == nil {
+	if _, err := a.svc.ProcitajZahtjev(mijenjan); err == nil { // namjerno promijenjeno: N05 (PR08)
 		t.Error("mijenjan zahtjev je prihvaćen")
 	}
 	if imaClanstvo(t, a, f.id) {

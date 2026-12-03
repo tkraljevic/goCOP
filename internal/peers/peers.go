@@ -122,6 +122,9 @@ type Service struct {
 	// prije (primanje u mrežu, osnivanje sa zatečenim ključem);
 	// pri_primanju.go
 	priPrimanju atomic.Pointer[PriPrimanjuUMrezu]
+	// praviloImena je pravilo za ime računala u zahtjevu za primanje na
+	// daljinu (PostaviPraviloImena, daljina.go); nil bez pravila
+	praviloImena atomic.Pointer[func(ime string) error]
 	// skracene: razgovori u kojima je delta skraćena zbog veličine, pa
 	// ima još; razmjena tada nastavlja odmah (syncPeers), ne za pet minuta
 	skracene sync.Map // *razmjena.Conn → bool
