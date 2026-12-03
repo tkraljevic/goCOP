@@ -13,7 +13,7 @@ import (
 
 // Zaključava spajanje krivulja iz izvoza s datotekom koju letva već ima:
 // razdoblja iz izvoza dodaju se ili zamijene isto razdoblje, a ostala
-// ostaju. Brojke su izmišljene; razdoblja prate Donji Miholjac, gdje izvoz
+// ostaju. Brojke i postaja su izmišljene; razdoblja prate stvarni slučaj gdje izvoz
 // spojene postaje ima krivulje 1926.–2016., a izvoz nove 1993.–2026.
 
 // krivuljaTesta je jedno razdoblje s jednim polinomskim odsječkom.
@@ -49,10 +49,10 @@ func redakKrivulje(od, do, p1 string) string {
 func TestPosaoKrivuljeSpajaSaStarijima(t *testing.T) {
 	cilj := t.TempDir()
 	stari := izvozKrivulja("5555", godina(1926, 1965, "10"), godina(1993, 1993, "20"), godina(2016, 2016, "30"))
-	novi := izvozKrivulja("5150", godina(1993, 1993, "21"), godina(2016, 2016, "30"), godina(2025, 2026, "40"))
-	put := filepath.Join(cilj, "hq", "miholjac_hq_krivulje.csv")
+	novi := izvozKrivulja("9150", godina(1993, 1993, "21"), godina(2016, 2016, "30"), godina(2025, 2026, "40"))
+	put := filepath.Join(cilj, "hq", "primjerovo_hq_krivulje.csv")
 
-	p := &Posao{Cilj: cilj, Letva: "miholjac"}
+	p := &Posao{Cilj: cilj, Letva: "primjerovo"}
 	if err := p.Krivulje(stari, []byte("izvoz 5555")); err != nil {
 		t.Fatal(err)
 	}
@@ -61,8 +61,8 @@ func TestPosaoKrivuljeSpajaSaStarijima(t *testing.T) {
 	}
 
 	var dnevnik strings.Builder
-	p = &Posao{Cilj: cilj, Letva: "miholjac", Dnevnik: &dnevnik}
-	if err := p.Krivulje(novi, []byte("izvoz 5150")); err != nil {
+	p = &Posao{Cilj: cilj, Letva: "primjerovo", Dnevnik: &dnevnik}
+	if err := p.Krivulje(novi, []byte("izvoz 9150")); err != nil {
 		t.Fatal(err)
 	}
 	spojeno := ZaglavljeKrivulja + "\n" +
@@ -87,11 +87,11 @@ func TestPosaoKrivuljeSpajaSaStarijima(t *testing.T) {
 	}
 	izvornik := filepath.Join(cilj, "hq", "izvornik")
 	if procitajDatoteku(t, filepath.Join(izvornik, "krivulje.csv")) != "izvoz 5555" ||
-		procitajDatoteku(t, filepath.Join(izvornik, "krivulje-5150.csv")) != "izvoz 5150" {
+		procitajDatoteku(t, filepath.Join(izvornik, "krivulje-9150.csv")) != "izvoz 9150" {
 		t.Error("izvornik novog izvoza nije spremljen uz stari")
 	}
 
-	if err := p.Krivulje(novi, []byte("izvoz 5150")); err != nil {
+	if err := p.Krivulje(novi, []byte("izvoz 9150")); err != nil {
 		t.Fatal(err)
 	}
 	if got := procitajDatoteku(t, put); got != spojeno {
@@ -104,7 +104,7 @@ func TestPosaoKrivuljeSpajaSaStarijima(t *testing.T) {
 	// Proba starog izvoza kaže da bi vratio 1993. kakva je bila, a ne
 	// zapisuje ništa.
 	dnevnik.Reset()
-	p = &Posao{Cilj: cilj, Letva: "miholjac", Probno: true, Dnevnik: &dnevnik}
+	p = &Posao{Cilj: cilj, Letva: "primjerovo", Probno: true, Dnevnik: &dnevnik}
 	if err := p.Krivulje(stari, []byte("izvoz 5555")); err != nil {
 		t.Fatal(err)
 	}
@@ -262,20 +262,20 @@ func TestSpojiKrivuljeUsredIzvoza(t *testing.T) {
 // prije je spajanje takvu datoteku odbilo.
 func TestSpojiKrivuljeCitaKaoGradnja(t *testing.T) {
 	zateceno := "\ufeffvrijedi_od;vrijedi_do;od_cm;do_cm;oblik;p1;p2;p3;izvor;napomena\r\n" +
-		"1976-01-01;1978-12-31;344;600;polinom;0;645,83;-892;DHMZ, HIS-2000;\r\n" +
+		"1976-01-01;1978-12-31;350;600;polinom;0;612,47;-845;DHMZ, HIS-2000;\r\n" +
 		"   \r\n" +
-		"1983-01-01;1983-12-31; -130 ;146;polinom;5,71;214,14;414,32;DHMZ;\"ručno; provjereno\"\r\n" +
+		"1983-01-01;1983-12-31; -120 ;150;polinom;6,38;227,05;398,61;DHMZ;\"ručno; provjereno\"\r\n" +
 		" ; ;\r\n" +
-		"1976-01-01;1978-12-31;-50;344;polinom;1;2;3;DHMZ;\r\n" +
+		"1976-01-01;1978-12-31;-50;350;polinom;1;2;3;DHMZ;\r\n" +
 		";;;;;;;;;;\r\n"
 	sp, err := SpojiKrivulje([]byte(zateceno), izvozKrivulja("1", godina(2001, 2001, "7")))
 	if err != nil {
 		t.Fatal(err)
 	}
 	zeli := ZaglavljeKrivulja + "\n" +
-		"1976-01-01;1978-12-31;344;600;polinom;0;645,83;-892;;DHMZ, HIS-2000;\n" +
-		"1976-01-01;1978-12-31;-50;344;polinom;1;2;3;;DHMZ;\n" +
-		"1983-01-01;1983-12-31;-130;146;polinom;5,71;214,14;414,32;;DHMZ;\"ručno; provjereno\"\n" +
+		"1976-01-01;1978-12-31;350;600;polinom;0;612,47;-845;;DHMZ, HIS-2000;\n" +
+		"1976-01-01;1978-12-31;-50;350;polinom;1;2;3;;DHMZ;\n" +
+		"1983-01-01;1983-12-31;-120;150;polinom;6,38;227,05;398,61;;DHMZ;\"ručno; provjereno\"\n" +
 		redakKrivulje("2001-01-01", "", "7")
 	if string(sp.CSV) != zeli || sp.Zatecenih != 2 || sp.ZatecenihOdsjecaka != 3 {
 		t.Errorf("starija datoteka:\n%s", sp.CSV)
@@ -415,10 +415,10 @@ func TestImeIzvornika(t *testing.T) {
 		opis, ime, sifra, sadrzaj, zeli string
 		prije                           func()
 	}{
-		{"prazna mapa", "izvoz/krivulje.csv", "5150", "A", "krivulje.csv", func() {}},
-		{"isti izvoz", "krivulje.csv", "5150", "A", "krivulje.csv", func() { zapisi("krivulje.csv", "A") }},
-		{"drugi izvoz", "krivulje.csv", " ../51/50 ", "B", "krivulje-5150.csv", func() {}},
-		{"drugi izvoz iste postaje", "krivulje.csv", "5150", "C", "krivulje-5150-2.csv", func() { zapisi("krivulje-5150.csv", "B") }},
+		{"prazna mapa", "izvoz/krivulje.csv", "9150", "A", "krivulje.csv", func() {}},
+		{"isti izvoz", "krivulje.csv", "9150", "A", "krivulje.csv", func() { zapisi("krivulje.csv", "A") }},
+		{"drugi izvoz", "krivulje.csv", " ../91/50 ", "B", "krivulje-9150.csv", func() {}},
+		{"drugi izvoz iste postaje", "krivulje.csv", "9150", "C", "krivulje-9150-2.csv", func() { zapisi("krivulje-9150.csv", "B") }},
 		{"bez šifre", "krivulje.csv", "", "D", "krivulje-2.csv", func() {}},
 	} {
 		sl.prije()
@@ -446,7 +446,7 @@ func TestImeIzvornika(t *testing.T) {
 // Zapis krivulja: izvornik se sprema prvi, pa datoteka; svaki neuspio korak
 // kaže što nije uspjelo.
 func TestZapisiKrivulje(t *testing.T) {
-	s := izvozKrivulja("5150", godina(2001, 2001, "7"))
+	s := izvozKrivulja("9150", godina(2001, 2001, "7"))
 	s.Ime = "krivulje.csv"
 	hq := filepath.Join(t.TempDir(), "hq")
 	put := filepath.Join(hq, "letva_hq_krivulje.csv")
