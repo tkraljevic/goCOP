@@ -474,8 +474,11 @@ func TestDvijeDatotekeKrivuljaIsteLetve(t *testing.T) {
 // krivulje letve: prazna datoteka, npr. nakon prekinutog prijenosa, datoteka
 // sa samo praznim retcima ispod zaglavlja i datoteka sa zarezom umjesto
 // točke-zareza zaustave gradnju, a krivulje ostanu. Sa zarezom svuda poruka
-// kaže zaglavlje, a kad su samo svi redci kratki, prvi od njih. Samo
-// zaglavlje i dalje znači da letva krivulja nema.
+// kaže zaglavlje, a kad su samo svi redci kratki, prvi od njih. Prazan je i
+// redak bez ijednog znaka: čitač ga preskače, pa se zaglavlje s takvim
+// retcima ispod čitalo kao samo zaglavlje, a gradnja je maknula sve krivulje
+// letve. Samo zaglavlje i dalje znači da letva krivulja nema
+// (TestSamoZaglavljeKrivuljaMakneKrivulje).
 func TestDatotekaKrivuljaBezIjednogRetkaNeOdneseKrivulje(t *testing.T) {
 	zaglavlje := "vrijedi_od;vrijedi_do;od_cm;do_cm;oblik;p1;p2;p3;p4;izvor;napomena\n"
 	ispravna := zaglavlje +
@@ -488,6 +491,14 @@ func TestDatotekaKrivuljaBezIjednogRetkaNeOdneseKrivulje(t *testing.T) {
 	for _, s := range []struct{ ime, sadrzaj, greska string }{
 		{"prazna datoteka", "", stala + "je datoteka krivulja vodograd_hq_krivulje.csv prazna, bez ijednog retka." + ispravite},
 		{"samo prazni redci", zaglavlje + "   \n;;;;;;;;;;\n",
+			stala + "datoteka krivulja vodograd_hq_krivulje.csv ispod zaglavlja ima samo prazne retke." + ispravite},
+		{"jedan redak bez ijednog znaka", zaglavlje + "\n",
+			stala + "datoteka krivulja vodograd_hq_krivulje.csv ispod zaglavlja ima samo prazne retke." + ispravite},
+		{"redci bez ijednog znaka", zaglavlje + "\n\n\n",
+			stala + "datoteka krivulja vodograd_hq_krivulje.csv ispod zaglavlja ima samo prazne retke." + ispravite},
+		{"redci bez ijednog znaka, CRLF", strings.ReplaceAll(zaglavlje+"\n\n", "\n", "\r\n"),
+			stala + "datoteka krivulja vodograd_hq_krivulje.csv ispod zaglavlja ima samo prazne retke." + ispravite},
+		{"redci bez ijednog znaka iznad i ispod zaglavlja", "\n" + zaglavlje + "\n",
 			stala + "datoteka krivulja vodograd_hq_krivulje.csv ispod zaglavlja ima samo prazne retke." + ispravite},
 		{"zarez umjesto točke-zareza", strings.ReplaceAll(ispravna, ";", ","),
 			stala + "prvi redak datoteke krivulja vodograd_hq_krivulje.csv nije zaglavlje kakvo treba " +
@@ -521,6 +532,42 @@ func TestDatotekaKrivuljaBezIjednogRetkaNeOdneseKrivulje(t *testing.T) {
 		if n := broj(t, db, `SELECT count(*) FROM hq_odsjecci o JOIN hq_krivulje k ON k.id = o.krivulja
 			WHERE k.letva='vodograd'`); n != 2 {
 			t.Errorf("%s: broj odsječaka letve u arhivi je %d, a trebala su ostati dva", s.ime, n)
+		}
+	}
+}
+
+// Zaključava da datoteka sa samim zaglavljem i dalje znači da letva krivulja
+// nema, kako god završavao redak zaglavlja: gradnja prođe i makne krivulje
+// letve. Prazan redak iznad zaglavlja to ne mijenja.
+func TestSamoZaglavljeKrivuljaMakneKrivulje(t *testing.T) {
+	const zaglavlje = "vrijedi_od;vrijedi_do;od_cm;do_cm;oblik;p1;p2;p3;p4;izvor;napomena"
+	for _, s := range []struct{ ime, sadrzaj string }{
+		{"LF na kraju", zaglavlje + "\n"},
+		{"CRLF na kraju", zaglavlje + "\r\n"},
+		{"bez kraja retka", zaglavlje},
+		{"prazan redak iznad", "\n" + zaglavlje + "\n"},
+	} {
+		db := praznaArhiva(t)
+		koren := t.TempDir()
+		put := putKrivulja(koren, "dunav", "vodograd")
+		zapisiDatoteku(t, put, zaglavlje+"\n2011-01-01;;-100;600;polinom;4;5;6;;DHMZ;\n")
+		var m []MaknutaKrivulja
+		uhvatiIspis(t, &os.Stdout, func() {
+			if _, err := krivulje(db, koren, ""); err != nil {
+				t.Fatal(err)
+			}
+			zapisiDatoteku(t, put, s.sadrzaj)
+			kg, err := krivulje(db, koren, "")
+			if err != nil {
+				t.Errorf("%s: %v", s.ime, err)
+			}
+			m = kg.maknute
+		})
+		if len(m) != 1 || m[0].VrijediOd != "2011-01-01" {
+			t.Errorf("%s: maknuto %+v, a trebala je biti maknuta krivulja od 2011.", s.ime, m)
+		}
+		if n := broj(t, db, `SELECT count(*) FROM hq_krivulje WHERE letva='vodograd'`); n != 0 {
+			t.Errorf("%s: u arhivi je %d krivulja, a datoteka nema nijednu", s.ime, n)
 		}
 	}
 }

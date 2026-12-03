@@ -117,7 +117,9 @@ Iz istih akata program slaže i povijest obrane dionice. Razdoblje obrane
 počinje kad počne prvi stadij, a završava kad prestane zadnji. Uz razdoblje
 se pamti najviši stadij koji je dosegnut i trenutak u kojem je vodostaj na
 mjerodavnoj letvi prešao prag pripremnog stanja. Po tome se poslije vidi je
-li obrana proglašena unaprijed ili tek kad je voda već bila visoko.
+li obrana proglašena unaprijed ili tek kad je voda već bila visoko. Kad je
+obrana proglašena dok je voda još ispod praga, prijelaz se upiše naknadno:
+program svakih deset minuta gleda očitanja letve dok obrana traje.
 
 Povijest se slaže iznova nakon svake ovjere i svakog poništenja. Akt s
 kasnijim „Vrijedi od” ulazi u povijest kad stupi na snagu; program to

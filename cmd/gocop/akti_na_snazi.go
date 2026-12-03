@@ -54,11 +54,11 @@ func pratiAkteNaSnazi(ctx context.Context, akti *service.AktService, svaki time.
 // ponovljeni akti ne dodaju verzije. Ponavljanje ipak ne traje dulje od
 // najviseZaostaje od prvog prolaza s upozorenjem: tada se granica pomiče i
 // bez čistog prolaza, uz jedno upozorenje da su neusklađeni akti preskočeni.
-// Upozorenja privremenih imenovanja nisu vezana uz akte razdoblja, pa se samo
-// zapišu.
+// Ostala upozorenja (privremena imenovanja, prijelaz praga) nisu vezana uz
+// akte razdoblja, pa se samo zapišu.
 func prolazAkataNaSnazi(ctx context.Context, akti *service.AktService, g granicaAkata, sad time.Time) granicaAkata {
-	upozorenja, privremene := akti.UskladiStupileNaSnagu(ctx, g.zadnji, sad)
-	for _, u := range append(upozorenja, privremene...) {
+	upozorenja, ostala := akti.UskladiStupileNaSnagu(ctx, g.zadnji, sad)
+	for _, u := range append(upozorenja, ostala...) {
 		log.Printf("povijest obrane: %s", u)
 	}
 	if len(upozorenja) == 0 {

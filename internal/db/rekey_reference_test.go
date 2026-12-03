@@ -86,6 +86,7 @@ func TestSvakaTablicaSaStationIDJeUPrekodiranju(t *testing.T) {
 	obuhvacene := map[string]bool{
 		"section_stations": true, "readings": true,
 		"structures": true, "defense_episodes": true, "akti": true,
+		"zaboravljena_javna": true,
 	}
 	rows, err := baza.Query(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`)
 	if err != nil {

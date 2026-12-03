@@ -75,17 +75,51 @@ func (s *EpisodeService) UskladiIzAkata(ctx context.Context, dionica string, zel
 }
 
 // upisiIzvedenu upisuje epizodu izvedenu iz akata: zatečenoj ostaju vrhovi i
-// prag iz očitanja, a nova dobiva prag s letve; nepromijenjena se ne upisuje
+// prag iz očitanja, a nova dobiva prag s letve. Zatečenoj koja je dosad
+// trajala bez zabilježenog prijelaza prag se traži iznova, jer ga voda zna
+// prijeći tek nakon proglašenja. Nepromijenjena se ne upisuje.
 func (s *EpisodeService) upisiIzvedenu(ctx context.Context, e models.DefenseEpisode, poID map[uuid.UUID]models.DefenseEpisode) error {
-	if z, ima := poID[e.ID]; ima {
-		if istaIzvedena(z, e) {
-			return nil
-		}
-		e.ThresholdAt, e.PeakCm, e.PeakAt, e.CreatedAt = z.ThresholdAt, z.PeakCm, z.PeakAt, z.CreatedAt
-	} else {
+	z, ima := poID[e.ID]
+	if !ima {
 		s.dopuniPragLetve(ctx, &e)
+		return s.repo.SaveEpisode(ctx, &e)
+	}
+	e.ThresholdAt, e.PeakCm, e.PeakAt, e.CreatedAt = z.ThresholdAt, z.PeakCm, z.PeakAt, z.CreatedAt
+	if !s.presaoPrag(ctx, z, &e) && istaIzvedena(z, e) {
+		return nil
 	}
 	return s.repo.SaveEpisode(ctx, &e)
+}
+
+// presaoPrag traži prijelaz praga epizodi koja je dosad trajala (z), a nema
+// ga zabilježenog; nađeni upisuje u e i javlja da ga je našla
+func (s *EpisodeService) presaoPrag(ctx context.Context, z models.DefenseEpisode, e *models.DefenseEpisode) bool {
+	if z.ThresholdAt != nil || !z.IsOpen() {
+		return false
+	}
+	s.dopuniPragLetve(ctx, e)
+	return e.ThresholdAt != nil
+}
+
+// dioniceSNovimPragom su dionice sektora na kojima obrana traje, prijelaz
+// praga još nije zabilježen, a očitanja ga sad pokazuju. Njima povijest treba
+// izvesti iznova (upisiIzvedenu tada upiše prijelaz); gleda ih krug čvora,
+// jer nakon proglašenja unaprijed nikakav akt povijest ne pokreće.
+func (s *EpisodeService) dioniceSNovimPragom(ctx context.Context, sektor string) ([]models.AktDionica, error) {
+	if s.readings == nil || s.stations == nil {
+		return nil, nil
+	}
+	otvorene, err := s.repo.OpenEpisodesInSector(ctx, sektor)
+	if err != nil {
+		return nil, err
+	}
+	var out []models.AktDionica
+	for _, z := range otvorene {
+		if e := z; s.presaoPrag(ctx, z, &e) {
+			out = append(out, models.AktDionica{Code: z.SectionCode})
+		}
+	}
+	return out, nil
 }
 
 // istaIzvedena javlja je li zatečena epizoda jednaka izvedenoj iz akata u
@@ -130,8 +164,8 @@ func (s *EpisodeService) dopuniPrag(ctx context.Context, e *models.DefenseEpisod
 	if !st.Prep.IsUsable() {
 		return
 	}
-	od := e.StartedAt.Add(-14 * 24 * time.Hour)
-	sve, err := s.readings.ListForGauges(ctx, []string{st.ID.String()}, nil, od, time.Now())
+	od, do := prozorPraga(e)
+	sve, err := s.readings.ListForGauges(ctx, []string{st.ID.String()}, nil, od, do)
 	if err != nil {
 		return
 	}
@@ -150,6 +184,16 @@ func (s *EpisodeService) dopuniPrag(ctx context.Context, e *models.DefenseEpisod
 			return
 		}
 	}
+}
+
+// prozorPraga je razdoblje u kojem se traži prijelaz praga: od 14 dana prije
+// početka epizode do sada, a završenoj epizodi do njezina kraja
+func prozorPraga(e *models.DefenseEpisode) (od, do time.Time) {
+	od, do = e.StartedAt.Add(-14*24*time.Hour), time.Now()
+	if e.EndedAt != nil {
+		do = *e.EndedAt
+	}
+	return od, do
 }
 
 // Očitanje jedne letve svedeno na ono što epizoda treba

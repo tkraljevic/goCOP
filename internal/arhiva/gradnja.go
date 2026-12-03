@@ -234,6 +234,7 @@ var Zagreb = func() *time.Location {
 // 7 ljeti, a ta razlika od točno jednog sata nije hidrologija nego ovaj pomak.
 // Pravo putovanje vala je oko 5 sati.
 func zonaIzvora(izvor string) *time.Location {
+	izvor = strings.TrimSuffix(izvor, NastavakIspravljeno) // ispravljeni je u zoni svog izvora
 	switch {
 	case izvor == "vituki", izvor == "danubehis", strings.HasPrefix(izvor, "preracun-"), strings.HasPrefix(izvor, "openmeteo"):
 		// Open-Meteo vraća sat kakav se zatraži; kišomjeri se preuzimaju u UTC
@@ -449,6 +450,9 @@ func bezDatoteke(db *sql.DB, koren string, nizovi map[string]*niz, samo string,
 	nedostupni map[string]bool) ([]Sirotan, error) {
 	out, err := nadiSirotane(db, nizovi, samo, nedostupni)
 	if err != nil {
+		return nil, err
+	}
+	if out, err = makniIspravljeneBezDatoteke(db, out); err != nil {
 		return nil, err
 	}
 	snimke, err := snimkeBezDatoteke(db, koren, samo)
@@ -1480,8 +1484,10 @@ func krivulje(db *sql.DB, koren, samo string) (krivuljeGradnje, error) {
 // Redak s podacima koji se ne čita zaustavio je gradnju već prije
 // (neispravanRedakKrivulja). Gradnja miče krivulje kojih u datoteci nema, pa
 // bi takva datoteka iz arhive odnijela sve krivulje letve. Samo zaglavlje
-// znači da letva krivulja nema.
-func procitanoIzKrivulja(ime string, redaka, krivulja int) error {
+// znači da letva krivulja nema. Redak bez ijednog znaka čitač preskače, pa
+// se ne broji u retke: za takve retke na kraju datoteke zna prazniNaKraju.
+// Bez toga se zaglavlje s takvim retcima ispod čitalo kao samo zaglavlje.
+func procitanoIzKrivulja(ime string, redaka, krivulja int, prazniNaKraju bool) error {
 	const (
 		stala     = "gradnja je stala i nije maknula nijednu krivulju protoka, jer "
 		ispravite = " Upišite krivulje u datoteku, ili samo zaglavlje ako letva krivulja nema, pa pokrenite gradnju ponovno."
@@ -1489,7 +1495,7 @@ func procitanoIzKrivulja(ime string, redaka, krivulja int) error {
 	switch {
 	case redaka == 0:
 		return fmt.Errorf(stala+"je datoteka krivulja %s prazna, bez ijednog retka."+ispravite, ime)
-	case redaka > 1 && krivulja == 0:
+	case krivulja == 0 && (redaka > 1 || prazniNaKraju):
 		return fmt.Errorf(stala+"datoteka krivulja %s ispod zaglavlja ima samo prazne retke."+ispravite, ime)
 	}
 	return nil
@@ -1831,6 +1837,11 @@ func upisiZadaneIzvore(db Izvrsitelj) error {
 			return fmt.Errorf("upis izvora %s: %w", i.Naziv, err)
 		}
 	}
+	if _, err := db.Exec(`INSERT OR IGNORE INTO izvori (naziv, tocnost, red, ukljucen, napomena)
+		SELECT DISTINCT izvor, ?, 30, 0, ? FROM nizovi WHERE izvor LIKE ?`,
+		zadanaTocnost(""), napomenaIspravljeno, "%"+NastavakIspravljeno); err != nil {
+		return fmt.Errorf("upis ispravljenih izvora: %w", err)
+	}
 	_, err := db.Exec(`INSERT OR IGNORE INTO izvori (naziv, tocnost, red, ukljucen, napomena)
 		SELECT DISTINCT izvor, ?, 20, 0, 'novi izvor — uključiti ručno'
 		FROM nizovi WHERE izvor NOT LIKE 'preracun-%'`, zadanaTocnost(""))
@@ -1909,8 +1920,11 @@ func PostaviIzvor(db *sql.DB, i Izvor) ([]string, error) {
 // zaUpis je izvor kako se upisuje: preračunu kvačica ostaje kakva je bila,
 // jer je spajanje ne čita, a stranica je i ne šalje
 func zaUpis(prije, i Izvor) Izvor {
-	if JePreracun(i.Naziv) {
+	switch {
+	case JePreracun(i.Naziv):
 		i.Ukljucen = prije.Ukljucen
+	case JeIspravljeno(i.Naziv):
+		i.Ukljucen = false
 	}
 	return i
 }
@@ -1942,7 +1956,8 @@ func citajIzvore(db Izvrsitelj) (red []string, tocnosti map[string]float64, err 
 			return nil, nil, err
 		}
 		tocnosti[n] = t
-		if ukljucen {
+		// ispravljeni izvor ne ulazi u spoj ni kad ga netko uključi
+		if ukljucen && !JeIspravljeno(n) {
 			red = append(red, n)
 		}
 	}
