@@ -89,13 +89,15 @@ type odgovorLetvice struct {
 
 // Poruke korisniku
 const (
-	porukaLetvicaIskljucena = "Letvica nije uključena na ovom računalu."
-	porukaLetvicaTudjim     = "Tuđim očima Letvica ne odgovara."
-	porukaLetvicaZauzeta    = "Letvica još odgovara na prethodno pitanje. Pričekajte odgovor."
-	porukaLetvicaPrevise    = "Previše pitanja u kratkom vremenu. Pričekajte malo pa pitajte ponovno."
-	porukaLetvicaPrazno     = "Upišite pitanje."
-	porukaLetvicaRok        = "Model nije stigao odgovoriti na vrijeme. Pokušajte s kraćim pitanjem ili malo kasnije."
-	porukaLetvicaModel      = "Letvica sada ne može odgovoriti: model se ne javlja. Pokušajte malo kasnije."
+	porukaLetvicaIskljucena  = "Letvica nije uključena na ovom računalu."
+	porukaLetvicaTudjim      = "Tuđim očima Letvica ne odgovara."
+	porukaLetvicaZauzeta     = "Letvica još odgovara na prethodno pitanje. Pričekajte odgovor."
+	porukaLetvicaPrevise     = "Previše pitanja u kratkom vremenu. Pričekajte malo pa pitajte ponovno."
+	porukaLetvicaPrazno      = "Upišite pitanje."
+	porukaLetvicaRok         = "Model nije stigao odgovoriti na vrijeme. Pokušajte s kraćim pitanjem ili malo kasnije."
+	porukaLetvicaModel       = "Letvica sada ne može odgovoriti: model se ne javlja. Pokušajte malo kasnije."
+	porukaLetvicaBezOdgovora = "Letvica nije složila odgovor. Pitajte drukčije."
+	porukaLetvicaGreska      = "Letvica sada ne može odgovoriti. Pokušajte malo kasnije."
 )
 
 // zauzetiLetvice su korisnici kojima Letvica upravo odgovara
@@ -161,8 +163,8 @@ func korisnikPrijave(ctx context.Context) (pomocnik.Korisnik, bool) {
 	return pomocnik.Korisnik{User: u, Perms: p}, true
 }
 
-// greskaLetvice je status i poruka za grešku razgovora; greška modela ide
-// i u dnevnik
+// greskaLetvice je status i poruka za grešku razgovora. „Model se ne
+// javlja” samo kad se model nije javio; ostale greške idu i u dnevnik.
 func greskaLetvice(err error) (int, string) {
 	switch {
 	case errors.Is(err, pomocnik.ErrPraznoPitanje):
@@ -173,7 +175,13 @@ func greskaLetvice(err error) (int, string) {
 		return 499, porukaLetvicaRok
 	}
 	log.Printf("Letvica: %v", err)
-	return http.StatusBadGateway, porukaLetvicaModel
+	switch {
+	case errors.Is(err, pomocnik.ErrBezOdgovora):
+		return http.StatusBadGateway, porukaLetvicaBezOdgovora
+	case errors.Is(err, pomocnik.ErrModel):
+		return http.StatusBadGateway, porukaLetvicaModel
+	}
+	return http.StatusInternalServerError, porukaLetvicaGreska
 }
 
 // pisiLetvicu piše JSON odgovor
