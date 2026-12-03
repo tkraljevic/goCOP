@@ -19,7 +19,6 @@ import (
 	"path/filepath"
 
 	"gocop/internal/adresabaze"
-	"gocop/internal/imecvora"
 	"gocop/internal/razmjena"
 )
 
@@ -29,28 +28,22 @@ import (
 const ZastavicaNovogKljuca = "novi-kljuc-cvora"
 
 // KljucNedostaje je odbijeno pokretanje: baza već ima podatke, a ključa
-// čvora uz nju nema
+// čvora uz nju nema. Error je kratak; uputu korisniku, s putovima iz polja,
+// piše aplikacija.
 type KljucNedostaje struct {
 	Kljuc string // datoteka ključa, gdje se očekuje
 	Baza  string // baza s podacima
-	// Postavke su gocop.toml uz bazu kad ni njih nema (zadaje pokretanje,
-	// koje jedino zna odakle su postavke); "" kad su pročitane
+	// Postavke su datoteka postavki uz bazu kad ni nje nema (zadaje
+	// pokretanje, koje jedino zna odakle su postavke); "" kad su pročitane
 	Postavke string
 }
 
 func (e *KljucNedostaje) Error() string {
-	vratite, bezPostavki, ime := "izvornu datoteku "+KeyFileName, "", ""
+	poruka := fmt.Sprintf("nema ključa čvora %s, a baza %s već ima podatke", e.Kljuc, e.Baza)
 	if e.Postavke != "" {
-		vratite = "izvorne datoteke " + KeyFileName + " i " + filepath.Base(e.Postavke)
-		bezPostavki = fmt.Sprintf("\nUz bazu nema ni postavki %s, a u njima je i ime čvora u mreži; vjerojatno su premještene zajedno s ključem.", e.Postavke)
-		ime = fmt.Sprintf(" Ako ni postavki više nema, prije toga ih napišite uz bazu s dosadašnjim imenom čvora (redak id = \"…\" pod [node]); bez njih čvor s novim ključem kreće pod zadanim imenom %s.", imecvora.Stari)
+		poruka += "; uz bazu nema ni postavki " + e.Postavke
 	}
-	return fmt.Sprintf(`Čvor se ne pokreće: nema ključa čvora %s, a baza %s već ima podatke.%s
-Ključ čvora (datoteka %s uz bazu) identitet je ovog računala u mreži. Novi ključ dao bi čvoru novi identitet: upareni čvorovi odbili bi razmjenu s njim („dokazao je drugi ključ od uparenog”), a tajne šifrirane starim ključem (npr. lozinka Exchangea, pristupni računi izvora) više se ne bi dale pročitati.
-Što učiniti:
-  1. Vratite %s u %s, iz sigurnosne kopije ili s mjesta na koje je premještena (u Dockeru i na NAS-u provjerite montaže i nije li je NAS premjestio na drugi disk), pa ponovno pokrenite čvor.
-  2. Samo ako izvornog ključa više nema, a novi identitet je namjeran: zaustavite čvor i pokrenite ga jednom sa zastavicom -%s uz ovu bazu (-db %s), kao korisnik pod kojim inače radi, pa zastavicu uklonite (za Postavu, uslugu sustava, Docker i NAS vidi docs/INSTALACIJA.md, poglavlje 3).%s Zatim ga na čvoru koji ga je primio u mrežu zaboravite, opozovite mu članstvo i ponovno ga primite.`,
-		e.Kljuc, e.Baza, bezPostavki, KeyFileName, vratite, filepath.Dir(e.Kljuc), ZastavicaNovogKljuca, e.Baza, ime)
+	return poruka
 }
 
 // putKljuca je datoteka ključa čvora uz bazu (ista kao u LoadNode)
