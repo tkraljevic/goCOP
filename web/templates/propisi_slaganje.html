@@ -77,7 +77,7 @@
 {{end}}
 
 {{if .Gotovo}}
-<div class="dash-traka propis-traka" role="status">{{icon "check"}}<span>Potvrđeni su svi članci izmjene {{.Izmjena.NN.Kratko}}. {{if .PrethodnoOK}}Stanje {{.Stanje}} je potvrđeno i čitatelji ga vide kao zadano{{if .Izmjena.StupaNaSnagu}} od dana kad izmjena stupa na snagu{{end}}. Prethodna stanja ostaju sačuvana.{{else}}Stanje {{.Stanje}} bit će potvrđeno kad se potvrdi i prethodno stanje.{{end}} Pročišćeni tekst služi za snalaženje. Službeni tekst je onaj u Narodnim novinama.</span></div>
+<div class="dash-traka propis-traka" role="status">{{icon "check"}}<span>Potvrđeni su svi članci izmjene {{.Izmjena.NN.Kratko}}. {{if .PrethodnoOK}}Stanje {{.Stanje}} je potvrđeno i čitatelji ga vide kao zadano{{if .Izmjena.StupaNaSnagu}} od dana kad izmjena stupa na snagu{{end}}. Prethodna stanja ostaju sačuvana.{{else}}Stanje {{.Stanje}} bit će potvrđeno kad se potvrdi i prethodno stanje.{{end}} Pročišćeni tekst služi za snalaženje. Službeni tekst je {{if $p.NN.UNN}}onaj u Narodnim novinama{{else}}odobreni akt{{end}}.</span></div>
 {{end}}
 {{end}}
 {{end}}

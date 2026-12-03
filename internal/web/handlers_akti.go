@@ -1147,12 +1147,12 @@ func (h *AktiHandler) HandleUcitajSken(w http.ResponseWriter, r *http.Request) {
 	// greška vraća na panel ispisa i skena, a ovjera na stranicu akta
 	natrag := "/akti/" + a.ID + "#ispis"
 	if err := r.ParseMultipartForm(32 << 20); err != nil {
-		redirectWith(w, r, natrag, "error", "Odaberite sken potpisanog akta")
+		redirectWith(w, r, natrag, "error", "Sken nije učitan: datoteka nije stigla cijela. Pokušajte ponovno.")
 		return
 	}
 	f, _, err := r.FormFile("sken")
 	if err != nil {
-		redirectWith(w, r, natrag, "error", "Odaberite sken potpisanog akta")
+		redirectWith(w, r, natrag, "error", "Sken nije učitan: nije odabrana datoteka. Odaberite PDF sa skenom potpisanog akta.")
 		return
 	}
 	defer f.Close()
