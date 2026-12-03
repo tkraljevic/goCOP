@@ -29,10 +29,10 @@ var (
 )
 
 // brisanjeJavnihUkljuceno kaže radi li dnevni posao brisanja. Brisanje je
-// nepovratno, pa čeka dok izdanje koje stara javna očitanja čita iz arhive
-// ne bude na svim računalima mreže (Odluke (3. 12. 2026.)): ovo izdanje ga
-// nosi isključenog, a uključuje ga sljedeće.
-var brisanjeJavnihUkljuceno = false
+// nepovratno, pa je čekalo da izdanje koje stara javna očitanja čita iz
+// arhive bude na svim računalima mreže (Odluke (3. 12. 2026.)); uključeno je
+// od izdanja 0.0.78. Prekidač ostaje da se brisanje može brzo isključiti.
+var brisanjeJavnihUkljuceno = true
 
 // brisanjeJavnih je dnevni posao brisanja; testovi zamjenjuju funkcije
 type brisanjeJavnih struct {
