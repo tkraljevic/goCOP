@@ -765,7 +765,8 @@ func (s *VodocuvarService) ZadajZadatak(ctx context.Context, perms *models.UserP
 	return z, s.repo.SaveZadatak(ctx, z)
 }
 
-// Zadaci vraća zadatke vodočuvara, najnoviji prvo
+// Zadaci vraća zadatke vodočuvara, najnoviji prvo: sve otvorene i najviše
+// 100 zaključenih
 func (s *VodocuvarService) Zadaci(ctx context.Context, vodocuvarID string) []models.Zadatak {
 	z, _ := s.repo.ZadaciVodocuvara(ctx, vodocuvarID, 100)
 	return z
