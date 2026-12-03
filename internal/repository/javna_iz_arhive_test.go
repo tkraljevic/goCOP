@@ -26,6 +26,9 @@ func satJavni(d, h int) time.Time { return time.Date(2026, 3, d, h, 0, 0, 0, tim
 // i arhivu s javnim vodostajem 1.–3. 3. 2026. u 6 h i protokom 2. 3.
 func bazaSJavnim(t *testing.T) (*ReadingRepository, *ArhivaRepository) {
 	t.Helper()
+	// razdoblja zaborava drže se u memoriji paketa; svaki test kreće bez njih
+	zaboravljenaJavna.Store(nil)
+	t.Cleanup(func() { zaboravljenaJavna.Store(nil) })
 	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "proba.db"))
 	if err != nil {
 		t.Fatal(err)

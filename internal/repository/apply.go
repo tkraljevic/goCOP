@@ -67,18 +67,25 @@ func MjeseciPovijestiOcitanja() int {
 // zauzima mjesto ni u knjizi ni na površini.
 func KeepReadingVersion(payload []byte) bool {
 	p := readingPolicy.Load()
-	if p == nil || p.Months <= 0 {
+	ograda := p != nil && p.Months > 0
+	if !ograda && zaboravljenaJavna.Load() == nil {
 		return true
 	}
 	var rd struct {
 		MeasuredAt  time.Time `json:"measured_at"`
 		StationID   string    `json:"station_id"`
 		StructureID string    `json:"structure_id"`
+		Source      string    `json:"source"`
+		Origin      string    `json:"origin"`
 	}
 	if err := json.Unmarshal(payload, &rd); err != nil || rd.MeasuredAt.IsZero() {
 		return true
 	}
-	if rd.MeasuredAt.After(time.Now().AddDate(0, -p.Months, 0)) {
+	// javno očitanje obrisano jer ga drži arhiva ne vraća se
+	if uZaboravu(rd.StationID, rd.Origin, rd.Source, rd.MeasuredAt) {
+		return false
+	}
+	if !ograda || rd.MeasuredAt.After(time.Now().AddDate(0, -p.Months, 0)) {
 		return true
 	}
 	key := (models.Reading{StationID: rd.StationID, StructureID: rd.StructureID}).GaugeKey()
