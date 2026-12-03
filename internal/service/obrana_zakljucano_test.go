@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"database/sql"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -26,6 +27,7 @@ import (
 // provjere početno stanje stvaraju ovjerenim aktom, kao u stvarnom radu.
 
 type okolinaObrane struct {
+	baza     *sql.DB
 	svc      *EpisodeService
 	akti     *AktService
 	epizode  *repository.EpisodeRepository
@@ -76,7 +78,8 @@ func novaOkolinaObrane(t *testing.T) *okolinaObrane {
 	dezurni := *pero
 	dezurni.Duties = []models.Duty{{Role: models.RoleOperator, ScopeType: models.ScopeSector, SectorID: &sektor, IsActive: true}}
 	return &okolinaObrane{
-		svc: svc, akti: NewAktService(repository.NewAktiRepository(baza, rec), stanice, repository.NewSectionRepository(baza, rec),
+		baza: baza,
+		svc:  svc, akti: NewAktService(repository.NewAktiRepository(baza, rec), stanice, repository.NewSectionRepository(baza, rec),
 			repository.NewTerritoryRepository(baza, rec), nil, users, svc, "cvor-probni"),
 		epizode: epizode, ocitanja: ocitanja, stanice: stanice, rec: rec, letva: st,
 		pero: pero, uprava: &models.UserPermissions{IsGlobalAdmin: true, User: *pero},
