@@ -268,7 +268,12 @@ func izradiVektorePrimanja(t *testing.T, mreza razmjena.NetworkKey, od time.Time
 		t.Fatal(err)
 	}
 	v.Zahtjev = string(b)
-	if _, k, err := procitajZahtjevSKodom(b, "7kq4 m2xd"); err != nil || !bytes.Equal(k, kljuc) {
+	// namjerno promijenjeno: N05 (PR08), čitanje zahtjeva je metoda servisa,
+	// a pravilo za ime daje aplikacija; servis dobiva izmišljeno pravilo iz
+	// testa, pa se ime iz vektora i dalje provjerava, uz oblik, potpis i kod
+	citac := new(Service)
+	citac.PostaviPraviloImena(praviloImenaTesta)
+	if _, k, err := citac.procitajZahtjevSKodom(b, "7kq4 m2xd"); err != nil || !bytes.Equal(k, kljuc) {
 		t.Fatalf("zahtjev iz vektora se ne da pročitati s kodom: %v", err)
 	}
 
