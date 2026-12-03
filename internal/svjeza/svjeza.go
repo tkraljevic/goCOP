@@ -256,10 +256,16 @@ func (u *Ulagac) uloziLetvu(letva, sliv string, kraj, sada time.Time, iz *Ishod,
 	if err := u.prepisiIspravljene(sliv, letva, ocitanja, od, kraj, ostaci); err != nil {
 		return err
 	}
+	return u.zabiljeziLetvu(iz, letva, z, ocitanja, kraj, sada, starije)
+}
+
+// zabiljeziLetvu zapamti uloženo u letvu, a uz jednokratno ulaganje starijih
+// očitanja i da je obavljeno.
+func (u *Ulagac) zabiljeziLetvu(iz *Ishod, letva string, z zapis, ocitanja []ocitanje, kraj, sada time.Time, starije bool) error {
 	if err := u.zabiljezi(iz, letva, VrstaLetva, kraj, sada, VelikaPromjena(vodostajiPoDanu(ocitanja), z.prviNovi())); err != nil || !starije {
 		return err
 	}
-	_, err = u.Baza.Exec(`INSERT OR IGNORE INTO svjeza_starije (kljuc, ulozeno) VALUES (?, ?)`, letva, sada.Unix())
+	_, err := u.Baza.Exec(`INSERT OR IGNORE INTO svjeza_starije (kljuc, ulozeno) VALUES (?, ?)`, letva, sada.Unix())
 	return err
 }
 
