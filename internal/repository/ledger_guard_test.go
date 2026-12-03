@@ -18,7 +18,7 @@ func TestUpisiUSinkroniziraneTabliceIduKrozRecorder(t *testing.T) {
 		"counties", "municipalities", "settlements", "users", "duties",
 		"structures", "readings", "role_modules", "user_modules",
 		"maintained_waters", "work_items", "journals", "journal_sheets", "journal_entries",
-		"odbacena_ocitanja", "propisi", "propisi_izmjene", "propisi_potvrde"}
+		"odbacena_ocitanja", "propisi", "propisi_izmjene", "propisi_potvrde", "cuvani_dani"}
 
 	files, err := filepath.Glob("*.go")
 	if err != nil {

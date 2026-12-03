@@ -25,16 +25,21 @@ const (
 	DogadajPrag          = "prag"           // izmjerena voda na najnižem pragu obrane ili iznad
 	DogadajPrognozaPraga = "prognoza-praga" // izdanje je prognoziralo vodu na pragu obrane
 	DogadajPorast        = "porast"         // nagli porast vodostaja (DaniPorastaINiskeVode)
+	DogadajRucno         = "rucno"          // dan označen rukom (models.CuvaniDan), bez pojasa
 	// DogadajNiskaVoda nije dan događaja: dan niske vode zadrži rjeđa
 	// izdanja, ne sva, pa ga CuvaniDani preskače
 	DogadajNiskaVoda = "niska-voda"
 )
 
 // PojasDogadaja je koliko dana prije i poslije dana događaja ostaje sa svim
-// izdanjima: oko obrane od poplava tjedan, oko ostalog tri dana.
+// izdanjima: oko obrane od poplava tjedan, oko ostalog tri dana. Dan
+// označen rukom čuva samo sebe.
 func PojasDogadaja(vrsta string) int {
-	if vrsta == DogadajObrana {
+	switch vrsta {
+	case DogadajObrana:
 		return 7
+	case DogadajRucno:
+		return 0
 	}
 	return 3
 }
@@ -191,6 +196,25 @@ func ZapisiDaneDogadaja(db *sql.DB, dani []DanDogadaja, dokle int64) (int, error
 		}
 	}
 	return novih, tx.Commit()
+}
+
+// PostaviRucneDane zamijeni dane označene rukom zadanima: oznaka koja je
+// u međuvremenu maknuta više ne čuva dan
+func PostaviRucneDane(db *sql.DB, dani []string) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return fmt.Errorf("dani označeni rukom: %w", err)
+	}
+	defer tx.Rollback() // nakon Commit ne radi ništa
+	if _, err := tx.Exec(`DELETE FROM dani_dogadaja WHERE vrsta = ?`, DogadajRucno); err != nil {
+		return fmt.Errorf("dani označeni rukom: %w", err)
+	}
+	for _, d := range dani {
+		if _, err := tx.Exec(`INSERT OR IGNORE INTO dani_dogadaja (dan, vrsta, izvor) VALUES (?, ?, '')`, d, DogadajRucno); err != nil {
+			return fmt.Errorf("dani označeni rukom: %w", err)
+		}
+	}
+	return tx.Commit()
 }
 
 // CuvaniDani su svi dani koji pri prorjeđivanju ostaju sa svim izdanjima:

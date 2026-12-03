@@ -11,8 +11,10 @@ import (
 	"time"
 
 	"gocop/internal/db"
+	"gocop/internal/ledger"
 	"gocop/internal/models"
 	"gocop/internal/prognoza"
+	"gocop/internal/repository"
 )
 
 // izvoriDogadaja su lažni akti, letve i arhiva za prepoznavanje
@@ -20,7 +22,8 @@ type izvoriDogadaja struct {
 	akti   []models.Akt
 	letve  []models.Station
 	nizovi map[string][]models.HidroTocka
-	greska error // vraća je izvor iz polja kvar
+	rucni  []string // dani označeni rukom
+	greska error    // vraća je izvor iz polja kvar
 	kvar   string
 	poziva int
 }
@@ -40,6 +43,12 @@ func (z *izvoriDogadaja) prepoznavanje(pb *sql.DB) *prepoznavanjeDogadaja {
 				return nil, z.greska
 			}
 			return z.letve, nil
+		},
+		rucniDani: func(context.Context) ([]string, error) {
+			if z.kvar == "rucni" {
+				return nil, z.greska
+			}
+			return z.rucni, nil
 		},
 		nizovi: func(_ context.Context, letve []string, svaki func(string, []models.HidroTocka)) error {
 			if z.kvar == "nizovi" {
@@ -216,6 +225,13 @@ func TestNovoPrepoznavanjeDogadaja(t *testing.T) {
 	if err != nil || len(akti) != 0 {
 		t.Errorf("akti %v, %v", akti, err)
 	}
+	if err := repository.NewCuvaniDaniRepository(registar, ledger.New(registar, "ured")).Oznaci(ctx,
+		&models.CuvaniDan{Dan: "2026-11-10", Razlog: "proba"}); err != nil {
+		t.Fatal(err)
+	}
+	if rucni, err := p.rucniDani(ctx); err != nil || len(rucni) != 1 || rucni[0] != "2026-11-10" {
+		t.Errorf("dani označeni rukom %v, %v", rucni, err)
+	}
 	var niz []models.HidroTocka
 	if err := p.nizovi(ctx, []string{"batina"}, func(_ string, n []models.HidroTocka) { niz = n }); err != nil || len(niz) != 1 {
 		t.Errorf("niz iz arhive %v, %v", niz, err)
@@ -325,7 +341,13 @@ func TestPrepoznavanjeProrjedjuje(t *testing.T) {
 	if _, err := pb.Exec(`DELETE FROM dani_dogadaja WHERE vrsta = 'obrana'`); err != nil {
 		t.Fatal(err)
 	}
-	p.prorijedi(sad, true)
+	obrana.rucni, obrana.kvar, obrana.greska = []string{"2026-11-10"}, "rucni", errors.New("glavna baza zaključana")
+	p.prorijedi(ctx, sad, true)
+	if n := brojIzdanja(t, pb); n != 24 {
+		t.Fatalf("bez dana označenih rukom ostalo %d izdanja, treba 24", n)
+	}
+	obrana.kvar, obrana.rucni = "", []string{"2026-11-11"} // drugi dan; da je 10. 11., ostao bi cijeli
+	p.prorijedi(ctx, sad, true)
 	if n := brojIzdanja(t, pb); n != 1 {
 		t.Errorf("mirni dan: ostalo %d izdanja, treba 1", n)
 	}
@@ -333,7 +355,7 @@ func TestPrepoznavanjeProrjedjuje(t *testing.T) {
 	if _, err := pb.Exec(`DROP TABLE dani_dogadaja_do`); err != nil {
 		t.Fatal(err)
 	}
-	p.prorijedi(sad, true) // greška se samo zapiše
+	p.prorijedi(ctx, sad, true) // greška se samo zapiše
 	_ = pb.Close()
-	p.prorijedi(sad, true)
+	p.prorijedi(ctx, sad, true)
 }

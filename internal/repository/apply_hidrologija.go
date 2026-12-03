@@ -10,16 +10,28 @@ import (
 )
 
 // primjeneHidrologije su letve, očitanja i odbačene vrijednosti, kišomjeri,
-// slivovi, ispravci i bilješke arhivskih nizova te epizode obrane
+// slivovi, ispravci i bilješke arhivskih nizova, epizode obrane te dani
+// čija izdanja prognoze ostaju sva
 var primjeneHidrologije = map[string]primjena{
-	EntityStations:  {upis: primijeniLetvu, brisanje: obrisi(`DELETE FROM stations WHERE id = ?`)},
-	EntityReadings:  {upis: primijeniOcitanje, brisanje: obrisi(`DELETE FROM readings WHERE id = ?`)},
-	EntityOdbacena:  {upis: poSadrzaju(upsertOdbacena), brisanje: obrisi(`DELETE FROM odbacena_ocitanja WHERE id = ?`)},
-	EntityKisomjeri: {upis: primijeniKisomjer, brisanje: obrisi(`DELETE FROM kisomjeri WHERE code = ?`)},
-	EntitySlivovi:   {upis: primijeniSliv, brisanje: obrisi(`DELETE FROM slivovi WHERE oznaka = ?`)},
-	EntityIspravci:  {upis: poSadrzaju(primijeniIspravak), brisanje: makniIspravak},
-	EntityBiljeske:  {upis: poSadrzaju(primijeniBiljesku), brisanje: makniBiljesku},
-	EntityEpisodes:  {upis: primijeniEpizodu, brisanje: obrisi(`DELETE FROM defense_episodes WHERE id = ?`)},
+	EntityStations:   {upis: primijeniLetvu, brisanje: obrisi(`DELETE FROM stations WHERE id = ?`)},
+	EntityReadings:   {upis: primijeniOcitanje, brisanje: obrisi(`DELETE FROM readings WHERE id = ?`)},
+	EntityOdbacena:   {upis: poSadrzaju(upsertOdbacena), brisanje: obrisi(`DELETE FROM odbacena_ocitanja WHERE id = ?`)},
+	EntityKisomjeri:  {upis: primijeniKisomjer, brisanje: obrisi(`DELETE FROM kisomjeri WHERE code = ?`)},
+	EntitySlivovi:    {upis: primijeniSliv, brisanje: obrisi(`DELETE FROM slivovi WHERE oznaka = ?`)},
+	EntityIspravci:   {upis: poSadrzaju(primijeniIspravak), brisanje: makniIspravak},
+	EntityBiljeske:   {upis: poSadrzaju(primijeniBiljesku), brisanje: makniBiljesku},
+	EntityEpisodes:   {upis: primijeniEpizodu, brisanje: obrisi(`DELETE FROM defense_episodes WHERE id = ?`)},
+	EntityCuvaniDani: {upis: primijeniCuvaniDan, brisanje: obrisi(`DELETE FROM cuvani_dani WHERE dan = ?`)},
+}
+
+// primijeniCuvaniDan stavlja primljenu oznaku dana na površinu
+func primijeniCuvaniDan(ctx context.Context, tx *sql.Tx, v ledger.Version) error {
+	var d models.CuvaniDan
+	if err := json.Unmarshal(v.Payload, &d); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, cuvaniDanUpsert, cuvaniDanArgs(&d)...)
+	return err
 }
 
 // primijeniLetvu stavlja primljenu letvu na površinu
