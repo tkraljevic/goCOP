@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+
+	"gocop/internal/models"
 )
 
 // Susjedi letve iz registra: letve na istoj vodi (šifra vode u registru) sa
@@ -31,9 +33,10 @@ type Stanica struct {
 	Stacionaza     string // npr. „rkm 1.380,30”, „rkm 1424+850”, „km 4,045”
 	KotaNM         bool   // akumulacija HEP-a: kota, ne vodostaj
 	UzObjekt       bool   // vodomjer ustave ili crpne stanice (structures.station_id)
-	// Najvisi je najviši zabilježeni vodostaj letve iz registra, u cm; nil
-	// kad nije upisan (GornjaGranica).
-	Najvisi *int
+	// Granica je gornja granica letve za automatske izvore po registru
+	// (models.Station.GranicaAutomatskih); nil kad registar nema ni najviši
+	// zabilježeni vodostaj u cm ni prag obrane u cm (GornjaGranica).
+	Granica *models.GranicaLetve
 }
 
 // VodiCovjek su letve kojima razinu vodi čovjek, a registar to ne kaže ni

@@ -44,7 +44,7 @@ type ovisnostiPrognoze struct {
 	pragovi     *skok.Pragovi               // pragovi lažnog skoka, isti kao pri preuzimanju
 	kvarovi     prognoza.PrepoznavacKvarova // kvar mjerila, isti kao na stranici letve; nil bez provjere
 	// granica je gornja granica letve za automatske izvore, ista kao pri preuzimanju; nil bez granice
-	granica func(ctx context.Context, sifra string) (float64, bool)
+	granica func(ctx context.Context, sifra string) (models.GranicaLetve, bool)
 
 	dbPath, prognozePut, arhivaPut string
 	podaci, nazivCvora             string

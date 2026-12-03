@@ -14,6 +14,12 @@ import (
 // zabilježeni 700 cm); vraća pročitane sate i ono što je izbačeno.
 func sirovoSGranicom(t *testing.T, cm map[time.Time]int, rucni time.Time) (map[int64]sirovoOcitanje, []IzbaceniSkok) {
 	t.Helper()
+	return sirovoUzGranicu(t, cm, rucni, models.GranicaLetve{Cm: 700 + models.IznadNajvisegCm})
+}
+
+// sirovoUzGranicu je sirovoSGranicom uz zadanu granicu letve.
+func sirovoUzGranicu(t *testing.T, cm map[time.Time]int, rucni time.Time, granica models.GranicaLetve) (map[int64]sirovoOcitanje, []IzbaceniSkok) {
+	t.Helper()
 	db := praznaOcitanjaRacuna(t)
 	if _, err := db.Exec(`INSERT INTO stations VALUES ('l', 'letva')`); err != nil {
 		t.Fatal(err)
@@ -31,8 +37,8 @@ func sirovoSGranicom(t *testing.T, cm map[time.Time]int, rucni time.Time) (map[i
 			od = kad
 		}
 	}
-	o := &Osvjezivac{Ocitanja: db, Granica: func(_ context.Context, letva string) (float64, bool) {
-		return 700 + models.IznadNajvisegCm, letva == "letva"
+	o := &Osvjezivac{Ocitanja: db, Granica: func(_ context.Context, letva string) (models.GranicaLetve, bool) {
+		return granica, letva == "letva"
 	}}
 	ctx := sBiljeznikomSkokova(context.Background())
 	sirovo, err := o.ucitajSirovo(ctx, "letva", od)
@@ -89,6 +95,22 @@ func TestKvarIznadGraniceLetveNeUlaziUPrognozu(t *testing.T) {
 	}
 }
 
+// Kad je granica letve odmjerena od najvišeg praga obrane, napomena izdanja
+// kaže prag, a ne najviši zabilježeni vodostaj. Vrijednosti su izmišljene.
+func TestGranicaOdPragaUNapomeniPrognoze(t *testing.T) {
+	zg := func(h int) time.Time { return time.Date(2026, 11, 3, h, 0, 0, 0, models.Zagreb) }
+	sirovo, izbaceno := sirovoUzGranicu(t, map[time.Time]int{zg(4): 60, zg(5): 62, zg(6): 190, zg(7): 1340, zg(8): 1338}, time.Time{},
+		models.GranicaLetve{Cm: 700 + models.IznadNajvisegCm, OdPraga: true})
+	if len(sirovo) != 2 || len(izbaceno) != 3 || !izbaceno[0].UKvar || !izbaceno[0].OdPraga || !izbaceno[1].IznadNajviseg || !izbaceno[1].OdPraga || izbaceno[1].Najvisi != 700 {
+		t.Fatalf("sati %v, izbačeno %+v", sirovo, izbaceno)
+	}
+	opis := "prognoza ne uzima 190 cm iz 3. 11. u 06 h: odskočilo je od 62 cm, a iduća očitanja su iznad najvišeg praga obrane letve; " +
+		"2 očitanja od 3. 11. u 07 h do 3. 11. u 08 h: viša su od najvišeg praga obrane letve (700 cm) za više od 100 cm"
+	if got := opisSkokova(izbaceno); got != opis {
+		t.Errorf("napomena %q", got)
+	}
+}
+
 // Letva bez granice čita se kao i dosad: isti niz stane na novoj razini i
 // ulazi u prognozu.
 func TestBezGraniceLetvePrognozaCitaSve(t *testing.T) {
@@ -112,8 +134,8 @@ func TestBezGraniceLetvePrognozaCitaSve(t *testing.T) {
 			t.Errorf("%v: %v", x.iza, got)
 		}
 	}
-	o := &Osvjezivac{Granica: func(context.Context, string) (float64, bool) { return 0, false }}
-	if g := o.granicaZa(context.Background(), "letva"); g < 1e300 {
+	o := &Osvjezivac{Granica: func(context.Context, string) (models.GranicaLetve, bool) { return models.GranicaLetve{}, false }}
+	if g := o.granicaZa(context.Background(), "letva"); g != nil || g.Najvise() < 1e300 {
 		t.Errorf("letva bez granice: %v", g)
 	}
 }
