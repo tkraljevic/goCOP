@@ -1,0 +1,95 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"gocop/internal/models"
+	"gocop/internal/repository"
+)
+
+// Granica je ponoć po zagrebačkom vremenu 90 dana unatrag.
+func TestGranicaJavnih(t *testing.T) {
+	sad := time.Date(2026, 12, 3, 23, 30, 0, 0, time.UTC) // 4. 12. u Zagrebu
+	want := time.Date(2026, 9, 5, 0, 0, 0, 0, models.Zagreb)
+	if g := granicaJavnih(sad); !g.Equal(want) {
+		t.Errorf("granica %v, očekivano %v", g, want)
+	}
+}
+
+// Briše se jednom dnevno; greška se ponovi idući sat, a za vrijeme obrane
+// toga dana se ne briše.
+func TestBrisanjeJavnihJednomDnevno(t *testing.T) {
+	ctx := context.Background()
+	var pozivi int
+	var greska error
+	traje := false
+	b := &brisanjeJavnih{
+		zaboravi: func(_ context.Context, granica time.Time) (repository.IshodZaborava, error) {
+			pozivi++
+			return repository.IshodZaborava{Obrisano: 3, Verzija: 4, Kvar: 1}, greska
+		},
+		obrana: func(context.Context) (string, bool) { return "BP 16", traje },
+	}
+	dan := time.Date(2026, 12, 3, 9, 0, 0, 0, models.Zagreb)
+
+	greska = errors.New("baza zauzeta")
+	b.jednomDnevno(ctx, dan)
+	if pozivi != 1 || b.dan != "" {
+		t.Fatalf("greška: %d poziva, dan %q", pozivi, b.dan)
+	}
+	greska = nil
+	b.jednomDnevno(ctx, dan.Add(time.Hour))
+	b.jednomDnevno(ctx, dan.Add(2*time.Hour))
+	if pozivi != 2 || b.dan != "2026-12-03" {
+		t.Fatalf("isti dan: %d poziva, dan %q", pozivi, b.dan)
+	}
+
+	traje = true
+	b.jednomDnevno(ctx, dan.AddDate(0, 0, 1))
+	b.jednomDnevno(ctx, dan.AddDate(0, 0, 1).Add(time.Hour))
+	if pozivi != 2 || b.dan != "2026-12-04" {
+		t.Fatalf("obrana: %d poziva, dan %q", pozivi, b.dan)
+	}
+	traje = false
+	b.jednomDnevno(ctx, dan.AddDate(0, 0, 2))
+	if pozivi != 3 {
+		t.Fatalf("dan nakon obrane: %d poziva", pozivi)
+	}
+}
+
+// Pozadinski posao briše nakon odgode i staje s kontekstom.
+func TestPokreniBrisanjeJavnih(t *testing.T) {
+	odgoda, razmak := odgodaBrisanjaJavnih, razmakBrisanjaJavnih
+	t.Cleanup(func() { odgodaBrisanjaJavnih, razmakBrisanjaJavnih = odgoda, razmak })
+	odgodaBrisanjaJavnih, razmakBrisanjaJavnih = time.Millisecond, time.Millisecond
+
+	ctx, stani := context.WithCancel(context.Background())
+	pozvano := make(chan struct{}, 1)
+	b := &brisanjeJavnih{
+		zaboravi: func(context.Context, time.Time) (repository.IshodZaborava, error) {
+			select {
+			case pozvano <- struct{}{}:
+			default:
+			}
+			return repository.IshodZaborava{}, nil
+		},
+		obrana: func(context.Context) (string, bool) { return "", false },
+	}
+	gotovo := make(chan struct{})
+	go func() { pokreniBrisanjeJavnih(ctx, b); close(gotovo) }()
+	select {
+	case <-pozvano:
+	case <-time.After(5 * time.Second):
+		t.Fatal("brisanje nije pokrenuto")
+	}
+	stani()
+	<-gotovo
+
+	ctx2, stani2 := context.WithCancel(context.Background())
+	stani2()
+	odgodaBrisanjaJavnih = time.Hour
+	pokreniBrisanjeJavnih(ctx2, b) // vraća se prije odgode
+}

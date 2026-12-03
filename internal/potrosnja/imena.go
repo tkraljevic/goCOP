@@ -37,6 +37,7 @@ const (
 	DaniDogadaja          = "dani događaja i stara izdanja"
 	SazimanjeBaza         = "sažimanje baza"
 	ProvjeraStareLozinke  = "provjera stare početne lozinke"
+	BrisanjeJavnih        = "brisanje starih javnih očitanja"
 )
 
 // Koraci satnog kruga (oznaka korak).

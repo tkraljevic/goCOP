@@ -1,0 +1,284 @@
+package repository
+
+// Brisanje javnih očitanja starijih od roka (plan optimizacije diska, korak
+// 4, Odluke (3. 12. 2026.)). Javno očitanje živog izvora briše se iz baze i
+// iz knjige samo kad ga arhiva ovog računala drži tako da ga popis očitanja
+// poslije pokaže isto (javna_iz_arhive.go):
+//   - očitanje na punom satu: arhiva ima taj trenutak, s istim vodostajem
+//     (izvornim ili ispravljenim po ručnom očitanju);
+//   - desetminutno očitanje: arhiva ima puni sat kojem pripada; samo se
+//     desetminutne vrijednosti ne čuvaju;
+//   - ostaje očitanje s bilješkom ili tvrdnjom, i ono koje nije izmjereno
+//     (sumnjivo, procijenjeno...), jer na njemu je trag čovjeka;
+//   - ostaje sat koji je arhiva izdvojila u niz kvarova ili ga uopće nema.
+//
+// Obrisano se upisuje u zaboravljena_javna, razdobljima koja se režu oko
+// svakog očitanja koje ostaje, pa ograda zaborava ne dira ništa živo.
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"math"
+	"sort"
+	"strings"
+	"time"
+
+	"gocop/internal/models"
+)
+
+// IshodZaborava je što je jedno brisanje napravilo.
+type IshodZaborava struct {
+	Obrisano  int   // javnih očitanja obrisanih iz baze
+	Verzija   int64 // njihovih verzija obrisanih iz knjige
+	Biljeska  int   // ostala jer nose bilješku ili tvrdnju, ili nisu izmjerena
+	Kvar      int   // ostala jer je arhiva taj sat izdvojila u niz kvarova
+	BezArhive int   // ostala jer ih arhiva nema ili pokazuje drugi vodostaj
+}
+
+// kandidatZaborava je jedno javno očitanje starije od granice.
+type kandidatZaborava struct {
+	id     string
+	kad    time.Time
+	razina *int
+	trag   bool // bilješka, tvrdnja ili kakvoća različita od izmjerenog
+	brisi  bool
+}
+
+// ZaboraviJavna briše javna očitanja živih izvora izmjerena prije granice
+// koja arhiva drži. Bez arhive ne briše ništa.
+func (r *ReadingRepository) ZaboraviJavna(ctx context.Context, granica time.Time) (IshodZaborava, error) {
+	var iz IshodZaborava
+	if r.javna == nil {
+		return iz, nil
+	}
+	arh := r.javna.arhiva()
+	if arh == nil {
+		return iz, nil
+	}
+	kljucevi, err := r.kljuceviZaborava(ctx, granica)
+	if err != nil {
+		return iz, err
+	}
+	for _, k := range kljucevi {
+		if err := r.zaboraviKljuc(ctx, arh, k, granica, &iz); err != nil {
+			return iz, err
+		}
+	}
+	return iz, nil
+}
+
+// letvaZaborava je letva i živo podrijetlo s javnim očitanjima prije granice.
+type letvaZaborava struct{ stationID, letva, origin, izvor string }
+
+// kljuceviZaborava su letve i podrijetla koja imaju što brisati.
+func (r *ReadingRepository) kljuceviZaborava(ctx context.Context, granica time.Time) ([]letvaZaborava, error) {
+	podrijetla := make([]string, 0, len(r.javna.izvori))
+	for p := range r.javna.izvori {
+		podrijetla = append(podrijetla, p)
+	}
+	sort.Strings(podrijetla)
+	args := []any{models.ReadingSourceImport, granica.UTC()}
+	for _, p := range podrijetla {
+		args = append(args, p)
+	}
+	rows, err := r.db.QueryContext(ctx, `SELECT DISTINCT r.station_id, s.code, r.origin
+		FROM readings r JOIN stations s ON s.id = r.station_id
+		WHERE r.source = ? AND r.measured_at < ? AND r.origin IN (?`+strings.Repeat(", ?", len(podrijetla)-1)+`)
+		ORDER BY s.code, r.origin`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("letve za brisanje javnih očitanja: %w", err)
+	}
+	defer rows.Close()
+	var out []letvaZaborava
+	for rows.Next() {
+		var k letvaZaborava
+		if err := rows.Scan(&k.stationID, &k.letva, &k.origin); err != nil {
+			return nil, err
+		}
+		k.izvor = r.javna.izvori[k.origin]
+		out = append(out, k)
+	}
+	return out, rows.Err()
+}
+
+// zaboraviKljuc odluči za svako očitanje letve i podrijetla briše li se, pa
+// upiše razdoblja zaborava i obriše.
+func (r *ReadingRepository) zaboraviKljuc(ctx context.Context, arh *ArhivaRepository, k letvaZaborava,
+	granica time.Time, iz *IshodZaborava) error {
+	kandidati, err := r.kandidatiZaborava(ctx, k, granica)
+	if err != nil || len(kandidati) == 0 {
+		return err
+	}
+	od := kandidati[0].kad.Truncate(time.Hour)
+	vrijednosti, errV := arh.JavneVrijednosti(ctx, k.letva, k.izvor, od, granica)
+	kvar, errK := arh.SatiKvara(ctx, k.letva, k.izvor, od, granica)
+	if err := errors.Join(errV, errK); err != nil {
+		return err
+	}
+	ids := odluci(kandidati, poTrenutku(vrijednosti), kvar, iz)
+	if len(ids) == 0 {
+		return nil
+	}
+	if err := r.upisiRazdoblja(ctx, k, kandidati, granica); err != nil {
+		return err
+	}
+	return r.obrisiJavna(ctx, ids, iz)
+}
+
+// kandidatiZaborava su javna očitanja letve i podrijetla prije granice, po
+// vremenu.
+func (r *ReadingRepository) kandidatiZaborava(ctx context.Context, k letvaZaborava, granica time.Time) ([]kandidatZaborava, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT id, measured_at, level_cm,
+			note <> '' OR vrsta_biljeske <> '' OR quality NOT IN ('', ?)
+		FROM readings WHERE station_id = ? AND source = ? AND origin = ? AND measured_at < ?
+		ORDER BY measured_at`, models.QualityMeasured, k.stationID, models.ReadingSourceImport, k.origin, granica.UTC())
+	if err != nil {
+		return nil, fmt.Errorf("javna očitanja za brisanje: %w", err)
+	}
+	defer rows.Close()
+	var out []kandidatZaborava
+	for rows.Next() {
+		var c kandidatZaborava
+		var razina sql.NullInt64
+		if err := rows.Scan(&c.id, &c.kad, &razina, &c.trag); err != nil {
+			return nil, err
+		}
+		if razina.Valid {
+			cm := int(razina.Int64)
+			c.razina = &cm
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+// poTrenutku su vrijednosti arhive po trenutku (Unix).
+func poTrenutku(vrijednosti []JavnaVrijednost) map[int64]JavnaVrijednost {
+	out := make(map[int64]JavnaVrijednost, len(vrijednosti))
+	for _, v := range vrijednosti {
+		out[v.Kad.Unix()] = v
+	}
+	return out
+}
+
+// odluci označi kandidate koji se brišu, prebroji one koji ostaju i vrati
+// identitete za brisanje.
+func odluci(kandidati []kandidatZaborava, arhiva map[int64]JavnaVrijednost, kvar map[int64]bool,
+	iz *IshodZaborava) []string {
+	var ids []string
+	for i := range kandidati {
+		c := &kandidati[i]
+		switch {
+		case c.trag:
+			iz.Biljeska++
+		case c.pokriven(arhiva):
+			c.brisi = true
+			ids = append(ids, c.id)
+		case kvar[c.kad.Truncate(time.Hour).Unix()]:
+			iz.Kvar++
+		default:
+			iz.BezArhive++
+		}
+	}
+	return ids
+}
+
+// pokriven javlja pokazuje li popis očitanja iz arhive ovo očitanje: puni
+// sat s istim vodostajem, a desetminutno svojim punim satom.
+func (c kandidatZaborava) pokriven(arhiva map[int64]JavnaVrijednost) bool {
+	if v, ok := arhiva[c.kad.Unix()]; ok {
+		return c.razina == nil || istiVodostaj(*c.razina, v)
+	}
+	if punSat(c.kad) {
+		return false
+	}
+	_, ok := arhiva[c.kad.Truncate(time.Hour).Unix()]
+	return ok
+}
+
+// istiVodostaj javlja pokazuje li arhiva isti vodostaj kao baza: ispravljeni
+// kad ga ima, inače izvorni.
+func istiVodostaj(cm int, v JavnaVrijednost) bool {
+	pokazan := v.Vodostaj
+	if v.Ispravljeno != nil {
+		pokazan = v.Ispravljeno
+	}
+	return pokazan != nil && int(math.Round(*pokazan)) == cm
+}
+
+func punSat(t time.Time) bool { return t.Minute() == 0 && t.Second() == 0 && t.Nanosecond() == 0 }
+
+// upisiRazdoblja upiše razdoblja zaborava letve i podrijetla i ponovno
+// učita ogradu. Razdoblje se nastavlja na zadnje zapisano i reže kod svakog
+// očitanja koje ostaje; očitanje obrisano naknadno, unutar već zapisanog
+// vremena, dobije svoje razdoblje od jedne sekunde.
+func (r *ReadingRepository) upisiRazdoblja(ctx context.Context, k letvaZaborava, kandidati []kandidatZaborava,
+	granica time.Time) error {
+	zadnje, err := r.krajZaborava(ctx, k)
+	if err != nil {
+		return err
+	}
+	for _, z := range razdobljaZaborava(k, kandidati, zadnje, granica) {
+		if err := r.upisiZaborav(ctx, z); err != nil {
+			return err
+		}
+	}
+	return UcitajZaboravljeno(ctx, r.db)
+}
+
+// krajZaborava je kraj zadnjeg zapisanog razdoblja letve i podrijetla;
+// nula kad ga nema.
+func (r *ReadingRepository) krajZaborava(ctx context.Context, k letvaZaborava) (time.Time, error) {
+	var kraj sql.NullTime
+	err := r.db.QueryRowContext(ctx, `SELECT max(do_) FROM zaboravljena_javna WHERE station_id = ? AND origin = ?`,
+		k.stationID, k.origin).Scan(&kraj)
+	return kraj.Time, err
+}
+
+// razdobljaZaborava složi razdoblja iz odluka o kandidatima (po vremenu).
+func razdobljaZaborava(k letvaZaborava, kandidati []kandidatZaborava, zadnje, granica time.Time) []ZaboravljenoRazdoblje {
+	var out []ZaboravljenoRazdoblje
+	dodaj := func(od, do time.Time) {
+		if od.Before(do) {
+			out = append(out, ZaboravljenoRazdoblje{StationID: k.stationID, Origin: k.origin, Od: od, Do: do})
+		}
+	}
+	otvoreno, pocetak := !zadnje.IsZero(), zadnje
+	for _, c := range kandidati {
+		switch {
+		case c.brisi && c.kad.Before(zadnje):
+			dodaj(c.kad, c.kad.Add(time.Second))
+		case c.brisi && !otvoreno:
+			otvoreno, pocetak = true, c.kad
+		case !c.brisi && otvoreno && !c.kad.Before(pocetak):
+			dodaj(pocetak, c.kad)
+			otvoreno = false
+		}
+	}
+	if otvoreno {
+		dodaj(pocetak, granica)
+	}
+	return out
+}
+
+// obrisiJavna briše očitanja iz baze, pa njihove verzije iz knjige.
+func (r *ReadingRepository) obrisiJavna(ctx context.Context, ids []string, iz *IshodZaborava) error {
+	for pocetak := 0; pocetak < len(ids); pocetak += 500 {
+		dio := ids[pocetak:min(pocetak+500, len(ids))]
+		args := make([]any, len(dio))
+		for i, id := range dio {
+			args[i] = id
+		}
+		res, err := r.db.ExecContext(ctx, `DELETE FROM readings WHERE id IN (?`+strings.Repeat(", ?", len(dio)-1)+`)`, args...)
+		if err != nil {
+			return fmt.Errorf("brisanje javnih očitanja: %w", err)
+		}
+		n, _ := res.RowsAffected() // SQLite broj obrisanih redaka uvijek zna
+		iz.Obrisano += int(n)
+	}
+	n, err := r.rec.ObrisiVerzijeZapisa(ctx, EntityReadings, ids)
+	iz.Verzija += n
+	return err
+}
