@@ -369,6 +369,11 @@ func (r *PrijavaGreskeRepository) Popis(ctx context.Context, stanje, vrsta strin
 	return r.citaj(ctx, `SELECT `+prijavaGreskeColumns+` FROM prijave_gresaka`+gdjePrijava(uvjeti)+` ORDER BY id DESC`, args...)
 }
 
+// UvrstenaPitanja su pitanja uvrštena u Najčešća pitanja, od najstarijeg
+func (r *PrijavaGreskeRepository) UvrstenaPitanja(ctx context.Context) ([]models.PrijavaGreske, error) {
+	return r.citaj(ctx, `SELECT `+prijavaGreskeColumns+` FROM prijave_gresaka WHERE vrsta = ? AND u_pomoci = 1 ORDER BY id`, models.VrstaPrijavePitanje)
+}
+
 // uvjetVrste je uvjet upita za jednu vrstu; greška obuhvaća i vrstu koju ovaj
 // program ne zna, jer je tako i prikazuje
 func uvjetVrste(vrsta string) ([]string, []any) {

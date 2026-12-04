@@ -233,3 +233,4 @@
 .pg-kartica .pg-odgovor + form { margin-top: 16px; }
 .pg-odgovor p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.9375rem; line-height: 22px; }
 .pg-odgovor .pg-mali { font-size: 0.75rem; }
+.pg-izvoz-pitanja { margin-left: auto; }

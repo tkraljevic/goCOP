@@ -242,3 +242,25 @@ func TestSpremiObjavuKvarBaze(t *testing.T) {
 		})
 	}
 }
+
+// Za izvoz se čitaju samo pitanja koja su sad u Najčešćim pitanjima
+func TestUvrstenaPitanja(t *testing.T) {
+	n := noviCvor(t, "ured")
+	r := NewPrijavaGreskeRepository(n.db, n.rec)
+	uvrsteno := odgovorenoPitanje(t, r)
+	uvrsti(t, r, uvrsteno)
+	povuceno := odgovorenoPitanje(t, r)
+	uvrsti(t, r, povuceno)
+	povuceno.UPomoci = false
+	nuzno(t, r.SpremiObjavu(ctxRaz, povuceno))
+	odgovorenoPitanje(t, r)
+	greska := novaPrijavaGreske("osoba-2")
+	greska.UPomoci = true
+	nuzno(t, r.Save(ctxRaz, greska))
+
+	pitanja, err := r.UvrstenaPitanja(ctxRaz)
+	nuzno(t, err)
+	if len(pitanja) != 1 || pitanja[0].ID != uvrsteno.ID {
+		t.Errorf("uvrštena pitanja: %+v", pitanja)
+	}
+}

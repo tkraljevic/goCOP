@@ -22,6 +22,9 @@ const najvecaPrijavaUMemoriji = 256 << 10
 // putPopisaPrijava je popis prijava u Administraciji
 const putPopisaPrijava = "/administracija/prijave-gresaka"
 
+// putIzvozaPitanja daje uvrštena pitanja za učenje pomoćnika
+const putIzvozaPitanja = putPopisaPrijava + "/izvoz-pitanja.jsonl"
+
 // PrijaveGresakaHandler prima prijave s ikone kukca i administratoru daje
 // popis i odgovor
 type PrijaveGresakaHandler struct {
@@ -266,10 +269,11 @@ type PrijaveGresakaPageData struct {
 	SuccessMessage string
 	ErrorMessage   string
 
-	Cipovi      []CipStanjaPrijave
-	CipoviVrste []CipStanjaPrijave
-	Prijave     []models.PrijavaGreske
-	Pager       Pager
+	Cipovi       []CipStanjaPrijave
+	CipoviVrste  []CipStanjaPrijave
+	Prijave      []models.PrijavaGreske
+	Pager        Pager
+	IzvozPitanja string // gumb izvoza, uz izbor Pitanja
 
 	Prijava   *models.PrijavaGreske
 	SlikaTu   bool // slika zaslona je već na ovom računalu
@@ -370,9 +374,31 @@ func (h *PrijaveGresakaHandler) ShowPopis(w http.ResponseWriter, r *http.Request
 	data.Cipovi = cipoviStanja(broj, stanje, vrsta)
 	data.CipoviVrste = cipoviVrste(stanje, vrsta)
 	data.Prijave, data.Pager = paginate(prijave, r, registryPerPage)
+	if vrsta == models.VrstaPrijavePitanje {
+		data.IzvozPitanja = putIzvozaPitanja
+	}
 	if err := h.tmplPopis.ExecuteTemplate(w, "administracija_prijave.html", data); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}
+}
+
+// IzvozPitanja daje datoteku uvrštenih pitanja za učenje pomoćnika
+func (h *PrijaveGresakaHandler) IzvozPitanja(w http.ResponseWriter, r *http.Request) {
+	svc := h.svc()
+	if svc == nil {
+		http.NotFound(w, r)
+		return
+	}
+	naziv, sadrzaj, err := svc.IzvozPitanja(r.Context())
+	if err != nil {
+		log.Printf("izvoz pitanja: %v", err)
+		http.Error(w, "Pitanja se trenutno ne mogu izvesti. Pokušaj ponovno za koji trenutak.", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/x-ndjson; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="`+naziv+`"`)
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(sadrzaj)
 }
 
 // ShowPrijava je jedna prijava s obrascem odgovora
