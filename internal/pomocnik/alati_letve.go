@@ -80,7 +80,7 @@ func alatListStations(iz IzvoriOcitanja) Alat {
 	return Alat{
 		Ime: "list_stations",
 		Opis: "Zovi kad trebaš šifru letve ili popis letava na vodi, sektoru ili području. Ne za vodostaje: stanje " +
-			"svih letava daje get_latest_readings, a jedne letve get_station.",
+			"svih letava daje get_latest_readings, a sadašnji vodostaj jedne letve get_station.",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` + filtriLetava + `,` +
 			`"query":{"type":"string","description":"dio imena ili šifre"},` +

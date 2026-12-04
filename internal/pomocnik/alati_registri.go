@@ -121,7 +121,7 @@ func alatListWatercourses(iz IzvoriRegistara) Alat {
 			`"query":{"type":"string","description":"dio naziva"},` +
 			`"category":{"type":"string","description":"kategorija, npr. MEĐUDRŽAVNE VODE"},` +
 			`"only_used":{"type":"boolean","description":"samo vode s dionicom ili letvom"},` +
-			`"sector":{"type":"string","description":"samo vode s dionicom ili letvom u sektoru"}},` +
+			`"sector":{"type":"string","description":"oznaka sektora, npr. B; samo vode s dionicom ili letvom u njemu"}},` +
 			`"additionalProperties":false}`),
 		Izvedi: iz.listWatercourses,
 	}

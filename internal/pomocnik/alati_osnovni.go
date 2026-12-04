@@ -60,8 +60,9 @@ func OsnovniAlati(iz Izvori) []Alat {
 		{
 			Ime: "whoami",
 			Opis: "Zovi kad odgovor ovisi o tome tko pita: moja dionica, moje područje, smijem li upisivati " +
-				"(can_write), vidim li stranicu (traži je u contains, ne po imenu modula). Ne zovi na početku " +
-				"razgovora ni kad odgovor ne ovisi o korisniku.",
+				"(can_write: smije li išta upisati u modulu, u dosegu svojih dužnosti), vidim li stranicu (traži je " +
+				"u contains, ne po imenu modula; Propise i Pomoć vidi svatko). Ne zovi na početku razgovora ni kad " +
+				"odgovor ne ovisi o korisniku.",
 			Modul: Uvijek, SamoCita: true,
 			Ulaz:   json.RawMessage(`{"type":"object","properties":{},"additionalProperties":false}`),
 			Izvedi: iz.whoami,

@@ -24,15 +24,16 @@ const BezObrane = "preventivna obrana (nema proglašenog stadija)"
 func alatGetDefenseStatus(iz IzvoriRegistara) Alat {
 	return Alat{
 		Ime: "get_defense_status",
-		Opis: "Zovi za pitanje traje li obrana: proglašeni stadij po dionicama i povijest proglašenja. Stadij ne " +
-			"zaključuj iz vodostaja ni prognoze; pragove i zadužene daje get_section.",
+		Opis: "Zovi za pitanje traje li obrana: proglašeni stadij po dionicama, a uz section i povijest " +
+			"proglašenja (zadano zadnjih godinu dana). Stadij ne zaključuj iz vodostaja ni prognoze; pragove i " +
+			"zadužene daje get_section.",
 		Modul: Uvijek, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
-			`"section":{"type":"string","description":"šifra dionice, npr. B.16.2; daje i povijest"},` +
+			`"section":{"type":"string","description":"šifra dionice, oblik slovo sektora.područje.broj; daje i povijest"},` +
 			`"sector":{"type":"string","description":"oznaka sektora, npr. B"},` +
 			`"area":{"type":"integer","description":"broj branjenog područja"},` +
 			`"only_in_defense":{"type":"boolean","description":"samo dionice u obrani"},` +
-			`"from":{"type":"string","description":"početak povijesti"},` +
+			`"from":{"type":"string","description":"početak povijesti, YYYY-MM-DD ili YYYY-MM-DDTHH:MM (naše vrijeme); zadano godinu dana prije kraja"},` +
 			`"to":{"type":"string","description":"kraj povijesti; zadano sada"}},` +
 			`"additionalProperties":false}`),
 		Izvedi: iz.getDefenseStatus,

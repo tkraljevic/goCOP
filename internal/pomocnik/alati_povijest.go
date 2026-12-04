@@ -472,13 +472,14 @@ type VrijednostTermina struct {
 func alatGetLongitudinalProfile(iz IzvoriPovijesti) Alat {
 	return Alat{
 		Ime: "get_longitudinal_profile",
-		Opis: "Zovi za val uzduž Drave ili Dunava: letve redom nizvodno, sada ili u terminu prognoze. Za stanje " +
-			"letava bez redoslijeda uz rijeku get_latest_readings.",
+		Opis: "Zovi za val uzduž rijeke, npr. Drave ili Dunava: letve redom nizvodno, sada ili u terminu prognoze. " +
+			"Nula (zero_cm, vs_zero_cm) je medijan vode zadnjih dana, ne nula letve. Za stanje letava bez " +
+			"redoslijeda uz rijeku get_latest_readings.",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
-			`"water":{"type":"string","description":"Drava ili Dunav"},` +
+			`"water":{"type":"string","description":"vodotok, npr. Drava ili Dunav"},` +
 			`"term":{"type":"string","enum":["sada","12h","1","2","3","4","5","6"],"description":"sada, 12h ili dan 1–6 u 7 h; zadano sada"},` +
-			`"issued_at":{"type":"string","description":"sat izdanja; zadano zadnje, inače najbliže ranije"}},` +
+			`"issued_at":{"type":"string","description":"sat izdanja, YYYY-MM-DDTHH:MM (naše vrijeme); zadano zadnje izdanje; sat bez izdanja daje najbliže ranije"}},` +
 			`"required":["water"],"additionalProperties":false}`),
 		Izvedi: iz.getLongitudinalProfile,
 	}

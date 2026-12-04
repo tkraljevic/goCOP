@@ -22,7 +22,7 @@ func alatListSections(iz IzvoriRegistara) Alat {
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
 			`"sector":{"type":"string","description":"oznaka sektora, npr. B"},` +
 			`"area":{"type":"integer","description":"broj branjenog područja"},` +
-			`"query":{"type":"string","description":"dio šifre ili opisa"}},` +
+			`"query":{"type":"string","description":"dio šifre, opisa ili imena vode"}},` +
 			`"additionalProperties":false}`),
 		Izvedi: iz.listSections,
 	}
@@ -35,7 +35,7 @@ func alatGetSection(iz IzvoriRegistara) Alat {
 			"Stadij obrane daje get_defense_status, popis dionica list_sections.",
 		Modul: models.ModuleRegisters, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
-			`"section":{"type":"string","description":"šifra dionice, npr. B.16.2"}},` +
+			`"section":{"type":"string","description":"šifra dionice, oblik slovo sektora.područje.broj"}},` +
 			`"required":["section"],"additionalProperties":false}`),
 		Izvedi: iz.getSection,
 	}

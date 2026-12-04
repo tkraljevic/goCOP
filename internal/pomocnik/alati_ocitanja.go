@@ -30,14 +30,14 @@ const kasniNakon = 36 * time.Hour
 func alatGetReadings(iz IzvoriOcitanja) Alat {
 	return Alat{
 		Ime: "get_readings",
-		Opis: "Zovi za tijek jedne letve kroz razdoblje do 31 dan: kako je rasla ili padala, ručna očitanja i " +
-			"telemetrija, ispravci i led. Ne za sadašnje stanje (get_station) ni za rekorde i stare valove " +
-			"(get_history).",
+		Opis: "Zovi za tijek jedne letve kroz razdoblje do 31 dan, najnovije prvo: kako je rasla ili padala, " +
+			"ručna očitanja i telemetrija, ispravci i led. Zadano zadnjih 7 dana. Ne za sadašnji vodostaj s " +
+			"vremenom očitanja (get_station) ni za rekorde i stare valove (get_history).",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
 			`"station":{"type":"string","description":"šifra ili ime letve"},` +
-			`"from":{"type":"string","description":"početak, datum ili datum i sat"},` +
-			`"to":{"type":"string","description":"kraj; zadano sada"},` +
+			`"from":{"type":"string","description":"početak, YYYY-MM-DD ili YYYY-MM-DDTHH:MM (naše vrijeme); izostavi za zadnjih 7 dana"},` +
+			`"to":{"type":"string","description":"kraj, isti oblik; zadano sada; sam datum znači do kraja dana"},` +
 			`"limit":{"type":"integer","minimum":1,"maximum":2000,"description":"najviše očitanja (zadano 500)"}},` +
 			`"required":["station"],"additionalProperties":false}`),
 		Izvedi: iz.getReadings,
@@ -47,8 +47,9 @@ func alatGetReadings(iz IzvoriOcitanja) Alat {
 func alatGetLatestReadings(iz IzvoriOcitanja) Alat {
 	return Alat{
 		Ime: "get_latest_readings",
-		Opis: "Zovi za stanje svih letava sada, ili na jednoj vodi, sektoru ili području. Ne traži po imenu letve: " +
-			"jednu letvu daje get_station.",
+		Opis: "Zovi za stanje svih letava sada, ili na jednoj vodi, sektoru ili području. change_cm je promjena " +
+			"prema prethodnom očitanju, ne za 24 sata. Ne traži po imenu letve: sadašnji vodostaj jedne letve s " +
+			"vremenom očitanja daje get_station.",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` + filtriLetava + `},` +
 			`"additionalProperties":false}`),

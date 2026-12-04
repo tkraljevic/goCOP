@@ -74,11 +74,11 @@ type UzbunaSnijega struct {
 func alatGetRain(iz IzvoriPrognoze) Alat {
 	return Alat{
 		Ime: "get_rain",
-		Opis: "Zovi za kišu: koliko je palo, koliko se očekuje i upozorenje Jače oborine. Snijeg daje get_snow, led " +
-			"get_ice.",
+		Opis: "Zovi za kišu po međuslivovima: koliko je palo, koliko se očekuje i upozorenje Jače oborine. " +
+			"by_day je kiša svakog dana posebno, ne zbroj. Snijeg daje get_snow, led get_ice.",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
-			`"issued_at":{"type":"string","description":"sat izdanja; zadano zadnje"}},` +
+			`"issued_at":{"type":"string","description":"sat izdanja, YYYY-MM-DDTHH:MM (naše vrijeme); zadano zadnje; mijenja samo issue, card je uvijek sadašnja"}},` +
 			`"additionalProperties":false}`),
 		Izvedi: iz.getRain,
 	}

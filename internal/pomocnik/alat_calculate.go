@@ -29,10 +29,10 @@ func alatCalculate() Alat {
 	return Alat{
 		Ime: "calculate",
 		Opis: "Zovi za svaki broj koji nije prepisan iz alata: razliku, do praga, zbroj, prosjek, postotak i " +
-			"pretvorbu jedinica. Ne računaj napamet.",
+			"pretvorbu jedinica. Daj ili expression, ili value, from i to, ne oboje. Ne računaj napamet.",
 		Modul: Uvijek, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
-			`"expression":{"type":"string","description":"izraz, npr. (312 - 276) / 2"},` +
+			`"expression":{"type":"string","description":"izraz od brojeva i + - * / ( ), bez jedinica"},` +
 			`"value":{"type":"number","description":"broj za pretvorbu"},` +
 			`"from":{"type":"string","description":"jedinica broja, npr. m3/s"},` +
 			`"to":{"type":"string","description":"jedinica rezultata, npr. l/s"}},` +

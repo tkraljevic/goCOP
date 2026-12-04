@@ -147,8 +147,9 @@ var dosezi = []int{24, 48, 72, 96}
 func alatGetForecast(iz IzvoriPrognoze) Alat {
 	return Alat{
 		Ime: "get_forecast",
-		Opis: "Zovi za prognozu jedne letve podrobno: vrh vala, satni lanac, dnevni model i napomene. Za više " +
-			"letava get_forecasts_summary, za usporedbu s tuđim prognozama compare_forecasts.",
+		Opis: "Zovi za prognozu jedne letve. Broj koji stoji na stranici je u screen i days, uz vrh vala i " +
+			"napomene; hourly_chain i daily_model su samo za objašnjenje zašto. Za više letava " +
+			"get_forecasts_summary, za tuđe prognoze compare_forecasts.",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` + ulazLetvePrognoze + `,` + ulazIzdanja +
 			`},"required":["station"],"additionalProperties":false}`),
@@ -160,7 +161,7 @@ func alatGetForecast(iz IzvoriPrognoze) Alat {
 const ulazLetvePrognoze = `"station":{"type":"string","description":"šifra ili ime letve"}`
 
 // ulazIzdanja je sat izdanja prognoze
-const ulazIzdanja = `"issued_at":{"type":"string","description":"sat izdanja; zadano zadnje, inače najbliže ranije"}`
+const ulazIzdanja = `"issued_at":{"type":"string","description":"sat izdanja, YYYY-MM-DDTHH:MM (naše vrijeme); zadano zadnje izdanje; sat bez izdanja daje najbliže ranije"}`
 
 // upitPrognoze je ulaz alata prognoze
 type upitPrognoze struct {

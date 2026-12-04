@@ -25,8 +25,8 @@ type StanjeLeda struct {
 func alatGetIce(iz IzvoriPrognoze) Alat {
 	return Alat{
 		Ime: "get_ice",
-		Opis: "Zovi za prognozu leda na Dunavu i Dravi. Led upisan uz očitanje letve kroz razdoblje daje " +
-			"get_readings.",
+		Opis: "Zovi za prognozu leda na Dunavu i Dravi. Postaja s has_temperatures_today false nema zbroja: nije " +
+			"poznat, nije nula. Led upisan uz očitanje letve kroz razdoblje daje get_readings.",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
 			`"station":{"type":"string","description":"postaja leda, npr. Batina; zadano sve"}},` +
