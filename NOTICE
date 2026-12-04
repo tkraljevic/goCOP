@@ -102,7 +102,8 @@ OVISNOSTI I UGRAĐENI RESURSI
        github.com/yuin/goldmark, github.com/dustin/go-humanize,
        github.com/mattn/go-isatty, github.com/ncruces/go-strftime,
        github.com/google/jsonschema-go, github.com/segmentio/encoding,
-       github.com/segmentio/asm i KaTeX.
+       github.com/segmentio/asm, github.com/quic-go/quic-go,
+       github.com/gogpu/systray, github.com/go-webgpu/goffi i KaTeX.
   Apache-2.0 i MIT: github.com/modelcontextprotocol/go-sdk (MCP poslužitelj
        pomoćnika na /mcp); projekt MCP prelazi s licence MIT na Apache-2.0,
        pa su noviji dijelovi pod Apache-2.0, a stariji ostaju pod MIT-om
@@ -114,7 +115,7 @@ OVISNOSTI I UGRAĐENI RESURSI
          golang.org/x/time, golang.org/x/sys, modernc.org/sqlite,
          modernc.org/libc, modernc.org/mathutil, modernc.org/memory i Go
          fontovi.
-  BSD-2: Leaflet.
+  BSD-2: Leaflet, github.com/godbus/dbus.
   ISC/MIT: Lucide ikone; dio izveden iz projekta Feather pod licencom MIT.
   SQLite jezgra je u javnom vlasništvu; Go omotač modernc.org/sqlite zasebno
   je pod licencom BSD-3. Pune licence dolaze uz pripadajuće module, a licence
