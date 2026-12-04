@@ -127,7 +127,7 @@ type NovijaShemaError struct {
 }
 
 func (e *NovijaShemaError) Error() string {
-	return fmt.Sprintf("zapis %s/%s izmijenio je noviji program (shema %d, ovaj program zna %d) — nadogradite goCOP prije uređivanja",
+	return fmt.Sprintf("zapis %s/%s izmijenio je noviji program (shema %d, ovaj program zna %d) — nadogradi goCOP prije uređivanja",
 		e.Entity, e.EntityID, e.Shema, e.Lokalna)
 }
 

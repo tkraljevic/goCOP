@@ -366,7 +366,7 @@ func (z Zahtjev) kljucAkoKodOdgovara(kod string) ([]byte, error) {
 		return nil, err
 	}
 	if !dokazOdgovara(kljuc, verzijaZahtjeva, z.signedBytes(), z.Dokaz) {
-		return nil, fmt.Errorf("%w zahtjevu: provjerite kod s čovjekom na tom računalu; ako se i dalje ne slaže, zahtjev je možda podmetnut — neka napravi novi", ErrKodPrimanja)
+		return nil, fmt.Errorf("%w zahtjevu: provjeri kod s čovjekom na tom računalu; ako se i dalje ne slaže, zahtjev je možda podmetnut — neka napravi novi", ErrKodPrimanja)
 	}
 	return kljuc, nil
 }
@@ -470,14 +470,14 @@ func (s *Service) provjeriSadrzajPotvrde(p Potvrda) error {
 func (s *Service) provjeriDokazPotvrde(raw []byte, p Potvrda) error {
 	zahtjev, kod, ok := s.ZahtjevNaCekanju()
 	if !ok {
-		return errors.New("ovo računalo nema zahtjev na čekanju — napravite zahtjev, pošaljite ga primatelju i učitajte potvrdu koju vrati")
+		return errors.New("ovo računalo nema zahtjev na čekanju — napravi zahtjev, pošalji ga primatelju i učitaj potvrdu koju vrati")
 	}
 	var z Zahtjev
 	if err := json.Unmarshal(zahtjev, &z); err != nil {
 		return err
 	}
 	if p.Sol != z.Sol {
-		return fmt.Errorf("potvrda odgovara starijem zahtjevu ovog računala; tražite potvrdu za zadnji zahtjev (kod %s)", kod)
+		return fmt.Errorf("potvrda odgovara starijem zahtjevu ovog računala; traži potvrdu za zadnji zahtjev (kod %s)", kod)
 	}
 	sol, _ := base64.StdEncoding.DecodeString(z.Sol)
 	kljuc, err := kljucIzKoda(kod, sol)

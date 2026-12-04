@@ -637,7 +637,7 @@ func (s *Service) razlogNevaljanog(network *razmjena.NetworkKey, m razmjena.Memb
 	case !errors.Is(err, razmjena.ErrExpired):
 		return err.Error()
 	case m.DeviceID == s.node.ID && network.CanSign():
-		return fmt.Sprintf("članstvo je isteklo %s i pričuva je prošla; ovo računalo drži ključ mreže, pa ga obnovite gumbom Obnovi članstvo", datumHR(m.ExpiresAt))
+		return fmt.Sprintf("članstvo je isteklo %s i pričuva je prošla; ovo računalo drži ključ mreže, pa ga obnovi gumbom Obnovi članstvo", datumHR(m.ExpiresAt))
 	}
 	return fmt.Sprintf("članstvo je isteklo %s i pričuva je prošla; računalo treba ponovno primiti u mrežu", datumHR(m.ExpiresAt))
 }
@@ -692,8 +692,8 @@ func (s *Service) acceptWelcome(ctx context.Context, raw json.RawMessage, peerID
 		}
 		// Ključ mreže ovo računalo dozna tek s potvrdom, pa otisak ne može
 		// pokazati prije nje: čovjek ga usporedi s drugim računalom sada
-		return PairOutcome{Member: true, Message: fmt.Sprintf("Računalo je primljeno u mrežu %q (otisak %s). Provjerite da drugo računalo pokazuje isti otisak. "+
-			"Ako se razlikuje, ne upisujte ništa na ovo računalo i javite administratoru.",
+		return PairOutcome{Member: true, Message: fmt.Sprintf("Računalo je primljeno u mrežu %q (otisak %s). Provjeri da drugo računalo pokazuje isti otisak. "+
+			"Ako se razlikuje, ne upisuj ništa na ovo računalo i javi administratoru.",
 			theirs.NetworkName, s.NetworkInfo().Otisak())}, nil
 	}
 

@@ -160,7 +160,7 @@ func TestNovostiUZapisuOdbijenog(t *testing.T) {
 	for _, z := range zapisOdbijenog(t, s) {
 		got[z.Vrsta+"|"+z.Razlog] = true
 	}
-	if !got["djelomicno|nepoznat-zapis ustave"] || !got["djelomicno|novija-shema letve"] || strings.Count(dnevnik.String(), "nadogradite goCOP") != 2 {
+	if !got["djelomicno|nepoznat-zapis ustave"] || !got["djelomicno|novija-shema letve"] || strings.Count(dnevnik.String(), "nadogradi goCOP") != 2 {
 		t.Errorf("zapis %v, dnevnik:\n%s", got, dnevnik)
 	}
 }

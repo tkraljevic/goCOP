@@ -414,7 +414,7 @@ func (s *Service) PublicAddress(ctx context.Context, nodeID, add, remove string)
 		if nodeID == s.node.ID {
 			p = s.sebeIz(known)
 		} else if known == nil {
-			return nil, fmt.Errorf("čvor %s nije poznat — prvo ga uparite", nodeID)
+			return nil, fmt.Errorf("čvor %s nije poznat — prvo ga upari", nodeID)
 		} else {
 			p = *known
 		}
@@ -445,7 +445,7 @@ func (s *Service) PublicAddress(ctx context.Context, nodeID, add, remove string)
 // osobna mreža. Ovaj čvor je zapamti kad se preko nje upari (tailscale.go).
 func (s *Service) dodajAdresu(p *Peer, add string) error {
 	if jeTailscaleAdresa(add) {
-		return fmt.Errorf("Tailscale adresa se ne upisuje među adrese čvora: popis adresa dobivaju svi čvorovi mreže. Da dva vaša čvora s Tailscaleom razmjenjuju preko njega, uparite ih jednom preko Tailscale adrese; adresa tada ostaje samo na ovom računalu")
+		return fmt.Errorf("Tailscale adresa se ne upisuje među adrese čvora: popis adresa dobivaju svi čvorovi mreže. Da dva tvoja čvora s Tailscaleom razmjenjuju preko njega, upari ih jednom preko Tailscale adrese; adresa tada ostaje samo na ovom računalu")
 	}
 	if razmjena.JeAdresaTunela(add) {
 		// razmjena kroz web tunel (Cloudflare): https://domena
@@ -621,10 +621,10 @@ var ErrIstoImeDrugiKljuc = errors.New("ime već ima drugo računalo u mreži (dr
 // opozvano članstvo ime ne zauzima.
 func (s *Service) provjeriImeDrugog(ctx context.Context, id string, kljuc ed25519.PublicKey) error {
 	if id == s.node.ID {
-		return fmt.Errorf("drugo računalo nosi isto ime kao ovo (%s); svaki čvor treba svoje ime: drugo računalo instalirajte ponovno s drugim imenom", id)
+		return fmt.Errorf("drugo računalo nosi isto ime kao ovo (%s); svaki čvor treba svoje ime: drugo računalo instaliraj ponovno s drugim imenom", id)
 	}
 	k := razmjena.PublicKeyString(kljuc)
-	poruka := fmt.Errorf("ime %s već ima drugo računalo u mreži; izaberite drugo ime, a ako je to isto računalo s novim ključem, najprije ga zaboravite i opozovite mu članstvo", id)
+	poruka := fmt.Errorf("ime %s već ima drugo računalo u mreži; izaberi drugo ime, a ako je to isto računalo s novim ključem, najprije ga zaboravi i opozovi mu članstvo", id)
 	// greška čitanja nije "nema sukoba": tada se ime ne prihvaća
 	p, err := s.GetPeer(ctx, id)
 	if err != nil {
@@ -647,7 +647,7 @@ func (s *Service) provjeriImeDrugog(ctx context.Context, id string, kljuc ed2551
 // ne zaboravlja sam sebe: svoje adrese miče kroz PublicAddress.
 func (s *Service) ForgetPeer(ctx context.Context, nodeID string) error {
 	if nodeID == s.node.ID {
-		return errors.New("Ovo računalo ne može zaboraviti samo sebe. Svoju adresu za razmjenu maknite u Administraciji › Ovo računalo i mreža, pod Domenski čvorovi.")
+		return errors.New("Ovo računalo ne može zaboraviti samo sebe. Svoju adresu za razmjenu makni u Administraciji › Ovo računalo i mreža, pod Domenski čvorovi.")
 	}
 	// granica odbijenih zaboravi se cijela, i kad brisanje ne uspije:
 	// zaboraviti previše košta samo jedno ponovno slanje. Pokušaji
@@ -1205,7 +1205,7 @@ func (s *Service) partnerZaRazmjenu(ctx context.Context, nodeID string) (*Peer, 
 		return nil, nil, err
 	}
 	if peer == nil {
-		return nil, nil, fmt.Errorf("čvor %s nije poznat — prvo ga uparite", nodeID)
+		return nil, nil, fmt.Errorf("čvor %s nije poznat — prvo ga upari", nodeID)
 	}
 	expect, err := s.kljucClana(ctx, nodeID)
 	if errors.Is(err, errNijeClan) {

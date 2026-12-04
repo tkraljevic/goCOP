@@ -97,7 +97,7 @@ func (s *Service) koraciZaKanal(ctx context.Context, kanal string) ([]korakBrisa
 		return nil, err
 	}
 	if wants.Match(kanal, s.sectorLookup(ctx)) {
-		return nil, fmt.Errorf("Ništa nije obrisano: ovo računalo to još prati. Najprije maknite pretplatu, a zatim obrišite.")
+		return nil, fmt.Errorf("Ništa nije obrisano: ovo računalo to još prati. Najprije makni pretplatu, a zatim obriši.")
 	}
 	vrsta, _, _ := ledger.SplitChannel(kanal)
 	koraci := koraciBrisanja(vrsta)
@@ -239,10 +239,10 @@ func (s *Service) obnoviVlastite(ctx context.Context, zapisi []zapisKnjige) erro
 }
 
 // porukaObnove: tuđi zapisi su obrisani, a površina se nije dala obnoviti
-const porukaObnove = "Obrisani su zapisi koji su stigli s drugih računala, ali zapisi nastali na ovom računalu nisu se mogli vratiti na stanje napisano ovdje. Ponovno pokrenite program, pa će se vratiti. (%w)"
+const porukaObnove = "Obrisani su zapisi koji su stigli s drugih računala, ali zapisi nastali na ovom računalu nisu se mogli vratiti na stanje napisano ovdje. Ponovno pokreni program, pa će se vratiti. (%w)"
 
 // porukaDokumenata: tuđi zapisi su obrisani, a dokumenti nisu
-const porukaDokumenata = "Obrisani su zapisi koji su stigli s drugih računala, ali njihovi dokumenti nisu. Pokušajte ponovno obrisati s računala. (%w)"
+const porukaDokumenata = "Obrisani su zapisi koji su stigli s drugih računala, ali njihovi dokumenti nisu. Pokušaj ponovno obrisati s računala. (%w)"
 
 // brisanjeSadrzaja prebroji ili obriše dokumente kanala u spremištu.
 // Dokument koji treba zapisu koji ostaje ne briše se (trebaZapisuKojiOstaje).
