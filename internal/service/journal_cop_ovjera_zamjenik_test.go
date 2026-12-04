@@ -52,4 +52,9 @@ func TestOvjeruDnevnikaCOPaRadiIZamjenikVoditelja(t *testing.T) {
 			t.Errorf("%s: ovjera nije odbijena s porukom o voditelju ili zamjeniku, nego: %v", c.opis, err)
 		}
 	}
+	// bez osobe ili bez dnevnika nema ni voditelja ni zamjenika
+	voditelj := osoba("Ana Anić", models.Duty{Role: models.RoleCopLeader, SectorID: &sektor, IsActive: true})
+	if s.VoditeljCOP(nil, &models.Journal{CentarSektor: sektor}) || s.VoditeljCOP(voditelj, nil) {
+		t.Error("VoditeljCOP bez osobe ili bez dnevnika javlja da smije")
+	}
 }
