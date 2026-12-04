@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -234,5 +235,46 @@ func TestRadiPosao(t *testing.T) {
 	})
 	if radiPosao(ime) {
 		t.Error("završeni posao još radi")
+	}
+}
+
+// Kad bazu za vrijeme sažimanja netko čita, dnevnik programa kaže da WAL
+// nije skraćen i koliko je velik, a ne samo da je baza smanjena.
+func TestNocnoSazimanjeDnevnikNijeSkracen(t *testing.T) {
+	citac, put := bazaSPraznim(t)
+	// sažima druga veza, s kratkim čekanjem, da test ne čeka pet sekundi
+	b, err := sql.Open("sqlite", db.Adresa(put, "_pragma=journal_mode(WAL)", "_pragma=busy_timeout(50)"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	tx, err := citac.BeginTx(context.Background(), &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	var n int
+	if err := tx.QueryRow(`SELECT count(*) FROM t`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	d := dnevnikTesta(t)
+	sazimanjeZaTest(b, put, 1<<40, false).sazmi(context.Background(), bazaZaSazimanje{"proba", put, b})
+	if s := d.String(); !strings.Contains(s, "MB → ") || !strings.Contains(s, "WAL nije skraćen, baza je bila zauzeta, b.db-wal ostaje") {
+		t.Errorf("dnevnik %q", s)
+	}
+	if praznoU(t, b) != 0 {
+		t.Error("baza nije sažeta")
+	}
+}
+
+// Napomena o dnevniku stoji samo uz neskraćen dnevnik; bez datoteke
+// dnevnika ostaje bez veličine.
+func TestNapomenaDnevnika(t *testing.T) {
+	put := filepath.Join(t.TempDir(), "b.db")
+	if got := napomenaDnevnika(put, nil); got != "" {
+		t.Errorf("bez greške %q", got)
+	}
+	if got := napomenaDnevnika(put, db.ErrDnevnikNijeSkracen); got != "; WAL nije skraćen, baza je bila zauzeta" {
+		t.Errorf("bez datoteke dnevnika %q", got)
 	}
 }

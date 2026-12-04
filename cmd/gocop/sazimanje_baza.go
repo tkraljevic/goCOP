@@ -11,8 +11,10 @@ package main
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"log"
+	"os"
 	"path/filepath"
 	"sync"
 	"time"
@@ -143,11 +145,26 @@ func (n *nocnoSazimanje) sazmi(ctx context.Context, b bazaZaSazimanje) {
 		return
 	}
 	pocetak := time.Now()
-	if err := db.Sazmi(ctx, b.baza); err != nil {
+	err = db.Sazmi(ctx, b.baza)
+	if err != nil && !errors.Is(err, db.ErrDnevnikNijeSkracen) {
 		log.Printf("sažimanje baza, %s: %v", b.ime, err)
 		return
 	}
-	log.Printf("sažimanje baza, %s: %d MB → %d MB za %s", b.ime, z.Ukupno>>20, (z.Ukupno-z.Prazno)>>20, time.Since(pocetak).Round(time.Second))
+	log.Printf("sažimanje baza, %s: %d MB → %d MB za %s%s", b.ime, z.Ukupno>>20, (z.Ukupno-z.Prazno)>>20,
+		time.Since(pocetak).Round(time.Second), napomenaDnevnika(b.put, err))
+}
+
+// napomenaDnevnika dopuni redak o sažimanju kad dnevnik (-wal) nije
+// skraćen, s njegovom veličinom: prostor koji je sažimanje oslobodilo tada
+// drži dnevnik.
+func napomenaDnevnika(put string, err error) string {
+	if !errors.Is(err, db.ErrDnevnikNijeSkracen) {
+		return ""
+	}
+	if fi, errS := os.Stat(put + "-wal"); errS == nil {
+		return fmt.Sprintf("; %v, %s-wal ostaje %d MB", err, filepath.Base(put), fi.Size()>>20)
+	}
+	return fmt.Sprintf("; %v", err)
 }
 
 // novoNocnoSazimanje veže sažimanje na glavnu bazu i bazu prognoza; minuta
