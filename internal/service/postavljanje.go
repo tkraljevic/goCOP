@@ -17,7 +17,7 @@ import (
 )
 
 // ErrNijeSvjez: čvor već ima djelatnike, postavljanje je samo za svjež čvor
-var ErrNijeSvjez = errors.New("čvor već ima djelatnike; postavljanje je samo za svjež čvor")
+var ErrNijeSvjez = errors.New("ovo računalo već ima djelatnike; postavljanje je samo za novu instalaciju")
 
 var oblikKorisnickogImena = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{1,39}$`)
 

@@ -100,7 +100,7 @@ func (s *Server) handleStarijeIzdanje(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !s.uzPostavu() {
-		http.Error(w, "Ovaj čvor ne pokreće Postava, pa se ovdje starije izdanje ne dopušta.", http.StatusConflict)
+		http.Error(w, "Ovaj program ne pokreće Postava, pa se ovdje starije izdanje ne dopušta.", http.StatusConflict)
 		return
 	}
 	izd, poruka := starijeOdOvog(r.PostFormValue("izdanje"), izdanjeZaPostavu())
@@ -112,7 +112,7 @@ func (s *Server) handleStarijeIzdanje(w http.ResponseWriter, r *http.Request) {
 	log.Printf("Starije izdanje: %q s adrese %s dopustio Postavi da postavi %s, do %s",
 		opisOsobe(prijavljeni(r)), klijentIz(r).String(), izd, do.Format("15:04"))
 	redirectWith(w, r, "/settings#starije-izdanje", "success",
-		fmt.Sprintf("Postava na računalu s čvorom smije postaviti izdanje %s do %s. U izborniku ikone u traci klikni Vrati na %s. "+
+		fmt.Sprintf("Postava na računalu na kojem program radi smije postaviti izdanje %s do %s. U izborniku ikone u traci klikni Vrati na %s. "+
 			"Ako te stavke nema, najprije nadogradi Postavu.", izd, do.Format("15:04"), izd))
 }
 

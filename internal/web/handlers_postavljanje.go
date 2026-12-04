@@ -149,7 +149,7 @@ func (h *PostavljanjeHandler) Prikazi(w http.ResponseWriter, r *http.Request) {
 	d := h.podaci(r, kod)
 	d.Dopusteno = h.dopusteno(r, kod)
 	if !d.Dopusteno && kod != "" {
-		d.Error = "Kod ne vrijedi. Prepiši ga iz dnevnika čvora (redak „Postavljanje: …”)."
+		d.Error = "Kod ne vrijedi. Prepiši ga iz dnevnika programa (redak „Postavljanje: …”)."
 		w.WriteHeader(http.StatusForbidden)
 	}
 	w.Header().Set("Cache-Control", "no-store")
@@ -200,7 +200,7 @@ func (h *PostavljanjeHandler) Osnuj(w http.ResponseWriter, r *http.Request) {
 		greska("Lozinke se ne podudaraju.")
 		return
 	case h.peers != nil && h.peers.NetworkInfo() != nil:
-		greska("Ovaj čvor već pripada mreži; postavljanje nove mreže nije moguće.")
+		greska("Ovo računalo već pripada mreži; postavljanje nove mreže nije moguće.")
 		return
 	}
 

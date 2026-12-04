@@ -114,14 +114,14 @@ func (st SignalStanje) stanjeRecenica(sad time.Time) string {
 var recenicaSignala = map[razmjena.KodSignala]string{
 	razmjena.KodSignalaSpajaSe:    "WEB sync se prijavljuje kod %s. Podaci idu kao prije.",
 	razmjena.KodSignalaNedostupno: "Od %s nema odgovora, pa WEB sync čeka. Podaci idu kao prije.",
-	razmjena.KodSignalaNemaRute: "WEB sync se ne može prijaviti kod %s, jer ondje sastajalište ne radi. Na stalnom čvoru uključi " +
+	razmjena.KodSignalaNemaRute: "WEB sync se ne može prijaviti kod %s, jer ondje sastajalište ne radi. Na stalnom računalu uključi " +
 		"posluzi_sastajaliste i prijavu za WEB sync i nadogradi goCOP, ili ispravi sastajaliste u gocop.toml.",
-	razmjena.KodSignalaKriviKljuc: "Na adresi %s javlja se drugo računalo, a ne čvor sastajališta iz postavki. Provjeri sastajaliste " +
+	razmjena.KodSignalaKriviKljuc: "Na adresi %s javlja se drugo računalo, a ne računalo sastajališta iz postavki. Provjeri sastajaliste " +
 		"i sastajaliste_cvor u gocop.toml.",
 	razmjena.KodSignalaNijeClan: "WEB sync se ne može prijaviti kod %s, jer ovo računalo nije član mreže ili mu je članstvo opozvano. " +
 		"Administrator ga treba ponovno primiti u mrežu.",
 	razmjena.KodSignalaBezPostavke: "Prijava za WEB sync je uključena, ali sastajalište nije upisano (sastajaliste i sastajaliste_cvor u gocop.toml).",
-	razmjena.KodSignalaNepoznatCvor: "WEB sync se ne može prijaviti kod %s, jer ovo računalo čvor sastajališta iz postavki još ne zna kao " +
+	razmjena.KodSignalaNepoznatCvor: "WEB sync se ne može prijaviti kod %s, jer ovo računalo još ne zna računalo sastajališta iz postavki kao " +
 		"člana mreže. Tek upareno računalo to dobije prvom razmjenom; inače provjeri sastajaliste_cvor u gocop.toml.",
 }
 

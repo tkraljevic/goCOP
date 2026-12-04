@@ -357,7 +357,7 @@ func TestSpremanjePostavkiCvora(t *testing.T) {
 	}
 	// traka na svim stranicama s blokom, a uz postavku što vrijedi do tada
 	for _, stranica := range []string{"/settings", "/pretplate", "/administracija/baza", "/administracija/karte", "/administracija/potpisi"} {
-		if !strings.Contains(iscrtajPostavke(t, s, stranica, kaoAdmin), "Spremljena promjena u gocop.toml vrijedi nakon ponovnog pokretanja čvora.") {
+		if !strings.Contains(iscrtajPostavke(t, s, stranica, kaoAdmin), "Spremljena promjena u gocop.toml vrijedi nakon ponovnog pokretanja programa.") {
 			t.Errorf("%s: nema trake o ponovnom pokretanju", stranica)
 		}
 	}
@@ -682,7 +682,7 @@ func TestProcitajPolje(t *testing.T) {
 // Pomoć kaže gdje se postavke čvora mijenjaju, što se ne može i zašto
 func TestPomocOpisujePostavkeCvora(t *testing.T) {
 	h := pomocHTML(t)
-	for _, mora := range []string{`id="postavke-cvora"`, "Postavke ovog čvora (gocop.toml)", "Ponovno pokreni čvor",
+	for _, mora := range []string{`id="postavke-cvora"`, "Postavke ovog računala (gocop.toml)", "Ponovno pokreni program",
 		"iz lokalne mreže", "Mijenjaju se u datoteci", "<code>--restart</code>", "Ctrl+C"} {
 		if !strings.Contains(h, mora) {
 			t.Errorf("pomoć nema %q", mora)

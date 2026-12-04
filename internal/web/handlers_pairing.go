@@ -304,7 +304,7 @@ func (h *PairHandler) HandleDial(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if strings.TrimSpace(req.Addr) == "" {
-		http.Error(w, "Adresa čvora je obavezna", http.StatusBadRequest)
+		http.Error(w, "Adresa računala je obavezna", http.StatusBadRequest)
 		return
 	}
 	if err := h.peers.DialPair(r.Context(), strings.TrimSpace(req.Addr)); err != nil {
