@@ -749,7 +749,7 @@ func TestSpremanjeUMapuSamoZaCitanje(t *testing.T) {
 func TestSpremanjeRubovi(t *testing.T) {
 	slucajevi := map[string]struct{ sadrzaj, poruka string }{
 		"tablica u retku": {"kontakt = { centar_telefon = '031 000 000' }\n", "Uredi datoteku u uređivaču teksta"},
-		"posrednici":      {"[web]\npouzdani_posrednici = ['nije adresa']\n", "čvor ne bi pokrenuo"},
+		"posrednici":      {"[web]\npouzdani_posrednici = ['nije adresa']\n", "program ne bi pokrenuo"},
 	}
 	for ime, sl := range slucajevi {
 		s, put := cvorSPostavkama(t, sl.sadrzaj, nil)
