@@ -6,8 +6,8 @@ package repository
 // poslije pokaže isto (javna_iz_arhive.go):
 //   - očitanje na punom satu: arhiva ima taj trenutak, s istim vodostajem
 //     (izvornim ili ispravljenim po ručnom očitanju);
-//   - desetminutno očitanje: arhiva ima puni sat kojem pripada; samo se
-//     desetminutne vrijednosti ne čuvaju;
+//   - desetminutno očitanje: arhiva ima puni sat kojem pripada, s vodostajem
+//     kad ga očitanje ima; samo se desetminutne vrijednosti ne čuvaju;
 //   - ostaje očitanje s bilješkom ili tvrdnjom, i ono koje nije izmjereno
 //     (sumnjivo, procijenjeno...), jer na njemu je trag čovjeka;
 //   - ostaje sat koji je arhiva izdvojila u niz kvarova ili ga uopće nema.
@@ -217,7 +217,8 @@ func poTrenutku(vrijednosti []JavnaVrijednost) map[int64]JavnaVrijednost {
 }
 
 // odluci označi kandidate koji se brišu, prebroji one koji ostaju i vrati
-// identitete za brisanje.
+// identitete za brisanje. Sat kvara ostaje i kad arhiva za njega drži protok
+// ili temperaturu.
 func odluci(kandidati []kandidatZaborava, arhiva map[int64]JavnaVrijednost, kvar map[int64]bool,
 	iz *IshodZaborava) []string {
 	var ids []string
@@ -226,11 +227,11 @@ func odluci(kandidati []kandidatZaborava, arhiva map[int64]JavnaVrijednost, kvar
 		switch {
 		case c.trag:
 			iz.Biljeska++
+		case kvar[c.kad.Truncate(time.Hour).Unix()]:
+			iz.Kvar++
 		case c.pokriven(arhiva):
 			c.brisi = true
 			ids = append(ids, c.id)
-		case kvar[c.kad.Truncate(time.Hour).Unix()]:
-			iz.Kvar++
 		default:
 			iz.BezArhive++
 		}
@@ -239,7 +240,9 @@ func odluci(kandidati []kandidatZaborava, arhiva map[int64]JavnaVrijednost, kvar
 }
 
 // pokriven javlja pokazuje li popis očitanja iz arhive ovo očitanje: puni
-// sat s istim vodostajem, a desetminutno svojim punim satom.
+// sat s istim vodostajem, a desetminutno svojim punim satom. Desetminutno s
+// vodostajem pokriva samo puni sat koji ima vodostaj, izvorni ili ispravljeni;
+// sat sa samo protokom ili temperaturom ne pokazuje nijedan vodostaj.
 func (c kandidatZaborava) pokriven(arhiva map[int64]JavnaVrijednost) bool {
 	if v, ok := arhiva[c.kad.Unix()]; ok {
 		return c.razina == nil || istiVodostaj(*c.razina, v)
@@ -247,8 +250,8 @@ func (c kandidatZaborava) pokriven(arhiva map[int64]JavnaVrijednost) bool {
 	if punSat(c.kad) {
 		return false
 	}
-	_, ok := arhiva[c.kad.Truncate(time.Hour).Unix()]
-	return ok
+	v, ok := arhiva[c.kad.Truncate(time.Hour).Unix()]
+	return ok && (c.razina == nil || v.Vodostaj != nil || v.Ispravljeno != nil)
 }
 
 // istiVodostaj javlja pokazuje li arhiva isti vodostaj kao baza: ispravljeni

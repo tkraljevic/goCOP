@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"strings"
 	"testing"
@@ -73,6 +74,67 @@ func TestZaboraviJavna(t *testing.T) {
 	// drugi put nema ništa novo: ništa se ne briše ni ne upisuje
 	if iz, err = repo.ZaboraviJavna(ctx, satJavni(4, 0)); err != nil || iz.Obrisano != 0 {
 		t.Errorf("drugo brisanje: %+v, %v", iz, err)
+	}
+}
+
+// Desetminutno očitanje vodostaja briše se samo kad arhiva za njegov puni
+// sat pokazuje vodostaj. Ostaje u satu izdvojenom u niz kvarova i kad arhiva
+// za taj sat ima samo protok ili temperaturu, jer popis poslije ne bi
+// pokazao nijedan vodostaj za taj sat.
+func TestZaboraviJavnaSatBezVodostajaUArhivi(t *testing.T) {
+	repo, arh := bazaSJavnim(t)
+	ctx := context.Background()
+	// 2. 3. u 8 h vodostaj je u nizu kvarova, a protok i temperatura ostali
+	// su u izvoru; 1. 3. u 9 h arhiva ima samo protok. Arhiva je otvorena
+	// samo za čitanje, pa se dopunjuje svojom vezom.
+	upis, err := sql.Open("sqlite", arh.put)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer upis.Close()
+	if _, err := upis.Exec(`INSERT INTO ocitanja VALUES
+		(2, ` + itoa64(satJavni(2, 8).Unix()) + `, 60.5),
+		(4, ` + itoa64(satJavni(2, 8).Unix()) + `, 8),
+		(2, ` + itoa64(satJavni(1, 9).Unix()) + `, 50)`); err != nil {
+		t.Fatal(err)
+	}
+	desetMin := func(kad time.Time, minuta int) time.Time { return kad.Add(time.Duration(minuta) * time.Minute) }
+	if _, err := repo.ImportBatch(ctx, []models.Reading{
+		javnoUBazi(satJavni(1, 6), 120, ""),                    // isti vodostaj u arhivi: briše se
+		javnoUBazi(desetMin(satJavni(1, 6), 20), 122, ""),      // puni sat s vodostajem: briše se
+		javnoUBazi(desetMin(satJavni(1, 6), 30), 123, "javio"), // bilješka: ostaje
+		javnoUBazi(desetMin(satJavni(1, 9), 10), 125, ""),      // puni sat samo s protokom: ostaje
+		javnoUBazi(desetMin(satJavni(2, 8), 10), 133, ""),      // sat kvara s protokom: ostaje
+	}); err != nil {
+		t.Fatal(err)
+	}
+	iz, err := repo.ZaboraviJavna(ctx, satJavni(3, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if iz.Obrisano != 2 || iz.Biljeska != 1 || iz.Kvar != 1 || iz.BezArhive != 1 {
+		t.Errorf("ishod %+v, očekivano obrisano 2, bilješka 1, kvar 1 (2. 3. 8:10), bez arhive 1 (1. 3. 9:10)", iz)
+	}
+	rows, err := repo.db.Query(`SELECT level_cm FROM readings WHERE station_id = ? AND source = ? AND measured_at < ?
+		ORDER BY measured_at`, letvaJavna, models.ReadingSourceImport, satJavni(3, 0))
+	var ostalo []int
+	err = zaRedove(rows, err, func() error {
+		var cm int
+		err := rows.Scan(&cm)
+		ostalo = append(ostalo, cm)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !jednako(ostalo, []int{123, 125, 133}) {
+		t.Errorf("ostala javna očitanja: %v, očekivano 123, 125 i 133", ostalo)
+	}
+
+	// desetminutno očitanje bez vodostaja pokriva svaki puni sat u arhivi
+	samoProtok := map[int64]JavnaVrijednost{satJavni(1, 9).Unix(): {Kad: satJavni(1, 9), Protok: new(float64)}}
+	if !(kandidatZaborava{kad: desetMin(satJavni(1, 9), 10)}).pokriven(samoProtok) {
+		t.Error("desetminutno očitanje bez vodostaja nije pokriveno punim satom s protokom")
 	}
 }
 
