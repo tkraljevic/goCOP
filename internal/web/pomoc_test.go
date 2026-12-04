@@ -61,8 +61,8 @@ func TestPomocImaOProgramuLicenceIZahvale(t *testing.T) {
 func TestPomocOpisujeStalniCvorITunelskuRazmjenu(t *testing.T) {
 	h := pomocHTML(t)
 	for _, want := range []string{
-		"Stalni čvor i terenska računala", "HTTPS/WebSocket tunel",
-		"Razmjena s čvorovima", "javlja se sam", "30 sekundi",
+		"Stalno računalo i terenska računala", "HTTPS/WebSocket tunel",
+		"Razmjena s računalima", "javlja se kroz tunel", "30 sekundi",
 		"zadnjih 48 sati", "broj zapisa", "docs/INSTALACIJA.md",
 		"sigurnosno učvršćivanje nije", "<code>x/net</code>",
 		"izdanje programa", "stariji program još ne razumije", "Računalo s izdanjem 0.0.38 ili starijim taj broj ne javlja",
@@ -81,8 +81,8 @@ func TestPomocOpisujeSigurnost025(t *testing.T) {
 	for _, want := range []string{
 		"tuđih stranica (CSRF)", "sigurni sesijski",
 		"prijavljuje se ni iz ureda",
-		"i potvrđuje globalni administrator", "Svjež čvor bez računa",
-		"ostale prijave na istom čvoru", "može tražiti PIN",
+		"i potvrđuje globalni administrator", "Svježe računalo bez računa",
+		"ostale prijave na istom računalu", "može tražiti PIN",
 		"Potpisane ovlasti izdavatelja", "ostaju razvojni zadaci",
 	} {
 		if !strings.Contains(h, want) {
@@ -340,7 +340,7 @@ func TestPomocKazeTkoParafiraList(t *testing.T) {
 // ostaju (Odluke (8. 10. 2026.), pitanje 7).
 func TestPomocOPrenesenomListuSDrugogCvora(t *testing.T) {
 	h := strings.Join(strings.Fields(pomocHTML(t)), " ")
-	if !strings.Contains(h, "list prenesen iz ranije evidencije: nacrt s drugog čvora ga ne zamjenjuje") {
+	if !strings.Contains(h, "list prenesen iz ranije evidencije: nacrt s drugog računala ga ne zamjenjuje") {
 		t.Error("pomoć ne kaže da nacrt s drugog čvora ne zamjenjuje prenesen list")
 	}
 }

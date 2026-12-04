@@ -134,7 +134,7 @@
     <h3 id="pocetak-program">Što program vodi i što vidiš</h3>
     <p>goCOP vodi evidenciju obrane od poplava: vodostaje, dionice, objekte, dnevnike, dokumente,
       sredstva i ljude koji su u obrani.</p>
-    <p>Osnovni rad ne treba internet. Svaki čvor drži svoju bazu, a računala se usklađuju kad se
+    <p>Osnovni rad ne treba internet. Svako računalo drži svoju bazu, a računala se usklađuju kad se
       vide. Mrežne karte, javni vodostaji, vrijeme, Exchange i sinkronizacija rade samo kada je
       njihova mreža dostupna.</p>
     <p><strong>Što vidiš ovisi o ulozi.</strong> Izbornik ne pokazuje sve svima: dijelovi koje tvoja
@@ -264,7 +264,7 @@
       a uz nju mogu biti satelit i druge podloge iz Administracije › Karte. Te podloge obično dolaze s
       interneta.</p>
     <p><strong>Karta bez interneta.</strong> Kad interneta nema, izaberi podlogu
-      <strong>Karta bez interneta</strong>. To je karta iz OpenStreetMapa koju čvor drži na svom
+      <strong>Karta bez interneta</strong>. To je karta iz OpenStreetMapa koju računalo drži na svom
       disku. Pokriva samo područje za koje je izvezena, a vide je samo prijavljeni. Na računalu na
       kojem ta karta nije učitana te podloge nema. Učitava se pod
       <a href="#admin-karta-bez-interneta">Administracija › Karte</a>.</p>
@@ -410,7 +410,7 @@
       <a href="#dashboard-za-rijesiti">Za riješiti</a>
       <a href="#dashboard-stanje">COP, sektor i stanje obrane</a>
       <a href="#dashboard-vrijeme">Vodostaji, vrijeme i kiša</a>
-      <a href="#dashboard-razmjena">Razmjena s čvorovima</a>
+      <a href="#dashboard-razmjena">Razmjena s računalima</a>
       <a href="#dashboard-bez-uloge">Račun bez uloge</a>
     </nav>
   </details>
@@ -585,7 +585,7 @@
       upozorenje može pojaviti dan-dva prije nego kiša padne. Bez jače kiše kartica kaže „Nema
       jače kiše.”</p>
 
-    <h3 id="dashboard-razmjena">Razmjena s čvorovima</h3>
+    <h3 id="dashboard-razmjena">Razmjena s računalima</h3>
     <p>Globalni administrator na kartici <em>Sustav</em> na Naslovnoj vidi koliko je računala
       usklađeno i kad je izdana prognoza. Kartica upozorava kad je izdanje starije od tri sata i
       pokazuje koliko podataka program ima. Pojedinosti razmjene su pod <a href="#sync">Stanje
@@ -597,33 +597,33 @@
     <h4 id="naslovna-razmjena-plocica">Pločica razmjene</h4>
     <p>Pločica razmjene stoji na starijoj Naslovnoj. Nju vidi račun čija dužnost nema svoju
       Naslovnu ili joj fali upisano područje ili sektor. Pločica pokazuje kako se ovo računalo
-      razmjenjuje s drugim čvorovima. Na njoj piše:</p>
+      razmjenjuje s drugim računalima. Na njoj piše:</p>
     <ul>
-      <li>s kojim se čvorovima ovo računalo usklađuje,</li>
+      <li>s kojim se računalima ovo računalo usklađuje,</li>
       <li>kada je bila zadnja razmjena,</li>
       <li>koliko još treba poslati i prima li se još nešto,</li>
       <li>dokle je stigla ugradnja arhive vodostaja,</li>
-      <li>koji čvor izdaje prognozu.</li>
+      <li>koje računalo izdaje prognozu.</li>
     </ul>
-    <p>Uz svaki čvor stoji izdanje programa na kojem radi. Stoji i put kojim je prošla zadnja
+    <p>Uz svako računalo stoji izdanje programa na kojem radi. Stoji i put kojim je prošla zadnja
       razmjena: LAN sync (lokalna mreža), SERVER sync (preko poslužitelja), Tailscale ili WEB
       sync. Uz put je vrijeme obilaska do drugog računala, npr. „LAN sync, 3 ms”.</p>
     <p><strong>Sporiji put.</strong> Kad razmjena ne ide boljim putem, ispod piše zašto, npr.
       „Računalo se ne javlja u lokalnoj mreži; podaci idu preko poslužitelja (SERVER sync).”</p>
     <p><strong>Računalo bez izravnog puta.</strong> Uz računalo do kojeg ovo nema puta piše
       „SERVER sync, preko cop.primjer.hr: podaci stižu do 10 min kasnije.” Oba se razmjenjuju
-      sa stalnim čvorom, pa podaci idu preko njega u dva kruga.</p>
+      sa stalnim računalom, pa podaci idu preko njega u dva kruga.</p>
     <p><strong>WEB sync.</strong> Kad je računalo prijavljeno za WEB sync, ispod naslova pločice
       stoji kod koga, npr. „WEB sync: prijavljen kod cop.primjer.hr od 12:01. Podaci još idu kao
-      prije.” Na stalnom čvoru koji je sastajalište stoji koliko je računala prijavljeno. Kad
+      prije.” Na stalnom računalu koje je sastajalište stoji koliko je računala prijavljeno. Kad
       prijava ne uspije, pločica kaže zašto, npr. da na još jednom računalu radi kopija ovog
       goCOP-a.</p>
     <p><strong>Bez adresa i grešaka.</strong> Pločicu može otvoriti svaki prijavljeni korisnik.
       Zato na njoj nema IP adresa računala ni sirovih poruka o greškama razmjene. Poslužitelj
       stoji samo imenom, npr. cop.primjer.hr.</p>
-    <p><strong>Drukčije izdanje.</strong> Kad drugi čvor radi na drukčijem ili starijem izdanju,
-      pločica to javlja upozorenjem i savjetuje nadogradnju. Nadograđuje se redom: najprije
-      stalni čvor, odmah zatim ostala računala.</p>
+    <p><strong>Drukčije izdanje.</strong> Kad drugo računalo radi na drukčijem ili starijem izdanju,
+      pločica to javlja upozorenjem i savjetuje nadogradnju. Nadograđuje se redom: najprije stalno
+      računalo, odmah zatim ostala.</p>
     <p>Kad je sve usklađeno, na pločici stoji jedan redak. Pločica se sama osvježava svakih pola
       minute. Više je pod <a href="#sync">Stanje razmjene</a>.</p>
 
@@ -647,9 +647,9 @@
     <p>Na vrhu pločice razmjene, na starijoj Naslovnoj, stoji upozorenje kad na disku ostane
       malo mjesta: manje od 10 GB ili manje od 10 % diska. Program svakih deset minuta pogleda
       diskove na kojima su baza, arhiva vodostaja, izvorne datoteke arhive i paketi.</p>
-    <p>Upozorenje kaže na kojem je čvoru disk i koliko je mjesta ostalo. Na primjer: „Na disku
-      čvora COP Osijek s bazom i arhivom ostalo je 8,2 GB (6 % diska)”. Upozorenje se vidi i kad
-      čvor nije ni u jednoj mreži. Razmjena zbog toga ne staje.</p>
+    <p>Upozorenje kaže na kojem je računalu disk i koliko je mjesta ostalo. Na primjer: „Na disku
+      računala COP Osijek s bazom i arhivom ostalo je 8,2 GB (6 % diska)”. Upozorenje se vidi i kad
+      računalo nije ni u jednoj mreži. Razmjena zbog toga ne staje.</p>
     <p>Uz upozorenje svi vide i što učiniti, na primjer „Oslobodi mjesto ili premjesti arhivu
       na drugi disk. Ako ne znaš kako, javi administratoru.”</p>
     <p><strong>E-pošta.</strong> Isto upozorenje stiže i e-poštom, jednom na dan dok mjesta bude
@@ -660,7 +660,7 @@
     <p><strong>Premještanje na veći disk.</strong> Arhivu, izvorne datoteke i pakete administrator
       premješta na veći disk ovim redom:</p>
     <ol>
-      <li>Ugasi čvor.</li>
+      <li>Ugasi program.</li>
       <li>Premjesti arhivu, izvorne datoteke i pakete.</li>
       <li>Upiše nove putanje u <code>gocop.toml</code> (<code>arhiva</code>,
         <code>podaci</code>, <code>pakete</code>).</li>
@@ -1771,7 +1771,7 @@
     <p>Arhiva ne ulazi u knjigu verzija kao niz mjerenja. Razmjenom putuju kazalo izdanih paketa te
       ispravci i bilješke uz arhivske vrijednosti. Same vrijednosti niza putuju samo u paketu
       letve.</p>
-    <p>Potpisani <code>.cop</code> paket letve čvor dohvaća od bilo kojeg čvora koji ga ima, ako ga
+    <p>Potpisani <code>.cop</code> paket letve računalo dohvaća od bilo kojeg računala koje ga ima, ako ga
       pokriva pretplata (vidi <a href="#profil-pracenje">Što ovo računalo prati</a>).</p>
     <p><strong>Paket s diska.</strong> Paket letve može se učitati i s diska, na historijatu letve.
       Ugrađuje se samo ako je potpisan, i to ključem ovog računala ili člana mreže. Pregled prije
@@ -1779,7 +1779,7 @@
     <p><strong>Računalo izvan mreže.</strong> Računalo koje još nije u mreži ne zna čiji je tuđi
       ključ, pa ugrađuje samo vlastiti paket. Paket drugog računala ugrađuje tek kad uđe u
       mrežu.</p>
-    <p><strong>Čvor bez arhive.</strong> Čvor bez arhive i dalje radi: kartica letve se otvara,
+    <p><strong>Računalo bez arhive.</strong> Računalo bez arhive i dalje radi: kartica letve se otvara,
       samo bez povijesti.</p>
     <p>Dok su povijesni nizovi stajali u glavnoj bazi, uz svaki je redak išla i verzija za
       razmjenu. Tada je 45.547 očitanja jedne letve zauzelo 61 % baze.</p>
@@ -1929,7 +1929,7 @@
     <h4 id="arhiva-izdanja">Izdanja i izvori arhive</h4>
     <p>Izdanja arhive i izvore arhive vodi globalni administrator. <strong>Izdanja arhive</strong>
       izdaju nove pakete arhive. Za paket se računa SHA-256 otisak po samim podacima, ne po
-      metapodacima. Dva čvora s istim stanjem zato dolaze do istog otiska i verzije bez prethodnog
+      metapodacima. Dva računala s istim stanjem zato dolaze do istog otiska i verzije bez prethodnog
       dogovora.</p>
     <p><strong>Izvori arhive</strong> uređuju se na stranici <em>Administracija → Izvori
       arhive</em>. Za svaki izvor uređuju se točnost, red povjerenja, mapa s datotekama, napomena i
@@ -2006,12 +2006,12 @@
       i kad je vrijedila. Krivulje letve koja u stablu nema datoteku krivulja ostaju kakve
       jesu.</p>
     <p><strong>Letva stigla paketom.</strong> Iznimka je letva koja je stigla paketom s drugog
-      čvora. Krivulje koje ta letva već ima u arhivi gradnja ne dira. Ne miče ih ni kad ih u
+      računala. Krivulje koje ta letva već ima u arhivi gradnja ne dira. Ne miče ih ni kad ih u
       datoteci nema.</p>
     <p>Letvi koja je stigla paketom krivulja iz datoteke ne zamijeni krivulju koja u arhivi vrijedi
       od istog dana. Iz datoteke joj se upišu samo krivulje kojih u arhivi još nema. U ispisu
       gradnje tada piše koja krivulja nije maknuta ili nije upisana i zašto. Krivulju takve letve
-      treba ispraviti na čvoru koji letvu izdaje.</p>
+      treba ispraviti na računalu koje letvu izdaje.</p>
 
     <h4 id="arhiva-datoteka-krivulja">Neispravna datoteka krivulja</h4>
     <p>Datoteka krivulja koja se ne da pročitati zaustavi gradnju, a gradnja tada ne makne nijednu
@@ -2042,7 +2042,7 @@
       a to radi samo globalni administrator.</p>
     <p>Tako vanjski disk koji nije priključen ne odnese podatke.</p>
     <p>Snimke i krivulje letve koja u stablu nema svoju mapu na taj popis ne idu, npr. letve koju
-      čvor samo prima paketom. Ne idu ni krivulje letve koja je stigla paketom s drugog čvora.</p>
+      računalo samo prima paketom. Ne idu ni krivulje letve koja je stigla paketom s drugog računala.</p>
     <p>Gumb Makni prije micanja još jednom provjeri je li niz, snimka ili krivulja i dalje na tom
       popisu. Gumb ništa ne miče, nego to javi, kad:</p>
     <ul>
@@ -2105,7 +2105,7 @@
       <a href="#prognoze-ranija">Ranija prognoza</a>
       <a href="#prognoze-metoda">Kako nastaje</a>
       <a href="#prognoze-ogranicenja">Ograničenja i provjera</a>
-      <a href="#prognoze-cvorovi">Koji čvor izdaje prognozu</a>
+      <a href="#prognoze-cvorovi">Koje računalo izdaje prognozu</a>
       <a href="#prognoze-model">Model za novu letvu</a>
       <a href="#prognoze-led">Led</a>
       <a href="#prognoze-administrator">Za administratora</a>
@@ -2463,7 +2463,7 @@
       računa naše letve bez programa. Žuta polja su za upis; program ih unaprijed popuni današnjim
       mjerenjem i tuđim prognozama koje ima.</p>
 
-    <h3 id="prognoze-cvorovi">Koji čvor izdaje prognozu</h3>
+    <h3 id="prognoze-cvorovi">Koje računalo izdaje prognozu</h3>
     <p>Vodostaje s izvora dovoljno je da preuzima jedno računalo, a prognozu treba izdavati jedno
       računalo. Inače dva računala izdaju dvije malo različite prognoze za isti sat. Program to ne
       brani, pa pazi pri uključivanju.</p>
@@ -2971,11 +2971,11 @@
       terenu. Mjesto rada slijedi iz opisa s popisa. Na primjer, opis
       „Obilazak i pregled obrambenih objekata” je teren.</p>
     <p>Zato program mjesto rada zna i kad uz dežurstvo nije zapisano, kao kod starijeg zapisa ili
-      zapisa s drugog čvora.</p>
+      zapisa s drugog računala.</p>
     <p><strong>Opis kojega nema na popisu.</strong>
       Kad opisa nema na popisu, a mjesto nije zapisano uz dežurstvo, ne zna se je li rad bio u
       uredu ili na terenu. To se događa, na primjer, kad je dežurstvo bez zapisanog mjesta stiglo
-      s drugog čvora s opisom koji ovaj program ne poznaje.</p>
+      s drugog računala s opisom koji ovaj program ne poznaje.</p>
     <p>Takvo dežurstvo u planu, obračunu i IORS-u ima oznaku
       <strong>„mjesto nepoznato — za provjeru”</strong>. Ono ne ulazi u zbroj i ne može se
       potvrditi dok uprava centra ne izabere opis s popisa.</p>
@@ -3335,20 +3335,20 @@
       tada nema gdje upisati.</p>
 
     <h4 id="vodocuvar-dva-cvora">Isti list na dva računala</h4>
-    <p>Jedan vodočuvar za jedan dan ima jedan dnevni list, i kad ga pišu dva čvora bez veze, npr.
+    <p>Jedan vodočuvar za jedan dan ima jedan dnevni list, i kad ga pišu dva računala bez veze, npr.
       prijenosno računalo na terenu i poslužitelj sektora. Nakon razmjene to je isti list.</p>
-    <p>Predan list ima prednost pred nacrtom s drugog čvora, a bilješke rukovoditelja s nacrta
-      ostaju na njemu. Isto vrijedi za list prenesen iz ranije evidencije: nacrt s drugog čvora ga
+    <p>Predan list ima prednost pred nacrtom s drugog računala, a bilješke rukovoditelja s nacrta
+      ostaju na njemu. Isto vrijedi za list prenesen iz ranije evidencije: nacrt s drugog računala ga
       ne zamjenjuje. Preneseni obilasci s fotografijama ostaju na listu i kad je za taj dan predan
       list.</p>
     <p><strong>Dva nacrta.</strong> Od dva nacrta vrijedi tekst koji je vodočuvar zadnji spremio.
-      Bilješka rukovoditelja, akt o obrani ili prijava upisani na čvoru koji vodočuvarov nacrt još
+      Bilješka rukovoditelja, akt o obrani ili prijava upisani na računalu koje vodočuvarov nacrt još
       nema dodaju se listu, a njegov tekst ne brišu.</p>
-    <p><strong>Dva predana lista.</strong> Ako je isti list predan na dva čvora, ostaju oba lista,
+    <p><strong>Dva predana lista.</strong> Ako je isti list predan na dva računala, ostaju oba lista,
       svaki sa svojim potpisanim PDF-om i svojom ovjerom. „Upiši” na stranici jednog od njih upisuje
       bilješku na taj list. Svaki se list ovjerava zasebno.</p>
     <p><strong>Dvostruki listovi.</strong> Takvi listovi ne brišu se, kao ni dva lista za isti dan
-      nastala ranije ili na čvoru sa starijim programom. Rukovoditelj branjenog područja, njegov
+      nastala ranije ili na računalu sa starijim programom. Rukovoditelj branjenog područja, njegov
       zamjenik i administrator vide ih pod „Dvostruki dnevni listovi”.</p>
     <p>Kad su predana oba, svaki u knjizi nosi oznaku „dvostruki list: vidi i list br. …”. U
       ispisu cijele knjige oznaka glasi „dvostruki list – vidi i list br. …”. Na stranici lista
@@ -3674,7 +3674,7 @@
     <h4 id="akti-ovjera">Ovjera, izvornik i slanje</h4>
     <p>Tko akt ovjerava, ovjerom mu daje izvornik. Postoje dva puta do izvornika: ovjera u goCOP-u i
       ovjera skenom potpisanog papira.</p>
-    <p>Gumb <em>Ovjeri u goCOP-u</em> daje aktu broj i kod ovjere i potpisuje ga ključem čvora.
+    <p>Gumb <em>Ovjeri u goCOP-u</em> daje aktu broj i kod ovjere i potpisuje ga ključem računala.
       Izvornik postaje PDF sa žigom centra. Na njemu je i skenirani potpis onoga tko ovjerava, ako ga
       je spremio na profilu.</p>
     <p>Kad treba i papir, ovjera skenom ide ovako:</p>
@@ -3723,29 +3723,29 @@
     <p>Oznaka akta je sektor, redni broj i godina, na primjer B-7/2026. Godina je godina iz
       „Vrijedi od”. Broj se dodjeljuje pri ovjeri, u istom koraku u kojem se akt upisuje. Zato isto
       računalo isti broj ne daje dvaput.</p>
-    <p><strong>Pravilo rada: sektor akte objavljuje na jednom računalu (čvoru).</strong> Program to
+    <p><strong>Pravilo rada: sektor akte objavljuje na jednom računalu.</strong> Program to
       ne nameće, ali prepozna i pokaže sukob kad se pravilo prekrši.</p>
-    <p><strong>Sukob oznake.</strong> Ako dva čvora bez veze ipak ovjere dva akta iste oznake, nakon
+    <p><strong>Sukob oznake.</strong> Ako dva računala bez veze ipak ovjere dva akta iste oznake, nakon
       razmjene oba ostaju valjana i potpisana. Iznad popisa akata tada stoji traka s tom oznakom, a u
       retku napomena „ista oznaka kao akt …”. Na stranici akta sukob stoji u traci na vrhu.</p>
     <p>Sukob rješava voditelj Centra obrane od poplava ili zamjenik, na primjer dopisom
       primateljima s ispravkom oznake. Zatim ga u traci na vrhu stranice akta označi riješenim, s
-      kratkom napomenom. Rješenje razmjenom vide svi čvorovi.</p>
+      kratkom napomenom. Rješenje razmjenom vide sva računala.</p>
     <p>Riješen sukob i dalje stoji u traci, s napomenom, ali u neutralnoj boji i bez
       upozorenja.</p>
 
-    <h4 id="akti-dva-cvora">Isti nacrt na dva čvora</h4>
-    <p>Akt ovjeren na jednom čvoru ostaje ovjeren i kad drugi čvor, koji ovjeru još nije primio,
-      isti nacrt ispravi. Isto vrijedi kad mu drugi čvor ponovno složi primatelje ili ga obriše. Ta
+    <h4 id="akti-dva-cvora">Isti nacrt na dva računala</h4>
+    <p>Akt ovjeren na jednom računalu ostaje ovjeren i kad drugo računalo, koje ovjeru još nije primilo,
+      isti nacrt ispravi. Isto vrijedi kad mu drugo računalo ponovno složi primatelje ili ga obriše. Ta
       izmjena nacrta nakon razmjene ne vrijedi.</p>
-    <p><strong>Dvije ovjere.</strong> Ako drugi čvor isti nacrt i sam ovjeri, akt ima dvije ovjere,
+    <p><strong>Dvije ovjere.</strong> Ako drugo računalo isti nacrt i samo ovjeri, akt ima dvije ovjere,
       svaku sa svojim brojem i kodom. Obje ostaju valjane i potpisane. U popisu akt stoji s novijom
-      ovjerom, a uz njega „isti nacrt ovjeren je i kao …”, s kodom i čvorom druge ovjere.</p>
+      ovjerom, a uz njega „isti nacrt ovjeren je i kao …”, s kodom i računalom druge ovjere.</p>
     <p>Stranica akta pokazuje i potpis druge ovjere. Upis koda bilo koje od dviju ovjera u pretragu
       popisa nalazi akt.</p>
     <p><strong>Drugi akt s istom oznakom.</strong> Ako oznaku druge ovjere nosi drugi akt, on ima
       sukob oznake s tom ovjerom. U popisu uz njega stoji „ista oznaka kao akt … u drugoj ovjeri”,
-      s kodom i čvorom te ovjere. Napomene „isti nacrt ovjeren je i kao …” uz njega nema.</p>
+      s kodom i računalom te ovjere. Napomene „isti nacrt ovjeren je i kao …” uz njega nema.</p>
     <p>Na stranici tog drugog akta traka kaže da ista oznaka pripada drugoj ovjeri, koja u popisu ne
       stoji. Svaki takav sukob rješava se kao sukob oznake.</p>
 
@@ -4008,9 +4008,9 @@
     <p><strong>Promjena lozinke računa.</strong> Lozinka e-pošte vrijedi dok se ne promijeni
       lozinka računa u goCOP-u. Poništenje lozinke računa i lozinka koju upiše administrator
       brišu je odmah.</p>
-    <p>Nakon vlastite promjene lozinke računa, i kad nova lozinka stigne s drugog čvora, lozinka
+    <p>Nakon vlastite promjene lozinke računa, i kad nova lozinka stigne s drugog računala, lozinka
       e-pošte se ne briše odmah.
-      Tada prestaje vrijediti i briše se pri prvoj sljedećoj uporabi ili pokretanju čvora. Zatim
+      Tada prestaje vrijediti i briše se pri prvoj sljedećoj uporabi ili pokretanju programa. Zatim
       je upiši ponovno.</p>
     <p><strong>Drugi poslužitelj.</strong> Lozinka vrijedi samo za poslužitelj za koji je
       upisana. Kad administrator promijeni poslužitelj ili njegove postavke, program je briše,
@@ -4088,7 +4088,7 @@
       prijavu s terena i dnevnik COP-a. Privatni ključ zaključan je lozinkom korisnika.</p>
     <p>Lozinka se traži pri svakom potpisu, a i pri izradi i
       uklanjanju ključa (tuđim očima ni jedno ni drugo).</p>
-    <p>Certifikat izdaje čvor, a drugi upareni čvorovi priznaju njegova izdavatelja.</p>
+    <p>Certifikat izdaje računalo, a druga uparena računala priznaju njegova izdavatelja.</p>
     <p>Certifikat uz puno ime nosi korisničko ime, u obliku „Ime Prezime (korisnicko)”. Razlog je
       što puno ime osoba mijenja sama. U certifikatu zagrade iz punog imena se izostavljaju, pa
       zagrada na kraju uvijek nosi korisničko ime.</p>
@@ -4098,7 +4098,7 @@
     <h3 id="potpisi-ovjera">Ovjera akta: u goCOP-u ili na papiru</h3>
     <p>Akt se ovjerava u goCOP-u ili vlastoručnim potpisom i žigom na papiru. Ovjerom akt dobiva
       izvornik.</p>
-    <p>Ovjera u goCOP-u potpisuje akt ključem čvora, a ne osobnim ključem. Akt dobiva broj i kod
+    <p>Ovjera u goCOP-u potpisuje akt ključem računala, a ne osobnim ključem. Akt dobiva broj i kod
       ovjere. Izvornik postaje PDF s oznakom ovjere i žigom centra.</p>
     <p>Na izvorniku je i sken potpisa osobe koja ovjerava, ako ga je spremila na profilu. Program
       poslije provjerava da sadržaj nije mijenjan od ovjere.</p>
@@ -4121,14 +4121,14 @@
       <li>Klikni <em>Poništi akt</em> i potvrdi.</li>
     </ol>
     <p>Poništen akt ostaje u popisu, označen kao poništen, i ne ulazi u stanje obrane. Poništenje
-      se potpisuje ključem čvora i šalje ostalim čvorovima.</p>
+      se potpisuje ključem računala i šalje ostalim računalima.</p>
     <p>Na stranici poništenog akta, u kartici Poništenje, gumb <em>Novi akt</em> otvara obrazac s
       istom letvom, radnjom i stupnjem. U napomeni već piše koji akt novi akt zamjenjuje.</p>
     <p><strong>Samo najkasniji akt.</strong> Poništava se najkasniji akt dionice.</p>
 
     <h3 id="potpisi-sken-zig">Sken potpisa i žig centra</h3>
-    <p>Sken vlastoručnog potpisa korisnik sprema na profilu. Sken ostaje šifriran na tom čvoru i
-      kao zasebna slika ne napušta računalo na kojem je spremljen. Drugima putuje samo gotovi PDF
+    <p>Sken vlastoručnog potpisa korisnik sprema na profilu. Sken ostaje šifriran na tom računalu i
+      kao zasebna slika s njega ne odlazi. Drugima putuje samo gotovi PDF
       izvornik sa skenom, a ne nezaštićena slika potpisa.</p>
     <p>Sken potpisa ide na PDF samo u izvornik, u trenutku ovjere, predaje ili objave. Ispis akta
       ili lista bez izvornika i knjiga vodočuvara crtaju se bez njega.</p>
@@ -4156,7 +4156,7 @@
       u slučajevima na kraju ovog dijela.</p>
     <p>Izvornik akta ovjerenog u goCOP-u nosi oznaku ovjere, žig centra i sken potpisa onoga tko
       ovjerava, ako ga je spremio. Natpis „ELEKTRONIČKI OVJERENO U goCOP-u” na tom PDF-u je oznaka
-      ovjere. Elektroničkog potpisa u samom PDF-u nema. Ključem čvora potpisan je akt, a uz PDF je
+      ovjere. Elektroničkog potpisa u samom PDF-u nema. Ključem računala potpisan je akt, a uz PDF je
       spremljen sažetak tog PDF-a.</p>
     <p>Dnevni list, prijava s terena i dnevnik COP-a elektronički su potpisani u samom PDF-u,
       ključem osobe. Izmjena potpisanog sadržaja zato ruši provjeru potpisa. Dnevnik COP-a bez
@@ -4393,7 +4393,7 @@
       imenovanje opozvano. To treba pisati i u rješenju.</p>
     <p>Na profilu djelatnika uz privremenu dužnost stoji <em>Privremeno</em> i dokle vrijedi. Kad
       dužnost prestaje s obranom, stoji i oznaka akta o prestanku obrane.</p>
-    <p>Istek čvor preračunava pri ovjeri i poništenju akta, pri opozivu i svakih deset minuta, jer
+    <p>Istek program preračunava pri ovjeri i poništenju akta, pri opozivu i svakih deset minuta, jer
       akti stižu i razmjenom.</p>
     <p><strong>Bez kvačice.</strong> Kad kvačica nije označena, imenovanje vrijedi do dana pod
       <em>Vrijedi zaključno s</em> ili do opoziva. Ako ga je dala privremena uprava, ističe
@@ -4407,7 +4407,7 @@
       umjesto PIN-a. Noviji kod zamjenjuje stariji neiskorišteni.</p>
     <p>Kod se prikazuje samo jednom; prenesi ga osobno ili telefonom. Izdavanje se zapisuje u
       dnevnik, bez samog koda.</p>
-    <p>Kod vrijedi samo na čvoru na kojem je izdan, pa ga izdaj na čvoru kroz koji se djelatnik
+    <p>Kod vrijedi samo na računalu na kojem je izdan, pa ga izdaj na računalu kroz koje se djelatnik
       prijavljuje izvana. Kod se može dobiti i zajedno s novom lozinkom (vidi
       <a href="#users-ponistenje-lozinke">Poništenje lozinke</a>).</p>
     <p><strong>Sebi i tuđim očima.</strong> Sebi se kod ne izdaje, a ni tuđim očima: za to se
@@ -4437,7 +4437,7 @@
     <p>Kad djelatnik zaboravi lozinku, poništi je i predaj mu privremenu. Djelatniku koji se
       prijavljuje izvana uz nju možeš odjednom izdati i kod za prijavu:</p>
     <ol>
-      <li>Otvori stranicu djelatnika. Ako se prijavljuje izvana, otvori je na čvoru kroz koji se
+      <li>Otvori stranicu djelatnika. Ako se prijavljuje izvana, otvori je na računalu kroz koje se
         prijavljuje.</li>
       <li>U kartici <em>Prijava i lozinka</em> uz <em>Poništi lozinku</em> po potrebi označi
         <em>i kod za prijavu izvana</em>.</li>
@@ -4451,17 +4451,17 @@
       <li>Novi potpisni ključ djelatnik napravi na profilu nakon promjene lozinke.</li>
     </ol>
     <p>Poništenje lozinke, promjena lozinke i upis nove lozinke na obrascu djelatnika brišu na ovom
-      čvoru njegova zapamćena računala. Brišu i prijave koje čekaju PIN te privremene kodove.
+      računalu njegova zapamćena računala. Brišu i prijave koje čekaju PIN te privremene kodove.
       Rezervni kodovi ostaju.</p>
     <p>Poništenje i lozinka koju upiše administrator uklanjaju i osobni potpisni ključ, jer je
       zaključan starom lozinkom. Već potpisani dokumenti ostaju provjerljivi.</p>
     <p>Lozinku koju administrator upiše u obrascu djelatnika osoba, kao i privremenu,
       pri prvoj prijavi mora zamijeniti svojom.</p>
     <p>Poništenje, upisana lozinka i poništenje s konzole
-      brišu na ovom čvoru i spremljenu lozinku e-pošte osobe. Tako onaj tko zna privremenu lozinku
+      brišu na ovom računalu i spremljenu lozinku e-pošte osobe. Tako onaj tko zna privremenu lozinku
       ne čita i njezinu poštu.</p>
     <p><strong>Lozinka globalnog administratora.</strong> Kad je nema tko poništiti, poništava se s
-      konzole računala na kojem čvor radi. Naredba je
+      konzole računala na kojem program radi. Naredba je
       <code>gocop -ponisti-lozinku korisničko-ime</code>, u spremniku uz iste <code>-config</code> i
       <code>-db</code> (vidi INSTALACIJA.md). Kroz program se to ne može.</p>
     <p>Zato neka mreža ima barem dva globalna administratora. Rezervni kodovi tu ne pomažu, jer
@@ -4504,7 +4504,7 @@
         <em>Adresa je provjerena: PIN smije ići na nju i izvan @voda.hr</em>
         i spremi.</li>
     </ol>
-    <p>Potvrda pamti tko ju je dao i kada, stiže na sve čvorove i zapisuje se u dnevnik.</p>
+    <p>Potvrda pamti tko ju je dao i kada, stiže na sva računala i zapisuje se u dnevnik.</p>
     <p>Potvrda vrijedi samo za adresu koju je administrator potvrdio:</p>
     <ul>
       <li>Promijeni li adresu administrator sektora ili područja, ili globalni administrator bez
@@ -4697,7 +4697,7 @@
     <p><strong>Izvedene točke</strong> (kvazi-kišomjeri) nisu fizički uređaji. Točke predstavljaju
       dijelove međusliva i visinske pojaseve. Na njima program iz Open‑Metea preuzima oborinu,
       snijeg i temperaturu.</p>
-    <p>Uživo ih svaki sat preuzima čvor koji izdaje prognozu: za prošle dane analizu vremenskih
+    <p>Uživo ih svaki sat preuzima računalo koje izdaje prognozu: za prošle dane analizu vremenskih
       modela, a za iduće dane vremensku prognozu.</p>
     <p>Povijest u hidrološkoj arhivi je reanaliza ERA5 (oborina i snijeg) i ERA5‑Land (temperatura
       i visina snijega). Reanaliza kasni oko pet dana. Za zadnje dane zato u arhivi stoji analiza
@@ -4709,12 +4709,12 @@
       (<a href="#prognoze-model">Model za novu letvu</a>).</p>
 
     <h4 id="slivovi-mjerenja">Odakle stižu mjerenja kišomjera</h4>
-    <p>Mjerenja stvarnih kišomjera svaki krug čita čvor koji izdaje prognozu. Postaje DHMZ-a čita s
-      letva.voda.hr, gdje se prijavljuje računom čvora za Hrvatske vode (istim kao za
+    <p>Mjerenja stvarnih kišomjera svaki krug čita računalo koje izdaje prognozu. Postaje DHMZ-a čita s
+      letva.voda.hr, gdje se prijavljuje računom za Hrvatske vode upisanim na tom računalu (istim kao za
       mletva.voda.hr).</p>
-    <p>Postaje mreže pljusak.com (amaterske) isti čvor čita s javne tablice.</p>
-    <p>Ostali čvorovi mjerenja zadnjih 48 sati primaju uz izdanje prognoze.</p>
-    <p>Jednom dnevno čvor koji izdaje prognozu, ako drži izvorne datoteke arhive, uloži mjerenja u
+    <p>Postaje mreže pljusak.com (amaterske) isto računalo čita s javne tablice.</p>
+    <p>Ostala računala mjerenja zadnjih 48 sati primaju uz izdanje prognoze.</p>
+    <p>Jednom dnevno računalo koje izdaje prognozu, ako drži izvorne datoteke arhive, uloži mjerenja u
       arhivu. Odmah zatim izda nove pakete, a pretplatnici ih dohvaćaju sami.</p>
     <p><strong>Kišomjeri drugih država</strong> preuzeti su s DanubeHIS-a. To su kišomjeri
       nacionalnih službi Austrije, Mađarske, Slovenije i Slovačke. Imaju dnevni zbroj od rujna
@@ -4810,7 +4810,7 @@
       <li><em>Djelatnici ili uvoz imenika</em>: postoji barem jedan djelatnik osim
         administratora.</li>
       <li><em>Uvozi podataka</em>.</li>
-      <li><em>Uloge ovog čvora</em>.</li>
+      <li><em>Uloge ovog računala</em>.</li>
       <li><em>Telemetrija</em>: upisan je račun za HydroView ili mobilnu stranicu Hrvatskih
         voda.</li>
       <li><em>E-pošta</em>: upisan je poslužitelj e-pošte.</li>
@@ -4820,7 +4820,10 @@
       pa uz njih piše „pogledaj”. Isto piše uz Telemetriju na računalu koje ne preuzima
       vodostaje s izvora, jer mu ti računi ne trebaju. Piše i uz korak čije se stanje nije dalo
       pročitati.</p>
-    {{template "pomocSlika" (list "administracija-prvi-koraci" "Prvi koraci na ulazu Administracije: 2 od 5 gotovo, kvačice uz Administrativnu organizaciju i Djelatnike, uz Uvoze podataka, Uloge ovog čvora i Telemetriju piše pogledaj, a Nazivi, E-pošta i Uparivanje čekaju. Uz svaki korak je poveznica Otvori." "736")}}
+    {{template "pomocSlika" (list "administracija-prvi-koraci" "Prvi koraci na ulazu Administracije:
+    2 od 5 gotovo, kvačice uz Administrativnu organizaciju i Djelatnike, uz Uvoze podataka, Uloge
+    ovog računala i Telemetriju piše pogledaj, a Nazivi, E-pošta i Uparivanje čekaju. Uz svaki korak
+    je poveznica Otvori." "736")}}
     <p>Kad su ostali koraci gotovi, popis nestane. Uvozi podataka tada ostaju kao poveznica u
       skupini Ustroj i ljudi.</p>
 
@@ -4866,37 +4869,38 @@
         Program provjeri prijavu na Exchange. Iz adresara zatim pronađe adresu pošiljatelja, jer
         korisničko ime nije isto što i adresa.</li>
       <li><strong>Probni PIN.</strong> <em>Pošalji probni PIN meni</em> šalje pismo na tvoju
-        adresu i tako provjerava cijeli put. Ako ne uspije, poruka kaže zašto. Najčešće čvor ne
+        adresu i tako provjerava cijeli put. Ako ne uspije, poruka kaže zašto. Najčešće računalo ne
         dohvaća <code>owa.voda.hr</code> ili je lozinka kriva.</li>
       <li><strong>Rezervni kodovi.</strong> Prije uključivanja napravi sebi rezervne kodove na
         profilu.</li>
       <li><strong>Sklopka.</strong> PIN za prijavu izvana zadano je isključen. Uključuje ga sklopka
         <em>Uključi PIN za prijavu izvana</em>, na stranici otvorenoj kroz tunel na javnoj adresi
-        čvora. Sklopka se uključuje tek nakon uspješnog probnog PIN-a na tom čvoru od zadnjeg
+        računala. Sklopka se uključuje tek nakon uspješnog probnog PIN-a na tom računalu od zadnjeg
         upisa pošiljatelja. Nakon ponovnog pokretanja programa probu treba ponoviti.</li>
     </ol>
-    <p>Lozinka pošiljatelja šifrirana je ključem čvora i ne sinkronizira se. Zato se račun upisuje
-      na čvoru kroz koji se ljudi prijavljuju izvana (čvor iza tunela). Pisma s PIN-om ne ostaju u
+    <p>Lozinka pošiljatelja šifrirana je ključem računala i ne sinkronizira se. Zato se račun upisuje
+      na računalu kroz koje se ljudi prijavljuju izvana (računalo iza tunela). Pisma s PIN-om ne ostaju u
       Poslanim stavkama tog sandučića.</p>
     <p>Uz sklopku je dopuštena domena adresa, zadano <code>voda.hr</code>. Adresu izvan nje
       potvrđuje globalni administrator kod djelatnika
       (<a href="#users-potvrda-adrese">Adresa za PIN izvan domene</a>).</p>
 
-    <h4 id="admin-pin-cvorovi">PIN na više čvorova i iz lokalne mreže</h4>
+    <h4 id="admin-pin-cvorovi">PIN na više računala i iz lokalne mreže</h4>
     <p>Kad globalni administrator uključi PIN za prijavu izvana, sklopka kao zajednička postavka
-      stiže svim čvorovima. Svaki čvor dostupan kroz tunel mora imati 0.0.26-alfa ili novije
+      stiže svim računalima. Svako računalo dostupno kroz tunel mora imati 0.0.26-alfa ili novije
       izdanje, jer starije PIN ne traži.</p>
-    <p><strong>Čvor bez pošiljatelja.</strong> Čvor bez pošiljatelja tada ne šalje PIN, nego
-      traži rezervni ili privremeni kod. Ako je takav čvor u zadnjih sedam dana primio prijavu
+    <p><strong>Računalo bez pošiljatelja.</strong> Računalo bez pošiljatelja tada ne šalje PIN, nego
+      traži rezervni ili privremeni kod. Ako je takvo računalo u zadnjih sedam dana primilo prijavu
       izvana, na njegovoj ulaznoj stranici administracije stoji traka upozorenja, a kartica PIN
       je označena. Na stranici <em>Administracija → Prijava izvana</em> stoji crvena uzbuna.
       Stranica <em>E-pošta</em> uzbunu ne prikazuje.</p>
-    <p>Čvor prijave izvana pamti samo dok program radi. Nakon ponovnog pokretanja uzbuna zato čeka
-      prvu prijavu izvana. Čvor samo u lokalnoj mreži pošiljatelja ne treba i uzbune nema.</p>
+    <p>Program prijave izvana pamti samo dok radi. Nakon ponovnog pokretanja uzbuna zato čeka
+      prvu prijavu izvana. Računalo samo u lokalnoj mreži pošiljatelja ne treba i uzbune nema.</p>
     <p><strong>Sklopka iz lokalne mreže.</strong> Iz lokalne mreže sklopka se samo isključuje.
-      Uključena s računala bez tunela, PIN bi tražila i na javnom čvoru koji možda nema svog
+      Uključena s računala bez tunela, PIN bi tražila i na računalu dostupnom s interneta, koje
+      možda nema svog
       pošiljatelja. Isključiti se može uvijek.</p>
-    <p><strong>Prijava iz lokalne mreže.</strong> Prijava iz lokalne mreže čvora ne traži PIN kad
+    <p><strong>Prijava iz lokalne mreže.</strong> Prijava iz lokalne mreže računala ne traži PIN kad
       je stranica otvorena izravno, na adresu ili lokalno ime računala. Lokalno ime je npr. ime
       bez točke ili ime na <code>.local</code> ili <code>.lan</code>. To je i
       <code>localhost</code>, ime ovog računala, ime iz javne adrese ili ime iz
@@ -4919,7 +4923,7 @@
     <p><strong>Ime bez domene.</strong> Ime bez domene troši više prijava: dvije za račun koji
       šalje PIN, a do tri za osobni sandučić. Za sandučić program pokuša i <code>DOMENA\ime</code>.
       Zato je bolje odmah upisati ime s domenom.</p>
-    <p>Kad poslužitelj nije dostupan, slanje stane na pet minuta. Čvor šalje najviše 60 pisama s
+    <p>Kad poslužitelj nije dostupan, slanje stane na pet minuta. Računalo šalje najviše 60 pisama s
       PIN-om na sat, a jedan djelatnik dobije najviše tri u 15 minuta. PIN se nigdje ne zapisuje u
       dnevnik.</p>
 
@@ -4945,11 +4949,11 @@
     <p>Stranica <em>Ovo računalo i mreža</em> pokazuje kako se ovo računalo zove, njegov ključ, u
       kojoj je mreži i s kim je upareno. Ručna razmjena, pretraga lokalne mreže i provjera veze
       nisu ovdje, nego na stranici <em>Stanje razmjene</em>.</p>
-    <p>Ovdje globalni administrator uključuje uloge čvora: <em>Preuzima vodostaje s izvora</em> i
+    <p>Ovdje globalni administrator uključuje uloge računala: <em>Preuzima vodostaje s izvora</em> i
       <em>Izdaje prognozu</em>. U kartici <em>Adrese</em> upisuje i adrese za razmjenu, npr.
-      stalnu adresu domenskog čvora.</p>
+      stalnu adresu domenskog računala.</p>
     <p>Naziv računala upisuje se u <code>gocop.toml</code> i nakon ponovnog pokretanja sam stiže
-      drugim čvorovima.</p>
+      drugim računalima.</p>
     <p><strong>Stranica otvorena izvana.</strong> Kad je stranica otvorena izvana, kroz tunel ili s
       javne adrese, sve što mijenja mrežu radi se samo uz lozinku tvog računa. Lozinka se upisuje
       u isti obrazac. Traže je:</p>
@@ -4957,18 +4961,18 @@
       <li>osnivanje mreže, svaka potvrda uparivanja i primanje računala,</li>
       <li>ulazak ovog računala u mrežu,</li>
       <li>ovlast za primanje, obnova i opoziv članstva,</li>
-      <li>adrese za razmjenu, oznaka <em>stalno izložen</em> i zaborav čvora.</li>
+      <li>adrese za razmjenu, oznaka <em>stalno izložen</em> i zaborav računala.</li>
     </ul>
     <p>S ovog računala i iz lokalne mreže lozinka ne treba. Tuđim očima se mreža ne mijenja.</p>
     <p>U dnevniku programa piše tko je primio računalo u mrežu ili opozvao članstvo, i s koje
       adrese. Isto piše za davanje i oduzimanje ovlasti za primanje te za spremanje i učitavanje
       kopije ključa mreže. Ondje je i svaki zahtjev izvana odbijen zbog lozinke.</p>
-    <p>Osnivanje mreže, obnova članstva, adrese, oznaka stalno izložen i zaborav čvora ne upisuju
+    <p>Osnivanje mreže, obnova članstva, adrese, oznaka stalno izložen i zaborav računala ne upisuju
       se u dnevnik s imenom i adresom.</p>
 
     <h4 id="admin-primanje">Primanje računala u mrežu</h4>
     <p>Uparivanje i primanje novog računala u mrežu pokreće i potvrđuje globalni administrator.
-      Prima čvor koji drži ključ mreže ili član kojem je nositelj ključa dao <em>ovlast za
+      Prima računalo koje drži ključ mreže ili član kojem je nositelj ključa dao <em>ovlast za
       primanje</em>.</p>
     <p>Primljeno računalo sinkronizira se sa svim članovima bez uparivanja sa svakim. Pri spajanju
       pokaže svoju potvrdu članstva.</p>
@@ -4983,7 +4987,7 @@
     <p><strong>Oduzeta ovlast.</strong> Ovlast za primanje oduzima samo računalo s ključem mreže.
       Oduzeta ovlast poništava članstva svih računala koja je taj primatelj primio, a ekran ih
       nabroji.</p>
-    <p><strong>Opoziv članstva.</strong> Članstvo opoziva čvor koji drži ključ mreže, ili primatelj
+    <p><strong>Opoziv članstva.</strong> Članstvo opoziva računalo koje drži ključ mreže, ili primatelj
       za članstva koja je sam izdao. Opoziv se ne poništava. Računalo s ključem mreže može
       opozvati i članstvo koje je ovdje isteklo, jer ga je drugo računalo možda obnovilo.</p>
     <p>Opozvano računalo može se odmah ponovno primiti, ali samo na računalu s ključem mreže.
@@ -5008,12 +5012,12 @@
       učitanoj kopiji administratori dobiju e-poštu, kad je u mreži podešen račun za slanje
       PIN-a.</p>
 
-    <h4 id="postavljanje">Postavljanje svježeg čvora, ključ i ime</h4>
-    <p>Na stranici prijave svježeg čvora je poveznica <em>Postavi ga</em>. Ondje se bira nova
+    <h4 id="postavljanje">Postavljanje svježeg računala, ključ i ime</h4>
+    <p>Na stranici prijave svježeg računala je poveznica <em>Postavi ga</em>. Ondje se bira nova
       ili postojeća mreža:</p>
     <ul>
       <li><em>Nova mreža</em> je samo za prvo računalo. Administrator napravi svoj račun
-        globalnog administratora, a čvor osnuje mrežu. Nova mreža se kasnije ne može spojiti s
+        globalnog administratora, a računalo osnuje mrežu. Nova mreža se kasnije ne može spojiti s
         drugima.</li>
       <li><em>Postojeća mreža</em> je za svako sljedeće računalo. Računalo se upari s računalom
         koje je već u mreži, ili se postavlja na daljinu.</li>
@@ -5025,30 +5029,30 @@
       <li>Pročitaj mu telefonom kod za primanje.</li>
       <li>Učitaj potvrdu koju ti vrati.</li>
     </ol>
-    <p>Stranica postavljanja radi samo s tog računala ili uz jednokratni kod iz dnevnika čvora (s
+    <p>Stranica postavljanja radi samo s tog računala ili uz jednokratni kod iz dnevnika programa (s
       privatne adrese). Nikad ne radi kroz tunel ni s javne adrese.</p>
-    <p><strong>Čarobnjak bez prijave.</strong> Svjež čvor bez računa nudi čarobnjak bez prijave
+    <p><strong>Čarobnjak bez prijave.</strong> Svježe računalo bez računa nudi čarobnjak bez prijave
       samo osobi za tim računalom. Radi na samom računalu, ili iz lokalne mreže uz jednokratni
       kod iz dnevnika programa, isti kao za Postavljanje. Kroz tunel ga ne nudi.</p>
     <p>Bez prijave se računalo samo upari: u mrežu ga prima tek prijavljeni globalni
       administrator. Računalo koje drži ključ mreže ili ovlast za primanje čarobnjak bez prijave
       ne nudi.</p>
-    <p>Identitet računala u mreži je ključ čvora, datoteka <code>node-key</code> uz bazu.
-      Svjež čvor ga napravi sam.</p>
-    <p>Čvor čija baza već ima zapise bez njega se ne pokreće. U dnevniku tada piše koju datoteku
+    <p>Identitet računala u mreži je ključ računala, datoteka <code>node-key</code> uz bazu.
+      Svježe računalo ga napravi samo.</p>
+    <p>Program se ne pokreće ako baza već ima zapise, a ključa nema. U dnevniku tada piše koju datoteku
       treba vratiti i gdje. Pod Postavom isto piše i na ploči tog računala.</p>
-    <p>S novim ključem čvor ne kreće, jer bi novi ključ bio novi identitet koji upareni čvorovi
+    <p>S novim ključem program ne kreće, jer bi novi ključ bio novi identitet koji uparena računala
       odbijaju. Novi identitet dobiva samo izričito, jednim pokretanjem sa zastavicom
       <code>-novi-kljuc-cvora</code>.</p>
-    <p>Ime čvora u mreži (<code>[node] id</code>) zadaje se prije prvog pokretanja i ne mijenja
+    <p>Ime računala u mreži (<code>[node] id</code>) zadaje se prije prvog pokretanja i ne mijenja
       se. Uparivanje odbija računalo s imenom koje u mreži već ima drugo računalo.</p>
-    <p><strong>Bez gocop.toml.</strong> Postojeći čvor bez <code>gocop.toml</code>
+    <p><strong>Bez gocop.toml.</strong> Postojeće računalo bez <code>gocop.toml</code>
       ime uzima iz baze i ne zapisuje novi primjer postavki, nego u dnevniku javlja da datoteke
       nema.</p>
 
-    <h4 id="postavke-cvora">Postavke ovog čvora (gocop.toml)</h4>
+    <h4 id="postavke-cvora">Postavke ovog računala (gocop.toml)</h4>
     <p>Dio postavki iz datoteke <code>gocop.toml</code> mijenja se i u programu, svaka na stranici
-      kojoj pripada. Mijenja ih globalni administrator, s računala na kojem je čvor ili iz
+      kojoj pripada. Mijenja ih globalni administrator, s računala na kojem program radi ili iz
       lokalne mreže. Izvana i kroz tunel samo se vide.</p>
     <ul>
       <li>U kartici <em>Ovo računalo</em>, na stranici <em>Ovo računalo i mreža</em>, su centar i
@@ -5064,7 +5068,7 @@
       <li>Postavke e-pošte vodi stranica <em>E-pošta</em>.</li>
     </ul>
     <p>U karticama Ovo računalo, Mreža i Razmjena na ovom računalu postavke iz datoteke stoje u
-      bloku, npr. <em>Postavke ovog čvora (gocop.toml)</em>. Blok stoji sklopljen dok ga ne
+      bloku, npr. <em>Postavke ovog računala (gocop.toml)</em>. Blok stoji sklopljen dok ga ne
       otvoriš. Sam se otvori kad spremanje ne uspije ili se datoteka ne da pročitati.</p>
     <p><em>Održavanje baze</em> pokazuje gdje su baza, arhiva i datoteka postavki, kad je datoteka
       mijenjana i njezine prethodne inačice.</p>
@@ -5073,9 +5077,9 @@
       gube.</p>
 
     <h4 id="admin-postavke-datoteka">Postavke samo u datoteci i ponovno pokretanje</h4>
-    <p>Neke postavke čvora iz <code>gocop.toml</code> u programu se samo prikazuju:</p>
+    <p>Neke postavke računala iz <code>gocop.toml</code> u programu se samo prikazuju:</p>
     <ul>
-      <li>naziv čvora,</li>
+      <li>naziv računala,</li>
       <li>adresa web sučelja i portovi,</li>
       <li>putanje baze i arhive,</li>
       <li>pouzdani posrednici,</li>
@@ -5083,24 +5087,24 @@
       <li>adresa u lokalnoj mreži,</li>
       <li>sastajalište za WEB sync.</li>
     </ul>
-    <p>Mijenjaju se u datoteci, a razlog piše i uz svaku postavku. Krivom adresom ili portom čvor
+    <p>Mijenjaju se u datoteci, a razlog piše i uz svaku postavku. Krivom adresom ili portom program
       se više ne bi otvarao ni s ovog računala. O pouzdanim posrednicima ovisi koji zahtjev
-      program smatra zahtjevom izvana. Naziv čvora vide i drugi čvorovi.</p>
-    <p>Bazu i arhivu treba premjestiti zajedno s datotekama, dok čvor ne radi. Tuđi STUN
+      program smatra zahtjevom izvana. Naziv računala vide i druga računala.</p>
+    <p>Bazu i arhivu treba premjestiti zajedno s datotekama, dok program ne radi. Tuđi STUN
       poslužitelj saznao bi javnu adresu računala i mogao vratiti lažnu. Kriva adresa
       sastajališta prijavila bi WEB sync kod tuđeg računala ili ni kod koga.</p>
     <p>Kriva adresa u lokalnoj mreži drugim bi računalima dala put koji ne vodi do ovog. Zasad se
       ta adresa samo prikazuje na stranici Stanje razmjene.</p>
-    <p>Ime čvora u mreži poslije prvog pokretanja ne mijenja se ni u datoteci. Kad je čvor
+    <p>Ime računala u mreži poslije prvog pokretanja ne mijenja se ni u datoteci. Kad je program
       pokrenut sa zastavicom (npr. <code>-addr</code> u spremniku), uz postavku piše da vrijedi
       zastavica.</p>
     <p>Program datoteku čita samo pri pokretanju, pa promjena vrijedi tek nakon ponovnog
       pokretanja. Dotad stranice to javljaju na vrhu.</p>
-    <p>Gumb <em>Ponovno pokreni čvor</em> je u kartici <em>Ovo računalo</em> i uredno ugasi čvor.
+    <p>Gumb <em>Ponovno pokreni program</em> je u kartici <em>Ovo računalo</em> i uredno ugasi program.
       Pokrene ga ono što ga je i pokrenulo: Postava, usluga sustava ili Docker (samo uz
       <code>--restart</code>). Gumb ima samo globalni administrator, s ovog računala ili iz lokalne
       mreže.</p>
-    <p><strong>Ručno pokrenut čvor.</strong> Čvor pokrenut ručno u terminalu gumba nema. Zaustavi
+    <p><strong>Ručno pokrenut program.</strong> Program pokrenut ručno u terminalu gumba nema. Zaustavi
       ga (Ctrl+C) i pokreni istom naredbom.</p>
 
     <h4 id="starije-izdanje">Povratak na starije izdanje</h4>
@@ -5113,14 +5117,14 @@
         izdanje</em>.</li>
       <li>U izborniku ikone Postave izaberi <em>Vrati na 0.0.45-alfa</em>.</li>
     </ol>
-    <p>Dopuštenje se daje s računala na kojem je čvor ili iz lokalne mreže. Vrijedi 30 minuta i
-      samo na računalu s čvorom.</p>
+    <p>Dopuštenje se daje s računala na kojem program radi ili iz lokalne mreže. Vrijedi 30 minuta i
+      samo na tom računalu.</p>
     <p>Postava izdanje preuzme i provjeri kao i nadogradnju, a bazu prije toga kopira. Novije
       izdanje već je prilagodilo bazu sebi, pa starije možda neće raditi kako treba.</p>
     <p><strong>Nema stavke u izborniku.</strong> Ako stavke <em>Vrati na …</em> nema, najprije
       nadogradi Postavu.</p>
     <p><strong>Nema bloka.</strong> Blok <em>Vraćanje na starije izdanje</em> postoji samo kad
-      čvor pokreće Postava ili radi kao usluga sustava. U Dockeru i uz ručno pokretanje ga
+      program pokreće Postava ili radi kao usluga sustava. U Dockeru i uz ručno pokretanje ga
       nema.</p>
     <p><strong>Izdanja prije 0.0.37-alfa.</strong> Na izdanja starija od 0.0.37-alfa Postava ne
       vraća. Na njih se goCOP vraća ručno.</p>
@@ -5133,22 +5137,22 @@
       pojedino računalo i <em>Provjeri vezu</em>. Te gumbe vidi globalni administrator. Uz
       nepoznato računalo iz lokalne mreže stoji poveznica <em>Upari</em>, koja vodi na
       uparivanje s adresom tog računala.</p>
-    <p>Stranica pokazuje i izdanje programa svakog čvora i upozorava na čvor koji radi na
-      drukčijem ili starijem izdanju. Pokazuje i uloge koje čvor javlja: preuzima vodostaje,
+    <p>Stranica pokazuje i izdanje programa svakog računala i upozorava na računalo koje radi na
+      drukčijem ili starijem izdanju. Pokazuje i uloge koje računalo javlja: preuzima vodostaje,
       izdaje prognozu.</p>
-    <p>Uz svaki čvor stoji put zadnje razmjene i koliko je razmjena tim putem uspjelo otkad ide
-      njime. Adrese čvorova i greške razmjene vidi samo globalni administrator. Za čvor koji ne
+    <p>Uz svako računalo stoji put zadnje razmjene i koliko je razmjena tim putem uspjelo otkad ide
+      njime. Adrese računala i greške razmjene vidi samo globalni administrator. Za računalo koje ne
       odgovara samo on vidi i zadnji pokušaj na svakoj adresi.</p>
     <p>Razmjena ide jednim od ovih putova:</p>
     <ul>
       <li>u lokalnoj mreži ili na privatnu adresu računala (LAN sync),</li>
       <li>na javnu adresu ili domenu računala, upisanu, naučenu ili dolaznu (SERVER sync), npr. na
-        stalnu adresu domenskog čvora na portu razmjene,</li>
+        stalnu adresu domenskog računala na portu razmjene,</li>
       <li>preko interneta između dva računala iza usmjerivača (WEB sync, QUIC preko UDP-a),</li>
       <li>preko Tailscalea,</li>
       <li>kroz HTTPS/WebSocket tunel web sučelja (SERVER sync).</li>
     </ul>
-    <p>Identitet se na svakom putu provjerava ključem čvora unutar TLS-a.</p>
+    <p>Identitet se na svakom putu provjerava ključem računala unutar TLS-a.</p>
     <p>Svako računalo pretplatom bira vrstu zapisa, sektor ili područje, godine, razinu sadržaja i
       rok lokalnog držanja. Hidrološka arhiva ne ulazi u običnu knjigu verzija kao niz mjerenja.
       Knjiga prenosi kazalo, a potpisani <code>.cop</code> paket dohvaća se zasebno prema
@@ -5160,7 +5164,7 @@
     <h4 id="admin-provjera-veze">Provjera veze</h4>
     <p>Gumb <em>Provjeri vezu</em> je na stranici <em>Stanje razmjene</em>, u bloku
       <em>Dohvatljivost ovog računala</em>. Blok vidi samo globalni administrator, ne i
-      administrator sektora ili područja. Gumb radi samo s računala na kojem je čvor ili iz
+      administrator sektora ili područja. Gumb radi samo s računala na kojem program radi ili iz
       lokalne mreže. Izvana i tuđim očima umjesto gumba stoji razlog.</p>
     <p>Provjeri vezu pita STUN poslužitelje kojom javnom adresom vide ovo računalo i kakav je NAT,
       za WEB sync. Kad WEB sync ne radi, program za to kratko otvori UDP utičnicu i odmah je
@@ -5239,11 +5243,11 @@
       potpis, pa se uvozi samo s ovog računala ili iz lokalne mreže, i to tek kad je računalo u
       mreži.</p>
     <p>U dijelu <em>Pohrana</em> globalni administrator zadaje koliko se dana čuvaju izvorne
-      fotografije s terena. To vrijedi na svim čvorovima.</p>
+      fotografije s terena. To vrijedi na svim računalima.</p>
     <p>Veliki službeni sadržaji čuvaju se odvojeno od baze, jednom po otisku. To su PDF-ovi,
       fotografije, skenovi, slike potpisa i paketi arhive. Leže kao datoteke u mapi
       <code>sadrzaj</code> uz bazu, a popis im je u <code>sadrzaj.db</code>. Knjiga verzija
-      prenosi njihovo kazalo, a bajtove samo čvorovima koji su ih pretplatom zatražili.</p>
+      prenosi njihovo kazalo, a bajtove samo računalima koja su ih pretplatom zatražila.</p>
     <p><strong>Računalo izvan mreže.</strong> Dok računalo još nije u mreži, ne zna čiji je potpis
       na paketu. Dotad se i <code>.cop</code> paket uvozi samo s ovog računala ili iz lokalne
       mreže, i samo onaj koji je izdalo ovo računalo.</p>
@@ -5251,15 +5255,15 @@
     <h4 id="admin-provjera-razmjene">Provjera razmjene i arhive</h4>
     <p>Nakon pokretanja ili povezivanja računala razmjenu i arhivu provjeri ovako. Prva
       automatska razmjena počinje oko 30 sekundi nakon pokretanja. Pločica
-      <em>Razmjena s čvorovima</em> na naslovnoj pokazuje posljednju razmjenu, sadržaj koji čeka
+      <em>Razmjena s računalima</em> na naslovnoj pokazuje posljednju razmjenu, sadržaj koji čeka
       i napredak ugradnje arhive.</p>
-    <p>Oznaka <em>javlja se sam</em> znači da se udaljeni čvor uspješno povezuje prema tebi, iako
+    <p>Oznaka <em>javlja se kroz tunel</em> znači da se udaljeno računalo uspješno povezuje prema tebi, iako
       ga ne možeš izravno nazvati. To nije kvar.</p>
-    <p>Stupac <em>Usklađenost</em> kaže šalje li se drugom čvoru još verzija ili ovaj čvor od
+    <p>Stupac <em>Usklađenost</em> kaže šalje li se drugom računalu još verzija ili ovo računalo od
       njega još prima. Tada piše <em>šalje se još</em> ili <em>prima se još</em>.
       <em>Usklađeno</em> znači da prema zadnjoj razmjeni obje strane imaju isto.</p>
     <p>Nakon povezivanja provjeri pretplate, svježinu očitanja i vrijeme posljednje prognoze.
-      Sama dostupnost čvora nije potvrda da su svi potrebni podaci stigli.</p>
+      Sama dostupnost računala nije potvrda da su svi potrebni podaci stigli.</p>
     <p>Vezu kroz tunel dodaje globalni administrator:</p>
     <ol>
       <li>Na stranici <em>Ovo računalo i mreža</em>, u kartici <em>Adrese</em>, izaberi
@@ -5271,20 +5275,20 @@
       računalo u mrežu. Računalo i dalje mora biti član iste mreže, primljeno uparivanjem ili na
       daljinu. Računala koja su već u istoj mreži ne treba međusobno uparivati, adresa je
       dovoljna.</p>
-    <p>Čvor koji preuzima izvore štiti letve koje je sam izgradio. Čvor koji samo prima može
+    <p>Računalo koje preuzima izvore štiti letve koje je samo izgradilo. Računalo koje samo prima može
       zamijeniti ranije izgrađenu letvu paketom. Paket pritom mora sezati barem do istog dana i
       ne smije imati manje zapisa.</p>
-    <p>Čvor koji izdaje prognozu i drži izvorne datoteke arhive nakon noćnog ulaganja kiše
-      objavljuje nove pakete. Čvorovi koje pretplata pokriva dohvaćaju ih sami. Pretplata
-      određuje što čvor želi primati, ne daje dodatne korisničke ovlasti.</p>
+    <p>Računalo koje izdaje prognozu i drži izvorne datoteke arhive nakon noćnog ulaganja kiše
+      objavljuje nove pakete. Računala koja pretplata pokriva dohvaćaju ih sami. Pretplata
+      određuje što računalo želi primati, ne daje dodatne korisničke ovlasti.</p>
 
     <h3 id="admin-vodostaji">Vodostaji, arhiva i prognoza</h3>
     <p>U skupini <em>Vodostaji, arhiva i prognoza</em> su računi za telemetriju letava, izvori i
       unos arhive te postavke prognoze.</p>
     <ul>
       <li id="telemetrija"><strong>Telemetrija</strong> — račun za HydroView i mobilnu stranicu
-        Hrvatskih voda. Račun čvora upisuje samo globalni administrator. Lozinke su šifrirane
-        ključem čvora i ne sinkroniziraju se, pa se upisuju samo na računalima koja preuzimaju
+        Hrvatskih voda. Račun upisuje samo globalni administrator. Lozinke su šifrirane ključem
+        računala i ne sinkroniziraju se, pa se upisuju samo na računalima koja preuzimaju
         vodostaje. Za mobilnu stranicu može se preuzeti korisnikov račun e-pošte, a pojedina
         postaja zatim uključuje izvor. Prijava za HydroView uvijek se provjerava na sustavu
         Hrvatskih voda (hdv.voda.hr).</li>
@@ -5301,8 +5305,8 @@
         priprema modela. Kartica je za dežurnog operatera, voditelja centra, upravu sektora i
         globalnog administratora. Način prikaza mijenja samo globalni administrator.</li>
     </ul>
-    <p><strong>Čvor koji izdaje prognozu.</strong> Račun za mobilnu stranicu Hrvatskih voda treba
-      i čvoru koji izdaje prognozu, jer njime čita kišomjere DHMZ-a.</p>
+    <p><strong>Računalo koje izdaje prognozu.</strong> Račun za mobilnu stranicu Hrvatskih voda treba
+      i računalu koje izdaje prognozu, jer njime čita kišomjere DHMZ-a.</p>
     <p><strong>Arhiva je zauzeta.</strong> Gradnja letve, ugradnja paketa i micanje niza ne idu
       istodobno. Drugi takav posao program odmah odbija porukom „arhiva je zauzeta”, uz to tko je
       drži i od kada. Posao ne čeka u redu. Ni dva izdavanja paketa ne idu istodobno.</p>
@@ -5343,21 +5347,21 @@
       <li id="admin-tema"><strong>Tema</strong> — boje programa, posebno za svijetlu i tamnu temu:
         glavna boja, naglasak i glavni gumb. Ostale nijanse program izvodi sam. Pregled i provjera
         čitljivosti rade dok se bira, a tema s kontrastom ispod 3:1 ne sprema se. Mijenja je samo
-        globalni administrator. Tema je zajednička postavka i razmjenom stiže na sve čvorove.
+        globalni administrator. Tema je zajednička postavka i razmjenom stiže na sva računala.
         <em>Vrati zadane boje</em> vraća boje Hrvatskih voda.</li>
       <li id="admin-karte"><strong>Karte</strong> — boja, debljina crte i ikona za svaku vrstu
         objekta na karti te vlastite SVG ikone. Tu su i podloge uz običnu kartu (npr. satelit, s
-        adresom i ključem) i izvor obične karte ovog čvora. Ovdje se učitava i karta bez interneta,
+        adresom i ključem) i izvor obične karte ovog računala. Ovdje se učitava i karta bez interneta,
         opisana niže (<a href="#admin-karta-bez-interneta">Karta bez interneta</a>). Mijenja
-        globalni administrator. Izgled i podloge vrijede na svim čvorovima.</li>
+        globalni administrator. Izgled i podloge vrijede na svim računalima.</li>
     </ul>
-    <p><strong>Izvor obične karte.</strong> Izvor obične karte vrijedi samo na ovom čvoru i tek
+    <p><strong>Izvor obične karte.</strong> Izvor obične karte vrijedi samo na ovom računalu i tek
       nakon ponovnog pokretanja.</p>
     <p><strong>Svijetla ili tamna tema.</strong> Svijetlu ili tamnu temu svatko bira za sebe gumbom
       u zaglavlju.</p>
 
     <h4 id="admin-karta-bez-interneta">Karta bez interneta</h4>
-    <p>Kad u obrani nestane interneta, podloge s interneta ostanu prazne. Zato čvor može držati
+    <p>Kad u obrani nestane interneta, podloge s interneta ostanu prazne. Zato računalo može držati
       kartu iz OpenStreetMapa na svom disku. Na karti se tada bira podloga <em>Karta bez
       interneta</em>.</p>
     <p>Kartu učitava globalni administrator pod <em>Administracija › Karte</em>, u bloku <em>Karta
@@ -5369,7 +5373,7 @@
       <li>Pritisni <em>Učitaj kartu</em>.</li>
     </ol>
     <p>Karta od stotinjak MB učitava se do minute. Ta karta postaje zadana karta bez interneta na
-      svim čvorovima.</p>
+      svim računalima.</p>
     <p>Ostala računala kartu dobiju sama razmjenom, dio po dio, pa i od računala koje je još
       preuzima. U lokalnoj mreži stigne brzo, a preko interneta u nekoliko krugova razmjene.
       Koliko je stiglo, piše u retku <em>Na ovom računalu</em>.</p>
@@ -5393,7 +5397,7 @@
       povećanja i koliko je velika. Redak <em>Na ovom računalu</em> kaže je li karta ovdje
       <em>učitana</em> ili <em>nije učitana</em>. Računalo bez nje podlogu Karta bez interneta ne
       nudi.</p>
-    <p>Gumb <em>Makni kartu</em> miče kartu bez interneta: na svim čvorovima prestaje biti
+    <p>Gumb <em>Makni kartu</em> miče kartu bez interneta: na svim računalima prestaje biti
       podloga, a s ovog računala se briše.</p>
     <p><strong>Računalo izvan mreže.</strong> Računalo koje još nije u mreži prima samo svoj paket.
       Kartu dobije razmjenom kad uđe u mrežu.</p>
@@ -5454,7 +5458,7 @@
         prati</em>.</li>
     </ul>
     <p>Uz lozinku e-pošte, potpis e-pošte, sken potpisa i ključ piše ostaje li ta stavka samo na
-      ovom čvoru ili se sigurno razmjenjuje.</p>
+      ovom računalu ili se sigurno razmjenjuje.</p>
     <p>Gumb <em>Moja zaduženja</em> otvara tvoju stranicu djelatnika, sa zaduženjima i njihovom
       poviješću.</p>
     <p>Lozinku za goCOP mijenjaš na profilu, u odjeljku <em>Lozinka za goCOP</em>. Lozinka mora
@@ -5465,7 +5469,7 @@
       početnu lozinku je zaključan i ne prijavljuje se ni iz ureda. Zamoli administratora da
       ti poništi lozinku i preda novu privremenu.</p>
     <p><strong>Prijave na drugim računalima.</strong> Promjena lozinke gasi
-      ostale prijave na istom čvoru. Prijave na drugim računalima ne gasi odmah.</p>
+      ostale prijave na istom računalu. Prijave na drugim računalima ne gasi odmah.</p>
     <p>Tvoja dežurstva uz dnevnike COP-a su na profilu, u odjeljku <em>Moja dežurstva i
       sati</em>. Kartica je po planu, odnosno po dnevniku COP-a u kojem imaš dežurstva. Jedan
       centar može imati više dnevnika, npr. zaključeni i tekući. Tada za taj centar vidiš više
@@ -5476,7 +5480,7 @@
 
     <h3 id="profil-prijava-izvana">Prijava izvana: PIN, zapamćena računala i rezervni kodovi</h3>
     <p>Ako je administrator uključio prijavu izvana s PIN-om, prijava koja ne dolazi iz lokalne
-      mreže čvora ima dva koraka. To je prijava kroz tunel ili s javne adrese.</p>
+      mreže računala ima dva koraka. To je prijava kroz tunel ili s javne adrese.</p>
     <ol>
       <li>Upiši ime i lozinku.</li>
       <li>Upiši šesteroznamenkasti PIN koji program pošalje na tvoju službenu adresu
@@ -5496,7 +5500,7 @@
     <p>Rok se korištenjem ne produžuje. Jedan zajednički uredski preglednik može zapamtiti više
       djelatnika, svakoga posebno.</p>
     <p>Zapamćenje prestaje promjenom ili poništenjem lozinke. Prestaje i kad je lozinka
-      promijenjena na drugom čvoru, čim ta promjena stigne razmjenom.</p>
+      promijenjena na drugom računalu, čim ta promjena stigne razmjenom.</p>
     <p>Na profilu je popis zapamćenih računala s preglednikom, adresama i vremenom zadnjeg
       korištenja. Svako se može zaboraviti zasebno, ili sva odjednom.</p>
     <p><strong>Računalo koje ne prepoznaješ.</strong> Zaboravi ga i promijeni lozinku.</p>
@@ -5521,8 +5525,8 @@
       <em>Prijava izvana</em> i u popisu odjeljaka.</p>
     <p>U kodovima nema znakova koji se lako zamijene (0 i O, 1 i I). Mala slova, razmaci i
       izostavljene crtice pri upisu ne smetaju.</p>
-    <p>Rezervni kodovi ostaju i nakon promjene lozinke. Vrijede samo na čvoru na kojem su
-      napravljeni, pa ih napravi na čvoru na koji se prijavljuješ izvana.</p>
+    <p>Rezervni kodovi ostaju i nakon promjene lozinke. Vrijede samo na računalu na kojem su
+      napravljeni, pa ih napravi na računalu na koje se prijavljuješ izvana.</p>
     <p><strong>Novi niz kodova.</strong> Novi niz poništava prethodni popis. Novi niz nastaje
       gumbom <em>Napravi rezervne kodove</em> ili <em>Napravi i preuzmi .txt</em>. Gumb
       <em>Preuzmi ove kodove (.txt)</em> uz upravo napravljene kodove preuzima te iste kodove i
@@ -5547,7 +5551,7 @@
       <li>slanje trenutno ne radi.</li>
     </ul>
     <p>Stranica tada kaže zašto i nudi upis koda.</p>
-    <p><strong>Lokalna mreža i HTTPS.</strong> Iz lokalne mreže čvora prijava radi i bez PIN-a.
+    <p><strong>Lokalna mreža i HTTPS.</strong> Iz lokalne mreže računala prijava radi i bez PIN-a.
       Izvana prijava s PIN-om radi samo preko HTTPS-a (kroz tunel). S javne adrese preko običnog
       <code>http://</code> program prijavu odbije i PIN ne šalje.</p>
     <p>Adresu e-pošte na koju stiže PIN mijenjaš na profilu, u odjeljku <em>Kontakti</em>.
@@ -5563,8 +5567,8 @@
 
     <h3 id="profil-pracenje">Što ovo računalo prati</h3>
     <p>Stranica <em>Što ovo računalo prati</em> otvara se s profila, iz odjeljka <em>Ovo računalo
-      i ured</em>. Na njoj se biraju vrste zapisa, sektori, branjena područja i godine koje ovaj
-      čvor želi sinkronizirati. Na vrhu stranice piše o kojem je računalu riječ.</p>
+      i ured</em>. Na njoj se biraju vrste zapisa, sektori, branjena područja i godine koje ovo
+      računalo želi sinkronizirati. Na vrhu stranice piše o kojem je računalu riječ.</p>
     <p>Stranicu vidi svatko. Pretplate mijenja i podatke s računala briše samo globalni
       administrator, s tog računala ili iz lokalne mreže. Izvana i kroz tunel stranica se samo
       gleda.</p>
@@ -5582,7 +5586,7 @@
     <p>Prijedlog je praćenje od prošle godine. Za dnevnike i prijave stižu slike bez PDF-ova, a
       primljeni sadržaj ostaje 90 dana. Ako administrator nema zaduženo područje, prijedloga
       nema.</p>
-    <p>Pakete arhive vodostaja dohvaća čvor koji na ovoj stranici prati sve ili ima pravilo
+    <p>Pakete arhive vodostaja dohvaća računalo koje na ovoj stranici prati sve ili ima pravilo
       <em>Arhiva vodostaja</em> ili <em>Sve vrste</em>. Godine se tada ne gledaju, jer paket
       nosi cijelu povijest letve.</p>
     <p>Ne gleda se ni sadržaj uz zapise: paket stiže i uz <em>Samo pregledi</em> i
@@ -5642,12 +5646,13 @@
       <dt>Arhivska građa</dt><dd>Dio službenih zapisa određen za dugoročno ili trajno čuvanje.</dd>
       <dt>.cop izdanje</dt><dd>Potpisani paket jednog kanala službenih zapisa ili hidrološke
         arhive, s opsegom, otiscima i zaštitom od nenamjernog povratka na starije izdanje.</dd>
-      <dt>Čuvar arhive</dt><dd>Čvor određen da trajno drži potpunu i provjerenu kopiju određenog
+      <dt>Čuvar arhive</dt><dd>Računalo određeno da trajno drži potpunu i provjerenu kopiju određenog
         kanala; terenski laptop ne mora čuvati sve kanale.</dd>
       <dt>Simulirani potpis</dt><dd>Tehnički potpis samo za testiranje tuđim očima. U PDF-u je
         trajno označen kao SIMULACIJA i BEZVRIJEDNO.</dd>
       <dt>Dnevni srednjak</dt><dd>Prosjek dvadeset i četiri satna očitanja, ne jutarnje očitanje.</dd>
-      <dt>Čvor</dt><dd>Jedno računalo s vlastitom bazom. Čvorovi se usklađuju kad se vide na mreži.</dd>
+      <dt>Čvor</dt><dd>Računalo na kojem radi goCOP, s vlastitom bazom. Tako ga zovu dnevnik i
+        postavke, a u programu piše „računalo”. Računala se usklađuju kad se vide na mreži.</dd>
     </dl>
 
     <h3 id="pojmovi-led">Ledene pojave</h3>
@@ -5692,7 +5697,7 @@
       Na jednom mjestu povezuje operativne vodostaje i hidrološku arhivu, branjene dionice,
       vodne građevine, teren, dnevnike, izvješća, akte, sredstva i ljude koji sudjeluju u obrani.</p>
     <p>Svako računalo može raditi sa svojom bazom i bez stalne veze s internetom. Kad je mreža
-      dostupna, odabrani se sadržaj usklađuje među ovlaštenim čvorovima.</p>
+      dostupna, odabrani se sadržaj usklađuje među ovlaštenim računalima.</p>
     <p>Program je prvenstveno nastao za potrebe Hrvatskih voda. Zamišljen je tako da ga mogu
       prilagoditi i druge vodoprivredne organizacije.</p>
     <p>goCOP pomaže urediti podatke, postupke i dokazni trag. Ne zamjenjuje stručnu prosudbu,
@@ -5703,22 +5708,22 @@
     <p><strong>Poništeni akt.</strong> Poništeni akt ostaje u evidenciji s razlogom, ali ne
       određuje stanje obrane.</p>
 
-    <h3>Stalni čvor i terenska računala</h3>
-    <p>Stalni čvor može preuzimati vodostaje i kišu te izdavati satne i dnevne prognoze. Ostala
+    <h3>Stalno računalo i terenska računala</h3>
+    <p>Stalno računalo može preuzimati vodostaje i kišu te izdavati satne i dnevne prognoze. Ostala
       računala mogu primati gotova izdanja, umjesto da svako ponavlja preuzimanje i izračun.</p>
     <p>Uloge <em>Preuzima vodostaje s izvora</em> i <em>Izdaje prognozu</em> uključuje
       globalni administrator na stranici {{if .VidiAdministraciju}}<a href="/settings#uloge">Ovo računalo i mreža</a>{{else}}Ovo računalo i mreža{{end}}.
-      Novi čvor nema nijednu od tih uloga dok mu se ne uključi.</p>
-    <p><strong>Mreža bez tih uloga.</strong> Ako u mreži nijedan čvor nema te uloge, vodostaji
+      Novo računalo nema nijednu od tih uloga dok mu se ne uključi.</p>
+    <p><strong>Mreža bez tih uloga.</strong> Ako u mreži nijedno računalo nema te uloge, vodostaji
       i prognoza se ne obnavljaju.</p>
     <p><strong>Bez veze.</strong> Kad nema veze, dostupni ostaju lokalno spremljeni podaci. To ne
       znači da su očitanja i prognoze još svježi.</p>
     <p>Razmjena radi na lokalnoj mreži i kroz HTTPS/WebSocket tunel, uz ključeve uparenih
-      čvorova. Kazalo arhive putuje među čvorovima, a potpisani <code>.cop</code> paketi
+      računala. Kazalo arhive putuje među računalima, a potpisani <code>.cop</code> paketi
       dohvaćaju se prema pretplati.</p>
     <p>Nove članove može primati nositelj ključa mreže ili ovlašteni primatelj. Primati ih
       može i na daljinu: zahtjevom, potvrdom i kodom dojavljenim drugim putem.</p>
-    <p>Na naslovnoj pločica <em>Razmjena s čvorovima</em> pokazuje tijek usklađivanja, napredak
+    <p>Na naslovnoj pločica <em>Razmjena s računalima</em> pokazuje tijek usklađivanja, napredak
       arhive i tko je izdao posljednju prognozu.</p>
 
     <h3>Razvojna faza i odgovornost</h3>
@@ -5733,19 +5738,19 @@
       <li>administratorsko odobravanje uparivanja.</li>
     </ul>
     <p>Od 0.0.26-alfa prijava izvana može tražiti PIN. Prekidač za to je zadano isključen.</p>
-    <p>Članstva i ovlasti za primanje drugih čvorova imaju potpisan opoziv. Opoziv djeluje na
-      drugom čvoru kad mu stigne razmjenom.</p>
+    <p>Članstva i ovlasti za primanje drugih računala imaju potpisan opoziv. Opoziv djeluje na
+      drugom računalu kad mu stigne razmjenom.</p>
     <p>Potpisane ovlasti izdavatelja prognoza i arhiva te trenutačna dostava opoziva
       ostaju razvojni zadaci.</p>
 
     <h4 id="oprogramu-nadogradnja">Nadogradnja i instalacija</h4>
-    <p>Tko nadograđuje goCOP na čvoru, prije toga treba izraditi sigurnosnu kopiju i uskladiti
-      izdanja svih čvorova.</p>
+    <p>Tko nadograđuje goCOP na računalu, prije toga treba izraditi sigurnosnu kopiju i uskladiti
+      izdanja svih računala.</p>
     <p>Stanje obrane s poništenim aktima zahtijeva 0.0.34-alfa ili novije. Pravila iz
-      0.0.35-alfa vrijede na svakom čvoru s tom inačicom, a čvor na 0.0.34 zadržava staro
-      ponašanje. Zato sve čvorove treba nadograditi, da bi cijela mreža radila po istim
+      0.0.35-alfa vrijede na svakom računalu s tom inačicom, a računalo na 0.0.34 zadržava staro
+      ponašanje. Zato sva računala treba nadograditi, da bi cijela mreža radila po istim
       pravilima.</p>
-    <p>Instalacija i uvjeti izlaganja čvora mreži opisani su u <code>docs/INSTALACIJA.md</code>
+    <p>Instalacija i uvjeti izlaganja računala mreži opisani su u <code>docs/INSTALACIJA.md</code>
       uz izvorni kod. Verzija pokrenutog programa prikazana je u podnožju.</p>
 
     <h4 id="oprogramu-autori">Nositelj prava i autori</h4>

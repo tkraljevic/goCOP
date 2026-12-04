@@ -16,7 +16,7 @@ func TestPomocKljucCvora(t *testing.T) {
 	h := strings.Join(strings.Fields(pomocHTML(t)), " ")
 	for _, mora := range []string{
 		"<code>" + peers.KeyFileName + "</code>",
-		"Svjež čvor ga napravi sam",
+		"Svježe računalo ga napravi samo",
 		"bez njega se ne pokreće",
 		"Pod Postavom isto piše i na ploči tog računala",
 		"<code>-" + peers.ZastavicaNovogKljuca + "</code>",
