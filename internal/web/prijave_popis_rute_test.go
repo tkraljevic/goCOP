@@ -51,7 +51,7 @@ func TestPopisPrijavaPoCrtezu(t *testing.T) {
 // vodi dnevnik i dalje čitaju rečenicu o izboru.
 func TestPrazanPopisPrijava(t *testing.T) {
 	pr := novaProbaPrijava(t)
-	const josNema, nemaIzbora = "Još nemate prijava.", "Nema prijava za odabrani izbor."
+	const josNema, nemaIzbora = "Još nemaš prijava.", "Nema prijava za odabrani izbor."
 	nov := pr.osoba(t, "ivan.primjer", "Ivan Primjer", models.Duty{Role: models.RoleWaterGuard})
 	s := pr.get(t, nov, "/prijave").Body.String()
 	if !strings.Contains(s, josNema) || strings.Contains(s, nemaIzbora) {
@@ -62,7 +62,7 @@ func TestPrazanPopisPrijava(t *testing.T) {
 	}
 	for _, adresa := range []string{"/prijave?status=NACRT", "/prijave?sektor=P", "/prijave?q=rampa", "/prijave?godina=2022", "/prijave?podrucje=1"} {
 		s := pr.get(t, nov, adresa).Body.String()
-		if !strings.Contains(s, nemaIzbora) || !strings.Contains(s, "Novu prijavu otvarate gumbom gore ili s Naslovne.") || strings.Contains(s, josNema) {
+		if !strings.Contains(s, nemaIzbora) || !strings.Contains(s, "Novu prijavu otvaraš gumbom gore ili s Naslovne.") || strings.Contains(s, josNema) {
 			t.Errorf("%s: prazan izbor mora ostati rečenica o izboru", adresa)
 		}
 	}
