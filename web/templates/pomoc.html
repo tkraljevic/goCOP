@@ -1333,6 +1333,9 @@
     <p>Očitanje se <strong>može ispraviti</strong>. Ispravak ga stvarno mijenja, a program pamti kad
       je i što promijenjeno. Arhiva vodostaja radi drukčije: izvorna vrijednost ostaje netaknuta, a
       ispravak se upisuje kao zaseban zapis preko nje.</p>
+    <p>Javna očitanja starija od 90 dana program briše iz baze kad ih arhiva već drži. I dalje se
+      vide, samo dolaze iz arhive (vidi <a href="#arhiva-brisanje">Brisanje starih javnih
+      očitanja</a>).</p>
     <p><strong>Popis letava</strong> pokazuje zadnje očitanje svake letve, složeno po vodi
       (Dunav, Drava…), s objektima s letvom na kraju. Uz letvu su strelica kretanja, sat očitanja,
       kako je očitano i tko je očitao te stupanj obrane ako je na snazi.</p>
@@ -1898,6 +1901,19 @@
       <li>na oborinskoj točki u danu padne 30 mm kiše ili više.</li>
     </ul>
     <p>Stanje se vidi na kartici <em>Svježa arhiva</em> u Izvorima arhive.</p>
+
+    <h4 id="arhiva-brisanje">Brisanje starih javnih očitanja</h4>
+    <p>Javna očitanja starija od 90 dana popis očitanja, izvozi i pomoćnik čitaju iz arhive. Zato
+      ih svako računalo jednom dnevno briše iz svoje baze, ali samo ona koja njegova arhiva drži s
+      istim vodostajem. Što arhiva nema, ili ima s drugim vodostajem, ostaje u bazi.</p>
+    <p>Nikad se ne briše:</p>
+    <ul>
+      <li>ručno očitanje,</li>
+      <li>očitanje s bilješkom, procijenjeno ili sumnjivo, jer je na njemu trag čovjeka,</li>
+      <li>sat koji je arhiva izdvojila kao kvar.</li>
+    </ul>
+    <p>Dok traje obrana, ne briše se ništa. Stara očitanja i dalje se vide u popisu očitanja, samo
+      dolaze iz arhive.</p>
 
     <h4 id="arhiva-ulaganje">Ulaganje i pospremanje očitanja</h4>
     <p>Očitanja iz programa ulažu se u arhivu na stranici Administracija → Unos u arhivu, pod
