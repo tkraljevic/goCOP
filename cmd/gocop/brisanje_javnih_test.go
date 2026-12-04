@@ -60,14 +60,18 @@ func TestBrisanjeJavnihJednomDnevno(t *testing.T) {
 	}
 }
 
-// Brisanje je u ovom izdanju isključeno: pozadinski posao se odmah vraća i
-// ništa ne briše, ma koliko kratka bila odgoda.
+// Brisanje je uključeno od izdanja 0.0.78. Kad se prekidač isključi,
+// pozadinski posao se odmah vraća i ništa ne briše, ma koliko kratka bila
+// odgoda.
 func TestBrisanjeJavnihIskljuceno(t *testing.T) {
-	if brisanjeJavnihUkljuceno {
-		t.Fatal("brisanje javnih očitanja je uključeno; smije tek kad su sva računala na izdanju koje ih čita iz arhive")
+	if !brisanjeJavnihUkljuceno {
+		t.Fatal("brisanje javnih očitanja je isključeno; od izdanja 0.0.78 je uključeno")
 	}
-	odgoda, razmak := odgodaBrisanjaJavnih, razmakBrisanjaJavnih
-	t.Cleanup(func() { odgodaBrisanjaJavnih, razmakBrisanjaJavnih = odgoda, razmak })
+	ukljuceno, odgoda, razmak := brisanjeJavnihUkljuceno, odgodaBrisanjaJavnih, razmakBrisanjaJavnih
+	t.Cleanup(func() {
+		brisanjeJavnihUkljuceno, odgodaBrisanjaJavnih, razmakBrisanjaJavnih = ukljuceno, odgoda, razmak
+	})
+	brisanjeJavnihUkljuceno = false
 	odgodaBrisanjaJavnih, razmakBrisanjaJavnih = time.Millisecond, time.Millisecond
 	b := &brisanjeJavnih{
 		zaboravi: func(context.Context, time.Time) (repository.IshodZaborava, error) {
@@ -87,10 +91,9 @@ func TestBrisanjeJavnihIskljuceno(t *testing.T) {
 
 // Pozadinski posao briše nakon odgode i staje s kontekstom.
 func TestPokreniBrisanjeJavnih(t *testing.T) {
-	odgoda, razmak := odgodaBrisanjaJavnih, razmakBrisanjaJavnih
+	ukljuceno, odgoda, razmak := brisanjeJavnihUkljuceno, odgodaBrisanjaJavnih, razmakBrisanjaJavnih
 	t.Cleanup(func() {
-		odgodaBrisanjaJavnih, razmakBrisanjaJavnih = odgoda, razmak
-		brisanjeJavnihUkljuceno = false
+		brisanjeJavnihUkljuceno, odgodaBrisanjaJavnih, razmakBrisanjaJavnih = ukljuceno, odgoda, razmak
 	})
 	odgodaBrisanjaJavnih, razmakBrisanjaJavnih = time.Millisecond, time.Millisecond
 	brisanjeJavnihUkljuceno = true

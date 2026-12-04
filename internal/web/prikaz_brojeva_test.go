@@ -699,27 +699,27 @@ func TestHistorijatPrikazujeSpojeniNiz(t *testing.T) {
 	}
 }
 
-// Batina ima dva najviša vodostaja: +775 cm izmjereno 2013. i +795 cm iz
-// 1965., preračunato s Bezdana. Oba su točna i moraju stajati jedan uz drugi,
-// ali samo izmjereni smije ulaziti u pragove.
+// Letva može imati dva najviša vodostaja: izmjeren na njoj i stariji,
+// preračunat sa susjedne postaje. Oba moraju stajati jedan uz drugi, ali samo
+// izmjereni smije ulaziti u pragove. Letva i brojke su izmišljeni.
 func TestKarticaRazdvajaIzmjereniOdZabiljezenog(t *testing.T) {
 	cm := func(v int) *int { return &v }
 	st := models.Station{
-		ID: uuid.MustParse("c625fa9d-0425-5115-8c49-8819cbb17bbd"), Name: "Batina", Code: "batina",
+		ID: uuid.MustParse("0b6f1a52-8d3e-5c47-9a21-4e5f6a7b8c9d"), Name: "Primjer", Code: "primjer",
 		Extremes: []models.StationExtreme{
-			{Kind: models.ExtremeMax, LevelCm: cm(775), OnDate: "2013-06-14", Quality: models.QualityMeasured, Source: "DHMZ"},
-			{Kind: models.ExtremeMax, LevelCm: cm(795), OnDate: "1965-06-24", Quality: models.QualityReconstructed, Source: "postaja Bezdan"},
-			{Kind: models.ExtremeMin, LevelCm: cm(-127), OnDate: "1909-01-07", Quality: models.QualityMeasured},
+			{Kind: models.ExtremeMax, LevelCm: cm(642), OnDate: "2011-05-03", Quality: models.QualityMeasured, Source: "DHMZ"},
+			{Kind: models.ExtremeMax, LevelCm: cm(668), OnDate: "1971-04-19", Quality: models.QualityReconstructed, Source: "postaja Uzorak"},
+			{Kind: models.ExtremeMin, LevelCm: cm(-98), OnDate: "1931-02-02", Quality: models.QualityMeasured},
 		},
 	}
 	if !st.RekordSeRazlikuje() {
-		t.Fatal("Batina ima različit izmjereni i zabilježeni maksimum")
+		t.Fatal("letva Primjer ima različit izmjereni i zabilježeni maksimum")
 	}
-	if v := st.NajviseIzmjereno(); v == nil || *v.LevelCm != 775 {
-		t.Errorf("najviši izmjereni %v, očekivano 775", v)
+	if v := st.NajviseIzmjereno(); v == nil || *v.LevelCm != 642 {
+		t.Errorf("najviši izmjereni %v, očekivano 642", v)
 	}
-	if v := st.NajviseZabiljezeno(); v == nil || *v.LevelCm != 795 {
-		t.Errorf("najviši zabilježeni %v, očekivano 795", v)
+	if v := st.NajviseZabiljezeno(); v == nil || *v.LevelCm != 668 {
+		t.Errorf("najviši zabilježeni %v, očekivano 668", v)
 	}
 
 	html := iscrtaj(t, "station_detail.html", StationPageData{
@@ -731,8 +731,8 @@ func TestKarticaRazdvajaIzmjereniOdZabiljezenog(t *testing.T) {
 	// oznakom podrijetla. Uz pragove su nekad stajale i kao pilule, pa se ista
 	// brojka čitala dvaput.
 	for _, want := range []string{
-		"&#43;775 cm", "14.6.2013.", "izmjereno",
-		"&#43;795 cm", "24.6.1965.", "rekonstruirano",
+		"&#43;642 cm", "3.5.2011.", "izmjereno",
+		"&#43;668 cm", "19.4.1971.", "rekonstruirano",
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("na kartici nema %q", want)
@@ -743,8 +743,8 @@ func TestKarticaRazdvajaIzmjereniOdZabiljezenog(t *testing.T) {
 	}
 
 	// letva bez rekonstruiranog maksimuma prikazuje samo jedan redak
-	jedan := models.Station{Name: "Osijek", Code: "osijek", Extremes: []models.StationExtreme{
-		{Kind: models.ExtremeMax, LevelCm: cm(514), OnDate: "2013-06-16", Quality: models.QualityMeasured},
+	jedan := models.Station{Name: "Druga", Code: "druga", Extremes: []models.StationExtreme{
+		{Kind: models.ExtremeMax, LevelCm: cm(431), OnDate: "2010-09-21", Quality: models.QualityMeasured},
 	}}
 	if jedan.RekordSeRazlikuje() {
 		t.Error("letva s jednim maksimumom ne smije prikazivati dva")
