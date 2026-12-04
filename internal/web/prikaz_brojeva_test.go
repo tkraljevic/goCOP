@@ -979,16 +979,16 @@ func TestCitanjeIspravakaIzDatoteke(t *testing.T) {
 	// što letva pokazuje na zaslonu
 	kad := func(d int) time.Time { return time.Date(2013, 6, d, 6, 0, 0, 0, models.Zagreb).UTC() }
 	postojece := map[int64]models.SpojenaVrijednost{
-		kad(13).Unix(): {Kad: kad(13), Vrijednost: 758, Izvor: "his2000"},
-		kad(14).Unix(): {Kad: kad(14), Vrijednost: 771, Izvor: "his2000"},
-		kad(15).Unix(): {Kad: kad(15), Vrijednost: 769, Izvor: "letva-hv"},
+		kad(13).Unix(): {Kad: kad(13), Vrijednost: 663, Izvor: "his2000"},
+		kad(14).Unix(): {Kad: kad(14), Vrijednost: 676, Izvor: "his2000"},
+		kad(15).Unix(): {Kad: kad(15), Vrijednost: 674, Izvor: "letva-hv"},
 	}
 	csv := "\ufeffvrijeme;vodostaj_cm;izvor;tocnost;ispravak;razlog\n" +
-		"2013-06-13 06:00:00;758;his2000;0;;\n" + // nediran
-		"2013-06-14 06:00:00;771;his2000;0;775;ovjereni maksimum iz elaborata\n" + // promjena
-		"2013-06-15 06:00:00;769;letva-hv;5;800;\n" + // bez razloga
+		"2013-06-13 06:00:00;663;his2000;0;;\n" + // nediran
+		"2013-06-14 06:00:00;676;his2000;0;681;ovjereni maksimum iz elaborata\n" + // promjena
+		"2013-06-15 06:00:00;674;letva-hv;5;800;\n" + // bez razloga
 		"2013-06-16 06:00:00;700;his2000;0;705;dan kojeg nema\n" + // izvan arhive
-		"2013-06-14 06:00:00;771;his2000;0;xyz;nečitljivo\n" // vrijednost nije broj
+		"2013-06-14 06:00:00;676;his2000;0;xyz;nečitljivo\n" // vrijednost nije broj
 
 	redci, err := citajIspravke([]byte(csv), postojece, 0)
 	if err != nil {
@@ -1011,20 +1011,20 @@ func TestCitanjeIspravakaIzDatoteke(t *testing.T) {
 	if greske != 3 {
 		t.Errorf("grešaka %d, očekivano 3 (bez razloga, izvan arhive, nije broj)", greske)
 	}
-	if redci[0].Novo != 775 || redci[0].Staro != 771 {
-		t.Errorf("promjena %v → %v, očekivano 771 → 775", redci[0].Staro, redci[0].Novo)
+	if redci[0].Novo != 681 || redci[0].Staro != 676 {
+		t.Errorf("promjena %v → %v, očekivano 676 → 681", redci[0].Staro, redci[0].Novo)
 	}
 	if redci[0].Izvor != "his2000" {
 		t.Errorf("izvor stare vrijednosti %q", redci[0].Izvor)
 	}
 
 	// datoteka bez potrebnih stupaca se odbija, umjesto da tiho ne učini ništa
-	if _, err := citajIspravke([]byte("datum;vodostaj\n2013-06-14;771\n"), postojece, 0); err == nil {
+	if _, err := citajIspravke([]byte("datum;vodostaj\n2013-06-14;676\n"), postojece, 0); err == nil {
 		t.Error("datoteka bez stupca „ispravak“ mora biti odbijena")
 	}
 	// datoteka izvezena prije preimenovanja stupca i dalje se čita
 	stara := "vrijeme_utc;vodostaj_cm;izvor;tocnost;ispravak;razlog\n" +
-		"2013-06-14 06:00:00;771;his2000;0;775;iz starijeg izvoza\n"
+		"2013-06-14 06:00:00;676;his2000;0;681;iz starijeg izvoza\n"
 	if r, err := citajIspravke([]byte(stara), postojece, 0); err != nil || len(r) != 1 || !r[0].Promjena() {
 		t.Errorf("stari naziv stupca se ne čita: %v, %v", r, err)
 	}
@@ -1286,7 +1286,7 @@ Dunav - Batina (DHMZ)
 	}
 
 	// dnevni oblik, bez sata
-	dn, satni2, err := citajZalijepljeno("14.06.2013.\t771\n15.06.2013.\t769")
+	dn, satni2, err := citajZalijepljeno("14.06.2013.\t676\n15.06.2013.\t674")
 	if err != nil || satni2 || len(dn) != 2 {
 		t.Errorf("dnevni oblik: %d redaka, satni=%v, %v", len(dn), satni2, err)
 	}

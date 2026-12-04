@@ -21,12 +21,12 @@ func TestVrataPrepoznajuRazliciteOblike(t *testing.T) {
 		vrijedn  int
 		redaka   int
 	}{
-		{"nase.csv", "vrijeme_utc;vodostaj_cm\n2013-06-14 05:00:00;776\n2013-06-14 06:00:00;774\n", ";", 0, 1, 2},
-		{"zarez.csv", "datum,vodostaj\n2013-06-14,776\n2013-06-15,774\n", ",", 0, 1, 2},
-		{"tab.csv", "vrijeme\tvodostaj\n2013-06-14 05:00\t776\n2013-06-14 06:00\t774\n", "\t", 0, 1, 2},
-		{"hrvatski.csv", "Datum;Vodostaj (cm)\n14.06.2013.;776,0\n15.06.2013.;774,5\n", ";", 0, 1, 2},
-		{"visestupaca.csv", "postaja;datum;vodostaj;protok\nBatina;2013-06-14;776;5100\nBatina;2013-06-15;774;5050\n", ";", 1, 2, 2},
-		{"komentar.csv", "# izvoz iz sustava\nvrijeme_utc;vodostaj_cm\n2013-06-14 05:00:00;776\n", ";", 0, 1, 1},
+		{"nase.csv", "vrijeme_utc;vodostaj_cm\n2013-06-14 05:00:00;683\n2013-06-14 06:00:00;679\n", ";", 0, 1, 2},
+		{"zarez.csv", "datum,vodostaj\n2013-06-14,683\n2013-06-15,679\n", ",", 0, 1, 2},
+		{"tab.csv", "vrijeme\tvodostaj\n2013-06-14 05:00\t683\n2013-06-14 06:00\t679\n", "\t", 0, 1, 2},
+		{"hrvatski.csv", "Datum;Vodostaj (cm)\n14.06.2013.;683,0\n15.06.2013.;679,5\n", ";", 0, 1, 2},
+		{"visestupaca.csv", "postaja;datum;vodostaj;protok\nPrimjer;2013-06-14;683;4370\nPrimjer;2013-06-15;679;4310\n", ";", 1, 2, 2},
+		{"komentar.csv", "# izvoz iz sustava\nvrijeme_utc;vodostaj_cm\n2013-06-14 05:00:00;683\n", ";", 0, 1, 1},
 	} {
 		t.Run(sluc.ime, func(t *testing.T) {
 			p, tijelo, err := pogodi(sluc.ime, []byte(sluc.sadrzaj))
@@ -50,7 +50,7 @@ func TestVrataPrepoznajuRazliciteOblike(t *testing.T) {
 // Zona se primjenjuje na sat, a ne na dan: dan je dan bez obzira odakle se
 // gleda. Ovo je razlika koja na naglom porastu vrijedi i po metar.
 func TestZonaSeTiceSataANeDana(t *testing.T) {
-	_, tijelo, err := pogodi("x.csv", []byte("vrijeme;vodostaj\n2013-06-14 05:00:00;776\n"))
+	_, tijelo, err := pogodi("x.csv", []byte("vrijeme;vodostaj\n2013-06-14 05:00:00;683\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +64,7 @@ func TestZonaSeTiceSataANeDana(t *testing.T) {
 		t.Errorf("sat u zoni izvora: %s", got)
 	}
 
-	_, tijeloDan, _ := pogodi("d.csv", []byte("datum;vodostaj\n2013-06-14;776\n"))
+	_, tijeloDan, _ := pogodi("d.csv", []byte("datum;vodostaj\n2013-06-14;683\n"))
 	redci, _, err = pretvori(tijeloDan, u)
 	if err != nil {
 		t.Fatal(err)
@@ -81,7 +81,7 @@ func TestZonaSeTiceSataANeDana(t *testing.T) {
 // čovjek ne upiše nešto što se poslije tiho izgubi.
 func TestVrataOdbijajuNemoguceINeprocitljivo(t *testing.T) {
 	_, tijelo, err := pogodi("x.csv", []byte(
-		"vrijeme;vodostaj\n2013-06-14 05:00:00;776\n2013-06-14 06:00:00;99999\nnedatum;12\n2013-06-14 07:00:00;xyz\n2013-06-14 05:00:00;700\n"))
+		"vrijeme;vodostaj\n2013-06-14 05:00:00;683\n2013-06-14 06:00:00;99999\nnedatum;12\n2013-06-14 07:00:00;xyz\n2013-06-14 05:00:00;700\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,8 +92,8 @@ func TestVrataOdbijajuNemoguceINeprocitljivo(t *testing.T) {
 	// Od pet redaka prolazi jedan: 99999 cm nije moguć vodostaj, "nedatum" se
 	// ne čita kao vrijeme, "xyz" ne kao broj, a zadnji ponavlja trenutak koji
 	// je već uzet.
-	if len(redci) != 1 || redci[0].Vrijednost != 776 {
-		t.Errorf("primljeno %d redaka, očekivan samo onaj od 776 cm", len(redci))
+	if len(redci) != 1 || redci[0].Vrijednost != 683 {
+		t.Errorf("primljeno %d redaka, očekivan samo onaj od 683 cm", len(redci))
 	}
 	if preskoceno != 4 {
 		t.Errorf("preskočeno %d, očekivano 4", preskoceno)
@@ -104,25 +104,25 @@ func TestVrataOdbijajuNemoguceINeprocitljivo(t *testing.T) {
 // inače pročitala kao dodatne godine.
 func TestUpisSlazeKanonskoImeIMicePrijasnju(t *testing.T) {
 	koren := t.TempDir()
-	stara := filepath.Join(koren, "dunav", "batina")
+	stara := filepath.Join(koren, "dunav", "primjer")
 	if err := os.MkdirAll(stara, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(stara, "batina_dhmz_vodostaj_satni_2013.csv"), []byte("staro"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(stara, "primjer_dhmz_vodostaj_satni_2013.csv"), []byte("staro"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	redci := []arhiva.Redak{
-		{Vrijeme: time.Date(2013, 6, 14, 5, 0, 0, 0, time.UTC), Vrijednost: 776},
-		{Vrijeme: time.Date(2014, 1, 2, 6, 0, 0, 0, time.UTC), Vrijednost: 774.5},
+		{Vrijeme: time.Date(2013, 6, 14, 5, 0, 0, 0, time.UTC), Vrijednost: 683},
+		{Vrijeme: time.Date(2014, 1, 2, 6, 0, 0, 0, time.UTC), Vrijednost: 679.5},
 	}
-	put, err := arhiva.Upisi(koren, "dunav", "batina", "dhmz", "vodostaj", "satni", redci)
+	put, err := arhiva.Upisi(koren, "dunav", "primjer", "dhmz", "vodostaj", "satni", redci)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if filepath.Base(put) != "batina_dhmz_vodostaj_satni_2013-2014.csv" {
+	if filepath.Base(put) != "primjer_dhmz_vodostaj_satni_2013-2014.csv" {
 		t.Errorf("ime %q", filepath.Base(put))
 	}
-	if _, err := os.Stat(filepath.Join(stara, "batina_dhmz_vodostaj_satni_2013.csv")); err == nil {
+	if _, err := os.Stat(filepath.Join(stara, "primjer_dhmz_vodostaj_satni_2013.csv")); err == nil {
 		t.Error("prijašnja datoteka istog niza je ostala — gradnja bi ju čitala kao dodatne godine")
 	}
 	b, err := os.ReadFile(put)
@@ -134,7 +134,7 @@ func TestUpisSlazeKanonskoImeIMicePrijasnju(t *testing.T) {
 	// tako čita. Piše li se ovdje pravi UTC, svaka se vrijednost pri sljedećoj
 	// gradnji pomakne za sat zimi i dva ljeti, i to promjenjivo kroz godinu.
 	// 05:00 UTC u lipnju i 06:00 UTC u siječnju oboje su 07:00 po Zagrebu.
-	ocekivano := "vrijeme_utc;vodostaj_cm\n2013-06-14 07:00:00;776\n2014-01-02 07:00:00;774.5\n"
+	ocekivano := "vrijeme_utc;vodostaj_cm\n2013-06-14 07:00:00;683\n2014-01-02 07:00:00;679.5\n"
 	if string(b) != ocekivano {
 		t.Errorf("zapisano:\n%q\nočekivano:\n%q", string(b), ocekivano)
 	}
@@ -145,10 +145,10 @@ func TestNazivNePrimaDonjuCrtu(t *testing.T) {
 	if err := arhiva.ProvjeriDjelove("donji_miholjac", "dhmz", "vodostaj", "satni"); err == nil {
 		t.Error("donja crta u nazivu letve je prošla")
 	}
-	if err := arhiva.ProvjeriDjelove("batina", "dhmz", "razina", "satni"); err == nil {
+	if err := arhiva.ProvjeriDjelove("primjer", "dhmz", "razina", "satni"); err == nil {
 		t.Error("nepoznata veličina je prošla")
 	}
-	if err := arhiva.ProvjeriDjelove("batina", "dhmz", "vodostaj", "satni"); err != nil {
+	if err := arhiva.ProvjeriDjelove("primjer", "dhmz", "vodostaj", "satni"); err != nil {
 		t.Errorf("ispravni dijelovi odbijeni: %v", err)
 	}
 	if !strings.Contains(strings.Join(arhiva.Velicine, ","), "vodostaj") {
@@ -191,8 +191,8 @@ func TestVrataCitajuHIS2000(t *testing.T) {
 // metapodacima. Početak podataka mora se naći, a ne pretpostaviti.
 func TestVrataNalazePocetakIspodMetapodataka(t *testing.T) {
 	sadrzaj := "Dnevni podaci postaje VUKOVAR - DUNAV,  VODOSTAJ  (cm)\r\n\r\n" +
-		"Šifra;Naziv;Vodotok;Godina podataka;\r\n5070;VUKOVAR;DUNAV;1900-2026;\r\n" +
-		"01.01.1900;120;\r\n02.01.1900;138;\r\n03.01.1900;170;\r\n"
+		"Šifra;Naziv;Vodotok;Godina podataka;\r\n9070;VUKOVAR;DUNAV;1900-2026;\r\n" +
+		"01.01.1900;127;\r\n02.01.1900;141;\r\n03.01.1900;163;\r\n"
 	p, tijelo, err := pogodi("dnevni.csv", []byte(sadrzaj))
 	if err != nil {
 		t.Fatal(err)
