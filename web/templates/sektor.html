@@ -73,7 +73,7 @@
       {{else}}
       <p class="sek-zig-stanje">Žig još nije skeniran, pa se akti ovog sektora izdaju bez otiska.</p>
       {{end}}
-      <p class="form-help">Stoji na PDF-u svakog akta ovjerenog u goCOP-u, uz blok elektroničke ovjere. Na ispisu za vlastoručni potpis ostaje prazno mjesto za pravi žig. Svaki sektor ima svoj žig; vrijedi na svim čvorovima.</p>
+      <p class="form-help">Stoji na PDF-u svakog akta ovjerenog u goCOP-u, uz blok elektroničke ovjere. Na ispisu za vlastoručni potpis ostaje prazno mjesto za pravi žig. Svaki sektor ima svoj žig; vrijedi na svim računalima.</p>
       {{if .Zig}}
       <p class="form-help">{{with .Zig.Uredio}}Skenirao {{.}} · {{end}}{{datumDana .Kad}}. Ovako će stajati na aktu, u širini oko 34 mm.</p>
       <form method="POST" action="/organizacija/sektori/{{.Sektor.ID}}/zig" enctype="multipart/form-data" onsubmit="return confirm('Ukloniti žig? Akti će se izdavati bez otiska.')">

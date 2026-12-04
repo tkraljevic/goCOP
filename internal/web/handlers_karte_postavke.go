@@ -119,7 +119,7 @@ func (h *AktiHandler) HandlePostavkeKarte(w http.ResponseWriter, r *http.Request
 			redirectWith(w, r, "/administracija/karte", "error", err.Error())
 			return
 		}
-		redirectWith(w, r, "/administracija/karte", "success", "Vraćene su zadane postavke karata, na svim čvorovima.")
+		redirectWith(w, r, "/administracija/karte", "success", "Vraćene su zadane postavke karata, na svim računalima.")
 		return
 	}
 	p := postavkeKarteIzObrasca(r)
@@ -129,7 +129,7 @@ func (h *AktiHandler) HandlePostavkeKarte(w http.ResponseWriter, r *http.Request
 		redirectWith(w, r, "/administracija/karte", "error", err.Error())
 		return
 	}
-	redirectWith(w, r, "/administracija/karte", "success", "Postavke karata su spremljene i vrijede na svim čvorovima.")
+	redirectWith(w, r, "/administracija/karte", "success", "Postavke karata su spremljene i vrijede na svim računalima.")
 }
 
 // postavkeKarteIzObrasca čita obrazac. Boja jednaka glavnoj boji teme

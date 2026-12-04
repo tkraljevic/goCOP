@@ -22,7 +22,7 @@ import (
 // napraviti kodove ni zaboraviti nečija računala. Kodovi se pokazuju samo
 // na stranici odmah iza radnje, s Cache-Control: no-store.
 
-var errDrugiKorakNedostupan = errors.New("drugi korak prijave izvana nije dostupan na ovom čvoru")
+var errDrugiKorakNedostupan = errors.New("drugi korak prijave izvana nije dostupan na ovom računalu")
 
 // dolaziIzvana javlja dolazi li zahtjev izvana (tunel ili javna adresa); isto
 // pravilo kao za PIN pri prijavi
@@ -251,13 +251,13 @@ func (h *UsersHandler) tekstRezervnihKodova(r *http.Request, u *models.User, kod
 	if cvor == "" {
 		cvor = r.Host
 	}
-	fmt.Fprintf(&b, "Čvor: %s\r\n\r\n", cvor)
+	fmt.Fprintf(&b, "Računalo: %s\r\n\r\n", cvor)
 	for _, k := range kodovi {
 		fmt.Fprintf(&b, "  [ ] %s\r\n", k)
 	}
 	b.WriteString("\r\nSvaki kod vrijedi za jednu prijavu, kad PIN ne stigne e-poštom.\r\n" +
-		"Kodovi vrijede samo na čvoru " + cvor + " na kojem su napravljeni; na drugom čvoru\r\n" +
-		"broje se kao krivi kod. Za prijavu izvana napravi ih na javnom čvoru,\r\n" +
+		"Kodovi vrijede samo na računalu " + cvor + " na kojem su napravljeni; na drugom računalu\r\n" +
+		"broje se kao krivi kod. Za prijavu izvana napravi ih na stalnom računalu,\r\n" +
 		"kroz koji se prijavljuješ izvana.\r\n" +
 		"Iskorišteni kod prekriži. Novi niz poništava ovaj.\r\n" +
 		"Čuvaj ih kao lozinku: zajedno s lozinkom otvaraju tvoj račun izvana.\r\n")
@@ -447,7 +447,7 @@ func (h *AktiHandler) HandlePINPosiljatelj(w http.ResponseWriter, r *http.Reques
 			redirectWith(w, r, natragPIN, "error", err.Error())
 			return
 		}
-		redirectWith(w, r, natragPIN, "success", "Račun za slanje PIN-a obrisan je s ovog čvora. Dok je PIN uključen, izvana se ulazi samo rezervnim ili privremenim kodom.")
+		redirectWith(w, r, natragPIN, "success", "Račun za slanje PIN-a obrisan je s ovog računala. Dok je PIN uključen, izvana se ulazi samo rezervnim ili privremenim kodom.")
 		return
 	}
 	korisnik, lozinka := strings.TrimSpace(r.FormValue("korisnik")), r.FormValue("lozinka")
@@ -483,7 +483,7 @@ func (h *AktiHandler) HandlePINPosiljatelj(w http.ResponseWriter, r *http.Reques
 		redirectWith(w, r, natragPIN, "error", err.Error())
 		return
 	}
-	redirectWith(w, r, natragPIN, "success", "Prijava je provjerena i račun "+p.Korisnik+" <"+p.Adresa+"> spremljen je na ovaj čvor. Pošalji sebi probni PIN.")
+	redirectWith(w, r, natragPIN, "success", "Prijava je provjerena i račun "+p.Korisnik+" <"+p.Adresa+"> spremljen je na ovo računalo. Pošalji sebi probni PIN.")
 }
 
 // HandlePINProba šalje probni PIN administratoru; tek uspjeh dopušta

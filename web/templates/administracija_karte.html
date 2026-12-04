@@ -115,7 +115,7 @@
 
 <section class="adm-kartica" id="karta-bez-interneta" aria-labelledby="kar-bez">
   <div class="tel-glava"><h2 id="kar-bez">{{icon "download"}} Karta bez interneta</h2><span class="rac-doseg" title="Opis karte putuje razmjenom; datoteka je na svakom računalu posebno.">M</span></div>
-  <p class="form-help">Vektorska karta (OpenStreetMap) koju čvor drži na svom disku, pa radi i kad nema interneta. Na karti se bira kao podloga „Karta bez interneta”. Učitaj izvezenu kartu (<code>.pmtiles</code>, npr. iz Protomapsa) na jednom računalu, a ostala računala dobit će je sama razmjenom, dio po dio. Dok traje obrana, karta stiže i šalje se samo s računalima u istoj lokalnoj mreži (ista kuća ili ured). Računalu sa starijim programom učitaj njezin <code>.cop</code> paket; računalo koje još nije u mreži kartu dobije razmjenom kad uđe u mrežu.</p>
+  <p class="form-help">Vektorska karta (OpenStreetMap) koju računalo drži na svom disku, pa radi i kad nema interneta. Na karti se bira kao podloga „Karta bez interneta”. Učitaj izvezenu kartu (<code>.pmtiles</code>, npr. iz Protomapsa) na jednom računalu, a ostala računala dobit će je sama razmjenom, dio po dio. Dok traje obrana, karta stiže i šalje se samo s računalima u istoj lokalnoj mreži (ista kuća ili ured). Računalu sa starijim programom učitaj njezin <code>.cop</code> paket; računalo koje još nije u mreži kartu dobije razmjenom kad uđe u mrežu.</p>
   {{with .Vektorska}}
   <dl class="baz-cinjenice kar-bez-cinjenice">
     <dt>Karta</dt><dd>{{.Naziv}}</dd>
@@ -128,7 +128,7 @@
     {{/* Makni kartu samo gdje je karta učitana: inače bi se podloga mogla
          maknuti sa svih računala s onoga koje je nikad nije ni imalo */}}
     {{if $.VektorskaOvdje}}<a class="btn btn-secondary" href="/administracija/karte/vektorska.cop">{{icon "download"}} Preuzmi .cop za druga računala</a>
-    <form method="POST" action="/administracija/karte/vektorska/makni" onsubmit="return confirm('Maknuti kartu bez interneta? Na svim čvorovima prestaje biti podloga, a s ovog računala se briše.')">
+    <form method="POST" action="/administracija/karte/vektorska/makni" onsubmit="return confirm('Maknuti kartu bez interneta? Na svim računalima prestaje biti podloga, a s ovog računala se briše.')">
       <button type="submit" class="btn btn-secondary">{{icon "trash"}} Makni kartu</button>
     </form>{{end}}
   </div>

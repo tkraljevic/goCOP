@@ -818,7 +818,7 @@ func (h *OrgHandler) HandleSaveRoleNames(w http.ResponseWriter, r *http.Request)
 		redirectWith(w, r, "/administracija/sudionici", "error", err.Error())
 		return
 	}
-	redirectWith(w, r, "/administracija/sudionici", "success", "Nazivi sudionika obrane su spremljeni i vrijede na svim čvorovima mreže.")
+	redirectWith(w, r, "/administracija/sudionici", "success", "Nazivi sudionika obrane su spremljeni i vrijede na svim računalima mreže.")
 }
 
 // HandleSaveTerms mijenja nazive razina ustroja (za organizacije koje ih zovu drukčije)
@@ -859,7 +859,7 @@ func (h *OrgHandler) HandleSaveTerms(w http.ResponseWriter, r *http.Request) {
 		redirectWith(w, r, "/administracija/nazivi", "error", err.Error())
 		return
 	}
-	redirectWith(w, r, "/administracija/nazivi", "success", "Nazivi su spremljeni i vrijede na svim čvorovima mreže.")
+	redirectWith(w, r, "/administracija/nazivi", "success", "Nazivi su spremljeni i vrijede na svim računalima mreže.")
 }
 
 func sectorFromForm(r *http.Request) *models.Sector {

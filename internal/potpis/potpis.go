@@ -48,7 +48,7 @@ type CA struct {
 // isti čvor, pa ga ne treba čuvati
 func kljucCA(cvor string, kljucCvora ed25519.PrivateKey) (*ecdsa.PrivateKey, error) {
 	if len(kljucCvora) != ed25519.PrivateKeySize {
-		return nil, errors.New("potpis: čvor nema ključ")
+		return nil, errors.New("potpis: računalo nema ključ")
 	}
 	r := hkdf.New(sha256.New, kljucCvora.Seed(), []byte("goCOP potpisni CA"), []byte(cvor))
 	buf := make([]byte, 48)
@@ -109,7 +109,7 @@ func IzCert(cvor string, der []byte, kljucCvora ed25519.PrivateKey) (*CA, error)
 	}
 	pk, ok := c.PublicKey.(*ecdsa.PublicKey)
 	if !ok || !pk.Equal(&k.PublicKey) {
-		return nil, errors.New("potpis: spremljeni certifikat izdavatelja ne odgovara ključu čvora")
+		return nil, errors.New("potpis: spremljeni certifikat izdavatelja ne odgovara ključu računala")
 	}
 	return &CA{Cvor: cvor, Cert: c, kljuc: k}, nil
 }
@@ -465,7 +465,7 @@ func greskaProvjere(err error) string {
 	case errors.As(err, &mm):
 		return "sadržaj je mijenjan nakon potpisa"
 	case strings.Contains(err.Error(), "certificate signed by unknown authority"):
-		return "izdavatelj certifikata nije poznat ovom čvoru"
+		return "izdavatelj certifikata nije poznat ovom računalu"
 	}
 	return fmt.Sprintf("potpis nije valjan: %v", err)
 }
