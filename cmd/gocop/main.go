@@ -46,7 +46,7 @@ import (
 
 // verzijaPrograma je izdanje goCOP-a. Alfa traje dok se ne zaokruže
 // funkcionalnosti koje program treba imati; mijenja se pri izdavanju.
-const verzijaPrograma = "0.0.77-alfa"
+const verzijaPrograma = "0.0.78-alfa"
 
 // version se može zadati pri prevođenju (-ldflags "-X main.version=…");
 // prazno znači verzijaPrograma, s oznakom commita iz kojega je prevedeno.
@@ -673,10 +673,7 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	})
 	// Površina se pri pokretanju obnovi iz knjige, da zapela primjena s
 	// prethodne razmjene ne ostavi čvor sa starim stanjem
-	if n, err := repository.ReplaySurface(context.Background(), database, recorder); err != nil {
-		log.Printf("Obnova površine iz knjige (%d zapisa): %v", n, err)
-	}
-	obnoviPovrsinu(context.Background(), database, recorder)
+	obnovaPriPokretanju(context.Background(), database, recorder)
 	go javiNeispravneUKnjizi(ctx, recorder, ledger.Sada())
 
 	userRepo := repository.NewUserRepository(database, recorder)

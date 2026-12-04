@@ -5,8 +5,9 @@ ili nekoga tko procjenjuje program. Kaže kako je goCOP zamišljen i zašto.
 Kako se program koristi, piše u samom programu, na stranici **Pomoć**. Kako
 se postavlja, piše u [uputama administratoru](INSTALACIJA.md).
 
-Program je u alfa fazi. Ovdje je opisano ono što radi danas, u izdanju
-0.0.47-alfa. Što još dolazi, piše u [planu razvoja](plan-razvoja.md).
+Program je u alfa fazi. Ovdje je opisano ono što radi danas. Što je izašlo
+u kojem izdanju, piše u [popisu izmjena](../CHANGELOG.md), a što još
+dolazi, u [planu razvoja](plan-razvoja.md).
 
 ## Što je goCOP
 
@@ -114,9 +115,9 @@ kartu i dalje treba prenijeti njezinim paketom `.cop`.
 ### Što koje računalo dobiva
 
 Ustroj, registri i djelatnici zajednički su i dolaze na svako računalo.
-Isto vrijedi za prijave grešaka i prijedloge poslane iz programa: tekst, ime
-i uloga osobe, stranica s koje je prijava poslana i slika zaslona, ako je osoba
-doda. Sliku u programu vide samo administrator i osoba koja ju je poslala.
+Isto vrijedi za prijave grešaka, prijedloge i pitanja poslane iz programa:
+tekst, ime i uloga osobe, stranica s koje je prijava poslana i slika zaslona,
+ako je osoba doda. Sliku u programu vide samo administrator i osoba koja ju je poslala.
 Svako računalo samo briše sliku 30 dana nakon što je prijava riješena, a prijava
 i tekst ostaju. Ako se prijava prije toga vrati iz stanja „riješeno”, slika
 ostaje.
@@ -343,9 +344,15 @@ ima, i ugradi ga tek kad ga provjeri. Novija inačica paketa smije
 promijeniti i stare godine, jer službeni podaci stižu ovjereni i godinu do
 dvije kasnije. Nenamjerni povratak na stariju inačicu primatelj odbija.
 
-Operativna očitanja zatvorene godine administrator može uložiti u arhivu.
-Iz operativne baze smije ih ukloniti tek kad program provjeri da je svaka
-vrijednost u arhivi spremljena točno.
+Računalo koje preuzima izvore svaki dan poslije ponoći uloži završene dane
+u arhivu. Ostalim računalima paketi idu najviše jednom tjedno, a odmah kod
+velike promjene. Popis očitanja, izvozi i pomoćnik stara javna očitanja
+čitaju iz arhive. Zato svako računalo jednom dnevno javno očitanje starije
+od 90 dana briše iz svoje baze, ali samo kad ga njegova arhiva drži s istim
+vodostajem. Očitanje s bilješkom, procijenjeno ili sumnjivo ostaje u bazi,
+jer na njemu je trag čovjeka. Ostaje i sat koji je arhiva izdvojila kao
+kvar. Dok traje obrana, ne briše se ništa. Operativna očitanja zatvorene
+godine administrator i dalje može uložiti u arhivu i sam.
 
 ## Prognoza
 
@@ -355,8 +362,12 @@ njihova iz letvi još uzvodnije. Koliko daleko unaprijed prognoza seže,
 ovisi o tome koliko je taj lanac letvi dug. Dnevna prognoza uzima u obzir i
 kišu na slivu. Uz svaku vrijednost ide raspon: program prognozu računa i za
 prošle vode iz arhive i mjeri koliko je promašila. Prognoza stiže ostalim
-računalima razmjenom, pa je ne računa svako samo. Prognoza je pomoć stručnoj procjeni. Ne zamjenjuje
-službene prognoze ni odluke odgovornih osoba.
+računalima razmjenom, pa je ne računa svako samo. Izdanja starija od 90
+dana prorjeđuju se: oko dana obrane, praga ili naglog porasta ostaju sva,
+uz nisku vodu jedno svakih 6 sati, a inače jedno na dan.
+
+Prognoza je pomoć stručnoj procjeni. Ne zamjenjuje službene prognoze ni
+odluke odgovornih osoba.
 
 ## Od nacrta do službenog zapisa
 
