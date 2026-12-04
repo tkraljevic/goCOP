@@ -249,6 +249,26 @@ func (h *AktiHandler) slanjeZaStranicu(r *http.Request, s *service.AktService, p
 	return d
 }
 
+// porukaSlanja je poruka nakon slanja akta oznake oznaka. Probno pismo ide
+// samo pošiljatelju, pa proba nije prošla kad ga poslužitelj nije primio.
+// Uz traženu kopiju poruka kaže je li kopija stigla.
+func porukaSlanja(oznaka string, proba, kopija bool, ishod *service.IshodSlanja) (poruka string, prosla bool) {
+	if proba && !ishod.Kopija {
+		return "Probno pismo s aktom " + oznaka + " nije poslano: poslužitelj pošte ga nije primio. Pokušaj ponovno za koji trenutak; ako ni tada ne prođe, javi to kukcem.", false
+	}
+	if proba {
+		return "Probno pismo s aktom " + oznaka + " poslano je samo tebi; primateljima nije otišlo ništa.", true
+	}
+	poruka = fmt.Sprintf("Akt %s poslan je na %d %s.", oznaka, ishod.Poslano, models.UzBrojHR(ishod.Poslano, "adresu", "adrese", "adresa"))
+	switch {
+	case kopija && ishod.Kopija:
+		poruka += " Kopija je poslana i tebi."
+	case kopija:
+		poruka += " Kopija tebi nije poslana: poslužitelj pošte ju nije primio."
+	}
+	return poruka, true
+}
+
 // HandlePosalji šalje izvornik akta odabranim adresama "na znanje"
 func (h *AktiHandler) HandlePosalji(w http.ResponseWriter, r *http.Request) {
 	u, perms, _ := h.base(r)
@@ -281,11 +301,10 @@ func (h *AktiHandler) HandlePosalji(w http.ResponseWriter, r *http.Request) {
 		redirectWith(w, r, natrag+"#slanje", "error", err.Error())
 		return
 	}
-	poruka := fmt.Sprintf("Akt %s poslan je na %d %s.", a.Oznaka(), ishod.Poslano, models.UzBrojHR(ishod.Poslano, "adresu", "adrese", "adresa"))
-	if r.FormValue("proba") == "1" {
-		poruka = "Probno pismo s aktom " + a.Oznaka() + " poslano je samo vama; primateljima nije otišlo ništa."
-	} else if ishod.Kopija {
-		poruka += " Kopija je poslana i vama."
+	poruka, prosla := porukaSlanja(a.Oznaka(), r.FormValue("proba") == "1", kopija, ishod)
+	if !prosla {
+		redirectWith(w, r, natrag+"#slanje", "error", poruka)
+		return
 	}
 	if len(ishod.Greske) > 0 {
 		redirectWith(w, r, natrag+"#slanje", "error", poruka+" Nije prošlo: "+strings.Join(ishod.Greske, "; ")+". Pokušaj ponovno za te adrese.")
