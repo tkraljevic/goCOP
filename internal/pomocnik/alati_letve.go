@@ -249,8 +249,8 @@ func (iz IzvoriOcitanja) listStations(ctx context.Context, _ Korisnik, ulaz json
 	letve = slices.DeleteFunc(letve, func(l letvaUzSazetak) bool { return !u.pusta(l) })
 	stupanj := pogodakTocno
 	if strings.TrimSpace(u.Query) != "" {
-		letve, stupanj = najboljiPogoci(u.Query, letve, func(l letvaUzSazetak) []string {
-			return []string{l.st.Name, l.st.Code, l.st.Watercourse}
+		letve, stupanj = najboljiPogoci(u.Query, letve, func(l letvaUzSazetak) []imeStavke {
+			return []imeStavke{{l.st.Name, l.st.Watercourse}, {ime: l.st.Code}, {ime: l.st.Watercourse}}
 		})
 	}
 	out := OdgovorLetava{Stations: []LetvaPopisa{}}
@@ -358,7 +358,9 @@ func (iz IzvoriOcitanja) letvaPoImenu(ctx context.Context, ime string) (*models.
 	if len(nadjene) == 0 {
 		// ime u padežu ili s krivim slovom: sigurno je samo kad upit ima sve
 		// riječi imena, inače se predlaže
-		nadjene, _ = najboljiPogoci(ime, postaje, func(st models.Station) []string { return []string{kljucImena(st.Name)} })
+		nadjene, _ = najboljiPogoci(ime, postaje, func(st models.Station) []imeStavke {
+			return []imeStavke{{kljucImena(st.Name), st.Watercourse}}
+		})
 		cijela := letveImena(nadjene, func(st models.Station) bool { return pokrivaSve(ime, kljucImena(st.Name)) })
 		if sigurno = len(cijela) > 0; sigurno {
 			nadjene = cijela

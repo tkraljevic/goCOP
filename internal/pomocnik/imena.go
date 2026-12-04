@@ -127,10 +127,15 @@ func osnoveImena(rijeci []string) ([][]string, []string) {
 	return out, osnove(strings.Join(rijeci, ""))
 }
 
+// imeStavke je ime koje se uspoređuje i, po izboru, voda: riječ upita smije
+// pogoditi i vodu („Dunav kod Dalja”, „Drava Belišće”), ali barem jedna
+// mora pogoditi ime
+type imeStavke struct{ ime, voda string }
+
 // pogodak je stupanj pogotka imena i, za približan, koliko slova se
 // razlikuje
-func (u upitImena) pogodak(ime string) (int, int) {
-	rijeci := rijeciImena(ime)
+func (u upitImena) pogodak(is imeStavke) (int, int) {
+	rijeci := rijeciImena(is.ime)
 	if u.prazan() || len(rijeci) == 0 {
 		return bezPogotka, 0
 	}
@@ -138,15 +143,29 @@ func (u upitImena) pogodak(ime string) (int, int) {
 		return pogodakTocno, 0
 	}
 	po, spojeno := osnoveImena(rijeci)
-	if istaRijec(u.spojeno, spojeno, 0) || sveRijeci(u.osnove, po, 0) {
-		return pogodakOsnova, 0
-	}
-	for d := 1; d <= 2; d++ {
-		if istaRijec(u.spojeno, spojeno, d) || sveRijeci(u.osnove, po, d) {
-			return pogodakPriblizno, d
+	voda, _ := osnoveImena(rijeciImena(is.voda))
+	for d := 0; d <= 2; d++ {
+		if istaRijec(u.spojeno, spojeno, d) || imeIVoda(u.osnove, po, voda, d) {
+			return min(pogodakOsnova+d, pogodakPriblizno), d
 		}
 	}
 	return bezPogotka, 0
+}
+
+// imeIVoda: svaka riječ upita pogađa riječ imena ili vode, a barem jedna
+// pogađa ime
+func imeIVoda(upit, ime, voda [][]string, d int) bool {
+	uImenu := false
+	for _, q := range upit {
+		pogodi := func(o []string) bool { return istaRijec(q, o, d) }
+		switch {
+		case slices.ContainsFunc(ime, pogodi):
+			uImenu = true
+		case !slices.ContainsFunc(voda, pogodi):
+			return false
+		}
+	}
+	return uImenu
 }
 
 // pokrivaSve: upit ima sve riječi imena, po osnovi („Donjem Miholjcu” je
@@ -233,8 +252,9 @@ type pogodakImena[T any] struct {
 
 // najboljiPogoci su stavke najboljeg stupnja koji ima ijedan pogodak,
 // redom popisa; približnih najviše najvisePribliznih, najbliži prvi.
-// imena daje imena stavke (ime, voda, šifra), a pogađa najbolje od njih.
-func najboljiPogoci[T any](upit string, stavke []T, imena func(T) []string) ([]T, int) {
+// imena daje imena stavke (ime s vodom, šifra, voda), a pogađa najbolje od
+// njih.
+func najboljiPogoci[T any](upit string, stavke []T, imena func(T) []imeStavke) ([]T, int) {
 	u := noviUpitImena(upit)
 	var svi []pogodakImena[T]
 	najbolji := bezPogotka

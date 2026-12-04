@@ -55,7 +55,7 @@ func TestPogodakImena(t *testing.T) {
 		{"", "Dalj", bezPogotka},
 		{"Dalj", "()", bezPogotka},
 	} {
-		if s, _ := noviUpitImena(sl.upit).pogodak(sl.ime); s != sl.stupanj {
+		if s, _ := noviUpitImena(sl.upit).pogodak(imeStavke{ime: sl.ime}); s != sl.stupanj {
 			t.Errorf("%q u %q: stupanj %d, želim %d", sl.upit, sl.ime, s, sl.stupanj)
 		}
 	}
@@ -71,7 +71,7 @@ func TestPogodakImena(t *testing.T) {
 // najbliži prvi
 func TestNajboljiPogoci(t *testing.T) {
 	imena := []string{"Donji Miholjac", "Gornji Miholjac", "Dalj", "Osijek", "Osijek Grad", "Osijeka Luka", "Osijak", "Osijeh"}
-	ime := func(s string) []string { return []string{s} }
+	ime := func(s string) []imeStavke { return []imeStavke{{ime: s}} }
 	if p, s := najboljiPogoci("Dalju", imena, ime); s != pogodakOsnova || !slices.Equal(p, []string{"Dalj"}) {
 		t.Errorf("Dalju: %v %d", p, s)
 	}
@@ -83,6 +83,51 @@ func TestNajboljiPogoci(t *testing.T) {
 	}
 	if p, s := najboljiPogoci("Valpovo", imena, ime); s != bezPogotka || p != nil {
 		t.Errorf("Valpovo: %v %d", p, s)
+	}
+}
+
+// Riječ upita smije pogoditi i vodu letve („Dunav kod Dalja”), ali barem
+// jedna mora pogoditi ime: sama voda nije letva
+func TestImeIVoda(t *testing.T) {
+	for _, sl := range []struct {
+		upit, ime, voda string
+		stupanj         int
+	}{
+		{"Dunav kod Dalja", "Dalj", "Dunav", pogodakOsnova},
+		{"Drava Belišće", "Belišće", "Drava", pogodakOsnova},
+		{"Drava Belišće", "Belišće (Karašica)", "Karašica", bezPogotka},
+		{"Belišće Karašica", "Belišće", "Drava", bezPogotka},
+		{"Vuka Borovik", "Borovik", "Vuka", pogodakOsnova},
+		{"Vuka Borovik", "Vuka", "Vuka", bezPogotka},
+		{"Dunav", "Dalj", "Dunav", bezPogotka},
+		{"Dunava kod Dalja", "Dalj", "Dunav", pogodakOsnova},
+		{"Dunv kod Dalja", "Dalj", "Dunav", pogodakPriblizno},
+	} {
+		if s, _ := noviUpitImena(sl.upit).pogodak(imeStavke{sl.ime, sl.voda}); s != sl.stupanj {
+			t.Errorf("%q u %q (%s): stupanj %d, želim %d", sl.upit, sl.ime, sl.voda, s, sl.stupanj)
+		}
+	}
+
+	postaje := []models.Station{
+		{ID: uuid.New(), Code: "p-dalj", Name: "Dalj", Watercourse: "Dunav"},
+		{ID: uuid.New(), Code: "p-belisce", Name: "Belišće", Watercourse: "Drava"},
+		{ID: uuid.New(), Code: "p-belisce-k", Name: "Belišće (Karašica)", Watercourse: "Karašica"},
+		{ID: uuid.New(), Code: "p-borovik", Name: "Borovik", Watercourse: "Vuka"},
+		{ID: uuid.New(), Code: "p-vuka", Name: "Vuka", Watercourse: "Vuka"},
+	}
+	iz := IzvoriOcitanja{Letve: lazneLetve{postaje: postaje}}
+	for upit, sifra := range map[string]string{
+		"Dunav kod Dalja":  "p-dalj",
+		"Drava Belišće":    "p-belisce",
+		"Belišće Karašica": "p-belisce-k",
+		"Vuka Borovik":     "p-borovik",
+	} {
+		if st, err := iz.letvaPoImenu(context.Background(), upit); err != nil || st.Code != sifra {
+			t.Errorf("%q: %v, %v; želim %s", upit, st, err, sifra)
+		}
+	}
+	if _, err := iz.letvaPoImenu(context.Background(), "Dunav"); !errors.Is(err, ErrNemaLetve) {
+		t.Errorf("sama voda nije letva: %v", err)
 	}
 }
 
@@ -154,7 +199,7 @@ func TestImenaLetavaUPadezu(t *testing.T) {
 		postaje[i] = models.Station{ID: uuid.New(), Code: "p-" + strings.ReplaceAll(strings.ToLower(ime), " ", "-"), Name: ime}
 	}
 	iz := IzvoriOcitanja{Letve: lazneLetve{postaje: postaje}}
-	ime := func(st models.Station) []string { return []string{st.Name} }
+	ime := func(st models.Station) []imeStavke { return []imeStavke{{ime: st.Name}} }
 	uPopisu, izravno, ukupno := 0, 0, 0
 	for _, st := range postaje {
 		gen, lok := padeziImena(st.Name)

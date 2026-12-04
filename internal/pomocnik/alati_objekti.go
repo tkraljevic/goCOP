@@ -107,8 +107,8 @@ func (iz IzvoriRegistara) listStructures(ctx context.Context, _ Korisnik, ulaz j
 	if err == nil && len(objekti) == 0 && upit != "" {
 		// upit u padežu ili s krivim slovom: traži se po osnovi riječi
 		if objekti, err = iz.objektiVrsta(ctx, u, vrste, ""); err == nil {
-			objekti, stupanj = najboljiPogoci(upit, objekti, func(o models.Structure) []string {
-				return []string{o.Name, o.Code, o.StationName}
+			objekti, stupanj = najboljiPogoci(upit, objekti, func(o models.Structure) []imeStavke {
+				return []imeStavke{{ime: o.Name}, {ime: o.Code}, {ime: o.StationName}}
 			})
 		}
 	}

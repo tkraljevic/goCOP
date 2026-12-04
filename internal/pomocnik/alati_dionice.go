@@ -86,8 +86,8 @@ func (iz IzvoriRegistara) listSections(_ context.Context, _ Korisnik, ulaz json.
 	if err == nil && len(dionice) == 0 && upit != "" {
 		// upit u padežu ili s krivim slovom: traži se po osnovi riječi
 		if dionice, err = iz.Dionice.ListSections(sektor, u.Area, ""); err == nil {
-			dionice, stupanj = najboljiPogoci(upit, dionice, func(s models.Section) []string {
-				return []string{s.EffectiveDescription(), s.Code, s.WatercourseName}
+			dionice, stupanj = najboljiPogoci(upit, dionice, func(s models.Section) []imeStavke {
+				return []imeStavke{{s.EffectiveDescription(), s.WatercourseName}, {ime: s.Code}, {ime: s.WatercourseName}}
 			})
 		}
 	}
