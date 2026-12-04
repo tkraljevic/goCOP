@@ -357,7 +357,7 @@ func TestSpremanjePostavkiCvora(t *testing.T) {
 	}
 	// traka na svim stranicama s blokom, a uz postavku što vrijedi do tada
 	for _, stranica := range []string{"/settings", "/pretplate", "/administracija/baza", "/administracija/karte", "/administracija/potpisi"} {
-		if !strings.Contains(iscrtajPostavke(t, s, stranica, kaoAdmin), "Spremljena promjena u gocop.toml vrijedi nakon ponovnog pokretanja čvora.") {
+		if !strings.Contains(iscrtajPostavke(t, s, stranica, kaoAdmin), "Spremljena promjena u gocop.toml vrijedi nakon ponovnog pokretanja programa.") {
 			t.Errorf("%s: nema trake o ponovnom pokretanju", stranica)
 		}
 	}
@@ -749,7 +749,7 @@ func TestSpremanjeUMapuSamoZaCitanje(t *testing.T) {
 func TestSpremanjeRubovi(t *testing.T) {
 	slucajevi := map[string]struct{ sadrzaj, poruka string }{
 		"tablica u retku": {"kontakt = { centar_telefon = '031 000 000' }\n", "Uredi datoteku u uređivaču teksta"},
-		"posrednici":      {"[web]\npouzdani_posrednici = ['nije adresa']\n", "čvor ne bi pokrenuo"},
+		"posrednici":      {"[web]\npouzdani_posrednici = ['nije adresa']\n", "program ne bi pokrenuo"},
 	}
 	for ime, sl := range slucajevi {
 		s, put := cvorSPostavkama(t, sl.sadrzaj, nil)

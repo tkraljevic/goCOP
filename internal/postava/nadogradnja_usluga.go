@@ -250,7 +250,7 @@ func (p *Postava) nadogradiUslugu(ctx context.Context, iz Izdanje, g posaoUgradn
 		return "", err
 	}
 	if !p.Ugradnja.cekajIzdanje(ctx, novo) {
-		return "", fmt.Errorf("skripta je završila, ali usluga ne javlja izdanje %s. Pogledaj Dnevnik čvora", novo)
+		return "", fmt.Errorf("skripta je završila, ali usluga ne javlja izdanje %s. Pogledaj Dnevnik programa", novo)
 	}
 	p.zapisiGotovo(g, novo)
 	return novo, nil

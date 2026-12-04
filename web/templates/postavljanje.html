@@ -37,14 +37,14 @@
     {{else if .Uvezeno}}
 
     <div class="alert alert-success">Ovo računalo je primljeno u mrežu <b>{{.Uvezeno.Mreza}}</b>{{with .OtisakMreze}} (otisak <span class="mono otisak-mreze">{{.}}</span>){{end}}{{if .Uvezeno.Ovlast}}, s ovlašću da i samo prima računala{{end}}.{{if .OtisakMreze}} Provjeri da računalo koje ga je primilo pokazuje isti otisak. Ako se razlikuje, ne upisuj ništa na ovo računalo i javi administratoru.{{end}}</div>
-    <p class="upar-uvod">Sinkronizacija je krenula{{with .Uvezeno.Cvorovi}} s {{range $i, $c := .}}{{if $i}}, {{end}}<b>{{$c}}</b>{{end}}{{else}}, ali potvrda nije navela nijedan čvor s adresom. Kad se prijaviš, upiši adresu ureda u Administraciji › Ovo računalo i mreža, pod Domenski čvorovi{{end}}.
+    <p class="upar-uvod">Sinkronizacija je krenula{{with .Uvezeno.Cvorovi}} s {{range $i, $c := .}}{{if $i}}, {{end}}<b>{{$c}}</b>{{end}}{{else}}, ali potvrda nije navela nijedno računalo s adresom. Kad se prijaviš, upiši adresu ureda u Administraciji › Ovo računalo i mreža, pod Adrese{{end}}.
     Djelatnici, registri i podaci stižu od tamo; kad stignu, ova stranica sama vodi na prijavu, a prijavljuješ se svojim računom.</p>
     <script>setTimeout(function () { location.href = '/postavljanje{{if .Kod}}?kod={{.Kod}}{{end}}'; }, 15000);</script>
 
     {{else if .UMrezi}}
 
     <p class="upar-uvod">Ovo računalo je u mreži <b>{{.UMrezi}}</b>{{with .OtisakMreze}}, otisak mreže <span class="mono otisak-mreze">{{.}}</span>{{end}}. Čeka se da sinkronizacijom stignu djelatnici; kad stignu, ova stranica sama vodi na prijavu, a prijavljuješ se svojim računom.</p>
-    <p class="muted">Ako dugo ništa ne stiže, provjeri je li računalo na internetu i radi li čvor od kojeg je primljeno.</p>
+    <p class="muted">Ako dugo ništa ne stiže, provjeri je li računalo na internetu i radi li računalo od kojeg je primljeno.</p>
     <script>setTimeout(function () { location.reload(); }, 15000);</script>
 
     {{else}}
@@ -55,7 +55,7 @@
       <summary>
         <span class="post-ikona">{{icon "plus"}}</span>
         <span class="post-tekst"><span class="post-naslov">Nova mreža: prvo računalo</span>
-        <span class="post-opis">Jednom po mreži, npr. prvi čvor centra. Osniva mrežu i tvoj račun globalnog administratora, a ono prima ostala računala. Nova mreža je zaseban svijet: s drugima se ne razmjenjuje i kasnije se ne može spojiti s njima.</span></span>
+        <span class="post-opis">Jednom po mreži, npr. prvo računalo centra. Osniva mrežu i tvoj račun globalnog administratora, a ono prima ostala računala. Nova mreža je zaseban svijet: s drugima se ne razmjenjuje i kasnije se ne može spojiti s njima.</span></span>
         <span class="post-oznaka" aria-hidden="true">{{icon "chevron-right"}}{{icon "check"}}</span>
       </summary>
       <form action="/postavljanje" method="POST" class="upar-ploca">

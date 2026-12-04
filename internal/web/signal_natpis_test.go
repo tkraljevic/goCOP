@@ -89,7 +89,7 @@ func TestUpozorenjaSignala(t *testing.T) {
 		t.Errorf("nepoznat kod: %q", u)
 	}
 	if u := (SignalStanje{Posluzitelj: "cop.primjer.hr", Kod: razmjena.KodSignalaNemaRute, Od: sad}).upozorenja(sad); u[0] !=
-		"WEB sync se ne može prijaviti kod cop.primjer.hr, jer ondje sastajalište ne radi. Na stalnom čvoru uključi "+
+		"WEB sync se ne može prijaviti kod cop.primjer.hr, jer ondje sastajalište ne radi. Na stalnom računalu uključi "+
 			"posluzi_sastajaliste i prijavu za WEB sync i nadogradi goCOP, ili ispravi sastajaliste u gocop.toml." {
 		t.Errorf("nema rute: %q", u)
 	}

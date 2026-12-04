@@ -53,16 +53,16 @@ type mjestoPostavke struct {
 
 // Zašto se postavka ne mijenja u programu
 const (
-	razlogAdrese     = "Krivom adresom ili portom čvor se više ne bi otvarao ni s ovog računala, pa se mijenja samo u datoteci."
-	razlogImena      = "Poslije prvog pokretanja ne mijenja se ni u datoteci: pod ovim imenom čvor upisuje zapise, a drugi ga čvorovi pamte uz njegov ključ."
-	razlogNaziva     = "Naziv vide drugi čvorovi, pa se ne mijenja u programu nego u datoteci gocop.toml. Novi naziv stiže im nakon ponovnog pokretanja."
+	razlogAdrese     = "Krivom adresom ili portom program se više ne bi otvarao ni s ovog računala, pa se mijenja samo u datoteci."
+	razlogImena      = "Poslije prvog pokretanja ne mijenja se ni u datoteci: pod ovim imenom računalo upisuje zapise, a druga ga računala pamte uz njegov ključ."
+	razlogNaziva     = "Naziv vide druga računala, pa se ne mijenja u programu nego u datoteci gocop.toml. Novi naziv stiže im nakon ponovnog pokretanja."
 	razlogPosrednika = "O ovome ovisi koji zahtjev program smatra zahtjevom izvana, pa se mijenja samo u datoteci."
-	razlogBaze       = "Zato se baza premješta samo ručno, dok čvor ne radi."
-	razlogPutanje    = "Mijenja se samo u datoteci, dok čvor ne radi, jer uz novu putanju treba premjestiti i datoteke."
+	razlogBaze       = "Zato se baza premješta samo ručno, dok program ne radi."
+	razlogPutanje    = "Mijenja se samo u datoteci, dok program ne radi, jer uz novu putanju treba premjestiti i datoteke."
 	razlogNove       = "Nova postavka: zasad se mijenja samo u datoteci."
 	// [sync] bootstrap program zasad ne čita (docs/INSTALACIJA.md); dok ga ne
 	// čita, spremanje bi samo obećalo promjenu koje nema
-	razlogBootstrapa = "Program ovu postavku zasad ne čita. Čvorove sa stalnom adresom upiši gore, pod Domenski čvorovi."
+	razlogBootstrapa = "Program ovu postavku zasad ne čita. Računala sa stalnom adresom upiši gore, pod Adrese."
 	// baza pamti ime protokola mreže (peers.ProvjeriProtokolMreze): s drugim
 	// imenom spremljenim iz programa čvor sljedeći put ne bi krenuo
 	razlogProtokola = "Drugo ime ima samo testna simulacija, u svojoj mapi podataka. Mijenja se u datoteci gocop.toml, jer s drugim imenom ova mapa podataka ne kreće."
@@ -72,8 +72,8 @@ const (
 	razlogLanAdrese   = "Mijenja se samo u datoteci gocop.toml, uz postavke spremnika: kriva adresa drugim računalima daje put koji ne vodi do ovog. Zasad se samo prikazuje na stranici Stanje razmjene."
 	// sastajalište (F2): krivim se WEB sync prijavi kod tuđeg računala ili
 	// nikoga, a uključuje se samo na stalnom čvoru
-	razlogSastajalista        = "Mijenja se samo u datoteci gocop.toml: krivom adresom ili krivim čvorom WEB sync bi se prijavljivao kod tuđeg računala ili ni kod koga."
-	razlogPosluziSastajaliste = "Uključuje se samo u datoteci gocop.toml, i to samo na stalnom čvoru koji je dostupan s interneta."
+	razlogSastajalista        = "Mijenja se samo u datoteci gocop.toml: krivom adresom ili krivim računalom WEB sync bi se prijavljivao kod tuđeg računala ili ni kod koga."
+	razlogPosluziSastajaliste = "Uključuje se samo u datoteci gocop.toml, i to samo na stalnom računalu koje je dostupno s interneta."
 )
 
 // redakRasporeda: puni ključ i njegovo mjesto
@@ -89,8 +89,8 @@ var rasporedPostavki = []redakRasporeda{
 	{"kontakt.centar", mjestoPostavke{"cvor", postavkaUrediva, "Centar obrane od poplava", ""}},
 	{"kontakt.centar_telefon", mjestoPostavke{"cvor", postavkaUrediva, "Telefon centra", ""}},
 	{"vodostaji.minuta_preuzimanja", mjestoPostavke{"cvor", postavkaUrediva, "Minuta preuzimanja vodostaja", ""}},
-	{"node.id", mjestoPostavke{"cvor", postavkaSamoCitanje, "Ime čvora u mreži", razlogImena}},
-	{"node.name", mjestoPostavke{"cvor", postavkaSamoCitanje, "Naziv čvora", razlogNaziva}},
+	{"node.id", mjestoPostavke{"cvor", postavkaSamoCitanje, "Ime računala u mreži", razlogImena}},
+	{"node.name", mjestoPostavke{"cvor", postavkaSamoCitanje, "Naziv računala", razlogNaziva}},
 	{"addr", mjestoPostavke{"cvor", postavkaSamoCitanje, "Adresa web sučelja", razlogAdrese}},
 	{"sync.exchange_port", mjestoPostavke{"cvor", postavkaSamoCitanje, "Port razmjene", razlogAdrese}},
 	{"sync.pair_port", mjestoPostavke{"cvor", postavkaSamoCitanje, "Port uparivanja", razlogAdrese}},
@@ -99,7 +99,7 @@ var rasporedPostavki = []redakRasporeda{
 	{"sync.auto_sync", mjestoPostavke{"mreza", postavkaUrediva, "Automatska sinkronizacija", ""}},
 	{"sync.tailscale", mjestoPostavke{"mreza", postavkaUrediva, "Razmjena preko Tailscalea", ""}},
 	{"sync.protokol", mjestoPostavke{"mreza", postavkaSamoCitanje, "Ime protokola mreže", razlogProtokola}},
-	{"sync.bootstrap", mjestoPostavke{"mreza", postavkaSamoCitanje, "Stalno dostupni čvorovi", razlogBootstrapa}},
+	{"sync.bootstrap", mjestoPostavke{"mreza", postavkaSamoCitanje, "Računala sa stalnom adresom", razlogBootstrapa}},
 	{"web.pouzdani_posrednici", mjestoPostavke{"mreza", postavkaSamoCitanje, "Pouzdani posrednici", razlogPosrednika}},
 	{"web.zaglavlje_klijenta", mjestoPostavke{"mreza", postavkaSamoCitanje, "Zaglavlje s adresom klijenta", razlogPosrednika}},
 	{"web.tailscale_lokalno", mjestoPostavke{"mreza", postavkaSamoCitanje, "Tailscale kao lokalna mreža", razlogPosrednika}},
@@ -111,7 +111,7 @@ var rasporedPostavki = []redakRasporeda{
 	{"povezivost.stun", mjestoPostavke{"websync", postavkaSamoCitanje, "STUN poslužitelji", razlogPovezivosti}},
 	{"povezivost.lan_adresa", mjestoPostavke{"websync", postavkaSamoCitanje, "Adresa u lokalnoj mreži", razlogLanAdrese}},
 	{"povezivost.sastajaliste", mjestoPostavke{"websync", postavkaSamoCitanje, "Sastajalište za WEB sync", razlogSastajalista}},
-	{"povezivost.sastajaliste_cvor", mjestoPostavke{"websync", postavkaSamoCitanje, "Čvor sastajališta", razlogSastajalista}},
+	{"povezivost.sastajaliste_cvor", mjestoPostavke{"websync", postavkaSamoCitanje, "Računalo sastajališta", razlogSastajalista}},
 	{"povezivost.posluzi_sastajaliste", mjestoPostavke{"websync", postavkaSamoCitanje, "Ovo računalo je sastajalište", razlogPosluziSastajaliste}},
 
 	{"sync.sve", mjestoPostavke{"pretplate", postavkaUrediva, "Prati sve", ""}},
@@ -142,13 +142,13 @@ var rasporedPostavki = []redakRasporeda{
 // datoteci („upiše ovdje”, „ova datoteka”) ili riječima true i false, što na
 // stranici zbunjuje, ili kad bi ponovilo razlog uz postavku samo za čitanje
 var opisNaStranici = map[string]string{
-	"sync.tailscale": "Uključeno: na računalu s Tailscaleom razmjena koristi i Tailscale adrese drugih tvojih čvorova. " +
+	"sync.tailscale": "Uključeno: na računalu s Tailscaleom razmjena koristi i Tailscale adrese drugih tvojih računala. " +
 		"Isključeno: razmjena radi kao da Tailscalea nema, npr. za probu razmjene preko interneta. Na prijavu ne utječe.",
 	"web.tailscale_lokalno": "Uključeno: na računalu s Tailscaleom zahtjev na Tailscale adresu ovog računala vrijedi kao iz lokalne mreže, pa prijava ne traži PIN. " +
 		"Isključeno: takav zahtjev traži PIN kao izvana. Na računalu bez Tailscalea ne mijenja ništa.",
 	"node.id": "Mala slova, brojke i crtica. Zadaje se prije prvog pokretanja; ako ga nema, program ga sam izabere i upiše u gocop.toml.",
-	"db":      "Datoteka baze ovog čvora. Uz nju stoje ključ čvora (node-key) i gocop.toml, pa se premještaju i kopiraju uvijek zajedno.",
-	"sync.sve": "Uključeno: čvor prati sva očitanja i dnevnike svih područja i godina (uredski poslužitelj). " +
+	"db":      "Datoteka baze ovog računala. Uz nju stoje ključ računala (node-key) i gocop.toml, pa se premještaju i kopiraju uvijek zajedno.",
+	"sync.sve": "Uključeno: računalo prati sva očitanja i dnevnike svih područja i godina (uredski poslužitelj). " +
 		"Isključeno: prima samo ono što je označeno na ovoj stranici (laptop, mobitel).",
 	"sync.protokol": "Računala s različitim imenom protokola ne vide se i ne razmjenjuju podatke.",
 	"povezivost.web_sync_prijava": "Uključeno: računalo otvori UDP utičnicu za WEB sync i provjeri mrežu preko STUN poslužitelja. " +
@@ -201,8 +201,8 @@ type dioPostavki struct {
 }
 
 var dijeloviPostavki = []dioPostavki{
-	{ime: "cvor", stranica: "/settings", sidro: "postavke-cvor", naslov: "Postavke ovog čvora (gocop.toml)", sklop: true},
-	{ime: "mreza", stranica: "/settings", sidro: "postavke-mreza", naslov: "Postavke mreže ovog čvora (gocop.toml)", sklop: true},
+	{ime: "cvor", stranica: "/settings", sidro: "postavke-cvor", naslov: "Postavke ovog računala (gocop.toml)", sklop: true},
+	{ime: "mreza", stranica: "/settings", sidro: "postavke-mreza", naslov: "Postavke mreže ovog računala (gocop.toml)", sklop: true},
 	// WEB sync ima svoj odjeljak na stranici Ovo računalo i mreža (S5 u
 	// analizi administracije), uz ponovno uključivanje i provjeru veze
 	{ime: "websync", stranica: "/settings", sidro: "postavke-websync", naslov: "Postavke WEB synca ovog računala (gocop.toml)", sklop: true},
@@ -445,12 +445,12 @@ type zabranaCvora struct {
 
 var (
 	zabranaNijeAdmin = &zabranaCvora{
-		postavke:    "Postavke čvora mijenja samo administrator.",
-		ponovno:     "Čvor ponovno pokreće samo administrator.",
+		postavke:    "Postavke računala mijenja samo administrator.",
+		ponovno:     "Program ponovno pokreće samo administrator.",
 		kljuc:       "Kopiju ključa mreže sprema i učitava samo administrator.",
 		provjera:    "Vezu provjerava samo administrator.",
 		pretplate:   "Što ovo računalo prati mijenja samo globalni administrator, s ovog računala ili iz lokalne mreže.",
-		uloge:       "Uloge ovog čvora mijenja samo globalni administrator, s ovog računala ili iz lokalne mreže.",
+		uloge:       "Uloge ovog računala mijenja samo globalni administrator, s ovog računala ili iz lokalne mreže.",
 		izvori:      "Izvore arhive mijenja samo globalni administrator, s ovog računala ili iz lokalne mreže.",
 		povijest:    "Čuva li ovo računalo cijelu povijest letve, odlučuje samo globalni administrator, s ovog računala ili iz lokalne mreže.",
 		staraArhiva: "Staru .db arhivu uvozi samo globalni administrator, s ovog računala ili iz lokalne mreže.",
@@ -460,12 +460,12 @@ var (
 		potrosnja:   "Potrošnju resursa gleda samo globalni administrator, s ovog računala ili iz lokalne mreže.",
 	}
 	zabranaTudjimOcima = &zabranaCvora{
-		postavke:    "Postavke čvora ne mijenjaju se tuđim očima. Vrati se sebi pa pokušaj ponovno.",
-		ponovno:     "Čvor se ne pokreće ponovno tuđim očima. Vrati se sebi pa pokušaj ponovno.",
+		postavke:    "Postavke računala ne mijenjaju se tuđim očima. Vrati se sebi pa pokušaj ponovno.",
+		ponovno:     "Program se ne pokreće ponovno tuđim očima. Vrati se sebi pa pokušaj ponovno.",
 		kljuc:       "Kopija ključa mreže ne sprema se i ne učitava tuđim očima. Vrati se sebi pa pokušaj ponovno.",
 		provjera:    "Veza se ne provjerava tuđim očima. Vrati se sebi pa pokušaj ponovno.",
 		pretplate:   "Što ovo računalo prati ne mijenja se tuđim očima. Vrati se sebi pa pokušaj ponovno.",
-		uloge:       "Uloge ovog čvora ne mijenjaju se tuđim očima. Vrati se sebi pa pokušaj ponovno.",
+		uloge:       "Uloge ovog računala ne mijenjaju se tuđim očima. Vrati se sebi pa pokušaj ponovno.",
 		izvori:      "Izvori arhive ne mijenjaju se tuđim očima. Vrati se sebi pa pokušaj ponovno.",
 		povijest:    "Čuvanje povijesti letve ne mijenja se tuđim očima. Vrati se sebi pa pokušaj ponovno.",
 		staraArhiva: "Stara .db arhiva ne uvozi se tuđim očima. Vrati se sebi pa pokušaj ponovno.",
@@ -475,12 +475,12 @@ var (
 		potrosnja:   "Potrošnja resursa ne gleda se tuđim očima. Vrati se sebi pa pokušaj ponovno.",
 	}
 	zabranaIzvana = &zabranaCvora{
-		postavke:  "Postavke ovog čvora mijenjaju se samo s ovog računala ili iz lokalne mreže, a ne izvana ni kroz tunel.",
-		ponovno:   "Čvor se ponovno pokreće samo s ovog računala ili iz lokalne mreže, a ne izvana ni kroz tunel.",
+		postavke:  "Postavke ovog računala mijenjaju se samo s ovog računala ili iz lokalne mreže, a ne izvana ni kroz tunel.",
+		ponovno:   "Program se ponovno pokreće samo s ovog računala ili iz lokalne mreže, a ne izvana ni kroz tunel.",
 		kljuc:     "Kopija ključa mreže sprema se i učitava samo s ovog računala ili iz lokalne mreže, a ne izvana ni kroz tunel.",
 		provjera:  "Veza se provjerava samo s ovog računala ili iz lokalne mreže, a ne izvana ni kroz tunel.",
 		pretplate: "Što ovo računalo prati mijenja se samo s ovog računala ili iz lokalne mreže, a ne izvana ni kroz tunel.",
-		uloge:     "Uloge ovog čvora mijenjaju se samo s ovog računala ili iz lokalne mreže, a ne izvana ni kroz tunel.",
+		uloge:     "Uloge ovog računala mijenjaju se samo s ovog računala ili iz lokalne mreže, a ne izvana ni kroz tunel.",
 		izvori: "Izvori arhive su postavka ovog računala, pa se mijenjaju samo s ovog računala ili iz lokalne mreže, " +
 			"a ne izvana ni kroz tunel.",
 		povijest: "Čuvanje povijesti letve mijenja se samo s ovog računala ili iz lokalne mreže, a ne izvana ni kroz tunel.",
@@ -610,7 +610,7 @@ func (sl slagacBlokova) porukeBloka(d dioPostavki) (zabrana, greska string) {
 		zabrana = sl.zabrana.postavke
 	}
 	if sl.st.greska != nil {
-		greska = "gocop.toml se ne da pročitati (" + sl.st.greska.Error() + "). S takvom datotekom čvor se ne bi pokrenuo; popravi je u uređivaču teksta."
+		greska = "gocop.toml se ne da pročitati (" + sl.st.greska.Error() + "). S takvom datotekom program se ne bi pokrenuo; popravi je u uređivaču teksta."
 	}
 	if sl.pokusaj != nil && sl.pokusaj.dio == d.ime && sl.pokusaj.greska != "" {
 		greska = sl.pokusaj.greska
@@ -718,7 +718,7 @@ func (sl slagacBlokova) usporedi(st *StavkaPostavke, k config.Kljuc) {
 			prikaziVrijednost(nakon) + ". Spremi da se zamjena upiše i u datoteku."
 		st.CekaPonovno = !config.IstaVrijednost(vrijedi, nakon)
 	case k.Puni() == "addr" && sl.p.addrPrije != "" && config.IstaVrijednost(uDatoteci, sl.p.addrPrije):
-		st.Zamjena = "Taj port bio je zauzet ili ga program ne smije otvoriti, pa je čvor sam prešao na " + st.Prikaz + "."
+		st.Zamjena = "Taj port bio je zauzet ili ga program ne smije otvoriti, pa je program sam prešao na " + st.Prikaz + "."
 	default:
 		st.CekaPonovno = true
 	}
@@ -863,7 +863,7 @@ func (s *Server) spremiPostavkeCvora(stranica string, prikaz http.Handler) http.
 			return
 		}
 		if s.postavke == nil {
-			http.Error(w, "Postavke ovog čvora nisu dostupne.", http.StatusNotFound)
+			http.Error(w, "Postavke ovog računala nisu dostupne.", http.StatusNotFound)
 			return
 		}
 		if err := r.ParseForm(); err != nil {
@@ -945,7 +945,7 @@ func (s *Server) spremiBlok(r *http.Request, d dioPostavki) (*pokusajPostavki, s
 		return pokusaj, ""
 	}
 	zapisiUDnevnik(r, p.Put, kopija, izmjene)
-	return nil, "Postavke čvora spremljene su u gocop.toml. Vrijede nakon ponovnog pokretanja čvora."
+	return nil, "Postavke računala spremljene su u gocop.toml. Vrijede nakon ponovnog pokretanja programa."
 }
 
 // procitajIzmjene: postavke bloka koje je obrazac poslao i koje se
@@ -990,7 +990,7 @@ func (s *Server) provjeriIzmjene(st stanjeDatoteke, izmjene map[string]any, poku
 		}
 	}
 	if _, err := NoviPosrednici(cfg.Web.PouzdaniPosrednici, cfg.Web.ZaglavljeKlijenta); err != nil {
-		pokusaj.greska = "Postavke nisu spremljene: u [web] " + err.Error() + ", pa se čvor ne bi pokrenuo. Popravi datoteku u uređivaču teksta."
+		pokusaj.greska = "Postavke nisu spremljene: u [web] " + err.Error() + ", pa se program ne bi pokrenuo. Popravi datoteku u uređivaču teksta."
 		return nil, err
 	}
 	if len(pokusaj.greske) > 0 {
