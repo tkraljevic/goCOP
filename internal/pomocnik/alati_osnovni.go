@@ -17,11 +17,12 @@ type Ustroj interface {
 	ListAreas(ctx context.Context, sectorID string) ([]models.Area, error)
 }
 
-// Trazilica pretražuje sjemenke i Pomoć i čita poglavlje Pomoći po sidru
-// (Znanje)
+// Trazilica pretražuje upute (sjemenke) i Pomoć i čita poglavlje Pomoći
+// po sidru i uputu po poveznici (Znanje)
 type Trazilica interface {
 	Trazi(ctx context.Context, upit string, n int) ([]Pogodak, error)
 	Poglavlje(ctx context.Context, sidro string) (PoglavljePomoci, error)
+	Uputa(ctx context.Context, poveznica string) (PoglavljePomoci, error)
 }
 
 // Izvori su servisi koje koriste osnovni alati
@@ -47,9 +48,10 @@ func OsnovniAlati(iz Izvori) []Alat {
 	return []Alat{
 		{
 			Ime: "search_knowledge",
-			Opis: "Traži u sjemenkama (uputama kako čitati goCOP i raditi s njim) i u Pomoći programa. " +
-				"Vraća odlomke s izvorom: ime sjemenke ili poveznicu na Pomoć. Koristi prije odgovora o tome kako " +
-				"se nešto radi u programu; podatke (vodostaje, dionice, ljude) uvijek čitaj alatima, ne iz ovih odlomaka.",
+			Opis: "Traži u Pomoći programa i u uputama kako čitati goCOP. Vraća odlomke s poveznicom: Pomoć (kind pomoc, " +
+				"/pomoc#sidro) ili uputu (kind uputa, uputa:ime#odjeljak). Prvi pogodak je cijeli; za ostale pozovi read_help " +
+				"s poveznicom kad ti isječak nije dovoljan. Koristi prije odgovora o tome kako se nešto radi u programu; " +
+				"podatke (vodostaje, dionice, ljude) uvijek čitaj alatima, ne iz ovih odlomaka.",
 			Modul: Uvijek, SamoCita: true,
 			Ulaz: json.RawMessage(`{"type":"object","properties":{` +
 				`"query":{"type":"string","description":"riječi koje se traže, npr. stadij obrane dionica"},` +
@@ -85,10 +87,31 @@ type upitZnanja struct {
 
 // OdgovorZnanja je odgovor alata search_knowledge
 type OdgovorZnanja struct {
-	Results []Pogodak `json:"results"`
+	Results []PogodakJa `json:"results"`
+	More    string      `json:"more,omitempty"`
 }
 
-// searchKnowledge: upit u sjemenke i Pomoć, najviše najvisePogodaka
+// PogodakJa je pogodak kako ga vidi model: prvi s cijelim tekstom, ostali
+// s isječkom, svaki s poveznicom
+type PogodakJa struct {
+	Kind    string `json:"kind"`
+	Title   string `json:"title"`
+	Link    string `json:"link"`
+	Text    string `json:"text,omitempty"`
+	Snippet string `json:"snippet,omitempty"`
+}
+
+// Vrste pogotka za model: odlomak Pomoći ili odjeljak upute
+const (
+	kindPomoc = "pomoc"
+	kindUputa = "uputa"
+)
+
+// viseZnanja je napomena uz pogotke s isječkom
+const viseZnanja = "Cijeli odlomak daje read_help s poveznicom iz link."
+
+// searchKnowledge: upit u upute i Pomoć, najviše najvisePogodaka; prvi
+// pogodak cijeli, ostali isječak
 func (iz Izvori) searchKnowledge(ctx context.Context, _ Korisnik, ulaz json.RawMessage) (any, error) {
 	u, err := procitajUpitZnanja(ulaz)
 	if err != nil {
@@ -98,7 +121,28 @@ func (iz Izvori) searchKnowledge(ctx context.Context, _ Korisnik, ulaz json.RawM
 	if err != nil {
 		return nil, err
 	}
-	return OdgovorZnanja{Results: append([]Pogodak{}, p...)}, nil
+	return odgovorZnanja(p), nil
+}
+
+// odgovorZnanja slaže pogotke za model
+func odgovorZnanja(pogoci []Pogodak) OdgovorZnanja {
+	out := OdgovorZnanja{Results: []PogodakJa{}}
+	for i, p := range pogoci {
+		ja := PogodakJa{Kind: kindPomoc, Title: p.Naslov, Link: p.Poveznica}
+		if p.Uputa() {
+			ja.Kind = kindUputa
+		}
+		if i == 0 {
+			ja.Text = p.Tekst
+		} else {
+			ja.Snippet = p.Isjecak
+		}
+		out.Results = append(out.Results, ja)
+	}
+	if len(pogoci) > 1 {
+		out.More = viseZnanja
+	}
+	return out
 }
 
 // procitajUpitZnanja čita i provjerava ulaz; broj pogodaka je od 1 do
