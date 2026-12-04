@@ -80,8 +80,8 @@ func TestUparivanjePokazujeOtisakMreze(t *testing.T) {
 	if !outLaptop.Member || outLaptop.OtisakMreze != otisak {
 		t.Fatalf("laptop mora biti primljen s otiskom %q: %+v", otisak, outLaptop)
 	}
-	want := `Računalo je primljeno u mrežu "Hrvatske vode" (otisak ` + otisak + `). Provjerite da drugo računalo pokazuje isti otisak. ` +
-		`Ako se razlikuje, ne upisujte ništa na ovo računalo i javite administratoru.`
+	want := `Računalo je primljeno u mrežu "Hrvatske vode" (otisak ` + otisak + `). Provjeri da drugo računalo pokazuje isti otisak. ` +
+		`Ako se razlikuje, ne upisuj ništa na ovo računalo i javi administratoru.`
 	if outLaptop.Message != want {
 		t.Fatalf("poruka na laptopu:\n%q\nočekivano:\n%q", outLaptop.Message, want)
 	}

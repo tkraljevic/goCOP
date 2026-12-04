@@ -117,7 +117,7 @@ func TestBrisanjeKanalaKadObnovaPadne(t *testing.T) {
 		t.Fatal(err)
 	}
 	treci.OnApplied(func(context.Context, []ledger.Version) error { return nil })
-	if _, err := treci.PurgeChannel(ctxRub, kanal); err == nil || !strings.Contains(err.Error(), "Ponovno pokrenite program") {
+	if _, err := treci.PurgeChannel(ctxRub, kanal); err == nil || !strings.Contains(err.Error(), "Ponovno pokreni program") {
 		t.Errorf("nečitljiva zadnja verzija: %v", err)
 	}
 }
