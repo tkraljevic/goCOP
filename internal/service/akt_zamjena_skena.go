@@ -37,7 +37,7 @@ func (s *AktService) ZamijeniSken(ctx context.Context, perms *models.UserPermiss
 	novi := hex.EncodeToString(h[:])
 	stari := a.SazetakSkena()
 	if novi == stari {
-		return nil, fmt.Errorf("to je isti sken koji je već uz akt; odaberite novi sken")
+		return nil, fmt.Errorf("to je isti sken koji je već uz akt; odaberi novi sken")
 	}
 	z := models.ZamjenaSkena{StariSazetak: stari, NoviSazetak: novi, ZamijenioID: u.ID.String(), Zamijenio: u.FullName,
 		ZamijenjenoAt: time.Now().UTC().Truncate(time.Second), Razlog: strings.TrimSpace(razlog), Cvor: s.cvor}
@@ -65,7 +65,7 @@ func (s *AktService) provjeriZamjenuSkena(ctx context.Context, perms *models.Use
 		return err
 	}
 	if strings.TrimSpace(razlog) == "" {
-		return fmt.Errorf("upišite zašto se sken zamjenjuje")
+		return fmt.Errorf("upiši zašto se sken zamjenjuje")
 	}
 	return nil
 }

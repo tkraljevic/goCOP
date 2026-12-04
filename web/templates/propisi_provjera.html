@@ -33,12 +33,12 @@
     <dt>Tekst</dt><dd>{{.OpisTeksta}}</dd>
     <dt>Stupa na snagu</dt><dd>{{with .Stupa}}{{.}}{{else}}program nije našao odredbu{{end}}</dd>
   </dl>
-  {{if and (not $p.ELI) $p.NN.UNN}}<p class="form-help">Narodne novine za ovaj akt nemaju podatke o izmjenama. Izmjenu možete dodati sami, uz propis.</p>{{end}}
+  {{if and (not $p.ELI) $p.NN.UNN}}<p class="form-help">Narodne novine za ovaj akt nemaju podatke o izmjenama. Izmjenu možeš dodati i ručno, uz propis.</p>{{end}}
 </section>
 
 <section class="reg-card propisi-podjela">
   <h2>Prepoznato: {{with .Opseg.Opis}}{{.}}{{else}}ništa{{end}}{{with .Raspon}} ({{.}}){{end}}</h2>
-  <p class="form-help">Provjerite je li podjela dobra. Propis se sprema tek kad kliknete „Spremi propis”.</p>
+  <p class="form-help">Provjeri je li podjela dobra. Propis se sprema tek kad klikneš „Spremi propis”.</p>
   {{if .Podjela.Proglasenje}}<p>Odluka o proglašenju nije dio zakona, pa se ne sprema.</p>{{end}}
   {{with .Neprepoznatih}}<p>Program nije prepoznao {{.}} {{uzBroj . "odlomak" "odlomka" "odlomaka"}}. Svaki ostaje kao zaseban odlomak, na mjestu gdje je u tekstu.</p>{{end}}
   {{range .Podjela.Upozorenja}}
@@ -48,7 +48,7 @@
   <p class="propis-upozorenje">{{icon "triangle-alert"}} {{.Sto}}</p>
   {{end}}
   {{end}}
-  {{with .Neucitane}}<p>Narodne novine navode {{len .}} {{uzBroj (len .) "izmjenu" "izmjene" "izmjena"}} ovog propisa: {{range $i, $nn := .}}{{if $i}}, {{end}}{{$nn.Puno}}{{end}}. Dodajte ih poslije spremanja, gumbom „Dodaj izmjenu”.</p>{{end}}
+  {{with .Neucitane}}<p>Narodne novine navode {{len .}} {{uzBroj (len .) "izmjenu" "izmjene" "izmjena"}} ovog propisa: {{range $i, $nn := .}}{{if $i}}, {{end}}{{$nn.Puno}}{{end}}. Dodaj ih poslije spremanja, gumbom „Dodaj izmjenu”.</p>{{end}}
 </section>
 
 

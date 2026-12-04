@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -133,5 +134,22 @@ func TestPoPodrijetlu(t *testing.T) {
 	}
 	if got := poPodrijetlu(nil); got != "" {
 		t.Errorf("prazno = %q", got)
+	}
+}
+
+// Kad neke letve nisu prošle, dnevnik ipak kaže koliko je obrisano, i da se
+// brisanje ponavlja idući sat.
+func TestBrisanjeJavnihDjelomicno(t *testing.T) {
+	b := &brisanjeJavnih{
+		zaboravi: func(context.Context, time.Time) (repository.IshodZaborava, error) {
+			return repository.IshodZaborava{Obrisano: 3, Greske: 1}, errors.New("aljmas (hv-javno): arhiva zatvorena")
+		},
+		obrana: func(context.Context) (string, bool) { return "", false },
+	}
+	d := dnevnikTesta(t)
+	b.jednomDnevno(context.Background(), time.Date(2026, 12, 3, 9, 0, 0, 0, models.Zagreb))
+	s := d.String()
+	if !strings.Contains(s, "obrisano 3") || !strings.Contains(s, "ponovit će se idući sat: aljmas") || b.dan != "" {
+		t.Errorf("dnevnik %q, dan %q", s, b.dan)
 	}
 }

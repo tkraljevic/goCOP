@@ -79,7 +79,7 @@ func TestRazinaUpraveActora(t *testing.T) {
 	if err := mayManage(mjesovita, pperic, sectorsOf); err != nil {
 		t.Errorf("zamjenik voditelja COP-a u sektoru D: %v", err)
 	}
-	ocekujOdbijeno(t, smijePonistiti(mjesovita, pperic, sectorsOf), "vašoj razini")
+	ocekujOdbijeno(t, smijePonistiti(mjesovita, pperic, sectorsOf), "tvojoj razini")
 	pperic.Duties[0] = models.Duty{Role: models.RoleWaterGuard, SectorID: strp("D"), AreaID: intp(10), IsActive: true}
 	if err := smijePonistiti(mjesovita, pperic, sectorsOf); err != nil {
 		t.Errorf("vodočuvarima u sektoru D i području 16 poništava: %v", err)
@@ -91,7 +91,7 @@ func TestRazinaUpraveActora(t *testing.T) {
 	if err := mayManage(mjesovita, zamjenik, sectorsOf); err != nil {
 		t.Errorf("zamjenik rukovoditelja područja 16: %v", err)
 	}
-	ocekujOdbijeno(t, smijePonistiti(mjesovita, zamjenik, sectorsOf), "vašoj razini")
+	ocekujOdbijeno(t, smijePonistiti(mjesovita, zamjenik, sectorsOf), "tvojoj razini")
 }
 
 // Rok uprave ide po razini s koje se uloga dodjeljuje: privremena uprava
@@ -219,7 +219,7 @@ func TestPonistenjeLozinkeOperatoru(t *testing.T) {
 		if err := mayManage(sektorB, ista, sectorsOf); err != nil {
 			t.Fatalf("%s: uprava sektora ga uređuje: %v", uloga, err)
 		}
-		ocekujOdbijeno(t, smijePonistiti(sektorB, ista, sectorsOf), "vašoj razini")
+		ocekujOdbijeno(t, smijePonistiti(sektorB, ista, sectorsOf), "tvojoj razini")
 	}
 }
 

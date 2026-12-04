@@ -8,7 +8,7 @@
 <div class="page-header">
   <div>
     <h1 class="page-title" data-naziv-stranice="Uređivanje djelatnika">{{if .IsEdit}}{{.User.FullName}}{{else}}Novi djelatnik{{end}}</h1>
-    <p class="page-desc">{{if .IsEdit}}Izmjene profila stižu na sve čvorove i ostaju u povijesti zapisa.{{else}}Račun s početnim zaduženjem. Lozinku koju upišete osoba mijenja pri prvoj prijavi.{{end}}</p>
+    <p class="page-desc">{{if .IsEdit}}Izmjene profila stižu na sve čvorove i ostaju u povijesti zapisa.{{else}}Račun s početnim zaduženjem. Lozinku koju upišeš osoba mijenja pri prvoj prijavi.{{end}}</p>
   </div>
 </div>
 
@@ -23,20 +23,20 @@
       <label class="form-label" for="username">Korisničko ime *</label>
       {{- /* svoje korisničko ime osoba ne mijenja: readonly, ne disabled, da se vrijednost i dalje pošalje */}}
       <input type="text" id="username" name="username" class="form-control" required value="{{.User.Username}}" placeholder="npr. jhorvat" autocapitalize="none"{{if and .IsEdit .IsSelf (not .Permissions.IsGlobalAdmin)}} readonly aria-describedby="username-pomoc"{{end}}>
-      {{if and .IsEdit .IsSelf (not .Permissions.IsGlobalAdmin)}}<div class="form-help" id="username-pomoc">Korisničko ime mijenja uprava, ne vi sami.</div>{{end}}
+      {{if and .IsEdit .IsSelf (not .Permissions.IsGlobalAdmin)}}<div class="form-help" id="username-pomoc">Korisničko ime mijenja uprava, ne ti.</div>{{end}}
     </div>
     {{if and .IsEdit .IsSelf}}
     <div class="form-group">
       <label class="form-label" for="trenutna_lozinka">Trenutna lozinka (samo za promjenu vlastite e-pošte)</label>
       <input type="password" id="trenutna_lozinka" name="trenutna_lozinka" class="form-control" autocomplete="current-password">
-      <div class="form-help">Na vašu adresu e-pošte stiže PIN za prijavu izvana. Svoju lozinku mijenjate na <a href="/profile#lozinka">profilu</a>.</div>
+      <div class="form-help">Na tvoju adresu e-pošte stiže PIN za prijavu izvana. Svoju lozinku mijenjaš na <a href="/profile#lozinka">profilu</a>.</div>
     </div>
     {{else}}
     <div class="form-group">
       <label class="form-label" for="password">{{if .IsEdit}}Nova lozinka{{else}}Lozinka *{{end}}</label>
       <input type="password" id="password" name="password" class="form-control" {{if not .IsEdit}}required{{end}} minlength="10" autocomplete="new-password">
       {{if not .IsEdit}}<div class="form-help">Najmanje 10 znakova.</div>{{end}}
-      {{if .IsEdit}}<div class="form-help">Najmanje 10 znakova. Prazno znači da se lozinka ne mijenja. Nova lozinka gasi otvorene prijave te osobe, na ovom čvoru zaboravlja njezina zapamćena računala i briše privremene kodove, a uklanja i njezin osobni potpisni ključ (novi napravi na profilu). Osoba je pri prvoj prijavi mora zamijeniti svojom, a na ovom čvoru briše se i njezina spremljena lozinka e-pošte. Za zaboravljenu lozinku radije upotrijebite „Poništi lozinku”.</div>{{end}}
+      {{if .IsEdit}}<div class="form-help">Najmanje 10 znakova. Prazno znači da se lozinka ne mijenja. Nova lozinka gasi otvorene prijave te osobe, na ovom čvoru zaboravlja njezina zapamćena računala i briše privremene kodove, a uklanja i njezin osobni potpisni ključ (novi napravi na profilu). Osoba je pri prvoj prijavi mora zamijeniti svojom, a na ovom čvoru briše se i njezina spremljena lozinka e-pošte. Za zaboravljenu lozinku radije upotrijebi „Poništi lozinku”.</div>{{end}}
     </div>
     {{end}}
   </div>
@@ -107,7 +107,7 @@
       <input type="checkbox" id="pin_adresa_potvrdena" name="pin_adresa_potvrdena" value="1" {{if .User.PotvrdaAdreseVrijedi}}checked data-potvrdena="{{.User.PINAdresaPotvrdena}}"{{end}}>
       Adresa je provjerena: PIN smije ići na nju i izvan @{{.DomenaPIN}}
     </label>
-    <div class="form-help" id="pin-adresa-pomoc">Treba samo za adresu izvan @{{.DomenaPIN}}, npr. djelatniku tvrtke izvođača: označite tek kad ste provjerili da adresa pripada toj osobi. Potvrda vrijedi samo za upisanu adresu; promijeni li se adresa, prestaje.{{if .User.PotvrdaAdreseVrijedi}} Potvrdio {{.User.PINAdresuPotvrdio}}{{with .AdresaPIN}}{{if .PotvrdenoTekst}}, {{.PotvrdenoTekst}}{{else}}.{{end}}{{else}}.{{end}}{{end}}</div>
+    <div class="form-help" id="pin-adresa-pomoc">Treba samo za adresu izvan @{{.DomenaPIN}}, npr. djelatniku tvrtke izvođača: označi tek kad provjeriš da adresa pripada toj osobi. Potvrda vrijedi samo za upisanu adresu; promijeni li se adresa, prestaje.{{if .User.PotvrdaAdreseVrijedi}} Potvrdio {{.User.PINAdresuPotvrdio}}{{with .AdresaPIN}}{{if .PotvrdenoTekst}}, {{.PotvrdenoTekst}}{{else}}.{{end}}{{else}}.{{end}}{{end}}</div>
     {{else if .AdresaPIN}}{{if eq .AdresaPIN.Vrsta "nepotvrdena"}}
     <div class="form-help">Adresa nije @{{.DomenaPIN}} i nije potvrđena, pa PIN za prijavu izvana na nju ne ide; potvrđuje je globalni administrator.</div>
     {{end}}{{end}}
@@ -148,9 +148,9 @@
       <option value="">{{if .Permissions.IsGlobalAdmin}}— bez uloge —{{else}}— odaberi ulogu —{{end}}</option>
       {{range .Roles}}<option value="{{.Value}}"{{if .Uprava}} data-uprava="1"{{end}} data-doseg="{{.Doseg}}">{{.Label}}</option>{{end}}
     </select>
-    {{if .Permissions.IsGlobalAdmin}}<div class="form-help">Bez uloge osoba se može prijaviti, ali samo gleda dok joj ulogu ne dodijelite.</div>{{end}}
+    {{if .Permissions.IsGlobalAdmin}}<div class="form-help">Bez uloge osoba se može prijaviti, ali samo gleda dok joj ulogu ne dodijeli.</div>{{end}}
   </div>
-  <div class="form-help mb-2">Doseg određuje uloga. Uloga razine 1 vrijedi za cijelu organizaciju; za ostale popunite polje koje uloga traži: „{{term "sektor"}}”, „{{term "podrucje"}}” ili „Dionice”. Uprava sektora i uprava branjenog područja dodjeljuju uloge samo u svom dosegu: uprava sektora uloge svoje razine ili niže, a uprava područja samo niže od svoje, npr. rukovoditelja dionice ili vodočuvara.</div>
+  <div class="form-help mb-2">Doseg određuje uloga. Uloga razine 1 vrijedi za cijelu organizaciju; za ostale popuni polje koje uloga traži: „{{term "sektor"}}”, „{{term "podrucje"}}” ili „Dionice”. Uprava sektora i uprava branjenog područja dodjeljuju uloge samo u svom dosegu: uprava sektora uloge svoje razine ili niže, a uprava područja samo niže od svoje, npr. rukovoditelja dionice ili vodočuvara.</div>
   <div class="form-row">
     <div class="form-group" data-doseg-polje="sektor">
       <label class="form-label" for="sector_id">{{term "sektor"}}</label>
@@ -194,9 +194,9 @@
     </label>
   {{if .Izvana}}
   <div class="form-group">
-    <label class="form-label" for="lozinka_racuna">Lozinka vašeg računa</label>
+    <label class="form-label" for="lozinka_racuna">Lozinka tvog računa</label>
     <input type="password" id="lozinka_racuna" name="lozinka_racuna" class="form-control" autocomplete="current-password" aria-describedby="lozinka-racuna-pomoc" style="max-width:240px;"{{if .PravoAdministratora}} data-pravo="1"{{end}}>
-    <div class="form-help" id="lozinka-racuna-pomoc">Stranicu ste otvorili izvana. Upišite lozinku svog računa kad dajete ili oduzimate pravo globalnog administratora, kad takvom računu mijenjate lozinku ili prijavu i kad potvrđujete adresu za PIN. Za ostale izmjene polje ostavite prazno.</div>
+    <div class="form-help" id="lozinka-racuna-pomoc">Stranica je otvorena izvana. Upiši lozinku svog računa kad daješ ili oduzimaš pravo globalnog administratora, kad takvom računu mijenjaš lozinku ili prijavu i kad potvrđuješ adresu za PIN. Za ostale izmjene polje ostavi prazno.</div>
   </div>
   <script>
   // polje lozinke računa postaje obavezno čim obrazac traži lozinku, da se

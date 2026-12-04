@@ -31,8 +31,8 @@ func TestSpremanjeLozinkePosteOdbija(t *testing.T) {
 		korisnik, lozinka string
 		poruka            string
 	}{
-		{"bez lozinke, ime iz profila", vod, "", "", "upišite korisničko ime"},
-		{"bez imena i adrese", &bezAdrese, "", "x", "upišite korisničko ime"},
+		{"bez lozinke, ime iz profila", vod, "", "", "upiši korisničko ime"},
+		{"bez imena i adrese", &bezAdrese, "", "x", "upiši korisničko ime"},
 		{"kriva lozinka", vod, `voda.int\vod`, "kriva", "odbio"},
 	} {
 		if _, err := o.akti.SpremiRacunPoste(ctx, x.u, x.korisnik, x.lozinka); err == nil || !strings.Contains(err.Error(), x.poruka) {

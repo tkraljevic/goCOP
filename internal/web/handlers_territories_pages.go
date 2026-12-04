@@ -96,7 +96,7 @@ func (h *TerritoriesHandler) ShowMunicipalityForm(w http.ResponseWriter, r *http
 		data.IsEdit = true
 		// Bez naselja obrazac bi pokazao prazan popis, pa bi izgledalo da ih nema.
 		if data.Settlements, err = h.territoryService.ListSettlements(r.Context(), m.ID, 0, ""); err != nil {
-			http.Error(w, "Naselja nisu učitana. Pokušajte ponovno za koji trenutak.", http.StatusInternalServerError)
+			http.Error(w, "Naselja nisu učitana. Pokušaj ponovno za koji trenutak.", http.StatusInternalServerError)
 			return
 		}
 	} else {

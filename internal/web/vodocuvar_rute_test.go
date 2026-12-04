@@ -263,7 +263,7 @@ func TestVodocuvarskiDnevnikKrozRute(t *testing.T) {
 		t.Fatalf("predaja krivom lozinkom: %s", l)
 	}
 	forma.Set("lozinka", "tajnammarkic")
-	if l := loc(zovi(markic, http.MethodPost, "/vodocuvar/spremi", forma)); !strings.Contains(l, "obrazložite") {
+	if l := loc(zovi(markic, http.MethodPost, "/vodocuvar/spremi", forma)); !strings.Contains(l, "obrazloži") {
 		t.Fatalf("predaja bez obrazloženja: %s", l)
 	}
 	forma.Set("zadatak_obavljeno_"+z2, "nije stigao, sutra")

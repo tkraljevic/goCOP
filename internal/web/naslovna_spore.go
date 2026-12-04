@@ -709,7 +709,7 @@ func redakBezZaduzenja(bez []models.User) (RedakKartice, bool) {
 	case 0:
 		return RedakKartice{}, false
 	case 1:
-		return RedakKartice{Ikona: "user", Glavno: "Djelatnik bez zaduženja", Sporedno: bez[0].FullName + " · dodijelite zaduženje ili zabilježite odlazak",
+		return RedakKartice{Ikona: "user", Glavno: "Djelatnik bez zaduženja", Sporedno: bez[0].FullName + " · dodijeli zaduženje ili zabilježi odlazak",
 			URL: "/users/" + bez[0].ID.String()}, true
 	}
 	var imena []string

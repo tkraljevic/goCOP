@@ -171,7 +171,7 @@ func citajPaketKarte(z *zip.Reader) (KartaManifest, *zip.File, error) {
 	case err != nil:
 		return m, nil, err
 	case m.Inacica > KartaInacica:
-		return m, nil, fmt.Errorf("paket karte je izdao noviji program (inačica %d) — nadogradite goCOP", m.Inacica)
+		return m, nil, fmt.Errorf("paket karte je izdao noviji program (inačica %d) — nadogradi goCOP", m.Inacica)
 	case kf == nil:
 		return m, nil, errors.New("u paketu nema karte")
 	}

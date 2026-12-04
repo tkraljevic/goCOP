@@ -222,7 +222,7 @@ func TestRadnoVrijemeNaListu(t *testing.T) {
 		unos := vdUnos("obilazak nasipa")
 		unos.Od, unos.Do = k.od, k.do
 		_, err := o.vs.Spremi(ctx, u, dan, unos, false)
-		vdGreska(t, err, "radno vrijeme upišite kao sate i minute")
+		vdGreska(t, err, "radno vrijeme upiši kao sate i minute")
 	}
 	if l := o.vdListIzBaze(t, u, dan); l != nil {
 		t.Fatalf("odbijeni upis spremio je list %+v", l)
@@ -425,7 +425,7 @@ func TestPredajaTraziOpis(t *testing.T) {
 	o.naDan(dan)
 
 	_, err := o.vs.Spremi(ctx, u, dan, UnosLista{Od: "07:00", Do: "15:00", Zapazanja: "nacrt"}, true)
-	vdGreska(t, err, "prije predaje upišite opis radnih aktivnosti; upisano je spremljeno kao nacrt")
+	vdGreska(t, err, "prije predaje upiši opis radnih aktivnosti; upisano je spremljeno kao nacrt")
 	if l := o.vdListIzBaze(t, u, dan); l == nil || l.Predan() || l.Zapazanja != "nacrt" || l.Broj != 1 {
 		t.Fatalf("odbijena predaja nije spremila nacrt: %+v", l)
 	}
@@ -479,7 +479,7 @@ func TestZadaciNaListuIPredaja(t *testing.T) {
 		unos := vdUnos("")
 		unos.Zadaci = map[string]UnosZadatka{ustava.ID: {Status: status, Obavljeno: "  "}}
 		_, err := o.vs.Spremi(ctx, u, dan, unos, false)
-		vdGreska(t, err, "uz zadatak „pregledati ustavu” upišite što je napravljeno ili zašto nije")
+		vdGreska(t, err, "uz zadatak „pregledati ustavu” upiši što je napravljeno ili zašto nije")
 	}
 
 	// nepoznato stanje s obrasca odbija se, i stanje iz ranije evidencije
@@ -574,7 +574,7 @@ func TestPredajaTraziObrazlozenjeNeobavljenogZadatka(t *testing.T) {
 	z := o.vdZadatak(t, u, "pregledati ustavu", dan)
 
 	_, err := o.vs.Spremi(ctx, u, dan, vdUnos("obilazak"), true)
-	vdGreska(t, err, "zadatak „pregledati ustavu” nije obavljen: prije predaje obrazložite zašto")
+	vdGreska(t, err, "zadatak „pregledati ustavu” nije obavljen: prije predaje obrazloži zašto")
 	unos := vdUnos("obilazak")
 	unos.Zadaci = map[string]UnosZadatka{z.ID: {Status: models.ZadatakOtvoren, Obavljeno: " \t "}}
 	_, err = o.vs.Spremi(ctx, u, dan, unos, true)

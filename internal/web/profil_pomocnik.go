@@ -74,7 +74,7 @@ func (h *UsersHandler) profilPomocnika(r *http.Request, novi *NoviKljucPomocnika
 	kljucevi, err := k.Popis(r.Context(), u.ID.String())
 	if err != nil {
 		log.Printf("ključevi pomoćnika: %v", err)
-		p.Greska = "Ključevi se trenutno ne mogu pročitati. Pokušajte ponovno za koji trenutak."
+		p.Greska = "Ključevi se trenutno ne mogu pročitati. Pokušaj ponovno za koji trenutak."
 	}
 	p.Kljucevi, p.Stanje = retciKljuceva(kljucevi, time.Now())
 	return p
@@ -139,7 +139,7 @@ func (h *UsersHandler) osobaZaKljuc(r *http.Request) (*models.User, *pomocnik.Kl
 	case u == nil:
 		return nil, nil, service.ErrUserNotFound
 	case viewing:
-		return nil, nil, errors.New("Ključevi se ne izrađuju ni ne opozivaju tuđim očima. Vratite se svojim očima.")
+		return nil, nil, errors.New("Ključevi se ne izrađuju ni ne opozivaju tuđim očima. Vrati se svojim očima.")
 	}
 	return u, k, nil
 }
@@ -179,12 +179,12 @@ func porukaKljuca(err error) string {
 	case errors.Is(err, pomocnik.ErrNemaKljuca):
 		return "Ključa nema ili je već opozvan."
 	case errors.Is(err, pomocnik.ErrImeKljuca):
-		return fmt.Sprintf("Upišite ime ključa, najviše %d znakova.", pomocnik.NajviseZnakovaImena)
+		return fmt.Sprintf("Upiši ime ključa, najviše %d znakova.", pomocnik.NajviseZnakovaImena)
 	case errors.Is(err, pomocnik.ErrPrevisheKljuceva):
-		return fmt.Sprintf("Imate već %d ključeva. Opozovite one koje više ne koristite.", pomocnik.NajviseKljuceva)
+		return fmt.Sprintf("Imaš već %d ključeva. Opozovi one koje više ne koristiš.", pomocnik.NajviseKljuceva)
 	}
 	log.Printf("ključevi pomoćnika: %v", err)
-	return "Ključ se trenutno ne može spremiti. Pokušajte ponovno za koji trenutak."
+	return "Ključ se trenutno ne može spremiti. Pokušaj ponovno za koji trenutak."
 }
 
 // jednomNaProfilu je ono što se na profilu pokazuje samo na stranici iza

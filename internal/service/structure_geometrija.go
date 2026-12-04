@@ -113,7 +113,7 @@ func (s *StructureService) SetGeometry(ctx context.Context, perms *models.UserPe
 		return errors.New("objekt nije pronađen")
 	}
 	if !s.CanEdit(perms, current) {
-		return errors.New("nemate pravo uređivati ovaj objekt")
+		return errors.New("nemaš pravo uređivati ovaj objekt")
 	}
 	if strings.TrimSpace(geojson) != "" {
 		if geojson, err = PripremiGeometrijuObjekta(current.Kind, geojson); err != nil {

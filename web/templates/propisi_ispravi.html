@@ -20,7 +20,7 @@
   </div>
 </div>
 
-{{range $c.Napomene}}<div class="dash-traka propis-traka" role="status">{{icon "triangle-alert"}}<span>Program nije primijenio odredbu izmjene: {{.}} Ispravite članak ručno, prema prethodnom stanju i odredbi izmjene.</span></div>{{end}}
+{{range $c.Napomene}}<div class="dash-traka propis-traka" role="status">{{icon "triangle-alert"}}<span>Program nije primijenio odredbu izmjene: {{.}} Ispravi članak ručno, prema prethodnom stanju i odredbi izmjene.</span></div>{{end}}
 {{with .Greska}}<div class="dash-traka propis-traka propis-greska" role="alert">{{icon "triangle-alert"}}<span>{{.}}</span></div>{{end}}
 
 <div class="propis-slaganje-stupci propis-ispravak-izvori">
@@ -59,7 +59,7 @@
       <div class="urednik-polje form-control urednik-propisa-polje" contenteditable="true" spellcheck="true" aria-label="Tekst članka"></div>
     </div>
     <textarea class="form-control propis-retci" id="tekst-clanka" name="tekst" rows="16" spellcheck="true">{{.Tekst}}</textarea>
-    <p class="form-help urednik-uputa-bez">Svaki stavak i svaka točka u svom retku: „(1) …”, „1. …”, „a) …” ili „– …”. Točku ispod točke uvucite s dva razmaka.{{if .Tablica}} Redak „[tablica]” je tablica iz teksta; ona se ovdje ne mijenja.{{end}}</p>
+    <p class="form-help urednik-uputa-bez">Svaki stavak i svaka točka u svom retku: „(1) …”, „1. …”, „a) …” ili „– …”. Točku ispod točke uvuci s dva razmaka.{{if .Tablica}} Redak „[tablica]” je tablica iz teksta; ona se ovdje ne mijenja.{{end}}</p>
     <p class="form-help urednik-uputa" hidden>Brojeve stavaka (1), (2) i točaka 1., 2. vodi uređivač: ne tipkaju se, a kad se stavak ili točka doda ili obriše, brojevi se slože sami. Broj s dodanim slovom (4.a) ostaje kakav jest. Zalijepljeni tekst gubi oblikovanje.{{if .Tablica}} Redak „[tablica]” je tablica iz teksta; ona se ovdje ne mijenja.{{end}}</p>
     <button type="submit" name="radnja" value="pregled" class="btn btn-secondary btn-sm" formnovalidate>Pokaži promjene</button>
   </section>
@@ -67,12 +67,12 @@
   <section class="reg-card propis-ispravak-promjene">
     <h2>Promjene prema prethodnom stanju</h2>
     {{template "propisPromjene" .Promjene}}
-    <p class="form-help">Izbrisano je prekriženo, a dodano crtkano podcrtano, oboje u boji izmjene, isto kao u čitanju propisa. Nakon upisa pritisnite „Pokaži promjene”.</p>
+    <p class="form-help">Izbrisano je prekriženo, a dodano crtkano podcrtano, oboje u boji izmjene, isto kao u čitanju propisa. Nakon upisa pritisni „Pokaži promjene”.</p>
   </section>
 
   <section class="reg-card propis-ispravak-razlog">
     <div class="form-group list-polje">{{icon "pencil"}}<label class="form-label" for="razlog-ispravka">Razlog ispravka (obavezno)</label><textarea class="form-control" id="razlog-ispravka" name="razlog" rows="2" required>{{.Razlog}}</textarea></div>
-    <p class="form-help">Spremanje potvrđuje članak s ovim tekstom, uz vaše ime, vrijeme i razlog. Prijašnji tekst ostaje u povijesti članka.</p>
+    <p class="form-help">Spremanje potvrđuje članak s ovim tekstom, uz tvoje ime, vrijeme i razlog. Prijašnji tekst ostaje u povijesti članka.</p>
   </section>
 
   <div class="propisi-gumbi propis-ispravak-gumbi">

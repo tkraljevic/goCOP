@@ -94,13 +94,13 @@ const (
 
 // Greške drugog koraka; poruke su za korisnika
 var (
-	ErrDrugiKorakIstekao     = errors.New("prijava je istekla; prijavite se ponovno")
+	ErrDrugiKorakIstekao     = errors.New("prijava je istekla; prijavi se ponovno")
 	ErrKrivKod               = errors.New("kod nije točan")
-	ErrPrevisePokusaja       = errors.New("previše krivih kodova; prijavite se ponovno")
-	ErrKodoviZakljucani      = errors.New("previše krivih kodova u zadnjih sat vremena; pokušajte ponovno za sat")
-	ErrOblikKoda             = errors.New("upišite PIN od 6 znamenki ili kod oblika R3-XXXX-XXXX ili P-XXXX-XXXX")
+	ErrPrevisePokusaja       = errors.New("previše krivih kodova; prijavi se ponovno")
+	ErrKodoviZakljucani      = errors.New("previše krivih kodova u zadnjih sat vremena; pokušaj ponovno za sat")
+	ErrOblikKoda             = errors.New("upiši PIN od 6 znamenki ili kod oblika R3-XXXX-XXXX ili P-XXXX-XXXX")
 	ErrPonovnoPrerano        = errors.New("novi PIN može se tražiti najranije minutu nakon prethodnog")
-	ErrSlanjeOgraniceno      = errors.New("poslano je previše PIN-ova; pričekajte nekoliko minuta ili upišite rezervni kod")
+	ErrSlanjeOgraniceno      = errors.New("poslano je previše PIN-ova; pričekaj nekoliko minuta ili upiši rezervni kod")
 	ErrNemaPosiljatelja      = errors.New("na ovom čvoru nije upisan račun za slanje PIN-a")
 	ErrPosiljateljNeispravan = errors.New("poslužitelj e-pošte odbio je lozinku računa za slanje PIN-a; administrator je mora upisati ponovno")
 	ErrSlanjeZastalo         = errors.New("slanje PIN-a privremeno ne radi (veza s poslužiteljem e-pošte)")
@@ -109,18 +109,18 @@ var (
 	ErrNeispravnaAdresa      = errors.New("adresa e-pošte nije ispravna")
 	ErrAdresaNijeDopustena   = errors.New("PIN se šalje samo na službenu adresu e-pošte ili na adresu koju je potvrdio administrator")
 	ErrZajednickaAdresa      = errors.New("istu adresu e-pošte ima još netko, pa se PIN na nju ne šalje")
-	ErrTudjimOcima           = errors.New("dok gledate tuđim očima, ovo nije dopušteno; vratite se svojim očima")
+	ErrTudjimOcima           = errors.New("dok gledaš tuđim očima, ovo nije dopušteno; vrati se svojim očima")
 	ErrProbaPotrebna         = errors.New("PIN izvana može se uključiti tek nakon uspješnog probnog PIN-a na ovom čvoru")
 	ErrNemaKljucaPrijave     = errors.New("ključ čvora za drugi korak prijave nije postavljen")
-	ErrPromjenaAdreseIzvana  = errors.New("adresu e-pošte ne možete mijenjati izvana: promijenite je iz ureda (lokalna mreža) ili zamolite administratora")
-	ErrAdresaPrijeLozinke    = errors.New("adresu e-pošte možete promijeniti tek nakon što postavite novu lozinku")
+	ErrPromjenaAdreseIzvana  = errors.New("adresu e-pošte ne možeš mijenjati izvana: promijeni je iz ureda (lokalna mreža) ili zamoli administratora")
+	ErrAdresaPrijeLozinke    = errors.New("adresu e-pošte možeš promijeniti tek nakon što postaviš novu lozinku")
 )
 
 // Greške uključivanja PIN-a i promjene adrese; poruke su za korisnika
 var (
 	ErrUkljuciIzvana            = errors.New("PIN se uključuje na javnoj adresi čvora kroz koji se ljudi prijavljuju izvana, nakon probnog PIN-a na tom čvoru")
-	ErrVlastitaAdresaIzAdresara = errors.New("svoju adresu e-pošte ne mijenjate iz adresara: promijenite je na svom profilu (iz ureda, uz trenutnu lozinku)")
-	ErrAdresaZauzeta            = errors.New("tu adresu e-pošte već ima drugi djelatnik; javite administratoru")
+	ErrVlastitaAdresaIzAdresara = errors.New("svoju adresu e-pošte ne mijenjaš iz adresara: promijeni je na svom profilu (iz ureda, uz trenutnu lozinku)")
+	ErrAdresaZauzeta            = errors.New("tu adresu e-pošte već ima drugi djelatnik; javi administratoru")
 )
 
 // AdresaIzvanDomene je adresa izvan dopuštene domene (DopustenaAdresa);
@@ -133,7 +133,7 @@ type AdresaIzvanDomene struct {
 
 func (e AdresaIzvanDomene) Error() string {
 	if e.Vlastita {
-		return "svoju adresu e-pošte mijenjate samo na adresu @" + e.Domena +
+		return "svoju adresu e-pošte mijenjaš samo na adresu @" + e.Domena +
 			"; adresu izvan te domene (npr. u tvrtki izvođača) upisuje i potvrđuje administrator"
 	}
 	return "PIN se šalje samo na službenu adresu e-pošte (@" + e.Domena + ") ili na adresu koju je potvrdio administrator"
@@ -750,7 +750,7 @@ func (d *DrugiKorak) SpremiPosiljatelja(ctx context.Context, actor *models.UserP
 	}
 	korisnik, adresa = strings.TrimSpace(korisnik), strings.TrimSpace(adresa)
 	if korisnik == "" || lozinka == "" {
-		return nil, errors.New("upišite korisničko ime i lozinku računa za slanje")
+		return nil, errors.New("upiši korisničko ime i lozinku računa za slanje")
 	}
 	p := d.postavkePoste(ctx)
 	if !p.Podesena() {
@@ -775,7 +775,7 @@ func (d *DrugiKorak) SpremiPosiljatelja(ctx context.Context, actor *models.UserP
 		}
 		kontakti, err := d.postar.Imenik(ctx, p, posta.Racun{Korisnik: ime, Lozinka: lozinka}, upit)
 		if err != nil || len(kontakti) != 1 || kontakti[0].Email == "" {
-			return nil, nakonPrijave{errors.New("adresa pošiljatelja nije pronađena u adresaru; upišite je")}
+			return nil, nakonPrijave{errors.New("adresa pošiljatelja nije pronađena u adresaru; upiši je")}
 		}
 		adresa = kontakti[0].Email
 	}
@@ -1044,7 +1044,7 @@ func porukaPIN(za, pin, ip string, kad time.Time) posta.Poruka {
 	tekst := "Kod za prijavu u goCOP: " + pin + "\n\n" +
 		"Vrijedi " + fmt.Sprint(int(TrajanjePrijaveNaCekanju/time.Minute)) + " minuta i samo za jednu prijavu.\n" +
 		"Prijava: " + kadTekst(kad) + odakle + ".\n\n" +
-		"Ako se niste vi prijavljivali, netko zna vašu lozinku: promijenite je odmah na svom profilu u goCOP-u i javite administratoru.\n"
+		"Ako ta prijava nije tvoja, netko zna tvoju lozinku: promijeni je odmah na svom profilu u goCOP-u i javi administratoru.\n"
 	return posta.Poruka{Za: mail.Address{Address: za}, Predmet: "goCOP: kod za prijavu", Tekst: tekst, Kad: kad}
 }
 
@@ -1114,9 +1114,9 @@ func (d *DrugiKorak) JaviPromjenuAdrese(ctx context.Context, u *models.User, sta
 		novaTekst = "(prazno)"
 	}
 	m := posta.Poruka{Za: mail.Address{Address: strings.TrimSpace(stara)}, Predmet: "goCOP: promijenjena adresa e-pošte", Kad: kad,
-		Tekst: "Adresa e-pošte vašeg računa " + u.Username + " u goCOP-u promijenjena je " + kadTekst(kad) + " u: " + novaTekst + ".\n" +
+		Tekst: "Adresa e-pošte tvog računa " + u.Username + " u goCOP-u promijenjena je " + kadTekst(kad) + " u: " + novaTekst + ".\n" +
 			"Na nju ubuduće stiže kod za prijavu izvana.\n\n" +
-			"Ako to niste bili vi, odmah javite administratoru.\n"}
+			"Ako ne znaš za tu promjenu, odmah javi administratoru.\n"}
 	if err := d.posalji(ctx, brojiloPIN, u.ID.String(), m, false); err != nil {
 		log.Printf("prijava izvana: obavijest o promjeni adrese za %s nije poslana: %v", u.Username, err)
 	}
@@ -1711,7 +1711,7 @@ func (d *DrugiKorak) IzdajPrivremeniKod(ctx context.Context, actor *models.UserP
 		return "", time.Time{}, ErrUserNotFound
 	}
 	if actor != nil && actor.User.ID == target.ID {
-		return "", time.Time{}, errors.New("privremeni kod ne izdaje se samome sebi; napravite rezervne kodove na svom profilu")
+		return "", time.Time{}, errors.New("privremeni kod ne izdaje se samome sebi; napravi rezervne kodove na svom profilu")
 	}
 	if err := smijePonistiti(actor, target, sektoriPodrucja(d.korisnici.ListAreas)); err != nil {
 		return "", time.Time{}, err
