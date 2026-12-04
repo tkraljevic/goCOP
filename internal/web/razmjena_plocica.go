@@ -225,7 +225,7 @@ var razmjenaTmpl = template.Must(template.New("razmjena").Funcs(template.FuncMap
   {{else}}
   {{range .Upozorenja}}<div class="razmjena-upozorenje">{{icon "triangle-alert"}} {{.}}</div>{{end}}
   <div class="table-responsive"><table class="data-table razmjena-tablica">
-    <thead><tr><th>Čvor</th><th>Stanje</th><th>Zadnja razmjena</th><th style="text-align:right;">primljeno / poslano</th><th>Usklađenost</th></tr></thead>
+    <thead><tr><th>Računalo</th><th>Stanje</th><th>Zadnja razmjena</th><th style="text-align:right;">primljeno / poslano</th><th>Usklađenost</th></tr></thead>
     <tbody>
     {{range .Cvorovi}}<tr>
       <td><strong>{{.Naziv}}</strong>{{if .Verzija}}<div class="reg-card-sub">{{.Verzija}}{{if .Razlicita}} — drukčija od ovog računala{{end}}</div>{{else if .Razlicita}}<div class="reg-card-sub">starija inačica (ne javlja je)</div>{{end}}</td>
