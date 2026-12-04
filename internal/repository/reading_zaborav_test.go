@@ -205,3 +205,48 @@ func TestUpisiZaboravProduzuje(t *testing.T) {
 		t.Errorf("%d razdoblja, kraj %v, %v", n, kraj, err)
 	}
 }
+
+// Kad brisanje iz knjige padne, očitanje ostaje u bazi zajedno sa svojim
+// verzijama, pa ga sljedeće brisanje obriše cijelog. Prije je očitanje već
+// bilo obrisano, a verzije su ostale u knjizi zauvijek.
+func TestZaboraviJavnaKnjigaPadneOcitanjeOstaje(t *testing.T) {
+	ctx := context.Background()
+	repo, _ := bazaSJavnim(t)
+	staro := javnoUBazi(satJavni(1, 6), 120, "")
+	// kasnije očitanje u istom kanalu drži najveću verziju, pa verzija
+	// starog nije ona koju granica čuva
+	if _, err := repo.ImportBatch(ctx, []models.Reading{staro, javnoUBazi(satJavni(5, 6), 150, "")}); err != nil {
+		t.Fatal(err)
+	}
+	stanje := func() (ocitanja, verzija int) {
+		t.Helper()
+		if err := repo.db.QueryRow(`SELECT count(*) FROM readings WHERE id = ?`, staro.ID).Scan(&ocitanja); err != nil {
+			t.Fatal(err)
+		}
+		if err := repo.db.QueryRow(`SELECT count(*) FROM record_versions WHERE entity = ? AND entity_id = ?`,
+			EntityReadings, staro.ID).Scan(&verzija); err != nil {
+			t.Fatal(err)
+		}
+		return ocitanja, verzija
+	}
+	if _, err := repo.db.Exec(`CREATE TRIGGER ne_brisi_verzije BEFORE DELETE ON record_versions
+		BEGIN SELECT RAISE(ABORT, 'zauzeto'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.ZaboraviJavna(ctx, satJavni(4, 0)); err == nil {
+		t.Fatal("brisanje iz knjige palo je bez greške")
+	}
+	if o, v := stanje(); o != 1 || v == 0 {
+		t.Fatalf("nakon pada knjige: očitanja %d, verzija %d; očekivano oboje ostaje", o, v)
+	}
+	if _, err := repo.db.Exec(`DROP TRIGGER ne_brisi_verzije`); err != nil {
+		t.Fatal(err)
+	}
+	iz, err := repo.ZaboraviJavna(ctx, satJavni(4, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o, v := stanje(); o != 0 || v != 0 || iz.Obrisano != 1 || iz.Verzija == 0 {
+		t.Errorf("ponovno brisanje: očitanja %d, verzija %d, ishod %+v; očekivano sve obrisano", o, v, iz)
+	}
+}
