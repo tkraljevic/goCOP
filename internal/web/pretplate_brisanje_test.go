@@ -331,7 +331,7 @@ func TestPrijedlogNaStraniciNudiStoNedostaje(t *testing.T) {
 	vodocuvar := kaoAdmin
 	vodocuvar.korisnik = &models.User{FullName: "Ivo Ivić", Duties: []models.Duty{{IsActive: true, IsPrimary: true, AreaID: &bp16, SectorID: &sektor}}}
 	prosla := time.Now().In(models.Zagreb).Year() - 1
-	if stranica := s.prikaziKao(t, vodocuvar); !strings.Contains(stranica, fmt.Sprintf("Prijedlog iz vašeg zaduženja, BP 16: pratiti <b>vodočuvarski dnevnik, očitanja, prijave s terena i dnevnike radova</b> od godine %d. Uz zapise stižu slike, bez PDF-ova, a primljene slike ostaju na ovom računalu 90 dana.", prosla)) {
+	if stranica := s.prikaziKao(t, vodocuvar); !strings.Contains(stranica, fmt.Sprintf("Prijedlog iz tvog zaduženja, BP 16: pratiti <b>vodočuvarski dnevnik, očitanja, prijave s terena i dnevnike radova</b> od godine %d. Uz zapise stižu slike, bez PDF-ova, a primljene slike ostaju na ovom računalu 90 dana.", prosla)) {
 		t.Error("stranica nema prijedlog za sve četiri vrste")
 	}
 	for _, vrsta := range []string{"dnevnici", "prijave"} {
@@ -339,7 +339,7 @@ func TestPrijedlogNaStraniciNudiStoNedostaje(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if stranica := s.prikaziKao(t, vodocuvar); !strings.Contains(stranica, fmt.Sprintf("Prijedlog iz vašeg zaduženja, BP 16: pratiti <b>vodočuvarski dnevnik i očitanja</b> od godine %d.", prosla)) {
+	if stranica := s.prikaziKao(t, vodocuvar); !strings.Contains(stranica, fmt.Sprintf("Prijedlog iz tvog zaduženja, BP 16: pratiti <b>vodočuvarski dnevnik i očitanja</b> od godine %d.", prosla)) {
 		t.Error("stranica ne nudi ono što starom prijedlogu nedostaje")
 	}
 	prijedlog := url.Values{"predlog": {"1"}, "area_id": {"16"}, "year_from": {strconv.Itoa(prosla)}, "razina": {"pregled"}, "drzi_dana": {"90"}}

@@ -323,7 +323,7 @@ func opisPotpisnika(izdao string, p peers.Potpisnik) (string, error) {
 		return "Paket je potpisalo ovo računalo.", nil
 	}
 	return "", fmt.Errorf("paket kaže da ga je izdalo računalo %[1]s. Ovo računalo još nije u mreži, "+
-		"pa ne može provjeriti je li %[1]s u istoj mreži. Primite ovo računalo u mrežu, pa paket ugradite ponovno", izdao)
+		"pa ne može provjeriti je li %[1]s u istoj mreži. Primi ovo računalo u mrežu, pa paket ugradi ponovno", izdao)
 }
 
 // procitajPotpisan čita paket i provjerava njegov potpis (potpisPaketa)
