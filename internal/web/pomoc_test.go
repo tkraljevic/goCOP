@@ -67,7 +67,7 @@ func TestPomocOpisujeStalniCvorITunelskuRazmjenu(t *testing.T) {
 		"sigurnosno učvršćivanje nije", "<code>x/net</code>",
 		"izdanje programa", "stariji program još ne razumije",
 		"od danas, piše i kad ga je javilo", "promijenio ga je noviji, vidi se odmah, ali se ne",
-		"malo mjesta: manje od 10 GB ili", "manje od 10 % diska", "Ako ne znate kako, javite administratoru.",
+		"malo mjesta: manje od 10 GB ili", "manje od 10 % diska", "Ako ne znaš kako, javi administratoru.",
 		"stiže i e-poštom, jednom na dan", "spremile lozinku sandučića",
 	} {
 		if !strings.Contains(h, want) {
@@ -110,11 +110,11 @@ func TestPomocOpisujePotvrduAdreseZaPIN(t *testing.T) {
 func TestPomocObjasnjavaKontroleKarte(t *testing.T) {
 	h := pomocHTML(t)
 	for _, want := range []string{
-		"puni zaslon", "vaš položaj", "Kotačić miša", "dva prsta", "Strelice su jedan kvadrat", "dolje desno, iznad gumba sa slojevima",
+		"puni zaslon", "tvoj položaj", "Kotačić miša", "dva prsta", "Strelice su jedan kvadrat", "dolje desno, iznad gumba sa slojevima",
 		"ne sprema se", "Moj položaj", "HTTPS veze", "Ravnalo", "po nasipu", "Dodaj točku",
 		"Briši vrhove", "Prianjanje</strong> (magnet)", "Poništi", "Ctrl+Z", "poklapa s nasipom", "Mjerilo je obavezno", "Kao na\n      zaslonu", "A0",
 		"bilo gdje unutra", "Okvir na sredinu karte", "Natrag na kartu",
-		"<strong>Moje letve</strong> ostavlja letve koje ste", "Kartu zumiranu na letve s popisa", "popis ostaje lijevo", "<strong>Uvoz i\n      izvoz</strong>",
+		"<strong>Moje letve</strong> ostavlja letve s tvojim", "Kartu zumiranu na letve s popisa", "popis ostaje lijevo", "<strong>Uvoz i\n      izvoz</strong>",
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("pomoć ne objašnjava kontrolu karte %q", want)
@@ -421,7 +421,7 @@ func TestPomocOpisujeDubinuArhivuLedIZaglavlje(t *testing.T) {
 		"Daje samo jedan broj, bez raspona.",
 		"jednom na dan, za četiri dana unaprijed",
 		"Zbroj hladnih dana čita temperature od 30 dana prije početka sezone",
-		"Kad je letva pod ledom ili joj se ne može prići, upišite samo",
+		"Kad je letva pod ledom ili joj se ne može prići, upiši samo",
 		"upisuje se kao led bez vrste, a ne kao prazno",
 		"Od ledohoda se razlikuje po tome što led stoji.",
 		"Od ledostaja se razlikuje po tome što zatvara protok",
