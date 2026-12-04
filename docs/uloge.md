@@ -265,8 +265,8 @@ globalni administrator Dokumente sakrio na njegovoj stranici.
 Propise (Dokumenti › Propisi) čita svatko tko je prijavljen, i bez
 Dokumenata, pa i vodočuvar svoj pravilnik. To su propisi iz Narodnih
 novina i oni objavljeni drugdje, npr. pravilnik odobren u međudržavnoj
-komisiji. Propise
-učitava, izmjene dodaje i uklanja ih globalni administrator.
+komisiji. Propise učitava, izmjene dodaje i uklanja ih globalni
+administrator.
 
 ## Kako vaša organizacija zove uloge i razine
 

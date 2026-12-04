@@ -115,9 +115,9 @@ kartu i dalje treba prenijeti njezinim paketom `.cop`.
 ### Što koje računalo dobiva
 
 Ustroj, registri i djelatnici zajednički su i dolaze na svako računalo.
-Isto vrijedi za prijave grešaka, prijedloge i pitanja poslane iz programa: tekst, ime
-i uloga osobe, stranica s koje je prijava poslana i slika zaslona, ako je osoba
-doda. Sliku u programu vide samo administrator i osoba koja ju je poslala.
+Isto vrijedi za prijave grešaka, prijedloge i pitanja poslane iz programa:
+tekst, ime i uloga osobe, stranica s koje je prijava poslana i slika zaslona,
+ako je osoba doda. Sliku u programu vide samo administrator i osoba koja ju je poslala.
 Svako računalo samo briše sliku 30 dana nakon što je prijava riješena, a prijava
 i tekst ostaju. Ako se prijava prije toga vrati iz stanja „riješeno”, slika
 ostaje.
@@ -347,11 +347,12 @@ dvije kasnije. Nenamjerni povratak na stariju inačicu primatelj odbija.
 Računalo koje preuzima izvore svaki dan poslije ponoći uloži završene dane
 u arhivu. Ostalim računalima paketi idu najviše jednom tjedno, a odmah kod
 velike promjene. Popis očitanja, izvozi i pomoćnik stara javna očitanja
-čitaju iz arhive. Zato svako računalo javno očitanje starije od 90 dana
-briše iz svoje baze, ali samo kad ga njegova arhiva drži s istim
+čitaju iz arhive. Zato svako računalo jednom dnevno javno očitanje starije
+od 90 dana briše iz svoje baze, ali samo kad ga njegova arhiva drži s istim
 vodostajem. Očitanje s bilješkom, procijenjeno ili sumnjivo ostaje u bazi,
-jer na njemu je trag čovjeka. Operativna očitanja zatvorene godine
-administrator i dalje može uložiti u arhivu i sam.
+jer na njemu je trag čovjeka. Ostaje i sat koji je arhiva izdvojila kao
+kvar. Dok traje obrana, ne briše se ništa. Operativna očitanja zatvorene
+godine administrator i dalje može uložiti u arhivu i sam.
 
 ## Prognoza
 
