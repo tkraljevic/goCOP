@@ -564,7 +564,7 @@ func TestHistorijatCrtaArhivu(t *testing.T) {
 	html := iscrtaj(t, "station_history.html", StationPageData{
 		CurrentUser:  &models.User{FullName: "Provjera"},
 		Permissions:  &models.UserPermissions{IsGlobalAdmin: true},
-		Station:      models.Station{ID: uuid.MustParse("c625fa9d-0425-5115-8c49-8819cbb17bbd"), Name: "Batina", Code: "batina"},
+		Station:      models.Station{ID: uuid.MustParse("c625fa9d-0425-5115-8c49-8819cbb17bbd"), Name: "Primjer", Code: "primjer"},
 		Profili:      []models.ProfilKorita{profil},
 		Profil:       &profil,
 		Crtez:        crtez,
@@ -574,12 +574,12 @@ func TestHistorijatCrtaArhivu(t *testing.T) {
 		// Protok stoji uz trenutno stanje, a taj odjeljak traži i spojeni niz —
 		// prije je protok dolazio iz natpisa uz presjek, kojeg na kartici više nema.
 		Sada: &models.SpojenaVrijednost{Kad: kad, Vrijednost: 300, Izvor: "his2000", Vrsta: "srednjak"},
-		Spojevi: []models.SpojDoseg{{Letva: "batina", Velicina: "vodostaj", Korak: "satni",
+		Spojevi: []models.SpojDoseg{{Letva: "primjer", Velicina: "vodostaj", Korak: "satni",
 			Od: "2001-03-09", Do: "2026-07-31", Zapisa: 222624}},
 		Nizovi: []models.HidroNiz{
-			{ID: 1, Letva: "batina", Izvor: "his2000", Velicina: "vodostaj", Vrsta: "satni",
+			{ID: 1, Letva: "primjer", Izvor: "his2000", Velicina: "vodostaj", Vrsta: "satni",
 				Od: "2001-03-09", Do: "2026-07-31", Zapisa: 222624},
-			{ID: 2, Letva: "batina", Izvor: "preracun-mohacs", Velicina: "vodostaj", Vrsta: "srednjak",
+			{ID: 2, Letva: "primjer", Izvor: "preracun-mohacs", Velicina: "vodostaj", Vrsta: "srednjak",
 				Od: "1.1.1901.", Do: "2001-03-08", Zapisa: 36493},
 		},
 		NizID: 1,
@@ -590,9 +590,9 @@ func TestHistorijatCrtaArhivu(t *testing.T) {
 		},
 		Krivulje: []models.HQKrivulja{{VrijediOd: "2024-01-01", Izvor: "DHMZ, HIS-2000",
 			Odsjecci: []models.HQOdsjecak{
-				{OdCm: -85, DoCm: 300, Oblik: models.OblikPolinom, P1: 0.1, P2: 512.754, P3: 1210.186},
-				{OdCm: 300, DoCm: 560, Oblik: models.OblikPolinom, P1: 66.063, P2: 158.727, P3: 1678.604},
-				{OdCm: 560, DoCm: 800, Oblik: models.OblikPolinom, P1: 218.145, P2: -1441.644, P3: 5871.3921},
+				{OdCm: -85, DoCm: 300, Oblik: models.OblikPolinom, P1: 0.6, P2: 498.2, P3: 1187.3},
+				{OdCm: 300, DoCm: 560, Oblik: models.OblikPolinom, P1: 58.4, P2: 176.9, P3: 1631},
+				{OdCm: 560, DoCm: 800, Oblik: models.OblikPolinom, P1: 204.7, P2: -1318.5, P3: 5417.2},
 			}}},
 	})
 	for _, want := range []string{
@@ -1092,16 +1092,16 @@ func TestRukovateljBezPohraneNePada(t *testing.T) {
 // izmišljanje.
 func TestPragoviNaGrafuProtoka(t *testing.T) {
 	cm := func(v int) *int { return &v }
-	letva := &models.Station{Name: "Batina",
+	letva := &models.Station{Name: "Primjer",
 		Prep: models.Threshold{Cm: cm(300)}, Regular: models.Threshold{Cm: cm(500)},
 		Emergency: models.Threshold{Cm: cm(650)}, State: models.Threshold{Cm: cm(800)}}
 	krivulje := []models.HQKrivulja{
 		{VrijediOd: "2016-01-01", Odsjecci: []models.HQOdsjecak{
-			{OdCm: -85, DoCm: 800, Oblik: models.OblikPolinom, P1: 18.933, P2: 538.85, P3: 1258.8}}},
+			{OdCm: -85, DoCm: 800, Oblik: models.OblikPolinom, P1: 21.6, P2: 511.3, P3: 1196.4}}},
 		{VrijediOd: "2001-01-01", VrijediDo: "2009-12-31", Odsjecci: []models.HQOdsjecak{
-			{OdCm: -70, DoCm: 250, Oblik: models.OblikPolinom, P1: 9.097, P2: 517.41, P3: 1139},
-			{OdCm: 250, DoCm: 500, Oblik: models.OblikPolinom, P1: 44.278, P2: 360.15, P3: 1312.3},
-			{OdCm: 500, DoCm: 800, Oblik: models.OblikPolinom, P1: 214.6, P2: -1463.1, P3: 6170.2998}}},
+			{OdCm: -70, DoCm: 250, Oblik: models.OblikPolinom, P1: 7.4, P2: 531.8, P3: 1102.6},
+			{OdCm: 250, DoCm: 500, Oblik: models.OblikPolinom, P1: 39.7, P2: 383.9, P3: 1270.5},
+			{OdCm: 500, DoCm: 800, Oblik: models.OblikPolinom, P1: 198.3, P2: -1347.6, P3: 5963}}},
 	}
 	poc := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
 	niz := func(v ...float64) []models.SpojenaVrijednost {
@@ -1119,7 +1119,7 @@ func TestPragoviNaGrafuProtoka(t *testing.T) {
 	if len(g.Thresholds) == 0 {
 		t.Fatal("na grafu protoka nema pragova obrane")
 	}
-	// pripremno stanje na 300 cm daje po službenoj krivulji 2.749 m³/s
+	// pripremno stanje na 300 cm daje po krivulji iz 2016. oko 2.925 m³/s
 	nasao := false
 	for _, p := range g.Thresholds {
 		if p.Label == "pripremno" {
@@ -1153,23 +1153,23 @@ func TestPragoviNaGrafuProtoka(t *testing.T) {
 // postoji — bez nje bi to bila izmišljena brojka.
 func TestKarticaPokazujePragoveUProtoku(t *testing.T) {
 	cm := func(v int) *int { return &v }
-	st := models.Station{ID: uuid.New(), Name: "Batina", Code: "batina",
+	st := models.Station{ID: uuid.New(), Name: "Primjer", Code: "primjer",
 		Prep: models.Threshold{Cm: cm(300)}, Regular: models.Threshold{Cm: cm(500)},
 		Emergency: models.Threshold{Cm: cm(650)}, State: models.Threshold{Cm: cm(800)}}
 	krivulje := []models.HQKrivulja{models.HQKrivulja{VrijediOd: "2026-01-01", Izvor: "DHMZ, HIS-2000",
 		Odsjecci: []models.HQOdsjecak{
-			{OdCm: -160, DoCm: 300, Oblik: models.OblikPolinom, P1: 0.1, P2: 512.754, P3: 1210.186},
-			{OdCm: 300, DoCm: 560, Oblik: models.OblikPolinom, P1: 66.063, P2: 158.727, P3: 1678.604},
-			{OdCm: 560, DoCm: 800, Oblik: models.OblikPolinom, P1: 218.145, P2: -1441.644, P3: 5871.3921},
+			{OdCm: -160, DoCm: 300, Oblik: models.OblikPolinom, P1: 0.6, P2: 498.2, P3: 1187.3},
+			{OdCm: 300, DoCm: 560, Oblik: models.OblikPolinom, P1: 58.4, P2: 176.9, P3: 1631},
+			{OdCm: 560, DoCm: 800, Oblik: models.OblikPolinom, P1: 204.7, P2: -1318.5, P3: 5417.2},
 		}}}
 
 	q := pragoviUProtoku(st, krivulje)
 	if len(q) != 4 {
 		t.Fatalf("pragova u protoku %d, očekivano 4", len(q))
 	}
-	// 300 cm po službenoj krivulji daje 2.749 m³/s
-	if q[0].Q < 2700 || q[0].Q > 2800 {
-		t.Errorf("pripremno stanje %v m³/s, očekivano oko 2749", q[0].Q)
+	// 300 cm po krivulji daje 2.687 m³/s
+	if q[0].Q < 2650 || q[0].Q > 2750 {
+		t.Errorf("pripremno stanje %v m³/s, očekivano oko 2687", q[0].Q)
 	}
 	if q[3].Q <= q[2].Q || q[2].Q <= q[1].Q {
 		t.Error("protoci pragova moraju rasti s vodostajem")
@@ -1186,7 +1186,7 @@ func TestKarticaPokazujePragoveUProtoku(t *testing.T) {
 		Station:     st, Krivulje: krivulje, PragoviQ: q,
 		PragoviKote: sProtokom(pragoviUKotama(st), q),
 	})
-	for _, want := range []string{"Pripremno stanje", "300 cm", "2.749 m³/s",
+	for _, want := range []string{"Pripremno stanje", "300 cm", "2.687 m³/s",
 		`<span class="threshold-pill prep protok">`} {
 		if !strings.Contains(html, want) {
 			t.Errorf("na kartici nema %q", want)
@@ -1392,25 +1392,25 @@ func TestOcitanjeDobivaProtokIzKrivulje(t *testing.T) {
 	cm := 300
 	krivulje := []models.HQKrivulja{models.HQKrivulja{VrijediOd: "2026-01-01", Izvor: "DHMZ, HIS-2000",
 		Odsjecci: []models.HQOdsjecak{
-			{OdCm: -160, DoCm: 300, Oblik: models.OblikPolinom, P1: 0.1, P2: 512.754, P3: 1210.186},
-			{OdCm: 300, DoCm: 560, Oblik: models.OblikPolinom, P1: 66.063, P2: 158.727, P3: 1678.604},
-			{OdCm: 560, DoCm: 800, Oblik: models.OblikPolinom, P1: 218.145, P2: -1441.644, P3: 5871.3921},
+			{OdCm: -160, DoCm: 300, Oblik: models.OblikPolinom, P1: 0.6, P2: 498.2, P3: 1187.3},
+			{OdCm: 300, DoCm: 560, Oblik: models.OblikPolinom, P1: 58.4, P2: 176.9, P3: 1631},
+			{OdCm: 560, DoCm: 800, Oblik: models.OblikPolinom, P1: 204.7, P2: -1318.5, P3: 5417.2},
 		}}}
 	podaci := ReadingHistoryData{
 		CurrentUser: &models.User{FullName: "P"},
 		Permissions: &models.UserPermissions{IsGlobalAdmin: true},
-		Station:     &models.Station{ID: uuid.New(), Name: "Batina", Code: "batina"},
-		GaugeName:   "Batina",
+		Station:     &models.Station{ID: uuid.New(), Name: "Primjer", Code: "primjer"},
+		GaugeName:   "Primjer",
 		Readings:    []models.Reading{{MeasuredAt: kad.UTC(), LevelCm: &cm}},
 		Latest:      &models.Reading{MeasuredAt: kad.UTC(), LevelCm: &cm},
 		Count:       1,
 		Krivulje:    krivulje,
 	}
 	html := iscrtaj(t, "reading_history.html", podaci)
-	// 300 cm po službenoj krivulji za 2026. daje 2.749 m³/s
-	if strings.Count(html, "2.749 m³/s") != 2 {
+	// 300 cm po krivulji za 2026. daje 2.687 m³/s
+	if strings.Count(html, "2.687 m³/s") != 2 {
 		t.Errorf("protok se očekuje uz zadnje očitanje i uz redak u tablici, nađeno %d puta",
-			strings.Count(html, "2.749 m³/s"))
+			strings.Count(html, "2.687 m³/s"))
 	}
 
 	podaci.Krivulje = nil
@@ -1795,19 +1795,19 @@ func TestUskiPresjekKorita(t *testing.T) {
 // razlogom, a protok izvan njega bio bi produljenje krivulje ondje gdje je
 // nitko nije mjerio.
 func TestSluzbenaKrivuljaPoOdsjeccima(t *testing.T) {
-	// DHMZ, Batina, 2026.
+	// izmišljena krivulja u obliku kakav objavljuje DHMZ
 	k := models.HQKrivulja{VrijediOd: "2026-01-01", Izvor: "DHMZ, HIS-2000",
 		Odsjecci: []models.HQOdsjecak{
-			{OdCm: -160, DoCm: 300, Oblik: models.OblikPolinom, P1: 0.1, P2: 512.754, P3: 1210.186},
-			{OdCm: 300, DoCm: 560, Oblik: models.OblikPolinom, P1: 66.063, P2: 158.727, P3: 1678.604},
-			{OdCm: 560, DoCm: 800, Oblik: models.OblikPolinom, P1: 218.145, P2: -1441.644, P3: 5871.3921},
+			{OdCm: -160, DoCm: 300, Oblik: models.OblikPolinom, P1: 0.6, P2: 498.2, P3: 1187.3},
+			{OdCm: 300, DoCm: 560, Oblik: models.OblikPolinom, P1: 58.4, P2: 176.9, P3: 1631},
+			{OdCm: 560, DoCm: 800, Oblik: models.OblikPolinom, P1: 204.7, P2: -1318.5, P3: 5417.2},
 		}}
 
-	// vrijednosti prepisane iz DHMZ-ove tablice
+	// vrijednosti izračunate iz odsječaka, kao u DHMZ-ovoj tablici
 	for _, p := range []struct {
 		cm   int
 		zeli float64
-	}{{-128, 554}, {0, 1210}, {300, 2749}, {560, 4639}, {800, 8300}} {
+	}{{-128, 551}, {0, 1187}, {300, 2687}, {560, 4453}, {800, 7970}} {
 		q, ok := k.Protok(p.cm)
 		if !ok {
 			t.Fatalf("%d cm: protok nije izračunat", p.cm)
@@ -1850,8 +1850,8 @@ func TestSluzbenaKrivuljaPoOdsjeccima(t *testing.T) {
 	// Potencijski oblik i dalje radi — njime su preračunati nizovi ondje gdje
 	// službene krivulje nema.
 	pot := models.HQKrivulja{Odsjecci: []models.HQOdsjecak{
-		{OdCm: -142, DoCm: 772, Oblik: models.OblikPotencija, P1: 19.4830, P2: 2.2128, P3: 6.65}}}
-	if q, ok := pot.Protok(300); !ok || q < 2900 || q > 2980 {
+		{OdCm: -150, DoCm: 780, Oblik: models.OblikPotencija, P1: 22.15, P2: 2.141, P3: 6.12}}}
+	if q, ok := pot.Protok(300); !ok || q < 2480 || q > 2550 {
 		t.Errorf("potencijski oblik dao %.0f m³/s pri 300 cm", q)
 	}
 }

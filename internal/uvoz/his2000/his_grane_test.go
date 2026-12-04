@@ -18,9 +18,9 @@ func TestProcitajOdbija(t *testing.T) {
 		"5170;1;;BATINA;DUNAV;80.45;45 50 45;18 51 17;174;3/22/2010;\r\n0,00;90,113;\r\n6,74;87,593;\r\n"
 	for ime, s := range map[string]struct{ sadrzaj, greska string }{
 		"prazna":             {"", "datoteka je prazna"},
-		"krivulje":           {"Krivulje protoka\r\nTip;H1;H2;A;B;C;D;\r\n1;100,0000;500,0000;43,2420;349,3200;700,0000;0,0000;\r\n", "u datoteci nema nijedne krivulje"},
-		"satni brzina":       {"Satni podaci postaje DALJ  za godinu 2001,  BRZINA  (m/s)\r\n 1. 1.2001  0;1;\r\n", `nepoznata veličina "BRZINA"`},
-		"dnevni brzina":      {"Dnevni podaci postaje DALJ - DUNAV,  BRZINA  (m/s)\r\n01.01.2001;1;\r\n", `nepoznata veličina "BRZINA"`},
+		"krivulje":           {"Krivulje protoka\r\nTip;H1;H2;A;B;C;D;\r\n1;100,0000;500,0000;37,6150;362,4800;655,0000;0,0000;\r\n", "u datoteci nema nijedne krivulje"},
+		"satni brzina":       {"Satni podaci postaje UZORAK  za godinu 2001,  BRZINA  (m/s)\r\n 1. 1.2001  0;1;\r\n", `nepoznata veličina "BRZINA"`},
+		"dnevni brzina":      {"Dnevni podaci postaje UZORAK - DUNAV,  BRZINA  (m/s)\r\n01.01.2001;1;\r\n", `nepoznata veličina "BRZINA"`},
 		"snimka dvije točke": {profil, "snimka ima samo 2 točke"},
 		"snimka jedna točka": {strings.TrimSuffix(profil, "6,74;87,593;\r\n"), "snimka ima samo 1 točku"},
 	} {
@@ -64,7 +64,7 @@ func TestPosaoNizSeNeDaZapisati(t *testing.T) {
 	cilj := t.TempDir()
 	s := &Sadrzaj{Vrsta: Vrsta{Velicina: "vodostaj", Gustoca: "srednjak", Stupac: "vodostaj_cm"},
 		Niz: []Vrijednost{{Kad: time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC), Dan: true, V: "120"}}}
-	p := &Posao{Cilj: cilj, Letva: strings.Repeat("dalj", 70), Izvor: "his2000"}
+	p := &Posao{Cilj: cilj, Letva: strings.Repeat("uzorak", 70), Izvor: "his2000"}
 	if err := p.Niz(s); err == nil || p.Zapisano != 0 {
 		t.Errorf("predugo ime: %v, zapisano %d", err, p.Zapisano)
 	}

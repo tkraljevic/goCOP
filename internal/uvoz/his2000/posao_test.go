@@ -47,17 +47,17 @@ func mapaNaMjestu(t *testing.T, cilj string, dijelovi ...string) {
 
 func krivuljeUzorak() *Sadrzaj {
 	return &Sadrzaj{
-		Ime: "izvoz/krivulje dalj.csv",
+		Ime: "izvoz/krivulje uzorak.csv",
 		Krivulje: []Krivulja{
 			{Od: dan(2001, 1, 1), Do: dan(2009, 12, 31), Odsjecci: []Odsjecak{
-				{OdCm: 100, DoCm: 500, Oblik: models.OblikPolinom, P1: "43,242", P2: "349,32", P3: "700"},
-				{OdCm: 500, DoCm: 1000, Oblik: models.OblikPolinom, P1: "39,804", P2: "334,47", P3: "860,22"},
+				{OdCm: 100, DoCm: 500, Oblik: models.OblikPolinom, P1: "37,615", P2: "362,48", P3: "655"},
+				{OdCm: 500, DoCm: 1000, Oblik: models.OblikPolinom, P1: "41,273", P2: "318,96", P3: "781,17"},
 			}},
 			{Od: dan(2010, 1, 1), Do: dan(2012, 12, 31), Odsjecci: []Odsjecak{
-				{OdCm: 0, DoCm: 120, Oblik: models.OblikPotencija, P1: "71,088", P2: "2,463", P3: "0,4", P4: "131,3"},
+				{OdCm: 0, DoCm: 120, Oblik: models.OblikPotencija, P1: "64,52", P2: "2,318", P3: "0,35", P4: "118,6"},
 			}},
 		},
-		Postaja: Postaja{KotaNule: "75,20", Sirina: "45 29 28", Duzina: "18 59 42"},
+		Postaja: Postaja{KotaNule: "76,35", Sirina: "45 31 12", Duzina: "18 57 06"},
 	}
 }
 
@@ -65,9 +65,9 @@ func krivuljeUzorak() *Sadrzaj {
 func TestKrivuljeCSVZadnjaOstajeOtvorena(t *testing.T) {
 	s := krivuljeUzorak()
 	ocekivano := ZaglavljeKrivulja + "\n" +
-		"2001-01-01;2009-12-31;100;500;polinom;43,242;349,32;700;;DHMZ, HIS-2000;\n" +
-		"2001-01-01;2009-12-31;500;1000;polinom;39,804;334,47;860,22;;DHMZ, HIS-2000;\n" +
-		"2010-01-01;;0;120;potencija;71,088;2,463;0,4;131,3;DHMZ, HIS-2000;\n"
+		"2001-01-01;2009-12-31;100;500;polinom;37,615;362,48;655;;DHMZ, HIS-2000;\n" +
+		"2001-01-01;2009-12-31;500;1000;polinom;41,273;318,96;781,17;;DHMZ, HIS-2000;\n" +
+		"2010-01-01;;0;120;potencija;64,52;2,318;0,35;118,6;DHMZ, HIS-2000;\n"
 	if got := string(KrivuljeCSV(s)); got != ocekivano {
 		t.Errorf("datoteka krivulja:\n%s", got)
 	}
@@ -103,7 +103,7 @@ func TestProfilCSV(t *testing.T) {
 func TestPosaoKrivulje(t *testing.T) {
 	cilj := t.TempDir()
 	var dnevnik strings.Builder
-	p := &Posao{Cilj: cilj, Letva: "dalj", Probno: true, Dnevnik: &dnevnik}
+	p := &Posao{Cilj: cilj, Letva: "uzorak", Probno: true, Dnevnik: &dnevnik}
 	izvornik := []byte("Krivulje protoka\r\n")
 	if err := p.Krivulje(krivuljeUzorak(), izvornik); err != nil {
 		t.Fatal(err)
@@ -114,23 +114,23 @@ func TestPosaoKrivulje(t *testing.T) {
 	if stavke, _ := os.ReadDir(cilj); len(stavke) != 0 {
 		t.Errorf("proba je zapisala %d stavki", len(stavke))
 	}
-	for _, dio := range []string{"krivulje", "protok", "3  2001 .. 2012", "hq/dalj_hq_krivulje.csv",
-		"uz krivulje stoji kota nule 75,20 m i koordinate 45 29 28 / 18 59 42"} {
+	for _, dio := range []string{"krivulje", "protok", "3  2001 .. 2012", "hq/uzorak_hq_krivulje.csv",
+		"uz krivulje stoji kota nule 76,35 m i koordinate 45 31 12 / 18 57 06"} {
 		if !strings.Contains(dnevnik.String(), dio) {
 			t.Errorf("u dnevniku nema %q:\n%s", dio, dnevnik.String())
 		}
 	}
 
-	p = &Posao{Cilj: cilj, Letva: "dalj"}
+	p = &Posao{Cilj: cilj, Letva: "uzorak"}
 	bezKote := krivuljeUzorak()
 	bezKote.Postaja = Postaja{}
 	if err := p.Krivulje(bezKote, izvornik); err != nil {
 		t.Fatal(err)
 	}
-	if got := procitajDatoteku(t, filepath.Join(cilj, "hq", "dalj_hq_krivulje.csv")); got != string(KrivuljeCSV(bezKote)) {
+	if got := procitajDatoteku(t, filepath.Join(cilj, "hq", "uzorak_hq_krivulje.csv")); got != string(KrivuljeCSV(bezKote)) {
 		t.Errorf("zapisane krivulje:\n%s", got)
 	}
-	if got := procitajDatoteku(t, filepath.Join(cilj, "hq", "izvornik", "krivulje dalj.csv")); got != string(izvornik) {
+	if got := procitajDatoteku(t, filepath.Join(cilj, "hq", "izvornik", "krivulje uzorak.csv")); got != string(izvornik) {
 		t.Errorf("izvornik %q", got)
 	}
 	if p.Zapisano != 1 {
@@ -141,16 +141,16 @@ func TestPosaoKrivulje(t *testing.T) {
 		"cilj je datoteka": ciljDatoteka,
 		"mapa na mjestu krivulja": func(t *testing.T) string {
 			c := t.TempDir()
-			mapaNaMjestu(t, c, "hq", "dalj_hq_krivulje.csv")
+			mapaNaMjestu(t, c, "hq", "uzorak_hq_krivulje.csv")
 			return c
 		},
 		"mapa na mjestu izvornika": func(t *testing.T) string {
 			c := t.TempDir()
-			mapaNaMjestu(t, c, "hq", "izvornik", "krivulje dalj.csv")
+			mapaNaMjestu(t, c, "hq", "izvornik", "krivulje uzorak.csv")
 			return c
 		},
 	} {
-		p := &Posao{Cilj: pripremi(t), Letva: "dalj"}
+		p := &Posao{Cilj: pripremi(t), Letva: "uzorak"}
 		if err := p.Krivulje(krivuljeUzorak(), izvornik); err == nil {
 			t.Errorf("%s: zapis je prošao", ime)
 		}
@@ -209,7 +209,7 @@ func TestPosaoMjerenja(t *testing.T) {
 	}
 	cilj := t.TempDir()
 	var dnevnik strings.Builder
-	p := &Posao{Cilj: cilj, Letva: "dalj", Probno: true, Dnevnik: &dnevnik}
+	p := &Posao{Cilj: cilj, Letva: "uzorak", Probno: true, Dnevnik: &dnevnik}
 	if err := p.Mjerenja(mjerenja()); err != nil {
 		t.Fatal(err)
 	}
@@ -220,23 +220,23 @@ func TestPosaoMjerenja(t *testing.T) {
 		t.Errorf("dnevnik:\n%s", dnevnik.String())
 	}
 
-	p = &Posao{Cilj: cilj, Letva: "dalj"}
+	p = &Posao{Cilj: cilj, Letva: "uzorak"}
 	if err := p.Mjerenja(mjerenja()); err != nil {
 		t.Fatal(err)
 	}
 	ocekivano := "datum;vodostaj_cm;srednja_brzina_ms;protok_m3s;metoda\n" +
 		"2019-04-10;120;0,84;250,0;ADCP\n2021-06-02;130;0,91;301,5;krilo\n"
-	if got := procitajDatoteku(t, filepath.Join(cilj, "hq", "dalj_vodomjerenja_2019-2021.csv")); got != ocekivano {
+	if got := procitajDatoteku(t, filepath.Join(cilj, "hq", "uzorak_vodomjerenja_2019-2021.csv")); got != ocekivano {
 		t.Errorf("vodomjerenja:\n%s", got)
 	}
 
-	p = &Posao{Cilj: ciljDatoteka(t), Letva: "dalj"}
+	p = &Posao{Cilj: ciljDatoteka(t), Letva: "uzorak"}
 	if err := p.Mjerenja(mjerenja()); err == nil {
 		t.Error("mapa hq/ pod datotekom je prošla")
 	}
 	c := t.TempDir()
-	mapaNaMjestu(t, c, "hq", "dalj_vodomjerenja_2019-2021.csv")
-	p = &Posao{Cilj: c, Letva: "dalj"}
+	mapaNaMjestu(t, c, "hq", "uzorak_vodomjerenja_2019-2021.csv")
+	p = &Posao{Cilj: c, Letva: "uzorak"}
 	if err := p.Mjerenja(mjerenja()); err == nil || p.Zapisano != 0 {
 		t.Errorf("vodomjerenja preko mape: %v, izbrojeno %d", err, p.Zapisano)
 	}
@@ -265,18 +265,18 @@ func TestSazetakPosla(t *testing.T) {
 func TestZatecenNiz(t *testing.T) {
 	cilj := t.TempDir()
 	v := Vrsta{Velicina: "vodostaj", Gustoca: "srednjak"}
-	for _, ime := range []string{"dalj_his2000_protok_srednjak_2001-2002.csv", "dalj_his2000_vodostaj_srednjak_1962-2001.csv"} {
+	for _, ime := range []string{"uzorak_his2000_protok_srednjak_2001-2002.csv", "uzorak_his2000_vodostaj_srednjak_1962-2001.csv"} {
 		if err := os.WriteFile(filepath.Join(cilj, ime), nil, 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if got, err := zatecen(cilj, "dalj", "his2000", v); err != nil || got != "dalj_his2000_vodostaj_srednjak_1962-2001.csv" {
+	if got, err := zatecen(cilj, "uzorak", "his2000", v); err != nil || got != "uzorak_his2000_vodostaj_srednjak_1962-2001.csv" {
 		t.Errorf("zatečen %q, %v", got, err)
 	}
-	if got, err := zatecen(cilj, "dalj", "his2000", Vrsta{Velicina: "temperatura", Gustoca: "srednjak"}); err != nil || got != "" {
+	if got, err := zatecen(cilj, "uzorak", "his2000", Vrsta{Velicina: "temperatura", Gustoca: "srednjak"}); err != nil || got != "" {
 		t.Errorf("nepostojeći niz: %q, %v", got, err)
 	}
-	if _, err := zatecen(filepath.Join(cilj, "nema"), "dalj", "his2000", v); err == nil {
+	if _, err := zatecen(filepath.Join(cilj, "nema"), "uzorak", "his2000", v); err == nil {
 		t.Error("nepostojeća mapa mora javiti grešku")
 	}
 }
@@ -294,9 +294,9 @@ func dnevniNiz(godina int, vrijednosti ...string) *Sadrzaj {
 // Kad novi izvoz pokriva više godina, stara datoteka se miče, osim u probi.
 func TestPosaoNizUzZateceni(t *testing.T) {
 	cilj := t.TempDir()
-	staro := filepath.Join(cilj, "dalj_his2000_vodostaj_srednjak_1962-1962.csv")
+	staro := filepath.Join(cilj, "uzorak_his2000_vodostaj_srednjak_1962-1962.csv")
 	var dnevnik strings.Builder
-	p := &Posao{Cilj: cilj, Letva: "dalj", Izvor: "his2000", Dnevnik: &dnevnik}
+	p := &Posao{Cilj: cilj, Letva: "uzorak", Izvor: "his2000", Dnevnik: &dnevnik}
 	if err := p.Niz(dnevniNiz(1962, "176", "186")); err != nil {
 		t.Fatal(err)
 	}
@@ -344,7 +344,7 @@ func TestPosaoNizUzZateceni(t *testing.T) {
 	if _, err := os.Stat(staro); !os.IsNotExist(err) {
 		t.Errorf("stari raspon nije maknut: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(cilj, "dalj_his2000_vodostaj_srednjak_1962-1963.csv")); err != nil {
+	if _, err := os.Stat(filepath.Join(cilj, "uzorak_his2000_vodostaj_srednjak_1962-1963.csv")); err != nil {
 		t.Errorf("novi raspon: %v", err)
 	}
 	for _, dio := range []string{"1 vrijednosti se razlikuje", "ima 1 vrijednosti kojih u novom izvozu nema", "zamjenjujem novim rasponom"} {
@@ -362,7 +362,7 @@ func TestPosaoNizUzZateceni(t *testing.T) {
 func TestPosaoSatniNiz(t *testing.T) {
 	cilj := t.TempDir()
 	zateceno := "vrijeme_utc;vodostaj_cm\n2026-03-29 01:00:00;200\n2026-03-29 02:00:00;201\n2026-03-29 03:00:00;208\nnečitljivo\nx;1\n"
-	if err := os.WriteFile(filepath.Join(cilj, "dalj_his2000_vodostaj_satni_2026-2026.csv"), []byte(zateceno), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(cilj, "uzorak_his2000_vodostaj_satni_2026-2026.csv"), []byte(zateceno), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	s := &Sadrzaj{Vrsta: Vrsta{Velicina: "vodostaj", Gustoca: "satni", Stupac: "vodostaj_cm"}, Preskoceno: 1,
@@ -371,12 +371,12 @@ func TestPosaoSatniNiz(t *testing.T) {
 			{Kad: time.Date(2026, 3, 29, 3, 0, 0, 0, time.UTC), V: "208"},
 		}}
 	var dnevnik strings.Builder
-	p := &Posao{Cilj: cilj, Letva: "dalj", Izvor: "his2000", Dnevnik: &dnevnik}
+	p := &Posao{Cilj: cilj, Letva: "uzorak", Izvor: "his2000", Dnevnik: &dnevnik}
 	if err := p.Niz(s); err != nil {
 		t.Fatal(err)
 	}
 	ocekivano := "vrijeme_utc;vodostaj_cm\n2026-03-29 01:00:00;200\n2026-03-29 03:00:00;208\n"
-	if got := procitajDatoteku(t, filepath.Join(cilj, "dalj_his2000_vodostaj_satni_2026-2026.csv")); got != ocekivano {
+	if got := procitajDatoteku(t, filepath.Join(cilj, "uzorak_his2000_vodostaj_satni_2026-2026.csv")); got != ocekivano {
 		t.Errorf("satni niz:\n%s", got)
 	}
 	for _, dio := range []string{"preskočeno 1 sati kojih u lokalnom vremenu nema", "ima 1 sati kojih u lokalnom vremenu nema"} {
@@ -387,12 +387,12 @@ func TestPosaoSatniNiz(t *testing.T) {
 
 	// zatečeni niz koji se ne da pročitati zaustavlja zapis
 	c := t.TempDir()
-	mapaNaMjestu(t, c, "dalj_his2000_vodostaj_satni_2026-2026.csv")
-	p = &Posao{Cilj: c, Letva: "dalj", Izvor: "his2000"}
+	mapaNaMjestu(t, c, "uzorak_his2000_vodostaj_satni_2026-2026.csv")
+	p = &Posao{Cilj: c, Letva: "uzorak", Izvor: "his2000"}
 	if err := p.Niz(s); err == nil {
 		t.Error("nečitljiv zatečeni niz je prošao")
 	}
-	p = &Posao{Cilj: ciljDatoteka(t), Letva: "dalj", Izvor: "his2000"}
+	p = &Posao{Cilj: ciljDatoteka(t), Letva: "uzorak", Izvor: "his2000"}
 	if err := p.Niz(s); err == nil {
 		t.Error("niz pod datotekom je prošao")
 	}
@@ -422,17 +422,17 @@ func TestPosaoUveziRazvrstava(t *testing.T) {
 	}
 	krivulje := func(razdoblja int) []byte {
 		s := "Krivulje protoka\r\nŠifra;Podsifra;Stare šifre;Naziv;Vodotok;Kota \"0\";Širina;Dužina;\r\n" +
-			"5130;1;;DALJ;DUNAV;75,20;45 29 28;18 59 42;\r\n\r\n"
+			"9130;1;;UZORAK;DUNAV;76,35;45 31 12;18 57 06;\r\n\r\n"
 		for i := 0; i < razdoblja; i++ {
 			s += "1/1/200" + string(rune('0'+i)) + " - 12/31/200" + string(rune('0'+i)) + "\r\nTip;H1;H2;A;B;C;D;\r\n" +
-				"1;100,0000;500,0000;43,2420;349,3200;700,0000;0,0000;\r\n\r\n"
+				"1;100,0000;500,0000;37,6150;362,4800;655,0000;0,0000;\r\n\r\n"
 		}
 		return cp(s)
 	}
 	dat := []Datoteka{
-		{"vodostaj.csv", cp("Dnevni podaci postaje DALJ - DUNAV,  VODOSTAJ  (cm)\r\n01.01.2001;176;\r\n02.01.2001;186;\r\n")},
-		{"prazno.csv", cp("Dnevni podaci postaje DALJ - DUNAV,  PROTOK  (m3/s)\r\n01.01.2001;;\r\n31.12.2002;;\r\n")},
-		{"posve-prazno.csv", cp("Dnevni podaci postaje DALJ - DUNAV,  PROTOK  (m3/s)\r\n")},
+		{"vodostaj.csv", cp("Dnevni podaci postaje UZORAK - DUNAV,  VODOSTAJ  (cm)\r\n01.01.2001;176;\r\n02.01.2001;186;\r\n")},
+		{"prazno.csv", cp("Dnevni podaci postaje UZORAK - DUNAV,  PROTOK  (m3/s)\r\n01.01.2001;;\r\n31.12.2002;;\r\n")},
+		{"posve-prazno.csv", cp("Dnevni podaci postaje UZORAK - DUNAV,  PROTOK  (m3/s)\r\n")},
 		{"nepoznato.TXT", cp("Nešto sasvim drugo\r\n")},
 		{"profil-a.csv", profil(3)},
 		{"profil-b.csv", profil(21)},
@@ -449,7 +449,7 @@ func TestPosaoUveziRazvrstava(t *testing.T) {
 	}
 	cilj := t.TempDir()
 	var dnevnik strings.Builder
-	p := &Posao{Cilj: cilj, Letva: "dalj", Izvor: "his2000", Dnevnik: &dnevnik}
+	p := &Posao{Cilj: cilj, Letva: "uzorak", Izvor: "his2000", Dnevnik: &dnevnik}
 	preskoceno, err := p.Uvezi(dat)
 	if err != nil {
 		t.Fatal(err)
@@ -474,14 +474,14 @@ func TestPosaoUveziRazvrstava(t *testing.T) {
 	if got := procitajDatoteku(t, filepath.Join(cilj, "hq", "izvornik", "krivulje-2.csv")); got != string(krivulje(2)) {
 		t.Errorf("izvornik krivulja nije onaj s dva razdoblja:\n%s", got)
 	}
-	if got := procitajDatoteku(t, filepath.Join(cilj, "profil", "dalj_profil_2010-03-22.csv")); strings.Count(got, "\n") != 2+22 {
+	if got := procitajDatoteku(t, filepath.Join(cilj, "profil", "uzorak_profil_2010-03-22.csv")); strings.Count(got, "\n") != 2+22 {
 		t.Errorf("snimka nije bogatija:\n%s", got)
 	}
-	if got := procitajDatoteku(t, filepath.Join(cilj, "hq", "dalj_vodomjerenja_2021-2021.csv")); got !=
+	if got := procitajDatoteku(t, filepath.Join(cilj, "hq", "uzorak_vodomjerenja_2021-2021.csv")); got !=
 		"datum;vodostaj_cm;srednja_brzina_ms;protok_m3s;metoda\n2021-01-01;123;0,84;250,0;ADCP\n" {
 		t.Errorf("vodomjerenja:\n%s", got)
 	}
-	if _, err := os.Stat(filepath.Join(cilj, "dalj_his2000_vodostaj_srednjak_2001-2001.csv")); err != nil {
+	if _, err := os.Stat(filepath.Join(cilj, "uzorak_his2000_vodostaj_srednjak_2001-2001.csv")); err != nil {
 		t.Errorf("niz: %v", err)
 	}
 	if !strings.Contains(dnevnik.String(), "preskočeno: nepoznato.TXT") || !strings.HasSuffix(dnevnik.String(), "zapisano 4 datoteka\n") {
@@ -492,12 +492,12 @@ func TestPosaoUveziRazvrstava(t *testing.T) {
 // Neuspio zapis bilo koje vrste zaustavlja uvoz i vraća grešku.
 func TestPosaoUveziGreskaZapisa(t *testing.T) {
 	for ime, d := range map[string]Datoteka{
-		"niz":          {"vodostaj.csv", cp("Dnevni podaci postaje DALJ - DUNAV,  VODOSTAJ  (cm)\r\n01.01.2001;176;\r\n")},
-		"krivulje":     {"krivulje.csv", cp("Krivulje protoka\r\n1/1/2001 - 12/31/2001\r\nTip;H1;H2;A;B;C;D;\r\n1;100,0000;500,0000;43,2420;349,3200;700,0000;0,0000;\r\n")},
+		"niz":          {"vodostaj.csv", cp("Dnevni podaci postaje UZORAK - DUNAV,  VODOSTAJ  (cm)\r\n01.01.2001;176;\r\n")},
+		"krivulje":     {"krivulje.csv", cp("Krivulje protoka\r\n1/1/2001 - 12/31/2001\r\nTip;H1;H2;A;B;C;D;\r\n1;100,0000;500,0000;37,6150;362,4800;655,0000;0,0000;\r\n")},
 		"snimka":       {"profil.csv", cp("Mjerenje poprečnog profila korita;\r\nŠifra;Podsifra;Stare šifre;Naziv;Vodotok;Kota \"0\";Širina;Dužina;Vodostaj;Datum mjerenja;\r\n5170;1;;BATINA;DUNAV;80.45;45 50 45;18 51 17;174;3/22/2010;\r\n\r\nStacionaža;Visina\r\n0,00;90,113;\r\n6,74;87,593;\r\n14,07;85,763;\r\n")},
 		"vodomjerenja": {"mjerenja.xls", []byte(sylkMjerenja)},
 	} {
-		p := &Posao{Cilj: ciljDatoteka(t), Letva: "dalj", Izvor: "his2000"}
+		p := &Posao{Cilj: ciljDatoteka(t), Letva: "uzorak", Izvor: "his2000"}
 		if _, err := p.Uvezi([]Datoteka{d}); err == nil {
 			t.Errorf("%s: zapis pod datotekom je prošao", ime)
 		}

@@ -966,8 +966,8 @@ func (k HQKrivulja) RasponProduljenja() (dolje, gore int, ok bool) {
 // na svakom vodostaju, pa i daleko ispod krivulje.
 //
 // HidroView protok računa svojom krivuljom, a kad vodostaj padne ispod nje,
-// upiše 0 umjesto da ostavi prazno. Belišće je tako od 9. 11. 2026. pri
-// vodostaju oko 0 cm imalo protok 0,0 m³/s, a na 0 cm krivulja daje 170.
+// upiše 0 umjesto da ostavi prazno. Tako se zna pojaviti protok 0,0 m³/s
+// uz vodostaj na kojem službena krivulja daje stotinjak kubika.
 func (k HQKrivulja) NulaNijeProtok(vodostajCm int) bool {
 	if q, _, ok := k.ProtokProsiren(vodostajCm); ok && q > 0 {
 		return true
