@@ -2150,7 +2150,10 @@ func spojiJedan(db Izvrsitelj, letva, velicina string, redSpajanja []string, toc
 		broj := map[int64]int{}
 		najgora := map[int64]float64{}
 		izvorDana := map[int64]string{}
-		for kad, s := range satni {
+		// Sati se zbrajaju poredani po vremenu, da isti ulaz uvijek da isti
+		// srednjak do zadnje znamenke; izvor dana je izvor zadnjeg sata.
+		for _, kad := range slices.Sorted(maps.Keys(satni)) {
+			s := satni[kad]
 			d := kad - kad%86400
 			zbroj[d] += s.v
 			broj[d]++
@@ -2212,10 +2215,15 @@ func spojiJedan(db Izvrsitelj, letva, velicina string, redSpajanja []string, toc
 	if err != nil {
 		return 0, err
 	}
+	// Upisuje se stalnim redom, satni pa dnevni, po vremenu: u obliku šifara
+	// red upisa daje šifre nizova i izvora.
 	n := 0
-	for korak, m := range map[string]map[int64]spojena{"satni": satni, "dnevni": dnevni} {
-		for kad, s := range m {
-			if err := pisac.upisi(letva, velicina, korak, kad, s); err != nil {
+	for _, k := range []struct {
+		korak string
+		m     map[int64]spojena
+	}{{"satni", satni}, {"dnevni", dnevni}} {
+		for _, kad := range slices.Sorted(maps.Keys(k.m)) {
+			if err := pisac.upisi(letva, velicina, k.korak, kad, k.m[kad]); err != nil {
 				return n, err
 			}
 			n++
