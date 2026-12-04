@@ -49,29 +49,33 @@ func TestGetStationSadaIKrajnosti(t *testing.T) {
 			Najvisi:   &KrajnostVodostaja{Cm: 612, Dan: "2014-09-15", Izvor: "proba", Odakle: "arhiva", Q: &q},
 			Najnizi:   &KrajnostVodostaja{Cm: -42, Dan: "2003-08-20", Izvor: "proba", Odakle: "arhiva"},
 			NajveciQ:  &KrajnostProtoka{M3s: 1301.4, Dan: "2014-09-16", Izvor: "proba"},
-			NajmanjiQ: &KrajnostProtoka{M3s: 3.14159, Dan: "2003-08-21", Izvor: "proba"}},
-		"p-brdo": {Najvisi: &KrajnostVodostaja{Cm: 180, Dan: "2026-02-01", Odakle: "očitanja"}, EvidencijaOd: "1. 1. 2026."},
+			NajmanjiQ: &KrajnostProtoka{M3s: 3.14159, Dan: "2003-08-21", Izvor: "proba"},
+			NizOd:     "1990-01-01", NizDo: "2026-03-01", OcitanjaOd: "2025-06-01", ProtokOd: "1995-01-01", ProtokDo: "2026-02-28"},
+		"p-brdo": {Najvisi: &KrajnostVodostaja{Cm: 180, Dan: "2026-02-01", Odakle: "očitanja"}, OcitanjaOd: "2026-01-01"},
 	}}
 	s := o.servisSKrajnostima(t, kr)
 	k := izmisljeni("aanic", vodocuvar())
 
 	l := pozovi[LetvaJa](t, s, k, "get_station", `{"station":"p-ravnica"}`)
-	if l.Now == nil || l.Now.LevelCm != 420 || l.Now.Source != IzvorRucno || !l.Now.At.Equal(o.rucno.MeasuredAt) ||
-		l.Now.FlowM3s == nil || *l.Now.FlowM3s != 87.7 || l.Now.FlowHow != ProtokIzKrivulje {
-		t.Errorf("sada %+v", l.Now)
+	if l.Latest == nil || l.Latest.LevelCm != 420 || l.Latest.Source != IzvorRucno || !l.Latest.At.Equal(o.rucno.MeasuredAt) ||
+		l.Latest.FlowM3s == nil || *l.Latest.FlowM3s != 87.7 || l.Latest.FlowHow != ProtokIzKrivulje {
+		t.Errorf("zadnje %+v", l.Latest)
 	}
 	if kr.uz == nil || kr.uz.ID != o.rucno.ID {
 		t.Errorf("protok je tražen uz %+v, a ne uz zadnje očitanje", kr.uz)
 	}
-	if l.Highest == nil || *l.Highest != (VodostajJa{LevelCm: 612, Date: "2014-09-15", Source: "proba", From: "arhiva", FlowM3s: l.Highest.FlowM3s}) ||
+	// razdoblje od početka niza do zadnjeg očitanja (10. 3.), kasnijeg od kraja niza
+	razdoblje := "u nizu od 1. 1. 1990. do 10. 3. 2026."
+	if l.Highest == nil || *l.Highest != (VodostajJa{LevelCm: 612, Date: "2014-09-15", Period: razdoblje, Source: "proba", From: "arhiva", FlowM3s: l.Highest.FlowM3s}) ||
 		l.Highest.FlowM3s == nil || *l.Highest.FlowM3s != 1235 {
 		t.Errorf("najviši %+v", l.Highest)
 	}
-	if l.Lowest == nil || l.Lowest.LevelCm != -42 || l.Lowest.FlowM3s != nil {
+	if l.Lowest == nil || l.Lowest.LevelCm != -42 || l.Lowest.FlowM3s != nil || l.Lowest.Period != razdoblje {
 		t.Errorf("najniži %+v: bez izmjerenog protoka toga dana protoka nema", l.Lowest)
 	}
-	if l.HighestFlow == nil || *l.HighestFlow != (ProtokNizJa{FlowM3s: 1301, Date: "2014-09-16", Source: "proba"}) ||
-		l.LowestFlow == nil || l.LowestFlow.FlowM3s != 3.14 || l.ExtremesNote != "" {
+	razdobljeQ := "u nizu od 1. 1. 1995. do 28. 2. 2026."
+	if l.HighestFlow == nil || *l.HighestFlow != (ProtokNizJa{FlowM3s: 1301, Date: "2014-09-16", Period: razdobljeQ, Source: "proba"}) ||
+		l.LowestFlow == nil || l.LowestFlow.FlowM3s != 3.14 || l.LowestFlow.Period != razdobljeQ || l.ExtremesNote != "" {
 		t.Errorf("protoci %+v %+v, napomena %q", l.HighestFlow, l.LowestFlow, l.ExtremesNote)
 	}
 	if l.Record == nil || *l.Record.Cm != 650 {
@@ -86,28 +90,36 @@ func TestGetStationSadaIKrajnosti(t *testing.T) {
 			t.Errorf("u odgovoru je %q", zabranjeno)
 		}
 	}
+	// imena polja koja model čita: zadnje očitanje je latest, a ne now
+	for kljuc, treba := range map[string]bool{`"latest":`: true, `"period":`: true, `"now":`: false} {
+		if strings.Contains(string(surovo), kljuc) != treba {
+			t.Errorf("ključ %s u odgovoru: %v, očekivano %v", kljuc, !treba, treba)
+		}
+	}
 
-	// letva bez arhive: krajnosti iz kratke evidencije, uz napomenu
+	// letva bez arhive: krajnosti iz očitanja, a razdoblje kaže otkad do
+	// zadnjeg očitanja (8. 3. po našem vremenu)
 	kr.protok = &ProtokOcitanja{M3s: 4.5, Izvan: true}
 	brdo := pozovi[LetvaJa](t, s, k, "get_station", `{"station":"p-brdo"}`)
-	if brdo.Now == nil || brdo.Now.FlowHow != ProtokIzvanKrivulje || *brdo.Now.FlowM3s != 4.5 ||
-		brdo.Highest == nil || brdo.Lowest != nil || !strings.Contains(brdo.ExtremesNote, "1. 1. 2026.") {
-		t.Errorf("Brdo %+v %+v %q", brdo.Now, brdo.Highest, brdo.ExtremesNote)
+	if brdo.Latest == nil || brdo.Latest.FlowHow != ProtokIzvanKrivulje || *brdo.Latest.FlowM3s != 4.5 ||
+		brdo.Highest == nil || brdo.Highest.Period != "u očitanjima od 1. 1. 2026. do 8. 3. 2026." || brdo.Lowest != nil ||
+		brdo.ExtremesNote != "" {
+		t.Errorf("Brdo %+v %+v %q", brdo.Latest, brdo.Highest, brdo.ExtremesNote)
 	}
 	// izmjereni protok uz očitanje
 	kr.protok = &ProtokOcitanja{M3s: 12.5, Izmjeren: true}
-	if l := pozovi[LetvaJa](t, s, k, "get_station", `{"station":"p-ravnica"}`); l.Now.FlowHow != ProtokIzmjeren || *l.Now.FlowM3s != 12.5 {
-		t.Errorf("izmjereni protok %+v", l.Now)
+	if l := pozovi[LetvaJa](t, s, k, "get_station", `{"station":"p-ravnica"}`); l.Latest.FlowHow != ProtokIzmjeren || *l.Latest.FlowM3s != 12.5 {
+		t.Errorf("izmjereni protok %+v", l.Latest)
 	}
 	// bez protoka i bez krajnosti: napomena da nisu poznate
 	kr.protok = nil
 	tiho := pozovi[LetvaJa](t, s, k, "get_station", `{"station":"p-tiho"}`)
-	if tiho.Now != nil || tiho.Highest != nil || tiho.ExtremesNote != napomenaBezKrajnosti {
-		t.Errorf("Tiho %+v %q", tiho.Now, tiho.ExtremesNote)
+	if tiho.Latest != nil || tiho.Highest != nil || tiho.ExtremesNote != napomenaBezKrajnosti {
+		t.Errorf("Tiho %+v %q", tiho.Latest, tiho.ExtremesNote)
 	}
 	daleko := pozovi[LetvaJa](t, s, k, "get_station", `{"station":"q-daleko"}`)
-	if daleko.Now == nil || daleko.Now.FlowM3s != nil || daleko.Now.FlowHow != "" {
-		t.Errorf("Daleko bez protoka %+v", daleko.Now)
+	if daleko.Latest == nil || daleko.Latest.FlowM3s != nil || daleko.Latest.FlowHow != "" {
+		t.Errorf("Daleko bez protoka %+v", daleko.Latest)
 	}
 }
 
@@ -116,8 +128,8 @@ func TestGetStationSadaIKrajnosti(t *testing.T) {
 func TestGetStationBezKrajnosti(t *testing.T) {
 	o := novaOkolinaOcitanja(t)
 	l := pozovi[LetvaJa](t, o.servis(t, nil), izmisljeni("aanic", vodocuvar()), "get_station", `{"station":"p-ravnica"}`)
-	if l.Now == nil || l.Now.LevelCm != 420 || l.Now.FlowM3s != nil || l.Highest != nil || l.ExtremesNote != napomenaBezKrajnosti {
-		t.Errorf("bez krajnosti %+v %q", l.Now, l.ExtremesNote)
+	if l.Latest == nil || l.Latest.LevelCm != 420 || l.Latest.FlowM3s != nil || l.Highest != nil || l.ExtremesNote != napomenaBezKrajnosti {
+		t.Errorf("bez krajnosti %+v %q", l.Latest, l.ExtremesNote)
 	}
 }
 

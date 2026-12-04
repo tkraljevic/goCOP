@@ -82,8 +82,13 @@ func TestKrajnostiPomocnika(t *testing.T) {
 		t.Errorf("najniži %+v: toga dana protok je samo preračunat", k.Najnizi)
 	}
 	if k.NajveciQ == nil || *k.NajveciQ != (pomocnik.KrajnostProtoka{M3s: 950, Dan: "2026-01-02", Izvor: "proba"}) ||
-		k.NajmanjiQ == nil || k.NajmanjiQ.M3s != 25 || k.NajmanjiQ.Dan != "2026-01-09" || k.EvidencijaOd != "" {
-		t.Errorf("protoci %+v %+v, evidencija %q", k.NajveciQ, k.NajmanjiQ, k.EvidencijaOd)
+		k.NajmanjiQ == nil || k.NajmanjiQ.M3s != 25 || k.NajmanjiQ.Dan != "2026-01-09" {
+		t.Errorf("protoci %+v %+v", k.NajveciQ, k.NajmanjiQ)
+	}
+	// razdoblje niza i prvo očitanje (5. 3. u 7 h po našem), za razdoblje uz krajnosti
+	if k.NizOd != "2026-01-01" || k.NizDo != "2026-01-10" || k.ProtokOd != "2026-01-01" || k.ProtokDo != "2026-01-10" ||
+		k.OcitanjaOd != "2026-03-05" {
+		t.Errorf("razdoblja: vodostaj %s–%s, protok %s–%s, očitanja od %s", k.NizOd, k.NizDo, k.ProtokOd, k.ProtokDo, k.OcitanjaOd)
 	}
 
 	// akumulacija nema najniži vodostaj
@@ -94,15 +99,15 @@ func TestKrajnostiPomocnika(t *testing.T) {
 	}
 }
 
-// Letva bez arhive: krajnosti iz očitanja, s danom od kojeg ide evidencija;
+// Letva bez arhive: krajnosti iz očitanja, s danom prvog očitanja;
 // bez stranica letve ništa
 func TestKrajnostiPomocnikaBezArhive(t *testing.T) {
 	s, st := posluziteljPovijesti(t, nil)
 	ctx := context.Background()
 	k := s.KrajnostiPomocnika().Krajnosti(ctx, st)
 	if k.Najvisi == nil || k.Najvisi.Cm != 340 || k.Najvisi.Odakle != "očitanja" || k.Najvisi.Q != nil ||
-		k.Najnizi == nil || k.Najnizi.Cm != 150 || k.NajveciQ != nil || k.EvidencijaOd != "5. 3. 2026." {
-		t.Errorf("bez arhive %+v %+v %q", k.Najvisi, k.Najnizi, k.EvidencijaOd)
+		k.Najnizi == nil || k.Najnizi.Cm != 150 || k.NajveciQ != nil || k.OcitanjaOd != "2026-03-05" || k.NizOd != "" {
+		t.Errorf("bez arhive %+v %+v, očitanja od %q, niz od %q", k.Najvisi, k.Najnizi, k.OcitanjaOd, k.NizOd)
 	}
 	if p := s.KrajnostiPomocnika().Protok(ctx, st, models.Reading{LevelCm: new(340), MeasuredAt: danPovijesti(3, 6)}); p != nil {
 		t.Errorf("bez arhive nema krivulje, a protok je %+v", p)

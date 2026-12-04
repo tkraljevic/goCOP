@@ -9,7 +9,7 @@ kada: kad korisnik pita kad je zadnji put bilo ovoliko vode, koliko je rijetka n
 - **Koliko je rijetka neka visina, kad je zadnji put bilo ovoliko,
   valovi obrane iz prošlosti, upisani ekstremi iz registra**:
   `get_history`. To je ono što pokazuju kartica i historijat letve.
-- **Najviši i najniži zabilježeni vodostaj i protok** jedne letve:
+- **Najviši i najniži vodostaj i protok izmjereni u nizu** jedne letve:
   `get_station`. `get_history` za to ne treba.
 - **Kako stoji voda uzduž cijele rijeke, gdje je val, koliko je koja
   letva iznad ili ispod uobičajene vode**: `get_longitudinal_profile`.

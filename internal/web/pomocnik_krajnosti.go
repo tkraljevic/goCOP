@@ -69,11 +69,25 @@ func (p KrajnostiPomocnika) Krajnosti(ctx context.Context, st models.Station) po
 		out.Najnizi = nil
 	}
 	out.NajveciQ, out.NajmanjiQ = krajnostiProtoka(sazetak)
-	if imaArhive, _ := nizIzSazetka(sazetak); !imaArhive && h.readingService != nil &&
-		(out.Najvisi != nil || out.Najnizi != nil) {
-		out.EvidencijaOd = pocetakEvidencije(ctx, h.readingService, st)
+	out.NizOd, out.NizDo = razdobljeNiza(sazetak, "vodostaj")
+	out.ProtokOd, out.ProtokDo = razdobljeNiza(sazetak, "protok")
+	if h.readingService != nil && (out.Najvisi != nil || out.Najnizi != nil) {
+		if kad, ima := h.readingService.PrvoOcitanje(ctx, st.ID.String()); ima {
+			out.OcitanjaOd = kad.In(models.Zagreb).Format(time.DateOnly)
+		}
 	}
 	return out
+}
+
+// razdobljeNiza je prvi i zadnji dan spojenog dnevnog niza veličine u
+// arhivi; prazno kad ga nema
+func razdobljeNiza(sazetak []models.SazetakVelicine, velicina string) (od, do string) {
+	for _, s := range sazetak {
+		if s.Velicina == velicina {
+			return s.Od, s.Do
+		}
+	}
+	return "", ""
 }
 
 // izmjereneKrajnosti su najviši i najniži izmjereni vodostaj među

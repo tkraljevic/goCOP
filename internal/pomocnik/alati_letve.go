@@ -51,7 +51,7 @@ type Kvarovi interface {
 	Izuzeta(ctx context.Context, sifra string) bool
 }
 
-// Krajnosti su protok i zabilježene krajnosti letve kako ih pokazuju
+// Krajnosti su protok i izmjerene krajnosti letve kako ih pokazuju
 // stranica Očitanja i kartica letve (arhiva i evidencija očitanja)
 type Krajnosti interface {
 	// Protok je protok uz očitanje: izmjereni, inače procjena iz krivulje;
@@ -87,12 +87,16 @@ type KrajnostProtoka struct {
 	Izvor string
 }
 
-// KrajnostiLetve su krajnosti letve; EvidencijaOd je dan od kojeg ide
-// evidencija očitanja kad letva nema niz u arhivi
+// KrajnostiLetve su krajnosti letve i razdoblja podataka iz kojih su, sva
+// kao 2006-01-02 i prazna kad ih nema: NizOd i NizDo niz vodostaja u
+// arhivi, OcitanjaOd prvi dan evidencije očitanja, ProtokOd i ProtokDo niz
+// protoka u arhivi
 type KrajnostiLetve struct {
 	Najvisi, Najnizi    *KrajnostVodostaja
 	NajveciQ, NajmanjiQ *KrajnostProtoka
-	EvidencijaOd        string
+	NizOd, NizDo        string
+	OcitanjaOd          string
+	ProtokOd, ProtokDo  string
 }
 
 // IzvoriOcitanja su servisi alata letava i očitanja; Kvarovi i Krajnosti
@@ -139,7 +143,7 @@ func alatListStations(iz IzvoriOcitanja) Alat {
 func alatGetStation(iz IzvoriOcitanja) Alat {
 	return Alat{
 		Ime: "get_station",
-		Opis: "Zovi za jednu letvu: sadašnji vodostaj i protok, najviši i najniži zabilježeni vodostaj i protok, " +
+		Opis: "Zovi za jednu letvu: sadašnji vodostaj i protok, najviši i najniži vodostaj i protok izmjereni u nizu, " +
 			"pragovi obrane, kota nule i kvar uređaja. Za sve letve odjednom get_latest_readings, za tijek po danima get_readings.",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
