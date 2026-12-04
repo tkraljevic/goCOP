@@ -17,7 +17,7 @@ import (
 // promijeniti. Uz postojeću bazu bez postavki ne zapisuje ništa.
 func pripremiPostavke(cfg config.Config, cfgFrom, imeIzDatoteke string, out io.Writer) int {
 	if err := imecvora.Provjeri(cfg.Node.ID); err != nil {
-		fmt.Fprintf(out, "Ime računala %q: %v\n", cfg.Node.ID, err)
+		_, _ = fmt.Fprintf(out, "Ime računala %q: %v\n", cfg.Node.ID, err) // ispis na konzolu; neuspio ispis ne mijenja postavke
 		return 2
 	}
 	put := filepath.Join(filepath.Dir(cfg.DB), config.FileName)
@@ -28,7 +28,7 @@ func pripremiPostavke(cfg config.Config, cfgFrom, imeIzDatoteke string, out io.W
 		// (kućni server, 5. 10. 2026.). Primjer se ne zapisuje, kao ni pri
 		// pokretanju: zamijenio bi izvorne postavke, a ime u njemu nadjačalo
 		// bi ime koje baza zna. Instalacijska skripta se zato ne prekida.
-		fmt.Fprintf(out, "Postavke: nema %s, a baza %s već postoji. Primjer se ne zapisuje, da ne zamijeni izvorne postavke; bez njih računalo kreće pod imenom %s. Vrati izvornu datoteku iz sigurnosne kopije ili s diska na koji je premještena.\n",
+		_, _ = fmt.Fprintf(out, "Postavke: nema %s, a baza %s već postoji. Primjer se ne zapisuje, da ne zamijeni izvorne postavke; bez njih računalo kreće pod imenom %s. Vrati izvornu datoteku iz sigurnosne kopije ili s diska na koji je premještena.\n", // ispis na konzolu; neuspio ispis ne mijenja postavke
 			put, cfg.DB, imeIzBaze(cfg.DB))
 		return 0
 	case cfgFrom == "":
@@ -40,21 +40,21 @@ func pripremiPostavke(cfg config.Config, cfgFrom, imeIzDatoteke string, out io.W
 			return 1
 		}
 	case imeIzDatoteke != "":
-		fmt.Fprintf(out, "Ime računala ostaje %s (%s)\n", imeIzDatoteke, cfgFrom)
+		_, _ = fmt.Fprintf(out, "Ime računala ostaje %s (%s)\n", imeIzDatoteke, cfgFrom) // ispis na konzolu; neuspio ispis ne mijenja postavke
 		return 0
 	default:
 		if bazaPostoji == nil {
 			// baza postoji, a ime nije upisano: ostaje ono pod kojim baza
 			// zna ključ čvora, inače staro zadano (odrediImeCvora)
-			fmt.Fprintf(out, "Ime računala ostaje %s: baza već postoji\n", imeIzBaze(cfg.DB))
+			_, _ = fmt.Fprintf(out, "Ime računala ostaje %s: baza već postoji\n", imeIzBaze(cfg.DB)) // ispis na konzolu; neuspio ispis ne mijenja postavke
 			return 0
 		}
 		put = cfgFrom
 		if err := config.UpisiIme(put, cfg.Node.ID); err != nil {
-			fmt.Fprintf(out, "Ime računala se ne može upisati: %v\n", err)
+			_, _ = fmt.Fprintf(out, "Ime računala se ne može upisati: %v\n", err) // ispis na konzolu; neuspio ispis ne mijenja postavke
 			return 1
 		}
 	}
-	fmt.Fprintf(out, "Ime računala %s upisano u %s\n", cfg.Node.ID, put)
+	_, _ = fmt.Fprintf(out, "Ime računala %s upisano u %s\n", cfg.Node.ID, put) // ispis na konzolu; neuspio ispis ne mijenja postavke
 	return 0
 }
