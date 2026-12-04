@@ -362,7 +362,13 @@ func (s *VodocuvarService) osvjeziOcitanja(ctx context.Context, l *models.Vodocu
 	if l.Predan() || l.Rekonstrukcija {
 		return
 	}
-	if o, err := s.ocitanjaDana(ctx, l.UserID, l.Datum); err == nil {
+	s.upisiOcitanja(ctx, l, l.Datum)
+}
+
+// upisiOcitanja upisuje na list vodostaje koje je vodočuvar očitao tog
+// dana. Kad se očitanja ne mogu pročitati, na listu ostaje zatečeni popis.
+func (s *VodocuvarService) upisiOcitanja(ctx context.Context, l *models.VodocuvarskiList, dan time.Time) {
+	if o, err := s.ocitanjaDana(ctx, l.UserID, dan); err == nil {
 		l.Ocitanja = o
 	}
 }
@@ -642,10 +648,7 @@ func (s *VodocuvarService) predaj(ctx context.Context, l *models.VodocuvarskiLis
 		}
 		return nil, "", fmt.Errorf("%w; upisano je spremljeno kao nacrt", err)
 	}
-	// kad se očitanja ne mogu pročitati, na listu ostaje zatečeni popis
-	if o, err := s.ocitanjaDana(ctx, l.UserID, dan); err == nil {
-		l.Ocitanja = o
-	}
+	s.upisiOcitanja(ctx, l, dan)
 	kad := time.Now()
 	l.PredanoAt = &kad
 	// Zadatak koji drugi list zaključi između čitanja evidencije i upisa
