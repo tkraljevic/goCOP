@@ -39,7 +39,7 @@
 </div>
 
 <div class="pomoc-alati" role="search">
-  <label for="pomoc-pretraga">Što želite napraviti?</label>
+  <label for="pomoc-pretraga">Što želiš napraviti?</label>
   <div class="pomoc-pretraga-red">
     {{icon "search"}}
     <input id="pomoc-pretraga" type="search" autocomplete="off"
@@ -52,7 +52,7 @@
 {{/* Pogoci pretrage: mjesto, rečenica i istaknuta riječ (Odluke (16. 11. 2026.));
      puni ih skripta, klik otvara poglavlje na tom mjestu */}}
 <div id="pomoc-rezultati" class="pomoc-rezultati" aria-label="Pronađena mjesta" hidden></div>
-<p class="pomoc-pretraga-napomena">{{icon "info"}} Pretraga traži točno upisanu riječ, bez obzira na kvačice. Za „stornira” i „storniran” upišite „storn”.</p>
+<p class="pomoc-pretraga-napomena">{{icon "info"}} Pretraga traži točno upisanu riječ, bez obzira na kvačice. Za „stornira” i „storniran” upiši „storn”.</p>
 
 <h2 class="pomoc-ulaz-naslov">Česti zadaci</h2>
 <div class="pomoc-brzi" aria-label="Česti zadaci">
@@ -110,7 +110,7 @@
 </nav>
 
 <div id="pomoc-nema-rezultata" class="reg-empty" hidden>
-  Nema odjeljka s tim izrazom. Pokušajte kraće, primjerice „vodostaj“, „dnevnik“, „storno“ ili „arhiva“.
+  Nema odjeljka s tim izrazom. Pokušaj kraće, primjerice „vodostaj“, „dnevnik“, „storno“ ili „arhiva“.
 </div>
 
 </div>
@@ -123,7 +123,7 @@
   <details class="pomoc-podnaslovi" data-pomoc-podnaslovi open>
     <summary><small>U ovom poglavlju</small><span>5 podnaslova</span>{{icon "chevron-down"}}</summary>
     <nav aria-label="U ovom poglavlju: Kako se program koristi">
-      <a href="#pocetak-program">Što program vodi i što vidite</a>
+      <a href="#pocetak-program">Što program vodi i što vidiš</a>
       <a href="#pocetak-zapisi">Nacrt i službeni zapis</a>
       <a href="#prijava-greske-pomoc">Prijava greške, prijedloga ili pitanja</a>
       <a href="#karte">Karte</a>
@@ -131,15 +131,15 @@
     </nav>
   </details>
   <div class="reg-card pomoc-tekst">
-    <h3 id="pocetak-program">Što program vodi i što vidite</h3>
+    <h3 id="pocetak-program">Što program vodi i što vidiš</h3>
     <p>goCOP vodi evidenciju obrane od poplava: vodostaje, dionice, objekte, dnevnike, dokumente,
       sredstva i ljude koji su u obrani.</p>
     <p>Osnovni rad ne treba internet. Svaki čvor drži svoju bazu, a računala se usklađuju kad se
       vide. Mrežne karte, javni vodostaji, vrijeme, Exchange i sinkronizacija rade samo kada je
       njihova mreža dostupna.</p>
-    <p><strong>Što vidite ovisi o ulozi.</strong> Izbornik ne pokazuje sve svima: dijelovi koje vaša
+    <p><strong>Što vidiš ovisi o ulozi.</strong> Izbornik ne pokazuje sve svima: dijelovi koje tvoja
       uloga ne treba jednostavno nisu tu.</p>
-    <p>Ako vam nešto nedostaje, a mislite da vam treba, to uređuje globalni administrator. Pravilo za
+    <p>Ako ti nešto nedostaje, a misliš da ti treba, to uređuje globalni administrator. Pravilo za
       ulogu postavlja pod <em>Administracija → Vidljivost modula</em>, a iznimku za jedan račun na
       kartonu te osobe u Djelatnicima.</p>
     <p><strong>Na mobitelu</strong> izbornik otvara <em>Više</em> {{icon "layout-grid"}} u donjoj traci, a na
@@ -193,40 +193,40 @@
       svakog zapisa, ovjere akata i listovi vodočuvara s dva potpisa ostaju.</p>
 
     <h3 id="prijava-greske-pomoc">Prijava greške, prijedloga ili pitanja</h3>
-    <p>Kad u programu naiđete na grešku, imate prijedlog ili nešto ne razumijete, javite to
+    <p>Kad u programu naiđeš na grešku, imaš prijedlog ili nešto ne razumiješ, javi to
       administratoru prijavom. Kukac {{icon "bug"}} u gornjoj traci otvara kratak obrazac.</p>
     <ol>
-      <li>Pritisnite kukac {{icon "bug"}} u gornjoj traci.</li>
-      <li>Pod <em>Vrsta prijave</em> odaberite <em>Greška</em>, <em>Prijedlog</em> ili
-        <em>Pitanje</em>. Kad nešto u programu ne razumijete, odaberite <em>Pitanje</em> i pitajte
+      <li>Pritisni kukac {{icon "bug"}} u gornjoj traci.</li>
+      <li>Pod <em>Vrsta prijave</em> odaberi <em>Greška</em>, <em>Prijedlog</em> ili
+        <em>Pitanje</em>. Kad nešto u programu ne razumiješ, odaberi <em>Pitanje</em> i pitaj
         bilo što.</li>
-      <li>Napišite što se dogodilo ili što predlažete.</li>
-      <li>Po želji dodajte jednu sliku zaslona (PNG, JPEG ili WebP, najviše 2 MB).</li>
-      <li>Pritisnite <em>Pošalji</em>.</li>
+      <li>Napiši što se dogodilo ili što predlažeš.</li>
+      <li>Po želji dodaj jednu sliku zaslona (PNG, JPEG ili WebP, najviše 2 MB).</li>
+      <li>Pritisni <em>Pošalji</em>.</li>
     </ol>
     {{template "pomocSlika" (list "prijava-greske" "Otvoren obrazac prijave na stranici Očitanja: odabrano je Pitanje, u polju Što te zanima piše pitanje o oznaci Pripremno stanje na Batini, ispod su gumb Dodaj sliku zaslona, naziv stranice, što se šalje uz pitanje, ime pošiljatelja te gumbi Odustani i Pošalji." "576")}}
     <p><strong>Slika zaslona.</strong> Slika ide na sva računala u mreži, kao i prijava, pa prije
-      slanja pogledajte što je na njoj. Vide je samo administrator i vi. Slika se briše sa svih
+      slanja pogledaj što je na njoj. Vide je samo administrator i ti. Slika se briše sa svih
       računala 30 dana nakon što je prijava riješena, a prijava i tekst ostaju.</p>
-    <p>Stanje prijave i odgovor administratora vidite na <a href="/profile#moje-prijave">Profilu, pod
+    <p>Stanje prijave i odgovor administratora vidiš na <a href="/profile#moje-prijave">Profilu, pod
       Moje prijave</a>. Ondje stiže i odgovor na pitanje.</p>
-    <p><strong>Pitanje s odgovorom</strong> može, bez vašeg imena, ući u najčešća pitanja i u učenje
+    <p><strong>Pitanje s odgovorom</strong> može, bez tvog imena, ući u najčešća pitanja i u učenje
       pomoćnika Letvice. Program to ne radi sam: pitanje se onamo prepisuje ručno.</p>
     <p><strong>Stranica bez kukca.</strong> Stranica koja javi samo kratku poruku o kvaru nema gornju
-      traku ni kukca. Vratite se na prethodnu stranicu i prijavite odande.</p>
+      traku ni kukca. Vrati se na prethodnu stranicu i prijavi odande.</p>
 
     <h4 id="pocetak-prijava-slanje">Što se šalje uz prijavu i kome stiže</h4>
     <p>Uz prijavu greške, prijedloga ili pitanja program sam doda podatke o stranici. Uz grešku i
-      prijedlog to su stranica na kojoj ste, izdanje programa, računalo, preglednik i zadnje greške te
+      prijedlog to su stranica na kojoj si, izdanje programa, računalo, preglednik i zadnje greške te
       stranice, najviše pet, otkad je stranica otvorena.</p>
     <p>Uz pitanje se greške stranice ne šalju, nego samo stranica, izdanje programa, računalo i
       preglednik. Sadržaj stranice, lozinke i kolačići se ne šalju.</p>
-    <p>Prijava stiže na sva računala u mreži i ne može se povući, pa u nju ne pišite osobne podatke
-      koji nisu nužni. Prijava ostaje unutar vaše mreže, a izvan nje ide samo poruka
+    <p>Prijava stiže na sva računala u mreži i ne može se povući, pa u nju ne piši osobne podatke
+      koji nisu nužni. Prijava ostaje unutar tvoje mreže, a izvan nje ide samo poruka
       administratoru.</p>
     <p>Administrator prijave čita pod <em>Administracija → Prijave grešaka, prijedlozi i
-      pitanja</em>. Kad je na računalu s kojeg šaljete podešena e-pošta, dobije i poruku.</p>
-    <p>U poruci su vaše ime i uloga, stranica, izdanje programa, računalo i do 1000 znakova teksta.
+      pitanja</em>. Kad je na računalu s kojeg šalješ podešena e-pošta, dobije i poruku.</p>
+    <p>U poruci su tvoje ime i uloga, stranica, izdanje programa, računalo i do 1000 znakova teksta.
       Slike u poruci nema, samo napomena da je uz prijavu.</p>
     <p><strong>Poveznica u poruci.</strong> Poruka ima poveznicu na prijavu samo kad je na tom računalu
       upisana javna adresa programa (<a href="#admin-potpisi">Administracija › Elektronički
@@ -235,7 +235,7 @@
 
     <h3 id="karte">Karte</h3>
     <p>Gumbi gore desno na karti uključuju i isključuju <strong>puni zaslon</strong> te, uz
-      dopuštenje preglednika, centriraju kartu na <strong>vaš položaj</strong>. Plavi krug pokazuje
+      dopuštenje preglednika, centriraju kartu na <strong>tvoj položaj</strong>. Plavi krug pokazuje
       približnu točnost.</p>
     <p>Kotačić miša ili pomak s dva prsta povećava i smanjuje kartu kao gumbi <strong>+</strong> i
       <strong>−</strong>. Strelice je pomiču gore, dolje, lijevo i desno.
@@ -256,14 +256,14 @@
     </ul>
     <p>Klik se lijepi na letve, objekte i crte. Dvoklik završava, Backspace miče zadnju točku, a Esc
       zatvara ravnalo. Rezultat se može kopirati, a ništa se ne sprema.</p>
-    <p><strong>Ravnalo na mobitelu.</strong> Na mobitelu pomaknite kartu tako da križić bude na točki
-      i pritisnite <em>Dodaj točku</em>.</p>
+    <p><strong>Ravnalo na mobitelu.</strong> Na mobitelu pomakni kartu tako da križić bude na točki
+      i pritisni <em>Dodaj točku</em>.</p>
     <p><strong>Ravnalo pri crtanju.</strong> Dok se crta, ravnalo ne radi, jer uređivač sam piše
       duljinu.</p>
     <p><strong>Podloga</strong> se bira gumbom sa slojevima, dolje desno. Prva je uvijek obična karta,
       a uz nju mogu biti satelit i druge podloge iz Administracije › Karte. Te podloge obično dolaze s
       interneta.</p>
-    <p><strong>Karta bez interneta.</strong> Kad interneta nema, izaberite podlogu
+    <p><strong>Karta bez interneta.</strong> Kad interneta nema, izaberi podlogu
       <strong>Karta bez interneta</strong>. To je karta iz OpenStreetMapa koju čvor drži na svom
       disku. Pokriva samo područje za koje je izvezena, a vide je samo prijavljeni. Na računalu na
       kojem ta karta nije učitana te podloge nema. Učitava se pod
@@ -274,7 +274,7 @@
       vide i susjedni nasipi i tokovi.</p>
     <p>Crtanje se otvara s Karte ili sa stranice zapisa:</p>
     <ul>
-      <li>na Karti gumbom <em>Uredi na karti</em> u prozorčiću kad kliknete nasip, objekt, tok ili
+      <li>na Karti gumbom <em>Uredi na karti</em> u prozorčiću kad klikneš nasip, objekt, tok ili
         letvu,</li>
       <li>na Karti gumbom <em>Ucrtaj</em> u popisu onoga što nedostaje ili gumbom <em>Uredi</em> u
         popisu ucrtanog,</li>
@@ -302,21 +302,21 @@
       kartu samo gledaju.</p>
 
     <h4 id="karta-uredjivanje-alati">Traka s alatima i prianjanje</h4>
-    <p>Kad na Karti crtate objekt ili vodotok, gore lijevo na karti je traka s ovim alatima:</p>
+    <p>Kad na Karti crtaš objekt ili vodotok, gore lijevo na karti je traka s ovim alatima:</p>
     <ul>
-      <li><strong>Nova crta</strong>: kliknite prvu točku, pa sljedeće, a crtu završite klikom na
+      <li><strong>Nova crta</strong>: klikni prvu točku, pa sljedeće, a crtu završi klikom na
         zadnju točku ili gumbom <em>Završi</em>. Kod objekata koji nisu nasip ni brana tu su
         <em>Nova točka</em> i <em>Novi poligon</em>. Nova crta koja počne ili završi na kraju
         postojeće nastavlja je, pa ostaje jedna crta. Vodotok ucrtan kao površina vode crta se samo
         alatom <em>Novi poligon</em>.</li>
       <li><strong>Učitaj</strong> i <strong>Izvezi</strong>: KML ili GeoJSON iz datoteke, odnosno
         crtež u datoteku, GeoJSON ili KML za Google Earth.</li>
-      <li><strong>Pomiči točke i vrhove</strong>: povucite vrh na novo mjesto. Desni klik na vrh
+      <li><strong>Pomiči točke i vrhove</strong>: povuci vrh na novo mjesto. Desni klik na vrh
         briše ga.</li>
       <li><strong>Briši vrhove</strong>: dok je uključen, dodir ili klik na vrh ga briše. Za
         tablet, gdje desnog klika nema. Isključuje ga <em>Gotovo</em>.</li>
       <li><strong>Pomakni cijeli dio</strong>, bez mijenjanja oblika.</li>
-      <li><strong>Obriši dio</strong>: kliknite crtu, točku ili poligon koji treba maknuti.</li>
+      <li><strong>Obriši dio</strong>: klikni crtu, točku ili poligon koji treba maknuti.</li>
       <li><strong>Prianjanje</strong> (magnet): pali i gasi lijepljenje na susjedne crte i točke.
         Zadano je uključeno i program pamti izbor.</li>
       <li><strong>Poništi</strong> i <strong>Ponovi</strong> (Ctrl+Z, Ctrl+Shift+Z): korak natrag
@@ -326,43 +326,43 @@
       (<a href="#karta-uredjivanje-stacionaza">Točke km i stacionaža</a>,
       <a href="#karta-uredjivanje-dijelovi">Nasip u više dijelova</a>).</p>
     <p><strong>Prianjanje.</strong> Novi vrh i povučeni vrh lijepe se na susjedne crte vodotoka,
-      nasipa i brana te na točke objekata i letvi kad im se približite. Tako ušće kanala sjedne na
+      nasipa i brana te na točke objekata i letvi kad im se približiš. Tako ušće kanala sjedne na
       tok u koji se ulijeva, a kraj nasipa na ustavu ili crpnu stanicu.</p>
     <p>Susjedne crte se pritom ne mijenjaju. Na iscrtkano približno mjesto i na granice županija crta
-      se ne lijepi. Dok držite tipku Alt, prianjanje je isključeno samo za taj potez.</p>
+      se ne lijepi. Dok držiš tipku Alt, prianjanje je isključeno samo za taj potez.</p>
     <p><strong>Ušće malo dalje od toka.</strong> Tok na Karti je pojednostavljen do oko 5 m, pa ušće
       može biti toliko daleko od ucrtanog toka.</p>
 
     <h4 id="karta-uredjivanje-ploca">Ploča, spremanje i odustajanje</h4>
-    <p>Dok crtate na Karti, ploča desno pokazuje koliko je nacrtano. Kod nasipa uz to piše duljina po
+    <p>Dok crtaš na Karti, ploča desno pokazuje koliko je nacrtano. Kod nasipa uz to piše duljina po
       dionicama, na primjer <em>Po dionici 2,19 km (B.16.1 · km 0+000 – 2+185). Crta je dulja za
       21 m.</em> Traka pokazuje koliki je dio nacrtan.</p>
-    <p>Ništa nije spremljeno dok ne pritisnete <em>Spremi</em>. <em>Odustani</em> vraća kartu kakva
+    <p>Ništa nije spremljeno dok ne pritisneš <em>Spremi</em>. <em>Odustani</em> vraća kartu kakva
       je bila. Prethodni crtež ostaje u povijesti zapisa.</p>
     <p><strong>Preklapanje nasipa.</strong> Kad se crta nasipa dulje od 50 m poklapa s drugim
       nasipom, bliže od 10 m, ploča upozori. Na primjer:
       <em>Crta se 456 m poklapa s nasipom Državna granica – Draž. Kraj jednog nasipa treba biti
       početak drugog.</em> <em>Prikaži na karti</em> pokaže taj komad.</p>
     <p><strong>Obrisana crta nasipa.</strong> Kad je crta nasipa obrisana, a ostale su samo točke km,
-      ploča to kaže i <em>Spremi</em> ne radi. Nacrtajte crtu, vratite je s <em>Poništi</em> ili
-      pritisnite <em>Odustani</em>.</p>
-    <p><strong>Obrisano sve.</strong> Kad obrišete sve, program prije spremanja pita treba li
+      ploča to kaže i <em>Spremi</em> ne radi. Nacrtaj crtu, vrati je s <em>Poništi</em> ili
+      pritisni <em>Odustani</em>.</p>
+    <p><strong>Obrisano sve.</strong> Kad obrišeš sve, program prije spremanja pita treba li
       obrisati crtu objekta.</p>
     <p><strong>Vodotok.</strong> Na vodotoku se bez nove stacionaže spremaju samo crte toka, a
-      upisani rkm ostaju. Tok ne može ostati prazan: ako ste obrisali sve, nacrtajte barem jednu crtu
-      ili pritisnite <em>Odustani</em>.</p>
+      upisani rkm ostaju. Tok ne može ostati prazan: ako je sve obrisano, nacrtaj barem jednu crtu
+      ili pritisni <em>Odustani</em>.</p>
 
     <h4 id="karta-uredjivanje-stacionaza">Točke km i stacionaža</h4>
     <p>Točke km stacionaže na nasipu i brani dodaju se pri crtanju na Karti. <em>Nova točka</em> pita
-      km stacionaže, npr. 1+250. Ako polje ostavite prazno, točka je obična točka.</p>
+      km stacionaže, npr. 1+250. Ako polje ostavi prazno, točka je obična točka.</p>
     <p><strong>Generiraj stacionažu</strong> postavi točke km uzduž nacrtane crte: na svaki puni
       kilometar i na oba kraja.</p>
     <ol>
-      <li>Na ploči otvorite <em>Generiraj stacionažu</em>.</li>
-      <li>Upišite početni km.</li>
-      <li>Odaberite kraj na kojem počinje (A je zelena, a B crvena točka na karti).</li>
-      <li>Po želji označite <em>Rastegni na duljinu po dionici</em>.</li>
-      <li>Pritisnite <em>Generiraj</em>, provjerite točke i pritisnite <em>Spremi</em>.</li>
+      <li>Na ploči otvori <em>Generiraj stacionažu</em>.</li>
+      <li>Upiši početni km.</li>
+      <li>Odaberi kraj na kojem počinje (A je zelena, a B crvena točka na karti).</li>
+      <li>Po želji označi <em>Rastegni na duljinu po dionici</em>.</li>
+      <li>Pritisni <em>Generiraj</em>, provjeri točke i pritisni <em>Spremi</em>.</li>
     </ol>
     <p>Kvačica <em>Rastegni na duljinu po dionici</em> rasporedi km tako da zadnji bude službeni kraj
       iz dionice, i kad je nacrtana crta malo kraća ili dulja.</p>
@@ -386,9 +386,9 @@
       B.34.3.</p>
     <p><strong>Prekini crtu</strong> na ploči napravi takav prekid na već nacrtanoj crti:</p>
     <ol>
-      <li>Pritisnite <em>Prekini crtu</em>.</li>
-      <li>Kliknite na crtu gdje prekid počinje, pa gdje završava. Komad između se makne.</li>
-      <li>Pritisnite <em>Spremi</em>. Prekid se, kao i sve ostalo, sprema tek tim gumbom.</li>
+      <li>Pritisni <em>Prekini crtu</em>.</li>
+      <li>Klikni na crtu gdje prekid počinje, pa gdje završava. Komad između se makne.</li>
+      <li>Pritisni <em>Spremi</em>. Prekid se, kao i sve ostalo, sprema tek tim gumbom.</li>
     </ol>
     <p>Nasip ostaje isti zapis, samo u dva dijela. Dvaput kliknuto isto mjesto razdvoji crtu bez
       praznine, na primjer na granici dionica.</p>
@@ -415,7 +415,7 @@
     </nav>
   </details>
   <div class="reg-card pomoc-tekst">
-    <p>Naslovna je složena od kartica prema vašoj dužnosti. Vodočuvar na njoj ima dnevni list,
+    <p>Naslovna je složena od kartica prema tvojoj dužnosti. Vodočuvar na njoj ima dnevni list,
       zadatke i svoje letve. Rukovoditelj branjenog područja ima stanje područja i ono što čeka
       njega, a dežurni svoje dežurstvo i dnevnik COP-a.</p>
     <p>Kartica pokazuje samo ono najvažnije. Poveznica desno od naslova ili redak vode na stranicu
@@ -430,7 +430,7 @@
       nije iznad praga.”</p>
     <p>Neke kartice podatke dohvaćaju nakon što se stranica otvori, pa dotad pišu
       <em>Učitavam…</em>. Ako se ne učitaju, pišu da podaci trenutačno nisu dostupni i da
-      stranicu osvježite za koju minutu. Poveznica u dio programa koji ne vidite se ne
+      stranicu osvježi za koju minutu. Poveznica u dio programa koji ne vidiš se ne
       prikazuje.</p>
     <p>Kartice su istim redom na svim uređajima. Na mobitelu idu jedna ispod druge, na tabletu u
       dva stupca, a na računalu u tri.</p>
@@ -489,21 +489,21 @@
     <ul>
       <li>dežurnog u COP-u, dok dežurstvo traje,</li>
       <li>rukovoditelja područja i zamjenika,</li>
-      <li>rukovoditelja vaše dionice i zamjenika,</li>
+      <li>rukovoditelja tvoje dionice i zamjenika,</li>
       <li>voditelja COP-a.</li>
     </ul>
     <p>Na mobitelu pritisak na ime zove broj.</p>
     {{template "pomocSlika" (list "naslovna-vodocuvar" "Vrh Naslovne vodočuvara na mobitelu: traka BP 34: preventivna obrana, gumbi Nova prijava i Nazovi, a ispod otvoren izbor Nazovi s rukovoditeljem i zamjenikom BP 34, rukovoditeljem i zamjenikom dionice B.34.2 i voditeljem COP-a." "359")}}
     <p>Kartica <em>Dnevni list</em> kaže je li današnji list otvoren i predan, a gumb
-      <em>Otvori list</em> vodi na njega. <em>Moja knjiga</em> otvara sve vaše listove u godini,
+      <em>Otvori list</em> vodi na njega. <em>Moja knjiga</em> otvara sve tvoje listove u godini,
       i ranije predane. <em>Zadaci rukovoditelja</em> nabrajaju otvorene zadatke, s tim tko ih je
       zadao i kada.</p>
     {{template "pomocSlika" (list "vodocuvar-naslovna" "Naslovna vodočuvara na mobitelu: kartica Dnevni list s gumbima Otvori list i Moja knjiga, a ispod kartica Zadaci rukovoditelja sa zadatkom Obilazak d.o. nasipa Osijek od Ustave Primjer do rkm 30+000." "359")}}
-    <p><em>Moje letve</em> su letve koje ste u zadnjih 90 dana sami očitavali. Neočitana letva ima
+    <p><em>Moje letve</em> su letve s tvojim očitanjima iz zadnjih 90 dana. Neočitana letva ima
       gumb <em>Upiši</em>, koji se nakon upisa vraća na Naslovnu (vidi <a href="#obilazak">Obilazak
       letava</a>).</p>
     <p><strong>Nepredan list.</strong> Kad prošli dnevni list nije predan, iznad trake stoji
-      upozorenje „Niste potpisali i predali dnevni list za …”. U njemu je poveznica na svaki takav
+      upozorenje „Nije potpisan i predan dnevni list za …”. U njemu je poveznica na svaki takav
       list, do pet listova. Kad ih je više, ostali se sažmu u „i još N dana”, s poveznicom na
       dnevnik vodočuvara.</p>
 
@@ -515,7 +515,7 @@
       <em>Novi zadatak</em> vodi na zadavanje.</p>
     <p><em>Crpne stanice</em> pokazuju samo stanice koje rade, sifoniraju ili su u kvaru.
       <em>Ustave</em> pokazuju samo ustave kojima se zapornica promijenila od prethodnog
-      očitanja. <em>Nalozi koje sam dao</em> stavljaju na vrh naloge izvođaču koji čekaju vašu
+      očitanja. <em>Nalozi koje sam dao</em> stavljaju na vrh naloge izvođaču koji čekaju tvoju
       potvrdu.</p>
     {{template "pomocSlika" (list "naslovna-bp" "Prve tri kartice rukovoditelja BP 34 na računalu: kartica područja s preventivnom obranom, jednim vodočuvarom na terenu i objektima, Za riješiti s dvije prijave s terena i Zadaci vodočuvarima sa zadatkom obilaska i gumbom Novi zadatak." "371")}}
     <p>Rukovoditelj dionice i zamjenik u kartici <em>Moje dionice</em> vide svaku svoju dionicu i
@@ -524,7 +524,7 @@
       prethodnog očitanja.</p>
 
     <h3 id="dashboard-za-rijesiti">Za riješiti</h3>
-    <p>Kartica <em>Za riješiti</em> na Naslovnoj skuplja ono što čeka baš vas. Broj uz naslov je
+    <p>Kartica <em>Za riješiti</em> na Naslovnoj skuplja ono što čeka baš te. Broj uz naslov je
       broj redaka. Redak vodi ravno na posao.</p>
     <p>Rukovoditelj branjenog područja u njoj vidi dnevne listove koji čekaju ovjeru, listove koji
       nisu predani i objavljene prijave s terena koje još nisu riješene.
@@ -546,18 +546,18 @@
     <p>Kartica <em>Stanje obrane · Sektor</em> na Naslovnoj dežurnog i uprave sektora pokazuje
       svako branjeno područje sektora s rukovoditeljem i brojem ljudi na terenu. Područja u
       obrani idu na vrh, s bojom i stupnjem obrane.</p>
-    <p><em>Moje dežurstvo</em> kaže do kada dežurate i tko preuzima smjenu, ili tko dežura sada.
+    <p><em>Moje dežurstvo</em> kaže do kada dežuraš i tko preuzima smjenu, ili tko dežura sada.
       <em>Dnevnik COP-a</em> pokazuje zadnje upise i gumb <em>Upiši u dnevnik</em>. Dok sektor
       nije u obrani, dnevnik nije otvoren.</p>
     {{template "pomocSlika" (list "naslovna-dezurni" "Prve tri kartice dežurnog operatera: Moje dežurstvo kaže da je Sektor B u preventivnoj obrani pa dežurstva nema, Za riješiti nema ništa, a Stanje obrane · Sektor B pokazuje BP 34 u preventivnoj obrani s rukovoditeljem i jednim čovjekom na terenu." "359")}}
-    <p>Kartica <em>Stanje obrane</em> daje sve sektore koje smijete vidjeti. Imaju je uprava,
+    <p>Kartica <em>Stanje obrane</em> daje sve sektore koje smiješ vidjeti. Imaju je uprava,
       preglednik, gost te rukovoditelj obrane izvođača i zamjenik. Sektor u obrani je u svom
       retku, s dežurnim i brojem dionica u obrani. Sektori bez obrane su zajedno u jednom
       retku.</p>
     <p><strong>Izvođač i gost.</strong> Izvođač i gost ne vide ime dežurnog. Redak vodi u dnevnik
       COP-a samo onoga tko ima Dokumente, a izvođača ni tada.</p>
     <p>Kartica <em>Događanja</em> pokazuje zadnje zapise sa zida događanja. Cijeli zid je pod
-      <em>Dokumenti → Događanja</em>, a na njemu su samo događaji modula koje vidite.</p>
+      <em>Dokumenti → Događanja</em>, a na njemu su samo događaji modula koje vidiš.</p>
 
     <h3 id="dashboard-vrijeme">Vodostaji, vrijeme i kiša</h3>
     <p>Kartica <em>Vodostaji</em> na Naslovnoj pokazuje letve s vodostajem, vremenom očitanja i
@@ -569,7 +569,7 @@
       a rukovoditelj dionice letve svojih dionica.</p>
     <p><strong>Stara očitanja.</strong> Očitanje starije od 36 sati je sivo. Letva koja se tri dana
       nije očitala ne stoji na kartici kao da je danas iznad praga.</p>
-    <p><em>Vrijeme</em> je za mjesto vašeg branjenog područja, a bez njega za Osijek. Kartica
+    <p><em>Vrijeme</em> je za mjesto tvog branjenog područja, a bez njega za Osijek. Kartica
       pokazuje upozorenja DHMZ-a, broj upozorenja drugdje u Hrvatskoj, trenutno vrijeme s kišom
       na najbližem kišomjeru i prognozu za regiju. Poveznica <em>Prognoze</em> vodi na cijelu
       prognozu vremena.</p>
@@ -650,8 +650,8 @@
     <p>Upozorenje kaže na kojem je čvoru disk i koliko je mjesta ostalo. Na primjer: „Na disku
       čvora COP Osijek s bazom i arhivom ostalo je 8,2 GB (6 % diska)”. Upozorenje se vidi i kad
       čvor nije ni u jednoj mreži. Razmjena zbog toga ne staje.</p>
-    <p>Uz upozorenje svi vide i što učiniti, na primjer „Oslobodite mjesto ili premjestite arhivu
-      na drugi disk. Ako ne znate kako, javite administratoru.”</p>
+    <p>Uz upozorenje svi vide i što učiniti, na primjer „Oslobodi mjesto ili premjesti arhivu
+      na drugi disk. Ako ne znaš kako, javi administratoru.”</p>
     <p><strong>E-pošta.</strong> Isto upozorenje stiže i e-poštom, jednom na dan dok mjesta bude
       malo. Primaju ga osobe koje su na tom računalu spremile lozinku sandučića (Profil › Lozinka
       e-pošte), svaka sa svoje adrese na svoju.</p>
@@ -670,7 +670,7 @@
 
     <h3 id="dashboard-bez-uloge">Račun bez uloge</h3>
     <p>Račun bez uloge je račun koji još nema važeću dužnost. Takav račun dobiva Naslovnu za
-      pregled, uz obavijest „Vaš račun čeka da mu administrator dodijeli ulogu. Dotad možete
+      pregled, uz obavijest „Tvoj račun čeka da mu administrator dodijeli ulogu. Dotad možeš
       samo gledati.”</p>
     <p>Na njoj su <em>Vodostaji</em> s letvama iznad praga u cijeloj državi, <em>Vrijeme</em> za
       Osijek i <em>Jača kiša</em>. Kad ih ima, tu su i <em>Snijeg u Alpama</em> i <em>Led na
@@ -699,38 +699,38 @@
 <section class="detail-section" id="obilazak">
   <h2>{{icon "ruler"}} Obilazak letava</h2>
   <div class="reg-card pomoc-tekst">
-    <p>Na vrhu stranice Očitanja su <strong>Moje letve</strong>: letve i objekti koje ste
-      u zadnjih 90 dana sami očitali, poredani po vremenu kad ih obično obilazite. Traka i broj
+    <p>Na vrhu stranice Očitanja su <strong>Moje letve</strong>: letve i objekti s tvojim
+      očitanjima iz zadnjih 90 dana, poredani po vremenu kad ih obično obilaziš. Traka i broj
       gore desno, npr. <em>1 od 2 danas</em>, pokazuju koliko ih je danas očitano.</p>
     {{template "pomocSlika" (list "ocitanja-moje-letve" "Moje letve na mobitelu: jedna od dvije letve danas je očitana, gumb Nastavi obilazak vodi na Aljmaš, a uz njega je Upiši." "359")}}
     <p>Obilazak ide ovim redom:</p>
     <ol>
-      <li>Otvorite Očitanja. Na mobitelu su u donjem izborniku.</li>
-      <li>Pritisnite <em>Nastavi obilazak</em>. Otvara se upis za prvu letvu koja danas još nije
+      <li>Otvori Očitanja. Na mobitelu su u donjem izborniku.</li>
+      <li>Pritisni <em>Nastavi obilazak</em>. Otvara se upis za prvu letvu koja danas još nije
         očitana.</li>
-      <li>Upišite vodostaj i spremite. Program se vraća na Moje letve, a gumb sad vodi na
+      <li>Upiši vodostaj i spremi. Program se vraća na Moje letve, a gumb sad vodi na
         sljedeću letvu.</li>
     </ol>
     <p>Kad su sve očitane, umjesto gumba piše <em>Sve moje letve su danas očitane.</em> Letvu
-      možete upisati i izvan reda, gumbom <em>Upiši</em> uz nju.</p>
+      možeš upisati i izvan reda, gumbom <em>Upiši</em> uz nju.</p>
     {{template "pomocSlika" (list "obilazak-gotovo" "Moje letve na mobitelu nakon obilaska: 2 od 2 danas, traka puna, piše Sve moje letve su danas očitane, a uz Donji Miholjac i Aljmaš su kvačica, vrijeme, tko je očitao i vodostaj." "359")}}
-    <p>Uz letvu koja danas još nije očitana piše kad je obično očitavate, npr. <em>obično oko
+    <p>Uz letvu koja danas još nije očitana piše kad je obično očitavaš, npr. <em>obično oko
       18:00</em>. Uz očitanu piše vrijeme, tko je očitao i vodostaj.</p>
-    <p><strong>Kako letva postane moja.</strong> Letve se ne biraju. Letva je u Mojim letvama kad
-      ste je u zadnjih 90 dana sami ručno očitali. Novu letvu prvi put upišite s popisa ispod ili
-      preko povećala; od tada je u obilasku. Letva koju 90 dana ne očitate ispada iz popisa.
-      Dok niste sami očitali nijednu, čip <em>Moje letve</em> to i kaže.</p>
-    {{template "pomocSlika" (list "obilazak-prazno" "Očitanja na računalu s odabranim čipom Moje letve: piše Još nemate svojih letava. Letve koje sami očitate pojavit će se ovdje, redom kojim ih obično obilazite." "736")}}
+    <p><strong>Kako letva postane moja.</strong> Letve se ne biraju. Letva je u Mojim letvama kad u
+      zadnjih 90 dana ima tvoje ručno očitanje. Novu letvu prvi put upiši s popisa ispod ili
+      preko povećala; od tada je u obilasku. Letva koju 90 dana ne očitaš ispada iz popisa.
+      Dok nema nijednog tvog očitanja, čip <em>Moje letve</em> to i kaže.</p>
+    {{template "pomocSlika" (list "obilazak-prazno" "Očitanja na računalu s odabranim čipom Moje letve: piše Još nemaš svojih letava. Letve koje očitaš pojavit će se ovdje, redom kojim ih obično obilaziš." "736")}}
     <p><strong>Što se broji kao danas očitano.</strong> Ručno očitanje koje je bilo tko upisao od
       ponoći; uz vrijeme piše i tko. Satno očitanje mjernog uređaja i skupni unos ispisa se ne
       broje, jer letvu nitko nije obišao. Svako ručno očitanje vrijedi, i kad letva ima mjerni
       uređaj: vidi <a href="#ocitanja-vaznost">Zašto je ručno očitanje važno</a>.</p>
     <p>Čip <em>Moje letve</em> ostavlja samo obilazak. Bez njega su ostale letve ispod, po
       vodama. Čipovi <em>Sektor</em> i <em>Područje</em> suze i obilazak. <em>Upiši</em> i
-      <em>Nastavi obilazak</em> vode samo na letve na koje smijete upisivati.</p>
-    <p><strong>Moje letve nisu nalog.</strong> Pokazuju samo letve koje ste dosad obilazili. Što
+      <em>Nastavi obilazak</em> vode samo na letve na koje smiješ upisivati.</p>
+    <p><strong>Moje letve nisu nalog.</strong> Pokazuju samo letve koje već imaju tvoja očitanja. Što
       treba obići, određuje rukovoditelj branjenog područja zadatkom na dnevnom listu (vidi
-      <a href="#vodocuvar">Vodočuvarski dnevnik</a>). Letve uz put tog zadatka očitajte i upišite,
+      <a href="#vodocuvar">Vodočuvarski dnevnik</a>). Letve uz put tog zadatka očitaj i upiši,
       i one koje još nisu u Mojim letvama; od tada su i one u obilasku.</p>
     {{if .VidiOcitanja}}<p><a class="btn btn-secondary btn-sm" href="/readings?moje=1">{{icon "ruler"}} Otvori Moje letve</a></p>{{end}}
     <p>Dnevni list i zadatke rukovoditelja vodočuvar ima na Naslovnoj (vidi
@@ -760,13 +760,13 @@
       (<a href="#slivovi">Slivovi i kišomjeri</a>).</p>
 
     <h3 id="karta-ploca">Ploča Slojevi</h3>
-    <p>Slojeve na Karti palite i gasite prekidačima u ploči <em>Slojevi</em>. Slojevi su u tri
+    <p>Slojeve na Karti pališ i gasiš prekidačima u ploči <em>Slojevi</em>. Slojevi su u tri
       skupine: <em>Zaštitni sustav</em>, <em>Vode</em> i <em>Područja</em>. Prekidač uz naziv
       skupine pali ili gasi sve slojeve u njoj.</p>
     <p>Na računalu je ploča desno. Na uskom zaslonu, kao na mobitelu i tabletu, otvara se odozdo
       gumbom sa slojevima, dolje desno.</p>
     <p>Ploča se zatvara s ×. Ploča otvorena odozdo zatvara se i kad je za ručku ili naslov
-      povučete prema dolje. Zatvorenu ploču vraća isti gumb sa slojevima, dolje desno.</p>
+      povučeš prema dolje. Zatvorenu ploču vraća isti gumb sa slojevima, dolje desno.</p>
     <p>Podloga se bira na vrhu ploče. Uz običnu kartu i satelit tu su i podloge koje je uprava
       dodala u Administraciji › Karte.</p>
     <p>Klik na nasip, objekt, vodotok ili letvu pokaže naziv i poveznicu na njegovu stranicu.
@@ -789,10 +789,10 @@
     <p>Skupina <em>Područja</em> ima županije, gradove i općine te branjena područja, svako s
       granicom i imenom.</p>
     <p>Ime područja vidi se samo na određenom povećanju karte: županije na pregledu, branjena
-      područja malo bliže, a općine izbliza. Kad kartu još više približite, imena županija i
+      područja malo bliže, a općine izbliza. Kad kartu još više približiš, imena županija i
       branjenih područja nestanu.</p>
     <p><strong>Gradovi i općine.</strong> Gradovi i općine zadano su isključeni, jer ih je mnogo.
-      Kad ih uključite, adresa stranice i to pamti.</p>
+      Kad ih uključiš, adresa stranice i to pamti.</p>
 
     <h3 id="karta-opsirnije">Što je ucrtano, a što nedostaje</h3>
     <p>U ploči <em>Slojevi</em> uz slojeve objekata i voda piše koliko ih je ucrtano. Na primjer,
@@ -831,29 +831,29 @@
       u jednoj dionici”.</p>
 
     <h3 id="karta-ispis">Ispis karte</h3>
-    <p>Dio Karte koji vam treba ispisujete na papir ili spremate kao PDF. Ispis ide ovim
+    <p>Dio Karte koji ti treba ispisuješ na papir ili spremaš kao PDF. Ispis ide ovim
       redom:</p>
     <ol>
-      <li>Gumbom s pisačem gore desno otvorite ploču <em>Ispis karte</em>.</li>
-      <li>Odaberite format, od A4 do A0, i položaj papira, uspravno ili položeno.</li>
-      <li>Namjestite okvir. Na karti se pokaže okvir onoga što ide na papir. Uhvatite ga
-        bilo gdje unutra, mišem ili prstom, i povucite na mjesto koje ispisujete. Kutom mu
-        promijenite veličinu.</li>
-      <li>Odaberite mjerilo: <em>Kao na zaslonu</em> ili okruglo mjerilo.</li>
-      <li>Po želji upišite naslov. Prekidačima odaberite što ide na papir: legendu, mjerilo i
+      <li>Gumbom s pisačem gore desno otvori ploču <em>Ispis karte</em>.</li>
+      <li>Odaberi format, od A4 do A0, i položaj papira, uspravno ili položeno.</li>
+      <li>Namjesti okvir. Na karti se pokaže okvir onoga što ide na papir. Uhvati ga
+        bilo gdje unutra, mišem ili prstom, i povuci na mjesto koje ispisuješ. Kutom mu
+        promijeni veličinu.</li>
+      <li>Odaberi mjerilo: <em>Kao na zaslonu</em> ili okruglo mjerilo.</li>
+      <li>Po želji upiši naslov. Prekidačima odaberi što ide na papir: legendu, mjerilo i
         sjever te datum, podlogu i tko je ispisao.</li>
-      <li>Pritisnite <em>Ispiši ili spremi PDF</em>. Gumb postavi kartu za papir i otvori ispis
+      <li>Pritisni <em>Ispiši ili spremi PDF</em>. Gumb postavi kartu za papir i otvori ispis
         preglednika.</li>
-      <li>Na pisaču odaberite isti format i 100 %.</li>
+      <li>Na pisaču odaberi isti format i 100 %.</li>
     </ol>
     <p>Mjerilo je obavezno. <em>Kao na
       zaslonu</em> ispisuje okvir kakav jest, uz izračunato mjerilo. Okruglo mjerilo, na primjer
       1 : 25 000, namjesti okvir točno na sebe. Okruglo mjerilo najbliže okviru je označeno.</p>
-    <p>Pomicanjem okvir zadržava mjerilo i veličinu. Kad mu kutom promijenite veličinu, mjerilo se
-      bira ponovno. <em>Okvir na sredinu karte</em> dovede ga na sredinu onoga što vidite. Kad okvir
+    <p>Pomicanjem okvir zadržava mjerilo i veličinu. Kad mu kutom promijeni veličinu, mjerilo se
+      bira ponovno. <em>Okvir na sredinu karte</em> dovede ga na sredinu onoga što vidiš. Kad okvir
       u odabranom mjerilu ne stane na zaslon, karta se odmakne.</p>
-    <p><strong>Karta se ne vrati.</strong> Ako preglednik ne vrati kartu sam kad zatvorite ispis,
-      pritisnite <em>Natrag na kartu</em> ili Esc.</p>
+    <p><strong>Karta se ne vrati.</strong> Ako preglednik ne vrati kartu sam kad zatvoriš ispis,
+      pritisni <em>Natrag na kartu</em> ili Esc.</p>
   </div>
   </div>
   {{template "pomocPoglavljeNav" (list "Obilazak letava" "#obilazak" "Dionice" "#sections")}}

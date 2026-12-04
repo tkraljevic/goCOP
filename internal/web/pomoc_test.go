@@ -67,7 +67,7 @@ func TestPomocOpisujeStalniCvorITunelskuRazmjenu(t *testing.T) {
 		"sigurnosno učvršćivanje nije", "<code>x/net</code>",
 		"izdanje programa", "stariji program još ne razumije", "Računalo s izdanjem 0.0.38 ili starijim taj broj ne javlja",
 		"od danas, piše i kad ga je javilo", "promijenio ga je noviji, vidi se odmah, ali se ne", "Od godine",
-		"malo mjesta: manje od 10 GB ili", "manje od 10 % diska", "Ako ne znate kako, javite administratoru.",
+		"malo mjesta: manje od 10 GB ili", "manje od 10 % diska", "Ako ne znaš kako, javi administratoru.",
 		"stiže i e-poštom, jednom na dan", "spremile lozinku sandučića",
 	} {
 		if !strings.Contains(h, want) {
