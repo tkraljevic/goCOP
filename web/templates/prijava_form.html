@@ -23,7 +23,7 @@
     <div class="vrste-prijave-red">
       {{range .Vrste}}<label class="vrsta-izbor"><input type="radio" name="vrsta" value="{{.}}" required {{if eq . $p.Vrsta}}checked{{end}}><span>{{vrstaPrijave .}}</span></label>
       {{end}}<div class="form-help vrsta-opis">
-        <span data-vrsta="OBAVIJEST">Obavijest: što ste vidjeli.</span>
+        <span data-vrsta="OBAVIJEST">Obavijest: što je viđeno.</span>
         <span data-vrsta="PRIJAVA">Prijava: šteta, otpad, provala.</span>
         <span data-vrsta="IZVJESCE">Izvješće: rezultat obilaska.</span>
         <span data-vrsta="ZAHTJEV">Zahtjev: što treba nabaviti ili popraviti.</span>
@@ -34,7 +34,7 @@
     <div class="form-group list-polje">{{icon "calendar"}}<label class="form-label" for="datum">Dan događaja</label><input type="date" class="form-control" id="datum" name="datum" value="{{$p.Datum.Format "2006-01-02"}}" max="{{.Danas}}" required></div>
   </div>
   <div class="form-group list-polje"><label class="form-label" for="naslov">Naslov</label><input class="form-control" id="naslov" name="naslov" value="{{$p.Naslov}}" required maxlength="160" placeholder="npr. Oštećena rampa na dravskom nasipu, st. 25+500"></div>
-  <div class="form-group list-polje"><label class="form-label" for="opis">Opis</label><textarea class="form-control" id="opis" name="opis" rows="4" required placeholder="što ste zatekli, kada, koliko je hitno, što predlažete">{{$p.Opis}}</textarea></div>
+  <div class="form-group list-polje"><label class="form-label" for="opis">Opis</label><textarea class="form-control" id="opis" name="opis" rows="4" required placeholder="što je zatečeno, kada, koliko je hitno, što predlažeš">{{$p.Opis}}</textarea></div>
 
   <h2 class="odjeljak-prijave">Mjesto</h2>
   {{/* Na mobitelu je karta prva, a na širem zaslonu stilovi je spuste ispod polja, kao na crtežu. */}}
@@ -42,9 +42,9 @@
     <div class="tocka-prijave">
       <div class="karta-izbor" data-lat="{{.Lat}}" data-lon="{{.Lon}}" data-oznaceno="{{if $p.ImaKoordinate}}1{{end}}" data-plocice="{{.Karta.Plocice}}" data-zasluge="{{.Karta.Zasluge}}" data-najvise-z="{{.Karta.NajviseZ}}">
         <div class="karta-platno karta-platno-izbor"></div>
-        <p class="reg-card-sub karta-bez-mreze" hidden>{{icon "triangle-alert"}} Pločice karte nisu dostupne; koordinate možete upisati i ručno.</p>
+        <p class="reg-card-sub karta-bez-mreze" hidden>{{icon "triangle-alert"}} Pločice karte nisu dostupne; koordinate možeš upisati i ručno.</p>
       </div>
-      <div class="form-help"><span class="na-racunalu">Kliknite na kartu da označite mjesto, ili „Moj položaj” na telefonu.</span><span class="na-dodir">Dodirnite kartu da označite mjesto.</span></div>
+      <div class="form-help"><span class="na-racunalu">Klikni na kartu da označiš mjesto, ili „Moj položaj” na telefonu.</span><span class="na-dodir">Dodirni kartu da označiš mjesto.</span></div>
       <div class="tocka-gumbi">
         <button type="button" class="btn btn-secondary" id="gps">Moj položaj</button>
         <button type="button" class="btn btn-secondary" id="ocisti-tocku">Ukloni točku</button>
@@ -56,7 +56,7 @@
     </div>
     <div class="polja-prijave">
       <div class="form-group list-polje"><label class="form-label" for="vodotok">Voda (vodotok ili kanal)</label>
-        <input class="form-control" id="vodotok" name="vodotok" list="vode" value="{{$p.Vodotok}}" placeholder="počnite tipkati naziv">
+        <input class="form-control" id="vodotok" name="vodotok" list="vode" value="{{$p.Vodotok}}" placeholder="počni tipkati naziv">
         <datalist id="vode">{{range .Vode}}<option value="{{.Name}}">{{.Kind}} {{.Name}}{{with .Category}} · {{.}}{{end}}</option>{{end}}</datalist></div>
       <div class="form-group list-polje"><label class="form-label" for="objekt">Objekt</label>
         <input class="form-control" id="objekt" name="objekt" list="objekti" value="{{$p.Objekt}}" placeholder="crpna stanica, ustava, nasip…">
@@ -83,7 +83,7 @@
     <div class="prijava-slike">{{range $p.Slike}}<figure><img src="/prijave/{{$p.ID}}/slika/{{.ID}}" alt="{{.Naziv}}" loading="lazy"><figcaption>{{.Naziv}} · {{.Sirina}}×{{.Visina}}{{with .Podaci}}<br><span class="reading-meta">{{.}}</span>{{end}}</figcaption></figure>{{end}}</div>
   </section>{{else}}<h2 class="odjeljak-prijave">Fotografije</h2>{{end}}
   <div class="form-help">Do {{najviseSlika}} fotografija. Svaka se smanji i pri objavi ugradi u PDF.</div>
-  <div class="gps-uputa">{{icon "map-pin"}}<p>Snimajte s uključenim GPS-om (lokacijom) na telefonu. Ispod svake fotografije u dokumentu ispisuje se što je fotoaparat zapisao: vrijeme, položaj i uređaj. To je dokaz da slika nije izmišljena.</p></div>
+  <div class="gps-uputa">{{icon "map-pin"}}<p>Snimaj s uključenim GPS-om (lokacijom) na telefonu. Ispod svake fotografije u dokumentu ispisuje se što je fotoaparat zapisao: vrijeme, položaj i uređaj. To je dokaz da slika nije izmišljena.</p></div>
   {{/* Riječi na gumbu polja ne mogu se mijenjati stilom, pa gumb nosi natpis. Polje ostaje vidljivo: pokazuje što je izabrano i radi bez skripte. Na telefonu capture izravno otvara kameru, zato „Snimi fotografiju” (Odluke 7. 11.). */}}
   <div class="slike-ulaz">
     <label class="btn btn-secondary" for="slike"><span class="na-racunalu">Dodaj fotografije</span><span class="na-dodir">Snimi fotografiju</span></label>
