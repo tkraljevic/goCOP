@@ -107,7 +107,11 @@ func alatGetStation(iz IzvoriOcitanja) Alat {
 }
 
 // ErrNemaLetve: letva nije u registru
-var ErrNemaLetve error = &GreskaUpita{Poruka: "Te letve nema. Nađi je alatom list_stations (query: dio imena), pa pozovi ponovno s njezinom šifrom."}
+var ErrNemaLetve error = nemaLetve
+
+// nemaLetve je ErrNemaLetve bez imena; nadjiLetvu ga zamijeni porukom s
+// imenom, a prijedlog sličnog imena ostavi
+var nemaLetve = &GreskaUpita{Poruka: "Te letve nema. Nađi je alatom list_stations (query: dio imena), pa pozovi ponovno s njezinom šifrom."}
 
 // procitajUlaz čita JSON ulaz alata; prazan ulaz je prazan objekt
 func procitajUlaz(alat string, ulaz json.RawMessage, v any) error {
@@ -312,7 +316,7 @@ func (iz IzvoriOcitanja) nadjiLetvu(ctx context.Context, oznaka string) (*models
 	}
 	st, err := iz.letvaPoOznaci(ctx, oznaka)
 	var u *GreskaUpita
-	if errors.Is(err, ErrNemaLetve) && !errors.As(err, &u) { // prijedlog sličnog imena ostaje
+	if errors.As(err, &u) && u == nemaLetve {
 		return nil, upitaZbog(ErrNemaLetve, "Letve „%s” nema. Nađi je alatom list_stations (query: dio imena), "+
 			"pa pozovi ponovno s njezinom šifrom.", oznaka)
 	}

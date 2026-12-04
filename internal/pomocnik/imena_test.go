@@ -129,6 +129,16 @@ func TestImeIVoda(t *testing.T) {
 	if _, err := iz.letvaPoImenu(context.Background(), "Dunav"); !errors.Is(err, ErrNemaLetve) {
 		t.Errorf("sama voda nije letva: %v", err)
 	}
+	var u *GreskaUpita
+	if _, err := iz.nadjiLetvu(context.Background(), " "); !errors.As(err, &u) || !strings.Contains(err.Error(), "Nedostaje") {
+		t.Errorf("prazna oznaka: %v", err)
+	}
+	if _, err := iz.nadjiLetvu(context.Background(), "Valpovo"); !errors.Is(err, ErrNemaLetve) || !strings.Contains(err.Error(), "Letve „Valpovo” nema") {
+		t.Errorf("letve nema: %v", err)
+	}
+	if got := rijeciImena("Belišće (Karašica), Đurđenovac"); !slices.Equal(got, []string{"belisce", "karasica", "durdenovac"}) {
+		t.Errorf("riječi imena: %v", got)
+	}
 }
 
 // imenaLetavaHR su imena hrvatskih letava kako stoje u registru (samo

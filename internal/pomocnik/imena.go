@@ -12,6 +12,10 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+
+	"golang.org/x/text/runes"
+	"golang.org/x/text/transform"
+	"golang.org/x/text/unicode/norm"
 )
 
 // Stupnjevi pogotka imena, od najboljeg
@@ -43,25 +47,8 @@ var nastavci = []string{"ega", "oga", "emu", "omu", "ima", "ama", "eg", "og", "o
 // („Belišće (Karašica)” su belisce i karasica)
 func rijeciImena(s string) []string {
 	s = strings.ReplaceAll(strings.ToLower(s), "đ", "d")
-	var b strings.Builder
-	for _, r := range s {
-		switch {
-		case unicode.IsLetter(r) || unicode.IsDigit(r):
-			b.WriteRune(bezKvacice(r))
-		case unicode.Is(unicode.Mn, r):
-		default:
-			b.WriteRune(' ')
-		}
-	}
-	return strings.Fields(b.String())
-}
-
-// bezKvacice: č, ć → c, š → s, ž → z, i slova s naglaskom iz stranih imena
-func bezKvacice(r rune) rune {
-	if t := kljucImena(string(r)); t != "" {
-		return []rune(t)[0]
-	}
-	return r
+	s, _, _ = transform.String(transform.Chain(norm.NFD, runes.Remove(runes.In(unicode.Mn)), norm.NFC), s)
+	return strings.FieldsFunc(s, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
 }
 
 // osnove su moguće osnove riječi: riječ kakva jest i bez svakog padežnog
