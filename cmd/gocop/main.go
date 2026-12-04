@@ -1085,7 +1085,7 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	mjerilo.korak("ostalo prije slušanja")
 	go mjerilo.cekajSlusanje(syncCtx, server.Slusa())
 	go func() {
-		log.Printf("Poslužitelj spreman na http://localhost%s", *addr)
+		log.Printf("Poslužitelj spreman na %s", adresaUPregledniku(*addr))
 		log.Printf("Prijava korisničkim imenom iz imenika; privremena lozinka se mijenja pri prvoj prijavi")
 		err := server.Start()
 		if err != nil && err != http.ErrServerClosed && *addr == ":80" {
@@ -1094,7 +1094,7 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 			log.Printf("Port 80 nije dostupan (%v) — prelazim na :8080. Za port 80 pokrenite s administratorskim pravima ili dodijelite pravo binaryju.", err)
 			*addr = ":8080"
 			server.SetAddr(*addr)
-			log.Printf("Poslužitelj spreman na http://localhost%s", *addr)
+			log.Printf("Poslužitelj spreman na %s", adresaUPregledniku(*addr))
 			err = server.Start()
 		}
 		if err != nil && err != http.ErrServerClosed {

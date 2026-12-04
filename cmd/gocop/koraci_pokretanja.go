@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"net"
 	"time"
 )
 
@@ -49,4 +50,18 @@ func (m *mjeriloPokretanja) cekajSlusanje(ctx context.Context, slusa <-chan stru
 	}
 	m.korak("do slušanja")
 	m.javi("Pokretanje: web sluša nakon %s", m.zadnje.Sub(m.pocetak).Round(time.Millisecond))
+}
+
+// adresaUPregledniku je adresa koju čovjek upiše u preglednik za -addr.
+// Bez računala (":8080") ili sa svim sučeljima ("0.0.0.0:8080") to je
+// localhost, a zadano računalo ostaje kakvo je.
+func adresaUPregledniku(addr string) string {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return "http://" + addr
+	}
+	if host == "" || host == "0.0.0.0" || host == "::" {
+		host = "localhost"
+	}
+	return "http://" + net.JoinHostPort(host, port)
 }

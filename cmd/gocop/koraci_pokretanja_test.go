@@ -61,3 +61,18 @@ func TestNilMjeriloPokretanjaNistaNeRadi(t *testing.T) {
 	m.korak("shema baze")
 	m.cekajSlusanje(context.Background(), nil)
 }
+
+func TestAdresaUPregledniku(t *testing.T) {
+	for addr, want := range map[string]string{
+		":8080":           "http://localhost:8080",
+		"0.0.0.0:80":      "http://localhost:80",
+		"[::]:8080":       "http://localhost:8080",
+		"127.0.0.1:18178": "http://127.0.0.1:18178",
+		"[::1]:8080":      "http://[::1]:8080",
+		"bez-porta":       "http://bez-porta",
+	} {
+		if got := adresaUPregledniku(addr); got != want {
+			t.Errorf("adresaUPregledniku(%q) = %q, očekivano %q", addr, got, want)
+		}
+	}
+}
