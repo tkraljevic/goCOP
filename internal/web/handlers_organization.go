@@ -346,7 +346,7 @@ func (h *OrgHandler) HandleImportCSV(w http.ResponseWriter, r *http.Request) {
 	perms, _ := r.Context().Value(contextKeyPerms).(*models.UserPermissions)
 	file, _, err := r.FormFile("csv")
 	if err != nil {
-		redirectWith(w, r, "/organizacija", "error", "Odaberite CSV datoteku")
+		redirectWith(w, r, "/organizacija", "error", "Odaberi CSV datoteku")
 		return
 	}
 	defer file.Close()
@@ -479,7 +479,7 @@ func (h *OrgHandler) HandleImportContractorsCSV(w http.ResponseWriter, r *http.R
 	perms, _ := r.Context().Value(contextKeyPerms).(*models.UserPermissions)
 	file, _, err := r.FormFile("csv")
 	if err != nil {
-		redirectWith(w, r, "/administracija/uvozi", "error", "Odaberite CSV datoteku")
+		redirectWith(w, r, "/administracija/uvozi", "error", "Odaberi CSV datoteku")
 		return
 	}
 	defer file.Close()

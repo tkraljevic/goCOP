@@ -43,7 +43,7 @@
     <strong>{{icon "triangle-alert"}} PIN izvana je uključen, a ovaj čvor nema ispravnog računa za slanje PIN-a.</strong>
     {{if not .Posiljatelj}}Račun nije upisan na ovom čvoru.{{else if .Posiljatelj.NeispravanOd}}Poslužitelj e-pošte odbio je lozinku računa.{{else if .Posiljatelj.ZaDrugiPosluzitelj}}Račun je upisan za drugi poslužitelj e-pošte, pa mu program lozinku ne šalje.{{else}}Poslužitelj e-pošte nije podešen.{{end}}
     Tko se kroz ovaj čvor prijavljuje izvana, PIN ne dobiva i ulazi samo rezervnim ili privremenim kodom.
-    Upišite račun ispod i pošaljite probni PIN. Sklopka vrijedi na svim čvorovima: isključite PIN samo ako ga ne šalje ni jedan čvor koji prima prijave izvana.
+    Upiši račun ispod i pošalji probni PIN. Sklopka vrijedi na svim čvorovima: isključi PIN samo ako ga ne šalje ni jedan čvor koji prima prijave izvana.
   </div>
   {{else if and .Opcije.PIN (not .PrimaIzvana)}}
   <p class="form-help" id="pin-bez-prijava-izvana">Ovaj čvor u zadnjih sedam dana (otkad program radi) nije primio prijavu izvana. PIN šalje čvor kroz koji se ulazi,
@@ -52,8 +52,8 @@
   <p class="form-help mt-0">Kad je uključen, prijava izvana (kroz tunel ili s javne adrese) nakon točne lozinke traži i PIN
     poslan na službenu e-poštu osobe, rezervni kod ili privremeni kod od administratora. Prijava iz lokalne mreže PIN nikad ne traži.
     Sklopka vrijedi na svim čvorovima; PIN šalje račun upisan na ovom čvoru, pa ga treba upisati na svakom čvoru koji prima prijave izvana.</p>
-  <p class="form-help"><strong>Uključuje se na javnom čvoru, izvana.</strong> Otvorite ovu stranicu kroz tunel, na javnoj adresi čvora,
-    ondje upišite račun za slanje, pošaljite sebi probni PIN i tek tada uključite PIN. Uključen s računala u lokalnoj mreži, PIN bi se tražio
+  <p class="form-help"><strong>Uključuje se na javnom čvoru, izvana.</strong> Otvori ovu stranicu kroz tunel, na javnoj adresi čvora,
+    ondje upiši račun za slanje, pošalji sebi probni PIN i tek tada uključi PIN. Uključen s računala u lokalnoj mreži, PIN bi se tražio
     na javnom čvoru koji možda nema svoj račun za slanje, pa bi se izvana ulazilo samo kodovima.
     {{if .Izvana}}Ova stranica otvorena je izvana.{{if .BezHTTPS}} <strong id="pin-bez-https">Stranica nije stigla preko HTTPS-a</strong> (ni izravno, ni kroz posrednika koji to javlja zaglavljem
     <span class="mono">X-Forwarded-Proto: https</span>), pa se PIN ovdje ne uključuje: prijava izvana s PIN-om bi se odbijala.{{end}}{{else}}<strong>Ova stranica otvorena je iz lokalne mreže</strong>, pa se PIN ovdje može samo isključiti.{{end}}</p>
@@ -61,18 +61,18 @@
   <p class="profil-stanje">
     {{if .Opcije.PIN}}<span class="badge badge-active">{{icon "check"}} uključen</span> PIN se traži za prijavu izvana{{else}}<span class="badge badge-pending">isključen</span> prijava izvana traži samo lozinku{{end}};
     PIN ide na adrese <span class="mono">@{{.Opcije.Domena}}</span> i na adrese izvan nje koje je globalni administrator potvrdio kod djelatnika.
-    <a href="/users?status=BEZ_EPOSTE">Pogledajte djelatnike bez adrese za PIN.</a>
+    <a href="/users?status=BEZ_EPOSTE">Pogledaj djelatnike bez adrese za PIN.</a>
   </p>
 
   <h3 class="obrazac-podnaslov">Račun koji šalje PIN s ovog računala</h3>
   {{if .Posiljatelj}}
     {{if .Posiljatelj.NeispravanOd}}
     <div class="alert alert-error">Poslužitelj e-pošte odbio je lozinku računa <span class="mono">{{.Posiljatelj.Korisnik}}</span> {{vrijemeHR (derefTime .Posiljatelj.NeispravanOd)}}.
-      PIN se više ne šalje (svaki pokušaj s krivom lozinkom zaključavao bi račun u domeni) dok lozinku ne upišete ponovno.</div>
+      PIN se više ne šalje (svaki pokušaj s krivom lozinkom zaključavao bi račun u domeni) dok lozinku ne upišeš ponovno.</div>
     {{end}}
     {{if .Posiljatelj.ZaDrugiPosluzitelj}}
     <div class="alert alert-error" id="pin-drugi-posluzitelj">Račun <span class="mono">{{.Posiljatelj.Korisnik}}</span> upisan je za drugi poslužitelj e-pošte.
-      PIN se njime ne šalje, a lozinka se briše pri prvom slanju. Upišite račun ponovno.</div>
+      PIN se njime ne šalje, a lozinka se briše pri prvom slanju. Upiši račun ponovno.</div>
     {{end}}
     <p class="form-help">Upisan je račun <strong class="mono">{{.Posiljatelj.Korisnik}}</strong>, adresa pošiljatelja <span class="mono">{{.Posiljatelj.Adresa}}</span>, od {{vrijemeHR .Posiljatelj.Spremljen}}.
       {{if not .StankaDo.IsZero}}<br><strong>Slanje stoji do {{satHR .StankaDo}}</strong>: veza s poslužiteljem e-pošte nije uspjela.{{end}}
@@ -101,7 +101,7 @@
   {{if .Posiljatelj}}
   <form method="POST" action="/administracija/posta/pin/proba" class="mt-3">
     <button type="submit" class="btn btn-secondary"{{if .Posiljatelj.NeispravanOd}} disabled{{end}}>{{icon "mail"}} Pošalji probni PIN meni</button>
-    <span class="form-help">Ide na vašu adresu iz profila, istim putem kao pri prijavi.</span>
+    <span class="form-help">Ide na tvoju adresu iz profila, istim putem kao pri prijavi.</span>
   </form>
   {{end}}
 
@@ -121,7 +121,7 @@
       {{end}}
     </div>
     {{if not .Opcije.PIN}}{{if not $.PIN.MozeUkljuciti}}<p class="form-help">Uključiti se može samo sa stranice otvorene izvana preko HTTPS-a (kroz tunel), kad je na tom čvoru upisan ispravan račun i probni PIN je stigao.
-      Prije toga napravite sebi rezervne kodove na <a href="/profile#prijava-izvana">profilu</a>, također izvana: kodovi vrijede samo na čvoru na kojem su napravljeni.</p>{{end}}{{end}}
+      Prije toga napravi sebi rezervne kodove na <a href="/profile#prijava-izvana">profilu</a>, također izvana: kodovi vrijede samo na čvoru na kojem su napravljeni.</p>{{end}}{{end}}
   </form>
 </section>
 {{end}}

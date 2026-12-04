@@ -162,7 +162,7 @@ type KorakUstroja struct {
 }
 
 // NapredakKoraka je traka napretka Prvih koraka: gotovi od onih koje
-// program zna provjeriti; „pogledajte sami” se ne broji
+// program zna provjeriti; „pogledaj” se ne broji
 type NapredakKoraka struct {
 	Gotovo, Ukupno, Postotak int
 }
@@ -214,7 +214,7 @@ func prviKoraci(s stanjeUstroja) []KorakUstroja {
 		korak("Uloge ovog čvora", "/settings#uloge", "Preuzima li ovo računalo vodostaje s izvora i izdaje li prognozu.", nil),
 		korak("Telemetrija", "/administracija/telemetrija", "Računi za HydroView i mobilnu stranicu Hrvatskih voda. Trebaju samo računalu koje preuzima vodostaje s izvora.", s.telemetrija),
 		korak("E-pošta", "/administracija/posta", "Poslužitelj preko kojeg se šalju akti i PIN za prijavu izvana.", s.posta),
-		korak("Uparivanje", "/uparivanje", "Drugo računalo uparite s ovim, da podaci imaju kamo ići razmjenom. Kvačica stoji kad ovo računalo zna barem jedno drugo.", s.uparen),
+		korak("Uparivanje", "/uparivanje", "Drugo računalo upari s ovim, da podaci imaju kamo ići razmjenom. Kvačica stoji kad ovo računalo zna barem jedno drugo.", s.uparen),
 	}
 }
 

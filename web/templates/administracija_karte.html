@@ -68,7 +68,7 @@
   </div>
   <details class="uv-terminal" id="ikone">
     <summary>{{icon "upload"}}<span><span class="uv-terminal-naslov">Učitaj ikonu</span><span class="uv-napomena">SVG s crtama i oblicima na mreži 24 × 24; na karti je bijela na krugu. Ikona istog naziva zamjenjuje staru.</span></span>{{icon "chevron-right"}}</summary>
-    <p class="form-help">Program iz datoteke zadrži samo crte i oblike, a boje zamijeni bijelom. Učitavanje ponovno otvara stranicu, pa se nespremljene izmjene u tablici gube: prvo spremite.</p>
+    <p class="form-help">Program iz datoteke zadrži samo crte i oblike, a boje zamijeni bijelom. Učitavanje ponovno otvara stranicu, pa se nespremljene izmjene u tablici gube: prvo spremi.</p>
     <form method="POST" action="/administracija/karte/ikona" enctype="multipart/form-data" class="baz-obrazac">
       <div class="form-group list-polje">{{icon "pencil"}}<label class="form-label" for="ikona_naziv">Naziv ikone</label><input type="text" id="ikona_naziv" name="naziv" maxlength="40" required class="form-control" placeholder="Crpka velika"></div>
       <div class="form-group list-polje">{{icon "upload"}}<label class="form-label" for="ikona_datoteka">SVG datoteka</label><input type="file" id="ikona_datoteka" name="datoteka" accept=".svg,image/svg+xml" required class="form-control"></div>
@@ -86,7 +86,7 @@
     <p class="form-help">Izvor obične karte je postavka ovog računala u gocop.toml, jer laptop bez interneta može čitati pločice spremljene na disku (<code>/karta/{z}/{x}/{y}.png</code>). Vrijedi samo ovdje, i to nakon ponovnog pokretanja.</p>
     {{with .Postavke}}{{template "trakaPonovnogPokretanja" .}}{{template "postavkeCvora" (.Dio "karte")}}{{else}}<p class="form-help">Postavke ovog računala ovdje nisu dostupne.</p>{{end}}
   </div>
-  <p class="form-help">Adresa pločica ima <code>{z}</code>, <code>{x}</code> i <code>{y}</code>, a ključ se u nju upisuje kao <code>{kljuc}</code>, npr. <code>https://…/tile/{z}/{y}/{x}?token={kljuc}</code>. Ključ vide svi prijavljeni korisnici, jer ga preglednik šalje uz svaku pločicu. Zato upišite ključ koji smije samo čitati podloge.</p>
+  <p class="form-help">Adresa pločica ima <code>{z}</code>, <code>{x}</code> i <code>{y}</code>, a ključ se u nju upisuje kao <code>{kljuc}</code>, npr. <code>https://…/tile/{z}/{y}/{x}?token={kljuc}</code>. Ključ vide svi prijavljeni korisnici, jer ga preglednik šalje uz svaku pločicu. Zato upiši ključ koji smije samo čitati podloge.</p>
   {{range $i, $p := .Podloge}}
   <fieldset class="karte-podloga" {{if not (or $p.Naziv $p.URL)}}hidden data-nova{{end}}>
     <legend>{{if $p.Naziv}}{{$p.Naziv}}{{else}}Nova podloga{{end}}</legend>
@@ -115,7 +115,7 @@
 
 <section class="adm-kartica" id="karta-bez-interneta" aria-labelledby="kar-bez">
   <div class="tel-glava"><h2 id="kar-bez">{{icon "download"}} Karta bez interneta</h2><span class="rac-doseg" title="Opis karte putuje razmjenom; datoteka je na svakom računalu posebno.">M</span></div>
-  <p class="form-help">Vektorska karta (OpenStreetMap) koju čvor drži na svom disku, pa radi i kad nema interneta. Na karti se bira kao podloga „Karta bez interneta”. Učitajte izvezenu kartu (<code>.pmtiles</code>, npr. iz Protomapsa) na jednom računalu, a ostala računala dobit će je sama razmjenom, dio po dio. Dok traje obrana, karta stiže i šalje se samo s računalima u istoj lokalnoj mreži (ista kuća ili ured). Računalu sa starijim programom učitajte njezin <code>.cop</code> paket; računalo koje još nije u mreži kartu dobije razmjenom kad uđe u mrežu.</p>
+  <p class="form-help">Vektorska karta (OpenStreetMap) koju čvor drži na svom disku, pa radi i kad nema interneta. Na karti se bira kao podloga „Karta bez interneta”. Učitaj izvezenu kartu (<code>.pmtiles</code>, npr. iz Protomapsa) na jednom računalu, a ostala računala dobit će je sama razmjenom, dio po dio. Dok traje obrana, karta stiže i šalje se samo s računalima u istoj lokalnoj mreži (ista kuća ili ured). Računalu sa starijim programom učitaj njezin <code>.cop</code> paket; računalo koje još nije u mreži kartu dobije razmjenom kad uđe u mrežu.</p>
   {{with .Vektorska}}
   <dl class="baz-cinjenice kar-bez-cinjenice">
     <dt>Karta</dt><dd>{{.Naziv}}</dd>
