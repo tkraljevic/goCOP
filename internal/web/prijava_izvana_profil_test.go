@@ -408,7 +408,7 @@ func TestPrivremeniKodOvlastiIBezSpremanja(t *testing.T) {
 		t.Fatalf("kod za Anu: %d %q %v", w.Code, w.Header().Get("Cache-Control"), uzorakKoda.MatchString(w.Body.String()))
 	}
 	// kod vrijedi samo na ovom čvoru: stranica ga imenuje i upućuje na javni
-	if b := w.Body.String(); !strings.Contains(b, `<span class="mono">cop-laptop</span>`) || !strings.Contains(b, "na javnom čvoru") {
+	if b := w.Body.String(); !strings.Contains(b, `<span class="mono">cop-laptop</span>`) || !strings.Contains(b, "na stalnom računalu") {
 		t.Error("uz privremeni kod mora stajati čvor na kojem vrijedi")
 	}
 
