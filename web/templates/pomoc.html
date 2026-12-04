@@ -3144,9 +3144,10 @@
     </ul>
     <p>Uz promjenu piše ime onoga tko ju je napravio, kad ga program zna. Te promjene vidi tko vidi
       modul Djelatnici. Korisnik vidi zaduženja svog sektora, a globalni administrator sva.</p>
-    <p><strong>Obrisan zapis.</strong> Zapis koji je poslije obrisan, npr. očitanje iznad praga, ne
-      nestaje iz Događanja. Ostaje precrtan, a ispod piše kad ga je i tko obrisao. Isto je na
-      kartici Događanja na Naslovnoj. U izvozu u Excel to piše u stupcu <em>Obrisano</em>.</p>
+    <p><strong>Obrisano očitanje.</strong> Očitanje iznad praga koje je poslije obrisano ne nestaje
+      iz Događanja. Ostaje precrtano, a ispod piše kad je obrisano i, kad se zna, tko ga je
+      obrisao. Isto je na kartici Događanja na Naslovnoj. U izvozu u Excel to piše u stupcu
+      <em>Obrisano</em>.</p>
     <p><strong>Što se ne pokazuje.</strong> Promjene telefona, adrese ili lozinke ovdje se ne
       pokazuju. Istek roka nije ničija promjena, pa se vidi samo na stranici osobe.</p>
     <p><strong>Promjene prije izdanja 0.0.62.</strong> Prije izdanja 0.0.62 program nije bilježio tko
@@ -4961,7 +4962,8 @@
     <p><strong>Snimka po poslovima.</strong> Gumb <em>Snimi 30 s</em> pola minute bilježi na čemu
       radi procesor i to podijeli po poslovima. Za to vrijeme program radi malo sporije, oko 5 %.
       Odjednom može trajati samo jedna snimka. U obrani program prije snimanja traži potvrdu.
-      Snimka se preuzme na istoj stranici i otvara se na računalu s Go-om, pa je za programere.</p>
+      Gotova snimka stoji u popisu ispod gumba. Klikni je, pa je na njezinoj stranici preuzmi
+      gumbom <em>Preuzmi procesor</em>. Otvara se na računalu s Go-om, pa je za programere.</p>
 
     <h4 id="settings">Stranica Ovo računalo i mreža</h4>
     <p>Stranica <em>Ovo računalo i mreža</em> pokazuje kako se ovo računalo zove, njegov ključ, u
@@ -5258,10 +5260,10 @@
     <h4 id="admin-baza">Održavanje baze</h4>
     <p>Stranica <em>Održavanje baze</em> pokazuje zauzeće operativne baze. Ondje su i sažimanje
       knjige verzija, izvoz i obnova.</p>
-    <p><strong>Sažimanje noću.</strong> Glavna baza i baza prognoza same se sažmu noću, između 3:00
-      i 3:25, osim subotom. Baza se sažima kad je veća od 100 MB, a barem četvrtina joj je prazna.
+    <p><strong>Sažimanje noću.</strong> Glavna baza i baza prognoza same se sažmu noću. Sažimanje
+      kreće između 3:00 i 3:25, osim subotom. Baza se sažima kad je veća od 100 MB, a barem četvrtina joj je prazna.
       Sažimanje ne kreće dok traje obrana, blizu satnog kruga i uz velike poslove. Ne kreće ni kad
-      na disku nema bar dvostruko više mjesta od baze. Dok traje, upisi u tu bazu čekaju.</p>
+      na disku nema bar dvostruko više mjesta nego što je podataka u bazi. Dok traje, upisi u tu bazu čekaju.</p>
     <p>Potpisani <code>.cop</code> paket ugrađuje se i izvana. Stara <code>.db</code> arhiva nema
       potpis, pa se uvozi samo s ovog računala ili iz lokalne mreže, i to tek kad je računalo u
       mreži.</p>
@@ -5478,7 +5480,7 @@
       <li>šifrirani sken vlastoručnog potpisa i osobni elektronički ključ,</li>
       <li>prijava izvana: PIN, zapamćena računala i rezervni kodovi,</li>
       <li>tvoja dežurstva uz dnevnike COP-a,</li>
-      <li>tvoje prijave grešaka i prijedloga (<em>Moje prijave</em>),</li>
+      <li>tvoje prijave i odgovori administratora (<em>Moje prijave</em>),</li>
       <li>odjeljak <em>Ovo računalo i ured</em>, odakle se otvara <em>Što ovo računalo
         prati</em>,</li>
       <li>ključevi za pomoćnika, kad je pomoćnik na ovom računalu pokrenut.</li>
