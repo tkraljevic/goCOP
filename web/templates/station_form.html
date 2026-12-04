@@ -14,7 +14,7 @@
     <h1 class="page-title" data-naziv-stranice>{{if .IsEdit}}Uredi vodomjernu postaju{{else}}Nova vodomjerna postaja{{end}}</h1>
     <p class="page-desc">Polja sa zvjezdicom su obavezna. Vodostaj se sprema u centimetrima iznad kote nule.
       Povratne vodostaje i promjene kote nule uređuje {{if .IsEdit}}<a href="/stations/{{.Station.ID}}/historijat">historijat</a>{{else}}historijat{{end}}.
-      Svaka izmjena ostaje u povijesti zapisa i stiže na sve čvorove.</p>
+      Svaka izmjena ostaje u povijesti zapisa i stiže na sva računala.</p>
   </div>
 </div>
 
@@ -349,7 +349,7 @@
       Čita se računom <strong>{{.TelemetrijaRacun}}</strong>, upisanim u
       <a href="/administracija/telemetrija">Administraciji</a>.
     {{else}}
-      Sklopka je zasivljena jer na ovom čvoru nije upisan račun za telemetriju. Globalni
+      Sklopka je zasivljena jer na ovom računalu nije upisan račun za telemetriju. Globalni
       administrator ga upisuje u <a href="/administracija/telemetrija">Administracija › Telemetrija</a>,
       pa se ovdje može uključiti.
     {{end}}

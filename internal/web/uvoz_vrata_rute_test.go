@@ -354,7 +354,7 @@ func TestPraznaVrataUvoza(t *testing.T) {
 	bezStabla := NewUvozHandler(func() string { return "" }, func() string { return "" }, nil, predlozakVrata(t))
 	w = httptest.NewRecorder()
 	bezStabla.ShowUvoz(w, zahtjevSKorisnikom(httptest.NewRequest(http.MethodGet, "/administracija/uvoz-niza", nil), o.pero, o.peroOvl))
-	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "Ovaj čvor nema stablo s izvornim datotekama") {
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "Ovo računalo nema stablo s izvornim datotekama") {
 		t.Errorf("čvor bez stabla: %d", w.Code)
 	}
 }

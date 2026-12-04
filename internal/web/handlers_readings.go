@@ -1358,7 +1358,7 @@ func (h *ReadingsHandler) HandleDelete(w http.ResponseWriter, r *http.Request) {
 func (h *ReadingsHandler) HandleFollow(w http.ResponseWriter, r *http.Request) {
 	perms, _ := r.Context().Value(contextKeyPerms).(*models.UserPermissions)
 	if perms == nil || !perms.IsGlobalAdmin {
-		http.Error(w, "Što čvor drži na disku određuje administrator", http.StatusForbidden)
+		http.Error(w, "Što računalo drži na disku određuje administrator", http.StatusForbidden)
 		return
 	}
 	if h.followRepo == nil {
@@ -1371,9 +1371,9 @@ func (h *ReadingsHandler) HandleFollow(w http.ResponseWriter, r *http.Request) {
 	var err error
 	var msg string
 	if r.FormValue("follow") == "1" {
-		err, msg = h.followRepo.Add(r.Context(), key, name), "Ovaj čvor od sada čuva cijelu povijest letve "+name+"."
+		err, msg = h.followRepo.Add(r.Context(), key, name), "Ovo računalo od sada čuva cijelu povijest letve "+name+"."
 	} else {
-		err, msg = h.followRepo.Remove(r.Context(), key), "Ovaj čvor više ne dovlači stariju povijest letve "+name+"; već preuzeta očitanja ostaju."
+		err, msg = h.followRepo.Remove(r.Context(), key), "Ovo računalo više ne dovlači stariju povijest letve "+name+"; već preuzeta očitanja ostaju."
 	}
 	if err != nil {
 		redirectWith(w, r, back, "error", err.Error())
