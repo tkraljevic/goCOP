@@ -53,7 +53,7 @@ func TestUpozorenjaPloce(t *testing.T) {
 		"laptop-baranja: nikad nije odgovorio (3 pokušaja zaredom).",
 		"laptop-baranja: nema nijednu poznatu adresu, pa ga ovo računalo ne može nazvati.",
 		"Laptop Ilok: ne odgovara od " + vrijeme + " (4 pokušaja zaredom).",
-		"Čvor Laptop Ilok radi na verziji starijoj od 0.0.38 (ne javlja verziju) — nadogradi ga.",
+		"Računalo Laptop Ilok radi na verziji starijoj od 0.0.38 (ne javlja verziju) — nadogradi ga.",
 		"Nijedno računalo nema javnu adresu: razmjena radi samo unutar lokalne mreže.",
 	}
 	if !slices.Equal(a, ocekivano) {
