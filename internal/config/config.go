@@ -25,7 +25,7 @@ const FileName = "gocop.toml"
 // Config su sve postavke koje se mogu zadati prije pokretanja
 type Config struct {
 	Addr string `toml:"addr" comment:"Adresa web sučelja. ':80' = port 80 na svim mrežnim karticama;\nkad je 80 zauzet, program sam prijeđe na 8080.\n  addr = ':8080'            # drugi port\n  addr = '127.0.0.1:8080'   # samo s ovog računala"`
-	DB   string `toml:"db" comment:"Baza čvora. Uz nju stoje ključ čvora (node-key) i ova datoteka:\npremještajte ih i kopirajte uvijek zajedno.\n  db = '/data/gocop.db'           # Docker, NAS\n  db = 'C:\\goCOP\\data\\gocop.db'   # Windows"`
+	DB   string `toml:"db" comment:"Baza čvora. Uz nju stoje ključ čvora (node-key) i ova datoteka:\npremještaj ih i kopiraj uvijek zajedno.\n  db = '/data/gocop.db'           # Docker, NAS\n  db = 'C:\\goCOP\\data\\gocop.db'   # Windows"`
 	// Velike i rijetko pisane datoteke mogu stajati odvojeno od baze: na
 	// poslužitelju baza ide na brzi disk (SSD), a arhiva, izvorne datoteke,
 	// skenovi i paketi na veliki (mehanički). Prazno znači uz bazu.
@@ -46,7 +46,7 @@ type Config struct {
 	} `toml:"web"`
 
 	Node struct {
-		ID   string `toml:"id" comment:"Ime čvora u mreži: mala slova, brojke i crtica. Prazno = program ga\nizabere sam i upiše ovdje. Ne mijenjajte ga nakon prvog pokretanja:\npod njim čvor upisuje zapise, a drugi ga čvorovi pamte uz ključ.\n  id = 'cop-osijek-server'\n  id = 'pperic-thinkpad'"`
+		ID   string `toml:"id" comment:"Ime čvora u mreži: mala slova, brojke i crtica. Prazno = program ga\nizabere sam i upiše ovdje. Ne mijenjaj ga nakon prvog pokretanja:\npod njim čvor upisuje zapise, a drugi ga čvorovi pamte uz ključ.\n  id = 'cop-osijek-server'\n  id = 'pperic-thinkpad'"`
 		Name string `toml:"name" comment:"Naziv koji drugi vide pri uparivanju. Prazno = ime računala.\n  name = 'COP Osijek (kućni server)'"`
 	} `toml:"node"`
 
@@ -86,7 +86,7 @@ type Config struct {
 		AutoSync      string   `toml:"auto_sync" comment:"Koliko se često čvor sam sinkronizira s poznatim čvorovima. '0' isključuje.\n  auto_sync = '1h'"`
 		Bootstrap     []string `toml:"bootstrap" comment:"Stalno dostupni čvorovi preko kojih se pronalaze ostali. Svaki\ndodatni pomaže kad jedan padne.\n  bootstrap = ['cop.primjer.hr', 'cop.voda.hr']"`
 		All           bool     `toml:"sve" comment:"true = čvor prati sve: očitanja i dnevnike svih područja i godina\n(uredski poslužitelj). false = samo ono što je označeno u programu\n(laptop, mobitel).\n  sve = true"`
-		Tailscale     bool     `toml:"tailscale" comment:"true = na računalu s Tailscaleom razmjena koristi i Tailscale adrese\ndrugih vaših čvorova; false = razmjena radi kao da Tailscalea nema\n(za probu razmjene preko interneta). Na prijavu ne utječe."`
+		Tailscale     bool     `toml:"tailscale" comment:"true = na računalu s Tailscaleom razmjena koristi i Tailscale adrese\ndrugih tvojih čvorova; false = razmjena radi kao da Tailscalea nema\n(za probu razmjene preko interneta). Na prijavu ne utječe."`
 		// Protokol je ime protokola mreže (certifikat, pronalaženje,
 		// uparivanje). Zadano je „gocop”. Drugo ime ima samo zasebna
 		// instanca s novom mapom podataka (TESTNA SIMULACIJA, „gocop-sim”):
@@ -211,11 +211,11 @@ func Load(candidates []string) (Config, string, error) {
 const zaglavlje = "# goCOP — postavke čvora\n" +
 	"#\n" +
 	"# Program čita ovu datoteku samo pri pokretanju: nakon izmjene ponovno\n" +
-	"# pokrenite goCOP. Zastavica na naredbenom retku (npr. -addr :8080) ima\n" +
+	"# pokreni goCOP. Zastavica na naredbenom retku (npr. -addr :8080) ima\n" +
 	"# prednost pred datotekom.\n" +
 	"#\n" +
 	"# Uz svaku postavku piše što znači prazna vrijednost (''). Redak s #\n" +
-	"# je komentar; primjer uključite tako da maknete # ispred njega.\n" +
+	"# je komentar; primjer uključi tako da makneš # ispred njega.\n" +
 	"#\n" +
 	"# Najčešće izmjene:\n" +
 	"#   uredski poslužitelj, stalno upaljen:  [sync] sve = true\n" +
@@ -231,7 +231,7 @@ const PrimjerFileName = "gocop.toml.primjer"
 
 // zaglavljePrimjera stoji iznad uvoda u primjeru postavki.
 const zaglavljePrimjera = "# Ovo je primjer: program ga ne čita i piše ga iznova sa svakom\n" +
-	"# inačicom. Postavke čvora su u gocop.toml; odavde prepišite ono što trebate.\n" +
+	"# inačicom. Postavke čvora su u gocop.toml; odavde prepiši ono što trebaš.\n" +
 	"#\n"
 
 // ZapisiPrimjer zapisuje gocop.toml.primjer u mapu dir, sa zadanim

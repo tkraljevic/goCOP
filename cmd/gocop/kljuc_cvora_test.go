@@ -144,7 +144,7 @@ func TestPrimjerPostavkiUzPostojecuBazu(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(filepath.Dir(put), config.PrimjerFileName)); err != nil {
 		t.Errorf("uz postojeću bazu nema %s: %v", config.PrimjerFileName, err)
 	}
-	for _, mora := range []string{"nema " + primjer, "Primjer se ne zapisuje", "pperic-server", "Vratite izvornu datoteku"} {
+	for _, mora := range []string{"nema " + primjer, "Primjer se ne zapisuje", "pperic-server", "Vrati izvornu datoteku"} {
 		if !strings.Contains(dnevnik.String(), mora) {
 			t.Errorf("u dnevniku nema %q:\n%s", mora, dnevnik)
 		}

@@ -125,7 +125,7 @@ func TestUpozorenjeNadogradnjeKadBrojanjeNeUspije(t *testing.T) {
 	}
 	u := upozorenjaNadogradnje(context.Background(), rec, []peers.PeerStatus{{Peer: peers.Peer{NodeID: "cop-ured", Name: "COP Ured"}, State: peers.SyncState{CekaNadogradnju: 2}}}, sadPlocice)
 	if !slices.Equal(u, []string{
-		"Ne da se izbrojiti koliko je stiglo zapisa koje ovaj program još ne razumije. Javite administratoru: pojedinosti su u dnevniku programa.",
+		"Ne da se izbrojiti koliko je stiglo zapisa koje ovaj program još ne razumije. Javi administratoru: pojedinosti su u dnevniku programa.",
 		"COP Ured čuva 2 zapisa koje će primijeniti nakon nadogradnje.",
 	}) {
 		t.Errorf("uz grešku brojanja: %q", u)

@@ -26,13 +26,13 @@ func TestUpozorenjeOgrade(t *testing.T) {
 	}
 	jedno := upozorenjeOgrade(1, []peers.PeerStatus{novo, staro})
 	if len(jedno) != 1 || jedno[0] != "Ovo računalo ne čuva tuđa očitanja starija od 1 mjeseca, a računalo Kućni Windows ima stariji program koji to ne zna, "+
-		"pa bi stara očitanja moglo izgubiti. Dok se Kućni Windows ne nadogradi, isključite ograničenje povijesti (povijest_mjeseci) "+
+		"pa bi stara očitanja moglo izgubiti. Dok se Kućni Windows ne nadogradi, isključi ograničenje povijesti (povijest_mjeseci) "+
 		"u postavkama ovog računala." {
 		t.Errorf("jedno računalo: %q", jedno)
 	}
 	tri := upozorenjeOgrade(12, []peers.PeerStatus{staro, novo, nepoznato, {Peer: peers.Peer{NodeID: "laptop-ivo"}}})
 	if len(tri) != 1 || !strings.HasPrefix(tri[0], "Ovo računalo ne čuva tuđa očitanja starija od 12 mjeseci, a računala Kućni Windows, laptop-ana i laptop-ivo imaju stariji program koji to ne zna, pa bi stara očitanja mogla izgubiti.") ||
-		!strings.HasSuffix(tri[0], "Dok se ne nadograde, isključite ograničenje povijesti (povijest_mjeseci) u postavkama ovog računala.") {
+		!strings.HasSuffix(tri[0], "Dok se ne nadograde, isključi ograničenje povijesti (povijest_mjeseci) u postavkama ovog računala.") {
 		t.Errorf("više računala: %q", tri)
 	}
 }

@@ -34,11 +34,11 @@ func TestTekstUpozorenja(t *testing.T) {
 		ocekuje string
 	}{
 		{Disk{Mjera: Mjera{Ukupno: 128e9, Slobodno: 8_290_000_000}, Nazivi: []string{"bazom", "arhivom"}, Premjesti: "arhivu"},
-			"Na disku s bazom i arhivom ostalo je 8,2 GB (6 % diska). Oslobodite mjesto ili premjestite arhivu na drugi disk."},
+			"Na disku s bazom i arhivom ostalo je 8,2 GB (6 % diska). Oslobodi mjesto ili premjesti arhivu na drugi disk."},
 		{Disk{Mjera: Mjera{Ukupno: 64e9, Slobodno: 420_500_000}, Nazivi: []string{"bazom"}},
-			"Na disku s bazom ostalo je 420 MB (manje od 1 % diska). Oslobodite mjesto na tom disku."},
+			"Na disku s bazom ostalo je 420 MB (manje od 1 % diska). Oslobodi mjesto na tom disku."},
 		{Disk{Mjera: Mjera{Ukupno: 4e12, Slobodno: 399_999_999_999}, Nazivi: []string{"bazom", "arhivom", "paketima"}, Premjesti: "arhivu"},
-			"Na disku s bazom, arhivom i paketima ostalo je 399 GB (9 % diska). Oslobodite mjesto ili premjestite arhivu na drugi disk."},
+			"Na disku s bazom, arhivom i paketima ostalo je 399 GB (9 % diska). Oslobodi mjesto ili premjesti arhivu na drugi disk."},
 	} {
 		if got := s.d.Upozorenje(); got != s.ocekuje {
 			t.Errorf("upozorenje\n  %q\nočekivano\n  %q", got, s.ocekuje)
@@ -60,7 +60,7 @@ func TestPorukaISavjet(t *testing.T) {
 	if got, o := d.Poruka(""), "Na disku s bazom i arhivom ostalo je 8,2 GB (6 % diska)."; got != o {
 		t.Errorf("poruka bez čvora %q, očekivano %q", got, o)
 	}
-	if got, o := d.Savjet(), "Oslobodite mjesto ili premjestite arhivu na drugi disk."; got != o {
+	if got, o := d.Savjet(), "Oslobodi mjesto ili premjesti arhivu na drugi disk."; got != o {
 		t.Errorf("savjet %q, očekivano %q", got, o)
 	}
 }
