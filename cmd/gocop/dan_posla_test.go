@@ -130,3 +130,32 @@ func TestSvjezaArhivaNakonPonovnogPokretanja(t *testing.T) {
 		t.Errorf("idući dan: %d ulaganja, treba 2", pitanja)
 	}
 }
+
+// Brisanje i prepoznavanje ne kreću blizu noćnog sažimanja; kreću prvi
+// otkucaj poslije.
+func TestDnevniPosloviCekajuSazimanje(t *testing.T) {
+	ctx := context.Background()
+	var brisanja int
+	b := &brisanjeJavnih{
+		zaboravi: func(context.Context, time.Time) (repository.IshodZaborava, error) {
+			brisanja++
+			return repository.IshodZaborava{}, nil
+		},
+		obrana: func(context.Context) (string, bool) { return "", false },
+	}
+	pb := bazaPrognozaDogadaja(t)
+	izdanjeNa(t, pb, "batina", studeni(10, 7), 250)
+	z := &izvoriDogadaja{}
+	p := z.prepoznavanje(pb)
+	blizu := time.Date(2026, 11, 20, 2, 55, 0, 0, models.Zagreb)
+	b.jednomDnevno(ctx, blizu)
+	p.jednomDnevno(ctx, blizu)
+	if brisanja != 0 || z.poziva != 0 {
+		t.Fatalf("blizu sažimanja: %d brisanja, %d prepoznavanja", brisanja, z.poziva)
+	}
+	b.jednomDnevno(ctx, blizu.Add(time.Hour))
+	p.jednomDnevno(ctx, blizu.Add(time.Hour))
+	if brisanja != 1 || z.poziva != 1 {
+		t.Errorf("poslije sažimanja: %d brisanja, %d prepoznavanja", brisanja, z.poziva)
+	}
+}
