@@ -346,6 +346,7 @@ func TestAktOdVodomjeraDoOvjereKrozRute(t *testing.T) {
 	if _, err := baza.Exec(`UPDATE akti SET napomena = ? WHERE id = ?`, a.Napomena, id); err != nil {
 		t.Fatal(err)
 	}
+	izvornikOstajeBajtPoBajt(t, ctx, aktiRepo, id, zovi)
 
 	// uprava bez zaduženja rukovoditelja sektora potpisuje u zamjeni
 	if !a.UZamjeni || a.ImePotpisa() != "u.z. Uprava Sektora" {
