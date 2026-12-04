@@ -438,7 +438,7 @@ func TestPomocOpisujeDubinuArhivuLedIZaglavlje(t *testing.T) {
 		"Daje samo jedan broj, bez raspona.",
 		"jednom na dan, za četiri dana unaprijed",
 		"Zbroj hladnih dana čita temperature od 30 dana prije početka sezone",
-		"Kad je letva pod ledom ili joj se ne može prići, upišite samo",
+		"Kad je letva pod ledom ili joj se ne može prići, upiši samo",
 		"upisuje se kao led bez vrste, a ne kao prazno",
 		"Od ledohoda se razlikuje po tome što led stoji.",
 		"Od ledostaja se razlikuje po tome što zatvara protok",
