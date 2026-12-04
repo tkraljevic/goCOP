@@ -682,10 +682,7 @@ func nadiSirotane(db *sql.DB, nizovi map[string]*niz, samo string,
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	for i := range out {
-		_ = db.QueryRow(`SELECT count(*) FROM spoj WHERE letva=? AND izvor=? AND velicina=?`,
-			out[i].Letva, out[i].Izvor, out[i].Velicina).Scan(&out[i].USpoju)
-	}
+	brojiUSpoju(db, out)
 	return out, nil
 }
 
@@ -2211,14 +2208,14 @@ func spojiJedan(db Izvrsitelj, letva, velicina string, redSpajanja []string, toc
 	// Transakciju vodi pozivatelj: puna gradnja otvara svoju po letvi i
 	// veličini, a ugradnja paketa spaja unutar svoje, da se kvar ne zaustavi
 	// između obrisanog starog spoja i upisanih novih nizova.
-	if _, err := db.Exec(`DELETE FROM spoj WHERE letva=? AND velicina=?`, letva, velicina); err != nil {
+	pisac, err := pisacNakonBrisanja(db, letva, velicina)
+	if err != nil {
 		return 0, err
 	}
 	n := 0
 	for korak, m := range map[string]map[int64]spojena{"satni": satni, "dnevni": dnevni} {
 		for kad, s := range m {
-			if _, err := db.Exec(`INSERT INTO spoj (letva, velicina, korak, vrijeme, vrijednost, izvor, vrsta, tocnost)
-				VALUES (?,?,?,?,?,?,?,?)`, letva, velicina, korak, kad, s.v, s.izvor, s.vrsta, s.tocnost); err != nil {
+			if err := pisac.upisi(letva, velicina, korak, kad, s); err != nil {
 				return n, err
 			}
 			n++

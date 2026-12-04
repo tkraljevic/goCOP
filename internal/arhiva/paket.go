@@ -946,19 +946,8 @@ func Ugradi(db *sql.DB, baza string, s *Sadrzaj) error {
 
 	// Izdanje zamjenjuje sve što je o toj letvi bilo — paket je cjelovita
 	// izjava o njoj, a ne dodatak.
-	for _, q := range []string{
-		`DELETE FROM ocitanja WHERE niz IN (SELECT id FROM nizovi WHERE letva = ?)`,
-		`DELETE FROM nizovi WHERE letva = ?`,
-		`DELETE FROM hq_odsjecci WHERE krivulja IN (SELECT id FROM hq_krivulje WHERE letva = ?)`,
-		`DELETE FROM hq_krivulje WHERE letva = ?`,
-		`DELETE FROM profil_tocke WHERE profil IN (SELECT id FROM profili WHERE letva = ?)`,
-		`DELETE FROM profili WHERE letva = ?`,
-		`DELETE FROM promjene_kote WHERE letva = ?`,
-		`DELETE FROM spoj WHERE letva = ?`,
-	} {
-		if _, err := tx.Exec(q, letva); err != nil {
-			return fmt.Errorf("čišćenje prethodnog izdanja: %w", err)
-		}
+	if err := ocistiLetvu(tx, letva); err != nil {
+		return fmt.Errorf("čišćenje prethodnog izdanja: %w", err)
 	}
 	if err := pospremiSirotista(tx); err != nil {
 		return err
@@ -1078,4 +1067,24 @@ func Ugradi(db *sql.DB, baza string, s *Sadrzaj) error {
 		return fmt.Errorf("evidencija primljenog izdanja: %w", err)
 	}
 	return tx.Commit()
+}
+
+// ocistiLetvu briše sve što arhiva drži o letvi, i spoj u obliku koji
+// arhiva ima, prije ugradnje novog izdanja.
+func ocistiLetvu(tx Izvrsitelj, letva string) error {
+	for _, q := range []string{
+		`DELETE FROM ocitanja WHERE niz IN (SELECT id FROM nizovi WHERE letva = ?)`,
+		`DELETE FROM nizovi WHERE letva = ?`,
+		`DELETE FROM hq_odsjecci WHERE krivulja IN (SELECT id FROM hq_krivulje WHERE letva = ?)`,
+		`DELETE FROM hq_krivulje WHERE letva = ?`,
+		`DELETE FROM profil_tocke WHERE profil IN (SELECT id FROM profili WHERE letva = ?)`,
+		`DELETE FROM profili WHERE letva = ?`,
+		`DELETE FROM promjene_kote WHERE letva = ?`,
+	} {
+		if _, err := tx.Exec(q, letva); err != nil {
+			return err
+		}
+	}
+	_, err := pisacNakonBrisanja(tx, letva, "")
+	return err
 }
