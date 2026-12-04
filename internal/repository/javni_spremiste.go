@@ -112,7 +112,7 @@ func (s *JavniSpremiste) Vodostaji(ctx context.Context, stationID string, od, do
 			ORDER BY measured_at LIMIT 1)
 		UNION `+vodostaji+`measured_at BETWEEN ? AND ?
 		ORDER BY measured_at`,
-		stationID, models.ReadingSourceManual, od.AddDate(0, 0, -10).UTC(), od.UTC(),
+		stationID, models.ReadingSourceManual, od.Add(-10*24*time.Hour).UTC(), od.UTC(), // isto kao rasponIspravka
 		stationID, models.ReadingSourceImport, od.UTC(),
 		stationID, models.ReadingSourceImport,
 		stationID, models.ReadingSourceImport, od.UTC(),
