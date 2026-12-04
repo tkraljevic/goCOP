@@ -673,10 +673,7 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	})
 	// Površina se pri pokretanju obnovi iz knjige, da zapela primjena s
 	// prethodne razmjene ne ostavi čvor sa starim stanjem
-	if n, err := repository.ReplaySurface(context.Background(), database, recorder); err != nil {
-		log.Printf("Obnova površine iz knjige (%d zapisa): %v", n, err)
-	}
-	obnoviPovrsinu(context.Background(), database, recorder)
+	obnovaPriPokretanju(context.Background(), database, recorder)
 	go javiNeispravneUKnjizi(ctx, recorder, ledger.Sada())
 
 	userRepo := repository.NewUserRepository(database, recorder)
