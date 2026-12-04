@@ -951,7 +951,7 @@ func (s *JournalService) PripremiOvjeruCOP(u *models.User, _ *models.UserPermiss
 		return errors.New("ovjera zahtijeva dnevnik COP-a i prijavljenu osobu")
 	}
 	if !s.VoditeljCOP(u, j) {
-		return errors.New("dnevnik ovjerava voditelj COP-a odgovoran za dežurstva")
+		return errors.New("dnevnik ovjerava voditelj COP-a ili zamjenik")
 	}
 	if j.EndedAt == nil {
 		return errors.New("prije ovjere upiši kraj dežurstva")
