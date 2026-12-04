@@ -145,7 +145,7 @@ func TestGlobalniAdministratorIzvanaUzLozinku(t *testing.T) {
 	}
 
 	// novi globalni administrator
-	if g := greska(t, o.salji(tunel, "/users/create", novi("nnovak", true, ""))); !strings.Contains(g, "uz lozinku vašeg računa") {
+	if g := greska(t, o.salji(tunel, "/users/create", novi("nnovak", true, ""))); !strings.Contains(g, "uz lozinku tvog računa") {
 		t.Errorf("novi administrator izvana bez lozinke: %q", g)
 	}
 	if g := greska(t, o.salji(tunel, "/users/create", novi("nnovak", true, "kriva"))); !strings.Contains(g, "lozinka nije točna") {
@@ -167,17 +167,17 @@ func TestGlobalniAdministratorIzvanaUzLozinku(t *testing.T) {
 
 	// davanje i oduzimanje zastavice
 	mara := o.osoba("mmaric", false)
-	if g := greska(t, o.salji(tunel, "/users/update", izmjena(mara, true, "", ""))); !strings.Contains(g, "uz lozinku vašeg računa") {
+	if g := greska(t, o.salji(tunel, "/users/update", izmjena(mara, true, "", ""))); !strings.Contains(g, "uz lozinku tvog računa") {
 		t.Errorf("davanje prava izvana bez lozinke: %q", g)
 	}
 	if g := greska(t, o.salji(tunel, "/users/update", izmjena(mara, true, "", "anina-lozinka"))); g != "" {
 		t.Errorf("davanje prava izvana s lozinkom: %q", g)
 	}
-	if g := greska(t, o.salji(tunel, "/users/update", izmjena(mara, false, "", ""))); !strings.Contains(g, "uz lozinku vašeg računa") {
+	if g := greska(t, o.salji(tunel, "/users/update", izmjena(mara, false, "", ""))); !strings.Contains(g, "uz lozinku tvog računa") {
 		t.Errorf("oduzimanje prava izvana bez lozinke: %q", g)
 	}
 	// lozinka računa koji jest globalni administrator
-	if g := greska(t, o.salji(tunel, "/users/update", izmjena(mara, true, "nova-lozinka-12", ""))); !strings.Contains(g, "uz lozinku vašeg računa") {
+	if g := greska(t, o.salji(tunel, "/users/update", izmjena(mara, true, "nova-lozinka-12", ""))); !strings.Contains(g, "uz lozinku tvog računa") {
 		t.Errorf("lozinka administratora izvana bez lozinke: %q", g)
 	}
 	if g := greska(t, o.salji(izravno, "/users/update", izmjena(mara, false, "nova-lozinka-12", ""))); g != "" {
@@ -229,7 +229,7 @@ func TestPonistenjeIKodIzvanaUzLozinku(t *testing.T) {
 	} {
 		w := o.salji(c.porijeklo, c.putanja, c.forma)
 		g := greska(t, w)
-		odbijeno := strings.Contains(g, "lozinku vašeg računa") || strings.Contains(g, "lozinka nije točna")
+		odbijeno := strings.Contains(g, "lozinku tvog računa") || strings.Contains(g, "lozinka nije točna")
 		if odbijeno != c.trazi {
 			t.Errorf("%s: %d %q", ime, w.Code, g)
 		}

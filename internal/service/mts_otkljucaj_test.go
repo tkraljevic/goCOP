@@ -209,7 +209,7 @@ func TestMtsOtkljucavanjeOdbija(t *testing.T) {
 	// noviji zaključeni smeta, a poruka kaže koji i što učiniti
 	err := s.OtkljucajPopis(ctx, admin, glavniAdmin, stara.ID)
 	mora("starija od zaključene", err, "na dan "+stara.Dan.Format("2. 1. 2006.")+" ne može se otključati")
-	mora("starija od zaključene", err, "novija zaključena inventura, na dan "+nacrt.Dan.Format("2. 1. 2006.")+" Najprije otključajte nju.")
+	mora("starija od zaključene", err, "novija zaključena inventura, na dan "+nacrt.Dan.Format("2. 1. 2006.")+" Najprije otključaj nju.")
 	if err != nil && strings.Contains(err.Error(), "..") {
 		t.Errorf("dvije točke u poruci: %v", err)
 	}

@@ -151,8 +151,8 @@ func upozorenjeTjedne(p *TjednaPripremaPrikaz, pripreme []prognoza.TjednaPriprem
 			"a novi lanac ne pomaže. Potreban je pregled modela.", cmTjedne(m.Osnovica), cmTjedne(m.Prije))
 	case prognoza.UpozorenjeZaredom:
 		p.Oznaka, p.OznakaPozor = fmt.Sprintf("%d puta zaredom", prognoza.TjednaZaredom), true
-		p.Upozorenje = fmt.Sprintf("Tjedna priprema %d puta zaredom nije prošla probu. Provjerite arhivu (moguće krivi "+
-			"podaci na letvi) ili pokrenite pripremu ručno.", prognoza.TjednaZaredom)
+		p.Upozorenje = fmt.Sprintf("Tjedna priprema %d puta zaredom nije prošla probu. Provjeri arhivu (moguće krivi "+
+			"podaci na letvi) ili pokreni pripremu ručno.", prognoza.TjednaZaredom)
 	}
 }
 

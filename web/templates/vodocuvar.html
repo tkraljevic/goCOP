@@ -47,11 +47,11 @@
   <form method="POST" action="/vodocuvar/zadatak" class="knjige-zadaj-obrazac">
     <label class="knjige-polje"><span>Vodočuvar</span>
       <select name="vodocuvar" required>
-        <option value="">odaberite vodočuvara</option>
+        <option value="">odaberi vodočuvara</option>
         {{range .Vodocuvari}}<option value="{{.ID}}">{{.FullName}}{{with .PrimaryDuty}} · {{.Title}}{{end}}</option>{{end}}
       </select></label>
     <label class="knjige-polje knjige-polje-tekst"><span>Što treba obići, provjeriti ili napraviti</span>
-      <input name="tekst" required placeholder="upišite zadatak"></label>
+      <input name="tekst" required placeholder="upiši zadatak"></label>
     <label class="knjige-polje knjige-polje-dan"><span>Za koji dan</span>
       <input type="date" name="za" value="{{.Danas}}" min="{{.Danas}}"></label>
     <button type="submit" class="btn btn-primary">Zadaj</button>
@@ -84,7 +84,7 @@
       {{icon "chevron-right"}}
     </summary>
     {{if .Zadaci}}<div class="knjiga-zadaci">Otvoreni zadaci, pojavit će se na sljedećem listu: <ol class="stavke">{{range .Zadaci}}<li>{{.Tekst}} (zadao {{.Zadao}}, {{(localTime .ZadanoAt).Format "2. 1. 2006."}})</li>{{end}}</ol></div>{{end}}
-    {{if not .Listovi}}<p class="form-help">Još nema listova: list nastaje kad vodočuvar na Terenu otvori „Današnji list”, ili kad vi upišete bilješku.</p>{{end}}
+    {{if not .Listovi}}<p class="form-help">Još nema listova: list nastaje kad vodočuvar na Terenu otvori „Današnji list”, ili kad ti upišeš bilješku.</p>{{end}}
     {{if .SmijeUpisati}}
     <form method="POST" action="/vodocuvar/upis" class="knjiga-upis">
       <input type="hidden" name="vodocuvar" value="{{.UserID}}">
@@ -170,7 +170,7 @@
     {{end}}
     </ul>
   </details>
-  {{else}}<p class="form-help">U {{.Godina}}. još nema listova. Kliknite „Današnji list”.</p>
+  {{else}}<p class="form-help">U {{.Godina}}. još nema listova. Klikni „Današnji list”.</p>
   {{end}}
 {{end}}
 

@@ -111,7 +111,7 @@ func smijePonistiti(actor *models.UserPermissions, target *models.User, sektori 
 	for _, d := range target.Duties {
 		rank, _ := razinaDodjele(actor, d.Role, d.SectorID, d.AreaID, sektori) // mayManage ju je već dopustio
 		if upravaNaRaziniIliVisoj(d.Role, rank) {
-			return fmt.Errorf("%w: lozinku i kod osobi s dužnošću na vašoj razini uprave ili višoj („%s”) daje viša razina ili globalni administrator", ErrUnauthorized, d.Role.Label())
+			return fmt.Errorf("%w: lozinku i kod osobi s dužnošću na tvojoj razini uprave ili višoj („%s”) daje viša razina ili globalni administrator", ErrUnauthorized, d.Role.Label())
 		}
 	}
 	return nil
@@ -141,7 +141,7 @@ func (s *UserService) racunZaPonistenje(actor *models.UserPermissions, targetID 
 		return nil, ErrUserNotFound
 	}
 	if actor != nil && actor.User.ID == target.ID {
-		return nil, fmt.Errorf("vlastitu lozinku mijenjate na svom profilu, ne poništavanjem")
+		return nil, fmt.Errorf("vlastitu lozinku mijenjaš na svom profilu, ne poništavanjem")
 	}
 	if err := smijePonistiti(actor, target, s.areaSectors()); err != nil {
 		return nil, err
@@ -179,7 +179,7 @@ func (s *UserService) ResetPassword(actor *models.UserPermissions, targetID uuid
 	}
 	// Potpisni ključ zaključan je starom lozinkom, koju osoba više nema
 	if err := s.ukloniPotpisniKljuc(target.ID); err != nil {
-		return nil, "", fmt.Errorf("lozinka je poništena, ali osobni potpisni ključ nije uklonjen pa osoba lozinku ne bi mogla promijeniti; poništite je ponovno: %w", err)
+		return nil, "", fmt.Errorf("lozinka je poništena, ali osobni potpisni ključ nije uklonjen pa osoba lozinku ne bi mogla promijeniti; poništi je ponovno: %w", err)
 	}
 	// ...a lozinka sandučića e-pošte otvarala bi poštu osobe onome tko zna privremenu
 	s.zaboraviSanducic(target)

@@ -63,13 +63,13 @@
 {{/* Urudžba se dopisuje na izvornik, a on nije ovdje: bez polja urudžbe, rješava se bez nje. */}}
 <section class="detail-section list-kartica ploca-stranice prijava-radnja{{if .SmijeRijesiti}} prijava-radnja-prva{{end}}">
   <h2>Urudžbeni zapisnik</h2>
-  <p class="page-desc list-objasnjenje">Klasa i urudžbeni broj dopisuju se na {{if $p.Rekonstrukcija}}PDF prijave{{else}}izvornik prijave{{end}}, a on nije na ovom računalu. Upišite ih na računalu na kojem je prijava {{if $p.Rekonstrukcija}}prenesena{{else}}objavljena{{end}} ili koje prati PDF-ove prijava s terena.{{if .SmijeRijesiti}} „Pregledano, riješeno” ovdje potvrđuje samo da je prijava pregledana i riješena.{{end}}</p>
-  {{if .SmijeRijesiti}}<form method="POST" action="/prijave/{{$p.ID}}/radnja" class="list-radnje" onsubmit="return confirm('Označiti prijavu riješenom? Time potvrđujete da ste je pregledali i riješili.')"><input type="hidden" name="radnja" value="rijesi"><button type="submit" class="btn btn-primary">Pregledano, riješeno</button></form>{{end}}
+  <p class="page-desc list-objasnjenje">Klasa i urudžbeni broj dopisuju se na {{if $p.Rekonstrukcija}}PDF prijave{{else}}izvornik prijave{{end}}, a on nije na ovom računalu. Upiši ih na računalu na kojem je prijava {{if $p.Rekonstrukcija}}prenesena{{else}}objavljena{{end}} ili koje prati PDF-ove prijava s terena.{{if .SmijeRijesiti}} „Pregledano, riješeno” ovdje potvrđuje samo da je prijava pregledana i riješena.{{end}}</p>
+  {{if .SmijeRijesiti}}<form method="POST" action="/prijave/{{$p.ID}}/radnja" class="list-radnje" onsubmit="return confirm('Označiti prijavu riješenom? Time potvrđuješ da je pregledana i riješena.')"><input type="hidden" name="radnja" value="rijesi"><button type="submit" class="btn btn-primary">Pregledano, riješeno</button></form>{{end}}
 </section>
 {{else if and $p.Objavljena (eq $p.Vrsta "PRIJAVA") (or .SmijeRijesiti .Moja)}}
 <section class="detail-section list-kartica ploca-stranice prijava-radnja{{if .SmijeRijesiti}} prijava-radnja-prva{{end}}">
   <h2>Urudžbeni zapisnik</h2>
-  <p class="page-desc list-objasnjenje">Jedino prijava ide iz kuće: ispisana i vlastoručno potpisana ulazi u urudžbeni zapisnik kao dolazni akt. Klasu i urudžbeni broj koje da pisarnica upišite ovdje{{if .Izvornik.Ima}} pa se dopišu na PDF kao bilješka, bez ičijeg parafa{{end}}.{{if .SmijeRijesiti}} „Pregledano, riješeno” potvrđuje da je pregledana i riješena.{{end}}</p>
+  <p class="page-desc list-objasnjenje">Jedino prijava ide iz kuće: ispisana i vlastoručno potpisana ulazi u urudžbeni zapisnik kao dolazni akt. Klasu i urudžbeni broj koje da pisarnica upiši ovdje{{if .Izvornik.Ima}} pa se dopišu na PDF kao bilješka, bez ičijeg parafa{{end}}.{{if .SmijeRijesiti}} „Pregledano, riješeno” potvrđuje da je pregledana i riješena.{{end}}</p>
   {{/* Oba gumba su u istoj formi: rješavanje čita i polja urudžbe. */}}
   <form method="POST" action="/prijave/{{$p.ID}}/radnja" class="prijava-terena-obrazac">
     <div class="form-group list-polje"><label class="form-label" for="klasa">KLASA</label><input class="form-control" id="klasa" name="klasa" value="{{$p.Klasa}}" placeholder="325-02/24-01/0000513"></div>
@@ -79,14 +79,14 @@
     </div>
     <div class="list-radnje">
       <button type="submit" class="btn btn-secondary" name="radnja" value="urudzbiraj">Upiši urudžbu</button>
-      {{if .SmijeRijesiti}}<button type="submit" class="btn btn-primary" name="radnja" value="rijesi" onclick="return confirm('Označiti prijavu riješenom? Time potvrđujete da ste je pregledali i riješili.')">Pregledano, riješeno</button>{{end}}
+      {{if .SmijeRijesiti}}<button type="submit" class="btn btn-primary" name="radnja" value="rijesi" onclick="return confirm('Označiti prijavu riješenom? Time potvrđuješ da je pregledana i riješena.')">Pregledano, riješeno</button>{{end}}
     </div>
   </form>
 </section>
 {{else if and $p.Objavljena .SmijeRijesiti}}
 <section class="detail-section list-kartica ploca-stranice prijava-radnja prijava-radnja-prva">
   <p class="page-desc list-objasnjenje">{{$p.VrstaLabel}} ostaje u kući, bez urudžbe.</p>
-  <form method="POST" action="/prijave/{{$p.ID}}/radnja" class="list-radnje" onsubmit="return confirm('Označiti riješenim? Time potvrđujete da ste pregledali i riješili.')"><input type="hidden" name="radnja" value="rijesi"><button type="submit" class="btn btn-primary">Pregledano, riješeno</button></form>
+  <form method="POST" action="/prijave/{{$p.ID}}/radnja" class="list-radnje" onsubmit="return confirm('Označiti riješenim? Time potvrđuješ da je pregledano i riješeno.')"><input type="hidden" name="radnja" value="rijesi"><button type="submit" class="btn btn-primary">Pregledano, riješeno</button></form>
 </section>
 {{end}}
 </div>
@@ -95,7 +95,7 @@
 {{if and .Moja (not $p.Objavljena)}}
 <section class="detail-section list-kartica ploca-stranice prijava-radnja prijava-objava">
   <h2>Objavi i potpiši</h2>
-  <p class="page-desc list-objasnjenje">Objavom prijava dobiva broj, PDF s fotografijama postaje izvornik{{if .Simulacija}} potpisan simuliranim ključem{{else if .ImaKljuc}} potpisan vašim ključem{{else}} bez elektroničkog potpisa{{end}}, a upis ide na vaš dnevni list{{if not $p.Datum.IsZero}} za {{$p.Datum.Format "2. 1. 2006."}}{{else}}.{{end}} Ako za taj dan, koji je prošao, nemate lista ili je prenesen, upis ide na današnji. Poslije objave se ne mijenja.</p>
+  <p class="page-desc list-objasnjenje">Objavom prijava dobiva broj, PDF s fotografijama postaje izvornik{{if .Simulacija}} potpisan simuliranim ključem{{else if .ImaKljuc}} potpisan tvojim ključem{{else}} bez elektroničkog potpisa{{end}}, a upis ide na tvoj dnevni list{{if not $p.Datum.IsZero}} za {{$p.Datum.Format "2. 1. 2006."}}{{else}}.{{end}} Ako za taj dan, koji je prošao, nemaš lista ili je prenesen, upis ide na današnji. Poslije objave se ne mijenja.</p>
   <form method="POST" action="/prijave/{{$p.ID}}/radnja" class="prijava-terena-obrazac" onsubmit="return confirm('Objaviti i potpisati prijavu? Poslije se ne mijenja.')">
     <input type="hidden" name="radnja" value="objavi">
     {{if .Simulacija}}<p class="form-help">simulirani ključ, bez lozinke</p>{{else if .ImaKljuc}}<div class="form-group list-polje">{{icon "lock"}}<label class="form-label" for="lozinka">Lozinka za potpis</label><input type="password" class="form-control" id="lozinka" name="lozinka" autocomplete="current-password" required></div>{{end}}

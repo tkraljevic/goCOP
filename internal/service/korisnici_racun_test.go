@@ -184,7 +184,7 @@ func TestIzmjenaVlastitogRacuna(t *testing.T) {
 		poruka  string
 	}{
 		{"korisničko ime", func(r *service.UpdateUserRequest) { r.Username = "pero-novi" }, "korisničko ime"},
-		{"uključenost", func(r *service.UpdateUserRequest) { r.IsActive = false }, "isključujete"},
+		{"uključenost", func(r *service.UpdateUserRequest) { r.IsActive = false }, "ni uključiti ni isključiti"},
 		{"zastavica", func(r *service.UpdateUserRequest) { r.IsGlobalAdmin = true }, "stalna uprava"},
 	} {
 		req := korIzmjena(pero)

@@ -92,7 +92,7 @@ func (h *JournalsHandler) HandleSaveDezurstvo(w http.ResponseWriter, r *http.Req
 	}
 	var err error
 	if d.Od, err = time.ParseInLocation("2006-01-02 15:04", f("od_date")+" "+f("od_time"), models.Zagreb); err != nil {
-		redirectWith(w, r, back, "error", "Upišite dan i sat početka")
+		redirectWith(w, r, back, "error", "Upiši dan i sat početka")
 		return
 	}
 	doDan := f("do_date")
@@ -100,7 +100,7 @@ func (h *JournalsHandler) HandleSaveDezurstvo(w http.ResponseWriter, r *http.Req
 		doDan = f("od_date")
 	}
 	if d.Do, err = time.ParseInLocation("2006-01-02 15:04", doDan+" "+f("do_time"), models.Zagreb); err != nil {
-		redirectWith(w, r, back, "error", "Upišite sat kraja")
+		redirectWith(w, r, back, "error", "Upiši sat kraja")
 		return
 	}
 	if err := h.journals.SpremiDezurstvo(r.Context(), u, perms, h.opseg(j, area), j, &d); err != nil {
@@ -167,7 +167,7 @@ func (h *JournalsHandler) HandleIspraviOpisDezurstva(w http.ResponseWriter, r *h
 // Poruke kad osoba ne smije vidjeti obračun sati ili tuđi IORS
 // (JournalService.VidiObracun, VidiIORS)
 const (
-	porukaObracuna = "Obračun sati vidi voditelj ili zamjenik centra. Svoje sate vidite na stranici Profil."
+	porukaObracuna = "Obračun sati vidi voditelj ili zamjenik centra. Svoje sate vidiš na stranici Profil."
 	porukaIORS     = "Izvješće o satima vidi voditelj ili zamjenik centra, i osoba sama."
 )
 
