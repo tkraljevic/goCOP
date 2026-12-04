@@ -11,14 +11,14 @@
 <div class="page-header">
   <div>
     <h1 class="page-title" data-naziv-stranice="{{if eq .Nacin "proslijedi"}}Proslijedi pismo{{else if .Nacin}}Odgovor na pismo{{else}}Novo pismo{{end}}">{{if eq .Nacin "proslijedi"}}Proslijedi pismo{{else if .Nacin}}Odgovor{{else}}Novo pismo{{end}}</h1>
-    <p class="page-desc">Šalje se s vaše adrese <strong>{{.CurrentUser.Email}}</strong> preko poslužitelja tvrtke i ostaje u mapi Poslano.</p>
+    <p class="page-desc">Šalje se s tvoje adrese <strong>{{.CurrentUser.Email}}</strong> preko poslužitelja tvrtke i ostaje u mapi Poslano.</p>
   </div>
 </div>
 
 {{if .ErrorMessage}}<div class="alert alert-error">{{.ErrorMessage}}</div>{{end}}
 {{if .NijeUkljuceno}}<div class="alert alert-warning">E-pošta nije uključena: administrator upisuje poslužitelj u <a href="/administracija/posta">Administraciji › E-pošta</a>. Pismo se dotad ne može poslati.</div>{{end}}
-{{if .TrebaLozinku}}<div class="alert alert-warning">Prije slanja upišite lozinku e-pošte: <a href="/profile/posta">Profil › Lozinka e-pošte</a>.</div>{{end}}
-{{if .LozinkaOdbijena}}<div class="alert alert-error">Poslužitelj je odbio vašu lozinku e-pošte; <a href="/profile/posta">upišite novu</a>.</div>{{end}}
+{{if .TrebaLozinku}}<div class="alert alert-warning">Prije slanja upiši lozinku e-pošte: <a href="/profile/posta">Profil › Lozinka e-pošte</a>.</div>{{end}}
+{{if .LozinkaOdbijena}}<div class="alert alert-error">Poslužitelj je odbio tvoju lozinku e-pošte; <a href="/profile/posta">upiši novu</a>.</div>{{end}}
 
 <form method="POST" action="/posta/novo" enctype="multipart/form-data" class="posta-novo">
   <section class="detail-section posta-novo-kartica">
@@ -29,7 +29,7 @@
     <div class="form-group adresa-polje">
       <label class="form-label" for="za">Za</label>
       <div class="adresa-red">
-        <input class="form-control" id="za" name="za" value="{{.Novo.Za}}" required placeholder="počnite tipkati ime ili adresu; više adresa odvojite zarezom" autocapitalize="off" autocomplete="off" spellcheck="false">
+        <input class="form-control" id="za" name="za" value="{{.Novo.Za}}" required placeholder="počni tipkati ime ili adresu; više adresa odvoji zarezom" autocapitalize="off" autocomplete="off" spellcheck="false">
         <button type="button" class="btn btn-link btn-sm adresa-imenik" data-za="za" title="Odaberi iz imenika">Imenik</button>
       </div>
       <ul class="adresa-prijedlozi" hidden></ul>
@@ -73,11 +73,11 @@
       <textarea class="form-control" id="tekst" name="tekst" rows="14">{{.Novo.Tekst}}</textarea>
       <input type="hidden" name="html" id="html" value="{{.Novo.HTML}}">
       <input type="hidden" id="potpis-html" value="{{.Potpis}}">
-      <div class="form-help">{{if .Potpis}}Potpis se ubacuje sam; <a href="/profile/potpis">uredi potpis</a>.{{else}}Potpis još niste postavili: <a href="/profile/potpis">postavite ga u profilu</a> pa se ubacuje u svako pismo.{{end}}</div>
+      <div class="form-help">{{if .Potpis}}Potpis se ubacuje sam; <a href="/profile/potpis">uredi potpis</a>.{{else}}Potpis još nije postavljen: <a href="/profile/potpis">postavi ga u profilu</a> pa se ubacuje u svako pismo.{{end}}</div>
     </div>
     <div class="form-group">
       <span class="form-label">Privitci</span>
-      {{with .PrivitciPonovo}}<div class="alert alert-warning">Pismo nije poslano, pa privitke odaberite ponovno: {{range $i, $p := .}}{{if $i}}, {{end}}{{$p}}{{end}}.</div>{{end}}
+      {{with .PrivitciPonovo}}<div class="alert alert-warning">Pismo nije poslano, pa privitke odaberi ponovno: {{range $i, $p := .}}{{if $i}}, {{end}}{{$p}}{{end}}.</div>{{end}}
       {{/* popis privitaka s uklanjanjem (plan Sandučića, novo ponašanje 4);
            prosljeđeni privitak izvornog pisma može se izostaviti */}}
       <div class="posta-privitci-novi" id="privitci-novi">

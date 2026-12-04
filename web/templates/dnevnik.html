@@ -37,7 +37,7 @@
     {{if $j.StartedAt}}<div><dt>Početak</dt><dd>{{$j.StartedAt.Format "2. 1. 2006."}}</dd></div>{{end}}
     {{if $j.EndedAt}}<div><dt>Završetak</dt><dd>{{$j.EndedAt.Format "2. 1. 2006."}}</dd></div>{{end}}
   </dl>
-  {{if and (not $j.Contractor) .CanManage}}<p class="usluga-prazna-naslovnica">Naslovnica je prazna: upišite izvođača i nadzor.</p>{{end}}
+  {{if and (not $j.Contractor) .CanManage}}<p class="usluga-prazna-naslovnica">Naslovnica je prazna: upiši izvođača i nadzor.</p>{{end}}
 </section>
 
 {{if .BriseDnevnik}}

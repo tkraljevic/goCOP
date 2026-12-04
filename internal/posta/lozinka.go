@@ -42,7 +42,7 @@ func Otkljucaj(kljuc, podaci []byte) (string, error) {
 	}
 	out, err := g.Open(nil, podaci[:g.NonceSize()], podaci[g.NonceSize():], nil)
 	if err != nil {
-		return "", errors.New("lozinka je spremljena drugim ključem čvora; upišite je ponovno")
+		return "", errors.New("lozinka je spremljena drugim ključem čvora; upiši je ponovno")
 	}
 	return string(out), nil
 }

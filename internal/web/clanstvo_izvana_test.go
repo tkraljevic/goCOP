@@ -89,8 +89,8 @@ func TestClanstvoIzvanaTraziLozinku(t *testing.T) {
 		w   *httptest.ResponseRecorder
 		ima string
 	}{
-		"izvana bez lozinke":     {izvana.zovi(t, h.HandlePrimiZahtjev, "", primi("")), "uz lozinku vašeg računa"},
-		"s javne adrese":         {javno.zovi(t, h.HandlePrimiZahtjev, "", primi("")), "uz lozinku vašeg računa"},
+		"izvana bez lozinke":     {izvana.zovi(t, h.HandlePrimiZahtjev, "", primi("")), "uz lozinku tvog računa"},
+		"s javne adrese":         {javno.zovi(t, h.HandlePrimiZahtjev, "", primi("")), "uz lozinku tvog računa"},
 		"izvana krivom lozinkom": {izvana.zovi(t, h.HandlePrimiZahtjev, "", primi("kriva")), "lozinka nije točna"},
 		"tuđim očima":            {tudjim.zovi(t, h.HandlePrimiZahtjev, "", primi("")), "tuđim očima"},
 	} {
@@ -184,7 +184,7 @@ func TestPotvrdaUparivanjaIzvanaUzLozinku(t *testing.T) {
 	potvrda := func(approved bool, lozinka string) map[string]any {
 		return map[string]any{"approved": approved, "lozinka_racuna": lozinka}
 	}
-	if w := izvana.zovi(t, h.HandlePairConfirm, "", potvrda(true, "")); w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "lozinku vašeg računa") {
+	if w := izvana.zovi(t, h.HandlePairConfirm, "", potvrda(true, "")); w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "lozinku tvog računa") {
 		t.Errorf("potvrda izvana bez lozinke: %d %q", w.Code, w.Body.String())
 	}
 	// do razmjene stiže: nema uparivanja koje čeka odluku

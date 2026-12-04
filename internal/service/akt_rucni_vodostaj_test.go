@@ -45,7 +45,7 @@ func TestAktSRukomUpisanimVodostajem(t *testing.T) {
 		z      service.ZahtjevAkta
 		poruka string
 	}{
-		{rucno(320, time.Time{}), "upišite i vrijeme"},
+		{rucno(320, time.Time{}), "upiši i vrijeme"},
 		{rucno(320, sad.Add(time.Hour)), "u budućnosti"},
 		{rucno(5000, sad.Add(-time.Hour)), "nije moguć"},
 	} {

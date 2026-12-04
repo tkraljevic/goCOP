@@ -296,7 +296,7 @@ func TestNoveVezeDionice(t *testing.T) {
 		nove   repository.NoveVezeDionice
 		greska string
 	}{
-		{"bez ovlasti", nil, repository.NoveVezeDionice{}, "nemate"},
+		{"bez ovlasti", nil, repository.NoveVezeDionice{}, "nemaš"},
 		{"globalni sve", globalni, repository.NoveVezeDionice{Objekti: []repository.ObjektUzDionice{objekt(43, "E")}}, ""},
 		{"objekt svog područja", dionicar411, repository.NoveVezeDionice{Objekti: []repository.ObjektUzDionice{objekt(41, "F")}}, ""},
 		{"objekt tuđeg područja", dionicar411, repository.NoveVezeDionice{Objekti: []repository.ObjektUzDionice{objekt(42, "F")}}, "pripada branjenom području 42"},

@@ -531,13 +531,13 @@ func (h *VodocuvarHandler) HandleSpremi(w http.ResponseWriter, r *http.Request) 
 		}
 		poruka := "List " + strconv.Itoa(l.Broj) + " je potpisan i predan; čeka ovjeru rukovoditelja."
 		if potpisnik != nil {
-			poruka = "List " + strconv.Itoa(l.Broj) + " je elektronički potpisan vašim ključem i predan; čeka ovjeru rukovoditelja."
+			poruka = "List " + strconv.Itoa(l.Broj) + " je elektronički potpisan tvojim ključem i predan; čeka ovjeru rukovoditelja."
 		}
 		// zadatak koji je već zaključio drugi list javlja se uz predaju
 		redirectWith(w, r, "/vodocuvar/"+l.ID, "success", strings.TrimSpace(poruka+" "+napomena))
 		return
 	}
-	redirectWith(w, r, "/vodocuvar/"+l.ID, "success", "List je spremljen; predajte ga kad je dan gotov.")
+	redirectWith(w, r, "/vodocuvar/"+l.ID, "success", "List je spremljen; predaj ga kad je dan gotov.")
 }
 
 // HandleRadnja: ovjeri, parafiraj ili obriši
@@ -563,7 +563,7 @@ func (h *VodocuvarHandler) HandleRadnja(w http.ResponseWriter, r *http.Request) 
 		}
 		poruka = "List je ovjeren."
 		if potpisnik != nil {
-			poruka = "List je ovjeren i elektronički potpisan vašim ključem."
+			poruka = "List je ovjeren i elektronički potpisan tvojim ključem."
 		}
 	case "parafiraj":
 		if !h.pristup(w, u) {
@@ -598,7 +598,7 @@ func (h *VodocuvarHandler) HandleUpis(w http.ResponseWriter, r *http.Request) {
 		redirectWith(w, r, natrag, "error", err.Error())
 		return
 	}
-	redirectWith(w, r, "/vodocuvar/"+l.ID, "success", "Upis je u dnevniku, "+naListu(l)+", s vašim imenom i vremenom.")
+	redirectWith(w, r, "/vodocuvar/"+l.ID, "success", "Upis je u dnevniku, "+naListu(l)+", s tvojim imenom i vremenom.")
 }
 
 // naListu kaže na koji je list upisano: s brojem, na prenesen list, koji broj
@@ -635,7 +635,7 @@ func (h *VodocuvarHandler) HandleZadatak(w http.ResponseWriter, r *http.Request)
 	if !z.Za.IsZero() {
 		kad = "na listu za " + z.Za.Format("02.01.2006.")
 	}
-	redirectWith(w, r, natrag, "success", "Zadatak je zadan; pojavit će se "+kad+" pod naredbama, s vašim imenom, dok ga vodočuvar ne obavi ("+z.Tekst+").")
+	redirectWith(w, r, natrag, "success", "Zadatak je zadan; pojavit će se "+kad+" pod naredbama, s tvojim imenom, dok ga vodočuvar ne obavi ("+z.Tekst+").")
 }
 
 // SetKarta daje rukovatelju postavke karte, za obuhvat obilaska u ispisu
@@ -885,7 +885,7 @@ func (h *VodocuvarHandler) HandleKoordinatePodrucja(w http.ResponseWriter, r *ht
 				time.Sleep(1100 * time.Millisecond) // OpenStreetMap traži najviše jedan upit u sekundi
 			}
 		}
-		poruka := fmt.Sprintf("Koordinate su nađene za %d %s po mjestu ispostave; provjerite ih na obrascu područja.", n, models.UzBrojHR(n, "područje", "područja", "područja"))
+		poruka := fmt.Sprintf("Koordinate su nađene za %d %s po mjestu ispostave; provjeri ih na obrascu područja.", n, models.UzBrojHR(n, "područje", "područja", "područja"))
 		if len(greske) > 0 {
 			zad.Odrediste = "/organizacija?" + url.Values{"error": {poruka + " Nije nađeno za: " + strings.Join(greske, ", ")}}.Encode()
 		} else {

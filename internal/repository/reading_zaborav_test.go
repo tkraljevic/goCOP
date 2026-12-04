@@ -2,6 +2,8 @@ package repository
 
 import (
 	"context"
+	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -203,5 +205,118 @@ func TestUpisiZaboravProduzuje(t *testing.T) {
 	kraj, err := repo.krajZaborava(ctx, letvaZaborava{stationID: "s-1", origin: "hv"})
 	if err != nil || n != 1 || !kraj.Equal(satJavni(3, 0)) {
 		t.Errorf("%d razdoblja, kraj %v, %v", n, kraj, err)
+	}
+}
+
+// Letva s greškom ne zaustavlja ostale: preskoči se, a ostale letve se
+// obrišu. Arhiva se uzima za svaku letvu, pa letva iza zatvorene veze na
+// arhivu dobije novu vezu (gradnja svježe arhive vezu zamjenjuje).
+func TestZaboraviJavnaPreskociLetvuSGreskom(t *testing.T) {
+	ctx := context.Background()
+	repo, arh := bazaSJavnim(t)
+	const druga = "99999999-2222-3333-4444-555555555555"
+	if _, err := repo.db.Exec(`INSERT INTO stations (id, code, name, created_at, updated_at)
+		VALUES (?, 'aljmas', 'Aljmaš', '2026-01-01 00:00:00', '2026-01-01 00:00:00')`, druga); err != nil {
+		t.Fatal(err)
+	}
+	prvo := javnoUBazi(satJavni(1, 6), 120, "")
+	drugo := javnoUBazi(satJavni(1, 6), 80, "")
+	drugo.StationID = druga
+	drugo.ID = db.StableID("reading", druga+"|"+podrijetloJ+":"+satJavni(1, 6).Format(time.RFC3339))
+	if _, err := repo.ImportBatch(ctx, []models.Reading{prvo, drugo}); err != nil {
+		t.Fatal(err)
+	}
+	stara := slozArhivu(t, nil, `CREATE TABLE nizovi (id INTEGER PRIMARY KEY)`)
+	_ = stara.Close()
+	pozivi := 0
+	repo.javna.arhiva = func() *ArhivaRepository {
+		pozivi++
+		if pozivi == 2 { // prva letva (Aljmaš) dobije zatvorenu vezu
+			return stara
+		}
+		return arh
+	}
+	iz, err := repo.ZaboraviJavna(ctx, satJavni(4, 0))
+	if err == nil || !strings.Contains(err.Error(), "aljmas") {
+		t.Fatalf("greška %v, treba javiti letvu aljmas", err)
+	}
+	if iz.Greske != 1 || iz.Obrisano != 1 {
+		t.Errorf("ishod %+v, treba 1 letva s greškom i 1 obrisano (Lipovac)", iz)
+	}
+	var ostala int
+	if err := repo.db.QueryRow(`SELECT count(*) FROM readings WHERE station_id = ?`, druga).Scan(&ostala); err != nil {
+		t.Fatal(err)
+	}
+	if ostala != 1 {
+		t.Errorf("na letvi s greškom ostalo %d očitanja, treba 1", ostala)
+	}
+}
+
+// Otkazano brisanje staje prije sljedeće letve: letva iza otkazivanja se ne
+// dira, a greška kaže da je otkazano.
+func TestZaboraviJavnaOtkazano(t *testing.T) {
+	repo, arh := bazaSJavnim(t)
+	const druga = "99999999-2222-3333-4444-555555555555"
+	if _, err := repo.db.Exec(`INSERT INTO stations (id, code, name, created_at, updated_at)
+		VALUES (?, 'aljmas', 'Aljmaš', '2026-01-01 00:00:00', '2026-01-01 00:00:00')`, druga); err != nil {
+		t.Fatal(err)
+	}
+	drugo := javnoUBazi(satJavni(1, 6), 80, "")
+	drugo.StationID = druga
+	drugo.ID = db.StableID("reading", druga+"|"+podrijetloJ+":"+satJavni(1, 6).Format(time.RFC3339))
+	if _, err := repo.ImportBatch(context.Background(), []models.Reading{javnoUBazi(satJavni(1, 6), 120, ""), drugo}); err != nil {
+		t.Fatal(err)
+	}
+	ctx, otkazi := context.WithCancel(context.Background())
+	defer otkazi()
+	pozivi := 0
+	repo.javna.arhiva = func() *ArhivaRepository {
+		pozivi++
+		if pozivi == 2 { // otkazano dok se obrađuje prva letva (Aljmaš)
+			otkazi()
+		}
+		return arh
+	}
+	iz, err := repo.ZaboraviJavna(ctx, satJavni(4, 0))
+	if !errors.Is(err, context.Canceled) || iz.Obrisano != 0 {
+		t.Errorf("otkazano: %+v, %v", iz, err)
+	}
+	if pozivi != 2 {
+		t.Errorf("arhiva uzeta %d puta, druga letva se nije smjela obraditi", pozivi)
+	}
+}
+
+// U poruci su prve tri letve s greškom, a ostale samo prebrojene.
+func TestSazetakGresaka(t *testing.T) {
+	var greske []error
+	for _, l := range []string{"a", "b", "c", "d", "e"} {
+		greske = append(greske, errors.New(l))
+	}
+	if got := sazetakGresaka(greske).Error(); got != "a\nb\nc\ni još 2 letvi s greškom" {
+		t.Errorf("sažetak %q", got)
+	}
+	if sazetakGresaka(nil) != nil {
+		t.Error("bez grešaka treba nil")
+	}
+}
+
+// Kad arhiva nestane usred brisanja, preostale letve se ne diraju i to nije
+// greška.
+func TestZaboraviJavnaArhivaNestala(t *testing.T) {
+	ctx := context.Background()
+	repo, arh := bazaSJavnim(t)
+	if _, err := repo.ImportBatch(ctx, []models.Reading{javnoUBazi(satJavni(1, 6), 120, "")}); err != nil {
+		t.Fatal(err)
+	}
+	pozivi := 0
+	repo.javna.arhiva = func() *ArhivaRepository {
+		pozivi++
+		if pozivi == 1 {
+			return arh
+		}
+		return nil
+	}
+	if iz, err := repo.ZaboraviJavna(ctx, satJavni(4, 0)); err != nil || iz.Obrisano != 0 || iz.Greske != 0 {
+		t.Errorf("arhiva nestala: %+v, %v", iz, err)
 	}
 }

@@ -346,6 +346,7 @@ func TestAktOdVodomjeraDoOvjereKrozRute(t *testing.T) {
 	if _, err := baza.Exec(`UPDATE akti SET napomena = ? WHERE id = ?`, a.Napomena, id); err != nil {
 		t.Fatal(err)
 	}
+	izvornikOstajeBajtPoBajt(t, ctx, aktiRepo, id, zovi)
 
 	// uprava bez zaduženja rukovoditelja sektora potpisuje u zamjeni
 	if !a.UZamjeni || a.ImePotpisa() != "u.z. Uprava Sektora" {
@@ -453,7 +454,7 @@ func TestAktOdVodomjeraDoOvjereKrozRute(t *testing.T) {
 		t.Fatalf("odbijeno poništenje ranijeg akta: %s", loc)
 	}
 	mora(zovi(http.MethodGet, strings.TrimSuffix(loc, "#ponisti"), nil), "odbijeno poništenje", "Akt nije poništen: na dionici",
-		"Najprije poništite kasniji akt.", `href="/akti/`+id4+`">Otvori B-2/2026`, ">krivo upisana letva</textarea>")
+		"Najprije poništi kasniji akt.", `href="/akti/`+id4+`">Otvori B-2/2026`, ">krivo upisana letva</textarea>")
 
 	// storno prekida: obrana opet traje, akt ostaje u popisu označen
 	if w := zovi(http.MethodPost, "/akti/"+id4+"/storno", url.Values{"razlog": {"prekid je ovjeren prerano"}}); !strings.Contains(w.Header().Get("Location"), "success=") {
