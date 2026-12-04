@@ -76,7 +76,7 @@ func TestMjestoVremenaIzAdrese(t *testing.T) {
 		{"?podrucje=8", "Osijek", "istocna", "Osječko-baranjska županija", "", false, 0},
 		{"?podrucje=99", "Osijek", "istocna", "Osječko-baranjska županija", "", false, 0},
 		{"?podrucje=sedam", "Osijek", "istocna", "Osječko-baranjska županija", "", false, 0},
-		{"?lat=45.24&lon=13.94", "vaša lokacija", "istra", "Istarska županija", "lat=45.24&lon=13.94", true, 0},
+		{"?lat=45.24&lon=13.94", "tvoja lokacija", "istra", "Istarska županija", "lat=45.24&lon=13.94", true, 0},
 		{"?lat=55&lon=13.94", "Osijek", "istocna", "Osječko-baranjska županija", "", false, 0},
 	}
 	for _, s := range slucajevi {
@@ -86,7 +86,7 @@ func TestMjestoVremenaIzAdrese(t *testing.T) {
 			t.Errorf("%q: %+v, županija %q, dio %q", s.upit, m, m.NaslovZupanije(), m.upit.Encode())
 		}
 	}
-	if m := h.mjestoVremena(httptest.NewRequest(http.MethodGet, "/prognoze/vrijeme?lat=45.5&lon=18.7", nil), nil); m.NaslovMjesta() != "Vaša lokacija" {
+	if m := h.mjestoVremena(httptest.NewRequest(http.MethodGet, "/prognoze/vrijeme?lat=45.5&lon=18.7", nil), nil); m.NaslovMjesta() != "Tvoja lokacija" {
 		t.Errorf("naslov lokacije: %q", m.NaslovMjesta())
 	}
 }

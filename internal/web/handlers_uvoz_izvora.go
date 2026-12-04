@@ -99,14 +99,14 @@ func (h *UvozHandler) hidroviewRadi() bool {
 // koristi, da lozinka ne ode drugamo.
 func (h *UvozHandler) racunHV(ctx context.Context, letva string) (korisnik, lozinka, adresa string, err error) {
 	if !h.hidroviewRadi() {
-		return "", "", "", fmt.Errorf("račun za HydroView nije upisan na ovom čvoru (Administracija → Telemetrija)")
+		return "", "", "", fmt.Errorf("račun za HydroView nije upisan na ovom računalu (Administracija → Telemetrija)")
 	}
 	r, err := h.hvRacuni().Racun(ctx, letva)
 	if err != nil {
 		return "", "", "", err
 	}
 	if r == nil {
-		return "", "", "", fmt.Errorf("račun za HydroView nije upisan na ovom čvoru (Administracija → Telemetrija)")
+		return "", "", "", fmt.Errorf("račun za HydroView nije upisan na ovom računalu (Administracija → Telemetrija)")
 	}
 	loz, err := posta.Otkljucaj(h.hvKljuc(), r.Lozinka)
 	if err != nil {
@@ -151,7 +151,7 @@ func (h *UvozHandler) smijeSveLetve(perms *models.UserPermissions, f izvori.Form
 	}
 	for _, l := range letve {
 		if !h.smijeZa(perms, l) {
-			return nil, fmt.Errorf("letva %s nije na vašim dionicama — njezine podatke uvozi administrator njezina područja", l)
+			return nil, fmt.Errorf("letva %s nije na tvojim dionicama — njezine podatke uvozi administrator njezina područja", l)
 		}
 	}
 	return letve, nil
@@ -245,7 +245,7 @@ func (h *UvozHandler) UpisiIzvor(w http.ResponseWriter, r *http.Request) {
 	id := r.FormValue("id")
 	c, ima := uvoziIzvora.uzmi(id, korisnik)
 	if !ima {
-		d.ErrorMessage = "Odabir je istekao ili više ne postoji. Odaberite datoteke ponovno."
+		d.ErrorMessage = "Odabir je istekao ili više ne postoji. Odaberi datoteke ponovno."
 		h.pisi(w, d)
 		return
 	}
@@ -303,7 +303,7 @@ func (h *UvozHandler) izgradiLetve(p *poslovi.Posao, letve []string, izvor strin
 // administrator (smijeSliv). Prazno znači da smije.
 func (h *UvozHandler) zabranaPovijesti(d *UvozPageData, letva, sliv string) string {
 	if !h.smijeZa(d.Permissions, letva) {
-		return "Nemate pravo uvoziti podatke letve " + letva + " — uvozi ih administrator njezina područja."
+		return "Nemaš pravo uvoziti podatke letve " + letva + " — uvozi ih administrator njezina područja."
 	}
 	if err := d.smijeSliv(sliv, []string{letva}); err != nil {
 		return velikimSlovom(err.Error()) + "."

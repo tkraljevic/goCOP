@@ -133,16 +133,16 @@ func (s *PrijavaService) Spremi(ctx context.Context, u *models.User, id string, 
 	}
 	vrsta := strings.ToUpper(strings.TrimSpace(unos.Vrsta))
 	if models.VrstaPrijaveLabel(vrsta) == vrsta {
-		return nil, fmt.Errorf("odaberite vrstu: obavijest, prijava, izvješće ili zahtjev")
+		return nil, fmt.Errorf("odaberi vrstu: obavijest, prijava, izvješće ili zahtjev")
 	}
 	p.Vrsta = vrsta
 	p.Naslov = strings.TrimSpace(unos.Naslov)
 	p.Opis = strings.TrimSpace(unos.Opis)
 	if p.Naslov == "" {
-		return nil, fmt.Errorf("upišite naslov")
+		return nil, fmt.Errorf("upiši naslov")
 	}
 	if p.Opis == "" {
-		return nil, fmt.Errorf("upišite opis: što ste zatekli i gdje")
+		return nil, fmt.Errorf("upiši opis: što je zatečeno i gdje")
 	}
 	if !unos.Datum.IsZero() {
 		if unos.Datum.After(time.Now().Add(24 * time.Hour)) {
@@ -222,7 +222,7 @@ func podaciFotoaparata(e slike.Podaci) (*time.Time, float64, float64, string) {
 
 // ErrSlikaNijeNaNacrtu: briše se samo fotografija koja je na tom nacrtu;
 // javlja se i kad je fotografija već maknuta (dvaput poslan obrazac)
-var ErrSlikaNijeNaNacrtu = errors.New("te fotografije nema na ovom nacrtu, možda je već maknuta. Otvorite nacrt ponovno da vidite koje su na njemu")
+var ErrSlikaNijeNaNacrtu = errors.New("te fotografije nema na ovom nacrtu, možda je već maknuta. Otvori nacrt ponovno da vidiš koje su na njemu")
 
 // ObrisiSliku miče fotografiju s nacrta i briše je; fotografija koja nije
 // na tom nacrtu ostaje kakva je
@@ -456,7 +456,7 @@ func (s *PrijavaService) Urudzbiraj(ctx context.Context, perms *models.UserPermi
 	}
 	p.Klasa, p.Urbroj = strings.TrimSpace(ur.Klasa), strings.TrimSpace(ur.Urbroj)
 	if p.Klasa == "" && p.Urbroj == "" {
-		return nil, fmt.Errorf("upišite klasu ili urudžbeni broj")
+		return nil, fmt.Errorf("upiši klasu ili urudžbeni broj")
 	}
 	if !ur.Primljeno.IsZero() {
 		t := ur.Primljeno
@@ -515,10 +515,10 @@ func tekstCekaIzvornik(rjesenje, prenesena bool) string {
 	}
 	if rjesenje {
 		return "prijava nije označena riješenom: na ovom računalu nema " + sto + ", a klasa i urudžbeni broj dopisuju se na njega. " +
-			"Upišite urudžbu na računalu " + gdje + " ili koje prati PDF-ove prijava s terena, a ovdje prijavu označite riješenom bez klase i urudžbenog broja"
+			"Upiši urudžbu na računalu " + gdje + " ili koje prati PDF-ove prijava s terena, a ovdje prijavu označi riješenom bez klase i urudžbenog broja"
 	}
 	return "urudžba nije upisana: na ovom računalu nema " + sto + ", a klasa i urudžbeni broj dopisuju se na njega. " +
-		"Upišite ih na računalu " + gdje + " ili koje prati PDF-ove prijava s terena"
+		"Upiši ih na računalu " + gdje + " ili koje prati PDF-ove prijava s terena"
 }
 
 // biljeskaNaIzvornik dopisuje urudžbu na bajtove izvornika (izradi) i vraća

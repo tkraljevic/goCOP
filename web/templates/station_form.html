@@ -14,7 +14,7 @@
     <h1 class="page-title" data-naziv-stranice>{{if .IsEdit}}Uredi vodomjernu postaju{{else}}Nova vodomjerna postaja{{end}}</h1>
     <p class="page-desc">Polja sa zvjezdicom su obavezna. Vodostaj se sprema u centimetrima iznad kote nule.
       Povratne vodostaje i promjene kote nule uređuje {{if .IsEdit}}<a href="/stations/{{.Station.ID}}/historijat">historijat</a>{{else}}historijat{{end}}.
-      Svaka izmjena ostaje u povijesti zapisa i stiže na sve čvorove.</p>
+      Svaka izmjena ostaje u povijesti zapisa i stiže na sva računala.</p>
   </div>
 </div>
 
@@ -63,7 +63,7 @@
   </div>
   <p class="form-help">Program je zasad utvrdio: <strong>{{if .Station.HasWatercourse}}{{.Station.Watercourse}}{{else}}ništa{{end}}</strong>{{with .Station.PodrijetloVodotoka}} ({{.}}){{end}}.
     Ručni odabir nadjačava strojno utvrđivanje i bilježi se kao potvrda operatera. Sprema se odmah i odvojeno
-    od ostatka obrasca, pa prije toga spremite ostale izmjene, inače će se izgubiti.</p>
+    od ostatka obrasca, pa prije toga spremi ostale izmjene, inače će se izgubiti.</p>
   {{end}}
   {{if .IsEdit}}
   <div class="lob-dionice">
@@ -196,7 +196,7 @@
        preračunato, a zabilježeno je 775 cm izmjereno. */}}
   {{if .KrajnostiIzNiza}}
   <button type="button" class="btn btn-sm btn-secondary" onclick="preuzmiKrajnosti()"
-          title="Doda retke iz arhive i očitanja; potvrdite ili ispravite prije spremanja">{{icon "download"}} Preuzmi iz podataka</button>
+          title="Doda retke iz arhive i očitanja; potvrdi ili ispravi prije spremanja">{{icon "download"}} Preuzmi iz podataka</button>
   {{end}}
   <template id="tpl-extreme">
     <div class="extreme-row">
@@ -349,7 +349,7 @@
       Čita se računom <strong>{{.TelemetrijaRacun}}</strong>, upisanim u
       <a href="/administracija/telemetrija">Administraciji</a>.
     {{else}}
-      Sklopka je zasivljena jer na ovom čvoru nije upisan račun za telemetriju. Globalni
+      Sklopka je zasivljena jer na ovom računalu nije upisan račun za telemetriju. Globalni
       administrator ga upisuje u <a href="/administracija/telemetrija">Administracija › Telemetrija</a>,
       pa se ovdje može uključiti.
     {{end}}
@@ -360,7 +360,7 @@
     <input type="text" id="telemetrija_site" name="telemetrija_site" class="form-control mono"
            value="{{.Station.TelemetrijaSite}}" placeholder="https://hdv.voda.hr/#/site/…/latest" autocomplete="off">
     <div class="form-help">Prazno: postaja se traži po nazivu letve. Kad ondje više postaja nosi isti naziv
-      (Belišće ima tri), zalijepite poveznicu prave postaje iz preglednika.</div>
+      (Belišće ima tri), zalijepi poveznicu prave postaje iz preglednika.</div>
   </div>
   {{end}}
   <p class="form-help mb-0">

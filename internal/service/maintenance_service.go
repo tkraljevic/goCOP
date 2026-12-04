@@ -45,7 +45,7 @@ func (s *MaintenanceService) WatersFor(ctx context.Context, watercourseCode, str
 // LinkWater veže lokaciju iz popisa na vodu (šifra) ili nasip (identitet objekta)
 func (s *MaintenanceService) LinkWater(ctx context.Context, perms *models.UserPermissions, area models.Area, id, target string) error {
 	if !s.CanEdit(perms, area) {
-		return errors.New("nemate pravo uređivati popis lokacija tog područja")
+		return errors.New("nemaš pravo uređivati popis lokacija tog područja")
 	}
 	m, err := s.repo.GetWater(ctx, id)
 	if err != nil {
@@ -83,7 +83,7 @@ func (s *MaintenanceService) linkAndSave(ctx context.Context, m *models.Maintain
 // odmah vezanu na vodu ili nasip iz registra
 func (s *MaintenanceService) AddWater(ctx context.Context, perms *models.UserPermissions, area models.Area, m *models.MaintainedWater, target string) error {
 	if !s.CanEdit(perms, area) {
-		return errors.New("nemate pravo uređivati popis lokacija tog područja")
+		return errors.New("nemaš pravo uređivati popis lokacija tog područja")
 	}
 	m.Name = strings.Join(strings.Fields(m.Name), " ")
 	if m.Name == "" {
@@ -96,7 +96,7 @@ func (s *MaintenanceService) AddWater(ctx context.Context, perms *models.UserPer
 		return err
 	}
 	if models.MaintenanceKindLabel(m.Kind) == m.Kind {
-		return errors.New("odaberite vrstu lokacije")
+		return errors.New("odaberi vrstu lokacije")
 	}
 	m.AreaID = area.ID
 	m.ID = repository.MaintainedWaterID(area.ID, m.Name)
@@ -115,12 +115,12 @@ func (s *MaintenanceService) AddWater(ctx context.Context, perms *models.UserPer
 // (međudržavne ili ostale državne) imaju samo vode I. reda, ostalima se briše
 func normalizeWaterOrder(m *models.MaintainedWater) error {
 	if m.Order != models.WaterOrderFirst && m.Order != models.WaterOrderSecond && m.Order != models.WaterOrderThird && m.Order != models.WaterOrderFourth {
-		return errors.New("odaberite red vode")
+		return errors.New("odaberi red vode")
 	}
 	if m.Order != models.WaterOrderFirst {
 		m.Group = ""
 	} else if m.Group != models.WaterGroupInterstate && m.Group != models.WaterGroupOtherState {
-		return errors.New("za vode I. reda odaberite skupinu")
+		return errors.New("za vode I. reda odaberi skupinu")
 	}
 	return nil
 }
@@ -147,7 +147,7 @@ func normalizeWaterProgram(m *models.MaintainedWater) error {
 // (30. 10. 2026.), 9). Oboje se provjeri u istom prolazu, prije upisa.
 func (s *MaintenanceService) ImportContract(ctx context.Context, perms *models.UserPermissions, area models.Area, areas []models.Area, path string, aliases map[string]string, write bool) (ugovor.Report, error) {
 	if !s.CanEdit(perms, area) {
-		return ugovor.Report{}, errors.New("nemate pravo uređivati popis lokacija tog područja")
+		return ugovor.Report{}, errors.New("nemaš pravo uređivati popis lokacija tog područja")
 	}
 	rep, err := ugovor.Run(ctx, ugovor.Options{
 		Path: path, DryRun: !write, Aliases: aliases,
@@ -166,7 +166,7 @@ type ErrNoveVodeUpisujeUprava struct{ Broj int }
 
 func (e ErrNoveVodeUpisujeUprava) Error() string {
 	return "ugovor nije upisan: " + itoa(e.Broj) + " " + models.UzBrojHR(e.Broj, "voda nije", "vode nisu", "voda nije") +
-		" u registru vodnih tijela, a nove vode dodaje uprava branjenog područja ili sektora. Vežite ih na vode iz registra ili zamolite upravu da upiše ugovor"
+		" u registru vodnih tijela, a nove vode dodaje uprava branjenog područja ili sektora. Veži ih na vode iz registra ili zamoli upravu da upiše ugovor"
 }
 
 // NoveVodeBezPrava je broj novih voda u ugovoru koje osoba ne smije dodati
@@ -232,7 +232,7 @@ func itoa(n int) string {
 
 func (s *MaintenanceService) DeleteWater(ctx context.Context, perms *models.UserPermissions, area models.Area, id string) error {
 	if !s.CanEdit(perms, area) {
-		return errors.New("nemate pravo uređivati popis lokacija tog područja")
+		return errors.New("nemaš pravo uređivati popis lokacija tog područja")
 	}
 	m, err := s.repo.GetWater(ctx, id)
 	if err != nil {
@@ -251,7 +251,7 @@ func (s *MaintenanceService) ListItems(ctx context.Context, areaID int, all bool
 // SaveItem upisuje novu ili mijenja postojeću stavku radova
 func (s *MaintenanceService) SaveItem(ctx context.Context, perms *models.UserPermissions, area models.Area, w *models.WorkItem) error {
 	if !s.CanEdit(perms, area) {
-		return errors.New("nemate pravo uređivati stavke tog područja")
+		return errors.New("nemaš pravo uređivati stavke tog područja")
 	}
 	w.Description = strings.TrimSpace(w.Description)
 	w.Unit = strings.TrimSpace(w.Unit)
@@ -295,7 +295,7 @@ func (s *MaintenanceService) SaveItem(ctx context.Context, perms *models.UserPer
 
 func (s *MaintenanceService) DeleteItem(ctx context.Context, perms *models.UserPermissions, area models.Area, id string) error {
 	if !s.CanEdit(perms, area) {
-		return errors.New("nemate pravo uređivati stavke tog područja")
+		return errors.New("nemaš pravo uređivati stavke tog područja")
 	}
 	cur, err := s.repo.GetItem(ctx, id)
 	if err != nil {

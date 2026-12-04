@@ -243,7 +243,7 @@ func TestRunFixupsPreskaceZapisNovijeSheme(t *testing.T) {
 	if err := RunFixups(ctx, c.db, c.rec); err != nil {
 		t.Fatalf("pokretanje palo na zapisu novije sheme: %v", err)
 	}
-	if z := dnevnik.String(); !strings.Contains(z, "nije dovršen: promijenjeno 1 zapisa") || !strings.Contains(z, ") — nadogradite goCOP\n") || strings.Contains(z, "ažurirajte") {
+	if z := dnevnik.String(); !strings.Contains(z, "nije dovršen: promijenjeno 1 zapisa") || !strings.Contains(z, ") — nadogradi goCOP\n") || strings.Contains(z, "ažurirajte") {
 		t.Errorf("dnevnik: %q", z)
 	}
 	var basis string

@@ -515,7 +515,7 @@ func TestPreuzimanjeIPredajaDezurstva(t *testing.T) {
 	if o.dnevnik.DezurniID != o.pperic.ID.String() || o.dnevnik.DezurniIme != "Pero Perić" || o.dnevnik.DezurniOd == nil {
 		t.Fatalf("dežurni: %+v", o.dnevnik)
 	}
-	if err := o.svc.PreuzmiDezurstvo(ctx, o.pperic, o.ovlPero, o.opseg, o.dnevnik); err == nil || !strings.Contains(err.Error(), "već dežurate") {
+	if err := o.svc.PreuzmiDezurstvo(ctx, o.pperic, o.ovlPero, o.opseg, o.dnevnik); err == nil || !strings.Contains(err.Error(), "već dežuraš") {
 		t.Errorf("drugo preuzimanje: %v", err)
 	}
 	// nitko osim dežurnog i uprave ne predaje

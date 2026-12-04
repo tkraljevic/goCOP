@@ -171,7 +171,7 @@ func TestUpravaSektoraSpremaZigSaStraniceSektora(t *testing.T) {
 		r.Header.Set("Content-Type", mw.FormDataContentType())
 		return mustUnescape(posalji(tko, r).Header().Get("Location"))
 	}
-	if loc := obrazac("uprava sektora", nil); !strings.Contains(loc, "error=Odaberite sliku žiga") || !strings.HasPrefix(loc, "/organizacija/sektori/P?") {
+	if loc := obrazac("uprava sektora", nil); !strings.Contains(loc, "error=Odaberi sliku žiga") || !strings.HasPrefix(loc, "/organizacija/sektori/P?") {
 		t.Errorf("obrazac bez slike: %s", loc)
 	}
 	if loc := obrazac("rukovoditelj", map[string]string{"obrisi": "1"}); !strings.Contains(loc, "error=") || o.akti.Zig(t.Context(), "P") == nil {

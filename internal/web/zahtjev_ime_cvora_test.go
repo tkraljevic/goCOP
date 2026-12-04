@@ -25,7 +25,7 @@ func TestZahtjevSNeispravnimImenomIstiOdgovor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const ocekivano = "ime čvora u zahtjevu: ime čvora smije imati mala slova bez kvačica, brojke i crticu (ne na početku ni kraju), npr. pperic-thinkpad\n"
+	const ocekivano = "ime čvora u zahtjevu: ime računala smije imati mala slova bez kvačica, brojke i crticu (ne na početku ni kraju), npr. pperic-thinkpad\n"
 	for ime, rukovatelj := range map[string]http.HandlerFunc{"pročitaj": h.HandleProcitajZahtjev, "primi": h.HandlePrimiZahtjev} {
 		b, err := json.Marshal(map[string]any{"zahtjev": string(zahtjev), "kod": kod})
 		if err != nil {

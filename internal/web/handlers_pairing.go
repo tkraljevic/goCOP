@@ -204,9 +204,9 @@ func (h *PairHandler) odbij(w http.ResponseWriter, r *http.Request, view *servic
 	case view.RealUser.MustChangePassword && !api:
 		http.Redirect(w, r, "/profile?force=1#lozinka", http.StatusSeeOther)
 	case view.RealUser.MustChangePassword:
-		http.Error(w, "Prije uparivanja promijenite privremenu lozinku", http.StatusForbidden)
+		http.Error(w, "Prije uparivanja promijeni privremenu lozinku", http.StatusForbidden)
 	case view.Viewing:
-		http.Error(w, "Tuđim očima se ne uparuje; vratite se sebi pa ponovite", http.StatusForbidden)
+		http.Error(w, "Tuđim očima se ne uparuje; vrati se sebi pa ponovi", http.StatusForbidden)
 	default:
 		http.Error(w, "Uparivanje i ručnu razmjenu vodi globalni administrator", http.StatusForbidden)
 	}
@@ -304,7 +304,7 @@ func (h *PairHandler) HandleDial(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if strings.TrimSpace(req.Addr) == "" {
-		http.Error(w, "Adresa čvora je obavezna", http.StatusBadRequest)
+		http.Error(w, "Adresa računala je obavezna", http.StatusBadRequest)
 		return
 	}
 	if err := h.peers.DialPair(r.Context(), strings.TrimSpace(req.Addr)); err != nil {
@@ -318,7 +318,7 @@ func (h *PairHandler) HandleDial(w http.ResponseWriter, r *http.Request) {
 // mreže pokazuju se cijele, a izvana opća poruka; cijela greška tada ide u
 // dnevnik programa.
 const (
-	opcaPorukaPoziva     = "Veza s tim računalom nije uspostavljena. Provjerite adresu ili pokrenite uparivanje s računala u lokalnoj mreži."
+	opcaPorukaPoziva     = "Veza s tim računalom nije uspostavljena. Provjeri adresu ili pokreni uparivanje s računala u lokalnoj mreži."
 	opcaPorukaRazmjene   = "Veza s tim računalom nije uspostavljena. Pojedinosti su u dnevniku programa."
 	opcaPorukaCekanja    = "Uparivanje nije uspjelo. Pojedinosti vidi administrator s računala u lokalnoj mreži."
 	oznakaGreskeBiljeske = "greška: "

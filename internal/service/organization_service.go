@@ -134,7 +134,7 @@ func (s *OrgService) SaveArea(ctx context.Context, perms *models.UserPermissions
 		return err
 	}
 	if sector == nil {
-		return fmt.Errorf("sektor %q ne postoji; prvo upišite sektor", a.SectorID)
+		return fmt.Errorf("sektor %q ne postoji; prvo upiši sektor", a.SectorID)
 	}
 	existing, err := s.repo.GetArea(ctx, a.ID)
 	if err != nil {
@@ -278,7 +278,7 @@ func (s *OrgService) resolveAssignments(ctx context.Context, where []models.Cont
 // firma bez ijednog mjesta rada ne ostaje.
 func (s *OrgService) scopedAssignments(ctx context.Context, perms *models.UserPermissions, id string, clean []models.ContractorAssignment) ([]models.ContractorAssignment, error) {
 	if slices.ContainsFunc(clean, func(w models.ContractorAssignment) bool { return !perms.CanAdminister(w.SectorID, w.AreaID) }) {
-		return nil, fmt.Errorf("firmu možete upisati samo za sektor ili branjeno područje koje vodite")
+		return nil, fmt.Errorf("firmu možeš upisati samo za sektor ili branjeno područje koje vodiš")
 	}
 	if id == "" {
 		if len(clean) == 0 {
@@ -291,7 +291,7 @@ func (s *OrgService) scopedAssignments(ctx context.Context, perms *models.UserPe
 		return nil, err
 	}
 	if len(clean) == 0 {
-		return nil, fmt.Errorf("firma ne može ostati bez ijednog mjesta rada; ostavite barem jedno, a firmu koja ima samo jedno mjesto rada možete obrisati")
+		return nil, fmt.Errorf("firma ne može ostati bez ijednog mjesta rada; ostavi barem jedno, a firmu koja ima samo jedno mjesto rada možeš obrisati")
 	}
 	return clean, nil
 }
@@ -346,7 +346,7 @@ func (s *OrgService) DeleteContractor(ctx context.Context, perms *models.UserPer
 			return fmt.Errorf("firma ne postoji")
 		}
 		if len(existing.Assignments) != 1 || !perms.CanAdminister(existing.Assignments[0].SectorID, existing.Assignments[0].AreaID) {
-			return fmt.Errorf("brisanje ove firme dopušteno je samo globalnom administratoru; ako radi i na drugim mjestima, uredite firmu i uklonite samo svoje mjesto rada")
+			return fmt.Errorf("brisanje ove firme dopušteno je samo globalnom administratoru; ako radi i na drugim mjestima, uredi firmu i ukloni samo svoje mjesto rada")
 		}
 	}
 	if err := s.repo.DeleteContractor(ctx, id); err != nil {

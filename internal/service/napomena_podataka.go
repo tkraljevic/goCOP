@@ -29,7 +29,7 @@ func (s *AktService) SpremiNapomenuPodataka(ctx context.Context, perms *models.U
 	}
 	tekst = strings.Join(strings.Fields(tekst), " ")
 	if n := utf8.RuneCountInString(tekst); n > NapomenaPodatakaNajvise {
-		return fmt.Errorf("Napomena nije spremljena: ima %d znakova, a smije najviše %d. Skratite je pa spremite ponovno.", n, NapomenaPodatakaNajvise)
+		return fmt.Errorf("Napomena nije spremljena: ima %d znakova, a smije najviše %d. Skrati je pa spremi ponovno.", n, NapomenaPodatakaNajvise)
 	}
 	return s.repo.SavePostavka(ctx, repository.PostavkaNapomenaPodataka, tekst)
 }

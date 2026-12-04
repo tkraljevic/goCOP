@@ -46,7 +46,7 @@
         <input type="text" id="code" name="code" class="form-control font-mono" required placeholder="npr. B.15.5" autocomplete="off" value="{{.PredlozenaSifra}}">
       </div>
     </div>
-    <p class="form-help mb-0">Šifra je sektor.područje.broj; sektor slijedi iz područja.{{if .PredlozenaSifra}} Predložen je prvi slobodan broj; prepišite ga ako niz preskače.{{end}}</p>
+    <p class="form-help mb-0">Šifra je sektor.područje.broj; sektor slijedi iz područja.{{if .PredlozenaSifra}} Predložen je prvi slobodan broj; prepiši ga ako niz preskače.{{end}}</p>
     {{end}}
   </section>
 
@@ -134,7 +134,7 @@
         <div data-role="emb-rows"></div>
       </div>
       <button type="button" class="btn btn-sm btn-secondary" onclick="addEmbankment(this)">{{icon "plus"}} Dodaj nasip ili branu</button>
-      <div class="form-help">Odaberite postojeći nasip ili branu iz registra. „Novi nasip ili brana” stvara novi zapis u registru tek pri spremanju dionice. S kvačicom „Vrijedi i ugroženo područje cijele poddionice” kartica uz taj nasip pokazuje i naselja upisana za cijelu poddionicu, pa ih ne treba upisivati uz svaki nasip.</div>
+      <div class="form-help">Odaberi postojeći nasip ili branu iz registra. „Novi nasip ili brana” stvara novi zapis u registru tek pri spremanju dionice. S kvačicom „Vrijedi i ugroženo područje cijele poddionice” kartica uz taj nasip pokazuje i naselja upisana za cijelu poddionicu, pa ih ne treba upisivati uz svaki nasip.</div>
     </details>
 
     <details open class="part-block">
@@ -483,7 +483,7 @@ async function loadMunicipalities(sel) {
   try {
     const res = await fetch('/api/counties/' + sel.value + '/municipalities'); if (!res.ok) throw new Error(res.status);
     const data = await res.json(); list = data.municipalities || data.data || data;
-  } catch (e) { showToast('Općine nisu učitane. Provjerite vezu i izaberite županiju ponovno.'); return; }
+  } catch (e) { showToast('Općine nisu učitane. Provjeri vezu i izaberi županiju ponovno.'); return; }
   for (const m of list) { const o = document.createElement('option'); o.value = m.id; o.textContent = (m.type ? m.type + ' ' : '') + m.name; muni.appendChild(o); }
   muni.disabled = false;
 }
@@ -494,7 +494,7 @@ async function loadSettlements(sel) {
   try {
     const res = await fetch('/api/municipalities/' + sel.value + '/settlements'); if (!res.ok) throw new Error(res.status);
     const data = await res.json(); list = data.settlements || data.data || data;
-  } catch (e) { showToast('Naselja nisu učitana. Provjerite vezu i izaberite općinu ponovno.'); return; }
+  } catch (e) { showToast('Naselja nisu učitana. Provjeri vezu i izaberi općinu ponovno.'); return; }
   for (const s of list) { const l = document.createElement('label'); l.style.cssText = 'display:flex;gap:0.4rem;align-items:center;'; l.innerHTML = '<input type="checkbox" value="' + escNaziv(s.id) + '" data-name="' + escNaziv(s.name) + '"> ' + escNaziv(s.name); box.appendChild(l); }
   box.hidden = list.length === 0;
 }

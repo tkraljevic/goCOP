@@ -54,7 +54,7 @@ func TestSpremanjeKarteCitaZaglavlje(t *testing.T) {
 	}{
 		"nije PMTiles": {[]byte("PK\x03\x04nešto drugo, ali dovoljno dugo da ima 127 bajtova" + strings.Repeat(".", 90)), "x", "nije karta u obliku PMTiles"},
 		"rasterska":    {probnaKarta(2), "x", "nije vektorska"},
-		"bez naziva":   {probnaKarta(1), " ", "upišite naziv karte"},
+		"bez naziva":   {probnaKarta(1), " ", "upiši naziv karte"},
 		"prekratka":    {[]byte("PMTiles"), "x", "nije karta u obliku PMTiles"},
 	} {
 		if _, err := SpremiKartu(bytes.NewReader(c.b), mapa, c.naziv, ""); err == nil || !strings.Contains(err.Error(), c.zeli) {

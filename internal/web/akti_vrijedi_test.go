@@ -115,11 +115,11 @@ func TestPotvrdaVrijediOdKrozObrazac(t *testing.T) {
 	dvaDana := time.Now().Add(-48 * time.Hour)
 	l := zovi(http.MethodPost, "/akti/novi", forma(dvaDana, "")).Header().Get("Location")
 	natrag, _ := url.Parse(l)
-	if natrag.Path != "/akti/novi" || natrag.Query().Get("potvrdi") != "vrijedi" || !strings.Contains(natrag.Query().Get("error"), "jeste li sigurni?") {
+	if natrag.Path != "/akti/novi" || natrag.Query().Get("potvrdi") != "vrijedi" || !strings.Contains(natrag.Query().Get("error"), "je li to točno?") {
 		t.Fatalf("bez potvrde obrazac se vraća s pitanjem: %s", l)
 	}
 	obrazac = zovi(http.MethodGet, natrag.String(), nil).Body.String()
-	for _, d := range []string{`type="checkbox" name="potvrda_vrijedi"`, `value="` + dvaDana.In(models.Zagreb).Format("2006-01-02T15:04") + `"`, "jeste li sigurni?"} {
+	for _, d := range []string{`type="checkbox" name="potvrda_vrijedi"`, `value="` + dvaDana.In(models.Zagreb).Format("2006-01-02T15:04") + `"`, "je li to točno?"} {
 		if !strings.Contains(obrazac, d) {
 			t.Errorf("vraćeni obrazac nema %q", d)
 		}
@@ -132,7 +132,7 @@ func TestPotvrdaVrijediOdKrozObrazac(t *testing.T) {
 	if a == nil || !a.ImaPotvrdu(models.PotvrdaVrijedi) || a.Potvrde[0].Tko != "Ana Anić" {
 		t.Fatalf("potvrda nije zabilježena: %+v", a)
 	}
-	if s := zovi(http.MethodGet, "/akti/"+a.ID, nil).Body.String(); !strings.Contains(s, "Potvrđeno uz akt:") || !strings.Contains(s, "jeste li sigurni? Potvrđeno. (Ana Anić,") {
+	if s := zovi(http.MethodGet, "/akti/"+a.ID, nil).Body.String(); !strings.Contains(s, "Potvrđeno uz akt:") || !strings.Contains(s, "je li to točno? Potvrđeno. (Ana Anić,") {
 		t.Error("stranica akta ne pokazuje zabilježenu potvrdu")
 	}
 	// tvrda granica: potvrda ne pomaže, a obrazac je i ne nudi
@@ -148,7 +148,7 @@ func TestPotvrdaVrijediOdKrozObrazac(t *testing.T) {
 		t.Fatal(err)
 	}
 	stranica := zovi(http.MethodGet, "/akti/"+id, nil).Body.String()
-	if !strings.Contains(stranica, `name="potvrda_vrijedi" value="1" form="ovjera-obrazac" required`) || !strings.Contains(stranica, "jeste li sigurni?") {
+	if !strings.Contains(stranica, `name="potvrda_vrijedi" value="1" form="ovjera-obrazac" required`) || !strings.Contains(stranica, "je li to točno?") {
 		t.Fatal("stranica nacrta ne pita za „Vrijedi od” pri ovjeri")
 	}
 	otisak := regexp.MustCompile(`name="otisak" value="([^"]+)"`).FindStringSubmatch(stranica)

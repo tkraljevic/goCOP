@@ -773,7 +773,7 @@ func trajanjeKruga(d time.Duration) string {
 func (h *PrognozeHandler) Generiraj(w http.ResponseWriter, r *http.Request) {
 	u := h.uvoznik()
 	if u == nil {
-		redirectWith(w, r, "/prognoze/postavke#generiraj", "error", "Preuzimanje vodostaja nije uključeno na ovom čvoru.")
+		redirectWith(w, r, "/prognoze/postavke#generiraj", "error", "Preuzimanje vodostaja nije uključeno na ovom računalu.")
 		return
 	}
 	if u.UTijeku() {

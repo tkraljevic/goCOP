@@ -104,7 +104,7 @@ func TestKarticaSnijegaUpozorenje(t *testing.T) {
 	}
 	html := b.String()
 	okvir, glava := strings.Index(html, `class="snijeg-alarm" role="alert"`), strings.Index(html, `class="kartica-glava"`)
-	savjet := "<p class=\"snijeg-alarm-tekst\">Ovako je bilo 7–11 dana prije velikih voda 1965., 1975. i 2006. Pratite prognozu vodostaja i pripremite obranu.</p>"
+	savjet := "<p class=\"snijeg-alarm-tekst\">Ovako je bilo 7–11 dana prije velikih voda 1965., 1975. i 2006. Prati prognozu vodostaja i pripremi obranu.</p>"
 	if okvir < 0 || glava < okvir || !strings.Contains(html, zeli) || !strings.Contains(html, savjet) {
 		t.Errorf("okvir upozorenja nije iznad glave (%d, %d)", okvir, glava)
 	}

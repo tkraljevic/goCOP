@@ -201,7 +201,7 @@
     Skok je vodostaj s javne stranice ili telemetrije koji je odskočio od prethodnog više nego što ova letva
     stvarno skače, a iduće očitanje se vratilo na staru razinu; takav se ne upisuje.
     Ne upisuje se ni vodostaj s javne stranice ili telemetrije koji je više od 100 cm iznad najvišeg zabilježenog
-    vodostaja i najvišeg praga obrane ove letve: to je kvar mjernog uređaja. Ako je voda stvarno tolika, upišite očitanje rukom.
+    vodostaja i najvišeg praga obrane ove letve: to je kvar mjernog uređaja. Ako je voda stvarno tolika, upiši očitanje rukom.
   </p>
   {{end}}
   <form method="GET" action="" id="pogled" class="d-flex gap-2 items-center flex-wrap mb-3">
@@ -293,27 +293,27 @@
   {{if .CanRecord}}
   <section class="letva-ploca" id="ispravci">
     <h2>Vrati s ispravcima</h2>
-    <p class="letva-uputa">Izvezite CSV, ispravite ga u Excelu i učitajte natrag. Prije upisa vidite što se mijenja.</p>
+    <p class="letva-uputa">Izvezi CSV, ispravi ga u Excelu i učitaj natrag. Prije upisa vidiš što se mijenja.</p>
     <form method="POST" action="{{.GaugeURL}}/ocitanja/uvoz" enctype="multipart/form-data" class="letva-polje">
       <label for="ispravci-datoteka">CSV datoteka</label>
       <input id="ispravci-datoteka" type="file" name="datoteka" accept=".csv,text/csv" required class="form-control">
       <button type="submit" class="btn btn-primary">Učitaj i pogledaj</button>
     </form>
     <p class="form-help">Stupac <strong>id</strong> govori koji je
-      redak koji — ne dirajte ga i ne dodajte retke. Mijenja se vrijeme, vodostaj, nizvodni, temperatura, protok, tko je
+      redak koji — ne diraj ga i ne dodaj retke. Mijenja se vrijeme, vodostaj, nizvodni, temperatura, protok, tko je
       očitao i napomena;
-      {{if or .BriseNaLetvi .Structure}}za brisanje upišite <strong>da</strong> u stupac <strong>obrisi</strong>.
-      {{else}}ispraviti možete samo svoja očitanja, a tuđa ispravlja i briše onaj tko odgovara za letvu.
+      {{if or .BriseNaLetvi .Structure}}za brisanje upiši <strong>da</strong> u stupac <strong>obrisi</strong>.
+      {{else}}ispraviti možeš samo svoja očitanja, a tuđa ispravlja i briše onaj tko odgovara za letvu.
       {{end}}</p>
   </section>
 
   {{if .Station}}
   <section class="letva-ploca letva-ploca-siroka">
     <h2>Unesi više očitanja odjednom</h2>
-    <p class="letva-uputa">Zalijepite ispis s letva.voda.hr ili stupce iz Excela (vrijeme i vodostaj u cm), ili odaberite
+    <p class="letva-uputa">Zalijepi ispis s letva.voda.hr ili stupce iz Excela (vrijeme i vodostaj u cm), ili odaberi
       datoteku — tekst, CSV (i s točkom-zarezom) ili Excel (.xlsx). Program prvo pokaže što bi se upisalo; već upisana očitanja se preskaču.</p>
     <form method="POST" action="/readings/station/{{.Station.ID}}/zalijepi" enctype="multipart/form-data" class="letva-polje">
-      <label for="tekst">Zalijepite ovdje</label>
+      <label for="tekst">Zalijepi ovdje</label>
       <textarea id="tekst" name="tekst" class="form-control letva-zalijepi" rows="6" spellcheck="false"
                 placeholder="07.09.2026. 00 h    -118&#10;07.09.2026. 01 h    -118&#10;07.09.2026. 02 h    -119"></textarea>
       <div class="letva-gumbi">
@@ -356,7 +356,7 @@
     <div class="pun-broj"><strong>{{brojHR .Razlicitih}}</strong><span>s drugom vrijednošću</span></div>
     <div class="pun-broj{{if .Greske}} pun-broj-greska{{end}}"><strong>{{brojHR .Greske}}</strong><span>ne upisuje se</span></div>
   </div>
-  <p class="pun-uputa">Očitanja idu u operativni zapis — ono na čemu ured radi i što se sinkronizira na druge čvorove.
+  <p class="pun-uputa">Očitanja idu u operativni zapis — ono na čemu ured radi i što se sinkronizira na druga računala.
     Već upisana se preskaču, pa ponovni uvoz istog ispisa ništa ne udvostručuje.
     Vrijeme s letve je lokalno i tako se i tumači, jednako kao u obrascu za ručni upis.</p>
   {{if not .Satni}}<p class="pun-uputa">Dnevna vrijednost upisuje se na početak dana, u 00:00.</p>
@@ -462,7 +462,7 @@
 <section class="pun" aria-labelledby="pis-naslov">
   <a class="povratna-poveznica" href="{{.BackURL}}">← Uvoz i izvoz</a>
   <h2 id="pis-naslov" class="pun-naslov">Što bi se promijenilo</h2>
-  <p class="pun-opis">Iz datoteke <strong>{{.Datoteka}}</strong>. Ništa još nije upisano. Pogledajte popis pa potvrdite.</p>
+  <p class="pun-opis">Iz datoteke <strong>{{.Datoteka}}</strong>. Ništa još nije upisano. Pogledaj popis pa potvrdi.</p>
 
   <div class="pis-cipovi">
     <span class="pis-cip">{{icon "pencil"}}{{brojHR .Izmjena}} za ispravak</span>
@@ -514,7 +514,7 @@
     </table>
   </div>
 
-  <p class="pun-uputa">Svaka izmjena ulazi u knjigu verzija s vašim imenom, kao i izmjena pojedinog očitanja.
+  <p class="pun-uputa">Svaka izmjena ulazi u knjigu verzija s tvojim imenom, kao i izmjena pojedinog očitanja.
     Obrisano očitanje nestaje s popisa, ali zapis o njemu ostaje.</p>
   <div class="pun-gumbi">
     <a href="{{.BackURL}}" class="btn btn-link">Odustani</a>
