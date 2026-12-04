@@ -26,12 +26,12 @@ func TestPlocicaRazmjene(t *testing.T) {
 		{"usklađeno", RazmjenaStanje{UMrezi: true, Verzija: "0.0.24-alfa",
 			Cvorovi:  []CvorRazmjene{{Naziv: "COP Osijek (kućni server)", Dostupnost: "online", Zadnja: &malo, Verzija: "0.0.24-alfa", Put: "LAN sync", RTTMs: 3}},
 			Prognoza: PrognozaRazmjene{Ima: true, Izdavac: "cop-osijek-server", Primljeno: true, Izdano: sad, Nastalo: sad}},
-			[]string{"Sve je usklađeno s 1 čvorom", "COP Osijek (kućni server) na 0.0.24-alfa: zadnja razmjena prije 2 min, LAN sync, 3 ms", "s čvora cop-osijek-server", "ovaj čvor na 0.0.24-alfa"}},
+			[]string{"Sve je usklađeno s 1 računalom", "COP Osijek (kućni server) na 0.0.24-alfa: zadnja razmjena prije 2 min, LAN sync, 3 ms", "s računala cop-osijek-server", "ovo računalo na 0.0.24-alfa"}},
 		{"stariji program", RazmjenaStanje{UMrezi: true, Verzija: "0.0.24-alfa",
 			Cvorovi: []CvorRazmjene{
 				{Naziv: "laptop", Dostupnost: "online", Zadnja: &malo, Verzija: "0.0.23-alfa", Razlicita: true},
 				{Naziv: "stari laptop", Dostupnost: "online", Zadnja: &malo, Razlicita: true}}},
-			[]string{"<strong>laptop</strong><div class=\"reg-card-sub\">0.0.23-alfa — drukčija od ovog čvora</div>", "starija inačica (ne javlja je)"}},
+			[]string{"<strong>laptop</strong><div class=\"reg-card-sub\">0.0.23-alfa — drukčija od ovog računala</div>", "starija inačica (ne javlja je)"}},
 		{"laptop izvan kuće", RazmjenaStanje{UMrezi: true,
 			Cvorovi: []CvorRazmjene{{Naziv: "laptop", Dostupnost: "online", Zadnja: &malo, Zaostaje: 3, SamoDolazi: true,
 				Put: "SERVER sync", RTTMs: 35, RazlogPuta: razmjena.RazlogPutaNijeSeJavio}}},
@@ -73,7 +73,7 @@ func TestPlocicaPokazujeMaloMjesta(t *testing.T) {
 	}{
 		"bez mreže": {RazmjenaStanje{Disk: upozorenje}, "nije ni u jednoj mreži"},
 		"usklađeno": {RazmjenaStanje{UMrezi: true, Disk: upozorenje,
-			Cvorovi: []CvorRazmjene{{Naziv: "laptop", Dostupnost: "online", Zadnja: &malo}}}, "Sve je usklađeno s 1 čvorom"},
+			Cvorovi: []CvorRazmjene{{Naziv: "laptop", Dostupnost: "online", Zadnja: &malo}}}, "Sve je usklađeno s 1 računalom"},
 		"ne odgovara": {RazmjenaStanje{UMrezi: true, Disk: upozorenje,
 			Cvorovi: []CvorRazmjene{{Naziv: "laptop", Dostupnost: "offline", Zadnja: &malo}}}, "ne odgovara"},
 	} {

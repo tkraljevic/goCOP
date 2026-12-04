@@ -202,7 +202,7 @@ func TestPaketLetveTraziPotpisClanaMreze(t *testing.T) {
 		}
 	}
 
-	odgovor(peers.PotpisnikNeprovjeren, errors.New("paket je potpisao čvor cop-osijek koji nije član naše mreže"))
+	odgovor(peers.PotpisnikNeprovjeren, errors.New("paket je potpisalo računalo cop-osijek koje nije član naše mreže"))
 	provjeri("ključ izvan mreže", "nije član naše mreže", false)
 	if !pitan.Equal(javni) {
 		t.Error("članstvo se ne provjerava po ključu kojim je paket potpisan")

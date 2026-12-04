@@ -121,7 +121,7 @@ func (s *Service) NetworkInfo() *Network {
 // postaje njezin prvi član. Radi se jednom, na jednom čvoru.
 func (s *Service) CreateNetwork(ctx context.Context, name string) error {
 	if s.NetworkInfo() != nil {
-		return fmt.Errorf("ovaj čvor već pripada mreži %q", s.NetworkInfo().Name)
+		return fmt.Errorf("ovo računalo već pripada mreži %q", s.NetworkInfo().Name)
 	}
 	if name == "" {
 		return fmt.Errorf("naziv mreže je obavezan")
@@ -171,7 +171,7 @@ func (s *Service) CreateNetwork(ctx context.Context, name string) error {
 // nije ni u jednoj mreži i kad paket nosi potvrdu za baš ovaj čvor
 func (s *Service) joinNetwork(ctx context.Context, pack welcomePack) error {
 	if pack.NetworkKey == "" || pack.ForYou == nil {
-		return fmt.Errorf("druga strana nije nositelj mrežnog ključa ni ovlašteni primatelj — čvor je uparen, ali nije primljen u mrežu; primiti ga mora netko tko drži ključ mreže ili ovlast za primanje")
+		return fmt.Errorf("druga strana nije nositelj mrežnog ključa ni ovlašteni primatelj — računalo je upareno, ali nije primljeno u mrežu; primiti ga mora netko tko drži ključ mreže ili ovlast za primanje")
 	}
 	pubKey, err := razmjena.ParsePublicKey(pack.NetworkKey)
 	if err != nil {
@@ -179,7 +179,7 @@ func (s *Service) joinNetwork(ctx context.Context, pack welcomePack) error {
 	}
 	myKey := s.node.key.Public().(ed25519.PublicKey)
 	if err := pack.ForYou.Verify(pubKey, myKey, time.Now()); err != nil {
-		return fmt.Errorf("potvrda članstva za ovaj čvor ne vrijedi: %w", err)
+		return fmt.Errorf("potvrda članstva za ovo računalo ne vrijedi: %w", err)
 	}
 
 	now := time.Now().UTC()
@@ -318,7 +318,7 @@ func (s *Service) uTransakciji(ctx context.Context, fn func(tx *sql.Tx) error) e
 func (s *Service) RevokeMembership(ctx context.Context, nodeID string) ([]string, error) {
 	defer s.javiPromjenuClanstva()
 	if nodeID == s.node.ID {
-		return nil, fmt.Errorf("čvor ne može opozvati sam sebe")
+		return nil, fmt.Errorf("računalo ne može opozvati samo sebe")
 	}
 	o, err := s.zaOpozivClana(ctx, nodeID)
 	if err != nil {
@@ -377,7 +377,7 @@ func trenuciOpozivaClanstva(sada time.Time, kljucevi []string, clanstva []razmje
 func (s *Service) zaOpozivClana(ctx context.Context, nodeID string) (opozivClana, error) {
 	p, err := s.ucitajClanstva(ctx)
 	if errors.Is(err, errNijeClan) {
-		return opozivClana{}, fmt.Errorf("ovaj čvor nije ni u jednoj mreži")
+		return opozivClana{}, fmt.Errorf("ovo računalo nije ni u jednoj mreži")
 	}
 	if err != nil {
 		return opozivClana{}, err
@@ -391,7 +391,7 @@ func (s *Service) zaOpozivClana(ctx context.Context, nodeID string) (opozivClana
 	}
 	potpisana := p.potpisanaImena(nodeID)
 	if !o.imaSto(p.neopozvana(ctx, potpisana)) {
-		return o, fmt.Errorf("čvor %s nije član", nodeID)
+		return o, fmt.Errorf("računalo %s nije član", nodeID)
 	}
 	o.kljucevi = kljuceviZaOpoziv(append(slices.Clone(o.clanstva), potpisana...), o.ovlasti)
 	sada, kljucevi := time.Time{}, []string(nil)
@@ -437,11 +437,11 @@ func (s *Service) potpisnikOpoziva(clanstva []razmjena.Membership, imaOvlast boo
 func (s *Service) potpisnikOpozivaClanstva(m razmjena.Membership, imaOvlast bool) (ed25519.PrivateKey, error) {
 	switch {
 	case imaOvlast:
-		return nil, fmt.Errorf("čvor %s ima ovlast za primanje: opozvati ga može samo čvor koji drži ključ mreže", m.DeviceID)
+		return nil, fmt.Errorf("računalo %s ima ovlast za primanje: opozvati ga može samo računalo koje drži ključ mreže", m.DeviceID)
 	case m.Primatelj != nil && m.Primatelj.DeviceKey == s.node.PublicKey():
 		return s.node.key, nil
 	}
-	return nil, fmt.Errorf("članstvo čvora %s opoziva nositelj ključa mreže ili primatelj koji ga je izdao", m.DeviceID)
+	return nil, fmt.Errorf("članstvo računala %s opoziva nositelj ključa mreže ili primatelj koji ga je izdao", m.DeviceID)
 }
 
 // opozoviClanstvaTx miče članstvo računala nodeID (makniClanstva) i za
@@ -617,7 +617,7 @@ func (s *Service) svaClanstva(ctx context.Context) ([]razmjena.Membership, error
 // ili "" kad vrijedi
 func (s *Service) problemClanstva(ctx context.Context, network *razmjena.NetworkKey, m razmjena.Membership) string {
 	if network == nil {
-		return "čvor nije ni u jednoj mreži"
+		return "računalo nije ni u jednoj mreži"
 	}
 	pub, err := razmjena.ParsePublicKey(m.DeviceKey)
 	if err != nil {
@@ -700,11 +700,11 @@ func (s *Service) acceptWelcome(ctx context.Context, raw json.RawMessage, peerID
 	// u mreži smo: druga strana je ili iste mreže, ili ju mi primamo, ili ništa
 	ourKey := razmjena.PublicKeyString(network.Public)
 	if theirs.NetworkKey != "" && theirs.NetworkKey != ourKey {
-		return PairOutcome{}, fmt.Errorf("čvor %s pripada drugoj mreži (%q) — ne može biti član naše", peerID, theirs.NetworkName)
+		return PairOutcome{}, fmt.Errorf("računalo %s pripada drugoj mreži (%q) — ne može biti član naše", peerID, theirs.NetworkName)
 	}
 	if theirs.Mine != nil && s.provjeriClanstvo(ctx, network.Public, *theirs.Mine, peerKey) == nil {
 		_ = s.saveMembership(ctx, *theirs.Mine) // već je član; potvrda stiže i razmjenom
-		return PairOutcome{Member: true, Message: "Čvor je već član naše mreže."}, nil
+		return PairOutcome{Member: true, Message: "Računalo je već član naše mreže."}, nil
 	}
 	if given != nil && given.ForYou != nil {
 		if err := s.saveMembership(ctx, *given.ForYou); err != nil {
@@ -712,5 +712,5 @@ func (s *Service) acceptWelcome(ctx context.Context, raw json.RawMessage, peerID
 		}
 		return PairOutcome{Member: true, Primljen: true, Message: fmt.Sprintf("Računalo %s je primljeno u mrežu %q (otisak %s).", peerID, network.Name, OtisakKljucaMreze(ourKey))}, nil
 	}
-	return PairOutcome{Message: fmt.Sprintf("Čvor %s je uparen, ali NIJE član mreže — primiti ga može samo nositelj mrežnog ključa ili ovlašteni primatelj.", peerID)}, nil
+	return PairOutcome{Message: fmt.Sprintf("Računalo %s je upareno, ali NIJE član mreže — primiti ga može samo nositelj mrežnog ključa ili ovlašteni primatelj.", peerID)}, nil
 }

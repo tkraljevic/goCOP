@@ -69,7 +69,7 @@ func TestOdbijenicaBezKodaOdStarijegCvora(t *testing.T) {
 			t.Errorf("%q: bez koda %#v, s kodom %#v", p.razlog, stara, nova)
 		}
 		var o odbijenaRazmjena
-		if !errors.As(stara, &o) || stara.Error() != "čvor odbio razmjenu: "+p.razlog || nova.Error() != stara.Error() {
+		if !errors.As(stara, &o) || stara.Error() != "računalo odbilo razmjenu: "+p.razlog || nova.Error() != stara.Error() {
 			t.Errorf("tekst: %q / %q", stara, nova)
 		}
 		if s.odbioTailscale(ctxRub, "ured-vukovar", stara) != (p.kodStarog == razmjena.KodBezTailscalea) ||

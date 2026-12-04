@@ -238,7 +238,7 @@ func TestRazmjenaKrozTunelUMemoriji(t *testing.T) {
 			if !errors.Is(err, ErrDrugiKljuc) {
 				t.Fatalf("kriv ključ druge strane: %v", err)
 			}
-			if ocekivano := "čvor na https://cop.primjer.hr dokazao je drugi ključ od uparenog — razmjena odbijena"; err.Error() != ocekivano {
+			if ocekivano := "računalo na https://cop.primjer.hr dokazalo je drugi ključ od uparenog — razmjena odbijena"; err.Error() != ocekivano {
 				t.Errorf("poruka %q, a ne %q", err, ocekivano)
 			}
 		})

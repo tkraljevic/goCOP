@@ -27,7 +27,7 @@ func TestUpozorenjaPloce(t *testing.T) {
 	if a := s.alerts(&Status{}, every, sada); len(a) != 1 || !strings.Contains(a[0], "nije ni u jednoj mreži") {
 		t.Errorf("bez mreže: %v", a)
 	}
-	if a := s.alerts(&Status{Network: mreza}, every, sada); len(a) != 1 || !strings.Contains(a[0], "Nema nijednog poznatog čvora") {
+	if a := s.alerts(&Status{Network: mreza}, every, sada); len(a) != 1 || !strings.Contains(a[0], "Nema nijednog poznatog računala") {
 		t.Errorf("bez čvorova: %v", a)
 	}
 
@@ -47,14 +47,14 @@ func TestUpozorenjaPloce(t *testing.T) {
 	vrijeme := davno.Local().Format("02.01. 15:04")
 	ocekivano := []string{
 		"Automatska sinkronizacija je isključena; podaci se razmjenjuju samo na ručni zahtjev.",
-		"Ni s kim nije bilo uspješne razmjene od " + vrijeme + "; provjeri mrežu i adrese čvorova.",
-		"Čvor Ured Vukovar radi na 0.0.36, ovaj na 0.0.38 — nadogradi stariji čvor.",
+		"Ni s kim nije bilo uspješne razmjene od " + vrijeme + "; provjeri mrežu i adrese računala.",
+		"Računalo Ured Vukovar radi na 0.0.36, ovo na 0.0.38 — nadogradi starije.",
 		"laptop-baranja: nema potvrde članstva — razmjena s njim nije dopuštena.",
 		"laptop-baranja: nikad nije odgovorio (3 pokušaja zaredom).",
-		"laptop-baranja: nema nijednu poznatu adresu, pa ga ovaj čvor ne može nazvati.",
+		"laptop-baranja: nema nijednu poznatu adresu, pa ga ovo računalo ne može nazvati.",
 		"Laptop Ilok: ne odgovara od " + vrijeme + " (4 pokušaja zaredom).",
-		"Čvor Laptop Ilok radi na verziji starijoj od 0.0.38 (ne javlja verziju) — nadogradi ga.",
-		"Nijedan čvor nema javnu adresu: razmjena radi samo unutar lokalne mreže.",
+		"Računalo Laptop Ilok radi na verziji starijoj od 0.0.38 (ne javlja verziju) — nadogradi ga.",
+		"Nijedno računalo nema javnu adresu: razmjena radi samo unutar lokalne mreže.",
 	}
 	if !slices.Equal(a, ocekivano) {
 		t.Errorf("upozorenja:\n%s\nočekivano:\n%s", strings.Join(a, "\n"), strings.Join(ocekivano, "\n"))
@@ -71,7 +71,7 @@ func TestUpozorenjaPloce(t *testing.T) {
 	}
 	// razmjena još nije uspjela ni s kim
 	st.LastOK, st.Peers[0].State.LastOK = nil, nil
-	if a := s.alerts(st, every, sada); !slices.Equal(a, []string{"Još nijedna razmjena nije uspjela ni s jednim čvorom."}) {
+	if a := s.alerts(st, every, sada); !slices.Equal(a, []string{"Još nijedna razmjena nije uspjela ni s jednim računalom."}) {
 		t.Errorf("bez ijedne razmjene: %v", a)
 	}
 	st.LastOK, st.Peers[0].State.LastOK = &nedavno, &nedavno
@@ -94,7 +94,7 @@ func TestPlocaZnaNauceneAdrese(t *testing.T) {
 	if err := s.SavePeer(ctxRub, Peer{NodeID: "laptop-baranja", Name: "Laptop Baranja", PublicKey: javniKljuc(t)}); err != nil {
 		t.Fatal(err)
 	}
-	bezAdrese := "Laptop Baranja: nema nijednu poznatu adresu, pa ga ovaj čvor ne može nazvati."
+	bezAdrese := "Laptop Baranja: nema nijednu poznatu adresu, pa ga ovo računalo ne može nazvati."
 	st, err := s.Status(ctxRub, false)
 	if err != nil || !slices.Contains(st.Alerts, bezAdrese) {
 		t.Fatalf("prije učenja: %+v %v", st, err)

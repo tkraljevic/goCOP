@@ -40,7 +40,7 @@ func JeAdresaTunela(adresa string) bool {
 func NormalizirajTunel(adresa string) (string, error) {
 	u, err := url.Parse(strings.TrimSpace(adresa))
 	if err != nil || u.Host == "" {
-		return "", fmt.Errorf("adresa tunela je javna adresa čvora, oblika https://domena")
+		return "", fmt.Errorf("adresa tunela je javna adresa računala, oblika https://domena")
 	}
 	return "https://" + strings.ToLower(u.Host), nil
 }
@@ -214,7 +214,7 @@ func (k *KlijentTunela) uTunel(ctx context.Context, adresa, put string) (net.Con
 // zna (navodi je i poruka o ključu čvora u peers), a ostalo s adresom tunela
 func porukaTunela(baza string, err error) error {
 	if errors.Is(err, ErrDrugiKljuc) {
-		return drugiKljuc{poruka: "čvor na " + baza + " dokazao je drugi ključ od uparenog — razmjena odbijena"}
+		return drugiKljuc{poruka: "računalo na " + baza + " dokazalo je drugi ključ od uparenog — razmjena odbijena"}
 	}
 	return fmt.Errorf("tunel %s: %w", baza, err)
 }

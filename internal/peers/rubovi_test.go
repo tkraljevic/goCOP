@@ -142,7 +142,7 @@ func TestZahtjevOdbijaNeispravno(t *testing.T) {
 		if err == nil {
 			t.Errorf("%s: prihvaćen", ime)
 		}
-		if ime == "ime čvora" && (err == nil || err.Error() != "ime čvora u zahtjevu: "+errImeTesta.Error()) {
+		if ime == "ime čvora" && (err == nil || err.Error() != "ime računala u zahtjevu: "+errImeTesta.Error()) {
 			t.Errorf("ime čvora: %v", err)
 		}
 	}
