@@ -155,3 +155,20 @@ func TestObrisiSVerzijamaZajedno(t *testing.T) {
 		t.Errorf("brisanje: %+v, %v; površina %d, verzija %d", o, err, p, v)
 	}
 }
+
+// Kad se transakcija dijela ne može ni otvoriti, ništa se ne briše, a
+// greška se javi.
+func TestObrisiDioSVerzijamaBezTransakcije(t *testing.T) {
+	db := openTestDB(t)
+	conn, err := db.Conn(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := conn.Close(); err != nil {
+		t.Fatal(err)
+	}
+	o, err := obrisiDioSVerzijama(context.Background(), conn, "readings", []string{"o-1"}, nil)
+	if err == nil || o != (Obrisano{}) {
+		t.Errorf("brisanje na zatvorenoj vezi: %+v, %v", o, err)
+	}
+}
