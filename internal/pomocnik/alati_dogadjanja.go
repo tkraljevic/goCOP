@@ -20,22 +20,18 @@ const (
 func alatListEvents(iz IzvoriRegistara) Alat {
 	return Alat{
 		Ime: "list_events",
-		Opis: "Događanja (zid) kao stranica Događanja u Dokumentima: kronologija promjena, najnovije prvo, s " +
-			"vremenom, modulom (obrana, dnevnik COP-a, dežurstva, izvješća, prijave, sredstva, očitanja iznad " +
-			"praga, registri, djelatnici), naslovom, tekstom i tko je promjenu napravio. Stornirani zapisi stoje " +
-			"kao zaseban redak. Redak čiji je zapis poslije obrisan (npr. očitanje iznad praga obrisano kao kvar " +
-			"mjernog uređaja) ostaje, a u deleted piše što je obrisano, kad i tko; to nije stvarno stanje. Filtri po razdoblju, modulu, sektoru, području i osobi; za starije pošalji before " +
-			"iz prethodnog odgovora.",
+		Opis: "Zovi za ono što se dogodilo: tko je što upisao, proglasio ili promijenio u razdoblju, po modulu, " +
+			"području ili osobi. Redak s deleted nije stanje; stadij koji sada vrijedi daje get_defense_status.",
 		Modul: models.ModuleJournals, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
-			`"from":{"type":"string","description":"početak, npr. 2026-03-01 ili 2026-03-01T07:00 (naše vrijeme)"},` +
-			`"to":{"type":"string","description":"kraj, isti oblik; sam datum znači do kraja dana"},` +
-			`"module":{"type":"string","description":"modul zida: ` + strings.Join(idModulaZida(), ", ") + `"},` +
+			`"from":{"type":"string","description":"početak"},` +
+			`"to":{"type":"string","description":"kraj; sam datum znači do kraja dana"},` +
+			`"module":{"type":"string","description":"` + strings.Join(idModulaZida(), ", ") + `"},` +
 			`"sector":{"type":"string","description":"oznaka sektora, npr. B"},` +
 			`"area":{"type":"integer","description":"broj branjenog područja"},` +
-			`"person":{"type":"string","description":"dio imena osobe koja je promjenu napravila"},` +
+			`"person":{"type":"string","description":"dio imena osobe"},` +
 			`"limit":{"type":"integer","minimum":1,"maximum":200,"description":"najviše događaja (zadano 50)"},` +
-			`"before":{"type":"string","description":"oznaka next iz prethodnog odgovora, za starije"}},` +
+			`"before":{"type":"string","description":"next iz prethodnog odgovora"}},` +
 			`"additionalProperties":false}`),
 		Izvedi: iz.listEvents,
 	}
@@ -111,13 +107,16 @@ type ModulZidaJa struct {
 	Name string `json:"name"`
 }
 
-// OdgovorDogadjanja je odgovor alata list_events
+// OdgovorDogadjanja je odgovor alata list_events. Total je broj svih
+// događaja koji prolaze filtar u razdoblju, ne samo onih na ovoj stranici;
+// TotalAtLeast kaže da je brojanje stalo na granici.
 type OdgovorDogadjanja struct {
-	Total   int           `json:"total"`
-	Events  []DogadjajJa  `json:"events"`
-	Next    string        `json:"next,omitempty"`
-	Modules []ModulZidaJa `json:"modules"`
-	Note    string        `json:"note,omitempty"` // napomena uz prazan popis
+	Total        int           `json:"total"`
+	TotalAtLeast bool          `json:"total_at_least,omitempty"`
+	Events       []DogadjajJa  `json:"events"`
+	Next         string        `json:"next,omitempty"`
+	Modules      []ModulZidaJa `json:"modules"`
+	Note         string        `json:"note,omitempty"` // napomena uz prazan popis
 }
 
 // listEvents: zid s filtrima, bez modula koje korisnik ne vidi (kao
@@ -140,6 +139,14 @@ func (iz IzvoriRegistara) listEvents(ctx context.Context, k Korisnik, ulaz json.
 		return nil, err
 	}
 	out := OdgovorDogadjanja{Total: len(dogadjaji), Events: []DogadjajJa{}, Next: dalje, Modules: moduliZida(f.Skriveni)}
+	if dalje != "" || f.Prije != "" {
+		// ima još stranica: broji se cijelo razdoblje
+		ukupno, potpuno, err := iz.Zid.Prebroji(ctx, k.Perms, f)
+		if err != nil {
+			return nil, err
+		}
+		out.Total, out.TotalAtLeast = ukupno, !potpuno
+	}
 	for _, d := range dogadjaji {
 		out.Events = append(out.Events, DogadjajJa{At: d.Kad.In(models.Zagreb), Module: d.ModulNaziv(), Title: d.Naslov,
 			Text: d.Tekst, Who: d.Tko, SectorID: d.Sektor, AreaID: d.AreaID, Important: d.Vazno, Page: d.Link,
