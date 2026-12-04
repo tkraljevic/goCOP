@@ -620,7 +620,7 @@ func TestSlanjeNaZnanjeKrozRute(t *testing.T) {
 	ja := voditelj.ID.String()
 	loc = post("/users/exchange", url.Values{"sektor": {"B"}, "p": {ja + "|email", ja + "|mobile_phone"},
 		"v_" + ja + "_email": {"napadac@voda.hr"}, "v_" + ja + "_mobile_phone": {"099 555 6666"}})
-	if !strings.Contains(loc, "error=") || !strings.Contains(loc, "Svoju adresu e-pošte ne mijenjate iz adresara") {
+	if !strings.Contains(loc, "error=") || !strings.Contains(loc, "Svoju adresu e-pošte ne mijenjaš iz adresara") {
 		t.Errorf("vlastita adresa iz adresara: %s", loc)
 	}
 	if v, _ := users.GetUserByID(voditelj.ID); v.Email != "voditelj@voda.hr" || v.MobilePhone != "099-555-6666" {

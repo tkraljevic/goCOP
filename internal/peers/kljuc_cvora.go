@@ -64,7 +64,7 @@ func ProvjeriKljucCvora(dbPath string, dopustiNovi bool) (noviIdentitet bool, er
 		// ključ postoji (ili se ne da ni pogledati, pa ga LoadNode ne
 		// prepisuje nego javlja grešku)
 		if err == nil && dopustiNovi {
-			log.Printf("Ključ čvora: %s postoji, pa zastavica -%s nema učinka; uklonite je iz pokretanja", kljuc, ZastavicaNovogKljuca)
+			log.Printf("Ključ čvora: %s postoji, pa zastavica -%s nema učinka; ukloni je iz pokretanja", kljuc, ZastavicaNovogKljuca)
 		}
 		return false, nil
 	}

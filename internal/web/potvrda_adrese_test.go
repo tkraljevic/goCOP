@@ -308,10 +308,10 @@ func TestStanjeAdreseNaStraniciIProfilu(t *testing.T) {
 	if b := tijelo(zahtjevIzvana{stvarni: ivo}, "/profile"); !strings.Contains(b, "Adresu izvan @voda.hr potvrdio je administrator Uprava") || !strings.Contains(b, "i***@bistra.hr") {
 		t.Fatal("profil ne kaže tko je potvrdio adresu")
 	}
-	if b := tijelo(zahtjevIzvana{stvarni: ana}, "/profile"); !strings.Contains(b, "zamolite administratora da je potvrdi") {
+	if b := tijelo(zahtjevIzvana{stvarni: ana}, "/profile"); !strings.Contains(b, "zamoli administratora da je potvrdi") {
 		t.Fatal("profil nepotvrđene adrese ne kaže što učiniti")
 	}
-	if p, _ := porukaRazloga("domena"); !strings.Contains(p, "zamolite administratora da je potvrdi") {
+	if p, _ := porukaRazloga("domena"); !strings.Contains(p, "zamoli administratora da je potvrdi") {
 		t.Fatalf("stranica PIN-a: %q", p)
 	}
 }
