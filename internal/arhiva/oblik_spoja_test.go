@@ -93,8 +93,8 @@ func TestRjecnikSifara(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, _ := r.Niz(ctx, db, "batina", "vodostaj", "dnevni")
-	c, _ := NoviRjecnik().Niz(ctx, db, "batina", "vodostaj", "satni")
+	b := bezGreske(t)(r.Niz(ctx, db, "batina", "vodostaj", "dnevni"))
+	c := bezGreske(t)(NoviRjecnik().Niz(ctx, db, "batina", "vodostaj", "satni"))
 	if a == b || a != c {
 		t.Errorf("šifre nizova %d, %d, %d: isti niz mora imati istu šifru, drugi drugu", a, b, c)
 	}
@@ -102,8 +102,8 @@ func TestRjecnikSifara(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	j, _ := NoviRjecnik().Izvor(ctx, db, "dhmz", "trenutna")
-	k, _ := r.Izvor(ctx, db, "dhmz", "srednjak")
+	j := bezGreske(t)(NoviRjecnik().Izvor(ctx, db, "dhmz", "trenutna"))
+	k := bezGreske(t)(r.Izvor(ctx, db, "dhmz", "srednjak"))
 	if i != j || i == k {
 		t.Errorf("šifre izvora %d, %d, %d", i, j, k)
 	}
@@ -150,5 +150,17 @@ func TestRjecnikUTransakcijiIBezTablica(t *testing.T) {
 	}
 	if n := broj(t, db, `SELECT count(*) FROM spoj_izvori`); n != 0 {
 		t.Errorf("nakon poništene transakcije u rječniku %d izvora", n)
+	}
+}
+
+// bezGreske vrati šifru, a grešku prijavi kao pad testa.
+func bezGreske(t *testing.T) func(int64, error) int64 {
+	t.Helper()
+	return func(id int64, err error) int64 {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
 	}
 }
