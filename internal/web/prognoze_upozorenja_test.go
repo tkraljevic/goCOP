@@ -171,7 +171,8 @@ func TestPutRacuna(t *testing.T) {
 		}
 	}
 	for _, opis := range []string{"rezerva: treca", "bez svježeg ulaza (srednja", "dnevni model: treca umjesto srednja",
-		"bez svježeg ulaza (): drži se zadnje mjerenje", "rezerva:  umjesto srednja", "rezerva: treca umjesto "} {
+		"bez svježeg ulaza (): drži se zadnje mjerenje", "rezerva:  umjesto srednja", "rezerva: treca umjesto ",
+		"bez svježih podataka ni na ulazu (srednja", "bez svježih podataka ni na ulazu () ni na letvi"} {
 		if got, ima := p.putRacuna(opis); ima {
 			t.Errorf("%s: %q, a treba ostati opis izdavača", opis, got)
 		}
@@ -182,6 +183,15 @@ func TestPutRacuna(t *testing.T) {
 	}
 	// rupa koja je završila: letva danas mjeri, pa kartica ne smije reći da nema mjerenja
 	if got := p.uzrok(prognoza.Upozorenje{Vrsta: prognoza.VrstaUlaz, Letva: "srednja", Sljedece: 5}); got != ", jer letvi Srednji Brod fali dio mjerenja" {
+		t.Errorf("%q", got)
+	}
+	// letva bez svježih podataka nema prognoze: napomena i kartica to kažu, a ne
+	// da se računa iz rezerve
+	bezSvjezih := "bez svježih podataka ni na ulazu (srednja + gornja) ni na letvi: nema prognoze u ovom izdanju"
+	if got := p.sto(prognoza.Upozorenje{Vrsta: prognoza.VrstaDrzi, Letva: "treca", Opis: bezSvjezih}); got != "Treće Selo: Srednji Brod ili Gornji Brod nema svježih mjerenja, a nema ih ni ova letva. Zato u ovom izdanju nema satne prognoze." {
+		t.Errorf("%q", got)
+	}
+	if got := opisRezerve(bezSvjezih, izmisljenePostaje()); got != "Srednji Brod ili Gornji Brod nema svježih mjerenja, a nema ih ni ova letva. Zato u ovom izdanju nema satne prognoze." {
 		t.Errorf("%q", got)
 	}
 	// prazan opis zamjene iz razmjene ne ruši stranicu

@@ -250,11 +250,15 @@ func TestOdaberiInacicePrelaziNaRezervu(t *testing.T) {
 	if odabrano["aljmas"][0].Inacica != 0 {
 		t.Errorf("Aljmaš iz vrha Batine: %+v", izbor)
 	}
-	// Isto, ali ni Batina nije svježa: ostaje glavna, bez zapisa izbora.
+	// Isto, ali ni Batina nije svježa: Batina u ovom izdanju nema prognoze, pa
+	// njezin stari ulaz ne drži sat izdanja; Aljmaš, svjež, postaje vrh.
 	sveStaro := map[Izvor]Niz{iz("mohacs"): niz(900), iz("dunaszekcso"): niz(900), iz("batina"): niz(900), iz("bezdan"): niz(900), iz("aljmas"): niz(1000)}
 	odabrano, izbor = OdaberiInacice(inacice, sveStaro, 0)
-	if odabrano["batina"][0].Inacica != 0 || len(izbor) != 0 {
-		t.Errorf("bez ičega svježeg trebala je ostati glavna: %+v", izbor)
+	if _, ima := odabrano["batina"]; ima || izbor["batina"] != (Izbor{Inacica: -1, Opis: "bez svježih podataka ni na ulazu (mohacs) ni na letvi: nema prognoze u ovom izdanju"}) {
+		t.Errorf("bez ičega svježeg Batina je ostala u računu: %+v", izbor)
+	}
+	if _, ima := odabrano["aljmas"]; ima || izbor["aljmas"].Inacica != -1 {
+		t.Errorf("Aljmaš je trebao postati vrh: %+v", izbor)
 	}
 	// U prošlom satu (provjera unatrag): svježina se mjeri prema tom satu.
 	odabrano, izbor = OdaberiInacice(inacice, mohacsStao, 985)

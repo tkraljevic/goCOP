@@ -13,6 +13,7 @@ import (
 const (
 	uvodRezerve       = "rezerva: "
 	uvodBezUlaza      = "bez svježeg ulaza ("
+	uvodBezSvjezih    = "bez svježih podataka ni na ulazu ("
 	opisVrhaBezDnevne = "nema budućnosti vrha ("
 
 	// bezSatne je što znači „drži se zadnje mjerenje”: sama letva tada nema satnu
@@ -20,9 +21,17 @@ const (
 	bezSatne = "Ova letva zato nema satnu prognozu, a letve nizvodno računaju se iz njezina zadnjeg mjerenja"
 )
 
-// putRacuna piše opis izdavača „rezerva: a + b umjesto c + d” ili „bez svježeg
-// ulaza (a + b): drži se zadnje mjerenje”. Opis drugog oblika ne dira.
+// putRacuna piše opis izdavača „rezerva: a + b umjesto c + d”, „bez svježeg
+// ulaza (a + b): drži se zadnje mjerenje” ili „bez svježih podataka ni na ulazu
+// (a + b) ni na letvi: …”. Opis drugog oblika ne dira.
 func (p pisacUpozorenja) putRacuna(opis string) (string, bool) {
+	if s, jest := strings.CutPrefix(opis, uvodBezSvjezih); jest {
+		ulazi, _, ima := strings.Cut(s, ")")
+		if !ima || praznoIme(ulaziOpisa(ulazi)) {
+			return "", false
+		}
+		return nabrojiIli(p.imenaUlaza(ulaziOpisa(ulazi))) + " nema svježih mjerenja, a nema ih ni ova letva. Zato u ovom izdanju nema satne prognoze", true
+	}
 	if s, jest := strings.CutPrefix(opis, uvodRezerve); jest {
 		uzeti, glavni, ima := strings.Cut(s, " umjesto ")
 		if !ima || praznoIme(ulaziOpisa(uzeti)) || praznoIme(ulaziOpisa(glavni)) {

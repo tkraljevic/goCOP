@@ -205,7 +205,14 @@ func (o *Osvjezivac) Osvjezi(ctx context.Context) (*Ishod, error) {
 		}
 		nizovi[iz] = n
 	}
-	pojasi, izbor := OdaberiInacice(inacice, nizovi, 0)
+	// Vrh u kvaru koji traje drži vrijednost prije kvara (drziVrhoveUKvaru).
+	uKvaru := map[string]bool{}
+	for _, k := range kvaroviIzdanja(ctx) {
+		if k.Izbacen() && k.Traje {
+			uKvaru[k.Letva] = true
+		}
+	}
+	pojasi, izbor := odaberiInacice(inacice, nizovi, 0, uKvaru)
 	// Kartica letve kojoj je kraj niza došao s druge obale to kaže.
 	for iz := range nizovi {
 		if _, bilo := izbor["zamjena:"+iz.Letva]; bilo {
@@ -797,8 +804,17 @@ func TraziIznova(ctx context.Context) bool {
 // račun, pa dolazi izračunat. Kad nijedna ne prolazi, a letva sama ima
 // svježe mjerenje, ona za to izdanje postaje vrh lanca: drži se zadnjeg
 // mjerenja, kao svaki vrh, umjesto da nizvodne karike ostanu bez ičega.
-// Kad ni toga nema, ostaje glavna, pa prognoza ide dokle ulaz seže.
+// Kad ni toga nema, letva u tom izdanju nema prognoze: na glavnoj bi njezin
+// zastarjeli ulaz postao vrh lanca i držao sat izdanja svih letvi
+// (ZadnjiZajednicki), i na drugim rijekama.
 func OdaberiInacice(inacice map[string][][]Pojas, nizovi map[Izvor]Niz, sada int64) (map[string][]Pojas, map[string]Izbor) {
+	return odaberiInacice(inacice, nizovi, sada, nil)
+}
+
+// odaberiInacice je OdaberiInacice uz letve kojima kvar mjerila traje do kraja
+// niza (uKvaru). Vrh lanca drži njihovu vrijednost prije kvara
+// (drziVrhoveUKvaru), pa karika kojoj su samo one stari ulazi ostaje na glavnoj.
+func odaberiInacice(inacice map[string][][]Pojas, nizovi map[Izvor]Niz, sada int64, uKvaru map[string]bool) (map[string][]Pojas, map[string]Izbor) {
 	glavne := map[string][]Pojas{}
 	for letva, in := range inacice {
 		if len(in) > 0 {
@@ -818,6 +834,17 @@ func OdaberiInacice(inacice map[string][][]Pojas, nizovi map[Izvor]Niz, sada int
 	}
 	odabrano := map[string][]Pojas{}
 	izbor := map[string]Izbor{}
+	// prolazi: svaki ulaz inačice ima svoj račun ili je svjež; uz kvar može
+	// biti i letva u kvaru.
+	prolazi := func(ps []Pojas, kvar bool) bool {
+		for _, u := range ps[0].Ulazi {
+			_, racunata := odabrano[u.Letva]
+			if !racunata && !svjez(Izvor{Letva: u.Letva, Velicina: u.Velicina}) && !(kvar && uKvaru[u.Letva]) {
+				return false
+			}
+		}
+		return true
+	}
 	for _, letva := range Redom(glavne) {
 		in := inacice[letva]
 		uzeta := -1
@@ -825,15 +852,7 @@ func OdaberiInacice(inacice map[string][][]Pojas, nizovi map[Izvor]Niz, sada int
 			if len(ps) == 0 || len(ps[0].Ulazi) == 0 {
 				continue
 			}
-			prolazi := true
-			for _, u := range ps[0].Ulazi {
-				_, racunata := odabrano[u.Letva]
-				if !racunata && !svjez(Izvor{Letva: u.Letva, Velicina: u.Velicina}) {
-					prolazi = false
-					break
-				}
-			}
-			if prolazi {
+			if prolazi(ps, false) {
 				uzeta = i
 				break
 			}
@@ -847,8 +866,12 @@ func OdaberiInacice(inacice map[string][][]Pojas, nizovi map[Izvor]Niz, sada int
 		case svjez(Izvor{Letva: letva, Velicina: in[0][0].Velicina}):
 			// Nijedan ulaz nije svjež, a letva jest: vrh lanca za ovo izdanje.
 			izbor[letva] = Izbor{Inacica: -1, Opis: "bez svježeg ulaza (" + imenaUlaza(in[0]) + "): drži se zadnje mjerenje"}
-		default:
+		case prolazi(in[0], true):
+			// Stari su samo ulazi u kvaru, a oni kao vrhovi drže vrijednost
+			// prije kvara.
 			odabrano[letva] = in[0]
+		default:
+			izbor[letva] = Izbor{Inacica: -1, Opis: "bez svježih podataka ni na ulazu (" + imenaUlaza(in[0]) + ") ni na letvi: nema prognoze u ovom izdanju"}
 		}
 	}
 	return odabrano, izbor
