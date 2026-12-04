@@ -1369,7 +1369,8 @@ func (s *Server) setupRoutes() {
 	// Sastajalište za WEB sync, isto bez prijave korisnika (ograda_signala.go)
 	s.mux.Handle("GET "+razmjena.PutSignala, ograditiSignal(http.HandlerFunc(s.handleSignal)))
 	// Brojke podataka stoje na početnoj stranici, pa su samo za prijavljene:
-	// uz zbrojeve nose i najviše izmjerene vodostaje.
+	// uz zbrojeve nose i najviše izmjerene vodostaje, ali samo računu koji
+	// vidi Očitanja (ShowBrojke).
 	s.mux.Handle("GET /podaci/brojke", s.authMiddleware(http.HandlerFunc(s.ShowBrojke)))
 	s.mux.Handle("GET /slivovi/kisomjer/new", s.authMiddleware(http.HandlerFunc(slivH.ShowKisomjerForm)))
 	s.mux.Handle("GET /slivovi/kisomjer/{code}/edit", s.authMiddleware(http.HandlerFunc(slivH.ShowKisomjerForm)))
