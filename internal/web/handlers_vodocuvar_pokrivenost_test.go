@@ -390,7 +390,7 @@ func TestDnevnikIspisIRubniZahtjevi(t *testing.T) {
 
 	r := obicniObrazac("/vodocuvar/"+o.list.ID+"/radnja", "radnja=nepoznata")
 	w = o.zovi(o.h.HandleRadnja, o.markic, r, map[string]string{"id": o.list.ID})
-	if l := mustUnescape(w.Header().Get("Location")); l != "/vodocuvar/"+o.list.ID+"?error=nemate ovlasti za ovu radnju" {
+	if l := mustUnescape(w.Header().Get("Location")); l != "/vodocuvar/"+o.list.ID+"?error=nemaš ovlasti za ovu radnju" {
 		t.Errorf("nepoznata radnja: %s", l)
 	}
 

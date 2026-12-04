@@ -284,7 +284,7 @@ func (h *UsersHandler) HandleUpdateUser(w http.ResponseWriter, r *http.Request) 
 func (h *UsersHandler) odbijenaLozinkaObrasca(w http.ResponseWriter, r *http.Request, perms *models.UserPermissions, userID uuid.UUID, iz izmjenaRacuna) bool {
 	natrag := "/users/" + userID.String() + "/edit"
 	if perms != nil && perms.User.ID == userID && iz.lozinka != "" {
-		redirectWith(w, r, natrag, "error", "Svoju lozinku mijenjate na profilu, uz trenutnu lozinku.")
+		redirectWith(w, r, natrag, "error", "Svoju lozinku mijenjaš na profilu, uz trenutnu lozinku.")
 		return true
 	}
 	return h.odbijenoBezLozinke(w, r, natrag, h.trazeLozinkuIzmjene(perms, userID, iz))
@@ -334,7 +334,7 @@ func (h *UsersHandler) HandleUpdateProfile(w http.ResponseWriter, r *http.Reques
 	if updated != nil {
 		perms.User = *updated
 	}
-	redirectWith(w, r, returnURL, "success", "Vaš profil je uspješno ažuriran")
+	redirectWith(w, r, returnURL, "success", "Tvoj profil je uspješno ažuriran")
 }
 
 // azurirajUzLozinku sprema izmjenu računa; kad je upisana trenutna lozinka
@@ -379,7 +379,7 @@ func (h *UsersHandler) HandleAddDuty(w http.ResponseWriter, r *http.Request) {
 	req := dutyRequestFromForm(r, userID)
 	if req.Role == "" {
 		// obrazac kreće bez uloge (Odluke (30. 10. 2026.), 18)
-		redirectWith(w, r, "/users/"+userID.String()+"/duties/new", "error", "Zaduženje nije dodano: odaberite ulogu.")
+		redirectWith(w, r, "/users/"+userID.String()+"/duties/new", "error", "Zaduženje nije dodano: odaberi ulogu.")
 		return
 	}
 	if h.odbijenoBezLozinke(w, r, "/users/"+userID.String()+"/duties/new", upravaOrganizacije(req.Role)) {
@@ -449,7 +449,7 @@ func (h *UsersHandler) HandleUpdateDuty(w http.ResponseWriter, r *http.Request) 
 	}
 	req := dutyRequestFromForm(r, userID)
 	if req.Role == "" {
-		redirectWith(w, r, "/users/duties/"+dutyID.String()+"/edit", "error", "Zaduženje nije izmijenjeno: odaberite ulogu.")
+		redirectWith(w, r, "/users/duties/"+dutyID.String()+"/edit", "error", "Zaduženje nije izmijenjeno: odaberi ulogu.")
 		return
 	}
 	if h.odbijenoBezLozinke(w, r, "/users/duties/"+dutyID.String()+"/edit", h.diraDuznostUprave(dutyID, req.Role)) {
