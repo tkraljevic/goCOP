@@ -67,7 +67,7 @@ func TestDodavanjeDuznostiBezUloge(t *testing.T) {
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	w := httptest.NewRecorder()
 	h.HandleAddDuty(w, r)
-	if kamo, upit := preusmjerenje(t, w); kamo != "/users/"+osoba.String()+"/duties/new" || upit.Get("error") != "Zaduženje nije dodano: odaberite ulogu." {
+	if kamo, upit := preusmjerenje(t, w); kamo != "/users/"+osoba.String()+"/duties/new" || upit.Get("error") != "Zaduženje nije dodano: odaberi ulogu." {
 		t.Errorf("slanje bez uloge: %s %v", kamo, upit)
 	}
 }
@@ -94,7 +94,7 @@ func TestIzmjenaDuznostiBezUloge(t *testing.T) {
 	r.SetPathValue("duty", duznost.String())
 	w := httptest.NewRecorder()
 	h.HandleUpdateDuty(w, r)
-	if kamo, upit := preusmjerenje(t, w); kamo != "/users/duties/"+duznost.String()+"/edit" || upit.Get("error") != "Zaduženje nije izmijenjeno: odaberite ulogu." {
+	if kamo, upit := preusmjerenje(t, w); kamo != "/users/duties/"+duznost.String()+"/edit" || upit.Get("error") != "Zaduženje nije izmijenjeno: odaberi ulogu." {
 		t.Errorf("izmjena bez uloge: %s %v", kamo, upit)
 	}
 }

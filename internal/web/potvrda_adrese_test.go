@@ -129,7 +129,7 @@ func TestPotvrdaAdreseNeTudjimOcima(t *testing.T) {
 			t.Errorf("%s tuđim očima: %d, okvir potvrde na obrascu", put, w.Code)
 		}
 	}
-	if b := o.posalji(tudje, http.MethodGet, "/users/"+ivo.ID.String(), nil).Body.String(); strings.Contains(b, "potvrdite je u uređivanju profila") {
+	if b := o.posalji(tudje, http.MethodGet, "/users/"+ivo.ID.String(), nil).Body.String(); strings.Contains(b, "potvrdi je u uređivanju profila") {
 		t.Error("stranica djelatnika tuđim očima nudi potvrdu adrese")
 	}
 
@@ -295,7 +295,7 @@ func TestStanjeAdreseNaStraniciIProfilu(t *testing.T) {
 	if b := tijelo(zahtjevIzvana{stvarni: admin}, "/users/"+ivo.ID.String()); !strings.Contains(b, "potvrdio ju je administrator Uprava") {
 		t.Fatal("administrator ne vidi tko je potvrdio adresu")
 	}
-	if b := tijelo(zahtjevIzvana{stvarni: admin}, "/users/"+ana.ID.String()); !strings.Contains(b, "a administrator je nije potvrdio") || !strings.Contains(b, "potvrdite je u uređivanju profila") {
+	if b := tijelo(zahtjevIzvana{stvarni: admin}, "/users/"+ana.ID.String()); !strings.Contains(b, "a administrator je nije potvrdio") || !strings.Contains(b, "potvrdi je u uređivanju profila") {
 		t.Fatal("administrator ne vidi da adresa nije potvrđena")
 	}
 	if b := tijelo(zahtjevIzvana{stvarni: admin}, "/users/"+admin.ID.String()); !strings.Contains(b, "ide na ovu adresu (@voda.hr)") {
