@@ -26,7 +26,7 @@ func procitanoAkta(t *testing.T, repo *AktiRepository, id string) time.Time {
 // Nacrt koji netko ovjeri između čitanja i brisanja ostaje ovjeren, s
 // brojem; brisanje javlja zašto ga nije obrisalo. Nacrt bez ovjere briše se.
 func TestBrisanjeNeBriseNacrtOvjerenUMedjuvremenu(t *testing.T) {
-	_, repo := bazaAkata(t)
+	baza, repo := bazaAkata(t)
 	ctx := context.Background()
 	a := nacrtAkta(t, repo, "Primjerovo")
 	ovjera := *a
@@ -49,6 +49,22 @@ func TestBrisanjeNeBriseNacrtOvjerenUMedjuvremenu(t *testing.T) {
 	}
 	if err := repo.DeleteAkt(ctx, a.ID); err == nil {
 		t.Error("ovjeren akt je obrisan")
+	}
+
+	// nacrt koji je u međuvremenu već obrisan (dvostruki klik): drugo
+	// brisanje ne javlja da je ovjeren i ne arhivira ga drugi put
+	c := nacrtAkta(t, repo, "Trećevo")
+	prijeBrisanjaNacrta = func() {
+		prijeBrisanjaNacrta = func() {}
+		nuzno(t, repo.DeleteAkt(ctx, c.ID))
+	}
+	if err := repo.DeleteAkt(ctx, c.ID); err != nil {
+		t.Errorf("brisanje nacrta obrisanog u međuvremenu: %v", err)
+	}
+	var arhiva int
+	nuzno(t, baza.QueryRow(`SELECT COUNT(*) FROM record_versions WHERE entity = ? AND entity_id = ? AND archived = 1`, EntityAkti, c.ID).Scan(&arhiva))
+	if arhiva != 1 {
+		t.Errorf("nacrt je arhiviran %d puta", arhiva)
 	}
 }
 

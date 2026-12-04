@@ -512,17 +512,35 @@ func (r *AktiRepository) DeleteAkt(ctx context.Context, id string) error {
 		return err
 	}
 	defer tx.Rollback()
-	res, err := tx.ExecContext(ctx, `DELETE FROM akti WHERE id = ? AND status = '`+models.AktNacrt+`' AND broj = 0`, id)
-	if err != nil {
+	if obrisan, err := obrisiRedakNacrta(ctx, tx, id); err != nil || !obrisan {
 		return err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrNijeNacrtZaBrisanje
 	}
 	if _, err := r.rec.Archive(ctx, tx, EntityAkti, id, a); err != nil {
 		return err
 	}
 	return tx.Commit()
+}
+
+// obrisiRedakNacrta briše redak akta samo dok je nacrt bez broja. Redak
+// koji je u međuvremenu ovjeren ostaje (ErrNijeNacrtZaBrisanje); redak
+// kojeg više nema (dvostruki klik, brisanje stiglo s drugog računala) nije
+// greška, ali se ne briše ni ne arhivira drugi put (false).
+func obrisiRedakNacrta(ctx context.Context, tx *sql.Tx, id string) (bool, error) {
+	res, err := tx.ExecContext(ctx, `DELETE FROM akti WHERE id = ? AND status = '`+models.AktNacrt+`' AND broj = 0`, id)
+	if err != nil {
+		return false, err
+	}
+	if n, _ := res.RowsAffected(); n == 1 {
+		return true, nil
+	}
+	var ima int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM akti WHERE id = ?`, id).Scan(&ima); err != nil {
+		return false, err
+	}
+	if ima > 0 {
+		return false, ErrNijeNacrtZaBrisanje
+	}
+	return false, nil
 }
 
 // ---- registar primatelja ----
