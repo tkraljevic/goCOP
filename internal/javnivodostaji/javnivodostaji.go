@@ -440,8 +440,9 @@ type Spremiste interface {
 	// ZabiljeziOdbacene bilježi vrijednosti odbačene kao lažni skok, za
 	// stranicu letve
 	ZabiljeziOdbacene(ctx context.Context, odbacene []models.OdbacenaVrijednost) error
-	// Vodostaji vraća vodostaje koje letva ima u razdoblju i zadnji preuzeti
-	// prije njega: iz njih se računa ispravak po ručnom očitanju
+	// Vodostaji vraća vodostaje koje letva ima u razdoblju, zadnji preuzeti
+	// prije njega i zadnje ručno iz deset dana prije njega s prvim preuzetim
+	// prije i poslije njega: iz njih se računa ispravak po ručnom očitanju
 	Vodostaji(ctx context.Context, stationID string, od, do time.Time) ([]models.UpisanoOcitanje, error)
 	// OdbaceniSati vraća trenutke (UTC, unix) u razdoblju za koje je letvi
 	// odbačen vodostaj (izvan raspona, skok, iznad granice letve): iz takve
