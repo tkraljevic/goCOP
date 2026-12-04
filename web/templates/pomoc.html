@@ -2407,6 +2407,12 @@
     <h4 id="prognoze-cuvaj-dan">Čuvaj cijeli dan</h4>
     <p>Uz izdanje nađeno u odjeljku <strong>Ranija prognoza</strong> stoji redak dana. On kaže do
       kada se čuvaju sva izdanja toga dana i što poslije ostaje.</p>
+    <p><strong>Koja izdanja ostaju.</strong> Izdanja prognoze mlađa od 90 dana ostaju sva. Od
+      starijih ostaju sva u danima događaja: obrana, ovjeren akt, voda na pragu obrane, izdanje
+      koje je prag prognoziralo i nagli porast. Ostaju i dani oko njih, oko obrane tjedan, a oko
+      ostalog tri dana.</p>
+    <p>U danima niske vode ostaju četiri izdanja, jedno svakih 6 sati, a u ostalim danima jedno.
+      Sat koji ostaje pomiče se iz dana u dan. Dok traje obrana, izdanja se ne prorjeđuju.</p>
     <p>Dan koji treba ostati cijeli, npr. radi usporedbe s mađarskom prognozom, označi gumbom
       <em>Čuvaj cijeli dan</em> i upiši zašto. Razlog vide svi. Oznaka stiže razmjenom na sva
       računala.</p>
@@ -3138,6 +3144,9 @@
     </ul>
     <p>Uz promjenu piše ime onoga tko ju je napravio, kad ga program zna. Te promjene vidi tko vidi
       modul Djelatnici. Korisnik vidi zaduženja svog sektora, a globalni administrator sva.</p>
+    <p><strong>Obrisan zapis.</strong> Zapis koji je poslije obrisan, npr. očitanje iznad praga, ne
+      nestaje iz Događanja. Ostaje precrtan, a ispod piše kad ga je i tko obrisao. Isto je na
+      kartici Događanja na Naslovnoj. U izvozu u Excel to piše u stupcu <em>Obrisano</em>.</p>
     <p><strong>Što se ne pokazuje.</strong> Promjene telefona, adrese ili lozinke ovdje se ne
       pokazuju. Istek roka nije ničija promjena, pa se vidi samo na stranici osobe.</p>
     <p><strong>Promjene prije izdanja 0.0.62.</strong> Prije izdanja 0.0.62 program nije bilježio tko
@@ -4589,6 +4598,10 @@
     <p>Ispod naslova stranice objekta piše njegova vrsta, sektor i branjeno područje. Objekt se na
       karti crta gumbom <em>Uredi na Karti</em> (<a href="#karta-uredjivanje">Crtanje na
       karti</a>).</p>
+    <p><strong>Objekt koji prati i drugo područje.</strong> Objekt pripada području koje ga
+      održava. U obrascu objekta, pod <em>Sektori i područja koji objekt prate</em>, može se dodati
+      sektor ili područje koje ga još prati, npr. područje u kojem je nizvodna letva ustave. Objekt
+      se tada vidi i u popisima tog područja, a očitanje na njega upisuje i tko ondje upisuje.</p>
     <p><strong>Nasip i brana.</strong> Stranica nasipa i brane ima blok <em>Mjerodavne
       letve</em>. Blok je složen iz dionica na kojima objekt stoji
       (<a href="#dionica-vodomjeri">Mjerodavni vodomjeri</a>).</p>
@@ -4945,6 +4958,10 @@
       kojem je stranica otvorena; za kućni server otvori stranicu na njegovoj adresi. Memorija
       baze (SQLite) ne vidi se zasebno, nego kao razlika do ukupne memorije programa. Na macOS-u
       se za memoriju zna samo najviše od pokretanja.</p>
+    <p><strong>Snimka po poslovima.</strong> Gumb <em>Snimi 30 s</em> pola minute bilježi na čemu
+      radi procesor i to podijeli po poslovima. Za to vrijeme program radi malo sporije, oko 5 %.
+      Odjednom može trajati samo jedna snimka. U obrani program prije snimanja traži potvrdu.
+      Snimka se preuzme na istoj stranici i otvara se na računalu s Go-om, pa je za programere.</p>
 
     <h4 id="settings">Stranica Ovo računalo i mreža</h4>
     <p>Stranica <em>Ovo računalo i mreža</em> pokazuje kako se ovo računalo zove, njegov ključ, u
@@ -4985,6 +5002,10 @@
       <li>Preuzmi potvrdu i pošalji je natrag računalu koje se prima.</li>
     </ol>
     <p>Podmetnut zahtjev ili potvrda ne odgovaraju kodu i odbijaju se.</p>
+    <p><strong>Otisak mreže.</strong> Pri uparivanju oba računala pokazuju otisak mreže i na oba mora
+      pisati isti. Računalo koje tek ulazi u mrežu pokaže ga nakon uparivanja. Isti otisak piše na
+      stranici Ovo računalo i mreža na svim računalima iste mreže. Mrežu određuje ključ, a ne
+      naziv.</p>
     <p><strong>Oduzeta ovlast.</strong> Ovlast za primanje oduzima samo računalo s ključem mreže.
       Oduzeta ovlast poništava članstva svih računala koja je taj primatelj primio, a ekran ih
       nabroji.</p>
@@ -5237,6 +5258,10 @@
     <h4 id="admin-baza">Održavanje baze</h4>
     <p>Stranica <em>Održavanje baze</em> pokazuje zauzeće operativne baze. Ondje su i sažimanje
       knjige verzija, izvoz i obnova.</p>
+    <p><strong>Sažimanje noću.</strong> Glavna baza i baza prognoza same se sažmu noću, između 3:00
+      i 3:25, osim subotom. Baza se sažima kad je veća od 100 MB, a barem četvrtina joj je prazna.
+      Sažimanje ne kreće dok traje obrana, blizu satnog kruga i uz velike poslove. Ne kreće ni kad
+      na disku nema bar dvostruko više mjesta od baze. Dok traje, upisi u tu bazu čekaju.</p>
     <p>Potpisani <code>.cop</code> paket ugrađuje se i izvana. Stara <code>.db</code> arhiva nema
       potpis, pa se uvozi samo s ovog računala ili iz lokalne mreže, i to tek kad je računalo u
       mreži.</p>
@@ -5451,9 +5476,12 @@
       <li>promjena lozinke,</li>
       <li>lozinka službene e-pošte i potpis e-pošte,</li>
       <li>šifrirani sken vlastoručnog potpisa i osobni elektronički ključ,</li>
+      <li>prijava izvana: PIN, zapamćena računala i rezervni kodovi,</li>
       <li>tvoja dežurstva uz dnevnike COP-a,</li>
+      <li>tvoje prijave grešaka i prijedloga (<em>Moje prijave</em>),</li>
       <li>odjeljak <em>Ovo računalo i ured</em>, odakle se otvara <em>Što ovo računalo
-        prati</em>.</li>
+        prati</em>,</li>
+      <li>ključevi za pomoćnika, kad je pomoćnik na ovom računalu pokrenut.</li>
     </ul>
     <p>Uz lozinku e-pošte, potpis e-pošte, sken potpisa i ključ piše ostaje li ta stavka samo na
       ovom računalu ili se sigurno razmjenjuje.</p>
@@ -5562,6 +5590,23 @@
       izvođača) upisuje i potvrđuje administrator. Tada na profilu piše tko ju je potvrdio.
       Promijeniš li je, potvrda prestaje. Vidi
       <a href="#users-potvrda-adrese">Adresa za PIN izvan domene</a>.</p>
+
+    <h3 id="profil-pomocnik">Ključevi za pomoćnika</h3>
+    <p>Ključ za pomoćnika dopušta programu s modelom, npr. LM Studiju ili Claudeu, da čita goCOP u
+      tvoje ime i samo s tvojim pravima. Pomoćnik ništa ne sprema. Odjeljak <em>Ključevi za
+      pomoćnika</em> na profilu je kad je pomoćnik na ovom računalu pokrenut.</p>
+    <ol>
+      <li>Upiši <em>Ime ključa</em>, po kojem ćeš znati gdje se koristi, npr. „LM Studio na
+        laptopu”.</li>
+      <li>Klikni <em>Izradi ključ</em>.</li>
+      <li>Klikni <em>Kopiraj ključ</em> i upiši ga u program s modelom. Ključ se prikaže samo
+        jednom; goCOP pamti samo njegov sažetak.</li>
+    </ol>
+    <p>Ključ vrijedi samo na ovom računalu i samo iz lokalne mreže. Izgubljen ključ opozovi gumbom
+      <em>Opozovi</em> i izradi novi. Opozvan ključ odmah prestaje raditi.</p>
+    <p><strong>Privremena lozinka.</strong> Dok se privremena lozinka ne promijeni, odjeljak je
+      zaključan i piše da se otvara nakon promjene lozinke. Tuđim očima se ključevi ne vide i ne
+      mijenjaju.</p>
 
     <h3 id="profil-pracenje">Što ovo računalo prati</h3>
     <p>Stranica <em>Što ovo računalo prati</em> otvara se s profila, iz odjeljka <em>Ovo računalo
