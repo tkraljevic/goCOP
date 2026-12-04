@@ -131,10 +131,11 @@ func primijeniOcitanje(ctx context.Context, tx *sql.Tx, v ledger.Version) error 
 	if err != nil {
 		return err
 	}
-	if _, err = tx.ExecContext(ctx, `UPDATE readings SET channel = ? WHERE id = ?`, v.Channel, rd.ID.String()); err != nil {
+	if err := presijeciZaborav(ctx, tx, rd); err != nil {
 		return err
 	}
-	return presijeciZaborav(ctx, tx, rd)
+	_, err = tx.ExecContext(ctx, `UPDATE readings SET channel = ? WHERE id = ?`, v.Channel, rd.ID.String())
+	return err
 }
 
 // primijeniKisomjer stavlja primljeni kišomjer na površinu

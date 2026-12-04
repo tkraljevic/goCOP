@@ -80,12 +80,18 @@ func zadrziOcitanje(payload []byte, spomenik bool) bool {
 	switch {
 	case !ok:
 		return true
-	case uZaboravu(rd.StationID, rd.Origin, rd.Source, rd.MeasuredAt) && (spomenik || !tragCovjeka(rd)):
+	case zaboravOdbija(rd, spomenik):
 		return false // javno očitanje obrisano jer ga drži arhiva ne vraća se
 	case !ograda:
 		return true
 	}
 	return p.drzi(rd)
+}
+
+// zaboravOdbija javlja da ograda zaborava ne pušta verziju: sat je u
+// obrisanom razdoblju, a verzija je spomenik ili nema traga čovjeka.
+func zaboravOdbija(rd models.Reading, spomenik bool) bool {
+	return uZaboravu(rd.StationID, rd.Origin, rd.Source, rd.MeasuredAt) && (spomenik || !tragCovjeka(rd))
 }
 
 // primljenoOcitanje su polja primljenog očitanja o kojima ovise ograde;
