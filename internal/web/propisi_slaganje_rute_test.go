@@ -28,6 +28,10 @@ func TestSlaganjePrekoStranica(t *testing.T) {
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "Složi pročišćeni tekst") || !strings.Contains(w.Body.String(), "čeka potvrdu") {
 		t.Fatalf("slaganje: %d\n%s", w.Code, w.Body.String())
 	}
+	// gumb na stranici stanja zove se kao stranica na koju vodi
+	if w = o.get(zakon+"/stanja", o.admin); !strings.Contains(w.Body.String(), `samo-racunalo">Složi pročišćeni tekst</a>`) {
+		t.Fatalf("stanja administratoru: %d\n%s", w.Code, w.Body.String())
+	}
 	sl, err := o.svc.Slaganje(ctx, "zakon-o-cuvanju-nasipa", "", "")
 	if err != nil || len(sl.Clanci) < 2 {
 		t.Fatalf("%v %+v", err, sl)
@@ -101,7 +105,7 @@ func TestSlaganjePrekoStranica(t *testing.T) {
 	}
 	w = o.get(zakon+"/stanja?dan=2026-07-01", o.vodocuvar)
 	if tijelo = w.Body.String(); w.Code != http.StatusOK || !strings.Contains(tijelo, "Pročišćeni tekst po stanjima") ||
-		!strings.Contains(tijelo, "Na dan 1. 7. 2026. vrijedilo je stanje NN 12/26, 47/26") || strings.Contains(tijelo, "Složi stanje") {
+		!strings.Contains(tijelo, "Na dan 1. 7. 2026. vrijedilo je stanje NN 12/26, 47/26") || strings.Contains(tijelo, "Složi pročišćeni tekst") {
 		t.Fatalf("stanja: %d\n%s", w.Code, tijelo)
 	}
 }

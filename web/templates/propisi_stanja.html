@@ -7,7 +7,7 @@
 
 {{/* Stanja i izmjene (goCOP-m3, 15g · Dokumenti · Propisi, 2c): izvorni tekst i svaka izmjena posebno,
      kako su objavljeni, pa pročišćeni tekst za svako stanje i „Stanje na dan”. Čitaju svi; „Dodaj
-     izmjenu” i „Složi stanje” samo globalni administrator. */}}
+     izmjenu” i „Složi pročišćeni tekst” samo globalni administrator. */}}
 {{define "content"}}
 {{with .Stanja}}{{$s := .}}{{$p := .Propis}}
 <a href="/propisi/{{$p.Adresa}}" class="povratna-poveznica">← {{$p.Naziv}}</a>
@@ -44,7 +44,7 @@
       <span class="redak-tekst"><span class="redak-glavno">{{.Natpis}}</span><span class="redak-sporedno">{{if .JosNeVrijedi}}vrijedit će od {{.Od}}{{else if .Do}}vrijedio od {{.Od}} do {{.Do}}{{else}}vrijedi od {{.Od}}{{end}}</span></span>
       <span class="propis-stanje-napredak">{{if .Izvorni}}izvorni tekst, kako je objavljen{{else}}potvrđeno {{.Potvrdjeno}} od {{.Ukupno}} {{uzBroj .Ukupno "članka" "članka" "članaka"}}<progress max="{{.Ukupno}}" value="{{.Potvrdjeno}}" aria-hidden="true"></progress>{{with .Zadnja}}<small>potvrdio {{.Potvrdio}}, {{vrijemeHR .Potvrdjeno}}</small>{{else}}<small>još nije složeno</small>{{end}}{{end}}</span>
       <span class="propis-stanje-cip{{if and .Potvrdeno (not .Izvorni)}} potvrden{{end}}">{{if .Zadano}}zadano, zadnje potvrđeno{{else if .Izvorni}}izvorni tekst{{else if .Potvrdeno}}potvrđeno{{else}}nije potvrđeno{{end}}</span>
-      {{if .Potvrdeno}}<a href="{{.Poveznica}}">Otvori</a>{{else if $.JeAdministrator}}<a href="{{.Slaganje}}" class="btn btn-primary btn-sm samo-racunalo">Složi stanje</a>{{end}}
+      {{if .Potvrdeno}}<a href="{{.Poveznica}}">Otvori</a>{{else if $.JeAdministrator}}<a href="{{.Slaganje}}" class="btn btn-primary btn-sm samo-racunalo">Složi pročišćeni tekst</a>{{end}}
     </div>
   {{end}}
   </div>
