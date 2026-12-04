@@ -257,7 +257,7 @@ func (h *StationsHandler) UgradiPaket(w http.ResponseWriter, r *http.Request) {
 	spremni, ima := cekaju.uzmi(r.FormValue("kljuc"))
 	if !ima {
 		redirectWith(w, r, natrag, "error",
-			"Priprema je istekla ili je već upotrijebljena — učitajte datoteku ponovno.")
+			"Priprema je istekla ili je već upotrijebljena — učitaj datoteku ponovno.")
 		return
 	}
 	defer os.Remove(spremni.put)
@@ -323,7 +323,7 @@ func opisPotpisnika(izdao string, p peers.Potpisnik) (string, error) {
 		return "Paket je potpisalo ovo računalo.", nil
 	}
 	return "", fmt.Errorf("paket kaže da ga je izdalo računalo %[1]s. Ovo računalo još nije u mreži, "+
-		"pa ne može provjeriti je li %[1]s u istoj mreži. Primite ovo računalo u mrežu, pa paket ugradite ponovno", izdao)
+		"pa ne može provjeriti je li %[1]s u istoj mreži. Primi ovo računalo u mrežu, pa paket ugradi ponovno", izdao)
 }
 
 // procitajPotpisan čita paket i provjerava njegov potpis (potpisPaketa)
@@ -344,7 +344,7 @@ func (h *StationsHandler) procitajZaLetvu(r *http.Request, ra io.ReaderAt, n int
 		return nil, err
 	}
 	if !strings.EqualFold(s.Manifest.Letva, letva) {
-		return nil, fmt.Errorf("paket nosi historijat letve %s, a otvorena je %s; otvorite letvu %s i ondje ga učitajte",
+		return nil, fmt.Errorf("paket nosi historijat letve %s, a otvorena je %s; otvori letvu %s i ondje ga učitaj",
 			s.Manifest.Letva, letva, s.Manifest.Letva)
 	}
 	return s, nil

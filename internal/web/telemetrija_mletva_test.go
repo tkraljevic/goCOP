@@ -151,10 +151,10 @@ func TestTelemetrijaSpremiBezLozinke(t *testing.T) {
 	if err := hv.Obrisi(ctx, ""); err != nil {
 		t.Fatal(err)
 	}
-	if vrsta, poruka := posaljiTelemetriji(t, h.Spremi, url.Values{"hidroview_korisnik": {"novo.ime"}}); vrsta != "error" || poruka != "Upišite i lozinku." {
+	if vrsta, poruka := posaljiTelemetriji(t, h.Spremi, url.Values{"hidroview_korisnik": {"novo.ime"}}); vrsta != "error" || poruka != "Upiši i lozinku." {
 		t.Errorf("bez računa i lozinke: %s %q", vrsta, poruka)
 	}
-	if vrsta, poruka := posaljiTelemetriji(t, h.SpremiMLetvu, url.Values{"mletva_korisnik": {"pero"}}); vrsta != "error" || poruka != "Upišite i lozinku." {
+	if vrsta, poruka := posaljiTelemetriji(t, h.SpremiMLetvu, url.Values{"mletva_korisnik": {"pero"}}); vrsta != "error" || poruka != "Upiši i lozinku." {
 		t.Errorf("mletva bez lozinke: %s %q", vrsta, poruka)
 	}
 }

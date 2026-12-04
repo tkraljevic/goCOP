@@ -209,7 +209,7 @@ func TestPaketLetveTraziPotpisClanaMreze(t *testing.T) {
 	}
 
 	bezMreze := "Ovo računalo još nije u mreži, pa ne može provjeriti je li cop-osijek u istoj mreži. " +
-		"Primite ovo računalo u mrežu, pa paket ugradite ponovno"
+		"Primi ovo računalo u mrežu, pa paket ugradi ponovno"
 	odgovor(peers.PotpisnikNeprovjeren, nil)
 	provjeri("bez mreže, iz lokalne mreže", bezMreze, false)
 	odgovor(peers.PotpisnikClan, nil)

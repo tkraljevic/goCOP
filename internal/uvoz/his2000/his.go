@@ -199,7 +199,7 @@ func Procitaj(ime string, sirovo []byte) (*Sadrzaj, error) {
 		s.Niz, s.Preskoceno = citajSatne(redci)
 		s.OdGodine, s.DoGodine = razdobljeSatnih(redci)
 		if len(s.Niz) == 0 && imaIspisPoMjesecima(redci) {
-			return nil, fmt.Errorf("satni podaci su u obliku ispisa, koji se ne čita; izvezite ih kao CSV")
+			return nil, fmt.Errorf("satni podaci su u obliku ispisa, koji se ne čita; izvezi ih kao CSV")
 		}
 		return s, nil
 	}

@@ -199,7 +199,7 @@ func (h *TelemetrijaHandler) Spremi(w http.ResponseWriter, r *http.Request) {
 
 // porukaPraznogKorisnika odbija spremanje bez korisničkog imena; prije je
 // ono brisalo račun, pa letve tiho prestanu preuzimati
-const porukaPraznogKorisnika = "Račun nije spremljen: korisničko ime je prazno. Upišite korisničko ime i lozinku."
+const porukaPraznogKorisnika = "Račun nije spremljen: korisničko ime je prazno. Upiši korisničko ime i lozinku."
 
 // spremiBezLozinke mijenja samo korisničko ime i adresu već upisanog računa
 // čvora; lozinka ostaje stara.
@@ -207,7 +207,7 @@ func spremiBezLozinke(w http.ResponseWriter, r *http.Request, repo *repository.H
 	const natrag = "/administracija/telemetrija"
 	postojeci, _ := repo.Racun(r.Context(), "") // nepročitan račun vrijedi kao neupisan: traži se lozinka
 	if postojeci == nil || postojeci.Letva != "" {
-		redirectWith(w, r, natrag, "error", "Upišite i lozinku.")
+		redirectWith(w, r, natrag, "error", "Upiši i lozinku.")
 		return
 	}
 	postojeci.Korisnik, postojeci.Adresa = korisnik, adresa
@@ -270,7 +270,7 @@ func (h *TelemetrijaHandler) SpremiMLetvu(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if lozinka == "" {
-		redirectWith(w, r, natrag, "error", "Upišite i lozinku.")
+		redirectWith(w, r, natrag, "error", "Upiši i lozinku.")
 		return
 	}
 	provjera, otkazi := context.WithTimeout(ctx, 45*time.Second)
