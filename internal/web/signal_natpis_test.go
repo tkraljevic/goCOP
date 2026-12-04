@@ -122,9 +122,9 @@ func TestKopijaISat(t *testing.T) {
 			"Na još jednom računalu radi kopija goCOP-a s računala laptop; sastajalište ju je odbilo. Ugasi kopiju.",
 			"Na još jednom računalu radi kopija goCOP-a s računala Windows; sastajalište ju je odbilo. Ugasi kopiju."}},
 		{"sat naprijed", SignalStanje{Prijavljen: true, OdstupanjeSata: 3 * time.Minute},
-			[]string{"Sat ovog računala odstupa 3 min od poslužitelja. Uključite automatsko podešavanje sata."}},
+			[]string{"Sat ovog računala odstupa 3 min od poslužitelja. Uključi automatsko podešavanje sata."}},
 		{"sat natrag", SignalStanje{OdstupanjeSata: -4*time.Minute - 20*time.Second},
-			[]string{"Sat ovog računala odstupa 4 min od poslužitelja. Uključite automatsko podešavanje sata."}},
+			[]string{"Sat ovog računala odstupa 4 min od poslužitelja. Uključi automatsko podešavanje sata."}},
 		{"sat unutar 2 min", SignalStanje{Prijavljen: true, OdstupanjeSata: 2 * time.Minute}, nil},
 	} {
 		if got := c.st.upozorenja(sad); strings.Join(got, "|") != strings.Join(c.je, "|") {

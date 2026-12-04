@@ -448,14 +448,14 @@ func TestNeispravnoSeNeZapisuje(t *testing.T) {
 		{"/settings", "mreza", map[string]string{"sync.auto_sync": "pet minuta"}, "Upiši razmak kao 5m ili 1h"},
 		{"/administracija/potpisi", "dokumenti", map[string]string{"javna_adresa": "cop.primjer.hr"}, "Upiši punu adresu"},
 		{"/settings", "cvor", map[string]string{"kontakt.centar": "dva\nretka"}, "u jednom retku"},
-		{"/pretplate", "pretplate", map[string]string{"vodostaji.povijest_mjeseci": "dvanaest"}, "Upišite cijeli broj"},
+		{"/pretplate", "pretplate", map[string]string{"vodostaji.povijest_mjeseci": "dvanaest"}, "Upiši cijeli broj"},
 		{"/administracija/karte", "karte", map[string]string{"karta.najvise_z": "25"}, "od 0 do 19"},
 		{"/administracija/karte", "karte", map[string]string{"karta.plocice": "https://plocice.primjer.hr/a.png"}, "{z}, {x} i {y}"},
 	}
 	for _, sl := range slucajevi {
 		w := spremi(t, s, sl.stranica, obrazacBloka(sl.dio, otisak, sl.polja), kaoAdmin)
 		tijelo := w.Body.String()
-		if w.Code != http.StatusUnprocessableEntity || !strings.Contains(tijelo, template.HTMLEscapeString(sl.poruka)) || !strings.Contains(tijelo, "Ispravite označena polja") {
+		if w.Code != http.StatusUnprocessableEntity || !strings.Contains(tijelo, template.HTMLEscapeString(sl.poruka)) || !strings.Contains(tijelo, "Ispravi označena polja") {
 			t.Errorf("%v: %d, poruke %q nema", sl.polja, w.Code, sl.poruka)
 		}
 		for _, v := range sl.polja {
