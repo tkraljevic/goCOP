@@ -77,12 +77,12 @@ func TestObnovaPovrsineIdePriPokretanju(t *testing.T) {
 
 // Pri pokretanju dnevnik kaže koliko je obnova površine trajala i koliko
 // očitanja ima više verzija: ispravljeno očitanje broji se, neispravljeno ne.
+// Greška baze ne zaustavlja pokretanje, nego ide u dnevnik.
 func TestObnovaPriPokretanjuJavljaTrajanjeIBroj(t *testing.T) {
 	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "obnova.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer baza.Close()
 	ctx := context.Background()
 	rec := ledger.New(baza, "cop-proba")
 	repository.SetReadingHistoryPolicy(repository.ReadingHistoryPolicy{})
@@ -111,5 +111,13 @@ func TestObnovaPriPokretanjuJavljaTrajanjeIBroj(t *testing.T) {
 	if !strings.Contains(zapis.String(), "Obnova površine pri pokretanju: zadnja verzija ") ||
 		!strings.Contains(zapis.String(), "(od toga 1 očitanja)") {
 		t.Errorf("dnevnik ne kaže trajanje i broj očitanja s više verzija:\n%s", zapis.String())
+	}
+
+	// baza koja se ne da čitati: greške idu u dnevnik, a pokretanje ide dalje
+	zapis.Reset()
+	baza.Close()
+	obnovaPriPokretanju(ctx, baza, rec)
+	if !strings.Contains(zapis.String(), "očitanja s više verzija nisu prebrojena") {
+		t.Errorf("greška brojanja nije u dnevniku:\n%s", zapis.String())
 	}
 }
