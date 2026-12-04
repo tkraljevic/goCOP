@@ -95,7 +95,7 @@ func OdbijenoPokretanje(razlog string) http.Handler {
 		odgovoriZdravlje(w, r, Zdravlje{Izdanje: izdanjeZaPostavu(), Radi: true, Odbijeno: prvi})
 	})
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		tekst := "Čvor se ne pokreće. Razlog i upute su u dnevniku čvora, na računalu na kojem radi.\n"
+		tekst := "Program se ne pokreće. Razlog i upute su u dnevniku programa, na računalu na kojem radi.\n"
 		if sOvogRacunala(r) {
 			tekst = razlog + "\n"
 		}
