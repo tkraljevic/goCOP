@@ -63,7 +63,7 @@
   </div>
   <p class="form-help">Program je zasad utvrdio: <strong>{{if .Station.HasWatercourse}}{{.Station.Watercourse}}{{else}}ništa{{end}}</strong>{{with .Station.PodrijetloVodotoka}} ({{.}}){{end}}.
     Ručni odabir nadjačava strojno utvrđivanje i bilježi se kao potvrda operatera. Sprema se odmah i odvojeno
-    od ostatka obrasca, pa prije toga spremite ostale izmjene, inače će se izgubiti.</p>
+    od ostatka obrasca, pa prije toga spremi ostale izmjene, inače će se izgubiti.</p>
   {{end}}
   {{if .IsEdit}}
   <div class="lob-dionice">
@@ -196,7 +196,7 @@
        preračunato, a zabilježeno je 775 cm izmjereno. */}}
   {{if .KrajnostiIzNiza}}
   <button type="button" class="btn btn-sm btn-secondary" onclick="preuzmiKrajnosti()"
-          title="Doda retke iz arhive i očitanja; potvrdite ili ispravite prije spremanja">{{icon "download"}} Preuzmi iz podataka</button>
+          title="Doda retke iz arhive i očitanja; potvrdi ili ispravi prije spremanja">{{icon "download"}} Preuzmi iz podataka</button>
   {{end}}
   <template id="tpl-extreme">
     <div class="extreme-row">
@@ -360,7 +360,7 @@
     <input type="text" id="telemetrija_site" name="telemetrija_site" class="form-control mono"
            value="{{.Station.TelemetrijaSite}}" placeholder="https://hdv.voda.hr/#/site/…/latest" autocomplete="off">
     <div class="form-help">Prazno: postaja se traži po nazivu letve. Kad ondje više postaja nosi isti naziv
-      (Belišće ima tri), zalijepite poveznicu prave postaje iz preglednika.</div>
+      (Belišće ima tri), zalijepi poveznicu prave postaje iz preglednika.</div>
   </div>
   {{end}}
   <p class="form-help mb-0">

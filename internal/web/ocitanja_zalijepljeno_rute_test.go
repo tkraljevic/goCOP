@@ -133,11 +133,11 @@ func TestZalijepljenaOcitanjaPregledOdbija(t *testing.T) {
 		r      *http.Request
 		poruka string
 	}{
-		{"bez prava", iva, ivaOvl, obicniObrazac("/", "tekst="+url.QueryEscape(ispisLetve)), "Nemate pravo upisivati očitanja na Primjerovo"},
+		{"bez prava", iva, ivaOvl, obicniObrazac("/", "tekst="+url.QueryEscape(ispisLetve)), "Nemaš pravo upisivati očitanja na Primjerovo"},
 		{"prazno", o.pero, o.peroOvl, viseDijelni(t, "/", map[string]string{"tekst": "  "}, datotekaObrasca{"datoteka", "prazno.txt", ""}),
-			"Zalijepite očitanja ili odaberite datoteku"},
+			"Zalijepi očitanja ili odaberi datoteku"},
 		{"stari Excel", o.pero, o.peroOvl, datoteka("ispis.xls", "\xd0\xcf\x11\xe0ostatak"),
-			"Ovo je stari Excel oblik (.xls). Spremite datoteku kao .xlsx pa je ponovno pošaljite."},
+			"Ovo je stari Excel oblik (.xls). Spremi datoteku kao .xlsx pa je ponovno pošalji."},
 		{"Excel koji to nije", o.pero, o.peroOvl, datoteka("ispis.xlsx", "PK nije zip"), "zip"},
 		{"Excel koji nije ispis s letve", o.pero, o.peroOvl, datoteka("ispis.xlsx", string(napraviXLSX(t, [][]string{{"nešto"}, {"1", "2"}}))),
 			"u tablici nema stupca „Vrijeme očitanja“"},
@@ -225,7 +225,7 @@ func TestZalijepljenaOcitanjaPotvrdaOdbija(t *testing.T) {
 		{"bez prijave", nil, o.peroOvl, "kad=2026-09-06T22:00:00Z&vrijednost=1", "Neispravan zahtjev"},
 		{"neispravan obrazac", o.pero, o.peroOvl, "kad=%zz", "Neispravan zahtjev"},
 		{"ništa čitljivo", o.pero, o.peroOvl, "kad=jucer&vrijednost=1", "Nijedno očitanje nije potvrđeno"},
-		{"bez prava", iva, ivaOvl, "kad=2026-09-06T22:00:00Z&vrijednost=1", "nemate pravo upisivati očitanja na Primjerovo"},
+		{"bez prava", iva, ivaOvl, "kad=2026-09-06T22:00:00Z&vrijednost=1", "nemaš pravo upisivati očitanja na Primjerovo"},
 	} {
 		t.Run(s.opis, func(t *testing.T) {
 			putanja, poruka := naLetvi(o.h.HandleZalijepiPotvrda, obicniObrazac("/", s.tijelo), id, s.u, s.p).poruka(t, "error")
@@ -249,7 +249,7 @@ func TestPreuzimanjeSJavneStraniceOdbija(t *testing.T) {
 		t.Errorf("letva koje nema: %d", odg.status)
 	}
 	id := o.st.ID.String()
-	if _, p := naLetvi(o.h.HandlePreuzmiJavno, obicniObrazac("/", ""), id, iva, ivaOvl).poruka(t, "error"); p != "Nemate pravo upisivati očitanja na Primjerovo" {
+	if _, p := naLetvi(o.h.HandlePreuzmiJavno, obicniObrazac("/", ""), id, iva, ivaOvl).poruka(t, "error"); p != "Nemaš pravo upisivati očitanja na Primjerovo" {
 		t.Errorf("bez prava: %q", p)
 	}
 	if _, p := naLetvi(o.h.HandlePreuzmiJavno, obicniObrazac("/", ""), id, o.pero, o.peroOvl).poruka(t, "error"); p !=

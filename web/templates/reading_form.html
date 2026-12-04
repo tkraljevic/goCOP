@@ -23,7 +23,7 @@
   <!-- Kartice: vodostaj je ono što se očitava svaki dan, pa je prva i
        otvorena; temperatura i protok su rjeđi, pa stoje sa strane, ali u
        istom obrascu — sve se sprema jednim gumbom. -->
-  <div class="kartice" role="tablist" aria-label="Što upisujete">
+  <div class="kartice" role="tablist" aria-label="Što upisuješ">
     <button type="button" class="kartica-gumb" role="tab" aria-selected="true" aria-controls="kartica-vodostaj" data-polja="level_cm,level2_cm,note,oborina_mm,led,led_posto">{{icon "waves"}} Vodostaj</button>
     <button type="button" class="kartica-gumb" role="tab" aria-selected="false" aria-controls="kartica-temperatura" data-polja="temp_c,temp_note">{{icon "sun"}} Temperatura</button>
     <button type="button" class="kartica-gumb" role="tab" aria-selected="false" aria-controls="kartica-protok" data-polja="flow_m3s,flow_method,flow_note">{{icon "activity"}} Protok</button>
@@ -186,7 +186,7 @@
       <label class="form-label" for="measured_at">Vrijeme očitanja</label>
       <input type="datetime-local" id="measured_at" name="measured_at" class="form-control" value="{{.LocalValue}}"
              {{if not .IsEdit}}data-zadano="{{.LocalValue}}" {{end}}required>
-      {{if not .IsEdit}}<div class="form-help">Zadano je sad; promijenite kad upisujete naknadno.</div>{{end}}
+      {{if not .IsEdit}}<div class="form-help">Zadano je sad; promijeni kad upisuješ naknadno.</div>{{end}}
     </div>
     {{if .IsField}}
     <input type="hidden" name="source" value="{{if .Reading.Source}}{{.Reading.Source}}{{else}}RUČNO{{end}}">
@@ -204,9 +204,9 @@
   <div class="form-row">
     <div class="form-group">
       {{if .TraziIzvor}}
-      <label class="form-label" for="observer">Tko je očitao i kako ste dobili vrijednost</label>
+      <label class="form-label" for="observer">Tko je očitao i kako je vrijednost dobivena</label>
       <input type="text" id="observer" name="observer" class="form-control" value="{{.Reading.Observer}}" placeholder="npr. vodočuvar Ivan, telefonom" autocomplete="off" required>
-      <div class="form-help">Letva nije u vašem sektoru, pa se očitanje upisuje uz izvor, npr. kad vrijednost dobijete telefonom, a telemetrija ne radi.</div>
+      <div class="form-help">Letva nije u tvom sektoru, pa se očitanje upisuje uz izvor, npr. kad vrijednost dobiješ telefonom, a telemetrija ne radi.</div>
       {{else}}
       <label class="form-label" for="observer">Očitao</label>
       <input type="text" id="observer" name="observer" class="form-control" value="{{.Reading.Observer}}" placeholder="{{if .CurrentUser}}{{.CurrentUser.FullName}}{{end}}" autocomplete="off">
