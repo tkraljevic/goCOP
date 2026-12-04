@@ -4,6 +4,49 @@ Verzije prate [shemu iz administratorskih uputa](docs/INSTALACIJA.md#8-verzije):
 `0.y.x` od `0.1.0` (`v0.1.0-beta`), stabilno `z.y.x` od `1.0.0` (`v1.0.0`).
 Alfa traje dok se ne zaokruže funkcionalnosti koje program treba imati.
 
+## 0.0.78-alfa — 4. 12. 2026.
+
+Javna očitanja starija od 90 dana brišu se iz glavne baze kad ih arhiva
+drži, svježa arhiva gradi letve i kad je pri prvom pokušaju bila zauzeta, a
+Pomoć je dobila slike. Baza se ne mijenja. Razmjena s 0.0.77-alfa ide kao i
+dosad. Prije prvog pokretanja program, kao i uvijek, sam kopira bazu u mapu
+`kopije`; tko želi trajnu kopiju stanja prije brisanja, neka tu datoteku
+spremi na drugo mjesto, jer program čuva samo tri najnovije.
+
+- **Brisanje starih javnih očitanja.** Svako računalo jednom dnevno briše
+  iz svoje baze javna očitanja starija od 90 dana, ali samo ona koja njegova
+  arhiva drži s istim vodostajem. Popis očitanja, izvozi i pomoćnik ih od
+  0.0.77-alfa čitaju iz arhive. Ostaju ručna očitanja, očitanja s bilješkom,
+  procijenjena i sumnjiva, te sat koji je arhiva izdvojila kao kvar. Dok
+  traje obrana, ne briše se ništa. Prvo brisanje kreće dvadesetak minuta
+  nakon pokretanja; ako u to vrijeme svježa arhiva gradi letve, brisanje
+  taj put odustane i ponovi se idući sat.
+- **Svježa arhiva.** Kad je arhiva pri gradnji bila zauzeta, npr. ugradnjom
+  paketa, letve uložene toga dana nisu se gradile do sutra. Sad ih gradi
+  idući satni krug, istog dana, a zauzetost javi jednim retkom u dnevniku.
+- **Dnevni list vodočuvara.** Nacrt lista pri svakom otvaranju i spremanju
+  pokupi vodostaje koje je vodočuvar očitao toga dana. Dosad su do predaje
+  ostajali samo oni zatečeni kad je list otvoren. Predan list se ne mijenja.
+- **Natpisi.** Opis bilješki „očitan maksimum”, „očitan minimum” i
+  „nepouzdano očitanje” više ne obećava ono što program ne radi. Kišomjer i
+  Slivovi govore o reanalizi ERA5, a zaprimanje robe o skladištu.
+- **Pomoć.** Poglavlja su dobila slike u svijetloj i tamnoj temi: prijava
+  greške, Administracija, Djelatnici i odlazak iz službe, stranica dionice,
+  pragovi i zabilježeni ekstremi letve, kartica Vodostaji, Sredstva i
+  Profil. Sve slike su snimljene na pokaznoj kopiji s izmišljenim podacima i
+  sve pokazuju branjeno područje 34; ranije su neke pokazivale BP 16 uz
+  Dravu i Dunav.
+- **Pomoćnik.** Opis modula Dokumenti sad spominje propise, a alat koji
+  kaže tko pita navodi da propise i Pomoć čita svatko prijavljen. Pomoćnik
+  je zbog toga znao reći da korisnik ne smije čitati propise.
+- **Pokretanje.** U dnevnik pri pokretanju ide redak o tome koliko je
+  trajala obnova površine iz knjige i koliko očitanja ima više verzija.
+  Služi za mjerenje; ponašanje je isto.
+- **Dokumentacija.** `README.md`, `docs/kako-radi.md`, `docs/plan-razvoja.md`
+  i `docs/uloge.md` usklađeni su s programom.
+- **Testovi.** Krivulje protoka, snimke korita i isječci nizova u testovima
+  zamijenjeni su izmišljenima.
+
 ## 0.0.77-alfa — 3. 12. 2026.
 
 Mjerni uređaj u kvaru više ne upisuje nemoguć vodostaj i ne kvari prognozu,
