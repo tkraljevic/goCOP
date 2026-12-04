@@ -52,12 +52,12 @@ func TestUpozorenjeNepredanih(t *testing.T) {
 		dani []int
 		want string
 	}{
-		{[]int{8}, `Niste potpisali i predali dnevni list za <a href="/vodocuvar/l1008">četvrtak, 8. 10.</a> Otvorite list, provjerite ga i predajte.`},
-		{[]int{8, 9}, `Niste potpisali i predali dnevne listove za <a href="/vodocuvar/l1008">8. 10.</a> i <a href="/vodocuvar/l1009">9. 10.</a> Otvorite list, provjerite ga i predajte.`},
-		{[]int{1, 2, 3}, `za <a href="/vodocuvar/l1001">1. 10.</a>, <a href="/vodocuvar/l1002">2. 10.</a> i <a href="/vodocuvar/l1003">3. 10.</a> Otvorite`},
-		{[]int{1, 2, 3, 4, 5}, `<a href="/vodocuvar/l1004">4. 10.</a> i <a href="/vodocuvar/l1005">5. 10.</a> Otvorite`},
-		{[]int{1, 2, 3, 4, 5, 6}, `<a href="/vodocuvar/l1004">4. 10.</a>, <a href="/vodocuvar/l1005">5. 10.</a> i još <a href="/vodocuvar">1 dan</a>. Otvorite`},
-		{[]int{1, 2, 3, 4, 5, 6, 7, 8}, `<a href="/vodocuvar/l1005">5. 10.</a> i još <a href="/vodocuvar">3 dana</a>. Otvorite`},
+		{[]int{8}, `Nije potpisan i predan dnevni list za <a href="/vodocuvar/l1008">četvrtak, 8. 10.</a> Otvori list, provjeri ga i predaj.`},
+		{[]int{8, 9}, `Nisu potpisani i predani dnevni listovi za <a href="/vodocuvar/l1008">8. 10.</a> i <a href="/vodocuvar/l1009">9. 10.</a> Otvori list, provjeri ga i predaj.`},
+		{[]int{1, 2, 3}, `za <a href="/vodocuvar/l1001">1. 10.</a>, <a href="/vodocuvar/l1002">2. 10.</a> i <a href="/vodocuvar/l1003">3. 10.</a> Otvori`},
+		{[]int{1, 2, 3, 4, 5}, `<a href="/vodocuvar/l1004">4. 10.</a> i <a href="/vodocuvar/l1005">5. 10.</a> Otvori`},
+		{[]int{1, 2, 3, 4, 5, 6}, `<a href="/vodocuvar/l1004">4. 10.</a>, <a href="/vodocuvar/l1005">5. 10.</a> i još <a href="/vodocuvar">1 dan</a>. Otvori`},
+		{[]int{1, 2, 3, 4, 5, 6, 7, 8}, `<a href="/vodocuvar/l1005">5. 10.</a> i još <a href="/vodocuvar">3 dana</a>. Otvori`},
 	} {
 		s := tekst(upozorenjeNepredanih(listoviNaDane(slucaj.dani...)))
 		if !strings.Contains(s, slucaj.want) || !strings.Contains(s, "alert-warning") {
@@ -91,7 +91,7 @@ func TestUpozorenjeNepredanihKrozRute(t *testing.T) {
 	unaprijed := list(listopad(9), listopad(1).Add(8*time.Hour), false, false)
 	list(listopad(11), listopad(11).Add(8*time.Hour), false, false)
 	list(listopad(12), listopad(1).Add(8*time.Hour), false, false)
-	upozorenje := `Niste potpisali i predali dnevne listove za <a href="/vodocuvar/` + osmi.ID + `">8. 10.</a> i <a href="/vodocuvar/` + unaprijed.ID + `">9. 10.</a> Otvorite list, provjerite ga i predajte.`
+	upozorenje := `Nisu potpisani i predani dnevni listovi za <a href="/vodocuvar/` + osmi.ID + `">8. 10.</a> i <a href="/vodocuvar/` + unaprijed.ID + `">9. 10.</a> Otvori list, provjeri ga i predaj.`
 
 	dashH := NewDashboardHandler(o.users, o.tmpl("dashboard.html"), o.tmpl("registri.html"))
 	dashH.SetVodocuvar(func() *service.VodocuvarService { return o.vod })
@@ -101,7 +101,7 @@ func TestUpozorenjeNepredanihKrozRute(t *testing.T) {
 			t.Errorf("%s: vodočuvar bez upozorenja %q", putanja, upozorenje)
 		}
 		// rukovoditeljica čita njegove listove, ali upozorenje je samo njegovo
-		if s := o.zovi(t, o.rukovodi, http.MethodGet, putanja, nil).Body.String(); strings.Contains(s, "Niste potpisali") {
+		if s := o.zovi(t, o.rukovodi, http.MethodGet, putanja, nil).Body.String(); strings.Contains(s, "nepredani-listovi") {
 			t.Errorf("%s: upozorenje rukovoditeljici", putanja)
 		}
 	}
@@ -120,7 +120,7 @@ func TestUpozorenjeNepredanihKrozRute(t *testing.T) {
 		c := context.WithValue(context.WithValue(r.Context(), contextKeyUser, cijeli), contextKeyPerms, models.NewUserPermissions(*cijeli))
 		w := httptest.NewRecorder()
 		h.ShowDashboard(w, r.WithContext(c))
-		if s := w.Body.String(); w.Code != http.StatusOK || !strings.Contains(s, "Centar obrane od poplava") || strings.Contains(s, "Niste potpisali") {
+		if s := w.Body.String(); w.Code != http.StatusOK || !strings.Contains(s, "Centar obrane od poplava") || strings.Contains(s, "nepredani-listovi") {
 			t.Errorf("%s: %d %s", sto, w.Code, s)
 		}
 	}

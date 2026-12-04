@@ -81,7 +81,7 @@ func TestPracenjeLetveUObrascu(t *testing.T) {
 	// isto pravo kao za izmjenu letve: bez ovlasti nad letvom praćenje se ne mijenja
 	sada = findStation(t, repo, "Mohács probni")
 	sada.PrateSektori = nil
-	odbijeno("bez ovlasti", svc.UpdateStation(ctx, &models.UserPermissions{AllowedSectors: map[string]bool{"P": true}}, sada), "nemate ovlasti")
+	odbijeno("bez ovlasti", svc.UpdateStation(ctx, &models.UserPermissions{AllowedSectors: map[string]bool{"P": true}}, sada), "nemaš ovlasti")
 
 	// podaci letve provjeravaju se prije praćenja, a registar koji se ne
 	// može pročitati zaustavlja upis

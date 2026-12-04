@@ -45,7 +45,7 @@ func karticaNalogaKojeSamDao(nalozi []models.NalogIzvodjacu, sad time.Time) Kart
 		}
 	}
 	if len(k.Redovi) == 0 {
-		k.Prazno = &PraznaKartica{Vrsta: PraznoGotovo, Tekst: "Nema otvorenih naloga koje ste dali izvođačima."}
+		k.Prazno = &PraznaKartica{Vrsta: PraznoGotovo, Tekst: "Nema tvojih otvorenih naloga izvođačima."}
 	}
 	return k
 }
@@ -70,7 +70,7 @@ func redakNalogaKojiSamDao(n models.NalogIzvodjacu, sad time.Time) RedakKartice 
 	}
 	dio = append(dio, "zadan "+danNaslovne(n.Date, sad))
 	if n.CekaOdgovor() {
-		dio = append(dio, "čeka vašu potvrdu")
+		dio = append(dio, "čeka tvoju potvrdu")
 	}
 	return RedakKartice{Ikona: "clipboard-list", Glavno: skrati(n.Text, 100), Sporedno: strings.Join(dio, " · "),
 		URL: fmt.Sprintf("/dnevnici/%s/listovi/%s", n.JournalID, n.SheetID), Hitno: n.CekaOdgovor()}
