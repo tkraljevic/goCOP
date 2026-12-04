@@ -1597,14 +1597,15 @@
     <p><strong>Lažni skok.</strong> Isto tako se ne upisuje lažni skok s preuzimanja. To je vodostaj
       koji odskoči više nego što ta letva inače skače u satu (najmanje 50 cm), a iduće očitanje se
       vrati na staru razinu. I on se broji kao odbačen, npr. <em>zadnje skok na 830 cm</em>.</p>
-    <p>Skok nakon kojeg iduće očitanje ostane na novoj razini upisuje se normalno. Ručno upisano
-      očitanje na skok se ne provjerava. Prognoza takve vrijednosti ne uzima i to napiše uz
-      izdanje.</p>
+    <p>Skok nakon kojeg iduće očitanje ostane na novoj razini upisuje se normalno. Lažni skok
+      prognoza ne uzima i to napiše uz izdanje. Ručno upisano očitanje na skok se ne
+      provjerava.</p>
     <p><strong>Skok u stepenicama.</strong> Kad iduće očitanje ode još dalje u istom smjeru,
-      program s odlukom čeka najviše 6 sati. Vrati li se niz na staru razinu ili ode iznad granice
-      letve, skok se odbacuje. Kad se niz zaustavi i dva očitanja zaredom stoje blizu, skok se
+      program s odlukom čeka najviše 6 sati. Vrati li se niz na staru razinu ili ode više od 100 cm
+      iznad najvišeg zabilježenog vodostaja letve (vidi niže), skok se odbacuje. Kad se niz zaustavi i dva očitanja zaredom stoje blizu, skok se
       upisuje. Što ni nakon 6 sati nije odlučeno, odbacuje se. Zato se pravi brzi val na letvi
-      može pokazati malo kasnije.</p>
+      može upisati i do 6 sati kasnije. Ako voda više od 6 sati raste brže nego što letva inače
+      skače u satu, dio tog vala se odbaci, pa ga upiši rukom.</p>
     <p><strong>Iznad najvišeg zabilježenog.</strong> Ne upisuje se ni vodostaj s preuzimanja koji je
       više od 100 cm iznad najvišeg zabilježenog vodostaja te letve, npr. 1340 cm na letvi kojoj je
       najviši zabilježeni 700 cm. To nije voda nego kvar mjernog uređaja, recimo kad se zaledi. Ne
@@ -4347,8 +4348,8 @@
       uključi isključen račun s takvom adresom i to javi kao upozorenje.</p>
 
     <h3 id="users-tudjim-ocima">Gledanje tuđim očima</h3>
-    <p>Administrator može <em>gledati program tuđim očima</em>: provjeriti što neki djelatnik vidi.
-      Pogled otvara gumb <em>Pregled tuđim očima</em> na stranici djelatnika. Zadano je taj pogled
+    <p>Globalni administrator može <em>gledati program tuđim očima</em>: provjeriti što neki
+      djelatnik vidi. Pogled otvara gumb <em>Pregled tuđim očima</em> na stranici tog djelatnika. Zadano je taj pogled
       samo za čitanje.</p>
     <p>Tuđim očima ne otvaraju se tuđi sandučić e-pošte, tuđi potpis e-pošte ni sken vlastoručnog
       potpisa. Akt se tuđim očima ne ovjerava, ni u goCOP-u ni skenom, i ne poništava.</p>
