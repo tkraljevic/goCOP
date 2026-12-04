@@ -190,7 +190,7 @@ func TestTelemetrijaZakljucaj(t *testing.T) {
 		t.Errorf("zaključavanje: %q %q", z, greska)
 	}
 	h.kljuc = func() []byte { return nil }
-	if _, greska := h.zakljucaj("tajna"); !strings.Contains(greska, "Ključ čvora") {
+	if _, greska := h.zakljucaj("tajna"); !strings.Contains(greska, "Ključ računala") {
 		t.Errorf("bez ključa: %q", greska)
 	}
 	h.kljuc = func() []byte { return []byte("prekratak") }
@@ -222,7 +222,7 @@ func TestTelemetrijaSpremiProvjeriPrijavu(t *testing.T) {
 		t.Errorf("spremljeni račun: %+v", x)
 	}
 	h.kljuc = func() []byte { return nil }
-	if vrsta, poruka := posaljiTelemetriji(t, h.Spremi, polja("treci.racun")); vrsta != "error" || !strings.Contains(poruka, "Ključ čvora") {
+	if vrsta, poruka := posaljiTelemetriji(t, h.Spremi, polja("treci.racun")); vrsta != "error" || !strings.Contains(poruka, "Ključ računala") {
 		t.Errorf("bez ključa: %s %q", vrsta, poruka)
 	}
 }

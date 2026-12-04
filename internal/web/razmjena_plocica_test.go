@@ -35,7 +35,7 @@ func TestPlocicaRazmjene(t *testing.T) {
 		{"laptop izvan kuće", RazmjenaStanje{UMrezi: true,
 			Cvorovi: []CvorRazmjene{{Naziv: "laptop", Dostupnost: "online", Zadnja: &malo, Zaostaje: 3, SamoDolazi: true,
 				Put: "SERVER sync", RTTMs: 35, RazlogPuta: razmjena.RazlogPutaNijeSeJavio}}},
-			[]string{"na mreži", "SERVER sync, 35 ms", "javlja se sam (kroz tunel)"}},
+			[]string{"na mreži", "SERVER sync, 35 ms", "javlja se kroz tunel"}},
 		{"prva razmjena", RazmjenaStanje{UMrezi: true,
 			Cvorovi:     []CvorRazmjene{{Naziv: "laptop", Dostupnost: "online", Zadnja: &malo, Primljeno: 5000, JosPrima: true}},
 			Arhiva:      ArhivaRazmjene{UKazalu: 298, Ugradjeno: 168, Ceka: 130, CekaBajtova: 12_400_000, Trenutno: "ugradnja paketa osijek"},

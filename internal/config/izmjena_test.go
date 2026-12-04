@@ -108,7 +108,7 @@ func TestIzmjenaDodajeKljuc(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := string(novi)
-	if !strings.Contains(s, "[sync]\nsve = false\n# Koliko se često čvor sam sinkronizira") || !strings.Contains(s, "auto_sync = '15m'") {
+	if !strings.Contains(s, "[sync]\nsve = false\n# Koliko se često računalo sinkronizira") || !strings.Contains(s, "auto_sync = '15m'") {
 		t.Errorf("ključ u postojećem odjeljku:\n%s", s)
 	}
 	if !strings.Contains(s, "# Centar obrane od poplava ovog računala") || !strings.Contains(s, "[kontakt]\n# Telefon na koji") {
