@@ -274,6 +274,29 @@ func (s *ZidService) Zadnji(ctx context.Context, perms *models.UserPermissions, 
 	if f.Limit <= 0 {
 		f.Limit = 50
 	}
+	return s.skupi(ctx, perms, f, krugovaStranice)
+}
+
+// Koliko komada knjige (po 200 verzija) čita stranica zida, a koliko
+// brojanje, i najviše događaja koje brojanje broji
+const (
+	krugovaStranice = 20
+	krugovaBrojanja = 100
+	najviseBrojanja = 10000
+)
+
+// Prebroji kaže koliko događaja prolazi filtar u cijelom razdoblju, bez
+// obzira na stranicu (Limit i Prije se ne gledaju). Potpuno je false kad je
+// brojanje stalo na granici, pa je broj najmanje toliki.
+func (s *ZidService) Prebroji(ctx context.Context, perms *models.UserPermissions, f FiltarZida) (int, bool, error) {
+	f.Prije, f.Limit = "", najviseBrojanja
+	out, dalje, err := s.skupi(ctx, perms, f, krugovaBrojanja)
+	return len(out), dalje == "", err
+}
+
+// skupi čita knjigu u komadima, najviše krugova puta, dok ne skupi f.Limit
+// vidljivih događaja; vraća i oznaku za listanje unatrag
+func (s *ZidService) skupi(ctx context.Context, perms *models.UserPermissions, f FiltarZida, krugova int) ([]Dogadjaj, string, error) {
 	f.Skriveni = s.skriveniIzvodjacu(perms, f.Skriveni)
 	entiteti := entitetiZida(f)
 	podrucja := s.podrucjaPoSektoru()
@@ -284,7 +307,7 @@ func (s *ZidService) Zadnji(ctx context.Context, perms *models.UserPermissions, 
 	prije := f.Prije
 	videneVeze := map[string]bool{}
 	// knjiga se čita u komadima dok se ne skupi dovoljno vidljivih događaja
-	for krug := 0; krug < 20 && len(out) < f.Limit; krug++ {
+	for krug := 0; krug < krugova && len(out) < f.Limit; krug++ {
 		verzije, err := s.rec.Recent(ctx, entiteti, prije, f.Od, f.Do, 200)
 		if err != nil {
 			return nil, "", err

@@ -341,11 +341,12 @@ func TestListEvents(t *testing.T) {
 		t.Fatalf("događanja: %+v", sve)
 	}
 	obrana := pozovi[OdgovorDogadjanja](t, s, k, "list_events", `{"module":"obrana","sector":"p","limit":1}`)
-	if obrana.Total != 1 || obrana.Events[0].Module != "Obrana" || obrana.Next == "" {
+	// total broji cijelo razdoblje, ne samo ovu stranicu
+	if obrana.Total != 3 || obrana.TotalAtLeast || len(obrana.Events) != 1 || obrana.Events[0].Module != "Obrana" || obrana.Next == "" {
 		t.Fatalf("obrana: %+v", obrana)
 	}
 	dalje := pozovi[OdgovorDogadjanja](t, s, k, "list_events", `{"module":"obrana","limit":500,"before":"`+obrana.Next+`"}`)
-	if dalje.Total != 2 {
+	if dalje.Total != 3 || len(dalje.Events) != 2 {
 		t.Errorf("starija obrana: %+v", dalje)
 	}
 	if danas := pozovi[OdgovorDogadjanja](t, s, k, "list_events", `{"from":"2000-01-01","to":"2000-01-02"}`); danas.Total != 0 {

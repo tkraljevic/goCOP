@@ -76,6 +76,7 @@ type Imenik interface {
 // Zid su Događanja (service.ZidService)
 type Zid interface {
 	Zadnji(ctx context.Context, perms *models.UserPermissions, f service.FiltarZida) ([]service.Dogadjaj, string, error)
+	Prebroji(ctx context.Context, perms *models.UserPermissions, f service.FiltarZida) (int, bool, error)
 }
 
 // IzvoriRegistara su servisi alata registara, obrane i Događanja
