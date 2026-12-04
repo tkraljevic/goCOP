@@ -64,8 +64,8 @@ func TestRedakODnevnikuZaMapu(t *testing.T) {
 		m     MapaArhive
 		treba string
 	}{
-		{NovaMapaArhive("podaci", "", PostavkeCvora{}), "Stablo arhive: isključeno, čvor arhivu samo prima"},
-		{NovaMapaArhive("pakete", "", PostavkeCvora{}), "Mapa paketa: isključena, čvor ne izdaje pakete"},
+		{NovaMapaArhive("podaci", "", PostavkeCvora{}), "Stablo arhive: isključeno, računalo arhivu samo prima"},
+		{NovaMapaArhive("pakete", "", PostavkeCvora{}), "Mapa paketa: isključena, računalo ne izdaje pakete"},
 		{NovaMapaArhive("podaci", projekt, PostavkeCvora{}), "Stablo arhive: " + projekt},
 		{NovaMapaArhive("pakete", nemaApsolutna, PostavkeCvora{}),
 			"Mapa paketa: " + nemaApsolutna + " (mape još nema, nastaje pri prvom izdavanju)"},
@@ -136,7 +136,7 @@ func TestVrataKadSuStabloIPaketiDrugdje(t *testing.T) {
 		"Mapa paketa nije pronađena.", filepath.Join(projekt, "data", "pakete"),
 		"Dok se to ne riješi, paketi se ne izdaju.")
 	for _, ne := range []string{"Nizovi bez datoteke se ne daju provjeriti", "Pogledaj što je u njoj",
-		"Na ovom čvoru još nije izdano nijedno izdanje", "Provjeri sve letve", "/administracija/izdavanje",
+		"Na ovom računalu još nije izdano nijedno izdanje", "Provjeri sve letve", "/administracija/izdavanje",
 		"/administracija/uvoz-izvora/pregled"} {
 		if strings.Contains(stranica, ne) {
 			t.Errorf("stranica ipak ima %q", ne)
@@ -151,9 +151,9 @@ func TestVrataNaNovomCvoru(t *testing.T) {
 	o, projekt := vrataUMapiBaze(t)
 	stranica := htmlUTekst(odgovor(o.h.ShowUvoz, httptestGet("/administracija/uvoz-niza"), o.pero, o.peroOvl).Body.String())
 	sadrziSve(t, "stranica", stranica,
-		"Stablo arhive još ne postoji.", "Čvor ga traži u <span class=\"mono\">"+filepath.Join(projekt, "data", "vodostaji"),
+		"Stablo arhive još ne postoji.", "Program ga traži u <span class=\"mono\">"+filepath.Join(projekt, "data", "vodostaji"),
 		"mapa nastaje pri prvom upisu.", "Ako stablo stoji drugdje, upiši podaci = '…' u",
-		"Na ovom čvoru još nije izdano nijedno izdanje.", "(mape još nema, nastaje pri prvom izdavanju)",
+		"Na ovom računalu još nije izdano nijedno izdanje.", "(mape još nema, nastaje pri prvom izdavanju)",
 		"Pogledaj što je u njoj", "Provjeri sve letve")
 	for _, ne := range []string{"nije pronađeno", "nije pronađena", "Nizovi bez datoteke se ne daju provjeriti"} {
 		if strings.Contains(stranica, ne) {
