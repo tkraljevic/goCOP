@@ -138,8 +138,8 @@ func TestPotvrdaVrijediOdPriOvjeri(t *testing.T) {
 	if err != nil || !ovjeren.Ovjeren() || !ovjeren.ImaPotvrdu(models.PotvrdaVrijedi) {
 		t.Fatalf("ovjera uz potvrdu: %+v %v", ovjeren, err)
 	}
-	if x, _ := o.akti.Get(ctx, a.ID); !x.ImaPotvrdu(models.PotvrdaVrijedi) || x.Potvrde[0].Tko != "Pero Perić" || !strings.Contains(x.Potvrde[0].Tekst, "je li to točno") {
-		t.Errorf("potvrda pri ovjeri nije zabilježena uz akt: %+v", x.Potvrde)
+	if x, err := o.akti.Get(ctx, a.ID); err != nil || !x.ImaPotvrdu(models.PotvrdaVrijedi) || x.Potvrde[0].Tko != "Pero Perić" || !strings.Contains(x.Potvrde[0].Tekst, "je li to točno") {
+		t.Errorf("potvrda pri ovjeri nije zabilježena uz akt: %+v %v", x, err)
 	}
 
 	// potvrda pri ovjeri skenom bilježi se kao i u goCOP-u; „Vrijedi od” u
