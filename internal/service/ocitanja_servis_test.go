@@ -282,16 +282,16 @@ func TestUpisOcitanjaIPrava(t *testing.T) {
 	if err := o.rs.Create(ctx, ovl, novo(o.probno)); err != nil {
 		t.Errorf("letva druge dionice istog sektora: %v", err)
 	}
-	odbijeno("gost", gost, novo(o.primjerovo), "nemate pravo")
-	odbijeno("bez ovlasti", nil, novo(o.primjerovo), "nemate pravo")
+	odbijeno("gost", gost, novo(o.primjerovo), "nemaš pravo")
+	odbijeno("bez ovlasti", nil, novo(o.primjerovo), "nemaš pravo")
 	odbijeno("neispravna letva", ovl, &models.Reading{StationID: "nije-uuid", MeasuredAt: sad, LevelCm: cmP(1)}, "neispravna postaja")
 	odbijeno("nepoznata letva", ovl, &models.Reading{StationID: uuid.NewString(), MeasuredAt: sad, LevelCm: cmP(1)}, "postaja ne postoji")
 	odbijeno("neispravan objekt", ovl, &models.Reading{StructureID: "nije-uuid", MeasuredAt: sad, LevelCm: cmP(1)}, "neispravan objekt")
 	odbijeno("nepoznat objekt", ovl, &models.Reading{StructureID: uuid.NewString(), MeasuredAt: sad, LevelCm: cmP(1)}, "objekt ne postoji")
 	// provjera prava ide prije provjere unosa, kao kod izmjene: gost ne
 	// dozna pravila unosa
-	odbijeno("gost s neispravnim unosom", gost, &models.Reading{StationID: o.probno.ID.String(), MeasuredAt: sad}, "nemate pravo")
-	odbijeno("gost s neispravnim unosom na objektu", gost, &models.Reading{StructureID: o.csProbni.ID.String(), MeasuredAt: sad}, "nemate pravo")
+	odbijeno("gost s neispravnim unosom", gost, &models.Reading{StationID: o.probno.ID.String(), MeasuredAt: sad}, "nemaš pravo")
+	odbijeno("gost s neispravnim unosom na objektu", gost, &models.Reading{StructureID: o.csProbni.ID.String(), MeasuredAt: sad}, "nemaš pravo")
 	// tko ima pravo, dobije grešku unosa
 	odbijeno("neispravan unos", ovl, &models.Reading{StationID: o.primjerovo.ID.String(), MeasuredAt: sad}, "bar napomenu")
 	odbijeno("i letva i objekt", ovl, &models.Reading{StationID: o.primjerovo.ID.String(), StructureID: o.csProbni.ID.String(),
@@ -316,7 +316,7 @@ func TestUpisOcitanjaIPrava(t *testing.T) {
 	if err := o.rs.Create(ctx, ovl, &models.Reading{StructureID: o.csProbni.ID.String(), MeasuredAt: sad, LevelCm: cmP(90)}); err != nil {
 		t.Errorf("objekt svog područja bez dionica: %v", err)
 	}
-	odbijeno("objekt drugog područja", ovl, &models.Reading{StructureID: o.ustava.ID.String(), MeasuredAt: sad, Gate: models.GateOpen}, "nemate pravo upisivati očitanja na Ustava Probna")
+	odbijeno("objekt drugog područja", ovl, &models.Reading{StructureID: o.ustava.ID.String(), MeasuredAt: sad, Gate: models.GateOpen}, "nemaš pravo upisivati očitanja na Ustava Probna")
 }
 
 func TestPravoUpisaNaObjekt(t *testing.T) {
@@ -387,14 +387,14 @@ func TestIzmjenaIBrisanjeOcitanja(t *testing.T) {
 	}
 
 	// tuđe očitanje na tuđoj letvi ne
-	if err := o.rs.Update(ctx, drugi, &models.Reading{ID: rd.ID, MeasuredAt: sad, LevelCm: cmP(1)}); err == nil || !strings.Contains(err.Error(), "nemate pravo mijenjati") {
+	if err := o.rs.Update(ctx, drugi, &models.Reading{ID: rd.ID, MeasuredAt: sad, LevelCm: cmP(1)}); err == nil || !strings.Contains(err.Error(), "nemaš pravo mijenjati") {
 		t.Errorf("tuđa izmjena: %v", err)
 	}
 	// provjera unosa ide nakon provjere prava, kao kod upisa
 	if err := o.rs.Update(ctx, autorOvl, &models.Reading{ID: rd.ID, MeasuredAt: sad}); err == nil || !strings.Contains(err.Error(), "bar napomenu") {
 		t.Errorf("neispravna izmjena: %v", err)
 	}
-	if err := o.rs.Update(ctx, drugi, &models.Reading{ID: rd.ID, MeasuredAt: sad}); err == nil || !strings.Contains(err.Error(), "nemate pravo mijenjati") {
+	if err := o.rs.Update(ctx, drugi, &models.Reading{ID: rd.ID, MeasuredAt: sad}); err == nil || !strings.Contains(err.Error(), "nemaš pravo mijenjati") {
 		t.Errorf("tuđa neispravna izmjena: %v", err)
 	}
 	if err := o.rs.Update(ctx, ovl, &models.Reading{ID: uuid.New(), MeasuredAt: sad, LevelCm: cmP(1)}); err == nil || !strings.Contains(err.Error(), "ne postoji") {
@@ -404,10 +404,10 @@ func TestIzmjenaIBrisanjeOcitanja(t *testing.T) {
 	// brisanje: tuđe ne; ni svoje, odkad briše samo onaj tko odgovara za
 	// letvu (Odluke (8. 10. 2026.), pitanje 9); rukovoditelj dionice letve
 	// briše i vrati obrisano
-	if _, err := o.rs.Delete(ctx, drugi, rd.ID); err == nil || !strings.Contains(err.Error(), "nemate pravo brisati") {
+	if _, err := o.rs.Delete(ctx, drugi, rd.ID); err == nil || !strings.Contains(err.Error(), "nemaš pravo brisati") {
 		t.Errorf("tuđe brisanje: %v", err)
 	}
-	if _, err := o.rs.Delete(ctx, autorOvl, rd.ID); err == nil || !strings.Contains(err.Error(), "nemate pravo brisati") {
+	if _, err := o.rs.Delete(ctx, autorOvl, rd.ID); err == nil || !strings.Contains(err.Error(), "nemaš pravo brisati") {
 		t.Errorf("autor briše svoje: %v", err)
 	}
 	_, rukovoditelj := o.pperic(t, "pperic-p11", dionicaDuznost("P.1.1", 1))
@@ -462,7 +462,7 @@ func TestZalijepljenaOcitanja(t *testing.T) {
 	// letva druge dionice istog sektora nije tuđa (Odluke (8. 10. 2026.),
 	// pitanje 8); Gost ne upisuje nigdje
 	_, gost := o.pperic(t, "pperic-gost", &models.Duty{Title: "Gost", Role: models.RoleGuest, ScopeType: models.ScopeAll})
-	if _, err := o.rs.UveziZalijepljena(ctx, gost, o.probno, niz()); err == nil || !strings.Contains(err.Error(), "nemate pravo") {
+	if _, err := o.rs.UveziZalijepljena(ctx, gost, o.probno, niz()); err == nil || !strings.Contains(err.Error(), "nemaš pravo") {
 		t.Errorf("gost: %v", err)
 	}
 	if _, err := o.rs.UveziZalijepljena(ctx, ovl, nil, niz()); err == nil {

@@ -30,8 +30,8 @@ func TestPrijenosKarteRijecima(t *testing.T) {
 		st   vektorskakarta.Stanje
 		zeli string
 	}{
-		"bez prijenosa": {vektorskakarta.Stanje{}, "Učitajte njezin .cop paket ispod."},
-		"kriva":         {vektorskakarta.Stanje{Los: true}, "Karta koja je stigla ne odgovara opisu. Učitajte je ponovno na računalu koje je ima."},
+		"bez prijenosa": {vektorskakarta.Stanje{}, "Učitaj njezin .cop paket ispod."},
+		"kriva":         {vektorskakarta.Stanje{Los: true}, "Karta koja je stigla ne odgovara opisu. Učitaj je ponovno na računalu koje je ima."},
 		"stiže":         {stize, "Karta stiže razmjenom: 48,0 MB od 115,0 MB (12 od 29 dijelova)."},
 		"čeka":          {ceka, "Karta čeka računalo koje je ima. Stiglo je 48,0 MB od 115,0 MB."},
 		"ništa":         {nista, "Karta čeka računalo koje je ima. Stiglo je 0 B od 115,0 MB."},
@@ -42,7 +42,7 @@ func TestPrijenosKarteRijecima(t *testing.T) {
 		}
 	}
 	r := httptest.NewRequest("GET", "/administracija/karte", nil)
-	if got := (&AktiHandler{}).prijenosKarte(r); got != "Učitajte njezin .cop paket ispod." {
+	if got := (&AktiHandler{}).prijenosKarte(r); got != "Učitaj njezin .cop paket ispod." {
 		t.Errorf("bez razmjene: %q", got)
 	}
 	// razmjena bez prijenosa karte (vektorskakarta.Novi) daje prazno stanje
@@ -62,7 +62,7 @@ func TestPrijenosKarteRijecima(t *testing.T) {
 	}
 	h := &AktiHandler{}
 	h.SetPeers(ps)
-	if got := h.prijenosKarte(r); got != "Učitajte njezin .cop paket ispod." {
+	if got := h.prijenosKarte(r); got != "Učitaj njezin .cop paket ispod." {
 		t.Errorf("razmjena bez prijenosa karte: %q", got)
 	}
 
@@ -71,7 +71,7 @@ func TestPrijenosKarteRijecima(t *testing.T) {
 	// stiže, koliko je stiglo
 	s := &Server{}
 	h.SetPrijenosKarte(func() *vektorskakarta.Prijenos { return s.prijenosKarte })
-	if got := h.prijenosKarte(r); got != "Učitajte njezin .cop paket ispod." {
+	if got := h.prijenosKarte(r); got != "Učitaj njezin .cop paket ispod." {
 		t.Errorf("poslužitelj bez prijenosa karte: %q", got)
 	}
 	k, err := vektorskakarta.SpremiKartu(bytes.NewReader(probnaPMTiles()), filepath.Join(t.TempDir(), "izvor"), "Baranja", "")

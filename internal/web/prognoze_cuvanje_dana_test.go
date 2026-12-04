@@ -74,18 +74,18 @@ func TestCuvanjeDanaNaPostavkama(t *testing.T) {
 	const upit = "?dan=2026-10-05&sat=12"
 
 	html := stranica(upit, dezurni)
-	ima(html, "Dan 5. 10. 2026. · bez događaja", "Poslije ostaje jedno, osim ako dan označite.",
+	ima(html, "Dan 5. 10. 2026. · bez događaja", "Poslije ostaje jedno, osim ako dan označiš.",
 		`href="/prognoze/postavke?dan=2026-10-05&amp;razlog=1&amp;sat=12#ranije"`, "Čuvaj cijeli dan")
 	nema(html, "Dani označeni rukom", `action="/prognoze/postavke/cuvaj-dan"`)
 	nema(stranica("", dezurni), `id="cuvanje-dana"`)
 
 	html = stranica(upit+"&razlog=1", dezurni)
-	ima(html, `action="/prognoze/postavke/cuvaj-dan"`, "Upišite zašto dan treba ostati cijeli; razlog vide svi.", `name="razlog"`,
+	ima(html, `action="/prognoze/postavke/cuvaj-dan"`, "Upiši zašto dan treba ostati cijeli; razlog vide svi.", `name="razlog"`,
 		`href="/prognoze/postavke?dan=2026-10-05&amp;sat=12#ranije" class="btn btn-link">Odustani`)
 	nema(stranica(upit+"&razlog=1", &models.UserPermissions{}), `action="/prognoze/postavke/cuvaj-dan"`, "Čuvaj cijeli dan")
 
 	kamo, poruka := posalji(h.CuvajDan, url.Values{"dan": {"2026-10-05"}, "sat": {"12"}, "razlog": {"  "}})
-	if !strings.Contains(kamo, "razlog=1") || poruka != "Dan nije označen: upišite zašto dan treba ostati cijeli." {
+	if !strings.Contains(kamo, "razlog=1") || poruka != "Dan nije označen: upiši zašto dan treba ostati cijeli." {
 		t.Errorf("prazan razlog: %s %q", kamo, poruka)
 	}
 	kamo, poruka = posalji(h.CuvajDan, url.Values{"dan": {"2026-10-05"}, "sat": {"12"}, "razlog": {"usporedba s mađarskom prognozom"}})
@@ -121,7 +121,7 @@ func TestCuvanjeDanaNaPostavkama(t *testing.T) {
 	if _, err := pdb.Exec(`INSERT INTO dani_dogadaja (dan, vrsta, izvor) VALUES ('2026-10-05', ?, '')`, prognoza.DogadajNiskaVoda); err != nil {
 		t.Fatal(err)
 	}
-	ima(stranica(upit, dezurni), "Dan 5. 10. 2026. · niska voda", "Poslije ostaju četiri, osim ako dan označite.")
+	ima(stranica(upit, dezurni), "Dan 5. 10. 2026. · niska voda", "Poslije ostaju četiri, osim ako dan označiš.")
 	if _, err := pdb.Exec(`INSERT INTO dani_dogadaja_do (vrsta, dokle) VALUES ('prorjedjivanje', ?)`, satNovog); err != nil {
 		t.Fatal(err)
 	}
@@ -144,10 +144,10 @@ func TestCuvanjeDanaNaPostavkama(t *testing.T) {
 	nema(html, `id="cuvanje-dana"`)
 	_ = baza.Close() // glavna baza više ne radi
 	nema(stranica(upit, dezurni), `id="cuvanje-dana"`, "Dani označeni rukom")
-	if _, poruka := posalji(h.CuvajDan, url.Values{"dan": {"2026-10-06"}, "razlog": {"proba"}}); poruka != "Dan nije označen: greška u bazi. Pokušajte ponovno." {
+	if _, poruka := posalji(h.CuvajDan, url.Values{"dan": {"2026-10-06"}, "razlog": {"proba"}}); poruka != "Dan nije označen: greška u bazi. Pokušaj ponovno." {
 		t.Errorf("oznaka na zatvorenoj bazi: %q", poruka)
 	}
-	if _, poruka := posalji(h.MakniOznakuDana, url.Values{"dan": {"2026-10-06"}}); poruka != "Oznaka nije maknuta zbog greške u bazi. Pokušajte ponovno." {
+	if _, poruka := posalji(h.MakniOznakuDana, url.Values{"dan": {"2026-10-06"}}); poruka != "Oznaka nije maknuta zbog greške u bazi. Pokušaj ponovno." {
 		t.Errorf("micanje na zatvorenoj bazi: %q", poruka)
 	}
 
@@ -182,11 +182,11 @@ func TestTekstRetkaDana(t *testing.T) {
 		stanje, opis string
 	}{
 		{prognoza.StanjeDana{Izdanja: 24}, "2026-10-28", true, false, "bez događaja",
-			"Sva 24 izdanja čuvaju se do 26. 1. 2027. Poslije ostaje jedno, osim ako dan označite."},
+			"Sva 24 izdanja čuvaju se do 26. 1. 2027. Poslije ostaje jedno, osim ako dan označiš."},
 		{prognoza.StanjeDana{Izdanja: 25}, "2026-10-28", false, false, "bez događaja",
 			"Svih 25 izdanja čuva se do 26. 1. 2027. Poslije ostaje jedno."},
 		{prognoza.StanjeDana{Izdanja: 23, NiskaVoda: true}, "2026-08-01", true, true, "niska voda",
-			"Sva 23 izdanja su još u bazi. Upišite zašto dan treba ostati cijeli; razlog vide svi."},
+			"Sva 23 izdanja su još u bazi. Upiši zašto dan treba ostati cijeli; razlog vide svi."},
 		{prognoza.StanjeDana{Izdanja: 4, NiskaVoda: true, Prorijedjen: true}, "2026-08-01", true, false, "prorijeđen",
 			"Od dana je ostalo 4 izdanja; obrisana se ne vraćaju."},
 	} {
@@ -209,7 +209,7 @@ func TestTekstRetkaDana(t *testing.T) {
 	if got := porukaOznake(models.ErrDugRazlog); got != "razlog je predug; najviše 500 znakova." {
 		t.Errorf("dug razlog: %q", got)
 	}
-	if got := porukaOznake(errors.New("disk")); got != "greška u bazi. Pokušajte ponovno." {
+	if got := porukaOznake(errors.New("disk")); got != "greška u bazi. Pokušaj ponovno." {
 		t.Errorf("nepoznata greška: %q", got)
 	}
 	for _, obrazac := range []url.Values{{"dan": {"nije"}, "sat": {"3"}}, {"dan": {"2026-10-05"}, "sat": {"24"}}, {"dan": {"2026-10-05"}, "sat": {"x"}}} {

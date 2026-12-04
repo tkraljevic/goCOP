@@ -165,7 +165,7 @@ func (s *JournalService) SpremiDezurstvo(ctx context.Context, u *models.User, pe
 		return errors.New("plan dežurstava vodi se uz dnevnik COP-a")
 	}
 	if d.UserID == "" || strings.TrimSpace(d.UserName) == "" {
-		return errors.New("odaberite osobu")
+		return errors.New("odaberi osobu")
 	}
 	uprava := s.UpravaCentra(perms, j)
 	sebe := d.UserID == u.ID.String() && s.MozeSebeUPlan(perms, o, j)
@@ -181,7 +181,7 @@ func (s *JournalService) SpremiDezurstvo(ctx context.Context, u *models.User, pe
 	}
 	d.Mjesto = models.MjestoZaOpis(d.Opis)
 	if d.Mjesto == "" {
-		return errors.New("odaberite opis rada s popisa")
+		return errors.New("odaberi opis rada s popisa")
 	}
 	if err := podrucjeDezurstva(o, d); err != nil {
 		return err
@@ -210,7 +210,7 @@ func razmakUDnevniku(j *models.Journal, d *models.Dezurstvo) error {
 		return errors.New("kraj dežurstva mora biti poslije početka")
 	}
 	if d.Do.Sub(d.Od) > 36*time.Hour {
-		return errors.New("dežurstvo dulje od 36 sati upišite kao više razmaka")
+		return errors.New("dežurstvo dulje od 36 sati upiši kao više razmaka")
 	}
 	if j.StartedAt != nil && d.Od.Before(*j.StartedAt) {
 		return fmt.Errorf("dnevnik počinje %s: dežurstvo prije toga u njega ne ide", j.StartedAt.In(models.Zagreb).Format("2.1.2006."))
@@ -306,7 +306,7 @@ const porukaPlanZakljucan = "plan dežurstava zaključen je ovjerom dnevnika COP
 
 // porukaIspravakTudjimOcima kaže zašto se zaključan plan ne ispravlja tuđim
 // očima
-const porukaIspravakTudjimOcima = "zaključan plan dežurstava ne ispravlja se tuđim očima: uz ispravak se zapisuje ime onoga tko ga radi; vratite se svojim očima"
+const porukaIspravakTudjimOcima = "zaključan plan dežurstava ne ispravlja se tuđim očima: uz ispravak se zapisuje ime onoga tko ga radi; vrati se svojim očima"
 
 // ispravakZakljucenogPlana: plan dežurstava zaključava se ovjerom dnevnika
 // COP-a (Odluke (30. 10. 2026.), 5). Poslije ovjere plan ispravlja samo
@@ -325,7 +325,7 @@ func (s *JournalService) ispravakZakljucenogPlana(ctx context.Context, u *models
 		return "", errors.New(porukaIspravakTudjimOcima)
 	}
 	if strings.TrimSpace(razlog) == "" {
-		return "", errors.New("plan dežurstava zaključen je ovjerom dnevnika COP-a: za ispravak upišite razlog")
+		return "", errors.New("plan dežurstava zaključen je ovjerom dnevnika COP-a: za ispravak upiši razlog")
 	}
 	return models.TragIspravkaNakonOvjere(u.FullName, time.Now().In(models.Zagreb), razlog), nil
 }
@@ -345,7 +345,7 @@ func (s *JournalService) PlanSpremanZaOvjeru(ctx context.Context, j *models.Jour
 		}
 	}
 	if n > 0 {
-		return fmt.Errorf("ovjera zaključava plan dežurstava, a u njemu još ima nepotvrđenih dežurstava (%d): najprije ih potvrdite ili maknite", n)
+		return fmt.Errorf("ovjera zaključava plan dežurstava, a u njemu još ima nepotvrđenih dežurstava (%d): najprije ih potvrdi ili makni", n)
 	}
 	return nil
 }
@@ -409,7 +409,7 @@ func napomenaIzmjene(cur, d *models.Dezurstvo, tko string) error {
 func samoPostojeciTragovi(staro, novo string) error {
 	for _, trag := range tragoviPrograma(novo) {
 		if !strings.Contains(staro, trag) {
-			return errors.New("bilješke o ispravku („[opis ispravio …]”, „[ispravak nakon ovjere …]”) upisuje program kad uprava centra ispravi plan; uklonite ih iz napomene")
+			return errors.New("bilješke o ispravku („[opis ispravio …]”, „[ispravak nakon ovjere …]”) upisuje program kad uprava centra ispravi plan; ukloni ih iz napomene")
 		}
 	}
 	return nil
@@ -467,7 +467,7 @@ func (s *JournalService) PotvrdiDezurstvo(ctx context.Context, u *models.User, p
 		return err
 	}
 	if d.ZaProvjeru() {
-		return errors.New("mjesto rada nije poznato: najprije ispravite opis rada izborom s popisa, pa potvrdite")
+		return errors.New("mjesto rada nije poznato: najprije ispravi opis rada izborom s popisa, pa potvrdi")
 	}
 	if d.Potvrdeno() {
 		return nil
@@ -480,7 +480,7 @@ func (s *JournalService) PotvrdiDezurstvo(ctx context.Context, u *models.User, p
 
 // porukaIzvodjacovRazmak: upis poslovođe izvođača ostao je u planu iz
 // ranijeg izdanja programa; ne potvrđuje se i ne ispravlja, nego se miče
-const porukaIzvodjacovRazmak = "izvođač ne ulazi u plan dežurstava: ovaj upis se ne potvrđuje ni ne ispravlja, maknite ga iz plana"
+const porukaIzvodjacovRazmak = "izvođač ne ulazi u plan dežurstava: ovaj upis se ne potvrđuje ni ne ispravlja, makni ga iz plana"
 
 // dezurstvoBezIzvodjaca čita dežurstvo id iz plana dnevnika j za potvrdu ili
 // ispravak opisa. Dežurstvo osobe koja je danas izvođač se ne potvrđuje ni
@@ -537,7 +537,7 @@ func (s *JournalService) IspraviOpisDezurstva(ctx context.Context, u *models.Use
 	}
 	mjesto := models.MjestoZaOpis(opis)
 	if mjesto == "" {
-		return false, errors.New("odaberite opis rada s popisa")
+		return false, errors.New("odaberi opis rada s popisa")
 	}
 	d, err := s.dezurstvoBezIzvodjaca(ctx, j, id)
 	if err != nil {
@@ -954,7 +954,7 @@ func (s *JournalService) PreuzmiDezurstvo(ctx context.Context, u *models.User, p
 		return errors.New("dežurstvo preuzima tko radi u sektoru centra, osim izvođača")
 	}
 	if j.DezurniID == u.ID.String() {
-		return errors.New("već dežurate")
+		return errors.New("već dežuraš")
 	}
 	sad := time.Now().In(models.Zagreb)
 	if err := s.zakljuciPrethodnika(ctx, u, perms, j, sad); err != nil {
@@ -969,7 +969,7 @@ func (s *JournalService) PreuzmiDezurstvo(ctx context.Context, u *models.User, p
 }
 
 // porukaPreuzimanjeOdIzvodjaca kaže tko zaključuje smjenu izvođača
-const porukaPreuzimanjeOdIzvodjaca = "sada dežura izvođač: njegovu smjenu predaje voditelj ili zamjenik centra, pa tek onda preuzmite dežurstvo"
+const porukaPreuzimanjeOdIzvodjaca = "sada dežura izvođač: njegovu smjenu predaje voditelj ili zamjenik centra, pa tek onda preuzmi dežurstvo"
 
 // zakljuciPrethodnika: tko preuzme dok prethodnik nije predao, zaključi mu
 // dežurstvo tim trenutkom. Smjenu izvođača tako zaključuje samo uprava
@@ -992,7 +992,7 @@ func (s *JournalService) zakljuciPrethodnika(ctx context.Context, u *models.User
 }
 
 // porukaPredajaBezOvlasti: ovlasti osobe nisu se dale pročitati
-const porukaPredajaBezOvlasti = "dežurstvo nije predano: vaše ovlasti nisu se mogle pročitati; prijavite se ponovno"
+const porukaPredajaBezOvlasti = "dežurstvo nije predano: tvoje ovlasti nisu se mogle pročitati; prijavi se ponovno"
 
 // porukaPredajaIzvodjaca kaže tko predaje smjenu izvođača
 const porukaPredajaIzvodjaca = "izvođač ne piše u dnevnik COP-a ni pri predaji: smjenu izvođača predaje voditelj ili zamjenik centra"

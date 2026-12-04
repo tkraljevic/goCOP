@@ -63,5 +63,5 @@ func (s Structure) ProvjeriSmjerRada() error {
 	case "", SmjerOdvodnja, SmjerNavodnjavanje, SmjerOdvodnjaINavodnjavanje:
 		return nil
 	}
-	return fmt.Errorf("smjer rada %q nije poznat: odaberite odvodnju, navodnjavanje ili oboje", s.SmjerRada)
+	return fmt.Errorf("smjer rada %q nije poznat: odaberi odvodnju, navodnjavanje ili oboje", s.SmjerRada)
 }
