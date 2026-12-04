@@ -193,7 +193,7 @@ func TestUputaZaMapuKojeNema(t *testing.T) {
 	paketi := Mapa{Kljuc: "pakete", Zadano: "pakete", Puna: "/projekt/data/pakete",
 		Postavke: "/projekt/data/gocop.toml", Zastavica: "-pakete"}
 	if g, treba := paketi.Uputa(), "Zastavica -pakete 'pakete' ne počinje od korijena diska, pa se računa "+
-		"od mape iz koje je goCOP pokrenut. Ako mapa paketa stoji drugdje, zadajte punu putanju zastavicom "+
+		"od mape iz koje je goCOP pokrenut. Ako mapa paketa stoji drugdje, zadaj punu putanju zastavicom "+
 		"-pakete '…' pri pokretanju. Zastavica je jača od datoteke /projekt/data/gocop.toml, pa upis u "+
 		"datoteku ne pomaže."; g != treba {
 		t.Errorf("uputa sa zastavicom:\n%s\ntreba:\n%s", g, treba)
