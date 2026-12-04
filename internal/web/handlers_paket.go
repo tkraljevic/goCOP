@@ -318,7 +318,7 @@ func (h *StationsHandler) potpisPaketa(r *http.Request, s *arhiva.Sadrzaj) (stri
 func opisPotpisnika(izdao string, p peers.Potpisnik) (string, error) {
 	switch p {
 	case peers.PotpisnikClan:
-		return "Paket je potpisao čvor " + izdao + ", član mreže.", nil
+		return "Paket je potpisalo računalo " + izdao + ", član mreže.", nil
 	case peers.PotpisnikOvoRacunalo:
 		return "Paket je potpisalo ovo računalo.", nil
 	}

@@ -284,7 +284,7 @@ func TestPovijestSHydroViewaOdbija(t *testing.T) {
 		{"prazno razdoblje", o, o.pero, o.peroOvl, "letva=primjerovo&od=2001-03-05&do=2001-03-01", http.StatusOK,
 			"Razdoblje je prazno: datum od mora biti prije datuma do."},
 		{"bez računa", bezRacuna, bezRacuna.pero, bezRacuna.peroOvl, "letva=primjerovo&sliv=primjerica", http.StatusOK,
-			"račun za HydroView nije upisan na ovom čvoru (Administracija → Telemetrija)"},
+			"račun za HydroView nije upisan na ovom računalu (Administracija → Telemetrija)"},
 	} {
 		t.Run(s.opis, func(t *testing.T) {
 			w := odgovor(s.o.h.PreuzmiHidroView, obicniObrazac("/administracija/uvoz-izvora/hidroview", s.tijelo), s.u, s.p)

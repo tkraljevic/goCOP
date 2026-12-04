@@ -214,7 +214,7 @@ func TestKrivuljeUpisOdbija(t *testing.T) {
 	log.SetOutput(&dnevnik)
 	t.Cleanup(func() { log.SetOutput(os.Stderr) })
 	necitljiva := "Datoteka krivulja letve primjerovo ne da se pročitati, pa se izvoz ne može spojiti s njom. " +
-		"Razlog je zapisan u dnevnik čvora."
+		"Razlog je zapisan u dnevnik programa."
 	if g := posalji(); g != necitljiva || !strings.Contains(dnevnik.String(), put) {
 		t.Errorf("mapa hq je datoteka: %q, dnevnik %q", g, dnevnik.String())
 	}

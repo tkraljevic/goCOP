@@ -795,7 +795,7 @@ func (u *Uvoznik) letveKruga(letve []models.Station) []models.Station {
 	if u.Preuzima != nil && !u.Preuzima() {
 		// Vodostaje preuzima drugi čvor i stižu razmjenom; krug ide dalje
 		// zbog prognoze, ako je ovaj čvor izdaje.
-		u.Redak("vodostaje s izvora preuzima drugi čvor; stižu razmjenom")
+		u.Redak("vodostaje s izvora preuzima drugo računalo; stižu razmjenom")
 		return nil
 	}
 	return letve
