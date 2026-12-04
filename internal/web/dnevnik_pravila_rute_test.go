@@ -155,12 +155,12 @@ func TestPlanOvjerenogDnevnikaKrozRute(t *testing.T) {
 	if err := h.pripremiOvjeruCOP(ctx, cijeli, models.NewUserPermissions(*cijeli), zavrsen(), time.Now()); err == nil || !strings.Contains(err.Error(), "nepotvrđenih") {
 		t.Errorf("ovjera s nepotvrđenim dežurstvom: %v", err)
 	}
-	// tko nije voditelj COP-a čuje samo da ne ovjerava, a ne stanje plana
+	// tko nije voditelj COP-a ni zamjenik čuje samo da ne ovjerava, a ne stanje plana
 	dezurni, err := p.users.GetUserByID(operater.ID)
 	if err != nil || dezurni == nil {
 		t.Fatalf("dežurni: %v", err)
 	}
-	if err := h.pripremiOvjeruCOP(ctx, dezurni, models.NewUserPermissions(*dezurni), zavrsen(), time.Now()); err == nil || !strings.Contains(err.Error(), "ovjerava voditelj COP-a") {
+	if err := h.pripremiOvjeruCOP(ctx, dezurni, models.NewUserPermissions(*dezurni), zavrsen(), time.Now()); err == nil || !strings.Contains(err.Error(), "ovjerava voditelj COP-a ili zamjenik") {
 		t.Errorf("ovjera dežurnog: %v", err)
 	}
 	// kontrola: dnevnik s praznim planom i upisanim krajem priprema se za ovjeru
