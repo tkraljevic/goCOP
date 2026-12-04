@@ -220,13 +220,13 @@ func (h *PostavljanjeHandler) predajPopis(w http.ResponseWriter, d PocetneLozink
 	if err := h.tmplLozinke.ExecuteTemplate(&b, "pocetne_lozinke.html", d); err != nil {
 		h.lozinke.vrati(d.Popis)
 		log.Printf("postavljanje: stranica privremenih lozinki: %v", err)
-		http.Error(w, "Popis se sad ne može pokazati. Pokušajte ponovno.", http.StatusInternalServerError)
+		http.Error(w, "Popis se sad ne može pokazati. Pokušaj ponovno.", http.StatusInternalServerError)
 		return
 	}
 	if err := h.zapisiPreuzimanje(); err != nil {
 		h.lozinke.vrati(d.Popis)
 		log.Printf("postavljanje: preuzimanje popisa privremenih lozinki nije zapisano: %v", err)
-		http.Error(w, "Popis se sad ne može pokazati. Pokušajte ponovno.", http.StatusInternalServerError)
+		http.Error(w, "Popis se sad ne može pokazati. Pokušaj ponovno.", http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
@@ -268,7 +268,7 @@ func (h *PostavljanjeHandler) PrikaziLozinke(w http.ResponseWriter, r *http.Requ
 	d.Dopusteno = h.dopustenoLozinke(r, kod)
 	status := http.StatusOK
 	if !d.Dopusteno && kod != "" {
-		d.Error = "Kod ne vrijedi. Prepišite ga iz dnevnika čvora (redak „Postavljanje: …”)."
+		d.Error = "Kod ne vrijedi. Prepiši ga iz dnevnika čvora (redak „Postavljanje: …”)."
 		status = http.StatusForbidden
 	}
 	h.iscrtajLozinke(w, status, d)

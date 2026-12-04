@@ -60,9 +60,9 @@ var razloziSlanja = []struct {
 	prolazno bool   // novi PIN može otići bez administratora (veza, ograničenje)
 	dodatak  string // što osoba može učiniti
 }{
-	{"adresa", service.ErrNemaAdrese, false, "Upišite je na profilu iz ureda ili zamolite administratora"},
-	{"domena", service.ErrAdresaNijeDopustena, false, "Službenu adresu upišite na profilu iz ureda; ako vam je službena adresa izvan domene (npr. u tvrtki izvođača), zamolite administratora da je potvrdi"},
-	{"zajednicka", service.ErrZajednickaAdresa, false, "Zamolite administratora da to ispravi"},
+	{"adresa", service.ErrNemaAdrese, false, "Upiši je na profilu iz ureda ili zamoli administratora"},
+	{"domena", service.ErrAdresaNijeDopustena, false, "Službenu adresu upiši na profilu iz ureda; ako ti je službena adresa izvan domene (npr. u tvrtki izvođača), zamoli administratora da je potvrdi"},
+	{"zajednicka", service.ErrZajednickaAdresa, false, "Zamoli administratora da to ispravi"},
 	{"posiljatelj", service.ErrNemaPosiljatelja, false, ""},
 	{"neispravan", service.ErrPosiljateljNeispravan, false, ""},
 	{"zastalo", service.ErrSlanjeZastalo, true, ""},
@@ -95,7 +95,7 @@ func porukaRazloga(oznaka string) (string, bool) {
 
 // porukaSamoHTTPS je odgovor na prijavu izvana preko nešifriranog http-a:
 // preglednik kolačić prijave na čekanju (__Host-, Secure) ondje ne prima
-const porukaSamoHTTPS = "Prijava izvana s PIN-om radi samo preko HTTPS-a, na adresi koja počinje s https://; iz lokalne mreže prijavite se izravno."
+const porukaSamoHTTPS = "Prijava izvana s PIN-om radi samo preko HTTPS-a, na adresi koja počinje s https://; iz lokalne mreže prijavi se izravno."
 
 // zapocniDrugiKorak otvara prijavu na čekanju (i šalje PIN) za osobu kojoj
 // je lozinka točna, postavlja kolačić i vodi na upis PIN-a. Izvana preko
@@ -110,7 +110,7 @@ func (h *AuthHandler) zapocniDrugiKorak(w http.ResponseWriter, r *http.Request, 
 	p, err := dk.ZapocniPrijavu(r.Context(), user, ip, r.UserAgent())
 	if err != nil {
 		log.Printf("prijava izvana: prijava na čekanju za %s nije otvorena: %v", user.Username, err)
-		h.prikaziPrijavu(w, r, http.StatusInternalServerError, "Prijava izvana trenutačno ne radi. Prijavite se iz ureda (lokalna mreža) ili javite administratoru.")
+		h.prikaziPrijavu(w, r, http.StatusInternalServerError, "Prijava izvana trenutačno ne radi. Prijavi se iz ureda (lokalna mreža) ili javi administratoru.")
 		return
 	}
 	postaviPrijavuNaCekanju(w, r, p.Token)
@@ -174,7 +174,7 @@ func (h *AuthHandler) prijavaPrekinuta(w http.ResponseWriter, r *http.Request, e
 		h.prikaziPrijavu(w, r, http.StatusOK, "Korisnički račun je isključen")
 	default:
 		log.Printf("prijava izvana: %v", err)
-		h.prikaziPrijavu(w, r, http.StatusInternalServerError, "Prijava nije uspjela. Pokušajte ponovno ili se prijavite iz ureda.")
+		h.prikaziPrijavu(w, r, http.StatusInternalServerError, "Prijava nije uspjela. Pokušaj ponovno ili se prijavi iz ureda.")
 	}
 }
 
@@ -283,7 +283,7 @@ func (h *AuthHandler) HandlePIN(w http.ResponseWriter, r *http.Request) {
 	p := h.podaciPIN(st)
 
 	if ok, wait := h.zauzmiUnosKoda(keys); !ok {
-		p.Error = fmt.Sprintf("Previše neuspjelih pokušaja prijave. Pokušajte ponovno za %d min.", int(wait.Minutes())+1)
+		p.Error = fmt.Sprintf("Previše neuspjelih pokušaja prijave. Pokušaj ponovno za %d min.", int(wait.Minutes())+1)
 		h.prikaziPIN(w, http.StatusTooManyRequests, p)
 		return
 	}

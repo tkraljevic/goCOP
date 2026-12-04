@@ -217,7 +217,7 @@ func TestRezervniKodoviJednomIBezSpremanja(t *testing.T) {
 
 	// kodovi vrijede samo na čvoru na kojem su napravljeni: profil to kaže
 	// i iz lokalne mreže upućuje na javni čvor
-	if b := o.posalji(zahtjevIzvana{stvarni: ana}, http.MethodGet, "/profile", nil).Body.String(); !strings.Contains(b, `Kodovi vrijede samo na čvoru <span class="mono">cop-laptop</span>`) || !strings.Contains(b, "napravite ih na javnom čvoru") {
+	if b := o.posalji(zahtjevIzvana{stvarni: ana}, http.MethodGet, "/profile", nil).Body.String(); !strings.Contains(b, `Kodovi vrijede samo na čvoru <span class="mono">cop-laptop</span>`) || !strings.Contains(b, "napravi ih na javnom čvoru") {
 		t.Error("profil iz lokalne mreže mora reći da kodovi vrijede samo na ovom čvoru i uputiti na javni")
 	}
 	if b := o.posalji(zahtjevIzvana{stvarni: ana, izvana: true}, http.MethodGet, "/profile", nil).Body.String(); !strings.Contains(b, "kodovi napravljeni ovdje vrijede za prijavu izvana") {
@@ -512,7 +512,7 @@ func TestPromjenaVlastiteAdreseNaProfilu(t *testing.T) {
 		t.Fatalf("izvana: %s, adresa %s", w.Header().Get("Location"), adresa())
 	}
 	w = o.posalji(zahtjevIzvana{stvarni: ana, izvana: true}, http.MethodGet, "/profile", nil)
-	if !strings.Contains(w.Body.String(), "ne možete mijenjati izvana") || !regexp.MustCompile(`id="email"[^>]*readonly`).MatchString(w.Body.String()) {
+	if !strings.Contains(w.Body.String(), "ne možeš mijenjati izvana") || !regexp.MustCompile(`id="email"[^>]*readonly`).MatchString(w.Body.String()) {
 		t.Fatal("profil izvana mora zaključati adresu i reći zašto")
 	}
 	// spremanje ostalih kontakata izvana i dalje radi
@@ -916,7 +916,7 @@ func TestProfilPristupOdjeljcima(t *testing.T) {
 	sef := o.racun("sef", "sefova-lozinka", "sef@voda.hr", true)
 
 	b := o.posalji(zahtjevIzvana{stvarni: sef, vidi: ana}, http.MethodGet, "/profile", nil).Body.String()
-	for _, want := range []string{"Gledate tuđim očima: spremanje mijenja kontakte osobe", "lozinka te osobe ovdje se ne mijenja", "e-pošta te osobe ne vidi se i ne mijenja"} {
+	for _, want := range []string{"Gledaš tuđim očima: spremanje mijenja kontakte osobe", "lozinka te osobe ovdje se ne mijenja", "e-pošta te osobe ne vidi se i ne mijenja"} {
 		if !strings.Contains(b, want) {
 			t.Errorf("tuđim očima Profil ne kaže %q", want)
 		}
