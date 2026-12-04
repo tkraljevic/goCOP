@@ -156,7 +156,7 @@ func (h *AktiHandler) HandleProbnoPismo(w http.ResponseWriter, r *http.Request) 
 		Za:      u.Email,
 		Predmet: "goCOP: probno pismo",
 		Tekst: "Ovo je probno pismo iz goCOP-a, poslano iz Administracije › E-pošta.\n\n" +
-			"Slanje s vašeg računa radi. Istim putem goCOP šalje ovjerene akte primateljima „na znanje”.",
+			"Slanje s tvog računa radi. Istim putem goCOP šalje ovjerene akte primateljima „na znanje”.",
 	})
 	if err != nil {
 		redirectWith(w, r, "/administracija/posta", "error", "Probno pismo nije poslano: "+err.Error())
@@ -288,7 +288,7 @@ func (h *AktiHandler) HandlePosalji(w http.ResponseWriter, r *http.Request) {
 		poruka += " Kopija je poslana i vama."
 	}
 	if len(ishod.Greske) > 0 {
-		redirectWith(w, r, natrag+"#slanje", "error", poruka+" Nije prošlo: "+strings.Join(ishod.Greske, "; ")+". Pokušajte ponovno za te adrese.")
+		redirectWith(w, r, natrag+"#slanje", "error", poruka+" Nije prošlo: "+strings.Join(ishod.Greske, "; ")+". Pokušaj ponovno za te adrese.")
 		return
 	}
 	if err != nil {
@@ -410,5 +410,5 @@ func (h *AktiHandler) HandlePosta(w http.ResponseWriter, r *http.Request) {
 		redirectWith(w, r, "/profile/posta", "upozorenje", upozorenje)
 		return
 	}
-	redirectWith(w, r, "/profile/posta", "success", "Lozinka je provjerena i spremljena. Kad je u tvrtki promijenite, upišite novu ovdje.")
+	redirectWith(w, r, "/profile/posta", "success", "Lozinka je provjerena i spremljena. Kad je u tvrtki promijeniš, upiši novu ovdje.")
 }

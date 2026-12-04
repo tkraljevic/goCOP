@@ -123,7 +123,7 @@ func zamijeniUDijelu(d *radniDio, c models.CiljUpute, stari, novi string) string
 		return nemaRijeci(stari)
 	case len(bez) > 0:
 		return "Riječi »" + stari + "« nema u " + nazivRazine(m[0].c) + " " + popisZaNapomenu(bez) +
-			", pa ondje nisu zamijenjene. Provjerite odredbu."
+			", pa ondje nisu zamijenjene. Provjeri odredbu."
 	}
 	return ""
 }
