@@ -13,7 +13,7 @@
 <div class="page-header list-glava">
   <div>
     <h1 class="page-title" data-naziv-stranice>Propisi</h1>
-    <p class="page-desc">Propisi o obrani od poplava i drugi, učitani iz Narodnih novina. Rade i bez interneta.</p>
+    <p class="page-desc">Propisi o obrani od poplava i drugi, iz Narodnih novina i drugih službenih izvora. Rade i bez interneta.</p>
   </div>
   {{if .JeAdministrator}}<a href="/propisi/ucitaj" class="btn btn-primary samo-racunalo">{{icon "download"}} Učitaj iz Narodnih novina</a>{{end}}
 </div>
@@ -24,15 +24,15 @@
     <input type="search" id="propisi-q" name="q" value="{{.Upit}}" class="form-control" placeholder="npr. pripremno stanje ili točka XXIII.">
     <button type="submit" class="btn btn-primary">{{icon "search"}} Traži</button>
   </div>
-  <p class="form-help">Traži po riječima u tekstu svih propisa, i u drugim padežima. Točku ili članak možete tražiti i brojem, npr. XXIII. ili članak 119.</p>
+  <p class="form-help">Traži po riječima u tekstu svih propisa, i u drugim padežima. Točku ili članak možeš tražiti i brojem, npr. XXIII. ili članak 119.</p>
 </form>
 
 {{with .Pretraga}}
 <section class="propisi-rezultat" aria-label="Rezultat pretrage">
   {{if .Prekratko}}
-  <p class="reg-empty">Upišite barem tri slova ili broj točke ili članka.</p>
+  <p class="reg-empty">Upiši barem tri slova ili broj točke ili članka.</p>
   {{else if not .PoPropisu}}
-  <p class="reg-empty">Ništa nije pronađeno za „{{.Upit}}”{{if .USvima}} u ovom propisu. <a href="{{.USvima}}">Traži u svim propisima</a>{{else}}. Pokušajte s početkom riječi, npr. „pripremn”, ili s brojem točke ili članka.{{end}}</p>
+  <p class="reg-empty">Ništa nije pronađeno za „{{.Upit}}”{{if .USvima}} u ovom propisu. <a href="{{.USvima}}">Traži u svim propisima</a>{{else}}. Pokušaj s početkom riječi, npr. „pripremn”, ili s brojem točke ili članka.{{end}}</p>
   {{else}}
   <p class="propisi-sazetak">{{.Sazetak}}</p>
   {{with .Cipovi}}
@@ -67,7 +67,7 @@
       {{with .Opis}}<p class="form-help">{{.}}</p>{{end}}
       <ul class="kartica-redovi">
         {{range .Propisi}}
-        <li><a class="redak" href="/propisi/{{.Adresa}}">{{icon "scale"}}<span class="redak-tekst"><span class="redak-glavno">{{.Naziv}}</span><span class="redak-sporedno">{{.Izdanje}}{{with .Opseg.Opis}} · {{.}}{{end}}</span><span class="redak-sporedno">izvorni tekst{{if .Izmjena}} · {{.Izmjena}} {{uzBroj .Izmjena "izmjena" "izmjene" "izmjena"}}{{end}} · učitano {{datumDana .CreatedAt}}</span></span>{{icon "chevron-right"}}</a></li>
+        <li><a class="redak" href="/propisi/{{.Adresa}}">{{icon "scale"}}<span class="redak-tekst"><span class="redak-glavno">{{.Naziv}}</span><span class="redak-sporedno">{{.Izdanje}}{{with .Opseg.Opis}} · {{.}}{{end}}</span><span class="redak-sporedno">{{if not .StanjeNepoznato}}{{with .Stanje}}pročišćeni tekst · {{.}}{{else}}izvorni tekst{{end}}{{if .Izmjena}} · {{end}}{{end}}{{if .Izmjena}}{{.Izmjena}} {{uzBroj .Izmjena "izmjena" "izmjene" "izmjena"}}{{end}} · učitano {{datumDana .CreatedAt}}</span></span>{{icon "chevron-right"}}</a></li>
         {{end}}
       </ul>
     </section>
@@ -77,10 +77,10 @@
 {{else}}
 <div class="reg-empty">
   <p>Još nema učitanih propisa.</p>
-  {{if .JeAdministrator}}<p>Prvi propis učitajte gumbom „Učitaj iz Narodnih novina”.</p>{{else}}<p>Propise učitava globalni administrator. Kad ih učita, stižu na sva računala.</p>{{end}}
+  {{if .JeAdministrator}}<p>Prvi propis učitaj gumbom „Učitaj iz Narodnih novina”.</p>{{else}}<p>Propise učitava globalni administrator. Kad ih učita, stižu na sva računala.</p>{{end}}
 </div>
 {{end}}
 {{end}}
 
-<p class="form-help propisi-napomena">Prikazan je izvorni tekst, a uz članke koje je izmjena mijenjala stoji oznaka „mijenjan NN …”. Službeni tekst je onaj u Narodnim novinama.</p>
+<p class="form-help propisi-napomena">Kad je izmjena unesena u pročišćeni tekst, prikazan je pročišćeni tekst. Inače je prikazan izvorni tekst, a uz članke koje je izmjena mijenjala stoji oznaka „mijenjan NN …”. Službeni tekst je onaj u Narodnim novinama ili odobreni akt.</p>
 {{end}}

@@ -154,7 +154,7 @@ func TestStornoAkta(t *testing.T) {
 
 	_, _, err := o.akti.Storniraj(ctx, o.ovlasti, o.rukovod, a1.ID, "pogrešan stadij")
 	var kasniji *service.KasnijiAktError
-	if !errors.As(err, &kasniji) || kasniji.Kasniji.ID != a2.ID || !strings.Contains(err.Error(), "Najprije poništite kasniji akt.") {
+	if !errors.As(err, &kasniji) || kasniji.Kasniji.ID != a2.ID || !strings.Contains(err.Error(), "Najprije poništi kasniji akt.") {
 		t.Errorf("poništenje ranijeg akta: %v", err)
 	}
 	if _, _, err := o.akti.Storniraj(ctx, o.vodOvl, o.vodocuv, a2.ID, "pogrešan stadij"); !errors.Is(err, service.ErrUnauthorized) {

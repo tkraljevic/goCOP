@@ -153,7 +153,7 @@
       </select>
     </label>
     <label class="unos-polje unos-javio">
-      <span>javio</span><input type="text" id="z-reported" name="reported_by" class="form-control" placeholder="tko, kad niste vi" autocomplete="off">
+      <span>javio</span><input type="text" id="z-reported" name="reported_by" class="form-control" placeholder="tko, kad nisi ti" autocomplete="off">
     </label>
     <details class="unos-dan">
       <summary title="Zapis za drugi dan">dan: <span class="unos-dan-vrijednost">danas</span></summary>
@@ -187,23 +187,23 @@
   {{icon "lock"}}
   <p><strong>Dnevnik je ovjeren.</strong> Zaključio i potpisao {{.Journal.Zakljucio}}, {{.Journal.ZakljucenoAt.Format "2. 1. 2006. u 15:04"}}.
     Izvornik dnevnika, PDF kakav je ovjeren, nije na ovom računalu, pa se ovdje ne može otvoriti ni provjeriti.
-    Ovo računalo ga traži razmjenom; ako vam treba sada, otvorite ga na računalu na kojem je dnevnik ovjeren.</p>
+    Ovo računalo ga traži razmjenom; ako ti treba sada, otvori ga na računalu na kojem je dnevnik ovjeren.</p>
 </div>
 {{else if .IzvornikCOP.NijeProcitan}}
 {{/* Izvornik se nije dao pročitati: ne zna se je li neispravan, pa se to
      i ne tvrdi. */}}
-<div class="alert alert-error">{{icon "x"}} <strong>Dnevnik je ovjeren ({{.Journal.Zakljucio}}, {{.Journal.ZakljucenoAt.Format "2. 1. 2006. u 15:04"}}), ali se izvornik dnevnika nije dao pročitati</strong>, pa se ovdje ne može otvoriti ni provjeriti. Pokušajte ponovno; ako se ponovi, javite administratoru.</div>
+<div class="alert alert-error">{{icon "x"}} <strong>Dnevnik je ovjeren ({{.Journal.Zakljucio}}, {{.Journal.ZakljucenoAt.Format "2. 1. 2006. u 15:04"}}), ali se izvornik dnevnika nije dao pročitati</strong>, pa se ovdje ne može otvoriti ni provjeriti. Pokušaj ponovno; ako se ponovi, javi administratoru.</div>
 {{else}}
-<div class="alert alert-error">{{icon "x"}} <strong>Dnevnik je ovjeren ({{.Journal.Zakljucio}}, {{.Journal.ZakljucenoAt.Format "2. 1. 2006. u 15:04"}}), ali izvornik nije ispravan:</strong> {{.IzvornikCOP.Greska}}. Javite administratoru; izvornik se obnavlja iz knjige verzija drugog čvora.</div>
+<div class="alert alert-error">{{icon "x"}} <strong>Dnevnik je ovjeren ({{.Journal.Zakljucio}}, {{.Journal.ZakljucenoAt.Format "2. 1. 2006. u 15:04"}}), ali izvornik nije ispravan:</strong> {{.IzvornikCOP.Greska}}. Javi administratoru; izvornik se obnavlja iz knjige verzija drugog računala.</div>
 {{end}}
 {{else if and .Journal.EndedAt (or .VoditeljCOP (not .Journal.Reconstruction))}}
-{{/* Zaključen, a još neovjeren: ovjeru radi voditelj COP-a, lozinkom
-     svog potpisnog ključa. Ostali vide samo da ovjera čeka, osim u
+{{/* Zaključen, a još neovjeren: ovjeru radi voditelj COP-a ili zamjenik,
+     lozinkom svog potpisnog ključa. Ostali vide samo da ovjera čeka, osim u
      prijepisu, koji ima svoju traku. */}}
 <div class="list-kartica cop-ovjera-ceka">
   <p class="cop-ovjera-naslov">{{icon "lock"}} Kraj obrane upisan je {{.Journal.EndedAt.Format "2. 1. 2006."}}</p>
   {{if .VoditeljCOP}}
-  <p class="reading-meta">Još treba ovjeriti dnevnik. Dnevnik se zaključi, pretvori u PDF i potpiše vašim potpisnim ključem. Nakon toga se više ne mijenja. Rukovoditelj sektora dobiva ga na znanje.</p>
+  <p class="reading-meta">Još treba ovjeriti dnevnik. Dnevnik se zaključi, pretvori u PDF i potpiše tvojim potpisnim ključem. Nakon toga se više ne mijenja. Rukovoditelj sektora dobiva ga na znanje.</p>
   <form method="POST" action="/dnevnici/{{.Journal.ID}}/ovjera" class="cop-ovjera-obrazac" onsubmit="return confirm('Zaključiti, renderirati i elektronički potpisati ovaj dnevnik? Nakon toga se više ne mijenja.');">
     <input type="hidden" name="radnja" value="zakljuci">
     <label class="form-label" for="lozinka-z">Lozinka za potpisni ključ</label>
@@ -211,7 +211,7 @@
     <button class="btn btn-primary" type="submit">{{icon "lock"}} Zaključi i ovjeri</button>
   </form>
   {{else}}
-  <p class="reading-meta">Dnevnik još treba ovjeriti voditelj COP-a.</p>
+  <p class="reading-meta">Dnevnik još treba ovjeriti voditelj COP-a ili zamjenik.</p>
   {{end}}
 </div>
 {{end}}

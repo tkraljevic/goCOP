@@ -43,7 +43,7 @@
           value="{{if .VratiUpisano}}{{index .Upisano "kolicina"}}{{else}}{{kolicinaPlain $p.NaPutu}}{{end}}">
       </div>
     </div>
-    <p class="sr-napomena-iznad">{{icon "info"}}<span>Na putu je {{kolicina $p.NaPutu}} {{$s.Jedinica}}. Upišite koliko je stvarno stiglo; razlika ostaje na putu dok se ne zaprimi ili otpiše kao manjak pri prijevozu.</span></p>
+    <p class="sr-napomena-iznad">{{icon "info"}}<span>Na putu je {{kolicina $p.NaPutu}} {{$s.Jedinica}}. Upiši koliko je stvarno stiglo; razlika ostaje na putu dok se ne zaprimi ili otpiše kao manjak pri prijevozu.</span></p>
   </section>
 
   <section class="os-kartica" aria-labelledby="zp-preuzimanje">
@@ -52,7 +52,7 @@
       <div class="form-group">
         <label class="form-label" for="preuzeo">Preuzeo{{if $p.Umjesto}} *{{end}}</label>
         <input type="text" id="preuzeo" name="preuzeo" class="form-control" value="{{index .Upisano "preuzeo"}}"{{if $p.Umjesto}} required{{end}} placeholder="ime osobe koja je robu preuzela">
-        {{if $p.Umjesto}}<small class="form-help">Zaprimate kao dežurni COP-a, umjesto odredišta: upišite tko je robu preuzeo.</small>{{end}}
+        {{if $p.Umjesto}}<small class="form-help">Zaprimaš kao dežurni COP-a, umjesto odredišta: upiši tko je robu preuzeo.</small>{{end}}
       </div>
       <div class="form-group">
         <label class="form-label" for="dokument">Dokument</label>
@@ -74,7 +74,7 @@
 <form class="form-page ob-obrazac" method="POST" action="/sredstva/na-putu/{{$s.VezaID}}/manjak" onsubmit="return confirm('Otpisati {{kolicina $p.NaPutu}} {{$s.Jedinica}} kao manjak pri prijevozu? Pošiljka se time zatvara.');">
   <section class="os-kartica" aria-labelledby="zp-manjak">
     <h2 id="zp-manjak">Ostatak nije stigao</h2>
-    <p class="sr-opis">Kad je dio robe izgubljen ili uništen na putu, otpišite ostatak od {{kolicina $p.NaPutu}} {{$s.Jedinica}} kao manjak pri prijevozu. U knjizi ostaje uz razlog.</p>
+    <p class="sr-opis">Kad je dio robe izgubljen ili uništen na putu, otpiši ostatak od {{kolicina $p.NaPutu}} {{$s.Jedinica}} kao manjak pri prijevozu. U knjizi ostaje uz razlog.</p>
     <div class="form-group">
       <label class="form-label" for="razlog">Razlog *</label>
       <input type="text" id="razlog" name="razlog" class="form-control" value="{{index .Upisano "razlog"}}" required placeholder="što se dogodilo s robom">

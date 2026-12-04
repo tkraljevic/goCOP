@@ -2,7 +2,7 @@
 ime: obrana-i-dionice
 naslov: Obrana i dionice
 alati: get_defense_status, list_sections, get_section, list_events, list_watercourses, list_areas
-kada: kad korisnik pita traje li obrana, koji je stadij na dionici, tko ju je proglasio, što je na dionici ili što se događalo
+kada: kad korisnik pita traje li obrana, koji je stadij na dionici, tko ju je proglasio, tko je rukovoditelj područja, što je na dionici ili što se događalo
 ---
 ## Kojim alatom
 
@@ -19,6 +19,10 @@ kada: kad korisnik pita traje li obrana, koji je stadij na dionici, tko ju je pr
 - **Ustroj**: sektori i branjena područja `list_areas`, vode
   `list_watercourses`. Vode jednog sektora (s dionicom ili letvom u
   njemu) daje `list_watercourses` sa `sector`.
+- **Tko je rukovoditelj obrane branjenog područja** ili zamjenik:
+  `list_areas`, polje `leaders` uz područje. Za „moje područje” najprije
+  `whoami`. Rukovoditelja obrane izvođača i ostale zadužene na dionici
+  daje `get_section`.
 - **Koliko čega ima**: zbrojeve čitaj iz polja, ne broji stavke sam.
   `list_areas` daje `total_sectors` i `total_areas`, `list_watercourses`
   daje `total`, a `list_structures` `total` i `total_by_kind`.

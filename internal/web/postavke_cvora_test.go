@@ -236,7 +236,7 @@ func TestStranicePrikazujuSvojePostavke(t *testing.T) {
 	}
 	// gumb i objašnjenje uz [kontakt], sa sidrom na koje vodi traka
 	html := iscrtajPostavke(t, s, "/settings", kaoAdmin)
-	for _, mora := range []string{`id="ponovno-pokretanje"`, `id="gumb-ponovno"`, "Centar obrane od poplava ovog čvora", "usluga sustava"} {
+	for _, mora := range []string{`id="ponovno-pokretanje"`, `id="gumb-ponovno"`, "Centar obrane od poplava ovog računala", "usluga sustava"} {
 		if !strings.Contains(html, mora) {
 			t.Errorf("/settings: nema %q", mora)
 		}
@@ -357,7 +357,7 @@ func TestSpremanjePostavkiCvora(t *testing.T) {
 	}
 	// traka na svim stranicama s blokom, a uz postavku što vrijedi do tada
 	for _, stranica := range []string{"/settings", "/pretplate", "/administracija/baza", "/administracija/karte", "/administracija/potpisi"} {
-		if !strings.Contains(iscrtajPostavke(t, s, stranica, kaoAdmin), "Spremljena promjena u gocop.toml vrijedi nakon ponovnog pokretanja čvora.") {
+		if !strings.Contains(iscrtajPostavke(t, s, stranica, kaoAdmin), "Spremljena promjena u gocop.toml vrijedi nakon ponovnog pokretanja programa.") {
 			t.Errorf("%s: nema trake o ponovnom pokretanju", stranica)
 		}
 	}
@@ -445,17 +445,17 @@ func TestNeispravnoSeNeZapisuje(t *testing.T) {
 		polja         map[string]string
 		poruka        string
 	}{
-		{"/settings", "mreza", map[string]string{"sync.auto_sync": "pet minuta"}, "Upišite razmak kao 5m ili 1h"},
-		{"/administracija/potpisi", "dokumenti", map[string]string{"javna_adresa": "cop.primjer.hr"}, "Upišite punu adresu"},
+		{"/settings", "mreza", map[string]string{"sync.auto_sync": "pet minuta"}, "Upiši razmak kao 5m ili 1h"},
+		{"/administracija/potpisi", "dokumenti", map[string]string{"javna_adresa": "cop.primjer.hr"}, "Upiši punu adresu"},
 		{"/settings", "cvor", map[string]string{"kontakt.centar": "dva\nretka"}, "u jednom retku"},
-		{"/pretplate", "pretplate", map[string]string{"vodostaji.povijest_mjeseci": "dvanaest"}, "Upišite cijeli broj"},
+		{"/pretplate", "pretplate", map[string]string{"vodostaji.povijest_mjeseci": "dvanaest"}, "Upiši cijeli broj"},
 		{"/administracija/karte", "karte", map[string]string{"karta.najvise_z": "25"}, "od 0 do 19"},
 		{"/administracija/karte", "karte", map[string]string{"karta.plocice": "https://plocice.primjer.hr/a.png"}, "{z}, {x} i {y}"},
 	}
 	for _, sl := range slucajevi {
 		w := spremi(t, s, sl.stranica, obrazacBloka(sl.dio, otisak, sl.polja), kaoAdmin)
 		tijelo := w.Body.String()
-		if w.Code != http.StatusUnprocessableEntity || !strings.Contains(tijelo, template.HTMLEscapeString(sl.poruka)) || !strings.Contains(tijelo, "Ispravite označena polja") {
+		if w.Code != http.StatusUnprocessableEntity || !strings.Contains(tijelo, template.HTMLEscapeString(sl.poruka)) || !strings.Contains(tijelo, "Ispravi označena polja") {
 			t.Errorf("%v: %d, poruke %q nema", sl.polja, w.Code, sl.poruka)
 		}
 		for _, v := range sl.polja {
@@ -504,7 +504,7 @@ func TestSpremanjeBezDatoteke(t *testing.T) {
 	}
 	b, _ := os.ReadFile(put)
 	cfg, err := config.ProcitajTekst(b)
-	if err != nil || cfg.Karta.NajviseZ != 15 || cfg.Node.ID != testniCvor || !strings.HasPrefix(string(b), "# goCOP — postavke čvora") || len(config.Kopije(put)) != 0 {
+	if err != nil || cfg.Karta.NajviseZ != 15 || cfg.Node.ID != testniCvor || !strings.HasPrefix(string(b), "# goCOP — postavke računala") || len(config.Kopije(put)) != 0 {
 		t.Errorf("nova datoteka: %v\n%s", err, b)
 	}
 }
@@ -682,7 +682,7 @@ func TestProcitajPolje(t *testing.T) {
 // Pomoć kaže gdje se postavke čvora mijenjaju, što se ne može i zašto
 func TestPomocOpisujePostavkeCvora(t *testing.T) {
 	h := pomocHTML(t)
-	for _, mora := range []string{`id="postavke-cvora"`, "Postavke ovog čvora (gocop.toml)", "Ponovno pokreni čvor",
+	for _, mora := range []string{`id="postavke-cvora"`, "Postavke ovog računala (gocop.toml)", "Ponovno pokreni program",
 		"iz lokalne mreže", "Mijenjaju se u datoteci", "<code>--restart</code>", "Ctrl+C"} {
 		if !strings.Contains(h, mora) {
 			t.Errorf("pomoć nema %q", mora)
@@ -748,8 +748,8 @@ func TestSpremanjeUMapuSamoZaCitanje(t *testing.T) {
 // obrazac i put koji je mapa
 func TestSpremanjeRubovi(t *testing.T) {
 	slucajevi := map[string]struct{ sadrzaj, poruka string }{
-		"tablica u retku": {"kontakt = { centar_telefon = '031 000 000' }\n", "Uredite datoteku u uređivaču teksta"},
-		"posrednici":      {"[web]\npouzdani_posrednici = ['nije adresa']\n", "čvor ne bi pokrenuo"},
+		"tablica u retku": {"kontakt = { centar_telefon = '031 000 000' }\n", "Uredi datoteku u uređivaču teksta"},
+		"posrednici":      {"[web]\npouzdani_posrednici = ['nije adresa']\n", "program ne bi pokrenuo"},
 	}
 	for ime, sl := range slucajevi {
 		s, put := cvorSPostavkama(t, sl.sadrzaj, nil)

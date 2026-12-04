@@ -35,7 +35,8 @@ const najviseBajtovaZahtjeva = 1 << 20
 const uputaPosluzitelja = "goCOP je program za obranu od poplava. Radiš u ime korisnika čiji je ključ i samo s " +
 	"njegovim pravima; sve samo čitaš. Kad odgovor ovisi o korisniku (moja dionica, smijem li ja…), pozovi " +
 	"whoami. Kako se nešto radi u programu traži alatom " +
-	"search_knowledge ili učitaj prompt kako-raditi-s-gocopom. Podatke uvijek čitaj alatima i navedi izvor."
+	"search_knowledge ili učitaj prompt kako-raditi-s-gocopom. Podatke uvijek čitaj alatima i navedi izvor. " +
+	"Vremena u alatima su naše vrijeme (Europe/Zagreb)."
 
 // Upute su sjemenke koje MCP nudi kao prompts (Znanje)
 type Upute interface {
@@ -84,7 +85,7 @@ func (m *MCP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	srv, err := m.posluzitelj(r.Context(), k)
 	if err != nil {
 		log.Printf("pomoćnik: MCP za %s nije složen: %v", k.User.Username, err)
-		http.Error(w, "Pomoćnik trenutno ne radi. Pokušajte ponovno za koji trenutak.", http.StatusInternalServerError)
+		http.Error(w, "Pomoćnik trenutno ne radi. Pokušaj ponovno za koji trenutak.", http.StatusInternalServerError)
 		return
 	}
 	m.h.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), kljucPosluziteljaMCP{}, srv)))

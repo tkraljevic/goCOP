@@ -39,7 +39,7 @@ func TestVrijediOdNovogNacrta(t *testing.T) {
 	}
 	dvaDana := time.Now().Add(-48 * time.Hour).Truncate(time.Minute)
 	var pitanje *service.TrebaPotvrduError
-	if _, err := nacrt(dvaDana, false); !errors.As(err, &pitanje) || !strings.Contains(err.Error(), "jeste li sigurni?") {
+	if _, err := nacrt(dvaDana, false); !errors.As(err, &pitanje) || !strings.Contains(err.Error(), "je li to točno?") {
 		t.Fatalf("dva dana unatrag bez potvrde: %v", err)
 	}
 	a, err := nacrt(dvaDana, true)

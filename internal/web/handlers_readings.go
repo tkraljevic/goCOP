@@ -112,7 +112,7 @@ func (h *ReadingsHandler) HandlePreuzmiJavno(w http.ResponseWriter, r *http.Requ
 	back, letva := natragPreuzimanja(r, station)
 	_, perms := h.base(r)
 	if !h.readingService.CanRecordStation(perms, station) {
-		redirectWith(w, r, back, "error", "Nemate pravo upisivati očitanja na "+station.Name)
+		redirectWith(w, r, back, "error", "Nemaš pravo upisivati očitanja na "+station.Name)
 		return
 	}
 	u := h.uvoznik()
@@ -993,7 +993,7 @@ func (h *ReadingsHandler) ShowForm(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if !h.readingService.CanEdit(ctx, perms, existing) {
-			http.Error(w, "Nemate pravo mijenjati ovo očitanje", http.StatusForbidden)
+			http.Error(w, "Nemaš pravo mijenjati ovo očitanje", http.StatusForbidden)
 			return
 		}
 		rd = existing
@@ -1008,7 +1008,7 @@ func (h *ReadingsHandler) ShowForm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !data.IsEdit && !h.pravoNaNovoUObrascu(perms, &data) {
-		http.Error(w, "Nemate pravo upisivati očitanja na ovu letvu", http.StatusForbidden)
+		http.Error(w, "Nemaš pravo upisivati očitanja na ovu letvu", http.StatusForbidden)
 		return
 	}
 	data.Reading = rd
@@ -1061,7 +1061,7 @@ func vrijemeIzObrasca(r *http.Request, izmjena bool) (time.Time, error) {
 	at := minutaPolja(r.FormValue("measured_at"))
 	switch {
 	case at == "" && izmjena:
-		return time.Time{}, fmt.Errorf("upišite datum i vrijeme očitanja")
+		return time.Time{}, fmt.Errorf("upiši datum i vrijeme očitanja")
 	case at == "":
 		return time.Now().UTC(), nil
 	}
@@ -1358,7 +1358,7 @@ func (h *ReadingsHandler) HandleDelete(w http.ResponseWriter, r *http.Request) {
 func (h *ReadingsHandler) HandleFollow(w http.ResponseWriter, r *http.Request) {
 	perms, _ := r.Context().Value(contextKeyPerms).(*models.UserPermissions)
 	if perms == nil || !perms.IsGlobalAdmin {
-		http.Error(w, "Što čvor drži na disku određuje administrator", http.StatusForbidden)
+		http.Error(w, "Što računalo drži na disku određuje administrator", http.StatusForbidden)
 		return
 	}
 	if h.followRepo == nil {
@@ -1371,9 +1371,9 @@ func (h *ReadingsHandler) HandleFollow(w http.ResponseWriter, r *http.Request) {
 	var err error
 	var msg string
 	if r.FormValue("follow") == "1" {
-		err, msg = h.followRepo.Add(r.Context(), key, name), "Ovaj čvor od sada čuva cijelu povijest letve "+name+"."
+		err, msg = h.followRepo.Add(r.Context(), key, name), "Ovo računalo od sada čuva cijelu povijest letve "+name+"."
 	} else {
-		err, msg = h.followRepo.Remove(r.Context(), key), "Ovaj čvor više ne dovlači stariju povijest letve "+name+"; već preuzeta očitanja ostaju."
+		err, msg = h.followRepo.Remove(r.Context(), key), "Ovo računalo više ne dovlači stariju povijest letve "+name+"; već preuzeta očitanja ostaju."
 	}
 	if err != nil {
 		redirectWith(w, r, back, "error", err.Error())
@@ -1495,7 +1495,7 @@ func (h *ReadingsHandler) HandleZalijepiPregled(w http.ResponseWriter, r *http.R
 	back := "/readings/station/" + station.ID.String() + "/uvoz-izvoz"
 	_, perms := h.base(r)
 	if !h.readingService.CanRecordStation(perms, station) {
-		redirectWith(w, r, back, "error", "Nemate pravo upisivati očitanja na "+station.Name)
+		redirectWith(w, r, back, "error", "Nemaš pravo upisivati očitanja na "+station.Name)
 		return
 	}
 	if err := r.ParseMultipartForm(8 << 20); err != nil {
@@ -1525,7 +1525,7 @@ func (h *ReadingsHandler) HandleZalijepiPregled(w http.ResponseWriter, r *http.R
 				tekst = t
 			} else if bytes.HasPrefix(b, []byte{0xD0, 0xCF, 0x11, 0xE0}) {
 				redirectWith(w, r, back, "error",
-					"Ovo je stari Excel oblik (.xls). Spremite datoteku kao .xlsx pa je ponovno pošaljite.")
+					"Ovo je stari Excel oblik (.xls). Spremi datoteku kao .xlsx pa je ponovno pošalji.")
 				return
 			} else {
 				tekst = strings.TrimPrefix(string(b), "\ufeff")
@@ -1533,7 +1533,7 @@ func (h *ReadingsHandler) HandleZalijepiPregled(w http.ResponseWriter, r *http.R
 		}
 	}
 	if strings.TrimSpace(tekst) == "" {
-		redirectWith(w, r, back, "error", "Zalijepite očitanja ili odaberite datoteku")
+		redirectWith(w, r, back, "error", "Zalijepi očitanja ili odaberi datoteku")
 		return
 	}
 	redci, satni, err := citajZalijepljeno(tekst)

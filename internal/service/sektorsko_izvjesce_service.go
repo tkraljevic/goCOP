@@ -490,7 +490,7 @@ func (s *IzvjescaService) PredajSektorsko(ctx context.Context, u *models.User, p
 		return nil
 	}
 	if iz.Sadrzaj.Prazno() {
-		return errors.New("prazno izvješće se ne predaje: uključite bar jedno izvješće dionice ili opišite stanje")
+		return errors.New("prazno izvješće se ne predaje: uključi bar jedno izvješće dionice ili opiši stanje")
 	}
 	sad := time.Now().In(models.Zagreb)
 	iz.PredanoAt = &sad

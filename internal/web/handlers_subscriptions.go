@@ -103,7 +103,7 @@ func opisCvora(n *peers.Node) string {
 
 // porukaTabliceKanala: pregled brisanja ili popis kanala nije se dao
 // pročitati, pa stranica brisanje ne nudi; tehnički razlog ide u dnevnik
-const porukaTabliceKanala = "Tablica „Što računalo drži” nije se mogla složiti, pa brisanje s računala nije ponuđeno. Osvježite stranicu, a ako se ponovi, ponovno pokrenite program."
+const porukaTabliceKanala = "Tablica „Što računalo drži” nije se mogla složiti, pa brisanje s računala nije ponuđeno. Osvježi stranicu, a ako se ponovi, ponovno pokreni program."
 
 // kanaliStranice su kanali koje računalo drži; uz one koje pretplata više
 // ne pokriva ide pregled brisanja, isti koji brisanje poslije učini
@@ -169,9 +169,9 @@ func (h *SubscriptionsHandler) HandleAdd(w http.ResponseWriter, r *http.Request)
 // u polju i kako se upisuje) i što upisati. Do 0.0.38 „2025.” s točkom
 // tiho je postajalo „sve godine”, a „90 dana” „trajno”.
 const (
-	porukaOdGodine = "Pretplata nije dodana: u polju „Od godine” piše „%s”, a godina se upisuje s četiri znamenke i bez točke. Upišite npr. 2025 ili ostavite polje prazno za sve godine od početka."
-	porukaDoGodine = "Pretplata nije dodana: u polju „Do godine” piše „%s”, a godina se upisuje s četiri znamenke i bez točke. Upišite npr. 2026 ili ostavite polje prazno za sve godine ubuduće."
-	porukaDana     = "Pretplata nije dodana: u polju „Primljeni sadržaj drži (dana)” piše „%s”, a upisuje se cijeli broj dana veći od nule. Upišite npr. 90 ili ostavite polje prazno da sadržaj ostane trajno."
+	porukaOdGodine = "Pretplata nije dodana: u polju „Od godine” piše „%s”, a godina se upisuje s četiri znamenke i bez točke. Upiši npr. 2025 ili ostavi polje prazno za sve godine od početka."
+	porukaDoGodine = "Pretplata nije dodana: u polju „Do godine” piše „%s”, a godina se upisuje s četiri znamenke i bez točke. Upiši npr. 2026 ili ostavi polje prazno za sve godine ubuduće."
+	porukaDana     = "Pretplata nije dodana: u polju „Primljeni sadržaj drži (dana)” piše „%s”, a upisuje se cijeli broj dana veći od nule. Upiši npr. 90 ili ostavi polje prazno da sadržaj ostane trajno."
 )
 
 // upisanoUPoruci je upisana vrijednost za poruku o grešci, skraćena da
@@ -427,7 +427,7 @@ func (h *SubscriptionsHandler) HandleRemove(w http.ResponseWriter, r *http.Reque
 		redirectWith(w, r, "/pretplate", "error", err.Error())
 		return
 	}
-	redirectWith(w, r, "/pretplate", "success", "Pretplata je maknuta. Što je već na ovom računalu, ostaje dok to ne obrišete u tablici „Što računalo drži”.")
+	redirectWith(w, r, "/pretplate", "success", "Pretplata je maknuta. Što je već na ovom računalu, ostaje dok to ne obrišeš u tablici „Što računalo drži”.")
 }
 
 // HandlePurge briše jedan kanal koji pretplata više ne pokriva i kaže što

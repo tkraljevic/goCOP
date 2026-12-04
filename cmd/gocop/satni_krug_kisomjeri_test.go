@@ -189,7 +189,7 @@ func TestKisomjeriBezStabla(t *testing.T) {
 
 	k.ulaziKisomjereJednomDnevno(context.Background(), sada)
 	k.ulaziKisomjereJednomDnevno(context.Background(), sada.Add(time.Hour))
-	bez := redciS(k.uvoznik.Napredak().Redci, "stvarni kišomjeri: na ovom čvoru nema stabla")
+	bez := redciS(k.uvoznik.Napredak().Redci, "stvarni kišomjeri: na ovom računalu nema stabla")
 	if len(bez) != 1 || k.kisUlozeno != "2026-10-14" || *pozvano != 0 {
 		t.Errorf("bez stabla: redci %q, dan %q, uloženo %d puta", bez, k.kisUlozeno, *pozvano)
 	}

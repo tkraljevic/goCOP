@@ -95,7 +95,7 @@ func TestSatniKrugCvorKojiNeIzdaje(t *testing.T) {
 	if *pozvano != [3]int{} {
 		t.Errorf("dohvati: %v", *pozvano)
 	}
-	if r := uvoznik.Napredak().Redci; len(r) != 1 || r[0] != "prognozu izdaje drugi čvor; izdanje stiže razmjenom" {
+	if r := uvoznik.Napredak().Redci; len(r) != 1 || r[0] != "prognozu izdaje drugo računalo; izdanje stiže razmjenom" {
 		t.Errorf("redci: %q", r)
 	}
 }

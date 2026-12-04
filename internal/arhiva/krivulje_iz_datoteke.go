@@ -192,7 +192,7 @@ func neispravnoZaglavljeKrivulja(ime string, sve [][]string) error {
 	}
 	if razlog := models.ZastoNijeZaglavljeKrivulja(sve[0]); razlog != "" {
 		return fmt.Errorf("gradnja je stala i nije maknula nijednu krivulju protoka, "+
-			"jer prvi redak datoteke krivulja %s %s. Ispravite datoteku, pa pokrenite gradnju ponovno.", ime, razlog)
+			"jer prvi redak datoteke krivulja %s %s. Ispravi datoteku, pa pokreni gradnju ponovno.", ime, razlog)
 	}
 	return nil
 }
@@ -217,7 +217,7 @@ func neispravanRedakKrivulja(ime string, sve [][]string, brojevi []int) error {
 		if razlog := zastoNijeRedakKrivulje(stupci, sve[i]); razlog != "" {
 			return fmt.Errorf("gradnja je stala i nije maknula nijednu krivulju protoka, "+
 				"jer datoteka krivulja %s ima redak koji se ne da pročitati (redak %d). %s. "+
-				"Ispravite taj redak, pa pokrenite gradnju ponovno.", ime, brojevi[i], razlog)
+				"Ispravi taj redak, pa pokreni gradnju ponovno.", ime, brojevi[i], razlog)
 		}
 	}
 	return nil
@@ -356,9 +356,9 @@ func (s stupciKrivulja) odsjecak(r []string) odsjecakUPaketu {
 // drukčiju krivulju.
 func (k MaknutaKrivulja) OpisNeupisane() string {
 	if k.VrijediDo == "" {
-		return fmt.Sprintf("Krivulja protoka iz datoteke krivulja koja vrijedi od %s nije upisana u arhivu, jer je letva stigla paketom s drugog čvora, a arhiva od istog dana ima drukčiju krivulju.",
+		return fmt.Sprintf("Krivulja protoka iz datoteke krivulja koja vrijedi od %s nije upisana u arhivu, jer je letva stigla paketom s drugog računala, a arhiva od istog dana ima drukčiju krivulju.",
 			danHR(k.VrijediOd))
 	}
-	return fmt.Sprintf("Krivulja protoka iz datoteke krivulja koja je vrijedila od %s do %s nije upisana u arhivu, jer je letva stigla paketom s drugog čvora, a arhiva od istog dana ima drukčiju krivulju.",
+	return fmt.Sprintf("Krivulja protoka iz datoteke krivulja koja je vrijedila od %s do %s nije upisana u arhivu, jer je letva stigla paketom s drugog računala, a arhiva od istog dana ima drukčiju krivulju.",
 		danHR(k.VrijediOd), danHR(k.VrijediDo))
 }

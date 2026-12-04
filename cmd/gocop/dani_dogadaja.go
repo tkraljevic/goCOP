@@ -39,8 +39,9 @@ type prepoznavanjeDogadaja struct {
 	// rucniDani su dani označeni rukom (models.CuvaniDan), iz glavne baze
 	rucniDani func(context.Context) ([]string, error)
 
-	mu  sync.Mutex
-	dan string // dan zadnjeg uspješnog prepoznavanja
+	mu    sync.Mutex
+	dan   string // dan zadnjeg uspješnog prepoznavanja
+	pamti *pamcenjeDana
 }
 
 // errBezArhive: računalo nema arhivu vodostaja, pa izmjereni dani događaja
@@ -48,14 +49,18 @@ type prepoznavanjeDogadaja struct {
 var errBezArhive = errors.New("na ovom računalu nema arhive vodostaja")
 
 // jednomDnevno prepoznaje dane i prorjeđuje stara izdanja ako danas još
-// nije; greška prepoznavanja se ponovi idući put
+// nije i nije blizu noćnog sažimanja; greška prepoznavanja se ponovi idući
+// put
 func (p *prepoznavanjeDogadaja) jednomDnevno(ctx context.Context, sad time.Time) {
 	dan := sad.In(models.Zagreb).Format(time.DateOnly)
 	if !p.mu.TryLock() {
 		return
 	}
 	defer p.mu.Unlock()
-	if p.dan == dan {
+	if p.dan == "" {
+		p.dan = p.pamti.procitaj(ctx)
+	}
+	if p.dan == dan || blizuSazimanja(sad) {
 		return
 	}
 	potrosnja.Radi(ctx, potrosnja.DaniDogadaja, func(ctx context.Context) {
@@ -65,6 +70,7 @@ func (p *prepoznavanjeDogadaja) jednomDnevno(ctx context.Context, sad time.Time)
 			return
 		}
 		p.dan = dan
+		p.pamti.zapisi(ctx, dan)
 		if novih > 0 {
 			log.Printf("dani događaja: zapisano %d novih", novih)
 		}
@@ -203,6 +209,7 @@ func novoPrepoznavanjeDogadaja(pb, registar *sql.DB, arhivaPut string) *prepozna
 	cuvaniRepo := repository.NewCuvaniDaniRepository(registar, nil)
 	return &prepoznavanjeDogadaja{
 		prognoze: pb,
+		pamti:    novoPamcenjeDana(registar, posaoDaniDogadaja),
 		akti: func(ctx context.Context) ([]models.Akt, error) {
 			return aktiRepo.ListAkti(ctx, repository.FiltarAkata{Status: models.AktOvjeren})
 		},

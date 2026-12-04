@@ -51,8 +51,8 @@ func provjeriMjestoBaze(zadane map[string]bool, db, exe string) error {
 	if err != nil {
 		ovdje = db
 	}
-	return fmt.Errorf("podaci čvora ove instalacije su u %s, a bez -db gocop bi otvorio drugu bazu, %s, i u mreži se javio kao novo računalo, pa nije pokrenut. "+
-		"Čvor pali i gasi Postava (ikona u traci). Za ručno pokretanje zaustavite ga u Postavi i pokrenite: gocop -db \"%s\"",
+	return fmt.Errorf("podaci ove instalacije su u %s, a bez -db gocop bi otvorio drugu bazu, %s, i u mreži se javio kao novo računalo, pa nije pokrenut. "+
+		"Program pali i gasi Postava (ikona u traci). Za ručno pokretanje zaustavi ga u Postavi i pokreni: gocop -db \"%s\"",
 		filepath.Dir(baza), ovdje, baza)
 }
 

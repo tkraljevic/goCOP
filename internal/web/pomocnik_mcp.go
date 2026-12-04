@@ -84,7 +84,7 @@ func (s *Server) posluziMCP(w http.ResponseWriter, r *http.Request) {
 	}
 	if cekaj, ok := s.ogranicenjeMCP.dopusti(kljuc.ID); !ok {
 		w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(cekaj.Seconds()))))
-		http.Error(w, "Previše upita. Pričekajte malo pa pokušajte ponovno.", http.StatusTooManyRequests)
+		http.Error(w, "Previše upita. Pričekaj malo pa pokušaj ponovno.", http.StatusTooManyRequests)
 		return
 	}
 	if err := p.Kljucevi.Upotrijebljen(r.Context(), kljuc.ID); err != nil {

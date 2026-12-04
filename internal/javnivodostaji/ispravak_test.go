@@ -80,7 +80,7 @@ func TestNoviIspravak(t *testing.T) {
 // zaredom čita 312, 313 i 311. Ispravak vrijedi od drugog očitanja.
 func TestPlanIspravkaOdDrugogOcitanja(t *testing.T) {
 	upisana := []models.UpisanoOcitanje{rucno(0, 312), rucno(1, 313), rucno(2, 311)}
-	plan := sloziPlanIspravka(upisana, satniRedci(0, 60, 355), probnoPodrijetlo, bezUmjerenja)
+	plan := sloziPlanIspravka(upisana, satniRedci(0, 60, 355), probnoPodrijetlo, time.Time{}, bezUmjerenja)
 	for _, s := range []struct {
 		kad  time.Time
 		htio int
@@ -92,7 +92,7 @@ func TestPlanIspravkaOdDrugogOcitanja(t *testing.T) {
 		}
 	}
 	// samo jedno ručno očitanje ne ispravlja ništa
-	if plan := sloziPlanIspravka(upisana[:1], satniRedci(0, 30, 355), probnoPodrijetlo, bezUmjerenja); len(plan) != 1 || plan[0].pomak != 0 {
+	if plan := sloziPlanIspravka(upisana[:1], satniRedci(0, 30, 355), probnoPodrijetlo, time.Time{}, bezUmjerenja); len(plan) != 1 || plan[0].pomak != 0 {
 		t.Errorf("jedno očitanje: plan %+v", plan)
 	}
 }
@@ -103,13 +103,13 @@ func TestPlanIspravkaOdDrugogOcitanja(t *testing.T) {
 func TestPlanIspravkaBezNovogRucnog(t *testing.T) {
 	upisana := []models.UpisanoOcitanje{preuzeto(0, 1, 312, 355), preuzeto(0, 2, 313, 356),
 		{ID: uuid.New(), Kad: uSat(0, 3), Cm: 500, Podrijetlo: "zalijepljeno"}}
-	plan := sloziPlanIspravka(upisana, satniRedci(1, 5, 357), probnoPodrijetlo, bezUmjerenja)
+	plan := sloziPlanIspravka(upisana, satniRedci(1, 5, 357), probnoPodrijetlo, time.Time{}, bezUmjerenja)
 	if got := plan.pomakU(uSat(1, 2)); got != -43 {
 		t.Errorf("ispravak %d, želim -43", got)
 	}
 	// ručno očitanje daleko od svakog mjerenja uređaja: ne zna se razlika
 	upisana = append(upisana, models.UpisanoOcitanje{ID: uuid.New(), Kad: uSat(5, 0), Cm: 300, Rucno: true})
-	plan = sloziPlanIspravka(upisana, satniRedci(1, 5, 357), probnoPodrijetlo, bezUmjerenja)
+	plan = sloziPlanIspravka(upisana, satniRedci(1, 5, 357), probnoPodrijetlo, time.Time{}, bezUmjerenja)
 	if len(plan) != 1 || plan[0].pomak != -43 {
 		t.Errorf("ručno bez mjerenja uređaja promijenilo je plan: %+v", plan)
 	}
@@ -205,6 +205,76 @@ func TestIspravakRubovi(t *testing.T) {
 	sp.vodostaji = []models.UpisanoOcitanje{rucno(0, 312), rucno(1, 313), preuzeto(1, 1, 355, 355)}
 	if err := u.ispraviPoRucnom(context.Background(), &st, probnoPodrijetlo, satniRedci(0, 30, 355)); err == nil {
 		t.Error("greška usklađivanja nije javljena")
+	}
+}
+
+// Ispravak koji su potvrdila dva ručna očitanja vrijedi do sljedećeg ručnog i
+// kad prvo od njih ispadne iz raspona od deset dana (rasponIspravka), a dva
+// ručna razmaknuta više od raspona ne potvrđuju se. Ide kroz pravu bazu:
+// mjerni uređaj stalno pokazuje 355, povijest su ispravci s kojima su preuzeta
+// očitanja već upisana (svaki sat od tjedan dana prije prvog ručnog), a krug
+// je prvi od šest sati novog preuzimanja. Preuzeta upisana poslije zadnjeg
+// ručnog nose isti ispravak kao novi retci.
+func TestIspravakNadziviRaspon(t *testing.T) {
+	potvrda := planIspravka{{}, {od: uSat(1, 0), pomak: -42}}
+	dvaRucna := []models.UpisanoOcitanje{rucno(0, 312), rucno(1, 313)}
+	for _, s := range []struct {
+		ime      string
+		rucna    []models.UpisanoOcitanje
+		povijest planIspravka
+		krug     time.Time
+		htio     int
+	}{
+		{"oba potvrdna u rasponu", dvaRucna, potvrda, uSat(5, 1), -42},
+		{"prvo izvan, drugo u rasponu", dvaRucna, potvrda, uSat(10, 1), -42},
+		{"prvo izvan, u međuvremenu upisano bez ispravka", dvaRucna,
+			planIspravka{{}, {od: uSat(1, 0), pomak: -42}, {od: uSat(10, 0)}}, uSat(10, 12), -42},
+		{"oba izvan raspona", dvaRucna, potvrda, uSat(11, 1), -42},
+		{"razmaknuta više od raspona, prvo izvan", []models.UpisanoOcitanje{rucno(0, 312), rucno(11, 313)},
+			planIspravka{{}}, uSat(11, 1), 0},
+		{"razmaknuta više od raspona, oba u rasponu", []models.UpisanoOcitanje{rucno(0, 312), {Kad: uSat(10, 3), Cm: 313, Rucno: true}},
+			planIspravka{{}}, uSat(10, 0), 0},
+		{"stari ispravak pa nova potvrda", []models.UpisanoOcitanje{rucno(-6, 335), rucno(-5, 336), rucno(0, 312), rucno(1, 313)},
+			planIspravka{{}, {od: uSat(-5, 0), pomak: -19}, {od: uSat(1, 0), pomak: -42}}, uSat(10, 1), -42},
+	} {
+		t.Run(s.ime, func(t *testing.T) {
+			p := novoPreuzimanjeUBazu(t)
+			ctx := context.Background()
+			var preuzeta []models.Reading
+			for kad := uSat(-7, 0); kad.Before(s.krug); kad = kad.Add(time.Hour) {
+				o := models.Reading{ID: uuid.New(), StationID: p.st.ID.String(), MeasuredAt: kad, LevelCm: intPtr(355 + s.povijest.pomakU(kad)),
+					Source: models.ReadingSourceImport, Origin: probnoPodrijetlo}
+				if *o.LevelCm != 355 {
+					o.SirovoCm = intPtr(355)
+				}
+				preuzeta = append(preuzeta, o)
+			}
+			if _, err := p.ocitanja.ImportBatch(ctx, preuzeta); err != nil {
+				t.Fatal(err)
+			}
+			for _, r := range s.rucna {
+				if err := p.ocitanja.Create(ctx, &models.Reading{StationID: p.st.ID.String(), MeasuredAt: r.Kad, LevelCm: intPtr(r.Cm), Source: models.ReadingSourceManual}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			redci := make([]Redak, 6)
+			for i := range redci {
+				redci[i] = Redak{Kad: s.krug.Add(time.Duration(i) * time.Hour), LevelCm: intPtr(355)}
+			}
+			if err := p.u.ispraviPoRucnom(ctx, p.st, probnoPodrijetlo, redci); err != nil {
+				t.Fatal(err)
+			}
+			for _, r := range redci {
+				if *r.LevelCm != 355+s.htio {
+					t.Errorf("redak %v: %d, želim %d", r.Kad, *r.LevelCm, 355+s.htio)
+				}
+			}
+			zadnje := s.rucna[len(s.rucna)-1].Kad
+			if n := p.broj(t, `SELECT COUNT(*) FROM readings WHERE station_id = ? AND source = ? AND measured_at > ?
+				AND level_cm - COALESCE(sirovo_cm, level_cm) != ?`, p.st.ID.String(), models.ReadingSourceImport, zadnje.UTC(), s.htio); n != 0 {
+				t.Errorf("%d preuzetih poslije zadnjeg ručnog nema ispravak %d", n, s.htio)
+			}
+		})
 	}
 }
 

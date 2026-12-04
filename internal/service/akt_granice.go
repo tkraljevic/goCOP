@@ -37,7 +37,7 @@ func vrijediTraziPotvrdu(vrijedi, sad time.Time) bool {
 
 // pitanjeVrijedi je pitanje uz „Vrijedi od” izvan uobičajenog raspona
 func pitanjeVrijedi(vrijedi time.Time) string {
-	return "„Vrijedi od” je " + vrijedi.In(models.Zagreb).Format("2. 1. 2006. u 15:04") + " – jeste li sigurni?"
+	return "„Vrijedi od” je " + vrijedi.In(models.Zagreb).Format("2. 1. 2006. u 15:04") + " – je li to točno?"
 }
 
 // potvrdeVrijedi su potvrde koje nacrt dobiva kad je osoba potvrdila
@@ -57,11 +57,11 @@ func potvrdeVrijedi(a *models.Akt, u *models.User, potvrdeno bool, sad time.Time
 func granicaVrijedi(vrijedi time.Time, dnevnik *models.Journal, sad time.Time) error {
 	v := vrijedi.In(models.Zagreb)
 	if dnevnik != nil && dnevnik.StartedAt != nil && v.Before(*dnevnik.StartedAt) {
-		return fmt.Errorf("„Vrijedi od” (%s) je prije otvaranja Dnevnika COP-a (%s): akt ne može vrijediti prije aktivne obrane u sektoru; provjerite dan i godinu",
+		return fmt.Errorf("„Vrijedi od” (%s) je prije otvaranja Dnevnika COP-a (%s): akt ne može vrijediti prije aktivne obrane u sektoru; provjeri dan i godinu",
 			v.Format("2. 1. 2006. u 15:04"), dnevnik.StartedAt.In(models.Zagreb).Format("2. 1. 2006. u 15:04"))
 	}
 	if v.After(sad.Add(vrijediNajviseUnaprijed)) {
-		return fmt.Errorf("„Vrijedi od” (%s) je više od 7 dana unaprijed; provjerite dan i godinu", v.Format("2. 1. 2006. u 15:04"))
+		return fmt.Errorf("„Vrijedi od” (%s) je više od 7 dana unaprijed; provjeri dan i godinu", v.Format("2. 1. 2006. u 15:04"))
 	}
 	return nil
 }

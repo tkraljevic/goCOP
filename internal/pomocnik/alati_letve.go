@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -123,18 +124,17 @@ func AlatiOcitanja(iz IzvoriOcitanja) []Alat {
 // filtriLetava su zajednički filtri popisa letava
 const filtriLetava = `"water":{"type":"string","description":"dio naziva vode, npr. Drava"},` +
 	`"sector":{"type":"string","description":"oznaka sektora, npr. B"},` +
-	`"area":{"type":"integer","description":"broj branjenog područja, npr. 16"}`
+	`"area":{"type":"integer","description":"broj branjenog područja"}`
 
 func alatListStations(iz IzvoriOcitanja) Alat {
 	return Alat{
 		Ime: "list_stations",
-		Opis: "Popis letava (vodomjernih postaja) koje korisnik vidi na stranici Očitanja: id, šifra, ime, voda, " +
-			"stacionaža, sektori i branjena područja (preko dionica i upisanog praćenja), koliko očitanja ima i " +
-			"preuzima li se automatski (javna stranica ili telemetrija). Filtri po vodi, sektoru, području i tekstu.",
+		Opis: "Zovi kad trebaš šifru letve ili popis letava na vodi, sektoru ili području. Ne za vodostaje: stanje " +
+			"svih letava daje get_latest_readings, a sadašnji vodostaj jedne letve get_station.",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` + filtriLetava + `,` +
-			`"query":{"type":"string","description":"dio imena, šifre ili vode letve"},` +
-			`"only_with_readings":{"type":"boolean","description":"samo letve s barem jednim očitanjem"}},` +
+			`"query":{"type":"string","description":"dio imena ili šifre"},` +
+			`"only_with_readings":{"type":"boolean","description":"samo letve s očitanjima"}},` +
 			`"additionalProperties":false}`),
 		Izvedi: iz.listStations,
 	}
@@ -154,7 +154,11 @@ func alatGetStation(iz IzvoriOcitanja) Alat {
 }
 
 // ErrNemaLetve: letva nije u registru
-var ErrNemaLetve = errors.New("nema takve letve; potraži je alatom list_stations")
+var ErrNemaLetve error = nemaLetve
+
+// nemaLetve je ErrNemaLetve bez imena; nadjiLetvu ga zamijeni porukom s
+// imenom, a prijedlog sličnog imena ostavi
+var nemaLetve = &GreskaUpita{Poruka: "Te letve nema. Nađi je alatom list_stations (query: dio imena), pa pozovi ponovno s njezinom šifrom."}
 
 // procitajUlaz čita JSON ulaz alata; prazan ulaz je prazan objekt
 func procitajUlaz(alat string, ulaz json.RawMessage, v any) error {
@@ -162,7 +166,7 @@ func procitajUlaz(alat string, ulaz json.RawMessage, v any) error {
 		return nil
 	}
 	if err := json.Unmarshal(ulaz, v); err != nil {
-		return fmt.Errorf("ulaz alata %s: %w", alat, err)
+		return porukaUlaza(alat, err)
 	}
 	return nil
 }
@@ -192,12 +196,16 @@ type LetvaPopisa struct {
 	Areas           []int    `json:"areas"`
 	Readings        int      `json:"readings"`
 	AutomaticSource string   `json:"automatic_source,omitempty"`
+	// MatchedAs: letva je nađena po osnovi imena („Dalju”) ili približno
+	// („Miholjec”), a ne dijelom imena
+	MatchedAs string `json:"matched_as,omitempty"`
 }
 
 // OdgovorLetava je odgovor alata list_stations
 type OdgovorLetava struct {
 	Total    int           `json:"total"`
 	Stations []LetvaPopisa `json:"stations"`
+	Note     string        `json:"note,omitempty"` // napomena uz prazan popis
 }
 
 // letvaUzSazetak je letva iz registra uz svoj redak na stranici Očitanja
@@ -289,25 +297,28 @@ func (iz IzvoriOcitanja) listStations(ctx context.Context, _ Korisnik, ulaz json
 	if err != nil {
 		return nil, err
 	}
+	letve = slices.DeleteFunc(letve, func(l letvaUzSazetak) bool { return !u.pusta(l) })
+	stupanj := pogodakTocno
+	if strings.TrimSpace(u.Query) != "" {
+		letve, stupanj = najboljiPogoci(u.Query, letve, func(l letvaUzSazetak) []imeStavke {
+			return []imeStavke{{l.st.Name, l.st.Watercourse}, {ime: l.st.Code}, {ime: l.st.Watercourse}}
+		})
+	}
 	out := OdgovorLetava{Stations: []LetvaPopisa{}}
 	for _, l := range letve {
-		if u.pusta(l) {
-			out.Stations = append(out.Stations, letvaPopisa(l))
-		}
+		lp := letvaPopisa(l)
+		lp.MatchedAs = oznakaPogotka(stupanj)
+		out.Stations = append(out.Stations, lp)
 	}
 	out.Total = len(out.Stations)
+	out.Note = napomenaPraznog(out.Total, "skrati ime na jednu riječ ili makni only_with_readings")
 	return out, nil
 }
 
-// pusta: letva prolazi filtre, upit i, po izboru, ima očitanja
+// pusta: letva prolazi filtre i, po izboru, ima očitanja; upit po imenu
+// gleda najboljiPogoci
 func (u upitLetava) pusta(l letvaUzSazetak) bool {
-	return u.prolazi(l) && u.imaTekst(l) && (!u.OnlyWithReadings || l.g.Count > 0)
-}
-
-// imaTekst: upit je dio imena, šifre ili vode letve (prazan upit prolazi)
-func (u upitLetava) imaTekst(l letvaUzSazetak) bool {
-	q := strings.ToLower(strings.TrimSpace(u.Query))
-	return q == "" || strings.Contains(strings.ToLower(l.st.Name+" "+l.st.Code+" "+l.st.Watercourse), q)
+	return u.prolazi(l) && (!u.OnlyWithReadings || l.g.Count > 0)
 }
 
 func letvaPopisa(l letvaUzSazetak) LetvaPopisa {
@@ -348,8 +359,19 @@ func javnaAdresa(st models.Station) string {
 func (iz IzvoriOcitanja) nadjiLetvu(ctx context.Context, oznaka string) (*models.Station, error) {
 	oznaka = strings.TrimSpace(oznaka)
 	if oznaka == "" {
-		return nil, errors.New("letva nije zadana")
+		return nil, upita("Nedostaje obavezni parametar station (šifra ili ime letve). Pozovi ponovno s njim.")
 	}
+	st, err := iz.letvaPoOznaci(ctx, oznaka)
+	var u *GreskaUpita
+	if errors.As(err, &u) && u == nemaLetve {
+		return nil, upitaZbog(ErrNemaLetve, "Letve „%s” nema. Nađi je alatom list_stations (query: dio imena), "+
+			"pa pozovi ponovno s njezinom šifrom.", oznaka)
+	}
+	return st, err
+}
+
+// letvaPoOznaci je letva id-a, šifre ili imena
+func (iz IzvoriOcitanja) letvaPoOznaci(ctx context.Context, oznaka string) (*models.Station, error) {
 	if id, err := uuid.Parse(oznaka); err == nil {
 		return postoji(iz.Letve.GetStation(ctx, id))
 	}
@@ -383,17 +405,38 @@ func (iz IzvoriOcitanja) letvaPoImenu(ctx context.Context, ime string) (*models.
 		k := kljucImena(ime)
 		nadjene = letveImena(postaje, func(st models.Station) bool { return k != "" && kljucImena(st.Name) == k })
 	}
-	switch len(nadjene) {
-	case 0:
+	sigurno := true
+	if len(nadjene) == 0 {
+		// ime u padežu ili s krivim slovom: sigurno je samo kad upit ima sve
+		// riječi imena, inače se predlaže
+		nadjene, _ = najboljiPogoci(ime, postaje, func(st models.Station) []imeStavke {
+			return []imeStavke{{kljucImena(st.Name), st.Watercourse}}
+		})
+		cijela := letveImena(nadjene, func(st models.Station) bool { return pokrivaSve(ime, kljucImena(st.Name)) })
+		if sigurno = len(cijela) > 0; sigurno {
+			nadjene = cijela
+		}
+	}
+	switch {
+	case len(nadjene) == 0:
 		return nil, ErrNemaLetve
-	case 1:
+	case !sigurno:
+		return nil, upitaZbog(ErrNemaLetve, "Letve „%s” nema. Možda je to %s. Pozovi ponovno sa šifrom one koju "+
+			"korisnik misli; kad ne znaš koju, pitaj ga.", ime, popisLetava(nadjene, " ili "))
+	case len(nadjene) == 1:
 		return postoji(iz.Letve.GetStation(ctx, nadjene[0].ID))
 	}
+	return nil, upita("Imenu „%s” odgovara više letava: %s. Pozovi ponovno sa šifrom one koju korisnik misli; "+
+		"kad ne znaš koju, pitaj ga.", ime, popisLetava(nadjene, ", "))
+}
+
+// popisLetava su imena letava sa šiframa, za poruku
+func popisLetava(letve []models.Station, veznik string) string {
 	var popis []string
-	for _, st := range nadjene {
+	for _, st := range letve {
 		popis = append(popis, fmt.Sprintf("%s (šifra %s)", strings.TrimSpace(st.Name), st.Code))
 	}
-	return nil, fmt.Errorf("imenu %q odgovara više letava: %s; zadaj šifru", ime, strings.Join(popis, ", "))
+	return strings.Join(popis, veznik)
 }
 
 func letveImena(postaje []models.Station, odgovara func(models.Station) bool) []models.Station {

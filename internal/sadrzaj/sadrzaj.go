@@ -34,7 +34,7 @@ import (
 const VelicinaDijela = 1 << 20
 
 // ErrNema javlja da čvor traženi sadržaj ne drži
-var ErrNema = errors.New("sadržaj nije na ovom čvoru")
+var ErrNema = errors.New("sadržaj nije na ovom računalu")
 
 // ErrOtisak javlja da se primljeni bajtovi ne slažu s očekivanim otiskom
 var ErrOtisak = errors.New("otisak sadržaja se ne slaže")

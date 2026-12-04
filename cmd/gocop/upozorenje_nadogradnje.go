@@ -25,7 +25,7 @@ func upozorenjaNadogradnje(ctx context.Context, rec *ledger.Recorder, cvorovi []
 	switch {
 	case err != nil:
 		log.Printf("razmjena: brojanje zapisa koji čekaju nadogradnju: %v", err)
-		out = append(out, "Ne da se izbrojiti koliko je stiglo zapisa koje ovaj program još ne razumije. Javite administratoru: pojedinosti su u dnevniku programa.")
+		out = append(out, "Ne da se izbrojiti koliko je stiglo zapisa koje ovaj program još ne razumije. Javi administratoru: pojedinosti su u dnevniku programa.")
 	case ceka > 0:
 		out = append(out, tekstStiglo(ceka))
 	}

@@ -255,7 +255,7 @@ func (s *ReadingService) validate(rd *models.Reading, kota bool) error {
 		return o
 	}
 	if !rd.ImaSadrzaj() {
-		return fmt.Errorf("upišite vodostaj, temperaturu, protok ili led, ili bar napomenu zašto nije očitano")
+		return fmt.Errorf("upiši vodostaj, temperaturu, protok ili led, ili bar napomenu zašto nije očitano")
 	}
 	if izvan := models.VrijednostiIzvanRaspona(*rd, kota); len(izvan) > 0 {
 		return izvan[0]
@@ -311,7 +311,7 @@ func provjeriZapornicu(rd *models.Reading) error {
 		return fmt.Errorf("postotak se upisuje samo uz otvorenu zapornicu")
 	}
 	if *rd.GatePct < 1 || *rd.GatePct > 100 {
-		return fmt.Errorf("otvorenost zapornice upišite od 1 do 100 %%")
+		return fmt.Errorf("otvorenost zapornice upiši od 1 do 100 %%")
 	}
 	return nil
 }
@@ -327,7 +327,7 @@ func (s *ReadingService) pravoNaObjekt(ctx context.Context, perms *models.UserPe
 		return fmt.Errorf("objekt ne postoji")
 	}
 	if !s.CanRecordStructure(perms, st) {
-		return fmt.Errorf("nemate pravo upisivati očitanja na %s", st.Name)
+		return fmt.Errorf("nemaš pravo upisivati očitanja na %s", st.Name)
 	}
 	return nil
 }
@@ -408,7 +408,7 @@ func (s *ReadingService) Update(ctx context.Context, perms *models.UserPermissio
 		return ErrOdrazObjekta
 	}
 	if !s.CanEdit(ctx, perms, existing) {
-		return fmt.Errorf("nemate pravo mijenjati ovo očitanje")
+		return fmt.Errorf("nemaš pravo mijenjati ovo očitanje")
 	}
 	rd.StationID, rd.StructureID = existing.StationID, existing.StructureID
 	rd.Origin, rd.SourceRef, rd.UserID, rd.CreatedAt = existing.Origin, existing.SourceRef, existing.UserID, existing.CreatedAt
@@ -430,7 +430,7 @@ func (s *ReadingService) Delete(ctx context.Context, perms *models.UserPermissio
 		return nil, ErrOdrazObjekta
 	}
 	if !s.CanDelete(ctx, perms, existing) {
-		return nil, fmt.Errorf("nemate pravo brisati ovo očitanje")
+		return nil, fmt.Errorf("nemaš pravo brisati ovo očitanje")
 	}
 	obrisao := ""
 	if perms != nil {
@@ -742,7 +742,7 @@ func (s *ReadingService) UveziZalijepljena(ctx context.Context, perms *models.Us
 		return 0, fmt.Errorf("postaja nije zadana")
 	}
 	if !s.CanRecordStation(perms, station) {
-		return 0, fmt.Errorf("nemate pravo upisivati očitanja na %s", station.Name)
+		return 0, fmt.Errorf("nemaš pravo upisivati očitanja na %s", station.Name)
 	}
 	for i := range ocitanja {
 		if err := s.validate(&ocitanja[i], station.KotaNM); err != nil {

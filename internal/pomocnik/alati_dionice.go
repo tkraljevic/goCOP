@@ -16,14 +16,13 @@ import (
 func alatListSections(iz IzvoriRegistara) Alat {
 	return Alat{
 		Ime: "list_sections",
-		Opis: "Popis štićenih dionica iz registra (stranica Dionice): šifra, opis (voda, obala, obuhvat), sektor, " +
-			"branjeno područje, voda, duljina dionice i nasipa, broj mjerodavnih letava, objekata i nasipa. " +
-			"Filtri po sektoru, području i tekstu.",
+		Opis: "Zovi kad trebaš šifru dionice ili popis dionica na vodi, sektoru ili području. Jednu dionicu " +
+			"podrobno daje get_section.",
 		Modul: models.ModuleRegisters, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
 			`"sector":{"type":"string","description":"oznaka sektora, npr. B"},` +
-			`"area":{"type":"integer","description":"broj branjenog područja, npr. 16"},` +
-			`"query":{"type":"string","description":"dio šifre ili opisa dionice, npr. Drava"}},` +
+			`"area":{"type":"integer","description":"broj branjenog područja"},` +
+			`"query":{"type":"string","description":"dio šifre, opisa ili imena vode"}},` +
 			`"additionalProperties":false}`),
 		Izvedi: iz.listSections,
 	}
@@ -32,12 +31,11 @@ func alatListSections(iz IzvoriRegistara) Alat {
 func alatGetSection(iz IzvoriRegistara) Alat {
 	return Alat{
 		Ime: "get_section",
-		Opis: "Jedna dionica kao njezina stranica u Registrima: poddionice (voda, stacionaža, obala, obuhvat), " +
-			"nasipi, objekti, ugrožena naselja i općine, mjerodavne letve s pragovima obrane i zaduženi " +
-			"djelatnici (ime, funkcija, dužnost, bez kontakata). Stadij obrane daje get_defense_status.",
+		Opis: "Zovi za jednu dionicu: nasipe, objekte, ugrožena naselja, mjerodavne letve i zadužene djelatnike. " +
+			"Stadij obrane daje get_defense_status, popis dionica list_sections.",
 		Modul: models.ModuleRegisters, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
-			`"section":{"type":"string","description":"šifra dionice, npr. B.16.2"}},` +
+			`"section":{"type":"string","description":"šifra dionice, oblik slovo sektora.područje.broj"}},` +
 			`"required":["section"],"additionalProperties":false}`),
 		Izvedi: iz.getSection,
 	}
@@ -64,12 +62,14 @@ type DionicaPopisa struct {
 	Objects      int     `json:"objects"`
 	Embankments  int     `json:"embankments"`
 	Page         string  `json:"page"`
+	MatchedAs    string  `json:"matched_as,omitempty"` // nađena po osnovi ili približno
 }
 
 // OdgovorDionica je odgovor alata list_sections
 type OdgovorDionica struct {
 	Total    int             `json:"total"`
 	Sections []DionicaPopisa `json:"sections"`
+	Note     string          `json:"note,omitempty"` // napomena uz prazan popis
 }
 
 // listSections: dionice registra po filtrima stranice Dionice
@@ -78,14 +78,27 @@ func (iz IzvoriRegistara) listSections(_ context.Context, _ Korisnik, ulaz json.
 	if err := procitajUlaz("list_sections", ulaz, &u); err != nil {
 		return nil, err
 	}
-	dionice, err := iz.Dionice.ListSections(strings.ToUpper(strings.TrimSpace(u.Sector)), u.Area, strings.TrimSpace(u.Query))
+	sektor, upit := strings.ToUpper(strings.TrimSpace(u.Sector)), strings.TrimSpace(u.Query)
+	dionice, err := iz.Dionice.ListSections(sektor, u.Area, upit)
+	stupanj := pogodakTocno
+	if err == nil && len(dionice) == 0 && upit != "" {
+		// upit u padežu ili s krivim slovom: traži se po osnovi riječi
+		if dionice, err = iz.Dionice.ListSections(sektor, u.Area, ""); err == nil {
+			dionice, stupanj = najboljiPogoci(upit, dionice, func(s models.Section) []imeStavke {
+				return []imeStavke{{s.EffectiveDescription(), s.WatercourseName}, {ime: s.Code}, {ime: s.WatercourseName}}
+			})
+		}
+	}
 	if err != nil {
 		return nil, err
 	}
 	out := OdgovorDionica{Total: len(dionice), Sections: []DionicaPopisa{}}
 	for _, s := range dionice {
-		out.Sections = append(out.Sections, dionicaPopisa(s))
+		d := dionicaPopisa(s)
+		d.MatchedAs = oznakaPogotka(stupanj)
+		out.Sections = append(out.Sections, d)
 	}
+	out.Note = napomenaPraznog(out.Total, savjetRegistra)
 	return out, nil
 }
 
@@ -173,7 +186,7 @@ type ZaduzeniJa struct {
 }
 
 // ErrNemaDionice: dionica nije u registru
-var ErrNemaDionice = errors.New("nema takve dionice; potraži je alatom list_sections")
+var ErrNemaDionice error = &GreskaUpita{Poruka: "Te dionice nema. Nađi je alatom list_sections (query: dio naziva ili šifre), pa pozovi ponovno s njezinom šifrom."}
 
 // getSection: dionica sa svime što se na nju veže, kao njezina stranica
 func (iz IzvoriRegistara) getSection(ctx context.Context, _ Korisnik, ulaz json.RawMessage) (any, error) {
@@ -205,11 +218,12 @@ func (iz IzvoriRegistara) getSection(ctx context.Context, _ Korisnik, ulaz json.
 func (iz IzvoriRegistara) nadjiDionicu(sifra string) (*models.Section, error) {
 	sifra = strings.ToUpper(strings.TrimSpace(sifra))
 	if sifra == "" {
-		return nil, errors.New("dionica nije zadana")
+		return nil, upita("Nedostaje obavezni parametar section (šifra dionice). Pozovi ponovno s njim.")
 	}
 	sec, err := iz.Dionice.GetSectionWithDetails(sifra)
 	if errors.Is(err, service.ErrSectionNotFound) || (err == nil && sec == nil) {
-		return nil, ErrNemaDionice
+		return nil, upitaZbog(ErrNemaDionice, "Dionice „%s” nema. Nađi je alatom list_sections (query: dio naziva ili "+
+			"šifre), pa pozovi ponovno s njezinom šifrom.", sifra)
 	}
 	return sec, err
 }

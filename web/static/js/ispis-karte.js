@@ -143,7 +143,7 @@
       ];
       var tekst = nazivPapira() + (stanje.mjerilo == null ? ' · mjerilo nije odabrano' : ' · ' + M().mjerilo(mjeriloIspisa()));
       dio.natpis = L.marker(sz, { draggable: true, keyboard: false, pmIgnore: true, snapIgnore: true, zIndexOffset: 1000,
-        icon: ikona('<span class="karta-ispis-natpis"><strong>' + escapeHtml(tekst) + '</strong> povucite okvir ili njegov kut</span>', 'karta-ispis-natpis-omot', [0, 38]) }).addTo(sloj);
+        icon: ikona('<span class="karta-ispis-natpis"><strong>' + escapeHtml(tekst) + '</strong> povuci okvir ili njegov kut</span>', 'karta-ispis-natpis-omot', [0, 38]) }).addTo(sloj);
       povlaci(dio.natpis);
       [[sz, ji, -1, 1], [si, jz, 1, 1], [jz, si, -1, -1], [ji, sz, 1, -1]].forEach(function (k) {
         var kut = L.marker(k[0], { draggable: true, keyboard: false, pmIgnore: true, snapIgnore: true, zIndexOffset: 1000,
@@ -202,17 +202,17 @@
       pogled.querySelectorAll('[data-format]').forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.format === stanje.format ? 'true' : 'false'); });
       pogled.querySelectorAll('[data-polozaj]').forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.polozaj === stanje.polozaj ? 'true' : 'false'); });
       var s = mjeriloOkvira(), naj = najblize(), mjesto = el('.karta-ispis-mjerila');
-      el('.karta-ispis-okvir').textContent = 'Odabrani okvir na ' + nazivPapira() + ' je u mjerilu ' + M().mjerilo(s) + '. Ispišite ga tako ili odaberite okruglo mjerilo:';
+      el('.karta-ispis-okvir').textContent = 'Odabrani okvir na ' + nazivPapira() + ' je u mjerilu ' + M().mjerilo(s) + '. Ispiši ga tako ili odaberi okruglo mjerilo:';
       mjesto.textContent = '';
       cip(mjesto, 'Kao na zaslonu (' + M().mjerilo(s) + ')', 'mjerilo', 'zaslon', stanje.mjerilo === 'zaslon');
       MJERILA.forEach(function (m) { cip(mjesto, M().mjerilo(m) + (m === naj ? ' · najbliže' : ''), 'mjerilo', String(m), stanje.mjerilo === m); });
       var uputa = el('.karta-ispis-uputa');
       uputa.classList.toggle('karta-ispis-uputa-greska', stanje.mjerilo == null);
-      if (stanje.mjerilo == null) uputa.textContent = 'Odaberite mjerilo; bez njega se ne ispisuje, jer na papiru mora pisati mjerilo.';
-      else if (stanje.mjerilo === 'zaslon') uputa.textContent = '„Kao na zaslonu” ispisuje okvir kakav jest, uz izračunato mjerilo. Okvir povucite na mjesto koje ispisujete; kut mijenja područje, pa se mjerilo bira ponovno.';
-      else uputa.textContent = 'Okvir je namješten na ' + M().mjerilo(stanje.mjerilo) + ': na papiru 1 cm = ' + M().metri(stanje.mjerilo / 100) + '. Okvir povucite na mjesto koje ispisujete; kut mijenja područje, pa se mjerilo bira ponovno.';
+      if (stanje.mjerilo == null) uputa.textContent = 'Odaberi mjerilo; bez njega se ne ispisuje, jer na papiru mora pisati mjerilo.';
+      else if (stanje.mjerilo === 'zaslon') uputa.textContent = '„Kao na zaslonu” ispisuje okvir kakav jest, uz izračunato mjerilo. Okvir povuci na mjesto koje ispisuješ; kut mijenja područje, pa se mjerilo bira ponovno.';
+      else uputa.textContent = 'Okvir je namješten na ' + M().mjerilo(stanje.mjerilo) + ': na papiru 1 cm = ' + M().metri(stanje.mjerilo / 100) + '. Okvir povuci na mjesto koje ispisuješ; kut mijenja područje, pa se mjerilo bira ponovno.';
       var p = papir();
-      el('.karta-ispis-napomena').textContent = nazivPapira() + ' je ' + p[0] + ' × ' + p[1] + ' mm. Na pisaču odaberite isti format i 100 %.' +
+      el('.karta-ispis-napomena').textContent = nazivPapira() + ' je ' + p[0] + ' × ' + p[1] + ' mm. Na pisaču odaberi isti format i 100 %.' +
         (stanje.format === 'A1' || stanje.format === 'A0' ? ' Za A1 i A0 karta učitava puno pločica, pa priprema traje i do minute.' : '');
       el('.karta-ispis-ispisi').disabled = stanje.mjerilo == null || ispisuje;
     }
@@ -242,7 +242,7 @@
 
     function otvori() {
       if (karta._uredjuje) {
-        if (window.showToast) window.showToast('Ispis ne radi dok crtate. Spremite ili odustanite od ucrtavanja.');
+        if (window.showToast) window.showToast('Ispis ne radi dok crtaš. Spremi ili odustani od ucrtavanja.');
         return;
       }
       if (!pogled.hidden) { zatvori(); return; }

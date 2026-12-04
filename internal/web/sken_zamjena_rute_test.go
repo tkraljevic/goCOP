@@ -43,8 +43,8 @@ func zamjenaSkenaKrozRute(t *testing.T, zovi func(*http.Request) *httptest.Respo
 		podaci       []byte
 		greska       string
 	}{
-		{"bez datoteke", "nečitko", nil, "Odaberite novi sken"},
-		{"bez razloga", " ", novi, "upišite zašto"},
+		{"bez datoteke", "nečitko", nil, "Odaberi novi sken"},
+		{"bez razloga", " ", novi, "upiši zašto"},
 		{"isti sken", "nečitko", stari, "isti sken"},
 	} {
 		if loc := zamijeni(c.razlog, c.podaci); !strings.Contains(loc, "error") || !strings.Contains(loc, c.greska) || !strings.Contains(loc, "#zamjena-skena") {
@@ -53,7 +53,7 @@ func zamjenaSkenaKrozRute(t *testing.T, zovi func(*http.Request) *httptest.Respo
 	}
 	r := httptest.NewRequest(http.MethodPost, "/akti/"+id+"/zamjena-skena", strings.NewReader("razlog=x"))
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	if loc := mustUnescape(zovi(r).Header().Get("Location")); !strings.Contains(loc, "Odaberite novi sken") {
+	if loc := mustUnescape(zovi(r).Header().Get("Location")); !strings.Contains(loc, "Odaberi novi sken") {
 		t.Errorf("obrazac bez priloga: %s", loc)
 	}
 	if loc := zamijeni("fali druga stranica", novi); !strings.Contains(loc, "success") || !strings.Contains(loc, "Stari sken ostaje") {

@@ -92,5 +92,5 @@ func (s *Server) handleUkljuciWebSync(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	log.Printf("povezivost: WEB sync ponovno uključio %s s %s; vrijedi od idućeg pokretanja", korisnikZahtjeva(r), klijentIz(r))
-	redirectWith(w, r, "/settings#web-sync-padovi", "success", "WEB sync se ponovno uključuje idućim pokretanjem čvora.")
+	redirectWith(w, r, "/settings#web-sync-padovi", "success", "WEB sync se ponovno uključuje idućim pokretanjem programa.")
 }

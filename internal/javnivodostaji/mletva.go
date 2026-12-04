@@ -145,7 +145,7 @@ func CitajVodostajMob(html string) ([]Redak, error) {
 // klijent vraća prijavljenog klijenta; prijava se ponovi kad se račun promijeni
 func (m *MLetva) klijent(ctx context.Context) (*mletva.Klijent, error) {
 	if m.Racun == nil {
-		return nil, fmt.Errorf("čvor nema upisan račun za %s", mletva.Podrijetlo)
+		return nil, fmt.Errorf("računalo nema upisan račun za %s", mletva.Podrijetlo)
 	}
 	korisnik, lozinka, ok := m.Racun()
 	if !ok || korisnik == "" || lozinka == "" {
