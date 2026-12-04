@@ -218,7 +218,8 @@ func poTrenutku(vrijednosti []JavnaVrijednost) map[int64]JavnaVrijednost {
 
 // odluci označi kandidate koji se brišu, prebroji one koji ostaju i vrati
 // identitete za brisanje. Sat kvara ostaje i kad arhiva za njega drži protok
-// ili temperaturu.
+// ili temperaturu. Kvar se traži na punom satu i na samom trenutku očitanja,
+// jer neke izvore arhiva drži i izvan punog sata.
 func odluci(kandidati []kandidatZaborava, arhiva map[int64]JavnaVrijednost, kvar map[int64]bool,
 	iz *IshodZaborava) []string {
 	var ids []string
@@ -227,7 +228,7 @@ func odluci(kandidati []kandidatZaborava, arhiva map[int64]JavnaVrijednost, kvar
 		switch {
 		case c.trag:
 			iz.Biljeska++
-		case kvar[c.kad.Truncate(time.Hour).Unix()]:
+		case kvar[c.kad.Truncate(time.Hour).Unix()] || kvar[c.kad.Unix()]:
 			iz.Kvar++
 		case c.pokriven(arhiva):
 			c.brisi = true
