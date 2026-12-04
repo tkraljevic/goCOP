@@ -143,13 +143,10 @@ func (o *ObjavaAkta) Objavi(ctx context.Context, u *models.User, a *models.Akt, 
 	a, tekst, izvor := upisAkta(a)
 	dan := pocetakDana(a.Vrijedi.In(models.Zagreb))
 	var upozorenja []string
-	if o.journals != nil && j != nil {
-		kad := a.Vrijedi
-		e := &models.JournalEntry{Date: dan, HappenedAt: &kad, Kind: models.EntryKindNotice, Podrucje: &a.AreaID,
-			ReportedBy: izvor, UserID: a.OvjerioID, UserName: a.Ovjerio, Text: tekst}
-		if err := o.journals.ZapisIzAkta(ctx, j, e); err != nil {
-			upozorenja = append(upozorenja, "dnevnik COP-a: "+err.Error())
-		}
+	if o.journals != nil {
+		upozorenja = append(upozorenja, o.upisiUDnevnikCOPa(ctx, j, a, dan, tekst, izvor)...)
+		// dnevnici održavanja područja ne ovise o dnevniku COP-a: poništenje
+		// ide u njih i kad je dnevnik COP-a u međuvremenu zaključen
 		for _, d := range o.journals.OtvoreniDnevniciOdrzavanja(ctx, a.AreaID) {
 			d := d
 			if err := o.journals.NapomenaNadzoraIzAkta(ctx, &d, dan, a, tekst); err != nil {
@@ -161,6 +158,25 @@ func (o *ObjavaAkta) Objavi(ctx context.Context, u *models.User, a *models.Akt, 
 		upozorenja = append(upozorenja, o.vodocuvar.UpisiIzAkta(ctx, a, dan, tekst)...)
 	}
 	return upozorenja
+}
+
+// upisiUDnevnikCOPa upisuje obavijest o aktu u otvoreni dnevnik COP-a
+// sektora (j). Ovjera bez otvorenog dnevnika ne prolazi, a poništenje može
+// doći i kad je dnevnik zaključen: tada javlja da poništenje nije upisano.
+func (o *ObjavaAkta) upisiUDnevnikCOPa(ctx context.Context, j *models.Journal, a *models.Akt, dan time.Time, tekst, izvor string) []string {
+	if j == nil {
+		if a.Storniran() {
+			return []string{"dnevnik COP-a: u sektoru sada nema otvorenog dnevnika COP-a, pa poništenje u njega nije upisano"}
+		}
+		return nil
+	}
+	kad := a.Vrijedi
+	e := &models.JournalEntry{Date: dan, HappenedAt: &kad, Kind: models.EntryKindNotice, Podrucje: &a.AreaID,
+		ReportedBy: izvor, UserID: a.OvjerioID, UserName: a.Ovjerio, Text: tekst}
+	if err := o.journals.ZapisIzAkta(ctx, j, e); err != nil {
+		return []string{"dnevnik COP-a: " + err.Error()}
+	}
+	return nil
 }
 
 // ZapisIzAkta upisuje obavijest o aktu u dnevnik COP-a; akt je ovjeren pa

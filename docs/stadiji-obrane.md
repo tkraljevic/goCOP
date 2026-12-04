@@ -106,7 +106,8 @@ potpisuje ključem računala i šalje ostalim računalima, kao i sam akt.
 Poništen akt ostaje u popisu i na ispisu, označen, ali ne ulazi u stanje
 obrane. Poništenje se upisuje u iste dnevnike kao ovjera (dnevnik COP-a,
 dnevni list vodočuvara i dnevnike održavanja), s razlogom i osobom koja je
-akt poništila.
+akt poništila. Ako je dnevnik COP-a u međuvremenu zaključen, poništenje u
+njega ne ide, a stranica akta to javlja.
 
 Poništava se samo najkasniji akt dionice. Ako je, na primjer, poslije
 uspostave redovne obrane ovjeren i njezin prekid, najprije se poništava
