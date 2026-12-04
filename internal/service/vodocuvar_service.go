@@ -343,7 +343,7 @@ func (s *VodocuvarService) pripremiZa(ctx context.Context, u *models.User, dan t
 	}
 	d := terenskaDuznost(u)
 	if d == nil {
-		return nil, ErrNijeVodocuvar
+		return s.nacrtIzVremenaDuznosti(ctx, u, dan)
 	}
 	// list za dan koji je prošao više se ne otvara (Odluke (8. 10. 2026.), pitanje 6)
 	if l, err := s.postojeciZaDan(ctx, u.ID.String(), dan); err != nil || l != nil {
@@ -353,6 +353,42 @@ func (s *VodocuvarService) pripremiZa(ctx context.Context, u *models.User, dan t
 		return l, err
 	}
 	return s.noviList(ctx, u, d, dan)
+}
+
+// nacrtIzVremenaDuznosti je nepredan list osobe bez zaduženja vodočuvara
+// (isteklo je, opozvano, ili je osoba otišla iz službe) za dan kad joj je
+// zaduženje vrijedilo: takav list ona i dalje dopunjuje i predaje, da ne
+// ostane nepredan. Nov list bez zaduženja se ne otvara, a ni list za dan
+// nakon prestanka zaduženja ili predan list: tada ErrNijeVodocuvar.
+func (s *VodocuvarService) nacrtIzVremenaDuznosti(ctx context.Context, u *models.User, dan time.Time) (*models.VodocuvarskiList, error) {
+	l, err := s.repo.ZaDan(ctx, u.ID.String(), dan)
+	if err != nil {
+		return nil, err
+	}
+	if l == nil || l.Zakljucen() || !s.bioVodocuvarNaDan(u, l.Datum) {
+		return nil, ErrNijeVodocuvar
+	}
+	s.osvjeziOcitanja(ctx, l)
+	return l, nil
+}
+
+// bioVodocuvarNaDan javlja je li osoba imala zaduženje vodočuvara koje je
+// vrijedilo na dan, po povijesti zaduženja (models.ZaduzenjaUDanu); bez
+// izvora povijesti ili uz grešku čitanja nije
+func (s *VodocuvarService) bioVodocuvarNaDan(u *models.User, dan time.Time) bool {
+	if s.users == nil {
+		return false
+	}
+	povijest, err := s.users.PovijestZaduzenja(u.ID)
+	if err != nil {
+		return false
+	}
+	for _, d := range models.ZaduzenjaUDanu(povijest, dan) {
+		if d.Role == models.RoleWaterGuard {
+			return true
+		}
+	}
+	return false
 }
 
 // osvjeziOcitanja upisuje na nacrt vodostaje koje je vodočuvar očitao od
