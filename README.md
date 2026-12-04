@@ -27,6 +27,11 @@ Kad ima veze, računala iste mreže međusobno se usklađuju.
 - Registri i sredstva: ustroj, dionice, letve, objekti, vodotoci,
   djelatnici, održavanje s dnevnicima usluga A.02 i A.03, skladišta i
   inventura.
+- Karta: objekti, vodotoci, letve i granice na jednoj karti, i bez
+  interneta.
+- Propisi i pomoćnik: propisi s izmjenama na jednom mjestu. Program s
+  modelom može preko MCP-a čitati goCOP u ime jednog korisnika, samo s
+  njegovim pravima.
 
 Kako se što radi, piše u samom programu, na stranici **Pomoć**.
 
