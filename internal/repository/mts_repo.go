@@ -651,6 +651,29 @@ func (r *MtsRepository) StanjeNaTerenu(ctx context.Context, journalID, sektor st
 	return out, rows.Err()
 }
 
+// StanjeNaTerenuPoObranama je stanje na terenu razdijeljeno po obranama:
+// isto mjesto, vrsta i oblik imaju po redak za svaku obranu uz koju je roba
+// izdana, s obranom u JournalID; prazna obrana je roba izdana bez obrane.
+// Sektor sužava, prazno znači sve.
+func (r *MtsRepository) StanjeNaTerenuPoObranama(ctx context.Context, sektor string) ([]models.Stanje, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT area_id, section_code, structure_id, mjesto, vrsta_id, oblik, journal_id, SUM(kolicina)
+		FROM mts_promet WHERE skladiste_id = '' AND (? = '' OR sektor = ?)
+		GROUP BY area_id, section_code, structure_id, mjesto, vrsta_id, oblik, journal_id`, sektor, sektor)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []models.Stanje
+	for rows.Next() {
+		var s models.Stanje
+		if err := rows.Scan(&s.AreaID, &s.SectionCode, &s.StructureID, &s.Mjesto, &s.VrstaID, &s.Oblik, &s.JournalID, &s.Kolicina); err != nil {
+			return nil, err
+		}
+		out = append(out, s)
+	}
+	return out, rows.Err()
+}
+
 // osigurajPodrucjaTerena dopisuje branjeno područje retcima na terenu koji
 // ga nemaju, a imaju dionicu — iz doba kad je mjesto bilo samo dionica
 func (r *MtsRepository) osigurajPodrucjaTerena(ctx context.Context) error {

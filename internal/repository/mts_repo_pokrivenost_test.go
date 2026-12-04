@@ -312,6 +312,9 @@ func TestListPrometIStanjePoFiltrima(t *testing.T) {
 	if teren, err := repo.StanjeNaTerenu(ctxRaz, "druga-obrana", ""); err != nil || len(teren) != 0 {
 		t.Errorf("teren druge obrane: %+v", teren)
 	}
+	if po, err := repo.StanjeNaTerenuPoObranama(ctxRaz, "B"); err != nil || len(po) != 1 || po[0].JournalID != osnovaDnevnik || po[0].Kolicina != 4 {
+		t.Errorf("teren po obranama: %+v, %v", po, err)
+	}
 
 	// dolazak na teren nosi dan i skladište poteza po vezi (Na terenu, crtež 19a, 6)
 	dolasci, err := repo.DolasciNaTeren(ctxRaz, osnovaDnevnik, "B")
@@ -475,6 +478,9 @@ func TestMtsZatvorenaBaza(t *testing.T) {
 	}
 	if _, err := repo.StanjeNaTerenu(ctxRaz, "", ""); err == nil {
 		t.Error("StanjeNaTerenu bez baze")
+	}
+	if _, err := repo.StanjeNaTerenuPoObranama(ctxRaz, ""); err == nil {
+		t.Error("StanjeNaTerenuPoObranama bez baze")
 	}
 	if _, err := repo.DolasciNaTeren(ctxRaz, "", ""); err == nil {
 		t.Error("DolasciNaTeren bez baze")
