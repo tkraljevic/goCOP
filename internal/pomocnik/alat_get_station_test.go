@@ -140,3 +140,23 @@ func TestZaokruziProtok(t *testing.T) {
 		}
 	}
 }
+
+// Razdoblje krajnosti: kasniji od dva dana (prazan se ne bira) i datum
+// napisan po hrvatski; ono što nije datum ostaje kako jest
+func TestRazdobljeDaniIDatum(t *testing.T) {
+	for _, sl := range []struct{ a, b, kasniji string }{
+		{"", "2026-10-24", "2026-10-24"},
+		{"2026-10-24", "2026-11-01", "2026-11-01"},
+		{"2026-11-01", "2026-10-24", "2026-11-01"},
+	} {
+		if g := kasnijiDan(sl.a, sl.b); g != sl.kasniji {
+			t.Errorf("kasnijiDan(%q, %q) = %q, želim %q", sl.a, sl.b, g, sl.kasniji)
+		}
+	}
+	if g := datumHR("2026-10-24"); g != "24. 10. 2026." {
+		t.Errorf("datumHR: %q", g)
+	}
+	if g := datumHR("nije datum"); g != "nije datum" {
+		t.Errorf("datumHR bez datuma: %q", g)
+	}
+}
