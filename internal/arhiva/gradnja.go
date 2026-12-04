@@ -682,12 +682,8 @@ func nadiSirotane(db *sql.DB, nizovi map[string]*niz, samo string,
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	oblik, err := OblikSpoja(db)
-	if err != nil {
+	if err := brojiUSpoju(db, out); err != nil {
 		return nil, err
-	}
-	for i := range out {
-		out[i].USpoju = uSpoju(db, oblik, out[i].Letva, out[i].Izvor, out[i].Velicina)
 	}
 	return out, nil
 }
@@ -2214,11 +2210,8 @@ func spojiJedan(db Izvrsitelj, letva, velicina string, redSpajanja []string, toc
 	// Transakciju vodi pozivatelj: puna gradnja otvara svoju po letvi i
 	// veličini, a ugradnja paketa spaja unutar svoje, da se kvar ne zaustavi
 	// između obrisanog starog spoja i upisanih novih nizova.
-	pisac, err := noviPisacSpoja(db)
+	pisac, err := pisacNakonBrisanja(db, letva, velicina)
 	if err != nil {
-		return 0, err
-	}
-	if err := pisac.obrisi(letva, velicina); err != nil {
 		return 0, err
 	}
 	n := 0

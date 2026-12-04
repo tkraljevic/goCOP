@@ -21,6 +21,16 @@ func noviPisacSpoja(db Izvrsitelj) (*pisacSpoja, error) {
 	return &pisacSpoja{db: db, oblik: oblik, r: NoviRjecnik()}, nil
 }
 
+// pisacNakonBrisanja obriše spoj letve (za jednu veličinu, ili sve kad je
+// prazna) i vrati pisača za novi spoj u istoj vezi ili transakciji.
+func pisacNakonBrisanja(db Izvrsitelj, letva, velicina string) (*pisacSpoja, error) {
+	p, err := noviPisacSpoja(db)
+	if err != nil {
+		return nil, err
+	}
+	return p, p.obrisi(letva, velicina)
+}
+
 // obrisi briše spoj letve, za jednu veličinu ili za sve kad je prazna.
 func (p *pisacSpoja) obrisi(letva, velicina string) error {
 	upit, args := `DELETE FROM spoj WHERE letva = ?`, []any{letva}
@@ -60,6 +70,18 @@ func (p *pisacSpoja) upisi(letva, velicina, korak string, kad int64, s spojena) 
 	_, err = p.db.Exec(`INSERT INTO spoj_s (niz, vrijeme, vrijednost, izvor, tocnost) VALUES (?,?,?,?,?)`,
 		niz, kad, s.v, izvor, s.tocnost)
 	return err
+}
+
+// brojiUSpoju upiše sirotanima koliko njihovih vrijednosti ima u spoju.
+func brojiUSpoju(db Izvrsitelj, out []Sirotan) error {
+	oblik, err := OblikSpoja(db)
+	if err != nil {
+		return err
+	}
+	for i := range out {
+		out[i].USpoju = uSpoju(db, oblik, out[i].Letva, out[i].Izvor, out[i].Velicina)
+	}
+	return nil
 }
 
 // uSpoju broji vrijednosti niza letve, izvora i veličine u spoju, za ispis
