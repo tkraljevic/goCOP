@@ -17,7 +17,7 @@ func TestPomocKljucCvora(t *testing.T) {
 	for _, mora := range []string{
 		"<code>" + peers.KeyFileName + "</code>",
 		"Svježe računalo ga napravi samo",
-		"bez njega se ne pokreće",
+		"Program se ne pokreće ako baza već ima zapise, a ključa nema",
 		"Pod Postavom isto piše i na ploči tog računala",
 		"<code>-" + peers.ZastavicaNovogKljuca + "</code>",
 		"ime uzima iz baze i ne zapisuje novi primjer postavki",
