@@ -147,7 +147,7 @@
           {{range .Kodovi}}<li style="list-style:none;">{{.}}</li>{{end}}
         </ol>
         Prepiši ih ili ispiši i čuvaj kao lozinku. Prikazuju se samo sada; program pamti samo njihove sažetke. Svaki vrijedi za jednu prijavu izvana kad PIN ne stigne, a stari niz više ne vrijedi.
-        Vrijede samo na čvoru {{if .Cvor}}<span class="mono">{{.Cvor}}</span>{{else}}na kojem su napravljeni{{end}}.
+        Vrijede samo na računalu {{if .Cvor}}<span class="mono">{{.Cvor}}</span>{{else}}na kojem su napravljeni{{end}}.
         {{if .KodoviTxt}}<div class="profil-gumbi mt-2"><a class="btn btn-secondary btn-sm" href="{{.KodoviTxt}}" download="{{.KodoviIme}}">{{icon "download"}} Preuzmi ove kodove (.txt)</a></div>{{end}}
       </div>
       {{/* adresa je /profile/rezervni-kodovi (odgovor na POST): osvježavanje bi
@@ -209,8 +209,8 @@
       <h2>Rezervni kodovi</h2>
       <p class="form-help">{{if .RezervniOd}}Neiskorištenih kodova: <strong>{{.Rezervnih}}</strong> od 10, napravljeni {{vrijemeHR (derefTime .RezervniOd)}}.{{else}}Rezervnih kodova još nema.{{end}}
         Rezervni kod zamjenjuje PIN kad e-pošta ne stigne ili je nemaš. Napravi ih prije nego što kreneš na teren; novi niz poništava stari.</p>
-      <p class="form-help" id="kodovi-cvor"><strong>Kodovi vrijede samo na čvoru {{if .Cvor}}<span class="mono">{{.Cvor}}</span>{{else}}na kojem ih napraviš{{end}}</strong>; na drugom čvoru broje se kao krivi kod.
-        {{if .Izvana}}Ovaj profil otvoren je izvana, pa kodovi napravljeni ovdje vrijede za prijavu izvana kroz ovaj čvor.{{else}}Za prijavu izvana napravi ih na javnom čvoru, kroz koji se prijavljuješ izvana, a ne iz lokalne mreže na drugom računalu.{{end}}</p>
+      <p class="form-help" id="kodovi-cvor"><strong>Kodovi vrijede samo na računalu {{if .Cvor}}<span class="mono">{{.Cvor}}</span>{{else}}na kojem ih napraviš{{end}}</strong>; na drugom računalu broje se kao krivi kod.
+        {{if .Izvana}}Ovaj profil otvoren je izvana, pa kodovi napravljeni ovdje vrijede za prijavu izvana kroz ovo računalo.{{else}}Za prijavu izvana napravi ih na stalnom računalu, kroz koje se prijavljuješ izvana, a ne iz lokalne mreže na drugom računalu.{{end}}</p>
       <form method="POST" action="/profile/rezervni-kodovi" class="form-page profil-kodovi-obrazac" autocomplete="off">
         <div class="form-group">
           <label class="form-label" for="rezervni-lozinka">Lozinka za goCOP</label>
@@ -261,7 +261,7 @@
           <li><strong>Samo na ovom računalu:</strong> sken se ne šalje drugim računalima ni u knjigu verzija. Na drugom računalu na kojem ovjeravaš akte učitaj ga ponovno.</li>
           <li><strong>Šifriran:</strong> u bazi je zapisan šifrirano (AES-256-GCM) ključem koji se izvodi iz tajnog ključa ovog računala. Kopija baze bez tog ključa ne otkriva potpis.</li>
           <li><strong>Vidiš ga samo ti:</strong> nitko drugi, ni administrator, ne može sliku pregledati ni preuzeti kroz program.</li>
-          <li><strong>Koristi se samo pri ovjeri:</strong> u trenutku kad ti ovjeriš akt program izradi PDF s potpisom i spremi ga kao izvornik. Drugi čvorovi dobivaju gotov PDF, ne sken. Nikad na nacrtima, ispisima ni u izvozima.</li>
+          <li><strong>Koristi se samo pri ovjeri:</strong> u trenutku kad ti ovjeriš akt program izradi PDF s potpisom i spremi ga kao izvornik. Druga računala dobivaju gotov PDF, ne sken. Nikad na nacrtima, ispisima ni u izvozima.</li>
           <li><strong>Možeš ga ukloniti bilo kad;</strong> već ovjereni akti ostaju kakvi jesu.</li>
         </ul>
       </details>
@@ -298,10 +298,10 @@
       <details class="zastita">
         <summary>{{icon "lock"}} Kako je ključ zaštićen</summary>
         <ul>
-          <li><strong>Samo ti ga možeš upotrijebiti:</strong> privatni ključ je zaključan tvojom lozinkom računa (scrypt + AES-256-GCM). Pri svakom potpisu upisuješ lozinku. Administrator, drugi čvor ni „tuđe oči” ne mogu potpisati u tvoje ime.</li>
-          <li><strong>Certifikat izdaje čvor</strong> na kojem je ključ napravljen, s tvojim imenom, funkcijom i sektorom; drugi čvorovi ga priznaju jer razmjenjuju certifikate izdavatelja.</li>
-          <li><strong>Promjena lozinke</strong> u profilu prekljuca ključ. Ako ti lozinku poništi ili upiše administrator (ili se poništi s konzole čvora), ključ se uklanja jer ga nova lozinka ne otvara: napravi novi; već potpisani dokumenti ostaju provjerljivi.</li>
-          <li><strong>Šifrirani zapis putuje knjigom verzija,</strong> pa potpisuješ s bilo kojeg čvora; bez lozinke je bezvrijedan.</li>
+          <li><strong>Samo ti ga možeš upotrijebiti:</strong> privatni ključ je zaključan tvojom lozinkom računa (scrypt + AES-256-GCM). Pri svakom potpisu upisuješ lozinku. Administrator, drugo računalo ni „tuđe oči” ne mogu potpisati u tvoje ime.</li>
+          <li><strong>Certifikat izdaje računalo</strong> na kojem je ključ napravljen, s tvojim imenom, funkcijom i sektorom; druga računala ga priznaju jer razmjenjuju certifikate izdavatelja.</li>
+          <li><strong>Promjena lozinke</strong> u profilu prekljuca ključ. Ako ti lozinku poništi ili upiše administrator (ili se poništi s konzole računala), ključ se uklanja jer ga nova lozinka ne otvara: napravi novi; već potpisani dokumenti ostaju provjerljivi.</li>
+          <li><strong>Šifrirani zapis putuje knjigom verzija,</strong> pa potpisuješ s bilo kojeg računala; bez lozinke je bezvrijedan.</li>
         </ul>
       </details>
       {{if .Viewing}}

@@ -67,7 +67,7 @@
         {{if .Tko}}<p class="dog-tko">{{.Tko}}</p>{{end}}
         {{with .Ponisteno}}<p class="dog-ponisteno">{{.Redak}}</p>{{end}}
       </div>
-      {{if and $.SmijeBrisati (ne .Modul "djelatnici")}}<form method="POST" action="/dogadjanja/obrisi" class="dog-obrisi" onsubmit="return confirm('Obrisati ovaj zapis s oglasne ploče? Briše se ta verzija iz knjige na ovom čvoru.')"><input type="hidden" name="verzija" value="{{.VersionID}}"><button type="submit" class="dog-obrisi-gumb" title="Obriši s ploče" aria-label="Obriši s ploče">{{icon "trash"}}</button></form>{{end}}
+      {{if and $.SmijeBrisati (ne .Modul "djelatnici")}}<form method="POST" action="/dogadjanja/obrisi" class="dog-obrisi" onsubmit="return confirm('Obrisati ovaj zapis s oglasne ploče? Briše se ta verzija iz knjige na ovom računalu.')"><input type="hidden" name="verzija" value="{{.VersionID}}"><button type="submit" class="dog-obrisi-gumb" title="Obriši s ploče" aria-label="Obriši s ploče">{{icon "trash"}}</button></form>{{end}}
     </li>
     {{end}}
   </ol>

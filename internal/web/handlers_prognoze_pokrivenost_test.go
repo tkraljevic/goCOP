@@ -144,7 +144,7 @@ func TestGenerirajPrognozuKrozPosluzitelj(t *testing.T) {
 			t.Errorf("%d %q, želim %s=%q", w.Code, w.Header().Get("Location"), kljuc, zeli)
 		}
 	}
-	provjeri(p.obrazac("dežurni", put, nil), "error", "Preuzimanje vodostaja nije uključeno na ovom čvoru.")
+	provjeri(p.obrazac("dežurni", put, nil), "error", "Preuzimanje vodostaja nije uključeno na ovom računalu.")
 	if w := p.posalji("dežurni", http.MethodGet, "/prognoze/napredak", nil, ""); w.Code != http.StatusNotFound {
 		t.Errorf("napredak bez kruga: %d", w.Code)
 	}

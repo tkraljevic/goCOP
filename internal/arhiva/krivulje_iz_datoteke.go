@@ -356,9 +356,9 @@ func (s stupciKrivulja) odsjecak(r []string) odsjecakUPaketu {
 // drukčiju krivulju.
 func (k MaknutaKrivulja) OpisNeupisane() string {
 	if k.VrijediDo == "" {
-		return fmt.Sprintf("Krivulja protoka iz datoteke krivulja koja vrijedi od %s nije upisana u arhivu, jer je letva stigla paketom s drugog čvora, a arhiva od istog dana ima drukčiju krivulju.",
+		return fmt.Sprintf("Krivulja protoka iz datoteke krivulja koja vrijedi od %s nije upisana u arhivu, jer je letva stigla paketom s drugog računala, a arhiva od istog dana ima drukčiju krivulju.",
 			danHR(k.VrijediOd))
 	}
-	return fmt.Sprintf("Krivulja protoka iz datoteke krivulja koja je vrijedila od %s do %s nije upisana u arhivu, jer je letva stigla paketom s drugog čvora, a arhiva od istog dana ima drukčiju krivulju.",
+	return fmt.Sprintf("Krivulja protoka iz datoteke krivulja koja je vrijedila od %s do %s nije upisana u arhivu, jer je letva stigla paketom s drugog računala, a arhiva od istog dana ima drukčiju krivulju.",
 		danHR(k.VrijediOd), danHR(k.VrijediDo))
 }

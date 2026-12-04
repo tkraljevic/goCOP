@@ -471,7 +471,7 @@ func izvoriZaNizove(db *sql.DB, nizovi []nizUPaketu) ([]izvorUPaketu, error) {
 			continue // preračun ne ulazi u red povjerenja nego uvijek na kraj
 		}
 		out = append(out, izvorUPaketu{Naziv: naziv, Tocnost: zadanaTocnost(naziv),
-			Red: 900, Napomena: "izvor nije bio na popisu čvora koji je paket izdao"})
+			Red: 900, Napomena: "izvor nije bio na popisu računala koje je paket izdalo"})
 	}
 	sort.Slice(out, func(a, b int) bool { return out[a].Naziv < out[b].Naziv })
 	return out, nil
@@ -843,7 +843,7 @@ func Procitaj(r io.ReaderAt, velicina int64) (*Sadrzaj, error) {
 // ErrNepotpisan je paket letve bez potpisa. Takav se čita, da se može
 // pogledati, ali se s diska ne ugrađuje (Odluke (30. 10. 2026.), 13).
 var ErrNepotpisan = errors.New("paket nije potpisan, pa se ne ugrađuje; " +
-	"zatraži novo izdanje od čvora koji ga je izdao, program ga potpisuje sam")
+	"zatraži novo izdanje od računala koje ga je izdalo, program ga potpisuje sam")
 
 // TraziPotpis pušta samo paket s valjanim potpisom. Potpis provjerava već
 // Procitaj; ovdje se traži da ga paket uopće ima. Čiji je ključ, odlučuje

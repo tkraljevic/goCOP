@@ -188,7 +188,7 @@ func porukaZateceneDatoteke(letva string, err error) error {
 			"Ispravi ga, pa pošalji izvoz ponovno.", letva, nr.Redak)
 	}
 	return fmt.Errorf("Datoteka krivulja letve %s ne da se pročitati, pa se izvoz ne može spojiti s njom. "+
-		"Razlog je zapisan u dnevnik čvora.", letva)
+		"Razlog je zapisan u dnevnik programa.", letva)
 }
 
 func procitajKrivulje(ime string, sadrzaj []byte) (*his2000.Sadrzaj, error) {

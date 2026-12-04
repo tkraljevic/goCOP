@@ -36,7 +36,7 @@ func TestPostojeciCvorBezKljucaNeKreceURunu(t *testing.T) {
 	if kod != 1 {
 		t.Errorf("izlazni kod %d, očekivano 1", kod)
 	}
-	for _, mora := range []string{"Čvor se ne pokreće", filepath.Join(dir, "node-key"), "novi identitet", "-novi-kljuc-cvora",
+	for _, mora := range []string{"Program se ne pokreće", filepath.Join(dir, "node-key"), "novi identitet", "-novi-kljuc-cvora",
 		"Uz bazu nema ni postavki " + filepath.Join(dir, config.FileName)} {
 		if !strings.Contains(dnevnik.String(), mora) {
 			t.Errorf("u dnevniku nema %q:\n%s", mora, dnevnik)

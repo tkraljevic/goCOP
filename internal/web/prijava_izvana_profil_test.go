@@ -217,7 +217,7 @@ func TestRezervniKodoviJednomIBezSpremanja(t *testing.T) {
 
 	// kodovi vrijede samo na čvoru na kojem su napravljeni: profil to kaže
 	// i iz lokalne mreže upućuje na javni čvor
-	if b := o.posalji(zahtjevIzvana{stvarni: ana}, http.MethodGet, "/profile", nil).Body.String(); !strings.Contains(b, `Kodovi vrijede samo na čvoru <span class="mono">cop-laptop</span>`) || !strings.Contains(b, "napravi ih na javnom čvoru") {
+	if b := o.posalji(zahtjevIzvana{stvarni: ana}, http.MethodGet, "/profile", nil).Body.String(); !strings.Contains(b, `Kodovi vrijede samo na računalu <span class="mono">cop-laptop</span>`) || !strings.Contains(b, "napravi ih na stalnom računalu") {
 		t.Error("profil iz lokalne mreže mora reći da kodovi vrijede samo na ovom čvoru i uputiti na javni")
 	}
 	if b := o.posalji(zahtjevIzvana{stvarni: ana, izvana: true}, http.MethodGet, "/profile", nil).Body.String(); !strings.Contains(b, "kodovi napravljeni ovdje vrijede za prijavu izvana") {
@@ -298,7 +298,7 @@ func TestRezervniKodoviJednomIBezSpremanja(t *testing.T) {
 	if len(drugi) != 10 || drugi[0] == prvi[0] {
 		t.Fatalf(".txt mora napraviti novi niz: %v (prije %v)", drugi, prvi)
 	}
-	if b := w.Body.String(); !strings.Contains(b, "Čvor: cop-laptop") || !strings.Contains(b, "samo na čvoru cop-laptop") || !strings.Contains(b, "na javnom čvoru") {
+	if b := w.Body.String(); !strings.Contains(b, "Računalo: cop-laptop") || !strings.Contains(b, "samo na računalu cop-laptop") || !strings.Contains(b, "na stalnom računalu") {
 		t.Errorf(".txt mora imenovati čvor na kojem kodovi vrijede:\n%s", b)
 	}
 }
@@ -408,7 +408,7 @@ func TestPrivremeniKodOvlastiIBezSpremanja(t *testing.T) {
 		t.Fatalf("kod za Anu: %d %q %v", w.Code, w.Header().Get("Cache-Control"), uzorakKoda.MatchString(w.Body.String()))
 	}
 	// kod vrijedi samo na ovom čvoru: stranica ga imenuje i upućuje na javni
-	if b := w.Body.String(); !strings.Contains(b, `<span class="mono">cop-laptop</span>`) || !strings.Contains(b, "na javnom čvoru") {
+	if b := w.Body.String(); !strings.Contains(b, `<span class="mono">cop-laptop</span>`) || !strings.Contains(b, "na stalnom računalu") {
 		t.Error("uz privremeni kod mora stajati čvor na kojem vrijedi")
 	}
 
@@ -671,7 +671,7 @@ func TestStranicaPosteSklopkaIStanjePosiljatelja(t *testing.T) {
 		t.Fatalf("uključivanje kroz posrednika bez HTTPS-a: %s", loc)
 	}
 	// iz lokalne mreže gumb ne radi ni nakon probe, a stranica kaže zašto
-	if s := stranicaS(false); !strings.Contains(gumb.FindString(s), "disabled") || !strings.Contains(s, "otvorena je iz lokalne mreže") || !strings.Contains(s, "Uključuje se na javnom čvoru") {
+	if s := stranicaS(false); !strings.Contains(gumb.FindString(s), "disabled") || !strings.Contains(s, "otvorena je iz lokalne mreže") || !strings.Contains(s, "Uključuje se na stalnom računalu") {
 		t.Fatalf("iz lokalne mreže PIN se ne uključuje: %s", gumb.FindString(s))
 	}
 	if s := stranica(); strings.Contains(s, "pin-bez-posiljatelja") {

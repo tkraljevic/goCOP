@@ -236,7 +236,7 @@ func TestStranicePrikazujuSvojePostavke(t *testing.T) {
 	}
 	// gumb i objašnjenje uz [kontakt], sa sidrom na koje vodi traka
 	html := iscrtajPostavke(t, s, "/settings", kaoAdmin)
-	for _, mora := range []string{`id="ponovno-pokretanje"`, `id="gumb-ponovno"`, "Centar obrane od poplava ovog čvora", "usluga sustava"} {
+	for _, mora := range []string{`id="ponovno-pokretanje"`, `id="gumb-ponovno"`, "Centar obrane od poplava ovog računala", "usluga sustava"} {
 		if !strings.Contains(html, mora) {
 			t.Errorf("/settings: nema %q", mora)
 		}
@@ -357,7 +357,7 @@ func TestSpremanjePostavkiCvora(t *testing.T) {
 	}
 	// traka na svim stranicama s blokom, a uz postavku što vrijedi do tada
 	for _, stranica := range []string{"/settings", "/pretplate", "/administracija/baza", "/administracija/karte", "/administracija/potpisi"} {
-		if !strings.Contains(iscrtajPostavke(t, s, stranica, kaoAdmin), "Spremljena promjena u gocop.toml vrijedi nakon ponovnog pokretanja čvora.") {
+		if !strings.Contains(iscrtajPostavke(t, s, stranica, kaoAdmin), "Spremljena promjena u gocop.toml vrijedi nakon ponovnog pokretanja programa.") {
 			t.Errorf("%s: nema trake o ponovnom pokretanju", stranica)
 		}
 	}
@@ -504,7 +504,7 @@ func TestSpremanjeBezDatoteke(t *testing.T) {
 	}
 	b, _ := os.ReadFile(put)
 	cfg, err := config.ProcitajTekst(b)
-	if err != nil || cfg.Karta.NajviseZ != 15 || cfg.Node.ID != testniCvor || !strings.HasPrefix(string(b), "# goCOP — postavke čvora") || len(config.Kopije(put)) != 0 {
+	if err != nil || cfg.Karta.NajviseZ != 15 || cfg.Node.ID != testniCvor || !strings.HasPrefix(string(b), "# goCOP — postavke računala") || len(config.Kopije(put)) != 0 {
 		t.Errorf("nova datoteka: %v\n%s", err, b)
 	}
 }
@@ -749,7 +749,7 @@ func TestSpremanjeUMapuSamoZaCitanje(t *testing.T) {
 func TestSpremanjeRubovi(t *testing.T) {
 	slucajevi := map[string]struct{ sadrzaj, poruka string }{
 		"tablica u retku": {"kontakt = { centar_telefon = '031 000 000' }\n", "Uredi datoteku u uređivaču teksta"},
-		"posrednici":      {"[web]\npouzdani_posrednici = ['nije adresa']\n", "čvor ne bi pokrenuo"},
+		"posrednici":      {"[web]\npouzdani_posrednici = ['nije adresa']\n", "program ne bi pokrenuo"},
 	}
 	for ime, sl := range slucajevi {
 		s, put := cvorSPostavkama(t, sl.sadrzaj, nil)

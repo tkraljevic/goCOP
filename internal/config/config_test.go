@@ -172,7 +172,7 @@ func TestZapisiPrimjer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, mora := range []string{"program ga ne čita", "# goCOP — postavke čvora", "#   addr = ':8080'", "[sync]"} {
+	for _, mora := range []string{"program ga ne čita", "# goCOP — postavke računala", "#   addr = ':8080'", "[sync]"} {
 		if !strings.Contains(string(b), mora) {
 			t.Errorf("u primjeru nema %q", mora)
 		}

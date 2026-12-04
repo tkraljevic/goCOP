@@ -68,7 +68,7 @@ func (d Disk) Upozorenje() string {
 func (d Disk) Poruka(cvor string) string {
 	gdje := "Na disku s "
 	if cvor != "" {
-		gdje = "Na disku čvora " + cvor + " s "
+		gdje = "Na disku računala " + cvor + " s "
 	}
 	return gdje + spoji(d.Nazivi) + " ostalo je " + d.slobodno() + "."
 }

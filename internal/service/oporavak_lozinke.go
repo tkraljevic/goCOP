@@ -68,7 +68,7 @@ func (o *oporavakLozinke) racun(ime string) (*models.User, error) {
 	var id uuid.UUID
 	switch len(racuni) {
 	case 0:
-		return nil, fmt.Errorf("%w: na ovom čvoru nema računa %q", ErrUserNotFound, ime)
+		return nil, fmt.Errorf("%w: na ovom računalu nema računa %q", ErrUserNotFound, ime)
 	case 1:
 		id = racuni[0].ID
 	default:
@@ -89,7 +89,7 @@ func (o *oporavakLozinke) racun(ime string) (*models.User, error) {
 		return nil, err
 	}
 	if u == nil {
-		return nil, fmt.Errorf("%w: na ovom čvoru nema računa %q", ErrUserNotFound, ime)
+		return nil, fmt.Errorf("%w: na ovom računalu nema računa %q", ErrUserNotFound, ime)
 	}
 	return u, nil
 }
@@ -218,7 +218,7 @@ var stupciOporavka = [][2]string{{"users", "pin_adresa_potvrdena"}, {"users", "o
 // potpisuje je potpis (ključ čvora); bez njega ide bez potpisa.
 func PonistiLozinkuNaCvoru(database *sql.DB, cvor string, potpis ledger.Potpisnik, ime string, aktiviraj bool) (*PonistenjeSKonzole, error) {
 	if strings.TrimSpace(cvor) == "" {
-		return nil, errors.New("čvor nema identifikator (node.id u gocop.toml ili -node)")
+		return nil, errors.New("računalo nema identifikator (node.id u gocop.toml ili -node)")
 	}
 	ctx := context.Background()
 	for _, t := range tabliceOporavka {
@@ -228,7 +228,7 @@ func PonistiLozinkuNaCvoru(database *sql.DB, cvor string, potpis ledger.Potpisni
 			return nil, fmt.Errorf("baza se ne može pročitati: %w", err)
 		}
 		if n == 0 {
-			return nil, fmt.Errorf("u bazi nema tablice %s: to nije baza čvora ili ju je pripremilo starije izdanje — pokreni čvor ovim izdanjem pa ponovi", t)
+			return nil, fmt.Errorf("u bazi nema tablice %s: to nije baza programa ili ju je pripremilo starije izdanje — pokreni program ovim izdanjem pa ponovi", t)
 		}
 	}
 	// i stupce koje upiti računa čitaju: baza starijeg izdanja ima tablice,
@@ -240,7 +240,7 @@ func PonistiLozinkuNaCvoru(database *sql.DB, cvor string, potpis ledger.Potpisni
 			return nil, fmt.Errorf("baza se ne može pročitati: %w", err)
 		}
 		if n == 0 {
-			return nil, fmt.Errorf("u tablici %s nema stupca %s: bazu je pripremilo starije izdanje — pokreni čvor ovim izdanjem pa ponovi", st[0], st[1])
+			return nil, fmt.Errorf("u tablici %s nema stupca %s: bazu je pripremilo starije izdanje — pokreni program ovim izdanjem pa ponovi", st[0], st[1])
 		}
 	}
 

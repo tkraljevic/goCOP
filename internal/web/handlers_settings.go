@@ -184,7 +184,7 @@ func (h *SettingsHandler) HandlePairDial(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if strings.TrimSpace(req.Addr) == "" {
-		http.Error(w, "Adresa čvora je obavezna", http.StatusBadRequest)
+		http.Error(w, "Adresa računala je obavezna", http.StatusBadRequest)
 		return
 	}
 	if err := h.peers.DialPair(r.Context(), strings.TrimSpace(req.Addr)); err != nil {
@@ -495,7 +495,7 @@ func (h *SettingsHandler) HandleUloge(w http.ResponseWriter, r *http.Request) {
 	}
 	poruka := "Uloge su spremljene i vrijede od sljedećeg satnog kruga."
 	if !u.Izdaje {
-		poruka += " Prognoza stiže razmjenom od čvora koji je izdaje."
+		poruka += " Prognoza stiže razmjenom od računala koje je izdaje."
 	}
 	redirectWith(w, r, "/settings", "success", poruka)
 }
@@ -529,7 +529,7 @@ func (h *SettingsHandler) HandleSetBootstrap(w http.ResponseWriter, r *http.Requ
 		return p, nil
 	})
 	if nepoznat {
-		http.Error(w, "čvor nije poznat", http.StatusNotFound)
+		http.Error(w, "računalo nije poznato", http.StatusNotFound)
 		return
 	}
 	if err != nil {

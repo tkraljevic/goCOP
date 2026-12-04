@@ -40,21 +40,21 @@
   <div class="tel-glava"><h2 id="pin-naslov">{{icon "lock"}} PIN za prijavu izvana</h2><span class="rac-doseg" title="Sklopka vrijedi na svim računalima, a račun za slanje samo na ovom.">R+M</span></div>
   {{if .BezPosiljatelja}}
   <div class="alert alert-error d-block" id="pin-bez-posiljatelja">
-    <strong>{{icon "triangle-alert"}} PIN izvana je uključen, a ovaj čvor nema ispravnog računa za slanje PIN-a.</strong>
-    {{if not .Posiljatelj}}Račun nije upisan na ovom čvoru.{{else if .Posiljatelj.NeispravanOd}}Poslužitelj e-pošte odbio je lozinku računa.{{else if .Posiljatelj.ZaDrugiPosluzitelj}}Račun je upisan za drugi poslužitelj e-pošte, pa mu program lozinku ne šalje.{{else}}Poslužitelj e-pošte nije podešen.{{end}}
-    Tko se kroz ovaj čvor prijavljuje izvana, PIN ne dobiva i ulazi samo rezervnim ili privremenim kodom.
-    Upiši račun ispod i pošalji probni PIN. Sklopka vrijedi na svim čvorovima: isključi PIN samo ako ga ne šalje ni jedan čvor koji prima prijave izvana.
+    <strong>{{icon "triangle-alert"}} PIN izvana je uključen, a ovo računalo nema ispravnog računa za slanje PIN-a.</strong>
+    {{if not .Posiljatelj}}Račun nije upisan na ovom računalu.{{else if .Posiljatelj.NeispravanOd}}Poslužitelj e-pošte odbio je lozinku računa.{{else if .Posiljatelj.ZaDrugiPosluzitelj}}Račun je upisan za drugi poslužitelj e-pošte, pa mu program lozinku ne šalje.{{else}}Poslužitelj e-pošte nije podešen.{{end}}
+    Tko se kroz ovo računalo prijavljuje izvana, PIN ne dobiva i ulazi samo rezervnim ili privremenim kodom.
+    Upiši račun ispod i pošalji probni PIN. Sklopka vrijedi na svim računalima: isključi PIN samo ako ga ne šalje ni jedno računalo koje prima prijave izvana.
   </div>
   {{else if and .Opcije.PIN (not .PrimaIzvana)}}
-  <p class="form-help" id="pin-bez-prijava-izvana">Ovaj čvor u zadnjih sedam dana (otkad program radi) nije primio prijavu izvana. PIN šalje čvor kroz koji se ulazi,
-    pa račun za slanje ovdje treba tek ako se i kroz ovaj čvor ulazi izvana.</p>
+  <p class="form-help" id="pin-bez-prijava-izvana">Ovo računalo u zadnjih sedam dana (otkad program radi) nije primilo prijavu izvana. PIN šalje računalo kroz koje se ulazi,
+    pa račun za slanje ovdje treba tek ako se i kroz ovo računalo ulazi izvana.</p>
   {{end}}
   <p class="form-help mt-0">Kad je uključen, prijava izvana (kroz tunel ili s javne adrese) nakon točne lozinke traži i PIN
     poslan na službenu e-poštu osobe, rezervni kod ili privremeni kod od administratora. Prijava iz lokalne mreže PIN nikad ne traži.
-    Sklopka vrijedi na svim čvorovima; PIN šalje račun upisan na ovom čvoru, pa ga treba upisati na svakom čvoru koji prima prijave izvana.</p>
-  <p class="form-help"><strong>Uključuje se na javnom čvoru, izvana.</strong> Otvori ovu stranicu kroz tunel, na javnoj adresi čvora,
+    Sklopka vrijedi na svim računalima; PIN šalje račun upisan na ovom računalu, pa ga treba upisati na svakom računalu koje prima prijave izvana.</p>
+  <p class="form-help"><strong>Uključuje se na stalnom računalu, izvana.</strong> Otvori ovu stranicu kroz tunel, na javnoj adresi računala,
     ondje upiši račun za slanje, pošalji sebi probni PIN i tek tada uključi PIN. Uključen s računala u lokalnoj mreži, PIN bi se tražio
-    na javnom čvoru koji možda nema svoj račun za slanje, pa bi se izvana ulazilo samo kodovima.
+    na stalnom računalu koje možda nema svoj račun za slanje, pa bi se izvana ulazilo samo kodovima.
     {{if .Izvana}}Ova stranica otvorena je izvana.{{if .BezHTTPS}} <strong id="pin-bez-https">Stranica nije stigla preko HTTPS-a</strong> (ni izravno, ni kroz posrednika koji to javlja zaglavljem
     <span class="mono">X-Forwarded-Proto: https</span>), pa se PIN ovdje ne uključuje: prijava izvana s PIN-om bi se odbijala.{{end}}{{else}}<strong>Ova stranica otvorena je iz lokalne mreže</strong>, pa se PIN ovdje može samo isključiti.{{end}}</p>
 
@@ -78,7 +78,7 @@
       {{if not .StankaDo.IsZero}}<br><strong>Slanje stoji do {{satHR .StankaDo}}</strong>: veza s poslužiteljem e-pošte nije uspjela.{{end}}
       {{if .ProbaUspjela}}<br>Probni PIN prošao je {{vrijemeHR .ProbaKad}}.{{else}}<br>Probni PIN s ovim računom još nije prošao (ili je program u međuvremenu ponovno pokrenut).{{end}}</p>
   {{else}}
-  <p class="form-help">Na ovom čvoru još nije upisan račun za slanje PIN-a.</p>
+  <p class="form-help">Na ovom računalu još nije upisan račun za slanje PIN-a.</p>
   {{end}}
   <form method="POST" action="/administracija/posta/pin" autocomplete="off" class="adm-obrazac">
     <div class="adm-polja tri">
@@ -94,7 +94,7 @@
       <button type="submit" class="btn btn-secondary" name="radnja" value="iz_poste" formnovalidate>{{icon "mail"}} Uzmi moj račun e-pošte</button>
       {{if .Posiljatelj}}<button type="submit" class="btn btn-secondary" name="radnja" value="obrisi" formnovalidate onclick="return confirm('Obrisati račun za slanje PIN-a s ovog računala?')">{{icon "trash"}} Obriši</button>{{end}}
     </div>
-    <p class="form-help">Prijava se provjeri na poslužitelju prije spremanja; lozinka ostaje zaključana ključem ovog čvora i ne putuje razmjenom.
+    <p class="form-help">Prijava se provjeri na poslužitelju prije spremanja; lozinka ostaje zaključana ključem ovog računala i ne putuje razmjenom.
       PIN-ovi se šalju bez kopije u mapi Poslano.</p>
   </form>
 
@@ -114,14 +114,14 @@
     <div class="form-actions d-flex gap-2 flex-wrap">
       {{if .Opcije.PIN}}
       <button type="submit" class="btn btn-secondary" name="ukljuci" value="1">{{icon "check"}} Spremi domenu</button>
-      <button type="submit" class="btn btn-secondary" name="ukljuci" value="0" onclick="return confirm('Isključiti PIN za prijavu izvana na svim čvorovima?')">{{icon "x"}} Isključi PIN</button>
+      <button type="submit" class="btn btn-secondary" name="ukljuci" value="0" onclick="return confirm('Isključiti PIN za prijavu izvana na svim računalima?')">{{icon "x"}} Isključi PIN</button>
       {{else}}
       <button type="submit" class="btn btn-primary" name="ukljuci" value="1"{{if not $.PIN.MozeUkljuciti}} disabled{{end}}>{{icon "shield"}} Uključi PIN za prijavu izvana</button>
       <button type="submit" class="btn btn-secondary" name="ukljuci" value="0">{{icon "check"}} Spremi domenu</button>
       {{end}}
     </div>
-    {{if not .Opcije.PIN}}{{if not $.PIN.MozeUkljuciti}}<p class="form-help">Uključiti se može samo sa stranice otvorene izvana preko HTTPS-a (kroz tunel), kad je na tom čvoru upisan ispravan račun i probni PIN je stigao.
-      Prije toga napravi sebi rezervne kodove na <a href="/profile#prijava-izvana">profilu</a>, također izvana: kodovi vrijede samo na čvoru na kojem su napravljeni.</p>{{end}}{{end}}
+    {{if not .Opcije.PIN}}{{if not $.PIN.MozeUkljuciti}}<p class="form-help">Uključiti se može samo sa stranice otvorene izvana preko HTTPS-a (kroz tunel), kad je na tom računalu upisan ispravan račun i probni PIN je stigao.
+      Prije toga napravi sebi rezervne kodove na <a href="/profile#prijava-izvana">profilu</a>, također izvana: kodovi vrijede samo na računalu na kojem su napravljeni.</p>{{end}}{{end}}
   </form>
 </section>
 {{end}}

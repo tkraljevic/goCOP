@@ -166,7 +166,7 @@ func (k *satniKrug) vrti(ctx context.Context) {
 	if !peersService.TrenutneUloge().Izdaje {
 		// Tuđe prognoze, kišu i izračun radi čvor koji izdaje
 		// prognozu; njegovo izdanje stiže razmjenom.
-		javniUvoznik.Redak("prognozu izdaje drugi čvor; izdanje stiže razmjenom")
+		javniUvoznik.Redak("prognozu izdaje drugo računalo; izdanje stiže razmjenom")
 		return
 	}
 	// Tuđe prognoze: svaka se čita svaki krug, a zapisuje samo novo; greška
@@ -266,7 +266,7 @@ func (k *satniKrug) ulaziKisomjereJednomDnevno(ctx context.Context, sada time.Ti
 		return
 	}
 	if !imaStablo(k.podaci) {
-		k.uvoznik.Redak("stvarni kišomjeri: na ovom čvoru nema stabla izvornih datoteka (%s), pa se ne ulažu u arhivu",
+		k.uvoznik.Redak("stvarni kišomjeri: na ovom računalu nema stabla izvornih datoteka (%s), pa se ne ulažu u arhivu",
 			config.PunaPutanja(k.podaci))
 		k.kisUlozeno = dan
 		return

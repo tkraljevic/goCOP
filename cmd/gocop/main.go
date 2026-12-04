@@ -145,11 +145,11 @@ func procitajZastavice(args []string) (zastavice, error) {
 	fs.StringVar(&z.db, "db", "", "Putanja do SQLite baze (zadano data/gocop.db)")
 	fs.StringVar(&z.arhiva, "arhiva", "", "Putanja do arhive vodostaja (zadano vodostaji.db uz bazu); može na drugi disk")
 	fs.StringVar(&z.skenovi, "skenovi", "", "Mapa sa skenovima prijava (zadano skenovi uz bazu)")
-	fs.StringVar(&z.podaci, "podaci", "vodostaji", "Stablo s izvornim datotekama arhive; prazno na čvoru koji arhivu samo prima")
+	fs.StringVar(&z.podaci, "podaci", "vodostaji", "Stablo s izvornim datotekama arhive; prazno na računalu koje arhivu samo prima")
 	fs.StringVar(&z.paketi, "pakete", "pakete", "Mapa u koju se izdaju .cop paketi i u kojoj stoji katalog; prazno isključuje izdavanje")
-	fs.StringVar(&z.node, "node", "", "Identifikator ovog čvora za sinkronizaciju")
-	fs.StringVar(&z.name, "name", "", "Naziv ovog čvora za druge čvorove (zadano: ime računala)")
-	fs.IntVar(&z.syncPort, "sync-port", -1, "Port razmjene s drugim čvorovima (0 isključuje)")
+	fs.StringVar(&z.node, "node", "", "Identifikator ovog računala za sinkronizaciju")
+	fs.StringVar(&z.name, "name", "", "Naziv ovog računala za druga računala (zadano: ime računala u sustavu)")
+	fs.IntVar(&z.syncPort, "sync-port", -1, "Port razmjene s drugim računalima (0 isključuje)")
 	fs.IntVar(&z.pairPort, "pair-port", -1, "Port uparivanja")
 	fs.IntVar(&z.discoveryPort, "discovery-port", -1, "UDP port pronalaženja na lokalnoj mreži (0 isključuje)")
 	fs.StringVar(&z.autoSync, "auto-sync", "", "Razmak automatske sinkronizacije, npr. 5m (0 isključuje)")
@@ -166,12 +166,12 @@ func procitajZastavice(args []string) (zastavice, error) {
 	fs.StringVar(&z.contractFile, "ugovor", "", "Ugovor o održavanju A.02 (xlsx iz dodatka Hrvatskih voda): uvozi popis lokacija i stavke radova")
 	fs.StringVar(&z.contractLinks, "ugovor-veze", "", "Ručno vezivanje lokacija na registar: \"naziv iz popisa=sifra,naziv=sifra\"")
 	fs.BoolVar(&z.contractAllItems, "ugovor-sve-stavke", false, "Uz stavke koje ugovor koristi upisati i cijeli ponudbeni troškovnik (opisi i jedinice, bez cijena)")
-	fs.StringVar(&z.ponistiLozinku, "ponisti-lozinku", "", "Oporavak s konzole čvora: računu s tim korisničkim imenom postavi privremenu lozinku, ispiše je i završi (uz -config i -db kao pri pokretanju)")
+	fs.StringVar(&z.ponistiLozinku, "ponisti-lozinku", "", "Oporavak s konzole računala: računu s tim korisničkim imenom postavi privremenu lozinku, ispiše je i završi (uz -config i -db kao pri pokretanju)")
 	fs.BoolVar(&z.aktivirajRacun, "aktiviraj", false, "Uz -ponisti-lozinku: isključen račun i uključi")
 	fs.BoolVar(&z.ispisiIzdanje, "version", false, "Ispiši izdanje (\"goCOP 0.0.x-alfa\") i završi")
-	fs.BoolVar(&z.podPostavom, "upravitelj", false, "Čvor pod Postavom: uredno se gasi kad mu se zatvori standardni ulaz")
-	fs.BoolVar(&z.pripremi, "pripremi", false, "Zapiši gocop.toml uz bazu s imenom čvora (-node) prije prvog pokretanja i završi; postojeće ime se ne mijenja")
-	fs.BoolVar(&z.noviKljucCvora, peers.ZastavicaNovogKljuca, false, "Postojećoj bazi bez ključa čvora (node-key) izričito dopusti novi ključ, dakle novi identitet u mreži; samo za jedno pokretanje")
+	fs.BoolVar(&z.podPostavom, "upravitelj", false, "Program pod Postavom: uredno se gasi kad mu se zatvori standardni ulaz")
+	fs.BoolVar(&z.pripremi, "pripremi", false, "Zapiši gocop.toml uz bazu s imenom računala (-node) prije prvog pokretanja i završi; postojeće ime se ne mijenja")
+	fs.BoolVar(&z.noviKljucCvora, peers.ZastavicaNovogKljuca, false, "Postojećoj bazi bez ključa računala (node-key) izričito dopusti novi ključ, dakle novi identitet u mreži; samo za jedno pokretanje")
 	if err := fs.Parse(args); err != nil {
 		return z, err
 	}
@@ -1115,11 +1115,11 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 func opisMreze(net *peers.Network) string {
 	switch {
 	case net == nil:
-		return "Čvor još nije ni u jednoj mreži — osnuj je na stranici Ovo računalo i mreža ili neka te primi nositelj ključa mreže ili ovlašteni primatelj"
+		return "Računalo još nije ni u jednoj mreži — osnuj je na stranici Ovo računalo i mreža ili neka te primi nositelj ključa mreže ili ovlašteni primatelj"
 	case net.DrziKljuc:
-		return fmt.Sprintf("Mreža %q — ovaj čvor drži ključ mreže i može primati članove", net.Name)
+		return fmt.Sprintf("Mreža %q — ovo računalo drži ključ mreže i može primati članove", net.Name)
 	case net.CanAdmit:
-		return fmt.Sprintf("Mreža %q — ovlašteni primatelj: ovaj čvor može primati članove", net.Name)
+		return fmt.Sprintf("Mreža %q — ovlašteni primatelj: ovo računalo može primati članove", net.Name)
 	}
 	return fmt.Sprintf("Mreža %q — član", net.Name)
 }

@@ -233,11 +233,11 @@ func OpisMetode(udio int, izdaje string) []OdjeljakMetode {
 		),
 
 		detaljiM("Izdavanje, ranija prognoza i rječnik",
-			tekstM("Prognozu računa i izdaje jedan čvor, onaj kojemu je u Administraciji, na stranici Ovo računalo i "+
-				"mreža (Uloge ovog čvora), uključeno „Izdaje prognozu”. Svako izdanje, s kišom po "+
-				"međuslivovima i tuđim prognozama koje je izdavač tada imao, ide razmjenom ostalim čvorovima. Uz "+
-				"vrijeme izdanja tada piše na kojem je čvoru izdano. Upozorenja uz izdanje zapisuje čvor koji izdaje, "+
-				"pa svi čvorovi pokazuju isto."),
+			tekstM("Prognozu računa i izdaje jedno računalo, ono kojemu je u Administraciji, na stranici Ovo računalo i "+
+				"mreža (Uloge ovog računala), uključeno „Izdaje prognozu”. Svako izdanje, s kišom po "+
+				"međuslivovima i tuđim prognozama koje je izdavač tada imao, ide razmjenom ostalim računalima. Uz "+
+				"vrijeme izdanja tada piše na kojem je računalu izdano. Upozorenja uz izdanje zapisuje računalo koje izdaje, "+
+				"pa sva računala pokazuju isto."),
 			tekstM("Svako izdanje čuva se 90 dana. Od starijih ostaje jedno na dan, uz nisku vodu četiri, a sva oko "+
 				"obrane, akata, prijeđenih pragova i naglog porasta, i na danima koje je netko označio. "+
 				"Na stranici Postavke prognoze, u odjeljku „Ranija prognoza”, "+
@@ -534,7 +534,7 @@ func OpisMetode(udio int, izdaje string) []OdjeljakMetode {
 				"22. 10. 2026. — prognoza ne ovisi ni o jednoj tuđoj prognozi; Novo Virje, Szentborbás, Vrbovka, Moslavina i Drávaszabolcs od 2. dana slijede susjede (oznaka p); pri visokoj vodi dnevni model na Dravi preuzima ranije (Botovo od 2., Donji Miholjac od 3., Belišće od 4. dana).",
 				"10. 10. 2026. — ranija prognoza: izvoz u Excel za odabrani dan i sat.",
 				"9. 10. 2026. — upozorenja uz izdanje na stranici, u izvozu, sažetku i grafu postaje.",
-				"2. 10. 2026. — prognozu izdaje jedan čvor, a izdanje ide razmjenom ostalim čvorovima.",
+				"2. 10. 2026. — prognozu izdaje jedno računalo, a izdanje ide razmjenom ostalim računalima.",
 				"Ranije — satni lanac od 2012., dnevni model od 1901. s kišom po međuslivovima, model ispuštanja elektrana, uzdužni profil, pričuvni izračun."),
 		),
 	}

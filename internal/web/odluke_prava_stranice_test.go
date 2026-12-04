@@ -244,7 +244,7 @@ func TestPocetnaZaRacunBezUloge(t *testing.T) {
 func TestUlogeRacunalaPotvrdaIPrikaz(t *testing.T) {
 	html := iscrtaj(t, "settings.html", SettingsPageData{CurrentUser: adminIvic,
 		Permissions: &models.UserPermissions{IsGlobalAdmin: true}})
-	if !strings.Contains(html, "data-potvrda-uloga") || !strings.Contains(html, "Isključiti ulogu ovog čvora (") ||
+	if !strings.Contains(html, "data-potvrda-uloga") || !strings.Contains(html, "Isključiti ulogu ovog računala (") ||
 		!strings.Contains(html, "p.defaultChecked") {
 		t.Error("isključivanje uloge nema potvrdu")
 	}

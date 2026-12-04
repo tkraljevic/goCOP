@@ -36,7 +36,7 @@ var Modules = []Module{
 	{ModuleJournals, "Dokumenti", "dnevnik COP-a, događanja, rješenja i obavijesti, plan dežurstava i obračun sati, dnevna izvješća, dnevnici usluga A.02 i A.03, propisi"},
 	{ModuleRegisters, "Registri", "dionice, područja, postaje, objekti, vodotoci, održavanje, licencirane firme, sredstva za obranu"},
 	{ModuleUsers, "Djelatnici", "imenik, zaduženja i ovlasti"},
-	{ModuleAdmin, "Administracija", "ustroj obrane, ovlasti, čvor i mreža, uvozi — sve što radi samo administrator"},
+	{ModuleAdmin, "Administracija", "ustroj obrane, ovlasti, računalo i mreža, uvozi — sve što radi samo administrator"},
 }
 
 // ModuleLabel je naziv modula u sučelju

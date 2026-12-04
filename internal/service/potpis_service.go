@@ -33,7 +33,7 @@ func NewPotpisService(repo *repository.PotpisRepository, users *UserService, cvo
 // Pokreni učitava izdavatelja ovog čvora iz knjige, ili ga stvara i objavljuje
 func (s *PotpisService) Pokreni(ctx context.Context) error {
 	if len(s.kljuc) == 0 {
-		return errors.New("potpis: čvor nema ključ")
+		return errors.New("potpis: računalo nema ključ")
 	}
 	if i, err := s.repo.GetIzdavatelj(ctx, s.cvor); err == nil && i != nil {
 		ca, err := potpis.IzCert(s.cvor, i.Cert, s.kljuc)

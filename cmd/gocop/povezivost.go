@@ -291,7 +291,7 @@ func (p *povezivost) mjerenje(ctx context.Context) web.ProvjeraVeze {
 func (p *povezivost) naStalnoj(ctx context.Context, u *razmjena.UDP, posl []razmjena.PosluziteljSTUN, izlazi []razmjena.IzlazSTUN) web.ProvjeraVeze {
 	r := web.ProvjeraVeze{Kad: time.Now(), Port: u.Port(), Izlazi: izlazi}
 	if !u.Radi() {
-		r.Greska = "UDP utičnica WEB synca više ne radi. Ponovno pokreni čvor."
+		r.Greska = "UDP utičnica WEB synca više ne radi. Ponovno pokreni program."
 		return r
 	}
 	r.Mjerenje = u.ProvjeriMrezu(ctx, posl)

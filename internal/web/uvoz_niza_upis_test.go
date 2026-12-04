@@ -315,7 +315,7 @@ func TestStranicaPoslaUvoza(t *testing.T) {
 func TestIzdavanjeKaoPosao(t *testing.T) {
 	bez := novaOkolinaVrata(t)
 	w := odgovor(bez.h.Izdaj, obicniObrazac("/administracija/izdavanje", ""), bez.pero, bez.peroOvl)
-	if g := porukaGreske(htmlUTekst(w.Body.String())); g != "Ovaj čvor ne izdaje arhivu — nije mu zadana mapa u koju bi izdavao." {
+	if g := porukaGreske(htmlUTekst(w.Body.String())); g != "Ovo računalo ne izdaje arhivu — nije mu zadana mapa u koju bi izdavalo." {
 		t.Errorf("čvor koji ne izdaje: %q", g)
 	}
 

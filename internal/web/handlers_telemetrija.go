@@ -194,7 +194,7 @@ func (h *TelemetrijaHandler) Spremi(w http.ResponseWriter, r *http.Request) {
 		redirectWith(w, r, natrag, "error", err.Error())
 		return
 	}
-	redirectWith(w, r, natrag, "success", "Prijava je provjerena i račun je spremljen na ovaj čvor.")
+	redirectWith(w, r, natrag, "success", "Prijava je provjerena i račun je spremljen na ovo računalo.")
 }
 
 // porukaPraznogKorisnika odbija spremanje bez korisničkog imena; prije je
@@ -226,7 +226,7 @@ func obrisiRacun(w http.ResponseWriter, r *http.Request, koji string, obrisi fun
 		redirectWith(w, r, natrag, "error", koji+" nije obrisan: "+err.Error())
 		return
 	}
-	redirectWith(w, r, natrag, "success", koji+" je obrisan s ovog čvora.")
+	redirectWith(w, r, natrag, "success", koji+" je obrisan s ovog računala.")
 }
 
 // zakljucaj zaključava lozinku ključem čvora; uz neuspjeh vraća poruku za
@@ -234,7 +234,7 @@ func obrisiRacun(w http.ResponseWriter, r *http.Request, koji string, obrisi fun
 func (h *TelemetrijaHandler) zakljucaj(lozinka string) ([]byte, string) {
 	kljuc := h.kljuc()
 	if len(kljuc) == 0 {
-		return nil, "Ključ čvora nije učitan, pa se lozinka ne može sigurno spremiti."
+		return nil, "Ključ računala nije učitan, pa se lozinka ne može sigurno spremiti."
 	}
 	z, err := posta.Zakljucaj(kljuc, lozinka)
 	if err != nil {
@@ -288,7 +288,7 @@ func (h *TelemetrijaHandler) SpremiMLetvu(w http.ResponseWriter, r *http.Request
 		redirectWith(w, r, natrag, "error", err.Error())
 		return
 	}
-	redirectWith(w, r, natrag, "success", "Prijava na "+mletva.Podrijetlo+" je provjerena i račun "+korisnik+" je spremljen na ovaj čvor.")
+	redirectWith(w, r, natrag, "success", "Prijava na "+mletva.Podrijetlo+" je provjerena i račun "+korisnik+" je spremljen na ovo računalo.")
 }
 
 // racunZaMLetvu čita korisnika i lozinku iz obrasca, ili ih uz „Uzmi moj

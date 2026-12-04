@@ -149,7 +149,7 @@ func TestPaketLetveBezPotpisaSeOdbija(t *testing.T) {
 		return peers.PotpisnikClan, nil
 	})
 	html = o.pregledaj(t, potpisan)
-	if !strings.Contains(html, "Paket je potpisao čvor cop-osijek, član mreže.") || !strings.Contains(html, "Ugradi historijat") {
+	if !strings.Contains(html, "Paket je potpisalo računalo cop-osijek, član mreže.") || !strings.Contains(html, "Ugradi historijat") {
 		t.Error("pregled potpisanog paketa ne kaže tko ga je potpisao ili ne nudi ugradnju")
 	}
 	if uspjeh, greska := o.ugradi(t, potpisan, "batina"); uspjeh == "" || greska != "" || len(o.ugradjeno) != 1 {
@@ -202,7 +202,7 @@ func TestPaketLetveTraziPotpisClanaMreze(t *testing.T) {
 		}
 	}
 
-	odgovor(peers.PotpisnikNeprovjeren, errors.New("paket je potpisao čvor cop-osijek koji nije član naše mreže"))
+	odgovor(peers.PotpisnikNeprovjeren, errors.New("paket je potpisalo računalo cop-osijek koje nije član naše mreže"))
 	provjeri("ključ izvan mreže", "nije član naše mreže", false)
 	if !pitan.Equal(javni) {
 		t.Error("članstvo se ne provjerava po ključu kojim je paket potpisan")
@@ -213,7 +213,7 @@ func TestPaketLetveTraziPotpisClanaMreze(t *testing.T) {
 	odgovor(peers.PotpisnikNeprovjeren, nil)
 	provjeri("bez mreže, iz lokalne mreže", bezMreze, false)
 	odgovor(peers.PotpisnikClan, nil)
-	provjeri("član mreže", "Paket je potpisao čvor cop-osijek, član mreže.", true)
+	provjeri("član mreže", "Paket je potpisalo računalo cop-osijek, član mreže.", true)
 	odgovor(peers.PotpisnikOvoRacunalo, nil)
 	provjeri("ovo računalo", "Paket je potpisalo ovo računalo.", true)
 

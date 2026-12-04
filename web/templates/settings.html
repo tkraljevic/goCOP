@@ -49,7 +49,7 @@
     <p class="desc">Vodostaje s izvora (vodostaji.voda.hr, mađarske, austrijske i ostale letve) dovoljno je da preuzima jedno računalo: očitanja putuju razmjenom. Prognozu izdaje jedno računalo, a njegovo izdanje stiže ostalima; inače dva računala izdaju dvije malo različite prognoze za isti sat.</p>
     {{/* isključivanje uloge traži potvrdu (Odluke (30. 10. 2026.), 13); uključivanje ne */}}
     <form method="POST" action="/settings/uloge" data-potvrda-uloga
-          onsubmit="var p=this.elements.preuzima, i=this.elements.izdaje, x=[]; if (p.defaultChecked && !p.checked) x.push('Preuzima vodostaje s izvora'); if (i.defaultChecked && !i.checked) x.push('Izdaje prognozu'); return !x.length || confirm('Isključiti ulogu ovog čvora (' + x.join(', ') + ')? Ako je u mreži nema nijedan drugi čvor, vodostaji ili prognoza neće se obnavljati.')">
+          onsubmit="var p=this.elements.preuzima, i=this.elements.izdaje, x=[]; if (p.defaultChecked && !p.checked) x.push('Preuzima vodostaje s izvora'); if (i.defaultChecked && !i.checked) x.push('Izdaje prognozu'); return !x.length || confirm('Isključiti ulogu ovog računala (' + x.join(', ') + ')? Ako je u mreži nema nijedno drugo računalo, vodostaji ili prognoza neće se obnavljati.')">
       <label class="uloga-red"><input type="checkbox" name="preuzima" value="1"{{if .Uloge.Preuzima}} checked{{end}}{{if or (not .Permissions.IsGlobalAdmin) .Izvana}} disabled{{end}}>
         <span><b>Preuzima vodostaje s izvora</b><br><span class="muted">svaki sat{{with .Postavke.Vrijednost "vodostaji.minuta_preuzimanja"}}, u {{.}}. minuti{{end}}; računi za HydroView i mobilnu stranicu Hrvatskih voda trebaju samo ovdje</span></span></label>
       <label class="uloga-red"><input type="checkbox" name="izdaje" value="1"{{if .Uloge.Izdaje}} checked{{end}}{{if or (not .Permissions.IsGlobalAdmin) .Izvana}} disabled{{end}}>
@@ -238,7 +238,7 @@
       </div>
       <p id="pair-status" class="muted" style="margin-top:0.6rem;"></p>
       <div id="pair-pending" style="display:none;">
-        <p class="mt-2 mb-0">Čvor <b id="pair-peer-name"></b> (<span id="pair-peer-id" class="mono"></span>) traži uparivanje. Usporedi kod na oba ekrana:</p>
+        <p class="mt-2 mb-0">Računalo <b id="pair-peer-name"></b> (<span id="pair-peer-id" class="mono"></span>) traži uparivanje. Usporedi kod na oba ekrana:</p>
         <div class="sas" id="pair-sas"></div>
         {{if .Network}}<p class="desc" id="pair-otisak">Otisak mreže <span class="mono otisak-mreze">{{.Network.Otisak}}</span>. Na oba računala mora pisati isti otisak{{if .Network.CanAdmit}}; računalo koje tek ulazi u mrežu pokaže ga nakon uparivanja{{end}}.</p>{{end}}
         {{if .Izvana}}<div class="form-group mb-2">
@@ -326,7 +326,7 @@ function showPairStatus(st) {
   const pending = document.getElementById('pair-pending');
   if (!box) return;
   if (st.error) { box.innerHTML = '<span class="err">' + escPronadjeno(st.error) + '</span>'; }
-  else if (st.waiting) { box.textContent = 'Čeka se da drugi čvor nazove ovaj (port ' + {{.Ports.Pair}} + ')…'; }
+  else if (st.waiting) { box.textContent = 'Čeka se da drugo računalo nazove ovo (port ' + {{.Ports.Pair}} + ')…'; }
   else if (!st.pending) { box.textContent = ''; }
   document.getElementById('pair-stop').style.display = st.waiting ? '' : 'none';
   if (st.pending) {
@@ -354,13 +354,13 @@ async function pairStop() {
 }
 async function pairDial() {
   const addr = document.getElementById('pair-addr').value.trim();
-  if (!addr) { alert('Upiši adresu čvora.'); return; }
+  if (!addr) { alert('Upiši adresu računala.'); return; }
   try { showPairStatus(await api('/api/peers/pair/dial', {addr})); } catch (e) { alert(e.message); }
 }
 async function pairConfirm(approved) {
   try {
     const r = await api('/api/peers/pair/confirm', {approved, lozinka_racuna: lozinkaRacuna('pair-lozinka')});
-    alert(r.message || (r.paired ? 'Čvor je uparen.' : 'Uparivanje odbijeno.'));
+    alert(r.message || (r.paired ? 'Računalo je upareno.' : 'Uparivanje odbijeno.'));
     odziv.ponovno();
   } catch (e) { alert(e.message); }
 }
@@ -368,7 +368,7 @@ async function pairConfirm(approved) {
 async function createNetwork() {
   const name = document.getElementById('network-name').value.trim();
   if (!name) { alert('Upiši naziv mreže.'); return; }
-  if (!confirm('Osnovati mrežu "' + name + '"? Ovaj čvor dobiva ključ mreže — čuvaj datoteku data/network-key.')) return;
+  if (!confirm('Osnovati mrežu "' + name + '"? Ovo računalo dobiva ključ mreže — čuvaj datoteku data/network-key.')) return;
   // nova mreža je prazna: nastavlja se Prvim koracima u Administraciji
   try { await api('/api/network/create', {name, lozinka_racuna: lozinkaRacuna('mreza-lozinka')}); odziv.idi('/administracija#prvi-koraci'); } catch (e) { alert(e.message); }
 }
@@ -379,9 +379,9 @@ const pogodjeniPoruka = p => (p && p.length) ? '\n\nNjihova članstva više ne v
 
 async function revokeMember(node, kljucMreze) {
   const ovlast = kljucMreze
-    ? 'Ako je ovlašteni primatelj, oduzima mu se i ovlast, a time i članstva svih koje je primio.'
+    ? 'Ako je ovlašteni primatelj, oduzima mu se i ovlast, a time i članstva svih koje je primilo.'
     : 'Ovo računalo ne može oduzeti ovlast za primanje. Ako to računalo ima ovlast za primanje, oduzima je samo računalo s ključem mreže.';
-  if (!confirm('Opozvati članstvo čvora "' + node + '"? Od tada mu nitko u mreži ne odgovara na razmjenu. Potvrda ostaje u povijesti.\n\n' + ovlast)) return;
+  if (!confirm('Opozvati članstvo računala "' + node + '"? Od tada mu nitko u mreži ne odgovara na razmjenu. Potvrda ostaje u povijesti.\n\n' + ovlast)) return;
   try {
     const r = await api('/api/network/members/' + encodeURIComponent(node) + '/revoke', {lozinka_racuna: lozinkaRacuna('clan-lozinka')});
     if (r.pogodjeni && r.pogodjeni.length) alert('Članstvo opozvano.' + pogodjeniPoruka(r.pogodjeni));
@@ -424,12 +424,12 @@ async function obnoviClana(node) {
 }
 
 async function izdajOvlast(node) {
-  if (!confirm('Dati čvoru "' + node + '" ovlast za primanje? Moći će primati računala u mrežu bez ključa mreže. Ovlast se može oduzeti; tada prestaju vrijediti i članstva svih koje je primio.')) return;
+  if (!confirm('Dati računalu "' + node + '" ovlast za primanje? Moći će primati računala u mrežu bez ključa mreže. Ovlast se može oduzeti; tada prestaju vrijediti i članstva svih koje je primilo.')) return;
   try { await api('/api/network/members/' + encodeURIComponent(node) + '/ovlast', {lozinka_racuna: lozinkaRacuna('clan-lozinka')}); odziv.ponovno(); } catch (e) { alert(e.message); }
 }
 
 async function opozoviOvlast(node) {
-  if (!confirm('Oduzeti čvoru "' + node + '" ovlast za primanje? Članstva SVIH računala koja je primio prestaju vrijediti.')) return;
+  if (!confirm('Oduzeti računalu "' + node + '" ovlast za primanje? Članstva SVIH računala koja je primilo prestaju vrijediti.')) return;
   try {
     const r = await api('/api/network/members/' + encodeURIComponent(node) + '/ovlast/opozovi', {lozinka_racuna: lozinkaRacuna('clan-lozinka')});
     alert('Ovlast oduzeta.' + pogodjeniPoruka(r.pogodjeni));
@@ -495,7 +495,7 @@ async function setBootstrap(node, bootstrap) {
 }
 
 async function forgetPeer(node, name) {
-  if (!confirm('Zaboraviti čvor "' + (name || node) + '"? Ostaje u povijesti i može se ponovno upariti.')) return;
+  if (!confirm('Zaboraviti računalo "' + (name || node) + '"? Ostaje u povijesti i može se ponovno upariti.')) return;
   try { await api('/api/peers/' + encodeURIComponent(node) + '/forget', {lozinka_racuna: lozinkaRacuna('cvor-lozinka')}); odziv.ponovno(); }
   catch (e) { alert(e.message); }
 }

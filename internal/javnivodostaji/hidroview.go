@@ -183,7 +183,7 @@ func nadjiMjerenje(mjerenja []hidroview.Mjerenje, velicina string) *hidroview.Mj
 // Token se čuva dok radi; kad istekne, prijava se ponavlja.
 func (h *HidroView) klijent(ctx context.Context, adresa string) (*hidroview.Klijent, error) {
 	if h.Racun == nil {
-		return nil, fmt.Errorf("čvor nema upisan račun za %s", PodrijetloHidroView)
+		return nil, fmt.Errorf("računalo nema upisan račun za %s", PodrijetloHidroView)
 	}
 	korisnik, lozinka, ok := h.Racun(adresa)
 	if !ok || korisnik == "" || lozinka == "" {
