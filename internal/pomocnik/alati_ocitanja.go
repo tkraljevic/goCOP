@@ -39,6 +39,8 @@ func alatGetReadings(iz IzvoriOcitanja) Alat {
 			`"station":{"type":"string","description":"id, šifra ili ime letve iz list_stations"},` +
 			`"from":{"type":"string","description":"početak, npr. 2026-03-01 ili 2026-03-01T07:00 (naše vrijeme)"},` +
 			`"to":{"type":"string","description":"kraj, isti oblik; zadano sada; sam datum znači do kraja dana"},` +
+			`"hours":{"type":"integer","minimum":1,"maximum":744,"description":"umjesto from: zadnjih toliko sati do kraja"},` +
+			`"days":{"type":"integer","minimum":1,"maximum":31,"description":"umjesto from: zadnjih toliko dana do kraja"},` +
 			`"limit":{"type":"integer","minimum":1,"maximum":2000,"description":"najviše očitanja (zadano 500)"}},` +
 			`"required":["station"],"additionalProperties":false}`),
 		Izvedi: iz.getReadings,
@@ -65,6 +67,8 @@ type upitOcitanja struct {
 	Station string `json:"station"`
 	From    string `json:"from"`
 	To      string `json:"to"`
+	Hours   int    `json:"hours"`
+	Days    int    `json:"days"`
 	Limit   int    `json:"limit"`
 }
 
@@ -153,7 +157,7 @@ func (u upitOcitanja) razdoblje(sad time.Time) (time.Time, time.Time, error) {
 	if err != nil {
 		return time.Time{}, time.Time{}, err
 	}
-	od, err := trenutakIli(u.From, false, do.Add(-zadanoRazdoblje))
+	od, err := trenutakIli(u.From, false, u.pocetak(do))
 	if err != nil {
 		return time.Time{}, time.Time{}, err
 	}
@@ -166,6 +170,19 @@ func (u upitOcitanja) razdoblje(sad time.Time) (time.Time, time.Time, error) {
 		return time.Time{}, time.Time{}, errors.New("razdoblje je dulje od 31 dan; podijeli ga u više upita")
 	}
 	return od, do, nil
+}
+
+// pocetak je zadani početak razdoblja kad nema from: zadnjih hours sati ili
+// days dana do kraja, inače zadnjih 7 dana. Model ne mora znati današnji
+// datum (na ispitu 4. 12. 2026. tražio je očitanja iz 2024.).
+func (u upitOcitanja) pocetak(do time.Time) time.Time {
+	switch {
+	case u.Hours > 0:
+		return do.Add(-time.Duration(u.Hours) * time.Hour)
+	case u.Days > 0:
+		return do.AddDate(0, 0, -u.Days)
+	}
+	return do.Add(-zadanoRazdoblje)
 }
 
 // trenutakIli čita trenutak, a prazan je zadano

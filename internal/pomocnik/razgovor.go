@@ -190,7 +190,7 @@ func (t *tijekRazgovora) izvedi(ctx context.Context, p PozivAlat) string {
 		return "Greška: " + err.Error()
 	}
 	t.zapamti(p.Function.Name)
-	b, err := json.Marshal(rez)
+	b, err := t.r.servis.JSONRezultata(rez)
 	if err != nil {
 		return "Greška: odgovor alata nije JSON."
 	}

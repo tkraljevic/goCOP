@@ -49,6 +49,12 @@ stiglo s drugog računala), kad je izračunato i kad je namješten model
 star. `display_mode` kaže koji model daje dane na zaslonu (način prikaza
 iz postavki prognoze).
 
+## Danas, sutra, prekosutra
+
+Sada je `asked_at`, a ne `computed_at` (kad je izdanje izračunato).
+„Sutra” je sljedeći kalendarski dan od `asked_at`, ne +24 h od izdanja:
+uzmi točku kojoj `day` kaže sutra. Za dan bez oznake napiši datum.
+
 ## Što stoji na zaslonu
 
 Broj koji korisnik vidi na stranici Prognoze je `screen` (24, 48, 72 i
