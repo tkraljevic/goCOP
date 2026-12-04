@@ -1111,8 +1111,8 @@ vraćanjem kopije nestaje s tog računala.
 
 Nadograđuje se redom: najprije stalni čvor, odmah zatim ostala računala. Dok
 sva ne rade na istom izdanju, ne dodavati, mijenjati ni brisati djelatnike i
-zaduženja. Na kojem izdanju radi koji čvor, pokazuju pločica „Razmjena s
-čvorovima” i stranica Stanje razmjene.
+zaduženja. Na kojem izdanju radi koje računalo, pokazuju pločica „Razmjena s
+računalima” na Naslovnoj i stranica Stanje razmjene.
 
 0.0.59-alfa dodaje stupce u dvije tablice Sredstava: `mts_promet` pamti kamo
 roba ide (`prema_*`), a `mts_skladista` kratko ime skladišta. Baza se dopuni
