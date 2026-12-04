@@ -69,12 +69,12 @@ func ispisiPonistenje(w io.Writer, p *service.PonistenjeSKonzole, cvor string) {
 	}
 	if p.KljucUklonjen {
 		fmt.Fprintln(w, "Osobni potpisni ključ bio je zaključan starom lozinkom pa je uklonjen; već")
-		fmt.Fprintln(w, "potpisani dokumenti ostaju provjerljivi. Nakon promjene lozinke napravi novi")
+		_, _ = fmt.Fprintln(w, "potpisani dokumenti ostaju provjerljivi. Nakon promjene lozinke napravi novi") // ispis na konzolu; neuspio ispis ne mijenja poništenje
 		fmt.Fprintln(w, "ključ u profilu.")
 	}
 	if p.SanducicObrisan {
 		fmt.Fprintln(w, "Spremljena lozinka e-pošte (Profil › E-pošta za slanje akata) obrisana je s")
-		fmt.Fprintln(w, "ovog računala; upiši je ponovno.")
+		_, _ = fmt.Fprintln(w, "ovog računala; upiši je ponovno.") // ispis na konzolu; neuspio ispis ne mijenja poništenje
 	}
 	fmt.Fprintln(w, "Iz lokalne mreže dovoljna je lozinka, a izvana uz uključen PIN treba i PIN ili kod.")
 	if p.Aktiviran {
@@ -82,11 +82,11 @@ func ispisiPonistenje(w io.Writer, p *service.PonistenjeSKonzole, cvor string) {
 		if p.AdresaZauzeta != "" {
 			fmt.Fprintf(w, "UPOZORENJE: adresu e-pošte %s ima i drugi aktivni račun. Kroz program se\n", p.AdresaZauzeta)
 			fmt.Fprintln(w, "takav račun ne bi uključio; zajednička adresa gasi PIN objema osobama.")
-			fmt.Fprintln(w, "Upiši jednome od njih drugu adresu (Administracija › Djelatnici).")
+			_, _ = fmt.Fprintln(w, "Upiši jednome od njih drugu adresu (Administracija › Djelatnici).") // ispis na konzolu; neuspio ispis ne mijenja poništenje
 		}
 	} else if !u.IsActive {
 		fmt.Fprintln(w, "\nUPOZORENJE: račun je isključen. Lozinka je postavljena, ali prijava ne")
-		fmt.Fprintln(w, "prolazi dok ga administrator ne uključi; s konzole: ponovi uz -aktiviraj.")
+		_, _ = fmt.Fprintln(w, "prolazi dok ga administrator ne uključi; s konzole: ponovi uz -aktiviraj.") // ispis na konzolu; neuspio ispis ne mijenja poništenje
 	}
 	if !u.IsGlobalAdmin {
 		fmt.Fprintln(w, "\nNapomena: ovaj račun nije globalni administrator.")
