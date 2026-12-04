@@ -301,6 +301,10 @@ func TestGetRegulationPart(t *testing.T) {
 	greskaAlata(t, s, k, "get_regulation_part", `{"regulation":"zakon-o-cuvanju-nasipa","part":"2","date":"jučer"}`, nil)
 	greskaAlata(t, s, k, "get_regulation_part", `{"regulation":"","part":"2"}`, nil)
 	greskaAlata(t, s, k, "get_regulation_part", `{"part":1}`, nil)
+	if _, err := pozoviJSON(t, s, k, "get_regulation_part", `{"regulation":"zakon-o-cuvanju-nasipa","part":"2","max_chars":"mnogo"}`); err == nil ||
+		!strings.Contains(err.Error(), "Parametar max_chars mora biti broj, a ne tekst") {
+		t.Errorf("krivi tip parametra: %v", err)
+	}
 }
 
 func TestGetRegulationHistory(t *testing.T) {

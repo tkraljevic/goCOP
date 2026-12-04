@@ -3,7 +3,6 @@ package pomocnik
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"strings"
 
 	"gocop/internal/models"
@@ -157,7 +156,7 @@ func (iz IzvoriPropisa) getRegulationPart(ctx context.Context, _ Korisnik, ulaz 
 	}
 	oznaka, err := oznakaDijela(st.Propis.Dijelovi, u.Part)
 	if err != nil {
-		return nil, fmt.Errorf("%w „%s” u propisu %s; potraži ga alatom search_regulations", ErrNepoznatDio, u.Part, st.Propis.Naziv)
+		return nil, upitaZbog(ErrNepoznatDio, "Dijela „%s” nema u propisu %s. Nađi ga alatom search_regulations (query: riječi ili broj članka), pa pozovi ponovno s dijelom iz rezultata.", u.Part, st.Propis.Naziv)
 	}
 	sd, err := iz.Propisi.DioUStanju(ctx, adresa, oznaka, izbor)
 	if err != nil {

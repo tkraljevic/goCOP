@@ -47,6 +47,7 @@ type OdgovorPregledaPrognoza struct {
 	Total           int               `json:"total"`
 	Stations        []PrognozaUkratko `json:"stations"`
 	WithoutForecast []LetvaBezJa      `json:"stations_without_forecast"`
+	Note            string            `json:"note,omitempty"` // napomena uz prazan popis
 }
 
 // PrognozaUkratko je jedna letva u pregledu izdanja
@@ -97,6 +98,7 @@ func (iz IzvoriPrognoze) getForecastsSummary(ctx context.Context, _ Korisnik, ul
 	}
 	out.Total = len(out.Stations)
 	out.Notes = napomenePregleda(napomene)
+	out.Note = napomenaPraznog(out.Total, savjetFiltra)
 	return out, nil
 }
 

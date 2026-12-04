@@ -152,7 +152,7 @@ func odabranaStanjaLeda(stanja []led.Stanje, postaja string) ([]led.Stanje, erro
 	if len(stanja) == 0 {
 		return nil, nil
 	}
-	return nil, fmt.Errorf("postaja leda %q ne postoji; postaje su: %s", postaja, strings.Join(imena, ", "))
+	return nil, upita("Postaje leda „%s” nema. Postaje su: %s. Pozovi ponovno s jednom od njih ili bez station.", postaja, strings.Join(imena, ", "))
 }
 
 // postajaLedJa slaže postaju za odgovor

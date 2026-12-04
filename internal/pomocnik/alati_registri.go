@@ -164,6 +164,7 @@ type VodaJa struct {
 type OdgovorVoda struct {
 	Total        int      `json:"total"`
 	Watercourses []VodaJa `json:"watercourses"`
+	Note         string   `json:"note,omitempty"` // napomena uz prazan popis
 }
 
 // listWatercourses: vode iz registra po filtrima stranice Vode
@@ -185,6 +186,7 @@ func (iz IzvoriRegistara) listWatercourses(ctx context.Context, _ Korisnik, ulaz
 			Kind: w.Kind, Category: w.Category, Order: w.Red, LengthKm: w.LengthKm, FlowsInto: w.FlowsInto,
 			Sections: w.SectionCount, Stations: w.StationCount, Page: "/watercourses/" + w.Code})
 	}
+	out.Note = napomenaPraznog(out.Total, savjetRegistra)
 	return out, nil
 }
 
@@ -276,6 +278,7 @@ type OdgovorUstroja struct {
 	TotalSectors int               `json:"total_sectors"`
 	TotalAreas   int               `json:"total_areas"`
 	Sectors      []SektorUstrojaJa `json:"sectors"`
+	Note         string            `json:"note,omitempty"` // napomena uz prazan popis
 }
 
 // listAreas: sektori s područjima, redom registra
@@ -294,11 +297,9 @@ func (iz IzvoriRegistara) listAreas(ctx context.Context, _ Korisnik, ulaz json.R
 	if err != nil {
 		return nil, err
 	}
-	var rukovodstvo map[int][]models.SectionOfficer
-	if iz.Rukovodstvo != nil {
-		if rukovodstvo, err = iz.Rukovodstvo.RukovodstvoPodrucja(ctx); err != nil {
-			return nil, err
-		}
+	rukovodstvo, err := iz.rukovodstvoPodrucja(ctx)
+	if err != nil {
+		return nil, err
 	}
 	out := OdgovorUstroja{Sectors: []SektorUstrojaJa{}}
 	for _, s := range sektori {
@@ -310,7 +311,17 @@ func (iz IzvoriRegistara) listAreas(ctx context.Context, _ Korisnik, ulaz json.R
 		out.TotalAreas += len(s.Areas)
 	}
 	out.TotalSectors = len(out.Sectors)
+	out.Note = napomenaPraznog(out.TotalSectors, "provjeri oznaku sektora (jedno slovo)")
 	return out, nil
+}
+
+// rukovodstvoPodrucja su rukovoditelji po području; prazno kad izvor
+// rukovodstva nije spojen
+func (iz IzvoriRegistara) rukovodstvoPodrucja(ctx context.Context) (map[int][]models.SectionOfficer, error) {
+	if iz.Rukovodstvo == nil {
+		return map[int][]models.SectionOfficer{}, nil
+	}
+	return iz.Rukovodstvo.RukovodstvoPodrucja(ctx)
 }
 
 // sektorUstroja je sektor s područjima koja mu pripadaju, uz rukovodstvo

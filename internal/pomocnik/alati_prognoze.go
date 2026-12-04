@@ -3,7 +3,6 @@ package pomocnik
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"math"
 	"time"
@@ -126,20 +125,13 @@ type IzdanjeLetve struct {
 }
 
 // ErrBezIzdanja: prognoza u bazi nema izdanja za traženi sat
-var ErrBezIzdanja = errors.New("za to vrijeme nema izdanja prognoze")
+var ErrBezIzdanja error = &GreskaUpita{Poruka: "Za taj sat nema izdanja prognoze. Pozovi ponovno bez issued_at za zadnje izdanje."}
 
 // ErrNemaIzdanja: na računalu još nema nijednog izdanja prognoze. Je
 // ErrBezIzdanja (errors.Is), ali poruka modelu ne spominje vrijeme koje
 // nije ni tražio.
-var ErrNemaIzdanja error = nemaIzdanja{}
-
-type nemaIzdanja struct{}
-
-func (nemaIzdanja) Error() string {
-	return "na ovom računalu još nema nijednog izdanja prognoze"
-}
-
-func (nemaIzdanja) Is(cilj error) bool { return cilj == ErrBezIzdanja }
+var ErrNemaIzdanja error = &GreskaUpita{Poruka: "Na ovom računalu još nema nijednog izdanja prognoze. " +
+	"Ne ponavljaj poziv; reci korisniku da prognoza nije dostupna.", uzrok: ErrBezIzdanja}
 
 // dosezi su sati od izdanja koje get_forecast daje uz stupce dana
 var dosezi = []int{24, 48, 72, 96}

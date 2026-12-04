@@ -220,3 +220,11 @@ func TestListAreasGreskaRukovodstva(t *testing.T) {
 		t.Errorf("greška rukovodstva: %v", err)
 	}
 }
+
+// Bez izvora rukovodstva područja su bez rukovoditelja, a alat ne pada
+func TestRukovodstvoPodrucjaBezIzvora(t *testing.T) {
+	r, err := IzvoriRegistara{}.rukovodstvoPodrucja(context.Background())
+	if err != nil || len(r) != 0 {
+		t.Errorf("bez izvora rukovodstva: %v, %v", r, err)
+	}
+}

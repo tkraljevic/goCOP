@@ -3,8 +3,6 @@ package pomocnik
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"fmt"
 	"math"
 	"strings"
 	"time"
@@ -44,7 +42,7 @@ func AlatiPovijesti(iz IzvoriPovijesti) []Alat {
 
 // ErrNemaProfila: za traženi vodotok stranica Prognoze ne crta uzdužni
 // profil
-var ErrNemaProfila = errors.New("za taj vodotok nema uzdužnog profila")
+var ErrNemaProfila error = &GreskaUpita{Poruka: "Uzdužnog profila nema za vodu"}
 
 // UpitPovijesti je razina za „kad je zadnji put bilo ovoliko”: zadana ili
 // (Razina nil) sadašnji vodostaj; smjer iznad, ispod ili oba (prazno), i
@@ -291,7 +289,7 @@ func (iz IzvoriPovijesti) getHistory(ctx context.Context, _ Korisnik, ulaz json.
 func (u upitPovijesti) upit() (UpitPovijesti, error) {
 	out := UpitPovijesti{Razina: u.LevelCm, Smjer: strings.TrimSpace(u.Direction)}
 	if out.Smjer != "" && out.Smjer != SmjerIznad && out.Smjer != SmjerIspod {
-		return out, fmt.Errorf("smjer %q nije above ni below", u.Direction)
+		return out, upita("Parametar direction je above ili below, a ne „%s”. Pozovi ponovno ili ga izostavi.", u.Direction)
 	}
 	if strings.TrimSpace(u.Until) != "" {
 		do, err := procitajTrenutak(u.Until, true)
@@ -540,7 +538,7 @@ func (iz IzvoriPovijesti) getLongitudinalProfile(ctx context.Context, _ Korisnik
 		return nil, err
 	}
 	if u.Water = strings.TrimSpace(u.Water); u.Water == "" {
-		return nil, errors.New("vodotok nije zadan")
+		return nil, upita("Nedostaje obavezni parametar water (Drava ili Dunav). Pozovi ponovno s njim.")
 	}
 	sat, err := trenutakIli(u.IssuedAt, false, time.Time{})
 	if err != nil {
@@ -576,7 +574,8 @@ func terminProfila(termini []TerminProfila, oznaka string) (TerminProfila, error
 			return t, nil
 		}
 	}
-	return TerminProfila{}, fmt.Errorf("termin %q nije na profilu; ima ih: sada, 12h i dani 1–%d", oznaka, max(len(termini)-2, 0))
+	return TerminProfila{}, upita("Termina „%s” nema na profilu; termini su: sada, 12h i dani 1–%d. Pozovi ponovno s jednim od njih.",
+		oznaka, max(len(termini)-2, 0))
 }
 
 func terminJa(t TerminProfila) TerminJaProfila {

@@ -240,7 +240,7 @@ func TestGetStructureCrpnaStanica(t *testing.T) {
 	if n := pozovi[ObjektJa](t, s, k, "get_structure", `{"structure":"p-nasip-dvojnik-1"}`); n.Readings != nil || len(n.Gauges) != 0 {
 		t.Errorf("nasip: %+v", n)
 	}
-	if _, err := pozoviJSON(t, s, k, "get_structure", `{"structure":"Nasip Dvojnik"}`); err == nil || !strings.Contains(err.Error(), "više objekata") {
+	if _, err := pozoviJSON(t, s, k, "get_structure", `{"structure":"Nasip Dvojnik"}`); err == nil || !strings.Contains(err.Error(), "Više objekata se zove") {
 		t.Errorf("dva istog naziva: %v", err)
 	}
 	for _, ulaz := range []string{`{"structure":"nema-ga"}`, `{"structure":"` + uuid.NewString() + `"}`} {

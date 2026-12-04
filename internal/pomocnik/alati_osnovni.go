@@ -3,8 +3,6 @@ package pomocnik
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"fmt"
 	"strings"
 	"time"
 
@@ -89,6 +87,7 @@ type upitZnanja struct {
 type OdgovorZnanja struct {
 	Results []PogodakJa `json:"results"`
 	More    string      `json:"more,omitempty"`
+	Note    string      `json:"note,omitempty"` // napomena uz prazan popis
 }
 
 // PogodakJa je pogodak kako ga vidi model: prvi s cijelim tekstom, ostali
@@ -121,7 +120,9 @@ func (iz Izvori) searchKnowledge(ctx context.Context, _ Korisnik, ulaz json.RawM
 	if err != nil {
 		return nil, err
 	}
-	return odgovorZnanja(p), nil
+	out := odgovorZnanja(p)
+	out.Note = napomenaPraznog(len(p), "probaj druge riječi, kraće")
+	return out, nil
 }
 
 // odgovorZnanja slaže pogotke za model
@@ -150,10 +151,10 @@ func odgovorZnanja(pogoci []Pogodak) OdgovorZnanja {
 func procitajUpitZnanja(ulaz json.RawMessage) (upitZnanja, error) {
 	var u upitZnanja
 	if err := json.Unmarshal(ulaz, &u); err != nil {
-		return u, fmt.Errorf("ulaz alata search_knowledge: %w", err)
+		return u, porukaUlaza("search_knowledge", err)
 	}
 	if u.Query = strings.TrimSpace(u.Query); u.Query == "" {
-		return u, errors.New("upit za search_knowledge je prazan")
+		return u, upita("Nedostaje obavezni parametar query (riječi koje tražiš). Pozovi ponovno s njim.")
 	}
 	if u.Limit <= 0 {
 		u.Limit = zadanoPogodaka

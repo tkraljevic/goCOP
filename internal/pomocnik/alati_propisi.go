@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"strings"
 	"time"
 
@@ -87,7 +86,7 @@ func (iz IzvoriPropisa) sviPropisi(ctx context.Context) ([]service.SkupinaPropis
 func (iz IzvoriPropisa) nadjiPropis(ctx context.Context, upit string) (string, error) {
 	q := svediNaziv(upit)
 	if q == "" {
-		return "", errors.New("upiši propis: adresu, naziv ili izdanje NN")
+		return "", upita("Nedostaje obavezni parametar regulation (adresa, naziv ili izdanje NN). Pozovi ponovno s njim.")
 	}
 	skupine, err := iz.sviPropisi(ctx)
 	if err != nil {
@@ -122,11 +121,11 @@ func tocnoIme(p repository.SazetakPropisa, upit, q string) bool {
 func nijeNadjen(upit string, dijelom, svi []string) error {
 	switch {
 	case len(dijelom) > 1:
-		return fmt.Errorf("„%s” odgovara za više propisa (%s); upiši adresu propisa", upit, strings.Join(dijelom, ", "))
+		return upita("„%s” odgovara za više propisa: %s. Pozovi ponovno s adresom jednog od njih.", upit, strings.Join(dijelom, ", "))
 	case len(svi) == 0:
-		return fmt.Errorf("%w: „%s”; u programu još nema nijednog propisa", ErrNepoznatPropis, upit)
+		return upitaZbog(ErrNepoznatPropis, "Propisa „%s” nema: u programu još nema nijednog propisa. Ne ponavljaj poziv, reci korisniku da propisi nisu upisani.", upit)
 	}
-	return fmt.Errorf("%w: „%s”; u programu su: %s", ErrNepoznatPropis, upit, strings.Join(svi, "; "))
+	return upitaZbog(ErrNepoznatPropis, "Propisa „%s” nema u programu. U programu su: %s. Pozovi ponovno s jednim od njih.", upit, strings.Join(svi, "; "))
 }
 
 // svediNaziv: mala slova bez kvačica i suvišnih razmaka
@@ -215,6 +214,7 @@ type OdgovorPretragePropisa struct {
 	Results   []PogodakPropisaJa `json:"results"`
 	Truncated bool               `json:"truncated,omitempty"`
 	Explained string             `json:"how_to_read"`
+	Note      string             `json:"note,omitempty"` // napomena uz prazan popis
 }
 
 // PogodakPropisaJa je jedan pogođeni dio propisa ili izmjene
@@ -263,6 +263,9 @@ func (iz IzvoriPropisa) searchRegulations(ctx context.Context, _ Korisnik, ulaz 
 		out.Explained = "Upit nema ni riječi od tri slova ni broja članka ili točke. Upiši duže riječi."
 	}
 	out.Results, out.Truncated = pogociPretrage(rez, granicaPogodaka(u.Limit))
+	if !rez.Prekratko {
+		out.Note = napomenaPraznog(out.Total, "probaj druge riječi ili broj članka")
+	}
 	return out, nil
 }
 
@@ -313,5 +316,5 @@ func danUpisa(s string) (string, error) {
 	if t, err := time.Parse("2.1.2006", bez); err == nil {
 		return t.Format(time.DateOnly), nil
 	}
-	return "", fmt.Errorf("dan „%s” nije datum; upiši ga kao 2022-03-15", s)
+	return "", upita("Dan „%s” nije datum. Pozovi ponovno s danom u obliku 2022-03-15.", s)
 }

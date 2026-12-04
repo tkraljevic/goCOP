@@ -70,6 +70,7 @@ type DionicaPopisa struct {
 type OdgovorDionica struct {
 	Total    int             `json:"total"`
 	Sections []DionicaPopisa `json:"sections"`
+	Note     string          `json:"note,omitempty"` // napomena uz prazan popis
 }
 
 // listSections: dionice registra po filtrima stranice Dionice
@@ -86,6 +87,7 @@ func (iz IzvoriRegistara) listSections(_ context.Context, _ Korisnik, ulaz json.
 	for _, s := range dionice {
 		out.Sections = append(out.Sections, dionicaPopisa(s))
 	}
+	out.Note = napomenaPraznog(out.Total, savjetRegistra)
 	return out, nil
 }
 
@@ -173,7 +175,7 @@ type ZaduzeniJa struct {
 }
 
 // ErrNemaDionice: dionica nije u registru
-var ErrNemaDionice = errors.New("nema takve dionice; potraži je alatom list_sections")
+var ErrNemaDionice error = &GreskaUpita{Poruka: "Te dionice nema. Nađi je alatom list_sections (query: dio naziva ili šifre), pa pozovi ponovno s njezinom šifrom."}
 
 // getSection: dionica sa svime što se na nju veže, kao njezina stranica
 func (iz IzvoriRegistara) getSection(ctx context.Context, _ Korisnik, ulaz json.RawMessage) (any, error) {
@@ -205,11 +207,12 @@ func (iz IzvoriRegistara) getSection(ctx context.Context, _ Korisnik, ulaz json.
 func (iz IzvoriRegistara) nadjiDionicu(sifra string) (*models.Section, error) {
 	sifra = strings.ToUpper(strings.TrimSpace(sifra))
 	if sifra == "" {
-		return nil, errors.New("dionica nije zadana")
+		return nil, upita("Nedostaje obavezni parametar section (šifra dionice). Pozovi ponovno s njim.")
 	}
 	sec, err := iz.Dionice.GetSectionWithDetails(sifra)
 	if errors.Is(err, service.ErrSectionNotFound) || (err == nil && sec == nil) {
-		return nil, ErrNemaDionice
+		return nil, upitaZbog(ErrNemaDionice, "Dionice „%s” nema. Nađi je alatom list_sections (query: dio naziva ili "+
+			"šifre), pa pozovi ponovno s njezinom šifrom.", sifra)
 	}
 	return sec, err
 }

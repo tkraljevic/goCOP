@@ -3,8 +3,6 @@ package pomocnik
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"fmt"
 	"math"
 	"strings"
 	"time"
@@ -84,6 +82,7 @@ type OdgovorOcitanja struct {
 	Total     int          `json:"total"`
 	Truncated bool         `json:"truncated"`
 	Readings  []OcitanjeJa `json:"readings"`
+	Note      string       `json:"note,omitempty"` // napomena uz prazan popis
 }
 
 // OcitanjeJa je jedno očitanje letve
@@ -134,6 +133,7 @@ func (iz IzvoriOcitanja) getReadings(ctx context.Context, _ Korisnik, ulaz json.
 	for _, rd := range sva[:min(len(sva), u.granica())] {
 		out.Readings = append(out.Readings, iz.ocitanjeJa(st, rd))
 	}
+	out.Note = napomenaPraznog(out.Total, "proširi razdoblje (najviše 31 dan)")
 	return out, nil
 }
 
@@ -158,12 +158,12 @@ func (u upitOcitanja) razdoblje(sad time.Time) (time.Time, time.Time, error) {
 		return time.Time{}, time.Time{}, err
 	}
 	if od.After(do) {
-		return time.Time{}, time.Time{}, errors.New("početak razdoblja je iza kraja")
+		return time.Time{}, time.Time{}, upita("Početak razdoblja (from) je iza kraja (to). Pozovi ponovno s from prije to.")
 	}
 	// u kalendarskim danima, ne u satima: cijeli listopad (1.–31., do
 	// 23:59:59) ima 744 sata i još sat zbog prelaska na zimsko vrijeme
 	if do.After(od.AddDate(0, 0, int(najduljeRazdoblje/(24*time.Hour)))) {
-		return time.Time{}, time.Time{}, errors.New("razdoblje je dulje od 31 dan; podijeli ga u više upita")
+		return time.Time{}, time.Time{}, upita("Razdoblje je dulje od 31 dan. Podijeli ga u više poziva od najviše 31 dan.")
 	}
 	return od, do, nil
 }
@@ -193,7 +193,7 @@ func procitajTrenutak(s string, krajDana bool) (time.Time, error) {
 	}
 	dan, err := time.ParseInLocation(time.DateOnly, s, models.Zagreb)
 	if err != nil {
-		return time.Time{}, fmt.Errorf("vrijeme %q nije u obliku 2026-03-10 ili 2026-03-10T07:00", s)
+		return time.Time{}, upita("Vrijeme „%s” nije u obliku 2026-03-10 ili 2026-03-10T07:00. Pozovi ponovno s vremenom u tom obliku.", s)
 	}
 	if krajDana {
 		return dan.AddDate(0, 0, 1).Add(-time.Second), nil
@@ -268,6 +268,7 @@ type OdgovorZadnjih struct {
 	Total           int        `json:"total"`
 	WithoutReadings int        `json:"without_readings"`
 	Stations        []ZadnjeJa `json:"stations"`
+	Note            string     `json:"note,omitempty"` // napomena uz prazan popis
 }
 
 // ZadnjeJa je zadnje očitanje jedne letve
@@ -308,6 +309,7 @@ func (iz IzvoriOcitanja) getLatestReadings(ctx context.Context, _ Korisnik, ulaz
 		out.Stations = append(out.Stations, zadnjeJa(l, sad))
 	}
 	out.Total = len(out.Stations)
+	out.Note = napomenaPraznog(out.Total, savjetFiltra)
 	return out, nil
 }
 
