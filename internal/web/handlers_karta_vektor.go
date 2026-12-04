@@ -152,7 +152,7 @@ func cmpVrijeme(a, b time.Time) time.Time {
 func (h *AktiHandler) ucitajKartu(r *http.Request) (models.VektorskaKarta, error) {
 	mapa := mapaKarataCvora()
 	if mapa == "" || h.peers == nil {
-		return models.VektorskaKarta{}, errors.New("ovaj čvor nema mjesto za karte")
+		return models.VektorskaKarta{}, errors.New("ovo računalo nema mjesto za karte")
 	}
 	mr, err := r.MultipartReader()
 	if err != nil {
@@ -192,7 +192,7 @@ func (h *AktiHandler) kartaIzDatoteke(r *http.Request, br *bufio.Reader, mapa st
 func (h *AktiHandler) HandleIzveziKartu(w http.ResponseWriter, r *http.Request) {
 	k := models.PostavkeKartePrograma().Vektorska
 	if k == nil || !kartaOvdje(k) || h.peers == nil {
-		redirectWith(w, r, "/administracija/karte#karta-bez-interneta", "error", "Ovaj čvor nema zadanu kartu, pa nema ni paketa.")
+		redirectWith(w, r, "/administracija/karte#karta-bez-interneta", "error", "Ovo računalo nema zadanu kartu, pa nema ni paketa.")
 		return
 	}
 	w.Header().Set("Content-Type", "application/zip")

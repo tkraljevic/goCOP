@@ -1054,7 +1054,7 @@ func (s *Server) setupRoutes() {
 	prognozeH.SetKisomjeriModela(s.kisomjeriZaModel)
 	prognozeH.SetOpcije(s.opcije, func(ctx context.Context, p *models.UserPermissions, izmjena func(*models.Opcije)) error {
 		if s.akti == nil {
-			return fmt.Errorf("opcije se ne mogu spremiti na ovom čvoru")
+			return fmt.Errorf("opcije se ne mogu spremiti na ovom računalu")
 		}
 		return s.akti.IzmijeniOpcije(ctx, p, izmjena)
 	})
@@ -1114,7 +1114,7 @@ func (s *Server) setupRoutes() {
 	// administratora. Posao se traži pri pozivu jer ga main postavlja poslije ruta.
 	prognozeH.SetPripremaModela(func(ctx context.Context, p *poslovi.Posao) error {
 		if s.pripremaModela == nil {
-			return fmt.Errorf("priprema modela nije uključena na ovom čvoru")
+			return fmt.Errorf("priprema modela nije uključena na ovom računalu")
 		}
 		return s.pripremaModela(ctx, p)
 	}, func() bool { return s.pripremaModela != nil }, s.poslovi, s.templates["posao.html"])
@@ -1775,7 +1775,7 @@ func (s *Server) spremiSezonuLeda(ctx context.Context, p *models.UserPermissions
 // ništa se ne sprema
 func (s *Server) izmijeniOpcije(ctx context.Context, p *models.UserPermissions, izmjena func(*models.Opcije)) error {
 	if s.akti == nil {
-		return fmt.Errorf("opcije se ne mogu spremiti na ovom čvoru")
+		return fmt.Errorf("opcije se ne mogu spremiti na ovom računalu")
 	}
 	return s.akti.IzmijeniOpcije(ctx, p, izmjena)
 }
@@ -2468,7 +2468,7 @@ func (s *Server) PostaviIzvor(i arhiva.Izvor) ([]string, error) {
 func (s *Server) IzgradiLetvu(letva string, zapisi io.Writer) (arhiva.Izvjestaj, error) {
 	var iz arhiva.Izvjestaj
 	if s.podaciDir == "" {
-		return iz, fmt.Errorf("ovaj čvor nema stablo s izvornim datotekama")
+		return iz, fmt.Errorf("ovo računalo nema stablo s izvornim datotekama")
 	}
 	if s.arhivaPut == "" {
 		return iz, fmt.Errorf("nije poznato gdje arhiva stoji")

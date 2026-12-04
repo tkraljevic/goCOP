@@ -43,7 +43,7 @@ func (h *DogadjanjaHandler) HandleObrisi(w http.ResponseWriter, r *http.Request)
 		redirectWith(w, r, natrag, "error", err.Error())
 		return
 	}
-	redirectWith(w, r, natrag, "success", "Zapis je obrisan s oglasne ploče i iz knjige verzija na ovom čvoru.")
+	redirectWith(w, r, natrag, "success", "Zapis je obrisan s oglasne ploče i iz knjige verzija na ovom računalu.")
 }
 
 func NewDogadjanjaHandler(zid func() *service.ZidService, users *service.UserService, tmpl *template.Template) *DogadjanjaHandler {
