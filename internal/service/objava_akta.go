@@ -86,15 +86,7 @@ func NewObjavaAkta(journals *JournalService, vodocuvar *VodocuvarService) *Objav
 
 // TekstObjave je rečenica kako se akt upisuje u dnevnike
 func TekstObjave(a *models.Akt) string {
-	var dionice []string
-	for _, d := range a.Dionice {
-		dionice = append(dionice, d.Code)
-	}
-	t := fmt.Sprintf("%s (%s), branjeno područje %d", a.Naslov(), a.Oznaka(), a.AreaID)
-	if len(dionice) > 0 {
-		t += ", dionice " + strings.Join(dionice, ", ")
-	}
-	t += ", vrijedi od " + a.Vrijedi.In(models.Zagreb).Format("02.01.2006. u 15:04")
+	t := opisAkta(a) + ", vrijedi od " + a.Vrijedi.In(models.Zagreb).Format("02.01.2006. u 15:04")
 	if a.VodostajCm != nil {
 		t += fmt.Sprintf("; vodomjer %s %d cm", a.StationName, *a.VodostajCm)
 		if a.Tendencija != "" {
@@ -109,19 +101,52 @@ func TekstObjave(a *models.Akt) string {
 	return t + "."
 }
 
-// Objavi upisuje akt u dnevnike; što ne uspije vraća kao upozorenja, jer je
-// akt već ovjeren i odluka stoji bez obzira na upise
+// opisAkta je naslov i oznaka akta, branjeno područje i dionice
+func opisAkta(a *models.Akt) string {
+	var dionice []string
+	for _, d := range a.Dionice {
+		dionice = append(dionice, d.Code)
+	}
+	t := fmt.Sprintf("%s (%s), branjeno područje %d", a.Naslov(), a.Oznaka(), a.AreaID)
+	if len(dionice) > 0 {
+		t += ", dionice " + strings.Join(dionice, ", ")
+	}
+	return t
+}
+
+// TekstPonistenja je rečenica kako se poništenje akta upisuje u dnevnike
+func TekstPonistenja(a *models.Akt) string {
+	return "Poništen je akt " + opisAkta(a) + ". Razlog: " + strings.TrimSuffix(a.Storno.Razlog, ".") +
+		". Akt ne vrijedi i ne ulazi u stanje obrane. Poništio " + a.Storno.Ponistio + "."
+}
+
+// upisAkta je ono što se o aktu upisuje u dnevnike: uz ovjeru tekst akta,
+// dan od kojeg vrijedi i ovjeritelj; uz poništenje tekst poništenja, vrijeme
+// poništenja i osoba koja ga je poništila. Vraća kopiju akta s tim
+// vremenom (Vrijedi) i osobom (Ovjerio), jer se po njima upisuje.
+func upisAkta(a *models.Akt) (*models.Akt, string, string) {
+	if !a.Storniran() {
+		return a, TekstObjave(a), "goCOP, akt " + a.Oznaka()
+	}
+	p := *a
+	p.Vrijedi, p.OvjerioID, p.Ovjerio = a.Storno.PonistenoAt, a.Storno.PonistioID, a.Storno.Ponistio
+	return &p, TekstPonistenja(a), "goCOP, poništenje akta " + a.Oznaka()
+}
+
+// Objavi upisuje ovjeren ili poništen akt u dnevnike; što ne uspije vraća
+// kao upozorenja, jer je akt već ovjeren ili poništen i odluka stoji bez
+// obzira na upise
 func (o *ObjavaAkta) Objavi(ctx context.Context, u *models.User, a *models.Akt, j *models.Journal) []string {
 	if o == nil || a == nil {
 		return nil
 	}
-	tekst := TekstObjave(a)
+	a, tekst, izvor := upisAkta(a)
 	dan := pocetakDana(a.Vrijedi.In(models.Zagreb))
 	var upozorenja []string
 	if o.journals != nil && j != nil {
 		kad := a.Vrijedi
 		e := &models.JournalEntry{Date: dan, HappenedAt: &kad, Kind: models.EntryKindNotice, Podrucje: &a.AreaID,
-			ReportedBy: "goCOP, akt " + a.Oznaka(), UserID: a.OvjerioID, UserName: a.Ovjerio, Text: tekst}
+			ReportedBy: izvor, UserID: a.OvjerioID, UserName: a.Ovjerio, Text: tekst}
 		if err := o.journals.ZapisIzAkta(ctx, j, e); err != nil {
 			upozorenja = append(upozorenja, "dnevnik COP-a: "+err.Error())
 		}

@@ -104,7 +104,9 @@ Ovjeren akt poništava onaj tko ga je pripremio ili tko ga smije ovjeriti, uz
 razlog. Program bilježi tko je akt poništio, kada i zašto. Poništenje se
 potpisuje ključem računala i šalje ostalim računalima, kao i sam akt.
 Poništen akt ostaje u popisu i na ispisu, označen, ali ne ulazi u stanje
-obrane.
+obrane. Poništenje se upisuje u iste dnevnike kao ovjera (dnevnik COP-a,
+dnevni list vodočuvara i dnevnike održavanja), s razlogom i osobom koja je
+akt poništila.
 
 Poništava se samo najkasniji akt dionice. Ako je, na primjer, poslije
 uspostave redovne obrane ovjeren i njezin prekid, najprije se poništava
