@@ -28,7 +28,7 @@ func (s *Service) upozorenjaOpozivaPrimatelja(ctx context.Context) []string {
 	if len(imena) == 0 {
 		return nil
 	}
-	return []string{fmt.Sprintf("Članstvo ovih računala opozvalo je računalo s ovlašću za primanje, a njihova ovlast za primanje i dalje vrijedi: %s. Ovlast oduzima samo računalo s ključem mreže: na stranici Ovo računalo i mreža, pod Mreža, kliknite Oduzmi ovlast za primanje uz svako od njih.",
+	return []string{fmt.Sprintf("Članstvo ovih računala opozvalo je računalo s ovlašću za primanje, a njihova ovlast za primanje i dalje vrijedi: %s. Ovlast oduzima samo računalo s ključem mreže: na stranici Ovo računalo i mreža, pod Mreža, klikni Oduzmi ovlast za primanje uz svako od njih.",
 		strings.Join(imena, ", "))}
 }
 

@@ -116,7 +116,7 @@ func TestPretplateBezObrazacaZaOstale(t *testing.T) {
 	if html := s.prikazi(t); !strings.Contains(html, obrasci[0]) || strings.Contains(html, "mijenja samo globalni administrator") {
 		t.Error("administrator iz lokalne mreže ne vidi obrazac za novu pretplatu")
 	}
-	if html := s.prikazi(t); !strings.Contains(html, "možete obrisati s ovog računala") {
+	if html := s.prikazi(t); !strings.Contains(html, "možeš obrisati s ovog računala") {
 		t.Error("administratoru uvod ne kaže da može obrisati")
 	}
 	obican := uvjetiZahtjeva{perms: &models.UserPermissions{}, adresa: adresaLokalno, korisnik: adminIvic}
