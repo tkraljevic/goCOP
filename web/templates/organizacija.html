@@ -175,7 +175,7 @@
 {{if .Orphans}}
 <section class="list-kartica org-razina">
   <h2>{{term "podrucja"}} bez nadređenog: {{terml "sektor"}}</h2>
-  <p class="form-help">{{term "sektor"}} tih područja ne postoji na ovom čvoru; upiši ga s istom oznakom ili ih premjesti.</p>
+  <p class="form-help">{{term "sektor"}} tih područja ne postoji na ovom računalu; upiši ga s istom oznakom ili ih premjesti.</p>
   <ul class="mb-0">{{range .Orphans}}<li>{{term "bp"}} {{.ID}} {{.Name}} ({{terml "sektor"}} {{.SectorID}}) — <a href="/organizacija/podrucja/{{.ID}}/edit">uredi</a></li>{{end}}</ul>
 </section>
 {{end}}

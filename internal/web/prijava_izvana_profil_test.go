@@ -298,7 +298,7 @@ func TestRezervniKodoviJednomIBezSpremanja(t *testing.T) {
 	if len(drugi) != 10 || drugi[0] == prvi[0] {
 		t.Fatalf(".txt mora napraviti novi niz: %v (prije %v)", drugi, prvi)
 	}
-	if b := w.Body.String(); !strings.Contains(b, "Čvor: cop-laptop") || !strings.Contains(b, "samo na čvoru cop-laptop") || !strings.Contains(b, "na javnom čvoru") {
+	if b := w.Body.String(); !strings.Contains(b, "Računalo: cop-laptop") || !strings.Contains(b, "samo na računalu cop-laptop") || !strings.Contains(b, "na stalnom računalu") {
 		t.Errorf(".txt mora imenovati čvor na kojem kodovi vrijede:\n%s", b)
 	}
 }
@@ -671,7 +671,7 @@ func TestStranicaPosteSklopkaIStanjePosiljatelja(t *testing.T) {
 		t.Fatalf("uključivanje kroz posrednika bez HTTPS-a: %s", loc)
 	}
 	// iz lokalne mreže gumb ne radi ni nakon probe, a stranica kaže zašto
-	if s := stranicaS(false); !strings.Contains(gumb.FindString(s), "disabled") || !strings.Contains(s, "otvorena je iz lokalne mreže") || !strings.Contains(s, "Uključuje se na javnom čvoru") {
+	if s := stranicaS(false); !strings.Contains(gumb.FindString(s), "disabled") || !strings.Contains(s, "otvorena je iz lokalne mreže") || !strings.Contains(s, "Uključuje se na stalnom računalu") {
 		t.Fatalf("iz lokalne mreže PIN se ne uključuje: %s", gumb.FindString(s))
 	}
 	if s := stranica(); strings.Contains(s, "pin-bez-posiljatelja") {

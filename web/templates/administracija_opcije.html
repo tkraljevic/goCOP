@@ -49,8 +49,8 @@
       </label>
       <dl class="opc-redci">
         <dt>Što radi</dt><dd>u Administraciji › Održavanje baze otključava rok 0 dana (briše svu povijest izmjena odmah, ostaju samo zadnje verzije, a uz akt i zadnja verzija svake njegove ovjere) i gumb „Obriši spomenike”, koji briše zapise o brisanju onih zapisa kojima je sažimanje već obrisalo sve starije verzije. Bez prekidača sažimanje čuva najmanje jedan dan povijesti i sve spomenike.</dd>
-        <dt>Što ne radi</dt><dd>ne dira zadnju verziju nijednog zapisa, pa podaci u programu ostaju isti. Briše samo na ovom čvoru; drugi čvorovi zadržavaju što su primili.</dd>
-        <dt>Kada uključiti</dt><dd>pri čišćenju testnog čvora. <strong>U operativnom radu drži isključeno:</strong> povijest izmjena je dokaz tko je što promijenio, a spomenici sprječavaju da zakašnjeli čvor vrati obrisani zapis.</dd>
+        <dt>Što ne radi</dt><dd>ne dira zadnju verziju nijednog zapisa, pa podaci u programu ostaju isti. Briše samo na ovom računalu; druga računala zadržavaju što su primila.</dd>
+        <dt>Kada uključiti</dt><dd>pri čišćenju testnog računala. <strong>U operativnom radu drži isključeno:</strong> povijest izmjena je dokaz tko je što promijenio, a spomenici sprječavaju da zakašnjelo računalo vrati obrisani zapis.</dd>
       </dl>
     </section>
     <section class="adm-kartica opc-kartica">
@@ -60,8 +60,8 @@
         <span class="rac-cip {{if .Opcije.BrisanjeSOglasnePloce}}opc-ukljuceno{{else}}dobro{{end}}">{{if .Opcije.BrisanjeSOglasnePloce}}uključeno{{else}}isključeno{{end}}</span>
       </label>
       <dl class="opc-redci">
-        <dt>Što radi</dt><dd>uprava organizacije na stranici Događanja dobiva uz svaki zapis gumb za brisanje. Oglasna ploča čita knjigu verzija, pa se briše ta verzija iz knjige na ovom čvoru.</dd>
-        <dt>Što ne radi</dt><dd>zadnja verzija zapisa ne može se obrisati (program to odbije), da podaci i knjiga ostanu usklađeni; živ zapis briše se na svom mjestu u programu. Isto vrijedi za zapis o brisanju, npr. „Maknuto dežurstvo”: bez njega bi se obrisani zapis vratio. Ne briše se ni ono što je jedno računalo zadnje upisalo u neku vrstu podataka za jedno područje i godinu, jer bi ga razmjena vratila. Primjer je objava prijave s terenskog laptopa nakon koje s tog laptopa nije stigla nijedna nova prijava ni izmjena prijave za to područje i godinu. Očitanja i dnevni listovi s istog laptopa tu ne pomažu. Takav se zapis može obrisati kad to računalo upiše nešto novije iste vrste za isto područje i godinu. Kod zajedničkih podataka, npr. ustroja ili registara, dovoljan je bilo koji noviji upis tog računala u te podatke. Zapis koji je drugi čvor već primio ondje ostaje.</dd>
+        <dt>Što radi</dt><dd>uprava organizacije na stranici Događanja dobiva uz svaki zapis gumb za brisanje. Oglasna ploča čita knjigu verzija, pa se briše ta verzija iz knjige na ovom računalu.</dd>
+        <dt>Što ne radi</dt><dd>zadnja verzija zapisa ne može se obrisati (program to odbije), da podaci i knjiga ostanu usklađeni; živ zapis briše se na svom mjestu u programu. Isto vrijedi za zapis o brisanju, npr. „Maknuto dežurstvo”: bez njega bi se obrisani zapis vratio. Ne briše se ni ono što je jedno računalo zadnje upisalo u neku vrstu podataka za jedno područje i godinu, jer bi ga razmjena vratila. Primjer je objava prijave s terenskog laptopa nakon koje s tog laptopa nije stigla nijedna nova prijava ni izmjena prijave za to područje i godinu. Očitanja i dnevni listovi s istog laptopa tu ne pomažu. Takav se zapis može obrisati kad to računalo upiše nešto novije iste vrste za isto područje i godinu. Kod zajedničkih podataka, npr. ustroja ili registara, dovoljan je bilo koji noviji upis tog računala u te podatke. Zapis koji je drugo računalo već primilo ondje ostaje.</dd>
         <dt>Kada uključiti</dt><dd>za čišćenje probnih zapisa s ploče. <strong>U operativnom radu drži isključeno:</strong> ploča je dnevnik rada i ne smije se prepravljati.</dd>
       </dl>
     </section>

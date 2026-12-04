@@ -72,16 +72,16 @@
     <div class="form-group list-polje">{{icon "history"}}<label class="form-label" for="days">Ostavi povijest zadnjih (dana)</label><input type="text" inputmode="numeric" id="days" name="days" class="form-control" value="{{.KeepDays}}"></div>
     <button type="submit" class="btn btn-link">Preračunaj</button>
   </form>
-  <p class="baz-recenica">Uz rok od <b>{{.KeepDays}}</b> dana sažimanje bi obrisalo <b>{{.Compactable}}</b> {{uzBroj .Compactable "verziju" "verzije" "verzija"}}.{{if .BrisanjePovijesti}} Prekidač <em>Brisanje povijesti verzija</em> je uključen: rok 0 briše svu povijest odmah. <em>Obriši spomenike</em> briše spomenik samo kad obrisani zapis u knjizi više nema nijednu stariju verziju, inače bi se zapis vratio pri idućem pokretanju; zato najprije sažmi knjigu.{{else}} Prekidač <em>Brisanje povijesti verzija</em> u <a href="/administracija/opcije">Opcijama</a> otključava rok 0 i brisanje spomenika. Uključuje se samo pri čišćenju testnog čvora.{{end}}</p>
+  <p class="baz-recenica">Uz rok od <b>{{.KeepDays}}</b> dana sažimanje bi obrisalo <b>{{.Compactable}}</b> {{uzBroj .Compactable "verziju" "verzije" "verzija"}}.{{if .BrisanjePovijesti}} Prekidač <em>Brisanje povijesti verzija</em> je uključen: rok 0 briše svu povijest odmah. <em>Obriši spomenike</em> briše spomenik samo kad obrisani zapis u knjizi više nema nijednu stariju verziju, inače bi se zapis vratio pri idućem pokretanju; zato najprije sažmi knjigu.{{else}} Prekidač <em>Brisanje povijesti verzija</em> u <a href="/administracija/opcije">Opcijama</a> otključava rok 0 i brisanje spomenika. Uključuje se samo pri čišćenju testnog računala.{{end}}</p>
   {{if .Permissions.IsGlobalAdmin}}
   <div class="adm-dno">
     <p class="form-help">Obnova iz knjige ponovno upisuje zadnje stanje svakog zapisa. Treba samo kad ugradnja paketa ili arhive javi „površina nije osvježena”.</p>
-    <form method="POST" action="/administracija/baza/sazmi" onsubmit="return confirm('Obrisati {{.Compactable}} {{uzBroj .Compactable "stariju verziju" "starije verzije" "starijih verzija"}}? Zadnje verzije i spomenici ostaju; povijest izmjena starija od {{.KeepDays}} dana nestaje s ovog čvora.')">
+    <form method="POST" action="/administracija/baza/sazmi" onsubmit="return confirm('Obrisati {{.Compactable}} {{uzBroj .Compactable "stariju verziju" "starije verzije" "starijih verzija"}}? Zadnje verzije i spomenici ostaju; povijest izmjena starija od {{.KeepDays}} dana nestaje s ovog računala.')">
       <input type="hidden" name="days" value="{{.KeepDays}}">
       <button type="submit" class="btn btn-primary" {{if not .Compactable}}disabled{{end}}>{{icon "trash"}} Sažmi knjigu</button>
     </form>
     {{if .BrisanjePovijesti}}
-    <form method="POST" action="/administracija/baza/spomenici" onsubmit="return confirm('Obrisati {{.Spomenika}} {{uzBroj .Spomenika "spomenik obrisanog zapisa" "spomenika obrisanih zapisa" "spomenika obrisanih zapisa"}}? Zakašnjeli čvor tada može obrisani zapis vratiti; samo za testni čvor.')">
+    <form method="POST" action="/administracija/baza/spomenici" onsubmit="return confirm('Obrisati {{.Spomenika}} {{uzBroj .Spomenika "spomenik obrisanog zapisa" "spomenika obrisanih zapisa" "spomenika obrisanih zapisa"}}? Zakašnjelo računalo tada može obrisani zapis vratiti; samo za testno računalo.')">
       <button type="submit" class="btn btn-secondary btn-opasno" {{if not .Spomenika}}disabled{{end}}>{{icon "trash"}} Obriši spomenike ({{.Spomenika}})</button>
     </form>
     {{end}}
