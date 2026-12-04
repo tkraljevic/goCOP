@@ -122,9 +122,9 @@ func (h *AktiHandler) prijenosKarte(r *http.Request) string {
 func prijenosKarteRijecima(st vektorskakarta.Stanje, sad time.Time) string {
 	switch {
 	case st.Los:
-		return "Karta koja je stigla ne odgovara opisu. Učitajte je ponovno na računalu koje je ima."
+		return "Karta koja je stigla ne odgovara opisu. Učitaj je ponovno na računalu koje je ima."
 	case !st.Prenosi || st.Slozena:
-		return "Učitajte njezin .cop paket ispod."
+		return "Učitaj njezin .cop paket ispod."
 	}
 	tekst := fmt.Sprintf("Karta stiže razmjenom: %s od %s (%d od %d dijelova).", velicinaRijecima(st.Bajtova), velicinaRijecima(st.Ukupno), st.Dijelova, st.Svih)
 	if sad.Sub(cmpVrijeme(st.Zadnji, st.Od)) > cekanjeKarte {
@@ -162,7 +162,7 @@ func (h *AktiHandler) ucitajKartu(r *http.Request) (models.VektorskaKarta, error
 	for {
 		dio, err := mr.NextPart()
 		if err != nil {
-			return models.VektorskaKarta{}, errors.New("izaberite kartu (.pmtiles ili .cop)")
+			return models.VektorskaKarta{}, errors.New("izaberi kartu (.pmtiles ili .cop)")
 		}
 		if dio.FormName() != "datoteka" {
 			b, _ := io.ReadAll(io.LimitReader(dio, 1<<10)) // kratko polje obrasca; prekinuto čitanje daje prazno

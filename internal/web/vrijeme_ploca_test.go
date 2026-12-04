@@ -52,7 +52,7 @@ func TestPlocaVremena(t *testing.T) {
 	// lokacija iz preglednika
 	w = httptest.NewRecorder()
 	h.ShowPloca(w, httptest.NewRequest("GET", "/vrijeme/podrucje?lat=43.51&lon=16.44", nil))
-	if s := w.Body.String(); !strings.Contains(s, "vaša lokacija") || !strings.Contains(s, "Splitsko-dalmatinska") {
+	if s := w.Body.String(); !strings.Contains(s, "tvoja lokacija") || !strings.Contains(s, "Splitsko-dalmatinska") {
 		t.Errorf("lokacija: %s", s[:200])
 	}
 }
