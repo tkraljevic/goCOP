@@ -61,7 +61,7 @@ func nadzorMaloMjesta(t *testing.T) *disk.Nadzor {
 
 // upozorenjeDiska je disk iz nadzorMaloMjesta na pločici čvora „Probni”
 var upozorenjeDiska = web.DiskRazmjene{
-	Poruka: "Na disku čvora Probni s bazom i arhivom ostalo je 8,2 GB (6 % diska).",
+	Poruka: "Na disku računala Probni s bazom i arhivom ostalo je 8,2 GB (6 % diska).",
 	Savjet: "Oslobodi mjesto ili premjesti arhivu na drugi disk. Ako ne znaš kako, javi administratoru.",
 }
 
@@ -216,7 +216,7 @@ func TestUpozorenjaDiska(t *testing.T) {
 	n := disk.NoviNadzor(m, t.Logf, mjestaDiska(filepath.Join(baza, "gocop.db"), filepath.Join(arhiva, "vodostaji.db"), "", "")...)
 	n.Provjeri()
 	u := upozorenjaDiska(n, &peers.Node{ID: "pperic-thinkpad"})
-	if len(u) != 1 || u[0].Poruka != "Na disku čvora pperic-thinkpad s bazom ostalo je 8,2 GB (6 % diska)." ||
+	if len(u) != 1 || u[0].Poruka != "Na disku računala pperic-thinkpad s bazom ostalo je 8,2 GB (6 % diska)." ||
 		u[0].Savjet != "Oslobodi mjesto na tom disku. Ako ne znaš kako, javi administratoru." {
 		t.Errorf("upozorenja: %+v", u)
 	}

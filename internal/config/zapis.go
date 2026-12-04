@@ -52,7 +52,7 @@ var pravila = map[string]func(Config) string{
 // provjeriImeCvora: ime čvora u mreži je jedna riječ bez razmaka
 func provjeriImeCvora(s string) string {
 	if strings.ContainsAny(s, " \t,/") {
-		return "Upiši ime čvora u mreži, npr. cop-osijek, bez razmaka."
+		return "Upiši ime računala u mreži, npr. cop-osijek, bez razmaka."
 	}
 	return ""
 }
@@ -109,7 +109,7 @@ func provjeriRazmak(s string) string {
 func provjeriPopisCvorova(popis []string) string {
 	for _, s := range popis {
 		if s == "" || strings.ContainsAny(s, " \t,") {
-			return "Svaki čvor u svom retku: domena ili adresa, bez razmaka."
+			return "Svako računalo u svom retku: domena ili adresa, bez razmaka."
 		}
 	}
 	return ""

@@ -115,7 +115,7 @@ func TestIzbornikUzUsluguBezMapePodataka(t *testing.T) {
 	if slices.Contains(stavke, "Otvori mapu s podacima") {
 		t.Errorf("uz uslugu ponuđena mapa podataka koju korisnik ne može čitati: %v", stavke)
 	}
-	for _, s := range []string{"Otvori goCOP", "Zaustavi", "Provjeri nadogradnje", "Dnevnik čvora", "Pokreni pri prijavi", "O programu", "Izlaz"} {
+	for _, s := range []string{"Otvori goCOP", "Zaustavi", "Provjeri nadogradnje", "Dnevnik programa", "Pokreni pri prijavi", "O programu", "Izlaz"} {
 		if !slices.Contains(stavke, s) {
 			t.Errorf("nema stavke %q: %v", s, stavke)
 		}

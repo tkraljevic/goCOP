@@ -111,7 +111,7 @@ func TestIzmjenaDodajeKljuc(t *testing.T) {
 	if !strings.Contains(s, "[sync]\nsve = false\n# Koliko se često čvor sam sinkronizira") || !strings.Contains(s, "auto_sync = '15m'") {
 		t.Errorf("ključ u postojećem odjeljku:\n%s", s)
 	}
-	if !strings.Contains(s, "# Centar obrane od poplava ovog čvora") || !strings.Contains(s, "[kontakt]\n# Telefon na koji") {
+	if !strings.Contains(s, "# Centar obrane od poplava ovog računala") || !strings.Contains(s, "[kontakt]\n# Telefon na koji") {
 		t.Errorf("novi odjeljak s objašnjenjem:\n%s", s)
 	}
 	if strings.Index(s, "javna_adresa") > strings.Index(s, "[sync]") {

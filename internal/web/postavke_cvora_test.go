@@ -236,7 +236,7 @@ func TestStranicePrikazujuSvojePostavke(t *testing.T) {
 	}
 	// gumb i objašnjenje uz [kontakt], sa sidrom na koje vodi traka
 	html := iscrtajPostavke(t, s, "/settings", kaoAdmin)
-	for _, mora := range []string{`id="ponovno-pokretanje"`, `id="gumb-ponovno"`, "Centar obrane od poplava ovog čvora", "usluga sustava"} {
+	for _, mora := range []string{`id="ponovno-pokretanje"`, `id="gumb-ponovno"`, "Centar obrane od poplava ovog računala", "usluga sustava"} {
 		if !strings.Contains(html, mora) {
 			t.Errorf("/settings: nema %q", mora)
 		}
@@ -504,7 +504,7 @@ func TestSpremanjeBezDatoteke(t *testing.T) {
 	}
 	b, _ := os.ReadFile(put)
 	cfg, err := config.ProcitajTekst(b)
-	if err != nil || cfg.Karta.NajviseZ != 15 || cfg.Node.ID != testniCvor || !strings.HasPrefix(string(b), "# goCOP — postavke čvora") || len(config.Kopije(put)) != 0 {
+	if err != nil || cfg.Karta.NajviseZ != 15 || cfg.Node.ID != testniCvor || !strings.HasPrefix(string(b), "# goCOP — postavke računala") || len(config.Kopije(put)) != 0 {
 		t.Errorf("nova datoteka: %v\n%s", err, b)
 	}
 }

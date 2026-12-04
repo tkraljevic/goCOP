@@ -59,12 +59,12 @@ func ponistiLozinkuSKonzole(dbPath, cvor, protokol, ime string, aktiviraj bool, 
 // ishod nosi što je od poništenja stvarno obavljeno
 func ispisiPonistenje(w io.Writer, p *service.PonistenjeSKonzole, cvor string) {
 	u := p.Korisnik
-	fmt.Fprintf(w, "Lozinka računa %s (%s) poništena je na čvoru %s.\n\n", u.Username, u.FullName, cvor)
+	fmt.Fprintf(w, "Lozinka računa %s (%s) poništena je na računalu %s.\n\n", u.Username, u.FullName, cvor)
 	fmt.Fprintf(w, "    Privremena lozinka:  %s\n\n", p.Lozinka)
 	fmt.Fprintln(w, "Prepiši je sada: nigdje nije zapisana i više se neće pokazati.")
 	fmt.Fprintln(w, "Pri prvoj prijavi program traži da postaviš svoju lozinku.")
 	if p.Opozvano {
-		fmt.Fprintln(w, "Na ovom čvoru ugašene su otvorene prijave, zapamćena računala, prijave koje")
+		fmt.Fprintln(w, "Na ovom računalu ugašene su otvorene prijave, zapamćena računala, prijave koje")
 		fmt.Fprintln(w, "čekaju PIN i privremeni kodovi tog računa; rezervni kodovi ostaju.")
 	}
 	if p.KljucUklonjen {
@@ -74,7 +74,7 @@ func ispisiPonistenje(w io.Writer, p *service.PonistenjeSKonzole, cvor string) {
 	}
 	if p.SanducicObrisan {
 		fmt.Fprintln(w, "Spremljena lozinka e-pošte (Profil › E-pošta za slanje akata) obrisana je s")
-		fmt.Fprintln(w, "ovog čvora; upiši je ponovno.")
+		fmt.Fprintln(w, "ovog računala; upiši je ponovno.")
 	}
 	fmt.Fprintln(w, "Iz lokalne mreže dovoljna je lozinka, a izvana uz uključen PIN treba i PIN ili kod.")
 	if p.Aktiviran {

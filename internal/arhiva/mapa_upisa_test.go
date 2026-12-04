@@ -70,7 +70,7 @@ func TestUpisURelativnoStabloKojeJeDrugdje(t *testing.T) {
 	}
 	porukaIma(t, err, "Mapa "+nm.Prijedlog+" postoji.",
 		"Postavka podaci = 'vodostaji' ne počinje od korijena diska, pa se računa od mape iz koje je goCOP pokrenut.",
-		"upiši podaci = '"+nm.Prijedlog+"' u gocop.toml uz bazu i ponovno pokreni čvor",
+		"upiši podaci = '"+nm.Prijedlog+"' u gocop.toml uz bazu i ponovno pokreni program",
 		"Ako ovdje treba početi novo stablo, napravi mapu "+nm.Puna+".")
 
 	_, err = Dopuni("vodostaji", "dunav", "batina", "his2000", "vodostaj", "satni", redakZaUpis())
@@ -122,7 +122,7 @@ func TestIzdavanjeURelativnuMapuKojaJeDrugdje(t *testing.T) {
 		_, err := Izdaj(db, "pakete", "cvor", "", probno, nil, io.Discard)
 		nm := nemaMape(t, err, projekt, "pakete", "pakete")
 		porukaIma(t, err, "Paketi nisu izdani: mape paketa nema u "+nm.Puna+".",
-			"Ako je to mapa paketa ovog čvora, upiši pakete = '"+nm.Prijedlog+"'",
+			"Ako je to mapa paketa ovog računala, upiši pakete = '"+nm.Prijedlog+"'",
 			"Ako ovdje treba početi novu mapu paketa, napravi mapu "+nm.Puna+".")
 	}
 
