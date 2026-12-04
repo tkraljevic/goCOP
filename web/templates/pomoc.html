@@ -531,10 +531,16 @@
       Prijave iz zadnjih 7 dana stoje svaka u svom retku, a starije u jednom retku s brojem.</p>
     <p>Rukovoditelj dionice vidi listove koji čekaju parafu i prijave svojih dionica. Ovlaštenik
       vidi listove koji čekaju potvrdu nadzora i naloge preko roka.</p>
-    <p>Rukovoditelj sektora i njegovi zamjenici vide i akte koji čekaju njihov potpis. Voditelj
-      COP-a ima istu karticu, ali u njoj nema akata, jer akte ne ovjerava.</p>
+    <p>Rukovoditelj sektora, voditelj COP-a i njihovi zamjenici vide dnevne listove u sektoru koji
+      nisu predani i objavljene prijave s terena iz cijelog sektora koje još nisu riješene.
+      Rukovoditelj sektora i njegovi zamjenici vide i akte koji čekaju njihov potpis. Voditelj
+      COP-a akata u kartici nema, jer akte ne ovjerava.</p>
     <p>Dok je sektor u obrani, rukovoditelj sektora i voditelj COP-a vide i sektorsko izvješće
       koje još nije sastavljeno (rok 10:00).</p>
+    <p><strong>Globalni administrator.</strong> Globalni administrator u kartici vidi promjene
+      prava koje čekaju potvrdu, nove djelatnike koji su se prijavili a čekaju ulogu i djelatnike
+      koji su ostali bez zaduženja. Vidi i upozorenje kad tjedna priprema modela prognoze tri puta
+      zaredom ne prođe probu ili kad je prognoza lošija nego kad je lanac primijenjen.</p>
     <p>Dežurni i Glavni centar vide sektorska izvješća koja nedostaju u sektorima u obrani i
       nepredane dnevne listove po sektorima.</p>
     <p>Rukovoditelj područja i rukovoditelj dionice vide robu koja stiže na teren. Uprava sektora i
@@ -765,8 +771,9 @@
       gumbom sa slojevima, dolje desno.</p>
     <p>Ploča se zatvara s ×. Ploča otvorena odozdo zatvara se i kad je za ručku ili naslov
       povučeš prema dolje. Zatvorenu ploču vraća isti gumb sa slojevima, dolje desno.</p>
-    <p>Podloga se bira na vrhu ploče. Uz običnu kartu i satelit tu su i podloge koje je uprava
-      dodala u Administraciji › Karte.</p>
+    <p>Podloga se bira na vrhu ploče. Prva je uvijek obična karta. Ostale podloge postavlja
+      globalni administrator u Administraciji › Karte: zadano je to Satelit, a kad je učitana, i
+      karta bez interneta.</p>
     <p>Klik na nasip, objekt, vodotok ili letvu pokaže naziv i poveznicu na njegovu stranicu.
       Onome tko ga smije mijenjati pokaže i gumb <em>Uredi na karti</em>.</p>
     <p>Adresa stranice pamti gdje je karta i koji su slojevi uključeni, pa se poveznica može
@@ -1382,7 +1389,8 @@
 
     <h3 id="ocitanja-graf">Kretanje vodostaja</h3>
     <p>Graf na stranici letve pokazuje isto razdoblje koje je odabrano u <em>Pogledu</em> ispod
-      njega, zadano zadnjih 30 dana. Prijelaz mišem preko crte pokazuje vrijednost i vrijeme.</p>
+      njega, zadano zadnjih 30 dana. Razdoblje mijenjaju i čipovi <em>7 dana</em> i <em>30 dana</em>
+      iznad grafa. Prijelaz mišem preko crte pokazuje vrijednost i vrijeme.</p>
     <p>Kad letva ima prognozu, crta se nastavlja prognozom s rasponom do kraja razdoblja. Ispod
       grafa piše kad je prognoza izdana i u koliko slučajeva vrijednost ostaje u rasponu.</p>
     <p><strong>Osjenčani dio.</strong> Kad tablica očitanja ima više stranica, na grafu je osjenčan
@@ -1482,7 +1490,7 @@
     <ol>
       <li>Na letvi u popisu <em>Svježa očitanja</em> pritisni olovku uz očitanje.</li>
       <li>Upiši točnu vrijednost.</li>
-      <li>Spremi.</li>
+      <li>Pritisni <em>Spremi izmjene</em>.</li>
     </ol>
     <p>Olovka stoji samo uz očitanja koja smiješ ispraviti.</p>
     {{template "pomocSlika" (list "ocitanja-ispravak" "Svježa očitanja letve Donji Miholjac na mobitelu vodočuvara: tri jutarnja očitanja, svako s vodostajem, kotom i imenom vodočuvara, a desno olovka za ispravak." "359")}}
@@ -1499,7 +1507,8 @@
       sprema jednim gumbom, <em>Spremi očitanje</em>.</p>
     <p><strong>Temperatura vode</strong> upisuje se na kartici <em>Temperatura</em>, u °C, a
       <strong>izmjereni protok</strong> na kartici <em>Protok</em>, u m³/s. Obje kartice su na vrhu
-      obrasca, pokraj kartice <em>Vodostaj</em>. Upiši ih samo kad su stvarno izmjereni.</p>
+      obrasca, pokraj kartice <em>Vodostaj</em>. Upiši ih samo kad su stvarno izmjereni.
+      Temperaturu ispod nule upisuješ gumbom ± uz polje, kao i vodostaj.</p>
     <p><strong>Led.</strong> Uz očitanje letve u polju <em>Led</em> izaberi što vidiš na rijeci:
       nema leda, frazil i sante, obalni led, ledohod ili ledostaj. Uz ledohod upiši i koliki dio
       površine prekriva ploveći led.</p>
@@ -1662,6 +1671,20 @@
       održava uređaje. Ispravak prestaje sam kad se ručno očitanje i uređaj opet slože na 5 cm.</p>
     <p><strong>Razlika još nije potvrđena.</strong> Dok razliku nije potvrdilo drugo očitanje, okvir
       kaže <em>Ručno očitanje odstupa od mjernog uređaja</em>.</p>
+    <p><strong>Mali ispravak.</strong> Kad je ispravak manji od 10 cm, okvir kaže samo
+      <em>Očitanja mjernog uređaja se ispravljaju.</em>, koliko uređaj odstupa i za koliko se
+      ispravlja.</p>
+    <p><strong>Stari veliki ispravak.</strong> Prije granice od 150 cm neka su očitanja ispravljena
+      i za više. Ako je zadnje preuzeto očitanje upisano uz takav ispravak, okvir kaže <em>Mjerni
+      uređaj je vjerojatno u kvaru.</em> Takva očitanja provjeri.</p>
+    <p><strong>Umjerenje mjernog uređaja.</strong> Kad uređaj krivo mjeri promjenu, pa za centimetar
+      na letvi pokaže više ili manje, u obrascu letve pod <em>Umjerenje mjernog uređaja</em> upiši
+      odsječak i nagib. Dobiješ ih usporedbom s ručnim očitanjima. Upisuješ oba broja ili nijedan,
+      a nagib mora biti između 0,2 i 5; uređaj koji griješi više treba popraviti.</p>
+    <p>Računalo tada preuzeta očitanja preračuna na letvu, a uz svako čuva i vrijednost uređaja.
+      Ispravak po ručnom očitanju računa se od preračunate vrijednosti. Na vrhu stranice letve
+      stoji okvir <em>Mjerni uređaj treba umjeriti na terenu.</em> Kad uređaj umjere, umjerenje na
+      letvi obriši.</p>
     {{template "pomocSlika" (list "ocitanja-odstupa" "Okvir na vrhu stranice letve Osijek: ručno očitanje u 17:00 je 276 cm, a uređaj je tada pokazivao 300 cm; ispravljati se počinje kad razliku potvrdi sljedeće ručno očitanje. Ispod je zadnje očitanje s pragovima." "728")}}
     <p><strong>Krivo upisano ručno očitanje.</strong> Ako je očitanje krivo upisano, ispravi ga.
       Program tada sam ponovno izračuna preuzeta očitanja poslije njega.</p>
@@ -1891,6 +1914,9 @@
     <p><strong>Svježi podaci ulaze sami</strong> u arhivu, svake noći. Računalo s ulogom
       <em>Preuzima vodostaje s izvora</em> svaki dan poslije ponoći uloži završene dane. Ulaže
       vodostaje, protoke i temperaturu vode s letava.</p>
+    <p>Uz vodostaj kakav je dao izvor ulaže i vodostaj ispravljen po ručnom očitanju. Ručno
+      očitanje može promijeniti ispravak do deset dana unatrag, pa računalo pri svakom ulaganju
+      letve iznova upiše ispravljene vodostaje za barem zadnjih 11 dana.</p>
     <p>Računalo s ulogom <em>Izdaje prognozu</em> isto radi s kišom, snijegom i temperaturom zraka
       oborinskih točaka.</p>
     <p>Letve odmah ugradi u svoju arhivu, a ostalima izda paket letve najviše jednom tjedno. Paket
@@ -2039,9 +2065,9 @@
     <p>Najčešće je to zarez upisan umjesto točke-zareza.</p>
     <p>Prazan redak gradnja preskače, a datoteka sa samim zaglavljem znači da letva krivulja nema.
       Prazno polje u stupcu p1 do p4 gradnja čita kao nulu.</p>
-    <p><strong>Samo prazni redci.</strong> Potpuno prazan redak, bez ijednog znaka, gradnja
-      preskače. Datoteka koja ispod zaglavlja ima samo takve retke zato se čita kao samo
-      zaglavlje. Gradnja tada letvi koja nije stigla paketom makne sve krivulje.</p>
+    <p><strong>Samo prazni redci.</strong> Kad ispod zaglavlja stoje samo prazni redci, gradnja
+      stane i ne makne nijednu krivulju. Upiši krivulje u datoteku, ili ostavi samo zaglavlje ako
+      letva krivulja nema, pa pokreni gradnju ponovno.</p>
     <p><strong>Uvoz HIS-2000.</strong> Uvoz izvoza HIS-2000 prazan redak isto preskoči, a datoteku
       kojoj ne valja zaglavlje ili neki redak ne spaja s izvozom. Umjesto toga kaže koji redak
       treba ispraviti.</p>
@@ -2461,7 +2487,7 @@
       obrana od poplava i na računalu bez arhive vodostaja ne briše ništa.</p>
     <p><strong>Isti sat iznova bez gumba Generiraj.</strong> Isti sat iznova izdaju i <em>Pripremi
       model</em> te primjena izmijenjenog satnog računa letve Drave ili Dunava. Bez ičijeg gumba to
-      radi subotnja priprema lanca, kad primijeni novi lanac (vidi
+      radi tjedna priprema, kad primijeni novi lanac (vidi
       <a href="#prognoze-administrator">Za administratora</a>).</p>
 
     <h3 id="prognoze-ogranicenja">Ograničenja i provjera</h3>
@@ -2660,9 +2686,9 @@
     </ul>
     <p>Dnevni model uči se iznova pri prvom idućem računu. Posao traje desetak minuta i vrti se u
       pozadini. Ako satni krug upravo traje, novi model vrijedi od idućeg kruga.</p>
-    <p><strong>Subotnja priprema lanca.</strong> Isto što i <em>Pripremi model</em> program radi i
-      sam, <strong>svake subote u 2:00</strong> na računalu koje izdaje prognozu, osim dok traje
-      obrana od poplava.</p>
+    <p><strong>Tjedna priprema.</strong> Isto što i <em>Pripremi model</em> program radi i sam,
+      <strong>svake subote u 2:00</strong> na računalu koje izdaje prognozu, osim dok traje obrana
+      od poplava. Stanje piše u <em>Postavkama prognoze</em>, pod <em>Tjedna priprema</em>.</p>
     <p>Novi lanac prvo se izmjeri na zadnjih dvanaest tjedana arhive uz lanac koji vrijedi.
       Primijeni se samo ako nije lošiji za više od 2 %. Inače ostaje stari, a u <em>Postavkama
       prognoze</em> piše na kojim je letvama novi bio lošiji.</p>
@@ -2750,7 +2776,8 @@
       jednom od dva mjesta:</p>
     <ul>
       <li>u Dokumentima: <em>Rješenja i obavijesti</em>, <em>Novi akt</em>,</li>
-      <li>na stranici letve, gumbom <em>Proglasi / prekini</em>.</li>
+      <li>na stranici Očitanja letve, gumbom <em>Proglasi / prekini</em> u odjeljku <em>Svježa
+        očitanja</em>.</li>
     </ul>
     <p>Nacrt ovjerava rukovoditelj branjenog područja ili zamjenik, osim akta o izvanrednoj obrani.
       Rukovoditelj sektora ili zamjenik ovjerava akte svih stupnjeva. Ovjerava se gumbom
@@ -2810,7 +2837,7 @@
     <ol>
       <li>Izaberi centar.</li>
       <li>Izaberi početak dežurstva.</li>
-      <li>Završetak ostavi prazan dok obrana traje.</li>
+      <li>Polje <em>Kraj dežurstva</em> ostavi prazno dok obrana traje.</li>
     </ol>
     <p>Ispod trake ili kartice su raniji dnevnici sektora. Uz svaki piše razdoblje, broj
       kalendarskih dana od početka do kraja i stanje. Stanje je <em>zaključen, čeka ovjeru</em>,
@@ -3924,6 +3951,12 @@
     <p>Početno stanje i primka povećavaju zalihu skladišta, a izdavanje, otpis i prijenos je
       smanjuju. Povrat vraća sredstvo s terena u skladište.</p>
     {{template "pomocSlika" (list "sredstva-skladiste" "Stranica skladišta Osijek, središnje skladište BP 34: gumbi Primka, Izdaj na teren i Drugi zahvat, a ispod stanje po vrstama. Vreća za pijesak ima 18 200 komada: od toga 17 000 praznih i 1 200 napunjenih, uz gumbe napuni i izdaj na teren. Desno su Inventure i Potrebe za nabavom." "736")}}
+    <p><strong>Punjenje i pražnjenje.</strong> Punjenje pretvara prazne vreće u napunjene, a
+      pražnjenje napunjene u prazne. Vreće ostaju na istom mjestu, mijenja se samo oblik. Punjenje
+      otvaraš poveznicom <em>napuni</em> uz vrstu na stranici skladišta, a pražnjenje pod
+      <em>Drugi zahvat</em>. Kod pražnjenja upiši i koliko je vreća oštećeno: te idu u otpis za
+      zbrinjavanje. Jumbo vreće i box barijere pune se na terenu, pa tada u obrascu odabereš
+      mjesto na terenu.</p>
     <p><strong>Utrošak.</strong> Utrošak se upisuje na mjestu na terenu, kad je sredstvo ugrađeno
       ili potrošeno. Ne smanjuje zalihu skladišta, nego količinu izdanu na teren: iz skladišta je
       sredstvo izašlo već izdavanjem.</p>
@@ -4039,6 +4072,9 @@
       koja su prikazana.</p>
     <p>Kad označiš pisma, pojave se radnje: obriši, arhiviraj, pročitano, nepročitano i
       premjesti u drugu mapu. Iz mape Obrisano briše se trajno.</p>
+    <p><strong>Traženje.</strong> Iznad popisa je tražilica: upiši pošiljatelja, riječ iz predmeta
+      ili iz teksta i pritisni <em>Traži</em>. Traži se samo u otvorenoj mapi. <em>Očisti</em>
+      vraća cijelu mapu.</p>
     <p><strong>Arhiva.</strong> Arhiviraj se nudi samo kad u sandučiću postoji mapa Arhiva.</p>
     <p><strong>Skice.</strong> Mapa Skice se ne prikazuje, jer goCOP skicu ne zna ni spremiti ni
       nastaviti pisati. Skice ostaju u Outlooku.</p>
@@ -4227,6 +4263,11 @@
     <p>Uloga određuje što tko vidi i smije mijenjati. Dužnost je uloga s dosegom: određuje za što
       je osoba zadužena. Doseg je cijela organizacija (uloge razine 1), sektor, branjeno područje
       ili dionice, ovisno o ulozi.</p>
+    <p><strong>Kartica Dežurstva.</strong> Na kartici <em>Dežurstva</em> vidiš tko dežura sada,
+      dežurstva danas i jučer i popis planova dežurstava uz dnevnike COP-a. Gore biraš sektor.
+      Ovdje se dežurstva samo gledaju, a upisuju se i potvrđuju u Dokumentima (<a
+      href="#dnevnik-dezurstva">Plan dežurstava</a>). Plan vide djelatnici sektora tog centra,
+      njegova uprava i globalni administrator. Svoja dežurstva i sate vidiš na Profilu.</p>
     {{template "pomocSlika" (list "djelatnici-popis" "Popis Djelatnika na računalu: kartice Djelatnici, Dežurstva i Adresar tvrtke, tražilica i izbori Sektor, Branjeno područje, Uloga i Stanje računa. U tablici su četiri osobe sa zaduženjima, na primjer Josip Uzorak, vodočuvar na BP 34 za dionice B.34.1 i B.34.2, i svi imaju stanje Aktivan." "736")}}
 
     <h3 id="users-novi-racun">Novi račun i uloge</h3>
@@ -4699,6 +4740,14 @@
       Pokazuje što je palo u zadnja 72 i 24 sata i što se očekuje u idućih 48 sati. Pokazuje i
       koliko je to rijetko te gdje će porasti voda. Jača kiša je na vrhu. Ista kiša piše i u
       zaglavlju svakog međusliva.</p>
+    <p><strong>Kiša kroz pet dana.</strong> Ispod tablice su grafovi <em>Kiša kroz pet dana</em>,
+      samo za međuslivove u kojima je kiša iznad praga. Crta zbraja kišu od prekjučer: puna je
+      kiša koja je pala, a crtkana ona koja se očekuje. Vodoravne crte su pragovi za 72 sata. Kad
+      crta prijeđe prag, međusliv dobiva tu razinu.</p>
+    <p><strong>Snijeg na tlu.</strong> U alpskim međuslivovima (Gornja Drava, Mura, Inn i Salzach,
+      Traun i Enns) odjeljak međusliva ima i karticu <em>Snijeg na tlu</em>. Ondje je snijeg iz
+      SNOWGRID-a za austrijski dio sliva do danas i procjena za idućih pet dana. Kad sliv ima
+      pragove, crte pokazuju koliko snijega ondje bude jednom u 3, 5 i 10 zima.</p>
     <p>Na karti su svi međuslivovi plavi, a oznaka međusliva (slovo A, B, C…) stoji na sredini
       svakoga. Stvarni kišomjer je puna točka, a izvedena točka prazan prsten u boji visinskog
       pojasa. Neaktivna izvedena točka je siva, s isprekidanim rubom.</p>
@@ -4813,8 +4862,9 @@
       <li><em>Izgled</em>,</li>
       <li><em>Testni prekidači</em>, na dnu, uz broj uključenih prekidača.</li>
     </ul>
-    <p>Uz karticu piše gdje vrijedi ono što se na njoj mijenja. To je samo <em>ovo računalo</em>,
-      <em>cijela mreža</em>, ili <em>dio ovdje, dio u mreži</em>. Telemetrija, na primjer, vrijedi
+    <p>Uz karticu stoji oznaka gdje vrijedi ono što se na njoj mijenja: <em>R</em> je samo ovo
+      računalo, <em>M</em> cijela mreža, a <em>R+M</em> dio ovdje, dio u mreži. Oznake su
+      objašnjene i na vrhu stranice, a kad mišem prijeđeš preko oznake, piše što znači. Telemetrija, na primjer, vrijedi
       samo na ovom računalu, jer lozinke ne idu razmjenom. Nazivi vrijede svugdje. Kartica bez
       oznake vodi na stranicu za pregled i rad, kao Stanje razmjene i Unos u arhivu.</p>
     {{template "pomocSlika" (list "administracija-ustroj" "Skupina Ustroj i ljudi sa šest kartica: Administrativna organizacija, Djelatnici, Prijava izvana (PIN), Sudionici obrane, Vidljivost modula i Nazivi. Uz pet kartica stoji oznaka M, a uz Prijavu izvana R+M. Pokraj oznake je kratko stanje, na primjer 4 računa ili PIN isključen." "736")}}
@@ -4949,6 +4999,10 @@
     <ul>
       <li><strong>Što ovo računalo prati</strong> — ondje su <em>Prati sve</em> i povijest tuđih
         očitanja.</li>
+      <li><strong>Prijave grešaka, prijedlozi i pitanja</strong> — ono što su korisnici poslali
+        kukcem u gornjoj traci. Ovdje upisuješ stanje i odgovor, a osoba ih vidi na svom profilu,
+        pod <em>Moje prijave</em>. Karticu vidi samo globalni administrator, uz broj novih
+        prijava.</li>
       <li id="potrosnja-resursa"><strong>Potrošnja resursa</strong> — koliko procesora i memorije
         troši goCOP na ovom računalu i koliko je trajao svaki posao u pozadini, npr. satni krug ili
         razmjena. Brojke se osvježavaju svakih 5 sekundi dok je stranica otvorena. Gleda je samo
