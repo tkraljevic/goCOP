@@ -82,18 +82,18 @@ func TestKrivuljeCSVZadnjaOstajeOtvorena(t *testing.T) {
 // Uz točke snimke ide datum, vodostaj pri mjerenju i kota nule sa sustavom
 // visina kad je poznat.
 func TestProfilCSV(t *testing.T) {
-	p := &Profil{Datum: dan(2010, 3, 22), Vodostaj: 174, KotaNule: "80,45",
-		Tocke: []Tocka{{"0,0", "90,113"}, {"6,74", "87,593"}}}
-	ocekivano := "# poprečni profil korita, mjereno 2010-03-22, vodostaj pri mjerenju 174 cm, kota nule 80,45\n" +
-		"stacionaza_m;visina_m\n0,0;90,113\n6,74;87,593\n"
+	p := &Profil{Datum: dan(2011, 4, 17), Vodostaj: 162, KotaNule: "81,23",
+		Tocke: []Tocka{{"0,0", "91,482"}, {"5,93", "88,207"}}}
+	ocekivano := "# poprečni profil korita, mjereno 2011-04-17, vodostaj pri mjerenju 162 cm, kota nule 81,23\n" +
+		"stacionaza_m;visina_m\n0,0;91,482\n5,93;88,207\n"
 	if got := string(ProfilCSV(p)); got != ocekivano {
 		t.Errorf("bez sustava:\n%s", got)
 	}
 	p.Sustav = "HVRS71"
-	if got := string(ProfilCSV(p)); !strings.HasPrefix(got, "# poprečni profil korita, mjereno 2010-03-22, vodostaj pri mjerenju 174 cm, kota nule 80,45 HVRS71\n") {
+	if got := string(ProfilCSV(p)); !strings.HasPrefix(got, "# poprečni profil korita, mjereno 2011-04-17, vodostaj pri mjerenju 162 cm, kota nule 81,23 HVRS71\n") {
 		t.Errorf("sa sustavom:\n%s", got)
 	}
-	if got := ImeProfila("batina", p); got != "batina_profil_2010-03-22.csv" {
+	if got := ImeProfila("primjer", p); got != "primjer_profil_2011-04-17.csv" {
 		t.Errorf("ime snimke %q", got)
 	}
 }
@@ -162,37 +162,37 @@ func TestPosaoKrivulje(t *testing.T) {
 
 // Snimka korita ide u profil/ pod datumom mjerenja.
 func TestPosaoProfil(t *testing.T) {
-	s := &Sadrzaj{Profil: &Profil{Datum: dan(2010, 3, 22), Vodostaj: 174, KotaNule: "80,45",
-		Tocke: []Tocka{{"0,0", "90,113"}, {"6,74", "87,593"}, {"14,07", "85,763"}}}}
+	s := &Sadrzaj{Profil: &Profil{Datum: dan(2011, 4, 17), Vodostaj: 162, KotaNule: "81,23",
+		Tocke: []Tocka{{"0,0", "91,482"}, {"5,93", "88,207"}, {"12,86", "86,341"}}}}
 	cilj := t.TempDir()
 	var dnevnik strings.Builder
-	p := &Posao{Cilj: cilj, Letva: "batina", Probno: true, Dnevnik: &dnevnik}
+	p := &Posao{Cilj: cilj, Letva: "primjer", Probno: true, Dnevnik: &dnevnik}
 	if err := p.Profil(s); err != nil {
 		t.Fatal(err)
 	}
 	if stavke, _ := os.ReadDir(cilj); len(stavke) != 0 || p.Zapisano != 1 {
 		t.Errorf("proba: %d stavki, izbrojeno %d", len(stavke), p.Zapisano)
 	}
-	if !strings.Contains(dnevnik.String(), "3  2010-03-22, vodostaj 174 cm") ||
-		!strings.Contains(dnevnik.String(), "profil/batina_profil_2010-03-22.csv") {
+	if !strings.Contains(dnevnik.String(), "3  2011-04-17, vodostaj 162 cm") ||
+		!strings.Contains(dnevnik.String(), "profil/primjer_profil_2011-04-17.csv") {
 		t.Errorf("dnevnik:\n%s", dnevnik.String())
 	}
 
-	p = &Posao{Cilj: cilj, Letva: "batina"}
+	p = &Posao{Cilj: cilj, Letva: "primjer"}
 	if err := p.Profil(s); err != nil {
 		t.Fatal(err)
 	}
-	if got := procitajDatoteku(t, filepath.Join(cilj, "profil", "batina_profil_2010-03-22.csv")); got != string(ProfilCSV(s.Profil)) {
+	if got := procitajDatoteku(t, filepath.Join(cilj, "profil", "primjer_profil_2011-04-17.csv")); got != string(ProfilCSV(s.Profil)) {
 		t.Errorf("zapisana snimka:\n%s", got)
 	}
 
-	p = &Posao{Cilj: ciljDatoteka(t), Letva: "batina"}
+	p = &Posao{Cilj: ciljDatoteka(t), Letva: "primjer"}
 	if err := p.Profil(s); err == nil {
 		t.Error("mapa profil/ pod datotekom je prošla")
 	}
 	c := t.TempDir()
-	mapaNaMjestu(t, c, "profil", "batina_profil_2010-03-22.csv")
-	p = &Posao{Cilj: c, Letva: "batina"}
+	mapaNaMjestu(t, c, "profil", "primjer_profil_2011-04-17.csv")
+	p = &Posao{Cilj: c, Letva: "primjer"}
 	if err := p.Profil(s); err == nil || p.Zapisano != 0 {
 		t.Errorf("snimka preko mape: %v, izbrojeno %d", err, p.Zapisano)
 	}
@@ -297,22 +297,22 @@ func TestPosaoNizUzZateceni(t *testing.T) {
 	staro := filepath.Join(cilj, "uzorak_his2000_vodostaj_srednjak_1962-1962.csv")
 	var dnevnik strings.Builder
 	p := &Posao{Cilj: cilj, Letva: "uzorak", Izvor: "his2000", Dnevnik: &dnevnik}
-	if err := p.Niz(dnevniNiz(1962, "176", "186")); err != nil {
+	if err := p.Niz(dnevniNiz(1962, "183", "191")); err != nil {
 		t.Fatal(err)
 	}
-	if got := procitajDatoteku(t, staro); got != "datum;vodostaj_cm\n1962-01-01;176\n1962-01-02;186\n" {
+	if got := procitajDatoteku(t, staro); got != "datum;vodostaj_cm\n1962-01-01;183\n1962-01-02;191\n" {
 		t.Errorf("prvi zapis:\n%s", got)
 	}
 
 	// drukčija vrijednost bez zamijeni ostaje sporna
-	if err := p.Niz(dnevniNiz(1962, "176", "187")); err != nil {
+	if err := p.Niz(dnevniNiz(1962, "183", "192")); err != nil {
 		t.Fatal(err)
 	}
-	if p.Sporno != 1 || !strings.Contains(procitajDatoteku(t, staro), "1962-01-02;186") {
+	if p.Sporno != 1 || !strings.Contains(procitajDatoteku(t, staro), "1962-01-02;191") {
 		t.Errorf("sporno %d, datoteka %s", p.Sporno, procitajDatoteku(t, staro))
 	}
 	// novi izvoz bez drugog dana ne briše ga
-	if err := p.Niz(dnevniNiz(1962, "176")); err != nil {
+	if err := p.Niz(dnevniNiz(1962, "183")); err != nil {
 		t.Fatal(err)
 	}
 	if p.Ostavljeno != 1 {
@@ -320,15 +320,15 @@ func TestPosaoNizUzZateceni(t *testing.T) {
 	}
 	// sa zamijeni drukčija vrijednost prolazi
 	p.Zamijeni = true
-	if err := p.Niz(dnevniNiz(1962, "176", "187")); err != nil {
+	if err := p.Niz(dnevniNiz(1962, "183", "192")); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(procitajDatoteku(t, staro), "1962-01-02;187") {
+	if !strings.Contains(procitajDatoteku(t, staro), "1962-01-02;192") {
 		t.Errorf("zamijenjeno: %s", procitajDatoteku(t, staro))
 	}
 
 	// proširenje na novu godinu u probi ne briše staru datoteku
-	prosireno := dnevniNiz(1962, "176", "187")
+	prosireno := dnevniNiz(1962, "183", "192")
 	prosireno.Niz = append(prosireno.Niz, Vrijednost{Kad: dan(1963, 1, 1), Dan: true, V: "190"})
 	p.Probno = true
 	if err := p.Niz(prosireno); err != nil {
@@ -414,7 +414,7 @@ func TestPosaoUveziRazvrstava(t *testing.T) {
 	profil := func(tocaka int) []byte {
 		s := "Mjerenje poprečnog profila korita;\r\n" +
 			"Šifra;Podsifra;Stare šifre;Naziv;Vodotok;Kota \"0\";Širina;Dužina;Vodostaj;Datum mjerenja;\r\n" +
-			"5170;1;;BATINA;DUNAV;80.45;45 50 45;18 51 17;174;3/22/2010;\r\n\r\nStacionaža;Visina\r\n"
+			"9170;1;;PRIMJER;DUNAV;81.23;45 41 18;18 47 52;162;4/17/2011;\r\n\r\nStacionaža;Visina\r\n"
 		for i := 0; i < tocaka; i++ {
 			s += "1,00;85,000;\r\n"
 		}
@@ -430,7 +430,7 @@ func TestPosaoUveziRazvrstava(t *testing.T) {
 		return cp(s)
 	}
 	dat := []Datoteka{
-		{"vodostaj.csv", cp("Dnevni podaci postaje UZORAK - DUNAV,  VODOSTAJ  (cm)\r\n01.01.2001;176;\r\n02.01.2001;186;\r\n")},
+		{"vodostaj.csv", cp("Dnevni podaci postaje UZORAK - DUNAV,  VODOSTAJ  (cm)\r\n01.01.2001;183;\r\n02.01.2001;191;\r\n")},
 		{"prazno.csv", cp("Dnevni podaci postaje UZORAK - DUNAV,  PROTOK  (m3/s)\r\n01.01.2001;;\r\n31.12.2002;;\r\n")},
 		{"posve-prazno.csv", cp("Dnevni podaci postaje UZORAK - DUNAV,  PROTOK  (m3/s)\r\n")},
 		{"nepoznato.TXT", cp("Nešto sasvim drugo\r\n")},
@@ -474,7 +474,7 @@ func TestPosaoUveziRazvrstava(t *testing.T) {
 	if got := procitajDatoteku(t, filepath.Join(cilj, "hq", "izvornik", "krivulje-2.csv")); got != string(krivulje(2)) {
 		t.Errorf("izvornik krivulja nije onaj s dva razdoblja:\n%s", got)
 	}
-	if got := procitajDatoteku(t, filepath.Join(cilj, "profil", "uzorak_profil_2010-03-22.csv")); strings.Count(got, "\n") != 2+22 {
+	if got := procitajDatoteku(t, filepath.Join(cilj, "profil", "uzorak_profil_2011-04-17.csv")); strings.Count(got, "\n") != 2+22 {
 		t.Errorf("snimka nije bogatija:\n%s", got)
 	}
 	if got := procitajDatoteku(t, filepath.Join(cilj, "hq", "uzorak_vodomjerenja_2021-2021.csv")); got !=
@@ -492,9 +492,9 @@ func TestPosaoUveziRazvrstava(t *testing.T) {
 // Neuspio zapis bilo koje vrste zaustavlja uvoz i vraća grešku.
 func TestPosaoUveziGreskaZapisa(t *testing.T) {
 	for ime, d := range map[string]Datoteka{
-		"niz":          {"vodostaj.csv", cp("Dnevni podaci postaje UZORAK - DUNAV,  VODOSTAJ  (cm)\r\n01.01.2001;176;\r\n")},
+		"niz":          {"vodostaj.csv", cp("Dnevni podaci postaje UZORAK - DUNAV,  VODOSTAJ  (cm)\r\n01.01.2001;183;\r\n")},
 		"krivulje":     {"krivulje.csv", cp("Krivulje protoka\r\n1/1/2001 - 12/31/2001\r\nTip;H1;H2;A;B;C;D;\r\n1;100,0000;500,0000;37,6150;362,4800;655,0000;0,0000;\r\n")},
-		"snimka":       {"profil.csv", cp("Mjerenje poprečnog profila korita;\r\nŠifra;Podsifra;Stare šifre;Naziv;Vodotok;Kota \"0\";Širina;Dužina;Vodostaj;Datum mjerenja;\r\n5170;1;;BATINA;DUNAV;80.45;45 50 45;18 51 17;174;3/22/2010;\r\n\r\nStacionaža;Visina\r\n0,00;90,113;\r\n6,74;87,593;\r\n14,07;85,763;\r\n")},
+		"snimka":       {"profil.csv", cp("Mjerenje poprečnog profila korita;\r\nŠifra;Podsifra;Stare šifre;Naziv;Vodotok;Kota \"0\";Širina;Dužina;Vodostaj;Datum mjerenja;\r\n9170;1;;PRIMJER;DUNAV;81.23;45 41 18;18 47 52;162;4/17/2011;\r\n\r\nStacionaža;Visina\r\n0,00;91,482;\r\n5,93;88,207;\r\n12,86;86,341;\r\n")},
 		"vodomjerenja": {"mjerenja.xls", []byte(sylkMjerenja)},
 	} {
 		p := &Posao{Cilj: ciljDatoteka(t), Letva: "uzorak", Izvor: "his2000"}
