@@ -882,6 +882,16 @@ func (s *VodocuvarService) vodocuvariZa(ctx context.Context, perms *models.UserP
 var ErrIzvornikNijeOvdje = errors.New("ovjera nije upisana: na ovom računalu nema izvornika lista, PDF-a kakav je predan, a ovjera se upisuje u njega. " +
 	"Ovjeri list na računalu na kojem je predan ili koje prati PDF-ove vodočuvarskog dnevnika")
 
+// ErrListVecOvjeren: list je već ovjeren, pa se ovjera ne upisuje ponovno ni
+// u list ni u izvornik. Ovjeri ga vraća omotanog s imenom i vremenom ovjere.
+var ErrListVecOvjeren = errors.New("list je već ovjeren")
+
+// listVecOvjeren kaže tko je i kad ovjerio list i da se ništa nije promijenilo
+func listVecOvjeren(l *models.VodocuvarskiList) error {
+	return fmt.Errorf("%w (%s, %s). Ništa nije promijenjeno i ne trebaš ga ovjeravati ponovno",
+		ErrListVecOvjeren, l.Potvrdio, l.PotvrdenoAt.In(models.Zagreb).Format("2. 1. 2006. u 15:04"))
+}
+
 // Ovjeri potvrđuje list (SmijeOvjeriti). umjesto je potvrda da osoba list
 // ovjerava umjesto rukovoditelja branjenog područja (OvjeravaUmjesto).
 func (s *VodocuvarService) Ovjeri(ctx context.Context, perms *models.UserPermissions, u *models.User, id string, umjesto bool) (*models.VodocuvarskiList, error) {
@@ -896,7 +906,12 @@ func (s *VodocuvarService) Ovjeri(ctx context.Context, perms *models.UserPermiss
 		return nil, fmt.Errorf("vodočuvar list još nije predao")
 	}
 	if l.Potvrden() {
-		return l, nil
+		// ovjera se ne upisuje ponovno, ni u izvornik: ni dvostrukim klikom
+		// ni od druge osobe. Tko list ne smije ovjeriti, dobiva svoju poruku.
+		if !s.SmijeOvjeriti(perms, l) {
+			return nil, ErrUnauthorized
+		}
+		return nil, listVecOvjeren(l)
 	}
 	if err := s.provjeriOvjeritelja(ctx, perms, l, umjesto); err != nil {
 		return nil, err

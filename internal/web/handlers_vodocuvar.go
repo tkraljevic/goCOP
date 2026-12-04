@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html/template"
 	"net/http"
@@ -558,7 +559,13 @@ func (h *VodocuvarHandler) HandleRadnja(w http.ResponseWriter, r *http.Request) 
 			break
 		}
 		var l *models.VodocuvarskiList
-		if l, err = s.Ovjeri(r.Context(), perms, u, id, r.FormValue("umjesto") == "1"); err == nil {
+		l, err = s.Ovjeri(r.Context(), perms, u, id, r.FormValue("umjesto") == "1")
+		if errors.Is(err, service.ErrListVecOvjeren) {
+			// list je već ovjeren: samo obavijest, izvornik se ne dira
+			redirectWith(w, r, natrag, "success", err.Error())
+			return
+		}
+		if err == nil {
 			err = h.izvornikOvjere(r.Context(), s, perms, l, potpisnik)
 		}
 		poruka = "List je ovjeren."
