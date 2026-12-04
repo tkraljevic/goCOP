@@ -1,8 +1,12 @@
 package pomocnik
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
 	"log"
 	"net/http"
 
@@ -81,6 +85,9 @@ func (m *MCP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, http.StatusText(http.StatusUnauthorized), http.StatusUnauthorized)
 		return
 	}
+	if !jednaPoruka(w, r) {
+		return
+	}
 	srv, err := m.posluzitelj(r.Context(), k)
 	if err != nil {
 		log.Printf("pomoćnik: MCP za %s nije složen: %v", k.User.Username, err)
@@ -88,6 +95,37 @@ func (m *MCP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m.h.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), kljucPosluziteljaMCP{}, srv)))
+}
+
+// PorukaNizaPoziva je odgovor na zahtjev s nizom poruka
+const PorukaNizaPoziva = "Niz poziva u jednom zahtjevu nije dopušten. Pošalji pozive jedan po jedan."
+
+// jednaPoruka propušta zahtjev s jednom JSON-RPC porukom. Niz poruka
+// (JSON-RPC batch) odbija s 400 prije nego što se ijedna izvede: biblioteka
+// ga prima od klijenta starije inačice protokola, a granica upita broji
+// zahtjeve, pa bi jedan zahtjev izveo koliko god alata. Inačica protokola
+// 2025-06-18 niz je ionako izbacila, a nijedan poznati klijent ga ne šalje.
+// Tijelo veće od najviseBajtovaZahtjeva odbija s 413.
+func jednaPoruka(w http.ResponseWriter, r *http.Request) bool {
+	if r.Method != http.MethodPost || r.Body == nil {
+		return true
+	}
+	tijelo, err := io.ReadAll(http.MaxBytesReader(w, r.Body, najviseBajtovaZahtjeva))
+	if err != nil {
+		var prevelik *http.MaxBytesError
+		if errors.As(err, &prevelik) {
+			http.Error(w, "Upit je prevelik.", http.StatusRequestEntityTooLarge)
+			return false
+		}
+		http.Error(w, "Upit se ne da pročitati.", http.StatusBadRequest)
+		return false
+	}
+	if t := bytes.TrimLeft(tijelo, " \t\r\n"); len(t) > 0 && t[0] == '[' {
+		http.Error(w, PorukaNizaPoziva, http.StatusBadRequest)
+		return false
+	}
+	r.Body = io.NopCloser(bytes.NewReader(tijelo))
+	return true
 }
 
 // posluzitelj su alati koje korisnik sada vidi i sve sjemenke
@@ -153,8 +191,19 @@ func (m *MCP) pozovi(ctx context.Context, k Korisnik, ime string, ulaz json.RawM
 	if err != nil {
 		return rezultatAlata("odgovor alata nije JSON: "+err.Error(), true)
 	}
+	if len(b) > NajviseRezultata {
+		return rezultatAlata(fmt.Sprintf("Rezultat alata %s je prevelik (%d bajtova, najviše %d). "+
+			"Suzi upit: upit, voda, područje ili kraće razdoblje.", ime, len(b), NajviseRezultata), true)
+	}
 	return rezultatAlata(string(b), false)
 }
+
+// NajviseRezultata je najveći rezultat jednog alata na /mcp, u bajtovima
+// JSON-a. Najdulji rezultati na ispitu alata 4. 12. 2026. imaju oko 48.000
+// znakova, a plan kratkih rezultata svodi ih na nekoliko tisuća. Granica je
+// iznad današnjih rezultata, pa ništa ne reže, nego čuva model i računalo
+// od rezultata bez kraja. Kad se rezultati skrate, može se spustiti.
+const NajviseRezultata = 64 << 10
 
 // rezultatAlata je odgovor alata kao jedan tekst
 func rezultatAlata(tekst string, greska bool) *mcp.CallToolResult {
