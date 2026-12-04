@@ -472,15 +472,13 @@ type VrijednostTermina struct {
 func alatGetLongitudinalProfile(iz IzvoriPovijesti) Alat {
 	return Alat{
 		Ime: "get_longitudinal_profile",
-		Opis: "Uzdužni profil vodotoka kao na stranici Prognoze: letve nizvodno sa stacionažom (rkm), jutarnjim " +
-			"vodostajem u 7 h, vodostajem u odabranom terminu (sada, +12 h ili dan u 7 h, s rasponom prognoze), " +
-			"odstupanjem od nule crteža (medijan vode zadnjih dana) i od medijana deset godina, i stadijem po pragovima " +
-			"letve sada. Letve koje stranica izostavlja daje s razlogom. Zadano zadnje izdanje i termin sada.",
+		Opis: "Zovi za val uzduž Drave ili Dunava: letve redom nizvodno, sada ili u terminu prognoze. Za stanje " +
+			"letava bez redoslijeda uz rijeku get_latest_readings.",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
-			`"water":{"type":"string","description":"vodotok, npr. Drava ili Dunav"},` +
-			`"term":{"type":"string","enum":["sada","12h","1","2","3","4","5","6"],"description":"termin: sada (zadnje mjerenje), 12h ili dan 1–6 u 7 h; zadano sada"},` +
-			`"issued_at":{"type":"string","description":"sat izdanja, npr. 2026-03-10T07:00 (naše vrijeme); zadano zadnje izdanje, a sat bez izdanja daje najbliže ranije"}},` +
+			`"water":{"type":"string","description":"Drava ili Dunav"},` +
+			`"term":{"type":"string","enum":["sada","12h","1","2","3","4","5","6"],"description":"sada, 12h ili dan 1–6 u 7 h; zadano sada"},` +
+			`"issued_at":{"type":"string","description":"sat izdanja; zadano zadnje, inače najbliže ranije"}},` +
 			`"required":["water"],"additionalProperties":false}`),
 		Izvedi: iz.getLongitudinalProfile,
 	}

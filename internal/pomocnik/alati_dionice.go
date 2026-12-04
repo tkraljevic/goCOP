@@ -16,14 +16,13 @@ import (
 func alatListSections(iz IzvoriRegistara) Alat {
 	return Alat{
 		Ime: "list_sections",
-		Opis: "Popis štićenih dionica iz registra (stranica Dionice): šifra, opis (voda, obala, obuhvat), sektor, " +
-			"branjeno područje, voda, duljina dionice i nasipa, broj mjerodavnih letava, objekata i nasipa. " +
-			"Filtri po sektoru, području i tekstu.",
+		Opis: "Zovi kad trebaš šifru dionice ili popis dionica na vodi, sektoru ili području. Jednu dionicu " +
+			"podrobno daje get_section.",
 		Modul: models.ModuleRegisters, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
 			`"sector":{"type":"string","description":"oznaka sektora, npr. B"},` +
-			`"area":{"type":"integer","description":"broj branjenog područja, npr. 16"},` +
-			`"query":{"type":"string","description":"dio šifre ili opisa dionice, npr. Drava"}},` +
+			`"area":{"type":"integer","description":"broj branjenog područja"},` +
+			`"query":{"type":"string","description":"dio šifre ili opisa"}},` +
 			`"additionalProperties":false}`),
 		Izvedi: iz.listSections,
 	}
@@ -32,9 +31,8 @@ func alatListSections(iz IzvoriRegistara) Alat {
 func alatGetSection(iz IzvoriRegistara) Alat {
 	return Alat{
 		Ime: "get_section",
-		Opis: "Jedna dionica kao njezina stranica u Registrima: poddionice (voda, stacionaža, obala, obuhvat), " +
-			"nasipi, objekti, ugrožena naselja i općine, mjerodavne letve s pragovima obrane i zaduženi " +
-			"djelatnici (ime, funkcija, dužnost, bez kontakata). Stadij obrane daje get_defense_status.",
+		Opis: "Zovi za jednu dionicu: nasipe, objekte, ugrožena naselja, mjerodavne letve i zadužene djelatnike. " +
+			"Stadij obrane daje get_defense_status, popis dionica list_sections.",
 		Modul: models.ModuleRegisters, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
 			`"section":{"type":"string","description":"šifra dionice, npr. B.16.2"}},` +

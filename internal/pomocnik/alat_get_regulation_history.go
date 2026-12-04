@@ -10,14 +10,12 @@ import (
 func alatGetRegulationHistory(iz IzvoriPropisa) Alat {
 	return Alat{
 		Ime: "get_regulation_history",
-		Opis: "Stanja i izmjene jednog propisa kao stranica Stanja i izmjene: izvorni tekst i svaka učitana izmjena " +
-			"s izdanjem NN, danom objave i stupanja na snagu i što mijenja („mijenja 13 članaka, dodaje 6”); " +
-			"stanja pročišćenog teksta s datumima, koje je potvrđeno i koje je zadano; izmjene koje Narodne novine " +
-			"navode, a nisu učitane; odredbe koje nisu povezane s člankom. Uz dan kaže koje je stanje tada vrijedilo.",
+		Opis: "Zovi kad korisnik pita kad je i čime propis mijenjan ili koje je stanje vrijedilo na dan. Tekst " +
+			"dijela daje get_regulation_part.",
 		Modul: Uvijek, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
-			`"regulation":{"type":"string","description":"adresa, naziv ili izdanje propisa, npr. zakon-o-vodama"},` +
-			`"date":{"type":"string","description":"dan za koji se traži stanje koje je tada vrijedilo, npr. 2022-03-15"}},` +
+			`"regulation":{"type":"string","description":"adresa, naziv ili NN propisa"},` +
+			`"date":{"type":"string","description":"dan, npr. 2022-03-15"}},` +
 			`"required":["regulation"],"additionalProperties":false}`),
 		Izvedi: iz.getRegulationHistory,
 	}

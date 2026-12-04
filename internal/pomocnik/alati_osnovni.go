@@ -59,15 +59,9 @@ func OsnovniAlati(iz Izvori) []Alat {
 		},
 		{
 			Ime: "whoami",
-			Opis: "Tko je korisnik u čije ime radiš: ime, uloga, valjane dužnosti s dosegom, sektori i branjena " +
-				"područja tih dužnosti i moduli programa koje vidi. Svaki modul nosi popis stranica koje su u njemu " +
-				"(contains): Prognoze su u modulu Očitanja, Sredstva za obranu u Registrima, Događanja, rješenja i " +
-				"obavijesti u Dokumentima. Stranica koja nije zaseban modul nije zato skrivena; traži je u contains. " +
-				"Propise i Pomoć čita svatko tko je prijavljen, i bez modula Dokumenti. " +
-				"Uz svaki modul can_write kaže smije li korisnik ondje išta upisati (u dosegu svojih dužnosti); " +
-				"false znači da samo čita. Gost i Preglednik samo čitaju u svim modulima. Opis modula (contains) ne " +
-				"govori o pravu upisa. Pozovi ga samo kad odgovor ovisi o korisniku (moja dionica, moje područje, " +
-				"smijem li ja…). Bez lozinki, ključeva i kontakata.",
+			Opis: "Zovi kad odgovor ovisi o tome tko pita: moja dionica, moje područje, smijem li upisivati " +
+				"(can_write), vidim li stranicu (traži je u contains, ne po imenu modula). Ne zovi na početku " +
+				"razgovora ni kad odgovor ne ovisi o korisniku.",
 			Modul: Uvijek, SamoCita: true,
 			Ulaz:   json.RawMessage(`{"type":"object","properties":{},"additionalProperties":false}`),
 			Izvedi: iz.whoami,

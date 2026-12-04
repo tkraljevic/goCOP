@@ -21,10 +21,14 @@ tek kad su potvrđeni svi članci izmjene. Dok izmjena nije unesena, uz
   „XXIII.”). Isječak iz pretrage nije za navod: pretraga gleda izvorni
   tekst i izmjene, a pročišćeni tekst može glasiti drukčije.
 - **Tekst članka ili točke**: `get_regulation_part` s propisom i brojem
-  dijela. Bez izbora daje stanje kao stranica. Za tekst koji je vrijedio
-  nekog dana daj `date`.
+  dijela. Bez izbora daje stanje kao stranica: zadnji potvrđeni
+  pročišćeni tekst koji već vrijedi. Za tekst koji je vrijedio nekog dana
+  daj `date`, za izvorni tekst `state` izvorni. Uz dio stoje oznake
+  („mijenjan NN 47/23”, „brisan NN 47/23”) i izmjene koje još nisu unesene
+  u tekst.
 - **Je li propis mijenjan**, koje izmjene ima, koji je pročišćeni tekst i
-  od kada vrijedi: `get_regulation_history`.
+  od kada vrijedi: `get_regulation_history`. Kaže i koje izmjene Narodne
+  novine navode, a u programu nisu učitane.
 - **Kako se nešto radi u programu** (kako se traži, kako se bira stanje,
   tko učitava propise): to je Pomoć, `search_knowledge`. Što propis kaže
   čitaš samo alatima propisa, a ne iz Pomoći.

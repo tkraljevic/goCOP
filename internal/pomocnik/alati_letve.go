@@ -74,18 +74,17 @@ func AlatiOcitanja(iz IzvoriOcitanja) []Alat {
 // filtriLetava su zajednički filtri popisa letava
 const filtriLetava = `"water":{"type":"string","description":"dio naziva vode, npr. Drava"},` +
 	`"sector":{"type":"string","description":"oznaka sektora, npr. B"},` +
-	`"area":{"type":"integer","description":"broj branjenog područja, npr. 16"}`
+	`"area":{"type":"integer","description":"broj branjenog područja"}`
 
 func alatListStations(iz IzvoriOcitanja) Alat {
 	return Alat{
 		Ime: "list_stations",
-		Opis: "Popis letava (vodomjernih postaja) koje korisnik vidi na stranici Očitanja: id, šifra, ime, voda, " +
-			"stacionaža, sektori i branjena područja (preko dionica i upisanog praćenja), koliko očitanja ima i " +
-			"preuzima li se automatski (javna stranica ili telemetrija). Filtri po vodi, sektoru, području i tekstu.",
+		Opis: "Zovi kad trebaš šifru letve ili popis letava na vodi, sektoru ili području. Ne za vodostaje: stanje " +
+			"svih letava daje get_latest_readings, a jedne letve get_station.",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` + filtriLetava + `,` +
-			`"query":{"type":"string","description":"dio imena, šifre ili vode letve"},` +
-			`"only_with_readings":{"type":"boolean","description":"samo letve s barem jednim očitanjem"}},` +
+			`"query":{"type":"string","description":"dio imena ili šifre"},` +
+			`"only_with_readings":{"type":"boolean","description":"samo letve s očitanjima"}},` +
 			`"additionalProperties":false}`),
 		Izvedi: iz.listStations,
 	}

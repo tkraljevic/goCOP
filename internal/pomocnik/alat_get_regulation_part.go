@@ -22,19 +22,15 @@ const (
 func alatGetRegulationPart(iz IzvoriPropisa) Alat {
 	return Alat{
 		Ime: "get_regulation_part",
-		Opis: "Jedan dio propisa kao njegova stalna adresa u programu: članak, točka Plana, uvod, završetak, ili glava " +
-			"i prilog s popisom dijelova pod njima. Daje cijeli tekst sa stavcima i nabrajanjem, stanje teksta " +
-			"(izvorni ili pročišćeni s izdanjima NN), oznake uz dio („mijenjan NN 47/23”, „brisan NN 47/23”, " +
-			"„iza njega dodan članak 97.a”) s odredbama izmjena, izmjene koje nisu unesene u tekst i poveznice. " +
-			"Zadano je stanje kao na stranici: zadnji potvrđeni pročišćeni tekst koji već vrijedi. Po izboru " +
-			"izvorni tekst, stanje po ključu izmjene ili tekst koji je vrijedio na dan.",
+		Opis: "Zovi za tekst jednog dijela propisa (članak, točka Plana, glava, prilog), kako sada vrijedi ili kako " +
+			"je vrijedio na dan. Kad ne znaš koji dio, prvo search_regulations.",
 		Modul: Uvijek, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
-			`"regulation":{"type":"string","description":"adresa, naziv ili izdanje propisa, npr. zakon-o-vodama"},` +
-			`"part":{"type":"string","description":"broj ili oznaka dijela, npr. članak 119, 97.a, XXIII., glava II., clanak-119"},` +
-			`"state":{"type":"string","description":"izvorni ili ključ izmjene iz get_regulation_history (npr. nn-2023-47-808); zadano stanje kao na stranici"},` +
-			`"date":{"type":"string","description":"tekst koji je vrijedio na dan, npr. 2022-03-15"},` +
-			`"max_chars":{"type":"integer","minimum":1000,"maximum":40000,"description":"najviše znakova teksta (zadano 12000)"}},` +
+			`"regulation":{"type":"string","description":"adresa, naziv ili NN propisa"},` +
+			`"part":{"type":"string","description":"dio, npr. članak 119, 97.a, XXIII."},` +
+			`"state":{"type":"string","description":"izvorni ili ključ izmjene iz get_regulation_history"},` +
+			`"date":{"type":"string","description":"tekst koji je vrijedio na dan"},` +
+			`"max_chars":{"type":"integer","minimum":1000,"maximum":40000,"description":"najviše znakova (zadano 12000)"}},` +
 			`"required":["regulation","part"],"additionalProperties":false}`),
 		Izvedi: iz.getRegulationPart,
 	}
