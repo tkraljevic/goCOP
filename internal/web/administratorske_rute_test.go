@@ -69,9 +69,11 @@ func TestOdrzavanjeBazeIClanoveMrezeVidiSamoAdministrator(t *testing.T) {
 		t.Fatalf("Ana nema modul Administracija: %v %v", v, err)
 	}
 
+	// odbija ograda administratora, a ne neka druga provjera: u odgovoru je
+	// njezina rečenica
 	for _, put := range []string{"/administracija/baza", "/api/network/members"} {
-		if w := zahtjev(put, sesijaAne); w.Code != http.StatusForbidden {
-			t.Errorf("%s: Ana bez prava administratora dobiva %d, a treba 403", put, w.Code)
+		if w := zahtjev(put, sesijaAne); w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), porukaSamoAdmin) {
+			t.Errorf("%s: Ana bez prava administratora dobiva %d %q, a treba 403 s %q", put, w.Code, w.Body.String(), porukaSamoAdmin)
 		}
 	}
 
@@ -85,5 +87,20 @@ func TestOdrzavanjeBazeIClanoveMrezeVidiSamoAdministrator(t *testing.T) {
 	}
 	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &odgovor) != nil || !odgovor.Success {
 		t.Errorf("administrator na popisu računala u mreži: %d %q", w.Code, w.Body.String())
+	}
+}
+
+// Poveznica na Održavanje baze stoji samo onome tko tu stranicu može
+// otvoriti. Ostali bi klikom došli ravno na odbijenicu.
+func TestPoveznicaNaOdrzavanjeBazeSamoAdministratoru(t *testing.T) {
+	s, _ := cvorSPostavkama(t, sadrzajPostavk, nil)
+	obican := uvjetiZahtjeva{perms: &models.UserPermissions{}, adresa: adresaLokalno, korisnik: adminIvic}
+	for _, stranica := range []string{"/settings", "/pretplate"} {
+		if html := iscrtajPostavke(t, s, stranica, kaoAdmin); !strings.Contains(html, `href="/administracija/baza"`) {
+			t.Errorf("%s: administrator nema poveznicu na Održavanje baze", stranica)
+		}
+		if html := iscrtajPostavke(t, s, stranica, obican); strings.Contains(html, `href="/administracija/baza"`) {
+			t.Errorf("%s: poveznica na Održavanje baze stoji i onome tko tu stranicu ne može otvoriti", stranica)
+		}
 	}
 }
