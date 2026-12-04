@@ -27,7 +27,7 @@
 {{if .Stablo.Drugdje}}
 <div class="dash-traka uni-stablo">
   <p class="mt-0 mb-2">
-    <strong>Stablo arhive nije pronađeno.</strong> Program ga traži u <span class="mono">{{.Stablo.Puna}}</span>, a te
+    <strong>Stablo arhive nije pronađeno.</strong> Čvor ga traži u <span class="mono">{{.Stablo.Puna}}</span>, a te
     mape nema. {{.Stablo.Dok}}
   </p>
   <p class="m-0">{{.Stablo.Uputa}}</p>
@@ -35,7 +35,7 @@
 {{else if .Stablo.Nedostaje}}
 <div class="mod-napomena uni-stablo">
   <p class="mt-0 mb-2">
-    <strong>Stablo arhive još ne postoji.</strong> Program ga traži u <span class="mono">{{.Stablo.Puna}}</span>, a
+    <strong>Stablo arhive još ne postoji.</strong> Čvor ga traži u <span class="mono">{{.Stablo.Puna}}</span>, a
     mapa {{.Stablo.Nastaje}}.
   </p>
   <p class="m-0">{{.Stablo.Uputa}}</p>
@@ -669,8 +669,8 @@
       <h2 class="izvor-naziv">Izdanja arhive</h2>
       <p class="section-desc mt-1 mb-0">
         Izdanje ne upisuje čovjek: raste samo kad se sadržaj letve promijenio. Otisak se računa preko podataka, ne
-        preko manifesta, pa dva računala s istim stanjem dođu do istog broja bez dogovora. Starije izdanje ostaje u
-        mapi — računalo koje ga još nije preuzelo mora ga moći naći.
+        preko manifesta, pa dva čvora s istim stanjem dođu do istog broja bez dogovora. Starije izdanje ostaje u
+        mapi — čvor koji ga još nije preuzeo mora ga moći naći.
       </p>
     </div>
   </div>
@@ -678,7 +678,7 @@
   {{if .Paketi.Drugdje}}
   <div class="alert alert-warning mt-2 mb-0">
     <p class="mt-0 mb-2">
-      <strong>Mapa paketa nije pronađena.</strong> Program je traži u <span class="mono">{{.Paketi.Puna}}</span>, a te
+      <strong>Mapa paketa nije pronađena.</strong> Čvor je traži u <span class="mono">{{.Paketi.Puna}}</span>, a te
       mape nema. {{.Paketi.Dok}}
     </p>
     <p class="m-0">{{.Paketi.Uputa}}</p>
@@ -714,7 +714,7 @@
   </dl>
   {{else}}
   <p class="reading-meta mt-2 mb-0">
-    Na ovom računalu još nije izdano nijedno izdanje. Mapa: <span class="mono">{{.Paketi.Puna}}</span>{{if and .Paketi.Zadano (not .Paketi.Postoji)}}
+    Na ovom čvoru još nije izdano nijedno izdanje. Mapa: <span class="mono">{{.Paketi.Puna}}</span>{{if and .Paketi.Zadano (not .Paketi.Postoji)}}
     (mape još nema, {{.Paketi.Nastaje}}){{end}}
   </p>
   {{end}}
