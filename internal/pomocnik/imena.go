@@ -47,7 +47,9 @@ var nastavci = []string{"ega", "oga", "emu", "omu", "ima", "ama", "eg", "og", "o
 // („Belišće (Karašica)” su belisce i karasica)
 func rijeciImena(s string) []string {
 	s = strings.ReplaceAll(strings.ToLower(s), "đ", "d")
-	s, _, _ = transform.String(transform.Chain(norm.NFD, runes.Remove(runes.In(unicode.Mn)), norm.NFC), s)
+	if t, _, err := transform.String(transform.Chain(norm.NFD, runes.Remove(runes.In(unicode.Mn)), norm.NFC), s); err == nil {
+		s = t
+	}
 	return strings.FieldsFunc(s, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
 }
 
