@@ -65,7 +65,7 @@ func TestZakljucenjeOvjereDodjeljujeBrojSpremljenomNacrtu(t *testing.T) {
 	uprava := &models.UserPermissions{IsGlobalAdmin: true, User: *pero}
 	a := &models.Akt{Sektor: "P", AreaID: 1, Radnja: models.AktUspostava, Stupanj: models.PhasePrep, Vrijedi: time.Now().Add(-time.Hour)}
 
-	if _, _, err := svc.zakljuciOvjeru(ctx, uprava, pero, a, time.Now(), nil); err == nil {
+	if _, _, err := svc.zakljuciOvjeru(ctx, uprava, pero, a, time.Now()); err == nil {
 		t.Fatal("akt koji nije spremljen kao nacrt ne ovjerava se")
 	}
 	if len(objavljeno) != 0 {
@@ -75,7 +75,7 @@ func TestZakljucenjeOvjereDodjeljujeBrojSpremljenomNacrtu(t *testing.T) {
 	if err := repo.SaveAkt(ctx, a); err != nil {
 		t.Fatal(err)
 	}
-	ovjeren, upozorenja, err := svc.zakljuciOvjeru(ctx, uprava, pero, a, time.Now(), nil)
+	ovjeren, upozorenja, err := svc.zakljuciOvjeru(ctx, uprava, pero, a, time.Now())
 	if err != nil || ovjeren.Broj != 1 || !ovjeren.Ovjeren() {
 		t.Fatalf("ovjera spremljenog nacrta: %+v %v", ovjeren, err)
 	}

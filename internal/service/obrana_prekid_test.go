@@ -80,7 +80,7 @@ func TestOvjeraAktaBezLetve(t *testing.T) {
 		if err := svc.repo.SaveAkt(ctx, a); err != nil {
 			t.Fatal(err)
 		}
-		ovjeren, _, err := svc.zakljuciOvjeru(ctx, uprava, pero, a, time.Now(), nil)
+		ovjeren, _, err := svc.zakljuciOvjeru(ctx, uprava, pero, a, time.Now())
 		if err != nil || ovjeren == nil || ovjeren.Status != models.AktOvjeren {
 			t.Fatalf("ovjera akta s letvom %q: %+v %v", letva, ovjeren, err)
 		}

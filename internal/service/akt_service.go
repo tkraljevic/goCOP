@@ -859,7 +859,7 @@ func (s *AktService) Ovjeri(ctx context.Context, perms *models.UserPermissions, 
 	if err := potvrdeOvjere(u, a, p, s.PregledPrimatelja(ctx, a), time.Now()); err != nil {
 		return nil, nil, err
 	}
-	return s.zakljuciOvjeru(ctx, perms, u, a, time.Now(), nil)
+	return s.zakljuciOvjeru(ctx, perms, u, a, time.Now())
 }
 
 // ovjeraSvojimOcima: akt ovjerava prijavljena osoba svojim očima
@@ -1132,9 +1132,15 @@ func (s *AktService) smijeStornirati(ctx context.Context, perms *models.UserPerm
 // čvora, spremanje i usklađivanje obrane na dionicama. potpisnikPerms su
 // ovlasti onoga tko akt ovjerava (za "u.z." i potpisnika). Stanje obrane na
 // dionicama mijenja se ovlašću samog akta, ne ovlastima onoga tko radnju
-// izvodi u programu. sken je sken potpisanog akta kad se akt ovjerava
-// skenom: postaje izvornik u istom upisu, pa ostaje samo uz ovjeren akt.
-func (s *AktService) zakljuciOvjeru(ctx context.Context, potpisnikPerms *models.UserPermissions, u *models.User, a *models.Akt, sad time.Time, sken *repository.Izvornik) (*models.Akt, []string, error) {
+// izvodi u programu.
+func (s *AktService) zakljuciOvjeru(ctx context.Context, potpisnikPerms *models.UserPermissions, u *models.User, a *models.Akt, sad time.Time) (*models.Akt, []string, error) {
+	return s.zakljuciOvjeruSaSkenom(ctx, potpisnikPerms, u, a, sad, nil)
+}
+
+// zakljuciOvjeruSaSkenom dovršava ovjeru kao zakljuciOvjeru; sken je sken
+// potpisanog akta kad se akt ovjerava skenom: postaje izvornik u istom
+// upisu, pa ostaje samo uz ovjeren akt.
+func (s *AktService) zakljuciOvjeruSaSkenom(ctx context.Context, potpisnikPerms *models.UserPermissions, u *models.User, a *models.Akt, sad time.Time, sken *repository.Izvornik) (*models.Akt, []string, error) {
 	a.Godina = a.Vrijedi.In(models.Zagreb).Year()
 	a.Status = models.AktOvjeren
 	a.OvjerioID, a.Ovjerio, a.OvjerenoAt, a.Cvor = u.ID.String(), u.FullName, &sad, s.cvor
@@ -1294,7 +1300,7 @@ func (s *AktService) UcitajSkenirani(ctx context.Context, perms *models.UserPerm
 	}
 	h := sha256.Sum256(pdf)
 	a.Rucno = &models.RucniPotpis{PotpisnikID: potpisnik.ID.String(), Potpisnik: potpisnik.FullName, Sazetak: hex.EncodeToString(h[:]), Ucitao: u.FullName, UcitanoAt: time.Now()}
-	return s.zakljuciOvjeru(ctx, potpisnikPerms, potpisnik, a, time.Now(), &repository.Izvornik{AktID: a.ID, PDF: pdf, Sazetak: a.Rucno.Sazetak})
+	return s.zakljuciOvjeruSaSkenom(ctx, potpisnikPerms, potpisnik, a, time.Now(), &repository.Izvornik{AktID: a.ID, PDF: pdf, Sazetak: a.Rucno.Sazetak})
 }
 
 // smijeUcitatiSken: sken ovjere učitava osoba koja akt smije ovjeriti,

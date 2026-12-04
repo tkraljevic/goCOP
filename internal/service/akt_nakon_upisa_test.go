@@ -57,7 +57,7 @@ func TestObjavaOvjereNeOvisiOPrekiduZahtjeva(t *testing.T) {
 	defer prekini()
 	dnevnik := &models.Journal{ID: "dnevnik-cop", CentarSektor: "P"}
 	svc, a, pero, uprava, objave := probnaOvjera(t, func(context.Context, string) *models.Journal { prekini(); return dnevnik })
-	ovjeren, upozorenja, err := svc.zakljuciOvjeru(ctx, uprava, pero, a, time.Now(), nil)
+	ovjeren, upozorenja, err := svc.zakljuciOvjeru(ctx, uprava, pero, a, time.Now())
 	if err != nil || !ovjeren.Ovjeren() || len(upozorenja) != 0 {
 		t.Fatalf("ovjera: %+v %v %v", ovjeren, upozorenja, err)
 	}
@@ -78,7 +78,7 @@ func TestNedovrsenoNakonOvjere(t *testing.T) {
 	dnevnik := &models.Journal{ID: "dnevnik-cop", CentarSektor: "P"}
 	svc, a, pero, uprava, _ := probnaOvjera(t, func(context.Context, string) *models.Journal { return dnevnik },
 		"dnevnik COP-a: baza je bila zauzeta")
-	if _, upozorenja, err := svc.zakljuciOvjeru(context.Background(), uprava, pero, a, time.Now(), nil); err != nil || len(upozorenja) != 1 {
+	if _, upozorenja, err := svc.zakljuciOvjeru(context.Background(), uprava, pero, a, time.Now()); err != nil || len(upozorenja) != 1 {
 		t.Fatalf("ovjera: %v %v", upozorenja, err)
 	}
 	svc.ZapamtiNedovrseno(a.ID, "ovjere")
