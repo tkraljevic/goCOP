@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -144,6 +145,9 @@ type LetvaPopisa struct {
 	Areas           []int    `json:"areas"`
 	Readings        int      `json:"readings"`
 	AutomaticSource string   `json:"automatic_source,omitempty"`
+	// MatchedAs: letva je nađena po osnovi imena („Dalju”) ili približno
+	// („Miholjec”), a ne dijelom imena
+	MatchedAs string `json:"matched_as,omitempty"`
 }
 
 // OdgovorLetava je odgovor alata list_stations
@@ -242,26 +246,28 @@ func (iz IzvoriOcitanja) listStations(ctx context.Context, _ Korisnik, ulaz json
 	if err != nil {
 		return nil, err
 	}
+	letve = slices.DeleteFunc(letve, func(l letvaUzSazetak) bool { return !u.pusta(l) })
+	stupanj := pogodakTocno
+	if strings.TrimSpace(u.Query) != "" {
+		letve, stupanj = najboljiPogoci(u.Query, letve, func(l letvaUzSazetak) []string {
+			return []string{l.st.Name, l.st.Code, l.st.Watercourse}
+		})
+	}
 	out := OdgovorLetava{Stations: []LetvaPopisa{}}
 	for _, l := range letve {
-		if u.pusta(l) {
-			out.Stations = append(out.Stations, letvaPopisa(l))
-		}
+		lp := letvaPopisa(l)
+		lp.MatchedAs = oznakaPogotka(stupanj)
+		out.Stations = append(out.Stations, lp)
 	}
 	out.Total = len(out.Stations)
 	out.Note = napomenaPraznog(out.Total, "skrati ime na jednu riječ ili makni only_with_readings")
 	return out, nil
 }
 
-// pusta: letva prolazi filtre, upit i, po izboru, ima očitanja
+// pusta: letva prolazi filtre i, po izboru, ima očitanja; upit po imenu
+// gleda najboljiPogoci
 func (u upitLetava) pusta(l letvaUzSazetak) bool {
-	return u.prolazi(l) && u.imaTekst(l) && (!u.OnlyWithReadings || l.g.Count > 0)
-}
-
-// imaTekst: upit je dio imena, šifre ili vode letve (prazan upit prolazi)
-func (u upitLetava) imaTekst(l letvaUzSazetak) bool {
-	q := strings.ToLower(strings.TrimSpace(u.Query))
-	return q == "" || strings.Contains(strings.ToLower(l.st.Name+" "+l.st.Code+" "+l.st.Watercourse), q)
+	return u.prolazi(l) && (!u.OnlyWithReadings || l.g.Count > 0)
 }
 
 func letvaPopisa(l letvaUzSazetak) LetvaPopisa {
@@ -305,7 +311,8 @@ func (iz IzvoriOcitanja) nadjiLetvu(ctx context.Context, oznaka string) (*models
 		return nil, upita("Nedostaje obavezni parametar station (šifra ili ime letve). Pozovi ponovno s njim.")
 	}
 	st, err := iz.letvaPoOznaci(ctx, oznaka)
-	if errors.Is(err, ErrNemaLetve) {
+	var u *GreskaUpita
+	if errors.Is(err, ErrNemaLetve) && !errors.As(err, &u) { // prijedlog sličnog imena ostaje
 		return nil, upitaZbog(ErrNemaLetve, "Letve „%s” nema. Nađi je alatom list_stations (query: dio imena), "+
 			"pa pozovi ponovno s njezinom šifrom.", oznaka)
 	}
@@ -347,18 +354,36 @@ func (iz IzvoriOcitanja) letvaPoImenu(ctx context.Context, ime string) (*models.
 		k := kljucImena(ime)
 		nadjene = letveImena(postaje, func(st models.Station) bool { return k != "" && kljucImena(st.Name) == k })
 	}
-	switch len(nadjene) {
-	case 0:
+	sigurno := true
+	if len(nadjene) == 0 {
+		// ime u padežu ili s krivim slovom: sigurno je samo kad upit ima sve
+		// riječi imena, inače se predlaže
+		nadjene, _ = najboljiPogoci(ime, postaje, func(st models.Station) []string { return []string{kljucImena(st.Name)} })
+		cijela := letveImena(nadjene, func(st models.Station) bool { return pokrivaSve(ime, kljucImena(st.Name)) })
+		if sigurno = len(cijela) > 0; sigurno {
+			nadjene = cijela
+		}
+	}
+	switch {
+	case len(nadjene) == 0:
 		return nil, ErrNemaLetve
-	case 1:
+	case !sigurno:
+		return nil, upitaZbog(ErrNemaLetve, "Letve „%s” nema. Možda je to %s. Pozovi ponovno sa šifrom one koju "+
+			"korisnik misli; kad ne znaš koju, pitaj ga.", ime, popisLetava(nadjene, " ili "))
+	case len(nadjene) == 1:
 		return postoji(iz.Letve.GetStation(ctx, nadjene[0].ID))
 	}
+	return nil, upita("Imenu „%s” odgovara više letava: %s. Pozovi ponovno sa šifrom one koju korisnik misli; "+
+		"kad ne znaš koju, pitaj ga.", ime, popisLetava(nadjene, ", "))
+}
+
+// popisLetava su imena letava sa šiframa, za poruku
+func popisLetava(letve []models.Station, veznik string) string {
 	var popis []string
-	for _, st := range nadjene {
+	for _, st := range letve {
 		popis = append(popis, fmt.Sprintf("%s (šifra %s)", strings.TrimSpace(st.Name), st.Code))
 	}
-	return nil, upita("Imenu „%s” odgovara više letava: %s. Pozovi ponovno sa šifrom one koju korisnik misli; "+
-		"kad ne znaš koju, pitaj ga.", ime, strings.Join(popis, ", "))
+	return strings.Join(popis, veznik)
 }
 
 func letveImena(postaje []models.Station, odgovara func(models.Station) bool) []models.Station {

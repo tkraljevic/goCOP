@@ -21,6 +21,15 @@ kada: kad korisnik pita za vodostaj, letvu, stanje na vodama, kvar mjernog uređ
 Letvu zadaješ id-om, šifrom ili imenom. Kad više letava ima isto ime,
 alat to javi; tada uzmi šifru iz `list_stations`.
 
+Ime možeš dati kako ga je korisnik rekao, i u padežu: „na Dalju”, „kod
+Iloka”, „u Donjem Miholjcu”. `list_stations` tada uz letvu ima
+`matched_as`: „po osnovi” je isto ime u drugom padežu, a „približno” je
+ime s krivim slovom ili dva. Uz „približno” pitaj korisnika misli li tu
+letvu, npr. „Misliš li na Dalj?”. Kad alat letvu dobije po imenu koje nije
+sigurno, javi „Možda je to …” sa šifrom; tada pozovi ponovno s tom šifrom
+ili pitaj korisnika. Kad ni tada nema pogotka, letve nema: ne pokušavaj
+drugim oblikom istog imena.
+
 ## Kako čitati letvu
 
 - **Vodostaj** je visina vode na letvi iznad njezine nule, u centimetrima.

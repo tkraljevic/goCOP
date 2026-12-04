@@ -79,6 +79,7 @@ type ObjektPopisa struct {
 	Station     string   `json:"station,omitempty"`
 	StationDown string   `json:"station_other_side,omitempty"`
 	Page        string   `json:"page"`
+	MatchedAs   string   `json:"matched_as,omitempty"` // nađen po osnovi ili približno
 }
 
 // OdgovorObjekata je odgovor alata list_structures
@@ -100,19 +101,42 @@ func (iz IzvoriRegistara) listStructures(ctx context.Context, _ Korisnik, ulaz j
 	if err != nil {
 		return nil, err
 	}
+	upit := strings.TrimSpace(u.Query)
+	objekti, err := iz.objektiVrsta(ctx, u, vrste, upit)
+	stupanj := pogodakTocno
+	if err == nil && len(objekti) == 0 && upit != "" {
+		// upit u padežu ili s krivim slovom: traži se po osnovi riječi
+		if objekti, err = iz.objektiVrsta(ctx, u, vrste, ""); err == nil {
+			objekti, stupanj = najboljiPogoci(upit, objekti, func(o models.Structure) []string {
+				return []string{o.Name, o.Code, o.StationName}
+			})
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
 	out := OdgovorObjekata{Structures: []ObjektPopisa{}, TotalByKind: map[string]int{}}
-	for _, v := range vrste {
-		objekti, err := iz.Objekti.List(ctx, strings.ToUpper(strings.TrimSpace(u.Sector)), u.Area, v, strings.TrimSpace(u.Query))
-		if err != nil {
-			return nil, err
-		}
-		for _, o := range objekti {
-			out.Structures = append(out.Structures, objektPopisa(o))
-			out.TotalByKind[o.KindLabel()]++
-		}
+	for _, o := range objekti {
+		p := objektPopisa(o)
+		p.MatchedAs = oznakaPogotka(stupanj)
+		out.Structures = append(out.Structures, p)
+		out.TotalByKind[o.KindLabel()]++
 	}
 	out.Total = len(out.Structures)
 	out.Note = napomenaPraznog(out.Total, savjetRegistra)
+	return out, nil
+}
+
+// objektiVrsta su objekti svih vrsta upita, vrsta po vrsta
+func (iz IzvoriRegistara) objektiVrsta(ctx context.Context, u upitObjekata, vrste []string, upit string) ([]models.Structure, error) {
+	var out []models.Structure
+	for _, v := range vrste {
+		objekti, err := iz.Objekti.List(ctx, strings.ToUpper(strings.TrimSpace(u.Sector)), u.Area, v, upit)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, objekti...)
+	}
 	return out, nil
 }
 
