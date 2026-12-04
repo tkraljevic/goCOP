@@ -179,7 +179,7 @@ func TestPrijavaKojojIzvornikNijeOvdje(t *testing.T) {
 		t.Errorf("objavljena prijava bez izvornika: %d", w.Code)
 	}
 	// obrazac ne obećava bilješku na PDF-u koje neće biti
-	if s := pr.get(t, ana, "/prijave/"+bez.ID).Body.String(); !strings.Contains(s, `value="urudzbiraj"`) || !strings.Contains(s, "upišite ovdje.") || strings.Contains(s, "dopišu na PDF") || strings.Contains(s, "nije na ovom računalu, pa se") {
+	if s := pr.get(t, ana, "/prijave/"+bez.ID).Body.String(); !strings.Contains(s, `value="urudzbiraj"`) || !strings.Contains(s, "upiši ovdje.") || strings.Contains(s, "dopišu na PDF") || strings.Contains(s, "nije na ovom računalu, pa se") {
 		t.Error("prijava bez izvornika: nema urudžbe, obećava bilješku na PDF-u ili piše da izvornik nije ovdje")
 	}
 	if poruka := porukaIz(t, pr.posalji(t, ana, "/prijave/"+bez.ID+"/radnja", urudzba), "success"); poruka != "Klasa i urudžbeni broj su upisani." {
