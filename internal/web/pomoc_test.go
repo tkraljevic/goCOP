@@ -114,7 +114,7 @@ func TestPomocObjasnjavaKontroleKarte(t *testing.T) {
 		"ne sprema se", "Moj položaj", "HTTPS veze", "Ravnalo", "po nasipu", "Dodaj točku",
 		"Briši vrhove", "Prianjanje</strong> (magnet)", "Poništi", "Ctrl+Z", "poklapa s nasipom", "Mjerilo je obavezno", "Kao na\n      zaslonu", "A0",
 		"bilo gdje unutra", "Okvir na sredinu karte", "Natrag na kartu",
-		"<strong>Moje letve</strong> ostavlja letve koje ste", "Kartu zumiranu na letve s popisa", "popis ostaje lijevo", "<strong>Uvoz i\n      izvoz</strong>",
+		"<strong>Moje letve</strong> ostavlja letve s tvojim", "Kartu zumiranu na letve s popisa", "popis ostaje lijevo", "<strong>Uvoz i\n      izvoz</strong>",
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("pomoć ne objašnjava kontrolu karte %q", want)
@@ -421,7 +421,7 @@ func TestPomocOpisujeDubinuArhivuLedIZaglavlje(t *testing.T) {
 		"Daje samo jedan broj, bez raspona.",
 		"jednom na dan, za četiri dana unaprijed",
 		"Zbroj hladnih dana čita temperature od 30 dana prije početka sezone",
-		"Kad je letva pod ledom ili joj se ne može prići, upišite samo",
+		"Kad je letva pod ledom ili joj se ne može prići, upiši samo",
 		"upisuje se kao led bez vrste, a ne kao prazno",
 		"Od ledohoda se razlikuje po tome što led stoji.",
 		"Od ledostaja se razlikuje po tome što zatvara protok",
