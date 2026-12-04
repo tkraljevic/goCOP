@@ -60,7 +60,7 @@ func TestSlanjeAktaKojemuIzvornikNijeOvdje(t *testing.T) {
 	if n := len(o.srv.Poruke()); n != 0 {
 		t.Errorf("bez izvornika ovdje poslano je %d poruka", n)
 	}
-	if _, _, slanja := o.akti.AdresatiAkta(ctx, a); len(slanja) != 0 {
+	if _, _, slanja, _ := o.akti.AdresatiAkta(ctx, a); len(slanja) != 0 {
 		t.Errorf("odbijeno slanje je upisano: %+v", slanja)
 	}
 	if iz, err := repo.GetIzvornik(ctx, a.ID); err != nil || iz == nil || iz.Otisak != otisak || iz.Sazetak != "sazetak-ovjere" {

@@ -34,6 +34,11 @@
   <div>{{.}}{{with $.KasnijiAkt}} <a href="/akti/{{.ID}}">Otvori {{.Oznaka}}</a>{{end}}</div>
 </div>
 {{end}}
+{{with .Nedovrseno}}
+<div class="akt-traka" id="nedovrseno">{{icon "triangle-alert"}}
+  <div><strong>Akt je upisan, ali nije sve dovršeno.</strong> Nije uspjelo: {{range $i, $k := .}}{{if $i}}; {{end}}{{$k}}{{end}}. Provjeri dnevnike i stanje obrane na dionicama akta, ručno upiši što nedostaje i javi to kukcem.</div>
+</div>
+{{end}}
 {{if .IzvornikNijeOvdje}}
 <div class="akt-traka neutralna" id="izvornik">{{icon "clock"}}
   <div><strong>Izvornik akta još nije stigao na ovo računalo.</strong> To je PDF kakav je ovjeren{{if $a.Rucno}}, sken s potpisom i žigom{{end}}. Dok ne stigne, akt se ovdje ne može ni otvoriti kao PDF ni poslati. Stići će kad se ovo računalo razmijeni s računalom koje ga ima.</div>
@@ -224,9 +229,9 @@
       {{if .SpremaPoslano}}<p class="form-help">Pisma se šalju preko poslužitelja tvrtke kao iz Outlooka i ostaju u tvojoj mapi Poslano.</p>
       {{else}}<label class="checkbox-label"><input type="checkbox" name="kopija" value="1" checked> Pošalji kopiju i meni (poslužitelj ne sprema poslanu poštu u Outlookovu mapu Poslano)</label>{{end}}
       <div class="mt-2 d-flex gap-2 flex-wrap items-center">
-        <button type="submit" class="btn btn-primary" id="akt-posalji" {{if or (not .Podesena) (not .Racun) (not .Posiljatelj) .Zabrana $.IzvornikNijeOvdje}}disabled{{end}}>{{icon "mail"}} Pošalji odabranima<span class="akt-posalji-broj"></span></button>
-        <button type="submit" class="btn btn-secondary" name="proba" value="1" formnovalidate {{if or (not .Podesena) (not .Racun) (not .Posiljatelj) .Zabrana $.IzvornikNijeOvdje}}disabled{{end}}>{{icon "user"}} Probno samo meni</button>
-        {{if .Zabrana}}<span class="form-help akt-slanje-zabrana">Ne može se poslati jer elektronički potpis ne vrijedi. Prvo treba provjeriti akt.</span>{{else if $.IzvornikNijeOvdje}}<span class="form-help akt-slanje-zabrana">Ne može se poslati dok izvornik akta ne stigne na ovo računalo.</span>{{else if eq .NijePoslanoJos 0}}<span class="form-help">Svim adresama je već poslano.</span>{{end}}</div>
+        <button type="submit" class="btn btn-primary" id="akt-posalji" {{if or (not .Podesena) (not .Racun) (not .Posiljatelj) .Zabrana $.IzvornikNijeOvdje .ZapisiNeCitaju}}disabled{{end}}>{{icon "mail"}} Pošalji odabranima<span class="akt-posalji-broj"></span></button>
+        <button type="submit" class="btn btn-secondary" name="proba" value="1" formnovalidate {{if or (not .Podesena) (not .Racun) (not .Posiljatelj) .Zabrana $.IzvornikNijeOvdje .ZapisiNeCitaju}}disabled{{end}}>{{icon "user"}} Probno samo meni</button>
+        {{if .ZapisiNeCitaju}}<span class="form-help akt-slanje-zabrana">Ne može se poslati: zapisi dosadašnjih slanja sada se ne mogu pročitati, pa se ne zna kome je akt već stigao. Osvježi stranicu za koji trenutak.</span>{{else if .Zabrana}}<span class="form-help akt-slanje-zabrana">Ne može se poslati jer elektronički potpis ne vrijedi. Prvo treba provjeriti akt.</span>{{else if $.IzvornikNijeOvdje}}<span class="form-help akt-slanje-zabrana">Ne može se poslati dok izvornik akta ne stigne na ovo računalo.</span>{{else if eq .NijePoslanoJos 0}}<span class="form-help">Svim adresama je već poslano.</span>{{end}}</div>
       <script>
         (function () {
           var f = document.getElementById('akt-slanje-obrazac');

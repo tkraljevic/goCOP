@@ -39,6 +39,9 @@ type ProbniPosluzitelj struct {
 	Adresar           []Kontakt         // adresar tvrtke probnog EWS-a
 	Korisnikove       map[string]string // korisnikove mape: Id → naziv
 	ImaArhivu         bool              // postoji li mapa Arhiva
+	// NakonPrimitka se zove kad probni EWS primi pismo, prije odgovora
+	// (npr. da test prekine zahtjev usred slanja)
+	NakonPrimitka func()
 
 	mu     sync.Mutex
 	poruke []Primljena
@@ -413,6 +416,9 @@ func (p *ProbniPosluzitelj) ewsCreateItem(w http.ResponseWriter, tijelo []byte) 
 		p.poruke = append(p.poruke, Primljena{Od: strings.ToLower(od.Address), Za: strings.ToLower(x.Address), Podaci: string(mimeP)})
 	}
 	p.mu.Unlock()
+	if p.NakonPrimitka != nil {
+		p.NakonPrimitka()
+	}
 	probniOdgovor(w, "CreateItem", "Success", "")
 }
 

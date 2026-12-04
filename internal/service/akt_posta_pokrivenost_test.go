@@ -365,7 +365,7 @@ func TestAdresatiAktaISlanjeNaZnanje(t *testing.T) {
 	o := novaOkolinaSanducica(t)
 	a := o.aktNaZnanje(t, models.AktOvjeren)
 
-	adresati, bez, slanja := o.akti.AdresatiAkta(ctx, a)
+	adresati, bez, slanja, _ := o.akti.AdresatiAkta(ctx, a)
 	if len(adresati) != 3 || len(bez) != 1 || len(slanja) != 0 {
 		t.Fatalf("adresati %+v, bez adrese %+v, slanja %d", adresati, bez, len(slanja))
 	}
@@ -425,7 +425,7 @@ func TestAdresatiAktaISlanjeNaZnanje(t *testing.T) {
 		t.Errorf("primljeno: %v", primljeno)
 	}
 
-	adresati, _, slanja = o.akti.AdresatiAkta(ctx, a)
+	adresati, _, slanja, _ = o.akti.AdresatiAkta(ctx, a)
 	if len(slanja) != 3 {
 		t.Fatalf("zapisi slanja: %+v", slanja)
 	}
@@ -448,7 +448,7 @@ func TestAdresatiAktaISlanjeNaZnanje(t *testing.T) {
 	if _, err := o.akti.PosaljiNaZnanje(ctx, o.anaOvl, o.ana, a.ID, []string{"dvd@probni.test"}, nil, false, poruka); err == nil || !strings.Contains(err.Error(), "odbio tvoju lozinku") {
 		t.Errorf("odbijena lozinka: %v", err)
 	}
-	if _, _, slanja := o.akti.AdresatiAkta(ctx, a); len(slanja) != 3 {
+	if _, _, slanja, _ := o.akti.AdresatiAkta(ctx, a); len(slanja) != 3 {
 		t.Errorf("odbijena prijava zabilježila je slanje: %d", len(slanja))
 	}
 }

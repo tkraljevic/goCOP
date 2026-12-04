@@ -295,7 +295,7 @@ func TestSlanjeNaZnanjeKrozRute(t *testing.T) {
 	if loc := post("/akti/"+id+"/posalji", url.Values{"adresa": {"nema@primjer.hr"}}); !strings.Contains(loc, "success") {
 		t.Fatalf("ponovno slanje: %s", loc)
 	}
-	adresati, _, _ := akti.AdresatiAkta(ctx, a)
+	adresati, _, _, _ := akti.AdresatiAkta(ctx, a)
 	for _, x := range adresati {
 		if !x.Poslano() {
 			t.Errorf("%s nije označena kao poslana", x.Adresa)

@@ -289,8 +289,18 @@ func Provjeri(ctx context.Context, p Postavke, r Racun) error {
 // vraća se kao druga vrijednost i tada nije poslano ništa; inače prvi popis
 // ima grešku za svaku poruku koju poslužitelj nije primio (nil = primljena).
 func Posalji(ctx context.Context, p Postavke, r Racun, poruke []Poruka) ([]error, error) {
+	return PosaljiRedom(ctx, p, r, poruke, nil)
+}
+
+// PosaljiRedom je Posalji koji ishod svake poruke javi čim se zna (javi,
+// smije biti nil), pa pozivatelj zapis o predanom pismu ne čeka do kraja
+// slanja. Za grešku veze ili prijave, kad nije poslano ništa, ne javlja.
+func PosaljiRedom(ctx context.Context, p Postavke, r Racun, poruke []Poruka, javi func(i int, err error)) ([]error, error) {
+	if javi == nil {
+		javi = func(int, error) {}
+	}
 	if p.ews() {
-		return ewsPosalji(ctx, p, r, poruke)
+		return ewsPosalji(ctx, p, r, poruke, javi)
 	}
 	c, err := spoji(ctx, p, r)
 	if err != nil {
@@ -299,15 +309,15 @@ func Posalji(ctx context.Context, p Postavke, r Racun, poruke []Poruka) ([]error
 	defer c.Close()
 	greske := make([]error, len(poruke))
 	for i, m := range poruke {
-		if err := predaj(c, m); err != nil {
-			greske[i] = err
-			if c.Reset() != nil {
-				// veza je pukla: ostale poruke nisu predane
-				for j := i + 1; j < len(poruke); j++ {
-					greske[j] = fmt.Errorf("veza s poslužiteljem je prekinuta")
-				}
-				return greske, nil
+		greske[i] = predaj(c, m)
+		javi(i, greske[i])
+		if greske[i] != nil && c.Reset() != nil {
+			// veza je pukla: ostale poruke nisu predane
+			for j := i + 1; j < len(poruke); j++ {
+				greske[j] = fmt.Errorf("veza s poslužiteljem je prekinuta")
+				javi(j, greske[j])
 			}
+			return greske, nil
 		}
 	}
 	_ = c.Quit()

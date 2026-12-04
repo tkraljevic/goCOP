@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
-	"log"
 	"net/http"
 	"net/url"
 	"slices"
@@ -143,6 +142,9 @@ type AktiPageData struct {
 	// ovo računalo, pa stranica ne nudi ni PDF ni slanje
 	IzvornikNijeOvdje bool
 	Upozorenja        []string
+	// Nedovrseno su koraci nakon ovjere ili poništenja akta koji nisu
+	// uspjeli (dnevnici, povijest obrane, PDF izvornika)
+	Nedovrseno []string
 
 	// StornoOdbijen je poruka odbijenog poništenja, RazlogStorna razlog koji
 	// je osoba upisala, a KasnijiAkt akt koji treba najprije poništiti (crtež 4h)
@@ -713,6 +715,7 @@ func (h *AktiHandler) ShowAkt(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data.Akt = a
+	data.Nedovrseno = s.Nedovrseno(a.ID)
 	data.Potpis = service.ProvjeriPotpis(a)
 	data.SmijePripremiti = !a.Ovjeren() && s.SmijePripremiti(perms, u, a)
 	data.Slanje = h.slanjeZaStranicu(r, s, perms, u, a)
@@ -900,11 +903,7 @@ func (h *AktiHandler) HandleStorno(w http.ResponseWriter, r *http.Request) {
 		redirectWith(w, r, natragNaStorno(r.PathValue("id"), razlog, err), "storno", "Akt nije poništen: "+err.Error())
 		return
 	}
-	poruka := "Akt " + a.Oznaka() + " je poništen."
-	if len(upozorenja) > 0 {
-		poruka += " Povijest obrane: " + strings.Join(upozorenja, "; ")
-	}
-	redirectWith(w, r, "/akti/"+a.ID, "success", poruka)
+	redirectWith(w, r, "/akti/"+a.ID, "success", "Akt "+a.Oznaka()+" je poništen."+nijeSveDovrseno(upozorenja))
 }
 
 // natragNaStorno je adresa na koju se vraća odbijeno poništenje (crtež 4h):
@@ -985,17 +984,16 @@ func (h *AktiHandler) HandleOvjeri(w http.ResponseWriter, r *http.Request) {
 		redirectWith(w, r, "/akti/"+r.PathValue("id"), "error", err.Error())
 		return
 	}
-	// PDF s otiskom žiga i skeniranog potpisa postaje izvornik i dijeli se
-	if err := s.SpremiIzvornikPDF(r.Context(), a, PDFAktaSaZigom(a, models.Terms(), h.ustrojAkta(a), s.OtisciAkta(r.Context(), a))); err != nil {
-		log.Printf("akt %s: izvornik PDF nije spremljen: %v", a.ID, err)
-		redirectWith(w, r, "/akti/"+a.ID, "error", "Akt je ovjeren, ali PDF izvornika nije spremljen. Otvori akt ponovno; ako PDF ni tada ne nastane, javi to kukcem.")
+	// PDF s otiskom žiga i skeniranog potpisa postaje izvornik i dijeli se;
+	// akt je već ovjeren, pa izvornik nastaje i kad veza s preglednikom pukne
+	ctx, gotovo := service.NakonUpisa(r.Context())
+	defer gotovo()
+	if err := s.SpremiIzvornikPDF(ctx, a, PDFAktaSaZigom(a, models.Terms(), h.ustrojAkta(a), s.OtisciAkta(ctx, a))); err != nil {
+		s.ZapamtiNedovrseno(a.ID, "ovjere", "PDF izvornika nije spremljen: "+err.Error())
+		redirectWith(w, r, "/akti/"+a.ID, "error", "Akt "+a.Oznaka()+" je ovjeren, ali nije sve dovršeno; što nedostaje piše na stranici akta.")
 		return
 	}
-	poruka := "Akt " + a.Oznaka() + " je ovjeren."
-	if len(upozorenja) > 0 {
-		poruka += " Stanje obrane na dionicama: " + strings.Join(upozorenja, "; ")
-	}
-	redirectWith(w, r, "/akti/"+a.ID, "success", poruka)
+	redirectWith(w, r, "/akti/"+a.ID, "success", "Akt "+a.Oznaka()+" je ovjeren."+nijeSveDovrseno(upozorenja))
 }
 
 // HandleObrisi briše nacrt
@@ -1168,11 +1166,17 @@ func (h *AktiHandler) HandleUcitajSken(w http.ResponseWriter, r *http.Request) {
 		redirectWith(w, r, natrag, "error", err.Error())
 		return
 	}
-	poruka := "Akt " + a.Oznaka() + " je ovjeren: sken s potpisom i žigom (" + a.Rucno.Potpisnik + ") je izvornik."
-	if len(upozorenja) > 0 {
-		poruka += " Stanje obrane na dionicama: " + strings.Join(upozorenja, "; ")
+	redirectWith(w, r, "/akti/"+a.ID, "success", "Akt "+a.Oznaka()+" je ovjeren: sken s potpisom i žigom ("+a.Rucno.Potpisnik+") je izvornik."+nijeSveDovrseno(upozorenja))
+}
+
+// nijeSveDovrseno je dodatak poruci o ovjeri ili poništenju akta kad koraci
+// nakon upisa (povijest obrane, dnevnici) nisu svi uspjeli; što nedostaje
+// piše na stranici akta (AktService.Nedovrseno)
+func nijeSveDovrseno(upozorenja []string) string {
+	if len(upozorenja) == 0 {
+		return ""
 	}
-	redirectWith(w, r, "/akti/"+a.ID, "success", poruka)
+	return " Nije sve dovršeno; što nedostaje piše na stranici akta."
 }
 
 // sektorIPodrucje su podaci sektora i branjenog područja za zaglavlje akta
