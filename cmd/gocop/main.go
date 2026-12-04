@@ -200,7 +200,7 @@ func odrediPostavke(z *zastavice) (cfg config.Config, cfgFrom, imeIzDatoteke str
 		cfg.DB = z.db
 	}
 	if cfg.ZamijeniZatvoreneIzvore() {
-		log.Printf("Karta: Wikimedia više ne daje pločice drugim stranicama; koristi se OpenStreetMap (u %s promijenite [karta] plocice)", cfgFrom)
+		log.Printf("Karta: Wikimedia više ne daje pločice drugim stranicama; koristi se OpenStreetMap (u %s promijeni [karta] plocice)", cfgFrom)
 	}
 	imeIzDatoteke = cfg.Node.ID
 	if z.node != "" {
@@ -306,7 +306,7 @@ func uveziTablicu(z zastavice, deps csvlevels.Deps) {
 			map[bool]string{true: "", false: ", " + d.From}[d.From == ""], d.New)
 	}
 	if rep.DryRun {
-		log.Printf("Ništa nije upisano. Kad odlučite koji je izvor mjerodavan, dodajte -upisi.")
+		log.Printf("Ništa nije upisano. Kad odlučiš koji je izvor mjerodavan, dodaj -upisi.")
 	}
 }
 
@@ -341,10 +341,10 @@ func uveziUgovor(z zastavice, users *service.UserService, deps ugovor.Deps) {
 		}
 	}
 	if rep.Suggested+rep.Ambiguous > 0 {
-		log.Printf("Prijedloge i dvoznačne lokacije vežite zastavicom -ugovor-veze \"naziv=sifra\"; bez toga ostaju u popisu bez veze na registar.")
+		log.Printf("Prijedloge i dvoznačne lokacije veži zastavicom -ugovor-veze \"naziv=sifra\"; bez toga ostaju u popisu bez veze na registar.")
 	}
 	if rep.DryRun {
-		log.Printf("Ništa nije upisano. Kad je popis u redu, dodajte -upisi.")
+		log.Printf("Ništa nije upisano. Kad je popis u redu, dodaj -upisi.")
 	}
 }
 
@@ -364,7 +364,7 @@ func zapisiPrimjerPostavki(cfg config.Config, cfgFrom, imeIzDatoteke string, nov
 		// Postojeći čvor bez postavki: datoteka je premještena ili
 		// izgubljena (kućni server, 5. 10. 2026.). Primjer bi tiho zamijenio
 		// izvorne postavke, pa se ne zapisuje.
-		log.Printf("Postavke: nema %s, a baza %s već postoji. Primjer se ne zapisuje, da ne zamijeni izvorne postavke; čvor %s radi sa zadanim postavkama i zastavicama pokretanja. Vratite izvornu datoteku iz sigurnosne kopije ili s diska na koji je premještena pa ponovno pokrenite čvor.",
+		log.Printf("Postavke: nema %s, a baza %s već postoji. Primjer se ne zapisuje, da ne zamijeni izvorne postavke; čvor %s radi sa zadanim postavkama i zastavicama pokretanja. Vrati izvornu datoteku iz sigurnosne kopije ili s diska na koji je premještena pa ponovno pokreni čvor.",
 			examplePath, cfg.DB, cfg.Node.ID)
 	case cfgFrom == "":
 		example := config.Default()
@@ -372,7 +372,7 @@ func zapisiPrimjerPostavki(cfg config.Config, cfgFrom, imeIzDatoteke string, nov
 		if written, err := config.WriteExample(examplePath, example); err != nil {
 			log.Printf("Postavke: primjer datoteke nije zapisan: %v", err)
 		} else if written {
-			log.Printf("Postavke: zapisan primjer %s — uredite ga i ponovno pokrenite", examplePath)
+			log.Printf("Postavke: zapisan primjer %s — uredi ga i ponovno pokreni", examplePath)
 		}
 	default:
 		log.Printf("Postavke: čitane iz %s", cfgFrom)
@@ -594,7 +594,7 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	ledger.BezPrijenosaPolja(peers.EntityMemberships, peers.EntityZahtjeviObnove, prognoza.EntitetIzdanja, prognoza.EntitetModela,
 		repository.EntityPotvrdePrava)
 	recorder.NaNovost(func(n ledger.Novost) {
-		log.Printf("razmjena: %s — nadogradite goCOP", n)
+		log.Printf("razmjena: %s — nadogradi goCOP", n)
 	})
 	if err := recorder.UcitajNovosti(context.Background()); err != nil {
 		log.Printf("Knjiga verzija: pregled novijih zapisa nije uspio: %v", err)
@@ -1092,7 +1092,7 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 		if err != nil && err != http.ErrServerClosed && *addr == ":80" {
 			// Port 80 na Linuxu i macOS-u traži administratorska prava; radije
 			// raditi na 8080 nego ne raditi uopće — uz jasnu poruku.
-			log.Printf("Port 80 nije dostupan (%v) — prelazim na :8080. Za port 80 pokrenite s administratorskim pravima ili dodijelite pravo binaryju.", err)
+			log.Printf("Port 80 nije dostupan (%v) — prelazim na :8080. Za port 80 pokreni s administratorskim pravima ili dodijeli pravo binaryju.", err)
 			*addr = ":8080"
 			server.SetAddr(*addr)
 			log.Printf("Poslužitelj spreman na %s", adresaUPregledniku(*addr))
@@ -1115,7 +1115,7 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 func opisMreze(net *peers.Network) string {
 	switch {
 	case net == nil:
-		return "Čvor još nije ni u jednoj mreži — osnujte je na stranici Ovo računalo i mreža ili neka vas primi nositelj ključa mreže ili ovlašteni primatelj"
+		return "Čvor još nije ni u jednoj mreži — osnuj je na stranici Ovo računalo i mreža ili neka te primi nositelj ključa mreže ili ovlašteni primatelj"
 	case net.DrziKljuc:
 		return fmt.Sprintf("Mreža %q — ovaj čvor drži ključ mreže i može primati članove", net.Name)
 	case net.CanAdmit:

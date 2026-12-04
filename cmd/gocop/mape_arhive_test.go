@@ -51,7 +51,7 @@ func TestDnevnikMapaKadJeStabloIznad(t *testing.T) {
 	postavke := filepath.Join(projekt, "data", "gocop.toml")
 	redci := zapisiMapa(t, web.PostavkeCvora{Put: postavke}, "vodostaji", "")
 	if len(redci) != 2 || !strings.HasPrefix(redci[0], "Stablo arhive: mape "+filepath.Join(projekt, "data", "vodostaji")+" nema.") ||
-		!strings.Contains(redci[0], "upišite podaci = '"+filepath.Join(projekt, "vodostaji")+"' u "+postavke) ||
+		!strings.Contains(redci[0], "upiši podaci = '"+filepath.Join(projekt, "vodostaji")+"' u "+postavke) ||
 		redci[1] != "Mapa paketa: isključena, čvor ne izdaje pakete" {
 		t.Errorf("dnevnik:\n%s", strings.Join(redci, "\n"))
 	}

@@ -72,7 +72,7 @@
     <div class="form-group list-polje">{{icon "history"}}<label class="form-label" for="days">Ostavi povijest zadnjih (dana)</label><input type="text" inputmode="numeric" id="days" name="days" class="form-control" value="{{.KeepDays}}"></div>
     <button type="submit" class="btn btn-link">Preračunaj</button>
   </form>
-  <p class="baz-recenica">Uz rok od <b>{{.KeepDays}}</b> dana sažimanje bi obrisalo <b>{{.Compactable}}</b> {{uzBroj .Compactable "verziju" "verzije" "verzija"}}.{{if .BrisanjePovijesti}} Prekidač <em>Brisanje povijesti verzija</em> je uključen: rok 0 briše svu povijest odmah. <em>Obriši spomenike</em> briše spomenik samo kad obrisani zapis u knjizi više nema nijednu stariju verziju, inače bi se zapis vratio pri idućem pokretanju; zato najprije sažmite knjigu.{{else}} Prekidač <em>Brisanje povijesti verzija</em> u <a href="/administracija/opcije">Opcijama</a> otključava rok 0 i brisanje spomenika. Uključuje se samo pri čišćenju testnog čvora.{{end}}</p>
+  <p class="baz-recenica">Uz rok od <b>{{.KeepDays}}</b> dana sažimanje bi obrisalo <b>{{.Compactable}}</b> {{uzBroj .Compactable "verziju" "verzije" "verzija"}}.{{if .BrisanjePovijesti}} Prekidač <em>Brisanje povijesti verzija</em> je uključen: rok 0 briše svu povijest odmah. <em>Obriši spomenike</em> briše spomenik samo kad obrisani zapis u knjizi više nema nijednu stariju verziju, inače bi se zapis vratio pri idućem pokretanju; zato najprije sažmi knjigu.{{else}} Prekidač <em>Brisanje povijesti verzija</em> u <a href="/administracija/opcije">Opcijama</a> otključava rok 0 i brisanje spomenika. Uključuje se samo pri čišćenju testnog čvora.{{end}}</p>
   {{if .Permissions.IsGlobalAdmin}}
   <div class="adm-dno">
     <p class="form-help">Obnova iz knjige ponovno upisuje zadnje stanje svakog zapisa. Treba samo kad ugradnja paketa ili arhive javi „površina nije osvježena”.</p>
@@ -159,7 +159,7 @@
     <button type="submit" class="btn btn-primary">{{icon "download"}} Izdaj .cop</button>
     <button type="submit" name="oblik" value="db" class="btn btn-secondary" title="Stara SQLite arhiva bez potpisa i sadržaja">Stari oblik (.db)</button>
   </form>
-      <p class="form-help">Upišite područje, godinu ili oboje. Bez područja izdaju se sva područja te godine, a bez godine sve godine tog područja. Stari oblik je SQLite arhiva bez potpisa i sadržaja.</p>
+      <p class="form-help">Upiši područje, godinu ili oboje. Bez područja izdaju se sva područja te godine, a bez godine sve godine tog područja. Stari oblik je SQLite arhiva bez potpisa i sadržaja.</p>
       {{else}}<p class="form-help">Ovo računalo još ne drži nijedan kanal očitanja, dnevnika ni prijava.</p>{{end}}
     </section>
     <section class="upar-ploca" aria-labelledby="baz-ugradi">

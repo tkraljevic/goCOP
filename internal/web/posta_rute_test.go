@@ -567,7 +567,7 @@ func TestSlanjeNaZnanjeKrozRute(t *testing.T) {
 		t.Fatalf("traženje u adresaru:\n%.800s", w.Body.String())
 	}
 	// bez sektora se usporedba ne pokreće: svi odjednom preopterete poslužitelj
-	if loc := post("/users/exchange/usporedi", url.Values{}); !strings.Contains(loc, "Odaberite sektor") || strings.Contains(loc, "rezultat=") {
+	if loc := post("/users/exchange/usporedi", url.Values{}); !strings.Contains(loc, "Odaberi sektor") || strings.Contains(loc, "rezultat=") {
 		t.Errorf("usporedba bez sektora: %s", loc)
 	}
 	// stotine upita adresaru ne pokreće poveznica: GET samo pokazuje stranicu

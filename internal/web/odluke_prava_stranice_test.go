@@ -116,7 +116,7 @@ func TestPretplateBezObrazacaZaOstale(t *testing.T) {
 	if html := s.prikazi(t); !strings.Contains(html, obrasci[0]) || strings.Contains(html, "mijenja samo globalni administrator") {
 		t.Error("administrator iz lokalne mreže ne vidi obrazac za novu pretplatu")
 	}
-	if html := s.prikazi(t); !strings.Contains(html, "možete obrisati s ovog računala") {
+	if html := s.prikazi(t); !strings.Contains(html, "možeš obrisati s ovog računala") {
 		t.Error("administratoru uvod ne kaže da može obrisati")
 	}
 	obican := uvjetiZahtjeva{perms: &models.UserPermissions{}, adresa: adresaLokalno, korisnik: adminIvic}
@@ -153,7 +153,7 @@ func TestGumbGenerirajSamoZaDezurnogIAdministratora(t *testing.T) {
 	d := PrognozePageData{CurrentUser: &models.User{FullName: "P"}, Permissions: &models.UserPermissions{},
 		ActiveNav: "prognoze", MozeGenerirati: true}
 	html := iscrtaj(t, "prognoze_postavke.html", d)
-	if strings.Contains(html, `action="/prognoze/generiraj"`) || !strings.Contains(html, "Prognozu rukom pokreću dežurni operater, voditelj centra, uprava sektora i globalni administrator. Ako vam treba odmah, javite dežurnom.") {
+	if strings.Contains(html, `action="/prognoze/generiraj"`) || !strings.Contains(html, "Prognozu rukom pokreću dežurni operater, voditelj centra, uprava sektora i globalni administrator. Ako ti treba odmah, javi dežurnom.") {
 		t.Error("tko ne smije generirati vidi gumb ili ne vidi rečenicu")
 	}
 	d.SmijeGenerirati = true

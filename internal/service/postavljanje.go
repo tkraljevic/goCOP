@@ -54,7 +54,7 @@ func (s *UserService) PrviAdministrator(z PrviAdministratorZahtjev) (*models.Use
 	case !oblikKorisnickogImena.MatchString(z.Korisnik):
 		return nil, fmt.Errorf("%w: korisničko ime ima 2–40 znakova: mala slova, brojke, točku, crticu ili podvlaku (npr. aprimjer)", ErrInvalidUserData)
 	case z.Korisnik == "admin":
-		return nil, fmt.Errorf("%w: izaberite osobno korisničko ime, ne admin", ErrInvalidUserData)
+		return nil, fmt.Errorf("%w: izaberi osobno korisničko ime, ne admin", ErrInvalidUserData)
 	case z.Ime == "":
 		return nil, fmt.Errorf("%w: ime i prezime su obavezni", ErrInvalidUserData)
 	}

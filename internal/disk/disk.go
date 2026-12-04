@@ -76,9 +76,9 @@ func (d Disk) Poruka(cvor string) string {
 // Savjet kaže osobi za računalom što može učiniti
 func (d Disk) Savjet() string {
 	if d.Premjesti == "" {
-		return "Oslobodite mjesto na tom disku."
+		return "Oslobodi mjesto na tom disku."
 	}
-	return "Oslobodite mjesto ili premjestite " + d.Premjesti + " na drugi disk."
+	return "Oslobodi mjesto ili premjesti " + d.Premjesti + " na drugi disk."
 }
 
 // dovoljno je redak za dnevnik kad na disku opet ima dovoljno mjesta

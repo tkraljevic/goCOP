@@ -123,7 +123,7 @@ func TestPripremiJavljaDaPostavkiNema(t *testing.T) {
 	if kod := pripremiPostavke(cfg, "", "", &out); kod != 0 {
 		t.Fatalf("izlazni kod %d: %s", kod, out.String())
 	}
-	for _, mora := range []string{"nema " + filepath.Join(filepath.Dir(put), config.FileName), "Primjer se ne zapisuje", "pperic-server", "Vratite izvornu datoteku"} {
+	for _, mora := range []string{"nema " + filepath.Join(filepath.Dir(put), config.FileName), "Primjer se ne zapisuje", "pperic-server", "Vrati izvornu datoteku"} {
 		if !strings.Contains(out.String(), mora) {
 			t.Errorf("u ispisu nema %q:\n%s", mora, out.String())
 		}

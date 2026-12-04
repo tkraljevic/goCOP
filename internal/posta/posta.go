@@ -478,7 +478,7 @@ func NeispravneAdrese(s string) []string {
 // i koju domenu objavljuje. Vraća opis za administratora.
 func Ispitaj(ctx context.Context, p Postavke) (string, error) {
 	if !p.Podesena() {
-		return "", errors.New("upišite poslužitelj")
+		return "", errors.New("upiši poslužitelj")
 	}
 	if p.ews() {
 		_, z, err := ewsPozoviIzazov(ctx, p, Racun{Korisnik: "-", Lozinka: "-"}, ewsMapaPoslano)
@@ -486,7 +486,7 @@ func Ispitaj(ctx context.Context, p Postavke) (string, error) {
 			return fmt.Sprintf("Exchange na %s nudi prijavu sustava Windows; domena %s (%s).", p.Posluzitelj, z.NetBIOSDomena(), z.tekst(avDnsDomain)), nil
 		}
 		if errors.Is(err, ErrPrijava) {
-			return fmt.Sprintf("Poslužitelj %s traži prijavu, ali ne NTLM-om; provjerite adresu EWS-a.", p.Posluzitelj), nil
+			return fmt.Sprintf("Poslužitelj %s traži prijavu, ali ne NTLM-om; provjeri adresu EWS-a.", p.Posluzitelj), nil
 		}
 		return "", err
 	}

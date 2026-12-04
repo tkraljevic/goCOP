@@ -81,7 +81,7 @@ func main() {
 			ImeCvora: *imeCvora, Prvi: *prvi}); err != nil {
 			p.Pisi("Instalacija: %v", err)
 			postava.Poruka(naslov, "goCOP nije preuzet: "+err.Error()+
-				"\n\nPostava se ipak instalira; goCOP možete preuzeti kasnije iz ikone u traci.", true)
+				"\n\nPostava se ipak instalira; goCOP možeš preuzeti kasnije iz ikone u traci.", true)
 			os.Exit(1)
 		}
 	default:

@@ -81,8 +81,8 @@ func TestPregledUlaganja(t *testing.T) {
 		forma url.Values
 		ceka  string
 	}{
-		{"bez letve", ulaganjeForma(" ", "2026-03-01", "2026-03-01"), "zadajte letvu i razdoblje"},
-		{"bez razdoblja", ulaganjeForma("primjerovo", "", "2026-03-01"), "zadajte letvu i razdoblje"},
+		{"bez letve", ulaganjeForma(" ", "2026-03-01", "2026-03-01"), "zadaj letvu i razdoblje"},
+		{"bez razdoblja", ulaganjeForma("primjerovo", "", "2026-03-01"), "zadaj letvu i razdoblje"},
 		{"krivi od", ulaganjeForma("primjerovo", "1.3.2026.", "2026-03-01"), "datum „od“ se ne čita: "},
 		{"krivi do", ulaganjeForma("primjerovo", "2026-03-01", "sutra"), "datum „do“ se ne čita: "},
 		{"do prije od", ulaganjeForma("primjerovo", "2026-03-02", "2026-03-01"), "„do“ je prije „od“"},

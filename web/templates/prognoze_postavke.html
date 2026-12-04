@@ -182,7 +182,7 @@
     <div class="prog-napredak-traka"><div class="prog-napredak-ispuna" style="width:{{.Napredak.Postotak}}%"></div></div>
   </div>
   </div>
-  {{if not .SmijeGenerirati}}<p class="reg-card-sub">Prognozu rukom pokreću dežurni operater, voditelj centra, uprava sektora i globalni administrator. Ako vam treba odmah, javite dežurnom.</p>{{end}}
+  {{if not .SmijeGenerirati}}<p class="reg-card-sub">Prognozu rukom pokreću dežurni operater, voditelj centra, uprava sektora i globalni administrator. Ako ti treba odmah, javi dežurnom.</p>{{end}}
   <details class="prog-sklop prog-napredak-detalji"{{if .Napredak.Redci}} open{{end}}{{if not .Napredak.Redci}} hidden{{end}}>
     <summary><span class="prog-sklop-naslov">Detalji postupka</span>
       <span class="prog-sklop-opis">ispis zadnjeg kruga, korak po korak</span></summary>
@@ -196,7 +196,7 @@
 <section class="letva-ploca prog-ploca" id="ranije">
   <h2>Ranija prognoza</h2>
   <p>Svako izdanje čuva se 90 dana. Od starijih ostaje jedno na dan, uz nisku vodu četiri, a sva oko obrane, akata,
-    prijeđenih pragova i naglog porasta. Dan možete i označiti, pa se čuva cijeli. Najstarije izdanje u bazi je od {{.Ranije.Od}}. Odaberite dan i sat:
+    prijeđenih pragova i naglog porasta. Dan možeš i označiti, pa se čuva cijeli. Najstarije izdanje u bazi je od {{.Ranije.Od}}. Odaberi dan i sat:
     izvoz u Excel isti je kao za zadnje izdanje, s brojkama, upozorenjima, dnevnom prognozom i kišom toga izdanja, a
     mjerenja na grafovima sežu do sata izdanja. Koji dan daje satni, a koji dnevni model ide po izboru „Tablica, grafovi i izvoz”
     gore. Kad u tom satu prognoza nije izdana, nudi se najbliže ranije izdanje;
@@ -253,8 +253,8 @@
 {{if .SmijeNapomenu}}
 <section class="letva-ploca prog-ploca" id="napomena">
   <h2>Napomena o podacima</h2>
-  <p>Vide je svi prijavljeni na vrhu stranice Prognoze, a razmjenom stiže i na ostala računala. Upišite zašto
-    podaci ne stižu, npr. izvor mijenja adrese, i obrišite je kad to prođe. Najviše 500 znakova.</p>
+  <p>Vide je svi prijavljeni na vrhu stranice Prognoze, a razmjenom stiže i na ostala računala. Upiši zašto
+    podaci ne stižu, npr. izvor mijenja adrese, i obriši je kad to prođe. Najviše 500 znakova.</p>
   <form method="POST" action="/prognoze/napomena-podataka" class="prog-prikaz-obrazac">
     <div class="prog-postavke-polje"><label for="napomena_podataka">Napomena</label>
       <textarea name="napomena" id="napomena_podataka" class="form-control" rows="3" maxlength="500">{{.NapomenaPodataka}}</textarea></div>

@@ -24,7 +24,7 @@ import (
 // također je tuđa: SameSite=Lax je takvima kolačić slao, ova zaštita ne.
 
 // porukaTudjaStranica je razlog odbijanja koji vidi korisnik
-const porukaTudjaStranica = "Zahtjev je odbijen: poslala ga je druga stranica, a ne goCOP. Otvorite goCOP izravno i pokušajte ponovno."
+const porukaTudjaStranica = "Zahtjev je odbijen: poslala ga je druga stranica, a ne goCOP. Otvori goCOP izravno i pokušaj ponovno."
 
 // zastitaOdTudjihStranica odbija izmjene koje je pokrenula tuđa stranica
 func (s *Server) zastitaOdTudjihStranica(next http.Handler) http.Handler {

@@ -312,7 +312,7 @@ func (h *DBMaintHandler) HandleOcistiKnjigu(w http.ResponseWriter, r *http.Reque
 	obrisano := fmt.Sprintf("%d %s", n, models.UzBrojHR(n, "neispravna verzija", "neispravne verzije", "neispravnih verzija"))
 	vrsta, poruka := "success", "Iz knjige je obrisano "+obrisano+", a zapisi su obnovljeni iz knjige."
 	if _, err := repository.ReplaySurface(r.Context(), h.db(), h.rec); err != nil {
-		vrsta, poruka = "error", fmt.Sprintf("Obrisano je %s, ali zapisi se nisu obnovili iz knjige: %v. Pokrenite Obnovi zapise iz knjige.", obrisano, err)
+		vrsta, poruka = "error", fmt.Sprintf("Obrisano je %s, ali zapisi se nisu obnovili iz knjige: %v. Pokreni Obnovi zapise iz knjige.", obrisano, err)
 	}
 	redirectWith(w, r, "/administracija/baza", vrsta, poruka)
 }
@@ -354,7 +354,7 @@ func (h *DBMaintHandler) HandleExport(w http.ResponseWriter, r *http.Request) {
 	area, _ := strconv.Atoi(r.URL.Query().Get("area"))
 	year, _ := strconv.Atoi(r.URL.Query().Get("year"))
 	if area == 0 && year == 0 {
-		redirectWith(w, r, "/administracija/baza", "error", "Za izvoz odaberite bar područje ili godinu")
+		redirectWith(w, r, "/administracija/baza", "error", "Za izvoz odaberi bar područje ili godinu")
 		return
 	}
 	channels, err := h.peers.ChannelsFor(r.Context(), kind, area, year)
@@ -410,7 +410,7 @@ func (h *DBMaintHandler) HandleImport(w http.ResponseWriter, r *http.Request) {
 	}
 	file, header, err := r.FormFile("archive")
 	if err != nil {
-		redirectWith(w, r, "/administracija/baza", "error", "Odaberite datoteku arhive")
+		redirectWith(w, r, "/administracija/baza", "error", "Odaberi datoteku arhive")
 		return
 	}
 	defer file.Close()
@@ -465,7 +465,7 @@ func (h *DBMaintHandler) uveziCop(w http.ResponseWriter, r *http.Request, tmp st
 // porukaStaraBezMreze kaže zašto računalo izvan mreže ne uvozi staru .db
 // arhivu i što učiniti
 const porukaStaraBezMreze = "Stara .db arhiva nije uvezena. Nema potpis, a ovo računalo još nije u mreži, " +
-	"pa ne zna od koga je arhiva. Primite ovo računalo u mrežu, pa arhivu uvezite ponovno. " +
+	"pa ne zna od koga je arhiva. Primi ovo računalo u mrežu, pa arhivu uvezi ponovno. " +
 	"Vlastiti .cop paket ovo računalo ugrađuje i prije toga."
 
 // uveziStaruArhivu uvozi staru .db arhivu. Ona nema potpis, pa je globalni

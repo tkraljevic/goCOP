@@ -1490,7 +1490,7 @@ func krivulje(db *sql.DB, koren, samo string) (krivuljeGradnje, error) {
 func procitanoIzKrivulja(ime string, redaka, krivulja int, prazniNaKraju bool) error {
 	const (
 		stala     = "gradnja je stala i nije maknula nijednu krivulju protoka, jer "
-		ispravite = " Upišite krivulje u datoteku, ili samo zaglavlje ako letva krivulja nema, pa pokrenite gradnju ponovno."
+		ispravite = " Upiši krivulje u datoteku, ili samo zaglavlje ako letva krivulja nema, pa pokreni gradnju ponovno."
 	)
 	switch {
 	case redaka == 0:

@@ -209,7 +209,7 @@ func (h *MaintenanceHandler) HandleImportUpload(w http.ResponseWriter, r *http.R
 	}
 	f, hdr, err := r.FormFile("file")
 	if err != nil {
-		redirectWith(w, r, h.back(area)+"#uvoz", "error", "Odaberite datoteku ugovora (xlsx).")
+		redirectWith(w, r, h.back(area)+"#uvoz", "error", "Odaberi datoteku ugovora (xlsx).")
 		return
 	}
 	defer f.Close()
@@ -245,7 +245,7 @@ func (h *MaintenanceHandler) HandleImportWrite(w http.ResponseWriter, r *http.Re
 	}
 	token := r.FormValue("token")
 	if _, err := uuid.Parse(token); err != nil {
-		redirectWith(w, r, h.back(area)+"#uvoz", "error", "Učitana datoteka više ne čeka; učitajte je ponovno.")
+		redirectWith(w, r, h.back(area)+"#uvoz", "error", "Učitana datoteka više ne čeka; učitaj je ponovno.")
 		return
 	}
 	h.showImport(w, r, u, perms, area, token, r.FormValue("filename"), true)
@@ -255,7 +255,7 @@ func (h *MaintenanceHandler) HandleImportWrite(w http.ResponseWriter, r *http.Re
 func (h *MaintenanceHandler) showImport(w http.ResponseWriter, r *http.Request, u *models.User, perms *models.UserPermissions, area *models.Area, token, filename string, write bool) {
 	path := filepath.Join(importDir(), token+".xlsx")
 	if _, err := os.Stat(path); err != nil {
-		redirectWith(w, r, h.back(area)+"#uvoz", "error", "Učitana datoteka više ne čeka; učitajte je ponovno.")
+		redirectWith(w, r, h.back(area)+"#uvoz", "error", "Učitana datoteka više ne čeka; učitaj je ponovno.")
 		return
 	}
 	areas, _ := h.users.ListAreas("")

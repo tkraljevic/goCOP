@@ -10,12 +10,12 @@
 <div class="page-header">
   <div>
     <h1 class="page-title">Adresar tvrtke</h1>
-    <p class="page-desc">Osobe, adrese i telefoni iz adresara tvrtke (Exchange), kako ih vodi informatika. Čita se vašim računom e-pošte.{{if .VidiModul}} Imenik goCOP-a može se usporediti s adresarom i uskladiti.{{end}}</p>
+    <p class="page-desc">Osobe, adrese i telefoni iz adresara tvrtke (Exchange), kako ih vodi informatika. Čita se tvojim računom e-pošte.{{if .VidiModul}} Imenik goCOP-a može se usporediti s adresarom i uskladiti.{{end}}</p>
   </div>
 </div>
 {{if .VidiModul}}{{template "djelatniciKartice" "adresar"}}{{end}}
 
-{{if .TrebaLozinku}}<div class="alert alert-warning">Za čitanje adresara treba važeća lozinka e-pošte. Upišite je u <a href="/profile/posta">Profil › Lozinka e-pošte</a> pa pokušajte ponovno.</div>{{end}}
+{{if .TrebaLozinku}}<div class="alert alert-warning">Za čitanje adresara treba važeća lozinka e-pošte. Upiši je u <a href="/profile/posta">Profil › Lozinka e-pošte</a> pa pokušaj ponovno.</div>{{end}}
 
 <form method="GET" action="/users/exchange" class="dj-alati" role="search">
   <label class="dj-trazi ad-trazi">{{icon "search"}}<input type="search" name="trazi" value="{{.Upit}}" placeholder="ime, prezime ili adresa" aria-label="Traži u adresaru" autofocus></label>
@@ -29,12 +29,12 @@
     <label class="form-label" for="ad-sektor">{{term "sektor"}}</label>
     <div class="ad-usporedi-red">
       <select id="ad-sektor" name="sektor" class="form-control" required>
-        <option value="">— odaberite {{terml "sektor"}} —</option>
+        <option value="">— odaberi {{terml "sektor"}} —</option>
         {{range .Sektori}}<option value="{{.ID}}" {{if eq .ID $.Sektor}}selected{{end}}>{{.Name}}</option>{{end}}
       </select>
       <button type="submit" class="btn btn-primary">Usporedi imenik s adresarom</button>
     </div>
-    <p class="form-help">Uspoređuje se samo ono što odaberete u izborniku. Sve odjednom značilo bi stotine prijava na poslužitelj e-pošte, a on bi ih odbio i zaključao račun.</p>
+    <p class="form-help">Uspoređuje se samo ono što odabereš u izborniku. Sve odjednom značilo bi stotine prijava na poslužitelj e-pošte, a on bi ih odbio i zaključao račun.</p>
   </form>
 </section>
 {{end}}
@@ -71,7 +71,7 @@
     <span class="imenik-cip razlika">Traže odluku: <strong>{{.SRazlikom}}</strong></span>
     <span class="imenik-cip nema">Nema ih u adresaru: <strong>{{.NijeNadjeno}}</strong></span>
   </div>
-  <p class="form-help">Uspoređuju se e-pošta, mobitel i fiksni telefon. Brojevi se uspoređuju bez obzira na zapis (+385 98… je isto što i 098-…). <span class="imenik-oznaka novo">novo</span> = goCOP nema podatak, adresar ima; unaprijed označeno. <span class="imenik-oznaka drugacije">drugačije</span> = oba imaju, a razlikuju se; odlučite sami, jer goCOP može imati točniji terenski broj. Preuzeti brojevi upisuju se u obliku 0xx-xxx-xxx.</p>
+  <p class="form-help">Uspoređuju se e-pošta, mobitel i fiksni telefon. Brojevi se uspoređuju bez obzira na zapis (+385 98… je isto što i 098-…). <span class="imenik-oznaka novo">novo</span> = goCOP nema podatak, adresar ima; unaprijed označeno. <span class="imenik-oznaka drugacije">drugačije</span> = oba imaju, a razlikuju se; odluči, jer goCOP može imati točniji terenski broj. Preuzeti brojevi upisuju se u obliku 0xx-xxx-xxx.</p>
 
   {{if .SRazlikom}}
   <form method="POST" action="/users/exchange">
@@ -111,7 +111,7 @@
   <details class="imenik-detalji" open>
     <summary>Nema ih u adresaru tvrtke ({{.NijeNadjeno}})</summary>
     <ul>
-    {{range .NemaIh}}<li><a href="/users/{{.User.ID}}">{{.User.FullName}}</a> <span class="form-help">{{if gt .Kandidati 1}}u adresaru je više osoba tog imena; upišite mu adresu e-pošte u goCOP-u pa ponovite{{else}}vanjski suradnik, umirovljenik ili drugačije napisano ime{{end}}</span></li>{{end}}
+    {{range .NemaIh}}<li><a href="/users/{{.User.ID}}">{{.User.FullName}}</a> <span class="form-help">{{if gt .Kandidati 1}}u adresaru je više osoba tog imena; upiši mu adresu e-pošte u goCOP-u pa ponovi{{else}}vanjski suradnik, umirovljenik ili drugačije napisano ime{{end}}</span></li>{{end}}
     </ul>
   </details>
   {{end}}
