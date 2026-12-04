@@ -217,7 +217,7 @@ func TestRezervniKodoviJednomIBezSpremanja(t *testing.T) {
 
 	// kodovi vrijede samo na čvoru na kojem su napravljeni: profil to kaže
 	// i iz lokalne mreže upućuje na javni čvor
-	if b := o.posalji(zahtjevIzvana{stvarni: ana}, http.MethodGet, "/profile", nil).Body.String(); !strings.Contains(b, `Kodovi vrijede samo na čvoru <span class="mono">cop-laptop</span>`) || !strings.Contains(b, "napravi ih na javnom čvoru") {
+	if b := o.posalji(zahtjevIzvana{stvarni: ana}, http.MethodGet, "/profile", nil).Body.String(); !strings.Contains(b, `Kodovi vrijede samo na računalu <span class="mono">cop-laptop</span>`) || !strings.Contains(b, "napravi ih na stalnom računalu") {
 		t.Error("profil iz lokalne mreže mora reći da kodovi vrijede samo na ovom čvoru i uputiti na javni")
 	}
 	if b := o.posalji(zahtjevIzvana{stvarni: ana, izvana: true}, http.MethodGet, "/profile", nil).Body.String(); !strings.Contains(b, "kodovi napravljeni ovdje vrijede za prijavu izvana") {
