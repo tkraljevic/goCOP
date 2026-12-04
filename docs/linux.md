@@ -32,7 +32,7 @@ sudo ss -ltnup | grep -E ':(80|8080|4710|4711|4712|4713)\b'
 
 Ako naredba ništa ne ispiše, portovi su slobodni. Na računalu koje je prije
 služilo kao poslužitelj port 80 često drži drugi web poslužitelj (nginx,
-Apache). Ako vam ne treba, spremite mu postavke i uklonite ga, npr. za nginx
+Apache). Ako ne treba, njegove se postavke spreme, a on se ukloni, npr. za nginx
 na Ubuntuu:
 
 ```sh
@@ -42,8 +42,8 @@ sudo apt purge -y nginx nginx-common nginx-core
 sudo apt autoremove -y
 ```
 
-Ako vam treba, čvor će sam raditi na 8080 (u dnevniku piše `Port 80 nije
-dostupan … prelazim na :8080`), ili mu port zadajte u `gocop.toml`
+Ako treba, čvor će sam raditi na 8080 (u dnevniku piše `Port 80 nije
+dostupan … prelazim na :8080`), ili mu se port zada u `gocop.toml`
 (poglavlje 6).
 
 ## 1. Što se postavlja
@@ -206,7 +206,7 @@ Jedinica `gocop.service`:
 - ponovno pokreće program ako padne (`Restart=on-failure`) i kad ga
   administrator ponovno pokrene iz programa (izlazni kod 75);
 - javlja programu da je usluga sustava (`GOCOP_NADZOR=systemd`), pa
-  Administracija nudi gumb *Ponovno pokreni čvor*;
+  Administracija nudi gumb *Ponovno pokreni program*;
 - daje programu samo pravo vezanja na port 80
   (`CAP_NET_BIND_SERVICE`); bez njega bi program prešao na 8080;
 - ostatak sustava drži samo za čitanje (`ProtectSystem=strict`,
@@ -270,9 +270,9 @@ sudo systemctl enable --now ssh
 ```
 
 Ako je na računalu Tailscale, umjesto toga se može uključiti Tailscale SSH
-(`sudo tailscale set --ssh`). Tada se prijavljujete Tailscale računom, bez
+(`sudo tailscale set --ssh`). Tada se prijavljuje Tailscale računom, bez
 lozinke i bez ključeva, preko adrese iz Tailscalea (`ssh korisnik@100.x.y.z`).
-Ovisno o pravilima vaše Tailscale mreže, povremeno se traži potvrda u
+Ovisno o pravilima Tailscale mreže, povremeno se traži potvrda u
 pregledniku. Taj pristup radi samo preko Tailscalea, ne preko adrese u
 lokalnoj mreži.
 
@@ -283,8 +283,8 @@ lokalne mreže (`[web] tailscale_lokalno` u `gocop.toml`, zadano uključeno).
 ### Uključivanje u postojeću mrežu
 
 Na stranici `/postavljanje` novog čvora (npr. s laptopa u istoj mreži,
-`http://<adresa novog čvora>/postavljanje?kod=<kod>`) odaberite *Priključit
-ću se postojećoj mreži* → *Poveži ga s uredom* i uparite ga s računalom koje
+`http://<adresa novog čvora>/postavljanje?kod=<kod>`) odabere se *Postojeća
+mreža* → *Poveži s uredom* i čvor se upari s računalom koje
 drži ključ mreže ili ovlast za primanje. Na tom računalu uparivanje vodi i
 potvrđuje prijavljeni globalni administrator, i tek tada novi čvor postaje
 član mreže. Uparivanje ide preko porta 4711, koji poslije više ne treba
@@ -349,7 +349,7 @@ tunel. Program prije spremanja provjeri novu datoteku, staru ostavi kao
 `/var/lib/gocop/gocop.toml.<datum-vrijeme>` (zadnjih pet) i ne dira ručne
 komentare. Naziv čvora, port weba i portove razmjene (i `[povezivost]
 udp_port`), STUN poslužitelje, adresu u lokalnoj mreži za WEB sync, putanje
-i posrednike mijenja samo datoteka. Nakon spremanja gumb *Ponovno pokreni čvor* ugasi
+i posrednike mijenja samo datoteka. Nakon spremanja gumb *Ponovno pokreni program* ugasi
 čvor, a systemd ga za pet sekundi pokrene, isto kao
 `sudo systemctl restart gocop`. Vlastita jedinica bez `Restart=` ostavila bi
 ga ugašenog.
@@ -427,7 +427,7 @@ Web sučelje je obični HTTP. Pristup s interneta ide kroz tunel ili
 posrednika s HTTPS-om ispred čvora, nikad izravno na port 80. Čvorovi koji
 razmjenjuju kroz web tunel ne trebaju otvoren 4710.
 
-Razmjena s drugim vašim čvorovima preko Tailscalea ide na isti port 4710,
+Razmjena s drugim čvorovima iz iste Tailscale mreže ide na isti port 4710,
 a uparivanje preko Tailscale adrese na 4711, oboje na sučelju `tailscale0`.
 Pravilo `sudo ufw allow in on tailscale0` pokriva i njih. Isključuje se s `[sync] tailscale = false`; više u
 [INSTALACIJA.md](INSTALACIJA.md#2-mreža).
@@ -602,7 +602,7 @@ Izbornik ikone:
   Postava prima samo od usluge na portu ispod 1024 (zadani 80), a ne s
   rezervnog 8080, na kojem bi mogao odgovoriti i drugi program. Uz drugi
   port vraća se ručno (poglavlje 9). Bez dopuštenja stavka je isključena.
-- **Dnevnik čvora** otvara zadnjih 2000 redaka iz `journalctl -u gocop`.
+- **Dnevnik programa** otvara zadnjih 2000 redaka iz `journalctl -u gocop`.
   Dnevnik sustava smiju čitati članovi grupe `adm` ili `systemd-journal`
   (prvi korisnik na Ubuntuu je u grupi `adm`); za ostale je prazan.
 - **Pokreni pri prijavi** uključuje ili isključuje ikonu pri prijavi.

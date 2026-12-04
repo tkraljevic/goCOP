@@ -677,7 +677,7 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 		log.Printf("Zapis ovog čvora nije osvježen: %v", err)
 	}
 	mjerilo.korak("mreža čvora i potpis starih zapisa")
-	// Uloge ovog čvora za mrežu: preuzima li vodostaje, izdaje li prognozu
+	// Uloge ovog računala za mrežu: preuzima li vodostaje, izdaje li prognozu
 	_, ulogePostavljene, ulogeErr := peersService.UcitajUloge(context.Background())
 	if ulogeErr != nil {
 		log.Printf("Uloge čvora nisu pročitane: %v", ulogeErr)
