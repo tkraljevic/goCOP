@@ -198,7 +198,7 @@ func (s *Service) provjeriClanstvo(ctx context.Context, networkPub ed25519.Publi
 // ovlast njegova primatelja; inače nil. Rok i potpis se ovdje ne gledaju.
 func (s *Service) opozivClanstva(ctx context.Context, networkPub ed25519.PublicKey, m razmjena.Membership) error {
 	if s.opozvano(ctx, OpozivClanstva, m.DeviceKey, pokrivenoOd(m), opozivateljiClanstva(networkPub, m)...) {
-		return fmt.Errorf("%w: članstvo računala %s", ErrOpozvano, m.DeviceID)
+		return fmt.Errorf("%w: članstvo čvora %s", ErrOpozvano, m.DeviceID)
 	}
 	if o := m.Primatelj; o != nil && s.opozvano(ctx, OpozivOvlasti, o.DeviceKey, o.IssuedAt, networkPub) {
 		return fmt.Errorf("%w: ovlast primatelja %s, koji je primio %s", ErrOpozvano, o.DeviceID, m.DeviceID)
@@ -237,7 +237,7 @@ func (s *Service) provjeriOvlast(ctx context.Context, networkPub ed25519.PublicK
 		return err
 	}
 	if s.opozvano(ctx, OpozivOvlasti, o.DeviceKey, o.IssuedAt, networkPub) {
-		return fmt.Errorf("%w: ovlast računala %s", ErrOpozvano, o.DeviceID)
+		return fmt.Errorf("%w: ovlast čvora %s", ErrOpozvano, o.DeviceID)
 	}
 	return nil
 }
@@ -310,7 +310,7 @@ func (s *Service) izdajClanstvo(ctx context.Context, id string, kljuc ed25519.Pu
 	network := s.network
 	s.mu.Unlock()
 	if network == nil {
-		return razmjena.Membership{}, fmt.Errorf("ovo računalo nije ni u jednoj mreži")
+		return razmjena.Membership{}, fmt.Errorf("ovaj čvor nije ni u jednoj mreži")
 	}
 	sada := time.Now()
 	od, err := s.nakonOpoziva(ctx, OpozivClanstva, razmjena.PublicKeyString(kljuc), sada, network.Public, s.node.key.Public().(ed25519.PublicKey))
@@ -333,12 +333,12 @@ func (s *Service) izdajKaoPrimatelj(ctx context.Context, mreza ed25519.PublicKey
 	}
 	o := s.mojaOvlast(ctx)
 	if o == nil {
-		return razmjena.Membership{}, fmt.Errorf("ovo računalo ne smije primati članove: nema ključ mreže ni ovlast za primanje")
+		return razmjena.Membership{}, fmt.Errorf("ovaj čvor ne smije primati članove: nema ključ mreže ni ovlast za primanje")
 	}
 	// Odluke (23. 10. 2026.): uz ovlast treba i vlastito članstvo koje nije
 	// isteklo; u pričuvi računalo ne prima i ne obnavlja druge
 	if m, err := s.izabranoClanstvo(ctx, s.node.ID); err != nil || m.DeviceKey != s.node.PublicKey() || rokZa(m.ExpiresAt, sada, true).Stanje == RokPricuva {
-		return razmjena.Membership{}, fmt.Errorf("ovo računalo ne smije primati članove: njegovo članstvo u mreži je isteklo; obnovi ga (Ovo računalo i mreža, pod Mreža: Obnovi članstvo)")
+		return razmjena.Membership{}, fmt.Errorf("ovaj čvor ne smije primati članove: njegovo članstvo u mreži je isteklo; obnovite ga (Ovo računalo i mreža, pod Mreža: Obnovi članstvo)")
 	}
 	return razmjena.AdmitAsOd(s.node.key, *o, id, kljuc, sada, MembershipValidity)
 }
@@ -351,14 +351,14 @@ func (s *Service) IzdajOvlast(ctx context.Context, nodeID string) (razmjena.Ovla
 	network := s.network
 	s.mu.Unlock()
 	if network == nil {
-		return razmjena.Ovlast{}, fmt.Errorf("ovo računalo nije ni u jednoj mreži")
+		return razmjena.Ovlast{}, fmt.Errorf("ovaj čvor nije ni u jednoj mreži")
 	}
 	if nodeID == s.node.ID {
-		return razmjena.Ovlast{}, fmt.Errorf("ovo računalo drži ključ mreže; ovlast mu ne treba")
+		return razmjena.Ovlast{}, fmt.Errorf("ovaj čvor drži ključ mreže; ovlast mu ne treba")
 	}
 	m, err := s.izabranoClanstvo(ctx, nodeID)
 	if errors.Is(err, errNijeClan) {
-		return razmjena.Ovlast{}, fmt.Errorf("računalo %s nema valjano članstvo u mreži", nodeID)
+		return razmjena.Ovlast{}, fmt.Errorf("čvor %s nema valjano članstvo u mreži", nodeID)
 	}
 	if err != nil {
 		return razmjena.Ovlast{}, err
@@ -380,14 +380,14 @@ func (s *Service) OpozoviOvlast(ctx context.Context, nodeID string) ([]string, e
 	network := s.network
 	s.mu.Unlock()
 	if network == nil || !network.CanSign() {
-		return nil, fmt.Errorf("ovlast za primanje opoziva samo računalo koje drži ključ mreže")
+		return nil, fmt.Errorf("ovlast za primanje opoziva samo čvor koji drži ključ mreže")
 	}
 	ovlasti, err := s.ovlastiCvora(ctx, nodeID)
 	if err != nil {
 		return nil, err
 	}
 	if len(ovlasti) == 0 {
-		return nil, fmt.Errorf("računalo %s nema ovlast za primanje", nodeID)
+		return nil, fmt.Errorf("čvor %s nema ovlast za primanje", nodeID)
 	}
 	var pogodjeni []string
 	err = s.uTransakciji(ctx, func(tx *sql.Tx) error {
@@ -413,7 +413,7 @@ func (s *Service) vazeceOvlasti(ctx context.Context, koje func(razmjena.Ovlast) 
 	network := s.network
 	s.mu.Unlock()
 	if network == nil {
-		return nil, fmt.Errorf("ovo računalo nije ni u jednoj mreži")
+		return nil, fmt.Errorf("ovaj čvor nije ni u jednoj mreži")
 	}
 	sve, err := sadrzajiVerzija[razmjena.Ovlast](ctx, s.db, `SELECT payload FROM record_versions WHERE entity = ? ORDER BY version_id`, EntityOvlasti)
 	if err != nil {

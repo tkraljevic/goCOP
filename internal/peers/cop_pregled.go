@@ -92,9 +92,9 @@ func (s *Service) razlogOdbijanja(ctx context.Context, m CopManifest) string {
 func porukaIzdanja(m CopManifest, primljeno int, otisak string) string {
 	switch {
 	case m.Izdanje < primljeno:
-		return fmt.Sprintf("paket je izdanje %d, a od računala %s već je primljeno izdanje %d; starije se ne ugrađuje", m.Izdanje, m.Izdao, primljeno)
+		return fmt.Sprintf("paket je izdanje %d, a od čvora %s već je primljeno izdanje %d; starije se ne ugrađuje", m.Izdanje, m.Izdao, primljeno)
 	case m.Izdanje == primljeno && m.Otisak != otisak:
-		return fmt.Sprintf("izdanje %d od računala %s već je primljeno s drugim otiskom; paket se ne ugrađuje", m.Izdanje, m.Izdao)
+		return fmt.Sprintf("izdanje %d od čvora %s već je primljeno s drugim otiskom; paket se ne ugrađuje", m.Izdanje, m.Izdao)
 	}
 	return ""
 }

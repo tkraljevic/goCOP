@@ -40,7 +40,7 @@ import (
 var rokCekanjaUpisa = 30 * time.Second
 
 // errUpisZauzet: razgovor nije dočekao bravu upisa, pa primljeno nije upisano
-var errUpisZauzet = errors.New("primljeno nije upisano jer ovo računalo dulje od pola minute upisuje ono što je primio u drugim razgovorima ili uvozom; stiže sljedećom razmjenom")
+var errUpisZauzet = errors.New("primljeno nije upisano jer ovaj čvor dulje od pola minute upisuje ono što je primio u drugim razgovorima ili uvozom; stiže sljedećom razmjenom")
 
 // razlogUpisZauzet je odbijenica ostatka razgovora kad pozvani čvor nije
 // dočekao bravu upisa
@@ -388,7 +388,7 @@ type odbijenaRazmjena struct {
 	kod    razmjena.KodRazloga
 }
 
-func (e odbijenaRazmjena) Error() string { return "računalo odbilo razmjenu: " + e.razlog }
+func (e odbijenaRazmjena) Error() string { return "čvor odbio razmjenu: " + e.razlog }
 
 // neocekivanaPoruka je greška za poruku druge strane koja nije ona koju
 // razgovor čeka; odbijenica nosi razlog i kod druge strane. Pamti se i

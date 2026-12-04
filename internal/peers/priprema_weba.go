@@ -525,5 +525,5 @@ func (pw *pripremeWeba) pauzeDo(sad time.Time) map[string]time.Time {
 // opisPripreme je greška kruga kad do računala nema puta, a WEB sync se
 // priprema
 func opisPripreme(nodeID string) error {
-	return fmt.Errorf("računalo %s: %w; razmjena kreće čim bude spreman", nodeID, ErrWebSyncSePriprema)
+	return fmt.Errorf("čvor %s: %w; razmjena kreće čim bude spreman", nodeID, ErrWebSyncSePriprema)
 }

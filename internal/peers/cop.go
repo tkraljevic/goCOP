@@ -427,10 +427,10 @@ func (s *Service) UveziCop(ctx context.Context, put string) (CopIzvjestaj, error
 	}
 	if err == nil {
 		if m.Izdanje < primljeno {
-			return rep, fmt.Errorf("paket je izdanje %d, a od računala %s već je primljeno izdanje %d; starije se ne ugrađuje", m.Izdanje, m.Izdao, primljeno)
+			return rep, fmt.Errorf("paket je izdanje %d, a od čvora %s već je primljeno izdanje %d; starije se ne ugrađuje", m.Izdanje, m.Izdao, primljeno)
 		}
 		if m.Izdanje == primljeno && m.Otisak != primljeniOtisak {
-			return rep, fmt.Errorf("izdanje %d od računala %s već je primljeno s drugim otiskom; paket se ne ugrađuje", m.Izdanje, m.Izdao)
+			return rep, fmt.Errorf("izdanje %d od čvora %s već je primljeno s drugim otiskom; paket se ne ugrađuje", m.Izdanje, m.Izdao)
 		}
 	}
 	// zapise čvor uzima po svojoj pretplati i ogradi, kao razmjenom
@@ -505,7 +505,7 @@ func (s *Service) izdavacCopa(ctx context.Context, m CopManifest, rep *CopIzvjes
 		return err
 	}
 	if !s.vlastitiKljuc(javni) {
-		return fmt.Errorf("paket je izdalo računalo %[1]s. Ovo računalo još nije u mreži, pa ne može provjeriti je li %[1]s u istoj mreži. Primi ovo računalo u mrežu, pa paket ugradi ponovno", m.Izdao)
+		return fmt.Errorf("paket je izdalo računalo %[1]s. Ovo računalo još nije u mreži, pa ne može provjeriti je li %[1]s u istoj mreži. Primite ovo računalo u mrežu, pa paket ugradite ponovno", m.Izdao)
 	}
 	return nil
 }
@@ -529,11 +529,11 @@ func (s *Service) izdavacClan(ctx context.Context, izdao string, javni ed25519.P
 		return false, nil
 	}
 	if !s.trusted(javni, nil) {
-		return false, fmt.Errorf("paket je potpisalo računalo %s koje nije član naše mreže", izdao)
+		return false, fmt.Errorf("paket je potpisao čvor %s koji nije član naše mreže", izdao)
 	}
 	m, err := scanMembership(s.db.QueryRowContext(ctx, `SELECT `+stupciClanstva+` FROM memberships WHERE node_id = ?`, izdao))
 	if err != nil || s.provjeriClanstvo(ctx, network.Public, m, javni) != nil {
-		return false, fmt.Errorf("paket kaže da ga je izdalo računalo %s, a potpisao ga je drugi član mreže, pa se ne ugrađuje", izdao)
+		return false, fmt.Errorf("paket kaže da ga je izdao čvor %s, a potpisao ga je drugi član mreže, pa se ne ugrađuje", izdao)
 	}
 	return true, nil
 }

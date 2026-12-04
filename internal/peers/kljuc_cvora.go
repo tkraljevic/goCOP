@@ -39,7 +39,7 @@ type KljucNedostaje struct {
 }
 
 func (e *KljucNedostaje) Error() string {
-	poruka := fmt.Sprintf("nema ključa računala %s, a baza %s već ima podatke", e.Kljuc, e.Baza)
+	poruka := fmt.Sprintf("nema ključa čvora %s, a baza %s već ima podatke", e.Kljuc, e.Baza)
 	if e.Postavke != "" {
 		poruka += "; uz bazu nema ni postavki " + e.Postavke
 	}
@@ -70,7 +70,7 @@ func ProvjeriKljucCvora(dbPath string, dopustiNovi bool) (noviIdentitet bool, er
 	}
 	ima, err := knjigaImaZapisa(dbPath)
 	if err != nil {
-		return false, fmt.Errorf("ključ računala %s ne postoji, a ne može se provjeriti ima li baza %s podataka: %w", kljuc, dbPath, err)
+		return false, fmt.Errorf("ključ čvora %s ne postoji, a ne može se provjeriti ima li baza %s podataka: %w", kljuc, dbPath, err)
 	}
 	if !ima {
 		return false, nil

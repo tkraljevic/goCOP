@@ -191,7 +191,7 @@ func TestOdbijenaTailscaleRazmjenaNepoznatogCvora(t *testing.T) {
 		t.Errorf("dnevnik: %d, %q", n, redak)
 	}
 	// tekst odbijenice ostaje kakav je bio: „čvor odbio razmjenu: razlog”
-	if got := (odbijenaRazmjena{razmjena.RazlogZauzet, razmjena.KodZauzet}).Error(); got != "računalo odbilo razmjenu: "+razmjena.RazlogZauzet {
+	if got := (odbijenaRazmjena{razmjena.RazlogZauzet, razmjena.KodZauzet}).Error(); got != "čvor odbio razmjenu: "+razmjena.RazlogZauzet {
 		t.Errorf("tekst odbijenice: %q", got)
 	}
 	if b.odbioTailscale(ctxRub, "tudji-laptop", fmt.Errorf("veza prekinuta")) || b.odbioTailscale(ctxRub, "tudji-laptop", odbijenaRazmjena{razmjena.RazlogZauzet, razmjena.KodZauzet}) {

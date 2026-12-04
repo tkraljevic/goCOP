@@ -160,7 +160,7 @@ func (s *Service) ZahtjevNaCekanju() (zahtjev []byte, kod string, ok bool) {
 // kodom za primanje; prethodni zahtjev time više ne vrijedi
 func (s *Service) NapraviZahtjev() ([]byte, string, error) {
 	if n := s.NetworkInfo(); n != nil {
-		return nil, "", fmt.Errorf("ovo računalo je već u mreži %q", n.Name)
+		return nil, "", fmt.Errorf("ovaj čvor je već u mreži %q", n.Name)
 	}
 	kod := noviKodPrimanja()
 	sol := make([]byte, 16)
@@ -207,7 +207,7 @@ func (s *Service) ProcitajZahtjev(raw []byte) (Zahtjev, error) {
 		return z, errors.New("to nije zahtjev za primanje u goCOP mrežu (ili je iz drugog izdanja programa)")
 	}
 	if err := s.provjeriImeZahtjeva(z.Cvor); err != nil {
-		return z, fmt.Errorf("ime računala u zahtjevu: %w", err)
+		return z, fmt.Errorf("ime čvora u zahtjevu: %w", err)
 	}
 	return z, z.provjeriPotpis()
 }
@@ -280,7 +280,7 @@ func (s *Service) PrimiZahtjev(ctx context.Context, raw []byte, kod string, sOvl
 	network := s.network
 	s.mu.Unlock()
 	if network == nil {
-		return nil, errors.New("ovo računalo nije ni u jednoj mreži")
+		return nil, errors.New("ovaj čvor nije ni u jednoj mreži")
 	}
 	pub, _ := razmjena.ParsePublicKey(z.Kljuc) // ProcitajZahtjev ga je provjerio
 	ovlast, cvorovi, err := s.prijeUpisaPrimljenog(ctx, *network, z.Cvor, pub, sOvlascu)
@@ -366,7 +366,7 @@ func (z Zahtjev) kljucAkoKodOdgovara(kod string) ([]byte, error) {
 		return nil, err
 	}
 	if !dokazOdgovara(kljuc, verzijaZahtjeva, z.signedBytes(), z.Dokaz) {
-		return nil, fmt.Errorf("%w zahtjevu: provjeri kod s čovjekom na tom računalu; ako se i dalje ne slaže, zahtjev je možda podmetnut — neka napravi novi", ErrKodPrimanja)
+		return nil, fmt.Errorf("%w zahtjevu: provjerite kod s čovjekom na tom računalu; ako se i dalje ne slaže, zahtjev je možda podmetnut — neka napravi novi", ErrKodPrimanja)
 	}
 	return kljuc, nil
 }
@@ -454,13 +454,13 @@ func (s *Service) provjeriSadrzajPotvrde(p Potvrda) error {
 		return fmt.Errorf("ključ mreže u potvrdi: %w", err)
 	}
 	if p.Clanstvo.DeviceID != s.node.ID || p.Clanstvo.DeviceKey != s.node.PublicKey() {
-		return fmt.Errorf("potvrda je izdana računalu %s, ne ovom (%s)", p.Clanstvo.DeviceID, s.node.ID)
+		return fmt.Errorf("potvrda je izdana čvoru %s, ne ovom (%s)", p.Clanstvo.DeviceID, s.node.ID)
 	}
 	if err := p.Clanstvo.Verify(mrezni, s.node.key.Public().(ed25519.PublicKey), time.Now()); err != nil {
 		return fmt.Errorf("članstvo u potvrdi ne vrijedi: %w", err)
 	}
 	if n := s.NetworkInfo(); n != nil && n.PublicKey != p.KljucMreze {
-		return fmt.Errorf("ovo računalo je već u drugoj mreži (%q)", n.Name)
+		return fmt.Errorf("ovaj čvor je već u drugoj mreži (%q)", n.Name)
 	}
 	return nil
 }
@@ -470,14 +470,14 @@ func (s *Service) provjeriSadrzajPotvrde(p Potvrda) error {
 func (s *Service) provjeriDokazPotvrde(raw []byte, p Potvrda) error {
 	zahtjev, kod, ok := s.ZahtjevNaCekanju()
 	if !ok {
-		return errors.New("ovo računalo nema zahtjev na čekanju — napravi zahtjev, pošalji ga primatelju i učitaj potvrdu koju vrati")
+		return errors.New("ovo računalo nema zahtjev na čekanju — napravite zahtjev, pošaljite ga primatelju i učitajte potvrdu koju vrati")
 	}
 	var z Zahtjev
 	if err := json.Unmarshal(zahtjev, &z); err != nil {
 		return err
 	}
 	if p.Sol != z.Sol {
-		return fmt.Errorf("potvrda odgovara starijem zahtjevu ovog računala; traži potvrdu za zadnji zahtjev (kod %s)", kod)
+		return fmt.Errorf("potvrda odgovara starijem zahtjevu ovog računala; tražite potvrdu za zadnji zahtjev (kod %s)", kod)
 	}
 	sol, _ := base64.StdEncoding.DecodeString(z.Sol)
 	kljuc, err := kljucIzKoda(kod, sol)

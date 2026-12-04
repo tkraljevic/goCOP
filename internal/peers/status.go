@@ -453,20 +453,20 @@ func (s *Service) Status(ctx context.Context, lan bool) (*Status, error) {
 func (s *Service) alerts(st *Status, every time.Duration, now time.Time) []string {
 	var out []string
 	if st.Network == nil {
-		out = append(out, "Ovo računalo nije ni u jednoj mreži: nema razmjene ni s kim. Upari ga s uredom ili osnuj mrežu.")
+		out = append(out, "Ovaj čvor nije ni u jednoj mreži: nema razmjene ni s kim. Uparite ga s uredom ili osnujte mrežu.")
 		return out
 	}
 	if st.Total == 0 {
-		out = append(out, "Nema nijednog poznatog računala. Upari bar jedno.")
+		out = append(out, "Nema nijednog poznatog čvora. Uparite bar jedan.")
 		return out
 	}
 	if !st.AutoSync {
 		out = append(out, "Automatska sinkronizacija je isključena; podaci se razmjenjuju samo na ručni zahtjev.")
 	}
 	if st.LastOK == nil {
-		out = append(out, "Još nijedna razmjena nije uspjela ni s jednim računalom.")
+		out = append(out, "Još nijedna razmjena nije uspjela ni s jednim čvorom.")
 	} else if now.Sub(*st.LastOK) > 3*every {
-		out = append(out, fmt.Sprintf("Ni s kim nije bilo uspješne razmjene od %s; provjeri mrežu i adrese računala.", st.LastOK.Local().Format("02.01. 15:04")))
+		out = append(out, fmt.Sprintf("Ni s kim nije bilo uspješne razmjene od %s; provjerite mrežu i adrese čvorova.", st.LastOK.Local().Format("02.01. 15:04")))
 	}
 	hasPublic := false
 	for _, p := range st.Peers {
@@ -486,14 +486,14 @@ func (s *Service) alerts(st *Status, every time.Duration, now time.Time) []strin
 				models.UzBrojHR(p.State.Fails, "pokušaj", "pokušaja", "pokušaja")))
 		}
 		if p.bezAdrese() {
-			out = append(out, fmt.Sprintf("%s: nema nijednu poznatu adresu, pa ga ovo računalo ne može nazvati.", label(p.Peer)))
+			out = append(out, fmt.Sprintf("%s: nema nijednu poznatu adresu, pa ga ovaj čvor ne može nazvati.", label(p.Peer)))
 		}
 		if st.Program != "" {
 			switch {
 			case p.State.Program != "" && p.State.Program != st.Program:
-				out = append(out, fmt.Sprintf("Računalo %s radi na %s, ovo na %s — nadogradi starije.", label(p.Peer), p.State.Program, st.Program))
+				out = append(out, fmt.Sprintf("Čvor %s radi na %s, ovaj na %s — nadogradite stariji čvor.", label(p.Peer), p.State.Program, st.Program))
 			case p.State.Program == "" && p.State.ProgramPoznat && p.State.LastOK != nil:
-				out = append(out, fmt.Sprintf("Računalo %s radi na verziji starijoj od %s (ne javlja verziju) — nadogradi ga.", label(p.Peer), st.Program))
+				out = append(out, fmt.Sprintf("Čvor %s radi na verziji starijoj od %s (ne javlja verziju) — nadogradite ga.", label(p.Peer), st.Program))
 			}
 		}
 	}
@@ -501,7 +501,7 @@ func (s *Service) alerts(st *Status, every time.Duration, now time.Time) []strin
 		hasPublic = true
 	}
 	if !hasPublic && st.Total > 0 {
-		out = append(out, "Nijedno računalo nema javnu adresu: razmjena radi samo unutar lokalne mreže.")
+		out = append(out, "Nijedan čvor nema javnu adresu: razmjena radi samo unutar lokalne mreže.")
 	}
 	return out
 }
@@ -518,7 +518,7 @@ func (s *Service) upozorenjeNeispravnih() []string {
 	if n == 0 {
 		return nil
 	}
-	return []string{fmt.Sprintf("Razmjena drugim računalima ne šalje %d %s. Ostali podaci razmjenjuju se normalno. Javi administratoru: pojedinosti su u dnevniku programa.",
+	return []string{fmt.Sprintf("Razmjena drugim računalima ne šalje %d %s. Ostali podaci razmjenjuju se normalno. Javite administratoru: pojedinosti su u dnevniku programa.",
 		n, models.UzBrojHR(n, "zapis koji u bazi ovog računala nije ispravan", "zapisa koji u bazi ovog računala nisu ispravni", "zapisa koji u bazi ovog računala nisu ispravni"))}
 }
 

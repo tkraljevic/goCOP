@@ -925,7 +925,7 @@ func spomeniciZaBrisanje() (string, []any) {
 
 // ErrVazecaVerzija: verzija je zadnja verzija živog zapisa i ne briše se
 // zasebno; briše se zapis
-var ErrVazecaVerzija = errors.New("to je važeća verzija zapisa; obriši sam zapis, ne povijest")
+var ErrVazecaVerzija = errors.New("to je važeća verzija zapisa; obrišite sam zapis, ne povijest")
 
 // ErrZapisOBrisanju: verzija je spomenik, zadnja verzija obrisanog zapisa.
 // Bez nje bi zadnja bila starija, živa verzija, pa bi obnova površine i
