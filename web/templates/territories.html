@@ -148,7 +148,7 @@
         <div class="karta-jedinice-glava">
           <div>
             <div class="karta-jedinice-naslov" id="ploca-naslov">Pojedinačne jedinice</div>
-            <div class="text-xs c-muted" id="ploca-podnaslov">Odaberite županiju za popis gradova, općina i naselja</div>
+            <div class="text-xs c-muted" id="ploca-podnaslov">Odaberi županiju za popis gradova, općina i naselja</div>
           </div>
           <button type="button" id="gumb-zatvori-plocu" class="karta-jedinice-zatvori" title="Zatvori" aria-label="Zatvori">&times;</button>
         </div>
@@ -204,7 +204,7 @@
 
         <div id="ploca-lista-jedinica" class="karta-jedinice-tijelo">
           <div class="karta-jedinice-prazno">
-            Odaberite županiju u izborniku iznad ili kliknite na nju na karti za upravljanje pojedinim gradovima, općinama i naseljima.
+            Odaberi županiju u izborniku iznad ili klikni na nju na karti za upravljanje pojedinim gradovima, općinama i naseljima.
           </div>
         </div>
         </div>
@@ -348,7 +348,7 @@
       {{if $.Permissions.IsGlobalAdmin}}
       <td class="text-right nowrap">
         <a href="/territories/municipalities/{{.ID}}/edit" class="btn btn-sm btn-secondary" title="Uredi: {{.Name}}">{{icon "pencil"}}<span class="usluga-samo-usko"> Uredi</span></a>
-        <form action="/territories/municipality/delete" method="POST" onsubmit="return confirm('Jeste li sigurni da želite obrisati jedinicu {{.Name}} i sva njena naselja?');" class="d-inline">
+        <form action="/territories/municipality/delete" method="POST" onsubmit="return confirm('Sigurno želiš obrisati jedinicu {{.Name}} i sva njena naselja?');" class="d-inline">
           <input type="hidden" name="id" value="{{.ID}}">
           <input type="hidden" name="county_id" value="{{.CountyID}}">
           <button type="submit" class="btn btn-sm btn-secondary btn-opasno" title="Obriši: {{.Name}}">{{icon "trash"}}<span class="usluga-samo-usko"> Obriši</span></button>
