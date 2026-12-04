@@ -954,11 +954,17 @@ func Ugradi(db *sql.DB, baza string, s *Sadrzaj) error {
 		`DELETE FROM profil_tocke WHERE profil IN (SELECT id FROM profili WHERE letva = ?)`,
 		`DELETE FROM profili WHERE letva = ?`,
 		`DELETE FROM promjene_kote WHERE letva = ?`,
-		`DELETE FROM spoj WHERE letva = ?`,
 	} {
 		if _, err := tx.Exec(q, letva); err != nil {
 			return fmt.Errorf("čišćenje prethodnog izdanja: %w", err)
 		}
+	}
+	pisac, err := noviPisacSpoja(tx)
+	if err == nil {
+		err = pisac.obrisi(letva, "")
+	}
+	if err != nil {
+		return fmt.Errorf("čišćenje prethodnog izdanja: %w", err)
 	}
 	if err := pospremiSirotista(tx); err != nil {
 		return err
