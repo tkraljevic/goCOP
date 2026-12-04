@@ -71,7 +71,7 @@ func TestPregledUlaganja(t *testing.T) {
 	if kod, _ := pregled(o.marko, o.markoOvl, ulaganjeForma("primjerovo", "2026-03-01", "2026-03-01")); kod != http.StatusForbidden {
 		t.Errorf("osoba bez letve: %d", kod)
 	}
-	if _, html := pregled(o.pero, o.peroOvl, ulaganjeForma("primjerovo", "2026-03-01", "2026-03-01")); porukaGreske(html) != "Ovaj čvor ne može ulagati — nema stablo s datotekama ili ne zna gdje arhiva stoji." {
+	if _, html := pregled(o.pero, o.peroOvl, ulaganjeForma("primjerovo", "2026-03-01", "2026-03-01")); porukaGreske(html) != "Ovo računalo ne može ulagati — nema stablo s datotekama ili ne zna gdje arhiva stoji." {
 		t.Errorf("bez operativne baze: %q", porukaGreske(html))
 	}
 
@@ -81,8 +81,8 @@ func TestPregledUlaganja(t *testing.T) {
 		forma url.Values
 		ceka  string
 	}{
-		{"bez letve", ulaganjeForma(" ", "2026-03-01", "2026-03-01"), "zadajte letvu i razdoblje"},
-		{"bez razdoblja", ulaganjeForma("primjerovo", "", "2026-03-01"), "zadajte letvu i razdoblje"},
+		{"bez letve", ulaganjeForma(" ", "2026-03-01", "2026-03-01"), "zadaj letvu i razdoblje"},
+		{"bez razdoblja", ulaganjeForma("primjerovo", "", "2026-03-01"), "zadaj letvu i razdoblje"},
 		{"krivi od", ulaganjeForma("primjerovo", "1.3.2026.", "2026-03-01"), "datum „od“ se ne čita: "},
 		{"krivi do", ulaganjeForma("primjerovo", "2026-03-01", "sutra"), "datum „do“ se ne čita: "},
 		{"do prije od", ulaganjeForma("primjerovo", "2026-03-02", "2026-03-01"), "„do“ je prije „od“"},
@@ -221,11 +221,11 @@ func TestUlaganjeIPospremanje(t *testing.T) {
 func TestUlaganjeBezBaze(t *testing.T) {
 	o := novaOkolinaVrata(t)
 	w := o.zovi(o.h.UloziOcitanja, o.pero, o.peroOvl, "/", ulaganjeForma("primjerovo", "2026-03-01", "2026-03-01"))
-	if g := porukaGreske(htmlUTekst(w.Body.String())); g != "Ovaj čvor ne može ulagati — nema stablo s datotekama ili ne zna gdje arhiva stoji." {
+	if g := porukaGreske(htmlUTekst(w.Body.String())); g != "Ovo računalo ne može ulagati — nema stablo s datotekama ili ne zna gdje arhiva stoji." {
 		t.Errorf("ulaganje bez baze: %q", g)
 	}
 	w = o.zovi(o.h.Pospremi, o.pero, o.peroOvl, "/", url.Values{"postaja": {idPrimjerova}})
-	if g := porukaGreske(htmlUTekst(w.Body.String())); g != "Ovaj čvor ne može pospremati — ne zna gdje arhiva stoji." {
+	if g := porukaGreske(htmlUTekst(w.Body.String())); g != "Ovo računalo ne može pospremati — ne zna gdje arhiva stoji." {
 		t.Errorf("pospremanje bez baze: %q", g)
 	}
 }
@@ -242,7 +242,7 @@ func TestMakniSirotana(t *testing.T) {
 	if kod, _, _ := makni(o.marko, o.markoOvl, forma); kod != http.StatusForbidden {
 		t.Errorf("bez letve: %d", kod)
 	}
-	if _, _, g := makni(o.pero, o.peroOvl, forma); g != "Ovaj čvor ne može uređivati arhivu." {
+	if _, _, g := makni(o.pero, o.peroOvl, forma); g != "Ovo računalo ne može uređivati arhivu." {
 		t.Errorf("bez micanja: %q", g)
 	}
 	var trazeno []string

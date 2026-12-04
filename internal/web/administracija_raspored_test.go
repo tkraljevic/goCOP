@@ -223,8 +223,8 @@ func TestPrviKoraciDokUstrojNijeGotov(t *testing.T) {
 			t.Errorf("Prvi koraci nemaju %s", href)
 		}
 	}
-	if strings.Count(koraci, "bez-provjere") != 2 || strings.Count(koraci, "pogledajte sami</span>") != 2 {
-		t.Error("Uvozi i Uloge moraju stajati bez kvačice, uz „pogledajte sami”")
+	if strings.Count(koraci, "bez-provjere") != 2 || strings.Count(koraci, "pogledaj</span>") != 2 {
+		t.Error("Uvozi i Uloge moraju stajati bez kvačice, uz „pogledaj”")
 	}
 
 	// nazivi spremljeni: kvačica samo uz njih

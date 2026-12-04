@@ -28,7 +28,7 @@ func arhivaSNizom(t *testing.T, izvor string) (*sql.DB, string) {
 		t.Fatal(err)
 	}
 	id, _ := res.LastInsertId()
-	for i, v := range []float64{776, 774} {
+	for i, v := range []float64{683, 679} {
 		if _, err := db.Exec(`INSERT INTO ocitanja (niz, vrijeme, vrijednost) VALUES (?,?,?)`,
 			id, 1371186000+int64(i)*3600, v); err != nil {
 			t.Fatal(err)
@@ -171,7 +171,7 @@ func TestNoviIzvorUlaziUPopisPriIstojGradnji(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(mapa, "vukovar_bas-nov_vodostaj_satni_2013.csv"),
-		[]byte("vrijeme_utc;vodostaj_cm\n2013-06-14 05:00:00;776\n"), 0o644); err != nil {
+		[]byte("vrijeme_utc;vodostaj_cm\n2013-06-14 05:00:00;683\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	baza := filepath.Join(t.TempDir(), "a.db")

@@ -62,7 +62,7 @@ func TestCvorBezKljucaPodPostavomCekaZatvaranjeUlaza(t *testing.T) {
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	if z.Izdanje != verzijaPrograma || !z.Radi || !strings.Contains(z.Odbijeno, "nema ključa čvora") {
+	if z.Izdanje != verzijaPrograma || !z.Radi || !strings.Contains(z.Odbijeno, "nema ključa računala") {
 		t.Errorf("/zdravlje: %+v", z)
 	}
 	odg, err := http.Get("http://" + adresa + "/")
@@ -89,7 +89,7 @@ func TestCvorBezKljucaPodPostavomCekaZatvaranjeUlaza(t *testing.T) {
 			t.Errorf("odbijeno pokretanje zapisalo je %s: %v", datoteka, err)
 		}
 	}
-	for _, mora := range []string{"Čvor se ne pokreće", "ostaje upaljen dok ga ona ne zaustavi, da ga pri nadogradnji ne zamijeni prethodnim izdanjem, koje ovu provjeru možda nema.", "Standardni ulaz zatvoren"} {
+	for _, mora := range []string{"Program se ne pokreće", "ostaje upaljen dok ga ona ne zaustavi, da ga pri nadogradnji ne zamijeni prethodnim izdanjem, koje ovu provjeru možda nema.", "Standardni ulaz zatvoren"} {
 		if !strings.Contains(dnevnik.String(), mora) {
 			t.Errorf("u dnevniku nema %q:\n%s", mora, dnevnik)
 		}

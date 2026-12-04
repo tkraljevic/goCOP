@@ -51,12 +51,12 @@ const (
 // VrsteBiljeske su ponuđene vrste s objašnjenjem, po redu kojim se nude.
 var VrsteBiljeske = []struct{ Vrsta, Naziv, Opis string }{
 	{"", "obična napomena", "samo tekst, bez posljedice na brojke"},
-	{BiljeskaVrh, "očitan maksimum", "ulazi u zabilježene ekstreme; jače od nagađanja iz dojava"},
-	{BiljeskaDno, "očitan minimum", "ulazi u zabilježene ekstreme"},
+	{BiljeskaVrh, "očitan maksimum", "očitan je vrh vala; zabilježeni najviši vodostaj letve zasad se ne mijenja"},
+	{BiljeskaDno, "očitan minimum", "očitano je dno vala; zabilježeni najniži vodostaj letve zasad se ne mijenja"},
 	{BiljeskaIznad, "voda preko letve", "vrijednost je donja granica, ne mjerenje"},
 	{BiljeskaIspod, "letva na suhom", "vrijednost je gornja granica"},
 	{BiljeskaProcjena, "procjena, nije očitano", "vrijednost je čovjekova procjena"},
-	{BiljeskaNepouzdano, "nepouzdano očitanje", "ne odlučuje o ekstremu ni o fazi obrane"},
+	{BiljeskaNepouzdano, "nepouzdano očitanje", "vrijednost je upitna; uz nju stoji siva značka, a vodostaj se i dalje broji kao očitan"},
 	{BiljeskaDogadaj, "događaj", "kontekst; ne dira brojku"},
 }
 

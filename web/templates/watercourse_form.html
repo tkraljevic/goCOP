@@ -124,7 +124,7 @@
   <section class="list-kartica">
   <h3>Na karti i letve</h3>
   {{if .IsEdit}}
-  <p class="form-help">{{if .Water.HasGeometry}}Ucrtano. {{else}}Još nije ucrtano. {{end}}Tok ili površina crta se na Karti, a KML ili GeoJSON učitava se na kartici vode. Spremite izmjene prije odlaska na Kartu.</p>
+  <p class="form-help">{{if .Water.HasGeometry}}Ucrtano. {{else}}Još nije ucrtano. {{end}}Tok ili površina crta se na Karti, a KML ili GeoJSON učitava se na kartici vode. Spremi izmjene prije odlaska na Kartu.</p>
   <a class="btn btn-link lob-karta" href="/karta#uredi=vodotok:{{.Water.Code}}">{{if .Water.HasGeometry}}Uredi na Karti{{else}}Ucrtaj na Karti{{end}}</a>
   {{else}}
   <p class="form-help mb-0">Tok se crta na Karti nakon upisa vode, a letve se dodaju u izmjeni.</p>

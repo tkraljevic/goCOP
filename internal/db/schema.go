@@ -390,6 +390,15 @@ func InitSchema(database *sql.DB) error {
 			do_ DATETIME NOT NULL,
 			PRIMARY KEY (station_id, origin, od)
 		) WITHOUT ROWID;`,
+		// Dan zadnjeg završenog dnevnog posla (svježa arhiva, brisanje
+		// starih javnih očitanja, dani događaja), da ga ponovno pokretanje
+		// ne zaboravi pa posao ne ponovi isti dan. Lokalno: ne putuje
+		// razmjenom, svako računalo radi svoje poslove.
+		`CREATE TABLE IF NOT EXISTS dan_posla (
+			posao TEXT PRIMARY KEY,
+			dan TEXT NOT NULL,
+			kad DATETIME NOT NULL
+		) WITHOUT ROWID;`,
 		// Prijave grešaka i prijedlozi s ikone kukca; stanje je nova verzija
 		// istog zapisa. Korisnik nije strani ključ: prijava ostaje i kad račun
 		// ode, a na drugo računalo smije stići prije računa.

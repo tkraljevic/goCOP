@@ -133,10 +133,10 @@ func imaUlogu(u *models.User, uloga models.Role, sad time.Time) bool {
 }
 
 // TrakaPregleda je napomena iznad kartica gosta i preglednika
-const TrakaPregleda = "Račun za pregled: možete gledati, ali ne i upisivati."
+const TrakaPregleda = "Račun za pregled: možeš gledati, ali ne i upisivati."
 
 // TrakaCekaUlogu je napomena iznad kartica računa koji još nema dužnost
-const TrakaCekaUlogu = "Vaš račun čeka da mu administrator dodijeli ulogu. Dotad možete samo gledati."
+const TrakaCekaUlogu = "Tvoj račun čeka da mu administrator dodijeli ulogu. Dotad možeš samo gledati."
 
 // karticeUloge su kartice Naslovne svih uloga osobe: najprije kartice prve
 // uloge, pa nove kartice svake sljedeće; nil znači dosadašnju Naslovnu. Za

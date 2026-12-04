@@ -393,7 +393,7 @@ const NajkracaLozinka = 10
 
 // ErrKratkaLozinka: lozinka ima manje od NajkracaLozinka znakova. Poruka je
 // cijela rečenica jer je osoba čita takvu kakva jest (profil, novi račun).
-var ErrKratkaLozinka = fmt.Errorf("Lozinka je prekratka: upišite najmanje %d znakova.", NajkracaLozinka)
+var ErrKratkaLozinka = fmt.Errorf("Lozinka je prekratka: upiši najmanje %d znakova.", NajkracaLozinka)
 
 // ProvjeriDuljinuLozinke je jedina provjera duljine lozinke računa: prva
 // prijava, profil, novi račun i nova lozinka na uređivanju djelatnika. Broje
@@ -446,7 +446,7 @@ func (s *AuthService) ChangePassword(userID uuid.UUID, currentPassword, newPassw
 // obrisati.
 func (s *AuthService) nakonNoveLozinke(userID, zadrzi uuid.UUID, sazetak string) error {
 	if err := s.sessionRepo.ZadrziUzNovuLozinku(zadrzi, userID, sazetak); err != nil {
-		return fmt.Errorf("lozinka je promijenjena, ali ova prijava nije zadržana; prijavite se ponovno: %w", err)
+		return fmt.Errorf("lozinka je promijenjena, ali ova prijava nije zadržana; prijavi se ponovno: %w", err)
 	}
 	if err := s.sessionRepo.DeleteOtherSessionsForUser(userID, zadrzi); err != nil {
 		return fmt.Errorf("lozinka je promijenjena, ali ostale prijave nisu odjavljene: %w", err)

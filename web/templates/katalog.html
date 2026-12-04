@@ -69,7 +69,7 @@
       <td>{{if .ImaOblike}}{{range $i, $o := .Oblici}}{{if $i}}, {{end}}{{oblik $o}}{{end}}{{end}}</td>
       <td>{{.Napomena}}</td>
       {{if $.SmijeUrediti}}<td class="nowrap br"><a href="/sredstva/katalog?uredi={{.ID}}#nova-vrsta" class="os-ikona-gumb" title="Uredi vrstu" aria-label="Uredi vrstu {{.Naziv}}">{{icon "pencil"}}</a>
-        <form method="POST" action="/sredstva/katalog/{{.ID}}/obrisi" class="d-inline" onsubmit="return confirm('Ukloniti vrstu „{{.Naziv}}” iz kataloga? Prolazi samo ako je nitko nije koristio; inače je ugasite.');"><button type="submit" class="os-ikona-gumb" title="Ukloni nekorištenu vrstu" aria-label="Ukloni vrstu {{.Naziv}}">{{icon "trash"}}</button></form></td>{{end}}
+        <form method="POST" action="/sredstva/katalog/{{.ID}}/obrisi" class="d-inline" onsubmit="return confirm('Ukloniti vrstu „{{.Naziv}}” iz kataloga? Prolazi samo ako je nitko nije koristio; inače je ugasi.');"><button type="submit" class="os-ikona-gumb" title="Ukloni nekorištenu vrstu" aria-label="Ukloni vrstu {{.Naziv}}">{{icon "trash"}}</button></form></td>{{end}}
     </tr>
     {{end}}{{end}}
     {{end}}

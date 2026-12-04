@@ -55,7 +55,7 @@ func TestKljucPomocnikaUProfilu(t *testing.T) {
 	}
 	b = w.Body.String()
 	tajna := uzorakKljuca.FindString(b)
-	if tajna == "" || !strings.Contains(b, "Vaš novi ključ „LM Studio na laptopu”") || !strings.Contains(b, "Kopiraj ključ") ||
+	if tajna == "" || !strings.Contains(b, "Tvoj novi ključ „LM Studio na laptopu”") || !strings.Contains(b, "Kopiraj ključ") ||
 		!strings.Contains(b, "još nije upotrijebljen") {
 		t.Fatal("novi ključ se ne vidi na stranici iza izrade")
 	}
@@ -83,7 +83,7 @@ func TestKljucPomocnikaUProfilu(t *testing.T) {
 	}
 
 	// bez imena
-	if w := o.posalji(ja, http.MethodPost, putKljucaPomocnika, url.Values{"ime": {"  "}}); !strings.Contains(greskaPreusmjerenja(t, w), "Upišite ime ključa") {
+	if w := o.posalji(ja, http.MethodPost, putKljucaPomocnika, url.Values{"ime": {"  "}}); !strings.Contains(greskaPreusmjerenja(t, w), "Upiši ime ključa") {
 		t.Errorf("bez imena: %s", w.Header().Get("Location"))
 	}
 

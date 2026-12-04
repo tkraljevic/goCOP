@@ -163,7 +163,7 @@ func pokreniPrognozu(o ovisnostiPrognoze) *sql.DB {
 	})
 	go prorjedjujIzdanja(syncCtx, recorder)
 	go pokreniPrepoznavanjeDogadaja(syncCtx, novoPrepoznavanjeDogadaja(pb, database, o.arhivaPut))
-	go pokreniNocnoSazimanje(syncCtx, novoNocnoSazimanje(database, dbPath, pb, o.prognozePut))
+	go pokreniNocnoSazimanje(syncCtx, novoNocnoSazimanje(database, dbPath, pb, o.prognozePut, javniUvoznik.Minuta))
 	// Pričuvni Excel: veze naših letvi s mađarskim i srpskim iz arhive, uz
 	// predupis zadnjih tuđih prognoza — za dan kad naša prognoza ne radi.
 	server.SetPricuvno(func(ctx context.Context) prognoza.PricuvniPodaci {
@@ -212,7 +212,7 @@ func kisaSlivova(osvjezivac *prognoza.Osvjezivac, arhivaRO, pb *sql.DB, peersSer
 	return func(ctx context.Context) ([]prognoza.StanjeSliva, map[string][]prognoza.DnevnaIzdana, error) {
 		ob := osvjezivac.Oborine
 		if ob == nil {
-			return nil, nil, fmt.Errorf("oborina po međuslivovima se na ovom čvoru ne preuzima")
+			return nil, nil, fmt.Errorf("oborina po međuslivovima se na ovom računalu ne preuzima")
 		}
 		pragovi, err := prognoza.PragoviSlivova(arhivaRO, ob.Tocke)
 		if err != nil {
@@ -462,7 +462,7 @@ var (
 func pripremaModela(peersService *peers.Service, arhivaRO, pb *sql.DB, javniUvoznik *javnivodostaji.Uvoznik, osvjezivac *prognoza.Osvjezivac, objaviIzdanje func(context.Context, *prognoza.Ishod)) func(ctx context.Context, p *poslovi.Posao) error {
 	return func(ctx context.Context, p *poslovi.Posao) error {
 		if !peersService.TrenutneUloge().Izdaje {
-			return fmt.Errorf("model nije pripremljen: ovaj čvor ne izdaje prognozu, pa model prima razmjenom. Model se priprema na čvoru kojemu je uključeno „Izdaje prognozu” (Administracija → Ovo računalo i mreža → Uloge ovog čvora)")
+			return fmt.Errorf("model nije pripremljen: ovo računalo ne izdaje prognozu, pa model prima razmjenom. Model se priprema na računalu kojemu je uključeno „Izdaje prognozu” (Administracija → Ovo računalo i mreža → Uloge ovog računala)")
 		}
 		zaboraviDnevneModele()
 		n, m, err := namjestiIProvjeri(arhivaRO, pb, p)

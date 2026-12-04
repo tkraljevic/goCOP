@@ -83,7 +83,7 @@ func TestKrivuljePregledPaUpis(t *testing.T) {
 	if got := procitaj(t, filepath.Join(hq, "izvornik", "krivulje.csv")); got != krivuljePrimjerova {
 		t.Error("izvornik nije spremljen uz krivulje")
 	}
-	if g := porukaGreske(upis()); g != "Odabir je istekao ili više ne postoji. Pošaljite datoteku ponovno." {
+	if g := porukaGreske(upis()); g != "Odabir je istekao ili više ne postoji. Pošalji datoteku ponovno." {
 		t.Errorf("druga ista potvrda: %q", g)
 	}
 }
@@ -119,7 +119,7 @@ func TestKrivuljePregledOdbija(t *testing.T) {
 		{"bez ijedne letve", o.marko, o.markoOvl, viseDijelni(t, "/", map[string]string{"letva": "primjerovo"}, krivulje), http.StatusForbidden, "unosi administrator"},
 		{"nije višedijelni obrazac", o.pero, o.peroOvl, obicniObrazac("/", "letva=primjerovo"), http.StatusOK, "greska=request Content-Type isn't multipart/form-data"},
 		{"tuđa letva", o.ana, o.anaOvl, viseDijelni(t, "/", map[string]string{"letva": "drugovo"}, krivulje), http.StatusOK,
-			"greska=Letva drugovo nije na vašim dionicama — njezine podatke uvozi administrator njezina područja."},
+			"greska=Letva drugovo nije na tvojim dionicama — njezine podatke uvozi administrator njezina područja."},
 		{"bez datoteke", o.pero, o.peroOvl, viseDijelni(t, "/", map[string]string{"letva": "primjerovo"}), http.StatusOK, "greska=datoteka nije poslana: "},
 		{"prevelika datoteka", o.pero, o.peroOvl, viseDijelni(t, "/", map[string]string{"letva": "primjerovo"},
 			datotekaObrasca{"datoteka", "krivulje.csv", strings.Repeat("x", 8<<20+1)}), http.StatusOK, "greska=datoteka je veća od 8 MB"},
@@ -174,8 +174,8 @@ func TestKrivuljeUpisOdbija(t *testing.T) {
 	}{
 		{"bez ijedne letve", o.marko, o.markoOvl, "letva=primjerovo&id=" + dobra, http.StatusForbidden, "unosi administrator"},
 		{"neispravan obrazac", o.pero, o.peroOvl, "id=%zz", http.StatusOK, "invalid URL escape"},
-		{"tuđa letva", o.ana, o.anaOvl, "letva=drugovo&id=" + dobra, http.StatusOK, "Letva drugovo nije na vašim dionicama."},
-		{"istekao odabir", o.pero, o.peroOvl, "letva=primjerovo&id=nema-ga", http.StatusOK, "Odabir je istekao ili više ne postoji. Pošaljite datoteku ponovno."},
+		{"tuđa letva", o.ana, o.anaOvl, "letva=drugovo&id=" + dobra, http.StatusOK, "Letva drugovo nije na tvojim dionicama."},
+		{"istekao odabir", o.pero, o.peroOvl, "letva=primjerovo&id=nema-ga", http.StatusOK, "Odabir je istekao ili više ne postoji. Pošalji datoteku ponovno."},
 		{"datoteka se više ne čita", o.pero, o.peroOvl, "letva=primjerovo&id=" + pokvarena, http.StatusOK, "datoteka se ne čita kao HIS-2000 izvoz"},
 		{"letve nema u stablu", o.pero, o.peroOvl, "letva=nepoznata&id=" + dobra, http.StatusOK, "letva nepoznata nije u stablu"},
 	} {
@@ -214,7 +214,7 @@ func TestKrivuljeUpisOdbija(t *testing.T) {
 	log.SetOutput(&dnevnik)
 	t.Cleanup(func() { log.SetOutput(os.Stderr) })
 	necitljiva := "Datoteka krivulja letve primjerovo ne da se pročitati, pa se izvoz ne može spojiti s njom. " +
-		"Razlog je zapisan u dnevnik čvora."
+		"Razlog je zapisan u dnevnik programa."
 	if g := posalji(); g != necitljiva || !strings.Contains(dnevnik.String(), put) {
 		t.Errorf("mapa hq je datoteka: %q, dnevnik %q", g, dnevnik.String())
 	}

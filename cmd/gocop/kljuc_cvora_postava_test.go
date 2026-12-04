@@ -113,7 +113,7 @@ func TestNadogradnjaPostavomNaCvoruBezKljuca(t *testing.T) {
 		t.Error("zaustavljen čvor i dalje drži port")
 	}
 	dnevnik, _ := os.ReadFile(m.DnevnikCvora())
-	for _, mora := range []string{"Čvor se ne pokreće", "ostaje upaljen", "Standardni ulaz zatvoren"} {
+	for _, mora := range []string{"Program se ne pokreće", "ostaje upaljen", "Standardni ulaz zatvoren"} {
 		if !bytes.Contains(dnevnik, []byte(mora)) {
 			t.Errorf("u dnevniku čvora nema %q:\n%s", mora, dnevnik)
 		}

@@ -75,7 +75,7 @@
   </dl>
   {{else}}
   <p class="reg-empty mb-0">
-    Krovna jedinica još nije upisana. {{if $admin}}Upišite je s razinom 1: ona nosi {{terml "gcop"}} i kontakte središnjice.{{end}}
+    Krovna jedinica još nije upisana. {{if $admin}}Upiši je s razinom 1: ona nosi {{terml "gcop"}} i kontakte središnjice.{{end}}
   </p>
   {{end}}
 </section>
@@ -101,7 +101,7 @@
   </div>
   {{else}}
   <p class="reg-empty mb-0">
-    Još nema nijednog: {{terml "sektor"}}. {{if $admin}}Počnite prvim, pa mu dodajte {{terml "podrucja"}}.{{else}}Upisuje ih globalni administrator.{{end}}
+    Još nema nijednog: {{terml "sektor"}}. {{if $admin}}Počni prvim, pa mu dodaj {{terml "podrucja"}}.{{else}}Upisuje ih globalni administrator.{{end}}
   </p>
   {{end}}
 </section>
@@ -144,7 +144,7 @@
   <div class="org-razina-glava">
     <h2>Pravna osoba za provedbu mjera obrane od poplava i rukovoditelji na branjenom području</h2>
   </div>
-  {{if .IzvodjaciNepoznati}}<p class="form-help">Popis djelatnika se trenutačno ne može pročitati, pa rukovoditelji obrane izvođača nisu prikazani. Pokušajte ponovno za nekoliko minuta.</p>{{end}}
+  {{if .IzvodjaciNepoznati}}<p class="form-help">Popis djelatnika se trenutačno ne može pročitati, pa rukovoditelji obrane izvođača nisu prikazani. Pokušaj ponovno za nekoliko minuta.</p>{{end}}
   {{range .Sectors}}{{range .Areas}}
   <div class="org-izvodjac">
     <h3 class="org-izvodjac-bp">{{term "bp"}} {{.ID}} · {{.Name}}</h3>
@@ -175,14 +175,14 @@
 {{if .Orphans}}
 <section class="list-kartica org-razina">
   <h2>{{term "podrucja"}} bez nadređenog: {{terml "sektor"}}</h2>
-  <p class="form-help">{{term "sektor"}} tih područja ne postoji na ovom čvoru; upišite ga s istom oznakom ili ih premjestite.</p>
+  <p class="form-help">{{term "sektor"}} tih područja ne postoji na ovom računalu; upiši ga s istom oznakom ili ih premjesti.</p>
   <ul class="mb-0">{{range .Orphans}}<li>{{term "bp"}} {{.ID}} {{.Name}} ({{terml "sektor"}} {{.SectorID}}) — <a href="/organizacija/podrucja/{{.ID}}/edit">uredi</a></li>{{end}}</ul>
 </section>
 {{end}}
 
 {{if $admin}}
 <p class="form-help mt-4">
-  Nazive razina, znak organizacije i nazive sudionika obrane uređujete u Administraciji:
+  Nazive razina, znak organizacije i nazive sudionika obrane uređuješ u Administraciji:
   <a href="/administracija/nazivi">Nazivi</a> i <a href="/administracija/sudionici">Sudionici obrane</a>.
 </p>
 {{end}}

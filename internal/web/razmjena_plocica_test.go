@@ -26,16 +26,16 @@ func TestPlocicaRazmjene(t *testing.T) {
 		{"usklađeno", RazmjenaStanje{UMrezi: true, Verzija: "0.0.24-alfa",
 			Cvorovi:  []CvorRazmjene{{Naziv: "COP Osijek (kućni server)", Dostupnost: "online", Zadnja: &malo, Verzija: "0.0.24-alfa", Put: "LAN sync", RTTMs: 3}},
 			Prognoza: PrognozaRazmjene{Ima: true, Izdavac: "cop-osijek-server", Primljeno: true, Izdano: sad, Nastalo: sad}},
-			[]string{"Sve je usklađeno s 1 čvorom", "COP Osijek (kućni server) na 0.0.24-alfa: zadnja razmjena prije 2 min, LAN sync, 3 ms", "s čvora cop-osijek-server", "ovaj čvor na 0.0.24-alfa"}},
+			[]string{"Sve je usklađeno s 1 računalom", "COP Osijek (kućni server) na 0.0.24-alfa: zadnja razmjena prije 2 min, LAN sync, 3 ms", "s računala cop-osijek-server", "ovo računalo na 0.0.24-alfa"}},
 		{"stariji program", RazmjenaStanje{UMrezi: true, Verzija: "0.0.24-alfa",
 			Cvorovi: []CvorRazmjene{
 				{Naziv: "laptop", Dostupnost: "online", Zadnja: &malo, Verzija: "0.0.23-alfa", Razlicita: true},
 				{Naziv: "stari laptop", Dostupnost: "online", Zadnja: &malo, Razlicita: true}}},
-			[]string{"<strong>laptop</strong><div class=\"reg-card-sub\">0.0.23-alfa — drukčija od ovog čvora</div>", "starija inačica (ne javlja je)"}},
+			[]string{"<strong>laptop</strong><div class=\"reg-card-sub\">0.0.23-alfa — drukčija od ovog računala</div>", "starija inačica (ne javlja je)"}},
 		{"laptop izvan kuće", RazmjenaStanje{UMrezi: true,
 			Cvorovi: []CvorRazmjene{{Naziv: "laptop", Dostupnost: "online", Zadnja: &malo, Zaostaje: 3, SamoDolazi: true,
 				Put: "SERVER sync", RTTMs: 35, RazlogPuta: razmjena.RazlogPutaNijeSeJavio}}},
-			[]string{"na mreži", "SERVER sync, 35 ms", "javlja se sam (kroz tunel)"}},
+			[]string{"na mreži", "SERVER sync, 35 ms", "javlja se kroz tunel"}},
 		{"prva razmjena", RazmjenaStanje{UMrezi: true,
 			Cvorovi:     []CvorRazmjene{{Naziv: "laptop", Dostupnost: "online", Zadnja: &malo, Primljeno: 5000, JosPrima: true}},
 			Arhiva:      ArhivaRazmjene{UKazalu: 298, Ugradjeno: 168, Ceka: 130, CekaBajtova: 12_400_000, Trenutno: "ugradnja paketa osijek"},
@@ -63,8 +63,8 @@ func TestPlocicaRazmjene(t *testing.T) {
 // Poruku i savjet vide svi, pa i osoba za tim računalom: ona javi
 // administratoru kad ne zna što učiniti (Odluke (15. 10. 2026.)).
 func TestPlocicaPokazujeMaloMjesta(t *testing.T) {
-	poruka := "Na disku čvora COP Osijek s bazom ostalo je 8,2 GB (6 % diska)."
-	savjet := "Oslobodite mjesto ili premjestite arhivu na drugi disk. Ako ne znate kako, javite administratoru."
+	poruka := "Na disku računala COP Osijek s bazom ostalo je 8,2 GB (6 % diska)."
+	savjet := "Oslobodi mjesto ili premjesti arhivu na drugi disk. Ako ne znaš kako, javi administratoru."
 	upozorenje := []DiskRazmjene{{Poruka: poruka, Savjet: savjet}}
 	malo := time.Now().Add(-2 * time.Minute)
 	for ime, slucaj := range map[string]struct {
@@ -73,7 +73,7 @@ func TestPlocicaPokazujeMaloMjesta(t *testing.T) {
 	}{
 		"bez mreže": {RazmjenaStanje{Disk: upozorenje}, "nije ni u jednoj mreži"},
 		"usklađeno": {RazmjenaStanje{UMrezi: true, Disk: upozorenje,
-			Cvorovi: []CvorRazmjene{{Naziv: "laptop", Dostupnost: "online", Zadnja: &malo}}}, "Sve je usklađeno s 1 čvorom"},
+			Cvorovi: []CvorRazmjene{{Naziv: "laptop", Dostupnost: "online", Zadnja: &malo}}}, "Sve je usklađeno s 1 računalom"},
 		"ne odgovara": {RazmjenaStanje{UMrezi: true, Disk: upozorenje,
 			Cvorovi: []CvorRazmjene{{Naziv: "laptop", Dostupnost: "offline", Zadnja: &malo}}}, "ne odgovara"},
 	} {

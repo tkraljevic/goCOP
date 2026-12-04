@@ -158,7 +158,7 @@ func (s *StationService) canEditSection(perms *models.UserPermissions, sectionCo
 		return err
 	}
 	if !s.sectionService.CanEditSection(perms, sec) {
-		return greskaOvlasti(fmt.Sprintf("nemate ovlasti za izmjenu mjerodavnih vodomjera na dionici %s", sectionCode))
+		return greskaOvlasti(fmt.Sprintf("nemaš ovlasti za izmjenu mjerodavnih vodomjera na dionici %s", sectionCode))
 	}
 	return nil
 }
@@ -228,7 +228,7 @@ func (s *StationService) PostajaZaIzmjenu(ctx context.Context, perms *models.Use
 
 // ErrNemaOvlasti stoji iza svake greške koja kaže da korisnik nema pravo na
 // radnju, da je web može odvojiti od neispravnog unosa (403, a ne 400).
-var ErrNemaOvlasti = errors.New("nemate ovlasti")
+var ErrNemaOvlasti = errors.New("nemaš ovlasti")
 
 // greskaOvlasti je poruka korisniku koji nema pravo na radnju
 type greskaOvlasti string
@@ -387,7 +387,7 @@ func (s *StationService) requireAnySectionAccess(perms *models.UserPermissions, 
 			return nil
 		}
 	}
-	return greskaOvlasti("nemate ovlasti za izmjenu ove vodomjerne postaje")
+	return greskaOvlasti("nemaš ovlasti za izmjenu ove vodomjerne postaje")
 }
 
 func (s *StationService) validate(station *models.Station) error {

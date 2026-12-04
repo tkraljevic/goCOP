@@ -265,7 +265,7 @@ func TestStaraArhivaSamoNaRacunalu(t *testing.T) {
 		}
 		w := posaljiArhivu(h, stara, "stara.db", x.u)
 		if x.poruka == "" {
-			if _, upit := preusmjerenje(t, w); !strings.HasPrefix(upit.Get("success"), "Uvezena arhiva čvora laptop-baranja") {
+			if _, upit := preusmjerenje(t, w); !strings.HasPrefix(upit.Get("success"), "Uvezena arhiva računala laptop-baranja") {
 				t.Errorf("%s: %v", x.opis, upit)
 			}
 			continue

@@ -90,8 +90,8 @@
   </article>
   {{else}}
   <div class="reg-empty">
-    {{if eq .Vrsta "DEZURSTVA"}}Nema plana dežurstava koji vidite. Plan se otvara s dnevnikom COP-a, a vide ga uprava i djelatnici sektora tog centra.
-    {{else if .Area}}U području {{.Area.Name}} još nema dnevnika te vrste.{{if .CanManage}} Otvorite ga gumbom „Novi dnevnik“ i popunite naslovnicu.{{end}}{{else}}Nema područja.{{end}}
+    {{if eq .Vrsta "DEZURSTVA"}}Nema plana dežurstava koji vidiš. Plan se otvara s dnevnikom COP-a, a vide ga uprava i djelatnici sektora tog centra.
+    {{else if .Area}}U području {{.Area.Name}} još nema dnevnika te vrste.{{if .CanManage}} Otvori ga gumbom „Novi dnevnik“ i popuni naslovnicu.{{end}}{{else}}Nema područja.{{end}}
   </div>
   {{end}}
 </div>
@@ -159,7 +159,7 @@
   </article>
   {{else}}
   <div class="list-kartica usluge-prazno">
-    {{if .Area}}<p>U području {{.Area.Name}} još nema dnevnika te vrste.</p>{{if .CanManage}}<p class="usluge-prazno-uputa">Otvorite ga gumbom „Novi dnevnik“ i popunite naslovnicu.</p>{{end}}{{else}}<p>Nema područja.</p>{{end}}
+    {{if .Area}}<p>U području {{.Area.Name}} još nema dnevnika te vrste.</p>{{if .CanManage}}<p class="usluge-prazno-uputa">Otvori ga gumbom „Novi dnevnik“ i popuni naslovnicu.</p>{{end}}{{else}}<p>Nema područja.</p>{{end}}
   </div>
   {{end}}
 </div>

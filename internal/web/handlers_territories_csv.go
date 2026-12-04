@@ -92,7 +92,7 @@ func (h *TerritoriesHandler) HandleImportTerritoriesCSV(w http.ResponseWriter, r
 	perms, _ := r.Context().Value(contextKeyPerms).(*models.UserPermissions)
 	file, _, err := r.FormFile("csv")
 	if err != nil {
-		redirectWith(w, r, "/territories", "error", "Odaberite CSV datoteku")
+		redirectWith(w, r, "/territories", "error", "Odaberi CSV datoteku")
 		return
 	}
 	defer file.Close()

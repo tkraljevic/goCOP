@@ -17,9 +17,9 @@
       Neki podaci stižu na svako računalo, npr. ustroj, registri, djelatnici, akti, dnevnik COP-a, prognoze i
       očitanja letvi koje nisu ni u jednom području. Očitanja, vodočuvarski dnevnik, prijave s terena i dnevnici
       radova rastu godinama i vode se po području ({{terml "podrucje"}}), pa ih računalo prima samo za područja i
-      godine koje ovdje {{if .Zabrana}}označi administrator{{else}}označite. Što vam više ne treba, možete obrisati s ovog računala{{end}}. Briše se samo ono što je
-      stiglo s drugih računala, a vraća se razmjenom čim ga opet počnete pratiti. Ono što je nastalo na ovom računalu
-      ne briše se.{{if .PovijestMjeseci}} Tuđa očitanja starija od {{.PovijestMjeseci}} {{uzBroj .PovijestMjeseci "mjeseca" "mjeseca" "mjeseci"}} ne vraćaju se, osim za letve koje pratite, jer je tako postavljena povijest tuđih očitanja.{{end}}
+      godine koje ovdje {{if .Zabrana}}označi administrator{{else}}označi. Što ti više ne treba, možeš obrisati s ovog računala{{end}}. Briše se samo ono što je
+      stiglo s drugih računala, a vraća se razmjenom čim ga opet počneš pratiti. Ono što je nastalo na ovom računalu
+      ne briše se.{{if .PovijestMjeseci}} Tuđa očitanja starija od {{.PovijestMjeseci}} {{uzBroj .PovijestMjeseci "mjeseca" "mjeseca" "mjeseci"}} ne vraćaju se, osim za letve koje pratiš, jer je tako postavljena povijest tuđih očitanja.{{end}}
     </p>
     <div class="rac-cipovi">
       <span class="adm-doseg" title="Vrijedi samo na ovom računalu i ne ide razmjenom.">R · ovo računalo</span>
@@ -33,7 +33,7 @@
 {{template "trakaPonovnogPokretanja" .Postavke}}
 
 {{if .All}}
-<div class="dash-traka">{{icon "triangle-alert"}}<span>Ovaj čvor prati <b>sve</b>: očitanja, vodočuvarski dnevnik, prijave s terena, dnevnike radova i arhivu vodostaja svih područja i godina, s cijelim sadržajem (postavka <span class="mono">sve = true</span> u gocop.toml). Pravila ispod tada ne vrijede.</span>{{if .Postavke}}<a href="#postavke-cvora" class="btn btn-link">Promijeni postavku Prati sve</a>{{end}}</div>
+<div class="dash-traka">{{icon "triangle-alert"}}<span>Ovo računalo prati <b>sve</b>: očitanja, vodočuvarski dnevnik, prijave s terena, dnevnike radova i arhivu vodostaja svih područja i godina, s cijelim sadržajem (postavka <span class="mono">sve = true</span> u gocop.toml). Pravila ispod tada ne vrijede.</span>{{if .Postavke}}<a href="#postavke-cvora" class="btn btn-link">Promijeni postavku Prati sve</a>{{end}}</div>
 {{end}}
 
 {{with .Postavke}}
@@ -49,7 +49,7 @@
   {{with .Predlog}}
   <form method="POST" action="/pretplate/dodaj" class="mod-napomena pre-predlog">{{icon "info"}}
     <input type="hidden" name="predlog" value="1"><input type="hidden" name="area_id" value="{{.AreaID}}"><input type="hidden" name="year_from" value="{{.YearFrom}}"><input type="hidden" name="razina" value="{{.Razina}}"><input type="hidden" name="drzi_dana" value="{{.DrziDana}}">
-    <span>Prijedlog iz vašeg zaduženja, {{term "bp"}} {{.AreaID}}: pratiti <b>{{.Sto}}</b> od godine {{.YearFrom}}.{{if .SaSlikama}} Uz zapise stižu slike, bez PDF-ova, a primljene slike ostaju na ovom računalu {{.DrziDana}} {{uzBroj .DrziDana "dan" "dana" "dana"}}.{{end}}</span>
+    <span>Prijedlog iz tvog zaduženja, {{term "bp"}} {{.AreaID}}: pratiti <b>{{.Sto}}</b> od godine {{.YearFrom}}.{{if .SaSlikama}} Uz zapise stižu slike, bez PDF-ova, a primljene slike ostaju na ovom računalu {{.DrziDana}} {{uzBroj .DrziDana "dan" "dana" "dana"}}.{{end}}</span>
     <button type="submit" name="sync" value="1" class="btn btn-link">Dodaj i preuzmi</button>
   </form>
   {{end}}
@@ -131,7 +131,7 @@
 
 <section class="adm-kartica" aria-labelledby="pre-drzi">
   <h2 id="pre-drzi">Što računalo drži <span class="rac-broj">{{len .Channels}} {{uzBroj (len .Channels) "kanal" "kanala" "kanala"}}</span></h2>
-  <p class="form-help">Po vrsti, području i godini. Što pretplata više ne pokriva, {{if .Zabrana}}s ovog računala briše administrator{{else}}možete obrisati s ovog računala{{end}}. Briše se samo ono što je stiglo s drugih računala; ono što je nastalo ovdje ostaje.</p>
+  <p class="form-help">Po vrsti, području i godini. Što pretplata više ne pokriva, {{if .Zabrana}}s ovog računala briše administrator{{else}}možeš obrisati s ovog računala{{end}}. Briše se samo ono što je stiglo s drugih računala; ono što je nastalo ovdje ostaje.</p>
   {{if .Channels}}
   <div class="table-responsive">
     <table class="data-table pre-tablica">

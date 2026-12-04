@@ -167,7 +167,7 @@ func TestSnimkeKoritaPregledPaUpis(t *testing.T) {
 
 	// Ista potvrda treći put nema što upisati.
 	html, _ = upis("id=" + id[1] + "&letva=primjerovo")
-	if g := porukaGreske(html); g != "Nijedna snimka nije zapisana. Odabir je istekao ili više ne postoji. Pošaljite datoteke ponovno." ||
+	if g := porukaGreske(html); g != "Nijedna snimka nije zapisana. Odabir je istekao ili više ne postoji. Pošalji datoteke ponovno." ||
 		rePosaoNaStranici.MatchString(html) {
 		t.Errorf("potrošena potvrda: %q", g)
 	}
@@ -190,7 +190,7 @@ func TestSnimkeKoritaPregledOdbija(t *testing.T) {
 		{"bez ijedne letve", o.marko, o.markoOvl, viseDijelni(t, "/", map[string]string{"letva": "primjerovo"}, snimka), http.StatusForbidden, "unosi administrator"},
 		{"nije višedijelni obrazac", o.pero, o.peroOvl, obicniObrazac("/", "letva=primjerovo"), http.StatusOK, "multipart"},
 		{"tuđa letva", o.ana, o.anaOvl, viseDijelni(t, "/", map[string]string{"letva": "drugovo"}, snimka), http.StatusOK,
-			"Letva drugovo nije na vašim dionicama — njezine podatke uvozi administrator njezina područja."},
+			"Letva drugovo nije na tvojim dionicama — njezine podatke uvozi administrator njezina područja."},
 		{"bez datoteka", o.pero, o.peroOvl, viseDijelni(t, "/", map[string]string{"letva": "primjerovo"}), http.StatusOK, "nijedna datoteka nije poslana"},
 		{"letve nema u stablu", o.pero, o.peroOvl, viseDijelni(t, "/", map[string]string{"letva": "nepoznata"}, snimka), http.StatusOK, "letva nepoznata nije u stablu"},
 		{"nijedna snimka", o.pero, o.peroOvl, viseDijelni(t, "/", map[string]string{"letva": "primjerovo"},
@@ -244,10 +244,10 @@ func TestSnimkeKoritaUpisOdbija(t *testing.T) {
 	}{
 		{"bez ijedne letve", o.marko, o.markoOvl, "letva=primjerovo", http.StatusForbidden, "unosi administrator"},
 		{"neispravan obrazac", o.pero, o.peroOvl, "id=%zz", http.StatusOK, "invalid URL escape"},
-		{"tuđa letva", o.ana, o.anaOvl, "letva=drugovo", http.StatusOK, "Letva drugovo nije na vašim dionicama."},
+		{"tuđa letva", o.ana, o.anaOvl, "letva=drugovo", http.StatusOK, "Letva drugovo nije na tvojim dionicama."},
 		{"letve nema u stablu", o.pero, o.peroOvl, "letva=nepoznata", http.StatusOK, "letva nepoznata nije u stablu"},
 		{"istekao odabir", o.pero, o.peroOvl, "id=nema-ga&letva=primjerovo", http.StatusOK,
-			"Nijedna snimka nije zapisana. Odabir je istekao ili više ne postoji. Pošaljite datoteke ponovno."},
+			"Nijedna snimka nije zapisana. Odabir je istekao ili više ne postoji. Pošalji datoteke ponovno."},
 	} {
 		t.Run(s.opis, func(t *testing.T) {
 			w := odgovor(o.h.UpisiProfile, obicniObrazac("/administracija/uvoz-profila/upisi", s.tijelo), s.u, s.p)
@@ -348,7 +348,7 @@ func TestSnimkeKoritaPitajuSustav(t *testing.T) {
 	if zeli := "1 snimka ne kaže u kojem su sustavu kote. U starom sustavu (TRST) letva ima kotu nule 100,000 m. " +
 		"U HVRS71 letva ima kotu nule 99,800 m. Kota nule te snimke ne odgovara nijednoj koju letva vodi. " +
 		"To je ili snimka s druge letve, ili joj je nula premještena, ili je kota prepisana krivo, pa se sustav ne nagađa. " +
-		"Sustav za tu snimku odaberite…"; !strings.Contains(tekst(obrazac), zeli) {
+		"Sustav za tu snimku odaberi…"; !strings.Contains(tekst(obrazac), zeli) {
 		t.Errorf("pitanje o sustavu uz kote letve:\n%s", tekst(obrazac))
 	}
 
@@ -362,7 +362,7 @@ func TestSnimkeKoritaPitajuSustav(t *testing.T) {
 	if zeli := "21 snimka ne kaže u kojem su sustavu kote. U starom sustavu (TRST) letva ima kotu nule 100,000 m. " +
 		"U HVRS71 letva ima kotu nule 99,800 m. Kote nule tih snimki ne odgovaraju nijednoj koju letva vodi. " +
 		"To su ili snimke s druge letve, ili im je nula premještena, ili su kote prepisane krivo, pa se sustav ne nagađa. " +
-		"Sustav za te snimke odaberite…"; !strings.Contains(tekst(obrazacSnimki(dvadesetJedna...)), zeli) {
+		"Sustav za te snimke odaberi…"; !strings.Contains(tekst(obrazacSnimki(dvadesetJedna...)), zeli) {
 		t.Errorf("pitanje o sustavu uz 21 snimku:\n%s", tekst(obrazacSnimki(dvadesetJedna...)))
 	}
 
@@ -370,11 +370,11 @@ func TestSnimkeKoritaPitajuSustav(t *testing.T) {
 	obrazac = obrazacSnimki(datotekaObrasca{"datoteke", "a.csv", snimkaKorita("9/9/2022", "50,00", 60, 3)},
 		datotekaObrasca{"datoteke", "b.csv", snimkaKorita("9/10/2022", "50,00", 60, 3)})
 	if zeli := "2 snimke ne kažu u kojem su sustavu kote. Letva nema upisanu kotu nule, pa se sustav ne može prepoznati. " +
-		"Sustav za te snimke odaberite…"; !strings.Contains(tekst(obrazac), zeli) {
+		"Sustav za te snimke odaberi…"; !strings.Contains(tekst(obrazac), zeli) {
 		t.Errorf("pitanje o sustavu bez kota letve:\n%s", tekst(obrazac))
 	}
 	if zeli := "21 snimka ne kaže u kojem su sustavu kote. Letva nema upisanu kotu nule, pa se sustav ne može prepoznati. " +
-		"Sustav za te snimke odaberite…"; !strings.Contains(tekst(obrazacSnimki(dvadesetJedna...)), zeli) {
+		"Sustav za te snimke odaberi…"; !strings.Contains(tekst(obrazacSnimki(dvadesetJedna...)), zeli) {
 		t.Errorf("pitanje o sustavu bez kota letve uz 21 snimku:\n%s", tekst(obrazacSnimki(dvadesetJedna...)))
 	}
 }

@@ -9,9 +9,9 @@ import (
 // da je vodostaj izvan umjerenog raspona; dalje od toga protoka nema.
 func TestProtokProsirenIdeMaloPrekoRubaKrivulje(t *testing.T) {
 	k := HQKrivulja{Odsjecci: []HQOdsjecak{
-		{OdCm: -160, DoCm: 300, Oblik: OblikPolinom, P1: 0.1, P2: 512.754, P3: 1210.186},
-		{OdCm: 300, DoCm: 560, Oblik: OblikPolinom, P1: 66.063, P2: 158.727, P3: 1678.604},
-		{OdCm: 560, DoCm: 800, Oblik: OblikPolinom, P1: 218.145, P2: -1441.644, P3: 5871.3921},
+		{OdCm: -160, DoCm: 300, Oblik: OblikPolinom, P1: 0.6, P2: 498.2, P3: 1187.3},
+		{OdCm: 300, DoCm: 560, Oblik: OblikPolinom, P1: 58.4, P2: 176.9, P3: 1631},
+		{OdCm: 560, DoCm: 800, Oblik: OblikPolinom, P1: 204.7, P2: -1318.5, P3: 5417.2},
 	}}
 	slucajevi := []struct {
 		cm      int
@@ -20,11 +20,11 @@ func TestProtokProsirenIdeMaloPrekoRubaKrivulje(t *testing.T) {
 		ok      bool
 		opisano string
 	}{
-		{-160, 390, false, true, "donji rub, unutar"},
-		{-163, 375, true, true, "3 cm ispod ruba"},
-		{-180, 288, true, true, "20 cm ispod ruba, još ide"},
+		{-160, 392, false, true, "donji rub, unutar"},
+		{-163, 377, true, true, "3 cm ispod ruba"},
+		{-180, 292, true, true, "20 cm ispod ruba, još ide"},
 		{-181, 0, false, false, "21 cm ispod ruba, ne ide"},
-		{810, 8507, true, true, "10 cm iznad vrha"},
+		{810, 8168, true, true, "10 cm iznad vrha"},
 		{821, 0, false, false, "21 cm iznad vrha, ne ide"},
 	}
 	for _, s := range slucajevi {
@@ -40,18 +40,18 @@ func TestProtokProsirenIdeMaloPrekoRubaKrivulje(t *testing.T) {
 }
 
 // Potencija nosi zbrojni član. Bez njega protok pri malom vodostaju pada
-// prema nuli, a rijeka teče i tada — na Novom Virju je 1979. pri nuli
-// centimetara tekla 139 m³/s, od čega 131 dolazi upravo iz pomaka.
+// prema nuli, a rijeka teče i tada. Na izmišljenoj krivulji ispod pri nuli
+// centimetara teče 124 m³/s, od čega gotovo 119 dolazi upravo iz pomaka.
 //
 // Da su koeficijenti na mjestu, vidi se po tome što se dva susjedna odsječka
 // na granici spajaju: potencija odozdo i polinom odozgo moraju na 120 cm dati
 // isti protok. Zamijene li se eksponent i pomak, ovo se razilazi.
 func TestPotencijaIPolinomSeSpajajuNaGranici(t *testing.T) {
-	// stvarna krivulja Novog Virja za 1979./1980.
+	// izmišljena krivulja istog oblika kakav DHMZ piše za Dravu
 	pot := HQOdsjecak{OdCm: 0, DoCm: 120, Oblik: OblikPotencija,
-		P1: 71.088, P2: 2.463, P3: 0.4, P4: 131.3}
+		P1: 64.52, P2: 2.318, P3: 0.35, P4: 118.6}
 	pol := HQOdsjecak{OdCm: 120, DoCm: 200, Oblik: OblikPolinom,
-		P1: 0, P2: 336.33, P3: -46.46}
+		P1: 0, P2: 301.85, P3: -65.43}
 
 	a, ok := pot.Protok(120)
 	if !ok {
@@ -66,13 +66,13 @@ func TestPotencijaIPolinomSeSpajajuNaGranici(t *testing.T) {
 	}
 
 	// Pri nuli centimetara pomak drži gotovo sav protok; bez njega bi ostalo
-	// sedam i pol kubika umjesto sto trideset devet.
+	// nešto više od pet kubika umjesto sto dvadeset četiri.
 	q, _ := pot.Protok(0)
-	if q < 135 || q > 143 {
-		t.Errorf("pri 0 cm dobiveno %.1f m³/s, očekivano oko 139 — je li p4 izgubljen?", q)
+	if q < 120 || q > 128 {
+		t.Errorf("pri 0 cm dobiveno %.1f m³/s, očekivano oko 124 — je li p4 izgubljen?", q)
 	}
 	bez := HQOdsjecak{OdCm: 0, DoCm: 120, Oblik: OblikPotencija,
-		P1: 71.088, P2: 2.463, P3: 0.4}
+		P1: 64.52, P2: 2.318, P3: 0.35}
 	if q2, _ := bez.Protok(0); q2 > 20 {
 		t.Errorf("bez pomaka očekivano ispod 20 m³/s, dobiveno %.1f — test ne mjeri ono što misli", q2)
 	}
@@ -161,11 +161,11 @@ func TestRasponProduljenja(t *testing.T) {
 }
 
 // Protok 0 uz vodostaj nije pravi kad krivulja ondje daje protok. Krivulja
-// Belišća na 0 cm daje 170 m³/s, pa ni 50 cm ispod nje Drava ne stoji;
+// velike rijeke na 0 cm daje 158 m³/s, pa ni 50 cm ispod nje rijeka ne stoji;
 // potoku čija krivulja na dnu dolazi do nule, nula ispod nje može biti prava.
 func TestNulaNijeProtok(t *testing.T) {
-	belisce := HQKrivulja{Odsjecci: []HQOdsjecak{
-		{OdCm: 0, DoCm: 370, Oblik: OblikPolinom, P1: 11.394, P2: 199.58, P3: 170.44},
+	rijeka := HQKrivulja{Odsjecci: []HQOdsjecak{
+		{OdCm: 0, DoCm: 370, Oblik: OblikPolinom, P1: 9.87, P2: 213.4, P3: 158.2},
 	}}
 	potok := HQKrivulja{Odsjecci: []HQOdsjecak{
 		{OdCm: 0, DoCm: 300, Oblik: OblikPolinom, P2: 100},
@@ -176,9 +176,9 @@ func TestNulaNijeProtok(t *testing.T) {
 		cm      int
 		want    bool
 	}{
-		{"Belišće u rasponu", belisce, 100, true},
-		{"Belišće malo ispod", belisce, -3, true},
-		{"Belišće daleko ispod", belisce, -50, true},
+		{"rijeka u rasponu", rijeka, 100, true},
+		{"rijeka malo ispod", rijeka, -3, true},
+		{"rijeka daleko ispod", rijeka, -50, true},
 		{"potok na dnu", potok, 0, false},
 		{"potok ispod dna", potok, -10, false},
 		{"potok u rasponu", potok, 50, true},

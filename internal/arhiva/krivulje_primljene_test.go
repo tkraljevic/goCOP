@@ -23,7 +23,7 @@ func upisiKrivulju(t *testing.T, db *sql.DB, letva, od, do string, p1 float64) {
 	}
 }
 
-// oznaciPrimljenu bilježi da je letva stigla paketom s drugog čvora.
+// oznaciPrimljenu bilježi da je letva stigla paketom s drugog računala.
 func oznaciPrimljenu(t *testing.T, db *sql.DB, letva string) {
 	t.Helper()
 	if err := zapisiPrimljeno(db, Manifest{Letva: letva, Izdanje: 6, Otisak: "otisak", Izdao: "cop-osijek-server"}, true, ""); err != nil {
@@ -32,7 +32,7 @@ func oznaciPrimljenu(t *testing.T, db *sql.DB, letva string) {
 }
 
 // Zaključava pravilo iz Odluka (13. 10. 2026.): primljeno paketom se ne dira.
-// Letva koja je stigla paketom s drugog čvora zadrži krivulje kojih lokalna
+// Letva koja je stigla paketom s drugog računala zadrži krivulje kojih lokalna
 // datoteka nema, a izvještaj ih vrati kao zadržane. Krivulje iz datoteke kojih
 // u arhivi nema se upišu. Krivulja iz datoteke ne zamijeni krivulju istog
 // početka valjanosti koju je donio paket: ista se preskače, a drukčija se
@@ -175,9 +175,9 @@ func TestOpisNeupisaneKrivulje(t *testing.T) {
 		zeli string
 	}{
 		{MaknutaKrivulja{Letva: "donji-miholjac", VrijediOd: "2016-01-01", VrijediDo: "2016-12-31"},
-			"Krivulja protoka iz datoteke krivulja koja je vrijedila od 1. 1. 2016. do 31. 12. 2016. nije upisana u arhivu, jer je letva stigla paketom s drugog čvora, a arhiva od istog dana ima drukčiju krivulju."},
+			"Krivulja protoka iz datoteke krivulja koja je vrijedila od 1. 1. 2016. do 31. 12. 2016. nije upisana u arhivu, jer je letva stigla paketom s drugog računala, a arhiva od istog dana ima drukčiju krivulju."},
 		{MaknutaKrivulja{Letva: "donji-miholjac", VrijediOd: "2025-01-01"},
-			"Krivulja protoka iz datoteke krivulja koja vrijedi od 1. 1. 2025. nije upisana u arhivu, jer je letva stigla paketom s drugog čvora, a arhiva od istog dana ima drukčiju krivulju."},
+			"Krivulja protoka iz datoteke krivulja koja vrijedi od 1. 1. 2025. nije upisana u arhivu, jer je letva stigla paketom s drugog računala, a arhiva od istog dana ima drukčiju krivulju."},
 	} {
 		if got := s.k.OpisNeupisane(); got != s.zeli {
 			t.Errorf("%+v: %q, očekivano %q", s.k, got, s.zeli)
@@ -215,9 +215,9 @@ func TestOpisZadrzaneKrivulje(t *testing.T) {
 		zeli string
 	}{
 		{MaknutaKrivulja{Letva: "donji-miholjac", VrijediOd: "2017-01-01", VrijediDo: "2018-12-31"},
-			"Krivulja protoka koja je vrijedila od 1. 1. 2017. do 31. 12. 2018. nije maknuta iz arhive, iako je u datoteci krivulja nema, jer je letva stigla paketom s drugog čvora."},
+			"Krivulja protoka koja je vrijedila od 1. 1. 2017. do 31. 12. 2018. nije maknuta iz arhive, iako je u datoteci krivulja nema, jer je letva stigla paketom s drugog računala."},
 		{MaknutaKrivulja{Letva: "donji-miholjac", VrijediOd: "2025-01-01"},
-			"Krivulja protoka koja vrijedi od 1. 1. 2025. nije maknuta iz arhive, iako je u datoteci krivulja nema, jer je letva stigla paketom s drugog čvora."},
+			"Krivulja protoka koja vrijedi od 1. 1. 2025. nije maknuta iz arhive, iako je u datoteci krivulja nema, jer je letva stigla paketom s drugog računala."},
 	} {
 		if got := s.k.OpisZadrzane(); got != s.zeli {
 			t.Errorf("%+v: %q, očekivano %q", s.k, got, s.zeli)
@@ -264,8 +264,8 @@ func TestGradnjaJavljaZadrzanuKrivulju(t *testing.T) {
 		t.Errorf("izvještaj: neupisane %+v", iz.NeupisaneKrivulje)
 	}
 	for _, redak := range []string{
-		"vodograd         Krivulja protoka koja je vrijedila od 1. 1. 2001. do 31. 12. 2010. nije maknuta iz arhive, iako je u datoteci krivulja nema, jer je letva stigla paketom s drugog čvora.\n",
-		"vodograd         Krivulja protoka iz datoteke krivulja koja vrijedi od 1. 1. 2011. nije upisana u arhivu, jer je letva stigla paketom s drugog čvora, a arhiva od istog dana ima drukčiju krivulju.\n",
+		"vodograd         Krivulja protoka koja je vrijedila od 1. 1. 2001. do 31. 12. 2010. nije maknuta iz arhive, iako je u datoteci krivulja nema, jer je letva stigla paketom s drugog računala.\n",
+		"vodograd         Krivulja protoka iz datoteke krivulja koja vrijedi od 1. 1. 2011. nije upisana u arhivu, jer je letva stigla paketom s drugog računala, a arhiva od istog dana ima drukčiju krivulju.\n",
 	} {
 		if !strings.Contains(ispis.String(), redak) {
 			t.Errorf("ispis gradnje nema %q:\n%s", redak, ispis.String())

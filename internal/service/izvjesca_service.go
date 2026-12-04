@@ -347,7 +347,7 @@ func (s *IzvjescaService) Predaj(ctx context.Context, u *models.User, perms *mod
 		return nil
 	}
 	if iz.Sadrzaj.Prazno() {
-		return errors.New("prazno izvješće se ne predaje: upišite bar vodostaje i stanje")
+		return errors.New("prazno izvješće se ne predaje: upiši bar vodostaje i stanje")
 	}
 	sad := time.Now().In(models.Zagreb)
 	iz.PredanoAt = &sad

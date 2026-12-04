@@ -108,7 +108,7 @@ func DioIzRedaka(osnova models.DioPropisa, naslov, tekst string) (models.DioProp
 	}
 	sl.zatvori()
 	if len(sl.d.Stavci) == 0 {
-		return sl.d, fmt.Errorf("Tekst je prazan. Upišite barem jedan stavak.")
+		return sl.d, fmt.Errorf("Tekst je prazan. Upiši barem jedan stavak.")
 	}
 	return sl.d, nil
 }
@@ -168,7 +168,7 @@ func (sl *slaganjeRedaka) redak(n int, r string) error {
 // tablica stavlja sljedeću tablicu osnove kao zaseban stavak
 func (sl *slaganjeRedaka) tablica(n int) error {
 	if len(sl.tablice) == 0 {
-		return fmt.Errorf("U %d. retku stoji „%s”, a tablice u tekstu nema. Obrišite taj redak.", n, RedakTablice)
+		return fmt.Errorf("U %d. retku stoji „%s”, a tablice u tekstu nema. Obriši taj redak.", n, RedakTablice)
 	}
 	sl.zatvori()
 	sl.d.Stavci = append(sl.d.Stavci, models.StavakPropisa{Tablica: sl.tablice[0]})

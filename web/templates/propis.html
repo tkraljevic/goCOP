@@ -50,7 +50,7 @@
     </div>
     <div class="form-group list-polje">{{icon "calendar"}}<label class="form-label" for="stanje-dan">Stanje na dan…</label><input type="date" class="form-control" id="stanje-dan" name="dan" value="{{.Dan}}" data-salji></div>
   </div>
-  {{with .DanPoruka}}<p class="form-help">{{.}}</p>{{else}}<p class="form-help">Pročišćeni tekst se čuva za svako stanje. Zadano je zadnje potvrđeno stanje. Upišite datum, npr. datum akta, i vidi se tekst koji je tada vrijedio.</p>{{end}}
+  {{with .DanPoruka}}<p class="form-help">{{.}}</p>{{else}}<p class="form-help">Pročišćeni tekst se čuva za svako stanje. Zadano je zadnje potvrđeno stanje. Upiši datum, npr. datum akta, i vidi se tekst koji je tada vrijedio.</p>{{end}}
   {{if .Procisceno}}
   <div class="propis-stanje-promjene">
     <label class="propis-prekidac"><input type="checkbox" name="pokazi" value="1"{{if .Promjene}} checked{{end}} data-salji> Pokaži promjene</label>
@@ -61,7 +61,7 @@
   </div>
   {{template "propisLegenda" .Legenda}}
   {{end}}
-  <noscript><button type="submit" class="btn btn-secondary btn-sm">Prikaži</button></noscript>
+  <noscript><button type="submit" class="btn btn-secondary btn-sm">Pokaži</button></noscript>
 </form>
 {{end}}{{end}}
 {{range .CijeliTekst}}
@@ -69,7 +69,7 @@
 {{end}}
 {{if not $dio}}
 {{if $.JeAdministrator}}
-{{range .NepovezaneIzmjene}}<div class="dash-traka propis-traka" role="status">{{icon "triangle-alert"}}<span>{{.Broj}} {{uzBroj .Broj "odredba izmjene" "odredbe izmjene" "odredbi izmjene"}} {{.NN.Puno}} {{uzBroj .Broj "nije povezana" "nisu povezane" "nije povezano"}} s člankom. {{if .IzTeksta}}Izmjena je unesena kao tekst: <a href="/propisi/{{$p.Adresa}}/dodaj-izmjenu">dodajte je ponovno</a> i na provjeri izaberite članak.{{else}}<a href="{{.Poveznica}}">Otvorite izmjenu</a> i povežite odredbe gumbom „Dohvati ponovno i poveži odredbe”.{{end}}</span></div>{{end}}
+{{range .NepovezaneIzmjene}}<div class="dash-traka propis-traka" role="status">{{icon "triangle-alert"}}<span>{{.Broj}} {{uzBroj .Broj "odredba izmjene" "odredbe izmjene" "odredbi izmjene"}} {{.NN.Puno}} {{uzBroj .Broj "nije povezana" "nisu povezane" "nije povezano"}} s člankom. {{if .IzTeksta}}Izmjena je unesena kao tekst: <a href="/propisi/{{$p.Adresa}}/dodaj-izmjenu">dodaj je ponovno</a> i na provjeri izaberi članak.{{else}}<a href="{{.Poveznica}}">Otvori izmjenu</a> i poveži odredbe gumbom „Dohvati ponovno i poveži odredbe”.{{end}}</span></div>{{end}}
 {{with .Neucitane}}<div class="dash-traka propis-traka" role="status">{{icon "info"}}<span>Narodne novine navode {{len .}} {{uzBroj (len .) "izmjenu koja nije učitana" "izmjene koje nisu učitane" "izmjena koje nisu učitane"}}: {{range $i, $nn := .}}{{if $i}}, {{end}}{{$nn.Puno}}{{end}}.</span></div>{{end}}
 <div class="propisi-gumbi propis-admin samo-racunalo">
   <a href="/propisi/{{$p.Adresa}}/dodaj-izmjenu" class="btn btn-secondary">{{icon "plus"}} Dodaj izmjenu</a>

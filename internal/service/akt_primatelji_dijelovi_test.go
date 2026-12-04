@@ -117,7 +117,7 @@ func TestPotvrdaPopisaPrimatelja(t *testing.T) {
 
 // Sken: PDF ostaje kakav jest, slika postaje PDF, ništa i nečitljivo se odbija
 func TestPDFSkena(t *testing.T) {
-	if _, err := pdfSkena(nil, "Akt"); err == nil || !strings.Contains(err.Error(), "odaberite sken") {
+	if _, err := pdfSkena(nil, "Akt"); err == nil || !strings.Contains(err.Error(), "odaberi sken") {
 		t.Errorf("prazan sken: %v", err)
 	}
 	pdf := []byte("%PDF-1.4\n% sken\n%%EOF\n")
