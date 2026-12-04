@@ -64,7 +64,10 @@ func TestZonaSeTiceSataANeDana(t *testing.T) {
 		t.Errorf("sat u zoni izvora: %s", got)
 	}
 
-	_, tijeloDan, _ := pogodi("d.csv", []byte("datum;vodostaj\n2013-06-14;683\n"))
+	_, tijeloDan, err := pogodi("d.csv", []byte("datum;vodostaj\n2013-06-14;683\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	redci, _, err = pretvori(tijeloDan, u)
 	if err != nil {
 		t.Fatal(err)
