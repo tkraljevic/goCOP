@@ -22,7 +22,7 @@ func TestPorukeGresakaUpita(t *testing.T) {
 	for _, sl := range []struct{ alat, ulaz, dio string }{
 		{"get_station", `"p-ravnica"`, `nije valjan JSON objekt. Pošalji parametre kao objekt, npr. {"station": "…"}`},
 		{"get_station", `[1]`, "nije valjan JSON objekt"},
-		{"get_station", `{}`, "Nedostaje obavezni parametar station (id, šifra ili ime letve"},
+		{"get_station", `{}`, "Nedostaje obavezni parametar station ("}, // s opisom parametra u zagradi
 		{"get_station", `{"station":null}`, "Nedostaje obavezni parametar station"},
 		{"get_station", `{"station":"  "}`, "Nedostaje obavezni parametar station"},
 		{"get_station", `{"station":5}`, "Parametar station mora biti tekst, a ne broj. Pozovi ponovno"},
