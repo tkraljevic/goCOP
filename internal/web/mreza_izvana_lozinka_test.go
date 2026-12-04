@@ -71,7 +71,7 @@ func TestMrezaIzvanaTraziLozinku(t *testing.T) {
 		{"obnova člana", h.HandleObnoviClana, "cop-osijek", nil},
 		{"zaborav čvora", h.HandleForgetPeer, "laptop-ilok", nil},
 	} {
-		if w := m.izvana.zovi(t, c.f, c.cvor, s("", c.polja...)); w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "uz lozinku vašeg računa") {
+		if w := m.izvana.zovi(t, c.f, c.cvor, s("", c.polja...)); w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "uz lozinku tvog računa") {
 			t.Errorf("%s izvana bez lozinke: %d %q", c.ime, w.Code, w.Body.String())
 		}
 		if w := m.javno.zovi(t, c.f, c.cvor, s("anina-lozinka", c.polja...)); w.Code != http.StatusOK {
@@ -119,7 +119,7 @@ func TestOsnivanjeIUlazakIzvanaUzLozinku(t *testing.T) {
 	potvrda := func(approved bool, lozinka string) map[string]any {
 		return map[string]any{"approved": approved, "lozinka_racuna": lozinka}
 	}
-	if w := m.izvana.zovi(t, samotnjak.HandlePairConfirm, "", potvrda(true, "")); w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "uz lozinku vašeg računa") {
+	if w := m.izvana.zovi(t, samotnjak.HandlePairConfirm, "", potvrda(true, "")); w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "uz lozinku tvog računa") {
 		t.Errorf("ulazak izvana bez lozinke: %d %q", w.Code, w.Body.String())
 	}
 	// do razmjene stiže: nema uparivanja koje čeka odluku
@@ -166,7 +166,7 @@ func TestOsnivanjeIUlazakIzvanaUzLozinku(t *testing.T) {
 	}
 	clanH := &SettingsHandler{peers: clan}
 	clanH.SetZastitaKljuca(lozinkaTesta)
-	if w := m.izvana.zovi(t, clanH.HandlePairConfirm, "", potvrda(true, "")); w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "uz lozinku vašeg računa") {
+	if w := m.izvana.zovi(t, clanH.HandlePairConfirm, "", potvrda(true, "")); w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "uz lozinku tvog računa") {
 		t.Errorf("član izvana bez lozinke: %d %q", w.Code, w.Body.String())
 	}
 	for ime, w := range map[string]*httptest.ResponseRecorder{
