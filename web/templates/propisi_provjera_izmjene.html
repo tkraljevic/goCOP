@@ -22,7 +22,7 @@
 <div class="dash-traka propis-traka" role="status">{{icon "info"}}<span>Ova izmjena je već dodana {{datumDana .CreatedAt}}. Spremanjem se zamjenjuje ovim čitanjem.</span></div>
 {{end}}
 {{if .NeVezeSe}}
-<div class="dash-traka propis-traka" role="status">{{icon "triangle-alert"}}<span>U izmjeni ne piše „{{$p.Naziv}}”, a ni Narodne novine je ne vežu uz njega. Provjerite jeste li dohvatili pravu izmjenu.</span></div>
+<div class="dash-traka propis-traka" role="status">{{icon "triangle-alert"}}<span>U izmjeni ne piše „{{$p.Naziv}}”, a ni Narodne novine je ne vežu uz njega. Provjeri je li dohvaćena prava izmjena.</span></div>
 {{end}}
 
 <section class="reg-card propisi-dohvaceno">
@@ -41,7 +41,7 @@
   <input type="hidden" name="p" value="{{$.Kljuc}}">
   <section class="reg-card propis-upute">
     <h2>Članci koje izmjena mijenja</h2>
-    <p class="form-help">Program je iz teksta izmjene prepoznao koje članke propisa „{{$p.Naziv}}” mijenja. Provjerite popis. Odredbu koju nije prepoznao povežite s člankom sami.</p>
+    <p class="form-help">Program je iz teksta izmjene prepoznao koje članke propisa „{{$p.Naziv}}” mijenja. Provjeri popis. Odredbu koju nije prepoznao poveži s člankom ručno.</p>
     {{if .Retci}}
     <table class="data-table kartice-na-mobitelu">
       <thead><tr><th>Odredba izmjene</th><th>Članak propisa</th><th>Što se mijenja</th><th>Stanje</th></tr></thead>
@@ -53,7 +53,7 @@
             {{range $i, $c := .Ciljevi}}{{if $i}}, {{end}}<a href="{{$c.Poveznica}}">{{$c.Naziv}}</a>{{else}}–{{end}}
             <label class="sr-only" for="cilj-{{.Uputa.Redni}}">Članak propisa za odredbu {{.Uputa.Redni}}</label>
             <select class="form-control propisi-cilj" id="cilj-{{.Uputa.Redni}}" name="cilj-{{.Uputa.Redni}}">
-              <option value="">{{if eq .Stanje "nije prepoznato"}}Izaberite članak{{else}}Kako je prepoznato{{end}}</option>
+              <option value="">{{if eq .Stanje "nije prepoznato"}}Izaberi članak{{else}}Kako je prepoznato{{end}}</option>
               {{range $pr.Clanci}}<option value="{{.Oznaka}}">{{.Naziv}}</option>{{end}}
               <option value="-">Ne mijenja članke</option>
             </select>
@@ -64,7 +64,7 @@
         {{end}}
       </tbody>
     </table>
-    <p>Prepoznato {{.Prepoznato}} od {{.Odredbi}} odredbi.{{with .Nepovezano}} {{.}} {{uzBroj . "odredbu" "odredbe" "odredbi"}} povežite sami.{{end}}</p>
+    <p>Prepoznato {{.Prepoznato}} od {{.Odredbi}} odredbi.{{with .Nepovezano}} {{.}} {{uzBroj . "odredbu" "odredbe" "odredbi"}} poveži ručno.{{end}}</p>
     {{else}}
     <p class="reg-empty">Program u ovoj izmjeni nije našao nijednu odredbu.</p>
     {{end}}

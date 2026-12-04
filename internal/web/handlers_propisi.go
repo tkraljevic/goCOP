@@ -15,9 +15,9 @@ import (
 
 // Rečenice stranica propisa kad nešto nije u redu (Odluke (25. 11. 2026.))
 const (
-	porukaPropisiNisuSpremni = "Propisi na ovom računalu još nisu spremni. Pokušajte za minutu."
+	porukaPropisiNisuSpremni = "Propisi na ovom računalu još nisu spremni. Pokušaj za minutu."
 	porukaNemaPropisa        = "Propisa s tom adresom nema. Možda je uklonjen ili još nije stigao na ovo računalo."
-	porukaPropisNeCita       = "Propis se sada ne može pročitati. Pokušajte ponovno za koji trenutak."
+	porukaPropisNeCita       = "Propis se sada ne može pročitati. Pokušaj ponovno za koji trenutak."
 
 	// nastavci poruke „U propisu „…” …” kad dijela ili izmjene nema; oznaka iz
 	// adrese ne ide u poruku, jer je čitatelj ne prepoznaje
@@ -231,7 +231,7 @@ func (h *PropisiHandler) greska(w http.ResponseWriter, r *http.Request, svc *ser
 		st, errP := svc.Propis(r.Context(), r.PathValue("propis"))
 		if errP == nil {
 			d.Stranica = st
-			d.ErrorMessage = "U propisu „" + st.Propis.Naziv + "” " + sto + " Pogledajte sadržaj propisa."
+			d.ErrorMessage = "U propisu „" + st.Propis.Naziv + "” " + sto + " Pogledaj sadržaj propisa."
 			iscrtajPropise(w, h.tPropis, "propis.html", http.StatusNotFound, d)
 			return
 		}

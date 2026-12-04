@@ -213,7 +213,7 @@ func TestSlanjeNaZnanjeKrozRute(t *testing.T) {
 	if err := aktiRepo.SaveAkt(ctx, a); err != nil {
 		t.Fatal(err)
 	}
-	if s := stranica(id); !strings.Contains(s, "upišite lozinku e-pošte") || !strings.Contains(s, "Općina bez adrese") {
+	if s := stranica(id); !strings.Contains(s, "upiši lozinku e-pošte") || !strings.Contains(s, "Općina bez adrese") {
 		t.Fatalf("stranica prije lozinke:\n%s", s)
 	}
 	karticaSlanja(t, stranica(id), false)
@@ -648,7 +648,7 @@ func TestSlanjeNaZnanjeKrozRute(t *testing.T) {
 		t.Errorf("brisanje lozinke e-pošte: %s", loc)
 	}
 	// bez lozinke probno pismo ne ide, a poruka kaže zašto
-	if loc := post("/administracija/posta/proba", nil); !strings.Contains(loc, "Probno pismo nije poslano: upišite lozinku e-pošte") {
+	if loc := post("/administracija/posta/proba", nil); !strings.Contains(loc, "Probno pismo nije poslano: upiši lozinku e-pošte") {
 		t.Errorf("probno pismo bez lozinke: %s", loc)
 	}
 	if n := 0; baza.QueryRow(`SELECT COUNT(*) FROM posta_racuni`).Scan(&n) != nil || n != 0 {

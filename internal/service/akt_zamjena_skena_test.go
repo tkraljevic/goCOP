@@ -56,7 +56,7 @@ func TestZamjenaSkenaOvjerenogAkta(t *testing.T) {
 	}{
 		{"akt kojeg nema", o.ovlasti, o.rukovod, uuid.NewString(), drugi, "nečitko", "akt ne postoji"},
 		{"bez prava", nitkoOvl, nitko, a.ID, drugi, "nečitko", service.ErrUnauthorized.Error()},
-		{"bez razloga", o.ovlasti, o.rukovod, a.ID, drugi, "  ", "upišite zašto"},
+		{"bez razloga", o.ovlasti, o.rukovod, a.ID, drugi, "  ", "upiši zašto"},
 		{"nije sken", o.ovlasti, o.rukovod, a.ID, []byte("nije PDF"), "nečitko", "PDF"},
 		{"isti sken", o.ovlasti, o.rukovod, a.ID, prvi, "nečitko", "isti sken"},
 	} {

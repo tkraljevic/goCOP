@@ -17,11 +17,11 @@ import (
 
 // Rečenice slaganja koje slaže web
 const (
-	porukaClanakPromijenjen = "Članak se u međuvremenu promijenio: netko je promijenio izmjenu ili potvrdio članak prije njega. Pogledajte ga ponovno."
-	porukaClanakNeCeka      = "Ova izmjena ne dira taj članak. Izaberite članak s popisa."
-	porukaRazlogIspravka    = "Upišite razlog ispravka. Bez njega se ispravak ne sprema."
-	porukaIspravakBrisanog  = "Brisan članak nema teksta koji bi se ispravljao. Ako ga izmjena ne briše, javite to administratoru programa."
-	porukaPotvrdaNeSprema   = "Program sada ne može spremiti potvrdu. Ništa nije promijenjeno. Pokušajte ponovno za koji trenutak."
+	porukaClanakPromijenjen = "Članak se u međuvremenu promijenio: netko je promijenio izmjenu ili potvrdio članak prije njega. Pogledaj ga ponovno."
+	porukaClanakNeCeka      = "Ova izmjena ne dira taj članak. Izaberi članak s popisa."
+	porukaRazlogIspravka    = "Upiši razlog ispravka. Bez njega se ispravak ne sprema."
+	porukaIspravakBrisanog  = "Brisan članak nema teksta koji bi se ispravljao. Ako ga izmjena ne briše, javi to administratoru programa."
+	porukaPotvrdaNeSprema   = "Program sada ne može spremiti potvrdu. Ništa nije promijenjeno. Pokušaj ponovno za koji trenutak."
 	predlozakSlaganja       = "propisi_slaganje.html"
 	predlozakIspravka       = "propisi_ispravi.html"
 )

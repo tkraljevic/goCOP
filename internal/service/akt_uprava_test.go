@@ -363,12 +363,12 @@ func TestZigSektoraUredujeUpravaSektora(t *testing.T) {
 		slika  []byte
 		greska string
 	}{
-		{"bez slike", nil, "odaberite sliku žiga"},
+		{"bez slike", nil, "odaberi sliku žiga"},
 		{"prevelika", make([]byte, models.ZigMaxBytes+1), "slika žiga je prevelika"},
 		{"nije slika", []byte("%PDF-1.7"), "žig mora biti slika PNG ili JPEG"},
 		{"premala", slikaPNG(t, 99, 300), "slika žiga je premala (99×300)"},
 		{"previše točaka", pngSMjerama(t, 20000, 20000), "slika žiga ima previše točaka (20000×20000"},
-		{"PNG iznad 4 milijuna točaka", pngSMjerama(t, 2001, 2000), "slika žiga ima previše točaka (2001×2000, najviše 4 milijuna); izrežite je na sam žig"},
+		{"PNG iznad 4 milijuna točaka", pngSMjerama(t, 2001, 2000), "slika žiga ima previše točaka (2001×2000, najviše 4 milijuna); izreži je na sam žig"},
 	} {
 		if err := o.akti.SpremiZig(ctx, upravaSektoraP, o.rukovod, "P", x.slika); err == nil || !strings.Contains(err.Error(), x.greska) {
 			t.Errorf("%s: %v, želi %q", x.opis, err, x.greska)

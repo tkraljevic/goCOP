@@ -124,7 +124,7 @@ func TestPotvrdaVrijediOdPriOvjeri(t *testing.T) {
 		},
 	} {
 		var p *service.TrebaPotvrduError
-		if err := ovjeri(potvrdaPrimatelja); !errors.As(err, &p) || !strings.Contains(p.Pitanje, "jeste li sigurni") {
+		if err := ovjeri(potvrdaPrimatelja); !errors.As(err, &p) || !strings.Contains(p.Pitanje, "je li to točno") {
 			t.Errorf("%s: ovjera bez potvrde „Vrijedi od” dva dana unatrag: %v", opis, err)
 		}
 		if x, _ := o.akti.Get(ctx, a.ID); x.Ovjeren() || x.Broj != 0 {
@@ -138,7 +138,7 @@ func TestPotvrdaVrijediOdPriOvjeri(t *testing.T) {
 	if err != nil || !ovjeren.Ovjeren() || !ovjeren.ImaPotvrdu(models.PotvrdaVrijedi) {
 		t.Fatalf("ovjera uz potvrdu: %+v %v", ovjeren, err)
 	}
-	if x, _ := o.akti.Get(ctx, a.ID); !x.ImaPotvrdu(models.PotvrdaVrijedi) || x.Potvrde[0].Tko != "Pero Perić" || !strings.Contains(x.Potvrde[0].Tekst, "jeste li sigurni") {
+	if x, _ := o.akti.Get(ctx, a.ID); !x.ImaPotvrdu(models.PotvrdaVrijedi) || x.Potvrde[0].Tko != "Pero Perić" || !strings.Contains(x.Potvrde[0].Tekst, "je li to točno") {
 		t.Errorf("potvrda pri ovjeri nije zabilježena uz akt: %+v", x.Potvrde)
 	}
 
@@ -162,7 +162,7 @@ func TestPotvrdaVrijediOdPriOvjeri(t *testing.T) {
 		pita bool
 	}{{"nacrt dva dana unatrag", o, d.ID, true}, {"ovjeren uz potvrdu", o, a.ID, false}, {"ovjeren u rasponu", druga, c.ID, false}} {
 		x, _ := c.o.akti.Get(ctx, c.id)
-		if q := service.PitanjeVrijediZaOvjeru(*x, time.Now()); strings.Contains(q, "jeste li sigurni") != c.pita {
+		if q := service.PitanjeVrijediZaOvjeru(*x, time.Now()); strings.Contains(q, "je li to točno") != c.pita {
 			t.Errorf("%s: pitanje %q", c.opis, q)
 		}
 	}

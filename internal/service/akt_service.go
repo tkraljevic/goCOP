@@ -231,7 +231,7 @@ func (s *AktService) Pripremi(ctx context.Context, perms *models.UserPermissions
 		}
 	}
 	if a.Led && !models.LedDopusten(a.Stupanj) {
-		return nil, fmt.Errorf("izvanredno stanje se ne proglašava zbog leda; maknite kvačicu „Obrana od leda” ili odaberite pripremno stanje, redovnu ili izvanrednu obranu")
+		return nil, fmt.Errorf("izvanredno stanje se ne proglašava zbog leda; makni kvačicu „Obrana od leda” ili odaberi pripremno stanje, redovnu ili izvanrednu obranu")
 	}
 	a.Potpisnik = s.potpisnik(a)
 	a.Potvrde = potvrdeVrijedi(a, u, z.PotvrdaVrijedi, time.Now())
@@ -271,11 +271,11 @@ func (s *AktService) vodostajAkta(ctx context.Context, a *models.Akt, st *models
 func rucniVodostaj(a *models.Akt, cm int, kad time.Time, izbor []models.Reading, sad time.Time) error {
 	switch {
 	case kad.IsZero():
-		return fmt.Errorf("uz rukom upisan vodostaj upišite i vrijeme očitanja")
+		return fmt.Errorf("uz rukom upisan vodostaj upiši i vrijeme očitanja")
 	case kad.After(sad.Add(5 * time.Minute)):
-		return fmt.Errorf("vrijeme rukom upisanog očitanja je u budućnosti; upišite kad je vodostaj izmjeren")
+		return fmt.Errorf("vrijeme rukom upisanog očitanja je u budućnosti; upiši kad je vodostaj izmjeren")
 	case cm < -1000 || cm > 3000:
-		return fmt.Errorf("vodostaj %d cm nije moguć; upišite ga u centimetrima", cm)
+		return fmt.Errorf("vodostaj %d cm nije moguć; upiši ga u centimetrima", cm)
 	}
 	a.VodostajCm, a.VodostajKad = &cm, kad
 	prije := slices.DeleteFunc(slices.Clone(izbor), func(o models.Reading) bool { return !o.MeasuredAt.Before(kad) })
@@ -325,7 +325,7 @@ func jednoPodrucje(dionice []models.Section, podrucje int, zadane bool, letva st
 		return dioniceUPodrucju(dionice, podrucje, zadane, letva)
 	}
 	if p := podrucjaDionica(dionice); len(p) > 1 {
-		return nil, fmt.Errorf("letva %s mjerodavna je za dionice u %s; akt se izdaje za jedno branjeno područje, pa ga odaberite",
+		return nil, fmt.Errorf("letva %s mjerodavna je za dionice u %s; akt se izdaje za jedno branjeno područje, pa ga odaberi",
 			letva, strings.Join(p, " i "))
 	}
 	return dionice, nil
@@ -945,7 +945,7 @@ func (s *AktService) uspostavaJosZaPrekid(ctx context.Context, a *models.Akt) er
 			return nil
 		}
 	}
-	return fmt.Errorf("akt se ne može ovjeriti — akt o uspostavi koji ovaj prekid stavlja izvan snage više nije ovjeren i neponišten ili je već prekinut; pripremite novi prekid")
+	return fmt.Errorf("akt se ne može ovjeriti — akt o uspostavi koji ovaj prekid stavlja izvan snage više nije ovjeren i neponišten ili je već prekinut; pripremi novi prekid")
 }
 
 // spremanZaOvjeruSkenom: akt još nije ovjeren i prolazi iste preduvjete kao
@@ -1072,7 +1072,7 @@ func (s *AktService) provjeriStorno(ctx context.Context, perms *models.UserPermi
 		return err
 	}
 	if strings.TrimSpace(razlog) == "" {
-		return fmt.Errorf("upišite zašto se akt poništava")
+		return fmt.Errorf("upiši zašto se akt poništava")
 	}
 	ovjereni, err := s.repo.ListAkti(ctx, repository.FiltarAkata{Sektor: a.Sektor, Status: models.AktOvjeren})
 	if err != nil {
@@ -1092,7 +1092,7 @@ type KasnijiAktError struct {
 }
 
 func (e *KasnijiAktError) Error() string {
-	return fmt.Sprintf("na dionici %s poslije njega vrijedi %s %s. Najprije poništite kasniji akt.", e.Dionica, strings.ToLower(e.Kasniji.Naslov()), e.Kasniji.Oznaka())
+	return fmt.Sprintf("na dionici %s poslije njega vrijedi %s %s. Najprije poništi kasniji akt.", e.Dionica, strings.ToLower(e.Kasniji.Naslov()), e.Kasniji.Oznaka())
 }
 
 // smijeStornirati provjerava akt i osobu za poništenje: akt je ovjeren i
@@ -1262,7 +1262,7 @@ func (s *AktService) UcitajSkenirani(ctx context.Context, perms *models.UserPerm
 	}
 	pid, err := uuid.Parse(potpisnikID)
 	if err != nil {
-		return nil, nil, fmt.Errorf("odaberite tko je akt potpisao")
+		return nil, nil, fmt.Errorf("odaberi tko je akt potpisao")
 	}
 	potpisnik, err := s.users.GetUserByID(pid)
 	if err != nil || potpisnik == nil {
@@ -1299,14 +1299,14 @@ func (s *AktService) smijeUcitatiSken(ctx context.Context, perms *models.UserPer
 // mobitela) pretvorena u PDF
 func pdfSkena(datoteka []byte, naslov string) ([]byte, error) {
 	if len(datoteka) == 0 {
-		return nil, fmt.Errorf("odaberite sken potpisanog akta")
+		return nil, fmt.Errorf("odaberi sken potpisanog akta")
 	}
 	if bytes.HasPrefix(datoteka, []byte("%PDF")) {
 		return datoteka, nil
 	}
 	pdf, err := pdfw.PDFIzSlike(datoteka, naslov)
 	if errors.Is(err, slike.ErrPrevelikaSlika) {
-		return nil, fmt.Errorf("sken je prevelik (previše točaka); skenirajte ga s 300 dpi ili ga spremite kao PDF ili JPEG")
+		return nil, fmt.Errorf("sken je prevelik (previše točaka); skeniraj ga s 300 dpi ili ga spremi kao PDF ili JPEG")
 	}
 	if err != nil {
 		return nil, fmt.Errorf("sken mora biti PDF")
@@ -1643,17 +1643,17 @@ func (s *AktService) SpremiZig(ctx context.Context, perms *models.UserPermission
 		return ErrUnauthorized
 	}
 	if len(slika) == 0 {
-		return fmt.Errorf("odaberite sliku žiga")
+		return fmt.Errorf("odaberi sliku žiga")
 	}
 	if len(slika) > models.ZigMaxBytes {
-		return fmt.Errorf("slika žiga je prevelika (najviše 2 MB); smanjite razlučivost skena")
+		return fmt.Errorf("slika žiga je prevelika (najviše 2 MB); smanji razlučivost skena")
 	}
 	cfg, format, err := mjereSkena(slika, "žig", "žiga")
 	if err != nil {
 		return err
 	}
 	if cfg.Width < 100 || cfg.Height < 100 {
-		return fmt.Errorf("slika žiga je premala (%d×%d); skenirajte s najmanje 300 dpi", cfg.Width, cfg.Height)
+		return fmt.Errorf("slika žiga je premala (%d×%d); skeniraj s najmanje 300 dpi", cfg.Width, cfg.Height)
 	}
 	uredio := ""
 	if u != nil {
@@ -1672,7 +1672,7 @@ const najviseTocakaOtiska = 4_000_000
 func mjereSkena(slika []byte, sto, cega string) (image.Config, string, error) {
 	cfg, format, err := slike.Velicina(slika)
 	if errors.Is(err, slike.ErrPrevelikaSlika) || (err == nil && prevelikOtisak(cfg, format)) {
-		return cfg, format, fmt.Errorf("slika %s ima previše točaka (%d×%d, najviše 4 milijuna); izrežite je na sam %s ili je skenirajte s 300 dpi", cega, cfg.Width, cfg.Height, sto)
+		return cfg, format, fmt.Errorf("slika %s ima previše točaka (%d×%d, najviše 4 milijuna); izreži je na sam %s ili je skeniraj s 300 dpi", cega, cfg.Width, cfg.Height, sto)
 	}
 	if err != nil || (format != "png" && format != "jpeg") {
 		return cfg, format, fmt.Errorf("%s mora biti slika PNG ili JPEG", sto)
@@ -1742,17 +1742,17 @@ func (s *AktService) SpremiPotpisSliku(ctx context.Context, u *models.User, slik
 		return err
 	}
 	if len(slika) == 0 {
-		return fmt.Errorf("odaberite sliku potpisa")
+		return fmt.Errorf("odaberi sliku potpisa")
 	}
 	if len(slika) > 1<<20 {
-		return fmt.Errorf("slika potpisa je prevelika (najviše 1 MB); izrežite je na sam potpis")
+		return fmt.Errorf("slika potpisa je prevelika (najviše 1 MB); izreži je na sam potpis")
 	}
 	cfg, format, err := mjereSkena(slika, "potpis", "potpisa")
 	if err != nil {
 		return err
 	}
 	if cfg.Width < 120 || cfg.Height < 40 {
-		return fmt.Errorf("slika potpisa je premala (%d×%d); skenirajte s najmanje 300 dpi", cfg.Width, cfg.Height)
+		return fmt.Errorf("slika potpisa je premala (%d×%d); skeniraj s najmanje 300 dpi", cfg.Width, cfg.Height)
 	}
 	k := s.kljucSlika()
 	if k == nil {
