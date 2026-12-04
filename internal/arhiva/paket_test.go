@@ -245,18 +245,27 @@ func napraviArhivu(t *testing.T, put string) *sql.DB {
 func TestUgradnjaPodnosiOstatkeBezRoditelja(t *testing.T) {
 	izvor := filepath.Join(t.TempDir(), "izvor.db")
 	db := napraviArhivu(t, izvor)
-	res, _ := db.Exec(`INSERT INTO nizovi (sliv, letva, izvor, velicina, vrsta, zapisa)
+	upisi := func(upit string, args ...any) int64 {
+		t.Helper()
+		res, err := db.Exec(upit, args...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		id, err := res.LastInsertId()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	nizID := upisi(`INSERT INTO nizovi (sliv, letva, izvor, velicina, vrsta, zapisa)
 		VALUES ('dunav','primjer','his2000','vodostaj','satni',1)`)
-	nizID, _ := res.LastInsertId()
-	db.Exec(`INSERT INTO ocitanja (niz, vrijeme, vrijednost) VALUES (?,1000,100)`, nizID)
-	kr, _ := db.Exec(`INSERT INTO hq_krivulje (letva, vrijedi_od, izvor) VALUES ('primjer','2024-01-01','DHMZ')`)
-	krID, _ := kr.LastInsertId()
-	db.Exec(`INSERT INTO hq_odsjecci (krivulja, od_cm, do_cm, oblik, p1, p2, p3)
+	upisi(`INSERT INTO ocitanja (niz, vrijeme, vrijednost) VALUES (?,1000,100)`, nizID)
+	krID := upisi(`INSERT INTO hq_krivulje (letva, vrijedi_od, izvor) VALUES ('primjer','2024-01-01','DHMZ')`)
+	upisi(`INSERT INTO hq_odsjecci (krivulja, od_cm, do_cm, oblik, p1, p2, p3)
 		VALUES (?,-85,300,'polinom',0.6,498.2,1187.3)`, krID)
-	pr, _ := db.Exec(`INSERT INTO profili (letva, datum, vodostaj, kota_nule, pomak_m)
+	prID := upisi(`INSERT INTO profili (letva, datum, vodostaj, kota_nule, pomak_m)
 		VALUES ('primjer','2020-06-01',300,80.189,0)`)
-	prID, _ := pr.LastInsertId()
-	db.Exec(`INSERT INTO profil_tocke (profil, stacionaza, visina) VALUES (?,0,84.5)`, prID)
+	upisi(`INSERT INTO profil_tocke (profil, stacionaza, visina) VALUES (?,0,84.5)`, prID)
 
 	var paket bytes.Buffer
 	if _, err := Izvezi(db, "primjer", 1, "cvor", &paket); err != nil {
