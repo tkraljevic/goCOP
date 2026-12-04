@@ -92,7 +92,7 @@ func TestPrijavaKojojIzvornikNijeOvdje(t *testing.T) {
 		}
 	}
 	// vodočuvar ne rješava, pa mu stranica ne spominje rješavanje
-	if s := pr.get(t, pero, "/prijave/"+p.ID).Body.String(); !strings.Contains(s, "Upišite ih na računalu na kojem je prijava objavljena") || strings.Contains(s, "Pregledano, riješeno") {
+	if s := pr.get(t, pero, "/prijave/"+p.ID).Body.String(); !strings.Contains(s, "Upiši ih na računalu na kojem je prijava objavljena") || strings.Contains(s, "Pregledano, riješeno") {
 		t.Error("vodočuvar: stranica ne kaže gdje se upisuje urudžba ili mu nudi rješavanje")
 	}
 
