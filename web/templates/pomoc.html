@@ -4816,11 +4816,11 @@
       <li><em>E-pošta</em>: upisan je poslužitelj e-pošte.</li>
       <li><em>Uparivanje</em>: upareno je drugo računalo.</li>
     </ol>
-    <p><strong>„Pogledajte sami”.</strong> Za Uvoze i Uloge program ne zna sam jesu li napravljeni,
-      pa uz njih piše „pogledajte sami”. Isto piše uz Telemetriju na računalu koje ne preuzima
+    <p><strong>„Pogledaj”.</strong> Za Uvoze i Uloge program ne zna sam jesu li napravljeni,
+      pa uz njih piše „pogledaj”. Isto piše uz Telemetriju na računalu koje ne preuzima
       vodostaje s izvora, jer mu ti računi ne trebaju. Piše i uz korak čije se stanje nije dalo
       pročitati.</p>
-    {{template "pomocSlika" (list "administracija-prvi-koraci" "Prvi koraci na ulazu Administracije: 2 od 5 gotovo, kvačice uz Administrativnu organizaciju i Djelatnike, uz Uvoze podataka, Uloge ovog čvora i Telemetriju piše pogledajte sami, a Nazivi, E-pošta i Uparivanje čekaju. Uz svaki korak je poveznica Otvori." "736")}}
+    {{template "pomocSlika" (list "administracija-prvi-koraci" "Prvi koraci na ulazu Administracije: 2 od 5 gotovo, kvačice uz Administrativnu organizaciju i Djelatnike, uz Uvoze podataka, Uloge ovog čvora i Telemetriju piše pogledaj, a Nazivi, E-pošta i Uparivanje čekaju. Uz svaki korak je poveznica Otvori." "736")}}
     <p>Kad su ostali koraci gotovi, popis nestane. Uvozi podataka tada ostaju kao poveznica u
       skupini Ustroj i ljudi.</p>
 
@@ -4861,14 +4861,14 @@
     <p>Sklopka i dopuštena domena vrijede za cijelu mrežu. Račun koji šalje PIN upisuje se na
       svakom računalu posebno. PIN se uključuje ovim redom:</p>
     <ol>
-      <li><strong>Račun pošiljatelja.</strong> Upišite korisničko ime i lozinku računa e-pošte
-        koji šalje PIN-ove, ili preuzmite vlastiti račun gumbom <em>Uzmi moj račun e-pošte</em>.
+      <li><strong>Račun pošiljatelja.</strong> Upiši korisničko ime i lozinku računa e-pošte
+        koji šalje PIN-ove, ili preuzmi vlastiti račun gumbom <em>Uzmi moj račun e-pošte</em>.
         Program provjeri prijavu na Exchange. Iz adresara zatim pronađe adresu pošiljatelja, jer
         korisničko ime nije isto što i adresa.</li>
-      <li><strong>Probni PIN.</strong> <em>Pošalji probni PIN meni</em> šalje pismo na vašu
+      <li><strong>Probni PIN.</strong> <em>Pošalji probni PIN meni</em> šalje pismo na tvoju
         adresu i tako provjerava cijeli put. Ako ne uspije, poruka kaže zašto. Najčešće čvor ne
         dohvaća <code>owa.voda.hr</code> ili je lozinka kriva.</li>
-      <li><strong>Rezervni kodovi.</strong> Prije uključivanja napravite sebi rezervne kodove na
+      <li><strong>Rezervni kodovi.</strong> Prije uključivanja napravi sebi rezervne kodove na
         profilu.</li>
       <li><strong>Sklopka.</strong> PIN za prijavu izvana zadano je isključen. Uključuje ga sklopka
         <em>Uključi PIN za prijavu izvana</em>, na stranici otvorenoj kroz tunel na javnoj adresi
@@ -4937,7 +4937,7 @@
         tunel.</li>
     </ul>
     <p><strong>Što se na Potrošnji resursa ne vidi.</strong> Vidi se samo program na računalu na
-      kojem je stranica otvorena; za kućni server otvorite stranicu na njegovoj adresi. Memorija
+      kojem je stranica otvorena; za kućni server otvori stranicu na njegovoj adresi. Memorija
       baze (SQLite) ne vidi se zasebno, nego kao razlika do ukupne memorije programa. Na macOS-u
       se za memoriju zna samo najviše od pokretanja.</p>
 
@@ -4951,7 +4951,7 @@
     <p>Naziv računala upisuje se u <code>gocop.toml</code> i nakon ponovnog pokretanja sam stiže
       drugim čvorovima.</p>
     <p><strong>Stranica otvorena izvana.</strong> Kad je stranica otvorena izvana, kroz tunel ili s
-      javne adrese, sve što mijenja mrežu radi se samo uz lozinku vašeg računa. Lozinka se upisuje
+      javne adrese, sve što mijenja mrežu radi se samo uz lozinku tvog računa. Lozinka se upisuje
       u isti obrazac. Traže je:</p>
     <ul>
       <li>osnivanje mreže, svaka potvrda uparivanja i primanje računala,</li>
@@ -4975,9 +4975,9 @@
     <p>Računalo izvan lokalne mreže prima se na stranici Ovo računalo i mreža, pod <em>Primanje na
       daljinu</em>:</p>
     <ol>
-      <li>Učitajte zahtjev tog računala.</li>
-      <li>Upišite <em>kod za primanje</em> koji vam čovjek s tog računala pročita telefonom.</li>
-      <li>Preuzmite potvrdu i pošaljite je natrag računalu koje se prima.</li>
+      <li>Učitaj zahtjev tog računala.</li>
+      <li>Upiši <em>kod za primanje</em> koji ti čovjek s tog računala pročita telefonom.</li>
+      <li>Preuzmi potvrdu i pošalji je natrag računalu koje se prima.</li>
     </ol>
     <p>Podmetnut zahtjev ili potvrda ne odgovaraju kodu i odbijaju se.</p>
     <p><strong>Oduzeta ovlast.</strong> Ovlast za primanje oduzima samo računalo s ključem mreže.
@@ -5009,7 +5009,7 @@
       PIN-a.</p>
 
     <h4 id="postavljanje">Postavljanje svježeg čvora, ključ i ime</h4>
-    <p>Na stranici prijave svježeg čvora je poveznica <em>Postavite ga</em>. Ondje se bira nova
+    <p>Na stranici prijave svježeg čvora je poveznica <em>Postavi ga</em>. Ondje se bira nova
       ili postojeća mreža:</p>
     <ul>
       <li><em>Nova mreža</em> je samo za prvo računalo. Administrator napravi svoj račun
@@ -5020,10 +5020,10 @@
     </ul>
     <p>Na daljinu se postavlja ovako:</p>
     <ol>
-      <li>Napravite zahtjev.</li>
-      <li>Pošaljite datoteku zahtjeva primatelju.</li>
-      <li>Pročitajte mu telefonom kod za primanje.</li>
-      <li>Učitajte potvrdu koju vam vrati.</li>
+      <li>Napravi zahtjev.</li>
+      <li>Pošalji datoteku zahtjeva primatelju.</li>
+      <li>Pročitaj mu telefonom kod za primanje.</li>
+      <li>Učitaj potvrdu koju ti vrati.</li>
     </ol>
     <p>Stranica postavljanja radi samo s tog računala ili uz jednokratni kod iz dnevnika čvora (s
       privatne adrese). Nikad ne radi kroz tunel ni s javne adrese.</p>
@@ -5065,7 +5065,7 @@
     </ul>
     <p>U karticama Ovo računalo, Mreža i Razmjena na ovom računalu postavke iz datoteke stoje u
       bloku, npr. <em>Postavke ovog čvora (gocop.toml)</em>. Blok stoji sklopljen dok ga ne
-      otvorite. Sam se otvori kad spremanje ne uspije ili se datoteka ne da pročitati.</p>
+      otvoriš. Sam se otvori kad spremanje ne uspije ili se datoteka ne da pročitati.</p>
     <p><em>Održavanje baze</em> pokazuje gdje su baza, arhiva i datoteka postavki, kad je datoteka
       mijenjana i njezine prethodne inačice.</p>
     <p>Program novu datoteku prije spremanja provjeri. Neispravno ne sprema, nego uz polje kaže što
@@ -5100,25 +5100,25 @@
       Pokrene ga ono što ga je i pokrenulo: Postava, usluga sustava ili Docker (samo uz
       <code>--restart</code>). Gumb ima samo globalni administrator, s ovog računala ili iz lokalne
       mreže.</p>
-    <p><strong>Ručno pokrenut čvor.</strong> Čvor pokrenut ručno u terminalu gumba nema. Zaustavite
-      ga (Ctrl+C) i pokrenite istom naredbom.</p>
+    <p><strong>Ručno pokrenut čvor.</strong> Čvor pokrenut ručno u terminalu gumba nema. Zaustavi
+      ga (Ctrl+C) i pokreni istom naredbom.</p>
 
     <h4 id="starije-izdanje">Povratak na starije izdanje</h4>
     <p>Postava (ikona u traci) sama postavlja samo novije izdanje goCOP-a. Kad treba vratiti
       starije, na primjer jer novo ne radi kako treba, globalni administrator to dopušta:</p>
     <ol>
-      <li>Na stranici <em>Ovo računalo i mreža</em>, u kartici <em>Ovo računalo</em>, nađite blok
+      <li>Na stranici <em>Ovo računalo i mreža</em>, u kartici <em>Ovo računalo</em>, nađi blok
         <em>Vraćanje na starije izdanje</em>.</li>
-      <li>Upišite oznaku izdanja, npr. 0.0.45-alfa, i kliknite <em>Dopusti starije
+      <li>Upiši oznaku izdanja, npr. 0.0.45-alfa, i klikni <em>Dopusti starije
         izdanje</em>.</li>
-      <li>U izborniku ikone Postave izaberite <em>Vrati na 0.0.45-alfa</em>.</li>
+      <li>U izborniku ikone Postave izaberi <em>Vrati na 0.0.45-alfa</em>.</li>
     </ol>
     <p>Dopuštenje se daje s računala na kojem je čvor ili iz lokalne mreže. Vrijedi 30 minuta i
       samo na računalu s čvorom.</p>
     <p>Postava izdanje preuzme i provjeri kao i nadogradnju, a bazu prije toga kopira. Novije
       izdanje već je prilagodilo bazu sebi, pa starije možda neće raditi kako treba.</p>
     <p><strong>Nema stavke u izborniku.</strong> Ako stavke <em>Vrati na …</em> nema, najprije
-      nadogradite Postavu.</p>
+      nadogradi Postavu.</p>
     <p><strong>Nema bloka.</strong> Blok <em>Vraćanje na starije izdanje</em> postoji samo kad
       čvor pokreće Postava ili radi kao usluga sustava. U Dockeru i uz ručno pokretanje ga
       nema.</p>
@@ -5181,7 +5181,7 @@
     <p>WEB sync je zadano isključen. Ovaj dio je za globalnog administratora kad uključeni WEB
       sync ne radi.</p>
     <p id="vatrozid-web-sync">Kad pločica razmjene kaže da vatrozid možda ne pušta WEB sync,
-      dopustite dolazni UDP na portu WEB synca (zadano 4713) u vatrozidu računala:</p>
+      dopusti dolazni UDP na portu WEB synca (zadano 4713) u vatrozidu računala:</p>
     <ul>
       <li>na Linuxu naredbom <code>sudo ufw allow 4713/udp</code>,</li>
       <li>na Windowsima pravilom za goCOP u privatnim mrežama,</li>
@@ -5226,7 +5226,7 @@
       čekaju.</p>
     <p><strong>Računalo bez ključa mreže.</strong> Na računalima bez ključa mreže popis se samo
       vidi, uz napomenu gdje se odlučuje.</p>
-    <p><strong>Nadogradnja.</strong> Računalo s ključem mreže nadogradite prvo. Ako ono radi
+    <p><strong>Nadogradnja.</strong> Računalo s ključem mreže nadogradi prvo. Ako ono radi
       programom starijim od 0.0.47-alfa, promjene prava s drugih računala čekaju i nitko ih ne
       može potvrditi. Između novijih izdanja računalo s ključem potvrđuje normalno.</p>
     <p><strong>Računalo izvan mreže.</strong> Računalo koje još nije u mreži o promjenama prava
@@ -5249,23 +5249,23 @@
       mreže, i samo onaj koji je izdalo ovo računalo.</p>
 
     <h4 id="admin-provjera-razmjene">Provjera razmjene i arhive</h4>
-    <p>Nakon pokretanja ili povezivanja računala razmjenu i arhivu provjerite ovako. Prva
+    <p>Nakon pokretanja ili povezivanja računala razmjenu i arhivu provjeri ovako. Prva
       automatska razmjena počinje oko 30 sekundi nakon pokretanja. Pločica
       <em>Razmjena s čvorovima</em> na naslovnoj pokazuje posljednju razmjenu, sadržaj koji čeka
       i napredak ugradnje arhive.</p>
-    <p>Oznaka <em>javlja se sam</em> znači da se udaljeni čvor uspješno povezuje prema vama, iako
-      ga ne možete izravno nazvati. To nije kvar.</p>
+    <p>Oznaka <em>javlja se sam</em> znači da se udaljeni čvor uspješno povezuje prema tebi, iako
+      ga ne možeš izravno nazvati. To nije kvar.</p>
     <p>Stupac <em>Usklađenost</em> kaže šalje li se drugom čvoru još verzija ili ovaj čvor od
       njega još prima. Tada piše <em>šalje se još</em> ili <em>prima se još</em>.
       <em>Usklađeno</em> znači da prema zadnjoj razmjeni obje strane imaju isto.</p>
-    <p>Nakon povezivanja provjerite pretplate, svježinu očitanja i vrijeme posljednje prognoze.
+    <p>Nakon povezivanja provjeri pretplate, svježinu očitanja i vrijeme posljednje prognoze.
       Sama dostupnost čvora nije potvrda da su svi potrebni podaci stigli.</p>
     <p>Vezu kroz tunel dodaje globalni administrator:</p>
     <ol>
-      <li>Na stranici <em>Ovo računalo i mreža</em>, u kartici <em>Adrese</em>, izaberite
+      <li>Na stranici <em>Ovo računalo i mreža</em>, u kartici <em>Adrese</em>, izaberi
         računalo.</li>
-      <li>Upišite <code>https://&lt;domena&gt;</code>.</li>
-      <li>Kliknite <em>Dodaj adresu za razmjenu</em>.</li>
+      <li>Upiši <code>https://&lt;domena&gt;</code>.</li>
+      <li>Klikni <em>Dodaj adresu za razmjenu</em>.</li>
     </ol>
     <p>Adresa putuje razmjenom, pa je dovoljno upisati je na jednom računalu. Adresa ne prima
       računalo u mrežu. Računalo i dalje mora biti član iste mreže, primljeno uparivanjem ili na
@@ -5363,10 +5363,10 @@
     <p>Kartu učitava globalni administrator pod <em>Administracija › Karte</em>, u bloku <em>Karta
       bez interneta</em>. Na prvom računalu:</p>
     <ol>
-      <li>Pod <em>Karta ili paket karte</em> izaberite izvezenu kartu <code>.pmtiles</code>, npr.
+      <li>Pod <em>Karta ili paket karte</em> izaberi izvezenu kartu <code>.pmtiles</code>, npr.
         iz Protomapsa.</li>
-      <li>Upišite <em>Naziv karte</em> i <em>Izvor</em>.</li>
-      <li>Pritisnite <em>Učitaj kartu</em>.</li>
+      <li>Upiši <em>Naziv karte</em> i <em>Izvor</em>.</li>
+      <li>Pritisni <em>Učitaj kartu</em>.</li>
     </ol>
     <p>Karta od stotinjak MB učitava se do minute. Ta karta postaje zadana karta bez interneta na
       svim čvorovima.</p>
@@ -5383,8 +5383,8 @@
       paketom, vidi njezino stanje i miče je. Računalu sa starijim programom kartu treba prenijeti
       kao paket. Paket karte daje gumb <em>Preuzmi .cop za druga računala</em>:</p>
     <ol>
-      <li>Prenesite paket, npr. na USB disku.</li>
-      <li>Na tom računalu ga učitajte istim poljem <em>Karta ili paket karte</em> i gumbom
+      <li>Prenesi paket, npr. na USB disku.</li>
+      <li>Na tom računalu ga učitaj istim poljem <em>Karta ili paket karte</em> i gumbom
         <em>Učitaj kartu</em>.</li>
     </ol>
     <p>Naziv i izvor ne treba upisivati, paket ih nosi sam. Program primi samo paket s računala
@@ -5440,7 +5440,7 @@
   <div class="reg-card pomoc-tekst">
     <h3 id="profil-sadrzaj">Odjeljci profila, lozinka i dežurstva</h3>
     <p>Profil je podijeljen na odjeljke. Na računalu je popis odjeljaka lijevo, a odabrani
-      odjeljak desno. Na mobitelu prvo vidite popis, a <em>← Profil</em> vas vraća na njega. Iz
+      odjeljak desno. Na mobitelu prvo vidiš popis, a <em>← Profil</em> te vraća na njega. Iz
       popisa se otvara i <em>Sandučić</em>.</p>
     {{template "pomocSlika" (list "profil-kontakti" "Profil vodočuvara na računalu: lijevo popis odjeljaka od Kontakata do Ključeva za pomoćnika, uz neke kratko stanje, na primjer PIN isključen ili bez skena. Desno je otvoren odjeljak Kontakti s imenom, mobitelom, fiksnim telefonom, e-poštom i gumbom Spremi kontakte." "736")}}
     <p>Na profilu su:</p>
@@ -5449,28 +5449,28 @@
       <li>promjena lozinke,</li>
       <li>lozinka službene e-pošte i potpis e-pošte,</li>
       <li>šifrirani sken vlastoručnog potpisa i osobni elektronički ključ,</li>
-      <li>vaša dežurstva uz dnevnike COP-a,</li>
+      <li>tvoja dežurstva uz dnevnike COP-a,</li>
       <li>odjeljak <em>Ovo računalo i ured</em>, odakle se otvara <em>Što ovo računalo
         prati</em>.</li>
     </ul>
     <p>Uz lozinku e-pošte, potpis e-pošte, sken potpisa i ključ piše ostaje li ta stavka samo na
       ovom čvoru ili se sigurno razmjenjuje.</p>
-    <p>Gumb <em>Moja zaduženja</em> otvara vašu stranicu djelatnika, sa zaduženjima i njihovom
+    <p>Gumb <em>Moja zaduženja</em> otvara tvoju stranicu djelatnika, sa zaduženjima i njihovom
       poviješću.</p>
-    <p>Lozinku za goCOP mijenjate na profilu, u odjeljku <em>Lozinka za goCOP</em>. Lozinka mora
+    <p>Lozinku za goCOP mijenjaš na profilu, u odjeljku <em>Lozinka za goCOP</em>. Lozinka mora
       imati najmanje 10 znakova.</p>
-    <p>Privremenu lozinku od administratora mijenjate pri prvoj prijavi. Do tada ostatak programa
+    <p>Privremenu lozinku od administratora mijenjaš pri prvoj prijavi. Do tada ostatak programa
       ostaje zatvoren.</p>
     <p><strong>Stara zajednička početna lozinka.</strong> Račun koji još ima staru zajedničku
-      početnu lozinku je zaključan i ne prijavljuje se ni iz ureda. Zamolite administratora da
-      vam poništi lozinku i preda novu privremenu.</p>
+      početnu lozinku je zaključan i ne prijavljuje se ni iz ureda. Zamoli administratora da
+      ti poništi lozinku i preda novu privremenu.</p>
     <p><strong>Prijave na drugim računalima.</strong> Promjena lozinke gasi
       ostale prijave na istom čvoru. Prijave na drugim računalima ne gasi odmah.</p>
-    <p>Vaša dežurstva uz dnevnike COP-a su na profilu, u odjeljku <em>Moja dežurstva i
-      sati</em>. Kartica je po planu, odnosno po dnevniku COP-a u kojem imate dežurstva. Jedan
-      centar može imati više dnevnika, npr. zaključeni i tekući. Tada za taj centar vidite više
+    <p>Tvoja dežurstva uz dnevnike COP-a su na profilu, u odjeljku <em>Moja dežurstva i
+      sati</em>. Kartica je po planu, odnosno po dnevniku COP-a u kojem imaš dežurstva. Jedan
+      centar može imati više dnevnika, npr. zaključeni i tekući. Tada za taj centar vidiš više
       kartica.</p>
-    <p>Uz svaku karticu otvarate plan i vlastito izvješće o radnim satima, bez traženja dnevnika u
+    <p>Uz svaku karticu otvaraš plan i vlastito izvješće o radnim satima, bez traženja dnevnika u
       popisu. Gumbe <em>Plan</em> i <em>Izvješće o satima</em> vidi tko ima modul Dokumenti.</p>
     <p><strong>Izvođač.</strong> Izvođač na profilu nema dežurstava ni izvješća o satima.</p>
 
@@ -5478,20 +5478,20 @@
     <p>Ako je administrator uključio prijavu izvana s PIN-om, prijava koja ne dolazi iz lokalne
       mreže čvora ima dva koraka. To je prijava kroz tunel ili s javne adrese.</p>
     <ol>
-      <li>Upišite ime i lozinku.</li>
-      <li>Upišite šesteroznamenkasti PIN koji program pošalje na vašu službenu adresu
+      <li>Upiši ime i lozinku.</li>
+      <li>Upiši šesteroznamenkasti PIN koji program pošalje na tvoju službenu adresu
         e-pošte.</li>
     </ol>
     <p>Iz lokalne mreže PIN se nikad ne traži.</p>
     <p>PIN vrijedi 10 minuta i samo jednom. Pismo nosi naslov „goCOP: kod za prijavu”, a PIN nije
       u naslovu. Nakon pet krivih upisa prijava kreće ispočetka. Nakon deset krivih upisa u satu
-      upis kodova za vaš račun zaključa se na sat.</p>
+      upis kodova za tvoj račun zaključa se na sat.</p>
     <p><strong>PIN ne stigne.</strong> Nakon minute može se zatražiti novi PIN. Program u 15
-      minuta pošalje najviše tri pisma. Što još možete učiniti, piše pod
+      minuta pošalje najviše tri pisma. Što još možeš učiniti, piše pod
       <a href="#profil-bez-pina">Kad PIN ne stigne i adresa za PIN</a>.</p>
-    <p><strong>PIN koji niste tražili.</strong> Ako PIN niste tražili vi, netko zna vašu lozinku.
-      Promijenite je.</p>
-    <p>Uz upis PIN-a možete označiti <em>Zapamti ovo računalo</em>. Tada taj preglednik 30 dana
+    <p><strong>Neočekivan PIN.</strong> Ako PIN stigne, a prijave nije bilo, netko zna tvoju lozinku.
+      Promijeni je.</p>
+    <p>Uz upis PIN-a možeš označiti <em>Zapamti ovo računalo</em>. Tada taj preglednik 30 dana
       traži samo lozinku, bez PIN-a. Lozinka se traži uvijek.</p>
     <p>Rok se korištenjem ne produžuje. Jedan zajednički uredski preglednik može zapamtiti više
       djelatnika, svakoga posebno.</p>
@@ -5499,8 +5499,8 @@
       promijenjena na drugom čvoru, čim ta promjena stigne razmjenom.</p>
     <p>Na profilu je popis zapamćenih računala s preglednikom, adresama i vremenom zadnjeg
       korištenja. Svako se može zaboraviti zasebno, ili sva odjednom.</p>
-    <p><strong>Računalo koje ne prepoznajete.</strong> Zaboravite ga i promijenite lozinku.</p>
-    <p><strong>Tuđim očima.</strong> Dok gledate tuđim očima, zapamćena računala te osobe ne možete
+    <p><strong>Računalo koje ne prepoznaješ.</strong> Zaboravi ga i promijeni lozinku.</p>
+    <p><strong>Tuđim očima.</strong> Dok gledaš tuđim očima, zapamćena računala te osobe ne možeš
       zaboraviti.</p>
     {{template "pomocSlika" (list "profil-prijava-izvana" "Odjeljak Prijava izvana na profilu: oznaka PIN isključen i napomena da PIN nema kamo stići jer u profilu nema adrese e-pošte. Ispod su Zapamćena računala, za sada prazna, i Rezervni kodovi s poljem za lozinku i gumbima Napravi rezervne kodove i Napravi i preuzmi .txt." "736")}}
 
@@ -5508,11 +5508,11 @@
     <p>Rezervni kodovi zamjenjuju PIN pri prijavi izvana. Svatko ih sam napravi na profilu, u
       odjeljku <em>Prijava izvana</em>:</p>
     <ol>
-      <li>Upišite svoju lozinku za goCOP.</li>
-      <li>Pritisnite <em>Napravi rezervne kodove</em>. Program pokaže deset jednokratnih
+      <li>Upiši svoju lozinku za goCOP.</li>
+      <li>Pritisni <em>Napravi rezervne kodove</em>. Program pokaže deset jednokratnih
         kodova.</li>
-      <li>Ispišite ih ili preuzmite kao <code>.txt</code>. Kodovi se prikazuju samo jednom.</li>
-      <li>Držite ih u novčaniku, odvojeno od računala i telefona.</li>
+      <li>Ispiši ih ili preuzmi kao <code>.txt</code>. Kodovi se prikazuju samo jednom.</li>
+      <li>Drži ih u novčaniku, odvojeno od računala i telefona.</li>
     </ol>
     <p>Kodovi imaju oblik <code>R1-XXXX-XXXX</code> do <code>R10-XXXX-XXXX</code>, npr.
       <code>R3-XXXX-XXXX</code>. Oznaka ispred crtice kaže koji je to kod na popisu.</p>
@@ -5522,19 +5522,19 @@
     <p>U kodovima nema znakova koji se lako zamijene (0 i O, 1 i I). Mala slova, razmaci i
       izostavljene crtice pri upisu ne smetaju.</p>
     <p>Rezervni kodovi ostaju i nakon promjene lozinke. Vrijede samo na čvoru na kojem su
-      napravljeni, pa ih napravite na čvoru na koji se prijavljujete izvana.</p>
+      napravljeni, pa ih napravi na čvoru na koji se prijavljuješ izvana.</p>
     <p><strong>Novi niz kodova.</strong> Novi niz poništava prethodni popis. Novi niz nastaje
       gumbom <em>Napravi rezervne kodove</em> ili <em>Napravi i preuzmi .txt</em>. Gumb
       <em>Preuzmi ove kodove (.txt)</em> uz upravo napravljene kodove preuzima te iste kodove i
       ništa ne poništava.</p>
-    <p><strong>Tuđim očima.</strong> Dok gledate tuđim očima, rezervne kodove te osobe ne možete
+    <p><strong>Tuđim očima.</strong> Dok gledaš tuđim očima, rezervne kodove te osobe ne možeš
       napraviti.</p>
 
     <h4 id="profil-bez-pina">Kad PIN ne stigne i adresa za PIN</h4>
-    <p>Kad se izvana prijavljujete s PIN-om, a PIN ne stigne:</p>
+    <p>Kad se izvana prijavljuješ s PIN-om, a PIN ne stigne:</p>
     <ol>
-      <li>Najprije pogledajte mapu neželjene pošte i pričekajte minutu.</li>
-      <li>Zatim upišite rezervni kod ili nazovite administratora za privremeni kod.</li>
+      <li>Najprije pogledaj mapu neželjene pošte i pričekaj minutu.</li>
+      <li>Zatim upiši rezervni kod ili nazovi administratora za privremeni kod.</li>
     </ol>
     <p>Privremeni kod ima oblik <code>P-XXXX-XXXX</code>, vrijedi 24 sata i samo jednom.
       Vidi <a href="#users-kod-prijave">Privremeni kod za prijavu</a>.</p>
@@ -5550,15 +5550,15 @@
     <p><strong>Lokalna mreža i HTTPS.</strong> Iz lokalne mreže čvora prijava radi i bez PIN-a.
       Izvana prijava s PIN-om radi samo preko HTTPS-a (kroz tunel). S javne adrese preko običnog
       <code>http://</code> program prijavu odbije i PIN ne šalje.</p>
-    <p>Adresu e-pošte na koju stiže PIN mijenjate na profilu, u odjeljku <em>Kontakti</em>.
+    <p>Adresu e-pošte na koju stiže PIN mijenjaš na profilu, u odjeljku <em>Kontakti</em>.
       Promjena vlastite adrese traži trenutnu lozinku i adresu u dopuštenoj domeni. Kad je
       pošiljatelj PIN-a postavljen, na staru adresu stiže obavijest o promjeni.</p>
     <p><strong>Izvana i s početnom lozinkom.</strong> Izvana se adresa ne može promijeniti.
-      Promijenite je iz lokalne mreže ili zamolite administratora. Dok početna lozinka nije
+      Promijeni je iz lokalne mreže ili zamoli administratora. Dok početna lozinka nije
       zamijenjena, adresa se ne mijenja.</p>
     <p><strong>Adresa izvan domene.</strong> Službenu adresu izvan dopuštene domene (npr. u tvrtki
       izvođača) upisuje i potvrđuje administrator. Tada na profilu piše tko ju je potvrdio.
-      Promijenite li je sami, potvrda prestaje. Vidi
+      Promijeniš li je, potvrda prestaje. Vidi
       <a href="#users-potvrda-adrese">Adresa za PIN izvan domene</a>.</p>
 
     <h3 id="profil-pracenje">Što ovo računalo prati</h3>
@@ -5604,10 +5604,10 @@
       napisao na laptopu bez veze, s fotografijama.</p>
     <p>Ako je takav zapis drugo računalo poslije mijenjalo, ostaje onakav kakav je napisan ovdje.
       Ako ga je drugo računalo obrisalo, ostaje obrisan.</p>
-    <p>Obrisano se vraća razmjenom čim to područje i godinu opet počnete pratiti.</p>
+    <p>Obrisano se vraća razmjenom čim to područje i godinu opet počneš pratiti.</p>
     <p><strong>Starija tuđa očitanja.</strong> U postavkama može biti upisana povijest tuđih
       očitanja u mjesecima. Tada se starija tuđa očitanja ne vraćaju, osim za letve koje
-      pratite.</p>
+      pratiš.</p>
   </div>
   </div>
   {{template "pomocPoglavljeNav" (list "Administracija" "#admin" "Pojmovnik" "#pojmovi")}}
