@@ -41,7 +41,7 @@ func TestKarticaNalogaKojeSamDao(t *testing.T) {
 		t.Fatalf("kartica: %+v", k)
 	}
 	prvi := k.Redovi[0]
-	if !prvi.Hitno || prvi.URL != "/dnevnici/j1/listovi/l1" || prvi.Sporedno != "Primjer d.o.o. · P.2.1 · zadan danas · čeka vašu potvrdu" {
+	if !prvi.Hitno || prvi.URL != "/dnevnici/j1/listovi/l1" || prvi.Sporedno != "Primjer d.o.o. · P.2.1 · zadan danas · čeka tvoju potvrdu" {
 		t.Errorf("primljeni nalog koji čeka potvrdu nije prvi: %+v", prvi)
 	}
 	if k.Redovi[1].Hitno || k.Redovi[1].Glavno != "dovesti bager" {

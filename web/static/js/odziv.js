@@ -66,7 +66,7 @@
     satovi.push(setTimeout(function () {
       if (kraj) kraj();
       ocisti();
-      javi('Odgovor nije stigao. Provjerite vezu i pokušajte ponovno.');
+      javi('Odgovor nije stigao. Provjeri vezu i pokušaj ponovno.');
       satovi.push(setTimeout(function () { poruka.hidden = true; }, 8000));
     }, ODUSTANI_NAKON));
   }

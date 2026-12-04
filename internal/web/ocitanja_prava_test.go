@@ -195,7 +195,7 @@ func TestIspravakIzDatotekePoPravuRetka(t *testing.T) {
 	}
 
 	html := vrati(o.ana, o.anaOvl)
-	for _, zeli := range []string{"1 za ispravak", "2 s greškom", "nemate pravo brisati ovo očitanje", "nemate pravo ispraviti ovo očitanje"} {
+	for _, zeli := range []string{"1 za ispravak", "2 s greškom", "nemaš pravo brisati ovo očitanje", "nemaš pravo ispraviti ovo očitanje"} {
 		if !strings.Contains(html, zeli) {
 			t.Errorf("u pregledu operaterke nema %q", zeli)
 		}
@@ -205,7 +205,7 @@ func TestIspravakIzDatotekePoPravuRetka(t *testing.T) {
 	}
 
 	html = vrati(o.pero, o.peroOvl)
-	if !strings.Contains(html, "1 za brisanje") || !strings.Contains(html, "2 za ispravak") || strings.Contains(html, "nemate pravo") ||
+	if !strings.Contains(html, "1 za brisanje") || !strings.Contains(html, "2 za ispravak") || strings.Contains(html, "nemaš pravo") ||
 		!ponudjeno(html, o.anino) || !ponudjeno(html, o.perino) || !ponudjeno(html, jos) {
 		t.Error("uprava sektora ispravlja i briše svako očitanje letve")
 	}
@@ -224,7 +224,7 @@ func TestUputaIspravkaUTabliciPoPravu(t *testing.T) {
 		}
 		return w.Body.String()
 	}
-	const brisanje, svoja = "za brisanje upišite", "ispraviti možete samo svoja očitanja"
+	const brisanje, svoja = "za brisanje upiši", "ispraviti možeš samo svoja očitanja"
 	if html := stranica(o.ana, o.anaOvl); strings.Contains(html, brisanje) || !strings.Contains(html, svoja) {
 		t.Error("operaterka ne briše: uputa joj kaže da ispravlja svoja očitanja")
 	}

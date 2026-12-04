@@ -14,7 +14,7 @@
   <div class="page-header">
     <div>
       <h1 class="page-title" data-naziv-stranice>Sudionici obrane</h1>
-      <p class="page-desc">Uloge nose ovlasti u programu i ne mijenjaju se; naziv smijete zvati po svome. Prazno polje ostavlja zadani naziv. Naziv se pokazuje uz ime djelatnika, u obrascu dužnosti i u vidljivosti modula.</p>
+      <p class="page-desc">Uloge nose ovlasti u programu i ne mijenjaju se; naziv smiješ zvati po svome. Prazno polje ostavlja zadani naziv. Naziv se pokazuje uz ime djelatnika, u obrascu dužnosti i u vidljivosti modula.</p>
       <span class="adm-doseg" title="Vrijedi na svim računalima u mreži; promjena ide razmjenom.">M · cijela mreža</span>
     </div>
   </div>
@@ -24,7 +24,7 @@
     <section class="adm-kartica" aria-labelledby="sud-{{$g}}">
       <h2 id="sud-{{$g}}">{{$sk.Group}}</h2>
       <div class="sud-tablica" role="table" aria-labelledby="sud-{{$g}}">
-        <div class="sud-glava" role="row"><span role="columnheader">Zadani naziv</span><span role="columnheader">Naziv u vašoj organizaciji</span><span role="columnheader">Doseg</span><span role="columnheader">Ovlasti</span></div>
+        <div class="sud-glava" role="row"><span role="columnheader">Zadani naziv</span><span role="columnheader">Naziv u tvojoj organizaciji</span><span role="columnheader">Doseg</span><span role="columnheader">Ovlasti</span></div>
         {{range $sk.Rows}}
         <div class="sud-redak" role="row">
           <label role="cell" class="sud-zadano" for="role-{{.Role}}">{{.Name}}</label>

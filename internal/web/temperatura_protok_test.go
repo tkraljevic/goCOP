@@ -147,7 +147,7 @@ func TestTemperaturaIProtokKrozRute(t *testing.T) {
 		t.Fatalf("vodostaj izvan raspona: %d %s", w.Code, lok)
 	}
 	mora(zovi(http.MethodGet, w.Header().Get("Location"), nil), "obrazac nakon greške",
-		"program prima od −500 do 3000 cm. Provjerite broj.", `value="3500"`, "letva u mulju", jucer+"T10:00")
+		"program prima od −500 do 3000 cm. Provjeri broj.", `value="3500"`, "letva u mulju", jucer+"T10:00")
 	// pri uređivanju očitanja koje ima samo temperaturu otvara se ta kartica
 	// (skripta), a obrazac nosi vrijednost
 	samoTemp, _ := readingRepo.List(ctx, repository.ReadingFilter{StationID: st.ID.String(), Limit: 1})
