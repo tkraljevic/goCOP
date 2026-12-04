@@ -129,7 +129,7 @@ func TestStranicaPostavkiKarata(t *testing.T) {
 
 	v.Set("podloga_1_slojevi", "")
 	w = zovi(http.MethodPost, v, h.HandlePostavkeKarte)
-	if loc := mustUnescape(w.Header().Get("Location")); !strings.Contains(loc, "DOF: za WMS upišite imena slojeva") {
+	if loc := mustUnescape(w.Header().Get("Location")); !strings.Contains(loc, "DOF: za WMS upiši imena slojeva") {
 		t.Errorf("loša podloga: %s", loc)
 	}
 
