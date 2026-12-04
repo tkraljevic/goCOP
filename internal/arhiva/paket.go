@@ -843,7 +843,7 @@ func Procitaj(r io.ReaderAt, velicina int64) (*Sadrzaj, error) {
 // ErrNepotpisan je paket letve bez potpisa. Takav se čita, da se može
 // pogledati, ali se s diska ne ugrađuje (Odluke (30. 10. 2026.), 13).
 var ErrNepotpisan = errors.New("paket nije potpisan, pa se ne ugrađuje; " +
-	"zatražite novo izdanje od čvora koji ga je izdao, program ga potpisuje sam")
+	"zatraži novo izdanje od čvora koji ga je izdao, program ga potpisuje sam")
 
 // TraziPotpis pušta samo paket s valjanim potpisom. Potpis provjerava već
 // Procitaj; ovdje se traži da ga paket uopće ima. Čiji je ključ, odlučuje

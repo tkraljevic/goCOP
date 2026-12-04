@@ -167,7 +167,7 @@ func TestSnimkeKoritaPregledPaUpis(t *testing.T) {
 
 	// Ista potvrda treći put nema što upisati.
 	html, _ = upis("id=" + id[1] + "&letva=primjerovo")
-	if g := porukaGreske(html); g != "Nijedna snimka nije zapisana. Odabir je istekao ili više ne postoji. Pošaljite datoteke ponovno." ||
+	if g := porukaGreske(html); g != "Nijedna snimka nije zapisana. Odabir je istekao ili više ne postoji. Pošalji datoteke ponovno." ||
 		rePosaoNaStranici.MatchString(html) {
 		t.Errorf("potrošena potvrda: %q", g)
 	}
@@ -190,7 +190,7 @@ func TestSnimkeKoritaPregledOdbija(t *testing.T) {
 		{"bez ijedne letve", o.marko, o.markoOvl, viseDijelni(t, "/", map[string]string{"letva": "primjerovo"}, snimka), http.StatusForbidden, "unosi administrator"},
 		{"nije višedijelni obrazac", o.pero, o.peroOvl, obicniObrazac("/", "letva=primjerovo"), http.StatusOK, "multipart"},
 		{"tuđa letva", o.ana, o.anaOvl, viseDijelni(t, "/", map[string]string{"letva": "drugovo"}, snimka), http.StatusOK,
-			"Letva drugovo nije na vašim dionicama — njezine podatke uvozi administrator njezina područja."},
+			"Letva drugovo nije na tvojim dionicama — njezine podatke uvozi administrator njezina područja."},
 		{"bez datoteka", o.pero, o.peroOvl, viseDijelni(t, "/", map[string]string{"letva": "primjerovo"}), http.StatusOK, "nijedna datoteka nije poslana"},
 		{"letve nema u stablu", o.pero, o.peroOvl, viseDijelni(t, "/", map[string]string{"letva": "nepoznata"}, snimka), http.StatusOK, "letva nepoznata nije u stablu"},
 		{"nijedna snimka", o.pero, o.peroOvl, viseDijelni(t, "/", map[string]string{"letva": "primjerovo"},
@@ -244,10 +244,10 @@ func TestSnimkeKoritaUpisOdbija(t *testing.T) {
 	}{
 		{"bez ijedne letve", o.marko, o.markoOvl, "letva=primjerovo", http.StatusForbidden, "unosi administrator"},
 		{"neispravan obrazac", o.pero, o.peroOvl, "id=%zz", http.StatusOK, "invalid URL escape"},
-		{"tuđa letva", o.ana, o.anaOvl, "letva=drugovo", http.StatusOK, "Letva drugovo nije na vašim dionicama."},
+		{"tuđa letva", o.ana, o.anaOvl, "letva=drugovo", http.StatusOK, "Letva drugovo nije na tvojim dionicama."},
 		{"letve nema u stablu", o.pero, o.peroOvl, "letva=nepoznata", http.StatusOK, "letva nepoznata nije u stablu"},
 		{"istekao odabir", o.pero, o.peroOvl, "id=nema-ga&letva=primjerovo", http.StatusOK,
-			"Nijedna snimka nije zapisana. Odabir je istekao ili više ne postoji. Pošaljite datoteke ponovno."},
+			"Nijedna snimka nije zapisana. Odabir je istekao ili više ne postoji. Pošalji datoteke ponovno."},
 	} {
 		t.Run(s.opis, func(t *testing.T) {
 			w := odgovor(o.h.UpisiProfile, obicniObrazac("/administracija/uvoz-profila/upisi", s.tijelo), s.u, s.p)

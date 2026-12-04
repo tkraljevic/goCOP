@@ -58,7 +58,7 @@ func ProcitajDatotekuKrivulja(ime string, b []byte) (*Sadrzaj, error) {
 // moraju ući pod svojim izvorom.
 func procitajPoslane(b []byte) ([]razdobljeKrivulje, error) {
 	if !utf8.Valid(b) {
-		return nil, errors.New("nije spremljena kao UTF-8. U Excelu je spremite kao „CSV UTF-8”, pa je pošaljite ponovno")
+		return nil, errors.New("nije spremljena kao UTF-8. U Excelu je spremi kao „CSV UTF-8”, pa je pošalji ponovno")
 	}
 	razdoblja, err := procitajZatecene(b)
 	if err != nil {
@@ -81,7 +81,7 @@ func provjeriPoslane(razdoblja []razdobljeKrivulje) error {
 			return fmt.Errorf("krivulja od %s ima kraj „%s”. Kraj ostaje prazan ili je dan oblika 2001-12-31, ne prije početka krivulje", r.od, r.do)
 		}
 		if slices.ContainsFunc(r.redci, bezIzvora) {
-			return fmt.Errorf("krivulja od %s nema izvor. Upišite u stupac izvor tko je izdao krivulju, pa pošaljite datoteku ponovno", r.od)
+			return fmt.Errorf("krivulja od %s nema izvor. Upiši u stupac izvor tko je izdao krivulju, pa pošalji datoteku ponovno", r.od)
 		}
 	}
 	return nil

@@ -192,7 +192,7 @@ func neispravnoZaglavljeKrivulja(ime string, sve [][]string) error {
 	}
 	if razlog := models.ZastoNijeZaglavljeKrivulja(sve[0]); razlog != "" {
 		return fmt.Errorf("gradnja je stala i nije maknula nijednu krivulju protoka, "+
-			"jer prvi redak datoteke krivulja %s %s. Ispravite datoteku, pa pokrenite gradnju ponovno.", ime, razlog)
+			"jer prvi redak datoteke krivulja %s %s. Ispravi datoteku, pa pokreni gradnju ponovno.", ime, razlog)
 	}
 	return nil
 }
@@ -217,7 +217,7 @@ func neispravanRedakKrivulja(ime string, sve [][]string, brojevi []int) error {
 		if razlog := zastoNijeRedakKrivulje(stupci, sve[i]); razlog != "" {
 			return fmt.Errorf("gradnja je stala i nije maknula nijednu krivulju protoka, "+
 				"jer datoteka krivulja %s ima redak koji se ne da pročitati (redak %d). %s. "+
-				"Ispravite taj redak, pa pokrenite gradnju ponovno.", ime, brojevi[i], razlog)
+				"Ispravi taj redak, pa pokreni gradnju ponovno.", ime, brojevi[i], razlog)
 		}
 	}
 	return nil

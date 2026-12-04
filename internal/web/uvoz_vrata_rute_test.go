@@ -308,7 +308,7 @@ func TestPonovljeniPregledOdbija(t *testing.T) {
 		{"bez ijedne letve", o.marko, o.markoOvl, url.Values{"id": {id}}, http.StatusForbidden, "unosi administrator"},
 		{"tuđi odabir", o.pero, o.peroOvl, url.Values{"id": {id}}, http.StatusOK, "Odabir je istekao"},
 		{"istekao odabir", o.ana, o.anaOvl, url.Values{"id": {"nema-ga"}}, http.StatusOK, "Odabir je istekao"},
-		{"tuđa letva", o.ana, o.anaOvl, url.Values{"id": {id}, "letva": {"drugovo"}}, http.StatusOK, "letva drugovo nije na vašim dionicama"},
+		{"tuđa letva", o.ana, o.anaOvl, url.Values{"id": {id}, "letva": {"drugovo"}}, http.StatusOK, "letva drugovo nije na tvojim dionicama"},
 	} {
 		t.Run(s.opis, func(t *testing.T) {
 			w := o.zovi(o.h.PonoviPregled, s.u, s.p, "/administracija/uvoz-niza/pregled-ponovo", s.forma)

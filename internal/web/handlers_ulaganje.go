@@ -29,7 +29,7 @@ func (h *UvozHandler) zahtjevIzObrasca(r *http.Request) (ulaganje.Zahtjev, strin
 	odS := strings.TrimSpace(r.FormValue("ul_od"))
 	doS := strings.TrimSpace(r.FormValue("ul_do"))
 	if letva == "" || odS == "" || doS == "" {
-		return ulaganje.Zahtjev{}, odS, doS, fmt.Errorf("zadajte letvu i razdoblje")
+		return ulaganje.Zahtjev{}, odS, doS, fmt.Errorf("zadaj letvu i razdoblje")
 	}
 	od, err := time.ParseInLocation("2006-01-02", odS, time.UTC)
 	if err != nil {
