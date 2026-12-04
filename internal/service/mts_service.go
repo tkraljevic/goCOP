@@ -115,6 +115,9 @@ func (s *MtsService) SpremiVrstu(ctx context.Context, v *models.VrstaSredstva) e
 			return fmt.Errorf("Vrsta s oznakom %s već postoji.", v.ID)
 		}
 	}
+	if err := s.provjeriGasenje(ctx, v); err != nil {
+		return err
+	}
 	return s.repo.SaveVrsta(ctx, v)
 }
 
@@ -191,9 +194,10 @@ func (s *MtsService) BrojSkladista(ctx context.Context) (int, error) {
 
 // StanjeSkladista slaže stanje jednog skladišta po vrstama, redom popisa.
 // Vrste kojih nema ostaju u popisu s nulom: popis koji ide Glavnom centru
-// mora imati sve retke, i kad su prazni.
+// mora imati sve retke, i kad su prazni. Ugašena vrsta ulazi samo kad je
+// u skladištu još ima.
 func (s *MtsService) StanjeSkladista(ctx context.Context, skladisteID string, naDan *time.Time) ([]models.StanjeVrste, error) {
-	vrste, err := s.repo.ListVrste(ctx, false)
+	vrste, err := s.repo.ListVrste(ctx, true)
 	if err != nil {
 		return nil, err
 	}
@@ -201,12 +205,12 @@ func (s *MtsService) StanjeSkladista(ctx context.Context, skladisteID string, na
 	if err != nil {
 		return nil, err
 	}
-	return slozi(vrste, stanja), nil
+	return bezPraznihUgasenih(slozi(vrste, stanja)), nil
 }
 
 // StanjeSektora zbraja sva skladišta sektora; prazan sektor znači sve
 func (s *MtsService) StanjeSektora(ctx context.Context, sektor string, naDan *time.Time) ([]models.StanjeVrste, error) {
-	vrste, err := s.repo.ListVrste(ctx, false)
+	vrste, err := s.repo.ListVrste(ctx, true)
 	if err != nil {
 		return nil, err
 	}
@@ -217,9 +221,10 @@ func (s *MtsService) StanjeSektora(ctx context.Context, sektor string, naDan *ti
 	out := slozi(vrste, stanja)
 	brojiSkladista(out, stanja)
 	if naDan != nil { // na dan se ne zna što je tada bilo na putu
-		return out, nil
+		return bezPraznihUgasenih(out), nil
 	}
-	return out, s.dodajNaPutu(ctx, out, sektor)
+	err = s.dodajNaPutu(ctx, out, sektor)
+	return bezPraznihUgasenih(out), err
 }
 
 // zbrojPoSkladistu zbraja oblike: vrsta → skladište → količina
