@@ -35,6 +35,7 @@ type IshodZaborava struct {
 	Biljeska  int   // ostala jer nose bilješku ili tvrdnju, ili nisu izmjerena
 	Kvar      int   // ostala jer je arhiva taj sat izdvojila u niz kvarova
 	BezArhive int   // ostala jer ih arhiva nema ili pokazuje drugi vodostaj
+	Greske    int   // letvi (s podrijetlom) preskočenih zbog greške
 
 	PoPodrijetlu map[string]int // obrisanih po živom podrijetlu
 }
@@ -49,26 +50,58 @@ type kandidatZaborava struct {
 }
 
 // ZaboraviJavna briše javna očitanja živih izvora izmjerena prije granice
-// koja arhiva drži. Bez arhive ne briše ništa.
+// koja arhiva drži. Bez arhive ne briše ništa. Letva s greškom se preskoči,
+// a ostale se obrade; vraća se greška s letvama koje nisu obrađene.
 func (r *ReadingRepository) ZaboraviJavna(ctx context.Context, granica time.Time) (IshodZaborava, error) {
 	var iz IshodZaborava
-	if r.javna == nil {
-		return iz, nil
-	}
-	arh := r.javna.arhiva()
-	if arh == nil {
+	if r.javna == nil || r.javna.arhiva() == nil {
 		return iz, nil
 	}
 	kljucevi, err := r.kljuceviZaborava(ctx, granica)
 	if err != nil {
 		return iz, err
 	}
+	err = r.zaboraviLetve(ctx, kljucevi, granica, &iz)
+	return iz, err
+}
+
+// zaboraviLetve obradi letve redom; letva s greškom se preskoči. Otkazano
+// brisanje staje prije sljedeće letve.
+func (r *ReadingRepository) zaboraviLetve(ctx context.Context, kljucevi []letvaZaborava, granica time.Time, iz *IshodZaborava) error {
+	var greske []error
 	for _, k := range kljucevi {
-		if err := r.zaboraviKljuc(ctx, arh, k, granica, &iz); err != nil {
-			return iz, err
+		if err := ctx.Err(); err != nil {
+			return sazetakGresaka(append(greske, err))
+		}
+		if err := r.zaboraviLetvu(ctx, k, granica, iz); err != nil {
+			iz.Greske++
+			greske = append(greske, fmt.Errorf("%s (%s): %w", k.letva, k.origin, err))
 		}
 	}
-	return iz, nil
+	return sazetakGresaka(greske)
+}
+
+// zaboraviLetvu obradi jednu letvu s vezom na arhivu uzetom baš za nju:
+// gradnja svježe arhive nakon svake izgrađene letve otvori novu vezu na
+// arhivu i zatvori staru. Bez arhive letva se ne dira.
+func (r *ReadingRepository) zaboraviLetvu(ctx context.Context, k letvaZaborava, granica time.Time, iz *IshodZaborava) error {
+	arh := r.javna.arhiva()
+	if arh == nil {
+		return nil
+	}
+	return r.zaboraviKljuc(ctx, arh, k, granica, iz)
+}
+
+// najviseGresaka je koliko grešaka letvi ide u poruku; ostale se samo broje
+const najviseGresaka = 3
+
+// sazetakGresaka spoji prve greške letvi i kaže koliko ih je još.
+func sazetakGresaka(greske []error) error {
+	if len(greske) <= najviseGresaka {
+		return errors.Join(greske...)
+	}
+	return errors.Join(append(greske[:najviseGresaka:najviseGresaka],
+		fmt.Errorf("i još %d letvi s greškom", len(greske)-najviseGresaka))...)
 }
 
 // letvaZaborava je letva i živo podrijetlo s javnim očitanjima prije granice.
