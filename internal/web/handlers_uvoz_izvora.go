@@ -99,14 +99,14 @@ func (h *UvozHandler) hidroviewRadi() bool {
 // koristi, da lozinka ne ode drugamo.
 func (h *UvozHandler) racunHV(ctx context.Context, letva string) (korisnik, lozinka, adresa string, err error) {
 	if !h.hidroviewRadi() {
-		return "", "", "", fmt.Errorf("račun za HydroView nije upisan na ovom čvoru (Administracija → Telemetrija)")
+		return "", "", "", fmt.Errorf("račun za HydroView nije upisan na ovom računalu (Administracija → Telemetrija)")
 	}
 	r, err := h.hvRacuni().Racun(ctx, letva)
 	if err != nil {
 		return "", "", "", err
 	}
 	if r == nil {
-		return "", "", "", fmt.Errorf("račun za HydroView nije upisan na ovom čvoru (Administracija → Telemetrija)")
+		return "", "", "", fmt.Errorf("račun za HydroView nije upisan na ovom računalu (Administracija → Telemetrija)")
 	}
 	loz, err := posta.Otkljucaj(h.hvKljuc(), r.Lozinka)
 	if err != nil {

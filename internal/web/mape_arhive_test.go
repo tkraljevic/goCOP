@@ -64,8 +64,8 @@ func TestRedakODnevnikuZaMapu(t *testing.T) {
 		m     MapaArhive
 		treba string
 	}{
-		{NovaMapaArhive("podaci", "", PostavkeCvora{}), "Stablo arhive: isključeno, čvor arhivu samo prima"},
-		{NovaMapaArhive("pakete", "", PostavkeCvora{}), "Mapa paketa: isključena, čvor ne izdaje pakete"},
+		{NovaMapaArhive("podaci", "", PostavkeCvora{}), "Stablo arhive: isključeno, računalo arhivu samo prima"},
+		{NovaMapaArhive("pakete", "", PostavkeCvora{}), "Mapa paketa: isključena, računalo ne izdaje pakete"},
 		{NovaMapaArhive("podaci", projekt, PostavkeCvora{}), "Stablo arhive: " + projekt},
 		{NovaMapaArhive("pakete", nemaApsolutna, PostavkeCvora{}),
 			"Mapa paketa: " + nemaApsolutna + " (mape još nema, nastaje pri prvom izdavanju)"},

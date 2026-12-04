@@ -257,7 +257,7 @@ type Izvjestaj struct {
 	// čvora.
 	ZadrzaneKrivulje []MaknutaKrivulja
 	// NeupisaneKrivulje su krivulje protoka iz datoteke krivulja koje gradnja
-	// nije upisala, jer je letva stigla paketom s drugog čvora, a arhiva od
+	// nije upisala, jer je letva stigla paketom s drugog računala, a arhiva od
 	// istog dana ima drukčiju krivulju.
 	NeupisaneKrivulje []MaknutaKrivulja
 }
@@ -1450,7 +1450,7 @@ func kotaNule(ostatak string) (float64, string, error) {
 // Krivulje letve prate njezinu datoteku: gradnja postavi točno krivulje iz
 // datoteke, a one kojih u datoteci više nema makne i vrati, da ih izvještaj
 // gradnje pokaže (Odluke (13. 10. 2026.)). Letvu bez datoteke krivulja gradnja
-// ne dira. Letvi koja je stigla paketom s drugog čvora krivulje iz datoteke se
+// ne dira. Letvi koja je stigla paketom s drugog računala krivulje iz datoteke se
 // upišu, ali se one kojih u datoteci nema ne miču, nego vraćaju kao zadržane,
 // a krivulja iz datoteke ne zamjenjuje drukčiju krivulju istog početka
 // valjanosti, nego se vraća kao neupisana.
@@ -1533,7 +1533,7 @@ func makniIzvanDatoteka(db *sql.DB, uDatotekama map[string]map[string]bool) ([]M
 }
 
 // izvanDatotekaLetve miče krivulje letve kojih u njezinim datotekama nema i
-// vraća ih. Letvu koja je stigla paketom s drugog čvora lokalna datoteka ne
+// vraća ih. Letvu koja je stigla paketom s drugog računala lokalna datoteka ne
 // dira (Odluke (13. 10. 2026.), „primljeno paketom se ne dira”): laptop i
 // kućni server znali su imati različite krivulje Donjeg Miholjca, pa bi starija
 // lokalna datoteka odnijela krivulje koje je donio paket. Tada se krivulje ne
@@ -1584,10 +1584,10 @@ func danHR(iso string) string {
 // iako je u datoteci nema, jer je letva stigla paketom.
 func (k MaknutaKrivulja) OpisZadrzane() string {
 	if k.VrijediDo == "" {
-		return fmt.Sprintf("Krivulja protoka koja vrijedi od %s nije maknuta iz arhive, iako je u datoteci krivulja nema, jer je letva stigla paketom s drugog čvora.",
+		return fmt.Sprintf("Krivulja protoka koja vrijedi od %s nije maknuta iz arhive, iako je u datoteci krivulja nema, jer je letva stigla paketom s drugog računala.",
 			danHR(k.VrijediOd))
 	}
-	return fmt.Sprintf("Krivulja protoka koja je vrijedila od %s do %s nije maknuta iz arhive, iako je u datoteci krivulja nema, jer je letva stigla paketom s drugog čvora.",
+	return fmt.Sprintf("Krivulja protoka koja je vrijedila od %s do %s nije maknuta iz arhive, iako je u datoteci krivulja nema, jer je letva stigla paketom s drugog računala.",
 		danHR(k.VrijediOd), danHR(k.VrijediDo))
 }
 
@@ -2384,7 +2384,7 @@ func nizJosBezDatoteke(db *sql.DB, koren, letva, izvor, velicina, vrsta string) 
 	}
 	if !naPopisu {
 		return fmt.Errorf("niz %s/%s/%s/%s nije na popisu nizova bez datoteke: u međuvremenu je dobio datoteku, "+
-			"letva je stigla paketom s drugog čvora, mapa izvora nije dostupna ili ga u arhivi više nema", letva, izvor, velicina, vrsta)
+			"letva je stigla paketom s drugog računala, mapa izvora nije dostupna ili ga u arhivi više nema", letva, izvor, velicina, vrsta)
 	}
 	return nil
 }
@@ -2406,7 +2406,7 @@ func snimkaJosBezDatoteke(db *sql.DB, koren, letva, datum string) error {
 	}
 	if !naPopisu {
 		return fmt.Errorf("snimka korita %s od %s nije na popisu snimki bez datoteke: u međuvremenu je dobila datoteku, "+
-			"letva je stigla paketom s drugog čvora ili te snimke u arhivi više nema", letva, datum)
+			"letva je stigla paketom s drugog računala ili te snimke u arhivi više nema", letva, datum)
 	}
 	return nil
 }

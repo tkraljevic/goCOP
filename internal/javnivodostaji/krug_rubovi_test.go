@@ -64,7 +64,7 @@ func TestKrugCvoraKojiVodostajeNePreuzima(t *testing.T) {
 	if n := u.PreuzmiSve(context.Background()); n != 0 {
 		t.Errorf("čvor koji ne preuzima upisao je %d", n)
 	}
-	imaRetke(t, u, "vodostaje s izvora preuzima drugi čvor; stižu razmjenom", "vodostaji preuzeti: 0 letvi, 0 novih očitanja")
+	imaRetke(t, u, "vodostaje s izvora preuzima drugo računalo; stižu razmjenom", "vodostaji preuzeti: 0 letvi, 0 novih očitanja")
 	if *nakon != 1 {
 		t.Errorf("prognoza nakon kruga pozvana %d puta, želim 1", *nakon)
 	}
