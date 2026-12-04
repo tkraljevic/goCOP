@@ -306,11 +306,11 @@ func TestKoordinatePodrucjaKrozPosao(t *testing.T) {
 	}
 	postavi(http.StatusServiceUnavailable)
 	if s := posao(); !strings.HasPrefix(s.Odrediste, "/organizacija?error=") || !strings.Contains(mustUnescape(s.Odrediste), "Nije nađeno za: 34 (Primjerovo)") ||
-		s.Sazetak != "Koordinate su nađene za 0 područja po mjestu ispostave; provjerite ih na obrascu područja." {
+		s.Sazetak != "Koordinate su nađene za 0 područja po mjestu ispostave; provjeri ih na obrascu područja." {
 		t.Errorf("OpenStreetMap ne odgovara: %q %q", s.Odrediste, s.Sazetak)
 	}
 	postavi(http.StatusOK)
-	uspjeh := url.Values{"success": {"Koordinate su nađene za 1 područje po mjestu ispostave; provjerite ih na obrascu područja."}}
+	uspjeh := url.Values{"success": {"Koordinate su nađene za 1 područje po mjestu ispostave; provjeri ih na obrascu područja."}}
 	if s := posao(); s.Odrediste != "/organizacija?"+uspjeh.Encode() {
 		t.Errorf("nađene koordinate: %q", s.Odrediste)
 	}
@@ -328,7 +328,7 @@ func TestKoordinatePodrucjaKrozPosao(t *testing.T) {
 	if err := o.exec(`UPDATE areas SET latitude = 0, longitude = 0 WHERE id = 35`); err != nil {
 		t.Fatal(err)
 	}
-	bezMjesta := url.Values{"error": {"Koordinate su nađene za 0 područja po mjestu ispostave; provjerite ih na obrascu područja. Nije nađeno za: 35 (nema mjesta)"}}
+	bezMjesta := url.Values{"error": {"Koordinate su nađene za 0 područja po mjestu ispostave; provjeri ih na obrascu područja. Nije nađeno za: 35 (nema mjesta)"}}
 	if s := posao(); s.Odrediste != "/organizacija?"+bezMjesta.Encode() || len(poslano()) != 2 {
 		t.Errorf("područje bez mjesta: %q, upita %d", mustUnescape(s.Odrediste), len(poslano()))
 	}
@@ -390,7 +390,7 @@ func TestDnevnikIspisIRubniZahtjevi(t *testing.T) {
 
 	r := obicniObrazac("/vodocuvar/"+o.list.ID+"/radnja", "radnja=nepoznata")
 	w = o.zovi(o.h.HandleRadnja, o.markic, r, map[string]string{"id": o.list.ID})
-	if l := mustUnescape(w.Header().Get("Location")); l != "/vodocuvar/"+o.list.ID+"?error=nemate ovlasti za ovu radnju" {
+	if l := mustUnescape(w.Header().Get("Location")); l != "/vodocuvar/"+o.list.ID+"?error=nemaš ovlasti za ovu radnju" {
 		t.Errorf("nepoznata radnja: %s", l)
 	}
 

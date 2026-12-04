@@ -106,7 +106,7 @@ func CitajSHMU(html string) ([]Redak, error) {
 	if len(out) == 0 {
 		if nadjeno > 0 {
 			return nil, fmt.Errorf("slovačka stranica nema nijednog očitanja na punom satu (redaka u tablici: %d); "+
-				"ako se to ponavlja, stranica se vjerojatno promijenila, javite administratoru", nadjeno)
+				"ako se to ponavlja, stranica se vjerojatno promijenila, javi administratoru", nadjeno)
 		}
 		return nil, fmt.Errorf("na stranici nema tablice vodostaja — je li se stranica promijenila?")
 	}

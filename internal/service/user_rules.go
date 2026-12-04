@@ -398,7 +398,7 @@ func vijekIzmjene(p *models.UserPermissions, dosad, nova *models.Duty, sectors a
 		return nil
 	}
 	if err := mayGrant(p, nova.Role, nova.SectorID, nova.AreaID, sectors); err != nil {
-		return fmt.Errorf("%w; rok ovog zaduženja možete ostaviti ili skratiti", err)
+		return fmt.Errorf("%w; rok ovog zaduženja možeš ostaviti ili skratiti", err)
 	}
 	return nil
 }
@@ -465,7 +465,7 @@ func dodjelaSRazine(p *models.UserPermissions, rank int, role models.Role, secto
 		return fmt.Errorf("%w: uloga „%s“ dodjeljuje se s više razine", ErrUnauthorized, role.Label())
 	}
 	if !dutyInScope(p, rank, sectorID, areaID, sectors) {
-		return fmt.Errorf("%w: izvan vašeg sektora ili područja", ErrUnauthorized)
+		return fmt.Errorf("%w: izvan tvog sektora ili područja", ErrUnauthorized)
 	}
 	return nil
 }
@@ -484,7 +484,7 @@ func mayManage(p *models.UserPermissions, target *models.User, sectors areaSecto
 		return ErrUnauthorized
 	}
 	if len(target.Duties) == 0 {
-		return fmt.Errorf("%w: osoba nema zaduženja u vašem dosegu", ErrUnauthorized)
+		return fmt.Errorf("%w: osoba nema zaduženja u tvom dosegu", ErrUnauthorized)
 	}
 	for _, d := range target.Duties {
 		if err := mayAssign(p, d.Role, d.SectorID, d.AreaID, sectors); err != nil {

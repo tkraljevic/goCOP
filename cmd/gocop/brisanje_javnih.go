@@ -49,14 +49,14 @@ func granicaJavnih(sad time.Time) time.Time {
 	return time.Date(l.Year(), l.Month(), l.Day(), 0, 0, 0, 0, models.Zagreb)
 }
 
-// jednomDnevno briše ako danas još nije i ne traje obrana; greška se
-// ponovi idući sat
+// jednomDnevno briše ako danas još nije, ne traje obrana i nije blizu
+// noćnog sažimanja; greška se ponovi idući sat
 func (b *brisanjeJavnih) jednomDnevno(ctx context.Context, sad time.Time) {
 	dan := sad.In(models.Zagreb).Format(time.DateOnly)
 	if b.dan == "" {
 		b.dan = b.pamti.procitaj(ctx)
 	}
-	if b.dan == dan {
+	if b.dan == dan || blizuSazimanja(sad) {
 		return
 	}
 	if akti, traje := b.obrana(ctx); traje {

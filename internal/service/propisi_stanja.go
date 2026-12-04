@@ -96,7 +96,7 @@ func opcijeStanja(p *models.Propis, red []models.IzmjenaPropisa, stanja []propis
 		if k+1 < len(stanja) {
 			o.Do = danHR(danPrije(stanja[k+1].VrijediOd))
 		}
-		if o.Potvrdeno && !o.JosNeVrijedi {
+		if propisi.MozeBitiZadano(s, danas) {
 			zadano = k
 		}
 		out[k] = o

@@ -130,7 +130,7 @@ func TestZaglavljePrognozeSmijeGenerirati(t *testing.T) {
 // rečenicu bez tehničkog uvoda; ostale greške računa velikim slovom i s točkom.
 func TestPorukaRacunaZaKratkuLozinku(t *testing.T) {
 	kratka := fmt.Errorf("%w: %w", service.ErrInvalidUserData, service.ErrKratkaLozinka)
-	if got := porukaRacuna(kratka); got != "Lozinka je prekratka: upišite najmanje 10 znakova." {
+	if got := porukaRacuna(kratka); got != "Lozinka je prekratka: upiši najmanje 10 znakova." {
 		t.Errorf("prekratka lozinka: %q", got)
 	}
 	if got := porukaRacuna(service.ErrUsernameExists); got != "Korisničko ime već postoji." {

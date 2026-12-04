@@ -136,7 +136,7 @@ func (s *Service) UcitajKopijuKljuca(ctx context.Context, raw []byte, lozinka st
 	s.mu.Unlock()
 	switch {
 	case network == nil:
-		return errors.New("ovo računalo nije ni u jednoj mreži; najprije ga primite u mrežu")
+		return errors.New("ovo računalo nije ni u jednoj mreži; najprije ga primi u mrežu")
 	case network.CanSign():
 		return errors.New("ovo računalo već drži ključ mreže")
 	}
@@ -219,10 +219,10 @@ func (s *Service) upozorenjaKljucaMreze(ctx context.Context) []string {
 	}
 	var out []string
 	if s.KopijaKljucaKad(ctx) == nil {
-		out = append(out, "Kopija ključa mreže još nije spremljena. Ako ovo računalo propadne, nitko ne može obnoviti ovlasti za primanje i mreža se raspadne. Spremite šifriranu kopiju na hladni disk na stranici Ovo računalo i mreža, pod Mreža.")
+		out = append(out, "Kopija ključa mreže još nije spremljena. Ako ovo računalo propadne, nitko ne može obnoviti ovlasti za primanje i mreža se raspadne. Spremi šifriranu kopiju na hladni disk na stranici Ovo računalo i mreža, pod Mreža.")
 	}
 	if b := s.brojPrimatelja(ctx); b < 2 {
-		out = append(out, fmt.Sprintf("Ovlast za primanje ima %d %s. Dajte je još jednom računalu na drugom mjestu, da mreža radi i kad ovo računalo nije dostupno.", b, models.UzBrojHR(b, "računalo", "računala", "računala")))
+		out = append(out, fmt.Sprintf("Ovlast za primanje ima %d %s. Daj je još jednom računalu na drugom mjestu, da mreža radi i kad ovo računalo nije dostupno.", b, models.UzBrojHR(b, "računalo", "računala", "računala")))
 	}
 	return out
 }

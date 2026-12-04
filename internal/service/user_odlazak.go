@@ -69,7 +69,7 @@ func (s *UserService) OdlazakIzSluzbe(actor *models.UserPermissions, req Odlazak
 // vremenu); bez dana je to danas, a dan u budućnosti se odbija
 func danOdlaska(req OdlazakRequest, sad time.Time) (time.Time, error) {
 	if !req.Razlog.Valjan() {
-		return time.Time{}, errors.New("odaberite razlog odlaska")
+		return time.Time{}, errors.New("odaberi razlog odlaska")
 	}
 	danas := sad.In(models.Zagreb)
 	dan := req.Dan
@@ -88,7 +88,7 @@ func danOdlaska(req OdlazakRequest, sad time.Time) (time.Time, error) {
 // opozvati svako njegovo zaduženje, ne sam sebi i ne dvaput
 func (s *UserService) smijeZabiljezitiOdlazak(actor *models.UserPermissions, target *models.User, tudjimOcima bool) error {
 	if actor.User.ID == target.ID {
-		return fmt.Errorf("%w: svoj odlazak ne bilježite sami, nego nadređena razina", ErrUnauthorized)
+		return fmt.Errorf("%w: svoj odlazak ne bilježiš ti, nego nadređena razina", ErrUnauthorized)
 	}
 	if target.IzvanSluzbe() && !target.IsActive {
 		return errors.New("odlazak te osobe već je zabilježen")
@@ -107,7 +107,7 @@ func (s *UserService) smijeZabiljezitiOdlazak(actor *models.UserPermissions, tar
 	// ovlastima koje joj ovaj korisnik ne može oduzeti
 	for _, d := range models.VazecaZaduzenja(target.Duties, time.Now()) {
 		if err := s.smijeOpozvati(actor, d.ID, tudjimOcima); err != nil {
-			return fmt.Errorf("zaduženje „%s” ne možete opozvati, pa ni zabilježiti odlazak: %w", d.Title, err)
+			return fmt.Errorf("zaduženje „%s” ne možeš opozvati, pa ni zabilježiti odlazak: %w", d.Title, err)
 		}
 	}
 	return nil

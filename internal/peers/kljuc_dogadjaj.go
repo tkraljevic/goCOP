@@ -114,7 +114,7 @@ func tekstObavijestiKljuca(obavijesti []ObavijestRoka, racunalo string) (predmet
 	for _, o := range obavijesti {
 		t += "- " + o.Tekst + "\n"
 	}
-	t += "\nAko to niste bili vi ni netko koga znate, odmah javite administratoru: tko ima kopiju ključa mreže i njezinu lozinku, ima ključ mreže, a on se ne da opozvati.\n\n"
+	t += "\nAko ne znaš tko je to napravio, odmah javi administratoru: tko ima kopiju ključa mreže i njezinu lozinku, ima ključ mreže, a on se ne da opozvati.\n\n"
 	t += "Poruku je poslalo računalo " + racunalo + ".\n"
 	return "goCOP: kopija ključa mreže", t
 }
