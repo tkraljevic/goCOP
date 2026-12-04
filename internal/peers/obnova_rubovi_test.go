@@ -296,10 +296,10 @@ func TestTekstClanstvaSKljucem(t *testing.T) {
 		ima, nema string
 	}{
 		{RokPricuva, sada.Add(-5 * dan), false, "treba ponovno primiti", "drži ključ mreže"},
-		{RokPricuva, sada.Add(-5 * dan), true, "kliknite Obnovi članstvo", "ponovno primiti"},
+		{RokPricuva, sada.Add(-5 * dan), true, "klikni Obnovi članstvo", "ponovno primiti"},
 		{RokPricuva, sada.Add(-5 * dan), true, "Razmjena s drugim računalima radi još do", "ne prima druga računala"},
 		{RokIsteklo, sada.Add(-40 * dan), false, "treba ponovno primiti", "drži ključ mreže"},
-		{RokIsteklo, sada.Add(-40 * dan), true, "kliknite Obnovi članstvo", "ponovno primiti"},
+		{RokIsteklo, sada.Add(-40 * dan), true, "klikni Obnovi članstvo", "ponovno primiti"},
 		{RokIsteklo, sada.Add(-40 * dan), true, "i dalje može primati", "uparite"},
 		{RokIstjece, sada.Add(5 * dan), true, "Obnova se traži sama", "ponovno primiti"},
 	} {
@@ -332,7 +332,7 @@ func TestTekstClanstvaSKljucem(t *testing.T) {
 	if err := a.saveMembership(ctxRub, pricuva); err != nil {
 		t.Fatal(err)
 	}
-	if u := strings.Join(a.upozorenjaRokova(ctxRub, nil), "\n"); strings.Contains(u, "ponovno primiti") || !strings.Contains(u, "kliknite Obnovi članstvo") {
+	if u := strings.Join(a.upozorenjaRokova(ctxRub, nil), "\n"); strings.Contains(u, "ponovno primiti") || !strings.Contains(u, "klikni Obnovi članstvo") {
 		t.Errorf("pločica računala s ključem u pričuvi:\n%s", u)
 	}
 	obavijesti := a.ObavijestiRoka(ctxRub)

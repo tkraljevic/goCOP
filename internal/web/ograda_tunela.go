@@ -163,7 +163,7 @@ func smanji[K comparable](brojac map[K]int, k K) {
 // ograditiTunel omata rukovatelja tunela. websocket.Server.ServeHTTP vraća
 // tek kad razmjena završi, pa se mjesto pušta na izlasku.
 func ograditiTunel(next http.Handler) http.Handler {
-	return novaOgradaTunela(granicaTunela).omotaj(next, "Čvor već drži najviše veza razmjene kroz tunel; pokušajte kasnije.")
+	return novaOgradaTunela(granicaTunela).omotaj(next, "Čvor već drži najviše veza razmjene kroz tunel; pokušaj kasnije.")
 }
 
 // omotaj pušta zahtjev dok ima mjesta, a višku odgovori porukom i 503.

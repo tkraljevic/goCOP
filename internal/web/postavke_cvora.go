@@ -62,7 +62,7 @@ const (
 	razlogNove       = "Nova postavka: zasad se mijenja samo u datoteci."
 	// [sync] bootstrap program zasad ne čita (docs/INSTALACIJA.md); dok ga ne
 	// čita, spremanje bi samo obećalo promjenu koje nema
-	razlogBootstrapa = "Program ovu postavku zasad ne čita. Čvorove sa stalnom adresom upišite gore, pod Domenski čvorovi."
+	razlogBootstrapa = "Program ovu postavku zasad ne čita. Čvorove sa stalnom adresom upiši gore, pod Domenski čvorovi."
 	// baza pamti ime protokola mreže (peers.ProvjeriProtokolMreze): s drugim
 	// imenom spremljenim iz programa čvor sljedeći put ne bi krenuo
 	razlogProtokola = "Drugo ime ima samo testna simulacija, u svojoj mapi podataka. Mijenja se u datoteci gocop.toml, jer s drugim imenom ova mapa podataka ne kreće."
@@ -142,7 +142,7 @@ var rasporedPostavki = []redakRasporeda{
 // datoteci („upiše ovdje”, „ova datoteka”) ili riječima true i false, što na
 // stranici zbunjuje, ili kad bi ponovilo razlog uz postavku samo za čitanje
 var opisNaStranici = map[string]string{
-	"sync.tailscale": "Uključeno: na računalu s Tailscaleom razmjena koristi i Tailscale adrese drugih vaših čvorova. " +
+	"sync.tailscale": "Uključeno: na računalu s Tailscaleom razmjena koristi i Tailscale adrese drugih tvojih čvorova. " +
 		"Isključeno: razmjena radi kao da Tailscalea nema, npr. za probu razmjene preko interneta. Na prijavu ne utječe.",
 	"web.tailscale_lokalno": "Uključeno: na računalu s Tailscaleom zahtjev na Tailscale adresu ovog računala vrijedi kao iz lokalne mreže, pa prijava ne traži PIN. " +
 		"Isključeno: takav zahtjev traži PIN kao izvana. Na računalu bez Tailscalea ne mijenja ništa.",
@@ -460,19 +460,19 @@ var (
 		potrosnja:   "Potrošnju resursa gleda samo globalni administrator, s ovog računala ili iz lokalne mreže.",
 	}
 	zabranaTudjimOcima = &zabranaCvora{
-		postavke:    "Postavke čvora ne mijenjaju se tuđim očima. Vratite se sebi pa pokušajte ponovno.",
-		ponovno:     "Čvor se ne pokreće ponovno tuđim očima. Vratite se sebi pa pokušajte ponovno.",
-		kljuc:       "Kopija ključa mreže ne sprema se i ne učitava tuđim očima. Vratite se sebi pa pokušajte ponovno.",
-		provjera:    "Veza se ne provjerava tuđim očima. Vratite se sebi pa pokušajte ponovno.",
-		pretplate:   "Što ovo računalo prati ne mijenja se tuđim očima. Vratite se sebi pa pokušajte ponovno.",
-		uloge:       "Uloge ovog čvora ne mijenjaju se tuđim očima. Vratite se sebi pa pokušajte ponovno.",
-		izvori:      "Izvori arhive ne mijenjaju se tuđim očima. Vratite se sebi pa pokušajte ponovno.",
-		povijest:    "Čuvanje povijesti letve ne mijenja se tuđim očima. Vratite se sebi pa pokušajte ponovno.",
-		staraArhiva: "Stara .db arhiva ne uvozi se tuđim očima. Vratite se sebi pa pokušajte ponovno.",
-		neprovjeren: "Paket koji ovo računalo ne može provjeriti ne uvozi se tuđim očima. Vratite se sebi pa pokušajte ponovno.",
-		starije:     "Starije izdanje ne dopušta se tuđim očima. Vratite se sebi pa pokušajte ponovno.",
-		knjiga:      "Zapisi iz knjige ne brišu se tuđim očima. Vratite se sebi pa pokušajte ponovno.",
-		potrosnja:   "Potrošnja resursa ne gleda se tuđim očima. Vratite se sebi pa pokušajte ponovno.",
+		postavke:    "Postavke čvora ne mijenjaju se tuđim očima. Vrati se sebi pa pokušaj ponovno.",
+		ponovno:     "Čvor se ne pokreće ponovno tuđim očima. Vrati se sebi pa pokušaj ponovno.",
+		kljuc:       "Kopija ključa mreže ne sprema se i ne učitava tuđim očima. Vrati se sebi pa pokušaj ponovno.",
+		provjera:    "Veza se ne provjerava tuđim očima. Vrati se sebi pa pokušaj ponovno.",
+		pretplate:   "Što ovo računalo prati ne mijenja se tuđim očima. Vrati se sebi pa pokušaj ponovno.",
+		uloge:       "Uloge ovog čvora ne mijenjaju se tuđim očima. Vrati se sebi pa pokušaj ponovno.",
+		izvori:      "Izvori arhive ne mijenjaju se tuđim očima. Vrati se sebi pa pokušaj ponovno.",
+		povijest:    "Čuvanje povijesti letve ne mijenja se tuđim očima. Vrati se sebi pa pokušaj ponovno.",
+		staraArhiva: "Stara .db arhiva ne uvozi se tuđim očima. Vrati se sebi pa pokušaj ponovno.",
+		neprovjeren: "Paket koji ovo računalo ne može provjeriti ne uvozi se tuđim očima. Vrati se sebi pa pokušaj ponovno.",
+		starije:     "Starije izdanje ne dopušta se tuđim očima. Vrati se sebi pa pokušaj ponovno.",
+		knjiga:      "Zapisi iz knjige ne brišu se tuđim očima. Vrati se sebi pa pokušaj ponovno.",
+		potrosnja:   "Potrošnja resursa ne gleda se tuđim očima. Vrati se sebi pa pokušaj ponovno.",
 	}
 	zabranaIzvana = &zabranaCvora{
 		postavke:  "Postavke ovog čvora mijenjaju se samo s ovog računala ili iz lokalne mreže, a ne izvana ni kroz tunel.",
@@ -610,7 +610,7 @@ func (sl slagacBlokova) porukeBloka(d dioPostavki) (zabrana, greska string) {
 		zabrana = sl.zabrana.postavke
 	}
 	if sl.st.greska != nil {
-		greska = "gocop.toml se ne da pročitati (" + sl.st.greska.Error() + "). S takvom datotekom čvor se ne bi pokrenuo; popravite je u uređivaču teksta."
+		greska = "gocop.toml se ne da pročitati (" + sl.st.greska.Error() + "). S takvom datotekom čvor se ne bi pokrenuo; popravi je u uređivaču teksta."
 	}
 	if sl.pokusaj != nil && sl.pokusaj.dio == d.ime && sl.pokusaj.greska != "" {
 		greska = sl.pokusaj.greska
@@ -715,7 +715,7 @@ func (sl slagacBlokova) usporedi(st *StavkaPostavke, k config.Kljuc) {
 	case st.Zastavica != "":
 	case !config.IstaVrijednost(uDatoteci, nakon): // jedina zamjena pri pokretanju: ZamijeniZatvoreneIzvore
 		st.Zamjena = "Wikimedijine pločice više ne rade, pa program to pri pokretanju sam zamijeni s " +
-			prikaziVrijednost(nakon) + ". Spremite da se zamjena upiše i u datoteku."
+			prikaziVrijednost(nakon) + ". Spremi da se zamjena upiše i u datoteku."
 		st.CekaPonovno = !config.IstaVrijednost(vrijedi, nakon)
 	case k.Puni() == "addr" && sl.p.addrPrije != "" && config.IstaVrijednost(uDatoteci, sl.p.addrPrije):
 		st.Zamjena = "Taj port bio je zauzet ili ga program ne smije otvoriti, pa je čvor sam prešao na " + st.Prikaz + "."
@@ -825,7 +825,7 @@ func procitajPolje(k config.Kljuc, upisano string) (any, string) {
 	case "broj":
 		n, err := strconv.ParseInt(strings.TrimSpace(upisano), 10, 64)
 		if err != nil || v.OverflowInt(n) {
-			return nil, "Upišite cijeli broj, npr. 12."
+			return nil, "Upiši cijeli broj, npr. 12."
 		}
 		v.SetInt(n)
 	case "popis":
@@ -836,7 +836,7 @@ func procitajPolje(k config.Kljuc, upisano string) (any, string) {
 	default:
 		s := strings.TrimSpace(upisano)
 		if k.Tip.Kind() != reflect.String || strings.ContainsAny(s, "\r\n\t") {
-			return nil, "Upišite vrijednost u jednom retku."
+			return nil, "Upiši vrijednost u jednom retku."
 		}
 		v.SetString(s)
 	}
@@ -921,15 +921,15 @@ func (s *Server) spremiBlok(r *http.Request, d dioPostavki) (*pokusajPostavki, s
 	pokusaj := &pokusajPostavki{dio: d.ime, upisano: map[string]string{}, greske: map[string]string{}}
 	switch {
 	case st.greska != nil:
-		pokusaj.greska = "Postavke nisu spremljene: gocop.toml se ne da pročitati (" + st.greska.Error() + "). Popravite datoteku u uređivaču teksta."
+		pokusaj.greska = "Postavke nisu spremljene: gocop.toml se ne da pročitati (" + st.greska.Error() + "). Popravi datoteku u uređivaču teksta."
 		return pokusaj, ""
 	case r.PostFormValue("otisak") != st.otisak:
-		pokusaj.greska = "Postavke nisu spremljene: gocop.toml je u međuvremenu promijenjen. Pogledajte vrijednosti koje sad vrijede i spremite ponovno."
+		pokusaj.greska = "Postavke nisu spremljene: gocop.toml je u međuvremenu promijenjen. Pogledaj vrijednosti koje sad vrijede i spremi ponovno."
 		return pokusaj, ""
 	}
 	izmjene := procitajIzmjene(r, d, st.cfg, pokusaj)
 	if len(pokusaj.greske) > 0 {
-		pokusaj.greska = "Postavke nisu spremljene. Ispravite označena polja."
+		pokusaj.greska = "Postavke nisu spremljene. Ispravi označena polja."
 		return pokusaj, ""
 	}
 	if len(izmjene) == 0 {
@@ -981,7 +981,7 @@ func procitajIzmjene(r *http.Request, d dioPostavki, uDatoteci config.Config, po
 func (s *Server) provjeriIzmjene(st stanjeDatoteke, izmjene map[string]any, pokusaj *pokusajPostavki) ([]byte, error) {
 	novi, cfg, err := config.Izmijeni(st.tekst, izmjene)
 	if err != nil {
-		pokusaj.greska = "Postavke nisu spremljene: " + err.Error() + ". Uredite datoteku u uređivaču teksta."
+		pokusaj.greska = "Postavke nisu spremljene: " + err.Error() + ". Uredi datoteku u uređivaču teksta."
 		return nil, err
 	}
 	for kljuc, poruka := range config.Provjeri(cfg) {
@@ -990,11 +990,11 @@ func (s *Server) provjeriIzmjene(st stanjeDatoteke, izmjene map[string]any, poku
 		}
 	}
 	if _, err := NoviPosrednici(cfg.Web.PouzdaniPosrednici, cfg.Web.ZaglavljeKlijenta); err != nil {
-		pokusaj.greska = "Postavke nisu spremljene: u [web] " + err.Error() + ", pa se čvor ne bi pokrenuo. Popravite datoteku u uređivaču teksta."
+		pokusaj.greska = "Postavke nisu spremljene: u [web] " + err.Error() + ", pa se čvor ne bi pokrenuo. Popravi datoteku u uređivaču teksta."
 		return nil, err
 	}
 	if len(pokusaj.greske) > 0 {
-		pokusaj.greska = "Postavke nisu spremljene. Ispravite označena polja."
+		pokusaj.greska = "Postavke nisu spremljene. Ispravi označena polja."
 		return nil, errors.New(pokusaj.greska)
 	}
 	return novi, nil

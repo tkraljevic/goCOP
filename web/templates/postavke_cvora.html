@@ -22,7 +22,7 @@
   <div class="form-group mb-4">
     <label class="form-label">Datoteka postavki</label>
     <div class="mono wrap-anywhere">{{.Put}}</div>
-    <div class="form-help">{{if .Postoji}}Mijenjana {{vrijemeHR .Mijenjano}}.{{else}}Datoteke nema, pa čvor radi sa zadanim postavkama i zastavicama pokretanja. Ako je premještena (NAS koji sam premješta datoteke zna je odnijeti na drugi disk), vratite je i ponovno pokrenite čvor. Kad se postavke spreme u programu, nastaje nova, s objašnjenjima.{{end}}</div>
+    <div class="form-help">{{if .Postoji}}Mijenjana {{vrijemeHR .Mijenjano}}.{{else}}Datoteke nema, pa čvor radi sa zadanim postavkama i zastavicama pokretanja. Ako je premještena (NAS koji sam premješta datoteke zna je odnijeti na drugi disk), vrati je i ponovno pokreni čvor. Kad se postavke spreme u programu, nastaje nova, s objašnjenjima.{{end}}</div>
     {{if .Kopije}}<div class="form-help">Prethodne inačice stoje uz nju: {{range $i, $k := .Kopije}}{{if $i}}, {{end}}<span class="mono">{{$k.Ime}}</span>{{end}}. Čuva se zadnjih pet.</div>{{end}}
     {{if .Greska}}<div class="form-help c-danger">Datoteka se ne da pročitati: {{.Greska}}</div>{{end}}
   </div>
@@ -79,8 +79,8 @@
 {{define "starijeIzdanje"}}{{with .}}
 <div id="starije-izdanje" class="mt-3">
   <h3>Vraćanje na starije izdanje</h3>
-  <p class="form-help">Postava sama postavlja samo novije izdanje goCOP-a. Starije postavi tek kad ga ovdje dopustite, i to najstarije {{.Najstarije}}. Dopuštenje vrijedi 30 minuta i samo na računalu s čvorom. Vraćanje se zatim pokreće u izborniku ikone u traci, na računalu s čvorom. Novije izdanje već je prilagodilo bazu sebi, pa starije možda neće raditi kako treba.</p>
-  {{if .Dopusteno}}<p class="form-help"><b>Dopušteno je izdanje {{.Dopusteno}}, do {{.Do}}.</b> U izborniku ikone kliknite Vrati na {{.Dopusteno}}. Ako te stavke nema, najprije nadogradite Postavu.</p>{{end}}
+  <p class="form-help">Postava sama postavlja samo novije izdanje goCOP-a. Starije postavi tek kad ga ovdje dopustiš, i to najstarije {{.Najstarije}}. Dopuštenje vrijedi 30 minuta i samo na računalu s čvorom. Vraćanje se zatim pokreće u izborniku ikone u traci, na računalu s čvorom. Novije izdanje već je prilagodilo bazu sebi, pa starije možda neće raditi kako treba.</p>
+  {{if .Dopusteno}}<p class="form-help"><b>Dopušteno je izdanje {{.Dopusteno}}, do {{.Do}}.</b> U izborniku ikone klikni Vrati na {{.Dopusteno}}. Ako te stavke nema, najprije nadogradi Postavu.</p>{{end}}
   {{if .Nudi}}
   <form method="POST" action="/settings/starije-izdanje" class="max-w-40" onsubmit="return confirm('Dopustiti Postavi da na računalu s čvorom postavi izdanje ' + this.elements.izdanje.value.trim() + '? Sada radi {{.Trenutno}}.')">
     <div class="form-group mb-3">
