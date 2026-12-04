@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"reflect"
 	"strings"
 )
@@ -37,15 +38,17 @@ func upitaZbog(uzrok error, oblik string, a ...any) error {
 }
 
 // greskaRacunala je greška koja nije do upita: baza, arhiva, mreža. Poruka
-// zadržava izvornu grešku, ali kaže da poziv ne treba ponavljati.
+// modelu kaže samo da poziv ne treba ponavljati. Izvorna greška (staza
+// datoteke, SQL) ide u dnevnik programa i zapis poziva, ne modelu, da je
+// ne prepiše korisniku.
 type greskaRacunala struct {
 	alat  string
 	uzrok error
 }
 
 func (g *greskaRacunala) Error() string {
-	return fmt.Sprintf("Alat %s nije uspio zbog greške na ovom računalu (%v). To nije greška u upitu: "+
-		"ne ponavljaj poziv, reci korisniku da podatak trenutno nije dostupan.", g.alat, g.uzrok)
+	return fmt.Sprintf("Alat %s nije uspio zbog greške na ovom računalu. To nije greška u upitu: "+
+		"ne ponavljaj poziv, reci korisniku da podatak trenutno nije dostupan.", g.alat)
 }
 
 func (g *greskaRacunala) Unwrap() error { return g.uzrok }
@@ -56,7 +59,17 @@ func porukaGreske(alat string, err error) error {
 	if err == nil || errors.As(err, &u) {
 		return err
 	}
+	log.Printf("pomoćnik: alat %s nije uspio: %v", alat, err)
 	return &greskaRacunala{alat: alat, uzrok: err}
+}
+
+// tekstZapisa je tekst greške za zapis poziva: uz grešku računala i uzrok
+func tekstZapisa(err error) string {
+	var g *greskaRacunala
+	if errors.As(err, &g) {
+		return g.Error() + " Uzrok: " + g.uzrok.Error()
+	}
+	return err.Error()
 }
 
 // parametar je jedan parametar iz sheme alata

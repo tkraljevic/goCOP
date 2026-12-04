@@ -48,13 +48,19 @@ func TestPorukeGresakaUpita(t *testing.T) {
 	}
 }
 
-// Greška koja nije do upita kaže da poziv ne treba ponavljati, a izvorna
-// greška ostaje za errors.Is
+// Greška koja nije do upita kaže da poziv ne treba ponavljati. Izvorna
+// greška ne ide modelu, ali ostaje za errors.Is i u zapisu poziva.
 func TestGreskaRacunala(t *testing.T) {
 	err := porukaGreske("get_x", errIzmisljena)
 	if !errors.Is(err, errIzmisljena) || !strings.Contains(err.Error(), "Alat get_x nije uspio") ||
-		!strings.Contains(err.Error(), "ne ponavljaj poziv") || !strings.Contains(err.Error(), errIzmisljena.Error()) {
+		!strings.Contains(err.Error(), "ne ponavljaj poziv") || strings.Contains(err.Error(), errIzmisljena.Error()) {
 		t.Errorf("greška računala: %v", err)
+	}
+	if z := tekstZapisa(err); !strings.HasPrefix(z, err.Error()) || !strings.HasSuffix(z, " Uzrok: "+errIzmisljena.Error()) {
+		t.Errorf("zapis greške računala: %q", z)
+	}
+	if z := tekstZapisa(ErrNemaLetve); z != ErrNemaLetve.Error() {
+		t.Errorf("zapis ostale greške: %q", z)
 	}
 	upit := upitaZbog(ErrNemaLetve, "Letve nema.")
 	if porukaGreske("get_x", upit) != upit || porukaGreske("get_x", nil) != nil {
