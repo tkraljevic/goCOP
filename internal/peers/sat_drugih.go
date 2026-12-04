@@ -121,7 +121,7 @@ func (s *Service) upozorenjaSata(st *Status, now time.Time) []string {
 	var out []string
 	for _, autor := range s.satiDrugih.nedavno(now) {
 		if ime, ok := imena[autor]; ok {
-			out = append(out, fmt.Sprintf("Sat računala %s ili ovog računala odstupa više od %d minuta, pa njegove nove podatke ovo računalo prima sa zakašnjenjem. Provjeri sat na oba računala.",
+			out = append(out, fmt.Sprintf("Sat računala %s ili ovog računala odstupa više od %d minuta, pa njegove nove podatke ovo računalo prima sa zakašnjenjem. Provjerite sat na oba računala.",
 				ime, int(ledger.NajviseUnaprijed/time.Minute)))
 		}
 	}

@@ -505,7 +505,7 @@ func (s *Service) izdavacCopa(ctx context.Context, m CopManifest, rep *CopIzvjes
 		return err
 	}
 	if !s.vlastitiKljuc(javni) {
-		return fmt.Errorf("paket je izdalo računalo %[1]s. Ovo računalo još nije u mreži, pa ne može provjeriti je li %[1]s u istoj mreži. Primi ovo računalo u mrežu, pa paket ugradi ponovno", m.Izdao)
+		return fmt.Errorf("paket je izdalo računalo %[1]s. Ovo računalo još nije u mreži, pa ne može provjeriti je li %[1]s u istoj mreži. Primite ovo računalo u mrežu, pa paket ugradite ponovno", m.Izdao)
 	}
 	return nil
 }

@@ -72,7 +72,7 @@ func TestRazmjenaNosiInacicuPrograma(t *testing.T) {
 	if pb.Program != "0.0.24-alfa" || pb.RazlicitProgram {
 		t.Fatalf("A o B nakon nadogradnje: %+v", pb)
 	}
-	if strings.Contains(strings.Join(stA.Alerts, "\n"), "nadogradi") {
+	if strings.Contains(strings.Join(stA.Alerts, "\n"), "nadogradite") {
 		t.Errorf("suvišno upozorenje: %v", stA.Alerts)
 	}
 
