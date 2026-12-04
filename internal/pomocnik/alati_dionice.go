@@ -64,6 +64,7 @@ type DionicaPopisa struct {
 	Objects      int     `json:"objects"`
 	Embankments  int     `json:"embankments"`
 	Page         string  `json:"page"`
+	MatchedAs    string  `json:"matched_as,omitempty"` // nađena po osnovi ili približno
 }
 
 // OdgovorDionica je odgovor alata list_sections
@@ -79,13 +80,25 @@ func (iz IzvoriRegistara) listSections(_ context.Context, _ Korisnik, ulaz json.
 	if err := procitajUlaz("list_sections", ulaz, &u); err != nil {
 		return nil, err
 	}
-	dionice, err := iz.Dionice.ListSections(strings.ToUpper(strings.TrimSpace(u.Sector)), u.Area, strings.TrimSpace(u.Query))
+	sektor, upit := strings.ToUpper(strings.TrimSpace(u.Sector)), strings.TrimSpace(u.Query)
+	dionice, err := iz.Dionice.ListSections(sektor, u.Area, upit)
+	stupanj := pogodakTocno
+	if err == nil && len(dionice) == 0 && upit != "" {
+		// upit u padežu ili s krivim slovom: traži se po osnovi riječi
+		if dionice, err = iz.Dionice.ListSections(sektor, u.Area, ""); err == nil {
+			dionice, stupanj = najboljiPogoci(upit, dionice, func(s models.Section) []imeStavke {
+				return []imeStavke{{s.EffectiveDescription(), s.WatercourseName}, {ime: s.Code}, {ime: s.WatercourseName}}
+			})
+		}
+	}
 	if err != nil {
 		return nil, err
 	}
 	out := OdgovorDionica{Total: len(dionice), Sections: []DionicaPopisa{}}
 	for _, s := range dionice {
-		out.Sections = append(out.Sections, dionicaPopisa(s))
+		d := dionicaPopisa(s)
+		d.MatchedAs = oznakaPogotka(stupanj)
+		out.Sections = append(out.Sections, d)
 	}
 	out.Note = napomenaPraznog(out.Total, savjetRegistra)
 	return out, nil
