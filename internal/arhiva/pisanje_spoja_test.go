@@ -173,8 +173,13 @@ func TestPisanjeSpojaGreske(t *testing.T) {
 	if _, err := db.Exec(`UPDATE oblik SET spoj = 'x'`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := nadiSirotane(db, nil, "", nil); err == nil {
-		t.Error("traženje sirotana uz nečitljiv oblik prošlo je bez greške")
+	if _, err := nadiSirotane(db, nil, "", nil); err != nil {
+		t.Errorf("nečitljiv oblik srušio je popis sirotana: %v", err)
+	}
+	sirotani := []Sirotan{{Letva: "osijek", Izvor: "cop", Velicina: "vodostaj", USpoju: 7}}
+	brojiUSpoju(db, sirotani)
+	if sirotani[0].USpoju != 7 {
+		t.Errorf("uz nečitljiv oblik brojka je promijenjena u %d", sirotani[0].USpoju)
 	}
 	db.Close()
 	if n := uSpoju(db, OblikSifre, "osijek", "cop", "vodostaj"); n != 0 {

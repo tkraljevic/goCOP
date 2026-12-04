@@ -682,9 +682,7 @@ func nadiSirotane(db *sql.DB, nizovi map[string]*niz, samo string,
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	if err := brojiUSpoju(db, out); err != nil {
-		return nil, err
-	}
+	brojiUSpoju(db, out)
 	return out, nil
 }
 

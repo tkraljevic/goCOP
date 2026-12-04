@@ -1,6 +1,9 @@
 package arhiva
 
-import "fmt"
+import (
+	"fmt"
+	"log"
+)
 
 // pisacSpoja piše spojeni niz u oblik koji arhiva ima: u stari spoj s
 // tekstom ili u spoj_s sa šiframa. Rječnik šifara vrijedi samo u jednoj
@@ -73,15 +76,17 @@ func (p *pisacSpoja) upisi(letva, velicina, korak string, kad int64, s spojena) 
 }
 
 // brojiUSpoju upiše sirotanima koliko njihovih vrijednosti ima u spoju.
-func brojiUSpoju(db Izvrsitelj, out []Sirotan) error {
+// Brojka je samo za ispis: kad se ne da prebrojati, ostaje nula, a popis
+// ide dalje, kao i dosad.
+func brojiUSpoju(db Izvrsitelj, out []Sirotan) {
 	oblik, err := OblikSpoja(db)
 	if err != nil {
-		return err
+		log.Printf("arhiva: vrijednosti sirotana u spoju nisu prebrojane: %v", err)
+		return
 	}
 	for i := range out {
 		out[i].USpoju = uSpoju(db, oblik, out[i].Letva, out[i].Izvor, out[i].Velicina)
 	}
-	return nil
 }
 
 // uSpoju broji vrijednosti niza letve, izvora i veličine u spoju, za ispis
