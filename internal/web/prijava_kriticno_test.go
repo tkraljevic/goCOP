@@ -167,7 +167,7 @@ func TestProvjeraPrijaveModuli(t *testing.T) {
 	// unos u arhivu jedne letve nije iza modula (Odluke (30. 10. 2026.), 5),
 	// pa skriveni modul glumi izvori arhive
 	w := mwZahtjev(h, http.MethodGet, "/administracija/izvori", sesija.ID.String())
-	if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "nije uključen za vaš račun") || z.pozvan {
+	if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "nije uključen za tvoj račun") || z.pozvan {
 		t.Errorf("skriveni modul: %d %q, rukovatelj pozvan %v", w.Code, w.Body.String(), z.pozvan)
 	}
 	// isti skriveni modul ne zatvara unos u arhivu: prava na letvu provjerava
