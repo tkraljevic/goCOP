@@ -396,7 +396,7 @@ func TestDnevnikIspisIRubniZahtjevi(t *testing.T) {
 
 	w = o.zovi(o.h.GeokodJSON, o.pero, dohvati("/organizacija/geokod?q=+"), nil)
 	var g map[string]string
-	if err := json.Unmarshal(w.Body.Bytes(), &g); err != nil || g["greska"] != "upišite adresu ili mjesto" {
+	if err := json.Unmarshal(w.Body.Bytes(), &g); err != nil || g["greska"] != "upiši adresu ili mjesto" {
 		t.Errorf("prazan upit za koordinate: %s", w.Body.String())
 	}
 
