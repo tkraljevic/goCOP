@@ -217,7 +217,7 @@ func TestStalnaAdresaDijelaI404(t *testing.T) {
 	}
 	naslovnica := o.get("/propisi/zakon-o-cuvanju-nasipa", o.admin).Body.String()
 	for _, ima := range []string{"Izmjene: ", "stupila na snagu 9. 6. 2026.", "mijenja riječi u cijelom tekstu propisa (članak 1. izmjene)",
-		`1 odredba izmjene NN 47/2026 nije povezana s člankom. <a href="/propisi/zakon-o-cuvanju-nasipa/izmjene/nn-2026-47-808">Otvorite izmjenu</a>`,
+		`1 odredba izmjene NN 47/2026 nije povezana s člankom. <a href="/propisi/zakon-o-cuvanju-nasipa/izmjene/nn-2026-47-808">Otvori izmjenu</a>`,
 		"Narodne novine navode 1 izmjenu koja nije učitana: NN 9/2027.",
 		"članci 1.–2.", `href="/propisi/zakon-o-cuvanju-nasipa/glava-i"`, `href="#uvod"`, "https://narodne-novine.nn.hr/eli/sluzbeni/2026/12/201"} {
 		if !strings.Contains(naslovnica, ima) {
@@ -243,8 +243,8 @@ func TestStalnaAdresaDijelaI404(t *testing.T) {
 		"/propisi/nema-ga":                                  "Propisa s tom adresom nema.",
 		"/propisi/nema-ga/clanak-1":                         "Propisa s tom adresom nema.",
 		"/propisi/nema-ga/izmjene/nn-2026-47-808":           "Propisa s tom adresom nema.",
-		"/propisi/zakon-o-cuvanju-nasipa/clanak-9":          "U propisu „Zakon o čuvanju nasipa” nema dijela „clanak-9”. Pogledajte sadržaj propisa.",
-		"/propisi/zakon-o-cuvanju-nasipa/izmjene/nn-2030-1": "U propisu „Zakon o čuvanju nasipa” nema izmjene „nn-2030-1”.",
+		"/propisi/zakon-o-cuvanju-nasipa/clanak-9":          "U propisu „Zakon o čuvanju nasipa” nema tog dijela. Možda je adresa stara. Pogledaj sadržaj propisa.",
+		"/propisi/zakon-o-cuvanju-nasipa/izmjene/nn-2030-1": "U propisu „Zakon o čuvanju nasipa” nema te izmjene. Možda je uklonjena.",
 	} {
 		w := o.get(put, o.vodocuvar)
 		if w.Code != http.StatusNotFound || !strings.Contains(w.Body.String(), poruka) {
@@ -265,7 +265,7 @@ func TestNepovezanaOdredbaIzmjeneIzTeksta(t *testing.T) {
 		t.Fatal(err)
 	}
 	naslovnica := o.get("/propisi/zakon-o-cuvanju-nasipa", o.admin).Body.String()
-	if !strings.Contains(naslovnica, `1 odredba izmjene NN 47/2026 nije povezana s člankom. Izmjena je unesena kao tekst: <a href="/propisi/zakon-o-cuvanju-nasipa/dodaj-izmjenu">dodajte je ponovno</a>`) {
+	if !strings.Contains(naslovnica, `1 odredba izmjene NN 47/2026 nije povezana s člankom. Izmjena je unesena kao tekst: <a href="/propisi/zakon-o-cuvanju-nasipa/dodaj-izmjenu">dodaj je ponovno</a>`) {
 		t.Error("traka ne vodi na ponovno dodavanje izmjene")
 	}
 	stranica := o.get("/propisi/zakon-o-cuvanju-nasipa/izmjene/nn-2026-47-808", o.admin).Body.String()
@@ -310,7 +310,7 @@ func TestPretragaIIzravanPogodak(t *testing.T) {
 	if s := o.get("/propisi?q=nasip", o.vodocuvar).Body.String(); !strings.Contains(s, "Svi propisi (") || !strings.Contains(s, "propis=plan-obrane-primjerova") {
 		t.Errorf("izbor propisa: %s", s)
 	}
-	if s := o.get("/propisi?q=ab", o.vodocuvar).Body.String(); !strings.Contains(s, "Upišite barem tri slova ili broj točke ili članka.") {
+	if s := o.get("/propisi?q=ab", o.vodocuvar).Body.String(); !strings.Contains(s, "Upiši barem tri slova ili broj točke ili članka.") {
 		t.Error("prekratak upit")
 	}
 	if s := o.get("/propisi?q=kormilo", o.vodocuvar).Body.String(); !strings.Contains(s, "Ništa nije pronađeno za „kormilo”.") {
