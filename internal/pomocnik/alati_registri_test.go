@@ -383,10 +383,19 @@ func TestListWatercoursesIAreas(t *testing.T) {
 	if v := pozovi[OdgovorVoda](t, s, k, "list_watercourses", `{"category":"PROBNE VODE","only_used":true}`); v.Total != 1 {
 		t.Errorf("korištene vode kategorije: %+v", v)
 	}
+	upisiRukovodstvo(t, o)
 	u := pozovi[OdgovorUstroja](t, s, k, "list_areas", `{"sector":" p "}`)
 	if len(u.Sectors) != 1 || u.Sectors[0].Center != "COP Ravnica" || len(u.Sectors[0].Areas) != 2 || u.Sectors[0].Areas[1].Office != "VGI Brdo" ||
 		u.TotalSectors != 1 || u.TotalAreas != 2 {
 		t.Errorf("ustroj: %+v", u)
+	}
+	// uz područje rukovoditelj pa zamjenik; istekla dužnost i vodočuvar ne
+	if r := u.Sectors[0].Areas[0].Leaders; len(r) != 2 || r[0].FullName != "Ana Anić" || r[0].Duty != "Rukovoditeljica obrane BP 91" ||
+		r[1].FullName != "Bruno Brdić" || r[1].Role == r[0].Role {
+		t.Errorf("rukovodstvo područja 91: %+v", r)
+	}
+	if r := u.Sectors[0].Areas[1].Leaders; r != nil {
+		t.Errorf("područje 92 bez važećeg rukovodstva: %+v", r)
 	}
 	if u := pozovi[OdgovorUstroja](t, s, k, "list_areas", `{"sector":"Q"}`); len(u.Sectors) != 0 || u.TotalSectors != 0 || u.TotalAreas != 0 {
 		t.Errorf("nepoznat sektor: %+v", u)
@@ -468,6 +477,31 @@ func TestAlatiRegistaraKrivUlaz(t *testing.T) {
 	for _, a := range imenaRegistara {
 		if _, err := pozoviJSON(t, s, k, a, `"nije objekt"`); err == nil {
 			t.Errorf("%s s krivim ulazom prošao", a)
+		}
+	}
+}
+
+// upisiRukovodstvo: izmišljeni rukovoditelj i zamjenik područja 91, istekli
+// rukovoditelj područja 92 i vodočuvar područja 91
+func upisiRukovodstvo(t *testing.T, o *okolinaRegistara) {
+	t.Helper()
+	ljudi := repository.NewUserRepository(o.baza, o.knjiga)
+	jucer := time.Now().Add(-24 * time.Hour)
+	for _, sl := range []struct {
+		ime, korisnik, duznost string
+		uloga                  models.Role
+		podrucje               int
+		istek                  *time.Time
+	}{
+		{"Bruno Brdić", "bbrdic", "Zamjenik rukovoditeljice BP 91", models.RoleAreaDeputy, 91, nil},
+		{"Ana Anić", "aanic", "Rukovoditeljica obrane BP 91", models.RoleAreaLeader, 91, nil},
+		{"Ivo Istekli", "iistekli", "Rukovoditelj obrane BP 92", models.RoleAreaLeader, 92, &jucer},
+		{"Vedran Vodić", "vvodic", "Vodočuvar", models.RoleWaterGuard, 91, nil},
+	} {
+		d := &models.Duty{ID: uuid.New(), Title: sl.duznost, Role: sl.uloga, SectorID: tekstPtr("P"), AreaID: brojPtr(sl.podrucje),
+			IsActive: true, ExpiresAt: sl.istek}
+		if err := ljudi.CreateUser(&models.User{ID: uuid.New(), Username: sl.korisnik, FullName: sl.ime, IsActive: true}, d); err != nil {
+			t.Fatal(err)
 		}
 	}
 }

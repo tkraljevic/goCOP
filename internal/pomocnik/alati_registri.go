@@ -79,6 +79,12 @@ type Zid interface {
 	Prebroji(ctx context.Context, perms *models.UserPermissions, f service.FiltarZida) (int, bool, error)
 }
 
+// Rukovodstvo su rukovoditelj obrane i zamjenik po branjenom području
+// (service.OrgService)
+type Rukovodstvo interface {
+	RukovodstvoPodrucja(ctx context.Context) (map[int][]models.SectionOfficer, error)
+}
+
 // IzvoriRegistara su servisi alata registara, obrane i Događanja
 type IzvoriRegistara struct {
 	Dionice   Dionice
@@ -92,8 +98,10 @@ type IzvoriRegistara struct {
 	Imenik    Imenik
 	Zid       Zid
 	Ustroj    Ustroj
-	Moduli    Vidljivost
-	Sat       func() time.Time // prazno: time.Now
+	// Rukovodstvo područja uz list_areas; prazno: područja bez njih
+	Rukovodstvo Rukovodstvo
+	Moduli      Vidljivost
+	Sat         func() time.Time // prazno: time.Now
 }
 
 // AlatiRegistara su alati Registara (dionice, objekti, vode, ustroj, stanje
@@ -233,9 +241,8 @@ func (iz IzvoriRegistara) vodeLetava(ctx context.Context, sektor string, sifre m
 func alatListAreas(iz IzvoriRegistara) Alat {
 	return Alat{
 		Ime: "list_areas",
-		Opis: "Ustroj obrane od poplava iz registra: sektori (oznaka, naziv, vodnogospodarski odjel, centar obrane) " +
-			"i njihova branjena područja (broj, naziv, ispostava, podcentar, ugovorna pravna osoba za obranu). " +
-			"Po izboru samo jedan sektor. Koliko je sektora i područja kažu total_sectors i total_areas.",
+		Opis: "Zovi za ustroj obrane: sektore, branjena područja s rukovoditeljem obrane i zamjenikom te ugovorne " +
+			"pravne osobe. Zadužene na dionici daje get_section.",
 		Modul: models.ModuleRegisters, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
 			`"sector":{"type":"string","description":"oznaka sektora, npr. B"}},"additionalProperties":false}`),
@@ -260,6 +267,8 @@ type PodrucjeUstJa struct {
 	Subcenter      string `json:"subcenter,omitempty"`
 	Contractor     string `json:"contractor,omitempty"`
 	DirectToSector bool   `json:"direct_to_sector,omitempty"`
+	// Leaders su rukovoditelj obrane područja i zamjenik, bez kontakata
+	Leaders []ZaduzeniJa `json:"leaders,omitempty"`
 }
 
 // OdgovorUstroja je odgovor alata list_areas
@@ -285,10 +294,16 @@ func (iz IzvoriRegistara) listAreas(ctx context.Context, _ Korisnik, ulaz json.R
 	if err != nil {
 		return nil, err
 	}
+	var rukovodstvo map[int][]models.SectionOfficer
+	if iz.Rukovodstvo != nil {
+		if rukovodstvo, err = iz.Rukovodstvo.RukovodstvoPodrucja(ctx); err != nil {
+			return nil, err
+		}
+	}
 	out := OdgovorUstroja{Sectors: []SektorUstrojaJa{}}
 	for _, s := range sektori {
 		if u.Sector == "" || strings.EqualFold(s.ID, strings.TrimSpace(u.Sector)) {
-			out.Sectors = append(out.Sectors, sektorUstroja(s, podrucja))
+			out.Sectors = append(out.Sectors, sektorUstroja(s, podrucja, rukovodstvo))
 		}
 	}
 	for _, s := range out.Sectors {
@@ -298,14 +313,23 @@ func (iz IzvoriRegistara) listAreas(ctx context.Context, _ Korisnik, ulaz json.R
 	return out, nil
 }
 
-// sektorUstroja je sektor s područjima koja mu pripadaju
-func sektorUstroja(s models.Sector, podrucja []models.Area) SektorUstrojaJa {
+// sektorUstroja je sektor s područjima koja mu pripadaju, uz rukovodstvo
+// svakog područja
+func sektorUstroja(s models.Sector, podrucja []models.Area, rukovodstvo map[int][]models.SectionOfficer) SektorUstrojaJa {
 	out := SektorUstrojaJa{ID: s.ID, Name: s.Name, Department: s.VgoName, Center: s.CenterCop, Areas: []PodrucjeUstJa{}}
 	for _, a := range podrucja {
 		if a.SectorID == s.ID {
 			out.Areas = append(out.Areas, PodrucjeUstJa{ID: a.ID, Name: a.Name, Office: a.VgiName, Subcenter: a.Subcenter,
-				Contractor: a.ContractorName, DirectToSector: a.DirectToSector})
+				Contractor: a.ContractorName, DirectToSector: a.DirectToSector, Leaders: rukovoditelji(rukovodstvo[a.ID])})
 		}
 	}
 	return out
+}
+
+// rukovoditelji područja za odgovor; nil kad ih nema, da polje izostane
+func rukovoditelji(osoblje []models.SectionOfficer) []ZaduzeniJa {
+	if len(osoblje) == 0 {
+		return nil
+	}
+	return zaduzeni(osoblje)
 }
