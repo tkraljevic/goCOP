@@ -28,7 +28,7 @@ func pripremiPostavke(cfg config.Config, cfgFrom, imeIzDatoteke string, out io.W
 		// (kućni server, 5. 10. 2026.). Primjer se ne zapisuje, kao ni pri
 		// pokretanju: zamijenio bi izvorne postavke, a ime u njemu nadjačalo
 		// bi ime koje baza zna. Instalacijska skripta se zato ne prekida.
-		fmt.Fprintf(out, "Postavke: nema %s, a baza %s već postoji. Primjer se ne zapisuje, da ne zamijeni izvorne postavke; bez njih čvor kreće pod imenom %s. Vrati izvornu datoteku iz sigurnosne kopije ili s diska na koji je premještena.\n",
+		_, _ = fmt.Fprintf(out, "Postavke: nema %s, a baza %s već postoji. Primjer se ne zapisuje, da ne zamijeni izvorne postavke; bez njih čvor kreće pod imenom %s. Vrati izvornu datoteku iz sigurnosne kopije ili s diska na koji je premještena.\n", // ispis na konzolu; neuspio ispis ne mijenja postavke
 			put, cfg.DB, imeIzBaze(cfg.DB))
 		return 0
 	case cfgFrom == "":
