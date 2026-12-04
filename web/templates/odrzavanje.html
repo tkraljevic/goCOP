@@ -84,7 +84,7 @@
     {{end}}
     {{end}}
     {{else}}
-    <tr class="dl-prazno"><td colspan="5"><p>Za {{term "bp"}} {{.Area.ID}} još nema upisa.</p>{{if .CanEdit}}<p class="odr-sitno">Uvezite iz ugovora ili dodajte ručno.</p>{{end}}</td></tr>
+    <tr class="dl-prazno"><td colspan="5"><p>Za {{term "bp"}} {{.Area.ID}} još nema upisa.</p>{{if .CanEdit}}<p class="odr-sitno">Uvezi iz ugovora ili dodaj ručno.</p>{{end}}</td></tr>
     {{end}}
     </tbody>
   </table>
@@ -146,7 +146,7 @@
         {{.ImportFile}} — BP {{$rep.Area}}: {{len $rep.Locations}} {{uzBroj (len $rep.Locations) "lokacija" "lokacije" "lokacija"}} ({{$rep.Existing}} u registru, {{$rep.Created}} {{uzBroj $rep.Created "nova" "nove" "novih"}},
         {{$rep.Suggested}} s prijedlogom, {{$rep.Ambiguous}} {{uzBroj $rep.Ambiguous "dvoznačna" "dvoznačne" "dvoznačnih"}}), {{$rep.ItemsTotal}} {{uzBroj $rep.ItemsTotal "stavka radova" "stavke radova" "stavki radova"}} ({{$rep.ItemsNew}} {{uzBroj $rep.ItemsNew "nova" "nove" "novih"}}, {{$rep.ItemsExisting}} {{uzBroj $rep.ItemsExisting "već upisana" "već upisane" "već upisanih"}}).
       </div>
-      {{with .ImportNoveVode}}<div class="alert alert-warning mb-3">{{.}} {{uzBroj . "voda iz ugovora nije" "vode iz ugovora nisu" "voda iz ugovora nije"}} u registru vodnih tijela. Nove vode dodaje uprava branjenog područja ili sektora: vežite ih na vode iz registra ili zamolite upravu da upiše ugovor.</div>{{end}}
+      {{with .ImportNoveVode}}<div class="alert alert-warning mb-3">{{.}} {{uzBroj . "voda iz ugovora nije" "vode iz ugovora nisu" "voda iz ugovora nije"}} u registru vodnih tijela. Nove vode dodaje uprava branjenog područja ili sektora: veži ih na vode iz registra ili zamoli upravu da upiše ugovor.</div>{{end}}
       <div class="table-responsive">
         <table class="data-table">
           <thead><tr><th>Br.</th><th>Lokacija iz ugovora</th><th>Ishod</th><th>U registru / veza</th></tr></thead>
@@ -216,7 +216,7 @@
       {{end}}
     </tr>
     {{else}}
-    <tr class="dl-prazno"><td colspan="5"><p>Za {{term "bp"}} {{.Area.ID}} još nema upisa.</p>{{if .CanEdit}}<p class="odr-sitno">Uvezite iz ugovora ili dodajte ručno.</p>{{end}}</td></tr>
+    <tr class="dl-prazno"><td colspan="5"><p>Za {{term "bp"}} {{.Area.ID}} još nema upisa.</p>{{if .CanEdit}}<p class="odr-sitno">Uvezi iz ugovora ili dodaj ručno.</p>{{end}}</td></tr>
     {{end}}
     </tbody>
   </table>

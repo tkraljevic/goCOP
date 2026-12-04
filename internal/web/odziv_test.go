@@ -52,7 +52,7 @@ func TestOdzivPorukeKadKasni(t *testing.T) {
 	}
 	for _, poruka := range []string{
 		"Učitavanje traje dulje nego obično…", "Spremanje traje dulje nego obično…",
-		"Obrada traje dulje nego obično…", "Odgovor nije stigao. Provjerite vezu i pokušajte ponovno.",
+		"Obrada traje dulje nego obično…", "Odgovor nije stigao. Provjeri vezu i pokušaj ponovno.",
 	} {
 		if !strings.Contains(string(js), poruka) {
 			t.Errorf("odziv.js nema poruku %q", poruka)

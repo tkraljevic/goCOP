@@ -124,7 +124,7 @@ func redciPotreba(grupa string, vrste []models.VrstaSredstva, potrebe []models.P
 func (h *MtsHandler) IzvoziPotrebe(w http.ResponseWriter, r *http.Request) {
 	data := h.pageData(r)
 	if data.Sektor == "" {
-		redirectWith(w, r, "/sredstva/potrebe", "error", "Potrebe se izvoze po sektoru; odaberite sektor.")
+		redirectWith(w, r, "/sredstva/potrebe", "error", "Potrebe se izvoze po sektoru; odaberi sektor.")
 		return
 	}
 	godina, _ := strconv.Atoi(r.URL.Query().Get("godina")) // bez godine ona koju nudi stranica

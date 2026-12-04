@@ -33,7 +33,7 @@ func TestOcitanjeNaTudjuLetvuUzIzvor(t *testing.T) {
 			LocalValue: "2026-11-05T07:00"})
 	}
 	tudja := obrazac(true)
-	for _, zeli := range []string{"Tko je očitao i kako ste dobili vrijednost", `placeholder="npr. vodočuvar Ivan, telefonom"`, "required>", "Letva nije u vašem sektoru"} {
+	for _, zeli := range []string{"Tko je očitao i kako je vrijednost dobivena", `placeholder="npr. vodočuvar Ivan, telefonom"`, "required>", "Letva nije u tvom sektoru"} {
 		if !strings.Contains(tudja, zeli) {
 			t.Errorf("obrazac za tuđu letvu nema %q", zeli)
 		}

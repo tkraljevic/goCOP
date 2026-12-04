@@ -83,7 +83,7 @@ func TestPorukaDjelatnika(t *testing.T) {
 	}{
 		{fmt.Errorf("%w: osoba nema zaduženja u vašem dosegu", service.ErrUnauthorized), "Osoba nema zaduženja u vašem dosegu."},
 		{fmt.Errorf("%w: ime i prezime su obavezni", service.ErrInvalidUserData), "Ime i prezime su obavezni."},
-		{service.ErrUnauthorized, "Nemate ovlasti za ovu radnju."},
+		{service.ErrUnauthorized, "Nemaš ovlasti za ovu radnju."},
 		{errors.New("čvor nije dostupan."), "Čvor nije dostupan."},
 	} {
 		if got := porukaDjelatnika(c.err); got != c.want {

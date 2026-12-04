@@ -37,7 +37,7 @@ func (h *DashboardHandler) stizeSkladistima(ctx context.Context, skladista []mod
 	var out []RedakKartice
 	for _, s := range skladista {
 		if n := len(h.posiljke(ctx, repository.FiltarPosiljki{PremaSkladisteID: s.ID})); n > 0 {
-			out = append(out, RedakKartice{Ikona: "package", Glavno: "Stiže: " + brojPosiljaka(n), Sporedno: s.Naziv + " · zaprimite kad roba stigne",
+			out = append(out, RedakKartice{Ikona: "package", Glavno: "Stiže: " + brojPosiljaka(n), Sporedno: s.Naziv + " · zaprimi kad roba stigne",
 				URL: "/sredstva/skladista/" + s.ID})
 		}
 	}
@@ -50,7 +50,7 @@ func (h *DashboardHandler) stizeNaTeren(ctx context.Context, sektor string, area
 	if n == 0 {
 		return nil
 	}
-	return []RedakKartice{{Ikona: "package", Glavno: "Stiže na teren: " + brojPosiljaka(n), Sporedno: "zaprimite kad roba stigne",
+	return []RedakKartice{{Ikona: "package", Glavno: "Stiže na teren: " + brojPosiljaka(n), Sporedno: "zaprimi kad roba stigne",
 		URL: "/sredstva/na-terenu?sektor=" + sektor}}
 }
 

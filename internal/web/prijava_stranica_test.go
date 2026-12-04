@@ -138,7 +138,7 @@ func TestObjavaKazeStoBivaSPotpisom(t *testing.T) {
 		d   PrijavePageData
 		ima []string
 	}{
-		{"s ključem", PrijavePageData{ImaKljuc: true}, []string{"potpisan vašim ključem", `autocomplete="current-password"`, `required`}},
+		{"s ključem", PrijavePageData{ImaKljuc: true}, []string{"potpisan tvojim ključem", `autocomplete="current-password"`, `required`}},
 		{"simuliran", PrijavePageData{ImaKljuc: true, Simulacija: true}, []string{"potpisan simuliranim ključem", "simulirani ključ, bez lozinke"}},
 		{"bez ključa", PrijavePageData{}, []string{"postaje izvornik bez elektroničkog potpisa"}},
 	} {

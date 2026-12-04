@@ -48,7 +48,7 @@ func (k KanalStranice) Ostaje() string {
 
 // porukaBezPregleda stoji uz kanal koji se ne prati, a pregled brisanja
 // nije se dao složiti, pa stranica brisanje tog kanala ne nudi
-const porukaBezPregleda = "Brisanje s računala nije ponuđeno: program nije mogao provjeriti što bi se obrisalo. Osvježite stranicu, a ako se ponovi, ponovno pokrenite program."
+const porukaBezPregleda = "Brisanje s računala nije ponuđeno: program nije mogao provjeriti što bi se obrisalo. Osvježi stranicu, a ako se ponovi, ponovno pokreni program."
 
 // NijePonudjeno je rečenica uz kanal koji se ne prati, a pregleda brisanja
 // nema; prazna kad se kanal prati ili kad pregled ima
@@ -65,7 +65,7 @@ func (k KanalStranice) Potvrda() string {
 	if k.Brisanje == nil {
 		return ""
 	}
-	povratak := "Ono što se briše stiglo je s drugih računala i vratit će se razmjenom kad to opet počnete pratiti."
+	povratak := "Ono što se briše stiglo je s drugih računala i vratit će se razmjenom kad to opet počneš pratiti."
 	if o := k.OgradaPovratka(); o != "" {
 		povratak = o
 	}
@@ -83,9 +83,9 @@ func (k KanalStranice) OgradaPovratka() string {
 		return ""
 	}
 	return fmt.Sprintf(models.UzBrojHR(n,
-		"Ono što se briše stiglo je s drugih računala. Kad to opet počnete pratiti, razmjena vrati očitanja iz zadnjeg %d mjeseca, a starija samo za letve koje pratite.",
-		"Ono što se briše stiglo je s drugih računala. Kad to opet počnete pratiti, razmjena vrati očitanja iz zadnja %d mjeseca, a starija samo za letve koje pratite.",
-		"Ono što se briše stiglo je s drugih računala. Kad to opet počnete pratiti, razmjena vrati očitanja iz zadnjih %d mjeseci, a starija samo za letve koje pratite."), n)
+		"Ono što se briše stiglo je s drugih računala. Kad to opet počneš pratiti, razmjena vrati očitanja iz zadnjeg %d mjeseca, a starija samo za letve koje pratiš.",
+		"Ono što se briše stiglo je s drugih računala. Kad to opet počneš pratiti, razmjena vrati očitanja iz zadnja %d mjeseca, a starija samo za letve koje pratiš.",
+		"Ono što se briše stiglo je s drugih računala. Kad to opet počneš pratiti, razmjena vrati očitanja iz zadnjih %d mjeseci, a starija samo za letve koje pratiš."), n)
 }
 
 // nazivVrste je vrsta kanala riječima, za stupac tablice

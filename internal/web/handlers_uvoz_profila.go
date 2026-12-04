@@ -71,7 +71,7 @@ func (h *UvozHandler) PregledUvozaProfila(w http.ResponseWriter, r *http.Request
 	}
 	letva := strings.TrimSpace(r.FormValue("letva"))
 	if !h.smijeZa(d.Permissions, letva) {
-		d.ErrorMessage = "Letva " + letva + " nije na vašim dionicama — njezine podatke uvozi administrator njezina područja."
+		d.ErrorMessage = "Letva " + letva + " nije na tvojim dionicama — njezine podatke uvozi administrator njezina područja."
 		h.pisi(w, d)
 		return
 	}
@@ -209,7 +209,7 @@ func (h *UvozHandler) UpisiProfile(w http.ResponseWriter, r *http.Request) {
 	}
 	letva := strings.TrimSpace(r.FormValue("letva"))
 	if !h.smijeZa(d.Permissions, letva) {
-		d.ErrorMessage = "Letva " + letva + " nije na vašim dionicama."
+		d.ErrorMessage = "Letva " + letva + " nije na tvojim dionicama."
 		h.pisi(w, d)
 		return
 	}
@@ -270,7 +270,7 @@ func (h *UvozHandler) UpisiProfile(w http.ResponseWriter, r *http.Request) {
 	if zapisano == 0 {
 		// O isteku se govori samo kad nijedna snimka nije ni čekala; kad
 		// razlozi postoje, snimke i dalje čekaju i ponovno slanje ne pomaže.
-		d.ErrorMessage = "Nijedna snimka nije zapisana. Odabir je istekao ili više ne postoji. Pošaljite datoteke ponovno."
+		d.ErrorMessage = "Nijedna snimka nije zapisana. Odabir je istekao ili više ne postoji. Pošalji datoteke ponovno."
 		if len(greske) > 0 {
 			d.ErrorMessage = "Nijedna snimka nije zapisana. Razlozi: " + strings.Join(greske, "; ") + "."
 		}

@@ -51,7 +51,7 @@ func TestPlocaRadnjiNaPredanomListu(t *testing.T) {
 		"<h2>Upis u dnevnik: Pero Perić, ", `action="/vodocuvar/upis"`, `name="vodocuvar" value="` + l.UserID + `"`, `name="datum" value="` + l.Datum.Format("2006-01-02") + `"`,
 		`name="list" value="` + l.ID + `"`, `name="natrag" value="/vodocuvar/` + l.ID + `"`, `name="tekst" required`,
 		`<label class="form-label" for="upis-tekst">Napomena ili nalaz obilaska</label>`,
-		"Upis stoji na ovom listu pod naredbama, s vašim imenom, funkcijom i vremenom. Upisuje se i na predan list.",
+		"Upis stoji na ovom listu pod naredbama, s tvojim imenom, funkcijom i vremenom. Upisuje se i na predan list.",
 	} {
 		if !strings.Contains(s, x) {
 			t.Errorf("rukovoditeljica: na listu nema %q", x)
@@ -84,7 +84,7 @@ func TestPlocaRadnjiNaOvjerenomListu(t *testing.T) {
 	kad := time.Now().Add(-time.Hour)
 	l := predanListPloce(t, o, func(l *models.VodocuvarskiList) { l.Potvrdio, l.PotvrdenoAt = "Ana Anić", &kad })
 	s := o.zovi(t, o.rukovodi, http.MethodGet, "/vodocuvar/"+l.ID, nil).Body.String()
-	for _, x := range []string{"<h2>Parafa</h2>", "Ovjerio Ana Anić. Parafom potvrđujete da ste list vidjeli.", `class="btn btn-primary">Parafiraj`, `action="/vodocuvar/upis"`} {
+	for _, x := range []string{"<h2>Parafa</h2>", "Ovjerio Ana Anić. Parafom potvrđuješ da je list pregledan.", `class="btn btn-primary">Parafiraj`, `action="/vodocuvar/upis"`} {
 		if !strings.Contains(s, x) {
 			t.Errorf("na ovjerenom listu nema %q", x)
 		}
@@ -141,7 +141,7 @@ func TestPlocaRadnjiPoPodacima(t *testing.T) {
 	osnova := func() *models.VodocuvarskiList {
 		return &models.VodocuvarskiList{ID: "list-1", UserID: "v1", Ime: "Pero Perić", AreaID: 1, Datum: time.Date(2026, time.October, 21, 0, 0, 0, 0, models.Zagreb), Broj: 38, Od: "07:00", Do: "15:00", PredanoAt: &kad}
 	}
-	const lozinka = `id="lozinka-ovjera" name="lozinka" autocomplete="current-password" placeholder="upišite lozinku" required`
+	const lozinka = `id="lozinka-ovjera" name="lozinka" autocomplete="current-password" placeholder="upiši lozinku" required`
 	for _, x := range []struct {
 		ime     string
 		d       VodocuvarPageData
@@ -150,8 +150,8 @@ func TestPlocaRadnjiPoPodacima(t *testing.T) {
 		{"s ključem", VodocuvarPageData{SmijeOvjeriti: true, ImaKljuc: true}, []string{lozinka, "List je predao Pero Perić 21. 10. 2026. u 15:32."}, []string{"simulirani ključ", `value="parafiraj"`}},
 		{"simulacija", VodocuvarPageData{SmijeOvjeriti: true, ImaKljuc: true, Simulacija: true}, []string{"simulirani ključ, bez lozinke"}, []string{lozinka}},
 		{"bez ključa", VodocuvarPageData{SmijeOvjeriti: true}, []string{`value="ovjeri"`}, []string{lozinka, "simulirani ključ"}},
-		{"samo parafa", VodocuvarPageData{SmijeParafirati: true}, []string{"<h2>Parafa</h2>", "Parafom potvrđujete da ste list vidjeli."}, []string{"Ovjerio ", "Ovjera lista"}},
-		{"dežurni operater", VodocuvarPageData{SmijeUpisati: true}, []string{"Upis stoji na ovom listu pod posebnim zapažanjima, kao bilješka, a ne pod naredbama, s vašim imenom"}, []string{"<h2>Parafa</h2>", `value="ovjeri"`}},
+		{"samo parafa", VodocuvarPageData{SmijeParafirati: true}, []string{"<h2>Parafa</h2>", "Parafom potvrđuješ da je list pregledan."}, []string{"Ovjerio ", "Ovjera lista"}},
+		{"dežurni operater", VodocuvarPageData{SmijeUpisati: true}, []string{"Upis stoji na ovom listu pod posebnim zapažanjima, kao bilješka, a ne pod naredbama, s tvojim imenom"}, []string{"<h2>Parafa</h2>", `value="ovjeri"`}},
 		{"bez ičega", VodocuvarPageData{}, nil, []string{oznakaPloce, oznakaStupci, "list-stranica-ploca"}},
 	} {
 		x.d.List = osnova()
@@ -186,7 +186,7 @@ func TestPlocaDrugiListZaIstiDan(t *testing.T) {
 		"<h2>Drugi list za isti dan</h2>",
 		`<a class="moj-list ceka" href="/vodocuvar/` + drugi.ID + `">`,
 		`List 37 · `, drugi.DatumKratko() + " · 07:00–14:30 · 7,5 h", "pregled ustave Primjerica",
-		"Ovjeravate svaki list zasebno. Oba ostaju s oznakom „dvostruki list”.",
+		"Ovjeravaš svaki list zasebno. Oba ostaju s oznakom „dvostruki list”.",
 	} {
 		if !strings.Contains(s, x) {
 			t.Errorf("rukovoditeljica: na dvostrukom listu nema %q", x)
@@ -213,7 +213,7 @@ func TestPlocaDrugiListZaIstiDan(t *testing.T) {
 	if err := o.tmpl("vodocuvar_list.html").ExecuteTemplate(&b, "vodocuvar_list.html", VodocuvarPageData{List: &l, DrugiPredani: []models.VodocuvarskiList{*drugi, *drugi}}); err != nil {
 		t.Fatal(err)
 	}
-	if x := b.String(); strings.Contains(x, "Ovjeravate svaki list") || !strings.Contains(x, "Svi ostaju s oznakom") || !strings.Contains(x, "<h2>Drugi listovi za isti dan</h2>") {
+	if x := b.String(); strings.Contains(x, "Ovjeravaš svaki list") || !strings.Contains(x, "Svi ostaju s oznakom") || !strings.Contains(x, "<h2>Drugi listovi za isti dan</h2>") {
 		t.Error("ploča bez radnji ili s više dvojnika krivo govori o ovjeri")
 	}
 }

@@ -185,7 +185,7 @@ func (s *Server) JaviPostavljanje(addr string) {
 		port = ":" + p
 	}
 	if s.postavljanje.Svjez() {
-		log.Printf("Postavljanje: svjež čvor — na ovom računalu otvorite http://localhost%s/postavljanje, a iz lokalne mreže http://<adresa ovog računala>%s/postavljanje?kod=%s", port, port, s.postavljanje.KodPostavljanja())
+		log.Printf("Postavljanje: svjež čvor — na ovom računalu otvori http://localhost%s/postavljanje, a iz lokalne mreže http://<adresa ovog računala>%s/postavljanje?kod=%s", port, port, s.postavljanje.KodPostavljanja())
 	}
 	if n := s.postavljanje.CekaLozinki(); n > 0 {
 		log.Printf("Postavljanje: %d računa iz imenika ima privremenu lozinku — popis se preuzima jednom, u 24 sata od prvog punjenja, na ovom računalu na http://localhost%s/postavljanje/lozinke, a iz lokalne mreže na http://<adresa ovog računala>%s/postavljanje/lozinke?kod=%s", n, port, port, s.postavljanje.KodPostavljanja())
@@ -1054,7 +1054,7 @@ func (s *Server) setupRoutes() {
 	prognozeH.SetKisomjeriModela(s.kisomjeriZaModel)
 	prognozeH.SetOpcije(s.opcije, func(ctx context.Context, p *models.UserPermissions, izmjena func(*models.Opcije)) error {
 		if s.akti == nil {
-			return fmt.Errorf("opcije se ne mogu spremiti na ovom čvoru")
+			return fmt.Errorf("opcije se ne mogu spremiti na ovom računalu")
 		}
 		return s.akti.IzmijeniOpcije(ctx, p, izmjena)
 	})
@@ -1114,7 +1114,7 @@ func (s *Server) setupRoutes() {
 	// administratora. Posao se traži pri pozivu jer ga main postavlja poslije ruta.
 	prognozeH.SetPripremaModela(func(ctx context.Context, p *poslovi.Posao) error {
 		if s.pripremaModela == nil {
-			return fmt.Errorf("priprema modela nije uključena na ovom čvoru")
+			return fmt.Errorf("priprema modela nije uključena na ovom računalu")
 		}
 		return s.pripremaModela(ctx, p)
 	}, func() bool { return s.pripremaModela != nil }, s.poslovi, s.templates["posao.html"])
@@ -1775,7 +1775,7 @@ func (s *Server) spremiSezonuLeda(ctx context.Context, p *models.UserPermissions
 // ništa se ne sprema
 func (s *Server) izmijeniOpcije(ctx context.Context, p *models.UserPermissions, izmjena func(*models.Opcije)) error {
 	if s.akti == nil {
-		return fmt.Errorf("opcije se ne mogu spremiti na ovom čvoru")
+		return fmt.Errorf("opcije se ne mogu spremiti na ovom računalu")
 	}
 	return s.akti.IzmijeniOpcije(ctx, p, izmjena)
 }
@@ -1862,7 +1862,7 @@ func trebaDezurnog(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		perms, _ := r.Context().Value(contextKeyPerms).(*models.UserPermissions)
 		if !perms.SmijeGeneriratiPrognozu() {
-			http.Error(w, "Prognozu rukom pokreću dežurni operater, voditelj centra, uprava sektora i globalni administrator. Ako vam treba odmah, javite dežurnom.", http.StatusForbidden)
+			http.Error(w, "Prognozu rukom pokreću dežurni operater, voditelj centra, uprava sektora i globalni administrator. Ako ti treba odmah, javi dežurnom.", http.StatusForbidden)
 			return
 		}
 		next.ServeHTTP(w, r)
@@ -1878,7 +1878,7 @@ func (s *Server) provjeriSesiju(w http.ResponseWriter, r *http.Request, sessionI
 	switch {
 	case err != nil && !sesijaNevaljana(err):
 		log.Printf("provjera sesije (%s %s): %v", r.Method, r.URL.Path, err)
-		http.Error(w, "Prijava se trenutno ne može provjeriti. Pokušajte ponovno za koji trenutak.", http.StatusInternalServerError)
+		http.Error(w, "Prijava se trenutno ne može provjeriti. Pokušaj ponovno za koji trenutak.", http.StatusInternalServerError)
 		return nil
 	case err != nil || view.User == nil:
 		obrisiNevaljanuSesiju(w, r, err)
@@ -1964,7 +1964,7 @@ func (s *Server) authMiddleware(next http.Handler) http.Handler {
 		}
 		r = r.WithContext(kontekstPrijave(r.Context(), view, visible, upisiTudjim, sessionID))
 		if mod := s.zatvorenModul(r, view.User, visible); mod != "" {
-			s.odbij(w, r, Odbijenica{Naslov: models.ModuleLabel(mod), Poruka: "Modul „" + models.ModuleLabel(mod) + "“ nije uključen za vaš račun."})
+			s.odbij(w, r, Odbijenica{Naslov: models.ModuleLabel(mod), Poruka: "Modul „" + models.ModuleLabel(mod) + "“ nije uključen za tvoj račun."})
 			return
 		}
 
@@ -2468,7 +2468,7 @@ func (s *Server) PostaviIzvor(i arhiva.Izvor) ([]string, error) {
 func (s *Server) IzgradiLetvu(letva string, zapisi io.Writer) (arhiva.Izvjestaj, error) {
 	var iz arhiva.Izvjestaj
 	if s.podaciDir == "" {
-		return iz, fmt.Errorf("ovaj čvor nema stablo s izvornim datotekama")
+		return iz, fmt.Errorf("ovo računalo nema stablo s izvornim datotekama")
 	}
 	if s.arhivaPut == "" {
 		return iz, fmt.Errorf("nije poznato gdje arhiva stoji")

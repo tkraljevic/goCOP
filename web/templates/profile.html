@@ -14,7 +14,7 @@
 </div>
 
 {{if .User.MustChangePassword}}
-<div class="alert alert-warning">Prijavljeni ste s privremenom lozinkom. Dok je ne promijenite, ostatak programa je zatvoren: postavite vlastitu lozinku u odjeljku Lozinka za goCOP.</div>
+<div class="alert alert-warning">Ovo je prijava s privremenom lozinkom. Dok je ne promijeniš, ostatak programa je zatvoren: postavi vlastitu lozinku u odjeljku Lozinka za goCOP.</div>
 {{end}}
 
 {{/* Okvir po crtežu (22 · Profil): lijevo popis odjeljaka, desno jedan
@@ -23,7 +23,7 @@
 <div class="profil-okvir" id="profil" data-profil-okvir{{if .User.MustChangePassword}} data-zadano="lozinka"{{end}}>
   <nav class="profil-odjeljci" aria-label="Odjeljci profila">
     <a href="#kontakti">{{icon "phone"}}<span>Kontakti{{with .User.MobilePhone}}<small>mobitel {{.}}</small>{{end}}</span></a>
-    <a href="#lozinka">{{icon "key-round"}}<span>Lozinka za goCOP<small>{{if .User.MustChangePassword}}privremena · postavite svoju{{else}}za ulaz u program{{end}}</small></span></a>
+    <a href="#lozinka">{{icon "key-round"}}<span>Lozinka za goCOP<small>{{if .User.MustChangePassword}}privremena · postavi svoju{{else}}za ulaz u program{{end}}</small></span></a>
     {{if .User.MustChangePassword}}
     {{/* Odluke (15. 11. 2026.), Profil 4: uz privremenu lozinku ostali odjeljci su zaključani i to piše */}}
     {{range list "Prijava izvana" "E-pošta tvrtke" "Sandučić" "Potpisi" "Moja dežurstva i sati" "Moje prijave" "Ovo računalo i ured"}}<span class="profil-zakljucano" aria-disabled="true">{{icon "lock"}}<span>{{.}}<small>otvara se nakon promjene lozinke</small></span></span>
@@ -44,7 +44,7 @@
     <a class="povratna-poveznica profil-natrag" href="#profil">← Profil</a>
     <section class="detail-section profil-kartica profil-odjeljak" id="kontakti">
       <h2>Kontakti</h2>
-      {{if .Viewing}}<div class="alert alert-warning">Gledate tuđim očima: spremanje mijenja kontakte osobe {{.User.FullName}}.</div>{{end}}
+      {{if .Viewing}}<div class="alert alert-warning">Gledaš tuđim očima: spremanje mijenja kontakte osobe {{.User.FullName}}.</div>{{end}}
       <form class="form-page" method="POST" action="/profile/update" data-zadrzi-upisano>
         <div class="form-row">
           <div class="form-group">
@@ -80,10 +80,10 @@
           <label class="form-label" for="email">E-pošta</label>
           {{if or .Izvana .User.MustChangePassword}}
           <input type="email" id="email" name="email" class="form-control" value="{{.User.Email}}" readonly aria-describedby="email-pomoc">
-          <div class="form-help" id="email-pomoc">{{if .User.MustChangePassword}}Adresu e-pošte možete promijeniti tek nakon što postavite novu lozinku.{{else}}Adresu e-pošte ne možete mijenjati izvana: na nju stiže PIN za prijavu izvana. Promijenite je iz ureda (lokalna mreža) ili zamolite administratora.{{end}}</div>
+          <div class="form-help" id="email-pomoc">{{if .User.MustChangePassword}}Adresu e-pošte možeš promijeniti tek nakon što postaviš novu lozinku.{{else}}Adresu e-pošte ne možeš mijenjati izvana: na nju stiže PIN za prijavu izvana. Promijeni je iz ureda (lokalna mreža) ili zamoli administratora.{{end}}</div>
           {{else}}
           <input type="email" id="email" name="email" class="form-control" value="{{.User.Email}}" placeholder="ime.prezime@{{if .PrijavaIzvana}}{{.PrijavaIzvana.Domena}}{{else}}voda.hr{{end}}" aria-describedby="email-pomoc">
-          <div class="form-help" id="email-pomoc">Na ovu adresu stiže PIN za prijavu izvana, pa se mijenja samo uz lozinku za goCOP{{if .PrijavaIzvana}} i samo na adresu @{{.PrijavaIzvana.Domena}}; adresu izvan nje upisuje i potvrđuje administrator{{end}}. Stara adresa dobije obavijest.{{if .User.PotvrdaAdreseVrijedi}} Vašu adresu potvrdio je administrator; promijenite li je, potvrda prestaje.{{end}}</div>
+          <div class="form-help" id="email-pomoc">Na ovu adresu stiže PIN za prijavu izvana, pa se mijenja samo uz lozinku za goCOP{{if .PrijavaIzvana}} i samo na adresu @{{.PrijavaIzvana.Domena}}; adresu izvan nje upisuje i potvrđuje administrator{{end}}. Stara adresa dobije obavijest.{{if .User.PotvrdaAdreseVrijedi}} Tvoju adresu potvrdio je administrator; promijeniš li je, potvrda prestaje.{{end}}</div>
           {{end}}
         </div>
         {{if not (or .Izvana .User.MustChangePassword)}}
@@ -93,7 +93,7 @@
           <div class="form-help">Nakon tri kriva upisa obrasci s lozinkom zatvaraju se na 15 minuta.</div>
         </div>
         {{end}}
-        <div class="form-help">Mobitel je broj na koji vas kolege zovu s terena; skraćeni brojevi vrijede u zatvorenoj mreži tvrtke. <a href="/users/exchange?trazi={{.User.FullName | urlquery}}">Provjeri u adresaru tvrtke</a>.</div>
+        <div class="form-help">Mobitel je broj na koji te kolege zovu s terena; skraćeni brojevi vrijede u zatvorenoj mreži tvrtke. <a href="/users/exchange?trazi={{.User.FullName | urlquery}}">Provjeri u adresaru tvrtke</a>.</div>
         <div class="form-actions">
           <button type="submit" class="btn btn-primary">{{icon "check"}} Spremi kontakte</button>
         </div>
@@ -103,7 +103,7 @@
     <section class="detail-section profil-kartica profil-odjeljak" id="lozinka">
       <h2>Lozinka za goCOP</h2>
       {{if .Viewing}}
-      <p class="page-desc">Dok gledate tuđim očima, lozinka te osobe ovdje se ne mijenja. Privremenu lozinku daje administrator u Djelatnicima.</p>
+      <p class="page-desc">Dok gledaš tuđim očima, lozinka te osobe ovdje se ne mijenja. Privremenu lozinku daje administrator u Djelatnicima.</p>
       {{else}}
       <form class="form-page" method="POST" action="/profile/change-password">
         <div class="form-group">
@@ -116,7 +116,7 @@
             <input type="password" id="new_password" name="new_password" class="form-control" required minlength="10" autocomplete="new-password">
           </div>
           <div class="form-group">
-            <label class="form-label" for="confirm_password">Ponovite novu lozinku *</label>
+            <label class="form-label" for="confirm_password">Ponovi novu lozinku *</label>
             <input type="password" id="confirm_password" name="confirm_password" class="form-control" required minlength="10" autocomplete="new-password">
           </div>
         </div>
@@ -130,7 +130,7 @@
         <li>Ostale prijave s ovim računom na ovom računalu se gase; ova ostaje.</li>
         <li>Zapamćena računala se zaboravljaju, pa se izvana opet traži PIN.</li>
         <li>Potpisni ključ se zaključava novom lozinkom i dalje vrijedi.</li>
-        <li>Spremljena lozinka e-pošte tvrtke prestaje vrijediti: upišite je ponovno u odjeljku <a href="#posta">E-pošta tvrtke</a>.</li>
+        <li>Spremljena lozinka e-pošte tvrtke prestaje vrijediti: upiši je ponovno u odjeljku <a href="#posta">E-pošta tvrtke</a>.</li>
       </ul>
       {{end}}
     </section>
@@ -142,12 +142,12 @@
     <div class="profil-skupina profil-odjeljak" id="prijava-izvana">
       {{if .Kodovi}}
       <div class="alert alert-success d-block" id="rezervni-kodovi">
-        <strong>{{icon "key-round"}} Vaši novi rezervni kodovi</strong>
+        <strong>{{icon "key-round"}} Tvoji novi rezervni kodovi</strong>
         <ol class="mono" style="font-size:1.1rem; font-weight:700; letter-spacing:0.02em; margin:0.5rem 0; user-select:all; columns:2;">
           {{range .Kodovi}}<li style="list-style:none;">{{.}}</li>{{end}}
         </ol>
-        Prepišite ih ili ispišite i čuvajte kao lozinku. Prikazuju se samo sada; program pamti samo njihove sažetke. Svaki vrijedi za jednu prijavu izvana kad PIN ne stigne, a stari niz više ne vrijedi.
-        Vrijede samo na čvoru {{if .Cvor}}<span class="mono">{{.Cvor}}</span>{{else}}na kojem su napravljeni{{end}}.
+        Prepiši ih ili ispiši i čuvaj kao lozinku. Prikazuju se samo sada; program pamti samo njihove sažetke. Svaki vrijedi za jednu prijavu izvana kad PIN ne stigne, a stari niz više ne vrijedi.
+        Vrijede samo na računalu {{if .Cvor}}<span class="mono">{{.Cvor}}</span>{{else}}na kojem su napravljeni{{end}}.
         {{if .KodoviTxt}}<div class="profil-gumbi mt-2"><a class="btn btn-secondary btn-sm" href="{{.KodoviTxt}}" download="{{.KodoviIme}}">{{icon "download"}} Preuzmi ove kodove (.txt)</a></div>{{end}}
       </div>
       {{/* adresa je /profile/rezervni-kodovi (odgovor na POST): osvježavanje bi
@@ -157,13 +157,13 @@
     <section class="detail-section profil-kartica">
       <h2>Prijava izvana</h2>
       {{if .TudjimOcima}}
-      <p class="page-desc">Dok gledate tuđim očima, zapamćena računala i kodovi te osobe ne vide se i ne mijenjaju. Vratite se svojim očima.</p>
+      <p class="page-desc">Dok gledaš tuđim očima, zapamćena računala i kodovi te osobe ne vide se i ne mijenjaju. Vrati se svojim očima.</p>
       {{else}}
-      <p class="page-desc">Izvan ureda (kroz tunel ili s javne adrese) goCOP nakon lozinke {{if .Ukljuceno}}traži{{else}}može tražiti, kad ga administrator uključi,{{end}} i PIN poslan na vašu službenu e-poštu. Iz lokalne mreže PIN se nikad ne traži.</p>
+      <p class="page-desc">Izvan ureda (kroz tunel ili s javne adrese) goCOP nakon lozinke {{if .Ukljuceno}}traži{{else}}može tražiti, kad ga administrator uključi,{{end}} i PIN poslan na tvoju službenu e-poštu. Iz lokalne mreže PIN se nikad ne traži.</p>
       <p class="profil-stanje">
         {{if .Ukljuceno}}<span class="badge badge-active">{{icon "check"}} PIN uključen</span>{{else}}<span class="badge badge-pending">PIN isključen</span>{{end}}
         {{if .Adresa}}{{if .Ukljuceno}}PIN stiže na{{else}}Kad administrator uključi PIN, stizat će na{{end}} <span class="mono">{{.Adresa}}</span>.{{with .StanjeAdrese}}{{if eq .Vrsta "potvrdena"}} Adresu izvan @{{.Domena}} potvrdio je administrator {{.Potvrdio}}{{if .PotvrdenoTekst}}, {{.PotvrdenoTekst}}{{else}}.{{end}}{{end}}{{end}}
-        {{else if and .StanjeAdrese (eq .StanjeAdrese.Vrsta "nepotvrdena")}}<strong>PIN nema kamo stići:</strong> vaša adresa nije @{{.Domena}}, a administrator je nije potvrdio. Ako vam je to službena adresa (npr. u tvrtki izvođača), zamolite administratora da je potvrdi; inače upišite adresu @{{.Domena}}. Izvana se dotad ulazi rezervnim kodom ili privremenim kodom od administratora.
+        {{else if and .StanjeAdrese (eq .StanjeAdrese.Vrsta "nepotvrdena")}}<strong>PIN nema kamo stići:</strong> tvoja adresa nije @{{.Domena}}, a administrator je nije potvrdio. Ako ti je to službena adresa (npr. u tvrtki izvođača), zamoli administratora da je potvrdi; inače upiši adresu @{{.Domena}}. Izvana se dotad ulazi rezervnim kodom ili privremenim kodom od administratora.
         {{else}}<strong>PIN nema kamo stići:</strong> {{.Razlog}}. Izvana se tada ulazi rezervnim kodom ili privremenim kodom od administratora.{{end}}
       </p>
       {{if .Greska}}<div class="alert alert-error">{{.Greska}}</div>{{end}}
@@ -200,17 +200,17 @@
         <button type="submit" class="btn btn-sm btn-link profil-opasno">Zaboravi sva</button>
       </form>
       {{else}}
-      <p class="form-help">Nema zapamćenih računala. Pri prijavi s PIN-om možete označiti „Zapamti ovo računalo”: tada se s tog preglednika 30 dana traži samo lozinka. Promjena lozinke zaboravlja sva računala.</p>
+      <p class="form-help">Nema zapamćenih računala. Pri prijavi s PIN-om možeš označiti „Zapamti ovo računalo”: tada se s tog preglednika 30 dana traži samo lozinka. Promjena lozinke zaboravlja sva računala.</p>
       {{end}}
 
     </section>
 
     <section class="detail-section profil-kartica">
       <h2>Rezervni kodovi</h2>
-      <p class="form-help">{{if .RezervniOd}}Neiskorištenih kodova: <strong>{{.Rezervnih}}</strong> od 10, napravljeni {{vrijemeHR (derefTime .RezervniOd)}}.{{else}}Još niste napravili rezervne kodove.{{end}}
-        Rezervni kod zamjenjuje PIN kad e-pošta ne stigne ili je nemate. Napravite ih prije nego što krenete na teren; novi niz poništava stari.</p>
-      <p class="form-help" id="kodovi-cvor"><strong>Kodovi vrijede samo na čvoru {{if .Cvor}}<span class="mono">{{.Cvor}}</span>{{else}}na kojem ih napravite{{end}}</strong>; na drugom čvoru broje se kao krivi kod.
-        {{if .Izvana}}Ovaj profil otvorili ste izvana, pa kodovi napravljeni ovdje vrijede za prijavu izvana kroz ovaj čvor.{{else}}Za prijavu izvana napravite ih na javnom čvoru, kroz koji se prijavljujete izvana, a ne iz lokalne mreže na drugom računalu.{{end}}</p>
+      <p class="form-help">{{if .RezervniOd}}Neiskorištenih kodova: <strong>{{.Rezervnih}}</strong> od 10, napravljeni {{vrijemeHR (derefTime .RezervniOd)}}.{{else}}Rezervnih kodova još nema.{{end}}
+        Rezervni kod zamjenjuje PIN kad e-pošta ne stigne ili je nemaš. Napravi ih prije nego što kreneš na teren; novi niz poništava stari.</p>
+      <p class="form-help" id="kodovi-cvor"><strong>Kodovi vrijede samo na računalu {{if .Cvor}}<span class="mono">{{.Cvor}}</span>{{else}}na kojem ih napraviš{{end}}</strong>; na drugom računalu broje se kao krivi kod.
+        {{if .Izvana}}Ovaj profil otvoren je izvana, pa kodovi napravljeni ovdje vrijede za prijavu izvana kroz ovo računalo.{{else}}Za prijavu izvana napravi ih na stalnom računalu, kroz koje se prijavljuješ izvana, a ne iz lokalne mreže na drugom računalu.{{end}}</p>
       <form method="POST" action="/profile/rezervni-kodovi" class="form-page profil-kodovi-obrazac" autocomplete="off">
         <div class="form-group">
           <label class="form-label" for="rezervni-lozinka">Lozinka za goCOP</label>
@@ -230,20 +230,20 @@
     <section class="detail-section profil-kartica profil-odjeljak" id="posta">
       <h2>E-pošta tvrtke</h2>
       {{if .Viewing}}
-      <p class="page-desc">Dok gledate tuđim očima, e-pošta te osobe ne vidi se i ne mijenja.</p>
+      <p class="page-desc">Dok gledaš tuđim očima, e-pošta te osobe ne vidi se i ne mijenja.</p>
       {{else}}{{with .DomenaPoste}}
-      <p class="page-desc">Sandučić i e-pošta tvrtke rade samo s adresom @{{.}}, pa ih s vašom adresom nema.</p>
+      <p class="page-desc">Sandučić i e-pošta tvrtke rade samo s adresom @{{.}}, pa ih s tvojom adresom nema.</p>
       {{else}}
       {{if .PostaRacun}}
       <p class="profil-stanje"><span class="badge badge-active">{{icon "check"}} povezano</span> Račun <span class="mono">{{.PostaRacun}}</span>, lozinka upisana {{formatDate (localTime .PostaKad)}}.</p>
-      <p class="page-desc">Sandučić, slanje ovjerenih akata primateljima i adresar tvrtke rade s vašeg računa. Kad u tvrtki promijenite lozinku, upišite novu.</p>
+      <p class="page-desc">Sandučić, slanje ovjerenih akata primateljima i adresar tvrtke rade s tvog računa. Kad u tvrtki promijeniš lozinku, upiši novu.</p>
       {{else}}
-      <p class="profil-stanje"><span class="badge badge-pending">nije povezano</span> Lozinka e-pošte nije upisana. Briše se i kad se promijeni ili poništi lozinka za goCOP, pa je tada upišite ponovno.</p>
-      <p class="page-desc">S njom goCOP čita vaš sandučić, šalje ovjerene akte s vaše adrese i provjerava kontakte u adresaru tvrtke. Čuva se samo na ovom računalu, šifrirana.</p>
+      <p class="profil-stanje"><span class="badge badge-pending">nije povezano</span> Lozinka e-pošte nije upisana. Briše se i kad se promijeni ili poništi lozinka za goCOP, pa je tada upiši ponovno.</p>
+      <p class="page-desc">S njom goCOP čita tvoj sandučić, šalje ovjerene akte s tvoje adrese i provjerava kontakte u adresaru tvrtke. Čuva se samo na ovom računalu, šifrirana.</p>
       {{end}}
       <ul class="profil-redci">
         <li><a href="/profile/posta">{{icon "key-round"}}<span><strong>{{if .PostaRacun}}Lozinka e-pošte{{else}}Upiši lozinku e-pošte{{end}}</strong><small>{{if .PostaRacun}}upis nove lozinke ili brisanje s ovog računala{{else}}bez nje Sandučić i slanje akata ne rade{{end}}</small></span>{{icon "chevron-right"}}</a></li>
-        <li><a href="/posta">{{icon "mailbox"}}<span><strong>Sandučić</strong><small>pošta vašeg računa s poslužitelja tvrtke</small></span>{{icon "chevron-right"}}</a></li>
+        <li><a href="/posta">{{icon "mailbox"}}<span><strong>Sandučić</strong><small>pošta tvog računa s poslužitelja tvrtke</small></span>{{icon "chevron-right"}}</a></li>
         <li><a href="/profile/potpis">{{icon "pencil"}}<span><strong>Potpis e-pošte</strong><small>tekst koji se ubacuje na kraj svakog pisma</small></span>{{icon "chevron-right"}}</a></li>
         {{/* Adresar tvrtke traži svatko s računom (Odluke (16. 11. 2026.), Djelatnici 8) */}}
         <li><a href="/users/exchange">{{icon "building"}}<span><strong>Adresar tvrtke</strong><small>adrese i telefoni kako ih vodi informatika</small></span>{{icon "chevron-right"}}</a></li>
@@ -254,15 +254,15 @@
     <div class="profil-skupina profil-odjeljak" id="potpisi">
     <section class="detail-section profil-kartica" id="vlastorucni">
       <h2>Vlastoručni potpis</h2>
-      <p class="page-desc">Sken vašeg potpisa stoji na PDF-u svakog akta koji ovjerite u goCOP-u, iznad crte za potpis, uz blok elektroničke ovjere i žig centra.</p>
+      <p class="page-desc">Sken tvog potpisa stoji na PDF-u svakog akta koji ovjeriš u goCOP-u, iznad crte za potpis, uz blok elektroničke ovjere i žig centra.</p>
       <details class="zastita">
-        <summary>{{icon "lock"}} Kako je vaš potpis zaštićen</summary>
+        <summary>{{icon "lock"}} Kako je tvoj potpis zaštićen</summary>
         <ul>
-          <li><strong>Samo na ovom računalu:</strong> sken se ne šalje drugim računalima ni u knjigu verzija. Na drugom računalu na kojem ovjeravate akte učitajte ga ponovno.</li>
+          <li><strong>Samo na ovom računalu:</strong> sken se ne šalje drugim računalima ni u knjigu verzija. Na drugom računalu na kojem ovjeravaš akte učitaj ga ponovno.</li>
           <li><strong>Šifriran:</strong> u bazi je zapisan šifrirano (AES-256-GCM) ključem koji se izvodi iz tajnog ključa ovog računala. Kopija baze bez tog ključa ne otkriva potpis.</li>
-          <li><strong>Vidite ga samo vi:</strong> nitko drugi, ni administrator, ne može sliku pregledati ni preuzeti kroz program.</li>
-          <li><strong>Koristi se samo pri ovjeri:</strong> u trenutku kad vi ovjerite akt program izradi PDF s potpisom i spremi ga kao izvornik. Drugi čvorovi dobivaju gotov PDF, ne sken. Nikad na nacrtima, ispisima ni u izvozima.</li>
-          <li><strong>Možete ga ukloniti bilo kad;</strong> već ovjereni akti ostaju kakvi jesu.</li>
+          <li><strong>Vidiš ga samo ti:</strong> nitko drugi, ni administrator, ne može sliku pregledati ni preuzeti kroz program.</li>
+          <li><strong>Koristi se samo pri ovjeri:</strong> u trenutku kad ti ovjeriš akt program izradi PDF s potpisom i spremi ga kao izvornik. Druga računala dobivaju gotov PDF, ne sken. Nikad na nacrtima, ispisima ni u izvozima.</li>
+          <li><strong>Možeš ga ukloniti bilo kad;</strong> već ovjereni akti ostaju kakvi jesu.</li>
         </ul>
       </details>
       {{if .Viewing}}
@@ -276,7 +276,7 @@
         <div class="form-group">
           <label class="form-label" for="potpis-sken">Novi sken potpisa</label>
           <input type="file" class="form-control" id="potpis-sken" name="slika" accept="image/png,image/jpeg" required>
-          <div class="form-help">Potpišite se crnom olovkom na bijeli papir, skenirajte s 300 dpi i izrežite na sam potpis. PNG ili JPEG, do 1 MB.</div>
+          <div class="form-help">Potpiši se crnom olovkom na bijeli papir, skeniraj s 300 dpi i izreži na sam potpis. PNG ili JPEG, do 1 MB.</div>
         </div>
         <div class="profil-gumbi">
           <button type="submit" class="btn btn-primary btn-sm">{{icon "upload"}} {{if .ImaPotpisSliku}}Spremi novi sken{{else}}Spremi sken potpisa{{end}}</button>
@@ -294,18 +294,18 @@
 
     <section class="detail-section profil-kartica" id="potpis">
       <h2>Elektronički potpis</h2>
-      <p class="page-desc">Vaš osobni ključ kojim potpisujete dokumente u goCOP-u: dnevne listove pri predaji i ovjeri. Potpis je ugrađen u PDF (PAdES) i vidi ga svaki čitač; program provjerava da je dokument nepromijenjen i tko ga je potpisao. To je napredni elektronički potpis: unutar Hrvatskih voda vrijedi kako pravilnik odredi, a za akte prema van i dalje treba kvalificirani potpis.</p>
+      <p class="page-desc">Tvoj osobni ključ kojim potpisuješ dokumente u goCOP-u: dnevne listove pri predaji i ovjeri. Potpis je ugrađen u PDF (PAdES) i vidi ga svaki čitač; program provjerava da je dokument nepromijenjen i tko ga je potpisao. To je napredni elektronički potpis: unutar Hrvatskih voda vrijedi kako pravilnik odredi, a za akte prema van i dalje treba kvalificirani potpis.</p>
       <details class="zastita">
         <summary>{{icon "lock"}} Kako je ključ zaštićen</summary>
         <ul>
-          <li><strong>Samo vi ga možete upotrijebiti:</strong> privatni ključ je zaključan vašom lozinkom računa (scrypt + AES-256-GCM). Pri svakom potpisu upisujete lozinku. Administrator, drugi čvor ni „tuđe oči” ne mogu potpisati u vaše ime.</li>
-          <li><strong>Certifikat izdaje čvor</strong> na kojem ste ključ napravili, s vašim imenom, funkcijom i sektorom; drugi čvorovi ga priznaju jer razmjenjuju certifikate izdavatelja.</li>
-          <li><strong>Promjena lozinke</strong> u profilu prekljuca ključ. Ako vam lozinku poništi ili upiše administrator (ili se poništi s konzole čvora), ključ se uklanja jer ga nova lozinka ne otvara: napravite novi; već potpisani dokumenti ostaju provjerljivi.</li>
-          <li><strong>Šifrirani zapis putuje knjigom verzija,</strong> pa potpisujete s bilo kojeg čvora; bez lozinke je bezvrijedan.</li>
+          <li><strong>Samo ti ga možeš upotrijebiti:</strong> privatni ključ je zaključan tvojom lozinkom računa (scrypt + AES-256-GCM). Pri svakom potpisu upisuješ lozinku. Administrator, drugo računalo ni „tuđe oči” ne mogu potpisati u tvoje ime.</li>
+          <li><strong>Certifikat izdaje računalo</strong> na kojem je ključ napravljen, s tvojim imenom, funkcijom i sektorom; druga računala ga priznaju jer razmjenjuju certifikate izdavatelja.</li>
+          <li><strong>Promjena lozinke</strong> u profilu prekljuca ključ. Ako ti lozinku poništi ili upiše administrator (ili se poništi s konzole računala), ključ se uklanja jer ga nova lozinka ne otvara: napravi novi; već potpisani dokumenti ostaju provjerljivi.</li>
+          <li><strong>Šifrirani zapis putuje knjigom verzija,</strong> pa potpisuješ s bilo kojeg računala; bez lozinke je bezvrijedan.</li>
         </ul>
       </details>
       {{if .Viewing}}
-      <p class="page-desc">Dok gledate tuđim očima, potpisni ključ te osobe ne vidi se i ne mijenja.</p>
+      <p class="page-desc">Dok gledaš tuđim očima, potpisni ključ te osobe ne vidi se i ne mijenja.</p>
       {{else}}
       {{if .Kljuc.Ima}}
       <dl class="vodocuvar-dl mt-2">
@@ -364,15 +364,15 @@
         {{end}}
       </div>
       {{else}}
-      <p class="page-desc">{{if .IzvodjacZaCOP}}Izvođač je vanjski suradnik: njegova dežurstva i sate vodi njegova tvrtka, pa ih na Profilu nema.{{else}}Još niste ni u jednom planu dežurstava. Kad vas uprava centra upiše, ili se upišete sami, ovdje su plan i izvješće o satima.{{end}}</p>
+      <p class="page-desc">{{if .IzvodjacZaCOP}}Izvođač je vanjski suradnik: njegova dežurstva i sate vodi njegova tvrtka, pa ih na Profilu nema.{{else}}Još nisi ni u jednom planu dežurstava. Kad te uprava centra upiše, ili se upišeš, ovdje su plan i izvješće o satima.{{end}}</p>
       {{end}}
     </section>
 
     <section class="detail-section profil-kartica profil-odjeljak" id="moje-prijave">
       <h2>Moje prijave</h2>
-      <p class="page-desc">Ovdje su vaše prijave i odgovori administratora. Novu prijavu šaljete kukcem u gornjoj traci.</p>
+      <p class="page-desc">Ovdje su tvoje prijave i odgovori administratora. Novu prijavu šalješ kukcem u gornjoj traci.</p>
       {{if .MojePrijaveGreska}}
-      <p class="page-desc">Prijave se trenutno ne mogu pročitati. Pokušajte ponovno za koji trenutak.</p>
+      <p class="page-desc">Prijave se trenutno ne mogu pročitati. Pokušaj ponovno za koji trenutak.</p>
       {{else if .MojePrijave}}
       <ul class="pg-moje">
         {{range .MojePrijave}}
@@ -404,7 +404,7 @@
 
     <section class="detail-section profil-kartica profil-odjeljak" id="racunalo">
       <h2>Ovo računalo i ured</h2>
-      <p class="page-desc">Svako računalo s programom je vlastita kopija koja se usklađuje s ostalima. Novo računalo ili mobitel uparite s uredom; ručna razmjena je na stranici Stanje razmjene.</p>
+      <p class="page-desc">Svako računalo s programom je vlastita kopija koja se usklađuje s ostalima. Novo računalo ili mobitel upari s uredom; ručna razmjena je na stranici Stanje razmjene.</p>
       <ul class="profil-redci">
         {{if .SmijeUparivati}}<li><a href="/uparivanje">{{icon "link"}}<span><strong>Uparivanje</strong><small>novo računalo ili mobitel</small></span>{{icon "chevron-right"}}</a></li>{{end}}
         <li><a href="/pretplate">{{icon "download"}}<span><strong>Što ovo računalo prati</strong><small>područja i godine čija očitanja i dnevnike ovo računalo prima</small></span>{{icon "chevron-right"}}</a></li>
@@ -417,15 +417,15 @@
          lokalan za čvor, u bazi je samo sažetak, a novi se pokaže jednom */}}
     <section class="detail-section profil-kartica profil-odjeljak" id="pomocnik">
       <h2>Ključevi za pomoćnika</h2>
-      <p class="page-desc">Ključ dopušta programu s modelom (npr. LM Studio ili Claude) da čita goCOP u vaše ime i samo s vašim pravima. Pomoćnik ništa ne sprema. Ključ vrijedi samo na ovom računalu i samo iz lokalne mreže; opozvan ključ odmah prestaje raditi.</p>
+      <p class="page-desc">Ključ dopušta programu s modelom (npr. LM Studio ili Claude) da čita goCOP u tvoje ime i samo s tvojim pravima. Pomoćnik ništa ne sprema. Ključ vrijedi samo na ovom računalu i samo iz lokalne mreže; opozvan ključ odmah prestaje raditi.</p>
       {{if .TudjimOcima}}
-      <p class="page-desc">Dok gledate tuđim očima, ključevi te osobe ne vide se i ne mijenjaju. Vratite se svojim očima.</p>
+      <p class="page-desc">Dok gledaš tuđim očima, ključevi te osobe ne vide se i ne mijenjaju. Vrati se svojim očima.</p>
       {{else}}
       {{with .Novi}}
       <div class="alert alert-success d-block" id="novi-kljuc-okvir">
-        <strong>{{icon "key-round"}} Vaš novi ključ „{{.Ime}}”</strong>
+        <strong>{{icon "key-round"}} Tvoj novi ključ „{{.Ime}}”</strong>
         <div class="mono" id="novi-kljuc" style="font-size:1.1rem; font-weight:700; letter-spacing:0.02em; margin:0.5rem 0; user-select:all; overflow-wrap:anywhere;">{{.Kljuc}}</div>
-        Kopirajte ga sada i upišite u program s modelom. Prikazuje se samo sada; goCOP pamti samo njegov sažetak. Ključ radi samo na ovom računalu i iz lokalne mreže, s vašim pravima. Ako ga izgubite, opozovite ga i izradite novi.
+        Kopiraj ga sada i upiši u program s modelom. Prikazuje se samo sada; goCOP pamti samo njegov sažetak. Ključ radi samo na ovom računalu i iz lokalne mreže, s tvojim pravima. Ako ga izgubiš, opozovi ga i izradi novi.
         <div class="profil-gumbi mt-2"><button type="button" class="btn btn-primary btn-sm" id="kopiraj-kljuc">Kopiraj ključ</button></div>
       </div>
       {{/* adresa je /profile/kljucevi-pomocnika (odgovor na POST): osvježavanje
@@ -459,7 +459,7 @@
         <div class="form-group">
           <label class="form-label" for="ime-kljuca">Ime ključa *</label>
           <input type="text" class="form-control" id="ime-kljuca" name="ime" required maxlength="60" aria-describedby="ime-kljuca-pomoc">
-          <div class="form-help" id="ime-kljuca-pomoc">Po imenu znate gdje se ključ koristi, npr. „LM Studio na laptopu”. Ključ se prikaže samo jednom, odmah nakon izrade.</div>
+          <div class="form-help" id="ime-kljuca-pomoc">Po imenu znaš gdje se ključ koristi, npr. „LM Studio na laptopu”. Ključ se prikaže samo jednom, odmah nakon izrade.</div>
         </div>
         <div class="form-actions">
           <button type="submit" class="btn btn-primary">Izradi ključ</button>

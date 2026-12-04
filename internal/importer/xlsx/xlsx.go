@@ -131,7 +131,7 @@ const najviseDijela = 64 << 20
 
 // errPrevelikDio znači da je dio knjige nakon raspakiranja veći od
 // najviseDijela
-var errPrevelikDio = errors.New("tablica je prevelika (dio knjige veći od 64 MB nakon raspakiranja); podijelite je na manje datoteke")
+var errPrevelikDio = errors.New("tablica je prevelika (dio knjige veći od 64 MB nakon raspakiranja); podijeli je na manje datoteke")
 
 func openXML(f *zip.File) (io.ReadCloser, error) {
 	if f == nil {
@@ -338,7 +338,7 @@ const (
 
 var (
 	errPredugaCelija = errors.New("ćelija ima više od 32.767 znakova, koliko Excel dopušta")
-	errPreviseTeksta = errors.New("tablica ima previše teksta (više od 64 MB); podijelite je na manje datoteke")
+	errPreviseTeksta = errors.New("tablica ima previše teksta (više od 64 MB); podijeli je na manje datoteke")
 )
 
 // ostatak je koliko knjiga još smije složiti: ćelija, s praznima koje se
@@ -363,7 +363,7 @@ func (o *ostatak) potrosi(celija, teksta int) error {
 
 // errPrevelikaKnjiga znači da bi knjiga u memoriji imala više od
 // najviseCelija ćelija
-var errPrevelikaKnjiga = errors.New("tablica je prevelika (više od 4 milijuna ćelija); podijelite je na manje datoteke")
+var errPrevelikaKnjiga = errors.New("tablica je prevelika (više od 4 milijuna ćelija); podijeli je na manje datoteke")
 
 // readSheet čita ćelije lista u pravokutnik redaka; ostalo je koliko knjiga
 // još smije složiti, i smanjuje se za ono što složi ovaj list

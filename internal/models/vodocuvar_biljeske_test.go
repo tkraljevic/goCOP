@@ -1,6 +1,9 @@
 package models
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // Upisi u list dijele se na naredbe rukovoditelja i bilješke onoga tko list
 // ne parafira (dežurni operater), svaka skupina redom upisa (Odluke (8. 10.
@@ -20,5 +23,18 @@ func TestUpisiNaredbeIBiljeske(t *testing.T) {
 	}
 	if (VodocuvarskiList{}).UpisiBiljeske() != nil {
 		t.Error("list bez upisa ima bilješke")
+	}
+}
+
+// Opis vrste očitanja u obrascu ne smije obećavati da oznaka mijenja
+// zabilježene ekstreme: program ih računa iz svih očitanja, s oznakom ili bez
+// nje, a oznaka se vidi samo kao značka uz vrijednost.
+func TestOpisVrsteOcitanjaNeObecavaEkstrem(t *testing.T) {
+	for _, v := range VrsteBiljeske {
+		for _, obecanje := range []string{"ulazi u zabilježene ekstreme", "ne odlučuje o ekstremu"} {
+			if strings.Contains(v.Opis, obecanje) {
+				t.Errorf("opis vrste %q obećava %q", v.Naziv, obecanje)
+			}
+		}
 	}
 }

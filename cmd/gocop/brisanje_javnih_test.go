@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -60,14 +61,18 @@ func TestBrisanjeJavnihJednomDnevno(t *testing.T) {
 	}
 }
 
-// Brisanje je u ovom izdanju isključeno: pozadinski posao se odmah vraća i
-// ništa ne briše, ma koliko kratka bila odgoda.
+// Brisanje je uključeno od izdanja 0.0.78. Kad se prekidač isključi,
+// pozadinski posao se odmah vraća i ništa ne briše, ma koliko kratka bila
+// odgoda.
 func TestBrisanjeJavnihIskljuceno(t *testing.T) {
-	if brisanjeJavnihUkljuceno {
-		t.Fatal("brisanje javnih očitanja je uključeno; smije tek kad su sva računala na izdanju koje ih čita iz arhive")
+	if !brisanjeJavnihUkljuceno {
+		t.Fatal("brisanje javnih očitanja je isključeno; od izdanja 0.0.78 je uključeno")
 	}
-	odgoda, razmak := odgodaBrisanjaJavnih, razmakBrisanjaJavnih
-	t.Cleanup(func() { odgodaBrisanjaJavnih, razmakBrisanjaJavnih = odgoda, razmak })
+	ukljuceno, odgoda, razmak := brisanjeJavnihUkljuceno, odgodaBrisanjaJavnih, razmakBrisanjaJavnih
+	t.Cleanup(func() {
+		brisanjeJavnihUkljuceno, odgodaBrisanjaJavnih, razmakBrisanjaJavnih = ukljuceno, odgoda, razmak
+	})
+	brisanjeJavnihUkljuceno = false
 	odgodaBrisanjaJavnih, razmakBrisanjaJavnih = time.Millisecond, time.Millisecond
 	b := &brisanjeJavnih{
 		zaboravi: func(context.Context, time.Time) (repository.IshodZaborava, error) {
@@ -87,10 +92,9 @@ func TestBrisanjeJavnihIskljuceno(t *testing.T) {
 
 // Pozadinski posao briše nakon odgode i staje s kontekstom.
 func TestPokreniBrisanjeJavnih(t *testing.T) {
-	odgoda, razmak := odgodaBrisanjaJavnih, razmakBrisanjaJavnih
+	ukljuceno, odgoda, razmak := brisanjeJavnihUkljuceno, odgodaBrisanjaJavnih, razmakBrisanjaJavnih
 	t.Cleanup(func() {
-		odgodaBrisanjaJavnih, razmakBrisanjaJavnih = odgoda, razmak
-		brisanjeJavnihUkljuceno = false
+		brisanjeJavnihUkljuceno, odgodaBrisanjaJavnih, razmakBrisanjaJavnih = ukljuceno, odgoda, razmak
 	})
 	odgodaBrisanjaJavnih, razmakBrisanjaJavnih = time.Millisecond, time.Millisecond
 	brisanjeJavnihUkljuceno = true
@@ -130,5 +134,22 @@ func TestPoPodrijetlu(t *testing.T) {
 	}
 	if got := poPodrijetlu(nil); got != "" {
 		t.Errorf("prazno = %q", got)
+	}
+}
+
+// Kad neke letve nisu prošle, dnevnik ipak kaže koliko je obrisano, i da se
+// brisanje ponavlja idući sat.
+func TestBrisanjeJavnihDjelomicno(t *testing.T) {
+	b := &brisanjeJavnih{
+		zaboravi: func(context.Context, time.Time) (repository.IshodZaborava, error) {
+			return repository.IshodZaborava{Obrisano: 3, Greske: 1}, errors.New("aljmas (hv-javno): arhiva zatvorena")
+		},
+		obrana: func(context.Context) (string, bool) { return "", false },
+	}
+	d := dnevnikTesta(t)
+	b.jednomDnevno(context.Background(), time.Date(2026, 12, 3, 9, 0, 0, 0, models.Zagreb))
+	s := d.String()
+	if !strings.Contains(s, "obrisano 3") || !strings.Contains(s, "ponovit će se idući sat: aljmas") || b.dan != "" {
+		t.Errorf("dnevnik %q, dan %q", s, b.dan)
 	}
 }

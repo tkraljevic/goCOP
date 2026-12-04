@@ -56,7 +56,7 @@ var ErrNijeNoviPrijenos = errors.New("prijenos karte nije napravljen s Novi")
 
 // errDrugiCvor: prijenos je već prijavljen drugom čvoru, a drži jednu mapu
 // karata, pa ne ide i ovome
-var errDrugiCvor = errors.New("prijenos karte je već prijavljen drugom čvoru")
+var errDrugiCvor = errors.New("prijenos karte je već prijavljen drugom računalu")
 
 // errVecPrijavljen: ograde prijenosa koji je prijavljen čitaju razgovori,
 // pa se više ne mijenjaju (SmanjiOgrade)

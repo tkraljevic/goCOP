@@ -40,8 +40,8 @@ const (
 // Greške ključeva
 var (
 	ErrNemaKljuca       = errors.New("ključ ne postoji ili je opozvan")
-	ErrImeKljuca        = fmt.Errorf("upišite ime ključa, najviše %d znakova", NajviseZnakovaImena)
-	ErrPrevisheKljuceva = fmt.Errorf("imate već %d ključeva; opozovite one koje više ne koristite", NajviseKljuceva)
+	ErrImeKljuca        = fmt.Errorf("upiši ime ključa, najviše %d znakova", NajviseZnakovaImena)
+	ErrPrevisheKljuceva = fmt.Errorf("imaš već %d ključeva; opozovi one koje više ne koristiš", NajviseKljuceva)
 )
 
 // KljucPomocnika je jedan ključ u popisu: bez samog ključa i bez sažetka

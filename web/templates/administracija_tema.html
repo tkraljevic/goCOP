@@ -149,7 +149,7 @@
         var necitljivo = (o.provjere || []).filter(function (p) { return !p.dopusta; }).length;
         spremi.disabled = !!o.greska || necitljivo > 0;
         greska.hidden = !o.greska && !necitljivo;
-        greska.textContent = o.greska || (necitljivo ? 'Boja označena „nečitljivo” ne može se spremiti; promijenite je ili vratite zadanu.' : '');
+        greska.textContent = o.greska || (necitljivo ? 'Boja označena „nečitljivo” ne može se spremiti; promijeni je ili vrati zadanu.' : '');
         if (o.greska) return;
         stil.textContent = o.css;
         ['svijetla', 'tamna'].forEach(function (tema) {

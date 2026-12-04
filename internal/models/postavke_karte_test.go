@@ -103,7 +103,7 @@ func TestProvjeraPostavkiKarte(t *testing.T) {
 		{PostavkeKarte{Objekti: map[string]StilObjekta{StructureKindDam: {Ikona: "zmaj"}}}, "Brana: ikona nije s popisa"},
 		{PostavkeKarte{Podloge: make([]PodlogaKarte, NajvisePodloga+1)}, "najviše 8 podloga"},
 		{PostavkeKarte{VelicinaTocke: 19}, "veličina točke je od 20 do 48 px"},
-		{podloga(func(x *PodlogaKarte) { x.Naziv = "" }), "1. podloga: upišite naziv podloge"},
+		{podloga(func(x *PodlogaKarte) { x.Naziv = "" }), "1. podloga: upiši naziv podloge"},
 		{podloga(func(x *PodlogaKarte) { x.Naziv = strings.Repeat("a", 41) }), "naziv je dulji od 40 znakova"},
 		{podloga(func(x *PodlogaKarte) { x.Vrsta = "ftp" }), "vrsta podloge"},
 		{podloga(func(x *PodlogaKarte) { x.Zasluge = "<b>Esri</b>" }), "običan tekst"},

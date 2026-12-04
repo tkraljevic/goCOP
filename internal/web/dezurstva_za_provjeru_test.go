@@ -123,7 +123,7 @@ func TestDezurstvoZaProvjeruKrozRute(t *testing.T) {
 
 	w := zovi(ana, uprava, http.MethodGet, plan, nil)
 	mora(w, http.StatusOK, "plan", "Noćni obilazak nasipa", "mjesto nepoznato — za provjeru", ">za provjeru<",
-		`action="/dnevnici/`+j.ID+`/dezurstva/`+d.ID+`/opis"`, `<details class="dezurstvo-ispravak" open>`, "odaberite opis s popisa")
+		`action="/dnevnici/`+j.ID+`/dezurstva/`+d.ID+`/opis"`, `<details class="dezurstvo-ispravak" open>`, "odaberi opis s popisa")
 	if strings.Contains(w.Body.String(), "/potvrdi") || strings.Contains(w.Body.String(), "potvrdio Ana Anić") {
 		t.Error("dežurstvo za provjeru nudi potvrdu ili se vodi kao potvrđeno")
 	}

@@ -59,7 +59,7 @@ func (k VektorskaKarta) provjere() []struct {
 		ne     bool
 		poruka string
 	}{
-		{k.Naziv == "", "upišite naziv karte"},
+		{k.Naziv == "", "upiši naziv karte"},
 		{len([]rune(k.Naziv)) > 40 || len([]rune(k.Izvor)) > 120, "naziv karte je do 40, a izvor do 120 znakova"},
 		{strings.ContainsAny(k.Naziv+k.Izvor, "<>"), "naziv i izvor karte su običan tekst, bez znakova < i >"},
 		{!otisakKarte.MatchString(k.Otisak) || k.Bajtova <= 0, "karta nema ispravan otisak"},

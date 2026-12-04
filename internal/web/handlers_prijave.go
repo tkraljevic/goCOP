@@ -329,11 +329,11 @@ func (h *PrijaveHandler) HandleSpremi(w http.ResponseWriter, r *http.Request) {
 			dodano++
 		}
 	}
-	poruka := "Nacrt je spremljen; pregledajte ga, pa objavite i potpišite."
+	poruka := "Nacrt je spremljen; pregledaj ga, pa objavi i potpiši."
 	if dodano > 0 {
 		poruka = "Nacrt je spremljen s " + strconv.Itoa(dodano) + " " +
 			models.UzBrojHR(dodano, "fotografijom (smanjena je za dokument)", "fotografije (smanjene su za dokument)", "fotografija (smanjene su za dokument)") +
-			"; pregledajte ga, pa objavite i potpišite."
+			"; pregledaj ga, pa objavi i potpiši."
 	}
 	redirectWith(w, r, "/prijave/"+p.ID, "success", poruka)
 }
@@ -402,7 +402,7 @@ func (h *PrijaveHandler) nedostupna(w http.ResponseWriter, r *http.Request, u *m
 		return
 	}
 	if h.vod.pristup(w, u) {
-		http.Error(w, "Ovu prijavu ne možete otvoriti. Prijave s terena čitaju vodočuvar koji ih je objavio, dežurni operater sektora, rukovoditelj branjenog područja, ovlaštenici tog područja te uprava sektora i organizacije, a rukovoditelj dionice samo prijave vezane uz svoju dionicu.", http.StatusForbidden)
+		http.Error(w, "Ovu prijavu ne možeš otvoriti. Prijave s terena čitaju vodočuvar koji ih je objavio, dežurni operater sektora, rukovoditelj branjenog područja, ovlaštenici tog područja te uprava sektora i organizacije, a rukovoditelj dionice samo prijave vezane uz svoju dionicu.", http.StatusForbidden)
 	}
 }
 
@@ -510,9 +510,9 @@ func (h *PrijaveHandler) HandleRadnja(w http.ResponseWriter, r *http.Request) {
 				}}
 			return potpisiIzvornik(pdf, potpisnik, dod)
 		})
-		poruka = "Prijava je objavljena i upisana na vaš dnevni list."
+		poruka = "Prijava je objavljena i upisana na tvoj dnevni list."
 		if potpisnik != nil {
-			poruka = "Prijava je objavljena, elektronički potpisana vašim ključem i upisana na vaš dnevni list."
+			poruka = "Prijava je objavljena, elektronički potpisana tvojim ključem i upisana na tvoj dnevni list."
 		}
 		if upozorenje != "" {
 			poruka += " " + upozorenje
@@ -593,10 +593,10 @@ func (h *PrijaveHandler) IzvoziPDF(w http.ResponseWriter, r *http.Request) {
 func porukaPDFPrijaveNijeOvdje(p *models.PrijavaSTerena) string {
 	if p.Rekonstrukcija {
 		return "PDF prijave nije otvoren: na ovom računalu nema PDF-a koji je složen pri prijenosu prijave iz ranije evidencije. " +
-			"Otvorite ga na računalu na kojem je prijava prenesena ili koje prati PDF-ove prijava s terena."
+			"Otvori ga na računalu na kojem je prijava prenesena ili koje prati PDF-ove prijava s terena."
 	}
 	return "PDF prijave nije otvoren: na ovom računalu nema izvornika prijave, PDF-a kakav je objavljen. " +
-		"Otvorite ga na računalu na kojem je prijava objavljena ili koje prati PDF-ove prijava s terena."
+		"Otvori ga na računalu na kojem je prijava objavljena ili koje prati PDF-ove prijava s terena."
 }
 
 // izvornikPrijaveZaIspis daje PDF izvornika objavljene prijave kad je ovdje;

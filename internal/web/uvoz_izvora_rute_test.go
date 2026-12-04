@@ -53,7 +53,7 @@ func TestPosebniIzvorPregledOdbija(t *testing.T) {
 			"datoteke se nisu dale pročitati: request Content-Type isn't multipart/form-data"},
 		{"nepoznat izvor", o.pero, o.peroOvl, viseDijelni(t, "/", obrazac("format", "nepoznat"), pegel), http.StatusOK, "Nije odabran izvor."},
 		{"tuđa letva", o.ana, o.anaOvl, viseDijelni(t, "/", obrazac("letva", "drugovo"), pegel), http.StatusOK,
-			"letva drugovo nije na vašim dionicama — njezine podatke uvozi administrator njezina područja"},
+			"letva drugovo nije na tvojim dionicama — njezine podatke uvozi administrator njezina područja"},
 		{"format je ne čita", o.pero, o.peroOvl, viseDijelni(t, "/", obrazac(),
 			datotekaObrasca{"datoteke", "primjerovo.txt", pegelPrimjerova}), http.StatusOK, "ne prima datoteke s nastavkom .txt"},
 	} {
@@ -278,13 +278,13 @@ func TestPovijestSHydroViewaOdbija(t *testing.T) {
 		{"bez letve", o, o.pero, o.peroOvl, "sliv=primjerica", http.StatusOK, "Trebaju letva i sliv."},
 		{"letve nema u stablu", o, o.pero, o.peroOvl, "letva=novovo", http.StatusOK, "Trebaju letva i sliv."},
 		{"tuđa letva", o, o.ana, o.anaOvl, "letva=drugovo", http.StatusOK,
-			"Nemate pravo uvoziti podatke letve drugovo — uvozi ih administrator njezina područja."},
+			"Nemaš pravo uvoziti podatke letve drugovo — uvozi ih administrator njezina područja."},
 		{"nepravilan datum od", o, o.pero, o.peroOvl, "letva=primjerovo&od=1.3.2001", http.StatusOK, "Datum od nije pravilan."},
 		{"nepravilan datum do", o, o.pero, o.peroOvl, "letva=primjerovo&do=2001-13-01", http.StatusOK, "Datum do nije pravilan."},
 		{"prazno razdoblje", o, o.pero, o.peroOvl, "letva=primjerovo&od=2001-03-05&do=2001-03-01", http.StatusOK,
 			"Razdoblje je prazno: datum od mora biti prije datuma do."},
 		{"bez računa", bezRacuna, bezRacuna.pero, bezRacuna.peroOvl, "letva=primjerovo&sliv=primjerica", http.StatusOK,
-			"račun za HydroView nije upisan na ovom čvoru (Administracija → Telemetrija)"},
+			"račun za HydroView nije upisan na ovom računalu (Administracija → Telemetrija)"},
 	} {
 		t.Run(s.opis, func(t *testing.T) {
 			w := odgovor(s.o.h.PreuzmiHidroView, obicniObrazac("/administracija/uvoz-izvora/hidroview", s.tijelo), s.u, s.p)

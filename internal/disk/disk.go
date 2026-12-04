@@ -68,7 +68,7 @@ func (d Disk) Upozorenje() string {
 func (d Disk) Poruka(cvor string) string {
 	gdje := "Na disku s "
 	if cvor != "" {
-		gdje = "Na disku čvora " + cvor + " s "
+		gdje = "Na disku računala " + cvor + " s "
 	}
 	return gdje + spoji(d.Nazivi) + " ostalo je " + d.slobodno() + "."
 }
@@ -76,9 +76,9 @@ func (d Disk) Poruka(cvor string) string {
 // Savjet kaže osobi za računalom što može učiniti
 func (d Disk) Savjet() string {
 	if d.Premjesti == "" {
-		return "Oslobodite mjesto na tom disku."
+		return "Oslobodi mjesto na tom disku."
 	}
-	return "Oslobodite mjesto ili premjestite " + d.Premjesti + " na drugi disk."
+	return "Oslobodi mjesto ili premjesti " + d.Premjesti + " na drugi disk."
 }
 
 // dovoljno je redak za dnevnik kad na disku opet ima dovoljno mjesta

@@ -175,7 +175,7 @@ func TestOdrzavanjeLokacije(t *testing.T) {
 		{"bez naziva", "1", o.peroOvl, []string{"name", " ", "order", "II", "kind", models.MaintenanceKindWatercourse}, "/odrzavanje?area=1&error=naziv lokacije je obvezan#nova-lokacija"},
 		{"isti naziv", "1", o.peroOvl, []string{"name", "Potok Primjerni", "order", "II", "kind", models.MaintenanceKindWatercourse}, "error=lokacija s tim nazivom već je u popisu"},
 		{"nepoznata šifra", "1", o.peroOvl, []string{"name", "Potok Treći", "order", "II", "kind", models.MaintenanceKindWatercourse, "target", "nema-je"}, "error=nema vode ni objekta s tom šifrom"},
-		{"tuđe područje", "1", o.anaOvl, []string{"name", "Potok Anin", "order", "II", "kind", models.MaintenanceKindWatercourse}, "error=nemate pravo uređivati popis lokacija tog područja"},
+		{"tuđe područje", "1", o.anaOvl, []string{"name", "Potok Anin", "order", "II", "kind", models.MaintenanceKindWatercourse}, "error=nemaš pravo uređivati popis lokacija tog područja"},
 		{"nepoznato područje", "99", o.peroOvl, []string{"name", "Potok"}, "/odrzavanje?error=Nepoznato područje"},
 	} {
 		if l := dodaj(s.p, s.area, s.polja...); !strings.Contains(l, s.ceka) {
@@ -210,7 +210,7 @@ func TestOdrzavanjeLokacije(t *testing.T) {
 	if l := veza(o.peroOvl, uuid.NewString(), "rijeka-primjerica"); !strings.Contains(l, "error=lokacija nije pronađena") {
 		t.Errorf("veza nepostojeće lokacije: %s", l)
 	}
-	if l := veza(o.anaOvl, potok, ""); !strings.Contains(l, "error=nemate pravo") {
+	if l := veza(o.anaOvl, potok, ""); !strings.Contains(l, "error=nemaš pravo") {
 		t.Errorf("veza bez prava: %s", l)
 	}
 	if l := o.posalji(o.h.HandleLinkWater, o.peroOvl, "/", url.Values{"area": {"99"}}, map[string]string{"id": potok}); l != "/odrzavanje?error=Nepoznato područje" {
@@ -282,7 +282,7 @@ func TestOdrzavanjeStavkeRadova(t *testing.T) {
 		{"bez opisa", o.peroOvl, "", []string{"unit", "ha"}, "/odrzavanje?area=1&error=opis stavke je obvezan"},
 		{"bez jedinice", o.peroOvl, "", []string{"description", "Košnja"}, "error=jedinica mjere je obvezna"},
 		{"nepostojeća", o.peroOvl, uuid.NewString(), []string{"description", "Košnja", "unit", "ha"}, "error=stavka nije pronađena"},
-		{"bez prava", o.markOvl, "", []string{"description", "Košnja", "unit", "ha"}, "error=nemate pravo uređivati stavke tog područja"},
+		{"bez prava", o.markOvl, "", []string{"description", "Košnja", "unit", "ha"}, "error=nemaš pravo uređivati stavke tog područja"},
 	} {
 		if l := spremi(s.p, s.id, s.polja...); !strings.Contains(l, s.ceka) {
 			t.Errorf("%s: %s", s.opis, l)
@@ -300,7 +300,7 @@ func TestOdrzavanjeStavkeRadova(t *testing.T) {
 	brisi := func(p *models.UserPermissions, area, id string) string {
 		return o.posalji(o.h.HandleDeleteItem, p, "/odrzavanje/stavke/"+id+"/delete", url.Values{"area": {area}}, map[string]string{"id": id})
 	}
-	if l := brisi(o.anaOvl, "1", id); !strings.Contains(l, "error=nemate pravo") {
+	if l := brisi(o.anaOvl, "1", id); !strings.Contains(l, "error=nemaš pravo") {
 		t.Errorf("brisanje bez prava: %s", l)
 	}
 	if l := brisi(o.peroOvl, "1", uuid.NewString()); !strings.Contains(l, "error=stavka nije pronađena") {
@@ -418,7 +418,7 @@ func TestOdrzavanjeUvozUgovora(t *testing.T) {
 	}
 	lokacija := func(w *httptest.ResponseRecorder) string { return mustUnescape(w.Header().Get("Location")) }
 
-	if l := lokacija(ucitaj(o.peroOvl, "1")); l != "/odrzavanje?area=1&error=Odaberite datoteku ugovora (xlsx).#uvoz" {
+	if l := lokacija(ucitaj(o.peroOvl, "1")); l != "/odrzavanje?area=1&error=Odaberi datoteku ugovora (xlsx).#uvoz" {
 		t.Errorf("bez datoteke: %s", l)
 	}
 	if l := lokacija(ucitaj(o.peroOvl, "1", datotekaObrasca{"file", "ugovor.csv", "a;b"})); !strings.Contains(l, "error=Ugovor se uvozi iz radne knjige Excel (.xlsx)") {
@@ -431,7 +431,7 @@ func TestOdrzavanjeUvozUgovora(t *testing.T) {
 	if l := lokacija(ucitaj(o.peroOvl, "2", datotekaObrasca{"file", "ugovor.xlsx", string(ugovor)})); !strings.Contains(l, "error=datoteka je ugovor drugog branjenog područja (BP 1)") {
 		t.Errorf("ugovor drugog područja: %s", l)
 	}
-	if l := lokacija(ucitaj(o.markOvl, "1", datotekaObrasca{"file", "ugovor.xlsx", string(ugovor)})); !strings.Contains(l, "error=nemate pravo uređivati popis lokacija tog područja") {
+	if l := lokacija(ucitaj(o.markOvl, "1", datotekaObrasca{"file", "ugovor.xlsx", string(ugovor)})); !strings.Contains(l, "error=nemaš pravo uređivati popis lokacija tog područja") {
 		t.Errorf("uvoz bez prava: %s", l)
 	}
 	if c := cekaju(); len(c) != 0 {
@@ -461,7 +461,7 @@ func TestOdrzavanjeUvozUgovora(t *testing.T) {
 		forma := url.Values{"area": {"1"}, "token": {tok}, "filename": {"ugovor.xlsx"}}
 		return o.posalji(o.h.HandleImportWrite, o.peroOvl, "/odrzavanje/uvoz/upisi", forma, nil)
 	}
-	if l := upisi("nije-broj"); l != "/odrzavanje?area=1&error=Učitana datoteka više ne čeka; učitajte je ponovno.#uvoz" {
+	if l := upisi("nije-broj"); l != "/odrzavanje?area=1&error=Učitana datoteka više ne čeka; učitaj je ponovno.#uvoz" {
 		t.Errorf("neispravan broj: %s", l)
 	}
 	if l := upisi(uuid.NewString()); !strings.Contains(l, "error=Učitana datoteka više ne čeka") {

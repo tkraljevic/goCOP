@@ -364,15 +364,22 @@ var (
 
 // blokPotpisa crta okvir elektroničkog potpisa, kakav čitači PDF-a
 // prikazuju uz potpisan dokument: kvačica, tko je potpisao, kada, akt i
-// otisak ključa čvora
+// otisak ključa računala
 func blokPotpisa(d *pdfw.Doc, a *models.Akt, x, w float64) {
 	kad := a.OvjerenoAt.In(models.Zagreb)
-	cvor := "čvor " + a.Cvor
-	if a.KljucCvora != "" {
-		cvor += " · ključ " + a.OtisakKljuca()
-	}
 	blokOvjere(d, x, w, "ELEKTRONIČKI OVJERENO U goCOP-u", a.ImePotpisa(),
-		kad.Format("02.01.2006. u 15:04")+" "+kad.Format("MST")+" · akt "+a.Oznaka()+" · kod "+a.OvjeraKod, cvor)
+		kad.Format("02.01.2006. u 15:04")+" "+kad.Format("MST")+" · akt "+a.Oznaka()+" · kod "+a.OvjeraKod, redakKljuca(a))
+}
+
+// redakKljuca je sitni redak bloka potpisa: računalo na kojem je akt
+// ovjeren i otisak njegova ključa. Korisnik čita „računalo”, ne „čvor”
+// (Odluke (4. 12. 2026.)); izvornici već ovjerenih akata ostaju kakvi jesu.
+func redakKljuca(a *models.Akt) string {
+	s := "računalo " + a.Cvor
+	if a.KljucCvora != "" {
+		s += " · ključ " + a.OtisakKljuca()
+	}
+	return s
 }
 
 // blokOvjere je blok elektroničkog potpisa kakav nose akti i dnevnici: tih i
@@ -406,7 +413,7 @@ func tekstOvjere(a *models.Akt, t models.OrgTerms, sek *models.Sector) string {
 	b := fmt.Sprintf("Akt je elektronički ovjeren u informacijskom sustavu obrane od poplava goCOP (%s): ovjerio %s, %s. ",
 		org, a.ImePotpisa(), a.OvjerenoAt.In(models.Zagreb).Format("02.01.2006. u 15:04"))
 	if a.Potpis != "" {
-		b += fmt.Sprintf("Sadržaj akta potpisan je ključem čvora %s (Ed25519, otisak ključa %s); svaka izmjena teksta nakon ovjere poništava potpis. ", a.Cvor, a.OtisakKljuca())
+		b += fmt.Sprintf("Sadržaj akta potpisan je ključem računala %s (Ed25519, otisak ključa %s); svaka izmjena teksta nakon ovjere poništava potpis. ", a.Cvor, a.OtisakKljuca())
 	}
 	b += fmt.Sprintf("Ispravnost ispisa provjerava se u goCOP-u (Dokumenti › Rješenja i obavijesti) upisom koda %s", a.OvjeraKod)
 	if sek != nil {
