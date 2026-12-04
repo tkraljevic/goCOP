@@ -123,15 +123,14 @@ func (iz IzvoriRegistara) vidiModul(ctx context.Context, k Korisnik, modul strin
 func alatListWatercourses(iz IzvoriRegistara) Alat {
 	return Alat{
 		Ime: "list_watercourses",
-		Opis: "Vode iz registra (stranica Vode u Registrima): šifra, naziv, vrsta, kategorija i red vode, duljina, " +
-			"kamo se ulijeva i koliko dionica i letava je na njoj. Po izboru dio naziva, kategorija, samo vode s " +
-			"dionicom ili letvom i sektor (vode s dionicom ili letvom u tom sektoru). Koliko je voda kaže total.",
+		Opis: "Zovi za vode iz registra: kategoriju, red, kamo se ulijeva i koliko ih je. Letve na vodi daje " +
+			"list_stations, dionice list_sections.",
 		Modul: models.ModuleRegisters, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
-			`"query":{"type":"string","description":"dio naziva vode, npr. Drava"},` +
-			`"category":{"type":"string","description":"kategorija iz registra, npr. MEĐUDRŽAVNE VODE"},` +
-			`"only_used":{"type":"boolean","description":"samo vode na kojima je dionica ili letva"},` +
-			`"sector":{"type":"string","description":"oznaka sektora, npr. B: samo vode s dionicom ili letvom u njemu"}},` +
+			`"query":{"type":"string","description":"dio naziva"},` +
+			`"category":{"type":"string","description":"kategorija, npr. MEĐUDRŽAVNE VODE"},` +
+			`"only_used":{"type":"boolean","description":"samo vode s dionicom ili letvom"},` +
+			`"sector":{"type":"string","description":"oznaka sektora, npr. B; samo vode s dionicom ili letvom u njemu"}},` +
 			`"additionalProperties":false}`),
 		Izvedi: iz.listWatercourses,
 	}

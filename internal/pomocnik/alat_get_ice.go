@@ -25,15 +25,11 @@ type StanjeLeda struct {
 func alatGetIce(iz IzvoriPrognoze) Alat {
 	return Alat{
 		Ime: "get_ice",
-		Opis: "Prognoza leda na Dunavu i Dravi kao stranica Prognoze › Led: za svaku postaju zbroj hladnih dana " +
-			"(FDD) danas i stanje leda, vjerojatnost leda i ledostaja u tom stanju (zime 1947.–1979.), najveći " +
-			"zbroj u prognozi za 8 dana i dan kad ga doseže, motrenje i uzbuna po pragovima, srednje dnevne " +
-			"temperature po danima i zadnja ledena pojava upisana uz očitanje letve. Koliko dana prognoze ide u " +
-			"najveći zbroj kaže forecast_days. Postaja bez današnjih temperatura nema fdd_today ni max_fdd_8_days: " +
-			"zbroj za danas nije poznat. Po izboru samo jedna postaja.",
+		Opis: "Zovi za prognozu leda na Dunavu i Dravi. Postaja s has_temperatures_today false nema zbroja: nije " +
+			"poznat, nije nula. Led upisan uz očitanje letve kroz razdoblje daje get_readings.",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
-			`"station":{"type":"string","description":"šifra ili ime postaje leda, npr. Batina; zadano sve postaje"}},` +
+			`"station":{"type":"string","description":"postaja leda, npr. Batina; zadano sve"}},` +
 			`"additionalProperties":false}`),
 		Izvedi: iz.getIce,
 	}

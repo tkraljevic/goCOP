@@ -26,16 +26,14 @@ var vrsteObjekata = `"enum":["` + strings.Join(models.StructureKinds, `","`) + `
 func alatListStructures(iz IzvoriRegistara) Alat {
 	return Alat{
 		Ime: "list_structures",
-		Opis: "Popis objekata iz registra: zadano crpne stanice i ustave, po izboru druga vrsta (nasip, sifon…). " +
-			"Za svaki: id, šifra, naziv, vrsta, matično područje (koje ga održava) i područja koja ga prate, " +
-			"dionice, letve objekta. Filtar po sektoru i području vrijedi i za objekte koje područje samo prati. " +
-			"Koliko je objekata kaže total, a po vrsti total_by_kind.",
+		Opis: "Zovi kad tražiš objekt po nazivu ili trebaš popis objekata i koliko ih je. Jedan objekt s pogonom i " +
+			"očitanjima daje get_structure.",
 		Modul: models.ModuleRegisters, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
-			`"kind":{"type":"string",` + vrsteObjekata + `,"description":"vrsta objekta; zadano crpne stanice i ustave"},` +
+			`"kind":{"type":"string",` + vrsteObjekata + `,"description":"vrsta; zadano crpne stanice i ustave"},` +
 			`"sector":{"type":"string","description":"oznaka sektora, npr. B"},` +
-			`"area":{"type":"integer","description":"broj branjenog područja, npr. 16"},` +
-			`"query":{"type":"string","description":"dio naziva ili šifre objekta"}},` +
+			`"area":{"type":"integer","description":"broj branjenog područja"},` +
+			`"query":{"type":"string","description":"dio naziva ili šifre"}},` +
 			`"additionalProperties":false}`),
 		Izvedi: iz.listStructures,
 	}
@@ -44,14 +42,12 @@ func alatListStructures(iz IzvoriRegistara) Alat {
 func alatGetStructure(iz IzvoriRegistara) Alat {
 	return Alat{
 		Ime: "get_structure",
-		Opis: "Jedan objekt (ustava, crpna stanica…) kao njegova stranica: vrsta, voda s obje strane, matično " +
-			"područje i područja koja ga prate, dionice, letve (uzvodna i nizvodna, unutarnja i vanjska), pogon " +
-			"(agregati, kapacitet, vodostaji uključenja, sifon, smjer rada, ustava u sklopu) i, ako korisnik vidi " +
-			"Očitanja, zadnja očitanja: zapornica, stanje i sati rada agregata te vodostaji s letava objekta.",
+		Opis: "Zovi za jedan objekt (ustavu, crpnu stanicu…): pogon, letve uz objekt i zadnja očitanja zapornice i " +
+			"agregata. Naziv prvo nađi s list_structures.",
 		Modul: models.ModuleRegisters, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
-			`"structure":{"type":"string","description":"id, šifra ili naziv objekta iz list_structures"},` +
-			`"readings":{"type":"integer","minimum":0,"maximum":100,"description":"koliko zadnjih očitanja (zadano 10)"}},` +
+			`"structure":{"type":"string","description":"id, šifra ili naziv objekta"},` +
+			`"readings":{"type":"integer","minimum":0,"maximum":100,"description":"broj zadnjih očitanja (zadano 10)"}},` +
 			`"required":["structure"],"additionalProperties":false}`),
 		Izvedi: iz.getStructure,
 	}

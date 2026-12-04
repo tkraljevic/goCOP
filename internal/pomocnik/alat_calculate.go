@@ -29,15 +29,12 @@ const (
 func alatCalculate() Alat {
 	return Alat{
 		Ime: "calculate",
-		Opis: "Računa i pretvara jedinice. Svaki račun (razlika vodostaja, do praga, zbroj, prosjek, postotak) i " +
-			"svaku pretvorbu radi ovim alatom, ne napamet. Zadaj ili izraz (expression) ili pretvorbu (value, from, to). " +
-			"Izraz zna + − × ÷ (i * / :), zagrade, postotak (300 * 15 % je 45, 300 + 15 % je 345) i decimalni zarez. " +
-			"Jedinice: mm, cm, dm, m, km; m2, ha, km2; l, m3, hm3; l/s, m3/s; s, min, h, dan; m/s, km/h. " +
-			"Vraća rezultat i račun.",
+		Opis: "Zovi za svaki broj koji nije prepisan iz alata: razliku, do praga, zbroj, prosjek, postotak i " +
+			"pretvorbu jedinica. Daj ili expression, ili value, from i to, ne oboje. Ne računaj napamet.",
 		Modul: Uvijek, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
-			`"expression":{"type":"string","description":"izraz, npr. (312 - 276) / 2 ili 1.234,5 + 10 %"},` +
-			`"value":{"type":"number","description":"broj koji se pretvara"},` +
+			`"expression":{"type":"string","description":"izraz od brojeva i + - * / ( ), bez jedinica"},` +
+			`"value":{"type":"number","description":"broj za pretvorbu"},` +
 			`"from":{"type":"string","description":"jedinica broja, npr. m3/s"},` +
 			`"to":{"type":"string","description":"jedinica rezultata, npr. l/s"}},` +
 			`"additionalProperties":false}`),

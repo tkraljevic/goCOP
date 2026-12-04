@@ -19,16 +19,11 @@ type LetvaUIzdanju struct {
 func alatGetForecastsSummary(iz IzvoriPrognoze) Alat {
 	return Alat{
 		Ime: "get_forecasts_summary",
-		Opis: "Pregled izdanja prognoze za sve letve odjednom, kao tablica stranice Prognoze: tko je i kad izdao, " +
-			"za svaku letvu sada i vrijednost na zaslonu za 24, 48, 72 i 96 h (raspon, model, stadij), vrh vala, " +
-			"što je upitno i iz koje je inačice računata, te letve bez prognoze. Napomene i upozorenja izdanja su " +
-			"jednom na vrhu (notes). Po izboru samo jedna voda, sektor ili branjeno područje; kad se pita za jednu " +
-			"rijeku, zadaj vodu. Za jutarnji pregled; pojedinosti jedne letve (satni lanac, dnevni model) daje " +
-			"get_forecast. Zadano zadnje izdanje.",
+		Opis: "Zovi za prognozu više letava odjednom: cijelo izdanje, jednu vodu, sektor ili područje. Za jednu " +
+			"letvu podrobno get_forecast, ne get_forecast letvu po letvu.",
 		Modul: models.ModuleReadings, SamoCita: true,
-		Ulaz: json.RawMessage(`{"type":"object","properties":{` + filtriLetava + `,` +
-			`"issued_at":{"type":"string","description":"sat izdanja, npr. 2026-03-10T07:00 (naše vrijeme); ` +
-			`zadano zadnje izdanje, a sat bez izdanja daje najbliže ranije"}},"additionalProperties":false}`),
+		Ulaz: json.RawMessage(`{"type":"object","properties":{` + filtriLetava + `,` + ulazIzdanja +
+			`},"additionalProperties":false}`),
 		Izvedi: iz.getForecastsSummary,
 	}
 }
