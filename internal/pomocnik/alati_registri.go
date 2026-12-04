@@ -155,6 +155,7 @@ type VodaJa struct {
 type OdgovorVoda struct {
 	Total        int      `json:"total"`
 	Watercourses []VodaJa `json:"watercourses"`
+	Note         string   `json:"note,omitempty"` // napomena uz prazan popis
 }
 
 // listWatercourses: vode iz registra po filtrima stranice Vode
@@ -176,6 +177,7 @@ func (iz IzvoriRegistara) listWatercourses(ctx context.Context, _ Korisnik, ulaz
 			Kind: w.Kind, Category: w.Category, Order: w.Red, LengthKm: w.LengthKm, FlowsInto: w.FlowsInto,
 			Sections: w.SectionCount, Stations: w.StationCount, Page: "/watercourses/" + w.Code})
 	}
+	out.Note = napomenaPraznog(out.Total, savjetRegistra)
 	return out, nil
 }
 
@@ -266,6 +268,7 @@ type OdgovorUstroja struct {
 	TotalSectors int               `json:"total_sectors"`
 	TotalAreas   int               `json:"total_areas"`
 	Sectors      []SektorUstrojaJa `json:"sectors"`
+	Note         string            `json:"note,omitempty"` // napomena uz prazan popis
 }
 
 // listAreas: sektori s područjima, redom registra
@@ -294,6 +297,7 @@ func (iz IzvoriRegistara) listAreas(ctx context.Context, _ Korisnik, ulaz json.R
 		out.TotalAreas += len(s.Areas)
 	}
 	out.TotalSectors = len(out.Sectors)
+	out.Note = napomenaPraznog(out.TotalSectors, "provjeri oznaku sektora (jedno slovo)")
 	return out, nil
 }
 

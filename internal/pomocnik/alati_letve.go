@@ -106,7 +106,7 @@ func alatGetStation(iz IzvoriOcitanja) Alat {
 }
 
 // ErrNemaLetve: letva nije u registru
-var ErrNemaLetve = errors.New("nema takve letve; potraži je alatom list_stations")
+var ErrNemaLetve error = &GreskaUpita{Poruka: "Te letve nema. Nađi je alatom list_stations (query: dio imena), pa pozovi ponovno s njezinom šifrom."}
 
 // procitajUlaz čita JSON ulaz alata; prazan ulaz je prazan objekt
 func procitajUlaz(alat string, ulaz json.RawMessage, v any) error {
@@ -114,7 +114,7 @@ func procitajUlaz(alat string, ulaz json.RawMessage, v any) error {
 		return nil
 	}
 	if err := json.Unmarshal(ulaz, v); err != nil {
-		return fmt.Errorf("ulaz alata %s: %w", alat, err)
+		return porukaUlaza(alat, err)
 	}
 	return nil
 }
@@ -150,6 +150,7 @@ type LetvaPopisa struct {
 type OdgovorLetava struct {
 	Total    int           `json:"total"`
 	Stations []LetvaPopisa `json:"stations"`
+	Note     string        `json:"note,omitempty"` // napomena uz prazan popis
 }
 
 // letvaUzSazetak je letva iz registra uz svoj redak na stranici Očitanja
@@ -248,6 +249,7 @@ func (iz IzvoriOcitanja) listStations(ctx context.Context, _ Korisnik, ulaz json
 		}
 	}
 	out.Total = len(out.Stations)
+	out.Note = napomenaPraznog(out.Total, "skrati ime na jednu riječ ili makni only_with_readings")
 	return out, nil
 }
 
@@ -300,8 +302,18 @@ func javnaAdresa(st models.Station) string {
 func (iz IzvoriOcitanja) nadjiLetvu(ctx context.Context, oznaka string) (*models.Station, error) {
 	oznaka = strings.TrimSpace(oznaka)
 	if oznaka == "" {
-		return nil, errors.New("letva nije zadana")
+		return nil, upita("Nedostaje obavezni parametar station (šifra ili ime letve). Pozovi ponovno s njim.")
 	}
+	st, err := iz.letvaPoOznaci(ctx, oznaka)
+	if errors.Is(err, ErrNemaLetve) {
+		return nil, upitaZbog(ErrNemaLetve, "Letve „%s” nema. Nađi je alatom list_stations (query: dio imena), "+
+			"pa pozovi ponovno s njezinom šifrom.", oznaka)
+	}
+	return st, err
+}
+
+// letvaPoOznaci je letva id-a, šifre ili imena
+func (iz IzvoriOcitanja) letvaPoOznaci(ctx context.Context, oznaka string) (*models.Station, error) {
 	if id, err := uuid.Parse(oznaka); err == nil {
 		return postoji(iz.Letve.GetStation(ctx, id))
 	}
@@ -345,7 +357,8 @@ func (iz IzvoriOcitanja) letvaPoImenu(ctx context.Context, ime string) (*models.
 	for _, st := range nadjene {
 		popis = append(popis, fmt.Sprintf("%s (šifra %s)", strings.TrimSpace(st.Name), st.Code))
 	}
-	return nil, fmt.Errorf("imenu %q odgovara više letava: %s; zadaj šifru", ime, strings.Join(popis, ", "))
+	return nil, upita("Imenu „%s” odgovara više letava: %s. Pozovi ponovno sa šifrom one koju korisnik misli; "+
+		"kad ne znaš koju, pitaj ga.", ime, strings.Join(popis, ", "))
 }
 
 func letveImena(postaje []models.Station, odgovara func(models.Station) bool) []models.Station {

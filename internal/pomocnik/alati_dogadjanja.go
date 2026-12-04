@@ -3,7 +3,6 @@ package pomocnik
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -47,6 +46,17 @@ func idModulaZida() []string {
 	var out []string
 	for _, m := range service.ModuliZida {
 		out = append(out, m.ID)
+	}
+	return out
+}
+
+// vidljiviModuli su moduli zida bez skrivenih
+func vidljiviModuli(skriveni []string) []string {
+	var out []string
+	for _, id := range idModulaZida() {
+		if !slices.Contains(skriveni, id) {
+			out = append(out, id)
+		}
 	}
 	return out
 }
@@ -107,6 +117,7 @@ type OdgovorDogadjanja struct {
 	Events  []DogadjajJa  `json:"events"`
 	Next    string        `json:"next,omitempty"`
 	Modules []ModulZidaJa `json:"modules"`
+	Note    string        `json:"note,omitempty"` // napomena uz prazan popis
 }
 
 // listEvents: zid s filtrima, bez modula koje korisnik ne vidi (kao
@@ -134,6 +145,7 @@ func (iz IzvoriRegistara) listEvents(ctx context.Context, k Korisnik, ulaz json.
 			Text: d.Tekst, Who: d.Tko, SectorID: d.Sektor, AreaID: d.AreaID, Important: d.Vazno, Page: d.Link,
 			Deleted: ponistenjeJa(d.Ponisteno)})
 	}
+	out.Note = napomenaPraznog(out.Total, "proširi razdoblje ili makni filtar")
 	return out, nil
 }
 
@@ -144,7 +156,7 @@ func (u upitDogadjanja) filtar(skriveni []string) (service.FiltarZida, error) {
 		AreaID: u.Area, Osoba: strings.TrimSpace(u.Person), Prije: strings.TrimSpace(u.Before), Skriveni: skriveni,
 		Limit: granicaDogadjaja(u.Limit)}
 	if f.Modul != "" && (!slices.Contains(idModulaZida(), f.Modul) || slices.Contains(skriveni, f.Modul)) {
-		return f, fmt.Errorf("modul %q nije među Događanjima koje korisnik vidi", f.Modul)
+		return f, upita("Modula „%s” nema među Događanjima koje korisnik vidi. Pozovi bez module ili s jednim od: %s.", f.Modul, strings.Join(vidljiviModuli(skriveni), ", "))
 	}
 	var err error
 	if f.Od, err = trenutakIli(u.From, false, time.Time{}); err != nil {

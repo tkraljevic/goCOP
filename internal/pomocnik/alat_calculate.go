@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"unicode"
@@ -68,26 +69,27 @@ func calculate(_ context.Context, _ Korisnik, ulaz json.RawMessage) (any, error)
 	pretvorba := u.Value != nil || u.From != "" || u.To != ""
 	switch {
 	case izraz != "" && pretvorba:
-		return nil, errors.New("zadaj ili izraz (expression) ili pretvorbu (value, from, to), ne oboje")
+		return nil, upita("Zadaj ili expression (za račun) ili value, from i to (za pretvorbu), ne oboje.")
 	case izraz != "":
 		return racunIzraza(izraz)
 	case pretvorba:
 		return pretvorbaUpita(u)
 	}
-	return nil, errors.New("zadaj izraz (expression) ili pretvorbu (value, from, to)")
+	return nil, upita("Zadaj expression (za račun) ili value, from i to (za pretvorbu).")
 }
 
 func racunIzraza(izraz string) (OdgovorRacuna, error) {
 	v, err := izracunaj(izraz)
 	if err != nil {
-		return OdgovorRacuna{}, err
+		return OdgovorRacuna{}, upita("Izraz nije valjan: %v. Ispravi ga i pozovi ponovno; smije imati samo brojeve, "+
+			"+ - * /, zagrade i %%, npr. (312 - 276) / 2, bez jedinica i riječi.", err)
 	}
 	return OdgovorRacuna{Result: v, Calculation: izraz + " = " + hrBroj(v)}, nil
 }
 
 func pretvorbaUpita(u upitRacuna) (OdgovorRacuna, error) {
 	if u.Value == nil || u.From == "" || u.To == "" {
-		return OdgovorRacuna{}, errors.New("za pretvorbu trebaju value, from i to")
+		return OdgovorRacuna{}, upita("Za pretvorbu trebaju value, from i to. Pozovi ponovno sa sva tri.")
 	}
 	return pretvori(*u.Value, u.From, u.To)
 }
@@ -107,7 +109,7 @@ func izracunaj(izraz string) (float64, error) {
 		return 0, err
 	}
 	if p.i < len(p.t) {
-		return 0, fmt.Errorf("izraz: ne razumijem %q", p.t[p.i].tekst)
+		return 0, fmt.Errorf("„%s” nije broj ni računska radnja", p.t[p.i].tekst)
 	}
 	if math.IsInf(v, 0) || math.IsNaN(v) {
 		return 0, errors.New("rezultat nije broj")
@@ -160,7 +162,7 @@ func sljedeciZnak(r []rune, i int) (znak, int, error) {
 	}
 	op, ok := operatori[c]
 	if !ok {
-		return znak{}, i, fmt.Errorf("izraz: znak %q nije dopušten (samo brojevi, + − × ÷, zagrade i %%)", string(c))
+		return znak{}, i, fmt.Errorf("znak „%s” nije dopušten", string(c))
 	}
 	return znak{op: op, tekst: string(c)}, i + 1, nil
 }
@@ -199,7 +201,7 @@ func hrUBroj(s string) (float64, error) {
 	}
 	v, err := strconv.ParseFloat(t, 64)
 	if err != nil {
-		return 0, fmt.Errorf("ne razumijem broj %q", s)
+		return 0, fmt.Errorf("„%s” nije broj", s)
 	}
 	return v, nil
 }
@@ -325,7 +327,7 @@ func (p *racun) osnovni() (float64, error) {
 		p.dubina--
 		return v, nil
 	}
-	return 0, fmt.Errorf("izraz: ne razumijem %q", z.tekst)
+	return 0, fmt.Errorf("„%s” nije broj ni računska radnja", z.tekst)
 }
 
 // jedinica: vrsta (duljina, površina…), koliko je osnovnih jedinica i kako
@@ -378,12 +380,12 @@ func pretvori(v float64, iz, u string) (OdgovorRacuna, error) {
 	b, okB := jedinice[normalizirajJedinicu(u)]
 	switch {
 	case !okA:
-		return OdgovorRacuna{}, fmt.Errorf("ne znam jedinicu %q", iz)
+		return OdgovorRacuna{}, nepoznataJedinica(iz)
 	case !okB:
-		return OdgovorRacuna{}, fmt.Errorf("ne znam jedinicu %q", u)
+		return OdgovorRacuna{}, nepoznataJedinica(u)
 	case a.vrsta != b.vrsta:
-		return OdgovorRacuna{}, fmt.Errorf("%s (%s) i %s (%s) nisu ista vrsta jedinica, pa se ne mogu pretvoriti",
-			a.oznaka, a.vrsta, b.oznaka, b.vrsta)
+		return OdgovorRacuna{}, upita("%s (%s) i %s (%s) nisu ista vrsta jedinica, pa se ne mogu pretvoriti. "+
+			"Pretvaraj samo unutar iste vrste, npr. cm u m.", a.oznaka, a.vrsta, b.oznaka, b.vrsta)
 	}
 	r := zaokruzi(v * a.faktor / b.faktor)
 	return OdgovorRacuna{Result: r, Unit: b.oznaka,
@@ -424,4 +426,28 @@ func hrBroj(v float64) string {
 		b.WriteString(dec)
 	}
 	return b.String()
+}
+
+// nepoznataJedinica je greška s popisom jedinica koje alat zna, redom
+// vrste i veličine
+func nepoznataJedinica(j string) error {
+	var popis []jedinica
+	vidjeno := map[string]bool{}
+	for _, x := range jedinice {
+		if !vidjeno[x.oznaka] {
+			vidjeno[x.oznaka] = true
+			popis = append(popis, x)
+		}
+	}
+	sort.Slice(popis, func(a, b int) bool {
+		if popis[a].vrsta != popis[b].vrsta {
+			return popis[a].vrsta < popis[b].vrsta
+		}
+		return popis[a].faktor < popis[b].faktor
+	})
+	oznake := make([]string, len(popis))
+	for i, x := range popis {
+		oznake[i] = x.oznaka
+	}
+	return upita("Jedinice „%s” nema. Jedinice su: %s. Pozovi ponovno s jednom od njih.", j, strings.Join(oznake, ", "))
 }

@@ -3,8 +3,6 @@ package pomocnik
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"fmt"
 	"strings"
 	"time"
 
@@ -86,6 +84,7 @@ type upitZnanja struct {
 // OdgovorZnanja je odgovor alata search_knowledge
 type OdgovorZnanja struct {
 	Results []Pogodak `json:"results"`
+	Note    string    `json:"note,omitempty"` // napomena uz prazan popis
 }
 
 // searchKnowledge: upit u sjemenke i Pomoć, najviše najvisePogodaka
@@ -98,7 +97,7 @@ func (iz Izvori) searchKnowledge(ctx context.Context, _ Korisnik, ulaz json.RawM
 	if err != nil {
 		return nil, err
 	}
-	return OdgovorZnanja{Results: append([]Pogodak{}, p...)}, nil
+	return OdgovorZnanja{Results: append([]Pogodak{}, p...), Note: napomenaPraznog(len(p), "probaj druge riječi, kraće")}, nil
 }
 
 // procitajUpitZnanja čita i provjerava ulaz; broj pogodaka je od 1 do
@@ -106,10 +105,10 @@ func (iz Izvori) searchKnowledge(ctx context.Context, _ Korisnik, ulaz json.RawM
 func procitajUpitZnanja(ulaz json.RawMessage) (upitZnanja, error) {
 	var u upitZnanja
 	if err := json.Unmarshal(ulaz, &u); err != nil {
-		return u, fmt.Errorf("ulaz alata search_knowledge: %w", err)
+		return u, porukaUlaza("search_knowledge", err)
 	}
 	if u.Query = strings.TrimSpace(u.Query); u.Query == "" {
-		return u, errors.New("upit za search_knowledge je prazan")
+		return u, upita("Nedostaje obavezni parametar query (riječi koje tražiš). Pozovi ponovno s njim.")
 	}
 	if u.Limit <= 0 {
 		u.Limit = zadanoPogodaka
