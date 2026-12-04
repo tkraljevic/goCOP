@@ -199,3 +199,20 @@ func TestAlatiRegistaraBezSporednog(t *testing.T) {
 		t.Errorf("strane sifona: %s, %s", a, b)
 	}
 }
+
+// laznoRukovodstvo vraća grešku čitanja rukovodstva područja
+type laznoRukovodstvo struct{ err error }
+
+func (l laznoRukovodstvo) RukovodstvoPodrucja(context.Context) (map[int][]models.SectionOfficer, error) {
+	return nil, l.err
+}
+
+// Kad se rukovodstvo područja ne da pročitati, list_areas javlja grešku
+// umjesto da prešuti rukovoditelje
+func TestListAreasGreskaRukovodstva(t *testing.T) {
+	iz := izvoriIz(lazniRegistri{}, lazneVidljivosti{v: models.Visibility{models.ModuleRegisters: true}}, ustrojGreska{})
+	iz.Rukovodstvo = laznoRukovodstvo{err: errIzmisljena}
+	if _, err := izvedi(t, iz, "list_areas", `{}`); !errors.Is(err, errIzmisljena) {
+		t.Errorf("greška rukovodstva: %v", err)
+	}
+}
