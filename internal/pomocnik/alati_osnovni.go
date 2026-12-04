@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -135,13 +136,16 @@ type Ja struct {
 
 // DuznostJa je valjana dužnost korisnika s dosegom
 type DuznostJa struct {
-	Title     string     `json:"title"`
-	Role      string     `json:"role"`
-	RoleID    string     `json:"role_id"`
-	Scope     string     `json:"scope"`
-	SectorID  string     `json:"sector_id,omitempty"`
-	AreaID    int        `json:"area_id,omitempty"`
-	Sections  []string   `json:"sections,omitempty"`
+	Title    string   `json:"title"`
+	Role     string   `json:"role"`
+	RoleID   string   `json:"role_id"`
+	Scope    string   `json:"scope"`
+	SectorID string   `json:"sector_id,omitempty"`
+	AreaID   int      `json:"area_id,omitempty"`
+	Sections []string `json:"sections,omitempty"`
+	// Covers kaže riječima što dužnost pokriva, da model ne izmisli
+	// dionicu kad je dužnost na cijelom području ili sektoru
+	Covers    string     `json:"covers"`
 	Primary   bool       `json:"primary,omitempty"`
 	Temporary bool       `json:"temporary,omitempty"`
 	ExpiresAt *time.Time `json:"expires_at,omitempty"`
@@ -188,12 +192,12 @@ func (iz Izvori) whoami(ctx context.Context, k Korisnik, _ json.RawMessage) (any
 	u := k.User
 	return Ja{Username: u.Username, FullName: u.FullName, Title: u.Title, Organization: u.OrgName,
 		Role: u.PrimaryRole().Label(), GlobalAdmin: u.IsGlobalAdmin || k.Perms.IsGlobalAdmin,
-		Duties: duznostiJa(duznosti), Sectors: sektoriDuznosti(duznosti, sektori),
+		Duties: duznostiJa(duznosti, sektori, podrucja), Sectors: sektoriDuznosti(duznosti, sektori),
 		Areas: podrucjaDuznosti(duznosti, podrucja), Modules: moduliJa(v, k.Perms)}, nil
 }
 
 // duznostiJa su dužnosti za odgovor
-func duznostiJa(duznosti []models.Duty) []DuznostJa {
+func duznostiJa(duznosti []models.Duty, sektori []models.Sector, podrucja []models.Area) []DuznostJa {
 	out := []DuznostJa{}
 	for _, d := range duznosti {
 		dj := DuznostJa{Title: d.Title, Role: d.Role.Label(), RoleID: string(d.Role), Scope: string(d.Doseg()),
@@ -204,9 +208,53 @@ func duznostiJa(duznosti []models.Duty) []DuznostJa {
 		if d.AreaID != nil {
 			dj.AreaID = *d.AreaID
 		}
+		dj.Covers = obuhvatDuznosti(dj, sektori, podrucja)
 		out = append(out, dj)
 	}
 	return out
+}
+
+// obuhvatDuznosti je doseg dužnosti riječima: dionice, ili cijelo
+// područje ili sektor bez zasebne dionice (vodočuvar zadužen za cijelo
+// branjeno područje nema svoju dionicu)
+func obuhvatDuznosti(d DuznostJa, sektori []models.Sector, podrucja []models.Area) string {
+	doseg := models.ScopeType(d.Scope)
+	switch {
+	case len(d.Sections) == 1:
+		return "dionica " + d.Sections[0]
+	case len(d.Sections) > 1:
+		return "dionice " + strings.Join(d.Sections, ", ")
+	case doseg == models.ScopeAll:
+		return "svi sektori i branjena područja, bez zasebne dionice"
+	case doseg == models.ScopeSector && d.SectorID != "":
+		return "cijeli sektor " + imeSektora(d.SectorID, sektori) + ", bez zasebne dionice"
+	case doseg == models.ScopeArea && d.AreaID > 0:
+		return "cijelo branjeno područje " + imePodrucja(d.AreaID, podrucja) + ", bez zasebne dionice"
+	case d.AreaID > 0:
+		return "dionice nisu upisane; branjeno područje " + imePodrucja(d.AreaID, podrucja)
+	}
+	return "doseg nije upisan"
+}
+
+// imePodrucja: „16 (Mali sliv Baranja)”, ili samo broj kad ga nema u
+// registru
+func imePodrucja(id int, podrucja []models.Area) string {
+	for _, a := range podrucja {
+		if a.ID == id && a.Name != "" {
+			return fmt.Sprintf("%d (%s)", id, a.Name)
+		}
+	}
+	return strconv.Itoa(id)
+}
+
+// imeSektora: „B (Sektor B — Dunav i donja Drava)”, ili samo oznaka
+func imeSektora(id string, sektori []models.Sector) string {
+	for _, s := range sektori {
+		if s.ID == id && s.Name != "" {
+			return id + " (" + s.Name + ")"
+		}
+	}
+	return id
 }
 
 // sektoriDuznosti su sektori dužnosti s nazivom iz registra, svaki jednom

@@ -50,8 +50,13 @@ func TestWhoami(t *testing.T) {
 	if ja.Role != models.RoleWaterGuard.Label() || len(ja.Duties) != 2 || !ja.Duties[1].Temporary || ja.Duties[1].ExpiresAt == nil {
 		t.Errorf("uloga %q, dužnosti %+v", ja.Role, ja.Duties)
 	}
-	if d := ja.Duties[0]; d.Scope != string(models.ScopeSection) || strings.Join(d.Sections, ",") != "P.91.1" || d.AreaID != 91 || d.SectorID != "P" {
+	if d := ja.Duties[0]; d.Scope != string(models.ScopeSection) || strings.Join(d.Sections, ",") != "P.91.1" || d.AreaID != 91 || d.SectorID != "P" ||
+		d.Covers != "dionica P.91.1" {
 		t.Errorf("dužnost vodočuvara %+v", d)
+	}
+	// dužnost na cijelom području nema dionicu, i to piše riječima
+	if c := ja.Duties[1].Covers; c != "cijelo branjeno područje 91 (Mali sliv Ravnica), bez zasebne dionice" {
+		t.Errorf("obuhvat dužnosti na području %q", c)
 	}
 	if len(ja.Sectors) != 1 || ja.Sectors[0].Name != "Sektor P — izmišljeni" {
 		t.Errorf("sektori %+v", ja.Sectors)
@@ -93,6 +98,31 @@ func TestWhoami(t *testing.T) {
 	ja = rez.(Ja)
 	if len(ja.Sectors) != 1 || ja.Sectors[0].ID != "Q" || ja.Sectors[0].Name != "" || len(ja.Areas) != 1 || ja.Areas[0].Name != "" {
 		t.Errorf("nepoznata mjesta %+v %+v", ja.Sectors, ja.Areas)
+	}
+	if c := ja.Duties[0].Covers; c != "svi sektori i branjena područja, bez zasebne dionice" {
+		t.Errorf("obuhvat preglednika %q", c)
+	}
+}
+
+// obuhvatDuznosti: sektor s imenom i bez njega, dužnost na dionicama bez
+// upisanih dionica i dužnost bez ikakvog dosega
+func TestObuhvatDuznosti(t *testing.T) {
+	sektori := []models.Sector{{ID: "P", Name: "Sektor P — izmišljeni"}}
+	podrucja := []models.Area{{ID: 91, SectorID: "P", Name: "Mali sliv Ravnica"}}
+	for _, c := range []struct {
+		d    DuznostJa
+		want string
+	}{
+		{DuznostJa{Sections: []string{"P.91.1", "P.91.2"}}, "dionice P.91.1, P.91.2"},
+		{DuznostJa{Scope: string(models.ScopeSector), SectorID: "P"}, "cijeli sektor P (Sektor P — izmišljeni), bez zasebne dionice"},
+		{DuznostJa{Scope: string(models.ScopeSector), SectorID: "Q"}, "cijeli sektor Q, bez zasebne dionice"},
+		{DuznostJa{Scope: string(models.ScopeArea), AreaID: 99}, "cijelo branjeno područje 99, bez zasebne dionice"},
+		{DuznostJa{Scope: string(models.ScopeSection), AreaID: 91}, "dionice nisu upisane; branjeno područje 91 (Mali sliv Ravnica)"},
+		{DuznostJa{Scope: string(models.ScopeSection)}, "doseg nije upisan"},
+	} {
+		if got := obuhvatDuznosti(c.d, sektori, podrucja); got != c.want {
+			t.Errorf("%+v: %q, a treba %q", c.d, got, c.want)
+		}
 	}
 }
 
