@@ -17,9 +17,9 @@ func TestTrakaTestnihNaOpcijama(t *testing.T) {
 		zelim  string
 	}{
 		{models.Opcije{}, ""},
-		{models.Opcije{UpisTudjimOcima: true}, "Uključena je testna opcija:</strong> Upisi tuđim očima. U operativnom radu je isključite."},
+		{models.Opcije{UpisTudjimOcima: true}, "Uključena je testna opcija:</strong> Upisi tuđim očima. U operativnom radu je isključi."},
 		{models.Opcije{SimulacijaKljuca: true, UpisTudjimOcima: true, BrisanjePovijestiVerzija: true},
-			"Uključene su testne opcije:</strong> Brisanje povijesti verzija, Upisi tuđim očima, Simulacija potpisnog ključa. U operativnom radu ih isključite."},
+			"Uključene su testne opcije:</strong> Brisanje povijesti verzija, Upisi tuđim očima, Simulacija potpisnog ključa. U operativnom radu ih isključi."},
 	} {
 		var b strings.Builder
 		if err := tmpl.ExecuteTemplate(&b, "base.html", OpcijeData{CurrentUser: &models.User{FullName: "Ana Primjer"}, Opcije: c.opcije}); err != nil {

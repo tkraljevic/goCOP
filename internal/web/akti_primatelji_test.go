@@ -151,7 +151,7 @@ func TestPrimateljiNacrtaKrozRute(t *testing.T) {
 	}
 
 	// ovjera bez otiska (stranica nije otvorena) i bez kvačice ne prolazi
-	if l := ovjeri(url.Values{"id": {a.ID}, "potvrda_primatelja": {"1"}}); !strings.Contains(l, "pregledajte popis primatelja") {
+	if l := ovjeri(url.Values{"id": {a.ID}, "potvrda_primatelja": {"1"}}); !strings.Contains(l, "pregledaj popis primatelja") {
 		t.Errorf("ovjera bez otiska: %s", l)
 	}
 	if l := ovjeri(url.Values{"id": {a.ID}, "otisak": {vidjela}}); !strings.Contains(l, "Ovjera traži izričitu potvrdu") || !strings.Contains(l, "B.34.1") {

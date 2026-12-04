@@ -20,12 +20,12 @@ import (
 
 // Rečenice učitavanja koje slaže web
 const (
-	porukaPropisNeSprema    = "Program sada ne može spremiti propis. Ništa nije promijenjeno. Pokušajte ponovno za koji trenutak."
-	porukaPregledIstekao    = "Pregled je istekao nakon 30 minuta, pa propis nije spremljen. Učitajte ga ponovno."
-	porukaPregledIzmjene    = "Pregled je istekao nakon 30 minuta, pa izmjena nije spremljena. Dohvatite je ponovno."
-	porukaDatotekaVelika    = "Datoteka je veća od 16 MB, pa je program nije pročitao. Zalijepite tekst akta."
-	porukaDatotekaNijeUTF8  = "Datoteka nije spremljena kao UTF-8, pa bi slova s kvačicama bila kriva. Spremite je kao UTF-8 ili zalijepite tekst."
-	porukaDatotekaNeCitaSe  = "Datoteka se ne može pročitati. Izaberite je ponovno ili zalijepite tekst."
+	porukaPropisNeSprema    = "Program sada ne može spremiti propis. Ništa nije promijenjeno. Pokušaj ponovno za koji trenutak."
+	porukaPregledIstekao    = "Pregled je istekao nakon 30 minuta, pa propis nije spremljen. Učitaj ga ponovno."
+	porukaPregledIzmjene    = "Pregled je istekao nakon 30 minuta, pa izmjena nije spremljena. Dohvati je ponovno."
+	porukaDatotekaVelika    = "Datoteka je veća od 16 MB, pa je program nije pročitao. Zalijepi tekst akta."
+	porukaDatotekaNijeUTF8  = "Datoteka nije spremljena kao UTF-8, pa bi slova s kvačicama bila kriva. Spremi je kao UTF-8 ili zalijepi tekst."
+	porukaDatotekaNeCitaSe  = "Datoteka se ne može pročitati. Izaberi je ponovno ili zalijepi tekst."
 	najveciTekstPropisa     = 16 << 20 // zalijepljen tekst ili datoteka .txt
 	izborNoveSkupine        = "nova"
 	prefiksCiljaIzmjene     = "cilj-"

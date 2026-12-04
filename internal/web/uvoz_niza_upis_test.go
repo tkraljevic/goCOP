@@ -208,7 +208,7 @@ func TestUpisNizaOdbija(t *testing.T) {
 	}{
 		{"bez ijedne letve", o.marko, o.markoOvl, niz(idAna), http.StatusForbidden, "unosi administrator"},
 		{"neispravan obrazac", o.ana, o.anaOvl, "id=%zz", http.StatusOK, "invalid URL escape"},
-		{"istekao odabir", o.ana, o.anaOvl, niz("nema-ga"), http.StatusOK, "Odabir je istekao ili više ne postoji. Odaberite datoteku ponovno."},
+		{"istekao odabir", o.ana, o.anaOvl, niz("nema-ga"), http.StatusOK, "Odabir je istekao ili više ne postoji. Odaberi datoteku ponovno."},
 		{"tuđa letva", o.ana, o.anaOvl, niz(idAna, "letva", "drugovo"), http.StatusOK,
 			"letva drugovo nije na vašim dionicama — njezine podatke uvozi administrator njezina područja"},
 		// tekst se ne zaključava: vidi TestUpisNizaBezLetveKodOperatera
