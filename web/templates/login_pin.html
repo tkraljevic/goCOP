@@ -35,7 +35,7 @@
       {{else}}
       <div class="alert alert-warning mb-4">
         <strong>PIN nije poslan.</strong>{{if .Razlog}} {{.Razlog}}.{{end}}<br>
-        Upišite rezervni kod (R1-XXXX-XXXX … R10-XXXX-XXXX) koji ste napravili na svom profilu
+        Upiši rezervni kod (R1-XXXX-XXXX … R10-XXXX-XXXX) sa svog profila
         ili privremeni kod od administratora (P-XXXX-XXXX). Prijava čeka do {{.IstjeceTekst}}.
       </div>
       {{end}}
@@ -69,12 +69,12 @@
       </div>
 
       <div class="login-hint">
-        Iz ureda (lokalna mreža) PIN se ne traži. Za prijavu izvana bez e-pošte napravite
-        rezervne kodove na svom profilu dok ste prijavljeni i čuvajte ih odvojeno od lozinke.
+        Iz ureda (lokalna mreža) PIN se ne traži. Za prijavu izvana bez e-pošte napravi
+        rezervne kodove unaprijed na svom profilu i čuvaj ih odvojeno od lozinke.
         {{if .Support.HasPerson}}Privremeni kod za prijavu izvana daje:<br>
         <strong>{{.Support.Name}}</strong>{{if .Support.Phone}} · <a href="tel:{{.Support.PhoneLink}}">{{.Support.Phone}}</a>{{end}}{{if .Support.Email}} ·
         <a href="mailto:{{.Support.Email}}">{{.Support.Email}}</a>{{end}}
-        {{else}}Privremeni kod za prijavu izvana daje administrator vašeg centra ({{term "cop_k"}}).{{end}}
+        {{else}}Privremeni kod za prijavu izvana daje administrator tvog centra ({{term "cop_k"}}).{{end}}
       </div>
     </div>
   </div>

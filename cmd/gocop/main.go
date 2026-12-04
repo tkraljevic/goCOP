@@ -1043,7 +1043,8 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	})
 	mjerilo.korak("razmjena arhive, nadzor diska i priprema prognoze")
 	go pokreniBrisanjeJavnih(syncCtx, &brisanjeJavnih{zaboravi: readingRepo.ZaboraviJavna,
-		obrana: obranaUAktima(zid.ObranaTraje, aktService.StanjaSektora, aktService.Get)})
+		obrana: obranaUAktima(zid.ObranaTraje, aktService.StanjaSektora, aktService.Get),
+		pamti:  novoPamcenjeDana(database, posaoBrisanjeJavnih)})
 	// Čitač prognoza dolazi tek sad: veza samo za čitanje bazu koje nema ne
 	// otvori, a pokreniPrognozu je napravi.
 	postaviCitacPrognoza(server, prognozePut)

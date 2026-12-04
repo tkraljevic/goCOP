@@ -304,7 +304,7 @@ func TestGenerirajPrognozuSmijuDezurniIAdministrator(t *testing.T) {
 		if presao != x.smije {
 			t.Errorf("%s: prošao %v, a treba %v", x.opis, presao, x.smije)
 		}
-		if !x.smije && (w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "Prognozu rukom pokreću dežurni operater, voditelj centra, uprava sektora i globalni administrator. Ako vam treba odmah, javite dežurnom.")) {
+		if !x.smije && (w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "Prognozu rukom pokreću dežurni operater, voditelj centra, uprava sektora i globalni administrator. Ako ti treba odmah, javi dežurnom.")) {
 			t.Errorf("%s: %d %q", x.opis, w.Code, w.Body.String())
 		}
 	}
