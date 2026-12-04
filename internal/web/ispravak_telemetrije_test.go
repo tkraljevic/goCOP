@@ -60,7 +60,8 @@ func TestOkvirIspravkaTelemetrije(t *testing.T) {
 // ispravak (u granici SlicanIspravak) to ne dodaje.
 func TestOkvirIspravkaKojegRucnoNePotvrduje(t *testing.T) {
 	kad := time.Date(2026, 11, 19, 6, 0, 0, 0, time.UTC)
-	ceka := "Zadnje ručno očitanje od 19. 11. u 07:00 dalo je drukčiju razliku, -20 cm, koja čeka potvrdu sljedećeg ručnog očitanja."
+	ceka := "Zadnje ručno očitanje od 19. 11. u 07:00 je 335 cm, a uređaj je tada pokazivao 355 cm. " +
+		"Ta razlika čeka potvrdu sljedećeg ručnog očitanja, a do tada vrijedi dosadašnji ispravak."
 	for _, s := range []struct {
 		ime    string
 		s      models.StanjeIspravka

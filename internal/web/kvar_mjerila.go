@@ -80,7 +80,7 @@ type ZnakLetve struct {
 // ručnom očitanju (Odluke (21. 11. 2026.)).
 type IspravakLetve struct {
 	Teren  bool   // ispravak je toliki da mjerni uređaj treba ispraviti na terenu
-	Ceka   bool   // ručno očitanje odstupa, a ispravak još čeka potvrdu
+	Ceka   bool   // zadnje ručno očitanje dalo je razliku koja još čeka potvrdu (i uz ispravak koji vrijedi)
 	Tekst  string // rečenice iza naslova okvira
 	Naslov string
 }
@@ -133,8 +133,9 @@ func nepotvrdjen(s models.StanjeIspravka, o *IspravakLetve) *IspravakLetve {
 	}
 	t := s.RucnoKad.In(models.Zagreb)
 	o.Ceka = true
-	o.Tekst += fmt.Sprintf(" Zadnje ručno očitanje od %d. %d. u %s dalo je drukčiju razliku, %+d cm, koja čeka potvrdu sljedećeg ručnog očitanja.",
-		t.Day(), int(t.Month()), t.Format("15:04"), s.RucnoCm-s.SirovoCm)
+	o.Tekst += fmt.Sprintf(" Zadnje ručno očitanje od %d. %d. u %s je %d cm, a uređaj je tada pokazivao %d cm. "+
+		"Ta razlika čeka potvrdu sljedećeg ručnog očitanja, a do tada vrijedi dosadašnji ispravak.",
+		t.Day(), int(t.Month()), t.Format("15:04"), s.RucnoCm, s.SirovoCm)
 	return o
 }
 
