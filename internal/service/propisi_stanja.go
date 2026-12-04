@@ -139,7 +139,7 @@ func odabranoStanje(opcije []OpcijaStanja, stanja []propisi.StanjePropisa, izbor
 // zadano stanje i rečenicu zašto
 func stanjeNaDan(opcije []OpcijaStanja, stanja []propisi.StanjePropisa, dan string, zadano int) (int, string, bool) {
 	if _, err := time.Parse(danUpisaOblik, dan); err != nil {
-		return zadano, "Dan nije upisan kao datum. Upišite ga kao dd. mm. gggg.", false
+		return zadano, "Dan nije upisan kao datum. Upiši ga kao dd. mm. gggg.", false
 	}
 	if dan < stanja[0].VrijediOd {
 		return zadano, "Na dan " + danHR(dan) + " propis još nije vrijedio. Prikazano je zadano stanje.", false

@@ -461,7 +461,7 @@ func (h *AktiHandler) HandleSkupnaRadnja(w http.ResponseWriter, r *http.Request)
 		stavke = append(stavke, posta.Stavka{ID: dio[0], ChangeKey: dio[1]})
 	}
 	if len(ids) == 0 {
-		redirectWith(w, r, natrag, "error", "Označite barem jedno pismo")
+		redirectWith(w, r, natrag, "error", "Označi barem jedno pismo")
 		return
 	}
 	// glagol se slaže s brojem: 1 pismo je premješteno, 2 pisma su premještena
@@ -486,7 +486,7 @@ func (h *AktiHandler) HandleSkupnaRadnja(w http.ResponseWriter, r *http.Request)
 	case "premjesti":
 		mapa := r.FormValue("mapa_u")
 		if mapa == "" {
-			redirectWith(w, r, natrag, "error", "Odaberite mapu u koju se pisma premještaju")
+			redirectWith(w, r, natrag, "error", "Odaberi mapu u koju se pisma premještaju")
 			return
 		}
 		err, poruka = s.PremjestiPisma(r.Context(), u, ids, mapa),

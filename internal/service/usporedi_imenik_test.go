@@ -281,7 +281,7 @@ func TestUsporediImenikSektorskiAdministrator(t *testing.T) {
 func TestUsporediImenikOdbija(t *testing.T) {
 	o := novaOkolinaImenika(t)
 	ctx := context.Background()
-	bezSektora := "odaberite sektor: imenik se uspoređuje po sektoru, jer svi odjednom preopterete poslužitelj e-pošte"
+	bezSektora := "odaberi sektor: imenik se uspoređuje po sektoru, jer svi odjednom preopterete poslužitelj e-pošte"
 	uprava := o.admin.User
 	for _, s := range []struct {
 		ime    string
@@ -392,7 +392,7 @@ func TestUsporediImenikPosluziteljStao(t *testing.T) {
 	o := novaOkolinaImenika(t)
 	o.adresar.odbijOd = 3
 	rez, err := o.akti.UsporediImenik(context.Background(), o.admin, o.sef, "B", nil)
-	tekst := "poslužitelj e-pošte prestao je primati upite nakon 1 djelatnika: previše prijava u kratkom vremenu. Lozinka je vjerojatno ispravna — pokušajte usporedbu po sektoru"
+	tekst := "poslužitelj e-pošte prestao je primati upite nakon 1 djelatnika: previše prijava u kratkom vremenu. Lozinka je vjerojatno ispravna — pokušaj usporedbu po sektoru"
 	if rez != nil || err == nil || err.Error() != tekst || errors.Is(err, posta.ErrPrijava) {
 		t.Fatalf("%+v, %v", rez, err)
 	}

@@ -24,15 +24,15 @@
     <input type="search" id="propisi-q" name="q" value="{{.Upit}}" class="form-control" placeholder="npr. pripremno stanje ili točka XXIII.">
     <button type="submit" class="btn btn-primary">{{icon "search"}} Traži</button>
   </div>
-  <p class="form-help">Traži po riječima u tekstu svih propisa, i u drugim padežima. Točku ili članak možete tražiti i brojem, npr. XXIII. ili članak 119.</p>
+  <p class="form-help">Traži po riječima u tekstu svih propisa, i u drugim padežima. Točku ili članak možeš tražiti i brojem, npr. XXIII. ili članak 119.</p>
 </form>
 
 {{with .Pretraga}}
 <section class="propisi-rezultat" aria-label="Rezultat pretrage">
   {{if .Prekratko}}
-  <p class="reg-empty">Upišite barem tri slova ili broj točke ili članka.</p>
+  <p class="reg-empty">Upiši barem tri slova ili broj točke ili članka.</p>
   {{else if not .PoPropisu}}
-  <p class="reg-empty">Ništa nije pronađeno za „{{.Upit}}”{{if .USvima}} u ovom propisu. <a href="{{.USvima}}">Traži u svim propisima</a>{{else}}. Pokušajte s početkom riječi, npr. „pripremn”, ili s brojem točke ili članka.{{end}}</p>
+  <p class="reg-empty">Ništa nije pronađeno za „{{.Upit}}”{{if .USvima}} u ovom propisu. <a href="{{.USvima}}">Traži u svim propisima</a>{{else}}. Pokušaj s početkom riječi, npr. „pripremn”, ili s brojem točke ili članka.{{end}}</p>
   {{else}}
   <p class="propisi-sazetak">{{.Sazetak}}</p>
   {{with .Cipovi}}
@@ -77,7 +77,7 @@
 {{else}}
 <div class="reg-empty">
   <p>Još nema učitanih propisa.</p>
-  {{if .JeAdministrator}}<p>Prvi propis učitajte gumbom „Učitaj iz Narodnih novina”.</p>{{else}}<p>Propise učitava globalni administrator. Kad ih učita, stižu na sva računala.</p>{{end}}
+  {{if .JeAdministrator}}<p>Prvi propis učitaj gumbom „Učitaj iz Narodnih novina”.</p>{{else}}<p>Propise učitava globalni administrator. Kad ih učita, stižu na sva računala.</p>{{end}}
 </div>
 {{end}}
 {{end}}

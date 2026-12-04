@@ -42,7 +42,7 @@
     <h2>{{.Naziv}}{{with .Cjelina}} · {{.}}{{end}} <span class="propis-stanje-cip{{if .Potvrden}} potvrden{{end}}">{{if .Potvrden}}potvrđen{{else}}čeka potvrdu{{end}}</span></h2>
     <span class="form-help">članak {{.Redni}} od {{len $s.Clanci}}</span>
   </div>
-  {{if .Zastarjela}}{{with .StaraPotvrda}}<div class="dash-traka propis-traka" role="status">{{icon "info"}}<span>Članak je potvrdio {{.Potvrdio}} {{vrijemeHR .Potvrdjeno}}, ali se poslije promijenila izmjena ili prethodni tekst članka. Pogledajte ga i potvrdite ponovno.</span></div>{{end}}{{end}}
+  {{if .Zastarjela}}{{with .StaraPotvrda}}<div class="dash-traka propis-traka" role="status">{{icon "info"}}<span>Članak je potvrdio {{.Potvrdio}} {{vrijemeHR .Potvrdjeno}}, ali se poslije promijenila izmjena ili prethodni tekst članka. Pogledaj ga i potvrdi ponovno.</span></div>{{end}}{{end}}
   {{range .Napomene}}<div class="dash-traka propis-traka" role="status">{{icon "triangle-alert"}}<span>{{.}}</span></div>{{end}}
   <div class="propis-slaganje-stupci">
     <div class="propis-stupac">
@@ -60,7 +60,7 @@
       {{with .Potvrda}}<p class="form-help">Potvrdio {{.Potvrdio}}, {{vrijemeHR .Potvrdjeno}}{{if .Ispravljeno}}, ispravljeno{{with .Razlog}}: {{.}}{{end}}{{end}}.</p>{{end}}
     </div>
   </div>
-  <p class="form-help">Usporedite {{if .Potvrden}}potvrđeni tekst{{else}}prijedlog{{end}} s prethodnim stanjem i odredbom izmjene. Izbrisano je prekriženo, a dodano crtkano podcrtano, oboje u boji izmjene. Program ništa ne potvrđuje sam.</p>
+  <p class="form-help">Usporedi {{if .Potvrden}}potvrđeni tekst{{else}}prijedlog{{end}} s prethodnim stanjem i odredbom izmjene. Izbrisano je prekriženo, a dodano crtkano podcrtano, oboje u boji izmjene. Program ništa ne potvrđuje sam.</p>
   <div class="propisi-gumbi propis-slaganje-gumbi samo-racunalo">
     {{if ne .Vrsta "brisan"}}<a href="/propisi/{{$p.Adresa}}/slaganje/{{$s.Izmjena.NN.ID}}/ispravi?clanak={{.Oznaka}}" class="btn btn-link">{{if .Potvrden}}Ispravi tekst{{else}}Ispravi prijedlog{{end}}</a>{{end}}
     {{if not .Potvrden}}
@@ -72,7 +72,7 @@
     </form>
     {{else}}{{with $s.Sljedeci}}<a href="{{.}}" class="btn btn-secondary">Sljedeći koji čeka</a>{{end}}{{end}}
   </div>
-  <p class="form-help propis-samo-mobitel">Na mobitelu se pročišćeni tekst samo pregledava. Potvrdite ga na računalu.</p>
+  <p class="form-help propis-samo-mobitel">Na mobitelu se pročišćeni tekst samo pregledava. Potvrdi ga na računalu.</p>
 </section>
 {{end}}
 

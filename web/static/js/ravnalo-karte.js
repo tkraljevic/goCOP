@@ -200,7 +200,7 @@
     function klikNasip(ll, p) {
       if (!nasip || nasip.b) {
         var c = crtaBlizu(p);
-        if (!c) { uputa('Kliknite na nasip ili vodu gdje mjerenje počinje.'); return; }
+        if (!c) { uputa('Klikni na nasip ili vodu gdje mjerenje počinje.'); return; }
         var crta = c.svojstva.kod ? c.dio : uNiz(dijeloviSloja(c.sloj)), m = M().naCrti(crta, c.ll);
         nasip = { svojstva: c.svojstva, naziv: c.svojstva.naziv || '', voda: !!c.svojstva.kod, crta: crta, st: null, a: { s: m.s, ll: L.latLng(m.ll) }, b: null };
         dohvatiPunu(nasip);
@@ -243,7 +243,7 @@
       if (nacin === 'povrsina' && tocke.length >= 2) put.push(tocke[0]);
       kursorCrta.setLatLngs(put);
       var t;
-      if (nacin === 'nasip') t = 'Kliknite drugu točku na crti';
+      if (nacin === 'nasip') t = 'Klikni drugu točku na crti';
       else if (nacin === 'povrsina') t = tocke.length >= 2 ? M().hektari(M().povrsina(tocke.concat([e.latlng]))) : M().metri(M().udaljenost(zadnja, e.latlng));
       else {
         var dio = M().udaljenost(zadnja, e.latlng);
@@ -344,14 +344,14 @@
 
     function tekstUpute() {
       if (nacin === 'nasip') {
-        if (!nasip) return 'Kliknite na nasip ili vodu gdje mjerenje počinje.';
-        if (!nasip.b) return 'Kliknite drugu točku na istoj crti.';
+        if (!nasip) return 'Klikni na nasip ili vodu gdje mjerenje počinje.';
+        if (!nasip.b) return 'Klikni drugu točku na istoj crti.';
         return 'Novi klik počinje novo mjerenje. Esc zatvara ravnalo.';
       }
-      if (dodir) return gotovo ? 'Gotovo. „Dodaj točku” počinje novo mjerenje.' : 'Pomaknite kartu da križić bude na točki, pa „Dodaj točku”.';
+      if (dodir) return gotovo ? 'Gotovo. „Dodaj točku” počinje novo mjerenje.' : 'Pomakni kartu da križić bude na točki, pa „Dodaj točku”.';
       if (gotovo) return 'Gotovo. Novi klik počinje novo mjerenje, Esc zatvara ravnalo.';
-      if (nacin === 'povrsina') return 'Kliknite rubove područja; lik zatvarate klikom na prvu točku ili dvoklikom.';
-      return 'Kliknite točku po točku, dvoklik završava, Esc prekida.';
+      if (nacin === 'povrsina') return 'Klikni rubove područja; lik zatvaraš klikom na prvu točku ili dvoklikom.';
+      return 'Klikni točku po točku, dvoklik završava, Esc prekida.';
     }
 
     function osvjeziKarticu() {
@@ -388,7 +388,7 @@
       L.DomEvent.on(zatvori, 'click', iskljuci);
       var nacini = stvori('div', 'ravnalo-nacini', k);
       nacini.setAttribute('role', 'group');
-      nacini.setAttribute('aria-label', 'Što mjerite');
+      nacini.setAttribute('aria-label', 'Što mjeriš');
       polja.nacini = [];
       NACINI.forEach(function (n) {
         if (n[0] === 'nasip' && !imaCrta()) return;
@@ -433,7 +433,7 @@
     function ukljuci() {
       if (sloj) return;
       if (karta._uredjuje) {
-        if (window.showToast) window.showToast('Ravnalo ne radi dok crtate; uređivač sam piše duljinu.');
+        if (window.showToast) window.showToast('Ravnalo ne radi dok crtaš; uređivač sam piše duljinu.');
         return;
       }
       karta.closePopup();

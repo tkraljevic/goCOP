@@ -15,7 +15,7 @@ func TestSveLeafletKarteDobivajuZajednickeKontrole(t *testing.T) {
 	js := string(b)
 	for _, want := range []string{
 		"function dodajKontroleKarte", "requestFullscreen", "exitFullscreen",
-		"navigator.geolocation.getCurrentPosition", "Vaš položaj",
+		"navigator.geolocation.getCurrentPosition", "Tvoj položaj",
 		"Pomakni kartu gore", "Pomakni kartu dolje", "Pomakni kartu lijevo", "Pomakni kartu desno",
 	} {
 		if !strings.Contains(js, want) {

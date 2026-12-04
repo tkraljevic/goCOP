@@ -20,7 +20,7 @@ func TestOpisVektorskeKarte(t *testing.T) {
 		t.Fatalf("ispravan opis: %+v %v", k, err)
 	}
 	for zeli, izmjena := range map[string]func(*VektorskaKarta){
-		"upišite naziv":     func(k *VektorskaKarta) { k.Naziv = " " },
+		"upiši naziv":       func(k *VektorskaKarta) { k.Naziv = " " },
 		"do 40":             func(k *VektorskaKarta) { k.Naziv = strings.Repeat("a", 41) },
 		"običan tekst":      func(k *VektorskaKarta) { k.Izvor = "<b>" },
 		"ispravan otisak":   func(k *VektorskaKarta) { k.Otisak = "ab" },

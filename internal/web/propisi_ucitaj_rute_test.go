@@ -296,7 +296,7 @@ func TestUcitavanjeGreskaVracaObrazac(t *testing.T) {
 	o := novaOkolinaPropisa(t)
 	o.server.SetPropisi(service.NewPropisiService(o.repo, lazniDohvatRute{}))
 	w := o.posalji("/propisi/ucitaj", o.admin, url.Values{"nacin": {"nn"}, "broj_nn": {"84-2010"}, "broj_akta": {"2389"}})
-	if w.Code != http.StatusUnprocessableEntity || !strings.Contains(w.Body.String(), "Broj NN upišite kao 84/2010") || !strings.Contains(w.Body.String(), `value="84-2010"`) {
+	if w.Code != http.StatusUnprocessableEntity || !strings.Contains(w.Body.String(), "Broj NN upiši kao 84/2010") || !strings.Contains(w.Body.String(), `value="84-2010"`) {
 		t.Errorf("krivi broj: %d %s", w.Code, w.Body.String())
 	}
 	w = o.posalji("/propisi/ucitaj", o.admin, url.Values{"nacin": {"nn"}, "broj_nn": {"12/2026"}, "broj_akta": {"201"}})
@@ -376,8 +376,8 @@ func TestDodajIzmjenuOznakaUzClanak(t *testing.T) {
 		"naziv": {"Zakon o drugoj izmjeni"}, "tekst": {tekst}}))
 	kljuc := upit.Get("p")
 	provjera := o.get("/propisi/zakon-o-cuvanju-nasipa/dodaj-izmjenu/provjera?p="+kljuc, o.admin).Body.String()
-	for _, ima := range []string{"Tekst izmjene je pročitan", "nije prepoznato", `name="cilj-2"`, "Izaberite članak", `<option value="clanak-1">Članak 1.</option>`,
-		"Prepoznato 1 od 2 odredbi. 1 odredbu povežite sami.", "Članka 300. nema u propisu."} {
+	for _, ima := range []string{"Tekst izmjene je pročitan", "nije prepoznato", `name="cilj-2"`, "Izaberi članak", `<option value="clanak-1">Članak 1.</option>`,
+		"Prepoznato 1 od 2 odredbi. 1 odredbu poveži ručno.", "Članka 300. nema u propisu."} {
 		if !strings.Contains(provjera, ima) {
 			t.Errorf("provjera izmjene nema %q", ima)
 		}
@@ -405,7 +405,7 @@ func TestDodajIzmjenuOznakaUzClanak(t *testing.T) {
 		t.Errorf("obrazac izmjene propisa kojeg nema: %d", w.Code)
 	}
 	if w := o.posalji("/propisi/zakon-o-cuvanju-nasipa/dodaj-izmjenu", o.admin, url.Values{"nacin": {"tekst"}, "broj_nn": {"9/2027"}, "broj_akta": {"77"}}); w.Code != http.StatusUnprocessableEntity ||
-		!strings.Contains(w.Body.String(), "Zalijepite tekst akta") || !strings.Contains(w.Body.String(), "Dodaj izmjenu") {
+		!strings.Contains(w.Body.String(), "Zalijepi tekst akta") || !strings.Contains(w.Body.String(), "Dodaj izmjenu") {
 		t.Errorf("izmjena bez teksta: %d", w.Code)
 	}
 }

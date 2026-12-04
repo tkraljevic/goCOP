@@ -743,7 +743,7 @@ func retciUputa(p *models.Propis, iz *models.IzmjenaPropisa) []RedakUpute {
 	for _, u := range iz.Upute {
 		r := RedakUpute{Uputa: u, IzClanka: velikimSlovom(uIzmjeni[u.IzClanka]), Stanje: stanjeUpute(u), Upozorenje: u.Upozorenje}
 		if r.Upozorenje == "" && u.Blago {
-			r.Upozorenje = "Navodnik nije zatvoren u Narodnim novinama. Provjerite odredbu."
+			r.Upozorenje = "Navodnik nije zatvoren u Narodnim novinama. Provjeri odredbu."
 		}
 		for _, c := range u.Cilj.Clanci {
 			naziv := velikimSlovom(nazivi[c])

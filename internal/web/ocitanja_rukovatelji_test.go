@@ -68,7 +68,7 @@ func TestIzmjenaOcitanjaPoPravu(t *testing.T) {
 
 	w := posaljiObrazac(o.h.HandleUpdate, o.ana, o.anaOvl, "/readings/update", forma(o.perino, 150))
 	putanja, upit := preusmjerenje(t, w)
-	if putanja != "/readings/edit/"+o.perino.ID.String() || !strings.Contains(upit.Get("error"), "nemate pravo mijenjati") {
+	if putanja != "/readings/edit/"+o.perino.ID.String() || !strings.Contains(upit.Get("error"), "nemaš pravo mijenjati") {
 		t.Errorf("operaterka mijenja tuđe: %s %v", putanja, upit)
 	}
 	if cm := o.vodostajOcitanja(t, o.perino.ID); cm == nil || *cm != 102 {
@@ -112,7 +112,7 @@ func TestBrisanjeOcitanjaPoPravu(t *testing.T) {
 	o := novaOkolinaPrava(t)
 	w := posaljiObrazac(o.h.HandleDelete, o.ana, o.anaOvl, "/readings/delete", url.Values{"id": {o.anino.ID.String()}})
 	putanja, upit := preusmjerenje(t, w)
-	if putanja != "/readings" || !strings.Contains(upit.Get("error"), "nemate pravo brisati") {
+	if putanja != "/readings" || !strings.Contains(upit.Get("error"), "nemaš pravo brisati") {
 		t.Errorf("operaterka briše: %s %v", putanja, upit)
 	}
 	if o.vodostajOcitanja(t, o.anino.ID) == nil {
@@ -146,7 +146,7 @@ func TestNovoOcitanjeOdbijenoVracaNaObrazac(t *testing.T) {
 		"back": {"/readings?sector=P"}})
 	putanja, upit := preusmjerenje(t, w)
 	if putanja != "/readings/new" || upit.Get("station") != o.st.ID.String() || upit.Get("back") != "/readings?sector=P" ||
-		!strings.Contains(upit.Get("error"), "upišite vodostaj") {
+		!strings.Contains(upit.Get("error"), "upiši vodostaj") {
 		t.Errorf("odbijen upis: %s %v", putanja, upit)
 	}
 	if ukupno, _, _, err := o.ocitanja.Stats(context.Background()); err != nil || ukupno != 2 {
