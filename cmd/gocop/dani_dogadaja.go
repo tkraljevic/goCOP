@@ -49,7 +49,8 @@ type prepoznavanjeDogadaja struct {
 var errBezArhive = errors.New("na ovom računalu nema arhive vodostaja")
 
 // jednomDnevno prepoznaje dane i prorjeđuje stara izdanja ako danas još
-// nije; greška prepoznavanja se ponovi idući put
+// nije i nije blizu noćnog sažimanja; greška prepoznavanja se ponovi idući
+// put
 func (p *prepoznavanjeDogadaja) jednomDnevno(ctx context.Context, sad time.Time) {
 	dan := sad.In(models.Zagreb).Format(time.DateOnly)
 	if !p.mu.TryLock() {
@@ -59,7 +60,7 @@ func (p *prepoznavanjeDogadaja) jednomDnevno(ctx context.Context, sad time.Time)
 	if p.dan == "" {
 		p.dan = p.pamti.procitaj(ctx)
 	}
-	if p.dan == dan {
+	if p.dan == dan || blizuSazimanja(sad) {
 		return
 	}
 	potrosnja.Radi(ctx, potrosnja.DaniDogadaja, func(ctx context.Context) {
