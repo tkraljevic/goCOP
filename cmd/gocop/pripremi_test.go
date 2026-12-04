@@ -146,7 +146,7 @@ func TestPripremiPostavkeBezImenaUzPoznatuBazu(t *testing.T) {
 	cfg.DB = put
 	cfg.Node.ID = "drugo-ime"
 	var out bytes.Buffer
-	if kod := pripremiPostavke(cfg, postavke, "", &out); kod != 0 || !strings.Contains(out.String(), "Ime čvora ostaje pperic-server") {
+	if kod := pripremiPostavke(cfg, postavke, "", &out); kod != 0 || !strings.Contains(out.String(), "Ime računala ostaje pperic-server") {
 		t.Errorf("izlazni kod %d: %s", kod, out.String())
 	}
 	if b, _ := os.ReadFile(postavke); string(b) != "addr = \":80\"\n" {

@@ -25,14 +25,14 @@ const FileName = "gocop.toml"
 // Config su sve postavke koje se mogu zadati prije pokretanja
 type Config struct {
 	Addr string `toml:"addr" comment:"Adresa web sučelja. ':80' = port 80 na svim mrežnim karticama;\nkad je 80 zauzet, program sam prijeđe na 8080.\n  addr = ':8080'            # drugi port\n  addr = '127.0.0.1:8080'   # samo s ovog računala"`
-	DB   string `toml:"db" comment:"Baza čvora. Uz nju stoje ključ čvora (node-key) i ova datoteka:\npremještaj ih i kopiraj uvijek zajedno.\n  db = '/data/gocop.db'           # Docker, NAS\n  db = 'C:\\goCOP\\data\\gocop.db'   # Windows"`
+	DB   string `toml:"db" comment:"Baza ovog računala. Uz nju stoje ključ računala (node-key) i ova datoteka:\npremještaj ih i kopiraj uvijek zajedno.\n  db = '/data/gocop.db'           # Docker, NAS\n  db = 'C:\\goCOP\\data\\gocop.db'   # Windows"`
 	// Velike i rijetko pisane datoteke mogu stajati odvojeno od baze: na
 	// poslužitelju baza ide na brzi disk (SSD), a arhiva, izvorne datoteke,
 	// skenovi i paketi na veliki (mehanički). Prazno znači uz bazu.
 	Arhiva  string `toml:"arhiva" comment:"Datoteka arhive vodostaja i meteorologije (vodostaji.db, desetak GB).\nPrazno = uz bazu. Smije na drugi, veći disk, ali ne na mrežnu ni FUSE\nmapu (na NAS-u npr. /mnt/diskN, nikad /mnt/user).\n  arhiva = '/arhiva/vodostaji.db'   # disk montiran u Docker"`
 	Podaci  string `toml:"podaci" comment:"Mapa s izvornim datotekama arhive. Prazno = 'vodostaji'; relativna\nputanja računa se od mape iz koje se goCOP pokreće (pod Postavom i kao\nusluga sustava to je mapa baze).\n  podaci = '/arhiva/vodostaji'"`
 	Skenovi string `toml:"skenovi" comment:"Mapa za skenove i fotografije prijava s terena (u podmapi prijave).\nPrazno = mapa skenovi uz bazu.\n  skenovi = '/arhiva/skenovi'"`
-	Pakete  string `toml:"pakete" comment:"Mapa u koju čvor izdaje .cop pakete arhive. Prazno = 'pakete'\n(od mape iz koje se goCOP pokreće; pod Postavom i kao usluga sustava to je\nmapa baze).\n  pakete = '/arhiva/pakete'"`
+	Pakete  string `toml:"pakete" comment:"Mapa u koju računalo izdaje .cop pakete arhive. Prazno = 'pakete'\n(od mape iz koje se goCOP pokreće; pod Postavom i kao usluga sustava to je\nmapa baze).\n  pakete = '/arhiva/pakete'"`
 	// JavnaAdresa je adresa na kojoj je program dostupan izvana, npr.
 	// https://gocop.voda.hr; ide u QR kod na dokumentima. Prazno: QR nosi
 	// samo oznaku dokumenta.
@@ -46,20 +46,20 @@ type Config struct {
 	} `toml:"web"`
 
 	Node struct {
-		ID   string `toml:"id" comment:"Ime čvora u mreži: mala slova, brojke i crtica. Prazno = program ga\nizabere sam i upiše ovdje. Ne mijenjaj ga nakon prvog pokretanja:\npod njim čvor upisuje zapise, a drugi ga čvorovi pamte uz ključ.\n  id = 'cop-osijek-server'\n  id = 'pperic-thinkpad'"`
+		ID   string `toml:"id" comment:"Ime računala u mreži: mala slova, brojke i crtica. Prazno = program ga\nizabere sam i upiše ovdje. Ne mijenjaj ga nakon prvog pokretanja:\npod njim računalo upisuje zapise, a druga ga računala pamte uz ključ.\n  id = 'cop-osijek-server'\n  id = 'pperic-thinkpad'"`
 		Name string `toml:"name" comment:"Naziv koji drugi vide pri uparivanju. Prazno = ime računala.\n  name = 'COP Osijek (kućni server)'"`
 	} `toml:"node"`
 
 	Support struct {
 		Center      string `toml:"centar" comment:"Prazno = redak o dežurnom operateru se ne prikazuje.\n  centar = 'COP Osijek'"`
 		CenterPhone string `toml:"centar_telefon" comment:"Telefon na koji se javlja dežurni operater za vrijeme obrane.\n  centar_telefon = '031 123 456'"`
-	} `toml:"kontakt" comment:"Centar obrane od poplava ovog čvora, za stranicu prijave. Svaki čvor\nupisuje svoj; osobu za pomoć oko prijave program uzima iz registra."`
+	} `toml:"kontakt" comment:"Centar obrane od poplava ovog računala, za stranicu prijave. Svako\nračunalo upisuje svoj; osobu za pomoć oko prijave program uzima iz registra."`
 
 	Readings struct {
-		HistoryMonths int `toml:"povijest_mjeseci" comment:"Koliko mjeseci tuđih očitanja čvor drži iz razmjene. 0 = sve.\nVlastita i uvezena očitanja čuvaju se uvijek.\n  povijest_mjeseci = 12   # terenski laptop ili mobitel"`
+		HistoryMonths int `toml:"povijest_mjeseci" comment:"Koliko mjeseci tuđih očitanja računalo drži iz razmjene. 0 = sve.\nVlastita i uvezena očitanja čuvaju se uvijek.\n  povijest_mjeseci = 12   # terenski laptop ili mobitel"`
 		// MinutaPreuzimanja: krug preuzimanja ide po satu, a ne od
 		// pokretanja, pa prognoza izlazi uvijek u isto vrijeme
-		MinutaPreuzimanja int `toml:"minuta_preuzimanja" comment:"Minuta svakog sata (0–59) u kojoj čvor preuzima vodostaje s izvora;\nčvor koji izdaje prognozu izdaje je odmah potom. Hrvatske vode većinu\nvrijednosti punog sata objave u prvih deset minuta, a letve DHMZ-a tek\noko 40 minuta iza sata, pa je zadano 45: prognoza ide kad objavi i DHMZ.\n  minuta_preuzimanja = 2   # prognoza odmah, letve DHMZ-a stignu sat kasnije"`
+		MinutaPreuzimanja int `toml:"minuta_preuzimanja" comment:"Minuta svakog sata (0–59) u kojoj računalo preuzima vodostaje s izvora;\nračunalo koje izdaje prognozu izdaje je odmah potom. Hrvatske vode većinu\nvrijednosti punog sata objave u prvih deset minuta, a letve DHMZ-a tek\noko 40 minuta iza sata, pa je zadano 45: prognoza ide kad objavi i DHMZ.\n  minuta_preuzimanja = 2   # prognoza odmah, letve DHMZ-a stignu sat kasnije"`
 	} `toml:"vodostaji"`
 
 	// Karta je izvor pločica za prikaz položaja letve. Zadano je Wikimedijin
@@ -80,13 +80,13 @@ type Config struct {
 	} `toml:"posta"`
 
 	Sync struct {
-		ExchangePort  int      `toml:"exchange_port" comment:"Port razmjene s drugim čvorovima (TCP). 0 isključuje razmjenu."`
+		ExchangePort  int      `toml:"exchange_port" comment:"Port razmjene s drugim računalima (TCP). 0 isključuje razmjenu."`
 		PairPort      int      `toml:"pair_port" comment:"Port uparivanja; otvoren samo dok uparivanje traje."`
-		DiscoveryPort int      `toml:"discovery_port" comment:"Port pronalaženja čvorova na lokalnoj mreži (UDP). 0 isključuje."`
-		AutoSync      string   `toml:"auto_sync" comment:"Koliko se često čvor sam sinkronizira s poznatim čvorovima. '0' isključuje.\n  auto_sync = '1h'"`
-		Bootstrap     []string `toml:"bootstrap" comment:"Stalno dostupni čvorovi preko kojih se pronalaze ostali. Svaki\ndodatni pomaže kad jedan padne.\n  bootstrap = ['cop.primjer.hr', 'cop.voda.hr']"`
-		All           bool     `toml:"sve" comment:"true = čvor prati sve: očitanja i dnevnike svih područja i godina\n(uredski poslužitelj). false = samo ono što je označeno u programu\n(laptop, mobitel).\n  sve = true"`
-		Tailscale     bool     `toml:"tailscale" comment:"true = na računalu s Tailscaleom razmjena koristi i Tailscale adrese\ndrugih tvojih čvorova; false = razmjena radi kao da Tailscalea nema\n(za probu razmjene preko interneta). Na prijavu ne utječe."`
+		DiscoveryPort int      `toml:"discovery_port" comment:"Port pronalaženja računala na lokalnoj mreži (UDP). 0 isključuje."`
+		AutoSync      string   `toml:"auto_sync" comment:"Koliko se često računalo sinkronizira s poznatim računalima. '0' isključuje.\n  auto_sync = '1h'"`
+		Bootstrap     []string `toml:"bootstrap" comment:"Računala sa stalnom adresom preko kojih se pronalaze ostala. Svako\ndodatno pomaže kad jedno padne.\n  bootstrap = ['cop.primjer.hr', 'cop.voda.hr']"`
+		All           bool     `toml:"sve" comment:"true = računalo prati sve: očitanja i dnevnike svih područja i godina\n(uredski poslužitelj). false = samo ono što je označeno u programu\n(laptop, mobitel).\n  sve = true"`
+		Tailscale     bool     `toml:"tailscale" comment:"true = na računalu s Tailscaleom razmjena koristi i Tailscale adrese\ndrugih tvojih računala; false = razmjena radi kao da Tailscalea nema\n(za probu razmjene preko interneta). Na prijavu ne utječe."`
 		// Protokol je ime protokola mreže (certifikat, pronalaženje,
 		// uparivanje). Zadano je „gocop”. Drugo ime ima samo zasebna
 		// instanca s novom mapom podataka (TESTNA SIMULACIJA, „gocop-sim”):
@@ -116,7 +116,7 @@ type Povezivost struct {
 	// kojeg se ostala prijave za WEB sync. Uzima se samo odavde, nikad iz
 	// zapisa čvora u knjizi, jer taj zapis može promijeniti bilo koji član.
 	Sastajaliste        string `toml:"sastajaliste" comment:"Web adresa sastajališta za WEB sync, obično kućnog servera. Prazno = bez\nsastajališta.\n  sastajaliste = 'https://cop.primjer.hr'"`
-	SastajalisteCvor    string `toml:"sastajaliste_cvor" comment:"Ime čvora sastajališta u mreži; njegov ključ uzima se iz članstva.\n  sastajaliste_cvor = 'cop-osijek'"`
+	SastajalisteCvor    string `toml:"sastajaliste_cvor" comment:"Ime računala sastajališta u mreži; njegov ključ uzima se iz članstva.\n  sastajaliste_cvor = 'cop-osijek'"`
 	PosluziSastajaliste bool   `toml:"posluzi_sastajaliste" comment:"true = ovo računalo je sastajalište (samo kućni server, uz\nweb_sync_prijava = true)."`
 }
 
@@ -208,7 +208,7 @@ func Load(candidates []string) (Config, string, error) {
 
 // zaglavlje je uvod datoteke postavki: kad se čita, što ima prednost, gdje
 // piše što znači prazna vrijednost i najčešće izmjene.
-const zaglavlje = "# goCOP — postavke čvora\n" +
+const zaglavlje = "# goCOP — postavke računala\n" +
 	"#\n" +
 	"# Program čita ovu datoteku samo pri pokretanju: nakon izmjene ponovno\n" +
 	"# pokreni goCOP. Zastavica na naredbenom retku (npr. -addr :8080) ima\n" +
@@ -231,7 +231,7 @@ const PrimjerFileName = "gocop.toml.primjer"
 
 // zaglavljePrimjera stoji iznad uvoda u primjeru postavki.
 const zaglavljePrimjera = "# Ovo je primjer: program ga ne čita i piše ga iznova sa svakom\n" +
-	"# inačicom. Postavke čvora su u gocop.toml; odavde prepiši ono što trebaš.\n" +
+	"# inačicom. Postavke računala su u gocop.toml; odavde prepiši ono što trebaš.\n" +
 	"#\n"
 
 // ZapisiPrimjer zapisuje gocop.toml.primjer u mapu dir, sa zadanim
