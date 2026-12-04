@@ -85,7 +85,7 @@ func TestCuvanjeDanaNaPostavkama(t *testing.T) {
 	nema(stranica(upit+"&razlog=1", &models.UserPermissions{}), `action="/prognoze/postavke/cuvaj-dan"`, "Čuvaj cijeli dan")
 
 	kamo, poruka := posalji(h.CuvajDan, url.Values{"dan": {"2026-10-05"}, "sat": {"12"}, "razlog": {"  "}})
-	if !strings.Contains(kamo, "razlog=1") || poruka != "Dan nije označen: upišite zašto dan treba ostati cijeli." {
+	if !strings.Contains(kamo, "razlog=1") || poruka != "Dan nije označen: upiši zašto dan treba ostati cijeli." {
 		t.Errorf("prazan razlog: %s %q", kamo, poruka)
 	}
 	kamo, poruka = posalji(h.CuvajDan, url.Values{"dan": {"2026-10-05"}, "sat": {"12"}, "razlog": {"usporedba s mađarskom prognozom"}})

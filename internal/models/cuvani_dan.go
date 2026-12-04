@@ -32,7 +32,7 @@ const NajduziRazlogCuvanja = 500
 // Greške provjere oznake dana
 var (
 	ErrDanCuvanja    = errors.New("dan nije ispravan datum")
-	ErrRazlogCuvanja = errors.New("upišite zašto dan treba ostati cijeli")
+	ErrRazlogCuvanja = errors.New("upiši zašto dan treba ostati cijeli")
 	ErrDugRazlog     = errors.New("razlog je predug; najviše 500 znakova")
 )
 

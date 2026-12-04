@@ -49,7 +49,7 @@ func ProciscenaIkona(naziv string, svg []byte) (VlastitaIkona, error) {
 	ik := VlastitaIkona{Ime: imeIkone(naziv), Naziv: naziv, ViewBox: "0 0 24 24"}
 	switch {
 	case naziv == "" || ik.Ime == "v-":
-		return ik, errors.New("upišite naziv ikone")
+		return ik, errors.New("upiši naziv ikone")
 	case len([]rune(naziv)) > 40:
 		return ik, errors.New("naziv ikone je dulji od 40 znakova")
 	case len(svg) > NajvecaIkonaSVG:
