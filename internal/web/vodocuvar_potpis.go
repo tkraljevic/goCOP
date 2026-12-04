@@ -25,7 +25,7 @@ type potpisiIzvornika struct {
 // Ne obećava da će PDF stići: uz pretplatu bez PDF-ova ne stiže nikad, a
 // otpušten nakon roka ne traži se ponovno.
 const porukaPDFNijeOvdje = "PDF lista nije otvoren: na ovom računalu nema izvornika lista, PDF-a kakav je predan. " +
-	"Otvorite ga na računalu na kojem je list predan ili koje prati PDF-ove vodočuvarskog dnevnika."
+	"Otvori ga na računalu na kojem je list predan ili koje prati PDF-ove vodočuvarskog dnevnika."
 
 // simulacijaKljuca javlja potpisuje li se simuliranim ključem: gleda se
 // tuđim očima, u tom pogledu nastaju i upisi i opcija je uključena. Bez
@@ -60,13 +60,13 @@ func (h *VodocuvarHandler) potpisnikZa(r *http.Request, u *models.User, lozinka 
 	// izričito uključiti simulaciju, koja potpis i PDF vidljivo označava kao
 	// bezvrijedne.
 	if viewing, _ := ctx.Value(contextKeyViewing).(bool); viewing {
-		return nil, fmt.Errorf("gledanjem tuđim očima nije dopušteno potpisivanje; za test uključite Simulaciju ključa u postavkama")
+		return nil, fmt.Errorf("gledanjem tuđim očima nije dopušteno potpisivanje; za test uključi Simulaciju ključa u postavkama")
 	}
 	if !ps.Ima(ctx, u.ID.String()) {
 		return nil, nil
 	}
 	if lozinka == "" {
-		return nil, fmt.Errorf("upišite lozinku: njome otključavate svoj potpisni ključ")
+		return nil, fmt.Errorf("upiši lozinku: njome otključavaš svoj potpisni ključ")
 	}
 	return otkljucajUzOgranicenje(ctx, u, func() (*potpis.Potpisnik, error) { return ps.Potpisnik(ctx, u, lozinka) })
 }

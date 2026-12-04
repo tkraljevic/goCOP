@@ -191,10 +191,10 @@ func (s *JournalService) pripremiNalog(ctx context.Context, u *models.User, perm
 }
 
 // porukaDionicaNaloga kaže da dionica uz nalog nije s popisa
-const porukaDionicaNaloga = "dionica uz nalog mora biti dionica ovog branjenog područja: izaberite je s popisa ili ostavite prazno"
+const porukaDionicaNaloga = "dionica uz nalog mora biti dionica ovog branjenog područja: izaberi je s popisa ili ostavi prazno"
 
 // porukaDionicaPomoci kaže izvođaču da dionica nije s popisa
-const porukaDionicaPomoci = "dionica mora biti dionica sektora na kojoj traje obrana: izaberite je s popisa"
+const porukaDionicaPomoci = "dionica mora biti dionica sektora na kojoj traje obrana: izaberi je s popisa"
 
 // provjeriDionicuNaloga odbija dionicu uz upis u dnevniku usluge koja nije
 // s popisa: izvođaču dionica sektora na kojoj traje obrana
