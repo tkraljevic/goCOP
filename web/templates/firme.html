@@ -53,7 +53,7 @@
 <p class="dio-podnozje">{{len .Contractors}} {{uzBroj (len .Contractors) "firma" "firme" "firmi"}}</p>
 {{else}}
 <p class="reg-empty">
-  Još nema nijedne firme. {{if $smijeNovu}}{{if .Sectors}}Upišite prvu, pa je vežite na {{terml "podrucja"}} na kojima radi.{{else}}Prvo upišite ustroj: {{terml "sektori"}} i {{terml "podrucja"}}.{{end}}{{else}}Upisuje ih globalni administrator ili ovlaštenik za praćenje ugovora za svoje {{terml "podrucje"}}.{{end}}
+  Još nema nijedne firme. {{if $smijeNovu}}{{if .Sectors}}Upiši prvu, pa je veži na {{terml "podrucja"}} na kojima radi.{{else}}Prvo upiši ustroj: {{terml "sektori"}} i {{terml "podrucja"}}.{{end}}{{else}}Upisuje ih globalni administrator ili ovlaštenik za praćenje ugovora za svoje {{terml "podrucje"}}.{{end}}
 </p>
 {{end}}
 

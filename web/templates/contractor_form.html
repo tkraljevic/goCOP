@@ -63,7 +63,7 @@
 
   <section class="list-kartica">
   <h3>Područja rada</h3>
-  <p class="form-help">Označite {{terml "podrucja"}} na kojima firma radi po ugovoru; više firmi smije dijeliti isto mjesto.</p>
+  <p class="form-help">Označi {{terml "podrucja"}} na kojima firma radi po ugovoru; više firmi smije dijeliti isto mjesto.</p>
   {{range .Sectors}}
   {{$otvoren := or $jedan (index $.SectorChecked .ID)}}
   {{range .Areas}}{{if index $.AreaChecked .ID}}{{$otvoren = true}}{{end}}{{end}}
