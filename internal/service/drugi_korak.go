@@ -101,7 +101,7 @@ var (
 	ErrOblikKoda             = errors.New("upiši PIN od 6 znamenki ili kod oblika R3-XXXX-XXXX ili P-XXXX-XXXX")
 	ErrPonovnoPrerano        = errors.New("novi PIN može se tražiti najranije minutu nakon prethodnog")
 	ErrSlanjeOgraniceno      = errors.New("poslano je previše PIN-ova; pričekaj nekoliko minuta ili upiši rezervni kod")
-	ErrNemaPosiljatelja      = errors.New("na ovom čvoru nije upisan račun za slanje PIN-a")
+	ErrNemaPosiljatelja      = errors.New("na ovom računalu nije upisan račun za slanje PIN-a")
 	ErrPosiljateljNeispravan = errors.New("poslužitelj e-pošte odbio je lozinku računa za slanje PIN-a; administrator je mora upisati ponovno")
 	ErrSlanjeZastalo         = errors.New("slanje PIN-a privremeno ne radi (veza s poslužiteljem e-pošte)")
 	ErrPINNijePoslan         = errors.New("PIN nije poslan")
@@ -110,15 +110,15 @@ var (
 	ErrAdresaNijeDopustena   = errors.New("PIN se šalje samo na službenu adresu e-pošte ili na adresu koju je potvrdio administrator")
 	ErrZajednickaAdresa      = errors.New("istu adresu e-pošte ima još netko, pa se PIN na nju ne šalje")
 	ErrTudjimOcima           = errors.New("dok gledaš tuđim očima, ovo nije dopušteno; vrati se svojim očima")
-	ErrProbaPotrebna         = errors.New("PIN izvana može se uključiti tek nakon uspješnog probnog PIN-a na ovom čvoru")
-	ErrNemaKljucaPrijave     = errors.New("ključ čvora za drugi korak prijave nije postavljen")
+	ErrProbaPotrebna         = errors.New("PIN izvana može se uključiti tek nakon uspješnog probnog PIN-a na ovom računalu")
+	ErrNemaKljucaPrijave     = errors.New("ključ računala za drugi korak prijave nije postavljen")
 	ErrPromjenaAdreseIzvana  = errors.New("adresu e-pošte ne možeš mijenjati izvana: promijeni je iz ureda (lokalna mreža) ili zamoli administratora")
 	ErrAdresaPrijeLozinke    = errors.New("adresu e-pošte možeš promijeniti tek nakon što postaviš novu lozinku")
 )
 
 // Greške uključivanja PIN-a i promjene adrese; poruke su za korisnika
 var (
-	ErrUkljuciIzvana            = errors.New("PIN se uključuje na javnoj adresi čvora kroz koji se ljudi prijavljuju izvana, nakon probnog PIN-a na tom čvoru")
+	ErrUkljuciIzvana            = errors.New("PIN se uključuje na javnoj adresi računala kroz koje se ljudi prijavljuju izvana, nakon probnog PIN-a na tom računalu")
 	ErrVlastitaAdresaIzAdresara = errors.New("svoju adresu e-pošte ne mijenjaš iz adresara: promijeni je na svom profilu (iz ureda, uz trenutnu lozinku)")
 	ErrAdresaZauzeta            = errors.New("tu adresu e-pošte već ima drugi djelatnik; javi administratoru")
 )
@@ -1083,7 +1083,7 @@ func (d *DrugiKorak) PosaljiProbniPIN(ctx context.Context, actor *models.UserPer
 	}
 	m := porukaPIN(adresa, pin, "", d.sad())
 	m.Predmet = "goCOP: probni kod za prijavu"
-	m.Tekst = "Ovo je probna poruka: račun za slanje PIN-a na ovom čvoru radi.\n\n" + m.Tekst
+	m.Tekst = "Ovo je probna poruka: račun za slanje PIN-a na ovom računalu radi.\n\n" + m.Tekst
 	if err := d.posalji(ctx, brojiloPIN, u.ID.String(), m, true); err != nil {
 		return "", err
 	}

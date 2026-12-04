@@ -58,7 +58,7 @@ func TestPostojeciCvorBezKljucaNeKrece(t *testing.T) {
 	// namjerno promijenjeno: N05. Uputu korisniku piše aplikacija iz polja
 	// greške; ovdje ostaje kratak tekst s putovima.
 	poruka := err.Error()
-	if want := "nema ključa čvora " + kljuc + ", a baza " + put + " već ima podatke"; poruka != want {
+	if want := "nema ključa računala " + kljuc + ", a baza " + put + " već ima podatke"; poruka != want {
 		t.Errorf("poruka:\n%s\nočekivano:\n%s", poruka, want)
 	}
 	if nema.Postavke != "" || strings.Contains(poruka, "postavki") {
@@ -80,7 +80,7 @@ func TestOdbijanjeKadNemaNiPostavki(t *testing.T) {
 	// namjerno promijenjeno: N05. Uputu korisniku piše aplikacija iz polja
 	// greške; ovdje ostaje kratak tekst s putovima, i da ni postavki nema.
 	poruka := e.Error()
-	want := "nema ključa čvora " + e.Kljuc + ", a baza " + e.Baza + " već ima podatke; uz bazu nema ni postavki " + e.Postavke
+	want := "nema ključa računala " + e.Kljuc + ", a baza " + e.Baza + " već ima podatke; uz bazu nema ni postavki " + e.Postavke
 	if poruka != want {
 		t.Errorf("poruka:\n%s\nočekivano:\n%s", poruka, want)
 	}

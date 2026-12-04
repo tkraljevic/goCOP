@@ -268,7 +268,7 @@ func (h *PostavljanjeHandler) PrikaziLozinke(w http.ResponseWriter, r *http.Requ
 	d.Dopusteno = h.dopustenoLozinke(r, kod)
 	status := http.StatusOK
 	if !d.Dopusteno && kod != "" {
-		d.Error = "Kod ne vrijedi. Prepiši ga iz dnevnika čvora (redak „Postavljanje: …”)."
+		d.Error = "Kod ne vrijedi. Prepiši ga iz dnevnika programa (redak „Postavljanje: …”)."
 		status = http.StatusForbidden
 	}
 	h.iscrtajLozinke(w, status, d)
