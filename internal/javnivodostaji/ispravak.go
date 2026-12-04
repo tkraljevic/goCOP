@@ -38,7 +38,7 @@ import (
 
 const (
 	// rasponIspravka je koliko se unatrag gledaju ručna očitanja. Dva koja se
-	// potvrđuju moraju biti unutar tog raspona.
+	// potvrđuju moraju biti unutar tog raspona, razmaknuta najviše toliko.
 	rasponIspravka = 10 * 24 * time.Hour
 	// uzRedak i uzUpisano su koliko daleko od ručnog očitanja smije biti
 	// vrijednost mjernog uređaja s kojom se uspoređuje: redak s izvora i
@@ -76,11 +76,12 @@ func (u *Uvoznik) ispraviPoRucnom(ctx context.Context, st *models.Station, podri
 	if !ima {
 		return nil
 	}
-	upisana, err := u.Spremiste.Vodostaji(ctx, st.ID.String(), od.Add(-rasponIspravka), do.Add(time.Minute))
+	pocetak := od.Add(-rasponIspravka)
+	upisana, err := u.Spremiste.Vodostaji(ctx, st.ID.String(), pocetak, do.Add(time.Minute))
 	if err != nil {
 		return err
 	}
-	odbaceni, err := u.Spremiste.OdbaceniSati(ctx, st.ID.String(), od.Add(-rasponIspravka), do.Add(time.Minute))
+	odbaceni, err := u.Spremiste.OdbaceniSati(ctx, st.ID.String(), pocetak, do.Add(time.Minute))
 	if err != nil {
 		return err
 	}
@@ -89,7 +90,7 @@ func (u *Uvoznik) ispraviPoRucnom(ctx context.Context, st *models.Station, podri
 	// retke izvora; upisano očitanje s vrijednošću uređaja iznad granice
 	// letve ostaje kakvo jest.
 	valjani, upisana := zaIspravak(st, redci, upisana, odbaceni, u.granicaZa(ctx, st.Code).Najvise())
-	plan := sloziPlanIspravka(upisana, valjani, podrijetlo, st.Umjeri)
+	plan := sloziPlanIspravka(upisana, valjani, podrijetlo, pocetak, st.Umjeri)
 	for i := range redci {
 		ispraviRedak(&redci[i], plan.pomakU(redci[i].Kad))
 	}
@@ -171,23 +172,37 @@ func ispraviRedak(r *Redak, pomak int) {
 }
 
 // sloziPlanIspravka prolazi ručna očitanja redom i odlučuje koji ispravak
-// vrijedi iza svakoga. umjeri preračunava vrijednost uređaja na letvu.
-func sloziPlanIspravka(upisana []models.UpisanoOcitanje, redci []Redak, podrijetlo string, umjeri func(int) int) planIspravka {
+// vrijedi iza svakoga. Ručno prije početka raspona (pocetak) ne mijenja plan,
+// nego samo može potvrditi prvo u rasponu, kao dok je i samo bilo u rasponu;
+// inače bi potvrđeni ispravak nestao čim prvo od dva potvrdna ispadne iz
+// raspona. Dva ručna razmaknuta više od rasponIspravka ne potvrđuju se.
+// umjeri preračunava vrijednost uređaja na letvu.
+func sloziPlanIspravka(upisana []models.UpisanoOcitanje, redci []Redak, podrijetlo string, pocetak time.Time, umjeri func(int) int) planIspravka {
 	rucna, preuzeta := razvrstajUpisana(upisana, podrijetlo)
-	vrijedi := pocetniIspravak(rucna, preuzeta, umjeri)
+	prvo := slices.IndexFunc(rucna, func(o models.UpisanoOcitanje) bool { return !o.Kad.Before(pocetak) })
+	if prvo < 0 {
+		prvo = len(rucna)
+	}
+	vrijedi := pocetniIspravak(rucna[prvo:], preuzeta, umjeri)
 	plan := planIspravka{{pomak: vrijedi}}
 	var prethodna *int
-	for _, r := range rucna {
+	var prethodnaKad time.Time
+	for i, r := range rucna {
 		sirovo, ima := sirovoU(r.Kad, redci, preuzeta, umjeri)
 		if !ima {
 			continue
 		}
 		razlika := r.Cm - sirovo
-		if novi := noviIspravak(razlika, vrijedi, prethodna); novi != vrijedi {
-			plan = append(plan, odsjecakIspravka{od: r.Kad, pomak: novi})
-			vrijedi = novi
+		if r.Kad.Sub(prethodnaKad) > rasponIspravka {
+			prethodna = nil
 		}
-		prethodna = &razlika
+		if i >= prvo {
+			if novi := noviIspravak(razlika, vrijedi, prethodna); novi != vrijedi {
+				plan = append(plan, odsjecakIspravka{od: r.Kad, pomak: novi})
+				vrijedi = novi
+			}
+		}
+		prethodna, prethodnaKad = &razlika, r.Kad
 	}
 	return plan
 }
