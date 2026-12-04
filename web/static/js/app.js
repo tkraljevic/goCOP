@@ -248,7 +248,7 @@ let upisanoUObrazac = false;
 // nešto upisano ili su na stranici rezervni kodovi koji se vide samo jednom
 function osvjeziAkoSmije(poruka) {
   if (upisanoUObrazac || document.getElementById("rezervni-kodovi")) {
-    showToast(poruka + ". Stranica se nije osvježila da ne izgubiš upisano; osvježi je kad završi.");
+    showToast(poruka + ". Stranica se nije osvježila da ne izgubiš upisano; osvježi je kad završiš.");
     return;
   }
   showToast(poruka);
