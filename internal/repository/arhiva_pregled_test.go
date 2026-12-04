@@ -255,12 +255,13 @@ func TestPregledNizaPronosSeZbraja(t *testing.T) {
 	}
 }
 
-// Jedno očitanje je i najniže i najviše; datum se uzima po UTC-u. Mjesna
-// zona se namjerno pomiče od UTC-a, jer je CI u UTC-u i tamo bi svaki
-// datum prošao. Zato test ne smije biti paralelan.
+// Jedno očitanje je i najniže i najviše. Datum je dan po našem vremenu
+// (29. 2. u 23 h UTC je 1. 3. u ponoć), bez obzira na zonu računala; godine
+// i mjeseci i dalje se slažu po UTC-u. Mjesna zona se namjerno pomiče od
+// našeg vremena, da se vidi da je ne čita. Zato test ne smije biti paralelan.
 func TestPregledNizaJednoOcitanje(t *testing.T) {
 	mjesna := time.Local
-	time.Local = time.FixedZone("CET", 3600)
+	time.Local = time.FixedZone("daleko", -5*3600)
 	t.Cleanup(func() { time.Local = mjesna })
 	r := arhivaZaPregled(t, jednoOcitanje())
 	p, err := r.Pregled(context.Background(), 4)
@@ -268,11 +269,11 @@ func TestPregledNizaJednoOcitanje(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []models.HidroGodina{{Godina: 2024, Zapisa: 1, Min: -12, Max: -12,
-		MinNa: "2024-02-29", MaxNa: "2024-02-29", Srednjak: -12, Zbroj: -12}}
+		MinNa: "2024-03-01", MaxNa: "2024-03-01", Srednjak: -12, Zbroj: -12}}
 	if !reflect.DeepEqual(p.Godine, want) {
 		t.Errorf("godine %+v", p.Godine)
 	}
-	if p.Min != -12 || p.Max != -12 || p.MinNa != "2024-02-29" || p.MaxNa != "2024-02-29" || p.Srednjak != -12 {
+	if p.Min != -12 || p.Max != -12 || p.MinNa != "2024-03-01" || p.MaxNa != "2024-03-01" || p.Srednjak != -12 {
 		t.Errorf("pregled %+v", p)
 	}
 	if len(p.Mjeseci) != 1 || p.Mjeseci[0].Mjesec != 2 || p.Trajanje != nil {
