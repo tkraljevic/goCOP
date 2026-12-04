@@ -859,7 +859,7 @@ func (s *AktService) Ovjeri(ctx context.Context, perms *models.UserPermissions, 
 	if err := potvrdeOvjere(u, a, p, s.PregledPrimatelja(ctx, a), time.Now()); err != nil {
 		return nil, nil, err
 	}
-	return s.zakljuciOvjeru(ctx, perms, u, a, time.Now())
+	return s.zakljuciOvjeru(ctx, perms, u, a, time.Now(), nil)
 }
 
 // ovjeraSvojimOcima: akt ovjerava prijavljena osoba svojim očima
@@ -1058,13 +1058,15 @@ func (s *AktService) Storniraj(ctx context.Context, perms *models.UserPermission
 	if err := s.provjeriStorno(ctx, perms, u, a, razlog); err != nil {
 		return nil, nil, err
 	}
+	procitano := a.UpdatedAt
 	a.Storno = &models.StornoAkta{PonistioID: u.ID.String(), Ponistio: u.FullName, PonistenoAt: time.Now().UTC().Truncate(time.Second),
 		Razlog: strings.TrimSpace(razlog), Cvor: s.cvor}
 	if len(s.kljuc) == ed25519.PrivateKeySize {
 		a.Storno.KljucCvora = razmjena.PublicKeyString(s.kljuc.Public().(ed25519.PublicKey))
 		a.Storno.Potpis = base64.StdEncoding.EncodeToString(ed25519.Sign(s.kljuc, a.PorukaStorna()))
 	}
-	if err := s.repo.SaveAkt(ctx, a); err != nil {
+	// drugo poništenje ili zamjena skena upisani u međuvremenu se ne gaze
+	if err := s.repo.SaveAktIstuVerziju(ctx, a, procitano); err != nil {
 		return nil, nil, err
 	}
 	// akt je poništen: povijest obrane usklađuje se i kad veza pukne
@@ -1130,8 +1132,9 @@ func (s *AktService) smijeStornirati(ctx context.Context, perms *models.UserPerm
 // čvora, spremanje i usklađivanje obrane na dionicama. potpisnikPerms su
 // ovlasti onoga tko akt ovjerava (za "u.z." i potpisnika). Stanje obrane na
 // dionicama mijenja se ovlašću samog akta, ne ovlastima onoga tko radnju
-// izvodi u programu.
-func (s *AktService) zakljuciOvjeru(ctx context.Context, potpisnikPerms *models.UserPermissions, u *models.User, a *models.Akt, sad time.Time) (*models.Akt, []string, error) {
+// izvodi u programu. sken je sken potpisanog akta kad se akt ovjerava
+// skenom: postaje izvornik u istom upisu, pa ostaje samo uz ovjeren akt.
+func (s *AktService) zakljuciOvjeru(ctx context.Context, potpisnikPerms *models.UserPermissions, u *models.User, a *models.Akt, sad time.Time, sken *repository.Izvornik) (*models.Akt, []string, error) {
 	a.Godina = a.Vrijedi.In(models.Zagreb).Year()
 	a.Status = models.AktOvjeren
 	a.OvjerioID, a.Ovjerio, a.OvjerenoAt, a.Cvor = u.ID.String(), u.FullName, &sad, s.cvor
@@ -1140,7 +1143,7 @@ func (s *AktService) zakljuciOvjeru(ctx context.Context, potpisnikPerms *models.
 	// Broj se dodjeljuje u istom koraku u kojem se akt upisuje, pa ga ovaj
 	// čvor ne može dati dvaput (Odluke (8. 10. 2026.), pitanje 4); potpis
 	// ključem čvora pokriva i oznaku, pa nastaje tek kad je broj poznat.
-	if err := s.repo.OvjeriAkt(ctx, a, s.potpisiKljucemCvora); err != nil {
+	if err := s.repo.OvjeriAktSaSkenom(ctx, a, s.potpisiKljucemCvora, sken); err != nil {
 		return nil, nil, err
 	}
 	// akt je ovjeren: ostali koraci ne ovise o vezi s preglednikom
@@ -1291,10 +1294,7 @@ func (s *AktService) UcitajSkenirani(ctx context.Context, perms *models.UserPerm
 	}
 	h := sha256.Sum256(pdf)
 	a.Rucno = &models.RucniPotpis{PotpisnikID: potpisnik.ID.String(), Potpisnik: potpisnik.FullName, Sazetak: hex.EncodeToString(h[:]), Ucitao: u.FullName, UcitanoAt: time.Now()}
-	if err := s.repo.SaveIzvornik(ctx, &repository.Izvornik{AktID: a.ID, PDF: pdf, Sazetak: a.Rucno.Sazetak}); err != nil {
-		return nil, nil, err
-	}
-	return s.zakljuciOvjeru(ctx, potpisnikPerms, potpisnik, a, time.Now())
+	return s.zakljuciOvjeru(ctx, potpisnikPerms, potpisnik, a, time.Now(), &repository.Izvornik{AktID: a.ID, PDF: pdf, Sazetak: a.Rucno.Sazetak})
 }
 
 // smijeUcitatiSken: sken ovjere učitava osoba koja akt smije ovjeriti,
