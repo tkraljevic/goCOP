@@ -637,8 +637,6 @@
       nadogradnje.”</p>
     <p>Broj drugog računala je iz zadnje razmjene s njim.
       Kad ona nije od danas, piše i kad ga je javilo.</p>
-    <p><strong>Izdanje 0.0.38 i starije.</strong>
-      Računalo s izdanjem 0.0.38 ili starijim taj broj ne javlja, pa uz njega toga retka nema.</p>
     <p><strong>Poznati zapis.</strong> Zapis koji stariji program već poznaje, a
       promijenio ga je noviji, vidi se odmah, ali se ne može mijenjati dok se goCOP ne
       nadogradi.</p>
@@ -928,9 +926,6 @@
       kvačice pokazuje samo svoja.</p>
     <p>Redak <em>Bez nasipa</em> tada ostaje samo kad poddionica ima objekte izvan nasipa. Ostaje
       i kad postoji naselje čiji je nasip u međuvremenu preimenovan ili uklonjen.</p>
-    <p><strong>Starije izdanje u mreži.</strong> Kvačice uključuj tek kad sva računala u mreži
-      imaju 0.0.46 ili novije izdanje. Kad dionicu spremi računalo sa starijim izdanjem, kvačice
-      se izgube i treba ih ponovno uključiti. Naselja se pritom ne gube.</p>
 
     <h4 id="dionica-nasipi-objekti">Uz koji nasip stoji objekt</h4>
     <p>Ovaj dio je za one koji upisuju objekte u dionicu. Kaže uz koji nasip ih program stavlja na
@@ -3625,10 +3620,6 @@
     <p><strong>Vodočuvari.</strong> Vodočuvari zadano nemaju modul Dokumenti, pa ovjeren akt ne
       otvaraju. O aktu doznaju iz bilješke koju program upiše na njihov dnevni list i iz trake
       stanja obrane na Naslovnoj. Akt mogu otvoriti tek ako im administrator uključi Dokumente.</p>
-    <p><strong>Starije izdanje programa.</strong> Ova prava provjerava računalo s novim izdanjem
-      programa. Računalo sa starijom verzijom (0.0.34) i dalje pušta da nacrt sastavi ili mijenja i
-      netko izvan centra, kao i dosad. Takav nacrt ili izmjena stiže razmjenom i zamjenjuje
-      neovjereni nacrt, a tko ga je mijenjao, uz nacrt ne piše.</p>
 
     <h4 id="akti-primatelji">Primatelji akta</h4>
     <p>Popis primatelja akta („O tome obavijest”) program slaže iz registara: primatelja sektora,
@@ -4521,8 +4512,6 @@
     <p><strong>Tko ne potvrđuje.</strong> Vlastitu adresu nitko ne potvrđuje, ni administrator.
       Administrator sektora ili područja potvrdu ne daje ni ne uklanja.
       Ni tuđim očima potvrda se ne daje ni ne uklanja: za to se prijavi kao ti.</p>
-    <p><strong>Starije izdanje programa.</strong> Izdanje 0.0.26-alfa potvrdu prenosi i čuva, ali na
-      adresu izvan domene PIN ne šalje.</p>
   </div>
   </div>
   {{template "pomocPoglavljeNav" (list "Potpisi i izvornici" "#potpisi" "Registri" "#registers")}}
@@ -4887,8 +4876,7 @@
 
     <h4 id="admin-pin-cvorovi">PIN na više računala i iz lokalne mreže</h4>
     <p>Kad globalni administrator uključi PIN za prijavu izvana, sklopka kao zajednička postavka
-      stiže svim računalima. Svako računalo dostupno kroz tunel mora imati 0.0.26-alfa ili novije
-      izdanje, jer starije PIN ne traži.</p>
+      stiže svim računalima.</p>
     <p><strong>Računalo bez pošiljatelja.</strong> Računalo bez pošiljatelja tada ne šalje PIN, nego
       traži rezervni ili privremeni kod. Ako je takvo računalo u zadnjih sedam dana primilo prijavu
       izvana, na njegovoj ulaznoj stranici administracije stoji traka upozorenja, a kartica PIN
@@ -5230,9 +5218,6 @@
       čekaju.</p>
     <p><strong>Računalo bez ključa mreže.</strong> Na računalima bez ključa mreže popis se samo
       vidi, uz napomenu gdje se odlučuje.</p>
-    <p><strong>Nadogradnja.</strong> Računalo s ključem mreže nadogradi prvo. Ako ono radi
-      programom starijim od 0.0.47-alfa, promjene prava s drugih računala čekaju i nitko ih ne
-      može potvrditi. Između novijih izdanja računalo s ključem potvrđuje normalno.</p>
     <p><strong>Računalo izvan mreže.</strong> Računalo koje još nije u mreži o promjenama prava
       odlučuje samo za sebe, na isti način.</p>
 
@@ -5595,8 +5580,6 @@
       tako donosi cijelu arhivu, sa stranim i meteorološkim letvama.</p>
     <p>Rok držanja vrijedi i za pakete. Kad istekne, paket se makne s računala, a arhiva ostaje
       ugrađena.</p>
-    <p><strong>Polje Od godine.</strong> Kad pravilo <em>Sve vrste</em> ima popunjeno polje
-      <em>Od godine</em>, paket šalje samo računalo s izdanjem 0.0.38 ili novijim.</p>
 
     <h4 id="profil-brisanje">Brisanje s računala</h4>
     <p>Globalni administrator na stranici <em>Što ovo računalo prati</em> s računala briše ono što
@@ -5737,7 +5720,7 @@
       <li>ograničenja prijave i mrežnih zahtjeva,</li>
       <li>administratorsko odobravanje uparivanja.</li>
     </ul>
-    <p>Od 0.0.26-alfa prijava izvana može tražiti PIN. Prekidač za to je zadano isključen.</p>
+    <p>Prijava izvana može tražiti PIN. Prekidač za to je zadano isključen.</p>
     <p>Članstva i ovlasti za primanje drugih računala imaju potpisan opoziv. Opoziv djeluje na
       drugom računalu kad mu stigne razmjenom.</p>
     <p>Potpisane ovlasti izdavatelja prognoza i arhiva te trenutačna dostava opoziva
@@ -5746,10 +5729,6 @@
     <h4 id="oprogramu-nadogradnja">Nadogradnja i instalacija</h4>
     <p>Tko nadograđuje goCOP na računalu, prije toga treba izraditi sigurnosnu kopiju i uskladiti
       izdanja svih računala.</p>
-    <p>Stanje obrane s poništenim aktima zahtijeva 0.0.34-alfa ili novije. Pravila iz
-      0.0.35-alfa vrijede na svakom računalu s tom inačicom, a računalo na 0.0.34 zadržava staro
-      ponašanje. Zato sva računala treba nadograditi, da bi cijela mreža radila po istim
-      pravilima.</p>
     <p>Instalacija i uvjeti izlaganja računala mreži opisani su u <code>docs/INSTALACIJA.md</code>
       uz izvorni kod. Verzija pokrenutog programa prikazana je u podnožju.</p>
 
