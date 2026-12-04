@@ -33,7 +33,7 @@ type Tocka struct {
 func (g *Geokoder) Nadji(ctx context.Context, upit string) (*Tocka, error) {
 	upit = strings.TrimSpace(upit)
 	if upit == "" {
-		return nil, errors.New("upišite adresu ili mjesto")
+		return nil, errors.New("upiši adresu ili mjesto")
 	}
 	base := g.BaseURL
 	if base == "" {
@@ -65,11 +65,11 @@ func (g *Geokoder) Nadji(ctx context.Context, upit string) (*Tocka, error) {
 		return nil, fmt.Errorf("odgovor OpenStreetMapa nije čitljiv: %w", err)
 	}
 	if len(out) == 0 {
-		return nil, fmt.Errorf("za „%s” nije nađeno mjesto; pokušajte samo s gradom", upit)
+		return nil, fmt.Errorf("za „%s” nije nađeno mjesto; pokušaj samo s gradom", upit)
 	}
 	lat, lon, ok := koordinate(out[0].Lat, out[0].Lon)
 	if !ok {
-		return nil, fmt.Errorf("OpenStreetMap je za „%s” vratio neispravne koordinate; pokušajte ponovno", upit)
+		return nil, fmt.Errorf("OpenStreetMap je za „%s” vratio neispravne koordinate; pokušaj ponovno", upit)
 	}
 	return &Tocka{Lat: lat, Lon: lon, Naziv: out[0].DisplayName}, nil
 }

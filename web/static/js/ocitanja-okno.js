@@ -57,7 +57,7 @@
       }).catch(function () {
         // bez popisa letva radi kao i prije; već učitan popis ostaje
         if (!okno.firstElementChild) okno.hidden = true;
-        else if (rukom && window.showToast) window.showToast('Popis nije osvježen. Provjerite vezu i pokušajte ponovno.');
+        else if (rukom && window.showToast) window.showToast('Popis nije osvježen. Provjeri vezu i pokušaj ponovno.');
       }).then(gotovo);
     }
 

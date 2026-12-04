@@ -39,6 +39,7 @@ type brisanjeJavnih struct {
 	zaboravi func(context.Context, time.Time) (repository.IshodZaborava, error)
 	obrana   func(context.Context) (string, bool)
 	dan      string // dan zadnjeg uspješnog brisanja
+	pamti    *pamcenjeDana
 }
 
 // granicaJavnih je ponoć dana prije DrziJavnaDana dana, po zagrebačkom
@@ -48,16 +49,19 @@ func granicaJavnih(sad time.Time) time.Time {
 	return time.Date(l.Year(), l.Month(), l.Day(), 0, 0, 0, 0, models.Zagreb)
 }
 
-// jednomDnevno briše ako danas još nije i ne traje obrana; greška se
-// ponovi idući sat
+// jednomDnevno briše ako danas još nije, ne traje obrana i nije blizu
+// noćnog sažimanja; greška se ponovi idući sat
 func (b *brisanjeJavnih) jednomDnevno(ctx context.Context, sad time.Time) {
 	dan := sad.In(models.Zagreb).Format(time.DateOnly)
-	if b.dan == dan {
+	if b.dan == "" {
+		b.dan = b.pamti.procitaj(ctx)
+	}
+	if b.dan == dan || blizuSazimanja(sad) {
 		return
 	}
 	if akti, traje := b.obrana(ctx); traje {
 		log.Printf("brisanje starih javnih očitanja: traje obrana (%s), danas se ne briše", akti)
-		b.dan = dan
+		b.zavrsi(ctx, dan)
 		return
 	}
 	potrosnja.Radi(ctx, potrosnja.BrisanjeJavnih, func(ctx context.Context) {
@@ -71,8 +75,14 @@ func (b *brisanjeJavnih) jednomDnevno(ctx context.Context, sad time.Time) {
 			log.Printf("brisanje starih javnih očitanja, ponovit će se idući sat: %v", err)
 			return
 		}
-		b.dan = dan
+		b.zavrsi(ctx, dan)
 	})
+}
+
+// zavrsi zapamti da je posao za dan gotov, i u bazi
+func (b *brisanjeJavnih) zavrsi(ctx context.Context, dan string) {
+	b.dan = dan
+	b.pamti.zapisi(ctx, dan)
 }
 
 // pokreniBrisanjeJavnih vrti brisanje u pozadini: prvi put malo nakon

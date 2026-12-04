@@ -229,7 +229,7 @@ func TestPocetnaZaRacunBezUloge(t *testing.T) {
 			t.Errorf("%s: čeka ulogu %v", x.opis, got)
 		}
 	}
-	const recenica = "Vaš račun čeka da mu administrator dodijeli ulogu. Dotad možete samo gledati."
+	const recenica = "Tvoj račun čeka da mu administrator dodijeli ulogu. Dotad možeš samo gledati."
 	for _, ceka := range []bool{true, false} {
 		html := iscrtaj(t, "dashboard.html", DashboardViewData{CurrentUser: &models.User{FullName: "Ivo Novak"},
 			Perms: &models.UserPermissions{}, CekaUlogu: ceka})

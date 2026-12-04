@@ -11,6 +11,7 @@ import (
 
 	"gocop/internal/db"
 	"gocop/internal/models"
+	"gocop/internal/potrosnja"
 )
 
 // bazaSPraznim je mala baza u kojoj je većina stranica prazna
@@ -48,22 +49,24 @@ func sazimanjeZaTest(b *sql.DB, put string, slobodno uint64, obrana bool) *nocno
 		trajeObrana: func(time.Time) (bool, error) { return obrana, nil },
 		slobodno:    func(string) (uint64, error) { return slobodno, nil },
 		treba:       func(z db.Zauzece) bool { return z.Prazno > 0 },
+		minutaKruga: 45,
+		radi:        func(string) bool { return false },
 	}
 }
 
-// Noćni termin je od 4:30 do 4:55, osim subote
+// Noćni termin je od 3:00 do 3:25, osim subote
 func TestUProzoru(t *testing.T) {
 	for _, c := range []struct {
 		sad  time.Time
 		jest bool
 	}{
-		{time.Date(2026, 12, 3, 4, 30, 0, 0, models.Zagreb), true},
-		{time.Date(2026, 12, 3, 4, 54, 0, 0, models.Zagreb), true},
-		{time.Date(2026, 12, 3, 4, 55, 0, 0, models.Zagreb), false},
-		{time.Date(2026, 12, 3, 4, 29, 0, 0, models.Zagreb), false},
-		{time.Date(2026, 12, 3, 16, 40, 0, 0, models.Zagreb), false},
-		{time.Date(2026, 12, 5, 4, 40, 0, 0, models.Zagreb), false}, // subota
-		{time.Date(2026, 12, 3, 3, 40, 0, 0, time.UTC), true},       // 4:40 kod nas
+		{time.Date(2026, 12, 3, 3, 0, 0, 0, models.Zagreb), true},
+		{time.Date(2026, 12, 3, 3, 24, 0, 0, models.Zagreb), true},
+		{time.Date(2026, 12, 3, 3, 25, 0, 0, models.Zagreb), false},
+		{time.Date(2026, 12, 3, 2, 59, 0, 0, models.Zagreb), false},
+		{time.Date(2026, 12, 3, 4, 40, 0, 0, models.Zagreb), false},
+		{time.Date(2026, 12, 5, 3, 10, 0, 0, models.Zagreb), false}, // subota
+		{time.Date(2026, 12, 3, 2, 10, 0, 0, time.UTC), true},       // 3:10 kod nas
 	} {
 		if uProzoru(c.sad) != c.jest {
 			t.Errorf("%v: u prozoru %v", c.sad, !c.jest)
@@ -75,7 +78,7 @@ func TestUProzoru(t *testing.T) {
 // disku ostaje kakva jest
 func TestNocnoSazimanje(t *testing.T) {
 	ctx := context.Background()
-	noc := time.Date(2026, 12, 3, 4, 40, 0, 0, models.Zagreb)
+	noc := time.Date(2026, 12, 3, 3, 10, 0, 0, models.Zagreb)
 
 	b, put := bazaSPraznim(t)
 	sazimanjeZaTest(b, put, 1<<40, false).jednomNocu(ctx, noc.Add(-time.Hour))
@@ -109,7 +112,7 @@ func TestNocnoSazimanje(t *testing.T) {
 // Greške se samo zapišu: obrana, disk, baza koja se ne da čitati ni sažeti
 func TestNocnoSazimanjeGreske(t *testing.T) {
 	ctx := context.Background()
-	noc := time.Date(2026, 12, 3, 4, 40, 0, 0, models.Zagreb)
+	noc := time.Date(2026, 12, 3, 3, 10, 0, 0, models.Zagreb)
 	b, put := bazaSPraznim(t)
 
 	n := sazimanjeZaTest(b, put, 1<<40, false)
@@ -140,7 +143,7 @@ func TestNocnoSazimanjeGreske(t *testing.T) {
 // posao stane kad se program gasi
 func TestPokreniNocnoSazimanje(t *testing.T) {
 	b, put := bazaSPraznim(t)
-	n := novoNocnoSazimanje(b, put, bazaPrognozaDogadaja(t), put)
+	n := novoNocnoSazimanje(b, put, bazaPrognozaDogadaja(t), put, 45)
 	if len(n.baze) != 2 || n.treba(db.Zauzece{Ukupno: 1, Prazno: 1}) {
 		t.Errorf("baze %v", n.baze)
 	}
@@ -163,6 +166,75 @@ func TestPokreniNocnoSazimanje(t *testing.T) {
 	case <-gotovo:
 	case <-time.After(5 * time.Second):
 		t.Fatal("sažimanje nije stalo")
+	}
+}
+
+// Satni krug koji počinje u idućih 20 minuta priječi sažimanje
+func TestKrugUskoro(t *testing.T) {
+	sad := time.Date(2026, 12, 3, 3, 0, 0, 0, models.Zagreb)
+	for minuta, uskoro := range map[int]bool{0: true, 5: true, 19: true, 20: false, 45: false, 59: false} {
+		if krugUskoro(sad, minuta) != uskoro {
+			t.Errorf("krug u :%02d u 3:00: uskoro %v", minuta, !uskoro)
+		}
+	}
+	if !krugUskoro(sad.Add(50*time.Minute), 5) {
+		t.Error("krug u :05 u 3:50 nije uskoro")
+	}
+}
+
+// Brisanje i prorjeđivanje ne kreću od 2:50 do 3:25, osim subotom
+func TestBlizuSazimanja(t *testing.T) {
+	for _, c := range []struct {
+		sad  time.Time
+		jest bool
+	}{
+		{time.Date(2026, 12, 3, 2, 49, 0, 0, models.Zagreb), false},
+		{time.Date(2026, 12, 3, 2, 50, 0, 0, models.Zagreb), true},
+		{time.Date(2026, 12, 3, 3, 24, 0, 0, models.Zagreb), true},
+		{time.Date(2026, 12, 3, 3, 25, 0, 0, models.Zagreb), false},
+		{time.Date(2026, 12, 5, 2, 55, 0, 0, models.Zagreb), false}, // subota
+	} {
+		if blizuSazimanja(c.sad) != c.jest {
+			t.Errorf("%v: blizu sažimanja %v", c.sad, !c.jest)
+		}
+	}
+}
+
+// Sažimanje čeka kad satni krug uskoro počinje ili kad radi drugi veliki
+// posao, i pokuša idući otkucaj iste noći
+func TestSazimanjeCekaKrugIPoslove(t *testing.T) {
+	ctx := context.Background()
+	noc := time.Date(2026, 12, 3, 3, 0, 0, 0, models.Zagreb)
+	b, put := bazaSPraznim(t)
+	n := sazimanjeZaTest(b, put, 1<<40, false)
+	n.minutaKruga = 5
+	radi := potrosnja.SatniKrug
+	n.radi = func(posao string) bool { return posao == radi }
+	n.jednomNocu(ctx, noc) // krug u 3:05
+	n.jednomNocu(ctx, noc.Add(10*time.Minute))
+	if praznoU(t, b) == 0 {
+		t.Fatal("sažeto prije kruga ili dok krug traje")
+	}
+	radi = ""
+	n.jednomNocu(ctx, noc.Add(20*time.Minute))
+	if praznoU(t, b) != 0 {
+		t.Error("nakon kruga, u istom terminu, baza nije sažeta")
+	}
+}
+
+// Posao koji upravo radi vidi se u evidenciji potrošnje
+func TestRadiPosao(t *testing.T) {
+	const ime = "proba sažimanja"
+	if radiPosao(ime) {
+		t.Fatal("posao koji se nije ni pokrenuo radi")
+	}
+	potrosnja.Radi(context.Background(), ime, func(context.Context) {
+		if !radiPosao(ime) {
+			t.Error("posao u tijeku ne radi")
+		}
+	})
+	if radiPosao(ime) {
+		t.Error("završeni posao još radi")
 	}
 }
 

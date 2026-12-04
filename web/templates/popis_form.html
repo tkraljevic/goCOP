@@ -10,7 +10,7 @@
   <div>
     <h1 class="page-title" data-naziv-stranice>Inventura · {{$sk.Naziv}}</h1>
     <p class="page-desc">Stanje na dan <strong>{{$p.Dan.Format "2.1.2006."}}</strong>. Stupac „knjižno“ je što promet pokazuje na taj dan; u
-      „prebrojano“ upišite što je na polici. Potrebe za nabavom vode se odvojeno, na kartici skladišta. Nacrt se može mijenjati;
+      „prebrojano“ upiši što je na polici. Potrebe za nabavom vode se odvojeno, na kartici skladišta. Nacrt se može mijenjati;
       zaključenje proknjiži razlike i tada se više ne mijenja. Roba koja je taj dan na putu ne pripada ni skladištu koje ju
       je poslalo ni onom kojem ide, pa je nema ni u knjižnom ni u prebrojanom.</p>
     <div class="sr-oznake">{{if $p.Zakljucen}}<span class="badge">zaključena</span>{{else}}<span class="badge badge-pending">nacrt</span>{{end}}</div>
@@ -24,7 +24,7 @@
 <form class="form-page ob-obrazac" method="POST" action="{{if $p.ID}}/sredstva/popisi/{{$p.ID}}{{else}}/sredstva/popisi{{end}}">
   <input type="hidden" name="skladiste" value="{{$sk.ID}}">
   <input type="hidden" name="dan" value="{{$p.Dan.Format "2006-01-02"}}">
-  <p class="sr-napomena-iznad">{{icon "info"}}<span>Prebrojano je unaprijed jednako knjižnom. Promijenite samo ono što na polici nije tako.</span></p>
+  <p class="sr-napomena-iznad">{{icon "info"}}<span>Prebrojano je unaprijed jednako knjižnom. Promijeni samo ono što na polici nije tako.</span></p>
   <section class="os-kartica" aria-label="Stavke inventure">
   {{$pr := .PrikazObrascaPopisa}}{{template "sredstvaPrikaz" $pr}}
   {{/* vlastiti okvir, a ne table-responsive: na mobitelu kartice slaže CSS niže, ne opća skripta */}}

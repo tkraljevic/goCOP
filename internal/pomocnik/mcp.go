@@ -84,7 +84,7 @@ func (m *MCP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	srv, err := m.posluzitelj(r.Context(), k)
 	if err != nil {
 		log.Printf("pomoćnik: MCP za %s nije složen: %v", k.User.Username, err)
-		http.Error(w, "Pomoćnik trenutno ne radi. Pokušajte ponovno za koji trenutak.", http.StatusInternalServerError)
+		http.Error(w, "Pomoćnik trenutno ne radi. Pokušaj ponovno za koji trenutak.", http.StatusInternalServerError)
 		return
 	}
 	m.h.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), kljucPosluziteljaMCP{}, srv)))

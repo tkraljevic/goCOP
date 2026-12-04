@@ -99,7 +99,7 @@ func (h *VrijemeHandler) tocka(r *http.Request) (string, float64, float64, bool)
 	q := r.URL.Query()
 	if lat, err1 := strconv.ParseFloat(q.Get("lat"), 64); err1 == nil {
 		if lon, err2 := strconv.ParseFloat(q.Get("lon"), 64); err2 == nil && lat > 40 && lat < 48 && lon > 12 && lon < 21 {
-			return "vaša lokacija", lat, lon, true
+			return "tvoja lokacija", lat, lon, true
 		}
 	}
 	if u, _ := r.Context().Value(contextKeyUser).(*models.User); u != nil && h.org != nil {

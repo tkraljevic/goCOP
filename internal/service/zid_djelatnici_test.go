@@ -228,7 +228,7 @@ func TestOdlazakIzSluzbeDosegIUprava(t *testing.T) {
 		t.Fatal(err)
 	}
 	err = d.usluga.OdlazakIzSluzbe(d.admin, service.OdlazakRequest{UserID: sef.ID, Razlog: models.OdlazakMirovina, TudjimOcima: true})
-	if err == nil || !strings.Contains(err.Error(), "ne možete opozvati") {
+	if err == nil || !strings.Contains(err.Error(), "ne možeš opozvati") {
 		t.Errorf("tuđim očima odlazak uprave: %v", err)
 	}
 }

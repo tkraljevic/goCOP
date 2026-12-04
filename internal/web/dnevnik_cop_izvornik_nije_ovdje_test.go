@@ -139,7 +139,7 @@ func TestDnevnikCOPKojemuIzvornikNijeOvdje(t *testing.T) {
 	if !strings.Contains(stranica, "Izvornik dnevnika, PDF kakav je ovjeren, nije na ovom računalu") {
 		t.Error("stranica ne kaže da izvornik nije na ovom računalu")
 	}
-	for _, x := range []string{"nije ispravan", "Javite administratoru", "knjige verzija", poveznica} {
+	for _, x := range []string{"nije ispravan", "Javi administratoru", "knjige verzija", poveznica} {
 		if strings.Contains(stranica, x) {
 			t.Errorf("stranica dnevnika kojemu izvornik nije ovdje ima %q", x)
 		}
@@ -191,7 +191,7 @@ func TestDnevnikCOPKojemuIzvornikNijeOvdje(t *testing.T) {
 	}
 	repository.SetSpremiste(pokvareno)
 	stranica = zovi("/dnevnici/" + j.ID).Body.String()
-	if !strings.Contains(stranica, "ali se izvornik dnevnika nije dao pročitati</strong>, pa se ovdje ne može otvoriti ni provjeriti. Pokušajte ponovno") {
+	if !strings.Contains(stranica, "ali se izvornik dnevnika nije dao pročitati</strong>, pa se ovdje ne može otvoriti ni provjeriti. Pokušaj ponovno") {
 		t.Error("nečitljiv izvornik: stranica to ne kaže")
 	}
 	for _, x := range []string{"nije na ovom računalu", "traži razmjenom", "nije ispravan", "knjige verzija", "database is closed"} {
@@ -218,7 +218,7 @@ func TestDnevnikCOPKojemuIzvornikNijeOvdje(t *testing.T) {
 	if _, err := baza.Exec(`DELETE FROM journal_izvornici WHERE journal_id = ?`, j.ID); err != nil {
 		t.Fatal(err)
 	}
-	if s := zovi("/dnevnici/" + j.ID).Body.String(); !strings.Contains(s, "izvornik ovjerenog dnevnika nedostaje. Javite administratoru") {
+	if s := zovi("/dnevnici/" + j.ID).Body.String(); !strings.Contains(s, "izvornik ovjerenog dnevnika nedostaje. Javi administratoru") {
 		t.Error("izvornik bez zapisa: stranica to ne kaže")
 	}
 	if w := zovi("/dnevnici/" + j.ID + "/dnevnik.pdf"); w.Code != http.StatusConflict || strings.HasPrefix(w.Body.String(), "%PDF") {

@@ -180,9 +180,9 @@ func TestPonovnaLozinkaTriKrivaUpisa(t *testing.T) {
 	kriva := fmt.Errorf("omotano: %w", service.ErrKrivaLozinka)
 
 	vrati := func(err error) func() error { return func() error { return err } }
-	_ = uzGranicuPonovne(kljuc, vrati(kriva))                               // kriva lozinka se samo broji
-	_ = uzGranicuPonovne(kljuc, vrati(kriva))                               // kriva lozinka se samo broji
-	_ = uzGranicuPonovne(kljuc, vrati(errors.New("nemate potpisni ključ"))) // ne broji
+	_ = uzGranicuPonovne(kljuc, vrati(kriva))                              // kriva lozinka se samo broji
+	_ = uzGranicuPonovne(kljuc, vrati(kriva))                              // kriva lozinka se samo broji
+	_ = uzGranicuPonovne(kljuc, vrati(errors.New("nemaš potpisni ključ"))) // ne broji
 	if _, wait := ponovnaLozinka.Blocked(kljuc...); wait > 0 {
 		t.Fatalf("dva kriva upisa ne smiju blokirati (čeka %v)", wait)
 	}

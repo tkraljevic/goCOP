@@ -237,9 +237,9 @@ const (
 )
 
 var (
-	errPrevelikaTablica = errors.New("tablica je prevelika (više od 4 milijuna ćelija); podijelite je na manje datoteke")
+	errPrevelikaTablica = errors.New("tablica je prevelika (više od 4 milijuna ćelija); podijeli je na manje datoteke")
 	errPredugaCelija    = errors.New("ćelija ima više od 32.767 znakova, koliko Excel dopušta")
-	errPreviseTeksta    = errors.New("tablica ima previše teksta (više od 64 MB); podijelite je na manje datoteke")
+	errPreviseTeksta    = errors.New("tablica ima previše teksta (više od 64 MB); podijeli je na manje datoteke")
 )
 
 // celijaXLSX je jedna ćelija lista: adresa, vrsta i vrijednost

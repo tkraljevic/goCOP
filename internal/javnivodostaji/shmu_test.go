@@ -46,7 +46,7 @@ func TestSHMUJavljaKadNemaPunihSati(t *testing.T) {
 	// redaka stoji iza dvotočke, pa mu riječ ne treba slagati.
 	for _, n := range []int{1, 2, 5, 11, 21, 22} {
 		zeli := fmt.Sprintf("slovačka stranica nema nijednog očitanja na punom satu (redaka u tablici: %d); "+
-			"ako se to ponavlja, stranica se vjerojatno promijenila, javite administratoru", n)
+			"ako se to ponavlja, stranica se vjerojatno promijenila, javi administratoru", n)
 		if _, err := CitajSHMU(strings.Repeat(samoCetvrtine+"\n", n)); err == nil || err.Error() != zeli {
 			t.Errorf("%d redaka: %v, želim %q", n, err, zeli)
 		}
