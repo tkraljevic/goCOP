@@ -184,7 +184,7 @@ func TestBrisanjeSRacunalaOdbijeno(t *testing.T) {
 		t.Fatal(err)
 	}
 	q := obrazacPretplata(t, s.h.HandlePurge, "/pretplate/obrisi", url.Values{"channel": {"prijave/16/2026"}})
-	if got := q.Get("error"); got != "Ništa nije obrisano: ovo računalo to još prati. Najprije makni pretplatu, a zatim obriši." {
+	if got := q.Get("error"); got != "Ništa nije obrisano: ovo računalo to još prati. Najprije maknite pretplatu, a zatim obrišite." {
 		t.Errorf("kanal pod pretplatom: %q", got)
 	}
 	for _, rukovatelj := range []http.HandlerFunc{s.h.HandlePurge, s.h.HandleRemove, s.h.HandleAdd} {
