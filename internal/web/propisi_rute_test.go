@@ -243,8 +243,8 @@ func TestStalnaAdresaDijelaI404(t *testing.T) {
 		"/propisi/nema-ga":                                  "Propisa s tom adresom nema.",
 		"/propisi/nema-ga/clanak-1":                         "Propisa s tom adresom nema.",
 		"/propisi/nema-ga/izmjene/nn-2026-47-808":           "Propisa s tom adresom nema.",
-		"/propisi/zakon-o-cuvanju-nasipa/clanak-9":          "U propisu „Zakon o čuvanju nasipa” nema dijela „clanak-9”. Pogledajte sadržaj propisa.",
-		"/propisi/zakon-o-cuvanju-nasipa/izmjene/nn-2030-1": "U propisu „Zakon o čuvanju nasipa” nema izmjene „nn-2030-1”.",
+		"/propisi/zakon-o-cuvanju-nasipa/clanak-9":          "U propisu „Zakon o čuvanju nasipa” nema tog dijela. Možda je adresa stara. Pogledajte sadržaj propisa.",
+		"/propisi/zakon-o-cuvanju-nasipa/izmjene/nn-2030-1": "U propisu „Zakon o čuvanju nasipa” nema te izmjene. Možda je uklonjena.",
 	} {
 		w := o.get(put, o.vodocuvar)
 		if w.Code != http.StatusNotFound || !strings.Contains(w.Body.String(), poruka) {

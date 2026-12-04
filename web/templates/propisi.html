@@ -13,7 +13,7 @@
 <div class="page-header list-glava">
   <div>
     <h1 class="page-title" data-naziv-stranice>Propisi</h1>
-    <p class="page-desc">Propisi o obrani od poplava i drugi, učitani iz Narodnih novina. Rade i bez interneta.</p>
+    <p class="page-desc">Propisi o obrani od poplava i drugi, iz Narodnih novina i drugih službenih izvora. Rade i bez interneta.</p>
   </div>
   {{if .JeAdministrator}}<a href="/propisi/ucitaj" class="btn btn-primary samo-racunalo">{{icon "download"}} Učitaj iz Narodnih novina</a>{{end}}
 </div>
@@ -82,5 +82,5 @@
 {{end}}
 {{end}}
 
-<p class="form-help propisi-napomena">Prikazan je izvorni tekst, a uz članke koje je izmjena mijenjala stoji oznaka „mijenjan NN …”. Službeni tekst je onaj u Narodnim novinama.</p>
+<p class="form-help propisi-napomena">Kad je izmjena unesena u pročišćeni tekst, prikazan je pročišćeni tekst. Inače je prikazan izvorni tekst, a uz članke koje je izmjena mijenjala stoji oznaka „mijenjan NN …”. Službeni tekst je onaj u Narodnim novinama ili odobreni akt.</p>
 {{end}}
