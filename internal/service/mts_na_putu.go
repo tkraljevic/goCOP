@@ -167,10 +167,39 @@ func (s *MtsService) Zaprimi(ctx context.Context, u *models.User, perms *models.
 	if d := strings.TrimSpace(z.Dokument); d != "" {
 		red.Dokument = d
 	}
-	if err := s.repo.SavePromet(ctx, []models.Promet{red}); err != nil {
-		return nil, err
+	if err := s.repo.SaveDolazak(ctx, []models.Promet{red}); err != nil {
+		return nil, uMeduvremenu(err, *p, "Pošiljka nije zaprimljena", "provjeri i upiši koliko je stvarno stiglo.")
 	}
 	return &red, nil
+}
+
+// uMeduvremenu prevodi dolazak koji nije upisan jer je pošiljku netko u
+// međuvremenu zaprimio ili otpisao manjak: što nije upisano, tko je bio prvi
+// i što sad (sad je uputa kad je dio pošiljke još na putu)
+func uMeduvremenu(err error, p models.Posiljka, sto, sad string) error {
+	var manje *repository.NaPutuManje
+	if !errors.As(err, &manje) {
+		return err
+	}
+	if manje.Kad.IsZero() {
+		return fmt.Errorf("%s: te pošiljke više nema na putu. Ništa nije promijenjeno.", sto)
+	}
+	tko, kad := manje.Tko, manje.Kad.In(models.Zagreb)
+	if tko == "" {
+		tko = "netko"
+	}
+	vrijeme := "u " + kad.Format("15:04")
+	if !pocetakDana(kad).Equal(pocetakDana(time.Now().In(models.Zagreb))) {
+		vrijeme = kad.Format("2. 1. 2006.") + " " + vrijeme
+	}
+	switch {
+	case manje.Ostalo > 0:
+		return fmt.Errorf("%s: %s je u međuvremenu zaprimio dio pošiljke (%s), pa je na putu ostalo još %s %s. Ništa nije promijenjeno; %s",
+			sto, tko, vrijeme, kolicinaTekst(manje.Ostalo), p.Slanje.Jedinica, sad)
+	case manje.Otpis:
+		return fmt.Errorf("%s: %s je u međuvremenu otpisao manjak pošiljke (%s). Ništa nije promijenjeno.", sto, tko, vrijeme)
+	}
+	return fmt.Errorf("%s: %s je pošiljku u međuvremenu zaprimio (%s). Ništa nije promijenjeno.", sto, tko, vrijeme)
 }
 
 // provjeriDolazak provjerava količinu i dan zaprimanja; prazan dan je danas
@@ -216,8 +245,8 @@ func (s *MtsService) OtpisiManjak(ctx context.Context, u *models.User, perms *mo
 	stiglo := dolazak(*p, u, dan, p.NaPutu(), p.Slanje.Vrsta, "manjak pri prijevozu")
 	otpis := dolazak(*p, u, dan, -p.NaPutu(), models.PrometOtpis, "manjak pri prijevozu: "+razlog)
 	redci := []models.Promet{stiglo, otpis}
-	if err := s.repo.SavePromet(ctx, redci); err != nil {
-		return nil, err
+	if err := s.repo.SaveDolazak(ctx, redci); err != nil {
+		return nil, uMeduvremenu(err, *p, "Manjak nije otpisan", "ako ni to nije stiglo, otpiši manjak ponovno.")
 	}
 	return redci, nil
 }
