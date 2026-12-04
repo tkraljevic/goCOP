@@ -507,7 +507,7 @@ func (h *UvozHandler) ShowUvoz(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if d.PodaciDir == "" {
-		d.ErrorMessage = "Ovaj čvor nema stablo s izvornim datotekama, pa se u arhivu ne može unositi — " +
+		d.ErrorMessage = "Ovo računalo nema stablo s izvornim datotekama, pa se u arhivu ne može unositi — " +
 			"arhiva mu stiže paketom."
 	}
 	h.pogledajPosao(&d, r)
@@ -987,7 +987,7 @@ func (h *UvozHandler) izdavanje(w http.ResponseWriter, r *http.Request, probno b
 		return
 	}
 	if !h.izdavanjeRadi() {
-		d.ErrorMessage = "Ovaj čvor ne izdaje arhivu — nije mu zadana mapa u koju bi izdavao."
+		d.ErrorMessage = "Ovo računalo ne izdaje arhivu — nije mu zadana mapa u koju bi izdavalo."
 		h.pisi(w, d)
 		return
 	}
