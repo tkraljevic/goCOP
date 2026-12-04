@@ -24,7 +24,7 @@ u sebi. Postupak je isproban na Ubuntu 24.04 LTS.
 ### Prije instalacije: slobodni portovi
 
 Čvor treba port 80 (web) i portove 4710–4712 (razmjena), a uz uključen
-WEB sync i UDP 4713. Provjerite da ih ne drži neki drugi program:
+WEB sync i UDP 4713. Treba provjeriti da ih ne drži neki drugi program:
 
 ```sh
 sudo ss -ltnup | grep -E ':(80|8080|4710|4711|4712|4713)\b'
@@ -84,7 +84,7 @@ Uz svako izdanje na GitHubu stoje program, instalacijska skripta
 `instaliraj.sh`, jedinica `gocop.service`, `SHA256SUMS` i `SHA256SUMS.sig`
 (potpis datoteke `SHA256SUMS` ključem izdanja). `SHA256SUMS` nosi i skriptu i
 jedinicu, pa ih pokriva isti potpis kao i program. Datoteke se preuzimaju
-zasebno, u praznu mapu (oznaku izdanja zamijenite onom koju postavljate):
+zasebno, u praznu mapu (oznaka izdanja zamijeni se onom koja se postavlja):
 
 ```sh
 IZDANJE=v0.0.47-alfa
@@ -95,7 +95,7 @@ done
 ```
 
 Skripta iz poglavlja 3 sama provjerava potpis te SHA-256 programa i
-jedinice. Samu skriptu provjerite prije pokretanja, ovom ručnom provjerom:
+jedinice. Samu skriptu treba provjeriti prije pokretanja, ovom ručnom provjerom:
 
 ```sh
 cat > kljuc-izdanja.pem <<'KLJUC'
@@ -112,7 +112,7 @@ sha256sum -c --ignore-missing SHA256SUMS
 Ispravno izdanje ispiše `Signature Verified Successfully` te
 `gocop-linux-amd64: OK`, `gocop.service: OK` i `instaliraj.sh: OK` (uz
 Postavu i `gocop-postava-linux-amd64: OK`). **Ako bilo koja provjera ne
-prođe, ništa od izdanja ne postavljajte.**
+prođe, ništa od izdanja ne postavljati.**
 
 Skripta i jedinica stoje uz izdanja od prvog izdanja nakon 0.0.33-alfa, a
 Postava za Linux (`gocop-postava-linux-amd64`, poglavlje 12) od 0.0.36-alfa.
@@ -284,7 +284,7 @@ lokalne mreže (`[web] tailscale_lokalno` u `gocop.toml`, zadano uključeno).
 
 Na stranici `/postavljanje` novog čvora (npr. s laptopa u istoj mreži,
 `http://<adresa novog čvora>/postavljanje?kod=<kod>`) odabere se *Postojeća
-mreža* → *Poveži s uredom* i čvor se upari s računalom koje
+mreža: svako sljedeće računalo* → *Poveži s uredom* i čvor se upari s računalom koje
 drži ključ mreže ili ovlast za primanje. Na tom računalu uparivanje vodi i
 potvrđuje prijavljeni globalni administrator, i tek tada novi čvor postaje
 član mreže. Uparivanje ide preko porta 4711, koji poslije više ne treba
@@ -295,8 +295,8 @@ koje zna.
 
 Nov čvor prima samo ono što se u programu označi za praćenje. To odgovara
 laptopu, a uredski poslužitelj treba imati sve: očitanja i dnevnike svih
-područja i godina. Za to u `gocop.toml` u odjeljku `[sync]` stavite
-`sve = true` i ponovno pokrenite uslugu:
+područja i godina. Za to se u `gocop.toml` u odjeljku `[sync]` stavi
+`sve = true` i ponovno pokrene usluga:
 
 ```sh
 sudo sed -i 's/^sve = false$/sve = true/' /var/lib/gocop/gocop.toml
@@ -305,7 +305,7 @@ sudo systemctl restart gocop
 ```
 
 `grep` treba ispisati `sve = true`. Postavku `bootstrap` program zasad ne
-čita. Čvorove sa stalnom adresom upišite u Administracija → Ovo računalo i mreža → Domenski čvorovi.
+čita. Čvorovi sa stalnom adresom upisuju se u Administracija → Ovo računalo i mreža → Domenski čvorovi.
 
 Što se vidi u dnevniku (`journalctl -u gocop -f`) dok se čvor puni:
 
@@ -322,7 +322,7 @@ sudo systemctl restart gocop
 
 Ako uredski čvor treba primati nova računala u mrežu i kad računalo s
 ključem mreže nije u uredu, na tom računalu u *Administracija → Ovo računalo i
-mreža* uz uredski čvor kliknite *Daj ovlast za primanje*.
+mreža* uz uredski čvor klikne se *Daj ovlast za primanje*.
 
 **Dok čvor nije postavljen, ne smije biti dostupan s interneta.** Stranice
 Postavljanje i popis privremenih lozinki rade samo iz lokalne mreže, ne
@@ -388,16 +388,16 @@ Mapa mora pripadati korisniku `gocop` (`sudo chown -R gocop:gocop
 
 ### Sigurnosna kopija
 
-- Zaustavite uslugu (`sudo systemctl stop gocop`) i kopirajte cijelu mapu
+- Zaustaviti uslugu (`sudo systemctl stop gocop`) i kopirati cijelu mapu
   `/var/lib/gocop`; datoteka `.db` nikad se ne kopira bez pripadne `-wal`.
-- Ključ čvora (`node-key`) i ključ mreže (`network-key`) čuvajte posebno i
+- Ključ čvora (`node-key`) i ključ mreže (`network-key`) čuvati posebno i
   zaštićeno: tko ih ima, predstavlja se kao ovaj čvor, odnosno prima
   članove u mrežu. Za ključ mreže program sam sprema šifriranu kopiju za
   hladni disk (Ovo računalo i mreža, pod Mreža, Kopija ključa mreže).
 - Dva čvora nikad ne smiju raditi s istim ključem čvora.
 - Bez ključa čvora uz bazu koja već ima zapise čvor ne kreće (od
   0.0.35-alfa) i u dnevniku (`journalctl -u gocop`) javlja koja datoteka
-  nedostaje. Vratite izvornik iz kopije. Novi identitet samo izričito,
+  nedostaje. Izvornik vratiti iz kopije. Novi identitet samo izričito,
   jednim pokretanjem sa zastavicom `-novi-kljuc-cvora`, kao korisnik
   `gocop` i uz istu bazu (naredba pokrenuta kao `root` ostavila bi ključ
   koji usluga ne može pročitati):
@@ -432,7 +432,7 @@ a uparivanje preko Tailscale adrese na 4711, oboje na sučelju `tailscale0`.
 Pravilo `sudo ufw allow in on tailscale0` pokriva i njih. Isključuje se s `[sync] tailscale = false`; više u
 [INSTALACIJA.md](INSTALACIJA.md#2-mreža).
 
-Najprije provjerite je li vatrozid uopće uključen:
+Najprije treba provjeriti je li vatrozid uopće uključen:
 
 ```sh
 sudo ufw status
@@ -440,9 +440,9 @@ sudo ufw status
 
 Ako piše `Status: inactive` (zadano na Ubuntu Desktopu), portovi su već
 otvoreni prema mreži na kojoj je računalo, a pravila ispod nisu potrebna.
-Zato tada `ufw delete` javlja `Could not delete non-existent rule`. Ako
-vatrozid uključujete, **prvo dopustite pristup kojim ste spojeni**, inače
-će vas `ufw enable` izbaciti: `sudo ufw allow OpenSSH`, a za Tailscale
+Zato tada `ufw delete` javlja `Could not delete non-existent rule`. Kad se
+vatrozid uključuje, **prvo treba dopustiti pristup kojim je ostvarena veza**, inače
+`ufw enable` prekine vezu: `sudo ufw allow OpenSSH`, a za Tailscale
 `sudo ufw allow in on tailscale0`.
 
 Primjer s **ufw**, za lokalnu mrežu `192.168.1.0/24`:
@@ -488,8 +488,8 @@ nadzoru izvana. Ako je program prešao na 8080, adresa je
 
 ## 9. Ažuriranje
 
-1. Preuzmite novo izdanje u novu mapu i provjerite ga (poglavlje 2).
-2. Pokrenite skriptu tog izdanja s novim programom:
+1. Preuzeti novo izdanje u novu mapu i provjeriti ga (poglavlje 2).
+2. Pokrenuti skriptu tog izdanja s novim programom:
 
    ```sh
    sudo bash instaliraj.sh ./gocop-linux-amd64
@@ -509,7 +509,7 @@ Napomene:
   izdanje s takvom bazom možda neće raditi kako treba. Iz ikone u traci
   starije izdanje postavlja se samo kad ga dopusti globalni administrator
   (poglavlje 12), i to kroz `instaliraj.sh` starijeg izdanja. Ručno:
-  zaustavite uslugu, vratite stari program i kopiju baze iz `kopije/`
+  zaustaviti uslugu, vratiti stari program i kopiju baze iz `kopije/`
   (sve promjene nakon kopije se gube).
 - Skripta kopira samo `gocop.db`; za ostale baze vrijedi sigurnosna
   kopija iz poglavlja 6.
@@ -531,8 +531,8 @@ sudo rm -rf /var/lib/gocop
 sudo userdel gocop
 ```
 
-Prije brisanja mape podataka imajte na umu da je u njoj ključ čvora: ako
-čvor ostaje upisan u mreži, na drugom čvoru ga zaboravite i opozovite mu
+Prije brisanja mape podataka treba znati da je u njoj ključ čvora: ako
+čvor ostaje upisan u mreži, na drugom čvoru ga treba zaboraviti i opozvati mu
 članstvo.
 
 ## 11. Napomene
@@ -589,7 +589,7 @@ Izbornik ikone:
 
   Nadogradnju s 0.0.46-alfa ili starijeg izdanja na 0.0.47-alfa radi još
   stara Postava, starim putem. Nju je bolje napraviti ručno (poglavlje 9).
-  Ako se radi iz ikone, odmah nakon nje odjavite se i ponovno prijavite,
+  Ako se radi iz ikone, odmah nakon nje treba se odjaviti i ponovno prijaviti,
   da ikona krene s novim programom.
 - **Vrati na …** postavlja starije izdanje, ali samo dok ga dopušta
   globalni administrator. Dopušta ga na stranici *Ovo računalo i mreža* u

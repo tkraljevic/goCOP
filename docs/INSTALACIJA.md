@@ -302,7 +302,7 @@ Portovi se mijenjaju u `gocop.toml`.
   (Djelatnici → Poništi lozinku); globalni administrator ih vidi na vrhu
   stranice Djelatnici. To vrijedi na čvorovima s izdanjem 0.0.47-alfa ili
   novijim: na čvoru sa starijim izdanjem takav se račun iz ureda još
-  prijavljuje, pa im lozinku poništite čim se pojave na popisu.
+  prijavljuje, pa im lozinku treba poništiti čim se pojave na popisu.
 - **Pogađanje lozinki je ograničeno.** Pet neuspjeha za isto ime s iste adrese
   u 15 minuta, ili dvadeset s iste adrese, blokira na 15 minuta; trideset za
   isto ime izvana u satu blokira to ime izvana na 30 minuta (prijava iz lokalne
@@ -513,7 +513,7 @@ Portovi se mijenjaju u `gocop.toml`.
   račun ne upisuje se nikome, ni globalnom administratoru (velika slova i
   razmaci se ne razlikuju), a isključen račun s takvom adresom kroz program
   se ne uključuje (`-aktiviraj` s konzole, alat za oporavak, uključi ga i
-  upozori; adresu tada uskladite ručno); prazna adresa je dopuštena.
+  upozori; adresu tada treba uskladiti ručno); prazna adresa je dopuštena.
   Korisničko ime koje već ima drugi račun, i drugim slovima, ne dobiva se ni
   preimenovanjem.
 - **Promjene prava s drugog računala čekaju potvrdu (od 0.0.47-alfa).**
@@ -768,7 +768,7 @@ može prijaviti,
 `gocop -ponisti-lozinku ime` na računalu čvora da privremenu lozinku
 globalnom administratoru.
 
-Popis složi i pokaže samo čvor koji je napunio imenik. Imenik zato stavite uz bazu samo
+Popis složi i pokaže samo čvor koji je napunio imenik. Imenik zato treba staviti uz bazu samo
 prvog čvora mreže, onoga koji mrežu osniva; ostali čvorovi djelatnike
 dobiju razmjenom kad se na prvom preuzme popis ili mu prođe rok. Dotad su
 djelatnici samo na prvom čvoru. Čvor primljen u postojeću mrežu djelatnike
@@ -931,8 +931,8 @@ koji izađe s kodom 75, a podigne ga onaj tko ga je pokrenuo: Postava za
 nekoliko sekundi, usluga sustava za pet sekundi (`Restart=on-failure`),
 spremnik samo uz `--restart` (poglavlje 7). Postava odustaje kad se čvor
 ugasi tri puta u deset minuta; tada ga treba pokrenuti u izborniku ikone.
-Čvor pokrenut ručno u terminalu gumba nema: zaustavi se (Ctrl+C) i ponovno
-pokrene istom naredbom.
+Čvor pokrenut ručno u terminalu gumba nema: treba ga zaustaviti (Ctrl+C) i
+ponovno pokrenuti istom naredbom.
 
 Uvoz evidencija radova iz vanjske evidencije kao **rekonstruiranih**
 dnevnika: `gocop -import-bp16-dnevnici` (bez `-upisi` samo izvješće). Po
@@ -1060,8 +1060,8 @@ Ponovno pokretanje iz programa (*Ovo računalo i mreža → Ovo računalo*)
 spremnik izlazi s kodom 75. Docker ga vraća samo kad je spremnik pokrenut s
 `--restart unless-stopped` (ili `always`, `on-failure`); u grafičkom sučelju
 NAS-a to se upisuje u dodatne parametre predloška spremnika. Iznutra se to ne vidi, pa stranica
-upozori prije gašenja. Bez toga spremnik ostaje zaustavljen dok ga ne
-pokrenete u kartici Docker (`docker start gocop`). Slika zadaje `-addr`,
+upozori prije gašenja. Bez toga spremnik ostaje zaustavljen dok se ne
+pokrene u kartici Docker (`docker start gocop`). Slika zadaje `-addr`,
 `-arhiva`, `-podaci`, `-skenovi` i `-pakete`, pa te postavke iz `gocop.toml`
 u spremniku ne vrijede; stranice to pišu uz njih.
 

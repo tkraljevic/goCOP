@@ -68,7 +68,7 @@ podaci putuju. Postoje četiri puta:
 
 Program uvijek prvo pokuša lokalnu mrežu. Razmjena krene sama nakon
 pokretanja i ponavlja se svakih pet minuta. Na naslovnoj stranici pločica
-„Razmjena s drugim računalima” pokazuje zadnju razmjenu, put kojim je prošla (npr.
+„Razmjena s računalima” pokazuje zadnju razmjenu, put kojim je prošla (npr.
 „LAN sync, 3 ms”) i napredak arhive. Kad razmjena ne ide boljim putem,
 pločica rečenicom kaže zašto, bez adresa. Adrese i greške razmjene vidi
 samo administrator, na stranici Stanje razmjene.
@@ -177,7 +177,7 @@ pa s njim razmjena ide kao i prije, a novo počne raditi kad se i ono
 nadogradi. Zapise koje ne razumije ne baca, nego ih čuva i šalje dalje.
 Kad računalo odbije razgovor, na primjer jer je zauzeto, javi razlog, a
 razmjena se ponovi malo kasnije. Računalo koje redom odbija ili ne odgovara
-zove se sve rjeđe. Pločica „Razmjena s drugim računalima” pokazuje koliko je
+zove se sve rjeđe. Pločica „Razmjena s računalima” pokazuje koliko je
 stiglo zapisa koje ovaj program još ne razumije. Za svako drugo računalo
 koje to javi pokazuje i koliko zapisa kod njega čeka nadogradnju, ako ih
 ima.
@@ -197,8 +197,8 @@ nestane. Manje prijenosa i arhiva na više mjesta usputna su korist.
 Stalno računalo je poželjan put, ali nikad nužan. Kad bi neka radnja tražila
 da je ono dostupno, na primjer kad bi se korisnik morao prijaviti preko
 uredskog računala, opet bi nastao središnji poslužitelj, samo zaobilaznim
-putem. Provjera je jednostavna i treba je ponavljati: ugasi se stalno
-računalo i pogleda rade li dva prijenosna računala u istoj prostoriji
+putem. Provjera je jednostavna i treba je ponavljati: ugasiti stalno
+računalo i pogledati rade li dva prijenosna računala u istoj prostoriji
 jedno s drugim, bez ičega u sredini.
 
 Otpornost dolazi od raznolikosti, a ne od broja računala. Deset računala na

@@ -202,10 +202,10 @@ uparivanje treba osoba i na drugoj strani.
 Kad globalni administrator stranicu otvori izvana, kroz tunel ili s javne
 adrese, potvrda uparivanja traži i lozinku njegova računa.
 
-**Na daljinu.** Kad računala nisu u istoj lokalnoj mreži, novo računalo pod
-*Postojeća mreža* napravi zahtjev i pokaže kod za
-primanje. Datoteku zahtjeva pošalji globalnom administratoru koji prima
-računala, npr. e-poštom, a kod mu pročitaj telefonom, nikad porukom. On
+**Na daljinu.** Kad računala nisu u istoj lokalnoj mreži, na novom računalu
+pod *Postojeća mreža: svako sljedeće računalo* → *Na daljinu* klikni
+**Napravi zahtjev**. Računalo pokaže kod za primanje. Datoteku zahtjeva
+pošalji globalnom administratoru koji prima računala, npr. e-poštom, a kod mu pročitaj telefonom, nikad porukom. On
 zahtjev učita na stranici Ovo računalo i mreža, pod Primanje na daljinu, i
 vrati ti potvrdu. Potvrdu učitaj na novom računalu.
 
