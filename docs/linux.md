@@ -524,7 +524,7 @@ sudo bash instaliraj.sh -ukloni
 
 Zaustavi i isključi uslugu, ukloni jedinicu i program, a uz njih i
 Postavu, unos u izborniku i ikonu. **Podatke i korisnika `gocop` ne
-briše.** Ako ih više ne trebate (nakon kopije):
+briše.** Kad više ne trebaju, nakon kopije:
 
 ```sh
 sudo rm -rf /var/lib/gocop
