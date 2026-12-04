@@ -1,7 +1,6 @@
 package arhiva
 
 import (
-	"context"
 	"database/sql"
 	"path/filepath"
 	"testing"
@@ -24,9 +23,8 @@ func arhivaStarogOblika(t *testing.T) *sql.DB {
 // Arhiva kakvu danas gradi gradnja je u starom obliku i nema tablica
 // šifara; nova datoteka nakon postavljanja oblika je u šiframa.
 func TestOblikSpoja(t *testing.T) {
-	ctx := context.Background()
 	db := arhivaStarogOblika(t)
-	if o, err := OblikSpoja(ctx, db); err != nil || o != OblikStari {
+	if o, err := OblikSpoja(db); err != nil || o != OblikStari {
 		t.Fatalf("arhiva bez oznake: oblik %d, %v", o, err)
 	}
 	if n := broj(t, db, `SELECT count(*) FROM sqlite_master WHERE name LIKE 'spoj_%'`); n != 0 {
@@ -35,15 +33,15 @@ func TestOblikSpoja(t *testing.T) {
 	if _, err := db.Exec(`CREATE TABLE oblik (spoj INTEGER NOT NULL)`); err != nil {
 		t.Fatal(err)
 	}
-	if o, err := OblikSpoja(ctx, db); err != nil || o != OblikStari {
+	if o, err := OblikSpoja(db); err != nil || o != OblikStari {
 		t.Errorf("prazna oznaka: oblik %d, %v", o, err)
 	}
 	for range 2 { // drugi put ne smije ostati dvije oznake
-		if err := PostaviOblikSifara(ctx, db); err != nil {
+		if err := PostaviOblikSifara(db); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if o, err := OblikSpoja(ctx, db); err != nil || o != OblikSifre {
+	if o, err := OblikSpoja(db); err != nil || o != OblikSifre {
 		t.Errorf("nova datoteka: oblik %d, %v", o, err)
 	}
 	if n := broj(t, db, `SELECT count(*) FROM oblik`); n != 1 {
@@ -53,7 +51,6 @@ func TestOblikSpoja(t *testing.T) {
 
 // Greška baze javi se, a ne pretvori u stari oblik.
 func TestOblikSpojaGreske(t *testing.T) {
-	ctx := context.Background()
 	db := arhivaStarogOblika(t)
 	if _, err := db.Exec(`CREATE TABLE oblik (spoj TEXT)`); err != nil {
 		t.Fatal(err)
@@ -61,21 +58,21 @@ func TestOblikSpojaGreske(t *testing.T) {
 	if _, err := db.Exec(`INSERT INTO oblik VALUES ('nije broj')`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := OblikSpoja(ctx, db); err == nil {
+	if _, err := OblikSpoja(db); err == nil {
 		t.Error("oznaka koja nije broj prošla je bez greške")
 	}
-	if err := PostaviOblikSifara(ctx, db); err != nil {
+	if err := PostaviOblikSifara(db); err != nil {
 		t.Fatal(err)
 	}
 	kvar(t, db, "INSERT", "oblik", "")
-	if err := PostaviOblikSifara(ctx, db); err == nil {
+	if err := PostaviOblikSifara(db); err == nil {
 		t.Error("upis oznake koji je baza odbila prošao je bez greške")
 	}
 	db.Close()
-	if _, err := OblikSpoja(ctx, db); err == nil {
+	if _, err := OblikSpoja(db); err == nil {
 		t.Error("zatvorena baza prošla je bez greške")
 	}
-	if err := PostaviOblikSifara(ctx, db); err == nil {
+	if err := PostaviOblikSifara(db); err == nil {
 		t.Error("postavljanje na zatvorenoj bazi prošlo je bez greške")
 	}
 }
@@ -83,27 +80,26 @@ func TestOblikSpojaGreske(t *testing.T) {
 // Rječnik daje istu šifru za isti niz i izvor, novu upiše, a pamti ih pa
 // bazu pita jednom.
 func TestRjecnikSifara(t *testing.T) {
-	ctx := context.Background()
 	db := arhivaStarogOblika(t)
-	if err := PostaviOblikSifara(ctx, db); err != nil {
+	if err := PostaviOblikSifara(db); err != nil {
 		t.Fatal(err)
 	}
 	r := NoviRjecnik()
-	a, err := r.Niz(ctx, db, "batina", "vodostaj", "satni")
+	a, err := r.Niz(db, "batina", "vodostaj", "satni")
 	if err != nil {
 		t.Fatal(err)
 	}
-	b := bezGreske(t)(r.Niz(ctx, db, "batina", "vodostaj", "dnevni"))
-	c := bezGreske(t)(NoviRjecnik().Niz(ctx, db, "batina", "vodostaj", "satni"))
+	b := bezGreske(t)(r.Niz(db, "batina", "vodostaj", "dnevni"))
+	c := bezGreske(t)(NoviRjecnik().Niz(db, "batina", "vodostaj", "satni"))
 	if a == b || a != c {
 		t.Errorf("šifre nizova %d, %d, %d: isti niz mora imati istu šifru, drugi drugu", a, b, c)
 	}
-	i, err := r.Izvor(ctx, db, "dhmz", "trenutna")
+	i, err := r.Izvor(db, "dhmz", "trenutna")
 	if err != nil {
 		t.Fatal(err)
 	}
-	j := bezGreske(t)(NoviRjecnik().Izvor(ctx, db, "dhmz", "trenutna"))
-	k := bezGreske(t)(r.Izvor(ctx, db, "dhmz", "srednjak"))
+	j := bezGreske(t)(NoviRjecnik().Izvor(db, "dhmz", "trenutna"))
+	k := bezGreske(t)(r.Izvor(db, "dhmz", "srednjak"))
 	if i != j || i == k {
 		t.Errorf("šifre izvora %d, %d, %d", i, j, k)
 	}
@@ -113,16 +109,16 @@ func TestRjecnikSifara(t *testing.T) {
 
 	// zapamćena šifra ne pita bazu, pa radi i kad je baza zatvorena
 	db.Close()
-	if id, err := r.Niz(ctx, db, "batina", "vodostaj", "satni"); err != nil || id != a {
+	if id, err := r.Niz(db, "batina", "vodostaj", "satni"); err != nil || id != a {
 		t.Errorf("zapamćeni niz: %d, %v", id, err)
 	}
-	if id, err := r.Izvor(ctx, db, "dhmz", "trenutna"); err != nil || id != i {
+	if id, err := r.Izvor(db, "dhmz", "trenutna"); err != nil || id != i {
 		t.Errorf("zapamćeni izvor: %d, %v", id, err)
 	}
-	if _, err := r.Niz(ctx, db, "aljmas", "vodostaj", "satni"); err == nil {
+	if _, err := r.Niz(db, "aljmas", "vodostaj", "satni"); err == nil {
 		t.Error("novi niz na zatvorenoj bazi prošao je bez greške")
 	}
-	if _, err := r.Izvor(ctx, db, "hv", "trenutna"); err == nil {
+	if _, err := r.Izvor(db, "hv", "trenutna"); err == nil {
 		t.Error("novi izvor na zatvorenoj bazi prošao je bez greške")
 	}
 }
@@ -130,19 +126,18 @@ func TestRjecnikSifara(t *testing.T) {
 // Rječnik radi i u transakciji, a stara arhiva bez tablica šifara javi
 // grešku umjesto da šifru izmisli.
 func TestRjecnikUTransakcijiIBezTablica(t *testing.T) {
-	ctx := context.Background()
 	db := arhivaStarogOblika(t)
-	if _, err := NoviRjecnik().Niz(ctx, db, "batina", "vodostaj", "satni"); err == nil {
+	if _, err := NoviRjecnik().Niz(db, "batina", "vodostaj", "satni"); err == nil {
 		t.Error("stara arhiva dala je šifru niza")
 	}
-	if err := PostaviOblikSifara(ctx, db); err != nil {
+	if err := PostaviOblikSifara(db); err != nil {
 		t.Fatal(err)
 	}
-	tx, err := db.BeginTx(ctx, nil)
+	tx, err := db.Begin()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := NoviRjecnik().Izvor(ctx, tx, "hv", "trenutna"); err != nil {
+	if _, err := NoviRjecnik().Izvor(tx, "hv", "trenutna"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tx.Rollback(); err != nil {

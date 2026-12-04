@@ -9,7 +9,6 @@ package arhiva
 // čitači i pisači spoja gledaju oznaku oblika i rade s oba.
 
 import (
-	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -49,17 +48,11 @@ CREATE TABLE IF NOT EXISTS oblik (
 	spoj INTEGER NOT NULL
 );`
 
-// upitnik je ono što imaju i veza i transakcija.
-type upitnik interface {
-	ExecContext(ctx context.Context, upit string, args ...any) (sql.Result, error)
-	QueryRowContext(ctx context.Context, upit string, args ...any) *sql.Row
-}
-
 // OblikSpoja javlja u kojem je obliku spoj ove arhive. Arhiva bez oznake
 // oblika je u starom obliku.
-func OblikSpoja(ctx context.Context, db upitnik) (int, error) {
+func OblikSpoja(db Izvrsitelj) (int, error) {
 	var ima int
-	if err := db.QueryRowContext(ctx,
+	if err := db.QueryRow(
 		`SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'oblik'`).Scan(&ima); err != nil {
 		return 0, fmt.Errorf("oblik spoja: %w", err)
 	}
@@ -67,7 +60,7 @@ func OblikSpoja(ctx context.Context, db upitnik) (int, error) {
 		return OblikStari, nil
 	}
 	var oblik int
-	err := db.QueryRowContext(ctx, `SELECT spoj FROM oblik`).Scan(&oblik)
+	err := db.QueryRow(`SELECT spoj FROM oblik`).Scan(&oblik)
 	if errors.Is(err, sql.ErrNoRows) {
 		return OblikStari, nil
 	}
@@ -79,13 +72,13 @@ func OblikSpoja(ctx context.Context, db upitnik) (int, error) {
 
 // PostaviOblikSifara postavi tablice novog oblika i oznaku da je spoj u
 // šiframa. Zove se samo na novoj datoteci arhive, prije gradnje spoja.
-func PostaviOblikSifara(ctx context.Context, db upitnik) error {
+func PostaviOblikSifara(db Izvrsitelj) error {
 	for _, upit := range []string{shemaSifara, `DELETE FROM oblik`} {
-		if _, err := db.ExecContext(ctx, upit); err != nil {
+		if _, err := db.Exec(upit); err != nil {
 			return fmt.Errorf("oblik šifara: %w", err)
 		}
 	}
-	if _, err := db.ExecContext(ctx, `INSERT INTO oblik (spoj) VALUES (?)`, OblikSifre); err != nil {
+	if _, err := db.Exec(`INSERT INTO oblik (spoj) VALUES (?)`, OblikSifre); err != nil {
 		return fmt.Errorf("oblik šifara: %w", err)
 	}
 	return nil
@@ -109,12 +102,12 @@ func NoviRjecnik() *Rjecnik {
 }
 
 // Niz je šifra niza letve, veličine i koraka.
-func (r *Rjecnik) Niz(ctx context.Context, db upitnik, letva, velicina, korak string) (int64, error) {
+func (r *Rjecnik) Niz(db Izvrsitelj, letva, velicina, korak string) (int64, error) {
 	k := kljucSpoja{letva, velicina, korak}
 	if id, ok := r.nizovi[k]; ok {
 		return id, nil
 	}
-	id, err := sifra(ctx, db, `spoj_nizovi`, `letva = ? AND velicina = ? AND korak = ?`,
+	id, err := sifra(db, `spoj_nizovi`, `letva = ? AND velicina = ? AND korak = ?`,
 		`(letva, velicina, korak) VALUES (?, ?, ?)`, letva, velicina, korak)
 	if err != nil {
 		return 0, fmt.Errorf("šifra niza %s %s %s: %w", letva, velicina, korak, err)
@@ -124,12 +117,12 @@ func (r *Rjecnik) Niz(ctx context.Context, db upitnik, letva, velicina, korak st
 }
 
 // Izvor je šifra izvora i vrste vrijednosti.
-func (r *Rjecnik) Izvor(ctx context.Context, db upitnik, izvor, vrsta string) (int64, error) {
+func (r *Rjecnik) Izvor(db Izvrsitelj, izvor, vrsta string) (int64, error) {
 	k := kljucIzvoraSpoja{izvor, vrsta}
 	if id, ok := r.izvori[k]; ok {
 		return id, nil
 	}
-	id, err := sifra(ctx, db, `spoj_izvori`, `izvor = ? AND vrsta = ?`,
+	id, err := sifra(db, `spoj_izvori`, `izvor = ? AND vrsta = ?`,
 		`(izvor, vrsta) VALUES (?, ?)`, izvor, vrsta)
 	if err != nil {
 		return 0, fmt.Errorf("šifra izvora %s %s: %w", izvor, vrsta, err)
@@ -139,12 +132,13 @@ func (r *Rjecnik) Izvor(ctx context.Context, db upitnik, izvor, vrsta string) (i
 }
 
 // sifra upiše ključ ako ga još nema i vrati njegovu šifru. Tablica i
-// stupci su stalni tekst iz ovog paketa, ne ulaz.
-func sifra(ctx context.Context, db upitnik, tablica, uvjet, upis string, args ...any) (int64, error) {
-	if _, err := db.ExecContext(ctx, `INSERT OR IGNORE INTO `+tablica+` `+upis, args...); err != nil {
+// stupci su stalni tekst iz ovog paketa, ne ulaz. Radi i na vezi i u
+// transakciji (Izvrsitelj).
+func sifra(db Izvrsitelj, tablica, uvjet, upis string, args ...any) (int64, error) {
+	if _, err := db.Exec(`INSERT OR IGNORE INTO `+tablica+` `+upis, args...); err != nil {
 		return 0, err
 	}
 	var id int64
-	err := db.QueryRowContext(ctx, `SELECT id FROM `+tablica+` WHERE `+uvjet, args...).Scan(&id)
+	err := db.QueryRow(`SELECT id FROM `+tablica+` WHERE `+uvjet, args...).Scan(&id)
 	return id, err
 }
