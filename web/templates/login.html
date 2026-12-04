@@ -43,8 +43,8 @@
         {{if .Fresh}}
         <div class="prijava-poruka prijava-poruka-napomena">
           Ovo računalo još nije postavljeno, pa u njemu nema djelatnika.
-          <a href="/postavljanje">Postavite ga</a>: osnujte novu mrežu sa svojim
-          administratorskim računom ili ga povežite s uredom.
+          <a href="/postavljanje">Postavi ga</a>: osnuj novu mrežu sa svojim
+          administratorskim računom ili ga poveži s uredom.
         </div>
         {{end}}
 
@@ -68,8 +68,8 @@
 
       <section class="prijava-pomoc" aria-labelledby="prijava-pomoc-naslov">
         <h2 class="prijava-pomoc-naslov" id="prijava-pomoc-naslov">{{icon "circle-question-mark"}} Pomoć oko prijave</h2>
-        <p class="prijava-pomoc-uvod">{{with term "prijava"}}{{.}}{{else}}Prijavljujete se korisničkim imenom iz imenika djelatnika.{{end}}
-          {{if .Support.HasPerson}}Početnu lozinku daje:{{else}}Početnu lozinku daje administrator vašeg centra ({{term "cop_k"}}).{{end}}</p>
+        <p class="prijava-pomoc-uvod">{{with term "prijava"}}{{.}}{{else}}Prijavljuješ se korisničkim imenom iz imenika djelatnika.{{end}}
+          {{if .Support.HasPerson}}Početnu lozinku daje:{{else}}Početnu lozinku daje administrator tvog centra ({{term "cop_k"}}).{{end}}</p>
         {{if .Support.HasPerson}}
         <div class="prijava-redak">
           {{icon "user"}}

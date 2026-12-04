@@ -43,14 +43,14 @@
       <div class="form-group">
         <label class="form-label" for="sredstvo">Sredstvo *</label>
         <select id="sredstvo" name="sredstvo" class="form-control" required onchange="pokaziPolja()">
-          <option value="">— odaberite —</option>
+          <option value="">— odaberi —</option>
           {{range $g := .Grupe}}<optgroup label="{{$g.Rimski}} {{$g.Naziv}}">
           {{range $.Vrste}}{{if eq .Grupa $g.ID}}<option value="{{.ID}}" data-jed="{{.Jedinica}}" data-oblici="{{join .Oblici ","}}" data-stanje="{{index $.StanjeUSkladistu .ID}}"{{if eq .ID $z.VrstaID}} selected{{end}}>{{.Redoslijed}}. {{.Naziv}} ({{.Jedinica}})</option>{{end}}{{end}}
           </optgroup>{{end}}
         </select>
       </div>
     </div>
-    {{if not .ZakljucenaInventura.IsZero}}<p class="form-help sr-recenica sr-upozorenje" id="p-inventura" hidden>{{icon "triangle-alert"}} <span>Inventura ovog skladišta zaključena je {{.ZakljucenaInventura.Format "2. 1. 2006."}} Zahvat s tim danom ili ranijim mijenja stanje koje je ona utvrdila; upisat će se, ali provjerite dan.</span></p>{{end}}
+    {{if not .ZakljucenaInventura.IsZero}}<p class="form-help sr-recenica sr-upozorenje" id="p-inventura" hidden>{{icon "triangle-alert"}} <span>Inventura ovog skladišta zaključena je {{.ZakljucenaInventura.Format "2. 1. 2006."}} Zahvat s tim danom ili ranijim mijenja stanje koje je ona utvrdila; upisat će se, ali provjeri dan.</span></p>{{end}}
     <div class="form-row">
       <div class="form-group" id="p-oblik">
         <label class="form-label" for="oblik">Oblik</label>
@@ -79,7 +79,7 @@
     <div class="form-group">
       <label class="form-label" for="na_skladiste">U skladište (prijenos)</label>
       <select id="na_skladiste" name="na_skladiste" class="form-control">
-        <option value="">— odaberite —</option>
+        <option value="">— odaberi —</option>
         {{range .Skladista}}{{if ne .ID $sk.ID}}<option value="{{.ID}}"{{if eq .ID $z.NaSkladisteID}} selected{{end}}>{{term "sektor"}} {{.Sektor}} · {{if .AreaName}}BP {{.AreaID}} · {{end}}{{.Naziv}}</option>{{end}}{{end}}
       </select>
     </div>
@@ -90,7 +90,7 @@
     <div class="form-group" id="p-postojece">
       <label class="form-label" for="postojece">Mjesto na terenu na kojem nešto stoji</label>
       <select id="postojece" class="form-control" onchange="odaberiMjesto(this)">
-        <option value="">— upišite mjesto dolje, ili odaberite —</option>
+        <option value="">— upiši mjesto dolje, ili odaberi —</option>
         {{range .MjestaNa}}<option value="{{.AreaID}}|{{.SectionCode}}|{{.StructureID}}|{{.Mjesto}}" data-stoji="{{index $.StojiNaMjestu .Teren.Kljuc}}">{{.MjestoNaziv}}</option>{{end}}
       </select>
     </div>
@@ -98,7 +98,7 @@
       <div class="form-group">
         <label class="form-label" for="podrucje" id="l-podrucje">{{term "podrucje"}} *</label>
         <select id="podrucje" name="podrucje" class="form-control">
-          <option value="">— odaberite —</option>
+          <option value="">— odaberi —</option>
           {{range .Podrucja}}<option value="{{.ID}}"{{if eq .ID $z.AreaID}} selected{{end}}>BP {{.ID}} — {{.Name}}</option>{{end}}
         </select>
       </div>

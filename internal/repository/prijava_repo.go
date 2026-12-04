@@ -378,7 +378,7 @@ func (r *PrijavaRepository) List(ctx context.Context, f FiltarPrijava) ([]models
 
 // ErrBrojPrijaveZauzet: broj s kojim se prijava objavljivala u međuvremenu je
 // dobila druga prijava istog sektora i godine
-var ErrBrojPrijaveZauzet = errors.New("prijava nije objavljena: njezin broj u međuvremenu je dobila druga prijava; pokušajte ponovno")
+var ErrBrojPrijaveZauzet = errors.New("prijava nije objavljena: njezin broj u međuvremenu je dobila druga prijava; pokušaj ponovno")
 
 // brojPrijaveZauzet nalazi drugu prijavu s istim brojem u sektoru i godini
 // (args: sektor, godina, broj, id prijave)
