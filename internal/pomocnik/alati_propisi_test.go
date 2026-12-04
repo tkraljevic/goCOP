@@ -155,15 +155,16 @@ func TestAlatiPropisaVidiSvatko(t *testing.T) {
 	for _, a := range alati {
 		imena = append(imena, a.Ime)
 	}
-	if !slices.Equal(imena, []string{"list_regulations", "search_regulations", "get_regulation_part", "get_regulation_history"}) {
+	if !slices.Equal(imena, []string{"search_regulations", "get_regulation_part", "get_regulation_history"}) {
 		t.Errorf("alati: %v", imena)
 	}
 }
 
-func TestListRegulations(t *testing.T) {
+// search_regulations bez upita je popis propisa u programu
+func TestPopisPropisa(t *testing.T) {
 	s := servisPropisaProbe(t)
 	k := izmisljeni("aanic", vodocuvar())
-	out := pozovi[OdgovorPopisaPropisa](t, s, k, "list_regulations", `{}`)
+	out := pozovi[OdgovorPopisaPropisa](t, s, k, "search_regulations", `{}`)
 	if out.Count != 3 || len(out.Groups) != 2 || out.Groups[0].Name != "O obrani od poplava" || out.Explained == "" {
 		t.Fatalf("popis: %+v", out)
 	}
@@ -176,13 +177,17 @@ func TestListRegulations(t *testing.T) {
 	if a := out.Groups[1].Regulations[0]; a.NN != "Zapisnik izmišljene komisije, 2019." || a.NNLink != "" {
 		t.Errorf("akt izvan NN: %+v", a)
 	}
-	if out := pozovi[OdgovorPopisaPropisa](t, s, k, "list_regulations", `{"query":"CUVANJU"}`); out.Count != 1 {
+	if out := pozovi[OdgovorPopisaPropisa](t, s, k, "search_regulations", `{"query":" ","regulation":"CUVANJU"}`); out.Count != 1 {
 		t.Errorf("dio naziva bez kvačica: %+v", out)
 	}
-	if out := pozovi[OdgovorPopisaPropisa](t, s, k, "list_regulations", `{"query":"uredba"}`); out.Count != 0 || out.Groups == nil {
+	if out := pozovi[OdgovorPopisaPropisa](t, s, k, "search_regulations", `{"regulation":"NN 12/26"}`); out.Count != 1 ||
+		out.Groups[0].Regulations[0].Address != "zakon-o-cuvanju-nasipa" {
+		t.Errorf("izdanje NN: %+v", out)
+	}
+	if out := pozovi[OdgovorPopisaPropisa](t, s, k, "search_regulations", `{"regulation":"uredba"}`); out.Count != 0 || out.Groups == nil {
 		t.Errorf("bez pogodaka: %+v", out)
 	}
-	greskaAlata(t, s, k, "list_regulations", `{"query":1}`, nil)
+	greskaAlata(t, s, k, "search_regulations", `{"regulation":1}`, nil)
 }
 
 func TestSearchRegulations(t *testing.T) {
@@ -332,13 +337,13 @@ func TestAlatiPropisaBezPropisa(t *testing.T) {
 		t.Fatal(err)
 	}
 	k := izmisljeni("aanic", vodocuvar())
-	for alat, ulaz := range map[string]string{
-		"list_regulations":       `{}`,
-		"search_regulations":     `{"query":"nasip"}`,
-		"get_regulation_part":    `{"regulation":"zakon","part":"1"}`,
-		"get_regulation_history": `{"regulation":"zakon"}`,
+	for _, sl := range [][2]string{
+		{"search_regulations", `{}`},
+		{"search_regulations", `{"query":"nasip"}`},
+		{"get_regulation_part", `{"regulation":"zakon","part":"1"}`},
+		{"get_regulation_history", `{"regulation":"zakon"}`},
 	} {
-		greskaAlata(t, s, k, alat, ulaz, errBezPropisa)
+		greskaAlata(t, s, k, sl[0], sl[1], errBezPropisa)
 	}
 	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "prazna.db"))
 	if err != nil {

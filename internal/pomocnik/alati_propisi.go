@@ -34,11 +34,10 @@ type IzvoriPropisa struct {
 	Propisi Propisi
 }
 
-// AlatiPropisa su alati Propisa: popis, pretraga, jedan dio propisa i
-// stanja s izmjenama
+// AlatiPropisa su alati Propisa: pretraga (bez upita popis), jedan dio
+// propisa i stanja s izmjenama
 func AlatiPropisa(iz IzvoriPropisa) []Alat {
-	return []Alat{alatListRegulations(iz), alatSearchRegulations(iz), alatGetRegulationPart(iz),
-		alatGetRegulationHistory(iz)}
+	return []Alat{alatSearchRegulations(iz), alatGetRegulationPart(iz), alatGetRegulationHistory(iz)}
 }
 
 // napomenaSluzbeni stoji uz pročišćeni tekst, kao u Pomoći
@@ -135,20 +134,8 @@ func svediNaziv(s string) string {
 	return strings.Join(strings.Fields(propisi.Svedi(s)), " ")
 }
 
-func alatListRegulations(iz IzvoriPropisa) Alat {
-	return Alat{
-		Ime: "list_regulations",
-		Opis: "Propisi učitani u program (Dokumenti › Propisi), po skupinama: naziv, stalna adresa, izdanje Narodnih " +
-			"novina izvornog teksta, opseg (glave, članci, točke) i koliko je izmjena učitano. Po izboru dio naziva.",
-		Modul: Uvijek, SamoCita: true,
-		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
-			`"query":{"type":"string","description":"dio naziva propisa, npr. vodama; zadano svi"}},` +
-			`"additionalProperties":false}`),
-		Izvedi: iz.listRegulations,
-	}
-}
-
-// OdgovorPopisaPropisa je odgovor alata list_regulations
+// OdgovorPopisaPropisa je odgovor alata search_regulations bez upita:
+// propisi učitani u program po skupinama
 type OdgovorPopisaPropisa struct {
 	Count     int         `json:"count"`
 	Groups    []SkupinaJa `json:"groups"`
@@ -169,26 +156,22 @@ type PropisPopisaJa struct {
 	Amendments int    `json:"amendments_loaded"`
 }
 
-func (iz IzvoriPropisa) listRegulations(ctx context.Context, _ Korisnik, ulaz json.RawMessage) (any, error) {
-	var u struct {
-		Query string `json:"query"`
-	}
-	if err := procitajUlaz("list_regulations", ulaz, &u); err != nil {
-		return nil, err
-	}
+// popisPropisa su propisi u programu; uz propis (adresa, naziv, izdanje ili
+// dio naziva) samo oni koji mu odgovaraju
+func (iz IzvoriPropisa) popisPropisa(ctx context.Context, propis string) (OdgovorPopisaPropisa, error) {
 	skupine, err := iz.sviPropisi(ctx)
 	if err != nil {
-		return nil, err
+		return OdgovorPopisaPropisa{}, err
 	}
-	q := svediNaziv(u.Query)
+	q := svediNaziv(propis)
 	out := OdgovorPopisaPropisa{Groups: []SkupinaJa{},
-		Explained: "Popis kaže samo koji su propisi u programu. Tekst dijela daje get_regulation_part, izmjene i " +
-			"pročišćeni tekst get_regulation_history. Propisa kojeg nema na popisu nema u programu; učitava ga " +
-			"globalni administrator."}
+		Explained: "Popis kaže samo koji su propisi u programu. Što propis kaže traži search_regulations s query, " +
+			"tekst dijela daje get_regulation_part, izmjene i pročišćeni tekst get_regulation_history. Propisa " +
+			"kojeg nema na popisu nema u programu; učitava ga globalni administrator."}
 	for _, sk := range skupine {
 		g := SkupinaJa{Name: sk.Naziv, Description: sk.Opis}
 		for _, p := range sk.Propisi {
-			if q != "" && !strings.Contains(svediNaziv(p.Naziv), q) {
+			if q != "" && !tocnoIme(p, propis, q) && !strings.Contains(svediNaziv(p.Naziv), q) {
 				continue
 			}
 			g.Regulations = append(g.Regulations, PropisPopisaJa{PropisUkratko: propisUkratko(p.Naziv, p.Adresa, p.Izdanje(), p.NN),
@@ -211,15 +194,14 @@ const (
 func alatSearchRegulations(iz IzvoriPropisa) Alat {
 	return Alat{
 		Ime: "search_regulations",
-		Opis: "Pretraga propisa kao na stranici Propisi: riječi se traže u svim padežima, a broj („članak 119”, " +
-			"„XXIII.”, „t. 23”) traži članak ili točku. Traži u izvornom tekstu i u tekstu izmjena. Po izboru samo u " +
-			"jednom propisu. Vraća dio propisa, isječak i poveznicu; cijeli tekst daje get_regulation_part.",
+		Opis: "Zovi kad korisnik pita što propis kaže, riječima ili brojem članka ili točke, a bez query kad pita " +
+			"koji su propisi u programu. Cijeli dio daje get_regulation_part; kako se radi u programu search_knowledge.",
 		Modul: Uvijek, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
-			`"query":{"type":"string","description":"riječi ili broj članka ili točke, npr. pripremno stanje ili članak 119"},` +
-			`"regulation":{"type":"string","description":"adresa, naziv ili izdanje propisa, npr. zakon-o-vodama; zadano svi"},` +
+			`"query":{"type":"string","description":"riječi ili broj, npr. članak 119; bez njega popis propisa"},` +
+			`"regulation":{"type":"string","description":"samo u ovom propisu"},` +
 			`"limit":{"type":"integer","minimum":1,"maximum":50,"description":"najviše pogodaka (zadano 20)"}},` +
-			`"required":["query"],"additionalProperties":false}`),
+			`"additionalProperties":false}`),
 		Izvedi: iz.searchRegulations,
 	}
 }
@@ -258,6 +240,9 @@ func (iz IzvoriPropisa) searchRegulations(ctx context.Context, _ Korisnik, ulaz 
 	}
 	if iz.Propisi == nil {
 		return nil, errBezPropisa
+	}
+	if strings.TrimSpace(u.Query) == "" {
+		return iz.popisPropisa(ctx, u.Regulation)
 	}
 	adresa := ""
 	if strings.TrimSpace(u.Regulation) != "" {
