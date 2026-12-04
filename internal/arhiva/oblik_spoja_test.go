@@ -2,6 +2,7 @@ package arhiva
 
 import (
 	"database/sql"
+	"errors"
 	"path/filepath"
 	"testing"
 )
@@ -157,5 +158,34 @@ func bezGreske(t *testing.T) func(int64, error) int64 {
 			t.Fatal(err)
 		}
 		return id
+	}
+}
+
+// Greška baze usred postavljanja oblika šifara vraća se pozivatelju: ni
+// oznaka oblika koja se ne da isprazniti ni stari spoj koji se ne da
+// pročitati ne prođu tiho
+func TestPostaviOblikSifaraKvarBaze(t *testing.T) {
+	db := praznaArhiva(t)
+	if err := PostaviOblikSifara(db); err != nil {
+		t.Fatal(err)
+	}
+	kvar(t, db, "DELETE", "oblik", "")
+	if err := PostaviOblikSifara(db); err == nil {
+		t.Error("brisanje oznake koje je baza odbila prošlo je bez greške")
+	}
+
+	// privremeni pogled u transakciji zasjeni praznu tablicu spoj, a čitanje
+	// iz njega padne
+	db = praznaArhiva(t)
+	tx, err := db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.Exec(`CREATE TEMP VIEW spoj AS SELECT 1 AS x WHERE abs(-9223372036854775808) > 0`); err != nil {
+		t.Fatal(err)
+	}
+	if err := PostaviOblikSifara(tx); err == nil || errors.Is(err, ErrStariSpoj) {
+		t.Errorf("spoj koji se ne da pročitati: %v", err)
 	}
 }
