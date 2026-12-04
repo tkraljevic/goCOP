@@ -251,8 +251,10 @@ func (h *AktiHandler) slanjeZaStranicu(r *http.Request, s *service.AktService, p
 
 // porukaSlanja je poruka nakon slanja akta oznake oznaka. Probno pismo ide
 // samo pošiljatelju, pa proba nije prošla kad ga poslužitelj nije primio.
-// Uz traženu kopiju poruka kaže je li kopija stigla.
-func porukaSlanja(oznaka string, proba, kopija bool, ishod *service.IshodSlanja) (poruka string, prosla bool) {
+// Uz traženu kopiju poruka kaže je li kopija stigla. Adrese koje nisu
+// primile pismo i greška nakon predaje pisama (npr. zapis slanja nije
+// spremljen) stoje u istoj poruci, pa slanje tada nije prošlo.
+func porukaSlanja(oznaka string, proba, kopija bool, ishod *service.IshodSlanja, greska error) (poruka string, prosla bool) {
 	if proba && !ishod.Kopija {
 		return "Probno pismo s aktom " + oznaka + " nije poslano: poslužitelj pošte ga nije primio. Pokušaj ponovno za koji trenutak; ako ni tada ne prođe, javi to kukcem.", false
 	}
@@ -266,7 +268,13 @@ func porukaSlanja(oznaka string, proba, kopija bool, ishod *service.IshodSlanja)
 	case kopija:
 		poruka += " Kopija tebi nije poslana: poslužitelj pošte ju nije primio."
 	}
-	return poruka, true
+	if len(ishod.Greske) > 0 {
+		poruka += " Nije prošlo: " + strings.Join(ishod.Greske, "; ") + ". Pokušaj ponovno za te adrese."
+	}
+	if greska != nil {
+		poruka += " " + velikoSlovo(strings.TrimSuffix(greska.Error(), ".")) + "."
+	}
+	return poruka, len(ishod.Greske) == 0 && greska == nil
 }
 
 // HandlePosalji šalje izvornik akta odabranim adresama "na znanje"
@@ -301,17 +309,9 @@ func (h *AktiHandler) HandlePosalji(w http.ResponseWriter, r *http.Request) {
 		redirectWith(w, r, natrag+"#slanje", "error", err.Error())
 		return
 	}
-	poruka, prosla := porukaSlanja(a.Oznaka(), r.FormValue("proba") == "1", kopija, ishod)
+	poruka, prosla := porukaSlanja(a.Oznaka(), r.FormValue("proba") == "1", kopija, ishod, err)
 	if !prosla {
 		redirectWith(w, r, natrag+"#slanje", "error", poruka)
-		return
-	}
-	if len(ishod.Greske) > 0 {
-		redirectWith(w, r, natrag+"#slanje", "error", poruka+" Nije prošlo: "+strings.Join(ishod.Greske, "; ")+". Pokušaj ponovno za te adrese.")
-		return
-	}
-	if err != nil {
-		redirectWith(w, r, natrag+"#slanje", "error", err.Error())
 		return
 	}
 	redirectWith(w, r, natrag+"#slanje", "success", poruka)
