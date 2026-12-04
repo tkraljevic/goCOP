@@ -2,13 +2,15 @@
 ime: povijest-i-profil
 naslov: Povijest letve i uzdužni profil
 alati: get_history, get_longitudinal_profile
-kada: kad korisnik pita kad je zadnji put bilo ovoliko vode, koji je najviši ili najniži vodostaj, kakvi su bili valovi obrane, ili kako stoji voda uzduž cijele rijeke
+kada: kad korisnik pita kad je zadnji put bilo ovoliko vode, koliko je rijetka neka visina, kakvi su bili valovi obrane, ili kako stoji voda uzduž cijele rijeke
 ---
 ## Kojim alatom
 
-- **Najviši i najniži vodostaj, rekord, koliko je rijetka neka visina,
-  kad je zadnji put bilo ovoliko, valovi obrane iz prošlosti**:
+- **Koliko je rijetka neka visina, kad je zadnji put bilo ovoliko,
+  valovi obrane iz prošlosti, upisani ekstremi iz registra**:
   `get_history`. To je ono što pokazuju kartica i historijat letve.
+- **Najviši i najniži zabilježeni vodostaj i protok** jedne letve:
+  `get_station`. `get_history` za to ne treba.
 - **Kako stoji voda uzduž cijele rijeke, gdje je val, koliko je koja
   letva iznad ili ispod uobičajene vode**: `get_longitudinal_profile`.
   To je uzdužni profil sa stranice Prognoze.

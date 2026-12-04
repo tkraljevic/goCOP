@@ -51,15 +51,60 @@ type Kvarovi interface {
 	Izuzeta(ctx context.Context, sifra string) bool
 }
 
-// IzvoriOcitanja su servisi alata letava i očitanja; Kvarovi smiju biti
-// prazni (čvor bez provjere kvara)
+// Krajnosti su protok i zabilježene krajnosti letve kako ih pokazuju
+// stranica Očitanja i kartica letve (arhiva i evidencija očitanja)
+type Krajnosti interface {
+	// Protok je protok uz očitanje: izmjereni, inače procjena iz krivulje;
+	// nil kad ga nema
+	Protok(ctx context.Context, st models.Station, rd models.Reading) *ProtokOcitanja
+	// Krajnosti su najviši i najniži vodostaj izmjeren na letvi, s
+	// protokom istog dana, i najveći i najmanji izmjereni protok
+	Krajnosti(ctx context.Context, st models.Station) KrajnostiLetve
+}
+
+// ProtokOcitanja je protok uz očitanje. Izvan: procjena je produljenje
+// krivulje izvan njezina raspona (stranica uz nju piše upozorenje).
+type ProtokOcitanja struct {
+	M3s      float64
+	Izmjeren bool
+	Izvan    bool
+}
+
+// KrajnostVodostaja je najviši ili najniži vodostaj izmjeren na letvi; Q je
+// protok izmjeren istog dana, kad ga niz ima
+type KrajnostVodostaja struct {
+	Cm     int
+	Dan    string // 2006-01-02
+	Izvor  string
+	Odakle string // "arhiva" ili "očitanja"
+	Q      *float64
+}
+
+// KrajnostProtoka je najveći ili najmanji protok izmjeren na letvi
+type KrajnostProtoka struct {
+	M3s   float64
+	Dan   string
+	Izvor string
+}
+
+// KrajnostiLetve su krajnosti letve; EvidencijaOd je dan od kojeg ide
+// evidencija očitanja kad letva nema niz u arhivi
+type KrajnostiLetve struct {
+	Najvisi, Najnizi    *KrajnostVodostaja
+	NajveciQ, NajmanjiQ *KrajnostProtoka
+	EvidencijaOd        string
+}
+
+// IzvoriOcitanja su servisi alata letava i očitanja; Kvarovi i Krajnosti
+// smiju biti prazni (čvor bez provjere kvara, bez stranica letve)
 type IzvoriOcitanja struct {
-	Letve    Letve
-	Ocitanja Ocitanja
-	Kvarovi  Kvarovi
-	Ustroj   Ustroj
-	Moduli   Vidljivost
-	Sat      func() time.Time // prazno: time.Now
+	Letve     Letve
+	Ocitanja  Ocitanja
+	Kvarovi   Kvarovi
+	Krajnosti Krajnosti
+	Ustroj    Ustroj
+	Moduli    Vidljivost
+	Sat       func() time.Time // prazno: time.Now
 }
 
 // AlatiOcitanja su alati modula Očitanja: list_stations, get_station,
@@ -94,12 +139,11 @@ func alatListStations(iz IzvoriOcitanja) Alat {
 func alatGetStation(iz IzvoriOcitanja) Alat {
 	return Alat{
 		Ime: "get_station",
-		Opis: "Jedna letva: kota nule u oba visinska sustava, pragovi obrane po stadijima, voda, dionice, tko je " +
-			"prati, javni izvor i telemetrija, kvar mjernog uređaja koji traje i ispravak telemetrije po ručnom " +
-			"očitanju. Napomene iz registra samo ako korisnik vidi Registre. Letva se zadaje id-om, šifrom ili imenom.",
+		Opis: "Zovi za jednu letvu: sadašnji vodostaj i protok, najviši i najniži zabilježeni vodostaj i protok, " +
+			"pragovi obrane, kota nule i kvar uređaja. Za sve letve odjednom get_latest_readings, za tijek po danima get_readings.",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
-			`"station":{"type":"string","description":"id, šifra ili ime letve iz list_stations"}},` +
+			`"station":{"type":"string","description":"šifra ili ime letve"}},` +
 			`"required":["station"],"additionalProperties":false}`),
 		Izvedi: iz.getStation,
 	}

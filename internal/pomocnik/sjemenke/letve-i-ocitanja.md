@@ -2,7 +2,7 @@
 ime: letve-i-ocitanja
 naslov: Letve i očitanja
 alati: list_stations, get_station, get_readings, get_latest_readings
-kada: kad korisnik pita za vodostaj, letvu, stanje na vodama, kvar mjernog uređaja ili razliku ručnog i telemetrije
+kada: kad korisnik pita za vodostaj, protok, najviši ili najniži zabilježeni vodostaj, letvu, stanje na vodama, kvar mjernog uređaja ili razliku ručnog i telemetrije
 ---
 ## Kojim alatom
 
@@ -12,8 +12,9 @@ kada: kad korisnik pita za vodostaj, letvu, stanje na vodama, kvar mjernog uređ
 - **Koja letva, kako se točno zove, koje letve su na vodi ili u
   području**: `list_stations`. Vraća id i šifru koje koristiš u drugim
   alatima. Kad nisi siguran koja je letva, prvo nju.
-- **Sve o jednoj letvi** (kota nule, pragovi, tko je prati, odakle se
-  preuzima, kvar uređaja, ispravak telemetrije): `get_station`.
+- **Sve o jednoj letvi** (sadašnji vodostaj i protok, najviši i najniži
+  zabilježeni vodostaj i protok, kota nule, pragovi, tko je prati, odakle
+  se preuzima, kvar uređaja, ispravak telemetrije): `get_station`.
 - **Kako se vodostaj kretao** (danas, jučer, zadnji tjedan, oko nekog
   datuma): `get_readings`. Zadano je zadnjih 7 dana, najviše 31 dan u
   jednom upitu; dulje razdoblje podijeli u više upita.
@@ -42,6 +43,28 @@ alat to javi; tada uzmi šifru iz `list_stations`.
   čita drugim alatom. Kad korisnik pita je li obrana proglašena, ne
   odgovaraj iz pragova.
 - Najviši zabilježeni vodostaj (`record`) nije prag obrane.
+
+## Sadašnji, najviši i najniži vodostaj i protok
+
+`get_station` daje sve to u jednom pozivu:
+
+- `now` je zadnje očitanje s vodostajem, s vremenom i izvorom. Protok uz
+  njega (`flow_how`) je ili izmjeren, ili procjena iz krivulje protoka.
+  Procjenu tako i nazovi. Kad piše da je izvan raspona krivulje, reci da
+  je procjena manje pouzdana.
+- `highest` i `lowest` su najviši i najniži vodostaj izmjeren na toj
+  letvi, s danom. Vodostaj preračunat sa susjedne postaje tu nije.
+- `flow_m3s_that_day` uz njih je protok izmjeren istog dana. Kad ga nema,
+  reci da za taj dan nema izmjerenog protoka. Rekordni vodostaj ne
+  preračunavaj u protok ni krivuljom ni napamet.
+- `highest_flow` i `lowest_flow` su najveći i najmanji izmjereni protok,
+  svaki sa svojim danom. Najveći protok i najviši vodostaj ne moraju biti
+  istog dana.
+- `extremes_note` kaže kad krajnosti nisu poznate ili su samo iz kratke
+  evidencije očitanja. Tada ih ne zovi rekordom letve.
+
+Koliko je sadašnji vodostaj iznad najnižeg ili ispod najvišeg izračunaj
+alatom `calculate`.
 - **Led uz očitanje** (`ice`) je ledena pojava koju je čovjek vidio na
   rijeci kod letve, npr. ledohod s postotkom površine pod plovećim ledom.
   Kad je letva pod ledom, očitanje ima samo led, bez vodostaja. Za

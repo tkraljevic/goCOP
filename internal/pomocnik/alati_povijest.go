@@ -112,16 +112,14 @@ const najviseValova = 10
 func alatGetHistory(iz IzvoriPovijesti) Alat {
 	return Alat{
 		Ime: "get_history",
-		Opis: "Povijest letve kao kartica i historijat letve: zabilježeni ekstremi i rekord iz registra, najviši i " +
-			"najniži vodostaj iz niza u arhivi i iz očitanja (s datumom i izvorom), povratni vodostaji, zadnji dan kad je " +
-			"vodostaj bio na zadanoj razini ili iznad (ispod) nje — zadano sadašnji vodostaj, oba smjera — i valovi " +
-			"obrane izračunati iz niza po pragovima letve. Letva bez niza u arhivi daje samo registar i očitanja.",
+		Opis: "Zovi za daleku prošlost letve: povratne vodostaje, kad je zadnji put bilo ovoliko i valove iz arhive. " +
+			"Za zadnje dane get_readings, za najviši i najniži vodostaj get_station; val iz arhive nije proglašena obrana.",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
-			`"station":{"type":"string","description":"id, šifra ili ime letve iz list_stations"},` +
-			`"level_cm":{"type":"number","description":"razina za „kad je zadnji put bilo ovoliko”, vodostaj na letvi; zadano sadašnji"},` +
-			`"direction":{"type":"string","enum":["above","below"],"description":"na razini ili iznad (above), ili ispod (below); zadano oba"},` +
-			`"until":{"type":"string","description":"gledaj samo do tog dana, npr. 2013-12-31; zadano do kraja niza"}},` +
+			`"station":{"type":"string","description":"šifra ili ime letve"},` +
+			`"level_cm":{"type":"number","description":"vodostaj za „kad je zadnji put”; zadano sadašnji"},` +
+			`"direction":{"type":"string","enum":["above","below"],"description":"above ili below; zadano oba"},` +
+			`"until":{"type":"string","description":"gledaj samo do tog dana"}},` +
 			`"required":["station"],"additionalProperties":false}`),
 		Izvedi: iz.getHistory,
 	}
