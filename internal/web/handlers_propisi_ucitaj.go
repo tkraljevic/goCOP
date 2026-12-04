@@ -379,7 +379,7 @@ func (h *PropisiUcitajHandler) UkloniIzmjenu(w http.ResponseWriter, r *http.Requ
 	iz, err := svc.UkloniIzmjenu(r.Context(), d.Permissions, d.CurrentUser, r.PathValue("propis"), nnID, r.PostFormValue("razlog"))
 	switch {
 	case nemaPropisa(err):
-		h.greska(w, r, svc, err, "izmjene „"+nnID+"”")
+		h.greska(w, r, svc, err, nemaIzmjenePropisa)
 	case err != nil:
 		redirectWith(w, r, putPropisa(r)+"/izmjene/"+url.PathEscape(nnID), "error", porukaUcitavanja(err))
 	default:
