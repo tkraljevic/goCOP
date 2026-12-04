@@ -16,13 +16,13 @@ import (
 // (zatečeno ih je bilo 164), a s provjerom gradnja pada na FOREIGN KEY.
 func TestProfilTockeNeIduPodTudiBroj(t *testing.T) {
 	koren := t.TempDir()
-	mapa := filepath.Join(koren, "dunav", "batina", "profil")
+	mapa := filepath.Join(koren, "dunav", "vodograd", "profil")
 	if err := os.MkdirAll(mapa, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	csv := "# poprečni profil korita, mjereno 2010-03-22, vodostaj pri mjerenju 174 cm, kota nule 80.45\n" +
-		"stacionaza_m;visina_m\n0,0;90,113\n6,74;87,593\n14,07;85,763\n"
-	if err := os.WriteFile(filepath.Join(mapa, "batina_profil_2010-03-22.csv"), []byte(csv), 0o644); err != nil {
+	csv := "# poprečni profil korita, mjereno 2009-11-17, vodostaj pri mjerenju 263 cm, kota nule 71.93\n" +
+		"stacionaza_m;visina_m\n0,0;92,846\n5,38;88,217\n12,61;86,904\n"
+	if err := os.WriteFile(filepath.Join(mapa, "vodograd_profil_2009-11-17.csv"), []byte(csv), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
