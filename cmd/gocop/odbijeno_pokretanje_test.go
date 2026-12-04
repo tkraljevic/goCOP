@@ -62,7 +62,7 @@ func TestCvorBezKljucaPodPostavomCekaZatvaranjeUlaza(t *testing.T) {
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	if z.Izdanje != verzijaPrograma || !z.Radi || !strings.Contains(z.Odbijeno, "nema ključa čvora") {
+	if z.Izdanje != verzijaPrograma || !z.Radi || !strings.Contains(z.Odbijeno, "nema ključa računala") {
 		t.Errorf("/zdravlje: %+v", z)
 	}
 	odg, err := http.Get("http://" + adresa + "/")
