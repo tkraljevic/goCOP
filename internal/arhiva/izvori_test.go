@@ -194,7 +194,7 @@ func TestGradnjaCitaVlastituMapuIzvora(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(mapa, "batina_vituki_vodostaj_satni_2013.csv"),
-		[]byte("vrijeme_utc;vodostaj_cm\n2013-06-14 05:00:00;776\n"), 0o644); err != nil {
+		[]byte("vrijeme_utc;vodostaj_cm\n2013-06-14 05:00:00;683\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.Exec(`UPDATE izvori SET mapa=? WHERE naziv='vituki'`, vlastita); err != nil {

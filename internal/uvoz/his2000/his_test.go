@@ -112,24 +112,24 @@ func TestKrivuljeIZaglavljePostaje(t *testing.T) {
 func TestProfilKorita(t *testing.T) {
 	sadrzaj := "Mjerenje poprečnog profila korita;\r\n" +
 		"Šifra;Podsifra;Stare šifre;Naziv;Vodotok;Kota \"0\";Širina;Dužina;Vodostaj;Datum mjerenja;\r\n" +
-		"5170;1;;BATINA;DUNAV;80.45;45 50 45;18 51 17;174;3/22/2010;\r\n\r\n" +
-		"Stacionaža;Visina\r\n0,00;90,113;\r\n6,74;87,593;\r\n14,07;85,763;\r\n"
+		"9170;1;;PRIMJER;DUNAV;81.23;45 41 18;18 47 52;162;4/17/2011;\r\n\r\n" +
+		"Stacionaža;Visina\r\n0,00;91,482;\r\n5,93;88,207;\r\n12,86;86,341;\r\n"
 	s, err := Procitaj("profil1.csv", cp(sadrzaj))
 	if err != nil {
 		t.Fatal(err)
 	}
 	p := s.Profil
-	if p.Vodostaj != 174 || p.KotaNule != "80.45" {
+	if p.Vodostaj != 162 || p.KotaNule != "81.23" {
 		t.Errorf("zaglavlje snimke: %+v", p)
 	}
-	if !p.Datum.Equal(time.Date(2010, 3, 22, 0, 0, 0, 0, time.UTC)) {
+	if !p.Datum.Equal(time.Date(2011, 4, 17, 0, 0, 0, 0, time.UTC)) {
 		t.Errorf("datum mjerenja: %s", p.Datum)
 	}
-	if len(p.Tocke) != 3 || p.Tocke[2].Stacionaza != "14,07" || p.Tocke[2].Visina != "85,763" {
+	if len(p.Tocke) != 3 || p.Tocke[2].Stacionaza != "12,86" || p.Tocke[2].Visina != "86,341" {
 		t.Errorf("točke: %+v", p.Tocke)
 	}
 
-	bezDatuma := "Mjerenje poprečnog profila korita;\r\n0,00;90,113;\r\n6,74;87,593;\r\n14,07;85,763;\r\n"
+	bezDatuma := "Mjerenje poprečnog profila korita;\r\n0,00;91,482;\r\n5,93;88,207;\r\n12,86;86,341;\r\n"
 	if _, err := Procitaj("profil2.csv", cp(bezDatuma)); err == nil {
 		t.Error("snimka bez datuma mjerenja mora biti odbijena")
 	}
@@ -217,7 +217,7 @@ func TestSatniIspisSeOdbija(t *testing.T) {
 // Zato se red utvrđuje iz podataka, a ne pretpostavlja.
 func TestDnevniDatumSKosimCrtama(t *testing.T) {
 	sadrzaj := "Dnevni podaci postaje BELIŠĆE - DRAVA,  VODOSTAJ  (cm)\r\n" +
-		"01/01/1962;176;\r\n02/01/1962;186;\r\n13/01/1962;206;\r\n"
+		"01/01/1962;183;\r\n02/01/1962;191;\r\n13/01/1962;214;\r\n"
 	s, err := Procitaj("Dnevni.csv", cp(sadrzaj))
 	if err != nil {
 		t.Fatal(err)
@@ -228,7 +228,7 @@ func TestDnevniDatumSKosimCrtama(t *testing.T) {
 	if got := s.Niz[2].Kad.Format("2006-01-02"); got != "1962-01-13" {
 		t.Errorf("treći dan: %s — trinaesti je dan, ne mjesec", got)
 	}
-	if s.Niz[0].Kad.Format("2006-01-02") != "1962-01-01" || s.Niz[0].V != "176" {
+	if s.Niz[0].Kad.Format("2006-01-02") != "1962-01-01" || s.Niz[0].V != "183" {
 		t.Errorf("prvi dan: %+v", s.Niz[0])
 	}
 }
@@ -293,7 +293,7 @@ func TestPotencijskiOdsjecakUlaziSPomakom(t *testing.T) {
 }
 
 // Windows na kojem radi HIS od studenog 2026. piše datume hrvatski
-// („17.8.1977.”), a ne „8/17/1977”. Krivulje i snimke korita
+// („23.9.1976.”), a ne „9/23/1976”. Krivulje i snimke korita
 // izvezene tim zapisom tiho su se preskakale.
 func TestHrvatskiZapisDatuma(t *testing.T) {
 	krivulje := "Krivulje protoka\r\nŠifra;Podsifra;Stare šifre;Naziv;Vodotok;Kota \"0\";Širina;Dužina;\r\n" +
@@ -312,13 +312,13 @@ func TestHrvatskiZapisDatuma(t *testing.T) {
 
 	profil := "Mjerenje poprečnog profila korita;\r\n" +
 		"Šifra;Podsifra;Stare šifre;Naziv;Vodotok;Kota \"0\";Širina;Dužina;Vodostaj;Datum mjerenja;\r\n" +
-		"9115;1;;OGLEDNO;DRAVA;131,45;46 16 50;16 51 23;110;17.8.1977.;\r\n\r\n" +
-		"Stacionaža;Visina\r\n0,00;133,26;\r\n4,00;133,30;\r\n9,50;131,10;\r\n"
+		"9115;1;;OGLEDNO;DRAVA;131,45;46 16 50;16 51 23;97;23.9.1976.;\r\n\r\n" +
+		"Stacionaža;Visina\r\n0,00;134,07;\r\n3,50;134,12;\r\n8,80;132,35;\r\n"
 	p, err := Procitaj("profil1.csv", cp(profil))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !p.Profil.Datum.Equal(time.Date(1977, 8, 17, 0, 0, 0, 0, time.UTC)) || p.Profil.Vodostaj != 110 {
+	if !p.Profil.Datum.Equal(time.Date(1976, 9, 23, 0, 0, 0, 0, time.UTC)) || p.Profil.Vodostaj != 97 {
 		t.Errorf("snimka: %+v", p.Profil)
 	}
 	// bez točke na kraju i s razmakom iza točke
