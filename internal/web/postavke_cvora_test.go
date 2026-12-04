@@ -445,8 +445,8 @@ func TestNeispravnoSeNeZapisuje(t *testing.T) {
 		polja         map[string]string
 		poruka        string
 	}{
-		{"/settings", "mreza", map[string]string{"sync.auto_sync": "pet minuta"}, "Upišite razmak kao 5m ili 1h"},
-		{"/administracija/potpisi", "dokumenti", map[string]string{"javna_adresa": "cop.primjer.hr"}, "Upišite punu adresu"},
+		{"/settings", "mreza", map[string]string{"sync.auto_sync": "pet minuta"}, "Upiši razmak kao 5m ili 1h"},
+		{"/administracija/potpisi", "dokumenti", map[string]string{"javna_adresa": "cop.primjer.hr"}, "Upiši punu adresu"},
 		{"/settings", "cvor", map[string]string{"kontakt.centar": "dva\nretka"}, "u jednom retku"},
 		{"/pretplate", "pretplate", map[string]string{"vodostaji.povijest_mjeseci": "dvanaest"}, "Upišite cijeli broj"},
 		{"/administracija/karte", "karte", map[string]string{"karta.najvise_z": "25"}, "od 0 do 19"},

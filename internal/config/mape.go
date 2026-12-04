@@ -149,7 +149,7 @@ func (m Mapa) Uputa() string {
 	r := rijeciMape[m.Kljuc]
 	uvod := m.odakle() + " ne počinje od korijena diska, pa se računa od mape iz koje je goCOP pokrenut."
 	if m.Prijedlog != "" {
-		return fmt.Sprintf("%s Mapa %s postoji. Ako je to %s ovog čvora, %s. Ako ovdje treba početi %s, napravite mapu %s.",
+		return fmt.Sprintf("%s Mapa %s postoji. Ako je to %s ovog čvora, %s. Ako ovdje treba početi %s, napravi mapu %s.",
 			uvod, m.Prijedlog, r.ovo, m.upisi(m.Prijedlog), r.novo, m.Puna)
 	}
 	return fmt.Sprintf("%s Ako %s stoji drugdje, %s.", uvod, r.ovo, m.upisi("…"))
@@ -171,8 +171,8 @@ func (m Mapa) upisi(vrijednost string) string {
 		datoteka = FileName + " uz bazu"
 	}
 	if m.Zastavica != "" {
-		return fmt.Sprintf("zadajte punu putanju zastavicom %s '%s' pri pokretanju. Zastavica je jača od "+
+		return fmt.Sprintf("zadaj punu putanju zastavicom %s '%s' pri pokretanju. Zastavica je jača od "+
 			"datoteke %s, pa upis u datoteku ne pomaže", m.Zastavica, vrijednost, datoteka)
 	}
-	return fmt.Sprintf("upišite %s = '%s' u %s i ponovno pokrenite čvor", m.Kljuc, vrijednost, datoteka)
+	return fmt.Sprintf("upiši %s = '%s' u %s i ponovno pokreni čvor", m.Kljuc, vrijednost, datoteka)
 }

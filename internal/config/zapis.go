@@ -52,7 +52,7 @@ var pravila = map[string]func(Config) string{
 // provjeriImeCvora: ime čvora u mreži je jedna riječ bez razmaka
 func provjeriImeCvora(s string) string {
 	if strings.ContainsAny(s, " \t,/") {
-		return "Upišite ime čvora u mreži, npr. cop-osijek, bez razmaka."
+		return "Upiši ime čvora u mreži, npr. cop-osijek, bez razmaka."
 	}
 	return ""
 }
@@ -74,7 +74,7 @@ func provjeriLanAdresu(s string) string {
 	}
 	// samo IPv4 iz privatnih mreža: WEB sync nudi samo IPv4 (razmjena.lanKandidat)
 	if a, err := netip.ParseAddr(s); err != nil || !a.Is4() || !a.IsPrivate() {
-		return "Upišite IPv4 adresu u lokalnoj mreži, npr. 192.168.1.20, ili ostavite prazno."
+		return "Upiši IPv4 adresu u lokalnoj mreži, npr. 192.168.1.20, ili ostavi prazno."
 	}
 	return ""
 }
@@ -94,7 +94,7 @@ func provjeriJavnuAdresu(s string) string {
 	}
 	u, err := url.Parse(s)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || strings.ContainsAny(s, " \t") {
-		return "Upišite punu adresu, npr. https://cop.primjer.hr, ili ostavite prazno."
+		return "Upiši punu adresu, npr. https://cop.primjer.hr, ili ostavi prazno."
 	}
 	return ""
 }
@@ -103,7 +103,7 @@ func provjeriRazmak(s string) string {
 	if d, err := time.ParseDuration(strings.TrimSpace(s)); err == nil && d >= 0 {
 		return ""
 	}
-	return "Upišite razmak kao 5m ili 1h; 0 isključuje automatsku sinkronizaciju."
+	return "Upiši razmak kao 5m ili 1h; 0 isključuje automatsku sinkronizaciju."
 }
 
 func provjeriPopisCvorova(popis []string) string {
@@ -124,14 +124,14 @@ func provjeriPort(p int) string {
 
 func provjeriMjesece(n int) string {
 	if n < 0 {
-		return "Upišite 0 (sve) ili broj mjeseci."
+		return "Upiši 0 (sve) ili broj mjeseci."
 	}
 	return ""
 }
 
 func provjeriMinutu(m int) string {
 	if m < 0 || m > 59 {
-		return "Upišite minutu od 0 do 59."
+		return "Upiši minutu od 0 do 59."
 	}
 	return ""
 }
@@ -145,7 +145,7 @@ func provjeriPlocice(s string) string {
 
 func provjeriPriblizavanje(z int) string {
 	if z < 0 || z > 19 {
-		return "Upišite broj od 0 do 19."
+		return "Upiši broj od 0 do 19."
 	}
 	return ""
 }

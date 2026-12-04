@@ -185,8 +185,8 @@ func TestUputaZaMapuKojeNema(t *testing.T) {
 		Prijedlog: "/projekt/vodostaji", Postavke: "/projekt/data/gocop.toml"}
 	if g, treba := stablo.Uputa(), "Postavka podaci = 'vodostaji' ne počinje od korijena diska, pa se računa "+
 		"od mape iz koje je goCOP pokrenut. Mapa /projekt/vodostaji postoji. Ako je to stablo ovog čvora, "+
-		"upišite podaci = '/projekt/vodostaji' u /projekt/data/gocop.toml i ponovno pokrenite čvor. "+
-		"Ako ovdje treba početi novo stablo, napravite mapu /projekt/data/vodostaji."; g != treba {
+		"upiši podaci = '/projekt/vodostaji' u /projekt/data/gocop.toml i ponovno pokreni čvor. "+
+		"Ako ovdje treba početi novo stablo, napravi mapu /projekt/data/vodostaji."; g != treba {
 		t.Errorf("uputa s prijedlogom:\n%s\ntreba:\n%s", g, treba)
 	}
 
@@ -200,8 +200,8 @@ func TestUputaZaMapuKojeNema(t *testing.T) {
 	}
 
 	bezDatoteke := Mapa{Kljuc: "podaci", Zadano: "vodostaji", Puna: "/projekt/data/vodostaji"}
-	if g := bezDatoteke.Uputa(); !strings.HasSuffix(g, " Ako stablo stoji drugdje, upišite podaci = '…' u "+
-		"gocop.toml uz bazu i ponovno pokrenite čvor.") {
+	if g := bezDatoteke.Uputa(); !strings.HasSuffix(g, " Ako stablo stoji drugdje, upiši podaci = '…' u "+
+		"gocop.toml uz bazu i ponovno pokreni čvor.") {
 		t.Errorf("uputa bez datoteke postavki: %s", g)
 	}
 }

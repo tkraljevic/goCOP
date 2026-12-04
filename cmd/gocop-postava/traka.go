@@ -153,7 +153,7 @@ func (tr *traka) preuzmi() {
 	p := tr.p
 	if err := p.Provjeri(tr.ctx); err != nil {
 		postava.Poruka(naslov, "goCOP još nije preuzet, a GitHub nije dostupan:\n"+err.Error()+
-			"\n\nPokušajte kasnije: desni klik na ikonu → Preuzmi goCOP.", true)
+			"\n\nPokušaj kasnije: desni klik na ikonu → Preuzmi goCOP.", true)
 		return
 	}
 	s := p.Stanje()
@@ -346,7 +346,7 @@ func (tr *traka) priPrijaviKlik() {
 
 // ukloniKlik pokreće deinstalaciju, isto što i Aplikacije i značajke
 func (tr *traka) ukloniKlik() {
-	if !postava.Pitanje(naslov, "Ukloniti goCOP s ovog računala?\n\nČvor se zaustavlja, a program, prečaci i pokretanje pri prijavi se uklanjaju. Podaci (baza, postavke) ostaju, osim ako na kraju izričito potvrdite i njihovo brisanje.") {
+	if !postava.Pitanje(naslov, "Ukloniti goCOP s ovog računala?\n\nČvor se zaustavlja, a program, prečaci i pokretanje pri prijavi se uklanjaju. Podaci (baza, postavke) ostaju, osim ako na kraju izričito potvrdi i njihovo brisanje.") {
 		return
 	}
 	if err := postava.Deinstaliraj(); err != nil {

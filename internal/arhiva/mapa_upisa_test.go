@@ -70,8 +70,8 @@ func TestUpisURelativnoStabloKojeJeDrugdje(t *testing.T) {
 	}
 	porukaIma(t, err, "Mapa "+nm.Prijedlog+" postoji.",
 		"Postavka podaci = 'vodostaji' ne počinje od korijena diska, pa se računa od mape iz koje je goCOP pokrenut.",
-		"upišite podaci = '"+nm.Prijedlog+"' u gocop.toml uz bazu i ponovno pokrenite čvor",
-		"Ako ovdje treba početi novo stablo, napravite mapu "+nm.Puna+".")
+		"upiši podaci = '"+nm.Prijedlog+"' u gocop.toml uz bazu i ponovno pokreni čvor",
+		"Ako ovdje treba početi novo stablo, napravi mapu "+nm.Puna+".")
 
 	_, err = Dopuni("vodostaji", "dunav", "batina", "his2000", "vodostaj", "satni", redakZaUpis())
 	nemaMape(t, err, projekt, "podaci", "vodostaji")
@@ -122,8 +122,8 @@ func TestIzdavanjeURelativnuMapuKojaJeDrugdje(t *testing.T) {
 		_, err := Izdaj(db, "pakete", "cvor", "", probno, nil, io.Discard)
 		nm := nemaMape(t, err, projekt, "pakete", "pakete")
 		porukaIma(t, err, "Paketi nisu izdani: mape paketa nema u "+nm.Puna+".",
-			"Ako je to mapa paketa ovog čvora, upišite pakete = '"+nm.Prijedlog+"'",
-			"Ako ovdje treba početi novu mapu paketa, napravite mapu "+nm.Puna+".")
+			"Ako je to mapa paketa ovog čvora, upiši pakete = '"+nm.Prijedlog+"'",
+			"Ako ovdje treba početi novu mapu paketa, napravi mapu "+nm.Puna+".")
 	}
 
 	t.Cleanup(func() { config.ZapamtiIzvorMapa(config.IzvorMapa{}) })
@@ -131,7 +131,7 @@ func TestIzdavanjeURelativnuMapuKojaJeDrugdje(t *testing.T) {
 	_, err := Izdaj(db, "pakete", "cvor", "", false, nil, io.Discard)
 	nm := nemaMape(t, err, projekt, "pakete", "pakete")
 	porukaIma(t, err, "Zastavica -pakete 'pakete' ne počinje od korijena diska",
-		"zadajte punu putanju zastavicom -pakete '"+nm.Prijedlog+"' pri pokretanju. Zastavica je jača od datoteke "+postavke)
+		"zadaj punu putanju zastavicom -pakete '"+nm.Prijedlog+"' pri pokretanju. Zastavica je jača od datoteke "+postavke)
 }
 
 // Paket s letvine stranice broj uzima iz kataloga. Iz mape paketa koja je

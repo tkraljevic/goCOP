@@ -117,7 +117,7 @@ func TestMapaPaketaDrugdjeNeNudiIzdavanje(t *testing.T) {
 	html := htmlUTekst(iscrtaj(t, "uvoz_niza.html", d))
 	for _, want := range []string{"Mapa paketa nije pronađena.", "/projekt/data/pakete",
 		"Dok se to ne riješi, paketi se ne izdaju.",
-		"Ako je to mapa paketa ovog čvora, upišite pakete = '/projekt/pakete' u /projekt/data/gocop.toml"} {
+		"Ako je to mapa paketa ovog čvora, upiši pakete = '/projekt/pakete' u /projekt/data/gocop.toml"} {
 		if !strings.Contains(html, want) {
 			t.Errorf("stranica nema %q", want)
 		}

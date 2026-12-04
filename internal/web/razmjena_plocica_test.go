@@ -64,7 +64,7 @@ func TestPlocicaRazmjene(t *testing.T) {
 // administratoru kad ne zna što učiniti (Odluke (15. 10. 2026.)).
 func TestPlocicaPokazujeMaloMjesta(t *testing.T) {
 	poruka := "Na disku čvora COP Osijek s bazom ostalo je 8,2 GB (6 % diska)."
-	savjet := "Oslobodite mjesto ili premjestite arhivu na drugi disk. Ako ne znate kako, javite administratoru."
+	savjet := "Oslobodi mjesto ili premjesti arhivu na drugi disk. Ako ne znaš kako, javi administratoru."
 	upozorenje := []DiskRazmjene{{Poruka: poruka, Savjet: savjet}}
 	malo := time.Now().Add(-2 * time.Minute)
 	for ime, slucaj := range map[string]struct {

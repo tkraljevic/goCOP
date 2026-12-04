@@ -16,12 +16,12 @@ func uputaKljuca(e *peers.KljucNedostaje) string {
 	if e.Postavke != "" {
 		vratite = "izvorne datoteke " + peers.KeyFileName + " i " + filepath.Base(e.Postavke)
 		bezPostavki = fmt.Sprintf("\nUz bazu nema ni postavki %s, a u njima je i ime čvora u mreži; vjerojatno su premještene zajedno s ključem.", e.Postavke)
-		ime = fmt.Sprintf(" Ako ni postavki više nema, prije toga ih napišite uz bazu s dosadašnjim imenom čvora (redak id = \"…\" pod [node]); bez njih čvor s novim ključem kreće pod zadanim imenom %s.", imecvora.Stari)
+		ime = fmt.Sprintf(" Ako ni postavki više nema, prije toga ih napiši uz bazu s dosadašnjim imenom čvora (redak id = \"…\" pod [node]); bez njih čvor s novim ključem kreće pod zadanim imenom %s.", imecvora.Stari)
 	}
 	return fmt.Sprintf(`Čvor se ne pokreće: nema ključa čvora %s, a baza %s već ima podatke.%s
 Ključ čvora (datoteka %s uz bazu) identitet je ovog računala u mreži. Novi ključ dao bi čvoru novi identitet: upareni čvorovi odbili bi razmjenu s njim („dokazao je drugi ključ od uparenog”), a tajne šifrirane starim ključem (npr. lozinka Exchangea, pristupni računi izvora) više se ne bi dale pročitati.
 Što učiniti:
-  1. Vratite %s u %s, iz sigurnosne kopije ili s mjesta na koje je premještena (u Dockeru i na NAS-u provjerite montaže i nije li je NAS premjestio na drugi disk), pa ponovno pokrenite čvor.
-  2. Samo ako izvornog ključa više nema, a novi identitet je namjeran: zaustavite čvor i pokrenite ga jednom sa zastavicom -%s uz ovu bazu (-db %s), kao korisnik pod kojim inače radi, pa zastavicu uklonite (za Postavu, uslugu sustava, Docker i NAS vidi docs/INSTALACIJA.md, poglavlje 3).%s Zatim ga na čvoru koji ga je primio u mrežu zaboravite, opozovite mu članstvo i ponovno ga primite.`,
+  1. Vrati %s u %s, iz sigurnosne kopije ili s mjesta na koje je premještena (u Dockeru i na NAS-u provjeri montaže i nije li je NAS premjestio na drugi disk), pa ponovno pokreni čvor.
+  2. Samo ako izvornog ključa više nema, a novi identitet je namjeran: zaustavi čvor i pokreni ga jednom sa zastavicom -%s uz ovu bazu (-db %s), kao korisnik pod kojim inače radi, pa zastavicu ukloni (za Postavu, uslugu sustava, Docker i NAS vidi docs/INSTALACIJA.md, poglavlje 3).%s Zatim ga na čvoru koji ga je primio u mrežu zaboravi, opozovi mu članstvo i ponovno ga primi.`,
 		e.Kljuc, e.Baza, bezPostavki, peers.KeyFileName, vratite, filepath.Dir(e.Kljuc), peers.ZastavicaNovogKljuca, e.Baza, ime)
 }
