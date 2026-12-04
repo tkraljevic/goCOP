@@ -217,7 +217,7 @@ func TestPretplateMijenjaSamoAdministratorIzLokalneMreze(t *testing.T) {
 			{"obični korisnik", obican, "Što ovo računalo prati mijenja samo globalni administrator, s ovog računala ili iz lokalne mreže."},
 			{"administrator izvana", izvana, "Što ovo računalo prati mijenja se samo s ovog računala ili iz lokalne mreže, a ne izvana ni kroz tunel."},
 			{"administrator kroz tunel", tunel, "Što ovo računalo prati mijenja se samo s ovog računala ili iz lokalne mreže, a ne izvana ni kroz tunel."},
-			{"tuđim očima", tudjim, "Što ovo računalo prati ne mijenja se tuđim očima. Vratite se sebi pa pokušajte ponovno."},
+			{"tuđim očima", tudjim, "Što ovo računalo prati ne mijenja se tuđim očima. Vrati se sebi pa pokušaj ponovno."},
 		} {
 			presao := false
 			w := httptest.NewRecorder()
@@ -252,7 +252,7 @@ func TestUlogeCvoraMijenjajuSeSamoNaRacunalu(t *testing.T) {
 		{"obični korisnik", uvjetiZahtjeva{perms: &models.UserPermissions{}, adresa: adresaLokalno, korisnik: adminIvic}, "Uloge ovog čvora mijenja samo globalni administrator, s ovog računala ili iz lokalne mreže."},
 		{"administrator izvana", izvana, "Uloge ovog čvora mijenjaju se samo s ovog računala ili iz lokalne mreže, a ne izvana ni kroz tunel."},
 		{"administrator kroz tunel", tunel, "Uloge ovog čvora mijenjaju se samo s ovog računala ili iz lokalne mreže, a ne izvana ni kroz tunel."},
-		{"tuđim očima", tudjim, "Uloge ovog čvora ne mijenjaju se tuđim očima. Vratite se sebi pa pokušajte ponovno."},
+		{"tuđim očima", tudjim, "Uloge ovog čvora ne mijenjaju se tuđim očima. Vrati se sebi pa pokušaj ponovno."},
 	} {
 		presao := false
 		w := httptest.NewRecorder()

@@ -139,8 +139,8 @@ func TestStarijeIzdanjeOdbijaKrivo(t *testing.T) {
 		"najnovije":    "upišite oznaku izdanja",
 		"0.0.47-alfa":  "nije starije od 0.0.47-alfa",
 		"0.0.48-alfa":  "nije starije",
-		"0.0.47":       "upišite punu oznaku izdanja, npr. 0.0.47-alfa", // bez faze bilo bi stabilno, novije od alfe
-		"0.0.45":       "upišite punu oznaku izdanja, npr. 0.0.45-alfa",
+		"0.0.47":       "upiši punu oznaku izdanja, npr. 0.0.47-alfa", // bez faze bilo bi stabilno, novije od alfe
+		"0.0.45":       "upiši punu oznaku izdanja, npr. 0.0.45-alfa",
 		"0.0.36-alfa":  "starija od " + izdanje.NajstarijeVracanje,
 		"0.0.5-alfa":   "vraća ručno",
 		"postava-v1.0": "upišite oznaku izdanja",

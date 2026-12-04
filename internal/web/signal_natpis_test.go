@@ -89,8 +89,8 @@ func TestUpozorenjaSignala(t *testing.T) {
 		t.Errorf("nepoznat kod: %q", u)
 	}
 	if u := (SignalStanje{Posluzitelj: "cop.primjer.hr", Kod: razmjena.KodSignalaNemaRute, Od: sad}).upozorenja(sad); u[0] !=
-		"WEB sync se ne može prijaviti kod cop.primjer.hr, jer ondje sastajalište ne radi. Na stalnom čvoru uključite "+
-			"posluzi_sastajaliste i prijavu za WEB sync i nadogradite goCOP, ili ispravite sastajaliste u gocop.toml." {
+		"WEB sync se ne može prijaviti kod cop.primjer.hr, jer ondje sastajalište ne radi. Na stalnom čvoru uključi "+
+			"posluzi_sastajaliste i prijavu za WEB sync i nadogradi goCOP, ili ispravi sastajaliste u gocop.toml." {
 		t.Errorf("nema rute: %q", u)
 	}
 	if u := (SignalStanje{Kod: razmjena.KodSignalaNedostupno, Od: sad.Add(-time.Minute)}).upozorenja(sad); u[0] !=
@@ -111,16 +111,16 @@ func TestKopijaISat(t *testing.T) {
 		je  []string
 	}{
 		{"odbijeno", SignalStanje{Kod: razmjena.KodSignalaKopija, Odbijen: true, Od: sad, PonovnoU: sad.Add(10 * time.Minute)},
-			[]string{"Na još jednom računalu radi kopija ovog goCOP-a. Ugasite kopiju; WEB sync ovdje pokušava ponovno za 10 min."}},
+			[]string{"Na još jednom računalu radi kopija ovog goCOP-a. Ugasi kopiju; WEB sync ovdje pokušava ponovno za 10 min."}},
 		{"odbijeno, rok prošao", SignalStanje{Kod: razmjena.KodSignalaKopija, Odbijen: true, Od: sad, PonovnoU: sad.Add(-time.Minute)},
-			[]string{"Na još jednom računalu radi kopija ovog goCOP-a. Ugasite kopiju; WEB sync ovdje pokušava ponovno za 1 min."}},
+			[]string{"Na još jednom računalu radi kopija ovog goCOP-a. Ugasi kopiju; WEB sync ovdje pokušava ponovno za 1 min."}},
 		{"odbijeno, ne zna se kad ponovno", SignalStanje{Kod: razmjena.KodSignalaKopija, Odbijen: true, Od: sad},
-			[]string{"Na još jednom računalu radi kopija ovog goCOP-a. Ugasite kopiju."}},
+			[]string{"Na još jednom računalu radi kopija ovog goCOP-a. Ugasi kopiju."}},
 		{"ostalo prijavljeno", SignalStanje{Kod: razmjena.KodSignalaKopija, Prijavljen: true, Od: sad},
-			[]string{"Na još jednom računalu radi kopija ovog goCOP-a. Ugasite kopiju."}},
+			[]string{"Na još jednom računalu radi kopija ovog goCOP-a. Ugasi kopiju."}},
 		{"sastajalište", SignalStanje{Sastajaliste: true, Kopije: []string{"laptop", "Windows"}}, []string{
-			"Na još jednom računalu radi kopija goCOP-a s računala laptop; sastajalište ju je odbilo. Ugasite kopiju.",
-			"Na još jednom računalu radi kopija goCOP-a s računala Windows; sastajalište ju je odbilo. Ugasite kopiju."}},
+			"Na još jednom računalu radi kopija goCOP-a s računala laptop; sastajalište ju je odbilo. Ugasi kopiju.",
+			"Na još jednom računalu radi kopija goCOP-a s računala Windows; sastajalište ju je odbilo. Ugasi kopiju."}},
 		{"sat naprijed", SignalStanje{Prijavljen: true, OdstupanjeSata: 3 * time.Minute},
 			[]string{"Sat ovog računala odstupa 3 min od poslužitelja. Uključite automatsko podešavanje sata."}},
 		{"sat natrag", SignalStanje{OdstupanjeSata: -4*time.Minute - 20*time.Second},

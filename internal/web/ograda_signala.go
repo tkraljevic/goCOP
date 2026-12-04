@@ -69,5 +69,5 @@ func (s *Server) handleSignal(w http.ResponseWriter, r *http.Request) {
 // ograditiSignal omata rukovatelja sastajališta; mjesto se pušta kad veza
 // završi
 func ograditiSignal(next http.Handler) http.Handler {
-	return novaOgradaTunela(granicaSignala).omotaj(next, "Sastajalište već drži najviše veza; pokušajte kasnije.")
+	return novaOgradaTunela(granicaSignala).omotaj(next, "Sastajalište već drži najviše veza; pokušaj kasnije.")
 }

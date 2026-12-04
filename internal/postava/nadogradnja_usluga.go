@@ -163,14 +163,14 @@ cilj=$(mktemp -d /tmp/gocop-nadogradnja.XXXXXXXXXX)
 trap 'rm -rf -- "$cilj"' EXIT
 for ime in "$@"; do
 	if [ ! -f "$mapa/$ime" ] || [ -h "$mapa/$ime" ]; then
-		echo "Greška: $ime u mapi izdanja nije obična datoteka, pa nadogradnja nije pokrenuta. Pokrenite je ponovno." >&2
+		echo "Greška: $ime u mapi izdanja nije obična datoteka, pa nadogradnja nije pokrenuta. Pokreni je ponovno." >&2
 		exit 1
 	fi
 	head -c 314572800 -- "$mapa/$ime" >"$cilj/$ime"
 done
 printf '%s  %s\n' "$zbrojevi" SHA256SUMS "$skripta" instaliraj.sh >"$cilj/.provjera"
 if ! (cd "$cilj" && sha256sum -c --strict --status .provjera); then
-	echo "Greška: datoteke izdanja promijenile su se nakon provjere, pa nadogradnja nije pokrenuta. Pokrenite je ponovno." >&2
+	echo "Greška: datoteke izdanja promijenile su se nakon provjere, pa nadogradnja nije pokrenuta. Pokreni je ponovno." >&2
 	exit 1
 fi
 "$BASH" "$cilj/instaliraj.sh" "$cilj/$program"`
@@ -250,7 +250,7 @@ func (p *Postava) nadogradiUslugu(ctx context.Context, iz Izdanje, g posaoUgradn
 		return "", err
 	}
 	if !p.Ugradnja.cekajIzdanje(ctx, novo) {
-		return "", fmt.Errorf("skripta je završila, ali usluga ne javlja izdanje %s. Pogledajte Dnevnik čvora", novo)
+		return "", fmt.Errorf("skripta je završila, ali usluga ne javlja izdanje %s. Pogledaj Dnevnik čvora", novo)
 	}
 	p.zapisiGotovo(g, novo)
 	return novo, nil
