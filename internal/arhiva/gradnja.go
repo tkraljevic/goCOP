@@ -2367,7 +2367,7 @@ func krivuljeJosBezDatoteke(tx Izvrsitelj, koren, letva string) error {
 	}
 	if len(bez) == 0 {
 		return fmt.Errorf("letva %s više nije na popisu krivulja bez datoteke, jer je u međuvremenu dobila "+
-			"datoteku krivulja, stigla je paketom s drugog čvora ili su joj krivulje već maknute", letva)
+			"datoteku krivulja, stigla je paketom s drugog računala ili su joj krivulje već maknute", letva)
 	}
 	return nil
 }
