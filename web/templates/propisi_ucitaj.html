@@ -83,7 +83,7 @@
       <div class="form-group list-polje"><label class="form-label" for="donositelj">Donositelj</label><input class="form-control" id="donositelj" name="donositelj" value="{{.Donositelj}}" placeholder="nije obavezno"></div>
       <div class="form-group list-polje"><label class="form-label" for="datum_objave">Datum objave</label><input type="date" class="form-control" id="datum_objave" name="datum_objave" value="{{.Datum}}"></div>
     </div>
-    <div class="form-group list-polje"><label class="form-label" for="tekst">Tekst akta</label><textarea class="form-control propis-navod" id="tekst" name="tekst" rows="10">{{.Tekst}}</textarea></div>
+    <div class="form-group list-polje"><label class="form-label" for="tekst">Tekst {{if .ZaIzmjenu}}izmjene{{else}}akta{{end}}</label><textarea class="form-control propis-navod" id="tekst" name="tekst" rows="10">{{.Tekst}}</textarea></div>
     <div class="form-group list-polje">{{icon "upload"}}<label class="form-label" for="datoteka">Datoteka (.txt)</label><input type="file" class="form-control" id="datoteka" name="datoteka" accept=".txt,text/plain"></div>
     <div class="propisi-gumbi">
       <button type="submit" class="btn btn-secondary" name="nacin" value="tekst">Podijeli tekst</button>

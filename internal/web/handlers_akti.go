@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
+	"log"
 	"net/http"
 	"net/url"
 	"slices"
@@ -838,7 +839,7 @@ func (h *AktiHandler) HandleRijesiOznaku(w http.ResponseWriter, r *http.Request)
 		redirectWith(w, r, "/akti/"+a.ID, "error", err.Error())
 		return
 	}
-	redirectWith(w, r, "/akti/"+a.ID, "success", "Sukob oznake "+a.Oznaka()+" označen je riješenim; rješenje vide svi čvorovi.")
+	redirectWith(w, r, "/akti/"+a.ID, "success", "Sukob oznake "+a.Oznaka()+" označen je riješenim; rješenje vide sva računala.")
 }
 
 // HandleTekst sprema ispravljeni tekst nacrta
@@ -986,7 +987,8 @@ func (h *AktiHandler) HandleOvjeri(w http.ResponseWriter, r *http.Request) {
 	}
 	// PDF s otiskom žiga i skeniranog potpisa postaje izvornik i dijeli se
 	if err := s.SpremiIzvornikPDF(r.Context(), a, PDFAktaSaZigom(a, models.Terms(), h.ustrojAkta(a), s.OtisciAkta(r.Context(), a))); err != nil {
-		redirectWith(w, r, "/akti/"+a.ID, "error", "Akt je ovjeren, ali izvornik nije spremljen: "+err.Error())
+		log.Printf("akt %s: izvornik PDF nije spremljen: %v", a.ID, err)
+		redirectWith(w, r, "/akti/"+a.ID, "error", "Akt je ovjeren, ali PDF izvornika nije spremljen. Otvorite akt ponovno; ako PDF ni tada ne nastane, javite to kukcem.")
 		return
 	}
 	poruka := "Akt " + a.Oznaka() + " je ovjeren."
@@ -1129,7 +1131,7 @@ func (h *AktiHandler) IzvoziZamijenjeniSken(w http.ResponseWriter, r *http.Reque
 	}
 	pdf := s.ZamijenjeniSken(r.Context(), a, r.PathValue("sazetak"))
 	if pdf == nil {
-		http.Error(w, "Ovog skena na ovom računalu nema. Ako je zamijenjen na drugom čvoru, stići će razmjenom.", http.StatusNotFound)
+		http.Error(w, "Ovog skena na ovom računalu nema. Ako je zamijenjen na drugom računalu, stići će razmjenom.", http.StatusNotFound)
 		return
 	}
 	w.Header().Set("Content-Type", "application/pdf")
@@ -1147,12 +1149,12 @@ func (h *AktiHandler) HandleUcitajSken(w http.ResponseWriter, r *http.Request) {
 	// greška vraća na panel ispisa i skena, a ovjera na stranicu akta
 	natrag := "/akti/" + a.ID + "#ispis"
 	if err := r.ParseMultipartForm(32 << 20); err != nil {
-		redirectWith(w, r, natrag, "error", "Odaberite sken potpisanog akta")
+		redirectWith(w, r, natrag, "error", "Sken nije učitan: datoteka nije stigla cijela. Pokušajte ponovno.")
 		return
 	}
 	f, _, err := r.FormFile("sken")
 	if err != nil {
-		redirectWith(w, r, natrag, "error", "Odaberite sken potpisanog akta")
+		redirectWith(w, r, natrag, "error", "Sken nije učitan: nije odabrana datoteka. Odaberite PDF sa skenom potpisanog akta.")
 		return
 	}
 	defer f.Close()

@@ -58,11 +58,11 @@
 {{if .Sukob.Ima}}
 <div class="akt-traka{{if .Sukob.Rijesen}} rijeseno{{end}}" id="oznaka">{{if .Sukob.Rijesen}}{{icon "info"}}{{else}}{{icon "triangle-alert"}}{{end}}
   <div>
-  {{with .Sukob.Drugi}}<strong>Ista oznaka kao akt {{range $i, $d := .}}{{if $i}}; {{end}}<a href="/akti/{{$d.ID}}">{{$d.StationName}}, {{$d.Vrsta}} o {{$d.RadnjaLabel}} {{$d.Predmet}}</a>{{if $.Sukob.IzvanPopisa $d}} u drugoj ovjeri, koja u popisu ne stoji{{end}} (kod {{$d.OvjeraKod}}{{with $d.Cvor}}, čvor {{.}}{{end}}){{end}}.</strong>{{end}}
-  {{with .Sukob.Ovjere}}<strong>Isti nacrt ovjeren je i na drugom čvoru, dok među čvorovima nije bilo veze.</strong> Ovdje stoji ovjera {{$a.Oznaka}} (kod {{$a.OvjeraKod}}{{with $a.Cvor}}, čvor {{.}}{{end}}). Druga ovjera ne stoji u popisu akata, ali i ona vrijedi i mogla je otići primateljima:
-  <ul class="mb-0">{{range .}}<li>{{.Oznaka}}, kod <span class="mono">{{.OvjeraKod}}</span>{{with .Cvor}}, čvor {{.}}{{end}}, ovjerio {{.Ovjerio}}{{with .OvjerenoAt}}, {{formatDate (localTime (derefTime .))}}{{end}}{{if .Storniran}}, poništen{{end}}; {{$p := index $.PotpisiOvjera .OvjeraKod}}{{if eq $p "VRIJEDI"}}elektronički potpis vrijedi{{else if eq $p "NE_VRIJEDI"}}elektronički potpis ne vrijedi{{else}}bez elektroničkog potpisa{{end}}</li>{{end}}</ul>{{end}}
+  {{with .Sukob.Drugi}}<strong>Ista oznaka kao akt {{range $i, $d := .}}{{if $i}}; {{end}}<a href="/akti/{{$d.ID}}">{{$d.StationName}}, {{$d.Vrsta}} o {{$d.RadnjaLabel}} {{$d.Predmet}}</a>{{if $.Sukob.IzvanPopisa $d}} u drugoj ovjeri, koja u popisu ne stoji{{end}} (kod {{$d.OvjeraKod}}{{with $d.Cvor}}, računalo {{.}}{{end}}){{end}}.</strong>{{end}}
+  {{with .Sukob.Ovjere}}<strong>Isti nacrt ovjeren je i na drugom računalu, dok računala nisu bila povezana.</strong> Ovdje stoji ovjera {{$a.Oznaka}} (kod {{$a.OvjeraKod}}{{with $a.Cvor}}, računalo {{.}}{{end}}). Druga ovjera ne stoji u popisu akata, ali i ona vrijedi i mogla je otići primateljima:
+  <ul class="mb-0">{{range .}}<li>{{.Oznaka}}, kod <span class="mono">{{.OvjeraKod}}</span>{{with .Cvor}}, računalo {{.}}{{end}}, ovjerio {{.Ovjerio}}{{with .OvjerenoAt}}, {{formatDate (localTime (derefTime .))}}{{end}}{{if .Storniran}}, poništen{{end}}; {{$p := index $.PotpisiOvjera .OvjeraKod}}{{if eq $p "VRIJEDI"}}elektronički potpis vrijedi{{else if eq $p "NE_VRIJEDI"}}elektronički potpis ne vrijedi{{else}}bez elektroničkog potpisa{{end}}</li>{{end}}</ul>{{end}}
   {{if $.Sukob.Rijesen}}{{with $.Sukob.Rjesenje}}<p class="mb-0">Sukob je riješen: {{.Napomena}} ({{.Rijesio}}, {{formatDate (localTime .Kad)}}).</p>{{end}}
-  {{else}}<p class="mb-0">{{if .Sukob.Drugi}}{{$cv := $.Sukob.Cvorovi $a}}{{if eq $cv "RAZLICITI"}}Akti su ovjereni na različitim čvorovima, u pravilu dok među njima nije bilo veze. {{else if eq $cv "ISTI"}}Akti su ovjereni na istom čvoru. {{end}}{{end}}Sve ovjere ostaju valjane i rješenje ih ne mijenja. Sukob rješava voditelj COP-a ili zamjenik, na primjer dopisom primateljima s ispravkom oznake, i označava ga riješenim.</p>{{end}}
+  {{else}}<p class="mb-0">{{if .Sukob.Drugi}}{{$cv := $.Sukob.Cvorovi $a}}{{if eq $cv "RAZLICITI"}}Akti su ovjereni na različitim računalima, u pravilu dok nisu bila povezana. {{else if eq $cv "ISTI"}}Akti su ovjereni na istom računalu. {{end}}{{end}}Sve ovjere ostaju valjane i rješenje ih ne mijenja. Sukob rješava voditelj COP-a ili zamjenik, na primjer dopisom primateljima s ispravkom oznake, i označava ga riješenim.</p>{{end}}
   {{if and $.SmijeRijesitiOznaku (not $.Sukob.Rijesen)}}
   <form method="POST" action="/akti/{{$a.ID}}/oznaka" class="akt-traka-obrazac">
     <div class="form-group list-polje">{{icon "pencil"}}<label for="napomena-oznake" class="form-label">Kako je sukob riješen</label><input id="napomena-oznake" name="napomena" class="form-control" required placeholder="npr. primateljima poslan dopis s ispravkom oznake"></div>
@@ -124,7 +124,7 @@
        Odbijeno poništenje vraća se ovamo s upisanim razlogom, a traka na vrhu kaže zašto. */}}
   <section class="list-kartica akt-panel akt-storno" id="ponisti">
     <h2>Poništi akt (storno)</h2>
-    <p class="form-help mt-0">Poništava se akt koji uopće nije trebao biti izdan; ispravak ide novim aktom. Poništava se najkasniji akt dionice. Poništenje se potpisuje ključem čvora i šalje s aktom ostalim čvorovima.</p>
+    <p class="form-help mt-0">Poništava se akt koji uopće nije trebao biti izdan; ispravak ide novim aktom. Poništava se najkasniji akt dionice. Poništenje se potpisuje ključem ovog računala i šalje s aktom ostalim računalima.</p>
     <form method="POST" action="/akti/{{$a.ID}}/storno" onsubmit="return confirm('Poništiti akt {{$a.Oznaka}}? Akt ostaje u popisu, označen kao poništen, i ne ulazi u stanje obrane. Ovo je za akt koji uopće nije trebao biti izdan; ispravak ide novim aktom.');">
       <div class="form-group list-polje">{{icon "pencil"}}<label class="form-label" for="razlog">Zašto se akt poništava</label><textarea id="razlog" name="razlog" class="form-control" rows="2" placeholder="upišite razlog" required>{{.RazlogStorna}}</textarea></div>
       <div class="akt-storno-gumbi"><button type="submit" class="btn btn-secondary btn-opasno">Poništi akt</button><a href="/akti/{{$a.ID}}" class="btn btn-link">Odustani</a></div>
@@ -142,8 +142,8 @@
       <ul class="mb-0">{{range .}}<li>{{.}}</li>{{end}}</ul></div></div>
       {{if $.SmijeOvjeriti}}<label class="checkbox-label"><input type="checkbox" name="potvrda_primatelja" value="1" form="ovjera-obrazac" required> Ovjeravam u goCOP-u unatoč upozorenju o popisu primatelja</label>{{end}}{{end}}{{end}}
     {{if .SmijeOvjeriti}}
-    <form method="POST" action="/akti/{{$a.ID}}/ovjeri" id="ovjera-obrazac" onsubmit="return confirm('Ovjeriti akt u goCOP-u? Ovjera se potpisuje ključem čvora, akt dobiva broj i kod ovjere, a PDF sa žigom i potpisom postaje izvornik.{{with .Pregled}}{{if .Razlikuje}} Popis primatelja složen pri ovjeri razlikuje se od nacrta ({{.OpisRazlike}}); razlika je na stranici, pod Primatelji pri ovjeri.{{end}}{{end}}');">{{with .Pregled}}<input type="hidden" name="otisak" value="{{.Otisak}}">{{end}}<button type="submit" class="btn btn-primary" title="Hitna ovjera u programu, bez kvalificiranog potpisa">{{icon "check"}} Ovjeri u goCOP-u</button></form>
-    <p class="form-help mb-0">Ovjera se potpisuje ključem čvora. Akt dobiva oznaku, a stanje dionica se mijenja. Ako treba papir sa žigom, u „Još” je ispis i sken.</p>
+    <form method="POST" action="/akti/{{$a.ID}}/ovjeri" id="ovjera-obrazac" onsubmit="return confirm('Ovjeriti akt u goCOP-u? Ovjera se potpisuje ključem ovog računala, akt dobiva broj i kod ovjere, a PDF sa žigom i potpisom postaje izvornik.{{with .Pregled}}{{if .Razlikuje}} Popis primatelja složen pri ovjeri razlikuje se od nacrta ({{.OpisRazlike}}); razlika je na stranici, pod Primatelji pri ovjeri.{{end}}{{end}}');">{{with .Pregled}}<input type="hidden" name="otisak" value="{{.Otisak}}">{{end}}<button type="submit" class="btn btn-primary" title="Hitna ovjera u programu, bez kvalificiranog potpisa">{{icon "check"}} Ovjeri u goCOP-u</button></form>
+    <p class="form-help mb-0">Ovjera se potpisuje ključem ovog računala. Akt dobiva oznaku, a stanje dionica se mijenja. Ako treba papir sa žigom, u „Još” je ispis i sken.</p>
     {{end}}
   </section>
   {{end}}
@@ -414,7 +414,7 @@
   {{if and $a.Ovjeren (ne .Potpis "NE_VRIJEDI")}}
   <section class="list-kartica akt-stanje-potpisa">
     {{if eq .Potpis "VRIJEDI"}}{{icon "check"}}<p><strong>Elektronički potpis vrijedi.</strong> Sadržaj akta nije mijenjan od ovjere:
-      potpisao {{$a.ImePotpisa}}, {{formatDate (localTime (derefTime $a.OvjerenoAt))}}, ključem čvora <span class="mono">{{$a.Cvor}}</span> (otisak <span class="mono">{{$a.OtisakKljuca}}</span>).</p>
+      potpisao {{$a.ImePotpisa}}, {{formatDate (localTime (derefTime $a.OvjerenoAt))}}, ključem računala <span class="mono">{{$a.Cvor}}</span> (otisak <span class="mono">{{$a.OtisakKljuca}}</span>).</p>
     {{else}}{{icon "info"}}<p>Akt je ovjeren prije uvođenja elektroničkog potpisa; vrijedi kod ovjere <span class="mono">{{$a.OvjeraKod}}</span>.</p>{{end}}
   </section>
   {{end}}
