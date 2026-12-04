@@ -297,11 +297,9 @@ func (iz IzvoriRegistara) listAreas(ctx context.Context, _ Korisnik, ulaz json.R
 	if err != nil {
 		return nil, err
 	}
-	var rukovodstvo map[int][]models.SectionOfficer
-	if iz.Rukovodstvo != nil {
-		if rukovodstvo, err = iz.Rukovodstvo.RukovodstvoPodrucja(ctx); err != nil {
-			return nil, err
-		}
+	rukovodstvo, err := iz.rukovodstvoPodrucja(ctx)
+	if err != nil {
+		return nil, err
 	}
 	out := OdgovorUstroja{Sectors: []SektorUstrojaJa{}}
 	for _, s := range sektori {
@@ -315,6 +313,15 @@ func (iz IzvoriRegistara) listAreas(ctx context.Context, _ Korisnik, ulaz json.R
 	out.TotalSectors = len(out.Sectors)
 	out.Note = napomenaPraznog(out.TotalSectors, "provjeri oznaku sektora (jedno slovo)")
 	return out, nil
+}
+
+// rukovodstvoPodrucja su rukovoditelji po području; prazno kad izvor
+// rukovodstva nije spojen
+func (iz IzvoriRegistara) rukovodstvoPodrucja(ctx context.Context) (map[int][]models.SectionOfficer, error) {
+	if iz.Rukovodstvo == nil {
+		return map[int][]models.SectionOfficer{}, nil
+	}
+	return iz.Rukovodstvo.RukovodstvoPodrucja(ctx)
 }
 
 // sektorUstroja je sektor s područjima koja mu pripadaju, uz rukovodstvo
