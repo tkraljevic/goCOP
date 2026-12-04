@@ -603,7 +603,7 @@ func (h *UvozHandler) popuniPregled(d *UvozPageData, ime string, sadrzaj []byte,
 	}
 	d.Pogodak = p
 	if p.StupacVrijeme < 0 {
-		return fmt.Errorf("ni u jednom stupcu se ne čita vrijeme — provjerite je li ovo tablica s očitanjima")
+		return fmt.Errorf("ni u jednom stupcu se ne čita vrijeme — provjeri je li ovo tablica s očitanjima")
 	}
 	if p.StupacVrijednost < 0 {
 		return fmt.Errorf("nađen je stupac s vremenom, ali nijedan s brojevima")
@@ -835,7 +835,7 @@ func (h *UvozHandler) PonoviPregled(w http.ResponseWriter, r *http.Request) {
 	id := r.FormValue("id")
 	ceka, ima := uvozi.uzmi(id, korisnik)
 	if !ima {
-		d.ErrorMessage = "Odabir je istekao ili više ne postoji. Odaberite datoteku ponovno."
+		d.ErrorMessage = "Odabir je istekao ili više ne postoji. Odaberi datoteku ponovno."
 		h.pisi(w, d)
 		return
 	}
@@ -865,7 +865,7 @@ func (h *UvozHandler) UpisiUvoz(w http.ResponseWriter, r *http.Request) {
 	id := r.FormValue("id")
 	ceka, ima := uvozi.uzmi(id, korisnik)
 	if !ima {
-		d.ErrorMessage = "Odabir je istekao ili više ne postoji. Odaberite datoteku ponovno."
+		d.ErrorMessage = "Odabir je istekao ili više ne postoji. Odaberi datoteku ponovno."
 		h.pisi(w, d)
 		return
 	}

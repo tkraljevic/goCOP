@@ -239,7 +239,7 @@ func (h *IzvjescaHandler) ShowNovo(w http.ResponseWriter, r *http.Request) {
 	code := strings.TrimSpace(r.URL.Query().Get("dionica"))
 	if code == "" {
 		if len(data.Dionice) == 0 {
-			redirectWith(w, r, "/izvjesca", "error", "Nemate dionicu za koju biste pisali izvješće")
+			redirectWith(w, r, "/izvjesca", "error", "Nemaš dionicu za koju se piše izvješće")
 			return
 		}
 		code = data.Dionice[0].Code

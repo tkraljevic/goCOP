@@ -304,7 +304,7 @@ func citajOcitanja(sadrzaj []byte, postojeca map[uuid.UUID]models.Reading) ([]Re
 			novo.Note = polje(r, iNapomena)
 		}
 		if !novo.HasAnyValue() {
-			red.Greska = "očitanje bez vodostaja, temperature i protoka — za brisanje upišite „da“ u stupac obrisi"
+			red.Greska = "očitanje bez vodostaja, temperature i protoka — za brisanje upiši „da“ u stupac obrisi"
 			out = append(out, red)
 			continue
 		}
@@ -457,7 +457,7 @@ func (h *ReadingsHandler) HandleOcitanjaUvoz(w http.ResponseWriter, r *http.Requ
 	back := povratakIspravaka(station, structure)
 	_, perms := h.base(r)
 	if !h.smijeMijenjati(perms, station, structure) {
-		redirectWith(w, r, back, "error", "Nemate pravo mijenjati očitanja ove letve")
+		redirectWith(w, r, back, "error", "Nemaš pravo mijenjati očitanja ove letve")
 		return
 	}
 	if err := r.ParseMultipartForm(16 << 20); err != nil {
@@ -466,7 +466,7 @@ func (h *ReadingsHandler) HandleOcitanjaUvoz(w http.ResponseWriter, r *http.Requ
 	}
 	f, zaglavlje, err := r.FormFile("datoteka")
 	if err != nil {
-		redirectWith(w, r, back, "error", "Odaberite datoteku")
+		redirectWith(w, r, back, "error", "Odaberi datoteku")
 		return
 	}
 	defer f.Close()
@@ -540,7 +540,7 @@ func (h *ReadingsHandler) HandleOcitanjaPotvrda(w http.ResponseWriter, r *http.R
 	back := povratakIspravaka(station, structure)
 	_, perms := h.base(r)
 	if !h.smijeMijenjati(perms, station, structure) {
-		redirectWith(w, r, back, "error", "Nemate pravo mijenjati očitanja ove letve")
+		redirectWith(w, r, back, "error", "Nemaš pravo mijenjati očitanja ove letve")
 		return
 	}
 	if err := r.ParseForm(); err != nil {
@@ -609,7 +609,7 @@ func (h *ReadingsHandler) HandleOcitanjaPotvrda(w http.ResponseWriter, r *http.R
 	if obrisano > 0 {
 		poruka += fmt.Sprintf(", obrisano %s", ocitanja(obrisano))
 	}
-	poruka += ". Svaka izmjena stoji u knjizi verzija s vašim imenom."
+	poruka += ". Svaka izmjena stoji u knjizi verzija s tvojim imenom."
 	if len(greske) > 0 {
 		poruka += fmt.Sprintf(" %d %s: %s", len(greske), models.UzBrojHR(len(greske), "redak nije prošao", "retka nisu prošla", "redaka nije prošlo"), greske[0])
 	}
@@ -640,9 +640,9 @@ func oznaciRetkeBezPrava(redci []RedakOcitanja, smijeObrisati, smijeIspraviti fu
 		case red.Staro.VezanoUzObjekt():
 			red.Greska = "upisano na objektu, pa se ondje i ispravlja"
 		case red.Brisati && !smijeObrisati(&red.Staro):
-			red.Greska = "nemate pravo brisati ovo očitanje"
+			red.Greska = "nemaš pravo brisati ovo očitanje"
 		case !red.Brisati && !smijeIspraviti(&red.Staro):
-			red.Greska = "nemate pravo ispraviti ovo očitanje"
+			red.Greska = "nemaš pravo ispraviti ovo očitanje"
 		}
 	}
 }

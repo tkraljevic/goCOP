@@ -610,7 +610,7 @@ func (l *Linker) upisiNoviZapis(ctx context.Context, o *models.PartObject, p *mo
 			return err
 		}
 		if postoji > 0 {
-			return fmt.Errorf("objekt %q već postoji u registru — odaberite ga s popisa", naziv)
+			return fmt.Errorf("objekt %q već postoji u registru — odaberi ga s popisa", naziv)
 		}
 		id := StableID("structure", code).String()
 		now := time.Now().UTC()

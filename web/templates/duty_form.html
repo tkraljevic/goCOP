@@ -49,7 +49,7 @@
       {{$uloga := ""}}{{if .Duty}}{{$uloga = print .Duty.Role}}{{end}}{{range .Roles}}<option value="{{.Value}}"{{if eq .Value $uloga}} selected{{end}}{{if .Uprava}} data-uprava="1"{{end}} data-doseg="{{.Doseg}}">{{.Label}}</option>{{end}}
     </select>
   </div>
-  <div class="form-help mb-2">Doseg određuje uloga. Uloga razine 1 vrijedi za cijelu organizaciju; za ostale popunite polje koje uloga traži: „{{term "sektor"}}”, „{{term "podrucje"}}” ili „Dionice”. Uprava sektora i uprava branjenog područja dodjeljuju uloge samo u svom dosegu: uprava sektora uloge svoje razine ili niže, a uprava područja samo niže od svoje, npr. rukovoditelja dionice ili vodočuvara.</div>
+  <div class="form-help mb-2">Doseg određuje uloga. Uloga razine 1 vrijedi za cijelu organizaciju; za ostale popuni polje koje uloga traži: „{{term "sektor"}}”, „{{term "podrucje"}}” ili „Dionice”. Uprava sektora i uprava branjenog područja dodjeljuju uloge samo u svom dosegu: uprava sektora uloge svoje razine ili niže, a uprava područja samo niže od svoje, npr. rukovoditelja dionice ili vodočuvara.</div>
 
   <div class="form-row">
     <div class="form-group" data-doseg-polje="sektor">
@@ -110,9 +110,9 @@
 
   {{if and .Izvana .Permissions.IsGlobalAdmin}}
   <div class="form-group">
-    <label class="form-label" for="lozinka_racuna">Lozinka vašeg računa</label>
+    <label class="form-label" for="lozinka_racuna">Lozinka tvog računa</label>
     <input type="password" id="lozinka_racuna" name="lozinka_racuna" class="form-control" autocomplete="current-password" aria-describedby="lozinka-racuna-pomoc" style="max-width:240px;"{{if and .Duty (eq .Duty.Role.RazinaUprave 1)}} data-uprava="1"{{end}}>
-    <div class="form-help" id="lozinka-racuna-pomoc">Stranicu ste otvorili izvana. Upišite lozinku svog računa kad dajete ili mijenjate ulogu razine 1, jer ona daje pravo globalnog administratora. Za ostale uloge polje ostavite prazno.</div>
+    <div class="form-help" id="lozinka-racuna-pomoc">Stranica je otvorena izvana. Upiši lozinku svog računa kad daješ ili mijenjaš ulogu razine 1, jer ona daje pravo globalnog administratora. Za ostale uloge polje ostavi prazno.</div>
   </div>
   <script>
   // polje lozinke računa obavezno je dok obrazac daje ili mijenja ulogu razine 1

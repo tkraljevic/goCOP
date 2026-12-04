@@ -214,7 +214,7 @@
       primijeniSlojeve(karta, okvir, slojevi);
     }).catch(function () {
       // kvačica ostaje, pa se sloj učita idući put kad se promijeni prikaz
-      if (window.showToast) window.showToast('Granice nisu učitane. Provjerite vezu i uključite sloj ponovno.');
+      if (window.showToast) window.showToast('Granice nisu učitane. Provjeri vezu i uključi sloj ponovno.');
     }).then(function () { gotovo(); ucitavaPodrucje[kljuc] = false; });
   }
 
@@ -745,7 +745,7 @@
               nedostaje.osvjezi(d);
               osvjeziBrojeve(okvir, d.brojevi);
             }).catch(function () {
-              if (window.showToast) window.showToast('Spremljeno je, ali se karta nije osvježila. Osvježite stranicu.');
+              if (window.showToast) window.showToast('Spremljeno je, ali se karta nije osvježila. Osvježi stranicu.');
             });
           }
         });
@@ -755,7 +755,7 @@
       if (stanje.uredi) urediSAdrese(stanje.uredi, podaciKarte, nedostaje);
       zapisi();
     }).catch(function () {
-      poruka.textContent = 'Ucrtani slojevi se nisu učitali. Osvježite stranicu.';
+      poruka.textContent = 'Ucrtani slojevi se nisu učitali. Osvježi stranicu.';
     });
 
     okvir.querySelectorAll('input[data-sloj]').forEach(function (s) {

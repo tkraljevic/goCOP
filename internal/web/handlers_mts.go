@@ -495,12 +495,12 @@ func (h *MtsHandler) HandleSavePromet(w http.ResponseWriter, r *http.Request) {
 	k, ok := parseBroj(u.tekst("kolicina"))
 	if !ok {
 		u.Neispravno["kolicina"] = true
-		h.ponoviObrazacZahvata(w, r, data, z, u, "Količina nije broj; upišite je brojkama, npr. 4 200.")
+		h.ponoviObrazacZahvata(w, r, data, z, u, "Količina nije broj; upiši je brojkama, npr. 4 200.")
 		return
 	}
 	z.Kolicina = k
 	if z.Osteceno = u.broj("osteceno", "Od toga oštećeno"); u.Neispravno["osteceno"] {
-		h.ponoviObrazacZahvata(w, r, data, z, u, "„Od toga oštećeno” nije broj; upišite ga brojkama ili ostavite prazno.")
+		h.ponoviObrazacZahvata(w, r, data, z, u, "„Od toga oštećeno” nije broj; upiši ga brojkama ili ostavi prazno.")
 		return
 	}
 	redci, err := h.svc().Provedi(r.Context(), data.CurrentUser, data.Permissions, z)
@@ -840,7 +840,7 @@ func (h *MtsHandler) HandleOtkljucajPopis(w http.ResponseWriter, r *http.Request
 		redirectWith(w, r, "/sredstva/popisi/"+id, "error", err.Error())
 		return
 	}
-	redirectWith(w, r, "/sredstva/popisi/"+id, "success", "Inventura je vraćena u nacrt. Upišite prebrojano i zaključite je ponovno.")
+	redirectWith(w, r, "/sredstva/popisi/"+id, "success", "Inventura je vraćena u nacrt. Upiši prebrojano i zaključi je ponovno.")
 }
 
 // zadaniOblik: na teren idu napunjene vreće, u skladište stižu prazne

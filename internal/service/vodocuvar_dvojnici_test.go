@@ -255,7 +255,7 @@ func TestUpisiNaListGreske(t *testing.T) {
 		ime, vodocuvar, tekst, greska string
 		dan                           time.Time
 	}{
-		{"prazan upis", pero.ID.String(), "  ", "upišite bilješku", dan},
+		{"prazan upis", pero.ID.String(), "  ", "upiši bilješku", dan},
 		{"oznaka koja nije oznaka osobe", "nije-oznaka", "obilazak", "nepoznat vodočuvar", dan},
 		{"nepoznata osoba", uuid.NewString(), "obilazak", "nepoznat vodočuvar", dan},
 		{"osoba bez zaduženja vodočuvara", ana.ID.String(), "obilazak", "nema zaduženje vodočuvara", dan},

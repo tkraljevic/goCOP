@@ -34,7 +34,7 @@ func TestProfilPostaSamoZaDomenuTvrtke(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(b), "Sandučić i e-pošta tvrtke rade samo s adresom @{{.}}, pa ih s vašom adresom nema.") ||
+	if !strings.Contains(string(b), "Sandučić i e-pošta tvrtke rade samo s adresom @{{.}}, pa ih s tvojom adresom nema.") ||
 		!strings.Contains(string(b), `{{if not .DomenaPoste}}<a href="/posta"`) {
 		t.Error("Profil osobi izvan domene mora reći da Sandučića nema i ne nuditi gumb")
 	}

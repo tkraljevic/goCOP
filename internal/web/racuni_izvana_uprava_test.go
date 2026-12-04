@@ -40,7 +40,7 @@ func bezLozinke(t *testing.T, w interface{ Header() http.Header }) bool {
 		t.Fatal(err)
 	}
 	g := u.Query().Get("error")
-	return strings.Contains(g, "uz lozinku vašeg računa") || strings.Contains(g, "lozinka nije točna")
+	return strings.Contains(g, "uz lozinku tvog računa") || strings.Contains(g, "lozinka nije točna")
 }
 
 // slucaj je jedan zahtjev obrasca i treba li ga izvana odbiti bez lozinke

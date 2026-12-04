@@ -69,7 +69,7 @@ func TestPrimanjeUMrezuOdbacujePunjenje(t *testing.T) {
 		t.Errorf("ostalo je %d oznaka punjenja", n)
 	}
 	const redak = `Mreža "Hrvatske vode": djelatnici i organizacija iz datoteka uz bazu (18 zapisa) ne šalju se drugim računalima; dobivaju se od mreže. ` +
-		`Ako je ovo prvo računalo nove mreže, a uz bazu je ostala datoteka network-key od ranijeg osnivanja, maknite je i bazu napunite iznova prije osnivanja`
+		`Ako je ovo prvo računalo nove mreže, a uz bazu je ostala datoteka network-key od ranijeg osnivanja, makni je i bazu napuni iznova prije osnivanja`
 	if n := strings.Count("\n"+zapis.String(), "\n"+redak+"\n"); n != 1 {
 		t.Errorf("redak o odbačenom punjenju je u dnevniku %d puta, očekivano jednom; dnevnik:\n%s", n, zapis.String())
 	}
