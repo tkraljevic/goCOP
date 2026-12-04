@@ -728,8 +728,9 @@ func TestIstodobnaPredajaListovaSIstimZadatkom(t *testing.T) {
 	}
 }
 
-// Vodostaji koje je vodočuvar taj dan upisao ulaze na list pri predaji;
-// nacrt ih ne osvježava.
+// Vodostaji koje je vodočuvar taj dan upisao stoje na nacrtu čim ga otvori
+// ili spremi, i kad ih je očitao poslije otvaranja lista. Pri predaji ulaze
+// na list, a predan list ih više ne mijenja.
 func TestOcitanjaNaListuPriPredaji(t *testing.T) {
 	o := novaOkolinaVodocuvara(t)
 	ctx := context.Background()
@@ -759,18 +760,84 @@ func TestOcitanjaNaListuPriPredaji(t *testing.T) {
 	upisi(dan.Add(-10*time.Minute), cm(100), u.ID.String())                 // prethodni dan
 	upisi(dan.AddDate(0, 0, 1).Add(10*time.Minute), cm(110), u.ID.String()) // sljedeći dan
 
-	if l, err = o.vs.Spremi(ctx, u, dan, vdUnos(""), false); err != nil || l.Ocitanja != "" {
-		t.Errorf("nacrt je osvježio očitanja: %q %v", l.Ocitanja, err)
+	want := "Primjerovo: +250 cm (08:15)\nPrimjerovo: -30 cm (23:50)"
+	if l, err = o.vs.Pripremi(ctx, u, dan); err != nil || l.Ocitanja != want {
+		t.Errorf("otvoren nacrt ne pokazuje nova očitanja: %q %v", l.Ocitanja, err)
+	}
+	if l, err = o.vs.Spremi(ctx, u, dan, vdUnos(""), false); err != nil || l.Ocitanja != want {
+		t.Errorf("spremljen nacrt ne nosi nova očitanja: %q %v", l.Ocitanja, err)
+	}
+	if b := o.vdListIzBaze(t, u, dan); b.Ocitanja != want {
+		t.Errorf("očitanja spremljenog nacrta: %q", b.Ocitanja)
 	}
 	l, err = o.vs.Spremi(ctx, u, dan, vdUnos("očitanje letve"), true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := "Primjerovo: +250 cm (08:15)\nPrimjerovo: -30 cm (23:50)"; l.Ocitanja != want {
+	if l.Ocitanja != want {
 		t.Errorf("očitanja na listu:\n%q\nočekivano\n%q", l.Ocitanja, want)
 	}
 	if b := o.vdListIzBaze(t, u, dan); b.Ocitanja != l.Ocitanja {
 		t.Errorf("spremljena očitanja: %q", b.Ocitanja)
+	}
+
+	// očitanje upisano poslije predaje ne mijenja predan list
+	upisi(dan.Add(23*time.Hour+55*time.Minute), cm(-35), u.ID.String())
+	if p, err := o.vs.Pripremi(ctx, u, dan); err != nil || p.Ocitanja != want {
+		t.Errorf("predan list je promijenio očitanja: %q %v", p.Ocitanja, err)
+	}
+
+	// ni list prenesen iz ranije evidencije: ostaje kakav je prenesen
+	sutra := vdDan(time.March, 11)
+	prenesen := &models.VodocuvarskiList{UserID: u.ID.String(), Ime: "Pero Perić", Sektor: "P", AreaID: 1, Datum: sutra,
+		Opis: "obilazak iz stare evidencije", Ocitanja: "Primjerovo: +12 cm (07:00)", Rekonstrukcija: true, Izvor: "probni-zapis-1"}
+	if err := o.repo.Save(ctx, prenesen); err != nil {
+		t.Fatal(err)
+	}
+	upisi(sutra.Add(9*time.Hour), cm(15), u.ID.String())
+	if p, err := o.vs.Pripremi(ctx, u, sutra); err != nil || p.Ocitanja != prenesen.Ocitanja {
+		t.Errorf("prenesen list je promijenio očitanja: %q %v", p.Ocitanja, err)
+	}
+	if b := o.vdListIzBaze(t, u, sutra); b.Ocitanja != prenesen.Ocitanja {
+		t.Errorf("spremljena očitanja prenesenog lista: %q", b.Ocitanja)
+	}
+}
+
+// Kad se očitanja ne mogu pročitati, list se i dalje otvara i predaje.
+// Nacrt i predan list zadrže popis koji je nacrt imao, a nov list ostane
+// bez popisa.
+func TestOcitanjaKadSeNeMoguProcitati(t *testing.T) {
+	o := novaOkolinaVodocuvara(t)
+	ctx := context.Background()
+	u := vdVodocuvar()
+	dan := vdDan(time.March, 10)
+	o.naDan(dan)
+	cm := 250
+	if err := o.readings.Create(ctx, &models.Reading{ID: uuid.New(), StationID: o.letva.ID.String(), MeasuredAt: dan.Add(8 * time.Hour).UTC(),
+		LevelCm: &cm, UserID: u.ID.String(), Source: models.ReadingSourceManual}); err != nil {
+		t.Fatal(err)
+	}
+	const want = "Primjerovo: +250 cm (08:00)"
+	l, err := o.vs.Spremi(ctx, u, dan, vdUnos(""), false)
+	if err != nil || l.Ocitanja != want {
+		t.Fatalf("nacrt prije kvara: %q %v", l.Ocitanja, err)
+	}
+
+	// tablica očitanja više se ne može čitati
+	if _, err := o.baza.Exec(`ALTER TABLE readings RENAME TO readings_nedostupna`); err != nil {
+		t.Fatal(err)
+	}
+	if l, err = o.vs.Pripremi(ctx, u, dan); err != nil || l.Ocitanja != want {
+		t.Errorf("nacrt je izgubio zatečeni popis: %q %v", l.Ocitanja, err)
+	}
+	if l, err = o.vs.Spremi(ctx, u, dan, vdUnos("obilazak"), true); err != nil || l.Ocitanja != want {
+		t.Errorf("predaja je izgubila zatečeni popis: %q %v", l.Ocitanja, err)
+	}
+
+	sutra := vdDan(time.March, 11)
+	o.naDan(sutra)
+	if l, err = o.vs.Pripremi(ctx, u, sutra); err != nil || l.Ocitanja != "" {
+		t.Errorf("nov list bez očitanja: %q %v", l.Ocitanja, err)
 	}
 }
 

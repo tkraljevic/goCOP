@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"log"
+	"time"
 
 	"gocop/internal/ledger"
 	"gocop/internal/repository"
@@ -35,4 +36,35 @@ func obnoviPovrsinu(ctx context.Context, baza *sql.DB, rec *ledger.Recorder) {
 	if err != nil {
 		log.Printf("Obnova površine nije dovršena, pokušat će se iznova pri idućem pokretanju: %v", err)
 	}
+}
+
+// obnovaPriPokretanju vraća površinu iz knjige pri pokretanju: zadnju
+// verziju svakog zapisa (ReplaySurface), pa zapise kojima površina možda ne
+// odgovara knjizi (obnoviPovrsinu). U dnevnik upiše koliko je koje trajalo i
+// koliko očitanja ima više verzija, jer ta očitanja obnova primijeni iznova
+// pri svakom pokretanju. Ponašanje obnove se ne mijenja.
+func obnovaPriPokretanju(ctx context.Context, baza *sql.DB, rec *ledger.Recorder) {
+	pocetak := time.Now()
+	n, err := repository.ReplaySurface(ctx, baza, rec)
+	if err != nil {
+		log.Printf("Obnova površine iz knjige (%d zapisa): %v", n, err)
+	}
+	zadnje := time.Since(pocetak)
+	ocitanja, err := ocitanjaSViseVerzija(ctx, baza)
+	if err != nil {
+		log.Printf("Obnova površine: očitanja s više verzija nisu prebrojena: %v", err)
+	}
+	pocetak = time.Now()
+	obnoviPovrsinu(ctx, baza, rec)
+	log.Printf("Obnova površine pri pokretanju: zadnja verzija %d zapisa za %s, ponovna primjena zapisa s više verzija (od toga %d očitanja) za %s",
+		n, zadnje.Round(time.Millisecond), ocitanja, time.Since(pocetak).Round(time.Millisecond))
+}
+
+// ocitanjaSViseVerzija broji očitanja s više od jedne verzije u knjizi. Upit
+// čita samo indeks (entity, entity_id, version_id).
+func ocitanjaSViseVerzija(ctx context.Context, baza *sql.DB) (int, error) {
+	var n int
+	err := baza.QueryRowContext(ctx, `SELECT COUNT(*) FROM (SELECT entity_id FROM record_versions
+		WHERE entity = ? GROUP BY entity_id HAVING COUNT(*) > 1)`, repository.EntityReadings).Scan(&n)
+	return n, err
 }

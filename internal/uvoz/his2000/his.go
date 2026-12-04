@@ -484,7 +484,7 @@ func cijeli(s string) int {
 	return int(f)
 }
 
-// bezNula skraćuje 43,2420 na 43,242 — nule iza zareza ništa ne kažu, a
+// bezNula skraćuje 37,6150 na 37,615 — nule iza zareza ništa ne kažu, a
 // koeficijent se poslije čita kao broj.
 func bezNula(s string) string {
 	s = strings.TrimSpace(s)
