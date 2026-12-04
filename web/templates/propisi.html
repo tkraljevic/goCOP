@@ -67,7 +67,7 @@
       {{with .Opis}}<p class="form-help">{{.}}</p>{{end}}
       <ul class="kartica-redovi">
         {{range .Propisi}}
-        <li><a class="redak" href="/propisi/{{.Adresa}}">{{icon "scale"}}<span class="redak-tekst"><span class="redak-glavno">{{.Naziv}}</span><span class="redak-sporedno">{{.Izdanje}}{{with .Opseg.Opis}} · {{.}}{{end}}</span><span class="redak-sporedno">izvorni tekst{{if .Izmjena}} · {{.Izmjena}} {{uzBroj .Izmjena "izmjena" "izmjene" "izmjena"}}{{end}} · učitano {{datumDana .CreatedAt}}</span></span>{{icon "chevron-right"}}</a></li>
+        <li><a class="redak" href="/propisi/{{.Adresa}}">{{icon "scale"}}<span class="redak-tekst"><span class="redak-glavno">{{.Naziv}}</span><span class="redak-sporedno">{{.Izdanje}}{{with .Opseg.Opis}} · {{.}}{{end}}</span><span class="redak-sporedno">{{if not .StanjeNepoznato}}{{with .Stanje}}pročišćeni tekst · {{.}}{{else}}izvorni tekst{{end}}{{if .Izmjena}} · {{end}}{{end}}{{if .Izmjena}}{{.Izmjena}} {{uzBroj .Izmjena "izmjena" "izmjene" "izmjena"}}{{end}} · učitano {{datumDana .CreatedAt}}</span></span>{{icon "chevron-right"}}</a></li>
         {{end}}
       </ul>
     </section>
