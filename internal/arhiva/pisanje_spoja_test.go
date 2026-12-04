@@ -176,6 +176,14 @@ func TestPisanjeSpojaGreske(t *testing.T) {
 	if _, err := nadiSirotane(db, nil, "", nil); err != nil {
 		t.Errorf("nečitljiv oblik srušio je popis sirotana: %v", err)
 	}
+	// pokvaren redak popisa nizova javi se, ne preskoči
+	if _, err := db.Exec(`INSERT INTO nizovi (sliv, letva, izvor, velicina, vrsta, zapisa, osvjezeno)
+		VALUES ('drava', 'osijek', 'stari', 'vodostaj', 'satni', 'nije broj', '2026-01-01T00:00:00Z')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := nadiSirotane(db, nil, "", nil); err == nil {
+		t.Error("pokvaren redak popisa nizova prošao je bez greške")
+	}
 	sirotani := []Sirotan{{Letva: "osijek", Izvor: "cop", Velicina: "vodostaj", USpoju: 7}}
 	brojiUSpoju(db, sirotani)
 	if sirotani[0].USpoju != 7 {
