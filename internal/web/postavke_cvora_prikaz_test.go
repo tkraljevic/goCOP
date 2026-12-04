@@ -106,7 +106,7 @@ func TestPutDoPostavkiPretplata(t *testing.T) {
 		t.Fatal(err)
 	}
 	html := w.Body.String()
-	obavijest := strings.Index(html, "Ovaj čvor prati <b>sve</b>")
+	obavijest := strings.Index(html, "Ovo računalo prati <b>sve</b>")
 	blok := strings.Index(html, `id="postavke-cvora"`)
 	pretplate := strings.Index(html, "Pretplate <span")
 	if obavijest < 0 || blok < obavijest || blok > pretplate {

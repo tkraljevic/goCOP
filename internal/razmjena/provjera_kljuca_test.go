@@ -75,7 +75,7 @@ func TestProvjeraKljucaKrozTunel(t *testing.T) {
 			t.Fatalf("provjera kroz tunel: %v, %v", rtt, err)
 		}
 		_, err = tu.klijent.ProvjeriTunel(t.Context(), kljucA, "gocop-test", adresa, newKey(t).Public().(ed25519.PublicKey))
-		if !errors.Is(err, ErrDrugiKljuc) || !strings.Contains(err.Error(), "čvor na "+adresa+" dokazao je drugi ključ") {
+		if !errors.Is(err, ErrDrugiKljuc) || !strings.Contains(err.Error(), "računalo na "+adresa+" dokazalo je drugi ključ") {
 			t.Errorf("drugi ključ kroz tunel: %v", err)
 		}
 		if _, err := tu.klijent.ProvjeriTunel(t.Context(), kljucA, "gocop-test", "https://", kljucB.Public().(ed25519.PublicKey)); err == nil {

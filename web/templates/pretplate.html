@@ -33,7 +33,7 @@
 {{template "trakaPonovnogPokretanja" .Postavke}}
 
 {{if .All}}
-<div class="dash-traka">{{icon "triangle-alert"}}<span>Ovaj čvor prati <b>sve</b>: očitanja, vodočuvarski dnevnik, prijave s terena, dnevnike radova i arhivu vodostaja svih područja i godina, s cijelim sadržajem (postavka <span class="mono">sve = true</span> u gocop.toml). Pravila ispod tada ne vrijede.</span>{{if .Postavke}}<a href="#postavke-cvora" class="btn btn-link">Promijeni postavku Prati sve</a>{{end}}</div>
+<div class="dash-traka">{{icon "triangle-alert"}}<span>Ovo računalo prati <b>sve</b>: očitanja, vodočuvarski dnevnik, prijave s terena, dnevnike radova i arhivu vodostaja svih područja i godina, s cijelim sadržajem (postavka <span class="mono">sve = true</span> u gocop.toml). Pravila ispod tada ne vrijede.</span>{{if .Postavke}}<a href="#postavke-cvora" class="btn btn-link">Promijeni postavku Prati sve</a>{{end}}</div>
 {{end}}
 
 {{with .Postavke}}

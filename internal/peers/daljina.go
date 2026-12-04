@@ -160,7 +160,7 @@ func (s *Service) ZahtjevNaCekanju() (zahtjev []byte, kod string, ok bool) {
 // kodom za primanje; prethodni zahtjev time više ne vrijedi
 func (s *Service) NapraviZahtjev() ([]byte, string, error) {
 	if n := s.NetworkInfo(); n != nil {
-		return nil, "", fmt.Errorf("ovaj čvor je već u mreži %q", n.Name)
+		return nil, "", fmt.Errorf("ovo računalo je već u mreži %q", n.Name)
 	}
 	kod := noviKodPrimanja()
 	sol := make([]byte, 16)
@@ -207,7 +207,7 @@ func (s *Service) ProcitajZahtjev(raw []byte) (Zahtjev, error) {
 		return z, errors.New("to nije zahtjev za primanje u goCOP mrežu (ili je iz drugog izdanja programa)")
 	}
 	if err := s.provjeriImeZahtjeva(z.Cvor); err != nil {
-		return z, fmt.Errorf("ime čvora u zahtjevu: %w", err)
+		return z, fmt.Errorf("ime računala u zahtjevu: %w", err)
 	}
 	return z, z.provjeriPotpis()
 }
@@ -280,7 +280,7 @@ func (s *Service) PrimiZahtjev(ctx context.Context, raw []byte, kod string, sOvl
 	network := s.network
 	s.mu.Unlock()
 	if network == nil {
-		return nil, errors.New("ovaj čvor nije ni u jednoj mreži")
+		return nil, errors.New("ovo računalo nije ni u jednoj mreži")
 	}
 	pub, _ := razmjena.ParsePublicKey(z.Kljuc) // ProcitajZahtjev ga je provjerio
 	ovlast, cvorovi, err := s.prijeUpisaPrimljenog(ctx, *network, z.Cvor, pub, sOvlascu)
@@ -454,13 +454,13 @@ func (s *Service) provjeriSadrzajPotvrde(p Potvrda) error {
 		return fmt.Errorf("ključ mreže u potvrdi: %w", err)
 	}
 	if p.Clanstvo.DeviceID != s.node.ID || p.Clanstvo.DeviceKey != s.node.PublicKey() {
-		return fmt.Errorf("potvrda je izdana čvoru %s, ne ovom (%s)", p.Clanstvo.DeviceID, s.node.ID)
+		return fmt.Errorf("potvrda je izdana računalu %s, ne ovom (%s)", p.Clanstvo.DeviceID, s.node.ID)
 	}
 	if err := p.Clanstvo.Verify(mrezni, s.node.key.Public().(ed25519.PublicKey), time.Now()); err != nil {
 		return fmt.Errorf("članstvo u potvrdi ne vrijedi: %w", err)
 	}
 	if n := s.NetworkInfo(); n != nil && n.PublicKey != p.KljucMreze {
-		return fmt.Errorf("ovaj čvor je već u drugoj mreži (%q)", n.Name)
+		return fmt.Errorf("ovo računalo je već u drugoj mreži (%q)", n.Name)
 	}
 	return nil
 }

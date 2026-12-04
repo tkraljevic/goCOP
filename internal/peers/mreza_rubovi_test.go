@@ -127,7 +127,7 @@ func TestPristupMreziOdbijaNeispravanPaket(t *testing.T) {
 		greska string
 	}{
 		{"ključ mreže", welcomePack{NetworkName: n.Name, NetworkKey: "nije-kljuc", ForYou: &m}, "neispravan ključ mreže"},
-		{"potvrda drugog čvora", welcomePack{NetworkName: n.Name, NetworkKey: n.PublicKey, ForYou: &m}, "potvrda članstva za ovaj čvor ne vrijedi"},
+		{"potvrda drugog čvora", welcomePack{NetworkName: n.Name, NetworkKey: n.PublicKey, ForYou: &m}, "potvrda članstva za ovo računalo ne vrijedi"},
 	} {
 		if err := b.joinNetwork(ctxRub, p.paket); err == nil || !strings.Contains(err.Error(), p.greska) {
 			t.Errorf("%s: %v", p.ime, err)

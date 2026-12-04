@@ -69,7 +69,7 @@ func TestUvozCopaPodTudjimImenom(t *testing.T) {
 
 	for _, izdao := range []string{a.node.ID, "nepoznati-cvor"} {
 		rep, err := b.UveziCop(ctxRub, podmetniIzdavaca(t, vukovar, obuhvat, kanal, izdao, 99))
-		if err == nil || !strings.Contains(err.Error(), "izdao čvor "+izdao) || !rep.PotpisValjan || rep.IzdavacClan {
+		if err == nil || !strings.Contains(err.Error(), "izdalo računalo "+izdao) || !rep.PotpisValjan || rep.IzdavacClan {
 			t.Errorf("paket pod imenom %s: %+v %v", izdao, rep, err)
 		}
 	}

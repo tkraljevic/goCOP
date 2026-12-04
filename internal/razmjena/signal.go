@@ -36,7 +36,7 @@ var (
 
 // ErrNepoznatCvorSastajalista: ključ čvora sastajališta iz postavki nije u
 // članstvu
-var ErrNepoznatCvorSastajalista = errors.New("čvor sastajališta nije poznat član mreže")
+var ErrNepoznatCvorSastajalista = errors.New("računalo sastajališta nije poznat član mreže")
 
 // ErrNijePrijavljen: ovo računalo nije prijavljeno kod sastajališta, pa
 // poruka nije otišla. Kvar je kod ovog računala, ne kod druge strane, pa

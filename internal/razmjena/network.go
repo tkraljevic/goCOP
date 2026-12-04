@@ -189,7 +189,7 @@ func AdmitAs(priv ed25519.PrivateKey, o Ovlast, deviceID string, deviceKey ed255
 // trenutku
 func AdmitAsOd(priv ed25519.PrivateKey, o Ovlast, deviceID string, deviceKey ed25519.PublicKey, od time.Time, validFor time.Duration) (Membership, error) {
 	if PublicKeyString(priv.Public().(ed25519.PublicKey)) != o.DeviceKey {
-		return Membership{}, errors.New("ovlast nije izdana ovom čvoru")
+		return Membership{}, errors.New("ovlast nije izdana ovom računalu")
 	}
 	now := od.UTC().Truncate(time.Second)
 	if now.Before(o.IssuedAt) || (!o.ExpiresAt.IsZero() && now.After(o.ExpiresAt)) {

@@ -58,7 +58,7 @@ func TestPraviloImenaZahtjeva(t *testing.T) {
 		dobio = append(dobio, ime)
 		return praviloImenaTesta(ime)
 	})
-	ocekivano := "ime čvora u zahtjevu: " + errImeTesta.Error()
+	ocekivano := "ime računala u zahtjevu: " + errImeTesta.Error()
 	for ime, raw := range map[string][]byte{"ispravno potpisan": zahtjev, "mijenjan": mijenjan} {
 		_, err := p.ProcitajZahtjev(raw)
 		if err == nil || err.Error() != ocekivano || !errors.Is(err, errImeTesta) {
