@@ -347,9 +347,30 @@ func (s *VodocuvarService) pripremiZa(ctx context.Context, u *models.User, dan t
 	}
 	// list za dan koji je prošao više se ne otvara (Odluke (8. 10. 2026.), pitanje 6)
 	if l, err := s.postojeciZaDan(ctx, u.ID.String(), dan); err != nil || l != nil {
+		if l != nil {
+			s.osvjeziOcitanja(ctx, l)
+		}
 		return l, err
 	}
 	return s.noviList(ctx, u, d, dan)
+}
+
+// osvjeziOcitanja upisuje na nacrt vodostaje koje je vodočuvar očitao od
+// otvaranja lista, pa ih vidi prije predaje. Predan i prenesen list ostaju
+// kakvi jesu, a kad se očitanja ne mogu pročitati, ostaje zatečeni popis.
+func (s *VodocuvarService) osvjeziOcitanja(ctx context.Context, l *models.VodocuvarskiList) {
+	if l.Predan() || l.Rekonstrukcija {
+		return
+	}
+	s.upisiOcitanja(ctx, l, l.Datum)
+}
+
+// upisiOcitanja upisuje na list vodostaje koje je vodočuvar očitao tog
+// dana. Kad se očitanja ne mogu pročitati, na listu ostaje zatečeni popis.
+func (s *VodocuvarService) upisiOcitanja(ctx context.Context, l *models.VodocuvarskiList, dan time.Time) {
+	if o, err := s.ocitanjaDana(ctx, l.UserID, dan); err == nil {
+		l.Ocitanja = o
+	}
 }
 
 // noviList slaže nov list vodočuvara u za dan, iz njegove terenske dužnosti
@@ -440,9 +461,17 @@ func (s *VodocuvarService) SetOrg(o *repository.OrgRepository) { s.org = o }
 
 // ocitanja slaže tekst vodostaja koje je vodočuvar očitao tog dana
 func (s *VodocuvarService) ocitanja(ctx context.Context, userID string, dan time.Time) string {
+	if t, err := s.ocitanjaDana(ctx, userID, dan); err == nil {
+		return t
+	}
+	return ""
+}
+
+// ocitanjaDana je ocitanja koji javlja i grešku čitanja
+func (s *VodocuvarService) ocitanjaDana(ctx context.Context, userID string, dan time.Time) (string, error) {
 	o, err := s.repo.OcitanjaDana(ctx, userID, dan)
 	if err != nil || len(o) == 0 {
-		return ""
+		return "", err
 	}
 	var b strings.Builder
 	for _, x := range o {
@@ -451,7 +480,7 @@ func (s *VodocuvarService) ocitanja(ctx context.Context, userID string, dan time
 		}
 		fmt.Fprintf(&b, "%s: %s (%s)\n", x.Postaja, vodostajiObjekta(x), x.Kad.In(models.Zagreb).Format("15:04"))
 	}
-	return strings.TrimSpace(b.String())
+	return strings.TrimSpace(b.String()), nil
 }
 
 // vodostajiObjekta: letva ima jedan vodostaj, ustava uzvodni i nizvodni, a
@@ -619,7 +648,7 @@ func (s *VodocuvarService) predaj(ctx context.Context, l *models.VodocuvarskiLis
 		}
 		return nil, "", fmt.Errorf("%w; upisano je spremljeno kao nacrt", err)
 	}
-	l.Ocitanja = s.ocitanja(ctx, l.UserID, dan)
+	s.upisiOcitanja(ctx, l, dan)
 	kad := time.Now()
 	l.PredanoAt = &kad
 	// Zadatak koji drugi list zaključi između čitanja evidencije i upisa
