@@ -1,0 +1,150 @@
+package pomocnik
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"gocop/internal/models"
+	"gocop/internal/peers"
+)
+
+// laznaRazmjena daje zadano stanje razmjene
+type laznaRazmjena struct {
+	st  *peers.Status
+	err error
+}
+
+func (l laznaRazmjena) Status(context.Context, bool) (*peers.Status, error) { return l.st, l.err }
+
+// sadRacunala je izmišljeni trenutak testova stanja računala
+var sadRacunala = time.Date(2026, 12, 5, 12, 0, 0, 0, time.Local)
+
+// stanjeProbe: ovo računalo i dva izmišljena u mreži, jedno zaostaje
+func stanjeProbe() *peers.Status {
+	ok := sadRacunala.Add(-20 * time.Minute)
+	staro := sadRacunala.Add(-30 * time.Hour)
+	p1 := peers.PeerStatus{Peer: peers.Peer{Name: "Ured"}, Reachability: "online", Backlog: 3}
+	p1.State.LastOK = &ok
+	p2 := peers.PeerStatus{Peer: peers.Peer{Name: "Teren"}, Reachability: "offline", Backlog: 40, RazlicitProgram: true,
+		MemberProblem: "nema potvrde članstva"}
+	p2.State.LastOK, p2.State.Fails, p2.State.LastError = &staro, 5, "veza odbijena, token=tajna123"
+	p2.Program = "0.0.1"
+	return &peers.Status{NodeName: "Probno računalo", Program: "0.0.9", Gradnja: "0.0.9 (proba)", Online: 1, Total: 2,
+		LastOK: &ok, Peers: []peers.PeerStatus{p1, p2, {Peer: peers.Peer{Name: "Novo"}, Reachability: "never"}},
+		Alerts: []string{"Teren zaostaje"}}
+}
+
+func izvoriRacunalaProbe(st *peers.Status, dnevnik string) IzvoriRacunala {
+	return IzvoriRacunala{Razmjena: laznaRazmjena{st: st}, Dnevnik: dnevnik, Sat: func() time.Time { return sadRacunala },
+		ZadnjeIzdanje: func() (time.Time, bool) { return sadRacunala.Add(-5 * time.Hour), true }}
+}
+
+func izvediRacunalo(t *testing.T, iz IzvoriRacunala, k Korisnik) StanjeRacunalaJa {
+	t.Helper()
+	rez, err := AlatiRacunala(iz)[0].Izvedi(context.Background(), k, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return rez.(StanjeRacunalaJa)
+}
+
+func TestGetNodeStatus(t *testing.T) {
+	dnevnik := filepath.Join(t.TempDir(), "gocop.log")
+	if err := os.WriteFile(dnevnik, []byte("2026/12/04 09:00:00 razmjena: greška stara dva dana\n"+
+		"2026/12/05 08:00:00 prognoza: izdanje gotovo\n"+
+		"2026/12/05 09:00:00 razmjena: Teren nije uspio, lozinka=tajna Bearer abc.def\n"+
+		"2026/12/05 10:00:00 karta: preskačem pločicu\n"+
+		"nastavak bez vremena: error\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	iz := izvoriRacunalaProbe(stanjeProbe(), dnevnik)
+
+	// svatko vidi inačicu, razmjenu, zaostatak i prognozu
+	ana := izvediRacunalo(t, iz, korisnik("aanic", false))
+	if ana.Computer != "Probno računalo" || ana.Version != "0.0.9" || ana.LastExchangeAt == nil || ana.ExchangeNote != "" ||
+		ana.ComputersOnline != 1 || ana.ComputersTotal != 2 || ana.PendingRecords != 40 || ana.ForecastAgeHours == nil ||
+		*ana.ForecastAgeHours != 5 || ana.LastForecastAt.Location() != models.Zagreb {
+		t.Errorf("korisnik: %+v", ana)
+	}
+	if ana.Network != nil || ana.Log != nil || ana.Alerts != nil || ana.Note != samoAdminRacunala {
+		t.Errorf("korisnik vidi samo zajedničko: %+v", ana)
+	}
+
+	// administrator vidi i računala u mreži i dnevnik, bez tajni
+	admin := izvediRacunalo(t, iz, korisnik("admin", true))
+	if len(admin.Network) != 3 || admin.Note != "" || len(admin.Alerts) != 1 {
+		t.Fatalf("administrator: %+v", admin)
+	}
+	teren := admin.Network[1]
+	if teren.Reachability != "nije na mreži" || teren.PendingRecords != 40 || teren.FailsInRow != 5 || !teren.DifferentVersion ||
+		teren.Version != "0.0.1" || teren.MemberProblem == "" || strings.Contains(teren.LastError, "tajna123") {
+		t.Errorf("drugo računalo: %+v", teren)
+	}
+	if admin.Network[0].Reachability != "na mreži" || admin.Network[2].Reachability != "još se nije javilo" ||
+		admin.Network[2].LastExchangeAt != nil {
+		t.Errorf("dostupnost: %+v", admin.Network)
+	}
+	l := admin.Log
+	if l == nil || l.Errors != 1 || l.Warnings != 1 || len(l.Lines) != 2 || l.Note != "" {
+		t.Fatalf("dnevnik: %+v", l)
+	}
+	if g := l.Lines[0]; g.Kind != vrstaGreskeDnev || strings.Contains(g.Text, "tajna") || strings.Contains(g.Text, "abc.def") ||
+		!strings.HasPrefix(g.Text, "razmjena: Teren nije uspio") || g.At.Location() != models.Zagreb {
+		t.Errorf("redak greške: %+v", g)
+	}
+	if u := l.Lines[1]; u.Kind != vrstaUpozorenjaDnv || u.Text != "karta: preskačem pločicu" {
+		t.Errorf("redak upozorenja: %+v", u)
+	}
+}
+
+// bez razmjene, izdanja i dnevnika polja kažu zašto nema podatka
+func TestGetNodeStatusBezPodataka(t *testing.T) {
+	iz := IzvoriRacunala{Razmjena: laznaRazmjena{st: &peers.Status{NodeName: "Samo", Program: "0.0.9"}}}
+	out := izvediRacunalo(t, iz, korisnik("admin", true))
+	if out.ExchangeNote != bezRazmjene || out.ForecastNote != bezIzdanja || out.LastForecastAt != nil || out.PendingRecords != 0 ||
+		out.Log == nil || out.Log.Note != bezDnevnika || out.Network == nil || len(out.Network) != 0 {
+		t.Errorf("bez podataka: %+v", out)
+	}
+	iz.Dnevnik = filepath.Join(t.TempDir(), "nema.log")
+	if out := izvediRacunalo(t, iz, korisnik("admin", true)); out.Log.Note != bezDnevnika {
+		t.Errorf("dnevnika nema: %+v", out.Log)
+	}
+	iz.Dnevnik = t.TempDir() // mapa umjesto datoteke
+	if out := izvediRacunalo(t, iz, korisnik("admin", true)); out.Log.Note != dnevnikSeNeCita {
+		t.Errorf("dnevnik se ne čita: %+v", out.Log)
+	}
+	errProbe := errors.New("izmišljena greška")
+	if _, err := AlatiRacunala(IzvoriRacunala{Razmjena: laznaRazmjena{err: errProbe}})[0].Izvedi(context.Background(),
+		korisnik("admin", true), nil); !errors.Is(err, errProbe) {
+		t.Errorf("greška razmjene: %v", err)
+	}
+}
+
+// dnevnik se čita s kraja, od prvog cijelog retka, i daje najviše 20
+// zadnjih redaka
+func TestKrajDnevnika(t *testing.T) {
+	var b strings.Builder
+	for i := range 30 {
+		b.WriteString(sadRacunala.Add(time.Duration(i-30) * time.Minute).Format(oblikVremenaDnev))
+		b.WriteString(" razmjena: greška broj ")
+		b.WriteString(strings.Repeat("x", i))
+		b.WriteString("\n")
+	}
+	staza := filepath.Join(t.TempDir(), "gocop.log")
+	if err := os.WriteFile(staza, []byte(b.String()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if l := citajDnevnik(staza, sadRacunala); l.Errors != 30 || len(l.Lines) != najviseRedakaDnev ||
+		!strings.HasSuffix(l.Lines[19].Text, strings.Repeat("x", 29)) {
+		t.Errorf("dvadeset zadnjih od trideset: %d %d", l.Errors, len(l.Lines))
+	}
+	kraj, err := krajDatoteke(staza, 100)
+	if err != nil || len(kraj) >= 100 || !strings.HasPrefix(string(kraj), "2026/") {
+		t.Errorf("kraj od cijelog retka: %q %v", kraj, err)
+	}
+}
