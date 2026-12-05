@@ -23,7 +23,7 @@ func TestKanonskaShema(t *testing.T) {
 
 	// isti bajtovi idu modelu i u otisak
 	s, err := Novi(Postavke{Moduli: lazneVidljivosti{}, Zapis: &lazniZapis{}, Alati: []Alat{
-		{Ime: "get_proba", Opis: "probni alat", SamoCita: true, Ulaz: ulaz,
+		{Ime: "get_proba", Opis: "probni alat", Modul: Uvijek, SamoCita: true, Ulaz: ulaz,
 			Izvedi: func(context.Context, Korisnik, json.RawMessage) (any, error) { return nil, nil }}}})
 	if err != nil {
 		t.Fatal(err)
