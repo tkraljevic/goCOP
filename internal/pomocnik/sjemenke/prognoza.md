@@ -36,8 +36,9 @@ opiši to i reci „vjerojatno”, a ne „treba promijeniti”.
 
 Baza čvora je ono što je zadnje preuzeto. Uz svaku brojku reci koliko je
 stara: vrijeme izdanja (`issue.issued_at`) i zadnjeg mjerenja. Kad je
-izdanje staro, `issue.stale` to kaže rečenicom sa stranice; tada ne
-govori o „današnjoj” prognozi. Ako korisnik pita što je baš sada na
+izdanje staro, `issue.stale` to kaže rečenicom; tada ne govori o
+„današnjoj” prognozi. `issue.stale` govori koliko je izdanje staro, a ne
+do kada prognoza vrijedi. Ako korisnik pita što je baš sada na
 rijeci, uputi ga na javni izvor mjerenja letve (adresa je uz letvu u
 `get_station`).
 
@@ -70,13 +71,15 @@ brojem, a ne satnim lancem ni dnevnim modelom posebno. Uz svaki broj
 - Letva bez vlastitog dnevnog modela dane posuđuje od susjednih postaja
   („iz susjednih postaja”); reci da je to procjena.
 
-`hourly_chain` (satni lanac, `hourly_chain_reach_h` dokle seže) i
+`hourly_chain` (satni lanac; `hourly_chain_reach_h` i
+`hourly_chain_ends_at` kažu dokle seže, a to nije rok valjanosti) i
 `daily_model` (dnevni model; `day_from_issue` je broj dana od izdanja, a
 dan 0 je izmjereni srednjak) daj samo kad se bitno razlikuju od zaslona ili
 kad korisnik pita zašto.
 `band_low_cm`–`band_high_cm` je pojas nesigurnosti oko vrijednosti, a ne
 najniži i najviši vodostaj. Vrh vala je samo u `peak` (unutar dosega, kad
-ga ima).
+ga ima). `peak` s `passed: true` je vrh koji je već prošao: reci da je
+prošao, a ne da se očekuje.
 `threshold_reached` je prag letve koji vrijednost doseže („prag redovne
 obrane”); to nije proglašena obrana. Proglašenu obranu daje samo
 `get_defense_status`.

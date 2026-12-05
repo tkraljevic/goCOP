@@ -356,6 +356,15 @@ func TestZastarjeloIzdanje(t *testing.T) {
 		"Zadnja prognoza je za 8. 10. u 21 h, prije 5 h. Novija nije stigla ni izračunata, pa su sve vrijednosti upitne."; s != want {
 		t.Errorf("%q\nželim\n%q", s, want)
 	}
+	// pomoćnik dobiva rečenicu koja govori o starosti izdanja, a ne o roku
+	if s := zastarjeloPomocniku(izdano, izdano.Add(2*time.Hour)); s != "" {
+		t.Errorf("pomoćniku, dva sata: %q", s)
+	}
+	if s, want := zastarjeloPomocniku(izdano, izdano.Add(5*time.Hour+20*time.Minute)),
+		"Naša zadnja prognoza izdana je 8. 10. u 21 h, prije 5 h. Novija nije stigla ni izračunata, pa su sve "+
+			"vrijednosti upitne. To je starost izdanja, ne rok valjanosti."; s != want {
+		t.Errorf("pomoćniku: %q\nželim\n%q", s, want)
+	}
 }
 
 // Izdavač koji upozorenja ne zapisuje: napomena samo uz izdanje drugog čvora.

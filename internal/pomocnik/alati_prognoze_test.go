@@ -78,11 +78,13 @@ func valIzdanja() IzdanjeLetve {
 	return izd
 }
 
-// servisPrognoze je servis s alatima prognoze nad pravim letvama okoline
+// servisPrognoze je servis s alatima prognoze nad pravim letvama okoline;
+// pita se sat poslije izdanja probe, pa vrh vala još dolazi
 func (o *okolinaOcitanja) servisPrognoze(t *testing.T, p Prognoze) *Servis {
 	t.Helper()
+	sat := func() time.Time { return izdanoProbe.Add(time.Hour) }
 	s, err := Novi(Postavke{Moduli: o.moduli, Zapis: NoviZapisPoziva(o.baza),
-		Alati: AlatiPrognoze(IzvoriPrognoze{Letve: o.letve, Prognoze: p})})
+		Alati: AlatiPrognoze(IzvoriPrognoze{Letve: o.letve, Prognoze: p, Sat: sat})})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,8 +184,25 @@ func TestVrhIStadijPrognoze(t *testing.T) {
 			t.Errorf("%s: vrh %+v", ime, v)
 		}
 	}
-	if v := (prognozaLetve{st: st, izd: IzdanjeLetve{Zaslon: niz(1, 4, 2)}}).vrh(); v == nil || v.Hours != 2 {
+	if v := (prognozaLetve{st: st, izd: IzdanjeLetve{Zaslon: niz(1, 4, 2)}}).vrh(); v == nil || v.Hours != 2 || v.Passed {
 		t.Errorf("vrh bez sadašnjeg: %+v", v)
+	}
+	// vrh iz staroga izdanja ostaje, ali kaže da je prošao
+	izdano := time.Date(2026, 3, 10, 7, 0, 0, 0, models.Zagreb)
+	staro := IzdanjeLetve{Izdanje: Izdanje{Izdano: izdano}, Zaslon: niz(1, 4, 2)}
+	if v := (prognozaLetve{st: st, izd: staro, sada: izdano.Add(3 * time.Hour)}).vrh(); v == nil || !v.Passed || v.Label != "vrh je prošao" {
+		t.Errorf("prošli vrh: %+v", v)
+	}
+	if v := (prognozaLetve{st: st, izd: staro, sada: izdano.Add(time.Hour)}).vrh(); v == nil || v.Passed || v.Label != "vrh" {
+		t.Errorf("vrh koji tek dolazi: %+v", v)
+	}
+	// satni lanac do 3. sata seže do 10 h; bez lanca nema ni kraja
+	staro.Satni = niz(1, 2, 3)
+	if k := krajLanca(staro); k == nil || !k.Equal(izdano.Add(3*time.Hour)) {
+		t.Errorf("kraj lanca: %v", k)
+	}
+	if krajLanca(IzdanjeLetve{Izdanje: Izdanje{Izdano: izdano}}) != nil {
+		t.Error("kraj lanca bez lanca")
 	}
 	if pragPrognoze(st, 300.9) != "prag pripremnog stanja" || pragPrognoze(st, 299.9) != "" {
 		t.Error("prag letve")
@@ -445,12 +464,12 @@ func TestLetveIzdanjaGreske(t *testing.T) {
 func TestImenaPoljaPrognoze(t *testing.T) {
 	v, d, g := 412.0, 398.0, 426.0
 	b, err := json.Marshal(OdgovorPrognoze{Days: []TerminJa{{Label: "dan", LevelCm: &v, Low: &d, High: &g, ThresholdReached: "prag redovne obrane"}},
-		DailyModel: []DanJa{{Day: 1, LevelCm: &v, Low: &d, High: &g}}})
+		DailyModel: []DanJa{{Day: 1, LevelCm: &v, Low: &d, High: &g}}, ChainEndsAt: new(time.Date(2026, 3, 13, 7, 0, 0, 0, models.Zagreb))})
 	if err != nil {
 		t.Fatal(err)
 	}
 	s := string(b)
-	for _, ima := range []string{`"days_at_7h":`, `"day_from_issue":1`, `"band_low_cm":398`, `"band_high_cm":426`, `"threshold_reached":"prag redovne obrane"`} {
+	for _, ima := range []string{`"days_at_7h":`, `"day_from_issue":1`, `"hourly_chain_ends_at":"2026-03-13T07:00:00+01:00"`, `"band_low_cm":398`, `"band_high_cm":426`, `"threshold_reached":"prag redovne obrane"`} {
 		if !strings.Contains(s, ima) {
 			t.Errorf("nema %s u %s", ima, s)
 		}
