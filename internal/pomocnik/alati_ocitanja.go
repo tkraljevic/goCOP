@@ -17,6 +17,8 @@ import (
 const (
 	zadanoRazdoblje   = 7 * 24 * time.Hour
 	najduljeRazdoblje = 31 * 24 * time.Hour
+	najviseDana       = int(najduljeRazdoblje / (24 * time.Hour))
+	najviseSati       = int(najduljeRazdoblje / time.Hour)
 	zadanoOcitanja    = 500
 	najviseOcitanja   = 2000
 )
@@ -36,6 +38,8 @@ func alatGetReadings(iz IzvoriOcitanja) Alat {
 			`"station":{"type":"string","description":"šifra ili ime letve"},` +
 			`"from":{"type":"string","description":"početak, YYYY-MM-DD ili YYYY-MM-DDTHH:MM (naše vrijeme); izostavi za zadnjih 7 dana"},` +
 			`"to":{"type":"string","description":"kraj, isti oblik; zadano sada; sam datum znači do kraja dana"},` +
+			`"hours":{"type":"integer","minimum":1,"maximum":744,"description":"umjesto from: zadnjih toliko sati do kraja"},` +
+			`"days":{"type":"integer","minimum":1,"maximum":31,"description":"umjesto from: zadnjih toliko dana do kraja"},` +
 			`"limit":{"type":"integer","minimum":1,"maximum":2000,"description":"najviše očitanja (zadano 500)"}},` +
 			`"required":["station"],"additionalProperties":false}`),
 		Izvedi: iz.getReadings,
@@ -60,6 +64,8 @@ type upitOcitanja struct {
 	Station string `json:"station"`
 	From    string `json:"from"`
 	To      string `json:"to"`
+	Hours   int    `json:"hours"`
+	Days    int    `json:"days"`
 	Limit   int    `json:"limit"`
 }
 
@@ -146,11 +152,14 @@ func (u upitOcitanja) granica() int {
 // razdoblje: od–do u našem vremenu; zadano zadnjih 7 dana do sada,
 // najdulje 31 dan
 func (u upitOcitanja) razdoblje(sad time.Time) (time.Time, time.Time, error) {
+	if u.Hours < 0 || u.Hours > najviseSati || u.Days < 0 || u.Days > najviseDana {
+		return time.Time{}, time.Time{}, upita("hours je od 1 do 744, a days od 1 do 31. Pozovi ponovno s jednim od njih u tim granicama.")
+	}
 	do, err := trenutakIli(u.To, true, sad)
 	if err != nil {
 		return time.Time{}, time.Time{}, err
 	}
-	od, err := trenutakIli(u.From, false, do.Add(-zadanoRazdoblje))
+	od, err := trenutakIli(u.From, false, u.pocetak(do))
 	if err != nil {
 		return time.Time{}, time.Time{}, err
 	}
@@ -158,11 +167,26 @@ func (u upitOcitanja) razdoblje(sad time.Time) (time.Time, time.Time, error) {
 		return time.Time{}, time.Time{}, upita("Početak razdoblja (from) je iza kraja (to). Pozovi ponovno s from prije to.")
 	}
 	// u kalendarskim danima, ne u satima: cijeli listopad (1.–31., do
-	// 23:59:59) ima 744 sata i još sat zbog prelaska na zimsko vrijeme
-	if do.After(od.AddDate(0, 0, int(najduljeRazdoblje/(24*time.Hour)))) {
+	// 23:59:59) ima 744 sata i još sat zbog prelaska na zimsko vrijeme.
+	// hours i days su već provjereni gore: 744 sata preko prelaska na
+	// ljetno vrijeme su kalendarski 31 dan i sat, a dopušteni su.
+	if u.From != "" && do.After(od.AddDate(0, 0, najviseDana)) {
 		return time.Time{}, time.Time{}, upita("Razdoblje je dulje od 31 dan. Podijeli ga u više poziva od najviše 31 dan.")
 	}
 	return od, do, nil
+}
+
+// pocetak je zadani početak razdoblja kad nema from: zadnjih hours sati ili
+// days dana do kraja, inače zadnjih 7 dana. Model ne mora znati današnji
+// datum (na ispitu 4. 12. 2026. tražio je očitanja iz 2024.).
+func (u upitOcitanja) pocetak(do time.Time) time.Time {
+	switch {
+	case u.Hours > 0:
+		return do.Add(-time.Duration(u.Hours) * time.Hour)
+	case u.Days > 0:
+		return do.AddDate(0, 0, -u.Days)
+	}
+	return do.Add(-zadanoRazdoblje)
 }
 
 // trenutakIli čita trenutak, a prazan je zadano

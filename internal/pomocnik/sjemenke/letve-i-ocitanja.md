@@ -128,6 +128,11 @@ Sva vremena su u našem vremenu (Europe/Zagreb), s pomakom u zapisu
 (+01:00 zimi, +02:00 ljeti). Tako ih i piši korisniku, npr. „7. 3. u
 7:00”. U `get_readings` vrijeme bez pomaka i sam datum znače naše vrijeme.
 
+Sada je `asked_at` na vrhu rezultata, ne vrijeme očitanja. Uz vrijeme
+od jučer do prekosutra stoji i dan riječima (`day`: jučer, danas, sutra,
+prekosutra); očitanje s `day` jučer nije „jutros”. Za zadnje dane u
+`get_readings` zadaj `hours` ili `days` umjesto `from`.
+
 Zadnje očitanje starije od 36 sati kasni (`stale`). Kad kasni, reci to
 uz vrijednost, i ne govori o „trenutnom” vodostaju.
 

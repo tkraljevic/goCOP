@@ -150,7 +150,7 @@ func (m *MCP) pozovi(ctx context.Context, k Korisnik, ime string, ulaz json.RawM
 	if err != nil {
 		return rezultatAlata(err.Error(), true)
 	}
-	b, err := json.Marshal(rez)
+	b, err := m.servis.JSONRezultata(rez)
 	if err != nil {
 		return rezultatAlata("odgovor alata nije JSON: "+err.Error(), true)
 	}
