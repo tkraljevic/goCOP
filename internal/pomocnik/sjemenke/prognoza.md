@@ -134,7 +134,10 @@ greška našeg izdanja. Tuđa prognoza ima svoj raspon (±).
   prema pragovima za 3, 5 i 10 zima i udio istog doba ranijih godina koji je manji.
   `same_season_below_pct` 80 znači više snijega nego u 80 % dana istog
   doba ranijih godina, a ne 80 % snijega. Rečenicu za to daje
-  `same_season_note`, a `how_to_read` kaže kako čitati ostale brojke. Kad je
+  `same_season_note`, a `how_to_read` kaže kako čitati ostale brojke.
+  Koji je prag prijeđen već kaže `level` (1 prag za 3 zime, 2 za 5, 3 za
+  10, 0 ispod svih) s `once_in_winters`; ne uspoređuj sam
+  `snow_water_mm` s `thresholds_mm`. Kad je
   `alarm` upaljen („Kiša i topljenje na puno snijega!”), to stavi na
   početak odgovora s razlogom (koliko vode stiže idućih 5 dana i koliko
   je od toga otopljeni snijeg).
