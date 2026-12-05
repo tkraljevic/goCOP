@@ -36,10 +36,10 @@
         {{end}}
       </div>
       <div class="form-group">
-        <label class="form-label" for="d-podrucje">Za koga *</label>
+        <label class="form-label" for="d-podrucje">Za koje područje *</label>
         <select id="d-podrucje" name="podrucje" class="form-control">
           <option value="">cijeli {{terml "sektor"}} {{.Journal.CentarSektor}}</option>
-          {{range .Areas}}<option value="{{.ID}}">{{.Name}} ({{.ID}})</option>{{end}}
+          {{range .Areas}}<option value="{{.ID}}">BP {{.ID}} {{.Name}}</option>{{end}}
         </select>
       </div>
       <div class="form-group">

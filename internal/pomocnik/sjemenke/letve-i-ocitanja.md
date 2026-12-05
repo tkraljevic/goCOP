@@ -17,7 +17,9 @@ kada: kad korisnik pita za vodostaj, raste li ili pada, koliko je do praga, prot
   se preuzima, kvar uređaja, ispravak telemetrije): `get_station`.
 - **Kako se vodostaj kretao** (danas, jučer, zadnji tjedan, oko nekog
   datuma): `get_readings`. Zadano je zadnjih 7 dana, najviše 31 dan u
-  jednom upitu; dulje razdoblje podijeli u više upita.
+  jednom upitu; dulje razdoblje podijeli u više upita. Kad je
+  `truncated` true, vraćena su samo najnovija očitanja; `note` kaže
+  koliko je starijih izostavljeno i s kojim `to` doći do njih.
 
 Letvu zadaješ id-om, šifrom ili imenom. Kad više letava ima isto ime,
 alat to javi; tada uzmi šifru iz `list_stations`.
