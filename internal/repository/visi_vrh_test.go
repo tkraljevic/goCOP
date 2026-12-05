@@ -67,8 +67,9 @@ func TestVisiVrhNadeZagladenuKulminaciju(t *testing.T) {
 	if v.Vrijednost != 776 || v.Izvor != "letva-hv" || v.Sati != 8 {
 		t.Errorf("očekivano 776 cm iz letva-hv kroz 8 sati, dobiveno %+v", v)
 	}
-	if v.Kad != "2013-06-14 05:00" {
-		t.Errorf("vrh je bio u 5 h, a javljeno je %q", v.Kad)
+	// niz počinje u ponoć UTC-a, pa je šesti sat 5 h UTC, a 7 h po našem
+	if v.Kad != "2013-06-14 07:00" {
+		t.Errorf("vrh je bio u 7 h po našem vremenu, a javljeno je %q", v.Kad)
 	}
 }
 

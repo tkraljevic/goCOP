@@ -58,7 +58,7 @@ func TestPrikazTjedne(t *testing.T) {
 	}
 }
 
-// Upozorenje tjedne pripreme je redak u Za riješiti globalnog administratora.
+// Upozorenje tjedne pripreme je redak u Čeka tebe globalnog administratora.
 func TestZaRijesitiModelPrognoze(t *testing.T) {
 	k := karticaZaRijesiti(stavkeZaRijesiti{Model: prognoza.UpozorenjeZaredom}, time.Now())
 	if k.Broj != 1 || k.Redovi[0].Glavno != "Model prognoze: tjedna priprema 3 puta zaredom nije prošla probu" ||
@@ -68,7 +68,7 @@ func TestZaRijesitiModelPrognoze(t *testing.T) {
 }
 
 // Neuspjela priprema, protok na popisu lošijih i letva bez naziva; blok i
-// redak Za riješiti dolaze samo kad program daje stanje.
+// redak Čeka tebe dolaze samo kad program daje stanje.
 func TestTjednaPripremaRubovi(t *testing.T) {
 	p := PrikazTjedne(StanjeTjedne{Izdaje: true, Sljedeca: terminSubote(29), Pripreme: []prognoza.TjednaPriprema{
 		{Kad: terminSubote(22), Ishod: prognoza.TjednaGreska, Razlog: "arhiva je zauzeta"}}})

@@ -14,7 +14,7 @@ import (
 )
 
 // Naslovna rukovoditelja branjenog područja i zamjenika (Odluke
-// (31. 10. 2026.)): područje, Za riješiti, zadaci vodočuvarima, crpne
+// (31. 10. 2026.)): područje, Čeka tebe, zadaci vodočuvarima, crpne
 // stanice, ustave, vodostaji područja, vrijeme i jače oborine. Naloga
 // strojarima i rukovateljima u programu još nema, pa ni njihove kartice.
 
@@ -423,7 +423,7 @@ func karticaVodostajaMjesta(letve []models.GaugeSummary, prije func(models.Gauge
 }
 
 // NovePrijave je koliko dugo objavljena prijava s terena stoji na kartici
-// Za riješiti u svom retku; starije neriješene sažme jedan redak (u
+// Čeka tebe u svom retku; starije neriješene sažme jedan redak (u
 // ranijoj evidenciji ih je mnogo koje nitko nije zatvorio)
 const NovePrijave = 7 * 24 * time.Hour
 
@@ -479,14 +479,14 @@ func karticaZaRijesitiPodrucja(area int, sektor string, s stavkePodrucja, sad ti
 	k.Redovi = append(k.Redovi, s.Stize...)
 	k.Broj = len(k.Redovi)
 	if k.Broj == 0 {
-		k.Prazno = &PraznaKartica{Vrsta: PraznoGotovo, Tekst: "Nema ništa za riješiti."}
+		k.Prazno = &PraznaKartica{Vrsta: PraznoGotovo, Tekst: "Ništa te ne čeka."}
 	}
 	return k
 }
 
 // redoviPrijava: nove prijave svaka u svom retku, starije neriješene u
 // jednom. Prijave prenesene iz ranije evidencije (Rekonstrukcija) ne idu u
-// Za riješiti: povijest su i nitko ih neće riješiti, kao ni prenesene
+// Čeka tebe: povijest su i nitko ih neće riješiti, kao ni prenesene
 // dnevne listove.
 func redoviPrijava(prijave []models.PrijavaSTerena, sektor string, sad time.Time) []RedakKartice {
 	var out []RedakKartice

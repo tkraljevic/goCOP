@@ -85,7 +85,7 @@ func TestKarticaUgovora(t *testing.T) {
 	}
 }
 
-// Za riješiti ovlaštenika: listovi koji čekaju nadzor i nalozi preko roka
+// Čeka tebe ovlaštenika: listovi koji čekaju nadzor i nalozi preko roka
 func TestKarticaZaRijesitiUgovora(t *testing.T) {
 	d := dnevnikProbe(sadNaslovne)
 	k := karticaZaRijesitiUgovora(d, sadNaslovne)

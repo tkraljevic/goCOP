@@ -36,7 +36,7 @@ type TjednaPripremaPrikaz struct {
 // SetTjednaPriprema daje stranicama stanje tjedne pripreme lanca.
 func (s *Server) SetTjednaPriprema(f func() StanjeTjedne) { s.tjedna = f }
 
-// redakModela je redak Za riješiti s upozorenjem tjedne pripreme; prazno
+// redakModela je redak Čeka tebe s upozorenjem tjedne pripreme; prazno
 // bez upozorenja.
 func redakModela(upozorenje string) []RedakKartice {
 	if upozorenje == "" {
@@ -45,7 +45,7 @@ func redakModela(upozorenje string) []RedakKartice {
 	return []RedakKartice{{Ikona: "triangle-alert", Glavno: upozorenje, Sporedno: "Postavke prognoze", URL: "/prognoze/postavke#priprema"}}
 }
 
-// upozorenjeModela je upozorenje tjedne pripreme za Za riješiti; prazno
+// upozorenjeModela je upozorenje tjedne pripreme za Čeka tebe; prazno
 // bez njega.
 func upozorenjeModela(tjedna func() *StanjeTjedne) string {
 	if tjedna == nil {

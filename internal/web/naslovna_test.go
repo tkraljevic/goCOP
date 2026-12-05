@@ -111,7 +111,7 @@ func TestSporeKarticeNaslovne(t *testing.T) {
 	o := novaOkolinaNaslovne(t)
 	admin, glavni, vodocuvar := dozvoleNaslovne(true), dozvoleNaslovne(false, models.RoleNationalLeader), dozvoleNaslovne(false, models.RoleWaterGuard)
 	for id, zeli := range map[string]string{
-		"za-rijesiti":  "Nema ništa za riješiti.",
+		"za-rijesiti":  "Ništa te ne čeka.",
 		"vodostaji":    "Vodostaji trenutačno nisu dostupni.",
 		"vrijeme":      "Podaci DHMZ-a trenutačno nisu dostupni.",
 		"jace-oborine": nedostupnaKisa,
