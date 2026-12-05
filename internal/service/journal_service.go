@@ -765,7 +765,7 @@ func (s *JournalService) zapisUDnevniku(ctx context.Context, j *models.Journal, 
 // izvornik i više ne prima zapise, storno ni ispravke
 func neOvjeren(j *models.Journal) error {
 	if j != nil && j.Ovjeren() {
-		return errors.New("ovjereni dnevnik više se ne mijenja: ne prima nove zapise, storno ni ispravke")
+		return errors.New("ovjereni dnevnik više se ne mijenja: ne prima nove zapise, poništenja ni ispravke")
 	}
 	return nil
 }
@@ -773,7 +773,7 @@ func neOvjeren(j *models.Journal) error {
 // VoidEntry stornira upis dnevnika j: ostaje na listu s brojem i razlogom
 func (s *JournalService) VoidEntry(ctx context.Context, u *models.User, perms *models.UserPermissions, o models.Opseg, j *models.Journal, id, reason string) error {
 	if u == nil || !s.PiseUDnevnik(perms, o, j) {
-		return errors.New("nemaš pravo storniranja")
+		return errors.New("nemaš pravo poništenja")
 	}
 	if err := neOvjeren(j); err != nil {
 		return err
@@ -783,13 +783,13 @@ func (s *JournalService) VoidEntry(ctx context.Context, u *models.User, perms *m
 		return err
 	}
 	if e.UserID != u.ID.String() && !s.CanSupervise(u, perms, o, j) {
-		return errors.New("tuđi upis stornira samo nadzor")
+		return errors.New("tuđi upis poništava samo nadzor")
 	}
 	if err := s.naPotvrdenomListu(ctx, e); err != nil {
 		return err
 	}
 	if strings.TrimSpace(reason) == "" {
-		return errors.New("storniranje traži razlog")
+		return errors.New("za poništenje upiši razlog")
 	}
 	e.Voided, e.VoidReason, e.VoidedBy = true, strings.TrimSpace(reason), u.FullName
 	return s.repo.SaveEntry(ctx, e)
@@ -815,7 +815,7 @@ func (s *JournalService) naPotvrdenomListu(ctx context.Context, e *models.Journa
 
 // porukaStornoPotvrdenog kaže zašto se upis s potvrđenog lista ne stornira
 // i što umjesto toga
-const porukaStornoPotvrdenog = "list su potvrdili izvođač i nadzor, pa se upis na njemu više ne stornira: ispravak upiši kao novi upis s napomenom, na novom listu"
+const porukaStornoPotvrdenog = "list su potvrdili izvođač i nadzor, pa se upis na njemu više ne poništava: ispravak upiši kao novi upis s napomenom, na novom listu"
 
 // SetTaskStatus mijenja stanje naloga u dnevniku j: izvođač ili nadzor ga
 // označava izvedenim, a nadzor ga može i otkazati ili vratiti u otvoren
@@ -834,7 +834,7 @@ func (s *JournalService) SetTaskStatus(ctx context.Context, u *models.User, perm
 		return errors.New("nalog nije pronađen")
 	}
 	if e.Voided {
-		return errors.New("storniran nalog ne mijenja stanje")
+		return errors.New("poništen nalog ne mijenja stanje")
 	}
 	if err := s.smijeStanjeNaloga(u, perms, o, j, e, status); err != nil {
 		return err

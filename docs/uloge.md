@@ -19,7 +19,7 @@ smije, a doseg dužnosti kaže gdje.
   Terenskoj dužnosti mogu se upisati dionice ili cijelo branjeno područje.
 
 Sektor upisan uz dužnost područja ili dionice ne daje pravo upisa u cijelom
-sektoru. Doseg dužnosti ne daje pravo na akt o stupnju obrane: nacrt
+sektoru. Doseg dužnosti ne daje pravo na akt o stadiju obrane: nacrt
 rješenja ili obavijesti sastavlja samo Centar obrane od poplava sektora
 (voditelj centra, zamjenik i dežurni operater). Ovjerava ga rukovoditelj
 branjenog područja ili njegov zamjenik, osim akta o izvanrednoj obrani.
@@ -234,7 +234,7 @@ prima nova računala u mrežu. Neke radnje radi samo s tog računala ili iz
 lokalne mreže, npr. brisanje neispravnih zapisa na Održavanju baze ili
 izmjenu stranice „Što ovo računalo prati”. Žig centra je na stranici
 sektora (Registri › Administrativna organizacija), pa ga osim njega
-mijenja i uprava sektora. Nacrt akta o stupnju obrane ni globalni administrator ne
+mijenja i uprava sektora. Nacrt akta o stadiju obrane ni globalni administrator ne
 sastavlja, osim ako ima i dužnost u Centru obrane od poplava.
 
 Prvog globalnog administratora napravi stranica Postavljanje na prvom
