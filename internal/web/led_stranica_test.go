@@ -59,7 +59,7 @@ func TestStranicaLeda(t *testing.T) {
 	s := w.Body.String()
 	for _, zeli := range []string{`href="/prognoze/led" class="prog-odjel" aria-current="page"`, `aria-current="true">Batina</a>`,
 		`class="uzd-cip prog-cip prog-cip-prazan" title="Nema temperatura za danas." aria-disabled="true">Vukovar`, ">Mohács (HU)<",
-		`<h2 class="led-naslov">Batina</h2>`, "Batina: zbroj hladnih dana je 54. Počnite motrenje leda.",
+		`<h2 class="led-naslov">Batina</h2>`, "Batina: zbroj hladnih dana je 54. Počni motrenje leda.",
 		`<span class="led-plocica-broj">54</span>`, `<span class="led-plocica-broj">96</span>`, "Jak ledohod, moguć ledostaj, 25.\u00a01.",
 		"Danas je zbroj hladnih dana 54: obalni led i ledohod.", "Do 25.\u00a01. zbroj naraste do 96: jak ledohod, moguć ledostaj.",
 		`class="graf-snijega graf-leda"`, `class="graf-leda-otapanje"`, `class="graf-leda-pojas razred-4"`, ">Ledostaj vjerojatan</text>",
@@ -189,7 +189,7 @@ func TestPostajaLedaUzbuna(t *testing.T) {
 	osi := stanjaLedaPrimjer()[4] // Osijek: 130, prognoza 140 do 21. 1.
 	p := postajaLeda(osi)
 	if !p.Uzbuna || len(p.Poruke) != 2 || p.Poruke[0] != "Prognoza do 21. 1. prelazi 100. Ledostaj je vjerojatan." ||
-		p.Poruke[1] != "Osijek: zbroj hladnih dana je 130. Počnite motrenje leda." {
+		p.Poruke[1] != "Osijek: zbroj hladnih dana je 130. Počni motrenje leda." {
 		t.Errorf("poruke %q", p.Poruke)
 	}
 	if !p.Razredi[4].Danas || p.Razredi[4].Raspon != "100 i više" {

@@ -15,7 +15,9 @@ jedan znak ili jednu nulu, a u obrani se po tom broju odlučuje.
   `(312 - 276) / 2`.
 - Pretvorba jedinice: `calculate` s `value`, `from` i `to`, npr. protok
   iz m3/s u l/s, površina iz ha u km2, obujam iz m3 u hm3, brzina iz m/s
-  u km/h.
+  u km/h. Alat zna duljine od mm do km, površine (m2, ha, km2), obujme
+  (l, m3, hm3), protoke (l/s, m3/s), vrijeme (s, min, h, dan) i brzine
+  (m/s, km/h).
 - Brojeve u izraz prepiši točno kako ih je dao alat, s istom jedinicom.
   Ne miješaj centimetre i metre u istom izrazu: najprije pretvori.
 

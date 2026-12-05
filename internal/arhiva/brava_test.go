@@ -209,3 +209,25 @@ func TestPosaoUTijekuPremaBravi(t *testing.T) {
 	var nema *Brava
 	nema.Pusti()
 }
+
+// Gradnja i micanje ne upisuju tko ih je pokrenuo. Poruka o zauzetoj arhivi
+// i opis preuzete brave tada nemaju prazno mjesto ni zagradu koja počinje
+// zarezom, a s upisanim imenom ono stoji na početku zagrade.
+func TestPorukaBraveBezImenaPokretaca(t *testing.T) {
+	od := time.Date(2026, 12, 5, 6, 48, 25, 0, time.Local)
+	for _, tc := range []struct{ tko, zauzeto, preuzeto string }{
+		{"", "arhiva je zauzeta: gradnja letve proba (pokrenuo pid 1 u 06:48:25)",
+			"gradnja letve proba (pid 1, od 06:48:25)"},
+		{"cop-osijek-node", "arhiva je zauzeta: gradnja letve proba (cop-osijek-node, pokrenuo pid 1 u 06:48:25)",
+			"gradnja letve proba (cop-osijek-node, pid 1, od 06:48:25)"},
+	} {
+		z := &Zauzeto{Sto: "gradnja letve proba", Tko: tc.tko, PID: 1, Od: od}
+		if z.Error() != tc.zauzeto {
+			t.Errorf("zauzeto, tko %q: %q", tc.tko, z.Error())
+		}
+		b := &Brava{preuzeta: &stanjeBrave{Sto: "gradnja letve proba", Tko: tc.tko, PID: 1, Od: od}}
+		if _, opis := b.Preuzeta(); opis != tc.preuzeto {
+			t.Errorf("preuzeto, tko %q: %q", tc.tko, opis)
+		}
+	}
+}

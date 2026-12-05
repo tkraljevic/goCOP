@@ -279,7 +279,7 @@ func (s *AktService) SpremiRacunPoste(ctx context.Context, u *models.User, koris
 		korisnik = u.Email
 	}
 	if korisnik == "" || lozinka == "" {
-		return "", fmt.Errorf("upišite korisničko ime i lozinku")
+		return "", fmt.Errorf("upiši korisničko ime i lozinku")
 	}
 	k := s.kljucPoste()
 	if k == nil {
@@ -337,7 +337,7 @@ func provjeriPrijavuPoste(ctx context.Context, pp posta.Postavke, korisnik, lozi
 		}
 	}
 	if errors.Is(err, posta.ErrPrijava) {
-		return "", "", fmt.Errorf("poslužitelj %s je odbio korisničko ime ili lozinku (pokušano: %s, i s domenom poslužitelja); ništa nije spremljeno. Provjerite lozinku prijavom na https://%s u pregledniku; više krivih pokušaja zaključava račun", pp.Posluzitelj, strings.Join(pokusano, ", "), pp.Posluzitelj)
+		return "", "", fmt.Errorf("poslužitelj %s je odbio korisničko ime ili lozinku (pokušano: %s, i s domenom poslužitelja); ništa nije spremljeno. Provjeri lozinku prijavom na https://%s u pregledniku; više krivih pokušaja zaključava račun", pp.Posluzitelj, strings.Join(pokusano, ", "), pp.Posluzitelj)
 	}
 	return korisnik, "Lozinka je spremljena, ali prijava nije provjerena: " + err.Error(), nil
 }
@@ -516,7 +516,7 @@ func (s *AktService) PosaljiNaZnanje(ctx context.Context, perms *models.UserPerm
 		return nil, fmt.Errorf("slanje e-poštom nije uključeno: administrator upisuje poslužitelj u Administraciji › E-pošta")
 	}
 	if u.Email == "" {
-		return nil, fmt.Errorf("u vašem profilu nema adrese e-pošte; s nje se akt šalje")
+		return nil, fmt.Errorf("u tvom profilu nema adrese e-pošte; s nje se akt šalje")
 	}
 	racun, err := s.racunKorisnika(ctx, u)
 	if err != nil {
@@ -547,7 +547,7 @@ func (s *AktService) PosaljiNaZnanje(ctx context.Context, perms *models.UserPerm
 		}
 	}
 	if len(odabrani) == 0 && !kopijaMeni {
-		return nil, fmt.Errorf("odaberite barem jednu adresu")
+		return nil, fmt.Errorf("odaberi barem jednu adresu")
 	}
 	od := mail.Address{Name: u.FullName, Address: u.Email}
 	privitak := []posta.Privitak{{Ime: poruka.ImeDatoteke, Vrsta: "application/pdf", Podaci: pdf}}
@@ -560,7 +560,7 @@ func (s *AktService) PosaljiNaZnanje(ctx context.Context, perms *models.UserPerm
 	}
 	greske, err := posta.Posalji(ctx, pp, racun, poruke)
 	if errors.Is(err, posta.ErrPrijava) {
-		return nil, fmt.Errorf("poslužitelj je odbio vašu lozinku e-pošte; ako ste je promijenili, upišite novu u profilu")
+		return nil, fmt.Errorf("poslužitelj je odbio tvoju lozinku e-pošte; ako je promijenjena, upiši novu u profilu")
 	}
 	if err != nil {
 		return nil, err
@@ -594,7 +594,7 @@ func (s *AktService) PosaljiNaZnanje(ctx context.Context, perms *models.UserPerm
 // Ne upućuje na računalo na kojem je akt ovjeren: nakon zamjene skena
 // izvornik ima računalo na kojem je sken zamijenjen.
 var ErrSlanjeBezIzvornika = errors.New("akt nije poslan: izvornik akta, PDF kakav je ovjeren, još nije stigao na ovo računalo, a primatelji dobivaju baš njega. " +
-	"Stići će kad se ovo računalo razmijeni s računalom koje ga ima. Tada akt pošaljite odavde, ili ga dotad pošaljite s tog računala")
+	"Stići će kad se ovo računalo razmijeni s računalom koje ga ima. Tada akt pošalji odavde, ili ga dotad pošalji s tog računala")
 
 // privitakAkta je PDF koji primatelji dobivaju: izvornik akta, a PDF koji
 // izradi program (nacrtan) samo kad akt izvornika nema. Izvornik koji
@@ -652,7 +652,7 @@ func (s *AktService) RacunPosteOtkljucan(ctx context.Context, u *models.User) (k
 }
 
 // ErrNemaLozinkePoste: korisnik još nije upisao lozinku e-pošte
-var ErrNemaLozinkePoste = errors.New("upišite lozinku e-pošte u profilu (Profil › Lozinka e-pošte)")
+var ErrNemaLozinkePoste = errors.New("upiši lozinku e-pošte u profilu (Profil › Lozinka e-pošte)")
 
 // Sanducic vraća stranicu korisnikove pošte iz mape, najnovije prvo
 func (s *AktService) Sanducic(ctx context.Context, u *models.User, mapa, trazi string, stranica, poStranici int) ([]posta.Pismo, int, error) {
@@ -739,7 +739,7 @@ type NovoPismo struct {
 // a ne preskače bez riječi (plan Sandučića, novo ponašanje 2).
 func primateljiPisma(n NovoPismo) (za, kopija []mail.Address, err error) {
 	if krive := posta.NeispravneAdrese(n.Za + "," + n.Kopija); len(krive) > 0 {
-		return nil, nil, fmt.Errorf("pismo nije poslano, jer ove adrese nisu ispravne: %s; ispravite ih ili maknite", strings.Join(krive, ", "))
+		return nil, nil, fmt.Errorf("pismo nije poslano, jer ove adrese nisu ispravne: %s; ispravi ih ili makni", strings.Join(krive, ", "))
 	}
 	for _, a := range posta.Adrese(n.Za) {
 		za = append(za, mail.Address{Address: a})
@@ -748,7 +748,7 @@ func primateljiPisma(n NovoPismo) (za, kopija []mail.Address, err error) {
 		kopija = append(kopija, mail.Address{Address: a})
 	}
 	if len(za) == 0 {
-		return nil, nil, fmt.Errorf("upišite barem jednu ispravnu adresu primatelja")
+		return nil, nil, fmt.Errorf("upiši barem jednu ispravnu adresu primatelja")
 	}
 	return za, kopija, nil
 }
@@ -760,7 +760,7 @@ func (s *AktService) PosaljiPismo(ctx context.Context, u *models.User, n NovoPis
 		return fmt.Errorf("e-pošta nije uključena")
 	}
 	if u.Email == "" {
-		return fmt.Errorf("u vašem profilu nema adrese e-pošte; s nje se šalje")
+		return fmt.Errorf("u tvom profilu nema adrese e-pošte; s nje se šalje")
 	}
 	r, err := s.racunKorisnika(ctx, u)
 	if err != nil {
@@ -778,7 +778,7 @@ func (s *AktService) PosaljiPismo(ctx context.Context, u *models.User, n NovoPis
 		return err
 	}
 	if m.Predmet == "" {
-		return fmt.Errorf("upišite predmet")
+		return fmt.Errorf("upiši predmet")
 	}
 	for _, id := range n.Proslijedi {
 		p, podaci, err := posta.PreuzmiPrivitak(ctx, pp, r, id)
@@ -790,7 +790,7 @@ func (s *AktService) PosaljiPismo(ctx context.Context, u *models.User, n NovoPis
 	greske, err := posta.Posalji(ctx, pp, r, []posta.Poruka{m})
 	if err != nil {
 		if errors.Is(err, posta.ErrPrijava) {
-			return fmt.Errorf("poslužitelj je odbio vašu lozinku e-pošte; ako ste je promijenili, upišite novu u profilu")
+			return fmt.Errorf("poslužitelj je odbio tvoju lozinku e-pošte; ako je promijenjena, upiši novu u profilu")
 		}
 		return err
 	}
@@ -859,7 +859,7 @@ func (s *AktService) UsporediImenik(ctx context.Context, perms *models.UserPermi
 	// poslužitelj e-pošte u kratkom vremenu; on ih odbije i zaključa račun,
 	// pa poslije ne prolazi ni jedan jedini upit.
 	if strings.TrimSpace(sektor) == "" {
-		return nil, fmt.Errorf("odaberite sektor: imenik se uspoređuje po sektoru, jer svi odjednom preopterete poslužitelj e-pošte")
+		return nil, fmt.Errorf("odaberi sektor: imenik se uspoređuje po sektoru, jer svi odjednom preopterete poslužitelj e-pošte")
 	}
 	r, err := s.racunKorisnika(ctx, u)
 	if err != nil {
@@ -1001,7 +1001,7 @@ func (p *prolazImenika) zabiljeziGresku(err error) {
 		// primati toliko prijava u kratkom vremenu.
 		p.mu.Lock()
 		if p.uspjelo > 0 {
-			p.prva = fmt.Errorf("poslužitelj e-pošte prestao je primati upite nakon %d djelatnika: previše prijava u kratkom vremenu. Lozinka je vjerojatno ispravna — pokušajte usporedbu po sektoru", p.uspjelo)
+			p.prva = fmt.Errorf("poslužitelj e-pošte prestao je primati upite nakon %d djelatnika: previše prijava u kratkom vremenu. Lozinka je vjerojatno ispravna — pokušaj usporedbu po sektoru", p.uspjelo)
 		}
 		p.mu.Unlock()
 		p.odustani()

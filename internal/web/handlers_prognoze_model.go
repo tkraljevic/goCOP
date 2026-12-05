@@ -30,7 +30,7 @@ func (h *PrognozeHandler) mozePripremiti() bool {
 // ga smije samo globalni administrator (ruta je iza samoAdmin).
 func (h *PrognozeHandler) PripremiModel(w http.ResponseWriter, r *http.Request) {
 	if !h.mozePripremiti() {
-		redirectWith(w, r, "/prognoze/postavke#priprema", "error", "Priprema modela nije uključena na ovom čvoru.")
+		redirectWith(w, r, "/prognoze/postavke#priprema", "error", "Priprema modela nije uključena na ovom računalu.")
 		return
 	}
 	u, _ := r.Context().Value(contextKeyUser).(*models.User)

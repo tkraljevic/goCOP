@@ -217,7 +217,7 @@ func TestPretplateMijenjaSamoAdministratorIzLokalneMreze(t *testing.T) {
 			{"obični korisnik", obican, "Što ovo računalo prati mijenja samo globalni administrator, s ovog računala ili iz lokalne mreže."},
 			{"administrator izvana", izvana, "Što ovo računalo prati mijenja se samo s ovog računala ili iz lokalne mreže, a ne izvana ni kroz tunel."},
 			{"administrator kroz tunel", tunel, "Što ovo računalo prati mijenja se samo s ovog računala ili iz lokalne mreže, a ne izvana ni kroz tunel."},
-			{"tuđim očima", tudjim, "Što ovo računalo prati ne mijenja se tuđim očima. Vratite se sebi pa pokušajte ponovno."},
+			{"tuđim očima", tudjim, "Što ovo računalo prati ne mijenja se tuđim očima. Vrati se sebi pa pokušaj ponovno."},
 		} {
 			presao := false
 			w := httptest.NewRecorder()
@@ -249,10 +249,10 @@ func TestUlogeCvoraMijenjajuSeSamoNaRacunalu(t *testing.T) {
 		poruka string // prazno: prolazi
 	}{
 		{"administrator iz lokalne mreže", kaoAdmin, ""},
-		{"obični korisnik", uvjetiZahtjeva{perms: &models.UserPermissions{}, adresa: adresaLokalno, korisnik: adminIvic}, "Uloge ovog čvora mijenja samo globalni administrator, s ovog računala ili iz lokalne mreže."},
-		{"administrator izvana", izvana, "Uloge ovog čvora mijenjaju se samo s ovog računala ili iz lokalne mreže, a ne izvana ni kroz tunel."},
-		{"administrator kroz tunel", tunel, "Uloge ovog čvora mijenjaju se samo s ovog računala ili iz lokalne mreže, a ne izvana ni kroz tunel."},
-		{"tuđim očima", tudjim, "Uloge ovog čvora ne mijenjaju se tuđim očima. Vratite se sebi pa pokušajte ponovno."},
+		{"obični korisnik", uvjetiZahtjeva{perms: &models.UserPermissions{}, adresa: adresaLokalno, korisnik: adminIvic}, "Uloge ovog računala mijenja samo globalni administrator, s ovog računala ili iz lokalne mreže."},
+		{"administrator izvana", izvana, "Uloge ovog računala mijenjaju se samo s ovog računala ili iz lokalne mreže, a ne izvana ni kroz tunel."},
+		{"administrator kroz tunel", tunel, "Uloge ovog računala mijenjaju se samo s ovog računala ili iz lokalne mreže, a ne izvana ni kroz tunel."},
+		{"tuđim očima", tudjim, "Uloge ovog računala ne mijenjaju se tuđim očima. Vrati se sebi pa pokušaj ponovno."},
 	} {
 		presao := false
 		w := httptest.NewRecorder()
@@ -304,7 +304,7 @@ func TestGenerirajPrognozuSmijuDezurniIAdministrator(t *testing.T) {
 		if presao != x.smije {
 			t.Errorf("%s: prošao %v, a treba %v", x.opis, presao, x.smije)
 		}
-		if !x.smije && (w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "Prognozu rukom pokreću dežurni operater, voditelj centra, uprava sektora i globalni administrator. Ako vam treba odmah, javite dežurnom.")) {
+		if !x.smije && (w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "Prognozu rukom pokreću dežurni operater, voditelj centra, uprava sektora i globalni administrator. Ako ti treba odmah, javi dežurnom.")) {
 			t.Errorf("%s: %d %q", x.opis, w.Code, w.Body.String())
 		}
 	}

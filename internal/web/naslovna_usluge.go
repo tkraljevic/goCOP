@@ -223,7 +223,7 @@ func karticaZaRijesitiUgovora(d dnevnikRadova, sad time.Time) KarticaNaslovne {
 	}
 	k.Broj = len(k.Redovi)
 	if k.Broj == 0 {
-		k.Prazno = &PraznaKartica{Vrsta: PraznoGotovo, Tekst: "Nema ništa za riješiti."}
+		k.Prazno = &PraznaKartica{Vrsta: PraznoGotovo, Tekst: "Ništa te ne čeka."}
 	}
 	return k
 }
@@ -295,7 +295,7 @@ func adresaNovogUpisa(d dnevnikRadova, sad time.Time) string {
 func karticaDnevnikaRadova(d dnevnikRadova, sad time.Time) KarticaNaslovne {
 	k := KarticaNaslovne{ID: kDnevnikRadova, Naslov: "Dnevnik radova · " + danUTjednu(sad)}
 	if d.Dnevnik == nil {
-		k.Prazno = &PraznaKartica{Vrsta: PraznoCeka, Tekst: fmt.Sprintf("Dnevnik radova vaše firme za BP %d još nije otvoren.", d.Podrucje)}
+		k.Prazno = &PraznaKartica{Vrsta: PraznoCeka, Tekst: fmt.Sprintf("Dnevnik radova tvoje firme za BP %d još nije otvoren.", d.Podrucje)}
 		return k
 	}
 	k.Tekst = "Ugovor " + d.Program + " · današnji list još nije otvoren"

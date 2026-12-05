@@ -158,9 +158,9 @@ func TestUpisPostajeUzDionicu(t *testing.T) {
 	}{
 		{"bez podataka", globalAdmin(), nil, "", "podaci o postaji nedostaju"},
 		{"tuđe područje", podrucje2, &models.Station{Name: "Novi vodokaz"}, "P.1.1",
-			"nemate ovlasti za izmjenu mjerodavnih vodomjera na dionici P.1.1"},
+			"nemaš ovlasti za izmjenu mjerodavnih vodomjera na dionici P.1.1"},
 		{"bez ovlasti", nil, &models.Station{Name: "Novi vodokaz"}, "P.1.1",
-			"nemate ovlasti za izmjenu mjerodavnih vodomjera na dionici P.1.1"},
+			"nemaš ovlasti za izmjenu mjerodavnih vodomjera na dionici P.1.1"},
 		{"nepostojeća dionica", globalAdmin(), &models.Station{Name: "Novi vodokaz"}, "P.1.9", service.ErrSectionNotFound.Error()},
 		{"izvan dionice bez globalne uprave", podrucje1, &models.Station{Name: "Novi vodokaz"}, "",
 			"postaju izvan dionice može unijeti samo globalni administrator"},

@@ -845,7 +845,7 @@ func (h *StationsHandler) namjestiTelemetriju(ctx context.Context, st *models.St
 		if !ok {
 			st.TelemetrijaUvoz = false
 			return "Čitanje s telemetrije nije uključeno: poveznica postaje nije prepoznata. " +
-				"Zalijepite adresu postaje kako ju otvara preglednik, npr. https://hdv.voda.hr/#/site/…/latest."
+				"Zalijepi adresu postaje kako ju otvara preglednik, npr. https://hdv.voda.hr/#/site/…/latest."
 		}
 		st.TelemetrijaSite = site
 	}
@@ -878,7 +878,7 @@ func (h *StationsHandler) namjestiTelemetriju(ctx context.Context, st *models.St
 	if istih > 1 {
 		st.TelemetrijaUvoz = false
 		return "Čitanje s telemetrije nije uključeno: na tom sustavu ima " + strconv.Itoa(istih) +
-			" postaja pod nazivom " + st.Name + ". Zalijepite poveznicu prave postaje u polje Postaja na telemetriji."
+			" postaja pod nazivom " + st.Name + ". Zalijepi poveznicu prave postaje u polje Postaja na telemetriji."
 	}
 	if nasao == nil {
 		st.TelemetrijaUvoz = false
@@ -958,7 +958,7 @@ func provjeriJavnuAdresu(nova models.Station, stara *models.Station) error {
 		return nil
 	}
 	return fmt.Errorf("preuzimanje nije uključeno: tu adresu ne zna pročitati nijedna poznata stranica vodostaja; " +
-		"upišite adresu stranice postaje kako ju otvara preglednik")
+		"upiši adresu stranice postaje kako ju otvara preglednik")
 }
 
 // dopuniJavnuAdresu dopisuje sektor u adresu javne postaje kad ga nema:

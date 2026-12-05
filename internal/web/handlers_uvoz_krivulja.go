@@ -74,7 +74,7 @@ func (h *UvozHandler) PregledUvozaKrivulja(w http.ResponseWriter, r *http.Reques
 	}
 	letva := strings.TrimSpace(r.FormValue("letva"))
 	if !h.smijeZa(d.Permissions, letva) {
-		d.ErrorMessage = "Letva " + letva + " nije na vašim dionicama — njezine podatke uvozi administrator njezina područja."
+		d.ErrorMessage = "Letva " + letva + " nije na tvojim dionicama — njezine podatke uvozi administrator njezina područja."
 		h.pisi(w, d)
 		return
 	}
@@ -185,10 +185,10 @@ func porukaZateceneDatoteke(letva string, err error) error {
 	var nr *his2000.NecitljivRedak
 	if errors.As(err, &nr) {
 		return fmt.Errorf("Datoteka krivulja letve %s ima redak koji se ne da pročitati (redak %d). "+
-			"Ispravite ga, pa pošaljite izvoz ponovno.", letva, nr.Redak)
+			"Ispravi ga, pa pošalji izvoz ponovno.", letva, nr.Redak)
 	}
 	return fmt.Errorf("Datoteka krivulja letve %s ne da se pročitati, pa se izvoz ne može spojiti s njom. "+
-		"Razlog je zapisan u dnevnik čvora.", letva)
+		"Razlog je zapisan u dnevnik programa.", letva)
 }
 
 func procitajKrivulje(ime string, sadrzaj []byte) (*his2000.Sadrzaj, error) {
@@ -277,11 +277,11 @@ func (h *UvozHandler) upisiPotvrdjeneKrivulje(d UvozPageData, r *http.Request) (
 	}
 	letva = strings.TrimSpace(r.FormValue("letva"))
 	if !h.smijeZa(d.Permissions, letva) {
-		return "", "", errors.New("Letva " + letva + " nije na vašim dionicama.")
+		return "", "", errors.New("Letva " + letva + " nije na tvojim dionicama.")
 	}
 	ceka, ima := uvozi.uzmi(r.FormValue("id"), korisnikUvoza(d))
 	if !ima {
-		return "", "", errors.New("Odabir je istekao ili više ne postoji. Pošaljite datoteku ponovno.")
+		return "", "", errors.New("Odabir je istekao ili više ne postoji. Pošalji datoteku ponovno.")
 	}
 	k, err := krivuljeZaLetvu(h.podaciDir(), letva, ceka.ime, ceka.sadrzaj)
 	if err != nil {

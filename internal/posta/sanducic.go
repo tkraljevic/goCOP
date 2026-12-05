@@ -463,7 +463,7 @@ func Premjesti(ctx context.Context, p Postavke, r Racun, ids []string, mapa stri
 	b.WriteString(`</m:ItemIds></m:MoveItem>`)
 	_, err := ewsSirovo(ctx, p, r, b.String())
 	if err != nil && mapa == "archive" && strings.Contains(err.Error(), "ErrorFolderNotFound") {
-		return errors.New("u vašem sandučiću nema mape Arhiva; napravite je u Outlooku (gumb Arhiviraj) pa ponovite")
+		return errors.New("u tvom sandučiću nema mape Arhiva; napravi je u Outlooku (gumb Arhiviraj) pa ponovi")
 	}
 	return err
 }

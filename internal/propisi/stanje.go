@@ -137,29 +137,74 @@ func danIzmjene(iz models.IzmjenaPropisa) string {
 func SloziStanje(p models.Propis, izmjene []models.IzmjenaPropisa, potvrde []models.PotvrdaClanka, k int) StanjePropisa {
 	red := RedIzmjena(izmjene)
 	k = min(max(k, 0), len(red))
-	s := StanjePropisa{VrijediOd: cmp.Or(p.StupaNaSnagu, p.DatumObjave)}
+	s := izvornoStanje(p)
+	poIzmjeni := potvrdePoIzmjeni(p.ID, potvrde)
+	for i := range k {
+		s.dodajIzmjenu(&red[i], poIzmjeni[red[i].ID])
+	}
+	return s
+}
+
+// ZadanoStanje je redni broj stanja (redom RedIzmjena; 0 je izvorni tekst)
+// koje stranica propisa pokazuje kad čitatelj ništa ne izabere: zadnje
+// potvrđeno koje danas („2026-12-04”) već vrijedi. Stanja slaže jednim
+// prolazom i staje na prvoj izmjeni s dijelom koji čeka potvrdu, jer tada
+// nijedno kasnije stanje nije potvrđeno.
+func ZadanoStanje(p models.Propis, izmjene []models.IzmjenaPropisa, potvrde []models.PotvrdaClanka, danas string) int {
+	red := RedIzmjena(izmjene)
+	s := izvornoStanje(p)
+	poIzmjeni := potvrdePoIzmjeni(p.ID, potvrde)
+	zadano := 0
+	for i := range red {
+		s.dodajIzmjenu(&red[i], poIzmjeni[red[i].ID])
+		if !s.Potvrdeno {
+			break
+		}
+		if MozeBitiZadano(s, danas) {
+			zadano = i + 1
+		}
+	}
+	return zadano
+}
+
+// MozeBitiZadano javlja može li stanje biti zadano čitatelju: potvrđeno je
+// i danas („2026-12-04”) već vrijedi
+func MozeBitiZadano(s StanjePropisa, danas string) bool {
+	return s.Potvrdeno && (s.VrijediOd == "" || s.VrijediOd <= danas)
+}
+
+// izvornoStanje je izvorni tekst propisa kao stanje
+func izvornoStanje(p models.Propis) StanjePropisa {
+	s := StanjePropisa{VrijediOd: cmp.Or(p.StupaNaSnagu, p.DatumObjave), Potvrdeno: true}
 	for _, d := range p.Dijelovi {
 		s.Dijelovi = append(s.Dijelovi, DioStanja{Dio: d})
 	}
-	poIzmjeni := map[string][]models.PotvrdaClanka{}
-	for _, pt := range potvrde {
-		if pt.PropisID == p.ID {
-			poIzmjeni[pt.IzmjenaID] = append(poIzmjeni[pt.IzmjenaID], pt)
-		}
-	}
-	for i := range k {
-		iz := &red[i]
-		si := s.primijeniIzmjenu(iz, poIzmjeni[iz.ID])
-		for _, c := range si.Clanci {
-			if c.Potvrda == nil {
-				s.Cekaju = append(s.Cekaju, c.CekaPotvrdu)
-			}
-		}
-		s.Izmjene = append(s.Izmjene, si)
-		s.Izmjena, s.VrijediOd = iz, danIzmjene(*iz)
-	}
-	s.Potvrdeno = len(s.Cekaju) == 0
 	return s
+}
+
+// potvrdePoIzmjeni su potvrde propisa propisID po izmjeni
+func potvrdePoIzmjeni(propisID string, potvrde []models.PotvrdaClanka) map[string][]models.PotvrdaClanka {
+	out := map[string][]models.PotvrdaClanka{}
+	for _, pt := range potvrde {
+		if pt.PropisID == propisID {
+			out[pt.IzmjenaID] = append(out[pt.IzmjenaID], pt)
+		}
+	}
+	return out
+}
+
+// dodajIzmjenu stavlja izmjenu na stanje: njezine važeće potvrde, dijelove
+// koji čekaju i dan od kojeg stanje vrijedi
+func (s *StanjePropisa) dodajIzmjenu(iz *models.IzmjenaPropisa, potvrde []models.PotvrdaClanka) {
+	si := s.primijeniIzmjenu(iz, potvrde)
+	for _, c := range si.Clanci {
+		if c.Potvrda == nil {
+			s.Cekaju = append(s.Cekaju, c.CekaPotvrdu)
+		}
+	}
+	s.Izmjene = append(s.Izmjene, si)
+	s.Izmjena, s.VrijediOd = iz, danIzmjene(*iz)
+	s.Potvrdeno = len(s.Cekaju) == 0
 }
 
 // primijeniIzmjenu stavlja na stanje potvrde jedne izmjene i vraća sve

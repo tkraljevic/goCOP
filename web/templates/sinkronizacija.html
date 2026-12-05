@@ -121,14 +121,14 @@
       <td>{{vrijemeHR .Stiglo}}</td>
       <td>{{if $.Prava.Nudi}}<form method="POST" action="/sinkronizacija/prava" class="actions">
         <input type="hidden" name="verzija" value="{{.VersionID}}">
-        {{if $.Prava.TraziLozinku}}<input type="password" name="lozinka_racuna" autocomplete="current-password" placeholder="Lozinka vašeg računa" aria-label="Lozinka vašeg računa" required>{{end}}
+        {{if $.Prava.TraziLozinku}}<input type="password" name="lozinka_racuna" autocomplete="current-password" placeholder="Lozinka tvog računa" aria-label="Lozinka tvog računa" required>{{end}}
         {{if .Potvrdiva}}<button type="submit" name="odluka" value="potvrdi" class="btn btn-primary btn-sm" onclick="return confirm('Potvrditi promjenu za račun {{.Racun}}: {{.Promjene}}?')">Potvrdi</button>{{end}}
         <button type="submit" name="odluka" value="odbij" class="btn btn-secondary btn-sm">Odbij</button>
       </form>{{end}}</td>
     </tr>{{end}}</tbody>
   </table>
 </div></div>
-{{if and .Nudi .TraziLozinku}}<p class="muted">Izvana se o promjeni prava odlučuje uz lozinku vašeg računa.</p>{{end}}
+{{if and .Nudi .TraziLozinku}}<p class="muted">Izvana se o promjeni prava odlučuje uz lozinku tvog računa.</p>{{end}}
 {{else}}<p class="muted">Nijedna promjena prava ne čeka potvrdu.</p>{{end}}
 {{if .Odluke}}
 <h3>Zadnje odluke</h3>
@@ -265,7 +265,7 @@ function render(st) {
 
   // upozorenja koja traže uparivanje vode globalnog administratora na uparivanje
   $('alerts').innerHTML = (st.alerts || []).map(a => '<div class="dash-traka" role="status">' + IKONA_UPOZORENJA + '<span>' + esc(a) + '</span>' +
-    (IS_ADMIN && a.indexOf('Uparite') >= 0 ? '<a href="/uparivanje" class="btn btn-link">Upari računalo</a>' : '') + '</div>').join('');
+    (IS_ADMIN && a.indexOf('Upari') >= 0 ? '<a href="/uparivanje" class="btn btn-link">Upari računalo</a>' : '') + '</div>').join('');
 
   const label = {online: 'na mreži', offline: 'ne odgovara', never: 'još nikad'};
   const rows = (st.peers || []).map(p => {

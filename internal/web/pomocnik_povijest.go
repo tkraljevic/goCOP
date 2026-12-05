@@ -242,7 +242,8 @@ func profilVodotoka(profili []*UzduzniProfil, voda string) (*UzduzniProfil, erro
 		}
 		imena = append(imena, p.Ime)
 	}
-	return nil, fmt.Errorf("%w %q; profil ima za: %s", pomocnik.ErrNemaProfila, voda, strings.Join(imena, ", "))
+	return nil, fmt.Errorf("%w „%s”. Profil ima za: %s. Za drugu vodu uzmi get_latest_readings.", pomocnik.ErrNemaProfila,
+		voda, strings.Join(imena, ", "))
 }
 
 // letvaUzduznog je letva profila: jutro, nula, uobičajena voda i vrijednost

@@ -244,7 +244,7 @@ func mapaPostoji(w http.ResponseWriter, r *http.Request, mapa string) bool {
 	}
 	if st, err := os.Stat(mapa); err != nil || !st.IsDir() {
 		redirectWith(w, r, "/administracija/izvori", "error",
-			"Mape "+mapa+" nema, ili nije mapa. Ostavite prazno za zajedničko stablo arhive.")
+			"Mape "+mapa+" nema, ili nije mapa. Ostavi prazno za zajedničko stablo arhive.")
 		return false
 	}
 	return true

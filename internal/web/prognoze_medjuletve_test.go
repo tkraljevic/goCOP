@@ -192,4 +192,10 @@ func TestUgodjenULancu(t *testing.T) {
 	if n.Q[24].Ima {
 		t.Errorf("protok bez satnog i dnevnog protoka: %+v", n.Q[24])
 	}
+
+	// bez dnevnog modela u izdanju lanac karike nije ugođen: oznaka s, ne ds
+	bez := (ulazPrikaza{nacin: models.PrognozaKombinacija, izdanoH: izdanoH}).nizLetve(l)
+	if bez.Cm[24].Vrijednost != 200 || bez.Cm[24].Dnevni != 0 || oznakaTocke(bez.Cm[24]).Tekst != "s" || bez.Cm[120].Ima {
+		t.Errorf("bez dnevnog: 24 h %+v, 120 h %+v", bez.Cm[24], bez.Cm[120])
+	}
 }

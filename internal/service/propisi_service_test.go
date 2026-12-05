@@ -459,7 +459,7 @@ func TestStranicaIzmjeneSOdredbama(t *testing.T) {
 	if prva.IzClanka != "Članak 1." || len(prva.Ciljevi) != 1 || prva.Ciljevi[0] != (CiljNaStranici{Naziv: "Članak 2.", Poveznica: "/propisi/zakon-o-cuvanju-nasipa/clanak-2"}) {
 		t.Errorf("prva odredba: %+v", prva)
 	}
-	if st.Upute[1].Upozorenje != "Navodnik nije zatvoren u Narodnim novinama. Provjerite odredbu." ||
+	if st.Upute[1].Upozorenje != "Navodnik nije zatvoren u Narodnim novinama. Provjeri odredbu." ||
 		st.Upute[10].Upozorenje != "Članka 300. nema u propisu." || st.Upute[10].Ciljevi[0].Naziv != "clanak-300" || st.Upute[10].IzClanka != "" {
 		t.Errorf("upozorenja: %+v / %+v", st.Upute[1], st.Upute[10])
 	}

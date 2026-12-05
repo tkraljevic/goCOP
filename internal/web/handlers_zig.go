@@ -131,7 +131,7 @@ func (h *AktiHandler) HandleZig(w http.ResponseWriter, r *http.Request) {
 	}
 	f, _, err := r.FormFile("slika")
 	if err != nil {
-		redirectWith(w, r, natrag, "error", "Odaberite sliku žiga (PNG ili JPEG)")
+		redirectWith(w, r, natrag, "error", "Odaberi sliku žiga (PNG ili JPEG)")
 		return
 	}
 	defer f.Close()
@@ -189,7 +189,7 @@ func (h *AktiHandler) HandlePotpisSlika(w http.ResponseWriter, r *http.Request) 
 	}
 	f, _, err := r.FormFile("slika")
 	if err != nil {
-		redirectWith(w, r, "/profile#vlastorucni", "error", "Odaberite sliku potpisa (PNG ili JPEG)")
+		redirectWith(w, r, "/profile#vlastorucni", "error", "Odaberi sliku potpisa (PNG ili JPEG)")
 		return
 	}
 	defer f.Close()
@@ -198,7 +198,7 @@ func (h *AktiHandler) HandlePotpisSlika(w http.ResponseWriter, r *http.Request) 
 		redirectWith(w, r, "/profile#vlastorucni", "error", err.Error())
 		return
 	}
-	redirectWith(w, r, "/profile#vlastorucni", "success", "Sken potpisa je spremljen i stoji na PDF-u svakog akta koji ovjerite.")
+	redirectWith(w, r, "/profile#vlastorucni", "success", "Sken potpisa je spremljen i stoji na PDF-u svakog akta koji ovjeriš.")
 }
 
 // PotpisSlika daje sken vlastitog potpisa za pregled

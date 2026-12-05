@@ -179,7 +179,7 @@ func provjeriDolazak(p models.Posiljka, z *Zaprimanje) error {
 		return errors.New("Zaprimljena količina mora biti veća od nule.")
 	}
 	if z.Kolicina > p.NaPutu()+1e-9 {
-		return fmt.Errorf("Na putu je %s %s, a zaprima se %s. Upišite koliko je stvarno stiglo.",
+		return fmt.Errorf("Na putu je %s %s, a zaprima se %s. Upiši koliko je stvarno stiglo.",
 			kolicinaTekst(p.NaPutu()), p.Slanje.Jedinica, kolicinaTekst(z.Kolicina))
 	}
 	if z.Datum.IsZero() {
@@ -233,7 +233,7 @@ func (s *MtsService) provjeriZaprimanje(ctx context.Context, perms *models.UserP
 		return errors.New("Pošiljku zaprima odredište: u skladište skladištar ili uprava, na terenu rukovoditelj dionice ili vodočuvar. Dežurni COP-a smije umjesto njih.")
 	}
 	if umjesto && bezImena {
-		return errors.New("Dežurni COP-a zaprima umjesto odredišta: upišite ime osobe koja je robu preuzela.")
+		return errors.New("Dežurni COP-a zaprima umjesto odredišta: upiši ime osobe koja je robu preuzela.")
 	}
 	return nil
 }
