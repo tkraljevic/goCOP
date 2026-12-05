@@ -294,7 +294,7 @@ func (iz IzvoriOcitanja) zadnjiVodostaj(ctx context.Context, st models.Station) 
 // letve od 28 h prije njega
 func (iz IzvoriOcitanja) tijekDo(ctx context.Context, st models.Station, zadnje models.Reading) (TijekJa, error) {
 	ocitanja, err := iz.Ocitanja.List(ctx, repository.ReadingFilter{StationID: st.ID.String(),
-		From: zadnje.MeasuredAt.Add(-razmakDana - odstupanjeDana), To: zadnje.MeasuredAt})
+		From: zadnje.MeasuredAt.Add(-razmakPromjene - odstupanjeDana), To: zadnje.MeasuredAt})
 	if err != nil {
 		return TijekJa{}, err
 	}

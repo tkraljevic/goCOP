@@ -20,7 +20,7 @@ import (
 // raste ili opada (spora voda na Dunavu), a miruje samo kad su obje male.
 // Odluke glavnog agenta (5. 12. 2026.).
 const (
-	razmakDana       = 24 * time.Hour
+	razmakPromjene   = 24 * time.Hour
 	odstupanjeDana   = 4 * time.Hour
 	razmakTrenda     = 6 * time.Hour
 	najkraciTrend    = 3 * time.Hour
@@ -135,7 +135,7 @@ type parTijeka struct {
 
 func noviPar(niz []models.Reading, vrsta string) parTijeka {
 	p := parTijeka{vrsta: vrsta, kraj: niz[0]}
-	p.dan = najblizePrije(niz, p.kraj.MeasuredAt.Add(-razmakDana), razmakDana-odstupanjeDana, razmakDana+odstupanjeDana)
+	p.dan = najblizePrije(niz, p.kraj.MeasuredAt.Add(-razmakPromjene), razmakPromjene-odstupanjeDana, razmakPromjene+odstupanjeDana)
 	p.sest = najblizePrije(niz, p.kraj.MeasuredAt.Add(-razmakTrenda), najkraciTrend, najduljiTrend)
 	return p
 }
