@@ -145,15 +145,12 @@ func (p *pisacDana) skalar(t json.Token) error {
 // dan dodaje uz vrijeme (at, issued_at …) dan riječima kad je od jučer do
 // prekosutra
 func (p *pisacDana) dan(i *int, kljuc, vrijednost string) {
-	if kljuc == "asked_at" || kljuc != "at" && !strings.HasSuffix(kljuc, "_at") {
-		return
-	}
-	t, err := time.Parse(time.RFC3339, vrijednost)
-	if err != nil {
+	ime, t, ok := vrijemeZaDan(kljuc, vrijednost)
+	if !ok {
 		return
 	}
 	if d := oznakaDana(t, p.sad); d != "" {
-		p.polje(i, imeDana(kljuc), d)
+		p.polje(i, ime, d)
 	}
 }
 
