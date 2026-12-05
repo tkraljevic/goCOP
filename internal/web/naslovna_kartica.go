@@ -26,7 +26,7 @@ const NajviseRedakaMobitel = 3
 
 // Vrste prazne kartice
 const (
-	PraznoGotovo     = "gotovo"     // nema posla: „✓ Nema ništa za riješiti.”
+	PraznoGotovo     = "gotovo"     // nema posla: „✓ Ništa te ne čeka.”
 	PraznoCeka       = "ceka"       // još nema zapisa: „Danas još nema očitanja za BP 16.”
 	PraznoNedostupno = "nedostupno" // podaci nisu stigli: „Podaci DHMZ-a trenutačno nisu dostupni. Zadnji su od 07:40.”
 	PraznoUIzradi    = "izrada"     // mogućnosti još nema: „U izradi”

@@ -15,7 +15,7 @@ import (
 )
 
 // Naslovna skladištara sredstava za obranu (Odluke (31. 10. 2026.)): traka
-// stanja obrane područja, Za riješiti (godišnji popis, roba koja stiže), skladište, sredstva
+// stanja obrane područja, Čeka tebe (godišnji popis, roba koja stiže), skladište, sredstva
 // na terenu i zadnji promet. Zahtjeva za sredstva, povrata s rokom i
 // najmanje količine u programu još nema, pa ih nema ni na kartici.
 
@@ -45,7 +45,7 @@ func podrucjeSkladista(d models.Duty) int {
 	return *d.AreaID
 }
 
-// PopisOdMjeseca je mjesec od kojeg Za riješiti podsjeća na godišnji popis
+// PopisOdMjeseca je mjesec od kojeg Čeka tebe podsjeća na godišnji popis
 // sa stanjem na 31. 12.
 const PopisOdMjeseca = time.December
 
@@ -90,7 +90,7 @@ func (h *DashboardHandler) popisiZaRijesiti(ctx context.Context, skladista []mod
 	}
 	k.Broj = len(k.Redovi)
 	if k.Broj == 0 {
-		k.Prazno = &PraznaKartica{Vrsta: PraznoGotovo, Tekst: "Nema ništa za riješiti."}
+		k.Prazno = &PraznaKartica{Vrsta: PraznoGotovo, Tekst: "Ništa te ne čeka."}
 	}
 	return k
 }
