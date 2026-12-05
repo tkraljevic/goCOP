@@ -182,7 +182,7 @@ func TestListDnevnikaUslugePoCrtezu(t *testing.T) {
 		`<a href="/dnevnici/j1" class="povratna-poveznica">← A.02. Kanali`, `data-naziv-stranice="List dnevnika"`, "List 148 · 26. 10. 2026. · košnja",
 		"izvođač: nije potvrdio", "nadzor: nije potvrdio", `action="/dnevnici/j1/listovi/s1/potvrdi"`, "Potvrdi list</button>",
 		`class="uu-storno"`, "STORNO (Pero Primjer): krivo upisana stacionaža", "1.2 · Strojna košnja trave", "26. 10. 26. 08:05",
-		">izveden</button>", ">otkaži</button>", ">storniraj</button>", "—</td>", "Novi list za ovaj dan",
+		">izveden</button>", ">otkaži</button>", ">Poništi upis</button>", "—</td>", "Novi list za ovaj dan",
 		// obrazac uvjeta (9c): zbroj osoblja, retci s natpisima, prazan red strojeva
 		"Struktura osoblja: 4</h3>", `<label class="form-label">Uloga</label><input type="text" name="staff_name" value="STROJAR"`,
 		`<label class="form-label">Stroj ili alat</label>`, "Spremi uvjete", "Povuci vrijeme i vodostaje", `name="weather_edited"`,
@@ -197,8 +197,8 @@ func TestListDnevnikaUslugePoCrtezu(t *testing.T) {
 		t.Error("list ima stari put, tablicu s klizačem ili radnje kao ikone")
 	}
 	// stornirani upis nema radnji; otvoreni nalog ima tri
-	if n := strings.Count(html, ">storniraj</button>"); n != 1 {
-		t.Errorf("storniraj se nudi %d puta, želim jednom", n)
+	if n := strings.Count(html, ">Poništi upis</button>"); n != 1 {
+		t.Errorf("Poništi upis se nudi %d puta, želim jednom", n)
 	}
 }
 
@@ -267,7 +267,7 @@ func TestPotvrdjenListDnevnikaUsluge(t *testing.T) {
 			t.Errorf("potvrđen list nema %q", want)
 		}
 	}
-	for _, ne := range []string{`/listovi/s1/uvjeti"`, `/listovi/s1/potvrdi"`, "Obrazloženje", ">storniraj</button>", `/listovi/s1/upisi"`, "Oborine"} {
+	for _, ne := range []string{`/listovi/s1/uvjeti"`, `/listovi/s1/potvrdi"`, "Obrazloženje", ">Poništi upis</button>", `/listovi/s1/upisi"`, "Oborine"} {
 		if strings.Contains(html, ne) {
 			t.Errorf("potvrđen list ima %q", ne)
 		}
