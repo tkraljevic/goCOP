@@ -231,14 +231,16 @@ func (iz Izvori) whoami(ctx context.Context, k Korisnik, _ json.RawMessage) (any
 		return nil, err
 	}
 	u := k.User
+	globalni := u.IsGlobalAdmin || k.Perms.IsGlobalAdmin
 	return Ja{Username: u.Username, FullName: u.FullName, Title: u.Title, Organization: u.OrgName,
-		Role: u.PrimaryRole().Label(), GlobalAdmin: u.IsGlobalAdmin || k.Perms.IsGlobalAdmin,
-		Duties: duznostiJa(duznosti, sektori, podrucja), Sectors: sektoriDuznosti(duznosti, sektori),
+		Role: u.PrimaryRole().Label(), GlobalAdmin: globalni,
+		Duties: duznostiJa(duznosti, sektori, podrucja, globalni), Sectors: sektoriDuznosti(duznosti, sektori),
 		Areas: podrucjaDuznosti(duznosti, podrucja), Modules: moduliJa(v, k.Perms)}, nil
 }
 
-// duznostiJa su dužnosti za odgovor
-func duznostiJa(duznosti []models.Duty, sektori []models.Sector, podrucja []models.Area) []DuznostJa {
+// duznostiJa su dužnosti za odgovor; globalni administrator uz svaku
+// dužnost ima i da upisuje svugdje (HasWriteAccess)
+func duznostiJa(duznosti []models.Duty, sektori []models.Sector, podrucja []models.Area, globalni bool) []DuznostJa {
 	out := []DuznostJa{}
 	for _, d := range duznosti {
 		dj := DuznostJa{Title: d.Title, Role: d.Role.Label(), RoleID: string(d.Role), Scope: string(d.Doseg()),
@@ -250,6 +252,9 @@ func duznostiJa(duznosti []models.Duty, sektori []models.Sector, podrucja []mode
 			dj.AreaID = *d.AreaID
 		}
 		dj.Covers = obuhvatDuznosti(dj, sektori, podrucja)
+		if globalni {
+			dj.Covers += "; kao globalni administrator upisuje svugdje"
+		}
 		out = append(out, dj)
 	}
 	return out
@@ -262,6 +267,13 @@ func duznostiJa(duznosti []models.Duty, sektori []models.Sector, podrucja []mode
 // branjeno područje nema svoju dionicu)
 func obuhvatDuznosti(d DuznostJa, sektori []models.Sector, podrucja []models.Area) string {
 	doseg := models.ScopeType(d.Scope)
+	// gost i preglednik imaju doseg ALL, ali ne upisuju nigdje
+	if !models.Role(d.RoleID).Writes() {
+		if doseg == models.ScopeAll {
+			return "gleda sve sektore i branjena područja, ne upisuje"
+		}
+		return "samo gleda, ne upisuje"
+	}
 	switch {
 	case doseg == models.ScopeAll:
 		return "svi sektori i branjena područja, bez zasebne dionice"
@@ -294,11 +306,16 @@ func imePodrucja(id int, podrucja []models.Area) string {
 	return strconv.Itoa(id)
 }
 
-// imeSektora: „B (Sektor B — Dunav i donja Drava)”, ili samo oznaka
+// imeSektora: „B (Dunav i donja Drava)” za „Sektor B — Dunav i donja
+// Drava”, bez ponovljenog „Sektor B”; samo oznaka kad imena nema
 func imeSektora(id string, sektori []models.Sector) string {
 	for _, s := range sektori {
-		if s.ID == id && s.Name != "" {
-			return id + " (" + s.Name + ")"
+		if s.ID != id {
+			continue
+		}
+		ime := strings.TrimLeft(strings.TrimPrefix(s.Name, "Sektor "+id), " —–-:,")
+		if ime != "" {
+			return id + " (" + ime + ")"
 		}
 	}
 	return id

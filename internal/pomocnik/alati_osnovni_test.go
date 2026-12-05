@@ -99,31 +99,50 @@ func TestWhoami(t *testing.T) {
 	if len(ja.Sectors) != 1 || ja.Sectors[0].ID != "Q" || ja.Sectors[0].Name != "" || len(ja.Areas) != 1 || ja.Areas[0].Name != "" {
 		t.Errorf("nepoznata mjesta %+v %+v", ja.Sectors, ja.Areas)
 	}
-	if c := ja.Duties[0].Covers; c != "svi sektori i branjena područja, bez zasebne dionice" {
+	if c := ja.Duties[0].Covers; c != "gleda sve sektore i branjena područja, ne upisuje" {
 		t.Errorf("obuhvat preglednika %q", c)
+	}
+
+	// globalni administrator s užom dužnošću upisuje svugdje
+	admin := izmisljeni("aadmin", models.Duty{Title: "Vodočuvar dionice P.91.1", Role: models.RoleWaterGuard,
+		ScopeType: models.ScopeSection, SectorID: tekstPtr("P"), AreaID: brojPtr(91), SectionCodes: "P.91.1", IsActive: true})
+	admin.User.IsGlobalAdmin = true
+	rez, err = s.Pozovi(ctx, admin, "whoami", nil, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ja = rez.(Ja); !ja.GlobalAdmin || ja.Duties[0].Covers != "dionica P.91.1; kao globalni administrator upisuje svugdje" {
+		t.Errorf("globalni administrator: %v, %q", ja.GlobalAdmin, ja.Duties[0].Covers)
 	}
 }
 
 // obuhvatDuznosti: sektor s imenom i bez njega, dužnost na dionicama bez
 // upisanih dionica i dužnost bez ikakvog dosega
 func TestObuhvatDuznosti(t *testing.T) {
-	sektori := []models.Sector{{ID: "P", Name: "Sektor P — izmišljeni"}}
+	cuvar := string(models.RoleWaterGuard)
+	sektori := []models.Sector{{ID: "P", Name: "Sektor P — izmišljeni"}, {ID: "R", Name: "Ravna i Brdo"}, {ID: "S", Name: "Sektor S"}}
 	podrucja := []models.Area{{ID: 91, SectorID: "P", Name: "Mali sliv Ravnica"}}
 	for _, c := range []struct {
 		d    DuznostJa
 		want string
 	}{
-		{DuznostJa{Sections: []string{"P.91.1", "P.91.2"}}, "dionice P.91.1, P.91.2"},
-		{DuznostJa{Scope: string(models.ScopeSector), SectorID: "P"}, "cijeli sektor P (Sektor P — izmišljeni), bez zasebne dionice"},
-		{DuznostJa{Scope: string(models.ScopeSector), SectorID: "Q"}, "cijeli sektor Q, bez zasebne dionice"},
-		{DuznostJa{Scope: string(models.ScopeArea), AreaID: 99}, "cijelo branjeno područje 99, bez zasebne dionice"},
+		{DuznostJa{RoleID: cuvar, Sections: []string{"P.91.1", "P.91.2"}}, "dionice P.91.1, P.91.2"},
+		{DuznostJa{RoleID: cuvar, Scope: string(models.ScopeSector), SectorID: "P"}, "cijeli sektor P (izmišljeni), bez zasebne dionice"},
+		{DuznostJa{RoleID: cuvar, Scope: string(models.ScopeSector), SectorID: "Q"}, "cijeli sektor Q, bez zasebne dionice"},
+		{DuznostJa{RoleID: cuvar, Scope: string(models.ScopeArea), AreaID: 99}, "cijelo branjeno područje 99, bez zasebne dionice"},
 		// terenska dužnost bez dionica pokriva cijelo područje, kao u pravima
-		{DuznostJa{Scope: string(models.ScopeSection), AreaID: 91}, "cijelo branjeno područje 91 (Mali sliv Ravnica), bez zasebne dionice"},
+		{DuznostJa{RoleID: cuvar, Scope: string(models.ScopeSection), AreaID: 91}, "cijelo branjeno područje 91 (Mali sliv Ravnica), bez zasebne dionice"},
 		// dužnost područja pokriva cijelo područje i kad uz nju stoje dionice
-		{DuznostJa{Scope: string(models.ScopeArea), AreaID: 91, Sections: []string{"P.91.1"}}, "cijelo branjeno područje 91 (Mali sliv Ravnica), bez zasebne dionice"},
-		{DuznostJa{Scope: string(models.ScopeSection), AreaID: 91, Sections: []string{"P.91.1"}}, "dionica P.91.1"},
-		{DuznostJa{Scope: string(models.ScopeAll)}, "svi sektori i branjena područja, bez zasebne dionice"},
-		{DuznostJa{Scope: string(models.ScopeSection)}, "doseg nije upisan"},
+		{DuznostJa{RoleID: cuvar, Scope: string(models.ScopeArea), AreaID: 91, Sections: []string{"P.91.1"}}, "cijelo branjeno područje 91 (Mali sliv Ravnica), bez zasebne dionice"},
+		{DuznostJa{RoleID: cuvar, Scope: string(models.ScopeSection), AreaID: 91, Sections: []string{"P.91.1"}}, "dionica P.91.1"},
+		{DuznostJa{RoleID: string(models.RoleNationalLeader), Scope: string(models.ScopeAll)}, "svi sektori i branjena područja, bez zasebne dionice"},
+		// gost i preglednik ne upisuju
+		{DuznostJa{RoleID: string(models.RoleGuest), Scope: string(models.ScopeAll)}, "gleda sve sektore i branjena područja, ne upisuje"},
+		{DuznostJa{RoleID: string(models.RoleViewer), Scope: string(models.ScopeArea), AreaID: 91}, "samo gleda, ne upisuje"},
+		// ime sektora bez ponovljenog „Sektor R”
+		{DuznostJa{RoleID: cuvar, Scope: string(models.ScopeSector), SectorID: "R"}, "cijeli sektor R (Ravna i Brdo), bez zasebne dionice"},
+		{DuznostJa{RoleID: cuvar, Scope: string(models.ScopeSector), SectorID: "S"}, "cijeli sektor S, bez zasebne dionice"},
+		{DuznostJa{RoleID: cuvar, Scope: string(models.ScopeSection)}, "doseg nije upisan"},
 	} {
 		if got := obuhvatDuznosti(c.d, sektori, podrucja); got != c.want {
 			t.Errorf("%+v: %q, a treba %q", c.d, got, c.want)
