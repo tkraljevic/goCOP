@@ -119,7 +119,7 @@ func TestUpozorenjeONeispravnimVerzijama(t *testing.T) {
 		t.Fatalf("upozorenje bez neispravnih verzija: %q", u)
 	}
 	s.zabiljeziNeispravne([]ledger.Version{{VersionID: "0002", Entity: "stations"}})
-	if u := s.upozorenjeNeispravnih(); len(u) != 1 || u[0] != "Razmjena drugim računalima ne šalje 1 zapis koji u bazi ovog računala nije ispravan. Ostali podaci razmjenjuju se normalno. Javite administratoru: pojedinosti su u dnevniku programa." {
+	if u := s.upozorenjeNeispravnih(); len(u) != 1 || u[0] != "Razmjena drugim računalima ne šalje 1 zapis koji u bazi ovog računala nije ispravan. Ostali podaci razmjenjuju se normalno. Javi administratoru: pojedinosti su u dnevniku programa." {
 		t.Errorf("jedna verzija: %q", u)
 	}
 	if n, zadnji := dnevnik.broj(); n != 1 || !strings.Contains(zadnji, `"0002" ("stations") u knjizi nema oznaku, entitet ili identifikator zapisa`) {
