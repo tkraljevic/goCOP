@@ -150,7 +150,7 @@ func (x listLetve) kartica(iz IzvjesceLetve) {
 			}
 			rows = append(rows, []string{p.Naziv, strconv.Itoa(p.Cm), strings.Join(kote, "\n"), q})
 		}
-		x.tablica([]string{"Stupanj", "Vodostaj (cm)", "Kota vodne plohe", "Protok"}, rows)
+		x.tablica([]string{"Stadij", "Vodostaj (cm)", "Kota vodne plohe", "Protok"}, rows)
 	}
 	if st.ImaKotuNule() || st.ZeroDatumBaltic != nil {
 		x.naslov("Kota nule vodomjera")
@@ -176,7 +176,7 @@ func (x listLetve) kartica(iz IzvjesceLetve) {
 			rows = append(rows, []string{vrsta, e.Label(), datumHR(e.OnDate), models.QualityLabel(e.Quality), strings.Trim(e.Source+" — "+e.Method+"\n"+e.Note, " —\n")})
 		}
 		x.tablica([]string{"Vrsta", "Vodostaj", "Datum", "Podrijetlo", "Izvor i način"}, rows)
-		x.napomena("Vrijednost koja nije izmjerena na ovoj letvi ne ulazi u pragove ni u izračun stupnja obrane.")
+		x.napomena("Vrijednost koja nije izmjerena na ovoj letvi ne ulazi u pragove ni u izračun stadija obrane.")
 	}
 	if strings.TrimSpace(st.Notes) != "" {
 		x.naslov("Napomena")
@@ -268,7 +268,7 @@ func (x listLetve) historijat(iz IzvjesceLetve) {
 			}
 			rows = append(rows, []string{e.SectionCode, e.StartedAt.In(models.Zagreb).Format("02.01.2006. 15:04"), do, strconv.Itoa(e.Days()), e.PeakLabel(), e.Phase.Label()})
 		}
-		x.tablica([]string{"Dionica", "Od", "Do", "Dana", "Vrh", "Najviši stupanj"}, rows)
+		x.tablica([]string{"Dionica", "Od", "Do", "Dana", "Vrh", "Najviši stadij"}, rows)
 	}
 }
 
@@ -277,7 +277,7 @@ func (x listLetve) historijat(iz IzvjesceLetve) {
 // vodostaju počeo i završio — isto što stranica pokazuje po valu. Pet
 // stupaca vala i najviše četiri stupnja stanu u devet stupaca lista.
 func tablicaValova(valovi []models.Val, zbroj []models.ZbrojStupnja) ([]string, [][]string) {
-	glave := []string{"Početak", "Završetak", "Vrh", "Vrijeme vrha", "Najviši stupanj"}
+	glave := []string{"Početak", "Završetak", "Vrh", "Vrijeme vrha", "Najviši stadij"}
 	for _, z := range zbroj {
 		glave = append(glave, z.Stupanj.Label())
 	}
@@ -324,7 +324,7 @@ func (x listLetve) ocitanja(iz IzvjesceLetve) {
 	if imaIzmjeren {
 		glave = append(glave, naslovProtoka(iz.Ocitanja)+" (m³/s)")
 	}
-	glave = append(glave, "Stupanj obrane", "Očitao", "Odakle", "Napomena")
+	glave = append(glave, "Stadij obrane", "Očitao", "Odakle", "Napomena")
 	zaglavlje := make([]xlsxw.Celija, len(glave))
 	for i, g := range glave {
 		zaglavlje[i] = xlsxw.T(g, xlsxw.Zaglavlje)

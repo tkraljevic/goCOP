@@ -94,3 +94,12 @@ func TestPrazanPopisNeDajeSkupine(t *testing.T) {
 		t.Errorf("prazan popis dao %+v", z)
 	}
 }
+
+// Cijela općina ili grad piše se riječju njihove vrste
+func TestUgrozenaOpcinaCijela(t *testing.T) {
+	for tip, want := range map[string]string{"GRAD": "cijeli grad", "Općina": "cijela općina", "": "cijelo područje"} {
+		if got := (UgrozenaOpcina{Tip: tip}).Cijela(); got != want {
+			t.Errorf("%q: %q, želim %q", tip, got, want)
+		}
+	}
+}

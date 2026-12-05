@@ -61,7 +61,7 @@ func TestKarticaDionicePoCrtezu(t *testing.T) {
 		"Karašica pkm 23,37 · P 120 · R 200 · I 250 cm · poddionice 1–2",
 		`href="/stations/` + popovac.ID.String() + `"`, "poddionica 3",
 		`href="/structures/n3"`, "nije vezan uz registar", "i još 1", `href="/structures/n5"`,
-		"Nema proglašene obrane na dionici",
+		"Preventivna obrana: nije proglašen nijedan stadij",
 		"2 osobe na 2 razine", "Razina 4 — dionica",
 	} {
 		if !strings.Contains(html, want) {
@@ -162,7 +162,7 @@ func TestPoddioniceJednaPoJedna(t *testing.T) {
 	}
 	for _, want := range []string{
 		"Ušće u p. Karašicu - državna granica · kkm 0&#43;000 – 2&#43;971 · 2,971 km · 1 nasip · 1 objekt",
-		"Branjin Vrh</a> · pkm 23,37 · P 120 · IS 300 cm · najviši &#43;338 cm (2010-06-04)",
+		"Branjin Vrh</a> · <span title=\"P: pripremno stanje · IS: izvanredno stanje\">pkm 23,37 · P 120 · IS 300 cm · najviši &#43;338 cm (2010-06-04)</span>",
 		"<summary>Pragovi i kota nule</summary>",
 	} {
 		if !strings.Contains(html, want) {

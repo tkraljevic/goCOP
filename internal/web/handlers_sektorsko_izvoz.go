@@ -22,7 +22,7 @@ func KnjigaSektorskog(iz *models.SektorskoIzvjesce, z ZaglavljeIzvoza) *xlsxw.Kn
 	l := k.NoviList("Izvješće sektora")
 	l.Vodoravno = true
 	l.Sirine = []float64{16, 12, 9, 12, 9, 9, 9, 9, 9, 9, 9, 18}
-	podnaslov := fmt.Sprintf("za dan %s · %s · najviši stadij obrane: %s (%s)", iz.Dan.Format("02.01.2006."), z.Centar, models.StadijKratica(iz.NajvisiStadij()), iz.NajvisiStadij().Label())
+	podnaslov := fmt.Sprintf("za dan %s · %s · najviši stadij obrane: %s (%s)", iz.Dan.Format("02.01.2006."), z.Centar, models.StadijKratica(iz.NajvisiStadij()), iz.NajvisiStadij().Naziv())
 	zaglavljeLista(l, z, "DNEVNO IZVJEŠĆE RUKOVODITELJA SEKTORA O PROVEDENIM MJERAMA OBRANE OD POPLAVA", podnaslov, stupaca)
 
 	red := func(celije map[int]xlsxw.Celija, spojevi [][2]int) int {
@@ -93,7 +93,7 @@ func KnjigaSektorskog(iz *models.SektorskoIzvjesce, z ZaglavljeIzvoza) *xlsxw.Kn
 	red(map[int]xlsxw.Celija{0: B("vodotok", xlsxw.Zaglavlje), 1: B("najviši stadij", xlsxw.Zaglavlje), 3: B("tendencija", xlsxw.Zaglavlje), 4: B("dionice", xlsxw.Zaglavlje), 7: B("vodostaji (protoke)", xlsxw.Zaglavlje)},
 		[][2]int{{1, 2}, {4, 6}, {7, 11}})
 	for _, v := range p.Vodotoci {
-		r = red(map[int]xlsxw.Celija{0: B(v.Vodotok, xlsxw.TablicaPod), 1: B(models.StadijKratica(v.Stadij)+" — "+v.Stadij.Label(), xlsxw.Tablica), 3: B(models.TendencijaNaziv(v.Tendencija), xlsxw.TablicaSredina),
+		r = red(map[int]xlsxw.Celija{0: B(v.Vodotok, xlsxw.TablicaPod), 1: B(models.StadijKratica(v.Stadij)+" — "+v.Stadij.Naziv(), xlsxw.Tablica), 3: B(models.TendencijaNaziv(v.Tendencija), xlsxw.TablicaSredina),
 			4: B(strings.Join(v.Dionice, ", "), xlsxw.TablicaTekst), 7: B(v.Vodostaji, xlsxw.TablicaTekst)}, [][2]int{{1, 2}, {4, 6}, {7, 11}})
 		l.Visina(r, visinaTeksta(v.Vodostaji, 60, 18, visinaTeksta(strings.Join(v.Dionice, ", "), 30, 0, 0)))
 	}

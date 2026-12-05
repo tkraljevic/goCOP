@@ -22,7 +22,7 @@ prva računala. Kaže što program radi na računalu i mreži, što ne radi, i
 
 ## Što već radi
 
-- **Operativa obrane:** teren i očitanja, pragovi i akti o stupnjevima obrane,
+- **Operativa obrane:** teren i očitanja, pragovi i akti o stadijima obrane,
   dnevnik COP-a, dežurstva i obračun IORS, vodočuvarska knjiga, prijave s
   terena, dnevna izvješća dionica i sektora te dnevnici usluga A.02 i A.03.
   Stanje dionice proizlazi iz ovjerenih akata i njihova vremena stupanja na
@@ -477,7 +477,7 @@ Portovi se mijenjaju u `gocop.toml`.
   na dionicama na tim dionicama i njihovim objektima te u dnevnicima svog
   područja i COP-a (terenska dužnost bez dionica u cijelom području; samo uz
   sektor terenska se dužnost ne upisuje). Doseg dužnosti ne daje pravo na
-  akt o stupnju obrane: nacrt rješenja ili obavijesti sastavlja samo Centar
+  akt o stadiju obrane: nacrt rješenja ili obavijesti sastavlja samo Centar
   obrane od poplava sektora (voditelj centra, zamjenik i dežurni operater),
   a ovjerava se kao i dosad (Pomoć → Rješenja i obavijesti). Objekt drugog
   područja koji stoji na dionici vodi njegovo područje, i vezu dionice na
@@ -1095,7 +1095,10 @@ Uz to i sam program, kad prvi put krene novim izdanjem, prije otvaranja
 kopira bazu u mapu `kopije` uz nju (u spremniku `/data/kopije`) i čuva tri
 najnovije kopije, kao Postava i instalacija za Linux. Kopira i popis
 sadržaja (`sadrzaj.db`), pod imenom `sadrzaj-…db`, također tri najnovije.
-Koje je izdanje bazu zadnje otvorilo, piše u `izdanje-baze.txt` uz bazu. Ne
+Programova kopija je jedna datoteka: ono što je bilo u WAL-u program upiše
+u nju. Kopija koju napravi Postava ili instalacija za Linux uz sebe može
+imati `-wal`. Uz staru kopiju brišu se i njezine pomoćne datoteke (`-wal`,
+`-shm`). Koje je izdanje bazu zadnje otvorilo, piše u `izdanje-baze.txt` uz bazu. Ne
 može li kopiju spremiti (npr. disk je pun), čvor ne kreće, a razlog piše u
 dnevniku. Ta kopija ne zamjenjuje kopiju svih mapa i ključeva prije
 nadogradnje.
@@ -1398,7 +1401,7 @@ mapu.
 
 HIS-2000 kotu nule letve zna pisati decimalnim zarezom, npr. 85,21. Gradnja
 arhive na 0.0.38-alfa i starijima takvu je kotu snimke korita upisivala bez
-decimala, pa su na crtežu korita voda i stupnjevi obrane stajali prenisko.
+decimala, pa su na crtežu korita voda i stadiji obrane stajali prenisko.
 Takve snimke prepoznaju se po prvom retku datoteke u mapi `profil` letve u
 stablu: iza „kota nule” stoji broj sa zarezom. 0.0.39-alfa kotu čita ispravno,
 ali snimke koje su već u arhivi ostaju krive dok se njihova letva ponovno ne

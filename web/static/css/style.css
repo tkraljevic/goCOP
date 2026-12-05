@@ -2121,7 +2121,7 @@ textarea {
 .rows-return .return-row { margin-bottom: 0.4rem; }
 .rows-zero .zero-row { display: grid; gap: 0.4rem; grid-template-columns: var(--cols); align-items: center; margin-bottom: 0.4rem; }
 .rows-zero .rows-head { display: grid; gap: 0.4rem; grid-template-columns: var(--cols); }
-.rows-obj { --cols: minmax(8.5rem, 1fr) minmax(12rem, 3fr) minmax(11rem, 2fr) minmax(10rem, 2fr) 2.25rem; }
+.rows-obj { --cols: minmax(8.5rem, 1fr) minmax(12rem, 3fr) minmax(11rem, 2fr) minmax(10rem, 2fr) 2.25rem 2.25rem; }
 /* Ograde uz nizove: izvor i veličina su kratki, datumi fiksni, a tekst je ono
    zbog čega se redak i upisuje — njemu ide sve što pretekne. */
 .rows-ograda { container-type: inline-size; --cols: 8rem 7rem 8.5rem 8.5rem 5rem 5rem minmax(14rem, 3fr) 2.25rem; }
@@ -5073,8 +5073,11 @@ table.akt-poveznice { margin-top: 0.75rem; }
    boji faze, „moguće” isprekidanim obrubom faze, tuđa prognoza tirkizno.
    Raspon stoji uz brojku, ali sitnije: on je ograda, a ne podatak. Doseg na
    kojem prognoza ne pobjeđuje postojanost blijedi. */
-.prog-zaglavlje { display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 4px 16px; margin: 0 0 16px; }
-.prog-izdanje { flex: 1 1 0; min-width: 0; }
+/* Izdanje ne smije biti uže od 24rem: na srednjoj širini radnje inače
+   uzmu pola reda, a izdanje se stisne u uski stupac. Tada radnje prelaze
+   ispod, kao na mobitelu. */
+.prog-zaglavlje { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; margin: 0 0 16px; }
+.prog-izdanje { flex: 1 1 24rem; min-width: 0; }
 .prog-radnje { flex: 0 0 auto; }
 .prog-izdanje p { margin: 0; }
 .prog-izdano { font-size: 0.875rem; line-height: 20px; color: var(--md-sys-color-on-surface, var(--text)); }
@@ -5085,6 +5088,7 @@ table.akt-poveznice { margin-top: 0.75rem; }
 .prog-radnje .btn-link { color: var(--md-sys-color-primary, var(--primary)); }
 @media (max-width: 839px) {
   .prog-zaglavlje { flex-direction: column; align-items: flex-start; }
+  .prog-izdanje { flex: 0 0 auto; }
   .prog-radnje { margin: 0 0 0 -12px; }
 }
 .prog-traka {

@@ -829,7 +829,7 @@ func napomenaOvjere(j *models.Journal, e models.JournalEntry) string {
 	case j.ZapisNakonOvjere(e):
 		return "\n[nastao nakon ovjere, upisan " + e.CreatedAt.In(models.Zagreb).Format("2.1.2006. 15:04") + "]"
 	case j.ZapisIzmijenjenNakonOvjere(e) && e.Voided:
-		return "\n[storniran nakon ovjere, " + e.UpdatedAt.In(models.Zagreb).Format("2.1.2006. 15:04") + "]"
+		return "\n[poništen nakon ovjere, " + e.UpdatedAt.In(models.Zagreb).Format("2.1.2006. 15:04") + "]"
 	case j.ZapisIzmijenjenNakonOvjere(e):
 		return "\n[izmijenjen nakon ovjere, " + e.UpdatedAt.In(models.Zagreb).Format("2.1.2006. 15:04") + "]"
 	}
@@ -890,7 +890,7 @@ func KnjigaDnevnika(j *models.Journal, zapisi []models.JournalEntry, dezurstva [
 			storniranih++
 		}
 	}
-	osnovno("Zapisa", fmt.Sprintf("%d, u %d %s; storniranih %d", len(zapisi), len(dana), models.UzBrojHR(len(dana), "dan", "dana", "dana"), storniranih))
+	osnovno("Zapisa", fmt.Sprintf("%d, u %d %s; poništenih %d", len(zapisi), len(dana), models.UzBrojHR(len(dana), "dan", "dana", "dana"), storniranih))
 	if j.Reconstruction {
 		osnovno("Napomena", "Prijepis iz uveza. "+j.Notes)
 	} else if j.Notes != "" {
@@ -905,7 +905,7 @@ func KnjigaDnevnika(j *models.Journal, zapisi []models.JournalEntry, dezurstva [
 		upisao = "Upisao (po dežurstvu)"
 		service.PripisiUpisivace(zapisi)
 	}
-	l.Dodaj(B("Br.", xlsxw.Zaglavlje), B("Vrijeme", xlsxw.Zaglavlje), B("Vrsta", xlsxw.Zaglavlje), B("Za", xlsxw.Zaglavlje), B("Javio", xlsxw.Zaglavlje), B("Zapis", xlsxw.Zaglavlje), B(upisao, xlsxw.Zaglavlje), B("Storno", xlsxw.Zaglavlje))
+	l.Dodaj(B("Br.", xlsxw.Zaglavlje), B("Vrijeme", xlsxw.Zaglavlje), B("Vrsta", xlsxw.Zaglavlje), B("Za", xlsxw.Zaglavlje), B("Javio", xlsxw.Zaglavlje), B("Zapis", xlsxw.Zaglavlje), B(upisao, xlsxw.Zaglavlje), B("Poništen", xlsxw.Zaglavlje))
 	l.Visina(r1, 22)
 	l.PonoviRetke(r1, r1)
 	var dan string
@@ -934,8 +934,8 @@ func KnjigaDnevnika(j *models.Journal, zapisi []models.JournalEntry, dezurstva [
 		tekst := e.Text
 		oznaka := ""
 		if e.Voided {
-			oznaka = "STORNO"
-			tekst += "\n[STORNIRAN"
+			oznaka = "PONIŠTEN"
+			tekst += "\n[PONIŠTEN"
 			if e.VoidReason != "" {
 				tekst += ": " + e.VoidReason
 			}
@@ -1024,7 +1024,7 @@ func KnjigaDnevnika(j *models.Journal, zapisi []models.JournalEntry, dezurstva [
 		napomena = "U prijepisu uvez nema potpisa uz redak; „upisao“ je zaključak iz zapisa o dežurstvu — tko je dežurao, taj je upisivao. "
 	}
 	napomenaLista(l, napomena+"Svaki zapis nosi tko ga je upisao i kad, i ne mijenja se: to je potpis onoga tko je vodio. Tko je javio ne potpisuje — izvor je, "+
-		"a njegovo ime stoji uz zapis. Vrijeme je kad se dogodilo; kad je upisano vidi se u programu. Zapis se ne briše nego stornira uz razlog. "+
+		"a njegovo ime stoji uz zapis. Vrijeme je kad se dogodilo; kad je upisano vidi se u programu. Zapis se ne briše, nego se poništava uz razlog. "+
 		"Izvezeno iz goCOP-a "+z.Datum.Format("02.01.2006. 15:04")+".", stupaca, 36)
 	potpisi := make([]PotpisnikIzvoza, 0, 2)
 	for i, p := range z.Potpisnici {
