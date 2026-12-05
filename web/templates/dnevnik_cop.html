@@ -51,23 +51,23 @@
           {{if .UserName}}<div class="zapis-upisao">upis: {{.UserName}}</div>{{else if .UpisaoPoDezurstvu}}<div class="zapis-upisao" title="Zaključak iz zapisa o dežurstvu, ne podatak iz uveza">dežurstvo: {{.UpisaoPoDezurstvu}}</div>{{end}}
           {{/* Ovjeren dnevnik ne prima zapise ni izmjene, pa takav najčešće
                stiže s računala koje ovjeru još nije imalo: ostaje, s oznakom. */}}
-          {{if $.Journal.ZapisNakonOvjere .}}<div class="zapis-nakon-ovjere" title="Vrijeme upisa je poslije ovjere dnevnika. Takav zapis najčešće stigne s drugog računala koje ovjeru još nije imalo. Što je ovjereno, piše u potpisanom izvorniku.">{{icon "triangle-alert"}} nastao nakon ovjere, upisan {{vrijemeHR .CreatedAt}}</div>{{else if $.Journal.ZapisIzmijenjenNakonOvjere .}}<div class="zapis-nakon-ovjere" title="Zapis je izmijenjen poslije ovjere dnevnika, najčešće na drugom računalu koje ovjeru još nije imalo. Što je ovjereno, piše u potpisanom izvorniku.">{{icon "triangle-alert"}} {{if .Voided}}storniran{{else}}izmijenjen{{end}} nakon ovjere, {{vrijemeHR .UpdatedAt}}</div>{{end}}
+          {{if $.Journal.ZapisNakonOvjere .}}<div class="zapis-nakon-ovjere" title="Vrijeme upisa je poslije ovjere dnevnika. Takav zapis najčešće stigne s drugog računala koje ovjeru još nije imalo. Što je ovjereno, piše u potpisanom izvorniku.">{{icon "triangle-alert"}} nastao nakon ovjere, upisan {{vrijemeHR .CreatedAt}}</div>{{else if $.Journal.ZapisIzmijenjenNakonOvjere .}}<div class="zapis-nakon-ovjere" title="Zapis je izmijenjen poslije ovjere dnevnika, najčešće na drugom računalu koje ovjeru još nije imalo. Što je ovjereno, piše u potpisanom izvorniku.">{{icon "triangle-alert"}} {{if .Voided}}poništen{{else}}izmijenjen{{end}} nakon ovjere, {{vrijemeHR .UpdatedAt}}</div>{{end}}
         </div>
         <div class="zapis-oznake">
           <span class="reg-chip zapis-vrsta">{{entryKind .Kind}}</span>
           {{if .ZaPodrucje}}{{$id := .PodrucjeID}}{{range $.Areas}}{{if eq .ID $id}}<span class="reg-chip zapis-podrucje" title="{{.Name}}">BP {{.ID}}</span>{{end}}{{end}}{{end}}
         </div>
         <div class="zapis-tekst">{{.Text}}</div>
-        {{if .Voided}}<div class="zapis-storno-razlog reading-meta">storniran{{if .VoidReason}}: {{.VoidReason}}{{end}}{{if .VoidedBy}} — {{.VoidedBy}}{{end}}</div>{{end}}
+        {{if .Voided}}<div class="zapis-storno-razlog reading-meta">poništen (storno){{if .VoidReason}}: {{.VoidReason}}{{end}}{{if .VoidedBy}} — {{.VoidedBy}}{{end}}</div>{{end}}
         <div class="zapis-radnja">
-        {{/* Zapis se ne briše nego stornira: ostaje s brojem i razlogom.
-             U prijepisu se ne stornira, ondje se krivo pročitano ispravlja. */}}
+        {{/* Zapis se ne briše nego poništava: ostaje s brojem i razlogom.
+             U prijepisu se ne poništava, ondje se krivo pročitano ispravlja. */}}
         {{if and $.CanWrite (not .Voided) (not $.Journal.Reconstruction) (not $.Journal.Ovjeren)}}
         <details class="zapis-storno">
-          <summary title="Storniraj zapis br. {{.Number}}">storno</summary>
+          <summary title="Poništi zapis br. {{.Number}}">poništi</summary>
           <form method="POST" action="/dnevnici/{{$.Journal.ID}}/upisi/{{.ID}}/storno" class="zapis-storno-obrazac">
-            <input type="text" name="reason" class="form-control" placeholder="razlog storniranja zapisa br. {{.Number}}" required autocomplete="off">
-            <button type="submit" class="btn btn-sm btn-primary">{{icon "check"}} Storniraj</button>
+            <input type="text" name="reason" class="form-control" placeholder="razlog poništenja zapisa br. {{.Number}}" required autocomplete="off">
+            <button type="submit" class="btn btn-sm btn-primary">{{icon "check"}} Poništi zapis</button>
           </form>
         </details>
         {{end}}
@@ -161,7 +161,7 @@
     </details>
     <button type="submit" class="btn btn-primary unos-gumb">{{icon "check"}} Upiši</button>
   </div>
-  <div class="unos-napomena reading-meta">Upisuje {{.CurrentUser.FullName}} · Ctrl+Enter (na Macu Cmd+Enter) upisuje · zapis se ne briše, krivi se stornira uz razlog</div>
+  <div class="unos-napomena reading-meta">Upisuje {{.CurrentUser.FullName}} · Ctrl+Enter (na Macu Cmd+Enter) upisuje · zapis se ne briše, krivi se poništava uz razlog</div>
 </form>
 {{end}}
 </div>

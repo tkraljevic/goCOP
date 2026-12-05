@@ -181,7 +181,7 @@ func TestDnevnikCOPKrozRute(t *testing.T) {
 	w = zovi(http.MethodPost, "/dnevnici/"+dnevnik+"/upisi/"+m[1]+"/storno", url.Values{"reason": {"krivo očitano"}})
 	mora(w, http.StatusSeeOther, "storno")
 	mora(zovi(http.MethodGet, "/dnevnici/"+dnevnik, nil), http.StatusOK, "poslije storna",
-		"zapis-storniran", "storniran: krivo očitano", "vodostaj Batina u 07:00 iznosi 551 cm")
+		"zapis-storniran", "poništen (storno): krivo očitano", "vodostaj Batina u 07:00 iznosi 551 cm")
 
 	// Živi dnevnik ne nudi ispravak na mjestu i odbija ga.
 	if strings.Contains(w.Body.String(), "/ispravak") {
