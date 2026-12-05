@@ -1095,7 +1095,10 @@ Uz to i sam program, kad prvi put krene novim izdanjem, prije otvaranja
 kopira bazu u mapu `kopije` uz nju (u spremniku `/data/kopije`) i čuva tri
 najnovije kopije, kao Postava i instalacija za Linux. Kopira i popis
 sadržaja (`sadrzaj.db`), pod imenom `sadrzaj-…db`, također tri najnovije.
-Koje je izdanje bazu zadnje otvorilo, piše u `izdanje-baze.txt` uz bazu. Ne
+Programova kopija je jedna datoteka: ono što je bilo u WAL-u program upiše
+u nju. Kopija koju napravi Postava ili instalacija za Linux uz sebe može
+imati `-wal`. Uz staru kopiju brišu se i njezine pomoćne datoteke (`-wal`,
+`-shm`). Koje je izdanje bazu zadnje otvorilo, piše u `izdanje-baze.txt` uz bazu. Ne
 može li kopiju spremiti (npr. disk je pun), čvor ne kreće, a razlog piše u
 dnevniku. Ta kopija ne zamjenjuje kopiju svih mapa i ključeva prije
 nadogradnje.
