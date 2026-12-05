@@ -64,6 +64,16 @@ func TestGetStationSadaIKrajnosti(t *testing.T) {
 	if l.Latest.AgeHours != 2 || l.Latest.Stale {
 		t.Errorf("očitanje od prije 2 h ne kasni: %+v", l.Latest)
 	}
+	// prethodno je sat prije, pa ni promjene za 24 h ni trenda: to kažu riječi
+	if l.Latest.Trend != trendNepoznat || l.Latest.TrendBasis != nemaTrendaOcitan || l.Latest.Change24hCm != nil ||
+		l.Latest.Change24hUnknown != nemaDanPrije {
+		t.Errorf("tijek %+v", l.Latest.TijekJa)
+	}
+	// 420 cm: redovna obrana (400) dosegnuta za 20 cm, do izvanredne (500) 80 cm
+	if v := l.VsThresholds; v == nil || *v.LevelCm != 420 || v.Reached != "prag redovne obrane" || *v.AboveReachedCm != 20 ||
+		v.Next != "prag izvanredne obrane" || *v.NextCm != 500 || *v.ToNextCm != 80 || v.Note != "" {
+		t.Errorf("prema pragovima %+v", l.VsThresholds)
+	}
 	if kr.uz == nil || kr.uz.ID != o.rucno.ID {
 		t.Errorf("protok je tražen uz %+v, a ne uz zadnje očitanje", kr.uz)
 	}

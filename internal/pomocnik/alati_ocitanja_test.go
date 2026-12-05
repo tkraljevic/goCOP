@@ -273,10 +273,19 @@ func TestGetReadings(t *testing.T) {
 		tele.Phase != models.PhaseRegular.Label() {
 		t.Errorf("telemetrija %+v", tele)
 	}
+	// sažetak: zadnji, najviši i najniži u razdoblju računa alat
+	if z := r.Summary; z == nil || z.LastInPeriod.LevelCm != 420 || !z.LastInPeriod.At.Equal(o.rucno.MeasuredAt) ||
+		z.PeriodHighest.LevelCm != 420 || z.PeriodLowest.LevelCm != 410 || z.Trend != trendNepoznat || z.Change24hUnknown == "" {
+		t.Errorf("sažetak %+v", r.Summary)
+	}
 
 	r = pozovi[OdgovorOcitanja](t, s, k, "get_readings", `{"station":"Ravnica","from":"2026-02-28","to":"2026-03-10T09:00","limit":2}`)
 	if r.Total != 3 || !r.Truncated || len(r.Readings) != 2 || r.Readings[1].Source != IzvorTelemetrija {
 		t.Errorf("s granicom %+v", r)
+	}
+	// sažetak je iz svih očitanja razdoblja, i odrezanog (310 cm od 28. 2.)
+	if r.Summary == nil || r.Summary.PeriodLowest.LevelCm != 310 {
+		t.Errorf("sažetak odrezanog popisa %+v", r.Summary)
 	}
 	r = pozovi[OdgovorOcitanja](t, s, k, "get_readings", `{"station":"p-ravnica","from":"2026-02-28","to":"2026-02-28"}`)
 	if r.Total != 1 || r.Readings[0].Phase != models.PhasePrep.Label() || r.To.Hour() != 23 {
