@@ -37,7 +37,8 @@ kada: kad korisnik pita kad je zadnji put bilo ovoliko vode, koliko je rijetka n
 
 `last_time` gleda dane u nizu arhive (najviši vodostaj dana za „iznad”,
 najniži za „ispod”). Bez zadane razine uzima sadašnji vodostaj (`now`) i
-daje oba smjera.
+daje oba smjera. Uz `now` stoji koliko je sati staro (`age_hours`) i kasni
+li (`stale`, starije od 36 sati); kad kasni, ne zovi ga sadašnjim.
 
 - `at_level_at_series_end` znači da je voda na toj razini zadnjeg dana
   niza, neprekidno od `since`. Tada je `last_day_before` zadnji dan na

@@ -314,8 +314,16 @@ func (iz IzvoriOcitanja) getLatestReadings(ctx context.Context, _ Korisnik, ulaz
 // je izračunala stranica Očitanja
 func zadnjeJa(l letvaUzSazetak, sad time.Time) ZadnjeJa {
 	rd := *l.g.Latest
-	starost := sad.Sub(rd.MeasuredAt)
+	sati, kasni := starostOcitanja(rd.MeasuredAt, sad)
 	return ZadnjeJa{LetvaKratko: letvaKratko(l.st), LevelCm: rd.LevelCm, At: rd.LocalTime(),
-		AgeHours: math.Round(starost.Hours()*10) / 10, Stale: starost > kasniNakon, Source: vrstaIzvora(rd),
+		AgeHours: sati, Stale: kasni, Source: vrstaIzvora(rd),
 		Origin: rd.OriginLabel(), Quality: models.QualityLabel(rd.Quality), ChangeCm: l.g.Trend(), Phase: stadij(l.g.Phase)}
+}
+
+// starostOcitanja je koliko je sati prošlo od očitanja (na desetinku) i
+// kasni li ono, kao na popisu Očitanja (starije od 36 h). Isto značenje
+// imaju age_hours i stale u svim alatima koji daju zadnje očitanje.
+func starostOcitanja(kad, sad time.Time) (float64, bool) {
+	starost := sad.Sub(kad)
+	return math.Round(starost.Hours()*10) / 10, starost > kasniNakon
 }

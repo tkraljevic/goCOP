@@ -128,8 +128,11 @@ Sva vremena su u našem vremenu (Europe/Zagreb), s pomakom u zapisu
 (+01:00 zimi, +02:00 ljeti). Tako ih i piši korisniku, npr. „7. 3. u
 7:00”. U `get_readings` vrijeme bez pomaka i sam datum znače naše vrijeme.
 
-Zadnje očitanje starije od 36 sati kasni (`stale`). Kad kasni, reci to
-uz vrijednost, i ne govori o „trenutnom” vodostaju.
+Uz zadnje očitanje (`get_latest_readings`, `latest` u `get_station`)
+stoji koliko je sati staro (`age_hours`) i kasni li (`stale`): zadnje
+očitanje starije od 36 sati kasni. Kad kasni, reci to uz vrijednost, i
+ne govori o „trenutnom” vodostaju. Npr. „Zadnje očitanje je od prekjučer
+u 7:00 i kasni.”
 
 ## Kako odgovoriti
 

@@ -47,12 +47,18 @@ type LetvaJa struct {
 // je sada, jer zadnje očitanje zna biti od jučer). FlowHow kaže je li
 // protok izmjeren ili procijenjen iz krivulje (i je li izvan njezina
 // raspona); krivulja sama nije u odgovoru.
+//
+// AgeHours i Stale su starost zadnjeg očitanja i kasni li, kao u
+// get_latest_readings: na ispitu je model očitanje od jučer davao kao
+// sadašnje.
 type SadaLetveJa struct {
-	LevelCm int       `json:"level_cm"`
-	At      time.Time `json:"at"`
-	Source  string    `json:"source"`
-	FlowM3s *float64  `json:"flow_m3s,omitempty"`
-	FlowHow string    `json:"flow_how,omitempty"`
+	LevelCm  int       `json:"level_cm"`
+	At       time.Time `json:"at"`
+	AgeHours float64   `json:"age_hours"`
+	Stale    bool      `json:"stale"`
+	Source   string    `json:"source"`
+	FlowM3s  *float64  `json:"flow_m3s,omitempty"`
+	FlowHow  string    `json:"flow_how,omitempty"`
 }
 
 // VodostajJa je najviši ili najniži vodostaj izmjeren na letvi, s protokom
@@ -184,7 +190,9 @@ func (iz IzvoriOcitanja) sadaIKrajnosti(ctx context.Context, st models.Station, 
 	}
 	zadnjiDan := ""
 	if rd != nil {
-		out.Latest = &SadaLetveJa{LevelCm: *rd.LevelCm, At: rd.LocalTime(), Source: vrstaIzvora(*rd)}
+		sati, kasni := starostOcitanja(rd.MeasuredAt, iz.Sat())
+		out.Latest = &SadaLetveJa{LevelCm: *rd.LevelCm, At: rd.LocalTime(), AgeHours: sati, Stale: kasni,
+			Source: vrstaIzvora(*rd)}
 		zadnjiDan = rd.LocalTime().Format(time.DateOnly)
 		if iz.Krajnosti != nil {
 			out.Latest.FlowM3s, out.Latest.FlowHow = protokJa(iz.Krajnosti.Protok(ctx, st, *rd))
