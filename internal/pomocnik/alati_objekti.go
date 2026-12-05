@@ -3,8 +3,6 @@ package pomocnik
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -28,16 +26,14 @@ var vrsteObjekata = `"enum":["` + strings.Join(models.StructureKinds, `","`) + `
 func alatListStructures(iz IzvoriRegistara) Alat {
 	return Alat{
 		Ime: "list_structures",
-		Opis: "Popis objekata iz registra: zadano crpne stanice i ustave, po izboru druga vrsta (nasip, sifon…). " +
-			"Za svaki: id, šifra, naziv, vrsta, matično područje (koje ga održava) i područja koja ga prate, " +
-			"dionice, letve objekta. Filtar po sektoru i području vrijedi i za objekte koje područje samo prati. " +
-			"Koliko je objekata kaže total, a po vrsti total_by_kind.",
+		Opis: "Zovi kad tražiš objekt po nazivu ili trebaš popis objekata i koliko ih je. Jedan objekt s pogonom i " +
+			"očitanjima daje get_structure.",
 		Modul: models.ModuleRegisters, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
-			`"kind":{"type":"string",` + vrsteObjekata + `,"description":"vrsta objekta; zadano crpne stanice i ustave"},` +
+			`"kind":{"type":"string",` + vrsteObjekata + `,"description":"vrsta; zadano crpne stanice i ustave"},` +
 			`"sector":{"type":"string","description":"oznaka sektora, npr. B"},` +
-			`"area":{"type":"integer","description":"broj branjenog područja, npr. 16"},` +
-			`"query":{"type":"string","description":"dio naziva ili šifre objekta"}},` +
+			`"area":{"type":"integer","description":"broj branjenog područja"},` +
+			`"query":{"type":"string","description":"dio naziva ili šifre"}},` +
 			`"additionalProperties":false}`),
 		Izvedi: iz.listStructures,
 	}
@@ -46,14 +42,12 @@ func alatListStructures(iz IzvoriRegistara) Alat {
 func alatGetStructure(iz IzvoriRegistara) Alat {
 	return Alat{
 		Ime: "get_structure",
-		Opis: "Jedan objekt (ustava, crpna stanica…) kao njegova stranica: vrsta, voda s obje strane, matično " +
-			"područje i područja koja ga prate, dionice, letve (uzvodna i nizvodna, unutarnja i vanjska), pogon " +
-			"(agregati, kapacitet, vodostaji uključenja, sifon, smjer rada, ustava u sklopu) i, ako korisnik vidi " +
-			"Očitanja, zadnja očitanja: zapornica, stanje i sati rada agregata te vodostaji s letava objekta.",
+		Opis: "Zovi za jedan objekt (ustavu, crpnu stanicu…): pogon, letve uz objekt i zadnja očitanja zapornice i " +
+			"agregata. Naziv prvo nađi s list_structures.",
 		Modul: models.ModuleRegisters, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
-			`"structure":{"type":"string","description":"id, šifra ili naziv objekta iz list_structures"},` +
-			`"readings":{"type":"integer","minimum":0,"maximum":100,"description":"koliko zadnjih očitanja (zadano 10)"}},` +
+			`"structure":{"type":"string","description":"id, šifra ili naziv objekta"},` +
+			`"readings":{"type":"integer","minimum":0,"maximum":100,"description":"broj zadnjih očitanja (zadano 10)"}},` +
 			`"required":["structure"],"additionalProperties":false}`),
 		Izvedi: iz.getStructure,
 	}
@@ -81,6 +75,7 @@ type ObjektPopisa struct {
 	Station     string   `json:"station,omitempty"`
 	StationDown string   `json:"station_other_side,omitempty"`
 	Page        string   `json:"page"`
+	MatchedAs   string   `json:"matched_as,omitempty"` // nađen po osnovi ili približno
 }
 
 // OdgovorObjekata je odgovor alata list_structures
@@ -88,6 +83,7 @@ type OdgovorObjekata struct {
 	Total       int            `json:"total"`
 	TotalByKind map[string]int `json:"total_by_kind"` // po vrsti, npr. {"ustava": 14}
 	Structures  []ObjektPopisa `json:"structures"`
+	Note        string         `json:"note,omitempty"` // napomena uz prazan popis
 }
 
 // listStructures: objekti registra po vrsti i mjestu, i oni koje područje
@@ -101,18 +97,42 @@ func (iz IzvoriRegistara) listStructures(ctx context.Context, _ Korisnik, ulaz j
 	if err != nil {
 		return nil, err
 	}
+	upit := strings.TrimSpace(u.Query)
+	objekti, err := iz.objektiVrsta(ctx, u, vrste, upit)
+	stupanj := pogodakTocno
+	if err == nil && len(objekti) == 0 && upit != "" {
+		// upit u padežu ili s krivim slovom: traži se po osnovi riječi
+		if objekti, err = iz.objektiVrsta(ctx, u, vrste, ""); err == nil {
+			objekti, stupanj = najboljiPogoci(upit, objekti, func(o models.Structure) []imeStavke {
+				return []imeStavke{{ime: o.Name}, {ime: o.Code}, {ime: o.StationName}}
+			})
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
 	out := OdgovorObjekata{Structures: []ObjektPopisa{}, TotalByKind: map[string]int{}}
+	for _, o := range objekti {
+		p := objektPopisa(o)
+		p.MatchedAs = oznakaPogotka(stupanj)
+		out.Structures = append(out.Structures, p)
+		out.TotalByKind[o.KindLabel()]++
+	}
+	out.Total = len(out.Structures)
+	out.Note = napomenaPraznog(out.Total, savjetRegistra)
+	return out, nil
+}
+
+// objektiVrsta su objekti svih vrsta upita, vrsta po vrsta
+func (iz IzvoriRegistara) objektiVrsta(ctx context.Context, u upitObjekata, vrste []string, upit string) ([]models.Structure, error) {
+	var out []models.Structure
 	for _, v := range vrste {
-		objekti, err := iz.Objekti.List(ctx, strings.ToUpper(strings.TrimSpace(u.Sector)), u.Area, v, strings.TrimSpace(u.Query))
+		objekti, err := iz.Objekti.List(ctx, strings.ToUpper(strings.TrimSpace(u.Sector)), u.Area, v, upit)
 		if err != nil {
 			return nil, err
 		}
-		for _, o := range objekti {
-			out.Structures = append(out.Structures, objektPopisa(o))
-			out.TotalByKind[o.KindLabel()]++
-		}
+		out = append(out, objekti...)
 	}
-	out.Total = len(out.Structures)
 	return out, nil
 }
 
@@ -123,7 +143,8 @@ func (u upitObjekata) vrste() ([]string, error) {
 		return []string{models.StructureKindPumpingStation, models.StructureKindSluice}, nil
 	}
 	if !slices.Contains(models.StructureKinds, k) {
-		return nil, fmt.Errorf("nepoznata vrsta objekta %q; vrste su %s", u.Kind, strings.Join(models.StructureKinds, ", "))
+		return nil, upita("Vrste objekta „%s” nema. Vrste su: %s. Pozovi ponovno s jednom od njih ili bez kind.",
+			u.Kind, strings.Join(models.StructureKinds, ", "))
 	}
 	return []string{k}, nil
 }
@@ -211,7 +232,7 @@ type upitObjekta struct {
 }
 
 // ErrNemaObjekta: objekt nije u registru
-var ErrNemaObjekta = errors.New("nema takvog objekta; potraži ga alatom list_structures")
+var ErrNemaObjekta error = &GreskaUpita{Poruka: "Tog objekta nema. Nađi ga alatom list_structures (query: dio naziva), pa pozovi ponovno s njegovim id-om."}
 
 // getStructure: objekt s letvama, pogonom i, uz Očitanja, zadnjim očitanjima
 func (iz IzvoriRegistara) getStructure(ctx context.Context, k Korisnik, ulaz json.RawMessage) (any, error) {
@@ -244,7 +265,7 @@ func (u upitObjekta) broj() int {
 func (iz IzvoriRegistara) nadjiObjekt(ctx context.Context, oznaka string) (*models.Structure, error) {
 	oznaka = strings.TrimSpace(oznaka)
 	if oznaka == "" {
-		return nil, errors.New("objekt nije zadan")
+		return nil, upita("Nedostaje obavezni parametar structure (id, šifra ili naziv objekta). Pozovi ponovno s njim.")
 	}
 	if id, err := uuid.Parse(oznaka); err == nil {
 		o, err := iz.Objekti.Get(ctx, id)
@@ -277,7 +298,7 @@ func jedanObjekt(svi []models.Structure, oznaka string) (*models.Structure, erro
 	case 1:
 		return &poImenu[0], nil
 	}
-	return nil, fmt.Errorf("više objekata se zove %q; zadaj id ili šifru iz list_structures", oznaka)
+	return nil, upita("Više objekata se zove „%s”. Pozovi ponovno s id-om ili šifrom iz list_structures.", oznaka)
 }
 
 // objektJa je ono što stoji na stranici objekta

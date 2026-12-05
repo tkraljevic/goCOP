@@ -358,3 +358,9 @@ func (s *OrgService) DeleteContractor(ctx context.Context, perms *models.UserPer
 
 // reOIB: osobni identifikacijski broj ima 11 znamenki
 var reOIB = regexp.MustCompile(`^[0-9]{11}$`)
+
+// RukovodstvoPodrucja su rukovoditelj obrane i zamjenik po branjenom
+// području (repository.OrgRepository.RukovodstvoPodrucja)
+func (s *OrgService) RukovodstvoPodrucja(ctx context.Context) (map[int][]models.SectionOfficer, error) {
+	return s.repo.RukovodstvoPodrucja(ctx)
+}

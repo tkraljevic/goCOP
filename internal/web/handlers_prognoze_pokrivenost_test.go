@@ -50,7 +50,9 @@ func (*spremisteKruga) ZabiljeziOdbacene(context.Context, []models.OdbacenaVrije
 func (*spremisteKruga) Vodostaji(context.Context, string, time.Time, time.Time) ([]models.UpisanoOcitanje, error) {
 	return nil, nil
 }
-func (*spremisteKruga) Ispravi(context.Context, []models.IspravljenoOcitanje) error { return nil }
+func (*spremisteKruga) Ispravi(context.Context, []models.IspravljenoOcitanje, []models.HQKrivulja) error {
+	return nil
+}
 func (*spremisteKruga) OdbaceniSati(context.Context, string, time.Time, time.Time) (map[int64]bool, error) {
 	return nil, nil
 }

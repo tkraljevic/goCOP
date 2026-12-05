@@ -41,7 +41,7 @@ func noviPoziv(k Korisnik, alat string, ulaz json.RawMessage, izvor string, poce
 		p.KorisnikID = k.User.ID.String()
 	}
 	if err != nil {
-		p.Greska = skrati(err.Error())
+		p.Greska = skrati(tekstZapisa(err))
 	}
 	return p
 }
