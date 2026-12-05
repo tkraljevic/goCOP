@@ -736,7 +736,7 @@ func (r *ReadingRepository) KandidatiKrajnosti(ctx context.Context, stationID st
 // sifraPostaje je šifra letve postaje; prazno kad je nema.
 func (r *ReadingRepository) sifraPostaje(ctx context.Context, stationID string) string {
 	var sifra string
-	_ = r.db.QueryRowContext(ctx, `SELECT code FROM stations WHERE id = ?`, stationID).Scan(&sifra)
+	_ = r.db.QueryRowContext(ctx, `SELECT code FROM stations WHERE id = ?`, stationID).Scan(&sifra) // letva bez zapisa ili greška baze: šifra ostaje prazna, a raspon opći
 	return sifra
 }
 
