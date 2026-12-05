@@ -115,7 +115,9 @@ greška našeg izdanja. Tuđa prognoza ima svoj raspon (±).
   pragovima i koliko je rijetko, i na kojim će letvama porasti voda.
 - `level` je razina kiše: 0 bez upozorenja, 1 žuto, 2 narančasto,
   3 crveno. Riječima je u `level_color`; prepiši je, ne prevodi broj sam.
-- `by_day` je kiša svakog dana posebno, ne zbroj. Zbrojeve alat daje
+- `by_day` je kiša svakog dana posebno, ne zbroj: `day_from_issue` je
+  broj dana od izdanja (0 i manje palo, 1–6 prognoza), a `ends_at` kad
+  završava tih 24 sata. Zbrojeve alat daje
   gotove: palo u 24 i 72 sata do sada je `fell_24h_mm` i `fell_72h_mm`,
   očekuje se u 48 sati `next_48h_mm`, a za dane izdanja
   `fell_last_7_days_mm` i `forecast_next_6_days_mm`. Na pitanje „koliko
