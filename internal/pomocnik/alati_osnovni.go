@@ -266,14 +266,23 @@ func duznostiJa(duznosti []models.Duty, sektori []models.Sector, podrucja []mode
 // upisanih dionica cijelo svoje područje (vodočuvar zadužen za cijelo
 // branjeno područje nema svoju dionicu)
 func obuhvatDuznosti(d DuznostJa, sektori []models.Sector, podrucja []models.Area) string {
-	doseg := models.ScopeType(d.Scope)
-	// gost i preglednik imaju doseg ALL, ali ne upisuju nigdje
 	if !models.Role(d.RoleID).Writes() {
-		if doseg == models.ScopeAll {
-			return "gleda sve sektore i branjena područja, ne upisuje"
-		}
-		return "samo gleda, ne upisuje"
+		return obuhvatGledanja(models.ScopeType(d.Scope))
 	}
+	return obuhvatUpisa(d, sektori, podrucja)
+}
+
+// obuhvatGledanja: gost i preglednik imaju doseg ALL, ali ne upisuju nigdje
+func obuhvatGledanja(doseg models.ScopeType) string {
+	if doseg == models.ScopeAll {
+		return "gleda sve sektore i branjena područja, ne upisuje"
+	}
+	return "samo gleda, ne upisuje"
+}
+
+// obuhvatUpisa je doseg dužnosti koja upisuje
+func obuhvatUpisa(d DuznostJa, sektori []models.Sector, podrucja []models.Area) string {
+	doseg := models.ScopeType(d.Scope)
 	switch {
 	case doseg == models.ScopeAll:
 		return "svi sektori i branjena područja, bez zasebne dionice"
