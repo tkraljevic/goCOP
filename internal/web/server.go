@@ -73,7 +73,8 @@ type Server struct {
 	prijaveGresaka *service.PrijavaGreskeService // prijave grešaka i prijedlozi s kukca u gornjoj traci
 	propisi        *service.PropisiService       // Dokumenti › Propisi, propisi_rute.go
 	pomocnik       Pomocnik                      // vrata /mcp i ključevi pomoćnika, pomocnik_mcp.go
-	ogranicenjeMCP *ogranicenjeUpita             // granica upita na /mcp
+	ogranicenjeMCP *ogranicenjeUpita             // granica upita na /mcp, po korisniku
+	odbijeniMCP    *ogranicenjeUpita             // odbijeni ključevi na /mcp, po adresi
 
 	stareLozinke *stareLozinke                                     // računi sa starom zajedničkom lozinkom, stare_lozinke.go
 	postavljanje *PostavljanjeHandler                              // stranica Postavljanje svježeg čvora
