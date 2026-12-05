@@ -52,10 +52,11 @@ type upitObrane struct {
 
 // OdgovorObrane je odgovor alata get_defense_status
 type OdgovorObrane struct {
-	AskedAt   time.Time         `json:"asked_at"`
-	Total     int               `json:"total"`
-	InDefense int               `json:"in_defense"`
-	Sections  []StanjeDioniceJa `json:"sections"`
+	CurrentTime time.Time         `json:"current_time"`
+	CurrentDay  string            `json:"current_day"`
+	Total       int               `json:"total"`
+	InDefense   int               `json:"in_defense"`
+	Sections    []StanjeDioniceJa `json:"sections"`
 }
 
 // StanjeDioniceJa je stanje obrane jedne dionice
@@ -133,7 +134,7 @@ func (iz IzvoriRegistara) getDefenseStatus(ctx context.Context, k Korisnik, ulaz
 	if err != nil {
 		return nil, err
 	}
-	out := OdgovorObrane{AskedAt: sad.In(models.Zagreb)}
+	out := OdgovorObrane{CurrentTime: sad.In(models.Zagreb), CurrentDay: danRijecima(sad)}
 	if out.Sections, err = c.stanja(ctx, dionice, u.OnlyInDefense); err != nil {
 		return nil, err
 	}
