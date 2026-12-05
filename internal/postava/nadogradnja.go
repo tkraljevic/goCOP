@@ -377,15 +377,21 @@ func pocisti(dir string, n int) error {
 		_ = os.Remove(filepath.Join(dir, b))
 	}
 	for _, s := range stavke {
-		for _, nastavak := range []string{"-wal", "-shm", "-journal"} {
-			kopija, jest := strings.CutSuffix(s.Name(), ".db"+nastavak)
-			if !jest || !strings.HasPrefix(kopija, "gocop-") {
-				continue
-			}
-			if _, err := os.Stat(filepath.Join(dir, kopija+".db")); errors.Is(err, os.ErrNotExist) {
-				_ = os.Remove(filepath.Join(dir, s.Name())) // ako ostane, briše je sljedeće čišćenje
-			}
-		}
+		pocistiPomocnu(dir, s.Name())
 	}
 	return nil
+}
+
+// pocistiPomocnu briše pomoćnu datoteku SQLite-a imena ime ako kopije
+// gocop-*.db uz koju pripada više nema; ostale datoteke ne dira
+func pocistiPomocnu(dir, ime string) {
+	for _, nastavak := range []string{"-wal", "-shm", "-journal"} {
+		kopija, jest := strings.CutSuffix(ime, ".db"+nastavak)
+		if !jest || !strings.HasPrefix(kopija, "gocop-") {
+			continue
+		}
+		if _, err := os.Stat(filepath.Join(dir, kopija+".db")); errors.Is(err, os.ErrNotExist) {
+			_ = os.Remove(filepath.Join(dir, ime)) // ako ostane, briše je sljedeće čišćenje
+		}
+	}
 }

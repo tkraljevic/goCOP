@@ -73,7 +73,7 @@ func provjeriJednuDatoteku(t *testing.T, kopija string, redaka int) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer veza.Close() //nolint:errcheck // samo čitanje
+	defer veza.Close()
 	var n, inacica int
 	if err := veza.QueryRow(`SELECT count(*), (SELECT user_version FROM pragma_user_version) FROM zapisi`).Scan(&n, &inacica); err != nil {
 		t.Fatal(err)
