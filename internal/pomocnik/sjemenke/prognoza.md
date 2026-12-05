@@ -71,8 +71,9 @@ brojem, a ne satnim lancem ni dnevnim modelom posebno. Uz svaki broj
   („iz susjednih postaja”); reci da je to procjena.
 
 `hourly_chain` (satni lanac, `hourly_chain_reach_h` dokle seže) i
-`daily_model` (dnevni model, dan 0 je izmjereni srednjak) daj samo kad se
-bitno razlikuju od zaslona ili kad korisnik pita zašto.
+`daily_model` (dnevni model; `day_from_issue` je broj dana od izdanja, a
+dan 0 je izmjereni srednjak) daj samo kad se bitno razlikuju od zaslona ili
+kad korisnik pita zašto.
 `band_low_cm`–`band_high_cm` je pojas nesigurnosti oko vrijednosti, a ne
 najniži i najviši vodostaj. Vrh vala je samo u `peak` (unutar dosega, kad
 ga ima).

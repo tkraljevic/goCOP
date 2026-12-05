@@ -242,7 +242,7 @@ type TerminJa struct {
 
 // DanJa je dan dnevnog modela u odgovoru
 type DanJa struct {
-	Day     int       `json:"day"`
+	Day     int       `json:"day_from_issue"`
 	Ends    time.Time `json:"ends_at"`
 	LevelCm *float64  `json:"level_cm"`
 	Low     *float64  `json:"band_low_cm"`

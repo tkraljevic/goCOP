@@ -440,7 +440,8 @@ func TestLetveIzdanjaGreske(t *testing.T) {
 }
 
 // Imena polja kažu što je broj: pojas nesigurnosti nije najniži ni najviši
-// vodostaj, stupci dana su vrijednost u 7 h, a prag nije proglašena obrana.
+// vodostaj, stupci dana su vrijednost u 7 h, dan dnevnog modela je broj dana
+// od izdanja, a prag nije proglašena obrana.
 func TestImenaPoljaPrognoze(t *testing.T) {
 	v, d, g := 412.0, 398.0, 426.0
 	b, err := json.Marshal(OdgovorPrognoze{Days: []TerminJa{{Label: "dan", LevelCm: &v, Low: &d, High: &g, ThresholdReached: "prag redovne obrane"}},
@@ -449,12 +450,12 @@ func TestImenaPoljaPrognoze(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := string(b)
-	for _, ima := range []string{`"days_at_7h":`, `"band_low_cm":398`, `"band_high_cm":426`, `"threshold_reached":"prag redovne obrane"`} {
+	for _, ima := range []string{`"days_at_7h":`, `"day_from_issue":1`, `"band_low_cm":398`, `"band_high_cm":426`, `"threshold_reached":"prag redovne obrane"`} {
 		if !strings.Contains(s, ima) {
 			t.Errorf("nema %s u %s", ima, s)
 		}
 	}
-	for _, nema := range []string{`"days":`, `"low_cm"`, `"high_cm"`, `"phase"`} {
+	for _, nema := range []string{`"days":`, `"day":`, `"low_cm"`, `"high_cm"`, `"phase"`} {
 		if strings.Contains(s, nema) {
 			t.Errorf("staro ime %s u %s", nema, s)
 		}
