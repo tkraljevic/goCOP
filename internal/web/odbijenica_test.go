@@ -37,7 +37,7 @@ func TestOdbijenicaJeStranicaSIzbornikom(t *testing.T) {
 		t.Fatalf("status %d, želim 403", w.Code)
 	}
 	tijelo := w.Body.String()
-	for _, treba := range []string{porukaSamoAdmin, `class="izbornik"`, `<h1 class="vrh-naslov">goCOP</h1>`, "Ako vam treba, javite se administratoru.", `href="/administracija">`, "Na Naslovnu", "Nemate pristup"} {
+	for _, treba := range []string{porukaSamoAdmin, `class="izbornik"`, `<h1 class="vrh-naslov">goCOP</h1>`, "Ako ti treba, javi se administratoru.", `href="/administracija">`, "Na Naslovnu", "Nemaš pristup"} {
 		if !strings.Contains(tijelo, treba) {
 			t.Errorf("na odbijenici nema %q", treba)
 		}
@@ -88,7 +88,7 @@ func TestOdbijenicaNaPoslužiteljuImenujeAdministratora(t *testing.T) {
 		t.Fatalf("status %d, želim 403", w.Code)
 	}
 	tijelo := w.Body.String()
-	for _, treba := range []string{"Ako vam treba, javite se administratoru: iivic.", `class="izbornik"`, "<title>goCOP — Administracija</title>"} {
+	for _, treba := range []string{"Ako ti treba, javi se administratoru: iivic.", `class="izbornik"`, "<title>goCOP — Administracija</title>"} {
 		if !strings.Contains(tijelo, treba) {
 			t.Errorf("na odbijenici nema %q", treba)
 		}

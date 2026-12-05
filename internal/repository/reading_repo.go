@@ -344,9 +344,10 @@ func (r *ReadingRepository) Update(ctx context.Context, rd *models.Reading) erro
 }
 
 // IspraviTelemetriju mijenja vodostaj već upisanih preuzetih očitanja kad se
-// promijeni ispravak po ručnom očitanju, i bilježi verziju. Ručno upisano
-// očitanje i ono kojeg više nema preskače.
-func (r *ReadingRepository) IspraviTelemetriju(ctx context.Context, ispravci []models.IspravljenoOcitanje) error {
+// promijeni ispravak po ručnom očitanju, i bilježi verziju. Protok uz novi
+// vodostaj računa se krivuljama letve (models.ProtokOcitanja.UzVodostaj; nil
+// kad ih nema). Ručno upisano očitanje i ono kojeg više nema preskače.
+func (r *ReadingRepository) IspraviTelemetriju(ctx context.Context, ispravci []models.IspravljenoOcitanje, krivulje []models.HQKrivulja) error {
 	if len(ispravci) == 0 {
 		return nil
 	}
@@ -357,25 +358,32 @@ func (r *ReadingRepository) IspraviTelemetriju(ctx context.Context, ispravci []m
 	defer tx.Rollback()
 	sada := time.Now().UTC()
 	for _, i := range ispravci {
-		if err := r.ispraviPreuzeto(ctx, tx, i, sada); err != nil {
+		if err := r.ispraviPreuzeto(ctx, tx, i, krivulje, sada); err != nil {
 			return fmt.Errorf("greška pri ispravku očitanja: %w", err)
 		}
 	}
 	return tx.Commit()
 }
 
-// ispraviPreuzeto mijenja jedno preuzeto očitanje i bilježi verziju.
-func (r *ReadingRepository) ispraviPreuzeto(ctx context.Context, tx *sql.Tx, i models.IspravljenoOcitanje, sada time.Time) error {
+// ispraviPreuzeto mijenja jedno preuzeto očitanje, s protokom uz novi
+// vodostaj, i bilježi verziju.
+func (r *ReadingRepository) ispraviPreuzeto(ctx context.Context, tx *sql.Tx, i models.IspravljenoOcitanje, krivulje []models.HQKrivulja, sada time.Time) error {
 	var izvor string
-	err := tx.QueryRowContext(ctx, `SELECT source FROM readings WHERE id = ?`, i.ID.String()).Scan(&izvor)
+	var kad time.Time
+	var q sql.NullFloat64
+	var p models.ProtokOcitanja
+	err := tx.QueryRowContext(ctx, `SELECT source, measured_at, flow_m3s, flow_method, flow_note FROM readings WHERE id = ?`,
+		i.ID.String()).Scan(&izvor, &kad, &q, &p.Metoda, &p.Biljeska)
 	if err == sql.ErrNoRows || (err == nil && izvor != models.ReadingSourceImport) {
 		return nil // očitanje je u međuvremenu obrisano ili ga je čovjek upisao
 	}
 	if err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE readings SET level_cm = ?, sirovo_cm = ?, updated_at = ? WHERE id = ?`,
-		i.LevelCm, i.SirovoCm, sada, i.ID.String()); err != nil {
+	p.M3s = nullFloat(q)
+	p = p.UzVodostaj(krivulje, kad, i.LevelCm, i.PomakCm != 0)
+	if _, err := tx.ExecContext(ctx, `UPDATE readings SET level_cm = ?, sirovo_cm = ?, flow_m3s = ?, flow_method = ?, flow_note = ?, updated_at = ? WHERE id = ?`,
+		i.LevelCm, i.SirovoCm, p.M3s, p.Metoda, p.Biljeska, sada, i.ID.String()); err != nil {
 		return err
 	}
 	_, err = r.zabiljeziUTx(ctx, tx, i.ID.String())

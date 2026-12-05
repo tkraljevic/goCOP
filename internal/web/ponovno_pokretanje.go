@@ -36,27 +36,27 @@ func (n NacinRada) Podize() bool { return n != RucnoPokrenut }
 // opisNacina: tko podiže čvor, upozorenje uz potvrdu i što kad se ne vrati
 var opisNacina = map[NacinRada]struct{ opis, potvrda, nevraca string }{
 	RucnoPokrenut: {
-		opis: "Čvor je pokrenut ručno (u terminalu ili vlastitom skriptom), pa ga nakon gašenja nitko ne bi pokrenuo. " +
-			"Zaustavite ga u prozoru u kojem radi (Ctrl+C) i pokrenite istom naredbom.",
+		opis: "Program je pokrenut ručno (u terminalu ili vlastitom skriptom), pa ga nakon gašenja nitko ne bi pokrenuo. " +
+			"Zaustavi ga u prozoru u kojem radi (Ctrl+C) i pokreni istom naredbom.",
 	},
 	PodPostavom: {
-		opis: "Čvor pokreće Postava (ikona u traci). Kad se čvor ugasi, Postava ga za nekoliko sekundi pokrene ponovno. " +
-			"Ugasi li se tri puta u deset minuta, Postava stane; tada ga pokrenite u izborniku ikone.",
-		potvrda: "Ponovno pokrenuti čvor? Pola minute do minute program neće raditi, a Postava ga zatim pokreće sama.",
-		nevraca: "Čvor se nije vratio. Na računalu s čvorom u izborniku ikone u traci kliknite Pokreni.",
+		opis: "Program pokreće Postava (ikona u traci). Kad se program ugasi, Postava ga za nekoliko sekundi pokrene ponovno. " +
+			"Ugasi li se tri puta u deset minuta, Postava stane; tada ga pokreni u izborniku ikone.",
+		potvrda: "Ponovno pokrenuti program? Pola minute do minute program neće raditi, a Postava ga zatim pokreće sama.",
+		nevraca: "Program se nije vratio. Na računalu na kojem program radi u izborniku ikone u traci klikni Pokreni.",
 	},
 	UslugaSustava: {
-		opis:    "Čvor je usluga sustava (systemd). Kad se ugasi, sustav ga za pet sekundi pokrene ponovno.",
-		potvrda: "Ponovno pokrenuti čvor? Pola minute do minute program neće raditi, a sustav ga zatim pokreće sam.",
-		nevraca: "Čvor se nije vratio. Na računalu s čvorom pogledajte systemctl status gocop i journalctl -u gocop.",
+		opis:    "Program je usluga sustava (systemd). Kad se ugasi, sustav ga za pet sekundi pokrene ponovno.",
+		potvrda: "Ponovno pokrenuti program? Pola minute do minute program neće raditi, a sustav ga zatim pokreće sam.",
+		nevraca: "Program se nije vratio. Na računalu na kojem program radi pogledaj systemctl status gocop i journalctl -u gocop.",
 	},
 	USpremniku: {
-		opis: "Čvor radi u spremniku (Docker). Iznutra se ne vidi hoće li ga Docker pokrenuti ponovno: to radi samo kad je spremnik " +
+		opis: "Program radi u spremniku (Docker). Iznutra se ne vidi hoće li ga Docker pokrenuti ponovno: to radi samo kad je spremnik " +
 			"pokrenut s --restart unless-stopped, always ili on-failure (u grafičkom sučelju NAS-a u dodatnim parametrima predloška spremnika). " +
-			"Bez toga spremnik ostaje zaustavljen dok ga ne pokrenete.",
-		potvrda: "Ponovno pokrenuti čvor? Ako spremnik nema --restart, ostat će zaustavljen dok ga ne pokrenete " +
+			"Bez toga spremnik ostaje zaustavljen dok ga ne pokreneš.",
+		potvrda: "Ponovno pokrenuti program? Ako spremnik nema --restart, ostat će zaustavljen dok ga ne pokreneš " +
 			"(na NAS-u u kartici Docker, inače docker start).",
-		nevraca: "Čvor se nije vratio. Spremnik vjerojatno nema --restart: pokrenite ga u kartici Docker na NAS-u ili naredbom docker start.",
+		nevraca: "Program se nije vratio. Spremnik vjerojatno nema --restart: pokreni ga u kartici Docker na NAS-u ili naredbom docker start.",
 	},
 }
 

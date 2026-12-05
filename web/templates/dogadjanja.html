@@ -10,7 +10,7 @@
 <div class="page-header list-glava dog-glava">
   <div>
     <h1 class="page-title" data-naziv-stranice>Događanja</h1>
-    <p class="page-desc">Kronologija iz knjige verzija: dnevnik, dežurstva, izvješća, prijave s terena, obrana, sredstva, očitanja iznad praga i promjene ovlasti djelatnika, s vremenom i osobom.</p>
+    <p class="page-desc">Kronologija svega što se upisivalo: dnevnik, dežurstva, izvješća, prijave s terena, obrana, sredstva, očitanja iznad praga i promjene ovlasti djelatnika, s vremenom i osobom.</p>
   </div>
   <div class="page-actions"><a href="{{.IzvozURL}}" class="btn btn-link" title="Kronologija po istim filtrima, A4">Excel</a></div>
 </div>
@@ -33,7 +33,7 @@
     </div>
   </details>
   <details class="dog-ostali" open>
-    <summary><span class="dog-natpis">Ostali filtri</span><span class="dog-vrijednost">{{term "sektor"}}{{if .Filtar.Sektor}} {{.Filtar.Sektor}}{{else}}: svi{{end}} · BP{{if .Filtar.AreaID}} {{.Filtar.AreaID}}{{else}}: sva{{end}} · {{or .Filtar.Osoba "osoba"}}</span>{{icon "chevron-right"}}</summary>
+    <summary><span class="dog-natpis">Ostali filtri</span><span class="dog-vrijednost">{{term "sektor"}}{{if .Filtar.Sektor}} {{.Filtar.Sektor}}{{else}}: svi{{end}} · BP{{if .Filtar.AreaID}} {{.Filtar.AreaID}}{{else}}: sva{{end}} · {{or .Filtar.Osoba "sve osobe"}}</span>{{icon "chevron-right"}}</summary>
     <div class="dog-ostali-polja">
       <select name="sektor" class="form-control" aria-label="{{term "sektor"}}" onchange="this.form.submit()"><option value="">{{term "sektor"}}: svi</option>{{range .Sektori}}{{if ne .ID "DIREKCIJA"}}<option value="{{.ID}}"{{if eq .ID $.Filtar.Sektor}} selected{{end}}>{{term "sektor"}}: {{.ID}}</option>{{end}}{{end}}</select>
       <select name="podrucje" class="form-control" aria-label="BP" onchange="this.form.submit()"><option value="">BP: sva</option>{{range .Podrucja}}<option value="{{.ID}}"{{if eq .ID $.Filtar.AreaID}} selected{{end}}>BP: {{.ID}} {{.Name}}</option>{{end}}</select>
@@ -67,7 +67,7 @@
         {{if .Tko}}<p class="dog-tko">{{.Tko}}</p>{{end}}
         {{with .Ponisteno}}<p class="dog-ponisteno">{{.Redak}}</p>{{end}}
       </div>
-      {{if and $.SmijeBrisati (ne .Modul "djelatnici")}}<form method="POST" action="/dogadjanja/obrisi" class="dog-obrisi" onsubmit="return confirm('Obrisati ovaj zapis s oglasne ploče? Briše se ta verzija iz knjige na ovom čvoru.')"><input type="hidden" name="verzija" value="{{.VersionID}}"><button type="submit" class="dog-obrisi-gumb" title="Obriši s ploče" aria-label="Obriši s ploče">{{icon "trash"}}</button></form>{{end}}
+      {{if and $.SmijeBrisati (ne .Modul "djelatnici")}}<form method="POST" action="/dogadjanja/obrisi" class="dog-obrisi" onsubmit="return confirm('Obrisati ovaj redak iz Događanja? Briše se samo ta promjena i samo na ovom računalu. Zapis ostaje kakav je sada.')"><input type="hidden" name="verzija" value="{{.VersionID}}"><button type="submit" class="dog-obrisi-gumb" title="Obriši iz Događanja" aria-label="Obriši iz Događanja">{{icon "trash"}}</button></form>{{end}}
     </li>
     {{end}}
   </ol>

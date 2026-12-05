@@ -107,7 +107,7 @@ func (s *MtsService) SpremiVrstu(ctx context.Context, v *models.VrstaSredstva) e
 	if v.ID == "" {
 		v.ID = models.OznakaSredstva(v.Naziv)
 		if v.ID == "" {
-			return errors.New("Iz naziva se ne može složiti oznaka; upišite je ručno.")
+			return errors.New("Iz naziva se ne može složiti oznaka; upiši je ručno.")
 		}
 		if postoji, err := s.repo.GetVrsta(ctx, v.ID); err != nil {
 			return err
@@ -569,7 +569,7 @@ func (s *MtsService) Provedi(ctx context.Context, u *models.User, perms *models.
 			if skladisteID == "" {
 				gdje = "na terenu"
 			}
-			return fmt.Errorf("%s stoji %s %s, a skida se %s — upišite prvo primku ili ispravite količinu.",
+			return fmt.Errorf("%s stoji %s %s, a skida se %s — upiši prvo primku ili ispravi količinu.",
 				gdje, kolicinaTekst(ima), vrsta.Jedinica, kolicinaTekst(treba))
 		}
 		return nil
@@ -847,7 +847,7 @@ func (s *MtsService) ZakljuciPopis(ctx context.Context, u *models.User, perms *m
 		return nil
 	}
 	if p.Prazan() {
-		return errors.New("Prazna inventura se ne zaključuje: upišite prebrojano stanje.")
+		return errors.New("Prazna inventura se ne zaključuje: upiši prebrojano stanje.")
 	}
 	// knjižno stanje se čita iznova u trenutku zaključenja: između sastavljanja
 	// i zaključenja mogao je netko upisati promet
@@ -973,7 +973,7 @@ func (s *MtsService) nemaNovijeZakljucene(ctx context.Context, p *models.Popis) 
 		}
 		if q.Zakljucen() {
 			// datum završava točkom, ona završava i rečenicu
-			return fmt.Errorf("Inventura na dan %s ne može se otključati: za isto skladište postoji novija zaključena inventura, na dan %s Najprije otključajte nju.",
+			return fmt.Errorf("Inventura na dan %s ne može se otključati: za isto skladište postoji novija zaključena inventura, na dan %s Najprije otključaj nju.",
 				p.Dan.Format("2. 1. 2006."), q.Dan.Format("2. 1. 2006."))
 		}
 	}
@@ -1223,7 +1223,7 @@ func (s *MtsService) ObrisiVrstu(ctx context.Context, id string) error {
 		return err
 	}
 	if prometa > 0 || popisa > 0 {
-		return fmt.Errorf("Vrsta „%s” se ne može ukloniti dok na nju pokazuju retci prometa ili inventure (redaka prometa: %d, inventura: %d); ugasite je umjesto toga.", v.Naziv, prometa, popisa)
+		return fmt.Errorf("Vrsta „%s” se ne može ukloniti dok na nju pokazuju retci prometa ili inventure (redaka prometa: %d, inventura: %d); ugasi je umjesto toga.", v.Naziv, prometa, popisa)
 	}
 	return s.repo.ArhivirajVrstu(ctx, v)
 }

@@ -51,7 +51,7 @@ func provjeriObrazacPrijave(t *testing.T, s string) {
 		`name="vodotok" list="vode"`, `name="objekt" list="objekti"`, `name="element" list="elementi"`, `name="vaznost" list="vaznosti"`,
 		`name="dionica"`, `name="stacionaza"`, `id="lat" name="lat"`, `id="lon" name="lon"`, `id="gps"`, `id="ocisti-tocku"`,
 		`name="slike" accept="image/jpeg,image/png" multiple capture="environment"`, "Snimi fotografiju",
-		`class="karta-izbor"`, "karta-platno", "data-plocice", "karta-bez-mreze", "koordinate možete upisati i ručno",
+		`class="karta-izbor"`, "karta-platno", "data-plocice", "karta-bez-mreze", "koordinate možeš upisati i ručno",
 	} {
 		if !strings.Contains(s, zeli) {
 			t.Errorf("obrazac prijave bez %q", zeli)
@@ -64,7 +64,7 @@ func provjeriObrazacPrijave(t *testing.T, s string) {
 	if strings.Contains(s, "Snimi ili dodaj") {
 		t.Error("na telefonu polje otvara kameru, natpis ne smije nuditi dodavanje")
 	}
-	gps, sklopljeno := strings.Index(s, "Snimajte s uključenim GPS-om"), strings.Index(s, "</details>")
+	gps, sklopljeno := strings.Index(s, "Snimaj s uključenim GPS-om"), strings.Index(s, "</details>")
 	if gps < 0 || sklopljeno < 0 || gps < sklopljeno {
 		t.Error("uputa o GPS-u mora biti vidljiva, izvan sklopljenog dijela")
 	}

@@ -15,8 +15,10 @@ import (
 	"encoding/json"
 	"errors"
 	"log"
+	"maps"
 	"math"
 	"net/http"
+	"slices"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -91,13 +93,13 @@ type odgovorLetvice struct {
 const (
 	porukaLetvicaIskljucena  = "Letvica nije uključena na ovom računalu."
 	porukaLetvicaTudjim      = "Tuđim očima Letvica ne odgovara."
-	porukaLetvicaZauzeta     = "Letvica još odgovara na prethodno pitanje. Pričekajte odgovor."
-	porukaLetvicaPrevise     = "Previše pitanja u kratkom vremenu. Pričekajte malo pa pitajte ponovno."
-	porukaLetvicaPrazno      = "Upišite pitanje."
-	porukaLetvicaRok         = "Model nije stigao odgovoriti na vrijeme. Pokušajte s kraćim pitanjem ili malo kasnije."
-	porukaLetvicaModel       = "Letvica sada ne može odgovoriti: model se ne javlja. Pokušajte malo kasnije."
-	porukaLetvicaBezOdgovora = "Letvica nije složila odgovor. Pitajte drukčije."
-	porukaLetvicaGreska      = "Letvica sada ne može odgovoriti. Pokušajte malo kasnije."
+	porukaLetvicaZauzeta     = "Letvica još odgovara na tvoje prethodno pitanje. Pričekaj odgovor."
+	porukaLetvicaPrevise     = "Previše pitanja u kratkom vremenu. Pričekaj malo pa pitaj ponovno."
+	porukaLetvicaPrazno      = "Upiši pitanje."
+	porukaLetvicaRok         = "Model nije stigao odgovoriti na vrijeme. Pokušaj s kraćim pitanjem ili malo kasnije."
+	porukaLetvicaModel       = "Letvica sada ne može odgovoriti: model se ne javlja. Pokušaj malo kasnije."
+	porukaLetvicaBezOdgovora = "Letvica nije složila odgovor. Pitaj drukčije."
+	porukaLetvicaGreska      = "Letvica sada ne može odgovoriti. Pokušaj malo kasnije."
 )
 
 // zauzetiLetvice su korisnici kojima Letvica upravo odgovara
@@ -215,7 +217,6 @@ var naziviAlataLetvice = map[string]string{
 	"get_structure":            "objekt",
 	"list_areas":               "branjena područja",
 	"list_events":              "Događanja",
-	"list_regulations":         "propisi",
 	"list_sections":            "dionice",
 	"list_stations":            "letve",
 	"list_structures":          "objekti",
@@ -223,13 +224,19 @@ var naziviAlataLetvice = map[string]string{
 	"read_help":                "Pomoć",
 	"search_knowledge":         "Pomoć",
 	"search_regulations":       "propisi",
-	"whoami":                   "vaše dužnosti",
+	"whoami":                   "tvoje dužnosti",
 }
 
 // ImaNazivAlata: alat ima naziv za korisnika (test popisa alata čvora)
 func ImaNazivAlata(ime string) bool {
 	_, ok := naziviAlataLetvice[ime]
 	return ok
+}
+
+// AlatiSNazivom su alati koji imaju naziv za korisnika, abecedno (test
+// popisa alata čvora: naziv bez alata je mrtav)
+func AlatiSNazivom() []string {
+	return slices.Sorted(maps.Keys(naziviAlataLetvice))
 }
 
 // naziviAlata su nazivi pozvanih alata redom, bez ponavljanja

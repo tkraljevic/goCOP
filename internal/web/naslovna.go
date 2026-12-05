@@ -133,10 +133,10 @@ func imaUlogu(u *models.User, uloga models.Role, sad time.Time) bool {
 }
 
 // TrakaPregleda je napomena iznad kartica gosta i preglednika
-const TrakaPregleda = "Račun za pregled: možete gledati, ali ne i upisivati."
+const TrakaPregleda = "Račun za pregled: možeš gledati, ali ne i upisivati."
 
 // TrakaCekaUlogu je napomena iznad kartica računa koji još nema dužnost
-const TrakaCekaUlogu = "Vaš račun čeka da mu administrator dodijeli ulogu. Dotad možete samo gledati."
+const TrakaCekaUlogu = "Tvoj račun čeka da mu administrator dodijeli ulogu. Dotad možeš samo gledati."
 
 // karticeUloge su kartice Naslovne svih uloga osobe: najprije kartice prve
 // uloge, pa nove kartice svake sljedeće; nil znači dosadašnju Naslovnu. Za
@@ -252,7 +252,7 @@ func (h *DashboardHandler) imenaSektora() map[string]string {
 
 // glaveKartica su naslov i poveznica spore kartice, prije nego se tijelo učita
 var glaveKartica = map[string]KarticaNaslovne{
-	kZaRijesiti:  {Naslov: "Za riješiti"},
+	kZaRijesiti:  {Naslov: "Čeka tebe"},
 	kVodostaji:   {Naslov: "Vodostaji", Poveznica: "Prognoze", URL: "/prognoze"},
 	kVrijeme:     {Naslov: "Vrijeme", Poveznica: "Prognoze", URL: "/prognoze/vrijeme"},
 	kJaceOborine: {Naslov: "Jača kiša", Poveznica: "Slivovi", URL: "/slivovi#kisa"},
@@ -270,8 +270,8 @@ var glaveKartica = map[string]KarticaNaslovne{
 	kObjektiDionica: {Naslov: "Objekti na dionicama"},
 	// skladištar
 	kSkladiste:      {Naslov: "Skladište"},
-	kSredstvaTeren:  {Naslov: "Na terenu", Poveznica: "Sve", URL: "/sredstva/na-terenu"},
-	kPrometSredstva: {Naslov: "Zadnji promet", Poveznica: "Sve", URL: "/sredstva/promet"},
+	kSredstvaTeren:  {Naslov: "Na terenu", Poveznica: "Sve na terenu", URL: "/sredstva/na-terenu"},
+	kPrometSredstva: {Naslov: "Zadnji promet", Poveznica: "Sav promet", URL: "/sredstva/promet"},
 	// ovlaštenik i voditelj usluga
 	kUgovor:        {Naslov: "Ugovor"},
 	kNalozi:        {Naslov: "Nalozi"},

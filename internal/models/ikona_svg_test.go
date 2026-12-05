@@ -50,8 +50,8 @@ func TestUcitanaIkonaJeProciscena(t *testing.T) {
 
 	velika := `<svg>` + strings.Repeat(`<path d="M1 1"/>`, NajviseOblikaIkone+1) + `</svg>`
 	for _, c := range []struct{ naziv, svg, zeli string }{
-		{"", `<svg><path d="M1 1"/></svg>`, "upišite naziv"},
-		{"???", `<svg><path d="M1 1"/></svg>`, "upišite naziv"},
+		{"", `<svg><path d="M1 1"/></svg>`, "upiši naziv"},
+		{"???", `<svg><path d="M1 1"/></svg>`, "upiši naziv"},
 		{strings.Repeat("a", 41), `<svg><path d="M1 1"/></svg>`, "dulji od 40"},
 		{"Velika", strings.Repeat(" ", NajvecaIkonaSVG+1), "veća od 32 KB"},
 		{"Html", `<html><path d="M1 1"/></html>`, "nije SVG"},

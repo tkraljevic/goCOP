@@ -76,6 +76,12 @@ type PostavkeModela struct {
 	// Otisak upute i alata uz koje je model (adapter) učen (otisak.go)
 	Otisak string `json:"otisak,omitempty"`
 	Kljuc  string `json:"-"`
+
+	// Razmisljanje uključuje razmišljanje modela prije odgovora. Kad ga
+	// nema, upit izričito traži odgovor bez razmišljanja: Qwenov predložak
+	// inače razmišlja sam od sebe, tri do četiri puta sporije (odluka
+	// glavnog agenta, 5. 12. 2026.)
+	Razmisljanje bool `json:"razmisljanje,omitempty"`
 }
 
 // RokOdgovoraModela je krajnja granica jednog upita modelu. Lokalni model
@@ -84,10 +90,13 @@ type PostavkeModela struct {
 // kontekstom zahtjeva.
 const RokOdgovoraModela = 10 * time.Minute
 
-// Ton odgovora: nisko, da odgovor bude stalan, i granica duljine
+// Ton odgovora: nisko, da odgovor bude stalan, i granica duljine; uz
+// razmišljanje veća, jer i ono troši izlaz (ispit AI TRENINGA, 5. 12. 2026.:
+// razmišljanje do 1536 tokena ne reže nijedno pitanje)
 const (
-	temperaturaModela     = 0.3
-	najviseTokenaOdgovora = 1500
+	temperaturaModela                   = 0.3
+	najviseTokenaOdgovora               = 1500
+	najviseTokenaOdgovoraUzRazmisljanje = 2048
 )
 
 // najviseBajtovaOdgovora je granica odgovora modela
@@ -151,6 +160,9 @@ type upitModelu struct {
 	Stream      bool        `json:"stream"`
 	Temperature float64     `json:"temperature"`
 	MaxTokens   int         `json:"max_tokens"`
+	// ChatTemplateKwargs ide predlošku razgovora na poslužitelju modela
+	// (llama-server s --jinja); enable_thinking se šalje uvijek
+	ChatTemplateKwargs map[string]any `json:"chat_template_kwargs"`
 }
 
 type odgovorModela struct {
@@ -168,8 +180,13 @@ type odgovorModela struct {
 
 // Odgovori šalje razgovor i alate i vraća poruku modela
 func (m *ModelAPI) Odgovori(ctx context.Context, poruke []Poruka, alati []OpisAlata) (Poruka, error) {
+	tokena := najviseTokenaOdgovora
+	if m.p.Razmisljanje {
+		tokena = najviseTokenaOdgovoraUzRazmisljanje
+	}
 	tijelo, err := json.Marshal(upitModelu{Model: m.p.Model, Messages: poruke, Tools: alati,
-		Temperature: temperaturaModela, MaxTokens: najviseTokenaOdgovora})
+		Temperature: temperaturaModela, MaxTokens: tokena,
+		ChatTemplateKwargs: map[string]any{"enable_thinking": m.p.Razmisljanje}})
 	if err != nil {
 		return Poruka{}, err
 	}

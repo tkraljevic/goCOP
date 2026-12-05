@@ -1,7 +1,7 @@
 ---
 ime: propisi
 naslov: Kako čitati propise i navoditi ih
-alati: list_regulations, search_regulations, get_regulation_part, get_regulation_history
+alati: search_regulations, get_regulation_part, get_regulation_history
 kada: kad korisnik pita što kaže propis (zakon, Državni plan obrane od poplava, pravilnik), traži članak ili točku, pita je li propis mijenjan ili brisan, koji tekst vrijedi ili što je pročišćeni tekst
 ---
 ## Što je u programu
@@ -15,16 +15,21 @@ tek kad su potvrđeni svi članci izmjene. Dok izmjena nije unesena, uz
 
 ## Kojim alatom
 
-- **Koji su propisi u programu**: `list_regulations`.
+- **Koji su propisi u programu** ili ima li nekog propisa:
+  `search_regulations` bez `query`, po izboru s `regulation` (dio naziva).
 - **Gdje propis o nečemu govori** ili koji je to članak: `search_regulations`
   s nekoliko riječi („pripremno stanje”) ili brojem („članak 119”,
   „XXIII.”). Isječak iz pretrage nije za navod: pretraga gleda izvorni
   tekst i izmjene, a pročišćeni tekst može glasiti drukčije.
 - **Tekst članka ili točke**: `get_regulation_part` s propisom i brojem
-  dijela. Bez izbora daje stanje kao stranica. Za tekst koji je vrijedio
-  nekog dana daj `date`.
+  dijela. Bez izbora daje stanje kao stranica: zadnji potvrđeni
+  pročišćeni tekst koji već vrijedi. Za tekst koji je vrijedio nekog dana
+  daj `date`, za izvorni tekst `state` izvorni. Uz dio stoje oznake
+  („mijenjan NN 47/23”, „brisan NN 47/23”) i izmjene koje još nisu unesene
+  u tekst.
 - **Je li propis mijenjan**, koje izmjene ima, koji je pročišćeni tekst i
-  od kada vrijedi: `get_regulation_history`.
+  od kada vrijedi: `get_regulation_history`. Kaže i koje izmjene Narodne
+  novine navode, a u programu nisu učitane.
 - **Kako se nešto radi u programu** (kako se traži, kako se bira stanje,
   tko učitava propise): to je Pomoć, `search_knowledge`. Što propis kaže
   čitaš samo alatima propisa, a ne iz Pomoći.

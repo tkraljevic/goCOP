@@ -18,25 +18,30 @@ const (
 	najviseDogadjaja = 200
 )
 
+// najviseBajtovaDogadjaja je najveći odgovor list_events, u bajtovima JSON-a.
+// Događaj s tekstom, stranicom i brisanjem ima nekoliko stotina bajtova, pa
+// 200 događaja može prijeći opću granicu (NajviseRezultata). Alat se zato
+// sam skrati, na istu granicu kao očitanja.
+const najviseBajtovaDogadjaja = najviseBajtovaOcitanja
+
+// duljinaOznake je duljina oznake next (version_id, UUIDv7)
+const duljinaOznake = 36
+
 func alatListEvents(iz IzvoriRegistara) Alat {
 	return Alat{
 		Ime: "list_events",
-		Opis: "Događanja (zid) kao stranica Događanja u Dokumentima: kronologija promjena, najnovije prvo, s " +
-			"vremenom, modulom (obrana, dnevnik COP-a, dežurstva, izvješća, prijave, sredstva, očitanja iznad " +
-			"praga, registri, djelatnici), naslovom, tekstom i tko je promjenu napravio. Stornirani zapisi stoje " +
-			"kao zaseban redak. Redak čiji je zapis poslije obrisan (npr. očitanje iznad praga obrisano kao kvar " +
-			"mjernog uređaja) ostaje, a u deleted piše što je obrisano, kad i tko; to nije stvarno stanje. Filtri po razdoblju, modulu, sektoru, području i osobi; za starije pošalji before " +
-			"iz prethodnog odgovora.",
+		Opis: "Zovi za ono što se dogodilo: tko je što upisao, proglasio ili promijenio u razdoblju, po modulu, " +
+			"području ili osobi. Redak s deleted nije stanje; stadij koji sada vrijedi daje get_defense_status.",
 		Modul: models.ModuleJournals, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
-			`"from":{"type":"string","description":"početak, npr. 2026-03-01 ili 2026-03-01T07:00 (naše vrijeme)"},` +
-			`"to":{"type":"string","description":"kraj, isti oblik; sam datum znači do kraja dana"},` +
-			`"module":{"type":"string","description":"modul zida: ` + strings.Join(idModulaZida(), ", ") + `"},` +
+			`"from":{"type":"string","description":"početak"},` +
+			`"to":{"type":"string","description":"kraj; sam datum znači do kraja dana"},` +
+			`"module":{"type":"string","description":"` + strings.Join(idModulaZida(), ", ") + `"},` +
 			`"sector":{"type":"string","description":"oznaka sektora, npr. B"},` +
 			`"area":{"type":"integer","description":"broj branjenog područja"},` +
-			`"person":{"type":"string","description":"dio imena osobe koja je promjenu napravila"},` +
+			`"person":{"type":"string","description":"dio imena osobe"},` +
 			`"limit":{"type":"integer","minimum":1,"maximum":200,"description":"najviše događaja (zadano 50)"},` +
-			`"before":{"type":"string","description":"oznaka next iz prethodnog odgovora, za starije"}},` +
+			`"before":{"type":"string","description":"next iz prethodnog odgovora"}},` +
 			`"additionalProperties":false}`),
 		Izvedi: iz.listEvents,
 	}
@@ -47,6 +52,17 @@ func idModulaZida() []string {
 	var out []string
 	for _, m := range service.ModuliZida {
 		out = append(out, m.ID)
+	}
+	return out
+}
+
+// vidljiviModuli su moduli zida bez skrivenih
+func vidljiviModuli(skriveni []string) []string {
+	var out []string
+	for _, id := range idModulaZida() {
+		if !slices.Contains(skriveni, id) {
+			out = append(out, id)
+		}
 	}
 	return out
 }
@@ -101,12 +117,18 @@ type ModulZidaJa struct {
 	Name string `json:"name"`
 }
 
-// OdgovorDogadjanja je odgovor alata list_events
+// OdgovorDogadjanja je odgovor alata list_events. Total je broj svih
+// događaja koji prolaze filtar u razdoblju, ne samo onih na ovoj stranici;
+// TotalAtLeast kaže da je brojanje stalo na granici. Truncated kaže da je
+// stranica kraća od limita jer svi događaji ne stanu u jedan odgovor.
 type OdgovorDogadjanja struct {
-	Total   int           `json:"total"`
-	Events  []DogadjajJa  `json:"events"`
-	Next    string        `json:"next,omitempty"`
-	Modules []ModulZidaJa `json:"modules"`
+	Total        int           `json:"total"`
+	TotalAtLeast bool          `json:"total_at_least,omitempty"`
+	Truncated    bool          `json:"truncated,omitempty"`
+	Events       []DogadjajJa  `json:"events"`
+	Next         string        `json:"next,omitempty"`
+	Modules      []ModulZidaJa `json:"modules"`
+	Note         string        `json:"note,omitempty"` // uz prazan ili skraćen popis
 }
 
 // listEvents: zid s filtrima, bez modula koje korisnik ne vidi (kao
@@ -128,13 +150,86 @@ func (iz IzvoriRegistara) listEvents(ctx context.Context, k Korisnik, ulaz json.
 	if err != nil {
 		return nil, err
 	}
-	out := OdgovorDogadjanja{Total: len(dogadjaji), Events: []DogadjajJa{}, Next: dalje, Modules: moduliZida(f.Skriveni)}
+	out := OdgovorDogadjanja{Total: len(dogadjaji), Events: dogadjajiJa(dogadjaji), Next: dalje, Modules: moduliZida(f.Skriveni)}
+	if dalje != "" || f.Prije != "" {
+		// ima još stranica: broji se cijelo razdoblje
+		ukupno, potpuno, err := iz.Zid.Prebroji(ctx, k.Perms, f)
+		if err != nil {
+			return nil, err
+		}
+		out.Total, out.TotalAtLeast = ukupno, !potpuno
+	}
+	if err := iz.skratiStranicu(ctx, k, f, &out); err != nil {
+		return nil, err
+	}
+	out.Note = napomenaDogadjanja(out, f.Prije != "")
+	return out, nil
+}
+
+// skratiStranicu ostavi najnovije događaje stranice koji stanu u odgovor.
+// next mora pokazivati iza zadnjeg prikazanog događaja, a zid pazi da ne
+// razdvoji potez sredstava, pa se stranica čita ponovno do njega. Ukupan
+// broj ostaje: bez druge stranice to su svi događaji.
+func (iz IzvoriRegistara) skratiStranicu(ctx context.Context, k Korisnik, f service.FiltarZida, out *OdgovorDogadjanja) error {
+	n := staneDogadjaja(*out, f.Prije != "", iz.Sat())
+	if n == len(out.Events) {
+		return nil
+	}
+	f.Limit = max(n, 1)
+	dogadjaji, dalje, err := iz.Zid.Zadnji(ctx, k.Perms, f)
+	if err != nil {
+		return err
+	}
+	out.Events, out.Next, out.Truncated = dogadjajiJa(dogadjaji), dalje, true
+	return nil
+}
+
+// dogadjajiJa su redci zida za odgovor
+func dogadjajiJa(dogadjaji []service.Dogadjaj) []DogadjajJa {
+	out := []DogadjajJa{}
 	for _, d := range dogadjaji {
-		out.Events = append(out.Events, DogadjajJa{At: d.Kad.In(models.Zagreb), Module: d.ModulNaziv(), Title: d.Naslov,
+		out = append(out, DogadjajJa{At: d.Kad.In(models.Zagreb), Module: d.ModulNaziv(), Title: d.Naslov,
 			Text: d.Tekst, Who: d.Tko, SectorID: d.Sektor, AreaID: d.AreaID, Important: d.Vazno, Page: d.Link,
 			Deleted: ponistenjeJa(d.Ponisteno)})
 	}
-	return out, nil
+	return out
+}
+
+// staneDogadjaja je broj najnovijih događaja stranice koji stanu u
+// najviseBajtovaDogadjaja, mjereno na cijelom odgovoru s napomenom i
+// oznakom next kakve će imati i s onim što poziv doda iza alata (uzDane uz
+// sadašnji trenutak sad); kasnija je stranica s before
+func staneDogadjaja(out OdgovorDogadjanja, kasnija bool, sad time.Time) int {
+	svi := out.Events
+	return staneNajvise(len(svi), najviseBajtovaDogadjaja, func(n int) int {
+		o := out
+		o.Events, o.Truncated = svi[:n], n < len(svi)
+		if o.Truncated && o.Next == "" {
+			o.Next = strings.Repeat("0", duljinaOznake)
+		}
+		o.Note = napomenaDogadjanja(o, kasnija)
+		b, _ := json.Marshal(o) // DogadjajJa se uvijek da zapisati
+		return len(uzDane(b, sad))
+	})
+}
+
+// napomenaDogadjanja: uz prazan popis kako ga proširiti, a uz skraćen
+// koliko je prikazano i kako do starijih. Na kasnijoj stranici (s before)
+// prikazani nisu najnoviji, a total broji cijelo razdoblje, pa se kaže
+// samo koliko ih je.
+func napomenaDogadjanja(out OdgovorDogadjanja, kasnija bool) string {
+	if !out.Truncated {
+		return napomenaPraznog(out.Total, "proširi razdoblje ili makni filtar")
+	}
+	if kasnija {
+		return fmt.Sprintf("Prikazano je %d događaja; za starije pozovi s before jednakim next.", len(out.Events))
+	}
+	od := fmt.Sprint(out.Total)
+	if out.TotalAtLeast {
+		od = "najmanje " + od
+	}
+	return fmt.Sprintf("Prikazano je %d najnovijih od %s događaja, koliko stane u jedan odgovor. Za starije pozovi ponovno s istim upitom i before jednakim next.",
+		len(out.Events), od)
 }
 
 // filtar zida iz upita; modul koji korisnik ne vidi ili koji ne postoji je
@@ -144,7 +239,7 @@ func (u upitDogadjanja) filtar(skriveni []string) (service.FiltarZida, error) {
 		AreaID: u.Area, Osoba: strings.TrimSpace(u.Person), Prije: strings.TrimSpace(u.Before), Skriveni: skriveni,
 		Limit: granicaDogadjaja(u.Limit)}
 	if f.Modul != "" && (!slices.Contains(idModulaZida(), f.Modul) || slices.Contains(skriveni, f.Modul)) {
-		return f, fmt.Errorf("modul %q nije među Događanjima koje korisnik vidi", f.Modul)
+		return f, upita("Modula „%s” nema među Događanjima koje korisnik vidi. Pozovi bez module ili s jednim od: %s.", f.Modul, strings.Join(vidljiviModuli(skriveni), ", "))
 	}
 	var err error
 	if f.Od, err = trenutakIli(u.From, false, time.Time{}); err != nil {

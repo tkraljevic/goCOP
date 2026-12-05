@@ -486,7 +486,7 @@ func TestDatotekaKrivuljaBezIjednogRetkaNeOdneseKrivulje(t *testing.T) {
 		"2011-01-01;;-100;600;polinom;4;5;6;;DHMZ;\n"
 	const (
 		stala     = "gradnja je stala i nije maknula nijednu krivulju protoka, jer "
-		ispravite = " Upišite krivulje u datoteku, ili samo zaglavlje ako letva krivulja nema, pa pokrenite gradnju ponovno."
+		ispravite = " Upiši krivulje u datoteku, ili samo zaglavlje ako letva krivulja nema, pa pokreni gradnju ponovno."
 	)
 	for _, s := range []struct{ ime, sadrzaj, greska string }{
 		{"prazna datoteka", "", stala + "je datoteka krivulja vodograd_hq_krivulje.csv prazna, bez ijednog retka." + ispravite},
@@ -506,7 +506,7 @@ func TestDatotekaKrivuljaBezIjednogRetkaNeOdneseKrivulje(t *testing.T) {
 		{"zarez umjesto točke-zareza ispod zaglavlja", zaglavlje + strings.ReplaceAll(strings.TrimPrefix(ispravna, zaglavlje), ";", ","),
 			stala + "datoteka krivulja vodograd_hq_krivulje.csv ima redak koji se ne da pročitati (redak 2). " +
 				"„2001-01-01,2010-12-31,-100,600,polinom,1,2,3,,DHMZ,” ima 1 stupac, a redak krivulje ih ima barem 8, " +
-				"odvojenih točkom-zarezom. Ispravite taj redak, pa pokrenite gradnju ponovno."},
+				"odvojenih točkom-zarezom. Ispravi taj redak, pa pokreni gradnju ponovno."},
 	} {
 		db := praznaArhiva(t)
 		koren := t.TempDir()
@@ -587,7 +587,7 @@ func TestOstecenRedakKrivuljeNeOdneseKrivulju(t *testing.T) {
 		stara     = "2001-01-01;2010-12-31;-100;600;polinom;1;2;3;;DHMZ;\n"
 		stala     = "gradnja je stala i nije maknula nijednu krivulju protoka, " +
 			"jer datoteka krivulja vodograd_hq_krivulje.csv ima redak koji se ne da pročitati (redak 4). "
-		ispravite = ". Ispravite taj redak, pa pokrenite gradnju ponovno."
+		ispravite = ". Ispravi taj redak, pa pokreni gradnju ponovno."
 	)
 	for _, s := range []struct{ ime, redak, razlog string }{
 		{"zarezi umjesto točke-zareza", "2011-01-01;;-100,600,polinom,4,5,6,,DHMZ,",
@@ -621,7 +621,7 @@ func TestZarezUDatoteciBezStupcaP4(t *testing.T) {
 	err := gradnjaSOstecenomDatotekom(t, zaglavlje+stara+"2011-01-01;;-100;600;polinom;4;5;6;DHMZ;\n",
 		zaglavlje+stara+"2011-01-01;;-100;600;polinom;4,5;6;DHMZ;\n")
 	greskaSadrzi(t, "zarez među p-stupcima", err, "(redak 3). „2011-01-01;;-100;600;polinom;4,5;6;DHMZ;” "+
-		"u stupcu p3 nema broja, nego „DHMZ”, npr. zbog zareza umjesto točke-zareza. Ispravite taj redak")
+		"u stupcu p3 nema broja, nego „DHMZ”, npr. zbog zareza umjesto točke-zareza. Ispravi taj redak")
 }
 
 // Zaključava da redak koji završi samim znakom CR, bez LF-a, ne odnese
@@ -637,7 +637,7 @@ func TestRedakSamoSCRNeOdneseKrivulju(t *testing.T) {
 	)
 	err := gradnjaSOstecenomDatotekom(t, zaglavlje+stara+"\n"+nova+"\n", zaglavlje+stara+"\r"+nova+"\n")
 	greskaSadrzi(t, "samo CR na kraju retka", err, "(redak 2). „"+stara+" "+nova+"” u sebi ima znak CR, "+
-		"pa je u jednom retku datoteke više redaka krivulje. Svaki redak mora biti u svom retku. Ispravite taj redak")
+		"pa je u jednom retku datoteke više redaka krivulje. Svaki redak mora biti u svom retku. Ispravi taj redak")
 }
 
 // Zaključava da točka-zarez na kraju zaglavlja i svakog retka, kakav Excel i
@@ -658,7 +658,7 @@ func TestTockaZarezNaKrajuZaglavljaKrivulja(t *testing.T) {
 // zaglavlje.
 const morajuStupci = "Prvi redak mora imati imena stupaca, npr. " +
 	"vrijedi_od;vrijedi_do;od_cm;do_cm;oblik;p1;p2;p3;p4;izvor;napomena, " +
-	"a svaki redak mora biti u svom retku datoteke. Ispravite datoteku, pa pokrenite gradnju ponovno."
+	"a svaki redak mora biti u svom retku datoteke. Ispravi datoteku, pa pokreni gradnju ponovno."
 
 // Zaključava da datoteka krivulja kojoj prvi redak nije zaglavlje ne odnese
 // krivulje letve. Datoteka koja retke dijeli samo znakom CR čitala se kao

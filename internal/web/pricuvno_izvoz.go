@@ -36,7 +36,7 @@ func (h *PrognozeHandler) IzvoziPricuvno(w http.ResponseWriter, r *http.Request)
 		p, ok = h.pricuvno(r.Context())
 	}
 	if !ok {
-		http.Error(w, "Pričuvni izračun nije uključen na ovom čvoru (nema arhive vodostaja).", http.StatusNotFound)
+		http.Error(w, "Pričuvni izračun nije uključen na ovom računalu (nema arhive vodostaja).", http.StatusNotFound)
 		return
 	}
 	postaje := h.postaje(r.Context())

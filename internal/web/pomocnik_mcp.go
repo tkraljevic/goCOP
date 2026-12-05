@@ -7,7 +7,9 @@ package web
 // kod prijave na webu: isključen račun, račun s privremenom lozinkom, račun
 // koji zaključava stara početna lozinka i račun bez važeće dužnosti (osim
 // globalnog administratora) ne prolaze.
-// Broj upita ograničen je po ključu i ukupno.
+// Broj upita ograničen je po korisniku (svi njegovi ključevi zajedno) i
+// ukupno. Odbijeni ključevi broje se po adresi: nakon granice ta adresa
+// minutu dobiva 429.
 
 import (
 	"errors"
@@ -35,11 +37,13 @@ type Pomocnik struct {
 	OtisakLetvice pomocnik.StanjeOtiska
 }
 
-// Granice upita na /mcp u minuti: po ključu i za sve ključeve zajedno
+// Granice upita na /mcp u minuti: po korisniku, za sve zajedno i odbijenih
+// ključeva s jedne adrese
 const (
-	upitaPoKljucu = 60
-	upitaUkupno   = 300
-	prozorUpita   = time.Minute
+	upitaPoKorisniku       = 60
+	upitaUkupno            = 300
+	prozorUpita            = time.Minute
+	krivihKljucevaPoAdresi = 10
 )
 
 // porukaSamoLokalno je odgovor na zahtjev izvana
@@ -55,7 +59,8 @@ func (s *Server) SetPomocnik(p Pomocnik) {
 // rutePomocnika su vrata /mcp (GET i DELETE odbija sam MCP, bez stanja) i
 // ključevi na profilu
 func (s *Server) rutePomocnika(usersH *UsersHandler) {
-	s.ogranicenjeMCP = novoOgranicenjeUpita(upitaPoKljucu, upitaUkupno, prozorUpita)
+	s.ogranicenjeMCP = novoOgranicenjeUpita(upitaPoKorisniku, upitaUkupno, prozorUpita)
+	s.odbijeniMCP = novoOgranicenjeUpita(krivihKljucevaPoAdresi, math.MaxInt, prozorUpita)
 	s.mux.Handle("/mcp", samoLokalno(http.HandlerFunc(s.posluziMCP)))
 	usersH.SetKljuceviPomocnika(func() *pomocnik.Kljucevi { return s.pomocnik.Kljucevi })
 	s.mux.Handle("POST "+putKljucaPomocnika, s.authMiddleware(http.HandlerFunc(usersH.HandleNoviKljucPomocnika)))
@@ -83,19 +88,41 @@ func (s *Server) posluziMCP(w http.ResponseWriter, r *http.Request) {
 	}
 	k, kljuc, ok := s.korisnikKljuca(r, p.Kljucevi)
 	if !ok {
-		w.Header().Set("WWW-Authenticate", `Bearer realm="goCOP"`)
-		http.Error(w, http.StatusText(http.StatusUnauthorized), http.StatusUnauthorized)
+		s.odbijKljuc(w, klijentIz(r).Adresa.String())
 		return
 	}
-	if cekaj, ok := s.ogranicenjeMCP.dopusti(kljuc.ID); !ok {
-		w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(cekaj.Seconds()))))
-		http.Error(w, "Previše upita. Pričekajte malo pa pokušajte ponovno.", http.StatusTooManyRequests)
+	if cekaj, ok := s.ogranicenjeMCP.dopusti(kljuc.KorisnikID); !ok {
+		previseUpita(w, cekaj, "Previše upita. Pričekaj malo pa pokušaj ponovno.")
 		return
 	}
 	if err := p.Kljucevi.Upotrijebljen(r.Context(), kljuc.ID); err != nil {
 		log.Printf("pomoćnik: zadnja upotreba ključa nije upisana: %v", err)
 	}
 	p.MCP.ServeHTTP(w, r.WithContext(pomocnik.SKorisnikom(r.Context(), k)))
+}
+
+// odbijKljuc odgovara na ključ koji ne vrijedi: 401, a 429 kad je s iste
+// adrese u minuti već previše takvih. Ključ se provjerava prije adrese, pa
+// ispravan ključ nikad ne dobije 429 zbog adrese: svi klijenti na istom
+// računalu dijele 127.0.0.1, a klijent koji se s isteklim ključem sam
+// ponovno spaja inače bi zaključao sve ostale.
+func (s *Server) odbijKljuc(w http.ResponseWriter, adresa string) {
+	n, cekaj := s.odbijeniMCP.zabiljezi(adresa)
+	if n == 1 || n == krivihKljucevaPoAdresi {
+		log.Printf("pomoćnik: odbijen ključ na /mcp s adrese %s (%d. u minuti)", adresa, n)
+	}
+	if n > krivihKljucevaPoAdresi {
+		previseUpita(w, cekaj, "Previše odbijenih ključeva s ove adrese. Pričekaj minutu pa pokušaj ponovno.")
+		return
+	}
+	w.Header().Set("WWW-Authenticate", `Bearer realm="goCOP"`)
+	http.Error(w, http.StatusText(http.StatusUnauthorized), http.StatusUnauthorized)
+}
+
+// previseUpita je odgovor 429 s Retry-After
+func previseUpita(w http.ResponseWriter, cekaj time.Duration, poruka string) {
+	w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(cekaj.Seconds()))))
+	http.Error(w, poruka, http.StatusTooManyRequests)
 }
 
 // korisnikKljuca je korisnik ključa iz zaglavlja Authorization s trenutnim
@@ -145,7 +172,8 @@ func smijeKljucem(perms *models.UserPermissions, sad time.Time) bool {
 	return perms.IsGlobalAdmin || len(models.VazecaZaduzenja(u.Duties, sad)) > 0
 }
 
-// ogranicenjeUpita broji upite u prozoru po ključu i za sve zajedno
+// ogranicenjeUpita broji upite u prozoru po ključu (korisniku ili adresi) i
+// za sve zajedno
 type ogranicenjeUpita struct {
 	mu       sync.Mutex
 	poKljucu int
@@ -167,14 +195,31 @@ func novoOgranicenjeUpita(poKljucu, ukupno int, prozor time.Duration) *ogranicen
 func (o *ogranicenjeUpita) dopusti(kljuc string) (time.Duration, bool) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	sad := o.sat()
-	if sad.Sub(o.pocetak) >= o.prozor {
-		o.pocetak, o.brojevi, o.sviUpit = sad, map[string]int{}, 0
-	}
+	sad := o.novProzor()
 	if o.sviUpit >= o.ukupno || o.brojevi[kljuc] >= o.poKljucu {
 		return o.pocetak.Add(o.prozor).Sub(sad), false
 	}
 	o.sviUpit++
 	o.brojevi[kljuc]++
 	return 0, true
+}
+
+// zabiljezi broji ključ bez provjere granice i vraća koliko ga je u prozoru
+// i koliko prozor još traje
+func (o *ogranicenjeUpita) zabiljezi(kljuc string) (int, time.Duration) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	sad := o.novProzor()
+	o.brojevi[kljuc]++
+	return o.brojevi[kljuc], o.pocetak.Add(o.prozor).Sub(sad)
+}
+
+// novProzor počinje novi prozor kad je stari istekao i vraća sadašnji
+// trenutak; zove se pod bravom
+func (o *ogranicenjeUpita) novProzor() time.Time {
+	sad := o.sat()
+	if sad.Sub(o.pocetak) >= o.prozor {
+		o.pocetak, o.brojevi, o.sviUpit = sad, map[string]int{}, 0
+	}
+	return sad
 }

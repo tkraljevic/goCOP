@@ -59,7 +59,7 @@ func OdbaciPunjenjePriPrimanju(ctx context.Context, tx *sql.Tx, mreza string) (f
 	}
 	return func() {
 		log.Printf("Mreža %q: djelatnici i organizacija iz datoteka uz bazu (%d zapisa) ne šalju se drugim računalima; dobivaju se od mreže. "+
-			"Ako je ovo prvo računalo nove mreže, a uz bazu je ostala datoteka network-key od ranijeg osnivanja, maknite je i bazu napunite iznova prije osnivanja", mreza, odbaceno)
+			"Ako je ovo prvo računalo nove mreže, a uz bazu je ostala datoteka network-key od ranijeg osnivanja, makni je i bazu napuni iznova prije osnivanja", mreza, odbaceno)
 	}, nil
 }
 

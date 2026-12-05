@@ -21,7 +21,7 @@ func ponistiLozinkuSKonzole(dbPath, cvor, protokol, ime string, aktiviraj bool, 
 	// Kriva putanja ne smije stvoriti praznu bazu: OpenDB bi je napravio
 	if _, err := os.Stat(dbPath); err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			log.Printf("Oporavak lozinke: baze nema na %s — zadajte -config i -db kao pri pokretanju čvora", dbPath)
+			log.Printf("Oporavak lozinke: baze nema na %s — zadaj -config i -db kao pri pokretanju čvora", dbPath)
 		} else {
 			log.Printf("Oporavak lozinke: baza %s se ne može otvoriti: %v", dbPath, err)
 		}
@@ -59,22 +59,22 @@ func ponistiLozinkuSKonzole(dbPath, cvor, protokol, ime string, aktiviraj bool, 
 // ishod nosi što je od poništenja stvarno obavljeno
 func ispisiPonistenje(w io.Writer, p *service.PonistenjeSKonzole, cvor string) {
 	u := p.Korisnik
-	fmt.Fprintf(w, "Lozinka računa %s (%s) poništena je na čvoru %s.\n\n", u.Username, u.FullName, cvor)
+	_, _ = fmt.Fprintf(w, "Lozinka računa %s (%s) poništena je na računalu %s.\n\n", u.Username, u.FullName, cvor) // ispis na konzolu; neuspio ispis ne mijenja poništenje
 	fmt.Fprintf(w, "    Privremena lozinka:  %s\n\n", p.Lozinka)
-	fmt.Fprintln(w, "Prepišite je sada: nigdje nije zapisana i više se neće pokazati.")
-	fmt.Fprintln(w, "Pri prvoj prijavi program traži da postavite svoju lozinku.")
+	_, _ = fmt.Fprintln(w, "Prepiši je sada: nigdje nije zapisana i više se neće pokazati.") // ispis na konzolu; neuspio ispis ne mijenja poništenje
+	_, _ = fmt.Fprintln(w, "Pri prvoj prijavi program traži da postaviš svoju lozinku.")     // ispis na konzolu; neuspio ispis ne mijenja poništenje
 	if p.Opozvano {
-		fmt.Fprintln(w, "Na ovom čvoru ugašene su otvorene prijave, zapamćena računala, prijave koje")
+		_, _ = fmt.Fprintln(w, "Na ovom računalu ugašene su otvorene prijave, zapamćena računala, prijave koje") // ispis na konzolu; neuspio ispis ne mijenja poništenje
 		fmt.Fprintln(w, "čekaju PIN i privremeni kodovi tog računa; rezervni kodovi ostaju.")
 	}
 	if p.KljucUklonjen {
 		fmt.Fprintln(w, "Osobni potpisni ključ bio je zaključan starom lozinkom pa je uklonjen; već")
-		fmt.Fprintln(w, "potpisani dokumenti ostaju provjerljivi. Nakon promjene lozinke napravite novi")
+		_, _ = fmt.Fprintln(w, "potpisani dokumenti ostaju provjerljivi. Nakon promjene lozinke napravi novi") // ispis na konzolu; neuspio ispis ne mijenja poništenje
 		fmt.Fprintln(w, "ključ u profilu.")
 	}
 	if p.SanducicObrisan {
 		fmt.Fprintln(w, "Spremljena lozinka e-pošte (Profil › E-pošta za slanje akata) obrisana je s")
-		fmt.Fprintln(w, "ovog čvora; upišite je ponovno.")
+		_, _ = fmt.Fprintln(w, "ovog računala; upiši je ponovno.") // ispis na konzolu; neuspio ispis ne mijenja poništenje
 	}
 	fmt.Fprintln(w, "Iz lokalne mreže dovoljna je lozinka, a izvana uz uključen PIN treba i PIN ili kod.")
 	if p.Aktiviran {
@@ -82,11 +82,11 @@ func ispisiPonistenje(w io.Writer, p *service.PonistenjeSKonzole, cvor string) {
 		if p.AdresaZauzeta != "" {
 			fmt.Fprintf(w, "UPOZORENJE: adresu e-pošte %s ima i drugi aktivni račun. Kroz program se\n", p.AdresaZauzeta)
 			fmt.Fprintln(w, "takav račun ne bi uključio; zajednička adresa gasi PIN objema osobama.")
-			fmt.Fprintln(w, "Upišite jednome od njih drugu adresu (Administracija › Djelatnici).")
+			_, _ = fmt.Fprintln(w, "Upiši jednome od njih drugu adresu (Administracija › Djelatnici).") // ispis na konzolu; neuspio ispis ne mijenja poništenje
 		}
 	} else if !u.IsActive {
 		fmt.Fprintln(w, "\nUPOZORENJE: račun je isključen. Lozinka je postavljena, ali prijava ne")
-		fmt.Fprintln(w, "prolazi dok ga administrator ne uključi; s konzole: ponovite uz -aktiviraj.")
+		_, _ = fmt.Fprintln(w, "prolazi dok ga administrator ne uključi; s konzole: ponovi uz -aktiviraj.") // ispis na konzolu; neuspio ispis ne mijenja poništenje
 	}
 	if !u.IsGlobalAdmin {
 		fmt.Fprintln(w, "\nNapomena: ovaj račun nije globalni administrator.")

@@ -150,7 +150,7 @@ func OpisMetode(udio int, izdaje string) []OdjeljakMetode {
 				"centimetrima na nuli letve, a gdje postaja ima krivulju protoka, ispod je i protok u m³/s. "+
 				"Vrijednost je najvjerojatnija, a ne najgora."),
 			tekstM(fmt.Sprintf("Raspon uz vrijednost obuhvaća %d %% slučajeva: otprilike jednom u tri termina voda "+
-				"izađe iz njega, podjednako iznad i ispod. Za odluku gledajte gornju granicu, a ne samo sredinu.", udio)),
+				"izađe iz njega, podjednako iznad i ispod. Za odluku gledaj gornju granicu, a ne samo sredinu.", udio)),
 			tekstM("Slovo uz vrijednost kaže iz čega je:"),
 			popisM(
 				"s — satni lanac;",
@@ -168,7 +168,7 @@ func OpisMetode(udio int, izdaje string) []OdjeljakMetode {
 				"starije od tri sata stranica javlja sama."),
 			tekstM("Prognozi vrijedi vjerovati manje:"),
 			popisM(
-				"na Dravi od trećeg dana pri velikom valu, jer ga model podcjenjuje: dotok iz Slovenije ne znamo unaprijed; gledajte gornju granicu raspona;",
+				"na Dravi od trećeg dana pri velikom valu, jer ga model podcjenjuje: dotok iz Slovenije ne znamo unaprijed; gledaj gornju granicu raspona;",
 				"na mađarskom Dunavu (Komárom, Budimpešta) pri valu: Wildungsmauer drži zadnje mjerenje, a kiša iz prognoze val samo djelomično nadoknadi;",
 				"na Varaždinu, gdje razinu sat po sat vodi HE Varaždin;",
 				"pri vodi izvan svega što je arhiva vidjela, jer model tada produžuje zadnji pravac."),
@@ -213,12 +213,12 @@ func OpisMetode(udio int, izdaje string) []OdjeljakMetode {
 		),
 		odjeljakM("Ograničenja",
 			popisM(
-				"Veliki dravski val od trećeg dana prognoza podcjenjuje: vrh Botova 3.–5. dan promaši 52, 76 i 90 cm (21 val 2012.–2024.), i kad je kiša nakon izdanja poznata točno. Uzrok je dotok Drave iz Slovenije, za koji prognoze nemamo, a ne rad elektrana. Pratite gornju granicu raspona.",
+				"Veliki dravski val od trećeg dana prognoza podcjenjuje: vrh Botova 3.–5. dan promaši 52, 76 i 90 cm (21 val 2012.–2024.), i kad je kiša nakon izdanja poznata točno. Uzrok je dotok Drave iz Slovenije, za koji prognoze nemamo, a ne rad elektrana. Prati gornju granicu raspona.",
 				"Rad hidroelektrana unaprijed se zna samo koliko ga model ispuštanja nauči. Pri velikoj vodi HEP akumulacije spušta i puni bez zapisanog pravila. Varaždin ispod HE Varaždin o tome ovisi cijeli.",
 				"Na mađarskom Dunavu naš lanac u valu griješi više od mađarske prognoze; naše letve to do 96 sati gotovo ne osjete.",
 				"U najvećim valovima ispravak prema Wildungsmaueru i Achleitenu ne pomaže: blizu vrha dnevna prognoza Batine 4.–6. dan ostaje preniska kao i bez njega, 50–55 cm u lipnju 2013. i rujnu 2024. Ranije u valu zna dići previsoko; kad digne više od "+uzvNapomena+" cm, to piše u napomeni uz izdanje.",
 				"U maloj vodi ispravak dnevnu prognozu Dunava 4.–6. dan u prosjeku malo podigne, a ondje je ona i bez njega malo previsoka: srednja pogreška raste s oko +2 na +4 cm, 2022. sa +7 na +9 cm. U provjeri po godinama ukupna pogreška bila je i tada manja nego bez ispravka, ali prvi tjedni u maloj vodi mogu izgledati lošije.",
-				"Vrijednost izvan svega viđenoga u arhivi model procjenjuje produženjem zadnjeg pravca; pri rekordnoj vodi budite oprezni.",
+				"Vrijednost izvan svega viđenoga u arhivi model procjenjuje produženjem zadnjeg pravca; pri rekordnoj vodi budi na oprezu.",
 				"Na donjoj Vuki uspor Dunava model vidi samo kroz promjene vodostaja Vukovara, ne kroz samu razinu Dunava.",
 				"Letve kojima je mjerni uređaj u kvaru (sada Beketinci i Tordinci) nisu u modelu do popravka.",
 				"Prognoza kiše iz Open-Meteo je jedina. Kad izostane, dnevni model radi bez kiše i to piše uz izdanje.",
@@ -226,22 +226,22 @@ func OpisMetode(udio int, izdaje string) []OdjeljakMetode {
 		),
 		odjeljakM("Kad prognoza ne radi — pričuvni izračun",
 			tekstM("Gumb „Pričuvni izračun” na vrhu ove stranice daje Excel koji radi bez programa i bez mreže. Na list "+
-				"„Unos” upisujete mađarske i srpske prognoze letvi nasuprot i uz naše; program ih pri preuzimanju "+
+				"„Unos” upisuješ mađarske i srpske prognoze letvi nasuprot i uz naše; program ih pri preuzimanju "+
 				"popuni zadnjim poznatim. List „Naše postaje” iz njih računa Batinu, Aljmaš, Dalj, Vukovar, Ilok, "+
 				"Botovo, Terezino Polje, Donji Miholjac, Belišće i Osijek pravcima iz dnevnih vrijednosti zadnjih "+
 				"deset godina. Točnost je koliko i tuđa prognoza; letve nasuprot prenose se gotovo bez gubitka."),
 		),
 
 		detaljiM("Izdavanje, ranija prognoza i rječnik",
-			tekstM("Prognozu računa i izdaje jedan čvor, onaj kojemu je u Administraciji, na stranici Ovo računalo i "+
-				"mreža (Uloge ovog čvora), uključeno „Izdaje prognozu”. Svako izdanje, s kišom po "+
-				"međuslivovima i tuđim prognozama koje je izdavač tada imao, ide razmjenom ostalim čvorovima. Uz "+
-				"vrijeme izdanja tada piše na kojem je čvoru izdano. Upozorenja uz izdanje zapisuje čvor koji izdaje, "+
-				"pa svi čvorovi pokazuju isto."),
+			tekstM("Prognozu računa i izdaje jedno računalo, ono kojemu je u Administraciji, na stranici Ovo računalo i "+
+				"mreža (Uloge ovog računala), uključeno „Izdaje prognozu”. Svako izdanje, s kišom po "+
+				"međuslivovima i tuđim prognozama koje je izdavač tada imao, ide razmjenom ostalim računalima. Uz "+
+				"vrijeme izdanja tada piše na kojem je računalu izdano. Upozorenja uz izdanje zapisuje računalo koje izdaje, "+
+				"pa sva računala pokazuju isto."),
 			tekstM("Svako izdanje čuva se 90 dana. Od starijih ostaje jedno na dan, uz nisku vodu četiri, a sva oko "+
 				"obrane, akata, prijeđenih pragova i naglog porasta, i na danima koje je netko označio. "+
 				"Na stranici Postavke prognoze, u odjeljku „Ranija prognoza”, "+
-				"birate dan i sat, a izvoz u Excel tada daje to izdanje kakvo je bilo, s upozorenjima, dnevnom "+
+				"biraš dan i sat, a izvoz u Excel tada daje to izdanje kakvo je bilo, s upozorenjima, dnevnom "+
 				"prognozom, kišom i mjerenjima do sata izdanja. Koji dan daje satni, a koji dnevni model ide po "+
 				"današnjem izboru u Postavkama prognoze. Kad u tom satu prognoza nije izdana, uzima se najbliže "+
 				"ranije izdanje. Što uz najstarija izdanja nije zapisano, izvoz nabraja."),
@@ -534,7 +534,7 @@ func OpisMetode(udio int, izdaje string) []OdjeljakMetode {
 				"22. 10. 2026. — prognoza ne ovisi ni o jednoj tuđoj prognozi; Novo Virje, Szentborbás, Vrbovka, Moslavina i Drávaszabolcs od 2. dana slijede susjede (oznaka p); pri visokoj vodi dnevni model na Dravi preuzima ranije (Botovo od 2., Donji Miholjac od 3., Belišće od 4. dana).",
 				"10. 10. 2026. — ranija prognoza: izvoz u Excel za odabrani dan i sat.",
 				"9. 10. 2026. — upozorenja uz izdanje na stranici, u izvozu, sažetku i grafu postaje.",
-				"2. 10. 2026. — prognozu izdaje jedan čvor, a izdanje ide razmjenom ostalim čvorovima.",
+				"2. 10. 2026. — prognozu izdaje jedno računalo, a izdanje ide razmjenom ostalim računalima.",
 				"Ranije — satni lanac od 2012., dnevni model od 1901. s kišom po međuslivovima, model ispuštanja elektrana, uzdužni profil, pričuvni izračun."),
 		),
 	}

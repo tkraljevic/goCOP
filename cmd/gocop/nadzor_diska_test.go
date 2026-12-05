@@ -100,8 +100,8 @@ func TestObavijestDiskaJednomNaDan(t *testing.T) {
 	if len(p.tekstovi) != 1 {
 		t.Fatalf("poslano %d puta", len(p.tekstovi))
 	}
-	for _, want := range []string{"Na disku čvora Laptop Ana s bazom i arhivom ostalo je 8,2 GB (6 % diska). Oslobodite mjesto ili premjestite arhivu na drugi disk.",
-		"Ako ne znate kako, javite administratoru. Proslijedite mu ovu poruku.", "s vašeg računa e-pošte", "jednom na dan"} {
+	for _, want := range []string{"Na disku računala Laptop Ana s bazom i arhivom ostalo je 8,2 GB (6 % diska). Oslobodi mjesto ili premjesti arhivu na drugi disk.",
+		"Ako ne znaš kako, javi administratoru. Proslijedi mu ovu poruku.", "s tvog računa e-pošte", "jednom na dan"} {
 		if !strings.Contains(p.tekstovi[0], want) {
 			t.Errorf("e-pošta ne kaže %q:\n%s", want, p.tekstovi[0])
 		}

@@ -56,7 +56,7 @@ func procitajKljucModela(put string) (string, error) {
 		return "", err
 	}
 	if info, err := os.Stat(put); err == nil && runtime.GOOS != "windows" && info.Mode().Perm()&0o077 != 0 {
-		return "", fmt.Errorf("%s smiju čitati i drugi korisnici računala; postavite prava 0600", DatotekaKljucaModela)
+		return "", fmt.Errorf("%s smiju čitati i drugi korisnici računala; postavi prava 0600", DatotekaKljucaModela)
 	}
 	return strings.TrimSpace(string(b)), nil
 }
