@@ -81,7 +81,8 @@ drugim oblikom istog imena.
 - `highest_flow` i `lowest_flow` su najveći i najmanji izmjereni protok,
   svaki sa svojim danom i razdobljem niza protoka (`period`). Najveći
   protok i najviši vodostaj ne moraju biti istog dana.
-- `extremes_note` kaže kad krajnosti na ovom računalu nisu poznate.
+- `extremes_note` kaže kad krajnosti na ovom računalu nisu poznate, ili
+  koliko je očitanja izostavljeno kao kvar mjernog uređaja.
 
 Koliko je sadašnji vodostaj iznad najnižeg ili ispod najvišeg izračunaj
 alatom `calculate`.
@@ -176,6 +177,10 @@ Uz vrijeme od jučer do prekosutra stoji i dan riječima (`day`: jučer,
 danas, sutra, prekosutra); očitanje s `day` jučer nije „jutros”. Za
 zadnje dane u `get_readings` zadaj `hours` ili `days` umjesto `from`,
 samo jedno od njih.
+
+Dan uz vrijeme ili datum već piše u polju `*_day` (`day`, `since_day`,
+`ends_day`…), do šest dana s danom u tjednu i razmakom („ponedjeljak,
+prije 4 dana”); ne računaj ga iz datuma, a dan bez oznake napiši datumom.
 
 Uz zadnje očitanje (`get_latest_readings`, `latest` u `get_station`)
 stoji koliko je sati staro (`age_hours`) i kasni li (`stale`): zadnje

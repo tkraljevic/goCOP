@@ -165,7 +165,7 @@ func TestPopisPropisa(t *testing.T) {
 	s := servisPropisaProbe(t)
 	k := izmisljeni("aanic", vodocuvar())
 	out := pozovi[OdgovorPopisaPropisa](t, s, k, "search_regulations", `{}`)
-	if out.Count != 3 || len(out.Groups) != 2 || out.Groups[0].Name != "O obrani od poplava" || out.Explained == "" {
+	if out.Count != 3 || out.GroupsN != 2 || len(out.Groups) != 2 || out.Groups[0].Name != "O obrani od poplava" || out.Explained == "" {
 		t.Fatalf("popis: %+v", out)
 	}
 	z := out.Groups[0].Regulations[1]

@@ -277,8 +277,9 @@ type LetvaBlok struct {
 	// sažetak po letvi. Polja postoje da zajednički predložak radi s oboje —
 	// prazno znači da se taj dio ne iscrtava, a potpuna slika je na kartici
 	// letve, kamo i vodi poveznica u zaglavlju.
-	KrajnostiIzNiza []models.KrajnostIzNiza
-	VisiVrh         *models.VisiVrh
+	KrajnostiIzNiza       []models.KrajnostIzNiza
+	KrajnostiIzostavljeno string
+	VisiVrh               *models.VisiVrh
 
 	// Ponovljena znači da je ista letva već iscrtana uz raniju poddionicu, pa
 	// se ovdje pokazuje samo uputa.
