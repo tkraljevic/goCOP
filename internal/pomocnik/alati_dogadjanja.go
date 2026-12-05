@@ -159,18 +159,29 @@ func (iz IzvoriRegistara) listEvents(ctx context.Context, k Korisnik, ulaz json.
 		}
 		out.Total, out.TotalAtLeast = ukupno, !potpuno
 	}
-	if n := staneDogadjaja(out); n < len(out.Events) {
-		// next mora pokazivati iza zadnjeg prikazanog događaja, a zid pazi
-		// da ne razdvoji potez sredstava, pa se stranica čita ponovno do
-		// njega. Ukupan broj ostaje: bez druge stranice to su svi događaji.
-		f.Limit = max(n, 1)
-		if dogadjaji, dalje, err = iz.Zid.Zadnji(ctx, k.Perms, f); err != nil {
-			return nil, err
-		}
-		out.Events, out.Next, out.Truncated = dogadjajiJa(dogadjaji), dalje, true
+	if err := iz.skratiStranicu(ctx, k, f, &out); err != nil {
+		return nil, err
 	}
 	out.Note = napomenaDogadjanja(out)
 	return out, nil
+}
+
+// skratiStranicu ostavi najnovije događaje stranice koji stanu u odgovor.
+// next mora pokazivati iza zadnjeg prikazanog događaja, a zid pazi da ne
+// razdvoji potez sredstava, pa se stranica čita ponovno do njega. Ukupan
+// broj ostaje: bez druge stranice to su svi događaji.
+func (iz IzvoriRegistara) skratiStranicu(ctx context.Context, k Korisnik, f service.FiltarZida, out *OdgovorDogadjanja) error {
+	n := staneDogadjaja(*out)
+	if n == len(out.Events) {
+		return nil
+	}
+	f.Limit = max(n, 1)
+	dogadjaji, dalje, err := iz.Zid.Zadnji(ctx, k.Perms, f)
+	if err != nil {
+		return err
+	}
+	out.Events, out.Next, out.Truncated = dogadjajiJa(dogadjaji), dalje, true
+	return nil
 }
 
 // dogadjajiJa su redci zida za odgovor

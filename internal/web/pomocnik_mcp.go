@@ -102,12 +102,11 @@ func (s *Server) posluziMCP(w http.ResponseWriter, r *http.Request) {
 // računalu dijele 127.0.0.1, a klijent koji se s isteklim ključem sam
 // ponovno spaja inače bi zaključao sve ostale.
 func (s *Server) odbijKljuc(w http.ResponseWriter, adresa string) {
-	n := s.odbijeniMCP.zabiljezi(adresa)
+	n, cekaj := s.odbijeniMCP.zabiljezi(adresa)
 	if n == 1 || n == krivihKljucevaPoAdresi {
 		log.Printf("pomoćnik: odbijen ključ na /mcp s adrese %s (%d. u minuti)", adresa, n)
 	}
 	if n > krivihKljucevaPoAdresi {
-		cekaj, _ := s.odbijeniMCP.iznad(adresa)
 		previseUpita(w, cekaj, "Previše odbijenih ključeva s ove adrese. Pričekaj minutu pa pokušaj ponovno.")
 		return
 	}
@@ -200,25 +199,14 @@ func (o *ogranicenjeUpita) dopusti(kljuc string) (time.Duration, bool) {
 	return 0, true
 }
 
-// iznad javlja je li ključ dosegnuo granicu i koliko još treba čekati; ne
-// broji
-func (o *ogranicenjeUpita) iznad(kljuc string) (time.Duration, bool) {
+// zabiljezi broji ključ bez provjere granice i vraća koliko ga je u prozoru
+// i koliko prozor još traje
+func (o *ogranicenjeUpita) zabiljezi(kljuc string) (int, time.Duration) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	sad := o.novProzor()
-	if o.brojevi[kljuc] >= o.poKljucu {
-		return o.pocetak.Add(o.prozor).Sub(sad), true
-	}
-	return 0, false
-}
-
-// zabiljezi broji ključ bez provjere granice i vraća koliko ga je u prozoru
-func (o *ogranicenjeUpita) zabiljezi(kljuc string) int {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	o.novProzor()
 	o.brojevi[kljuc]++
-	return o.brojevi[kljuc]
+	return o.brojevi[kljuc], o.pocetak.Add(o.prozor).Sub(sad)
 }
 
 // novProzor počinje novi prozor kad je stari istekao i vraća sadašnji
