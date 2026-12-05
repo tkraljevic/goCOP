@@ -6,9 +6,11 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -157,8 +159,8 @@ func TestGreskaLetviceNijeModel(t *testing.T) {
 	}
 }
 
-// Dok Letvica odgovara, drugo pitanje istog korisnika čeka svoj red;
-// drugi korisnik može pitati.
+// Dok Letvica odgovara, drugo pitanje istog korisnika dobije poruku, a
+// pitanje drugog korisnika čeka red i do modela dođe tek kad prvo završi.
 func TestPitajLetvicuJednoPoJedno(t *testing.T) {
 	m := &modelLetvice{blok: make(chan struct{}), krenuo: make(chan struct{}, 2),
 		odgovori: []pomocnik.Poruka{{Role: "assistant", Content: "prvi"}, {Role: "assistant", Content: "drugi"}}}
@@ -176,17 +178,26 @@ func TestPitajLetvicuJednoPoJedno(t *testing.T) {
 	if w.Code != http.StatusConflict || procitajLetvicu(t, w).Greska != porukaLetvicaZauzeta {
 		t.Errorf("drugo pitanje: %d %s", w.Code, w.Body)
 	}
-	drugi := make(chan int)
+	drugi := make(chan *httptest.ResponseRecorder)
 	go func() {
 		w := httptest.NewRecorder()
 		srv.pitajLetvicu(w, pitanje(izmisljenaOsoba(), `{"pitanje":"c"}`, false))
-		drugi <- w.Code
+		drugi <- w
 	}()
+	cekajRed(t, srv, 1)
+	select {
+	case <-m.krenuo:
+		t.Fatal("drugi korisnik je došao do modela prije kraja prvog pitanja")
+	default:
+	}
+	m.blok <- struct{}{}
+	if a := <-gotovo; a != http.StatusOK {
+		t.Errorf("prvi odgovor %d", a)
+	}
 	<-m.krenuo
 	m.blok <- struct{}{}
-	m.blok <- struct{}{}
-	if a, b := <-gotovo, <-drugi; a != http.StatusOK || b != http.StatusOK {
-		t.Errorf("odgovori %d, %d", a, b)
+	if w := <-drugi; w.Code != http.StatusOK || procitajLetvicu(t, w).Tekst != "drugi" {
+		t.Errorf("drugi odgovor %d %s", w.Code, w.Body)
 	}
 	w = httptest.NewRecorder()
 	m.blok = nil
@@ -194,6 +205,99 @@ func TestPitajLetvicuJednoPoJedno(t *testing.T) {
 	srv.pitajLetvicu(w, pitanje(osoba, `{"pitanje":"d"}`, false))
 	if w.Code != http.StatusOK {
 		t.Errorf("nakon odgovora: %d %s", w.Code, w.Body)
+	}
+}
+
+// cekajRed čeka da u redu pred modelom bude n pitanja
+func cekajRed(t *testing.T, srv *Server, n int) {
+	t.Helper()
+	for rok := time.Now().Add(5 * time.Second); srv.redLetvice.cekaju() != n; {
+		if time.Now().After(rok) {
+			t.Fatalf("u redu je %d pitanja, a treba %d", srv.redLetvice.cekaju(), n)
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
+// Dok model odgovara, tri pitanja čekaju red, a četvrto odmah dobije
+// poruku i Retry-After. Red ide redom kojim su pitanja stigla.
+func TestRedLetvice(t *testing.T) {
+	m := &modelLetvice{blok: make(chan struct{}), krenuo: make(chan struct{}, 5)}
+	for i := 1; i <= 4; i++ {
+		m.odgovori = append(m.odgovori, pomocnik.Poruka{Role: "assistant", Content: strconv.Itoa(i)})
+	}
+	srv := serverLetvice(t, m)
+	odgovori := make(chan *httptest.ResponseRecorder, 4)
+	pitaj := func() {
+		go func() {
+			w := httptest.NewRecorder()
+			srv.pitajLetvicu(w, pitanje(izmisljenaOsoba(), `{"pitanje":"Koliko je voda?"}`, false))
+			odgovori <- w
+		}()
+	}
+	pitaj()
+	<-m.krenuo
+	for i := 1; i <= najviseURedu; i++ {
+		pitaj()
+		cekajRed(t, srv, i)
+	}
+	w := httptest.NewRecorder()
+	srv.pitajLetvicu(w, pitanje(izmisljenaOsoba(), `{"pitanje":"Koliko je voda?"}`, false))
+	if w.Code != http.StatusServiceUnavailable || procitajLetvicu(t, w).Greska != porukaLetvicaRedPun || w.Header().Get("Retry-After") != "60" {
+		t.Errorf("pitanje uz pun red: %d %s %v", w.Code, w.Body, w.Header())
+	}
+	for i := 1; i <= 4; i++ {
+		if i > 1 {
+			<-m.krenuo
+		}
+		m.blok <- struct{}{}
+		if w := <-odgovori; w.Code != http.StatusOK || procitajLetvicu(t, w).Tekst != strconv.Itoa(i) {
+			t.Errorf("odgovor %d: %d %s", i, w.Code, w.Body)
+		}
+	}
+	if srv.redLetvice.radi || srv.redLetvice.cekaju() != 0 {
+		t.Error("red nije prazan")
+	}
+}
+
+// Tko odustane dok čeka (zatvori stranicu, istekne rok), izlazi iz reda,
+// a red ide dalje
+func TestRedLetviceOdustao(t *testing.T) {
+	m := &modelLetvice{blok: make(chan struct{}), krenuo: make(chan struct{}, 2),
+		odgovori: []pomocnik.Poruka{{Role: "assistant", Content: "prvi"}, {Role: "assistant", Content: "drugi"}}}
+	srv := serverLetvice(t, m)
+	prvi := make(chan int)
+	go func() {
+		w := httptest.NewRecorder()
+		srv.pitajLetvicu(w, pitanje(izmisljenaOsoba(), `{"pitanje":"a"}`, false))
+		prvi <- w.Code
+	}()
+	<-m.krenuo
+	r := pitanje(izmisljenaOsoba(), `{"pitanje":"b"}`, false)
+	ctx, odustani := context.WithCancel(r.Context())
+	odustao := make(chan *httptest.ResponseRecorder)
+	go func() {
+		w := httptest.NewRecorder()
+		srv.pitajLetvicu(w, r.WithContext(ctx))
+		odustao <- w
+	}()
+	cekajRed(t, srv, 1)
+	odustani()
+	if w := <-odustao; w.Code != 499 || procitajLetvicu(t, w).Greska != porukaLetvicaRok {
+		t.Errorf("odustao: %d %s", w.Code, w.Body)
+	}
+	if srv.redLetvice.cekaju() != 0 {
+		t.Error("odustali je ostao u redu")
+	}
+	m.blok <- struct{}{}
+	if c := <-prvi; c != http.StatusOK {
+		t.Errorf("prvi: %d", c)
+	}
+	m.blok = nil
+	w := httptest.NewRecorder()
+	srv.pitajLetvicu(w, pitanje(izmisljenaOsoba(), `{"pitanje":"c"}`, false))
+	if w.Code != http.StatusOK || procitajLetvicu(t, w).Tekst != "drugi" {
+		t.Errorf("poslije odustajanja: %d %s", w.Code, w.Body)
 	}
 }
 

@@ -19,7 +19,8 @@ func TestTekstoviLetvice(t *testing.T) {
 		return string(b)
 	}
 	base, profil, skripta := procitaj("templates/base.html"), procitaj("templates/profile.html"), procitaj("static/js/letvica.js")
-	if !strings.Contains(base, `<p class="letvica-napomena">Letvica je pokus. Odgovori mogu biti krivi, pa se na njih ne oslanjaj: podatke provjeri u programu.`) {
+	// tekst napomene dao je voditelj (5. 12. 2026.)
+	if !strings.Contains(base, `<p class="letvica-napomena">Letvica je pokus i još se uči pravilno izražavati. Odgovori su vjerojatno krivi, pa se na njih ne oslanjaj: podatke svakako provjeri u programu. Pitaj što god te zanima, tvoja pitanja pomažu Letvici u učenju.</p>`) {
 		t.Error("okno razgovora nema napomenu da je Letvica pokus")
 	}
 	if !strings.Contains(profil, `stanje.textContent = k.checked ? 'prikazana na stranicama' : 'sakrivena'`) ||
