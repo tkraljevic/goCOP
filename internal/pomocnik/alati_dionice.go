@@ -82,12 +82,9 @@ func (iz IzvoriRegistara) listSections(_ context.Context, _ Korisnik, ulaz json.
 	}
 	sektor, upit := strings.ToUpper(strings.TrimSpace(u.Sector)), strings.TrimSpace(u.Query)
 	dionice, err := iz.Dionice.ListSections(sektor, u.Area, upit)
-	if err == nil && upit != "" {
-		dionice, err = iz.dodajPoPodrucju(sektor, u.Area, upit, dionice)
-	}
 	stupanj := pogodakTocno
 	if err == nil && len(dionice) == 0 && upit != "" {
-		dionice, stupanj, err = iz.dionicePoOsnovi(sektor, u.Area, upit)
+		dionice, stupanj, err = iz.dioniceBezPogotka(sektor, u.Area, upit)
 	}
 	if err != nil {
 		return nil, err
@@ -100,6 +97,16 @@ func (iz IzvoriRegistara) listSections(_ context.Context, _ Korisnik, ulaz json.
 	}
 	out.Note = napomenaPraznog(out.Total, savjetRegistra)
 	return out, nil
+}
+
+// dioniceBezPogotka traži dionice kad ih upit nije našao po imenu: prvo
+// po imenu branjenog područja, zatim po osnovi riječi
+func (iz IzvoriRegistara) dioniceBezPogotka(sektor string, podrucje int, upit string) ([]models.Section, int, error) {
+	dionice, err := iz.dionicePoPodrucju(sektor, podrucje, upit)
+	if err != nil || len(dionice) > 0 {
+		return dionice, pogodakTocno, err
+	}
+	return iz.dionicePoOsnovi(sektor, podrucje, upit)
 }
 
 // dionicePoOsnovi traži dionice po osnovi riječi, kad je upit u padežu
@@ -115,20 +122,18 @@ func (iz IzvoriRegistara) dionicePoOsnovi(sektor string, podrucje int, upit stri
 	return dionice, stupanj, nil
 }
 
-// dodajPoPodrucju dodaje dionice čije ime branjenog područja sadrži upit
-// („Karašica” nalazi i dionice područja Mali sliv Karašica-Vučica)
-func (iz IzvoriRegistara) dodajPoPodrucju(sektor string, podrucje int, upit string, nadjene []models.Section) ([]models.Section, error) {
+// dionicePoPodrucju su dionice čije ime branjenog područja sadrži upit
+// („Karašica” nalazi dionice područja Mali sliv Karašica-Vučica). Traži se
+// samo kad upit nije našao nijednu dionicu po njezinu imenu.
+func (iz IzvoriRegistara) dionicePoPodrucju(sektor string, podrucje int, upit string) ([]models.Section, error) {
 	sve, err := iz.Dionice.ListSections(sektor, podrucje, "")
 	if err != nil {
 		return nil, err
 	}
-	ima := map[string]bool{}
-	for _, s := range nadjene {
-		ima[s.Code] = true
-	}
+	var nadjene []models.Section
 	trazi := strings.ToLower(upit)
 	for _, s := range sve {
-		if !ima[s.Code] && s.AreaName != "" && strings.Contains(strings.ToLower(s.AreaName), trazi) {
+		if s.AreaName != "" && strings.Contains(strings.ToLower(s.AreaName), trazi) {
 			nadjene = append(nadjene, s)
 		}
 	}
