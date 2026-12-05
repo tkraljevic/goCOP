@@ -38,7 +38,7 @@ const (
 	// najviseZnakovaRezultata je granica jednog rezultata alata za model
 	najviseZnakovaRezultata = 12000
 	// najviseZnakovaRezultataUkupno je granica svih rezultata alata u
-	// jednom pitanju: lokalni model (Gemma 4 E4B s adapterom) uči na
+	// jednom pitanju: lokalni model (Qwen s adapterom) uči na
 	// razgovorima do oko 16 000 tokena, a uputa i alati već uzmu oko 7000
 	najviseZnakovaRezultataUkupno = 24000
 	// najviseZnakovaPovijesti je granica ranijih pitanja i odgovora;
