@@ -544,6 +544,17 @@ func TestOcitanjaGreskeBaze(t *testing.T) {
 	if k := o.repo.Krajnosti(ctx, letvaPrimjerovo); k != nil {
 		t.Errorf("krajnosti iz zatvorene baze: %+v", k)
 	}
+	var bezSpremista *ReadingRepository
+	for naziv, k := range map[string]KandidatiKrajnosti{
+		"zatvorena baza": o.repo.KandidatiKrajnosti(ctx, letvaPrimjerovo, 3),
+		"nijedan":        o.repo.KandidatiKrajnosti(ctx, letvaPrimjerovo, 0),
+		"prazna šifra":   o.repo.KandidatiKrajnosti(ctx, "", 3),
+		"bez spremišta":  bezSpremista.KandidatiKrajnosti(ctx, letvaPrimjerovo, 3),
+	} {
+		if k.Letva != "" || k.IzvanRaspona != 0 || k.Najvisa != nil || k.Najniza != nil {
+			t.Errorf("kandidati, %s: %+v", naziv, k)
+		}
+	}
 }
 
 // Zadnje ručno očitanje od zadanog trenutka: uređaj i uvoz se ne broje,

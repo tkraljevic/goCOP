@@ -2289,8 +2289,12 @@ func (s *Server) SetKvaroviMjerila(k KvaroviMjerila) { s.kvarovi = k }
 // get_station.
 func (s *Server) SetSitoPrognoze(k SitoOcitanja) {
 	s.sito = k
-	s.readingService.SetSitoKrajnosti(sitoKrajnosti(func() SitoOcitanja { return s.sito }))
+	s.readingService.SetSitoKrajnosti(sitoKrajnosti(s.trenutnoSito))
 }
+
+// trenutnoSito je sito koje poslužitelj sada ima; krajnosti ga pitaju pri
+// svakom čitanju.
+func (s *Server) trenutnoSito() SitoOcitanja { return s.sito }
 
 // SetPricuvno daje poslužitelju račun pričuvnog Excela prognoze (veze iz
 // arhive i predupis tuđih prognoza); bez njega se Excel ne nudi.

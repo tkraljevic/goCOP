@@ -846,9 +846,21 @@ func TestKrajnostiKadSitoIzbaciSveKandidate(t *testing.T) {
 		o.upisi(t, models.Reading{StationID: id, MeasuredAt: kad, LevelCm: cmP(900), Source: models.ReadingSourceImport})
 	}
 	o.upisi(t, models.Reading{StationID: id, MeasuredAt: pocetak.AddDate(0, 0, 10), LevelCm: cmP(40), Source: models.ReadingSourceImport})
+	// bez sita su krajnosti prvi kandidati
+	if k, n, najmanje := o.rs.KrajnostiBezKvara(ctx, id); len(k) != 2 || k[0].LevelCm != 900 || n != 0 || najmanje {
+		t.Errorf("bez sita: %+v, izostavljeno %d, najmanje %v", k, n, najmanje)
+	}
+	var bezUsluge *ReadingService
+	if k, n, najmanje := bezUsluge.KrajnostiBezKvara(ctx, id); k != nil || n != 0 || najmanje {
+		t.Errorf("bez usluge: %+v %d %v", k, n, najmanje)
+	}
 	o.rs.SetSitoKrajnosti(func(context.Context, string) func(time.Time) bool {
 		return func(kad time.Time) bool { return kvar[kad.UTC()] }
 	})
+	// letva koje nema u registru nema ni krajnosti
+	if k, n, _ := o.rs.KrajnostiBezKvara(ctx, "nepostojeca"); k != nil || n != 0 {
+		t.Errorf("nepostojeća letva: %+v %d", k, n)
+	}
 	k, n, najmanje := o.rs.KrajnostiBezKvara(ctx, id)
 	if len(k) != 1 || k[0].Kind != models.ExtremeMin || k[0].LevelCm != 40 {
 		t.Errorf("krajnosti: %+v", k)

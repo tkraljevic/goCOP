@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"math"
 	"strings"
@@ -715,30 +716,28 @@ type KandidatiKrajnosti struct {
 // KandidatiKrajnosti vraća kandidate krajnosti letve; prazno kad letve ili
 // očitanja nema ili se baza ne da pročitati.
 func (r *ReadingRepository) KandidatiKrajnosti(ctx context.Context, stationID string, n int) KandidatiKrajnosti {
-	var out KandidatiKrajnosti
 	if r == nil || stationID == "" || n < 1 {
-		return out
-	}
-	if err := r.db.QueryRowContext(ctx, `SELECT code FROM stations WHERE id = ?`, stationID).Scan(&out.Letva); err != nil {
-		out.Letva = ""
-	}
-	od, do := models.RasponVodostaja(models.JeLetvaAkumulacijeHEP(out.Letva))
-	if err := r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM readings
-		WHERE station_id = ? AND level_cm IS NOT NULL AND (level_cm < ? OR level_cm > ?)`,
-		stationID, od, do).Scan(&out.IzvanRaspona); err != nil {
 		return KandidatiKrajnosti{}
 	}
-	for _, s := range []struct {
-		kind, smjer string
-		niz         *[]KandidatKrajnosti
-	}{{models.ExtremeMax, "DESC", &out.Najvisa}, {models.ExtremeMin, "ASC", &out.Najniza}} {
-		niz, err := r.kandidatiKrajnosti(ctx, stationID, s.kind, s.smjer, od, do, n)
-		if err != nil {
-			return KandidatiKrajnosti{}
-		}
-		*s.niz = niz
+	out := KandidatiKrajnosti{Letva: r.sifraPostaje(ctx, stationID)}
+	od, do := models.RasponVodostaja(models.JeLetvaAkumulacijeHEP(out.Letva))
+	errIzvan := r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM readings
+		WHERE station_id = ? AND level_cm IS NOT NULL AND (level_cm < ? OR level_cm > ?)`,
+		stationID, od, do).Scan(&out.IzvanRaspona)
+	var errVisa, errNiza error
+	out.Najvisa, errVisa = r.kandidatiKrajnosti(ctx, stationID, models.ExtremeMax, "DESC", od, do, n)
+	out.Najniza, errNiza = r.kandidatiKrajnosti(ctx, stationID, models.ExtremeMin, "ASC", od, do, n)
+	if errors.Join(errIzvan, errVisa, errNiza) != nil {
+		return KandidatiKrajnosti{}
 	}
 	return out
+}
+
+// sifraPostaje je šifra letve postaje; prazno kad je nema.
+func (r *ReadingRepository) sifraPostaje(ctx context.Context, stationID string) string {
+	var sifra string
+	_ = r.db.QueryRowContext(ctx, `SELECT code FROM stations WHERE id = ?`, stationID).Scan(&sifra)
+	return sifra
 }
 
 // kandidatiKrajnosti čita do n očitanja letve u rasponu od–do poredanih po
@@ -753,16 +752,13 @@ func (r *ReadingRepository) kandidatiKrajnosti(ctx context.Context, stationID, k
 	}
 	defer rows.Close()
 	var out []KandidatKrajnosti
-	for rows.Next() {
-		var k KandidatKrajnosti
-		if err := rows.Scan(&k.LevelCm, &k.Kad, &k.Izvor, &k.Rucno); err != nil {
-			return nil, err
-		}
-		k.Kind, k.Odakle = kind, "očitanja"
+	for err == nil && rows.Next() {
+		k := KandidatKrajnosti{KrajnostIzNiza: models.KrajnostIzNiza{Kind: kind, Odakle: "očitanja"}}
+		err = rows.Scan(&k.LevelCm, &k.Kad, &k.Izvor, &k.Rucno)
 		k.OnDate = k.Kad.In(models.Zagreb).Format("2006-01-02")
 		out = append(out, k)
 	}
-	return out, rows.Err()
+	return procitano(out, rows, err)
 }
 
 // PremjestiNaLetvu prebacuje sva očitanja s jedne letve na drugu, kad se

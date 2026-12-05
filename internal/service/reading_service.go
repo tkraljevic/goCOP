@@ -149,30 +149,54 @@ func (s *ReadingService) KrajnostiBezKvara(ctx context.Context, stationID string
 	if s == nil || s.repo == nil {
 		return nil, 0, false
 	}
-	n := 1
-	if s.sito != nil {
-		n = KandidataKrajnosti
-	}
+	n := s.kandidataKrajnosti()
 	kand := s.repo.KandidatiKrajnosti(ctx, stationID, n)
-	izbaceno := func(time.Time) bool { return false }
-	if s.sito != nil && kand.Letva != "" {
-		izbaceno = s.sito(ctx, kand.Letva)
-	}
+	izbaceno := s.izbacenoKrajnosti(ctx, kand.Letva)
 	izbaceni := map[time.Time]bool{} // letva s malo očitanja ima isto očitanje na obje strane
 	for _, niz := range [][]repository.KandidatKrajnosti{kand.Najvisa, kand.Najniza} {
-		nadjena := false
-		for _, c := range niz {
-			if !c.Rucno && izbaceno(c.Kad) {
-				izbaceni[c.Kad] = true
-				continue
-			}
-			k = append(k, c.KrajnostIzNiza)
-			nadjena = true
-			break
+		c, nadjena := prvaBezKvara(niz, izbaceno, izbaceni)
+		if nadjena {
+			k = append(k, c)
 		}
-		najmanje = najmanje || (!nadjena && len(niz) == n && n > 1)
+		najmanje = najmanje || sviKandidatiIzbaceni(nadjena, len(niz), n)
 	}
 	return k, kand.IzvanRaspona + len(izbaceni), najmanje
+}
+
+// kandidataKrajnosti je koliko kandidata za krajnost treba pročitati: uz
+// sito više, da ostane koji kad su prvi u kvaru, bez sita jedan.
+func (s *ReadingService) kandidataKrajnosti() int {
+	if s.sito != nil {
+		return KandidataKrajnosti
+	}
+	return 1
+}
+
+// izbacenoKrajnosti kaže je li očitanje letve u trenutku izbačeno kao kvar;
+// bez sita ili šifre letve nijedno nije.
+func (s *ReadingService) izbacenoKrajnosti(ctx context.Context, letva string) func(time.Time) bool {
+	if s.sito == nil || letva == "" {
+		return func(time.Time) bool { return false }
+	}
+	return s.sito(ctx, letva)
+}
+
+// prvaBezKvara je prvi kandidat koji nije izbačen kao kvar (ručno očitanje
+// nikad nije); izbačene pamti u izbaceni.
+func prvaBezKvara(niz []repository.KandidatKrajnosti, izbaceno func(time.Time) bool, izbaceni map[time.Time]bool) (models.KrajnostIzNiza, bool) {
+	for _, c := range niz {
+		if c.Rucno || !izbaceno(c.Kad) {
+			return c.KrajnostIzNiza, true
+		}
+		izbaceni[c.Kad] = true
+	}
+	return models.KrajnostIzNiza{}, false
+}
+
+// sviKandidatiIzbaceni: pročitano je svih n kandidata i svi su u kvaru, pa
+// prava krajnost može biti i dalje niz popis.
+func sviKandidatiIzbaceni(nadjena bool, procitano, n int) bool {
+	return !nadjena && procitano == n && n > 1
 }
 
 // CanRecordStation javlja smije li korisnik upisati očitanje na letvu
