@@ -399,3 +399,18 @@ func TestLedZaPomocnika(t *testing.T) {
 		t.Errorf("Batina: %+v", b)
 	}
 }
+
+// Razlog bez prognoze piše se bez imena letve na početku, velikim slovom;
+// razlog koji ne počinje imenom ostaje kakav jest.
+func TestBezImena(t *testing.T) {
+	for _, c := range []struct{ zasto, ime, hoce string }{
+		{"Letva Probna: ulaz kasni", "Letva Probna", "Ulaz kasni"},
+		{"ulaz kasni", "Letva Probna", "ulaz kasni"},
+		{"Letva Probna: ", "Letva Probna", "Letva Probna: "},
+		{"Letva Probna: čeka gornju", "Letva Probna", "Čeka gornju"},
+	} {
+		if s := bezImena(c.zasto, c.ime); s != c.hoce {
+			t.Errorf("bezImena(%q) = %q, hoće %q", c.zasto, s, c.hoce)
+		}
+	}
+}
