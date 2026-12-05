@@ -1,5 +1,7 @@
 package models
 
+import "strconv"
+
 // UzBrojHR bira oblik riječi uz broj po hrvatskoj sklonidbi: 1 vrijednost,
 // 2 vrijednosti, 5 vrijednosti, ali 11 vrijednosti i 21 vrijednost. Oblik
 // može nositi i glagol koji se slaže s brojem („letva čeka”, „letve čekaju”,
@@ -19,4 +21,21 @@ func UzBrojHR(n int, jednina, dvojina, mnozina string) string {
 		return dvojina
 	}
 	return mnozina
+}
+
+// IzostavljenoKaoKvar je rečenica uz najviši i najniži vodostaj iz očitanja
+// kad su neka očitanja izostavljena kao kvar mjernog uređaja: „Izostavljeno
+// je 12 očitanja koja su kvar mjernog uređaja.” Najmanje znači da je broj
+// donja granica („najmanje 50”). Prazno kad nije nijedno.
+func IzostavljenoKaoKvar(n int, najmanje bool) string {
+	if n <= 0 {
+		return ""
+	}
+	broj := strconv.Itoa(n)
+	if najmanje {
+		broj = "najmanje " + broj
+	}
+	return UzBrojHR(n, "Izostavljeno je "+broj+" očitanje koje je",
+		"Izostavljena su "+broj+" očitanja koja su",
+		"Izostavljeno je "+broj+" očitanja koja su") + " kvar mjernog uređaja."
 }

@@ -154,9 +154,11 @@ func TestIzdanjeZaPomocnika(t *testing.T) {
 		t.Errorf("bez prognoze: %+v", izd.BezPrognoze)
 	}
 
-	// izdanje traženog sata nije zastarjelo; letva koje u izdanju nema
+	// izdanje traženog sata nije zastarjelo; letva koje u izdanju nema nosi
+	// napomenu koja kaže zašto
 	if izd, err := p.Izdanje(ctx, "p-tiha", izdanoPomocnika.Add(2*time.Hour)); err != nil || izd.UIzdanju ||
-		izd.Zastarjelo != "" || len(izd.BezPrognoze) != 1 || !izd.Izdano.Equal(izdanoPomocnika) {
+		izd.Zastarjelo != "" || len(izd.BezPrognoze) != 1 || !izd.Izdano.Equal(izdanoPomocnika) ||
+		len(izd.Napomene) != 1 || !strings.Contains(izd.Napomene[0].Sto, "nema prognoze") {
 		t.Errorf("letva bez prognoze u traženom izdanju: %+v, %v", izd, err)
 	}
 	if _, err := p.Izdanje(ctx, "p-donja", izdanoPomocnika.Add(-time.Hour)); !errors.Is(err, pomocnik.ErrBezIzdanja) {
@@ -241,6 +243,40 @@ func TestNepovezanaZaPomocnika(t *testing.T) {
 	PrognozePomocnika{}.letvaIzdanja(&out, l, nizoviIzdanja{}, nil)
 	if out.Nepovezana == "" || out.SadaCm != nil || *out.SadaQ != 12 || len(out.Zaslon) != 0 {
 		t.Errorf("nepovezana letva: %+v", out)
+	}
+}
+
+// Letva odvojenog računa koje u izdanju nema stoji među letvama bez
+// prognoze s napomenom izdavača; letva koja u izdanju jest (satni lanac bez
+// dnevnog) i ostale napomene odvojenog računa ne ulaze.
+func TestOdvojenaBezIzdanjaZaPomocnika(t *testing.T) {
+	u := []prognoza.Upozorenje{
+		{Vrsta: prognoza.VrstaOdvojeni, Tezina: prognoza.TezinaNapomena, Letva: "p-ricica",
+			Opis: "nema dnevne prognoze, jer od 3. 12. u 22 h nema mjerenja"},
+		{Vrsta: prognoza.VrstaOdvojeni, Tezina: prognoza.TezinaNapomena, Letva: "p-potok", Opis: "nema prognoze: kvar"},
+		{Vrsta: prognoza.VrstaOdvojeni, Tezina: prognoza.TezinaNapomena, Letva: "p-donja", Opis: "nema dnevne prognoze, jer kvar"},
+		{Vrsta: prognoza.VrstaOdvojeni, Tezina: prognoza.TezinaNapomena, Letva: "p-jezero", Opis: "nema mjerenja, a prognoza se računa iz uzvodnih letvi"},
+		{Vrsta: prognoza.VrstaOdvojeni, Tezina: prognoza.TezinaUpozorenje, Opis: "nema prognoze za nijednu letvu"},
+	}
+	postaje := map[string]models.Station{"p-ricica": {Name: "Ričica"}}
+	pis := pisacUpozorenja{postaje: postaje}
+	bez := bezPrognoze(pis, u, []PregledLetve{{Letva: "p-donja"}, {Letva: "p-jezero"}}, postaje)
+	if len(bez) != 2 || bez[0].Letva != "p-ricica" || bez[0].Ime != "Ričica" || bez[1].Letva != "p-potok" {
+		t.Fatalf("bez prognoze: %+v", bez)
+	}
+	if !strings.HasPrefix(bez[0].Zasto, "Ričica: nema dnevne prognoze") || !strings.Contains(bez[0].Zasto, "nema mjerenja") {
+		t.Errorf("razlog: %q", bez[0].Zasto)
+	}
+	if n, _ := napomeneLetve(pis, u, "p-ricica"); len(n) != 1 || n[0].Sto != bez[0].Zasto {
+		t.Errorf("napomena uz letvu: %+v", n)
+	}
+	// dva razloga za istu letvu: jedna stavka, razlozi u nastavku
+	dva := append(u, prognoza.Upozorenje{Vrsta: prognoza.VrstaOdvojeni, Tezina: prognoza.TezinaNapomena, Letva: "p-ricica",
+		Opis: prognoza.OpisBezPrognoze + ": kvar"})
+	bez = bezPrognoze(pis, dva, []PregledLetve{{Letva: "p-donja"}, {Letva: "p-jezero"}}, postaje)
+	if len(bez) != 2 || !strings.HasPrefix(bez[0].Zasto, "Ričica: nema dnevne prognoze") ||
+		!strings.HasSuffix(bez[0].Zasto, " Nema prognoze: kvar.") || strings.Count(bez[0].Zasto, "Ričica") != 1 {
+		t.Errorf("dva razloga: %+v", bez)
 	}
 }
 
@@ -361,5 +397,20 @@ func TestLedZaPomocnika(t *testing.T) {
 	}
 	if b := l.Stanja[2]; b.Postaja.Kod != "batina" || !b.Ima || b.FDD != 54 {
 		t.Errorf("Batina: %+v", b)
+	}
+}
+
+// Razlog bez prognoze piše se bez imena letve na početku, velikim slovom;
+// razlog koji ne počinje imenom ostaje kakav jest.
+func TestBezImena(t *testing.T) {
+	for _, c := range []struct{ zasto, ime, hoce string }{
+		{"Letva Probna: ulaz kasni", "Letva Probna", "Ulaz kasni"},
+		{"ulaz kasni", "Letva Probna", "ulaz kasni"},
+		{"Letva Probna: ", "Letva Probna", "Letva Probna: "},
+		{"Letva Probna: čeka gornju", "Letva Probna", "Čeka gornju"},
+	} {
+		if s := bezImena(c.zasto, c.ime); s != c.hoce {
+			t.Errorf("bezImena(%q) = %q, hoće %q", c.zasto, s, c.hoce)
+		}
 	}
 }

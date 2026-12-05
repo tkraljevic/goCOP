@@ -2286,7 +2286,16 @@ func (s *Server) SetKvaroviMjerila(k KvaroviMjerila) { s.kvarovi = k }
 // SetSitoPrognoze daje stranici Prognoze sito očitanja: što prognoza ne
 // uzima kao mjerenje, ne ulazi ni u srednjak dana letvi iz susjeda ni u
 // jutro i mjerilo uzdužnog profila.
-func (s *Server) SetSitoPrognoze(k SitoOcitanja) { s.sito = k }
+// Isto sito čisti i krajnosti iz očitanja na stranici letve i u
+// get_station.
+func (s *Server) SetSitoPrognoze(k SitoOcitanja) {
+	s.sito = k
+	s.readingService.SetSitoKrajnosti(sitoKrajnosti(s.trenutnoSito))
+}
+
+// trenutnoSito je sito koje poslužitelj sada ima; krajnosti ga pitaju pri
+// svakom čitanju.
+func (s *Server) trenutnoSito() SitoOcitanja { return s.sito }
 
 // SetPricuvno daje poslužitelju račun pričuvnog Excela prognoze (veze iz
 // arhive i predupis tuđih prognoza); bez njega se Excel ne nudi.
