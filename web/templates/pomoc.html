@@ -1037,7 +1037,7 @@
     <p>Kartica dionice pokazuje obranu koja traje i broj zabilježenih. Cijela povijest obrana vodi
       se na historijatu mjerodavne letve, pod <em>Obrane vođene po ovoj letvi</em>.</p>
     <p>Uz razdoblje obrane program bilježi i kad je vodostaj na mjerodavnoj letvi prešao prag
-      pripremnog stanja. Bilježi ga kad se razdoblje prvi put upisuje: pri ovjeri akta ili kad akt
+      pripremnog stanja. Prvi put ga traži kad se razdoblje upisuje: pri ovjeri akta ili kad akt
       stupi na snagu.</p>
     <p>Program tada gleda očitanja od 14 dana prije početka obrane do tog trenutka. Ako je
       vodostaj do tada dosegao prag, zabilježi prvo očitanje na pragu ili iznad njega.</p>
@@ -1051,12 +1051,11 @@
     <p>Proglašenje prije prijelaza nije greška. Obrana se redovito proglašava ispred vode, po
       prognozi ili po stanju nasipa. Na Batini je razlika sati, a na Belišću zna biti tjedana, i
       to je podatak.</p>
-    <p><strong>Voda prijeđe prag poslije.</strong> Prijelaz koji dođe poslije upisa razdoblja
-      program ne bilježi. Razlika se zato vidi samo kad voda prijeđe prag nakon početka obrane, a
-      prije ovjere akta.</p>
-    <p>Kad se obrana proglasi ispred vode, a akt se odmah ovjeri, prijelaza u zapisu nema. Kartica
-      dionice tada, dok obrana traje, piše da vodostaj još nije prešao prag pripremnog stanja. To
-      piše i kad ga je voda u međuvremenu prešla.</p>
+    <p><strong>Voda prijeđe prag poslije.</strong> Kad je obrana proglašena dok je voda još bila
+      ispod praga, program dok obrana traje svakih deset minuta gleda očitanja letve. Prijelaz
+      upiše čim ga očitanja pokažu.</p>
+    <p>Dok prijelaza nema, kartica dionice piše da vodostaj još nije prešao prag pripremnog
+      stanja. Voda koja prijeđe prag nakon prestanka obrane toj se obrani ne upisuje.</p>
 
     <h3 id="dionica-ljudi">Tko je zadužen</h3>
     <p>Ljudi se ne upisuju na dionicu izravno nego kroz <strong>dužnosti</strong>. Djelatnik
@@ -1602,8 +1601,15 @@
     <p><strong>Lažni skok.</strong> Isto tako se ne upisuje lažni skok s preuzimanja. To je vodostaj
       koji odskoči više nego što ta letva inače skače u satu (najmanje 50 cm), a iduće očitanje se
       vrati na staru razinu. I on se broji kao odbačen, npr. <em>zadnje skok na 830 cm</em>.</p>
-    <p>Skok koji iduće očitanje potvrdi upisuje se normalno. Ručno upisano očitanje na skok se ne
-      provjerava. Prognoza takve vrijednosti ne uzima i to napiše uz izdanje.</p>
+    <p>Skok nakon kojeg iduće očitanje ostane na novoj razini upisuje se normalno. Lažni skok
+      prognoza ne uzima i to napiše uz izdanje. Ručno upisano očitanje na skok se ne
+      provjerava.</p>
+    <p><strong>Skok u stepenicama.</strong> Kad iduće očitanje ode još dalje u istom smjeru,
+      program s odlukom čeka najviše 6 sati. Vrati li se niz na staru razinu ili ode više od 100 cm
+      iznad najvišeg zabilježenog vodostaja letve (vidi niže), skok se odbacuje. Kad se niz zaustavi i dva očitanja zaredom stoje blizu, skok se
+      upisuje. Što ni nakon 6 sati nije odlučeno, odbacuje se. Zato se pravi brzi val na letvi
+      može upisati i do 6 sati kasnije. Ako voda više od 6 sati raste brže nego što letva inače
+      skače u satu, dio tog vala se odbaci, pa ga upiši rukom.</p>
     <p><strong>Iznad najvišeg zabilježenog.</strong> Ne upisuje se ni vodostaj s preuzimanja koji je
       više od 100 cm iznad najvišeg zabilježenog vodostaja te letve, npr. 1340 cm na letvi kojoj je
       najviši zabilježeni 700 cm. To nije voda nego kvar mjernog uređaja, recimo kad se zaledi. Ne
@@ -3601,7 +3607,7 @@
     <p><strong>Zatvoren dnevnik.</strong> Kad se dnevnik obrane u međuvremenu zatvori, nacrt iz te
       obrane više se ne može ovjeriti. Tada treba novi nacrt.</p>
     <p><strong>Pitanje uz „Vrijedi od”.</strong> Vrijeme više od 24 sata unatrag ili više od 3 dana
-      unaprijed prolazi tek kad potvrdiš pitanje „Vrijedi od je … – jeste li sigurni?”. Prvo je akt
+      unaprijed prolazi tek kad potvrdiš pitanje „Vrijedi od je … – je li to točno?”. Prvo je akt
       unesen naknadno, a drugo najava. Potvrda se bilježi uz akt.</p>
     <p>Nacrt koji tu potvrdu nema pitanje dobiva pri ovjeri, u goCOP-u i skenom. To je nacrt
       sastavljen dok je vrijeme bilo u uobičajenom rasponu.</p>
@@ -4361,8 +4367,9 @@
       uključi isključen račun s takvom adresom i to javi kao upozorenje.</p>
 
     <h3 id="users-tudjim-ocima">Gledanje tuđim očima</h3>
-    <p>Administrator može <em>gledati program tuđim očima</em>: provjeriti što neki djelatnik vidi.
-      Zadano je taj pogled samo za čitanje.</p>
+    <p>Globalni administrator može <em>gledati program tuđim očima</em>: provjeriti što neki
+      djelatnik vidi. Pogled otvara gumb <em>Pregled tuđim očima</em> na stranici tog djelatnika. Zadano je taj pogled
+      samo za čitanje.</p>
     <p>Tuđim očima ne otvaraju se tuđi sandučić e-pošte, tuđi potpis e-pošte ni sken vlastoručnog
       potpisa. Akt se tuđim očima ne ovjerava, ni u goCOP-u ni skenom, i ne poništava.</p>
     <p>Ni uz uključene upise tuđim očima ne poništava se lozinka i ne uključuje ni ne isključuje
