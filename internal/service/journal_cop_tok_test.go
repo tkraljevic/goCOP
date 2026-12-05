@@ -106,8 +106,8 @@ func TestTokDnevnikaCOPa(t *testing.T) {
 	if err := s.DodajZapisCOP(ctx, dezurni, podrucni, o, &izmjena, &kasno); err == nil {
 		t.Fatal("zaključen dnevnik primio zapis poslije kraja")
 	}
-	// Samo voditelj COP-a ovjerava završeni dnevnik. Uprava sektora ga prima
-	// na znanje, ali ne daje drugi potpis.
+	// Samo voditelj COP-a ili zamjenik ovjerava završeni dnevnik. Uprava
+	// sektora ga prima na znanje, ali ne daje drugi potpis.
 	sektor := &models.User{ID: uuid.New(), FullName: "Rukovoditelj sektora", Duties: []models.Duty{{Role: models.RoleSectorLeader, SectorID: &b, IsActive: true}}}
 	if err := s.PripremiOvjeruCOP(sektor, uprava, &izmjena, time.Now()); err == nil {
 		t.Fatal("rukovoditelj sektora ovjerio dnevnik COP-a")

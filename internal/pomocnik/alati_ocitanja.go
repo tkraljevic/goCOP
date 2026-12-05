@@ -3,8 +3,6 @@ package pomocnik
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"fmt"
 	"math"
 	"strings"
 	"time"
@@ -30,14 +28,13 @@ const kasniNakon = 36 * time.Hour
 func alatGetReadings(iz IzvoriOcitanja) Alat {
 	return Alat{
 		Ime: "get_readings",
-		Opis: "Očitanja jedne letve za razdoblje, najnovije prvo, kao tablica na stranici letve: vrijeme u našem " +
-			"vremenu (Europe/Zagreb, s pomakom), vodostaj, izvor (ručno, javna stranica, telemetrija, arhiva), " +
-			"kvaliteta, vrijednost uređaja i ispravak po ručnom, bilješke, ledena pojava i stadij obrane po pragovima letve. " +
-			"Zadano zadnjih 7 dana, najviše 31 dan po upitu.",
+		Opis: "Zovi za tijek jedne letve kroz razdoblje do 31 dan, najnovije prvo: kako je rasla ili padala, " +
+			"ručna očitanja i telemetrija, ispravci i led. Zadano zadnjih 7 dana. Ne za sadašnji vodostaj s " +
+			"vremenom očitanja (get_station) ni za rekorde i stare valove (get_history).",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
-			`"station":{"type":"string","description":"id, šifra ili ime letve iz list_stations"},` +
-			`"from":{"type":"string","description":"početak, npr. 2026-03-01 ili 2026-03-01T07:00 (naše vrijeme)"},` +
+			`"station":{"type":"string","description":"šifra ili ime letve"},` +
+			`"from":{"type":"string","description":"početak, YYYY-MM-DD ili YYYY-MM-DDTHH:MM (naše vrijeme); izostavi za zadnjih 7 dana"},` +
 			`"to":{"type":"string","description":"kraj, isti oblik; zadano sada; sam datum znači do kraja dana"},` +
 			`"limit":{"type":"integer","minimum":1,"maximum":2000,"description":"najviše očitanja (zadano 500)"}},` +
 			`"required":["station"],"additionalProperties":false}`),
@@ -48,11 +45,9 @@ func alatGetReadings(iz IzvoriOcitanja) Alat {
 func alatGetLatestReadings(iz IzvoriOcitanja) Alat {
 	return Alat{
 		Ime: "get_latest_readings",
-		Opis: "Zadnje stanje letava koje korisnik vidi, kao stranica Očitanja: zadnji vodostaj, vrijeme u našem " +
-			"vremenu, koliko je star i kasni li (više od 36 sati), izvor, promjena prema prethodnom očitanju i " +
-			"stadij obrane po pragovima letve. Po izboru samo jedna voda, sektor ili branjeno područje. " +
-			"Ne traži po imenu i nema polje query: za jednu letvu pozovi get_station ili get_readings, " +
-			"a ime letve ili objekta prvo nađi s list_stations ili list_structures.",
+		Opis: "Zovi za stanje svih letava sada, ili na jednoj vodi, sektoru ili području. change_cm je promjena " +
+			"prema prethodnom očitanju, ne za 24 sata. Ne traži po imenu letve: sadašnji vodostaj jedne letve s " +
+			"vremenom očitanja daje get_station.",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` + filtriLetava + `},` +
 			`"additionalProperties":false}`),
@@ -84,6 +79,7 @@ type OdgovorOcitanja struct {
 	Total     int          `json:"total"`
 	Truncated bool         `json:"truncated"`
 	Readings  []OcitanjeJa `json:"readings"`
+	Note      string       `json:"note,omitempty"` // napomena uz prazan popis
 }
 
 // OcitanjeJa je jedno očitanje letve
@@ -134,6 +130,7 @@ func (iz IzvoriOcitanja) getReadings(ctx context.Context, _ Korisnik, ulaz json.
 	for _, rd := range sva[:min(len(sva), u.granica())] {
 		out.Readings = append(out.Readings, iz.ocitanjeJa(st, rd))
 	}
+	out.Note = napomenaPraznog(out.Total, "proširi razdoblje (najviše 31 dan)")
 	return out, nil
 }
 
@@ -158,12 +155,12 @@ func (u upitOcitanja) razdoblje(sad time.Time) (time.Time, time.Time, error) {
 		return time.Time{}, time.Time{}, err
 	}
 	if od.After(do) {
-		return time.Time{}, time.Time{}, errors.New("početak razdoblja je iza kraja")
+		return time.Time{}, time.Time{}, upita("Početak razdoblja (from) je iza kraja (to). Pozovi ponovno s from prije to.")
 	}
 	// u kalendarskim danima, ne u satima: cijeli listopad (1.–31., do
 	// 23:59:59) ima 744 sata i još sat zbog prelaska na zimsko vrijeme
 	if do.After(od.AddDate(0, 0, int(najduljeRazdoblje/(24*time.Hour)))) {
-		return time.Time{}, time.Time{}, errors.New("razdoblje je dulje od 31 dan; podijeli ga u više upita")
+		return time.Time{}, time.Time{}, upita("Razdoblje je dulje od 31 dan. Podijeli ga u više poziva od najviše 31 dan.")
 	}
 	return od, do, nil
 }
@@ -193,7 +190,7 @@ func procitajTrenutak(s string, krajDana bool) (time.Time, error) {
 	}
 	dan, err := time.ParseInLocation(time.DateOnly, s, models.Zagreb)
 	if err != nil {
-		return time.Time{}, fmt.Errorf("vrijeme %q nije u obliku 2026-03-10 ili 2026-03-10T07:00", s)
+		return time.Time{}, upita("Vrijeme „%s” nije u obliku 2026-03-10 ili 2026-03-10T07:00. Pozovi ponovno s vremenom u tom obliku.", s)
 	}
 	if krajDana {
 		return dan.AddDate(0, 0, 1).Add(-time.Second), nil
@@ -268,6 +265,7 @@ type OdgovorZadnjih struct {
 	Total           int        `json:"total"`
 	WithoutReadings int        `json:"without_readings"`
 	Stations        []ZadnjeJa `json:"stations"`
+	Note            string     `json:"note,omitempty"` // napomena uz prazan popis
 }
 
 // ZadnjeJa je zadnje očitanje jedne letve
@@ -308,6 +306,7 @@ func (iz IzvoriOcitanja) getLatestReadings(ctx context.Context, _ Korisnik, ulaz
 		out.Stations = append(out.Stations, zadnjeJa(l, sad))
 	}
 	out.Total = len(out.Stations)
+	out.Note = napomenaPraznog(out.Total, savjetFiltra)
 	return out, nil
 }
 

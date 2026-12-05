@@ -31,12 +31,12 @@ type TudaTocka struct {
 func alatCompareForecasts(iz IzvoriPrognoze) Alat {
 	return Alat{
 		Ime: "compare_forecasts",
-		Opis: "Naša prognoza letve (vrijednost na zaslonu) uz mađarsku (hydroinfo.hu), srpsku (hidmet.gov.rs) i " +
-			"austrijsku (noel.gv.at) za iste ciljne sate, gdje ih ima. Za svaku tuđu kaže koje je njezino izdanje " +
-			"bilo u našem izdanju, a koje je stiglo poslije. Zadano zadnje naše izdanje i svi sati tuđih prognoza.",
+		Opis: "Zovi za mađarsku, srpsku ili austrijsku prognozu letve i za usporedbu s našom. in_issue_* je tuđe " +
+			"izdanje koje je bilo u našem izdanju, newer_* je stiglo poslije. Samo našu prognozu daje get_forecast.",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` + ulazLetvePrognoze + `,` +
-			`"target":{"type":"string","description":"samo jedan ciljni sat, npr. 2026-03-12T07:00 (naše vrijeme)"}},` +
+			`"issued_at":{"type":"string","description":"sat našeg izdanja, YYYY-MM-DDTHH:MM (naše vrijeme); zadano zadnje"},` +
+			`"target":{"type":"string","description":"jedan ciljni sat, isti oblik; bez njega svi sati tuđih prognoza"}},` +
 			`"required":["station"],"additionalProperties":false}`),
 		Izvedi: iz.compareForecasts,
 	}

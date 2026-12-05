@@ -274,64 +274,108 @@ func (s *ZidService) Zadnji(ctx context.Context, perms *models.UserPermissions, 
 	if f.Limit <= 0 {
 		f.Limit = 50
 	}
+	return s.skupi(ctx, perms, f, krugovaStranice)
+}
+
+// Koliko komada knjige (po 200 verzija) čita stranica zida, a koliko
+// brojanje, i najviše događaja koje brojanje broji
+const (
+	krugovaStranice = 20
+	krugovaBrojanja = 100
+	najviseBrojanja = 10000
+)
+
+// Prebroji kaže koliko događaja prolazi filtar u cijelom razdoblju, bez
+// obzira na stranicu (Limit i Prije se ne gledaju). Potpuno je false kad je
+// brojanje stalo na granici, pa je broj najmanje toliki.
+func (s *ZidService) Prebroji(ctx context.Context, perms *models.UserPermissions, f FiltarZida) (int, bool, error) {
+	f.Prije, f.Limit = "", najviseBrojanja
+	out, dalje, err := s.skupi(ctx, perms, f, krugovaBrojanja)
+	return len(out), dalje == "", err
+}
+
+// skupi čita knjigu u komadima, najviše krugova puta, dok ne skupi f.Limit
+// vidljivih događaja; vraća i oznaku za listanje unatrag
+func (s *ZidService) skupi(ctx context.Context, perms *models.UserPermissions, f FiltarZida, krugova int) ([]Dogadjaj, string, error) {
 	f.Skriveni = s.skriveniIzvodjacu(perms, f.Skriveni)
 	entiteti := entitetiZida(f)
 	podrucja := s.podrucjaPoSektoru()
 	c := &opisivac{s: s, ctx: ctx, journali: map[string]*models.Journal{}, dionice: map[string]*models.Section{},
 		vrste: map[string]*models.VrstaSredstva{}, skladista: map[string]*models.Skladiste{}, imena: map[string]string{}, postaje: map[string]*models.Station{},
 		podrucja: podrucja}
-	var out []Dogadjaj
-	prije := f.Prije
-	videneVeze := map[string]bool{}
+	sk := &skupljacZida{s: s, perms: perms, f: f, c: c, podrucja: podrucja, prije: f.Prije, videneVeze: map[string]bool{}}
 	// knjiga se čita u komadima dok se ne skupi dovoljno vidljivih događaja
-	for krug := 0; krug < 20 && len(out) < f.Limit; krug++ {
-		verzije, err := s.rec.Recent(ctx, entiteti, prije, f.Od, f.Do, 200)
+	for krug := 0; krug < krugova && len(sk.out) < f.Limit; krug++ {
+		verzije, err := s.rec.Recent(ctx, entiteti, sk.prije, f.Od, f.Do, 200)
 		if err != nil {
 			return nil, "", err
 		}
 		if len(verzije) == 0 {
-			prije = ""
+			sk.prije = ""
 			break
 		}
-		c.ucitajBrisanjaOcitanja(verzije)
-		for i, v := range verzije {
-			prije = v.VersionID
-			d, ok := c.opisiPromjenu(v)
-			if !ok {
-				continue
-			}
-			if k := kljucPoteza(v); k != "" {
-				if videneVeze[k] {
-					continue
-				}
-				videneVeze[k] = true
-			}
-			if !s.vidiRedak(perms, d, podrucja) {
-				continue
-			}
-			if !d.pripadaSektoru(f.Sektor) {
-				continue
-			}
-			if f.AreaID > 0 && d.AreaID != f.AreaID {
-				continue
-			}
-			if f.Osoba != "" && !strings.Contains(strings.ToLower(d.Tko), strings.ToLower(f.Osoba)) {
-				continue
-			}
-			out = append(out, d)
-			if len(out) >= f.Limit {
-				prije = krajPoteza(verzije[i+1:], videneVeze, prije)
-				break
-			}
-		}
+		sk.komad(verzije)
 		if len(verzije) < 200 {
-			if len(out) < f.Limit {
-				prije = ""
+			if len(sk.out) < f.Limit {
+				sk.prije = ""
 			}
 			break
 		}
 	}
-	return out, prije, nil
+	return sk.out, sk.prije, nil
+}
+
+// skupljacZida skuplja vidljive događaje kroz komade knjige
+type skupljacZida struct {
+	s          *ZidService
+	perms      *models.UserPermissions
+	f          FiltarZida
+	c          *opisivac
+	podrucja   map[int]string
+	prije      string
+	videneVeze map[string]bool
+	out        []Dogadjaj
+}
+
+// komad opisuje jedan komad knjige i uzima događaje koji prolaze filtar;
+// staje kad ih je f.Limit
+func (k *skupljacZida) komad(verzije []ledger.Version) {
+	k.c.ucitajBrisanjaOcitanja(verzije)
+	for i, v := range verzije {
+		k.prije = v.VersionID
+		d, ok := k.c.opisiPromjenu(v)
+		if !ok || k.vidjenPotez(v) || !k.prolazi(d) {
+			continue
+		}
+		k.out = append(k.out, d)
+		if len(k.out) >= k.f.Limit {
+			k.prije = krajPoteza(verzije[i+1:], k.videneVeze, k.prije)
+			return
+		}
+	}
+}
+
+// vidjenPotez: redak poteza čiji je par već uzet (kljucPoteza); prvi redak
+// poteza se zapamti
+func (k *skupljacZida) vidjenPotez(v ledger.Version) bool {
+	kljuc := kljucPoteza(v)
+	if kljuc == "" {
+		return false
+	}
+	if k.videneVeze[kljuc] {
+		return true
+	}
+	k.videneVeze[kljuc] = true
+	return false
+}
+
+// prolazi: osoba smije vidjeti redak, a redak je u sektoru, području i od
+// osobe iz filtra
+func (k *skupljacZida) prolazi(d Dogadjaj) bool {
+	f := k.f
+	return k.s.vidiRedak(k.perms, d, k.podrucja) && d.pripadaSektoru(f.Sektor) &&
+		(f.AreaID <= 0 || d.AreaID == f.AreaID) &&
+		(f.Osoba == "" || strings.Contains(strings.ToLower(d.Tko), strings.ToLower(f.Osoba)))
 }
 
 // kljucPoteza: redci jednog upisa poteza sredstava (prijenos, punjenje,

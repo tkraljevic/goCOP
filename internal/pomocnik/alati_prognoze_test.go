@@ -363,7 +363,7 @@ func TestGetSnow(t *testing.T) {
 
 func TestNemaIzdanja(t *testing.T) {
 	if !errors.Is(ErrNemaIzdanja, ErrBezIzdanja) || errors.Is(ErrBezIzdanja, ErrNemaIzdanja) ||
-		ErrNemaIzdanja.Error() != "na ovom računalu još nema nijednog izdanja prognoze" {
+		!strings.Contains(ErrNemaIzdanja.Error(), "Ne ponavljaj poziv") {
 		t.Fatal(ErrNemaIzdanja)
 	}
 }
