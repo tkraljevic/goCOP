@@ -182,6 +182,104 @@ func TestKrugUskoro(t *testing.T) {
 	}
 }
 
+// Uz svaku minutu satnog kruga, svako trajanje kruga i kad god je program
+// pokrenut, sažimanje krene najkasnije minutu nakon što termin postane
+// slobodan, a ne krene kad slobodan nije. Dug krug koji počne u terminu i
+// završi prije 3:25 tako ne odgodi sažimanje do sutra. S provjerom svakih
+// 10 minuta krug od :15 do :28 ostavljao je slobodni dio termina kraći od
+// razmaka, pa se sažimanje uz nesretno vrijeme pokretanja nije dogodilo.
+func TestSazimanjeKreneCimJeTerminSlobodan(t *testing.T) {
+	dnevnikTesta(t)
+	noc := time.Date(2026, 12, 3, 0, 0, 0, 0, models.Zagreb) // četvrtak
+	trajanja := []time.Duration{0, 30 * time.Second, 5 * time.Minute, 17 * time.Minute, 24 * time.Minute}
+	for minuta := range 60 {
+		for _, trajanje := range trajanja {
+			krug := krugKoji(minuta, trajanje)
+			slobodno, ima := prviSlobodanTrenutak(noc, minuta, krug)
+			for _, pomak := range []time.Duration{0, 17 * time.Second, 59 * time.Second} {
+				prva := noc.Add(2*time.Hour + 30*time.Minute + pomak)
+				krenulo, ok := prvoSazimanje(prva, minuta, krug)
+				if ok != ima || ok && (krenulo.Before(slobodno) || krenulo.Sub(slobodno) >= time.Minute) {
+					t.Errorf("krug u :%02d traje %s, provjere od %s: slobodno od %s (%v), krenulo u %s (%v)", minuta, trajanje,
+						prva.Format("15:04:05"), slobodno.Format("15:04:05"), ima, krenulo.Format("15:04:05"), ok)
+				}
+			}
+		}
+	}
+}
+
+// krugKoji javlja radi li u zadanom trenutku krug koji počinje u zadanoj
+// minuti svakog sata i traje zadano
+func krugKoji(minuta int, trajanje time.Duration) func(time.Time) bool {
+	return func(sad time.Time) bool {
+		pocetak := sad.Truncate(time.Hour).Add(time.Duration(minuta) * time.Minute)
+		if pocetak.After(sad) {
+			pocetak = pocetak.Add(-time.Hour)
+		}
+		return sad.Sub(pocetak) < trajanje
+	}
+}
+
+// prviSlobodanTrenutak je prva sekunda noćnog termina u kojoj krug nije
+// blizu i ne radi; ok je false kad takve nema
+func prviSlobodanTrenutak(noc time.Time, minuta int, krug func(time.Time) bool) (time.Time, bool) {
+	for sad := noc.Add(3 * time.Hour); sad.Before(noc.Add(4 * time.Hour)); sad = sad.Add(time.Second) {
+		if uProzoru(sad) && !krugUskoro(sad, minuta) && !krug(sad) {
+			return sad, true
+		}
+	}
+	return time.Time{}, false
+}
+
+// prvoSazimanje prođe provjerama sat i pol od prve i vrati kad je sažimanje
+// krenulo; ok je false kad te noći nije krenulo
+func prvoSazimanje(prva time.Time, minuta int, krug func(time.Time) bool) (time.Time, bool) {
+	var sad time.Time
+	n := &nocnoSazimanje{
+		trajeObrana: func(time.Time) (bool, error) { return false, nil },
+		minutaKruga: minuta,
+		radi:        func(posao string) bool { return posao == potrosnja.SatniKrug && krug(sad) },
+	}
+	for sad = prva; sad.Before(prva.Add(90 * time.Minute)); sad = sad.Add(razmakSazimanja) {
+		if n.jednomNocu(context.Background(), sad); n.dan != "" {
+			return sad, true
+		}
+	}
+	return time.Time{}, false
+}
+
+// Dok krug traje, sažimanje svake minute pita smije li, a da čeka upiše u
+// dnevnik samo jednom po noći. Krene u minuti u kojoj je krug završio.
+func TestSazimanjeCekaJednomUDnevniku(t *testing.T) {
+	ctx := context.Background()
+	d := dnevnikTesta(t)
+	b, put := bazaSPraznim(t)
+	n := sazimanjeZaTest(b, put, 1<<40, false)
+	n.minutaKruga = 5
+	krug := krugKoji(5, 17*time.Minute) // 3:05–3:22
+	var sad time.Time
+	n.radi = func(posao string) bool { return posao == potrosnja.SatniKrug && krug(sad) }
+	noc := time.Date(2026, 12, 3, 3, 0, 30, 0, models.Zagreb)
+	for sad = noc; sad.Before(noc.Add(22 * time.Minute)); sad = sad.Add(time.Minute) {
+		n.jednomNocu(ctx, sad)
+	}
+	if praznoU(t, b) == 0 {
+		t.Fatal("sažeto prije kruga ili dok krug traje")
+	}
+	n.jednomNocu(ctx, sad) // 3:22:30
+	if praznoU(t, b) != 0 {
+		t.Error("nije sažeto u minuti u kojoj je krug završio")
+	}
+	if c := strings.Count(d.String(), "čeka"); c != 1 {
+		t.Errorf("„čeka” u dnevniku %d puta: %q", c, d.String())
+	}
+	sad = noc.AddDate(0, 0, 1)
+	n.jednomNocu(ctx, sad)
+	if c := strings.Count(d.String(), "čeka"); c != 2 {
+		t.Errorf("iduće noći „čeka” u dnevniku %d puta", c)
+	}
+}
+
 // Brisanje i prorjeđivanje ne kreću od 2:50 do 3:25, osim subotom
 func TestBlizuSazimanja(t *testing.T) {
 	for _, c := range []struct {
