@@ -107,8 +107,8 @@ func TestTrazi(t *testing.T) {
 	if len(p) != 2 || p[0].Vrsta != VrstaPomoc || p[0].Poveznica != "/pomoc#dionica-obrana" {
 		t.Fatalf("pogoci %+v", p)
 	}
-	if p[1].Kljuc != "stadij-obrane" || len(p[1].Alati) != 1 || p[1].Kada == "" {
-		t.Errorf("sjemenka bez alata ili kad: %+v", p[1])
+	if p[1].Kljuc != "stadij-obrane" || p[1].Poveznica != "uputa:stadij-obrane" || !p[1].Uputa() || p[1].Isjecak == "" {
+		t.Errorf("uputa bez poveznice ili isječka: %+v", p[1])
 	}
 	if p := trazi(t, z, "obrane", 1); len(p) != 1 {
 		t.Errorf("najviše jedan, dobio %d", len(p))

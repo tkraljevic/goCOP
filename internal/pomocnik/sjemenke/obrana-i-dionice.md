@@ -2,7 +2,7 @@
 ime: obrana-i-dionice
 naslov: Obrana i dionice
 alati: get_defense_status, list_sections, get_section, list_events, list_watercourses, list_areas
-kada: kad korisnik pita traje li obrana, koji je stadij na dionici, tko ju je proglasio, što je na dionici ili što se događalo
+kada: kad korisnik pita traje li obrana, koji je stadij na dionici, tko ju je proglasio, tko je rukovoditelj područja, što je na dionici ili što se događalo
 ---
 ## Kojim alatom
 
@@ -11,7 +11,8 @@ kada: kad korisnik pita traje li obrana, koji je stadij na dionici, tko ju je pr
   uz `only_in_defense` samo one u obrani. Sa šifrom dionice daje i
   povijest obrana za razdoblje.
 - **Koje dionice postoje**, na kojoj vodi ili u kojem području:
-  `list_sections`.
+  `list_sections`; `query` traži i po imenu branjenog područja. Obalu
+  kaže `bank` („lijeva obala”); kad je nema, obalu ne dopisuj iz opisa.
 - **Sve o jednoj dionici** (poddionice, nasipi, objekti, ugrožena
   naselja, mjerodavne letve s pragovima, zaduženi): `get_section`.
 - **Što se događalo** (proglašenja, dnevnik COP-a, dežurstva, izvješća,
@@ -19,6 +20,10 @@ kada: kad korisnik pita traje li obrana, koji je stadij na dionici, tko ju je pr
 - **Ustroj**: sektori i branjena područja `list_areas`, vode
   `list_watercourses`. Vode jednog sektora (s dionicom ili letvom u
   njemu) daje `list_watercourses` sa `sector`.
+- **Tko je rukovoditelj obrane branjenog područja** ili zamjenik:
+  `list_areas`, polje `leaders` uz područje. Za „moje područje” najprije
+  `whoami`. Rukovoditelja obrane izvođača i ostale zadužene na dionici
+  daje `get_section`.
 - **Koliko čega ima**: zbrojeve čitaj iz polja, ne broji stavke sam.
   `list_areas` daje `total_sectors` i `total_areas`, `list_watercourses`
   daje `total`, a `list_structures` `total` i `total_by_kind`.
@@ -71,6 +76,12 @@ mjerodavna za više dionica. U `get_section` su pragovi u `thresholds`;
 prag bez broja, samo s tekstom iz dokumentacije, ne služi za račun.
 `documentation_gauges` su vodomjeri i kriteriji kako ih piše
 dokumentacija dionice, kao tekst.
+
+Ugrožena naselja u `get_section` stoje uz nasip iza kojeg su:
+`embankments[].territory`. U `territory` poddionice su naselja upisana za
+cijelu poddionicu, bez nasipa. Sva ugrožena naselja dionice, svako
+jednom, daje `territory` same dionice. Kad pitaju što je ugroženo ako
+popusti određeni nasip, čitaj naselja tog nasipa.
 
 ## Događanja
 

@@ -34,7 +34,7 @@ func TestPredanListZaCitanje(t *testing.T) {
 	const recenica = "List je predan i više se ne mijenja. Rukovoditelj ga još nije ovjerio."
 
 	moj := o.zovi(t, o.vodocuvar, "GET", "/vodocuvar/"+l.ID, nil).Body.String()
-	for _, x := range []string{`class="povratna-poveznica">← Moja knjiga`, "Dnevni list 7", `<span class="oznaka-stanja">čeka ovjeru</span>`, recenica, ">Današnji</a>", "<dt>Radno vrijeme</dt>", "<h2>Zadaci</h2>", `<span class="zadatak-oznaka OTVOREN">otvoren</span>`} {
+	for _, x := range []string{`class="povratna-poveznica">← Moja knjiga`, "Dnevni list 7", `<span class="oznaka-stanja">čeka ovjeru</span>`, recenica, ">Današnji list</a>", "<dt>Radno vrijeme</dt>", "<h2>Zadaci</h2>", `<span class="zadatak-oznaka OTVOREN">otvoren</span>`} {
 		if !strings.Contains(moj, x) {
 			t.Errorf("vodočuvar: na listu nema %q", x)
 		}
@@ -54,7 +54,7 @@ func TestPredanListZaCitanje(t *testing.T) {
 			t.Errorf("rukovoditeljica: na listu nema %q", x)
 		}
 	}
-	if strings.Contains(tudji, recenica) || strings.Contains(tudji, ">Današnji</a>") || strings.Contains(tudji, "Zadaj zadatak") {
+	if strings.Contains(tudji, recenica) || strings.Contains(tudji, ">Današnji list</a>") || strings.Contains(tudji, "Zadaj zadatak") {
 		t.Error("rukovoditeljica: na listu stoji rečenica za vodočuvara, „Današnji” ili zadavanje zadatka")
 	}
 	// redom kao na mobitelu: list, radnje, upis, zadaci
@@ -76,7 +76,7 @@ func TestPredanListZaCitanje(t *testing.T) {
 	if err := o.repo.Save(ctx, l2); err != nil {
 		t.Fatal(err)
 	}
-	if s := o.zovi(t, o.vodocuvar, "GET", "/vodocuvar/"+l2.ID, nil).Body.String(); strings.Contains(s, ">Današnji</a>") {
+	if s := o.zovi(t, o.vodocuvar, "GET", "/vodocuvar/"+l2.ID, nil).Body.String(); strings.Contains(s, ">Današnji list</a>") {
 		t.Error("današnji list ima poveznicu „Današnji”")
 	}
 }

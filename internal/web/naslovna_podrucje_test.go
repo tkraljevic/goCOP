@@ -186,7 +186,7 @@ func TestKarticaVodostajaPodrucja(t *testing.T) {
 	}
 }
 
-// Za riješiti rukovoditelja područja: ovjera, nepredani listovi, nove
+// Čeka tebe rukovoditelja područja: ovjera, nepredani listovi, nove
 // prijave svaka u svom retku, starije u jednom
 func TestKarticaZaRijesitiPodrucja(t *testing.T) {
 	dan := func(d int) time.Time { return time.Date(2026, 10, d, 0, 0, 0, 0, models.Zagreb) }
@@ -274,7 +274,7 @@ func TestNaslovnaRukovoditeljaBP(t *testing.T) {
 		"podrucje":        "Stanje područja trenutačno nije dostupno.",
 		"zadaci-podrucja": "Dnevnik vodočuvara trenutačno nije dostupan.",
 		"crpne-stanice":   "Očitanja objekata trenutačno nisu dostupna.",
-		"za-rijesiti":     "Nema ništa za riješiti.",
+		"za-rijesiti":     "Ništa te ne čeka.",
 	} {
 		if w := o.zovi("/naslovna/kartica/"+id, ruk).Body.String(); !strings.Contains(w, zeli) {
 			t.Errorf("%s bez izvora: %s", id, w)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -19,8 +20,13 @@ const (
 	VrstaPomoc         = "pomoc"
 )
 
-// najviseZnakovaPogotka: duži tekst pogotka (dugo poglavlje Pomoći) se reže
-const najviseZnakovaPogotka = 6000
+// Granice pogotka: prvi pogodak dolazi cijeli do najviseZnakovaPogotka
+// (podnaslov Pomoći ima do oko 2 500 znakova), a ostali kao isječak od
+// rijeciIsjecka riječi oko traženih riječi (oko 300 znakova)
+const (
+	najviseZnakovaPogotka = 2500
+	rijeciIsjecka         = 40
+)
 
 // Znanje je baza sjemenke.db uz gocop.db (kao prognoze.db i oborine.db):
 // ugrađene sjemenke, sjemenke administratora čvora, odlomci Pomoći i
@@ -161,20 +167,18 @@ func upisiOdlomke(ctx context.Context, tx *sql.Tx, odlomci []Odlomak) error {
 	return nil
 }
 
-// slaziKazalo slaže kazalo iznova iz svih sjemenki i odlomaka
+// slaziKazalo slaže kazalo iznova iz odjeljaka svih uputa (sjemenki) i
+// odlomaka Pomoći
 func slaziKazalo(ctx context.Context, tx *sql.Tx) error {
-	for _, q := range []string{
-		`DELETE FROM kazalo`,
-		`INSERT INTO kazalo (naslov, alati, kada, tekst, vrsta, kljuc, poveznica)
-			SELECT naslov, alati, kada, tekst, vrsta, ime, '' FROM sjemenke`,
-		`INSERT INTO kazalo (naslov, alati, kada, tekst, vrsta, kljuc, poveznica)
-			SELECT naslov, '', '', tekst, '` + VrstaPomoc + `', CAST(id AS TEXT), '/pomoc#' || sidro FROM odlomci_pomoci`,
-	} {
-		if _, err := tx.ExecContext(ctx, q); err != nil {
-			return err
-		}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM kazalo`); err != nil {
+		return err
 	}
-	return nil
+	if err := upisiUputeUKazalo(ctx, tx); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `INSERT INTO kazalo (naslov, alati, kada, tekst, vrsta, kljuc, poveznica)
+		SELECT naslov, '', '', tekst, ?, CAST(id AS TEXT), '/pomoc#' || sidro FROM odlomci_pomoci`, VrstaPomoc)
+	return err
 }
 
 // SpremiSjemenkuAdministratora upisuje ili zamijeni sjemenku administratora
@@ -224,42 +228,109 @@ func (z *Znanje) Sjemenke(ctx context.Context) ([]ZapisSjemenke, error) {
 	return out, rows.Err()
 }
 
-// Pogodak je jedan rezultat pretrage znanja s izvorom
+// Pogodak je jedan rezultat pretrage znanja: odjeljak upute (sjemenke)
+// ili odlomak Pomoći, s cijelim tekstom i isječkom oko traženih riječi
 type Pogodak struct {
-	Vrsta     string   `json:"kind"`
-	Kljuc     string   `json:"name"`
-	Naslov    string   `json:"title"`
-	Alati     []string `json:"tools,omitempty"`
-	Kada      string   `json:"when,omitempty"`
-	Tekst     string   `json:"text"`
-	Poveznica string   `json:"link,omitempty"`
+	Vrsta     string // VrstaPomoc, VrstaUgradjena ili VrstaAdministrator
+	Kljuc     string // ime upute ili broj odlomka Pomoći
+	Naslov    string
+	Tekst     string // cijeli tekst, do najviseZnakovaPogotka
+	Isjecak   string
+	Poveznica string // /pomoc#sidro ili uputa:ime#odjeljak
+	sidro     string // sidro odlomka Pomoći
+	podnaslov string // sidro podnaslova h3 kojem odlomak Pomoći pripada
+	poglavlje string // sidro poglavlja odlomka Pomoći
 }
 
-// Trazi vraća najviše n odlomaka sjemenki i Pomoći koji najbolje odgovaraju
-// upitu. Upit su obične riječi; svaka riječ traži i svoje oblike (početak
-// riječi), bez obzira na kvačice.
+// Uputa: pogodak je odjeljak upute, ne odlomak Pomoći
+func (p Pogodak) Uputa() bool { return p.Vrsta != VrstaPomoc }
+
+// odlomakH3 je odlomak samog podnaslova h3 (ne njegova h4)
+func (p Pogodak) odlomakH3() bool {
+	return !p.Uputa() && p.podnaslov != "" && p.sidro == p.podnaslov
+}
+
+// odlomakH4 je odlomak h4 s vlastitim sidrom ispod podnaslova h3
+func (p Pogodak) odlomakH4() bool {
+	return !p.Uputa() && p.podnaslov != "" && p.sidro != p.podnaslov
+}
+
+// Trazi vraća najviše n odjeljaka uputa i odlomaka Pomoći koji najbolje
+// odgovaraju upitu, bez ponavljanja (sazmiPogotke), s najboljim odlomkom
+// Pomoći na prvom mjestu (pomocPrva). Upit su obične riječi;
+// svaka riječ traži i svoje oblike (početak riječi), bez obzira na kvačice.
 func (z *Znanje) Trazi(ctx context.Context, upit string, n int) ([]Pogodak, error) {
 	izraz := izrazPretrage(upit)
 	if izraz == "" {
 		return nil, nil
 	}
-	rows, err := z.db.QueryContext(ctx, `SELECT vrsta, kljuc, naslov, alati, kada, tekst, poveznica
-		FROM kazalo WHERE kazalo MATCH ? ORDER BY bm25(kazalo, 5.0, 3.0, 2.0, 1.0) LIMIT ?`, izraz, n)
+	rows, err := z.db.QueryContext(ctx, `SELECT h.vrsta, h.kljuc, h.naslov, h.tekst, h.isjecak, h.poveznica,
+			COALESCE(o.sidro, ''), COALESCE(o.podnaslov, ''), COALESCE(o.poglavlje, '')
+		FROM (SELECT vrsta, kljuc, naslov, tekst, poveznica, snippet(kazalo, 3, '', '', '…', ?) AS isjecak,
+				bm25(kazalo, 5.0, 3.0, 2.0, 1.0) AS rang
+			FROM kazalo WHERE kazalo MATCH ? ORDER BY rang LIMIT ?) AS h
+		LEFT JOIN odlomci_pomoci o ON h.vrsta = ? AND o.id = CAST(h.kljuc AS INTEGER)
+		ORDER BY h.rang`, rijeciIsjecka, izraz, 3*n, VrstaPomoc)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var out []Pogodak
+	var sve []Pogodak
 	for rows.Next() {
 		var p Pogodak
-		var alati string
-		if err := rows.Scan(&p.Vrsta, &p.Kljuc, &p.Naslov, &alati, &p.Kada, &p.Tekst, &p.Poveznica); err != nil {
+		if err := rows.Scan(&p.Vrsta, &p.Kljuc, &p.Naslov, &p.Tekst, &p.Isjecak, &p.Poveznica, &p.sidro, &p.podnaslov, &p.poglavlje); err != nil {
 			return nil, err
 		}
-		p.Alati, p.Tekst = popisAlata(alati), skratiNa(p.Tekst, najviseZnakovaPogotka)
+		p.Tekst, p.Isjecak = skratiNa(p.Tekst, najviseZnakovaPogotka), strings.TrimSpace(p.Isjecak)
+		sve = append(sve, p)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return pomocPrva(sazmiPogotke(sve, n)), nil
+}
+
+// pomocPrva stavlja najbolji odlomak Pomoći na prvo mjesto, a ostale
+// ostavlja istim redom. Prvi pogodak dolazi cijeli, a model ga navodi kao
+// izvor; Pomoć je za korisnika, a uputa samo za model.
+func pomocPrva(p []Pogodak) []Pogodak {
+	i := slices.IndexFunc(p, func(x Pogodak) bool { return !x.Uputa() })
+	if i <= 0 {
+		return p
+	}
+	return slices.Concat(p[i:i+1], p[:i], p[i+1:])
+}
+
+// sazmiPogotke uzima prvih n pogodaka bez ponavljanja: ista poveznica samo
+// jednom, a podnaslov h3 se ne ponavlja uz svoj h4. Kad su pogođeni i h3 i
+// njegov h4, ostaje h4, na boljem od dva mjesta.
+func sazmiPogotke(sve []Pogodak, n int) []Pogodak {
+	var out []Pogodak
+	vidjeno := map[string]bool{}
+	mjestoH3 := map[string]int{} // podnaslov h3 → mjesto u out dok je ondje sam h3
+	imaH4 := map[string]bool{}
+	for _, p := range sve {
+		if len(out) == n {
+			break
+		}
+		if vidjeno[p.Poveznica] || (p.odlomakH3() && imaH4[p.podnaslov]) {
+			continue
+		}
+		vidjeno[p.Poveznica] = true
+		if p.odlomakH4() {
+			imaH4[p.podnaslov] = true
+			if i, ok := mjestoH3[p.podnaslov]; ok {
+				out[i] = p
+				delete(mjestoH3, p.podnaslov)
+				continue
+			}
+		}
+		if p.odlomakH3() {
+			mjestoH3[p.podnaslov] = len(out)
+		}
 		out = append(out, p)
 	}
-	return out, rows.Err()
+	return out
 }
 
 // najviseRijeciUpita: dugi upit ne raste u golem izraz pretrage

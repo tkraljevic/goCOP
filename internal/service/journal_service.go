@@ -951,7 +951,7 @@ func (s *JournalService) PripremiOvjeruCOP(u *models.User, _ *models.UserPermiss
 		return errors.New("ovjera zahtijeva dnevnik COP-a i prijavljenu osobu")
 	}
 	if !s.VoditeljCOP(u, j) {
-		return errors.New("dnevnik ovjerava voditelj COP-a odgovoran za dežurstva")
+		return errors.New("dnevnik ovjerava voditelj COP-a ili zamjenik")
 	}
 	if j.EndedAt == nil {
 		return errors.New("prije ovjere upiši kraj dežurstva")
@@ -968,19 +968,16 @@ func (s *JournalService) PripremiOvjeruCOP(u *models.User, _ *models.UserPermiss
 	return nil
 }
 
+// VoditeljCOP javlja je li osoba voditelj COP-a centra dnevnika j ili
+// njegov zamjenik, s dužnošću koja vrijedi sada. Zamjenik ima ista prava
+// kao voditelj, pa i on ovjerava dnevnik.
 func (s *JournalService) VoditeljCOP(u *models.User, j *models.Journal) bool {
 	if u == nil || j == nil {
 		return false
 	}
-	for _, d := range u.Duties {
-		if !d.IsActive || d.Role != models.RoleCopLeader || d.SectorID == nil || *d.SectorID != j.CentarSektor {
-			continue
-		}
-		if d.ExpiresAt == nil || d.ExpiresAt.After(time.Now()) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(models.VazecaZaduzenja(u.Duties, time.Now()), func(d models.Duty) bool {
+		return (d.Role == models.RoleCopLeader || d.Role == models.RoleCopDeputy) && d.SectorID != nil && *d.SectorID == j.CentarSektor
+	})
 }
 
 // SpremiOvjeruCOP sprema ovjeru i potpisani izvornik kao jednu cjelinu;

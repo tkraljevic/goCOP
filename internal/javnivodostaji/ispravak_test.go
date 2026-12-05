@@ -80,7 +80,7 @@ func TestNoviIspravak(t *testing.T) {
 // zaredom čita 312, 313 i 311. Ispravak vrijedi od drugog očitanja.
 func TestPlanIspravkaOdDrugogOcitanja(t *testing.T) {
 	upisana := []models.UpisanoOcitanje{rucno(0, 312), rucno(1, 313), rucno(2, 311)}
-	plan := sloziPlanIspravka(upisana, satniRedci(0, 60, 355), probnoPodrijetlo, bezUmjerenja)
+	plan := sloziPlanIspravka(upisana, satniRedci(0, 60, 355), probnoPodrijetlo, time.Time{}, bezUmjerenja)
 	for _, s := range []struct {
 		kad  time.Time
 		htio int
@@ -92,7 +92,7 @@ func TestPlanIspravkaOdDrugogOcitanja(t *testing.T) {
 		}
 	}
 	// samo jedno ručno očitanje ne ispravlja ništa
-	if plan := sloziPlanIspravka(upisana[:1], satniRedci(0, 30, 355), probnoPodrijetlo, bezUmjerenja); len(plan) != 1 || plan[0].pomak != 0 {
+	if plan := sloziPlanIspravka(upisana[:1], satniRedci(0, 30, 355), probnoPodrijetlo, time.Time{}, bezUmjerenja); len(plan) != 1 || plan[0].pomak != 0 {
 		t.Errorf("jedno očitanje: plan %+v", plan)
 	}
 }
@@ -103,13 +103,13 @@ func TestPlanIspravkaOdDrugogOcitanja(t *testing.T) {
 func TestPlanIspravkaBezNovogRucnog(t *testing.T) {
 	upisana := []models.UpisanoOcitanje{preuzeto(0, 1, 312, 355), preuzeto(0, 2, 313, 356),
 		{ID: uuid.New(), Kad: uSat(0, 3), Cm: 500, Podrijetlo: "zalijepljeno"}}
-	plan := sloziPlanIspravka(upisana, satniRedci(1, 5, 357), probnoPodrijetlo, bezUmjerenja)
+	plan := sloziPlanIspravka(upisana, satniRedci(1, 5, 357), probnoPodrijetlo, time.Time{}, bezUmjerenja)
 	if got := plan.pomakU(uSat(1, 2)); got != -43 {
 		t.Errorf("ispravak %d, želim -43", got)
 	}
 	// ručno očitanje daleko od svakog mjerenja uređaja: ne zna se razlika
 	upisana = append(upisana, models.UpisanoOcitanje{ID: uuid.New(), Kad: uSat(5, 0), Cm: 300, Rucno: true})
-	plan = sloziPlanIspravka(upisana, satniRedci(1, 5, 357), probnoPodrijetlo, bezUmjerenja)
+	plan = sloziPlanIspravka(upisana, satniRedci(1, 5, 357), probnoPodrijetlo, time.Time{}, bezUmjerenja)
 	if len(plan) != 1 || plan[0].pomak != -43 {
 		t.Errorf("ručno bez mjerenja uređaja promijenilo je plan: %+v", plan)
 	}
@@ -208,6 +208,76 @@ func TestIspravakRubovi(t *testing.T) {
 	}
 }
 
+// Ispravak koji su potvrdila dva ručna očitanja vrijedi do sljedećeg ručnog i
+// kad prvo od njih ispadne iz raspona od deset dana (rasponIspravka), a dva
+// ručna razmaknuta više od raspona ne potvrđuju se. Ide kroz pravu bazu:
+// mjerni uređaj stalno pokazuje 355, povijest su ispravci s kojima su preuzeta
+// očitanja već upisana (svaki sat od tjedan dana prije prvog ručnog), a krug
+// je prvi od šest sati novog preuzimanja. Preuzeta upisana poslije zadnjeg
+// ručnog nose isti ispravak kao novi retci.
+func TestIspravakNadziviRaspon(t *testing.T) {
+	potvrda := planIspravka{{}, {od: uSat(1, 0), pomak: -42}}
+	dvaRucna := []models.UpisanoOcitanje{rucno(0, 312), rucno(1, 313)}
+	for _, s := range []struct {
+		ime      string
+		rucna    []models.UpisanoOcitanje
+		povijest planIspravka
+		krug     time.Time
+		htio     int
+	}{
+		{"oba potvrdna u rasponu", dvaRucna, potvrda, uSat(5, 1), -42},
+		{"prvo izvan, drugo u rasponu", dvaRucna, potvrda, uSat(10, 1), -42},
+		{"prvo izvan, u međuvremenu upisano bez ispravka", dvaRucna,
+			planIspravka{{}, {od: uSat(1, 0), pomak: -42}, {od: uSat(10, 0)}}, uSat(10, 12), -42},
+		{"oba izvan raspona", dvaRucna, potvrda, uSat(11, 1), -42},
+		{"razmaknuta više od raspona, prvo izvan", []models.UpisanoOcitanje{rucno(0, 312), rucno(11, 313)},
+			planIspravka{{}}, uSat(11, 1), 0},
+		{"razmaknuta više od raspona, oba u rasponu", []models.UpisanoOcitanje{rucno(0, 312), {Kad: uSat(10, 3), Cm: 313, Rucno: true}},
+			planIspravka{{}}, uSat(10, 0), 0},
+		{"stari ispravak pa nova potvrda", []models.UpisanoOcitanje{rucno(-6, 335), rucno(-5, 336), rucno(0, 312), rucno(1, 313)},
+			planIspravka{{}, {od: uSat(-5, 0), pomak: -19}, {od: uSat(1, 0), pomak: -42}}, uSat(10, 1), -42},
+	} {
+		t.Run(s.ime, func(t *testing.T) {
+			p := novoPreuzimanjeUBazu(t)
+			ctx := context.Background()
+			var preuzeta []models.Reading
+			for kad := uSat(-7, 0); kad.Before(s.krug); kad = kad.Add(time.Hour) {
+				o := models.Reading{ID: uuid.New(), StationID: p.st.ID.String(), MeasuredAt: kad, LevelCm: intPtr(355 + s.povijest.pomakU(kad)),
+					Source: models.ReadingSourceImport, Origin: probnoPodrijetlo}
+				if *o.LevelCm != 355 {
+					o.SirovoCm = intPtr(355)
+				}
+				preuzeta = append(preuzeta, o)
+			}
+			if _, err := p.ocitanja.ImportBatch(ctx, preuzeta); err != nil {
+				t.Fatal(err)
+			}
+			for _, r := range s.rucna {
+				if err := p.ocitanja.Create(ctx, &models.Reading{StationID: p.st.ID.String(), MeasuredAt: r.Kad, LevelCm: intPtr(r.Cm), Source: models.ReadingSourceManual}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			redci := make([]Redak, 6)
+			for i := range redci {
+				redci[i] = Redak{Kad: s.krug.Add(time.Duration(i) * time.Hour), LevelCm: intPtr(355)}
+			}
+			if err := p.u.ispraviPoRucnom(ctx, p.st, probnoPodrijetlo, redci); err != nil {
+				t.Fatal(err)
+			}
+			for _, r := range redci {
+				if *r.LevelCm != 355+s.htio {
+					t.Errorf("redak %v: %d, želim %d", r.Kad, *r.LevelCm, 355+s.htio)
+				}
+			}
+			zadnje := s.rucna[len(s.rucna)-1].Kad
+			if n := p.broj(t, `SELECT COUNT(*) FROM readings WHERE station_id = ? AND source = ? AND measured_at > ?
+				AND level_cm - COALESCE(sirovo_cm, level_cm) != ?`, p.st.ID.String(), models.ReadingSourceImport, zadnje.UTC(), s.htio); n != 0 {
+				t.Errorf("%d preuzetih poslije zadnjeg ručnog nema ispravak %d", n, s.htio)
+			}
+		})
+	}
+}
+
 // bezUmjerenja je preračun letve bez umjerenja mjernog uređaja.
 func bezUmjerenja(cm int) int { return cm }
 
@@ -247,3 +317,58 @@ func TestUmjerenjeUredjaja(t *testing.T) {
 	}
 }
 
+// Retku ispravljenom po ručnom očitanju protok izvora zamijeni se našim iz
+// ispravljenog vodostaja, a protok izvora ostaje u bilješci; bez krivulje
+// protok izvora ostaje uz bilješku (Odluke (5. 12. 2026.)). Već upisana
+// očitanja usklađuju se s istim krivuljama.
+func TestPreuzimanjeProtokUzIspravak(t *testing.T) {
+	st := models.Station{ID: uuid.New(), Name: "Jezero", Code: "jezero"}
+	// Q = 100·H + 50 (H u metrima) od 0 do 400 cm
+	krivulje := []models.HQKrivulja{{Letva: "jezero", VrijediOd: "2026-01-01", Odsjecci: []models.HQOdsjecak{
+		{OdCm: 0, DoCm: 400, Oblik: models.OblikPolinom, P2: 100, P3: 50}}}}
+	preuzmi := func(k KrivuljeLetve) ([]Redak, *probnoSpremiste) {
+		t.Helper()
+		sp := &probnoSpremiste{vodostaji: []models.UpisanoOcitanje{rucno(0, 312), rucno(1, 313), preuzeto(1, 1, 355, 355)}}
+		u := NoviUvoznik(sp, nil)
+		u.Zapisnik = func(string, ...any) {}
+		u.Krivulje = k
+		redci := satniRedci(0, 30, 355)
+		for i := range redci {
+			redci[i].FlowM3s, redci[i].FlowMetoda, redci[i].FlowBiljeska = floatPtr(404.5), models.FlowMethodKrivulja, "krivulja izmišljene službe"
+		}
+		if err := u.ispraviPoRucnom(context.Background(), &st, probnoPodrijetlo, redci); err != nil {
+			t.Fatal(err)
+		}
+		u.protokIzKrivulje(context.Background(), &st, redci)
+		return redci, sp
+	}
+
+	redci, sp := preuzmi(func(context.Context, string) ([]models.HQKrivulja, error) { return krivulje, nil })
+	if r := redci[10]; *r.FlowM3s != 404.5 || r.FlowBiljeska != "krivulja izmišljene službe" {
+		t.Errorf("prije potvrde protok izvora ostaje: %v %q", *r.FlowM3s, r.FlowBiljeska)
+	}
+	r := redci[26]
+	if q := models.ProtokIzvora(r.FlowM3s, r.FlowMetoda, r.FlowBiljeska); r.FlowM3s == nil || *r.FlowM3s < 362.99 || *r.FlowM3s > 363.01 ||
+		!models.ProtokIzNaseKrivulje(r.FlowMetoda, r.FlowBiljeska) || q == nil || *q != 404.5 {
+		t.Errorf("poslije potvrde: vodostaj %d, protok %v, bilješka %q", *r.LevelCm, ispisQ(r.FlowM3s), r.FlowBiljeska)
+	}
+	if len(sp.ispravljeno) != 1 || sp.ispravljeno[0].PomakCm != -42 || len(sp.krivuljeIspravka) != 1 {
+		t.Errorf("usklađeno %+v uz %d krivulja", sp.ispravljeno, len(sp.krivuljeIspravka))
+	}
+
+	redci, sp = preuzmi(nil)
+	if r := redci[26]; *r.FlowM3s != 404.5 || r.FlowBiljeska != "krivulja izmišljene službe; "+models.BiljeskaNeispravljenogUredjaja {
+		t.Errorf("bez krivulje: protok %v, bilješka %q", *r.FlowM3s, r.FlowBiljeska)
+	}
+	if sp.krivuljeIspravka != nil {
+		t.Errorf("bez krivulja usklađeno je uz %d krivulja", len(sp.krivuljeIspravka))
+	}
+}
+
+// ispisQ je protok za poruku testa.
+func ispisQ(q *float64) any {
+	if q == nil {
+		return "bez protoka"
+	}
+	return *q
+}

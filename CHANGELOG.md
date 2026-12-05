@@ -4,6 +4,73 @@ Verzije prate [shemu iz administratorskih uputa](docs/INSTALACIJA.md#8-verzije):
 `0.y.x` od `0.1.0` (`v0.1.0-beta`), stabilno `z.y.x` od `1.0.0` (`v1.0.0`).
 Alfa traje dok se ne zaokruže funkcionalnosti koje program treba imati.
 
+## 0.0.79-alfa — 4. 12. 2026.
+
+Dnevni poslovi više se ne ponavljaju poslije ponovnog pokretanja, brisanje
+starih javnih očitanja više ne dira sat kvara, a program se korisniku
+obraća s „ti” i govori „računalo” umjesto „čvor”. Izdanje 0.0.78-alfa nije
+instalirano ni na jedno računalo, pa tko nadograđuje s 0.0.77-alfa dobiva i
+sve iz 0.0.78-alfa (odjeljak niže). Glavna baza dobiva jednu tablicu koja
+ostaje na računalu; program je doda sam pri pokretanju. Razmjena s
+0.0.78-alfa i 0.0.77-alfa ide kao i dosad. Prvo se nadograđuje računalo koje
+preuzima vodostaje i izdaje prognozu.
+
+Brisanje starih javnih očitanja iz 0.0.78-alfa na računalima počinje s ovim
+izdanjem. Prije prvog pokretanja program, kao i uvijek, sam kopira bazu u
+mapu `kopije`; tko želi trajnu kopiju stanja prije brisanja, neka tu
+datoteku spremi na drugo mjesto, jer program čuva samo tri najnovije.
+
+- **Brisanje starih javnih očitanja.** Desetminutna očitanja u satu u kojem
+  je mjerni uređaj bio u kvaru više se ne brišu. Ne brišu se ni kad arhiva
+  za taj puni sat ima samo protok ili temperaturu, bez vodostaja. Letva s
+  greškom više ne zaustavlja brisanje ostalih letvi, a dnevnik kaže koje
+  letve nisu prošle.
+- **Dnevni poslovi.** Svježa arhiva, brisanje starih javnih očitanja i
+  prepoznavanje dana događaja pamte u bazi kojeg su dana zadnji put radili.
+  Poslije ponovnog pokretanja, na kućnom serveru svaku noć u 4:00, isti dan
+  ne rade ponovno. Svježa arhiva je dosad svaki dan dvaput gradila sve
+  letve, oko 21 minutu.
+- **Noćno sažimanje baza.** Radi od 3:00 do 3:25, prije kopije na kućnom
+  serveru, i ne kreće dok radi satni krug ili drugi veliki posao. Dosad je
+  kretalo u 4:30, pa je upis tih poslova znao pasti jer je baza bila
+  zauzeta. Kad je bazu za vrijeme sažimanja netko čitao, dnevnik sad kaže da
+  dnevnik promjena (`-wal`) nije skraćen.
+- **Prognoza za srpske letve.** Kad se odnos Bezdana, Apatina, Bogojeva ili
+  Bačke Palanke jednom nije dao naučiti, letva je ostala bez prognoze do
+  kraja dana. Sad se pokuša opet idući sat, uz redak u dnevniku.
+- **Ispravak po ručnom očitanju.** Ispravak mjernog uređaja više ne nestaje
+  kad novo ručno očitanje nitko ne upiše desetak dana. Okvir ispravka na
+  stranici letve kaže i kad zadnje ručno očitanje daje drukčiju razliku.
+- **Prava.** Održavanje baze i popis računala u mreži vidi samo globalni
+  administrator, a ne svatko s modulom Administracija. Najviše izmjerene
+  vodostaje u brojkama Naslovne dobiva samo tko ima Očitanja; kartica
+  Vodostaji ostaje i za goste. Dnevnik COP-a ovjerava i zamjenik voditelja
+  centra.
+- **Karta objekta.** Naziv objekta i km u oblačiću više se ne upisuju kao
+  HTML. Naziv sa šiljastim zagradama mogao je tako u tuđem pregledniku
+  pokrenuti kod.
+- **„Ti” i „računalo”.** Program i Pomoć obraćaju se korisniku s „ti”
+  (Odluke (4. 12. 2026.)). Umjesto „čvor” pišu „računalo”, a „program” kad
+  je riječ o programu koji radi, npr. „ponovno pokreni program”. „Dnevnik
+  čvora” je sad „Dnevnik programa”. PDF novog akta kaže „ključem računala”;
+  stari akti se ne mijenjaju i potpis im vrijedi kao i dosad.
+- **Propisi.** Popis propisa pokazuje pročišćeni tekst kao i stranica
+  propisa, a gumb „Složi stanje” zove se „Složi pročišćeni tekst”.
+- **Letvica.** Pretraga znanja vraća prvi pogodak cijeli, a ostale kao
+  isječak, pa je odgovor alata oko 2,6 puta kraći. Opisi alata su kraći i
+  kažu kad se alat zove. Broj događaja vrijedi za cijelo razdoblje, uz
+  branjeno područje dolaze rukovoditelj obrane i zamjenik, a letva, dionica i
+  objekt nalaze se i po imenu u padežu. Jedan alat daje sadašnji, najviši i
+  najniži vodostaj letve, uz protok. Poruka o grešci alata kaže što dalje.
+- **Arhiva.** Pripremljen je manji oblik arhive vodostaja, sa šiframa
+  umjesto teksta u svakom retku. Postojeće arhive se ne mijenjaju i rade kao
+  dosad; u novi oblik prebacit će ih jedno od sljedećih izdanja.
+- **Pokretanje.** Dnevnik pri pokretanju upisuje svaki korak koji traje
+  dulje od pola sekunde. Redak „Poslužitelj spreman” više ne piše krivu
+  adresu kad je uz `-addr` zadano računalo.
+- **Pomoć.** Maknute su stare napomene o izdanjima od 0.0.26 do 0.0.47, a
+  poglavlje Arhiva opisuje brisanje starih javnih očitanja.
+
 ## 0.0.78-alfa — 4. 12. 2026.
 
 Javna očitanja starija od 90 dana brišu se iz glavne baze kad ih arhiva

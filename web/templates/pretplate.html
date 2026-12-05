@@ -167,7 +167,7 @@
   {{else}}
   <p class="form-help">Računalo još ne drži ništa od onoga što se prati po područjima.</p>
   {{end}}
-  <a class="adm-poveznica" href="/administracija/baza">Koliko što zauzima na disku: Održavanje baze {{icon "arrow-right"}}</a>
+  {{if .Permissions.IsGlobalAdmin}}<a class="adm-poveznica" href="/administracija/baza">Koliko što zauzima na disku: Održavanje baze {{icon "arrow-right"}}</a>{{end}}
 </section>
 </div>
 
