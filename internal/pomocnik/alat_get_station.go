@@ -3,11 +3,14 @@ package pomocnik
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log"
+	"math"
 	"time"
 
 	"gocop/internal/models"
 	"gocop/internal/plato"
+	"gocop/internal/repository"
 )
 
 // LetvaJa je odgovor alata get_station
@@ -20,6 +23,12 @@ type LetvaJa struct {
 	Stationing          string       `json:"stationing,omitempty"`
 	Country             string       `json:"country,omitempty"`
 	LevelIsElevation    bool         `json:"level_is_elevation,omitempty"`
+	Latest              *SadaLetveJa `json:"latest,omitempty"`
+	Highest             *VodostajJa  `json:"highest,omitempty"`
+	Lowest              *VodostajJa  `json:"lowest,omitempty"`
+	HighestFlow         *ProtokNizJa `json:"highest_flow,omitempty"`
+	LowestFlow          *ProtokNizJa `json:"lowest_flow,omitempty"`
+	ExtremesNote        string       `json:"extremes_note,omitempty"`
 	ZeroDatums          []KotaNuleJa `json:"zero_datums"`
 	Thresholds          []PragJa     `json:"thresholds"`
 	Record              *PragJa      `json:"record,omitempty"`
@@ -33,6 +42,47 @@ type LetvaJa struct {
 	Registry            *RegistarJa  `json:"registry,omitempty"`
 	Page                string       `json:"page"`
 }
+
+// SadaLetveJa je zadnji vodostaj letve s protokom (latest: ime ne tvrdi da
+// je sada, jer zadnje očitanje zna biti od jučer). FlowHow kaže je li
+// protok izmjeren ili procijenjen iz krivulje (i je li izvan njezina
+// raspona); krivulja sama nije u odgovoru.
+type SadaLetveJa struct {
+	LevelCm int       `json:"level_cm"`
+	At      time.Time `json:"at"`
+	Source  string    `json:"source"`
+	FlowM3s *float64  `json:"flow_m3s,omitempty"`
+	FlowHow string    `json:"flow_how,omitempty"`
+}
+
+// VodostajJa je najviši ili najniži vodostaj izmjeren na letvi, s protokom
+// izmjerenim istog dana kad ga niz ima. Period je razdoblje podataka iz
+// kojeg je krajnost, da je model ne nazove najvišom ili najnižom ikad.
+type VodostajJa struct {
+	LevelCm int      `json:"level_cm"`
+	Date    string   `json:"date"`
+	Period  string   `json:"period,omitempty"`
+	Source  string   `json:"source,omitempty"`
+	From    string   `json:"from"`
+	FlowM3s *float64 `json:"flow_m3s_that_day,omitempty"`
+}
+
+// ProtokNizJa je najveći ili najmanji protok izmjeren na letvi, s
+// razdobljem niza protoka
+type ProtokNizJa struct {
+	FlowM3s float64 `json:"flow_m3s"`
+	Date    string  `json:"date"`
+	Period  string  `json:"period,omitempty"`
+	Source  string  `json:"source,omitempty"`
+}
+
+// Kako je dobiven sadašnji protok (SadaLetveJa.FlowHow)
+const (
+	ProtokIzmjeren       = "izmjeren"
+	ProtokIzKrivulje     = "procjena iz krivulje"
+	ProtokIzvanKrivulje  = "procjena izvan raspona krivulje"
+	napomenaBezKrajnosti = "Najviši i najniži vodostaj na ovom računalu nisu poznati."
+)
 
 // KotaNuleJa je kota nule letve u jednom visinskom sustavu, u metrima
 type KotaNuleJa struct {
@@ -119,7 +169,148 @@ func (iz IzvoriOcitanja) getStation(ctx context.Context, k Korisnik, ulaz json.R
 	if out.Registry, err = iz.registarLetve(ctx, k, *st); err != nil {
 		return nil, err
 	}
+	if err := iz.sadaIKrajnosti(ctx, *st, &out); err != nil {
+		return nil, err
+	}
 	return out, nil
+}
+
+// sadaIKrajnosti dodaje zadnji vodostaj s protokom i krajnosti letve, kao
+// pločice stranice letve
+func (iz IzvoriOcitanja) sadaIKrajnosti(ctx context.Context, st models.Station, out *LetvaJa) error {
+	rd, err := iz.zadnjiVodostaj(ctx, st)
+	if err != nil {
+		return err
+	}
+	zadnjiDan := ""
+	if rd != nil {
+		out.Latest = &SadaLetveJa{LevelCm: *rd.LevelCm, At: rd.LocalTime(), Source: vrstaIzvora(*rd)}
+		zadnjiDan = rd.LocalTime().Format(time.DateOnly)
+		if iz.Krajnosti != nil {
+			out.Latest.FlowM3s, out.Latest.FlowHow = protokJa(iz.Krajnosti.Protok(ctx, st, *rd))
+		}
+	}
+	if iz.Krajnosti == nil {
+		out.ExtremesNote = napomenaBezKrajnosti
+		return nil
+	}
+	k := iz.Krajnosti.Krajnosti(ctx, st)
+	razdoblje := razdobljeVodostaja(k, zadnjiDan)
+	out.Highest, out.Lowest = vodostajJa(k.Najvisi, razdoblje), vodostajJa(k.Najnizi, razdoblje)
+	razdobljeQ := razdobljeTeksta("u nizu", k.ProtokOd, k.ProtokDo)
+	out.HighestFlow, out.LowestFlow = protokNizaJa(k.NajveciQ, razdobljeQ), protokNizaJa(k.NajmanjiQ, razdobljeQ)
+	if out.Highest == nil && out.Lowest == nil {
+		out.ExtremesNote = napomenaBezKrajnosti
+	}
+	return nil
+}
+
+// razdobljeVodostaja je razdoblje iz kojeg su najviši i najniži vodostaj:
+// od najranijeg dana niza u arhivi ili evidencije očitanja do najkasnijeg
+// dana niza ili zadnjeg očitanja (krajnost iz očitanja zna biti poslije
+// kraja niza). Ispit alata 4. 12. 2026.: mali model je najviši vodostaj iz
+// niza od 40 dana nazvao najvišim ikad.
+func razdobljeVodostaja(k KrajnostiLetve, zadnjiDan string) string {
+	od := ranijiDan(k.NizOd, k.OcitanjaOd)
+	do := kasnijiDan(k.NizDo, zadnjiDan)
+	if k.NizOd == "" {
+		return razdobljeTeksta("u očitanjima", od, do)
+	}
+	return razdobljeTeksta("u nizu", od, do)
+}
+
+// razdobljeTeksta: „u nizu od 24. 10. 2026. do 3. 12. 2026.”; prazno kad
+// jedan kraj nije poznat
+func razdobljeTeksta(gdje, od, do string) string {
+	if od == "" || do == "" {
+		return ""
+	}
+	return gdje + " od " + datumHR(od) + " do " + datumHR(do)
+}
+
+// ranijiDan i kasnijiDan biraju između dva dana 2006-01-02; prazan se ne
+// broji
+func ranijiDan(a, b string) string {
+	if a == "" || b != "" && b < a {
+		return b
+	}
+	return a
+}
+
+func kasnijiDan(a, b string) string {
+	if a == "" || b > a {
+		return b
+	}
+	return a
+}
+
+// datumHR: 2026-10-24 je 24. 10. 2026.; drugo ostaje kako jest
+func datumHR(d string) string {
+	if t, err := time.Parse(time.DateOnly, d); err == nil {
+		return fmt.Sprintf("%d. %d. %d.", t.Day(), t.Month(), t.Year())
+	}
+	return d
+}
+
+// zadnjiVodostaj je najnovije očitanje letve s vodostajem (kao historijat
+// letve); nil kad ga nema
+func (iz IzvoriOcitanja) zadnjiVodostaj(ctx context.Context, st models.Station) (*models.Reading, error) {
+	ocitanja, err := iz.Ocitanja.List(ctx, repository.ReadingFilter{StationID: st.ID.String(), Limit: 20})
+	if err != nil {
+		return nil, err
+	}
+	for i := range ocitanja {
+		if ocitanja[i].LevelCm != nil {
+			return &ocitanja[i], nil
+		}
+	}
+	return nil, nil
+}
+
+// protokJa je protok uz očitanje i kako je dobiven
+func protokJa(p *ProtokOcitanja) (*float64, string) {
+	if p == nil {
+		return nil, ""
+	}
+	q := zaokruziProtok(p.M3s)
+	switch {
+	case p.Izmjeren:
+		return &q, ProtokIzmjeren
+	case p.Izvan:
+		return &q, ProtokIzvanKrivulje
+	}
+	return &q, ProtokIzKrivulje
+}
+
+func vodostajJa(k *KrajnostVodostaja, razdoblje string) *VodostajJa {
+	if k == nil {
+		return nil
+	}
+	out := &VodostajJa{LevelCm: k.Cm, Date: k.Dan, Period: razdoblje, Source: k.Izvor, From: k.Odakle}
+	if k.Q != nil {
+		q := zaokruziProtok(*k.Q)
+		out.FlowM3s = &q
+	}
+	return out
+}
+
+func protokNizaJa(k *KrajnostProtoka, razdoblje string) *ProtokNizJa {
+	if k == nil {
+		return nil
+	}
+	return &ProtokNizJa{FlowM3s: zaokruziProtok(k.M3s), Date: k.Dan, Period: razdoblje, Source: k.Izvor}
+}
+
+// zaokruziProtok: veliki protoki na cijeli m³/s, mali na desetinku i
+// stotinku, da potok ne padne na nulu
+func zaokruziProtok(q float64) float64 {
+	switch a := math.Abs(q); {
+	case a >= 100:
+		return math.Round(q)
+	case a >= 10:
+		return math.Round(q*10) / 10
+	}
+	return math.Round(q*100) / 100
 }
 
 // osnovaLetve je ono što stoji u zapisu letve: kote, pragovi, izvor

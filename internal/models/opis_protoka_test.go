@@ -13,6 +13,10 @@ func TestOpisProtoka(t *testing.T) {
 		{FlowMethodKrivulja, "", "iz krivulje"},
 		{FlowMethodKrivulja, "krivulja HV", "iz krivulje (krivulja HV)"},
 		{FlowMethodKrivulja, BiljeskaNaseKrivulje, "iz krivulje goCOP-a, izvor nije dao protok"},
+		{"", BiljeskaNaseKrivulje, "izmjereno (" + BiljeskaNaseKrivulje + ")"},
+		{FlowMethodKrivulja, BiljeskaIspravljenogVodostaja + "12,5" + krajBiljeskeIspravljenog, "iz krivulje goCOP-a, iz ispravljenog vodostaja"},
+		{FlowMethodKrivulja, "krivulja HV; " + BiljeskaNeispravljenogUredjaja, "kako ga je dao izvor, uz neispravljenu vrijednost uređaja"},
+		{"", BiljeskaNeispravljenogUredjaja, "kako ga je dao izvor, uz neispravljenu vrijednost uređaja"},
 	} {
 		if got := OpisProtoka(c.metoda, c.biljeska); got != c.zelim {
 			t.Errorf("OpisProtoka(%q, %q) = %q, želim %q", c.metoda, c.biljeska, got, c.zelim)

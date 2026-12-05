@@ -73,8 +73,11 @@ func TestGradnjaSpojaUObaOblika(t *testing.T) {
 	if len(s) == 0 || !slices.Equal(s, n) {
 		t.Fatalf("spoj u starom obliku (%d) i u šiframa (%d) se razlikuju", len(s), len(n))
 	}
-	if k := broj(t, nova, `SELECT count(*) FROM spoj`); k != 0 {
-		t.Errorf("arhiva u šiframa ima %d redaka u starom spoju", k)
+	if k := broj(t, nova, `SELECT count(*) FROM sqlite_master WHERE type = 'view' AND name = 'spoj'`); k != 1 {
+		t.Error("u arhivi u šiframa spoj nije pogled")
+	}
+	if a, b := broj(t, nova, `SELECT count(*) FROM spoj`), broj(t, nova, `SELECT count(*) FROM spoj_s`); a != b {
+		t.Errorf("pogled pokazuje %d vrijednosti, a u šiframa ih je %d", a, b)
 	}
 	if a, b := uSpoju(stara, OblikStari, "osijek", "cop", "vodostaj"), uSpoju(nova, OblikSifre, "osijek", "cop", "vodostaj"); a == 0 || a != b {
 		t.Errorf("broj u spoju za ispis: stari %d, šifre %d", a, b)

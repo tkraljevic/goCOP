@@ -316,3 +316,36 @@ func (r *OrgRepository) DeleteArea(ctx context.Context, id int) error {
 	}
 	return tx.Commit()
 }
+
+// RukovodstvoPodrucja su rukovoditelj obrane i zamjenik svakog branjenog
+// područja, po broju područja: aktivne i neistekle dužnosti AREA_LEADER i
+// AREA_DEPUTY s područjem. Rukovoditelj ide pred zamjenikom, pa po imenu.
+// Telefon i e-pošta se ne čitaju.
+func (r *OrgRepository) RukovodstvoPodrucja(ctx context.Context) (map[int][]models.SectionOfficer, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT d.area_id, u.id, u.full_name, u.title, d.title, d.role, u.org_name
+		FROM duties d
+		JOIN users u ON d.user_id = u.id
+		WHERE d.is_active = 1
+		  AND (d.expires_at IS NULL OR d.expires_at > CURRENT_TIMESTAMP)
+		  AND d.area_id IS NOT NULL
+		  AND d.role IN ('AREA_LEADER', 'AREA_DEPUTY')
+		ORDER BY d.area_id, CASE d.role WHEN 'AREA_LEADER' THEN 0 ELSE 1 END, u.full_name`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int][]models.SectionOfficer{}
+	for rows.Next() {
+		var area int
+		var o models.SectionOfficer
+		var title, duty, org sql.NullString
+		if err := rows.Scan(&area, &o.UserID, &o.FullName, &title, &duty, &o.Role, &org); err != nil {
+			return nil, err
+		}
+		o.Title, o.DutyTitle, o.OrgName = title.String, duty.String, org.String
+		o.RoleLabel, o.RoleGroup = models.Role(o.Role).Label(), models.Role(o.Role).GroupLabel()
+		out[area] = append(out[area], o)
+	}
+	return out, rows.Err()
+}
