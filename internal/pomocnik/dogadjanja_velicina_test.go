@@ -52,10 +52,16 @@ func (z zidDugihRedaka) Prebroji(context.Context, *models.UserPermissions, servi
 	return min(z.redaka, z.najvise), z.redaka <= z.najvise, nil
 }
 
+// sadDogadjanja je izmišljeni trenutak upita, dan najnovijeg retka, pa
+// poziv uz retke dopiše i dan riječima
+func sadDogadjanja() time.Time { return time.Date(2026, 3, 10, 13, 0, 0, 0, time.UTC) }
+
+// dogadjanja zove list_events i vraća odgovor i njegovu veličinu u JSON-u
+// kakav ide modelu, s danima
 func dogadjanja(t *testing.T, z zidDugihRedaka, ulaz string) (OdgovorDogadjanja, int) {
 	t.Helper()
 	k := korisnik("rukovoditelj", false, rukovoditeljPodrucja())
-	rez, err := IzvoriRegistara{Zid: z, Moduli: lazneVidljivosti{}}.listEvents(context.Background(), k, json.RawMessage(ulaz))
+	rez, err := IzvoriRegistara{Zid: z, Moduli: lazneVidljivosti{}, Sat: sadDogadjanja}.listEvents(context.Background(), k, json.RawMessage(ulaz))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +69,7 @@ func dogadjanja(t *testing.T, z zidDugihRedaka, ulaz string) (OdgovorDogadjanja,
 	if err != nil {
 		t.Fatal(err)
 	}
-	return rez.(OdgovorDogadjanja), len(b)
+	return rez.(OdgovorDogadjanja), len(uzDane(b, sadDogadjanja()))
 }
 
 // Dvjesto dugih redaka Događanja ne stane u granicu: list_events vrati
@@ -102,7 +108,7 @@ func TestListEventsStaneUGranicu(t *testing.T) {
 	// greška zida kad se stranica čita ponovno
 	z = zidDugihRedaka{redaka: 200, tekst: 30, najvise: 10000, pozivi: new(int), greskaU: 2}
 	k := korisnik("rukovoditelj", false, rukovoditeljPodrucja())
-	if _, err := (IzvoriRegistara{Zid: z, Moduli: lazneVidljivosti{}}).listEvents(context.Background(), k, json.RawMessage(`{"limit":200}`)); err == nil {
+	if _, err := (IzvoriRegistara{Zid: z, Moduli: lazneVidljivosti{}, Sat: sadDogadjanja}).listEvents(context.Background(), k, json.RawMessage(`{"limit":200}`)); err == nil {
 		t.Error("greška ponovnog čitanja nije javljena")
 	}
 	if savjetSuzenja("list_events") == savjetSuzenja("get_station") {

@@ -30,12 +30,13 @@ func (g gustaOcitanja) List(_ context.Context, f repository.ReadingFilter) ([]mo
 
 // Uredan upit za letvu s desetminutnim očitanjima ne pada na općoj granici:
 // get_readings vrati najnovija očitanja koja stanu, truncated i rečenicu
-// koliko je izostavljeno i kako do ostalih.
+// koliko je izostavljeno i kako do ostalih. Granica vrijedi za JSON kakav
+// ide modelu, s current_time i danom uz vremena.
 func TestGetReadingsStaneUGranicu(t *testing.T) {
 	o := novaOkolinaOcitanja(t)
 	iz := o.izvori(nil)
 	iz.Ocitanja = gustaOcitanja{iz.Ocitanja}
-	s, err := Novi(Postavke{Moduli: o.moduli, Zapis: NoviZapisPoziva(o.baza), Alati: AlatiOcitanja(iz)})
+	s, err := Novi(Postavke{Moduli: o.moduli, Zapis: NoviZapisPoziva(o.baza), Alati: AlatiOcitanja(iz), Sat: iz.Sat})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,7 +45,7 @@ func TestGetReadingsStaneUGranicu(t *testing.T) {
 	for _, ulaz := range []string{`{"station":"p-ravnica"}`, `{"station":"p-ravnica","limit":2000}`} {
 		r := m.pozovi(context.Background(), k, "get_readings", json.RawMessage(ulaz))
 		odgovor := tekst(t, r)
-		if r.IsError || len(odgovor) > najviseBajtovaOcitanja {
+		if r.IsError || len(odgovor) > najviseBajtovaOcitanja || !strings.Contains(odgovor, `"current_time":`) || !strings.Contains(odgovor, `"day":`) {
 			t.Fatalf("%s: greška %v, %d bajtova: %.200s", ulaz, r.IsError, len(odgovor), odgovor)
 		}
 		var out OdgovorOcitanja
@@ -70,19 +71,19 @@ func TestGetReadingsStaneUGranicu(t *testing.T) {
 func TestSkratiNaVelicinu(t *testing.T) {
 	kad := time.Date(2026, 3, 10, 8, 0, 0, 0, models.Zagreb)
 	out := OdgovorOcitanja{Total: 2, To: kad, Readings: []OcitanjeJa{{At: kad}, {At: kad.Add(-time.Hour)}}}
-	if err := skratiNaVelicinu(&out, najviseBajtovaOcitanja); err != nil || out.Truncated || len(out.Readings) != 2 || out.Note != "" {
+	if err := skratiNaVelicinu(&out, najviseBajtovaOcitanja, kad); err != nil || out.Truncated || len(out.Readings) != 2 || out.Note != "" {
 		t.Errorf("cijeli odgovor: %+v %v", out, err)
 	}
 	out.Total = 5
-	if err := skratiNaVelicinu(&out, najviseBajtovaOcitanja); err != nil || !out.Truncated ||
+	if err := skratiNaVelicinu(&out, najviseBajtovaOcitanja, kad); err != nil || !out.Truncated ||
 		!strings.Contains(out.Note, "Izostavljeno je 3 starijih od 5 očitanja; za njih pozovi ponovno s to=2026-03-10T07:00:00") {
 		t.Errorf("skraćen granicom limit: %+v %v", out, err)
 	}
-	if err := skratiNaVelicinu(&out, 10); err != nil || len(out.Readings) != 0 || !strings.Contains(out.Note, "to=2026-03-10T08:00:00") {
+	if err := skratiNaVelicinu(&out, 10, kad); err != nil || len(out.Readings) != 0 || !strings.Contains(out.Note, "to=2026-03-10T08:00:00") {
 		t.Errorf("ni jedno ne stane: %+v %v", out, err)
 	}
 	out = OdgovorOcitanja{Total: 1, Readings: []OcitanjeJa{{At: kad, FlowM3s: new(math.NaN())}}}
-	if err := skratiNaVelicinu(&out, najviseBajtovaOcitanja); err == nil {
+	if err := skratiNaVelicinu(&out, najviseBajtovaOcitanja, kad); err == nil {
 		t.Error("NaN u protoku bez greške")
 	}
 	if savjetSuzenja("get_readings") == savjetSuzenja("get_history") || !strings.Contains(savjetSuzenja("get_readings"), "limit") {

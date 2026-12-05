@@ -193,8 +193,8 @@ func (m *MCP) pozovi(ctx context.Context, k Korisnik, ime string, ulaz json.RawM
 		return rezultatAlata(m.servis.GreskaRezultata("odgovor alata nije JSON: "+err.Error()), true)
 	}
 	if len(b) > NajviseRezultata {
-		return rezultatAlata(fmt.Sprintf("Rezultat alata %s je prevelik (%d bajtova, najviše %d). Suzi upit: %s.",
-			ime, len(b), NajviseRezultata, savjetSuzenja(ime)), true)
+		return rezultatAlata(m.servis.GreskaRezultata(fmt.Sprintf("Rezultat alata %s je prevelik (%d bajtova, najviše %d). Suzi upit: %s.",
+			ime, len(b), NajviseRezultata, savjetSuzenja(ime))), true)
 	}
 	return rezultatAlata(string(b), false)
 }

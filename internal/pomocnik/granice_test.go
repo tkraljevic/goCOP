@@ -36,7 +36,8 @@ func TestMCPPrevelikRezultat(t *testing.T) {
 	}, 0)
 	m := NoviMCP(s, nil, "")
 	k := izmisljeni("aanic", vodocuvar())
-	if r := m.pozovi(context.Background(), k, "whoami", nil); !r.IsError || !strings.Contains(tekst(t, r), "Suzi upit") {
+	if r := m.pozovi(context.Background(), k, "whoami", nil); !r.IsError || !strings.Contains(tekst(t, r), "Suzi upit") ||
+		!strings.Contains(tekst(t, r), "\ncurrent_time: ") {
 		t.Errorf("prevelik rezultat: greška %v, %.80s", r.IsError, tekst(t, r))
 	}
 	duljina = NajviseRezultata - 2 // navodnici JSON niza

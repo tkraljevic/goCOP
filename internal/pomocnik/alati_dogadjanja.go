@@ -171,7 +171,7 @@ func (iz IzvoriRegistara) listEvents(ctx context.Context, k Korisnik, ulaz json.
 // razdvoji potez sredstava, pa se stranica čita ponovno do njega. Ukupan
 // broj ostaje: bez druge stranice to su svi događaji.
 func (iz IzvoriRegistara) skratiStranicu(ctx context.Context, k Korisnik, f service.FiltarZida, out *OdgovorDogadjanja) error {
-	n := staneDogadjaja(*out, f.Prije != "")
+	n := staneDogadjaja(*out, f.Prije != "", iz.Sat())
 	if n == len(out.Events) {
 		return nil
 	}
@@ -197,8 +197,9 @@ func dogadjajiJa(dogadjaji []service.Dogadjaj) []DogadjajJa {
 
 // staneDogadjaja je broj najnovijih događaja stranice koji stanu u
 // najviseBajtovaDogadjaja, mjereno na cijelom odgovoru s napomenom i
-// oznakom next kakve će imati; kasnija je stranica s before
-func staneDogadjaja(out OdgovorDogadjanja, kasnija bool) int {
+// oznakom next kakve će imati i s onim što poziv doda iza alata (uzDane uz
+// sadašnji trenutak sad); kasnija je stranica s before
+func staneDogadjaja(out OdgovorDogadjanja, kasnija bool, sad time.Time) int {
 	svi := out.Events
 	return staneNajvise(len(svi), najviseBajtovaDogadjaja, func(n int) int {
 		o := out
@@ -208,7 +209,7 @@ func staneDogadjaja(out OdgovorDogadjanja, kasnija bool) int {
 		}
 		o.Note = napomenaDogadjanja(o, kasnija)
 		b, _ := json.Marshal(o) // DogadjajJa se uvijek da zapisati
-		return len(b)
+		return len(uzDane(b, sad))
 	})
 }
 

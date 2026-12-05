@@ -29,7 +29,7 @@ const (
 // Letva s desetminutnim očitanjima ima ih za tjedan preko tisuću, a već 500
 // redaka s protokom i fazom ima oko 98 KB, pa bi opća granica
 // (NajviseRezultata) uredan upit odbila. Alat se zato sam skrati, na tri
-// četvrtine opće granice: ostaje mjesta za ono što poziv doda iza alata.
+// četvrtine opće granice, mjereno na JSON-u kakav ide modelu (uzDane).
 const najviseBajtovaOcitanja = NajviseRezultata * 3 / 4
 
 // kasniNakon: zadnje očitanje starije od toga kasni (kao popis Očitanja,
@@ -144,14 +144,15 @@ func (iz IzvoriOcitanja) getReadings(ctx context.Context, _ Korisnik, ulaz json.
 	for _, rd := range sva[:min(len(sva), u.granica())] {
 		out.Readings = append(out.Readings, iz.ocitanjeJa(st, rd))
 	}
-	return out, skratiNaVelicinu(&out, najviseBajtovaOcitanja)
+	return out, skratiNaVelicinu(&out, najviseBajtovaOcitanja, iz.Sat())
 }
 
 // skratiNaVelicinu ostavi najnovija očitanja koja stanu u najvise bajtova
-// JSON-a cijelog odgovora, sa svim njegovim poljima. Dira samo popis,
-// truncated i napomenu: ukupan broj i sve što se računa iz cijelog
-// razdoblja ostaje za cijelo razdoblje.
-func skratiNaVelicinu(out *OdgovorOcitanja, najvise int) error {
+// JSON-a cijelog odgovora, sa svim njegovim poljima i s onim što poziv
+// doda iza alata (current_time, current_day i dan uz vremena, uzDane uz
+// sadašnji trenutak sad). Dira samo popis, truncated i napomenu: ukupan
+// broj i sve što se računa iz cijelog razdoblja ostaje za cijelo razdoblje.
+func skratiNaVelicinu(out *OdgovorOcitanja, najvise int, sad time.Time) error {
 	svi := out.Readings
 	var greska error
 	velicina := func(n int) int {
@@ -162,7 +163,7 @@ func skratiNaVelicinu(out *OdgovorOcitanja, najvise int) error {
 		if greska == nil {
 			greska = err
 		}
-		return len(b)
+		return len(uzDane(b, sad))
 	}
 	velicina(staneNajvise(len(svi), najvise, velicina))
 	return greska
