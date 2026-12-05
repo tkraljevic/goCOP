@@ -18,7 +18,7 @@ import (
 const zadanaPovijestObrane = 365 * 24 * time.Hour
 
 // BezObrane je stanje dionice na kojoj ne traje nijedan stadij obrane
-// (Odluke (6. 11. 2026.): dionica bez stupnja je u preventivnoj obrani)
+// (Odluke (6. 11. 2026.): dionica bez stadija je u preventivnoj obrani)
 const BezObrane = "preventivna obrana (nema proglašenog stadija)"
 
 func alatGetDefenseStatus(iz IzvoriRegistara) Alat {
