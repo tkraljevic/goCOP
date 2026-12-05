@@ -11,7 +11,8 @@ kada: kad korisnik pita traje li obrana, koji je stadij na dionici, tko ju je pr
   uz `only_in_defense` samo one u obrani. Sa šifrom dionice daje i
   povijest obrana za razdoblje.
 - **Koje dionice postoje**, na kojoj vodi ili u kojem području:
-  `list_sections`.
+  `list_sections`; `query` traži i po imenu branjenog područja. Obalu
+  kaže `bank` („lijeva obala”); kad je nema, obalu ne dopisuj iz opisa.
 - **Sve o jednoj dionici** (poddionice, nasipi, objekti, ugrožena
   naselja, mjerodavne letve s pragovima, zaduženi): `get_section`.
 - **Što se događalo** (proglašenja, dnevnik COP-a, dežurstva, izvješća,

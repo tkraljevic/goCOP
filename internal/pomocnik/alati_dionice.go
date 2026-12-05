@@ -22,7 +22,7 @@ func alatListSections(iz IzvoriRegistara) Alat {
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
 			`"sector":{"type":"string","description":"oznaka sektora, npr. B"},` +
 			`"area":{"type":"integer","description":"broj branjenog područja"},` +
-			`"query":{"type":"string","description":"dio šifre, opisa ili imena vode"}},` +
+			`"query":{"type":"string","description":"dio šifre, opisa, imena vode ili branjenog područja"}},` +
 			`"additionalProperties":false}`),
 		Izvedi: iz.listSections,
 	}
@@ -56,6 +56,7 @@ type DionicaPopisa struct {
 	AreaID       int     `json:"area_id"`
 	AreaName     string  `json:"area_name,omitempty"`
 	Water        string  `json:"water,omitempty"`
+	Bank         string  `json:"bank,omitempty"`
 	LengthKm     float64 `json:"length_km,omitempty"`
 	EmbankmentKm float64 `json:"embankment_km,omitempty"`
 	Stations     int     `json:"stations"`
@@ -80,6 +81,9 @@ func (iz IzvoriRegistara) listSections(_ context.Context, _ Korisnik, ulaz json.
 	}
 	sektor, upit := strings.ToUpper(strings.TrimSpace(u.Sector)), strings.TrimSpace(u.Query)
 	dionice, err := iz.Dionice.ListSections(sektor, u.Area, upit)
+	if err == nil && upit != "" {
+		dionice, err = iz.dodajPoPodrucju(sektor, u.Area, upit, dionice)
+	}
 	stupanj := pogodakTocno
 	if err == nil && len(dionice) == 0 && upit != "" {
 		// upit u padežu ili s krivim slovom: traži se po osnovi riječi
@@ -102,9 +106,48 @@ func (iz IzvoriRegistara) listSections(_ context.Context, _ Korisnik, ulaz json.
 	return out, nil
 }
 
+// dodajPoPodrucju dodaje dionice čije ime branjenog područja sadrži upit
+// („Karašica” nalazi i dionice područja Mali sliv Karašica-Vučica)
+func (iz IzvoriRegistara) dodajPoPodrucju(sektor string, podrucje int, upit string, nadjene []models.Section) ([]models.Section, error) {
+	sve, err := iz.Dionice.ListSections(sektor, podrucje, "")
+	if err != nil {
+		return nil, err
+	}
+	ima := map[string]bool{}
+	for _, s := range nadjene {
+		ima[s.Code] = true
+	}
+	trazi := strings.ToLower(upit)
+	for _, s := range sve {
+		if !ima[s.Code] && s.AreaName != "" && strings.Contains(strings.ToLower(s.AreaName), trazi) {
+			nadjene = append(nadjene, s)
+		}
+	}
+	return nadjene, nil
+}
+
+// obaleDionice su obale svih poddionica riječima, da model obalu ne
+// dopisuje sam iz opisa
+func obaleDionice(s models.Section) string {
+	var l, d bool
+	for _, p := range s.Parts {
+		b := strings.ToUpper(p.Bank)
+		l, d = l || strings.Contains(b, "L"), d || strings.Contains(b, "D")
+	}
+	switch {
+	case l && d:
+		return "obje obale"
+	case l:
+		return "lijeva obala"
+	case d:
+		return "desna obala"
+	}
+	return ""
+}
+
 func dionicaPopisa(s models.Section) DionicaPopisa {
 	return DionicaPopisa{Code: s.Code, Description: s.EffectiveDescription(), SectorID: s.SectorID, AreaID: s.AreaID,
-		AreaName: s.AreaName, Water: s.WatercourseName, LengthKm: s.Length(), EmbankmentKm: s.EmbankmentLength(),
+		AreaName: s.AreaName, Water: s.WatercourseName, Bank: obaleDionice(s), LengthKm: s.Length(), EmbankmentKm: s.EmbankmentLength(),
 		Stations: s.GaugeCount(), Objects: s.ObjectCount(), Embankments: s.EmbankmentCount(), Page: "/sections/" + s.Code}
 }
 

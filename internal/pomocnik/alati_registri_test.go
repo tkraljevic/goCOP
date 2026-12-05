@@ -89,6 +89,11 @@ func TestListSectionsIGetSection(t *testing.T) {
 	if d := pozovi[OdgovorDionica](t, s, k, "list_sections", `{"query":"Brdska"}`); d.Total != 1 || d.Sections[0].Code != "P.92.1" {
 		t.Errorf("pretraga: %+v", d)
 	}
+	// po imenu branjenog područja, a obala riječima samo kad je upisana
+	if d := pozovi[OdgovorDionica](t, s, k, "list_sections", `{"query":"mali sliv ravnica"}`); d.Total != 2 ||
+		d.Sections[0].Bank != "lijeva obala" || d.Sections[1].Bank != "" {
+		t.Errorf("po području: %+v", d)
+	}
 
 	d := pozovi[DionicaJa](t, s, k, "get_section", `{"section":" p.91.1 "}`)
 	if d.Code != "P.91.1" || d.Notes != "probna dionica" || len(d.Parts) != 1 || d.Page != "/sections/P.91.1" {
