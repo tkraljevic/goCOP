@@ -78,15 +78,54 @@ func TestLetvaSGreskomNeZaustavljaOstale(t *testing.T) {
 	}
 }
 
+// Oborinska točka s trajnom greškom u sredini popisa se preskoči: točka iza
+// nje ipak dobije arhivu, a preskočena nije zapamćena kao uložena.
+func TestTockaSGreskomNeZaustavljaOstale(t *testing.T) {
+	u, koren := cvor(t)
+	tocke := []string{"k-proba-0", "k-proba-1", "k-proba-2"}
+	for _, k := range tocke {
+		if err := os.MkdirAll(filepath.Join(koren, "drava", k), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		for h := 0; h < 24; h += 6 {
+			if _, err := u.Oborine.Exec(`INSERT INTO satne (kisomjer, sat, oborina, snijeg, temperatura, prognoza, preuzeto)
+				VALUES (?, ?, 1, 0, 3, 0, 0)`, k, zg(2026, 11, 23, h).Unix()/3600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	pokvarena := filepath.Join(koren, "drava", "k-proba-1", "k-proba-1_openmeteo_oborina_satni_2026.csv")
+	if err := os.WriteFile(pokvarena, []byte("vrijeme_utc;oborina_mm\nnije-datum;1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	iz, err := u.Ulozi(zg(2026, 11, 24, 1), false, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(iz.Tocke, []string{"k-proba-0", "k-proba-2"}) {
+		t.Errorf("uložene točke %v", iz.Tocke)
+	}
+	if !preskocenaSamo(iz, "k-proba-1") || !strings.Contains(iz.Preskocene[0].Greska.Error(), "ne da pročitati") {
+		t.Fatalf("preskočene: %+v", iz.Preskocene)
+	}
+	if n := len(redci(t, koren, "drava", "k-proba-2", IzvorOpenMeteo, "oborina")); n != 4 {
+		t.Errorf("točka iza pokvarene: %d sati u stablu, želim 4", n)
+	}
+	if z, err := u.zapis("k-proba-1"); err != nil || z.ima {
+		t.Errorf("preskočena točka je zapamćena kao uložena: %+v %v", z, err)
+	}
+}
+
 // U jednom retku su prve tri preskočene letve s razlogom i broj ostalih;
 // razlog u više redaka ostaje u istom retku.
 func TestPreskoceneUkratko(t *testing.T) {
 	iz := Ishod{Preskocene: []Preskok{
-		{Letva: "a", Greska: errors.New("prvi")},
-		{Letva: "b", Greska: errors.Join(errors.New("drugi"), errors.New("treći"))},
-		{Letva: "c", Greska: errors.New("četvrti")},
-		{Letva: "d", Greska: errors.New("peti")},
-		{Letva: "e", Greska: errors.New("šesti")},
+		{Kljuc: "a", Greska: errors.New("prvi")},
+		{Kljuc: "b", Greska: errors.Join(errors.New("drugi"), errors.New("treći"))},
+		{Kljuc: "c", Greska: errors.New("četvrti")},
+		{Kljuc: "d", Greska: errors.New("peti")},
+		{Kljuc: "e", Greska: errors.New("šesti")},
 	}}
 	if got, want := iz.PreskoceneUkratko(), "a (prvi), b (drugi; treći), c (četvrti), i još 2"; got != want {
 		t.Errorf("%q, želim %q", got, want)

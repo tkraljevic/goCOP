@@ -4,7 +4,6 @@ import (
 	"database/sql"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"gocop/internal/javnivodostaji"
@@ -30,7 +29,7 @@ func praznaBaza(t *testing.T, upiti ...string) *sql.DB {
 }
 
 // Kvar baze, stabla ili tablice prekida ulaganje greškom, a ne tiho. Kvar
-// jedne letve ne prekida ulaganje, nego letva ide među preskočene.
+// jedne letve ili točke ne prekida ulaganje, nego ona ide među preskočene.
 func TestUlaganjeJaviKvar(t *testing.T) {
 	sada := zg(2026, 11, 25, 1)
 	zatvorena := praznaBaza(t)
@@ -68,7 +67,7 @@ func TestUlaganjeJaviKvar(t *testing.T) {
 		t.Errorf("pokvaren niz: %+v %v", iz, err)
 	}
 
-	// točka: pokvaren zatečeni niz javlja grešku s imenom točke
+	// točka: pokvaren zatečeni niz isto tako, točka se preskoči
 	if _, err := u.Oborine.Exec(`INSERT INTO satne (kisomjer, sat, oborina, snijeg, temperatura, prognoza, preuzeto)
 		VALUES ('k-proba-1', ?, 1, 0, 3, 0, 0)`, zg(2026, 11, 24, 10).Unix()/3600); err != nil {
 		t.Fatal(err)
@@ -77,14 +76,15 @@ func TestUlaganjeJaviKvar(t *testing.T) {
 	if err := os.WriteFile(pokvarena, []byte("vrijeme_utc;oborina_mm\nnije-datum;1\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := u.Ulozi(sada, false, true); err == nil || !strings.Contains(err.Error(), "k-proba-1") {
-		t.Errorf("pokvaren niz točke: %v", err)
+	if iz, err := u.Ulozi(sada, false, true); err != nil || !preskocenaSamo(iz, "k-proba-1") {
+		t.Errorf("pokvaren niz točke: %+v %v", iz, err)
 	}
 }
 
-// preskocenaSamo javlja je li u ulaganju preskočena samo letva, s razlogom.
-func preskocenaSamo(iz Ishod, letva string) bool {
-	return len(iz.Preskocene) == 1 && iz.Preskocene[0].Letva == letva && iz.Preskocene[0].Greska != nil
+// preskocenaSamo javlja je li u ulaganju preskočena samo letva ili točka
+// kljuc, s razlogom.
+func preskocenaSamo(iz Ishod, kljuc string) bool {
+	return len(iz.Preskocene) == 1 && iz.Preskocene[0].Kljuc == kljuc && iz.Preskocene[0].Greska != nil
 }
 
 // Tablice koje nisu kakve ulaganje očekuje javljaju se greškom.
@@ -123,11 +123,11 @@ func TestUlaganjeTabliceSKvarom(t *testing.T) {
 	}
 	satiBezStupaca := praznaBaza(t, `CREATE TABLE satne (kisomjer TEXT, sat INTEGER, prognoza INTEGER)`,
 		`INSERT INTO satne VALUES ('k-1', 1, 0)`)
-	if _, err := (&Ulagac{Baza: praznaBaza(t), Oborine: satiBezStupaca, Koren: koren}).Ulozi(sada, false, true); err == nil {
-		t.Error("sati bez stupaca bez greške")
+	if iz, err := (&Ulagac{Baza: praznaBaza(t), Oborine: satiBezStupaca, Koren: koren}).Ulozi(sada, false, true); err != nil || !preskocenaSamo(iz, "k-1") {
+		t.Errorf("sati bez stupaca: %+v %v", iz, err)
 	}
-	if _, err := (&Ulagac{Baza: praznaBaza(t, staraEvidencija), Oborine: satiBezStupaca, Koren: koren}).Ulozi(sada, false, true); err == nil {
-		t.Error("kriva evidencija točke bez greške")
+	if iz, err := (&Ulagac{Baza: praznaBaza(t, staraEvidencija), Oborine: satiBezStupaca, Koren: koren}).Ulozi(sada, false, true); err != nil || !preskocenaSamo(iz, "k-1") {
+		t.Errorf("kriva evidencija točke: %+v %v", iz, err)
 	}
 	// točka bez mape u stablu se preskače
 	tockaBezMape := praznaBaza(t, `CREATE TABLE satne (kisomjer TEXT, sat INTEGER, prognoza INTEGER)`,
