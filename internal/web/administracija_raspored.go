@@ -241,7 +241,7 @@ func ukljuceneTestne(o models.Opcije) []string {
 	}{
 		{o.BrisanjeOvjerenihAkata, "Trajno brisanje ovjerenih rješenja i obavijesti"},
 		{o.BrisanjePovijestiVerzija, "Brisanje povijesti verzija"},
-		{o.BrisanjeSOglasnePloce, "Brisanje zapisa s oglasne ploče"},
+		{o.BrisanjeSOglasnePloce, "Brisanje redaka iz Događanja"},
 		{o.UpisTudjimOcima, "Upisi tuđim očima"},
 		{o.SimulacijaKljuca, "Simulacija potpisnog ključa"},
 	} {

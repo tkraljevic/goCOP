@@ -10,8 +10,8 @@ import (
 	"gocop/internal/repository"
 )
 
-// Skladištar koji je i strojar vidi kartice obje uloge: Za riješiti na vrhu,
-// pa strojareve, pa skladištareve, bez ponavljanja; traka je po prvoj ulozi, a Za riješiti
+// Skladištar koji je i strojar vidi kartice obje uloge: Čeka tebe na vrhu,
+// pa strojareve, pa skladištareve, bez ponavljanja; traka je po prvoj ulozi, a Čeka tebe
 // je skladištarev posao (Odluke 17. 11. 2026.)
 func TestNaslovnaViseUloga(t *testing.T) {
 	p := dozvoleNaslovne(false, models.RoleMachinist, models.RoleWarehouseKeeper)
@@ -25,7 +25,7 @@ func TestNaslovnaViseUloga(t *testing.T) {
 	if k := karticeUloge(p); !slices.Equal(k, zeli) {
 		t.Errorf("kartice: %v", k)
 	}
-	// prva uloga koja ima Za riješiti zadržava svoj raspored
+	// prva uloga koja ima Čeka tebe zadržava svoj raspored
 	if k := karticeUloge(dozvoleNaslovne(true, models.RoleWarehouseKeeper)); k[0] != kStanjeObrane || k[1] != kZaRijesiti {
 		t.Errorf("administrator: %v", k)
 	}
@@ -43,14 +43,14 @@ func TestNaslovnaViseUloga(t *testing.T) {
 		},
 	})
 	if w := o.zovi("/naslovna/kartica/za-rijesiti", p).Body.String(); !strings.Contains(w, "Stiže: 1 pošiljka") || strings.Contains(w, "Sektorsko izvješće") {
-		t.Errorf("Za riješiti strojara i skladištara: %s", w)
+		t.Errorf("Čeka tebe strojara i skladištara: %s", w)
 	}
 	if w := o.zovi("/naslovna/kartica/skladiste", p); w.Code != 200 {
 		t.Errorf("skladište strojaru i skladištaru: %d", w.Code)
 	}
 }
 
-// Spajanje Za riješiti: isti redak dviju uloga jednom, nedostupan izvor
+// Spajanje Čeka tebe: isti redak dviju uloga jednom, nedostupan izvor
 // samo kad drugih redaka nema
 func TestSpojiZaRijesiti(t *testing.T) {
 	red := RedakKartice{Glavno: "Stiže: 1 pošiljka", URL: "/sredstva/skladista/draz"}

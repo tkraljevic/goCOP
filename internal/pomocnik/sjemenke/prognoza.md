@@ -50,6 +50,16 @@ stiglo s drugog računala), kad je izračunato i kad je namješten model
 star. `display_mode` kaže koji model daje dane na zaslonu (način prikaza
 iz postavki prognoze).
 
+## Danas, sutra, prekosutra
+
+Sada je `current_time` (dan `current_day`), a ne `computed_at` (kad je
+izdanje izračunato). „Sutra” je sljedeći kalendarski dan od
+`current_time`, ne +24 h od izdanja:
+uzmi točku kojoj `day` kaže sutra. Za dan bez oznake napiši datum.
+U `daily_model`, u kiši po danima (`by_day`) i u porastu letava uz kišu
+`day` je broj dana od izdanja, ne „sutra”. Dan riječima uz dnevni model i
+uz porast je `ends_day`; kiša po danima ga nema, pa za nju napiši datum.
+
 ## Što stoji na zaslonu
 
 Broj koji korisnik vidi na stranici Prognoze je `screen` (24, 48, 72 i
