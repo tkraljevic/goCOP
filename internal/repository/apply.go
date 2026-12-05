@@ -65,7 +65,12 @@ func MjeseciPovijestiOcitanja() int {
 // KeepReadingVersion javlja hoće li čvor uopće zadržati primljeno očitanje.
 // Koristi je i sloj razmjene, prije upisa u knjigu, pa odbačeno očitanje ne
 // zauzima mjesto ni u knjizi ni na površini.
-func KeepReadingVersion(payload []byte) bool {
+func KeepReadingVersion(payload []byte) bool { return zadrziOcitanje(payload, false) }
+
+// zadrziOcitanje je KeepReadingVersion uz spomenik. Ograda zaborava propušta
+// verziju s tragom čovjeka, jer takvo očitanje brisanje ne bi obrisalo, ali
+// ne i spomenik: brisanje se ne vraća u obrisano razdoblje.
+func zadrziOcitanje(payload []byte, spomenik bool) bool {
 	p := readingPolicy.Load()
 	ograda := p != nil && p.Months > 0
 	if !ograda && zaboravljenaJavna.Load() == nil {
@@ -75,12 +80,18 @@ func KeepReadingVersion(payload []byte) bool {
 	switch {
 	case !ok:
 		return true
-	case uZaboravu(rd.StationID, rd.Origin, rd.Source, rd.MeasuredAt):
+	case zaboravOdbija(rd, spomenik):
 		return false // javno očitanje obrisano jer ga drži arhiva ne vraća se
 	case !ograda:
 		return true
 	}
 	return p.drzi(rd)
+}
+
+// zaboravOdbija javlja da ograda zaborava ne pušta verziju: sat je u
+// obrisanom razdoblju, a verzija je spomenik ili nema traga čovjeka.
+func zaboravOdbija(rd models.Reading, spomenik bool) bool {
+	return uZaboravu(rd.StationID, rd.Origin, rd.Source, rd.MeasuredAt) && (spomenik || !tragCovjeka(rd))
 }
 
 // primljenoOcitanje su polja primljenog očitanja o kojima ovise ograde;
@@ -108,7 +119,7 @@ func KeepVersion(v ledger.Version) bool {
 	if v.Entity != EntityReadings {
 		return true
 	}
-	return KeepReadingVersion(v.Payload)
+	return zadrziOcitanje(v.Payload, v.Archived)
 }
 
 // SurfaceEntities su entiteti čija se površina pri pokretanju obnavlja iz
