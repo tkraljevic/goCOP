@@ -238,7 +238,7 @@ func provjeriNoveVeze(perms *models.UserPermissions, sec *models.Section, nove r
 			if naziv == "" {
 				naziv = v.ID
 			}
-			return fmt.Errorf("%w: vodomjer „%s” mjerodavan je za dionice %s drugog područja; uz dionicu %s veže ga tko piše na nekoj od njih",
+			return fmt.Errorf("%w: letva „%s” mjerodavna je za dionice %s drugog područja; uz dionicu %s veže je tko piše na nekoj od njih",
 				ErrUnauthorized, naziv, strings.Join(sifre, ", "), sec.Code)
 		}
 	}

@@ -113,7 +113,7 @@
   <p class="dio-letva">{{.StationName}}{{if or .PrepCm .RegularCm .EmergCm .CriticalCm}} · {{if .PrepCm}}<abbr title="pripremno stanje">P</abbr> {{.PrepCm}}{{end}}{{if .RegularCm}} · <abbr title="redovna obrana">R</abbr> {{.RegularCm}}{{end}}{{if .EmergCm}} · <abbr title="izvanredna obrana">I</abbr> {{.EmergCm}}{{end}}{{if .CriticalCm}} · <abbr title="izvanredno stanje">IS</abbr> {{.CriticalCm}}{{end}}{{if .RecordCm}} · <abbr title="najviši zabilježeni vodostaj">MAX</abbr> {{.RecordCm}}{{end}}{{end}}{{with .Notes}} · {{.}}{{end}}
     <span class="form-help">iz dokumentacije</span></p>
   {{end}}
-  {{if and (not $p.Stations) (not $p.Criteria)}}<p class="form-help">Bez mjerodavnog vodomjera iz registra.</p>{{end}}
+  {{if and (not $p.Stations) (not $p.Criteria)}}<p class="form-help">Bez mjerodavne letve iz registra.</p>{{end}}
   </div>
 </details>
 {{end}}

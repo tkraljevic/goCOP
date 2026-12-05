@@ -74,19 +74,19 @@ const valovaUIzvjescu = 25
 // Sastavi gradi dokument.
 func (iz IzvjesceLetve) Sastavi() *docx.Dokument {
 	st := iz.Station
-	naslov := "Izvješće o vodomjernoj postaji " + st.Name
+	naslov := "Izvješće o letvi " + st.Name
 	switch iz.Dio {
 	case izvjesceHistorijat:
-		naslov = "Historijat vodomjerne postaje " + st.Name
+		naslov = "Historijat letve " + st.Name
 	case izvjesceOcitanja:
-		naslov = "Očitanja vodomjerne postaje " + st.Name
+		naslov = "Očitanja letve " + st.Name
 	}
 	d := docx.Novi(naslov, iz.Sastavio, iz.Kad)
 	d.PostaviZaglavlje(iz.Zaglavlje)
 
 	// Jedan naslov, ne dva: drugi red je bio zaseban naslov i lomio se od
 	// prvoga kao da su dva dokumenta.
-	glava := "Vodomjerna postaja " + st.Name
+	glava := "Letva " + st.Name
 	switch iz.Dio {
 	case izvjesceHistorijat:
 		glava += " — historijat"
@@ -151,7 +151,7 @@ func (iz IzvjesceLetve) osnovno(d *docx.Dokument) {
 		d.Par("Mjerodavna za dionice", strings.Join(k, ", "))
 	}
 	if st.NeedsReview {
-		d.Napomena("Podaci ove postaje nisu u cijelosti potvrđeni: " + st.ReviewNote)
+		d.Napomena("Podaci ove letve nisu u cijelosti potvrđeni: " + st.ReviewNote)
 	}
 }
 
@@ -547,7 +547,7 @@ func (iz IzvjesceLetve) krivuljeProtoka(d *docx.Dokument) {
 
 func (iz IzvjesceLetve) podrijetloPodataka(d *docx.Dokument) {
 	d.Poglavlje("O ovom izvješću")
-	d.Par("Postaja", iz.Station.Name)
+	d.Par("Letva", iz.Station.Name)
 	d.Par("Sastavio", iz.Sastavio)
 	d.Par("Sastavljeno", iz.Kad.In(models.Zagreb).Format("2.1.2006. u 15:04"))
 	stranica := "kartica letve"

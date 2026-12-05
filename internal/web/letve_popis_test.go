@@ -51,7 +51,7 @@ func TestPopisLetavaPoCrtezu(t *testing.T) {
 	d.Stations, d.Permissions = nil, &models.UserPermissions{IsGlobalAdmin: true}
 	izgledPopisaLetava(&d, url.Values{})
 	html = iscrtaj(t, "stations.html", d)
-	for _, want := range []string{"Nijedna postaja ne odgovara zadanim filtrima.", `href="/stations/new"`, `<a href="/karta" class="btn btn-link">Karta</a>`} {
+	for _, want := range []string{"Nijedna letva ne odgovara zadanim filtrima.", `href="/stations/new"`, `<a href="/karta" class="btn btn-link">Karta</a>`} {
 		if !strings.Contains(html, want) {
 			t.Errorf("prazan popis nema %q", want)
 		}

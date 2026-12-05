@@ -637,7 +637,7 @@ func TestZidOpisiRegistar(t *testing.T) {
 			d.Sektor, d.AreaID, d.Naslov, d.Tekst, d.Link = "B", 34, "Novo skladište", "Skladište Dalj", "/sredstva/skladista/sk-dalj"
 		}},
 		{repository.EntityStations, postaja, func(d *Dogadjaj) {
-			d.Naslov, d.Tekst, d.Link = "Nova vodomjerna postaja", "Novoselo", "/stations/"+idPostaje.String()
+			d.Naslov, d.Tekst, d.Link = "Nova letva", "Novoselo", "/stations/"+idPostaje.String()
 		}},
 		{repository.EntityStructures, objekt, func(d *Dogadjaj) {
 			d.Sektor, d.AreaID, d.Naslov, d.Tekst, d.Link = "B", 34, "Novi objekt u registru", "CS Draž", "/structures/"+idObjekta.String()
