@@ -176,7 +176,7 @@ func tijekVodostaja(ocitanja []models.Reading) TijekJa {
 func (p parTijeka) tijek() TijekJa {
 	out, d24, osnova24 := p.promjena24()
 	if p.sest == nil {
-		out.Trend, out.TrendBasis = smjer(*d24, sporoOdCm-1, trendRaste, trendPada), osnova24
+		out.Trend, out.TrendBasis = trendDan(*d24), osnova24
 		return out
 	}
 	d6 := *p.kraj.LevelCm - *p.sest.LevelCm
@@ -214,6 +214,19 @@ func trendSest(d6 int, d24 *int) string {
 		return smjer(d6, 0, trendRaste, trendPada)
 	case d24 != nil && abs(*d24) >= sporoOdCm:
 		return smjer(*d24, 0, trendPolakoRaste, trendPolakoPada)
+	}
+	return trendMiruje
+}
+
+// trendDan je trend kad je poznata samo promjena za 24 h. Riječi su iste
+// kao uz očitanje od prije 6 h: „raste” tek kad je porast brži od
+// mirovanja u svakih 6 h, a manji porast od sporoOdCm je „polako raste”.
+func trendDan(d24 int) string {
+	if abs(d24) > 4*mirovanjeDoCm {
+		return smjer(d24, 0, trendRaste, trendPada)
+	}
+	if abs(d24) >= sporoOdCm {
+		return smjer(d24, 0, trendPolakoRaste, trendPolakoPada)
 	}
 	return trendMiruje
 }

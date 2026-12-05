@@ -55,6 +55,10 @@ drugim oblikom istog imena.
   čita drugim alatom. Kad korisnik pita je li obrana proglašena, ne
   odgovaraj iz pragova.
 - Najviši zabilježeni vodostaj (`record`) nije prag obrane.
+- **Led uz očitanje** (`ice`) je ledena pojava koju je čovjek vidio na
+  rijeci kod letve, npr. ledohod s postotkom površine pod plovećim ledom.
+  Kad je letva pod ledom, očitanje ima samo led, bez vodostaja. Za
+  prognozu leda služi `get_ice`.
 
 ## Sadašnji, najviši i najniži vodostaj i protok
 
@@ -116,10 +120,6 @@ To računa alat, ne ti:
 `change_cm` u `get_latest_readings` nije promjena za 24 h, nego prema
 prethodnom očitanju, koje zna biti od prije sat ili od prije dan. Za
 promjenu za 24 h jedne letve pozovi `get_station`.
-- **Led uz očitanje** (`ice`) je ledena pojava koju je čovjek vidio na
-  rijeci kod letve, npr. ledohod s postotkom površine pod plovećim ledom.
-  Kad je letva pod ledom, očitanje ima samo led, bez vodostaja. Za
-  prognozu leda služi `get_ice`.
 
 ## Ručno, javna stranica i telemetrija
 
