@@ -255,26 +255,32 @@ func duznostiJa(duznosti []models.Duty, sektori []models.Sector, podrucja []mode
 	return out
 }
 
-// obuhvatDuznosti je doseg dužnosti riječima: dionice, ili cijelo
-// područje ili sektor bez zasebne dionice (vodočuvar zadužen za cijelo
+// obuhvatDuznosti je doseg dužnosti riječima, isto kako ga čitaju prava
+// (models.NewUserPermissions): dužnost sektora ili područja pokriva cijeli
+// sektor ili područje i kad uz nju stoje dionice, a terenska dužnost bez
+// upisanih dionica cijelo svoje područje (vodočuvar zadužen za cijelo
 // branjeno područje nema svoju dionicu)
 func obuhvatDuznosti(d DuznostJa, sektori []models.Sector, podrucja []models.Area) string {
 	doseg := models.ScopeType(d.Scope)
 	switch {
-	case len(d.Sections) == 1:
-		return "dionica " + d.Sections[0]
-	case len(d.Sections) > 1:
-		return "dionice " + strings.Join(d.Sections, ", ")
 	case doseg == models.ScopeAll:
 		return "svi sektori i branjena područja, bez zasebne dionice"
 	case doseg == models.ScopeSector && d.SectorID != "":
 		return "cijeli sektor " + imeSektora(d.SectorID, sektori) + ", bez zasebne dionice"
 	case doseg == models.ScopeArea && d.AreaID > 0:
-		return "cijelo branjeno područje " + imePodrucja(d.AreaID, podrucja) + ", bez zasebne dionice"
+		return cijeloPodrucje(d.AreaID, podrucja)
+	case len(d.Sections) == 1:
+		return "dionica " + d.Sections[0]
+	case len(d.Sections) > 1:
+		return "dionice " + strings.Join(d.Sections, ", ")
 	case d.AreaID > 0:
-		return "dionice nisu upisane; branjeno područje " + imePodrucja(d.AreaID, podrucja)
+		return cijeloPodrucje(d.AreaID, podrucja)
 	}
 	return "doseg nije upisan"
+}
+
+func cijeloPodrucje(id int, podrucja []models.Area) string {
+	return "cijelo branjeno područje " + imePodrucja(id, podrucja) + ", bez zasebne dionice"
 }
 
 // imePodrucja: „16 (Mali sliv Baranja)”, ili samo broj kad ga nema u

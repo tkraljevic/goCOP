@@ -117,7 +117,12 @@ func TestObuhvatDuznosti(t *testing.T) {
 		{DuznostJa{Scope: string(models.ScopeSector), SectorID: "P"}, "cijeli sektor P (Sektor P — izmišljeni), bez zasebne dionice"},
 		{DuznostJa{Scope: string(models.ScopeSector), SectorID: "Q"}, "cijeli sektor Q, bez zasebne dionice"},
 		{DuznostJa{Scope: string(models.ScopeArea), AreaID: 99}, "cijelo branjeno područje 99, bez zasebne dionice"},
-		{DuznostJa{Scope: string(models.ScopeSection), AreaID: 91}, "dionice nisu upisane; branjeno područje 91 (Mali sliv Ravnica)"},
+		// terenska dužnost bez dionica pokriva cijelo područje, kao u pravima
+		{DuznostJa{Scope: string(models.ScopeSection), AreaID: 91}, "cijelo branjeno područje 91 (Mali sliv Ravnica), bez zasebne dionice"},
+		// dužnost područja pokriva cijelo područje i kad uz nju stoje dionice
+		{DuznostJa{Scope: string(models.ScopeArea), AreaID: 91, Sections: []string{"P.91.1"}}, "cijelo branjeno područje 91 (Mali sliv Ravnica), bez zasebne dionice"},
+		{DuznostJa{Scope: string(models.ScopeSection), AreaID: 91, Sections: []string{"P.91.1"}}, "dionica P.91.1"},
+		{DuznostJa{Scope: string(models.ScopeAll)}, "svi sektori i branjena područja, bez zasebne dionice"},
 		{DuznostJa{Scope: string(models.ScopeSection)}, "doseg nije upisan"},
 	} {
 		if got := obuhvatDuznosti(c.d, sektori, podrucja); got != c.want {

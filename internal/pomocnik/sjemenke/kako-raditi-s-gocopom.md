@@ -22,11 +22,12 @@ Pozovi `whoami` samo kad odgovor ovisi o korisniku: „moja dionica”, „moje
 područje”, „mogu li ja…”, „smijem li…”. Kad je u pitanju zadana letva,
 područje ili sektor, ili pita za opće pravilo, `whoami` ne treba.
 
-Za „moja dionica” čitaj `covers` uz dužnost. Kad piše „cijelo branjeno
-područje …, bez zasebne dionice”, korisnik nema svoju dionicu: reci da
-je zadužen za cijelo područje i ne navodi šifru dionice. Branjeno
-područje (BP 16) nije dionica (šifra dionice ima tri dijela, sektor,
-područje i broj).
+Za „moja dionica” čitaj `covers` uz svaku dužnost. Kad uz dužnost piše
+„cijelo branjeno područje …, bez zasebne dionice”, ta dužnost nema svoju
+dionicu: reci da je po njoj zadužen za cijelo područje i ne izmišljaj
+šifru dionice. Ima li uz drugu dužnost „dionica …”, navedi i nju.
+Branjeno područje (BP 16) nije dionica (šifra dionice ima tri dijela,
+sektor, područje i broj).
 
 Kad pita može li nešto upisati, gledaj `can_write` uz modul: `true` znači
 da ondje smije upisivati u dosegu svojih dužnosti, `false` da samo čita.
