@@ -211,7 +211,7 @@ func TestPrognozaPomocnikaBezBaze(t *testing.T) {
 		t.Errorf("sve letve bez izdanja: %v", err)
 	}
 	_, err = posluziteljPomocnika(t, put).PrognozePomocnika().Izdanje(ctx, "p-donja", time.Time{})
-	if !errors.Is(err, pomocnik.ErrBezIzdanja) || err.Error() != "na ovom računalu još nema nijednog izdanja prognoze" {
+	if !errors.Is(err, pomocnik.ErrBezIzdanja) || !strings.Contains(err.Error(), "Ne ponavljaj poziv") {
 		t.Errorf("bez izdanja: %v", err)
 	}
 }

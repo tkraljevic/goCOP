@@ -396,6 +396,7 @@ func TestAlatiOcitanjaGreske(t *testing.T) {
 		"pregled zadnjih":   {func(iz *IzvoriOcitanja) { iz.Ocitanja = laznaOcitanja{pregled: errIzmisljena} }, "get_latest_readings", `{}`},
 		"loš ulaz očitanja": {func(*IzvoriOcitanja) {}, "get_readings", `{"station":5}`},
 		"loš ulaz letve":    {func(*IzvoriOcitanja) {}, "get_station", `{"station":5}`},
+		"zadnji vodostaj":   {func(iz *IzvoriOcitanja) { iz.Ocitanja = laznaOcitanja{popis: errIzmisljena} }, "get_station", `{"station":"X"}`},
 	}
 	for ime, sl := range slucajevi {
 		iz := dobro

@@ -212,15 +212,20 @@ func TestSearchKnowledge(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := rez.(OdgovorZnanja).Results
-	if len(p) == 0 || p[0].Poveznica != "/pomoc#dionica-obrana" {
+	if len(p) == 0 || p[0].Link != "/pomoc#dionica-obrana" || p[0].Kind != kindPomoc || p[0].Text == "" || p[0].Snippet != "" {
 		t.Fatalf("pogoci %+v", p)
+	}
+	for _, x := range p[1:] {
+		if x.Text != "" || x.Snippet == "" || x.Link == "" {
+			t.Errorf("drugi pogodak nije isječak s poveznicom: %+v", x)
+		}
 	}
 	rez, err = s.Pozovi(ctx, k, "search_knowledge", json.RawMessage(`{"query":"whoami"}`), "test")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p := rez.(OdgovorZnanja).Results; !slices.ContainsFunc(p, func(x Pogodak) bool {
-		return x.Kljuc == "kako-raditi-s-gocopom" && x.Vrsta == VrstaUgradjena
+	if p := rez.(OdgovorZnanja).Results; !slices.ContainsFunc(p, func(x PogodakJa) bool {
+		return strings.HasPrefix(x.Link, "uputa:kako-raditi-s-gocopom#") && x.Kind == kindUputa
 	}) {
 		t.Errorf("opća sjemenka nije nađena: %+v", p)
 	}

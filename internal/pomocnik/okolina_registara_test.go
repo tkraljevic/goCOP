@@ -99,7 +99,7 @@ func (o *okolinaRegistara) servisi() {
 func (o *okolinaRegistara) izvori() IzvoriRegistara {
 	return IzvoriRegistara{Dionice: o.dionice, Teritorij: o.teritorij, Objekti: o.objekti, Vode: o.vode, Letve: o.letve,
 		Ocitanja: o.ocitanja, Obrana: o.akti, Epizode: o.epizode, Imenik: o.imenik, Zid: o.zid, Ustroj: o.ustroj,
-		Moduli: o.moduli, Sat: func() time.Time { return sadOcitanja }}
+		Rukovodstvo: o.ustroj, Moduli: o.moduli, Sat: func() time.Time { return sadOcitanja }}
 }
 
 // servisPomocnika je servis s osnovnim alatima i alatima registara
