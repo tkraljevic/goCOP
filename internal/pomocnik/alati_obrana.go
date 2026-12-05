@@ -24,8 +24,8 @@ const BezObrane = "preventivna obrana (nema proglašenog stadija)"
 func alatGetDefenseStatus(iz IzvoriRegistara) Alat {
 	return Alat{
 		Ime: "get_defense_status",
-		Opis: "Zovi za pitanje traje li obrana: proglašeni stadij po dionicama, a uz section i povijest " +
-			"proglašenja (zadano zadnjih godinu dana). Stadij ne zaključuj iz vodostaja ni prognoze; pragove i " +
+		Opis: "Zovi za pitanje traje li obrana: proglašeni stadij po dionicama i koliko ih je u kojem (by_phase), a uz " +
+			"section i povijest proglašenja (zadano zadnjih godinu dana). Stadij ne zaključuj iz vodostaja ni prognoze; pragove i " +
 			"zadužene daje get_section.",
 		Modul: Uvijek, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
@@ -55,7 +55,16 @@ type OdgovorObrane struct {
 	AskedAt   time.Time         `json:"asked_at"`
 	Total     int               `json:"total"`
 	InDefense int               `json:"in_defense"`
+	ByPhase   []PoStadijuJa     `json:"by_phase"`
 	Sections  []StanjeDioniceJa `json:"sections"`
+}
+
+// PoStadijuJa su dionice u jednom proglašenom stadiju, da ih model ne
+// broji sam (izvanredno stanje nije izvanredna obrana)
+type PoStadijuJa struct {
+	Phase    string   `json:"phase"`
+	Count    int      `json:"count"`
+	Sections []string `json:"section_codes"`
 }
 
 // StanjeDioniceJa je stanje obrane jedne dionice
@@ -137,7 +146,7 @@ func (iz IzvoriRegistara) getDefenseStatus(ctx context.Context, k Korisnik, ulaz
 	if out.Sections, err = c.stanja(ctx, dionice, u.OnlyInDefense); err != nil {
 		return nil, err
 	}
-	out.Total, out.InDefense = len(out.Sections), brojUObrani(out.Sections)
+	out.Total, out.InDefense, out.ByPhase = len(out.Sections), brojUObrani(out.Sections), poStadiju(out.Sections)
 	return out, iz.povijest(ctx, u, sad, &out)
 }
 
@@ -170,6 +179,29 @@ func brojUObrani(s []StanjeDioniceJa) int {
 		n += boolBroj(x.InForce)
 	}
 	return n
+}
+
+// poStadiju: dionice po proglašenom stadiju od najvišeg, na kraju one bez
+// stadija; stadij bez dionica se ne navodi
+func poStadiju(s []StanjeDioniceJa) []PoStadijuJa {
+	out := []PoStadijuJa{}
+	redom := []string{BezObrane}
+	for _, f := range models.StupnjeviAkta {
+		redom = append([]string{f.Label()}, redom...)
+	}
+	for _, faza := range redom {
+		g := PoStadijuJa{Phase: faza, Sections: []string{}}
+		for _, x := range s {
+			if x.Phase == faza {
+				g.Count++
+				g.Sections = append(g.Sections, x.Code)
+			}
+		}
+		if g.Count > 0 {
+			out = append(out, g)
+		}
+	}
+	return out
 }
 
 // dioniceObrane: zadana dionica ili dionice po sektoru i području

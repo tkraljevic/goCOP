@@ -62,7 +62,9 @@ Stadij obrane na dionici odlučuje akt, ne vodostaj. Obrana se često
 proglasi prije nego što voda prijeđe prag (po prognozi, uzvodnim
 vodostajima, ledu ili nalogu), a zna trajati i kad voda padne ispod
 praga. Zato na pitanje „je li proglašena obrana” odgovaraj samo iz
-`get_defense_status`, nikad iz pragova letve ili prognoze. U povijesti
+`get_defense_status`, nikad iz pragova letve ili prognoze. Koliko je
+dionica u kojem stadiju i koje su, daje `by_phase`; ne broji sam, jer
+izvanredno stanje nije izvanredna obrana. U povijesti
 `threshold_crossed_at` kaže kad je vodostaj prešao prag, ako je.
 
 ## Dionica i mjerodavna letva
