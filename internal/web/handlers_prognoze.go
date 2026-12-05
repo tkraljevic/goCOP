@@ -326,7 +326,7 @@ func (c CelijaDana) Oznaka() OznakaModela {
 	case c.IzSusjeda:
 		return oznakaSusjeda
 	case c.IzSatne:
-		return OznakaModela{Tekst: "s", Naslov: "satna prognoza: dnevni model u ovom izdanju nije računao", Upozorenje: true}
+		return OznakaModela{Tekst: "s", Naslov: "samo satna prognoza; dnevna ovaj put nije izračunata, pa je ovaj dan manje pouzdan", Upozorenje: true}
 	}
 	return oznakaSatnog
 }
