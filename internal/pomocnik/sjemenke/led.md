@@ -40,8 +40,10 @@ značila da hladnih dana nije bilo.
   Počinje prvog dana niza od tri dana ispod nule, a vraća se na nulu
   nakon dva dana s +2 °C ili jednog s +4 °C; dan od 0 do +2 °C ga samo
   zaustavi. Piši ga kao cijeli broj.
-- `state` i `state_sentence` su stanje leda za taj zbroj i rečenica sa
-  stranice. Granice stanja su po postaji (`states`), na Dravi više nego
+- `estimated_state` i `state_sentence` su stanje leda koje se po tom
+  zbroju očekuje i rečenica sa stranice. To je **procjena**, a ne led
+  opažen na rijeci: opaženi led je samo `last_observation`. Reci „po
+  zbroju hladnoće očekuje se…”, a ne „na rijeci je…”. Granice stanja su po postaji (`states`), na Dravi više nego
   na Dunavu.
 - `ice_probability_pct` i `ice_cover_probability_pct` su udio dana s
   ledom i s ledostajem u istom stanju u zimama 1947.–1979. To **nije**
@@ -49,11 +51,12 @@ značila da hladnih dana nije bilo.
   otprilike svakom dvadesetom danu”, a ne „5 % rijeke”. Mohács i Baja
   (`upstream_only_fdd`) imaju samo zbroj: led odande stiže nizvodno.
 - `max_fdd_8_days` i `max_fdd_day` su najveći zbroj do kraja prognoze
-  temperature i dan kad ga doseže; `max_state` je stanje tada. Koliko
+  temperature i dan kad ga doseže; `estimated_max_state` je procijenjeno stanje tada. Koliko
   dana prognoze ide u taj zbroj kaže `forecast_days`.
-- `watch` je upaljen kad je zbroj na pragu motrenja (`thresholds.watch_fdd`)
+- `fdd_watch` je upaljen kad je zbroj na pragu motrenja (`thresholds.watch_fdd`)
   ili ga prognoza doseže unutar `watch_announced_days_ahead` dana;
-  `watch_from` je taj dan. Kad prognoza prag dostiže kasnije, motrenje
+  `fdd_watch_from` je taj dan. To je motrenje po zbroju, a ne upisano
+  stanje ni proglašena obrana od leda. Kad prognoza prag dostiže kasnije, motrenje
   još nije najavljeno; reci kad bi moglo početi.
 - `ice_cover_alarm` je upaljen kad prognoza prelazi
   `thresholds.ice_cover_likely_fdd`: ledostaj je vjerojatan. Tada to stavi

@@ -25,8 +25,10 @@ type StanjeLeda struct {
 func alatGetIce(iz IzvoriPrognoze) Alat {
 	return Alat{
 		Ime: "get_ice",
-		Opis: "Zovi za prognozu leda na Dunavu i Dravi. Postaja s has_temperatures_today false nema zbroja: nije " +
-			"poznat, nije nula. Led upisan uz očitanje letve kroz razdoblje daje get_readings.",
+		Opis: "Zovi za prognozu leda na Dunavu i Dravi; estimated_state i fdd_watch su procjena i motrenje po zbroju " +
+			"hladnoće, ne opažen led ni proglašena obrana (opaženi led je last_observation). Postaja s " +
+			"has_temperatures_today false nema zbroja (nije poznat, nije nula), a led upisan uz očitanje letve kroz " +
+			"razdoblje daje get_readings.",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
 			`"station":{"type":"string","description":"postaja leda, npr. Batina; zadano sve"}},` +
@@ -63,7 +65,7 @@ type PostajaLedJa struct {
 	HasToday bool     `json:"has_temperatures_today"`
 	Today    string   `json:"today,omitempty"`
 	FDD      *float64 `json:"fdd_today,omitempty"` // bez današnjih temperatura nepoznat, ne 0 (i MaxFDD)
-	State    string   `json:"state,omitempty"`
+	State    string   `json:"estimated_state,omitempty"`
 	Sentence string   `json:"state_sentence,omitempty"`
 	// postoci su udio dana s ledom i ledostajem u istom stanju; uzvodna
 	// postaja ih nema
@@ -71,9 +73,9 @@ type PostajaLedJa struct {
 	IceCoverPct *int           `json:"ice_cover_probability_pct,omitempty"`
 	MaxFDD      *float64       `json:"max_fdd_8_days,omitempty"`
 	MaxFDDDay   string         `json:"max_fdd_day,omitempty"`
-	MaxState    string         `json:"max_state,omitempty"`
-	Watch       bool           `json:"watch"`
-	WatchFrom   string         `json:"watch_from,omitempty"`
+	MaxState    string         `json:"estimated_max_state,omitempty"`
+	Watch       bool           `json:"fdd_watch"`
+	WatchFrom   string         `json:"fdd_watch_from,omitempty"`
 	Alarm       bool           `json:"ice_cover_alarm"`
 	ColdAhead   bool           `json:"below_zero_in_forecast"`
 	States      []RazredLedaJa `json:"states,omitempty"`
@@ -93,9 +95,13 @@ type DanLedaJa struct {
 	Date     string  `json:"date"`
 	TempC    float64 `json:"mean_temp_c"`
 	FDD      float64 `json:"fdd"`
-	State    string  `json:"state"`
+	State    string  `json:"estimated_state"`
 	Forecast bool    `json:"forecast,omitempty"`
 }
+
+// procjenaLeda stoji ispred rečenice o stanju: stanje je procjena iz
+// zbroja hladnoće, a ne led opažen na rijeci
+const procjenaLeda = "Po zbroju hladnoće: "
 
 // daniLedaUnatrag je koliko prošlih dana odgovor nosi uz prognozu
 const daniLedaUnatrag = 6
@@ -160,7 +166,7 @@ func postajaLedJa(s led.Stanje, opazanje string) PostajaLedJa {
 		return out
 	}
 	out.Today, out.FDD = datumLedaJa(s.Dan), new(desetinka(s.FDD))
-	out.State, out.Sentence = led.Razredi[s.Razred].Naziv, po.Recenica(s.Razred)
+	out.State, out.Sentence = led.Razredi[s.Razred].Naziv, procjenaLeda+po.Recenica(s.Razred)
 	if !po.Uzvodna {
 		out.IcePct, out.IceCoverPct = new(postotak(s.PLed)), new(postotak(s.PLedostaj))
 	}
