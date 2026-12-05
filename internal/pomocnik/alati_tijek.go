@@ -174,39 +174,48 @@ func tijekVodostaja(ocitanja []models.Reading) TijekJa {
 // nikad ne govore suprotno: kad promjena za 6 h ide drugim smjerom od one
 // za 24 h, trend to kaže („pada nakon porasta”), a osnova navodi obje.
 func (p parTijeka) tijek() TijekJa {
-	out := TijekJa{}
-	var d24 *int
-	osnova24 := ""
-	if p.dan != nil {
-		d := *p.kraj.LevelCm - *p.dan.LevelCm
-		kad := p.dan.LocalTime()
-		out.Change24hCm, out.Change24hFromAt, d24 = &d, &kad, &d
-		out.Change24hBasis = fmt.Sprintf("%s od %s do %s, %s", promjenaCm(d), vrijemeTijeka(*p.dan), vrijemeTijeka(p.kraj), p.vrsta)
-		osnova24 = osnovaPara(p.kraj, *p.dan, p.vrsta)
-	} else {
-		out.Change24hUnknown = nemaDanPrije
-	}
+	out, d24, osnova24 := p.promjena24()
 	if p.sest == nil {
 		out.Trend, out.TrendBasis = smjer(*d24, sporoOdCm-1, trendRaste, trendPada), osnova24
 		return out
 	}
 	d6 := *p.kraj.LevelCm - *p.sest.LevelCm
-	osnova6 := osnovaPara(p.kraj, *p.sest, p.vrsta)
+	out.Trend, out.TrendBasis = trendSest(d6, d24), osnovaPara(p.kraj, *p.sest, p.vrsta)
 	if d24 != nil {
-		osnova6 += "; za 24 h " + promjenaCm(*d24)
+		out.TrendBasis += "; za 24 h " + promjenaCm(*d24)
 	}
-	switch {
-	case abs(d6) > mirovanjeDoCm && d24 != nil && abs(*d24) > mirovanjeDoCm && (d6 > 0) != (*d24 > 0):
-		out.Trend, out.TrendBasis = smjer(d6, 0, trendRasteNakon, trendPadaNakon), osnova6
-	case abs(d6) > mirovanjeDoCm:
-		out.Trend, out.TrendBasis = smjer(d6, 0, trendRaste, trendPada), osnova6
-	case d24 != nil && abs(*d24) >= sporoOdCm:
-		out.Trend = smjer(*d24, 0, trendPolakoRaste, trendPolakoPada)
+	if out.Trend == trendPolakoRaste || out.Trend == trendPolakoPada {
 		out.TrendBasis = osnova24 + fmt.Sprintf("; u zadnjih %.0f h %s", satiPara(p.kraj, *p.sest), promjenaCm(d6))
-	default:
-		out.Trend, out.TrendBasis = trendMiruje, osnova6
 	}
 	return out
+}
+
+// promjena24 je promjena za 24 h iz para; d24 i osnova su prazni kad
+// očitanja od prije 24 h nema
+func (p parTijeka) promjena24() (out TijekJa, d24 *int, osnova string) {
+	if p.dan == nil {
+		return TijekJa{Change24hUnknown: nemaDanPrije}, nil, ""
+	}
+	d := *p.kraj.LevelCm - *p.dan.LevelCm
+	kad := p.dan.LocalTime()
+	out.Change24hCm, out.Change24hFromAt = &d, &kad
+	out.Change24hBasis = fmt.Sprintf("%s od %s do %s, %s", promjenaCm(d), vrijemeTijeka(*p.dan), vrijemeTijeka(p.kraj), p.vrsta)
+	return out, &d, osnovaPara(p.kraj, *p.dan, p.vrsta)
+}
+
+// trendSest je trend iz promjene za 6 h, a kad je ona mala, iz promjene
+// za 24 h; kad idu suprotnim smjerom, trend kaže „nakon”
+func trendSest(d6 int, d24 *int) string {
+	velik6 := abs(d6) > mirovanjeDoCm
+	switch {
+	case velik6 && d24 != nil && abs(*d24) > mirovanjeDoCm && (d6 > 0) != (*d24 > 0):
+		return smjer(d6, 0, trendRasteNakon, trendPadaNakon)
+	case velik6:
+		return smjer(d6, 0, trendRaste, trendPada)
+	case d24 != nil && abs(*d24) >= sporoOdCm:
+		return smjer(*d24, 0, trendPolakoRaste, trendPolakoPada)
+	}
+	return trendMiruje
 }
 
 // smjer: iznad granice raste, ispod minus granice pada, inače miruje
