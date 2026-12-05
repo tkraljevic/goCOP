@@ -7,6 +7,7 @@ import (
 	"log"
 	"math"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 
@@ -321,11 +322,16 @@ func krajnostiIzSazetka(sazetak []models.SazetakVelicine) []models.KrajnostIzNiz
 // preuzimanje; zato nastaju na jednom mjestu. Izostavljeno je rečenica o
 // očitanjima izostavljenima kao kvar mjernog uređaja, prazna kad ih nema.
 func (h *StationsHandler) krajnostiLetve(ctx context.Context, st models.Station, sazetak []models.SazetakVelicine) (k []models.KrajnostIzNiza, izostavljeno string) {
-	k = krajnostiIzSazetka(sazetak)
+	arhiva := krajnostiIzSazetka(sazetak)
+	k = arhiva
 	if h.readingService != nil {
 		operativa, n, najmanje := h.readingService.KrajnostiBezKvara(ctx, st.ID.String())
-		k = spojiKrajnosti(k, operativa)
-		izostavljeno = models.IzostavljenoKaoKvar(n, najmanje)
+		k = spojiKrajnosti(arhiva, operativa)
+		// Rečenica vrijedi samo kad krajnosti iz očitanja stoje na kartici:
+		// uz krajnosti iz arhive izostavljena očitanja ništa ne mijenjaju.
+		if len(arhiva) == 0 || slices.ContainsFunc(k, func(x models.KrajnostIzNiza) bool { return x.Odakle == "očitanja" }) {
+			izostavljeno = models.IzostavljenoKaoKvar(n, najmanje)
+		}
 	}
 	return k, izostavljeno
 }

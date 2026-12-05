@@ -483,8 +483,18 @@ func TestKrajnostiIzOcitanja(t *testing.T) {
 	o.upisi(t, letvaPrimjerovo, "", u2026(time.March, 14, 7, 0), cmVodostaja(340), models.ReadingOriginGoCOP)
 	o.upisi(t, letvaPrimjerovo, "", u2026(time.March, 20, 7, 0), cmVodostaja(85), models.ReadingOriginGoCOP)
 	o.upisi(t, letvaPrimjerovo, "", u2026(time.March, 21, 7, 0), nil, models.ReadingOriginGoCOP)
-	o.upisi(t, letvaPrimjerovo, "", u2026(time.March, 22, 7, 0), cmVodostaja(models.VodostajNajmanjeCm-1), models.ReadingOriginGoCOP)
-	o.upisi(t, letvaPrimjerovo, "", u2026(time.March, 23, 7, 0), cmVodostaja(models.VodostajNajviseCm+1), models.ReadingOriginGoCOP)
+	// izvan raspona: dva preuzeta broje se kao kvar, ručni upis ne
+	for _, d := range []int{22, 23} {
+		v := models.VodostajNajmanjeCm - 1
+		if d == 23 {
+			v = models.VodostajNajviseCm + 1
+		}
+		rd := o.upisi(t, letvaPrimjerovo, "", u2026(time.March, d, 7, 0), cmVodostaja(v), models.ReadingOriginGoCOP)
+		if _, err := o.baza.Exec(`UPDATE readings SET source = ? WHERE id = ?`, models.ReadingSourceImport, rd.ID.String()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	o.upisi(t, letvaPrimjerovo, "", u2026(time.March, 24, 7, 0), cmVodostaja(models.VodostajNajviseCm+5), models.ReadingOriginGoCOP)
 
 	if k := o.repo.KandidatiKrajnosti(ctx, letvaPrimjerovo, 3); k.IzvanRaspona != 2 || len(k.Najvisa) != 3 ||
 		k.Najvisa[0].LevelCm != 340 || !k.Najvisa[0].Kad.Equal(prviVrh) || k.Najvisa[1].LevelCm != 340 || k.Najniza[0].LevelCm != 85 {
