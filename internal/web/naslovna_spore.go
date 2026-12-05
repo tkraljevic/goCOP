@@ -485,7 +485,7 @@ func opisPodataka(b *BrojkePodataka) string {
 	return strings.Join(dijelovi, " · ")
 }
 
-// stavkeZaRijesiti su izvori kartice Za riješiti globalnog administratora
+// stavkeZaRijesiti su izvori kartice Čeka tebe globalnog administratora
 type stavkeZaRijesiti struct {
 	Stanja     []service.StanjeObrane
 	Nepredani  map[string][]models.VodocuvarskiList // sektor → nepredani listovi
@@ -515,13 +515,13 @@ func (h *DashboardHandler) zaRijesiti(r *http.Request, perms *models.UserPermiss
 	return spojiZaRijesiti(kartice)
 }
 
-// spojiZaRijesiti spaja kartice Za riješiti više uloga: retci bez
+// spojiZaRijesiti spaja kartice Čeka tebe više uloga: retci bez
 // ponavljanja, a prazna je tek kad nijedna uloga nema posla. Nedostupan
 // izvor jedne uloge piše se samo kad drugih redaka nema.
 func spojiZaRijesiti(kartice []KarticaNaslovne) KarticaNaslovne {
 	if len(kartice) == 0 {
 		k := glavaKartice(kZaRijesiti)
-		k.Prazno = &PraznaKartica{Vrsta: PraznoGotovo, Tekst: "Nema ništa za riješiti."}
+		k.Prazno = &PraznaKartica{Vrsta: PraznoGotovo, Tekst: "Ništa te ne čeka."}
 		return k
 	}
 	k := kartice[0]
@@ -545,7 +545,7 @@ func spojiZaRijesiti(kartice []KarticaNaslovne) KarticaNaslovne {
 	return k
 }
 
-// zaRijesitiUloge je kartica Za riješiti jedne uloge: područje, sektor,
+// zaRijesitiUloge je kartica Čeka tebe jedne uloge: područje, sektor,
 // skladište, ugovor i dionica imaju svoj posao, a ostali posao uprave
 func (h *DashboardHandler) zaRijesitiUloge(r *http.Request, perms *models.UserPermissions, uloga string, sad time.Time) KarticaNaslovne {
 	switch uloga {
@@ -662,7 +662,7 @@ func karticaZaRijesiti(s stavkeZaRijesiti, sad time.Time) KarticaNaslovne {
 	}
 	k.Broj = len(k.Redovi)
 	if k.Broj == 0 {
-		k.Prazno = &PraznaKartica{Vrsta: PraznoGotovo, Tekst: "Nema ništa za riješiti."}
+		k.Prazno = &PraznaKartica{Vrsta: PraznoGotovo, Tekst: "Ništa te ne čeka."}
 	}
 	return k
 }

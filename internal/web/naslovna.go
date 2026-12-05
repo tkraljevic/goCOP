@@ -252,7 +252,7 @@ func (h *DashboardHandler) imenaSektora() map[string]string {
 
 // glaveKartica su naslov i poveznica spore kartice, prije nego se tijelo učita
 var glaveKartica = map[string]KarticaNaslovne{
-	kZaRijesiti:  {Naslov: "Za riješiti"},
+	kZaRijesiti:  {Naslov: "Čeka tebe"},
 	kVodostaji:   {Naslov: "Vodostaji", Poveznica: "Prognoze", URL: "/prognoze"},
 	kVrijeme:     {Naslov: "Vrijeme", Poveznica: "Prognoze", URL: "/prognoze/vrijeme"},
 	kJaceOborine: {Naslov: "Jača kiša", Poveznica: "Slivovi", URL: "/slivovi#kisa"},

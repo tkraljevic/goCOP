@@ -173,7 +173,7 @@ func TestKarticaSustava(t *testing.T) {
 	}
 }
 
-// Za riješiti: sektorsko izvješće u obrani, nepredani listovi po sektoru,
+// Čeka tebe: sektorsko izvješće u obrani, nepredani listovi po sektoru,
 // promjene prava i novi djelatnici koji su se prijavili, a nemaju ulogu
 func TestKarticaZaRijesiti(t *testing.T) {
 	dan := func(d int) time.Time { return time.Date(2026, 10, d, 0, 0, 0, 0, models.Zagreb) }
