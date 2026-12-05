@@ -85,6 +85,8 @@ type pisacDana struct {
 	sad   time.Time
 	sada  string // current_time za vrh objekta; prazno kad ga već ima
 	danas string // current_day uz njega
+	// uOcitanjima: unutar niza readings dan u tjednu se ne piše
+	uOcitanjima int
 }
 
 func (p *pisacDana) sljedeci() error {
@@ -141,7 +143,7 @@ func (p *pisacDana) objekt() error {
 		if err != nil {
 			return err
 		}
-		if err := p.od(t); err != nil {
+		if err := p.vrijednost(kljuc, t); err != nil {
 			return err
 		}
 		if s, ok := t.(string); ok {
@@ -183,15 +185,12 @@ func (p *pisacDana) skalar(t json.Token) error {
 // dan dodaje uz vrijeme (at, issued_at …) dan riječima kad je od jučer do
 // prekosutra
 func (p *pisacDana) dan(i *int, kljuc, vrijednost string) {
-	if kljuc != "at" && !strings.HasSuffix(kljuc, "_at") {
+	ime, t, ok := vrijemeZaDan(kljuc, vrijednost)
+	if !ok {
 		return
 	}
-	t, err := time.Parse(time.RFC3339, vrijednost)
-	if err != nil {
-		return
-	}
-	if d := oznakaDana(t, p.sad); d != "" {
-		p.polje(i, imeDana(kljuc), d)
+	if d := oznakaUzVrijeme(t, p.sad, p.uOcitanjima == 0); d != "" {
+		p.polje(i, ime, d)
 	}
 }
 

@@ -41,7 +41,8 @@ func (p PovijestPomocnika) Povijest(ctx context.Context, st models.Station, u po
 	if a != nil && st.Code != "" {
 		sazetak, _ = a.SazetakZapamcen(ctx, st.Code) // bez arhive povijest je samo iz registra i očitanja, kao na kartici
 	}
-	out := pomocnik.PovijestLetve{Krajnosti: h.krajnostiLetve(ctx, st, sazetak), VisiVrh: visiVrhIzSazetka(sazetak),
+	krajnosti, _ := h.krajnostiLetve(ctx, st, sazetak)
+	out := pomocnik.PovijestLetve{Krajnosti: krajnosti, VisiVrh: visiVrhIzSazetka(sazetak),
 		Sada: zadnjeLetve(ctx, h, a, st)}
 	out.ImaArhive, out.Niz = nizIzSazetka(sazetak)
 	out.Razina = u.Razina

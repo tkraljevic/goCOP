@@ -136,7 +136,8 @@ func svediNaziv(s string) string {
 // OdgovorPopisaPropisa je odgovor alata search_regulations bez upita:
 // propisi učitani u program po skupinama
 type OdgovorPopisaPropisa struct {
-	Count     int         `json:"count"`
+	Count     int         `json:"regulations_count"`
+	GroupsN   int         `json:"groups_count"`
 	Groups    []SkupinaJa `json:"groups"`
 	Explained string      `json:"how_to_read"`
 }
@@ -181,6 +182,7 @@ func (iz IzvoriPropisa) popisPropisa(ctx context.Context, propis string) (Odgovo
 			out.Count += len(g.Regulations)
 		}
 	}
+	out.GroupsN = len(out.Groups)
 	return out, nil
 }
 
@@ -256,7 +258,8 @@ func (iz IzvoriPropisa) searchRegulations(ctx context.Context, _ Korisnik, ulaz 
 		return nil, err
 	}
 	out := OdgovorPretragePropisa{Query: rez.Upit, TooShort: rez.Prekratko, Summary: rez.Sazetak, Total: rez.Ukupno,
-		Explained: "Pogodak je u izvornom tekstu ili u izmjeni (in_amendment). Prije navoda pročitaj dio alatom " +
+		Explained: "summary i total broje pogođene dijelove, a ne sve članke propisa. " +
+			"Pogodak je u izvornom tekstu ili u izmjeni (in_amendment). Prije navoda pročitaj dio alatom " +
 			"get_regulation_part: pročišćeni tekst može glasiti drukčije od isječka. Bez pogodaka toga u učitanim " +
 			"propisima nema."}
 	if rez.Prekratko {

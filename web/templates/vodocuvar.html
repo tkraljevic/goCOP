@@ -18,7 +18,7 @@
     {{if .Filtar.Sektor}}<p class="page-desc">{{term "sektor"}} {{.Filtar.Sektor}}{{range .Podrucja}}{{if eq .ID $.Filtar.AreaID}} · BP {{.ID}}: {{.Name}}{{end}}{{end}}</p>{{end}}
   </div>
   <div class="page-actions">{{if or .VodiDnevnik .Vodocuvari}}<a href="/vodocuvar/kalendar" class="btn btn-secondary knjige-kalendar">Kalendar zadataka</a>{{end}}
-  {{if .VodiDnevnik}}<a href="/vodocuvar/dan?datum={{.Danas}}" class="btn btn-primary">Današnji list</a> <a href="/vodocuvar/knjiga.pdf?godina={{.Godina}}" target="_blank" class="btn btn-secondary">Cijela knjiga {{.Godina}}.</a>{{end}}</div>
+  {{if .VodiDnevnik}}<a href="/vodocuvar/dan?datum={{.Danas}}" class="btn btn-primary">Današnji list</a> <a href="/vodocuvar/knjiga.pdf?godina={{.Godina}}" target="_blank" class="btn btn-secondary">Cijela knjiga {{.Godina}}. (PDF)</a>{{end}}</div>
 </div>
 
 {{template "nepredaniListovi" .Nepredani}}
@@ -80,7 +80,7 @@
     <summary>
       <span class="knjiga-ime"><strong>{{.Ime}}</strong> <span class="knjiga-broj">BP {{.AreaID}} · {{len .Listovi}} {{uzBroj (len .Listovi) "list" "lista" "listova"}}{{if .Preneseni}}, od toga {{.Preneseni}} {{uzBroj .Preneseni "prenesen" "prenesena" "prenesenih"}}{{end}}</span></span>
       {{if or .Cekaju .Zadaci}}<span class="knjiga-oznake">{{if .Cekaju}}<span class="oznaka-stanja pozor">{{.Cekaju}} {{uzBroj .Cekaju "čeka" "čekaju" "čeka"}} ovjeru</span>{{end}}{{if .Zadaci}}<span class="oznaka-stanja">{{len .Zadaci}} {{uzBroj (len .Zadaci) "otvoren zadatak" "otvorena zadatka" "otvorenih zadataka"}}</span>{{end}}</span>{{end}}
-      <span class="knjiga-gumbi"><a href="/vodocuvar/kalendar?vodocuvar={{.UserID}}" class="btn btn-sm btn-secondary">Kalendar</a><a href="/vodocuvar/knjiga.pdf?vodocuvar={{.UserID}}&amp;godina={{$.Godina}}" target="_blank" class="btn btn-sm btn-secondary">Cijela knjiga</a></span>
+      <span class="knjiga-gumbi"><a href="/vodocuvar/kalendar?vodocuvar={{.UserID}}" class="btn btn-sm btn-secondary">Kalendar</a><a href="/vodocuvar/knjiga.pdf?vodocuvar={{.UserID}}&amp;godina={{$.Godina}}" target="_blank" class="btn btn-sm btn-secondary">Cijela knjiga (PDF)</a></span>
       {{icon "chevron-right"}}
     </summary>
     {{if .Zadaci}}<div class="knjiga-zadaci">Otvoreni zadaci, pojavit će se na sljedećem listu: <ol class="stavke">{{range .Zadaci}}<li>{{.Tekst}} (zadao {{.Zadao}}, {{(localTime .ZadanoAt).Format "2. 1. 2006."}})</li>{{end}}</ol></div>{{end}}

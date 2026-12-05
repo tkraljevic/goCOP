@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
@@ -22,7 +23,7 @@ func alatListSections(iz IzvoriRegistara) Alat {
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
 			`"sector":{"type":"string","description":"oznaka sektora, npr. B"},` +
 			`"area":{"type":"integer","description":"broj branjenog područja"},` +
-			`"query":{"type":"string","description":"dio šifre, opisa ili imena vode"}},` +
+			`"query":{"type":"string","description":"dio šifre, opisa, imena vode ili branjenog područja"}},` +
 			`"additionalProperties":false}`),
 		Izvedi: iz.listSections,
 	}
@@ -56,6 +57,7 @@ type DionicaPopisa struct {
 	AreaID       int     `json:"area_id"`
 	AreaName     string  `json:"area_name,omitempty"`
 	Water        string  `json:"water,omitempty"`
+	Bank         string  `json:"bank,omitempty"`
 	LengthKm     float64 `json:"length_km,omitempty"`
 	EmbankmentKm float64 `json:"embankment_km,omitempty"`
 	Stations     int     `json:"stations"`
@@ -80,14 +82,12 @@ func (iz IzvoriRegistara) listSections(_ context.Context, _ Korisnik, ulaz json.
 	}
 	sektor, upit := strings.ToUpper(strings.TrimSpace(u.Sector)), strings.TrimSpace(u.Query)
 	dionice, err := iz.Dionice.ListSections(sektor, u.Area, upit)
+	if err == nil && upit != "" {
+		dionice, err = iz.dodajPoPodrucju(sektor, u.Area, upit, dionice)
+	}
 	stupanj := pogodakTocno
 	if err == nil && len(dionice) == 0 && upit != "" {
-		// upit u padežu ili s krivim slovom: traži se po osnovi riječi
-		if dionice, err = iz.Dionice.ListSections(sektor, u.Area, ""); err == nil {
-			dionice, stupanj = najboljiPogoci(upit, dionice, func(s models.Section) []imeStavke {
-				return []imeStavke{{s.EffectiveDescription(), s.WatercourseName}, {ime: s.Code}, {ime: s.WatercourseName}}
-			})
-		}
+		dionice, stupanj, err = iz.dionicePoOsnovi(sektor, u.Area, upit)
 	}
 	if err != nil {
 		return nil, err
@@ -102,9 +102,61 @@ func (iz IzvoriRegistara) listSections(_ context.Context, _ Korisnik, ulaz json.
 	return out, nil
 }
 
+// dionicePoOsnovi traži dionice po osnovi riječi, kad je upit u padežu
+// ili s krivim slovom
+func (iz IzvoriRegistara) dionicePoOsnovi(sektor string, podrucje int, upit string) ([]models.Section, int, error) {
+	sve, err := iz.Dionice.ListSections(sektor, podrucje, "")
+	if err != nil {
+		return nil, pogodakTocno, err
+	}
+	dionice, stupanj := najboljiPogoci(upit, sve, func(s models.Section) []imeStavke {
+		return []imeStavke{{s.EffectiveDescription(), s.WatercourseName}, {ime: s.Code}, {ime: s.WatercourseName}}
+	})
+	return dionice, stupanj, nil
+}
+
+// dodajPoPodrucju dodaje dionice čije ime branjenog područja sadrži upit
+// („Karašica” nalazi i dionice područja Mali sliv Karašica-Vučica)
+func (iz IzvoriRegistara) dodajPoPodrucju(sektor string, podrucje int, upit string, nadjene []models.Section) ([]models.Section, error) {
+	sve, err := iz.Dionice.ListSections(sektor, podrucje, "")
+	if err != nil {
+		return nil, err
+	}
+	ima := map[string]bool{}
+	for _, s := range nadjene {
+		ima[s.Code] = true
+	}
+	trazi := strings.ToLower(upit)
+	for _, s := range sve {
+		if !ima[s.Code] && s.AreaName != "" && strings.Contains(strings.ToLower(s.AreaName), trazi) {
+			nadjene = append(nadjene, s)
+		}
+	}
+	return nadjene, nil
+}
+
+// obaleDionice su obale svih poddionica riječima, da model obalu ne
+// dopisuje sam iz opisa
+func obaleDionice(s models.Section) string {
+	var l, d bool
+	for _, p := range s.Parts {
+		b := strings.ToUpper(p.Bank)
+		l, d = l || strings.Contains(b, "L"), d || strings.Contains(b, "D")
+	}
+	switch {
+	case l && d:
+		return "obje obale"
+	case l:
+		return "lijeva obala"
+	case d:
+		return "desna obala"
+	}
+	return ""
+}
+
 func dionicaPopisa(s models.Section) DionicaPopisa {
 	return DionicaPopisa{Code: s.Code, Description: s.EffectiveDescription(), SectorID: s.SectorID, AreaID: s.AreaID,
-		AreaName: s.AreaName, Water: s.WatercourseName, LengthKm: s.Length(), EmbankmentKm: s.EmbankmentLength(),
+		AreaName: s.AreaName, Water: s.WatercourseName, Bank: obaleDionice(s), LengthKm: s.Length(), EmbankmentKm: s.EmbankmentLength(),
 		Stations: s.GaugeCount(), Objects: s.ObjectCount(), Embankments: s.EmbankmentCount(), Page: "/sections/" + s.Code}
 }
 
@@ -166,12 +218,14 @@ type ObjektDioniceJa struct {
 	OnEmbankment string `json:"on_embankment,omitempty"`
 }
 
-// NasipJa je nasip ili brana na poddionici
+// NasipJa je nasip ili brana na poddionici; Territory su naselja koja
+// Privitak navodi uz taj nasip
 type NasipJa struct {
 	StructureID string   `json:"structure_id,omitempty"`
 	Name        string   `json:"name"`
 	LengthKm    *float64 `json:"length_km,omitempty"`
 	Protected   string   `json:"protected_area,omitempty"`
+	Territory   []string `json:"territory,omitempty"`
 }
 
 // ZaduzeniJa je djelatnik zadužen na dionici ili njezinu području, bez
@@ -250,12 +304,72 @@ func (iz IzvoriRegistara) poddionica(ctx context.Context, p models.SectionPart, 
 		Bank: p.Bank, Extent: p.Extent, LengthKm: p.Length(), Protected: p.ProtectedText, Territory: []string{},
 		Stations: iz.letveDionice(ctx, p.StationIDs), Criteria: kriteriji(p.Gauges),
 		Objects: objektiPoddionice(p.Objects), Embankments: nasipiPoddionice(p.Embankments)}
+	out.Territory = naseljaPoNasipu(p, naselja, out.Embankments)
+	return out
+}
+
+// naseljaPoNasipu razvrstava ugrožena naselja poddionice kao kartica
+// dionice: uz nasip idu ona koja Privitak navodi uz njega, a na poddionici
+// ostaju upisana za cijelu poddionicu i ona čijeg nasipa više nema. Nasip
+// koji nosi i ugroženo područje cijele poddionice dobiva i naselja bez
+// nasipa. Na svakom mjestu naselje stoji jednom; vraća naselja poddionice.
+func naseljaPoNasipu(p models.SectionPart, naselja map[string]string, nasipi []NasipJa) []string {
+	poNazivu := nasipiPoNazivu(p.Embankments, len(nasipi))
+	poddionica, bezOznake := []string{}, []string{}
 	for _, t := range p.Territories {
-		if n, ok := naselja[t.Key()]; ok {
-			out.Territory = append(out.Territory, n)
+		n, ok := naselja[t.Key()]
+		if !ok {
+			continue
+		}
+		if i, ima := poNazivu[kljucNasipa(t.OnEmbankment)]; ima {
+			nasipi[i].Territory = dodajJednom(nasipi[i].Territory, n)
+			continue
+		}
+		poddionica = dodajJednom(poddionica, n)
+		if kljucNasipa(t.OnEmbankment) == "" {
+			bezOznake = dodajJednom(bezOznake, n)
+		}
+	}
+	dodajUgrozenimNasipima(p.Embankments, nasipi, bezOznake)
+	return poddionica
+}
+
+// nasipiPoNazivu: ključ naziva nasipa → prvi nasip s tim nazivom
+func nasipiPoNazivu(nasipi []models.PartEmbankment, n int) map[string]int {
+	out := map[string]int{}
+	for i, e := range nasipi {
+		k := kljucNasipa(e.Name)
+		if _, ima := out[k]; k != "" && i < n && !ima {
+			out[k] = i
 		}
 	}
 	return out
+}
+
+// dodajUgrozenimNasipima: naselja bez oznake nasipa idu i uz nasipe koji
+// štite cijelu poddionicu
+func dodajUgrozenimNasipima(e []models.PartEmbankment, nasipi []NasipJa, naselja []string) {
+	for i := range e {
+		if !e[i].UgrozenoPoddionice || i >= len(nasipi) {
+			continue
+		}
+		for _, n := range naselja {
+			nasipi[i].Territory = dodajJednom(nasipi[i].Territory, n)
+		}
+	}
+}
+
+// kljucNasipa: naziv nasipa bez razlike u velikim slovima, crticama i
+// razmacima, kako ga uspoređuje kartica dionice
+func kljucNasipa(s string) string {
+	return strings.Join(strings.Fields(strings.ToLower(strings.NewReplacer("-", " ", "–", " ").Replace(s))), " ")
+}
+
+func dodajJednom(popis []string, n string) []string {
+	if slices.Contains(popis, n) {
+		return popis
+	}
+	return append(popis, n)
 }
 
 // letveDionice su mjerodavne letve iz registra s pragovima; letva koje

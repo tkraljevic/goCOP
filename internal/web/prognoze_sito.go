@@ -9,6 +9,7 @@ import (
 	"gocop/internal/models"
 	"gocop/internal/prognoza"
 	"gocop/internal/repository"
+	"gocop/internal/service"
 )
 
 // Stranica Prognoze neka očitanja čita sama, mimo izdanja: srednjak dana
@@ -113,4 +114,38 @@ func (h *PrognozeHandler) prosijano(ctx context.Context, sito SitoOcitanja, letv
 	z.letve[letva] = prosijanoLetve{sito: sito, od: od, kad: time.Now(), p: p}
 	z.mu.Unlock()
 	return p, nil
+}
+
+// sitoKrajnosti daje krajnostima iz očitanja sito prognoze
+// (service.SitoKrajnosti). Kandidat krajnosti gleda se u prozoru
+// ProzorSita oko sebe, s OkoSita na oba kraja; kandidat koji pada u već
+// prosijan prozor ne pita sito ponovno. Kad se sito ne da pročitati,
+// očitanje ostaje: vrijednosti izvan općeg raspona krajnosti su već
+// izostavile.
+func sitoKrajnosti(sito func() SitoOcitanja) service.SitoKrajnosti {
+	return func(ctx context.Context, letva string) func(time.Time) bool {
+		s := sito()
+		if s == nil {
+			return func(time.Time) bool { return false }
+		}
+		type prozor struct {
+			od, do time.Time
+			p      prognoza.Prosijano
+		}
+		var prozori []prozor
+		return func(kad time.Time) bool {
+			for _, pr := range prozori {
+				if !kad.Before(pr.od) && !kad.After(pr.do) {
+					return pr.p.Izbaceno(kad)
+				}
+			}
+			od, do := kad.Add(-ProzorSita/2), kad.Add(ProzorSita/2)
+			p, err := s.Prosij(ctx, letva, od.Add(-OkoSita), do.Add(OkoSita))
+			if err != nil {
+				return false
+			}
+			prozori = append(prozori, prozor{od: od, do: do, p: p})
+			return p.Izbaceno(kad)
+		}
+	}
 }
