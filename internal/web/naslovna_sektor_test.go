@@ -149,7 +149,7 @@ func TestNaslovnaRacunaBezDuznosti(t *testing.T) {
 			t.Errorf("Naslovna računa bez dužnosti nema %q", zeli)
 		}
 	}
-	for _, ne := range []string{"hero-title", TrakaPregleda, `id="kartica-stanje-obrane"`, `id="kartica-dogadjanja"`} {
+	for _, ne := range []string{TrakaPregleda, `id="kartica-stanje-obrane"`, `id="kartica-dogadjanja"`} {
 		if strings.Contains(s, ne) {
 			t.Errorf("Naslovna računa bez dužnosti ima %q", ne)
 		}

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -79,7 +80,8 @@ func dozvoleNaslovne(admin bool, uloge ...models.Role) *models.UserPermissions {
 }
 
 // Globalni administrator dobije Naslovnu iz kartica, glavni rukovoditelj
-// istu bez Sustava, a uloge koje još nisu prenesene dosadašnju stranicu
+// istu bez Sustava, a dužnost bez upisanog područja ili sektora kartice
+// računa koji čeka ulogu i traku koja kaže što fali
 func TestNaslovnaPoUlogama(t *testing.T) {
 	o := novaOkolinaNaslovne(t)
 	admin := o.zovi("/", dozvoleNaslovne(true))
@@ -97,8 +99,21 @@ func TestNaslovnaPoUlogama(t *testing.T) {
 	if !strings.Contains(glavni, `id="kartica-vrijeme"`) || strings.Contains(glavni, `id="kartica-sustav"`) {
 		t.Error("glavni rukovoditelj nema Naslovnu bez Sustava")
 	}
-	if stari := o.zovi("/", dozvoleNaslovne(false, models.RoleWaterGuard)).Body.String(); !strings.Contains(stari, "dashboard-container") || strings.Contains(stari, "kartica-naslovne") {
-		t.Error("vodočuvar nema dosadašnju Naslovnu")
+	for _, n := range []struct {
+		uloga models.Role
+		traka string
+	}{
+		{models.RoleWaterGuard, TrakaBezPodrucja},
+		{models.RoleOperator, TrakaBezSektora},
+		{models.RoleSectorAreaDeputy, TrakaBezSektora},
+	} {
+		s := o.zovi("/", dozvoleNaslovne(false, n.uloga)).Body.String()
+		if !strings.Contains(s, n.traka) || !strings.Contains(s, `id="kartica-vrijeme"`) || strings.Contains(s, `id="kartica-stanje-obrane"`) {
+			t.Errorf("%s bez područja ili sektora nema kartice i traku %q", n.uloga, n.traka)
+		}
+	}
+	if got := karticeUloge(dozvoleNaslovne(false, models.RoleWaterGuard)); !slices.Equal(got, karticeZaUlogu[uCeka]) {
+		t.Errorf("kartice vodočuvara bez područja: %v, a treba %v", got, karticeZaUlogu[uCeka])
 	}
 	if karticeUloge(nil) != nil {
 		t.Error("bez prava nema kartica")

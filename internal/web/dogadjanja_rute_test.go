@@ -22,8 +22,8 @@ import (
 	webassets "gocop/web"
 )
 
-// Naslovna pokazuje traku stanja, prečace i zid; Događanja isti zid s
-// filtrima i izvozom u Excel.
+// Događanja pokazuju zid s filtrima i izvozom u Excel; Naslovna računa čija
+// dužnost nema vlastitu Naslovnu ima kartice i traku.
 func TestNaslovnaIDogadjanjaKrozRute(t *testing.T) {
 	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "zid.db"))
 	if err != nil {
@@ -67,7 +67,7 @@ func TestNaslovnaIDogadjanjaKrozRute(t *testing.T) {
 	opcije := models.Opcije{}
 	dogH.SetOpcije(func(context.Context) models.Opcije { return opcije })
 
-	// dužnost bez vlastite Naslovne: račun dobiva dosadašnju stranicu
+	// dužnost bez vlastite Naslovne i bez sektora
 	voditelj := &models.User{ID: uuid.New(), FullName: "Voditelj Centra", OrgName: "Hrvatske vode",
 		Duties: []models.Duty{{Role: models.Role("bez-naslovne"), IsActive: true}}}
 	uprava := &models.UserPermissions{AdminSectors: map[string]bool{"B": true}, AllowedSectors: map[string]bool{"B": true}, User: *voditelj}
@@ -96,9 +96,9 @@ func TestNaslovnaIDogadjanjaKrozRute(t *testing.T) {
 	}
 
 	// mirno: bez dnevnika i događanja
-	mora(zovi("/"), "prazna naslovna", "Mirno: nema proglašene obrane", "Još nema događanja", "Dnevnik COP-a", "Događanja", `href="/dnevnici" class="modul-gumb"`)
+	mora(zovi("/"), "naslovna", TrakaBezSektora, `id="kartica-vrijeme"`)
+	mora(zovi("/dogadjanja"), "prazna događanja", "Nema događanja za taj izbor.")
 	// zaseban gumb zida za prijave s terena (Odluke (8. 10. 2026.), pitanje 20)
-	mora(zovi("/"), "gumb prijava na zidu", `href="/?modul=prijave"`, "Prijave s terena")
 	mora(zovi("/dogadjanja"), "modul prijava u događanjima", `modul=prijave`, "Prijave s terena")
 	// opis stranice Događanja navodi i prijave s terena, kao opis zida
 	mora(zovi("/dogadjanja"), "opis događanja", "izvješća, prijave s terena, obrana")
@@ -123,10 +123,10 @@ func TestNaslovnaIDogadjanjaKrozRute(t *testing.T) {
 	if _, err := mts.Provedi(ctx, voditelj, uprava, service.Zahvat{Vrsta: models.PrometPrimka, SkladisteID: sk.ID, VrstaID: "lopata", Kolicina: 12, Preuzeo: "Alati d.o.o."}); err != nil {
 		t.Fatal(err)
 	}
-	mora(zovi("/"), "naslovna", "Dnevnik COP-a, proba", "nitko ne dežura", "Proba zida.", "Otvoren dnevnik COP-a", "12 kom Lopata", "Novo skladište")
-	mora(zovi("/?modul=sredstva"), "naslovna po modulu", "12 kom Lopata")
-	if w := zovi("/?modul=sredstva"); strings.Contains(w.Body.String(), "Proba zida.") {
-		t.Error("filtar modula na naslovnoj propušta dnevnik")
+	mora(zovi("/dogadjanja"), "događanja", "Dnevnik COP-a, proba", "Proba zida.", "Otvoren dnevnik COP-a", "12 kom Lopata", "Novo skladište")
+	mora(zovi("/dogadjanja?modul=sredstva"), "događanja po modulu", "12 kom Lopata")
+	if w := zovi("/dogadjanja?modul=sredstva"); strings.Contains(w.Body.String(), "Proba zida.") {
+		t.Error("filtar modula u Događanjima propušta dnevnik")
 	}
 	mora(zovi("/dogadjanja?sektor=B"), "događanja", "Kronologija", "Proba zida.", "Primka", "Voditelj Centra")
 	mora(zovi("/dogadjanja?modul=dnevnik&osoba=voditelj"), "događanja filtar", "Proba zida.")
