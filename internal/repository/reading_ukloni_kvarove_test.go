@@ -16,6 +16,16 @@ import (
 
 var podrijetlaProbe = []string{"hdv.voda.hr", "vodostaji.voda.hr"}
 
+// imaOcitanje javlja je li očitanje još u bazi; greška čitanja ruši test.
+func imaOcitanje(t *testing.T, repo *ReadingRepository, id uuid.UUID) bool {
+	t.Helper()
+	rd, err := repo.Get(context.Background(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return rd != nil
+}
+
 // staroOcitanje upisuje očitanje kakvo je stiglo prije provjere raspona: kao
 // verziju u knjizi, bez provjere, pa razmjena stavi i vrijednost izvan
 // raspona na površinu primatelja.
@@ -88,12 +98,12 @@ func TestUkloniKvaroveIzvanRasponaIRazdobljaKvara(t *testing.T) {
 		t.Errorf("tragova: %+v", skupine)
 	}
 	for _, rd := range []models.Reading{izvan, kvar, izvanURazdoblju} {
-		if got, _ := repo.Get(ctx, rd.ID); got != nil {
+		if imaOcitanje(t, repo, rd.ID) {
 			t.Errorf("očitanje %v cm u %v nije uklonjeno", *rd.LevelCm, rd.MeasuredAt)
 		}
 	}
 	for _, rd := range []models.Reading{ispodGranice, rucno, izvanRazdoblja} {
-		if got, _ := repo.Get(ctx, rd.ID); got == nil {
+		if !imaOcitanje(t, repo, rd.ID) {
 			t.Errorf("očitanje %v cm u %v ne smije otići", *rd.LevelCm, rd.MeasuredAt)
 		}
 	}
@@ -128,7 +138,7 @@ func TestUkloniKvaroveIzvanRasponaIRazdobljaKvara(t *testing.T) {
 			t.Errorf("drugo pokretanje: %+v", s)
 		}
 	}
-	if poslije, _ := laptop.rec.Since(ctx, "", 0); len(poslije) != len(prije) {
+	if poslije, err := laptop.rec.Since(ctx, "", 0); err != nil || len(poslije) != len(prije) {
 		t.Errorf("drugo pokretanje napisalo je %d verzija", len(poslije)-len(prije))
 	}
 
@@ -136,15 +146,15 @@ func TestUkloniKvaroveIzvanRasponaIRazdobljaKvara(t *testing.T) {
 	laptop.posalji(t, ured, "")
 	uredRepo := NewReadingRepository(ured.db, ured.rec)
 	for _, rd := range []models.Reading{izvan, kvar, izvanURazdoblju} {
-		if got, _ := uredRepo.Get(ctx, rd.ID); got != nil {
+		if imaOcitanje(t, uredRepo, rd.ID) {
 			t.Errorf("na drugom računalu ostalo je %v cm u %v", *rd.LevelCm, rd.MeasuredAt)
 		}
 	}
-	if got, _ := uredRepo.Get(ctx, rucno.ID); got == nil {
+	if !imaOcitanje(t, uredRepo, rucno.ID) {
 		t.Error("ručno očitanje nestalo je i na drugom računalu")
 	}
-	if k, _ := uredRepo.SazetakKvarova(ctx, gauge); k == nil || k.Broj != 1 {
-		t.Errorf("drugo računalo ne vidi trag kvara: %+v", k)
+	if k, err := uredRepo.SazetakKvarova(ctx, gauge); err != nil || k == nil || k.Broj != 1 {
+		t.Errorf("drugo računalo ne vidi trag kvara: %+v, %v", k, err)
 	}
 }
 
@@ -184,5 +194,103 @@ func TestUkloniKvaroveOdbijaNepoznatuLetvuIPraznaPodrijetla(t *testing.T) {
 	}
 	if _, err := repo.UkloniKvarove(ctx, []PraviloKvara{{Od: od, Do: od}}, podrijetlaProbe, sada, false); err == nil {
 		t.Error("pravilo bez letve prihvaćeno")
+	}
+}
+
+// Greška baze ne prolazi tiho: otkazano pokretanje, zatvorena transakcija u
+// svakom koraku i zatvorena baza kod sažetka vraćaju grešku.
+func TestUkloniKvaroveGreskeBaze(t *testing.T) {
+	o := novaOkolinaOcitanja(t)
+	ctx := context.Background()
+	sada := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
+	otkazan, otkazi := context.WithCancel(ctx)
+	otkazi()
+	if _, err := o.repo.UkloniKvarove(otkazan, nil, podrijetlaProbe, sada, false); err == nil {
+		t.Error("otkazano pokretanje nije javilo grešku")
+	}
+
+	tx, err := o.baza.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = tx.Rollback() // zatvorena transakcija: svaki upit javlja grešku
+	var skupine []SkupinaKvara
+	p := &PraviloKvara{Letva: "letva-probna", Od: sada.AddDate(0, -1, 0), Do: sada.AddDate(0, 0, -5)}
+	if _, err := izvanOpcegRaspona(ctx, tx, podrijetlaProbe, sada, &skupine); err == nil {
+		t.Error("izvan raspona: nema greške")
+	}
+	if _, err := uRazdobljuKvara(ctx, tx, p, podrijetlaProbe, map[string]bool{}, &skupine); err == nil {
+		t.Error("razdoblje kvara: nema greške")
+	}
+	if _, err := idoviURazdoblju(ctx, tx, p, podrijetlaProbe); err == nil {
+		t.Error("ID-ovi razdoblja: nema greške")
+	}
+	if _, err := citajOcitanjaTx(ctx, tx, []string{uuid.NewString()}); err == nil {
+		t.Error("čitanje očitanja: nema greške")
+	}
+	v := 120
+	rd := &models.Reading{ID: uuid.New(), LevelCm: &v}
+	if err := o.repo.ukloniKandidate(ctx, tx, []kandidatKvara{{rd: rd}}, make([]SkupinaKvara, 1), sada); err == nil {
+		t.Error("uklanjanje: nema greške")
+	}
+	if izvanRasponaVodostaja(nil, redIzvanRaspona{}) != nil {
+		t.Error("očitanja kojeg nema nije izvan raspona")
+	}
+
+	o.baza.Close()
+	if k, err := o.repo.SazetakKvarova(ctx, "station:"+uuid.NewString()); err == nil || k != nil {
+		t.Errorf("sažetak iz zatvorene baze: %+v, %v", k, err)
+	}
+}
+
+// Kota letve akumulacije u svom rasponu nije izvan raspona, a očitanje
+// uzeto jednom ne uzima se opet po pravilu. Vrijednosti su izmišljene.
+func TestUkloniKvaroveKotaIUzeto(t *testing.T) {
+	o := novaOkolinaOcitanja(t)
+	ctx := context.Background()
+	if _, err := o.baza.Exec(`UPDATE stations SET kota_nm = 1 WHERE id = ?`, letvaPrimjerovo); err != nil {
+		t.Fatal(err)
+	}
+	kad := time.Date(2026, 9, 1, 6, 0, 0, 0, time.UTC)
+	rd := o.upisi(t, letvaPrimjerovo, "", kad, cmVodostaja(15000), "hdv.voda.hr")
+	if _, err := o.baza.Exec(`UPDATE readings SET source = ? WHERE id = ?`, models.ReadingSourceImport, rd.ID.String()); err != nil {
+		t.Fatal(err)
+	}
+	var sifra string
+	if err := o.baza.QueryRow(`SELECT code FROM stations WHERE id = ?`, letvaPrimjerovo).Scan(&sifra); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := o.baza.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	var skupine []SkupinaKvara
+	if k, err := izvanOpcegRaspona(ctx, tx, podrijetlaProbe, kad.AddDate(0, 1, 0), &skupine); err != nil || len(k) != 0 {
+		t.Errorf("kota u rasponu: %+v, %v", k, err)
+	}
+	p := &PraviloKvara{Letva: sifra, Od: kad.Add(-time.Hour), Do: kad.Add(time.Hour)}
+	if k, err := uRazdobljuKvara(ctx, tx, p, podrijetlaProbe, map[string]bool{rd.ID.String(): true}, &skupine); err != nil || len(k) != 0 {
+		t.Errorf("već uzeto: %+v, %v", k, err)
+	}
+	if k, err := o.repo.SazetakKvarova(ctx, "station:"+letvaPrimjerovo); err != nil || k != nil {
+		t.Errorf("letva bez kvarova: %+v, %v", k, err)
+	}
+}
+
+// Granica najviše ulazi u upit; skupina uzima i očitanje ranije od prvog.
+func TestUpitRazdobljaISkupina(t *testing.T) {
+	najvise := 30
+	upit, args := upitRazdoblja(&PraviloKvara{Letva: "letva-probna", Najvise: &najvise}, podrijetlaProbe)
+	if !strings.Contains(upit, "r.level_cm <= ?") || args[len(args)-1] != 30 {
+		t.Errorf("upit: %s %v", upit, args)
+	}
+	var s SkupinaKvara
+	kasno, rano := time.Date(2026, 10, 2, 0, 0, 0, 0, time.UTC), time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
+	a, b := 40, 25
+	s.dodaj(&models.Reading{MeasuredAt: kasno, LevelCm: &a})
+	s.dodaj(&models.Reading{MeasuredAt: rano, LevelCm: &b})
+	if s.Broj != 2 || !s.Od.Equal(rano) || !s.Do.Equal(kasno) || s.Najmanji != 25 || s.Najveci != 40 {
+		t.Errorf("skupina: %+v", s)
 	}
 }

@@ -46,7 +46,7 @@ func ukloniKvarove(ctx context.Context, repo *repository.ReadingRepository, dato
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	defer f.Close() //nolint:errcheck // datoteka se samo čita
 	pravila, err := citajPravilaKvara(f)
 	if err != nil {
 		return fmt.Errorf("%s: %w", datoteka, err)
@@ -161,19 +161,25 @@ func cmIliNista(s string) (*int, error) {
 // ispisiKvarove piše po letvi i razdoblju koliko očitanja odlazi, od kada do
 // kada i u kojem rasponu vrijednosti, pa zbroj.
 func ispisiKvarove(w io.Writer, skupine []SkupinaZaIspis, upisi bool) {
+	ispis := ""
 	ukupno, tragova := 0, 0
 	for _, s := range skupine {
 		ukupno += s.Broj
 		tragova += s.Tragova
-		_, _ = fmt.Fprintf(w, "%-22s %-44s %s\n", s.Letva, opisPravila(s.Pravilo), opisSkupine(s))
+		ispis += fmt.Sprintf("%-22s %-44s %s\n", s.Letva, opisPravila(s.Pravilo), opisSkupine(s))
 	}
+	_, _ = io.WriteString(w, ispis+zbrojKvarova(ukupno, tragova, upisi)) // ispis u terminal; greška ispisa nema kamo
+}
+
+// zbrojKvarova je zadnji redak ispisa: koliko je uklonjeno i upisano, ili
+// koliko bi se uklonilo.
+func zbrojKvarova(ukupno, tragova int, upisi bool) string {
+	ocitanja := models.UzBrojHR(ukupno, "očitanje", "očitanja", "očitanja")
 	if upisi {
-		_, _ = fmt.Fprintf(w, "Uklonjeno je %d %s, upisano %d %s u odbačena očitanja.\n", ukupno, models.UzBrojHR(ukupno, "očitanje", "očitanja", "očitanja"),
+		return fmt.Sprintf("Uklonjeno je %d %s, upisano %d %s u odbačena očitanja.\n", ukupno, ocitanja,
 			tragova, models.UzBrojHR(tragova, "trag", "traga", "tragova"))
-		return
 	}
-	_, _ = fmt.Fprintf(w, "Uklonilo bi se %d %s. Ništa nije promijenjeno; za uklanjanje pokreni isto uz -upisi.\n", ukupno,
-		models.UzBrojHR(ukupno, "očitanje", "očitanja", "očitanja"))
+	return fmt.Sprintf("Uklonilo bi se %d %s. Ništa nije promijenjeno; za uklanjanje pokreni isto uz -upisi.\n", ukupno, ocitanja)
 }
 
 // SkupinaZaIspis je skupina kakvu vraća repozitorij.
@@ -209,19 +215,24 @@ func satKvara(t time.Time) string { return t.In(models.Zagreb).Format("2. 1. 200
 // programRadi javlja odgovara li web sučelje ovog računala: naredba ne smije
 // raditi uz program, jer bi oba pisala u istu bazu i knjigu.
 func programRadi(addr string) bool {
-	_, port, err := net.SplitHostPort(addr)
-	if err != nil || port == "" {
-		return false
-	}
-	portovi := []string{port}
-	if port == "80" {
-		portovi = append(portovi, "8080") // program sam prijeđe na 8080 kad je 80 zauzet
-	}
-	for _, p := range portovi {
+	for _, p := range portoviPrograma(addr) {
 		if c, err := net.DialTimeout("tcp", net.JoinHostPort("127.0.0.1", p), 300*time.Millisecond); err == nil {
-			_ = c.Close()
+			_ = c.Close() // veza je služila samo za provjeru
 			return true
 		}
 	}
 	return false
+}
+
+// portoviPrograma su portovi na kojima web sučelje može slušati: zadani i,
+// uz port 80, i 8080, na koji program sam prijeđe kad je 80 zauzet.
+func portoviPrograma(addr string) []string {
+	_, port, err := net.SplitHostPort(addr)
+	if err != nil || port == "" {
+		return nil
+	}
+	if port == "80" {
+		return []string{port, "8080"}
+	}
+	return []string{port}
 }

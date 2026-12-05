@@ -687,7 +687,7 @@ func (h *ReadingsHandler) ShowHistory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data.Odbaceno, _ = h.readingService.SazetakOdbacenih(r.Context(), data.GaugeKey)
-	data.UklonjenoKvar, _ = h.readingService.SazetakKvarova(r.Context(), data.GaugeKey)
+	data.UklonjenoKvar, _ = h.readingService.SazetakKvarova(r.Context(), data.GaugeKey) // bez sažetka stranica samo ne kaže koliko je uklonjeno
 	data.Ispravlja = h.ispravljiva(data.Permissions, station, data.CanRecord, data.Readings)
 	data.BriseNaLetvi = h.briseNaLetvi(data.Permissions, station)
 	data.SmijeProglasiti = h.smijeProglasiti(r.Context(), data.Permissions, station)

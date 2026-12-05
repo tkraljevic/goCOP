@@ -2,10 +2,19 @@ package main
 
 import (
 	"bytes"
+	"context"
+	"net"
+	"os"
+	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
+	"gocop/internal/db"
+	"gocop/internal/ledger"
 	"gocop/internal/models"
 	"gocop/internal/repository"
 )
@@ -93,6 +102,72 @@ func TestPodrijetlaPreuzetihNemajuRucna(t *testing.T) {
 	for _, x := range p {
 		if x == "" {
 			t.Error("prazno podrijetlo bi uzelo i ručna očitanja")
+		}
+	}
+}
+
+// Naredba čita datoteku, pita bazu i ispisuje zbroj; nepostojeća datoteka,
+// krivo zaglavlje i letva koje nema u registru su greške, a ispis bez
+// upisa ništa ne mijenja.
+func TestUkloniKvaroveNaredba(t *testing.T) {
+	dir := t.TempDir()
+	baza, err := db.BazaIzPredloska(filepath.Join(dir, "kvarovi.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer baza.Close()
+	rec := ledger.New(baza, "cop-proba")
+	ctx := context.Background()
+	if err := repository.NewStationRepository(baza, rec).CreateStation(ctx, &models.Station{ID: uuid.New(), Code: "letva-probna", Name: "Letva Probna"}); err != nil {
+		t.Fatal(err)
+	}
+	repo := repository.NewReadingRepository(baza, rec)
+	sada := time.Date(2026, 12, 5, 12, 0, 0, 0, models.Zagreb)
+	datoteka := func(ime, sadrzaj string) string {
+		p := filepath.Join(dir, ime)
+		if err := os.WriteFile(p, []byte(sadrzaj), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	zaglavlje := "letva;od;do;najmanje;najvise;napomena\n"
+	for ime, p := range map[string]string{
+		"nema datoteke":   filepath.Join(dir, "nema.csv"),
+		"krivo zaglavlje": datoteka("krivo.csv", "letva;od\n"),
+		"nepoznata letva": datoteka("nepoznata.csv", zaglavlje+"nepoznata-probna;2026-03-01;2026-03-04;;;\n"),
+	} {
+		if err := ukloniKvarove(ctx, repo, p, false, &bytes.Buffer{}, sada); err == nil {
+			t.Errorf("%s: nema greške", ime)
+		}
+	}
+	var w bytes.Buffer
+	if err := ukloniKvarove(ctx, repo, datoteka("dobra.csv", zaglavlje+"letva-probna;2026-03-01;2026-03-04;;;šum\n"), false, &w, sada); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(w.String(), "letva-probna") || !strings.Contains(w.String(), "nijedno očitanje") ||
+		!strings.Contains(w.String(), "Uklonilo bi se 0 očitanja.") {
+		t.Errorf("ispis:\n%s", w.String())
+	}
+}
+
+// Naredba ne radi uz program: port na kojem nešto sluša znači da program
+// radi; uz port 80 gleda se i 8080.
+func TestProgramRadi(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, port, _ := net.SplitHostPort(l.Addr().String()) // adresa je upravo dobivena od slušatelja
+	if !programRadi(":" + port) {
+		t.Error("program sluša, a naredba to ne vidi")
+	}
+	_ = l.Close() // port se oslobađa za provjeru da ga nitko ne sluša
+	if programRadi(":" + port) {
+		t.Error("nitko ne sluša, a naredba misli da program radi")
+	}
+	for addr, hoce := range map[string][]string{":80": {"80", "8080"}, ":1160": {"1160"}, "bez-porta": nil, "host:": nil} {
+		if p := portoviPrograma(addr); !reflect.DeepEqual(p, hoce) {
+			t.Errorf("portovi %q: %v, hoće %v", addr, p, hoce)
 		}
 	}
 }
