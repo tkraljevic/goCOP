@@ -337,7 +337,8 @@ func TestGetLatestReadings(t *testing.T) {
 	s := o.servis(t, nil)
 	k := izmisljeni("aanic", vodocuvar())
 	z := pozovi[OdgovorZadnjih](t, s, k, "get_latest_readings", `{}`)
-	if z.Total != 3 || z.WithoutReadings != 3 || !z.AskedAt.Equal(sadOcitanja) || z.AskedAt.Location() != models.Zagreb {
+	if z.Total != 3 || z.WithoutReadings != 3 || !z.CurrentTime.Equal(sadOcitanja) || z.CurrentTime.Location() != models.Zagreb ||
+		z.CurrentDay != "utorak, 10. 3. 2026." {
 		t.Fatalf("zadnja %+v", z)
 	}
 	po := map[string]ZadnjeJa{}
