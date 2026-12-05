@@ -261,7 +261,7 @@ func ugrozenoPoZupanijamaTekst(z []UgrozenaZupanija) string {
 			var nas []string
 			for _, n := range op.Naselja {
 				if n.CijelaOpcina {
-					nas = append(nas, "cijela jedinica")
+					nas = append(nas, op.Cijela())
 				} else {
 					nas = append(nas, n.Naziv)
 				}
@@ -292,7 +292,7 @@ func obranaUKnjizi(d SectionPageData) string {
 		return t
 	}
 	if d.OpenEpisode == nil || d.StanjeObrane.IzAkata {
-		return "nije proglašena"
+		return "Preventivna obrana: nije proglašen nijedan stadij"
 	}
 	e := d.OpenEpisode
 	t := models.StadijKratica(e.Phase) + " — " + e.Phase.Label() + ", na snazi od " + e.StartedAt.In(models.Zagreb).Format("02.01.2006.") + fmt.Sprintf(", %d. dan", e.Days())

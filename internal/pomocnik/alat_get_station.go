@@ -15,44 +15,53 @@ import (
 
 // LetvaJa je odgovor alata get_station
 type LetvaJa struct {
-	ID                  string       `json:"id"`
-	Code                string       `json:"code,omitempty"`
-	Name                string       `json:"name"`
-	Water               string       `json:"water,omitempty"`
-	WaterArea           string       `json:"water_area,omitempty"`
-	Stationing          string       `json:"stationing,omitempty"`
-	Country             string       `json:"country,omitempty"`
-	LevelIsElevation    bool         `json:"level_is_elevation,omitempty"`
-	Latest              *SadaLetveJa `json:"latest,omitempty"`
-	Highest             *VodostajJa  `json:"highest,omitempty"`
-	Lowest              *VodostajJa  `json:"lowest,omitempty"`
-	HighestFlow         *ProtokNizJa `json:"highest_flow,omitempty"`
-	LowestFlow          *ProtokNizJa `json:"lowest_flow,omitempty"`
-	ExtremesNote        string       `json:"extremes_note,omitempty"`
-	ZeroDatums          []KotaNuleJa `json:"zero_datums"`
-	Thresholds          []PragJa     `json:"thresholds"`
-	Record              *PragJa      `json:"record,omitempty"`
-	Sections            []string     `json:"sections"`
-	FollowedBy          PracenjeJa   `json:"followed_by"`
-	AutomaticSource     string       `json:"automatic_source,omitempty"`
-	PublicURL           string       `json:"public_url,omitempty"`
-	MeterFault          KvarJa       `json:"meter_fault"`
-	TelemetryCorrection *IspravakJa  `json:"telemetry_correction,omitempty"`
-	DeviceCalibration   *UmjerenjeJa `json:"device_calibration,omitempty"`
-	Registry            *RegistarJa  `json:"registry,omitempty"`
-	Page                string       `json:"page"`
+	ID                  string         `json:"id"`
+	Code                string         `json:"code,omitempty"`
+	Name                string         `json:"name"`
+	Water               string         `json:"water,omitempty"`
+	WaterArea           string         `json:"water_area,omitempty"`
+	Stationing          string         `json:"stationing,omitempty"`
+	Country             string         `json:"country,omitempty"`
+	LevelIsElevation    bool           `json:"level_is_elevation,omitempty"`
+	Latest              *SadaLetveJa   `json:"latest,omitempty"`
+	VsThresholds        *PragoviSadaJa `json:"vs_thresholds,omitempty"`
+	Highest             *VodostajJa    `json:"highest,omitempty"`
+	Lowest              *VodostajJa    `json:"lowest,omitempty"`
+	HighestFlow         *ProtokNizJa   `json:"highest_flow,omitempty"`
+	LowestFlow          *ProtokNizJa   `json:"lowest_flow,omitempty"`
+	ExtremesNote        string         `json:"extremes_note,omitempty"`
+	ZeroDatums          []KotaNuleJa   `json:"zero_datums"`
+	Thresholds          []PragJa       `json:"thresholds"`
+	Record              *PragJa        `json:"record,omitempty"`
+	Sections            []string       `json:"sections"`
+	FollowedBy          PracenjeJa     `json:"followed_by"`
+	AutomaticSource     string         `json:"automatic_source,omitempty"`
+	PublicURL           string         `json:"public_url,omitempty"`
+	MeterFault          KvarJa         `json:"meter_fault"`
+	TelemetryCorrection *IspravakJa    `json:"telemetry_correction,omitempty"`
+	DeviceCalibration   *UmjerenjeJa   `json:"device_calibration,omitempty"`
+	Registry            *RegistarJa    `json:"registry,omitempty"`
+	Page                string         `json:"page"`
 }
 
 // SadaLetveJa je zadnji vodostaj letve s protokom (latest: ime ne tvrdi da
 // je sada, jer zadnje očitanje zna biti od jučer). FlowHow kaže je li
 // protok izmjeren ili procijenjen iz krivulje (i je li izvan njezina
 // raspona); krivulja sama nije u odgovoru.
+//
+// AgeHours i Stale su starost zadnjeg očitanja i kasni li, kao u
+// get_latest_readings: na ispitu je model očitanje od jučer davao kao
+// sadašnje.
 type SadaLetveJa struct {
-	LevelCm int       `json:"level_cm"`
-	At      time.Time `json:"at"`
-	Source  string    `json:"source"`
-	FlowM3s *float64  `json:"flow_m3s,omitempty"`
-	FlowHow string    `json:"flow_how,omitempty"`
+	LevelCm  int       `json:"level_cm"`
+	At       time.Time `json:"at"`
+	AgeHours float64   `json:"age_hours"`
+	Stale    bool      `json:"stale"`
+	TimeNote string    `json:"time_note,omitempty"`
+	Source   string    `json:"source"`
+	FlowM3s  *float64  `json:"flow_m3s,omitempty"`
+	FlowHow  string    `json:"flow_how,omitempty"`
+	TijekJa
 }
 
 // VodostajJa je najviši ili najniži vodostaj izmjeren na letvi, s protokom
@@ -175,6 +184,21 @@ func (iz IzvoriOcitanja) getStation(ctx context.Context, k Korisnik, ulaz json.R
 	return out, nil
 }
 
+// sadaLetve je zadnje očitanje s vodostajem: starost, tijek i protok uz njega
+func (iz IzvoriOcitanja) sadaLetve(ctx context.Context, st models.Station, rd models.Reading) (*SadaLetveJa, error) {
+	sati, kasni, upitno := starostOcitanja(rd.MeasuredAt, iz.Sat())
+	tijek, err := iz.tijekDo(ctx, st, rd)
+	if err != nil {
+		return nil, err
+	}
+	out := &SadaLetveJa{LevelCm: *rd.LevelCm, At: rd.LocalTime(), AgeHours: sati, Stale: kasni, TimeNote: upitno,
+		Source: vrstaIzvora(rd), TijekJa: tijek}
+	if iz.Krajnosti != nil {
+		out.FlowM3s, out.FlowHow = protokJa(iz.Krajnosti.Protok(ctx, st, rd))
+	}
+	return out, nil
+}
+
 // sadaIKrajnosti dodaje zadnji vodostaj s protokom i krajnosti letve, kao
 // pločice stranice letve
 func (iz IzvoriOcitanja) sadaIKrajnosti(ctx context.Context, st models.Station, out *LetvaJa) error {
@@ -183,12 +207,16 @@ func (iz IzvoriOcitanja) sadaIKrajnosti(ctx context.Context, st models.Station, 
 		return err
 	}
 	zadnjiDan := ""
+	var razina *int
 	if rd != nil {
-		out.Latest = &SadaLetveJa{LevelCm: *rd.LevelCm, At: rd.LocalTime(), Source: vrstaIzvora(*rd)}
-		zadnjiDan = rd.LocalTime().Format(time.DateOnly)
-		if iz.Krajnosti != nil {
-			out.Latest.FlowM3s, out.Latest.FlowHow = protokJa(iz.Krajnosti.Protok(ctx, st, *rd))
+		razina = rd.LevelCm
+	}
+	out.VsThresholds = pragoviSada(st, razina)
+	if rd != nil {
+		if out.Latest, err = iz.sadaLetve(ctx, st, *rd); err != nil {
+			return err
 		}
+		zadnjiDan = rd.LocalTime().Format(time.DateOnly)
 	}
 	if iz.Krajnosti == nil {
 		out.ExtremesNote = napomenaBezKrajnosti
@@ -199,8 +227,11 @@ func (iz IzvoriOcitanja) sadaIKrajnosti(ctx context.Context, st models.Station, 
 	out.Highest, out.Lowest = vodostajJa(k.Najvisi, razdoblje), vodostajJa(k.Najnizi, razdoblje)
 	razdobljeQ := razdobljeTeksta("u nizu", k.ProtokOd, k.ProtokDo)
 	out.HighestFlow, out.LowestFlow = protokNizaJa(k.NajveciQ, razdobljeQ), protokNizaJa(k.NajmanjiQ, razdobljeQ)
-	if out.Highest == nil && out.Lowest == nil {
+	switch {
+	case out.Highest == nil && out.Lowest == nil:
 		out.ExtremesNote = napomenaBezKrajnosti
+	case k.Izostavljeno != "":
+		out.ExtremesNote = k.Izostavljeno
 	}
 	return nil
 }
@@ -265,6 +296,24 @@ func (iz IzvoriOcitanja) zadnjiVodostaj(ctx context.Context, st models.Station) 
 		}
 	}
 	return nil, nil
+}
+
+// tijekDo je promjena za 24 h i trend do zadnjeg očitanja: čita očitanja
+// letve od 28 h prije njega
+func (iz IzvoriOcitanja) tijekDo(ctx context.Context, st models.Station, zadnje models.Reading) (TijekJa, error) {
+	ocitanja, err := iz.Ocitanja.List(ctx, repository.ReadingFilter{StationID: st.ID.String(),
+		From: zadnje.MeasuredAt.Add(-razmakPromjene - odstupanjeDana), To: zadnje.MeasuredAt})
+	if err != nil {
+		return TijekJa{}, err
+	}
+	// zadnje je prvo, i kad u istom trenutku ima još jedno očitanje
+	niz := []models.Reading{zadnje}
+	for _, rd := range sVodostajem(ocitanja) {
+		if rd.ID != zadnje.ID {
+			niz = append(niz, rd)
+		}
+	}
+	return tijekVodostaja(niz), nil
 }
 
 // protokJa je protok uz očitanje i kako je dobiven

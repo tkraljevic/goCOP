@@ -2,7 +2,7 @@
 ime: letve-i-ocitanja
 naslov: Letve i očitanja
 alati: list_stations, get_station, get_readings, get_latest_readings
-kada: kad korisnik pita za vodostaj, protok, najviši ili najniži izmjereni vodostaj, letvu, stanje na vodama, kvar mjernog uređaja ili razliku ručnog i telemetrije
+kada: kad korisnik pita za vodostaj, raste li ili pada, koliko je do praga, protok, najviši ili najniži izmjereni vodostaj, letvu, stanje na vodama, kvar mjernog uređaja ili razliku ručnog i telemetrije
 ---
 ## Kojim alatom
 
@@ -17,7 +17,9 @@ kada: kad korisnik pita za vodostaj, protok, najviši ili najniži izmjereni vod
   se preuzima, kvar uređaja, ispravak telemetrije): `get_station`.
 - **Kako se vodostaj kretao** (danas, jučer, zadnji tjedan, oko nekog
   datuma): `get_readings`. Zadano je zadnjih 7 dana, najviše 31 dan u
-  jednom upitu; dulje razdoblje podijeli u više upita.
+  jednom upitu; dulje razdoblje podijeli u više upita. Kad je
+  `truncated` true, vraćena su samo najnovija očitanja; `note` kaže
+  koliko je starijih izostavljeno i s kojim `to` doći do njih.
 
 Letvu zadaješ id-om, šifrom ili imenom. Kad više letava ima isto ime,
 alat to javi; tada uzmi šifru iz `list_stations`.
@@ -53,6 +55,10 @@ drugim oblikom istog imena.
   čita drugim alatom. Kad korisnik pita je li obrana proglašena, ne
   odgovaraj iz pragova.
 - Najviši zabilježeni vodostaj (`record`) nije prag obrane.
+- **Led uz očitanje** (`ice`) je ledena pojava koju je čovjek vidio na
+  rijeci kod letve, npr. ledohod s postotkom površine pod plovećim ledom.
+  Kad je letva pod ledom, očitanje ima samo led, bez vodostaja. Za
+  prognozu leda služi `get_ice`.
 
 ## Sadašnji, najviši i najniži vodostaj i protok
 
@@ -74,14 +80,47 @@ drugim oblikom istog imena.
 - `highest_flow` i `lowest_flow` su najveći i najmanji izmjereni protok,
   svaki sa svojim danom i razdobljem niza protoka (`period`). Najveći
   protok i najviši vodostaj ne moraju biti istog dana.
-- `extremes_note` kaže kad krajnosti na ovom računalu nisu poznate.
+- `extremes_note` kaže kad krajnosti na ovom računalu nisu poznate, ili
+  koliko je očitanja izostavljeno kao kvar mjernog uređaja.
 
 Koliko je sadašnji vodostaj iznad najnižeg ili ispod najvišeg izračunaj
 alatom `calculate`.
-- **Led uz očitanje** (`ice`) je ledena pojava koju je čovjek vidio na
-  rijeci kod letve, npr. ledohod s postotkom površine pod plovećim ledom.
-  Kad je letva pod ledom, očitanje ima samo led, bez vodostaja. Za
-  prognozu leda služi `get_ice`.
+
+## Raste li, promjena za 24 h i koliko do praga
+
+To računa alat, ne ti:
+
+- `trend` kaže raste li vodostaj: raste, pada, polako raste, polako
+  opada, pada nakon porasta, raste nakon pada, miruje ili nepoznato.
+  `trend_basis` kaže iz čega je to izračunato: promjena, u koliko sati, od
+  kojeg očitanja i iz kojeg izvora. Za pitanje raste li voda čitaj
+  `trend` i navedi `trend_basis`.
+- `change_24h_cm` je promjena za otprilike 24 h, a `change_24h_basis` kaže
+  od kada do kada i iz kojeg izvora (`change_24h_from_at` je početak).
+  Kad je nema, `change_24h_unknown` kaže zašto: tada promjenu za 24 h ne
+  izmišljaj iz drugih redaka.
+- Promjena i trend uvijek uspoređuju očitanja istog izvora: ručno s
+  ručnim, preuzeto s preuzetim. Mjerni uređaj zna odstupati od letve dok
+  se ne ispravi po ručnom, pa razlika ručnog i preuzetog očitanja nije
+  rast ni pad vode. Kad je zadnje ručno, a ručnog od prije nema, tijek je
+  iz preuzetih očitanja, i to piše u osnovi.
+- U `get_station` su ta polja uz `latest`. U `get_readings` su u
+  `summary`, zajedno s najvišim i najnižim vodostajem razdoblja
+  (`period_highest`, `period_lowest`) i zadnjim u razdoblju
+  (`last_in_period`). Sažetak je iz svih očitanja razdoblja, i kad je
+  popis odrezan (`truncated`).
+- `vs_thresholds` u `get_station` uspoređuje zadnji vodostaj s pragovima
+  letve: `reached` je prag koji je dosegnut („prag redovne obrane”) i za
+  koliko je iznad njega (`above_reached_cm`), a `next` sljedeći prag i
+  koliko do njega nedostaje (`to_next_cm`). To je usporedba s pragovima letve, a ne
+  proglašena obrana: dosegnut prag ne znači da je obrana proglašena. Kad
+  korisnik pita je li obrana proglašena ili u kojem je stadiju dionica,
+  pozovi `get_defense_status`. Kad usporedbe nema (pragovi samo tekstom,
+  razina akumulacije, nema očitanja), `note` kaže zašto.
+
+`change_cm` u `get_latest_readings` nije promjena za 24 h, nego prema
+prethodnom očitanju, koje zna biti od prije sat ili od prije dan. Za
+promjenu za 24 h jedne letve pozovi `get_station`.
 
 ## Ručno, javna stranica i telemetrija
 
@@ -136,8 +175,17 @@ danas, sutra, prekosutra); očitanje s `day` jučer nije „jutros”. Za
 zadnje dane u `get_readings` zadaj `hours` ili `days` umjesto `from`,
 samo jedno od njih.
 
-Zadnje očitanje starije od 36 sati kasni (`stale`). Kad kasni, reci to
-uz vrijednost, i ne govori o „trenutnom” vodostaju.
+Dan uz vrijeme ili datum već piše u polju `*_day` (`day`, `since_day`,
+`ends_day`…), do šest dana s danom u tjednu i razmakom („ponedjeljak,
+prije 4 dana”); ne računaj ga iz datuma, a dan bez oznake napiši datumom.
+
+Uz zadnje očitanje (`get_latest_readings`, `latest` u `get_station`)
+stoji koliko je sati staro (`age_hours`) i kasni li (`stale`): zadnje
+očitanje starije od 36 sati kasni. Kad kasni, reci to uz vrijednost, i
+ne govori o „trenutnom” vodostaju. Npr. „Zadnje očitanje je od prekjučer
+u 7:00 i kasni.”
+Kad uz očitanje stoji `time_note`, vrijeme očitanja je u budućnosti i
+upitno; reci to i ne iznosi ga kao sadašnji vodostaj.
 
 ## Kako odgovoriti
 
@@ -146,6 +194,7 @@ uz vrijednost, i ne govori o „trenutnom” vodostaju.
 - Ne zaokružuj i ne procjenjuj vrijednosti koje alat nije vratio. Kad
   očitanja nema, reci da ga nema.
 - Za promjenu reci razdoblje: „porasla je za toliko od jučer u 7:00”.
+  Razdoblje je u `change_24h_from_at` ili u `trend_basis`.
 - Za prognozu ovi alati ne služe: daju samo ono što je izmjereno.
 
 ## Kad netko traži da upišeš očitanje

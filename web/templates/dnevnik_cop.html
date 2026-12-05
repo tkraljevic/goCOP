@@ -45,29 +45,29 @@
     <div class="zapisi">
       {{range .Zapisi}}
       <article id="zapis-{{.Number}}" class="zapis{{if .Voided}} zapis-storniran{{end}}{{if eq .Kind "DEZURSTVO"}} zapis-smjena{{end}}">
-        <div class="zapis-kad mono">{{if .HappenedAt}}{{satHR .HappenedAt}}{{else}}—{{end}}</div>
+        <div class="zapis-kad mono">{{if .HappenedAt}}{{satHR .HappenedAt}}{{else}}<span title="Vrijeme nije upisano" aria-label="Vrijeme nije upisano">—</span>{{end}}</div>
         <div class="zapis-tko">
-          {{if .ReportedBy}}<span class="zapis-javio"><span class="zapis-javio-rijec">javio </span>{{.ReportedBy}}</span>{{else}}<span class="reading-meta zapis-nitko">—</span>{{end}}
+          {{if .ReportedBy}}<span class="zapis-javio"><span class="zapis-javio-rijec">javio </span>{{.ReportedBy}}</span>{{else}}<span class="reading-meta zapis-nitko" title="Tko je javio, nije upisano" aria-label="Tko je javio, nije upisano">—</span>{{end}}
           {{if .UserName}}<div class="zapis-upisao">upis: {{.UserName}}</div>{{else if .UpisaoPoDezurstvu}}<div class="zapis-upisao" title="Zaključak iz zapisa o dežurstvu, ne podatak iz uveza">dežurstvo: {{.UpisaoPoDezurstvu}}</div>{{end}}
           {{/* Ovjeren dnevnik ne prima zapise ni izmjene, pa takav najčešće
                stiže s računala koje ovjeru još nije imalo: ostaje, s oznakom. */}}
-          {{if $.Journal.ZapisNakonOvjere .}}<div class="zapis-nakon-ovjere" title="Vrijeme upisa je poslije ovjere dnevnika. Takav zapis najčešće stigne s drugog računala koje ovjeru još nije imalo. Što je ovjereno, piše u potpisanom izvorniku.">{{icon "triangle-alert"}} nastao nakon ovjere, upisan {{vrijemeHR .CreatedAt}}</div>{{else if $.Journal.ZapisIzmijenjenNakonOvjere .}}<div class="zapis-nakon-ovjere" title="Zapis je izmijenjen poslije ovjere dnevnika, najčešće na drugom računalu koje ovjeru još nije imalo. Što je ovjereno, piše u potpisanom izvorniku.">{{icon "triangle-alert"}} {{if .Voided}}storniran{{else}}izmijenjen{{end}} nakon ovjere, {{vrijemeHR .UpdatedAt}}</div>{{end}}
+          {{if $.Journal.ZapisNakonOvjere .}}<div class="zapis-nakon-ovjere" title="Vrijeme upisa je poslije ovjere dnevnika. Takav zapis najčešće stigne s drugog računala koje ovjeru još nije imalo. Što je ovjereno, piše u potpisanom izvorniku.">{{icon "triangle-alert"}} nastao nakon ovjere, upisan {{vrijemeHR .CreatedAt}}</div>{{else if $.Journal.ZapisIzmijenjenNakonOvjere .}}<div class="zapis-nakon-ovjere" title="Zapis je izmijenjen poslije ovjere dnevnika, najčešće na drugom računalu koje ovjeru još nije imalo. Što je ovjereno, piše u potpisanom izvorniku.">{{icon "triangle-alert"}} {{if .Voided}}poništen{{else}}izmijenjen{{end}} nakon ovjere, {{vrijemeHR .UpdatedAt}}</div>{{end}}
         </div>
         <div class="zapis-oznake">
           <span class="reg-chip zapis-vrsta">{{entryKind .Kind}}</span>
           {{if .ZaPodrucje}}{{$id := .PodrucjeID}}{{range $.Areas}}{{if eq .ID $id}}<span class="reg-chip zapis-podrucje" title="{{.Name}}">BP {{.ID}}</span>{{end}}{{end}}{{end}}
         </div>
         <div class="zapis-tekst">{{.Text}}</div>
-        {{if .Voided}}<div class="zapis-storno-razlog reading-meta">storniran{{if .VoidReason}}: {{.VoidReason}}{{end}}{{if .VoidedBy}} — {{.VoidedBy}}{{end}}</div>{{end}}
+        {{if .Voided}}<div class="zapis-storno-razlog reading-meta">poništen (storno){{if .VoidReason}}: {{.VoidReason}}{{end}}{{if .VoidedBy}} — {{.VoidedBy}}{{end}}</div>{{end}}
         <div class="zapis-radnja">
-        {{/* Zapis se ne briše nego stornira: ostaje s brojem i razlogom.
-             U prijepisu se ne stornira, ondje se krivo pročitano ispravlja. */}}
+        {{/* Zapis se ne briše nego poništava: ostaje s brojem i razlogom.
+             U prijepisu se ne poništava, ondje se krivo pročitano ispravlja. */}}
         {{if and $.CanWrite (not .Voided) (not $.Journal.Reconstruction) (not $.Journal.Ovjeren)}}
         <details class="zapis-storno">
-          <summary title="Storniraj zapis br. {{.Number}}">storno</summary>
+          <summary title="Poništi zapis br. {{.Number}}">poništi</summary>
           <form method="POST" action="/dnevnici/{{$.Journal.ID}}/upisi/{{.ID}}/storno" class="zapis-storno-obrazac">
-            <input type="text" name="reason" class="form-control" placeholder="razlog storniranja zapisa br. {{.Number}}" required autocomplete="off">
-            <button type="submit" class="btn btn-sm btn-primary">{{icon "check"}} Storniraj</button>
+            <input type="text" name="reason" class="form-control" placeholder="razlog poništenja zapisa br. {{.Number}}" required autocomplete="off">
+            <button type="submit" class="btn btn-sm btn-primary">{{icon "check"}} Poništi zapis</button>
           </form>
         </details>
         {{end}}
@@ -92,7 +92,7 @@
                 <label class="form-label" for="i-podrucje-{{.Number}}">Za</label>
                 <select id="i-podrucje-{{.Number}}" name="podrucje" class="form-control">
                   {{$p := .PodrucjeID}}<option value="">cijeli {{terml "sektor"}}</option>
-                  {{range $.Areas}}<option value="{{.ID}}"{{if eq .ID $p}} selected{{end}}>{{.Name}}</option>{{end}}
+                  {{range $.Areas}}<option value="{{.ID}}"{{if eq .ID $p}} selected{{end}}>BP {{.ID}} {{.Name}}</option>{{end}}
                 </select>
               </div>
               <div class="form-group">
@@ -106,7 +106,7 @@
             </div>
             <div class="form-actions">
               <button type="submit" class="btn btn-primary btn-sm">{{icon "check"}} Ispravi</button>
-              <span class="reading-meta">Prijašnje čitanje ostaje u knjizi verzija.</span>
+              <span class="reading-meta">Program pamti i prijašnji tekst zapisa.</span>
             </div>
           </form>
         </details>
@@ -153,7 +153,7 @@
       </select>
     </label>
     <label class="unos-polje unos-javio">
-      <span>javio</span><input type="text" id="z-reported" name="reported_by" class="form-control" placeholder="tko, kad nisi ti" autocomplete="off">
+      <span>javio</span><input type="text" id="z-reported" name="reported_by" class="form-control" placeholder="tko je javio, ako nisi ti" autocomplete="off">
     </label>
     <details class="unos-dan">
       <summary title="Zapis za drugi dan">dan: <span class="unos-dan-vrijednost">danas</span></summary>
@@ -161,7 +161,7 @@
     </details>
     <button type="submit" class="btn btn-primary unos-gumb">{{icon "check"}} Upiši</button>
   </div>
-  <div class="unos-napomena reading-meta">Upisuje {{.CurrentUser.FullName}} · Ctrl+Enter upisuje · zapis se ne briše, krivi se stornira uz razlog</div>
+  <div class="unos-napomena reading-meta">Upisuje {{.CurrentUser.FullName}} · Ctrl+Enter (na Macu Cmd+Enter) upisuje · zapis se ne briše, krivi se poništava uz razlog</div>
 </form>
 {{end}}
 </div>
@@ -194,7 +194,7 @@
      i ne tvrdi. */}}
 <div class="alert alert-error">{{icon "x"}} <strong>Dnevnik je ovjeren ({{.Journal.Zakljucio}}, {{.Journal.ZakljucenoAt.Format "2. 1. 2006. u 15:04"}}), ali se izvornik dnevnika nije dao pročitati</strong>, pa se ovdje ne može otvoriti ni provjeriti. Pokušaj ponovno; ako se ponovi, javi administratoru.</div>
 {{else}}
-<div class="alert alert-error">{{icon "x"}} <strong>Dnevnik je ovjeren ({{.Journal.Zakljucio}}, {{.Journal.ZakljucenoAt.Format "2. 1. 2006. u 15:04"}}), ali izvornik nije ispravan:</strong> {{.IzvornikCOP.Greska}}. Javi administratoru; izvornik se obnavlja iz knjige verzija drugog računala.</div>
+<div class="alert alert-error">{{icon "x"}} <strong>Dnevnik je ovjeren ({{.Journal.Zakljucio}}, {{.Journal.ZakljucenoAt.Format "2. 1. 2006. u 15:04"}}), ali izvornik nije ispravan:</strong> {{.IzvornikCOP.Greska}}. Javi administratoru: ispravan izvornik stiže razmjenom s drugog računala.</div>
 {{end}}
 {{else if and .Journal.EndedAt (or .VoditeljCOP (not .Journal.Reconstruction))}}
 {{/* Zaključen, a još neovjeren: ovjeru radi voditelj COP-a ili zamjenik,
@@ -204,7 +204,7 @@
   <p class="cop-ovjera-naslov">{{icon "lock"}} Kraj obrane upisan je {{.Journal.EndedAt.Format "2. 1. 2006."}}</p>
   {{if .VoditeljCOP}}
   <p class="reading-meta">Još treba ovjeriti dnevnik. Dnevnik se zaključi, pretvori u PDF i potpiše tvojim potpisnim ključem. Nakon toga se više ne mijenja. Rukovoditelj sektora dobiva ga na znanje.</p>
-  <form method="POST" action="/dnevnici/{{.Journal.ID}}/ovjera" class="cop-ovjera-obrazac" onsubmit="return confirm('Zaključiti, renderirati i elektronički potpisati ovaj dnevnik? Nakon toga se više ne mijenja.');">
+  <form method="POST" action="/dnevnici/{{.Journal.ID}}/ovjera" class="cop-ovjera-obrazac" onsubmit="return confirm('Zaključiti dnevnik, pretvoriti ga u PDF i elektronički potpisati? Nakon toga se više ne mijenja.');">
     <input type="hidden" name="radnja" value="zakljuci">
     <label class="form-label" for="lozinka-z">Lozinka za potpisni ključ</label>
     <input id="lozinka-z" type="password" name="lozinka" class="form-control" autocomplete="current-password">

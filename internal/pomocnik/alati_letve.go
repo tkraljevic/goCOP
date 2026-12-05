@@ -98,6 +98,10 @@ type KrajnostiLetve struct {
 	NizOd, NizDo        string
 	OcitanjaOd          string
 	ProtokOd, ProtokDo  string
+	// Izostavljeno je rečenica o očitanjima koja krajnosti nisu uzele jer su
+	// kvar mjernog uređaja (izvan općeg raspona ili ih prognoza ne uzima);
+	// prazna kad takvih nema
+	Izostavljeno string
 }
 
 // IzvoriOcitanja su servisi alata letava i očitanja; Kvarovi i Krajnosti
@@ -143,8 +147,10 @@ func alatListStations(iz IzvoriOcitanja) Alat {
 func alatGetStation(iz IzvoriOcitanja) Alat {
 	return Alat{
 		Ime: "get_station",
-		Opis: "Zovi za jednu letvu: sadašnji vodostaj i protok, najviši i najniži vodostaj i protok izmjereni u nizu, " +
-			"pragovi obrane, kota nule i kvar uređaja. Za sve letve odjednom get_latest_readings, za tijek po danima get_readings.",
+		Opis: "Zovi za jednu letvu: zadnji vodostaj s protokom i starošću (stale: kasni), raste li (latest.trend, change_24h_cm), " +
+			"koliko je do praga letve (vs_thresholds; proglašenu obranu daje get_defense_status), najviši i najniži " +
+			"vodostaj i protok u nizu, kota nule i kvar uređaja. " +
+			"Za sve letve odjednom get_latest_readings, za tijek po danima get_readings.",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
 			`"station":{"type":"string","description":"šifra ili ime letve"}},` +

@@ -137,7 +137,7 @@ func TestNaslovnaDezurnog(t *testing.T) {
 	if !strings.Contains(w, "Batina") || !strings.Contains(w, "Dalj") || strings.Contains(w, "Sisak") {
 		t.Errorf("vodostaji dežurnog: %s", w)
 	}
-	if w := o.zovi("/naslovna/kartica/za-rijesiti", dez).Body.String(); prava != 0 || !strings.Contains(w, "Nema ništa za riješiti.") {
+	if w := o.zovi("/naslovna/kartica/za-rijesiti", dez).Body.String(); prava != 0 || !strings.Contains(w, "Ništa te ne čeka.") {
 		t.Errorf("za riješiti dežurnog: %d %s", prava, w)
 	}
 	o.h.SetIzvori(IzvoriNaslovne{

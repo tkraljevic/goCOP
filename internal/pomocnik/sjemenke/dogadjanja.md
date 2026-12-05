@@ -21,6 +21,9 @@ Kad odgovor ima `next`, starijih ima još. Za njih pozovi isti upit s
 `before` jednakim `next`. Za broj ne treba listati: `total` je već za
 cijelo razdoblje.
 
+Kad je `truncated` true, stranica je kraća od `limit` jer svi retci ne
+stanu u jedan odgovor. Starije dobiješ isto, s `before` jednakim `next`.
+
 ## Što redak nije
 
 Redak s `deleted` je zapis koji je poslije obrisan, npr. očitanje iznad

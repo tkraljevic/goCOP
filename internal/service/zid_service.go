@@ -789,7 +789,7 @@ func (c *opisivac) zapisDnevnika(d *Dogadjaj, v ledger.Version, nova bool) bool 
 		d.Modul = ModulDezurstva
 	}
 	if e.Voided {
-		d.Naslov, d.Tekst = "Storniran zapis", e.Text
+		d.Naslov, d.Tekst = "Poništen zapis", e.Text
 	} else if !nova {
 		return false
 	} else {
@@ -1510,7 +1510,7 @@ func (s StanjeObrane) Mirno() bool {
 
 // ErrNijeSPloce: verzija ne pripada nijednom zapisu koji oglasna ploča
 // prikazuje, pa se s nje ni ne briše
-var ErrNijeSPloce = errors.New("s oglasne ploče brišu se samo zapisi koji se na njoj prikazuju, i to ne promjene računa i zaduženja")
+var ErrNijeSPloce = errors.New("iz Događanja se brišu samo retci koji se u njima prikazuju, i to ne promjene računa i zaduženja")
 
 // ObrisiDogadjaj briše zapis s oglasne ploče, tj. tu verziju iz knjige;
 // smije uprava organizacije, i samo kad je prekidač uključen (provjerava

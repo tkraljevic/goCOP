@@ -42,7 +42,7 @@ func karticaStanjaObrane(stanja []service.StanjeObrane, imena map[string]string,
 func redakSektoraUObrani(st service.StanjeObrane, ime string, vidiDnevnike, imenaDezurnih bool) RedakKartice {
 	r := RedakKartice{Glavno: sektorNaslovne(st.Sektor, ime), Hitno: true}
 	if st.Stadij != models.PhaseNormal {
-		r.Istaknuto, r.Vrijednost, r.Tiho = st.Stadij.PillClass(), st.Stadij.Label(), true
+		r.Istaknuto, r.Vrijednost, r.Tiho = st.Stadij.PillClass(), st.Stadij.Naziv(), true
 	}
 	var dijelovi []string
 	switch {
@@ -75,7 +75,7 @@ func sektorNaslovne(id, ime string) string {
 // karticaDogadjanja slaže karticu Događanja iz zida: najnovije na vrhu,
 // važno (proglašena obrana) broji se kao hitno
 func karticaDogadjanja(zid []service.Dogadjaj, sad time.Time) KarticaNaslovne {
-	k := KarticaNaslovne{ID: "dogadjanja", Naslov: "Događanja", Poveznica: "Sve", URL: "/dogadjanja", HitnoNaziv: "važnih"}
+	k := KarticaNaslovne{ID: "dogadjanja", Naslov: "Događanja", Poveznica: "Sva događanja", URL: "/dogadjanja", HitnoNaziv: "važnih"}
 	for _, d := range zid {
 		var sporedno []string
 		for _, s := range []string{kadNaslovne(d.Kad, sad), d.Tekst, d.Tko} {

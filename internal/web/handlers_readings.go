@@ -554,9 +554,7 @@ func (h *ReadingsHandler) ShowOverview(w http.ResponseWriter, r *http.Request) {
 	if data.Okno {
 		predlozak = "ocitanjaPopis"
 	}
-	if err := h.tmplOverview.ExecuteTemplate(w, predlozak, data); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-	}
+	posaljiStranicu(w, h.tmplOverview, predlozak, data, "stranica Očitanja")
 }
 
 // filtrirajLetve ostavlja letve koje prolaze filtre popisa i broji letve s
@@ -700,9 +698,7 @@ func (h *ReadingsHandler) ShowHistory(w http.ResponseWriter, r *http.Request) {
 			data.Najniza, data.Najvisa = h.krajnostiOcitanja(r.Context(), station)
 		}
 	}
-	if err := h.tmplHistory.ExecuteTemplate(w, "reading_history.html", data); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-	}
+	posaljiStranicu(w, h.tmplHistory, "reading_history.html", data, "stranica letve")
 }
 
 // ShowUvozIzvoz je kartica letve Uvoz i izvoz: izvoz u Excel i CSV, vraćanje
@@ -714,9 +710,7 @@ func (h *ReadingsHandler) ShowUvozIzvoz(w http.ResponseWriter, r *http.Request) 
 	}
 	data.BriseNaLetvi = h.briseNaLetvi(data.Permissions, station)
 	data.LetvaStranica = "uvoz"
-	if err := h.tmplHistory.ExecuteTemplate(w, "reading_history.html", data); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-	}
+	posaljiStranicu(w, h.tmplHistory, "reading_history.html", data, "stranica letve")
 }
 
 // podaciOcitanja prikuplja sve što stranica očitanja prikazuje. Odvojeno od
@@ -1042,9 +1036,7 @@ func (h *ReadingsHandler) ShowForm(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	if err := h.tmplForm.ExecuteTemplate(w, "reading_form.html", data); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-	}
+	posaljiStranicu(w, h.tmplForm, "reading_form.html", data, "obrazac očitanja")
 }
 
 func parseOptionalInt(s string) (*int, error) {
@@ -1583,9 +1575,7 @@ func (h *ReadingsHandler) pokaziPregledUnosa(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	data.LetvaStranica, data.PregledUnosa = "uvoz", p
-	if err := h.tmplHistory.ExecuteTemplate(w, "reading_history.html", data); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-	}
+	posaljiStranicu(w, h.tmplHistory, "reading_history.html", data, "stranica letve")
 }
 
 // HandleZalijepiPotvrda upisuje očitanja koja je čovjek vidio i potvrdio.

@@ -90,7 +90,7 @@ func (h *JournalsHandler) HandleOvjeraCOP(w http.ResponseWriter, r *http.Request
 		redirectWith(w, r, back, "error", "Dnevnik nije ovjeren: "+err.Error())
 		return
 	}
-	poruka := "Dnevnik je zaključan, renderiran i elektronički potpisan; rukovoditelj sektora dobiva ga na znanje."
+	poruka := "Dnevnik je zaključan, pretvoren u PDF i elektronički potpisan; rukovoditelj sektora dobiva ga na znanje."
 	redirectWith(w, r, back, "success", poruka)
 }
 

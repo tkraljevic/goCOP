@@ -5,7 +5,7 @@
 {{define "content"}}
 {{if .Kartice}}
 {{template "nepredaniListovi" .Nepredani}}
-{{with .Traka}}<div class="naslovna-traka naslovna-teren-glava{{if .Razred}} faza-{{.Razred}}{{end}}" role="status">{{icon (or .Ikona "shield")}}<span>{{.Tekst}}</span></div>{{end}}
+{{with .Traka}}<div class="naslovna-traka naslovna-teren-glava{{if .Razred}} faza-{{.Razred}}{{end}}" role="status">{{icon (or .Ikona "shield")}}<span{{with .Naslov}} title="{{.}}"{{end}}>{{.Tekst}}</span></div>{{end}}
 {{if or .Akcije .Nazovi}}<div class="naslovna-akcije naslovna-teren-glava">
   {{range .Akcije}}{{template "gumbNaslovne" .}}{{end}}
   {{if .Nazovi}}<details class="nazovi"><summary class="btn btn-secondary">{{if eq (len .Nazovi) 1}}Nazovi: {{(index .Nazovi 0).Ime}}{{else}}Nazovi{{end}}</summary>
@@ -83,7 +83,7 @@
         <span class="vrijeme-znacka-uzivo"><span class="vrijeme-puls"></span> Operativna pripravnost</span>
         <h2 class="section-title">Sektori obrane od poplava</h2>
       </div>
-      <p class="section-desc">Operativni status po sektorima A–F: proglašeni stupnjevi obrane, dnevnici COP-a, dežurstva i angažirane snage na terenu.</p>
+      <p class="section-desc">Operativni status po sektorima A–F: proglašeni stadiji obrane, dnevnici COP-a, dežurstva i angažirane snage na terenu.</p>
     </div>
     <div class="stanje-traka">
       {{range .Stanja}}
@@ -95,9 +95,9 @@
             {{if .Centar}}<span class="stanje-centar-tag">{{.Centar}}</span>{{end}}
           </div>
           {{if .Dnevnik}}
-          <span class="badge badge-danger stanje-badge-aktivna" title="Otvoren je dnevnik COP-a: proglašavaju se stupnjevi, vode dežurstva i obračunavaju sati"><span class="stanje-puls-crveni"></span> AKTIVNA OBRANA</span>
+          <span class="badge badge-danger stanje-badge-aktivna" title="Otvoren je dnevnik COP-a: proglašavaju se stadiji, vode dežurstva i obračunavaju sati"><span class="stanje-puls-crveni"></span> AKTIVNA OBRANA</span>
           {{else}}
-          <span class="badge badge-active stanje-badge-mirna" title="Nema otvorenog dnevnika COP-a: bez proglašenja stupnjeva i obračuna sati"><span class="stanje-tocka-zelena"></span> preventivna obrana</span>
+          <span class="badge badge-active stanje-badge-mirna" title="Nema otvorenog dnevnika COP-a: bez proglašenja stadija i obračuna sati"><span class="stanje-tocka-zelena"></span> preventivna obrana</span>
           {{end}}
         </div>
 
@@ -112,11 +112,11 @@
             {{if .DionicaUObr}}
             <div class="stanje-redak stanje-obrana-red">
               <span class="threshold-pill {{.Stadij.PillClass}}">{{stadijKratica .Stadij}}</span>
-              <strong>{{.Stadij.Label}}</strong>
+              <strong>{{.Stadij.Naziv}}</strong>
               <span class="stanje-dionice-tekst">· {{.DionicaUObr}} {{uzBroj .DionicaUObr "dionica" "dionice" "dionica"}} u obrani</span>
             </div>
             {{else}}
-            <div class="stanje-redak reg-card-sub">Nema proglašene obrane.</div>
+            <div class="stanje-redak reg-card-sub">Preventivna obrana: nije proglašen nijedan stadij.</div>
             {{end}}
 
             {{if .Dnevnik}}

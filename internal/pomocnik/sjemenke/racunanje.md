@@ -10,9 +10,11 @@ Svaki broj koji nije prepisan iz rezultata alata nego izračunat, računaš
 alatom `calculate`, i kad je račun lagan. Napamet se lako pogriješi za
 jedan znak ili jednu nulu, a u obrani se po tom broju odlučuje.
 
-- Razlika dvaju vodostaja, koliko je do praga obrane, porast u danu,
-  zbroj kiše, prosjek, postotak: `calculate` s izrazom, npr.
-  `(312 - 276) / 2`.
+- Razlika dvaju vodostaja, zbroj kiše, prosjek, postotak: `calculate` s
+  izrazom, npr. `(312 - 276) / 2`.
+- Promjenu za 24 h, trend, najviši i najniži vodostaj u razdoblju i
+  koliko je do praga obrane već računaju `get_station` i `get_readings`
+  (vidi uputu Letve i očitanja). Prepiši ih, ne računaj ih iznova.
 - Pretvorba jedinice: `calculate` s `value`, `from` i `to`, npr. protok
   iz m3/s u l/s, površina iz ha u km2, obujam iz m3 u hm3, brzina iz m/s
   u km/h. Alat zna duljine od mm do km, površine (m2, ha, km2), obujme

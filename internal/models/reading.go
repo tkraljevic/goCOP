@@ -414,8 +414,12 @@ func (g GaugeSummary) Age() time.Duration {
 	return time.Since(g.Latest.MeasuredAt)
 }
 
-// Stale javlja da je zadnje očitanje starije od 36 sati — na terenu se čita svako jutro
-func (g GaugeSummary) Stale() bool { return g.Latest != nil && g.Age() > 36*time.Hour }
+// ZadnjeKasniNakon: zadnje očitanje starije od toga kasni — na terenu se
+// čita svako jutro
+const ZadnjeKasniNakon = 36 * time.Hour
+
+// Stale javlja da je zadnje očitanje starije od 36 sati (ZadnjeKasniNakon)
+func (g GaugeSummary) Stale() bool { return g.Latest != nil && g.Age() > ZadnjeKasniNakon }
 
 // IsMeasured govori smije li se očitanje predstaviti kao mjerenje svoje letve.
 func (r Reading) IsMeasured() bool {

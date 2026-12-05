@@ -14,7 +14,7 @@ import (
 
 // Naslovna rukovoditelja sektora, voditelja COP-a i njihovih zamjenika
 // (Odluke (31. 10. 2026.)): branjena područja sektora sa stanjem i ljudima
-// na terenu, Za riješiti (akti na potpis, sektorsko izvješće, listovi,
+// na terenu, Čeka tebe (akti na potpis, sektorsko izvješće, listovi,
 // prijave), dnevnik COP-a, vodostaji sektora, vrijeme i jače oborine.
 
 // duznostSektora je valjana dužnost uprave sektora osobe (rukovoditelj
