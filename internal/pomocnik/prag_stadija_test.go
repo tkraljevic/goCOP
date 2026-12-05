@@ -22,6 +22,21 @@ func TestPragStadija(t *testing.T) {
 	}
 }
 
+func TestPragStadijaSviStadiji(t *testing.T) {
+	for f, want := range map[models.DefensePhase]string{
+		models.PhasePrep:      "prag pripremnog stanja",
+		models.PhaseRegular:   "prag redovne obrane",
+		models.PhaseEmergency: "prag izvanredne obrane",
+		models.PhaseState:     "prag izvanrednog stanja",
+		models.PhaseNormal:    "",
+		models.PhaseUnknown:   "",
+	} {
+		if got := pragStadija(f); got != want {
+			t.Errorf("%s: %q, a treba %q", f, got, want)
+		}
+	}
+}
+
 // Izvori prognoze uzimaju zadani sat, a bez njega sadašnji.
 func TestIzvoriPrognozeSada(t *testing.T) {
 	zadano := time.Date(2026, 3, 10, 7, 0, 0, 0, models.Zagreb)

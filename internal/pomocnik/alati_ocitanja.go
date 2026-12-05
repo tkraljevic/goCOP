@@ -32,16 +32,16 @@ const (
 // četvrtine opće granice, mjereno na JSON-u kakav ide modelu (uzDane).
 const najviseBajtovaOcitanja = NajviseRezultata * 3 / 4
 
-// kasniNakon: zadnje očitanje starije od toga kasni (kao popis Očitanja,
-// models.GaugeSummary.Stale); na terenu se čita svako jutro
-const kasniNakon = 36 * time.Hour
+// upitnoUnaprijed: očitanje toliko u budućnosti ima upitno vrijeme
+// (najčešće krivo upisan datum)
+const upitnoUnaprijed = time.Hour
 
 func alatGetReadings(iz IzvoriOcitanja) Alat {
 	return Alat{
 		Ime: "get_readings",
-		Opis: "Zovi za tijek jedne letve kroz razdoblje do 31 dan, najnovije prvo: kako je rasla ili padala, " +
-			"ručna očitanja i telemetrija, ispravci i led. Zadano zadnjih 7 dana. Ne za sadašnji vodostaj s " +
-			"vremenom očitanja (get_station) ni za rekorde i stare valove (get_history).",
+		Opis: "Zovi za tijek jedne letve kroz razdoblje do 31 dan (zadano 7), najnovije prvo; najviši i najniži u razdoblju, " +
+			"promjenu za 24 h i trend već daje summary, ne računaj ih iz redaka. Ne za sadašnji vodostaj s vremenom " +
+			"očitanja (get_station) ni za rekorde i stare valove (get_history).",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
 			`"station":{"type":"string","description":"šifra ili ime letve"},` +
@@ -93,8 +93,30 @@ type OdgovorOcitanja struct {
 	To        time.Time    `json:"to"`
 	Total     int          `json:"total"`
 	Truncated bool         `json:"truncated"`
+	Summary   *SazetakJa   `json:"summary,omitempty"`
 	Readings  []OcitanjeJa `json:"readings"`
 	Note      string       `json:"note,omitempty"` // napomena uz prazan popis
+}
+
+// SazetakJa je ono što model inače računa iz redaka, izračunato iz svih
+// očitanja razdoblja (i kad je popis odrezan): zadnji, najviši i najniži
+// vodostaj u razdoblju, promjena za 24 h i trend do zadnjeg
+type SazetakJa struct {
+	LastInPeriod  VodostajUJa  `json:"last_in_period"`
+	PeriodHighest *VodostajUJa `json:"period_highest"`
+	PeriodLowest  *VodostajUJa `json:"period_lowest"`
+	TijekJa
+}
+
+// sazetakOcitanja je sažetak razdoblja; nil kad u njemu nema vodostaja
+func sazetakOcitanja(ocitanja []models.Reading) *SazetakJa {
+	s := sVodostajem(ocitanja)
+	if len(s) == 0 {
+		return nil
+	}
+	vrh, dno := krajnostiRazdoblja(s)
+	return &SazetakJa{LastInPeriod: VodostajUJa{LevelCm: *s[0].LevelCm, At: s[0].LocalTime()}, PeriodHighest: vrh,
+		PeriodLowest: dno, TijekJa: tijekVodostaja(s)}
 }
 
 // OcitanjeJa je jedno očitanje letve
@@ -141,6 +163,7 @@ func (iz IzvoriOcitanja) getReadings(ctx context.Context, _ Korisnik, ulaz json.
 	}
 	out := OdgovorOcitanja{Station: letvaKratko(*st), From: od.In(models.Zagreb), To: do.In(models.Zagreb),
 		Total: len(sva), Readings: []OcitanjeJa{}}
+	out.Summary = sazetakOcitanja(sva)
 	for _, rd := range sva[:min(len(sva), u.granica())] {
 		out.Readings = append(out.Readings, iz.ocitanjeJa(st, rd))
 	}
@@ -384,6 +407,7 @@ type ZadnjeJa struct {
 	At       time.Time `json:"at"`
 	AgeHours float64   `json:"age_hours"`
 	Stale    bool      `json:"stale"`
+	TimeNote string    `json:"time_note,omitempty"`
 	Source   string    `json:"source"`
 	Origin   string    `json:"origin,omitempty"`
 	Quality  string    `json:"quality"`
@@ -423,8 +447,25 @@ func (iz IzvoriOcitanja) getLatestReadings(ctx context.Context, _ Korisnik, ulaz
 // je izračunala stranica Očitanja
 func zadnjeJa(l letvaUzSazetak, sad time.Time) ZadnjeJa {
 	rd := *l.g.Latest
-	starost := sad.Sub(rd.MeasuredAt)
+	sati, kasni, upitno := starostOcitanja(rd.MeasuredAt, sad)
 	return ZadnjeJa{LetvaKratko: letvaKratko(l.st), LevelCm: rd.LevelCm, At: rd.LocalTime(),
-		AgeHours: math.Round(starost.Hours()*10) / 10, Stale: starost > kasniNakon, Source: vrstaIzvora(rd),
+		AgeHours: sati, Stale: kasni, TimeNote: upitno, Source: vrstaIzvora(rd),
 		Origin: rd.OriginLabel(), Quality: models.QualityLabel(rd.Quality), ChangeCm: l.g.Trend(), Phase: stadij(l.g.Phase)}
+}
+
+// starostOcitanja je koliko je sati prošlo od očitanja (na desetinku) i
+// kasni li ono, kao na popisu Očitanja (models.ZadnjeKasniNakon). Isto
+// značenje imaju age_hours i stale u svim alatima koji daju zadnje
+// očitanje. Očitanje u budućnosti ima starost 0, a više od sat unaprijed i
+// napomenu da je vrijeme upitno (time_note).
+func starostOcitanja(kad, sad time.Time) (sati float64, kasni bool, napomena string) {
+	starost := sad.Sub(kad)
+	if starost < -upitnoUnaprijed {
+		napomena = fmt.Sprintf("Vrijeme očitanja je %.0f h u budućnosti, pa je upitno (vjerojatno krivo upisan "+
+			"datum). Ne iznosi ga kao sadašnji vodostaj.", math.Ceil(-starost.Hours()))
+	}
+	if starost < 0 {
+		return 0, false, napomena
+	}
+	return math.Round(starost.Hours()*10) / 10, starost > models.ZadnjeKasniNakon, ""
 }

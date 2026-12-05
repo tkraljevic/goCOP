@@ -89,6 +89,11 @@ func TestListSectionsIGetSection(t *testing.T) {
 	if d := pozovi[OdgovorDionica](t, s, k, "list_sections", `{"query":"Brdska"}`); d.Total != 1 || d.Sections[0].Code != "P.92.1" {
 		t.Errorf("pretraga: %+v", d)
 	}
+	// po imenu branjenog područja, a obala riječima samo kad je upisana
+	if d := pozovi[OdgovorDionica](t, s, k, "list_sections", `{"query":"mali sliv ravnica"}`); d.Total != 2 ||
+		d.Sections[0].Bank != "lijeva obala" || d.Sections[1].Bank != "" {
+		t.Errorf("po području: %+v", d)
+	}
 
 	d := pozovi[DionicaJa](t, s, k, "get_section", `{"section":" p.91.1 "}`)
 	if d.Code != "P.91.1" || d.Notes != "probna dionica" || len(d.Parts) != 1 || d.Page != "/sections/P.91.1" {
@@ -199,6 +204,10 @@ func TestGetStructureUstava(t *testing.T) {
 	if *rd.LevelCm != 310 || *rd.Level2Cm != 250 || rd.Gate != "otvorena 40 %" || rd.Source != IzvorRucno || rd.Observer != "vodočuvar" {
 		t.Errorf("očitanje ustave: %+v", rd)
 	}
+	// starost najnovijeg očitanja kao u get_latest_readings
+	if a, k := u.Readings.AgeHours, u.Readings.Stale; a == nil || *a != 2 || k == nil || *k {
+		t.Errorf("starost očitanja ustave: %v %v", a, k)
+	}
 	na, err := o.ocitanja.List(context.Background(), readingFilterLetve(o.brdo.ID.String()))
 	if err != nil || len(na) != 1 || na[0].PrekoObjekta == "" {
 		t.Errorf("nizvodni vodostaj nije na letvi: %+v, %v", na, err)
@@ -206,8 +215,8 @@ func TestGetStructureUstava(t *testing.T) {
 
 	// bez očitanja i s nulom očitanja
 	if bez := pozovi[ObjektJa](t, s, k, "get_structure", `{"structure":"`+o.ustava.ID.String()+`","readings":0}`); bez.Readings == nil ||
-		len(bez.Readings.Readings) != 0 {
-		t.Errorf("nula očitanja: %+v", bez.Readings)
+		len(bez.Readings.Readings) != 0 || bez.Readings.AgeHours != nil || bez.Readings.Stale != nil {
+		t.Errorf("nula očitanja, a bez njih ni starosti: %+v", bez.Readings)
 	}
 	// ustava u sklopu crpne stanice
 	sk := pozovi[ObjektJa](t, s, k, "get_structure", `{"structure":"Ustava Brdo"}`)

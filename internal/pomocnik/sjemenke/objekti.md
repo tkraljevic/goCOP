@@ -61,6 +61,10 @@ samom objektu ostaju zapornica, stanje i sati agregata. Zato su u
 niz vodostaja jedne strane koristi alate letava s id-om letve iz
 `gauges`; to su ista očitanja.
 
+Uz zadnja očitanja objekta stoji koliko je sati staro najnovije
+(`age_hours`) i kasni li (`stale`, starije od 36 sati). Kad kasni, reci da
+je stanje zapornice ili crpki od tada, a ne sada.
+
 Zadnja očitanja objekta vidi samo korisnik koji vidi modul Očitanja.
 Kad ih u odgovoru nema (`readings` izostaje), reci da ih korisnik ne
 vidi ili da se na tom objektu ništa ne očitava (nasip, brana, propust),

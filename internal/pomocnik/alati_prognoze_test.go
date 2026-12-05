@@ -279,7 +279,8 @@ func TestGetRain(t *testing.T) {
 	out := pozovi[OdgovorKise](t, s, k, "get_rain", `{}`)
 	b := out.Issue.Basins[0]
 	if !lp.sat.IsZero() || out.Issue == nil || out.Issue.DailyModelRain != "s kišom" || b.Fell7dMm != 7.3 || b.Next6dMm != 6.2 ||
-		b.DaysFell != 7 || b.DaysAhead != 6 || b.ByDay[0].Day != -6 || b.ByDay[0].Mm != 1 {
+		b.DaysFell != 7 || b.DaysAhead != 6 || b.ByDay[0].DayFromIssue != -6 || b.ByDay[0].Mm != 1 ||
+		!b.ByDay[0].EndsAt.Equal(izdanoProbe.Add(-6*24*time.Hour)) {
 		t.Errorf("kiša izdanja: %+v", out.Issue)
 	}
 	c := out.Card

@@ -42,7 +42,7 @@ func karticaStanjaObrane(stanja []service.StanjeObrane, imena map[string]string,
 func redakSektoraUObrani(st service.StanjeObrane, ime string, vidiDnevnike, imenaDezurnih bool) RedakKartice {
 	r := RedakKartice{Glavno: sektorNaslovne(st.Sektor, ime), Hitno: true}
 	if st.Stadij != models.PhaseNormal {
-		r.Istaknuto, r.Vrijednost, r.Tiho = st.Stadij.PillClass(), st.Stadij.Label(), true
+		r.Istaknuto, r.Vrijednost, r.Tiho = st.Stadij.PillClass(), st.Stadij.Naziv(), true
 	}
 	var dijelovi []string
 	switch {
