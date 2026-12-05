@@ -184,7 +184,6 @@ func (iz IzvoriOcitanja) getStation(ctx context.Context, k Korisnik, ulaz json.R
 	return out, nil
 }
 
-// sadaIKrajnosti dodaje zadnji vodostaj s protokom i krajnosti letve, kao
 // sadaLetve je zadnje očitanje s vodostajem: starost, tijek i protok uz njega
 func (iz IzvoriOcitanja) sadaLetve(ctx context.Context, st models.Station, rd models.Reading) (*SadaLetveJa, error) {
 	sati, kasni, upitno := starostOcitanja(rd.MeasuredAt, iz.Sat())
@@ -200,6 +199,7 @@ func (iz IzvoriOcitanja) sadaLetve(ctx context.Context, st models.Station, rd mo
 	return out, nil
 }
 
+// sadaIKrajnosti dodaje zadnji vodostaj s protokom i krajnosti letve, kao
 // pločice stranice letve
 func (iz IzvoriOcitanja) sadaIKrajnosti(ctx context.Context, st models.Station, out *LetvaJa) error {
 	rd, err := iz.zadnjiVodostaj(ctx, st)
