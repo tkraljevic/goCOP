@@ -1,22 +1,26 @@
 package pomocnik
 
-// Rezultat alata kako ga čita model (4. 12. 2026.): na ispitu alata mali
-// model je vrijeme očitanja ili izračuna prognoze uzimao kao sadašnje
+// Rezultat alata kako ga čita model (4. i 5. 12. 2026.): na ispitu alata
+// mali model je vrijeme očitanja ili izračuna prognoze uzimao kao sadašnje
 // („sada je 3. 12. u 15:58”), a „sutra” brojio od izdanja prognoze. Zato
-// rezultat na vrhu nosi asked_at, a uz svako vrijeme (at, …_at) od jučer do
-// prekosutra stoji i dan riječima (day, …_day). Polja i njihov redoslijed
-// inače ostaju isti.
+// rezultat na vrhu nosi current_time i current_day, a uz svako vrijeme (at,
+// …_at) od jučer do prekosutra stoji i dan riječima (day, …_day). Polja i
+// njihov redoslijed inače ostaju isti. Ime nije asked_at ni now: asked_at je
+// Qwen na ispitu čitao kao vrijeme podatka, a now u get_history je
+// sadašnja vrijednost letve.
 
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"time"
 
 	"gocop/internal/models"
 )
 
-// JSONRezultata je rezultat alata kao JSON za model, s asked_at i danima
+// JSONRezultata je rezultat alata kao JSON za model, sa sadašnjim
+// trenutkom i danima
 func (s *Servis) JSONRezultata(rez any) ([]byte, error) {
 	b, err := json.Marshal(rez)
 	if err != nil {
@@ -25,27 +29,37 @@ func (s *Servis) JSONRezultata(rez any) ([]byte, error) {
 	return uzDane(b, s.sat()), nil
 }
 
-// GreskaRezultata je greška alata za model, s asked_at u zadnjem retku:
-// model i uz grešku zna koji je sada trenutak
+// GreskaRezultata je greška alata za model, s current_time u zadnjem
+// retku: model i uz grešku zna koji je sada trenutak
 func (s *Servis) GreskaRezultata(poruka string) string {
-	return poruka + "\nasked_at: " + pitanoU(s.sat())
+	return poruka + "\ncurrent_time: " + sadaU(s.sat())
 }
 
-func pitanoU(sad time.Time) string {
+// sadaU je trenutak za current_time: RFC 3339 u našem vremenu
+func sadaU(sad time.Time) string {
 	return sad.In(models.Zagreb).Format(time.RFC3339)
 }
 
-// uzDane dodaje asked_at na vrh objekta i dan uz vremena; JSON koji nije
-// objekt ili se ne da pročitati ostaje kakav jest. Svi današnji alati
-// vraćaju objekt.
+var daniTjedna = [...]string{"nedjelja", "ponedjeljak", "utorak", "srijeda", "četvrtak", "petak", "subota"}
+
+// danRijecima je dan za current_day: „petak, 4. 12. 2026.” u našem vremenu
+func danRijecima(t time.Time) string {
+	z := t.In(models.Zagreb)
+	return fmt.Sprintf("%s, %d. %d. %d.", daniTjedna[z.Weekday()], z.Day(), int(z.Month()), z.Year())
+}
+
+// uzDane dodaje current_time i current_day na vrh objekta i dan uz
+// vremena; JSON koji nije objekt ili se ne da pročitati ostaje kakav jest.
+// Svi današnji alati vraćaju objekt.
 func uzDane(b []byte, sad time.Time) []byte {
 	if len(b) == 0 || b[0] != '{' {
 		return b
 	}
 	p := pisacDana{dec: json.NewDecoder(bytes.NewReader(b)), sad: sad}
 	p.dec.UseNumber()
-	if !imaPitano(b) {
-		p.pitano = pitanoU(sad)
+	if !imaSada(b) {
+		p.sada = sadaU(sad)
+		p.danas = danRijecima(sad)
 	}
 	if err := p.sljedeci(); err != nil {
 		return b
@@ -53,23 +67,24 @@ func uzDane(b []byte, sad time.Time) []byte {
 	return p.out.Bytes()
 }
 
-// imaPitano javlja ima li objekt na vrhu svoj asked_at (get_latest_readings,
-// get_defense_status); asked_at dublje u objektu se ne broji
-func imaPitano(b []byte) bool {
+// imaSada javlja ima li objekt na vrhu svoj current_time (get_latest_readings
+// i get_defense_status ga nose sami, s current_day); dublje se ne broji
+func imaSada(b []byte) bool {
 	var vrh map[string]json.RawMessage
 	if json.Unmarshal(b, &vrh) != nil {
 		return false
 	}
-	_, ima := vrh["asked_at"]
+	_, ima := vrh["current_time"]
 	return ima
 }
 
 // pisacDana prepisuje JSON znak po znak i dodaje dane
 type pisacDana struct {
-	dec    *json.Decoder
-	out    bytes.Buffer
-	sad    time.Time
-	pitano string // asked_at za vrh objekta; prazno kad ga već ima
+	dec   *json.Decoder
+	out   bytes.Buffer
+	sad   time.Time
+	sada  string // current_time za vrh objekta; prazno kad ga već ima
+	danas string // current_day uz njega
 	// uOcitanjima: unutar niza readings dan u tjednu se ne piše
 	uOcitanjima int
 }
@@ -110,9 +125,10 @@ func (p *pisacDana) niz() error {
 func (p *pisacDana) objekt() error {
 	p.out.WriteByte('{')
 	i := 0
-	if p.pitano != "" {
-		p.polje(&i, "asked_at", p.pitano)
-		p.pitano = ""
+	if p.sada != "" {
+		p.polje(&i, "current_time", p.sada)
+		p.polje(&i, "current_day", p.danas)
+		p.sada = ""
 	}
 	for p.dec.More() {
 		k, err := p.dec.Token()

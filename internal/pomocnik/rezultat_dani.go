@@ -25,9 +25,6 @@ var kljuceviVremena = map[string]bool{"since": true, "last": true, "from": true,
 // vrijemeZaDan: ime polja s danom i vrijeme uz koje ide; ok je false kad
 // vrijednost nije vrijeme ni dan ili uz ključ dan ne ide
 func vrijemeZaDan(kljuc, vrijednost string) (ime string, t time.Time, ok bool) {
-	if kljuc == "asked_at" {
-		return "", time.Time{}, false
-	}
 	if kljuc == "at" || strings.HasSuffix(kljuc, "_at") {
 		t, err := time.Parse(time.RFC3339, vrijednost)
 		return imeDana(kljuc), t, err == nil
@@ -64,8 +61,6 @@ func (p *pisacDana) vrijednost(kljuc string, t json.Token) error {
 	}
 	return p.od(t)
 }
-
-var daniTjedna = [...]string{"nedjelja", "ponedjeljak", "utorak", "srijeda", "četvrtak", "petak", "subota"}
 
 // oznakaUzVrijeme je jučer, danas, sutra ili prekosutra, a uz sTjednom i
 // dan u tjednu s razmakom do šest dana unatrag ili unaprijed; dalje nema

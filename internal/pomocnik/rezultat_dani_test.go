@@ -17,7 +17,7 @@ func TestDanUzOstalaVremena(t *testing.T) {
 		`"act":{"valid_from":"2026-12-03T10:00:00+01:00"},"highest":{"date":"2026-12-05","level_cm":1,"from":"arhiva"},` +
 		`"series":{"from":"2026-12-03","to":"2026-12-06"},"today":"2026-12-04","max_fdd_day":"2026-12-03",` +
 		`"name":"2026-12-04 je samo tekst","issued_at":"2026-12-03T15:00:00+01:00"}`
-	zelim := `{"asked_at":"2026-12-04T14:50:00+01:00",` +
+	zelim := `{"current_time":"2026-12-04T14:50:00+01:00","current_day":"petak, 4. 12. 2026.",` +
 		`"meter_fault":{"since":"2026-12-03T08:00:00+01:00","since_day":"jučer","last":"2026-12-04T06:00:00+01:00","last_day":"danas"},` +
 		`"from":"2026-12-02T00:00:00+01:00","from_day":"srijeda, prije 2 dana","to":"2026-12-05T00:00:00+01:00","to_day":"sutra",` +
 		`"recent":[{"start":"2026-12-04T01:00:00+01:00","start_day":"danas","end":"2026-11-20T01:00:00+01:00"}],` +
@@ -48,7 +48,7 @@ func TestDanUTjednu(t *testing.T) {
 	}
 	ulaz := `{"readings":[{"at":"2026-12-03T07:00:00+01:00"},{"at":"2026-12-01T07:00:00+01:00","x":{"at":"2026-12-01T08:00:00+01:00"}}],` +
 		`"summary":{"period_lowest":{"at":"2026-12-01T07:00:00+01:00"}},"daily_model":[{"ends_at":"2026-12-08T07:00:00+01:00"}]}`
-	zelim := `{"asked_at":"2026-12-04T14:50:00+01:00","readings":[{"at":"2026-12-03T07:00:00+01:00","day":"jučer"},` +
+	zelim := `{"current_time":"2026-12-04T14:50:00+01:00","current_day":"petak, 4. 12. 2026.","readings":[{"at":"2026-12-03T07:00:00+01:00","day":"jučer"},` +
 		`{"at":"2026-12-01T07:00:00+01:00","x":{"at":"2026-12-01T08:00:00+01:00"}}],` +
 		`"summary":{"period_lowest":{"at":"2026-12-01T07:00:00+01:00","day":"utorak, prije 3 dana"}},` +
 		`"daily_model":[{"ends_at":"2026-12-08T07:00:00+01:00","ends_day":"utorak, za 4 dana"}]}`

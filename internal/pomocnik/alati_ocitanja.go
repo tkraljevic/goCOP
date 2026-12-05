@@ -152,11 +152,8 @@ func (u upitOcitanja) granica() int {
 // razdoblje: od–do u našem vremenu; zadano zadnjih 7 dana do sada,
 // najdulje 31 dan
 func (u upitOcitanja) razdoblje(sad time.Time) (time.Time, time.Time, error) {
-	if u.Hours < 0 || u.Hours > najviseSati || u.Days < 0 || u.Days > najviseDana {
-		return time.Time{}, time.Time{}, upita("hours je od 1 do 744, days od 1 do 31. Za dulje razdoblje zadaj from i to, najviše 31 dan po pozivu.")
-	}
-	if u.pocetaka() > 1 {
-		return time.Time{}, time.Time{}, upita("Zadaj samo jedno od from, hours i days: hours ili days za zadnje sate ili dane, from za određeni početak.")
+	if err := u.provjeriPocetak(); err != nil {
+		return time.Time{}, time.Time{}, err
 	}
 	do, err := trenutakIli(u.To, true, sad)
 	if err != nil {
@@ -177,6 +174,18 @@ func (u upitOcitanja) razdoblje(sad time.Time) (time.Time, time.Time, error) {
 		return time.Time{}, time.Time{}, upita("Razdoblje je dulje od 31 dan. Podijeli ga u više poziva od najviše 31 dan.")
 	}
 	return od, do, nil
+}
+
+// provjeriPocetak: hours i days u granicama sheme, i samo jedno od from,
+// hours i days
+func (u upitOcitanja) provjeriPocetak() error {
+	if u.Hours < 0 || u.Hours > najviseSati || u.Days < 0 || u.Days > najviseDana {
+		return upita("hours je od 1 do 744, days od 1 do 31. Za dulje razdoblje zadaj from i to, najviše 31 dan po pozivu.")
+	}
+	if u.pocetaka() > 1 {
+		return upita("Zadaj samo jedno od from, hours i days: hours ili days za zadnje sate ili dane, from za određeni početak.")
+	}
+	return nil
 }
 
 // pocetaka je koliko je od from, hours i days zadano
@@ -299,7 +308,8 @@ func vrstaIzvora(rd models.Reading) string {
 
 // OdgovorZadnjih je odgovor alata get_latest_readings
 type OdgovorZadnjih struct {
-	AskedAt         time.Time  `json:"asked_at"`
+	CurrentTime     time.Time  `json:"current_time"`
+	CurrentDay      string     `json:"current_day"`
 	Total           int        `json:"total"`
 	WithoutReadings int        `json:"without_readings"`
 	Stations        []ZadnjeJa `json:"stations"`
@@ -332,7 +342,7 @@ func (iz IzvoriOcitanja) getLatestReadings(ctx context.Context, _ Korisnik, ulaz
 		return nil, err
 	}
 	sad := iz.Sat()
-	out := OdgovorZadnjih{AskedAt: sad.In(models.Zagreb), Stations: []ZadnjeJa{}}
+	out := OdgovorZadnjih{CurrentTime: sad.In(models.Zagreb), CurrentDay: danRijecima(sad), Stations: []ZadnjeJa{}}
 	for _, l := range letve {
 		if !f.prolazi(l) {
 			continue
