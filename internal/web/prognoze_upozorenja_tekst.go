@@ -29,15 +29,7 @@ const (
 // (a + b) ni na letvi: …”. Opis drugog oblika ne dira.
 func (p pisacUpozorenja) putRacuna(opis string) (string, bool) {
 	if s, jest := strings.CutPrefix(opis, uvodBezSvjezih); jest {
-		ulazi, ostatak, ima := strings.Cut(s, ")")
-		if !ima || praznoIme(ulaziOpisa(ulazi)) {
-			return "", false
-		}
-		t := nabrojiIli(p.imenaUlaza(ulaziOpisa(ulazi))) + " nema svježih mjerenja, a nema ih ni ova letva. Zato u ovom izdanju nema satne prognoze"
-		if _, zadnje, ima := strings.Cut(ostatak, uvodZadnjihMjerenja); ima && zadnje != "" {
-			t += ". Zadnje mjerenje: " + p.zadnjaMjerenja(zadnje)
-		}
-		return t, true
+		return p.bezSvjezih(s)
 	}
 	if s, jest := strings.CutPrefix(opis, uvodRezerve); jest {
 		uzeti, glavni, ima := strings.Cut(s, " umjesto ")
@@ -54,6 +46,20 @@ func (p pisacUpozorenja) putRacuna(opis string) (string, bool) {
 		return nabrojiIli(p.imenaUlaza(ulaziOpisa(ulazi))) + " nema svježih mjerenja. " + bezSatne, true
 	}
 	return "", false
+}
+
+// bezSvjezih piše ostatak opisa „bez svježih podataka ni na ulazu (a + b) ni
+// na letvi: …; zadnje mjerenje: …” imenima letvi.
+func (p pisacUpozorenja) bezSvjezih(s string) (string, bool) {
+	ulazi, ostatak, ima := strings.Cut(s, ")")
+	if !ima || praznoIme(ulaziOpisa(ulazi)) {
+		return "", false
+	}
+	t := nabrojiIli(p.imenaUlaza(ulaziOpisa(ulazi))) + " nema svježih mjerenja, a nema ih ni ova letva. Zato u ovom izdanju nema satne prognoze"
+	if _, zadnje, ima := strings.Cut(ostatak, uvodZadnjihMjerenja); ima && zadnje != "" {
+		t += ". Zadnje mjerenje: " + p.zadnjaMjerenja(zadnje)
+	}
+	return t, true
 }
 
 // zadnjaMjerenja piše „gornja 4.12. u 22:00, donja (protok) nema” imenima
