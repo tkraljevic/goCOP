@@ -79,7 +79,8 @@ func TestVrhUKvaruNeVracaSatIzdanja(t *testing.T) {
 }
 
 // Kad vrh lanca počne kasniti, izdanje za sat stariji od zadnjeg se ne
-// računa ni ne zapisuje.
+// računa ni ne zapisuje. Vrh kasni dva sata, koliko smije (ZaostatakVrha);
+// karika vrha koji kasni više, a ni sama nije svježa, ostaje bez prognoze.
 func TestNeIzdajeStarijiSat(t *testing.T) {
 	postavi(t, &PoluvijekIspravka, 0)
 	zadnji := time.Now().UTC().Truncate(time.Hour)
@@ -91,7 +92,7 @@ func TestNeIzdajeStarijiSat(t *testing.T) {
 	if err := o.Zapisi(ishod); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := o.Ocitanja.Exec(`DELETE FROM readings WHERE station_id = '1' AND measured_at > ?`, zadnji.Add(-6*time.Hour)); err != nil {
+	if _, err := o.Ocitanja.Exec(`DELETE FROM readings WHERE station_id = '1' AND measured_at > ?`, zadnji.Add(-2*time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	ishod, err = o.Osvjezi(context.Background())
