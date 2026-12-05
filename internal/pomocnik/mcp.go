@@ -201,8 +201,11 @@ func (m *MCP) pozovi(ctx context.Context, k Korisnik, ime string, ulaz json.RawM
 
 // savjetSuzenja kaže čime se suzi upit alata kojemu je rezultat prevelik
 func savjetSuzenja(ime string) string {
-	if ime == "get_readings" {
+	switch ime {
+	case "get_readings":
 		return "kraće razdoblje (from/to) ili manji limit"
+	case "list_events":
+		return "manji limit, filtar ili kraće razdoblje (from/to)"
 	}
 	return "upit, voda, područje ili kraće razdoblje"
 }
@@ -210,7 +213,7 @@ func savjetSuzenja(ime string) string {
 // NajviseRezultata je najveći rezultat jednog alata na /mcp, u bajtovima
 // JSON-a. To je zadnja obrana za sve alate: čuva model i računalo od
 // rezultata bez kraja. Alat čiji popis uredan upit može napuhati preko nje
-// skrati se sam (get_readings, najviseBajtovaOcitanja).
+// skrati se sam (get_readings i list_events, staneNajvise).
 const NajviseRezultata = 64 << 10
 
 // rezultatAlata je odgovor alata kao jedan tekst

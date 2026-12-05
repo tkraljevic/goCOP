@@ -158,13 +158,20 @@ func skratiNaVelicinu(out *OdgovorOcitanja, najvise int) error {
 		}
 		return len(b)
 	}
-	if velicina(len(svi)) <= najvise || greska != nil {
-		return greska
-	}
-	// prvi broj očitanja koji više ne stane; stane jedan manje
-	n := sort.Search(len(svi), func(n int) bool { return velicina(n) > najvise })
-	velicina(max(n-1, 0))
+	velicina(staneNajvise(len(svi), najvise, velicina))
 	return greska
+}
+
+// staneNajvise je najveći broj prvih k od n stavki popisa s kojim odgovor
+// ima najviše najvise bajtova; velicina(k) je veličina odgovora s prvih k.
+// Kad ne stane ni jedna, 0. Odgovor raste sa svakom stavkom, pa se traži
+// raspolavljanjem.
+func staneNajvise(n, najvise int, velicina func(k int) int) int {
+	if velicina(n) <= najvise {
+		return n
+	}
+	// prvi broj stavki koji više ne stane; stane jedan manje
+	return max(sort.Search(n, func(k int) bool { return velicina(k) > najvise })-1, 0)
 }
 
 // napomenaOcitanja: uz prazan popis kako ga proširiti, a uz skraćen koliko
