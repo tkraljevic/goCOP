@@ -94,7 +94,7 @@ func (h *PotpisHandler) HandleKljuc(w http.ResponseWriter, r *http.Request) {
 	var poruka string
 	switch r.FormValue("radnja") {
 	case "novi":
-		poruka = "Potpisni ključ je napravljen. Od sada dnevne listove potpisujete svojim ključem; pri potpisu upisujete lozinku."
+		poruka = "Potpisni ključ je napravljen. Od sada dnevne listove potpisuješ svojim ključem; pri potpisu upisuješ lozinku."
 	case "obrisi":
 		poruka = "Potpisni ključ je uklonjen; već potpisani dokumenti ostaju provjerljivi."
 	default:

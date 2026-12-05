@@ -106,7 +106,7 @@ func TestImaIspisPoMjesecima(t *testing.T) {
 	}{
 		"zaglavlje godine": {[]string{"", "      2018      I     II    III     IV"}, true},
 		"satni ispis":      {[]string{"             1     2", " 1.  1."}, true},
-		"popis redaka":     {[]string{"01.01.2001;176;"}, false},
+		"popis redaka":     {[]string{"01.01.2001;183;"}, false},
 		"prazno":           {nil, false},
 	}
 	for ime, s := range slucajevi {

@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"strings"
 	"time"
 
@@ -34,11 +33,10 @@ type IzvoriPropisa struct {
 	Propisi Propisi
 }
 
-// AlatiPropisa su alati Propisa: popis, pretraga, jedan dio propisa i
-// stanja s izmjenama
+// AlatiPropisa su alati Propisa: pretraga (bez upita popis), jedan dio
+// propisa i stanja s izmjenama
 func AlatiPropisa(iz IzvoriPropisa) []Alat {
-	return []Alat{alatListRegulations(iz), alatSearchRegulations(iz), alatGetRegulationPart(iz),
-		alatGetRegulationHistory(iz)}
+	return []Alat{alatSearchRegulations(iz), alatGetRegulationPart(iz), alatGetRegulationHistory(iz)}
 }
 
 // napomenaSluzbeni stoji uz pročišćeni tekst, kao u Pomoći
@@ -88,7 +86,7 @@ func (iz IzvoriPropisa) sviPropisi(ctx context.Context) ([]service.SkupinaPropis
 func (iz IzvoriPropisa) nadjiPropis(ctx context.Context, upit string) (string, error) {
 	q := svediNaziv(upit)
 	if q == "" {
-		return "", errors.New("upiši propis: adresu, naziv ili izdanje NN")
+		return "", upita("Nedostaje obavezni parametar regulation (adresa, naziv ili izdanje NN). Pozovi ponovno s njim.")
 	}
 	skupine, err := iz.sviPropisi(ctx)
 	if err != nil {
@@ -123,11 +121,11 @@ func tocnoIme(p repository.SazetakPropisa, upit, q string) bool {
 func nijeNadjen(upit string, dijelom, svi []string) error {
 	switch {
 	case len(dijelom) > 1:
-		return fmt.Errorf("„%s” odgovara za više propisa (%s); upiši adresu propisa", upit, strings.Join(dijelom, ", "))
+		return upita("„%s” odgovara za više propisa: %s. Pozovi ponovno s adresom jednog od njih.", upit, strings.Join(dijelom, ", "))
 	case len(svi) == 0:
-		return fmt.Errorf("%w: „%s”; u programu još nema nijednog propisa", ErrNepoznatPropis, upit)
+		return upitaZbog(ErrNepoznatPropis, "Propisa „%s” nema: u programu još nema nijednog propisa. Ne ponavljaj poziv, reci korisniku da propisi nisu upisani.", upit)
 	}
-	return fmt.Errorf("%w: „%s”; u programu su: %s", ErrNepoznatPropis, upit, strings.Join(svi, "; "))
+	return upitaZbog(ErrNepoznatPropis, "Propisa „%s” nema u programu. U programu su: %s. Pozovi ponovno s jednim od njih.", upit, strings.Join(svi, "; "))
 }
 
 // svediNaziv: mala slova bez kvačica i suvišnih razmaka
@@ -135,20 +133,8 @@ func svediNaziv(s string) string {
 	return strings.Join(strings.Fields(propisi.Svedi(s)), " ")
 }
 
-func alatListRegulations(iz IzvoriPropisa) Alat {
-	return Alat{
-		Ime: "list_regulations",
-		Opis: "Propisi učitani u program (Dokumenti › Propisi), po skupinama: naziv, stalna adresa, izdanje Narodnih " +
-			"novina izvornog teksta, opseg (glave, članci, točke) i koliko je izmjena učitano. Po izboru dio naziva.",
-		Modul: Uvijek, SamoCita: true,
-		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
-			`"query":{"type":"string","description":"dio naziva propisa, npr. vodama; zadano svi"}},` +
-			`"additionalProperties":false}`),
-		Izvedi: iz.listRegulations,
-	}
-}
-
-// OdgovorPopisaPropisa je odgovor alata list_regulations
+// OdgovorPopisaPropisa je odgovor alata search_regulations bez upita:
+// propisi učitani u program po skupinama
 type OdgovorPopisaPropisa struct {
 	Count     int         `json:"count"`
 	Groups    []SkupinaJa `json:"groups"`
@@ -169,26 +155,22 @@ type PropisPopisaJa struct {
 	Amendments int    `json:"amendments_loaded"`
 }
 
-func (iz IzvoriPropisa) listRegulations(ctx context.Context, _ Korisnik, ulaz json.RawMessage) (any, error) {
-	var u struct {
-		Query string `json:"query"`
-	}
-	if err := procitajUlaz("list_regulations", ulaz, &u); err != nil {
-		return nil, err
-	}
+// popisPropisa su propisi u programu; uz propis (adresa, naziv, izdanje ili
+// dio naziva) samo oni koji mu odgovaraju
+func (iz IzvoriPropisa) popisPropisa(ctx context.Context, propis string) (OdgovorPopisaPropisa, error) {
 	skupine, err := iz.sviPropisi(ctx)
 	if err != nil {
-		return nil, err
+		return OdgovorPopisaPropisa{}, err
 	}
-	q := svediNaziv(u.Query)
+	q := svediNaziv(propis)
 	out := OdgovorPopisaPropisa{Groups: []SkupinaJa{},
-		Explained: "Popis kaže samo koji su propisi u programu. Tekst dijela daje get_regulation_part, izmjene i " +
-			"pročišćeni tekst get_regulation_history. Propisa kojeg nema na popisu nema u programu; učitava ga " +
-			"globalni administrator."}
+		Explained: "Popis kaže samo koji su propisi u programu. Što propis kaže traži search_regulations s query, " +
+			"tekst dijela daje get_regulation_part, izmjene i pročišćeni tekst get_regulation_history. Propisa " +
+			"kojeg nema na popisu nema u programu; učitava ga globalni administrator."}
 	for _, sk := range skupine {
 		g := SkupinaJa{Name: sk.Naziv, Description: sk.Opis}
 		for _, p := range sk.Propisi {
-			if q != "" && !strings.Contains(svediNaziv(p.Naziv), q) {
+			if q != "" && !tocnoIme(p, propis, q) && !strings.Contains(svediNaziv(p.Naziv), q) {
 				continue
 			}
 			g.Regulations = append(g.Regulations, PropisPopisaJa{PropisUkratko: propisUkratko(p.Naziv, p.Adresa, p.Izdanje(), p.NN),
@@ -211,15 +193,14 @@ const (
 func alatSearchRegulations(iz IzvoriPropisa) Alat {
 	return Alat{
 		Ime: "search_regulations",
-		Opis: "Pretraga propisa kao na stranici Propisi: riječi se traže u svim padežima, a broj („članak 119”, " +
-			"„XXIII.”, „t. 23”) traži članak ili točku. Traži u izvornom tekstu i u tekstu izmjena. Po izboru samo u " +
-			"jednom propisu. Vraća dio propisa, isječak i poveznicu; cijeli tekst daje get_regulation_part.",
+		Opis: "Zovi kad korisnik pita što propis kaže, riječima ili brojem članka ili točke, a bez query kad pita " +
+			"koji su propisi u programu. Cijeli dio daje get_regulation_part; kako se radi u programu search_knowledge.",
 		Modul: Uvijek, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
-			`"query":{"type":"string","description":"riječi ili broj članka ili točke, npr. pripremno stanje ili članak 119"},` +
-			`"regulation":{"type":"string","description":"adresa, naziv ili izdanje propisa, npr. zakon-o-vodama; zadano svi"},` +
+			`"query":{"type":"string","description":"riječi ili broj, npr. članak 119; bez njega popis propisa"},` +
+			`"regulation":{"type":"string","description":"samo u ovom propisu"},` +
 			`"limit":{"type":"integer","minimum":1,"maximum":50,"description":"najviše pogodaka (zadano 20)"}},` +
-			`"required":["query"],"additionalProperties":false}`),
+			`"additionalProperties":false}`),
 		Izvedi: iz.searchRegulations,
 	}
 }
@@ -233,6 +214,7 @@ type OdgovorPretragePropisa struct {
 	Results   []PogodakPropisaJa `json:"results"`
 	Truncated bool               `json:"truncated,omitempty"`
 	Explained string             `json:"how_to_read"`
+	Note      string             `json:"note,omitempty"` // napomena uz prazan popis
 }
 
 // PogodakPropisaJa je jedan pogođeni dio propisa ili izmjene
@@ -259,6 +241,9 @@ func (iz IzvoriPropisa) searchRegulations(ctx context.Context, _ Korisnik, ulaz 
 	if iz.Propisi == nil {
 		return nil, errBezPropisa
 	}
+	if strings.TrimSpace(u.Query) == "" {
+		return iz.popisPropisa(ctx, u.Regulation)
+	}
 	adresa := ""
 	if strings.TrimSpace(u.Regulation) != "" {
 		var err error
@@ -278,6 +263,9 @@ func (iz IzvoriPropisa) searchRegulations(ctx context.Context, _ Korisnik, ulaz 
 		out.Explained = "Upit nema ni riječi od tri slova ni broja članka ili točke. Upiši duže riječi."
 	}
 	out.Results, out.Truncated = pogociPretrage(rez, granicaPogodaka(u.Limit))
+	if !rez.Prekratko {
+		out.Note = napomenaPraznog(out.Total, "probaj druge riječi ili broj članka")
+	}
 	return out, nil
 }
 
@@ -328,5 +316,5 @@ func danUpisa(s string) (string, error) {
 	if t, err := time.Parse("2.1.2006", bez); err == nil {
 		return t.Format(time.DateOnly), nil
 	}
-	return "", fmt.Errorf("dan „%s” nije datum; upiši ga kao 2022-03-15", s)
+	return "", upita("Dan „%s” nije datum. Pozovi ponovno s danom u obliku 2022-03-15.", s)
 }

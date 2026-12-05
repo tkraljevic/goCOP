@@ -27,12 +27,12 @@ import (
 )
 
 // porukaLozinkeIzvana je odgovor kad izvana nedostaje lozinka računa
-const porukaLozinkeIzvana = "Izvana se ova radnja radi samo uz lozinku vašeg računa. Upišite je pa pokušajte ponovno."
+const porukaLozinkeIzvana = "Izvana se ova radnja radi samo uz lozinku tvog računa. Upiši je pa pokušaj ponovno."
 
 var errLozinkaIzvana = errors.New(porukaLozinkeIzvana)
 
 // errMrezaTudjimOcima: radnje nad mrežom i uparivanjem rade se svojim očima
-var errMrezaTudjimOcima = errors.New("Mreža se ne mijenja tuđim očima. Vratite se sebi pa pokušajte ponovno.")
+var errMrezaTudjimOcima = errors.New("Mreža se ne mijenja tuđim očima. Vrati se sebi pa pokušaj ponovno.")
 
 // requireAdminSvojimOcima je requireAdmin koji odbija i pregled tuđim očima
 func requireAdminSvojimOcima(r *http.Request) error {

@@ -95,7 +95,7 @@ func TestPosiljateljPINaKadNestoNeValja(t *testing.T) {
 			t.Errorf("%s: brisanje pošiljatelja: %v", naziv, err)
 		}
 	}
-	if _, err := o.dk.SpremiPosiljatelja(ctx, o.admin, "  ", "tajna", ""); err == nil || !strings.Contains(err.Error(), "upišite korisničko ime i lozinku") {
+	if _, err := o.dk.SpremiPosiljatelja(ctx, o.admin, "  ", "tajna", ""); err == nil || !strings.Contains(err.Error(), "upiši korisničko ime i lozinku") {
 		t.Errorf("prazno ime: %v", err)
 	}
 

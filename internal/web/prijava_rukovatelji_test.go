@@ -274,7 +274,7 @@ func TestPrekinutaPrijavaIzvana(t *testing.T) {
 	tunel := krozTunel("198.51.100.7")
 
 	w := o.zahtjev(tunel, http.MethodPost, "/login/pin", url.Values{"kod": {"123456"}})
-	if w.Code != http.StatusOK || !strings.HasPrefix(w.Body.String(), "Prijava je istekla; prijavite se ponovno.|") || kolacicSesije(w) != nil {
+	if w.Code != http.StatusOK || !strings.HasPrefix(w.Body.String(), "Prijava je istekla; prijavi se ponovno.|") || kolacicSesije(w) != nil {
 		t.Errorf("upis bez prijave na čekanju: %d %q", w.Code, w.Body.String())
 	}
 
@@ -298,7 +298,7 @@ func TestPrekinutaPrijavaIzvana(t *testing.T) {
 		t.Fatal(err)
 	}
 	w = o.zahtjev(tunel, http.MethodGet, "/login/pin", nil, cek)
-	if w.Code != http.StatusInternalServerError || !strings.HasPrefix(w.Body.String(), "Prijava nije uspjela. Pokušajte ponovno ili se prijavite iz ureda.|") {
+	if w.Code != http.StatusInternalServerError || !strings.HasPrefix(w.Body.String(), "Prijava nije uspjela. Pokušaj ponovno ili se prijavi iz ureda.|") {
 		t.Errorf("kvar baze: %d %q", w.Code, w.Body.String())
 	}
 }
@@ -333,7 +333,7 @@ func TestNoviPINRubniSlucajevi(t *testing.T) {
 		return o.zahtjev(tunel, http.MethodPost, "/login/pin/ponovno", url.Values{}, kolacici...)
 	}
 
-	if w := ponovno(); w.Code != http.StatusOK || !strings.HasPrefix(w.Body.String(), "Prijava je istekla; prijavite se ponovno.|") {
+	if w := ponovno(); w.Code != http.StatusOK || !strings.HasPrefix(w.Body.String(), "Prijava je istekla; prijavi se ponovno.|") {
 		t.Errorf("novi PIN bez prijave na čekanju: %d %q", w.Code, w.Body.String())
 	}
 
@@ -356,7 +356,7 @@ func TestNoviPINRubniSlucajevi(t *testing.T) {
 	}
 	o.pomakni(2 * time.Minute)
 	w = ponovno(cek)
-	if w.Code != http.StatusOK || !strings.HasPrefix(w.Body.String(), "Prijava je istekla; prijavite se ponovno.|") || kolacicSesije(w) != nil {
+	if w.Code != http.StatusOK || !strings.HasPrefix(w.Body.String(), "Prijava je istekla; prijavi se ponovno.|") || kolacicSesije(w) != nil {
 		t.Errorf("novi PIN za isključen račun: %d %q", w.Code, w.Body.String())
 	}
 }

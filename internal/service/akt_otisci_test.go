@@ -112,7 +112,7 @@ func TestSkenPotpisaSifriranKljucemCvora(t *testing.T) {
 		slika  []byte
 		greska string
 	}{
-		{"bez slike", nil, "odaberite sliku potpisa"},
+		{"bez slike", nil, "odaberi sliku potpisa"},
 		{"veća od 1 MB", make([]byte, 1<<20+1), "slika potpisa je prevelika"},
 		{"nije slika", []byte("%PDF-1.7"), "potpis mora biti slika PNG ili JPEG"},
 		{"preuska", slikaPNG(t, 119, 100), "slika potpisa je premala (119×100)"},

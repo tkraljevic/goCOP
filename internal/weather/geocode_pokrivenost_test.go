@@ -39,7 +39,7 @@ func TestNadjiPrvoMjesto(t *testing.T) {
 // Prazan upit ne ide na mrežu.
 func TestNadjiPrazanUpit(t *testing.T) {
 	g := &Geokoder{BaseURL: "http://127.0.0.1:1", HTTP: &http.Client{Transport: odbijaSve{t}}}
-	if _, err := g.Nadji(context.Background(), "   "); err == nil || !strings.Contains(err.Error(), "upišite") {
+	if _, err := g.Nadji(context.Background(), "   "); err == nil || !strings.Contains(err.Error(), "upiši") {
 		t.Fatalf("greška %v", err)
 	}
 }

@@ -163,7 +163,7 @@ func pokreniPrognozu(o ovisnostiPrognoze) *sql.DB {
 	})
 	go prorjedjujIzdanja(syncCtx, recorder)
 	go pokreniPrepoznavanjeDogadaja(syncCtx, novoPrepoznavanjeDogadaja(pb, database, o.arhivaPut))
-	go pokreniNocnoSazimanje(syncCtx, novoNocnoSazimanje(database, dbPath, pb, o.prognozePut))
+	go pokreniNocnoSazimanje(syncCtx, novoNocnoSazimanje(database, dbPath, pb, o.prognozePut, javniUvoznik.Minuta))
 	// Pričuvni Excel: veze naših letvi s mađarskim i srpskim iz arhive, uz
 	// predupis zadnjih tuđih prognoza — za dan kad naša prognoza ne radi.
 	server.SetPricuvno(func(ctx context.Context) prognoza.PricuvniPodaci {
@@ -173,16 +173,20 @@ func pokreniPrognozu(o ovisnostiPrognoze) *sql.DB {
 	oborineUvoznik, kisUvoznik, ob := pripremiOborine(database, dbPath, node, server, osvjezivac)
 	oborineDB = ob
 	ledUvoznik := pripremiLed(database, oborineUvoznik, server)
+	// Svježa arhiva, ulaganje kišomjera i snijeg na tlu grade i izdaju jedan
+	// za drugim, a ne da jedan drugome odgodi gradnju za sat (redArhive).
+	redArh := &sync.Mutex{}
+	arhivaURedu := uRedArhive(server, redArh)
 	if oborineUvoznik != nil {
 		pokreniSnijegNaTlu(syncCtx, snijegCvora{registar: database, arhiva: arhivaRO, oborine: oborineUvoznik,
-			posluzitelj: server, izdaje: func() bool { return peersService.TrenutneUloge().Izdaje },
+			posluzitelj: server, red: redArh, izdaje: func() bool { return peersService.TrenutneUloge().Izdaje },
 			podaci: o.podaci, razmjenaArh: razmjenaArh})
 	}
 	krug := &satniKrug{
 		uvoznik: javniUvoznik, mreza: peersService, baza: database, prognoze: pb,
 		osvjezivac: osvjezivac, oborine: oborineUvoznik, kisomjeri: kisUvoznik, led: ledUvoznik,
-		posluzitelj: server, razmjenaArh: razmjenaArh, podaci: o.podaci, objavi: objaviIzdanje,
-		svjeza: novaSvjezaArhiva(database, oborineDB, o.podaci, peersService.TrenutneUloge, server, razmjenaArh),
+		posluzitelj: arhivaURedu, razmjenaArh: razmjenaArh, podaci: o.podaci, objavi: objaviIzdanje,
+		svjeza: novaSvjezaArhiva(database, oborineDB, o.podaci, peersService.TrenutneUloge, arhivaURedu, razmjenaArh),
 	}
 	server.SetSvjezaArhiva(stanjeSvjezeZa(database, o.arhivaPut, o.podaci, peersService.TrenutneUloge))
 	javniUvoznik.NakonPreuzimanja = krug.vrti
@@ -212,7 +216,7 @@ func kisaSlivova(osvjezivac *prognoza.Osvjezivac, arhivaRO, pb *sql.DB, peersSer
 	return func(ctx context.Context) ([]prognoza.StanjeSliva, map[string][]prognoza.DnevnaIzdana, error) {
 		ob := osvjezivac.Oborine
 		if ob == nil {
-			return nil, nil, fmt.Errorf("oborina po međuslivovima se na ovom čvoru ne preuzima")
+			return nil, nil, fmt.Errorf("oborina po međuslivovima se na ovom računalu ne preuzima")
 		}
 		pragovi, err := prognoza.PragoviSlivova(arhivaRO, ob.Tocke)
 		if err != nil {
@@ -350,6 +354,7 @@ type snijegCvora struct {
 	registar, arhiva *sql.DB // registar slivova (gocop.db) i arhiva samo za čitanje
 	oborine          *oborine.Uvoznik
 	posluzitelj      *web.Server
+	red              *sync.Mutex     // red poslova arhive ovog programa (redArhive); nil bez reda
 	izdaje           func() bool     // čvor izdaje prognozu, pa jedini čita SNOWGRID
 	podaci           string          // stablo izvornih datoteka arhive; prazno bez njega
 	razmjenaArh      *razmjenaArhive // nil bez arhive
@@ -366,7 +371,7 @@ func pokreniSnijegNaTlu(ctx context.Context, s snijegCvora) {
 	izvor := izvorSnijega(s.registar, s.arhiva, s.oborine, naTlu)
 	u := &snijegUArhivu{naTlu: naTlu, podaci: s.podaci, razmjenaArh: s.razmjenaArh}
 	if s.posluzitelj != nil {
-		u.arh = s.posluzitelj
+		u.arh = uRedArhive(s.posluzitelj, s.red)
 	}
 	naTlu.NakonUpisa = func() {
 		u.ulozi()
@@ -462,7 +467,7 @@ var (
 func pripremaModela(peersService *peers.Service, arhivaRO, pb *sql.DB, javniUvoznik *javnivodostaji.Uvoznik, osvjezivac *prognoza.Osvjezivac, objaviIzdanje func(context.Context, *prognoza.Ishod)) func(ctx context.Context, p *poslovi.Posao) error {
 	return func(ctx context.Context, p *poslovi.Posao) error {
 		if !peersService.TrenutneUloge().Izdaje {
-			return fmt.Errorf("model nije pripremljen: ovaj čvor ne izdaje prognozu, pa model prima razmjenom. Model se priprema na čvoru kojemu je uključeno „Izdaje prognozu” (Administracija → Ovo računalo i mreža → Uloge ovog čvora)")
+			return fmt.Errorf("model nije pripremljen: ovo računalo ne izdaje prognozu, pa model prima razmjenom. Model se priprema na računalu kojemu je uključeno „Izdaje prognozu” (Administracija → Ovo računalo i mreža → Uloge ovog računala)")
 		}
 		zaboraviDnevneModele()
 		n, m, err := namjestiIProvjeri(arhivaRO, pb, p)

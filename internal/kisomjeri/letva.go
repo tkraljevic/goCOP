@@ -54,7 +54,7 @@ func (l *Letva) Preuzmi(ctx context.Context, postaje []Postaja) ([]Mjerenje, err
 	}
 	korisnik, lozinka, ok := l.Racun()
 	if !ok {
-		return nil, fmt.Errorf("letva.voda.hr: račun čvora za Hrvatske vode nije upisan")
+		return nil, fmt.Errorf("letva.voda.hr: račun za Hrvatske vode nije upisan na ovom računalu")
 	}
 	sada := time.Now()
 	if l.Sada != nil {
@@ -85,7 +85,7 @@ func (l *Letva) Preuzmi(ctx context.Context, postaje []Postaja) ([]Mjerenje, err
 		tijelo, _ := io.ReadAll(io.LimitReader(res.Body, 8<<20))
 		res.Body.Close()
 		if res.StatusCode == http.StatusUnauthorized {
-			return out, fmt.Errorf("letva.voda.hr: prijava računom čvora nije prošla")
+			return out, fmt.Errorf("letva.voda.hr: prijava računom ovog računala nije prošla")
 		}
 		if res.StatusCode != http.StatusOK {
 			return out, fmt.Errorf("letva.voda.hr: %s za postaju %s", res.Status, p.Naziv)

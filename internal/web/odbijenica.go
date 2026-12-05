@@ -51,7 +51,7 @@ func (d OdbijenicaPageData) NaslovStranice() string {
 	if d.Naslov != "" {
 		return d.Naslov
 	}
-	return "Nemate pristup"
+	return "Nemaš pristup"
 }
 
 // odbij šalje stranicu odbijenice kad je preglednik otvara kao stranicu, a

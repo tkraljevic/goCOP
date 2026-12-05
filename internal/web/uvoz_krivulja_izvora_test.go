@@ -123,7 +123,7 @@ func TestPregledKrivuljaNecitljivoZateceno(t *testing.T) {
 		t.Cleanup(func() { log.SetOutput(os.Stderr) })
 		_, err := pregledKrivulja("krivulje.csv", []byte(krivuljePrimjerova), "primjerovo", o.koren)
 		if zeli := fmt.Sprintf("Datoteka krivulja letve primjerovo ima redak koji se ne da pročitati (redak %d). "+
-			"Ispravite ga, pa pošaljite izvoz ponovno.", s.redak); err == nil || err.Error() != zeli {
+			"Ispravi ga, pa pošalji izvoz ponovno.", s.redak); err == nil || err.Error() != zeli {
 			t.Errorf("nečitljiva zatečena datoteka: %v", err)
 		}
 		if !strings.Contains(dnevnik.String(), put+s.uDnevniku) {
@@ -274,7 +274,7 @@ func TestPotvrdaPosebnogIzvoraTraziPravo(t *testing.T) {
 
 	id := spremi(o.ana, "drugovo")
 	w := o.zovi(o.h.UpisiIzvor, o.ana, o.anaOvl, "/administracija/uvoz-izvora/upisi", url.Values{"id": {id}})
-	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "letva drugovo nije na vašim dionicama") ||
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "letva drugovo nije na tvojim dionicama") ||
 		strings.Contains(w.Body.String(), "data-posao=") {
 		t.Errorf("tuđa letva: %d", w.Code)
 	}

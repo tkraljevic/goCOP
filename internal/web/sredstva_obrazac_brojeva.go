@@ -49,7 +49,7 @@ func (u *upisaniBrojevi) Poruka(stupac string) string {
 	if len(u.redci) == 0 {
 		return ""
 	}
-	return "„" + stupac + "” mora biti broj, nula ili veći: " + strings.Join(u.redci, ", ") + ". Ispravite označena polja; ništa nije spremljeno."
+	return "„" + stupac + "” mora biti broj, nula ili veći: " + strings.Join(u.redci, ", ") + ". Ispravi označena polja; ništa nije spremljeno."
 }
 
 // redakVrste je ime retka za poruku: vrsta i, kad ih ima, oblik

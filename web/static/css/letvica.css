@@ -219,4 +219,11 @@ body:has(.letvica-znacka:not([hidden])) .toast-container { bottom: 92px; }
   body:has(.letvica-znacka:not([hidden])) .letva-izbornik > .btn-primary { bottom: calc(var(--donja-visina, 0px) + 78px); }
   /* zadnji redak stranice ne ostaje ispod značke */
   body:has(.letvica-znacka:not([hidden])) .main-content { padding-bottom: calc(var(--donja-visina, 0px) + 80px); }
+  /* izbornik koji se na mobitelu otvara uz dno (Očitanja, Akti, Dnevnici) stoji iznad značke */
+  body:has(.letvica-znacka:not([hidden])) .ocitanja-izbornik { bottom: calc(var(--donja-visina, 0px) + 78px); }
+}
+/* obrazac zapisa u Dnevniku COP prikvačen je uz dno, a gumb Upiši mu je
+   desno: sadržaj obrasca završava lijevo od značke */
+@media (min-width: 600px) {
+  body:has(.letvica-znacka:not([hidden])) .unos-zapisa { padding-right: 88px; }
 }

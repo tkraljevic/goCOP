@@ -227,7 +227,7 @@
     }).then(function (o) {
       return o;
     }, function () {
-      return { greska: "Veza s programom je prekinuta. Pokušajte ponovno." };
+      return { greska: "Veza s programom je prekinuta. Pokušaj ponovno." };
     }).then(function (o) {
       ceka.remove();
       stanje.ceka = false;

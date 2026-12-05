@@ -61,13 +61,13 @@ func TestPomocImaOProgramuLicenceIZahvale(t *testing.T) {
 func TestPomocOpisujeStalniCvorITunelskuRazmjenu(t *testing.T) {
 	h := pomocHTML(t)
 	for _, want := range []string{
-		"Stalni čvor i terenska računala", "HTTPS/WebSocket tunel",
-		"Razmjena s čvorovima", "javlja se sam", "30 sekundi",
+		"Stalno računalo i terenska računala", "HTTPS/WebSocket tunel",
+		"Razmjena s računalima", "javlja se kroz tunel", "30 sekundi",
 		"zadnjih 48 sati", "broj zapisa", "docs/INSTALACIJA.md",
 		"sigurnosno učvršćivanje nije", "<code>x/net</code>",
-		"izdanje programa", "stariji program još ne razumije", "Računalo s izdanjem 0.0.38 ili starijim taj broj ne javlja",
-		"od danas, piše i kad ga je javilo", "promijenio ga je noviji, vidi se odmah, ali se ne", "Od godine",
-		"malo mjesta: manje od 10 GB ili", "manje od 10 % diska", "Ako ne znate kako, javite administratoru.",
+		"izdanje programa", "stariji program još ne razumije",
+		"od danas, piše i kad ga je javilo", "promijenio ga je noviji, vidi se odmah, ali se ne",
+		"malo mjesta: manje od 10 GB ili", "manje od 10 % diska", "Ako ne znaš kako, javi administratoru.",
 		"stiže i e-poštom, jednom na dan", "spremile lozinku sandučića",
 	} {
 		if !strings.Contains(h, want) {
@@ -81,8 +81,8 @@ func TestPomocOpisujeSigurnost025(t *testing.T) {
 	for _, want := range []string{
 		"tuđih stranica (CSRF)", "sigurni sesijski",
 		"prijavljuje se ni iz ureda",
-		"i potvrđuje globalni administrator", "Svjež čvor bez računa",
-		"ostale prijave na istom čvoru", "može tražiti PIN",
+		"i potvrđuje globalni administrator", "Svježe računalo bez računa",
+		"ostale prijave na istom računalu", "može tražiti PIN",
 		"Potpisane ovlasti izdavatelja", "ostaju razvojni zadaci",
 	} {
 		if !strings.Contains(h, want) {
@@ -110,11 +110,11 @@ func TestPomocOpisujePotvrduAdreseZaPIN(t *testing.T) {
 func TestPomocObjasnjavaKontroleKarte(t *testing.T) {
 	h := pomocHTML(t)
 	for _, want := range []string{
-		"puni zaslon", "vaš položaj", "Kotačić miša", "dva prsta", "Strelice su jedan kvadrat", "dolje desno, iznad gumba sa slojevima",
+		"puni zaslon", "tvoj položaj", "Kotačić miša", "dva prsta", "Strelice su jedan kvadrat", "dolje desno, iznad gumba sa slojevima",
 		"ne sprema se", "Moj položaj", "HTTPS veze", "Ravnalo", "po nasipu", "Dodaj točku",
 		"Briši vrhove", "Prianjanje</strong> (magnet)", "Poništi", "Ctrl+Z", "poklapa s nasipom", "Mjerilo je obavezno", "Kao na\n      zaslonu", "A0",
 		"bilo gdje unutra", "Okvir na sredinu karte", "Natrag na kartu",
-		"<strong>Moje letve</strong> ostavlja letve koje ste", "Kartu zumiranu na letve s popisa", "popis ostaje lijevo", "<strong>Uvoz i\n      izvoz</strong>",
+		"<strong>Moje letve</strong> ostavlja letve s tvojim", "Kartu zumiranu na letve s popisa", "popis ostaje lijevo", "<strong>Uvoz i\n      izvoz</strong>",
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("pomoć ne objašnjava kontrolu karte %q", want)
@@ -340,25 +340,8 @@ func TestPomocKazeTkoParafiraList(t *testing.T) {
 // ostaju (Odluke (8. 10. 2026.), pitanje 7).
 func TestPomocOPrenesenomListuSDrugogCvora(t *testing.T) {
 	h := strings.Join(strings.Fields(pomocHTML(t)), " ")
-	if !strings.Contains(h, "list prenesen iz ranije evidencije: nacrt s drugog čvora ga ne zamjenjuje") {
+	if !strings.Contains(h, "list prenesen iz ranije evidencije: nacrt s drugog računala ga ne zamjenjuje") {
 		t.Error("pomoć ne kaže da nacrt s drugog čvora ne zamjenjuje prenesen list")
-	}
-}
-
-// Nacrt akta sastavlja i ispravlja samo Centar obrane od poplava, ali to
-// provjerava tek računalo s novim izdanjem. Pomoć mora reći da računalo sa
-// starijom verzijom (0.0.34) i dalje pušta nacrt i izmjenu izvan centra, da
-// oni stižu razmjenom i zamjenjuju neovjereni nacrt, i da uz nacrt ne piše
-// tko ga je mijenjao (Odluke (8. 10. 2026.), pitanje 18).
-func TestPomocONacrtuAktaSaStarijegCvora(t *testing.T) {
-	h := strings.Join(strings.Fields(pomocHTML(t)), " ")
-	for _, da := range []string{
-		"Računalo sa starijom verzijom (0.0.34) i dalje pušta da nacrt sastavi ili mijenja i netko izvan centra",
-		"stiže razmjenom i zamjenjuje neovjereni nacrt, a tko ga je mijenjao, uz nacrt ne piše",
-	} {
-		if !strings.Contains(h, da) {
-			t.Errorf("pomoć ne kaže %q", da)
-		}
 	}
 }
 
@@ -438,7 +421,7 @@ func TestPomocOpisujeDubinuArhivuLedIZaglavlje(t *testing.T) {
 		"Daje samo jedan broj, bez raspona.",
 		"jednom na dan, za četiri dana unaprijed",
 		"Zbroj hladnih dana čita temperature od 30 dana prije početka sezone",
-		"Kad je letva pod ledom ili joj se ne može prići, upišite samo",
+		"Kad je letva pod ledom ili joj se ne može prići, upiši samo",
 		"upisuje se kao led bez vrste, a ne kao prazno",
 		"Od ledohoda se razlikuje po tome što led stoji.",
 		"Od ledostaja se razlikuje po tome što zatvara protok",

@@ -208,9 +208,9 @@ func TestUpisNizaOdbija(t *testing.T) {
 	}{
 		{"bez ijedne letve", o.marko, o.markoOvl, niz(idAna), http.StatusForbidden, "unosi administrator"},
 		{"neispravan obrazac", o.ana, o.anaOvl, "id=%zz", http.StatusOK, "invalid URL escape"},
-		{"istekao odabir", o.ana, o.anaOvl, niz("nema-ga"), http.StatusOK, "Odabir je istekao ili više ne postoji. Odaberite datoteku ponovno."},
+		{"istekao odabir", o.ana, o.anaOvl, niz("nema-ga"), http.StatusOK, "Odabir je istekao ili više ne postoji. Odaberi datoteku ponovno."},
 		{"tuđa letva", o.ana, o.anaOvl, niz(idAna, "letva", "drugovo"), http.StatusOK,
-			"letva drugovo nije na vašim dionicama — njezine podatke uvozi administrator njezina područja"},
+			"letva drugovo nije na tvojim dionicama — njezine podatke uvozi administrator njezina područja"},
 		// tekst se ne zaključava: vidi TestUpisNizaBezLetveKodOperatera
 		{"letva se ne zna", o.ana, o.anaOvl, niz(idAna), http.StatusOK, ""},
 		{"bez letve ni globalni", o.pero, o.peroOvl, niz(idPero), http.StatusOK, "letva nije zadana"},
@@ -315,7 +315,7 @@ func TestStranicaPoslaUvoza(t *testing.T) {
 func TestIzdavanjeKaoPosao(t *testing.T) {
 	bez := novaOkolinaVrata(t)
 	w := odgovor(bez.h.Izdaj, obicniObrazac("/administracija/izdavanje", ""), bez.pero, bez.peroOvl)
-	if g := porukaGreske(htmlUTekst(w.Body.String())); g != "Ovaj čvor ne izdaje arhivu — nije mu zadana mapa u koju bi izdavao." {
+	if g := porukaGreske(htmlUTekst(w.Body.String())); g != "Ovo računalo ne izdaje arhivu — nije mu zadana mapa u koju bi izdavalo." {
 		t.Errorf("čvor koji ne izdaje: %q", g)
 	}
 

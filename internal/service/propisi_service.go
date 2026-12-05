@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"log"
 	"sort"
 	"strings"
 	"time"
@@ -82,7 +83,29 @@ func (s *PropisiService) Popis(ctx context.Context) ([]SkupinaPropisa, error) {
 	if err != nil {
 		return nil, err
 	}
+	s.oznaciStanja(ctx, svi)
 	return poSkupinama(svi), nil
+}
+
+// oznaciStanja upisuje uz propise s izmjenama stanje koje pokazuje stranica
+// propisa (P2, Odluke (4. 12. 2026.)). Propis bez izmjena je izvorni tekst.
+// Propis koji se ne da pročitati ostaje bez oznake, a greška ide u dnevnik.
+func (s *PropisiService) oznaciStanja(ctx context.Context, svi []repository.SazetakPropisa) {
+	danas := s.danas()
+	for i := range svi {
+		if svi[i].Izmjena == 0 {
+			continue
+		}
+		p, red, potvrde, err := s.podaciStanja(ctx, svi[i].Adresa)
+		if err != nil {
+			log.Printf("propisi: stanje propisa %s za popis nije pročitano: %v", svi[i].Adresa, err)
+			svi[i].StanjeNepoznato = true
+			continue
+		}
+		if k := propisi.ZadanoStanje(*p, red, potvrde, danas); k > 0 {
+			svi[i].Stanje = natpisStanja(p, red, k)
+		}
+	}
 }
 
 func poSkupinama(svi []repository.SazetakPropisa) []SkupinaPropisa {
@@ -743,7 +766,7 @@ func retciUputa(p *models.Propis, iz *models.IzmjenaPropisa) []RedakUpute {
 	for _, u := range iz.Upute {
 		r := RedakUpute{Uputa: u, IzClanka: velikimSlovom(uIzmjeni[u.IzClanka]), Stanje: stanjeUpute(u), Upozorenje: u.Upozorenje}
 		if r.Upozorenje == "" && u.Blago {
-			r.Upozorenje = "Navodnik nije zatvoren u Narodnim novinama. Provjerite odredbu."
+			r.Upozorenje = "Navodnik nije zatvoren u Narodnim novinama. Provjeri odredbu."
 		}
 		for _, c := range u.Cilj.Clanci {
 			naziv := velikimSlovom(nazivi[c])

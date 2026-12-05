@@ -67,7 +67,7 @@ func (s *AktService) RijesiOznaku(ctx context.Context, perms *models.UserPermiss
 	case u == nil || !SmijeRijesitiOznaku(perms, a):
 		return fmt.Errorf("%w: sukob oznake rješava Voditelj Centra obrane od poplava ili zamjenik", ErrUnauthorized)
 	case napomena == "":
-		return fmt.Errorf("upišite kratku napomenu kako je sukob oznake riješen")
+		return fmt.Errorf("upiši kratku napomenu kako je sukob oznake riješen")
 	}
 	sukobi, err := s.SukobiOznaka(ctx)
 	if err != nil {

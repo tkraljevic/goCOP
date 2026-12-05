@@ -24,7 +24,7 @@
       računala imaju svoje izvore.
     </p>
     <span class="adm-doseg" title="Vrijedi samo na ovom računalu i ne ide razmjenom.">R · ovo računalo</span>
-    {{if .Zabrana}}<p class="page-desc">{{.Zabrana}} Ovdje ih možete samo pregledati.</p>{{end}}
+    {{if .Zabrana}}<p class="page-desc">{{.Zabrana}} Ovdje ih možeš samo pregledati.</p>{{end}}
   </div>
   {{if not .Zabrana}}<div class="page-actions"><a href="/administracija/uvoz-niza" class="btn btn-link">Unos u arhivu</a></div>{{end}}
 </div>
@@ -64,7 +64,7 @@
 {{if .Zanemareno}}
 <div class="dash-traka">{{icon "triangle-alert"}}<span>
   <strong>{{brojHR .Zanemareno}} {{uzBroj .Zanemareno "zapis" "zapisa" "zapisa"}}</strong> {{uzBroj .Zanemareno "leži u arhivi, a ne ulazi u spojeni niz, pa se nigdje ne vidi" "leže u arhivi, a ne ulaze u spojeni niz, pa se nigdje ne vide" "leži u arhivi, a ne ulazi u spojeni niz, pa se nigdje ne vidi"}}.
-  Ako je to namjera, upišite to u napomenu da se poslije zna.</span>
+  Ako je to namjera, upiši to u napomenu da se poslije zna.</span>
 </div>
 {{end}}
 

@@ -34,7 +34,7 @@ func TestPaketNistaNeGubi(t *testing.T) {
 	vrijeme := int64(1000000000)
 	for _, n := range nizovi {
 		res, err := db.Exec(`INSERT INTO nizovi (sliv, letva, izvor, velicina, vrsta, zapisa, otisak, napomena)
-			VALUES ('dunav','batina',?,?,?,?,'abc','zaleđen mjerač 2016./2017.')`,
+			VALUES ('dunav','primjer',?,?,?,?,'abc','zaleđen mjerač 2016./2017.')`,
 			n.izvor, n.velicina, n.vrsta, len(n.vrijednosti))
 		if err != nil {
 			t.Fatal(err)
@@ -48,27 +48,27 @@ func TestPaketNistaNeGubi(t *testing.T) {
 		}
 	}
 	if _, err := db.Exec(`INSERT INTO hq_krivulje (letva, vrijedi_od, vrijedi_do, izvor, napomena)
-		VALUES ('batina','2024-01-01','','DHMZ','službena')`); err != nil {
+		VALUES ('primjer','2024-01-01','','DHMZ','službena')`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.Exec(`INSERT INTO hq_odsjecci (krivulja, od_cm, do_cm, oblik, p1, p2, p3)
-		VALUES (1,-85,300,'polinom',0.1,512.754,1210.186)`); err != nil {
+		VALUES (1,-85,300,'polinom',0.6,498.2,1187.3)`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.Exec(`INSERT INTO profili (letva, datum, vodostaj, kota_nule, pomak_m)
-		VALUES ('batina','2020-06-01',300,80.189,104.5)`); err != nil {
+		VALUES ('primjer','2020-06-01',300,80.189,104.5)`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.Exec(`INSERT INTO profil_tocke (profil, stacionaza, visina) VALUES (1,0.0,84.5),(1,12.5,79.25)`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.Exec(`INSERT INTO promjene_kote (letva, datum, pomak_cm, izvor, napomena)
-		VALUES ('batina','1943-01-01',200,'VITUKI 1976','spuštanje')`); err != nil {
+		VALUES ('primjer','1943-01-01',200,'VITUKI 1976','spuštanje')`); err != nil {
 		t.Fatal(err)
 	}
 
 	var paket bytes.Buffer
-	m, err := Izvezi(db, "batina", 1, "cvor-a", &paket)
+	m, err := Izvezi(db, "primjer", 1, "cvor-a", &paket)
 	if err != nil {
 		t.Fatalf("izvoz: %v", err)
 	}
@@ -93,7 +93,7 @@ func TestPaketNistaNeGubi(t *testing.T) {
 	// svaka vrijednost mora doći natrag točno onakva kakva je bila
 	for _, n := range nizovi {
 		rows, err := db2.Query(`SELECT o.vrijednost FROM ocitanja o JOIN nizovi z ON z.id=o.niz
-			WHERE z.letva='batina' AND z.izvor=? AND z.velicina=? ORDER BY o.vrijeme`, n.izvor, n.velicina)
+			WHERE z.letva='primjer' AND z.izvor=? AND z.velicina=? ORDER BY o.vrijeme`, n.izvor, n.velicina)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -142,7 +142,7 @@ func TestPaketNistaNeGubi(t *testing.T) {
 
 	// spoj se ne šalje nego gradi pri ugradnji
 	var spojenih int
-	if err := db2.QueryRow(`SELECT count(*) FROM spoj WHERE letva='batina'`).Scan(&spojenih); err != nil {
+	if err := db2.QueryRow(`SELECT count(*) FROM spoj WHERE letva='primjer'`).Scan(&spojenih); err != nil {
 		t.Fatal(err)
 	}
 	if spojenih == 0 {
@@ -158,12 +158,12 @@ func TestPaketSKrivimOtiskomSeOdbija(t *testing.T) {
 	put := filepath.Join(t.TempDir(), "izvor.db")
 	db := napraviArhivu(t, put)
 	res, _ := db.Exec(`INSERT INTO nizovi (sliv, letva, izvor, velicina, vrsta, zapisa)
-		VALUES ('dunav','batina','his2000','vodostaj','satni',2)`)
+		VALUES ('dunav','primjer','his2000','vodostaj','satni',2)`)
 	id, _ := res.LastInsertId()
 	db.Exec(`INSERT INTO ocitanja (niz, vrijeme, vrijednost) VALUES (?,1000,100),(?,4600,105)`, id, id)
 
 	var paket bytes.Buffer
-	if _, err := Izvezi(db, "batina", 1, "cvor", &paket); err != nil {
+	if _, err := Izvezi(db, "primjer", 1, "cvor", &paket); err != nil {
 		t.Fatal(err)
 	}
 	db.Close()
@@ -245,21 +245,30 @@ func napraviArhivu(t *testing.T, put string) *sql.DB {
 func TestUgradnjaPodnosiOstatkeBezRoditelja(t *testing.T) {
 	izvor := filepath.Join(t.TempDir(), "izvor.db")
 	db := napraviArhivu(t, izvor)
-	res, _ := db.Exec(`INSERT INTO nizovi (sliv, letva, izvor, velicina, vrsta, zapisa)
-		VALUES ('dunav','batina','his2000','vodostaj','satni',1)`)
-	nizID, _ := res.LastInsertId()
-	db.Exec(`INSERT INTO ocitanja (niz, vrijeme, vrijednost) VALUES (?,1000,100)`, nizID)
-	kr, _ := db.Exec(`INSERT INTO hq_krivulje (letva, vrijedi_od, izvor) VALUES ('batina','2024-01-01','DHMZ')`)
-	krID, _ := kr.LastInsertId()
-	db.Exec(`INSERT INTO hq_odsjecci (krivulja, od_cm, do_cm, oblik, p1, p2, p3)
-		VALUES (?,-85,300,'polinom',0.1,512.754,1210.186)`, krID)
-	pr, _ := db.Exec(`INSERT INTO profili (letva, datum, vodostaj, kota_nule, pomak_m)
-		VALUES ('batina','2020-06-01',300,80.189,0)`)
-	prID, _ := pr.LastInsertId()
-	db.Exec(`INSERT INTO profil_tocke (profil, stacionaza, visina) VALUES (?,0,84.5)`, prID)
+	upisi := func(upit string, args ...any) int64 {
+		t.Helper()
+		res, err := db.Exec(upit, args...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		id, err := res.LastInsertId()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	nizID := upisi(`INSERT INTO nizovi (sliv, letva, izvor, velicina, vrsta, zapisa)
+		VALUES ('dunav','primjer','his2000','vodostaj','satni',1)`)
+	upisi(`INSERT INTO ocitanja (niz, vrijeme, vrijednost) VALUES (?,1000,100)`, nizID)
+	krID := upisi(`INSERT INTO hq_krivulje (letva, vrijedi_od, izvor) VALUES ('primjer','2024-01-01','DHMZ')`)
+	upisi(`INSERT INTO hq_odsjecci (krivulja, od_cm, do_cm, oblik, p1, p2, p3)
+		VALUES (?,-85,300,'polinom',0.6,498.2,1187.3)`, krID)
+	prID := upisi(`INSERT INTO profili (letva, datum, vodostaj, kota_nule, pomak_m)
+		VALUES ('primjer','2020-06-01',300,80.189,0)`)
+	upisi(`INSERT INTO profil_tocke (profil, stacionaza, visina) VALUES (?,0,84.5)`, prID)
 
 	var paket bytes.Buffer
-	if _, err := Izvezi(db, "batina", 1, "cvor", &paket); err != nil {
+	if _, err := Izvezi(db, "primjer", 1, "cvor", &paket); err != nil {
 		t.Fatal(err)
 	}
 	db.Close()
@@ -293,7 +302,7 @@ func TestUgradnjaPodnosiOstatkeBezRoditelja(t *testing.T) {
 	if err := db2.QueryRow(`SELECT p1 FROM hq_odsjecci`).Scan(&p1); err != nil {
 		t.Fatal(err)
 	}
-	if p1 != 0.1 {
+	if p1 != 0.6 {
 		t.Errorf("odsječak nije iz paketa nego zatečeni ostatak: p1 = %v", p1)
 	}
 }

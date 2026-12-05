@@ -108,7 +108,7 @@ func firmaZaObranu(u *models.User, role models.Role, podrucje int, firme []model
 func racunPravneOsobe(u *models.User, role models.Role) error {
 	switch {
 	case u.OrgType != models.OrgPravnaOsoba:
-		return fmt.Errorf("%w: ulogu „%s” dobiva samo račun s vrstom organizacije „%s”; promijenite je na računu osobe i upišite firmu",
+		return fmt.Errorf("%w: ulogu „%s” dobiva samo račun s vrstom organizacije „%s”; promijeni je na računu osobe i upiši firmu",
 			ErrInvalidUserData, role.Label(), models.OrgPravnaOsoba.Label())
 	case strings.TrimSpace(u.OrgName) == "":
 		return fmt.Errorf("%w: na računu osobe nije upisana firma, a ulogu „%s” dobiva samo osoba iz firme vezane na područje",

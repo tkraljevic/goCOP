@@ -31,19 +31,19 @@ func (h *DogadjanjaHandler) HandleObrisi(w http.ResponseWriter, r *http.Request)
 	perms, _ := r.Context().Value(contextKeyPerms).(*models.UserPermissions)
 	natrag := "/dogadjanja"
 	if h.opcije == nil || !h.opcije(r.Context()).BrisanjeSOglasnePloce {
-		redirectWith(w, r, natrag, "error", "Brisanje s oglasne ploče je isključeno (Administracija › Opcije)")
+		redirectWith(w, r, natrag, "error", "Brisanje iz Događanja je isključeno (Administracija › Opcije).")
 		return
 	}
 	z := h.zid()
 	if z == nil {
-		http.Error(w, "oglasna ploča nije spremna", http.StatusServiceUnavailable)
+		http.Error(w, "Događanja trenutačno nisu dostupna.", http.StatusServiceUnavailable)
 		return
 	}
 	if err := z.ObrisiDogadjaj(r.Context(), perms, r.FormValue("verzija")); err != nil {
 		redirectWith(w, r, natrag, "error", err.Error())
 		return
 	}
-	redirectWith(w, r, natrag, "success", "Zapis je obrisan s oglasne ploče i iz knjige verzija na ovom čvoru.")
+	redirectWith(w, r, natrag, "success", "Redak je obrisan iz Događanja na ovom računalu.")
 }
 
 func NewDogadjanjaHandler(zid func() *service.ZidService, users *service.UserService, tmpl *template.Template) *DogadjanjaHandler {
@@ -205,7 +205,7 @@ func (h *DogadjanjaHandler) IzvoziDogadjanja(w http.ResponseWriter, r *http.Requ
 			B(d.Tekst, xlsxw.TablicaTekst), B(d.Tko, xlsxw.Tablica), B(d.Sektor, xlsxw.TablicaSredina), B(bp, xlsxw.TablicaSredina), B(obrisano, xlsxw.TablicaTekst))
 		l.Visina(r, visinaTeksta(d.Tekst, 54, 18, visinaTeksta(obrisano, 25, 18, 0)))
 	}
-	napomenaLista(l, "Iz knjige verzija programa goCOP: svaka promjena zapisa, s vremenom i osobom koja ju je napravila; očitanja samo iznad praga obrane. Stupac Obrisano: kad je zapis poslije obrisan i tko ga je obrisao.", stupaca, 24)
+	napomenaLista(l, "Iz programa goCOP: svaka promjena zapisa, s vremenom i osobom koja ju je napravila; očitanja samo iznad praga obrane. Stupac Obrisano: kad je zapis poslije obrisan i tko ga je obrisao.", stupaca, 24)
 	posaljiXLSX(w, "dogadjanja_"+time.Now().In(models.Zagreb).Format("2006-01-02")+".xlsx", k)
 }
 

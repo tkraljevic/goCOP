@@ -117,7 +117,7 @@ func TestMapaPaketaDrugdjeNeNudiIzdavanje(t *testing.T) {
 	html := htmlUTekst(iscrtaj(t, "uvoz_niza.html", d))
 	for _, want := range []string{"Mapa paketa nije pronađena.", "/projekt/data/pakete",
 		"Dok se to ne riješi, paketi se ne izdaju.",
-		"Ako je to mapa paketa ovog čvora, upišite pakete = '/projekt/pakete' u /projekt/data/gocop.toml"} {
+		"Ako je to mapa paketa ovog računala, upiši pakete = '/projekt/pakete' u /projekt/data/gocop.toml"} {
 		if !strings.Contains(html, want) {
 			t.Errorf("stranica nema %q", want)
 		}
@@ -334,7 +334,7 @@ func TestRazdjelnicaDnevnikaDijeliTriVrste(t *testing.T) {
 			t.Errorf("razdjelnica nema %q", want)
 		}
 	}
-	for _, nesmije := range []string{"Dnevnici usluga", "page-title", "Za riješiti"} {
+	for _, nesmije := range []string{"Dnevnici usluga", "page-title", "Čeka tebe"} {
 		if strings.Contains(html, nesmije) {
 			t.Errorf("razdjelnica ima %q", nesmije)
 		}

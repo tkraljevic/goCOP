@@ -17,9 +17,9 @@ func TestTrakaTestnihNaOpcijama(t *testing.T) {
 		zelim  string
 	}{
 		{models.Opcije{}, ""},
-		{models.Opcije{UpisTudjimOcima: true}, "Uključena je testna opcija:</strong> Upisi tuđim očima. U operativnom radu je isključite."},
+		{models.Opcije{UpisTudjimOcima: true}, "Uključena je testna opcija:</strong> Upisi tuđim očima. U operativnom radu je isključi."},
 		{models.Opcije{SimulacijaKljuca: true, UpisTudjimOcima: true, BrisanjePovijestiVerzija: true},
-			"Uključene su testne opcije:</strong> Brisanje povijesti verzija, Upisi tuđim očima, Simulacija potpisnog ključa. U operativnom radu ih isključite."},
+			"Uključene su testne opcije:</strong> Brisanje povijesti verzija, Upisi tuđim očima, Simulacija potpisnog ključa. U operativnom radu ih isključi."},
 	} {
 		var b strings.Builder
 		if err := tmpl.ExecuteTemplate(&b, "base.html", OpcijeData{CurrentUser: &models.User{FullName: "Ana Primjer"}, Opcije: c.opcije}); err != nil {
@@ -38,7 +38,7 @@ func TestTrakaTestnihNaOpcijama(t *testing.T) {
 func TestUkljuceneTestneRedomKaoNaStranici(t *testing.T) {
 	sve := models.Opcije{BrisanjeOvjerenihAkata: true, BrisanjePovijestiVerzija: true, BrisanjeSOglasnePloce: true,
 		UpisTudjimOcima: true, SimulacijaKljuca: true, SlikeOdmah: true}
-	zelim := []string{"Trajno brisanje ovjerenih rješenja i obavijesti", "Brisanje povijesti verzija", "Brisanje zapisa s oglasne ploče", "Upisi tuđim očima", "Simulacija potpisnog ključa"}
+	zelim := []string{"Trajno brisanje ovjerenih rješenja i obavijesti", "Brisanje povijesti verzija", "Brisanje redaka iz Događanja", "Upisi tuđim očima", "Simulacija potpisnog ključa"}
 	if got := ukljuceneTestne(sve); !slices.Equal(got, zelim) {
 		t.Errorf("%q", got)
 	}

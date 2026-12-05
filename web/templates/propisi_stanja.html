@@ -7,14 +7,14 @@
 
 {{/* Stanja i izmjene (goCOP-m3, 15g · Dokumenti · Propisi, 2c): izvorni tekst i svaka izmjena posebno,
      kako su objavljeni, pa pročišćeni tekst za svako stanje i „Stanje na dan”. Čitaju svi; „Dodaj
-     izmjenu” i „Složi stanje” samo globalni administrator. */}}
+     izmjenu” i „Složi pročišćeni tekst” samo globalni administrator. */}}
 {{define "content"}}
 {{with .Stanja}}{{$s := .}}{{$p := .Propis}}
 <a href="/propisi/{{$p.Adresa}}" class="povratna-poveznica">← {{$p.Naziv}}</a>
 <div class="page-header list-glava">
   <div>
     <h1 class="page-title" data-naziv-stranice>Stanja i izmjene</h1>
-    <p class="page-desc">{{$p.Naziv}} · {{$p.Izdanje}}{{with $p.Donositelj}} · {{.}}{{end}}{{with (index .Akti 0).Od}} · na snazi od {{.}}{{end}}</p>
+    <p class="page-desc">{{$p.Naziv}} · {{$p.Izdanje}}{{with $p.Donositelj}} · {{.}}{{end}}{{with .Akti}}{{with (index . 0).Od}} · na snazi od {{.}}{{end}}{{end}}</p>
   </div>
   {{if $.JeAdministrator}}<a href="/propisi/{{$p.Adresa}}/dodaj-izmjenu" class="btn btn-link samo-racunalo">Dodaj izmjenu</a>{{end}}
 </div>
@@ -23,7 +23,7 @@
 
 <section class="reg-card propis-stanja-popis">
   <h2>Izvorni tekst i izmjene, svaka posebno</h2>
-  <p class="form-help">Kako su objavljeni u Narodnim novinama. Svaki se otvara kao zaseban akt, s poveznicom na Narodne novine.</p>
+  <p class="form-help">{{if $p.NN.UNN}}Kako su objavljeni u Narodnim novinama. Svaki se otvara kao zaseban akt, s poveznicom na Narodne novine.{{else}}Kako su objavljeni ili odobreni. Svaki se otvara kao zaseban akt.{{end}}</p>
   <div class="propis-stanja-retci">
   {{range .Akti}}
     <div class="redak propis-stanja-redak">{{icon "file-text"}}<span class="redak-tekst"><span class="redak-glavno">{{.Izdanje}}{{if .NN.UNN}}, akt {{.NN.Akt}}{{end}} · {{.Naziv}}</span><span class="redak-sporedno">{{with .Objava}}objavljeno {{.}}{{end}}{{if .Od}} · {{if .JosNe}}stupa na snagu{{else}}na snazi od{{end}} {{.Od}}{{end}}{{with .Opis}} · {{.}}{{end}}</span></span>
@@ -44,7 +44,7 @@
       <span class="redak-tekst"><span class="redak-glavno">{{.Natpis}}</span><span class="redak-sporedno">{{if .JosNeVrijedi}}vrijedit će od {{.Od}}{{else if .Do}}vrijedio od {{.Od}} do {{.Do}}{{else}}vrijedi od {{.Od}}{{end}}</span></span>
       <span class="propis-stanje-napredak">{{if .Izvorni}}izvorni tekst, kako je objavljen{{else}}potvrđeno {{.Potvrdjeno}} od {{.Ukupno}} {{uzBroj .Ukupno "članka" "članka" "članaka"}}<progress max="{{.Ukupno}}" value="{{.Potvrdjeno}}" aria-hidden="true"></progress>{{with .Zadnja}}<small>potvrdio {{.Potvrdio}}, {{vrijemeHR .Potvrdjeno}}</small>{{else}}<small>još nije složeno</small>{{end}}{{end}}</span>
       <span class="propis-stanje-cip{{if and .Potvrdeno (not .Izvorni)}} potvrden{{end}}">{{if .Zadano}}zadano, zadnje potvrđeno{{else if .Izvorni}}izvorni tekst{{else if .Potvrdeno}}potvrđeno{{else}}nije potvrđeno{{end}}</span>
-      {{if .Potvrdeno}}<a href="{{.Poveznica}}">Otvori</a>{{else if $.JeAdministrator}}<a href="{{.Slaganje}}" class="btn btn-primary btn-sm samo-racunalo">Složi stanje</a>{{end}}
+      {{if .Potvrdeno}}<a href="{{.Poveznica}}">Otvori</a>{{else if $.JeAdministrator}}<a href="{{.Slaganje}}" class="btn btn-primary btn-sm samo-racunalo">Složi pročišćeni tekst</a>{{end}}
     </div>
   {{end}}
   </div>
@@ -60,6 +60,6 @@
   <p class="form-help">Npr. za rješenje iz ožujka 2022. vidi se tekst koji je tada vrijedio, a ne današnji.</p>
 </section>
 
-<div class="dash-traka propis-traka" role="status">{{icon "info"}}<span>Pročišćeni tekst služi za snalaženje. Službeni tekst je onaj u Narodnim novinama. Kad Narodne novine objave službeni pročišćeni tekst, on ima prednost.</span></div>
+<div class="dash-traka propis-traka" role="status">{{icon "info"}}<span>Pročišćeni tekst služi za snalaženje. {{if $p.NN.UNN}}Službeni tekst je onaj u Narodnim novinama. Kad Narodne novine objave službeni pročišćeni tekst, on ima prednost.{{else}}Službeni tekst je odobreni akt.{{end}}</span></div>
 {{end}}
 {{end}}

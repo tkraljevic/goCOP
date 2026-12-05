@@ -33,7 +33,7 @@ func NewPotpisService(repo *repository.PotpisRepository, users *UserService, cvo
 // Pokreni učitava izdavatelja ovog čvora iz knjige, ili ga stvara i objavljuje
 func (s *PotpisService) Pokreni(ctx context.Context) error {
 	if len(s.kljuc) == 0 {
-		return errors.New("potpis: čvor nema ključ")
+		return errors.New("potpis: računalo nema ključ")
 	}
 	if i, err := s.repo.GetIzdavatelj(ctx, s.cvor); err == nil && i != nil {
 		ca, err := potpis.IzCert(s.cvor, i.Cert, s.kljuc)
@@ -108,7 +108,7 @@ func zapisUPotpis(k *models.PotpisniKljuc) *potpis.Zapis {
 // njome, pa je ona i ključ za potpis
 func (s *PotpisService) provjeriLozinku(u *models.User, lozinka string) error {
 	if lozinka == "" {
-		return errors.New("upišite lozinku")
+		return errors.New("upiši lozinku")
 	}
 	cijeli, err := s.users.GetUserByID(u.ID)
 	if err != nil || cijeli == nil {
@@ -187,7 +187,7 @@ func (s *PotpisService) Potpisnik(ctx context.Context, u *models.User, lozinka s
 	}
 	k := s.Zapis(ctx, u.ID.String())
 	if k == nil {
-		return nil, errors.New("nemate potpisni ključ; napravite ga u profilu")
+		return nil, errors.New("nemaš potpisni ključ; napravi ga u profilu")
 	}
 	var ca *x509.Certificate
 	if i, _ := s.repo.GetIzdavatelj(ctx, k.Izdao); i != nil {
@@ -195,7 +195,7 @@ func (s *PotpisService) Potpisnik(ctx context.Context, u *models.User, lozinka s
 	}
 	p, err := potpis.NoviPotpisnik(zapisUPotpis(k), lozinka, ca)
 	if errors.Is(err, potpis.ErrLozinka) {
-		return nil, greskaLozinke("lozinka ne otključava vaš potpisni ključ; ako vam je administrator poništio lozinku, napravite novi ključ u profilu")
+		return nil, greskaLozinke("lozinka ne otključava tvoj potpisni ključ; ako ti je administrator poništio lozinku, napravi novi ključ u profilu")
 	}
 	return p, err
 }

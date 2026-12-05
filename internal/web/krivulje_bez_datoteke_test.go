@@ -47,7 +47,7 @@ func TestMicanjeKrivuljaBezDatoteke(t *testing.T) {
 	if w := o.zovi(o.h.MakniKrivuljeBezDatoteke, o.marko, o.markoOvl, putanja, forma); w.Code != http.StatusForbidden {
 		t.Errorf("bez prava: %d", w.Code)
 	}
-	if w := o.zovi(o.h.MakniKrivuljeBezDatoteke, o.pero, o.peroOvl, putanja, forma); !strings.Contains(w.Body.String(), "Ovaj čvor ne može uređivati arhivu.") {
+	if w := o.zovi(o.h.MakniKrivuljeBezDatoteke, o.pero, o.peroOvl, putanja, forma); !strings.Contains(w.Body.String(), "Ovo računalo ne može uređivati arhivu.") {
 		t.Errorf("čvor bez micanja: %d", w.Code)
 	}
 

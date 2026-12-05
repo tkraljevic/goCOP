@@ -79,13 +79,13 @@ func TestPotvrdaVrijediOd(t *testing.T) {
 	}
 	p := potvrdeVrijedi(daleko, iva, true, sad)
 	if len(p) != 1 || p[0].Vrsta != models.PotvrdaVrijedi || p[0].Tko != "Iva Ivić" || p[0].TkoID != iva.ID.String() || !p[0].Kad.Equal(sad) ||
-		p[0].Tekst != "„Vrijedi od” je 10. 10. 2026. u 02:40 – jeste li sigurni? Potvrđeno." {
+		p[0].Tekst != "„Vrijedi od” je 10. 10. 2026. u 02:40 – je li to točno? Potvrđeno." {
 		t.Errorf("zabilježena potvrda: %+v", p)
 	}
 	if !(models.Akt{Potvrde: p}).ImaPotvrdu(models.PotvrdaVrijedi) || (models.Akt{}).ImaPotvrdu(models.PotvrdaVrijedi) {
 		t.Error("ImaPotvrdu")
 	}
-	if e := (&TrebaPotvrduError{Pitanje: "jeste li sigurni?"}); e.Error() != "jeste li sigurni?" {
+	if e := (&TrebaPotvrduError{Pitanje: "je li to točno?"}); e.Error() != "je li to točno?" {
 		t.Errorf("pitanje: %q", e.Error())
 	}
 }

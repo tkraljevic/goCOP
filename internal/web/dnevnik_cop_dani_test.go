@@ -101,8 +101,8 @@ func TestStranicaZapisaCOP(t *testing.T) {
 	}
 	zakljucen := novi(models.Journal{EndedAt: &kraj})
 	html = iscrtaj(t, "dnevnik_cop.html", zakljucen)
-	if !strings.Contains(html, "Kraj obrane upisan je 26. 10. 2026.") || !strings.Contains(html, "Dnevnik još treba ovjeriti voditelj COP-a.") || strings.Contains(html, "Zaključi i ovjeri") {
-		t.Error("zaključen dnevnik drugima ne kaže da ovjera čeka voditelja")
+	if !strings.Contains(html, "Kraj obrane upisan je 26. 10. 2026.") || !strings.Contains(html, "Dnevnik još treba ovjeriti voditelj COP-a ili zamjenik.") || strings.Contains(html, "Zaključi i ovjeri") {
+		t.Error("zaključen dnevnik drugima ne kaže da ovjera čeka voditelja ili zamjenika")
 	}
 	zakljucen.VoditeljCOP = true
 	if html = iscrtaj(t, "dnevnik_cop.html", zakljucen); !strings.Contains(html, "Zaključi i ovjeri") {

@@ -81,7 +81,7 @@ func dopustenoIzdanje(novo izdanje.Verzija, trenutno, dopusteno string) error {
 			novo, izdanje.NajstarijeVracanje)
 	}
 	if d, ok := izdanje.ParsirajOznaku(dopusteno); !ok || d != novo {
-		return fmt.Errorf("izdanje %s starije je od postavljenog %s, a na čvoru više nije dopušteno, pa ga Postava ne postavlja. "+
+		return fmt.Errorf("izdanje %s starije je od postavljenog %s, a u programu više nije dopušteno, pa ga Postava ne postavlja. "+
 			"Globalni administrator ga može ponovno dopustiti na stranici Ovo računalo i mreža", novo, trenutno)
 	}
 	return nil

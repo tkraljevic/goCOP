@@ -72,7 +72,7 @@ func TestPopisDnevnikaUslugaPoCrtezu(t *testing.T) {
 		t.Error("uputa za otvaranje bez prava")
 	}
 	d.CanManage = true
-	if html = iscrtaj(t, "dnevnici.html", d); !strings.Contains(html, "Otvorite ga gumbom „Novi dnevnik“ i popunite naslovnicu.") {
+	if html = iscrtaj(t, "dnevnici.html", d); !strings.Contains(html, "Otvori ga gumbom „Novi dnevnik“ i popuni naslovnicu.") {
 		t.Error("uz pravo otvaranja nema upute")
 	}
 	d.Area = nil

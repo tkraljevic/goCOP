@@ -17,7 +17,7 @@ func TestPomocOpisujeOvlastiPoDosegu(t *testing.T) {
 	for _, want := range []string{
 		"Račun bez aktivne dužnosti", "zadužuje samo globalni administrator", "kao ispomoć, pod nazivom uloge",
 		"Pravo pisanja ide po dosegu dužnosti", "ne daje pisanje po sektoru",
-		"prestaje vrijediti i briše se", "pri prvoj sljedećoj uporabi ili pokretanju čvora", "brišu na ovom čvoru i spremljenu",
+		"prestaje vrijediti i briše se", "pri prvoj sljedećoj uporabi ili pokretanju programa", "brišu na ovom računalu i spremljenu",
 		// „Akt vodomjera piše tko piše na bilo kojoj njegovoj dionici” više
 		// ne vrijedi: nacrt akta sastavlja samo Centar obrane od poplava
 		// (Odluke (8. 10. 2026.), pitanje 18; TestDosegDuznostiNeDajeAkt)

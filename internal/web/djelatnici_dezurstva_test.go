@@ -111,7 +111,7 @@ func TestKarticaDezurstavaKrozRutu(t *testing.T) {
 	if err := p.userRepo.CreateUser(drugi, &models.Duty{Title: "Rukovoditelj sektora", Role: models.RoleSectorLeader, ScopeType: models.ScopeSector, SectorID: &d, IsPrimary: true}); err != nil {
 		t.Fatal(err)
 	}
-	if tijelo := p.salji(t, drugi, http.MethodGet, "/users/dezurstva?sector=P", nil).Body.String(); !strings.Contains(tijelo, "nema plana dežurstava koji smijete vidjeti") || strings.Contains(tijelo, "Dora Dežurna") {
+	if tijelo := p.salji(t, drugi, http.MethodGet, "/users/dezurstva?sector=P", nil).Body.String(); !strings.Contains(tijelo, "nema plana dežurstava koji smiješ vidjeti") || strings.Contains(tijelo, "Dora Dežurna") {
 		t.Error("rukovoditelj drugog sektora vidi plan centra P")
 	}
 }

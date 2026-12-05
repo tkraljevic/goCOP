@@ -104,7 +104,7 @@ func (tr *traka) izbornik() *systray.Menu {
 		// mapu podataka usluge (/var/lib/gocop) smije čitati samo korisnik gocop
 		m.Add("Otvori mapu s podacima", func() { _ = postava.Otvori(tr.p.M.Podaci) })
 	}
-	m.Add("Dnevnik čvora", func() { go tr.dnevnikCvora() })
+	m.Add("Dnevnik programa", func() { go tr.dnevnikCvora() })
 	ukljuceno, _ := postava.PriPrijavi(tr.p.Exe)
 	tr.priPrijavi = m.AddCheckbox("Pokreni pri prijavi", ukljuceno, func() { go tr.priPrijaviKlik() })
 	m.Add("O programu", func() { go tr.oProgramu() })
@@ -153,7 +153,7 @@ func (tr *traka) preuzmi() {
 	p := tr.p
 	if err := p.Provjeri(tr.ctx); err != nil {
 		postava.Poruka(naslov, "goCOP još nije preuzet, a GitHub nije dostupan:\n"+err.Error()+
-			"\n\nPokušajte kasnije: desni klik na ikonu → Preuzmi goCOP.", true)
+			"\n\nPokušaj kasnije: desni klik na ikonu → Preuzmi goCOP.", true)
 		return
 	}
 	s := p.Stanje()
@@ -197,7 +197,7 @@ func (tr *traka) prekidacKlik() {
 
 // pitanjeZaustavi: usluga sustava radi za cijeli ured, pa se prije
 // zaustavljanja pita
-const pitanjeZaustavi = "Zaustaviti goCOP?\n\ngoCOP na ovom računalu radi kao usluga sustava. Dok je zaustavljen, ne razmjenjuje podatke s drugim čvorovima i nitko ga u uredu ne može otvoriti u pregledniku.\n\nZa zaustavljanje treba lozinka administratora."
+const pitanjeZaustavi = "Zaustaviti goCOP?\n\ngoCOP na ovom računalu radi kao usluga sustava. Dok je zaustavljen, ne razmjenjuje podatke s drugim računalima i nitko ga u uredu ne može otvoriti u pregledniku.\n\nZa zaustavljanje treba lozinka administratora."
 
 // zaustavi gasi čvor; uslugu sustava tek kad korisnik potvrdi
 func (tr *traka) zaustavi() {
@@ -214,7 +214,7 @@ func (tr *traka) zaustavi() {
 func (tr *traka) dnevnikCvora() {
 	put, err := tr.p.DnevnikCvora(tr.ctx)
 	if err != nil {
-		tr.poruka(naslov, "Dnevnik čvora se ne može prikazati: "+err.Error(), true)
+		tr.poruka(naslov, "Dnevnik programa se ne može prikazati: "+err.Error(), true)
 		return
 	}
 	_ = tr.pokazi(put)
@@ -247,7 +247,7 @@ func pitanjeNadogradnje(s postava.Stanje) string {
 	if s.UslugaSustava {
 		return pitanje + "goCOP radi kao usluga sustava, pa će se tražiti lozinka administratora. Usluga se nakratko zaustavlja, a baza se prije toga kopira u /var/lib/gocop/kopije. Postava (ova ikona) ostaje ista."
 	}
-	return pitanje + "Čvor se nakratko zaustavlja, a baza se prije toga kopira u mapu data\\kopije. Ako novo izdanje ne krene, vraća se prethodno."
+	return pitanje + "Program se nakratko zaustavlja, a baza se prije toga kopira u mapu data\\kopije. Ako novo izdanje ne krene, vraća se prethodno."
 }
 
 // uPozadini je klik na stavku izbornika koji f pokrene u zasebnoj
@@ -288,7 +288,7 @@ func pitanjeVracanja(s postava.Stanje) string {
 	if s.UslugaSustava {
 		return pitanje + "goCOP radi kao usluga sustava, pa će se tražiti lozinka administratora. Usluga se nakratko zaustavlja, a baza se prije toga kopira u /var/lib/gocop/kopije. Postava (ova ikona) ostaje ista."
 	}
-	return pitanje + "Čvor se nakratko zaustavlja, a baza se prije toga kopira u mapu data\\kopije. Ako starije izdanje ne krene, vraća se sadašnje."
+	return pitanje + "Program se nakratko zaustavlja, a baza se prije toga kopira u mapu data\\kopije. Ako starije izdanje ne krene, vraća se sadašnje."
 }
 
 // osvjeziVracanje: stavka za vraćanje uključena je samo dok vrijedi
@@ -346,7 +346,7 @@ func (tr *traka) priPrijaviKlik() {
 
 // ukloniKlik pokreće deinstalaciju, isto što i Aplikacije i značajke
 func (tr *traka) ukloniKlik() {
-	if !postava.Pitanje(naslov, "Ukloniti goCOP s ovog računala?\n\nČvor se zaustavlja, a program, prečaci i pokretanje pri prijavi se uklanjaju. Podaci (baza, postavke) ostaju, osim ako na kraju izričito potvrdite i njihovo brisanje.") {
+	if !postava.Pitanje(naslov, "Ukloniti goCOP s ovog računala?\n\nProgram se zaustavlja, a njegove datoteke, prečaci i pokretanje pri prijavi se uklanjaju. Podaci (baza, postavke) ostaju, osim ako na kraju izričito potvrdi i njihovo brisanje.") {
 		return
 	}
 	if err := postava.Deinstaliraj(); err != nil {
@@ -385,7 +385,7 @@ func opisStanja(s postava.Stanje) string {
 	case postava.NeOdgovara:
 		return "ne odgovara"
 	case postava.Pao:
-		return "pao je; vidi dnevnik čvora"
+		return "pao je; vidi Dnevnik programa"
 	case postava.Radi:
 		return "radi"
 	}
