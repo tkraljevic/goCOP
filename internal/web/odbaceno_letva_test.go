@@ -108,6 +108,22 @@ func TestStranicaLetvePokazujeOdbaceneVrijednosti(t *testing.T) {
 	if tijelo := zovi(http.MethodGet, "/readings/station/"+akumulacija.ID.String()).Body.String(); !strings.Contains(tijelo, "kota u cm n. m.") {
 		t.Error("letva akumulacije nema oznaku kote")
 	}
+
+	// Očitanje uklonjeno kao kvar mjernog uređaja (Odluke (5. 12. 2026.)):
+	// stranica kaže koliko ih je i kada, da rupa u grafu ima objašnjenje, a
+	// kvar se ne broji među odbačenima izvan raspona.
+	if err := readingRepo.ZabiljeziOdbacene(ctx, []models.OdbacenaVrijednost{{Letva: "station:" + st.ID.String(), Polje: models.PoljeKvar,
+		Kad: time.Date(2026, 9, 17, 10, 0, 0, 0, models.Zagreb), Opis: "kvar mjernog uređaja, 412 cm", Izvor: "vodostaji.voda.hr"}}); err != nil {
+		t.Fatal(err)
+	}
+	tijelo = zovi(http.MethodGet, putanja).Body.String()
+	if !strings.Contains(tijelo, "data-uklonjeno-kvar") ||
+		!strings.Contains(tijelo, "Uklonjeno je 1 očitanje koje je kvar mjernog uređaja, 17. 9. 2026.") {
+		t.Errorf("stranica letve ne kaže da je očitanje uklonjeno kao kvar:\n%s", tijelo)
+	}
+	if !strings.Contains(tijelo, "Odbačeno izvan raspona: 1,") {
+		t.Error("kvar se ne smije brojati među odbačenima izvan raspona")
+	}
 }
 
 func TestPorukaPreuzimanja(t *testing.T) {

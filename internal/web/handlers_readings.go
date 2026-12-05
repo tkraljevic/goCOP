@@ -349,6 +349,10 @@ type ReadingHistoryData struct {
 	// 21). Broje se i one koje je odbacio čvor koji preuzima, jer zapis
 	// putuje razmjenom. Nil kad nijedna.
 	Odbaceno *models.SazetakOdbacenih
+	// UklonjenoKvar je koliko je očitanja uklonjeno kao kvar mjernog uređaja
+	// i od kada do kada, da rupa u grafu ima objašnjenje (Odluke (5. 12.
+	// 2026.)). Nil kad nijedno.
+	UklonjenoKvar *models.SazetakKvarova
 	// KvarMjerila je kvar mjerila koji traje, a CestiSkokovi odbačeni
 	// skokovi zadnjeg tjedna kad ih je dosta; okviri na vrhu stranice
 	// (kvar_mjerila.go). Nil kad ih nema.
@@ -681,6 +685,7 @@ func (h *ReadingsHandler) ShowHistory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data.Odbaceno, _ = h.readingService.SazetakOdbacenih(r.Context(), data.GaugeKey)
+	data.UklonjenoKvar, _ = h.readingService.SazetakKvarova(r.Context(), data.GaugeKey) // bez sažetka stranica samo ne kaže koliko je uklonjeno
 	data.Ispravlja = h.ispravljiva(data.Permissions, station, data.CanRecord, data.Readings)
 	data.BriseNaLetvi = h.briseNaLetvi(data.Permissions, station)
 	data.SmijeProglasiti = h.smijeProglasiti(r.Context(), data.Permissions, station)
