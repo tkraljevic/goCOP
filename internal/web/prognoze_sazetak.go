@@ -428,7 +428,7 @@ func (h *PrognozeHandler) listSazetka(ctx context.Context, k *xlsxw.Knjiga, z Za
 	odlomak(recenicaMadjara(sve), xlsxw.Tekst)
 
 	// Tablica naših postaja
-	naslov("Naše postaje")
+	naslov("Naše letve")
 	// Zadnji stupac je zadnji dan koji tablica ima: dnevni model daje
 	// srednjak 24 sata, pa šesti dan u 07 h po zamisli ostaje prazan.
 	var sutra, tri, zadnjiDan string
@@ -455,7 +455,7 @@ func (h *PrognozeHandler) listSazetka(ctx context.Context, k *xlsxw.Knjiga, z Za
 	naslovZadnjeg := fmt.Sprintf("Za %d %s %s", zadnji+1, models.UzBrojHR(zadnji+1, "dan", "dana", "dana"), zadnjiDan)
 	// zaglavlje u dva retka: termin preko dvaju stupaca, ispod cm i m³/s
 	r0 := l.Redak()
-	l.Dodaj(T("Postaja", xlsxw.Zaglavlje), T("Sada", xlsxw.Zaglavlje), T("", xlsxw.Zaglavlje),
+	l.Dodaj(T("Letva", xlsxw.Zaglavlje), T("Sada", xlsxw.Zaglavlje), T("", xlsxw.Zaglavlje),
 		T("Sutra "+sutra, xlsxw.Zaglavlje), T("", xlsxw.Zaglavlje), T("Za 3 dana "+tri, xlsxw.Zaglavlje), T("", xlsxw.Zaglavlje),
 		T(naslovZadnjeg, xlsxw.Zaglavlje), T("", xlsxw.Zaglavlje), T("Kretanje vodostaja", xlsxw.Zaglavlje),
 		T("Stanje obrane", xlsxw.Zaglavlje), T("Napomena", xlsxw.Zaglavlje))
@@ -767,7 +767,7 @@ func redakUsporedbe(p usporedbaPostaje, zadnji int, naslovDana map[int]string) [
 func zaglavljeUsporedbe(l *xlsxw.List, oznaka, treci, zadnjiNaslov string, zadnji int) {
 	T := xlsxw.T
 	r0 := l.Redak()
-	l.Dodaj(T("Postaja", xlsxw.Zaglavlje), T("Za 3 dana ("+treci+")", xlsxw.Zaglavlje), T("", xlsxw.Zaglavlje), T("", xlsxw.Zaglavlje),
+	l.Dodaj(T("Letva", xlsxw.Zaglavlje), T("Za 3 dana ("+treci+")", xlsxw.Zaglavlje), T("", xlsxw.Zaglavlje), T("", xlsxw.Zaglavlje),
 		T(fmt.Sprintf("Za %d %s (%s)", zadnji+1, models.UzBrojHR(zadnji+1, "dan", "dana", "dana"), zadnjiNaslov), xlsxw.Zaglavlje), T("", xlsxw.Zaglavlje), T("", xlsxw.Zaglavlje))
 	l.Dodaj(T("", xlsxw.Zaglavlje), T("naša", xlsxw.Zaglavlje), T(oznaka, xlsxw.Zaglavlje), T("razlika", xlsxw.Zaglavlje),
 		T("naša", xlsxw.Zaglavlje), T(oznaka, xlsxw.Zaglavlje), T("razlika", xlsxw.Zaglavlje))
