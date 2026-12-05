@@ -259,7 +259,7 @@ func napomenaSusjeda(letve []LetvaPrognoze) string {
 	for _, x := range letve {
 		for _, d := range x.Dani {
 			if d.IzSusjeda {
-				return "\nLetve bez dnevnog modela (skriveni redak „model”: iz susjeda) slijede susjedne postaje " +
+				return "\nLetve bez dnevnog modela (skriveni redak „model”: iz susjeda) slijede susjedne letve " +
 					"koje ga imaju, razmjerno udaljenosti po rijeci, s rasponom procijenjenim iz susjeda: na Dravi " +
 					"Novo Virje, Szentborbás, Vrbovka, Moslavina i Drávaszabolcs od drugog dana, a na Dunavu " +
 					"mađarske letve od Esztergoma do Mohácsa te Siga, Petreš, Bogojevo, Dalj, Sotin i Mohovo uz " +

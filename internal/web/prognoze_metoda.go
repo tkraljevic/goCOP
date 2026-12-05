@@ -146,8 +146,8 @@ func OpisMetode(udio int, izdaje string) []OdjeljakMetode {
 	dani := []string{"", "1. dan", "2. dan", "3. dan", "4. dan", "5. dan", "6. dan"}
 	return []OdjeljakMetode{
 		odjeljakM("Kako čitati prognozu",
-			tekstM("Uz svaku postaju stoje vrijednosti za +6 i +12 sati i za šest dana u 7 h. Vodostaj je u "+
-				"centimetrima na nuli letve, a gdje postaja ima krivulju protoka, ispod je i protok u m³/s. "+
+			tekstM("Uz svaku letvu stoje vrijednosti za +6 i +12 sati i za šest dana u 7 h. Vodostaj je u "+
+				"centimetrima na nuli letve, a gdje letva ima krivulju protoka, ispod je i protok u m³/s. "+
 				"Vrijednost je najvjerojatnija, a ne najgora."),
 			tekstM(fmt.Sprintf("Raspon uz vrijednost obuhvaća %d %% slučajeva: otprilike jednom u tri termina voda "+
 				"izađe iz njega, podjednako iznad i ispod. Za odluku gledaj gornju granicu, a ne samo sredinu.", udio)),
@@ -157,7 +157,7 @@ func OpisMetode(udio int, izdaje string) []OdjeljakMetode {
 				"s u drugoj boji — satni lanac, jer dnevnog modela u tom izdanju nema;",
 				"d — dnevni model;",
 				"ds — satni lanac i dnevni model zajedno (Komárom, Budimpešta, Batina, Aljmaš, Vukovar i Ilok do 96. sata);",
-				"p — iz susjednih postaja s dnevnim modelom, s rasponom procijenjenim iz susjeda; protok samo gdje postaja ima krivulju (Novo Virje, Szentborbás, Vrbovka, Moslavina i Drávaszabolcs na Dravi, a na Dunavu mađarske letve od Esztergoma do Mohácsa te Siga, Petreš, Bogojevo, Dalj, Sotin i Mohovo)."),
+				"p — iz susjednih letvi s dnevnim modelom, s rasponom procijenjenim iz susjeda; protok samo gdje letva ima krivulju (Novo Virje, Szentborbás, Vrbovka, Moslavina i Drávaszabolcs na Dravi, a na Dunavu mađarske letve od Esztergoma do Mohácsa te Siga, Petreš, Bogojevo, Dalj, Sotin i Mohovo)."),
 			tekstM("Svjetlije pisana vrijednost nije u provjeri bila bolja od pretpostavke da se ništa neće promijeniti; "+
 				"ondje je bolje vjerovati zadnjem mjerenju. Termin obojen bojom faze obrane doseže prag, a obrubljen "+
 				"ga doseže tek gornjom granicom raspona."),
@@ -175,15 +175,15 @@ func OpisMetode(udio int, izdaje string) []OdjeljakMetode {
 		),
 		odjeljakM("Ukratko o metodi",
 			tekstM("Prognoza "+izdaje+" je statistička, a ne hidraulička: ne rješava jednadžbe tečenja, nego iz dugih "+
-				"nizova mjerenja uči kako se val prenosi od postaje do postaje. Rade dva modela. Satni lanac iz "+
-				"uzvodnih postaja računa nizvodne, sat po sat do 96 sati. Dnevni model uči na dnevnim vodostajima "+
+				"nizova mjerenja uči kako se val prenosi od letve do letve. Rade dva modela. Satni lanac iz "+
+				"uzvodnih letvi računa nizvodne, sat po sat do 96 sati. Dnevni model uči na dnevnim vodostajima "+
 				"od 1901., uz kišu po međuslivovima, i daje dane do šestog."),
 			tekstM("Na Batini, Aljmašu, Vukovaru i Iloku do 96. sata rade oba modela zajedno, otprilike pola-pola, a "+
 				"dalje dnevni model. Na Komáromu i Budimpešti dnevni model s kišom ulazi u sam satni lanac, pa kišu "+
-				"nose i sve letve nizvodno. Na Dravi dnevni model preuzima od dana koji je provjera odredila za svaku postaju "+
+				"nose i sve letve nizvodno. Na Dravi dnevni model preuzima od dana koji je provjera odredila za svaku letvu "+
 				"i za vodostaj u satu izdanja: pri visokoj vodi od "+drava+", pri niskoj i srednjoj od 1. ili 2. dana. "+
 				"Novo Virje, Szentborbás, Vrbovka, Moslavina i Drávaszabolcs nemaju dnevni model, pa od 2. dana "+
-				"slijede susjedne postaje koje ga imaju. Mađarske letve od Esztergoma do Mohácsa te Siga, Petreš, "+
+				"slijede susjedne letve koje ga imaju. Mađarske letve od Esztergoma do Mohácsa te Siga, Petreš, "+
 				"Bogojevo, Dalj, Sotin i Mohovo na Dunavu isto nemaju dnevni model: do 96. sata uz svoj satni "+
 				"lanac uzimaju dnevni dio susjeda, istom "+
 				"težinom kao susjedi, a dalje samo njega. Srpske letve s našom prognozom (Bezdan, Apatin, Bačka "+
@@ -193,10 +193,10 @@ func OpisMetode(udio int, izdaje string) []OdjeljakMetode {
 			tekstM("Dnevna prognoza Batine, Aljmaša, Vukovara i Iloka ispravlja se i prema satnim mjerenjima "+
 				"Wildungsmauera i Achleitena u Austriji. Val koji su oni izmjerili stiže do Batine za oko pet dana, a "+
 				"dnevni model ga ne vidi, pa ispravak najviše mijenja 4.–6. dan. Ne spušta prognozu dok voda na "+
-				"postaji raste više od "+uzvRast+" cm na dan i ne diže je više od "+uzvNajvise+" cm. Kad Achleiten "+
+				"letvi raste više od "+uzvRast+" cm na dan i ne diže je više od "+uzvNajvise+" cm. Kad Achleiten "+
 				"ne javlja, ispravak se računa samo prema Wildungsmaueru, a kad ne javlja ni Wildungsmauer, ispravka nema. "+
 				"Oboje piše u napomenama uz izdanje, kao i kad ispravak digne prognozu za više od "+uzvNapomena+" cm. "+
-				"Ispravak dobivaju i letve koje dnevni dio uzimaju od tih postaja: Siga, Petreš, Bogojevo, Dalj, Sotin, "+
+				"Ispravak dobivaju i letve koje dnevni dio uzimaju od tih letvi: Siga, Petreš, Bogojevo, Dalj, Sotin, "+
 				"Mohovo, Bezdan, Apatin i Bačka Palanka, a mađarske letve od Dunaföldvára do Mohácsa dio, to manji što su "+
 				"bliže Budimpešti."),
 			tekstM("Vrhovi lanca su naši. Dravu vodi naučeno ispuštanje hidroelektrana, Muru slovenska Gornja Radgona, "+
@@ -227,7 +227,7 @@ func OpisMetode(udio int, izdaje string) []OdjeljakMetode {
 		odjeljakM("Kad prognoza ne radi — pričuvni izračun",
 			tekstM("Gumb „Pričuvni izračun” na vrhu ove stranice daje Excel koji radi bez programa i bez mreže. Na list "+
 				"„Unos” upisuješ mađarske i srpske prognoze letvi nasuprot i uz naše; program ih pri preuzimanju "+
-				"popuni zadnjim poznatim. List „Naše postaje” iz njih računa Batinu, Aljmaš, Dalj, Vukovar, Ilok, "+
+				"popuni zadnjim poznatim. List „Naše letve” iz njih računa Batinu, Aljmaš, Dalj, Vukovar, Ilok, "+
 				"Botovo, Terezino Polje, Donji Miholjac, Belišće i Osijek pravcima iz dnevnih vrijednosti zadnjih "+
 				"deset godina. Točnost je koliko i tuđa prognoza; letve nasuprot prenose se gotovo bez gubitka."),
 		),
@@ -245,13 +245,13 @@ func OpisMetode(udio int, izdaje string) []OdjeljakMetode {
 				"prognozom, kišom i mjerenjima do sata izdanja. Koji dan daje satni, a koji dnevni model ide po "+
 				"današnjem izboru u Postavkama prognoze. Kad u tom satu prognoza nije izdana, uzima se najbliže "+
 				"ranije izdanje. Što uz najstarija izdanja nije zapisano, izvoz nabraja."),
-			tekstM("Kartica postaje na vrhu lanca kaže odakle joj budućnost: iz modela ispuštanja elektrane ili iz "+
+			tekstM("Kartica letve na vrhu lanca kaže odakle joj budućnost: iz modela ispuštanja elektrane ili iz "+
 				"našeg dnevnog modela; inače vrh drži zadnje mjerenje."),
 			popisM(
 				"doseg — koliko sati ili dana unaprijed vrijedi vrijednost;",
 				"postojanost — pretpostavka da će voda ostati kakva je sad; mjera s kojom se svaka prognoza uspoređuje;",
-				"vrh lanca — postaja iznad koje nemamo ništa u računu; njezinu budućnost daje poseban izvor ili zadnje mjerenje;",
-				"karika — postaja koja se računa iz uzvodnih;",
+				"vrh lanca — letva iznad koje nemamo ništa u računu; njezinu budućnost daje poseban izvor ili zadnje mjerenje;",
+				"karika — letva koja se računa iz uzvodnih;",
 				"rezerva — drugi ulaz iste karike, kad glavni ne javi (npr. Belišće iz Drávaszabolcsa umjesto iz Donjeg Miholjca);",
 				"režim — obična ili velika voda; model se za svaki uči zasebno;",
 				"analogije — povijesni dani najsličniji današnjem, čije se stvarne promjene uzmu kao procjena;",
@@ -262,7 +262,7 @@ func OpisMetode(udio int, izdaje string) []OdjeljakMetode {
 				"(uključivo istjecanje i razine akumulacija HE Varaždin, Čakovec i Dubrava) i sa stranica "+
 				"hidroloških službi susjednih država: Slovenije (ARSO), Mađarske (vizugy.hu, a kad kasni, "+
 				"DanubeHIS), Slovačke (SHMÚ), Srbije (hidmet.gov.rs), Austrije (eHYD, viadonau) i Njemačke (GKD, "+
-				"Pegelonline). Povijest stranih postaja dopunjena je iz ICPDR-ova sustava DanubeHIS (licenca CC "+
+				"Pegelonline). Povijest stranih letvi dopunjena je iz ICPDR-ova sustava DanubeHIS (licenca CC "+
 				"BY-NC-SA 4.0): ovjereni dnevni podaci od 1961. i satni od 2020., očišćeni od grešaka uređaja. "+
 				"Očitanja rjeđa od satnih premošćuju se linearno, ali ne preko "+tekstBroja(prognoza.NajveciRazmak)+
 				" sati; dulja rupa ostaje rupa."),
@@ -282,9 +282,9 @@ func OpisMetode(udio int, izdaje string) []OdjeljakMetode {
 				"kiša vrijedi za prethodni dan."),
 		),
 		detaljiM("Satni lanac — građa i procjena",
-			tekstM("Postaje su složene u lanac niz tok. Svaka postaja y ima glavni ulaz x₁, uzvodnu postaju na istoj "+
-				"vodi, i po potrebi sporedne ulaze x₂ … xₘ (pritoke, istjecanje elektrane). Postaja se računa u "+
-				"onoj veličini u kojoj je veza najčvršća, vodostaju ili protoku. Prognoza nizvodne postaje računa "+
+			tekstM("Letve su složene u lanac niz tok. Svaka letva y ima glavni ulaz x₁, uzvodnu letvu na istoj "+
+				"vodi, i po potrebi sporedne ulaze x₂ … xₘ (pritoke, istjecanje elektrane). Letva se računa u "+
+				"onoj veličini u kojoj je veza najčvršća, vodostaju ili protoku. Prognoza nizvodne letve računa "+
 				"se iz prognoza uzvodnih, pa se pogreška uzvodno nosi nizvodno i ulazi u izmjereni raspon. Svaki "+
 				"ulaz uzima se zakašnjen i zaglađen kliznim prosjekom:"),
 			formulaM("x̄ⱼ(t) = (1 / wⱼ) · Σᵢ xⱼ(t − Lⱼ − i),   i = 0 … wⱼ − 1",
@@ -307,7 +307,7 @@ func OpisMetode(udio int, izdaje string) []OdjeljakMetode {
 				"nego u godinama na kojima je lanac naučen; protok to zaobilazi."),
 		),
 		detaljiM("Satni lanac — vrhovi lanca",
-			tekstM("Za sate poslije zadnjeg mjerenja postaja na vrhu lanca drži zadnje izmjereno stanje "+
+			tekstM("Za sate poslije zadnjeg mjerenja letva na vrhu lanca drži zadnje izmjereno stanje "+
 				"(postojanost), osim gdje ima bolji izvor. Svaki takav izvor F ulazi kao promjena od zadnjeg "+
 				"mjerenja, pa se vrh nikad ne odvoji od onoga što je izmjereno:"),
 			formulaM("x(t) = x_mj(t₀) + [F(t) − F(t₀)]",
@@ -334,7 +334,7 @@ func OpisMetode(udio int, izdaje string) []OdjeljakMetode {
 				"izbačene iz lanca: pogrešku satne prognoze naših letvi na 96 sati mijenjale su za 0–3 cm."),
 		),
 		detaljiM("Satni lanac — ispravak i raspon",
-			tekstM("Razlika između modela i zadnjeg mjerenja postaje dijeli se na stalni i prolazni dio. Mjerenje "+
+			tekstM("Razlika između modela i zadnjeg mjerenja letve dijeli se na stalni i prolazni dio. Mjerenje "+
 				"smije biti staro do "+tekstBroja(prognoza.ZaostatakIspravka)+" sati. Stalni dio s je medijan "+
 				"pogreške modela u zadnja "+tekstBroja(prognoza.StalniIspravakSati)+" sata, ali samo kad je "+
 				"pogreška u tom prozoru skladna i kad letva ne raste; inače je nula. Stalni dio ostaje cijelim "+
@@ -342,7 +342,7 @@ func OpisMetode(udio int, izdaje string) []OdjeljakMetode {
 			formulaM("ŷ*(t₀ + τ) = ŷ(t₀ + τ) + s + (r₀ − s) · 2^(−τ / "+poluvrijeme+"),   r₀ = y_mj(t₀) − ŷ(t₀)",
 				`\hat{y}^{*}(t_0+\tau)=\hat{y}(t_0+\tau)+s+(r_0-s)\,2^{-\tau/`+texBroj(poluvrijeme)+`},\qquad r_0=y_{\mathrm{mj}}(t_0)-\hat{y}(t_0)`),
 			tekstM("Sustavna pogreška: prognoza je puštena unatrag kroz arhivu, izdanje svakih 12 sati, svako samo s "+
-				"onim što je tada bilo izmjereno. Za svaku postaju i doseg τ izmjerena je srednja pogreška b(τ), "+
+				"onim što je tada bilo izmjereno. Za svaku letvu i doseg τ izmjerena je srednja pogreška b(τ), "+
 				"koja se od prognoze oduzima."),
 			tekstM(fmt.Sprintf("Polovina širine raspona r(τ) je empirijski %d. percentil apsolutnog odstupanja "+
 				"pogreške od njezine srednje vrijednosti, iz iste provjere unatrag:", udio)),
@@ -353,8 +353,8 @@ func OpisMetode(udio int, izdaje string) []OdjeljakMetode {
 				"daje i pogrešku postojanosti; termin na kojem prognoza nju ne pobjeđuje pisan je svjetlije."),
 		),
 		detaljiM("Dnevni model",
-			tekstM("Uči se na dnevnim srednjacima vodostaja od 1901. Za ciljnu postaju T i njezine ulaze s (tablica "+
-				"postaja) značajke dana t su razina cilja, promjene vodostaja i kiša:"),
+			tekstM("Uči se na dnevnim srednjacima vodostaja od 1901. Za ciljnu letvu T i njezine ulaze s (tablica "+
+				"letvi) značajke dana t su razina cilja, promjene vodostaja i kiša:"),
 			formulaM("z(t) = [ 1,  h_T(t),  { Δ¹h_s(t), Δ²h_s(t) } za s ∈ {T} ∪ ulazi,  kiša ]",
 				`\mathbf z(t)=\left[1,\ h_T(t),\ \left\{\Delta^1h_s(t),\Delta^2h_s(t)\right\}_{s\in\{T\}\cup\mathrm{ulazi}},\ \mathrm{ki\check{s}a}\right]`),
 			formulaM("Δ¹h(t) = h(t) − h(t−1),   Δ²h(t) = h(t−1) − h(t−3)",
@@ -406,7 +406,7 @@ func OpisMetode(udio int, izdaje string) []OdjeljakMetode {
 				"nego oboje zajedno (ds): dnevni model je osnova, a satni lanac ugađanje. Težina satnog lanca je 1 u "+
 				"satu izdanja, 0,56 od 6. do 72. sata, a do 96. sata pada na 0; dalje je samo dnevni model (d). Na "+
 				"živim izdanjima od 26. 9. 2026. prosječna pogreška manja je za 0,3–0,5 cm, a na 76–87 valova po "+
-				"postaji od 2012. pri visokoj vodi za 0,4–2,0 cm. U vrhu vala 3. dan Batina pokaže nekoliko "+
+				"letvi od 2012. pri visokoj vodi za 0,4–2,0 cm. U vrhu vala 3. dan Batina pokaže nekoliko "+
 				"centimetara više nego uz prijelaz."),
 			tekstM("Komárom i Budimpešta imaju ugađanje u samom lancu: njihova vrijednost unaprijed je dnevni model s "+
 				"kišom i satni lanac zajedno, pa letve nizvodno računaju iz nje i kišu dobivaju kroz lanac. Komárom "+
@@ -436,24 +436,24 @@ func OpisMetode(udio int, izdaje string) []OdjeljakMetode {
 				"pokazuju satnu prognozu u 7 h s oznakom s u drugoj boji, a dani dalje od 96 sati ostaju prazni. "+
 				"Dnevna starijeg izdanja ne podmeće se uz noviju satnu."),
 			tekstM("Novo Virje, Szentborbás, Vrbovka, Moslavina i Drávaszabolcs nemaju dnevni model. Od 2. dana daju "+
-				"ih uzvodna i nizvodna postaja s dnevnim modelom: promjena koju tablica pokazuje na njima dodaje se "+
-				"vrijednosti postaje, razmjerno udaljenosti po rijeci. Na izdanjima 2024.–2025. to je bliže "+
+				"ih uzvodna i nizvodna letva s dnevnim modelom: promjena koju tablica pokazuje na njima dodaje se "+
+				"vrijednosti letve, razmjerno udaljenosti po rijeci. Na izdanjima 2024.–2025. to je bliže "+
 				"izmjerenom nego da voda ostane kakva je. Rizik: kad dnevni model susjedima najavi porast od kiše "+
 				"koji ne dođe, i ovdje je najava pogrešna. U Postavkama prognoze uprava to može isključiti."),
 			tekstM("Mađarske letve od Esztergoma do Mohácsa te Siga, Petreš, Bogojevo, Dalj, Sotin i Mohovo leže između "+
-				"dunavskih postaja s ugađanjem i nemaju dnevni model. Bez njega je uzdužni profil imao grbe: susjedi "+
+				"dunavskih letvi s ugađanjem i nemaju dnevni model. Bez njega je uzdužni profil imao grbe: susjedi "+
 				"su rasli s kišom, a one nisu. Dnevni dio zato posuđuju od susjeda (Komárom i Budimpešta, Budimpešta "+
 				"i Batina, Batina i Aljmaš, Aljmaš i Vukovar, Vukovar i Ilok), razmjerno "+
 				"udaljenosti po rijeci, i do 96. sata miješaju ga sa svojim satnim lancem istom težinom kao "+
 				"susjedi; dalje stoji samo dio iz susjeda. Siga i Petreš su iznad ušća Drave, a Aljmaš ispod, pa "+
 				"njihov dio od Aljmaša nosi i malo Drave. Nije posebno izmjereno."),
 			tekstM("Uz oznaku p raspon je raspon susjeda, utegnut po kilometru kao i vrijednost: procijenjen je, a "+
-				"ne izmjeren. Protok daje krivulja postaje (Novo Virje, Dalj); gdje je nema, nema ni protoka."),
+				"ne izmjeren. Protok daje krivulja letve (Novo Virje, Dalj); gdje je nema, nema ni protoka."),
 			tekstM("Koji model daje dane bira se u Postavkama prognoze, jednom za tablicu, grafove i Excel: "+
 				"kombinacija (zadano), samo satni lanac ili samo dnevni model. Uz samo jedan model ugađanja nema."),
 		),
 		detaljiM("Vodostaj i protok",
-			tekstM("Postaja se računa u jednoj veličini, a drugu daje važeća krivulja protoka (Q–H) postaje. Kroz "+
+			tekstM("Letva se računa u jednoj veličini, a drugu daje važeća krivulja protoka (Q–H) letve. Kroz "+
 				"krivulju se preračunaju i granice raspona, pa raspon može postati nesimetričan; tada se piše "+
 				"granicama umjesto ±. Gdje krivulje nema, nema ni druge veličine."),
 		),
@@ -533,7 +533,7 @@ func OpisMetode(udio int, izdaje string) []OdjeljakMetode {
 				"22. 10. 2026. — na Batini, Aljmašu, Vukovaru i Iloku do 96. sata satni lanac i dnevni model zajedno (oznaka ds); uz svaku vrijednost slovo kaže iz čega je; graf i tablica pokazuju isto, a šesti dan ima vrijednost i kad je izdanje bilo danju; u Postavkama prognoze jedan je izbor modela umjesto tri.",
 				"22. 10. 2026. — prognoza ne ovisi ni o jednoj tuđoj prognozi; Novo Virje, Szentborbás, Vrbovka, Moslavina i Drávaszabolcs od 2. dana slijede susjede (oznaka p); pri visokoj vodi dnevni model na Dravi preuzima ranije (Botovo od 2., Donji Miholjac od 3., Belišće od 4. dana).",
 				"10. 10. 2026. — ranija prognoza: izvoz u Excel za odabrani dan i sat.",
-				"9. 10. 2026. — upozorenja uz izdanje na stranici, u izvozu, sažetku i grafu postaje.",
+				"9. 10. 2026. — upozorenja uz izdanje na stranici, u izvozu, sažetku i grafu letve.",
 				"2. 10. 2026. — prognozu izdaje jedno računalo, a izdanje ide razmjenom ostalim računalima.",
 				"Ranije — satni lanac od 2012., dnevni model od 1901. s kišom po međuslivovima, model ispuštanja elektrana, uzdužni profil, pričuvni izračun."),
 		),
@@ -572,7 +572,7 @@ func daniDnevnogZa(letve ...string) string {
 	case naj == vrh:
 		return tekstBroja(naj) + ". dana"
 	}
-	return tekstBroja(naj) + ". do " + tekstBroja(vrh) + ". dana, već prema postaji"
+	return tekstBroja(naj) + ". do " + tekstBroja(vrh) + ". dana, već prema letvi"
 }
 
 // letveMetode slaže tablicu postaja: ulazi lanca iz namještenih pojasa,
@@ -706,7 +706,7 @@ func (h *PrognozeHandler) metoda(r *http.Request) PrognozeMetodaData {
 	}
 	pojasi, promasaji := c.Namjesteno()
 	if data.Nema || len(pojasi) == 0 {
-		m.BezLetvi = "Tablica postaja čita se iz baze prognoza, a ona još nema namještenog lanca."
+		m.BezLetvi = "Tablica letvi čita se iz baze prognoza, a ona još nema namještenog lanca."
 		return m
 	}
 	postaje := h.postaje(r.Context())

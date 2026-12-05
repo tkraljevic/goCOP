@@ -353,7 +353,7 @@ var (
 	oznakaSatnog      = OznakaModela{Tekst: "s", Naslov: "iz satnog lanca"}
 	oznakaDnevnog     = OznakaModela{Tekst: "d", Naslov: "iz dnevnog modela"}
 	oznakaKombinacije = OznakaModela{Tekst: "ds", Naslov: "satni lanac i dnevni model zajedno"}
-	oznakaSusjeda     = OznakaModela{Tekst: "p", Naslov: "iz susjednih postaja s dnevnim modelom; raspon je procijenjen iz susjeda"}
+	oznakaSusjeda     = OznakaModela{Tekst: "p", Naslov: "iz susjednih letvi s dnevnim modelom; raspon je procijenjen iz susjeda"}
 )
 
 // Model kaže koji je model dao vrijednost dana, za skriveni redak izvoza.
