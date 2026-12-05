@@ -2,7 +2,7 @@
 {{define "obrana_nacin"}}{{if .Obrana}}
 <div class="obrana-nacin">
   {{range .Obrana}}{{if or (not $.Filtar.Sektor) (eq .Sektor $.Filtar.Sektor)}}<div class="obrana-sektor {{if .Aktivna}}aktivna{{else}}preventivna{{end}}">
-    {{icon "shield"}} <span>{{if .Aktivna}}<strong>{{term "sektor"}} {{.Sektor}}: aktivna obrana</strong> · <a href="/dnevnici/{{.Dnevnik.ID}}">{{.Dnevnik.DisplayTitle}} →</a>{{else}}<strong>{{term "sektor"}} {{.Sektor}}: preventivna obrana</strong> · nema otvorenog dnevnika COP-a, pa se stupnjevi ne proglašavaju; voditelj COP-a otvara <a href="/dnevnici/novi-cop?centar={{.Sektor}}">dnevnik</a>{{end}}</span>
+    {{icon "shield"}} <span>{{if .Aktivna}}<strong>{{term "sektor"}} {{.Sektor}}: aktivna obrana</strong> · <a href="/dnevnici/{{.Dnevnik.ID}}">{{.Dnevnik.DisplayTitle}} →</a>{{else}}<strong>{{term "sektor"}} {{.Sektor}}: preventivna obrana</strong> · nema otvorenog dnevnika COP-a, pa se stadiji ne proglašavaju; voditelj COP-a otvara <a href="/dnevnici/novi-cop?centar={{.Sektor}}">dnevnik</a>{{end}}</span>
   </div>{{end}}{{end}}
 </div>
 {{end}}{{end}}

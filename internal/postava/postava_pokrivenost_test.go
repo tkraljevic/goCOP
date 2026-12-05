@@ -372,9 +372,10 @@ func TestKopirajGreske(t *testing.T) {
 func TestPocistiOstavljaNajnovije(t *testing.T) {
 	dir := t.TempDir()
 	for _, n := range []string{
-		"gocop-20261001-000000-a.db", "gocop-20261001-000000-a.db-wal",
-		"gocop-20261002-000000-b.db", "gocop-20261003-000000-c.db",
-		"drugo.db", // nije kopija, ne dira se
+		"gocop-20261001-000000-a.db", "gocop-20261001-000000-a.db-wal", "gocop-20261001-000000-a.db-shm",
+		"gocop-20261002-000000-b.db", "gocop-20261003-000000-c.db", "gocop-20261003-000000-c.db-shm",
+		"gocop-20260901-000000-0.0.64-alfa.db-shm", "gocop-20260902-000000-0.0.68-alfa.db-journal",
+		"drugo.db", "drugo.db-shm", // nije kopija, ne dira se
 	} {
 		zapisi(t, filepath.Join(dir, n), "x")
 	}
@@ -386,7 +387,9 @@ func TestPocistiOstavljaNajnovije(t *testing.T) {
 	for _, s := range stavke {
 		imena = append(imena, s.Name())
 	}
-	zelim := "drugo.db gocop-20261002-000000-b.db gocop-20261003-000000-c.db"
+	// pomoćne datoteke obrisane kopije i one kojima je kopija davno
+	// obrisana nestaju, a -shm kopije koja ostaje ostaje
+	zelim := "drugo.db drugo.db-shm gocop-20261002-000000-b.db gocop-20261003-000000-c.db gocop-20261003-000000-c.db-shm"
 	if strings.Join(imena, " ") != zelim {
 		t.Errorf("ostalo %v", imena)
 	}

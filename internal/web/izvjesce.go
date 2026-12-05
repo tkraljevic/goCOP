@@ -236,7 +236,7 @@ func (iz IzvjesceLetve) proglaseneObrane(d *docx.Dokument) {
 	}
 	d.Poglavlje("Obrane vođene po ovoj letvi")
 	d.Odlomak("Obrane koje je netko doista proglasio. Ista letva mjerodavna je za više dionica, " +
-		"a obrana se proglašava po dionici, pa u istom valu svaka može biti na svom stupnju.")
+		"a obrana se proglašava po dionici, pa u istom valu svaka može biti na svom stadiju.")
 	var redci [][]string
 	for _, e := range iz.Episodes {
 		do := "traje"
@@ -252,7 +252,7 @@ func (iz IzvjesceLetve) proglaseneObrane(d *docx.Dokument) {
 			e.Phase.Label(),
 		})
 	}
-	d.Tablica([]string{"Dionica", "Od", "Do", "Trajanje", "Vrh", "Najviši stupanj"}, redci)
+	d.Tablica([]string{"Dionica", "Od", "Do", "Trajanje", "Vrh", "Najviši stadij"}, redci)
 }
 
 func (iz IzvjesceLetve) pragovi(d *docx.Dokument) {
@@ -262,7 +262,7 @@ func (iz IzvjesceLetve) pragovi(d *docx.Dokument) {
 	d.Poglavlje("Pragovi obrane od poplava")
 	// Protok stoji uz svoj prag, spojen po centimetrima još u rukovatelju —
 	// izvješće ga ne traži po nazivu stupnja, jer je naziv tekst za prikaz.
-	glave := []string{"Stupanj", "Vodostaj", "Kota vodne plohe"}
+	glave := []string{"Stadij", "Vodostaj", "Kota vodne plohe"}
 	imaQ := imaProtok(iz.PragoviKote)
 	if imaQ {
 		glave = append(glave, "Protok po krivulji")
@@ -319,7 +319,7 @@ func (iz IzvjesceLetve) ekstremi(d *docx.Dokument) {
 	}
 	d.Tablica([]string{"Vrsta", "Vodostaj", "Datum", "Podrijetlo", "Izvor i način"}, redci)
 	d.Napomena("Vrijednost koja nije izmjerena na ovoj letvi ne ulazi u pragove " +
-		"ni u izračun stupnja obrane.")
+		"ni u izračun stadija obrane.")
 }
 
 func (iz IzvjesceLetve) povratni(d *docx.Dokument) {
@@ -423,7 +423,7 @@ func (iz IzvjesceLetve) valoviObrane(d *docx.Dokument) {
 		d.Napomena(fmt.Sprintf("Računato na %s mjerenja od %d. do %d. "+
 			"„U stanju“ se broji kao u obrascu obrane — stanja se ne preklapaju, pa dok traje "+
 			"redovna obrana pripremno stanje ne teče, a kad se redovna prekine pripremno se "+
-			"nastavlja. „Iznad praga“ broji sve vrijeme iznad te kote, uključujući i više stupnjeve.",
+			"nastavlja. „Iznad praga“ broji sve vrijeme iznad te kote, uključujući i više stadije.",
 			brojHR(iz.ValoviNiz.Zapisa), iz.ValoviNiz.Od.Year(), iz.ValoviNiz.Do.Year()))
 	}
 
@@ -431,7 +431,7 @@ func (iz IzvjesceLetve) valoviObrane(d *docx.Dokument) {
 	if len(najvisi) == 0 {
 		return
 	}
-	glave := []string{"Val", "Vrh", "Najviši stupanj"}
+	glave := []string{"Val", "Vrh", "Najviši stadij"}
 	for _, z := range iz.ValoviZbroj {
 		glave = append(glave, z.Stupanj.Label())
 	}
@@ -599,7 +599,7 @@ func (iz IzvjesceLetve) ocitanjaPoglavlje(d *docx.Dokument) {
 		glave = append(glave, naslovProtoka(iz.Ocitanja))
 	}
 	if imaStupanj {
-		glave = append(glave, "Stupanj obrane")
+		glave = append(glave, "Stadij obrane")
 	}
 	glave = append(glave, "Očitao", "Odakle")
 	if imaNapomenu {

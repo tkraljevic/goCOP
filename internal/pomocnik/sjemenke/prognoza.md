@@ -49,6 +49,16 @@ stiglo s drugog računala), kad je izračunato i kad je namješten model
 star. `display_mode` kaže koji model daje dane na zaslonu (način prikaza
 iz postavki prognoze).
 
+## Danas, sutra, prekosutra
+
+Sada je `current_time` (dan `current_day`), a ne `computed_at` (kad je
+izdanje izračunato). „Sutra” je sljedeći kalendarski dan od
+`current_time`, ne +24 h od izdanja:
+uzmi točku kojoj `day` kaže sutra. Za dan bez oznake napiši datum.
+U `daily_model`, u kiši po danima (`by_day`) i u porastu letava uz kišu
+`day` je broj dana od izdanja, ne „sutra”. Dan riječima uz dnevni model i
+uz porast je `ends_day`; kiša po danima ga nema, pa za nju napiši datum.
+
 ## Što stoji na zaslonu
 
 Broj koji korisnik vidi na stranici Prognoze je `screen` (24, 48, 72 i
@@ -95,8 +105,10 @@ ne vidi.
   broj rezerva, −1 bez svježeg ulaza). `transferred` je prognoza
   prenesena s naših letava.
 - `stations_without_forecast` su letve izdanja bez prognoze i zašto (nema
-  mjerenja, nije spojena sa živom vodom). Kad letve nema u izdanju
-  (`in_issue` netočno), to reci i ne izmišljaj brojke.
+  mjerenja, nije spojena sa živom vodom, ili dnevni model nije imao pune
+  dane jer letvi ili ulazu fale mjerenja ili nema kiše sliva). Jedna letva
+  je jedna stavka; više razloga stoji u istoj rečenici. Kad letve nema
+  u izdanju (`in_issue` netočno), to reci i ne izmišljaj brojke.
 - Kad uzvodna letva (ulaz) i sama letva nemaju novih mjerenja, izdanje ih
   čeka do 12 sati: prognoza se tada izdaje za raniji sat. Kad kasne dulje od
   12 sati, letva u tom izdanju nema prognoze, a ostale letve idu dalje.
@@ -120,14 +132,22 @@ greška našeg izdanja. Tuđa prognoza ima svoj raspon (±).
   pragovima i koliko je rijetko, i na kojim će letvama porasti voda.
 - `level` je razina kiše: 0 bez upozorenja, 1 žuto, 2 narančasto,
   3 crveno. Riječima je u `level_color`; prepiši je, ne prevodi broj sam.
-- `by_day` je kiša svakog dana posebno, ne zbroj za 48 sati. Zbroj za
-  48 sati je `next_48h_mm`, a za dane izdanja `fell_last_7_days_mm` i
-  `forecast_next_6_days_mm`.
+- `by_day` je kiša svakog dana posebno, ne zbroj: `day_from_issue` je
+  broj dana od izdanja (0 i manje palo, 1–6 prognoza), a `ends_at` kad
+  završava tih 24 sata. Zbrojeve alat daje
+  gotove: palo u 24 i 72 sata do sada je `fell_24h_mm` i `fell_72h_mm`,
+  očekuje se u 48 sati `next_48h_mm`, a za dane izdanja
+  `fell_last_7_days_mm` i `forecast_next_6_days_mm`. Na pitanje „koliko
+  je palo zadnja tri dana” uzmi `fell_72h_mm`; dane iz `by_day` ne
+  zbrajaj.
 - `get_snow` daje snijeg na tlu u alpskim slivovima (mm vode), razinu
   prema pragovima za 3, 5 i 10 zima i udio istog doba ranijih godina koji je manji.
   `same_season_below_pct` 80 znači više snijega nego u 80 % dana istog
   doba ranijih godina, a ne 80 % snijega. Rečenicu za to daje
-  `same_season_note`, a `how_to_read` kaže kako čitati ostale brojke. Kad je
+  `same_season_note`, a `how_to_read` kaže kako čitati ostale brojke.
+  Koji je prag prijeđen već kaže `level` (1 prag za 3 zime, 2 za 5, 3 za
+  10, 0 ispod svih) s `once_in_winters`; ne uspoređuj sam
+  `snow_water_mm` s `thresholds_mm`. Kad je
   `alarm` upaljen („Kiša i topljenje na puno snijega!”), to stavi na
   početak odgovora s razlogom (koliko vode stiže idućih 5 dana i koliko
   je od toga otopljeni snijeg).

@@ -64,7 +64,9 @@ func (p KrajnostiPomocnika) Krajnosti(ctx context.Context, st models.Station) po
 		sazetak, _ = a.SazetakZapamcen(ctx, st.Code) // bez arhive ostaju krajnosti iz očitanja
 	}
 	var out pomocnik.KrajnostiLetve
-	out.Najvisi, out.Najnizi = izmjereneKrajnosti(ctx, a, st.Code, h.krajnostiLetve(ctx, st, sazetak))
+	krajnosti, izostavljeno := h.krajnostiLetve(ctx, st, sazetak)
+	out.Najvisi, out.Najnizi = izmjereneKrajnosti(ctx, a, st.Code, krajnosti)
+	out.Izostavljeno = izostavljeno
 	if jeAkumulacija(st) || strings.HasPrefix(st.Code, "he-") {
 		out.Najnizi = nil
 	}

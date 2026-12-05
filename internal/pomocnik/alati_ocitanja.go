@@ -3,7 +3,9 @@ package pomocnik
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"math"
+	"sort"
 	"strings"
 	"time"
 
@@ -17,9 +19,18 @@ import (
 const (
 	zadanoRazdoblje   = 7 * 24 * time.Hour
 	najduljeRazdoblje = 31 * 24 * time.Hour
+	najviseDana       = int(najduljeRazdoblje / (24 * time.Hour))
+	najviseSati       = int(najduljeRazdoblje / time.Hour)
 	zadanoOcitanja    = 500
 	najviseOcitanja   = 2000
 )
+
+// najviseBajtovaOcitanja je najveći odgovor get_readings, u bajtovima JSON-a.
+// Letva s desetminutnim očitanjima ima ih za tjedan preko tisuću, a već 500
+// redaka s protokom i fazom ima oko 98 KB, pa bi opća granica
+// (NajviseRezultata) uredan upit odbila. Alat se zato sam skrati, na tri
+// četvrtine opće granice, mjereno na JSON-u kakav ide modelu (uzDane).
+const najviseBajtovaOcitanja = NajviseRezultata * 3 / 4
 
 // kasniNakon: zadnje očitanje starije od toga kasni (kao popis Očitanja,
 // models.GaugeSummary.Stale); na terenu se čita svako jutro
@@ -36,6 +47,8 @@ func alatGetReadings(iz IzvoriOcitanja) Alat {
 			`"station":{"type":"string","description":"šifra ili ime letve"},` +
 			`"from":{"type":"string","description":"početak, YYYY-MM-DD ili YYYY-MM-DDTHH:MM (naše vrijeme); izostavi za zadnjih 7 dana"},` +
 			`"to":{"type":"string","description":"kraj, isti oblik; zadano sada; sam datum znači do kraja dana"},` +
+			`"hours":{"type":"integer","minimum":1,"maximum":744,"description":"umjesto from: zadnjih toliko sati do kraja"},` +
+			`"days":{"type":"integer","minimum":1,"maximum":31,"description":"umjesto from: zadnjih toliko dana do kraja"},` +
 			`"limit":{"type":"integer","minimum":1,"maximum":2000,"description":"najviše očitanja (zadano 500)"}},` +
 			`"required":["station"],"additionalProperties":false}`),
 		Izvedi: iz.getReadings,
@@ -60,6 +73,8 @@ type upitOcitanja struct {
 	Station string `json:"station"`
 	From    string `json:"from"`
 	To      string `json:"to"`
+	Hours   int    `json:"hours"`
+	Days    int    `json:"days"`
 	Limit   int    `json:"limit"`
 }
 
@@ -126,12 +141,64 @@ func (iz IzvoriOcitanja) getReadings(ctx context.Context, _ Korisnik, ulaz json.
 	}
 	out := OdgovorOcitanja{Station: letvaKratko(*st), From: od.In(models.Zagreb), To: do.In(models.Zagreb),
 		Total: len(sva), Readings: []OcitanjeJa{}}
-	out.Truncated = len(sva) > u.granica()
 	for _, rd := range sva[:min(len(sva), u.granica())] {
 		out.Readings = append(out.Readings, iz.ocitanjeJa(st, rd))
 	}
-	out.Note = napomenaPraznog(out.Total, "proširi razdoblje (najviše 31 dan)")
-	return out, nil
+	return out, skratiNaVelicinu(&out, najviseBajtovaOcitanja, iz.Sat())
+}
+
+// skratiNaVelicinu ostavi najnovija očitanja koja stanu u najvise bajtova
+// JSON-a cijelog odgovora, sa svim njegovim poljima i s onim što poziv
+// doda iza alata (current_time, current_day i dan uz vremena, uzDane uz
+// sadašnji trenutak sad). Dira samo popis, truncated i napomenu: ukupan
+// broj i sve što se računa iz cijelog razdoblja ostaje za cijelo razdoblje.
+func skratiNaVelicinu(out *OdgovorOcitanja, najvise int, sad time.Time) error {
+	svi := out.Readings
+	var greska error
+	velicina := func(n int) int {
+		out.Readings = svi[:n]
+		out.Truncated = n < out.Total
+		out.Note = napomenaOcitanja(*out)
+		b, err := json.Marshal(out)
+		if greska == nil {
+			greska = err
+		}
+		return len(uzDane(b, sad))
+	}
+	velicina(staneNajvise(len(svi), najvise, velicina))
+	return greska
+}
+
+// staneNajvise je najveći broj prvih k od n stavki popisa s kojim odgovor
+// ima najviše najvise bajtova; velicina(k) je veličina odgovora s prvih k.
+// Kad ne stane ni jedna, 0. Odgovor raste sa svakom stavkom, pa se traži
+// raspolavljanjem.
+func staneNajvise(n, najvise int, velicina func(k int) int) int {
+	if velicina(n) <= najvise {
+		return n
+	}
+	// prvi broj stavki koji više ne stane; stane jedan manje
+	return max(sort.Search(n, func(k int) bool { return velicina(k) > najvise })-1, 0)
+}
+
+// napomenaOcitanja: uz prazan popis kako ga proširiti, a uz skraćen koliko
+// je starijih očitanja izostavljeno i kako do njih. to je vrijeme samog
+// zadnjeg prikazanog očitanja, u sekundama i zaokruženo naviše: kraj
+// razdoblja je uključen, pa se to očitanje ponovi, ali se drugo iz iste
+// minute (ručno i uređaj u 7:00) ne preskoči.
+func napomenaOcitanja(out OdgovorOcitanja) string {
+	if !out.Truncated {
+		return napomenaPraznog(out.Total, "proširi razdoblje (najviše 31 dan)")
+	}
+	do := out.To
+	if n := len(out.Readings); n > 0 {
+		do = out.Readings[n-1].At
+	}
+	if do.Nanosecond() != 0 {
+		do = do.Truncate(time.Second).Add(time.Second)
+	}
+	return fmt.Sprintf("Izostavljeno je %d starijih od %d očitanja; za njih pozovi ponovno s to=%s ili s kraćim razdobljem (from/to). Zadnje prikazano očitanje tada dođe još jednom.",
+		out.Total-len(out.Readings), out.Total, do.In(models.Zagreb).Format("2006-01-02T15:04:05"))
 }
 
 // granica je broj očitanja u odgovoru: od 1 do najviseOcitanja, zadano
@@ -146,11 +213,14 @@ func (u upitOcitanja) granica() int {
 // razdoblje: od–do u našem vremenu; zadano zadnjih 7 dana do sada,
 // najdulje 31 dan
 func (u upitOcitanja) razdoblje(sad time.Time) (time.Time, time.Time, error) {
+	if err := u.provjeriPocetak(); err != nil {
+		return time.Time{}, time.Time{}, err
+	}
 	do, err := trenutakIli(u.To, true, sad)
 	if err != nil {
 		return time.Time{}, time.Time{}, err
 	}
-	od, err := trenutakIli(u.From, false, do.Add(-zadanoRazdoblje))
+	od, err := trenutakIli(u.From, false, u.pocetak(do))
 	if err != nil {
 		return time.Time{}, time.Time{}, err
 	}
@@ -158,11 +228,49 @@ func (u upitOcitanja) razdoblje(sad time.Time) (time.Time, time.Time, error) {
 		return time.Time{}, time.Time{}, upita("Početak razdoblja (from) je iza kraja (to). Pozovi ponovno s from prije to.")
 	}
 	// u kalendarskim danima, ne u satima: cijeli listopad (1.–31., do
-	// 23:59:59) ima 744 sata i još sat zbog prelaska na zimsko vrijeme
-	if do.After(od.AddDate(0, 0, int(najduljeRazdoblje/(24*time.Hour)))) {
+	// 23:59:59) ima 744 sata i još sat zbog prelaska na zimsko vrijeme.
+	// hours i days su već provjereni gore: 744 sata preko prelaska na
+	// ljetno vrijeme su kalendarski 31 dan i sat, a dopušteni su.
+	if strings.TrimSpace(u.From) != "" && do.After(od.AddDate(0, 0, najviseDana)) {
 		return time.Time{}, time.Time{}, upita("Razdoblje je dulje od 31 dan. Podijeli ga u više poziva od najviše 31 dan.")
 	}
 	return od, do, nil
+}
+
+// provjeriPocetak: hours i days u granicama sheme, i samo jedno od from,
+// hours i days
+func (u upitOcitanja) provjeriPocetak() error {
+	if u.Hours < 0 || u.Hours > najviseSati || u.Days < 0 || u.Days > najviseDana {
+		return upita("hours je od 1 do 744, days od 1 do 31. Za dulje razdoblje zadaj from i to, najviše 31 dan po pozivu.")
+	}
+	if u.pocetaka() > 1 {
+		return upita("Zadaj samo jedno od from, hours i days: hours ili days za zadnje sate ili dane, from za određeni početak.")
+	}
+	return nil
+}
+
+// pocetaka je koliko je od from, hours i days zadano
+func (u upitOcitanja) pocetaka() int {
+	n := 0
+	for _, da := range []bool{strings.TrimSpace(u.From) != "", u.Hours > 0, u.Days > 0} {
+		if da {
+			n++
+		}
+	}
+	return n
+}
+
+// pocetak je zadani početak razdoblja kad nema from: zadnjih hours sati ili
+// days dana do kraja (zadaje se samo jedno), inače zadnjih 7 dana. Model ne mora znati današnji
+// datum (na ispitu 4. 12. 2026. tražio je očitanja iz 2024.).
+func (u upitOcitanja) pocetak(do time.Time) time.Time {
+	switch {
+	case u.Hours > 0:
+		return do.Add(-time.Duration(u.Hours) * time.Hour)
+	case u.Days > 0:
+		return do.AddDate(0, 0, -u.Days)
+	}
+	return do.Add(-zadanoRazdoblje)
 }
 
 // trenutakIli čita trenutak, a prazan je zadano
@@ -261,7 +369,8 @@ func vrstaIzvora(rd models.Reading) string {
 
 // OdgovorZadnjih je odgovor alata get_latest_readings
 type OdgovorZadnjih struct {
-	AskedAt         time.Time  `json:"asked_at"`
+	CurrentTime     time.Time  `json:"current_time"`
+	CurrentDay      string     `json:"current_day"`
 	Total           int        `json:"total"`
 	WithoutReadings int        `json:"without_readings"`
 	Stations        []ZadnjeJa `json:"stations"`
@@ -294,7 +403,7 @@ func (iz IzvoriOcitanja) getLatestReadings(ctx context.Context, _ Korisnik, ulaz
 		return nil, err
 	}
 	sad := iz.Sat()
-	out := OdgovorZadnjih{AskedAt: sad.In(models.Zagreb), Stations: []ZadnjeJa{}}
+	out := OdgovorZadnjih{CurrentTime: sad.In(models.Zagreb), CurrentDay: danRijecima(sad), Stations: []ZadnjeJa{}}
 	for _, l := range letve {
 		if !f.prolazi(l) {
 			continue

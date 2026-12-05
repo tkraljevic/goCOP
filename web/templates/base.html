@@ -579,11 +579,11 @@
      zašto. */}}
 {{define "dnevnikRadnje"}}
 {{$j := .Journal}}
-{{if not .IzvornikCOP.NijeOvdje}}<a href="/dnevnici/{{$j.ID}}/dnevnik.pdf" class="btn btn-link" title="Renderirani dnevnik za ispis i ovjeru">PDF</a>{{end}}
+{{if not .IzvornikCOP.NijeOvdje}}<a href="/dnevnici/{{$j.ID}}/dnevnik.pdf" class="btn btn-link" title="Dnevnik kao PDF, za ispis i ovjeru">PDF</a>{{end}}
 <a href="/dnevnici/{{$j.ID}}/dnevnik.xlsx{{if .Podrucje}}?podrucje={{.Podrucje}}{{end}}" class="btn btn-link" title="Podaci dnevnika za analizu">Excel</a>
-{{if and .CanManage (not $j.Ovjeren)}}<a href="/dnevnici/{{$j.ID}}/edit" class="btn btn-link">Zaglavlje</a>{{end}}
+{{if and .CanManage (not $j.Ovjeren)}}<a href="/dnevnici/{{$j.ID}}/edit" class="btn btn-link">Uredi zaglavlje</a>{{end}}
 {{if and .UpravaCentra (not $j.Ovjeren)}}<form method="POST" action="/dnevnici/{{$j.ID}}/obrisi" class="d-inline"
-  onsubmit="return confirm('Obrisati dnevnik „{{$j.DisplayTitle}}“ sa svim zapisima i dežurstvima? U knjizi verzija ostaje arhiviran, ali s popisa nestaje.');"><button type="submit" class="btn btn-link">Obriši</button></form>{{end}}
+  onsubmit="return confirm('Obrisati dnevnik „{{$j.DisplayTitle}}“ sa svim zapisima i dežurstvima? Nestaje s popisa, a program ga i dalje pamti.');"><button type="submit" class="btn btn-link">Obriši dnevnik</button></form>{{end}}
 {{end}}
 
 {{/* Trake o ovjeri i prijepisu stoje iznad kartica; puni ih stranica Zapisi

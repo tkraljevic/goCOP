@@ -72,7 +72,7 @@
       {{if .Latest.TempC}} · voda <strong>{{brojHRf (deref .Latest.TempC) 1}} °C</strong>{{end}}
       {{if .Latest.RainMm}} · kiša <strong>{{brojHRf (deref .Latest.RainMm) 1}} mm</strong>{{end}}
       {{with .Latest.OpisLeda}} · led <strong>{{.}}</strong>{{end}}
-      {{if not .Station}}{{if .Latest.FlowM3s}} · protok <strong>{{brojHRf (deref .Latest.FlowM3s) 1}} m³/s</strong> izmjereno{{else}}{{with protokHR .Krivulje .Latest.LocalTime .Latest.LevelCm}} · <strong>{{.}} m³/s</strong> <span title="procjena iz HQ krivulje">iz krivulje</span> {{if protokIzvan $.Krivulje $.Latest.LocalTime $.Latest.LevelCm}}<span class="badge badge-inactive" title="vodostaj je do {{prosirenjeKrivulje}} cm izvan raspona u kojem je krivulja umjerena; procjena je produljenje rubnog odsječka">izvan raspona krivulje</span>{{end}}{{end}}{{end}}{{end}}
+      {{if not .Station}}{{if .Latest.FlowM3s}} · protok <strong>{{brojHRf (deref .Latest.FlowM3s) 1}} m³/s</strong> {{opisProtoka .Latest.FlowMethod .Latest.FlowNote}}{{else}}{{with protokHR .Krivulje .Latest.LocalTime .Latest.LevelCm}} · <strong>{{.}} m³/s</strong> <span title="procjena iz HQ krivulje">iz krivulje</span> {{if protokIzvan $.Krivulje $.Latest.LocalTime $.Latest.LevelCm}}<span class="badge badge-inactive" title="vodostaj je do {{prosirenjeKrivulje}} cm izvan raspona u kojem je krivulja umjerena; procjena je produljenje rubnog odsječka">izvan raspona krivulje</span>{{end}}{{end}}{{end}}{{end}}
       {{if .Latest.StructureState}} · {{.Latest.StateLabel}}{{end}}
       {{if .Latest.Gate}} · zapornica {{.Latest.GateLabel}}{{end}}
       {{if .Latest.Observer}} · očitao {{.Latest.Observer}}{{end}}
@@ -81,7 +81,7 @@
     {{if and .Station .Latest.LevelCm}}
     <div class="letva-plocice">
       {{range .Station.Kote (intOf .Latest.LevelCm)}}<div class="letva-plocica"><span>Kota vode</span><strong>{{brojHRf .Kota 2}} m n. m.</strong> <small>{{.Sustav}}</small></div>{{end}}
-      {{if $.Latest.FlowM3s}}<div class="letva-plocica"><span>Protok</span><strong>{{brojHRf (deref $.Latest.FlowM3s) 1}} m³/s</strong> <small>izmjereno</small></div>
+      {{if $.Latest.FlowM3s}}<div class="letva-plocica"><span>Protok</span><strong>{{brojHRf (deref $.Latest.FlowM3s) 1}} m³/s</strong> <small>{{opisProtoka $.Latest.FlowMethod $.Latest.FlowNote}}</small></div>
       {{else}}{{with protokHR $.Krivulje $.Latest.LocalTime $.Latest.LevelCm}}<div class="letva-plocica"><span>Protok</span><strong>≈ {{.}} m³/s</strong> <small>iz krivulje protoka{{if protokIzvan $.Krivulje $.Latest.LocalTime $.Latest.LevelCm}}, izvan raspona krivulje{{end}}</small></div>{{end}}{{end}}
     </div>
     {{end}}
@@ -162,7 +162,7 @@
   <div class="odjeljak-glava">
     <h2>{{icon "history"}} Svježa očitanja <span class="reg-chip">{{.Count}}</span>{{if .Followed}} <span class="reg-chip">{{icon "download"}} povijest se čuva</span>{{end}}</h2>
     {{if and .Station .SmijeProglasiti (.Sees "dnevnici")}}
-    <a href="/akti/novi?station={{.Station.ID}}" class="btn btn-secondary btn-sm" title="Rješenje ili obavijest o uspostavi ili prekidu stupnja obrane po ovom vodomjeru">{{icon "file-text"}} Proglasi / prekini</a>
+    <a href="/akti/novi?station={{.Station.ID}}" class="btn btn-secondary btn-sm" title="Rješenje ili obavijest o uspostavi ili prekidu stadija obrane po ovom vodomjeru">{{icon "file-text"}} Proglasi / prekini</a>
     {{end}}
     {{if and .Station .JavniURL .CanEdit}}
     <form method="POST" action="/readings/station/{{.Station.ID}}/javni" class="m-0">

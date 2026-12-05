@@ -200,7 +200,7 @@
 {{else}}
 <section class="list-kartica akt-preventivna cop-preventivna">
   <h2>{{icon "shield"}} {{if $st.Sektor}}{{term "sektor"}} {{$st.Sektor}}{{else}}Svi sektori{{end}}: preventivna obrana</h2>
-  <p>Nema otvorenog dnevnika COP-a, pa se stupnjevi ne proglašavaju. Otvoreni dnevnik znači da je {{terml "sektor"}} u aktivnoj obrani i da se stupnjevi smiju proglašavati.</p>
+  <p>Nema otvorenog dnevnika COP-a, pa se stadiji ne proglašavaju. Otvoreni dnevnik znači da je {{terml "sektor"}} u aktivnoj obrani i da se stadiji smiju proglašavati.</p>
   {{if $st.Otvara}}<div class="akt-preventivna-gumbi"><a class="btn btn-primary" href="/dnevnici/novi-cop{{if $st.Sektor}}?centar={{$st.Sektor}}{{end}}">Otvori dnevnik COP-a</a></div>{{end}}
 </section>
 {{end}}
