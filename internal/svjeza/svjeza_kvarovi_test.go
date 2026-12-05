@@ -29,7 +29,8 @@ func praznaBaza(t *testing.T, upiti ...string) *sql.DB {
 	return d
 }
 
-// Kvar baze, stabla ili tablice prekida ulaganje greškom, a ne tiho.
+// Kvar baze, stabla ili tablice prekida ulaganje greškom, a ne tiho. Kvar
+// jedne letve ne prekida ulaganje, nego letva ide među preskočene.
 func TestUlaganjeJaviKvar(t *testing.T) {
 	sada := zg(2026, 11, 25, 1)
 	zatvorena := praznaBaza(t)
@@ -56,17 +57,18 @@ func TestUlaganjeJaviKvar(t *testing.T) {
 		t.Error("stablo koje je datoteka bez greške")
 	}
 
-	// zatečeni niz u stablu koji se ne da pročitati: dopuna odbije upis
+	// zatečeni niz u stablu koji se ne da pročitati: dopuna odbije upis, a
+	// letva se preskoči
 	dani(t, u, "proba", javnivodostaji.Podrijetlo, zg(2026, 11, 20, 0), 100)
 	pokvaren := filepath.Join(koren, "dunav", "proba", "proba_hv-uzivo_vodostaj_satni_2026.csv")
 	if err := os.WriteFile(pokvaren, []byte("vrijeme_utc;vodostaj_cm\nnije-datum;1\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := u.Ulozi(sada, true, false); err == nil || !strings.Contains(err.Error(), "proba") {
-		t.Errorf("pokvaren niz: %v", err)
+	if iz, err := u.Ulozi(sada, true, false); err != nil || !preskocenaSamo(iz, "proba") {
+		t.Errorf("pokvaren niz: %+v %v", iz, err)
 	}
 
-	// točka: pokvaren zatečeni niz isto tako
+	// točka: pokvaren zatečeni niz javlja grešku s imenom točke
 	if _, err := u.Oborine.Exec(`INSERT INTO satne (kisomjer, sat, oborina, snijeg, temperatura, prognoza, preuzeto)
 		VALUES ('k-proba-1', ?, 1, 0, 3, 0, 0)`, zg(2026, 11, 24, 10).Unix()/3600); err != nil {
 		t.Fatal(err)
@@ -75,9 +77,14 @@ func TestUlaganjeJaviKvar(t *testing.T) {
 	if err := os.WriteFile(pokvarena, []byte("vrijeme_utc;oborina_mm\nnije-datum;1\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := u.Ulozi(sada, false, true); err == nil {
-		t.Error("pokvaren niz točke bez greške")
+	if _, err := u.Ulozi(sada, false, true); err == nil || !strings.Contains(err.Error(), "k-proba-1") {
+		t.Errorf("pokvaren niz točke: %v", err)
 	}
+}
+
+// preskocenaSamo javlja je li u ulaganju preskočena samo letva, s razlogom.
+func preskocenaSamo(iz Ishod, letva string) bool {
+	return len(iz.Preskocene) == 1 && iz.Preskocene[0].Letva == letva && iz.Preskocene[0].Greska != nil
 }
 
 // Tablice koje nisu kakve ulaganje očekuje javljaju se greškom.
@@ -100,14 +107,14 @@ func TestUlaganjeTabliceSKvarom(t *testing.T) {
 	if _, err := (&Ulagac{Baza: praznaBaza(t), Koren: koren}).Ulozi(sada, true, false); err == nil {
 		t.Error("bez tablice očitanja bez greške")
 	}
-	// očitanja bez stupaca vrijednosti
-	if _, err := (&Ulagac{Baza: praznaBaza(t, ocitanja...), Koren: koren}).Ulozi(sada, true, false); err == nil {
-		t.Error("očitanja bez stupaca bez greške")
+	// očitanja bez stupaca vrijednosti: letva se preskoči s razlogom
+	if iz, err := (&Ulagac{Baza: praznaBaza(t, ocitanja...), Koren: koren}).Ulozi(sada, true, false); err != nil || !preskocenaSamo(iz, "proba") {
+		t.Errorf("očitanja bez stupaca: %+v %v", iz, err)
 	}
-	// evidencija ulaganja s drugim stupcima
+	// evidencija ulaganja s drugim stupcima: isto
 	staraEvidencija := `CREATE TABLE svjeza_arhiva (kljuc TEXT)`
-	if _, err := (&Ulagac{Baza: praznaBaza(t, append(ocitanja, staraEvidencija)...), Koren: koren}).Ulozi(sada, true, false); err == nil {
-		t.Error("kriva evidencija bez greške")
+	if iz, err := (&Ulagac{Baza: praznaBaza(t, append(ocitanja, staraEvidencija)...), Koren: koren}).Ulozi(sada, true, false); err != nil || !preskocenaSamo(iz, "proba") {
+		t.Errorf("kriva evidencija: %+v %v", iz, err)
 	}
 	// točke: bez tablice sati, sati bez stupaca, kriva evidencija
 	bezSati := praznaBaza(t)
