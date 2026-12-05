@@ -304,6 +304,24 @@ type CelijaDana struct {
 	Kombinacija    bool
 	Slabija        bool
 	Razina, Moguce string
+	// doseg je dokle prognoza letve ide, u satima: kaže zašto je dan prazan
+	doseg int
+}
+
+// ZastoPrazno je naslov crtice dana bez vrijednosti: zašto prognoze nema.
+// Objašnjenje stoji i u „Kako čitati karticu”, ali dežurni gleda crticu.
+func (c CelijaDana) ZastoPrazno() string {
+	doseg := ""
+	if c.doseg > 0 {
+		doseg = " (+" + strconv.Itoa(c.doseg) + " h)"
+	}
+	switch {
+	case c.BezDnevne:
+		return "Dnevne prognoze u ovom izdanju nema, a satna ne seže do ovog dana" + doseg
+	case c.doseg > 0:
+		return "Prognoza ove letve ne seže do ovog dana" + doseg
+	}
+	return "Za ovaj dan prognoze nema"
 }
 
 // OznakaModela je slovo uz vrijednost prognoze koje kaže iz čega je (Odluke
@@ -1712,6 +1730,7 @@ func celijeDana(letva string, odDana int, l PregledLetve, ciljevi []int64, dnevn
 			q, imaQ = l.SatnoQ[t]
 		}
 		c.IzSatne, c.BezDnevne = zamjenaDnevne(bez, imaSatni, k+1, odDana)
+		c.doseg = l.Doseg
 		if imaQ {
 			c.Q = brojHRf(q.Vrijednost, 0)
 			c.QV = ptr(q.Vrijednost, true)

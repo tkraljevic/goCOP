@@ -62,7 +62,7 @@ func OpisNacinaPrognoze(n string) string {
 	case PrognozaDnevni:
 		return "dnevni model od prvog dana, satni samo gdje dnevnog nema"
 	}
-	return "kombinacija: satni lanac, a dnevni model (d) od dana koji je provjera odredila za svaku letvu i vodostaj"
+	return "satni lanac, pa dnevni model (oznaka d) od dana koji je provjera odredila za svaku letvu i razinu vode"
 }
 
 // CuvanjeSlika vraća rok čuvanja fotografija u danima
