@@ -97,7 +97,7 @@ func (p *pisacDana) objekt() error {
 		}
 		kljuc, _ := k.(string)
 		p.zarez(&i)
-		_ = p.skalar(kljuc) // ključ je uvijek tekst
+		p.tekst(kljuc)
 		p.out.WriteByte(':')
 		t, err := p.dec.Token()
 		if err != nil {
@@ -125,9 +125,15 @@ func (p *pisacDana) zarez(i *int) {
 // polje piše ključ i tekst
 func (p *pisacDana) polje(i *int, kljuc, vrijednost string) {
 	p.zarez(i)
-	_ = p.skalar(kljuc)
+	p.tekst(kljuc)
 	p.out.WriteByte(':')
-	_ = p.skalar(vrijednost)
+	p.tekst(vrijednost)
+}
+
+// tekst piše JSON tekst
+func (p *pisacDana) tekst(s string) {
+	b, _ := json.Marshal(s) // tekst se uvijek da zapisati kao JSON
+	p.out.Write(b)
 }
 
 func (p *pisacDana) skalar(t json.Token) error {

@@ -47,7 +47,7 @@ func TestJSONRezultata(t *testing.T) {
 		Prazno   any               `json:"empty"`
 		Da       bool              `json:"yes"`
 	}{
-		Station: "Belišće <Drava>",
+		Station: "Ravnica <Ravna>",
 		Issue:   map[string]string{"issued_at": "2026-12-03T15:00:00+01:00", "text": "nije vrijeme", "valid_at": "sutra"},
 		Readings: []tocka{{At: time.Date(2026, 12, 4, 7, 0, 0, 0, models.Zagreb), LevelCm: 324.5},
 			{At: time.Date(2026, 11, 30, 7, 0, 0, 0, models.Zagreb), LevelCm: 320}},
@@ -57,7 +57,7 @@ func TestJSONRezultata(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	zelim := `{"asked_at":"2026-12-04T14:50:00+01:00","station":"Belišće \u003cDrava\u003e",` +
+	zelim := `{"asked_at":"2026-12-04T14:50:00+01:00","station":"Ravnica \u003cRavna\u003e",` +
 		`"issue":{"issued_at":"2026-12-03T15:00:00+01:00","issued_day":"jučer","text":"nije vrijeme","valid_at":"sutra"},` +
 		`"readings":[{"at":"2026-12-04T07:00:00+01:00","day":"danas","level_cm":324.5},{"at":"2026-11-30T07:00:00+01:00","level_cm":320}],` +
 		`"empty":null,"yes":true}`
@@ -70,6 +70,7 @@ func TestJSONRezultata(t *testing.T) {
 		{`[1,2]`, `[1,2]`},
 		{`"tekst"`, `"tekst"`},
 		{`{"a":`, `{"a":`},
+		{`{"a":[1 x]}`, `{"a":[1 x]}`},
 		{`{}`, `{"asked_at":"2026-12-04T14:50:00+01:00"}`},
 	} {
 		if got := string(uzDane([]byte(sl.ulaz), sad)); got != sl.izlaz {
@@ -94,5 +95,13 @@ func TestGetReadingsSatiIDani(t *testing.T) {
 	}
 	if r := pozovi[OdgovorOcitanja](t, s, k, "get_readings", `{"station":"p-ravnica","days":3,"from":"2026-03-09"}`); r.From.Day() != 9 {
 		t.Errorf("from ima prednost: od %v", r.From)
+	}
+	// najviše po shemi prolazi i preko prelaska na ljetno vrijeme
+	if r := pozovi[OdgovorOcitanja](t, s, k, "get_readings", `{"station":"p-ravnica","to":"2026-04-10T12:00","hours":744}`); r.To.Sub(r.From) != 744*time.Hour {
+		t.Errorf("744 sata preko 29. 3.: od %v do %v", r.From, r.To)
+	}
+	for _, ulaz := range []string{`{"station":"p-ravnica","hours":-5}`, `{"station":"p-ravnica","hours":745}`,
+		`{"station":"p-ravnica","days":-1}`, `{"station":"p-ravnica","days":32}`, `{"station":"p-ravnica","hours":5124096}`} {
+		greskaAlata(t, s, k, "get_readings", ulaz, nil)
 	}
 }

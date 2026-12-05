@@ -54,6 +54,8 @@ iz postavki prognoze).
 Sada je `asked_at`, a ne `computed_at` (kad je izdanje izračunato).
 „Sutra” je sljedeći kalendarski dan od `asked_at`, ne +24 h od izdanja:
 uzmi točku kojoj `day` kaže sutra. Za dan bez oznake napiši datum.
+U `daily_model` i u kiši po danima (`by_day`) `day` je broj dana od
+izdanja, ne „sutra”; dan riječima uz dnevni model je `ends_day`.
 
 ## Što stoji na zaslonu
 

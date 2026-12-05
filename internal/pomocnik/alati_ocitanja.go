@@ -19,6 +19,8 @@ import (
 const (
 	zadanoRazdoblje   = 7 * 24 * time.Hour
 	najduljeRazdoblje = 31 * 24 * time.Hour
+	najviseDana       = int(najduljeRazdoblje / (24 * time.Hour))
+	najviseSati       = int(najduljeRazdoblje / time.Hour)
 	zadanoOcitanja    = 500
 	najviseOcitanja   = 2000
 )
@@ -153,6 +155,9 @@ func (u upitOcitanja) granica() int {
 // razdoblje: od–do u našem vremenu; zadano zadnjih 7 dana do sada,
 // najdulje 31 dan
 func (u upitOcitanja) razdoblje(sad time.Time) (time.Time, time.Time, error) {
+	if u.Hours < 0 || u.Hours > najviseSati || u.Days < 0 || u.Days > najviseDana {
+		return time.Time{}, time.Time{}, errors.New("hours je od 1 do 744, a days od 1 do 31")
+	}
 	do, err := trenutakIli(u.To, true, sad)
 	if err != nil {
 		return time.Time{}, time.Time{}, err
@@ -165,8 +170,10 @@ func (u upitOcitanja) razdoblje(sad time.Time) (time.Time, time.Time, error) {
 		return time.Time{}, time.Time{}, errors.New("početak razdoblja je iza kraja")
 	}
 	// u kalendarskim danima, ne u satima: cijeli listopad (1.–31., do
-	// 23:59:59) ima 744 sata i još sat zbog prelaska na zimsko vrijeme
-	if do.After(od.AddDate(0, 0, int(najduljeRazdoblje/(24*time.Hour)))) {
+	// 23:59:59) ima 744 sata i još sat zbog prelaska na zimsko vrijeme.
+	// hours i days su već provjereni gore: 744 sata preko prelaska na
+	// ljetno vrijeme su kalendarski 31 dan i sat, a dopušteni su.
+	if u.From != "" && do.After(od.AddDate(0, 0, najviseDana)) {
 		return time.Time{}, time.Time{}, errors.New("razdoblje je dulje od 31 dan; podijeli ga u više upita")
 	}
 	return od, do, nil
