@@ -134,7 +134,7 @@ func cmpGreska(err, zadana error) error {
 func (p PrognozePomocnika) opisIzdanja(ctx context.Context, c *CitacPrognoza, izdano, sat time.Time) pomocnik.Izdanje {
 	o, _ := c.OpisIzdanja(izdano)
 	out := pomocnik.Izdanje{Izdano: izdano, Nastalo: o.Nastalo, Izdavac: o.Cvor, Primljeno: o.Primljeno, Verzija: o.Verzija,
-		Model: o.Model, Nacin: models.OpisNacinaPrognoze(p.s.prognozeH.nacini(ctx).PrognozaPrikaz)}
+		Model: o.Model, Nacin: models.NatpisNacinaPrognoze(p.s.prognozeH.nacini(ctx).PrognozaPrikaz)}
 	if sat.IsZero() {
 		out.Zastarjelo = zastarjeloPomocniku(izdano, time.Now())
 	}
