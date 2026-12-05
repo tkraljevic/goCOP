@@ -275,6 +275,11 @@ type PrijaveGresakaPageData struct {
 	SlikaTu   bool // slika zaslona je već na ovom računalu
 	RedniBroj int
 	Stanja    []OpcijaStanjaPrijave
+
+	// Uvrštavanje u Najčešća pitanja, samo uz pitanje
+	JePitanje       bool
+	PitanjeZaObjavu string // dosadašnje pitanje za objavu, a bez njega pitačev tekst
+	Teme            []OpcijaStanjaPrijave
 }
 
 func (h *PrijaveGresakaHandler) pageData(r *http.Request) PrijaveGresakaPageData {
@@ -396,9 +401,54 @@ func (h *PrijaveGresakaHandler) ShowPrijava(w http.ResponseWriter, r *http.Reque
 	for _, st := range stanjaPrijave {
 		data.Stanja = append(data.Stanja, OpcijaStanjaPrijave{Vrijednost: st, Naziv: models.NazivStanjaPrijave(st), Odabrano: models.StanjeZaPrikaz(p.Stanje) == st})
 	}
+	dodajObjavu(&data, p)
 	if err := h.tmplPrijava.ExecuteTemplate(w, "administracija_prijava.html", data); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}
+}
+
+// dodajObjavu puni dio obrasca za uvrštavanje pitanja u Najčešća pitanja
+func dodajObjavu(data *PrijaveGresakaPageData, p *models.PrijavaGreske) {
+	if models.VrstaZaPrikaz(p.Vrsta) != models.VrstaPrijavePitanje {
+		return
+	}
+	data.JePitanje = true
+	data.PitanjeZaObjavu = p.PitanjeZaObjavu
+	if data.PitanjeZaObjavu == "" {
+		data.PitanjeZaObjavu = p.Opis
+	}
+	for _, t := range models.TemePitanja {
+		data.Teme = append(data.Teme, OpcijaStanjaPrijave{Vrijednost: t.Oznaka, Naziv: t.Naziv, Odabrano: p.TemaObjave == t.Oznaka})
+	}
+}
+
+// porukaObjave je rečenica za administratora kad pitanje nije uvršteno; stanje
+// i odgovor su tada već spremljeni
+func porukaObjave(err error) string {
+	switch {
+	case errors.Is(err, service.ErrPitanjeBezOdgovora):
+		return "Stanje je spremljeno, ali pitanje nije uvršteno jer još nema odgovor. Upiši odgovor korisniku pa spremi."
+	case errors.Is(err, service.ErrPitanjeZaObjavuPrazno):
+		return "Stanje i odgovor su spremljeni, ali pitanje nije uvršteno. Upiši pitanje za objavu pa spremi."
+	case errors.Is(err, service.ErrPitanjeZaObjavuPredugo):
+		return "Stanje i odgovor su spremljeni, ali pitanje nije uvršteno: pitanje za objavu je predugačko. Najviše je 500 znakova."
+	case errors.Is(err, service.ErrKrivaTema):
+		return "Stanje i odgovor su spremljeni, ali pitanje nije uvršteno. Odaberi temu pa spremi."
+	case errors.Is(err, service.ErrNijePitanje):
+		return "U Najčešća pitanja ide samo pitanje."
+	}
+	log.Printf("uvrštavanje pitanja nije spremljeno: %v", err)
+	return "Stanje i odgovor su spremljeni, ali pitanje nije uvršteno. Pokušaj ponovno za koji trenutak."
+}
+
+// objavi sprema uvrštavanje pitanja iz istog obrasca, nakon stanja i odgovora;
+// obrazac bez dijela za pitanje ne mijenja ništa
+func objavi(r *http.Request, svc *service.PrijavaGreskeService, u *models.User, id string) error {
+	if r.PostFormValue("objava") != "1" {
+		return nil
+	}
+	_, err := svc.Objavi(r.Context(), u, id, r.PostFormValue("u_pomoci") == "1", r.PostFormValue("pitanje_za_objavu"), r.PostFormValue("tema"))
+	return err
 }
 
 // HandleOdgovor sprema stanje i odgovor administratora i vraća na istu prijavu
@@ -416,6 +466,12 @@ func (h *PrijaveGresakaHandler) HandleOdgovor(w http.ResponseWriter, r *http.Req
 		return
 	}
 	_, err := svc.Odgovori(r.Context(), u, id, r.PostFormValue("stanje"), r.PostFormValue("odgovor"))
+	if err == nil {
+		if err := objavi(r, svc, u, id); err != nil {
+			http.Redirect(w, r, natrag+"?error="+url.QueryEscape(porukaObjave(err)), http.StatusSeeOther)
+			return
+		}
+	}
 	switch {
 	case err == nil:
 		http.Redirect(w, r, natrag+"?success="+url.QueryEscape("Spremljeno."), http.StatusSeeOther)
