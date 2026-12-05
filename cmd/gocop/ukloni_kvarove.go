@@ -162,24 +162,31 @@ func cmIliNista(s string) (*int, error) {
 // kada i u kojem rasponu vrijednosti, pa zbroj.
 func ispisiKvarove(w io.Writer, skupine []SkupinaZaIspis, upisi bool) {
 	ispis := ""
-	ukupno, tragova := 0, 0
+	var zbroj repository.SkupinaKvara
 	for _, s := range skupine {
-		ukupno += s.Broj
-		tragova += s.Tragova
+		zbroj.Broj += s.Broj
+		zbroj.Ispraznjeno += s.Ispraznjeno
+		zbroj.Tragova += s.Tragova
 		ispis += fmt.Sprintf("%-22s %-44s %s\n", s.Letva, opisPravila(s.Pravilo), opisSkupine(s))
 	}
-	_, _ = io.WriteString(w, ispis+zbrojKvarova(ukupno, tragova, upisi)) // ispis u terminal; greška ispisa nema kamo
+	_, _ = io.WriteString(w, ispis+zbrojKvarova(zbroj, upisi)) // ispis u terminal; greška ispisa nema kamo
 }
 
 // zbrojKvarova je zadnji redak ispisa: koliko je uklonjeno i upisano, ili
 // koliko bi se uklonilo.
-func zbrojKvarova(ukupno, tragova int, upisi bool) string {
-	ocitanja := models.UzBrojHR(ukupno, "očitanje", "očitanja", "očitanja")
+func zbrojKvarova(z repository.SkupinaKvara, upisi bool) string {
+	ocitanja := models.UzBrojHR(z.Broj, "očitanje", "očitanja", "očitanja")
 	if upisi {
-		return fmt.Sprintf("Uklonjeno je %d %s, upisano %d %s u odbačena očitanja.\n", ukupno, ocitanja,
-			tragova, models.UzBrojHR(tragova, "trag", "traga", "tragova"))
+		return fmt.Sprintf("Uklonjeno je %d %s (%s), upisano %d %s u odbačena očitanja.\n", z.Broj, ocitanja, obrisanoIspraznjeno(z),
+			z.Tragova, models.UzBrojHR(z.Tragova, "trag", "traga", "tragova"))
 	}
-	return fmt.Sprintf("Uklonilo bi se %d %s. Ništa nije promijenjeno; za uklanjanje pokreni isto uz -upisi.\n", ukupno, ocitanja)
+	return fmt.Sprintf("Uklonilo bi se %d %s (%s). Ništa nije promijenjeno; za uklanjanje pokreni isto uz -upisi.\n", z.Broj, ocitanja, obrisanoIspraznjeno(z))
+}
+
+// obrisanoIspraznjeno: „obrisano 790, ispražnjen vodostaj 6”. Ispražnjeno
+// očitanje ostaje u bazi s kišom, temperaturom ili izmjerenim protokom.
+func obrisanoIspraznjeno(s repository.SkupinaKvara) string {
+	return fmt.Sprintf("obrisano %d, ispražnjen vodostaj %d", s.Broj-s.Ispraznjeno, s.Ispraznjeno)
 }
 
 // SkupinaZaIspis je skupina kakvu vraća repozitorij.
@@ -206,16 +213,16 @@ func opisSkupine(s repository.SkupinaKvara) string {
 	if s.Broj == 0 {
 		return "nijedno očitanje"
 	}
-	return fmt.Sprintf("%d %s, %s – %s, od %d do %d cm", s.Broj, models.UzBrojHR(s.Broj, "očitanje", "očitanja", "očitanja"),
-		satKvara(s.Od), satKvara(s.Do), s.Najmanji, s.Najveci)
+	return fmt.Sprintf("%d %s (%s), %s – %s, od %d do %d cm", s.Broj, models.UzBrojHR(s.Broj, "očitanje", "očitanja", "očitanja"),
+		obrisanoIspraznjeno(s), satKvara(s.Od), satKvara(s.Do), s.Najmanji, s.Najveci)
 }
 
 func satKvara(t time.Time) string { return t.In(models.Zagreb).Format("2. 1. 2006. 15:04") }
 
 // programRadi javlja odgovara li web sučelje ovog računala: naredba ne smije
 // raditi uz program, jer bi oba pisala u istu bazu i knjigu.
-func programRadi(addr string) bool {
-	for _, p := range portoviPrograma(addr) {
+func programRadi(addr string, razmjena int) bool {
+	for _, p := range portoviPrograma(addr, razmjena) {
 		if c, err := net.DialTimeout("tcp", net.JoinHostPort("127.0.0.1", p), 300*time.Millisecond); err == nil {
 			_ = c.Close() // veza je služila samo za provjeru
 			return true
@@ -224,15 +231,21 @@ func programRadi(addr string) bool {
 	return false
 }
 
-// portoviPrograma su portovi na kojima web sučelje može slušati: zadani i,
-// uz port 80, i 8080, na koji program sam prijeđe kad je 80 zauzet.
-func portoviPrograma(addr string) []string {
+// portoviPrograma su portovi na kojima program sluša dok radi: port
+// razmjene (kad je uključena) i port web sučelja; uz port 80 i 8080, na koji
+// program sam prijeđe kad je 80 zauzet. Port razmjene ne ovisi o adresi s
+// kojom je program pokrenut.
+func portoviPrograma(addr string, razmjena int) []string {
+	var out []string
+	if razmjena > 0 {
+		out = append(out, strconv.Itoa(razmjena))
+	}
 	_, port, err := net.SplitHostPort(addr)
 	if err != nil || port == "" {
-		return nil
+		return out
 	}
 	if port == "80" {
-		return []string{port, "8080"}
+		return append(out, port, "8080")
 	}
-	return []string{port}
+	return append(out, port)
 }

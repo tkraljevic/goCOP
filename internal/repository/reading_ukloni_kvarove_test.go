@@ -294,3 +294,102 @@ func TestUpitRazdobljaISkupina(t *testing.T) {
 		t.Errorf("skupina: %+v", s)
 	}
 }
+
+// Redak koji uz vodostaj ima i drugo mjerenje ostaje: prazni se samo
+// vodostaj i protok iz krivulje, izmjereni protok i kiša ostaju. Nizvodni
+// izvan raspona prazni samo nizvodni. Redak bez drugih vrijednosti se briše.
+func TestUkloniKvaroveIsprazniVodostaj(t *testing.T) {
+	ctx := context.Background()
+	izvor := noviCvorZaRazmjenu(t, "izvor")
+	laptop := noviCvorZaRazmjenu(t, "laptop")
+	ured := noviCvorZaRazmjenu(t, "ured")
+	letva := letvaUPodrucju(t, izvor, "letva-probna")
+	dan := func(d, h int) time.Time { return time.Date(2026, 3, d, h, 0, 0, 0, models.Zagreb) }
+	zapisi := func(kad time.Time, uredi func(*models.Reading)) models.Reading {
+		rd := models.Reading{ID: uuid.New(), StationID: letva.ID.String(), MeasuredAt: kad.UTC(), LevelCm: cmProbe(250),
+			SirovoCm: cmProbe(251), Source: models.ReadingSourceImport, Origin: "hdv.voda.hr", CreatedAt: kad.UTC(), UpdatedAt: kad.UTC()}
+		uredi(&rd)
+		if _, err := izvor.rec.Record(ctx, izvor.db, EntityReadings, rd.ID.String(), rd); err != nil {
+			t.Fatal(err)
+		}
+		return rd
+	}
+	protok := func(v float64) *float64 { return &v }
+	kisa := zapisi(dan(3, 10), func(rd *models.Reading) {
+		rd.RainMm, rd.FlowM3s, rd.FlowMethod = protok(3), protok(12), models.FlowMethodKrivulja
+	})
+	izmjereno := zapisi(dan(3, 11), func(rd *models.Reading) { rd.FlowM3s, rd.FlowMethod = protok(40), models.FlowMethodKrilo })
+	samo := zapisi(dan(3, 12), func(*models.Reading) {})
+	nizvodni := zapisi(dan(2, 10), func(rd *models.Reading) { rd.LevelCm, rd.SirovoCm, rd.Level2Cm = cmProbe(120), nil, cmProbe(-1300) })
+	izvor.posalji(t, laptop, "")
+	izvor.do = ""
+	izvor.posalji(t, ured, "")
+
+	repo := NewReadingRepository(laptop.db, laptop.rec)
+	pravila := []PraviloKvara{{Letva: "letva-probna", Od: dan(3, 0), Do: dan(5, 0).Add(-time.Second)}}
+	sada := time.Date(2026, 4, 1, 12, 0, 0, 0, models.Zagreb)
+	skupine, err := repo.UkloniKvarove(ctx, pravila, podrijetlaProbe, sada, false)
+	if err != nil || len(skupine) != 2 || skupine[0].Broj != 1 || skupine[0].Ispraznjeno != 1 ||
+		skupine[1].Broj != 3 || skupine[1].Ispraznjeno != 2 {
+		t.Fatalf("ispis bez upisa: %+v, %v", skupine, err)
+	}
+	if rd, err := repo.Get(ctx, kisa.ID); err != nil || rd.LevelCm == nil {
+		t.Fatalf("ispis bez upisa ispraznio je vodostaj: %+v, %v", rd, err)
+	}
+	if skupine, err = repo.UkloniKvarove(ctx, pravila, podrijetlaProbe, sada, true); err != nil || skupine[1].Ispraznjeno != 2 || skupine[1].Tragova != 3 {
+		t.Fatalf("upis: %+v, %v", skupine, err)
+	}
+
+	provjeri := func(r *ReadingRepository, gdje string) {
+		t.Helper()
+		if imaOcitanje(t, r, samo.ID) {
+			t.Errorf("%s: redak samo s vodostajem nije obrisan", gdje)
+		}
+		if rd, err := r.Get(ctx, kisa.ID); err != nil || rd.LevelCm != nil || rd.SirovoCm != nil || rd.FlowM3s != nil ||
+			rd.FlowMethod != "" || rd.RainMm == nil || *rd.RainMm != 3 {
+			t.Errorf("%s: redak s kišom: %+v, %v", gdje, rd, err)
+		}
+		if rd, err := r.Get(ctx, izmjereno.ID); err != nil || rd.LevelCm != nil || rd.FlowM3s == nil || *rd.FlowM3s != 40 ||
+			rd.FlowMethod != models.FlowMethodKrilo {
+			t.Errorf("%s: izmjereni protok: %+v, %v", gdje, rd, err)
+		}
+		if rd, err := r.Get(ctx, nizvodni.ID); err != nil || rd.Level2Cm != nil || rd.LevelCm == nil || *rd.LevelCm != 120 {
+			t.Errorf("%s: nizvodni izvan raspona: %+v, %v", gdje, rd, err)
+		}
+	}
+	provjeri(repo, "laptop")
+	gauge := "station:" + letva.ID.String()
+	if n := brojRedaka(t, laptop.db, `SELECT COUNT(*) FROM odbacena_ocitanja WHERE letva = ? AND polje = ? AND opis = 'kvar mjernog uređaja, 250 cm'`,
+		gauge, models.PoljeKvar); n != 3 {
+		t.Errorf("tragova kvara s vrijednošću: %d", n)
+	}
+
+	// drugo pokretanje ne radi ništa, ni na ispražnjenim recima
+	prije, err := laptop.rec.Since(ctx, "", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if skupine, err = repo.UkloniKvarove(ctx, pravila, podrijetlaProbe, sada, true); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range skupine {
+		if s.Broj != 0 || s.Tragova != 0 {
+			t.Errorf("drugo pokretanje: %+v", s)
+		}
+	}
+	if poslije, err := laptop.rec.Since(ctx, "", 0); err != nil || len(poslije) != len(prije) {
+		t.Errorf("drugo pokretanje napisalo je %d verzija", len(poslije)-len(prije))
+	}
+
+	laptop.posalji(t, ured, "")
+	provjeri(NewReadingRepository(ured.db, ured.rec), "ured")
+
+	// zadnja odbačena je po vremenu očitanja, ne po vremenu upisa traga
+	if err := repo.ZabiljeziOdbacene(ctx, []models.OdbacenaVrijednost{{Letva: gauge, Kad: dan(1, 10).UTC(),
+		Polje: models.PoljeVodostaj, Opis: "−1500 cm", Izvor: "hdv.voda.hr"}}); err != nil {
+		t.Fatal(err)
+	}
+	if s, err := repo.SazetakOdbacenih(ctx, gauge); err != nil || s == nil || !s.Zadnja.Kad.Equal(nizvodni.MeasuredAt) {
+		t.Errorf("zadnja odbačena: %+v, %v", s, err)
+	}
+}

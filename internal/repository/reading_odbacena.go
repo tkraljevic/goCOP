@@ -245,8 +245,10 @@ func (r *ReadingRepository) ZabiljeziOdbacene(ctx context.Context, odbacene []mo
 // raspona ili lažni skok (na ovom čvoru ili na onom od kojeg je zapis stigao
 // razmjenom), koliko je od njih skokova i koja je zadnja; nil kad nijedna
 // nije. Očitanja uklonjena kao kvar mjernog uređaja imaju svoju rečenicu
-// (SazetakKvarova) i ovdje se ne broje. Zadnja je zadnja zabilježena, a
-// među istodobno zabilježenima ona s najkasnijim trenutkom.
+// (SazetakKvarova) i ovdje se ne broje. Zadnja je ona s najkasnijim
+// trenutkom očitanja, a među istodobnima zadnja zabilježena: trag koji je
+// jednokratno uklanjanje kvarova danas upisalo za staro očitanje nije
+// „zadnje odbačeno”.
 //
 // Očitanje odbačeno samo zato što je stiglo više od sat unaprijed ne broji
 // se kad letva za taj trenutak ipak ima očitanje: sljedeći krug ga je primio
@@ -262,7 +264,7 @@ func (r *ReadingRepository) SazetakOdbacenih(ctx context.Context, letva string) 
 			WHERE letva = ? AND polje <> ? AND NOT (polje = ? AND EXISTS (
 				SELECT 1 FROM readings WHERE `+stupac+` = ? AND measured_at = odbacena_ocitanja.kad)))
 		SELECT (SELECT COUNT(*) FROM o), (SELECT COUNT(*) FROM o WHERE polje = ?), kad, polje, izvor, opis
-		FROM o ORDER BY zabiljezeno DESC, kad DESC LIMIT 1`,
+		FROM o ORDER BY kad DESC, zabiljezeno DESC LIMIT 1`,
 		letva, models.PoljeKvar, models.PoljeVrijeme, id, models.PoljeSkok).
 		Scan(&s.Broj, &s.Skokova, &s.Zadnja.Kad, &s.Zadnja.Polje, &s.Zadnja.Izvor, &s.Zadnja.Opis)
 	if errors.Is(err, sql.ErrNoRows) {

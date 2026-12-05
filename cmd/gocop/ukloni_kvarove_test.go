@@ -71,7 +71,7 @@ func TestIspisKvarova(t *testing.T) {
 		Do: time.Date(2026, 3, 4, 23, 59, 59, 0, models.Zagreb), Najmanje: &najmanje}
 	skupine := []repository.SkupinaKvara{
 		{Letva: "letva-probna", Broj: 2, Od: time.Date(2026, 3, 2, 10, 0, 0, 0, models.Zagreb), Do: time.Date(2026, 3, 3, 13, 0, 0, 0, models.Zagreb),
-			Najmanji: -1200, Najveci: -1102, Tragova: 2},
+			Najmanji: -1200, Najveci: -1102, Tragova: 2, Ispraznjeno: 1},
 		{Letva: "letva-probna", Pravilo: &pravilo, Broj: 1, Od: time.Date(2026, 3, 3, 10, 0, 0, 0, models.Zagreb),
 			Do: time.Date(2026, 3, 3, 10, 0, 0, 0, models.Zagreb), Najmanji: 250, Najveci: 250, Tragova: 1},
 		{Letva: "druga-probna", Pravilo: &pravilo},
@@ -79,9 +79,9 @@ func TestIspisKvarova(t *testing.T) {
 	var b bytes.Buffer
 	ispisiKvarove(&b, skupine, false)
 	for _, want := range []string{
-		"izvan općeg raspona", "2 očitanja, 2. 3. 2026. 10:00 – 3. 3. 2026. 13:00, od -1200 do -1102 cm",
-		"3. 3. 2026. 00:00 – 4. 3. 2026. 23:59, od 200 cm", "1 očitanje, 3. 3. 2026. 10:00 – 3. 3. 2026. 10:00, od 250 do 250 cm",
-		"nijedno očitanje", "Uklonilo bi se 3 očitanja. Ništa nije promijenjeno",
+		"izvan općeg raspona", "2 očitanja (obrisano 1, ispražnjen vodostaj 1), 2. 3. 2026. 10:00 – 3. 3. 2026. 13:00, od -1200 do -1102 cm",
+		"3. 3. 2026. 00:00 – 4. 3. 2026. 23:59, od 200 cm", "1 očitanje (obrisano 1, ispražnjen vodostaj 0), 3. 3. 2026. 10:00 – 3. 3. 2026. 10:00, od 250 do 250 cm",
+		"nijedno očitanje", "Uklonilo bi se 3 očitanja (obrisano 2, ispražnjen vodostaj 1). Ništa nije promijenjeno",
 	} {
 		if !strings.Contains(b.String(), want) {
 			t.Errorf("ispis bez upisa nema %q:\n%s", want, b.String())
@@ -89,7 +89,7 @@ func TestIspisKvarova(t *testing.T) {
 	}
 	b.Reset()
 	ispisiKvarove(&b, skupine, true)
-	if !strings.Contains(b.String(), "Uklonjeno je 3 očitanja, upisano 3 traga u odbačena očitanja.") {
+	if !strings.Contains(b.String(), "Uklonjeno je 3 očitanja (obrisano 2, ispražnjen vodostaj 1), upisano 3 traga u odbačena očitanja.") {
 		t.Errorf("ispis s upisom:\n%s", b.String())
 	}
 }
@@ -145,7 +145,7 @@ func TestUkloniKvaroveNaredba(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !strings.Contains(w.String(), "letva-probna") || !strings.Contains(w.String(), "nijedno očitanje") ||
-		!strings.Contains(w.String(), "Uklonilo bi se 0 očitanja.") {
+		!strings.Contains(w.String(), "Uklonilo bi se 0 očitanja (obrisano 0, ispražnjen vodostaj 0).") {
 		t.Errorf("ispis:\n%s", w.String())
 	}
 }
@@ -158,16 +158,29 @@ func TestProgramRadi(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, port, _ := net.SplitHostPort(l.Addr().String()) // adresa je upravo dobivena od slušatelja
-	if !programRadi(":" + port) {
+	if !programRadi(":"+port, 0) {
 		t.Error("program sluša, a naredba to ne vidi")
 	}
 	_ = l.Close() // port se oslobađa za provjeru da ga nitko ne sluša
-	if programRadi(":" + port) {
+	if programRadi(":"+port, 0) {
 		t.Error("nitko ne sluša, a naredba misli da program radi")
 	}
-	for addr, hoce := range map[string][]string{":80": {"80", "8080"}, ":1160": {"1160"}, "bez-porta": nil, "host:": nil} {
-		if p := portoviPrograma(addr); !reflect.DeepEqual(p, hoce) {
-			t.Errorf("portovi %q: %v, hoće %v", addr, p, hoce)
+	razmjena, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer razmjena.Close() //nolint:errcheck // slušatelj služi samo testu
+	if !programRadi("bez-porta", razmjena.Addr().(*net.TCPAddr).Port) {
+		t.Error("program sluša na portu razmjene, a naredba to ne vidi")
+	}
+	type slucaj struct {
+		addr     string
+		razmjena int
+	}
+	for s, hoce := range map[slucaj][]string{{":80", 0}: {"80", "8080"}, {":1160", 0}: {"1160"}, {"bez-porta", 0}: nil,
+		{"host:", 0}: nil, {":80", 4710}: {"4710", "80", "8080"}, {"bez-porta", 4710}: {"4710"}} {
+		if p := portoviPrograma(s.addr, s.razmjena); !reflect.DeepEqual(p, hoce) {
+			t.Errorf("portovi %q uz razmjenu %d: %v, hoće %v", s.addr, s.razmjena, p, hoce)
 		}
 	}
 }

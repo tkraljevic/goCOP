@@ -78,7 +78,11 @@ type SkupinaKvara struct {
 	Od, Do   time.Time // prvo i zadnje uklonjeno očitanje
 	Najmanji int       // najmanja i najveća vrijednost koja odlazi, cm
 	Najveci  int
-	Tragova  int // novih zapisa u odbacena_ocitanja; samo uz upis
+	// Ispraznjeno je koliko od Broj očitanja ostaje u bazi bez vodostaja,
+	// jer imaju i druge vrijednosti (kiša, temperatura, izmjereni protok,
+	// led); ostala se brišu.
+	Ispraznjeno int
+	Tragova     int // novih zapisa u odbacena_ocitanja; samo uz upis
 }
 
 func (s *SkupinaKvara) dodaj(rd *models.Reading) {
@@ -96,11 +100,45 @@ func (s *SkupinaKvara) dodaj(rd *models.Reading) {
 	s.Broj++
 }
 
+// dodajKandidata dodaje očitanje u skupinu i broji ga među ispražnjenima
+// kad ostaje bez vodostaja.
+func (s *SkupinaKvara) dodajKandidata(k kandidatKvara) {
+	s.dodaj(k.rd)
+	if k.isprazni {
+		s.Ispraznjeno++
+	}
+}
+
 // kandidatKvara je očitanje koje odlazi i zapisi koji uz njega ostaju.
+// vodostaj i nizvodni kažu koje vrijednosti su kvar; isprazni: redak ima i
+// drugih vrijednosti, pa ostaje, samo bez njih (Odluke (5. 12. 2026.)).
 type kandidatKvara struct {
-	rd      *models.Reading
-	tragovi []models.OdbacenaVrijednost
-	skupina int
+	rd                 *models.Reading
+	tragovi            []models.OdbacenaVrijednost
+	skupina            int
+	vodostaj, nizvodni bool
+	isprazni           bool
+}
+
+func noviKandidat(rd *models.Reading, tragovi []models.OdbacenaVrijednost, skupina int, vodostaj, nizvodni bool) kandidatKvara {
+	return kandidatKvara{rd: rd, tragovi: tragovi, skupina: skupina, vodostaj: vodostaj, nizvodni: nizvodni,
+		isprazni: ostajeVodostaj(rd, vodostaj, nizvodni) || imaDrugihMjerenja(rd)}
+}
+
+// ostajeVodostaj: uz vrijednost u kvaru redak ima i vodostaj (ili nizvodni
+// vodostaj) koji nije u kvaru.
+func ostajeVodostaj(rd *models.Reading, vodostaj, nizvodni bool) bool {
+	return (!vodostaj && rd.LevelCm != nil) || (!nizvodni && rd.Level2Cm != nil)
+}
+
+// imaDrugihMjerenja: redak nosi i kišu, temperaturu, led ili izmjereni
+// protok. Protok iz krivulje nije mjerenje, nego račun iz vodostaja.
+func imaDrugihMjerenja(rd *models.Reading) bool {
+	return rd.TempC != nil || rd.RainMm != nil || rd.Led != "" || rd.LedPosto != nil || izmjereniProtok(rd)
+}
+
+func izmjereniProtok(rd *models.Reading) bool {
+	return rd.FlowM3s != nil && rd.FlowMethod != models.FlowMethodKrivulja
 }
 
 // UkloniKvarove nalazi preuzeta očitanja izvan općeg raspona i očitanja u
@@ -158,14 +196,14 @@ func nadjiKvarove(ctx context.Context, tx *sql.Tx, pravila []PraviloKvara, podri
 	return kandidati, skupine, nil
 }
 
-// ukloniKandidate briše očitanja verzijom u knjizi, za svako upisuje trag i
-// potvrđuje transakciju. Uz grešku ništa nije potvrđeno, a brojevi tragova u
+// ukloniKandidate briše očitanja (ili im prazni vodostaj) verzijom u
+// knjizi, za svako upisuje trag i potvrđuje transakciju. Uz grešku ništa nije potvrđeno, a brojevi tragova u
 // skupinama ne vrijede.
 func (r *ReadingRepository) ukloniKandidate(ctx context.Context, tx *sql.Tx, kandidati []kandidatKvara, skupine []SkupinaKvara, sada time.Time) error {
 	var err error
 	for i := 0; err == nil && i < len(kandidati); i++ {
 		k := kandidati[i]
-		err = r.obrisiUTx(ctx, tx, k.rd)
+		err = r.ukloniJedno(ctx, tx, k, sada)
 		n := 0
 		if err == nil {
 			n, err = zabiljeziOdbacene(ctx, tx, r.rec, k.tragovi, sada)
@@ -176,6 +214,31 @@ func (r *ReadingRepository) ukloniKandidate(ctx context.Context, tx *sql.Tx, kan
 		err = tx.Commit()
 	}
 	return err
+}
+
+// ukloniJedno briše očitanje, a redak s drugim vrijednostima ostavlja bez
+// vrijednosti u kvaru.
+func (r *ReadingRepository) ukloniJedno(ctx context.Context, tx *sql.Tx, k kandidatKvara, sada time.Time) error {
+	if !k.isprazni {
+		return r.obrisiUTx(ctx, tx, k.rd)
+	}
+	return r.isprazniUTx(ctx, tx, bezKvara(*k.rd, k.vodostaj, k.nizvodni), sada)
+}
+
+// bezKvara je očitanje bez vrijednosti u kvaru. Uz vodostaj odlaze i
+// vrijednost uređaja prije ispravka i protok izračunat iz vodostaja
+// krivuljom; izmjereni protok ostaje.
+func bezKvara(rd models.Reading, vodostaj, nizvodni bool) models.Reading {
+	if vodostaj {
+		rd.LevelCm, rd.SirovoCm = nil, nil
+	}
+	if vodostaj && rd.FlowMethod == models.FlowMethodKrivulja {
+		rd.FlowM3s, rd.FlowMethod, rd.FlowNote = nil, "", ""
+	}
+	if nizvodni {
+		rd.Level2Cm = nil
+	}
+	return rd
 }
 
 // uvjetPreuzetih ograničava upit na preuzeta očitanja letve s vodostajem:
@@ -217,8 +280,10 @@ func izvanOpcegRaspona(ctx context.Context, tx *sql.Tx, podrijetla []string, gra
 			continue // kota letve akumulacije u svom rasponu
 		}
 		i := skupinaLetve(poLetvi, skupine, x.sifra)
-		(*skupine)[i].dodaj(rd)
-		out = append(out, kandidatKvara{rd: rd, tragovi: models.OdbaceneVrijednosti(*rd, izvan), skupina: i})
+		vodostaj, nizvodni := poljaUKvaru(izvan)
+		k := noviKandidat(rd, models.OdbaceneVrijednosti(*rd, izvan), i, vodostaj, nizvodni)
+		(*skupine)[i].dodajKandidata(k)
+		out = append(out, k)
 	}
 	return out, nil
 }
@@ -255,6 +320,16 @@ func izvanRasponaVodostaja(rd *models.Reading, x redIzvanRaspona) []models.Izvan
 	return slices.DeleteFunc(models.VrijednostiIzvanRaspona(*rd, vodiKotu(x.kota, x.sifra)), func(o models.IzvanRaspona) bool {
 		return o.Polje != models.PoljeVodostaj && o.Polje != models.PoljeKota && o.Polje != models.PoljeNizvodni
 	})
+}
+
+// poljaUKvaru kaže je li izvan raspona vodostaj (ili kota) i je li nizvodni
+// vodostaj.
+func poljaUKvaru(izvan []models.IzvanRaspona) (vodostaj, nizvodni bool) {
+	for _, o := range izvan {
+		nizvodni = nizvodni || o.Polje == models.PoljeNizvodni
+		vodostaj = vodostaj || o.Polje != models.PoljeNizvodni
+	}
+	return vodostaj, nizvodni
 }
 
 // skupinaLetve je redni broj skupine letve izvan općeg raspona; prvi put je
@@ -303,8 +378,9 @@ func uRazdobljuKvara(ctx context.Context, tx *sql.Tx, p *PraviloKvara, podrijetl
 			continue
 		}
 		uzeti[id] = true
-		(*skupine)[i].dodaj(rd)
-		out = append(out, kandidatKvara{rd: rd, tragovi: []models.OdbacenaVrijednost{models.OdbacenKvar(*rd)}, skupina: i})
+		k := noviKandidat(rd, []models.OdbacenaVrijednost{models.OdbacenKvar(*rd)}, i, true, false)
+		(*skupine)[i].dodajKandidata(k)
+		out = append(out, k)
 	}
 	return out, nil
 }

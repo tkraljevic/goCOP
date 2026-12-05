@@ -774,7 +774,7 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 		return 0
 	}
 	if z.ukloniKvarove != "" {
-		if programRadi(cfg.Addr) {
+		if programRadi(cfg.Addr, cfg.Sync.ExchangePort) {
 			log.Printf("Uklanjanje kvarova: program na ovom računalu radi (%s). Zaustavi ga, pa pokreni naredbu ponovno.", cfg.Addr)
 			return 1
 		}
