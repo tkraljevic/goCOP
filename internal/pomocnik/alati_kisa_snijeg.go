@@ -75,7 +75,8 @@ func alatGetRain(iz IzvoriPrognoze) Alat {
 	return Alat{
 		Ime: "get_rain",
 		Opis: "Zovi za kišu po međuslivovima: koliko je palo, koliko se očekuje i upozorenje Jače oborine. " +
-			"by_day je kiša svakog dana posebno, ne zbroj. Snijeg daje get_snow, led get_ice.",
+			"Zbrojeve daje gotove (fell_24h_mm, fell_72h_mm, next_48h_mm, fell_last_7_days_mm), pa by_day ne " +
+			"zbrajaj; snijeg daje get_snow, led get_ice.",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
 			`"issued_at":{"type":"string","description":"sat izdanja, YYYY-MM-DDTHH:MM (naše vrijeme); zadano zadnje; mijenja samo issue, card je uvijek sadašnja"}},` +
