@@ -223,7 +223,7 @@ func karticaZaRijesitiUgovora(d dnevnikRadova, sad time.Time) KarticaNaslovne {
 	}
 	k.Broj = len(k.Redovi)
 	if k.Broj == 0 {
-		k.Prazno = &PraznaKartica{Vrsta: PraznoGotovo, Tekst: "Nema ništa za riješiti."}
+		k.Prazno = &PraznaKartica{Vrsta: PraznoGotovo, Tekst: "Ništa te ne čeka."}
 	}
 	return k
 }

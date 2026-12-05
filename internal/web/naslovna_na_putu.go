@@ -10,7 +10,7 @@ import (
 )
 
 // Roba na putu na Naslovnoj (Odluke 16. 11. 2026., Na putu, 4): odredište u
-// kartici Za riješiti vidi koliko mu pošiljaka stiže, a sektor i dežurni
+// kartici Čeka tebe vidi koliko mu pošiljaka stiže, a sektor i dežurni
 // COP-a pošiljke koje nitko ne zaprima dulje od dana.
 
 // NaPutuDuljeOd je koliko pošiljka smije biti na putu prije nego je COP vidi

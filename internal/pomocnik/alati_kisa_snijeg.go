@@ -74,14 +74,12 @@ type UzbunaSnijega struct {
 func alatGetRain(iz IzvoriPrognoze) Alat {
 	return Alat{
 		Ime: "get_rain",
-		Opis: "Kiša po međuslivovima (mm): s kojom je računalo izdanje prognoze, pala u zadnjih 7 dana i " +
-			"prognozirana za sljedećih 6 po danima, i kako je sada na kartici Jače oborine: palo u 24 i 72 h, " +
-			"očekuje se u 48 h, razina (level 0 bez upozorenja, 1 žuto, 2 narančasto, 3 crveno; isto riječima u " +
-			"level_color), koliko je to rijetko, pragovi kartice i najveći porast letava u dnevnoj prognozi. " +
-			"by_day je kiša svakog dana posebno, ne zbroj. Zadano zadnje izdanje.",
+		Opis: "Zovi za kišu po međuslivovima: koliko je palo, koliko se očekuje i upozorenje Jače oborine. " +
+			"Zbrojeve daje gotove (fell_24h_mm, fell_72h_mm, next_48h_mm, fell_last_7_days_mm), pa by_day ne " +
+			"zbrajaj; snijeg daje get_snow, led get_ice.",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
-			`"issued_at":{"type":"string","description":"sat izdanja, npr. 2026-03-10T07:00 (naše vrijeme); zadano zadnje"}},` +
+			`"issued_at":{"type":"string","description":"sat izdanja, YYYY-MM-DDTHH:MM (naše vrijeme); zadano zadnje; mijenja samo issue, card je uvijek sadašnja"}},` +
 			`"additionalProperties":false}`),
 		Izvedi: iz.getRain,
 	}
@@ -89,12 +87,8 @@ func alatGetRain(iz IzvoriPrognoze) Alat {
 
 func alatGetSnow(iz IzvoriPrognoze) Alat {
 	return Alat{
-		Ime: "get_snow",
-		Opis: "Snijeg u Alpama kao kartica Snijeg u Alpama: po rijeci (Drava, Dunav) i alpskom međuslivu (Gornja " +
-			"Drava, Mura, Inn i Salzach, Traun i Enns) snijeg na tlu u mm vode iz SNOWGRID-a, razina prema " +
-			"pragovima za 3, 5 i 10 zima, koliki je udio istog doba ranijih godina manji (riječima u " +
-			"same_season_note), i je li upaljena uzbuna „Kiša i topljenje na puno snijega!” s razlogom. " +
-			"how_to_read kaže kako čitati brojke.",
+		Ime:   "get_snow",
+		Opis:  "Zovi za snijeg u Alpama i opasnost od topljenja. Kišu daje get_rain.",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz:   json.RawMessage(`{"type":"object","properties":{},"additionalProperties":false}`),
 		Izvedi: iz.getSnow,
@@ -126,10 +120,12 @@ type SlivIzdanjaJa struct {
 	ByDay     []DanKiseJa `json:"by_day"`
 }
 
-// DanKiseJa je kiša jednog dana od izdanja
+// DanKiseJa je kiša jednog dana od izdanja: 24 sata do EndsAt; dan 0
+// završava u satu izdanja
 type DanKiseJa struct {
-	Day int     `json:"day"`
-	Mm  float64 `json:"mm"`
+	DayFromIssue int       `json:"day_from_issue"`
+	EndsAt       time.Time `json:"ends_at"`
+	Mm           float64   `json:"mm"`
 }
 
 // KarticaKiseJa je kartica Jače oborine sada
@@ -171,12 +167,12 @@ type PragoviJa struct {
 
 // PorastJa je porast letve uz kišu međusliva
 type PorastJa struct {
-	Code      string     `json:"code"`
-	Name      string     `json:"name"`
-	HasDaily  bool       `json:"has_daily_forecast"`
-	RiseCm    *float64   `json:"max_rise_cm,omitempty"`
-	Day       int        `json:"day,omitempty"`
-	DayEndsAt *time.Time `json:"day_ends_at,omitempty"`
+	Code         string     `json:"code"`
+	Name         string     `json:"name"`
+	HasDaily     bool       `json:"has_daily_forecast"`
+	RiseCm       *float64   `json:"max_rise_cm,omitempty"`
+	DayFromIssue int        `json:"day_from_issue,omitempty"`
+	DayEndsAt    *time.Time `json:"day_ends_at,omitempty"`
 }
 
 // bojeRazine su razine kiše riječima, od 0 do 3
@@ -218,18 +214,18 @@ func kisaIzdanjaJa(k KisaSlivova) *KisaIzdanjaJa {
 	out := &KisaIzdanjaJa{IssuedAt: k.Izdano.In(models.Zagreb), DailyModelRain: k.Racun, WithoutRain: k.BezKise,
 		Basins: []SlivIzdanjaJa{}}
 	for _, s := range k.Izdanja {
-		out.Basins = append(out.Basins, slivIzdanjaJa(s))
+		out.Basins = append(out.Basins, slivIzdanjaJa(s, out.IssuedAt))
 	}
 	return out
 }
 
 // slivIzdanjaJa zbraja palu kišu (dani ≤ 0, zadnjih 7) i prognoziranu
 // (dani 1–6) i daje dane redom
-func slivIzdanjaJa(s KisaIzdanjaSliva) SlivIzdanjaJa {
+func slivIzdanjaJa(s KisaIzdanjaSliva, izdano time.Time) SlivIzdanjaJa {
 	out := SlivIzdanjaJa{Basin: s.Sliv, Name: s.Naziv, ByDay: []DanKiseJa{}}
 	for _, d := range slices.Sorted(maps.Keys(s.Dani)) {
 		mm := s.Dani[d]
-		out.ByDay = append(out.ByDay, DanKiseJa{Day: d, Mm: desetinka(mm)})
+		out.ByDay = append(out.ByDay, DanKiseJa{DayFromIssue: d, EndsAt: izdano.Add(time.Duration(d) * 24 * time.Hour), Mm: desetinka(mm)})
 		if d <= 0 {
 			out.Fell7dMm, out.DaysFell = out.Fell7dMm+mm, out.DaysFell+1
 		} else {
@@ -287,7 +283,7 @@ func porastJa(l PorastSliva) PorastJa {
 	if !l.Ima {
 		return out
 	}
-	out.RiseCm, out.Day = zaokruzeno(&l.Cm), l.Dan
+	out.RiseCm, out.DayFromIssue = zaokruzeno(&l.Cm), l.Dan
 	if !l.Kad.IsZero() {
 		t := l.Kad.In(models.Zagreb)
 		out.DayEndsAt = &t

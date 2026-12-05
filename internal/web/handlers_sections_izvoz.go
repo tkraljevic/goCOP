@@ -261,7 +261,7 @@ func ugrozenoPoZupanijamaTekst(z []UgrozenaZupanija) string {
 			var nas []string
 			for _, n := range op.Naselja {
 				if n.CijelaOpcina {
-					nas = append(nas, "cijela jedinica")
+					nas = append(nas, op.Cijela())
 				} else {
 					nas = append(nas, n.Naziv)
 				}

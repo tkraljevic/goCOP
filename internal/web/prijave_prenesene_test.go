@@ -8,7 +8,7 @@ import (
 	"gocop/internal/models"
 )
 
-// Prijave prenesene iz ranije evidencije ne idu u Za riješiti: nitko ih
+// Prijave prenesene iz ranije evidencije ne idu u Čeka tebe: nitko ih
 // neće riješiti, pa bi redak „starijih prijava” stajao zauvijek. Prave
 // prijave, nove i starije, ostaju kao i prije.
 func TestZaRijesitiBezPrenesenihPrijava(t *testing.T) {
