@@ -185,6 +185,21 @@ func (iz IzvoriOcitanja) getStation(ctx context.Context, k Korisnik, ulaz json.R
 }
 
 // sadaIKrajnosti dodaje zadnji vodostaj s protokom i krajnosti letve, kao
+// sadaLetve je zadnje očitanje s vodostajem: starost, tijek i protok uz njega
+func (iz IzvoriOcitanja) sadaLetve(ctx context.Context, st models.Station, rd models.Reading) (*SadaLetveJa, error) {
+	sati, kasni, upitno := starostOcitanja(rd.MeasuredAt, iz.Sat())
+	tijek, err := iz.tijekDo(ctx, st, rd)
+	if err != nil {
+		return nil, err
+	}
+	out := &SadaLetveJa{LevelCm: *rd.LevelCm, At: rd.LocalTime(), AgeHours: sati, Stale: kasni, TimeNote: upitno,
+		Source: vrstaIzvora(rd), TijekJa: tijek}
+	if iz.Krajnosti != nil {
+		out.FlowM3s, out.FlowHow = protokJa(iz.Krajnosti.Protok(ctx, st, rd))
+	}
+	return out, nil
+}
+
 // pločice stranice letve
 func (iz IzvoriOcitanja) sadaIKrajnosti(ctx context.Context, st models.Station, out *LetvaJa) error {
 	rd, err := iz.zadnjiVodostaj(ctx, st)
@@ -198,17 +213,10 @@ func (iz IzvoriOcitanja) sadaIKrajnosti(ctx context.Context, st models.Station, 
 	}
 	out.VsThresholds = pragoviSada(st, razina)
 	if rd != nil {
-		sati, kasni, upitno := starostOcitanja(rd.MeasuredAt, iz.Sat())
-		tijek, err := iz.tijekDo(ctx, st, *rd)
-		if err != nil {
+		if out.Latest, err = iz.sadaLetve(ctx, st, *rd); err != nil {
 			return err
 		}
-		out.Latest = &SadaLetveJa{LevelCm: *rd.LevelCm, At: rd.LocalTime(), AgeHours: sati, Stale: kasni, TimeNote: upitno,
-			Source: vrstaIzvora(*rd), TijekJa: tijek}
 		zadnjiDan = rd.LocalTime().Format(time.DateOnly)
-		if iz.Krajnosti != nil {
-			out.Latest.FlowM3s, out.Latest.FlowHow = protokJa(iz.Krajnosti.Protok(ctx, st, *rd))
-		}
 	}
 	if iz.Krajnosti == nil {
 		out.ExtremesNote = napomenaBezKrajnosti
