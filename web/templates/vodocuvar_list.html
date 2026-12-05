@@ -25,7 +25,7 @@
   </div>
   <div class="page-actions">
     {{if and $l.ID (not .Izvornik.NijeOvdje)}}<a href="/vodocuvar/{{$l.ID}}/list.pdf" target="_blank" class="btn btn-link">PDF lista</a>{{end}}
-    {{if and .Moj (not $l.Rekonstrukcija) (ne ($l.Datum.Format "2006-01-02") .Danas)}}<a href="/vodocuvar/dan?datum={{.Danas}}" class="btn btn-link">Današnji</a>{{end}}
+    {{if and .Moj (not $l.Rekonstrukcija) (ne ($l.Datum.Format "2006-01-02") .Danas)}}<a href="/vodocuvar/dan?datum={{.Danas}}" class="btn btn-link">Današnji list</a>{{end}}
   </div>
 </div>
 
@@ -91,29 +91,29 @@
     <button type="submit" class="btn btn-secondary" name="radnja" value="spremi">Spremi</button>
     {{if $buduci}}<button type="button" class="btn btn-primary" disabled title="predaja od 00:00 {{$l.Datum.Format "02.01.2006."}}">Potpiši i predaj</button>
     {{else}}<button type="submit" class="btn btn-primary" name="radnja" value="predaj" onclick="return confirm('Potpisati i predati list? Nakon predaje se više ne mijenja.')">Potpiši i predaj</button>{{end}}
-    {{if $l.ID}}<button type="submit" formaction="/vodocuvar/{{$l.ID}}/radnja" name="radnja" value="obrisi" class="btn btn-secondary btn-opasno" onclick="return confirm('Obrisati ovaj nepredani list?')">Obriši</button>{{end}}
+    {{if $l.ID}}<button type="submit" formaction="/vodocuvar/{{$l.ID}}/radnja" name="radnja" value="obrisi" class="btn btn-secondary btn-opasno" onclick="return confirm('Obrisati ovaj nepredani list?')">Obriši list</button>{{end}}
   </div>
 </form>
 {{else}}
 <section class="detail-section list-kartica">
   <dl class="vodocuvar-dl">
     {{if or (not $prenesen) $l.Od $l.Do}}<dt>Radno vrijeme</dt><dd>od {{$l.Od}} do {{$l.Do}}, ukupno {{$l.SatiTekst}} sati</dd>{{end}}
-    {{if or (not $prenesen) $l.Prilike}}<dt>Vremenske prilike</dt><dd>{{if $l.Prilike}}{{$l.PrilikeBezIzvora}}{{if $l.PrilikeNaknadno}}<div class="form-help">naknadno, iz arhive vremena</div>{{end}}{{else}}—{{end}}</dd>{{end}}
+    {{if or (not $prenesen) $l.Prilike}}<dt>Vremenske prilike</dt><dd>{{if $l.Prilike}}{{$l.PrilikeBezIzvora}}{{if $l.PrilikeNaknadno}}<div class="form-help">naknadno, iz arhive vremena</div>{{end}}{{else}}<span title="Nije upisano">—</span>{{end}}</dd>{{end}}
     {{if or (not $prenesen) $l.Zadaci $l.UpisiNaredbe $l.NaredbeStavke}}<dt>Naredbe rukovoditelja</dt><dd>
       {{if or $l.Zadaci $l.UpisiNaredbe $l.NaredbeStavke}}<ol class="stavke">
       {{range $l.Zadaci}}<li>{{.Tekst}}<div class="list-tko"><span class="form-help">zadao {{.Zadao}}, {{(localTime .ZadanoAt).Format "2. 1."}}</span> <span class="zadatak-oznaka {{.Status}}">{{.Oznaka}}</span></div>{{with .Odgovor}}<div>{{.}}</div>{{end}}</li>{{end}}
       {{range $l.UpisiNaredbe}}<li>{{.Tekst}}<div class="form-help">upisao {{.Ime}}{{with .Funkcija}}, {{.}}{{end}}, {{vrijemeLista .Kad}}</div></li>{{end}}
       {{range $l.NaredbeStavke}}<li>{{.}}</li>{{end}}
-      </ol>{{else}}—{{end}}</dd>{{end}}
-    {{if or (not $prenesen) $l.OpisStavke}}<dt>Opis radnih aktivnosti</dt><dd>{{with $l.OpisStavke}}<ol class="stavke">{{range .}}<li>{{.}}</li>{{end}}</ol>{{else}}—{{end}}</dd>{{end}}
+      </ol>{{else}}<span title="Nije upisano">—</span>{{end}}</dd>{{end}}
+    {{if or (not $prenesen) $l.OpisStavke}}<dt>Opis radnih aktivnosti</dt><dd>{{with $l.OpisStavke}}<ol class="stavke">{{range .}}<li>{{.}}</li>{{end}}</ol>{{else}}<span title="Nije upisano">—</span>{{end}}</dd>{{end}}
     {{if or (not $prenesen) $l.ZapazanjaStavke $l.Ocitanja $l.Prijave $l.UpisiBiljeske}}<dt>Posebna zapažanja</dt><dd>
       {{if or $l.ZapazanjaStavke $l.Ocitanja $l.Prijave $l.UpisiBiljeske}}<ol class="stavke">
       {{range $l.ZapazanjaStavke}}<li>{{.}}</li>{{end}}
       {{range (stavke $l.Ocitanja)}}<li>{{.}}</li>{{end}}
       {{range $l.Prijave}}<li>{{icon "file-text"}} <a href="/prijave/{{.ID}}">{{.Tekst}}</a> <span class="form-help">{{vrijemeLista .Kad}}</span></li>{{end}}
       {{range $l.UpisiBiljeske}}<li>Bilješka: {{.Tekst}}<div class="form-help">upisao {{.Ime}}{{with .Funkcija}}, {{.}}{{end}}, {{vrijemeLista .Kad}}</div></li>{{end}}
-      </ol>{{else}}—{{end}}</dd>{{end}}
-    {{if or (not $prenesen) $l.Predan}}<dt>Potpis vodočuvara</dt><dd>{{if $l.Predan}}{{$l.Ime}}, {{vrijemeLista (derefTime $l.PredanoAt)}}{{else}}—{{end}}</dd>{{end}}
+      </ol>{{else}}<span title="Nije upisano">—</span>{{end}}</dd>{{end}}
+    {{if or (not $prenesen) $l.Predan}}<dt>Potpis vodočuvara</dt><dd>{{if $l.Predan}}{{$l.Ime}}, {{vrijemeLista (derefTime $l.PredanoAt)}}{{else}}list još nije predan{{end}}</dd>{{end}}
     {{if or (not $prenesen) $l.Potvrden}}<dt>Ovjera rukovoditelja</dt><dd>{{if $l.Potvrden}}{{$l.Potvrdio}}, {{vrijemeLista (derefTime $l.PotvrdenoAt)}}{{else}}čeka ovjeru{{end}}</dd>{{end}}
     {{if $l.Parafe}}<dt>Parafe</dt><dd>{{range $i, $p := $l.Parafe}}{{if $i}}; {{end}}{{$p.Ime}}{{with $p.Funkcija}} ({{.}}){{end}}, {{vrijemeLista $p.Kad}}{{end}}</dd>{{end}}
     {{/* PDF je gore u glavi. Razlog i izdavatelj crtež ne pokazuje, a ostaju kao sitniji tekst. */}}
@@ -202,7 +202,7 @@
   <div class="prijava-slike">
     {{range $l.Prilozi}}<figure>
       <a href="/vodocuvar/{{$l.ID}}/prilog/{{.ID}}" target="_blank"><img src="/vodocuvar/{{$l.ID}}/prilog/{{.ID}}" alt="{{.Naziv}}" loading="lazy" onerror="this.parentElement.parentElement.classList.add('nema')"></a>
-      <figcaption>{{.Naziv}}{{if .Sirina}} · {{.Sirina}}×{{.Visina}}{{end}}<br><span class="reading-meta">{{.Podaci}}</span></figcaption>
+      <figcaption>{{.Naziv}}<br><span class="reading-meta">{{.Podaci}}</span></figcaption>
       <p class="form-help nema-slike">Fotografija nije na ovom računalu{{if not $.Izvornik.NijeOvdje}}; nosi je ispis lista{{end}}.</p>
     </figure>{{end}}
   </div>
