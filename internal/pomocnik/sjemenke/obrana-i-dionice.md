@@ -53,9 +53,7 @@ rukovoditelj branjenog područja ili zamjenik, osim akta o izvanrednoj
 obrani; rukovoditelj sektora ili zamjenik ovjerava akte svih stadija.
 Kad korisnik vidi Dokumente, `act` kaže oznaku akta, potpisnika i tko ga
 je ovjerio. Povijest (`history`) kaže tko je proglasio i tko prekinuo
-svako razdoblje obrane. Uz `since` i `valid_from` od jučer do
-prekosutra stoji dan riječima (`since_day`, `valid_from_day`); stariji
-dan napiši datumom. Za detalje potraži „proglašavanje obrane” alatom
+svako razdoblje obrane. Za detalje potraži „proglašavanje obrane” alatom
 `search_knowledge`.
 
 ## Stadij nije vodostaj

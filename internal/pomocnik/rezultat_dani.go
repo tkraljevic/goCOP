@@ -3,9 +3,15 @@ package pomocnik
 // Dan riječima i uz ostala vremena (5. 12. 2026.): osim at i …_at, vremena
 // nose i since, last, from, to, start, end, valid_from (kvar uređaja,
 // obrana, valovi, akti), a dani su tekst YYYY-MM-DD (date, series.from).
-// Bez oznake je model dan računao sam iz datuma.
+// Bez oznake je model dan računao sam iz datuma. Dan od dva do šest dana
+// unatrag ili tri do šest unaprijed nosi dan u tjednu i razmak
+// („ponedjeljak, prije 4 dana”), jer bi sam „ponedjeljak” u istom odgovoru
+// mogao biti i prošli i idući; retci niza readings to nemaju, ondje
+// razdoblje pokriva summary.
 
 import (
+	"encoding/json"
+	"fmt"
 	"strings"
 	"time"
 
@@ -47,4 +53,43 @@ func imeDanaZaDatum(kljuc string) string {
 		return ""
 	}
 	return kljuc + "_day"
+}
+
+// vrijednost piše vrijednost ključa; za vrijeme niza readings (retci
+// get_readings) dan u tjednu se ne piše
+func (p *pisacDana) vrijednost(kljuc string, t json.Token) error {
+	if kljuc == "readings" && t == json.Delim('[') {
+		p.uOcitanjima++
+		defer func() { p.uOcitanjima-- }()
+	}
+	return p.od(t)
+}
+
+var daniTjedna = [...]string{"nedjelja", "ponedjeljak", "utorak", "srijeda", "četvrtak", "petak", "subota"}
+
+// oznakaUzVrijeme je jučer, danas, sutra ili prekosutra, a uz sTjednom i
+// dan u tjednu s razmakom do šest dana unatrag ili unaprijed; dalje nema
+// oznake
+func oznakaUzVrijeme(t, sad time.Time, sTjednom bool) string {
+	if d := oznakaDana(t, sad); d != "" || !sTjednom {
+		return d
+	}
+	razmak := razmakDana(t, sad)
+	tjedan := daniTjedna[t.In(models.Zagreb).Weekday()]
+	switch {
+	case razmak >= -6 && razmak <= -2:
+		return fmt.Sprintf("%s, prije %d dana", tjedan, -razmak)
+	case razmak >= 3 && razmak <= 6:
+		return fmt.Sprintf("%s, za %d dana", tjedan, razmak)
+	}
+	return ""
+}
+
+// razmakDana su kalendarski dani od sad do t u našem vremenu
+func razmakDana(t, sad time.Time) int {
+	dan := func(x time.Time) time.Time {
+		y, m, d := x.In(models.Zagreb).Date()
+		return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+	}
+	return int(dan(t).Sub(dan(sad)).Hours() / 24)
 }

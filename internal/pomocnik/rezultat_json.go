@@ -70,6 +70,8 @@ type pisacDana struct {
 	out    bytes.Buffer
 	sad    time.Time
 	pitano string // asked_at za vrh objekta; prazno kad ga već ima
+	// uOcitanjima: unutar niza readings dan u tjednu se ne piše
+	uOcitanjima int
 }
 
 func (p *pisacDana) sljedeci() error {
@@ -125,7 +127,7 @@ func (p *pisacDana) objekt() error {
 		if err != nil {
 			return err
 		}
-		if err := p.od(t); err != nil {
+		if err := p.vrijednost(kljuc, t); err != nil {
 			return err
 		}
 		if s, ok := t.(string); ok {
@@ -171,7 +173,7 @@ func (p *pisacDana) dan(i *int, kljuc, vrijednost string) {
 	if !ok {
 		return
 	}
-	if d := oznakaDana(t, p.sad); d != "" {
+	if d := oznakaUzVrijeme(t, p.sad, p.uOcitanjima == 0); d != "" {
 		p.polje(i, ime, d)
 	}
 }
