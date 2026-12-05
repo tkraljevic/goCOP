@@ -97,6 +97,7 @@
       </div>
       {{end}}
     </div>
+    {{with $.KrajnostiIzostavljeno}}<p class="reading-meta mt-2 mb-0">{{.}}</p>{{end}}
     {{if $.VisiVrh}}
     <p class="reading-meta mt-2 mb-0">Na kulminaciji dojave ne stoje jedno na drugome:
       <strong>{{$.VisiVrh.Izvor}}</strong> bilježi <strong>{{brojHRf $.VisiVrh.Vrijednost 0}} cm</strong>
