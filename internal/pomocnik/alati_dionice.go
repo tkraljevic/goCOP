@@ -263,14 +263,7 @@ func (iz IzvoriRegistara) poddionica(ctx context.Context, p models.SectionPart, 
 // koji nosi i ugroženo područje cijele poddionice dobiva i naselja bez
 // nasipa. Na svakom mjestu naselje stoji jednom; vraća naselja poddionice.
 func naseljaPoNasipu(p models.SectionPart, naselja map[string]string, nasipi []NasipJa) []string {
-	poNazivu := map[string]int{}
-	for i, e := range p.Embankments {
-		if k := kljucNasipa(e.Name); k != "" && i < len(nasipi) {
-			if _, ima := poNazivu[k]; !ima {
-				poNazivu[k] = i
-			}
-		}
-	}
+	poNazivu := nasipiPoNazivu(p.Embankments, len(nasipi))
 	poddionica, bezOznake := []string{}, []string{}
 	for _, t := range p.Territories {
 		n, ok := naselja[t.Key()]
@@ -286,14 +279,33 @@ func naseljaPoNasipu(p models.SectionPart, naselja map[string]string, nasipi []N
 			bezOznake = dodajJednom(bezOznake, n)
 		}
 	}
-	for i, e := range p.Embankments {
-		if e.UgrozenoPoddionice && i < len(nasipi) {
-			for _, n := range bezOznake {
-				nasipi[i].Territory = dodajJednom(nasipi[i].Territory, n)
-			}
+	dodajUgrozenimNasipima(p.Embankments, nasipi, bezOznake)
+	return poddionica
+}
+
+// nasipiPoNazivu: ključ naziva nasipa → prvi nasip s tim nazivom
+func nasipiPoNazivu(nasipi []models.PartEmbankment, n int) map[string]int {
+	out := map[string]int{}
+	for i, e := range nasipi {
+		k := kljucNasipa(e.Name)
+		if _, ima := out[k]; k != "" && i < n && !ima {
+			out[k] = i
 		}
 	}
-	return poddionica
+	return out
+}
+
+// dodajUgrozenimNasipima: naselja bez oznake nasipa idu i uz nasipe koji
+// štite cijelu poddionicu
+func dodajUgrozenimNasipima(e []models.PartEmbankment, nasipi []NasipJa, naselja []string) {
+	for i := range e {
+		if !e[i].UgrozenoPoddionice || i >= len(nasipi) {
+			continue
+		}
+		for _, n := range naselja {
+			nasipi[i].Territory = dodajJednom(nasipi[i].Territory, n)
+		}
+	}
 }
 
 // kljucNasipa: naziv nasipa bez razlike u velikim slovima, crticama i
