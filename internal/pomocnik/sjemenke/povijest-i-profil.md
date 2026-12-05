@@ -22,7 +22,8 @@ kada: kad korisnik pita kad je zadnji put bilo ovoliko vode, koliko je rijetka n
 - `recorded_extremes` i `record` su upisani u registar letve, s izvorom i
   načinom kako su dobiveni. To je službeni zapis.
 - `extremes_from_series` su najviši i najniži vodostaj koje program ima u
-  nizu: arhiva i očitanja. Kad je `measured_here` netočno, vrijednost nije
+  nizu: arhiva i očitanja. `kind` kaže razdoblje („najviši u nizu od
+  1. 1. 1990.”); to nije „najviši ikad”, nego najviši od tog dana. Kad je `measured_here` netočno, vrijednost nije
   izmjerena na toj letvi nego preračunata iz susjedne postaje (niz seže
   dalje unatrag nego što letva postoji). Takvu vrijednost nikad ne
   predstavljaj kao mjerenje.
@@ -49,7 +50,8 @@ li (`stale`, starije od 36 sati); kad kasni, ne zovi ga sadašnjim.
   prvi put u nizu. Kad je `since` danas, voda je danas došla na tu
   razinu; prethodni put je `last_day_before`. Da toga nikad prije nije
   bilo, kaže samo `never_before`.
-- `never_before` znači da niz nema takvog dana.
+- `never_before` znači da niz nema takvog dana od `series_from`, a ne da
+  toga nikad nije bilo. Reci „od 1. 1. 1990. nije bilo”.
 - Niz u arhivi završava na `series_to`. Ono što je bilo poslije toga
   pročitaj s `get_readings`.
 
