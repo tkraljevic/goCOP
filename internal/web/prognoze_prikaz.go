@@ -305,22 +305,26 @@ func ugodi(satni, dnevni izvorSata) []tockaPrikaza {
 // ugodjenULancu je niz karike s ugađanjem u samom lancu
 // (prognoza.UgadjanjeCvorova): satni lanac je već dnevni model i lanac
 // zajedno, pa se ne miješa još jednom, nego mu se samo upiše udio dnevnog
-// modela; gdje satnog lanca nema, dnevni model.
+// modela; gdje satnog lanca nema, dnevni model. Kad karika u izdanju nema
+// dnevnog modela, lanac je nije ugodio, pa je to čisti satni lanac
+// (Budimpešta 5. 12. 2026. stajala je kao „zajedno” bez dnevnog).
 func ugodjenULancu(l PregledLetve, dnevne []prognoza.DnevnaIzdana, izdanoH int64) nizPrikaza {
+	ugodjen := len(dnevne) > 0
 	return nizPrikaza{
-		Cm:      izLancaCvora(l.Letva, satniIzvor(l.Satno, izdanoH), dnevniIzvor(dnevniU, dnevne, izdanoH)),
-		Q:       izLancaCvora(l.Letva, satniIzvor(l.SatnoQ, izdanoH), dnevniIzvor(dnevniQU, dnevne, izdanoH)),
+		Cm:      izLancaCvora(l.Letva, satniIzvor(l.Satno, izdanoH), dnevniIzvor(dnevniU, dnevne, izdanoH), ugodjen),
+		Q:       izLancaCvora(l.Letva, satniIzvor(l.SatnoQ, izdanoH), dnevniIzvor(dnevniQU, dnevne, izdanoH), ugodjen),
 		Ugodjen: true,
 	}
 }
 
-func izLancaCvora(letva string, satni, dnevni izvorSata) []tockaPrikaza {
+func izLancaCvora(letva string, satni, dnevni izvorSata, ugodjen bool) []tockaPrikaza {
 	out := make([]tockaPrikaza, SatiPrikaza+1)
 	for h := 1; h <= SatiPrikaza; h++ {
 		if c := uSatu(satni, h); c.ok && !c.drzi {
-			w, _ := prognoza.TezinaCvora(letva, h)
 			out[h] = c.v
-			out[h].Dnevni = 1 - w
+			if w, _ := prognoza.TezinaCvora(letva, h); ugodjen {
+				out[h].Dnevni = 1 - w
+			}
 			continue
 		}
 		out[h] = uSatu(dnevni, h).prava()
