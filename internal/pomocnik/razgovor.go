@@ -1,0 +1,272 @@
+package pomocnik
+
+// Razgovor s Letvicom (plan „Letvica: demo izdanje”, PR 1): korisnik pita,
+// model čita goCOP alatima pomoćnika i odgovara. Model vidi samo alate
+// koje korisnik vidi, a svaki poziv ide kroz Servis.Pozovi (prava, moduli
+// i zapis poziva s izvorom „letvica”). Ništa se ne sprema: alati samo
+// čitaju, a razgovor ne ostaje u bazi.
+//
+// Uputa je ista kao u razgovorima na kojima adapter uči
+// (uputa_letvice.md). Odlomak „Tko si” kaže da je Letvica prilagođena za
+// obranu od poplava; to smije tek model s našim adapterom (Odluke
+// (30. 11. 2026.)), a demo ide samo s njim (Odluke (3. 12. 2026.)).
+
+import (
+	"context"
+	_ "embed"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"gocop/internal/models"
+)
+
+// IzvorLetvica je izvor poziva u zapisu poziva
+const IzvorLetvica = "letvica"
+
+// Granice razgovora
+const (
+	// najviseKoraka je broj odgovora modela s pozivima alata u jednom
+	// pitanju; nakon toga mora odgovoriti s onim što je pročitao
+	najviseKoraka = 8
+	// najvisePozivaPoKoraku je broj poziva alata koji se izvode iz jednog
+	// odgovora modela; ostali se ne izvode i ne bilježe
+	najvisePozivaPoKoraku = 8
+	// najviseZnakovaRezultata je granica jednog rezultata alata za model
+	najviseZnakovaRezultata = 12000
+	// najviseZnakovaRezultataUkupno je granica svih rezultata alata u
+	// jednom pitanju: lokalni model (Gemma 4 E4B s adapterom) uči na
+	// razgovorima do oko 16 000 tokena, a uputa i alati već uzmu oko 7000
+	najviseZnakovaRezultataUkupno = 24000
+	// najviseZnakovaPovijesti je granica ranijih pitanja i odgovora;
+	// najnovije pitanje nikad ne otpada (iskustvo iz goEMM-a)
+	najviseZnakovaPovijesti = 6000
+	// najviseZnakovaPitanja je granica jednog pitanja
+	najviseZnakovaPitanja = 2000
+)
+
+// Greške razgovora
+var (
+	ErrPraznoPitanje = errors.New("pitanje je prazno")
+	ErrBezOdgovora   = errors.New("model nije dao odgovor")
+	// ErrModel: model se nije javio ili je odbio upit; omata grešku modela
+	ErrModel = errors.New("model")
+)
+
+// Izmjena je jedna ranija poruka razgovora: Uloga je "user" ili
+// "assistant"
+type Izmjena struct {
+	Uloga string `json:"uloga"`
+	Tekst string `json:"tekst"`
+}
+
+// Odgovor Letvice: tekst, alati koje je pozvala (redom, bez ponavljanja),
+// koji je model odgovorio i je li vanjski
+type Odgovor struct {
+	Tekst     string   `json:"tekst"`
+	Pogledala []string `json:"pogledala,omitempty"`
+	Model     string   `json:"model"`
+	Vanjski   bool     `json:"vanjski"`
+}
+
+// Razgovor povezuje model i sloj alata
+type Razgovor struct {
+	servis *Servis
+	model  Davatelj
+	sat    func() time.Time
+}
+
+// NoviRazgovor slaže razgovor; sat nil je time.Now
+func NoviRazgovor(s *Servis, m Davatelj, sat func() time.Time) *Razgovor {
+	if sat == nil {
+		sat = time.Now
+	}
+	return &Razgovor{servis: s, model: m, sat: sat}
+}
+
+// Pitaj odgovara na pitanje korisnika uz raniji razgovor
+func (r *Razgovor) Pitaj(ctx context.Context, k Korisnik, pitanje string, povijest []Izmjena) (Odgovor, error) {
+	pitanje = strings.TrimSpace(pitanje)
+	if pitanje == "" {
+		return Odgovor{}, ErrPraznoPitanje
+	}
+	alati, err := r.servis.Alati(ctx, k)
+	if err != nil {
+		return Odgovor{}, err
+	}
+	poruke := append([]Poruka{{Role: "system", Content: uputaLetvice(r.sat())}}, ogranicenaPovijest(povijest)...)
+	poruke = append(poruke, Poruka{Role: "user", Content: skratiNa(pitanje, najviseZnakovaPitanja)})
+	t := tijekRazgovora{r: r, k: k, poruke: poruke, opisi: opisiAlata(alati), vidjeno: map[string]bool{}}
+	tekst, err := t.vodi(ctx)
+	if err != nil {
+		return Odgovor{}, err
+	}
+	return Odgovor{Tekst: tekst, Pogledala: t.pogledala, Model: r.model.Naziv(), Vanjski: r.model.Vanjski()}, nil
+}
+
+// tijekRazgovora je jedno pitanje: poruke do sada i alati koje je model
+// pozvao
+type tijekRazgovora struct {
+	r         *Razgovor
+	k         Korisnik
+	poruke    []Poruka
+	opisi     []OpisAlata
+	pogledala []string
+	vidjeno   map[string]bool
+	procitano int // znakova rezultata alata i grešaka do sada
+}
+
+// vodi pita model dok ne odgovori tekstom; nakon najviseKoraka traži
+// odgovor bez alata
+func (t *tijekRazgovora) vodi(ctx context.Context) (string, error) {
+	for range najviseKoraka {
+		odg, err := t.r.model.Odgovori(ctx, t.poruke, t.opisi)
+		if err != nil {
+			return "", fmt.Errorf("%w: %w", ErrModel, err)
+		}
+		if len(odg.ToolCalls) == 0 {
+			return gotovOdgovor(odg)
+		}
+		t.korak(ctx, odg)
+	}
+	t.poruke = append(t.poruke, Poruka{Role: "user", Content: "Više ne zovi alate. Odgovori sada samo s onim " +
+		"što si već pročitala, a za ostalo reci da nisi stigla provjeriti."})
+	odg, err := t.r.model.Odgovori(ctx, t.poruke, nil)
+	if err != nil {
+		return "", fmt.Errorf("%w: %w", ErrModel, err)
+	}
+	return gotovOdgovor(odg)
+}
+
+// korak izvodi pozive alata iz jednog odgovora modela, najviše
+// najvisePozivaPoKoraku. Višak se ne izvodi, ne ide kroz Servis.Pozovi i
+// ne ostaje u razgovoru; model uz zadnji rezultat dobije jednu kratku
+// grešku. Svi rezultati, i greške, ulaze u granicu pročitanog.
+func (t *tijekRazgovora) korak(ctx context.Context, odg Poruka) {
+	visak := len(odg.ToolCalls) - najvisePozivaPoKoraku
+	if visak > 0 {
+		odg.ToolCalls = odg.ToolCalls[:najvisePozivaPoKoraku]
+	}
+	t.poruke = append(t.poruke, odg)
+	for i, p := range odg.ToolCalls {
+		out := t.izvedi(ctx, p)
+		if visak > 0 && i == len(odg.ToolCalls)-1 {
+			out += fmt.Sprintf("\nGreška: u jednom koraku izvodi se najviše %d poziva alata; ostalih %d nije izvedeno.",
+				najvisePozivaPoKoraku, visak)
+		}
+		t.procitano += len([]rune(out))
+		t.poruke = append(t.poruke, Poruka{Role: "tool", ToolCallID: p.ID, Content: out})
+	}
+}
+
+// gotovOdgovor je tekst odgovora bez praznina; prazan je greška
+func gotovOdgovor(p Poruka) (string, error) {
+	tekst := strings.TrimSpace(p.Content)
+	if tekst == "" {
+		return "", ErrBezOdgovora
+	}
+	return tekst, nil
+}
+
+// izvedi poziva alat u ime korisnika; greška ide modelu kao tekst, da je
+// može objasniti
+func (t *tijekRazgovora) izvedi(ctx context.Context, p PozivAlat) string {
+	ulaz := json.RawMessage(strings.TrimSpace(p.Function.Arguments))
+	if len(ulaz) == 0 || string(ulaz) == "null" {
+		ulaz = json.RawMessage(`{}`)
+	}
+	if !json.Valid(ulaz) {
+		return "Greška: argumenti poziva nisu ispravan JSON."
+	}
+	ostalo := najviseZnakovaRezultataUkupno - t.procitano
+	if ostalo <= 0 {
+		return "Greška: za ovo pitanje pročitano je dovoljno podataka. Ne zovi više alate, odgovori s onim što imaš."
+	}
+	rez, err := t.r.servis.Pozovi(ctx, t.k, p.Function.Name, ulaz, IzvorLetvica)
+	if err != nil {
+		return "Greška: " + err.Error()
+	}
+	t.zapamti(p.Function.Name)
+	b, err := json.Marshal(rez)
+	if err != nil {
+		return "Greška: odgovor alata nije JSON."
+	}
+	return skratiRezultat(string(b), min(najviseZnakovaRezultata, ostalo))
+}
+
+// zapamti uspješno pozvan alat, jednom
+func (t *tijekRazgovora) zapamti(ime string) {
+	if !t.vidjeno[ime] {
+		t.vidjeno[ime] = true
+		t.pogledala = append(t.pogledala, ime)
+	}
+}
+
+// skratiRezultat: rezultat dulji od granice se reže, uz napomenu modelu
+func skratiRezultat(s string, granica int) string {
+	r := []rune(s)
+	if len(r) <= granica {
+		return s
+	}
+	return string(r[:granica]) + "\n[Rezultat je skraćen. Ako ti treba ostatak, suzi upit alatu.]"
+}
+
+// opisiAlata su alati kako ih model vidi, abecedno po imenu: tako ih
+// slaže i opencode u razgovorima na kojima adapter uči, pa model vidi isti
+// uvod kao u učenju
+func opisiAlata(alati []Alat) []OpisAlata {
+	out := make([]OpisAlata, 0, len(alati))
+	for _, a := range alati {
+		out = append(out, OpisAlata{Type: "function",
+			Function: FunkcijaAlat{Name: a.Ime, Description: a.Opis, Parameters: a.Ulaz}})
+	}
+	slices.SortFunc(out, func(a, b OpisAlata) int { return strings.Compare(a.Function.Name, b.Function.Name) })
+	return out
+}
+
+// ogranicenaPovijest su najnovije ranije poruke unutar granice znakova,
+// cijele, počevši od pitanja; nepoznata uloga je korisnikova, prazne
+// otpadaju
+func ogranicenaPovijest(povijest []Izmjena) []Poruka {
+	var out []Poruka
+	ukupno := 0
+	for i := len(povijest) - 1; i >= 0; i-- {
+		tekst := strings.TrimSpace(povijest[i].Tekst)
+		if tekst == "" {
+			continue
+		}
+		ukupno += len([]rune(tekst))
+		if ukupno > najviseZnakovaPovijesti {
+			break
+		}
+		uloga := "user"
+		if povijest[i].Uloga == "assistant" {
+			uloga = "assistant"
+		}
+		out = append(out, Poruka{Role: uloga, Content: tekst})
+	}
+	for i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {
+		out[i], out[j] = out[j], out[i]
+	}
+	// odrezana povijest ne počinje odgovorom: razgovor za model ide
+	// pitanje pa odgovor, kao u razgovorima za učenje
+	for len(out) > 0 && out[0].Role == "assistant" {
+		out = out[1:]
+	}
+	return out
+}
+
+// uputaLetviceTekst je uputa modelu, zajednička s agentom letvica na
+// kojem adapter uči (Odluke (3. 12. 2026.): jedan tekst za oboje)
+//
+//go:embed uputa_letvice.md
+var uputaLetviceTekst string
+
+// uputaLetvice je uputa modelu sa sadašnjim vremenom u Hrvatskoj na kraju
+func uputaLetvice(sad time.Time) string {
+	return strings.TrimSpace(uputaLetviceTekst) + "\n\nSada je " +
+		sad.In(models.Zagreb).Format("2. 1. 2006. u 15:04") + " (po hrvatskom vremenu).\n"
+}
