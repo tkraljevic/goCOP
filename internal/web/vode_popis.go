@@ -21,7 +21,7 @@ func izgledPopisaVoda(d *WatercoursesPageData, q url.Values) {
 	koristene.Set("used", "1")
 	d.CipoviUpotrebe = []CipPopisa{
 		{Naziv: "Sve (" + strconv.Itoa(d.Total) + ")", URL: adresaSIzborom("/watercourses", osnova), Odabran: !d.OnlyUsed},
-		{Naziv: "S dionicom ili postajom (" + strconv.Itoa(d.Used) + ")", URL: adresaSIzborom("/watercourses", koristene), Odabran: d.OnlyUsed},
+		{Naziv: "S dionicom ili letvom (" + strconv.Itoa(d.Used) + ")", URL: adresaSIzborom("/watercourses", koristene), Odabran: d.OnlyUsed},
 	}
 }
 

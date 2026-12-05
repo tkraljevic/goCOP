@@ -285,21 +285,21 @@
 {{define "letvaIzbornik"}}
 {{/* Isti izbornik na kartici, očitanjima i historijatu. Stranica na kojoj se
      stoji označena je i nije poveznica, pa se raspored ne miče između stranica.
-     Uredi i Generiraj izvješće mijenjaju cilj po stranici — svaka uređuje i
-     prilaže ono što je na njoj. */}}
+     Gumb za uređivanje i Generiraj izvješće mijenjaju cilj po stranici — svaka
+     uređuje i prilaže ono što je na njoj. */}}
 <div class="detail-actions letva-izbornik">
   {{if .CanEdit}}
-  {{/* Svaki Uredi mijenja ono što je na svojoj stranici: kartica opis letve,
-       historijat zabilježenu povijest, očitanja same vrijednosti. Zato tri
-       cilja pod istim imenom — isto ime jer je i radnja ista. */}}
+  {{/* Gumb za uređivanje mijenja ono što je na svojoj stranici: kartica opis
+       letve, historijat zabilježenu povijest, očitanja same vrijednosti. Svaki
+       ima svoje ime, jer gumb kaže što će se dogoditi (Odluke 5. 12. 2026.). */}}
   {{if or (eq .LetvaStranica "ocitanja") (eq .LetvaStranica "uvoz")}}
-  <a href="/readings/station/{{.Station.ID}}/uvoz-izvoz#ispravci" class="btn btn-link" title="Ispravak upisanih očitanja">Uredi</a>
+  <a href="/readings/station/{{.Station.ID}}/uvoz-izvoz#ispravci" class="btn btn-link" title="Ispravak upisanih očitanja">Ispravi očitanja</a>
   {{else if eq .LetvaStranica "historijat"}}
   <a href="/stations/{{.Station.ID}}/historijat/uredi" class="btn btn-link"
-     title="Povratni vodostaji, promjene kote nule i ograde uz nizove">Uredi</a>
+     title="Povratni vodostaji, promjene kote nule i ograde uz nizove">Uredi historijat</a>
   {{else}}
   <a href="/stations/{{.Station.ID}}/edit" class="btn btn-link"
-     title="Pragovi, kota nule, ekstremi, položaj i napomena">Uredi</a>
+     title="Pragovi, kota nule, ekstremi, položaj i napomena">Uredi letvu</a>
   {{end}}
   {{end}}
   {{if or .CanRecord .UpisUzIzvor}}<a href="/readings/new?station={{.Station.ID}}" class="btn btn-primary"

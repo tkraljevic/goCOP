@@ -115,7 +115,7 @@ func TestIzvjesceKarticePreslikavaKarticu(t *testing.T) {
 	iz.Dio = izvjesceKartica
 	doc := dokumentXML(t, iz)
 	for _, want := range []string{
-		"Vodomjerna postaja Batina", "Dunav", "rkm 1.425+000",
+		"Letva Batina", "Dunav", "rkm 1.425+000",
 		"Osnovni podaci", "Pragovi obrane od poplava", "Pripremno stanje", "Izvanredno stanje",
 		"Kota nule vodomjera", "80,450", "80,189", "0,261",
 		"Zabilježeni ekstremi", "+775 cm", "+795 cm", "rekonstruirano",
@@ -140,7 +140,7 @@ func TestIzvjesceHistorijataPreslikavaHistorijat(t *testing.T) {
 	iz.Dio = izvjesceHistorijat
 	doc := dokumentXML(t, iz)
 	for _, want := range []string{
-		"Vodomjerna postaja Batina", "historijat",
+		"Letva Batina", "historijat",
 		"Povratni vodostaji", "+757 cm", "+792 cm", "25 godina", "100 godina",
 		"1 % svake godine", "POT, generalizirana Pareto",
 		"Valovi obrane u nizu", "Zbroj za cijeli niz", "Redovna obrana",
@@ -201,7 +201,7 @@ func TestImeIzvjescaJeSigurnoZaPrijenos(t *testing.T) {
 		{models.Station{Code: "batina"}, "izvjesce-batina-2026-09-09.xlsx"},
 		{models.Station{Name: "Gospić Prag (HEP)"}, "izvjesce-gospic-prag-hep-2026-09-09.xlsx"},
 		{models.Station{Name: "Đakovo Žuta"}, "izvjesce-dakovo-zuta-2026-09-09.xlsx"},
-		{models.Station{}, "izvjesce-postaja-2026-09-09.xlsx"},
+		{models.Station{}, "izvjesce-letva-2026-09-09.xlsx"},
 	} {
 		if got := imeIzvjesca(s.st, kad, izvjesceKartica); got != s.want {
 			t.Errorf("%q → %q, očekivano %q", s.st.Name+s.st.Code, got, s.want)
@@ -238,7 +238,7 @@ func TestIzvjesceZaPraznuLetvuNeIzmisljaPodatke(t *testing.T) {
 			t.Errorf("izvješće prazne letve sadrži %q", ne)
 		}
 	}
-	if !strings.Contains(doc, "Vodomjerna postaja Dalj") || !strings.Contains(doc, "O ovom izvješću") {
+	if !strings.Contains(doc, "Letva Dalj") || !strings.Contains(doc, "O ovom izvješću") {
 		t.Error("izvješće mora imati barem naslov i podrijetlo")
 	}
 }
@@ -365,7 +365,7 @@ func TestIzvjesceOcitanjaNosiUpisano(t *testing.T) {
 
 	html := dokumentXML(t, iz)
 	for _, want := range []string{
-		"Vodomjerna postaja Batina — očitanja",
+		"Letva Batina — očitanja",
 		"Očitanja — zadnjih 30 dana",
 		"660 cm", "505 cm", "-118 cm",
 		"Temperatura vode", "12,5 °C", "Izmjereni protok", "1.250,0 m³/s",
@@ -389,9 +389,9 @@ func TestIzvjesceOcitanjaNosiUpisano(t *testing.T) {
 // lomio od prvoga kao da su dva dokumenta.
 func TestNaslovIzvjescaJeJedanRedak(t *testing.T) {
 	for dio, want := range map[string]string{
-		izvjesceKartica:    "Vodomjerna postaja Batina",
-		izvjesceHistorijat: "Vodomjerna postaja Batina — historijat",
-		izvjesceOcitanja:   "Vodomjerna postaja Batina — očitanja",
+		izvjesceKartica:    "Letva Batina",
+		izvjesceHistorijat: "Letva Batina — historijat",
+		izvjesceOcitanja:   "Letva Batina — očitanja",
 	} {
 		iz := probnoIzvjesce(t)
 		iz.Dio = dio

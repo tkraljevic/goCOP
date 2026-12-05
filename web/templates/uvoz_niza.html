@@ -14,7 +14,7 @@
      područja dolazi s kartice letve i vraća se na nju. Obrasci, adrese i
      poruke su isti. */}}
 <div class="adm-stranica">
-{{if .Administrator}}<a class="adm-natrag" href="/administracija">{{icon "arrow-left"}} Administracija</a>{{else}}{{with .Odabrana}}{{if .Kartica}}<a class="adm-natrag" href="{{.Kartica}}">{{icon "arrow-left"}} {{.Naziv}}</a>{{else}}<a class="adm-natrag" href="/stations">{{icon "arrow-left"}} Vodomjerne postaje</a>{{end}}{{else}}<a class="adm-natrag" href="/stations">{{icon "arrow-left"}} Vodomjerne postaje</a>{{end}}{{end}}
+{{if .Administrator}}<a class="adm-natrag" href="/administracija">{{icon "arrow-left"}} Administracija</a>{{else}}{{with .Odabrana}}{{if .Kartica}}<a class="adm-natrag" href="{{.Kartica}}">{{icon "arrow-left"}} {{.Naziv}}</a>{{else}}<a class="adm-natrag" href="/stations">{{icon "arrow-left"}} Letve</a>{{end}}{{else}}<a class="adm-natrag" href="/stations">{{icon "arrow-left"}} Vodomjerne postaje</a>{{end}}{{end}}
 <div class="page-header">
   <div>
     <h1 class="page-title" data-naziv-stranice>Unos u arhivu</h1>

@@ -1122,7 +1122,7 @@ func (c *opisivac) novaPostaja(d *Dogadjaj, v ledger.Version, nova bool) bool {
 	if json.Unmarshal(v.Payload, &st) != nil {
 		return false
 	}
-	d.Naslov, d.Tekst, d.Link = "Nova vodomjerna postaja", st.Name, "/stations/"+st.ID.String()
+	d.Naslov, d.Tekst, d.Link = "Nova letva", st.Name, "/stations/"+st.ID.String()
 	return true
 }
 

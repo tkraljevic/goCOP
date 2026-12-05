@@ -41,8 +41,8 @@
     <h2>Vodostaji (protoke)</h2>
     {{if $s.Vodostaji}}
     <table class="data-table cop-tablica kartice-na-mobitelu izv-vodostaji">
-      <thead><tr><th>Vodomjer</th><th>Sat</th><th>Vrijednost</th></tr></thead>
-      <tbody>{{range $s.Vodostaji}}<tr><td data-stupac="Vodomjer">{{.Postaja}}</td><td data-stupac="Sat">{{.Sat}}</td><td data-stupac="Vrijednost">{{.Vrijednost}}{{if .Jedinica}} {{.Jedinica}}{{end}}</td></tr>{{end}}</tbody>
+      <thead><tr><th>Letva</th><th>Sat</th><th>Vrijednost</th></tr></thead>
+      <tbody>{{range $s.Vodostaji}}<tr><td data-stupac="Letva">{{.Postaja}}</td><td data-stupac="Sat">{{.Sat}}</td><td data-stupac="Vrijednost">{{.Vrijednost}}{{if .Jedinica}} {{.Jedinica}}{{end}}</td></tr>{{end}}</tbody>
     </table>
     {{else}}<p class="reading-meta">Vodostaji nisu upisani.</p>{{end}}
     <dl class="izv-redci"><div><dt>Tendencija</dt><dd>{{if $s.Tendencija}}{{tendencija $s.Tendencija}}{{else}}—{{end}}</dd></div></dl>

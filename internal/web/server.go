@@ -498,7 +498,7 @@ func templateFuncs() template.FuncMap {
 		// dionice sklanja broj dionica po hrvatskoj gramatici (1 dionica,
 		// 2-4 dionice, 5+ dionica), uz iznimku za brojeve 11-14
 		"postaje": func(n int) string {
-			return fmt.Sprintf("%d %s", n, models.UzBrojHR(n, "postaja", "postaje", "postaja"))
+			return fmt.Sprintf("%d %s", n, models.UzBrojHR(n, "letva", "letve", "letava"))
 		},
 		"dionice": func(n int) string {
 			return fmt.Sprintf("%d %s", n, models.UzBrojHR(n, "dionica", "dionice", "dionica"))

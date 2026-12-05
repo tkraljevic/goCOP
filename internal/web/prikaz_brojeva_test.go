@@ -2166,7 +2166,7 @@ func TestObrazacPostajeNudiSvaPolja(t *testing.T) {
 	// Obrazac nosi tablice s osam stupaca; u uskoj kartici se prelijevaju
 	// preko ruba, pa mora biti širok.
 	if !strings.Contains(html, `class="form-page form-wide"`) {
-		t.Error("obrazac postaje nije širok — redci ekstrema će se prelijevati")
+		t.Error("obrazac letve nije širok — redci ekstrema će se prelijevati")
 	}
 }
 

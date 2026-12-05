@@ -51,7 +51,7 @@
       { k: 'zapisa', v: b.zapisa, n: 'zapisa u arhivi', o: 'vodostaji, protoci, oborina, snijeg i temperatura' },
       { k: 'gb', v: b.bajtova / 1e9, dec: 1, n: 'GB podataka', o: 'baze i izvorne datoteke nizova' },
       { k: 'godina', v: b.godina, n: 'godina povijesti', o: b.najstarijiDan ? 'najstariji vodostaj: ' + b.najstarijaLetva + ', ' + b.najstarijiDan : '' },
-      { k: 'letvi', v: b.letvi, n: 'vodomjernih postaja', o: b.letviUzivo ? broj(b.letviUzivo) + ' javlja uživo u zadnja 24 h' : '' }
+      { k: 'letvi', v: b.letvi, n: 'letava', o: b.letviUzivo ? broj(b.letviUzivo) + ' javlja uživo u zadnja 24 h' : '' }
     ];
     var male = [
       { k: 'satni', v: b.satnihVodostaja, n: 'satnih vodostaja', o: b.satniOd ? 'od ' + b.satniOd + '.' : '' },

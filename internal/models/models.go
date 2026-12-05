@@ -264,7 +264,7 @@ const (
 func (s Station) PodrijetloVodotoka() string {
 	switch s.WatercourseSource {
 	case WatercourseFromName:
-		return "iz naziva vodomjera"
+		return "iz naziva letve"
 	case WatercourseFromStationing:
 		return "iz stacionaže"
 	case WatercourseFromSections:

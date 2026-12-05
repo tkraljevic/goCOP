@@ -6,7 +6,7 @@
 <div class="letva-raspored">
 <aside class="letva-okno" data-okno-popisa="station:{{.Station.ID}}" aria-label="Popis letava"></aside>
 <div class="letva-detalj">
-<div class="breadcrumb"><a href="/stations">Vodomjerne postaje</a> ›
+<div class="breadcrumb"><a href="/stations">Letve</a> ›
   <a href="/stations/{{.Station.ID}}">{{.Station.Name}}</a> › Historijat</div>
 
 <div class="detail-head">
@@ -122,9 +122,9 @@
         <td class="naslov"><a href="{{$veza}}" class="poveznica-tiha"><strong>{{.Naziv}}</strong></a> <span class="reg-card-sub">{{.Jedinica}}</span></td>
         <td class="mono" data-stupac="Razdoblje">{{slice .Od 0 4}}. – {{slice .Do 0 4}}.</td>
         <td class="mono text-right" data-stupac="Srednjak"><strong>{{brojHRf .Srednjak .Decimala}}</strong></td>
-        <td class="mono text-right" data-stupac="Maksimum">{{brojHRf .Max .Decimala}}{{if .MaxPreracunat}} <span class="preracunato" title="preračunato iz susjedne postaje, nije mjereno ovdje">≈</span>{{end}}</td>
+        <td class="mono text-right" data-stupac="Maksimum">{{brojHRf .Max .Decimala}}{{if .MaxPreracunat}} <span class="preracunato" title="preračunato iz susjedne letve, nije mjereno ovdje">≈</span>{{end}}</td>
         <td class="mono reg-card-sub" data-stupac="nastupio">{{datumHR .MaxNa}}</td>
-        <td class="mono text-right" data-stupac="Minimum">{{brojHRf .Min .Decimala}}{{if .MinPreracunat}} <span class="preracunato" title="preračunato iz susjedne postaje, nije mjereno ovdje">≈</span>{{end}}</td>
+        <td class="mono text-right" data-stupac="Minimum">{{brojHRf .Min .Decimala}}{{if .MinPreracunat}} <span class="preracunato" title="preračunato iz susjedne letve, nije mjereno ovdje">≈</span>{{end}}</td>
         <td class="mono reg-card-sub" data-stupac="nastupio">{{datumHR .MinNa}}</td>
       </tr>
       {{end}}
@@ -133,7 +133,7 @@
   </div></div>
   {{if imaPreracunatih .ArhSazetak}}
   <p class="form-help napomena-ispod">Znak <strong>≈</strong> označava krajnost
-    koja nije mjerena na ovoj letvi nego preračunata iz susjedne postaje. Takva vrijednost je
+    koja nije mjerena na ovoj letvi nego preračunata iz susjedne letve. Takva vrijednost je
     procjena i ne čita se kao mjerenje.</p>
   {{end}}
   {{end}}
