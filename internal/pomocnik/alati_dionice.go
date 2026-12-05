@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
@@ -166,12 +167,14 @@ type ObjektDioniceJa struct {
 	OnEmbankment string `json:"on_embankment,omitempty"`
 }
 
-// NasipJa je nasip ili brana na poddionici
+// NasipJa je nasip ili brana na poddionici; Territory su naselja koja
+// Privitak navodi uz taj nasip
 type NasipJa struct {
 	StructureID string   `json:"structure_id,omitempty"`
 	Name        string   `json:"name"`
 	LengthKm    *float64 `json:"length_km,omitempty"`
 	Protected   string   `json:"protected_area,omitempty"`
+	Territory   []string `json:"territory,omitempty"`
 }
 
 // ZaduzeniJa je djelatnik zadužen na dionici ili njezinu području, bez
@@ -250,12 +253,60 @@ func (iz IzvoriRegistara) poddionica(ctx context.Context, p models.SectionPart, 
 		Bank: p.Bank, Extent: p.Extent, LengthKm: p.Length(), Protected: p.ProtectedText, Territory: []string{},
 		Stations: iz.letveDionice(ctx, p.StationIDs), Criteria: kriteriji(p.Gauges),
 		Objects: objektiPoddionice(p.Objects), Embankments: nasipiPoddionice(p.Embankments)}
-	for _, t := range p.Territories {
-		if n, ok := naselja[t.Key()]; ok {
-			out.Territory = append(out.Territory, n)
+	out.Territory = naseljaPoNasipu(p, naselja, out.Embankments)
+	return out
+}
+
+// naseljaPoNasipu razvrstava ugrožena naselja poddionice kao kartica
+// dionice: uz nasip idu ona koja Privitak navodi uz njega, a na poddionici
+// ostaju upisana za cijelu poddionicu i ona čijeg nasipa više nema. Nasip
+// koji nosi i ugroženo područje cijele poddionice dobiva i naselja bez
+// nasipa. Na svakom mjestu naselje stoji jednom; vraća naselja poddionice.
+func naseljaPoNasipu(p models.SectionPart, naselja map[string]string, nasipi []NasipJa) []string {
+	poNazivu := map[string]int{}
+	for i, e := range p.Embankments {
+		if k := kljucNasipa(e.Name); k != "" && i < len(nasipi) {
+			if _, ima := poNazivu[k]; !ima {
+				poNazivu[k] = i
+			}
 		}
 	}
-	return out
+	poddionica, bezOznake := []string{}, []string{}
+	for _, t := range p.Territories {
+		n, ok := naselja[t.Key()]
+		if !ok {
+			continue
+		}
+		if i, ima := poNazivu[kljucNasipa(t.OnEmbankment)]; ima {
+			nasipi[i].Territory = dodajJednom(nasipi[i].Territory, n)
+			continue
+		}
+		poddionica = dodajJednom(poddionica, n)
+		if kljucNasipa(t.OnEmbankment) == "" {
+			bezOznake = dodajJednom(bezOznake, n)
+		}
+	}
+	for i, e := range p.Embankments {
+		if e.UgrozenoPoddionice && i < len(nasipi) {
+			for _, n := range bezOznake {
+				nasipi[i].Territory = dodajJednom(nasipi[i].Territory, n)
+			}
+		}
+	}
+	return poddionica
+}
+
+// kljucNasipa: naziv nasipa bez razlike u velikim slovima, crticama i
+// razmacima, kako ga uspoređuje kartica dionice
+func kljucNasipa(s string) string {
+	return strings.Join(strings.Fields(strings.ToLower(strings.NewReplacer("-", " ", "–", " ").Replace(s))), " ")
+}
+
+func dodajJednom(popis []string, n string) []string {
+	if slices.Contains(popis, n) {
+		return popis
+	}
+	return append(popis, n)
 }
 
 // letveDionice su mjerodavne letve iz registra s pragovima; letva koje

@@ -76,6 +76,12 @@ prag bez broja, samo s tekstom iz dokumentacije, ne služi za račun.
 `documentation_gauges` su vodomjeri i kriteriji kako ih piše
 dokumentacija dionice, kao tekst.
 
+Ugrožena naselja u `get_section` stoje uz nasip iza kojeg su:
+`embankments[].territory`. U `territory` poddionice su naselja upisana za
+cijelu poddionicu, bez nasipa. Sva ugrožena naselja dionice, svako
+jednom, daje `territory` same dionice. Kad pitaju što je ugroženo ako
+popusti određeni nasip, čitaj naselja tog nasipa.
+
 ## Događanja
 
 `list_events` vraća kronologiju kakvu korisnik vidi na stranici
