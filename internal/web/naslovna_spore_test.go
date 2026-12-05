@@ -157,7 +157,7 @@ func TestKarticaSustava(t *testing.T) {
 	k := karticaSustava(r, b, sadNaslovne)
 	if len(k.Redovi) != 3 || k.Redovi[0].Glavno != "Razmjena: 2 računala usklađena" || k.Redovi[0].Sporedno != "zadnja danas 09:58" ||
 		k.Redovi[1].Glavno != "Prognoza izdana danas 09:00" || k.Redovi[1].Sporedno != "izračunalo računalo ured" || k.Redovi[1].Hitno ||
-		k.Redovi[2].Sporedno != "48,3 mil. zapisa · 212 letvi · vodostaji od 1. 1. 1900." {
+		k.Redovi[2].Sporedno != "48,3 mil. zapisa · 212 letava · vodostaji od 1. 1. 1900." {
 		t.Errorf("sve u redu: %+v", k.Redovi)
 	}
 	r.Cvorovi = append(r.Cvorovi, CvorRazmjene{Dostupnost: "offline"})
@@ -173,7 +173,7 @@ func TestKarticaSustava(t *testing.T) {
 	}
 }
 
-// Za riješiti: sektorsko izvješće u obrani, nepredani listovi po sektoru,
+// Čeka tebe: sektorsko izvješće u obrani, nepredani listovi po sektoru,
 // promjene prava i novi djelatnici koji su se prijavili, a nemaju ulogu
 func TestKarticaZaRijesiti(t *testing.T) {
 	dan := func(d int) time.Time { return time.Date(2026, 10, d, 0, 0, 0, 0, models.Zagreb) }
@@ -202,7 +202,7 @@ func TestKarticaZaRijesiti(t *testing.T) {
 		k.Redovi[3].Sporedno != "Odluči na računalu s ključem mreže" || k.Redovi[4].Sporedno != "Ivo Proba, prijavio se jučer" {
 		t.Errorf("pojedinosti: %+v", k.Redovi)
 	}
-	if r := redakPrava(1, repository.OdlukaOvdje); r.Glavno != "1 promjena prava čeka potvrdu" || r.Sporedno != "Odluči u Sinkronizaciji" {
+	if r := redakPrava(1, repository.OdlukaOvdje); r.Glavno != "1 promjena prava čeka potvrdu" || r.Sporedno != "Odluči na stranici Stanje razmjene" {
 		t.Errorf("prava ovdje: %+v", r)
 	}
 	vise, _ := redakBezUloge([]models.User{novi, novi, novi, novi}, sadNaslovne)
