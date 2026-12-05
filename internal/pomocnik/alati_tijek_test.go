@@ -164,3 +164,17 @@ func TestPragoviSada(t *testing.T) {
 func isti(a, b *int) bool {
 	return a == nil && b == nil || a != nil && b != nil && *a == *b
 }
+
+// Po danima: dani i očitanja u danu najnovije prvo, granica dana u našem
+// vremenu (izmišljena očitanja)
+func TestPoDanima(t *testing.T) {
+	got := poDanima(ocitanjaUnatrag([2]int{0, 300}, [2]int{3, 290}, [2]int{8, 280}, [2]int{20, 310}, [2]int{30, 270}))
+	want := []DanOcitanjaJa{{Date: "2026-03-10", FirstCm: 290, LastCm: 300, LowestCm: 290, HighestCm: 300},
+		{Date: "2026-03-09", FirstCm: 270, LastCm: 280, LowestCm: 270, HighestCm: 310}}
+	if !slices.Equal(got, want) {
+		t.Errorf("po danima %+v", got)
+	}
+	if got := poDanima(nil); got == nil || len(got) != 0 {
+		t.Errorf("bez očitanja %+v", got)
+	}
+}

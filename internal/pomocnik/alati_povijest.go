@@ -3,6 +3,7 @@ package pomocnik
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"math"
 	"strings"
 	"time"
@@ -213,10 +214,11 @@ type VrijednostJa struct {
 
 // ZadnjiPutRazine je odgovor na „kad je zadnji put bilo ovoliko”
 type ZadnjiPutRazine struct {
-	LevelCm  int           `json:"level_cm"`
-	LevelIs  string        `json:"level_is"`
-	SeriesTo string        `json:"series_to,omitempty"`
-	Results  []ZadnjiPutJa `json:"results"`
+	LevelCm    int           `json:"level_cm"`
+	LevelIs    string        `json:"level_is"`
+	SeriesFrom string        `json:"series_from,omitempty"`
+	SeriesTo   string        `json:"series_to,omitempty"`
+	Results    []ZadnjiPutJa `json:"results"`
 }
 
 // ZadnjiPutJa je zadnji dan na razini u jednom smjeru
@@ -255,7 +257,7 @@ type ValJa struct {
 	End            time.Time `json:"end"`
 	PeakCm         int       `json:"peak_cm"`
 	PeakAt         time.Time `json:"peak_at"`
-	HighestPhase   string    `json:"highest_phase,omitempty"`
+	HighestThresh  string    `json:"highest_threshold_reached,omitempty"`
 	HoursAbovePrep float64   `json:"hours_above_first_threshold"`
 	Resolution     string    `json:"resolution"`
 }
@@ -280,7 +282,7 @@ func (iz IzvoriPovijesti) getHistory(ctx context.Context, _ Korisnik, ulaz json.
 	}
 	out := OdgovorPovijesti{Station: letvaKratko(*st), Page: "/stations/" + st.ID.String() + "/historijat",
 		HasArchive: p.ImaArhive, RecordedExtremes: ekstremiJa(st.Extremes), Record: pragJa("najviši zabilježeni vodostaj", st.Record),
-		FromSeries: krajnostiJa(p.Krajnosti), HigherPeak: visiVrhJa(p.VisiVrh), ReturnLevels: povratniJa(st.ReturnLevels),
+		FromSeries: krajnostiJa(p.Krajnosti, p.Niz), HigherPeak: visiVrhJa(p.VisiVrh), ReturnLevels: povratniJa(st.ReturnLevels),
 		Now: vrijednostJa(p.Sada, iz.Sat()), LastTime: zadnjiPutJa(p, upit), Waves: valoviJa(p)}
 	if !p.ImaArhive {
 		out.Note = "Letva nema niz vodostaja u arhivi na ovom računalu: nema zadnjeg puta na razini ni valova iz " +
@@ -320,9 +322,9 @@ func pragJa(faza string, p models.Threshold) *PragJa {
 func ekstremiJa(e []models.StationExtreme) []EkstremJa {
 	out := []EkstremJa{}
 	for _, x := range e {
-		vrsta := "najviši"
+		vrsta := "najviši upisan u registar letve"
 		if x.Kind == models.ExtremeMin {
-			vrsta = "najniži"
+			vrsta = "najniži upisan u registar letve"
 		}
 		out = append(out, EkstremJa{Kind: vrsta, LevelCm: x.LevelCm, Date: x.OnDate, Quality: models.QualityLabel(x.Quality),
 			Source: x.Source, Method: x.Method, Note: x.Note})
@@ -330,14 +332,36 @@ func ekstremiJa(e []models.StationExtreme) []EkstremJa {
 	return out
 }
 
-// krajnostiJa su krajnosti iz niza, redom kao na kartici
-func krajnostiJa(k []models.KrajnostIzNiza) []KrajnostJa {
+// krajnostiJa su krajnosti iz niza, redom kao na kartici; vrsta kaže i
+// razdoblje, da se „najviši u nizu” ne pročita kao „najviši ikad”
+func krajnostiJa(k []models.KrajnostIzNiza, niz *NizArhive) []KrajnostJa {
 	out := []KrajnostJa{}
 	for _, x := range k {
-		out = append(out, KrajnostJa{Kind: x.Naslov(), LevelCm: x.LevelCm, Date: x.OnDate, Source: x.Izvor,
+		out = append(out, KrajnostJa{Kind: x.Naslov() + razdobljeKrajnosti(x.Odakle, niz), LevelCm: x.LevelCm, Date: x.OnDate, Source: x.Izvor,
 			Measured: x.JeMjerena(), From: x.Odakle})
 	}
 	return out
+}
+
+// razdobljeKrajnosti: „ u nizu od 1. 1. 1990.” za arhivu, „ u očitanjima
+// u programu” za očitanja
+func razdobljeKrajnosti(odakle string, niz *NizArhive) string {
+	if odakle != "arhiva" {
+		return " u očitanjima u programu"
+	}
+	if niz == nil || niz.Od == "" {
+		return " u nizu arhive"
+	}
+	return " u nizu od " + danRijecju(niz.Od)
+}
+
+// danRijecju: „2026-03-01” → „1. 3. 2026.”; drugo ostaje kako jest
+func danRijecju(d string) string {
+	t, err := time.Parse(time.DateOnly, d)
+	if err != nil {
+		return d
+	}
+	return fmt.Sprintf("%d. %d. %d.", t.Day(), t.Month(), t.Year())
 }
 
 func visiVrhJa(v *models.VisiVrh) *VisiVrhJa {
@@ -371,6 +395,9 @@ func zadnjiPutJa(p PovijestLetve, u UpitPovijesti) *ZadnjiPutRazine {
 		return nil
 	}
 	out := &ZadnjiPutRazine{LevelCm: int(math.Round(*p.Razina)), LevelIs: "zadana", Results: []ZadnjiPutJa{}}
+	if p.Niz != nil {
+		out.SeriesFrom = p.Niz.Od
+	}
 	if u.Razina == nil {
 		out.LevelIs = "sadašnji vodostaj"
 	}
@@ -423,7 +450,7 @@ func valoviJa(p PovijestLetve) *ValoviJa {
 		val := ValJa{Start: v.Pocelo.In(models.Zagreb), End: v.Zavrsilo.In(models.Zagreb), PeakCm: int(math.Round(v.VrhCm)),
 			PeakAt: v.VrhKad.In(models.Zagreb), HoursAbovePrep: sati(v.Trajanje()), Resolution: v.Korak}
 		if n := len(v.Stupnjevi); n > 0 {
-			val.HighestPhase = v.Stupnjevi[n-1].Stupanj.Label()
+			val.HighestThresh = pragStadija(v.Stupnjevi[n-1].Stupanj)
 		}
 		out.Recent = append(out.Recent, val)
 	}
@@ -536,7 +563,7 @@ type LetvaProfilaJa struct {
 	ZeroCm        int     `json:"zero_cm"`
 	Median10yCm   *int    `json:"median_10y_cm,omitempty"`
 	Mean10yCm     *int    `json:"mean_10y_cm,omitempty"`
-	PhaseNow      string  `json:"phase_now,omitempty"`
+	Threshold     string  `json:"threshold_reached,omitempty"`
 }
 
 // getLongitudinalProfile: profil vodotoka u izdanju i terminu
@@ -595,7 +622,7 @@ func terminJa(t TerminProfila) TerminJaProfila {
 func letvaProfilaJa(l LetvaUzduznog, doseg int) LetvaProfilaJa {
 	out := LetvaProfilaJa{Code: l.Sifra, Name: l.Ime, Rkm: math.Round(l.Rkm*10) / 10, Reservoir: l.Akumulacija,
 		MorningCm: cijeli(l.JutroCm), MorningVsZero: cijeli(l.JutroCm - l.NulaCm), ZeroCm: cijeli(l.NulaCm),
-		Median10yCm: cijeliIli(l.DugiMedijanCm), Mean10yCm: cijeliIli(l.SrednjakCm), PhaseNow: stadijRazine(l.Razina)}
+		Median10yCm: cijeliIli(l.DugiMedijanCm), Mean10yCm: cijeliIli(l.SrednjakCm), Threshold: pragRazine(l.Razina)}
 	if v, ima := l.Termini[doseg]; ima {
 		out.LevelCm, out.VsZeroCm = ptrCijeli(v.Cm), ptrCijeli(v.Cm-l.NulaCm)
 		if v.Dolje != v.Gore {
@@ -627,10 +654,11 @@ func cijeliIli(v float64) *int {
 var stadiji = map[string]models.DefensePhase{"prep": models.PhasePrep, "regular": models.PhaseRegular,
 	"emerg": models.PhaseEmergency, "crit": models.PhaseState}
 
-// stadijRazine je naziv stadija po pragovima; prazno bez stadija
-func stadijRazine(r string) string {
+// pragRazine je dosegnuti prag letve riječima („prag redovne obrane”);
+// prazno bez praga
+func pragRazine(r string) string {
 	if f, ima := stadiji[r]; ima {
-		return f.Label()
+		return pragStadija(f)
 	}
 	return ""
 }
