@@ -225,12 +225,12 @@ func skratiRezultat(s string, granica int) string {
 
 // opisiAlata su alati kako ih model vidi, abecedno po imenu: tako ih
 // slaže i opencode u razgovorima na kojima adapter uči, pa model vidi isti
-// uvod kao u učenju
+// uvod kao u učenju. Shema ulaza je kanonska (kanonskaShema).
 func opisiAlata(alati []Alat) []OpisAlata {
 	out := make([]OpisAlata, 0, len(alati))
 	for _, a := range alati {
 		out = append(out, OpisAlata{Type: "function",
-			Function: FunkcijaAlat{Name: a.Ime, Description: a.Opis, Parameters: a.Ulaz}})
+			Function: FunkcijaAlat{Name: a.Ime, Description: a.Opis, Parameters: kanonskaShema(a.Ulaz)}})
 	}
 	slices.SortFunc(out, func(a, b OpisAlata) int { return strings.Compare(a.Function.Name, b.Function.Name) })
 	return out
