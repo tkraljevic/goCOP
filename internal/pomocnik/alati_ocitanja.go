@@ -86,12 +86,40 @@ type OdgovorOcitanja struct {
 
 // SazetakJa je ono što model inače računa iz redaka, izračunato iz svih
 // očitanja razdoblja (i kad je popis odrezan): zadnji, najviši i najniži
-// vodostaj u razdoblju, promjena za 24 h i trend do zadnjeg
+// vodostaj u razdoblju, promjena za 24 h, trend do zadnjeg i vodostaj po
+// danima
 type SazetakJa struct {
 	LastInPeriod  VodostajUJa  `json:"last_in_period"`
 	PeriodHighest *VodostajUJa `json:"period_highest"`
 	PeriodLowest  *VodostajUJa `json:"period_lowest"`
 	TijekJa
+	ByDay []DanOcitanjaJa `json:"by_day"`
+}
+
+// DanOcitanjaJa je vodostaj jednog kalendarskog dana razdoblja (naše
+// vrijeme): prvi i zadnji u danu, najniži i najviši
+type DanOcitanjaJa struct {
+	Date      string `json:"date"`
+	FirstCm   int    `json:"first_cm"`
+	LastCm    int    `json:"last_cm"`
+	LowestCm  int    `json:"lowest_cm"`
+	HighestCm int    `json:"highest_cm"`
+}
+
+// poDanima slaže očitanja s vodostajem (najnovije prvo) po danima, i dane
+// najnovije prvo, kao retke; model tada ne grupira retke sam po datumu
+func poDanima(s []models.Reading) []DanOcitanjaJa {
+	out := []DanOcitanjaJa{}
+	for _, rd := range s {
+		dan, cm := rd.MeasuredAt.In(models.Zagreb).Format(time.DateOnly), *rd.LevelCm
+		if n := len(out); n > 0 && out[n-1].Date == dan {
+			d := &out[n-1]
+			d.FirstCm, d.LowestCm, d.HighestCm = cm, min(d.LowestCm, cm), max(d.HighestCm, cm)
+			continue
+		}
+		out = append(out, DanOcitanjaJa{Date: dan, FirstCm: cm, LastCm: cm, LowestCm: cm, HighestCm: cm})
+	}
+	return out
 }
 
 // sazetakOcitanja je sažetak razdoblja; nil kad u njemu nema vodostaja
@@ -102,7 +130,7 @@ func sazetakOcitanja(ocitanja []models.Reading) *SazetakJa {
 	}
 	vrh, dno := krajnostiRazdoblja(s)
 	return &SazetakJa{LastInPeriod: VodostajUJa{LevelCm: *s[0].LevelCm, At: s[0].LocalTime()}, PeriodHighest: vrh,
-		PeriodLowest: dno, TijekJa: tijekVodostaja(s)}
+		PeriodLowest: dno, TijekJa: tijekVodostaja(s), ByDay: poDanima(s)}
 }
 
 // OcitanjeJa je jedno očitanje letve
