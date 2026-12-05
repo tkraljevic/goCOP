@@ -20,7 +20,8 @@ func alatGetForecastsSummary(iz IzvoriPrognoze) Alat {
 	return Alat{
 		Ime: "get_forecasts_summary",
 		Opis: "Zovi za prognozu više letava odjednom: cijelo izdanje, jednu vodu, sektor ili područje. Za jednu " +
-			"letvu podrobno get_forecast, ne get_forecast letvu po letvu.",
+			"letvu podrobno get_forecast, ne get_forecast letvu po letvu. threshold_reached je prag letve koji " +
+			"prognoza doseže, nije proglašena obrana; proglašenu daje get_defense_status.",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` + filtriLetava + `,` + ulazIzdanja +
 			`},"additionalProperties":false}`),

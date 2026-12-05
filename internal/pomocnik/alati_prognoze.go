@@ -139,8 +139,11 @@ var dosezi = []int{24, 48, 72, 96}
 func alatGetForecast(iz IzvoriPrognoze) Alat {
 	return Alat{
 		Ime: "get_forecast",
-		Opis: "Zovi za prognozu jedne letve. Broj koji stoji na stranici je u screen i days, uz vrh vala i " +
-			"napomene; hourly_chain i daily_model su samo za objašnjenje zašto. Za više letava " +
+		Opis: "Zovi za prognozu jedne letve. Broj koji stoji na stranici je u screen i days_at_7h (vrijednost u 7 h " +
+			"svakog dana, ne dnevni model), uz napomene; vrh vala je samo u peak. band_low_cm i band_high_cm su " +
+			"granice pojasa nesigurnosti, ne najniži i najviši vodostaj. threshold_reached je prag letve koji " +
+			"prognoza doseže, nije proglašena obrana; proglašenu daje get_defense_status. hourly_chain i daily_model " +
+			"su samo za objašnjenje zašto. Za više letava " +
 			"get_forecasts_summary, za tuđe prognoze compare_forecasts.",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` + ulazLetvePrognoze + `,` + ulazIzdanja +
@@ -196,7 +199,7 @@ type OdgovorPrognoze struct {
 	NowLevelCm       *float64     `json:"now_level_cm,omitempty"`
 	NowFlowM3s       *float64     `json:"now_flow_m3s,omitempty"`
 	Screen           []TerminJa   `json:"screen"`
-	Days             []TerminJa   `json:"days"`
+	Days             []TerminJa   `json:"days_at_7h"`
 	Peak             *TerminJa    `json:"peak,omitempty"`
 	HourlyChain      []TerminJa   `json:"hourly_chain"`
 	ChainReachH      int          `json:"hourly_chain_reach_h"`
@@ -229,11 +232,12 @@ type TerminJa struct {
 	At      time.Time `json:"at"`
 	Hours   int       `json:"hours_from_issue"`
 	LevelCm *float64  `json:"level_cm,omitempty"`
-	Low     *float64  `json:"low_cm,omitempty"`
-	High    *float64  `json:"high_cm,omitempty"`
+	Low     *float64  `json:"band_low_cm,omitempty"`  // pojas nesigurnosti, ne najniži
+	High    *float64  `json:"band_high_cm,omitempty"` // pojas nesigurnosti, ne vrh
 	FlowM3s *float64  `json:"flow_m3s,omitempty"`
 	Model   string    `json:"model,omitempty"`
-	Phase   string    `json:"phase,omitempty"`
+	// ThresholdReached je prag letve koji vrijednost doseže, nije proglašena obrana
+	ThresholdReached string `json:"threshold_reached,omitempty"`
 }
 
 // DanJa je dan dnevnog modela u odgovoru
@@ -241,8 +245,8 @@ type DanJa struct {
 	Day     int       `json:"day"`
 	Ends    time.Time `json:"ends_at"`
 	LevelCm *float64  `json:"level_cm"`
-	Low     *float64  `json:"low_cm"`
-	High    *float64  `json:"high_cm"`
+	Low     *float64  `json:"band_low_cm"`
+	High    *float64  `json:"band_high_cm"`
 	FlowM3s *float64  `json:"flow_m3s,omitempty"`
 }
 
@@ -321,7 +325,7 @@ func (p prognozaLetve) termin(n []SatNiza, naslov string, h int) (TerminJa, bool
 	v, ok := satNiza(n, h)
 	if ok {
 		t.LevelCm, t.Low, t.High, t.Model = zaokruzeno(&v.Vrijednost), zaokruzeno(&v.Dolje), zaokruzeno(&v.Gore), v.Model
-		t.Phase = stadijPrognoze(p.st, v.Vrijednost)
+		t.ThresholdReached = pragPrognoze(p.st, v.Vrijednost)
 	}
 	return t, ok
 }
@@ -335,14 +339,14 @@ func (p prognozaLetve) naZaslonu(naslov string, h int) TerminJa {
 	return t
 }
 
-// stadijPrognoze je stadij obrane koji vrijednost doseže po pragovima letve
-// (isto pravilo kao boja ćelije na stranici); razini akumulacije pragovi ne
-// pripadaju
-func stadijPrognoze(st *models.Station, cm float64) string {
+// pragPrognoze je prag letve koji vrijednost doseže („prag redovne obrane”,
+// isto pravilo kao boja ćelije na stranici); razini akumulacije pragovi ne
+// pripadaju. Nije proglašena obrana: nju daje get_defense_status.
+func pragPrognoze(st *models.Station, cm float64) string {
 	if st.KotaNM {
 		return ""
 	}
-	return stadij(st.CalculateDefensePhase(int(math.Floor(cm))))
+	return pragStadija(st.CalculateDefensePhase(int(math.Floor(cm))))
 }
 
 // zaslon su vrijednosti na zaslonu za 24, 48, 72 i 96 h

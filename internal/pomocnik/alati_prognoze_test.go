@@ -117,8 +117,8 @@ func TestGetForecast(t *testing.T) {
 		t.Errorf("izdanje: %+v", i)
 	}
 	if len(out.Screen) != 4 || out.Screen[0].Label != "+24 h" || *out.Screen[0].LevelCm != 274 || *out.Screen[0].Low != 269 ||
-		*out.Screen[0].High != 279 || *out.Screen[0].FlowM3s != 42 || out.Screen[0].Phase != "" ||
-		out.Screen[0].Model != "iz satnog lanca" || out.Screen[2].Phase != models.PhasePrep.Label() ||
+		*out.Screen[0].High != 279 || *out.Screen[0].FlowM3s != 42 || out.Screen[0].ThresholdReached != "" ||
+		out.Screen[0].Model != "iz satnog lanca" || out.Screen[2].ThresholdReached != "prag pripremnog stanja" ||
 		!out.Screen[3].At.Equal(izdanoProbe.Add(96*time.Hour)) {
 		t.Errorf("zaslon: %+v", out.Screen)
 	}
@@ -185,12 +185,12 @@ func TestVrhIStadijPrognoze(t *testing.T) {
 	if v := (prognozaLetve{st: st, izd: IzdanjeLetve{Zaslon: niz(1, 4, 2)}}).vrh(); v == nil || v.Hours != 2 {
 		t.Errorf("vrh bez sadašnjeg: %+v", v)
 	}
-	if stadijPrognoze(st, 300.9) != models.PhasePrep.Label() || stadijPrognoze(st, 299.9) != "" {
-		t.Error("stadij po pragu letve")
+	if pragPrognoze(st, 300.9) != "prag pripremnog stanja" || pragPrognoze(st, 299.9) != "" {
+		t.Error("prag letve")
 	}
 	st.KotaNM = true
-	if stadijPrognoze(st, 900) != "" {
-		t.Error("stadij uz razinu akumulacije")
+	if pragPrognoze(st, 900) != "" {
+		t.Error("prag uz razinu akumulacije")
 	}
 }
 
@@ -436,5 +436,34 @@ func TestLetveIzdanjaGreske(t *testing.T) {
 		if _, err := (IzvoriPrognoze{Letve: l}).letveIzdanja(context.Background()); !errors.Is(err, kvar) {
 			t.Errorf("%+v: %v", l, err)
 		}
+	}
+}
+
+// Imena polja kažu što je broj: pojas nesigurnosti nije najniži ni najviši
+// vodostaj, stupci dana su vrijednost u 7 h, a prag nije proglašena obrana.
+func TestImenaPoljaPrognoze(t *testing.T) {
+	v, d, g := 412.0, 398.0, 426.0
+	b, err := json.Marshal(OdgovorPrognoze{Days: []TerminJa{{Label: "dan", LevelCm: &v, Low: &d, High: &g, ThresholdReached: "prag redovne obrane"}},
+		DailyModel: []DanJa{{Day: 1, LevelCm: &v, Low: &d, High: &g}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(b)
+	for _, ima := range []string{`"days_at_7h":`, `"band_low_cm":398`, `"band_high_cm":426`, `"threshold_reached":"prag redovne obrane"`} {
+		if !strings.Contains(s, ima) {
+			t.Errorf("nema %s u %s", ima, s)
+		}
+	}
+	for _, nema := range []string{`"days":`, `"low_cm"`, `"high_cm"`, `"phase"`} {
+		if strings.Contains(s, nema) {
+			t.Errorf("staro ime %s u %s", nema, s)
+		}
+	}
+	tuda, nasa := 405.0, 412.0
+	if r := tudaMinusNasa(&tuda, &nasa); r == nil || *r != -7 {
+		t.Errorf("tuđa niža od naše: %v", r)
+	}
+	if tudaMinusNasa(nil, &nasa) != nil {
+		t.Error("bez tuđe nema razlike")
 	}
 }

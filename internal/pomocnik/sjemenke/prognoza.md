@@ -52,7 +52,8 @@ iz postavki prognoze).
 ## Što stoji na zaslonu
 
 Broj koji korisnik vidi na stranici Prognoze je `screen` (24, 48, 72 i
-96 h) i `days` (stupci dana u 7 h, do 6. dana). Uvijek odgovaraj tim
+96 h) i `days_at_7h` (vrijednost u 7 h svakog dana, do 6. dana; to nisu
+dani dnevnog modela). Uvijek odgovaraj tim
 brojem, a ne satnim lancem ni dnevnim modelom posebno. Uz svaki broj
 `model` kaže iz čega je:
 
@@ -71,10 +72,13 @@ brojem, a ne satnim lancem ni dnevnim modelom posebno. Uz svaki broj
 
 `hourly_chain` (satni lanac, `hourly_chain_reach_h` dokle seže) i
 `daily_model` (dnevni model, dan 0 je izmjereni srednjak) daj samo kad se
-bitno razlikuju od zaslona ili kad korisnik pita zašto. Raspon je
-`low_cm`–`high_cm`. `peak` je vrh vala unutar dosega, kad ga ima.
-`phase` je stadij koji vrijednost doseže po pragovima letve; to nije
-proglašena obrana.
+bitno razlikuju od zaslona ili kad korisnik pita zašto.
+`band_low_cm`–`band_high_cm` je pojas nesigurnosti oko vrijednosti, a ne
+najniži i najviši vodostaj. Vrh vala je samo u `peak` (unutar dosega, kad
+ga ima).
+`threshold_reached` je prag letve koji vrijednost doseže („prag redovne
+obrane”); to nije proglašena obrana. Proglašenu obranu daje samo
+`get_defense_status`.
 
 ## Dnevni ritam elektrana
 
@@ -105,6 +109,9 @@ Pazi koje je izdanje tuđe prognoze bilo u našem izdanju
 (`in_issue_issued_at`), a koje je stiglo poslije (`newer_issued_at`):
 novija tuđa prognoza nije bila pred izdavačem, pa razlika prema njoj nije
 greška našeg izdanja. Tuđa prognoza ima svoj raspon (±).
+`in_issue_minus_ours_cm` i `newer_minus_ours_cm` su gotove razlike, tuđa
+minus naša u istom satu: negativno znači da je tuđa niža od naše. Ne
+računaj ih sam. Napomena `issue.stale` uvijek govori o našoj prognozi.
 
 ## Kiša i snijeg
 

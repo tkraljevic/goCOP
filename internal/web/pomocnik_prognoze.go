@@ -136,7 +136,11 @@ func (p PrognozePomocnika) opisIzdanja(ctx context.Context, c *CitacPrognoza, iz
 	out := pomocnik.Izdanje{Izdano: izdano, Nastalo: o.Nastalo, Izdavac: o.Cvor, Primljeno: o.Primljeno, Verzija: o.Verzija,
 		Model: o.Model, Nacin: models.OpisNacinaPrognoze(p.s.prognozeH.nacini(ctx).PrognozaPrikaz)}
 	if sat.IsZero() {
-		out.Zastarjelo = zastarjelo(izdano, time.Now())
+		// „Naša”: uz tuđe prognoze (compare_forecasts) model je napomenu
+		// pripisao tuđoj prognozi; stranica zadržava svoj tekst
+		if z := zastarjelo(izdano, time.Now()); z != "" {
+			out.Zastarjelo = "Naša z" + strings.TrimPrefix(z, "Z")
+		}
 	}
 	return out
 }
