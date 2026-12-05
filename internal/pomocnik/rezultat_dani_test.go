@@ -41,7 +41,10 @@ func TestDanUTjednu(t *testing.T) {
 		{"2026-12-02", "srijeda, prije 2 dana"}, {"2026-12-03", "jučer"}, {"2026-12-06", "prekosutra"},
 		{"2026-12-07", "ponedjeljak, za 3 dana"}, {"2026-12-10", "četvrtak, za 6 dana"}, {"2026-12-11", ""},
 	} {
-		d, _ := time.ParseInLocation(time.DateOnly, sl.dan, models.Zagreb)
+		d, err := time.ParseInLocation(time.DateOnly, sl.dan, models.Zagreb)
+		if err != nil {
+			t.Fatal(err)
+		}
 		if got := oznakaUzVrijeme(d.Add(23*time.Hour), sad, true); got != sl.oznaka {
 			t.Errorf("%s: %q, želim %q", sl.dan, got, sl.oznaka)
 		}
