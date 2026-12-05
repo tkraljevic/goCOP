@@ -76,7 +76,8 @@ func TestOsvjeziZamjenaKasniVrhIPregledne(t *testing.T) {
 		}
 		return 146
 	})
-	dodajSatnaOcitanja(t, ocitanja, "kasni", zadnji.Add(-48*time.Hour), zadnji.Add(-5*time.Hour), stalno(70))
+	// Ulaz karike dolje stoji dulje od ZaostatakBezPrognoze, a ona sama nema mjerenja.
+	dodajSatnaOcitanja(t, ocitanja, "kasni", zadnji.Add(-48*time.Hour), zadnji.Add(-(ZaostatakBezPrognoze+1)*time.Hour), stalno(70))
 	dodajSatnaOcitanja(t, ocitanja, "bezdan", zadnji.Add(-48*time.Hour), zadnji, stalno(180))
 	dodajSatnaOcitanja(t, ocitanja, "bratislava", zadnji.Add(-48*time.Hour), zadnji, stalno(250))
 	// Pregledne letve koje kasne: Bogojevo tri sata za satom izdavanja,
@@ -102,9 +103,10 @@ func TestOsvjeziZamjenaKasniVrhIPregledne(t *testing.T) {
 		t.Fatal(err)
 	}
 	if ishod.Sada != sat || len(ishod.Ceka) != 0 {
-		t.Fatalf("sat izdavanja %d, želim %d (vrh kasni pet sati, a karika nema mjerenja), čeka %v", ishod.Sada, sat, ishod.Ceka)
+		t.Fatalf("sat izdavanja %d, želim %d (ulaz karike stoji 13 sati, a karika nema mjerenja), čeka %v", ishod.Sada, sat, ishod.Ceka)
 	}
-	if iz := ishod.Izbor["dolje"]; iz.Inacica != -1 || iz.Opis != "bez svježih podataka ni na ulazu (kasni) ni na letvi: nema prognoze u ovom izdanju" {
+	if iz := ishod.Izbor["dolje"]; iz.Inacica != -1 || iz.Opis != "bez svježih podataka ni na ulazu (kasni) ni na letvi: nema prognoze u ovom izdanju"+
+		"; zadnje mjerenje: kasni "+satDnevnika(sat-ZaostatakBezPrognoze-1)+", dolje nema" {
 		t.Errorf("dolje: %+v", iz)
 	}
 	if n, _ := izdanihLetve(ishod, "dolje"); n != 0 {

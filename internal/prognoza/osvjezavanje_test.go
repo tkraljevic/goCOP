@@ -254,7 +254,8 @@ func TestOdaberiInacicePrelaziNaRezervu(t *testing.T) {
 	// njezin stari ulaz ne drži sat izdanja; Aljmaš, svjež, postaje vrh.
 	sveStaro := map[Izvor]Niz{iz("mohacs"): niz(900), iz("dunaszekcso"): niz(900), iz("batina"): niz(900), iz("bezdan"): niz(900), iz("aljmas"): niz(1000)}
 	odabrano, izbor = OdaberiInacice(inacice, sveStaro, 0)
-	if _, ima := odabrano["batina"]; ima || izbor["batina"] != (Izbor{Inacica: -1, Opis: "bez svježih podataka ni na ulazu (mohacs) ni na letvi: nema prognoze u ovom izdanju"}) {
+	if _, ima := odabrano["batina"]; ima || izbor["batina"] != (Izbor{Inacica: -1, Opis: "bez svježih podataka ni na ulazu (mohacs) ni na letvi: nema prognoze u ovom izdanju" +
+		"; zadnje mjerenje: mohacs " + satDnevnika(900) + ", batina " + satDnevnika(900)}) {
 		t.Errorf("bez ičega svježeg Batina je ostala u računu: %+v", izbor)
 	}
 	if _, ima := odabrano["aljmas"]; ima || izbor["aljmas"].Inacica != -1 {

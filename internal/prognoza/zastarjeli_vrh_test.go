@@ -205,10 +205,11 @@ func TestZastarjeliVrhKasniManjeOdDopustenog(t *testing.T) {
 }
 
 // Na svim rasporedima zaostataka izbor je isti kao prije, osim kad karika nema
-// ni svjež ulaz ni svoje svježe mjerenje; tada nema prognoze, a nijedan vrh
-// koji ostane ne kasni više od ZaostatakVrha, pa sat izdanja ne stoji.
+// ni svjež ulaz ni svoje svježe mjerenje, a ulaz kasni više od
+// ZaostatakBezPrognoze; tada nema prognoze, a nijedan vrh koji ostane ne kasni
+// više od ZaostatakBezPrognoze, pa sat izdanja ne stoji dulje od toga.
 func TestZastarjeliVrhRazlikaSamoBezSvjezih(t *testing.T) {
-	zaostaci := []int64{0, ZaostatakVrha, ZaostatakVrha + 1, 50}
+	zaostaci := []int64{0, ZaostatakVrha, ZaostatakBezPrognoze, ZaostatakBezPrognoze + 1}
 	nizovi := make([][]Niz, len(letveDvijuRijeka))
 	for i := range letveDvijuRijeka {
 		for _, z := range zaostaci {
@@ -249,7 +250,7 @@ func TestZastarjeliVrhRazlikaSamoBezSvjezih(t *testing.T) {
 			z, _ := ulaz[iz].Zadnji()
 			najsvjeziji = max(najsvjeziji, z)
 		}
-		if ok && sada != najsvjeziji {
+		if ok && najsvjeziji-sada > ZaostatakBezPrognoze {
 			t.Fatalf("raspored %d: izdano za %d, a najsvježiji vrh je u %d", k, sada, najsvjeziji)
 		}
 	}
@@ -273,9 +274,10 @@ func TestOsvjeziZastarjeliVrhNeDrziSatIzdanja(t *testing.T) {
 	for _, slucaj := range []struct {
 		ime          string
 		vrhOd, vrhDo time.Duration // a-vrh javlja od … do …, unatrag od zadnjeg sata
+		zadnje       string        // kad su a-vrh i a-prva zadnji put izmjereni
 	}{
-		{"vrh i karika stoje 50 sati", 100 * time.Hour, 50 * time.Hour},
-		{"vrh šuti dva tjedna", 20 * 24 * time.Hour, 16 * 24 * time.Hour},
+		{"vrh i karika stoje 50 sati", 100 * time.Hour, 50 * time.Hour, "a-vrh %[1]s, a-prva %[1]s"},
+		{"vrh šuti dva tjedna", 20 * 24 * time.Hour, 16 * 24 * time.Hour, "a-vrh nema, a-prva %[1]s"},
 	} {
 		t.Run(slucaj.ime, func(t *testing.T) {
 			bezIspravka(t)
@@ -304,7 +306,8 @@ func TestOsvjeziZastarjeliVrhNeDrziSatIzdanja(t *testing.T) {
 			if len(ishod.Ceka) != 0 {
 				t.Errorf("izdanje čeka %v", ishod.Ceka)
 			}
-			want := Izbor{Inacica: -1, Opis: "bez svježih podataka ni na ulazu (a-vrh) ni na letvi: nema prognoze u ovom izdanju"}
+			want := Izbor{Inacica: -1, Opis: "bez svježih podataka ni na ulazu (a-vrh) ni na letvi: nema prognoze u ovom izdanju" +
+				"; zadnje mjerenje: " + fmt.Sprintf(slucaj.zadnje, satDnevnika(sat-50))}
 			if ishod.Izbor["a-prva"] != want {
 				t.Errorf("izbor a-prve: %+v, želim %+v", ishod.Izbor["a-prva"], want)
 			}
@@ -330,6 +333,58 @@ func TestOsvjeziZastarjeliVrhNeDrziSatIzdanja(t *testing.T) {
 			}
 			if izbor, err := IzborIzdanja(o.Baza, ishod.Sada); err != nil || izbor["a-prva"] != want {
 				t.Errorf("zapisani izbor a-prve: %+v, %v", izbor["a-prva"], err)
+			}
+		})
+	}
+}
+
+// Vrh i prva karika rijeke A kasne: četiri sata je manje od
+// ZaostatakBezPrognoze, pa karika ostaje u računu, a izdanje čeka kao dosad;
+// trinaest sati je više, pa karika nema prognoze, a napomena kaže od kada nema
+// mjerenja.
+func TestOsvjeziZaostatakBezPrognoze(t *testing.T) {
+	for _, kasni := range []int64{4, 13} {
+		t.Run(fmt.Sprintf("kasni %d h", kasni), func(t *testing.T) {
+			bezIspravka(t)
+			zadnji := time.Now().UTC().Truncate(time.Hour)
+			sat := zadnji.Unix() / 3600
+			do := zadnji.Add(-time.Duration(kasni) * time.Hour)
+			ocitanja := praznaOcitanjaRacuna(t)
+			raste := func(pocetak int) func(int) int { return func(h int) int { return pocetak + h%7 } }
+			dodajSatnaOcitanja(t, ocitanja, "a-vrh", zadnji.Add(-100*time.Hour), do, raste(200))
+			dodajSatnaOcitanja(t, ocitanja, "a-prva", zadnji.Add(-100*time.Hour), do, raste(180))
+			for letva, pocetak := range map[string]int{"a-druga": 160, "b-vrh": 300, "b-prva": 280} {
+				dodajSatnaOcitanja(t, ocitanja, letva, zadnji.Add(-100*time.Hour), zadnji, raste(pocetak))
+			}
+			baza := praznaBazaPrognoza(t)
+			if err := Spremi(baza, []Pojas{pojasIz("a-prva", "a-vrh", 3, -1000, 1000), pojasIz("a-druga", "a-prva", 3, -1000, 1000),
+				pojasIz("b-prva", "b-vrh", 3, -1000, 1000)}, "proba"); err != nil {
+				t.Fatal(err)
+			}
+			o := &Osvjezivac{Baza: baza, Ocitanja: ocitanja, Najdalje: 12, Model: ModelLanac}
+			ishod, err := o.Osvjezi(context.Background())
+			if err != nil {
+				t.Fatal(err)
+			}
+			n, _ := izdanihLetve(ishod, "a-prva")
+			if kasni < ZaostatakBezPrognoze {
+				// izdanje čeka vrh, kao dosad: ide za njegov zadnji sat uz ZaostatakVrha
+				if _, ceka := ishod.Ceka["a-vrh"]; !ceka || ishod.Sada != sat-kasni+ZaostatakVrha {
+					t.Errorf("izdano za %d, želim %d, čeka %v", ishod.Sada, sat-kasni+ZaostatakVrha, ishod.Ceka)
+				}
+				if _, ima := ishod.Izbor["a-prva"]; ima || n == 0 {
+					t.Errorf("a-prva nije ostala na glavnoj: %+v, izdanih %d", ishod.Izbor["a-prva"], n)
+				}
+				return
+			}
+			if ishod.Sada != sat || len(ishod.Ceka) != 0 {
+				t.Errorf("izdano za %d, želim %d, čeka %v", ishod.Sada, sat, ishod.Ceka)
+			}
+			z := satDnevnika(sat - kasni)
+			want := Izbor{Inacica: -1, Opis: "bez svježih podataka ni na ulazu (a-vrh) ni na letvi: nema prognoze u ovom izdanju" +
+				"; zadnje mjerenje: a-vrh " + z + ", a-prva " + z}
+			if ishod.Izbor["a-prva"] != want || n != 0 {
+				t.Errorf("a-prva: %+v, izdanih %d; želim %+v", ishod.Izbor["a-prva"], n, want)
 			}
 		})
 	}

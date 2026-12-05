@@ -91,7 +91,9 @@ type Napomena struct {
 }
 
 // Inacica je izbor računa letve u izdanju: ključ izbora i inačica (0
-// glavna, 1… rezerve, −1 bez svježeg ulaza)
+// glavna, 1… rezerve, −1 bez svježeg ulaza). S −1 letva drži zadnje
+// mjerenje, a kad ni ona ni ulaz nemaju mjerenja dulje od 12 sati
+// (prognoza.ZaostatakBezPrognoze), u tom izdanju nema prognoze.
 type Inacica struct {
 	Kljuc   string
 	Inacica int
@@ -140,7 +142,8 @@ func alatGetForecast(iz IzvoriPrognoze) Alat {
 	return Alat{
 		Ime: "get_forecast",
 		Opis: "Zovi za prognozu jedne letve. Broj koji stoji na stranici je u screen i days, uz vrh vala i " +
-			"napomene; hourly_chain i daily_model su samo za objašnjenje zašto. Za više letava " +
+			"napomene; hourly_chain i daily_model su samo za objašnjenje zašto. Kad letve nema u izdanju " +
+			"(in_issue false), razlog i zadnje mjerenje su u notes. Za više letava " +
 			"get_forecasts_summary, za tuđe prognoze compare_forecasts.",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` + ulazLetvePrognoze + `,` + ulazIzdanja +

@@ -194,6 +194,12 @@ func TestPutRacuna(t *testing.T) {
 	if got := opisRezerve(bezSvjezih, izmisljenePostaje()); got != "Srednji Brod ili Gornji Brod nema svježih mjerenja, a nema ih ni ova letva. Zato u ovom izdanju nema satne prognoze." {
 		t.Errorf("%q", got)
 	}
+	// novija izdanja kažu i kad su ulazi i letva zadnji put izmjereni
+	if got := p.sto(prognoza.Upozorenje{Vrsta: prognoza.VrstaDrzi, Letva: "treca", Opis: bezSvjezih +
+		"; zadnje mjerenje: srednja 4.12. u 22:00, gornja (protok) 4.12. u 20:00, treca nema"}); got != "Treće Selo: Srednji Brod ili Gornji Brod nema svježih mjerenja, a nema ih ni ova letva. Zato u ovom izdanju nema satne prognoze. "+
+		"Zadnje mjerenje: Srednji Brod 4.12. u 22:00, Gornji Brod (protok) 4.12. u 20:00, Treće Selo bez ijednog mjerenja." {
+		t.Errorf("%q", got)
+	}
 	// prazan opis zamjene iz razmjene ne ruši stranicu
 	if got := opisRezerve("zamjena: ", izmisljenePostaje()); got != "." {
 		t.Errorf("%q", got)

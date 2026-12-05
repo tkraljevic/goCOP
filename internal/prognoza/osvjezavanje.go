@@ -804,9 +804,10 @@ func TraziIznova(ctx context.Context) bool {
 // račun, pa dolazi izračunat. Kad nijedna ne prolazi, a letva sama ima
 // svježe mjerenje, ona za to izdanje postaje vrh lanca: drži se zadnjeg
 // mjerenja, kao svaki vrh, umjesto da nizvodne karike ostanu bez ičega.
-// Kad ni toga nema, letva u tom izdanju nema prognoze: na glavnoj bi njezin
-// zastarjeli ulaz postao vrh lanca i držao sat izdanja svih letvi
-// (ZadnjiZajednicki), i na drugim rijekama.
+// Kad ni toga nema, a ulaz kasni najviše ZaostatakBezPrognoze sati, ostaje
+// glavna i izdanje ga čeka. Kad kasni dulje, letva u tom izdanju nema
+// prognoze: na glavnoj bi njezin zastarjeli ulaz postao vrh lanca i držao sat
+// izdanja svih letvi (ZadnjiZajednicki), i na drugim rijekama.
 func OdaberiInacice(inacice map[string][][]Pojas, nizovi map[Izvor]Niz, sada int64) (map[string][]Pojas, map[string]Izbor) {
 	return odaberiInacice(inacice, nizovi, sada, nil)
 }
@@ -845,6 +846,20 @@ func odaberiInacice(inacice map[string][][]Pojas, nizovi map[Izvor]Niz, sada int
 		}
 		return true
 	}
+	// zastario: neki ulaz bez svog računa nema mjerenja dulje od
+	// ZaostatakBezPrognoze (ni jednog), a nije u kvaru koji traje.
+	zastario := func(ps []Pojas) bool {
+		for _, u := range ps[0].Ulazi {
+			if _, racunata := odabrano[u.Letva]; racunata || uKvaru[u.Letva] {
+				continue
+			}
+			z, ima := nizovi[Izvor{Letva: u.Letva, Velicina: u.Velicina}].ZadnjiSatDo(sada)
+			if !ima || z+ZaostatakBezPrognoze < sada {
+				return true
+			}
+		}
+		return false
+	}
 	for _, letva := range Redom(glavne) {
 		in := inacice[letva]
 		uzeta := -1
@@ -870,11 +885,41 @@ func odaberiInacice(inacice map[string][][]Pojas, nizovi map[Izvor]Niz, sada int
 			// Stari su samo ulazi u kvaru, a oni kao vrhovi drže vrijednost
 			// prije kvara.
 			odabrano[letva] = in[0]
+		case !zastario(in[0]):
+			// Ulazi kasne, ali ne više od ZaostatakBezPrognoze: izdanje ih
+			// čeka, kao dosad.
+			odabrano[letva] = in[0]
 		default:
-			izbor[letva] = Izbor{Inacica: -1, Opis: "bez svježih podataka ni na ulazu (" + imenaUlaza(in[0]) + ") ni na letvi: nema prognoze u ovom izdanju"}
+			izbor[letva] = Izbor{Inacica: -1, Opis: "bez svježih podataka ni na ulazu (" + imenaUlaza(in[0]) + ") ni na letvi: nema prognoze u ovom izdanju" +
+				zadnjaMjerenja(nizovi, sada, letva, in[0])}
 		}
 	}
 	return odabrano, izbor
+}
+
+// zadnjaMjerenja je nastavak opisa letve bez prognoze: kad su ulazi i sama
+// letva zadnji put izmjereni, šiframa, npr. „; zadnje mjerenje: gornja
+// 4.12. u 22:00, donja 4.12. u 20:00”. Letva bez ijednog mjerenja piše
+// „nema”, a protok uz šifru nosi „(protok)”.
+func zadnjaMjerenja(nizovi map[Izvor]Niz, sada int64, letva string, ps []Pojas) string {
+	var s []string
+	dodaj := func(iz Izvor) {
+		ime := iz.Letva
+		if iz.Velicina != "vodostaj" {
+			// vodostaj može biti svjež dok protok stoji
+			ime += " (" + iz.Velicina + ")"
+		}
+		if z, ima := nizovi[iz].ZadnjiSatDo(sada); ima {
+			s = append(s, ime+" "+satDnevnika(z))
+		} else {
+			s = append(s, ime+" nema")
+		}
+	}
+	for _, u := range ps[0].Ulazi {
+		dodaj(Izvor{Letva: u.Letva, Velicina: u.Velicina})
+	}
+	dodaj(Izvor{Letva: letva, Velicina: ps[0].Velicina})
+	return "; zadnje mjerenje: " + strings.Join(s, ", ")
 }
 
 func imenaUlaza(ps []Pojas) string {
@@ -914,6 +959,14 @@ func TrebaniIzvori(pojasi map[string][]Pojas) (svi, vrhovi map[Izvor]bool) {
 // ranije, za sat kad je i on javio, ne bi dalo ništa više od te iste
 // vrijednosti — a izgubilo bi zadnja mjerenja svih ostalih letvi.
 const ZaostatakVrha = 3
+
+// ZaostatakBezPrognoze je koliko sati ulaz karike smije kasniti, kad ni
+// karika ni njezin ulaz nisu svježi, a da izdanje ipak čeka (ZaostatakVrha
+// i ZadnjiZajednicki). Preko toga karika u izdanju nema prognoze, da njezin
+// stari ulaz ne drži sat izdanja svih letvi. Satne vrijednosti s javnih
+// stranica znaju kasniti i 4–6 sati; 12 sati je pola dana bez ijednog
+// mjerenja (Odluke (5. 12. 2026.), glavni agent).
+const ZaostatakBezPrognoze = 12
 
 // ZadnjiZajednicki je sat za koji se prognoza izdaje: zadnji koji imaju sve
 // ulazne letve, s tim da vrh smije kasniti do ZaostatakVrha. Uzeti kasniji

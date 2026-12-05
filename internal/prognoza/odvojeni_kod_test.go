@@ -126,7 +126,7 @@ func TestVrhOdvojenogNeZaustavljaIzdanje(t *testing.T) {
 	}{
 		{ime: "vrh bez ijednog očitanja", vrh: -1, zeliBez: true},
 		{ime: "vrh stoji pet dana", vrh: 120 * time.Hour, zeliBez: true},
-		{ime: "vrh kasni 8 h", vrh: 8 * time.Hour, zeliBez: true},
+		{ime: "vrh kasni 13 h", vrh: (ZaostatakBezPrognoze + 1) * time.Hour, zeliBez: true},
 		{ime: "vrh kasni 3 h", vrh: 3 * time.Hour},
 		{ime: "vrh svjež"},
 	} {
@@ -192,7 +192,7 @@ func TestVrhBezProtokaILetvaStala(t *testing.T) {
 	}
 	glavniPrije := otisakGlavnog(prije)
 
-	stoji := zadnji.Add(-6 * time.Hour)
+	stoji := zadnji.Add(-(ZaostatakBezPrognoze + 1) * time.Hour)
 	upisi := func(id, kod string, vodostajDo, protokDo time.Time) {
 		t.Helper()
 		if _, err := oc.Exec(`INSERT INTO stations VALUES (?,?)`, id, kod); err != nil {
@@ -229,7 +229,8 @@ func TestVrhBezProtokaILetvaStala(t *testing.T) {
 		t.Fatal(err)
 	}
 	if uLancu.Sada != zadnji.Unix()/3600 || len(uLancu.Ceka) != 0 || uLancu.Izbor["potok-dole"].Opis !=
-		"bez svježih podataka ni na ulazu (potok-vrh) ni na letvi: nema prognoze u ovom izdanju" {
+		"bez svježih podataka ni na ulazu (potok-vrh) ni na letvi: nema prognoze u ovom izdanju; zadnje mjerenje: potok-vrh (protok) "+
+			satDnevnika(stoji.Unix()/3600)+", potok-dole (protok) "+satDnevnika(stoji.Unix()/3600) {
 		t.Errorf("u glavnom lancu: sat %d iza, čeka %v, izbor %+v", zadnji.Unix()/3600-uLancu.Sada, uLancu.Ceka, uLancu.Izbor["potok-dole"])
 	}
 
