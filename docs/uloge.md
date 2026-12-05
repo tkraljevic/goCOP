@@ -268,7 +268,7 @@ novina i oni objavljeni drugdje, npr. pravilnik odobren u međudržavnoj
 komisiji. Propise učitava, izmjene dodaje i uklanja ih globalni
 administrator.
 
-## Kako vaša organizacija zove uloge i razine
+## Kako organizacija zove uloge i razine
 
 Nazivi u ovom dokumentu su nazivi Hrvatskih voda. Druga organizacija iste
 uloge može zvati drukčije. Globalni administrator mijenja nazive uloga u

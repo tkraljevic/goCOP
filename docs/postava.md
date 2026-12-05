@@ -65,7 +65,7 @@ pa se goCOP tada instalira ponovno.
 Starije izdanje Postava postavlja samo kad ga dopusti globalni
 administrator (Odluke (30. 10. 2026.)). Dopušta ga na stranici *Ovo
 računalo i mreža*, svojim očima, s tog računala ili iz lokalne mreže, a ne
-izvana ni kroz tunel. U kartici *Ovaj čvor*, pod *Vraćanje na starije
+izvana ni kroz tunel. U kartici *Ovo računalo*, pod *Vraćanje na starije
 izdanje*, upiše oznaku izdanja, npr. `0.0.45-alfa`, i klikne *Dopusti
 starije izdanje*. Taj dio stranice postoji samo kad čvor pokreće Postava
 ili kad je čvor usluga sustava; u spremniku i uz ručno pokrenut čvor ga
