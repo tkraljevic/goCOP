@@ -2208,15 +2208,24 @@ func spojiJedan(db Izvrsitelj, letva, velicina string, redSpajanja []string, toc
 		}
 	}
 
-	// Transakciju vodi pozivatelj: puna gradnja otvara svoju po letvi i
-	// veličini, a ugradnja paketa spaja unutar svoje, da se kvar ne zaustavi
-	// između obrisanog starog spoja i upisanih novih nizova.
+	n, err := upisiSpoj(db, letva, velicina, satni, dnevni)
+	if n > 0 && err == nil {
+		fmt.Printf("%-8s %-16s %-22s %-12s spojeno %8d  (satnih %d, dnevnih %d)\n",
+			"", letva, "→ spojeni niz", velicina, n, len(satni), len(dnevni))
+	}
+	return n, err
+}
+
+// upisiSpoj obriše stari spoj letve i veličine i upiše novi. Upisuje se
+// stalnim redom, satni pa dnevni, po vremenu: u obliku šifara red upisa daje
+// šifre nizova i izvora. Transakciju vodi pozivatelj: puna gradnja otvara
+// svoju po letvi i veličini, a ugradnja paketa spaja unutar svoje, da se kvar
+// ne zaustavi između obrisanog starog spoja i upisanih novih nizova.
+func upisiSpoj(db Izvrsitelj, letva, velicina string, satni, dnevni map[int64]spojena) (int, error) {
 	pisac, err := pisacNakonBrisanja(db, letva, velicina)
 	if err != nil {
 		return 0, err
 	}
-	// Upisuje se stalnim redom, satni pa dnevni, po vremenu: u obliku šifara
-	// red upisa daje šifre nizova i izvora.
 	n := 0
 	for _, k := range []struct {
 		korak string
@@ -2228,10 +2237,6 @@ func spojiJedan(db Izvrsitelj, letva, velicina string, redSpajanja []string, toc
 			}
 			n++
 		}
-	}
-	if n > 0 {
-		fmt.Printf("%-8s %-16s %-22s %-12s spojeno %8d  (satnih %d, dnevnih %d)\n",
-			"", letva, "→ spojeni niz", velicina, n, len(satni), len(dnevni))
 	}
 	return n, nil
 }

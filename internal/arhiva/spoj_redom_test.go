@@ -52,7 +52,10 @@ func upisiDvaIzvoraPoDanu(t *testing.T, db *sql.DB, letva string, dana int) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		id, _ := res.LastInsertId()
+		id, err := res.LastInsertId()
+		if err != nil {
+			t.Fatal(err)
+		}
 		for d := range dana {
 			for h := i * 12; h < i*12+12; h++ {
 				kad := od.AddDate(0, 0, d).Add(time.Duration(h) * time.Hour)
