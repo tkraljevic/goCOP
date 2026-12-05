@@ -28,7 +28,8 @@ func TestOznakaDana(t *testing.T) {
 	}
 }
 
-// Rezultat za model ima asked_at na vrhu i dan uz vremena, a ostala polja
+// Rezultat za model ima current_time i current_day na vrhu i dan uz
+// vremena, a ostala polja
 // redom i oblikom kao prije
 func TestJSONRezultata(t *testing.T) {
 	sad := time.Date(2026, 12, 4, 14, 50, 0, 0, models.Zagreb)
@@ -57,7 +58,7 @@ func TestJSONRezultata(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	zelim := `{"asked_at":"2026-12-04T14:50:00+01:00","station":"Ravnica \u003cRavna\u003e",` +
+	zelim := `{"current_time":"2026-12-04T14:50:00+01:00","current_day":"petak, 4. 12. 2026.","station":"Ravnica \u003cRavna\u003e",` +
 		`"issue":{"issued_at":"2026-12-03T15:00:00+01:00","issued_day":"jučer","text":"nije vrijeme","valid_at":"sutra"},` +
 		`"readings":[{"at":"2026-12-04T07:00:00+01:00","day":"danas","level_cm":324.5},{"at":"2026-11-30T07:00:00+01:00","level_cm":320}],` +
 		`"empty":null,"yes":true}`
@@ -66,17 +67,19 @@ func TestJSONRezultata(t *testing.T) {
 	}
 
 	for _, sl := range []struct{ ulaz, izlaz string }{
-		{`{"asked_at":"2026-12-04T14:00:00+01:00","total":1}`, `{"asked_at":"2026-12-04T14:00:00+01:00","total":1}`},
+		// alat koji sam nosi current_time (i current_day) ostaje kakav jest
+		{`{"current_time":"2026-12-04T14:00:00+01:00","current_day":"petak, 4. 12. 2026.","total":1}`,
+			`{"current_time":"2026-12-04T14:00:00+01:00","current_day":"petak, 4. 12. 2026.","total":1}`},
 		{`[1,2]`, `[1,2]`},
 		{`"tekst"`, `"tekst"`},
 		{`{"a":`, `{"a":`},
 		{`{"a":[1 x]}`, `{"a":[1 x]}`},
-		{`{}`, `{"asked_at":"2026-12-04T14:50:00+01:00"}`},
-		// asked_at dublje u objektu nije sada
-		{`{"x":{"asked_at":"a"},"total":1}`, `{"asked_at":"2026-12-04T14:50:00+01:00","x":{"asked_at":"a"},"total":1}`},
+		{`{}`, `{"current_time":"2026-12-04T14:50:00+01:00","current_day":"petak, 4. 12. 2026."}`},
+		// current_time dublje u objektu nije sada
+		{`{"x":{"current_time":"a"},"total":1}`, `{"current_time":"2026-12-04T14:50:00+01:00","current_day":"petak, 4. 12. 2026.","x":{"current_time":"a"},"total":1}`},
 		// porast letve: dan riječima ends_day, kao uz dnevni model
 		{`{"day":1,"day_ends_at":"2026-12-05T07:00:00+01:00"}`,
-			`{"asked_at":"2026-12-04T14:50:00+01:00","day":1,"day_ends_at":"2026-12-05T07:00:00+01:00","ends_day":"sutra"}`},
+			`{"current_time":"2026-12-04T14:50:00+01:00","current_day":"petak, 4. 12. 2026.","day":1,"day_ends_at":"2026-12-05T07:00:00+01:00","ends_day":"sutra"}`},
 	} {
 		if got := string(uzDane([]byte(sl.ulaz), sad)); got != sl.izlaz {
 			t.Errorf("%s: %s, želim %s", sl.ulaz, got, sl.izlaz)
@@ -85,7 +88,7 @@ func TestJSONRezultata(t *testing.T) {
 	if _, err := s.JSONRezultata(func() {}); err == nil {
 		t.Error("funkcija nije JSON")
 	}
-	if g := s.GreskaRezultata("Letva nije nađena."); g != "Letva nije nađena.\nasked_at: 2026-12-04T14:50:00+01:00" {
+	if g := s.GreskaRezultata("Letva nije nađena."); g != "Letva nije nađena.\ncurrent_time: 2026-12-04T14:50:00+01:00" {
 		t.Errorf("greška: %q", g)
 	}
 }

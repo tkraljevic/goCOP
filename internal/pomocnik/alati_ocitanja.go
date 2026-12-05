@@ -308,7 +308,8 @@ func vrstaIzvora(rd models.Reading) string {
 
 // OdgovorZadnjih je odgovor alata get_latest_readings
 type OdgovorZadnjih struct {
-	AskedAt         time.Time  `json:"asked_at"`
+	CurrentTime     time.Time  `json:"current_time"`
+	CurrentDay      string     `json:"current_day"`
 	Total           int        `json:"total"`
 	WithoutReadings int        `json:"without_readings"`
 	Stations        []ZadnjeJa `json:"stations"`
@@ -341,7 +342,7 @@ func (iz IzvoriOcitanja) getLatestReadings(ctx context.Context, _ Korisnik, ulaz
 		return nil, err
 	}
 	sad := iz.Sat()
-	out := OdgovorZadnjih{AskedAt: sad.In(models.Zagreb), Stations: []ZadnjeJa{}}
+	out := OdgovorZadnjih{CurrentTime: sad.In(models.Zagreb), CurrentDay: danRijecima(sad), Stations: []ZadnjeJa{}}
 	for _, l := range letve {
 		if !f.prolazi(l) {
 			continue
