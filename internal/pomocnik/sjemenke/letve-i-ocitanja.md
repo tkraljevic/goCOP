@@ -48,10 +48,11 @@ drugim oblikom istog imena.
 - **Pragovi obrane** su vodostaji na kojima počinje pojedini stadij:
   pripremno stanje, redovna obrana, izvanredna obrana i izvanredno stanje.
   Prag bez broja, samo s tekstom iz dokumentacije, ne služi za izračun.
-- **Stadij uz očitanje** (`phase`) samo kaže koji je prag vodostaj prešao.
-  To nije proglašena obrana: obranu na dionici proglašava čovjek, i to se
-  čita drugim alatom. Kad korisnik pita je li obrana proglašena, ne
-  odgovaraj iz pragova.
+- **Prag uz očitanje** (`threshold_reached`, npr. „prag redovne obrane”)
+  samo kaže koji je prag letve vodostaj dosegnuo. To nije proglašena
+  obrana: obranu na dionici proglašava čovjek aktom. Kad korisnik pita je
+  li obrana proglašena ili u kojem je stadiju, pozovi `get_defense_status`;
+  iz praga to ne zaključuj.
 - Najviši zabilježeni vodostaj (`record`) nije prag obrane.
 
 ## Sadašnji, najviši i najniži vodostaj i protok
