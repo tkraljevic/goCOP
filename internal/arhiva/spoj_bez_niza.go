@@ -14,10 +14,14 @@ type parSpoja struct{ letva, velicina string }
 // pa bi spoj veličine kojoj je maknut jedini niz (MakniNiz) inače ostao u
 // arhivi i dalje se pokazivao. Svaka veličina briše se kroz omotac, kao i
 // spajanje; bez njega u zatečenoj transakciji.
-func obrisiSpojBezNiza(q Izvrsitelj, samo string, imaNiz map[parSpoja]bool, omotac func(func(Izvrsitelj) error) error) error {
+func obrisiSpojBezNiza(q Izvrsitelj, samo string, sNizom []parSpoja, omotac func(func(Izvrsitelj) error) error) error {
 	uSpoju, err := paroviSpoja(q, samo)
 	if err != nil {
 		return err
+	}
+	imaNiz := make(map[parSpoja]bool, len(sNizom))
+	for _, p := range sNizom {
+		imaNiz[p] = true
 	}
 	for _, p := range uSpoju {
 		if imaNiz[p] {
@@ -37,6 +41,31 @@ func obrisiSpojBezNiza(q Izvrsitelj, samo string, imaNiz map[parSpoja]bool, omot
 		}
 	}
 	return nil
+}
+
+// paroviNizova su letve i veličine koje imaju barem jedan niz, za letvu
+// samo ili za sve. Samo njih spajanje slaže.
+func paroviNizova(q Izvrsitelj, samo string) ([]parSpoja, error) {
+	upit := `SELECT DISTINCT letva, velicina FROM nizovi`
+	var args []any
+	if samo != "" {
+		upit += ` WHERE letva = ?`
+		args = append(args, samo)
+	}
+	rows, err := q.Query(upit, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []parSpoja
+	for rows.Next() {
+		var p parSpoja
+		if err := rows.Scan(&p.letva, &p.velicina); err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
 }
 
 // paroviSpoja su letve i veličine koje imaju vrijednosti u spoju, za letvu

@@ -2018,29 +2018,11 @@ func spojiSve(q Izvrsitelj, samo string, omotac func(func(Izvrsitelj) error) err
 	if err != nil {
 		return 0, err
 	}
-	upit := `SELECT DISTINCT letva, velicina FROM nizovi`
-	var args []any
-	if samo != "" {
-		upit += ` WHERE letva = ?`
-		args = append(args, samo)
-	}
-	rows, err := q.Query(upit, args...)
+	parovi, err := paroviNizova(q, samo)
 	if err != nil {
 		return 0, err
 	}
-	var parovi []parSpoja
-	imaNiz := map[parSpoja]bool{}
-	for rows.Next() {
-		var p parSpoja
-		if err := rows.Scan(&p.letva, &p.velicina); err != nil {
-			rows.Close()
-			return 0, err
-		}
-		parovi = append(parovi, p)
-		imaNiz[p] = true
-	}
-	rows.Close()
-	if err := obrisiSpojBezNiza(q, samo, imaNiz, omotac); err != nil {
+	if err := obrisiSpojBezNiza(q, samo, parovi, omotac); err != nil {
 		return 0, err
 	}
 

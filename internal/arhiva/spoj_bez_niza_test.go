@@ -179,4 +179,12 @@ func TestSpojBezNizaKvar(t *testing.T) {
 			t.Errorf("%s: spajanje je prošlo bez greške", c.opis)
 		}
 	}
+
+	// Nad zatvorenom arhivom oblik spoja se ne da pročitati, pa ni pisač
+	// za novi spoj ne nastaje.
+	db := pripremi(false)
+	db.Close()
+	if _, err := pisacNakonBrisanja(db, "bez-nizova", "vodostaj"); err == nil {
+		t.Error("pisač je nastao nad zatvorenom arhivom")
+	}
 }
