@@ -50,7 +50,7 @@
         <td><a href="/izvjesca/{{.ID}}" target="_blank">{{.SectionCode}}</a></td>
         <td>{{.Podrucje}}</td>
         <td>{{or .Sadrzaj.Vodotok "—"}}</td>
-        <td><span class="threshold-pill {{.Stadij.PillClass}}">{{.Stadij.Label}}</span></td>
+        <td><span class="threshold-pill {{.Stadij.PillClass}}">{{.Stadij.Naziv}}</span></td>
         <td>{{or (tendencija .Sadrzaj.Tendencija) "—"}}</td>
         <td>{{.Sadrzaj.Pravne.Ljudi}}</td>
         <td>{{.Izradio}}</td>

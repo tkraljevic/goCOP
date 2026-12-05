@@ -61,7 +61,7 @@
       <td data-stupac="Dionica"><a href="/izvjesca/{{.ID}}">{{.SectionCode}}</a></td>
       <td data-stupac="BP">{{.Podrucje}}</td>
       <td data-stupac="Vodotok">{{or .Sadrzaj.Vodotok "—"}}</td>
-      <td data-stupac="Stadij"><span class="threshold-pill {{.Stadij.PillClass}}">{{.Stadij.Label}}</span></td>
+      <td data-stupac="Stadij"><span class="threshold-pill {{.Stadij.PillClass}}"{{if not .Stadij.InForce}} title="Nije proglašen nijedan stadij"{{end}}>{{.Stadij.Naziv}}</span></td>
       <td data-stupac="Tendencija">{{or (tendencija .Sadrzaj.Tendencija) "—"}}</td>
       <td data-stupac="Izradio">{{.Izradio}} · {{.IzradenoAt.Format "15:04"}}</td>
       <td data-stupac="Stanje">{{template "izvStanje" .}}</td>
@@ -105,7 +105,7 @@
         {{/* izvješća dionica i zapisi dnevnika koji su ušli, u podretku */}}
         <span class="reg-card-sub">{{.Sadrzaj.Pregled.Izvjesca}} {{uzBroj .Sadrzaj.Pregled.Izvjesca "izvješće" "izvješća" "izvješća"}} dionica{{if .Sadrzaj.Pregled.Nacrta}} +{{.Sadrzaj.Pregled.Nacrta}} {{uzBroj .Sadrzaj.Pregled.Nacrta "nepredano" "nepredana" "nepredano"}}{{end}} · {{len .Sadrzaj.Zapisi}} {{uzBroj (len .Sadrzaj.Zapisi) "zapis" "zapisa" "zapisa"}}</span></td>
       <td data-stupac="Vodotok">—</td>
-      <td data-stupac="Stadij"><span class="threshold-pill {{.NajvisiStadij.PillClass}}">{{.NajvisiStadij.Label}}</span></td>
+      <td data-stupac="Stadij"><span class="threshold-pill {{.NajvisiStadij.PillClass}}"{{if not .NajvisiStadij.InForce}} title="Nije proglašen nijedan stadij"{{end}}>{{.NajvisiStadij.Naziv}}</span></td>
       <td data-stupac="Tendencija">—</td>
       <td data-stupac="Izradio">{{.Izradio}} · {{.IzradenoAt.Format "15:04"}}</td>
       <td data-stupac="Stanje">{{template "izvStanje" .}}</td>
@@ -116,7 +116,7 @@
       <td data-stupac="Dan"><a href="/izvjesca/{{.ID}}">{{danKratko .Dan}} {{.Dan.Format "2. 1. 2006."}}</a></td>
       <td data-stupac="Dionica">{{.SectionCode}}{{if .Podrucje}} <span class="reg-card-sub">{{.Podrucje}}</span>{{end}}</td>
       <td data-stupac="Vodotok">{{or .Sadrzaj.Vodotok "—"}}</td>
-      <td data-stupac="Stadij"><span class="threshold-pill {{.Stadij.PillClass}}">{{.Stadij.Label}}</span></td>
+      <td data-stupac="Stadij"><span class="threshold-pill {{.Stadij.PillClass}}"{{if not .Stadij.InForce}} title="Nije proglašen nijedan stadij"{{end}}>{{.Stadij.Naziv}}</span></td>
       <td data-stupac="Tendencija">{{or (tendencija .Sadrzaj.Tendencija) "—"}}</td>
       <td data-stupac="Izradio">{{.Izradio}} · {{.IzradenoAt.Format "15:04"}}</td>
       <td data-stupac="Stanje">{{template "izvStanje" .}}</td>

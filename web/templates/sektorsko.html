@@ -13,7 +13,7 @@
          vrijeme, a prvo ostaje uz nju zbog roka do 10:00. */}}
     <div class="izv-dok-oznake">
       <span class="reading-meta">Najviši stadij</span>
-      <span class="threshold-pill {{$iz.NajvisiStadij.PillClass}}">{{$iz.NajvisiStadij.Label}}</span>
+      <span class="threshold-pill {{$iz.NajvisiStadij.PillClass}}">{{$iz.NajvisiStadij.Naziv}}</span>
       <span class="oznaka-stanja">{{$p.Izvjesca}} {{uzBroj $p.Izvjesca "izvješće dionice" "izvješća dionica" "izvješća dionica"}}{{if $p.Nacrta}}, {{$p.Nacrta}} {{uzBroj $p.Nacrta "nepredano" "nepredana" "nepredano"}}{{end}}</span>
       {{if $iz.Predano}}<span class="oznaka-stanja">{{$iz.OpisPredaje "GCOP-u" "2.1. 15:04"}}</span>{{else}}<span class="badge badge-pending">nacrt</span>{{if $iz.BiloPredano}} <span class="reading-meta">{{$iz.OpisPredaje "GCOP-u" "2.1. 15:04"}}</span>{{end}}{{end}}
     </div>
@@ -45,14 +45,14 @@
     {{if $p.Vodotoci}}
     <div class="izv-tablica-okvir"><table class="data-table cop-tablica izv-sektor-tablica">
       <thead><tr><th>Vodotok</th><th>Najviši stadij</th><th>Tendencija</th><th>Dionice</th><th>Vodostaji (protoke)</th></tr></thead>
-      <tbody>{{range $p.Vodotoci}}<tr><td>{{.Vodotok}}</td><td><span class="threshold-pill {{.Stadij.PillClass}}">{{.Stadij.Label}}</span></td><td>{{or (tendencija .Tendencija) "—"}}</td><td>{{join .Dionice ", "}}</td><td>{{.Vodostaji}}</td></tr>{{end}}</tbody>
+      <tbody>{{range $p.Vodotoci}}<tr><td>{{.Vodotok}}</td><td><span class="threshold-pill {{.Stadij.PillClass}}">{{.Stadij.Naziv}}</span></td><td>{{or (tendencija .Tendencija) "—"}}</td><td>{{join .Dionice ", "}}</td><td>{{.Vodostaji}}</td></tr>{{end}}</tbody>
     </table></div>
     {{end}}
     {{range $p.Podrucja}}
     <h3 class="izv-podnaslov">{{.Naziv}}{{if not .Naziv}}Branjeno područje {{.AreaID}}{{end}}</h3>
     <div class="izv-tablica-okvir"><table class="data-table cop-tablica izv-sektor-tablica">
       <thead><tr><th>Dionica</th><th>Vodotok</th><th>Stadij</th><th>Vodostaji</th><th>Tendencija</th><th>vreće</th><th>materijal</th><th>nasipi</th><th>crpke</th><th>Izradio</th></tr></thead>
-      <tbody>{{range .Dionice}}<tr><td><a href="/izvjesca/{{.IzvjesceID}}">{{.Code}}</a></td><td>{{.Vodotok}}</td><td><span class="threshold-pill {{.Stadij.PillClass}}">{{.Stadij.Label}}</span></td><td>{{.Vodostaji}}</td><td>{{or (tendencija .Tendencija) "—"}}</td><td>{{or .Vrece "—"}}</td><td>{{or .Materijal "—"}}</td><td>{{or .Nasipi "—"}}</td><td>{{or .Crpke "—"}}</td><td>{{.Izradio}}</td></tr>{{end}}</tbody>
+      <tbody>{{range .Dionice}}<tr><td><a href="/izvjesca/{{.IzvjesceID}}">{{.Code}}</a></td><td>{{.Vodotok}}</td><td><span class="threshold-pill {{.Stadij.PillClass}}">{{.Stadij.Naziv}}</span></td><td>{{.Vodostaji}}</td><td>{{or (tendencija .Tendencija) "—"}}</td><td>{{or .Vrece "—"}}</td><td>{{or .Materijal "—"}}</td><td>{{or .Nasipi "—"}}</td><td>{{or .Crpke "—"}}</td><td>{{.Izradio}}</td></tr>{{end}}</tbody>
     </table></div>
     {{else}}<p class="reading-meta">Nijedno izvješće dionice nije uključeno.</p>{{end}}
   </section>
