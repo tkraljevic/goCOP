@@ -119,7 +119,7 @@ greška našeg izdanja. Tuđa prognoza ima svoj raspon (±).
   48 sati je `next_48h_mm`, a za dane izdanja `fell_last_7_days_mm` i
   `forecast_next_6_days_mm`.
 - `get_snow` daje snijeg na tlu u alpskim slivovima (mm vode), razinu
-  prema zimama i udio istog doba ranijih godina koji je manji.
+  prema pragovima za 3, 5 i 10 zima i udio istog doba ranijih godina koji je manji.
   `same_season_below_pct` 80 znači više snijega nego u 80 % dana istog
   doba ranijih godina, a ne 80 % snijega. Rečenicu za to daje
   `same_season_note`, a `how_to_read` kaže kako čitati ostale brojke. Kad je

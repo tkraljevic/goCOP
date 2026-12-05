@@ -60,11 +60,13 @@ func TestPozivDuljiOdGranice(t *testing.T) {
 		t.Errorf("zapisano %d poziva", len(z.pozivi))
 	}
 
-	// greška alata koja nije istek ostaje kakva jest
+	// greška alata koja nije istek ide kao greška računala, bez roka
 	s, _ = servisSAlatom(t, func(context.Context, Korisnik, json.RawMessage) (any, error) {
 		return nil, errIzmisljena
 	}, time.Minute)
-	if _, err := s.Pozovi(context.Background(), izmisljeni("aanic", vodocuvar()), "whoami", nil, IzvorMCP); err != errIzmisljena {
+	_, err = s.Pozovi(context.Background(), izmisljeni("aanic", vodocuvar()), "whoami", nil, IzvorMCP)
+	var gr *greskaRacunala
+	if !errors.Is(err, errIzmisljena) || !errors.As(err, &gr) || strings.Contains(err.Error(), "nije završio") {
 		t.Errorf("greška alata: %v", err)
 	}
 }
