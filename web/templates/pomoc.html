@@ -483,7 +483,7 @@
     <h3 id="dashboard-teren">Vodočuvar</h3>
     <p>Vodočuvar na vrhu Naslovne ima traku sa stanjem obrane svog branjenog područja, npr. „BP 34:
       preventivna obrana” ili „BP 34: redovna obrana od 06:15”. Kad je drugdje u sektoru
-      proglašen viši stupanj, traka to dopisuje.</p>
+      proglašen viši stadij, traka to dopisuje.</p>
     <p>Ispod trake su gumbi <em>Nova prijava</em> (vidi <a href="#prijave">Prijave
       i obavijesti s terena</a>) i <em>Nazovi</em>. <em>Nazovi</em> nudi:</p>
     <ul>
@@ -519,7 +519,7 @@
       potvrdu.</p>
     {{template "pomocSlika" (list "naslovna-bp" "Prve tri kartice rukovoditelja BP 34 na računalu: kartica područja s preventivnom obranom, jednim vodočuvarom na terenu i objektima, Za riješiti s dvije prijave s terena i Zadaci vodočuvarima sa zadatkom obilaska i gumbom Novi zadatak." "371")}}
     <p>Rukovoditelj dionice i zamjenik u kartici <em>Moje dionice</em> vide svaku svoju dionicu i
-      stupanj obrane na njoj, a dionice u obrani idu prve. <em>Objekti na dionicama</em> su crpne
+      stadij obrane na njoj, a dionice u obrani idu prve. <em>Objekti na dionicama</em> su crpne
       stanice koje rade, sifoniraju ili su u kvaru i ustave kojima se zapornica promijenila od
       prethodnog očitanja.</p>
 
@@ -545,7 +545,7 @@
     <h3 id="dashboard-stanje">COP, sektor i stanje obrane</h3>
     <p>Kartica <em>Stanje obrane · Sektor</em> na Naslovnoj dežurnog i uprave sektora pokazuje
       svako branjeno područje sektora s rukovoditeljem i brojem ljudi na terenu. Područja u
-      obrani idu na vrh, s bojom i stupnjem obrane.</p>
+      obrani idu na vrh, s bojom i stadijem obrane.</p>
     <p><em>Moje dežurstvo</em> kaže do kada dežuraš i tko preuzima smjenu, ili tko dežura sada.
       <em>Dnevnik COP-a</em> pokazuje zadnje upise i gumb <em>Upiši u dnevnik</em>. Dok sektor
       nije u obrani, dnevnik nije otvoren.</p>
@@ -974,14 +974,14 @@
     </ol>
     <p><strong>Ista letva može biti mjerodavna za više dionica.</strong> Batina vodi i B.34.1 i
       B.34.2, pa obje vide iste pragove i isti niz. Obrana se svejedno proglašava po dionici. U
-      istom valu svaka dionica može biti na svom stupnju.</p>
+      istom valu svaka dionica može biti na svom stadiju.</p>
     <p><strong>Dionica iz prijepisa dokumentacije.</strong> Kad je dionica došla iz prijepisa
       dokumentacije, pod <em>Mjerodavne letve</em> stoji gumb <em>Prepiši iz dokumentacije</em>.
       Gumb pridruži letve koje piše u zapisu dokumentacije. Što se nije našlo u registru,
       program izričito nabroji umjesto da tiho preskoči.</p>
     <p><strong>Kriterij koji nije vodomjer.</strong> Zapis iz dokumentacije koji
       <strong>nije</strong> vodomjer, kao kota u metrima ili uputa na pravilnik, ne ulazi u
-      registar postaja. Ostaje uz poddionicu kao kriterij, jer se iz njega ne da računati stupanj
+      registar postaja. Ostaje uz poddionicu kao kriterij, jer se iz njega ne da računati stadij
       obrane.</p>
 
     <h4 id="dionica-vodomjeri-nasip">Mjerodavne letve na stranici nasipa i brane</h4>
@@ -1010,7 +1010,7 @@
     <p>Obranu proglašava i prekida <strong>čovjek</strong>, aktom. Sam program obranu ne
       proglašava.</p>
     <p>Na stranici očitanja mjerodavne letve gumb <em>Proglasi / prekini</em> otvara nacrt
-      rješenja ili obavijesti o stupnju obrane. Gumb vidi samo Centar obrane od poplava sektora,
+      rješenja ili obavijesti o stadiju obrane. Gumb vidi samo Centar obrane od poplava sektora,
       koji nacrt sastavlja (vidi <a href="#akti">Rješenja i obavijesti</a>).</p>
     <p>Stanje obrane dionice računa se iz ovjerenih akata. Akt stupa na snagu kad u njemu piše.</p>
     <p>Obrana zbog leda proglašava se istim aktom, s kvačicom <em>Obrana od leda</em>.</p>
@@ -1074,7 +1074,7 @@
     <summary><small>U ovom poglavlju</small><span>10 podnaslova</span>{{icon "chevron-down"}}</summary>
     <nav aria-label="U ovom poglavlju: Letve">
       <a href="#letva-kota">Kota nule i visinski sustavi</a>
-      <a href="#letva-pragovi">Pragovi i stupanj obrane</a>
+      <a href="#letva-pragovi">Pragovi i stadij obrane</a>
       <a href="#letva-ekstremi">Zabilježeni ekstremi</a>
       <a href="#letva-povratni">Povratni vodostaji</a>
       <a href="#letva-valovi">Valovi obrane u nizu</a>
@@ -1133,8 +1133,8 @@
       provjerena na Letenyeu i Goričanu. Vrijedi samo na profilu i ne upisuje se u polje Trst.
       Baltičku kotu u drugom sustavu, npr. Bpv, profil ne preračunava.</p>
 
-    <h3 id="letva-pragovi">Pragovi i stupanj obrane</h3>
-    <p>Četiri praga u centimetrima na letvi određuju stupanj obrane koji program javlja:
+    <h3 id="letva-pragovi">Pragovi i stadij obrane</h3>
+    <p>Četiri praga u centimetrima na letvi određuju stadij obrane koji program javlja:
       pripremno stanje, redovna obrana, izvanredna obrana i izvanredno stanje. Uz njih stoji i
       najviši zabilježeni vodostaj.</p>
     <p>Isti pragovi prikazuju se i u <strong>apsolutnoj koti</strong> vodne plohe i u
@@ -1172,7 +1172,7 @@
       redovito se čita krivo, kao da se takva voda neće ponoviti prije isteka stoljeća. Znači
       suprotno: stogodišnja voda svake pojedine godine ima 1 % izgleda da dođe, neovisno o tome
       je li došla lani. Dvije stogodišnje vode uzastopce nisu nemoguće ni neobjašnjive.</p>
-    <p>Povratni vodostaj <strong>nije prag obrane</strong> i ne ulazi u izračun stupnja. Prag je
+    <p>Povratni vodostaj <strong>nije prag obrane</strong> i ne ulazi u izračun stadija. Prag je
       propisana granica pri kojoj se poduzimaju mjere. Povratni vodostaj govori samo koliko je
       koja visina rijetka.</p>
     <p><strong>Raspon.</strong> Raspon se prikazuje samo kad su upisane obje granice, donja i
@@ -1188,7 +1188,7 @@
     <p>Trajanja se broje <strong>po stanjima koja se ne preklapaju</strong>, kako i stoje u
       obrascu. Dok traje redovna obrana, pripremno stanje ne teče. Kad se redovna prekine,
       pripremno se nastavlja. Zbroj svih stanja zato daje trajanje cijeloga vala. Uz to stoji i
-      vrijeme <em>iznad praga</em>, koje uključuje i više stupnjeve.</p>
+      vrijeme <em>iznad praga</em>, koje uključuje i više stadije.</p>
     <p>Prijelaz praga traži se pravocrtno između dva mjerenja, pa i dnevni niz daje trajanje
       točnije od dana. Gdje ima satnih mjerenja, računa se po njima.</p>
     <p>Na vrhu stoji zbroj za cijeli niz: koliko je puta koje stanje nastupilo i koliko je
@@ -1210,7 +1210,7 @@
     <p>Crtež ima <strong>dvije osi</strong>: s jedne strane apsolutna kota, s druge vodostaj koji
       bi toj visini na letvi odgovarao. Kote se prikazuju u novom visinskom sustavu, preračunate
       iz onoga u kojem je profil snimljen. Razlika se računa iz kota nule same letve.</p>
-    <p>Na sredini vode stoji zadnje očitanje s kotom vodne plohe. Isprekidane crte su stupnjevi
+    <p>Na sredini vode stoji zadnje očitanje s kotom vodne plohe. Isprekidane crte su stadiji
       obrane ucrtani na korito. Po njima se vidi ono što se iz brojke ne vidi: koliko korita
       ostaje iznad izvanrednog stanja. Osjenčani pojas je raspon kroz koji je voda išla u
       prikazanom razdoblju. Stacionaža se mjeri od <strong>lijeve obale</strong>.</p>
@@ -1270,7 +1270,7 @@
     <p>S historijata idu povratni vodostaji s metodom, promjene kote nule, doseg niza i odakle
       podaci dolaze, krivulje protoka i proglašene obrane. Uz to idu valovi obrane sa zbrojem za
       cijeli niz i najviših dvadeset pet poimence. Za svaki od tih valova piše kada bi po
-      vodostaju počeo i završio svaki dosegnuti stupanj.</p>
+      vodostaju počeo i završio svaki dosegnuti stadij.</p>
     <p>Excel ima i stranica očitanja letve, a ondje prati odabrano razdoblje. Sva tri dokumenta,
       s kartice, historijata i očitanja, imaju različita imena, pa se u mapi preuzimanja ne
       prepisuju.</p>
@@ -1285,7 +1285,7 @@
     <p>Dio ograda koje stoje uz izračunate brojke prenosi se i u datoteku:</p>
     <ul>
       <li>uz zabilježene ekstreme podrijetlo i napomena da neizmjerena vrijednost ne ulazi u
-        pragove ni u izračun stupnja obrane,</li>
+        pragove ni u izračun stadija obrane,</li>
       <li>uz povratne vodostaje napomena „Procjena iz niza, ne mjerenje i ne propis.”,</li>
       <li>uz očitanja napomena da su kota vode i protok preračunati.</li>
     </ul>
@@ -1338,7 +1338,7 @@
       očitanja</a>).</p>
     <p><strong>Popis letava</strong> pokazuje zadnje očitanje svake letve, složeno po vodi
       (Dunav, Drava…), s objektima s letvom na kraju. Uz letvu su strelica kretanja, sat očitanja,
-      kako je očitano i tko je očitao te stupanj obrane ako je na snazi.</p>
+      kako je očitano i tko je očitao te stadij obrane ako je na snazi.</p>
     <p>Čipovi iznad popisa sužavaju ga. <strong>Moje letve</strong> ostavlja letve s tvojim
       očitanjima iz zadnjih 90 dana, a <strong>Sektor</strong> i <strong>Područje</strong> otvaraju
       izbor. Povećalo otvara pretragu po nazivu, a karta otvara Kartu zumiranu na letve s popisa.
@@ -1370,7 +1370,7 @@
         krivulja iz drugog izvora, npr. Hrvatskih voda za Donju Dubravu.</li>
       <li><strong>Mjereni protok i temperatura vode</strong> — upisuju se kad su stvarno izmjereni.
         Mjereni protok ima prednost pred izračunom iz krivulje protoka, ali oba ostaju objašnjena.</li>
-      <li><strong>Pragovi</strong> — četiri stupnja obrane te najviši i najniži zabilježeni vodostaj.</li>
+      <li><strong>Pragovi</strong> — četiri stadija obrane te najviši i najniži zabilježeni vodostaj.</li>
     </ul>
     {{template "pomocSlika" (list "ocitanja-zadnje" "Zadnje očitanje letve Batina: 524 cm uz oznaku Pripremno stanje, vrijeme i način očitanja, kota vode u metrima nad morem te pragovi P, R, I, IS i najviši i najniži zabilježeni vodostaj." "728")}}
     <p><strong>Bez krivulje.</strong> Krivulje protoka nema za svaku letvu, a ni za svaki vodostaj.
@@ -2720,7 +2720,7 @@
     <p>Aktivna obrana u sektoru traje od otvaranja dnevnika COP-a do upisa njegova kraja. Ovdje
       piše kojim redom rade uprava sektora, Centar obrane od poplava, dežurni i rukovoditelji.</p>
     <p>Dok nema otvorenog dnevnika COP-a, sektor je u <strong>preventivnoj obrani</strong>. U
-      preventivnoj obrani stupnjevi obrane se ne proglašavaju.</p>
+      preventivnoj obrani stadiji obrane se ne proglašavaju.</p>
     <p>Aktivna obrana teče ovim redom:</p>
     <ol>
       <li>Uprava sektora otvara dnevnik COP-a. Time počinje <strong>aktivna obrana</strong>.</li>
@@ -2728,7 +2728,7 @@
       <li>Centar obrane od poplava sastavlja nacrt akta, a rukovoditelj područja ili sektora ga
         ovjerava.</li>
       <li>Svaki dan obrane predaju se izvješća dionica i sektora.</li>
-      <li>Stupanj se prekida novim aktom o prekidu.</li>
+      <li>Stadij se prekida novim aktom o prekidu.</li>
       <li>Upisuje se kraj dnevnika, a voditelj COP-a dnevnik zaključuje i ovjerava.</li>
     </ol>
     <p>Upravu sektora čine voditelj COP-a, rukovoditelj sektora i zamjenici. Dnevnik otvaraju u
@@ -2742,10 +2742,10 @@
     <p><strong>Prag na vodomjeru.</strong> Prelazak praga na vodomjeru upozorenje je ljudima. Sam po
       sebi ne proglašava obranu. Odluka nastaje tek ovjerenim rješenjem ili obaviješću.</p>
 
-    <h4 id="tok-obrane-akt">Proglašenje stupnja: nacrt, ovjera i slanje</h4>
-    <p>U aktivnoj obrani stupanj obrane proglašava se aktom. Nacrt sastavlja Centar obrane od
+    <h4 id="tok-obrane-akt">Proglašenje stadija: nacrt, ovjera i slanje</h4>
+    <p>U aktivnoj obrani stadij obrane proglašava se aktom. Nacrt sastavlja Centar obrane od
       poplava, a ovjerava ga rukovoditelj područja ili sektora. Pripremno stanje ide obaviješću,
-      ostali stupnjevi rješenjem.</p>
+      ostali stadiji rješenjem.</p>
     <p>Centar obrane od poplava (voditelj, zamjenik i dežurni operater) nacrt akta sastavlja na
       jednom od dva mjesta:</p>
     <ul>
@@ -2753,7 +2753,7 @@
       <li>na stranici letve, gumbom <em>Proglasi / prekini</em>.</li>
     </ul>
     <p>Nacrt ovjerava rukovoditelj branjenog područja ili zamjenik, osim akta o izvanrednoj obrani.
-      Rukovoditelj sektora ili zamjenik ovjerava akte svih stupnjeva. Ovjerava se gumbom
+      Rukovoditelj sektora ili zamjenik ovjerava akte svih stadija. Ovjerava se gumbom
       <em>Ovjeri u goCOP-u</em> ili skenom potpisanog ispisa.</p>
     <p><strong>Nacrt koji čeka ovjeru.</strong> Rukovoditelj područja nacrt nalazi u
       <em>Rješenjima i obavijestima</em>, pod čipom <em>Čeka ovjeru</em>. Program mu ne javlja
@@ -2774,13 +2774,13 @@
 
     <h4 id="tok-obrane-kraj">Izvješća, prekid i kraj obrane</h4>
     <p>Svaki dan obrane rukovoditelji dionica i uprava sektora predaju izvješća. Obrana završava
-      prekidom stupnja i upisom kraja dnevnika COP-a. Voditelj COP-a zatim dnevnik zaključuje i
+      prekidom stadija i upisom kraja dnevnika COP-a. Voditelj COP-a zatim dnevnik zaključuje i
       ovjerava.</p>
     <p>Rukovoditelji dionica svaki dan obrane pišu i predaju dnevno izvješće dionice. Rok je
       08:00.</p>
     <p>Uprava sektora od izvješća dionica i zapisa dnevnika COP-a slaže izvješće sektora. Predaje
       ga Glavnom centru obrane od poplava (Glavni COP), a rok je 10:00.</p>
-    <p>Stupanj se prekida gumbom <em>Prekini</em> na ovjerenom aktu. Prekid je novi akt o prekidu,
+    <p>Stadij se prekida gumbom <em>Prekini</em> na ovjerenom aktu. Prekid je novi akt o prekidu,
       koji se ovjerava kao i uspostava.</p>
     <p>Na završetku obrane radi se ovim redom:</p>
     <ol>
@@ -3044,7 +3044,7 @@
     <h4 id="izvjesca-dionice">Izvješće dionice</h4>
     <p>Rukovoditelj dionice ili zamjenik za svaki dan obrane dopunjava izvješće dionice i predaje
       ga podcentru. Predaja je oznaka u programu, a ne slanje.</p>
-    <p>Izvješće se ne piše unaprijed. Program unaprijed nudi dionicu, vodotok, stupanj obrane i
+    <p>Izvješće se ne piše unaprijed. Program unaprijed nudi dionicu, vodotok, stadij obrane i
       očitanje oko 07:00. Ostalo upisuje čovjek:</p>
     <ol>
       <li>Upiši mjere i sudionike.</li>
@@ -3536,11 +3536,11 @@
       s aktom koji stavlja izvan snage.</p>
     <p>Na popisu akata sektor i stanje biraju se čipovima. Čipovi stanja su: svi, čeka ovjeru i
       ovjereni. Uz čipove stanja je polje <em>Traži</em>. <em>Ostali filtri</em> su područje,
-      stupanj, radnja i godina, i mogu se sklopiti.</p>
+      stadij, radnja i godina, i mogu se sklopiti.</p>
     <p>Akt o prekidu i poništen akt na popisu su tiši od ostalih. PDF akta otvara se na stranici
       akta.</p>
     <p>Ovjeren akt o uspostavi koji još nije prekinut ima gumb <em>Prekini</em>, na svojoj stranici i
-      na popisu. Gumb otvara obrazac prekida s istom letvom i stupnjem, vezan na taj akt, pa ne treba
+      na popisu. Gumb otvara obrazac prekida s istom letvom i stadijem, vezan na taj akt, pa ne treba
       ići na letvu. Gumb vidi samo Centar obrane od poplava sektora, koji sastavlja nacrt.</p>
     <p><strong>Popis na mobitelu.</strong> Sektor se bira iz izbornika. <em>Ostali filtri</em> su
       sklopljeni dok nijedan nije izabran.</p>
@@ -3548,13 +3548,13 @@
     <h4 id="akti-novi">Obrazac Novi akt</h4>
     <p>Voditelj centra, njegov zamjenik ili dežurni operater COP-a sektora nacrt akta sastavlja u
       obrascu <em>Novi akt</em>, na računalu ili tabletu.</p>
-    <p>Obrazac <em>Novi akt</em> je jedna stranica. U njemu su redom letva, radnja, stupanj i ostala
+    <p>Obrazac <em>Novi akt</em> je jedna stranica. U njemu su redom letva, radnja, stadij i ostala
       polja.</p>
     <ol>
       <li>Izaberi letvu. Iznad obrasca se pojavi njezina kartica sa zadnjim vodostajem i
         pragovima.</li>
-      <li>Izaberi radnju i stupanj. Uz izabranu radnju piše pravilo slijeda stupnjeva. Sa strane,
-        pod <em>Tko ovjerava</em>, piše tko akt izabranog stupnja ovjerava.</li>
+      <li>Izaberi radnju i stadij. Uz izabranu radnju piše pravilo slijeda stadija. Sa strane,
+        pod <em>Tko ovjerava</em>, piše tko akt izabranog stadija ovjerava.</li>
       <li>Označi dionice.</li>
       <li>Izaberi očitanje na koje se akt poziva.</li>
       <li>Provjeri ili upiši „Vrijedi od”.</li>
@@ -3564,7 +3564,7 @@
     {{template "pomocSlika" (list "dokumenti-novi-akt" "Početak obrasca Novi akt: letva Osijek na Dravi, radnja uspostava, stupanj Pripremno stanje, neoznačena kvačica Obrana od leda i označena dionica B.34.2." "662")}}
     <p><strong>Na mobitelu.</strong> Obrazac se ne nudi, ali se akt koji je već sastavljen može
       ovjeriti i poslati.</p>
-    <p><strong>Druga letva.</strong> Kad promijeniš letvu, radnja, stupanj, „Vrijedi od”, prognoza i
+    <p><strong>Druga letva.</strong> Kad promijeniš letvu, radnja, stadij, „Vrijedi od”, prognoza i
       napomena ostaju. Dionice i očitanje slože se po novoj letvi.</p>
     <p><strong>Preventivna obrana.</strong> Kad je sektor letve u preventivnoj obrani, umjesto
       obrasca stoji poruka da prvo treba otvoriti dnevnik COP-a. Uprava sektora uz poruku ima gumb
@@ -3599,9 +3599,9 @@
     <p>Kad Centar obrane od poplava obranu proglašava zbog leda, u obrascu <em>Novi akt</em> označi
       kvačicu <em>Obrana od leda</em>. Ima je pripremno stanje, redovna i izvanredna obrana. Na
       popisu akata uz letvu tada piše „obrana od leda”.</p>
-    <p>Akt tada glasi „… obrane od leda na r. …”, s istim člankom Državnog plana po stupnju.
+    <p>Akt tada glasi „… obrane od leda na r. …”, s istim člankom Državnog plana po stadiju.
       Umjesto rečenice o vodostaju stoji „a vezano na pojavu leda na r. …” i pojava koja daje
-      stupanj:</p>
+      stadij:</p>
     <ul>
       <li>ploveći led na 25 % vodne površine za pripremno stanje (XXII.),</li>
       <li>ledostaj za redovnu obranu (XXIII.),</li>
@@ -3612,7 +3612,7 @@
       od leda.</p>
     <p>Primatelje koji akt dobivaju samo kod leda, na primjer lučku kapetaniju, upisuje uprava
       sektora u špranci akata. Špranca se otvara gumbom <em>Špranca</em> iznad popisa akata. Zadano
-      takvih primatelja nema. Ondje se za buduće nacrte mijenjaju i pojava leda po stupnju i završna
+      takvih primatelja nema. Ondje se za buduće nacrte mijenjaju i pojava leda po stadiju i završna
       rečenica.</p>
     <p><strong>Izvanredno stanje.</strong>
       Uz izvanredno stanje kvačice nema, jer Državni plan za njega nema okidač za led.</p>
@@ -4136,7 +4136,7 @@
     <p>Poništen akt ostaje u popisu, označen kao poništen, i ne ulazi u stanje obrane. Poništenje
       se potpisuje ključem računala i šalje ostalim računalima.</p>
     <p>Na stranici poništenog akta, u kartici Poništenje, gumb <em>Novi akt</em> otvara obrazac s
-      istom letvom, radnjom i stupnjem. U napomeni već piše koji akt novi akt zamjenjuje.</p>
+      istom letvom, radnjom i stadijem. U napomeni već piše koji akt novi akt zamjenjuje.</p>
     <p><strong>Samo najkasniji akt.</strong> Poništava se najkasniji akt dionice.</p>
 
     <h3 id="potpisi-sken-zig">Sken potpisa i žig centra</h3>
@@ -4310,7 +4310,7 @@
     <p>Sektor upisan uz dužnost područja ili dionice ne daje pisanje po sektoru. Na primjer,
       rukovoditelj dionice B.16.1 ne uređuje dionice, objekte ni dnevnike područja 17. Uprava
       područja 16 ne otvara dionice u području 17.</p>
-    <p>Doseg dužnosti ne daje pravo na akt o stupnju obrane: nacrt rješenja ili obavijesti
+    <p>Doseg dužnosti ne daje pravo na akt o stadiju obrane: nacrt rješenja ili obavijesti
       sastavlja samo Centar obrane od poplava sektora. Akt se ovjerava kao i dosad (vidi
       <a href="#akti">Rješenja i obavijesti</a>).</p>
     <p>Popisi i zadani izbor sektora i dalje se ravnaju po svim dužnostima osobe.</p>
@@ -4571,7 +4571,7 @@
       <em>Dionice sektora</em>.</p>
     <p><strong>Žig centra.</strong> Uprava sektora na stranici sektora mijenja i žig centra. Za to
       joj treba modul Registri, a modul Administracija ne treba.</p>
-    <p><strong>Dionice</strong> su branjene dionice s pripadajućim letvama, objektima i stupnjevima
+    <p><strong>Dionice</strong> su branjene dionice s pripadajućim letvama, objektima i stadijima
       obrane. Razrađene su u poglavlju <a href="#sections">Dionice</a>.</p>
 
     <h3 id="registri-mjerenja">Mjerenja: letve, slivovi i kišomjeri</h3>
@@ -5635,11 +5635,11 @@
         glavnim koritom odnos nije isti kao kad se razlije u širi profil, pa svaki odsječak
         vrijedi u svom rasponu vodostaja. Izvan tog raspona protok se ne računa — DHMZ ga
         objavljuje s razlogom. Krivulja se postavlja iznova, najčešće svake godine.</dd>
-      <dt>Stupnjevi obrane</dt><dd>Pripremno stanje, redovna obrana, izvanredna obrana,
+      <dt>Stadiji obrane</dt><dd>Pripremno stanje, redovna obrana, izvanredna obrana,
         izvanredno stanje. Obranu proglašava čovjek; prijelaz praga je povod, ne odluka.</dd>
       <dt>Preventivna i aktivna obrana</dt><dd>Bez otvorenog dnevnika COP-a sektor je u
         preventivnoj obrani. Otvaranjem dnevnika počinje aktivna obrana u kojoj se vode
-        dežurstva, proglašavaju stupnjevi i izrađuju izvješća.</dd>
+        dežurstva, proglašavaju stadiji i izrađuju izvješća.</dd>
       <dt>Izvornik</dt><dd>Zaključani PDF službenog dokumenta s potpisima, žigom ili drugim
         dokazom ovjere. Naknadna izmjena ruši elektroničku provjeru.</dd>
       <dt>Nacrt</dt><dd>Radni zapis koji se još može mijenjati i nije dio službene građe.</dd>

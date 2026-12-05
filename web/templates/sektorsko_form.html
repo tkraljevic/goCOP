@@ -42,7 +42,7 @@
     {{if .Dostupna}}
     <p class="form-help">Označena ulaze u zbroj i tablice. Nacrti su neoznačeni: dionica ih još nije predala.</p>
     <div class="izv-tablica-okvir"><table class="data-table cop-tablica izv-sektor-tablica">
-      <thead><tr><th><span class="sr-only">Ulazi</span></th><th>Dionica</th><th>Područje</th><th>Vodotok</th><th>Stupanj</th><th>Tendencija</th><th>ljudi</th><th>Izradio</th><th>Stanje</th></tr></thead>
+      <thead><tr><th><span class="sr-only">Ulazi</span></th><th>Dionica</th><th>Područje</th><th>Vodotok</th><th>Stadij</th><th>Tendencija</th><th>ljudi</th><th>Izradio</th><th>Stanje</th></tr></thead>
       <tbody>
       {{range .Dostupna}}
       <tr>
@@ -72,7 +72,7 @@
 
   <section class="list-kartica">
     <h2>Stanje i mjere po branjenim područjima</h2>
-    <p class="form-help">Tekst je predložen iz izvješća dionica; vodotoci, stupnjevi, vodostaji i zbrojevi idu u tablice sami.</p>
+    <p class="form-help">Tekst je predložen iz izvješća dionica; vodotoci, stadiji, vodostaji i zbrojevi idu u tablice sami.</p>
     <div class="form-group">
       <label class="form-label" for="ostecenja">Oštećenja vodnih građevina i kritična mjesta</label>
       <textarea id="ostecenja" name="ostecenja" class="form-control" rows="3" title="Vrijeme uočavanja oštećenja vodnih građevina, stanje i lokacije kritičnih mjesta">{{$s.Ostecenja}}</textarea>

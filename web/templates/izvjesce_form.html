@@ -13,7 +13,7 @@
   <div>
     <h1 class="page-title" data-naziv-stranice>{{if .IsEdit}}Izvješće dionice {{.Dionica.Code}}{{else}}Novo izvješće dionice{{end}}</h1>
     <p class="page-desc">Obrazac iz Privitka 4. Predaje se do 08:00 u podcentar. Što program zna već je upisano: vodotok,
-      vodostaj u 07:00, stupanj obrane. Sve se može prepraviti.</p>
+      vodostaj u 07:00, stadij obrane. Sve se može prepraviti.</p>
   </div>
 </div>
 
@@ -43,7 +43,7 @@
         {{end}}
       </div>
       <div class="form-group">
-        <label class="form-label" for="stadij">Stupanj obrane *</label>
+        <label class="form-label" for="stadij">Stadij obrane *</label>
         <select id="stadij" name="stadij" class="form-control">
           <option value="NORMALNO"{{if eq .Izvjesce.Stadij "NORMALNO"}} selected{{end}}>— nije proglašena —</option>
           {{range .Stadiji}}<option value="{{.}}"{{if eq . $.Izvjesce.Stadij}} selected{{end}}>{{.Label}}</option>{{end}}
