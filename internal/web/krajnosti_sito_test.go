@@ -53,6 +53,16 @@ func TestKrajnostiBezKvaraMjerila(t *testing.T) {
 	if b.pitano > 2 {
 		t.Errorf("sito pitano %d puta za kandidate iz istih dana", b.pitano)
 	}
+	// Rečenica o izostavljenima stoji samo kad krajnosti iz očitanja stoje
+	// na kartici; uz krajnosti iz arhive ne mijenja ništa.
+	sh := &StationsHandler{readingService: rs}
+	if _, izost := sh.krajnostiLetve(ctx, r.postaje["srednja"], nil); izost == "" {
+		t.Error("bez arhive kartica ne kaže koliko je izostavljeno")
+	}
+	arhiva := []models.SazetakVelicine{{Velicina: "vodostaj", Max: 2000, MaxNa: "1965-06-20", Min: -500, MinNa: "2003-08-30"}}
+	if k, izost := sh.krajnostiLetve(ctx, r.postaje["srednja"], arhiva); izost != "" || len(k) != 2 {
+		t.Errorf("uz krajnosti iz arhive: %+v, %q", k, izost)
+	}
 	if k, n, _ := rs.KrajnostiBezKvara(ctx, r.postaje["gornja"].ID.String()); len(k) != 2 || k[0].LevelCm != 60 || n != 0 {
 		t.Errorf("mirna letva: %+v, izostavljeno %d", k, n)
 	}
