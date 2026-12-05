@@ -159,3 +159,19 @@ func TestOperativniVrhSeMjeriSIzmjerenim(t *testing.T) {
 		t.Errorf("zadnji redak mora biti operativnih 780: %+v", spojeno[2])
 	}
 }
+
+// Kad su krajnosti iz očitanja izostavile očitanja kao kvar mjernog
+// uređaja, kartica letve to kaže jednom rečenicom ispod njih.
+func TestKarticaKazeIzostavljenaOcitanja(t *testing.T) {
+	st := models.Station{Name: "Primjerovo", Code: "primjerovo"}
+	podaci := StationPageData{CurrentUser: &models.User{FullName: "P"}, Permissions: &models.UserPermissions{IsGlobalAdmin: true},
+		Station: st, LetvaStranica: "kartica",
+		KrajnostiIzNiza: []models.KrajnostIzNiza{{Kind: models.ExtremeMin, LevelCm: 12, OnDate: "2026-03-01", Izvor: "cop", Odakle: "očitanja"}}}
+	if html := iscrtaj(t, "station_detail.html", podaci); strings.Contains(html, "Izostavljen") {
+		t.Error("rečenica o izostavljenima stoji i kad nije izostavljeno ništa")
+	}
+	podaci.KrajnostiIzostavljeno = models.IzostavljenoKaoKvar(3)
+	if html := iscrtaj(t, "station_detail.html", podaci); !strings.Contains(html, "Izostavljena su 3 očitanja koja su kvar mjernog uređaja.") {
+		t.Error("kartica ne kaže koliko je očitanja izostavljeno")
+	}
+}

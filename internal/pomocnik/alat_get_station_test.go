@@ -51,7 +51,7 @@ func TestGetStationSadaIKrajnosti(t *testing.T) {
 			NajveciQ:  &KrajnostProtoka{M3s: 1301.4, Dan: "2014-09-16", Izvor: "proba"},
 			NajmanjiQ: &KrajnostProtoka{M3s: 3.14159, Dan: "2003-08-21", Izvor: "proba"},
 			NizOd:     "1990-01-01", NizDo: "2026-03-01", OcitanjaOd: "2025-06-01", ProtokOd: "1995-01-01", ProtokDo: "2026-02-28"},
-		"p-brdo": {Najvisi: &KrajnostVodostaja{Cm: 180, Dan: "2026-02-01", Odakle: "očitanja"}, OcitanjaOd: "2026-01-01"},
+		"p-brdo": {Najvisi: &KrajnostVodostaja{Cm: 180, Dan: "2026-02-01", Odakle: "očitanja"}, OcitanjaOd: "2026-01-01", Izostavljeno: 12},
 	}}
 	s := o.servisSKrajnostima(t, kr)
 	k := izmisljeni("aanic", vodocuvar())
@@ -98,12 +98,13 @@ func TestGetStationSadaIKrajnosti(t *testing.T) {
 	}
 
 	// letva bez arhive: krajnosti iz očitanja, a razdoblje kaže otkad do
-	// zadnjeg očitanja (8. 3. po našem vremenu)
+	// zadnjeg očitanja (8. 3. po našem vremenu); napomena kaže koliko je
+	// očitanja izostavljeno kao kvar mjernog uređaja
 	kr.protok = &ProtokOcitanja{M3s: 4.5, Izvan: true}
 	brdo := pozovi[LetvaJa](t, s, k, "get_station", `{"station":"p-brdo"}`)
 	if brdo.Latest == nil || brdo.Latest.FlowHow != ProtokIzvanKrivulje || *brdo.Latest.FlowM3s != 4.5 ||
 		brdo.Highest == nil || brdo.Highest.Period != "u očitanjima od 1. 1. 2026. do 8. 3. 2026." || brdo.Lowest != nil ||
-		brdo.ExtremesNote != "" {
+		brdo.ExtremesNote != "Izostavljeno je 12 očitanja koja su kvar mjernog uređaja." {
 		t.Errorf("Brdo %+v %+v %q", brdo.Latest, brdo.Highest, brdo.ExtremesNote)
 	}
 	// izmjereni protok uz očitanje

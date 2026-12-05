@@ -98,6 +98,9 @@ type KrajnostiLetve struct {
 	NizOd, NizDo        string
 	OcitanjaOd          string
 	ProtokOd, ProtokDo  string
+	// Izostavljeno je koliko očitanja krajnosti nisu uzele jer su kvar
+	// mjernog uređaja (izvan općeg raspona ili ih prognoza ne uzima)
+	Izostavljeno int
 }
 
 // IzvoriOcitanja su servisi alata letava i očitanja; Kvarovi i Krajnosti

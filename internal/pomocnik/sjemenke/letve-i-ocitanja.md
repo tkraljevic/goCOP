@@ -74,7 +74,8 @@ drugim oblikom istog imena.
 - `highest_flow` i `lowest_flow` su najveći i najmanji izmjereni protok,
   svaki sa svojim danom i razdobljem niza protoka (`period`). Najveći
   protok i najviši vodostaj ne moraju biti istog dana.
-- `extremes_note` kaže kad krajnosti na ovom računalu nisu poznate.
+- `extremes_note` kaže kad krajnosti na ovom računalu nisu poznate, ili
+  koliko je očitanja izostavljeno kao kvar mjernog uređaja.
 
 Koliko je sadašnji vodostaj iznad najnižeg ili ispod najvišeg izračunaj
 alatom `calculate`.

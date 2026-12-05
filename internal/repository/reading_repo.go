@@ -680,31 +680,89 @@ func (r *ReadingRepository) PrvoOcitanje(ctx context.Context, stationID string) 
 
 // Krajnosti vraća najviše i najniže operativno očitanje ove letve. Arhiva seže
 // dalje unatrag, ali tekuću godinu drži operativa — a upravo se u njoj događa
-// val zbog kojeg netko i gleda ekstreme.
+// val zbog kojeg netko i gleda ekstreme. Očitanje izvan općeg raspona nije
+// mjerenje nego kvar mjernog uređaja, pa se ne broji.
 func (r *ReadingRepository) Krajnosti(ctx context.Context, stationID string) []models.KrajnostIzNiza {
-	if r == nil || stationID == "" {
-		return nil
-	}
+	k := r.KandidatiKrajnosti(ctx, stationID, 1)
 	var out []models.KrajnostIzNiza
-	for _, s := range []struct {
-		kind, smjer string
-	}{{models.ExtremeMax, "DESC"}, {models.ExtremeMin, "ASC"}} {
-		var cm int
-		var kad time.Time
-		var origin string
-		err := r.db.QueryRowContext(ctx, `SELECT level_cm, measured_at, origin FROM readings
-			WHERE station_id = ? AND level_cm IS NOT NULL
-			ORDER BY level_cm `+s.smjer+`, measured_at ASC LIMIT 1`, stationID).
-			Scan(&cm, &kad, &origin)
-		if err != nil {
-			continue
+	for _, niz := range [][]KandidatKrajnosti{k.Najvisa, k.Najniza} {
+		if len(niz) > 0 {
+			out = append(out, niz[0].KrajnostIzNiza)
 		}
-		out = append(out, models.KrajnostIzNiza{
-			Kind: s.kind, LevelCm: cm, Odakle: "očitanja", Izvor: origin,
-			OnDate: kad.In(models.Zagreb).Format("2006-01-02"),
-		})
 	}
 	return out
+}
+
+// KandidatKrajnosti je jedno od najviših ili najnižih očitanja letve, s
+// trenutkom i oznakom je li ga upisao čovjek: sito prognoze automatska
+// očitanja može izbaciti kao kvar, a ručna ne dira.
+type KandidatKrajnosti struct {
+	models.KrajnostIzNiza
+	Kad   time.Time
+	Rucno bool
+}
+
+// KandidatiKrajnosti su do n najviših i do n najnižih očitanja letve u
+// općem rasponu (models.RasponVodostaja; za letvu akumulacije HEP-a raspon
+// kote), od krajnjeg prema sredini, i koliko očitanja letve leži izvan
+// raspona. Letva je šifra letve, za sito.
+type KandidatiKrajnosti struct {
+	Letva            string
+	Najvisa, Najniza []KandidatKrajnosti
+	IzvanRaspona     int
+}
+
+// KandidatiKrajnosti vraća kandidate krajnosti letve; prazno kad letve ili
+// očitanja nema ili se baza ne da pročitati.
+func (r *ReadingRepository) KandidatiKrajnosti(ctx context.Context, stationID string, n int) KandidatiKrajnosti {
+	var out KandidatiKrajnosti
+	if r == nil || stationID == "" || n < 1 {
+		return out
+	}
+	if err := r.db.QueryRowContext(ctx, `SELECT code FROM stations WHERE id = ?`, stationID).Scan(&out.Letva); err != nil {
+		out.Letva = ""
+	}
+	od, do := models.RasponVodostaja(models.JeLetvaAkumulacijeHEP(out.Letva))
+	if err := r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM readings
+		WHERE station_id = ? AND level_cm IS NOT NULL AND (level_cm < ? OR level_cm > ?)`,
+		stationID, od, do).Scan(&out.IzvanRaspona); err != nil {
+		return KandidatiKrajnosti{}
+	}
+	for _, s := range []struct {
+		kind, smjer string
+		niz         *[]KandidatKrajnosti
+	}{{models.ExtremeMax, "DESC", &out.Najvisa}, {models.ExtremeMin, "ASC", &out.Najniza}} {
+		niz, err := r.kandidatiKrajnosti(ctx, stationID, s.kind, s.smjer, od, do, n)
+		if err != nil {
+			return KandidatiKrajnosti{}
+		}
+		*s.niz = niz
+	}
+	return out
+}
+
+// kandidatiKrajnosti čita do n očitanja letve u rasponu od–do poredanih po
+// vodostaju u smjeru smjer; uz jednake vrijednosti prvo ranije.
+func (r *ReadingRepository) kandidatiKrajnosti(ctx context.Context, stationID, kind, smjer string, od, do, n int) ([]KandidatKrajnosti, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT level_cm, measured_at, origin, source = ? FROM readings
+		WHERE station_id = ? AND level_cm IS NOT NULL AND level_cm BETWEEN ? AND ?
+		ORDER BY level_cm `+smjer+`, measured_at ASC LIMIT ?`,
+		models.ReadingSourceManual, stationID, od, do, n)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []KandidatKrajnosti
+	for rows.Next() {
+		var k KandidatKrajnosti
+		if err := rows.Scan(&k.LevelCm, &k.Kad, &k.Izvor, &k.Rucno); err != nil {
+			return nil, err
+		}
+		k.Kind, k.Odakle = kind, "očitanja"
+		k.OnDate = k.Kad.In(models.Zagreb).Format("2006-01-02")
+		out = append(out, k)
+	}
+	return out, rows.Err()
 }
 
 // PremjestiNaLetvu prebacuje sva očitanja s jedne letve na drugu, kad se

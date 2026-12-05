@@ -471,7 +471,8 @@ func TestPrvoOcitanjeLetve(t *testing.T) {
 
 // Krajnosti iz operativnih očitanja: najviši i najniži vodostaj letve, uz
 // jednake vrijednosti onaj prvi zabilježen, s danom po hrvatskom vremenu i
-// podrijetlom očitanja. Letva bez očitanja nema krajnosti.
+// podrijetlom očitanja. Očitanje izvan općeg raspona je kvar mjernog
+// uređaja i ne broji se. Letva bez očitanja nema krajnosti.
 func TestKrajnostiIzOcitanja(t *testing.T) {
 	o := novaOkolinaOcitanja(t)
 	ctx := context.Background()
@@ -482,7 +483,13 @@ func TestKrajnostiIzOcitanja(t *testing.T) {
 	o.upisi(t, letvaPrimjerovo, "", u2026(time.March, 14, 7, 0), cmVodostaja(340), models.ReadingOriginGoCOP)
 	o.upisi(t, letvaPrimjerovo, "", u2026(time.March, 20, 7, 0), cmVodostaja(85), models.ReadingOriginGoCOP)
 	o.upisi(t, letvaPrimjerovo, "", u2026(time.March, 21, 7, 0), nil, models.ReadingOriginGoCOP)
+	o.upisi(t, letvaPrimjerovo, "", u2026(time.March, 22, 7, 0), cmVodostaja(models.VodostajNajmanjeCm-1), models.ReadingOriginGoCOP)
+	o.upisi(t, letvaPrimjerovo, "", u2026(time.March, 23, 7, 0), cmVodostaja(models.VodostajNajviseCm+1), models.ReadingOriginGoCOP)
 
+	if k := o.repo.KandidatiKrajnosti(ctx, letvaPrimjerovo, 3); k.IzvanRaspona != 2 || len(k.Najvisa) != 3 ||
+		k.Najvisa[0].LevelCm != 340 || !k.Najvisa[0].Kad.Equal(prviVrh) || k.Najvisa[1].LevelCm != 340 || k.Najniza[0].LevelCm != 85 {
+		t.Errorf("kandidati: %+v", k)
+	}
 	dobiveno := o.repo.Krajnosti(ctx, letvaPrimjerovo)
 	ocekivano := []models.KrajnostIzNiza{
 		{Kind: models.ExtremeMax, LevelCm: 340, OnDate: "2026-03-11", Izvor: models.ReadingOriginArchive, Odakle: "očitanja"},

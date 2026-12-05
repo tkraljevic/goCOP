@@ -199,8 +199,11 @@ func (iz IzvoriOcitanja) sadaIKrajnosti(ctx context.Context, st models.Station, 
 	out.Highest, out.Lowest = vodostajJa(k.Najvisi, razdoblje), vodostajJa(k.Najnizi, razdoblje)
 	razdobljeQ := razdobljeTeksta("u nizu", k.ProtokOd, k.ProtokDo)
 	out.HighestFlow, out.LowestFlow = protokNizaJa(k.NajveciQ, razdobljeQ), protokNizaJa(k.NajmanjiQ, razdobljeQ)
-	if out.Highest == nil && out.Lowest == nil {
+	switch {
+	case out.Highest == nil && out.Lowest == nil:
 		out.ExtremesNote = napomenaBezKrajnosti
+	case k.Izostavljeno > 0:
+		out.ExtremesNote = models.IzostavljenoKaoKvar(k.Izostavljeno)
 	}
 	return nil
 }
