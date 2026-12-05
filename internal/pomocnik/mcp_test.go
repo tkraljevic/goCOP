@@ -115,13 +115,13 @@ func TestMCPAlatiIPrompts(t *testing.T) {
 	}
 	// alat koji ne vrati JSON: greška modelu, ne pad
 	r, err = cs.CallTool(ctx, &mcp.CallToolParams{Name: "list_stations"})
-	if err != nil || !r.IsError || !strings.Contains(tekst(t, r), "nije JSON") {
+	if err != nil || !r.IsError || !strings.Contains(tekst(t, r), "nije JSON") || !strings.Contains(tekst(t, r), "\ncurrent_time: ") {
 		t.Errorf("list_stations: %+v, %v", r, err)
 	}
 	// skriven i nepoznat alat
 	for _, ime := range []string{"get_node_status", "nema_ga"} {
 		r, err = cs.CallTool(ctx, &mcp.CallToolParams{Name: ime})
-		if err != nil || !r.IsError {
+		if err != nil || !r.IsError || !strings.Contains(tekst(t, r), "\ncurrent_time: ") {
 			t.Errorf("%s: %+v, %v", ime, r, err)
 		}
 	}
