@@ -25,7 +25,7 @@ func TestLetvicaIMCPIstiRezultat(t *testing.T) {
 			{Ime: "get_readings", Opis: "probni alat", Modul: models.ModuleReadings, SamoCita: true, Ulaz: []byte(`{"type":"object"}`),
 				Izvedi: func(_ context.Context, _ Korisnik, ulaz json.RawMessage) (any, error) {
 					var u struct{ Station string }
-					_ = json.Unmarshal(ulaz, &u)
+					_ = json.Unmarshal(ulaz, &u) // bez ispravnog ulaza station je prazan, a to je slučaj „nedostaje parametar”
 					switch u.Station {
 					case "":
 						return nil, errors.New("nedostaje parametar station")
