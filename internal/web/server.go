@@ -78,6 +78,7 @@ type Server struct {
 	// granica pitanja Letvici i korisnici koji upravo čekaju odgovor (letvica.go)
 	ogranicenjeLetvice *ogranicenjeUpita
 	zauzetiLetvice     zauzetiLetvice
+	redLetvice         redLetvice
 
 	stareLozinke *stareLozinke                                     // računi sa starom zajedničkom lozinkom, stare_lozinke.go
 	postavljanje *PostavljanjeHandler                              // stranica Postavljanje svježeg čvora

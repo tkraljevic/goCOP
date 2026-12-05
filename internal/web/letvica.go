@@ -8,7 +8,8 @@ package web
 //
 // Odgovor zna trajati minutama (spori lokalni model), pa ruta ima dug rok
 // (rokovi.go). Jedno pitanje po korisniku odjednom i granica u minuti, kao
-// na /mcp.
+// na /mcp. Modelu ide jedno pitanje odjednom, a najviše tri čekaju red
+// (redLetvice).
 
 import (
 	"context"
@@ -94,6 +95,7 @@ const (
 	porukaLetvicaIskljucena  = "Letvica nije uključena na ovom računalu."
 	porukaLetvicaTudjim      = "Tuđim očima Letvica ne odgovara."
 	porukaLetvicaZauzeta     = "Letvica još odgovara na tvoje prethodno pitanje. Pričekaj odgovor."
+	porukaLetvicaRedPun      = "Letvica sada odgovara drugima, a u redu već čekaju tri pitanja. Pitaj ponovno za minutu."
 	porukaLetvicaPrevise     = "Previše pitanja u kratkom vremenu. Pričekaj malo pa pitaj ponovno."
 	porukaLetvicaPrazno      = "Upiši pitanje."
 	porukaLetvicaRok         = "Model nije stigao odgovoriti na vrijeme. Pokušaj s kraćim pitanjem ili malo kasnije."
@@ -112,6 +114,73 @@ func (z *zauzetiLetvice) zauzmi(id string) bool {
 }
 
 func (z *zauzetiLetvice) oslobodi(id string) { z.m.Delete(id) }
+
+// najviseURedu je koliko pitanja čeka dok model odgovara na jedno
+const najviseURedu = 3
+
+// redLetvice: model (na kućnom serveru jedan proces) odgovara na jedno
+// pitanje odjednom, pa ga program ne zatrpava istodobnim pitanjima. Dok
+// Letvica odgovara, najviše tri pitanja čekaju red, redom kojim su
+// stigla; ostali odmah dobiju poruku (procjena c), odluka 5. 12. 2026.).
+// Nula je prazan red.
+type redLetvice struct {
+	mu   sync.Mutex
+	radi bool
+	red  []chan struct{}
+}
+
+// udji čeka red: false kad je red pun; greška je kraj zahtjeva (rok ili
+// prekid) za vrijeme čekanja. Tko uđe, mora pozvati izadji.
+func (q *redLetvice) udji(ctx context.Context) (bool, error) {
+	q.mu.Lock()
+	if !q.radi {
+		q.radi = true
+		q.mu.Unlock()
+		return true, nil
+	}
+	if len(q.red) >= najviseURedu {
+		q.mu.Unlock()
+		return false, nil
+	}
+	c := make(chan struct{})
+	q.red = append(q.red, c)
+	q.mu.Unlock()
+	select {
+	case <-c:
+		return true, nil
+	case <-ctx.Done():
+		q.mu.Lock()
+		if i := slices.Index(q.red, c); i >= 0 {
+			q.red = slices.Delete(q.red, i, i+1)
+			q.mu.Unlock()
+			return false, ctx.Err()
+		}
+		q.mu.Unlock()
+		// mjesto je predano baš sad: predaj ga sljedećem
+		q.izadji()
+		return false, ctx.Err()
+	}
+}
+
+// izadji predaje mjesto prvom u redu, ili oslobađa model
+func (q *redLetvice) izadji() {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if len(q.red) == 0 {
+		q.radi = false
+		return
+	}
+	c := q.red[0]
+	q.red = q.red[1:]
+	close(c)
+}
+
+// cekaju je broj pitanja u redu
+func (q *redLetvice) cekaju() int {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return len(q.red)
+}
 
 // pitajLetvicu odgovara na pitanje prijavljenog korisnika
 func (s *Server) pitajLetvicu(w http.ResponseWriter, r *http.Request) {
@@ -145,6 +214,18 @@ func (s *Server) pitajLetvicu(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer s.zauzetiLetvice.oslobodi(id)
+	usao, err := s.redLetvice.udji(r.Context())
+	if err != nil {
+		status, poruka := greskaLetvice(err)
+		pisiLetvicu(w, status, odgovorLetvice{Greska: poruka})
+		return
+	}
+	if !usao {
+		w.Header().Set("Retry-After", "60")
+		pisiLetvicu(w, http.StatusServiceUnavailable, odgovorLetvice{Greska: porukaLetvicaRedPun})
+		return
+	}
+	defer s.redLetvice.izadji()
 	odg, err := rz.Pitaj(r.Context(), k, upit.Pitanje, upit.Povijest)
 	if err != nil {
 		status, poruka := greskaLetvice(err)
