@@ -15,7 +15,7 @@ Kad ima veze, računala iste mreže međusobno se usklađuju.
 
 ## Što goCOP radi
 
-- Obrana: akti o stupnjevima obrane, rješenja i obavijesti, dnevnik COP-a,
+- Obrana: akti o stadijima obrane, rješenja i obavijesti, dnevnik COP-a,
   dežurstva, dnevna izvješća i događanja. Stanje obrane dionice program
   računa iz ovjerenih akata.
 - Teren: vodočuvarski dnevnik, prijave s terena s fotografijama i očitanja

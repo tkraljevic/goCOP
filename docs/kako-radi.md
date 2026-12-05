@@ -12,7 +12,7 @@ dolazi, u [planu razvoja](plan-razvoja.md).
 ## Što je goCOP
 
 goCOP je program za obranu od poplava. Na jednom mjestu drži teren i
-očitanja letvi, arhivu vodostaja i prognozu, dnevnike, akte o stupnjevima
+očitanja letvi, arhivu vodostaja i prognozu, dnevnike, akte o stadijima
 obrane, registre, ljude i sredstva.
 
 To je jedan program s ugrađenim web sučeljem. Radi na računalu, a otvara se
@@ -390,7 +390,7 @@ dohvaća računalo koje ga prati. Zajedničko kazalo svih službenih zapisa i pr
 nisu napravljeni.
 
 Stanje obrane dionice nitko ne upisuje ručno. Program ga računa iz
-ovjerenih akata o stupnjevima obrane, prema vremenu njihova stupanja na
+ovjerenih akata o stadijima obrane, prema vremenu njihova stupanja na
 snagu. Poništen akt ostaje u evidenciji, s razlogom, ali više ne određuje
 stanje. Pravila su opisana u dokumentu [Stadiji obrane](stadiji-obrane.md).
 
