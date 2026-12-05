@@ -68,10 +68,12 @@
   </div>
   {{end}}
 
+  {{if .Permissions.IsGlobalAdmin}}
   <div class="card">
     <h2>Knjiga verzija</h2>
     <p class="desc">Koliko verzija ima koja vrsta zapisa, sažimanje knjige i povrat prostora na disku su na stranici <a href="/administracija/baza">Održavanje baze</a>.</p>
   </div>
+  {{end}}
 
 </div>
 <div class="rac-stupac">

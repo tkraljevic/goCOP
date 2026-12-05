@@ -15,6 +15,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"gocop/internal/led"
 	"gocop/internal/models"
@@ -62,7 +64,10 @@ func (p PrognozePomocnika) Izdanje(ctx context.Context, letva string, sat time.T
 	}
 	i := slices.IndexFunc(o.letve, func(l PregledLetve) bool { return l.Letva == letva })
 	if i < 0 {
-		return o.zajednicko, nil
+		// letva koje u izdanju nema: napomena izdanja kaže zašto
+		out := o.zajednicko
+		out.Napomene, out.Upitno = napomeneLetve(o.pis, o.u, letva)
+		return out, nil
 	}
 	return o.letva(p, o.letve[i]), nil
 }
@@ -209,15 +214,25 @@ func daniDnevnog(dnevne []prognoza.DnevnaIzdana) []pomocnik.DanModela {
 	return out
 }
 
-// bezPrognoze su letve izdanja bez prognoze: napomena „nema prognoze” i
-// letve koje nisu spojene sa živom vodom
+// bezPrognoze su letve izdanja bez prognoze: napomena „nema prognoze”,
+// letve koje nisu spojene sa živom vodom i letve odvojenog računa koje u
+// izdanju nemaju ništa. Borovik i Bračevci 5. 12. 2026.: dnevni model nije
+// imao pune dane, pa letava nije bilo u izdanju, a pomoćnik nije znao zašto.
 func bezPrognoze(pis pisacUpozorenja, u []prognoza.Upozorenje, letve []PregledLetve,
 	postaje map[string]models.Station) []pomocnik.LetvaBezPrognoze {
 	out := []pomocnik.LetvaBezPrognoze{}
+	gdje := map[string]int{} // letva → mjesto u out: više razloga ide u jednu stavku
 	for _, x := range u {
-		if x.Vrsta == prognoza.VrstaBezPrognoze {
-			out = append(out, pomocnik.LetvaBezPrognoze{Letva: x.Letva, Ime: pis.ime(x.Letva), Zasto: pis.sto(x)})
+		if x.Vrsta != prognoza.VrstaBezPrognoze && !odvojenaBezIzdanja(x, letve) {
+			continue
 		}
+		zasto := pis.sto(x)
+		if i, ima := gdje[x.Letva]; ima {
+			out[i].Zasto += " " + bezImena(zasto, out[i].Ime)
+			continue
+		}
+		gdje[x.Letva] = len(out)
+		out = append(out, pomocnik.LetvaBezPrognoze{Letva: x.Letva, Ime: pis.ime(x.Letva), Zasto: zasto})
 	}
 	for _, l := range letve {
 		if l.Nepovezana {
@@ -225,6 +240,28 @@ func bezPrognoze(pis pisacUpozorenja, u []prognoza.Upozorenje, letve []PregledLe
 		}
 	}
 	return out
+}
+
+// bezImena je drugi razlog za istu letvu bez ponovljenog „Ime: ”, velikim
+// početnim slovom, da se nastavi na prvi kao nova rečenica.
+func bezImena(zasto, ime string) string {
+	s := strings.TrimPrefix(zasto, ime+": ")
+	if s == zasto || s == "" {
+		return zasto
+	}
+	r, n := utf8.DecodeRuneInString(s)
+	return string(unicode.ToUpper(r)) + s[n:]
+}
+
+// odvojenaBezIzdanja javlja je li upozorenje razlog zašto letve odvojenog
+// računa nema u izdanju: napomena „nema prognoze” ili „nema dnevne
+// prognoze”, a letva nema nijednu vrijednost u izdanju. Letva koja u
+// izdanju jest (npr. satni lanac bez dnevnog) ima prognozu.
+func odvojenaBezIzdanja(u prognoza.Upozorenje, letve []PregledLetve) bool {
+	if !prognoza.OdvojenaBezPrognoze(u) {
+		return false
+	}
+	return !slices.ContainsFunc(letve, func(l PregledLetve) bool { return l.Letva == u.Letva })
 }
 
 // napomeneLetve su upozorenja izdanja koja imenuju letvu, kako ih piše

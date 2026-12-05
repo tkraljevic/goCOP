@@ -142,16 +142,18 @@ func TestCelijaDanaModel(t *testing.T) {
 	}
 }
 
-// Kartica pokazuje oznaku s i objašnjava prazan dan.
+// Kartica pokazuje oznaku s i objašnjava prazan dan, i kad dnevne nema i
+// kad prognoza letve ne seže do tog dana.
 func TestStranicaPrognozaSatnaUmjestoDnevne(t *testing.T) {
 	html := iscrtaj(t, "prognoze.html", PrognozePageData{
 		CurrentUser: &models.User{FullName: "P"}, Permissions: &models.UserPermissions{IsGlobalAdmin: true},
 		ActiveNav: "prognoze", Izdano: "8.10.2026. u 21:00", Udio: 70,
 		Tablice: []TablicaPrognoza{{Naslov: "Rijeka", Letve: []LetvaPrognoze{{Kod: "donja", Naziv: "Donja", Racuna: "vodostaj", ImaTermina: true,
-			Dani: []CelijaDana{{Naslov: "pet 9.10.", Cm: "101", IzSatne: true}, {Naslov: "uto 13.10.", BezDnevne: true}}}}}},
+			Dani: []CelijaDana{{Naslov: "pet 9.10.", Cm: "101", IzSatne: true}, {Naslov: "uto 13.10.", BezDnevne: true},
+				{Naslov: "sri 14.10.", doseg: 48}}}}}},
 	})
-	for _, want := range []string{"prog-oznaka-satna", "dnevni model u ovom izdanju nije računao", ">s</sup>",
-		"Dnevne prognoze u ovom izdanju nema; satna ide do 96 h"} {
+	for _, want := range []string{"prog-oznaka-satna", "dnevna ovaj put nije izračunata, pa je ovaj dan manje pouzdan", ">s</sup>",
+		"Dnevne prognoze u ovom izdanju nema, a satna ne seže do ovog dana", "Prognoza ove letve ne seže do ovog dana (&#43;48 h)"} {
 		if !strings.Contains(html, want) {
 			t.Errorf("stranica nema %q", want)
 		}
