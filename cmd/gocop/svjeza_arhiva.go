@@ -63,7 +63,8 @@ func novaSvjezaArhiva(baza, oborineDB *sql.DB, podaci string, uloge func() peers
 // tako sutra ujutro vide nove dane), a paket ostalima izda samo letvama i
 // točkama kojima je na redu (svjeza.NaRedu); točku tada i izgradi. Letve
 // koje nisu izgrađene jer je arhiva bila zauzeta, i letve kojima izdavanje
-// paketa nije uspjelo, pokušaju se idući krug. Drugo ulaganje koje upravo
+// paketa nije uspjelo, pokušaju se idući krug. Letva ili točka koja se zbog
+// greške ne da uložiti preskoči se, a dan se ipak zapamti: uloži se sutra. Drugo ulaganje koje upravo
 // traje se preskače. Zove se iz satnog kruga, u
 // pozadini, jer gradnja i izdavanje traju.
 func (s *svjezaArhiva) jednomDnevno(sada time.Time) {
@@ -147,6 +148,9 @@ func (s *svjezaArhiva) ulozi(sada time.Time) (ulaze, gotovo bool, ulozene []stri
 	javiGresku("svježa arhiva, ulaganje", err)
 	if len(iz.BezMape) > 0 {
 		log.Printf("svježa arhiva: %d letvi i točaka nema mapu u stablu, pa se ne ulažu (npr. %s)", len(iz.BezMape), iz.BezMape[0])
+	}
+	if len(iz.Preskocene) > 0 {
+		log.Printf("svježa arhiva: %d letvi i točaka nije uloženo zbog greške, pokušat će se sutra: %s", len(iz.Preskocene), iz.PreskoceneUkratko())
 	}
 	log.Printf("svježa arhiva: uloženo %d letvi i %d točaka, velika promjena na %d", len(iz.Letve), len(iz.Tocke), len(iz.Velike))
 	return true, true, iz.Letve

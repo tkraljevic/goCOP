@@ -11,7 +11,8 @@ kada: kad korisnik pita traje li obrana, koji je stadij na dionici, tko ju je pr
   uz `only_in_defense` samo one u obrani. Sa šifrom dionice daje i
   povijest obrana za razdoblje.
 - **Koje dionice postoje**, na kojoj vodi ili u kojem području:
-  `list_sections`.
+  `list_sections`; `query` traži i po imenu branjenog područja. Obalu
+  kaže `bank` („lijeva obala”); kad je nema, obalu ne dopisuj iz opisa.
 - **Sve o jednoj dionici** (poddionice, nasipi, objekti, ugrožena
   naselja, mjerodavne letve s pragovima, zaduženi): `get_section`.
 - **Što se događalo** (proglašenja, dnevnik COP-a, dežurstva, izvješća,
@@ -75,6 +76,12 @@ mjerodavna za više dionica. U `get_section` su pragovi u `thresholds`;
 prag bez broja, samo s tekstom iz dokumentacije, ne služi za račun.
 `documentation_gauges` su vodomjeri i kriteriji kako ih piše
 dokumentacija dionice, kao tekst.
+
+Ugrožena naselja u `get_section` stoje uz nasip iza kojeg su:
+`embankments[].territory`. U `territory` poddionice su naselja upisana za
+cijelu poddionicu, bez nasipa. Sva ugrožena naselja dionice, svako
+jednom, daje `territory` same dionice. Kad pitaju što je ugroženo ako
+popusti određeni nasip, čitaj naselja tog nasipa.
 
 ## Događanja
 

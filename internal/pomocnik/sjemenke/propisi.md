@@ -27,6 +27,10 @@ tek kad su potvrđeni svi članci izmjene. Dok izmjena nije unesena, uz
   daj `date`, za izvorni tekst `state` izvorni. Uz dio stoje oznake
   („mijenjan NN 47/23”, „brisan NN 47/23”) i izmjene koje još nisu unesene
   u tekst.
+- Koji je tekst prikazan kaže `text_version.label`: „izvorni tekst
+  NN 12/26” ili „pročišćeni tekst NN 66/19, 84/21”, tj. izvorni tekst s
+  unesenim izmjenama iz tih izdanja. To je stanje teksta, a ne izdanje
+  propisa. Izmjene koje u njemu nisu daje `amendments_not_in_text`.
 - **Je li propis mijenjan**, koje izmjene ima, koji je pročišćeni tekst i
   od kada vrijedi: `get_regulation_history`. Kaže i koje izmjene Narodne
   novine navode, a u programu nisu učitane.
