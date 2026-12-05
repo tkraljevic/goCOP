@@ -270,8 +270,8 @@ var glaveKartica = map[string]KarticaNaslovne{
 	kObjektiDionica: {Naslov: "Objekti na dionicama"},
 	// skladištar
 	kSkladiste:      {Naslov: "Skladište"},
-	kSredstvaTeren:  {Naslov: "Na terenu", Poveznica: "Sve", URL: "/sredstva/na-terenu"},
-	kPrometSredstva: {Naslov: "Zadnji promet", Poveznica: "Sve", URL: "/sredstva/promet"},
+	kSredstvaTeren:  {Naslov: "Na terenu", Poveznica: "Sve na terenu", URL: "/sredstva/na-terenu"},
+	kPrometSredstva: {Naslov: "Zadnji promet", Poveznica: "Sav promet", URL: "/sredstva/promet"},
 	// ovlaštenik i voditelj usluga
 	kUgovor:        {Naslov: "Ugovor"},
 	kNalozi:        {Naslov: "Nalozi"},

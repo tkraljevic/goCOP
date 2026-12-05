@@ -438,7 +438,7 @@ func karticaSustava(r RazmjenaStanje, b *BrojkePodataka, sad time.Time) KarticaN
 		k.Redovi = append(k.Redovi, p)
 	}
 	if b != nil && b.Zapisa > 0 {
-		k.Redovi = append(k.Redovi, RedakKartice{Ikona: "layers", Glavno: "Podaci u sustavu", Sporedno: opisPodataka(b)})
+		k.Redovi = append(k.Redovi, RedakKartice{Ikona: "layers", Glavno: "Podaci na ovom računalu", Sporedno: opisPodataka(b)})
 	}
 	return k
 }
@@ -472,13 +472,13 @@ func redakRazmjene(r RazmjenaStanje, sad time.Time) RedakKartice {
 	return red
 }
 
-// opisPodataka: „48,3 mil. zapisa · 212 letvi · vodostaji od 1. 1. 1900.”
+// opisPodataka: „48,3 mil. zapisa · 212 letava · vodostaji od 1. 1. 1900.”
 func opisPodataka(b *BrojkePodataka) string {
 	zapisa := brojHRf(float64(b.Zapisa), 0) + " zapisa"
 	if b.Zapisa >= 1_000_000 {
 		zapisa = brojHRf(float64(b.Zapisa)/1e6, 1) + " mil. zapisa"
 	}
-	dijelovi := []string{zapisa, fmt.Sprintf("%d %s", b.Letvi, models.UzBrojHR(b.Letvi, "letva", "letve", "letvi"))}
+	dijelovi := []string{zapisa, fmt.Sprintf("%d %s", b.Letvi, models.UzBrojHR(b.Letvi, "letva", "letve", "letava"))}
 	if b.NajstarijiDan != "" {
 		dijelovi = append(dijelovi, "vodostaji od "+b.NajstarijiDan)
 	}
@@ -694,7 +694,7 @@ func redoviNepredanih(poSektoru map[string][]models.VodocuvarskiList) []RedakKar
 
 // redakPrava: promjene prava koje čekaju potvrdu i gdje se o njima odlučuje
 func redakPrava(n int, nacin string) RedakKartice {
-	sporedno := "Odluči u Sinkronizaciji"
+	sporedno := "Odluči na stranici Stanje razmjene"
 	if nacin != repository.OdlukaOvdje {
 		sporedno = "Odluči na računalu s ključem mreže"
 	}

@@ -107,7 +107,7 @@ func karticaMojegDezurstva(sektor string, st *service.StanjeObrane, plan []model
 		k.Prazno = &PraznaKartica{Vrsta: PraznoCeka, Tekst: "Sektor " + sektor + " je u preventivnoj obrani, pa dežurstva nema."}
 		return k
 	}
-	k.Poveznica, k.URL = "Plan", "/dnevnici/"+st.Dnevnik.ID+"/dezurstva"
+	k.Poveznica, k.URL = "Plan dežurstava", "/dnevnici/"+st.Dnevnik.ID+"/dezurstva"
 	moje, iduce := smjeneDezurstva(plan, u.ID.String(), sad)
 	switch {
 	case moje != nil:
@@ -173,7 +173,7 @@ func karticaDnevnikaCOP(st *service.StanjeObrane, upisi []models.JournalEntry, s
 		k.Prazno = &PraznaKartica{Vrsta: PraznoCeka, Tekst: "Dnevnik COP-a nije otvoren: sektor je u preventivnoj obrani."}
 		return k
 	}
-	k.Poveznica, k.URL = "Sve", "/dnevnici/"+st.Dnevnik.ID
+	k.Poveznica, k.URL = "Cijeli dnevnik", "/dnevnici/"+st.Dnevnik.ID
 	k.Gumbi = []GumbNaslovne{{Tekst: "Upiši u dnevnik", URL: "/dnevnici/" + st.Dnevnik.ID + "#novi-zapis", Glavni: true}}
 	for i := len(upisi) - 1; i >= 0 && len(k.Redovi) < NajviseUpisaDnevnika; i-- {
 		e := upisi[i]
