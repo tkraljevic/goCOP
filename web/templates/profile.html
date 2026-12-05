@@ -418,16 +418,20 @@
          preglednik (localStorage), ne program */}}
     <section class="detail-section profil-kartica profil-odjeljak" id="letvica">
       <h2>Letvica</h2>
-      <p class="page-desc">Letvica je pomoćnica u donjem desnom kutu stranica. Odgovara na pitanja o programu i stanju na vodama, samo s vašim pravima, i ništa ne upisuje. Još uči, pa odgovor provjerite na stranici koju navede.</p>
+      <p class="page-desc">Letvica je pomoćnica u donjem desnom kutu stranica. Odgovara na pitanja o programu i stanju na vodama, samo s tvojim pravima, i ništa ne upisuje. Letvica je pokus, pa se na odgovore ne oslanjaj: podatke provjeri u programu.</p>
       <label class="form-check"><input type="checkbox" id="letvica-prikazi" checked> Prikaži Letvicu na stranicama u ovom pregledniku</label>
       <script>
         (function () {
           var k = document.getElementById('letvica-prikazi');
+          var stanje = document.getElementById('letvica-stanje-profila');
+          function oznaci() { if (stanje) stanje.textContent = k.checked ? 'prikazana na stranicama' : 'sakrivena'; }
           try { k.checked = localStorage.getItem('letvica-skrivena') !== '1'; } catch (e) {}
+          oznaci();
           k.addEventListener('change', function () {
             try { if (k.checked) localStorage.removeItem('letvica-skrivena'); else localStorage.setItem('letvica-skrivena', '1'); } catch (e) {}
             var z = document.getElementById('letvica-znacka');
             if (z) z.hidden = !k.checked;
+            oznaci();
           });
         })();
       </script>

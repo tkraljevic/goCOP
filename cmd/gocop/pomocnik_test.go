@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -58,6 +59,11 @@ func TestPokreniPomocnika(t *testing.T) {
 	for _, ime := range imena {
 		if !web.ImaNazivAlata(ime) {
 			t.Errorf("alat %s nema naziv za korisnika ispod odgovora Letvice", ime)
+		}
+	}
+	for _, ime := range web.AlatiSNazivom() {
+		if !slices.Contains(imena, ime) {
+			t.Errorf("naziv za alat %s, a alata %s nema na čvoru", ime, ime)
 		}
 	}
 	if err := p.Zatvori(); err != nil {
