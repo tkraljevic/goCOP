@@ -39,9 +39,9 @@ func main() {
 	instaliraj := flag.Bool("instaliraj", false, "preuzmi najnovije izdanje goCOP-a, stavi ga u PATH i u pokretanje pri prijavi")
 	priPrijavi := flag.Bool("pri-prijavi", true, "uz -instaliraj: pokreni Postavu pri prijavi u sustav")
 	izMape := flag.String("iz-mape", "", "uz -instaliraj: izdanje bez interneta (mapa s programom, SHA256SUMS i SHA256SUMS.sig)")
-	imeCvora := flag.String("ime-cvora", "", "uz -instaliraj: ime čvora u mreži (npr. pperic-thinkpad); prazno: čvor ga izabere sam")
-	prvi := flag.String("prvi", "", "uz -instaliraj: nova ili postojeca — što otvoriti pri prvom pokretanju svježeg čvora")
-	zaustavi := flag.Bool("zaustavi", false, "ugasi Postavu i čvor koji rade")
+	imeCvora := flag.String("ime-cvora", "", "uz -instaliraj: ime računala u mreži (npr. pperic-thinkpad); prazno: program ga izabere sam")
+	prvi := flag.String("prvi", "", "uz -instaliraj: nova ili postojeca — što otvoriti pri prvom pokretanju nove instalacije")
+	zaustavi := flag.Bool("zaustavi", false, "ugasi Postavu i program koji rade")
 	ukloni := flag.Bool("ukloni", false, "za deinstalaciju: ugasi, makni pokretanje pri prijavi i PATH")
 	ikonaU := flag.String("ikona", "", "zapiši ikonu goCOP-a (PNG 256×256) u zadanu datoteku i završi; za izbornik programa na Linuxu")
 	flag.Parse()
@@ -81,7 +81,7 @@ func main() {
 			ImeCvora: *imeCvora, Prvi: *prvi}); err != nil {
 			p.Pisi("Instalacija: %v", err)
 			postava.Poruka(naslov, "goCOP nije preuzet: "+err.Error()+
-				"\n\nPostava se ipak instalira; goCOP možete preuzeti kasnije iz ikone u traci.", true)
+				"\n\nPostava se ipak instalira; goCOP možeš preuzeti kasnije iz ikone u traci.", true)
 			os.Exit(1)
 		}
 	default:

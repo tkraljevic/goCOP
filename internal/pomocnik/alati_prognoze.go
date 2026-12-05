@@ -3,7 +3,6 @@ package pomocnik
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"math"
 	"time"
@@ -126,20 +125,13 @@ type IzdanjeLetve struct {
 }
 
 // ErrBezIzdanja: prognoza u bazi nema izdanja za traženi sat
-var ErrBezIzdanja = errors.New("za to vrijeme nema izdanja prognoze")
+var ErrBezIzdanja error = &GreskaUpita{Poruka: "Za taj sat nema izdanja prognoze. Pozovi ponovno bez issued_at za zadnje izdanje."}
 
 // ErrNemaIzdanja: na računalu još nema nijednog izdanja prognoze. Je
 // ErrBezIzdanja (errors.Is), ali poruka modelu ne spominje vrijeme koje
 // nije ni tražio.
-var ErrNemaIzdanja error = nemaIzdanja{}
-
-type nemaIzdanja struct{}
-
-func (nemaIzdanja) Error() string {
-	return "na ovom računalu još nema nijednog izdanja prognoze"
-}
-
-func (nemaIzdanja) Is(cilj error) bool { return cilj == ErrBezIzdanja }
+var ErrNemaIzdanja error = &GreskaUpita{Poruka: "Na ovom računalu još nema nijednog izdanja prognoze. " +
+	"Ne ponavljaj poziv; reci korisniku da prognoza nije dostupna.", uzrok: ErrBezIzdanja}
 
 // dosezi su sati od izdanja koje get_forecast daje uz stupce dana
 var dosezi = []int{24, 48, 72, 96}
@@ -147,21 +139,21 @@ var dosezi = []int{24, 48, 72, 96}
 func alatGetForecast(iz IzvoriPrognoze) Alat {
 	return Alat{
 		Ime: "get_forecast",
-		Opis: "Izdanje prognoze vodostaja za letvu, kao stranica Prognoze: tko ga je izdao i kad, kad je namješten " +
-			"model, vrijednost koja stoji na zaslonu za 24, 48, 72 i 96 h i u stupcima dana do 6. dana (raspon, iz " +
-			"kojeg je modela, stadij po pragovima letve), vrh vala ako ga ima, satni lanac i dnevni model zasebno, " +
-			"napomene izdanja i inačica računa za letvu, i letve bez prognoze u izdanju. Zadano zadnje izdanje.",
+		Opis: "Zovi za prognozu jedne letve. Broj koji stoji na stranici je u screen i days, uz vrh vala i " +
+			"napomene; hourly_chain i daily_model su samo za objašnjenje zašto. Za više letava " +
+			"get_forecasts_summary, za tuđe prognoze compare_forecasts.",
 		Modul: models.ModuleReadings, SamoCita: true,
-		Ulaz: json.RawMessage(`{"type":"object","properties":{` + ulazLetvePrognoze +
+		Ulaz: json.RawMessage(`{"type":"object","properties":{` + ulazLetvePrognoze + `,` + ulazIzdanja +
 			`},"required":["station"],"additionalProperties":false}`),
 		Izvedi: iz.getForecast,
 	}
 }
 
-// ulazLetvePrognoze su letva i sat izdanja
-const ulazLetvePrognoze = `"station":{"type":"string","description":"id, šifra ili ime letve iz list_stations"},` +
-	`"issued_at":{"type":"string","description":"sat izdanja, npr. 2026-03-10T07:00 (naše vrijeme); ` +
-	`zadano zadnje izdanje, a sat bez izdanja daje najbliže ranije"}`
+// ulazLetvePrognoze je letva alata prognoze
+const ulazLetvePrognoze = `"station":{"type":"string","description":"šifra ili ime letve"}`
+
+// ulazIzdanja je sat izdanja prognoze
+const ulazIzdanja = `"issued_at":{"type":"string","description":"sat izdanja, YYYY-MM-DDTHH:MM (naše vrijeme); zadano zadnje izdanje; sat bez izdanja daje najbliže ranije"}`
 
 // upitPrognoze je ulaz alata prognoze
 type upitPrognoze struct {

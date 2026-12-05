@@ -120,7 +120,7 @@ func TestSMTPPrijavaIGreskeVeze(t *testing.T) {
 // NTLM-om domenu, a Exchange koji traži drugu prijavu uputu za adresu.
 func TestIspitajPosluzitelj(t *testing.T) {
 	ctx := context.Background()
-	if _, err := Ispitaj(ctx, Postavke{Posluzitelj: "  "}); err == nil || err.Error() != "upišite poslužitelj" {
+	if _, err := Ispitaj(ctx, Postavke{Posluzitelj: "  "}); err == nil || err.Error() != "upiši poslužitelj" {
 		t.Errorf("prazno: %v", err)
 	}
 
@@ -140,7 +140,7 @@ func TestIspitajPosluzitelj(t *testing.T) {
 
 	pb, _ := zadaniEWS(t, func(string) (int, string) { return 200, "" })
 	got, err = Ispitaj(ctx, pb)
-	if want := "Poslužitelj " + pb.Posluzitelj + " traži prijavu, ali ne NTLM-om; provjerite adresu EWS-a."; err != nil || got != want {
+	if want := "Poslužitelj " + pb.Posluzitelj + " traži prijavu, ali ne NTLM-om; provjeri adresu EWS-a."; err != nil || got != want {
 		t.Errorf("Basic: %q %v", got, err)
 	}
 

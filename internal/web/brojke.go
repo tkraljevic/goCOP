@@ -108,9 +108,14 @@ type brojkeStanje struct {
 	broji         bool // brojanje po desetljećima u tijeku
 }
 
-// ShowBrojke vraća brojke podataka kao JSON.
+// ShowBrojke vraća brojke podataka kao JSON. Brojke vidi svaki prijavljeni,
+// jer stoje na Naslovnoj, a najviše izmjerene vodostaje samo tko vidi
+// Očitanja: to su vodostaji letava, kao povijest i graf u tom modulu.
 func (s *Server) ShowBrojke(w http.ResponseWriter, r *http.Request) {
 	b := s.brojkePodataka(r.Context())
+	if vis, _ := r.Context().Value(contextKeyModules).(models.Visibility); !vis.Sees(models.ModuleReadings) {
+		b.Rekordi = nil // b je kopija, predmemorija ostaje cijela
+	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	_ = json.NewEncoder(w).Encode(b) // greška znači samo da je preglednik otišao

@@ -67,7 +67,7 @@ func TestZastoNijeOdsjecakKrivulje(t *testing.T) {
 		redak  string
 		zeli   string
 	}{
-		{"ispravan", stupci, "2001-01-01;; -130 ;146;polinom;5,71;214.14;-414,32;;DHMZ;", ""},
+		{"ispravan", stupci, "2001-01-01;; -120 ;150;polinom;6,38;227.05;-398,61;;DHMZ;", ""},
 		{"potencija i prazni brojevi", stupci, "2001-01-01;;0;300;potencija;10;;;;DHMZ;", ""},
 		{"prazan oblik, bez napomene", stupci, "2001-01-01;;0;300;;1;2;3;4", ""},
 		{"bez stupca p4", bezP4, "2001-01-01;;0;300;polinom;1;2;3;DHMZ;", ""},
@@ -107,7 +107,7 @@ func TestBrojKrivulje(t *testing.T) {
 	for _, s := range []struct {
 		polje string
 		zeli  float64
-	}{{"645,83", 645.83}, {"645.83", 645.83}, {"-892", -892}} {
+	}{{"612,47", 612.47}, {"612.47", 612.47}, {"-845", -845}} {
 		if got, err := BrojKrivulje(s.polje); err != nil || got != s.zeli {
 			t.Errorf("%q: %v (%v), očekivano %v", s.polje, got, err, s.zeli)
 		}

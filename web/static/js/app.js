@@ -248,7 +248,7 @@ let upisanoUObrazac = false;
 // nešto upisano ili su na stranici rezervni kodovi koji se vide samo jednom
 function osvjeziAkoSmije(poruka) {
   if (upisanoUObrazac || document.getElementById("rezervni-kodovi")) {
-    showToast(poruka + ". Stranica se nije osvježila da ne izgubite upisano; osvježite je kad završite.");
+    showToast(poruka + ". Stranica se nije osvježila da ne izgubiš upisano; osvježi je kad završi.");
     return;
   }
   showToast(poruka);
@@ -352,7 +352,7 @@ function openEditUserModal(user) {
   const hintEl = document.getElementById("edit-user-hint");
   if (hintEl) {
     if (isMe) {
-      hintEl.textContent = "Ovdje možete urediti svoje kontakt podatke (mobitel, fiksni telefon, lokal, e-mail) i titulu. Službena zaduženja i funkcije dodjeljuje rukovoditelj.";
+      hintEl.textContent = "Ovdje možeš urediti svoje kontakt podatke (mobitel, fiksni telefon, lokal, e-mail) i titulu. Službena zaduženja i funkcije dodjeljuje rukovoditelj.";
     } else {
       hintEl.textContent = "";
     }
@@ -424,7 +424,7 @@ function loadAreasForSelect(sectorSelectId, areaSelectId, preselectedAreaId) {
         areaSelect.appendChild(opt);
       });
     })
-    .catch(() => showToast("Branjena područja nisu učitana. Provjerite vezu i promijenite sektor ponovno."));
+    .catch(() => showToast("Branjena područja nisu učitana. Provjeri vezu i promijeni sektor ponovno."));
 }
 
 // Potvrda brisanja korisničkog profila
@@ -782,7 +782,7 @@ function renderMarkdown(md) {
       if (popis && broj > NAJVISE_POGODAKA) {
         var jos = document.createElement('p');
         jos.className = 'pomoc-pogodak-jos';
-        jos.textContent = 'I još ' + (broj - NAJVISE_POGODAKA) + ' ' + uzBroj(broj - NAJVISE_POGODAKA, 'mjesto', 'mjesta', 'mjesta') + '. Dodajte riječ da suzite pretragu.';
+        jos.textContent = 'I još ' + (broj - NAJVISE_POGODAKA) + ' ' + uzBroj(broj - NAJVISE_POGODAKA, 'mjesto', 'mjesta', 'mjesta') + '. Dodaj riječ da suziš pretragu.';
         popis.appendChild(jos);
       }
       if (popis && !broj) { popis.hidden = true; }
@@ -1242,8 +1242,8 @@ function dodajKontroleKarte(karta, platno, opcije) {
 
   function porukaPolozaja(greska) {
     if (!greska) return 'Položaj nije dostupan.';
-    if (greska.code === 1) return 'Pristup položaju nije dopušten. Omogućite lokaciju u postavkama preglednika.';
-    if (greska.code === 3) return 'Traženje položaja je isteklo. Pokušajte ponovno.';
+    if (greska.code === 1) return 'Pristup položaju nije dopušten. Omogući lokaciju u postavkama preglednika.';
+    if (greska.code === 3) return 'Traženje položaja je isteklo. Pokušaj ponovno.';
     return 'Položaj trenutačno nije dostupan.';
   }
 
@@ -1276,7 +1276,7 @@ function dodajKontroleKarte(karta, platno, opcije) {
           weight: 3,
           fillColor: '#2563eb',
           fillOpacity: 1
-        }).bindPopup('<strong>Vaš položaj</strong>' + (tocnost ? '<br>Točnost približno ' + Math.round(tocnost) + ' m' : ''))
+        }).bindPopup('<strong>Tvoj položaj</strong>' + (tocnost ? '<br>Točnost približno ' + Math.round(tocnost) + ' m' : ''))
       ]).addTo(karta);
       karta.setView(latlng, Math.max(karta.getZoom(), 15));
       traziPolozaj = false;
@@ -1470,14 +1470,15 @@ function dodajKontroleKarte(karta, platno, opcije) {
           if (p.km !== undefined && p.km !== null && p.km !== '') {
             return L.circleMarker(ll, { radius: 4, color: bojaCrte, weight: 2, fillColor: '#fff', fillOpacity: 1 });
           }
-          return tockaObjekta(ll, izgled, bojaCrte).bindTooltip(okvir.dataset.naziv || '', { direction: 'top', offset: [0, -12] });
+          // Leaflet oblačić upisuje kao HTML, a naziv i km upisuje korisnik
+          return tockaObjekta(ll, izgled, bojaCrte).bindTooltip(escapeHtml(okvir.dataset.naziv || ''), { direction: 'top', offset: [0, -12] });
         },
         onEachFeature: function (f, l) {
           var p = f.properties || {};
           if (p.km !== undefined && p.km !== null && p.km !== '') {
-            l.bindTooltip('km ' + String(p.km), { direction: 'top', offset: [0, -4] });
+            l.bindTooltip(escapeHtml('km ' + String(p.km)), { direction: 'top', offset: [0, -4] });
           } else if (f.geometry && /LineString/.test(f.geometry.type)) {
-            l.bindTooltip(okvir.dataset.naziv || '', { sticky: true });
+            l.bindTooltip(escapeHtml(okvir.dataset.naziv || ''), { sticky: true });
           }
         }
       }).addTo(karta);
@@ -1809,7 +1810,7 @@ function dodajKontroleKarte(karta, platno, opcije) {
       var gps = document.getElementById('gps');
       if (gps) gps.addEventListener('click', function () {
         if (!navigator.geolocation) { alert('Uređaj ne daje položaj.'); return; }
-        navigator.geolocation.getCurrentPosition(function (poz) { postavi(poz.coords.latitude, poz.coords.longitude, true); }, function () { alert('Položaj nije dostupan; označite mjesto na karti.'); }, { enableHighAccuracy: true, timeout: 10000 });
+        navigator.geolocation.getCurrentPosition(function (poz) { postavi(poz.coords.latitude, poz.coords.longitude, true); }, function () { alert('Položaj nije dostupan; označi mjesto na karti.'); }, { enableHighAccuracy: true, timeout: 10000 });
       });
       var ocisti = document.getElementById('ocisti-tocku');
       if (ocisti) ocisti.addEventListener('click', function () { if (tocka) { karta.removeLayer(tocka); tocka = null; } uLat.value = ''; uLon.value = ''; });
@@ -1973,7 +1974,7 @@ function dodajKontroleKarte(karta, platno, opcije) {
       e.preventDefault();
       return;
     }
-    var upisano = window.prompt('Za potvrdu upišite naziv letve točno ovako:\n\n' + naziv);
+    var upisano = window.prompt('Za potvrdu upiši naziv letve točno ovako:\n\n' + naziv);
     if (upisano === null) { e.preventDefault(); return; }
     if (upisano.trim() !== naziv) {
       e.preventDefault();
@@ -2138,7 +2139,7 @@ function dodajKontroleKarte(karta, platno, opcije) {
             // iznova; osvježavanje stranice pokaže zatečeno stanje.
             okvir.classList.add('posao-pao');
             var sto = okvir.querySelector('.posao-sto');
-            if (sto) { sto.textContent = 'posao se više ne prati — osvježite stranicu da vidite kako je prošlo'; }
+            if (sto) { sto.textContent = 'posao se više ne prati — osvježi stranicu da vidiš kako je prošlo'; }
             return;
           }
           promasaja = 0;
@@ -2152,7 +2153,7 @@ function dodajKontroleKarte(karta, platno, opcije) {
           promasaja++;
           if (promasaja < 10) { setTimeout(pitaj, RAZMAK * 2); return; }
           var sto = okvir.querySelector('.posao-sto');
-          if (sto) { sto.textContent = 'veza s poslužiteljem je prekinuta — osvježite stranicu'; }
+          if (sto) { sto.textContent = 'veza s poslužiteljem je prekinuta — osvježi stranicu'; }
         });
     })();
   }
@@ -2203,7 +2204,7 @@ function dodajKontroleKarte(karta, platno, opcije) {
         .catch(function (e) {
           // prekinut novim upitom: okvir puni taj upit
           if (e && e.name === 'AbortError') return;
-          okvir.innerHTML = '<p class="reading-meta">Nije provjereno što arhiva već ima za ovaj niz. Provjerite vezu i promijenite polje ponovno.</p>';
+          okvir.innerHTML = '<p class="reading-meta">Nije provjereno što arhiva već ima za ovaj niz. Provjeri vezu i promijeni polje ponovno.</p>';
         });
     }
 
@@ -3144,7 +3145,7 @@ function dodajKontroleKarte(karta, platno, opcije) {
             return true;
           })
           .catch(function () {
-            showToast('Naselja nisu učitana. Provjerite vezu i pokušajte ponovno.');
+            showToast('Naselja nisu učitana. Provjeri vezu i pokušaj ponovno.');
           })
           .finally(function () {
             gotovo();
@@ -3464,8 +3465,8 @@ function dodajKontroleKarte(karta, platno, opcije) {
           if (plocaAkcijeTraka) plocaAkcijeTraka.style.display = 'none';
           if (plocaOpcinaOmot) plocaOpcinaOmot.style.display = 'none';
           if (plocaNaslov) plocaNaslov.textContent = 'Pojedinačne jedinice';
-          if (plocaPodnaslov) plocaPodnaslov.textContent = 'Odaberite županiju za popis gradova, općina i naselja';
-          if (plocaLista) plocaLista.innerHTML = '<div class="karta-jedinice-prazno">Odaberite županiju u izborniku iznad ili kliknite na nju na karti za upravljanje pojedinim gradovima, općinama i naseljima.</div>';
+          if (plocaPodnaslov) plocaPodnaslov.textContent = 'Odaberi županiju za popis gradova, općina i naselja';
+          if (plocaLista) plocaLista.innerHTML = '<div class="karta-jedinice-prazno">Odaberi županiju u izborniku iznad ili klikni na nju na karti za upravljanje pojedinim gradovima, općinama i naseljima.</div>';
           prikaziNaseljaZaZupaniju(null);
           return;
         }

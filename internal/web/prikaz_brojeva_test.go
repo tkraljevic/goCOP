@@ -533,7 +533,7 @@ func TestKarticaDioniceNeProglasavaObranu(t *testing.T) {
 // da se vodna ploha nacrta i da brojevi ispod crteža stoje.
 func TestHistorijatCrtaArhivu(t *testing.T) {
 	profil := models.ProfilKorita{
-		Datum: "2020-08-18", Vodostaj: 165, KotaNule: 80.45,
+		Datum: "2021-07-09", Vodostaj: 158, KotaNule: 80.45,
 		Tocke: []models.TockaProfila{
 			{Stacionaza: 0, Visina: 84.0}, {Stacionaza: 20, Visina: 78.0},
 			{Stacionaza: 60, Visina: 74.5}, {Stacionaza: 120, Visina: 76.0},
@@ -564,7 +564,7 @@ func TestHistorijatCrtaArhivu(t *testing.T) {
 	html := iscrtaj(t, "station_history.html", StationPageData{
 		CurrentUser:  &models.User{FullName: "Provjera"},
 		Permissions:  &models.UserPermissions{IsGlobalAdmin: true},
-		Station:      models.Station{ID: uuid.MustParse("c625fa9d-0425-5115-8c49-8819cbb17bbd"), Name: "Batina", Code: "batina"},
+		Station:      models.Station{ID: uuid.MustParse("c625fa9d-0425-5115-8c49-8819cbb17bbd"), Name: "Primjer", Code: "primjer"},
 		Profili:      []models.ProfilKorita{profil},
 		Profil:       &profil,
 		Crtez:        crtez,
@@ -574,12 +574,12 @@ func TestHistorijatCrtaArhivu(t *testing.T) {
 		// Protok stoji uz trenutno stanje, a taj odjeljak traži i spojeni niz —
 		// prije je protok dolazio iz natpisa uz presjek, kojeg na kartici više nema.
 		Sada: &models.SpojenaVrijednost{Kad: kad, Vrijednost: 300, Izvor: "his2000", Vrsta: "srednjak"},
-		Spojevi: []models.SpojDoseg{{Letva: "batina", Velicina: "vodostaj", Korak: "satni",
+		Spojevi: []models.SpojDoseg{{Letva: "primjer", Velicina: "vodostaj", Korak: "satni",
 			Od: "2001-03-09", Do: "2026-07-31", Zapisa: 222624}},
 		Nizovi: []models.HidroNiz{
-			{ID: 1, Letva: "batina", Izvor: "his2000", Velicina: "vodostaj", Vrsta: "satni",
+			{ID: 1, Letva: "primjer", Izvor: "his2000", Velicina: "vodostaj", Vrsta: "satni",
 				Od: "2001-03-09", Do: "2026-07-31", Zapisa: 222624},
-			{ID: 2, Letva: "batina", Izvor: "preracun-mohacs", Velicina: "vodostaj", Vrsta: "srednjak",
+			{ID: 2, Letva: "primjer", Izvor: "preracun-mohacs", Velicina: "vodostaj", Vrsta: "srednjak",
 				Od: "1.1.1901.", Do: "2001-03-08", Zapisa: 36493},
 		},
 		NizID: 1,
@@ -590,9 +590,9 @@ func TestHistorijatCrtaArhivu(t *testing.T) {
 		},
 		Krivulje: []models.HQKrivulja{{VrijediOd: "2024-01-01", Izvor: "DHMZ, HIS-2000",
 			Odsjecci: []models.HQOdsjecak{
-				{OdCm: -85, DoCm: 300, Oblik: models.OblikPolinom, P1: 0.1, P2: 512.754, P3: 1210.186},
-				{OdCm: 300, DoCm: 560, Oblik: models.OblikPolinom, P1: 66.063, P2: 158.727, P3: 1678.604},
-				{OdCm: 560, DoCm: 800, Oblik: models.OblikPolinom, P1: 218.145, P2: -1441.644, P3: 5871.3921},
+				{OdCm: -85, DoCm: 300, Oblik: models.OblikPolinom, P1: 0.6, P2: 498.2, P3: 1187.3},
+				{OdCm: 300, DoCm: 560, Oblik: models.OblikPolinom, P1: 58.4, P2: 176.9, P3: 1631},
+				{OdCm: 560, DoCm: 800, Oblik: models.OblikPolinom, P1: 204.7, P2: -1318.5, P3: 5417.2},
 			}}},
 	})
 	for _, want := range []string{
@@ -699,27 +699,27 @@ func TestHistorijatPrikazujeSpojeniNiz(t *testing.T) {
 	}
 }
 
-// Batina ima dva najviša vodostaja: +775 cm izmjereno 2013. i +795 cm iz
-// 1965., preračunato s Bezdana. Oba su točna i moraju stajati jedan uz drugi,
-// ali samo izmjereni smije ulaziti u pragove.
+// Letva može imati dva najviša vodostaja: izmjeren na njoj i stariji,
+// preračunat sa susjedne postaje. Oba moraju stajati jedan uz drugi, ali samo
+// izmjereni smije ulaziti u pragove. Letva i brojke su izmišljeni.
 func TestKarticaRazdvajaIzmjereniOdZabiljezenog(t *testing.T) {
 	cm := func(v int) *int { return &v }
 	st := models.Station{
-		ID: uuid.MustParse("c625fa9d-0425-5115-8c49-8819cbb17bbd"), Name: "Batina", Code: "batina",
+		ID: uuid.MustParse("0b6f1a52-8d3e-5c47-9a21-4e5f6a7b8c9d"), Name: "Primjer", Code: "primjer",
 		Extremes: []models.StationExtreme{
-			{Kind: models.ExtremeMax, LevelCm: cm(775), OnDate: "2013-06-14", Quality: models.QualityMeasured, Source: "DHMZ"},
-			{Kind: models.ExtremeMax, LevelCm: cm(795), OnDate: "1965-06-24", Quality: models.QualityReconstructed, Source: "postaja Bezdan"},
-			{Kind: models.ExtremeMin, LevelCm: cm(-127), OnDate: "1909-01-07", Quality: models.QualityMeasured},
+			{Kind: models.ExtremeMax, LevelCm: cm(642), OnDate: "2011-05-03", Quality: models.QualityMeasured, Source: "DHMZ"},
+			{Kind: models.ExtremeMax, LevelCm: cm(668), OnDate: "1971-04-19", Quality: models.QualityReconstructed, Source: "postaja Uzorak"},
+			{Kind: models.ExtremeMin, LevelCm: cm(-98), OnDate: "1931-02-02", Quality: models.QualityMeasured},
 		},
 	}
 	if !st.RekordSeRazlikuje() {
-		t.Fatal("Batina ima različit izmjereni i zabilježeni maksimum")
+		t.Fatal("letva Primjer ima različit izmjereni i zabilježeni maksimum")
 	}
-	if v := st.NajviseIzmjereno(); v == nil || *v.LevelCm != 775 {
-		t.Errorf("najviši izmjereni %v, očekivano 775", v)
+	if v := st.NajviseIzmjereno(); v == nil || *v.LevelCm != 642 {
+		t.Errorf("najviši izmjereni %v, očekivano 642", v)
 	}
-	if v := st.NajviseZabiljezeno(); v == nil || *v.LevelCm != 795 {
-		t.Errorf("najviši zabilježeni %v, očekivano 795", v)
+	if v := st.NajviseZabiljezeno(); v == nil || *v.LevelCm != 668 {
+		t.Errorf("najviši zabilježeni %v, očekivano 668", v)
 	}
 
 	html := iscrtaj(t, "station_detail.html", StationPageData{
@@ -731,8 +731,8 @@ func TestKarticaRazdvajaIzmjereniOdZabiljezenog(t *testing.T) {
 	// oznakom podrijetla. Uz pragove su nekad stajale i kao pilule, pa se ista
 	// brojka čitala dvaput.
 	for _, want := range []string{
-		"&#43;775 cm", "14.6.2013.", "izmjereno",
-		"&#43;795 cm", "24.6.1965.", "rekonstruirano",
+		"&#43;642 cm", "3.5.2011.", "izmjereno",
+		"&#43;668 cm", "19.4.1971.", "rekonstruirano",
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("na kartici nema %q", want)
@@ -743,8 +743,8 @@ func TestKarticaRazdvajaIzmjereniOdZabiljezenog(t *testing.T) {
 	}
 
 	// letva bez rekonstruiranog maksimuma prikazuje samo jedan redak
-	jedan := models.Station{Name: "Osijek", Code: "osijek", Extremes: []models.StationExtreme{
-		{Kind: models.ExtremeMax, LevelCm: cm(514), OnDate: "2013-06-16", Quality: models.QualityMeasured},
+	jedan := models.Station{Name: "Druga", Code: "druga", Extremes: []models.StationExtreme{
+		{Kind: models.ExtremeMax, LevelCm: cm(431), OnDate: "2010-09-21", Quality: models.QualityMeasured},
 	}}
 	if jedan.RekordSeRazlikuje() {
 		t.Error("letva s jednim maksimumom ne smije prikazivati dva")
@@ -979,16 +979,16 @@ func TestCitanjeIspravakaIzDatoteke(t *testing.T) {
 	// što letva pokazuje na zaslonu
 	kad := func(d int) time.Time { return time.Date(2013, 6, d, 6, 0, 0, 0, models.Zagreb).UTC() }
 	postojece := map[int64]models.SpojenaVrijednost{
-		kad(13).Unix(): {Kad: kad(13), Vrijednost: 758, Izvor: "his2000"},
-		kad(14).Unix(): {Kad: kad(14), Vrijednost: 771, Izvor: "his2000"},
-		kad(15).Unix(): {Kad: kad(15), Vrijednost: 769, Izvor: "letva-hv"},
+		kad(13).Unix(): {Kad: kad(13), Vrijednost: 663, Izvor: "his2000"},
+		kad(14).Unix(): {Kad: kad(14), Vrijednost: 676, Izvor: "his2000"},
+		kad(15).Unix(): {Kad: kad(15), Vrijednost: 674, Izvor: "letva-hv"},
 	}
 	csv := "\ufeffvrijeme;vodostaj_cm;izvor;tocnost;ispravak;razlog\n" +
-		"2013-06-13 06:00:00;758;his2000;0;;\n" + // nediran
-		"2013-06-14 06:00:00;771;his2000;0;775;ovjereni maksimum iz elaborata\n" + // promjena
-		"2013-06-15 06:00:00;769;letva-hv;5;800;\n" + // bez razloga
+		"2013-06-13 06:00:00;663;his2000;0;;\n" + // nediran
+		"2013-06-14 06:00:00;676;his2000;0;681;ovjereni maksimum iz elaborata\n" + // promjena
+		"2013-06-15 06:00:00;674;letva-hv;5;800;\n" + // bez razloga
 		"2013-06-16 06:00:00;700;his2000;0;705;dan kojeg nema\n" + // izvan arhive
-		"2013-06-14 06:00:00;771;his2000;0;xyz;nečitljivo\n" // vrijednost nije broj
+		"2013-06-14 06:00:00;676;his2000;0;xyz;nečitljivo\n" // vrijednost nije broj
 
 	redci, err := citajIspravke([]byte(csv), postojece, 0)
 	if err != nil {
@@ -1011,20 +1011,20 @@ func TestCitanjeIspravakaIzDatoteke(t *testing.T) {
 	if greske != 3 {
 		t.Errorf("grešaka %d, očekivano 3 (bez razloga, izvan arhive, nije broj)", greske)
 	}
-	if redci[0].Novo != 775 || redci[0].Staro != 771 {
-		t.Errorf("promjena %v → %v, očekivano 771 → 775", redci[0].Staro, redci[0].Novo)
+	if redci[0].Novo != 681 || redci[0].Staro != 676 {
+		t.Errorf("promjena %v → %v, očekivano 676 → 681", redci[0].Staro, redci[0].Novo)
 	}
 	if redci[0].Izvor != "his2000" {
 		t.Errorf("izvor stare vrijednosti %q", redci[0].Izvor)
 	}
 
 	// datoteka bez potrebnih stupaca se odbija, umjesto da tiho ne učini ništa
-	if _, err := citajIspravke([]byte("datum;vodostaj\n2013-06-14;771\n"), postojece, 0); err == nil {
+	if _, err := citajIspravke([]byte("datum;vodostaj\n2013-06-14;676\n"), postojece, 0); err == nil {
 		t.Error("datoteka bez stupca „ispravak“ mora biti odbijena")
 	}
 	// datoteka izvezena prije preimenovanja stupca i dalje se čita
 	stara := "vrijeme_utc;vodostaj_cm;izvor;tocnost;ispravak;razlog\n" +
-		"2013-06-14 06:00:00;771;his2000;0;775;iz starijeg izvoza\n"
+		"2013-06-14 06:00:00;676;his2000;0;681;iz starijeg izvoza\n"
 	if r, err := citajIspravke([]byte(stara), postojece, 0); err != nil || len(r) != 1 || !r[0].Promjena() {
 		t.Errorf("stari naziv stupca se ne čita: %v, %v", r, err)
 	}
@@ -1092,16 +1092,16 @@ func TestRukovateljBezPohraneNePada(t *testing.T) {
 // izmišljanje.
 func TestPragoviNaGrafuProtoka(t *testing.T) {
 	cm := func(v int) *int { return &v }
-	letva := &models.Station{Name: "Batina",
+	letva := &models.Station{Name: "Primjer",
 		Prep: models.Threshold{Cm: cm(300)}, Regular: models.Threshold{Cm: cm(500)},
 		Emergency: models.Threshold{Cm: cm(650)}, State: models.Threshold{Cm: cm(800)}}
 	krivulje := []models.HQKrivulja{
 		{VrijediOd: "2016-01-01", Odsjecci: []models.HQOdsjecak{
-			{OdCm: -85, DoCm: 800, Oblik: models.OblikPolinom, P1: 18.933, P2: 538.85, P3: 1258.8}}},
+			{OdCm: -85, DoCm: 800, Oblik: models.OblikPolinom, P1: 21.6, P2: 511.3, P3: 1196.4}}},
 		{VrijediOd: "2001-01-01", VrijediDo: "2009-12-31", Odsjecci: []models.HQOdsjecak{
-			{OdCm: -70, DoCm: 250, Oblik: models.OblikPolinom, P1: 9.097, P2: 517.41, P3: 1139},
-			{OdCm: 250, DoCm: 500, Oblik: models.OblikPolinom, P1: 44.278, P2: 360.15, P3: 1312.3},
-			{OdCm: 500, DoCm: 800, Oblik: models.OblikPolinom, P1: 214.6, P2: -1463.1, P3: 6170.2998}}},
+			{OdCm: -70, DoCm: 250, Oblik: models.OblikPolinom, P1: 7.4, P2: 531.8, P3: 1102.6},
+			{OdCm: 250, DoCm: 500, Oblik: models.OblikPolinom, P1: 39.7, P2: 383.9, P3: 1270.5},
+			{OdCm: 500, DoCm: 800, Oblik: models.OblikPolinom, P1: 198.3, P2: -1347.6, P3: 5963}}},
 	}
 	poc := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
 	niz := func(v ...float64) []models.SpojenaVrijednost {
@@ -1119,7 +1119,7 @@ func TestPragoviNaGrafuProtoka(t *testing.T) {
 	if len(g.Thresholds) == 0 {
 		t.Fatal("na grafu protoka nema pragova obrane")
 	}
-	// pripremno stanje na 300 cm daje po službenoj krivulji 2.749 m³/s
+	// pripremno stanje na 300 cm daje po krivulji iz 2016. oko 2.925 m³/s
 	nasao := false
 	for _, p := range g.Thresholds {
 		if p.Label == "pripremno" {
@@ -1153,23 +1153,23 @@ func TestPragoviNaGrafuProtoka(t *testing.T) {
 // postoji — bez nje bi to bila izmišljena brojka.
 func TestKarticaPokazujePragoveUProtoku(t *testing.T) {
 	cm := func(v int) *int { return &v }
-	st := models.Station{ID: uuid.New(), Name: "Batina", Code: "batina",
+	st := models.Station{ID: uuid.New(), Name: "Primjer", Code: "primjer",
 		Prep: models.Threshold{Cm: cm(300)}, Regular: models.Threshold{Cm: cm(500)},
 		Emergency: models.Threshold{Cm: cm(650)}, State: models.Threshold{Cm: cm(800)}}
 	krivulje := []models.HQKrivulja{models.HQKrivulja{VrijediOd: "2026-01-01", Izvor: "DHMZ, HIS-2000",
 		Odsjecci: []models.HQOdsjecak{
-			{OdCm: -160, DoCm: 300, Oblik: models.OblikPolinom, P1: 0.1, P2: 512.754, P3: 1210.186},
-			{OdCm: 300, DoCm: 560, Oblik: models.OblikPolinom, P1: 66.063, P2: 158.727, P3: 1678.604},
-			{OdCm: 560, DoCm: 800, Oblik: models.OblikPolinom, P1: 218.145, P2: -1441.644, P3: 5871.3921},
+			{OdCm: -160, DoCm: 300, Oblik: models.OblikPolinom, P1: 0.6, P2: 498.2, P3: 1187.3},
+			{OdCm: 300, DoCm: 560, Oblik: models.OblikPolinom, P1: 58.4, P2: 176.9, P3: 1631},
+			{OdCm: 560, DoCm: 800, Oblik: models.OblikPolinom, P1: 204.7, P2: -1318.5, P3: 5417.2},
 		}}}
 
 	q := pragoviUProtoku(st, krivulje)
 	if len(q) != 4 {
 		t.Fatalf("pragova u protoku %d, očekivano 4", len(q))
 	}
-	// 300 cm po službenoj krivulji daje 2.749 m³/s
-	if q[0].Q < 2700 || q[0].Q > 2800 {
-		t.Errorf("pripremno stanje %v m³/s, očekivano oko 2749", q[0].Q)
+	// 300 cm po krivulji daje 2.687 m³/s
+	if q[0].Q < 2650 || q[0].Q > 2750 {
+		t.Errorf("pripremno stanje %v m³/s, očekivano oko 2687", q[0].Q)
 	}
 	if q[3].Q <= q[2].Q || q[2].Q <= q[1].Q {
 		t.Error("protoci pragova moraju rasti s vodostajem")
@@ -1186,7 +1186,7 @@ func TestKarticaPokazujePragoveUProtoku(t *testing.T) {
 		Station:     st, Krivulje: krivulje, PragoviQ: q,
 		PragoviKote: sProtokom(pragoviUKotama(st), q),
 	})
-	for _, want := range []string{"Pripremno stanje", "300 cm", "2.749 m³/s",
+	for _, want := range []string{"Pripremno stanje", "300 cm", "2.687 m³/s",
 		`<span class="threshold-pill prep protok">`} {
 		if !strings.Contains(html, want) {
 			t.Errorf("na kartici nema %q", want)
@@ -1286,7 +1286,7 @@ Dunav - Batina (DHMZ)
 	}
 
 	// dnevni oblik, bez sata
-	dn, satni2, err := citajZalijepljeno("14.06.2013.\t771\n15.06.2013.\t769")
+	dn, satni2, err := citajZalijepljeno("14.06.2013.\t676\n15.06.2013.\t674")
 	if err != nil || satni2 || len(dn) != 2 {
 		t.Errorf("dnevni oblik: %d redaka, satni=%v, %v", len(dn), satni2, err)
 	}
@@ -1392,25 +1392,25 @@ func TestOcitanjeDobivaProtokIzKrivulje(t *testing.T) {
 	cm := 300
 	krivulje := []models.HQKrivulja{models.HQKrivulja{VrijediOd: "2026-01-01", Izvor: "DHMZ, HIS-2000",
 		Odsjecci: []models.HQOdsjecak{
-			{OdCm: -160, DoCm: 300, Oblik: models.OblikPolinom, P1: 0.1, P2: 512.754, P3: 1210.186},
-			{OdCm: 300, DoCm: 560, Oblik: models.OblikPolinom, P1: 66.063, P2: 158.727, P3: 1678.604},
-			{OdCm: 560, DoCm: 800, Oblik: models.OblikPolinom, P1: 218.145, P2: -1441.644, P3: 5871.3921},
+			{OdCm: -160, DoCm: 300, Oblik: models.OblikPolinom, P1: 0.6, P2: 498.2, P3: 1187.3},
+			{OdCm: 300, DoCm: 560, Oblik: models.OblikPolinom, P1: 58.4, P2: 176.9, P3: 1631},
+			{OdCm: 560, DoCm: 800, Oblik: models.OblikPolinom, P1: 204.7, P2: -1318.5, P3: 5417.2},
 		}}}
 	podaci := ReadingHistoryData{
 		CurrentUser: &models.User{FullName: "P"},
 		Permissions: &models.UserPermissions{IsGlobalAdmin: true},
-		Station:     &models.Station{ID: uuid.New(), Name: "Batina", Code: "batina"},
-		GaugeName:   "Batina",
+		Station:     &models.Station{ID: uuid.New(), Name: "Primjer", Code: "primjer"},
+		GaugeName:   "Primjer",
 		Readings:    []models.Reading{{MeasuredAt: kad.UTC(), LevelCm: &cm}},
 		Latest:      &models.Reading{MeasuredAt: kad.UTC(), LevelCm: &cm},
 		Count:       1,
 		Krivulje:    krivulje,
 	}
 	html := iscrtaj(t, "reading_history.html", podaci)
-	// 300 cm po službenoj krivulji za 2026. daje 2.749 m³/s
-	if strings.Count(html, "2.749 m³/s") != 2 {
+	// 300 cm po krivulji za 2026. daje 2.687 m³/s
+	if strings.Count(html, "2.687 m³/s") != 2 {
 		t.Errorf("protok se očekuje uz zadnje očitanje i uz redak u tablici, nađeno %d puta",
-			strings.Count(html, "2.749 m³/s"))
+			strings.Count(html, "2.687 m³/s"))
 	}
 
 	podaci.Krivulje = nil
@@ -1629,15 +1629,15 @@ func TestModulSeZoveOcitanja(t *testing.T) {
 	}
 }
 
-// Presjek korita ispod grafa. Korito je na Batini 1.643 cm, a graf niske vode
-// 16 — pod istu os ne idu, pa presjek ima svoju, a veže ih to što obje govore
+// Presjek korita ispod grafa. Korito je duboko oko 1.650 cm, a graf niske
+// vode 16 — pod istu os ne idu, pa presjek ima svoju, a veže ih to što obje govore
 // u centimetrima na letvi.
 func TestPresjekKoritaIspodGrafa(t *testing.T) {
-	// pojednostavljen profil: dno na 72,8 m, obale na 89,2 m, kota nule 80,45
-	p := models.ProfilKorita{Datum: "2020-08-18", KotaNule: 80.45, Tocke: []models.TockaProfila{
-		{Stacionaza: 0, Visina: 89.2}, {Stacionaza: 60, Visina: 78.0},
-		{Stacionaza: 200, Visina: 72.8}, {Stacionaza: 340, Visina: 78.0},
-		{Stacionaza: 400, Visina: 89.2},
+	// pojednostavljen profil: dno na 73,6 m, obale na 90,1 m, kota nule 80,45
+	p := models.ProfilKorita{Datum: "2021-07-09", KotaNule: 80.45, Tocke: []models.TockaProfila{
+		{Stacionaza: 0, Visina: 90.1}, {Stacionaza: 60, Visina: 78.0},
+		{Stacionaza: 200, Visina: 73.6}, {Stacionaza: 340, Visina: 78.0},
+		{Stacionaza: 400, Visina: 90.1},
 	}}
 	pragovi := []PragKorita{{300, "pripremno", "prep"}, {800, "izvanredno stanje", "crit"}}
 	c := crtajKoritoP(p, 612, KoritoPostavke{Sirina: 900, Visina: 340, OsUCm: true,
@@ -1645,8 +1645,8 @@ func TestPresjekKoritaIspodGrafa(t *testing.T) {
 	if c == nil {
 		t.Fatal("crtež nije nastao")
 	}
-	if c.DnoCm != -765 || c.LijevaCm != 875 || c.DesnaCm != 875 {
-		t.Errorf("dno %d, obale %d/%d cm — očekivano -765 i 875", c.DnoCm, c.LijevaCm, c.DesnaCm)
+	if c.DnoCm != -685 || c.LijevaCm != 965 || c.DesnaCm != 965 {
+		t.Errorf("dno %d, obale %d/%d cm — očekivano -685 i 965", c.DnoCm, c.LijevaCm, c.DesnaCm)
 	}
 	// Viši vodostaj mora biti više na slici: y raste prema dolje.
 	if c.Pragovi[1].Y >= c.Pragovi[0].Y {
@@ -1678,8 +1678,8 @@ func TestPresjekKoritaIspodGrafa(t *testing.T) {
 // Kartica letve i dalje ima svoje podjele u metrima nad morem — ondje se
 // presjek čita uz apsolutne kote, ne uz graf.
 func TestKarticaLetveDrziKoteUMetrima(t *testing.T) {
-	p := models.ProfilKorita{Datum: "2020-08-18", KotaNule: 80.45, Tocke: []models.TockaProfila{
-		{Stacionaza: 0, Visina: 89.2}, {Stacionaza: 200, Visina: 72.8}, {Stacionaza: 400, Visina: 89.2},
+	p := models.ProfilKorita{Datum: "2021-07-09", KotaNule: 80.45, Tocke: []models.TockaProfila{
+		{Stacionaza: 0, Visina: 90.1}, {Stacionaza: 200, Visina: 73.6}, {Stacionaza: 400, Visina: 90.1},
 	}}
 	c := crtajKorito(p, 612)
 	for _, k := range c.KoteY {
@@ -1689,20 +1689,20 @@ func TestKarticaLetveDrziKoteUMetrima(t *testing.T) {
 	}
 }
 
-// Snimak ne seže uvijek do vrha obale: Batinin iz 2015. počinje tek na 110.
-// metru, a iz 2020. na koti +166 cm. Kad je voda iznad niže obale, iz crteža
+// Snimak ne seže uvijek do vrha obale: jedan počinje tek stotinjak metara
+// od obale, a drugi na koti +179 cm. Kad je voda iznad niže obale, iz crteža
 // se ne smije čitati koliko korita ostaje — to se mora reći, ne prešutjeti.
 func TestOdrezanSnimakSePriznaje(t *testing.T) {
-	// lijeva obala presječena na 82,11 m = +166 cm, desna do 89,24 m = +879
-	p := models.ProfilKorita{Datum: "2020-08-18", KotaNule: 80.45, Tocke: []models.TockaProfila{
-		{Stacionaza: 0, Visina: 82.11}, {Stacionaza: 30, Visina: 72.81},
-		{Stacionaza: 300, Visina: 75.0}, {Stacionaza: 398.9, Visina: 89.24},
+	// lijeva obala presječena na 83,02 m = +179 cm, desna do 90,07 m = +884
+	p := models.ProfilKorita{Datum: "2021-07-09", KotaNule: 81.23, Tocke: []models.TockaProfila{
+		{Stacionaza: 0, Visina: 83.02}, {Stacionaza: 27, Visina: 73.64},
+		{Stacionaza: 300, Visina: 75.9}, {Stacionaza: 401.6, Visina: 90.07},
 	}}
 	nisko := crtajKoritoP(p, -128, KoritoPostavke{Sirina: 900, Visina: 340, OsUCm: true})
-	if nisko.LijevaCm != 166 || nisko.DesnaCm != 879 {
-		t.Errorf("obale %d/%d cm — očekivano 166 i 879", nisko.LijevaCm, nisko.DesnaCm)
+	if nisko.LijevaCm != 179 || nisko.DesnaCm != 884 {
+		t.Errorf("obale %d/%d cm — očekivano 179 i 884", nisko.LijevaCm, nisko.DesnaCm)
 	}
-	if nisko.NizaObalaCm != 166 {
+	if nisko.NizaObalaCm != 179 {
 		t.Errorf("niža obala %d cm", nisko.NizaObalaCm)
 	}
 	if nisko.OdrezanSnimak {
@@ -1710,7 +1710,7 @@ func TestOdrezanSnimakSePriznaje(t *testing.T) {
 	}
 	visoko := crtajKoritoP(p, 612, KoritoPostavke{Sirina: 900, Visina: 340, OsUCm: true})
 	if !visoko.OdrezanSnimak {
-		t.Error("voda na 612 cm izlazi iz snimka preko lijeve obale na 166 cm")
+		t.Error("voda na 612 cm izlazi iz snimka preko lijeve obale na 179 cm")
 	}
 }
 
@@ -1763,9 +1763,9 @@ func TestOznakeOsiNePreklapajuSe(t *testing.T) {
 // Presjek korita ima uski oblik za telefon, kao i graf: crtež od 900 jedinica
 // stisnut na 340 slikovnih točaka daje oznake od tri točke.
 func TestUskiPresjekKorita(t *testing.T) {
-	p := models.ProfilKorita{Datum: "2020-08-18", KotaNule: 80.45, Tocke: []models.TockaProfila{
-		{Stacionaza: 0, Visina: 82.11}, {Stacionaza: 30, Visina: 72.81},
-		{Stacionaza: 300, Visina: 75.0}, {Stacionaza: 398.9, Visina: 89.24},
+	p := models.ProfilKorita{Datum: "2021-07-09", KotaNule: 81.23, Tocke: []models.TockaProfila{
+		{Stacionaza: 0, Visina: 83.02}, {Stacionaza: 27, Visina: 73.64},
+		{Stacionaza: 300, Visina: 75.9}, {Stacionaza: 401.6, Visina: 90.07},
 	}}
 	pragovi := []PragKorita{{300, "pripremno", "prep"}}
 	sirok := crtajKoritoP(p, -128, sirokoKorito.sKoritom(pragovi, -131, -117))
@@ -1795,19 +1795,19 @@ func TestUskiPresjekKorita(t *testing.T) {
 // razlogom, a protok izvan njega bio bi produljenje krivulje ondje gdje je
 // nitko nije mjerio.
 func TestSluzbenaKrivuljaPoOdsjeccima(t *testing.T) {
-	// DHMZ, Batina, 2026.
+	// izmišljena krivulja u obliku kakav objavljuje DHMZ
 	k := models.HQKrivulja{VrijediOd: "2026-01-01", Izvor: "DHMZ, HIS-2000",
 		Odsjecci: []models.HQOdsjecak{
-			{OdCm: -160, DoCm: 300, Oblik: models.OblikPolinom, P1: 0.1, P2: 512.754, P3: 1210.186},
-			{OdCm: 300, DoCm: 560, Oblik: models.OblikPolinom, P1: 66.063, P2: 158.727, P3: 1678.604},
-			{OdCm: 560, DoCm: 800, Oblik: models.OblikPolinom, P1: 218.145, P2: -1441.644, P3: 5871.3921},
+			{OdCm: -160, DoCm: 300, Oblik: models.OblikPolinom, P1: 0.6, P2: 498.2, P3: 1187.3},
+			{OdCm: 300, DoCm: 560, Oblik: models.OblikPolinom, P1: 58.4, P2: 176.9, P3: 1631},
+			{OdCm: 560, DoCm: 800, Oblik: models.OblikPolinom, P1: 204.7, P2: -1318.5, P3: 5417.2},
 		}}
 
-	// vrijednosti prepisane iz DHMZ-ove tablice
+	// vrijednosti izračunate iz odsječaka, kao u DHMZ-ovoj tablici
 	for _, p := range []struct {
 		cm   int
 		zeli float64
-	}{{-128, 554}, {0, 1210}, {300, 2749}, {560, 4639}, {800, 8300}} {
+	}{{-128, 551}, {0, 1187}, {300, 2687}, {560, 4453}, {800, 7970}} {
 		q, ok := k.Protok(p.cm)
 		if !ok {
 			t.Fatalf("%d cm: protok nije izračunat", p.cm)
@@ -1850,8 +1850,8 @@ func TestSluzbenaKrivuljaPoOdsjeccima(t *testing.T) {
 	// Potencijski oblik i dalje radi — njime su preračunati nizovi ondje gdje
 	// službene krivulje nema.
 	pot := models.HQKrivulja{Odsjecci: []models.HQOdsjecak{
-		{OdCm: -142, DoCm: 772, Oblik: models.OblikPotencija, P1: 19.4830, P2: 2.2128, P3: 6.65}}}
-	if q, ok := pot.Protok(300); !ok || q < 2900 || q > 2980 {
+		{OdCm: -150, DoCm: 780, Oblik: models.OblikPotencija, P1: 22.15, P2: 2.141, P3: 6.12}}}
+	if q, ok := pot.Protok(300); !ok || q < 2480 || q > 2550 {
 		t.Errorf("potencijski oblik dao %.0f m³/s pri 300 cm", q)
 	}
 }
@@ -2370,22 +2370,22 @@ func TestKarticaLetveNemaSirovihDatuma(t *testing.T) {
 
 // Presjek se sastavlja od svih snimaka: novija ima prednost svugdje gdje
 // seže, starija popunjava ono što novija ne pokriva. Snimke se prije toga
-// svode na zajedničku stacionažu — Batinina iz 2020. počinje 104,5 m desno
-// od one iz 2010., pa bi bez poravnanja spajala dva različita mjesta.
+// svode na zajedničku stacionažu — novija počinje 97,5 m desno od starije,
+// pa bi bez poravnanja spajala dva različita mjesta.
 func TestSpajanjeProfilaPoravnavaSnimke(t *testing.T) {
-	stara := models.ProfilKorita{Datum: "2010-03-22", KotaNule: 80.45,
+	stara := models.ProfilKorita{Datum: "2011-04-17", KotaNule: 81.23,
 		Tocke: []models.TockaProfila{
-			{Stacionaza: 0, Visina: 90.11},   // lijeva obala, samo u staroj
-			{Stacionaza: 50, Visina: 85.50},  // terasa, samo u staroj
-			{Stacionaza: 105, Visina: 82.11}, // odavde se preklapaju
-			{Stacionaza: 200, Visina: 73.20},
-			{Stacionaza: 500, Visina: 89.25}, // desna obala, samo u staroj
+			{Stacionaza: 0, Visina: 91.48},  // lijeva obala, samo u staroj
+			{Stacionaza: 50, Visina: 86.27}, // terasa, samo u staroj
+			{Stacionaza: 98, Visina: 83.02}, // odavde se preklapaju
+			{Stacionaza: 200, Visina: 74.06},
+			{Stacionaza: 500, Visina: 90.12}, // desna obala, samo u staroj
 		}}
-	nova := models.ProfilKorita{Datum: "2020-08-18", KotaNule: 80.45, PomakM: 104.5,
+	nova := models.ProfilKorita{Datum: "2021-07-09", KotaNule: 81.23, PomakM: 97.5,
 		Tocke: []models.TockaProfila{
-			{Stacionaza: 0, Visina: 82.11},   // = 104,5 na zajedničkoj mreži
-			{Stacionaza: 95, Visina: 72.81},  // = 199,5, dno — novije od staroga
-			{Stacionaza: 294, Visina: 89.24}, // = 398,5
+			{Stacionaza: 0, Visina: 83.02},   // = 98 na zajedničkoj mreži
+			{Stacionaza: 95, Visina: 73.64},  // = 192,5, dno — novije od staroga
+			{Stacionaza: 294, Visina: 90.07}, // = 391,5
 		}}
 
 	sp := models.SpojiProfile([]models.ProfilKorita{stara, nova})
@@ -2404,8 +2404,8 @@ func TestSpajanjeProfilaPoravnavaSnimke(t *testing.T) {
 		}
 	}
 	// Dno mora doći iz novije snimke, ne iz starije.
-	if sp.Dno() != 72.81 {
-		t.Errorf("dno %v — mora doći iz novije snimke (72,81)", sp.Dno())
+	if sp.Dno() != 73.64 {
+		t.Errorf("dno %v — mora doći iz novije snimke (73,64)", sp.Dno())
 	}
 	// Lijeva obala mora doći iz starije, jer je novija ne pokriva.
 	najvisa := sp.Tocke[0].Visina
@@ -2414,13 +2414,13 @@ func TestSpajanjeProfilaPoravnavaSnimke(t *testing.T) {
 			najvisa = tc.Visina
 		}
 	}
-	if najvisa != 90.11 {
-		t.Errorf("najviša točka %v — mora doći iz starije snimke (90,11)", najvisa)
+	if najvisa != 91.48 {
+		t.Errorf("najviša točka %v — mora doći iz starije snimke (91,48)", najvisa)
 	}
-	// Poravnanje: nova točka sa stacionaže 95 mora sjesti na 199,5.
+	// Poravnanje: nova točka sa stacionaže 95 mora sjesti na 192,5.
 	nasao := false
 	for _, tc := range sp.Tocke {
-		if tc.Visina == 72.81 && tc.Stacionaza == 199.5 {
+		if tc.Visina == 73.64 && tc.Stacionaza == 192.5 {
 			nasao = true
 		}
 	}

@@ -87,7 +87,7 @@ func TestPINGreskePrijaveNaCekanju(t *testing.T) {
 
 	c := naCekanju(t, o.prijava(tunel, "ana", "anina-lozinka"))
 	w := o.upisi(tunel, c, "nije-kod", false)
-	if w.Code != http.StatusOK || !strings.HasPrefix(w.Body.String(), "Upišite PIN od 6 znamenki ili kod oblika R3-XXXX-XXXX ili P-XXXX-XXXX.|") ||
+	if w.Code != http.StatusOK || !strings.HasPrefix(w.Body.String(), "Upiši PIN od 6 znamenki ili kod oblika R3-XXXX-XXXX ili P-XXXX-XXXX.|") ||
 		kolacic(w, imeKolacicaPrijave) != nil || kolacicSesije(w) != nil {
 		t.Errorf("kod krivog oblika: %d %q", w.Code, w.Body.String())
 	}
@@ -106,7 +106,7 @@ func TestPINGreskePrijaveNaCekanju(t *testing.T) {
 		t.Fatal(err)
 	}
 	w = o.upisi(tunel, c, "123456", false)
-	if w.Code != http.StatusInternalServerError || !strings.HasPrefix(w.Body.String(), "Prijava nije uspjela. Pokušajte ponovno ili se prijavite iz ureda.|") ||
+	if w.Code != http.StatusInternalServerError || !strings.HasPrefix(w.Body.String(), "Prijava nije uspjela. Pokušaj ponovno ili se prijavi iz ureda.|") ||
 		kolacicSesije(w) != nil {
 		t.Errorf("osoba koje više nema: %d %q", w.Code, w.Body.String())
 	}
@@ -167,7 +167,7 @@ func TestProvjeraPrijaveModuli(t *testing.T) {
 	// unos u arhivu jedne letve nije iza modula (Odluke (30. 10. 2026.), 5),
 	// pa skriveni modul glumi izvori arhive
 	w := mwZahtjev(h, http.MethodGet, "/administracija/izvori", sesija.ID.String())
-	if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "nije uključen za vaš račun") || z.pozvan {
+	if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "nije uključen za tvoj račun") || z.pozvan {
 		t.Errorf("skriveni modul: %d %q, rukovatelj pozvan %v", w.Code, w.Body.String(), z.pozvan)
 	}
 	// isti skriveni modul ne zatvara unos u arhivu: prava na letvu provjerava
@@ -211,7 +211,7 @@ func TestPINKodoviZakljucaniNakonDesetKrivih(t *testing.T) {
 		}
 	}
 	if w.Code != http.StatusTooManyRequests || kolacicSesije(w) != nil ||
-		!strings.HasPrefix(w.Body.String(), "Previše krivih kodova u zadnjih sat vremena; pokušajte ponovno za sat.|") {
+		!strings.HasPrefix(w.Body.String(), "Previše krivih kodova u zadnjih sat vremena; pokušaj ponovno za sat.|") {
 		t.Errorf("deseti krivi unos: %d %q", w.Code, w.Body.String())
 	}
 }

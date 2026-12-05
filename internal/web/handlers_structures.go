@@ -247,14 +247,14 @@ func (h *StructuresHandler) ShowStructureForm(w http.ResponseWriter, r *http.Req
 			return
 		}
 		if !h.structureService.CanEdit(data.Permissions, st) {
-			http.Error(w, "Nemate pravo uređivati ovaj objekt", http.StatusForbidden)
+			http.Error(w, "Nemaš pravo uređivati ovaj objekt", http.StatusForbidden)
 			return
 		}
 		data.Structure, data.IsEdit = st, true
 		h.oznaciRegistar(&data)
 	} else {
 		if !h.structureService.CanCreate(data.Permissions) {
-			http.Error(w, "Nemate pravo dodavati objekte", http.StatusForbidden)
+			http.Error(w, "Nemaš pravo dodavati objekte", http.StatusForbidden)
 			return
 		}
 		st := &models.Structure{Kind: models.StructureKindPumpingStation, ZeroDatumSystem: "TRST"}

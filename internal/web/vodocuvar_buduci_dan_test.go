@@ -331,7 +331,7 @@ func TestObrazacListaPoCrtezu(t *testing.T) {
 		`class="povratna-poveznica">← Moja knjiga`, `>u pisanju</span>`, `data-naziv-stranice="Dnevni list"`,
 		`action="/vodocuvar/spremi"`, `name="datum"`, `name="od"`, `name="do"`, `name="prilike"`, `name="naredbe"`, `id="opis" name="opis"`, `name="zapazanja"`,
 		`name="zadatak_status_` + z.ID + `"`, `name="zadatak_obavljeno_` + z.ID + `"`, `for="zadatak_obavljeno_` + z.ID + `"`,
-		"Što je napravljeno ili zašto nije", "Ostale naredbe", "npr. što ste primijetili", "upisao Ana Anić",
+		"Što je napravljeno ili zašto nije", "Ostale naredbe", "npr. što je primijećeno", "upisao Ana Anić",
 	} {
 		if !strings.Contains(danas, x) {
 			t.Errorf("obrazac za danas nema %q", x)

@@ -74,14 +74,11 @@ type UzbunaSnijega struct {
 func alatGetRain(iz IzvoriPrognoze) Alat {
 	return Alat{
 		Ime: "get_rain",
-		Opis: "Kiša po međuslivovima (mm): s kojom je računalo izdanje prognoze, pala u zadnjih 7 dana i " +
-			"prognozirana za sljedećih 6 po danima, i kako je sada na kartici Jače oborine: palo u 24 i 72 h, " +
-			"očekuje se u 48 h, razina (level 0 bez upozorenja, 1 žuto, 2 narančasto, 3 crveno; isto riječima u " +
-			"level_color), koliko je to rijetko, pragovi kartice i najveći porast letava u dnevnoj prognozi. " +
-			"by_day je kiša svakog dana posebno, ne zbroj. Zadano zadnje izdanje.",
+		Opis: "Zovi za kišu po međuslivovima: koliko je palo, koliko se očekuje i upozorenje Jače oborine. " +
+			"by_day je kiša svakog dana posebno, ne zbroj. Snijeg daje get_snow, led get_ice.",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
-			`"issued_at":{"type":"string","description":"sat izdanja, npr. 2026-03-10T07:00 (naše vrijeme); zadano zadnje"}},` +
+			`"issued_at":{"type":"string","description":"sat izdanja, YYYY-MM-DDTHH:MM (naše vrijeme); zadano zadnje; mijenja samo issue, card je uvijek sadašnja"}},` +
 			`"additionalProperties":false}`),
 		Izvedi: iz.getRain,
 	}
@@ -89,12 +86,8 @@ func alatGetRain(iz IzvoriPrognoze) Alat {
 
 func alatGetSnow(iz IzvoriPrognoze) Alat {
 	return Alat{
-		Ime: "get_snow",
-		Opis: "Snijeg u Alpama kao kartica Snijeg u Alpama: po rijeci (Drava, Dunav) i alpskom međuslivu (Gornja " +
-			"Drava, Mura, Inn i Salzach, Traun i Enns) snijeg na tlu u mm vode iz SNOWGRID-a, razina prema " +
-			"pragovima za 3, 5 i 10 zima, koliki je udio istog doba ranijih godina manji (riječima u " +
-			"same_season_note), i je li upaljena uzbuna „Kiša i topljenje na puno snijega!” s razlogom. " +
-			"how_to_read kaže kako čitati brojke.",
+		Ime:   "get_snow",
+		Opis:  "Zovi za snijeg u Alpama i opasnost od topljenja. Kišu daje get_rain.",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz:   json.RawMessage(`{"type":"object","properties":{},"additionalProperties":false}`),
 		Izvedi: iz.getSnow,

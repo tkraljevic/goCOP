@@ -36,7 +36,7 @@ func TestMtsSpremiVrstuOdbija(t *testing.T) {
 		{"bez naziva", models.VrstaSredstva{Naziv: "  ", Jedinica: "kom", Grupa: models.GrupaAlat}, "mora imati naziv"},
 		{"bez jedinice", models.VrstaSredstva{Naziv: "Kramp", Jedinica: " ", Grupa: models.GrupaAlat}, "jedinicu mjere"},
 		{"nepoznata skupina", models.VrstaSredstva{Naziv: "Kramp", Jedinica: "kom", Grupa: "IGRACKE"}, "Nepoznata skupina"},
-		{"naziv bez slova", models.VrstaSredstva{Naziv: "—", Jedinica: "kom", Grupa: models.GrupaAlat}, "upišite je ručno"},
+		{"naziv bez slova", models.VrstaSredstva{Naziv: "—", Jedinica: "kom", Grupa: models.GrupaAlat}, "upiši je ručno"},
 		{"oznaka zauzeta", models.VrstaSredstva{Naziv: "Lopata", Jedinica: "kom", Grupa: models.GrupaAlat}, "već postoji"},
 	}
 	for _, sl := range slucajevi {
@@ -499,7 +499,7 @@ func TestMtsObrisiVrstu(t *testing.T) {
 		t.Fatal(err)
 	}
 	err := s.ObrisiVrstu(ctx, "lopata")
-	if err == nil || !strings.Contains(err.Error(), "redaka prometa: 1, inventura: 0") || !strings.Contains(err.Error(), "ugasite") {
+	if err == nil || !strings.Contains(err.Error(), "redaka prometa: 1, inventura: 0") || !strings.Contains(err.Error(), "ugasi je") {
 		t.Errorf("vrsta s prometom: %v", err)
 	}
 

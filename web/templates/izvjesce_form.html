@@ -58,7 +58,7 @@
 
   <section class="list-kartica">
     <h2>Vodostaji (protoke)</h2>
-    <p class="form-help">U 07:00 na mjerodavnom vodomjeru, i drugi važni tijekom dana. Redak iz očitanja je označen; upišite što nedostaje.</p>
+    <p class="form-help">U 07:00 na mjerodavnom vodomjeru, i drugi važni tijekom dana. Redak iz očitanja je označen; upiši što nedostaje.</p>
     {{range $v := .Izvjesce.Sadrzaj.Vodostaji}}
     <div class="izv-mreza izv-mreza-vodostaj">
       <div class="form-group"><label class="form-label">Vodomjer{{if .Izvor}} <span class="reg-card-sub">· iz {{.Izvor}}</span>{{end}}</label><input type="hidden" name="vodostaj_station" value="{{.StationID}}"><input type="text" name="vodostaj_postaja" class="form-control" value="{{.Postaja}}" aria-label="Vodomjer"></div>

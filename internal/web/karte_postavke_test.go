@@ -85,7 +85,7 @@ func TestStranicaPostavkiKarata(t *testing.T) {
 	if err := akti.SpremiKartuBezInterneta(context.Background(), &models.UserPermissions{IsGlobalAdmin: true}, &opis); err != nil {
 		t.Fatal(err)
 	}
-	if s := zovi(http.MethodGet, nil, h.ShowPostavkeKarte).Body.String(); !strings.Contains(s, "<dd>Baranja</dd>") || !strings.Contains(s, "nije učitana</span> Učitajte njezin .cop paket ispod.") {
+	if s := zovi(http.MethodGet, nil, h.ShowPostavkeKarte).Body.String(); !strings.Contains(s, "<dd>Baranja</dd>") || !strings.Contains(s, "nije učitana</span> Učitaj njezin .cop paket ispod.") {
 		t.Error("stranica ne pokazuje kartu bez interneta")
 	}
 
@@ -129,7 +129,7 @@ func TestStranicaPostavkiKarata(t *testing.T) {
 
 	v.Set("podloga_1_slojevi", "")
 	w = zovi(http.MethodPost, v, h.HandlePostavkeKarte)
-	if loc := mustUnescape(w.Header().Get("Location")); !strings.Contains(loc, "DOF: za WMS upišite imena slojeva") {
+	if loc := mustUnescape(w.Header().Get("Location")); !strings.Contains(loc, "DOF: za WMS upiši imena slojeva") {
 		t.Errorf("loša podloga: %s", loc)
 	}
 

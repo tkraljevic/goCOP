@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -49,7 +50,7 @@ func TestPokreniPomocnika(t *testing.T) {
 	if strings.Join(imena, ",") != "search_knowledge,whoami,read_help,calculate,list_stations,get_station,get_readings,get_latest_readings,"+
 		"get_forecast,get_forecasts_summary,compare_forecasts,get_rain,get_snow,get_ice,"+
 		"list_sections,get_section,list_structures,get_structure,get_defense_status,list_events,list_watercourses,list_areas,"+
-		"get_history,get_longitudinal_profile,list_regulations,search_regulations,get_regulation_part,get_regulation_history" {
+		"get_history,get_longitudinal_profile,search_regulations,get_regulation_part,get_regulation_history" {
 		t.Errorf("alati na čvoru: %v", imena)
 	}
 	if w := p.Web(); w.MCP == nil || w.Kljucevi == nil || w.Letvica != nil {
@@ -58,6 +59,11 @@ func TestPokreniPomocnika(t *testing.T) {
 	for _, ime := range imena {
 		if !web.ImaNazivAlata(ime) {
 			t.Errorf("alat %s nema naziv za korisnika ispod odgovora Letvice", ime)
+		}
+	}
+	for _, ime := range web.AlatiSNazivom() {
+		if !slices.Contains(imena, ime) {
+			t.Errorf("naziv za alat %s, a alata %s nema na čvoru", ime, ime)
 		}
 	}
 	if err := p.Zatvori(); err != nil {

@@ -40,7 +40,7 @@ type AlarmSnijega struct {
 }
 
 // savjetAlarma je druga rečenica okvira (Odluke 25. 11. 2026.)
-const savjetAlarma = "Ovako je bilo 7–11 dana prije velikih voda 1965., 1975. i 2006. Pratite prognozu vodostaja i pripremite obranu."
+const savjetAlarma = "Ovako je bilo 7–11 dana prije velikih voda 1965., 1975. i 2006. Prati prognozu vodostaja i pripremi obranu."
 
 // SkupinaSnijega su retci jedne rijeke (Drava, Dunav).
 type SkupinaSnijega struct {

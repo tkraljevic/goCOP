@@ -152,13 +152,13 @@ func provjeriTocku(t any) error {
 		return errors.New("koordinate nisu brojevi")
 	}
 	if lon < -180 || lon > 180 || lat < -90 || lat > 90 {
-		return fmt.Errorf("koordinate %.0f, %.0f nisu u stupnjevima — izvezite sloj u WGS84 (EPSG:4326), ne u HTRS96/TM", lon, lat)
+		return fmt.Errorf("koordinate %.0f, %.0f nisu u stupnjevima — izvezi sloj u WGS84 (EPSG:4326), ne u HTRS96/TM", lon, lat)
 	}
 	if lon > 40 && lon < 50 && lat > 10 && lat < 25 {
 		return fmt.Errorf("koordinate %.4f, %.4f izgledaju zamijenjeno — GeoJSON traži dužinu pa širinu", lon, lat)
 	}
 	if lon < 5 || lon > 30 || lat < 40 || lat > 52 {
-		return fmt.Errorf("točka %.4f, %.4f je daleko izvan Podunavlja — provjerite koordinatni sustav", lon, lat)
+		return fmt.Errorf("točka %.4f, %.4f je daleko izvan Podunavlja — provjeri koordinatni sustav", lon, lat)
 	}
 	return nil
 }

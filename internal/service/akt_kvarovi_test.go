@@ -118,7 +118,7 @@ func TestOvjeraSkenomKadNestoNeValja(t *testing.T) {
 		{"akt kojeg nema", o.ovlasti, o.rukovod, uuid.NewString(), sken, ruk, "akt ne postoji"},
 		{"bez prava na akt", nitkoOvl, nitko, a.ID, sken, ruk, service.ErrUnauthorized.Error()},
 		{"sken nije PDF", o.ovlasti, o.rukovod, a.ID, []byte("nije ni PDF ni slika"), ruk, "sken mora biti PDF"},
-		{"potpisnik nije odabran", o.ovlasti, o.rukovod, a.ID, sken, "", "odaberite tko je akt potpisao"},
+		{"potpisnik nije odabran", o.ovlasti, o.rukovod, a.ID, sken, "", "odaberi tko je akt potpisao"},
 		{"potpisnika nema", o.ovlasti, o.rukovod, a.ID, sken, uuid.NewString(), "potpisnik ne postoji"},
 		{"potpisnik ne smije ovjeriti", o.ovlasti, o.rukovod, a.ID, sken, o.vodocuv.ID.String(), "po zaduženjima ne smije ovjeriti"},
 	} {

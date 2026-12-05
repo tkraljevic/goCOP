@@ -129,9 +129,9 @@ func porukaMotrenja(s led.Stanje) string {
 	case !s.Motrenje || s.Postaja.Uzvodna:
 		return ""
 	case s.DanMotrenja.Equal(s.Dan):
-		return fmt.Sprintf("%s: zbroj hladnih dana je %s. Počnite motrenje leda.", s.Postaja.Naziv, brojHRf(math.Round(s.FDD), 0))
+		return fmt.Sprintf("%s: zbroj hladnih dana je %s. Počni motrenje leda.", s.Postaja.Naziv, brojHRf(math.Round(s.FDD), 0))
 	default:
-		return fmt.Sprintf("%s: oko %s zbroj hladnih dana doći će do 20. Pripremite motrenje leda.", s.Postaja.Naziv, datumLeda(s.DanMotrenja))
+		return fmt.Sprintf("%s: oko %s zbroj hladnih dana doći će do 20. Pripremi motrenje leda.", s.Postaja.Naziv, datumLeda(s.DanMotrenja))
 	}
 }
 

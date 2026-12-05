@@ -38,7 +38,7 @@ const (
 	// najviseZnakovaRezultata je granica jednog rezultata alata za model
 	najviseZnakovaRezultata = 12000
 	// najviseZnakovaRezultataUkupno je granica svih rezultata alata u
-	// jednom pitanju: lokalni model (Gemma 4 E4B s adapterom) uči na
+	// jednom pitanju: lokalni model (Qwen s adapterom) uči na
 	// razgovorima do oko 16 000 tokena, a uputa i alati već uzmu oko 7000
 	najviseZnakovaRezultataUkupno = 24000
 	// najviseZnakovaPovijesti je granica ranijih pitanja i odgovora;
@@ -172,29 +172,38 @@ func gotovOdgovor(p Poruka) (string, error) {
 }
 
 // izvedi poziva alat u ime korisnika; greška ide modelu kao tekst, da je
-// može objasniti
+// može objasniti. Rezultat je isti kao na /mcp (JSONRezultata: na vrhu
+// current_time i current_day, uz vremena dan riječima), samo skraćen na
+// granice razgovora.
 func (t *tijekRazgovora) izvedi(ctx context.Context, p PozivAlat) string {
 	ulaz := json.RawMessage(strings.TrimSpace(p.Function.Arguments))
 	if len(ulaz) == 0 || string(ulaz) == "null" {
 		ulaz = json.RawMessage(`{}`)
 	}
 	if !json.Valid(ulaz) {
-		return "Greška: argumenti poziva nisu ispravan JSON."
+		return t.greska("argumenti poziva nisu ispravan JSON.")
 	}
 	ostalo := najviseZnakovaRezultataUkupno - t.procitano
 	if ostalo <= 0 {
-		return "Greška: za ovo pitanje pročitano je dovoljno podataka. Ne zovi više alate, odgovori s onim što imaš."
+		return t.greska("za ovo pitanje pročitano je dovoljno podataka. Ne zovi više alate, odgovori s onim što imaš.")
 	}
 	rez, err := t.r.servis.Pozovi(ctx, t.k, p.Function.Name, ulaz, IzvorLetvica)
 	if err != nil {
-		return "Greška: " + err.Error()
+		return t.greska(err.Error())
 	}
 	t.zapamti(p.Function.Name)
-	b, err := json.Marshal(rez)
+	b, err := t.r.servis.JSONRezultata(rez)
 	if err != nil {
-		return "Greška: odgovor alata nije JSON."
+		return t.greska("odgovor alata nije JSON: " + err.Error())
 	}
 	return skratiRezultat(string(b), min(najviseZnakovaRezultata, ostalo))
+}
+
+// greska je greška alata za model: isti tekst kao na /mcp
+// (GreskaRezultata, s current_time u zadnjem retku), uz „Greška: ” na
+// početku, kako je zapisuje i sakupljač razgovora za učenje
+func (t *tijekRazgovora) greska(poruka string) string {
+	return "Greška: " + t.r.servis.GreskaRezultata(poruka)
 }
 
 // zapamti uspješno pozvan alat, jednom
@@ -216,12 +225,12 @@ func skratiRezultat(s string, granica int) string {
 
 // opisiAlata su alati kako ih model vidi, abecedno po imenu: tako ih
 // slaže i opencode u razgovorima na kojima adapter uči, pa model vidi isti
-// uvod kao u učenju
+// uvod kao u učenju. Shema ulaza je kanonska (kanonskaShema).
 func opisiAlata(alati []Alat) []OpisAlata {
 	out := make([]OpisAlata, 0, len(alati))
 	for _, a := range alati {
 		out = append(out, OpisAlata{Type: "function",
-			Function: FunkcijaAlat{Name: a.Ime, Description: a.Opis, Parameters: a.Ulaz}})
+			Function: FunkcijaAlat{Name: a.Ime, Description: a.Opis, Parameters: kanonskaShema(a.Ulaz)}})
 	}
 	slices.SortFunc(out, func(a, b OpisAlata) int { return strings.Compare(a.Function.Name, b.Function.Name) })
 	return out

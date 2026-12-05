@@ -14,7 +14,7 @@
       var nova = okvir.querySelector('.kartica-naslovne');
       if (nova) { k.replaceWith(nova); } else if (tijelo) { tijelo.innerHTML = t; }
     }).catch(function () {
-      if (tijelo) tijelo.innerHTML = '<p class="kartica-prazna nedostupno">Podaci trenutačno nisu dostupni. Osvježite stranicu za koju minutu.</p>';
+      if (tijelo) tijelo.innerHTML = '<p class="kartica-prazna nedostupno">Podaci trenutačno nisu dostupni. Osvježi stranicu za koju minutu.</p>';
     });
   });
 })();

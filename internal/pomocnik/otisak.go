@@ -63,6 +63,26 @@ func JSONBezRazmaka(v any) ([]byte, error) {
 	return bytes.TrimSuffix(buf.Bytes(), []byte("\n")), nil
 }
 
+// kanonskaShema je shema ulaza alata s ključevima abecedno na svim
+// razinama, bez razmaka i bez HTML zamjena, a brojevi ostaju kako su
+// napisani. Sakupljač razgovora za učenje i ispit slažu shemu isto, pa model
+// u programu i u učenju vidi isti tekst alata, a otisak sakupljača jednak je
+// otisku izdanja (dogovor s AI TRENINGOM, 5. 12. 2026.). Shema koja se ne da
+// pročitati ostaje kakva jest.
+func kanonskaShema(ulaz json.RawMessage) json.RawMessage {
+	dec := json.NewDecoder(bytes.NewReader(ulaz))
+	dec.UseNumber()
+	var v any
+	if err := dec.Decode(&v); err != nil {
+		return ulaz
+	}
+	b, err := JSONBezRazmaka(v)
+	if err != nil {
+		return ulaz
+	}
+	return b
+}
+
 // StanjeOtiska kaže je li model učen za ovo izdanje
 type StanjeOtiska int
 

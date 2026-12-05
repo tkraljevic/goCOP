@@ -39,7 +39,7 @@ func TestPregledNizaOdbija(t *testing.T) {
 		{"bez vremena i broja", o.pero, o.peroOvl, datoteka("satni.csv", "a;b\nc;d\ne;f\n"), http.StatusOK,
 			"ni u jednom retku se ne čitaju vrijeme i vrijednost jedno uz drugo"},
 		{"tuđa letva iz naziva", o.ana, o.anaOvl, datoteka("drugovo_probni_vodostaj_dnevni.csv", dnevniPrimjerova), http.StatusOK,
-			"letva drugovo nije na vašim dionicama — njezine podatke uvozi administrator njezina područja"},
+			"letva drugovo nije na tvojim dionicama — njezine podatke uvozi administrator njezina područja"},
 	} {
 		t.Run(s.opis, func(t *testing.T) {
 			w := odgovor(o.h.PregledUvoza, s.r, s.u, s.p)

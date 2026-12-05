@@ -15,7 +15,7 @@ const NajviseMemorije = 256 << 20
 
 // ErrPrevelikaSlika znači da bi za čitanje slike trebalo više od
 // NajviseMemorije
-var ErrPrevelikaSlika = errors.New("slika je prevelika (previše točaka); snimite je ili skenirajte manjom razlučivošću")
+var ErrPrevelikaSlika = errors.New("slika je prevelika (previše točaka); snimi je ili skeniraj manjom razlučivošću")
 
 // istodobnaCitanja je koliko se slika smije čitati u isto vrijeme, da više
 // zahtjeva zajedno ne zauzme višestruku granicu

@@ -37,7 +37,7 @@
 <section class="os-tajna" aria-labelledby="os-tajna-lozinka">
   <h2 id="os-tajna-lozinka">{{icon "key-round"}} Privremena lozinka za {{.User.FullName}}</h2>
   <p class="os-tajna-vrijednost">{{.TempPassword}}</p>
-  <p>Pročitajte je toj osobi. Prikazuje se samo sada; program je više ne zna, pamti samo njezin sažetak.
+  <p>Pročitaj je toj osobi. Prikazuje se samo sada; program je više ne zna, pamti samo njezin sažetak.
   Pri prijavi mora postaviti svoju lozinku, a dotadašnje prijave te osobe su ugašene.
   Njezin osobni potpisni ključ, ako ga je imala, uklonjen je: novi napravi na profilu nakon promjene lozinke.</p>
 </section>
@@ -49,8 +49,8 @@
   <p class="os-tajna-vrijednost">{{.TempKod}}</p>
   <p>Upisuje se umjesto PIN-a, nakon lozinke, kad se prijavljuje izvana. Vrijedi za jednu prijavu, do {{vrijemeHR .TempKodIstjece}}.
   Prikazuje se samo sada; program pamti samo njegov sažetak.
-  <strong>Kod vrijedi samo na ovom čvoru{{if .TempKodCvor}} (<span class="mono">{{.TempKodCvor}}</span>){{end}}</strong>: za prijavu izvana izdajte ga na javnom čvoru,
-  kroz koji se osoba prijavljuje izvana.</p>
+  <strong>Kod vrijedi samo na ovom računalu{{if .TempKodCvor}} (<span class="mono">{{.TempKodCvor}}</span>){{end}}</strong>: za prijavu izvana izdaj ga na stalnom računalu,
+  kroz koje se osoba prijavljuje izvana.</p>
 </section>
 {{end}}
 
@@ -68,7 +68,7 @@
     <p class="os-pin" id="pin-adresa">{{icon "shield"}} <strong>PIN za prijavu izvana</strong>
       {{if eq .Vrsta "domena"}}ide na ovu adresu (@{{.Domena}}).
       {{else if eq .Vrsta "potvrdena"}}ide na ovu adresu izvan @{{.Domena}}: potvrdio ju je administrator {{.Potvrdio}}{{if .PotvrdenoTekst}}, {{.PotvrdenoTekst}}{{else}}.{{end}}
-      {{else if eq .Vrsta "nepotvrdena"}}ne ide na ovu adresu: nije @{{.Domena}}, a administrator je nije potvrdio. {{if $.PotvrdaAdrese}}Ako pripada ovoj osobi (npr. djelatniku tvrtke izvođača), potvrdite je u uređivanju profila.{{else}}Potvrđuje je globalni administrator.{{end}}
+      {{else if eq .Vrsta "nepotvrdena"}}ne ide na ovu adresu: nije @{{.Domena}}, a administrator je nije potvrdio. {{if $.PotvrdaAdrese}}Ako pripada ovoj osobi (npr. djelatniku tvrtke izvođača), potvrdi je u uređivanju profila.{{else}}Potvrđuje je globalni administrator.{{end}}
       {{else if eq .Vrsta "zajednicka"}}ne ide na ovu adresu: istu adresu ima još jedan aktivni račun{{if .Potvrdio}}, iako ju je potvrdio administrator {{.Potvrdio}}{{end}}.
       {{else if eq .Vrsta "nema"}}nema kamo ići: nema adrese.
       {{else}}ne ide na ovu adresu: nije ispravna.{{end}}
@@ -87,13 +87,13 @@
       <button type="submit" class="os-tekst-gumb">Poništi lozinku</button>
       {{if .DrugiKorak}}<label class="os-kvacica"><input type="checkbox" name="i_kod" value="1"> i kod za prijavu izvana</label>{{end}}
     </div>
-    {{if and .Izvana (or .PravoAdministratora .DrugiKorak)}}<input type="password" name="lozinka_racuna" class="form-control" placeholder="Lozinka vašeg računa" autocomplete="current-password" aria-label="Lozinka vašeg računa" title="Izvana se lozinka globalnog administratora poništava, a kod za prijavu izdaje samo uz lozinku vašeg računa"{{if .PravoAdministratora}} required{{end}}>{{end}}
+    {{if and .Izvana (or .PravoAdministratora .DrugiKorak)}}<input type="password" name="lozinka_racuna" class="form-control" placeholder="Lozinka tvog računa" autocomplete="current-password" aria-label="Lozinka tvog računa" title="Izvana se lozinka globalnog administratora poništava, a kod za prijavu izdaje samo uz lozinku tvog računa"{{if .PravoAdministratora}} required{{end}}>{{end}}
     <p>Za osobu koja je zaboravila lozinku. Prijave se gase, a osobni potpisni ključ uklanja.</p>
   </form>
   {{if .DrugiKorak}}
   <form method="POST" action="/users/{{.User.ID}}/kod-prijave" class="os-radnja" onsubmit="return confirm('Izdati {{.User.FullName}} privremeni kod za prijavu izvana? Vrijedi 24 sata i za jednu prijavu, uz njezinu lozinku; stariji neiskorišteni kod prestaje vrijediti.')">
     <div class="os-radnja-red"><button type="submit" class="os-tekst-gumb">Privremeni kod za prijavu</button></div>
-    {{if .Izvana}}<input type="password" name="lozinka_racuna" class="form-control" placeholder="Lozinka vašeg računa" autocomplete="current-password" aria-label="Lozinka vašeg računa" title="Izvana se kod za prijavu izdaje samo uz lozinku vašeg računa" required>{{end}}
+    {{if .Izvana}}<input type="password" name="lozinka_racuna" class="form-control" placeholder="Lozinka tvog računa" autocomplete="current-password" aria-label="Lozinka tvog računa" title="Izvana se kod za prijavu izdaje samo uz lozinku tvog računa" required>{{end}}
     <p>Kad PIN ne stiže: kod zamjenjuje PIN za jednu prijavu izvana, 24 sata.</p>
   </form>
   {{end}}
@@ -127,7 +127,7 @@
               onsubmit="return confirm('Opozvati zaduženje „{{.Title}}“? Nestaje s profila, a ostaje u povijesti.')">
           <input type="hidden" name="duty_id" value="{{.ID}}">
           <input type="hidden" name="user_id" value="{{$.User.ID}}">
-          {{if and $.Izvana (eq .Role.RazinaUprave 1)}}<input type="password" name="lozinka_racuna" class="form-control" placeholder="Lozinka vašeg računa" autocomplete="current-password" aria-label="Lozinka vašeg računa" title="Izvana se zaduženje uprave organizacije opoziva samo uz lozinku vašeg računa" required>{{end}}
+          {{if and $.Izvana (eq .Role.RazinaUprave 1)}}<input type="password" name="lozinka_racuna" class="form-control" placeholder="Lozinka tvog računa" autocomplete="current-password" aria-label="Lozinka tvog računa" title="Izvana se zaduženje uprave organizacije opoziva samo uz lozinku tvog računa" required>{{end}}
           <button type="submit" class="os-ikona-gumb" title="Opozovi zaduženje" aria-label="Opozovi zaduženje {{.Title}}">{{icon "x"}}</button>
         </form>
         {{end}}
@@ -136,7 +136,7 @@
     {{end}}
   </div>
   {{else}}
-  <div class="reg-empty">Nema aktivnih zaduženja.{{if .CanManage}} Dodajte prvo poveznicom gore.{{end}}</div>
+  <div class="reg-empty">Nema aktivnih zaduženja.{{if .CanManage}} Dodaj prvo poveznicom gore.{{end}}</div>
   {{end}}
   {{if .Prijasnja}}
   <details class="os-prijasnja">
@@ -177,20 +177,20 @@
   <h2 id="os-odlazak">Odlazak iz službe</h2>
   <div>
     {{if .User.IzvanSluzbe}}
-    <p style="margin:0; font-size:0.9rem;"><strong>{{.User.OpisOdlaska}}</strong> Račun ostaje s isključenom prijavom, da očitanja i upisi zadrže ime. Ako se osoba vrati, uključite joj prijavu u uređivanju profila i dodijelite zaduženja iznova.</p>
+    <p style="margin:0; font-size:0.9rem;"><strong>{{.User.OpisOdlaska}}</strong> Račun ostaje s isključenom prijavom, da očitanja i upisi zadrže ime. Ako se osoba vrati, uključi joj prijavu u uređivanju profila i dodijeli zaduženja iznova.</p>
     {{else}}
-    <p style="margin:0 0 0.75rem; font-size:0.9rem;">Kad osoba ode u mirovinu ili iz službe, ovdje to zabilježite: prijava se isključi, a sva zaduženja opozovu. Račun i njezini upisi ostaju, a u Događanjima se vidi tko je i kada zabilježio odlazak.</p>
+    <p style="margin:0 0 0.75rem; font-size:0.9rem;">Kad osoba ode u mirovinu ili iz službe, ovdje to zabilježi: prijava se isključi, a sva zaduženja opozovu. Račun i njezini upisi ostaju, a u Događanjima se vidi tko je i kada zabilježio odlazak.</p>
     <form method="POST" action="/users/{{.User.ID}}/odlazak" class="d-flex flex-wrap gap-2 items-end" onsubmit="return confirm('Zabilježiti odlazak: {{.User.FullName}} se više neće moći prijaviti, a sva zaduženja bit će opozvana?')">
       <label class="form-label m-0">Razlog
         <select name="razlog" class="form-control" required>
-          <option value="">Odaberite</option>
+          <option value="">Odaberi</option>
           {{range .RazloziOdlaska}}<option value="{{.}}">{{.Label}}</option>{{end}}
         </select>
       </label>
       <label class="form-label m-0">Dan odlaska
         <input type="date" name="dan" class="form-control" value="{{.Danas}}" max="{{.Danas}}" required>
       </label>
-      {{if and .Izvana .PravoAdministratora}}<input type="password" name="lozinka_racuna" class="form-control" placeholder="Lozinka vašeg računa" autocomplete="current-password" aria-label="Lozinka vašeg računa" title="Izvana se odlazak osobe s pravom globalnog administratora bilježi samo uz lozinku vašeg računa" style="max-width:220px;" required>{{end}}
+      {{if and .Izvana .PravoAdministratora}}<input type="password" name="lozinka_racuna" class="form-control" placeholder="Lozinka tvog računa" autocomplete="current-password" aria-label="Lozinka tvog računa" title="Izvana se odlazak osobe s pravom globalnog administratora bilježi samo uz lozinku tvog računa" style="max-width:220px;" required>{{end}}
       <button type="submit" class="btn btn-sm btn-secondary min-h-40">{{icon "log-out"}} Zabilježi odlazak</button>
     </form>
     {{end}}
@@ -205,7 +205,7 @@
     <p style="margin:0 0 0.75rem; font-size:0.9rem;">Ovim se računom nitko nije prijavio, pa se smije obrisati: nestaje s popisa i sa svih dionica. Račun koji je radio ne briše se, njemu se isključi prijava u uređivanju profila, da očitanja i upisi zadrže ime.</p>
     <form method="POST" action="/users/delete" onsubmit="return confirm('Obrisati profil djelatnika {{.User.FullName}}?')">
       <input type="hidden" name="user_id" value="{{.User.ID}}">
-      {{if and .Izvana .PravoAdministratora}}<input type="password" name="lozinka_racuna" class="form-control mb-2" placeholder="Lozinka vašeg računa" autocomplete="current-password" aria-label="Lozinka vašeg računa" title="Izvana se račun globalnog administratora briše samo uz lozinku vašeg računa" style="max-width:220px;" required>{{end}}
+      {{if and .Izvana .PravoAdministratora}}<input type="password" name="lozinka_racuna" class="form-control mb-2" placeholder="Lozinka tvog računa" autocomplete="current-password" aria-label="Lozinka tvog računa" title="Izvana se račun globalnog administratora briše samo uz lozinku tvog računa" style="max-width:220px;" required>{{end}}
       <button type="submit" class="btn btn-sm btn-brisi min-h-40">{{icon "trash"}} Obriši profil</button>
     </form>
   </div>

@@ -63,7 +63,7 @@ func TestOdbijenoPokretanje(t *testing.T) {
 	stara := verzijaPrograma
 	SetVerzijaPrograma("0.0.35-alfa (86f791c)")
 	defer SetVerzijaPrograma(stara)
-	h := OdbijenoPokretanje("Čvor se ne pokreće: nema ključa čvora /data/node-key.\nŠto učiniti: vratite ga.")
+	h := OdbijenoPokretanje("Program se ne pokreće: nema ključa računala /data/node-key.\nŠto učiniti: vratite ga.")
 
 	zahtjev := func(put, adresa, zaglavlje string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(http.MethodGet, put, nil)
@@ -82,7 +82,7 @@ func TestOdbijenoPokretanje(t *testing.T) {
 	if err := json.NewDecoder(w.Body).Decode(&z); err != nil || w.Code != http.StatusOK {
 		t.Fatalf("/zdravlje: %d %v", w.Code, err)
 	}
-	if z != (Zdravlje{Izdanje: "0.0.35-alfa", Radi: true, Odbijeno: "Čvor se ne pokreće: nema ključa čvora /data/node-key."}) {
+	if z != (Zdravlje{Izdanje: "0.0.35-alfa", Radi: true, Odbijeno: "Program se ne pokreće: nema ključa računala /data/node-key."}) {
 		t.Errorf("/zdravlje: %+v", z)
 	}
 	if w := zahtjev("/zdravlje", "127.0.0.1:50000", ZaglavljeCloudflare); w.Code != http.StatusNotFound {
@@ -103,7 +103,7 @@ func TestOdbijenoPokretanje(t *testing.T) {
 		{"192.168.1.5:50000", ""},
 	} {
 		w := zahtjev("/", s.adresa, s.zaglavlje)
-		if w.Code != http.StatusServiceUnavailable || strings.Contains(w.Body.String(), "/data") || !strings.Contains(w.Body.String(), "Čvor se ne pokreće") {
+		if w.Code != http.StatusServiceUnavailable || strings.Contains(w.Body.String(), "/data") || !strings.Contains(w.Body.String(), "Program se ne pokreće") {
 			t.Errorf("izvana (%s %s): %d %q", s.adresa, s.zaglavlje, w.Code, w.Body.String())
 		}
 	}

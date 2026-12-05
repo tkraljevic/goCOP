@@ -163,7 +163,7 @@ func TestAdministracijaKarticePratePrava(t *testing.T) {
 	for _, href := range []string{"/administracija/telemetrija", "/administracija/izvori", "/administracija/uvoz-niza", "/moduli",
 		"/administracija/nazivi", "/administracija/sudionici", "/administracija/opcije", "/administracija/tema", "/administracija/karte",
 		"/administracija/posta", "/administracija/obracun", "/administracija/potpisi", "/administracija/zig", "/administracija/uvozi",
-		"/prognoze/postavke", "/organizacija", "/users", "/administracija/prijava-izvana", "/administracija/potrosnja"} {
+		"/prognoze/postavke", "/organizacija", "/users", "/administracija/prijava-izvana", "/administracija/potrosnja", "/administracija/baza"} {
 		if strings.Contains(html, `href="`+href+`"`) {
 			t.Errorf("Ana vidi karticu %s", href)
 		}
@@ -173,8 +173,8 @@ func TestAdministracijaKarticePratePrava(t *testing.T) {
 			t.Errorf("Ana vidi skupinu %s bez ijedne kartice", id)
 		}
 	}
-	if n := strings.Count(skupinaNaStranici(html, "skupina-mreza"), `class="dash-card"`); n != 4 {
-		t.Errorf("Ana u skupini mreže vidi %d kartica, a treba 4", n)
+	if n := strings.Count(skupinaNaStranici(html, "skupina-mreza"), `class="dash-card"`); n != 3 {
+		t.Errorf("Ana u skupini mreže vidi %d kartica, a treba 3", n)
 	}
 
 	// s modulom Registri vidi Administrativnu organizaciju, i samo nju u Ustroju
@@ -223,8 +223,8 @@ func TestPrviKoraciDokUstrojNijeGotov(t *testing.T) {
 			t.Errorf("Prvi koraci nemaju %s", href)
 		}
 	}
-	if strings.Count(koraci, "bez-provjere") != 2 || strings.Count(koraci, "pogledajte sami</span>") != 2 {
-		t.Error("Uvozi i Uloge moraju stajati bez kvačice, uz „pogledajte sami”")
+	if strings.Count(koraci, "bez-provjere") != 2 || strings.Count(koraci, "pogledaj</span>") != 2 {
+		t.Error("Uvozi i Uloge moraju stajati bez kvačice, uz „pogledaj”")
 	}
 
 	// nazivi spremljeni: kvačica samo uz njih

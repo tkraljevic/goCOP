@@ -229,7 +229,7 @@ func TestKlijentBezSlojaGledaIme(t *testing.T) {
 // Čvor koji se ne pokreće daje cijeli razlog samo zahtjevu s ovog računala
 // na localhost ili adresu petlje
 func TestOdbijenoPokretanjeGledaIme(t *testing.T) {
-	h := OdbijenoPokretanje("Čvor se ne pokreće: nema ključa čvora /data/node-key.")
+	h := OdbijenoPokretanje("Program se ne pokreće: nema ključa računala /data/node-key.")
 	for host, cijeli := range map[string]bool{"x.primjer.hr": false, "x.local": false, "localhost:1160": true, "127.0.0.1:1160": true} {
 		r := httptest.NewRequest(http.MethodGet, "/", nil)
 		r.RemoteAddr, r.Host = "127.0.0.1:40000", host

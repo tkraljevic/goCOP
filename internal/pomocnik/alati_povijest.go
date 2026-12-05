@@ -3,8 +3,6 @@ package pomocnik
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"fmt"
 	"math"
 	"strings"
 	"time"
@@ -44,7 +42,7 @@ func AlatiPovijesti(iz IzvoriPovijesti) []Alat {
 
 // ErrNemaProfila: za traženi vodotok stranica Prognoze ne crta uzdužni
 // profil
-var ErrNemaProfila = errors.New("za taj vodotok nema uzdužnog profila")
+var ErrNemaProfila error = &GreskaUpita{Poruka: "Uzdužnog profila nema za vodu"}
 
 // UpitPovijesti je razina za „kad je zadnji put bilo ovoliko”: zadana ili
 // (Razina nil) sadašnji vodostaj; smjer iznad, ispod ili oba (prazno), i
@@ -112,16 +110,14 @@ const najviseValova = 10
 func alatGetHistory(iz IzvoriPovijesti) Alat {
 	return Alat{
 		Ime: "get_history",
-		Opis: "Povijest letve kao kartica i historijat letve: zabilježeni ekstremi i rekord iz registra, najviši i " +
-			"najniži vodostaj iz niza u arhivi i iz očitanja (s datumom i izvorom), povratni vodostaji, zadnji dan kad je " +
-			"vodostaj bio na zadanoj razini ili iznad (ispod) nje — zadano sadašnji vodostaj, oba smjera — i valovi " +
-			"obrane izračunati iz niza po pragovima letve. Letva bez niza u arhivi daje samo registar i očitanja.",
+		Opis: "Zovi za daleku prošlost letve: povratne vodostaje, kad je zadnji put bilo ovoliko i valove iz arhive. " +
+			"Za zadnje dane get_readings, za najviši i najniži vodostaj get_station; val iz arhive nije proglašena obrana.",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
-			`"station":{"type":"string","description":"id, šifra ili ime letve iz list_stations"},` +
-			`"level_cm":{"type":"number","description":"razina za „kad je zadnji put bilo ovoliko”, vodostaj na letvi; zadano sadašnji"},` +
-			`"direction":{"type":"string","enum":["above","below"],"description":"na razini ili iznad (above), ili ispod (below); zadano oba"},` +
-			`"until":{"type":"string","description":"gledaj samo do tog dana, npr. 2013-12-31; zadano do kraja niza"}},` +
+			`"station":{"type":"string","description":"šifra ili ime letve"},` +
+			`"level_cm":{"type":"number","description":"vodostaj za „kad je zadnji put”; zadano sadašnji"},` +
+			`"direction":{"type":"string","enum":["above","below"],"description":"above ili below; zadano oba"},` +
+			`"until":{"type":"string","description":"gledaj samo do tog dana"}},` +
 			`"required":["station"],"additionalProperties":false}`),
 		Izvedi: iz.getHistory,
 	}
@@ -291,7 +287,7 @@ func (iz IzvoriPovijesti) getHistory(ctx context.Context, _ Korisnik, ulaz json.
 func (u upitPovijesti) upit() (UpitPovijesti, error) {
 	out := UpitPovijesti{Razina: u.LevelCm, Smjer: strings.TrimSpace(u.Direction)}
 	if out.Smjer != "" && out.Smjer != SmjerIznad && out.Smjer != SmjerIspod {
-		return out, fmt.Errorf("smjer %q nije above ni below", u.Direction)
+		return out, upita("Parametar direction je above ili below, a ne „%s”. Pozovi ponovno ili ga izostavi.", u.Direction)
 	}
 	if strings.TrimSpace(u.Until) != "" {
 		do, err := procitajTrenutak(u.Until, true)
@@ -472,15 +468,14 @@ type VrijednostTermina struct {
 func alatGetLongitudinalProfile(iz IzvoriPovijesti) Alat {
 	return Alat{
 		Ime: "get_longitudinal_profile",
-		Opis: "Uzdužni profil vodotoka kao na stranici Prognoze: letve nizvodno sa stacionažom (rkm), jutarnjim " +
-			"vodostajem u 7 h, vodostajem u odabranom terminu (sada, +12 h ili dan u 7 h, s rasponom prognoze), " +
-			"odstupanjem od nule crteža (medijan vode zadnjih dana) i od medijana deset godina, i stadijem po pragovima " +
-			"letve sada. Letve koje stranica izostavlja daje s razlogom. Zadano zadnje izdanje i termin sada.",
+		Opis: "Zovi za val uzduž rijeke, npr. Drave ili Dunava: letve redom nizvodno, sada ili u terminu prognoze. " +
+			"Nula (zero_cm, vs_zero_cm) je medijan vode zadnjih dana, ne nula letve. Za stanje letava bez " +
+			"redoslijeda uz rijeku get_latest_readings.",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
 			`"water":{"type":"string","description":"vodotok, npr. Drava ili Dunav"},` +
-			`"term":{"type":"string","enum":["sada","12h","1","2","3","4","5","6"],"description":"termin: sada (zadnje mjerenje), 12h ili dan 1–6 u 7 h; zadano sada"},` +
-			`"issued_at":{"type":"string","description":"sat izdanja, npr. 2026-03-10T07:00 (naše vrijeme); zadano zadnje izdanje, a sat bez izdanja daje najbliže ranije"}},` +
+			`"term":{"type":"string","enum":["sada","12h","1","2","3","4","5","6"],"description":"sada, 12h ili dan 1–6 u 7 h; zadano sada"},` +
+			`"issued_at":{"type":"string","description":"sat izdanja, YYYY-MM-DDTHH:MM (naše vrijeme); zadano zadnje izdanje; sat bez izdanja daje najbliže ranije"}},` +
 			`"required":["water"],"additionalProperties":false}`),
 		Izvedi: iz.getLongitudinalProfile,
 	}
@@ -540,7 +535,7 @@ func (iz IzvoriPovijesti) getLongitudinalProfile(ctx context.Context, _ Korisnik
 		return nil, err
 	}
 	if u.Water = strings.TrimSpace(u.Water); u.Water == "" {
-		return nil, errors.New("vodotok nije zadan")
+		return nil, upita("Nedostaje obavezni parametar water (Drava ili Dunav). Pozovi ponovno s njim.")
 	}
 	sat, err := trenutakIli(u.IssuedAt, false, time.Time{})
 	if err != nil {
@@ -576,7 +571,8 @@ func terminProfila(termini []TerminProfila, oznaka string) (TerminProfila, error
 			return t, nil
 		}
 	}
-	return TerminProfila{}, fmt.Errorf("termin %q nije na profilu; ima ih: sada, 12h i dani 1–%d", oznaka, max(len(termini)-2, 0))
+	return TerminProfila{}, upita("Termina „%s” nema na profilu; termini su: sada, 12h i dani 1–%d. Pozovi ponovno s jednim od njih.",
+		oznaka, max(len(termini)-2, 0))
 }
 
 func terminJa(t TerminProfila) TerminJaProfila {

@@ -119,7 +119,7 @@ func TestUpravaNePotvrdujeUpisIzvodjaca(t *testing.T) {
 		t.Fatal(err)
 	}
 	o.svc.SetPovijestZaduzenja(izvodjacIDezurni(izvodjac))
-	if err := o.svc.PotvrdiDezurstvo(ctx, o.uprava, o.ovlUprav, o.dnevnik, stari.ID, ""); err == nil || !strings.Contains(err.Error(), "maknite ga iz plana") {
+	if err := o.svc.PotvrdiDezurstvo(ctx, o.uprava, o.ovlUprav, o.dnevnik, stari.ID, ""); err == nil || !strings.Contains(err.Error(), "makni ga iz plana") {
 		t.Errorf("uprava potvrđuje upis izvođača: %v", err)
 	}
 	drugiOpis := models.OpisiRada[len(models.OpisiRada)-1].Opis

@@ -14,16 +14,16 @@
 
   var HR = {
     tooltips: {
-      placeMarker: 'Kliknite za novu točku',
-      firstVertex: 'Kliknite za prvu točku',
-      continueLine: 'Kliknite za sljedeću točku',
-      finishLine: 'Kliknite zadnju točku ili pritisnite Završi',
-      finishPoly: 'Kliknite prvu točku da zatvorite poligon',
-      finishRect: 'Kliknite za kraj',
-      startCircle: 'Kliknite za središte',
-      finishCircle: 'Kliknite za polumjer',
-      placeCircleMarker: 'Kliknite za točku',
-      placeText: 'Kliknite za tekst'
+      placeMarker: 'Klikni za novu točku',
+      firstVertex: 'Klikni za prvu točku',
+      continueLine: 'Klikni za sljedeću točku',
+      finishLine: 'Klikni zadnju točku ili pritisni Završi',
+      finishPoly: 'Klikni prvu točku da zatvoriš poligon',
+      finishRect: 'Klikni za kraj',
+      startCircle: 'Klikni za središte',
+      finishCircle: 'Klikni za polumjer',
+      placeCircleMarker: 'Klikni za točku',
+      placeText: 'Klikni za tekst'
     },
     actions: { finish: 'Završi', cancel: 'Odustani', removeLastVertex: 'Makni zadnju točku' },
     buttonTitles: {
@@ -285,7 +285,7 @@
         // pomicanje, brisanje dijela, crtanje), vidi ugasiBrisanjeVrhova
         tb.createCustomControl({ name: 'brisiVrhove', block: 'edit', title: 'Briši vrhove: dodir ili klik na vrh ga briše', className: 'gocop-pm-brisi-vrh', toggle: true,
           disableByOtherButtons: false,
-          actions: [{ name: 'brisi-uputa', text: 'Dodirnite ili kliknite vrh da ga obrišete', onClick: function () {} },
+          actions: [{ name: 'brisi-uputa', text: 'Dodirni ili klikni vrh da ga obrišeš', onClick: function () {} },
             { name: 'brisi-gotovo', text: 'Gotovo', onClick: function () { tb.toggleButton('brisiVrhove', false); brisiVrhove(false); } }],
           afterClick: function (e, ctx) { brisiVrhove(ctx.button.toggled()); } });
         tb.createCustomControl({ name: 'prianjanje', block: 'options', title: 'Prianjanje na susjedne crte i točke (Alt ga privremeno isključi)',
@@ -581,13 +581,13 @@
       }
 
       function uputa(a) {
-        if (a.vrsta === 'letva') return 'Povucite letvu na pravo mjesto ili kliknite na karti gdje stoji.';
+        if (a.vrsta === 'letva') return 'Povuci letvu na pravo mjesto ili klikni na karti gdje stoji.';
         if (a.vrstaObjekta === 'povrsina-vode') {
-          return 'Alatom „Novi poligon” kliknite točku po točku uz obalu, a površinu zatvorite klikom na prvu točku. Vrh pomičete povlačenjem, a brišete desnim klikom ili alatom Briši vrhove. Ctrl+Z poništava.';
+          return 'Alatom „Novi poligon” klikni točku po točku uz obalu, a površinu zatvori klikom na prvu točku. Vrh pomičeš povlačenjem, a brišeš desnim klikom ili alatom Briši vrhove. Ctrl+Z poništava.';
         }
         var u = CRTE[a.vrstaObjekta]
-          ? 'Alatom „Nova crta” kliknite točku po točku, a zadnju dvaput ili „Završi”. Novu crtu počnite na kraju postojeće i nastavit će je. Vrh pomičete povlačenjem, a brišete desnim klikom ili alatom Briši vrhove. Ctrl+Z poništava.'
-          : 'Alatom „Nova točka” postavite objekt, a „Novi poligon” crta površinu. Točku pomičete povlačenjem.';
+          ? 'Alatom „Nova crta” klikni točku po točku, a zadnju dvaput ili „Završi”. Novu crtu počni na kraju postojeće i nastavit će je. Vrh pomičeš povlačenjem, a brišeš desnim klikom ili alatom Briši vrhove. Ctrl+Z poništava.'
+          : 'Alatom „Nova točka” postavi objekt, a „Novi poligon” crta površinu. Točku pomičeš povlačenjem.';
         if (S_KM[a.vrstaObjekta]) u += ' „Nova točka” pita za km stacionaže.';
         return u;
       }
@@ -727,7 +727,7 @@
           karta.pm.disableGlobalDragMode();
           karta.pm.disableGlobalRemovalMode();
           karta.on('click', klikPrekida);
-          uputaPrekida('Kliknite na crtu gdje prekid počinje, pa gdje završava. Za razdvajanje bez praznine kliknite dvaput isto mjesto.');
+          uputaPrekida('Klikni na crtu gdje prekid počinje, pa gdje završava. Za razdvajanje bez praznine klikni dvaput isto mjesto.');
         } else {
           karta.off('click', klikPrekida);
           uputaPrekida('');
@@ -737,15 +737,15 @@
       function klikPrekida(e) {
         karta.closePopup(); // klik je prošao i kroz susjedni sloj prikaza
         var m = mjestoNaCrti(e.latlng);
-        if (!m) { uputaPrekida('Kliknite bliže crti.'); return; }
+        if (!m) { uputaPrekida('Klikni bliže crti.'); return; }
         if (!prekid.od) {
           prekid.od = m;
           prekid.oznaka = L.circleMarker(m.ll, { radius: 6, color: '#ffffff', weight: 2, fillColor: '#dc2626', fillOpacity: 1, interactive: false, pmIgnore: true }).addTo(karta);
-          uputaPrekida('Sad kliknite gdje prekid završava, ili isto mjesto za razdvajanje bez praznine.');
+          uputaPrekida('Sad klikni gdje prekid završava, ili isto mjesto za razdvajanje bez praznine.');
           return;
         }
         var a = prekid.od, b = m;
-        if (a.l !== b.l || a.dio !== b.dio) { uputaPrekida('Kraj prekida mora biti na istom dijelu crte. Kliknite ponovno gdje završava.'); return; }
+        if (a.l !== b.l || a.dio !== b.dio) { uputaPrekida('Kraj prekida mora biti na istom dijelu crte. Klikni ponovno gdje završava.'); return; }
         if (b.seg + b.u < a.seg + a.u) { var x = a; a = b; b = x; }
         var t = a.l.getLatLngs(), dijelovi = t.length && Array.isArray(t[0]) ? t.slice() : [t];
         var dio = dijelovi[a.dio], bezPraznine = window.mjeraKarte.udaljenost(a.ll, b.ll) < 1;
@@ -758,7 +758,7 @@
         prekidaj(false);
         greska('');
         osvjeziMjeru();
-        if (window.showToast) window.showToast(bezPraznine ? 'Crta je razdvojena. Spremite kad je sve kako treba.' : 'Komad crte je maknut (' + window.mjeraKarte.metri(window.mjeraKarte.udaljenost(a.ll, b.ll)) + '). Spremite kad je sve kako treba.');
+        if (window.showToast) window.showToast(bezPraznine ? 'Crta je razdvojena. Spremi kad je sve kako treba.' : 'Komad crte je maknut (' + window.mjeraKarte.metri(window.mjeraKarte.udaljenost(a.ll, b.ll)) + '). Spremi kad je sve kako treba.');
       }
 
       // točke km uzduž svih dijelova složenih u niz: početni km na kraju A
@@ -781,7 +781,7 @@
           rasponi = aktivno.odsjeci.map(function (o) { return [o.od, o.do]; });
         } else {
           var od = citajKm(el('.karta-stacionaza-od').value);
-          if (od === null) { greska('Početni km upišite kao 0+000 ili 12,44.'); return; }
+          if (od === null) { greska('Početni km upiši kao 0+000 ili 12,44.'); return; }
           var sPrazninama = dij.length === 1 || el('.karta-stacionaza-praznine').checked;
           var nacrtano = duljinaNiza(niz, sPrazninama), sl = aktivno.duljina_km;
           var rastegni = el('.karta-stacionaza-uskladi').checked && sl > 0 && nacrtano > 0 ? sl / nacrtano : 1;
@@ -808,7 +808,7 @@
           greska('');
           prikazi(grupa.getBounds());
           osvjeziMjeru();
-          if (window.showToast) window.showToast('Iz „' + datoteka.name + '” dodano: ' + n + '. Pregledajte i spremite.');
+          if (window.showToast) window.showToast('Iz „' + datoteka.name + '” dodano: ' + n + '. Pregledaj i spremi.');
         }).catch(function (e) { greska(e.message); });
       }
 
@@ -844,18 +844,18 @@
 
       function zahtjev(a) {
         if (a.vrsta === 'letva') {
-          if (!letva) throw new Error('Postavite letvu na karti.');
+          if (!letva) throw new Error('Postavi letvu na karti.');
           var ll = letva.getLatLng();
           return ['/karta/letva/' + encodeURIComponent(a.id) + '/polozaj', { lat: ll.lat, lon: ll.lng }];
         }
         var gj = geojsonGrupe();
         if (a.vrsta === 'vodotok' && a.vrstaObjekta === 'povrsina-vode') {
-          if (!gj.features.length) throw new Error('Površina ne može ostati prazna. Nacrtajte je ili pritisnite Odustani.');
+          if (!gj.features.length) throw new Error('Površina ne može ostati prazna. Nacrtaj je ili pritisni Odustani.');
           return ['/api/watercourses/geometry', { code: a.kod, geojson: JSON.stringify(gj), samo_crte: false }];
         }
         if (a.vrsta === 'vodotok') {
           var crte = gj.features.filter(function (f) { return /LineString$/.test(f.geometry.type); });
-          if (!crte.length) throw new Error('Tok ne može ostati prazan. Nacrtajte crtu toka ili pritisnite Odustani.');
+          if (!crte.length) throw new Error('Tok ne može ostati prazan. Nacrtaj crtu toka ili pritisni Odustani.');
           var cijeli = novaStacionaza && !a.stacionazaEnc;
           return ['/api/watercourses/geometry', { code: a.kod, geojson: JSON.stringify(cijeli ? gj : { type: 'FeatureCollection', features: crte }), samo_crte: !cijeli }];
         }
@@ -905,7 +905,7 @@
         L.PM.reInitLayer(l);
         if (l instanceof L.Polyline && !(l instanceof L.Polygon) && nastavi(l)) { osvjeziMjeru(); return; }
         if (l instanceof L.Marker && S_KM[aktivno.vrstaObjekta]) {
-          var km = (window.prompt('Km stacionaže za ovu točku (npr. 1+250). Ostavite prazno za običnu točku.', '') || '').trim();
+          var km = (window.prompt('Km stacionaže za ovu točku (npr. 1+250). Ostavi prazno za običnu točku.', '') || '').trim();
           if (km) {
             grupa.removeLayer(l);
             grupa.addLayer(tockaKm(l.getLatLng(), { tip: 'km', km: km }));

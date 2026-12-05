@@ -88,7 +88,7 @@ func (h *AktiHandler) ShowImenik(w http.ResponseWriter, r *http.Request) {
 		p, ima := h.poslovi.Nadi(q.Get("rezultat"), u.ID.String())
 		switch {
 		case !ima:
-			d.ErrorMessage = "Rezultat usporedbe više nije dostupan; pokrenite je ponovno."
+			d.ErrorMessage = "Rezultat usporedbe više nije dostupan; pokreni je ponovno."
 		case p.Traje():
 			d.PosaoID, d.PosaoNaziv = p.ID, p.Naziv
 		case p.Greska() != "":
@@ -123,7 +123,7 @@ func (h *AktiHandler) ShowImenik(w http.ResponseWriter, r *http.Request) {
 }
 
 // porukaBezSektora: svi sektori odjednom preopterete poslužitelj e-pošte
-const porukaBezSektora = "Odaberite sektor: imenik se uspoređuje po sektoru, jer svi odjednom preopterete poslužitelj e-pošte i on odbije prijavu."
+const porukaBezSektora = "Odaberi sektor: imenik se uspoređuje po sektoru, jer svi odjednom preopterete poslužitelj e-pošte i on odbije prijavu."
 
 // pokreniUsporedbu pušta usporedbu imenika jednog sektora u pozadinu i vraća
 // adresu stranice s trakom napretka; stotine upita adresaru traju minutu, a
@@ -235,7 +235,7 @@ func (h *AktiHandler) HandleImenikPrimijeni(w http.ResponseWriter, r *http.Reque
 	if greske > 0 || vlastita {
 		poruka := "Ažurirano djelatnika: " + strconv.Itoa(n) + "."
 		if greske > 0 {
-			poruka += " Nije uspjelo: " + strconv.Itoa(greske) + " (nemate pravo uređivati te račune)."
+			poruka += " Nije uspjelo: " + strconv.Itoa(greske) + " (nemaš pravo uređivati te račune)."
 		}
 		if vlastita {
 			poruka += " " + upperFirst(service.ErrVlastitaAdresaIzAdresara.Error()) + "."

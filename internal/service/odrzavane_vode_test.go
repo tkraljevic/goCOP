@@ -132,16 +132,16 @@ func TestAddWaterProvjere(t *testing.T) {
 		lokacija models.MaintainedWater
 		greska   string
 	}{
-		{"bez prava", nil, models.MaintainedWater{Name: "Kanal Probni"}, "nemate pravo uređivati popis lokacija tog područja"},
-		{"pravo u drugom području", &models.UserPermissions{AllowedAreas: map[int]bool{2: true}}, models.MaintainedWater{Name: "Kanal Probni"}, "nemate pravo uređivati popis lokacija tog područja"},
+		{"bez prava", nil, models.MaintainedWater{Name: "Kanal Probni"}, "nemaš pravo uređivati popis lokacija tog područja"},
+		{"pravo u drugom području", &models.UserPermissions{AllowedAreas: map[int]bool{2: true}}, models.MaintainedWater{Name: "Kanal Probni"}, "nemaš pravo uređivati popis lokacija tog područja"},
 		{"prazan naziv", pravoOdrzavanja, models.MaintainedWater{Name: "  \t "}, "naziv lokacije je obvezan"},
-		{"bez reda", pravoOdrzavanja, models.MaintainedWater{Name: "Kanal Probni"}, "odaberite red vode"},
-		{"nepoznat red", pravoOdrzavanja, models.MaintainedWater{Name: "Kanal Probni", Order: "V"}, "odaberite red vode"},
-		{"I. red bez skupine", pravoOdrzavanja, models.MaintainedWater{Name: "Rijeka Primjerica", Order: models.WaterOrderFirst}, "za vode I. reda odaberite skupinu"},
-		{"I. red s nepoznatom skupinom", pravoOdrzavanja, models.MaintainedWater{Name: "Rijeka Primjerica", Order: models.WaterOrderFirst, Group: "OSTALE"}, "za vode I. reda odaberite skupinu"},
+		{"bez reda", pravoOdrzavanja, models.MaintainedWater{Name: "Kanal Probni"}, "odaberi red vode"},
+		{"nepoznat red", pravoOdrzavanja, models.MaintainedWater{Name: "Kanal Probni", Order: "V"}, "odaberi red vode"},
+		{"I. red bez skupine", pravoOdrzavanja, models.MaintainedWater{Name: "Rijeka Primjerica", Order: models.WaterOrderFirst}, "za vode I. reda odaberi skupinu"},
+		{"I. red s nepoznatom skupinom", pravoOdrzavanja, models.MaintainedWater{Name: "Rijeka Primjerica", Order: models.WaterOrderFirst, Group: "OSTALE"}, "za vode I. reda odaberi skupinu"},
 		{"nepoznat program", pravoOdrzavanja, models.MaintainedWater{Name: "Kanal Probni", Order: models.WaterOrderSecond, Program: "A.04"}, "program je A.02 ili A.03"},
-		{"bez vrste", pravoOdrzavanja, models.MaintainedWater{Name: "Kanal Probni", Order: models.WaterOrderSecond}, "odaberite vrstu lokacije"},
-		{"nepoznata vrsta", pravoOdrzavanja, models.MaintainedWater{Name: "Kanal Probni", Order: models.WaterOrderSecond, Kind: "POTOK"}, "odaberite vrstu lokacije"},
+		{"bez vrste", pravoOdrzavanja, models.MaintainedWater{Name: "Kanal Probni", Order: models.WaterOrderSecond}, "odaberi vrstu lokacije"},
+		{"nepoznata vrsta", pravoOdrzavanja, models.MaintainedWater{Name: "Kanal Probni", Order: models.WaterOrderSecond, Kind: "POTOK"}, "odaberi vrstu lokacije"},
 	}
 	for _, sl := range slucajevi {
 		t.Run(sl.ime, func(t *testing.T) {
@@ -322,7 +322,7 @@ func TestLinkWater(t *testing.T) {
 		greska  string
 		verzija bool
 	}{
-		{"bez prava", &models.UserPermissions{}, false, "", "N-PROBNI", "V-PRIMJERICA", "", "nemate pravo uređivati popis lokacija tog područja", false},
+		{"bez prava", &models.UserPermissions{}, false, "", "N-PROBNI", "V-PRIMJERICA", "", "nemaš pravo uređivati popis lokacija tog područja", false},
 		{"nepostojeća lokacija", pravoOdrzavanja, false, "nema-je", "N-PROBNI", "V-PRIMJERICA", "", "lokacija nije pronađena", false},
 		{"lokacija drugog područja", pravoOdrzavanja, true, "", "N-PROBNI", "V-PRIMJERICA", "", "lokacija nije pronađena", false},
 		{"na nasip", pravoOdrzavanja, false, "", " N-PROBNI ", "", nasipProbniID, "", true},

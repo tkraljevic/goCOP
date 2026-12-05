@@ -24,7 +24,7 @@ type lazniRegistri struct {
 	epizoda *models.DefenseEpisode
 	postaja *models.Station
 	popisDio, dionica, teritorij, popisObj, objekt, vode, ocitanja,
-	stanjaSek, stanjeDio, aktGr, otvorena, epizode, zid, postajaGr error
+	stanjaSek, stanjeDio, aktGr, otvorena, epizode, zid, brojanje, postajaGr error
 }
 
 func (l lazniRegistri) ListSections(string, int, string) ([]models.Section, error) {
@@ -67,6 +67,9 @@ func (l lazniRegistri) Open(context.Context, string) (*models.DefenseEpisode, er
 }
 func (l lazniRegistri) Zadnji(context.Context, *models.UserPermissions, service.FiltarZida) ([]service.Dogadjaj, string, error) {
 	return nil, "", l.zid
+}
+func (l lazniRegistri) Prebroji(context.Context, *models.UserPermissions, service.FiltarZida) (int, bool, error) {
+	return 0, false, l.brojanje
 }
 func (l lazniRegistri) GetStation(context.Context, uuid.UUID) (*models.Station, error) {
 	return l.postaja, l.postajaGr
@@ -148,6 +151,7 @@ func TestAlatiRegistaraGreskeServisa(t *testing.T) {
 		"područja":           {lazniRegistri{}, sve, ustrojGreska{podrucja: errIzmisljena}, "list_areas", `{}`},
 		"moduli zida":        {lazniRegistri{}, lazneVidljivosti{err: errIzmisljena}, ustrojGreska{}, "list_events", `{}`},
 		"zid":                {lazniRegistri{zid: errIzmisljena}, sve, ustrojGreska{}, "list_events", `{}`},
+		"brojanje zida":      {lazniRegistri{brojanje: errIzmisljena}, sve, ustrojGreska{}, "list_events", `{"before":"v1"}`},
 		"dionice obrane":     {lazniRegistri{popisDio: errIzmisljena}, sve, ustrojGreska{}, "get_defense_status", `{}`},
 		"moduli obrane":      {lazniRegistri{dionice: []models.Section{dionica}}, lazneVidljivosti{err: errIzmisljena}, ustrojGreska{}, "get_defense_status", `{}`},
 		"stanja sektora":     {lazniRegistri{dionice: []models.Section{dionica}, stanjaSek: errIzmisljena}, sve, ustrojGreska{}, "get_defense_status", `{}`},
@@ -197,5 +201,30 @@ func TestAlatiRegistaraBezSporednog(t *testing.T) {
 	}
 	if a, b := straneObjekta(models.StructureKindSiphon); a != StranaNaObjektu || b != StranaDrugaStrana {
 		t.Errorf("strane sifona: %s, %s", a, b)
+	}
+}
+
+// laznoRukovodstvo vraća grešku čitanja rukovodstva područja
+type laznoRukovodstvo struct{ err error }
+
+func (l laznoRukovodstvo) RukovodstvoPodrucja(context.Context) (map[int][]models.SectionOfficer, error) {
+	return nil, l.err
+}
+
+// Kad se rukovodstvo područja ne da pročitati, list_areas javlja grešku
+// umjesto da prešuti rukovoditelje
+func TestListAreasGreskaRukovodstva(t *testing.T) {
+	iz := izvoriIz(lazniRegistri{}, lazneVidljivosti{v: models.Visibility{models.ModuleRegisters: true}}, ustrojGreska{})
+	iz.Rukovodstvo = laznoRukovodstvo{err: errIzmisljena}
+	if _, err := izvedi(t, iz, "list_areas", `{}`); !errors.Is(err, errIzmisljena) {
+		t.Errorf("greška rukovodstva: %v", err)
+	}
+}
+
+// Bez izvora rukovodstva područja su bez rukovoditelja, a alat ne pada
+func TestRukovodstvoPodrucjaBezIzvora(t *testing.T) {
+	r, err := IzvoriRegistara{}.rukovodstvoPodrucja(context.Background())
+	if err != nil || len(r) != 0 {
+		t.Errorf("bez izvora rukovodstva: %v, %v", r, err)
 	}
 }

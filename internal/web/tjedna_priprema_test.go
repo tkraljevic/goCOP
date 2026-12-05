@@ -36,7 +36,7 @@ func TestPrikazTjedne(t *testing.T) {
 		{"preskočena", []prognoza.TjednaPriprema{{Kad: terminSubote(22), Ishod: prognoza.TjednaPreskocena, Razlog: "traje obrana od poplava (B-3/2026)"}},
 			[]string{`rac-cip">preskočena`, "Preskočena: traje obrana od poplava (B-3/2026)"}},
 		{"zaredom", []prognoza.TjednaPriprema{nije, nije, nije},
-			[]string{"3 puta zaredom", "Tjedna priprema 3 puta zaredom nije prošla probu. Provjerite arhivu"}},
+			[]string{"3 puta zaredom", "Tjedna priprema 3 puta zaredom nije prošla probu. Provjeri arhivu"}},
 		{"slabi", []prognoza.TjednaPriprema{{Kad: terminSubote(22), Ishod: prognoza.TjednaPrimijenjena, Prije: 14.6, Poslije: 14.6, Slabi: true, Osnovica: 11.9}},
 			[]string{"potreban pregled", "primijenjena, ali bez pomaka (14,6 → 14,6 cm)",
 				"Prognoza je lošija nego kad je lanac primijenjen (promašaj 1.–4. dan 11,9 → 14,6 cm), a novi lanac ne pomaže."}},
@@ -58,7 +58,7 @@ func TestPrikazTjedne(t *testing.T) {
 	}
 }
 
-// Upozorenje tjedne pripreme je redak u Za riješiti globalnog administratora.
+// Upozorenje tjedne pripreme je redak u Čeka tebe globalnog administratora.
 func TestZaRijesitiModelPrognoze(t *testing.T) {
 	k := karticaZaRijesiti(stavkeZaRijesiti{Model: prognoza.UpozorenjeZaredom}, time.Now())
 	if k.Broj != 1 || k.Redovi[0].Glavno != "Model prognoze: tjedna priprema 3 puta zaredom nije prošla probu" ||
@@ -68,7 +68,7 @@ func TestZaRijesitiModelPrognoze(t *testing.T) {
 }
 
 // Neuspjela priprema, protok na popisu lošijih i letva bez naziva; blok i
-// redak Za riješiti dolaze samo kad program daje stanje.
+// redak Čeka tebe dolaze samo kad program daje stanje.
 func TestTjednaPripremaRubovi(t *testing.T) {
 	p := PrikazTjedne(StanjeTjedne{Izdaje: true, Sljedeca: terminSubote(29), Pripreme: []prognoza.TjednaPriprema{
 		{Kad: terminSubote(22), Ishod: prognoza.TjednaGreska, Razlog: "arhiva je zauzeta"}}})
