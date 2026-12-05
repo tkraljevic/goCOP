@@ -77,7 +77,7 @@ func (s *ReadingService) BrojNedavnihSkokova(ctx context.Context, od time.Time) 
 // ne da pročitati, stranica ostaje bez znakova, a greška ide u dnevnik.
 func (s *ReadingService) IspravciTelemetrije(ctx context.Context) map[string]int {
 	ispravci, err := s.repo.IspravciTelemetrije(ctx)
-	if err != nil {
+	if err != nil && !errors.Is(err, context.Canceled) {
 		log.Printf("ispravci telemetrije se ne daju pročitati: %v", err)
 	}
 	return ispravci
@@ -88,7 +88,9 @@ func (s *ReadingService) IspravciTelemetrije(ctx context.Context) map[string]int
 func (s *ReadingService) StanjeIspravka(ctx context.Context, stationID string, sada time.Time) models.StanjeIspravka {
 	stanje, err := s.repo.StanjeIspravka(ctx, stationID, sada)
 	if err != nil {
-		log.Printf("ispravak telemetrije letve %s se ne da pročitati: %v", stationID, err)
+		if !errors.Is(err, context.Canceled) {
+			log.Printf("ispravak telemetrije letve %s se ne da pročitati: %v", stationID, err)
+		}
 		return models.StanjeIspravka{}
 	}
 	return stanje
