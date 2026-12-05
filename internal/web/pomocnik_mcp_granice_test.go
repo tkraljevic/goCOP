@@ -88,8 +88,9 @@ func TestMCPGranicaPoKorisniku(t *testing.T) {
 	}
 }
 
-// Odbijeni ključevi se broje po adresi: nakon granice ta adresa minutu
-// dobiva 429, i s ispravnim ključem, a onda opet prolazi
+// Odbijeni ključevi se broje po adresi: nakon granice krivi ključ s te
+// adrese minutu dobiva 429 umjesto 401, a onda opet 401. Ispravan ključ s
+// iste adrese prolazi i tada, jer se ključ provjerava prije adrese.
 func TestMCPKriviKljuceviSIsteAdrese(t *testing.T) {
 	o := novaOkolinaMCP(t)
 	_, kljuc := o.osoba(t, "ivo", true, nil)
@@ -100,13 +101,16 @@ func TestMCPKriviKljuceviSIsteAdrese(t *testing.T) {
 			t.Fatalf("krivi ključ %d: %d", i+1, res.StatusCode)
 		}
 	}
-	for ime, k := range map[string]string{"krivi": "gocop_krivi", "ispravan": kljuc} {
-		if res := o.posalji(t, k, nil); res.StatusCode != http.StatusTooManyRequests || res.Header.Get("Retry-After") == "" {
-			t.Errorf("%s ključ nakon granice: %d, Retry-After %q", ime, res.StatusCode, res.Header.Get("Retry-After"))
+	for i := range 2 {
+		if res := o.posalji(t, "gocop_krivi", nil); res.StatusCode != http.StatusTooManyRequests || res.Header.Get("Retry-After") == "" {
+			t.Errorf("krivi ključ %d. nakon granice: %d, Retry-After %q", i+1, res.StatusCode, res.Header.Get("Retry-After"))
 		}
 	}
-	sad = sad.Add(time.Minute)
 	if res := o.posalji(t, kljuc, nil); res.StatusCode != http.StatusOK {
-		t.Errorf("nakon minute: %d", res.StatusCode)
+		t.Errorf("ispravan ključ s iste adrese nakon granice: %d", res.StatusCode)
+	}
+	sad = sad.Add(time.Minute)
+	if res := o.posalji(t, "gocop_krivi", nil); res.StatusCode != http.StatusUnauthorized {
+		t.Errorf("krivi ključ nakon minute: %d", res.StatusCode)
 	}
 }

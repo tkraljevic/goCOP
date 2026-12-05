@@ -81,18 +81,9 @@ func (s *Server) posluziMCP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Pomoćnik nije pokrenut na ovom računalu.", http.StatusServiceUnavailable)
 		return
 	}
-	adresa := klijentIz(r).Adresa.String()
-	if cekaj, iznad := s.odbijeniMCP.iznad(adresa); iznad {
-		previseUpita(w, cekaj, "Previše odbijenih ključeva s ove adrese. Pričekaj minutu pa pokušaj ponovno.")
-		return
-	}
 	k, kljuc, ok := s.korisnikKljuca(r, p.Kljucevi)
 	if !ok {
-		if n := s.odbijeniMCP.zabiljezi(adresa); n == 1 || n == krivihKljucevaPoAdresi {
-			log.Printf("pomoćnik: odbijen ključ na /mcp s adrese %s (%d. u minuti)", adresa, n)
-		}
-		w.Header().Set("WWW-Authenticate", `Bearer realm="goCOP"`)
-		http.Error(w, http.StatusText(http.StatusUnauthorized), http.StatusUnauthorized)
+		s.odbijKljuc(w, klijentIz(r).Adresa.String())
 		return
 	}
 	if cekaj, ok := s.ogranicenjeMCP.dopusti(kljuc.KorisnikID); !ok {
@@ -103,6 +94,25 @@ func (s *Server) posluziMCP(w http.ResponseWriter, r *http.Request) {
 		log.Printf("pomoćnik: zadnja upotreba ključa nije upisana: %v", err)
 	}
 	p.MCP.ServeHTTP(w, r.WithContext(pomocnik.SKorisnikom(r.Context(), k)))
+}
+
+// odbijKljuc odgovara na ključ koji ne vrijedi: 401, a 429 kad je s iste
+// adrese u minuti već previše takvih. Ključ se provjerava prije adrese, pa
+// ispravan ključ nikad ne dobije 429 zbog adrese: svi klijenti na istom
+// računalu dijele 127.0.0.1, a klijent koji se s isteklim ključem sam
+// ponovno spaja inače bi zaključao sve ostale.
+func (s *Server) odbijKljuc(w http.ResponseWriter, adresa string) {
+	n := s.odbijeniMCP.zabiljezi(adresa)
+	if n == 1 || n == krivihKljucevaPoAdresi {
+		log.Printf("pomoćnik: odbijen ključ na /mcp s adrese %s (%d. u minuti)", adresa, n)
+	}
+	if n > krivihKljucevaPoAdresi {
+		cekaj, _ := s.odbijeniMCP.iznad(adresa)
+		previseUpita(w, cekaj, "Previše odbijenih ključeva s ove adrese. Pričekaj minutu pa pokušaj ponovno.")
+		return
+	}
+	w.Header().Set("WWW-Authenticate", `Bearer realm="goCOP"`)
+	http.Error(w, http.StatusText(http.StatusUnauthorized), http.StatusUnauthorized)
 }
 
 // previseUpita je odgovor 429 s Retry-After

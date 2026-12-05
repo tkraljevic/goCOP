@@ -3,7 +3,9 @@ package pomocnik
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"math"
+	"sort"
 	"strings"
 	"time"
 
@@ -20,6 +22,13 @@ const (
 	zadanoOcitanja    = 500
 	najviseOcitanja   = 2000
 )
+
+// najviseBajtovaOcitanja je najveći odgovor get_readings, u bajtovima JSON-a.
+// Letva s desetminutnim očitanjima ima ih za tjedan preko tisuću, a već 500
+// redaka s protokom i fazom ima oko 98 KB, pa bi opća granica
+// (NajviseRezultata) uredan upit odbila. Alat se zato sam skrati, na tri
+// četvrtine opće granice: ostaje mjesta za ono što poziv doda iza alata.
+const najviseBajtovaOcitanja = NajviseRezultata * 3 / 4
 
 // kasniNakon: zadnje očitanje starije od toga kasni (kao popis Očitanja,
 // models.GaugeSummary.Stale); na terenu se čita svako jutro
@@ -126,12 +135,50 @@ func (iz IzvoriOcitanja) getReadings(ctx context.Context, _ Korisnik, ulaz json.
 	}
 	out := OdgovorOcitanja{Station: letvaKratko(*st), From: od.In(models.Zagreb), To: do.In(models.Zagreb),
 		Total: len(sva), Readings: []OcitanjeJa{}}
-	out.Truncated = len(sva) > u.granica()
 	for _, rd := range sva[:min(len(sva), u.granica())] {
 		out.Readings = append(out.Readings, iz.ocitanjeJa(st, rd))
 	}
-	out.Note = napomenaPraznog(out.Total, "proširi razdoblje (najviše 31 dan)")
-	return out, nil
+	return out, skratiNaVelicinu(&out, najviseBajtovaOcitanja)
+}
+
+// skratiNaVelicinu ostavi najnovija očitanja koja stanu u najvise bajtova
+// JSON-a cijelog odgovora, sa svim njegovim poljima. Dira samo popis,
+// truncated i napomenu: ukupan broj i sve što se računa iz cijelog
+// razdoblja ostaje za cijelo razdoblje.
+func skratiNaVelicinu(out *OdgovorOcitanja, najvise int) error {
+	svi := out.Readings
+	var greska error
+	velicina := func(n int) int {
+		out.Readings = svi[:n]
+		out.Truncated = n < out.Total
+		out.Note = napomenaOcitanja(*out)
+		b, err := json.Marshal(out)
+		if greska == nil {
+			greska = err
+		}
+		return len(b)
+	}
+	if velicina(len(svi)) <= najvise || greska != nil {
+		return greska
+	}
+	// prvi broj očitanja koji više ne stane; stane jedan manje
+	n := sort.Search(len(svi), func(n int) bool { return velicina(n) > najvise })
+	velicina(max(n-1, 0))
+	return greska
+}
+
+// napomenaOcitanja: uz prazan popis kako ga proširiti, a uz skraćen koliko
+// je starijih očitanja izostavljeno i kako do njih
+func napomenaOcitanja(out OdgovorOcitanja) string {
+	if !out.Truncated {
+		return napomenaPraznog(out.Total, "proširi razdoblje (najviše 31 dan)")
+	}
+	do := out.To
+	if n := len(out.Readings); n > 0 {
+		do = out.Readings[n-1].At.Add(-time.Minute)
+	}
+	return fmt.Sprintf("Izostavljeno je %d starijih od %d očitanja; za njih pozovi ponovno s to=%s ili s kraćim razdobljem (from/to).",
+		out.Total-len(out.Readings), out.Total, do.In(models.Zagreb).Format("2006-01-02T15:04"))
 }
 
 // granica je broj očitanja u odgovoru: od 1 do najviseOcitanja, zadano

@@ -193,17 +193,24 @@ func (m *MCP) pozovi(ctx context.Context, k Korisnik, ime string, ulaz json.RawM
 		return rezultatAlata("odgovor alata nije JSON: "+err.Error(), true)
 	}
 	if len(b) > NajviseRezultata {
-		return rezultatAlata(fmt.Sprintf("Rezultat alata %s je prevelik (%d bajtova, najviše %d). "+
-			"Suzi upit: upit, voda, područje ili kraće razdoblje.", ime, len(b), NajviseRezultata), true)
+		return rezultatAlata(fmt.Sprintf("Rezultat alata %s je prevelik (%d bajtova, najviše %d). Suzi upit: %s.",
+			ime, len(b), NajviseRezultata, savjetSuzenja(ime)), true)
 	}
 	return rezultatAlata(string(b), false)
 }
 
+// savjetSuzenja kaže čime se suzi upit alata kojemu je rezultat prevelik
+func savjetSuzenja(ime string) string {
+	if ime == "get_readings" {
+		return "kraće razdoblje (from/to) ili manji limit"
+	}
+	return "upit, voda, područje ili kraće razdoblje"
+}
+
 // NajviseRezultata je najveći rezultat jednog alata na /mcp, u bajtovima
-// JSON-a. Najdulji rezultati na ispitu alata 4. 12. 2026. imaju oko 48.000
-// znakova, a plan kratkih rezultata svodi ih na nekoliko tisuća. Granica je
-// iznad današnjih rezultata, pa ništa ne reže, nego čuva model i računalo
-// od rezultata bez kraja. Kad se rezultati skrate, može se spustiti.
+// JSON-a. To je zadnja obrana za sve alate: čuva model i računalo od
+// rezultata bez kraja. Alat čiji popis uredan upit može napuhati preko nje
+// skrati se sam (get_readings, najviseBajtovaOcitanja).
 const NajviseRezultata = 64 << 10
 
 // rezultatAlata je odgovor alata kao jedan tekst
