@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"time"
 
@@ -31,7 +32,7 @@ func alatGetIce(iz IzvoriPrognoze) Alat {
 			"razdoblje daje get_readings.",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
-			`"station":{"type":"string","description":"postaja leda, npr. Batina; zadano sve"}},` +
+			`"station":{"type":"string","description":"postaja leda (npr. Batina) ili rijeka (Dunav, Drava) za sve njezine postaje; zadano sve"}},` +
 			`"additionalProperties":false}`),
 		Izvedi: iz.getIce,
 	}
@@ -137,24 +138,40 @@ func (iz IzvoriPrognoze) getIce(ctx context.Context, _ Korisnik, ulaz json.RawMe
 	return out, nil
 }
 
-// odabranaStanjaLeda su sva stanja, ili samo postaja zadana šifrom ili
-// imenom (bez kvačica i velikih slova)
+// odabranaStanjaLeda su sva stanja, samo postaja zadana šifrom ili
+// imenom, ili sve postaje zadane rijeke (bez kvačica i velikih slova)
 func odabranaStanjaLeda(stanja []led.Stanje, postaja string) ([]led.Stanje, error) {
-	if strings.TrimSpace(postaja) == "" {
+	if strings.TrimSpace(postaja) == "" || len(stanja) == 0 {
 		return stanja, nil
 	}
 	k := kljucImena(postaja)
-	var imena []string
+	var rijeke []led.Stanje
 	for _, s := range stanja {
 		if s.Postaja.Kod == strings.TrimSpace(postaja) || kljucImena(s.Postaja.Naziv) == k {
 			return []led.Stanje{s}, nil
 		}
-		imena = append(imena, s.Postaja.Naziv)
+		if kljucImena(s.Postaja.Rijeka) == k {
+			rijeke = append(rijeke, s)
+		}
 	}
-	if len(stanja) == 0 {
-		return nil, nil
+	if len(rijeke) > 0 {
+		return rijeke, nil
 	}
-	return nil, upita("Postaje leda „%s” nema. Postaje su: %s. Pozovi ponovno s jednom od njih ili bez station.", postaja, strings.Join(imena, ", "))
+	imena, tokovi := popisPostajaLeda(stanja)
+	return nil, upita("Postaje leda „%s” nema. Postaje su: %s. Postaje leda imaju samo rijeke %s. "+
+		"Pozovi ponovno s postajom, s jednom od tih rijeka ili bez station.", postaja, imena, tokovi)
+}
+
+// popisPostajaLeda: imena postaja i rijeke koje imaju postaje, redom
+func popisPostajaLeda(stanja []led.Stanje) (imena, rijeke string) {
+	var p, r []string
+	for _, s := range stanja {
+		p = append(p, s.Postaja.Naziv)
+		if !slices.Contains(r, s.Postaja.Rijeka) {
+			r = append(r, s.Postaja.Rijeka)
+		}
+	}
+	return strings.Join(p, ", "), strings.Join(r, " i ")
 }
 
 // postajaLedJa slaže postaju za odgovor

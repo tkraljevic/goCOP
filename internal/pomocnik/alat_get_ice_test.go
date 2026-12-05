@@ -83,8 +83,13 @@ func TestGetIce(t *testing.T) {
 		}
 	}
 	if _, err := s.Pozovi(t.Context(), k, "get_ice", []byte(`{"station":"Bezdan"}`), "test"); err == nil ||
-		!strings.Contains(err.Error(), "Batina") {
+		!strings.Contains(err.Error(), "Batina") || !strings.Contains(err.Error(), "Dunav i Drava") {
 		t.Errorf("nepoznata postaja: %v", err)
+	}
+	// rijeka umjesto postaje: sve postaje te rijeke
+	if out := pozovi[OdgovorLeda](t, s, k, "get_ice", `{"station":"drava"}`); len(out.Stations) != 2 ||
+		out.Stations[0].River != "Drava" || out.Stations[1].River != "Drava" {
+		t.Errorf("Drava: %+v", out.Stations)
 	}
 
 	// izvan sezone: poruka, bez postaja i bez greške za zadanu postaju

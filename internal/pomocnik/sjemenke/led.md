@@ -15,8 +15,10 @@ vidi na rijeci (ploveći led na četvrtini površine, ledostaj, ledeni čep).
 ## Kojim alatom
 
 - **Prognoza leda za sve postaje ili jednu**: `get_ice`, po izboru s
-  `station` (šifra ili ime, npr. Batina). Jedan poziv daje sve postaje;
-  ne zovi ga postaju po postaju.
+  `station` (šifra ili ime, npr. Batina, ili rijeka: Drava, Dunav za sve
+  njezine postaje). Jedan poziv daje sve postaje; ne zovi ga postaju po
+  postaju. Kad alat javi da postaje nema, nabroji postaje iz poruke, a ne
+  piši da na rijeci nema postaje leda.
 - **Što je upisano uz očitanje letve** kroz dulje vrijeme: `get_readings`
   za letvu. `get_ice` već daje zadnju upisanu pojavu
   (`last_observation`).
