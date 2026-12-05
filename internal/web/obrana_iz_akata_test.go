@@ -103,14 +103,14 @@ func TestObranaUKnjiziDionice(t *testing.T) {
 		t.Errorf("iz akata: %q", got)
 	}
 	d = SectionPageData{OpenEpisode: epizoda, StanjeObrane: models.StanjeObrane{IzAkata: true}}
-	if got := obranaUKnjizi(d); got != "nije proglašena" {
+	if got := obranaUKnjizi(d); got != "Preventivna obrana: nije proglašen nijedan stadij" {
 		t.Errorf("prekinuta aktom: %q", got)
 	}
 	d.StanjeObrane.IzAkata = false
 	if got := obranaUKnjizi(d); !strings.Contains(got, "Redovna obrana") || !strings.Contains(got, "proglasio Pero Perić") || !strings.Contains(got, "osnova: ") {
 		t.Errorf("bez akata, epizoda: %q", got)
 	}
-	if got := obranaUKnjizi(SectionPageData{}); got != "nije proglašena" {
+	if got := obranaUKnjizi(SectionPageData{}); got != "Preventivna obrana: nije proglašen nijedan stadij" {
 		t.Errorf("bez ičega: %q", got)
 	}
 	// kartica: dionica s aktima ne pokazuje zatečenu epizodu
