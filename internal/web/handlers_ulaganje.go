@@ -29,7 +29,7 @@ func (h *UvozHandler) zahtjevIzObrasca(r *http.Request) (ulaganje.Zahtjev, strin
 	odS := strings.TrimSpace(r.FormValue("ul_od"))
 	doS := strings.TrimSpace(r.FormValue("ul_do"))
 	if letva == "" || odS == "" || doS == "" {
-		return ulaganje.Zahtjev{}, odS, doS, fmt.Errorf("zadajte letvu i razdoblje")
+		return ulaganje.Zahtjev{}, odS, doS, fmt.Errorf("zadaj letvu i razdoblje")
 	}
 	od, err := time.ParseInLocation("2006-01-02", odS, time.UTC)
 	if err != nil {
@@ -63,7 +63,7 @@ func (h *UvozHandler) PregledUlaganja(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !h.ulaganjeRadi() {
-		d.ErrorMessage = "Ovaj čvor ne može ulagati — nema stablo s datotekama ili ne zna gdje arhiva stoji."
+		d.ErrorMessage = "Ovo računalo ne može ulagati — nema stablo s datotekama ili ne zna gdje arhiva stoji."
 		h.pisi(w, d)
 		return
 	}
@@ -96,7 +96,7 @@ func (h *UvozHandler) UloziOcitanja(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !h.ulaganjeRadi() {
-		d.ErrorMessage = "Ovaj čvor ne može ulagati — nema stablo s datotekama ili ne zna gdje arhiva stoji."
+		d.ErrorMessage = "Ovo računalo ne može ulagati — nema stablo s datotekama ili ne zna gdje arhiva stoji."
 		h.pisi(w, d)
 		return
 	}
@@ -161,7 +161,7 @@ func (h *UvozHandler) Pospremi(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !h.ulaganjeRadi() {
-		d.ErrorMessage = "Ovaj čvor ne može pospremati — ne zna gdje arhiva stoji."
+		d.ErrorMessage = "Ovo računalo ne može pospremati — ne zna gdje arhiva stoji."
 		h.pisi(w, d)
 		return
 	}
@@ -213,7 +213,7 @@ func (h *UvozHandler) MakniSirotana(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if h.makniNiz == nil {
-		d.ErrorMessage = "Ovaj čvor ne može uređivati arhivu."
+		d.ErrorMessage = "Ovo računalo ne može uređivati arhivu."
 		h.pisi(w, d)
 		return
 	}
@@ -247,7 +247,7 @@ func (h *UvozHandler) MakniSnimkuBezDatoteke(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	if h.makniSnimku == nil {
-		d.ErrorMessage = "Ovaj čvor ne može uređivati arhivu."
+		d.ErrorMessage = "Ovo računalo ne može uređivati arhivu."
 		h.pisi(w, d)
 		return
 	}
@@ -279,7 +279,7 @@ func (h *UvozHandler) MakniKrivuljeBezDatoteke(w http.ResponseWriter, r *http.Re
 		return
 	}
 	if h.makniKrivulje == nil {
-		d.ErrorMessage = "Ovaj čvor ne može uređivati arhivu."
+		d.ErrorMessage = "Ovo računalo ne može uređivati arhivu."
 		h.pisi(w, d)
 		return
 	}

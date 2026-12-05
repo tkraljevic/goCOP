@@ -68,7 +68,7 @@ func (o *oporavakLozinke) racun(ime string) (*models.User, error) {
 	var id uuid.UUID
 	switch len(racuni) {
 	case 0:
-		return nil, fmt.Errorf("%w: na ovom čvoru nema računa %q", ErrUserNotFound, ime)
+		return nil, fmt.Errorf("%w: na ovom računalu nema računa %q", ErrUserNotFound, ime)
 	case 1:
 		id = racuni[0].ID
 	default:
@@ -80,7 +80,7 @@ func (o *oporavakLozinke) racun(ime string) (*models.User, error) {
 			popis = append(popis, fmt.Sprintf("%q (%s)", r.Username, r.FullName))
 		}
 		if id == uuid.Nil {
-			return nil, fmt.Errorf("imenu %q odgovara više računa koji se razlikuju samo u velikim i malim slovima: %s — zadajte ime točno kako je upisano",
+			return nil, fmt.Errorf("imenu %q odgovara više računa koji se razlikuju samo u velikim i malim slovima: %s — zadaj ime točno kako je upisano",
 				ime, strings.Join(popis, ", "))
 		}
 	}
@@ -89,7 +89,7 @@ func (o *oporavakLozinke) racun(ime string) (*models.User, error) {
 		return nil, err
 	}
 	if u == nil {
-		return nil, fmt.Errorf("%w: na ovom čvoru nema računa %q", ErrUserNotFound, ime)
+		return nil, fmt.Errorf("%w: na ovom računalu nema računa %q", ErrUserNotFound, ime)
 	}
 	return u, nil
 }
@@ -114,7 +114,7 @@ func (o *oporavakLozinke) ponisti(ime string, aktiviraj bool) (*PonistenjeSKonzo
 	ctx := context.Background()
 	ime = strings.TrimSpace(ime)
 	if ime == "" {
-		return nil, fmt.Errorf("zadajte korisničko ime: gocop -ponisti-lozinku <korisničko ime>")
+		return nil, fmt.Errorf("zadaj korisničko ime: gocop -ponisti-lozinku <korisničko ime>")
 	}
 	u, err := o.racun(ime)
 	if err != nil {
@@ -146,10 +146,10 @@ func (o *oporavakLozinke) ponisti(ime string, aktiviraj bool) (*PonistenjeSKonzo
 	// na čekanju i privremeni kodovi te osobe na ovom čvoru više ne vrijede.
 	// Obavijest preglednicima (SSE) se ne šalje: ovaj proces nema slušatelja.
 	if err := o.auth.EndAllSessions(u.ID); err != nil {
-		return ishod, fmt.Errorf("lozinka je poništena, ali otvorene prijave nisu ugašene (ponovite naredbu): %w", err)
+		return ishod, fmt.Errorf("lozinka je poništena, ali otvorene prijave nisu ugašene (ponovi naredbu): %w", err)
 	}
 	if err := o.auth.opozoviPrijave(u.ID); err != nil {
-		return ishod, fmt.Errorf("lozinka je poništena, ali zapamćena računala i kodovi nisu opozvani (ponovite naredbu): %w", err)
+		return ishod, fmt.Errorf("lozinka je poništena, ali zapamćena računala i kodovi nisu opozvani (ponovi naredbu): %w", err)
 	}
 	ishod.Opozvano = true
 
@@ -166,7 +166,7 @@ func (o *oporavakLozinke) ponisti(ime string, aktiviraj bool) (*PonistenjeSKonzo
 		}
 	}
 	if err != nil {
-		return ishod, fmt.Errorf("lozinka je poništena, ali potpisni ključ nije uklonjen pa se lozinka ne da promijeniti (ponovite naredbu): %w", err)
+		return ishod, fmt.Errorf("lozinka je poništena, ali potpisni ključ nije uklonjen pa se lozinka ne da promijeniti (ponovi naredbu): %w", err)
 	}
 
 	// Kao ResetPassword: lozinka sandučića e-pošte spremljena na ovom čvoru
@@ -187,7 +187,7 @@ func (o *oporavakLozinke) ponisti(ime string, aktiviraj bool) (*PonistenjeSKonzo
 		uk.IsActive = true
 		uk.PasswordHash = "" // bez sažetka UpdateUser lozinku ne dira
 		if err := o.users.UpdateUser(&uk); err != nil {
-			return ishod, fmt.Errorf("lozinka je poništena, ali račun %s nije uključen (ponovite uz -aktiviraj): %w", u.Username, err)
+			return ishod, fmt.Errorf("lozinka je poništena, ali račun %s nije uključen (ponovi uz -aktiviraj): %w", u.Username, err)
 		}
 		ishod.Aktiviran = true
 		log.Printf("oporavak: račun %s uključen je s konzole čvora", u.Username)
@@ -218,7 +218,7 @@ var stupciOporavka = [][2]string{{"users", "pin_adresa_potvrdena"}, {"users", "o
 // potpisuje je potpis (ključ čvora); bez njega ide bez potpisa.
 func PonistiLozinkuNaCvoru(database *sql.DB, cvor string, potpis ledger.Potpisnik, ime string, aktiviraj bool) (*PonistenjeSKonzole, error) {
 	if strings.TrimSpace(cvor) == "" {
-		return nil, errors.New("čvor nema identifikator (node.id u gocop.toml ili -node)")
+		return nil, errors.New("računalo nema identifikator (node.id u gocop.toml ili -node)")
 	}
 	ctx := context.Background()
 	for _, t := range tabliceOporavka {
@@ -228,7 +228,7 @@ func PonistiLozinkuNaCvoru(database *sql.DB, cvor string, potpis ledger.Potpisni
 			return nil, fmt.Errorf("baza se ne može pročitati: %w", err)
 		}
 		if n == 0 {
-			return nil, fmt.Errorf("u bazi nema tablice %s: to nije baza čvora ili ju je pripremilo starije izdanje — pokrenite čvor ovim izdanjem pa ponovite", t)
+			return nil, fmt.Errorf("u bazi nema tablice %s: to nije baza programa ili ju je pripremilo starije izdanje — pokreni program ovim izdanjem pa ponovi", t)
 		}
 	}
 	// i stupce koje upiti računa čitaju: baza starijeg izdanja ima tablice,
@@ -240,7 +240,7 @@ func PonistiLozinkuNaCvoru(database *sql.DB, cvor string, potpis ledger.Potpisni
 			return nil, fmt.Errorf("baza se ne može pročitati: %w", err)
 		}
 		if n == 0 {
-			return nil, fmt.Errorf("u tablici %s nema stupca %s: bazu je pripremilo starije izdanje — pokrenite čvor ovim izdanjem pa ponovite", st[0], st[1])
+			return nil, fmt.Errorf("u tablici %s nema stupca %s: bazu je pripremilo starije izdanje — pokreni program ovim izdanjem pa ponovi", st[0], st[1])
 		}
 	}
 

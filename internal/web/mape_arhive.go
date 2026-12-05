@@ -37,9 +37,9 @@ type rijeciMape struct {
 }
 
 var rijeciMapa = map[string]rijeciMape{
-	"podaci": {naziv: "Stablo arhive", iskljuceno: "isključeno, čvor arhivu samo prima",
+	"podaci": {naziv: "Stablo arhive", iskljuceno: "isključeno, računalo arhivu samo prima",
 		dok: "Dok se to ne riješi, uvoz u stablo ne zapisuje ništa.", nastaje: "nastaje pri prvom upisu"},
-	"pakete": {naziv: "Mapa paketa", iskljuceno: "isključena, čvor ne izdaje pakete",
+	"pakete": {naziv: "Mapa paketa", iskljuceno: "isključena, računalo ne izdaje pakete",
 		dok: "Dok se to ne riješi, paketi se ne izdaju.", nastaje: "nastaje pri prvom izdavanju"},
 }
 

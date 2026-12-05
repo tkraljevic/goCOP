@@ -30,22 +30,22 @@ func (g GreskaPropisa) Error() string { return string(g) }
 
 // Rečenice kad učitavanje ili spremanje ne uspije; ništa nije spremljeno
 const (
-	ErrBezRazloga          GreskaPropisa = "Upišite razlog uklanjanja. Ništa nije uklonjeno."
-	porukaKriviBroj        GreskaPropisa = "Broj NN upišite kao 84/2010, a broj akta kao 2389. Možete zalijepiti i poveznicu s narodne-novine.nn.hr."
-	porukaNijeNN           GreskaPropisa = "Program dohvaća akte samo s narodne-novine.nn.hr. Zalijepite poveznicu s te stranice ili upišite broj NN i broj akta."
-	porukaRazliciti        GreskaPropisa = "Broj NN i poveznica ne govore o istom aktu. Ostavite jedno od dvoje."
-	porukaNemaTijela       GreskaPropisa = "Na stranici nema teksta akta. Provjerite brojeve ili zalijepite tekst."
-	porukaRok              GreskaPropisa = "Narodne novine nisu odgovorile u 30 sekundi. Pokušajte ponovno ili zalijepite tekst."
-	porukaNemaVeze         GreskaPropisa = "Ovo računalo ne može doći do Narodnih novina. Učitajte propis na računalu s internetom; ostala ga dobiju razmjenom."
-	porukaPresretanje      GreskaPropisa = "Mreža ovog računala presreće vezu s Narodnim novinama, pa joj program ne vjeruje. Učitajte propis na drugoj mreži ili zalijepite tekst."
-	porukaPrevelikaStr     GreskaPropisa = "Stranica akta veća je od 8 MB, pa je program nije pročitao. Zalijepite tekst akta."
-	porukaBezNaziva        GreskaPropisa = "Upišite naziv propisa, pa podjela nije napravljena."
-	porukaBezIzvanNN       GreskaPropisa = "Upišite broj NN i broj akta ili, ako akta nema u Narodnim novinama, gdje je objavljen ili odobren. Podjela nije napravljena."
-	porukaBezTeksta        GreskaPropisa = "Zalijepite tekst akta ili izaberite datoteku .txt."
+	ErrBezRazloga          GreskaPropisa = "Upiši razlog uklanjanja. Ništa nije uklonjeno."
+	porukaKriviBroj        GreskaPropisa = "Broj NN upiši kao 84/2010, a broj akta kao 2389. Možeš zalijepiti i poveznicu s narodne-novine.nn.hr."
+	porukaNijeNN           GreskaPropisa = "Program dohvaća akte samo s narodne-novine.nn.hr. Zalijepi poveznicu s te stranice ili upiši broj NN i broj akta."
+	porukaRazliciti        GreskaPropisa = "Broj NN i poveznica ne govore o istom aktu. Ostavi jedno od dvoje."
+	porukaNemaTijela       GreskaPropisa = "Na stranici nema teksta akta. Provjeri brojeve ili zalijepi tekst."
+	porukaRok              GreskaPropisa = "Narodne novine nisu odgovorile u 30 sekundi. Pokušaj ponovno ili zalijepi tekst."
+	porukaNemaVeze         GreskaPropisa = "Ovo računalo ne može doći do Narodnih novina. Učitaj propis na računalu s internetom; ostala ga dobiju razmjenom."
+	porukaPresretanje      GreskaPropisa = "Mreža ovog računala presreće vezu s Narodnim novinama, pa joj program ne vjeruje. Učitaj propis na drugoj mreži ili zalijepi tekst."
+	porukaPrevelikaStr     GreskaPropisa = "Stranica akta veća je od 8 MB, pa je program nije pročitao. Zalijepi tekst akta."
+	porukaBezNaziva        GreskaPropisa = "Upiši naziv propisa, pa podjela nije napravljena."
+	porukaBezIzvanNN       GreskaPropisa = "Upiši broj NN i broj akta ili, ako akta nema u Narodnim novinama, gdje je objavljen ili odobren. Podjela nije napravljena."
+	porukaBezTeksta        GreskaPropisa = "Zalijepi tekst akta ili izaberi datoteku .txt."
 	porukaKrivaAdresa      GreskaPropisa = "Stalna adresa smije imati samo mala slova bez kvačica, brojeve i crtice. Propis nije spremljen."
-	porukaBezClanka        GreskaPropisa = "Program u tekstu nije našao nijedan članak ni točku. Propis nije spremljen. Provjerite je li to stranica akta."
+	porukaBezClanka        GreskaPropisa = "Program u tekstu nije našao nijedan članak ni točku. Propis nije spremljen. Provjeri je li to stranica akta."
 	porukaPrevelikPropis   GreskaPropisa = "Propis je prevelik za razmjenu (više od 8 MB), pa nije spremljen."
-	porukaCiljNijeUPropisu GreskaPropisa = "Izmjena nije spremljena: odabrani članak nije u propisu. Odaberite članak s popisa."
+	porukaCiljNijeUPropisu GreskaPropisa = "Izmjena nije spremljena: odabrani članak nije u propisu. Odaberi članak s popisa."
 )
 
 // najduljaSkupina je najviše znakova u nazivu skupine
@@ -286,7 +286,7 @@ func porukaDohvata(err error, nn models.IzdanjeNN) GreskaPropisa {
 	var mreza net.Error
 	switch {
 	case errors.Is(err, propisi.ErrNemaAkta):
-		return GreskaPropisa(fmt.Sprintf("Narodne novine nemaju akt %d u %s. Provjerite brojeve ili zalijepite poveznicu.", nn.Akt, nn.Puno()))
+		return GreskaPropisa(fmt.Sprintf("Narodne novine nemaju akt %d u %s. Provjeri brojeve ili zalijepi poveznicu.", nn.Akt, nn.Puno()))
 	case errors.Is(err, propisi.ErrNemaTijelaAkta), errors.Is(err, propisi.ErrNijeHTML):
 		return porukaNemaTijela
 	case errors.Is(err, propisi.ErrPrevelikaStranica):
@@ -419,7 +419,7 @@ func (s *PropisiService) novaAdresa(ctx context.Context, upisano string, p model
 		adresa = p.Adresa
 	}
 	if err := propisi.ProvjeriAdresu(adresa); errors.Is(err, propisi.ErrZauzetaAdresa) {
-		return "", GreskaPropisa("Adresu „" + adresa + "” koristi program. Upišite drugu.")
+		return "", GreskaPropisa("Adresu „" + adresa + "” koristi program. Upiši drugu.")
 	} else if err != nil {
 		return "", porukaKrivaAdresa
 	}
@@ -428,7 +428,7 @@ func (s *PropisiService) novaAdresa(ctx context.Context, upisano string, p model
 		return "", err
 	}
 	if drugi != nil && drugi.ID != p.ID {
-		return "", GreskaPropisa("Adresu „" + adresa + "” već ima propis „" + drugi.Naziv + "”. Upišite drugu.")
+		return "", GreskaPropisa("Adresu „" + adresa + "” već ima propis „" + drugi.Naziv + "”. Upiši drugu.")
 	}
 	return adresa, nil
 }

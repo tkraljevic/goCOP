@@ -71,7 +71,7 @@ func (u *Unatrag) Error() string {
 			"dva različita paketa pod istim brojem",
 			u.Letva, u.Stize.Izdanje, kratki(u.Imamo.Otisak), kratki(u.Stize.Otisak))
 	}
-	return fmt.Sprintf("letva %s: stiže izdanje %d, a čvor ima %d — starije se ne ugrađuje samo od sebe",
+	return fmt.Sprintf("letva %s: stiže izdanje %d, a ovo računalo ima %d — starije se ne ugrađuje samo od sebe",
 		u.Letva, u.Stize.Izdanje, u.Imamo.Izdanje)
 }
 

@@ -8,7 +8,7 @@ otvoren, a program je neprofitan.
 Svako računalo s goCOP-om radi sa svojim podacima, pa radi i bez interneta.
 Kad ima veze, računala iste mreže međusobno se usklađuju.
 
-> **Alfa: zadnje izdanje je 0.0.77-alfa, od 3. 12. 2026.** Program je za
+> **Alfa: zadnje izdanje je 0.0.79-alfa, od 4. 12. 2026.** Program je za
 > razvoj i testiranje, ne za operativni rad. Prognoza pomaže stručnoj
 > procjeni. Ne zamjenjuje službene prognoze ni odluke odgovornih osoba. Što
 > je u kojem izdanju, piše u [popisu izmjena](CHANGELOG.md).
@@ -27,6 +27,11 @@ Kad ima veze, računala iste mreže međusobno se usklađuju.
 - Registri i sredstva: ustroj, dionice, letve, objekti, vodotoci,
   djelatnici, održavanje s dnevnicima usluga A.02 i A.03, skladišta i
   inventura.
+- Karta: objekti, vodotoci, letve i granice na jednoj karti, i bez
+  interneta.
+- Propisi i pomoćnik: propisi s izmjenama na jednom mjestu. Program s
+  modelom može preko MCP-a čitati goCOP u ime jednog korisnika, samo s
+  njegovim pravima.
 
 Kako se što radi, piše u samom programu, na stranici **Pomoć**.
 

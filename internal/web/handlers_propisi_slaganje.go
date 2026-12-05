@@ -17,11 +17,11 @@ import (
 
 // Rečenice slaganja koje slaže web
 const (
-	porukaClanakPromijenjen = "Članak se u međuvremenu promijenio: netko je promijenio izmjenu ili potvrdio članak prije njega. Pogledajte ga ponovno."
-	porukaClanakNeCeka      = "Ova izmjena ne dira taj članak. Izaberite članak s popisa."
-	porukaRazlogIspravka    = "Upišite razlog ispravka. Bez njega se ispravak ne sprema."
-	porukaIspravakBrisanog  = "Brisan članak nema teksta koji bi se ispravljao. Ako ga izmjena ne briše, javite to administratoru programa."
-	porukaPotvrdaNeSprema   = "Program sada ne može spremiti potvrdu. Ništa nije promijenjeno. Pokušajte ponovno za koji trenutak."
+	porukaClanakPromijenjen = "Članak se u međuvremenu promijenio: netko je promijenio izmjenu ili potvrdio članak prije njega. Pogledaj ga ponovno."
+	porukaClanakNeCeka      = "Ova izmjena ne dira taj članak. Izaberi članak s popisa."
+	porukaRazlogIspravka    = "Upiši razlog ispravka. Bez njega se ispravak ne sprema."
+	porukaIspravakBrisanog  = "Brisan članak nema teksta koji bi se ispravljao. Ako ga izmjena ne briše, javi to administratoru programa."
+	porukaPotvrdaNeSprema   = "Program sada ne može spremiti potvrdu. Ništa nije promijenjeno. Pokušaj ponovno za koji trenutak."
 	predlozakSlaganja       = "propisi_slaganje.html"
 	predlozakIspravka       = "propisi_ispravi.html"
 )
@@ -78,7 +78,7 @@ func (h *PropisiSlaganjeHandler) Slaganje(w http.ResponseWriter, r *http.Request
 	}
 	st, err := svc.Slaganje(r.Context(), r.PathValue("propis"), r.PathValue("izmjena"), r.URL.Query().Get("clanak"))
 	if err != nil {
-		h.greska(w, r, svc, err, "izmjene „"+r.PathValue("izmjena")+"”")
+		h.greska(w, r, svc, err, nemaIzmjenePropisa)
 		return
 	}
 	d := h.podaci(r)
@@ -99,7 +99,7 @@ func (h *PropisiSlaganjeHandler) Potvrdi(w http.ResponseWriter, r *http.Request)
 		r.PostFormValue("otisak_izmjene"), r.PostFormValue("otisak_prije"))
 	switch {
 	case nemaPropisa(err):
-		h.greska(w, r, svc, err, "izmjene „"+r.PathValue("izmjena")+"”")
+		h.greska(w, r, svc, err, nemaIzmjenePropisa)
 	case err != nil:
 		redirectWith(w, r, putSlaganja(r, oznaka), "error", porukaSlaganja(err))
 	default:
@@ -170,7 +170,7 @@ func (h *PropisiSlaganjeHandler) iscrtajIspravak(w http.ResponseWriter, r *http.
 	u *service.UredjivanjeClanka, err error, status int) {
 	switch {
 	case nemaPropisa(err):
-		h.greska(w, r, svc, err, "izmjene „"+r.PathValue("izmjena")+"”")
+		h.greska(w, r, svc, err, nemaIzmjenePropisa)
 		return
 	case err != nil:
 		redirectWith(w, r, putSlaganja(r, oznaka), "error", porukaSlaganja(err))

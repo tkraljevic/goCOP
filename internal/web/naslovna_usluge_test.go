@@ -85,7 +85,7 @@ func TestKarticaUgovora(t *testing.T) {
 	}
 }
 
-// Za riješiti ovlaštenika: listovi koji čekaju nadzor i nalozi preko roka
+// Čeka tebe ovlaštenika: listovi koji čekaju nadzor i nalozi preko roka
 func TestKarticaZaRijesitiUgovora(t *testing.T) {
 	d := dnevnikProbe(sadNaslovne)
 	k := karticaZaRijesitiUgovora(d, sadNaslovne)
@@ -154,7 +154,7 @@ func TestKarticaDnevnikaRadova(t *testing.T) {
 	if l := karticaLjudiNaTerenu(dnevnikRadova{Dnevnik: d.Dnevnik, Listovi: []models.JournalSheet{{ID: "x", Date: sadNaslovne}}}, sadNaslovne); l.Prazno == nil {
 		t.Errorf("list bez ljudi: %+v", l)
 	}
-	if k := karticaDnevnikaRadova(dnevnikRadova{Podrucje: 16}, sadNaslovne); k.Prazno == nil || !strings.Contains(k.Prazno.Tekst, "vaše firme") {
+	if k := karticaDnevnikaRadova(dnevnikRadova{Podrucje: 16}, sadNaslovne); k.Prazno == nil || !strings.Contains(k.Prazno.Tekst, "tvoje firme") {
 		t.Errorf("bez dnevnika: %+v", k)
 	}
 }
@@ -199,7 +199,7 @@ func TestNaslovnaUsluga(t *testing.T) {
 		}
 	}
 	vod.User.OrgName = "Nepoznata firma"
-	if w := o.zovi("/naslovna/kartica/dnevnik-radova", vod).Body.String(); !strings.Contains(w, "vaše firme") {
+	if w := o.zovi("/naslovna/kartica/dnevnik-radova", vod).Body.String(); !strings.Contains(w, "tvoje firme") {
 		t.Errorf("firma bez dnevnika: %s", w)
 	}
 	o.h.SetIzvori(IzvoriNaslovne{DnevniciUsluga: func(context.Context, int) ([]models.Journal, error) { return nil, errors.New("baza zauzeta") }})

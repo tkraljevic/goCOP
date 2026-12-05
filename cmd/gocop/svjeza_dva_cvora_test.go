@@ -153,21 +153,7 @@ func TestSvjezaArhivaBezStablaIUloge(t *testing.T) {
 func TestSvjezaArhivaPonavljaNeuspjelo(t *testing.T) {
 	baza, _, _ := cvorZaTest(t, "kucni-server")
 	upisiLetvuIOcitanja(t, baza)
-	if _, err := baza.Exec(`INSERT INTO stations (id, code, name, created_at, updated_at)
-		VALUES ('st-druga', 'druga', 'Letva Druga', datetime('now'), datetime('now'))`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := baza.Exec(`INSERT INTO readings (id, station_id, measured_at, level_cm, source, origin, created_at, updated_at)
-		VALUES ('r-druga', 'st-druga', ?, 90, ?, ?, datetime('now'), datetime('now'))`,
-		time.Date(2026, 11, 24, 8, 0, 0, 0, time.UTC), models.ReadingSourceImport, javnivodostaji.Podrijetlo); err != nil {
-		t.Fatal(err)
-	}
-	podaci := t.TempDir()
-	for _, l := range []string{"proba", "druga"} {
-		if err := os.MkdirAll(filepath.Join(podaci, "dunav", l), 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
+	podaci := upisiDruguLetvu(t, baza)
 	la := &laznaArhiva{neGradi: "proba", neIzdaje: "druga"}
 	s := novaSvjezaArhiva(baza, nil, podaci, nil, nil, nil)
 	s.uloge = func() peers.Uloge { return peers.Uloge{Preuzima: true} }
@@ -193,6 +179,65 @@ func TestSvjezaArhivaPonavljaNeuspjelo(t *testing.T) {
 	}
 	if (&svjezaArhiva{ulagac: &svjeza.Ulagac{Baza: pokvarena}}).izdajNaRedu(sada) {
 		t.Error("kvar evidencije javljen kao uspjeh")
+	}
+}
+
+// upisiDruguLetvu doda letvu „druga” s jednim javnim očitanjem i vrati
+// stablo s mapama obiju letava. Broj je izmišljen.
+func upisiDruguLetvu(t *testing.T, baza *sql.DB) string {
+	t.Helper()
+	if _, err := baza.Exec(`INSERT INTO stations (id, code, name, created_at, updated_at)
+		VALUES ('st-druga', 'druga', 'Letva Druga', datetime('now'), datetime('now'))`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := baza.Exec(`INSERT INTO readings (id, station_id, measured_at, level_cm, source, origin, created_at, updated_at)
+		VALUES ('r-druga', 'st-druga', ?, 90, ?, ?, datetime('now'), datetime('now'))`,
+		time.Date(2026, 11, 24, 8, 0, 0, 0, time.UTC), models.ReadingSourceImport, javnivodostaji.Podrijetlo); err != nil {
+		t.Fatal(err)
+	}
+	podaci := t.TempDir()
+	for _, l := range []string{"proba", "druga"} {
+		if err := os.MkdirAll(filepath.Join(podaci, "dunav", l), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return podaci
+}
+
+// Kad je arhiva pri gradnji zauzeta (npr. ugradnjom paketa), uložene letve
+// kojima paket nije na redu izgrade se idući krug istog dana, a ne tek
+// sutra; gradnja staje na prvoj zauzetoj, ne pokušava svaku letvu.
+func TestSvjezaArhivaGradiNakonZauzeca(t *testing.T) {
+	baza, _, _ := cvorZaTest(t, "kucni-server")
+	upisiLetvuIOcitanja(t, baza)
+	podaci := upisiDruguLetvu(t, baza)
+	sada := time.Date(2026, 11, 25, 0, 45, 0, 0, models.Zagreb)
+	// paket je izdan jučer, pa danas nije na redu
+	if err := svjeza.Pripremi(baza); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := baza.Exec(`INSERT INTO svjeza_arhiva (kljuc, vrsta, do, ulozeno, izdano)
+		VALUES ('proba', ?, 0, 0, ?), ('druga', ?, 0, 0, ?)`,
+		svjeza.VrstaLetva, sada.Add(-24*time.Hour).Unix(), svjeza.VrstaLetva, sada.Add(-24*time.Hour).Unix()); err != nil {
+		t.Fatal(err)
+	}
+	dnevnik := zapisDnevnika(t)
+	la := &laznaArhiva{zauzeta: true}
+	s := novaSvjezaArhiva(baza, nil, podaci, nil, nil, nil)
+	s.uloge = func() peers.Uloge { return peers.Uloge{Preuzima: true} }
+	s.arh = la
+	s.jednomDnevno(sada)
+	if !s.ostalo || la.gradnji != 1 || !strings.Contains(dnevnik.String(), "2 letvi čeka") {
+		t.Fatalf("zauzeta arhiva: ostalo %v, pokušaja gradnje %d, dnevnik %q", s.ostalo, la.gradnji, dnevnik.String())
+	}
+	la.zauzeta = false
+	s.jednomDnevno(sada.Add(time.Hour))
+	if s.ostalo || fmt.Sprint(la.izgradjene) != "[druga proba]" || len(la.izdane) != 0 {
+		t.Fatalf("drugi krug: ostalo %v, izgrađene %v, izdane %v", s.ostalo, la.izgradjene, la.izdane)
+	}
+	s.jednomDnevno(sada.Add(2 * time.Hour))
+	if len(la.izgradjene) != 2 {
+		t.Errorf("treći krug je opet gradio: %v", la.izgradjene)
 	}
 }
 

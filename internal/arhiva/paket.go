@@ -471,7 +471,7 @@ func izvoriZaNizove(db *sql.DB, nizovi []nizUPaketu) ([]izvorUPaketu, error) {
 			continue // preračun ne ulazi u red povjerenja nego uvijek na kraj
 		}
 		out = append(out, izvorUPaketu{Naziv: naziv, Tocnost: zadanaTocnost(naziv),
-			Red: 900, Napomena: "izvor nije bio na popisu čvora koji je paket izdao"})
+			Red: 900, Napomena: "izvor nije bio na popisu računala koje je paket izdalo"})
 	}
 	sort.Slice(out, func(a, b int) bool { return out[a].Naziv < out[b].Naziv })
 	return out, nil
@@ -843,7 +843,7 @@ func Procitaj(r io.ReaderAt, velicina int64) (*Sadrzaj, error) {
 // ErrNepotpisan je paket letve bez potpisa. Takav se čita, da se može
 // pogledati, ali se s diska ne ugrađuje (Odluke (30. 10. 2026.), 13).
 var ErrNepotpisan = errors.New("paket nije potpisan, pa se ne ugrađuje; " +
-	"zatražite novo izdanje od čvora koji ga je izdao, program ga potpisuje sam")
+	"zatraži novo izdanje od računala koje ga je izdalo, program ga potpisuje sam")
 
 // TraziPotpis pušta samo paket s valjanim potpisom. Potpis provjerava već
 // Procitaj; ovdje se traži da ga paket uopće ima. Čiji je ključ, odlučuje
@@ -946,19 +946,8 @@ func Ugradi(db *sql.DB, baza string, s *Sadrzaj) error {
 
 	// Izdanje zamjenjuje sve što je o toj letvi bilo — paket je cjelovita
 	// izjava o njoj, a ne dodatak.
-	for _, q := range []string{
-		`DELETE FROM ocitanja WHERE niz IN (SELECT id FROM nizovi WHERE letva = ?)`,
-		`DELETE FROM nizovi WHERE letva = ?`,
-		`DELETE FROM hq_odsjecci WHERE krivulja IN (SELECT id FROM hq_krivulje WHERE letva = ?)`,
-		`DELETE FROM hq_krivulje WHERE letva = ?`,
-		`DELETE FROM profil_tocke WHERE profil IN (SELECT id FROM profili WHERE letva = ?)`,
-		`DELETE FROM profili WHERE letva = ?`,
-		`DELETE FROM promjene_kote WHERE letva = ?`,
-		`DELETE FROM spoj WHERE letva = ?`,
-	} {
-		if _, err := tx.Exec(q, letva); err != nil {
-			return fmt.Errorf("čišćenje prethodnog izdanja: %w", err)
-		}
+	if err := ocistiLetvu(tx, letva); err != nil {
+		return fmt.Errorf("čišćenje prethodnog izdanja: %w", err)
 	}
 	if err := pospremiSirotista(tx); err != nil {
 		return err
@@ -1078,4 +1067,24 @@ func Ugradi(db *sql.DB, baza string, s *Sadrzaj) error {
 		return fmt.Errorf("evidencija primljenog izdanja: %w", err)
 	}
 	return tx.Commit()
+}
+
+// ocistiLetvu briše sve što arhiva drži o letvi, i spoj u obliku koji
+// arhiva ima, prije ugradnje novog izdanja.
+func ocistiLetvu(tx Izvrsitelj, letva string) error {
+	for _, q := range []string{
+		`DELETE FROM ocitanja WHERE niz IN (SELECT id FROM nizovi WHERE letva = ?)`,
+		`DELETE FROM nizovi WHERE letva = ?`,
+		`DELETE FROM hq_odsjecci WHERE krivulja IN (SELECT id FROM hq_krivulje WHERE letva = ?)`,
+		`DELETE FROM hq_krivulje WHERE letva = ?`,
+		`DELETE FROM profil_tocke WHERE profil IN (SELECT id FROM profili WHERE letva = ?)`,
+		`DELETE FROM profili WHERE letva = ?`,
+		`DELETE FROM promjene_kote WHERE letva = ?`,
+	} {
+		if _, err := tx.Exec(q, letva); err != nil {
+			return err
+		}
+	}
+	_, err := pisacNakonBrisanja(tx, letva, "")
+	return err
 }

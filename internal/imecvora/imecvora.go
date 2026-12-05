@@ -34,10 +34,10 @@ var oblik = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`)
 // Provjeri javlja je li ime ispravnog oblika
 func Provjeri(ime string) error {
 	if n := len(ime); n < najkrace || n > najdulje {
-		return fmt.Errorf("ime čvora ima %d–%d znakova", najkrace, najdulje)
+		return fmt.Errorf("ime računala ima %d–%d znakova", najkrace, najdulje)
 	}
 	if !oblik.MatchString(ime) || strings.Contains(ime, "--") {
-		return errors.New("ime čvora smije imati mala slova bez kvačica, brojke i crticu (ne na početku ni kraju), npr. pperic-thinkpad")
+		return errors.New("ime računala smije imati mala slova bez kvačica, brojke i crticu (ne na početku ni kraju), npr. pperic-thinkpad")
 	}
 	return nil
 }

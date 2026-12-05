@@ -54,7 +54,7 @@
 
   // procitaj vraća obećanje s GeoJSON zbirkom; greška kaže što ne valja
   function procitaj(datoteka) {
-    if (datoteka.size > NAJVISE) return Promise.reject(new Error('Datoteka je veća od 20 MB. Pojednostavnite crtu prije učitavanja.'));
+    if (datoteka.size > NAJVISE) return Promise.reject(new Error('Datoteka je veća od 20 MB. Pojednostavni crtu prije učitavanja.'));
     return datoteka.text().then(function (tekst) {
       var gj;
       try {

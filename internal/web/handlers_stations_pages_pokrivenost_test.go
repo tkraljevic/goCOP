@@ -190,7 +190,7 @@ func TestObrazacLetvePrava(t *testing.T) {
 		t.Errorf("nova letva za operatera dionice: %d", w.Code)
 	}
 	if w := dohvatiLetvu(t, o.h.ShowStationForm, "/stations/new", "", &models.UserPermissions{}); w.Code != http.StatusForbidden ||
-		!strings.Contains(w.Body.String(), "Nemate pravo dodavati postaje") {
+		!strings.Contains(w.Body.String(), "Nemaš pravo dodavati postaje") {
 		t.Errorf("nova letva bez ijedne dionice: %d %s", w.Code, w.Body.String())
 	}
 

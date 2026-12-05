@@ -77,8 +77,8 @@ func TestPostavkeNaCvoruSklopljene(t *testing.T) {
 		t.Fatalf("spremanje: %d", w.Code)
 	}
 	html = iscrtajPostavke(t, s, "/settings", kaoAdmin)
-	if o := oznakaBloka(html, "postavke-cvor"); strings.Contains(o, " open") || !strings.Contains(html, "vrijedi nakon ponovnog pokretanja čvora") {
-		t.Errorf("promjena koja čeka: blok %q, traka %v", o, strings.Contains(html, "vrijedi nakon ponovnog pokretanja čvora"))
+	if o := oznakaBloka(html, "postavke-cvor"); strings.Contains(o, " open") || !strings.Contains(html, "vrijedi nakon ponovnog pokretanja programa") {
+		t.Errorf("promjena koja čeka: blok %q, traka %v", o, strings.Contains(html, "vrijedi nakon ponovnog pokretanja programa"))
 	}
 	// neispravan upis: odgovor pokaže blok otvoren, s porukom
 	w := spremi(t, s, "/settings", obrazacBloka("mreza", otisakDatoteke(t, put), map[string]string{"sync.auto_sync": "pet minuta"}), kaoAdmin)
@@ -106,7 +106,7 @@ func TestPutDoPostavkiPretplata(t *testing.T) {
 		t.Fatal(err)
 	}
 	html := w.Body.String()
-	obavijest := strings.Index(html, "Ovaj čvor prati <b>sve</b>")
+	obavijest := strings.Index(html, "Ovo računalo prati <b>sve</b>")
 	blok := strings.Index(html, `id="postavke-cvora"`)
 	pretplate := strings.Index(html, "Pretplate <span")
 	if obavijest < 0 || blok < obavijest || blok > pretplate {
@@ -255,13 +255,13 @@ func TestPonovnoPokretanjeIzvanaKazeZasto(t *testing.T) {
 	html := iscrtajPostavke(t, s, "/settings", tunel)
 	ponovno := html[strings.Index(html, `id="ponovno-pokretanje"`):]
 	ponovno = ponovno[:strings.Index(ponovno, `<div class="card">`)]
-	if !strings.Contains(ponovno, "Čvor se ponovno pokreće samo") || strings.Contains(ponovno, "Postavke ovog čvora mijenjaju se") {
+	if !strings.Contains(ponovno, "Program se ponovno pokreće samo") || strings.Contains(ponovno, "Postavke ovog računala mijenjaju se") {
 		t.Errorf("ponovno pokretanje kroz tunel:\n%s", ponovno)
 	}
-	if !strings.Contains(html, "Kako ponovno pokrenuti čvor</a>") || strings.Contains(html, ">Ponovno pokreni čvor</a>") {
+	if !strings.Contains(html, "Kako ponovno pokrenuti program</a>") || strings.Contains(html, ">Ponovno pokreni program</a>") {
 		t.Error("traka kroz tunel nudi gumb")
 	}
-	if !strings.Contains(iscrtajPostavke(t, s, "/pretplate", kaoAdmin), ">Ponovno pokreni čvor</a>") {
+	if !strings.Contains(iscrtajPostavke(t, s, "/pretplate", kaoAdmin), ">Ponovno pokreni program</a>") {
 		t.Error("traka lokalno ne nudi ponovno pokretanje")
 	}
 	w := httptest.NewRecorder()
@@ -318,7 +318,7 @@ func TestPutanjeNaDisku(t *testing.T) {
 	if r := isjecakPostavke(html, "arhiva"); !strings.Contains(r, "/srv/gocop/vodostaji.db") || !strings.Contains(r, `class="c-muted">prazno`) {
 		t.Errorf("arhiva:\n%s", r)
 	}
-	if r := isjecakPostavke(html, "db"); strings.Contains(r, "Čvor koristi") {
+	if r := isjecakPostavke(html, "db"); strings.Contains(r, "Program koristi") {
 		t.Errorf("baza s istom putanjom:\n%s", r)
 	}
 }

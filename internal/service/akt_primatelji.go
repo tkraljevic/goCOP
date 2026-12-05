@@ -494,7 +494,7 @@ type PotvrdaOvjere struct {
 // se ovjerava s novim popisom, a dok stoji upozorenje, samo uz potvrdu
 func primateljiZaOvjeru(u *models.User, a *models.Akt, p PotvrdaOvjere, pr PregledPrimatelja) error {
 	if p.Otisak != "" && p.Otisak != pr.Otisak {
-		return fmt.Errorf("popis primatelja ili upozorenje uz njega promijenili su se otkad je stranica otvorena; pregledajte ih pod Primatelji pri ovjeri i ovjerite ponovno")
+		return fmt.Errorf("popis primatelja ili upozorenje uz njega promijenili su se otkad je stranica otvorena; pregledaj ih pod Primatelji pri ovjeri i ovjeri ponovno")
 	}
 	if err := potvrdiPrimatelje(a, u, pr.Upozorenja, p.Primatelji, "Popis primatelja nije potpun: ", "Ovjereno uz upozorenje o popisu primatelja: "); err != nil {
 		return err

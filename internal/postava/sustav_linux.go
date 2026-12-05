@@ -36,7 +36,7 @@ func PriPrijavi(exe string) (ukljuceno, ispravno bool) {
 
 // UkljuciPriPrijavi piše XDG autostart unos
 func UkljuciPriPrijavi(exe string) error {
-	sadrzaj := fmt.Sprintf("[Desktop Entry]\nType=Application\nName=goCOP Postava\nComment=goCOP: ikona u traci, pokretanje i nadogradnja čvora\nExec=\"%s\"\nTerminal=false\nX-GNOME-Autostart-enabled=true\n", exe)
+	sadrzaj := fmt.Sprintf("[Desktop Entry]\nType=Application\nName=goCOP Postava\nComment=goCOP: ikona u traci, pokretanje i nadogradnja programa\nExec=\"%s\"\nTerminal=false\nX-GNOME-Autostart-enabled=true\n", exe)
 	if err := os.MkdirAll(filepath.Dir(putanjaAutostarta()), 0o755); err != nil {
 		return err
 	}

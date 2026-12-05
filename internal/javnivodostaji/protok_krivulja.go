@@ -27,35 +27,64 @@ const BiljeskaNaseKrivulje = models.BiljeskaNaseKrivulje
 // svaku letvu svaki sat (čvor bez arhive inače bi zatrpao dnevnik).
 var greskaKrivuljaJavljena atomic.Bool
 
-// protokIzKrivulje dopuni retke bez protoka protokom iz naše krivulje
+// protokIzKrivulje dopuni retke bez protoka protokom iz naše krivulje, a
+// retcima s vodostajem ispravljenim po ručnom očitanju zamijeni protok izvora
+// (protokUzIspravak)
 func (u *Uvoznik) protokIzKrivulje(ctx context.Context, st *models.Station, skupine ...[]Redak) {
-	if u.Krivulje == nil || !trebaProtok(skupine...) {
-		return
-	}
-	krivulje, err := u.Krivulje(ctx, st.Code)
-	if err != nil {
-		if !greskaKrivuljaJavljena.Swap(true) {
-			u.Zapisnik("javni vodostaji: protok iz krivulje se ne računa, krivulje se ne mogu pročitati: %v", err)
-		}
-		return
+	var krivulje []models.HQKrivulja
+	if trebaProtok(skupine...) {
+		krivulje = u.krivuljeLetve(ctx, st)
 	}
 	for _, redci := range skupine {
 		odbaciNulu(redci, krivulje)
 		dopuniKrivuljom(redci, krivulje)
+		protokUzIspravak(redci, krivulje)
 	}
 }
 
-// trebaProtok javlja ima li redak s vodostajem, a bez protoka ili s
-// protokom 0 (vidi odbaciNulu)
+// krivuljeLetve su naše krivulje protoka letve; nil kad ih nema ili se ne
+// mogu pročitati
+func (u *Uvoznik) krivuljeLetve(ctx context.Context, st *models.Station) []models.HQKrivulja {
+	if u.Krivulje == nil {
+		return nil
+	}
+	krivulje, err := u.Krivulje(ctx, st.Code)
+	if err != nil && !greskaKrivuljaJavljena.Swap(true) {
+		u.Zapisnik("javni vodostaji: protok iz krivulje se ne računa, krivulje se ne mogu pročitati: %v", err)
+	}
+	if err != nil {
+		return nil
+	}
+	return krivulje
+}
+
+// trebaProtok javlja ima li redak s vodostajem, a bez protoka, s protokom 0
+// (vidi odbaciNulu) ili s protokom uz ispravljeni vodostaj
 func trebaProtok(skupine ...[]Redak) bool {
 	for _, redci := range skupine {
 		for _, r := range redci {
-			if r.LevelCm != nil && (r.FlowM3s == nil || *r.FlowM3s <= 0) {
+			if r.LevelCm != nil && (r.FlowM3s == nil || *r.FlowM3s <= 0 || r.Ispravak != 0) {
 				return true
 			}
 		}
 	}
 	return false
+}
+
+// protokUzIspravak: retku s vodostajem ispravljenim po ručnom očitanju protok
+// izvora zamijeni naš iz ispravljenog vodostaja, a kad krivulja to ne može,
+// bilješka kaže da ga je izvor dao uz neispravljenu vrijednost uređaja
+// (models.ProtokOcitanja.UzVodostaj). Protok koji je izračunala naša krivulja
+// već je iz ispravljenog vodostaja.
+func protokUzIspravak(redci []Redak, krivulje []models.HQKrivulja) {
+	for i := range redci {
+		r := &redci[i]
+		if r.Ispravak == 0 || r.LevelCm == nil || r.FlowM3s == nil || models.ProtokIzNaseKrivulje(r.FlowMetoda, r.FlowBiljeska) {
+			continue
+		}
+		p := models.ProtokOcitanja{M3s: r.FlowM3s, Metoda: r.FlowMetoda, Biljeska: r.FlowBiljeska}.UzVodostaj(krivulje, r.Kad, *r.LevelCm, true)
+		r.FlowM3s, r.FlowMetoda, r.FlowBiljeska = p.M3s, p.Metoda, p.Biljeska
+	}
 }
 
 // odbaciNulu briše protok 0 (ili manji) koji je izvor dao uz vodostaj na
@@ -90,11 +119,7 @@ func dopuniKrivuljom(redci []Redak, krivulje []models.HQKrivulja) int {
 		if r.FlowM3s != nil || r.LevelCm == nil {
 			continue
 		}
-		k := models.KrivuljaUTrenutku(krivulje, r.Kad)
-		if k == nil {
-			continue
-		}
-		q, ok := k.Protok(*r.LevelCm)
+		q, ok := models.ProtokKrivuljom(krivulje, r.Kad, *r.LevelCm)
 		if !ok {
 			continue
 		}

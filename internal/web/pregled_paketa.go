@@ -70,7 +70,7 @@ func (h *DBMaintHandler) HandleUgradiPaket(w http.ResponseWriter, r *http.Reques
 	}
 	put := putPaketa(r.FormValue("paket"))
 	if _, err := os.Stat(put); put == "" || err != nil {
-		redirectWith(w, r, "/administracija/baza", "error", "Paket više ne čeka ugradnju; odaberite datoteku ponovno.")
+		redirectWith(w, r, "/administracija/baza", "error", "Paket više ne čeka ugradnju; odaberi datoteku ponovno.")
 		return
 	}
 	defer os.Remove(put) //nolint:errcheck // privremena datoteka; ako ostane, ocistiStarePakete je pobriše

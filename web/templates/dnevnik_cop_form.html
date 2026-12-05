@@ -30,7 +30,7 @@
       <select id="centar" name="centar" class="form-control" required>
         {{range .CentriZaOtvaranje}}<option value="{{.Sektor}}" {{if eq $.Journal.CentarSektor .Sektor}}selected{{end}}>{{.Naziv}}</option>{{end}}
       </select>
-      <p class="form-help">Izaberite centar; poslije otvaranja se ne mijenja.</p>
+      <p class="form-help">Izaberi centar; poslije otvaranja se ne mijenja.</p>
       {{end}}
     </div>
 
@@ -49,7 +49,7 @@
     <div class="form-group">
       <label class="form-label" for="title">Naziv</label>
       <input type="text" id="title" name="title" class="form-control" value="{{.Journal.Title}}" placeholder="Dnevnik COP-a, {{.Journal.Year}}.">
-      <p class="form-help">Prazno daje „Dnevnik COP-a, godina.“ Kad je obrana jedna i po imenu poznata, napišite je: „Dnevnik COP-a — Dunav, lipanj 2013.“</p>
+      <p class="form-help">Prazno daje „Dnevnik COP-a, godina.“ Kad je obrana jedna i po imenu poznata, napiši je: „Dnevnik COP-a — Dunav, lipanj 2013.“</p>
     </div>
 
     <div class="form-group">

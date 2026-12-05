@@ -24,7 +24,7 @@ func TestMjeriloNizaBezGubitka(t *testing.T) {
 		mjerilo int
 	}{
 		{"prazan niz", nil, 1},
-		{"cijeli centimetri", []float64{776, -102, 0}, 1},
+		{"cijeli centimetri", []float64{683, -102, 0}, 1},
 		{"jedna decimala", []float64{12.5, -0.5, 3}, 10},
 		{"dvije decimale", []float64{8.66, 9.1}, 100},
 		{"tri decimale", []float64{0.125, 1}, 1000},
@@ -47,7 +47,7 @@ func TestNizSePakiraIRaspakiravaBezGubitka(t *testing.T) {
 		ime        string
 		vrijednost []float64
 	}{
-		{"centimetri", []float64{776, 774, -86, -102}},
+		{"centimetri", []float64{683, 679, -86, -102}},
 		{"decimale", []float64{8.66, 9.1, 0.01, -3.25}},
 		{"bez mjerila", []float64{math.Nextafter(0.3, 1), 1e300, -1e-9, 0}},
 	} {

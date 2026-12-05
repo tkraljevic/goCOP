@@ -27,7 +27,7 @@
   <div class="alert alert-danger">{{icon "triangle-alert"}}
     Ovaj paket nosi historijat letve <strong>{{.Manifest.Letva}}</strong>, a otvorena je
     <strong>{{.Station.Name}}</strong>. Nije ugrađen.</div>
-  <p class="page-desc">Otvorite letvu {{.Manifest.Letva}} i ondje učitajte paket. Ugradnja zamjenjuje
+  <p class="page-desc">Otvori letvu {{.Manifest.Letva}} i ondje učitaj paket. Ugradnja zamjenjuje
     sve što je o letvi bilo, pa se ne radi na krivoj.</p>
   <a href="/stations/{{.Station.ID}}/historijat" class="btn btn-secondary">{{icon "arrow-left"}} Natrag na historijat</a>
 </section>
@@ -42,7 +42,7 @@
       <div><dt>Nizova</dt><dd class="mono">{{brojHR .Manifest.Nizova}}</dd></div>
       <div><dt>Zapisa</dt><dd class="mono">{{brojHR .Manifest.Zapisa}}</dd></div>
       <div><dt>Razdoblje</dt><dd class="mono">{{datumHR .Manifest.Od}} – {{datumHR .Manifest.Do}}</dd></div>
-      <div><dt>Sastavio čvor</dt><dd>{{.Manifest.Izdao}}</dd></div>
+      <div><dt>Sastavilo računalo</dt><dd>{{.Manifest.Izdao}}</dd></div>
       <div><dt>Nastalo</dt><dd class="mono">{{formatDate (localTime .Manifest.Nastalo)}}</dd></div>
       <div style="grid-column:1/-1;"><dt>Otisak</dt><dd class="mono reg-card-sub break-all">{{.Manifest.Otisak}}</dd></div>
     </dl>
@@ -56,19 +56,19 @@
   {{if .StariPaket}}
   <div class="alert alert-warning">
     Paket je starije inačice i <strong>ne kaže s kojim je postavkama izvora složen</strong>. Spojeni niz nastaje
-    ovdje, pa se brojevi mogu razlikovati od onih na čvoru koji ga je izdao, a da se to nigdje ne vidi.
+    ovdje, pa se brojevi mogu razlikovati od onih na računalu koje ga je izdalo, a da se to nigdje ne vidi.
   </div>
   {{end}}
 
   {{if .RazlikeIzvora}}
   <div class="alert alert-warning">
     <strong>Postavke izvora se razlikuju.</strong> Spojeni niz se računa ovdje, s ovdašnjim postavkama, pa se
-    brojevi neće poklopiti s onima na čvoru koji je paket izdao. Ugradnja ih <strong>ne mijenja</strong> — izvori
+    brojevi neće poklopiti s onima na računalu koje je paket izdalo. Ugradnja ih <strong>ne mijenja</strong> — izvori
     su zajednički svim letvama, pa bi paket jedne tiho promijenio brojeve na svim ostalima.
     <ul style="margin:0.5rem 0 0; padding-left:1.25rem;">
       {{range .RazlikeIzvora}}
       <li><span class="mono">{{.Naziv}}</span>:
-        {{if .Nepoznat}}ovaj čvor ga ne poznaje — ući će s postavkama iz paketa
+        {{if .Nepoznat}}ovo računalo ga ne poznaje — ući će s postavkama iz paketa
           (točnost {{brojHRf .Paket.Tocnost 0}}, red {{.Paket.Red}}{{if .Paket.Ukljucen}}, ulazi u spoj{{else}}, ne ulazi{{end}})
         {{else}}
           {{if .Tocnost}}točnost {{brojHRf .Nas.Tocnost 0}} ovdje, {{brojHRf .Paket.Tocnost 0}} u paketu{{end}}
@@ -78,7 +78,7 @@
       </li>
       {{end}}
     </ul>
-    <p class="mt-2 mb-0">Uskladiti ih možete na <a href="/administracija/izvori">Izvori arhive</a>.</p>
+    <p class="mt-2 mb-0">Uskladiti ih možeš na <a href="/administracija/izvori">Izvori arhive</a>.</p>
   </div>
   {{end}}
 

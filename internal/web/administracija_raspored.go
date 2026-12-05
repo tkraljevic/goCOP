@@ -114,7 +114,7 @@ var karticeAdministracije = []karticaAdministracije{
 	{"racunalo", skupinaMreza, DosegOboje, svakome},
 	{"razmjena", skupinaMreza, "", svakome},
 	{"pretplate", skupinaMreza, DosegRacunalo, svakome},
-	{"baza", skupinaMreza, DosegOboje, svakome},
+	{"baza", skupinaMreza, DosegOboje, samoAdministrator},
 	{"prijave", skupinaMreza, DosegMreza, samoAdministrator},
 	{"potrosnja", skupinaMreza, DosegRacunalo, samoAdministrator},
 
@@ -162,7 +162,7 @@ type KorakUstroja struct {
 }
 
 // NapredakKoraka je traka napretka Prvih koraka: gotovi od onih koje
-// program zna provjeriti; „pogledajte sami” se ne broji
+// program zna provjeriti; „pogledaj” se ne broji
 type NapredakKoraka struct {
 	Gotovo, Ukupno, Postotak int
 }
@@ -211,10 +211,10 @@ func prviKoraci(s stanjeUstroja) []KorakUstroja {
 		korak("Administrativna organizacija", "/organizacija", "Sektori s centrima obrane i branjena područja.", s.sektori),
 		korak("Djelatnici ili uvoz imenika", "/users", "Računi za ljude koji rade u programu, upisani rukom ili uvezeni iz imenika.", s.djelatnici),
 		korak("Uvozi podataka", "/administracija/uvozi", "Registri, imenik, ugovori i tablice vodostaja iz ranijih evidencija. Treba samo prvom računalu u mreži.", nil),
-		korak("Uloge ovog čvora", "/settings#uloge", "Preuzima li ovo računalo vodostaje s izvora i izdaje li prognozu.", nil),
+		korak("Uloge ovog računala", "/settings#uloge", "Preuzima li ovo računalo vodostaje s izvora i izdaje li prognozu.", nil),
 		korak("Telemetrija", "/administracija/telemetrija", "Računi za HydroView i mobilnu stranicu Hrvatskih voda. Trebaju samo računalu koje preuzima vodostaje s izvora.", s.telemetrija),
 		korak("E-pošta", "/administracija/posta", "Poslužitelj preko kojeg se šalju akti i PIN za prijavu izvana.", s.posta),
-		korak("Uparivanje", "/uparivanje", "Drugo računalo uparite s ovim, da podaci imaju kamo ići razmjenom. Kvačica stoji kad ovo računalo zna barem jedno drugo.", s.uparen),
+		korak("Uparivanje", "/uparivanje", "Drugo računalo upari s ovim, da podaci imaju kamo ići razmjenom. Kvačica stoji kad ovo računalo zna barem jedno drugo.", s.uparen),
 	}
 }
 
@@ -241,7 +241,7 @@ func ukljuceneTestne(o models.Opcije) []string {
 	}{
 		{o.BrisanjeOvjerenihAkata, "Trajno brisanje ovjerenih rješenja i obavijesti"},
 		{o.BrisanjePovijestiVerzija, "Brisanje povijesti verzija"},
-		{o.BrisanjeSOglasnePloce, "Brisanje zapisa s oglasne ploče"},
+		{o.BrisanjeSOglasnePloce, "Brisanje redaka iz Događanja"},
 		{o.UpisTudjimOcima, "Upisi tuđim očima"},
 		{o.SimulacijaKljuca, "Simulacija potpisnog ključa"},
 	} {

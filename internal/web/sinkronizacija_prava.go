@@ -71,7 +71,7 @@ const porukaOdlukeDrugdje = "O ovim promjenama odlučuje globalni administrator 
 	"Kad ondje potvrdi ili odbije, odluka stigne ovamo razmjenom i ovdje vrijedi bez nove potvrde."
 
 // porukaLozinkePrava je odgovor kad izvana nedostaje lozinka računa
-const porukaLozinkePrava = "Izvana se o promjeni prava odlučuje samo uz lozinku vašeg računa. Upišite je pa pokušajte ponovno."
+const porukaLozinkePrava = "Izvana se o promjeni prava odlučuje samo uz lozinku tvog računa. Upiši je pa pokušaj ponovno."
 
 // zabranaOdlukePrava je razlog zbog kojeg ovaj zahtjev ne smije potvrditi
 // ni odbiti promjenu prava; prazno kad smije

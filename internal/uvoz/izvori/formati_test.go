@@ -224,16 +224,16 @@ func TestUvozSEBAGreske(t *testing.T) {
 // datoteke, bez mapa i skrivenih datoteka. Ime izvornika krivulja ostaje
 // kakvo je stiglo.
 func TestUvozHIS(t *testing.T) {
-	dnevni := "Dnevni podaci postaje DALJ - DUNAV,  VODOSTAJ  (cm)\r\n01.01.2001;176;\r\n02.01.2001;186;\r\n"
-	krivulje := "Krivulje protoka\r\n1/1/2001 - 12/31/2001\r\nTip;H1;H2;A;B;C;D;\r\n1;100,0000;500,0000;43,2420;349,3200;700,0000;0,0000;\r\n"
+	dnevni := "Dnevni podaci postaje UZORAK - DUNAV,  VODOSTAJ  (cm)\r\n01.01.2001;176;\r\n02.01.2001;186;\r\n"
+	krivulje := "Krivulje protoka\r\n1/1/2001 - 12/31/2001\r\nTip;H1;H2;A;B;C;D;\r\n1;100,0000;500,0000;37,6150;362,4800;655,0000;0,0000;\r\n"
 	arhiva := zipSa(t, map[string]string{
-		"izvoz/krivulje dalj.csv": krivulje,
-		"izvoz/.DS_Store":         "smeće",
-		"izvoz/prazna-mapa/":      "",
+		"izvoz/krivulje uzorak.csv": krivulje,
+		"izvoz/.DS_Store":           "smeće",
+		"izvoz/prazna-mapa/":        "",
 	})
-	dat := []Datoteka{{Ime: `C:\izvoz\vodostaj.csv`, Sadrzaj: []byte(dnevni)}, {Ime: "dalj.zip", Sadrzaj: arhiva}}
+	dat := []Datoteka{{Ime: `C:\izvoz\vodostaj.csv`, Sadrzaj: []byte(dnevni)}, {Ime: "uzorak.zip", Sadrzaj: arhiva}}
 	koren := t.TempDir()
-	z := Zadatak{Koren: koren, Sliv: "dunav", Letva: "dalj", Probno: true}
+	z := Zadatak{Koren: koren, Sliv: "dunav", Letva: "uzorak", Probno: true}
 	ishod, dnevnik, err := uvezi(t, "his2000", dat, z)
 	if err != nil {
 		t.Fatal(err)
@@ -241,7 +241,7 @@ func TestUvozHIS(t *testing.T) {
 	if len(datoteke(t, koren)) != 0 || !strings.Contains(dnevnik, "zapisalo bi se 2 datoteka") {
 		t.Errorf("proba je zapisala ili krivo izbrojila:\n%s", dnevnik)
 	}
-	if strings.Join(ishod.Letve, ",") != "dalj" {
+	if strings.Join(ishod.Letve, ",") != "uzorak" {
 		t.Errorf("letve %v", ishod.Letve)
 	}
 
@@ -251,9 +251,9 @@ func TestUvozHIS(t *testing.T) {
 	}
 	got := strings.Join(datoteke(t, koren), " ")
 	for _, v := range []string{
-		filepath.Join("dunav", "dalj", "dalj_his2000_vodostaj_srednjak_2001-2001.csv"),
-		filepath.Join("dunav", "dalj", "hq", "dalj_hq_krivulje.csv"),
-		filepath.Join("dunav", "dalj", "hq", "izvornik", "krivulje dalj.csv"),
+		filepath.Join("dunav", "uzorak", "uzorak_his2000_vodostaj_srednjak_2001-2001.csv"),
+		filepath.Join("dunav", "uzorak", "hq", "uzorak_hq_krivulje.csv"),
+		filepath.Join("dunav", "uzorak", "hq", "izvornik", "krivulje uzorak.csv"),
 	} {
 		if !strings.Contains(got, v) {
 			t.Errorf("nema %s u %s", v, got)
@@ -263,12 +263,12 @@ func TestUvozHIS(t *testing.T) {
 		t.Errorf("skrivena datoteka iz ZIP-a je ušla: %s", got)
 	}
 
-	if _, _, err := uvezi(t, "his2000", []Datoteka{{Ime: "dalj.zip", Sadrzaj: []byte("nije zip")}}, z); err == nil ||
-		!strings.Contains(err.Error(), "dalj.zip") {
+	if _, _, err := uvezi(t, "his2000", []Datoteka{{Ime: "uzorak.zip", Sadrzaj: []byte("nije zip")}}, z); err == nil ||
+		!strings.Contains(err.Error(), "uzorak.zip") {
 		t.Errorf("pokvaren ZIP: %v", err)
 	}
 	// stablo pod datotekom: posao ne može zapisati niz
-	z.Koren = filepath.Join(koren, "dunav", "dalj", "dalj_his2000_vodostaj_srednjak_2001-2001.csv")
+	z.Koren = filepath.Join(koren, "dunav", "uzorak", "uzorak_his2000_vodostaj_srednjak_2001-2001.csv")
 	if _, _, err := uvezi(t, "his2000", dat[:1], z); err == nil {
 		t.Error("zapis pod datotekom je prošao")
 	}

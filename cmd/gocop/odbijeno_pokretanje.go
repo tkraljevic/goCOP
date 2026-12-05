@@ -87,7 +87,7 @@ func provjeriKljuc(cfg config.Config, cfgFrom string, dopustiNovi bool) error {
 		nema.Postavke = postavke
 	}
 	if noviIdentitet {
-		log.Printf("Ime čvora: uz bazu nema ni postavki %s, pa čvor s novim ključem kreće pod imenom %s. Ako je u mreži bio pod drugim imenom, odmah ga zaustavite, vratite postavke ili ih napišite s tim imenom (redak id = \"…\" pod [node]) i ponovno ga pokrenite, prije ponovnog primanja u mrežu.",
+		log.Printf("Ime čvora: uz bazu nema ni postavki %s, pa čvor s novim ključem kreće pod imenom %s. Ako je u mreži bio pod drugim imenom, odmah ga zaustavi, vrati postavke ili ih napiši s tim imenom (redak id = \"…\" pod [node]) i ponovno ga pokreni, prije ponovnog primanja u mrežu.",
 			postavke, cfg.Node.ID)
 	}
 	return err

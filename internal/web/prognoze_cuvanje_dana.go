@@ -110,9 +110,9 @@ func opisRanijegDana(s prognoza.StanjeDana, dan string, sad time.Time, smije, up
 	}
 	switch {
 	case upis:
-		return stanje, opis + " Upišite zašto dan treba ostati cijeli; razlog vide svi."
+		return stanje, opis + " Upiši zašto dan treba ostati cijeli; razlog vide svi."
 	case smije:
-		return stanje, opis + " Poslije " + ostaje + ", osim ako dan označite."
+		return stanje, opis + " Poslije " + ostaje + ", osim ako dan označiš."
 	}
 	return stanje, opis + " Poslije " + ostaje + "."
 }
@@ -224,7 +224,7 @@ func (h *PrognozeHandler) MakniOznakuDana(w http.ResponseWriter, r *http.Request
 	dan := r.PostFormValue("dan")
 	if err := h.cuvaniDani.Makni(r.Context(), dan); err != nil {
 		log.Printf("micanje oznake dana %s: %v", dan, err)
-		redirectWith(w, r, povratakIzObrasca(r, ""), "error", "Oznaka nije maknuta zbog greške u bazi. Pokušajte ponovno.")
+		redirectWith(w, r, povratakIzObrasca(r, ""), "error", "Oznaka nije maknuta zbog greške u bazi. Pokušaj ponovno.")
 		return
 	}
 	redirectWith(w, r, povratakIzObrasca(r, ""), "success", "Oznaka dana "+datumDana(dan)+" je maknuta.")
@@ -238,5 +238,5 @@ func porukaOznake(err error) string {
 		}
 	}
 	log.Printf("oznaka dana: %v", err)
-	return "greška u bazi. Pokušajte ponovno."
+	return "greška u bazi. Pokušaj ponovno."
 }
