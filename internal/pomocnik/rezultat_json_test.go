@@ -72,6 +72,11 @@ func TestJSONRezultata(t *testing.T) {
 		{`{"a":`, `{"a":`},
 		{`{"a":[1 x]}`, `{"a":[1 x]}`},
 		{`{}`, `{"asked_at":"2026-12-04T14:50:00+01:00"}`},
+		// asked_at dublje u objektu nije sada
+		{`{"x":{"asked_at":"a"},"total":1}`, `{"asked_at":"2026-12-04T14:50:00+01:00","x":{"asked_at":"a"},"total":1}`},
+		// porast letve: dan riječima ends_day, kao uz dnevni model
+		{`{"day":1,"day_ends_at":"2026-12-05T07:00:00+01:00"}`,
+			`{"asked_at":"2026-12-04T14:50:00+01:00","day":1,"day_ends_at":"2026-12-05T07:00:00+01:00","ends_day":"sutra"}`},
 	} {
 		if got := string(uzDane([]byte(sl.ulaz), sad)); got != sl.izlaz {
 			t.Errorf("%s: %s, želim %s", sl.ulaz, got, sl.izlaz)
@@ -79,6 +84,9 @@ func TestJSONRezultata(t *testing.T) {
 	}
 	if _, err := s.JSONRezultata(func() {}); err == nil {
 		t.Error("funkcija nije JSON")
+	}
+	if g := s.GreskaRezultata("Letva nije nađena."); g != "Letva nije nađena.\nasked_at: 2026-12-04T14:50:00+01:00" {
+		t.Errorf("greška: %q", g)
 	}
 }
 
@@ -93,15 +101,14 @@ func TestGetReadingsSatiIDani(t *testing.T) {
 	if r := pozovi[OdgovorOcitanja](t, s, k, "get_readings", `{"station":"p-ravnica","days":3}`); !r.From.Equal(sadOcitanja.AddDate(0, 0, -3)) {
 		t.Errorf("3 dana: od %v", r.From)
 	}
-	if r := pozovi[OdgovorOcitanja](t, s, k, "get_readings", `{"station":"p-ravnica","days":3,"from":"2026-03-09"}`); r.From.Day() != 9 {
-		t.Errorf("from ima prednost: od %v", r.From)
-	}
 	// najviše po shemi prolazi i preko prelaska na ljetno vrijeme
 	if r := pozovi[OdgovorOcitanja](t, s, k, "get_readings", `{"station":"p-ravnica","to":"2026-04-10T12:00","hours":744}`); r.To.Sub(r.From) != 744*time.Hour {
 		t.Errorf("744 sata preko 29. 3.: od %v do %v", r.From, r.To)
 	}
 	for _, ulaz := range []string{`{"station":"p-ravnica","hours":-5}`, `{"station":"p-ravnica","hours":745}`,
-		`{"station":"p-ravnica","days":-1}`, `{"station":"p-ravnica","days":32}`, `{"station":"p-ravnica","hours":5124096}`} {
+		`{"station":"p-ravnica","days":-1}`, `{"station":"p-ravnica","days":32}`, `{"station":"p-ravnica","hours":5124096}`,
+		// samo jedno od from, hours i days
+		`{"station":"p-ravnica","days":3,"from":"2026-03-09"}`, `{"station":"p-ravnica","hours":6,"days":2}`} {
 		greskaAlata(t, s, k, "get_readings", ulaz, nil)
 	}
 }
