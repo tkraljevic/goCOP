@@ -61,6 +61,9 @@ func TestGetStationSadaIKrajnosti(t *testing.T) {
 		l.Latest.FlowM3s == nil || *l.Latest.FlowM3s != 87.7 || l.Latest.FlowHow != ProtokIzKrivulje {
 		t.Errorf("zadnje %+v", l.Latest)
 	}
+	if l.Latest.AgeHours != 2 || l.Latest.Stale {
+		t.Errorf("očitanje od prije 2 h ne kasni: %+v", l.Latest)
+	}
 	if kr.uz == nil || kr.uz.ID != o.rucno.ID {
 		t.Errorf("protok je tražen uz %+v, a ne uz zadnje očitanje", kr.uz)
 	}
@@ -105,6 +108,10 @@ func TestGetStationSadaIKrajnosti(t *testing.T) {
 		brdo.Highest == nil || brdo.Highest.Period != "u očitanjima od 1. 1. 2026. do 8. 3. 2026." || brdo.Lowest != nil ||
 		brdo.ExtremesNote != "" {
 		t.Errorf("Brdo %+v %+v %q", brdo.Latest, brdo.Highest, brdo.ExtremesNote)
+	}
+	// očitanje od prije 40 h kasni, kao u get_latest_readings
+	if brdo.Latest.AgeHours != 40 || !brdo.Latest.Stale {
+		t.Errorf("Brdo: očitanje od prije 40 h kasni: %+v", brdo.Latest)
 	}
 	// izmjereni protok uz očitanje
 	kr.protok = &ProtokOcitanja{M3s: 12.5, Izmjeren: true}

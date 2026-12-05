@@ -33,10 +33,14 @@ type IzvoriPovijesti struct {
 	Letve    Letve
 	Povijest Povijest
 	Profili  Profili
+	Sat      func() time.Time // prazno: time.Now
 }
 
 // AlatiPovijesti su get_history i get_longitudinal_profile
 func AlatiPovijesti(iz IzvoriPovijesti) []Alat {
+	if iz.Sat == nil {
+		iz.Sat = time.Now
+	}
 	return []Alat{alatGetHistory(iz), alatGetLongitudinalProfile(iz)}
 }
 
@@ -195,11 +199,14 @@ type PovratniJa struct {
 	Series  string `json:"series,omitempty"`
 }
 
-// VrijednostJa je vodostaj s vremenom i izvorom
+// VrijednostJa je vodostaj s vremenom i izvorom, sa starošću i kasni li
+// (kao u get_latest_readings)
 type VrijednostJa struct {
-	LevelCm int       `json:"level_cm"`
-	At      time.Time `json:"at"`
-	Source  string    `json:"source"`
+	LevelCm  int       `json:"level_cm"`
+	At       time.Time `json:"at"`
+	AgeHours float64   `json:"age_hours"`
+	Stale    bool      `json:"stale"`
+	Source   string    `json:"source"`
 }
 
 // ZadnjiPutRazine je odgovor na „kad je zadnji put bilo ovoliko”
@@ -272,7 +279,7 @@ func (iz IzvoriPovijesti) getHistory(ctx context.Context, _ Korisnik, ulaz json.
 	out := OdgovorPovijesti{Station: letvaKratko(*st), Page: "/stations/" + st.ID.String() + "/historijat",
 		HasArchive: p.ImaArhive, RecordedExtremes: ekstremiJa(st.Extremes), Record: pragJa("najviši zabilježeni vodostaj", st.Record),
 		FromSeries: krajnostiJa(p.Krajnosti), HigherPeak: visiVrhJa(p.VisiVrh), ReturnLevels: povratniJa(st.ReturnLevels),
-		Now: vrijednostJa(p.Sada), LastTime: zadnjiPutJa(p, upit), Waves: valoviJa(p)}
+		Now: vrijednostJa(p.Sada, iz.Sat()), LastTime: zadnjiPutJa(p, upit), Waves: valoviJa(p)}
 	if !p.ImaArhive {
 		out.Note = "Letva nema niz vodostaja u arhivi na ovom računalu: nema zadnjeg puta na razini ni valova iz " +
 			"niza, a krajnosti su samo iz zabilježenih ekstrema i očitanja."
@@ -347,11 +354,13 @@ func povratniJa(p []models.StationReturnLevel) []PovratniJa {
 	return out
 }
 
-func vrijednostJa(v *VrijednostLetve) *VrijednostJa {
+func vrijednostJa(v *VrijednostLetve, sad time.Time) *VrijednostJa {
 	if v == nil {
 		return nil
 	}
-	return &VrijednostJa{LevelCm: int(math.Round(v.Cm)), At: v.Kad.In(models.Zagreb), Source: v.Izvor}
+	sati, kasni := starostOcitanja(v.Kad, sad)
+	return &VrijednostJa{LevelCm: int(math.Round(v.Cm)), At: v.Kad.In(models.Zagreb), AgeHours: sati, Stale: kasni,
+		Source: v.Izvor}
 }
 
 // zadnjiPutJa je zadnji put na razini, kad je razina poznata
