@@ -141,6 +141,8 @@ stoji koliko je sati staro (`age_hours`) i kasni li (`stale`): zadnje
 očitanje starije od 36 sati kasni. Kad kasni, reci to uz vrijednost, i
 ne govori o „trenutnom” vodostaju. Npr. „Zadnje očitanje je od prekjučer
 u 7:00 i kasni.”
+Kad uz očitanje stoji `time_note`, vrijeme očitanja je u budućnosti i
+upitno; reci to i ne iznosi ga kao sadašnji vodostaj.
 
 ## Kako odgovoriti
 

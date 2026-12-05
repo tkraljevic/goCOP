@@ -56,6 +56,7 @@ type SadaLetveJa struct {
 	At       time.Time `json:"at"`
 	AgeHours float64   `json:"age_hours"`
 	Stale    bool      `json:"stale"`
+	TimeNote string    `json:"time_note,omitempty"`
 	Source   string    `json:"source"`
 	FlowM3s  *float64  `json:"flow_m3s,omitempty"`
 	FlowHow  string    `json:"flow_how,omitempty"`
@@ -190,8 +191,8 @@ func (iz IzvoriOcitanja) sadaIKrajnosti(ctx context.Context, st models.Station, 
 	}
 	zadnjiDan := ""
 	if rd != nil {
-		sati, kasni := starostOcitanja(rd.MeasuredAt, iz.Sat())
-		out.Latest = &SadaLetveJa{LevelCm: *rd.LevelCm, At: rd.LocalTime(), AgeHours: sati, Stale: kasni,
+		sati, kasni, upitno := starostOcitanja(rd.MeasuredAt, iz.Sat())
+		out.Latest = &SadaLetveJa{LevelCm: *rd.LevelCm, At: rd.LocalTime(), AgeHours: sati, Stale: kasni, TimeNote: upitno,
 			Source: vrstaIzvora(*rd)}
 		zadnjiDan = rd.LocalTime().Format(time.DateOnly)
 		if iz.Krajnosti != nil {
