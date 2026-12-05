@@ -55,7 +55,7 @@ func (p pisacUpozorenja) bezSvjezih(s string) (string, bool) {
 	if !ima || praznoIme(ulaziOpisa(ulazi)) {
 		return "", false
 	}
-	t := nabrojiIli(p.imenaUlaza(ulaziOpisa(ulazi))) + " nema svježih mjerenja, a nema ih ni ova letva. Zato u ovom izdanju nema satne prognoze"
+	t := nabrojiIli(p.imenaUlaza(ulaziOpisa(ulazi))) + " nema svježih mjerenja, a nema ih ni ova letva. Zato ova letva u ovom izdanju nema prognoze"
 	if _, zadnje, ima := strings.Cut(ostatak, uvodZadnjihMjerenja); ima && zadnje != "" {
 		t += ". Zadnje mjerenje: " + p.zadnjaMjerenja(zadnje)
 	}

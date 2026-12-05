@@ -406,3 +406,21 @@ func TestNemaPrognoze(t *testing.T) {
 		}
 	}
 }
+
+// Očitanje iz budućnosti (krivi sat izvora) ne pomiče sat prema kojem se
+// mjeri svježina: s njim bi svi ulazi izgledali zastarjelo, a karika bi
+// ostala bez prognoze.
+func TestOcitanjeIzBuducnostiNePomiceSvjezinu(t *testing.T) {
+	sad := time.Now().Unix() / 3600
+	inacice := map[string][][]Pojas{"donja": {{{Letva: "donja", Velicina: "vodostaj", Od: -1000, Do: 1000,
+		Ulazi: []Ulaz{{Letva: "gornja", Velicina: "vodostaj", Nagib: 1}}, R: 0.9, Rasap: 5}}}}
+	nizovi := map[Izvor]Niz{
+		{Letva: "gornja", Velicina: "vodostaj"}: ravanNiz(sad-48, sad, 100, 0),
+		{Letva: "donja", Velicina: "vodostaj"}:  ravanNiz(sad-48, sad, 100, 0),
+		{Letva: "treca", Velicina: "vodostaj"}:  ravanNiz(sad+20, sad+20, 100, 0),
+	}
+	odabrano, izbor := OdaberiInacice(inacice, nizovi, 0)
+	if _, ima := odabrano["donja"]; !ima || len(izbor) != 0 {
+		t.Errorf("očitanje iz budućnosti izbacilo je kariku: %+v", izbor)
+	}
+}

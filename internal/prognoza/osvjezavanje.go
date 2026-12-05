@@ -846,13 +846,17 @@ func glavneInacice(inacice map[string][][]Pojas) map[string][]Pojas {
 	return glavne
 }
 
-// najnovijiSat je sada, a kad je nula, najnoviji sat svih nizova.
+// najnovijiSat je sada, a kad je nula, najnoviji sat svih nizova do sata
+// iza sadašnjeg. Očitanje s vremenom u budućnosti (krivi sat izvora ili
+// računala) ne pomiče taj sat, inače bi svi ulazi izgledali zastarjelo i
+// gotovo sve letve ostale bez prognoze.
 func najnovijiSat(nizovi map[Izvor]Niz, sada int64) int64 {
 	if sada != 0 {
 		return sada
 	}
+	granica := time.Now().Unix()/3600 + 1
 	for _, n := range nizovi {
-		if z, ima := n.Zadnji(); ima && z > sada {
+		if z, ima := n.ZadnjiSatDo(granica); ima && z > sada {
 			sada = z
 		}
 	}

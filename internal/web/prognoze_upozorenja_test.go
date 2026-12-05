@@ -188,15 +188,15 @@ func TestPutRacuna(t *testing.T) {
 	// letva bez svježih podataka nema prognoze: napomena i kartica to kažu, a ne
 	// da se računa iz rezerve
 	bezSvjezih := "bez svježih podataka ni na ulazu (srednja + gornja) ni na letvi: nema prognoze u ovom izdanju"
-	if got := p.sto(prognoza.Upozorenje{Vrsta: prognoza.VrstaDrzi, Letva: "treca", Opis: bezSvjezih}); got != "Treće Selo: Srednji Brod ili Gornji Brod nema svježih mjerenja, a nema ih ni ova letva. Zato u ovom izdanju nema satne prognoze." {
+	if got := p.sto(prognoza.Upozorenje{Vrsta: prognoza.VrstaDrzi, Letva: "treca", Opis: bezSvjezih}); got != "Treće Selo: Srednji Brod ili Gornji Brod nema svježih mjerenja, a nema ih ni ova letva. Zato ova letva u ovom izdanju nema prognoze." {
 		t.Errorf("%q", got)
 	}
-	if got := opisRezerve(bezSvjezih, izmisljenePostaje()); got != "Srednji Brod ili Gornji Brod nema svježih mjerenja, a nema ih ni ova letva. Zato u ovom izdanju nema satne prognoze." {
+	if got := opisRezerve(bezSvjezih, izmisljenePostaje()); got != "Srednji Brod ili Gornji Brod nema svježih mjerenja, a nema ih ni ova letva. Zato ova letva u ovom izdanju nema prognoze." {
 		t.Errorf("%q", got)
 	}
 	// novija izdanja kažu i kad su ulazi i letva zadnji put izmjereni
 	if got := p.sto(prognoza.Upozorenje{Vrsta: prognoza.VrstaDrzi, Letva: "treca", Opis: bezSvjezih +
-		"; zadnje mjerenje: srednja 4.12. u 22:00, gornja (protok) 4.12. u 20:00, treca nema"}); got != "Treće Selo: Srednji Brod ili Gornji Brod nema svježih mjerenja, a nema ih ni ova letva. Zato u ovom izdanju nema satne prognoze. "+
+		"; zadnje mjerenje: srednja 4.12. u 22:00, gornja (protok) 4.12. u 20:00, treca nema"}); got != "Treće Selo: Srednji Brod ili Gornji Brod nema svježih mjerenja, a nema ih ni ova letva. Zato ova letva u ovom izdanju nema prognoze. "+
 		"Zadnje mjerenje: Srednji Brod 4.12. u 22:00, Gornji Brod (protok) 4.12. u 20:00, Treće Selo bez ijednog mjerenja." {
 		t.Errorf("%q", got)
 	}
