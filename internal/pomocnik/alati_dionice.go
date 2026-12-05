@@ -82,12 +82,9 @@ func (iz IzvoriRegistara) listSections(_ context.Context, _ Korisnik, ulaz json.
 	}
 	sektor, upit := strings.ToUpper(strings.TrimSpace(u.Sector)), strings.TrimSpace(u.Query)
 	dionice, err := iz.Dionice.ListSections(sektor, u.Area, upit)
-	if err == nil && len(dionice) == 0 && upit != "" {
-		dionice, err = iz.dionicePoPodrucju(sektor, u.Area, upit)
-	}
 	stupanj := pogodakTocno
 	if err == nil && len(dionice) == 0 && upit != "" {
-		dionice, stupanj, err = iz.dionicePoOsnovi(sektor, u.Area, upit)
+		dionice, stupanj, err = iz.dioniceBezPogotka(sektor, u.Area, upit)
 	}
 	if err != nil {
 		return nil, err
@@ -100,6 +97,16 @@ func (iz IzvoriRegistara) listSections(_ context.Context, _ Korisnik, ulaz json.
 	}
 	out.Note = napomenaPraznog(out.Total, savjetRegistra)
 	return out, nil
+}
+
+// dioniceBezPogotka traži dionice kad ih upit nije našao po imenu: prvo
+// po imenu branjenog područja, zatim po osnovi riječi
+func (iz IzvoriRegistara) dioniceBezPogotka(sektor string, podrucje int, upit string) ([]models.Section, int, error) {
+	dionice, err := iz.dionicePoPodrucju(sektor, podrucje, upit)
+	if err != nil || len(dionice) > 0 {
+		return dionice, pogodakTocno, err
+	}
+	return iz.dionicePoOsnovi(sektor, podrucje, upit)
 }
 
 // dionicePoOsnovi traži dionice po osnovi riječi, kad je upit u padežu
