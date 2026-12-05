@@ -256,8 +256,9 @@ func TestPregledNizaPronosSeZbraja(t *testing.T) {
 }
 
 // Jedno očitanje je i najniže i najviše. Datum je dan po našem vremenu
-// (29. 2. u 23 h UTC je 1. 3. u ponoć), bez obzira na zonu računala; godine
-// i mjeseci i dalje se slažu po UTC-u. Mjesna zona se namjerno pomiče od
+// (29. 2. u 23 h UTC je 1. 3. u ponoć), bez obzira na zonu računala. Godina
+// je isto po našem vremenu, a mjeseci godišnjeg hoda i dalje se slažu po
+// UTC-u (zato je mjesec ovdje veljača). Mjesna zona se namjerno pomiče od
 // našeg vremena, da se vidi da je ne čita. Zato test ne smije biti paralelan.
 func TestPregledNizaJednoOcitanje(t *testing.T) {
 	mjesna := time.Local
