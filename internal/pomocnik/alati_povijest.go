@@ -115,7 +115,8 @@ const najviseValova = 10
 func alatGetHistory(iz IzvoriPovijesti) Alat {
 	return Alat{
 		Ime: "get_history",
-		Opis: "Zovi za daleku prošlost letve: povratne vodostaje, kad je zadnji put bilo ovoliko i valove iz arhive. " +
+		Opis: "Zovi za daleku prošlost letve: povratne vodostaje, kad je zadnji put bilo ovoliko i valove iz arhive; " +
+			"uz sadašnji vodostaj (now) stoje age_hours i stale (kasni). " +
 			"Za zadnje dane get_readings, za najviši i najniži vodostaj get_station; val iz arhive nije proglašena obrana.",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
@@ -207,6 +208,7 @@ type VrijednostJa struct {
 	At       time.Time `json:"at"`
 	AgeHours float64   `json:"age_hours"`
 	Stale    bool      `json:"stale"`
+	TimeNote string    `json:"time_note,omitempty"`
 	Source   string    `json:"source"`
 }
 
@@ -382,8 +384,8 @@ func vrijednostJa(v *VrijednostLetve, sad time.Time) *VrijednostJa {
 	if v == nil {
 		return nil
 	}
-	sati, kasni := starostOcitanja(v.Kad, sad)
-	return &VrijednostJa{LevelCm: int(math.Round(v.Cm)), At: v.Kad.In(models.Zagreb), AgeHours: sati, Stale: kasni,
+	sati, kasni, upitno := starostOcitanja(v.Kad, sad)
+	return &VrijednostJa{LevelCm: int(math.Round(v.Cm)), At: v.Kad.In(models.Zagreb), AgeHours: sati, Stale: kasni, TimeNote: upitno,
 		Source: v.Izvor}
 }
 
