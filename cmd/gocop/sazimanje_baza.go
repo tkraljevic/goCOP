@@ -42,8 +42,9 @@ type nocnoSazimanje struct {
 	minutaKruga int                              // minuta sata u kojoj počinje satni krug
 	radi        func(posao string) bool          // radi li posao upravo (potrosnja)
 
-	mu  sync.Mutex
-	dan string // dan zadnjeg pregleda
+	mu      sync.Mutex
+	dan     string // dan zadnjeg pregleda
+	cekanje string // dan kad je u dnevnik upisano da sažimanje čeka
 }
 
 // Noćni termin sažimanja, u minutama od ponoći po našem vremenu, i koliko
@@ -101,7 +102,8 @@ func radiPosao(ime string) bool {
 }
 
 // jednomNocu pregleda baze jednom u noćnom terminu, ako ne traje obrana;
-// kad ga nešto priječi, pokuša idući otkucaj u terminu
+// kad ga nešto priječi, pokuša idući otkucaj u terminu, a da čeka upiše u
+// dnevnik samo prvi put te noći
 func (n *nocnoSazimanje) jednomNocu(ctx context.Context, sad time.Time) {
 	dan := sad.In(models.Zagreb).Format(time.DateOnly)
 	n.mu.Lock()
@@ -110,7 +112,10 @@ func (n *nocnoSazimanje) jednomNocu(ctx context.Context, sad time.Time) {
 		return
 	}
 	if razlog := n.zapreka(sad); razlog != "" {
-		log.Printf("sažimanje baza: čeka, %s", razlog)
+		if n.cekanje != dan {
+			n.cekanje = dan
+			log.Printf("sažimanje baza: čeka, %s", razlog)
+		}
 		return
 	}
 	n.dan = dan
@@ -185,9 +190,11 @@ func novoNocnoSazimanje(glavna *sql.DB, glavnaPut string, pb *sql.DB, prognozePu
 	}
 }
 
-// razmakSazimanja: koliko se često gleda je li noćni termin; termin traje
-// 25 minuta, pa ga desetminutni razmak ne promaši
-var razmakSazimanja = 10 * time.Minute
+// razmakSazimanja: koliko se često gleda je li noćni termin. Satni krug od
+// termina od 25 minuta ostavi tek nekoliko slobodnih, a krug koji počne u
+// terminu oslobodi ga kad završi. Provjera svake minute sažimanje pokrene
+// najkasnije minutu nakon toga, kad god je program pokrenut.
+var razmakSazimanja = time.Minute
 
 // pokreniNocnoSazimanje vrti sažimanje u pozadini dok se program ne ugasi
 func pokreniNocnoSazimanje(ctx context.Context, n *nocnoSazimanje) {
