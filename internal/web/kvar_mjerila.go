@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"time"
@@ -213,7 +214,7 @@ func (h *ReadingsHandler) cestiSkokovi(ctx context.Context, kljuc string, sada t
 // kvara i bez čestih skokova nije u mapi.
 func (h *ReadingsHandler) znakoviMjerila(ctx context.Context, letve []models.GaugeSummary, sada time.Time) map[string]ZnakLetve {
 	broj, err := h.readingService.BrojNedavnihSkokova(ctx, sada.AddDate(0, 0, -models.CestiSkokoviDana))
-	if err != nil {
+	if err != nil && !errors.Is(err, context.Canceled) {
 		log.Printf("skokovi letvi se ne daju pročitati: %v", err)
 	}
 	ispravci := h.readingService.IspravciTelemetrije(ctx)
