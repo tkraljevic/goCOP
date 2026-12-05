@@ -38,7 +38,7 @@ func TestTrakaTestnihNaOpcijama(t *testing.T) {
 func TestUkljuceneTestneRedomKaoNaStranici(t *testing.T) {
 	sve := models.Opcije{BrisanjeOvjerenihAkata: true, BrisanjePovijestiVerzija: true, BrisanjeSOglasnePloce: true,
 		UpisTudjimOcima: true, SimulacijaKljuca: true, SlikeOdmah: true}
-	zelim := []string{"Trajno brisanje ovjerenih rješenja i obavijesti", "Brisanje povijesti verzija", "Brisanje zapisa s oglasne ploče", "Upisi tuđim očima", "Simulacija potpisnog ključa"}
+	zelim := []string{"Trajno brisanje ovjerenih rješenja i obavijesti", "Brisanje povijesti verzija", "Brisanje redaka iz Događanja", "Upisi tuđim očima", "Simulacija potpisnog ključa"}
 	if got := ukljuceneTestne(sve); !slices.Equal(got, zelim) {
 		t.Errorf("%q", got)
 	}

@@ -334,7 +334,7 @@ func TestRazdjelnicaDnevnikaDijeliTriVrste(t *testing.T) {
 			t.Errorf("razdjelnica nema %q", want)
 		}
 	}
-	for _, nesmije := range []string{"Dnevnici usluga", "page-title", "Za riješiti"} {
+	for _, nesmije := range []string{"Dnevnici usluga", "page-title", "Čeka tebe"} {
 		if strings.Contains(html, nesmije) {
 			t.Errorf("razdjelnica ima %q", nesmije)
 		}

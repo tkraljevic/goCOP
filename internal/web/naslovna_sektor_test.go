@@ -53,7 +53,7 @@ func TestRedakAkta(t *testing.T) {
 }
 
 // Naslovna uprave sektora kroz rukovatelja: područja s rukovoditeljem i
-// ljudima na terenu, Za riješiti sektora, sve letve sektora
+// ljudima na terenu, Čeka tebe sektora, sve letve sektora
 func TestNaslovnaUpraveSektora(t *testing.T) {
 	o := novaOkolinaNaslovne(t)
 	ruk := dozvoleUpraveSektora(models.RoleSectorLeader)
@@ -100,7 +100,7 @@ func TestNaslovnaUpraveSektora(t *testing.T) {
 	w := o.zovi("/naslovna/kartica/za-rijesiti", ruk).Body.String()
 	for _, zeli := range []string{"Akt čeka potpis", "1 dnevni list nije predan", "Prijava: procjeđivanje"} {
 		if !strings.Contains(w, zeli) {
-			t.Errorf("Za riješiti nema %q: %s", zeli, w)
+			t.Errorf("Čeka tebe nema %q: %s", zeli, w)
 		}
 	}
 	if w := o.zovi("/naslovna/kartica/vodostaji", ruk).Body.String(); !strings.Contains(w, "Osijek") || strings.Contains(w, "Sisak") || strings.Contains(w, "CS Draž") {
