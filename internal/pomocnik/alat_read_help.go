@@ -17,13 +17,13 @@ const (
 func alatReadHelp(iz Izvori) Alat {
 	return Alat{
 		Ime: "read_help",
-		Opis: "Cijelo poglavlje Pomoći programa po sidru, kao čisti tekst. Sidro je dio poveznice iza # koju vrati " +
-			"search_knowledge (npr. /pomoc#prognoze). Sidro poglavlja daje cijelo poglavlje, sidro podnaslova samo taj " +
-			"odlomak. Dugo poglavlje se reže (zadano 8000 znakova); odlomci koji ne stanu navode se sa sidrom.",
+		Opis: "Poglavlje ili podnaslov Pomoći po sidru iz poveznice koju vrati search_knowledge. Čita i uputu po " +
+			"poveznici uputa:ime#odjeljak (bez # cijelu uputu). Dugo poglavlje se reže; odlomci koji ne stanu navode se " +
+			"sa sidrom.",
 		Modul: Uvijek, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
-			`"anchor":{"type":"string","description":"sidro iz poveznice, npr. prognoze ili /pomoc#prognoze"},` +
-			`"max_chars":{"type":"integer","minimum":1000,"maximum":30000,"description":"najviše znakova teksta (zadano 8000)"}},` +
+			`"anchor":{"type":"string","description":"poveznica ili sidro iz search_knowledge, npr. /pomoc#prognoze ili uputa:prognoza"},` +
+			`"max_chars":{"type":"integer","minimum":1000,"maximum":30000,"description":"najviše znakova (zadano 8000)"}},` +
 			`"required":["anchor"],"additionalProperties":false}`),
 		Izvedi: iz.readHelp,
 	}
@@ -61,20 +61,32 @@ type DioPomJa struct {
 	Title  string `json:"title"`
 }
 
-// readHelp: poglavlje Pomoći kao tekst s naslovima odlomaka, do granice
+// readHelp: poglavlje Pomoći ili uputa kao tekst s naslovima odlomaka, do
+// granice
 func (iz Izvori) readHelp(ctx context.Context, _ Korisnik, ulaz json.RawMessage) (any, error) {
 	var u upitPomoci
 	if err := procitajUlaz("read_help", ulaz, &u); err != nil {
 		return nil, err
 	}
-	p, err := iz.Znanje.Poglavlje(ctx, u.Anchor)
+	p, link, err := citajPomocIliUputu(ctx, iz.Znanje, u.Anchor)
 	if err != nil {
 		return nil, err
 	}
-	out := OdgovorPomoci{Anchor: p.Sidro, Chapter: p.Poglavlje, Title: p.Naslov, Link: "/pomoc#" + p.Sidro}
+	out := OdgovorPomoci{Anchor: p.Sidro, Chapter: p.Poglavlje, Title: p.Naslov, Link: link}
 	out.Text, out.NotShown = tekstPoglavlja(p.Dijelovi, u.granica())
 	out.Truncated = len(out.NotShown) > 0
 	return out, nil
+}
+
+// citajPomocIliUputu: poveznica uputa:… je uputa, sve ostalo sidro Pomoći;
+// vraća i poveznicu za odgovor
+func citajPomocIliUputu(ctx context.Context, z Trazilica, sidro string) (PoglavljePomoci, string, error) {
+	if strings.HasPrefix(strings.TrimSpace(sidro), PrefiksUpute) {
+		p, err := z.Uputa(ctx, sidro)
+		return p, p.Sidro, err
+	}
+	p, err := z.Poglavlje(ctx, sidro)
+	return p, "/pomoc#" + p.Sidro, err
 }
 
 // tekstPoglavlja slaže odlomke s naslovima dok stanu u granicu. Prvi koji

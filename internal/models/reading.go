@@ -147,13 +147,19 @@ const BiljeskaNaseKrivulje = "izračunat iz vodostaja krivuljom iz arhive goCOP-
 // OpisProtoka kaže odakle je protok očitanja, za prikaz iza broja: izmjeren
 // (i čime), procijenjen ili izračunat iz krivulje. Protok iz krivulje nije
 // izmjeren, pa ga tako ni ne zove; za našu krivulju kaže kratko da je goCOP-ova.
+// Uz ispravljeni vodostaj kaže i to (protok_ispravka.go).
 func OpisProtoka(metoda, biljeska string) string {
+	switch {
+	case ProtokIzNaseKrivulje(metoda, biljeska) && biljeska == BiljeskaNaseKrivulje:
+		return "iz krivulje goCOP-a, izvor nije dao protok"
+	case ProtokIzNaseKrivulje(metoda, biljeska):
+		return "iz krivulje goCOP-a, iz ispravljenog vodostaja"
+	case strings.HasSuffix(biljeska, BiljeskaNeispravljenogUredjaja):
+		return "kako ga je dao izvor, uz neispravljenu vrijednost uređaja"
+	}
 	var opis string
 	switch metoda {
 	case FlowMethodKrivulja:
-		if biljeska == BiljeskaNaseKrivulje {
-			return "iz krivulje goCOP-a, izvor nije dao protok"
-		}
 		opis = "iz krivulje"
 	case FlowMethodProcjena:
 		opis = "procjena"
@@ -480,6 +486,9 @@ type IspravljenoOcitanje struct {
 	ID       uuid.UUID
 	LevelCm  int
 	SirovoCm *int
+	// PomakCm je ispravak po ručnom očitanju koji sada vrijedi; nula kad ga
+	// više nema. Po njemu se zna koji protok vrijedi (ProtokOcitanja.UzVodostaj).
+	PomakCm int
 }
 
 // StanjeIspravka je ono što se o ispravku telemetrije zna na jednoj letvi.

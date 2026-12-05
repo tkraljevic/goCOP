@@ -197,8 +197,8 @@
 <div class="alert alert-error">{{icon "x"}} <strong>Dnevnik je ovjeren ({{.Journal.Zakljucio}}, {{.Journal.ZakljucenoAt.Format "2. 1. 2006. u 15:04"}}), ali izvornik nije ispravan:</strong> {{.IzvornikCOP.Greska}}. Javi administratoru; izvornik se obnavlja iz knjige verzija drugog računala.</div>
 {{end}}
 {{else if and .Journal.EndedAt (or .VoditeljCOP (not .Journal.Reconstruction))}}
-{{/* Zaključen, a još neovjeren: ovjeru radi voditelj COP-a, lozinkom
-     svog potpisnog ključa. Ostali vide samo da ovjera čeka, osim u
+{{/* Zaključen, a još neovjeren: ovjeru radi voditelj COP-a ili zamjenik,
+     lozinkom svog potpisnog ključa. Ostali vide samo da ovjera čeka, osim u
      prijepisu, koji ima svoju traku. */}}
 <div class="list-kartica cop-ovjera-ceka">
   <p class="cop-ovjera-naslov">{{icon "lock"}} Kraj obrane upisan je {{.Journal.EndedAt.Format "2. 1. 2006."}}</p>
@@ -211,7 +211,7 @@
     <button class="btn btn-primary" type="submit">{{icon "lock"}} Zaključi i ovjeri</button>
   </form>
   {{else}}
-  <p class="reading-meta">Dnevnik još treba ovjeriti voditelj COP-a.</p>
+  <p class="reading-meta">Dnevnik još treba ovjeriti voditelj COP-a ili zamjenik.</p>
   {{end}}
 </div>
 {{end}}

@@ -59,6 +59,8 @@ type probnoSpremiste struct {
 	ispravljeno     []models.IspravljenoOcitanje
 	greskaVodostaja error
 	greskaIspravka  error
+	// krivuljeIspravka su krivulje s kojima je zadnji put usklađeno
+	krivuljeIspravka []models.HQKrivulja
 }
 
 func (p *probnoSpremiste) Vodostaji(context.Context, string, time.Time, time.Time) ([]models.UpisanoOcitanje, error) {
@@ -71,8 +73,9 @@ func (p *probnoSpremiste) OdbaceniSati(context.Context, string, time.Time, time.
 	}
 	return out, nil
 }
-func (p *probnoSpremiste) Ispravi(_ context.Context, i []models.IspravljenoOcitanje) error {
+func (p *probnoSpremiste) Ispravi(_ context.Context, i []models.IspravljenoOcitanje, k []models.HQKrivulja) error {
 	p.ispravljeno = append(p.ispravljeno, i...)
+	p.krivuljeIspravka = k
 	return p.greskaIspravka
 }
 

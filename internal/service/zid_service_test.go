@@ -82,6 +82,10 @@ func TestZidIzKnjige(t *testing.T) {
 	if dalje != "" {
 		t.Errorf("listanje unatrag nudi još iako je sve stalo: %s", dalje)
 	}
+	// brojanje ne gleda stranicu: s granicom 1 broji sve što stoji na zidu
+	if n, potpuno, err := zid.Prebroji(ctx, uprava, FiltarZida{Limit: 1, Prije: "nije-oznaka"}); err != nil || n != len(dog) || !potpuno {
+		t.Errorf("brojanje: %d od %d, potpuno %v, %v", n, len(dog), potpuno, err)
+	}
 	var naslovi []string
 	izdano := 0
 	for _, d := range dog {

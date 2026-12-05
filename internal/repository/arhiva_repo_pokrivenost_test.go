@@ -65,6 +65,11 @@ func slozArhivu(t *testing.T, shema func(*sql.DB) error, naredbe ...string) *Arh
 // Shema je prava, ona po kojoj se arhiva gradi.
 func punaArhiva(t *testing.T) *ArhivaRepository {
 	t.Helper()
+	return slozArhivu(t, arhiva.PripremiPraznu, naredbePuneArhive()...)
+}
+
+// naredbePuneArhive su retci pune arhive, sa starim spojem.
+func naredbePuneArhive() []string {
 	q := []string{
 		`INSERT INTO nizovi (id, sliv, letva, izvor, velicina, vrsta, po_danu, od, do_, zapisa, otisak, napomena) VALUES
 			(1, 'dunav', 'batina', 'his2000', 'vodostaj', 'dnevni', 1, '1995-01-01', '1995-01-02', 2, 'o1', 'zaleđen mjerač zimi'),
@@ -129,7 +134,7 @@ func punaArhiva(t *testing.T) *ArhivaRepository {
 		`DELETE FROM izvori`,
 		`INSERT INTO izvori (naziv, red) VALUES ('his2000', 10), ('letva-hv', 300)`,
 	)
-	return slozArhivu(t, arhiva.PripremiPraznu, q...)
+	return q
 }
 
 func itoa64(n int64) string { return strconv.FormatInt(n, 10) }
