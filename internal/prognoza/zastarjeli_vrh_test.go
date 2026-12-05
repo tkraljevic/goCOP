@@ -3,6 +3,7 @@ package prognoza
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"reflect"
@@ -387,5 +388,21 @@ func TestOsvjeziZaostatakBezPrognoze(t *testing.T) {
 				t.Errorf("a-prva: %+v, izdanih %d; želim %+v", ishod.Izbor["a-prva"], n, want)
 			}
 		})
+	}
+}
+
+// Letva koju izdanje nije računalo jer joj ulaz kasni dulje od
+// ZaostatakBezPrognoze nema prognoze, kao i letva čiji račun nije dao nijedan
+// sat; vrh lanca bez svježeg ulaza ima.
+func TestNemaPrognoze(t *testing.T) {
+	i := &Ishod{BezPrognoze: map[string]error{"pala": errors.New("nema ulaza za nijedan sat unaprijed")},
+		Izbor: map[string]Izbor{
+			"stara": {Inacica: -1, Opis: opisBezPodataka + "gornja) ni na letvi: nema prognoze u ovom izdanju"},
+			"vrh":   {Inacica: -1, Opis: "bez svježeg ulaza (gornja): drži se zadnje mjerenje"},
+		}}
+	for letva, bez := range map[string]bool{"pala": true, "stara": true, "vrh": false, "obicna": false} {
+		if err := i.NemaPrognoze(letva); (err != nil) != bez {
+			t.Errorf("%s: %v", letva, err)
+		}
 	}
 }

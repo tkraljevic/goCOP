@@ -3,6 +3,7 @@ package prognoza
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"log"
 	"math"
@@ -890,7 +891,7 @@ func odaberiInacice(inacice map[string][][]Pojas, nizovi map[Izvor]Niz, sada int
 			// čeka, kao dosad.
 			odabrano[letva] = in[0]
 		default:
-			izbor[letva] = Izbor{Inacica: -1, Opis: "bez svježih podataka ni na ulazu (" + imenaUlaza(in[0]) + ") ni na letvi: nema prognoze u ovom izdanju" +
+			izbor[letva] = Izbor{Inacica: -1, Opis: opisBezPodataka + imenaUlaza(in[0]) + ") ni na letvi: nema prognoze u ovom izdanju" +
 				zadnjaMjerenja(nizovi, sada, letva, in[0])}
 		}
 	}
@@ -920,6 +921,24 @@ func zadnjaMjerenja(nizovi map[Izvor]Niz, sada int64, letva string, ps []Pojas) 
 	}
 	dodaj(Izvor{Letva: letva, Velicina: ps[0].Velicina})
 	return "; zadnje mjerenje: " + strings.Join(s, ", ")
+}
+
+// opisBezPodataka je početak opisa izbora letve koja u izdanju nema
+// prognoze jer joj ni ulaz ni ona sama nemaju svježih podataka.
+const opisBezPodataka = "bez svježih podataka ni na ulazu ("
+
+// NemaPrognoze kaže zašto letva u ovom izdanju nema prognoze, ili nil kad je
+// ima. Uz letve čiji račun nije dao nijedan sat (BezPrognoze) to su i letve
+// koje izdanje nije ni računalo, jer im ulaz kasni dulje od
+// ZaostatakBezPrognoze.
+func (i *Ishod) NemaPrognoze(letva string) error {
+	if err := i.BezPrognoze[letva]; err != nil {
+		return err
+	}
+	if iz, ima := i.Izbor[letva]; ima && iz.Inacica < 0 && strings.HasPrefix(iz.Opis, opisBezPodataka) {
+		return errors.New(iz.Opis)
+	}
+	return nil
 }
 
 func imenaUlaza(ps []Pojas) string {
