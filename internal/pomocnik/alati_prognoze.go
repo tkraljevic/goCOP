@@ -42,6 +42,15 @@ type Prognoze interface {
 type IzvoriPrognoze struct {
 	Letve    Letve
 	Prognoze Prognoze
+	Sat      func() time.Time // prazno: time.Now; kaže je li vrh vala već prošao
+}
+
+// sada je trenutak upita
+func (iz IzvoriPrognoze) sada() time.Time {
+	if iz.Sat != nil {
+		return iz.Sat()
+	}
+	return time.Now()
 }
 
 // AlatiPrognoze su alati prognoze: get_forecast, get_forecasts_summary,
@@ -139,8 +148,13 @@ var dosezi = []int{24, 48, 72, 96}
 func alatGetForecast(iz IzvoriPrognoze) Alat {
 	return Alat{
 		Ime: "get_forecast",
-		Opis: "Zovi za prognozu jedne letve. Broj koji stoji na stranici je u screen i days, uz vrh vala i " +
-			"napomene; hourly_chain i daily_model su samo za objašnjenje zašto. Za više letava " +
+		Opis: "Zovi za prognozu jedne letve. Broj koji stoji na stranici je u screen i days_at_7h (vrijednost u 7 h " +
+			"svakog dana, ne dnevni model), uz napomene; vrh vala je samo u peak. band_low_cm i band_high_cm su " +
+			"granice pojasa nesigurnosti, ne najniži i najviši vodostaj. threshold_reached je prag letve koji " +
+			"prognoza doseže, nije proglašena obrana; proglašenu daje get_defense_status. hourly_chain i daily_model " +
+			"su samo za objašnjenje zašto; hourly_chain_reach_h i hourly_chain_ends_at kažu dokle seže satni lanac, " +
+			"a to nije rok valjanosti prognoze. peak s passed: true je vrh koji je već prošao. issue.stale govori o " +
+			"starosti izdanja, ne o roku valjanosti. Za više letava " +
 			"get_forecasts_summary, za tuđe prognoze compare_forecasts.",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` + ulazLetvePrognoze + `,` + ulazIzdanja +
@@ -164,14 +178,15 @@ type upitPrognoze struct {
 
 // prognozaLetve je letva iz registra i njezino izdanje
 type prognozaLetve struct {
-	u   upitPrognoze
-	st  *models.Station
-	izd IzdanjeLetve
+	u    upitPrognoze
+	st   *models.Station
+	izd  IzdanjeLetve
+	sada time.Time // trenutak upita; prazno: vrh se ne označava kao prošao
 }
 
 // izdanjeZa čita ulaz, nalazi letvu i čita njezino izdanje
 func (iz IzvoriPrognoze) izdanjeZa(ctx context.Context, alat string, ulaz json.RawMessage) (prognozaLetve, error) {
-	var p prognozaLetve
+	p := prognozaLetve{sada: iz.sada()}
 	if err := procitajUlaz(alat, ulaz, &p.u); err != nil {
 		return p, err
 	}
@@ -196,10 +211,11 @@ type OdgovorPrognoze struct {
 	NowLevelCm       *float64     `json:"now_level_cm,omitempty"`
 	NowFlowM3s       *float64     `json:"now_flow_m3s,omitempty"`
 	Screen           []TerminJa   `json:"screen"`
-	Days             []TerminJa   `json:"days"`
+	Days             []TerminJa   `json:"days_at_7h"`
 	Peak             *TerminJa    `json:"peak,omitempty"`
 	HourlyChain      []TerminJa   `json:"hourly_chain"`
 	ChainReachH      int          `json:"hourly_chain_reach_h"`
+	ChainEndsAt      *time.Time   `json:"hourly_chain_ends_at,omitempty"` // dokle seže satni lanac, nije rok valjanosti
 	DailyModel       []DanJa      `json:"daily_model"`
 	Doubtful         []string     `json:"doubtful,omitempty"`
 	Notes            []NapomenaJa `json:"notes,omitempty"`
@@ -229,20 +245,23 @@ type TerminJa struct {
 	At      time.Time `json:"at"`
 	Hours   int       `json:"hours_from_issue"`
 	LevelCm *float64  `json:"level_cm,omitempty"`
-	Low     *float64  `json:"low_cm,omitempty"`
-	High    *float64  `json:"high_cm,omitempty"`
+	Low     *float64  `json:"band_low_cm,omitempty"`  // pojas nesigurnosti, ne najniži
+	High    *float64  `json:"band_high_cm,omitempty"` // pojas nesigurnosti, ne vrh
 	FlowM3s *float64  `json:"flow_m3s,omitempty"`
 	Model   string    `json:"model,omitempty"`
-	Phase   string    `json:"phase,omitempty"`
+	// ThresholdReached je prag letve koji vrijednost doseže, nije proglašena obrana
+	ThresholdReached string `json:"threshold_reached,omitempty"`
+	// Passed: vrh vala je prije trenutka upita (samo uz peak)
+	Passed bool `json:"passed,omitempty"`
 }
 
 // DanJa je dan dnevnog modela u odgovoru
 type DanJa struct {
-	Day     int       `json:"day"`
+	Day     int       `json:"day_from_issue"`
 	Ends    time.Time `json:"ends_at"`
 	LevelCm *float64  `json:"level_cm"`
-	Low     *float64  `json:"low_cm"`
-	High    *float64  `json:"high_cm"`
+	Low     *float64  `json:"band_low_cm"`
+	High    *float64  `json:"band_high_cm"`
 	FlowM3s *float64  `json:"flow_m3s,omitempty"`
 }
 
@@ -276,7 +295,7 @@ func (iz IzvoriPrognoze) getForecast(ctx context.Context, _ Korisnik, ulaz json.
 	return OdgovorPrognoze{Station: letvaKratko(*p.st), Issue: izdanjeJa(izd.Izdanje), InIssue: izd.UIzdanju,
 		ComputesIn: izd.Racuna, NotConnected: izd.Nepovezana, NowLevelCm: zaokruzeno(izd.SadaCm),
 		NowFlowM3s: zaokruzeno(izd.SadaQ), Screen: p.zaslon(), Days: p.stupciDana(), Peak: p.vrh(),
-		HourlyChain: p.satniLanac(), ChainReachH: doseg(izd.Satni), DailyModel: daniModela(izd.Dnevni),
+		HourlyChain: p.satniLanac(), ChainReachH: doseg(izd.Satni), ChainEndsAt: krajLanca(izd), DailyModel: daniModela(izd.Dnevni),
 		Doubtful: izd.Upitno, Notes: napomeneJa(izd.Napomene), Variant: izd.Rezerva, Transferred: izd.Preneseno,
 		Choices: inaciceJa(izd.Inacice), RainInDailyModel: izd.KisaModela, WithoutForecast: bezPrognozeJa(izd.BezPrognoze)}, nil
 }
@@ -321,7 +340,7 @@ func (p prognozaLetve) termin(n []SatNiza, naslov string, h int) (TerminJa, bool
 	v, ok := satNiza(n, h)
 	if ok {
 		t.LevelCm, t.Low, t.High, t.Model = zaokruzeno(&v.Vrijednost), zaokruzeno(&v.Dolje), zaokruzeno(&v.Gore), v.Model
-		t.Phase = stadijPrognoze(p.st, v.Vrijednost)
+		t.ThresholdReached = pragPrognoze(p.st, v.Vrijednost)
 	}
 	return t, ok
 }
@@ -335,14 +354,14 @@ func (p prognozaLetve) naZaslonu(naslov string, h int) TerminJa {
 	return t
 }
 
-// stadijPrognoze je stadij obrane koji vrijednost doseže po pragovima letve
-// (isto pravilo kao boja ćelije na stranici); razini akumulacije pragovi ne
-// pripadaju
-func stadijPrognoze(st *models.Station, cm float64) string {
+// pragPrognoze je prag letve koji vrijednost doseže („prag redovne obrane”,
+// isto pravilo kao boja ćelije na stranici); razini akumulacije pragovi ne
+// pripadaju. Nije proglašena obrana: nju daje get_defense_status.
+func pragPrognoze(st *models.Station, cm float64) string {
 	if st.KotaNM {
 		return ""
 	}
-	return stadij(st.CalculateDefensePhase(int(math.Floor(cm))))
+	return pragStadija(st.CalculateDefensePhase(int(math.Floor(cm))))
 }
 
 // zaslon su vrijednosti na zaslonu za 24, 48, 72 i 96 h
@@ -373,6 +392,11 @@ func (p prognozaLetve) vrh() *TerminJa {
 		return nil
 	}
 	t := p.naZaslonu("vrh", vrh)
+	if !p.sada.IsZero() && t.At.Before(p.sada) {
+		// Ispit 5. 12. 2026.: vrh iz staroga izdanja napisan je kao predviđen.
+		// Stranica ne skriva termine koji su prošli, pa ni vrh ne nestaje.
+		t.Label, t.Passed = "vrh je prošao", true
+	}
 	return &t
 }
 
@@ -407,6 +431,17 @@ func (p prognozaLetve) satniLanac() []TerminJa {
 func doseg(n []SatNiza) int {
 	_, zadnji := najvisiSat(n)
 	return max(zadnji, 0)
+}
+
+// krajLanca je trenutak do kojeg seže satni lanac (izdanje + doseg); nil
+// bez satnog lanca. Ispit 5. 12. 2026.: doseg je pročitan kao „vrijedi do”.
+func krajLanca(izd IzdanjeLetve) *time.Time {
+	h := doseg(izd.Satni)
+	if h == 0 {
+		return nil
+	}
+	t := izd.Izdano.Add(time.Duration(h) * time.Hour).In(models.Zagreb)
+	return &t
 }
 
 func daniModela(dani []DanModela) []DanJa {

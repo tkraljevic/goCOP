@@ -139,11 +139,25 @@ func cmpGreska(err, zadana error) error {
 func (p PrognozePomocnika) opisIzdanja(ctx context.Context, c *CitacPrognoza, izdano, sat time.Time) pomocnik.Izdanje {
 	o, _ := c.OpisIzdanja(izdano)
 	out := pomocnik.Izdanje{Izdano: izdano, Nastalo: o.Nastalo, Izdavac: o.Cvor, Primljeno: o.Primljeno, Verzija: o.Verzija,
-		Model: o.Model, Nacin: models.OpisNacinaPrognoze(p.s.prognozeH.nacini(ctx).PrognozaPrikaz)}
+		Model: o.Model, Nacin: models.NatpisNacinaPrognoze(p.s.prognozeH.nacini(ctx).PrognozaPrikaz)}
 	if sat.IsZero() {
-		out.Zastarjelo = zastarjelo(izdano, time.Now())
+		out.Zastarjelo = zastarjeloPomocniku(izdano, time.Now())
 	}
 	return out
+}
+
+// zastarjeloPomocniku je napomena o starom izdanju za pomoćnika (get_forecast,
+// compare_forecasts). „Naša”: uz tuđe prognoze model ju je pripisao tuđoj
+// prognozi. „Izdana je … prije … h” i zadnja rečenica: na ispitu 5. 12.
+// 2026. pročitana je kao rok valjanosti. Stranica zadržava svoj tekst
+// (zastarjelo).
+func zastarjeloPomocniku(izdano, sad time.Time) string {
+	if zastarjelo(izdano, sad) == "" {
+		return ""
+	}
+	return fmt.Sprintf("Naša zadnja prognoza izdana je %s, prije %d h. Novija nije stigla ni izračunata, "+
+		"pa su sve vrijednosti upitne. To je starost izdanja, ne rok valjanosti.",
+		satUpozorenja(izdano), int(sad.Sub(izdano).Hours()))
 }
 
 // stupciDana su stupci dana stranice: naslov i sat
