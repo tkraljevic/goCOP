@@ -5073,8 +5073,11 @@ table.akt-poveznice { margin-top: 0.75rem; }
    boji faze, „moguće” isprekidanim obrubom faze, tuđa prognoza tirkizno.
    Raspon stoji uz brojku, ali sitnije: on je ograda, a ne podatak. Doseg na
    kojem prognoza ne pobjeđuje postojanost blijedi. */
-.prog-zaglavlje { display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 4px 16px; margin: 0 0 16px; }
-.prog-izdanje { flex: 1 1 0; min-width: 0; }
+/* Izdanje ne smije biti uže od 24rem: na srednjoj širini radnje inače
+   uzmu pola reda, a izdanje se stisne u uski stupac. Tada radnje prelaze
+   ispod, kao na mobitelu. */
+.prog-zaglavlje { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; margin: 0 0 16px; }
+.prog-izdanje { flex: 1 1 24rem; min-width: 0; }
 .prog-radnje { flex: 0 0 auto; }
 .prog-izdanje p { margin: 0; }
 .prog-izdano { font-size: 0.875rem; line-height: 20px; color: var(--md-sys-color-on-surface, var(--text)); }
@@ -5085,6 +5088,7 @@ table.akt-poveznice { margin-top: 0.75rem; }
 .prog-radnje .btn-link { color: var(--md-sys-color-primary, var(--primary)); }
 @media (max-width: 839px) {
   .prog-zaglavlje { flex-direction: column; align-items: flex-start; }
+  .prog-izdanje { flex: 0 0 auto; }
   .prog-radnje { margin: 0 0 0 -12px; }
 }
 .prog-traka {

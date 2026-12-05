@@ -231,10 +231,13 @@ func (r *ArhivaRepository) Pregled(ctx context.Context, nizID int64) (*models.Hi
 	return &p, nil
 }
 
-// godine čita zbir niza po kalendarskoj godini, poredan po godini.
+// godine čita zbir niza po kalendarskoj godini, poredan po godini. Godina je
+// po našem vremenu, kao u SpojGodine: Nova godina je uvijek u zimskom
+// računanju, pa se vrijeme pomiče za sat. Dnevni zapis u ponoć UTC-a time
+// ostaje u istom danu.
 func (r *ArhivaRepository) godine(ctx context.Context, nizID int64) ([]models.HidroGodina, error) {
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT strftime('%Y', vrijeme, 'unixepoch') AS g, count(*),
+		SELECT strftime('%Y', vrijeme + 3600, 'unixepoch') AS g, count(*),
 		       min(vrijednost), max(vrijednost), avg(vrijednost), sum(vrijednost)
 		FROM ocitanja WHERE niz = ? GROUP BY g ORDER BY g`, nizID)
 	if err != nil {
@@ -272,10 +275,11 @@ func (e *ekstremGodine) uzmi(v float64, kad string) {
 }
 
 // ekstremiPoGodini nalazi datume ekstrema svake godine jednim prolazom kroz
-// niz. Zbirni upit zna vrijednost ekstrema, ali ne i kad je bio.
+// niz. Zbirni upit zna vrijednost ekstrema, ali ne i kad je bio. Godina i
+// dan su po našem vremenu, jer je satni zapis pravi trenutak.
 func (r *ArhivaRepository) ekstremiPoGodini(ctx context.Context, nizID int64) (map[int]*ekstremGodine, error) {
 	dat, err := r.db.QueryContext(ctx, `
-		SELECT strftime('%Y', vrijeme, 'unixepoch') AS g, vrijeme, vrijednost
+		SELECT strftime('%Y', vrijeme + 3600, 'unixepoch') AS g, vrijeme, vrijednost
 		FROM ocitanja WHERE niz = ? ORDER BY vrijeme`, nizID)
 	if err != nil {
 		return nil, err
@@ -296,7 +300,7 @@ func (r *ArhivaRepository) ekstremiPoGodini(ctx context.Context, nizID int64) (m
 			e = &ekstremGodine{min: v, max: v}
 			po[y] = e
 		}
-		e.uzmi(v, time.Unix(t, 0).UTC().Format("2006-01-02"))
+		e.uzmi(v, danNaseg(t))
 	}
 	return po, nil
 }
@@ -582,6 +586,12 @@ func (r *ArhivaRepository) Raspon(ctx context.Context, nizID int64, od, do time.
 	return out, rows.Err()
 }
 
+// danNaseg je dan zapisa po našem vremenu. Satni zapis je pravi trenutak, a
+// dnevni stoji u ponoć UTC-a, pa mu dan ostaje isti.
+func danNaseg(t int64) string {
+	return time.Unix(t, 0).In(models.Zagreb).Format("2006-01-02")
+}
+
 // SpojDosezi opisuje spojene nizove letve: što pokrivaju i iz čega su
 // sastavljeni. Spajanje je odluka programa, pa mora biti vidljivo od čega je
 // niz sklopljen — inače je to samo broj bez podrijetla.
@@ -590,8 +600,7 @@ func (r *ArhivaRepository) SpojDosezi(ctx context.Context, letva string) ([]mode
 		return nil, nil
 	}
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT velicina, korak, count(*),
-		       date(min(vrijeme),'unixepoch'), date(max(vrijeme),'unixepoch')
+		SELECT velicina, korak, count(*), min(vrijeme), max(vrijeme)
 		FROM spoj WHERE letva = ? GROUP BY velicina, korak`, letva)
 	if err != nil {
 		return nil, fmt.Errorf("spojeni nizovi: %w", err)
@@ -600,9 +609,11 @@ func (r *ArhivaRepository) SpojDosezi(ctx context.Context, letva string) ([]mode
 	var out []models.SpojDoseg
 	for rows.Next() {
 		d := models.SpojDoseg{Letva: letva}
-		if err := rows.Scan(&d.Velicina, &d.Korak, &d.Zapisa, &d.Od, &d.Do); err != nil {
+		var od, do int64
+		if err := rows.Scan(&d.Velicina, &d.Korak, &d.Zapisa, &od, &do); err != nil {
 			return nil, err
 		}
+		d.Od, d.Do = danNaseg(od), danNaseg(do)
 		out = append(out, d)
 	}
 	if err := rows.Err(); err != nil {
@@ -610,7 +621,7 @@ func (r *ArhivaRepository) SpojDosezi(ctx context.Context, letva string) ([]mode
 	}
 	for i := range out {
 		dio, err := r.db.QueryContext(ctx, `
-			SELECT izvor, vrsta, count(*), date(min(vrijeme),'unixepoch'), date(max(vrijeme),'unixepoch'), max(tocnost)
+			SELECT izvor, vrsta, count(*), min(vrijeme), max(vrijeme), max(tocnost)
 			FROM spoj WHERE letva=? AND velicina=? AND korak=?
 			GROUP BY izvor, vrsta ORDER BY min(vrijeme)`, letva, out[i].Velicina, out[i].Korak)
 		if err != nil {
@@ -618,10 +629,12 @@ func (r *ArhivaRepository) SpojDosezi(ctx context.Context, letva string) ([]mode
 		}
 		for dio.Next() {
 			var x models.SpojDio
-			if err := dio.Scan(&x.Izvor, &x.Vrsta, &x.Zapisa, &x.Od, &x.Do, &x.Tocnost); err != nil {
+			var od, do int64
+			if err := dio.Scan(&x.Izvor, &x.Vrsta, &x.Zapisa, &od, &do, &x.Tocnost); err != nil {
 				dio.Close()
 				return nil, err
 			}
+			x.Od, x.Do = danNaseg(od), danNaseg(do)
 			out[i].Dijelovi = append(out[i].Dijelovi, x)
 		}
 		dio.Close()
@@ -816,14 +829,16 @@ func (r *ArhivaRepository) izostriSatnim(ctx context.Context, letva string, s *m
 			smjer = "DESC"
 		}
 		var v float64
-		var na, izvor string
-		err := r.db.QueryRowContext(ctx, `SELECT vrijednost, date(vrijeme,'unixepoch'), izvor FROM spoj
+		var kad int64
+		var izvor string
+		err := r.db.QueryRowContext(ctx, `SELECT vrijednost, vrijeme, izvor FROM spoj
 			WHERE letva=? AND velicina=? AND korak='satni' AND izvor NOT LIKE 'preracun%'
 			  AND vrijeme >= CAST(strftime('%s', ?, '-1 day') AS INTEGER)
 			  AND vrijeme <  CAST(strftime('%s', ?, '+2 days') AS INTEGER)
 			ORDER BY vrijednost `+smjer+`, vrijeme LIMIT 1`,
-			letva, s.Velicina, dan, dan).Scan(&v, &na, &izvor)
-		return v, na, izvor, err == nil
+			letva, s.Velicina, dan, dan).Scan(&v, &kad, &izvor)
+		// satni zapis je pravi trenutak, pa je dan njegov dan u našem vremenu
+		return v, danNaseg(kad), izvor, err == nil
 	}
 	if v, na, izvor, ok := uzmi(s.MaxMjerenNa, true); ok &&
 		v > s.MaxMjeren && v-s.MaxMjeren <= najveciPomakVrha {
@@ -882,7 +897,7 @@ func (r *ArhivaRepository) visiVrh(ctx context.Context, letva, velicina, dan str
 	zatvori := func() {
 		if sati >= najmanjeSatiVrha && (najbolji == nil || vrh > najbolji.Vrijednost) {
 			najbolji = &models.VisiVrh{Vrijednost: vrh, Izvor: izvor, Sati: sati,
-				Kad: time.Unix(vrhKad, 0).UTC().Format("2006-01-02 15:04")}
+				Kad: time.Unix(vrhKad, 0).In(models.Zagreb).Format("2006-01-02 15:04")}
 		}
 		sati = 0
 	}
