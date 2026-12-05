@@ -73,11 +73,12 @@ func upisRacuna(code string) bool {
 }
 
 // zaboravUKnjizi: datoteka briše stara javna očitanja zajedno s njihovim
-// verzijama u knjizi (Recorder.ObrisiVerzijeZapisa) i pamti obrisano u
-// ogradi zaborava, pa se ništa ne vraća razmjenom ni obnovom
-// (reading_zaborav.go). Brisanje je lokalno i namjerno ne stvara verziju.
+// verzijama u knjizi, u istoj transakciji (Recorder.ObrisiSVerzijama), i
+// pamti obrisano u ogradi zaborava, pa se ništa ne vraća razmjenom ni
+// obnovom (reading_zaborav.go). Brisanje je lokalno i namjerno ne stvara
+// verziju.
 func zaboravUKnjizi(code string) bool {
-	return strings.Contains(code, "r.rec.ObrisiVerzijeZapisa(") && strings.Contains(code, "UcitajZaboravljeno(")
+	return strings.Contains(code, "r.rec.ObrisiSVerzijama(") && strings.Contains(code, "UcitajZaboravljeno(")
 }
 
 // datotekePrimjene su datoteke primjena po skupinama koje pišu u

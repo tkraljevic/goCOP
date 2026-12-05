@@ -348,22 +348,26 @@ func (s *slaganjeZaborava) ostaje(kad time.Time) {
 	}
 }
 
-// obrisiJavna briše očitanja iz baze, pa njihove verzije iz knjige.
+// obrisiJavna briše očitanja iz baze i njihove verzije iz knjige, svaki dio
+// u jednoj transakciji (ledger.ObrisiSVerzijama). Kad brisanje iz knjige
+// padne, očitanja ostaju, pa ih sljedeće brisanje obriše zajedno s
+// verzijama.
 func (r *ReadingRepository) obrisiJavna(ctx context.Context, ids []string, iz *IshodZaborava) error {
-	for pocetak := 0; pocetak < len(ids); pocetak += 500 {
-		dio := ids[pocetak:min(pocetak+500, len(ids))]
-		args := make([]any, len(dio))
-		for i, id := range dio {
-			args[i] = id
-		}
-		res, err := r.db.ExecContext(ctx, `DELETE FROM readings WHERE id IN (?`+strings.Repeat(", ?", len(dio)-1)+`)`, args...)
-		if err != nil {
-			return fmt.Errorf("brisanje javnih očitanja: %w", err)
-		}
-		n, _ := res.RowsAffected() // SQLite broj obrisanih redaka uvijek zna
-		iz.Obrisano += int(n)
-	}
-	n, err := r.rec.ObrisiVerzijeZapisa(ctx, EntityReadings, ids)
-	iz.Verzija += n
+	o, err := r.rec.ObrisiSVerzijama(ctx, EntityReadings, ids, obrisiOcitanja)
+	iz.Obrisano += int(o.Zapisa)
+	iz.Verzija += o.Verzija
 	return err
+}
+
+// obrisiOcitanja briše jedan dio očitanja u transakciji brisanja s verzijama.
+func obrisiOcitanja(ctx context.Context, tx *sql.Tx, ids []string) (int64, error) {
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		args[i] = id
+	}
+	res, err := tx.ExecContext(ctx, `DELETE FROM readings WHERE id IN (?`+strings.Repeat(", ?", len(ids)-1)+`)`, args...)
+	if err != nil {
+		return 0, fmt.Errorf("brisanje javnih očitanja: %w", err)
+	}
+	return res.RowsAffected()
 }
