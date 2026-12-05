@@ -86,12 +86,7 @@ func (iz IzvoriRegistara) listSections(_ context.Context, _ Korisnik, ulaz json.
 	}
 	stupanj := pogodakTocno
 	if err == nil && len(dionice) == 0 && upit != "" {
-		// upit u padežu ili s krivim slovom: traži se po osnovi riječi
-		if dionice, err = iz.Dionice.ListSections(sektor, u.Area, ""); err == nil {
-			dionice, stupanj = najboljiPogoci(upit, dionice, func(s models.Section) []imeStavke {
-				return []imeStavke{{s.EffectiveDescription(), s.WatercourseName}, {ime: s.Code}, {ime: s.WatercourseName}}
-			})
-		}
+		dionice, stupanj, err = iz.dionicePoOsnovi(sektor, u.Area, upit)
 	}
 	if err != nil {
 		return nil, err
@@ -104,6 +99,19 @@ func (iz IzvoriRegistara) listSections(_ context.Context, _ Korisnik, ulaz json.
 	}
 	out.Note = napomenaPraznog(out.Total, savjetRegistra)
 	return out, nil
+}
+
+// dionicePoOsnovi traži dionice po osnovi riječi, kad je upit u padežu
+// ili s krivim slovom
+func (iz IzvoriRegistara) dionicePoOsnovi(sektor string, podrucje int, upit string) ([]models.Section, int, error) {
+	sve, err := iz.Dionice.ListSections(sektor, podrucje, "")
+	if err != nil {
+		return nil, pogodakTocno, err
+	}
+	dionice, stupanj := najboljiPogoci(upit, sve, func(s models.Section) []imeStavke {
+		return []imeStavke{{s.EffectiveDescription(), s.WatercourseName}, {ime: s.Code}, {ime: s.WatercourseName}}
+	})
+	return dionice, stupanj, nil
 }
 
 // dodajPoPodrucju dodaje dionice čije ime branjenog područja sadrži upit
