@@ -61,7 +61,7 @@ func TestKarticaDionicePoCrtezu(t *testing.T) {
 		"Karašica pkm 23,37 · P 120 · R 200 · I 250 cm · poddionice 1–2",
 		`href="/stations/` + popovac.ID.String() + `"`, "poddionica 3",
 		`href="/structures/n3"`, "nije vezan uz registar", "i još 1", `href="/structures/n5"`,
-		"Nema proglašene obrane na dionici",
+		"Preventivna obrana: nije proglašen nijedan stadij",
 		"2 osobe na 2 razine", "Razina 4 — dionica",
 	} {
 		if !strings.Contains(html, want) {

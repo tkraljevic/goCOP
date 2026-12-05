@@ -5,7 +5,7 @@
 {{define "content"}}
 {{if .Kartice}}
 {{template "nepredaniListovi" .Nepredani}}
-{{with .Traka}}<div class="naslovna-traka naslovna-teren-glava{{if .Razred}} faza-{{.Razred}}{{end}}" role="status">{{icon (or .Ikona "shield")}}<span>{{.Tekst}}</span></div>{{end}}
+{{with .Traka}}<div class="naslovna-traka naslovna-teren-glava{{if .Razred}} faza-{{.Razred}}{{end}}" role="status">{{icon (or .Ikona "shield")}}<span{{with .Naslov}} title="{{.}}"{{end}}>{{.Tekst}}</span></div>{{end}}
 {{if or .Akcije .Nazovi}}<div class="naslovna-akcije naslovna-teren-glava">
   {{range .Akcije}}{{template "gumbNaslovne" .}}{{end}}
   {{if .Nazovi}}<details class="nazovi"><summary class="btn btn-secondary">{{if eq (len .Nazovi) 1}}Nazovi: {{(index .Nazovi 0).Ime}}{{else}}Nazovi{{end}}</summary>

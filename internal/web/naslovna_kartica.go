@@ -72,6 +72,30 @@ type GumbNaslovne struct {
 	SamoSiroko bool
 }
 
+// NijedanStadij objašnjava preventivnu obranu u naslovu (title) na uskim
+// mjestima (Odluke 5. 12. 2026.)
+const NijedanStadij = "Nije proglašen nijedan stadij"
+
+// naslovPreventivne je naslov teksta koji kaže samo „preventivna obrana”
+func naslovPreventivne(tekst string) string {
+	if strings.HasSuffix(strings.ToLower(tekst), "preventivna obrana") {
+		return NijedanStadij
+	}
+	return ""
+}
+
+// NaslovGlavnog i NaslovVrijednosti objašnjavaju „preventivnu obranu” u retku
+func (r RedakKartice) NaslovGlavnog() string     { return naslovPreventivne(r.Glavno) }
+func (r RedakKartice) NaslovVrijednosti() string { return naslovPreventivne(r.Vrijednost) }
+
+// Naslov trake objašnjava „preventivnu obranu” vlastitog područja
+func (t TrakaNaslovne) Naslov() string {
+	if t.Razred != "" {
+		return ""
+	}
+	return naslovPreventivne(t.Tekst)
+}
+
 // RedakKartice je redak kartice: ikona, glavni i sporedni tekst, vrijednost
 // desno i oznaka faze ili stanja ispod teksta.
 type RedakKartice struct {

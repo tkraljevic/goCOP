@@ -45,7 +45,7 @@
       <div class="form-group">
         <label class="form-label" for="stadij">Stadij obrane *</label>
         <select id="stadij" name="stadij" class="form-control">
-          <option value="NORMALNO"{{if eq .Izvjesce.Stadij "NORMALNO"}} selected{{end}}>— nije proglašena —</option>
+          <option value="NORMALNO"{{if eq .Izvjesce.Stadij "NORMALNO"}} selected{{end}}>Preventivna obrana: nije proglašen nijedan stadij</option>
           {{range .Stadiji}}<option value="{{.}}"{{if eq . $.Izvjesce.Stadij}} selected{{end}}>{{.Label}}</option>{{end}}
         </select>
       </div>
