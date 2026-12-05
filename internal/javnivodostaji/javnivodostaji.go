@@ -287,6 +287,10 @@ type Redak struct {
 	// SirovoCm je vrijednost mjernog uređaja kad je LevelCm ispravljen po
 	// ručnom očitanju (ispravak.go); izvor ga ne puni.
 	SirovoCm *int
+	// Ispravak je za koliko je LevelCm ispravljen po ručnom očitanju, bez
+	// umjerenja uređaja; po njemu se protoku izvora zna vrijedi li
+	// (protokUzIspravak). Ne upisuje se.
+	Ispravak int
 	TempC    *float64
 	FlowM3s  *float64
 	// Kako je protok nastao kod onoga tko ga objavljuje. Izvor koji to zna
@@ -449,8 +453,8 @@ type Spremiste interface {
 	// vrijednosti uređaja ispravak po ručnom očitanju se ne izvodi
 	OdbaceniSati(ctx context.Context, stationID string, od, do time.Time) (map[int64]bool, error)
 	// Ispravi mijenja vodostaj već upisanih preuzetih očitanja kad se ispravak
-	// promijeni
-	Ispravi(ctx context.Context, ispravci []models.IspravljenoOcitanje) error
+	// promijeni, a protok uz njega krivuljama letve (nil kad ih nema)
+	Ispravi(ctx context.Context, ispravci []models.IspravljenoOcitanje, krivulje []models.HQKrivulja) error
 }
 
 // StanjeLetve je što se zadnje dogodilo s preuzimanjem jedne letve

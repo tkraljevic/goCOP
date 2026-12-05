@@ -160,9 +160,10 @@ func (s *JavniSpremiste) OdbaceniSati(ctx context.Context, stationID string, od,
 	return out, rows.Err()
 }
 
-// Ispravi mijenja vodostaj već upisanih preuzetih očitanja, s verzijom u knjizi
-func (s *JavniSpremiste) Ispravi(ctx context.Context, ispravci []models.IspravljenoOcitanje) error {
-	return s.readings.IspraviTelemetriju(ctx, ispravci)
+// Ispravi mijenja vodostaj već upisanih preuzetih očitanja, i protok uz njega
+// po krivuljama letve, s verzijom u knjizi
+func (s *JavniSpremiste) Ispravi(ctx context.Context, ispravci []models.IspravljenoOcitanje, krivulje []models.HQKrivulja) error {
+	return s.readings.IspraviTelemetriju(ctx, ispravci, krivulje)
 }
 
 // ZabiljeziOdbacene bilježi vrijednosti koje preuzimanje nije upisalo jer
