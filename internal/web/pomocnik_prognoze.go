@@ -15,6 +15,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"gocop/internal/led"
 	"gocop/internal/models"
@@ -219,10 +221,18 @@ func daniDnevnog(dnevne []prognoza.DnevnaIzdana) []pomocnik.DanModela {
 func bezPrognoze(pis pisacUpozorenja, u []prognoza.Upozorenje, letve []PregledLetve,
 	postaje map[string]models.Station) []pomocnik.LetvaBezPrognoze {
 	out := []pomocnik.LetvaBezPrognoze{}
+	gdje := map[string]int{} // letva → mjesto u out: više razloga ide u jednu stavku
 	for _, x := range u {
-		if x.Vrsta == prognoza.VrstaBezPrognoze || odvojenaBezIzdanja(x, letve) {
-			out = append(out, pomocnik.LetvaBezPrognoze{Letva: x.Letva, Ime: pis.ime(x.Letva), Zasto: pis.sto(x)})
+		if x.Vrsta != prognoza.VrstaBezPrognoze && !odvojenaBezIzdanja(x, letve) {
+			continue
 		}
+		zasto := pis.sto(x)
+		if i, ima := gdje[x.Letva]; ima {
+			out[i].Zasto += " " + bezImena(zasto, out[i].Ime)
+			continue
+		}
+		gdje[x.Letva] = len(out)
+		out = append(out, pomocnik.LetvaBezPrognoze{Letva: x.Letva, Ime: pis.ime(x.Letva), Zasto: zasto})
 	}
 	for _, l := range letve {
 		if l.Nepovezana {
@@ -232,13 +242,23 @@ func bezPrognoze(pis pisacUpozorenja, u []prognoza.Upozorenje, letve []PregledLe
 	return out
 }
 
+// bezImena je drugi razlog za istu letvu bez ponovljenog „Ime: ”, velikim
+// početnim slovom, da se nastavi na prvi kao nova rečenica.
+func bezImena(zasto, ime string) string {
+	s := strings.TrimPrefix(zasto, ime+": ")
+	if s == zasto || s == "" {
+		return zasto
+	}
+	r, n := utf8.DecodeRuneInString(s)
+	return string(unicode.ToUpper(r)) + s[n:]
+}
+
 // odvojenaBezIzdanja javlja je li upozorenje razlog zašto letve odvojenog
 // računa nema u izdanju: napomena „nema prognoze” ili „nema dnevne
 // prognoze”, a letva nema nijednu vrijednost u izdanju. Letva koja u
 // izdanju jest (npr. satni lanac bez dnevnog) ima prognozu.
 func odvojenaBezIzdanja(u prognoza.Upozorenje, letve []PregledLetve) bool {
-	if u.Vrsta != prognoza.VrstaOdvojeni || u.Letva == "" ||
-		!(strings.HasPrefix(u.Opis, "nema prognoze") || strings.HasPrefix(u.Opis, "nema dnevne prognoze")) {
+	if !prognoza.OdvojenaBezPrognoze(u) {
 		return false
 	}
 	return !slices.ContainsFunc(letve, func(l PregledLetve) bool { return l.Letva == u.Letva })

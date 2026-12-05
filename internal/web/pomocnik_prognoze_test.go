@@ -270,6 +270,14 @@ func TestOdvojenaBezIzdanjaZaPomocnika(t *testing.T) {
 	if n, _ := napomeneLetve(pis, u, "p-ricica"); len(n) != 1 || n[0].Sto != bez[0].Zasto {
 		t.Errorf("napomena uz letvu: %+v", n)
 	}
+	// dva razloga za istu letvu: jedna stavka, razlozi u nastavku
+	dva := append(u, prognoza.Upozorenje{Vrsta: prognoza.VrstaOdvojeni, Tezina: prognoza.TezinaNapomena, Letva: "p-ricica",
+		Opis: prognoza.OpisBezPrognoze + ": kvar"})
+	bez = bezPrognoze(pis, dva, []PregledLetve{{Letva: "p-donja"}, {Letva: "p-jezero"}}, postaje)
+	if len(bez) != 2 || !strings.HasPrefix(bez[0].Zasto, "Ričica: nema dnevne prognoze") ||
+		!strings.HasSuffix(bez[0].Zasto, " Nema prognoze: kvar.") || strings.Count(bez[0].Zasto, "Ričica") != 1 {
+		t.Errorf("dva razloga: %+v", bez)
+	}
 }
 
 // Tuđa prognoza: izdanje koje je bilo u našem (izdanja.tude) i novije;
