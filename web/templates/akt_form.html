@@ -13,7 +13,7 @@
   <div>
     <h1 class="page-title" data-naziv-stranice="Novi akt">Novi akt</h1>
     <p class="page-desc list-objasnjenje">Proglašava se po letvi i branjenom području; dionice za koje je letva mjerodavna slijede same.
-      Pripremno stanje ide obaviješću, ostali stupnjevi rješenjem. Nastaje nacrt koji se pregleda i ovjeri.</p>
+      Pripremno stanje ide obaviješću, ostali stadiji rješenjem. Nastaje nacrt koji se pregleda i ovjeri.</p>
   </div>
 </div>
 
@@ -46,8 +46,8 @@
   {{/* Pravilo slijeda stupnjeva po izabranoj radnji; provjerava ga ovjera (ProvjeriSlijed), ovdje se samo pokazuje.
        Bez skripte stoje oba pravila; skripta ostavi samo ono za označenu radnju. */}}
   {{if not $.Preventivna}}
-  <p class="akt-pravilo" data-radnja="USPOSTAVA">Stupanj se proglašava kad za njega postoje uvjeti. Viši se smije proglasiti odmah, bez nižih. Niži se ne proglašava dok traje viši.</p>
-  <p class="akt-pravilo" data-radnja="PREKID">Dolje se ide obrnutim redom: prekida se samo najviši stupanj. Niži koji je proglašen prije njega ostaje na snazi dok se ne prekine svojim aktom. Ako uvjeti za niži još postoje, a on nije na snazi, proglašava se novim aktom.</p>
+  <p class="akt-pravilo" data-radnja="USPOSTAVA">Stadij se proglašava kad za njega postoje uvjeti. Viši se smije proglasiti odmah, bez nižih. Niži se ne proglašava dok traje viši.</p>
+  <p class="akt-pravilo" data-radnja="PREKID">Dolje se ide obrnutim redom: prekida se samo najviši stadij. Niži koji je proglašen prije njega ostaje na snazi dok se ne prekine svojim aktom. Ako uvjeti za niži još postoje, a on nije na snazi, proglašava se novim aktom.</p>
   {{end}}
 </section>
 {{end}}
@@ -56,7 +56,7 @@
 {{/* Preventivna obrana (crtež 3b): akt se ne sastavlja, prvo se otvara dnevnik COP-a (Odluke (6. 11. 2026.)). */}}
 <section class="list-kartica akt-preventivna">
   <h2>{{icon "shield"}} {{term "sektor"}} {{.Preventivna}}: preventivna obrana</h2>
-  <p>Nema otvorenog dnevnika COP-a, pa se stupnjevi ne proglašavaju. Voditelj COP-a ili zamjenik najprije otvara dnevnik. Otvoreni dnevnik znači da je sektor u aktivnoj obrani.</p>
+  <p>Nema otvorenog dnevnika COP-a, pa se stadiji ne proglašavaju. Voditelj COP-a ili zamjenik najprije otvara dnevnik. Otvoreni dnevnik znači da je sektor u aktivnoj obrani.</p>
   <div class="akt-preventivna-gumbi">{{if .OtvaraDnevnik}}<a class="btn btn-primary" href="/dnevnici/novi-cop?centar={{.Preventivna}}">Otvori dnevnik COP-a</a>{{end}}<a class="btn btn-link" href="/akti">Odustani</a></div>
 </section>
 {{else}}
@@ -91,7 +91,7 @@
         <label><input type="radio" name="radnja" value="PREKID" {{if eq .Radnja "PREKID"}}checked{{end}}><span>prekid</span></label>
       </div>
     </fieldset>
-    <div class="form-group list-polje">{{icon "shield"}}<label class="form-label" for="stupanj">Stupanj obrane</label>
+    <div class="form-group list-polje">{{icon "shield"}}<label class="form-label" for="stupanj">Stadij obrane</label>
       <select id="stupanj" name="stupanj" class="form-control">
         {{range .Stupnjevi}}<option value="{{.}}" {{if eq . $.Stupanj}}selected{{end}}>{{.Label}}</option>{{end}}
       </select>
@@ -105,7 +105,7 @@
     <div class="list-blok" id="prekid-akt">
       <div class="form-group list-polje">{{icon "file-text"}}<label class="form-label" for="prekida_akt_id">Akt o uspostavi koji se stavlja izvan snage</label>
         <select id="prekida_akt_id" name="prekida_akt_id" class="form-control">
-          <option value="">zadnji ovjereni, neprekinuti istog stupnja</option>
+          <option value="">zadnji ovjereni, neprekinuti istog stadija</option>
           {{range .ZaPrekid}}<option value="{{.ID}}" data-podrucje="{{.AreaID}}"{{if eq .ID $.Unos.PrekidaAktID}} selected{{end}}>{{.Oznaka}} · {{.VrstaNaziv}} o uspostavi {{.Predmet}} · {{vrijemeLista .Vrijedi}}</option>{{end}}
         </select>
       </div>

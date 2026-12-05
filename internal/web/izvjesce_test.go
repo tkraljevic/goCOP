@@ -426,7 +426,7 @@ func TestIzvjesceOcitanjaNemaPraznihStupaca(t *testing.T) {
 
 	// "Napomena" je i naziv stila u dokumentu, pa se traži tekst ćelije, ne riječ
 	html := dokumentXML(t, iz)
-	for _, ne := range []string{"Stupanj obrane", "Napomena"} {
+	for _, ne := range []string{"Stadij obrane", "Napomena"} {
 		if strings.Contains(html, ">"+ne+"<") {
 			t.Errorf("prazan stupac %q stoji u tablici", ne)
 		}

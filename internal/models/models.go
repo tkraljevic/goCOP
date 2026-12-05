@@ -528,6 +528,16 @@ func (p DefensePhase) Label() string {
 	}
 }
 
+// Naziv je naziv stadija na zaslonu i u izvozu: mirno stanje, kad nije
+// proglašen nijedan stadij, zove se preventivna obrana (Odluke 5. 12. 2026.).
+// Label ostaje kakav jest, jer ga čitaju i alati pomoćnika.
+func (p DefensePhase) Naziv() string {
+	if p != PhaseUnknown && !p.InForce() {
+		return "Preventivna obrana"
+	}
+	return p.Label()
+}
+
 // InForce javlja je li na snazi neka od četiriju faza obrane. Vodostaj ispod
 // pripremnog stanja i postaja bez pragova nisu faza, pa ih sučelje ne ističe.
 func (p DefensePhase) InForce() bool { return p.Severity() > 0 }

@@ -110,7 +110,7 @@ func TestDokumentUlogaKazeDaDosegNeDajeAkt(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := strings.Join(strings.Fields(string(b)), " ")
-	want := "Doseg dužnosti ne daje pravo na akt o stupnju obrane: nacrt rješenja ili obavijesti sastavlja samo Centar obrane od poplava sektora"
+	want := "Doseg dužnosti ne daje pravo na akt o stadiju obrane: nacrt rješenja ili obavijesti sastavlja samo Centar obrane od poplava sektora"
 	if !strings.Contains(h, want) {
 		t.Errorf("docs/uloge.md ne kaže %q", want)
 	}
