@@ -147,7 +147,7 @@ func alatListStations(iz IzvoriOcitanja) Alat {
 func alatGetStation(iz IzvoriOcitanja) Alat {
 	return Alat{
 		Ime: "get_station",
-		Opis: "Zovi za jednu letvu: sadašnji vodostaj i protok, najviši i najniži vodostaj i protok izmjereni u nizu, " +
+		Opis: "Zovi za jednu letvu: zadnji vodostaj i protok s njegovom starošću (stale: kasni), najviši i najniži vodostaj i protok izmjereni u nizu, " +
 			"pragovi obrane, kota nule i kvar uređaja. Za sve letve odjednom get_latest_readings, za tijek po danima get_readings.",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +

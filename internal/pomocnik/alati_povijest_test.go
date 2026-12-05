@@ -36,7 +36,8 @@ func (l *laznaPovijest) Profil(_ context.Context, voda string, sat time.Time) (U
 func (o *okolinaOcitanja) servisPovijesti(t *testing.T, l *laznaPovijest) *Servis {
 	t.Helper()
 	s, err := Novi(Postavke{Moduli: o.moduli, Zapis: NoviZapisPoziva(o.baza),
-		Alati: AlatiPovijesti(IzvoriPovijesti{Letve: o.letve, Povijest: l, Profili: l})})
+		Alati: AlatiPovijesti(IzvoriPovijesti{Letve: o.letve, Povijest: l, Profili: l,
+			Sat: func() time.Time { return sadOcitanja }})})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +119,8 @@ func TestGetHistory(t *testing.T) {
 	if out.HigherPeak == nil || out.HigherPeak.LevelCm != 643 || out.HigherPeak.Hours != 8 {
 		t.Errorf("viši vrh: %+v", out.HigherPeak)
 	}
-	if out.Now == nil || out.Now.LevelCm != 412 || out.Now.At.Location() != models.Zagreb || out.Now.Source != "očitanja" {
+	if out.Now == nil || out.Now.LevelCm != 412 || out.Now.At.Location() != models.Zagreb || out.Now.Source != "očitanja" ||
+		out.Now.AgeHours != 2 || out.Now.Stale {
 		t.Errorf("sada: %+v", out.Now)
 	}
 	z := out.LastTime

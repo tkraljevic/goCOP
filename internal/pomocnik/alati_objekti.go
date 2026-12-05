@@ -43,7 +43,7 @@ func alatGetStructure(iz IzvoriRegistara) Alat {
 	return Alat{
 		Ime: "get_structure",
 		Opis: "Zovi za jedan objekt (ustavu, crpnu stanicu…): pogon, letve uz objekt i zadnja očitanja zapornice i " +
-			"agregata. Naziv prvo nađi s list_structures.",
+			"agregata sa starošću (age_hours, stale: kasni). Naziv prvo nađi s list_structures.",
 		Modul: models.ModuleRegisters, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
 			`"structure":{"type":"string","description":"id, šifra ili naziv objekta"},` +
@@ -206,9 +206,14 @@ type ObjektKratko struct {
 	Page string `json:"page"`
 }
 
-// OcitanjaObjJa su zadnja očitanja objekta
+// OcitanjaObjJa su zadnja očitanja objekta, najnovije prvo. AgeHours i
+// Stale su starost najnovijeg i kasni li, kao u get_latest_readings; nema
+// ih kad očitanja nema.
 type OcitanjaObjJa struct {
 	Page     string        `json:"page"`
+	AgeHours *float64      `json:"age_hours,omitempty"`
+	Stale    *bool         `json:"stale,omitempty"`
+	TimeNote string        `json:"time_note,omitempty"`
 	Readings []OcitanjeObj `json:"latest"`
 }
 
@@ -408,6 +413,10 @@ func (iz IzvoriRegistara) ocitanjaObjekta(ctx context.Context, k Korisnik, o *mo
 	}
 	for _, rd := range sva {
 		out.Readings = append(out.Readings, ocitanjeObjekta(rd))
+	}
+	if len(sva) > 0 {
+		sati, kasni, upitno := starostOcitanja(sva[0].MeasuredAt, iz.Sat())
+		out.AgeHours, out.Stale, out.TimeNote = &sati, &kasni, upitno
 	}
 	return out, nil
 }
