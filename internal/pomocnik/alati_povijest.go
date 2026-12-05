@@ -253,7 +253,7 @@ type ValJa struct {
 	End            time.Time `json:"end"`
 	PeakCm         int       `json:"peak_cm"`
 	PeakAt         time.Time `json:"peak_at"`
-	HighestPhase   string    `json:"highest_phase,omitempty"`
+	HighestThresh  string    `json:"highest_threshold_reached,omitempty"`
 	HoursAbovePrep float64   `json:"hours_above_first_threshold"`
 	Resolution     string    `json:"resolution"`
 }
@@ -421,7 +421,7 @@ func valoviJa(p PovijestLetve) *ValoviJa {
 		val := ValJa{Start: v.Pocelo.In(models.Zagreb), End: v.Zavrsilo.In(models.Zagreb), PeakCm: int(math.Round(v.VrhCm)),
 			PeakAt: v.VrhKad.In(models.Zagreb), HoursAbovePrep: sati(v.Trajanje()), Resolution: v.Korak}
 		if n := len(v.Stupnjevi); n > 0 {
-			val.HighestPhase = v.Stupnjevi[n-1].Stupanj.Label()
+			val.HighestThresh = pragStadija(v.Stupnjevi[n-1].Stupanj)
 		}
 		out.Recent = append(out.Recent, val)
 	}
@@ -534,7 +534,7 @@ type LetvaProfilaJa struct {
 	ZeroCm        int     `json:"zero_cm"`
 	Median10yCm   *int    `json:"median_10y_cm,omitempty"`
 	Mean10yCm     *int    `json:"mean_10y_cm,omitempty"`
-	PhaseNow      string  `json:"phase_now,omitempty"`
+	Threshold     string  `json:"threshold_reached,omitempty"`
 }
 
 // getLongitudinalProfile: profil vodotoka u izdanju i terminu
@@ -593,7 +593,7 @@ func terminJa(t TerminProfila) TerminJaProfila {
 func letvaProfilaJa(l LetvaUzduznog, doseg int) LetvaProfilaJa {
 	out := LetvaProfilaJa{Code: l.Sifra, Name: l.Ime, Rkm: math.Round(l.Rkm*10) / 10, Reservoir: l.Akumulacija,
 		MorningCm: cijeli(l.JutroCm), MorningVsZero: cijeli(l.JutroCm - l.NulaCm), ZeroCm: cijeli(l.NulaCm),
-		Median10yCm: cijeliIli(l.DugiMedijanCm), Mean10yCm: cijeliIli(l.SrednjakCm), PhaseNow: stadijRazine(l.Razina)}
+		Median10yCm: cijeliIli(l.DugiMedijanCm), Mean10yCm: cijeliIli(l.SrednjakCm), Threshold: pragRazine(l.Razina)}
 	if v, ima := l.Termini[doseg]; ima {
 		out.LevelCm, out.VsZeroCm = ptrCijeli(v.Cm), ptrCijeli(v.Cm-l.NulaCm)
 		if v.Dolje != v.Gore {
@@ -625,10 +625,11 @@ func cijeliIli(v float64) *int {
 var stadiji = map[string]models.DefensePhase{"prep": models.PhasePrep, "regular": models.PhaseRegular,
 	"emerg": models.PhaseEmergency, "crit": models.PhaseState}
 
-// stadijRazine je naziv stadija po pragovima; prazno bez stadija
-func stadijRazine(r string) string {
+// pragRazine je dosegnuti prag letve riječima („prag redovne obrane”);
+// prazno bez praga
+func pragRazine(r string) string {
 	if f, ima := stadiji[r]; ima {
-		return f.Label()
+		return pragStadija(f)
 	}
 	return ""
 }

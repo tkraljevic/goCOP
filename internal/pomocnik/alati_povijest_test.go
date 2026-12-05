@@ -142,8 +142,8 @@ func TestGetHistory(t *testing.T) {
 		b.LongestHours != 40 || b.LongestFrom != "2025-04-02" || w.ByStage[1].LongestFrom != "" {
 		t.Errorf("po stadiju: %+v", w.ByStage)
 	}
-	if v := w.Recent[0]; v.PeakCm != 456 || v.HighestPhase != models.PhaseRegular.Label() || v.HoursAbovePrep != 26.3 ||
-		v.Resolution != "satni" || v.Start.Location() != models.Zagreb || w.Recent[1].HighestPhase != "" {
+	if v := w.Recent[0]; v.PeakCm != 456 || v.HighestThresh != pragStadija(models.PhaseRegular) || v.HoursAbovePrep != 26.3 ||
+		v.Resolution != "satni" || v.Start.Location() != models.Zagreb || w.Recent[1].HighestThresh != "" {
 		t.Errorf("najnoviji val: %+v", w.Recent[:2])
 	}
 
@@ -216,10 +216,10 @@ func TestGetLongitudinalProfile(t *testing.T) {
 	r := out.Stations[0]
 	if r.Code != "p-ravnica" || r.Rkm != 52.3 || r.MorningCm != 310 || r.MorningVsZero != 60 || *r.LevelCm != 312 ||
 		r.LowCm != nil || *r.VsZeroCm != 62 || r.ZeroCm != 250 || *r.Median10yCm != 241 || *r.Mean10yCm != 255 ||
-		*r.VsMedian10yCm != 71 || r.PhaseNow != models.PhasePrep.Label() {
+		*r.VsMedian10yCm != 71 || r.Threshold != pragStadija(models.PhasePrep) {
 		t.Errorf("letva sada: %+v", r)
 	}
-	if d := out.Stations[1]; d.MorningVsZero != -10 || *d.VsZeroCm != -11 || d.Median10yCm != nil || d.VsMedian10yCm != nil || d.PhaseNow != "" {
+	if d := out.Stations[1]; d.MorningVsZero != -10 || *d.VsZeroCm != -11 || d.Median10yCm != nil || d.VsMedian10yCm != nil || d.Threshold != "" {
 		t.Errorf("letva bez medijana: %+v", d)
 	}
 	if a := out.Stations[2]; !a.Reservoir || a.LevelCm != nil || a.MorningCm != 12050 {

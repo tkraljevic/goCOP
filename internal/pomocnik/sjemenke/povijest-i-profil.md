@@ -45,6 +45,10 @@ li (`stale`, starije od 36 sati); kad kasni, ne zovi ga sadašnjim.
   toj razini prije toga, odnosno prethodni put.
 - Inače je `last_day_before` jednostavno zadnji dan kad je voda bila na
   toj razini.
+- `since` je dan od kojeg voda bez prekida stoji na toj razini, a ne
+  prvi put u nizu. Kad je `since` danas, voda je danas došla na tu
+  razinu; prethodni put je `last_day_before`. Da toga nikad prije nije
+  bilo, kaže samo `never_before`.
 - `never_before` znači da niz nema takvog dana.
 - Niz u arhivi završava na `series_to`. Ono što je bilo poslije toga
   pročitaj s `get_readings`.
@@ -72,7 +76,8 @@ po vodostaju počeo i završio koji stadij. To nije proglašena obrana, nego
   (`term`) je sada (zadnje mjerenje), za 12 sati ili dan u 7 h; za
   termine u budućnosti vrijednost je prognoza, s rasponom `low_cm` i
   `high_cm`.
-- `phase_now` je stadij po pragovima letve sada, ne proglašena obrana.
+- `threshold_reached` je prag letve koji vodostaj doseže („prag redovne
+  obrane”), ne proglašena obrana; proglašenu daje `get_defense_status`.
 - Uz `reservoir_elevation` broj je kota vodnog lica akumulacije nad morem,
   ne vodostaj; ne uspoređuj ga s drugim letvama.
 - `omitted` su letve koje stranica ne crta i zašto (npr. mjerni uređaj
