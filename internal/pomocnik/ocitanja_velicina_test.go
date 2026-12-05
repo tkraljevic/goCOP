@@ -55,7 +55,7 @@ func TestGetReadingsStaneUGranicu(t *testing.T) {
 		if out.Total != 1009 || !out.Truncated || izostavljeno <= 0 || !out.Readings[0].At.Equal(sadOcitanja) {
 			t.Errorf("%s: ukupno %d, prikazano %d, skraćeno %v, prvo %v", ulaz, out.Total, len(out.Readings), out.Truncated, out.Readings[0].At)
 		}
-		zadnje := out.Readings[len(out.Readings)-1].At.Add(-time.Minute).In(models.Zagreb).Format("2006-01-02T15:04")
+		zadnje := out.Readings[len(out.Readings)-1].At.In(models.Zagreb).Format("2006-01-02T15:04:05")
 		for _, zeli := range []string{"Izostavljeno je " + strconv.Itoa(izostavljeno) + " starijih od 1009 očitanja", "to=" + zadnje, "from/to"} {
 			if !strings.Contains(out.Note, zeli) {
 				t.Errorf("%s: napomena %q nema %q", ulaz, out.Note, zeli)
@@ -75,10 +75,10 @@ func TestSkratiNaVelicinu(t *testing.T) {
 	}
 	out.Total = 5
 	if err := skratiNaVelicinu(&out, najviseBajtovaOcitanja); err != nil || !out.Truncated ||
-		!strings.Contains(out.Note, "Izostavljeno je 3 starijih od 5 očitanja; za njih pozovi ponovno s to=2026-03-10T06:59") {
+		!strings.Contains(out.Note, "Izostavljeno je 3 starijih od 5 očitanja; za njih pozovi ponovno s to=2026-03-10T07:00:00") {
 		t.Errorf("skraćen granicom limit: %+v %v", out, err)
 	}
-	if err := skratiNaVelicinu(&out, 10); err != nil || len(out.Readings) != 0 || !strings.Contains(out.Note, "to=2026-03-10T08:00") {
+	if err := skratiNaVelicinu(&out, 10); err != nil || len(out.Readings) != 0 || !strings.Contains(out.Note, "to=2026-03-10T08:00:00") {
 		t.Errorf("ni jedno ne stane: %+v %v", out, err)
 	}
 	out = OdgovorOcitanja{Total: 1, Readings: []OcitanjeJa{{At: kad, FlowM3s: new(math.NaN())}}}
@@ -87,5 +87,40 @@ func TestSkratiNaVelicinu(t *testing.T) {
 	}
 	if savjetSuzenja("get_readings") == savjetSuzenja("get_history") || !strings.Contains(savjetSuzenja("get_readings"), "limit") {
 		t.Error("savjet za get_readings ne spominje limit")
+	}
+}
+
+// Dva očitanja u istoj minuti (uređaj i ručno u 7:00), a granica skraćenog
+// odgovora padne između njih: s to iz napomene drugo se dobije, a zadnje
+// prikazano se ponovi. Vrijeme s dijelom sekunde zaokruži se naviše.
+func TestNapomenaOcitanjaIstaMinuta(t *testing.T) {
+	kad := time.Date(2026, 3, 10, 7, 0, 0, 0, models.Zagreb)
+	for _, sluc := range []struct {
+		ime           string
+		uredaj, rucno time.Time
+		to            string
+	}{
+		{"isti trenutak", kad, kad, "2026-03-10T07:00:00"},
+		{"ista minuta, dio sekunde", kad.Add(30*time.Second + 400*time.Millisecond), kad.Add(30 * time.Second), "2026-03-10T07:00:31"},
+	} {
+		sva := []OcitanjeJa{{At: kad.Add(10 * time.Minute)}, {At: sluc.uredaj, Correction: "uređaj"}, {At: sluc.rucno, Correction: "ručno"}, {At: kad.Add(-10 * time.Minute)}}
+		out := OdgovorOcitanja{Total: len(sva), Truncated: true, Readings: sva[:2]}
+		napomena := napomenaOcitanja(out)
+		if !strings.Contains(napomena, "to="+sluc.to+" ") {
+			t.Fatalf("%s: napomena %q nema to=%s", sluc.ime, napomena, sluc.to)
+		}
+		do, err := procitajTrenutak(sluc.to, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var iduci []string
+		for _, o := range sva {
+			if !o.At.After(do) {
+				iduci = append(iduci, o.Correction)
+			}
+		}
+		if len(iduci) != 3 || iduci[0] != "uređaj" || iduci[1] != "ručno" {
+			t.Errorf("%s: idući poziv s to=%s vraća %q", sluc.ime, sluc.to, iduci)
+		}
 	}
 }

@@ -175,17 +175,23 @@ func staneNajvise(n, najvise int, velicina func(k int) int) int {
 }
 
 // napomenaOcitanja: uz prazan popis kako ga proširiti, a uz skraćen koliko
-// je starijih očitanja izostavljeno i kako do njih
+// je starijih očitanja izostavljeno i kako do njih. to je vrijeme samog
+// zadnjeg prikazanog očitanja, u sekundama i zaokruženo naviše: kraj
+// razdoblja je uključen, pa se to očitanje ponovi, ali se drugo iz iste
+// minute (ručno i uređaj u 7:00) ne preskoči.
 func napomenaOcitanja(out OdgovorOcitanja) string {
 	if !out.Truncated {
 		return napomenaPraznog(out.Total, "proširi razdoblje (najviše 31 dan)")
 	}
 	do := out.To
 	if n := len(out.Readings); n > 0 {
-		do = out.Readings[n-1].At.Add(-time.Minute)
+		do = out.Readings[n-1].At
 	}
-	return fmt.Sprintf("Izostavljeno je %d starijih od %d očitanja; za njih pozovi ponovno s to=%s ili s kraćim razdobljem (from/to).",
-		out.Total-len(out.Readings), out.Total, do.In(models.Zagreb).Format("2006-01-02T15:04"))
+	if do.Nanosecond() != 0 {
+		do = do.Truncate(time.Second).Add(time.Second)
+	}
+	return fmt.Sprintf("Izostavljeno je %d starijih od %d očitanja; za njih pozovi ponovno s to=%s ili s kraćim razdobljem (from/to). Zadnje prikazano očitanje tada dođe još jednom.",
+		out.Total-len(out.Readings), out.Total, do.In(models.Zagreb).Format("2006-01-02T15:04:05"))
 }
 
 // granica je broj očitanja u odgovoru: od 1 do najviseOcitanja, zadano

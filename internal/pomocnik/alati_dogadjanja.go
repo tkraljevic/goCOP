@@ -162,7 +162,7 @@ func (iz IzvoriRegistara) listEvents(ctx context.Context, k Korisnik, ulaz json.
 	if err := iz.skratiStranicu(ctx, k, f, &out); err != nil {
 		return nil, err
 	}
-	out.Note = napomenaDogadjanja(out)
+	out.Note = napomenaDogadjanja(out, f.Prije != "")
 	return out, nil
 }
 
@@ -171,7 +171,7 @@ func (iz IzvoriRegistara) listEvents(ctx context.Context, k Korisnik, ulaz json.
 // razdvoji potez sredstava, pa se stranica čita ponovno do njega. Ukupan
 // broj ostaje: bez druge stranice to su svi događaji.
 func (iz IzvoriRegistara) skratiStranicu(ctx context.Context, k Korisnik, f service.FiltarZida, out *OdgovorDogadjanja) error {
-	n := staneDogadjaja(*out)
+	n := staneDogadjaja(*out, f.Prije != "")
 	if n == len(out.Events) {
 		return nil
 	}
@@ -197,8 +197,8 @@ func dogadjajiJa(dogadjaji []service.Dogadjaj) []DogadjajJa {
 
 // staneDogadjaja je broj najnovijih događaja stranice koji stanu u
 // najviseBajtovaDogadjaja, mjereno na cijelom odgovoru s napomenom i
-// oznakom next kakve će imati
-func staneDogadjaja(out OdgovorDogadjanja) int {
+// oznakom next kakve će imati; kasnija je stranica s before
+func staneDogadjaja(out OdgovorDogadjanja, kasnija bool) int {
 	svi := out.Events
 	return staneNajvise(len(svi), najviseBajtovaDogadjaja, func(n int) int {
 		o := out
@@ -206,17 +206,22 @@ func staneDogadjaja(out OdgovorDogadjanja) int {
 		if o.Truncated && o.Next == "" {
 			o.Next = strings.Repeat("0", duljinaOznake)
 		}
-		o.Note = napomenaDogadjanja(o)
+		o.Note = napomenaDogadjanja(o, kasnija)
 		b, _ := json.Marshal(o) // DogadjajJa se uvijek da zapisati
 		return len(b)
 	})
 }
 
 // napomenaDogadjanja: uz prazan popis kako ga proširiti, a uz skraćen
-// koliko je prikazano i kako do starijih
-func napomenaDogadjanja(out OdgovorDogadjanja) string {
+// koliko je prikazano i kako do starijih. Na kasnijoj stranici (s before)
+// prikazani nisu najnoviji, a total broji cijelo razdoblje, pa se kaže
+// samo koliko ih je.
+func napomenaDogadjanja(out OdgovorDogadjanja, kasnija bool) string {
 	if !out.Truncated {
 		return napomenaPraznog(out.Total, "proširi razdoblje ili makni filtar")
+	}
+	if kasnija {
+		return fmt.Sprintf("Prikazano je %d događaja; za starije pozovi s before jednakim next.", len(out.Events))
 	}
 	od := fmt.Sprint(out.Total)
 	if out.TotalAtLeast {

@@ -84,6 +84,10 @@ func TestListEventsStaneUGranicu(t *testing.T) {
 	if len(druga.Events) == 0 || !druga.Events[0].At.Equal(prva.Events[n-1].At.Add(-time.Minute)) {
 		t.Errorf("druga stranica ne nastavlja iza prve: %+v", druga.Events[:min(1, len(druga.Events))])
 	}
+	// na kasnijoj stranici prikazani nisu najnoviji: napomena kaže samo koliko
+	if zeli := fmt.Sprintf("Prikazano je %d događaja; za starije pozovi s before jednakim next.", len(druga.Events)); !druga.Truncated || druga.Note != zeli {
+		t.Errorf("napomena druge stranice %q, želim %q", druga.Note, zeli)
+	}
 
 	// brojanje stalo na granici: napomena kaže najmanje
 	z = zidDugihRedaka{redaka: 300, tekst: 30, najvise: 250, pozivi: new(int)}
