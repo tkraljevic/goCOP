@@ -164,7 +164,7 @@ func TestNaslovnaRukovoditeljaDionice(t *testing.T) {
 	}
 	for id, zeli := range map[string]string{
 		"moje-dionice": "Dionice trenutačno nisu dostupne.",
-		"za-rijesiti":  "Nema ništa za riješiti.",
+		"za-rijesiti":  "Ništa te ne čeka.",
 	} {
 		if w := o.zovi("/naslovna/kartica/"+id, ruk).Body.String(); !strings.Contains(w, zeli) {
 			t.Errorf("%s bez izvora: %s", id, w)

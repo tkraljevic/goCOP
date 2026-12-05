@@ -75,7 +75,7 @@ func sektorNaslovne(id, ime string) string {
 // karticaDogadjanja slaže karticu Događanja iz zida: najnovije na vrhu,
 // važno (proglašena obrana) broji se kao hitno
 func karticaDogadjanja(zid []service.Dogadjaj, sad time.Time) KarticaNaslovne {
-	k := KarticaNaslovne{ID: "dogadjanja", Naslov: "Događanja", Poveznica: "Sve", URL: "/dogadjanja", HitnoNaziv: "važnih"}
+	k := KarticaNaslovne{ID: "dogadjanja", Naslov: "Događanja", Poveznica: "Sva događanja", URL: "/dogadjanja", HitnoNaziv: "važnih"}
 	for _, d := range zid {
 		var sporedno []string
 		for _, s := range []string{kadNaslovne(d.Kad, sad), d.Tekst, d.Tko} {
