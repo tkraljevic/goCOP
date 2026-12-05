@@ -102,7 +102,9 @@ To računa alat, ne ti:
   `summary`, zajedno s najvišim i najnižim vodostajem razdoblja
   (`period_highest`, `period_lowest`) i zadnjim u razdoblju
   (`last_in_period`). Sažetak je iz svih očitanja razdoblja, i kad je
-  popis odrezan (`truncated`).
+  popis odrezan (`truncated`). `by_day` za svaki dan razdoblja daje prvi,
+  zadnji, najniži i najviši vodostaj, dane najnovije prvo; za pitanje po
+  danima čitaj njega, a ne grupiraj retke sam.
 - `vs_thresholds` u `get_station` uspoređuje zadnji vodostaj s pragovima
   letve: `reached` je prag koji je dosegnut („prag redovne obrane”) i za
   koliko je iznad njega (`above_reached_cm`), a `next` sljedeći prag i
