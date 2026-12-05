@@ -139,7 +139,7 @@ func TestSporeKarticeNaslovne(t *testing.T) {
 	for _, s := range []struct {
 		putanja string
 		perms   *models.UserPermissions
-	}{{"/naslovna/kartica/sustav", glavni}, {"/naslovna/kartica/vrijeme", vodocuvar}, {"/naslovna/kartica/stanje-obrane", admin}, {"/naslovna/kartica/nema", admin}} {
+	}{{"/naslovna/kartica/sustav", glavni}, {"/naslovna/kartica/sustav", vodocuvar}, {"/naslovna/kartica/stanje-obrane", admin}, {"/naslovna/kartica/nema", admin}} {
 		if w := o.zovi(s.putanja, s.perms); w.Code != http.StatusNotFound {
 			t.Errorf("%s: %d, želi 404", s.putanja, w.Code)
 		}

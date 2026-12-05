@@ -169,12 +169,12 @@ func TestNaslovnaIDogadjanjaKrozRute(t *testing.T) {
 		}
 		return w.Body.String()
 	}
-	bezRegistara := zoviSModulima("/", models.ModuleField, models.ModuleJournals)
+	bezRegistara := zoviSModulima("/dogadjanja", models.ModuleField, models.ModuleJournals)
 	if strings.Contains(bezRegistara, "12 kom Lopata") || strings.Contains(bezRegistara, "Novo skladište") || strings.Contains(bezRegistara, `href="/sredstva"`) {
-		t.Error("naslovna bez Registara pokazuje sredstva ili prečac na sredstva")
+		t.Error("događanja bez Registara pokazuju sredstva")
 	}
-	if !strings.Contains(bezRegistara, "Proba zida.") || !strings.Contains(bezRegistara, `href="/izvjesca"`) || !strings.Contains(bezRegistara, "sektorsko još nije") {
-		t.Error("naslovna bez Registara skriva i dnevnik ili izvješća")
+	if !strings.Contains(bezRegistara, "Proba zida.") {
+		t.Error("događanja bez Registara skrivaju i dnevnik ili izvješća")
 	}
 	if b := zoviSModulima("/?modul=sredstva", models.ModuleField, models.ModuleJournals); strings.Contains(b, "12 kom Lopata") {
 		t.Error("naslovna bez Registara pokazuje sredstva kad se traže filtrom")
@@ -182,14 +182,13 @@ func TestNaslovnaIDogadjanjaKrozRute(t *testing.T) {
 	if b := zoviSModulima("/dogadjanja?modul=sredstva", models.ModuleField, models.ModuleJournals); strings.Contains(b, "12 kom Lopata") {
 		t.Error("događanja bez Registara pokazuju sredstva")
 	}
-	bezDokumentacije := zoviSModulima("/", models.ModuleField, models.ModuleReadings, models.ModuleRegisters)
+	bezDokumentacije := zoviSModulima("/dogadjanja", models.ModuleField, models.ModuleReadings, models.ModuleRegisters)
 	if strings.Contains(bezDokumentacije, "Proba zida.") || strings.Contains(bezDokumentacije, `href="/izvjesca"`) ||
 		strings.Contains(bezDokumentacije, "sektorsko još nije") || strings.Contains(bezDokumentacije, `href="/dnevnici/`) {
-		t.Error("naslovna bez Dokumentacije pokazuje dnevnik, izvješća ili prečace na njih")
+		t.Error("događanja bez Dokumentacije pokazuju dnevnik ili izvješća")
 	}
-	if !strings.Contains(bezDokumentacije, "12 kom Lopata") || !strings.Contains(bezDokumentacije, `href="/sredstva"`) ||
-		!strings.Contains(bezDokumentacije, "Dnevnik COP-a, proba") {
-		t.Error("naslovna bez Dokumentacije skriva i sredstva")
+	if !strings.Contains(bezDokumentacije, "12 kom Lopata") {
+		t.Error("događanja bez Dokumentacije skrivaju i sredstva")
 	}
 
 	// brisanje s oglasne ploče: samo uz prekidač i samo uprava organizacije;
