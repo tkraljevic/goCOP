@@ -209,11 +209,11 @@ func trendSest(d6 int, d24 *int) string {
 	velik6 := abs(d6) > mirovanjeDoCm
 	switch {
 	case velik6 && d24 != nil && abs(*d24) > mirovanjeDoCm && (d6 > 0) != (*d24 > 0):
-		return smjer(d6, 0, trendRasteNakon, trendPadaNakon)
+		return smjer(d6, trendRasteNakon, trendPadaNakon)
 	case velik6:
-		return smjer(d6, 0, trendRaste, trendPada)
+		return smjer(d6, trendRaste, trendPada)
 	case d24 != nil && abs(*d24) >= sporoOdCm:
-		return smjer(*d24, 0, trendPolakoRaste, trendPolakoPada)
+		return smjer(*d24, trendPolakoRaste, trendPolakoPada)
 	}
 	return trendMiruje
 }
@@ -223,23 +223,21 @@ func trendSest(d6 int, d24 *int) string {
 // mirovanja u svakih 6 h, a manji porast od sporoOdCm je „polako raste”.
 func trendDan(d24 int) string {
 	if abs(d24) > 4*mirovanjeDoCm {
-		return smjer(d24, 0, trendRaste, trendPada)
+		return smjer(d24, trendRaste, trendPada)
 	}
 	if abs(d24) >= sporoOdCm {
-		return smjer(d24, 0, trendPolakoRaste, trendPolakoPada)
+		return smjer(d24, trendPolakoRaste, trendPolakoPada)
 	}
 	return trendMiruje
 }
 
-// smjer: iznad granice raste, ispod minus granice pada, inače miruje
-func smjer(d, granica int, raste, pada string) string {
-	switch {
-	case d > granica:
+// smjer: pozitivna promjena raste, ostale padaju; zove se samo za
+// promjenu koja nije mirovanje
+func smjer(d int, raste, pada string) string {
+	if d > 0 {
 		return raste
-	case d < -granica:
-		return pada
 	}
-	return trendMiruje
+	return pada
 }
 
 func abs(d int) int {
