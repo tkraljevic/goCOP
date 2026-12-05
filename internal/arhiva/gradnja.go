@@ -2028,17 +2028,21 @@ func spojiSve(q Izvrsitelj, samo string, omotac func(func(Izvrsitelj) error) err
 	if err != nil {
 		return 0, err
 	}
-	type par struct{ letva, velicina string }
-	var parovi []par
+	var parovi []parSpoja
+	imaNiz := map[parSpoja]bool{}
 	for rows.Next() {
-		var p par
+		var p parSpoja
 		if err := rows.Scan(&p.letva, &p.velicina); err != nil {
 			rows.Close()
 			return 0, err
 		}
 		parovi = append(parovi, p)
+		imaNiz[p] = true
 	}
 	rows.Close()
+	if err := obrisiSpojBezNiza(q, samo, imaNiz, omotac); err != nil {
+		return 0, err
+	}
 
 	ukupno := 0
 	for _, p := range parovi {
