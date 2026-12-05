@@ -318,14 +318,14 @@ func krajnostiIzSazetka(sazetak []models.SazetakVelicine) []models.KrajnostIzNiz
 // dopunjen operativnim očitanjima kad ona nadmašuju arhivu. Arhiva seže dalje
 // unatrag, ali tekuću godinu drži operativa — a val zbog kojeg netko i gleda
 // ekstreme događa se upravo u njoj. Kartica ih pokazuje, obrazac nudi na
-// preuzimanje; zato nastaju na jednom mjestu. Izostavljeno je koliko je
-// očitanja izostavljeno kao kvar mjernog uređaja.
-func (h *StationsHandler) krajnostiLetve(ctx context.Context, st models.Station, sazetak []models.SazetakVelicine) (k []models.KrajnostIzNiza, izostavljeno int) {
+// preuzimanje; zato nastaju na jednom mjestu. Izostavljeno je rečenica o
+// očitanjima izostavljenima kao kvar mjernog uređaja, prazna kad ih nema.
+func (h *StationsHandler) krajnostiLetve(ctx context.Context, st models.Station, sazetak []models.SazetakVelicine) (k []models.KrajnostIzNiza, izostavljeno string) {
 	k = krajnostiIzSazetka(sazetak)
 	if h.readingService != nil {
-		var operativa []models.KrajnostIzNiza
-		operativa, izostavljeno = h.readingService.KrajnostiBezKvara(ctx, st.ID.String())
+		operativa, n, najmanje := h.readingService.KrajnostiBezKvara(ctx, st.ID.String())
 		k = spojiKrajnosti(k, operativa)
+		izostavljeno = models.IzostavljenoKaoKvar(n, najmanje)
 	}
 	return k, izostavljeno
 }
@@ -528,9 +528,7 @@ func (h *StationsHandler) podaciLetve(w http.ResponseWriter, r *http.Request) (S
 	// iscrtavanja, jer predložak dobiva presliku podataka i ono što se upiše
 	// poslije njega nikamo ne stiže. Razliku visinskih sustava predložak zato
 	// i traži od same postaje, da o ovom redoslijedu uopće ne ovisi.
-	var izostavljeno int
-	data.KrajnostiIzNiza, izostavljeno = h.krajnostiLetve(ctx, *st, data.Sazetak)
-	data.KrajnostiIzostavljeno = models.IzostavljenoKaoKvar(izostavljeno)
+	data.KrajnostiIzNiza, data.KrajnostiIzostavljeno = h.krajnostiLetve(ctx, *st, data.Sazetak)
 	data.VisiVrh = visiVrhIzSazetka(data.Sazetak)
 	data.PragoviQ = pragoviUProtoku(data.Station, data.Krivulje)
 	data.PragoviKote = sProtokom(pragoviUKotama(data.Station), data.PragoviQ)

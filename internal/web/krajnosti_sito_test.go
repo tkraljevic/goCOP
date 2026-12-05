@@ -37,23 +37,23 @@ func TestKrajnostiBezKvaraMjerila(t *testing.T) {
 	id := r.postaje["srednja"].ID.String()
 
 	rs := r.h.readings
-	if k, n := rs.KrajnostiBezKvara(ctx, id); n != 1 || len(k) != 2 || k[0].LevelCm != 1400 {
+	if k, n, _ := rs.KrajnostiBezKvara(ctx, id); n != 1 || len(k) != 2 || k[0].LevelCm != 1400 {
 		t.Fatalf("bez sita: %+v, izostavljeno %d", k, n)
 	}
 
 	b := &brojiSito{s: r.sito}
 	rs.SetSitoKrajnosti(sitoKrajnosti(func() SitoOcitanja { return b }))
-	k, n := rs.KrajnostiBezKvara(ctx, id)
+	k, n, najmanje := rs.KrajnostiBezKvara(ctx, id)
 	if len(k) != 2 || k[0].Kind != models.ExtremeMax || k[0].LevelCm != 120 || k[1].LevelCm != 120 {
 		t.Errorf("sa sitom: %+v", k)
 	}
-	if n != 13 {
+	if n != 13 || najmanje {
 		t.Errorf("izostavljeno %d, želim 13 (12 sati kvara i jedno izvan raspona)", n)
 	}
 	if b.pitano > 2 {
 		t.Errorf("sito pitano %d puta za kandidate iz istih dana", b.pitano)
 	}
-	if k, n := rs.KrajnostiBezKvara(ctx, r.postaje["gornja"].ID.String()); len(k) != 2 || k[0].LevelCm != 60 || n != 0 {
+	if k, n, _ := rs.KrajnostiBezKvara(ctx, r.postaje["gornja"].ID.String()); len(k) != 2 || k[0].LevelCm != 60 || n != 0 {
 		t.Errorf("mirna letva: %+v, izostavljeno %d", k, n)
 	}
 	// Kartice Prognoze traže krajnosti za sve letve odjednom, pa ne pitaju
@@ -64,7 +64,7 @@ func TestKrajnostiBezKvaraMjerila(t *testing.T) {
 
 	// Ručno upisano očitanje sito ne dira.
 	r.upisi("srednja", kraj.Add(-20*time.Minute), 1500, models.ReadingSourceManual)
-	if k, _ := rs.KrajnostiBezKvara(ctx, id); len(k) == 0 || k[0].LevelCm != 1500 {
+	if k, _, _ := rs.KrajnostiBezKvara(ctx, id); len(k) == 0 || k[0].LevelCm != 1500 {
 		t.Errorf("ručno upisano: %+v", k)
 	}
 }

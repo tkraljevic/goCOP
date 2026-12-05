@@ -170,7 +170,7 @@ func TestKarticaKazeIzostavljenaOcitanja(t *testing.T) {
 	if html := iscrtaj(t, "station_detail.html", podaci); strings.Contains(html, "Izostavljen") {
 		t.Error("rečenica o izostavljenima stoji i kad nije izostavljeno ništa")
 	}
-	podaci.KrajnostiIzostavljeno = models.IzostavljenoKaoKvar(3)
+	podaci.KrajnostiIzostavljeno = models.IzostavljenoKaoKvar(3, false)
 	if html := iscrtaj(t, "station_detail.html", podaci); !strings.Contains(html, "Izostavljena su 3 očitanja koja su kvar mjernog uređaja.") {
 		t.Error("kartica ne kaže koliko je očitanja izostavljeno")
 	}

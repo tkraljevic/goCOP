@@ -25,12 +25,16 @@ func UzBrojHR(n int, jednina, dvojina, mnozina string) string {
 
 // IzostavljenoKaoKvar je rečenica uz najviši i najniži vodostaj iz očitanja
 // kad su neka očitanja izostavljena kao kvar mjernog uređaja: „Izostavljeno
-// je 12 očitanja koja su kvar mjernog uređaja.” Prazno kad nije nijedno.
-func IzostavljenoKaoKvar(n int) string {
+// je 12 očitanja koja su kvar mjernog uređaja.” Najmanje znači da je broj
+// donja granica („najmanje 50”). Prazno kad nije nijedno.
+func IzostavljenoKaoKvar(n int, najmanje bool) string {
 	if n <= 0 {
 		return ""
 	}
 	broj := strconv.Itoa(n)
+	if najmanje {
+		broj = "najmanje " + broj
+	}
 	return UzBrojHR(n, "Izostavljeno je "+broj+" očitanje koje je",
 		"Izostavljena su "+broj+" očitanja koja su",
 		"Izostavljeno je "+broj+" očitanja koja su") + " kvar mjernog uređaja."

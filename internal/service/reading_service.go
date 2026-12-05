@@ -138,37 +138,41 @@ func (s *ReadingService) Krajnosti(ctx context.Context, stationID string) []mode
 }
 
 // KrajnostiBezKvara vraća najviše i najniže operativno očitanje letve koje
-// je mjerenje, i koliko je očitanja pritom izostavljeno kao kvar. Izostavlja
+// je mjerenje, i koliko je očitanja pritom izostavljeno kao kvar. Najmanje
+// znači da je sito izbacilo sve kandidate jedne strane, pa je broj samo
+// donja granica. Izostavlja
 // očitanja izvan općeg raspona i automatska očitanja koja prognoza ne uzima
 // kao mjerenje. Do 5. 12. 2026. Vladislavci su kao najniži pokazivali
 // vrijednost uređaja u kvaru. Kad sito izbaci sve kandidate jedne strane,
 // ta krajnost izostaje: bolje ništa nego kvar prikazan kao voda.
-func (s *ReadingService) KrajnostiBezKvara(ctx context.Context, stationID string) ([]models.KrajnostIzNiza, int) {
+func (s *ReadingService) KrajnostiBezKvara(ctx context.Context, stationID string) (k []models.KrajnostIzNiza, izostavljeno int, najmanje bool) {
 	if s == nil || s.repo == nil {
-		return nil, 0
+		return nil, 0, false
 	}
 	n := 1
 	if s.sito != nil {
 		n = KandidataKrajnosti
 	}
-	k := s.repo.KandidatiKrajnosti(ctx, stationID, n)
+	kand := s.repo.KandidatiKrajnosti(ctx, stationID, n)
 	izbaceno := func(time.Time) bool { return false }
-	if s.sito != nil && k.Letva != "" {
-		izbaceno = s.sito(ctx, k.Letva)
+	if s.sito != nil && kand.Letva != "" {
+		izbaceno = s.sito(ctx, kand.Letva)
 	}
 	izbaceni := map[time.Time]bool{} // letva s malo očitanja ima isto očitanje na obje strane
-	var out []models.KrajnostIzNiza
-	for _, niz := range [][]repository.KandidatKrajnosti{k.Najvisa, k.Najniza} {
+	for _, niz := range [][]repository.KandidatKrajnosti{kand.Najvisa, kand.Najniza} {
+		nadjena := false
 		for _, c := range niz {
 			if !c.Rucno && izbaceno(c.Kad) {
 				izbaceni[c.Kad] = true
 				continue
 			}
-			out = append(out, c.KrajnostIzNiza)
+			k = append(k, c.KrajnostIzNiza)
+			nadjena = true
 			break
 		}
+		najmanje = najmanje || (!nadjena && len(niz) == n && n > 1)
 	}
-	return out, k.IzvanRaspona + len(izbaceni)
+	return k, kand.IzvanRaspona + len(izbaceni), najmanje
 }
 
 // CanRecordStation javlja smije li korisnik upisati očitanje na letvu

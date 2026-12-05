@@ -202,8 +202,8 @@ func (iz IzvoriOcitanja) sadaIKrajnosti(ctx context.Context, st models.Station, 
 	switch {
 	case out.Highest == nil && out.Lowest == nil:
 		out.ExtremesNote = napomenaBezKrajnosti
-	case k.Izostavljeno > 0:
-		out.ExtremesNote = models.IzostavljenoKaoKvar(k.Izostavljeno)
+	case k.Izostavljeno != "":
+		out.ExtremesNote = k.Izostavljeno
 	}
 	return nil
 }

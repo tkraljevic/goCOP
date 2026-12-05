@@ -28,7 +28,8 @@ func TestUzBrojHR(t *testing.T) {
 	}
 }
 
-// Rečenica o izostavljenim očitanjima slaže glagol i riječ s brojem.
+// Rečenica o izostavljenim očitanjima slaže glagol i riječ s brojem, a
+// broj koji je samo donja granica kaže „najmanje”.
 func TestIzostavljenoKaoKvar(t *testing.T) {
 	for n, zeli := range map[int]string{
 		0:  "",
@@ -37,8 +38,11 @@ func TestIzostavljenoKaoKvar(t *testing.T) {
 		12: "Izostavljeno je 12 očitanja koja su kvar mjernog uređaja.",
 		21: "Izostavljeno je 21 očitanje koje je kvar mjernog uređaja.",
 	} {
-		if d := IzostavljenoKaoKvar(n); d != zeli {
+		if d := IzostavljenoKaoKvar(n, false); d != zeli {
 			t.Errorf("%d: %q, želim %q", n, d, zeli)
 		}
+	}
+	if d := IzostavljenoKaoKvar(50, true); d != "Izostavljeno je najmanje 50 očitanja koja su kvar mjernog uređaja." {
+		t.Errorf("donja granica: %q", d)
 	}
 }
