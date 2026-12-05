@@ -202,7 +202,7 @@
   <div class="prijava-slike">
     {{range $l.Prilozi}}<figure>
       <a href="/vodocuvar/{{$l.ID}}/prilog/{{.ID}}" target="_blank"><img src="/vodocuvar/{{$l.ID}}/prilog/{{.ID}}" alt="{{.Naziv}}" loading="lazy" onerror="this.parentElement.parentElement.classList.add('nema')"></a>
-      <figcaption>{{.Naziv}}<br><span class="reading-meta">{{.Podaci}}</span></figcaption>
+      <figcaption>{{.Naziv}}{{if .Sirina}} · {{.Sirina}}×{{.Visina}}{{end}}<br><span class="reading-meta">{{.Podaci}}</span></figcaption>
       <p class="form-help nema-slike">Fotografija nije na ovom računalu{{if not $.Izvornik.NijeOvdje}}; nosi je ispis lista{{end}}.</p>
     </figure>{{end}}
   </div>
