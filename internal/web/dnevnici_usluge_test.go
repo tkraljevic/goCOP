@@ -259,7 +259,7 @@ func TestPotvrdjenListDnevnikaUsluge(t *testing.T) {
 		Entries: []models.JournalEntry{{ID: "e1", Number: 599, Kind: models.EntryKindWork, Text: "Strojna košnja trave.", UserName: "Pero Primjer", CreatedAt: potvrdio}},
 	}
 	html := iscrtaj(t, "dnevnik_list.html", d)
-	for _, want := range []string{"✓ oba potvrdila", "pa se više ne mijenja i upis na njemu se ne stornira",
+	for _, want := range []string{"✓ oba potvrdila", "pa se više ne mijenja i upis na njemu se ne poništava",
 		"<dt>Hidrometeorološki uvjeti</dt><dd>sunčano</dd>", "<dt>Temperatura</dt><dd>14 °C</dd>", "<dt>Vjetar</dt><dd>1 do 3 m/s</dd>",
 		"<dt>Tlak</dt><dd>1018 hPa</dd>", "<dt>Uvjeti sveukupno</dt><dd>5. odlični</dd>", "<dt>Struktura osoblja</dt><dd>STROJAR 2, RADNIK 2</dd>",
 		"Novi list za ovaj dan"} {

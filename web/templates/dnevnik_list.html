@@ -34,7 +34,7 @@
 {{if .Journal.Reconstruction}}<div class="alert alert-warning">{{icon "triangle-alert"}} <span><strong>Rekonstrukcija.</strong> List je složen iz starije evidencije radi primjera i nije istovjetan ovjerenom listu.</span></div>{{end}}
 
 {{$locked := .Sheet.IsConfirmed}}
-{{if $locked}}<p class="lista-zakljucano">{{icon "lock"}}<span>List su potvrdili izvođač i nadzor, pa se više ne mijenja i upis na njemu se ne stornira. Ispravak upiši kao novi upis s napomenom, na novom listu.</span></p>{{end}}
+{{if $locked}}<p class="lista-zakljucano">{{icon "lock"}}<span>List su potvrdili izvođač i nadzor, pa se više ne mijenja i upis na njemu se ne poništava. Ispravak upiši kao novi upis s napomenom, na novom listu.</span></p>{{end}}
 
 {{if and .CanWrite (not $locked)}}
 <form method="POST" action="/dnevnici/{{.Journal.ID}}/listovi/{{.Sheet.ID}}/uvjeti" class="list-kartica cop-obrazac-kartica lista-uvjeti">
@@ -183,7 +183,7 @@
           {{end}}
         {{end}}
         {{if and (not .Voided) (not $locked)}}
-        <form method="POST" action="/dnevnici/{{$.Journal.ID}}/upisi/{{.ID}}/storno" onsubmit="var r=prompt('Razlog storniranja upisa br. {{.Number}}:'); if(!r) return false; this.reason.value=r; return true;">
+        <form method="POST" action="/dnevnici/{{$.Journal.ID}}/upisi/{{.ID}}/storno" onsubmit="var r=prompt('Razlog poništenja upisa br. {{.Number}}:'); if(!r) return false; this.reason.value=r; return true;">
           <input type="hidden" name="sheet" value="{{$.Sheet.ID}}"><input type="hidden" name="reason" value="">
           <button type="submit" class="btn btn-link">storniraj</button>
         </form>

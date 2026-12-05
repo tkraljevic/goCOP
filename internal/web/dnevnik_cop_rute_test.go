@@ -528,7 +528,7 @@ func TestDnevnikCOPKrozRute(t *testing.T) {
 		t.Errorf("dnevnik vodili: %v", vodio)
 	}
 	if dana != 1 || len(prviZapis) < 8 || prviZapis[1] != "07:15" || prviZapis[2] != "Dojava" || prviZapis[3] != "Vuka" || prviZapis[4] != "Sa porte" ||
-		!strings.Contains(prviZapis[5], "iznosi 551 cm") || !strings.Contains(prviZapis[5], "[STORNIRAN: krivo očitano") || prviZapis[7] != "STORNO" {
+		!strings.Contains(prviZapis[5], "iznosi 551 cm") || !strings.Contains(prviZapis[5], "[PONIŠTEN: krivo očitano") || prviZapis[7] != "PONIŠTEN" {
 		t.Errorf("dnevnik u Excelu: dana %d, prvi zapis %v", dana, prviZapis)
 	}
 

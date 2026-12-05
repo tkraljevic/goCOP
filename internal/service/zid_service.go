@@ -789,7 +789,7 @@ func (c *opisivac) zapisDnevnika(d *Dogadjaj, v ledger.Version, nova bool) bool 
 		d.Modul = ModulDezurstva
 	}
 	if e.Voided {
-		d.Naslov, d.Tekst = "Storniran zapis", e.Text
+		d.Naslov, d.Tekst = "Poništen zapis", e.Text
 	} else if !nova {
 		return false
 	} else {

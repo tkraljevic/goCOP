@@ -75,7 +75,7 @@ func PDFDnevnikCOP(j *models.Journal, zapisi []models.JournalEntry) ([]byte, mje
 		d.Y += 12
 		tekst := e.Text
 		if e.Voided {
-			tekst += " [STORNO: " + e.VoidReason + "]"
+			tekst += " [PONIŠTEN: " + e.VoidReason + "]"
 		}
 		d.OdlomakU(d.Lijevo+8, d.W-d.Lijevo-d.Desno-8, tekst, 9, false, pdfw.Lijevo)
 		d.Y += 8
