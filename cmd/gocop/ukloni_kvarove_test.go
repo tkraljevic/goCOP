@@ -169,7 +169,7 @@ func TestProgramRadi(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer razmjena.Close() //nolint:errcheck // slušatelj služi samo testu
+	defer razmjena.Close() // slušatelj služi samo testu
 	if !programRadi("bez-porta", razmjena.Addr().(*net.TCPAddr).Port) {
 		t.Error("program sluša na portu razmjene, a naredba to ne vidi")
 	}
