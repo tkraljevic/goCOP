@@ -892,11 +892,14 @@
       <li>objekte (crpne stanice, ustave, sifoni, mostovi, propusti);</li>
       <li>mjerodavne vodomjere.</li>
     </ul>
-    <p>Vrsta stacionaže bira se u obrascu poddionice, u polju <em>Stacionaža po</em>.</p>
+    <p>Vrsta stacionaže bira se u obrascu poddionice, u polju <em>Vrsta stacionaže</em>.</p>
     <p>Objekt se upisuje nazivom iz plana. U stupcu <em>Veza s registrom</em> redak se veže na
       objekt ili vodu iz registra, pa i na objekt drugog područja.</p>
     <p>Program predloži zapis po nazivu. Kad ga u registru nema, bira se novi zapis koji nastaje
       pri spremanju dionice. Naziv iz plana ostaje kakav je.</p>
+    <p>Objekti stoje redom kao u planu i program ih ne presložuje. Novi objekt dodaj gumbom
+      <em>Dodaj objekt ispod</em> (+) u retku iza kojega treba doći. U novom retku odmah biraš i
+      obalu; most, propust i ušće ostaju bez obale.</p>
     <p>Opis dionice program slaže sam iz poddionica.</p>
     <p><strong>Ista voda, dva nasipa.</strong> Ista voda s lijevim i desnim nasipom
       <strong>nije</strong> dvije poddionice nego jedna s dva nasipa. Podjela ide po vodi i
@@ -931,18 +934,19 @@
     <p>Ovaj dio je za one koji upisuju objekte u dionicu. Kaže uz koji nasip ih program stavlja na
       kartici dionice i u izvozu u Excel.</p>
     <p>Objekt kojem je u stupcu <em>Na nasipu</em> upisan nasip stoji uz taj nasip.</p>
-    <p>Objekt s izborom <em>na vodotoku</em> program sam stavi uz nasip čiji raspon <em>Uz vodu
-      od – do</em> pokriva stacionažu objekta. Uspoređuje se samo ista vrsta stacionaže (rkm uz
+    <p>Objekt s izborom <em>po stacionaži</em> nije vezan uz određeni nasip. Program ga sam
+      stavi uz nasip čiji raspon <em>Uz vodu od – do</em> pokriva stacionažu objekta. Uspoređuje se samo ista vrsta stacionaže (rkm uz
       rkm). Objekt pritom ide samo uz nasip svoje obale:</p>
     <ul>
       <li>objekt lijeve obale (L) stoji uz nasip lijeve obale;</li>
       <li>objekt desne obale (D) stoji uz nasip desne obale;</li>
-      <li>objekt obiju obala (LD), ili objekt na poddionici bez upisane obale, stoji uz nasip
-        lijeve i uz nasip desne obale.</li>
+      <li>objekt obiju obala (LD) i objekt bez obale (most, propust, ušće) stoje uz nasip lijeve
+        i uz nasip desne obale.</li>
     </ul>
     <p>Obalu nasipa program čita iz naziva. „l.o.” ili „Lijevi…” je lijeva obala, a „d.o.” ili
       „Desni…” desna. Nasip bez obale u nazivu, ili s obje, brani obje obale.</p>
-    <p>Objekt kojem obala nije posebno upisana ima obalu poddionice.</p>
+    <p>Obala objekta upisuje se samo kad je odabereš u retku objekta. Objekt bez obale ostaje bez
+      nje i kad spremiš dionicu.</p>
     <p>Kad program tako slaže objekte uz nasipe, ništa ne upisuje u dionicu. Mijenja se samo
       prikaz.</p>
     <p><strong>Više nasipa iste obale.</strong> Kad stacionažu objekta pokriva više nasipa iste
@@ -1906,6 +1910,9 @@
       <li>voda za više od 10 cm prijeđe najviši vodostaj zadnjih 30 dana,</li>
       <li>na oborinskoj točki u danu padne 30 mm kiše ili više.</li>
     </ul>
+    <p>Letvu ili oborinsku točku koja se ne da uložiti, na primjer jer se njezin niz u arhivi ne da
+      pročitati, računalo preskoči i uloži ostale. U dnevnik upiše što nije uložilo i zašto, a
+      pokuša opet sutra.</p>
     <p>Stanje se vidi na kartici <em>Svježa arhiva</em> u Izvorima arhive.</p>
 
     <h4 id="arhiva-brisanje">Brisanje starih javnih očitanja</h4>
@@ -2184,8 +2191,9 @@
       <li><em>ds</em> oboje zajedno,</li>
       <li><em>p</em> susjedne postaje s dnevnim modelom.</li>
     </ul>
-    <p>Na Komáromu i Budimpešti dnevni model s kišom uvijek ulazi u sam satni lanac, pa kišu nose i
-      letve nizvodno. Ostalo ovisi o izboru u Postavkama prognoze, a zadano je kombinacija:</p>
+    <p>Na Komáromu i Budimpešti dnevni model s kišom ulazi u sam satni lanac, pa kišu nose i letve
+      nizvodno. Kad dnevnog modela u izdanju za njih nema, satni lanac ide bez njega, a uz
+      vrijednosti stoji <em>s</em>. Ostalo ovisi o izboru u Postavkama prognoze, a zadano je kombinacija:</p>
     <ul>
       <li>na Batini, Aljmašu, Vukovaru i Iloku satni lanac i dnevni model miješaju se do 96. sata.
         Od 6. do 72. sata lanac nosi nešto više od pola (56 %), a do 96. sata njegov udio pada
@@ -2205,8 +2213,9 @@
       jedan dan daje satni lanac, a idući dnevni model, crta kroz taj dan postupno prelazi s jednoga
       na drugi. Tako je na uzdužnom profilu, na grafu letve i na grafovima u Excelu.</p>
     <p><strong>Dnevni model nije računao.</strong> Kad dnevni model za izdanje nije računao, dani
-      koje bi on dao pokazuju satnu prognozu u 7 h, s oznakom <em>s</em> u drugoj boji. Dani do
-      kojih satni lanac ne seže (dalje od 96 sati) ostaju prazni.</p>
+      koje bi on dao pokazuju satnu prognozu u 7 h, s oznakom <em>s</em> u drugoj boji. Druga boja
+      znači da dnevnog modela u tom izdanju nema, pa je taj dan manje pouzdan.
+      Dani do kojih satni lanac ne seže (dalje od 96 sati) ostaju prazni.</p>
 
     <h4 id="prognoze-mjerenja">Mjerenja koja nedostaju i staro izdanje</h4>
     <p>Traka na vrhu stranice Prognoze kaže kojih mjerenja vodostaja i protoka na ovom računalu nema

@@ -124,10 +124,37 @@ type Ishod struct {
 	// BezMape su letve i točke kojih u stablu nema: nemaju sliv, pa se ne
 	// ulažu (gradnja bi im inače povijest svela na nove dane).
 	BezMape []string
+	// Preskocene su letve i točke koje nisu uložene zbog greške, s
+	// razlogom. Uloži ih iduće ulaganje, od zadnjeg dana koji im je uložen.
+	Preskocene []Preskok
+}
+
+// Preskok je letva ili točka koja nije uložena i zašto.
+type Preskok struct {
+	Kljuc  string // letva ili točka
+	Greska error
+}
+
+// najviseUPoruci je koliko preskočenih poruka nabraja; ostale broji
+const najviseUPoruci = 3
+
+// PreskoceneUkratko su preskočene letve i točke s razlogom u jednom retku:
+// prve tri, pa koliko ih je još.
+func (iz Ishod) PreskoceneUkratko() string {
+	dijelovi := make([]string, 0, najviseUPoruci+1)
+	for i, p := range iz.Preskocene {
+		if i == najviseUPoruci {
+			dijelovi = append(dijelovi, fmt.Sprintf("i još %d", len(iz.Preskocene)-najviseUPoruci))
+			break
+		}
+		dijelovi = append(dijelovi, p.Kljuc+" ("+strings.ReplaceAll(p.Greska.Error(), "\n", "; ")+")")
+	}
+	return strings.Join(dijelovi, ", ")
 }
 
 // Ulozi uloži završene dane do ponoći dana sada (po zagrebačkom vremenu):
-// vodostaje letvi kad je letve istina, a točke kad je tocke istina.
+// vodostaje letvi kad je letve istina, a točke kad je tocke istina. Letva ili
+// točka s greškom se preskoči (Ishod.Preskocene), a ostale se ulože.
 func (u *Ulagac) Ulozi(sada time.Time, letve, tocke bool) (Ishod, error) {
 	var iz Ishod
 	if err := Pripremi(u.Baza); err != nil {
@@ -212,6 +239,9 @@ type ocitanje struct {
 }
 
 // uloziLetve uloži očitanja živih izvora svake letve koja ima mapu u stablu.
+// Letva s greškom, na primjer s nizom u stablu koji se ne da pročitati, ide
+// u iz.Preskocene, a ulaganje nastavi sa sljedećom: jedna letva ne smije
+// danima ostaviti bez arhive letve iza sebe i oborinske točke.
 func (u *Ulagac) uloziLetve(stablo map[string]string, kraj, sada time.Time, iz *Ishod, ostaci *error) error {
 	letve, err := stupac(u.Baza, `SELECT DISTINCT s.code FROM readings r JOIN stations s ON s.id = r.station_id
 		WHERE r.source = ? AND r.origin IN (`+mjesta(len(IzvoriUzivo))+`) ORDER BY s.code`,
@@ -221,7 +251,7 @@ func (u *Ulagac) uloziLetve(stablo map[string]string, kraj, sada time.Time, iz *
 	}
 	for _, letva := range letve {
 		if err := u.uloziLetvu(letva, stablo[letva], kraj, sada, iz, ostaci); err != nil {
-			return err
+			iz.Preskocene = append(iz.Preskocene, Preskok{Kljuc: letva, Greska: err})
 		}
 	}
 	return nil
@@ -292,7 +322,7 @@ func (u *Ulagac) dopuni(sliv string, nizovi map[niz][]arhiva.Redak, ostaci *erro
 	for _, n := range poredani(nizovi) {
 		_, err := arhiva.Dopuni(u.Koren, sliv, n.letva, n.izvor, n.velicina, "satni", nizovi[n])
 		if err = arhiva.SkupiOstatak(err, ostaci); err != nil {
-			return fmt.Errorf("%s: %w", n.letva, err)
+			return fmt.Errorf("%s/%s: %w", n.izvor, n.velicina, err)
 		}
 	}
 	return nil
@@ -580,7 +610,8 @@ type satTocke struct {
 
 // uloziTocke uloži prošle sate Open-Meteo svake točke koja ima mapu u
 // stablu: oborinu, snijeg i temperaturu zraka, kao satne nizove izvora
-// openmeteo (iza ERA5).
+// openmeteo (iza ERA5). Točka s greškom ide u iz.Preskocene, a ulaganje
+// nastavi sa sljedećom, kao i kod letvi.
 func (u *Ulagac) uloziTocke(stablo map[string]string, kraj, sada time.Time, iz *Ishod, ostaci *error) error {
 	tocke, err := stupac(u.Oborine, `SELECT DISTINCT kisomjer FROM satne WHERE prognoza = 0 ORDER BY kisomjer`)
 	if err != nil {
@@ -588,7 +619,7 @@ func (u *Ulagac) uloziTocke(stablo map[string]string, kraj, sada time.Time, iz *
 	}
 	for _, t := range tocke {
 		if err := u.uloziTocku(t, stablo[t], kraj, sada, iz, ostaci); err != nil {
-			return err
+			iz.Preskocene = append(iz.Preskocene, Preskok{Kljuc: t, Greska: err})
 		}
 	}
 	return nil

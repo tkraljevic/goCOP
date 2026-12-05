@@ -211,7 +211,7 @@
         {{if .Cm}}<div class="prog-vr">{{.Cm}}{{with .Oznaka}}{{if .Tekst}}<sup class="prog-oznaka{{if .Upozorenje}} prog-oznaka-satna{{end}}" title="{{.Naslov}}">{{.Tekst}}</sup>{{end}}{{end}}</div>
           {{if .Raspon}}<div class="prog-raspon">{{.Raspon}}</div>{{end}}
           {{if .Q}}<div class="prog-druga"{{if .QRaspon}} title="protok {{.QRaspon}} m³/s"{{end}}>{{.Q}} m³/s</div>{{end}}
-        {{else}}<div class="prog-vr prog-nema"{{if .BezDnevne}} title="Dnevne prognoze u ovom izdanju nema; satna ide do 96 h"{{end}}>—</div>{{end}}
+        {{else}}<div class="prog-vr prog-nema" title="{{.ZastoPrazno}}">—</div>{{end}}
         {{range .Tude}}<div class="prog-tuda prog-tuda-{{.Klasa}}" title="{{.Naslov}}">{{.Oznaka}} {{.Cm}}{{if .Raspon}} {{.Raspon}}{{end}}</div>{{end}}
       </div>
       {{end}}

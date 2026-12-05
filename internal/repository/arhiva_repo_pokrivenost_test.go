@@ -397,8 +397,9 @@ func TestArhivaSazetakPoVelicinama(t *testing.T) {
 		v.MinMjeren != 90 || v.MinMjerenNa != "2021-01-10" {
 		t.Errorf("vodostaj, izmjereno: %+v", v)
 	}
-	// HV-ova dojava drži četiri sata iznad spojenog vrha
-	if v.Visi == nil || *v.Visi != (models.VisiVrh{Vrijednost: 425, Kad: "2020-06-03 10:00", Izvor: "letva-hv", Sati: 4}) {
+	// HV-ova dojava drži četiri sata iznad spojenog vrha; 10 h UTC je podne
+	// po našem ljetnom vremenu
+	if v.Visi == nil || *v.Visi != (models.VisiVrh{Vrijednost: 425, Kad: "2020-06-03 12:00", Izvor: "letva-hv", Sati: 4}) {
 		t.Errorf("viši vrh: %+v", v.Visi)
 	}
 	if v.ZbrojIma {
