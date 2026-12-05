@@ -666,7 +666,7 @@ func (h *PrognozeHandler) zaglavlje(r *http.Request) PrognozePageData {
 // nacin bira model po danu (models.Prognoza…), isti za tablicu i grafove.
 func (h *PrognozeHandler) podaci(r *http.Request, nacin string) PrognozePageData {
 	data := h.zaglavlje(r)
-	data.NacinPrikaza = models.OpisNacinaPrognoze(nacin)
+	data.NacinPrikaza = models.NatpisNacinaPrognoze(nacin)
 	c := h.citacZahtjeva(r)
 	if c == nil {
 		data.Nema, data.Razlog = true, "Baza prognoza nije otvorena."
