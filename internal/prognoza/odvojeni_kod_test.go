@@ -3,6 +3,7 @@ package prognoza
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"slices"
 	"sort"
@@ -638,5 +639,29 @@ func TestPorukaKadOdvojeniNisuRacunati(t *testing.T) {
 	i.primiOdvojene(izvodOdvojenih{greska: fmt.Errorf("računanje traje dulje od 20 s")}, nil)
 	if len(i.Upozorenja) != 1 || !strings.HasPrefix(i.Upozorenja[0].Opis, "Karašica, Vučica, Bednja i letve s novim modelom nisu računate") {
 		t.Errorf("%+v", i.Upozorenja)
+	}
+}
+
+// Pomoćnik prepoznaje letvu odvojenog računa bez prognoze po opisu koji
+// pišu baš ovi proizvođači; promjena riječi u njima ruši ovaj test.
+func TestOdvojenaBezPrognozeOdProizvodjaca(t *testing.T) {
+	bez := upozorenjaBezPrognozeOdvojenih(map[string]error{"potok-dole": errors.New("kvar")})
+	dnevne := upozorenjaDnevnihZapisa(map[string]error{"potok-vrh": errors.New("kvar")})
+	for _, u := range append(bez, dnevne...) {
+		if !OdvojenaBezPrognoze(u) {
+			t.Errorf("nije prepoznato: %+v", u)
+		}
+	}
+	if len(bez) != 1 || len(dnevne) != 1 {
+		t.Fatalf("upozorenja: %+v %+v", bez, dnevne)
+	}
+	for _, u := range []Upozorenje{
+		{Vrsta: VrstaOdvojeni, Opis: OpisBezPrognoze + " za nijednu letvu"},
+		{Vrsta: VrstaOdvojeni, Letva: "potok-dole", Opis: "nema mjerenja, a prognoza se računa iz uzvodnih letvi"},
+		{Vrsta: VrstaBezPrognoze, Letva: "potok-dole", Opis: OpisBezPrognoze},
+	} {
+		if OdvojenaBezPrognoze(u) {
+			t.Errorf("krivo prepoznato: %+v", u)
+		}
 	}
 }

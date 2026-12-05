@@ -105,8 +105,10 @@ ne vidi.
   broj rezerva, −1 bez svježeg ulaza). `transferred` je prognoza
   prenesena s naših letava.
 - `stations_without_forecast` su letve izdanja bez prognoze i zašto (nema
-  mjerenja, nije spojena sa živom vodom). Kad letve nema u izdanju
-  (`in_issue` netočno), to reci i ne izmišljaj brojke.
+  mjerenja, nije spojena sa živom vodom, ili dnevni model nije imao pune
+  dane jer letvi ili ulazu fale mjerenja ili nema kiše sliva). Jedna letva
+  je jedna stavka; više razloga stoji u istoj rečenici. Kad letve nema
+  u izdanju (`in_issue` netočno), to reci i ne izmišljaj brojke.
 
 ## Tuđe prognoze
 

@@ -344,7 +344,7 @@ func upozorenjaDnevnihZapisa(bez ...map[string]error) []Upozorenje {
 	for _, m := range bez {
 		for _, l := range slices.Sorted(maps.Keys(m)) {
 			out = append(out, Upozorenje{Vrsta: VrstaOdvojeni, Tezina: TezinaNapomena, Letva: l,
-				Opis: "nema dnevne prognoze" + razlogDnevnogZapisa(l, m[l])})
+				Opis: OpisBezDnevnePrognoze + razlogDnevnogZapisa(l, m[l])})
 		}
 	}
 	return out
