@@ -28,9 +28,9 @@ const kasniNakon = 36 * time.Hour
 func alatGetReadings(iz IzvoriOcitanja) Alat {
 	return Alat{
 		Ime: "get_readings",
-		Opis: "Zovi za tijek jedne letve kroz razdoblje do 31 dan, najnovije prvo: kako je rasla ili padala, " +
-			"ručna očitanja i telemetrija, ispravci i led. Zadano zadnjih 7 dana. Ne za sadašnji vodostaj s " +
-			"vremenom očitanja (get_station) ni za rekorde i stare valove (get_history).",
+		Opis: "Zovi za tijek jedne letve kroz razdoblje do 31 dan (zadano 7), najnovije prvo; najviši i najniži u razdoblju, " +
+			"promjenu za 24 h i trend već daje summary, ne računaj ih iz redaka. Ne za sadašnji vodostaj s vremenom " +
+			"očitanja (get_station) ni za rekorde i stare valove (get_history).",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
 			`"station":{"type":"string","description":"šifra ili ime letve"},` +
@@ -78,8 +78,30 @@ type OdgovorOcitanja struct {
 	To        time.Time    `json:"to"`
 	Total     int          `json:"total"`
 	Truncated bool         `json:"truncated"`
+	Summary   *SazetakJa   `json:"summary,omitempty"`
 	Readings  []OcitanjeJa `json:"readings"`
 	Note      string       `json:"note,omitempty"` // napomena uz prazan popis
+}
+
+// SazetakJa je ono što model inače računa iz redaka, izračunato iz svih
+// očitanja razdoblja (i kad je popis odrezan): zadnji, najviši i najniži
+// vodostaj u razdoblju, promjena za 24 h i trend do zadnjeg
+type SazetakJa struct {
+	LastInPeriod  VodostajUJa  `json:"last_in_period"`
+	PeriodHighest *VodostajUJa `json:"period_highest"`
+	PeriodLowest  *VodostajUJa `json:"period_lowest"`
+	TijekJa
+}
+
+// sazetakOcitanja je sažetak razdoblja; nil kad u njemu nema vodostaja
+func sazetakOcitanja(ocitanja []models.Reading) *SazetakJa {
+	s := sVodostajem(ocitanja)
+	if len(s) == 0 {
+		return nil
+	}
+	vrh, dno := krajnostiRazdoblja(s)
+	return &SazetakJa{LastInPeriod: VodostajUJa{LevelCm: *s[0].LevelCm, At: s[0].LocalTime()}, PeriodHighest: vrh,
+		PeriodLowest: dno, TijekJa: tijekVodostaja(s)}
 }
 
 // OcitanjeJa je jedno očitanje letve
@@ -127,6 +149,7 @@ func (iz IzvoriOcitanja) getReadings(ctx context.Context, _ Korisnik, ulaz json.
 	out := OdgovorOcitanja{Station: letvaKratko(*st), From: od.In(models.Zagreb), To: do.In(models.Zagreb),
 		Total: len(sva), Readings: []OcitanjeJa{}}
 	out.Truncated = len(sva) > u.granica()
+	out.Summary = sazetakOcitanja(sva)
 	for _, rd := range sva[:min(len(sva), u.granica())] {
 		out.Readings = append(out.Readings, iz.ocitanjeJa(st, rd))
 	}
