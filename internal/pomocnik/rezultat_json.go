@@ -25,21 +25,43 @@ func (s *Servis) JSONRezultata(rez any) ([]byte, error) {
 	return uzDane(b, s.sat()), nil
 }
 
+// GreskaRezultata je greška alata za model, s asked_at u zadnjem retku:
+// model i uz grešku zna koji je sada trenutak
+func (s *Servis) GreskaRezultata(poruka string) string {
+	return poruka + "\nasked_at: " + pitanoU(s.sat())
+}
+
+func pitanoU(sad time.Time) string {
+	return sad.In(models.Zagreb).Format(time.RFC3339)
+}
+
 // uzDane dodaje asked_at na vrh objekta i dan uz vremena; JSON koji nije
-// objekt ili se ne da pročitati ostaje kakav jest
+// objekt ili se ne da pročitati ostaje kakav jest. Svi današnji alati
+// vraćaju objekt.
 func uzDane(b []byte, sad time.Time) []byte {
 	if len(b) == 0 || b[0] != '{' {
 		return b
 	}
 	p := pisacDana{dec: json.NewDecoder(bytes.NewReader(b)), sad: sad}
 	p.dec.UseNumber()
-	if !bytes.Contains(b, []byte(`"asked_at":`)) {
-		p.pitano = sad.In(models.Zagreb).Format(time.RFC3339)
+	if !imaPitano(b) {
+		p.pitano = pitanoU(sad)
 	}
 	if err := p.sljedeci(); err != nil {
 		return b
 	}
 	return p.out.Bytes()
+}
+
+// imaPitano javlja ima li objekt na vrhu svoj asked_at (get_latest_readings,
+// get_defense_status); asked_at dublje u objektu se ne broji
+func imaPitano(b []byte) bool {
+	var vrh map[string]json.RawMessage
+	if json.Unmarshal(b, &vrh) != nil {
+		return false
+	}
+	_, ima := vrh["asked_at"]
+	return ima
 }
 
 // pisacDana prepisuje JSON znak po znak i dodaje dane
@@ -157,12 +179,13 @@ func (p *pisacDana) dan(i *int, kljuc, vrijednost string) {
 	}
 }
 
-// imeDana: uz at je day, uz issued_at issued_day
+// imeDana: uz at je day, uz issued_at issued_day; uz day_ends_at
+// (porast letve) ends_day, kao uz ends_at dnevnog modela
 func imeDana(kljuc string) string {
 	if kljuc == "at" {
 		return "day"
 	}
-	return strings.TrimSuffix(kljuc, "_at") + "_day"
+	return strings.TrimPrefix(strings.TrimSuffix(kljuc, "_at"), "day_") + "_day"
 }
 
 // oznakaDana je jučer, danas, sutra ili prekosutra po kalendaru u našem

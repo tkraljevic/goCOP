@@ -153,7 +153,10 @@ func (u upitOcitanja) granica() int {
 // najdulje 31 dan
 func (u upitOcitanja) razdoblje(sad time.Time) (time.Time, time.Time, error) {
 	if u.Hours < 0 || u.Hours > najviseSati || u.Days < 0 || u.Days > najviseDana {
-		return time.Time{}, time.Time{}, upita("hours je od 1 do 744, a days od 1 do 31. Pozovi ponovno s jednim od njih u tim granicama.")
+		return time.Time{}, time.Time{}, upita("hours je od 1 do 744, days od 1 do 31. Za dulje razdoblje zadaj from i to, najviše 31 dan po pozivu.")
+	}
+	if u.pocetaka() > 1 {
+		return time.Time{}, time.Time{}, upita("Zadaj samo jedno od from, hours i days: hours ili days za zadnje sate ili dane, from za određeni početak.")
 	}
 	do, err := trenutakIli(u.To, true, sad)
 	if err != nil {
@@ -170,14 +173,25 @@ func (u upitOcitanja) razdoblje(sad time.Time) (time.Time, time.Time, error) {
 	// 23:59:59) ima 744 sata i još sat zbog prelaska na zimsko vrijeme.
 	// hours i days su već provjereni gore: 744 sata preko prelaska na
 	// ljetno vrijeme su kalendarski 31 dan i sat, a dopušteni su.
-	if u.From != "" && do.After(od.AddDate(0, 0, najviseDana)) {
+	if strings.TrimSpace(u.From) != "" && do.After(od.AddDate(0, 0, najviseDana)) {
 		return time.Time{}, time.Time{}, upita("Razdoblje je dulje od 31 dan. Podijeli ga u više poziva od najviše 31 dan.")
 	}
 	return od, do, nil
 }
 
+// pocetaka je koliko je od from, hours i days zadano
+func (u upitOcitanja) pocetaka() int {
+	n := 0
+	for _, da := range []bool{strings.TrimSpace(u.From) != "", u.Hours > 0, u.Days > 0} {
+		if da {
+			n++
+		}
+	}
+	return n
+}
+
 // pocetak je zadani početak razdoblja kad nema from: zadnjih hours sati ili
-// days dana do kraja, inače zadnjih 7 dana. Model ne mora znati današnji
+// days dana do kraja (zadaje se samo jedno), inače zadnjih 7 dana. Model ne mora znati današnji
 // datum (na ispitu 4. 12. 2026. tražio je očitanja iz 2024.).
 func (u upitOcitanja) pocetak(do time.Time) time.Time {
 	switch {
