@@ -139,6 +139,10 @@ danas, sutra, prekosutra); očitanje s `day` jučer nije „jutros”. Za
 zadnje dane u `get_readings` zadaj `hours` ili `days` umjesto `from`,
 samo jedno od njih.
 
+Dan uz vrijeme ili datum već piše u polju `*_day` (`day`, `since_day`,
+`ends_day`…), do šest dana s danom u tjednu i razmakom („ponedjeljak,
+prije 4 dana”); ne računaj ga iz datuma, a dan bez oznake napiši datumom.
+
 Zadnje očitanje starije od 36 sati kasni (`stale`). Kad kasni, reci to
 uz vrijednost, i ne govori o „trenutnom” vodostaju.
 
