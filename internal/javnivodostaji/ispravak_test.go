@@ -317,3 +317,58 @@ func TestUmjerenjeUredjaja(t *testing.T) {
 	}
 }
 
+// Retku ispravljenom po ručnom očitanju protok izvora zamijeni se našim iz
+// ispravljenog vodostaja, a protok izvora ostaje u bilješci; bez krivulje
+// protok izvora ostaje uz bilješku (Odluke (5. 12. 2026.)). Već upisana
+// očitanja usklađuju se s istim krivuljama.
+func TestPreuzimanjeProtokUzIspravak(t *testing.T) {
+	st := models.Station{ID: uuid.New(), Name: "Jezero", Code: "jezero"}
+	// Q = 100·H + 50 (H u metrima) od 0 do 400 cm
+	krivulje := []models.HQKrivulja{{Letva: "jezero", VrijediOd: "2026-01-01", Odsjecci: []models.HQOdsjecak{
+		{OdCm: 0, DoCm: 400, Oblik: models.OblikPolinom, P2: 100, P3: 50}}}}
+	preuzmi := func(k KrivuljeLetve) ([]Redak, *probnoSpremiste) {
+		t.Helper()
+		sp := &probnoSpremiste{vodostaji: []models.UpisanoOcitanje{rucno(0, 312), rucno(1, 313), preuzeto(1, 1, 355, 355)}}
+		u := NoviUvoznik(sp, nil)
+		u.Zapisnik = func(string, ...any) {}
+		u.Krivulje = k
+		redci := satniRedci(0, 30, 355)
+		for i := range redci {
+			redci[i].FlowM3s, redci[i].FlowMetoda, redci[i].FlowBiljeska = floatPtr(404.5), models.FlowMethodKrivulja, "krivulja izmišljene službe"
+		}
+		if err := u.ispraviPoRucnom(context.Background(), &st, probnoPodrijetlo, redci); err != nil {
+			t.Fatal(err)
+		}
+		u.protokIzKrivulje(context.Background(), &st, redci)
+		return redci, sp
+	}
+
+	redci, sp := preuzmi(func(context.Context, string) ([]models.HQKrivulja, error) { return krivulje, nil })
+	if r := redci[10]; *r.FlowM3s != 404.5 || r.FlowBiljeska != "krivulja izmišljene službe" {
+		t.Errorf("prije potvrde protok izvora ostaje: %v %q", *r.FlowM3s, r.FlowBiljeska)
+	}
+	r := redci[26]
+	if q := models.ProtokIzvora(r.FlowM3s, r.FlowMetoda, r.FlowBiljeska); r.FlowM3s == nil || *r.FlowM3s < 362.99 || *r.FlowM3s > 363.01 ||
+		!models.ProtokIzNaseKrivulje(r.FlowMetoda, r.FlowBiljeska) || q == nil || *q != 404.5 {
+		t.Errorf("poslije potvrde: vodostaj %d, protok %v, bilješka %q", *r.LevelCm, ispisQ(r.FlowM3s), r.FlowBiljeska)
+	}
+	if len(sp.ispravljeno) != 1 || sp.ispravljeno[0].PomakCm != -42 || len(sp.krivuljeIspravka) != 1 {
+		t.Errorf("usklađeno %+v uz %d krivulja", sp.ispravljeno, len(sp.krivuljeIspravka))
+	}
+
+	redci, sp = preuzmi(nil)
+	if r := redci[26]; *r.FlowM3s != 404.5 || r.FlowBiljeska != "krivulja izmišljene službe; "+models.BiljeskaNeispravljenogUredjaja {
+		t.Errorf("bez krivulje: protok %v, bilješka %q", *r.FlowM3s, r.FlowBiljeska)
+	}
+	if sp.krivuljeIspravka != nil {
+		t.Errorf("bez krivulja usklađeno je uz %d krivulja", len(sp.krivuljeIspravka))
+	}
+}
+
+// ispisQ je protok za poruku testa.
+func ispisQ(q *float64) any {
+	if q == nil {
+		return "bez protoka"
+	}
+	return *q
+}

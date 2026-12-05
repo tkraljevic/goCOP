@@ -15,6 +15,9 @@ package javnivodostaji
 //   - ručno očitanje koje se slaže s mjernim uređajem odmah ukida ispravak;
 //   - ispravak vrijedi do sljedećeg ručnog očitanja, koliko god ga dugo nema;
 //   - uz ispravljeno očitanje ostaje vrijednost mjernog uređaja (SirovoCm);
+//   - protok uz ispravljeni vodostaj računa goCOP svojom krivuljom, a protok
+//     izvora ostaje u bilješci (Odluke (5. 12. 2026.),
+//     models.ProtokOcitanja.UzVodostaj);
 //   - razlika veća od models.NajveciIspravak nije odstupanje nego kvar uređaja,
 //     pa se ne ispravlja: jedno takvo ručno očitanje ne mijenja ništa, a kad
 //     isto kaže i prethodno, ispravak koji je vrijedio prestaje;
@@ -100,7 +103,7 @@ func (u *Uvoznik) ispraviPoRucnom(ctx context.Context, st *models.Station, podri
 	}
 	u.Zapisnik("javni vodostaji: %s: ispravak po ručnom očitanju sada je %+d cm, usklađeno %d upisanih očitanja",
 		st.Name, plan[len(plan)-1].pomak, len(promjene))
-	return u.Spremiste.Ispravi(ctx, promjene)
+	return u.Spremiste.Ispravi(ctx, promjene, u.krivuljeLetve(ctx, st))
 }
 
 // zaIspravak ostavlja od redaka izvora (već umjerenih) i upisanih očitanja
@@ -169,6 +172,7 @@ func ispraviRedak(r *Redak, pomak int) {
 		r.SirovoCm = &sirovo
 	}
 	r.LevelCm = intPtr(*r.LevelCm + pomak)
+	r.Ispravak = pomak
 }
 
 // sloziPlanIspravka prolazi ručna očitanja redom i odlučuje koji ispravak
@@ -316,7 +320,7 @@ func (p planIspravka) zaUpisana(upisana []models.UpisanoOcitanje, podrijetlo str
 		if novo == o.Cm {
 			continue
 		}
-		i := models.IspravljenoOcitanje{ID: o.ID, LevelCm: novo}
+		i := models.IspravljenoOcitanje{ID: o.ID, LevelCm: novo, PomakCm: pomak}
 		if novo != sirovo {
 			i.SirovoCm = &sirovo
 		}

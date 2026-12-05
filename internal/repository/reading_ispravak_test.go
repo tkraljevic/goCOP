@@ -64,11 +64,11 @@ func TestIspravakTelemetrijeUBazi(t *testing.T) {
 	}
 
 	// usklađivanje: preuzeto se mijenja, ručno i nepostojeće ne
-	if err := sp.Ispravi(ctx, nil); err != nil {
+	if err := sp.Ispravi(ctx, nil, nil); err != nil {
 		t.Errorf("prazno usklađivanje: %v", err)
 	}
 	err = sp.Ispravi(ctx, []models.IspravljenoOcitanje{{ID: prije.ID, LevelCm: 312, SirovoCm: p(355)},
-		{ID: rucno.ID, LevelCm: 1, SirovoCm: p(2)}, {ID: uuid.New(), LevelCm: 5}})
+		{ID: rucno.ID, LevelCm: 1, SirovoCm: p(2)}, {ID: uuid.New(), LevelCm: 5}}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -179,7 +179,7 @@ func TestIspravakTelemetrijeGreskeBaze(t *testing.T) {
 	if _, err := sp.Vodostaji(ctx, "x", time.Now(), time.Now()); err == nil {
 		t.Error("Vodostaji: bez greške")
 	}
-	if err := sp.Ispravi(ctx, []models.IspravljenoOcitanje{{ID: uuid.New()}}); err == nil {
+	if err := sp.Ispravi(ctx, []models.IspravljenoOcitanje{{ID: uuid.New()}}, nil); err == nil {
 		t.Error("Ispravi: bez greške")
 	}
 	if _, err := readings.IspravciTelemetrije(ctx); err == nil {
@@ -222,7 +222,7 @@ func TestIspravakTelemetrijeGreskeUsredPosla(t *testing.T) {
 	if _, err := baza.Exec(`ALTER TABLE record_versions RENAME TO sklonjeno`); err != nil {
 		t.Fatal(err)
 	}
-	if err := readings.IspraviTelemetriju(ctx, ispravak); err == nil {
+	if err := readings.IspraviTelemetriju(ctx, ispravak, nil); err == nil {
 		t.Error("bez knjige: bez greške")
 	}
 	if r, err := readings.Get(ctx, dobro.ID); err != nil || *r.LevelCm != 335 {
@@ -235,7 +235,7 @@ func TestIspravakTelemetrijeGreskeUsredPosla(t *testing.T) {
 	if _, err := baza.Exec(`ALTER TABLE readings RENAME COLUMN source TO izvor`); err != nil {
 		t.Fatal(err)
 	}
-	if err := readings.IspraviTelemetriju(ctx, ispravak); err == nil {
+	if err := readings.IspraviTelemetriju(ctx, ispravak, nil); err == nil {
 		t.Error("bez stupca izvora: bez greške")
 	}
 	if _, err := baza.Exec(`ALTER TABLE readings RENAME COLUMN izvor TO source`); err != nil {
@@ -245,7 +245,7 @@ func TestIspravakTelemetrijeGreskeUsredPosla(t *testing.T) {
 	if _, err := baza.Exec(`CREATE TRIGGER bez_izmjene BEFORE UPDATE OF level_cm ON readings BEGIN SELECT RAISE(ABORT, 'ne'); END`); err != nil {
 		t.Fatal(err)
 	}
-	if err := readings.IspraviTelemetriju(ctx, ispravak); err == nil {
+	if err := readings.IspraviTelemetriju(ctx, ispravak, nil); err == nil {
 		t.Error("odbijen upis: bez greške")
 	}
 	if _, err := baza.Exec(`DROP TRIGGER bez_izmjene`); err != nil {
