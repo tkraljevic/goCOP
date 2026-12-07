@@ -101,12 +101,7 @@ func (s *AktService) ponudaLetve(ctx context.Context, rd models.Reading, sektori
 // barem stupanj koji je nacrt ili je ovjeren, a nije poništen ni prekinut
 // ovjerenim prekidom. Nacrt prekida obranu još ne prekida.
 func imaAktLeda(akti []models.Akt, stupanj models.DefensePhase) bool {
-	prekinut := map[string]bool{}
-	for _, p := range akti {
-		if p.Radnja == models.AktPrekid && p.Ovjeren() && !p.Storniran() {
-			prekinut[p.PrekidaAktID] = true
-		}
-	}
+	prekinut := prekinutiAkti(akti)
 	for _, u := range akti {
 		if u.Led && u.Radnja == models.AktUspostava && !u.Storniran() && !prekinut[u.ID] &&
 			u.Stupanj.Severity() >= stupanj.Severity() {
@@ -114,4 +109,15 @@ func imaAktLeda(akti []models.Akt, stupanj models.DefensePhase) bool {
 		}
 	}
 	return false
+}
+
+// prekinutiAkti su akti koje prekida ovjeren prekid koji nije poništen
+func prekinutiAkti(akti []models.Akt) map[string]bool {
+	prekinut := map[string]bool{}
+	for _, p := range akti {
+		if p.Radnja == models.AktPrekid && p.Ovjeren() && !p.Storniran() {
+			prekinut[p.PrekidaAktID] = true
+		}
+	}
+	return prekinut
 }
