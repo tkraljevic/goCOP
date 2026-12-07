@@ -461,7 +461,7 @@ func TestDaniDnevnogZa(t *testing.T) {
 	if got := daniDnevnogZa("osijek"); got != tekstBroja(prognoza.DnevnaOdDana["osijek"])+". dana" {
 		t.Errorf("jedna postaja: %q", got)
 	}
-	if got := daniDnevnogDrave(); !strings.Contains(got, "već prema postaji") {
+	if got := daniDnevnogDrave(); !strings.Contains(got, "već prema letvi") {
 		t.Errorf("Drava: %q", got)
 	}
 }

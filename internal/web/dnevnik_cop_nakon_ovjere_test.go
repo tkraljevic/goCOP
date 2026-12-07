@@ -9,8 +9,8 @@ import (
 )
 
 // U ovjerenom dnevniku COP-a zapis upisan nakon ovjere nosi oznaku s
-// vremenom upisa, uz ime u retku „upisao”, a zapis storniran nakon ovjere
-// oznaku storna; zapis iz vremena prije ovjere je nema, a ni neovjeren
+// vremenom upisa, uz ime u retku „upisao”, a zapis poništen nakon ovjere
+// oznaku poništenja; zapis iz vremena prije ovjere je nema, a ni neovjeren
 // dnevnik oznaku ne pokazuje (Odluke (30. 10. 2026.))
 func TestDnevnikCOPOznacavaZapisNakonOvjere(t *testing.T) {
 	dan := time.Date(2026, 10, 30, 0, 0, 0, 0, models.Zagreb)
@@ -35,8 +35,8 @@ func TestDnevnikCOPOznacavaZapisNakonOvjere(t *testing.T) {
 	if !strings.Contains(html, "upis: Iva Ivić") || !strings.Contains(html, "nastao nakon ovjere, upisan 30.10.2026. 14:25") {
 		t.Error("zapis nakon ovjere nema ime i vrijeme upisa")
 	}
-	if n := strings.Count(html, "storniran nakon ovjere, 30.10.2026. 14:30"); n != 1 {
-		t.Errorf("oznaka storna nakon ovjere stoji %d puta, a treba uz jedan zapis", n)
+	if n := strings.Count(html, "poništen nakon ovjere, 30.10.2026. 14:30"); n != 1 {
+		t.Errorf("oznaka poništenja nakon ovjere stoji %d puta, a treba uz jedan zapis", n)
 	}
 	if !strings.Contains(html, "s drugog računala") || !strings.Contains(html, "prije ovjere") {
 		t.Error("ovjeren dnevnik ne pokazuje oba zapisa")

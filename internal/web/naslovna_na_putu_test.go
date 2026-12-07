@@ -41,7 +41,7 @@ func TestNaPutuNaNaslovnoj(t *testing.T) {
 		t.Errorf("stiže u skladište: %+v", r)
 	}
 	if k := h.popisiZaRijesiti(ctx, skladista, sad); k.Broj != 1 || k.Prazno != nil {
-		t.Errorf("Za riješiti skladištara: %+v", k)
+		t.Errorf("Čeka tebe skladištara: %+v", k)
 	}
 	if r := h.stizeNaTeren(ctx, "B", 34); len(r) != 1 || r[0].Glavno != "Stiže na teren: 1 pošiljka" || r[0].URL != "/sredstva/na-terenu?sektor=B" {
 		t.Errorf("stiže na teren: %+v", r)
@@ -55,7 +55,7 @@ func TestNaPutuNaNaslovnoj(t *testing.T) {
 		t.Errorf("dugo na putu: %+v", r)
 	}
 	if k := karticaZaRijesiti(stavkeZaRijesiti{NaPutu: r}, sad); k.Broj != 1 {
-		t.Errorf("Za riješiti COP-a: %+v", k)
+		t.Errorf("Čeka tebe COP-a: %+v", k)
 	}
 	if r := h.dugoNaPutu(ctx, "", sad); r != nil {
 		t.Errorf("bez sektora: %+v", r)

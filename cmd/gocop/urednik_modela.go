@@ -99,7 +99,7 @@ func izdajPrimijenjenim(osvjezivac *prognoza.Osvjezivac, objaviIzdanje func(cont
 		if err != nil {
 			return err
 		}
-		if err := ishod.BezPrognoze[letva]; err != nil {
+		if err := ishod.NemaPrognoze(letva); err != nil {
 			return fmt.Errorf("letva s novim računom nema prognozu: %w", err)
 		}
 		if err := iznova.Zapisi(ishod); err != nil {

@@ -248,7 +248,7 @@ let upisanoUObrazac = false;
 // nešto upisano ili su na stranici rezervni kodovi koji se vide samo jednom
 function osvjeziAkoSmije(poruka) {
   if (upisanoUObrazac || document.getElementById("rezervni-kodovi")) {
-    showToast(poruka + ". Stranica se nije osvježila da ne izgubiš upisano; osvježi je kad završi.");
+    showToast(poruka + ". Stranica se nije osvježila da ne izgubiš upisano; osvježi je kad završiš.");
     return;
   }
   showToast(poruka);
@@ -1470,14 +1470,15 @@ function dodajKontroleKarte(karta, platno, opcije) {
           if (p.km !== undefined && p.km !== null && p.km !== '') {
             return L.circleMarker(ll, { radius: 4, color: bojaCrte, weight: 2, fillColor: '#fff', fillOpacity: 1 });
           }
-          return tockaObjekta(ll, izgled, bojaCrte).bindTooltip(okvir.dataset.naziv || '', { direction: 'top', offset: [0, -12] });
+          // Leaflet oblačić upisuje kao HTML, a naziv i km upisuje korisnik
+          return tockaObjekta(ll, izgled, bojaCrte).bindTooltip(escapeHtml(okvir.dataset.naziv || ''), { direction: 'top', offset: [0, -12] });
         },
         onEachFeature: function (f, l) {
           var p = f.properties || {};
           if (p.km !== undefined && p.km !== null && p.km !== '') {
-            l.bindTooltip('km ' + String(p.km), { direction: 'top', offset: [0, -4] });
+            l.bindTooltip(escapeHtml('km ' + String(p.km)), { direction: 'top', offset: [0, -4] });
           } else if (f.geometry && /LineString/.test(f.geometry.type)) {
-            l.bindTooltip(okvir.dataset.naziv || '', { sticky: true });
+            l.bindTooltip(escapeHtml(okvir.dataset.naziv || ''), { sticky: true });
           }
         }
       }).addTo(karta);

@@ -66,7 +66,7 @@ func TestPomocOpisujeStalniCvorITunelskuRazmjenu(t *testing.T) {
 		"zadnjih 48 sati", "broj zapisa", "docs/INSTALACIJA.md",
 		"sigurnosno učvršćivanje nije", "<code>x/net</code>",
 		"izdanje programa", "stariji program još ne razumije",
-		"od danas, piše i kad ga je javilo", "promijenio ga je noviji, vidi se odmah, ali se ne",
+		"promijenio ga je noviji, vidi se odmah, ali se ne",
 		"malo mjesta: manje od 10 GB ili", "manje od 10 % diska", "Ako ne znaš kako, javi administratoru.",
 		"stiže i e-poštom, jednom na dan", "spremile lozinku sandučića",
 	} {
@@ -374,11 +374,11 @@ func TestPomocBiljeskuOIspravkuOpisaUpisujeProgram(t *testing.T) {
 
 // Odluke (8. 10. 2026.), pitanje 12: predano izvješće sektora spremljeno bez
 // izmjene teksta i odabira ostaje predano s tablicama kakve su predane, i
-// kad je zapis koji je ušao u nj storniran; pomoć mora reći kako se
+// kad je zapis koji je ušao u nj poništen; pomoć mora reći kako se
 // preuzimaju nove brojke.
 func TestPomocPredanoSektorskoINoveBrojke(t *testing.T) {
 	h := pomocHTML(t)
-	for _, want := range []string{"zapis koji je ušao u izvješće storniran", "Nove brojke preuzima izmjena izvješća sektora ili spremanje"} {
+	for _, want := range []string{"zapis koji je ušao u izvješće poništen", "Nove brojke preuzima izmjena izvješća sektora ili spremanje"} {
 		if !strings.Contains(h, want) {
 			t.Errorf("pomoć ne opisuje %q", want)
 		}

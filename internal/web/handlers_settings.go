@@ -23,7 +23,7 @@ type SettingsHandler struct {
 	peers         *peers.Service
 	rec           *ledger.Recorder
 	tmpl          *template.Template
-	postavkeCvora izvorPostavki // gocop.toml: kartice Ovaj čvor i Mreža
+	postavkeCvora izvorPostavki // gocop.toml: kartice Ovo računalo i Mreža
 	// lozinkaRacuna provjerava trenutnu lozinku osobe prije spremanja kopije
 	// ključa mreže (AuthService.ProvjeriLozinku; G9b)
 	lozinkaRacuna func(uuid.UUID, string) error

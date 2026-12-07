@@ -46,7 +46,7 @@ import (
 
 // verzijaPrograma je izdanje goCOP-a. Alfa traje dok se ne zaokruže
 // funkcionalnosti koje program treba imati; mijenja se pri izdavanju.
-const verzijaPrograma = "0.0.78-alfa"
+const verzijaPrograma = "0.0.80-alfa"
 
 // version se može zadati pri prevođenju (-ldflags "-X main.version=…");
 // prazno znači verzijaPrograma, s oznakom commita iz kojega je prevedeno.
@@ -677,7 +677,7 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 		log.Printf("Zapis ovog čvora nije osvježen: %v", err)
 	}
 	mjerilo.korak("mreža čvora i potpis starih zapisa")
-	// Uloge ovog čvora za mrežu: preuzima li vodostaje, izdaje li prognozu
+	// Uloge ovog računala za mrežu: preuzima li vodostaje, izdaje li prognozu
 	_, ulogePostavljene, ulogeErr := peersService.UcitajUloge(context.Background())
 	if ulogeErr != nil {
 		log.Printf("Uloge čvora nisu pročitane: %v", ulogeErr)
@@ -1019,8 +1019,8 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 		letve: stationService, ocitanja: readingService, kvarovi: kvarovi, prognoze: server.PrognozePomocnika(),
 		registri: pomocnik.IzvoriRegistara{Dionice: sectionService, Teritorij: territoryService, Objekti: structureService,
 			Vode: watercourseService, Letve: stationService, Ocitanja: readingService, Obrana: aktService, Epizode: episodeService,
-			Imenik: userService, Zid: zid, Ustroj: orgService, Moduli: moduleService},
-		povijest: server.PovijestPomocnika(), profili: server.PrognozePomocnika(), propisi: propisiService}, punaVerzija())
+			Imenik: userService, Zid: zid, Ustroj: orgService, Rukovodstvo: orgService, Moduli: moduleService},
+		povijest: server.PovijestPomocnika(), krajnosti: server.KrajnostiPomocnika(), profili: server.PrognozePomocnika(), propisi: propisiService}, punaVerzija())
 	defer pomocnikCvora.Zatvori() //nolint:errcheck // sjemenke.db se slaže iznova pri svakom pokretanju
 	server.SetPomocnik(pomocnikCvora.Web())
 	javniUvoznik.Preuzima = func() bool { return peersService.TrenutneUloge().Preuzima }

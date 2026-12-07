@@ -89,6 +89,11 @@ func TestListSectionsIGetSection(t *testing.T) {
 	if d := pozovi[OdgovorDionica](t, s, k, "list_sections", `{"query":"Brdska"}`); d.Total != 1 || d.Sections[0].Code != "P.92.1" {
 		t.Errorf("pretraga: %+v", d)
 	}
+	// po imenu branjenog područja, a obala riječima samo kad je upisana
+	if d := pozovi[OdgovorDionica](t, s, k, "list_sections", `{"query":"mali sliv ravnica"}`); d.Total != 2 ||
+		d.Sections[0].Bank != "lijeva obala" || d.Sections[1].Bank != "" {
+		t.Errorf("po području: %+v", d)
+	}
 
 	d := pozovi[DionicaJa](t, s, k, "get_section", `{"section":" p.91.1 "}`)
 	if d.Code != "P.91.1" || d.Notes != "probna dionica" || len(d.Parts) != 1 || d.Page != "/sections/P.91.1" {
@@ -199,6 +204,10 @@ func TestGetStructureUstava(t *testing.T) {
 	if *rd.LevelCm != 310 || *rd.Level2Cm != 250 || rd.Gate != "otvorena 40 %" || rd.Source != IzvorRucno || rd.Observer != "vodočuvar" {
 		t.Errorf("očitanje ustave: %+v", rd)
 	}
+	// starost najnovijeg očitanja kao u get_latest_readings
+	if a, k := u.Readings.AgeHours, u.Readings.Stale; a == nil || *a != 2 || k == nil || *k {
+		t.Errorf("starost očitanja ustave: %v %v", a, k)
+	}
 	na, err := o.ocitanja.List(context.Background(), readingFilterLetve(o.brdo.ID.String()))
 	if err != nil || len(na) != 1 || na[0].PrekoObjekta == "" {
 		t.Errorf("nizvodni vodostaj nije na letvi: %+v, %v", na, err)
@@ -206,8 +215,8 @@ func TestGetStructureUstava(t *testing.T) {
 
 	// bez očitanja i s nulom očitanja
 	if bez := pozovi[ObjektJa](t, s, k, "get_structure", `{"structure":"`+o.ustava.ID.String()+`","readings":0}`); bez.Readings == nil ||
-		len(bez.Readings.Readings) != 0 {
-		t.Errorf("nula očitanja: %+v", bez.Readings)
+		len(bez.Readings.Readings) != 0 || bez.Readings.AgeHours != nil || bez.Readings.Stale != nil {
+		t.Errorf("nula očitanja, a bez njih ni starosti: %+v", bez.Readings)
 	}
 	// ustava u sklopu crpne stanice
 	sk := pozovi[ObjektJa](t, s, k, "get_structure", `{"structure":"Ustava Brdo"}`)
@@ -240,7 +249,7 @@ func TestGetStructureCrpnaStanica(t *testing.T) {
 	if n := pozovi[ObjektJa](t, s, k, "get_structure", `{"structure":"p-nasip-dvojnik-1"}`); n.Readings != nil || len(n.Gauges) != 0 {
 		t.Errorf("nasip: %+v", n)
 	}
-	if _, err := pozoviJSON(t, s, k, "get_structure", `{"structure":"Nasip Dvojnik"}`); err == nil || !strings.Contains(err.Error(), "više objekata") {
+	if _, err := pozoviJSON(t, s, k, "get_structure", `{"structure":"Nasip Dvojnik"}`); err == nil || !strings.Contains(err.Error(), "Više objekata se zove") {
 		t.Errorf("dva istog naziva: %v", err)
 	}
 	for _, ulaz := range []string{`{"structure":"nema-ga"}`, `{"structure":"` + uuid.NewString() + `"}`} {
@@ -341,11 +350,12 @@ func TestListEvents(t *testing.T) {
 		t.Fatalf("događanja: %+v", sve)
 	}
 	obrana := pozovi[OdgovorDogadjanja](t, s, k, "list_events", `{"module":"obrana","sector":"p","limit":1}`)
-	if obrana.Total != 1 || obrana.Events[0].Module != "Obrana" || obrana.Next == "" {
+	// total broji cijelo razdoblje, ne samo ovu stranicu
+	if obrana.Total != 3 || obrana.TotalAtLeast || len(obrana.Events) != 1 || obrana.Events[0].Module != "Obrana" || obrana.Next == "" {
 		t.Fatalf("obrana: %+v", obrana)
 	}
 	dalje := pozovi[OdgovorDogadjanja](t, s, k, "list_events", `{"module":"obrana","limit":500,"before":"`+obrana.Next+`"}`)
-	if dalje.Total != 2 {
+	if dalje.Total != 3 || len(dalje.Events) != 2 {
 		t.Errorf("starija obrana: %+v", dalje)
 	}
 	if danas := pozovi[OdgovorDogadjanja](t, s, k, "list_events", `{"from":"2000-01-01","to":"2000-01-02"}`); danas.Total != 0 {
@@ -382,10 +392,19 @@ func TestListWatercoursesIAreas(t *testing.T) {
 	if v := pozovi[OdgovorVoda](t, s, k, "list_watercourses", `{"category":"PROBNE VODE","only_used":true}`); v.Total != 1 {
 		t.Errorf("korištene vode kategorije: %+v", v)
 	}
+	upisiRukovodstvo(t, o)
 	u := pozovi[OdgovorUstroja](t, s, k, "list_areas", `{"sector":" p "}`)
 	if len(u.Sectors) != 1 || u.Sectors[0].Center != "COP Ravnica" || len(u.Sectors[0].Areas) != 2 || u.Sectors[0].Areas[1].Office != "VGI Brdo" ||
 		u.TotalSectors != 1 || u.TotalAreas != 2 {
 		t.Errorf("ustroj: %+v", u)
+	}
+	// uz područje rukovoditelj pa zamjenik; istekla dužnost i vodočuvar ne
+	if r := u.Sectors[0].Areas[0].Leaders; len(r) != 2 || r[0].FullName != "Ana Anić" || r[0].Duty != "Rukovoditeljica obrane BP 91" ||
+		r[1].FullName != "Bruno Brdić" || r[1].Role == r[0].Role {
+		t.Errorf("rukovodstvo područja 91: %+v", r)
+	}
+	if r := u.Sectors[0].Areas[1].Leaders; r != nil {
+		t.Errorf("područje 92 bez važećeg rukovodstva: %+v", r)
 	}
 	if u := pozovi[OdgovorUstroja](t, s, k, "list_areas", `{"sector":"Q"}`); len(u.Sectors) != 0 || u.TotalSectors != 0 || u.TotalAreas != 0 {
 		t.Errorf("nepoznat sektor: %+v", u)
@@ -467,6 +486,31 @@ func TestAlatiRegistaraKrivUlaz(t *testing.T) {
 	for _, a := range imenaRegistara {
 		if _, err := pozoviJSON(t, s, k, a, `"nije objekt"`); err == nil {
 			t.Errorf("%s s krivim ulazom prošao", a)
+		}
+	}
+}
+
+// upisiRukovodstvo: izmišljeni rukovoditelj i zamjenik područja 91, istekli
+// rukovoditelj područja 92 i vodočuvar područja 91
+func upisiRukovodstvo(t *testing.T, o *okolinaRegistara) {
+	t.Helper()
+	ljudi := repository.NewUserRepository(o.baza, o.knjiga)
+	jucer := time.Now().Add(-24 * time.Hour)
+	for _, sl := range []struct {
+		ime, korisnik, duznost string
+		uloga                  models.Role
+		podrucje               int
+		istek                  *time.Time
+	}{
+		{"Bruno Brdić", "bbrdic", "Zamjenik rukovoditeljice BP 91", models.RoleAreaDeputy, 91, nil},
+		{"Ana Anić", "aanic", "Rukovoditeljica obrane BP 91", models.RoleAreaLeader, 91, nil},
+		{"Ivo Istekli", "iistekli", "Rukovoditelj obrane BP 92", models.RoleAreaLeader, 92, &jucer},
+		{"Vedran Vodić", "vvodic", "Vodočuvar", models.RoleWaterGuard, 91, nil},
+	} {
+		d := &models.Duty{ID: uuid.New(), Title: sl.duznost, Role: sl.uloga, SectorID: tekstPtr("P"), AreaID: brojPtr(sl.podrucje),
+			IsActive: true, ExpiresAt: sl.istek}
+		if err := ljudi.CreateUser(&models.User{ID: uuid.New(), Username: sl.korisnik, FullName: sl.ime, IsActive: true}, d); err != nil {
+			t.Fatal(err)
 		}
 	}
 }

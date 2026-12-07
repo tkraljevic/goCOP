@@ -613,6 +613,9 @@ func (s *AktService) predajPisma(ctx context.Context, pp posta.Postavke, racun p
 	_, err := posta.PosaljiRedom(ctx, pp, racun, poruke, func(i int, greska error) {
 		if i >= len(odabrani) {
 			ishod.Kopija = greska == nil
+			if greska != nil {
+				log.Printf("akt %s: kopija pošiljatelju nije poslana: %v", a.Oznaka(), greska)
+			}
 			return
 		}
 		if e := s.zapisiPismo(ctx, u, a, odabrani[i], greska, ishod); e != nil && nezapisano == nil {

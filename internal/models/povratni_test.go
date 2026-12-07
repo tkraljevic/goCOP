@@ -101,7 +101,7 @@ func TestPovratniVodostajNijePrag(t *testing.T) {
 // („STACIONAŽA") čitatelju ne znači ništa.
 func TestPodrijetloVodotokaSeCitaRijecima(t *testing.T) {
 	for izvor, want := range map[string]string{
-		WatercourseFromName:       "iz naziva vodomjera",
+		WatercourseFromName:       "iz naziva letve",
 		WatercourseFromStationing: "iz stacionaže",
 		WatercourseFromSections:   "izvedeno iz dionica",
 		WatercourseFromOperator:   "potvrdio operater",

@@ -208,7 +208,7 @@ func TestZidOpisiZapisDnevnika(t *testing.T) {
 		{"izmijenjen zapis dežurstva", verzijaZida(t, e, dezurstvo, izmjenaVerzije), false, ModulDezurstva, cop("Ana Anić", 0)},
 		{"storniran", verzijaZida(t, e, storniran, izmjenaVerzije), true, ModulDnevnik, func(d *Dogadjaj) {
 			cop("Ana Anić", 34)(d)
-			d.Naslov, d.Tekst = "Storniran zapis", "Procjeđivanje na rkm 1425+100."
+			d.Naslov, d.Tekst = "Poništen zapis", "Procjeđivanje na rkm 1425+100."
 		}},
 		{"izmijenjen", verzijaZida(t, e, dojava, izmjenaVerzije), false, ModulDnevnik, cop("Ana Anić", 34)},
 		{"predug tekst", verzijaZida(t, e, dugi), true, ModulDnevnik, func(d *Dogadjaj) {
@@ -637,7 +637,7 @@ func TestZidOpisiRegistar(t *testing.T) {
 			d.Sektor, d.AreaID, d.Naslov, d.Tekst, d.Link = "B", 34, "Novo skladište", "Skladište Dalj", "/sredstva/skladista/sk-dalj"
 		}},
 		{repository.EntityStations, postaja, func(d *Dogadjaj) {
-			d.Naslov, d.Tekst, d.Link = "Nova vodomjerna postaja", "Novoselo", "/stations/"+idPostaje.String()
+			d.Naslov, d.Tekst, d.Link = "Nova letva", "Novoselo", "/stations/"+idPostaje.String()
 		}},
 		{repository.EntityStructures, objekt, func(d *Dogadjaj) {
 			d.Sektor, d.AreaID, d.Naslov, d.Tekst, d.Link = "B", 34, "Novi objekt u registru", "CS Draž", "/structures/"+idObjekta.String()

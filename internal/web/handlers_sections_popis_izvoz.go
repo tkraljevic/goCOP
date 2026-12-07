@@ -164,7 +164,7 @@ func KnjigaPopisaDionica(redci []DionicaUPopisu, sektori []models.Sector, podruc
 	}
 	zaglavlje := func() {
 		r := red(map[int]xlsxw.Celija{0: B("šifra", xlsxw.Zaglavlje), 1: B("opis dionice", xlsxw.Zaglavlje), 2: B("vodotok", xlsxw.Zaglavlje), 3: B("obala", xlsxw.Zaglavlje), 4: B("stacionaža", xlsxw.Zaglavlje),
-			5: B("duljina (km)", xlsxw.Zaglavlje), 6: B("nasipa (km)", xlsxw.Zaglavlje), 7: B("nasipa / objekata", xlsxw.Zaglavlje), 8: B("mjerodavni vodomjeri (pragovi u cm)", xlsxw.Zaglavlje),
+			5: B("duljina (km)", xlsxw.Zaglavlje), 6: B("nasipa (km)", xlsxw.Zaglavlje), 7: B("nasipa / objekata", xlsxw.Zaglavlje), 8: B("mjerodavne letve (pragovi u cm)", xlsxw.Zaglavlje),
 			9: B("ugroženo područje", xlsxw.Zaglavlje), 10: B("rukovoditelj dionice", xlsxw.Zaglavlje), 11: B("zamjenik", xlsxw.Zaglavlje)}, xlsxw.Zaglavlje, nil)
 		l.Visina(r, 28)
 	}
@@ -263,6 +263,6 @@ func KnjigaPopisaDionica(redci []DionicaUPopisu, sektori []models.Sector, podruc
 		zbrojRed("ukupno BP "+strconv.Itoa(podrucje), zbP)
 		zbrojRed("ukupno sektor "+sektor, zbS)
 	}
-	napomenaLista(l, "Popis iz registra dionica programa goCOP. Pragovi P/R/I/IS su pripremno stanje, redovna obrana, izvanredna obrana i izvanredno stanje na mjerodavnom vodomjeru, u cm. Duljine su iz Privitka Državnog plana obrane od poplava.", stupaca, 24)
+	napomenaLista(l, "Popis iz registra dionica programa goCOP. Pragovi P/R/I/IS su pripremno stanje, redovna obrana, izvanredna obrana i izvanredno stanje na mjerodavnoj letvi, u cm. Duljine su iz Privitka Državnog plana obrane od poplava.", stupaca, 24)
 	return k
 }

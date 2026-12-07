@@ -22,6 +22,19 @@ type UgrozenaOpcina struct {
 	Naselja []UgrozenoNaselje
 }
 
+// Cijela je natpis kad se brani cijela općina ili grad, a ne izdvojena
+// naselja: „cijeli grad”, „cijela općina”, a bez upisane vrste „cijelo
+// područje”.
+func (o UgrozenaOpcina) Cijela() string {
+	switch models.MunicipalityTypeLabel(o.Tip) {
+	case "Grad":
+		return "cijeli grad"
+	case "Općina":
+		return "cijela općina"
+	}
+	return "cijelo područje"
+}
+
 // UgrozenaZupanija je županija s općinama.
 type UgrozenaZupanija struct {
 	Naziv  string

@@ -471,7 +471,8 @@ func TestPrvoOcitanjeLetve(t *testing.T) {
 
 // Krajnosti iz operativnih očitanja: najviši i najniži vodostaj letve, uz
 // jednake vrijednosti onaj prvi zabilježen, s danom po hrvatskom vremenu i
-// podrijetlom očitanja. Letva bez očitanja nema krajnosti.
+// podrijetlom očitanja. Očitanje izvan općeg raspona je kvar mjernog
+// uređaja i ne broji se. Letva bez očitanja nema krajnosti.
 func TestKrajnostiIzOcitanja(t *testing.T) {
 	o := novaOkolinaOcitanja(t)
 	ctx := context.Background()
@@ -482,7 +483,23 @@ func TestKrajnostiIzOcitanja(t *testing.T) {
 	o.upisi(t, letvaPrimjerovo, "", u2026(time.March, 14, 7, 0), cmVodostaja(340), models.ReadingOriginGoCOP)
 	o.upisi(t, letvaPrimjerovo, "", u2026(time.March, 20, 7, 0), cmVodostaja(85), models.ReadingOriginGoCOP)
 	o.upisi(t, letvaPrimjerovo, "", u2026(time.March, 21, 7, 0), nil, models.ReadingOriginGoCOP)
+	// izvan raspona: dva preuzeta broje se kao kvar, ručni upis ne
+	for _, d := range []int{22, 23} {
+		v := models.VodostajNajmanjeCm - 1
+		if d == 23 {
+			v = models.VodostajNajviseCm + 1
+		}
+		rd := o.upisi(t, letvaPrimjerovo, "", u2026(time.March, d, 7, 0), cmVodostaja(v), models.ReadingOriginGoCOP)
+		if _, err := o.baza.Exec(`UPDATE readings SET source = ? WHERE id = ?`, models.ReadingSourceImport, rd.ID.String()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	o.upisi(t, letvaPrimjerovo, "", u2026(time.March, 24, 7, 0), cmVodostaja(models.VodostajNajviseCm+5), models.ReadingOriginGoCOP)
 
+	if k := o.repo.KandidatiKrajnosti(ctx, letvaPrimjerovo, 3); k.IzvanRaspona != 2 || len(k.Najvisa) != 3 ||
+		k.Najvisa[0].LevelCm != 340 || !k.Najvisa[0].Kad.Equal(prviVrh) || k.Najvisa[1].LevelCm != 340 || k.Najniza[0].LevelCm != 85 {
+		t.Errorf("kandidati: %+v", k)
+	}
 	dobiveno := o.repo.Krajnosti(ctx, letvaPrimjerovo)
 	ocekivano := []models.KrajnostIzNiza{
 		{Kind: models.ExtremeMax, LevelCm: 340, OnDate: "2026-03-11", Izvor: models.ReadingOriginArchive, Odakle: "očitanja"},
@@ -536,6 +553,17 @@ func TestOcitanjaGreskeBaze(t *testing.T) {
 	}
 	if k := o.repo.Krajnosti(ctx, letvaPrimjerovo); k != nil {
 		t.Errorf("krajnosti iz zatvorene baze: %+v", k)
+	}
+	var bezSpremista *ReadingRepository
+	for naziv, k := range map[string]KandidatiKrajnosti{
+		"zatvorena baza": o.repo.KandidatiKrajnosti(ctx, letvaPrimjerovo, 3),
+		"nijedan":        o.repo.KandidatiKrajnosti(ctx, letvaPrimjerovo, 0),
+		"prazna šifra":   o.repo.KandidatiKrajnosti(ctx, "", 3),
+		"bez spremišta":  bezSpremista.KandidatiKrajnosti(ctx, letvaPrimjerovo, 3),
+	} {
+		if k.Letva != "" || k.IzvanRaspona != 0 || k.Najvisa != nil || k.Najniza != nil {
+			t.Errorf("kandidati, %s: %+v", naziv, k)
+		}
 	}
 }
 

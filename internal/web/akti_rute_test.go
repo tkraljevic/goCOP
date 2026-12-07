@@ -182,7 +182,7 @@ func TestAktOdVodomjeraDoOvjereKrozRute(t *testing.T) {
 	// nego poruka i gumb za dnevnik (crtež 3b, Odluke (6. 11. 2026.)), a nacrt
 	// se ne sastavlja ni kad stigne izravno
 	if w := zovi(http.MethodGet, "/akti/novi?station="+st.ID.String(), nil); !strings.Contains(w.Body.String(), `<a class="btn btn-primary" href="/dnevnici/novi-cop?centar=B">Otvori dnevnik COP-a</a>`) ||
-		!strings.Contains(w.Body.String(), "Nema otvorenog dnevnika COP-a, pa se stupnjevi ne proglašavaju.") || strings.Contains(w.Body.String(), `id="akt-obrazac"`) || strings.Contains(w.Body.String(), "Tko ovjerava") {
+		!strings.Contains(w.Body.String(), "Nema otvorenog dnevnika COP-a, pa se stadiji ne proglašavaju.") || strings.Contains(w.Body.String(), `id="akt-obrazac"`) || strings.Contains(w.Body.String(), "Tko ovjerava") {
 		t.Error("obrazac u preventivnoj obrani: nema poruke i gumba za dnevnik COP-a, ili je ostao obrazac")
 	}
 	if l := zovi(http.MethodPost, "/akti/novi", url.Values{"station_id": {st.ID.String()}, "radnja": {"USPOSTAVA"}, "stupanj": {"IZVANREDNA"}, "vrijedi": {"2026-09-15T12:00"}, "potvrda_vrijedi": {"1"}, "dionica": {"B.34.1", "B.34.2"}}).Header().Get("Location"); !strings.Contains(l, "preventivnoj") {
@@ -196,7 +196,7 @@ func TestAktOdVodomjeraDoOvjereKrozRute(t *testing.T) {
 		t.Fatal(err)
 	}
 	mora(zovi(http.MethodGet, "/akti/novi?station="+st.ID.String()+"&stupanj=IZVANREDNA", nil), "obrazac", "Novi akt</h1>", `<a href="/readings/station/`+st.ID.String()+`">Batina</a></h2>`, "652 cm", "640 cm", `name="ocitanje_id"`, `name="tendencija"`, `value="B.34.1" checked`, `value="B.34.2" checked`,
-		"zadnji ovjereni, neprekinuti istog stupnja", "nema ovjerenog akta o uspostavi koji je još na snazi",
+		"zadnji ovjereni, neprekinuti istog stadija", "nema ovjerenog akta o uspostavi koji je još na snazi",
 		`data-stupanj="IZVANREDNA"><span class="akt-bez-skripte">Izvanredna obrana: </span>Rukovoditelj obrane od poplava Sektora B ili viši. Rukovoditelj branjenog područja izvanrednu obranu ne ovjerava.</p>`)
 	promjenaLetve(t, stationRepo, baza, st, zovi, mora)
 	dvaPodrucja(t, stationRepo, baza, st, zovi, mora)

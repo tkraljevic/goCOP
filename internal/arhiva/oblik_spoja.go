@@ -5,8 +5,9 @@ package arhiva
 // Stari oblik drži letvu, veličinu, korak, izvor i vrstu kao tekst u svakom
 // retku tablice spoj. Novi oblik drži ih u dva mala rječnika, a redak spoja
 // samo njihove brojčane šifre, pa je spoj oko tri puta manji. Arhiva u novom
-// obliku nastaje presložavanjem u novu datoteku; dok sva računala ne prijeđu,
-// čitači i pisači spoja gledaju oznaku oblika i rade s oba.
+// obliku nastaje presložavanjem u novu datoteku. Pisači spoja gledaju oznaku
+// oblika (pisacSpoja). Čitači ostaju isti: u novom obliku spoj je pogled koji
+// šifre vraća u tekst (mjereno na klonu arhive, 4. 12. 2026., najviše +9 %).
 
 import (
 	"database/sql"
@@ -46,7 +47,14 @@ CREATE TABLE IF NOT EXISTS spoj_s (
 ) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS oblik (
 	spoj INTEGER NOT NULL
-);`
+);
+-- Čitači spoja rade kao i sa starom tablicom. Brzinu drži jedinstveni ključ
+-- (letva, velicina, korak) u spoj_nizovi: bez njega upit čita cijeli spoj_s.
+CREATE VIEW IF NOT EXISTS spoj AS
+	SELECT n.letva, n.velicina, n.korak, s.vrijeme, s.vrijednost, i.izvor, i.vrsta, s.tocnost
+	FROM spoj_s s
+	JOIN spoj_nizovi n ON n.id = s.niz
+	JOIN spoj_izvori i ON i.id = s.izvor;`
 
 // OblikSpoja javlja u kojem je obliku spoj ove arhive. Arhiva bez oznake
 // oblika je u starom obliku.
@@ -70,9 +78,18 @@ func OblikSpoja(db Izvrsitelj) (int, error) {
 	return oblik, nil
 }
 
-// PostaviOblikSifara postavi tablice novog oblika i oznaku da je spoj u
-// šiframa. Zove se samo na novoj datoteci arhive, prije gradnje spoja.
+// ErrStariSpoj: oblik šifara ne postavlja se na arhivu kojoj stari spoj
+// drži vrijednosti, jer bi pogled sakrio tablicu, a vrijednosti ostale
+// nedostupne.
+var ErrStariSpoj = errors.New("arhiva ima stari spoj s vrijednostima; oblik šifara postavlja se samo u novoj datoteci")
+
+// PostaviOblikSifara postavi tablice novog oblika, pogled spoj i oznaku da je
+// spoj u šiframa. Zove se samo na novoj datoteci arhive, prije gradnje spoja;
+// prazna stara tablica spoj (iz sheme gradnje) zamijeni se pogledom.
 func PostaviOblikSifara(db Izvrsitelj) error {
+	if err := makniPrazanSpoj(db); err != nil {
+		return fmt.Errorf("oblik šifara: %w", err)
+	}
 	for _, upit := range []string{shemaSifara, `DELETE FROM oblik`} {
 		if _, err := db.Exec(upit); err != nil {
 			return fmt.Errorf("oblik šifara: %w", err)
@@ -82,6 +99,25 @@ func PostaviOblikSifara(db Izvrsitelj) error {
 		return fmt.Errorf("oblik šifara: %w", err)
 	}
 	return nil
+}
+
+// makniPrazanSpoj obriše staru tablicu spoj ako je prazna, da pogled može
+// zauzeti njezino ime. Tablicu s vrijednostima ne dira i javi ErrStariSpoj.
+func makniPrazanSpoj(db Izvrsitelj) error {
+	var tablica int
+	if err := db.QueryRow(
+		`SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'spoj'`).Scan(&tablica); err != nil || tablica == 0 {
+		return err
+	}
+	var ima int
+	if err := db.QueryRow(`SELECT EXISTS (SELECT 1 FROM spoj)`).Scan(&ima); err != nil {
+		return err
+	}
+	if ima != 0 {
+		return ErrStariSpoj
+	}
+	_, err := db.Exec(`DROP TABLE spoj`)
+	return err
 }
 
 // kljucSpoja i kljucIzvoraSpoja su ono što šifra zamjenjuje.

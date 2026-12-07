@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"math"
 	"strings"
@@ -344,9 +345,10 @@ func (r *ReadingRepository) Update(ctx context.Context, rd *models.Reading) erro
 }
 
 // IspraviTelemetriju mijenja vodostaj već upisanih preuzetih očitanja kad se
-// promijeni ispravak po ručnom očitanju, i bilježi verziju. Ručno upisano
-// očitanje i ono kojeg više nema preskače.
-func (r *ReadingRepository) IspraviTelemetriju(ctx context.Context, ispravci []models.IspravljenoOcitanje) error {
+// promijeni ispravak po ručnom očitanju, i bilježi verziju. Protok uz novi
+// vodostaj računa se krivuljama letve (models.ProtokOcitanja.UzVodostaj; nil
+// kad ih nema). Ručno upisano očitanje i ono kojeg više nema preskače.
+func (r *ReadingRepository) IspraviTelemetriju(ctx context.Context, ispravci []models.IspravljenoOcitanje, krivulje []models.HQKrivulja) error {
 	if len(ispravci) == 0 {
 		return nil
 	}
@@ -357,25 +359,32 @@ func (r *ReadingRepository) IspraviTelemetriju(ctx context.Context, ispravci []m
 	defer tx.Rollback()
 	sada := time.Now().UTC()
 	for _, i := range ispravci {
-		if err := r.ispraviPreuzeto(ctx, tx, i, sada); err != nil {
+		if err := r.ispraviPreuzeto(ctx, tx, i, krivulje, sada); err != nil {
 			return fmt.Errorf("greška pri ispravku očitanja: %w", err)
 		}
 	}
 	return tx.Commit()
 }
 
-// ispraviPreuzeto mijenja jedno preuzeto očitanje i bilježi verziju.
-func (r *ReadingRepository) ispraviPreuzeto(ctx context.Context, tx *sql.Tx, i models.IspravljenoOcitanje, sada time.Time) error {
+// ispraviPreuzeto mijenja jedno preuzeto očitanje, s protokom uz novi
+// vodostaj, i bilježi verziju.
+func (r *ReadingRepository) ispraviPreuzeto(ctx context.Context, tx *sql.Tx, i models.IspravljenoOcitanje, krivulje []models.HQKrivulja, sada time.Time) error {
 	var izvor string
-	err := tx.QueryRowContext(ctx, `SELECT source FROM readings WHERE id = ?`, i.ID.String()).Scan(&izvor)
+	var kad time.Time
+	var q sql.NullFloat64
+	var p models.ProtokOcitanja
+	err := tx.QueryRowContext(ctx, `SELECT source, measured_at, flow_m3s, flow_method, flow_note FROM readings WHERE id = ?`,
+		i.ID.String()).Scan(&izvor, &kad, &q, &p.Metoda, &p.Biljeska)
 	if err == sql.ErrNoRows || (err == nil && izvor != models.ReadingSourceImport) {
 		return nil // očitanje je u međuvremenu obrisano ili ga je čovjek upisao
 	}
 	if err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE readings SET level_cm = ?, sirovo_cm = ?, updated_at = ? WHERE id = ?`,
-		i.LevelCm, i.SirovoCm, sada, i.ID.String()); err != nil {
+	p.M3s = nullFloat(q)
+	p = p.UzVodostaj(krivulje, kad, i.LevelCm, i.PomakCm != 0)
+	if _, err := tx.ExecContext(ctx, `UPDATE readings SET level_cm = ?, sirovo_cm = ?, flow_m3s = ?, flow_method = ?, flow_note = ?, updated_at = ? WHERE id = ?`,
+		i.LevelCm, i.SirovoCm, p.M3s, p.Metoda, p.Biljeska, sada, i.ID.String()); err != nil {
 		return err
 	}
 	_, err = r.zabiljeziUTx(ctx, tx, i.ID.String())
@@ -672,31 +681,85 @@ func (r *ReadingRepository) PrvoOcitanje(ctx context.Context, stationID string) 
 
 // Krajnosti vraća najviše i najniže operativno očitanje ove letve. Arhiva seže
 // dalje unatrag, ali tekuću godinu drži operativa — a upravo se u njoj događa
-// val zbog kojeg netko i gleda ekstreme.
+// val zbog kojeg netko i gleda ekstreme. Očitanje izvan općeg raspona nije
+// mjerenje nego kvar mjernog uređaja, pa se ne broji.
 func (r *ReadingRepository) Krajnosti(ctx context.Context, stationID string) []models.KrajnostIzNiza {
-	if r == nil || stationID == "" {
-		return nil
-	}
+	k := r.KandidatiKrajnosti(ctx, stationID, 1)
 	var out []models.KrajnostIzNiza
-	for _, s := range []struct {
-		kind, smjer string
-	}{{models.ExtremeMax, "DESC"}, {models.ExtremeMin, "ASC"}} {
-		var cm int
-		var kad time.Time
-		var origin string
-		err := r.db.QueryRowContext(ctx, `SELECT level_cm, measured_at, origin FROM readings
-			WHERE station_id = ? AND level_cm IS NOT NULL
-			ORDER BY level_cm `+s.smjer+`, measured_at ASC LIMIT 1`, stationID).
-			Scan(&cm, &kad, &origin)
-		if err != nil {
-			continue
+	for _, niz := range [][]KandidatKrajnosti{k.Najvisa, k.Najniza} {
+		if len(niz) > 0 {
+			out = append(out, niz[0].KrajnostIzNiza)
 		}
-		out = append(out, models.KrajnostIzNiza{
-			Kind: s.kind, LevelCm: cm, Odakle: "očitanja", Izvor: origin,
-			OnDate: kad.In(models.Zagreb).Format("2006-01-02"),
-		})
 	}
 	return out
+}
+
+// KandidatKrajnosti je jedno od najviših ili najnižih očitanja letve, s
+// trenutkom i oznakom je li ga upisao čovjek: sito prognoze automatska
+// očitanja može izbaciti kao kvar, a ručna ne dira.
+type KandidatKrajnosti struct {
+	models.KrajnostIzNiza
+	Kad   time.Time
+	Rucno bool
+}
+
+// KandidatiKrajnosti su do n najviših i do n najnižih očitanja letve u
+// općem rasponu (models.RasponVodostaja; za letvu akumulacije HEP-a raspon
+// kote), od krajnjeg prema sredini, i koliko očitanja letve leži izvan
+// raspona. Letva je šifra letve, za sito.
+type KandidatiKrajnosti struct {
+	Letva            string
+	Najvisa, Najniza []KandidatKrajnosti
+	IzvanRaspona     int // preuzeta očitanja izvan općeg raspona; ručna se ne broje
+}
+
+// KandidatiKrajnosti vraća kandidate krajnosti letve; prazno kad letve ili
+// očitanja nema ili se baza ne da pročitati.
+func (r *ReadingRepository) KandidatiKrajnosti(ctx context.Context, stationID string, n int) KandidatiKrajnosti {
+	if r == nil || stationID == "" || n < 1 {
+		return KandidatiKrajnosti{}
+	}
+	out := KandidatiKrajnosti{Letva: r.sifraPostaje(ctx, stationID)}
+	od, do := models.RasponVodostaja(models.JeLetvaAkumulacijeHEP(out.Letva))
+	// ručni upis izvan raspona nije kvar mjernog uređaja, pa se ne broji
+	errIzvan := r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM readings
+		WHERE station_id = ? AND level_cm IS NOT NULL AND (level_cm < ? OR level_cm > ?) AND source <> ?`,
+		stationID, od, do, models.ReadingSourceManual).Scan(&out.IzvanRaspona)
+	var errVisa, errNiza error
+	out.Najvisa, errVisa = r.kandidatiKrajnosti(ctx, stationID, models.ExtremeMax, "DESC", od, do, n)
+	out.Najniza, errNiza = r.kandidatiKrajnosti(ctx, stationID, models.ExtremeMin, "ASC", od, do, n)
+	if errors.Join(errIzvan, errVisa, errNiza) != nil {
+		return KandidatiKrajnosti{}
+	}
+	return out
+}
+
+// sifraPostaje je šifra letve postaje; prazno kad je nema.
+func (r *ReadingRepository) sifraPostaje(ctx context.Context, stationID string) string {
+	var sifra string
+	_ = r.db.QueryRowContext(ctx, `SELECT code FROM stations WHERE id = ?`, stationID).Scan(&sifra) // letva bez zapisa ili greška baze: šifra ostaje prazna, a raspon opći
+	return sifra
+}
+
+// kandidatiKrajnosti čita do n očitanja letve u rasponu od–do poredanih po
+// vodostaju u smjeru smjer; uz jednake vrijednosti prvo ranije.
+func (r *ReadingRepository) kandidatiKrajnosti(ctx context.Context, stationID, kind, smjer string, od, do, n int) ([]KandidatKrajnosti, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT level_cm, measured_at, origin, source = ? FROM readings
+		WHERE station_id = ? AND level_cm IS NOT NULL AND level_cm BETWEEN ? AND ?
+		ORDER BY level_cm `+smjer+`, measured_at ASC LIMIT ?`,
+		models.ReadingSourceManual, stationID, od, do, n)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []KandidatKrajnosti
+	for err == nil && rows.Next() {
+		k := KandidatKrajnosti{KrajnostIzNiza: models.KrajnostIzNiza{Kind: kind, Odakle: "očitanja"}}
+		err = rows.Scan(&k.LevelCm, &k.Kad, &k.Izvor, &k.Rucno)
+		k.OnDate = k.Kad.In(models.Zagreb).Format("2006-01-02")
+		out = append(out, k)
+	}
+	return procitano(out, rows, err)
 }
 
 // PremjestiNaLetvu prebacuje sva očitanja s jedne letve na drugu, kad se

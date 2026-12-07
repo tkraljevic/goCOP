@@ -55,11 +55,12 @@ func TestOsvjeziGreskeBaza(t *testing.T) {
 	}
 }
 
-// Izdanje u kojem vrh kasni: sat izdavanja čeka zakašnjeli vrh, kraj
+// Izdanje u kojem vrh kasni, a karika ispod njega nema mjerenja: sat
+// izdavanja ne čeka zakašnjeli vrh, nego karika ostaje bez prognoze. Kraj
 // Komároma dolazi s druge obale i to piše uz izdanje, srpska letva nosi
 // prenesenu prognozu, a pregledne letve svoje mjerenje, ako ne kasne više
 // od ZaostatakVrha.
-func TestOsvjeziZamjenaCekanjeIPregledne(t *testing.T) {
+func TestOsvjeziZamjenaKasniVrhIPregledne(t *testing.T) {
 	bezIspravka(t)
 	zadnji := time.Now().UTC().Truncate(time.Hour)
 	sat := zadnji.Unix() / 3600
@@ -75,13 +76,14 @@ func TestOsvjeziZamjenaCekanjeIPregledne(t *testing.T) {
 		}
 		return 146
 	})
-	dodajSatnaOcitanja(t, ocitanja, "kasni", zadnji.Add(-48*time.Hour), zadnji.Add(-5*time.Hour), stalno(70))
+	// Ulaz karike dolje stoji dulje od ZaostatakBezPrognoze, a ona sama nema mjerenja.
+	dodajSatnaOcitanja(t, ocitanja, "kasni", zadnji.Add(-48*time.Hour), zadnji.Add(-(ZaostatakBezPrognoze+1)*time.Hour), stalno(70))
 	dodajSatnaOcitanja(t, ocitanja, "bezdan", zadnji.Add(-48*time.Hour), zadnji, stalno(180))
 	dodajSatnaOcitanja(t, ocitanja, "bratislava", zadnji.Add(-48*time.Hour), zadnji, stalno(250))
-	// Pregledne letve koje kasne: Bogojevo tri sata za satom izdavanja
-	// (sat − 2), koliko smije, Bačka Palanka četiri.
-	dodajSatnaOcitanja(t, ocitanja, "bogojevo", zadnji.Add(-48*time.Hour), zadnji.Add(-5*time.Hour), stalno(120))
-	dodajSatnaOcitanja(t, ocitanja, "backa-palanka", zadnji.Add(-48*time.Hour), zadnji.Add(-6*time.Hour), stalno(90))
+	// Pregledne letve koje kasne: Bogojevo tri sata za satom izdavanja,
+	// koliko smije, Bačka Palanka četiri.
+	dodajSatnaOcitanja(t, ocitanja, "bogojevo", zadnji.Add(-48*time.Hour), zadnji.Add(-3*time.Hour), stalno(120))
+	dodajSatnaOcitanja(t, ocitanja, "backa-palanka", zadnji.Add(-48*time.Hour), zadnji.Add(-4*time.Hour), stalno(90))
 	if _, err := ocitanja.Exec(`INSERT INTO stations VALUES ('apatin', 'apatin');
 		INSERT INTO readings (station_id, measured_at, level_cm) VALUES ('apatin', 'nije vrijeme', 1)`); err != nil {
 		t.Fatal(err)
@@ -100,14 +102,15 @@ func TestOsvjeziZamjenaCekanjeIPregledne(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ishod.Sada != sat-2 {
-		t.Fatalf("sat izdavanja %d, želim %d (vrh kasni pet sati, smije tri)", ishod.Sada, sat-2)
+	if ishod.Sada != sat || len(ishod.Ceka) != 0 {
+		t.Fatalf("sat izdavanja %d, želim %d (ulaz karike stoji 13 sati, a karika nema mjerenja), čeka %v", ishod.Sada, sat, ishod.Ceka)
 	}
-	if want := map[string]int64{"kasni": sat - 5}; !reflect.DeepEqual(ishod.Ceka, want) {
-		t.Errorf("čeka %v, želim %v", ishod.Ceka, want)
+	if iz := ishod.Izbor["dolje"]; iz.Inacica != -1 || iz.Opis != "bez svježih podataka ni na ulazu (kasni) ni na letvi: nema prognoze u ovom izdanju"+
+		"; zadnje mjerenje: kasni "+satDnevnika(sat-ZaostatakBezPrognoze-1)+", dolje nema" {
+		t.Errorf("dolje: %+v", iz)
 	}
-	if !strings.HasPrefix(ishod.KoCeka(), "kasni (zadnje ") {
-		t.Errorf("tko čeka: %q", ishod.KoCeka())
+	if n, _ := izdanihLetve(ishod, "dolje"); n != 0 {
+		t.Errorf("dolje bez svježih podataka ima %d izdanih", n)
 	}
 	if want := (Zamjena{Iz: "komarno", Pomak: -46, Sati: 5, Zajed: 44}).Opis(); ishod.Izbor["zamjena:komarom"].Opis != want {
 		t.Errorf("zamjena: %+v, želim %q", ishod.Izbor["zamjena:komarom"], want)
@@ -124,7 +127,7 @@ func TestOsvjeziZamjenaCekanjeIPregledne(t *testing.T) {
 			mjerenja[i.Letva] = i
 		}
 	}
-	for letva, v := range map[string]float64{"bratislava": 250, "bezdan": 180, "komarno": 156, "komarom": 110, "kasni": 70, "bogojevo": 120} {
+	for letva, v := range map[string]float64{"bratislava": 250, "bezdan": 180, "komarno": 156, "komarom": 110, "bogojevo": 120} {
 		i, ima := mjerenja[letva]
 		if !ima || i.Vrijednost != v || i.Dolje != v || i.Gore != v || i.Model != ModelLanac {
 			t.Errorf("%s u satu izdavanja: %+v, želim mjerenje %v", letva, i, v)

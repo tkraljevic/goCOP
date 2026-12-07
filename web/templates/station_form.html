@@ -1,6 +1,6 @@
 {{template "base.html" .}}
 
-{{define "title"}}goCOP — {{if .IsEdit}}Uređivanje postaje{{else}}Nova vodomjerna postaja{{end}}{{end}}
+{{define "title"}}goCOP — {{if .IsEdit}}Uređivanje letve{{else}}Nova letva{{end}}{{end}}
 
 {{define "content"}}
 {{/* Obrazac postaje (goCOP-m3, 17c · Registri, 4b): ploče Osnovno, Pragovi, Kota nule, Zabilježeni
@@ -8,10 +8,10 @@
      registra stoji u Osnovnom, ali pripada zasebnom obrascu iza glavnoga (atribut form=). */}}
 <div class="lob-stranica">
 {{if .IsEdit}}<a href="/stations/{{.Station.ID}}" class="povratna-poveznica">← {{.Station.Name}}</a>
-{{else}}<a href="/stations" class="povratna-poveznica">← Vodomjerne postaje</a>{{end}}
+{{else}}<a href="/stations" class="povratna-poveznica">← Letve</a>{{end}}
 <div class="page-header list-glava">
   <div>
-    <h1 class="page-title" data-naziv-stranice>{{if .IsEdit}}Uredi vodomjernu postaju{{else}}Nova vodomjerna postaja{{end}}</h1>
+    <h1 class="page-title" data-naziv-stranice>{{if .IsEdit}}Uredi letvu (vodomjernu postaju){{else}}Nova letva (vodomjerna postaja){{end}}</h1>
     <p class="page-desc">Polja sa zvjezdicom su obavezna. Vodostaj se sprema u centimetrima iznad kote nule.
       Povratne vodostaje i promjene kote nule uređuje {{if .IsEdit}}<a href="/stations/{{.Station.ID}}/historijat">historijat</a>{{else}}historijat{{end}}.
       Svaka izmjena ostaje u povijesti zapisa i stiže na sva računala.</p>
@@ -29,7 +29,7 @@
   <h3>Osnovno</h3>
   <div class="form-row">
     <div class="form-group">
-      <label class="form-label" for="name">Naziv postaje *</label>
+      <label class="form-label" for="name">Naziv letve *</label>
       <input type="text" id="name" name="name" class="form-control" required value="{{.Station.Name}}" placeholder="npr. Županja" autocomplete="off">
     </div>
     <div class="form-group">
@@ -41,7 +41,7 @@
     <div class="form-group">
       <label class="form-label" for="watercourse">Vodotok (naziv)</label>
       <input type="text" id="watercourse" name="watercourse" class="form-control" value="{{.Station.Watercourse}}" placeholder="Sava" autocomplete="off">
-      <div class="form-help">Voda na kojoj vodomjer stoji.</div>
+      <div class="form-help">Voda na kojoj letva stoji.</div>
     </div>
     <div class="form-group">
       <label class="form-label" for="water_area">Vodno područje</label>
@@ -85,7 +85,7 @@
   <section class="list-kartica">
   <h3>Pragovi obrane od poplava</h3>
   <p class="form-help mt-0 mb-2">
-    Broj se čita kao centimetri na vodomjeru i ulazi u izračun stupnja obrane.
+    Broj se čita kao centimetri na letvi i ulazi u izračun stadija obrane.
     Svaki drugi zapis (npr. „206,30 m n. m.") čuva se kao tekst i ne ulazi u izračun.
   </p>
   <div class="form-row">
@@ -172,7 +172,7 @@
   <section class="list-kartica">
   <h3>Zabilježeni ekstremi</h3>
   <p class="form-help mt-0 mb-2">
-    Najviši i najniži vodostaj s datumom. Vrijednost koja nije izmjerena na ovoj letvi — preračunata iz druge postaje
+    Najviši i najniži vodostaj s datumom. Vrijednost koja nije izmjerena na ovoj letvi — preračunata iz druge letve
     ili preuzeta iz starije evidencije — mora nositi podrijetlo, izvor i način; takva ne ulazi u pragove obrane.
   </p>
   <div class="form-row">
@@ -204,8 +204,8 @@
       <div data-label="Vodostaj (cm)"><input type="text" inputmode="numeric" class="form-control mono" data-field="level_cm" placeholder="+775" aria-label="Vodostaj u centimetrima"></div>
       <div data-label="Datum"><input type="text" class="form-control mono" data-field="on_date" placeholder="1965-06-24" aria-label="Datum" title="YYYY-MM-DD, ili samo godina"></div>
       <div data-label="Podrijetlo"><select class="form-control" data-field="quality" aria-label="Podrijetlo vrijednosti"><option value="IZMJERENO">izmjereno</option><option value="REKONSTRUIRANO">rekonstruirano</option><option value="SUMNJIVO">sumnjivo</option></select></div>
-      <div data-label="Izvor"><input type="text" class="form-control" data-field="source" placeholder="DHMZ, postaja Bezdan…" aria-label="Izvor"></div>
-      <div data-label="Način"><input type="text" class="form-control" data-field="method" placeholder="preračun iz susjedne postaje" aria-label="Kako je vrijednost dobivena"></div>
+      <div data-label="Izvor"><input type="text" class="form-control" data-field="source" placeholder="DHMZ, letva Bezdan…" aria-label="Izvor"></div>
+      <div data-label="Način"><input type="text" class="form-control" data-field="method" placeholder="preračun iz susjedne letve" aria-label="Kako je vrijednost dobivena"></div>
       <div data-label="Napomena"><input type="text" class="form-control" data-field="note" placeholder="čime je potvrđeno, što se zna" aria-label="Napomena"></div>
       <button type="button" class="btn btn-sm btn-secondary" onclick="this.closest('.extreme-row').remove()" title="Ukloni">{{icon "x"}}</button>
     </div>
@@ -226,13 +226,13 @@
   const KRAJNOSTI = {{.KrajnostiIzNizaJSON}};
   function preuzmiKrajnosti() {
     (KRAJNOSTI || []).forEach(k => {
-      // preračunato iz susjedne postaje nije mjerenje; način se popuni izvorom
+      // preračunato iz susjedne letve nije mjerenje; način se popuni izvorom
       const preracun = String(k.Izvor || '').startsWith('preracun');
       addExtremeRow({
         kind: k.Kind, level_cm: k.LevelCm, on_date: k.OnDate,
         quality: preracun ? 'REKONSTRUIRANO' : 'IZMJERENO',
         source: k.Odakle === 'arhiva' ? 'arhiva vodostaja' : 'operativna očitanja',
-        method: preracun ? 'preračun iz susjedne postaje (' + k.Izvor + ')' : 'mjereno (' + k.Izvor + ')',
+        method: preracun ? 'preračun iz susjedne letve (' + k.Izvor + ')' : 'mjereno (' + k.Izvor + ')',
         note: preracun
           ? 'nije mjereno na ovoj letvi — provjeriti prije objave'
           : 'preuzeto iz podataka — provjeriti prije objave',
@@ -283,9 +283,9 @@
   </section>
 
   <section class="list-kartica">
-  <h3>Povijest postaje</h3>
+  <h3>Povijest letve</h3>
   <p class="form-help">
-    Ono što o postaji piše u dokumentaciji službe, a iz brojki se ne vidi: tko ju je i zašto osnovao, gdje
+    Ono što o letvi piše u dokumentaciji službe, a iz brojki se ne vidi: tko ju je i zašto osnovao, gdje
     točno stoji, koji su uređaji kad došli i otišli, na koje je stalne točke vezana. Zamjena limnigrafa ili
     premještanje letve ostave trag u nizu, a razlog ostane izvan njega.
   </p>
@@ -342,10 +342,10 @@
   <div class="form-help">
     {{if .TelemetrijaMoguca}}
       Za letvu koja nema javnu stranicu, a jest na
-      <a href="https://hdv.voda.hr/" target="_blank" rel="noopener">hdv.voda.hr</a>. Postaja se ondje traži po
-      nazivu letve kad se sklopka uključi{{if .Station.TelemetrijaSite}}; sada je vezana na postaju
+      <a href="https://hdv.voda.hr/" target="_blank" rel="noopener">hdv.voda.hr</a>. Letva se ondje traži po
+      nazivu kad se sklopka uključi{{if .Station.TelemetrijaSite}}; sada je vezana na letvu
       <span class="mono">{{.Station.TelemetrijaSite}}</span>{{end}}. Uzima se vodostaj sveden na nulu letve,
-      uz temperaturu vode i protok gdje ih postaja mjeri.
+      uz temperaturu vode i protok gdje ih letva mjeri.
       Čita se računom <strong>{{.TelemetrijaRacun}}</strong>, upisanim u
       <a href="/administracija/telemetrija">Administraciji</a>.
     {{else}}
@@ -356,11 +356,11 @@
   </div>
   {{if .TelemetrijaMoguca}}
   <div class="form-group mb-4">
-    <label for="telemetrija_site">Postaja na telemetriji</label>
+    <label for="telemetrija_site">Letva na telemetriji</label>
     <input type="text" id="telemetrija_site" name="telemetrija_site" class="form-control mono"
            value="{{.Station.TelemetrijaSite}}" placeholder="https://hdv.voda.hr/#/site/…/latest" autocomplete="off">
-    <div class="form-help">Prazno: postaja se traži po nazivu letve. Kad ondje više postaja nosi isti naziv
-      (Belišće ima tri), zalijepi poveznicu prave postaje iz preglednika.</div>
+    <div class="form-help">Prazno: letva se traži po nazivu. Kad ondje više letava nosi isti naziv
+      (Belišće ima tri), zalijepi poveznicu prave letve iz preglednika.</div>
   </div>
   {{end}}
   <p class="form-help mb-0">

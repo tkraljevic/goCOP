@@ -378,6 +378,6 @@ func TestUpisNaTudjuLetvuUzIzvor(t *testing.T) {
 		t.Errorf("Gost uz izvor: %v", err)
 	}
 	if err := o.rs.Create(ctx, dezurniQ, &models.Reading{StationID: "nije-uuid", MeasuredAt: prosla, LevelCm: cmP(3)}); err == nil {
-		t.Error("neispravna postaja")
+		t.Error("neispravna letva")
 	}
 }

@@ -198,22 +198,51 @@ func nasipiDionice(parts []PartView) []RedakNasipaDionice {
 	return out
 }
 
+// pragLetve je prag s kraticom u retku i punim imenom u naslovu retka
+type pragLetve struct {
+	oznaka string
+	faza   models.DefensePhase
+	prag   models.Threshold
+}
+
+func pragoviSKraticom(st models.Station) []pragLetve {
+	var out []pragLetve
+	for _, p := range []pragLetve{{"P", models.PhasePrep, st.Prep}, {"R", models.PhaseRegular, st.Regular},
+		{"I", models.PhaseEmergency, st.Emergency}, {"IS", models.PhaseState, st.State}} {
+		if p.prag.Cm != nil {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
 // pragoviLetve: „P 120 · R 200 · I 250 · IS 300 cm”; prag bez centimetara ne piše se.
 func pragoviLetve(st models.Station) string {
 	var pragovi []string
-	for _, p := range []struct {
-		oznaka string
-		prag   models.Threshold
-	}{{"P", st.Prep}, {"R", st.Regular}, {"I", st.Emergency}, {"IS", st.State}} {
-		if p.prag.Cm != nil {
-			pragovi = append(pragovi, p.oznaka+" "+strconv.Itoa(*p.prag.Cm))
-		}
+	for _, p := range pragoviSKraticom(st) {
+		pragovi = append(pragovi, p.oznaka+" "+strconv.Itoa(*p.prag.Cm))
 	}
 	if len(pragovi) == 0 {
 		return ""
 	}
 	return strings.Join(pragovi, " · ") + " cm"
 }
+
+// naslovPragova objašnjava kratice iz retka letve („P: pripremno stanje ·
+// R: redovna obrana”); bez pragova je prazan, pa redak nema naslova.
+func naslovPragova(st models.Station) string {
+	var dijelovi []string
+	for _, p := range pragoviSKraticom(st) {
+		dijelovi = append(dijelovi, p.oznaka+": "+strings.ToLower(p.faza.Label()))
+	}
+	return strings.Join(dijelovi, " · ")
+}
+
+// NaslovRetka objašnjava kratice pragova u Retku
+func (b LetvaBlok) NaslovRetka() string { return naslovPragova(b.Station) }
+
+// NaslovOpisa objašnjava kratice pragova u Opisu
+func (r RedakLetveDionice) NaslovOpisa() string { return naslovPragova(r.Station) }
 
 // Redak je letva poddionice u jednom retku, iza imena: stacionaža, pragovi i
 // zabilježeni ekstremi (crtež 3b: „pkm 23,37 · P 120 · … · najviši +338”).

@@ -56,11 +56,11 @@
     <section class="adm-kartica opc-kartica">
       <label class="izvor-sklopka opc-glava">
         <input type="checkbox" name="brisanje_s_oglasne_ploce" value="1" {{if .Opcije.BrisanjeSOglasnePloce}}checked{{end}}>
-        <span class="opcija-naziv">Brisanje zapisa s oglasne ploče</span>
+        <span class="opcija-naziv">Brisanje redaka iz Događanja</span>
         <span class="rac-cip {{if .Opcije.BrisanjeSOglasnePloce}}opc-ukljuceno{{else}}dobro{{end}}">{{if .Opcije.BrisanjeSOglasnePloce}}uključeno{{else}}isključeno{{end}}</span>
       </label>
       <dl class="opc-redci">
-        <dt>Što radi</dt><dd>uprava organizacije na stranici Događanja dobiva uz svaki zapis gumb za brisanje. Oglasna ploča čita knjigu verzija, pa se briše ta verzija iz knjige na ovom računalu.</dd>
+        <dt>Što radi</dt><dd>uprava organizacije na stranici Događanja dobiva uz svaki redak gumb za brisanje. Briše se ta promjena iz povijesti zapisa, i to samo na ovom računalu.</dd>
         <dt>Što ne radi</dt><dd>zadnja verzija zapisa ne može se obrisati (program to odbije), da podaci i knjiga ostanu usklađeni; živ zapis briše se na svom mjestu u programu. Isto vrijedi za zapis o brisanju, npr. „Maknuto dežurstvo”: bez njega bi se obrisani zapis vratio. Ne briše se ni ono što je jedno računalo zadnje upisalo u neku vrstu podataka za jedno područje i godinu, jer bi ga razmjena vratila. Primjer je objava prijave s terenskog laptopa nakon koje s tog laptopa nije stigla nijedna nova prijava ni izmjena prijave za to područje i godinu. Očitanja i dnevni listovi s istog laptopa tu ne pomažu. Takav se zapis može obrisati kad to računalo upiše nešto novije iste vrste za isto područje i godinu. Kod zajedničkih podataka, npr. ustroja ili registara, dovoljan je bilo koji noviji upis tog računala u te podatke. Zapis koji je drugo računalo već primilo ondje ostaje.</dd>
         <dt>Kada uključiti</dt><dd>za čišćenje probnih zapisa s ploče. <strong>U operativnom radu drži isključeno:</strong> ploča je dnevnik rada i ne smije se prepravljati.</dd>
       </dl>

@@ -170,7 +170,7 @@ func TestPostavaUzUsluguNePokreceVlastitiCvor(t *testing.T) {
 		t.Errorf("Izlaz je zaustavio uslugu (%d)", n)
 	}
 
-	// Dnevnik čvora: zadnji redci dnevnika usluge u mapi Postave
+	// Dnevnik programa: zadnji redci dnevnika usluge u mapi Postave
 	l.odgovori["journalctl"] = odgovor{out: "poslužitelj spreman\n"}
 	put, err := p.DnevnikCvora(ctx)
 	if err != nil || put != p.M.DnevnikUsluge() {

@@ -9,7 +9,7 @@ bolja je službena podloga Državne geodetske uprave ili vlastiti poslužitelj
 pločica u mreži organizacije, upisan u `plocice`.
 
 Letva koja ima koordinate prikazuje se na karti, na svojoj kartici. Ista
-podloga stoji i u registrima **Vodomjerne postaje** i **Teritorijalne
+podloga stoji i u registrima **Letve** i **Teritorijalne
 jedinice** (prikaz **Karta**), na stranici vodotoka, u **Slivovi i
 meteorološke postaje**, pri odabiru mjesta na prijavi s terena i na obrascu
 kišomjera. Biblioteka za kartu (Leaflet 1.9.4, licenca BSD-2) ugrađena je
@@ -216,7 +216,7 @@ nikakvog. Koordinate i poveznica na vanjsku kartu stoje i dalje.
 
 Više karata od toga odstupa. Karta teritorijalnih jedinica s praznim
 `plocice` podlogu ne isključuje, nego je traži s `tile.openstreetmap.org`.
-Prikaz **Karta** u registru **Vodomjerne postaje** i
+Prikaz **Karta** u registru **Letve** i
 karta na stranici prijave s terena tada ostaju prazan okvir. Pri odabiru
 mjesta na prijavi karta ostaje bez podloge, ali se točka i dalje označava
 klikom ili upisuje ručno.

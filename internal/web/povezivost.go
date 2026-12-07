@@ -55,7 +55,7 @@ func (p povezivostCvora) upozorenja() []string {
 	return nil
 }
 
-// WebSyncPrikaz je dio kartice Ovaj čvor kad je WEB sync isključen nakon
+// WebSyncPrikaz je dio kartice Ovo računalo kad je WEB sync isključen nakon
 // padova
 type WebSyncPrikaz struct {
 	UkljucujeSe bool

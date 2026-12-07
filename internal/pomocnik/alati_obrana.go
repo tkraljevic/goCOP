@@ -18,24 +18,23 @@ import (
 const zadanaPovijestObrane = 365 * 24 * time.Hour
 
 // BezObrane je stanje dionice na kojoj ne traje nijedan stadij obrane
-// (Odluke (6. 11. 2026.): dionica bez stupnja je u preventivnoj obrani)
+// (Odluke (6. 11. 2026.): dionica bez stadija je u preventivnoj obrani)
 const BezObrane = "preventivna obrana (nema proglašenog stadija)"
 
 func alatGetDefenseStatus(iz IzvoriRegistara) Alat {
 	return Alat{
 		Ime: "get_defense_status",
-		Opis: "Proglašeni stadiji obrane po dionicama, kao kartica dionice: stadij koji vrijedi i od " +
-			"kada, niži stadiji u pozadini, akti koji tek stupaju na snagu i, kad korisnik vidi Dokumente, akt o " +
-			"proglašenju (oznaka, tko je ovjerio). Stanje se računa iz ovjerenih akata, ne iz vodostaja. Za jednu " +
-			"dionicu daje i povijest obrana za razdoblje (zadano zadnjih godinu dana): tko je proglasio i prekinuo.",
+		Opis: "Zovi za pitanje traje li obrana: proglašeni stadij po dionicama i koliko ih je u kojem (by_phase), a uz " +
+			"section i povijest proglašenja (zadano zadnjih godinu dana). Stadij ne zaključuj iz vodostaja ni prognoze; pragove i " +
+			"zadužene daje get_section.",
 		Modul: Uvijek, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
-			`"section":{"type":"string","description":"šifra dionice, npr. B.16.2; tada i povijest obrana"},` +
+			`"section":{"type":"string","description":"šifra dionice, oblik slovo sektora.područje.broj; daje i povijest"},` +
 			`"sector":{"type":"string","description":"oznaka sektora, npr. B"},` +
-			`"area":{"type":"integer","description":"broj branjenog područja, npr. 16"},` +
-			`"only_in_defense":{"type":"boolean","description":"samo dionice na kojima traje stadij obrane"},` +
-			`"from":{"type":"string","description":"početak povijesti, npr. 2026-03-01 (naše vrijeme)"},` +
-			`"to":{"type":"string","description":"kraj povijesti, isti oblik; zadano sada"}},` +
+			`"area":{"type":"integer","description":"broj branjenog područja"},` +
+			`"only_in_defense":{"type":"boolean","description":"samo dionice u obrani"},` +
+			`"from":{"type":"string","description":"početak povijesti, YYYY-MM-DD ili YYYY-MM-DDTHH:MM (naše vrijeme); zadano godinu dana prije kraja"},` +
+			`"to":{"type":"string","description":"kraj povijesti; zadano sada"}},` +
 			`"additionalProperties":false}`),
 		Izvedi: iz.getDefenseStatus,
 	}
@@ -53,10 +52,20 @@ type upitObrane struct {
 
 // OdgovorObrane je odgovor alata get_defense_status
 type OdgovorObrane struct {
-	AskedAt   time.Time         `json:"asked_at"`
-	Total     int               `json:"total"`
-	InDefense int               `json:"in_defense"`
-	Sections  []StanjeDioniceJa `json:"sections"`
+	CurrentTime time.Time         `json:"current_time"`
+	CurrentDay  string            `json:"current_day"`
+	Total       int               `json:"total"`
+	InDefense   int               `json:"in_defense"`
+	ByPhase     []PoStadijuJa     `json:"by_phase"`
+	Sections    []StanjeDioniceJa `json:"sections"`
+}
+
+// PoStadijuJa su dionice u jednom proglašenom stadiju, da ih model ne
+// broji sam (izvanredno stanje nije izvanredna obrana)
+type PoStadijuJa struct {
+	Phase    string   `json:"phase"`
+	Count    int      `json:"count"`
+	Sections []string `json:"section_codes"`
 }
 
 // StanjeDioniceJa je stanje obrane jedne dionice
@@ -134,11 +143,11 @@ func (iz IzvoriRegistara) getDefenseStatus(ctx context.Context, k Korisnik, ulaz
 	if err != nil {
 		return nil, err
 	}
-	out := OdgovorObrane{AskedAt: sad.In(models.Zagreb)}
+	out := OdgovorObrane{CurrentTime: sad.In(models.Zagreb), CurrentDay: danRijecima(sad)}
 	if out.Sections, err = c.stanja(ctx, dionice, u.OnlyInDefense); err != nil {
 		return nil, err
 	}
-	out.Total, out.InDefense = len(out.Sections), brojUObrani(out.Sections)
+	out.Total, out.InDefense, out.ByPhase = len(out.Sections), brojUObrani(out.Sections), poStadiju(out.Sections)
 	return out, iz.povijest(ctx, u, sad, &out)
 }
 
@@ -171,6 +180,29 @@ func brojUObrani(s []StanjeDioniceJa) int {
 		n += boolBroj(x.InForce)
 	}
 	return n
+}
+
+// poStadiju: dionice po proglašenom stadiju od najvišeg, na kraju one bez
+// stadija; stadij bez dionica se ne navodi
+func poStadiju(s []StanjeDioniceJa) []PoStadijuJa {
+	out := []PoStadijuJa{}
+	redom := []string{BezObrane}
+	for _, f := range models.StupnjeviAkta {
+		redom = append([]string{f.Label()}, redom...)
+	}
+	for _, faza := range redom {
+		g := PoStadijuJa{Phase: faza, Sections: []string{}}
+		for _, x := range s {
+			if x.Phase == faza {
+				g.Count++
+				g.Sections = append(g.Sections, x.Code)
+			}
+		}
+		if g.Count > 0 {
+			out = append(out, g)
+		}
+	}
+	return out
 }
 
 // dioniceObrane: zadana dionica ili dionice po sektoru i području

@@ -44,7 +44,7 @@ func TestGetIce(t *testing.T) {
 	moh, bat, ilok := out.Stations[0], out.Stations[2], out.Stations[5]
 	// zbroj: 10 dana po 4 = 40, pa 7 dana po 6 = 82 na kraju
 	if bat.Code != "batina" || !bat.HasToday || bat.Today != "2026-12-10" || *bat.FDD != 40 || bat.State != led.Razredi[2].Naziv ||
-		bat.Sentence == "" || *bat.IcePct != 45 || *bat.IceCoverPct != 3 || *bat.MaxFDD != 82 || bat.MaxFDDDay != "2026-12-17" ||
+		!strings.HasPrefix(bat.Sentence, procjenaLeda) || *bat.IcePct != 45 || *bat.IceCoverPct != 3 || *bat.MaxFDD != 82 || bat.MaxFDDDay != "2026-12-17" ||
 		bat.MaxState != led.Razredi[3].Naziv || !bat.Watch || bat.WatchFrom != "2026-12-10" || bat.Alarm || !bat.ColdAhead ||
 		!strings.Contains(bat.Observation, "ledohod") {
 		t.Errorf("Batina: %+v", bat)
@@ -83,8 +83,13 @@ func TestGetIce(t *testing.T) {
 		}
 	}
 	if _, err := s.Pozovi(t.Context(), k, "get_ice", []byte(`{"station":"Bezdan"}`), "test"); err == nil ||
-		!strings.Contains(err.Error(), "Batina") {
+		!strings.Contains(err.Error(), "Batina") || !strings.Contains(err.Error(), "Dunav i Drava") {
 		t.Errorf("nepoznata postaja: %v", err)
+	}
+	// rijeka umjesto postaje: sve postaje te rijeke
+	if out := pozovi[OdgovorLeda](t, s, k, "get_ice", `{"station":"drava"}`); len(out.Stations) != 2 ||
+		out.Stations[0].River != "Drava" || out.Stations[1].River != "Drava" {
+		t.Errorf("Drava: %+v", out.Stations)
 	}
 
 	// izvan sezone: poruka, bez postaja i bez greške za zadanu postaju
