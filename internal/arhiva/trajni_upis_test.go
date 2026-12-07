@@ -157,12 +157,12 @@ func TestGradnjaUpisujeJednomPotvrdom(t *testing.T) {
 		db := praznaArhiva(t)
 		koren := t.TempDir()
 		var b strings.Builder
-		b.WriteString("# poprečni profil korita, mjereno 2010-03-22, vodostaj pri mjerenju 174 cm, kota nule 80.45\n" +
+		b.WriteString("# poprečni profil korita, mjereno 2009-11-17, vodostaj pri mjerenju 263 cm, kota nule 71.93\n" +
 			"stacionaza_m;visina_m\n")
 		for i := range 60 {
 			fmt.Fprintf(&b, "%d;%d\n", i, 90-i%7)
 		}
-		zapisiDatoteku(t, putProfila(koren, "dunav", "vodograd", "2010-03-22"), b.String())
+		zapisiDatoteku(t, putProfila(koren, "dunav", "vodograd", "2009-11-17"), b.String())
 		potvrda := brojPotvrda(t, db, func() {
 			uhvatiIspis(t, &os.Stdout, func() {
 				if err := profili(db, koren, "", nil); err != nil {

@@ -63,6 +63,11 @@ func TestLedUzOcitanjeIRazmjena(t *testing.T) {
 	if g.Led != "" || g.LedPosto != nil {
 		t.Errorf("obrisan led ostao: %q %v", g.Led, g.LedPosto)
 	}
+	sLedom, err := rb.OcitanjaSLedom(ctxRaz, kad.Add(-time.Hour))
+	nuzno(t, err)
+	if len(sLedom) != 1 || sLedom[0].ID != ledostaj.ID {
+		t.Errorf("očitanja s ledom poslije ispravka: %+v", sLedom)
+	}
 	b.db.Close()
 	if _, err := rb.ZadnjiLed(ctxRaz, []string{"proba-letva"}, kad); err == nil {
 		t.Error("zatvorena baza")

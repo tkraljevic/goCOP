@@ -1383,7 +1383,7 @@ func citajProfil(f io.Reader) (datum string, vodostaj int, kota float64, sustavK
 			continue
 		}
 		if strings.HasPrefix(r[0], "#") {
-			// # poprečni profil korita, mjereno 2010-03-22, vodostaj pri mjerenju 174 cm, kota nule 80.45
+			// # poprečni profil korita, mjereno 2009-11-17, vodostaj pri mjerenju 263 cm, kota nule 71.93
 			// Broj koji se ne da pročitati je greška: 0 cm i 0 m su stvarne
 			// vrijednosti, pa bi se nečitljivo zaglavlje upisalo kao mjereno.
 			// Decimalni zarez (HIS piše kotu i kao 85,21) postaje točka prije

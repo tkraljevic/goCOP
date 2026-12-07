@@ -30,8 +30,8 @@ func izvornaLetva(t *testing.T) *sql.DB {
 		`INSERT INTO hq_krivulje (id, letva, vrijedi_od, izvor) VALUES (1, 'vodograd', '2001-01-01', 'DHMZ')`,
 		`INSERT INTO hq_odsjecci (krivulja, od_cm, do_cm, oblik, p1, p2, p3) VALUES (1, -100, 600, 'polinom', 1, 2, 3)`,
 		`INSERT INTO profili (id, letva, datum, vodostaj, kota_nule, pomak_m, crtaj)
-			VALUES (1, 'vodograd', '2010-03-22', 174, 80.45, 0, 0)`,
-		`INSERT INTO profil_tocke (profil, stacionaza, visina) VALUES (1, 0, 90), (1, 6.5, 87)`,
+			VALUES (1, 'vodograd', '2009-11-17', 263, 71.93, 0, 0)`,
+		`INSERT INTO profil_tocke (profil, stacionaza, visina) VALUES (1, 0, 93), (1, 5.5, 88)`,
 		`INSERT INTO promjene_kote (letva, datum, pomak_cm, izvor) VALUES ('vodograd', '1943-01-01', 200, 'elaborat')`,
 	} {
 		if _, err := db.Exec(q); err != nil {

@@ -1341,7 +1341,7 @@ func pdfSkena(datoteka []byte, naslov string) ([]byte, error) {
 }
 
 // kljucImena svodi ime na usporedivi oblik: mala slova, bez dijakritike,
-// dijelovi imena poredani ("KUNAC MILE" i "Mile Kunac" su isto)
+// dijelovi imena poredani ("PREZIME IME" i "Ime Prezime" su isto)
 func kljucImena(s string) string {
 	s = strings.ToLower(strings.NewReplacer("č", "c", "ć", "c", "đ", "d", "š", "s", "ž", "z", "Č", "c", "Ć", "c", "Đ", "d", "Š", "s", "Ž", "z").Replace(s))
 	dijelovi := strings.FieldsFunc(s, func(r rune) bool { return r == ' ' || r == ',' || r == '-' || r == '.' })

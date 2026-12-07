@@ -99,7 +99,7 @@ func Imenik(ctx context.Context, p Postavke, r Racun, upit string) ([]Kontakt, e
 }
 
 // SamoZnamenke ostavlja znamenke prvog broja i hrvatski pozivni +385
-// pretvara u vodeću nulu, pa su "+385 98 404 497" i "098-404-497" isti broj
+// pretvara u vodeću nulu, pa su "+385 9x xxx xxx" i "09x-xxx-xxx" isti broj
 func SamoZnamenke(s string) string {
 	s = PrviBroj(s)
 	var b strings.Builder
