@@ -637,12 +637,7 @@ func NewServer(
 	// Parsiranje HTML predložaka iz ugrađenog embed.FS
 	tmplFuncs := templateFuncs()
 
-	templatesFS, err := fs.Sub(webassets.Files, "templates")
-	if err != nil {
-		return nil, fmt.Errorf("greška pri pristupu templates mapi: %w", err)
-	}
-
-	templates, err := ucitajPredloske(templatesFS, tmplFuncs)
+	templates, err := ucitajPredloske(webassets.Files, tmplFuncs)
 	if err != nil {
 		return nil, err
 	}

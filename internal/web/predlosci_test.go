@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"sort"
 	"testing"
+	"testing/fstest"
 
 	webassets "gocop/web"
 )
@@ -44,7 +45,7 @@ func imenaIStabla(t *template.Template) map[string]string {
 // blokove kao da je parsirana sama: blok jedne stranice ne prelazi na drugu.
 func TestPredlosciIstiKaoZasebnoParsirani(t *testing.T) {
 	sub := predlosciFS(t)
-	svi, err := ucitajPredloske(sub, templateFuncs())
+	svi, err := ucitajPredloske(webassets.Files, templateFuncs())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,4 +76,42 @@ func kljucevi(m map[string]string) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// predlosciUMapi su svi predlošci programa u mapi koju test smije mijenjati
+func predlosciUMapi(t *testing.T) fstest.MapFS {
+	t.Helper()
+	m := fstest.MapFS{}
+	err := fs.WalkDir(webassets.Files, "templates", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		b, err := fs.ReadFile(webassets.Files, p)
+		m[p] = &fstest.MapFile{Data: b}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+// Kad predložak nedostaje ili se ne da parsirati, pokretanje kaže koji
+func TestUcitajPredloskeGreske(t *testing.T) {
+	for _, c := range []struct{ ime, makni, pokvari string }{
+		{"bez okvira", "templates/base.html", ""},
+		{"pokvarena stranica", "", "templates/dashboard.html"},
+		{"bez prijave", "templates/login.html", ""},
+	} {
+		m := predlosciUMapi(t)
+		if c.makni != "" {
+			delete(m, c.makni)
+		}
+		if c.pokvari != "" {
+			m[c.pokvari] = &fstest.MapFile{Data: []byte("{{ define ")}
+		}
+		if _, err := ucitajPredloske(m, templateFuncs()); err == nil {
+			t.Errorf("%s: predlošci su se učitali", c.ime)
+		}
+	}
 }

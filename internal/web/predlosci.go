@@ -42,10 +42,14 @@ var straniceSBazom = []string{
 // samostalneStranice su predlošci bez base.html: prijava i ispis dnevnika
 var samostalneStranice = []string{"login.html", "login_pin.html", "dnevnik_ispis.html", "uparivanje.html", "postavljanje.html", "pocetne_lozinke.html"}
 
-// ucitajPredloske parsira predloške svih stranica. base.html parsira se
-// jednom, a svaka stranica dobije svoju kopiju (Clone) prije nego joj se
-// dodaju njezini dijelovi, pa blokovi jedne stranice ne prelaze na drugu.
-func ucitajPredloske(templatesFS fs.FS, funkcije template.FuncMap) (map[string]*template.Template, error) {
+// ucitajPredloske parsira predloške svih stranica iz mape templates. base.html
+// parsira se jednom, a svaka stranica dobije svoju kopiju (Clone) prije nego
+// joj se dodaju njezini dijelovi, pa blokovi jedne stranice ne prelaze na drugu.
+func ucitajPredloske(korijen fs.FS, funkcije template.FuncMap) (map[string]*template.Template, error) {
+	templatesFS, err := fs.Sub(korijen, "templates")
+	if err != nil {
+		return nil, fmt.Errorf("greška pri pristupu templates mapi: %w", err)
+	}
 	baza, err := template.New("base.html").Funcs(funkcije).ParseFS(templatesFS, "base.html")
 	if err != nil {
 		return nil, fmt.Errorf("greška pri parsiranju predloška base.html: %w", err)
