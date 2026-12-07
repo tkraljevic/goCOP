@@ -33,32 +33,28 @@ func (h *DashboardHandler) ponudeLeda(r *http.Request, perms *models.UserPermiss
 	return k, true
 }
 
-// redakPonudeLeda: „Ledostaj na letvi Batina”, ispod kad je i tko upisao i
-// koji se stupanj nudi, a gumb otvara obrazac akta s kvačicom „Obrana od
-// leda” i tim stupnjem
+// redakPonudeLeda: „Batina: ledostaj”, ispod koji se stupanj nudi, kad i
+// tko je upisao, a gumb otvara obrazac akta s kvačicom „Obrana od leda” i
+// tim stupnjem. Kartica je uska, pa je tekst kratak.
 func redakPonudeLeda(p service.PonudaLeda) RedakKartice {
 	rd := p.Ocitanje
-	pojava := "Ledostaj"
+	pojava := models.NazivLeda(rd.Led)
 	if rd.Led == models.LedLedohod && rd.LedPosto != nil {
-		pojava = "Ledohod, ploveći led na " + brojHRf(float64(*rd.LedPosto), 0) + " % površine,"
+		pojava += "\u00a0" + brojHRf(float64(*rd.LedPosto), 0) + "\u00a0%"
 	}
-	dijelovi := []string{rd.LocalTime().Format("2. 1. u 15:04")}
+	dijelovi := []string{stupanjObraneOdLeda(p.Stupanj), rd.LocalTime().Format("2. 1. u 15:04")}
 	if o := strings.TrimSpace(rd.Observer); o != "" {
 		dijelovi = append(dijelovi, o)
 	}
-	dijelovi = append(dijelovi, "nudi se "+stupanjObraneOdLeda(p.Stupanj))
 	q := url.Values{"station": {p.Letva.ID.String()}, "stupanj": {string(p.Stupanj)}, "led": {"1"}}
 	adresa := "/akti/novi?" + q.Encode()
-	return RedakKartice{Ikona: "file-text", Glavno: pojava + " na letvi " + p.Letva.Name,
+	return RedakKartice{Ikona: "file-text", Glavno: p.Letva.Name + ": " + pojava,
 		Sporedno: strings.Join(dijelovi, " · "), URL: adresa, Hitno: true,
 		Gumb: &GumbNaslovne{Tekst: "Sastavi akt", URL: adresa}}
 }
 
-// stupanjObraneOdLeda: „pripremno stanje obrane od leda”, „redovna obrana
-// od leda”
+// stupanjObraneOdLeda: „pripremno stanje od leda”, „redovna obrana od
+// leda”
 func stupanjObraneOdLeda(p models.DefensePhase) string {
-	if p == models.PhasePrep {
-		return "pripremno stanje obrane od leda"
-	}
 	return strings.ToLower(p.Label()) + " od leda"
 }
