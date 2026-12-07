@@ -54,33 +54,43 @@ func (s *MtsService) gdjeJeVrste(ctx context.Context, v *models.VrstaSredstva) (
 		return nil, err
 	}
 	kolicina := func(k float64) string { return kolicinaTekst(k) + " " + v.Jedinica }
+	gdje := uSkladistima(zbrojPoSkladistu(stanja)[v.ID], skladista, kolicina)
+	return append(gdje, izvanSkladista(v.ID, teren, posiljke, kolicina)...), nil
+}
 
+// uSkladistima nabraja skladišta u kojima vrste ima, abecedno
+func uSkladistima(po map[string]float64, skladista []models.Skladiste, kolicina func(float64) string) []string {
 	var gdje []string
-	po := zbrojPoSkladistu(stanja)[v.ID]
 	for _, sk := range skladista {
 		if k := po[sk.ID]; math.Abs(k) > 1e-9 {
 			gdje = append(gdje, "u skladištu „"+sk.Naziv+"” "+kolicina(k))
 		}
 	}
 	sort.Strings(gdje)
+	return gdje
+}
+
+// izvanSkladista zbraja koliko je vrste na terenu i koliko na putu
+func izvanSkladista(vrstaID string, teren []models.Stanje, posiljke []models.Posiljka, kolicina func(float64) string) []string {
 	var naTerenu, naPutu float64
 	for _, st := range teren {
-		if st.VrstaID == v.ID {
+		if st.VrstaID == vrstaID {
 			naTerenu += st.Kolicina
 		}
 	}
 	for _, p := range posiljke {
-		if p.Slanje.VrstaID == v.ID {
+		if p.Slanje.VrstaID == vrstaID {
 			naPutu += p.NaPutu()
 		}
 	}
+	var gdje []string
 	if math.Abs(naTerenu) > 1e-9 {
 		gdje = append(gdje, "na terenu "+kolicina(naTerenu))
 	}
 	if math.Abs(naPutu) > 1e-9 {
 		gdje = append(gdje, "na putu "+kolicina(naPutu))
 	}
-	return gdje, nil
+	return gdje
 }
 
 // nabroji spaja dijelove zarezom, a zadnji s „i”

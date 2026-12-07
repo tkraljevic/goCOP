@@ -51,7 +51,7 @@ func TestPovratBezObraneSkidaRobuObrane(t *testing.T) {
 	if ima := kolicinaU(t, s, ctx, sk.ID, mpVrece); ima != 50 {
 		t.Errorf("u skladištu %v vreća, a ima ih 50", ima)
 	}
-	if teren, _ := s.NaTerenu(ctx, obrana, ""); len(teren) != 0 {
+	if teren, err := s.NaTerenu(ctx, obrana, ""); err != nil || len(teren) != 0 {
 		t.Errorf("obrana i dalje vidi vraćenu robu: %+v", teren)
 	}
 
@@ -119,7 +119,7 @@ func TestPovratBezObraneViseObrana(t *testing.T) {
 		t.Fatalf("povrat robe bez obrane: %+v, %v", redci, err)
 	}
 	zaprimiSve(t, s, ctx, u)
-	if teren, _ := s.NaTerenu(ctx, druga, ""); len(teren) != 1 || teren[0].Kolicina != 5 {
+	if teren, err := s.NaTerenu(ctx, druga, ""); err != nil || len(teren) != 1 || teren[0].Kolicina != 5 {
 		t.Errorf("roba druge obrane: %+v", teren)
 	}
 }

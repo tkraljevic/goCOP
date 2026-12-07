@@ -712,7 +712,7 @@ func TestKatalogSredstava(t *testing.T) {
 		"grupa": {models.GrupaMaterijal}, "naziv": {nova.Naziv}, "jedinica": {"kom"}, "oblici": {"vrece"}, "aktivna": {"0"}}), "success"); poruka == "" {
 		t.Error("gašenje prazne vrste nije prošlo")
 	}
-	if ugasena, _ := o.svc.Vrsta(ctx, nova.ID); ugasena == nil || ugasena.Aktivna { // probni podaci su ispravni; kvar bi pokazala provjera
+	if ugasena, err := o.svc.Vrsta(ctx, nova.ID); err != nil || ugasena == nil || ugasena.Aktivna {
 		t.Errorf("prazna vrsta nije ugašena: %+v", ugasena)
 	}
 

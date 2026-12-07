@@ -51,7 +51,7 @@ func TestMtsVrstaSeNeGasiDokJeIma(t *testing.T) {
 			t.Errorf("poruka %q ne kaže %q", err, dio)
 		}
 	}
-	if v, _ := s.Vrsta(ctx, lopata); v == nil || !v.Aktivna {
+	if v, err := s.Vrsta(ctx, lopata); err != nil || v == nil || !v.Aktivna {
 		t.Errorf("vrsta je ipak ugašena: %+v", v)
 	}
 	if kolicinaU(t, s, ctx, sk.ID, lopata) != 12 {
