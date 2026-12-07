@@ -778,7 +778,9 @@ func (c *opisivac) zapisDnevnika(d *Dogadjaj, v ledger.Version, nova bool) bool 
 		return false
 	}
 	j := c.journal(e.JournalID)
-	if j == nil || j.Kind != models.JournalKindDefense {
+	if j == nil || j.Kind != models.JournalKindDefense || j.Reconstruction {
+		// zapisi prijepisa iz uveza nisu događanja: za uvoz stoji jedan
+		// redak uz dnevnik (dnevnikCOPa)
 		return false
 	}
 	d.Sektor, d.Tko, d.Link = j.CentarSektor, e.UserName, "/dnevnici/"+e.JournalID
@@ -821,6 +823,15 @@ func (c *opisivac) dnevnikCOPa(d *Dogadjaj, v ledger.Version, nova bool) bool {
 		return false
 	}
 	d.Sektor, d.Link = j.CentarSektor, "/dnevnici/"+j.ID
+	if j.Reconstruction {
+		// prijepis starog dnevnika iz uveza: na zidu je samo uvoz, jednim
+		// retkom, a ne svaki prepisani zapis pod današnjim datumom
+		if !nova {
+			return false
+		}
+		d.Naslov, d.Tekst = "Uvezen prijepis starog dnevnika", c.prijepis(j)
+		return true
+	}
 	if nova {
 		d.Naslov, d.Tekst, d.Vazno = "Otvoren dnevnik COP-a", j.DisplayTitle(), true
 		return true
@@ -835,6 +846,21 @@ func (c *opisivac) dnevnikCOPa(d *Dogadjaj, v ledger.Version, nova bool) bool {
 		return false
 	}
 	return true
+}
+
+// prijepis je tekst retka za uvezeni prijepis: dnevnik i koliko je u njemu
+// zapisa, jer se zapisi u Događanjima ne prikazuju
+func (c *opisivac) prijepis(j models.Journal) string {
+	n := 0
+	if c.s.journals != nil {
+		zapisi, _ := c.s.journals.EntriesForJournal(c.ctx, j.ID)
+		for _, e := range zapisi {
+			if !e.Voided {
+				n++
+			}
+		}
+	}
+	return fmt.Sprintf("%s. Zapisa iz uveza: %d. Čitaju se u dnevniku, ne u Događanjima.", strings.TrimSuffix(j.DisplayTitle(), "."), n)
 }
 
 // prethodniDnevnik je dnevnik iz verzije koju je ova zamijenila. Verzija
