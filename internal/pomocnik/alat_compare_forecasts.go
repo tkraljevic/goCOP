@@ -32,7 +32,8 @@ func alatCompareForecasts(iz IzvoriPrognoze) Alat {
 	return Alat{
 		Ime: "compare_forecasts",
 		Opis: "Zovi za mađarsku, srpsku ili austrijsku prognozu letve i za usporedbu s našom. in_issue_* je tuđe " +
-			"izdanje koje je bilo u našem izdanju, newer_* je stiglo poslije. Samo našu prognozu daje get_forecast.",
+			"izdanje koje je bilo u našem izdanju, newer_* je stiglo poslije. *_minus_ours_cm je tuđa minus naša u tom " +
+			"satu: negativno kad je tuđa prognoza niža od naše. Samo našu prognozu daje get_forecast.",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` + ulazLetvePrognoze + `,` +
 			`"issued_at":{"type":"string","description":"sat našeg izdanja, YYYY-MM-DDTHH:MM (naše vrijeme); zadano zadnje"},` +
@@ -75,8 +76,10 @@ type TudaJa struct {
 	Country          string   `json:"country"`
 	InIssueCm        *float64 `json:"in_issue_level_cm,omitempty"`
 	InIssuePlusMinus *float64 `json:"in_issue_plus_minus_cm,omitempty"`
+	InIssueMinusOurs *float64 `json:"in_issue_minus_ours_cm,omitempty"`
 	NewerCm          *float64 `json:"newer_level_cm,omitempty"`
 	NewerPlusMinus   *float64 `json:"newer_plus_minus_cm,omitempty"`
+	NewerMinusOurs   *float64 `json:"newer_minus_ours_cm,omitempty"`
 }
 
 // porukaBezTudih stoji kad za letvu tuđe prognoze nema
@@ -165,9 +168,20 @@ func (p prognozaLetve) redakUsporedbe(tude []TudaPrognoza, kad time.Time) RedakU
 		x := TudaJa{Country: t.Oznaka}
 		x.InIssueCm, x.InIssuePlusMinus = t.UIzdanju.u(kad)
 		x.NewerCm, x.NewerPlusMinus = t.Poslije.u(kad)
+		x.InIssueMinusOurs, x.NewerMinusOurs = tudaMinusNasa(x.InIssueCm, r.Ours.LevelCm), tudaMinusNasa(x.NewerCm, r.Ours.LevelCm)
 		r.Foreign = append(r.Foreign, x)
 	}
 	return r
+}
+
+// tudaMinusNasa je tuđa minus naša, od zaokruženih brojeva kakve alat i vraća, da se
+// slaže s njima; nil kad jedne nema
+func tudaMinusNasa(tuda, nasa *float64) *float64 {
+	if tuda == nil || nasa == nil {
+		return nil
+	}
+	r := *tuda - *nasa
+	return &r
 }
 
 // u je vrijednost i raspon izdanja za ciljni sat; nil kad je nema

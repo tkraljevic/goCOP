@@ -20,7 +20,9 @@ func alatGetForecastsSummary(iz IzvoriPrognoze) Alat {
 	return Alat{
 		Ime: "get_forecasts_summary",
 		Opis: "Zovi za prognozu više letava odjednom: cijelo izdanje, jednu vodu, sektor ili područje. Za jednu " +
-			"letvu podrobno get_forecast, ne get_forecast letvu po letvu.",
+			"letvu podrobno get_forecast, ne get_forecast letvu po letvu. threshold_reached je prag letve koji " +
+			"prognoza doseže, nije proglašena obrana; proglašenu daje get_defense_status. peak s passed: true je vrh " +
+			"koji je već prošao.",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` + filtriLetava + `,` + ulazIzdanja +
 			`},"additionalProperties":false}`),
@@ -78,6 +80,7 @@ func (iz IzvoriPrognoze) getForecastsSummary(ctx context.Context, _ Korisnik, ul
 		return nil, err
 	}
 	out := OdgovorPregledaPrognoza{Stations: []PrognozaUkratko{}, WithoutForecast: []LetvaBezJa{}}
+	sada := iz.sada()
 	var napomene []Napomena
 	for i, x := range sve {
 		if i == 0 {
@@ -88,7 +91,7 @@ func (iz IzvoriPrognoze) getForecastsSummary(ctx context.Context, _ Korisnik, ul
 		if !ima || !u.prolazi(l) {
 			continue
 		}
-		out.Stations = append(out.Stations, prognozaUkratko(prognozaLetve{st: &l.st, izd: x.Izdanje}))
+		out.Stations = append(out.Stations, prognozaUkratko(prognozaLetve{st: &l.st, izd: x.Izdanje, sada: sada}))
 		napomene = dodajNapomene(napomene, x.Izdanje.Napomene)
 	}
 	out.Total = len(out.Stations)
