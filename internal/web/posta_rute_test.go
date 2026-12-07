@@ -244,8 +244,14 @@ func TestSlanjeNaZnanjeKrozRute(t *testing.T) {
 
 	// slanje: jedna adresa je odbijena
 	srv.Odbij = []string{"nema@primjer.hr"}
+	// probno pismo koje poslužitelj ne primi nije uspjeh
+	srv.Odbij = []string{"voditelj@voda.hr"}
+	if loc := post("/akti/"+id+"/posalji", url.Values{"proba": {"1"}}); !strings.Contains(loc, "error=") || !strings.Contains(mustUnescape(loc), "nije poslano") {
+		t.Fatalf("odbijeno probno slanje: %s", loc)
+	}
+	srv.Odbij = []string{"nema@primjer.hr"}
 	// probno slanje ide samo pošiljatelju, ma što bilo označeno
-	if loc := post("/akti/"+id+"/posalji", url.Values{"adresa": {"osjecko-baranjska@policija.hr"}, "proba": {"1"}}); !strings.Contains(loc, "samo vama") {
+	if loc := post("/akti/"+id+"/posalji", url.Values{"adresa": {"osjecko-baranjska@policija.hr"}, "proba": {"1"}}); !strings.Contains(mustUnescape(loc), "samo tebi") {
 		t.Fatalf("probno slanje: %s", loc)
 	}
 	if prim := srv.Poruke(); len(prim) != 1 || prim[0].Za != "voditelj@voda.hr" {
@@ -295,7 +301,10 @@ func TestSlanjeNaZnanjeKrozRute(t *testing.T) {
 	if loc := post("/akti/"+id+"/posalji", url.Values{"adresa": {"nema@primjer.hr"}}); !strings.Contains(loc, "success") {
 		t.Fatalf("ponovno slanje: %s", loc)
 	}
-	adresati, _, _, _ := akti.AdresatiAkta(ctx, a)
+	adresati, _, _, err := akti.AdresatiAkta(ctx, a)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, x := range adresati {
 		if !x.Poslano() {
 			t.Errorf("%s nije označena kao poslana", x.Adresa)
