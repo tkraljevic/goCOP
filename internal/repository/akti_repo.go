@@ -250,6 +250,26 @@ func (r *AktiRepository) OvjeriAktSaSkenom(ctx context.Context, a *models.Akt, d
 		return err
 	}
 	defer tx.Rollback()
+	if err := dodijeliBrojAkta(ctx, tx, a); err != nil {
+		return err
+	}
+	if dovrsi != nil {
+		dovrsi(a)
+	}
+	if sken != nil {
+		if err := r.upisiIzvornik(ctx, tx, sken); err != nil {
+			return err
+		}
+	}
+	if err := r.upisiAkt(ctx, tx, a); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// dodijeliBrojAkta daje nacrtu sljedeći broj u sektoru i godini i pomiče
+// brojač; akt koji više nije nacrt bez broja ne dobiva broj
+func dodijeliBrojAkta(ctx context.Context, tx *sql.Tx, a *models.Akt) error {
 	res, err := tx.ExecContext(ctx, `UPDATE akti SET broj = `+sljedeciBrojAkta+` WHERE id = ? AND broj = 0`,
 		a.Sektor, a.Godina, a.Sektor, a.Godina, a.Sektor, a.Godina, a.ID)
 	if err != nil {
@@ -265,18 +285,7 @@ func (r *AktiRepository) OvjeriAktSaSkenom(ctx context.Context, a *models.Akt, d
 		ON CONFLICT(sektor, godina) DO UPDATE SET zadnji = MAX(zadnji, excluded.zadnji)`, a.Sektor, a.Godina, a.Broj); err != nil {
 		return fmt.Errorf("brojač akata: %w", err)
 	}
-	if dovrsi != nil {
-		dovrsi(a)
-	}
-	if sken != nil {
-		if err := r.upisiIzvornik(ctx, tx, sken); err != nil {
-			return err
-		}
-	}
-	if err := r.upisiAkt(ctx, tx, a); err != nil {
-		return err
-	}
-	return tx.Commit()
+	return nil
 }
 
 // drugeOvjereAkata su verzije akata u knjizi koje nose drugu ovjeru od one
