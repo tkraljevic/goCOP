@@ -244,6 +244,22 @@ func TestNepovezanaZaPomocnika(t *testing.T) {
 	if out.Nepovezana == "" || out.SadaCm != nil || *out.SadaQ != 12 || len(out.Zaslon) != 0 {
 		t.Errorf("nepovezana letva: %+v", out)
 	}
+	// u satu izdanja nije izmjereno: vrijeme zadnjeg mjerenja i izračunati broj
+	izdano := time.Date(2026, 12, 5, 6, 0, 0, 0, time.UTC)
+	kad := izdano.Add(-time.Hour)
+	out = pomocnik.IzdanjeLetve{Izdanje: pomocnik.Izdanje{Izdano: izdano}}
+	PrognozePomocnika{}.letvaIzdanja(&out, PregledLetve{Letva: "p-donja", Sada: map[string]float64{"vodostaj": 58},
+		SadaKad: kad, Izracunato: map[string]float64{"vodostaj": 94}}, nizoviIzdanja{}, nil)
+	if out.SadaKad == nil || !out.SadaKad.Equal(kad) || *out.SadaRacun != 94 || *out.SadaCm != 58 {
+		t.Errorf("nije izmjereno: %+v", out)
+	}
+	// zadnje mjerenje je staro, a izračunati se ne razlikuje: samo vrijeme
+	out = pomocnik.IzdanjeLetve{Izdanje: pomocnik.Izdanje{Izdano: izdano}}
+	PrognozePomocnika{}.letvaIzdanja(&out, PregledLetve{Letva: "p-donja", Sada: map[string]float64{"vodostaj": 58},
+		SadaKad: kad}, nizoviIzdanja{}, nil)
+	if out.SadaKad == nil || out.SadaRacun != nil {
+		t.Errorf("samo vrijeme: %+v", out)
+	}
 }
 
 // Letva odvojenog računa koje u izdanju nema stoji među letvama bez

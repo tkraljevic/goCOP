@@ -7,6 +7,8 @@ import (
 	"maps"
 	"math"
 	"slices"
+	"strconv"
+	"strings"
 	"time"
 
 	"gocop/internal/models"
@@ -75,11 +77,13 @@ func alatGetRain(iz IzvoriPrognoze) Alat {
 	return Alat{
 		Ime: "get_rain",
 		Opis: "Zovi za kišu po međuslivovima: koliko je palo, koliko se očekuje i upozorenje Jače oborine. " +
-			"Zbrojeve daje gotove (fell_24h_mm, fell_72h_mm, next_48h_mm, fell_last_7_days_mm), pa by_day ne " +
-			"zbrajaj; snijeg daje get_snow, led get_ice.",
+			"Zbrojeve daje gotove (fell_24h_mm, fell_72h_mm, next_48h_mm, fell_last_7_days_mm), pa mm_by_day ne " +
+			"zbrajaj. Porast letvi uz kišu je jednom u card.stations_rise, a uz sliv su samo imena letvi nizvodno " +
+			"(stations_below). Za jedan međusliv zadaj basin. Snijeg daje get_snow, led get_ice.",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
-			`"issued_at":{"type":"string","description":"sat izdanja, YYYY-MM-DDTHH:MM (naše vrijeme); zadano zadnje; mijenja samo issue, card je uvijek sadašnja"}},` +
+			`"issued_at":{"type":"string","description":"sat izdanja, YYYY-MM-DDTHH:MM (naše vrijeme); zadano zadnje; mijenja samo issue, card je uvijek sadašnja"},` +
+			`"basin":{"type":"string","description":"oznaka ili ime međusliva (npr. A ili Drava iznad Borla); zadano svi"}},` +
 			`"additionalProperties":false}`),
 		Izvedi: iz.getRain,
 	}
@@ -106,26 +110,22 @@ type KisaIzdanjaJa struct {
 	IssuedAt       time.Time       `json:"issued_at"`
 	DailyModelRain string          `json:"daily_model_rain,omitempty"`
 	WithoutRain    bool            `json:"computed_without_rain"`
+	ByDayMeans     string          `json:"mm_by_day_means"`
+	DaysFell       int             `json:"days_fell"`
+	DaysAhead      int             `json:"days_ahead"`
 	Basins         []SlivIzdanjaJa `json:"basins"`
 }
 
-// SlivIzdanjaJa je međusliv u izdanju
+// SlivIzdanjaJa je međusliv u izdanju. MmByDay je kiša po danu, ključ je
+// dan u kojem 24 sata završava (danKljucem), sažeto (sazeto.go)
 type SlivIzdanjaJa struct {
-	Basin     string      `json:"basin"`
-	Name      string      `json:"name,omitempty"`
-	Fell7dMm  float64     `json:"fell_last_7_days_mm"`
-	Next6dMm  float64     `json:"forecast_next_6_days_mm"`
-	DaysFell  int         `json:"days_fell"`
-	DaysAhead int         `json:"days_ahead"`
-	ByDay     []DanKiseJa `json:"by_day"`
-}
-
-// DanKiseJa je kiša jednog dana od izdanja: 24 sata do EndsAt; dan 0
-// završava u satu izdanja
-type DanKiseJa struct {
-	DayFromIssue int       `json:"day_from_issue"`
-	EndsAt       time.Time `json:"ends_at"`
-	Mm           float64   `json:"mm"`
+	Basin     string  `json:"basin"`
+	Name      string  `json:"name,omitempty"`
+	Fell7dMm  float64 `json:"fell_last_7_days_mm"`
+	Next6dMm  float64 `json:"forecast_next_6_days_mm"`
+	MmByDay   redom   `json:"mm_by_day,omitempty"`
+	DaysFell  int     `json:"days_fell,omitempty"`  // samo kad se razlikuje od issue.days_fell
+	DaysAhead int     `json:"days_ahead,omitempty"` // samo kad se razlikuje od issue.days_ahead
 }
 
 // KarticaKiseJa je kartica Jače oborine sada
@@ -134,65 +134,72 @@ type KarticaKiseJa struct {
 	RiseIssuedAt  *time.Time      `json:"rise_from_daily_forecast_issued_at,omitempty"`
 	AboveUsual    int             `json:"basins_above_usual"`
 	Basins        []SlivKarticeJa `json:"basins"`
+	Rise          []PorastJa      `json:"stations_rise,omitempty"` // svaka letva jednom
 	ThresholdNote string          `json:"thresholds"`
+	Years         int             `json:"threshold_years,omitempty"` // godine niza pragova, za sve međuslivove
 }
 
 // SlivKarticeJa je međusliv na kartici
 type SlivKarticeJa struct {
-	Basin        string     `json:"basin"`
-	Name         string     `json:"name,omitempty"`
-	HasData      bool       `json:"has_data"`
-	Fell24hMm    float64    `json:"fell_24h_mm"`
-	Fell72hMm    float64    `json:"fell_72h_mm"`
-	Next48hMm    float64    `json:"next_48h_mm"`
-	After48hMm   *float64   `json:"from_48_to_72h_mm,omitempty"`
-	Level        int        `json:"level"`
-	LevelLabel   string     `json:"level_label,omitempty"`
-	LevelColor   string     `json:"level_color"` // razina riječima: bez upozorenja, žuto, narančasto, crveno
-	Why          string     `json:"why,omitempty"`
-	HowRare      string     `json:"how_rare,omitempty"`
-	Thresholds24 *PragoviJa `json:"thresholds_24h_mm,omitempty"`
-	Thresholds72 *PragoviJa `json:"thresholds_72h_mm,omitempty"`
-	Years        int        `json:"threshold_years,omitempty"`
-	Rise         []PorastJa `json:"stations_rise,omitempty"`
+	Basin        string   `json:"basin"`
+	Name         string   `json:"name,omitempty"`
+	NoData       bool     `json:"no_data,omitempty"`
+	Fell24hMm    float64  `json:"fell_24h_mm"`
+	Fell72hMm    float64  `json:"fell_72h_mm"`
+	Next48hMm    float64  `json:"next_48h_mm"`
+	After48hMm   *float64 `json:"from_48_to_72h_mm,omitempty"`
+	Level        int      `json:"level"`
+	LevelColor   string   `json:"level_color"` // razina riječima: „bez upozorenja” ili „narančasto (jaka kiša)”
+	Why          string   `json:"why,omitempty"`
+	HowRare      string   `json:"how_rare,omitempty"`
+	Thresholds24 string   `json:"thresholds_24h_mm,omitempty"` // „10 / 20 / 30”: žuto / narančasto / crveno
+	Thresholds72 string   `json:"thresholds_72h_mm,omitempty"`
+	Years        int      `json:"threshold_years,omitempty"` // samo kad se razlikuje od card.threshold_years
+	Below        []string `json:"stations_below,omitempty"`  // imena letvi nizvodno; porast je u card.stations_rise
 }
 
-// PragoviJa su pragovi kartice: tri puta godišnje, jednom godišnje, jednom
-// u pet godina
-type PragoviJa struct {
-	ThreePerYear float64 `json:"three_times_a_year"`
-	OncePerYear  float64 `json:"once_a_year"`
-	OnceIn5Years float64 `json:"once_in_5_years"`
-}
-
-// PorastJa je porast letve uz kišu međusliva
+// PorastJa je porast letve uz kišu međusliva: najveći porast u dnevnoj
+// prognozi i kraj dana u kojem je, riječima („nedjelja 13. 12. u 14:00”)
 type PorastJa struct {
-	Code         string     `json:"code"`
-	Name         string     `json:"name"`
-	HasDaily     bool       `json:"has_daily_forecast"`
-	RiseCm       *float64   `json:"max_rise_cm,omitempty"`
-	DayFromIssue int        `json:"day_from_issue,omitempty"`
-	DayEndsAt    *time.Time `json:"day_ends_at,omitempty"`
+	Name    string   `json:"name"`
+	NoDaily bool     `json:"no_daily_forecast,omitempty"`
+	RiseCm  *float64 `json:"max_rise_cm,omitempty"`
+	Day     string   `json:"max_rise_by,omitempty"`
 }
 
 // bojeRazine su razine kiše riječima, od 0 do 3
 var bojeRazine = [4]string{"bez upozorenja", "žuto", "narančasto", "crveno"}
 
-// bojaRazine je razina kiše riječima; razina izvan 0–3 ostaje prazna
-func bojaRazine(r int) string {
+// bojaRazine je razina kiše riječima, s oznakom kartice u zagradi
+// („narančasto (jaka kiša)”); razina izvan 0–3 ostaje prazna
+func bojaRazine(r int, oznaka string) string {
 	if r < 0 || r >= len(bojeRazine) {
 		return ""
 	}
-	return bojeRazine[r]
+	if r == 0 || oznaka == "" {
+		return bojeRazine[r]
+	}
+	return bojeRazine[r] + " (" + oznaka + ")"
 }
 
+// PocetakUcestalosti je početak rečenice o učestalosti kiše; u alatu ostaje
+// samo „jednom godišnje” (isto kao prognoza.PocetakUcestalosti)
+const PocetakUcestalosti = "ovoliko kiše padne prosječno "
+
 // opisPragovaKise kaže što su pragovi kartice
-const opisPragovaKise = "Pragovi su koliko kiše na međuslivu padne prosječno tri puta godišnje (žuto), jednom " +
-	"godišnje (narančasto) i jednom u pet godina (crveno), iz niza ERA5 od 1990.; 0 znači da praga nema."
+const opisPragovaKise = "thresholds_24h_mm i thresholds_72h_mm su tri praga u mm, redom: koliko kiše na međuslivu " +
+	"padne prosječno tri puta godišnje (žuto) / jednom godišnje (narančasto) / jednom u pet godina (crveno), iz niza " +
+	"ERA5 od 1990. (threshold_years godina); 0 znači da praga nema."
+
+// upitKise je ulaz alata get_rain
+type upitKise struct {
+	IssuedAt string `json:"issued_at"`
+	Basin    string `json:"basin"`
+}
 
 // getRain: kiša izdanja i kartica Jače oborine
 func (iz IzvoriPrognoze) getRain(ctx context.Context, _ Korisnik, ulaz json.RawMessage) (any, error) {
-	var u upitPrognoze
+	var u upitKise
 	if err := procitajUlaz("get_rain", ulaz, &u); err != nil {
 		return nil, err
 	}
@@ -204,28 +211,79 @@ func (iz IzvoriPrognoze) getRain(ctx context.Context, _ Korisnik, ulaz json.RawM
 	if err != nil {
 		return nil, err
 	}
-	return OdgovorKise{Issue: kisaIzdanjaJa(k), Card: karticaKiseJa(k)}, nil
+	if u.Basin != "" {
+		if k, err = samoSliv(k, u.Basin); err != nil {
+			return nil, err
+		}
+	}
+	return odgovorKise(k, iz.sada()), nil
 }
 
-func kisaIzdanjaJa(k KisaSlivova) *KisaIzdanjaJa {
+// odgovorKise je odgovor get_rain; kad ne stane u razgovor, bez kiše po danima
+func odgovorKise(k KisaSlivova, sad time.Time) OdgovorKise {
+	out := OdgovorKise{Issue: kisaIzdanjaJa(k, sad), Card: karticaKiseJa(k, sad)}
+	if out.Issue != nil && znakova(out) > NajviseZnakovaSazetog {
+		bezKisePoDanima(out.Issue)
+	}
+	return out
+}
+
+// samoSliv ostavlja samo međusliv zadan oznakom ili imenom
+func samoSliv(k KisaSlivova, sliv string) (KisaSlivova, error) {
+	isti := func(oznaka, naziv string) bool {
+		return strings.EqualFold(oznaka, sliv) || strings.EqualFold(naziv, sliv)
+	}
+	izdanja := slices.DeleteFunc(slices.Clone(k.Izdanja), func(s KisaIzdanjaSliva) bool { return !isti(s.Sliv, s.Naziv) })
+	kartica := slices.DeleteFunc(slices.Clone(k.Kartica), func(s KisaKartice) bool { return !isti(s.Sliv, s.Naziv) })
+	if len(izdanja) == 0 && len(kartica) == 0 {
+		var imena []string
+		for _, s := range k.Kartica {
+			imena = append(imena, s.Sliv+" "+s.Naziv)
+		}
+		return k, fmt.Errorf("međusliva „%s” nema; međuslivovi su: %s", sliv, strings.Join(imena, ", "))
+	}
+	k.Izdanja, k.Kartica = izdanja, kartica
+	return k, nil
+}
+
+// bezKisePoDanima skida kišu po danima kad odgovor svih međuslivova ne stane
+// u razgovor (kad je kiša jaka posvuda); zbrojevi ostaju, a model iz
+// mm_by_day_means dozna kako doći do dana
+func bezKisePoDanima(iz *KisaIzdanjaJa) {
+	for i := range iz.Basins {
+		iz.Basins[i].MmByDay = nil
+	}
+	iz.ByDayMeans = "Kiša po danima je izostavljena da odgovor stane; zbrojevi su potpuni. Za kišu po danima " +
+		"jednog međusliva pozovi get_rain s basin."
+}
+
+func kisaIzdanjaJa(k KisaSlivova, sad time.Time) *KisaIzdanjaJa {
 	if k.Izdano.IsZero() {
 		return nil
 	}
 	out := &KisaIzdanjaJa{IssuedAt: k.Izdano.In(models.Zagreb), DailyModelRain: k.Racun, WithoutRain: k.BezKise,
+		ByDayMeans: "kiša u mm u 24 sata koja završavaju u " + k.Izdano.In(models.Zagreb).Format("15:04") +
+			" navedenoga dana; dani do danas su pali, poslije danas prognoza",
 		Basins: []SlivIzdanjaJa{}}
 	for _, s := range k.Izdanja {
-		out.Basins = append(out.Basins, slivIzdanjaJa(s, out.IssuedAt))
+		out.Basins = append(out.Basins, slivIzdanjaJa(s, out.IssuedAt, sad))
+	}
+	out.DaysFell, out.DaysAhead = najcesciDani(out.Basins)
+	for i := range out.Basins {
+		if b := &out.Basins[i]; b.DaysFell == out.DaysFell && b.DaysAhead == out.DaysAhead {
+			b.DaysFell, b.DaysAhead = 0, 0
+		}
 	}
 	return out
 }
 
 // slivIzdanjaJa zbraja palu kišu (dani ≤ 0, zadnjih 7) i prognoziranu
 // (dani 1–6) i daje dane redom
-func slivIzdanjaJa(s KisaIzdanjaSliva, izdano time.Time) SlivIzdanjaJa {
-	out := SlivIzdanjaJa{Basin: s.Sliv, Name: s.Naziv, ByDay: []DanKiseJa{}}
+func slivIzdanjaJa(s KisaIzdanjaSliva, izdano, sad time.Time) SlivIzdanjaJa {
+	out := SlivIzdanjaJa{Basin: s.Sliv, Name: s.Naziv, MmByDay: redom{}}
 	for _, d := range slices.Sorted(maps.Keys(s.Dani)) {
 		mm := s.Dani[d]
-		out.ByDay = append(out.ByDay, DanKiseJa{DayFromIssue: d, EndsAt: izdano.Add(time.Duration(d) * 24 * time.Hour), Mm: desetinka(mm)})
+		out.MmByDay = append(out.MmByDay, parRedom{danKljucem(izdano.Add(time.Duration(d)*24*time.Hour), sad), desetinka(mm)})
 		if d <= 0 {
 			out.Fell7dMm, out.DaysFell = out.Fell7dMm+mm, out.DaysFell+1
 		} else {
@@ -236,57 +294,89 @@ func slivIzdanjaJa(s KisaIzdanjaSliva, izdano time.Time) SlivIzdanjaJa {
 	return out
 }
 
+// najcesciDani je broj palih i prognoziranih dana koji ima najviše
+// međuslivova: on stoji jednom na vrhu, a uz međusliv samo kad je drukčiji
+func najcesciDani(b []SlivIzdanjaJa) (int, int) {
+	koliko := map[[2]int]int{}
+	var naj [2]int
+	for _, s := range b {
+		d := [2]int{s.DaysFell, s.DaysAhead}
+		if koliko[d]++; koliko[d] > koliko[naj] {
+			naj = d
+		}
+	}
+	return naj[0], naj[1]
+}
+
 // desetinka zaokružuje mm na desetinku, kao kartica
 func desetinka(v float64) float64 { return math.Round(v*10) / 10 }
 
-func karticaKiseJa(k KisaSlivova) KarticaKiseJa {
+func karticaKiseJa(k KisaSlivova, sad time.Time) KarticaKiseJa {
 	out := KarticaKiseJa{Error: k.Greska, Basins: []SlivKarticeJa{}, ThresholdNote: opisPragovaKise}
 	if !k.PorastIzdano.IsZero() {
 		t := k.PorastIzdano.In(models.Zagreb)
 		out.RiseIssuedAt = &t
 	}
+	vec := map[string]bool{}
+	godine := map[int]int{}
 	for _, s := range k.Kartica {
+		if s.Godina > 0 {
+			if godine[s.Godina]++; godine[s.Godina] > godine[out.Years] {
+				out.Years = s.Godina
+			}
+		}
 		out.Basins = append(out.Basins, slivKarticeJa(s))
 		if s.Razina > 0 {
 			out.AboveUsual++
+		}
+		for _, l := range s.Porast {
+			if !vec[l.Letva] {
+				vec[l.Letva] = true
+				out.Rise = append(out.Rise, porastJa(l, sad))
+			}
+		}
+	}
+	for i := range out.Basins {
+		if out.Basins[i].Years == out.Years {
+			out.Basins[i].Years = 0
 		}
 	}
 	return out
 }
 
 func slivKarticeJa(s KisaKartice) SlivKarticeJa {
-	out := SlivKarticeJa{Basin: s.Sliv, Name: s.Naziv, HasData: s.Ima, Fell24hMm: desetinka(s.Palo24),
-		Fell72hMm: desetinka(s.Palo72), Next48hMm: desetinka(s.Dolazi48), Level: s.Razina, LevelLabel: s.Oznaka,
-		LevelColor: bojaRazine(s.Razina),
-		Why:        s.Zasto, HowRare: s.Ucestalost, Thresholds24: pragoviJa(s.Prag24, s.Godina),
+	out := SlivKarticeJa{Basin: s.Sliv, Name: s.Naziv, NoData: !s.Ima, Fell24hMm: desetinka(s.Palo24),
+		Fell72hMm: desetinka(s.Palo72), Next48hMm: desetinka(s.Dolazi48), Level: s.Razina,
+		LevelColor: bojaRazine(s.Razina, s.Oznaka),
+		Why:        s.Zasto, HowRare: strings.TrimPrefix(s.Ucestalost, PocetakUcestalosti), Thresholds24: pragoviJa(s.Prag24, s.Godina),
 		Thresholds72: pragoviJa(s.Prag72, s.Godina), Years: s.Godina}
 	if s.Poslije48 != nil {
 		v := desetinka(*s.Poslije48)
 		out.After48hMm = &v
 	}
 	for _, l := range s.Porast {
-		out.Rise = append(out.Rise, porastJa(l))
+		out.Below = append(out.Below, l.Naziv)
 	}
 	return out
 }
 
-// pragoviJa su pragovi kartice; nil kad ih niz ne daje
-func pragoviJa(p [3]float64, godina int) *PragoviJa {
+// pragoviJa su pragovi kartice „10 / 20 / 30.5”; prazno kad ih niz ne daje
+func pragoviJa(p [3]float64, godina int) string {
 	if godina == 0 {
-		return nil
+		return ""
 	}
-	return &PragoviJa{ThreePerYear: desetinka(p[0]), OncePerYear: desetinka(p[1]), OnceIn5Years: desetinka(p[2])}
+	f := func(v float64) string { return strconv.FormatFloat(desetinka(v), 'f', -1, 64) }
+	return f(p[0]) + " / " + f(p[1]) + " / " + f(p[2])
 }
 
-func porastJa(l PorastSliva) PorastJa {
-	out := PorastJa{Code: l.Letva, Name: l.Naziv, HasDaily: l.Ima}
+func porastJa(l PorastSliva, sad time.Time) PorastJa {
+	out := PorastJa{Name: l.Naziv, NoDaily: !l.Ima}
 	if !l.Ima {
 		return out
 	}
-	out.RiseCm, out.DayFromIssue = zaokruzeno(&l.Cm), l.Dan
+	out.RiseCm = zaokruzeno(&l.Cm)
 	if !l.Kad.IsZero() {
-		t := l.Kad.In(models.Zagreb)
-		out.DayEndsAt = &t
+		out.Day = kadRijecima(l.Kad, sad)
 	}
 	return out
 }

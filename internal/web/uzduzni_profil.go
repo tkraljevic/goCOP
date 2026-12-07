@@ -58,6 +58,10 @@ type LetvaProfila struct {
 	// SadaIzmjereno i SadaIzracunato su natpisi uz „sada” letve koja u satu
 	// izdanja nije izmjerena (izmjerenoKad, izracunatoZa).
 	SadaIzmjereno, SadaIzracunato string
+	// isto kao brojevi, za alat profila: nula i nil kad je letva izmjerena u
+	// satu izdanja
+	sadaKad   time.Time
+	sadaRacun *float64
 }
 
 // ProfilCrta je jedna crta uzduž toka.
