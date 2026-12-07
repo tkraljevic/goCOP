@@ -178,7 +178,7 @@ func TestMjerenjaBezSitaISGreskom(t *testing.T) {
 	}
 	s := &Server{}
 	s.SetSitoPrognoze(sitoSGreskom{})
-	if s.sito == nil {
+	if s.trenutnoSito() == nil {
 		t.Error("poslužitelj nije zapamtio sito")
 	}
 }

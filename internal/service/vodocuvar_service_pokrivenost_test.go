@@ -238,7 +238,7 @@ func TestZadajZadatakOdbija(t *testing.T) {
 		za                      time.Time
 		poruka                  string
 	}{
-		{"prazan tekst", pero.ID.String(), "   ", time.Time{}, "upišite zadatak"},
+		{"prazan tekst", pero.ID.String(), "   ", time.Time{}, "upiši zadatak"},
 		{"prošli dan", pero.ID.String(), "obići nasip", time.Date(2020, time.January, 1, 0, 0, 0, 0, models.Zagreb), "prošli dan"},
 		{"predaleko unaprijed", pero.ID.String(), "obići nasip", time.Date(2100, time.January, 1, 0, 0, 0, 0, models.Zagreb), "najviše 30 dana"},
 		{"kriva oznaka", "nije-oznaka", "obići nasip", time.Time{}, "nepoznat vodočuvar"},

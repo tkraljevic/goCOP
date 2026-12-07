@@ -12,7 +12,7 @@ import (
 )
 
 func probniProfil() models.ProfilKorita {
-	return models.ProfilKorita{Datum: "2020-08-18", KotaNule: 80.450,
+	return models.ProfilKorita{Datum: "2021-07-09", KotaNule: 80.450,
 		Tocke: []models.TockaProfila{
 			{Stacionaza: 0, Visina: 86.45},   // lijeva obala, +600 cm
 			{Stacionaza: 100, Visina: 78.45}, // dno, -200 cm
@@ -134,22 +134,22 @@ func TestPresjekImaObjeOsi(t *testing.T) {
 
 // Presjek na očitanjima mora biti isti kao na kartici letve: spojen iz svih
 // snimaka. Prije se ondje birala jedna, pa je korito ispadalo niže nego što
-// jest — Batinina snimka iz 2020. lijevu obalu presijeca na +166 cm, a
-// spojena seže do +966. Vraćanje na jednu snimku ne bi ništa srušilo, samo
+// jest — novija snimka lijevu obalu presijeca nisko, a spojena seže do
+// vrha obale. Vraćanje na jednu snimku ne bi ništa srušilo, samo
 // bi tiho odrezalo pola korita.
 func TestOcitanjaCrtajuSpojeniPresjek(t *testing.T) {
-	stara := models.ProfilKorita{Datum: "2010-03-22", KotaNule: 80.45,
+	stara := models.ProfilKorita{Datum: "2011-04-17", KotaNule: 81.23,
 		Tocke: []models.TockaProfila{
-			{Stacionaza: 0, Visina: 90.11}, // lijeva obala do vrha, samo u staroj
-			{Stacionaza: 105, Visina: 82.11},
-			{Stacionaza: 200, Visina: 73.20},
-			{Stacionaza: 500, Visina: 89.25},
+			{Stacionaza: 0, Visina: 91.48}, // lijeva obala do vrha, samo u staroj
+			{Stacionaza: 98, Visina: 83.02},
+			{Stacionaza: 200, Visina: 74.06},
+			{Stacionaza: 500, Visina: 90.12},
 		}}
-	nova := models.ProfilKorita{Datum: "2020-08-18", KotaNule: 80.45, PomakM: 104.5,
+	nova := models.ProfilKorita{Datum: "2021-07-09", KotaNule: 81.23, PomakM: 97.5,
 		Tocke: []models.TockaProfila{
-			{Stacionaza: 0, Visina: 82.11}, // presječena na +166 cm
-			{Stacionaza: 95, Visina: 72.81},
-			{Stacionaza: 294, Visina: 89.24},
+			{Stacionaza: 0, Visina: 83.02}, // presječena nisko
+			{Stacionaza: 95, Visina: 73.64},
+			{Stacionaza: 294, Visina: 90.07},
 		}}
 	spoj := models.SpojiProfile([]models.ProfilKorita{stara, nova})
 	if !spoj.Spojen() {

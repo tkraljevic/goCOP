@@ -63,7 +63,7 @@ func (s *StationService) PostaviPolozaj(ctx context.Context, perms *models.UserP
 		return err
 	}
 	if st == nil {
-		return fmt.Errorf("vodomjerna postaja nije pronađena")
+		return fmt.Errorf("letva nije pronađena")
 	}
 	if err := s.ProvjeriIzmjenu(perms, st); err != nil {
 		return err
@@ -158,7 +158,7 @@ func (s *StationService) canEditSection(perms *models.UserPermissions, sectionCo
 		return err
 	}
 	if !s.sectionService.CanEditSection(perms, sec) {
-		return greskaOvlasti(fmt.Sprintf("nemate ovlasti za izmjenu mjerodavnih vodomjera na dionici %s", sectionCode))
+		return greskaOvlasti(fmt.Sprintf("nemaš ovlasti za izmjenu mjerodavnih letava na dionici %s", sectionCode))
 	}
 	return nil
 }
@@ -193,7 +193,7 @@ func (s *StationService) ProvjeriUnos(perms *models.UserPermissions, sectionCode
 		return s.canEditSection(perms, sectionCode)
 	}
 	if perms == nil || !perms.IsGlobalAdmin {
-		return greskaOvlasti("postaju izvan dionice može unijeti samo globalni administrator")
+		return greskaOvlasti("letvu izvan dionice može unijeti samo globalni administrator")
 	}
 	return nil
 }
@@ -203,7 +203,7 @@ func (s *StationService) ProvjeriUnos(perms *models.UserPermissions, sectionCode
 // vrijedi za svaku izmjenu postaje, i za vodotok.
 func (s *StationService) ProvjeriIzmjenu(perms *models.UserPermissions, station *models.Station) error {
 	if station == nil {
-		return fmt.Errorf("vodomjerna postaja nije pronađena")
+		return fmt.Errorf("letva nije pronađena")
 	}
 	return s.requireAnySectionAccess(perms, station.SectionCodes)
 }
@@ -214,7 +214,7 @@ func (s *StationService) ProvjeriIzmjenu(perms *models.UserPermissions, station 
 func (s *StationService) PostajaZaIzmjenu(ctx context.Context, perms *models.UserPermissions, stationID string) (string, error) {
 	id, err := uuid.Parse(strings.TrimSpace(stationID))
 	if err != nil {
-		return "", fmt.Errorf("vodomjerna postaja nije pronađena")
+		return "", fmt.Errorf("letva nije pronađena")
 	}
 	st, err := s.stationRepo.GetStationByID(ctx, id)
 	if err != nil {
@@ -228,7 +228,7 @@ func (s *StationService) PostajaZaIzmjenu(ctx context.Context, perms *models.Use
 
 // ErrNemaOvlasti stoji iza svake greške koja kaže da korisnik nema pravo na
 // radnju, da je web može odvojiti od neispravnog unosa (403, a ne 400).
-var ErrNemaOvlasti = errors.New("nemate ovlasti")
+var ErrNemaOvlasti = errors.New("nemaš ovlasti")
 
 // greskaOvlasti je poruka korisniku koji nema pravo na radnju
 type greskaOvlasti string
@@ -275,7 +275,7 @@ func (s *StationService) UpdateStation(ctx context.Context, perms *models.UserPe
 		return err
 	}
 	if existing == nil {
-		return fmt.Errorf("vodomjerna postaja nije pronađena")
+		return fmt.Errorf("letva nije pronađena")
 	}
 	if err := s.provjeriIzmjenuIPracenje(ctx, perms, station, existing); err != nil {
 		return err
@@ -314,7 +314,7 @@ func (s *StationService) UpdateStation(ctx context.Context, perms *models.UserPe
 
 	if s.sseBroker != nil {
 		s.sseBroker.Broadcast("stations",
-			fmt.Sprintf("Izmijenjena vodomjerna postaja %s", station.Name),
+			fmt.Sprintf("Izmijenjena letva %s", station.Name),
 			map[string]any{"station_id": station.ID.String()})
 	}
 	return nil
@@ -344,7 +344,7 @@ func podrijetloVode(station, existing *models.Station) {
 // briše se samo odlukom globalnog administratora, jer nestaje sa svih dionica.
 func (s *StationService) DeleteStation(ctx context.Context, perms *models.UserPermissions, id uuid.UUID) error {
 	if perms == nil || !perms.IsGlobalAdmin {
-		return fmt.Errorf("vodomjernu postaju iz registra može obrisati samo globalni administrator")
+		return fmt.Errorf("letvu iz registra može obrisati samo globalni administrator")
 	}
 	return s.stationRepo.DeleteStation(ctx, id)
 }
@@ -387,15 +387,15 @@ func (s *StationService) requireAnySectionAccess(perms *models.UserPermissions, 
 			return nil
 		}
 	}
-	return greskaOvlasti("nemate ovlasti za izmjenu ove vodomjerne postaje")
+	return greskaOvlasti("nemaš ovlasti za izmjenu ove letve")
 }
 
 func (s *StationService) validate(station *models.Station) error {
 	if station == nil {
-		return fmt.Errorf("podaci o postaji nedostaju")
+		return fmt.Errorf("podaci o letvi nedostaju")
 	}
 	if strings.TrimSpace(station.Name) == "" {
-		return fmt.Errorf("naziv vodomjerne postaje je obavezan")
+		return fmt.Errorf("naziv letve je obavezan")
 	}
 
 	// Pragovi moraju rasti od pripremnog stanja prema izvanrednom stanju —

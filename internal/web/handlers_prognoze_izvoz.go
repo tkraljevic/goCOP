@@ -241,7 +241,7 @@ func listPrognoze(k *xlsxw.Knjiga, z ZaglavljeIzvoza, data PrognozePageData, t T
 		izdaje = z.Centar
 	}
 	napomena := upozorenjaIzvoza(data, letve) + "Prognoza " + izdaje + ". " +
-		"Prvih dana računa satni lanac: vodostaj nizvodne postaje izvodi se iz uzvodnih, uz izmjereno vrijeme " +
+		"Prvih dana računa satni lanac: vodostaj nizvodne letve izvodi se iz uzvodnih, uz izmjereno vrijeme " +
 		"putovanja vala, i ispravlja prema zadnjem mjerenju. Dalje računa dnevni model (regresija i metoda " +
 		"analognih situacija), naučen na dnevnim vodostajima od 1901. Na Batini, Aljmašu, Vukovaru i Iloku do 96. sata rade oba, " +
 		"otprilike pola-pola. Koji je radio, kaže skriveni redak „model”. Tuđe prognoze u račun ne ulaze.\n" +
@@ -603,7 +603,7 @@ func listMetode(k *xlsxw.Knjiga, z ZaglavljeIzvoza, m PrognozeMetodaData) {
 	preko(T("Izvori podataka", xlsxw.Podnaslov), 22)
 	tekst("Mjerenja su s mjernih sustava Hrvatskih voda i sa stranica hidroloških službi susjednih država: " +
 		"ARSO (Slovenija), vizugy.hu i hydroinfo.hu (Mađarska), hidmet.gov.rs (Srbija), SHMÚ (Slovačka), eHYD, " +
-		"viadonau i noel.gv.at (Austrija), GKD i Pegelonline (Njemačka). Povijest stranih postaja dopunjena je iz " +
+		"viadonau i noel.gv.at (Austrija), GKD i Pegelonline (Njemačka). Povijest stranih letvi dopunjena je iz " +
 		"ICPDR-ova sustava DanubeHIS (licenca CC BY-NC-SA 4.0: izvedeni podaci samo za nekomercijalnu uporabu, uz " +
 		"navođenje izvora). Kiša: Open-Meteo (CC BY 4.0), povijest iz reanalize ERA5.")
 	tekst("Potpun opis metode, provjere i promjena modela: goCOP, Prognoze → O prognozi.")
@@ -611,7 +611,7 @@ func listMetode(k *xlsxw.Knjiga, z ZaglavljeIzvoza, m PrognozeMetodaData) {
 		tekst(m.Suradnja)
 	}
 
-	preko(T("Postaje", xlsxw.Podnaslov), 22)
+	preko(T("Letve", xlsxw.Podnaslov), 22)
 	if len(m.Letve) == 0 {
 		preko(T(m.BezLetvi, xlsxw.Tekst), 18)
 		return
@@ -622,12 +622,12 @@ func listMetode(k *xlsxw.Knjiga, z ZaglavljeIzvoza, m PrognozeMetodaData) {
 	}
 	uvod := "Uz ulaz satnog lanca stoje veličina, kašnjenje i prozor glačanja. Kašnjenje glavnog ulaza ide od " +
 		"male do velike vode. R je koeficijent korelacije računa s mjerenjima, a raspon pola širine raspona na " +
-		strings.Join(dosezi, " / ") + " h. Postaje bez satnog lanca imaju samo dnevni model. „Dnevni od” je dan " +
+		strings.Join(dosezi, " / ") + " h. Letve bez satnog lanca imaju samo dnevni model. „Dnevni od” je dan " +
 		"od kojeg na Dravi pri visokoj vodi računa dnevni model; pri niskoj i srednjoj to je 1. ili 2. dan. Na " +
 		"Batini, Aljmašu, Vukovaru i Iloku do 96. sata rade oba modela zajedno, a dalje dnevni."
 	preko(T(uvod, xlsxw.Tekst), visinaTeksta(uvod, int(sirina*1.1), 15, 0))
 	r := l.Redak()
-	l.Dodaj(T("Postaja", xlsxw.Zaglavlje), T("Satni lanac — ulazi", xlsxw.Zaglavlje), T("R", xlsxw.Zaglavlje),
+	l.Dodaj(T("Letva", xlsxw.Zaglavlje), T("Satni lanac — ulazi", xlsxw.Zaglavlje), T("R", xlsxw.Zaglavlje),
 		T("Raspon", xlsxw.Zaglavlje), T("Dnevni model — ulazi", xlsxw.Zaglavlje), T("Dnevni od", xlsxw.Zaglavlje))
 	l.Visina(r, 20)
 	crtica := func(s string) string {

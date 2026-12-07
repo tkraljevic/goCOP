@@ -205,24 +205,23 @@ func ewsSlanje(m Poruka) string {
 
 // ewsPosalji šalje svaku poruku zasebno i sprema kopiju u Poslano (osim
 // poruke BezKopije)
-func ewsPosalji(ctx context.Context, p Postavke, r Racun, poruke []Poruka) ([]error, error) {
+func ewsPosalji(ctx context.Context, p Postavke, r Racun, poruke []Poruka, javi func(i int, err error)) ([]error, error) {
 	greske := make([]error, len(poruke))
 	for i, m := range poruke {
 		o, err := ewsPozovi(ctx, p, r, ewsSlanje(m))
-		if err != nil {
-			if i == 0 {
-				return nil, err // veza ili prijava: nije poslano ništa
-			}
+		switch {
+		case err != nil && i == 0:
+			return nil, err // veza ili prijava: nije poslano ništa
+		case err != nil:
 			greske[i] = err
-			continue
-		}
-		if len(o.Poruke) == 0 || o.Poruke[0].Ishod != "Success" {
+		case len(o.Poruke) == 0 || o.Poruke[0].Ishod != "Success":
 			tekst := "Exchange nije potvrdio slanje"
 			if len(o.Poruke) > 0 && o.Poruke[0].Tekst != "" {
 				tekst = o.Poruke[0].Tekst
 			}
 			greske[i] = errors.New(tekst)
 		}
+		javi(i, greske[i])
 	}
 	return greske, nil
 }

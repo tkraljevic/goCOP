@@ -298,7 +298,7 @@ type StariNizOstao struct {
 
 func (e *StariNizOstao) Error() string {
 	return fmt.Sprintf("novi niz %s je zapisan, ali stari %s nije se dao maknuti iz mape, pa bi ga gradnja pročitala uz novi. "+
-		"Maknite ga ručno; ako je otvoren u drugom programu, npr. u Excelu, prvo ga zatvorite", e.Novi, e.Stari)
+		"Makni ga ručno; ako je otvoren u drugom programu, npr. u Excelu, prvo ga zatvori", e.Novi, e.Stari)
 }
 
 func (e *StariNizOstao) Unwrap() error { return e.Err }

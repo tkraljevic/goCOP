@@ -38,11 +38,11 @@ func tekstOgrade(mjeseci int, stari []string) string {
 	razdoblje := fmt.Sprintf("%d %s", mjeseci, models.UzBrojHR(mjeseci, "mjeseca", "mjeseca", "mjeseci"))
 	if len(stari) == 1 {
 		return fmt.Sprintf("Ovo računalo ne čuva tuđa očitanja starija od %s, a računalo %s ima stariji program koji to ne zna, "+
-			"pa bi stara očitanja moglo izgubiti. Dok se %s ne nadogradi, isključite ograničenje povijesti (povijest_mjeseci) "+
+			"pa bi stara očitanja moglo izgubiti. Dok se %s ne nadogradi, isključi ograničenje povijesti (povijest_mjeseci) "+
 			"u postavkama ovog računala.", razdoblje, stari[0], stari[0])
 	}
 	return fmt.Sprintf("Ovo računalo ne čuva tuđa očitanja starija od %s, a računala %s i %s imaju stariji program koji to ne zna, "+
-		"pa bi stara očitanja mogla izgubiti. Dok se ne nadograde, isključite ograničenje povijesti (povijest_mjeseci) "+
+		"pa bi stara očitanja mogla izgubiti. Dok se ne nadograde, isključi ograničenje povijesti (povijest_mjeseci) "+
 		"u postavkama ovog računala.",
 		razdoblje, strings.Join(stari[:len(stari)-1], ", "), stari[len(stari)-1])
 }

@@ -156,14 +156,14 @@ func TestUpisPostajeUzDionicu(t *testing.T) {
 		dionica string
 		greska  string
 	}{
-		{"bez podataka", globalAdmin(), nil, "", "podaci o postaji nedostaju"},
+		{"bez podataka", globalAdmin(), nil, "", "podaci o letvi nedostaju"},
 		{"tuđe područje", podrucje2, &models.Station{Name: "Novi vodokaz"}, "P.1.1",
-			"nemate ovlasti za izmjenu mjerodavnih vodomjera na dionici P.1.1"},
+			"nemaš ovlasti za izmjenu mjerodavnih letava na dionici P.1.1"},
 		{"bez ovlasti", nil, &models.Station{Name: "Novi vodokaz"}, "P.1.1",
-			"nemate ovlasti za izmjenu mjerodavnih vodomjera na dionici P.1.1"},
+			"nemaš ovlasti za izmjenu mjerodavnih letava na dionici P.1.1"},
 		{"nepostojeća dionica", globalAdmin(), &models.Station{Name: "Novi vodokaz"}, "P.1.9", service.ErrSectionNotFound.Error()},
 		{"izvan dionice bez globalne uprave", podrucje1, &models.Station{Name: "Novi vodokaz"}, "",
-			"postaju izvan dionice može unijeti samo globalni administrator"},
+			"letvu izvan dionice može unijeti samo globalni administrator"},
 	} {
 		err := o.svc.CreateStation(ctx, x.perms, x.postaja, x.dionica)
 		if err == nil || err.Error() != x.greska {
@@ -197,7 +197,7 @@ func TestBrisanjePostajeSamoGlobalniAdministrator(t *testing.T) {
 		{"uprava sektora", &models.UserPermissions{AdminSectors: map[string]bool{"P": true}}},
 	} {
 		if err := o.svc.DeleteStation(ctx, x.perms, st.ID); err == nil ||
-			err.Error() != "vodomjernu postaju iz registra može obrisati samo globalni administrator" {
+			err.Error() != "letvu iz registra može obrisati samo globalni administrator" {
 			t.Errorf("%s: %v", x.opis, err)
 		}
 		if got, err := o.svc.GetStation(ctx, st.ID); err != nil || got == nil {

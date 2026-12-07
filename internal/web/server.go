@@ -73,7 +73,8 @@ type Server struct {
 	prijaveGresaka *service.PrijavaGreskeService // prijave grešaka i prijedlozi s kukca u gornjoj traci
 	propisi        *service.PropisiService       // Dokumenti › Propisi, propisi_rute.go
 	pomocnik       Pomocnik                      // vrata /mcp i ključevi pomoćnika, pomocnik_mcp.go
-	ogranicenjeMCP *ogranicenjeUpita             // granica upita na /mcp
+	ogranicenjeMCP *ogranicenjeUpita             // granica upita na /mcp, po korisniku
+	odbijeniMCP    *ogranicenjeUpita             // odbijeni ključevi na /mcp, po adresi
 
 	stareLozinke *stareLozinke                                     // računi sa starom zajedničkom lozinkom, stare_lozinke.go
 	postavljanje *PostavljanjeHandler                              // stranica Postavljanje svježeg čvora
@@ -185,7 +186,7 @@ func (s *Server) JaviPostavljanje(addr string) {
 		port = ":" + p
 	}
 	if s.postavljanje.Svjez() {
-		log.Printf("Postavljanje: svjež čvor — na ovom računalu otvorite http://localhost%s/postavljanje, a iz lokalne mreže http://<adresa ovog računala>%s/postavljanje?kod=%s", port, port, s.postavljanje.KodPostavljanja())
+		log.Printf("Postavljanje: svjež čvor — na ovom računalu otvori http://localhost%s/postavljanje, a iz lokalne mreže http://<adresa ovog računala>%s/postavljanje?kod=%s", port, port, s.postavljanje.KodPostavljanja())
 	}
 	if n := s.postavljanje.CekaLozinki(); n > 0 {
 		log.Printf("Postavljanje: %d računa iz imenika ima privremenu lozinku — popis se preuzima jednom, u 24 sata od prvog punjenja, na ovom računalu na http://localhost%s/postavljanje/lozinke, a iz lokalne mreže na http://<adresa ovog računala>%s/postavljanje/lozinke?kod=%s", n, port, port, s.postavljanje.KodPostavljanja())
@@ -497,7 +498,7 @@ func templateFuncs() template.FuncMap {
 		// dionice sklanja broj dionica po hrvatskoj gramatici (1 dionica,
 		// 2-4 dionice, 5+ dionica), uz iznimku za brojeve 11-14
 		"postaje": func(n int) string {
-			return fmt.Sprintf("%d %s", n, models.UzBrojHR(n, "postaja", "postaje", "postaja"))
+			return fmt.Sprintf("%d %s", n, models.UzBrojHR(n, "letva", "letve", "letava"))
 		},
 		"dionice": func(n int) string {
 			return fmt.Sprintf("%d %s", n, models.UzBrojHR(n, "dionica", "dionice", "dionica"))
@@ -636,32 +637,9 @@ func NewServer(
 	// Parsiranje HTML predložaka iz ugrađenog embed.FS
 	tmplFuncs := templateFuncs()
 
-	templatesFS, err := fs.Sub(webassets.Files, "templates")
+	templates, err := ucitajPredloske(webassets.Files, tmplFuncs)
 	if err != nil {
-		return nil, fmt.Errorf("greška pri pristupu templates mapi: %w", err)
-	}
-
-	templates := make(map[string]*template.Template)
-
-	// Predlošci koji proširuju base.html
-	for _, page := range []string{"dashboard.html", "registri.html", "users.html", "user_detail.html", "user_form.html", "duty_form.html", "profile.html", "sections.html", "section_detail.html", "section_form.html", "territories.html", "county_form.html", "municipality_form.html", "municipality_detail.html", "stations.html", "station_detail.html", "station_form.html", "station_history.html", "station_history_form.html", "paket_pregled.html", "watercourses.html", "watercourse_detail.html", "watercourse_form.html", "slivovi.html", "kisomjer_form.html", "kisomjer.html", "karta.html", "structures.html", "structure_detail.html", "structure_form.html", "povezanost_objekata.html", "readings.html", "reading_history.html", "reading_form.html", "arhiva_ispravci.html", "moduli.html", "settings.html", "odrzavanje.html", "organizacija.html", "sector_form.html", "area_form.html", "contractor_form.html", "firme.html", "nazivi.html", "sudionici.html",
-		"administracija.html", "administracija_potrosnja.html", "administracija_potrosnja_snimka.html", "administracija_prijave.html", "administracija_prijava.html", "uvozi.html", "sinkronizacija.html", "pretplate.html", "baza.html", "baza_paket.html", "izvori.html", "uvoz_niza.html",
-		"dnevnici.html", "dnevnici_izbor.html", "administracija_potpisi.html", "prijave.html", "prijava_form.html", "prijava.html", "vodocuvar.html", "vodocuvar_list.html", "vodocuvar_kalendar.html", "posao.html", "dnevnik_form.html", "dnevnik.html", "dnevnik_cop.html", "dnevnik_cop_form.html", "dnevnik_list.html", "dnevnik_obracun.html", "dnevnik_dezurstva.html", "dnevnik_iors.html", "izvjesca.html", "izvjesce_form.html", "izvjesce.html", "sektorsko_form.html", "sektorsko.html", "obracun_postavke.html",
-		"sredstva.html", "katalog.html", "skladiste.html", "zaprimi.html", "potrebe_form.html", "potrebe.html", "dogadjanja.html", "skladiste_form.html", "promet_form.html", "promet.html", "gdje_ima.html", "na_terenu.html", "popisi.html", "popis_form.html", "popis.html", "pomoc.html", "prognoze.html", "prognoze_vrijeme.html", "prognoze_led.html", "prognoze_metoda.html", "prognoze_postavke.html", "prognoze_model.html", "prognoze_racun.html", "akti.html", "akt_form.html", "akt.html", "primatelji.html", "spranca.html", "posta_racun.html", "administracija_posta.html", "posta_sanducic.html", "posta_pismo.html", "posta_novo.html", "posta_potpis.html", "sektor.html", "administracija_opcije.html", "administracija_tema.html", "administracija_karte.html", "administracija_telemetrija.html", "imenik_exchange.html", "county_detail.html", "djelatnici_dezurstva.html", "odbijenica.html", "administracija_prijava_izvana.html", "propisi.html", "propis.html", "propis_izmjena.html", "propisi_ucitaj.html", "propisi_provjera.html", "propisi_provjera_izmjene.html", "propisi_slaganje.html", "propisi_ispravi.html", "propisi_stanja.html"} {
-		t, err := template.New("base.html").Funcs(tmplFuncs).ParseFS(templatesFS, DijeloviPredloska(page)...)
-		if err != nil {
-			return nil, fmt.Errorf("greška pri parsiranju predloška %s: %w", page, err)
-		}
-		templates[page] = t
-	}
-
-	// Samostalne stranice: prijava i ispis dnevnika
-	for _, page := range []string{"login.html", "login_pin.html", "dnevnik_ispis.html", "uparivanje.html", "postavljanje.html", "pocetne_lozinke.html"} {
-		t, err := template.New(page).Funcs(tmplFuncs).ParseFS(templatesFS, page)
-		if err != nil {
-			return nil, fmt.Errorf("greška pri parsiranju predloška %s: %w", page, err)
-		}
-		templates[page] = t
+		return nil, err
 	}
 
 	s := &Server{
@@ -1054,7 +1032,7 @@ func (s *Server) setupRoutes() {
 	prognozeH.SetKisomjeriModela(s.kisomjeriZaModel)
 	prognozeH.SetOpcije(s.opcije, func(ctx context.Context, p *models.UserPermissions, izmjena func(*models.Opcije)) error {
 		if s.akti == nil {
-			return fmt.Errorf("opcije se ne mogu spremiti na ovom čvoru")
+			return fmt.Errorf("opcije se ne mogu spremiti na ovom računalu")
 		}
 		return s.akti.IzmijeniOpcije(ctx, p, izmjena)
 	})
@@ -1114,7 +1092,7 @@ func (s *Server) setupRoutes() {
 	// administratora. Posao se traži pri pozivu jer ga main postavlja poslije ruta.
 	prognozeH.SetPripremaModela(func(ctx context.Context, p *poslovi.Posao) error {
 		if s.pripremaModela == nil {
-			return fmt.Errorf("priprema modela nije uključena na ovom čvoru")
+			return fmt.Errorf("priprema modela nije uključena na ovom računalu")
 		}
 		return s.pripremaModela(ctx, p)
 	}, func() bool { return s.pripremaModela != nil }, s.poslovi, s.templates["posao.html"])
@@ -1369,7 +1347,8 @@ func (s *Server) setupRoutes() {
 	// Sastajalište za WEB sync, isto bez prijave korisnika (ograda_signala.go)
 	s.mux.Handle("GET "+razmjena.PutSignala, ograditiSignal(http.HandlerFunc(s.handleSignal)))
 	// Brojke podataka stoje na početnoj stranici, pa su samo za prijavljene:
-	// uz zbrojeve nose i najviše izmjerene vodostaje.
+	// uz zbrojeve nose i najviše izmjerene vodostaje, ali samo računu koji
+	// vidi Očitanja (ShowBrojke).
 	s.mux.Handle("GET /podaci/brojke", s.authMiddleware(http.HandlerFunc(s.ShowBrojke)))
 	s.mux.Handle("GET /slivovi/kisomjer/new", s.authMiddleware(http.HandlerFunc(slivH.ShowKisomjerForm)))
 	s.mux.Handle("GET /slivovi/kisomjer/{code}/edit", s.authMiddleware(http.HandlerFunc(slivH.ShowKisomjerForm)))
@@ -1630,7 +1609,7 @@ func (s *Server) setupRoutes() {
 	s.mux.Handle("POST /administracija/ulaganje/pospremi", s.samoAdmin(http.HandlerFunc(uvozH.Pospremi)))
 	s.mux.Handle("POST /administracija/izdavanje/provjera", s.samoAdmin(http.HandlerFunc(uvozH.ProvjeriIzdanja)))
 	s.mux.Handle("POST /administracija/izdavanje", s.samoAdmin(http.HandlerFunc(uvozH.Izdaj)))
-	s.mux.Handle("GET /administracija/baza", s.authMiddleware(http.HandlerFunc(dbH.ShowMaintenance)))
+	s.mux.Handle("GET /administracija/baza", s.samoAdmin(http.HandlerFunc(dbH.ShowMaintenance)))
 	s.mux.Handle("POST /administracija/baza/sazmi", s.authMiddleware(http.HandlerFunc(dbH.HandleCompact)))
 	s.mux.Handle("POST /administracija/baza/vacuum", s.authMiddleware(http.HandlerFunc(dbH.HandleVacuum)))
 	s.mux.Handle("POST /administracija/baza/obnovi", s.authMiddleware(http.HandlerFunc(dbH.HandleReplay)))
@@ -1706,7 +1685,7 @@ func (s *Server) setupRoutes() {
 	s.mux.Handle("POST /api/peers/{node}/adrese", s.authMiddleware(http.HandlerFunc(settingsH.HandlePublicAddress)))
 	s.mux.Handle("GET /api/history/{entity}/{id}", s.authMiddleware(http.HandlerFunc(settingsH.HandleHistory)))
 	s.mux.Handle("POST /api/network/create", s.authMiddleware(http.HandlerFunc(settingsH.HandleCreateNetwork)))
-	s.mux.Handle("GET /api/network/members", s.authMiddleware(http.HandlerFunc(settingsH.HandleMembers)))
+	s.mux.Handle("GET /api/network/members", s.samoAdmin(http.HandlerFunc(settingsH.HandleMembers)))
 	s.mux.Handle("POST /api/network/members/{node}/revoke", s.authMiddleware(http.HandlerFunc(settingsH.HandleRevokeMember)))
 	s.mux.Handle("POST /api/network/members/{node}/ovlast", s.authMiddleware(http.HandlerFunc(settingsH.HandleIzdajOvlast)))
 	s.mux.Handle("POST /api/network/members/{node}/ovlast/opozovi", s.authMiddleware(http.HandlerFunc(settingsH.HandleOpozoviOvlast)))
@@ -1775,7 +1754,7 @@ func (s *Server) spremiSezonuLeda(ctx context.Context, p *models.UserPermissions
 // ništa se ne sprema
 func (s *Server) izmijeniOpcije(ctx context.Context, p *models.UserPermissions, izmjena func(*models.Opcije)) error {
 	if s.akti == nil {
-		return fmt.Errorf("opcije se ne mogu spremiti na ovom čvoru")
+		return fmt.Errorf("opcije se ne mogu spremiti na ovom računalu")
 	}
 	return s.akti.IzmijeniOpcije(ctx, p, izmjena)
 }
@@ -1862,7 +1841,7 @@ func trebaDezurnog(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		perms, _ := r.Context().Value(contextKeyPerms).(*models.UserPermissions)
 		if !perms.SmijeGeneriratiPrognozu() {
-			http.Error(w, "Prognozu rukom pokreću dežurni operater, voditelj centra, uprava sektora i globalni administrator. Ako vam treba odmah, javite dežurnom.", http.StatusForbidden)
+			http.Error(w, "Prognozu rukom pokreću dežurni operater, voditelj centra, uprava sektora i globalni administrator. Ako ti treba odmah, javi dežurnom.", http.StatusForbidden)
 			return
 		}
 		next.ServeHTTP(w, r)
@@ -1878,7 +1857,7 @@ func (s *Server) provjeriSesiju(w http.ResponseWriter, r *http.Request, sessionI
 	switch {
 	case err != nil && !sesijaNevaljana(err):
 		log.Printf("provjera sesije (%s %s): %v", r.Method, r.URL.Path, err)
-		http.Error(w, "Prijava se trenutno ne može provjeriti. Pokušajte ponovno za koji trenutak.", http.StatusInternalServerError)
+		http.Error(w, "Prijava se trenutno ne može provjeriti. Pokušaj ponovno za koji trenutak.", http.StatusInternalServerError)
 		return nil
 	case err != nil || view.User == nil:
 		obrisiNevaljanuSesiju(w, r, err)
@@ -1964,7 +1943,7 @@ func (s *Server) authMiddleware(next http.Handler) http.Handler {
 		}
 		r = r.WithContext(kontekstPrijave(r.Context(), view, visible, upisiTudjim, sessionID))
 		if mod := s.zatvorenModul(r, view.User, visible); mod != "" {
-			s.odbij(w, r, Odbijenica{Naslov: models.ModuleLabel(mod), Poruka: "Modul „" + models.ModuleLabel(mod) + "“ nije uključen za vaš račun."})
+			s.odbij(w, r, Odbijenica{Naslov: models.ModuleLabel(mod), Poruka: "Modul „" + models.ModuleLabel(mod) + "“ nije uključen za tvoj račun."})
 			return
 		}
 
@@ -2284,7 +2263,16 @@ func (s *Server) SetKvaroviMjerila(k KvaroviMjerila) { s.kvarovi = k }
 // SetSitoPrognoze daje stranici Prognoze sito očitanja: što prognoza ne
 // uzima kao mjerenje, ne ulazi ni u srednjak dana letvi iz susjeda ni u
 // jutro i mjerilo uzdužnog profila.
-func (s *Server) SetSitoPrognoze(k SitoOcitanja) { s.sito = k }
+// Isto sito čisti i krajnosti iz očitanja na stranici letve i u
+// get_station.
+func (s *Server) SetSitoPrognoze(k SitoOcitanja) {
+	s.sito = k
+	s.readingService.SetSitoKrajnosti(sitoKrajnosti(s.trenutnoSito))
+}
+
+// trenutnoSito je sito koje poslužitelj sada ima; krajnosti ga pitaju pri
+// svakom čitanju.
+func (s *Server) trenutnoSito() SitoOcitanja { return s.sito }
 
 // SetPricuvno daje poslužitelju račun pričuvnog Excela prognoze (veze iz
 // arhive i predupis tuđih prognoza); bez njega se Excel ne nudi.
@@ -2468,7 +2456,7 @@ func (s *Server) PostaviIzvor(i arhiva.Izvor) ([]string, error) {
 func (s *Server) IzgradiLetvu(letva string, zapisi io.Writer) (arhiva.Izvjestaj, error) {
 	var iz arhiva.Izvjestaj
 	if s.podaciDir == "" {
-		return iz, fmt.Errorf("ovaj čvor nema stablo s izvornim datotekama")
+		return iz, fmt.Errorf("ovo računalo nema stablo s izvornim datotekama")
 	}
 	if s.arhivaPut == "" {
 		return iz, fmt.Errorf("nije poznato gdje arhiva stoji")

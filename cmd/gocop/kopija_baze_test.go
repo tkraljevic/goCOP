@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -29,10 +30,13 @@ func kopijeBaze(t *testing.T, baza string) []string {
 	return k
 }
 
-// Prvo pokretanje novog izdanja kopira bazu i WAL, s imenom prethodnog
-// izdanja; isto izdanje poslije ne kopira ništa.
+// Prvo pokretanje novog izdanja kopira bazu s imenom prethodnog izdanja,
+// kao jednu datoteku u kojoj je i sve iz WAL-a; baza i njezin WAL ostaju
+// netaknuti. Isto izdanje poslije ne kopira ništa.
 func TestKopijaPrijeNadogradnje(t *testing.T) {
-	baza := bazaZaKopiju(t)
+	baza := filepath.Join(t.TempDir(), "gocop.db")
+	upisiBazuSWalom(t, baza, 50)
+	izvor := sadrzajBaze(t, baza)
 	if err := os.WriteFile(filepath.Join(filepath.Dir(baza), izdanjeBazeDatoteka), []byte("0.0.68-alfa\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -41,11 +45,9 @@ func TestKopijaPrijeNadogradnje(t *testing.T) {
 	if err != nil || len(kopije) != 1 || filepath.Base(kopije[0]) != "gocop-20261126-070000-0.0.68-alfa.db" {
 		t.Fatalf("kopije %q, %v", kopije, err)
 	}
-	kopija := kopije[0]
-	for nastavak, ocekivano := range map[string]string{"": "baza", "-wal": "wal"} {
-		if b, err := os.ReadFile(kopija + nastavak); err != nil || string(b) != ocekivano {
-			t.Errorf("kopija%s: %q %v", nastavak, b, err)
-		}
+	provjeriJednuDatoteku(t, kopije[0], 50)
+	if !reflect.DeepEqual(sadrzajBaze(t, baza), izvor) {
+		t.Error("kopija je promijenila bazu ili njezin WAL")
 	}
 	if b, err := os.ReadFile(filepath.Join(filepath.Dir(baza), izdanjeBazeDatoteka)); err != nil || strings.TrimSpace(string(b)) != "0.0.69-alfa" {
 		t.Errorf("zapamćeno izdanje %q, %v", b, err)
@@ -223,11 +225,7 @@ func TestOstaviNajnovijeBezMape(t *testing.T) {
 func TestKopijaBazeSadrzaja(t *testing.T) {
 	baza := bazaZaKopiju(t)
 	mapa := filepath.Dir(baza)
-	for put, sadrzaj := range map[string]string{putSadrzaja(baza): "popis", putSadrzaja(baza) + "-wal": "wal popisa"} {
-		if err := os.WriteFile(put, []byte(sadrzaj), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
+	upisiBazuSWalom(t, putSadrzaja(baza), 7)
 	sada := time.Date(2026, 11, 27, 6, 0, 0, 0, time.UTC)
 	// Postava je glavnu bazu kopirala prije minutu
 	if err := os.MkdirAll(filepath.Join(mapa, mapaKopija), 0o700); err != nil {
@@ -244,11 +242,7 @@ func TestKopijaBazeSadrzaja(t *testing.T) {
 	if err != nil || len(kopije) != 1 || filepath.Base(kopije[0]) != "sadrzaj-20261127-060000-nepoznato.db" {
 		t.Fatalf("kopije %q, %v", kopije, err)
 	}
-	for nastavak, ocekivano := range map[string]string{"": "popis", "-wal": "wal popisa"} {
-		if b, err := os.ReadFile(kopije[0] + nastavak); err != nil || string(b) != ocekivano {
-			t.Errorf("kopija sadržaja%s: %q %v", nastavak, b, err)
-		}
-	}
+	provjeriJednuDatoteku(t, kopije[0], 7)
 	if n := len(kopijeBaze(t, baza)); n != 1 {
 		t.Errorf("kopija glavne baze %d, želim samo Postavinu", n)
 	}

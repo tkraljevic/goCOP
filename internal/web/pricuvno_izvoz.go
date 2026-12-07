@@ -22,7 +22,7 @@ func (h *PrognozeHandler) SetPricuvno(f func(ctx context.Context) (prognoza.Pric
 	h.pricuvno = f
 }
 
-// Stupci su isti na listovima „Naše postaje” i „Unos”: dan d je u stupcu
+// Stupci su isti na listovima „Naše letve” i „Unos”: dan d je u stupcu
 // pricuvniStupac+d, pa formule na oba lista gledaju isti stupac.
 const pricuvniStupac = 3
 
@@ -36,7 +36,7 @@ func (h *PrognozeHandler) IzvoziPricuvno(w http.ResponseWriter, r *http.Request)
 		p, ok = h.pricuvno(r.Context())
 	}
 	if !ok {
-		http.Error(w, "Pričuvni izračun nije uključen na ovom čvoru (nema arhive vodostaja).", http.StatusNotFound)
+		http.Error(w, "Pričuvni izračun nije uključen na ovom računalu (nema arhive vodostaja).", http.StatusNotFound)
 		return
 	}
 	postaje := h.postaje(r.Context())
@@ -71,13 +71,13 @@ func PricuvniExcel(p prognoza.PricuvniPodaci, ime func(string) string) *xlsxw.Kn
 
 func knjigaPricuvno(p prognoza.PricuvniPodaci, ime func(string) string) *xlsxw.Knjiga {
 	k := &xlsxw.Knjiga{}
-	nase := k.NoviList("Naše postaje")
+	nase := k.NoviList("Naše letve")
 	unos := k.NoviList("Unos")
 	veze := k.NoviList("Veze")
 	kako := k.NoviList("Kako")
 	izdano := p.Sada.In(models.Zagreb).Format("2.1.2006. u 15:04")
 
-	// Naše postaje se slažu nakon Unosa i Veza jer formule gledaju njihove retke.
+	// Naše letve se slažu nakon Unosa i Veza jer formule gledaju njihove retke.
 	adresaUnosa := listUnosPricuvno(unos, p, ime, izdano)
 	vezeLetve := listVezePricuvno(veze, p, ime)
 	listNasePricuvno(nase, p, ime, izdano, adresaUnosa, vezeLetve)
@@ -99,7 +99,7 @@ func naslovDanaPricuvno(dani []time.Time) []xlsxw.Celija {
 }
 
 // listUnosPricuvno puni list „Unos”: tuđe letve po danima, u 7 h. Vraća
-// redak svake letve, za formule na listu „Naše postaje”.
+// redak svake letve, za formule na listu „Naše letve”.
 func listUnosPricuvno(unos *xlsxw.List, p prognoza.PricuvniPodaci, ime func(string) string, izdano string) map[string]int {
 	unos.Dodaj(xlsxw.T("Pričuvni izračun — unos tuđih prognoza", xlsxw.Naslov))
 	unos.Dodaj(xlsxw.T("Vodostaj u cm na nuli letve, u 7 h. Žuta polja su za unos; program ih je popunio onim što je znao "+
@@ -215,7 +215,7 @@ func celijePravcaPricuvno(v prognoza.PricuvnaVeza) []xlsxw.Celija {
 }
 
 // formulePricuvno zna gdje stoji koja letva, pa slaže Excelove formule
-// putova za list „Naše postaje”.
+// putova za list „Naše letve”.
 type formulePricuvno struct {
 	redNase     map[string]int // redak vrijednosti naše letve
 	adresaUnosa map[string]int // redak tuđe letve na listu „Unos”
@@ -268,7 +268,7 @@ func (f formulePricuvno) dan(letva string, vezeLetve []pricuvnaVezaRed, d int) (
 	return formula, tekst
 }
 
-// listNasePricuvno puni list „Naše postaje”: za svaku našu letvu redak
+// listNasePricuvno puni list „Naše letve”: za svaku našu letvu redak
 // vrijednosti po danu i ispod njega redak „iz” s opisom puta.
 func listNasePricuvno(nase *xlsxw.List, p prognoza.PricuvniPodaci, ime func(string) string, izdano string,
 	adresaUnosa map[string]int, vezeLetve map[string][]pricuvnaVezaRed) {
@@ -340,7 +340,7 @@ func listKakoPricuvno(kako *xlsxw.List, izdano string) {
 		"1. Na listu „Unos” upiši vodostaje tuđih letvi u 7 h po danima: srpske iz biltena hidmet.gov.rs (Bezdan, Apatin, " +
 			"Bogojevo, Bačka Palanka), mađarske s hydroinfo.hu (Mohács, Drávaszabolcs, Barcs te mađarska prognoza Botova, " +
 			"Terezina Polja, Donjeg Miholjca, Belišća i Osijeka). Što ne znaš, ostavi prazno.",
-		"2. List „Naše postaje” odmah računa naše letve. Za svaku uzima prvi put s lista „Veze” za koji su svi ulazi " +
+		"2. List „Naše letve” odmah računa naše letve. Za svaku uzima prvi put s lista „Veze” za koji su svi ulazi " +
 			"upisani, i ispod vrijednosti piše iz čega je i ± koliko ta veza obično griješi.",
 		"3. Pomak (list „Veze”, žuto) je današnja razlika mjerenja i pravca. Kad znaš današnje stanje letve, a prvi dan " +
 			"izračuna mu ne odgovara, promijeni pomak da se slože.",

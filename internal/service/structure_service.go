@@ -212,7 +212,7 @@ func (s *StructureService) Create(ctx context.Context, perms *models.UserPermiss
 		return err
 	}
 	if !s.CanEdit(perms, st) {
-		return errors.New("nemate pravo dodavati objekte u to područje")
+		return errors.New("nemaš pravo dodavati objekte u to područje")
 	}
 	if existing, _ := s.repo.GetByCode(ctx, st.Code); existing != nil {
 		return fmt.Errorf("objekt sa šifrom %s već postoji", st.Code)
@@ -229,7 +229,7 @@ func (s *StructureService) Update(ctx context.Context, perms *models.UserPermiss
 		return errors.New("objekt nije pronađen")
 	}
 	if !s.CanEdit(perms, current) {
-		return errors.New("nemate pravo uređivati ovaj objekt")
+		return errors.New("nemaš pravo uređivati ovaj objekt")
 	}
 	if st.Code == "" {
 		st.Code = current.Code
@@ -243,7 +243,7 @@ func (s *StructureService) Update(ctx context.Context, perms *models.UserPermiss
 	// premještaj u drugo područje traži pravo i ondje; tko objekt uređuje po
 	// dionici, ne premješta ga
 	if (st.AreaID != current.AreaID || st.SectorID != current.SectorID) && !s.CanEdit(perms, st) {
-		return errors.New("nemate pravo premjestiti objekt u to područje")
+		return errors.New("nemaš pravo premjestiti objekt u to područje")
 	}
 	return s.repo.UpdateStructure(ctx, st)
 }
@@ -257,7 +257,7 @@ func (s *StructureService) Delete(ctx context.Context, perms *models.UserPermiss
 		return errors.New("objekt nije pronađen")
 	}
 	if !s.CanEdit(perms, current) {
-		return errors.New("nemate pravo brisati ovaj objekt")
+		return errors.New("nemaš pravo brisati ovaj objekt")
 	}
 	return s.repo.DeleteStructure(ctx, id)
 }

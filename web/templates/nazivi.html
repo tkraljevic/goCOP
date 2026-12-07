@@ -39,7 +39,7 @@
         <div class="naz-znak-opis">
           <p class="naz-znak-naslov">{{if .Terms.HasLogo}}Vlastiti znak{{else}}Ugrađeni znak{{end}}</p>
           <p class="form-help">SVG, PNG, JPEG ili WebP do 512 KB; pokazuje se u zaglavlju, na prijavi i pri uparivanju, na svim računalima. Najbolje vodoravan znak s prozirnom pozadinom.</p>
-          {{if .Terms.ZnakNijeZaWord}}<p class="form-help c-upozorenje">Znak je u SVG-u, pa ga Word ne prikazuje: izvješća izlaze na memorandumu bez znaka. Za znak i u izvješćima unesite PNG ili JPEG.</p>{{end}}
+          {{if .Terms.ZnakNijeZaWord}}<p class="form-help c-upozorenje">Znak je u SVG-u, pa ga Word ne prikazuje: izvješća izlaze na memorandumu bez znaka. Za znak i u izvješćima unesi PNG ili JPEG.</p>{{end}}
           <div class="naz-znak-radnje">
             <label class="btn btn-link naz-datoteka" for="t-logo">Učitaj znak</label>
             <input type="file" id="t-logo" name="logo" class="naz-skriveno" accept="image/svg+xml,image/png,image/jpeg,image/webp">
@@ -49,10 +49,10 @@
         </div>
       </div>
       <div class="naz-prijava">
-        <div class="form-group list-polje">{{icon "file-text"}}<label class="form-label" for="t-login-info">Tekst na stranici prijave</label><textarea id="t-login-info" name="login_info" class="form-control" rows="3" placeholder="npr. Prijavljujete se korisničkim imenom iz imenika djelatnika. Račun otvara administrator vašeg centra.">{{.Terms.LoginInfo}}</textarea></div>
+        <div class="form-group list-polje">{{icon "file-text"}}<label class="form-label" for="t-login-info">Tekst na stranici prijave</label><textarea id="t-login-info" name="login_info" class="form-control" rows="3" placeholder="npr. Prijavljuješ se korisničkim imenom iz imenika djelatnika. Račun otvara administrator tvog centra.">{{.Terms.LoginInfo}}</textarea></div>
         <div class="naz-prijava-pregled" aria-live="polite">
           <span class="naz-prijava-oznaka">Ovako izgleda na prijavi</span>
-          <span id="t-login-pregled">{{with .Terms.LoginInfo}}{{.}}{{else}}Prijavljujete se korisničkim imenom iz imenika djelatnika.{{end}}</span>
+          <span id="t-login-pregled">{{with .Terms.LoginInfo}}{{.}}{{else}}Prijavljuješ se korisničkim imenom iz imenika djelatnika.{{end}}</span>
         </div>
       </div>
       <p class="form-help">Stoji ispod obrasca prijave, iznad kontakta administratora. Prazno daje kratku zadanu uputu.</p>
@@ -105,7 +105,7 @@
 // samo kao tekst
 (function () {
   var t = document.getElementById('t-login-info'), p = document.getElementById('t-login-pregled');
-  var zadano = 'Prijavljujete se korisničkim imenom iz imenika djelatnika.';
+  var zadano = 'Prijavljuješ se korisničkim imenom iz imenika djelatnika.';
   t.addEventListener('input', function () { p.textContent = t.value.trim() || zadano; });
   var f = document.getElementById('t-logo'), ime = document.getElementById('t-logo-ime');
   f.addEventListener('change', function () { ime.textContent = f.files.length ? f.files[0].name : ''; });

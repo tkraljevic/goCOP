@@ -98,7 +98,7 @@ func TestIstiDiskJednom(t *testing.T) {
 	n := NoviNadzor(m, d.javi, mjestaCvora...)
 	n.Provjeri()
 	u := upozorenja(n)
-	o := "Na disku s bazom, arhivom i paketima ostalo je 8,2 GB (6 % diska). Oslobodite mjesto ili premjestite arhivu na drugi disk."
+	o := "Na disku s bazom, arhivom i paketima ostalo je 8,2 GB (6 % diska). Oslobodi mjesto ili premjesti arhivu na drugi disk."
 	if len(u) != 1 || u[0] != o {
 		t.Fatalf("upozorenja %q, očekivano jedno: %q", u, o)
 	}
@@ -114,7 +114,7 @@ func TestIstiDiskJednom(t *testing.T) {
 	// kad je i drugi disk pun, upozorenja su dva, redom kojim su mjesta zadana
 	m.postavi("/vodostaji", Mjera{Disk: "sdb", Ukupno: 2e12, Slobodno: 150e9})
 	n.Provjeri()
-	if u := upozorenja(n); len(u) != 2 || !strings.HasPrefix(u[1], "Na disku s izvornim datotekama arhive ostalo je 150 GB (7 % diska). Oslobodite mjesto ili premjestite izvorne datoteke arhive") {
+	if u := upozorenja(n); len(u) != 2 || !strings.HasPrefix(u[1], "Na disku s izvornim datotekama arhive ostalo je 150 GB (7 % diska). Oslobodi mjesto ili premjesti izvorne datoteke arhive") {
 		t.Errorf("dva diska: %q", u)
 	}
 }

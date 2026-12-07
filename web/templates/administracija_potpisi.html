@@ -35,7 +35,7 @@
     <dt>Vrijedi do</dt><dd>{{formatDate (localTime .Izdavatelj.NotAfter)}}</dd>
     <dt>Otisak</dt><dd class="mono">{{.IzdavateljOt}}</dd>
   </dl>
-  <p class="form-help">Dodajte ga među pouzdane izdavatelje na računalima koja otvaraju potpisane PDF-ove, pa čitač uz „potpis valjan” pokaže i „izdavatelj pouzdan”.</p>
+  <p class="form-help">Dodaj ga među pouzdane izdavatelje na računalima koja otvaraju potpisane PDF-ove, pa čitač uz „potpis valjan” pokaže i „izdavatelj pouzdan”.</p>
   <div class="tel-gumbi"><a href="/potpis/izdavatelj.pem" class="btn btn-link">Preuzmi certifikat izdavatelja (PEM)</a></div>
   {{else}}<p class="form-help">Izdavatelj nije spreman: računalo nema ključ.</p>{{end}}
 </section>
@@ -66,7 +66,7 @@
   <div class="table-responsive"><table class="data-table pot-tablica"><thead><tr><th>Osoba</th><th>Funkcija</th><th>Sektor</th><th>Stanje računa</th><th>Izdao</th><th>Vrijedi do</th><th>Otisak</th></tr></thead><tbody>
   {{range .Kljucevi}}<tr><td>{{if .UserID}}<a href="/users/{{.UserID}}">{{.Ime}}</a>{{else}}{{.Ime}}{{end}}</td><td>{{.Funkcija}}</td><td>{{.Sektor}}</td><td>{{if eq .Racun "aktivan"}}<span class="rac-cip dobro">aktivan</span>{{else if .Racun}}<span class="rac-cip pozor">{{.Racun}}</span>{{else}}—{{end}}</td><td>{{.Izdao}}</td><td>{{formatDate (localTime .Do)}}{{if .Istekao}} <span class="rac-cip pozor">istekao</span>{{end}}</td><td class="mono">{{.Otisak}}</td></tr>{{end}}
   </tbody></table></div>
-  <p class="form-help">Kad osoba ode, isključite joj prijavu na kartonu; poništavanje lozinke uklanja i ključ.</p>
+  <p class="form-help">Kad osoba ode, isključi joj prijavu na kartonu; poništavanje lozinke uklanja i ključ.</p>
   {{else}}<p class="form-help">Nitko još nije napravio ključ; svatko ga pravi sam u svom profilu.</p>{{end}}
   <p class="form-help">Privatni ključevi nisu ovdje ni igdje u čitljivom obliku: zaključani su lozinkom osobe. Administrator ključ ne može ni napraviti ni upotrijebiti umjesto osobe.</p>
 </section>

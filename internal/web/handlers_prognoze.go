@@ -304,6 +304,24 @@ type CelijaDana struct {
 	Kombinacija    bool
 	Slabija        bool
 	Razina, Moguce string
+	// doseg je dokle prognoza letve ide, u satima: kaže zašto je dan prazan
+	doseg int
+}
+
+// ZastoPrazno je naslov crtice dana bez vrijednosti: zašto prognoze nema.
+// Objašnjenje stoji i u „Kako čitati karticu”, ali dežurni gleda crticu.
+func (c CelijaDana) ZastoPrazno() string {
+	doseg := ""
+	if c.doseg > 0 {
+		doseg = " (+" + strconv.Itoa(c.doseg) + " h)"
+	}
+	switch {
+	case c.BezDnevne:
+		return "Dnevne prognoze u ovom izdanju nema, a satna ne seže do ovog dana" + doseg
+	case c.doseg > 0:
+		return "Prognoza ove letve ne seže do ovog dana" + doseg
+	}
+	return "Za ovaj dan prognoze nema"
 }
 
 // OznakaModela je slovo uz vrijednost prognoze koje kaže iz čega je (Odluke
@@ -326,7 +344,7 @@ func (c CelijaDana) Oznaka() OznakaModela {
 	case c.IzSusjeda:
 		return oznakaSusjeda
 	case c.IzSatne:
-		return OznakaModela{Tekst: "s", Naslov: "satna prognoza: dnevni model u ovom izdanju nije računao", Upozorenje: true}
+		return OznakaModela{Tekst: "s", Naslov: "samo satna prognoza; dnevna ovaj put nije izračunata, pa je ovaj dan manje pouzdan", Upozorenje: true}
 	}
 	return oznakaSatnog
 }
@@ -335,7 +353,7 @@ var (
 	oznakaSatnog      = OznakaModela{Tekst: "s", Naslov: "iz satnog lanca"}
 	oznakaDnevnog     = OznakaModela{Tekst: "d", Naslov: "iz dnevnog modela"}
 	oznakaKombinacije = OznakaModela{Tekst: "ds", Naslov: "satni lanac i dnevni model zajedno"}
-	oznakaSusjeda     = OznakaModela{Tekst: "p", Naslov: "iz susjednih postaja s dnevnim modelom; raspon je procijenjen iz susjeda"}
+	oznakaSusjeda     = OznakaModela{Tekst: "p", Naslov: "iz susjednih letvi s dnevnim modelom; raspon je procijenjen iz susjeda"}
 )
 
 // Model kaže koji je model dao vrijednost dana, za skriveni redak izvoza.
@@ -648,7 +666,7 @@ func (h *PrognozeHandler) zaglavlje(r *http.Request) PrognozePageData {
 // nacin bira model po danu (models.Prognoza…), isti za tablicu i grafove.
 func (h *PrognozeHandler) podaci(r *http.Request, nacin string) PrognozePageData {
 	data := h.zaglavlje(r)
-	data.NacinPrikaza = models.OpisNacinaPrognoze(nacin)
+	data.NacinPrikaza = models.NatpisNacinaPrognoze(nacin)
 	c := h.citacZahtjeva(r)
 	if c == nil {
 		data.Nema, data.Razlog = true, "Baza prognoza nije otvorena."
@@ -773,7 +791,7 @@ func trajanjeKruga(d time.Duration) string {
 func (h *PrognozeHandler) Generiraj(w http.ResponseWriter, r *http.Request) {
 	u := h.uvoznik()
 	if u == nil {
-		redirectWith(w, r, "/prognoze/postavke#generiraj", "error", "Preuzimanje vodostaja nije uključeno na ovom čvoru.")
+		redirectWith(w, r, "/prognoze/postavke#generiraj", "error", "Preuzimanje vodostaja nije uključeno na ovom računalu.")
 		return
 	}
 	if u.UTijeku() {
@@ -1712,6 +1730,7 @@ func celijeDana(letva string, odDana int, l PregledLetve, ciljevi []int64, dnevn
 			q, imaQ = l.SatnoQ[t]
 		}
 		c.IzSatne, c.BezDnevne = zamjenaDnevne(bez, imaSatni, k+1, odDana)
+		c.doseg = l.Doseg
 		if imaQ {
 			c.Q = brojHRf(q.Vrijednost, 0)
 			c.QV = ptr(q.Vrijednost, true)

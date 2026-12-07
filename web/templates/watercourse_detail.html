@@ -53,7 +53,7 @@
 <section class="list-kartica dio-veze" id="karta">
   <h2>Na karti</h2>
   {{if .CanEdit}}<div class="karta-akcije obj-karta-akcije">{{template "ucitaj-tok" .}}</div>{{end}}
-  {{if not .GeometryJSON}}<p class="form-help">Tok ove vode još nije ucrtan. Nacrtajte ga na Karti gumbom „Uredi tok na Karti” ili učitajte KML ili GeoJSON (WGS84, EPSG:4326); tok iz OpenStreetMapa nosi navod © OpenStreetMap contributors (ODbL).</p>{{end}}
+  {{if not .GeometryJSON}}<p class="form-help">Tok ove vode još nije ucrtan. Nacrtaj ga na Karti gumbom „Uredi tok na Karti” ili učitaj KML ili GeoJSON (WGS84, EPSG:4326); tok iz OpenStreetMapa nosi navod © OpenStreetMap contributors (ODbL).</p>{{end}}
   <div class="karta-vodotoka"
        data-sifra="{{$w.Code}}"
        data-naziv="{{$w.Name}}"
@@ -65,7 +65,7 @@
     {{if .MapStationsJSON}}<script type="application/json" class="karta-postaje-podaci">{{.MapStationsJSON}}</script>{{end}}
     <p class="reg-card-sub karta-bez-mreze" hidden>{{icon "triangle-alert"}} Pločice karte
       nisu dostupne — program radi bez interneta, a za ovo područje još nisu preuzete.
-      Prikaz toka rijeke, stacionaža i postaja ucrtan je i vidljiv.</p>
+      Prikaz toka rijeke, stacionaža i letava ucrtan je i vidljiv.</p>
   </div>
   {{with .NapomenaToka}}<p class="form-help mb-0 vk-stacionaza"><strong>Stacionaža:</strong> {{.}}</p>{{end}}
 </section>
@@ -74,7 +74,7 @@
 {{if and .CanEdit (not .GeometryJSON) (not .Karta.Ima) (not $w.JePovrsina)}}
 <section class="list-kartica" id="karta">
   <h2>Na karti</h2>
-  <p class="form-help">Tok ove vode još nije ucrtan. Učitajte KML ili GeoJSON s crtom toka u WGS84 (EPSG:4326), na primjer izvoz iz QGIS-a, Google Eartha ili OpenStreetMapa; tok iz OSM-a nosi navod © OpenStreetMap contributors (ODbL).</p>
+  <p class="form-help">Tok ove vode još nije ucrtan. Učitaj KML ili GeoJSON s crtom toka u WGS84 (EPSG:4326), na primjer izvoz iz QGIS-a, Google Eartha ili OpenStreetMapa; tok iz OSM-a nosi navod © OpenStreetMap contributors (ODbL).</p>
   <div class="obj-karta-akcije"><a class="btn btn-link karta-uredi-na-karti" href="/karta#uredi=vodotok:{{$w.Code}}">Uredi tok na Karti</a>{{template "ucitaj-tok" .}}</div>
 </section>
 {{end}}
@@ -108,7 +108,7 @@
     <dt>Šifra</dt><dd class="mono">{{$w.Code}}</dd>
     <dt>Zapis</dt><dd>{{$w.OriginLabel}}</dd>
   </dl>
-  {{if and (not $w.LengthKm) (not $w.Mouth) (not $w.Source)}}<p class="form-help mb-0">Za ovu vodu nema opisnih podataka; zapis postoji zato što se na nju veže dionica ili postaja.</p>{{end}}
+  {{if and (not $w.LengthKm) (not $w.Mouth) (not $w.Source)}}<p class="form-help mb-0">Za ovu vodu nema opisnih podataka; zapis postoji zato što se na nju veže dionica ili letva.</p>{{end}}
 </section>
 
 {{if or $w.Notes .CanEdit}}
@@ -136,7 +136,7 @@
   {{range .DodatneLetve}}
   <a class="redak" href="/stations/{{.ID}}">{{icon "ruler"}}<span class="redak-tekst"><span class="redak-glavno">{{.Name}}</span><span class="redak-sporedno">na drugoj vodi{{if .Watercourse}}: {{.Watercourse}}{{end}}{{if .Stationing}} · {{.Stationing}}{{end}}{{if .JeInozemna}} · {{.Zemlja}}{{end}} · dodatna letva vodotoka</span></span>{{icon "chevron-right"}}</a>
   {{end}}
-  {{if and (not .Stations) (not .DodatneLetve)}}<p class="form-help mb-0">Nijedna postaja nije vezana na ovu vodu.</p>{{end}}
+  {{if and (not .Stations) (not .DodatneLetve)}}<p class="form-help mb-0">Nijedna letva nije vezana na ovu vodu.</p>{{end}}
 </section>
 </aside>
 </div>
@@ -160,7 +160,7 @@ async function ucitajTokVode(input) {
         method: 'POST', headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({code: input.dataset.sifra, geojson: JSON.stringify(gj)})
       });
-    } catch (e) { gotovo(); alert('Tok nije upisan: nema veze s programom. Provjerite vezu i pokušajte ponovno.'); return; }
+    } catch (e) { gotovo(); alert('Tok nije upisan: nema veze s programom. Provjeri vezu i pokušaj ponovno.'); return; }
     if (!res.ok) { gotovo(); alert('Tok nije upisan: ' + (await res.text()).trim()); return; }
     location.hash = 'karta';
     odziv.ponovno();

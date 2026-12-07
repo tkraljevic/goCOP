@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"time"
@@ -80,7 +81,7 @@ type ZnakLetve struct {
 // ručnom očitanju (Odluke (21. 11. 2026.)).
 type IspravakLetve struct {
 	Teren  bool   // ispravak je toliki da mjerni uređaj treba ispraviti na terenu
-	Ceka   bool   // ručno očitanje odstupa, a ispravak još čeka potvrdu
+	Ceka   bool   // zadnje ručno očitanje dalo je razliku koja još čeka potvrdu (i uz ispravak koji vrijedi)
 	Tekst  string // rečenice iza naslova okvira
 	Naslov string
 }
@@ -108,12 +109,12 @@ func ispravakLetve(s models.StanjeIspravka) *IspravakLetve {
 			Tekst: fmt.Sprintf("Zadnje preuzeto očitanje upisano je uz ispravak od %+d cm. Razliku veću od %d cm program više ne ispravlja, "+
 				"jer to nije odstupanje nego kvar uređaja. Očitanja upisana uz toliki ispravak treba provjeriti.", s.PomakCm, models.NajveciIspravak)}
 	case s.TrebaTeren():
-		return &IspravakLetve{Teren: true, Naslov: "Mjerni uređaj treba ispraviti na terenu.",
+		return nepotvrdjen(s, &IspravakLetve{Teren: true, Naslov: "Mjerni uređaj treba ispraviti na terenu.",
 			Tekst: odstupanjeUredjaja(s.PomakCm) + fmt.Sprintf(" Dok se ne ispravi, program njegova očitanja ispravlja za %+d cm, a uz svako čuva i vrijednost uređaja. "+
-				"Ispravak prestaje sam kad se ručno očitanje i uređaj opet slože.", s.PomakCm)}
+				"Ispravak prestaje sam kad se ručno očitanje i uređaj opet slože.", s.PomakCm)})
 	case s.PomakCm != 0:
-		return &IspravakLetve{Naslov: "Očitanja mjernog uređaja se ispravljaju.",
-			Tekst: odstupanjeUredjaja(s.PomakCm) + fmt.Sprintf(" Program ih zato ispravlja za %+d cm, a uz svako čuva i vrijednost uređaja.", s.PomakCm)}
+		return nepotvrdjen(s, &IspravakLetve{Naslov: "Očitanja mjernog uređaja se ispravljaju.",
+			Tekst: odstupanjeUredjaja(s.PomakCm) + fmt.Sprintf(" Program ih zato ispravlja za %+d cm, a uz svako čuva i vrijednost uređaja.", s.PomakCm)})
 	case s.CekaPotvrdu():
 		t := s.RucnoKad.In(models.Zagreb)
 		return &IspravakLetve{Ceka: true, Naslov: "Ručno očitanje odstupa od mjernog uređaja.",
@@ -122,6 +123,21 @@ func ispravakLetve(s models.StanjeIspravka) *IspravakLetve {
 				t.Day(), int(t.Month()), t.Format("15:04"), s.RucnoCm, s.SirovoCm)}
 	}
 	return nil
+}
+
+// nepotvrdjen dodaje okviru ispravka koji vrijedi rečenicu kad ga zadnje
+// ručno očitanje ne potvrđuje: ispravak ostaje, a drukčija razlika čeka
+// potvrdu sljedećeg ručnog očitanja.
+func nepotvrdjen(s models.StanjeIspravka, o *IspravakLetve) *IspravakLetve {
+	if !s.CekaPotvrdu() {
+		return o
+	}
+	t := s.RucnoKad.In(models.Zagreb)
+	o.Ceka = true
+	o.Tekst += fmt.Sprintf(" Zadnje ručno očitanje od %d. %d. u %s je %d cm, a uređaj je tada pokazivao %d cm. "+
+		"Ta razlika čeka potvrdu sljedećeg ručnog očitanja, a do tada vrijedi dosadašnji ispravak.",
+		t.Day(), int(t.Month()), t.Format("15:04"), s.RucnoCm, s.SirovoCm)
+	return o
 }
 
 // umjerenjeLetve je okvir za letvu čiji se mjerni uređaj preračunava po
@@ -198,7 +214,7 @@ func (h *ReadingsHandler) cestiSkokovi(ctx context.Context, kljuc string, sada t
 // kvara i bez čestih skokova nije u mapi.
 func (h *ReadingsHandler) znakoviMjerila(ctx context.Context, letve []models.GaugeSummary, sada time.Time) map[string]ZnakLetve {
 	broj, err := h.readingService.BrojNedavnihSkokova(ctx, sada.AddDate(0, 0, -models.CestiSkokoviDana))
-	if err != nil {
+	if err != nil && !errors.Is(err, context.Canceled) {
 		log.Printf("skokovi letvi se ne daju pročitati: %v", err)
 	}
 	ispravci := h.readingService.IspravciTelemetrije(ctx)

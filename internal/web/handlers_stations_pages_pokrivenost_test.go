@@ -183,14 +183,14 @@ func TestObrazacLetvePrava(t *testing.T) {
 	admin := &models.UserPermissions{IsGlobalAdmin: true}
 
 	w := dohvatiLetvu(t, o.h.ShowStationForm, "/stations/new", "", admin)
-	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "Nova vodomjerna postaja") {
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "Nova letva") {
 		t.Errorf("nova letva za administratora: %d", w.Code)
 	}
 	if w := dohvatiLetvu(t, o.h.ShowStationForm, "/stations/new", "", sDioniceLetve()); w.Code != http.StatusOK {
 		t.Errorf("nova letva za operatera dionice: %d", w.Code)
 	}
 	if w := dohvatiLetvu(t, o.h.ShowStationForm, "/stations/new", "", &models.UserPermissions{}); w.Code != http.StatusForbidden ||
-		!strings.Contains(w.Body.String(), "Nemate pravo dodavati postaje") {
+		!strings.Contains(w.Body.String(), "Nemaš pravo dodavati letve") {
 		t.Errorf("nova letva bez ijedne dionice: %d %s", w.Code, w.Body.String())
 	}
 
@@ -223,7 +223,7 @@ func TestObrazacPostojeceLetve(t *testing.T) {
 		t.Fatalf("obrazac: %d %s", w.Code, w.Body.String())
 	}
 	html := w.Body.String()
-	imaSve(t, html, "obrazac letve", []string{"Uređivanje postaje", "Primjerovo", "/api/stations/update",
+	imaSve(t, html, "obrazac letve", []string{"Uređivanje letve", "Primjerovo", "/api/stations/update",
 		"const EXTREMES = [];", "Preuzmi iz podataka",
 		`{"Kind":"MAX","LevelCm":210,"OnDate":"2013-06-14","Izvor":"letva-hv","Odakle":"arhiva"}`,
 		`{"Kind":"MIN","LevelCm":90,"OnDate":"2013-06-14","Izvor":"letva-hv","Odakle":"arhiva"}`})

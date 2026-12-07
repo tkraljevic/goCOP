@@ -159,7 +159,7 @@ func TestPricuvnoPrazniPodaci(t *testing.T) {
 	for _, l := range k.Listovi {
 		nazivi = append(nazivi, l.Naziv)
 	}
-	if want := []string{"Naše postaje", "Unos", "Veze", "Kako"}; !reflect.DeepEqual(nazivi, want) {
+	if want := []string{"Naše letve", "Unos", "Veze", "Kako"}; !reflect.DeepEqual(nazivi, want) {
 		t.Fatalf("listovi %v, očekivano %v", nazivi, want)
 	}
 
@@ -178,9 +178,9 @@ func TestPricuvnoPrazniPodaci(t *testing.T) {
 		t.Errorf("Veze bez veza imaju %d redaka, očekivano 4", len(veze.Redci))
 	}
 
-	nase := listPricuvno(t, k, "Naše postaje")
+	nase := listPricuvno(t, k, "Naše letve")
 	if len(nase.Redci) != 4+2*len(prognoza.PricuvniPutovi) {
-		t.Fatalf("Naše postaje imaju %d redaka", len(nase.Redci))
+		t.Fatalf("Naše letve imaju %d redaka", len(nase.Redci))
 	}
 	for i, pp := range prognoza.PricuvniPutovi {
 		vr, iz := nase.Redci[4+2*i], nase.Redci[5+2*i]
@@ -222,14 +222,14 @@ func TestPricuvnoIzgledListova(t *testing.T) {
 		t.Errorf("širine Unosa %v", unos.Sirine)
 	}
 
-	nase := listPricuvno(t, k, "Naše postaje")
+	nase := listPricuvno(t, k, "Naše letve")
 	usporediCelije(t, "zaglavlje Naših postaja", nase.Redci[3], append([]xlsxw.Celija{xlsxw.T("Letva", xlsxw.Zaglavlje),
 		xlsxw.T("Izmjereno danas", xlsxw.Zaglavlje), xlsxw.T("", xlsxw.Zaglavlje)}, naslovi...))
 	if s := nase.Redci[1][0].Tekst; !strings.Contains(s, "(upisani 29.10.2026. u 07:30)") {
 		t.Errorf("napomena Naših postaja: %q", s)
 	}
 	if want := []float64{20, 11, 5, 16, 16, 16, 16, 16, 16, 16}; !reflect.DeepEqual(nase.Sirine, want) || !nase.Vodoravno {
-		t.Errorf("Naše postaje: širine %v, vodoravno %v", nase.Sirine, nase.Vodoravno)
+		t.Errorf("Naše letve: širine %v, vodoravno %v", nase.Sirine, nase.Vodoravno)
 	}
 
 	veze := listPricuvno(t, k, "Veze")
@@ -253,7 +253,7 @@ func TestPricuvnoIzgledListova(t *testing.T) {
 		"xl/worksheets/sheet2.xml": {`<mergeCell ref="A2:J2"/>`, `<row r="2" ht="30.0" customHeight="1">`},
 		"xl/worksheets/sheet3.xml": {`<mergeCell ref="A2:K2"/>`, `<row r="2" ht="42.0" customHeight="1">`},
 		"xl/worksheets/sheet4.xml": {`<mergeCells count="5">`, `<mergeCell ref="A2:I2"/>`, `<mergeCell ref="A6:I6"/>`, `<row r="6" ht="44.0" customHeight="1">`},
-		"xl/workbook.xml":          {`'Naše postaje'!$4:$4`},
+		"xl/workbook.xml":          {`'Naše letve'!$4:$4`},
 	} {
 		x := xmlListaPricuvno(t, k, list)
 		for _, d := range dijelovi {
@@ -291,7 +291,7 @@ func TestPricuvnoJednaLetva(t *testing.T) {
 		xlsxw.T("", xlsxw.TablicaSredina), xlsxw.N(0, xlsxw.Unos), xlsxw.T("", xlsxw.TablicaSredina), xlsxw.T("", xlsxw.TablicaSredina),
 		xlsxw.T("", xlsxw.TablicaSivo)})
 
-	nase := listPricuvno(t, k, "Naše postaje")
+	nase := listPricuvno(t, k, "Naše letve")
 	vr, iz := nase.Redci[4], nase.Redci[5]
 	if vr[0].Tekst != "Batina" || vr[0].Stil != xlsxw.TablicaPodRub || vr[1] != xlsxw.N(95, xlsxw.TablicaSredina) {
 		t.Errorf("početak retka Batine %#v", vr[:3])
@@ -354,7 +354,7 @@ func TestPricuvnoViseLetvi(t *testing.T) {
 		t.Errorf("Belišće %#v", c[:3])
 	}
 
-	nase := listPricuvno(t, k, "Naše postaje")
+	nase := listPricuvno(t, k, "Naše letve")
 	aljmas, aljmasIz := nase.Redci[6], nase.Redci[7]
 	dvije := "Veze!$D$7+Veze!$H$7+Veze!$E$7*Unos!D6+Veze!$F$7*Unos!D7"
 	danas := "IF(AND(ISNUMBER(Unos!D6),ISNUMBER(Unos!D7)),ROUND(" + dvije + ",0),IF(ISNUMBER(D5),ROUND(Veze!$D$9+Veze!$H$9+Veze!$E$9*D5,0),\"\"))"

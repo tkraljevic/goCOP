@@ -61,5 +61,5 @@ func (h *AktiHandler) HandleOpcije(w http.ResponseWriter, r *http.Request) {
 		redirectWith(w, r, "/administracija/opcije", "error", err.Error())
 		return
 	}
-	redirectWith(w, r, "/administracija/opcije", "success", "Opcije su spremljene i vrijede na svim čvorovima.")
+	redirectWith(w, r, "/administracija/opcije", "success", "Opcije su spremljene i vrijede na svim računalima.")
 }

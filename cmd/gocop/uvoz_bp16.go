@@ -185,7 +185,7 @@ func uveziPrijaveBP16(z zastavice, o ovisnostiUvozaBP16, src bp16.Source) int {
 		log.Printf("  nepoznato %q: %d", k, n)
 	}
 	if rep.DryRun {
-		log.Printf("Ništa nije upisano. Dodajte -upisi za upis rekonstruiranih prijava.")
+		log.Printf("Ništa nije upisano. Dodaj -upisi za upis rekonstruiranih prijava.")
 	}
 	return 0
 }
@@ -213,7 +213,7 @@ func uveziObilaskeBP16(z zastavice, o ovisnostiUvozaBP16, src bp16.Source) int {
 		log.Printf("  nepoznato %q: %d", k, n)
 	}
 	if rep.DryRun {
-		log.Printf("Ništa nije upisano. Dodajte -upisi za upis zadataka i rekonstruiranih listova.")
+		log.Printf("Ništa nije upisano. Dodaj -upisi za upis zadataka i rekonstruiranih listova.")
 	}
 	return 0
 }
@@ -290,7 +290,7 @@ func uveziDnevnikeBP16(z zastavice, o ovisnostiUvozaBP16, src bp16.Source) int {
 		log.Printf("  upisa bez poznatog upisivača: %d", rep.NoUser)
 	}
 	if rep.DryRun {
-		log.Printf("Ništa nije upisano. Dodajte -upisi za upis rekonstruiranih dnevnika.")
+		log.Printf("Ništa nije upisano. Dodaj -upisi za upis rekonstruiranih dnevnika.")
 	}
 	return 0
 }

@@ -2,10 +2,12 @@ package web
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"gocop/internal/ledger"
 	"gocop/internal/models"
@@ -197,8 +199,8 @@ func TestBezModulaIzravnaAdresaSeOdbija(t *testing.T) {
 	}
 }
 
-// Brojke podataka nose najviše izmjerene vodostaje, pa ih vidi samo
-// prijavljeni, bez obzira na module
+// Brojke podataka vidi samo prijavljeni, bez obzira na module (rekorde u
+// njima samo uz Očitanja, sljedeći test)
 func TestBrojkePodatakaSamoPrijavljenima(t *testing.T) {
 	o := novaOkolinaPrijave(t)
 	moduli := service.NewModuleService(repository.NewModuleRepository(o.baza, ledger.New(o.baza, "test")))
@@ -227,5 +229,49 @@ func TestBrojkePodatakaSamoPrijavljenima(t *testing.T) {
 	s.Handler().ServeHTTP(w, r)
 	if w.Code != http.StatusOK || w.Header().Get("Content-Type") != "application/json; charset=utf-8" {
 		t.Errorf("prijavljeni dobiva brojke: %d %q", w.Code, w.Body.String())
+	}
+}
+
+// Brojke podataka stoje na Naslovnoj, pa ih dobiva svaki prijavljeni, ali
+// najviše izmjerene vodostaje samo tko vidi Očitanja. Prvi pita račun bez
+// Očitanja, da se vidi i da skidanje rekorda ne kvari predmemoriju ostalima.
+func TestBrojkePodatakaRekordiSamoUzOcitanja(t *testing.T) {
+	o := novaOkolinaPrijave(t)
+	moduli := repository.NewModuleRepository(o.baza, ledger.New(o.baza, "test"))
+	s, err := NewServer("", o.auth, nil, nil, nil, nil, nil, nil, nil, nil, service.NewModuleService(moduli), nil, nil, nil, SupportContact{}, nil, nil, nil, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.SetArhiva(arhivaBrojki(t, nizoviSvihVrsta, upitiSvihVrsta...))
+	// desetljeća su već izbrojena, da brojanje u pozadini ne nadživi test
+	s.brojkeStanje.desetljeca, s.brojkeStanje.desetljecaKad = []repository.DesetljeceZapisa{}, time.Now()
+
+	bez := o.osoba("pperic", "perina-lozinka", "pperic@example.com", false)
+	if err := moduli.SetUserOverride(context.Background(), bez.ID.String(), nil, []string{models.ModuleReadings}); err != nil {
+		t.Fatal(err)
+	}
+	o.osoba("aivic", "anina-lozinka", "aivic@example.com", false) // zadano: Teren, Očitanja, Registri
+	brojke := func(ime, lozinka string) BrojkePodataka {
+		t.Helper()
+		sesija, _, err := o.auth.Login(ime, lozinka, "192.168.1.50", "test")
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := izravno(httptest.NewRequest(http.MethodGet, "/podaci/brojke", nil))
+		r.AddCookie(&http.Cookie{Name: imeKolacicaSesije, Value: sesija.ID.String()})
+		w := httptest.NewRecorder()
+		s.Handler().ServeHTTP(w, r)
+		var b BrojkePodataka
+		if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &b) != nil {
+			t.Fatalf("%s dobiva brojke: %d %q", ime, w.Code, w.Body.String())
+		}
+		return b
+	}
+
+	if b := brojke("pperic", "perina-lozinka"); len(b.Rekordi) != 0 || b.DnevnihVodostaja == 0 {
+		t.Errorf("bez Očitanja: rekordi %+v, dnevnih vodostaja %d", b.Rekordi, b.DnevnihVodostaja)
+	}
+	if b := brojke("aivic", "anina-lozinka"); len(b.Rekordi) != 3 {
+		t.Errorf("s Očitanjima rekordi %+v, a trebaju tri", b.Rekordi)
 	}
 }

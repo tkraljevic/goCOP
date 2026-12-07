@@ -36,7 +36,7 @@ type TjednaPripremaPrikaz struct {
 // SetTjednaPriprema daje stranicama stanje tjedne pripreme lanca.
 func (s *Server) SetTjednaPriprema(f func() StanjeTjedne) { s.tjedna = f }
 
-// redakModela je redak Za riješiti s upozorenjem tjedne pripreme; prazno
+// redakModela je redak Čeka tebe s upozorenjem tjedne pripreme; prazno
 // bez upozorenja.
 func redakModela(upozorenje string) []RedakKartice {
 	if upozorenje == "" {
@@ -45,7 +45,7 @@ func redakModela(upozorenje string) []RedakKartice {
 	return []RedakKartice{{Ikona: "triangle-alert", Glavno: upozorenje, Sporedno: "Postavke prognoze", URL: "/prognoze/postavke#priprema"}}
 }
 
-// upozorenjeModela je upozorenje tjedne pripreme za Za riješiti; prazno
+// upozorenjeModela je upozorenje tjedne pripreme za Čeka tebe; prazno
 // bez njega.
 func upozorenjeModela(tjedna func() *StanjeTjedne) string {
 	if tjedna == nil {
@@ -151,8 +151,8 @@ func upozorenjeTjedne(p *TjednaPripremaPrikaz, pripreme []prognoza.TjednaPriprem
 			"a novi lanac ne pomaže. Potreban je pregled modela.", cmTjedne(m.Osnovica), cmTjedne(m.Prije))
 	case prognoza.UpozorenjeZaredom:
 		p.Oznaka, p.OznakaPozor = fmt.Sprintf("%d puta zaredom", prognoza.TjednaZaredom), true
-		p.Upozorenje = fmt.Sprintf("Tjedna priprema %d puta zaredom nije prošla probu. Provjerite arhivu (moguće krivi "+
-			"podaci na letvi) ili pokrenite pripremu ručno.", prognoza.TjednaZaredom)
+		p.Upozorenje = fmt.Sprintf("Tjedna priprema %d puta zaredom nije prošla probu. Provjeri arhivu (moguće krivi "+
+			"podaci na letvi) ili pokreni pripremu ručno.", prognoza.TjednaZaredom)
 	}
 }
 

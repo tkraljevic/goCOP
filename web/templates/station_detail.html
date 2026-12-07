@@ -6,7 +6,7 @@
 <div class="letva-raspored">
 <aside class="letva-okno" data-okno-popisa="station:{{.Station.ID}}" aria-label="Popis letava"></aside>
 <div class="letva-detalj">
-<div class="breadcrumb"><a href="/stations">Vodomjerne postaje</a> › {{.Station.Name}}</div>
+<div class="breadcrumb"><a href="/stations">Letve</a> › {{.Station.Name}}</div>
 
 <div class="detail-head">
   <div>
@@ -70,7 +70,7 @@
 {{end}}
 {{if or .Station.Povijest .Station.OpisVodokaza .Station.DatumOsnivanja}}
 <section class="detail-section">
-  <h2>{{icon "history"}} Povijest postaje</h2>
+  <h2>{{icon "history"}} Povijest letve</h2>
   <div class="reg-card p-4">
     {{if or .Station.DatumOsnivanja .Station.OpisVodokaza}}
     <dl class="reg-facts mt-0 mb-3">
@@ -99,7 +99,7 @@
       </a>
     </article>
     {{else}}
-    <div class="reg-empty">Postaja još nije dodijeljena nijednoj dionici. Dodaje se iz modula dionica.</div>
+    <div class="reg-empty">Letva još nije dodijeljena nijednoj dionici. Dodaje se iz modula dionica.</div>
     {{end}}
   </div>
   {{if .Pracenje}}
@@ -115,7 +115,7 @@
 
 <div class="kartica-podnozje">
   <a href="/stations/{{.Station.ID}}/izvjesce.xlsx" class="btn btn-secondary"
-     title="Kartica postaje kao oblikovana Excelova datoteka">{{icon "download"}} Excel</a>
+     title="Kartica letve kao oblikovana Excelova datoteka">{{icon "download"}} Excel</a>
   {{if .UnosUArhivu}}<a href="/administracija/uvoz-niza?letva={{.Station.Code}}" class="btn btn-secondary"
      title="Niz, krivulje ili snimke korita ove letve iz datoteke, u arhivu ovog računala">{{icon "upload"}} Unos u arhivu</a>{{end}}
   {{if .CanEdit}}{{if .Permissions.IsGlobalAdmin}}

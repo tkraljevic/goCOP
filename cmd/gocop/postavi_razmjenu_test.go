@@ -80,7 +80,7 @@ func TestPostaviRazmjenuZadajePraviloImena(t *testing.T) {
 		t.Fatalf("bez pravila ime se ne provjerava: %v", err)
 	}
 	postaviRazmjenu(s, config.Default())
-	const ocekivano = "ime čvora u zahtjevu: ime čvora smije imati mala slova bez kvačica, brojke i crticu (ne na početku ni kraju), npr. pperic-thinkpad"
+	const ocekivano = "ime čvora u zahtjevu: ime računala smije imati mala slova bez kvačica, brojke i crticu (ne na početku ni kraju), npr. pperic-thinkpad"
 	if _, err := s.ProcitajZahtjev(zahtjev); err == nil || err.Error() != ocekivano {
 		t.Errorf("zahtjev s imenom „Velika Slova”: %v", err)
 	}

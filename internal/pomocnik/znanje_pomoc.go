@@ -3,12 +3,11 @@ package pomocnik
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"strings"
 )
 
 // ErrNemaSidra: u Pomoći nema poglavlja ni podnaslova s tim sidrom
-var ErrNemaSidra = errors.New("u Pomoći nema tog sidra; uzmi sidro iz poveznice koju vrati search_knowledge")
+var ErrNemaSidra error = &GreskaUpita{Poruka: "Tog sidra nema u Pomoći. Pozovi search_knowledge s riječima pitanja i uzmi poveznicu iz rezultata; sidro ne sastavljaj sam."}
 
 // stupciPoglavlja su stupci odlomaka Pomoći dodani za read_help. Baza
 // sjemenki iz ranijeg izdanja ih nema, a odlomci se upisuju iznova pri
@@ -50,7 +49,7 @@ type PoglavljePomoci struct {
 func (z *Znanje) Poglavlje(ctx context.Context, sidro string) (PoglavljePomoci, error) {
 	sidro = ocistiSidro(sidro)
 	if sidro == "" {
-		return PoglavljePomoci{}, errors.New("sidro Pomoći nije zadano")
+		return PoglavljePomoci{}, upita("Nedostaje obavezni parametar anchor (poveznica iz search_knowledge). Pozovi ponovno s njim.")
 	}
 	rows, err := z.db.QueryContext(ctx, `SELECT sidro, naslov, tekst, poglavlje, naslov_poglavlja FROM odlomci_pomoci
 		WHERE poglavlje = ?1 OR sidro = ?1 OR podnaslov = ?1 ORDER BY id`, sidro)

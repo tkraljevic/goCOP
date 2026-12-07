@@ -959,10 +959,10 @@ func (h *JournalsHandler) HandleVoidEntry(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if j.CentarSektor != "" {
-		redirectWith(w, r, back+"#novi-zapis", "success", "Zapis je storniran; ostaje u dnevniku s razlogom.")
+		redirectWith(w, r, back+"#novi-zapis", "success", "Zapis je poništen; ostaje u dnevniku s razlogom.")
 		return
 	}
-	redirectWith(w, r, back+"#upisi", "success", "Upis je storniran; ostaje na listu s razlogom.")
+	redirectWith(w, r, back+"#upisi", "success", "Upis je poništen; ostaje na listu s razlogom.")
 }
 
 // HandleTaskStatus mijenja stanje naloga
@@ -1143,7 +1143,7 @@ func (h *JournalsHandler) HandleAddCOPEntry(w http.ResponseWriter, r *http.Reque
 	}
 	dan, err := time.ParseInLocation("2006-01-02", f("date"), models.Zagreb)
 	if err != nil {
-		redirectWith(w, r, back, "error", "Upišite dan zapisa")
+		redirectWith(w, r, back, "error", "Upiši dan zapisa")
 		return
 	}
 	e.Date = dan

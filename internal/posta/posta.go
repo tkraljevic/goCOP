@@ -289,8 +289,18 @@ func Provjeri(ctx context.Context, p Postavke, r Racun) error {
 // vraća se kao druga vrijednost i tada nije poslano ništa; inače prvi popis
 // ima grešku za svaku poruku koju poslužitelj nije primio (nil = primljena).
 func Posalji(ctx context.Context, p Postavke, r Racun, poruke []Poruka) ([]error, error) {
+	return PosaljiRedom(ctx, p, r, poruke, nil)
+}
+
+// PosaljiRedom je Posalji koji ishod svake poruke javi čim se zna (javi,
+// smije biti nil), pa pozivatelj zapis o predanom pismu ne čeka do kraja
+// slanja. Za grešku veze ili prijave, kad nije poslano ništa, ne javlja.
+func PosaljiRedom(ctx context.Context, p Postavke, r Racun, poruke []Poruka, javi func(i int, err error)) ([]error, error) {
+	if javi == nil {
+		javi = func(int, error) {}
+	}
 	if p.ews() {
-		return ewsPosalji(ctx, p, r, poruke)
+		return ewsPosalji(ctx, p, r, poruke, javi)
 	}
 	c, err := spoji(ctx, p, r)
 	if err != nil {
@@ -299,15 +309,15 @@ func Posalji(ctx context.Context, p Postavke, r Racun, poruke []Poruka) ([]error
 	defer c.Close()
 	greske := make([]error, len(poruke))
 	for i, m := range poruke {
-		if err := predaj(c, m); err != nil {
-			greske[i] = err
-			if c.Reset() != nil {
-				// veza je pukla: ostale poruke nisu predane
-				for j := i + 1; j < len(poruke); j++ {
-					greske[j] = fmt.Errorf("veza s poslužiteljem je prekinuta")
-				}
-				return greske, nil
+		greske[i] = predaj(c, m)
+		javi(i, greske[i])
+		if greske[i] != nil && c.Reset() != nil {
+			// veza je pukla: ostale poruke nisu predane
+			for j := i + 1; j < len(poruke); j++ {
+				greske[j] = fmt.Errorf("veza s poslužiteljem je prekinuta")
+				javi(j, greske[j])
 			}
+			return greske, nil
 		}
 	}
 	_ = c.Quit()
@@ -478,7 +488,7 @@ func NeispravneAdrese(s string) []string {
 // i koju domenu objavljuje. Vraća opis za administratora.
 func Ispitaj(ctx context.Context, p Postavke) (string, error) {
 	if !p.Podesena() {
-		return "", errors.New("upišite poslužitelj")
+		return "", errors.New("upiši poslužitelj")
 	}
 	if p.ews() {
 		_, z, err := ewsPozoviIzazov(ctx, p, Racun{Korisnik: "-", Lozinka: "-"}, ewsMapaPoslano)
@@ -486,7 +496,7 @@ func Ispitaj(ctx context.Context, p Postavke) (string, error) {
 			return fmt.Sprintf("Exchange na %s nudi prijavu sustava Windows; domena %s (%s).", p.Posluzitelj, z.NetBIOSDomena(), z.tekst(avDnsDomain)), nil
 		}
 		if errors.Is(err, ErrPrijava) {
-			return fmt.Sprintf("Poslužitelj %s traži prijavu, ali ne NTLM-om; provjerite adresu EWS-a.", p.Posluzitelj), nil
+			return fmt.Sprintf("Poslužitelj %s traži prijavu, ali ne NTLM-om; provjeri adresu EWS-a.", p.Posluzitelj), nil
 		}
 		return "", err
 	}

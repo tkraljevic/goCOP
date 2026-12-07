@@ -41,7 +41,7 @@ func (h *UvozHandler) smijeUvesti(d *UvozPageData, f izvori.Format, z izvori.Zad
 
 // posljedicaNovogSliva kaže tko otvara novi sliv i što učiniti
 const posljedicaNovogSliva = "novi sliv otvara samo globalni administrator. " +
-	"Odaberite sliv koji već postoji ili zamolite globalnog administratora da uveze prvu letvu ovog sliva"
+	"Odaberi sliv koji već postoji ili zamoli globalnog administratora da uveze prvu letvu ovog sliva"
 
 // smijeSliv: novi sliv, mapu u korijenu stabla koje još nema, uvozom otvara
 // samo globalni administrator; ostali uvoze u slivove koji već postoje
@@ -70,7 +70,7 @@ func (h *UvozHandler) smijePrijedlog(d *UvozPageData) error {
 		return err
 	}
 	if d.Prijedlg.Letva != "" && !h.smijeZa(d.Permissions, d.Prijedlg.Letva) {
-		return fmt.Errorf("letva %s nije na vašim dionicama — njezine podatke uvozi administrator njezina područja",
+		return fmt.Errorf("letva %s nije na tvojim dionicama — njezine podatke uvozi administrator njezina područja",
 			d.Prijedlg.Letva)
 	}
 	return d.smijeSliv(d.Prijedlg.Sliv, []string{d.Prijedlg.Letva})

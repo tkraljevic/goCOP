@@ -5,13 +5,14 @@ ili nekoga tko procjenjuje program. Kaže kako je goCOP zamišljen i zašto.
 Kako se program koristi, piše u samom programu, na stranici **Pomoć**. Kako
 se postavlja, piše u [uputama administratoru](INSTALACIJA.md).
 
-Program je u alfa fazi. Ovdje je opisano ono što radi danas, u izdanju
-0.0.47-alfa. Što još dolazi, piše u [planu razvoja](plan-razvoja.md).
+Program je u alfa fazi. Ovdje je opisano ono što radi danas. Što je izašlo
+u kojem izdanju, piše u [popisu izmjena](../CHANGELOG.md), a što još
+dolazi, u [planu razvoja](plan-razvoja.md).
 
 ## Što je goCOP
 
 goCOP je program za obranu od poplava. Na jednom mjestu drži teren i
-očitanja letvi, arhivu vodostaja i prognozu, dnevnike, akte o stupnjevima
+očitanja letvi, arhivu vodostaja i prognozu, dnevnike, akte o stadijima
 obrane, registre, ljude i sredstva.
 
 To je jedan program s ugrađenim web sučeljem. Radi na računalu, a otvara se
@@ -67,7 +68,7 @@ podaci putuju. Postoje četiri puta:
 
 Program uvijek prvo pokuša lokalnu mrežu. Razmjena krene sama nakon
 pokretanja i ponavlja se svakih pet minuta. Na naslovnoj stranici pločica
-„Razmjena s čvorovima” pokazuje zadnju razmjenu, put kojim je prošla (npr.
+„Razmjena s računalima” pokazuje zadnju razmjenu, put kojim je prošla (npr.
 „LAN sync, 3 ms”) i napredak arhive. Kad razmjena ne ide boljim putem,
 pločica rečenicom kaže zašto, bez adresa. Adrese i greške razmjene vidi
 samo administrator, na stranici Stanje razmjene.
@@ -114,9 +115,9 @@ kartu i dalje treba prenijeti njezinim paketom `.cop`.
 ### Što koje računalo dobiva
 
 Ustroj, registri i djelatnici zajednički su i dolaze na svako računalo.
-Isto vrijedi za prijave grešaka i prijedloge poslane iz programa: tekst, ime
-i uloga osobe, stranica s koje je prijava poslana i slika zaslona, ako je osoba
-doda. Sliku u programu vide samo administrator i osoba koja ju je poslala.
+Isto vrijedi za prijave grešaka, prijedloge i pitanja poslane iz programa:
+tekst, ime i uloga osobe, stranica s koje je prijava poslana i slika zaslona,
+ako je osoba doda. Sliku u programu vide samo administrator i osoba koja ju je poslala.
 Svako računalo samo briše sliku 30 dana nakon što je prijava riješena, a prijava
 i tekst ostaju. Ako se prijava prije toga vrati iz stanja „riješeno”, slika
 ostaje.
@@ -176,7 +177,7 @@ pa s njim razmjena ide kao i prije, a novo počne raditi kad se i ono
 nadogradi. Zapise koje ne razumije ne baca, nego ih čuva i šalje dalje.
 Kad računalo odbije razgovor, na primjer jer je zauzeto, javi razlog, a
 razmjena se ponovi malo kasnije. Računalo koje redom odbija ili ne odgovara
-zove se sve rjeđe. Pločica „Razmjena s čvorovima” pokazuje koliko je
+zove se sve rjeđe. Pločica „Razmjena s računalima” pokazuje koliko je
 stiglo zapisa koje ovaj program još ne razumije. Za svako drugo računalo
 koje to javi pokazuje i koliko zapisa kod njega čeka nadogradnju, ako ih
 ima.
@@ -196,8 +197,8 @@ nestane. Manje prijenosa i arhiva na više mjesta usputna su korist.
 Stalno računalo je poželjan put, ali nikad nužan. Kad bi neka radnja tražila
 da je ono dostupno, na primjer kad bi se korisnik morao prijaviti preko
 uredskog računala, opet bi nastao središnji poslužitelj, samo zaobilaznim
-putem. Provjera je jednostavna i treba je ponavljati: ugasite stalno
-računalo i pogledajte rade li dva prijenosna računala u istoj prostoriji
+putem. Provjera je jednostavna i treba je ponavljati: ugasiti stalno
+računalo i pogledati rade li dva prijenosna računala u istoj prostoriji
 jedno s drugim, bez ičega u sredini.
 
 Otpornost dolazi od raznolikosti, a ne od broja računala. Deset računala na
@@ -226,7 +227,7 @@ dostupno s interneta postaje put za druga. Prijenosno računalo na terenu
 prati samo svoje područje i razmjenjuje kad ima veze.
 
 Dvije uloge danas se ipak uključuju ručno, na stranici Administracija →
-Ovo računalo i mreža, pod Uloge ovog čvora: „Preuzima vodostaje s
+Ovo računalo i mreža, pod Uloge ovog računala: „Preuzima vodostaje s
 izvora” i „Izdaje prognozu”. Svaka se uključuje na samo jednom računalu.
 Tako izvore ne pita svako računalo, a za isti sat ne nastanu dvije
 različite prognoze. Kad to
@@ -343,9 +344,15 @@ ima, i ugradi ga tek kad ga provjeri. Novija inačica paketa smije
 promijeniti i stare godine, jer službeni podaci stižu ovjereni i godinu do
 dvije kasnije. Nenamjerni povratak na stariju inačicu primatelj odbija.
 
-Operativna očitanja zatvorene godine administrator može uložiti u arhivu.
-Iz operativne baze smije ih ukloniti tek kad program provjeri da je svaka
-vrijednost u arhivi spremljena točno.
+Računalo koje preuzima izvore svaki dan poslije ponoći uloži završene dane
+u arhivu. Ostalim računalima paketi idu najviše jednom tjedno, a odmah kod
+velike promjene. Popis očitanja, izvozi i pomoćnik stara javna očitanja
+čitaju iz arhive. Zato svako računalo jednom dnevno javno očitanje starije
+od 90 dana briše iz svoje baze, ali samo kad ga njegova arhiva drži s istim
+vodostajem. Očitanje s bilješkom, procijenjeno ili sumnjivo ostaje u bazi,
+jer na njemu je trag čovjeka. Ostaje i sat koji je arhiva izdvojila kao
+kvar. Dok traje obrana, ne briše se ništa. Operativna očitanja zatvorene
+godine administrator i dalje može uložiti u arhivu i sam.
 
 ## Prognoza
 
@@ -355,8 +362,12 @@ njihova iz letvi još uzvodnije. Koliko daleko unaprijed prognoza seže,
 ovisi o tome koliko je taj lanac letvi dug. Dnevna prognoza uzima u obzir i
 kišu na slivu. Uz svaku vrijednost ide raspon: program prognozu računa i za
 prošle vode iz arhive i mjeri koliko je promašila. Prognoza stiže ostalim
-računalima razmjenom, pa je ne računa svako samo. Prognoza je pomoć stručnoj procjeni. Ne zamjenjuje
-službene prognoze ni odluke odgovornih osoba.
+računalima razmjenom, pa je ne računa svako samo. Izdanja starija od 90
+dana prorjeđuju se: oko dana obrane, praga ili naglog porasta ostaju sva,
+uz nisku vodu jedno svakih 6 sati, a inače jedno na dan.
+
+Prognoza je pomoć stručnoj procjeni. Ne zamjenjuje službene prognoze ni
+odluke odgovornih osoba.
 
 ## Od nacrta do službenog zapisa
 
@@ -379,7 +390,7 @@ dohvaća računalo koje ga prati. Zajedničko kazalo svih službenih zapisa i pr
 nisu napravljeni.
 
 Stanje obrane dionice nitko ne upisuje ručno. Program ga računa iz
-ovjerenih akata o stupnjevima obrane, prema vremenu njihova stupanja na
+ovjerenih akata o stadijima obrane, prema vremenu njihova stupanja na
 snagu. Poništen akt ostaje u evidenciji, s razlogom, ali više ne određuje
 stanje. Pravila su opisana u dokumentu [Stadiji obrane](stadiji-obrane.md).
 

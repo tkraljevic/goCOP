@@ -18,6 +18,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"log"
 	"math"
 	"sort"
 	"strings"
@@ -240,28 +241,65 @@ func rijesi(a [][]float64, b []float64) ([]float64, error) {
 	return out, nil
 }
 
-// prijenosi drži naučene odnose jednom na dan, kao dnevni modeli.
+// prijenosi drži naučene odnose do kraja zagrebačkog dana, kao dnevni
+// modeli. Letva čiji se odnos nije dao naučiti (npr. arhiva je bila zauzeta)
+// pokušava se opet idući sat; dosad je ostajala bez prognoze do ponoći po
+// UTC-u.
 var prijenosi struct {
 	sync.Mutex
-	dan    string
-	odnosi map[string]Prijenos
+	dan    string              // zagrebački dan učenja
+	sat    int64               // sat zadnjeg učenja: neuspjelo se ponavlja tek idući sat
+	odnosi map[string]Prijenos // naučeni; letve kojih nema nisu se dale naučiti
+	// javljeno je, po letvi, dan i greška koja je zadnja otišla u dnevnik:
+	// ista greška ide jednom na dan, iako se učenje ponavlja svaki sat.
+	javljeno map[string]string
 }
+
+// sadaPrijenosa je sat po kojem se zna dan i sat učenja odnosa; testovi ga
+// pomiču. Odvojen je od sadaUcenja, koji broji traženja dnevnih modela.
+var sadaPrijenosa = time.Now
 
 func (o *Osvjezivac) prijenosiZaDanas(ctx context.Context) map[string]Prijenos {
 	prijenosi.Lock()
 	defer prijenosi.Unlock()
-	dan := time.Now().UTC().Format("2006-01-02")
-	if prijenosi.dan == dan {
+	sada := sadaPrijenosa()
+	dan, sat := danUcenja(sada), sada.Unix()/3600
+	if prijenosi.dan != dan {
+		prijenosi.dan, prijenosi.odnosi = dan, nil
+	} else if prijenosi.sat == sat {
 		return prijenosi.odnosi
 	}
+	prijenosi.sat = sat
+	// Mapa je nova, jer staru još čita tko ju je dobio prošli put.
 	odnosi := map[string]Prijenos{}
 	for _, pl := range PreneseneLetve {
-		if p, err := NamjestiPrijenos(ctx, o.Arhiva, o.Ocitanja, pl.Letva, pl.Izvori, time.Now()); err == nil {
+		if p, ima := prijenosi.odnosi[pl.Letva]; ima {
 			odnosi[pl.Letva] = p
+			continue
 		}
+		p, err := NamjestiPrijenos(ctx, o.Arhiva, o.Ocitanja, pl.Letva, pl.Izvori, sada)
+		if err != nil {
+			javiPrijenos(dan, pl.Letva, err)
+			continue
+		}
+		odnosi[pl.Letva] = p
 	}
-	prijenosi.dan, prijenosi.odnosi = dan, odnosi
+	prijenosi.odnosi = odnosi
 	return odnosi
+}
+
+// javiPrijenos zapisuje u dnevnik zašto se odnos letve nije dao naučiti, istu
+// grešku jednom na dan. Zove se pod bravom prijenosi.
+func javiPrijenos(dan, letva string, err error) {
+	z := dan + " " + err.Error()
+	if prijenosi.javljeno[letva] == z {
+		return
+	}
+	if prijenosi.javljeno == nil {
+		prijenosi.javljeno = map[string]string{}
+	}
+	prijenosi.javljeno[letva] = z
+	log.Printf("prenesena prognoza: %v; pokušava se opet idući sat", err)
 }
 
 // PrijenosiZaDanas vraća naučene odnose, za opis na stranici.

@@ -72,7 +72,7 @@ func TestKartaVodotokaAlatBezToka(t *testing.T) {
 	html := iscrtajVodotok(t, true, "")
 	imaSve(t, html, "administrator, bez toka", append([]string{
 		`class="karta-vodotoka"`, `Učitaj KML ili GeoJSON`,
-		`Tok ove vode još nije ucrtan. Nacrtajte ga na Karti gumbom „Uredi tok na Karti” ili učitajte KML ili GeoJSON`,
+		`Tok ove vode još nije ucrtan. Nacrtaj ga na Karti gumbom „Uredi tok na Karti” ili učitaj KML ili GeoJSON`,
 		`{"type":"FeatureCollection","features":[]}`,
 	}, alatStraniceVode...))
 	nemaNista(t, html, "administrator, bez toka", append(append([]string{`Zamijeni iz`, `data-ima="1"`}, stariUredjivacToka...), skripteNaKarti...))

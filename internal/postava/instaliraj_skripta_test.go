@@ -179,6 +179,12 @@ func TestInstalirajKopijaBaze(t *testing.T) {
 			pisi(t, filepath.Join(kopije, ime+".db-wal"), ime, starost)
 		}
 		pisi(t, filepath.Join(kopije, "drugo.txt"), "ostaje", 9*time.Hour)
+		// -shm obrisane kopije, i one koju je čišćenje davno obrisalo, nestaju;
+		// -shm kopije koja ostaje ostaje
+		pisi(t, filepath.Join(kopije, "gocop-a.db-shm"), "shm", 4*time.Hour)
+		pisi(t, filepath.Join(kopije, "gocop-davna.db-shm"), "shm", 9*time.Hour)
+		pisi(t, filepath.Join(kopije, "gocop-davna.db-journal"), "dnevnik", 9*time.Hour)
+		pisi(t, filepath.Join(kopije, "gocop-d.db-shm"), "shm", time.Hour)
 		izlaz, izvan, _, err := pokreniKopiju(t, funkcija, podaci, "novo")
 		if err != nil {
 			t.Fatalf("%v: %s", err, izlaz)
@@ -194,7 +200,7 @@ func TestInstalirajKopijaBaze(t *testing.T) {
 		for _, u := range ulazi {
 			imena = append(imena, u.Name())
 		}
-		want := []string{"drugo.txt", "gocop-c.db", "gocop-c.db-wal", "gocop-d.db", "gocop-d.db-wal", "gocop-novo.db", "gocop-novo.db-wal"}
+		want := []string{"drugo.txt", "gocop-c.db", "gocop-c.db-wal", "gocop-d.db", "gocop-d.db-shm", "gocop-d.db-wal", "gocop-novo.db", "gocop-novo.db-wal"}
 		if !slices.Equal(imena, want) {
 			t.Errorf("kopije: %v, a treba %v", imena, want)
 		}

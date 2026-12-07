@@ -116,7 +116,7 @@ func TestPretplateBezObrazacaZaOstale(t *testing.T) {
 	if html := s.prikazi(t); !strings.Contains(html, obrasci[0]) || strings.Contains(html, "mijenja samo globalni administrator") {
 		t.Error("administrator iz lokalne mreže ne vidi obrazac za novu pretplatu")
 	}
-	if html := s.prikazi(t); !strings.Contains(html, "možete obrisati s ovog računala") {
+	if html := s.prikazi(t); !strings.Contains(html, "možeš obrisati s ovog računala") {
 		t.Error("administratoru uvod ne kaže da može obrisati")
 	}
 	obican := uvjetiZahtjeva{perms: &models.UserPermissions{}, adresa: adresaLokalno, korisnik: adminIvic}
@@ -153,7 +153,7 @@ func TestGumbGenerirajSamoZaDezurnogIAdministratora(t *testing.T) {
 	d := PrognozePageData{CurrentUser: &models.User{FullName: "P"}, Permissions: &models.UserPermissions{},
 		ActiveNav: "prognoze", MozeGenerirati: true}
 	html := iscrtaj(t, "prognoze_postavke.html", d)
-	if strings.Contains(html, `action="/prognoze/generiraj"`) || !strings.Contains(html, "Prognozu rukom pokreću dežurni operater, voditelj centra, uprava sektora i globalni administrator. Ako vam treba odmah, javite dežurnom.") {
+	if strings.Contains(html, `action="/prognoze/generiraj"`) || !strings.Contains(html, "Prognozu rukom pokreću dežurni operater, voditelj centra, uprava sektora i globalni administrator. Ako ti treba odmah, javi dežurnom.") {
 		t.Error("tko ne smije generirati vidi gumb ili ne vidi rečenicu")
 	}
 	d.SmijeGenerirati = true
@@ -229,14 +229,7 @@ func TestPocetnaZaRacunBezUloge(t *testing.T) {
 			t.Errorf("%s: čeka ulogu %v", x.opis, got)
 		}
 	}
-	const recenica = "Vaš račun čeka da mu administrator dodijeli ulogu. Dotad možete samo gledati."
-	for _, ceka := range []bool{true, false} {
-		html := iscrtaj(t, "dashboard.html", DashboardViewData{CurrentUser: &models.User{FullName: "Ivo Novak"},
-			Perms: &models.UserPermissions{}, CekaUlogu: ceka})
-		if strings.Contains(html, recenica) != ceka || strings.Contains(html, "bez uloge") {
-			t.Errorf("CekaUlogu %v: rečenica %v", ceka, strings.Contains(html, recenica))
-		}
-	}
+	// rečenicu na Naslovnoj provjerava TestNaslovnaRacunaBezDuznosti
 }
 
 // Odluke (30. 10. 2026.), 13: isključivanje uloge ovog računala traži
@@ -244,7 +237,7 @@ func TestPocetnaZaRacunBezUloge(t *testing.T) {
 func TestUlogeRacunalaPotvrdaIPrikaz(t *testing.T) {
 	html := iscrtaj(t, "settings.html", SettingsPageData{CurrentUser: adminIvic,
 		Permissions: &models.UserPermissions{IsGlobalAdmin: true}})
-	if !strings.Contains(html, "data-potvrda-uloga") || !strings.Contains(html, "Isključiti ulogu ovog čvora (") ||
+	if !strings.Contains(html, "data-potvrda-uloga") || !strings.Contains(html, "Isključiti ulogu ovog računala (") ||
 		!strings.Contains(html, "p.defaultChecked") {
 		t.Error("isključivanje uloge nema potvrdu")
 	}

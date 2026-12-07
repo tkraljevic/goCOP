@@ -7,6 +7,7 @@ import (
 	"log"
 	"math"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 
@@ -90,6 +91,10 @@ type StationPageData struct {
 	// zabilježene ekstreme, ne umjesto njih: zabilježeni je tvrdnja s
 	// podrijetlom, ovo je najveće što u nizu stoji.
 	KrajnostiIzNiza []models.KrajnostIzNiza
+	// KrajnostiIzostavljeno kaže koliko očitanja krajnosti iz očitanja nisu
+	// uzele jer su kvar mjernog uređaja (service.KrajnostiBezKvara); prazno
+	// kad nisu izostavile nijedno.
+	KrajnostiIzostavljeno string
 	// VisiVrh je kulminacija koju pojedinačna dojava drži iznad spojenog niza.
 	// Stoji uz krajnosti kao upozorenje, ne kao vrijednost za upis.
 	VisiVrh        *models.VisiVrh
@@ -314,13 +319,21 @@ func krajnostiIzSazetka(sazetak []models.SazetakVelicine) []models.KrajnostIzNiz
 // dopunjen operativnim očitanjima kad ona nadmašuju arhivu. Arhiva seže dalje
 // unatrag, ali tekuću godinu drži operativa — a val zbog kojeg netko i gleda
 // ekstreme događa se upravo u njoj. Kartica ih pokazuje, obrazac nudi na
-// preuzimanje; zato nastaju na jednom mjestu.
-func (h *StationsHandler) krajnostiLetve(ctx context.Context, st models.Station, sazetak []models.SazetakVelicine) []models.KrajnostIzNiza {
-	k := krajnostiIzSazetka(sazetak)
+// preuzimanje; zato nastaju na jednom mjestu. Izostavljeno je rečenica o
+// očitanjima izostavljenima kao kvar mjernog uređaja, prazna kad ih nema.
+func (h *StationsHandler) krajnostiLetve(ctx context.Context, st models.Station, sazetak []models.SazetakVelicine) (k []models.KrajnostIzNiza, izostavljeno string) {
+	arhiva := krajnostiIzSazetka(sazetak)
+	k = arhiva
 	if h.readingService != nil {
-		k = spojiKrajnosti(k, h.readingService.Krajnosti(ctx, st.ID.String()))
+		operativa, n, najmanje := h.readingService.KrajnostiBezKvara(ctx, st.ID.String())
+		k = spojiKrajnosti(arhiva, operativa)
+		// Rečenica vrijedi samo kad krajnosti iz očitanja stoje na kartici:
+		// uz krajnosti iz arhive izostavljena očitanja ništa ne mijenjaju.
+		if len(arhiva) == 0 || slices.ContainsFunc(k, func(x models.KrajnostIzNiza) bool { return x.Odakle == "očitanja" }) {
+			izostavljeno = models.IzostavljenoKaoKvar(n, najmanje)
+		}
 	}
-	return k
+	return k, izostavljeno
 }
 
 // visiVrhIzSazetka vadi upozorenje o zaglađenom vrhu, ako ga za vodostaj ima.
@@ -377,7 +390,7 @@ func (h *StationsHandler) ObrazacHistorijata(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	if !h.canEditStation(data.Permissions, data.Station) {
-		http.Error(w, "Nemate pravo uređivati ovu postaju", http.StatusForbidden)
+		http.Error(w, "Nemaš pravo uređivati ovu letvu", http.StatusForbidden)
 		return
 	}
 	data.IsEdit = true
@@ -521,7 +534,7 @@ func (h *StationsHandler) podaciLetve(w http.ResponseWriter, r *http.Request) (S
 	// iscrtavanja, jer predložak dobiva presliku podataka i ono što se upiše
 	// poslije njega nikamo ne stiže. Razliku visinskih sustava predložak zato
 	// i traži od same postaje, da o ovom redoslijedu uopće ne ovisi.
-	data.KrajnostiIzNiza = h.krajnostiLetve(ctx, *st, data.Sazetak)
+	data.KrajnostiIzNiza, data.KrajnostiIzostavljeno = h.krajnostiLetve(ctx, *st, data.Sazetak)
 	data.VisiVrh = visiVrhIzSazetka(data.Sazetak)
 	data.PragoviQ = pragoviUProtoku(data.Station, data.Krivulje)
 	data.PragoviKote = sProtokom(pragoviUKotama(data.Station), data.PragoviQ)
@@ -565,13 +578,13 @@ func (h *StationsHandler) ShowStationForm(w http.ResponseWriter, r *http.Request
 			return
 		}
 		if !h.canEditStation(data.Permissions, *st) {
-			http.Error(w, "Nemate pravo uređivati ovu postaju", http.StatusForbidden)
+			http.Error(w, "Nemaš pravo uređivati ovu letvu", http.StatusForbidden)
 			return
 		}
 		data.Station = *st
 		data.IsEdit = true
 	} else if !data.Permissions.IsGlobalAdmin && len(data.Permissions.AllowedSections) == 0 {
-		http.Error(w, "Nemate pravo dodavati postaje", http.StatusForbidden)
+		http.Error(w, "Nemaš pravo dodavati letve", http.StatusForbidden)
 		return
 	}
 
@@ -591,7 +604,7 @@ func (h *StationsHandler) ShowStationForm(w http.ResponseWriter, r *http.Request
 		if a := h.arh(); a != nil && data.Station.Code != "" {
 			sazetak, _ = a.SazetakZapamcen(r.Context(), data.Station.Code) // bez arhive taj dio stranice ostaje prazan
 		}
-		data.KrajnostiIzNiza = h.krajnostiLetve(r.Context(), data.Station, sazetak)
+		data.KrajnostiIzNiza, _ = h.krajnostiLetve(r.Context(), data.Station, sazetak)
 	}
 	data.KrajnostiIzNizaJSON = jsonZaObrazac(data.KrajnostiIzNiza)
 	data.ExtremesJSON = template.JS("[]")

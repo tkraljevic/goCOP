@@ -26,7 +26,7 @@ import (
 // stvarne kišomjere, satne s Open-Meteo za izvedene točke), povijest u
 // hidrološkoj arhivi pod šifrom kišomjera.
 //
-// Izvedena točka ne mjeri: njezine su brojke model (ERA5-Land, Open-Meteo),
+// Izvedena točka ne mjeri: njezine su brojke model (ERA5 za oborinu, Open-Meteo),
 // pa to stranica mora reći uz svaku brojku, da se ne čitaju kao kišomjer.
 
 type KisomjerStranicaHandler struct {

@@ -8,14 +8,14 @@ otvoren, a program je neprofitan.
 Svako računalo s goCOP-om radi sa svojim podacima, pa radi i bez interneta.
 Kad ima veze, računala iste mreže međusobno se usklađuju.
 
-> **Alfa: zadnje izdanje je 0.0.77-alfa, od 3. 12. 2026.** Program je za
+> **Alfa: zadnje izdanje je 0.0.80-alfa, od 7. 12. 2026.** Program je za
 > razvoj i testiranje, ne za operativni rad. Prognoza pomaže stručnoj
 > procjeni. Ne zamjenjuje službene prognoze ni odluke odgovornih osoba. Što
 > je u kojem izdanju, piše u [popisu izmjena](CHANGELOG.md).
 
 ## Što goCOP radi
 
-- Obrana: akti o stupnjevima obrane, rješenja i obavijesti, dnevnik COP-a,
+- Obrana: akti o stadijima obrane, rješenja i obavijesti, dnevnik COP-a,
   dežurstva, dnevna izvješća i događanja. Stanje obrane dionice program
   računa iz ovjerenih akata.
 - Teren: vodočuvarski dnevnik, prijave s terena s fotografijama i očitanja
@@ -27,6 +27,11 @@ Kad ima veze, računala iste mreže međusobno se usklađuju.
 - Registri i sredstva: ustroj, dionice, letve, objekti, vodotoci,
   djelatnici, održavanje s dnevnicima usluga A.02 i A.03, skladišta i
   inventura.
+- Karta: objekti, vodotoci, letve i granice na jednoj karti, i bez
+  interneta.
+- Propisi i pomoćnik: propisi s izmjenama na jednom mjestu. Program s
+  modelom može preko MCP-a čitati goCOP u ime jednog korisnika, samo s
+  njegovim pravima.
 
 Kako se što radi, piše u samom programu, na stranici **Pomoć**.
 
@@ -34,16 +39,16 @@ Kako se što radi, piše u samom programu, na stranici **Pomoć**.
 
 Program se preuzima sa [stranice izdanja](https://github.com/tkraljevic/goCOP/releases).
 
-- Windows: preuzmite `goCOP-postava-….exe` i pokrenite ga. Administratorska
+- Windows: preuzmi `goCOP-postava-….exe` i pokreni ga. Administratorska
   prava ne trebaju. Postava preuzme zadnje potpisano izdanje, drži ikonu u
   traci i nudi nadogradnju na novije izdanje.
 - Linux: skripta iz izdanja postavi goCOP kao uslugu sustava, a uz nju i
   Postavu. Upute su u dokumentu [goCOP na Linuxu](docs/linux.md).
 - macOS i ručno pokretanje: uz svako izdanje stoji program za Windows,
-  Linux i macOS. Pokrenite ga i otvorite `http://localhost`. Kad port 80
+  Linux i macOS. Pokreni ga i otvori `http://localhost`. Kad port 80
   nije slobodan, program radi na `http://localhost:8080`.
 - Spremnik za Linux (Docker): `ghcr.io/tkraljevic/gocop`, s oznakom izdanja
-  ili `latest`. Mape `/data` i `/arhiva` montirajte trajno, na lokalni disk.
+  ili `latest`. Mape `/data` i `/arhiva` montiraj trajno, na lokalni disk.
 
 Kako se postavlja prvo računalo, kako djelatnici iz imenika dobiju
 privremene lozinke i kako se pridružuju ostala računala, piše u uputi
@@ -51,7 +56,7 @@ privremene lozinke i kako se pridružuju ostala računala, piše u uputi
 računala, sigurnosna kopija i nadogradnja opisani su u
 [uputama administratoru](docs/INSTALACIJA.md).
 
-Prije nadogradnje napravite kopiju podataka. Kad je redoslijed nadogradnje
+Prije nadogradnje napravi kopiju podataka. Kad je redoslijed nadogradnje
 računala važan, piše u popisu izmjena, uz izdanje na koje se nadograđuje.
 
 ## Kako se računala usklađuju
@@ -83,7 +88,7 @@ go vet ./...
 
 ## Sigurnost
 
-Ranjivost prijavite privatno, kako piše u [SECURITY.md](SECURITY.md). Ondje
+Ranjivost prijavi privatno, kako piše u [SECURITY.md](SECURITY.md). Ondje
 piše i što program štiti, a što ne. Izdanja su potpisana ključem izdanja, a
 Postava taj potpis provjerava. Potpisa za Windows još nema. Kako će raditi,
 piše u [pravilima potpisivanja](docs/CODE_SIGNING.md), na engleskom.

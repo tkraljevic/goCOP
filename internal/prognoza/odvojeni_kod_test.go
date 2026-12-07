@@ -3,6 +3,7 @@ package prognoza
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"slices"
 	"sort"
@@ -114,7 +115,8 @@ func provjeriDaGaNeCitaju(t *testing.T, letva string) {
 }
 
 // Vrh odvojenog računa bez očitanja ili u kašnjenju ne zaustavlja izdanje i ne
-// pomiče mu sat. Dok su računi bili u glavnom lancu, isti vrh ga je rušio.
+// pomiče mu sat. Dok su računi bili u glavnom lancu, isti vrh ga je rušio; sad
+// ga ni ondje ne ruši, jer karika bez svježih podataka ostaje bez prognoze.
 func TestVrhOdvojenogNeZaustavljaIzdanje(t *testing.T) {
 	postavi(t, &PoluvijekIspravka, 0)
 	zadnji := time.Now().UTC().Truncate(time.Hour)
@@ -122,11 +124,10 @@ func TestVrhOdvojenogNeZaustavljaIzdanje(t *testing.T) {
 		ime     string
 		vrh     time.Duration // koliko je zadnje očitanje staro; <0 bez očitanja
 		zeliBez bool          // potok-dole ostaje bez prognoze
-		pada    bool          // račun u glavnom lancu pada
 	}{
-		{ime: "vrh bez ijednog očitanja", vrh: -1, zeliBez: true, pada: true},
+		{ime: "vrh bez ijednog očitanja", vrh: -1, zeliBez: true},
 		{ime: "vrh stoji pet dana", vrh: 120 * time.Hour, zeliBez: true},
-		{ime: "vrh kasni 8 h", vrh: 8 * time.Hour, zeliBez: true},
+		{ime: "vrh kasni 13 h", vrh: (ZaostatakBezPrognoze + 1) * time.Hour, zeliBez: true},
 		{ime: "vrh kasni 3 h", vrh: 3 * time.Hour},
 		{ime: "vrh svjež"},
 	} {
@@ -147,8 +148,8 @@ func TestVrhOdvojenogNeZaustavljaIzdanje(t *testing.T) {
 			}
 			postavi(t, &OdvojeniRacuni, []Racun{})
 			uLancu, errLanca := o.Osvjezi(context.Background())
-			if s.pada && errLanca == nil {
-				t.Errorf("u glavnom lancu vrh bez očitanja nije srušio izdanje: %+v", uLancu.Sada)
+			if errLanca != nil || uLancu.Sada != zadnji.Unix()/3600 {
+				t.Errorf("u glavnom lancu vrh je zaustavio izdanje ili mu pomaknuo sat: %v", errLanca)
 			}
 
 			racuniPotoka(t)
@@ -178,7 +179,8 @@ func TestVrhOdvojenogNeZaustavljaIzdanje(t *testing.T) {
 
 // Ispad 6. 11. 2026.: vrh daje vodostaj bez protoka, a letva ispod njega je stala.
 // U glavnom lancu to je povuklo sat izdanja svima. Sad glavni račun ide dalje, letva
-// koja je stala ostaje bez prognoze, a ona ispod nje drži zadnje mjerenje.
+// koja je stala ostaje bez prognoze, a ona ispod nje drži zadnje mjerenje; isto i
+// kad su obje u glavnom lancu.
 func TestVrhBezProtokaILetvaStala(t *testing.T) {
 	postavi(t, &PoluvijekIspravka, 0)
 	zadnji := time.Now().UTC().Truncate(time.Hour)
@@ -191,7 +193,7 @@ func TestVrhBezProtokaILetvaStala(t *testing.T) {
 	}
 	glavniPrije := otisakGlavnog(prije)
 
-	stoji := zadnji.Add(-6 * time.Hour)
+	stoji := zadnji.Add(-(ZaostatakBezPrognoze + 1) * time.Hour)
 	upisi := func(id, kod string, vodostajDo, protokDo time.Time) {
 		t.Helper()
 		if _, err := oc.Exec(`INSERT INTO stations VALUES (?,?)`, id, kod); err != nil {
@@ -227,8 +229,10 @@ func TestVrhBezProtokaILetvaStala(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if uLancu.Sada != zadnji.Unix()/3600-3 || uLancu.Ceka["potok-vrh"] == 0 {
-		t.Errorf("u glavnom lancu: sat %d, čeka %v", zadnji.Unix()/3600-uLancu.Sada, uLancu.Ceka)
+	if uLancu.Sada != zadnji.Unix()/3600 || len(uLancu.Ceka) != 0 || uLancu.Izbor["potok-dole"].Opis !=
+		"bez svježih podataka ni na ulazu (potok-vrh) ni na letvi: nema prognoze u ovom izdanju; zadnje mjerenje: potok-vrh (protok) "+
+			satDnevnika(stoji.Unix()/3600)+", potok-dole (protok) "+satDnevnika(stoji.Unix()/3600) {
+		t.Errorf("u glavnom lancu: sat %d iza, čeka %v, izbor %+v", zadnji.Unix()/3600-uLancu.Sada, uLancu.Ceka, uLancu.Izbor["potok-dole"])
 	}
 
 	postavi(t, &OdvojeniRacuni, []Racun{{"potok-dole", []string{"potok-vrh"}}, {potokUsce, []string{"potok-dole"}}})
@@ -638,5 +642,29 @@ func TestPorukaKadOdvojeniNisuRacunati(t *testing.T) {
 	i.primiOdvojene(izvodOdvojenih{greska: fmt.Errorf("računanje traje dulje od 20 s")}, nil)
 	if len(i.Upozorenja) != 1 || !strings.HasPrefix(i.Upozorenja[0].Opis, "Karašica, Vučica, Bednja i letve s novim modelom nisu računate") {
 		t.Errorf("%+v", i.Upozorenja)
+	}
+}
+
+// Pomoćnik prepoznaje letvu odvojenog računa bez prognoze po opisu koji
+// pišu baš ovi proizvođači; promjena riječi u njima ruši ovaj test.
+func TestOdvojenaBezPrognozeOdProizvodjaca(t *testing.T) {
+	bez := upozorenjaBezPrognozeOdvojenih(map[string]error{"potok-dole": errors.New("kvar")})
+	dnevne := upozorenjaDnevnihZapisa(map[string]error{"potok-vrh": errors.New("kvar")})
+	for _, u := range append(bez, dnevne...) {
+		if !OdvojenaBezPrognoze(u) {
+			t.Errorf("nije prepoznato: %+v", u)
+		}
+	}
+	if len(bez) != 1 || len(dnevne) != 1 {
+		t.Fatalf("upozorenja: %+v %+v", bez, dnevne)
+	}
+	for _, u := range []Upozorenje{
+		{Vrsta: VrstaOdvojeni, Opis: OpisBezPrognoze + " za nijednu letvu"},
+		{Vrsta: VrstaOdvojeni, Letva: "potok-dole", Opis: "nema mjerenja, a prognoza se računa iz uzvodnih letvi"},
+		{Vrsta: VrstaBezPrognoze, Letva: "potok-dole", Opis: OpisBezPrognoze},
+	} {
+		if OdvojenaBezPrognoze(u) {
+			t.Errorf("krivo prepoznato: %+v", u)
+		}
 	}
 }

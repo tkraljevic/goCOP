@@ -19,7 +19,7 @@ smije, a doseg dužnosti kaže gdje.
   Terenskoj dužnosti mogu se upisati dionice ili cijelo branjeno područje.
 
 Sektor upisan uz dužnost područja ili dionice ne daje pravo upisa u cijelom
-sektoru. Doseg dužnosti ne daje pravo na akt o stupnju obrane: nacrt
+sektoru. Doseg dužnosti ne daje pravo na akt o stadiju obrane: nacrt
 rješenja ili obavijesti sastavlja samo Centar obrane od poplava sektora
 (voditelj centra, zamjenik i dežurni operater). Ovjerava ga rukovoditelj
 branjenog područja ili njegov zamjenik, osim akta o izvanrednoj obrani.
@@ -234,7 +234,7 @@ prima nova računala u mrežu. Neke radnje radi samo s tog računala ili iz
 lokalne mreže, npr. brisanje neispravnih zapisa na Održavanju baze ili
 izmjenu stranice „Što ovo računalo prati”. Žig centra je na stranici
 sektora (Registri › Administrativna organizacija), pa ga osim njega
-mijenja i uprava sektora. Nacrt akta o stupnju obrane ni globalni administrator ne
+mijenja i uprava sektora. Nacrt akta o stadiju obrane ni globalni administrator ne
 sastavlja, osim ako ima i dužnost u Centru obrane od poplava.
 
 Prvog globalnog administratora napravi stranica Postavljanje na prvom
@@ -259,14 +259,16 @@ promijeniti što ona vidi (Administracija → Moduli i ovlasti), a iznimku za
 jednu osobu upisuje na njezinoj stranici. Prava upisa time se ne mijenjaju.
 
 Akte, događanja, dnevnike i tuđe listove vodočuvara otvara samo tko vidi
-Dokumentaciju. Vodočuvar svoj dnevnik vodi i bez nje, osim kad mu je
-globalni administrator Dokumentaciju sakrio na njegovoj stranici.
+Dokumente. Vodočuvar svoj dnevnik vodi i bez njih, osim kad mu je
+globalni administrator Dokumente sakrio na njegovoj stranici.
 
-Propise iz Narodnih novina (Dokumenti › Propisi) čita svatko tko je
-prijavljen, i bez Dokumentacije, pa i vodočuvar svoj pravilnik. Propise
-učitava, izmjene dodaje i uklanja ih globalni administrator.
+Propise (Dokumenti › Propisi) čita svatko tko je prijavljen, i bez
+Dokumenata, pa i vodočuvar svoj pravilnik. To su propisi iz Narodnih
+novina i oni objavljeni drugdje, npr. pravilnik odobren u međudržavnoj
+komisiji. Propise učitava, izmjene dodaje i uklanja ih globalni
+administrator.
 
-## Kako vaša organizacija zove uloge i razine
+## Kako organizacija zove uloge i razine
 
 Nazivi u ovom dokumentu su nazivi Hrvatskih voda. Druga organizacija iste
 uloge može zvati drukčije. Globalni administrator mijenja nazive uloga u

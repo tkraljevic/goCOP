@@ -292,7 +292,7 @@ func TestRetciBezPravaUPregledu(t *testing.T) {
 		t.Errorf("uz pravo: pitano %d, %+v", pitano, redci)
 	}
 	oznaciRetkeBezPrava(redci, smije(false), smije(false))
-	if redci[2].Greska != "nemate pravo ispraviti ovo očitanje" || redci[3].Greska != "nemate pravo brisati ovo očitanje" ||
+	if redci[2].Greska != "nemaš pravo ispraviti ovo očitanje" || redci[3].Greska != "nemaš pravo brisati ovo očitanje" ||
 		redci[0].Greska != "" || redci[2].Mijenja() || redci[3].Mijenja() {
 		t.Errorf("bez prava: %+v", redci)
 	}

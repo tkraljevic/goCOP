@@ -54,7 +54,7 @@
       <a class="dez-plan sr-skladiste" href="/sredstva/skladista/{{.ID}}">{{icon "building"}}<span>{{.Naziv}}<small>{{if .Centralno}}središnje{{if .Adresa}} · {{end}}{{end}}{{if .Adresa}}{{.Adresa}}{{else if not .Centralno}}bez adrese{{end}}</small></span>{{with index $.VrstaUSkladistu .ID}}<span class="sr-broj-vrsta">{{.}} {{uzBroj . "vrsta" "vrste" "vrsta"}}</span>{{end}}{{icon "chevron-right"}}</a>
       {{end}}
       {{else}}
-      <p class="sr-opis">Nema upisanih skladišta{{if .Sektor}} u sektoru {{.Sektor}}{{end}}.{{if .SmijeUrediti}} Upišite ih gumbom „Novo skladište”: jedno za svako mjesto na kojem sredstva stoje.{{end}}</p>
+      <p class="sr-opis">Nema upisanih skladišta{{if .Sektor}} u sektoru {{.Sektor}}{{end}}.{{if .SmijeUrediti}} Upiši ih gumbom „Novo skladište”: jedno za svako mjesto na kojem sredstva stoje.{{end}}</p>
       {{end}}
     </section>
 

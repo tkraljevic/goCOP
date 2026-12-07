@@ -227,7 +227,7 @@ func (p *Posrednici) javiNepouzdan(a netip.Addr) {
 		return
 	}
 	p.javljeno[a] = time.Now()
-	log.Printf("web: %s šalje %s, a nije među pouzdanim posrednicima; ako je to tunel ili obratni posrednik, dodajte ga u gocop.toml [web] pouzdani_posrednici", a, p.zaglavlje)
+	log.Printf("web: %s šalje %s, a nije među pouzdanim posrednicima; ako je to tunel ili obratni posrednik, dodaj ga u gocop.toml [web] pouzdani_posrednici", a, p.zaglavlje)
 }
 
 // adresaIzZaglavlja čita adresu klijenta. Popis (X-Forwarded-For) čita se
