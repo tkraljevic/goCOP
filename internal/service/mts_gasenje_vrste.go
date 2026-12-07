@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"sort"
@@ -37,20 +38,11 @@ func (s *MtsService) provjeriGasenje(ctx context.Context, v *models.VrstaSredstv
 // gdjeJeVrste nabraja mjesta na kojima vrste još ima, s količinom: svako
 // skladište posebno, teren i put zajedno
 func (s *MtsService) gdjeJeVrste(ctx context.Context, v *models.VrstaSredstva) ([]string, error) {
-	stanja, err := s.repo.Stanje(ctx, "", "", nil)
-	if err != nil {
-		return nil, err
-	}
-	skladista, err := s.repo.ListSkladista(ctx, "", 0, true)
-	if err != nil {
-		return nil, err
-	}
-	teren, err := s.repo.StanjeNaTerenu(ctx, "", "")
-	if err != nil {
-		return nil, err
-	}
-	posiljke, err := s.repo.ListPosiljke(ctx, repository.FiltarPosiljki{})
-	if err != nil {
+	stanja, errStanje := s.repo.Stanje(ctx, "", "", nil)
+	skladista, errSkladista := s.repo.ListSkladista(ctx, "", 0, true)
+	teren, errTeren := s.repo.StanjeNaTerenu(ctx, "", "")
+	posiljke, errPosiljke := s.repo.ListPosiljke(ctx, repository.FiltarPosiljki{})
+	if err := errors.Join(errStanje, errSkladista, errTeren, errPosiljke); err != nil {
 		return nil, err
 	}
 	kolicina := func(k float64) string { return kolicinaTekst(k) + " " + v.Jedinica }
