@@ -69,12 +69,20 @@ func ucitajPredloske(korijen fs.FS, funkcije template.FuncMap) (map[string]*temp
 		}
 		templates[page] = t
 	}
+	if err := ucitajSamostalne(templatesFS, funkcije, templates); err != nil {
+		return nil, err
+	}
+	return templates, nil
+}
+
+// ucitajSamostalne dodaje predloške stranica bez base.html
+func ucitajSamostalne(templatesFS fs.FS, funkcije template.FuncMap, templates map[string]*template.Template) error {
 	for _, page := range samostalneStranice {
 		t, err := template.New(page).Funcs(funkcije).ParseFS(templatesFS, page)
 		if err != nil {
-			return nil, fmt.Errorf("greška pri parsiranju predloška %s: %w", page, err)
+			return fmt.Errorf("greška pri parsiranju predloška %s: %w", page, err)
 		}
 		templates[page] = t
 	}
-	return templates, nil
+	return nil
 }
