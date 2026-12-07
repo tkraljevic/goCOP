@@ -130,10 +130,15 @@ func (iz IzvoriPrognoze) getForecastsSummary(ctx context.Context, _ Korisnik, ul
 	out.Total = len(ukratko)
 	out.Notes = napomenePregleda(napomene)
 	out.Note = napomenaPraznog(out.Total, savjetFiltra)
-	if znakova(out) > NajviseZnakovaSazetog {
-		bezRaspona(&out)
-	}
+	staniURazgovor(&out)
 	return out, nil
+}
+
+// staniURazgovor skida raspone kad pregled ni sažet ne stane u razgovor
+func staniURazgovor(out *OdgovorPregledaPrognoza) {
+	if znakova(out) > NajviseZnakovaSazetog {
+		bezRaspona(out)
+	}
 }
 
 // zaglavlje upisuje izdanje, termine i letve bez prognoze, iz prve letve

@@ -88,6 +88,18 @@ func TestBezRaspona(t *testing.T) {
 	if !strings.HasPrefix(out.Note, "Nema letvi. Pojasi nesigurnosti su izostavljeni") {
 		t.Errorf("note: %q", out.Note)
 	}
+	// staniURazgovor dira samo pregled koji je predug
+	kratki := OdgovorPregledaPrognoza{Waters: []VodaPregleda{{Stations: []PrognozaUkratko{{Screen: redom{{"+24 h", "1 (0–2)"}}}}}}}
+	staniURazgovor(&kratki)
+	if kratki.Waters[0].Stations[0].Screen[0].v != "1 (0–2)" || kratki.Note != "" {
+		t.Errorf("kratki: %+v", kratki)
+	}
+	dugi := OdgovorPregledaPrognoza{Note: strings.Repeat("x", NajviseZnakovaSazetog), Waters: []VodaPregleda{{Stations: []PrognozaUkratko{
+		{Screen: redom{{"+24 h", "1 (0–2)"}}}}}}}
+	staniURazgovor(&dugi)
+	if dugi.Waters[0].Stations[0].Screen[0].v != "1" {
+		t.Errorf("dugi: %+v", dugi.Waters)
+	}
 }
 
 // Letva koja u satu izdanja nije izmjerena: get_forecast daje kad je zadnje
