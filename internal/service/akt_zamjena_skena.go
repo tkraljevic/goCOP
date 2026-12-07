@@ -29,6 +29,7 @@ func (s *AktService) ZamijeniSken(ctx context.Context, perms *models.UserPermiss
 	if err := s.provjeriZamjenuSkena(ctx, perms, u, a, razlog); err != nil {
 		return nil, err
 	}
+	procitano := a.UpdatedAt
 	pdf, err := pdfSkena(datoteka, a.Naslov())
 	if err != nil {
 		return nil, err
@@ -49,7 +50,7 @@ func (s *AktService) ZamijeniSken(ctx context.Context, perms *models.UserPermiss
 		z.Potpis = base64.StdEncoding.EncodeToString(ed25519.Sign(s.kljuc, a.PorukaZamjene(z)))
 	}
 	a.ZamjeneSkena = append(a.ZamjeneSkena, z)
-	if err := s.repo.ZamijeniSken(ctx, a, &repository.Izvornik{AktID: a.ID, PDF: pdf, Sazetak: novi}); err != nil {
+	if err := s.repo.ZamijeniSken(ctx, a, &repository.Izvornik{AktID: a.ID, PDF: pdf, Sazetak: novi}, procitano); err != nil {
 		return nil, err
 	}
 	return a, nil
