@@ -229,14 +229,7 @@ func TestPocetnaZaRacunBezUloge(t *testing.T) {
 			t.Errorf("%s: čeka ulogu %v", x.opis, got)
 		}
 	}
-	const recenica = "Tvoj račun čeka da mu administrator dodijeli ulogu. Dotad možeš samo gledati."
-	for _, ceka := range []bool{true, false} {
-		html := iscrtaj(t, "dashboard.html", DashboardViewData{CurrentUser: &models.User{FullName: "Ivo Novak"},
-			Perms: &models.UserPermissions{}, CekaUlogu: ceka})
-		if strings.Contains(html, recenica) != ceka || strings.Contains(html, "bez uloge") {
-			t.Errorf("CekaUlogu %v: rečenica %v", ceka, strings.Contains(html, recenica))
-		}
-	}
+	// rečenicu na Naslovnoj provjerava TestNaslovnaRacunaBezDuznosti
 }
 
 // Odluke (30. 10. 2026.), 13: isključivanje uloge ovog računala traži

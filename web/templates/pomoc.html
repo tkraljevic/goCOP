@@ -590,71 +590,28 @@
       usklađeno i kad je izdana prognoza. Kartica upozorava kad je izdanje starije od tri sata i
       pokazuje koliko podataka program ima. Pojedinosti razmjene su pod <a href="#sync">Stanje
       razmjene</a>.</p>
-    <p>Cijela pločica razmjene, opisana u nastavku, stoji samo na starijoj Naslovnoj. Nju vidi
-      račun čija dužnost još nema svoju Naslovnu ili joj fali upisano područje ili sektor (vidi
-      <a href="#dashboard-bez-uloge">Račun bez uloge</a>).</p>
-
-    <h4 id="naslovna-razmjena-plocica">Pločica razmjene</h4>
-    <p>Pločica razmjene stoji na starijoj Naslovnoj. Nju vidi račun čija dužnost nema svoju
-      Naslovnu ili joj fali upisano područje ili sektor. Pločica pokazuje kako se ovo računalo
-      razmjenjuje s drugim računalima. Na njoj piše:</p>
-    <ul>
-      <li>s kojim se računalima ovo računalo usklađuje,</li>
-      <li>kada je bila zadnja razmjena,</li>
-      <li>koliko još treba poslati i prima li se još nešto,</li>
-      <li>dokle je stigla ugradnja arhive vodostaja,</li>
-      <li>koje računalo izdaje prognozu.</li>
-    </ul>
-    <p>Uz svako računalo stoji izdanje programa na kojem radi. Stoji i put kojim je prošla zadnja
-      razmjena: LAN sync (lokalna mreža), SERVER sync (preko poslužitelja), Tailscale ili WEB
-      sync. Uz put je vrijeme obilaska do drugog računala, npr. „LAN sync, 3 ms”.</p>
-    <p><strong>Sporiji put.</strong> Kad razmjena ne ide boljim putem, ispod piše zašto, npr.
-      „Računalo se ne javlja u lokalnoj mreži; podaci idu preko poslužitelja (SERVER sync).”</p>
-    <p><strong>Računalo bez izravnog puta.</strong> Uz računalo do kojeg ovo nema puta piše
-      „SERVER sync, preko cop.primjer.hr: podaci stižu do 10 min kasnije.” Oba se razmjenjuju
-      sa stalnim računalom, pa podaci idu preko njega u dva kruga.</p>
-    <p><strong>WEB sync.</strong> Kad je računalo prijavljeno za WEB sync, ispod naslova pločice
-      stoji kod koga, npr. „WEB sync: prijavljen kod cop.primjer.hr od 12:01. Podaci još idu kao
-      prije.” Na stalnom računalu koje je sastajalište stoji koliko je računala prijavljeno. Kad
-      prijava ne uspije, pločica kaže zašto, npr. da na još jednom računalu radi kopija ovog
-      goCOP-a.</p>
-    <p><strong>Bez adresa i grešaka.</strong> Pločicu može otvoriti svaki prijavljeni korisnik.
-      Zato na njoj nema IP adresa računala ni sirovih poruka o greškama razmjene. Poslužitelj
-      stoji samo imenom, npr. cop.primjer.hr.</p>
-    <p><strong>Drukčije izdanje.</strong> Kad drugo računalo radi na drukčijem ili starijem izdanju,
-      pločica to javlja upozorenjem i savjetuje nadogradnju. Nadograđuje se redom: najprije stalno
-      računalo, odmah zatim ostala.</p>
-    <p>Kad je sve usklađeno, na pločici stoji jedan redak. Pločica se sama osvježava svakih pola
-      minute. Više je pod <a href="#sync">Stanje razmjene</a>.</p>
 
     <h4 id="naslovna-razmjena-novije">Zapisi novijeg goCOP-a</h4>
     <p>Kad drugo računalo radi na novijem izdanju, noviji goCOP može poslati zapise koje
       stariji program još ne razumije. Računalo ih čuva i šalje dalje, a primijeni ih nakon
       nadogradnje.</p>
-    <p>Pločica razmjene na starijoj Naslovnoj kaže koliko ih je, na primjer „Stiglo je 120 zapisa
-      koje ovaj program još ne razumije. Primijenit će ih nakon nadogradnje goCOP-a.” Isto kaže i
-      za druga računala, na primjer „Windows čuva 120 zapisa koje će primijeniti nakon
-      nadogradnje.”</p>
-    <p>Broj drugog računala je iz zadnje razmjene s njim.
-      Kad ona nije od danas, piše i kad ga je javilo.</p>
     <p><strong>Poznati zapis.</strong> Zapis koji stariji program već poznaje, a
       promijenio ga je noviji, vidi se odmah, ali se ne može mijenjati dok se goCOP ne
       nadogradi.</p>
 
     <h4 id="naslovna-razmjena-disk">Malo mjesta na disku</h4>
-    <p>Na vrhu pločice razmjene, na starijoj Naslovnoj, stoji upozorenje kad na disku ostane
-      malo mjesta: manje od 10 GB ili manje od 10 % diska. Program svakih deset minuta pogleda
+    <p>Program upozorava kad na disku ostane malo mjesta: manje od 10 GB ili manje od 10 % diska. Program svakih deset minuta pogleda
       diskove na kojima su baza, arhiva vodostaja, izvorne datoteke arhive i paketi.</p>
     <p>Upozorenje kaže na kojem je računalu disk i koliko je mjesta ostalo. Na primjer: „Na disku
       računala COP Osijek s bazom i arhivom ostalo je 8,2 GB (6 % diska)”. Upozorenje se vidi i kad
       računalo nije ni u jednoj mreži. Razmjena zbog toga ne staje.</p>
-    <p>Uz upozorenje svi vide i što učiniti, na primjer „Oslobodi mjesto ili premjesti arhivu
+    <p>Upozorenje kaže i što učiniti, na primjer „Oslobodi mjesto ili premjesti arhivu
       na drugi disk. Ako ne znaš kako, javi administratoru.”</p>
     <p><strong>E-pošta.</strong> Isto upozorenje stiže i e-poštom, jednom na dan dok mjesta bude
       malo. Primaju ga osobe koje su na tom računalu spremile lozinku sandučića (Profil › Lozinka
       e-pošte), svaka sa svoje adrese na svoju.</p>
-    <p>Tko nije spremio sandučić, upozorenje vidi samo na pločici razmjene, a nju ima samo
-      starija Naslovna. Kartica <em>Sustav</em> ga ne pokazuje.</p>
+    <p>Na zaslonu se upozorenje ne pokazuje. Koliko je mjesta ostalo, administrator vidi u
+      Administraciji, na Potrošnji resursa pod <em>Prostor na disku</em>.</p>
     <p><strong>Premještanje na veći disk.</strong> Arhivu, izvorne datoteke i pakete administrator
       premješta na veći disk ovim redom:</p>
     <ol>
@@ -677,18 +634,12 @@
     <p>Prvu dužnost takvom računu dodjeljuje globalni administrator u modulu <em>Djelatnici</em>,
       kao i računu kojem su sve dužnosti istekle ili opozvane. Uprava sektora i područja zadužuje
       samo račune koji već imaju važeću dužnost.</p>
-    <p><strong>Starija Naslovna.</strong> Stariju Naslovnu, bez te obavijesti, vidi račun čija
-      dužnost još nema svoju Naslovnu, ili joj fali upisano područje ili sektor. Na njoj su:</p>
-    <ul>
-      <li>prijavljeni djelatnik s gumbima <em>Profil</em> i <em>Djelatnici</em>,</li>
-      <li>gumbi modula,</li>
-      <li>vrijeme i vode, kiša po slivovima i sektori obrane,</li>
-      <li>podaci u sustavu i pločica razmjene,</li>
-      <li>prečaci i zid događanja.</li>
-    </ul>
-    <p>Na starijoj Naslovnoj prikazuju se samo moduli koje račun vidi. To administrator uređuje pod
-      <em>Administracija → Vidljivost modula</em>, a iznimku za jedan račun na kartonu
-      djelatnika.</p>
+    <p><strong>Dužnost bez područja ili sektora.</strong> Račun čijoj dužnosti fali upisano
+      branjeno područje ili sektor dobiva iste kartice kao račun bez uloge. Obavijest iznad
+      kartica kaže što fali, na primjer „Tvojoj dužnosti nije upisano branjeno područje. Javi
+      administratoru.” To se ispravlja na dužnosti u modulu <em>Djelatnici</em>.</p>
+    <p>Iste kartice dobiva i dužnost koja još nema svoju Naslovnu. Tada piše „Tvoja dužnost još
+      nema svoje kartice na Naslovnoj. Ostale stranice otvori iz izbornika.”</p>
   </div>
   </div>
   {{template "pomocPoglavljeNav" (list "Kako se program koristi" "#pocetak" "Obilazak letava" "#obilazak")}}
@@ -5206,7 +5157,7 @@
     <h4 id="admin-web-sync">WEB sync: vatrozid i padovi</h4>
     <p>WEB sync je zadano isključen. Ovaj dio je za globalnog administratora kad uključeni WEB
       sync ne radi.</p>
-    <p id="vatrozid-web-sync">Kad pločica razmjene kaže da vatrozid možda ne pušta WEB sync,
+    <p id="vatrozid-web-sync">Kad program javi da vatrozid možda ne pušta WEB sync,
       dopusti dolazni UDP na portu WEB synca (zadano 4713) u vatrozidu računala:</p>
     <ul>
       <li>na Linuxu naredbom <code>sudo ufw allow 4713/udp</code>,</li>
@@ -5215,7 +5166,7 @@
     </ul>
     <p>Na službenim računalima pravila vatrozida postavlja informatika.</p>
     <p><strong>Isključen nakon padova.</strong> Ako se program dvaput zaredom prekine dok WEB sync
-      radi, iduće pokretanje kreće bez njega, a pločica razmjene to kaže. Razmjena ide kao i
+      radi, iduće pokretanje kreće bez njega, a stranica Ovo računalo i mreža to kaže. Razmjena ide kao i
       prije.</p>
     <p>Kad je uzrok uklonjen, globalni administrator s ovog računala ili iz lokalne mreže pritisne
       <em>Ponovno uključi WEB sync</em>. Gumb je na stranici Ovo računalo i mreža, u kartici
