@@ -14,8 +14,7 @@ import (
 
 // Kartice Naslovne po ulozi. Globalni administrator ima sve; glavni
 // rukovoditelj i voditelj Glavnog centra isto, bez Sustava (Odluke
-// (31. 10. 2026.)). Ostale uloge zasad imaju dosadašnju Naslovnu, dok ne
-// dođu na red.
+// (31. 10. 2026.)).
 const (
 	kStanjeObrane = "stanje-obrane"
 	kZaRijesiti   = "za-rijesiti"
@@ -48,10 +47,15 @@ const (
 	// (21. 11. 2026.)), ali nema sektor, pa nema ni stanje obrane ni
 	// događanja, koja se filtriraju po sektoru osobe
 	uCeka = "ceka"
+	// uNepotpuno je račun s važećom dužnošću po kojoj nije prepoznata
+	// nijedna uloga Naslovne, najčešće jer joj nije upisano područje ili
+	// sektor. Ima kartice kao uCeka i traku koja kaže što fali (Odluke
+	// 5. 12. 2026.).
+	uNepotpuno = "nepotpuno"
 )
 
 // ulogaNaslovne je prva uloga osobe, po kojoj su traka i raspored Naslovne;
-// prazno znači dosadašnju Naslovnu
+// prazno samo bez prava
 func ulogaNaslovne(perms *models.UserPermissions, sad time.Time) string {
 	if u := ulogeNaslovne(perms, sad); len(u) > 0 {
 		return u[0]
@@ -69,6 +73,9 @@ func ulogeNaslovne(perms *models.UserPermissions, sad time.Time) []string {
 		if p.ima(perms, sad) {
 			out = append(out, p.uloga)
 		}
+	}
+	if len(out) == 0 {
+		out = append(out, uNepotpuno)
 	}
 	return out
 }
@@ -125,6 +132,7 @@ var karticeZaUlogu = map[string][]string{
 	uPregled:   {kStanjeObrane, kDogadjanja, kVodostaji, kVrijeme, kJaceOborine, kSnijeg, kLed},
 	uGost:      {kStanjeObrane, kVodostaji, kVrijeme, kJaceOborine, kSnijeg, kLed},
 	uCeka:      {kVodostaji, kVrijeme, kJaceOborine, kSnijeg, kLed},
+	uNepotpuno: {kVodostaji, kVrijeme, kJaceOborine, kSnijeg, kLed},
 }
 
 // imaUlogu: osoba ima valjanu dužnost s ulogom
@@ -138,8 +146,42 @@ const TrakaPregleda = "Račun za pregled: možeš gledati, ali ne i upisivati."
 // TrakaCekaUlogu je napomena iznad kartica računa koji još nema dužnost
 const TrakaCekaUlogu = "Tvoj račun čeka da mu administrator dodijeli ulogu. Dotad možeš samo gledati."
 
+// Trake računa čijoj dužnosti fali područje ili sektor (uNepotpuno)
+const (
+	TrakaBezPodrucja = "Tvojoj dužnosti nije upisano branjeno područje. Javi administratoru."
+	TrakaBezSektora  = "Tvojoj dužnosti nije upisan sektor. Javi administratoru."
+	TrakaBezNaslovne = "Tvoja dužnost još nema svoje kartice na Naslovnoj. Ostale stranice otvori iz izbornika."
+)
+
+// trakaNepotpune kaže što fali važećoj dužnosti po kojoj Naslovna nije
+// prepoznala ulogu: branjeno područje, ako ga uloga traži, pa sektor
+func trakaNepotpune(u *models.User, sad time.Time) string {
+	duznosti := models.VazecaZaduzenja(u.Duties, sad)
+	for _, d := range duznosti {
+		if d.AreaID == nil && trebaPodrucje(d.Role) {
+			return TrakaBezPodrucja
+		}
+	}
+	for _, d := range duznosti {
+		if d.SectorID == nil || *d.SectorID == "" {
+			return TrakaBezSektora
+		}
+	}
+	return TrakaBezNaslovne
+}
+
+// trebaPodrucje: uloga ima Naslovnu tek uz upisano branjeno područje
+func trebaPodrucje(r models.Role) bool {
+	switch r {
+	case models.RoleWaterGuard, models.RoleAreaLeader, models.RoleAreaDeputy, models.RoleSectionLeader, models.RoleSectionDeputy,
+		models.RoleMachinist, models.RoleFacilityOperator, models.RoleCrewLeader:
+		return true
+	}
+	return r.ProgramUgovora() != "" || r.Izvodjac()
+}
+
 // karticeUloge su kartice Naslovne svih uloga osobe: najprije kartice prve
-// uloge, pa nove kartice svake sljedeće; nil znači dosadašnju Naslovnu. Za
+// uloge, pa nove kartice svake sljedeće; nil samo bez prava. Za
 // riješiti koju donosi tek sljedeća uloga ide na vrh, da posao ne padne
 // ispod kartica prve uloge.
 func karticeUloge(perms *models.UserPermissions) []string {
@@ -252,7 +294,7 @@ func (h *DashboardHandler) imenaSektora() map[string]string {
 
 // glaveKartica su naslov i poveznica spore kartice, prije nego se tijelo učita
 var glaveKartica = map[string]KarticaNaslovne{
-	kZaRijesiti:  {Naslov: "Za riješiti"},
+	kZaRijesiti:  {Naslov: "Čeka tebe"},
 	kVodostaji:   {Naslov: "Vodostaji", Poveznica: "Prognoze", URL: "/prognoze"},
 	kVrijeme:     {Naslov: "Vrijeme", Poveznica: "Prognoze", URL: "/prognoze/vrijeme"},
 	kJaceOborine: {Naslov: "Jača kiša", Poveznica: "Slivovi", URL: "/slivovi#kisa"},
@@ -270,8 +312,8 @@ var glaveKartica = map[string]KarticaNaslovne{
 	kObjektiDionica: {Naslov: "Objekti na dionicama"},
 	// skladištar
 	kSkladiste:      {Naslov: "Skladište"},
-	kSredstvaTeren:  {Naslov: "Na terenu", Poveznica: "Sve", URL: "/sredstva/na-terenu"},
-	kPrometSredstva: {Naslov: "Zadnji promet", Poveznica: "Sve", URL: "/sredstva/promet"},
+	kSredstvaTeren:  {Naslov: "Na terenu", Poveznica: "Sve na terenu", URL: "/sredstva/na-terenu"},
+	kPrometSredstva: {Naslov: "Zadnji promet", Poveznica: "Sav promet", URL: "/sredstva/promet"},
 	// ovlaštenik i voditelj usluga
 	kUgovor:        {Naslov: "Ugovor"},
 	kNalozi:        {Naslov: "Nalozi"},

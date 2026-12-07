@@ -164,13 +164,16 @@ func (n *noviIdentiteti) dodaj(out, dio []models.Reading) []models.Reading {
 }
 
 // javnaRazdoblja čita iz arhive javna očitanja jednog zaboravljenog
-// razdoblja, odrezanog na [od, do].
+// razdoblja, odrezanog na [od, do]. Razdoblje počinje na obrisanom
+// očitanju, a desetminutno se briše uz svoj puni sat, pa se arhiva čita od
+// punog sata; očitanje tog sata koje je još u bazi ne udvostručuje se.
 func (r *ReadingRepository) javnaRazdoblja(ctx context.Context, arh *ArhivaRepository, z ZaboravljenoRazdoblje,
 	od, do time.Time) ([]models.Reading, error) {
 	izvor := r.javna.izvori[z.Origin]
 	if izvor == "" {
 		return nil, nil
 	}
+	z.Od = z.Od.Truncate(time.Hour)
 	pocetak, kraj := z.odrezi(od, do)
 	var letva string
 	err := r.db.QueryRowContext(ctx, `SELECT code FROM stations WHERE id = ?`, z.StationID).Scan(&letva)

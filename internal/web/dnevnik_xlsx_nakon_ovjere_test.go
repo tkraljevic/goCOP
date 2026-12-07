@@ -41,7 +41,7 @@ func TestDnevnikXLSXOznacavaZapiseNakonOvjere(t *testing.T) {
 	for id, oznaka := range map[string]string{
 		"z2": "[nastao nakon ovjere, upisan 30.10.2026. 14:25]",
 		"z3": "[izmijenjen nakon ovjere, 30.10.2026. 14:25]",
-		"z4": "[storniran nakon ovjere, 30.10.2026. 14:25]",
+		"z4": "[poništen nakon ovjere, 30.10.2026. 14:25]",
 	} {
 		if !strings.Contains(got[id], oznaka) {
 			t.Errorf("zapis %s nema oznaku %q: %q", id, oznaka, got[id])

@@ -24,7 +24,7 @@ func TestObrazacPostajePoCrtezu(t *testing.T) {
 	})
 	for _, want := range []string{
 		`href="/stations/` + st.ID.String() + `" class="povratna-poveznica">← Batina`,
-		"Uredi vodomjernu postaju", "<h3>Osnovno</h3>",
+		"Uredi letvu (vodomjernu postaju)", "<h3>Osnovno</h3>",
 		`name="watercourse_code" class="form-control" form="vodotok-obrazac"`,
 		`<button type="submit" class="btn btn-secondary" form="vodotok-obrazac">Spremi vodotok</button>`,
 		`<form id="vodotok-obrazac" method="POST" action="/api/stations/watercourse"`,

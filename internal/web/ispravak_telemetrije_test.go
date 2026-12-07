@@ -55,6 +55,40 @@ func TestOkvirIspravkaTelemetrije(t *testing.T) {
 	}
 }
 
+// Kad ispravak vrijedi, a zadnje ručno očitanje ga ne potvrđuje, okvir uz
+// svoju poruku kaže i da drukčija razlika čeka potvrdu. Ručno koje potvrđuje
+// ispravak (u granici SlicanIspravak) to ne dodaje.
+func TestOkvirIspravkaKojegRucnoNePotvrduje(t *testing.T) {
+	kad := time.Date(2026, 11, 19, 6, 0, 0, 0, time.UTC)
+	ceka := "Zadnje ručno očitanje od 19. 11. u 07:00 je 335 cm, a uređaj je tada pokazivao 355 cm. " +
+		"Ta razlika čeka potvrdu sljedećeg ručnog očitanja, a do tada vrijedi dosadašnji ispravak."
+	for _, s := range []struct {
+		ime    string
+		s      models.StanjeIspravka
+		naslov string
+		tekst  string // dio postojeće poruke, mora ostati
+		ceka   bool
+	}{
+		{"teren, ručno ne potvrđuje", models.StanjeIspravka{PomakCm: -43, ImaRucno: true, RucnoKad: kad, RucnoCm: 335, SirovoCm: 355},
+			"Mjerni uređaj treba ispraviti na terenu.", "ispravlja za -43 cm", true},
+		{"mali ispravak, ručno ne potvrđuje", models.StanjeIspravka{PomakCm: -7, ImaRucno: true, RucnoKad: kad, RucnoCm: 335, SirovoCm: 355},
+			"Očitanja mjernog uređaja se ispravljaju.", "ispravlja za -7 cm", true},
+		{"teren, ručno potvrđuje", models.StanjeIspravka{PomakCm: -43, ImaRucno: true, RucnoKad: kad, RucnoCm: 312, SirovoCm: 355},
+			"Mjerni uređaj treba ispraviti na terenu.", "ispravlja za -43 cm", false},
+		{"teren, ručno blizu ispravka", models.StanjeIspravka{PomakCm: -43, ImaRucno: true, RucnoKad: kad, RucnoCm: 320, SirovoCm: 355},
+			"Mjerni uređaj treba ispraviti na terenu.", "ispravlja za -43 cm", false},
+	} {
+		o := ispravakLetve(s.s)
+		if o == nil || o.Naslov != s.naslov || !strings.Contains(o.Tekst, s.tekst) {
+			t.Errorf("%s: okvir %+v", s.ime, o)
+			continue
+		}
+		if o.Ceka != s.ceka || strings.Contains(o.Tekst, ceka) != s.ceka || strings.Contains(o.Tekst, "čeka potvrdu") != s.ceka {
+			t.Errorf("%s: čeka %v, tekst %q", s.ime, o.Ceka, o.Tekst)
+		}
+	}
+}
+
 // Na stranici letve stoji okvir i uz očitanje vrijednost uređaja, a u popisu
 // znak uz letvu čiji uređaj treba ispraviti na terenu. Letva bez ispravka nema
 // ni jedno ni drugo.

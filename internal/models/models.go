@@ -264,7 +264,7 @@ const (
 func (s Station) PodrijetloVodotoka() string {
 	switch s.WatercourseSource {
 	case WatercourseFromName:
-		return "iz naziva vodomjera"
+		return "iz naziva letve"
 	case WatercourseFromStationing:
 		return "iz stacionaže"
 	case WatercourseFromSections:
@@ -526,6 +526,16 @@ func (p DefensePhase) Label() string {
 		// stanje — pa ovo nije peta, nego njihov izostanak.
 		return "bez mjera obrane"
 	}
+}
+
+// Naziv je naziv stadija na zaslonu i u izvozu: mirno stanje, kad nije
+// proglašen nijedan stadij, zove se preventivna obrana (Odluke 5. 12. 2026.).
+// Label ostaje kakav jest, jer ga čitaju i alati pomoćnika.
+func (p DefensePhase) Naziv() string {
+	if p != PhaseUnknown && !p.InForce() {
+		return "Preventivna obrana"
+	}
+	return p.Label()
 }
 
 // InForce javlja je li na snazi neka od četiriju faza obrane. Vodostaj ispod

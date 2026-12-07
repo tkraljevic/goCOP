@@ -65,7 +65,7 @@
     {{if .MapStationsJSON}}<script type="application/json" class="karta-postaje-podaci">{{.MapStationsJSON}}</script>{{end}}
     <p class="reg-card-sub karta-bez-mreze" hidden>{{icon "triangle-alert"}} Pločice karte
       nisu dostupne — program radi bez interneta, a za ovo područje još nisu preuzete.
-      Prikaz toka rijeke, stacionaža i postaja ucrtan je i vidljiv.</p>
+      Prikaz toka rijeke, stacionaža i letava ucrtan je i vidljiv.</p>
   </div>
   {{with .NapomenaToka}}<p class="form-help mb-0 vk-stacionaza"><strong>Stacionaža:</strong> {{.}}</p>{{end}}
 </section>
@@ -108,7 +108,7 @@
     <dt>Šifra</dt><dd class="mono">{{$w.Code}}</dd>
     <dt>Zapis</dt><dd>{{$w.OriginLabel}}</dd>
   </dl>
-  {{if and (not $w.LengthKm) (not $w.Mouth) (not $w.Source)}}<p class="form-help mb-0">Za ovu vodu nema opisnih podataka; zapis postoji zato što se na nju veže dionica ili postaja.</p>{{end}}
+  {{if and (not $w.LengthKm) (not $w.Mouth) (not $w.Source)}}<p class="form-help mb-0">Za ovu vodu nema opisnih podataka; zapis postoji zato što se na nju veže dionica ili letva.</p>{{end}}
 </section>
 
 {{if or $w.Notes .CanEdit}}
@@ -136,7 +136,7 @@
   {{range .DodatneLetve}}
   <a class="redak" href="/stations/{{.ID}}">{{icon "ruler"}}<span class="redak-tekst"><span class="redak-glavno">{{.Name}}</span><span class="redak-sporedno">na drugoj vodi{{if .Watercourse}}: {{.Watercourse}}{{end}}{{if .Stationing}} · {{.Stationing}}{{end}}{{if .JeInozemna}} · {{.Zemlja}}{{end}} · dodatna letva vodotoka</span></span>{{icon "chevron-right"}}</a>
   {{end}}
-  {{if and (not .Stations) (not .DodatneLetve)}}<p class="form-help mb-0">Nijedna postaja nije vezana na ovu vodu.</p>{{end}}
+  {{if and (not .Stations) (not .DodatneLetve)}}<p class="form-help mb-0">Nijedna letva nije vezana na ovu vodu.</p>{{end}}
 </section>
 </aside>
 </div>

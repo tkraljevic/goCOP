@@ -11,18 +11,26 @@ import (
 // prognoze.
 
 const (
-	uvodRezerve       = "rezerva: "
-	uvodBezUlaza      = "bez svježeg ulaza ("
-	opisVrhaBezDnevne = "nema budućnosti vrha ("
+	uvodRezerve    = "rezerva: "
+	uvodBezUlaza   = "bez svježeg ulaza ("
+	uvodBezSvjezih = "bez svježih podataka ni na ulazu ("
+	// uvodZadnjihMjerenja: iza njega izdavač piše kad su ulazi i letva
+	// zadnji put izmjereni (prognoza.zadnjaMjerenja); starija izdanja ga nemaju.
+	uvodZadnjihMjerenja = "; zadnje mjerenje: "
+	opisVrhaBezDnevne   = "nema budućnosti vrha ("
 
 	// bezSatne je što znači „drži se zadnje mjerenje”: sama letva tada nema satnu
 	// prognozu, a zadnje mjerenje je samo pretpostavka za letve koje je čitaju.
 	bezSatne = "Ova letva zato nema satnu prognozu, a letve nizvodno računaju se iz njezina zadnjeg mjerenja"
 )
 
-// putRacuna piše opis izdavača „rezerva: a + b umjesto c + d” ili „bez svježeg
-// ulaza (a + b): drži se zadnje mjerenje”. Opis drugog oblika ne dira.
+// putRacuna piše opis izdavača „rezerva: a + b umjesto c + d”, „bez svježeg
+// ulaza (a + b): drži se zadnje mjerenje” ili „bez svježih podataka ni na ulazu
+// (a + b) ni na letvi: …”. Opis drugog oblika ne dira.
 func (p pisacUpozorenja) putRacuna(opis string) (string, bool) {
+	if s, jest := strings.CutPrefix(opis, uvodBezSvjezih); jest {
+		return p.bezSvjezih(s)
+	}
 	if s, jest := strings.CutPrefix(opis, uvodRezerve); jest {
 		uzeti, glavni, ima := strings.Cut(s, " umjesto ")
 		if !ima || praznoIme(ulaziOpisa(uzeti)) || praznoIme(ulaziOpisa(glavni)) {
@@ -38,6 +46,33 @@ func (p pisacUpozorenja) putRacuna(opis string) (string, bool) {
 		return nabrojiIli(p.imenaUlaza(ulaziOpisa(ulazi))) + " nema svježih mjerenja. " + bezSatne, true
 	}
 	return "", false
+}
+
+// bezSvjezih piše ostatak opisa „bez svježih podataka ni na ulazu (a + b) ni
+// na letvi: …; zadnje mjerenje: …” imenima letvi.
+func (p pisacUpozorenja) bezSvjezih(s string) (string, bool) {
+	ulazi, ostatak, ima := strings.Cut(s, ")")
+	if !ima || praznoIme(ulaziOpisa(ulazi)) {
+		return "", false
+	}
+	t := nabrojiIli(p.imenaUlaza(ulaziOpisa(ulazi))) + " nema svježih mjerenja, a nema ih ni ova letva. Zato ova letva u ovom izdanju nema prognoze"
+	if _, zadnje, ima := strings.Cut(ostatak, uvodZadnjihMjerenja); ima && zadnje != "" {
+		t += ". Zadnje mjerenje: " + p.zadnjaMjerenja(zadnje)
+	}
+	return t, true
+}
+
+// zadnjaMjerenja piše „gornja 4.12. u 22:00, donja (protok) nema” imenima
+// letvi: „Gornji Brod 4.12. u 22:00, Donji Brod (protok) bez ijednog mjerenja”.
+func (p pisacUpozorenja) zadnjaMjerenja(s string) string {
+	dijelovi := strings.Split(s, ", ")
+	for i, d := range dijelovi {
+		if bez, jest := strings.CutSuffix(d, " nema"); jest {
+			d = bez + " bez ijednog mjerenja"
+		}
+		dijelovi[i] = p.imena(d)
+	}
+	return strings.Join(dijelovi, ", ")
 }
 
 // izRezerve kaže koji je ulaz ispao i iz čega se letva sad računa. Rezerva se

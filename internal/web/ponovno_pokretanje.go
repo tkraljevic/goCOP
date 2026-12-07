@@ -77,7 +77,7 @@ func (s *Server) moguPonovno() bool {
 	return s.ponovno.zatrazi != nil && s.ponovno.nacin.Podize()
 }
 
-// PonovnoPokretanjePrikaz je dio kartice Ovaj čvor s gumbom
+// PonovnoPokretanjePrikaz je dio kartice Ovo računalo s gumbom
 type PonovnoPokretanjePrikaz struct {
 	Nudi     bool   // gumb: administrator, lokalno, a čvor netko podiže
 	Opis     string // tko podiže čvor, ili što napraviti

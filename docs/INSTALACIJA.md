@@ -1,7 +1,7 @@
 # Postavljanje i održavanje goCOP čvora
 
-Administratorske upute za izdanje 0.0.71-alfa. Pregledane 15. 10. 2026.,
-odjeljak o nadogradnji dopunjen 17. 11. 2026.
+Administratorske upute. Pregledane 15. 10. 2026., odjeljak o nadogradnji
+dopunjen 17. 11. 2026., natpisi usklađeni s programom 4. 12. 2026.
 Kratki pregled projekta: [README](../README.md). Korisnički postupci su u Pomoći aplikacije.
 
 Operativni program za obranu od poplava Hrvatskih voda: povezuje organizaciju,
@@ -10,7 +10,7 @@ i bez interneta; kopije na različitim računalima međusobno se usklađuju.
 Repozitorij nosi program i praznu shemu baze, a podatke unosi ili uvozi
 organizacija koja ga koristi.
 
-> **Status: alfa, izdanje 0.0.78-alfa (4. 12. 2026.), za testiranje i daljnji
+> **Status: alfa, izdanje 0.0.80-alfa (7. 12. 2026.), za testiranje i daljnji
 > razvoj.** Nije za operativnu upotrebu. Sve se još mijenja. Što je u kojem
 > izdanju, piše u [popisu izmjena](../CHANGELOG.md).
 >
@@ -22,7 +22,7 @@ prva računala. Kaže što program radi na računalu i mreži, što ne radi, i
 
 ## Što već radi
 
-- **Operativa obrane:** teren i očitanja, pragovi i akti o stupnjevima obrane,
+- **Operativa obrane:** teren i očitanja, pragovi i akti o stadijima obrane,
   dnevnik COP-a, dežurstva i obračun IORS, vodočuvarska knjiga, prijave s
   terena, dnevna izvješća dionica i sektora te dnevnici usluga A.02 i A.03.
   Stanje dionice proizlazi iz ovjerenih akata i njihova vremena stupanja na
@@ -126,16 +126,16 @@ se `https://<domena>`; u lokalnoj mreži prvo se pokušava izravna veza.
 Tunel nije automatsko otkrivanje čvorova niti zamjena za uparivanje.
 
 **Tailscale (od 0.0.37-alfa).** Na računalu s Tailscaleom razmjena koristi i
-Tailscale adrese drugih vaših čvorova, na istom portu 4710. Te adrese nikad ne
+Tailscale adrese drugih čvorova iz iste Tailscale mreže, na istom portu 4710. Te adrese nikad ne
 ulaze u popis adresa čvora, jer taj popis dobivaju svi čvorovi mreže, i ne
 upisuju se ručno pod Domenske čvorove. Čvor ih javlja samo u razgovoru koji
-ide preko Tailscalea, pa ih čvor izvan vaše Tailscale mreže ne dobiva, ma što
+ide preko Tailscalea, pa ih čvor izvan te Tailscale mreže ne dobiva, ma što
 o sebi javio. Svaki čvor ih pamti samo kod sebe.
 
-Da dva vaša čvora počnu razmjenjivati preko Tailscalea, uparite ih jednom
-preko Tailscale adrese: na jednom kliknite **Čekaj drugi čvor**, a na drugom
-upišite Tailscale adresu prvoga (npr. `100.101.0.2`) i kliknite **Nazovi
-čvor**. Isto vrijedi za čvorove koji su već upareni. Nakon toga prvi
+Da dva čvora počnu razmjenjivati preko Tailscalea, treba ih jednom upariti
+preko Tailscale adrese: na jednom se klikne **Čekaj poziv**, a na drugom se
+pod *Na adresu* upiše Tailscale adresa prvoga (npr. `100.101.0.2`) i klikne
+**Nazovi**. Isto vrijedi za čvorove koji su već upareni. Nakon toga prvi
 razgovor preko Tailscalea donese i ostale adrese, u oba smjera. Razmjena ih
 zove iza adresa iz lokalne mreže, a ispred tunela; ploča razmjene ih pokazuje
 uz oznaku „(Tailscale)”. Čvor bez Tailscalea ih ne šalje, ne prima i ne zove,
@@ -302,7 +302,7 @@ Portovi se mijenjaju u `gocop.toml`.
   (Djelatnici → Poništi lozinku); globalni administrator ih vidi na vrhu
   stranice Djelatnici. To vrijedi na čvorovima s izdanjem 0.0.47-alfa ili
   novijim: na čvoru sa starijim izdanjem takav se račun iz ureda još
-  prijavljuje, pa im lozinku poništite čim se pojave na popisu.
+  prijavljuje, pa im lozinku treba poništiti čim se pojave na popisu.
 - **Pogađanje lozinki je ograničeno.** Pet neuspjeha za isto ime s iste adrese
   u 15 minuta, ili dvadeset s iste adrese, blokira na 15 minuta; trideset za
   isto ime izvana u satu blokira to ime izvana na 30 minuta (prijava iz lokalne
@@ -477,7 +477,7 @@ Portovi se mijenjaju u `gocop.toml`.
   na dionicama na tim dionicama i njihovim objektima te u dnevnicima svog
   područja i COP-a (terenska dužnost bez dionica u cijelom području; samo uz
   sektor terenska se dužnost ne upisuje). Doseg dužnosti ne daje pravo na
-  akt o stupnju obrane: nacrt rješenja ili obavijesti sastavlja samo Centar
+  akt o stadiju obrane: nacrt rješenja ili obavijesti sastavlja samo Centar
   obrane od poplava sektora (voditelj centra, zamjenik i dežurni operater),
   a ovjerava se kao i dosad (Pomoć → Rješenja i obavijesti). Objekt drugog
   područja koji stoji na dionici vodi njegovo područje, i vezu dionice na
@@ -513,7 +513,7 @@ Portovi se mijenjaju u `gocop.toml`.
   račun ne upisuje se nikome, ni globalnom administratoru (velika slova i
   razmaci se ne razlikuju), a isključen račun s takvom adresom kroz program
   se ne uključuje (`-aktiviraj` s konzole, alat za oporavak, uključi ga i
-  upozori; adresu tada uskladite ručno); prazna adresa je dopuštena.
+  upozori; adresu tada treba uskladiti ručno); prazna adresa je dopuštena.
   Korisničko ime koje već ima drugi račun, i drugim slovima, ne dobiva se ni
   preimenovanjem.
 - **Promjene prava s drugog računala čekaju potvrdu (od 0.0.47-alfa).**
@@ -526,7 +526,7 @@ Portovi se mijenjaju u `gocop.toml`.
   čim do njega stigne razmjenom. Izmjena prava napravljena na računalu s
   ključem mreže ne čeka potvrdu. Računalo koje još nije u mreži odlučuje
   samo za sebe.
-- **Izvana neke radnje traže lozinku vašeg računa (od 0.0.47-alfa).** Kroz
+- **Izvana neke radnje traže lozinku vlastitog računa (od 0.0.47-alfa).** Kroz
   tunel ili s javne adrese uz radnju se ponovno upisuje lozinka vlastitog
   računa: osnivanje mreže, zaborav čvora, obnova članstva, adrese i oznaka
   „stalno izložen”, potvrda uparivanja, primanje računala u mrežu, davanje
@@ -597,7 +597,7 @@ Portovi se mijenjaju u `gocop.toml`.
   tunel. U mrežu ga tada prima prijavljeni globalni administrator na
   računalu s ključem mreže ili ovlašću za primanje; takvo računalo
   uparivanje bez prijave ne nudi.
-- Program prevesti iz označenog izdanja (npr. `git checkout v0.0.47-alfa`) ili
+- Program prevesti iz označenog izdanja (npr. `git checkout v0.0.78-alfa`) ili
   koristiti sliku s oznakom izdanja. Uz izdanje na GitHubu stoje `SHA256SUMS`
   i potpis `SHA256SUMS.sig`; kako se provjeravaju, piše u
   [uputama za Linux](linux.md#2-preuzimanje-i-provjera-izdanja).
@@ -668,7 +668,7 @@ zaustavljen, crveni kad je pao ili ne odgovara, a narančasta točka znači da
 postoji novije izdanje. Dvoklik otvara goCOP u pregledniku. Desni klik: *Otvori
 goCOP*, *Pokreni/Zaustavi*, *Nadogradi na …*, *Vrati na …* (samo dok
 starije izdanje dopušta globalni administrator, [postava.md](postava.md)),
-*Provjeri nadogradnje*, *Otvori mapu s podacima*, *Dnevnik čvora*, *Pokreni
+*Provjeri nadogradnje*, *Otvori mapu s podacima*, *Dnevnik programa*, *Pokreni
 pri prijavi*, *O programu*, *Ukloni goCOP…*, *Izlaz* (gasi i čvor).
 
 **Nadogradnja** je uvijek na klik. Postava jednom pri pokretanju i svakih
@@ -730,7 +730,7 @@ ključ najprije se zaboravi i opozove mu se članstvo.
 
 **Postavljanje svježeg čvora.** Prvo pokretanje stvori praznu bazu i zapiše
 `data/gocop.toml`. Na stranici prijave svježeg čvora stoji poveznica
-**Postavite ga** (`/postavljanje`), s dva puta:
+**Postavi ga** (`/postavljanje`), s dva puta:
 
 - **nova mreža**, samo za prvo računalo, jednom po mreži: administrator
   napravi svoj račun s pravima globalnog administratora (lozinka najmanje
@@ -768,7 +768,7 @@ može prijaviti,
 `gocop -ponisti-lozinku ime` na računalu čvora da privremenu lozinku
 globalnom administratoru.
 
-Popis složi i pokaže samo čvor koji je napunio imenik. Imenik zato stavite uz bazu samo
+Popis složi i pokaže samo čvor koji je napunio imenik. Imenik zato treba staviti uz bazu samo
 prvog čvora mreže, onoga koji mrežu osniva; ostali čvorovi djelatnike
 dobiju razmjenom kad se na prvom preuzme popis ili mu prođe rok. Dotad su
 djelatnici samo na prvom čvoru. Čvor primljen u postojeću mrežu djelatnike
@@ -896,7 +896,7 @@ imaju prednost pred datotekom.
 **Postavke u programu (od 0.0.37-alfa).** Dio `gocop.toml` globalni
 administrator mijenja i u Administraciji, svaku postavku na stranici kojoj
 pripada: centar i telefon sa stranice prijave te minutu preuzimanja
-vodostaja u *Ovo računalo i mreža → Ovaj čvor*, adresu za QR kod na
+vodostaja u *Ovo računalo i mreža → Ovo računalo*, adresu za QR kod na
 dokumentima pod *Elektronički potpisi*, razmak automatske sinkronizacije i razmjenu
 preko Tailscalea pod *Mreža* (na toj stranici obje stoje sklopljene), kao i
 prijavu za WEB sync i sam WEB sync (`[povezivost] web_sync_prijava` i
@@ -921,18 +921,18 @@ računalo. Samo u datoteci mijenja se i adresa u lokalnoj mreži za spremnik
 adrese spremnika; zasad se samo prikazuje u bloku Dohvatljivost. Isto vrijedi
 za sastajalište (`sastajaliste`, `sastajaliste_cvor`, `posluzi_sastajaliste`):
 krivom adresom ili krivim čvorom WEB sync bi se prijavljivao kod tuđeg
-računala ili ni kod koga. Ime čvora u mreži (`[node] id`) poslije
+računala ili ni kod koga. Ime računala u mreži (`[node] id`) poslije
 prvog pokretanja ne mijenja se ni u datoteci. Kad je zastavica pokretanja jača od datoteke (npr. u
 spremniku `-addr`, `-arhiva`), to piše uz postavku.
 
 Promjena vrijedi nakon ponovnog pokretanja; dok čeka, stranice s postavkama
-to javljaju. Gumb *Ponovno pokreni čvor* (kartica *Ovaj čvor*) ugasi čvor,
+to javljaju. Gumb *Ponovno pokreni program* (kartica *Ovo računalo*) ugasi čvor,
 koji izađe s kodom 75, a podigne ga onaj tko ga je pokrenuo: Postava za
 nekoliko sekundi, usluga sustava za pet sekundi (`Restart=on-failure`),
 spremnik samo uz `--restart` (poglavlje 7). Postava odustaje kad se čvor
-ugasi tri puta u deset minuta; tada ga pokrenite u izborniku ikone. Čvor
-pokrenut ručno u terminalu gumba nema: zaustavite ga (Ctrl+C) i pokrenite
-istom naredbom.
+ugasi tri puta u deset minuta; tada ga treba pokrenuti u izborniku ikone.
+Čvor pokrenut ručno u terminalu gumba nema: treba ga zaustaviti (Ctrl+C) i
+ponovno pokrenuti istom naredbom.
 
 Uvoz evidencija radova iz vanjske evidencije kao **rekonstruiranih**
 dnevnika: `gocop -import-bp16-dnevnici` (bez `-upisi` samo izvješće). Po
@@ -1056,12 +1056,12 @@ ukloniti. Ako se ni `gocop.toml` ne može vratiti,
 prije toga ga napisati u `/data` s dosadašnjim imenom čvora (redak
 `id = "…"` pod `[node]`), inače čvor kreće pod imenom `gocop-cvor`.
 
-Ponovno pokretanje iz programa (*Ovo računalo i mreža → Ovaj čvor*)
+Ponovno pokretanje iz programa (*Ovo računalo i mreža → Ovo računalo*)
 spremnik izlazi s kodom 75. Docker ga vraća samo kad je spremnik pokrenut s
 `--restart unless-stopped` (ili `always`, `on-failure`); u grafičkom sučelju
 NAS-a to se upisuje u dodatne parametre predloška spremnika. Iznutra se to ne vidi, pa stranica
-upozori prije gašenja. Bez toga spremnik ostaje zaustavljen dok ga ne
-pokrenete u kartici Docker (`docker start gocop`). Slika zadaje `-addr`,
+upozori prije gašenja. Bez toga spremnik ostaje zaustavljen dok se ne
+pokrene u kartici Docker (`docker start gocop`). Slika zadaje `-addr`,
 `-arhiva`, `-podaci`, `-skenovi` i `-pakete`, pa te postavke iz `gocop.toml`
 u spremniku ne vrijede; stranice to pišu uz njih.
 
@@ -1071,7 +1071,7 @@ kao internet. Spremnik uz most (bridge) ne vidi kućnu
 mrežu, pa čvor u Dockeru uz most dok traje obrana kartu ne prima ni ne daje.
 Uz mrežu računala (host) radi kao i drugi.
 
-U **Administracija → Ovo računalo i mreža → Uloge ovog čvora**
+U **Administracija → Ovo računalo i mreža → Uloge ovog računala**
 odabrati preuzima li čvor vodostaje i izdaje li prognozu. Uobičajeno to radi
 stalni čvor, a laptop prima podatke. Novom čvoru te se uloge moraju izričito
 uključiti. Pristupne račune izvora upisati samo na čvorovima koji preuzimaju;
@@ -1095,7 +1095,10 @@ Uz to i sam program, kad prvi put krene novim izdanjem, prije otvaranja
 kopira bazu u mapu `kopije` uz nju (u spremniku `/data/kopije`) i čuva tri
 najnovije kopije, kao Postava i instalacija za Linux. Kopira i popis
 sadržaja (`sadrzaj.db`), pod imenom `sadrzaj-…db`, također tri najnovije.
-Koje je izdanje bazu zadnje otvorilo, piše u `izdanje-baze.txt` uz bazu. Ne
+Programova kopija je jedna datoteka: ono što je bilo u WAL-u program upiše
+u nju. Kopija koju napravi Postava ili instalacija za Linux uz sebe može
+imati `-wal`. Uz staru kopiju brišu se i njezine pomoćne datoteke (`-wal`,
+`-shm`). Koje je izdanje bazu zadnje otvorilo, piše u `izdanje-baze.txt` uz bazu. Ne
 može li kopiju spremiti (npr. disk je pun), čvor ne kreće, a razlog piše u
 dnevniku. Ta kopija ne zamjenjuje kopiju svih mapa i ključeva prije
 nadogradnje.
@@ -1111,8 +1114,8 @@ vraćanjem kopije nestaje s tog računala.
 
 Nadograđuje se redom: najprije stalni čvor, odmah zatim ostala računala. Dok
 sva ne rade na istom izdanju, ne dodavati, mijenjati ni brisati djelatnike i
-zaduženja. Na kojem izdanju radi koji čvor, pokazuju pločica „Razmjena s
-čvorovima” i stranica Stanje razmjene.
+zaduženja. Na kojem izdanju radi koje računalo, pokazuju pločica „Razmjena s
+računalima” na Naslovnoj i stranica Stanje razmjene.
 
 0.0.59-alfa dodaje stupce u dvije tablice Sredstava: `mts_promet` pamti kamo
 roba ide (`prema_*`), a `mts_skladista` kratko ime skladišta. Baza se dopuni
@@ -1316,8 +1319,8 @@ odjeljkom ne vrijedi, a program to ne javi. Na stalnom čvoru upisati
 `web_sync_prijava = true` i `posluzi_sastajaliste = true`, a na ostalim
 računalima `web_sync_prijava = true`, `sastajaliste = 'https://<domena>'` i
 `sastajaliste_cvor = '<ime stalnog čvora u mreži>'`, pa ih ponovno
-pokrenuti. Ime je oznaka koja na stalnom čvoru piše pod *Ime čvora u mreži*
-u kartici *Ovaj čvor* (npr. `cop-osijek`), a ne njegov naziv. Stalni čvor u
+pokrenuti. Ime je oznaka koja na stalnom čvoru piše pod *Ime računala u mreži*
+u kartici *Ovo računalo* (npr. `cop-osijek`), a ne njegov naziv. Stalni čvor u
 spremniku s mrežom most (bridge), kao na kućnom serveru, treba i
 `lan_adresa = '<IPv4 adresa računala u kućnoj mreži>'`, inače pločica
 upozorava da WEB sync ne zna adresu u lokalnoj mreži. Uz Cloudflare dodati
@@ -1398,7 +1401,7 @@ mapu.
 
 HIS-2000 kotu nule letve zna pisati decimalnim zarezom, npr. 85,21. Gradnja
 arhive na 0.0.38-alfa i starijima takvu je kotu snimke korita upisivala bez
-decimala, pa su na crtežu korita voda i stupnjevi obrane stajali prenisko.
+decimala, pa su na crtežu korita voda i stadiji obrane stajali prenisko.
 Takve snimke prepoznaju se po prvom retku datoteke u mapi `profil` letve u
 stablu: iza „kota nule” stoji broj sa zarezom. 0.0.39-alfa kotu čita ispravno,
 ali snimke koje su već u arhivi ostaju krive dok se njihova letva ponovno ne

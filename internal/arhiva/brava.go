@@ -54,8 +54,18 @@ func (b *Brava) Preuzeta() (bool, string) {
 	if b == nil || b.preuzeta == nil {
 		return false, ""
 	}
-	return true, fmt.Sprintf("%s (%s, pid %d, od %s)", b.preuzeta.Sto, b.preuzeta.Tko,
+	return true, fmt.Sprintf("%s (%spid %d, od %s)", b.preuzeta.Sto, tkoUZagradi(b.preuzeta.Tko),
 		b.preuzeta.PID, b.preuzeta.Od.In(time.Local).Format("15:04:05"))
+}
+
+// tkoUZagradi je onaj tko je pokrenuo posao, sa zarezom, za početak zagrade;
+// prazno kad se ne zna. Gradnja i micanje ga ne upisuju, pa je u dnevniku
+// ostajala zagrada koja počinje zarezom.
+func tkoUZagradi(tko string) string {
+	if tko == "" {
+		return ""
+	}
+	return tko + ", "
 }
 
 // Zauzeto je greška koja kaže tko drži bravu.
@@ -67,8 +77,8 @@ type Zauzeto struct {
 }
 
 func (z *Zauzeto) Error() string {
-	return fmt.Sprintf("arhiva je zauzeta: %s (%s, pokrenuo pid %d u %s)",
-		z.Sto, z.Tko, z.PID, z.Od.In(time.Local).Format("15:04:05"))
+	return fmt.Sprintf("arhiva je zauzeta: %s (%spokrenuo pid %d u %s)",
+		z.Sto, tkoUZagradi(z.Tko), z.PID, z.Od.In(time.Local).Format("15:04:05"))
 }
 
 // Uzmi uzima bravu uz zadanu datoteku ili mapu.

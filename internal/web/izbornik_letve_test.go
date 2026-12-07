@@ -33,10 +33,14 @@ func TestSveStraniceLetveNoseIstiIzbornik(t *testing.T) {
 
 	for ime, html := range stranice {
 		izbornik := dioIzbornika(t, ime, html)
-		for _, gumb := range []string{"Upiši očitanje", ">Kartica<", "Očitanja", "Historijat", "Uredi", `class="kartice-stranice letva-kartice"`} {
+		for _, gumb := range []string{"Upiši očitanje", ">Kartica<", "Očitanja", "Historijat", `class="kartice-stranice letva-kartice"`} {
 			if !strings.Contains(izbornik, gumb) {
 				t.Errorf("%s: u izborniku nema %q", ime, gumb)
 			}
+		}
+		// gumb za uređivanje kaže što uređuje na toj stranici
+		if !strings.Contains(izbornik, ">Uredi letvu<") && !strings.Contains(izbornik, ">Uredi historijat<") && !strings.Contains(izbornik, ">Ispravi očitanja<") {
+			t.Errorf("%s: u izborniku nema gumba za uređivanje", ime)
 		}
 		// stranica na kojoj se stoji označena je i nije poveznica
 		if !strings.Contains(izbornik, `aria-current="page"`) {
@@ -113,7 +117,7 @@ func TestObrazacHistorijataNeObecavaTudje(t *testing.T) {
 		}
 	}
 	// i upućuje drugamo za ono što ne prima
-	if !strings.Contains(html, "obrazac postaje") {
+	if !strings.Contains(html, "obrazac letve") {
 		t.Error("obrazac ne kaže gdje se uređuje ostalo")
 	}
 	// ali ne tvrdi da krajnosti uređuje on

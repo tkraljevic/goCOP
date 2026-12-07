@@ -74,19 +74,19 @@ const valovaUIzvjescu = 25
 // Sastavi gradi dokument.
 func (iz IzvjesceLetve) Sastavi() *docx.Dokument {
 	st := iz.Station
-	naslov := "Izvješće o vodomjernoj postaji " + st.Name
+	naslov := "Izvješće o letvi " + st.Name
 	switch iz.Dio {
 	case izvjesceHistorijat:
-		naslov = "Historijat vodomjerne postaje " + st.Name
+		naslov = "Historijat letve " + st.Name
 	case izvjesceOcitanja:
-		naslov = "Očitanja vodomjerne postaje " + st.Name
+		naslov = "Očitanja letve " + st.Name
 	}
 	d := docx.Novi(naslov, iz.Sastavio, iz.Kad)
 	d.PostaviZaglavlje(iz.Zaglavlje)
 
 	// Jedan naslov, ne dva: drugi red je bio zaseban naslov i lomio se od
 	// prvoga kao da su dva dokumenta.
-	glava := "Vodomjerna postaja " + st.Name
+	glava := "Letva " + st.Name
 	switch iz.Dio {
 	case izvjesceHistorijat:
 		glava += " — historijat"
@@ -151,7 +151,7 @@ func (iz IzvjesceLetve) osnovno(d *docx.Dokument) {
 		d.Par("Mjerodavna za dionice", strings.Join(k, ", "))
 	}
 	if st.NeedsReview {
-		d.Napomena("Podaci ove postaje nisu u cijelosti potvrđeni: " + st.ReviewNote)
+		d.Napomena("Podaci ove letve nisu u cijelosti potvrđeni: " + st.ReviewNote)
 	}
 }
 
@@ -236,7 +236,7 @@ func (iz IzvjesceLetve) proglaseneObrane(d *docx.Dokument) {
 	}
 	d.Poglavlje("Obrane vođene po ovoj letvi")
 	d.Odlomak("Obrane koje je netko doista proglasio. Ista letva mjerodavna je za više dionica, " +
-		"a obrana se proglašava po dionici, pa u istom valu svaka može biti na svom stupnju.")
+		"a obrana se proglašava po dionici, pa u istom valu svaka može biti na svom stadiju.")
 	var redci [][]string
 	for _, e := range iz.Episodes {
 		do := "traje"
@@ -252,7 +252,7 @@ func (iz IzvjesceLetve) proglaseneObrane(d *docx.Dokument) {
 			e.Phase.Label(),
 		})
 	}
-	d.Tablica([]string{"Dionica", "Od", "Do", "Trajanje", "Vrh", "Najviši stupanj"}, redci)
+	d.Tablica([]string{"Dionica", "Od", "Do", "Trajanje", "Vrh", "Najviši stadij"}, redci)
 }
 
 func (iz IzvjesceLetve) pragovi(d *docx.Dokument) {
@@ -262,7 +262,7 @@ func (iz IzvjesceLetve) pragovi(d *docx.Dokument) {
 	d.Poglavlje("Pragovi obrane od poplava")
 	// Protok stoji uz svoj prag, spojen po centimetrima još u rukovatelju —
 	// izvješće ga ne traži po nazivu stupnja, jer je naziv tekst za prikaz.
-	glave := []string{"Stupanj", "Vodostaj", "Kota vodne plohe"}
+	glave := []string{"Stadij", "Vodostaj", "Kota vodne plohe"}
 	imaQ := imaProtok(iz.PragoviKote)
 	if imaQ {
 		glave = append(glave, "Protok po krivulji")
@@ -319,7 +319,7 @@ func (iz IzvjesceLetve) ekstremi(d *docx.Dokument) {
 	}
 	d.Tablica([]string{"Vrsta", "Vodostaj", "Datum", "Podrijetlo", "Izvor i način"}, redci)
 	d.Napomena("Vrijednost koja nije izmjerena na ovoj letvi ne ulazi u pragove " +
-		"ni u izračun stupnja obrane.")
+		"ni u izračun stadija obrane.")
 }
 
 func (iz IzvjesceLetve) povratni(d *docx.Dokument) {
@@ -423,7 +423,7 @@ func (iz IzvjesceLetve) valoviObrane(d *docx.Dokument) {
 		d.Napomena(fmt.Sprintf("Računato na %s mjerenja od %d. do %d. "+
 			"„U stanju“ se broji kao u obrascu obrane — stanja se ne preklapaju, pa dok traje "+
 			"redovna obrana pripremno stanje ne teče, a kad se redovna prekine pripremno se "+
-			"nastavlja. „Iznad praga“ broji sve vrijeme iznad te kote, uključujući i više stupnjeve.",
+			"nastavlja. „Iznad praga“ broji sve vrijeme iznad te kote, uključujući i više stadije.",
 			brojHR(iz.ValoviNiz.Zapisa), iz.ValoviNiz.Od.Year(), iz.ValoviNiz.Do.Year()))
 	}
 
@@ -431,7 +431,7 @@ func (iz IzvjesceLetve) valoviObrane(d *docx.Dokument) {
 	if len(najvisi) == 0 {
 		return
 	}
-	glave := []string{"Val", "Vrh", "Najviši stupanj"}
+	glave := []string{"Val", "Vrh", "Najviši stadij"}
 	for _, z := range iz.ValoviZbroj {
 		glave = append(glave, z.Stupanj.Label())
 	}
@@ -547,7 +547,7 @@ func (iz IzvjesceLetve) krivuljeProtoka(d *docx.Dokument) {
 
 func (iz IzvjesceLetve) podrijetloPodataka(d *docx.Dokument) {
 	d.Poglavlje("O ovom izvješću")
-	d.Par("Postaja", iz.Station.Name)
+	d.Par("Letva", iz.Station.Name)
 	d.Par("Sastavio", iz.Sastavio)
 	d.Par("Sastavljeno", iz.Kad.In(models.Zagreb).Format("2.1.2006. u 15:04"))
 	stranica := "kartica letve"
@@ -599,7 +599,7 @@ func (iz IzvjesceLetve) ocitanjaPoglavlje(d *docx.Dokument) {
 		glave = append(glave, naslovProtoka(iz.Ocitanja))
 	}
 	if imaStupanj {
-		glave = append(glave, "Stupanj obrane")
+		glave = append(glave, "Stadij obrane")
 	}
 	glave = append(glave, "Očitao", "Odakle")
 	if imaNapomenu {

@@ -1,6 +1,6 @@
 {{template "base.html" .}}
 
-{{define "title"}}goCOP — Vodomjerne postaje{{end}}
+{{define "title"}}goCOP — Letve{{end}}
 
 {{/* Popis vodomjernih postaja (goCOP-m3, 17c · Registri, 4a): čipovi Sve i Čeka pregled, pretraga,
      vodotok i država, tablica na računalu, kartice na mobitelu. Karta vodi na glavnu Kartu
@@ -9,12 +9,12 @@
 <a href="/registri" class="povratna-poveznica">← Registri</a>
 <div class="page-header list-glava dio-glava let-glava">
   <div>
-    <h1 class="page-title" data-naziv-stranice>Vodomjerne postaje</h1>
+    <h1 class="page-title" data-naziv-stranice>Letve</h1>
     <p class="page-desc">Mjerodavne letve s kotom nule i pragovima obrane; letva se dionici dodaje u obrascu dionice.</p>
   </div>
   <div class="page-actions">
     <a href="{{.KartaURL}}" class="btn btn-link">Karta</a>
-    {{if and .Permissions .Permissions.IsGlobalAdmin}}<a href="/stations/new" class="btn btn-primary">Nova postaja</a>{{end}}
+    {{if and .Permissions .Permissions.IsGlobalAdmin}}<a href="/stations/new" class="btn btn-primary">Nova letva</a>{{end}}
   </div>
 </div>
 
@@ -56,11 +56,11 @@
     {{if .MapStationsJSON}}<script type="application/json" class="karta-postaje-podaci">{{.MapStationsJSON}}</script>{{end}}
     <p class="reg-card-sub karta-bez-mreze" hidden>{{icon "triangle-alert"}} Pločice karte
       nisu dostupne — program radi bez interneta, a za ovo područje još nisu preuzete.
-      Prikaz toka rijeka, stacionaža i vodomjernih postaja ucrtan je i vidljiv.</p>
+      Prikaz toka rijeka, stacionaža i letava ucrtan je i vidljiv.</p>
   </div>
   <div class="karta-podnozje">
     <div>
-      {{icon "map-pin"}} <strong>{{.MapStationsCount}}</strong> {{uzBroj .MapStationsCount "postaja prikazana" "postaje prikazane" "postaja prikazano"}} na karti
+      {{icon "map-pin"}} <strong>{{.MapStationsCount}}</strong> {{uzBroj .MapStationsCount "letva prikazana" "letve prikazane" "letava prikazano"}} na karti
       {{if .SelectedRiver}} · vodotok: <strong>{{.SelectedRiver}}</strong>{{end}}
       {{if .SelectedCountry}} · država: <strong>{{.SelectedCountry}}</strong>{{end}}
       {{if .SearchQuery}} · pretraga: <strong>„{{.SearchQuery}}”</strong>{{end}}
@@ -68,7 +68,7 @@
     <div class="karta-legenda">
       <span><i class="legenda-rijeka"></i> Tok rijeke</span>
       <span><i class="legenda-rkm"></i> rkm točke</span>
-      <span><svg width="10" height="20" viewBox="0 0 18 44" class="legenda-letva"><path d="M3,2 L15,2 L15,36 L9,42 L3,36 Z" fill="#ffffff" stroke="#334155" stroke-width="2"/><rect x="3.6" y="2.6" width="10.8" height="8" fill="#dc2626"/><path d="M12.5,12 H9.5 M12.5,16 H9.5 M12.5,12 V16" stroke="#1e293b" stroke-width="2" fill="none"/><path d="M5.5,22 H8.5 M5.5,26 H8.5 M5.5,22 V26" stroke="#1e293b" stroke-width="2" fill="none"/></svg> Vodomjerna postaja</span>
+      <span><svg width="10" height="20" viewBox="0 0 18 44" class="legenda-letva"><path d="M3,2 L15,2 L15,36 L9,42 L3,36 Z" fill="#ffffff" stroke="#334155" stroke-width="2"/><rect x="3.6" y="2.6" width="10.8" height="8" fill="#dc2626"/><path d="M12.5,12 H9.5 M12.5,16 H9.5 M12.5,12 V16" stroke="#1e293b" stroke-width="2" fill="none"/><path d="M5.5,22 H8.5 M5.5,26 H8.5 M5.5,22 V26" stroke="#1e293b" stroke-width="2" fill="none"/></svg> Letva</span>
     </div>
   </div>
 </div>
@@ -82,7 +82,7 @@
     <tr>
       <td class="lp-ime"><a class="dl-poveznica" href="/stations/{{.ID}}">{{.Name}}</a>{{if .NeedsReview}} <span class="oznaka-stanja pozor lp-pozor-usko" title="{{.ReviewNote}}">Čeka pregled</span>{{end}}</td>
       <td class="lp-voda">
-        <span class="dl-naziv">{{if .HasWatercourse}}{{.Watercourse}}{{else}}<span title="Dokumentacija ne kaže na kojoj vodi vodomjer stoji">vodotok nije određen</span>{{end}}{{if .JeInozemna}} · {{.Zemlja}}{{end}}</span>
+        <span class="dl-naziv">{{if .HasWatercourse}}{{.Watercourse}}{{else}}<span title="Dokumentacija ne kaže na kojoj vodi letva stoji">vodotok nije određen</span>{{end}}{{if .JeInozemna}} · {{.Zemlja}}{{end}}</span>
         <span class="dl-obuhvat">{{.Stationing}}<span class="lp-kota-ispod">{{if .Stationing}} · {{end}}{{if .ZeroDatum}}„0” {{brojHRd .ZeroDatum 3}} m{{else}}kota nule nije upisana{{end}}</span></span>
       </td>
       <td class="lp-kota">{{if .ZeroDatum}}{{brojHRd .ZeroDatum 3}} <span class="dl-sitno">Trst</span>{{else}}<span class="dl-sitno">nije upisana</span>{{end}}</td>
@@ -92,18 +92,18 @@
       <td class="lp-pregled">{{if .NeedsReview}}<span class="oznaka-stanja pozor" title="{{.ReviewNote}}">Čeka pregled</span>{{else}}<span class="dl-sitno">pregledano</span>{{end}}</td>
     </tr>
     {{else}}
-    <tr class="dl-prazno"><td colspan="7"><p>Nijedna postaja ne odgovara zadanim filtrima.</p><a href="/stations" class="btn btn-link">Poništi filtre</a></td></tr>
+    <tr class="dl-prazno"><td colspan="7"><p>Nijedna letva ne odgovara zadanim filtrima.</p><a href="/stations" class="btn btn-link">Poništi filtre</a></td></tr>
     {{end}}
     </tbody>
   </table>
   {{template "pager" .Pager}}
 </div>
-<p class="dio-podnozje">{{.TotalStations}} {{uzBroj .TotalStations "postaja" "postaje" "postaja"}} u registru · {{.SectionLinks}} {{uzBroj .SectionLinks "veza" "veze" "veza"}} s dionicama · {{.WithoutWatercourse}} bez utvrđenog vodotoka</p>
+<p class="dio-podnozje">{{.TotalStations}} {{uzBroj .TotalStations "letva" "letve" "letava"}} u registru · {{.SectionLinks}} {{uzBroj .SectionLinks "veza" "veze" "veza"}} s dionicama · {{.WithoutWatercourse}} bez utvrđenog vodotoka</p>
 {{end}}
 
 <div class="form-help let-objasnjenje">
   <p>
-    <strong>Vodotok</strong> je voda na kojoj vodomjer stoji. To nije isto što i vode za koje je postaja
+    <strong>Vodotok</strong> je voda na kojoj letva stoji. To nije isto što i vode za koje je letva
     mjerodavna — Batina stoji na Dunavu, a mjerodavna je i za dionice potoka Karašice na ušću.
   </p>
   <p class="m-0">

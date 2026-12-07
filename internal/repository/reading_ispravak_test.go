@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -63,11 +64,11 @@ func TestIspravakTelemetrijeUBazi(t *testing.T) {
 	}
 
 	// usklađivanje: preuzeto se mijenja, ručno i nepostojeće ne
-	if err := sp.Ispravi(ctx, nil); err != nil {
+	if err := sp.Ispravi(ctx, nil, nil); err != nil {
 		t.Errorf("prazno usklađivanje: %v", err)
 	}
 	err = sp.Ispravi(ctx, []models.IspravljenoOcitanje{{ID: prije.ID, LevelCm: 312, SirovoCm: p(355)},
-		{ID: rucno.ID, LevelCm: 1, SirovoCm: p(2)}, {ID: uuid.New(), LevelCm: 5}})
+		{ID: rucno.ID, LevelCm: 1, SirovoCm: p(2)}, {ID: uuid.New(), LevelCm: 5}}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,6 +106,64 @@ func TestIspravakTelemetrijeUBazi(t *testing.T) {
 	}
 }
 
+// Uz vodostaje razdoblja dolazi i zadnje ručno iz deset dana prije njega, s
+// prvim preuzetim prije i poslije njega: po njemu se zna je li prvo ručno u
+// razdoblju potvrdilo ispravak. Starije ručno i ostala preuzeta ne dolaze, a
+// isto očitanje ne dolazi dvaput.
+func TestVodostajiSaZadnjimRucnimPrijeRazdoblja(t *testing.T) {
+	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "ispravak.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer baza.Close()
+	rec := ledger.New(baza, "test")
+	readings := NewReadingRepository(baza, rec)
+	sp := NewJavniSpremiste(baza, readings)
+	ctx := context.Background()
+	jezero := &models.Station{ID: uuid.New(), Code: "jezero", Name: "Jezero", JavniURL: "https://vodostaji.voda.hr/Home/PregledVodostajaPostaje?postajaID=1", JavniUvoz: true}
+	if err := NewStationRepository(baza, rec).CreateStation(ctx, jezero); err != nil {
+		t.Fatal(err)
+	}
+	sada := time.Date(2026, 11, 21, 12, 0, 0, 0, time.UTC)
+	sat := func(h int) time.Time { return sada.Add(time.Duration(h) * time.Hour) }
+	p := func(v int) *int { return &v }
+	ids := map[uuid.UUID]int{}
+	var preuzeta []models.Reading
+	for _, h := range []int{-102, -101, -99, -98, -20, -5} {
+		o := models.Reading{ID: uuid.New(), StationID: jezero.ID.String(), MeasuredAt: sat(h), LevelCm: p(355), Source: models.ReadingSourceImport, Origin: "vodostaji.voda.hr"}
+		ids[o.ID] = h
+		preuzeta = append(preuzeta, o)
+	}
+	if _, err := sp.Upisi(ctx, preuzeta); err != nil {
+		t.Fatal(err)
+	}
+	for _, h := range []int{-400, -100, -3} {
+		r := &models.Reading{StationID: jezero.ID.String(), MeasuredAt: sat(h), LevelCm: p(312), Source: models.ReadingSourceManual}
+		if err := readings.Create(ctx, r); err != nil {
+			t.Fatal(err)
+		}
+		ids[r.ID] = h
+	}
+	sati := func(od, do int) []int {
+		v, err := sp.Vodostaji(ctx, jezero.ID.String(), sat(od), sat(do))
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := make([]int, 0, len(v))
+		for _, o := range v {
+			out = append(out, ids[o.ID])
+		}
+		return out
+	}
+	if got := sati(-10, 0); !slices.Equal(got, []int{-101, -100, -99, -20, -5, -3}) {
+		t.Errorf("razdoblje −10…0 h: %v", got)
+	}
+	// prvo preuzeto prije ručnog ujedno je zadnje prije razdoblja
+	if got := sati(-99, -90); !slices.Equal(got, []int{-101, -100, -99, -98}) {
+		t.Errorf("razdoblje −99…−90 h: %v", got)
+	}
+}
+
 // Zatvorena baza javlja grešku na svakom upitu ispravka.
 func TestIspravakTelemetrijeGreskeBaze(t *testing.T) {
 	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "ispravak.db"))
@@ -120,7 +179,7 @@ func TestIspravakTelemetrijeGreskeBaze(t *testing.T) {
 	if _, err := sp.Vodostaji(ctx, "x", time.Now(), time.Now()); err == nil {
 		t.Error("Vodostaji: bez greške")
 	}
-	if err := sp.Ispravi(ctx, []models.IspravljenoOcitanje{{ID: uuid.New()}}); err == nil {
+	if err := sp.Ispravi(ctx, []models.IspravljenoOcitanje{{ID: uuid.New()}}, nil); err == nil {
 		t.Error("Ispravi: bez greške")
 	}
 	if _, err := readings.IspravciTelemetrije(ctx); err == nil {
@@ -163,7 +222,7 @@ func TestIspravakTelemetrijeGreskeUsredPosla(t *testing.T) {
 	if _, err := baza.Exec(`ALTER TABLE record_versions RENAME TO sklonjeno`); err != nil {
 		t.Fatal(err)
 	}
-	if err := readings.IspraviTelemetriju(ctx, ispravak); err == nil {
+	if err := readings.IspraviTelemetriju(ctx, ispravak, nil); err == nil {
 		t.Error("bez knjige: bez greške")
 	}
 	if r, err := readings.Get(ctx, dobro.ID); err != nil || *r.LevelCm != 335 {
@@ -176,7 +235,7 @@ func TestIspravakTelemetrijeGreskeUsredPosla(t *testing.T) {
 	if _, err := baza.Exec(`ALTER TABLE readings RENAME COLUMN source TO izvor`); err != nil {
 		t.Fatal(err)
 	}
-	if err := readings.IspraviTelemetriju(ctx, ispravak); err == nil {
+	if err := readings.IspraviTelemetriju(ctx, ispravak, nil); err == nil {
 		t.Error("bez stupca izvora: bez greške")
 	}
 	if _, err := baza.Exec(`ALTER TABLE readings RENAME COLUMN izvor TO source`); err != nil {
@@ -186,7 +245,7 @@ func TestIspravakTelemetrijeGreskeUsredPosla(t *testing.T) {
 	if _, err := baza.Exec(`CREATE TRIGGER bez_izmjene BEFORE UPDATE OF level_cm ON readings BEGIN SELECT RAISE(ABORT, 'ne'); END`); err != nil {
 		t.Fatal(err)
 	}
-	if err := readings.IspraviTelemetriju(ctx, ispravak); err == nil {
+	if err := readings.IspraviTelemetriju(ctx, ispravak, nil); err == nil {
 		t.Error("odbijen upis: bez greške")
 	}
 	if _, err := baza.Exec(`DROP TRIGGER bez_izmjene`); err != nil {

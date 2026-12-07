@@ -171,7 +171,8 @@ func TestPutRacuna(t *testing.T) {
 		}
 	}
 	for _, opis := range []string{"rezerva: treca", "bez svježeg ulaza (srednja", "dnevni model: treca umjesto srednja",
-		"bez svježeg ulaza (): drži se zadnje mjerenje", "rezerva:  umjesto srednja", "rezerva: treca umjesto "} {
+		"bez svježeg ulaza (): drži se zadnje mjerenje", "rezerva:  umjesto srednja", "rezerva: treca umjesto ",
+		"bez svježih podataka ni na ulazu (srednja", "bez svježih podataka ni na ulazu () ni na letvi"} {
 		if got, ima := p.putRacuna(opis); ima {
 			t.Errorf("%s: %q, a treba ostati opis izdavača", opis, got)
 		}
@@ -182,6 +183,21 @@ func TestPutRacuna(t *testing.T) {
 	}
 	// rupa koja je završila: letva danas mjeri, pa kartica ne smije reći da nema mjerenja
 	if got := p.uzrok(prognoza.Upozorenje{Vrsta: prognoza.VrstaUlaz, Letva: "srednja", Sljedece: 5}); got != ", jer letvi Srednji Brod fali dio mjerenja" {
+		t.Errorf("%q", got)
+	}
+	// letva bez svježih podataka nema prognoze: napomena i kartica to kažu, a ne
+	// da se računa iz rezerve
+	bezSvjezih := "bez svježih podataka ni na ulazu (srednja + gornja) ni na letvi: nema prognoze u ovom izdanju"
+	if got := p.sto(prognoza.Upozorenje{Vrsta: prognoza.VrstaDrzi, Letva: "treca", Opis: bezSvjezih}); got != "Treće Selo: Srednji Brod ili Gornji Brod nema svježih mjerenja, a nema ih ni ova letva. Zato ova letva u ovom izdanju nema prognoze." {
+		t.Errorf("%q", got)
+	}
+	if got := opisRezerve(bezSvjezih, izmisljenePostaje()); got != "Srednji Brod ili Gornji Brod nema svježih mjerenja, a nema ih ni ova letva. Zato ova letva u ovom izdanju nema prognoze." {
+		t.Errorf("%q", got)
+	}
+	// novija izdanja kažu i kad su ulazi i letva zadnji put izmjereni
+	if got := p.sto(prognoza.Upozorenje{Vrsta: prognoza.VrstaDrzi, Letva: "treca", Opis: bezSvjezih +
+		"; zadnje mjerenje: srednja 4.12. u 22:00, gornja (protok) 4.12. u 20:00, treca nema"}); got != "Treće Selo: Srednji Brod ili Gornji Brod nema svježih mjerenja, a nema ih ni ova letva. Zato ova letva u ovom izdanju nema prognoze. "+
+		"Zadnje mjerenje: Srednji Brod 4.12. u 22:00, Gornji Brod (protok) 4.12. u 20:00, Treće Selo bez ijednog mjerenja." {
 		t.Errorf("%q", got)
 	}
 	// prazan opis zamjene iz razmjene ne ruši stranicu
@@ -355,6 +371,15 @@ func TestZastarjeloIzdanje(t *testing.T) {
 	if s, want := zastarjelo(izdano, izdano.Add(5*time.Hour+20*time.Minute)),
 		"Zadnja prognoza je za 8. 10. u 21 h, prije 5 h. Novija nije stigla ni izračunata, pa su sve vrijednosti upitne."; s != want {
 		t.Errorf("%q\nželim\n%q", s, want)
+	}
+	// pomoćnik dobiva rečenicu koja govori o starosti izdanja, a ne o roku
+	if s := zastarjeloPomocniku(izdano, izdano.Add(2*time.Hour)); s != "" {
+		t.Errorf("pomoćniku, dva sata: %q", s)
+	}
+	if s, want := zastarjeloPomocniku(izdano, izdano.Add(5*time.Hour+20*time.Minute)),
+		"Naša zadnja prognoza izdana je 8. 10. u 21 h, prije 5 h. Novija nije stigla ni izračunata, pa su sve "+
+			"vrijednosti upitne. To je starost izdanja, ne rok valjanosti."; s != want {
+		t.Errorf("pomoćniku: %q\nželim\n%q", s, want)
 	}
 }
 

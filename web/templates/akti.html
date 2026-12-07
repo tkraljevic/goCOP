@@ -12,7 +12,7 @@
 <div class="page-header list-glava akti-glava">
   <div>
     <h1 class="page-title" data-naziv-stranice>Rješenja i obavijesti</h1>
-    <p class="page-desc">Akti o uspostavi i prekidu stupnjeva obrane, po letvi i branjenom području.</p>
+    <p class="page-desc">Akti o uspostavi i prekidu stadija obrane, po letvi i branjenom području.</p>
   </div>
   <div class="page-actions">
     <a href="/akti/spranca{{if .Filtar.Sektor}}?sektor={{.Filtar.Sektor}}{{end}}" class="btn btn-link">Špranca</a>
@@ -50,14 +50,14 @@
   </div>
   <details class="akti-filtri" open>
     <summary>
-      <span class="akti-filtri-mobitel"><strong>Ostali filtri</strong><small>BP, stupanj, radnja, godina</small></span>
+      <span class="akti-filtri-mobitel"><strong>Ostali filtri</strong><small>BP, stadij, radnja, godina</small></span>
       <span class="akti-filtri-sklopi">Sklopi filtre</span>
       <span class="akti-filtri-otvori">Prikaži filtre</span>
       {{icon "chevron-right"}}
     </summary>
     <div class="akti-filtri-polja">
       <select name="podrucje" class="form-control" aria-label="BP" onchange="this.form.submit()"><option value="">BP: sva</option>{{range .Podrucja}}<option value="{{.ID}}"{{if eq .ID $.Filtar.AreaID}} selected{{end}}>BP: {{.ID}} {{.Name}}</option>{{end}}</select>
-      <select name="stupanj" class="form-control" aria-label="Stupanj" onchange="this.form.submit()"><option value="">Stupanj: svi</option>{{range .Stupnjevi}}<option value="{{.}}"{{if eq . $.Filtar.Stupanj}} selected{{end}}>Stupanj: {{.Label}}</option>{{end}}</select>
+      <select name="stupanj" class="form-control" aria-label="Stadij" onchange="this.form.submit()"><option value="">Stadij: svi</option>{{range .Stupnjevi}}<option value="{{.}}"{{if eq . $.Filtar.Stupanj}} selected{{end}}>Stadij: {{.Label}}</option>{{end}}</select>
       <select name="radnja" class="form-control" aria-label="Radnja" onchange="this.form.submit()"><option value="">Radnja: uspostava i prekid</option><option value="USPOSTAVA"{{if eq .Filtar.Radnja "USPOSTAVA"}} selected{{end}}>Radnja: uspostava</option><option value="PREKID"{{if eq .Filtar.Radnja "PREKID"}} selected{{end}}>Radnja: prekid</option></select>
       <select name="godina" class="form-control" aria-label="Godina" onchange="this.form.submit()"><option value="">Godina: sve</option>{{range .Godine}}<option value="{{.}}"{{if eq . $.Filtar.Godina}} selected{{end}}>Godina: {{.}}.</option>{{end}}</select>
     </div>

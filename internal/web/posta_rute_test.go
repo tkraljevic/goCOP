@@ -302,6 +302,7 @@ func TestSlanjeNaZnanjeKrozRute(t *testing.T) {
 		}
 	}
 	slanjeAktaBezIzvornika(t, ctx, baza, aktiRepo, id, srv, zovi, stranica)
+	slanjeKadSeZapisiNeCitaju(t, ctx, baza, aktiRepo, id, stranica)
 	nePrimaNista(t, ctx, aktiRepo, akti, id, srv, post, stranica)
 
 	// Sandučić: pisma s privitcima, ugrađenim slikama i mapama

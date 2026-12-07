@@ -252,9 +252,13 @@ spremi_kopiju_baze() {
 		install -d -m 0700 "$podaci/kopije"
 		cp -p "$podaci/gocop.db" "$podaci/kopije/gocop-$oznaka.db"
 		[ ! -f "$podaci/gocop.db-wal" ] || cp -p "$podaci/gocop.db-wal" "$podaci/kopije/gocop-$oznaka.db-wal"
-		# zadržava zadnje tri kopije
+		# zadržava zadnje tri kopije, pa briše pomoćne datoteke SQLite-a
+		# (WAL, -shm, dnevnik) kojima kopije više nema
 		ls -1t "$podaci"/kopije/gocop-*.db 2>/dev/null | tail -n +$((zadrzi + 1)) |
-			while read -r stara; do rm -f "$stara" "$stara-wal"; done
+			while read -r stara; do rm -f "$stara"; done
+		for pomocna in "$podaci"/kopije/gocop-*.db-wal "$podaci"/kopije/gocop-*.db-shm "$podaci"/kopije/gocop-*.db-journal; do
+			[ ! -e "$pomocna" ] || [ -e "${pomocna%-*}" ] || rm -f "$pomocna"
+		done
 	' bash "$PODACI" "$1" "$KOPIJA_ZADRZI")
 }
 
