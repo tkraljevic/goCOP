@@ -11,6 +11,8 @@ type Dan struct {
 	Datum    time.Time // ponoć lokalnog dana
 	Temp     float64   // °C, prosjek satnih vrijednosti
 	Prognoza bool      // dan još nije prošao kad je temperatura preuzeta
+	// Voda je jutarnja temperatura vode toga dana; nil kad je nema.
+	Voda *Voda
 }
 
 // zbrajanje je stanje zbroja hladnih dana po pravilima iz tablice „pojava
@@ -20,14 +22,34 @@ type Dan struct {
 //     ništa;
 //   - zbroj se vraća na nulu nakon dva dana zaredom s +2 °C ili više, ili
 //     jednog dana s +4 °C ili više, a novo zbrajanje čeka novi niz hladnih
-//     dana.
-//
-// Pravilo o temperaturi vode (iznad 1 °C dulje od 24 h) ovdje još nije:
-// temperatura vode dolazi u kasnijoj fazi plana.
+//     dana;
+//   - voda toplija od 1 °C dulje od 24 h (dva jutra zaredom) drži zbroj na
+//     nuli, ali zbrajanje teče dalje: čim voda padne, hladni dani opet
+//     zbrajaju, bez novog niza od tri dana (Odluke (7. 12. 2026.)).
 type zbrajanje struct {
 	tece   bool
 	zbroj  float64
 	toplih int
+}
+
+// PragVode je temperatura vode iznad koje se led ne stvara: voda toplija od
+// nje dulje od 24 h drži zbroj na nuli.
+const PragVode = 1.0
+
+// JutaraTopleVode je koliko jutara zaredom voda mora biti toplija od
+// PragVode da drži zbroj: dva jutarnja upisa su „dulje od 24 h”.
+const JutaraTopleVode = 2
+
+// DrziVoda javlja drži li voda zbroj na nuli na dan i.
+func DrziVoda(dani []Dan, i int) bool {
+	n := 0
+	for j := i; j >= 0 && n < JutaraTopleVode; j-- {
+		if dani[j].Voda == nil || dani[j].Voda.Temp <= PragVode {
+			return false
+		}
+		n++
+	}
+	return n >= JutaraTopleVode
 }
 
 // pocinje javlja počinje li na dan i niz od tri dana ispod nule.
@@ -65,6 +87,9 @@ func (z *zbrajanje) dan(dani []Dan, i int) {
 		}
 	default:
 		z.toplih = 0
+	}
+	if z.tece && DrziVoda(dani, i) {
+		z.zbroj = 0
 	}
 }
 

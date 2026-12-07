@@ -196,3 +196,43 @@ func TestPostajaLedaUzbuna(t *testing.T) {
 		t.Errorf("ključ %+v", p.Razredi[4])
 	}
 }
+
+// Voda na stranici: rečenica ispod izvješća s izvorom i vremenom, a u
+// tablici današnji redak s temperaturom vode. Dva topla jutra drže zbroj na
+// nuli. Postaja bez mjerenja vode kaže da zbroj računa samo zrak, a
+// uzvodna postaja o vodi ne kaže ništa.
+func TestStranicaLedaVoda(t *testing.T) {
+	iz := izvorLedaProba(led.ZadanePostavke())
+	jutro := func(d int) time.Time { return time.Date(2026, 1, d, 7, 0, 0, 0, models.Zagreb) }
+	iz.TemperatureVode = func([]led.Postaja, time.Time) (map[string][]led.MjerenjeVode, error) {
+		return map[string][]led.MjerenjeVode{"batina": {
+			{Kad: jutro(17), Temp: 1.8, Rang: led.RangHIS2000, Izvor: "HIS2000"},
+			{Kad: jutro(18), Temp: 1.6, Rang: led.RangHIS2000, Izvor: "HIS2000"},
+		}}, nil
+	}
+	h := &LedPrognozaHandler{tmpl: predlozakLeda(t), izvor: func() *led.Izvor { return iz }}
+	w := httptest.NewRecorder()
+	h.ShowLed(w, zahtjevAdmina("/prognoze/led?postaja=batina"))
+	s := w.Body.String()
+	for _, zeli := range []string{
+		"Voda: 1,6 °C (HIS2000, 18. 1. u 07:00). Voda je dva jutra zaredom toplija od 1 °C, pa zbroj stoji na nuli.",
+		"<th>Zrak</th><th>Voda</th>", "1,6 °C <small class=\"text-muted\">HIS2000, 18. 1.</small>",
+		"Danas je zbroj hladnih dana 0",
+	} {
+		if !strings.Contains(s, zeli) {
+			t.Errorf("stranica nema %q", zeli)
+		}
+	}
+
+	iz.TemperatureVode = nil
+	w = httptest.NewRecorder()
+	h.ShowLed(w, zahtjevAdmina("/prognoze/led?postaja=batina"))
+	if s := w.Body.String(); !strings.Contains(s, "Temperatura vode nije poznata ni za danas ni za jučer, pa zbroj računa samo zrak.") {
+		t.Error("bez vode stranica to mora reći")
+	}
+	w = httptest.NewRecorder()
+	h.ShowLed(w, zahtjevAdmina("/prognoze/led?postaja=mohacs"))
+	if strings.Contains(w.Body.String(), "Temperatura vode") {
+		t.Error("uzvodna postaja ne govori o vodi")
+	}
+}

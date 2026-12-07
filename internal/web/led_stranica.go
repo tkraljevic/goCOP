@@ -43,6 +43,9 @@ type PostajaLeda struct {
 	// Opazanje je zadnja ledena pojava upisana uz očitanje letve u sezoni,
 	// riječima; prazno kad se ne zna (bez očitanja ili uzvodna postaja).
 	Opazanje string
+	// Voda je rečenica o temperaturi vode i njezinu izvoru; prazna za
+	// uzvodnu postaju.
+	Voda string
 }
 
 // RazredKljuca je stanje iz interpretacijske tablice u ključu grafikona:
@@ -61,7 +64,10 @@ type PlocicaLeda struct {
 // DanLeda je redak tablice dana od danas do kraja prognoze.
 type DanLeda struct {
 	Datum, Temp, Zbroj, Stanje, Klasa string
-	Danas                             bool
+	// Voda je temperatura vode toga dana, a VodaIzvor odakle je i kad
+	// („HIS2000, 6. 12.”); prazno kad je nema.
+	Voda, VodaIzvor string
+	Danas           bool
 }
 
 // LedPrognozaHandler slaže stranicu Prognoze › Led.
@@ -195,6 +201,7 @@ func postajaLeda(s led.Stanje) PostajaLeda {
 		p.Poruke = append([]string{fmt.Sprintf("Prognoza do %s prelazi 100. Ledostaj je vjerojatan.", datumLeda(s.DanNajvise))}, p.Poruke...)
 	}
 	p.Izvjestaj = izvjestajLeda(s)
+	p.Voda = vodaLeda(s)
 	p.Graf = crtajLedZaSve(s)
 	p.Razredi = razrediKljuca(s)
 	p.Dani = daniLeda(s)
@@ -250,10 +257,37 @@ func daniLeda(s led.Stanje) []DanLeda {
 			continue
 		}
 		r := s.Postaja.Razred(t.FDD)
-		out = append(out, DanLeda{Datum: datumLeda(t.Datum), Temp: stupnjeviLeda(t.Temp, 1) + "\u00a0°C",
-			Zbroj: brojHRf(math.Round(t.FDD), 0), Stanje: led.Razredi[r].Naziv, Klasa: klaseLeda[r], Danas: t.Datum.Equal(s.Dan)})
+		d := DanLeda{Datum: datumLeda(t.Datum), Temp: stupnjeviLeda(t.Temp, 1) + "\u00a0°C",
+			Zbroj: brojHRf(math.Round(t.FDD), 0), Stanje: led.Razredi[r].Naziv, Klasa: klaseLeda[r], Danas: t.Datum.Equal(s.Dan)}
+		v := t.Voda
+		if d.Danas {
+			v = s.Voda // jutros ili, dok jutarnje nema, jučer
+		}
+		if v != nil {
+			d.Voda = stupnjeviLeda(v.Temp, 1) + "\u00a0°C"
+			d.VodaIzvor = v.Izvor + ", " + datumLeda(v.Kad.In(models.Zagreb))
+		}
+		out = append(out, d)
 	}
 	return out
+}
+
+// vodaLeda je rečenica o vodi ispod izvješća: zadnja temperatura s
+// izvorom i vremenom, i drži li voda zbroj na nuli (Odluke (7. 12. 2026.)).
+func vodaLeda(s led.Stanje) string {
+	if s.Postaja.Uzvodna {
+		return ""
+	}
+	if s.Voda == nil {
+		return "Temperatura vode nije poznata ni za danas ni za jučer, pa zbroj računa samo zrak."
+	}
+	t := s.Voda.Kad.In(models.Zagreb)
+	tekst := fmt.Sprintf("Voda: %s\u00a0°C (%s, %d. %d. u %s).", stupnjeviLeda(s.Voda.Temp, 1), s.Voda.Izvor,
+		t.Day(), t.Month(), t.Format("15:04"))
+	if s.DrziVoda {
+		tekst += " Voda je dva jutra zaredom toplija od 1\u00a0°C, pa zbroj stoji na nuli."
+	}
+	return tekst
 }
 
 // stupnjeviLeda: temperatura s pravim znakom minus („−6,0”), bez „−0,0”
