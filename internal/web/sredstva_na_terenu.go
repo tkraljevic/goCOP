@@ -57,8 +57,12 @@ func mjestaNaTerenu(stanja []models.Stanje, vrste []models.VrstaSredstva, journa
 }
 
 // zahvatNaMjestu je adresa obrasca zahvata u skladištu koje je izdalo, s
-// vrstom, sredstvom, oblikom, mjestom i obranom već upisanima
+// vrstom, sredstvom, oblikom, mjestom i obranom već upisanima. U pregledu
+// svih obrana obrana je ona retka, kad je sva njegova roba jedne obrane.
 func zahvatNaMjestu(st models.Stanje, vrsta, journalID string) string {
+	if journalID == "" {
+		journalID = st.JournalID
+	}
 	q := url.Values{"vrsta": {vrsta}, "sredstvo": {st.VrstaID}}
 	dodaj := func(k, v string) {
 		if v != "" {
