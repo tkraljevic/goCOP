@@ -250,7 +250,7 @@ func listPrognoze(k *xlsxw.Knjiga, z ZaglavljeIzvoza, data PrognozePageData, t T
 			"±%s standardna odstupanja sličnih situacija. Kad ga krivulja protoka učini nesimetričnim, zapisan je "+
 			"granicama.\n", data.Udio, 100-data.Udio, brojHRf(prognoza.DnevniRasponMnozitelj, 2)) +
 		"HU je prognoza mađarske službe (hydroinfo.hu), radi usporedbe; njihov raspon obuhvaća isti udio (70 %). " +
-		"Cijeli opis je na listu „O prognozi”." + napomenaSusjeda(letve) + napomenaDnevnih(letve)
+		"Cijeli opis je na listu „O prognozi”." + napomenaSusjeda(letve) + napomenaDnevnih(letve) + napomenaSada(letve)
 	var sirina float64
 	for _, w := range l.Sirine {
 		sirina += w

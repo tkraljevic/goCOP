@@ -184,6 +184,8 @@
       <div class="prog-sad">
         {{if .SadaCm}}<div class="prog-sad-cm">{{.SadaCm}} <span class="prog-jed">{{if .SadaJed}}{{.SadaJed}}{{else}}cm{{end}}</span></div>{{end}}
         {{if .SadaQ}}<div class="prog-druga">{{.SadaQ}} m³/s</div>{{end}}
+        {{if .SadaIzmjereno}}<div class="prog-druga">{{.SadaIzmjereno}}</div>{{end}}
+        {{if .SadaIzracunato}}<div class="prog-druga" title="Letva u satu izdanja još nije javila mjerenje. Ovaj broj je izračunat iz letvi uzvodno.">{{.SadaIzracunato}}</div>{{end}}
         {{if .ZadnjeMjerenje}}<div class="prog-druga">{{.ZadnjeMjerenje}}</div>{{end}}
         {{with .Prelazak}}<span class="prog-prelazak prelazak-{{.Razina}}"
           title="Prvi termin u kojem prognoza doseže višu fazu obrane nego sada">{{.Tekst}}</span>{{end}}
@@ -457,7 +459,11 @@
         redci.push('<strong>' + niz.letve[naj] + '</strong> · ' + (panel.dataset.nula || 'zadnjih 30 dana') + ' ' + cm(niz.uob[naj]),
           (niz.dugi && niz.dugi[naj] ? 'uobičajeno (10 g.) ' + cm(niz.dugi[naj]) : '') + (niz.sv && niz.sv[naj] ? ' · SV ' + cm(niz.sv[naj]) : ''),
           '<span class="uzd-znak jutro"></span> jutro ' + cm(jutro));
-        if (sada !== null && sada !== undefined) { redci.push('sada ' + cm(sada) + ' · ' + odJutra(sada, jutro)); }
+        if (sada !== null && sada !== undefined) {
+          var kad = niz.sada_kad && niz.sada_kad[naj] ? ' (' + niz.sada_kad[naj] + ')' : '';
+          redci.push('sada ' + cm(sada) + kad + ' · ' + odJutra(sada, jutro));
+          if (niz.racun && niz.racun[naj]) { redci.push(niz.racun[naj]); }
+        }
         var cip = panel.querySelector('.uzd-cip[aria-current="true"]');
         var i = cip ? niz.sati.indexOf(Number(cip.dataset.doseg)) : -1;
         var v = i >= 0 ? niz.v[naj][i] : null;
