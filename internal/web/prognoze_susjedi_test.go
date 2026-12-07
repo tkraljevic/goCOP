@@ -362,7 +362,7 @@ func TestDaniIzSusjedaNaStraniciIUExcelu(t *testing.T) {
 		Tablice: []TablicaPrognoza{{Naslov: "Rijeka", Letve: []LetvaPrognoze{{Kod: "srednja", Naziv: "Srednji Brod", Racuna: "vodostaj",
 			ImaTermina: true, Dani: []CelijaDana{{Naslov: "pet 9.10.", Cm: "145", CmV: &v, IzSusjeda: true}}}}}},
 	})
-	for _, want := range []string{">p</sup>", "iz susjednih postaja s dnevnim modelom; raspon je procijenjen iz susjeda",
+	for _, want := range []string{">p</sup>", "iz susjednih letvi s dnevnim modelom; raspon je procijenjen iz susjeda",
 		"vrijednost iz susjednih postaja"} {
 		if !strings.Contains(html, want) {
 			t.Errorf("stranica nema %q", want)
@@ -374,7 +374,7 @@ func TestDaniIzSusjedaNaStraniciIUExcelu(t *testing.T) {
 	k := &xlsxw.Knjiga{}
 	listPrognoze(k, ZaglavljeIzvoza{Potpisnici: []PotpisnikIzvoza{{Funkcija: "voditelj Centra obrane od poplava", Ime: "Ana Anić"}}}, data, tab)
 	txt := tekstKnjige(t, k)
-	for _, want := range []string{">iz susjeda<", "(skriveni redak „model”: iz susjeda) slijede susjedne postaje"} {
+	for _, want := range []string{">iz susjeda<", "(skriveni redak „model”: iz susjeda) slijede susjedne letve"} {
 		if !strings.Contains(txt, want) {
 			t.Errorf("u izvozu nema %q", want)
 		}
