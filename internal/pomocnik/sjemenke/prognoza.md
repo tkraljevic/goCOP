@@ -119,6 +119,11 @@ ne vidi.
   dane jer letvi ili ulazu fale mjerenja ili nema kiše sliva). Jedna letva
   je jedna stavka; više razloga stoji u istoj rečenici. Kad letve nema
   u izdanju (`in_issue` netočno), to reci i ne izmišljaj brojke.
+- Kad uzvodna letva (ulaz) i sama letva nemaju novih mjerenja, izdanje ih
+  čeka do 12 sati: prognoza se tada izdaje za raniji sat. Kad kasne dulje od
+  12 sati, letva u tom izdanju nema prognoze, a ostale letve idu dalje.
+  Napomena tada kaže koji ulaz nema svježih mjerenja i kad su ulaz i letva
+  zadnji put izmjereni. Reci to tim riječima i navedi zadnje mjerenje.
 
 ## Tuđe prognoze
 

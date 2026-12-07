@@ -39,8 +39,8 @@ const upitnoUnaprijed = time.Hour
 func alatGetReadings(iz IzvoriOcitanja) Alat {
 	return Alat{
 		Ime: "get_readings",
-		Opis: "Zovi za tijek jedne letve kroz razdoblje do 31 dan (zadano 7), najnovije prvo; najviši i najniži u razdoblju, " +
-			"promjenu za 24 h i trend već daje summary, ne računaj ih iz redaka. Ne za sadašnji vodostaj s vremenom " +
+		Opis: "Zovi za tijek jedne letve kroz razdoblje do 31 dan (zadano 7), najnovije prvo; najviši i najniži u razdoblju i " +
+			"po danima, promjenu za 24 h i trend već daje summary, ne računaj ih iz redaka. Ne za sadašnji vodostaj s vremenom " +
 			"očitanja (get_station) ni za rekorde i stare valove (get_history).",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
@@ -58,9 +58,10 @@ func alatGetReadings(iz IzvoriOcitanja) Alat {
 func alatGetLatestReadings(iz IzvoriOcitanja) Alat {
 	return Alat{
 		Ime: "get_latest_readings",
-		Opis: "Zovi za stanje svih letava sada, ili na jednoj vodi, sektoru ili području. change_cm je promjena " +
-			"prema prethodnom očitanju, ne za 24 sata. Ne traži po imenu letve: sadašnji vodostaj jedne letve s " +
-			"vremenom očitanja daje get_station.",
+		Opis: "Zovi za stanje svih letava sada, ili na jednoj vodi, sektoru ili području; change_cm je promjena " +
+			"prema prethodnom očitanju, ne za 24 sata, a threshold_reached prag letve koji vodostaj doseže, ne " +
+			"proglašena obrana (je li proglašena, pitaj get_defense_status). Ne traži po imenu letve: sadašnji " +
+			"vodostaj jedne letve s vremenom očitanja daje get_station.",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` + filtriLetava + `},` +
 			`"additionalProperties":false}`),
@@ -100,12 +101,40 @@ type OdgovorOcitanja struct {
 
 // SazetakJa je ono što model inače računa iz redaka, izračunato iz svih
 // očitanja razdoblja (i kad je popis odrezan): zadnji, najviši i najniži
-// vodostaj u razdoblju, promjena za 24 h i trend do zadnjeg
+// vodostaj u razdoblju, promjena za 24 h, trend do zadnjeg i vodostaj po
+// danima
 type SazetakJa struct {
 	LastInPeriod  VodostajUJa  `json:"last_in_period"`
 	PeriodHighest *VodostajUJa `json:"period_highest"`
 	PeriodLowest  *VodostajUJa `json:"period_lowest"`
 	TijekJa
+	ByDay []DanOcitanjaJa `json:"by_day"`
+}
+
+// DanOcitanjaJa je vodostaj jednog kalendarskog dana razdoblja (naše
+// vrijeme): prvi i zadnji u danu, najniži i najviši
+type DanOcitanjaJa struct {
+	Date      string `json:"date"`
+	FirstCm   int    `json:"first_cm"`
+	LastCm    int    `json:"last_cm"`
+	LowestCm  int    `json:"lowest_cm"`
+	HighestCm int    `json:"highest_cm"`
+}
+
+// poDanima slaže očitanja s vodostajem (najnovije prvo) po danima, i dane
+// najnovije prvo, kao retke; model tada ne grupira retke sam po datumu
+func poDanima(s []models.Reading) []DanOcitanjaJa {
+	out := []DanOcitanjaJa{}
+	for _, rd := range s {
+		dan, cm := rd.MeasuredAt.In(models.Zagreb).Format(time.DateOnly), *rd.LevelCm
+		if n := len(out); n > 0 && out[n-1].Date == dan {
+			d := &out[n-1]
+			d.FirstCm, d.LowestCm, d.HighestCm = cm, min(d.LowestCm, cm), max(d.HighestCm, cm)
+			continue
+		}
+		out = append(out, DanOcitanjaJa{Date: dan, FirstCm: cm, LastCm: cm, LowestCm: cm, HighestCm: cm})
+	}
+	return out
 }
 
 // sazetakOcitanja je sažetak razdoblja; nil kad u njemu nema vodostaja
@@ -116,7 +145,7 @@ func sazetakOcitanja(ocitanja []models.Reading) *SazetakJa {
 	}
 	vrh, dno := krajnostiRazdoblja(s)
 	return &SazetakJa{LastInPeriod: VodostajUJa{LevelCm: *s[0].LevelCm, At: s[0].LocalTime()}, PeriodHighest: vrh,
-		PeriodLowest: dno, TijekJa: tijekVodostaja(s)}
+		PeriodLowest: dno, TijekJa: tijekVodostaja(s), ByDay: poDanima(s)}
 }
 
 // OcitanjeJa je jedno očitanje letve
@@ -137,7 +166,7 @@ type OcitanjeJa struct {
 	Observer    string    `json:"observer,omitempty"`
 	Note        string    `json:"note,omitempty"`
 	NoteKind    string    `json:"note_kind,omitempty"`
-	Phase       string    `json:"phase,omitempty"`
+	Threshold   string    `json:"threshold_reached,omitempty"`
 	// Ice je ledena pojava upisana uz očitanje letve, riječima (npr.
 	// „ledohod, 30 % površine”)
 	Ice string `json:"ice,omitempty"`
@@ -343,8 +372,18 @@ func (iz IzvoriOcitanja) ocitanjeJa(st *models.Station, rd models.Reading) Ocita
 	if rd.FlowM3s != nil {
 		o.FlowHow = models.OpisProtoka(rd.FlowMethod, rd.FlowNote)
 	}
-	o.Phase = stadij(iz.Ocitanja.PhaseFor(st, rd.LevelCm))
+	o.Threshold = dosegnutiPrag(iz.Ocitanja.PhaseFor(st, rd.LevelCm))
 	return o
+}
+
+// dosegnutiPrag je prag letve koji vodostaj doseže („prag redovne
+// obrane”), inače prazno; riječima praga, da se ne pročita kao
+// proglašena obrana
+func dosegnutiPrag(f models.DefensePhase) string {
+	if f.InForce() {
+		return pragStadija(f)
+	}
+	return ""
 }
 
 // stadij je naziv stadija obrane kad je na snazi, inače prazno
@@ -403,16 +442,16 @@ type OdgovorZadnjih struct {
 // ZadnjeJa je zadnje očitanje jedne letve
 type ZadnjeJa struct {
 	LetvaKratko
-	LevelCm  *int      `json:"level_cm,omitempty"`
-	At       time.Time `json:"at"`
-	AgeHours float64   `json:"age_hours"`
-	Stale    bool      `json:"stale"`
-	TimeNote string    `json:"time_note,omitempty"`
-	Source   string    `json:"source"`
-	Origin   string    `json:"origin,omitempty"`
-	Quality  string    `json:"quality"`
-	ChangeCm *int      `json:"change_cm,omitempty"`
-	Phase    string    `json:"phase,omitempty"`
+	LevelCm   *int      `json:"level_cm,omitempty"`
+	At        time.Time `json:"at"`
+	AgeHours  float64   `json:"age_hours"`
+	Stale     bool      `json:"stale"`
+	TimeNote  string    `json:"time_note,omitempty"`
+	Source    string    `json:"source"`
+	Origin    string    `json:"origin,omitempty"`
+	Quality   string    `json:"quality"`
+	ChangeCm  *int      `json:"change_cm,omitempty"`
+	Threshold string    `json:"threshold_reached,omitempty"`
 }
 
 // getLatestReadings: zadnje očitanje svake letve sa stranice Očitanja koja
@@ -450,7 +489,7 @@ func zadnjeJa(l letvaUzSazetak, sad time.Time) ZadnjeJa {
 	sati, kasni, upitno := starostOcitanja(rd.MeasuredAt, sad)
 	return ZadnjeJa{LetvaKratko: letvaKratko(l.st), LevelCm: rd.LevelCm, At: rd.LocalTime(),
 		AgeHours: sati, Stale: kasni, TimeNote: upitno, Source: vrstaIzvora(rd),
-		Origin: rd.OriginLabel(), Quality: models.QualityLabel(rd.Quality), ChangeCm: l.g.Trend(), Phase: stadij(l.g.Phase)}
+		Origin: rd.OriginLabel(), Quality: models.QualityLabel(rd.Quality), ChangeCm: l.g.Trend(), Threshold: dosegnutiPrag(l.g.Phase)}
 }
 
 // starostOcitanja je koliko je sati prošlo od očitanja (na desetinku) i

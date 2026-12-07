@@ -22,7 +22,8 @@ kada: kad korisnik pita kad je zadnji put bilo ovoliko vode, koliko je rijetka n
 - `recorded_extremes` i `record` su upisani u registar letve, s izvorom i
   načinom kako su dobiveni. To je službeni zapis.
 - `extremes_from_series` su najviši i najniži vodostaj koje program ima u
-  nizu: arhiva i očitanja. Kad je `measured_here` netočno, vrijednost nije
+  nizu: arhiva i očitanja. `kind` kaže razdoblje („najviši u nizu od
+  1. 1. 1990.”); to nije „najviši ikad”, nego najviši od tog dana. Kad je `measured_here` netočno, vrijednost nije
   izmjerena na toj letvi nego preračunata iz susjedne postaje (niz seže
   dalje unatrag nego što letva postoji). Takvu vrijednost nikad ne
   predstavljaj kao mjerenje.
@@ -45,7 +46,12 @@ li (`stale`, starije od 36 sati); kad kasni, ne zovi ga sadašnjim.
   toj razini prije toga, odnosno prethodni put.
 - Inače je `last_day_before` jednostavno zadnji dan kad je voda bila na
   toj razini.
-- `never_before` znači da niz nema takvog dana.
+- `since` je dan od kojeg voda bez prekida stoji na toj razini, a ne
+  prvi put u nizu. Kad je `since` danas, voda je danas došla na tu
+  razinu; prethodni put je `last_day_before`. Da toga nikad prije nije
+  bilo, kaže samo `never_before`.
+- `never_before` znači da niz nema takvog dana od `series_from`, a ne da
+  toga nikad nije bilo. Reci „od 1. 1. 1990. nije bilo”.
 - Niz u arhivi završava na `series_to`. Ono što je bilo poslije toga
   pročitaj s `get_readings`.
 
@@ -72,7 +78,8 @@ po vodostaju počeo i završio koji stadij. To nije proglašena obrana, nego
   (`term`) je sada (zadnje mjerenje), za 12 sati ili dan u 7 h; za
   termine u budućnosti vrijednost je prognoza, s rasponom `low_cm` i
   `high_cm`.
-- `phase_now` je stadij po pragovima letve sada, ne proglašena obrana.
+- `threshold_reached` je prag letve koji vodostaj doseže („prag redovne
+  obrane”), ne proglašena obrana; proglašenu daje `get_defense_status`.
 - Uz `reservoir_elevation` broj je kota vodnog lica akumulacije nad morem,
   ne vodostaj; ne uspoređuj ga s drugim letvama.
 - `omitted` su letve koje stranica ne crta i zašto (npr. mjerni uređaj
