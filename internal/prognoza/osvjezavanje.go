@@ -3,6 +3,7 @@ package prognoza
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"log"
 	"math"
@@ -205,7 +206,14 @@ func (o *Osvjezivac) Osvjezi(ctx context.Context) (*Ishod, error) {
 		}
 		nizovi[iz] = n
 	}
-	pojasi, izbor := OdaberiInacice(inacice, nizovi, 0)
+	// Vrh u kvaru koji traje drži vrijednost prije kvara (drziVrhoveUKvaru).
+	uKvaru := map[string]bool{}
+	for _, k := range kvaroviIzdanja(ctx) {
+		if k.Izbacen() && k.Traje {
+			uKvaru[k.Letva] = true
+		}
+	}
+	pojasi, izbor := odaberiInacice(inacice, nizovi, 0, uKvaru)
 	// Kartica letve kojoj je kraj niza došao s druge obale to kaže.
 	for iz := range nizovi {
 		if _, bilo := izbor["zamjena:"+iz.Letva]; bilo {
@@ -797,61 +805,177 @@ func TraziIznova(ctx context.Context) bool {
 // račun, pa dolazi izračunat. Kad nijedna ne prolazi, a letva sama ima
 // svježe mjerenje, ona za to izdanje postaje vrh lanca: drži se zadnjeg
 // mjerenja, kao svaki vrh, umjesto da nizvodne karike ostanu bez ičega.
-// Kad ni toga nema, ostaje glavna, pa prognoza ide dokle ulaz seže.
+// Kad ni toga nema, a ulaz kasni najviše ZaostatakBezPrognoze sati, ostaje
+// glavna i izdanje ga čeka. Kad kasni dulje, letva u tom izdanju nema
+// prognoze: na glavnoj bi njezin zastarjeli ulaz postao vrh lanca i držao sat
+// izdanja svih letvi (ZadnjiZajednicki), i na drugim rijekama.
 func OdaberiInacice(inacice map[string][][]Pojas, nizovi map[Izvor]Niz, sada int64) (map[string][]Pojas, map[string]Izbor) {
+	return odaberiInacice(inacice, nizovi, sada, nil)
+}
+
+// odaberiInacice je OdaberiInacice uz letve kojima kvar mjerila traje do kraja
+// niza (uKvaru). Vrh lanca drži njihovu vrijednost prije kvara
+// (drziVrhoveUKvaru), pa karika kojoj su samo one stari ulazi ostaje na glavnoj.
+func odaberiInacice(inacice map[string][][]Pojas, nizovi map[Izvor]Niz, sada int64, uKvaru map[string]bool) (map[string][]Pojas, map[string]Izbor) {
+	b := &biracInacica{nizovi: nizovi, sada: najnovijiSat(nizovi, sada), uKvaru: uKvaru,
+		odabrano: map[string][]Pojas{}, izbor: map[string]Izbor{}}
+	for _, letva := range Redom(glavneInacice(inacice)) {
+		b.odaberi(letva, inacice[letva])
+	}
+	return b.odabrano, b.izbor
+}
+
+// biracInacica bira inačicu računa letvu po letvu, redom lanca: karika
+// koja je već odabrana daje svoj račun letvama nizvodno.
+type biracInacica struct {
+	nizovi   map[Izvor]Niz
+	sada     int64
+	uKvaru   map[string]bool
+	odabrano map[string][]Pojas
+	izbor    map[string]Izbor
+}
+
+// glavneInacice su prve (glavne) inačice letvi koje ih imaju.
+func glavneInacice(inacice map[string][][]Pojas) map[string][]Pojas {
 	glavne := map[string][]Pojas{}
 	for letva, in := range inacice {
 		if len(in) > 0 {
 			glavne[letva] = in[0]
 		}
 	}
-	if sada == 0 {
-		for _, n := range nizovi {
-			if z, ima := n.Zadnji(); ima && z > sada {
-				sada = z
-			}
+	return glavne
+}
+
+// najnovijiSat je sada, a kad je nula, najnoviji sat svih nizova do sata
+// iza sadašnjeg. Očitanje s vremenom u budućnosti (krivi sat izvora ili
+// računala) ne pomiče taj sat, inače bi svi ulazi izgledali zastarjelo i
+// gotovo sve letve ostale bez prognoze.
+func najnovijiSat(nizovi map[Izvor]Niz, sada int64) int64 {
+	if sada != 0 {
+		return sada
+	}
+	granica := time.Now().Unix()/3600 + 1
+	for _, n := range nizovi {
+		if z, ima := n.ZadnjiSatDo(granica); ima && z > sada {
+			sada = z
 		}
 	}
-	svjez := func(iz Izvor) bool {
-		z, ima := nizovi[iz].ZadnjiSatDo(sada)
-		return ima && z+ZaostatakVrha >= sada
+	return sada
+}
+
+// odaberi bira inačicu jedne letve: prvu kojoj svi ulazi prolaze, inače
+// letva sama postaje vrh, ostaje na glavnoj ili u izdanju nema prognoze.
+func (b *biracInacica) odaberi(letva string, in [][]Pojas) {
+	uzeta := b.prvaKojaProlazi(in)
+	switch {
+	case uzeta > 0:
+		b.odabrano[letva] = in[uzeta]
+		b.izbor[letva] = Izbor{Inacica: uzeta, Opis: "rezerva: " + imenaUlaza(in[uzeta]) + " umjesto " + imenaUlaza(in[0])}
+	case uzeta == 0:
+		b.odabrano[letva] = in[0]
+	case b.svjez(Izvor{Letva: letva, Velicina: in[0][0].Velicina}):
+		// Nijedan ulaz nije svjež, a letva jest: vrh lanca za ovo izdanje.
+		b.izbor[letva] = Izbor{Inacica: -1, Opis: "bez svježeg ulaza (" + imenaUlaza(in[0]) + "): drži se zadnje mjerenje"}
+	case b.prolazi(in[0], true), !b.zastario(in[0]):
+		// Stari su samo ulazi u kvaru, a oni kao vrhovi drže vrijednost
+		// prije kvara; ili ulazi kasne, ali ne više od
+		// ZaostatakBezPrognoze, pa ih izdanje čeka, kao dosad.
+		b.odabrano[letva] = in[0]
+	default:
+		b.izbor[letva] = Izbor{Inacica: -1, Opis: opisBezPodataka + imenaUlaza(in[0]) + ") ni na letvi: nema prognoze u ovom izdanju" +
+			zadnjaMjerenja(b.nizovi, b.sada, letva, in[0])}
 	}
-	odabrano := map[string][]Pojas{}
-	izbor := map[string]Izbor{}
-	for _, letva := range Redom(glavne) {
-		in := inacice[letva]
-		uzeta := -1
-		for i, ps := range in {
-			if len(ps) == 0 || len(ps[0].Ulazi) == 0 {
-				continue
-			}
-			prolazi := true
-			for _, u := range ps[0].Ulazi {
-				_, racunata := odabrano[u.Letva]
-				if !racunata && !svjez(Izvor{Letva: u.Letva, Velicina: u.Velicina}) {
-					prolazi = false
-					break
-				}
-			}
-			if prolazi {
-				uzeta = i
-				break
-			}
-		}
-		switch {
-		case uzeta > 0:
-			odabrano[letva] = in[uzeta]
-			izbor[letva] = Izbor{Inacica: uzeta, Opis: "rezerva: " + imenaUlaza(in[uzeta]) + " umjesto " + imenaUlaza(in[0])}
-		case uzeta == 0:
-			odabrano[letva] = in[0]
-		case svjez(Izvor{Letva: letva, Velicina: in[0][0].Velicina}):
-			// Nijedan ulaz nije svjež, a letva jest: vrh lanca za ovo izdanje.
-			izbor[letva] = Izbor{Inacica: -1, Opis: "bez svježeg ulaza (" + imenaUlaza(in[0]) + "): drži se zadnje mjerenje"}
-		default:
-			odabrano[letva] = in[0]
+}
+
+// prvaKojaProlazi je redni broj prve inačice s ulazima koji svi prolaze, ili
+// -1 kad nijedna.
+func (b *biracInacica) prvaKojaProlazi(in [][]Pojas) int {
+	for i, ps := range in {
+		if len(ps) > 0 && len(ps[0].Ulazi) > 0 && b.prolazi(ps, false) {
+			return i
 		}
 	}
-	return odabrano, izbor
+	return -1
+}
+
+// svjez: izvor ima mjerenje najviše ZaostatakVrha sati staro.
+func (b *biracInacica) svjez(iz Izvor) bool {
+	z, ima := b.nizovi[iz].ZadnjiSatDo(b.sada)
+	return ima && z+ZaostatakVrha >= b.sada
+}
+
+// prolazi: svaki ulaz inačice ima svoj račun ili je svjež; uz kvar može
+// biti i letva u kvaru.
+func (b *biracInacica) prolazi(ps []Pojas, kvar bool) bool {
+	for _, u := range ps[0].Ulazi {
+		if !b.imaUlaz(u, kvar) {
+			return false
+		}
+	}
+	return true
+}
+
+func (b *biracInacica) imaUlaz(u Ulaz, kvar bool) bool {
+	_, racunata := b.odabrano[u.Letva]
+	return racunata || b.svjez(Izvor{Letva: u.Letva, Velicina: u.Velicina}) || (kvar && b.uKvaru[u.Letva])
+}
+
+// zastario: neki ulaz bez svog računa nema mjerenja dulje od
+// ZaostatakBezPrognoze (ni jednog), a nije u kvaru koji traje.
+func (b *biracInacica) zastario(ps []Pojas) bool {
+	for _, u := range ps[0].Ulazi {
+		if _, racunata := b.odabrano[u.Letva]; racunata || b.uKvaru[u.Letva] {
+			continue
+		}
+		z, ima := b.nizovi[Izvor{Letva: u.Letva, Velicina: u.Velicina}].ZadnjiSatDo(b.sada)
+		if !ima || z+ZaostatakBezPrognoze < b.sada {
+			return true
+		}
+	}
+	return false
+}
+
+// zadnjaMjerenja je nastavak opisa letve bez prognoze: kad su ulazi i sama
+// letva zadnji put izmjereni, šiframa, npr. „; zadnje mjerenje: gornja
+// 4.12. u 22:00, donja 4.12. u 20:00”. Letva bez ijednog mjerenja piše
+// „nema”, a protok uz šifru nosi „(protok)”.
+func zadnjaMjerenja(nizovi map[Izvor]Niz, sada int64, letva string, ps []Pojas) string {
+	var s []string
+	dodaj := func(iz Izvor) {
+		ime := iz.Letva
+		if iz.Velicina != "vodostaj" {
+			// vodostaj može biti svjež dok protok stoji
+			ime += " (" + iz.Velicina + ")"
+		}
+		if z, ima := nizovi[iz].ZadnjiSatDo(sada); ima {
+			s = append(s, ime+" "+satDnevnika(z))
+		} else {
+			s = append(s, ime+" nema")
+		}
+	}
+	for _, u := range ps[0].Ulazi {
+		dodaj(Izvor{Letva: u.Letva, Velicina: u.Velicina})
+	}
+	dodaj(Izvor{Letva: letva, Velicina: ps[0].Velicina})
+	return "; zadnje mjerenje: " + strings.Join(s, ", ")
+}
+
+// opisBezPodataka je početak opisa izbora letve koja u izdanju nema
+// prognoze jer joj ni ulaz ni ona sama nemaju svježih podataka.
+const opisBezPodataka = "bez svježih podataka ni na ulazu ("
+
+// NemaPrognoze kaže zašto letva u ovom izdanju nema prognoze, ili nil kad je
+// ima. Uz letve čiji račun nije dao nijedan sat (BezPrognoze) to su i letve
+// koje izdanje nije ni računalo, jer im ulaz kasni dulje od
+// ZaostatakBezPrognoze.
+func (i *Ishod) NemaPrognoze(letva string) error {
+	if err := i.BezPrognoze[letva]; err != nil {
+		return err
+	}
+	if iz, ima := i.Izbor[letva]; ima && iz.Inacica < 0 && strings.HasPrefix(iz.Opis, opisBezPodataka) {
+		return errors.New(iz.Opis)
+	}
+	return nil
 }
 
 func imenaUlaza(ps []Pojas) string {
@@ -891,6 +1015,14 @@ func TrebaniIzvori(pojasi map[string][]Pojas) (svi, vrhovi map[Izvor]bool) {
 // ranije, za sat kad je i on javio, ne bi dalo ništa više od te iste
 // vrijednosti — a izgubilo bi zadnja mjerenja svih ostalih letvi.
 const ZaostatakVrha = 3
+
+// ZaostatakBezPrognoze je koliko sati ulaz karike smije kasniti, kad ni
+// karika ni njezin ulaz nisu svježi, a da izdanje ipak čeka (ZaostatakVrha
+// i ZadnjiZajednicki). Preko toga karika u izdanju nema prognoze, da njezin
+// stari ulaz ne drži sat izdanja svih letvi. Satne vrijednosti s javnih
+// stranica znaju kasniti i 4–6 sati; 12 sati je pola dana bez ijednog
+// mjerenja (Odluke (5. 12. 2026.), glavni agent).
+const ZaostatakBezPrognoze = 12
 
 // ZadnjiZajednicki je sat za koji se prognoza izdaje: zadnji koji imaju sve
 // ulazne letve, s tim da vrh smije kasniti do ZaostatakVrha. Uzeti kasniji
