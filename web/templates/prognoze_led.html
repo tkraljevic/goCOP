@@ -69,7 +69,7 @@
       <tbody>
         {{range .Dani}}<tr{{if .Danas}} class="led-dani-danas"{{end}}>
           <td>{{.Datum}}{{if .Danas}} (danas){{end}}</td>
-          <td>{{.Temp}}</td>
+          <td>{{.Temp}}{{with .Topao}} <small class="text-muted">{{.}}</small>{{end}}</td>
           <td>{{if .Voda}}{{.Voda}} <small class="text-muted">{{.VodaIzvor}}</small>{{else}}—{{end}}</td>
           <td>{{.Zbroj}}</td>
           <td><span class="badge {{.Klasa}}">{{.Stanje}}</span></td>
