@@ -301,13 +301,17 @@ func TestSlanjeNaZnanjeKrozRute(t *testing.T) {
 	if loc := post("/akti/"+id+"/posalji", url.Values{"adresa": {"nema@primjer.hr"}}); !strings.Contains(loc, "success") {
 		t.Fatalf("ponovno slanje: %s", loc)
 	}
-	adresati, _, _ := akti.AdresatiAkta(ctx, a)
+	adresati, _, _, err := akti.AdresatiAkta(ctx, a)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, x := range adresati {
 		if !x.Poslano() {
 			t.Errorf("%s nije označena kao poslana", x.Adresa)
 		}
 	}
 	slanjeAktaBezIzvornika(t, ctx, baza, aktiRepo, id, srv, zovi, stranica)
+	slanjeKadSeZapisiNeCitaju(t, ctx, baza, aktiRepo, id, stranica)
 	nePrimaNista(t, ctx, aktiRepo, akti, id, srv, post, stranica)
 
 	// Sandučić: pisma s privitcima, ugrađenim slikama i mapama

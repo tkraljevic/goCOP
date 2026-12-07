@@ -34,6 +34,11 @@
   <div>{{.}}{{with $.KasnijiAkt}} <a href="/akti/{{.ID}}">Otvori {{.Oznaka}}</a>{{end}}</div>
 </div>
 {{end}}
+{{with .Nedovrseno}}
+<div class="akt-traka" id="nedovrseno">{{icon "triangle-alert"}}
+  <div><strong>Akt je upisan, ali nije sve dovršeno.</strong> Nije uspjelo: {{range $i, $k := .}}{{if $i}}; {{end}}{{$k}}{{end}}. Provjeri dnevnike i stanje obrane na dionicama akta, ručno upiši što nedostaje i javi to kukcem.</div>
+</div>
+{{end}}
 {{if .IzvornikNijeOvdje}}
 <div class="akt-traka neutralna" id="izvornik">{{icon "clock"}}
   <div><strong>Izvornik akta još nije stigao na ovo računalo.</strong> To je PDF kakav je ovjeren{{if $a.Rucno}}, sken s potpisom i žigom{{end}}. Dok ne stigne, akt se ovdje ne može ni otvoriti kao PDF ni poslati. Stići će kad se ovo računalo razmijeni s računalom koje ga ima.</div>
@@ -152,14 +157,15 @@
   {{if $a.Storniran}}
   <section class="list-kartica akt-slanje" id="slanje">
     <h2>Poslano prije poništenja</h2>
-    {{with .PoslanoPrije}}
+    {{if .ZapisiNeCitaju}}<p class="form-help mt-0">Zapisi slanja sada se ne mogu pročitati, pa se ne zna kome je akt poslan prije poništenja. Osvježi stranicu za koji trenutak.</p>
+    {{else}}{{with .PoslanoPrije}}
     <table class="table akt-slanje-tablica">
       <thead><tr><th>Primatelj</th><th>Adresa</th><th>Poslano</th></tr></thead>
       <tbody>
       {{range .}}<tr><td>{{if .Naziv}}{{.Naziv}}{{with .Skupina}} <span class="form-help">· {{.}}</span>{{end}}{{else}}dodatno upisano{{end}}</td><td class="mono">{{.Adresa}}</td><td>{{formatDate (localTime .Kad)}}, {{.Poslao}}</td></tr>{{end}}
       </tbody>
     </table>
-    {{else}}<p class="form-help mt-0">Akt prije poništenja nije poslan nikome.</p>{{end}}
+    {{else}}<p class="form-help mt-0">Akt prije poništenja nije poslan nikome.</p>{{end}}{{end}}
     <p class="form-help mb-0">Poništen akt više se ne šalje. Ako treba ispravak, izdaje se novi akt.</p>
   </section>
   {{template "akt_sazetak" $}}
@@ -171,7 +177,8 @@
     {{if not .Podesena}}<div class="alert alert-warning">E-pošta nije uključena: administrator upisuje poslužitelj u <a href="/administracija/posta">Administraciji › E-pošta</a>.</div>
     {{else if not .Posiljatelj}}<div class="alert alert-warning">U tvom profilu nema adrese e-pošte; s nje se akt šalje.</div>
     {{else if not .Racun}}<div class="alert alert-warning">Za slanje upiši lozinku e-pošte: <a href="/profile/posta">Profil › Lozinka e-pošte</a>.</div>{{end}}
-    {{if .Adresati}}
+    {{if .ZapisiNeCitaju}}<div class="alert alert-warning">Slanje sada nije moguće: zapisi dosadašnjih slanja ne mogu se pročitati, pa se ne zna kome je akt već stigao. Osvježi stranicu za koji trenutak; ako se ne popravi, javi to kukcem.</div>
+    {{else if .Adresati}}
     {{if not .ImaPokusaja}}<p class="form-help mt-0">Primatelji još nisu označeni.{{if $.JosNeVrijedi}} Akt se smije poslati i prije nego što stupi na snagu.{{end}}</p>{{end}}
     {{if $.UpozoriNaOznaku}}<div class="alert alert-info akt-slanje-sukob">{{icon "triangle-alert"}} <span>Akt ima istu oznaku kao drugi akt. Možeš ga poslati, ali primatelje upozori na to.</span></div>{{end}}
     <details class="akt-slanje-popis"{{if .ImaPokusaja}} open{{end}}>

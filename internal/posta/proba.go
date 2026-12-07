@@ -29,16 +29,22 @@ import (
 type ProbniPosluzitelj struct {
 	Korisnik, Lozinka string
 	Odbij             []string // adrese koje odbija
-	ln                net.Listener
-	cert              tls.Certificate
-	klijent           *tls.Config
-	web               *httptest.Server  // probni EWS umjesto SMTP-a
-	Pisma             []Pismo           // pošta probnog EWS-a; Mapa kaže u kojoj je mapi (prazno = inbox)
-	Mapa              map[string]string // ID pisma → mapa
-	Datoteke          map[string][]byte // sadržaj privitaka po ID-u
-	Adresar           []Kontakt         // adresar tvrtke probnog EWS-a
-	Korisnikove       map[string]string // korisnikove mape: Id → naziv
-	ImaArhivu         bool              // postoji li mapa Arhiva
+	// PrekiniNakonOdbijanja: nakon odbijene adrese poslužitelj prekine
+	// vezu (test pukle veze usred slanja)
+	PrekiniNakonOdbijanja bool
+	ln                    net.Listener
+	cert                  tls.Certificate
+	klijent               *tls.Config
+	web                   *httptest.Server  // probni EWS umjesto SMTP-a
+	Pisma                 []Pismo           // pošta probnog EWS-a; Mapa kaže u kojoj je mapi (prazno = inbox)
+	Mapa                  map[string]string // ID pisma → mapa
+	Datoteke              map[string][]byte // sadržaj privitaka po ID-u
+	Adresar               []Kontakt         // adresar tvrtke probnog EWS-a
+	Korisnikove           map[string]string // korisnikove mape: Id → naziv
+	ImaArhivu             bool              // postoji li mapa Arhiva
+	// NakonPrimitka se zove kad probni EWS primi pismo, prije odgovora
+	// (npr. da test prekine zahtjev usred slanja)
+	NakonPrimitka func()
 
 	mu     sync.Mutex
 	poruke []Primljena
@@ -413,6 +419,9 @@ func (p *ProbniPosluzitelj) ewsCreateItem(w http.ResponseWriter, tijelo []byte) 
 		p.poruke = append(p.poruke, Primljena{Od: strings.ToLower(od.Address), Za: strings.ToLower(x.Address), Podaci: string(mimeP)})
 	}
 	p.mu.Unlock()
+	if p.NakonPrimitka != nil {
+		p.NakonPrimitka()
+	}
 	probniOdgovor(w, "CreateItem", "Success", "")
 }
 
@@ -436,6 +445,17 @@ func (p *ProbniPosluzitelj) primaj() {
 		}
 		go p.razgovor(c)
 	}
+}
+
+// primatelj odgovara na RCPT: odbijenu adresu odbije, a prekini kaže da
+// poslužitelj nakon toga prekida vezu
+func (p *ProbniPosluzitelj) primatelj(tp *textproto.Conn, a string, za []string) ([]string, bool) {
+	if slices.Contains(p.Odbij, a) {
+		_ = tp.PrintfLine("550 5.1.1 User unknown") // probni poslužitelj: grešku veze vidi klijent
+		return za, p.PrekiniNakonOdbijanja
+	}
+	_ = tp.PrintfLine("250 u redu") // probni poslužitelj: grešku veze vidi klijent
+	return append(za, a), false
 }
 
 func (p *ProbniPosluzitelj) razgovor(c net.Conn) {
@@ -493,13 +513,10 @@ func (p *ProbniPosluzitelj) razgovor(c net.Conn) {
 			od, za = izmedju(arg), nil
 			_ = tp.PrintfLine("250 u redu")
 		case "RCPT":
-			a := izmedju(arg)
-			if slices.Contains(p.Odbij, a) {
-				_ = tp.PrintfLine("550 5.1.1 User unknown")
-				continue
+			var prekini bool
+			if za, prekini = p.primatelj(tp, izmedju(arg), za); prekini {
+				return
 			}
-			za = append(za, a)
-			_ = tp.PrintfLine("250 u redu")
 		case "DATA":
 			_ = tp.PrintfLine("354 šalji")
 			podaci, err := tp.ReadDotBytes()

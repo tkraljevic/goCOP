@@ -33,6 +33,9 @@ type SlanjeData struct {
 	SpremaPoslano  bool // Exchange sam sprema poslanu poruku u Poslano
 	NijePoslanoJos int
 	Zabrana        error // zašto se akt ne šalje (poništen, potpis ne vrijedi); nil kad se smije
+	// ZapisiNeCitaju: zapisi dosadašnjih slanja ne daju se pročitati, pa
+	// stranica ne zna kome je akt već stigao i slanje ne nudi
+	ZapisiNeCitaju bool
 }
 
 // prvihPrimatelja je koliko primatelja kartica Slanje pokazuje odmah;
@@ -232,7 +235,9 @@ func (h *AktiHandler) slanjeZaStranicu(r *http.Request, s *service.AktService, p
 	}
 	d := &SlanjeData{Podesena: s.PostaPodesena(r.Context()), Posluzitelj: s.PostaPosluzitelj(r.Context()), SmijeSlati: s.SmijeSlati(perms, u, a), SpremaPoslano: s.PostaSpremaPoslano(r.Context())}
 	d.Zabrana = service.ZabranaSlanja(a)
-	d.Adresati, d.BezAdrese, d.Slanja = s.AdresatiAkta(r.Context(), a)
+	var err error
+	d.Adresati, d.BezAdrese, d.Slanja, err = s.AdresatiAkta(r.Context(), a)
+	d.ZapisiNeCitaju = err != nil
 	// samo prikaz: papir i slanje drže redoslijed popisa
 	slices.SortStableFunc(d.Adresati, func(x, y service.Adresat) int { return redSlanja(x) - redSlanja(y) })
 	for _, x := range d.Adresati {

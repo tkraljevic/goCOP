@@ -58,6 +58,12 @@ type AktService struct {
 	// izvođenje povijesti obrane, od čitanja akata do upisa epizoda, jedan
 	// je kritični odsječak, pa se ovjera, storno i krug čvora ne preklapaju
 	povijest sync.Map
+	// slanjeUTijeku su akti koji se s ovog računala upravo šalju e-poštom
+	// (id akta → true): drugo slanje istog akta čeka da prvo završi
+	slanjeUTijeku sync.Map
+	// nedovrseno: koraci nakon upisa akta koji nisu uspjeli, po ID-u akta
+	nedovrseno   map[string][]string
+	nedovrsenoMu sync.Mutex
 }
 
 // bravaPovijesti je brava izvođenja povijesti obrane sektora
@@ -1061,7 +1067,12 @@ func (s *AktService) Storniraj(ctx context.Context, perms *models.UserPermission
 	if err := s.repo.SaveAkt(ctx, a); err != nil {
 		return nil, nil, err
 	}
-	return a, s.uskladiEpizode(ctx, a), nil
+	// akt je poništen: povijest obrane usklađuje se i kad veza pukne
+	ctx, gotovo := NakonUpisa(ctx)
+	defer gotovo()
+	upozorenja := s.uskladiEpizode(ctx, a)
+	s.ZapamtiNedovrseno(a.ID, "poništenja", upozorenja...)
+	return a, upozorenja, nil
 }
 
 // provjeriStorno: akt postoji, ovjeren je i nije poništen, smije ga
@@ -1132,7 +1143,9 @@ func (s *AktService) zakljuciOvjeru(ctx context.Context, potpisnikPerms *models.
 	if err := s.repo.OvjeriAkt(ctx, a, s.potpisiKljucemCvora); err != nil {
 		return nil, nil, err
 	}
-
+	// akt je ovjeren: ostali koraci ne ovise o vezi s preglednikom
+	ctx, gotovo := NakonUpisa(ctx)
+	defer gotovo()
 	upozorenja := s.uskladiEpizode(ctx, a)
 	// ovjeren akt ide u dnevnike: COP-a, vodočuvara i održavanja
 	if s.objavi != nil {
@@ -1142,6 +1155,7 @@ func (s *AktService) zakljuciOvjeru(ctx context.Context, potpisnikPerms *models.
 		}
 		upozorenja = append(upozorenja, s.objavi(ctx, u, a, j)...)
 	}
+	s.ZapamtiNedovrseno(a.ID, "ovjere", upozorenja...)
 	return a, upozorenja, nil
 }
 

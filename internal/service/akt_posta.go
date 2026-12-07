@@ -452,10 +452,30 @@ type Adresat struct {
 // Poslano javlja je li akt na ovu adresu već stigao do poslužitelja
 func (a Adresat) Poslano() bool { return a.Zadnje != nil && a.Zadnje.Uspjelo }
 
+// ErrZapisiSlanjaNeCitaju: zapisi dosadašnjih slanja akta ne daju se
+// pročitati, pa se ne zna kome je akt već stigao; tada se akt ne šalje, da
+// primatelji ne dobiju isto pismo dvaput
+var ErrZapisiSlanjaNeCitaju = errors.New("zapisi dosadašnjih slanja ovog akta sada se ne mogu pročitati, pa se ne zna kome je akt već stigao. Akt zato nije poslan. Pokušaj ponovno za koji trenutak")
+
+// ErrSlanjeUTijeku: isti akt se s ovog računala upravo šalje; drugo slanje
+// čeka da prvo završi, da primatelji ne dobiju isto pismo dvaput
+var ErrSlanjeUTijeku = errors.New("akt se upravo šalje s ovog računala. Pričekaj da slanje završi pa osvježi stranicu: ondje piše kome je akt stigao")
+
+// rokSlanjaAkta je najdulje trajanje slanja akta. Slanje ne ovisi o vezi s
+// preglednikom: kad ona pukne ili preglednik odustane, pisma i zapisi o
+// njima ipak se dovrše.
+var rokSlanjaAkta = 10 * time.Minute
+
 // AdresatiAkta vraća adrese primatelja "na znanje" sa stanjem slanja, i
-// primatelje bez adrese
-func (s *AktService) AdresatiAkta(ctx context.Context, a *models.Akt) ([]Adresat, []models.AktPrimatelj, []models.SlanjeAkta) {
-	slanja, _ := s.repo.ListSlanja(ctx, a.ID)
+// primatelje bez adrese. Kad se zapisi slanja ne daju pročitati, vraća
+// ErrZapisiSlanjaNeCitaju: bez njih stranica ne bi znala kome je akt već
+// stigao.
+func (s *AktService) AdresatiAkta(ctx context.Context, a *models.Akt) ([]Adresat, []models.AktPrimatelj, []models.SlanjeAkta, error) {
+	slanja, err := s.repo.ListSlanja(ctx, a.ID)
+	if err != nil {
+		log.Printf("akt %s: zapisi slanja nisu pročitani: %v", a.Oznaka(), err)
+		return nil, nil, nil, ErrZapisiSlanjaNeCitaju
+	}
 	var out []Adresat
 	var bez []models.AktPrimatelj
 	vidjeno := map[string]bool{}
@@ -479,7 +499,7 @@ func (s *AktService) AdresatiAkta(ctx context.Context, a *models.Akt) ([]Adresat
 			out = append(out, x)
 		}
 	}
-	return out, bez, slanja
+	return out, bez, slanja, nil
 }
 
 // PorukaAkta je predmet, tekst i privitak poruke kojom se akt šalje
@@ -497,19 +517,13 @@ type IshodSlanja struct {
 
 // PosaljiNaZnanje šalje izvornik akta odabranim adresama s popisa "na znanje"
 // dodatne su adrese koje nisu na popisu "na znanje", upisane pri slanju.
+// Slanje se dovrši i kad veza s preglednikom pukne, a zapis o svakom pismu
+// sprema se čim je pismo predano (predajPisma). Isti akt se s ovog računala
+// ne šalje dvaput u isto vrijeme (ErrSlanjeUTijeku).
 func (s *AktService) PosaljiNaZnanje(ctx context.Context, perms *models.UserPermissions, u *models.User, id string, adrese, dodatne []string, kopijaMeni bool, poruka PorukaAkta) (*IshodSlanja, error) {
-	a, err := s.repo.GetAkt(ctx, id)
+	a, err := s.aktZaSlanje(ctx, perms, u, id)
 	if err != nil {
 		return nil, err
-	}
-	if a == nil {
-		return nil, fmt.Errorf("akt ne postoji")
-	}
-	if err := ZabranaSlanja(a); err != nil {
-		return nil, err
-	}
-	if !s.SmijeSlati(perms, u, a) {
-		return nil, fmt.Errorf("%w: akt šalje onaj tko ga smije ovjeriti ili dežurni operater u COP-u sektora %s", ErrUnauthorized, a.Sektor)
 	}
 	pp := s.Posta(ctx)
 	if !pp.Podesena() {
@@ -526,9 +540,47 @@ func (s *AktService) PosaljiNaZnanje(ctx context.Context, perms *models.UserPerm
 	if err != nil {
 		return nil, err
 	}
-
 	// šalje se samo na adrese s popisa "na znanje"
-	svi, _, _ := s.AdresatiAkta(ctx, a)
+	svi, _, _, err := s.AdresatiAkta(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	odabrani := odabraniAdresati(svi, adrese, dodatne)
+	if len(odabrani) == 0 && !kopijaMeni {
+		return nil, fmt.Errorf("odaberi barem jednu adresu")
+	}
+	if _, vec := s.slanjeUTijeku.LoadOrStore(a.ID, true); vec {
+		return nil, ErrSlanjeUTijeku
+	}
+	defer s.slanjeUTijeku.Delete(a.ID)
+	ctx, gotovo := context.WithTimeout(context.WithoutCancel(ctx), rokSlanjaAkta)
+	defer gotovo()
+	poruka.PDF = pdf
+	return s.predajPisma(ctx, pp, racun, u, a, odabrani, kopijaMeni, poruka)
+}
+
+// aktZaSlanje je akt koji osoba smije poslati: postoji, smije se slati
+// (ZabranaSlanja) i osoba ga smije slati (SmijeSlati)
+func (s *AktService) aktZaSlanje(ctx context.Context, perms *models.UserPermissions, u *models.User, id string) (*models.Akt, error) {
+	a, err := s.repo.GetAkt(ctx, id)
+	switch {
+	case err != nil:
+		return nil, err
+	case a == nil:
+		return nil, fmt.Errorf("akt ne postoji")
+	}
+	if err := ZabranaSlanja(a); err != nil {
+		return nil, err
+	}
+	if !s.SmijeSlati(perms, u, a) {
+		return nil, fmt.Errorf("%w: akt šalje onaj tko ga smije ovjeriti ili dežurni operater u COP-u sektora %s", ErrUnauthorized, a.Sektor)
+	}
+	return a, nil
+}
+
+// odabraniAdresati su odabrane adrese s popisa "na znanje" i dodatne
+// adrese koje na njemu nisu, svaka jednom
+func odabraniAdresati(svi []Adresat, adrese, dodatne []string) []Adresat {
 	var odabrani []Adresat
 	for _, x := range svi {
 		if slices.Contains(adrese, x.Adresa) {
@@ -536,21 +588,19 @@ func (s *AktService) PosaljiNaZnanje(ctx context.Context, perms *models.UserPerm
 		}
 	}
 	for _, adr := range dodatne {
-		vec := false
-		for _, x := range odabrani {
-			if x.Adresa == adr {
-				vec = true
-			}
-		}
-		if !vec {
-			odabrani = append(odabrani, Adresat{Naziv: "dodatno upisano", Skupina: "", Adresa: adr})
+		if !slices.ContainsFunc(odabrani, func(x Adresat) bool { return x.Adresa == adr }) {
+			odabrani = append(odabrani, Adresat{Naziv: "dodatno upisano", Adresa: adr})
 		}
 	}
-	if len(odabrani) == 0 && !kopijaMeni {
-		return nil, fmt.Errorf("odaberi barem jednu adresu")
-	}
+	return odabrani
+}
+
+// predajPisma predaje pisma poslužitelju i zapis o svakom pismu sprema čim
+// se zna je li predano, pa zapis ostaje i kad slanje stane na pola. Kopija
+// pošiljatelju (zadnja poruka) nema zapisa.
+func (s *AktService) predajPisma(ctx context.Context, pp posta.Postavke, racun posta.Racun, u *models.User, a *models.Akt, odabrani []Adresat, kopijaMeni bool, poruka PorukaAkta) (*IshodSlanja, error) {
 	od := mail.Address{Name: u.FullName, Address: u.Email}
-	privitak := []posta.Privitak{{Ime: poruka.ImeDatoteke, Vrsta: "application/pdf", Podaci: pdf}}
+	privitak := []posta.Privitak{{Ime: poruka.ImeDatoteke, Vrsta: "application/pdf", Podaci: poruka.PDF}}
 	var poruke []posta.Poruka
 	for _, x := range odabrani {
 		poruke = append(poruke, posta.Poruka{Od: od, Za: mail.Address{Address: x.Adresa}, Predmet: poruka.Predmet, Tekst: poruka.Tekst, Privitci: privitak})
@@ -558,34 +608,48 @@ func (s *AktService) PosaljiNaZnanje(ctx context.Context, perms *models.UserPerm
 	if kopijaMeni {
 		poruke = append(poruke, posta.Poruka{Od: od, Za: od, Predmet: poruka.Predmet, Tekst: poruka.Tekst, Privitci: privitak})
 	}
-	greske, err := posta.Posalji(ctx, pp, racun, poruke)
+	ishod := &IshodSlanja{}
+	var nezapisano error
+	_, err := posta.PosaljiRedom(ctx, pp, racun, poruke, func(i int, greska error) {
+		if i >= len(odabrani) {
+			ishod.Kopija = greska == nil
+			if greska != nil {
+				log.Printf("akt %s: kopija pošiljatelju nije poslana: %v", a.Oznaka(), greska)
+			}
+			return
+		}
+		if e := s.zapisiPismo(ctx, u, a, odabrani[i], greska, ishod); e != nil && nezapisano == nil {
+			nezapisano = e
+		}
+	})
 	if errors.Is(err, posta.ErrPrijava) {
 		return nil, fmt.Errorf("poslužitelj je odbio tvoju lozinku e-pošte; ako je promijenjena, upiši novu u profilu")
 	}
 	if err != nil {
 		return nil, err
 	}
-	ishod := &IshodSlanja{}
-	kad := time.Now()
-	var zapisi []models.SlanjeAkta
-	for i, x := range odabrani {
-		z := models.SlanjeAkta{AktID: a.ID, Adresa: x.Adresa, Naziv: x.Naziv, Skupina: x.Skupina, PoslaoID: u.ID.String(), Poslao: u.FullName,
-			Posiljatelj: u.Email, Kad: kad, Uspjelo: greske[i] == nil, Cvor: s.cvor}
-		if greske[i] != nil {
-			z.Greska = greske[i].Error()
-			ishod.Greske = append(ishod.Greske, x.Adresa+": "+z.Greska)
-		} else {
-			ishod.Poslano++
-		}
-		zapisi = append(zapisi, z)
-	}
-	if kopijaMeni {
-		ishod.Kopija = greske[len(greske)-1] == nil
-	}
-	if err := s.repo.SaveSlanja(ctx, zapisi); err != nil {
-		return ishod, fmt.Errorf("poslano, ali zapis slanja nije spremljen: %w", err)
+	if nezapisano != nil {
+		return ishod, fmt.Errorf("poslano, ali zapis slanja nije spremljen: %w", nezapisano)
 	}
 	return ishod, nil
+}
+
+// zapisiPismo upisuje ishod jednog pisma u ishod slanja i sprema zapis o
+// njemu; grešku spremanja i zapisuje u dnevnik programa
+func (s *AktService) zapisiPismo(ctx context.Context, u *models.User, a *models.Akt, x Adresat, greska error, ishod *IshodSlanja) error {
+	z := models.SlanjeAkta{AktID: a.ID, Adresa: x.Adresa, Naziv: x.Naziv, Skupina: x.Skupina, PoslaoID: u.ID.String(), Poslao: u.FullName,
+		Posiljatelj: u.Email, Kad: time.Now(), Uspjelo: greska == nil, Cvor: s.cvor}
+	if greska != nil {
+		z.Greska = greska.Error()
+		ishod.Greske = append(ishod.Greske, x.Adresa+": "+z.Greska)
+	} else {
+		ishod.Poslano++
+	}
+	if err := s.repo.SaveSlanja(ctx, []models.SlanjeAkta{z}); err != nil {
+		log.Printf("akt %s: zapis slanja na %s nije spremljen (uspjelo: %v): %v", a.Oznaka(), x.Adresa, greska == nil, err)
+		return err
+	}
+	return nil
 }
 
 // ErrSlanjeBezIzvornika: akt se šalje kao izvornik, a PDF izvornika još nije
