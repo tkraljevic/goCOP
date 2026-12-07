@@ -22,35 +22,21 @@ type Dan struct {
 //     ništa;
 //   - zbroj se vraća na nulu nakon dva dana zaredom s +2 °C ili više, ili
 //     jednog dana s +4 °C ili više, a novo zbrajanje čeka novi niz hladnih
-//     dana;
-//   - voda toplija od 1 °C dulje od 24 h (dva jutra zaredom) drži zbroj na
-//     nuli, ali zbrajanje teče dalje: čim voda padne, hladni dani opet
-//     zbrajaju, bez novog niza od tri dana (Odluke (7. 12. 2026.)).
+//     dana.
+//
+// Temperatura vode ne mijenja zbroj (Odluke (7. 12. 2026.)): s pravilom
+// „voda toplija od 1 °C drži zbroj na nuli” zbroj bi u zimama 1948.–1979.
+// u Osijeku zakasnio za prvim ledom u 5 od 18 zima. Voda se pokazuje uz
+// zbroj, a led se obično javlja tek kad padne ispod PragVode.
 type zbrajanje struct {
 	tece   bool
 	zbroj  float64
 	toplih int
 }
 
-// PragVode je temperatura vode iznad koje se led ne stvara: voda toplija od
-// nje dulje od 24 h drži zbroj na nuli.
+// PragVode je temperatura vode ispod koje se led obično javlja: na dane
+// opaženog leda 1948.–1979. voda je gotovo uvijek bila do 1 °C.
 const PragVode = 1.0
-
-// JutaraTopleVode je koliko jutara zaredom voda mora biti toplija od
-// PragVode da drži zbroj: dva jutarnja upisa su „dulje od 24 h”.
-const JutaraTopleVode = 2
-
-// DrziVoda javlja drži li voda zbroj na nuli na dan i.
-func DrziVoda(dani []Dan, i int) bool {
-	n := 0
-	for j := i; j >= 0 && n < JutaraTopleVode; j-- {
-		if dani[j].Voda == nil || dani[j].Voda.Temp <= PragVode {
-			return false
-		}
-		n++
-	}
-	return n >= JutaraTopleVode
-}
 
 // pocinje javlja počinje li na dan i niz od tri dana ispod nule.
 func pocinje(dani []Dan, i int) bool {
@@ -87,9 +73,6 @@ func (z *zbrajanje) dan(dani []Dan, i int) {
 		}
 	default:
 		z.toplih = 0
-	}
-	if z.tece && DrziVoda(dani, i) {
-		z.zbroj = 0
 	}
 }
 

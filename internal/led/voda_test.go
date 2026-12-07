@@ -19,26 +19,15 @@ func sVodom(dani []Dan, voda ...float64) []Dan {
 	return dani
 }
 
-// Voda toplija od 1 °C dva jutra zaredom drži zbroj na nuli, a zbrajanje
-// teče dalje: kad se voda ohladi, zbroj raste od nule, bez novog niza od
-// tri hladna dana. Jedno toplo jutro ili jutro bez mjerenja ne drži.
-func TestVodaDrziZbroj(t *testing.T) {
-	nema := math.NaN()
-	dani := sVodom(niz(dan(2026, time.January, 1), -2, -2, -2, -2, -2, -2, -2),
-		0.5, 1.5, 1.4, 1.2, 0.8, nema, 0.6)
-	zeli := []float64{2, 4, 0, 0, 2, 4, 6}
+// Temperatura vode ne mijenja zbroj hladnih dana (Odluke (7. 12. 2026.)):
+// i uz toplu vodu zbroj raste po zraku.
+func TestVodaNeMijenjaZbroj(t *testing.T) {
+	zeli := FDD(niz(dan(2026, time.January, 1), -2, -2, -2, -2))
+	dani := sVodom(niz(dan(2026, time.January, 1), -2, -2, -2, -2), 3, 3, 3, 3)
 	for i, f := range FDD(dani) {
-		if f != zeli[i] {
-			t.Errorf("dan %d: zbroj %v, želim %v", i+1, f, zeli[i])
+		if f != zeli[i] || f != float64(2*(i+1)) {
+			t.Errorf("dan %d: zbroj %v uz vodu, %v bez nje", i+1, f, zeli[i])
 		}
-	}
-	if DrziVoda(dani, 1) || !DrziVoda(dani, 2) || !DrziVoda(dani, 3) || DrziVoda(dani, 4) {
-		t.Error("drži tek drugo toplo jutro zaredom i pušta prvo hladno")
-	}
-
-	praznine := sVodom(niz(dan(2026, time.January, 1), -2, -2, -2, -2), 1.5, nema, 1.5, 0.9)
-	if f := FDD(praznine); f[3] != 8 {
-		t.Errorf("toplo jutro između praznina ne drži: %v", f)
 	}
 }
 
@@ -114,8 +103,13 @@ func TestIzvorSVodom(t *testing.T) {
 		t.Errorf("pitao za %d postaja", len(pitano))
 	}
 	b := stanjeZa(t, st, "batina")
-	if b.Voda == nil || b.Voda.Temp != 1.6 || !b.DrziVoda || b.FDD != 0 {
-		t.Errorf("Batina s toplom vodom: voda %+v, drži %v, zbroj %v", b.Voda, b.DrziVoda, b.FDD)
+	if b.Voda == nil || b.Voda.Temp != 1.6 || b.Voda.Izvor != "HIS2000" || math.Abs(b.FDD-34.1) > 0.05 {
+		t.Errorf("Batina s toplom vodom: voda %+v, zbroj %v", b.Voda, b.FDD)
+	}
+	for _, p := range b.Put {
+		if p.Datum.Equal(dan(2026, time.January, 17)) && (p.Voda == nil || p.Voda.Temp != 1.8) {
+			t.Errorf("voda 17. 1. u danu puta: %+v", p)
+		}
 	}
 
 	var javljeno string

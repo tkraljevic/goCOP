@@ -273,21 +273,22 @@ func daniLeda(s led.Stanje) []DanLeda {
 }
 
 // vodaLeda je rečenica o vodi ispod izvješća: zadnja temperatura s
-// izvorom i vremenom, i drži li voda zbroj na nuli (Odluke (7. 12. 2026.)).
+// izvorom i vremenom. Zbroj računa samo zrak, a topla voda kaže da led
+// vjerojatno još kasni (Odluke (7. 12. 2026.)).
 func vodaLeda(s led.Stanje) string {
 	if s.Postaja.Uzvodna {
 		return ""
 	}
 	if s.Voda == nil {
-		return "Temperatura vode nije poznata ni za danas ni za jučer, pa zbroj računa samo zrak."
+		return "Temperatura vode nije poznata ni za danas ni za jučer."
 	}
 	t := s.Voda.Kad.In(models.Zagreb)
-	tekst := fmt.Sprintf("Voda: %s\u00a0°C (%s, %d. %d. u %s).", stupnjeviLeda(s.Voda.Temp, 1), s.Voda.Izvor,
-		t.Day(), t.Month(), t.Format("15:04"))
-	if s.DrziVoda {
-		tekst += " Voda je dva jutra zaredom toplija od 1\u00a0°C, pa zbroj stoji na nuli."
+	kad := fmt.Sprintf("(%s, %d. %d. u %s)", s.Voda.Izvor, t.Day(), t.Month(), t.Format("15:04"))
+	if s.Voda.Temp > led.PragVode {
+		return fmt.Sprintf("Voda je još %s\u00a0°C %s; led se obično javlja tek kad padne ispod 1\u00a0°C.",
+			stupnjeviLeda(s.Voda.Temp, 1), kad)
 	}
-	return tekst
+	return fmt.Sprintf("Voda je %s\u00a0°C %s.", stupnjeviLeda(s.Voda.Temp, 1), kad)
 }
 
 // stupnjeviLeda: temperatura s pravim znakom minus („−6,0”), bez „−0,0”

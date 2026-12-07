@@ -22,7 +22,7 @@ type Izvor struct {
 	Sada        func() time.Time // nil znači time.Now
 	// TemperatureVode vraća mjerenja temperature vode po šifri postaje od
 	// trenutka od, s rangom izvora (upis, telemetrija, HIS2000, susjed); nil
-	// znači da ih nema, pa zbroj računa samo zrak.
+	// znači da ih nema. Voda se samo pokazuje, zbroj računa zrak.
 	TemperatureVode func(postaje []Postaja, od time.Time) (map[string][]MjerenjeVode, error)
 	// Javi bilježi grešku koja procjenu ne zaustavlja; nil znači log.Printf.
 	Javi func(format string, v ...any)
@@ -50,8 +50,8 @@ func (iz *Izvor) Stanja() ([]Stanje, error) {
 	return Izracunaj(p, dani, sada), nil
 }
 
-// dodajVodu stavlja uz dane jutarnju temperaturu vode. Bez nje zbroj računa
-// samo zrak, kao prije, pa greška čitanja vode procjenu ne zaustavlja.
+// dodajVodu stavlja uz dane jutarnju temperaturu vode. Zbroj o njoj ne
+// ovisi, pa greška čitanja vode procjenu ne zaustavlja.
 func (iz *Izvor) dodajVodu(p Postavke, od time.Time, dani map[string][]Dan) {
 	if iz.TemperatureVode == nil {
 		return

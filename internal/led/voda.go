@@ -30,7 +30,7 @@ type MjerenjeVode struct {
 
 // IspravnaVoda javlja je li temperatura moguća za tekuću vodu. Uređaji koji
 // mjere zrak ili su na niskoj vodi izvan nje javljaju i −11 °C i 45 °C, a
-// kvar 6553,5 °C; takvo mjerenje ne smije pomaknuti zbroj.
+// kvar 6553,5 °C; takvo mjerenje se ne pokazuje.
 func IspravnaVoda(t float64) bool { return t >= -0.5 && t <= 35 }
 
 // satJutra je sat jutarnjeg očitanja: od više mjerenja istog izvora u danu
