@@ -447,6 +447,17 @@ func (p *ProbniPosluzitelj) primaj() {
 	}
 }
 
+// primatelj odgovara na RCPT: odbijenu adresu odbije, a prekini kaže da
+// poslužitelj nakon toga prekida vezu
+func (p *ProbniPosluzitelj) primatelj(tp *textproto.Conn, a string, za []string) ([]string, bool) {
+	if slices.Contains(p.Odbij, a) {
+		_ = tp.PrintfLine("550 5.1.1 User unknown") // probni poslužitelj: grešku veze vidi klijent
+		return za, p.PrekiniNakonOdbijanja
+	}
+	_ = tp.PrintfLine("250 u redu") // probni poslužitelj: grešku veze vidi klijent
+	return append(za, a), false
+}
+
 func (p *ProbniPosluzitelj) razgovor(c net.Conn) {
 	defer c.Close()
 	tp := textproto.NewConn(c)
@@ -502,16 +513,10 @@ func (p *ProbniPosluzitelj) razgovor(c net.Conn) {
 			od, za = izmedju(arg), nil
 			_ = tp.PrintfLine("250 u redu")
 		case "RCPT":
-			a := izmedju(arg)
-			if slices.Contains(p.Odbij, a) {
-				_ = tp.PrintfLine("550 5.1.1 User unknown")
-				if p.PrekiniNakonOdbijanja {
-					return
-				}
-				continue
+			var prekini bool
+			if za, prekini = p.primatelj(tp, izmedju(arg), za); prekini {
+				return
 			}
-			za = append(za, a)
-			_ = tp.PrintfLine("250 u redu")
 		case "DATA":
 			_ = tp.PrintfLine("354 šalji")
 			podaci, err := tp.ReadDotBytes()
