@@ -334,7 +334,7 @@ func (s *ReadingService) postajaOcitanja(ctx context.Context, stationID string) 
 // pitanje 21); kota kaže da letva vodi kotu u cm n. m. pa ima raspon kote.
 func (s *ReadingService) validate(rd *models.Reading, kota bool) error {
 	if (rd.StationID == "") == (rd.StructureID == "") {
-		return fmt.Errorf("očitanje mora pripadati ili postaji ili objektu")
+		return fmt.Errorf("očitanje mora pripadati ili letvi ili objektu")
 	}
 	if rd.MeasuredAt.IsZero() {
 		return fmt.Errorf("vrijeme očitanja je obavezno")
@@ -424,11 +424,11 @@ func (s *ReadingService) pravoNaObjekt(ctx context.Context, perms *models.UserPe
 func (s *ReadingService) postajaZaUpis(ctx context.Context, stationID string) (*models.Station, error) {
 	id, err := uuid.Parse(stationID)
 	if err != nil {
-		return nil, fmt.Errorf("neispravna postaja")
+		return nil, fmt.Errorf("neispravna letva")
 	}
 	st, err := s.stationRepo.GetStationByID(ctx, id)
 	if err != nil || st == nil {
-		return nil, fmt.Errorf("postaja ne postoji")
+		return nil, fmt.Errorf("letva ne postoji")
 	}
 	return st, nil
 }
@@ -827,7 +827,7 @@ func (s *ReadingService) MojeLetve(ctx context.Context, u *models.User) map[stri
 func (s *ReadingService) UveziZalijepljena(ctx context.Context, perms *models.UserPermissions,
 	station *models.Station, ocitanja []models.Reading) (int, error) {
 	if station == nil {
-		return 0, fmt.Errorf("postaja nije zadana")
+		return 0, fmt.Errorf("letva nije zadana")
 	}
 	if !s.CanRecordStation(perms, station) {
 		return 0, fmt.Errorf("nemaš pravo upisivati očitanja na %s", station.Name)

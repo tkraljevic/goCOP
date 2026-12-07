@@ -68,12 +68,12 @@ func (x listLetve) tablica(glave []string, redci [][]string) {
 // služe sirovim podacima i prijenosu, a ova knjiga čitanju i ispisu.
 func KnjigaLetve(iz IzvjesceLetve, z ZaglavljeIzvoza) *xlsxw.Knjiga {
 	k := &xlsxw.Knjiga{LogoPNG: z.LogoPNG}
-	naziv, naslov := "Kartica", "VODOMJERNA POSTAJA "+strings.ToUpper(iz.Station.Name)
+	naziv, naslov := "Kartica", "LETVA "+strings.ToUpper(iz.Station.Name)
 	switch iz.Dio {
 	case izvjesceHistorijat:
-		naziv, naslov = "Historijat", "HISTORIJAT VODOMJERNE POSTAJE "+strings.ToUpper(iz.Station.Name)
+		naziv, naslov = "Historijat", "HISTORIJAT LETVE "+strings.ToUpper(iz.Station.Name)
 	case izvjesceOcitanja:
-		naziv, naslov = "Očitanja", "OČITANJA VODOMJERNE POSTAJE "+strings.ToUpper(iz.Station.Name)
+		naziv, naslov = "Očitanja", "OČITANJA LETVE "+strings.ToUpper(iz.Station.Name)
 	}
 	l := k.NoviList(naziv)
 	l.Vodoravno = true

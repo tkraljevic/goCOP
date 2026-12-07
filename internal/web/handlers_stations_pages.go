@@ -384,7 +384,7 @@ func (h *StationsHandler) ObrazacHistorijata(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	if !h.canEditStation(data.Permissions, data.Station) {
-		http.Error(w, "Nemaš pravo uređivati ovu postaju", http.StatusForbidden)
+		http.Error(w, "Nemaš pravo uređivati ovu letvu", http.StatusForbidden)
 		return
 	}
 	data.IsEdit = true
@@ -572,13 +572,13 @@ func (h *StationsHandler) ShowStationForm(w http.ResponseWriter, r *http.Request
 			return
 		}
 		if !h.canEditStation(data.Permissions, *st) {
-			http.Error(w, "Nemaš pravo uređivati ovu postaju", http.StatusForbidden)
+			http.Error(w, "Nemaš pravo uređivati ovu letvu", http.StatusForbidden)
 			return
 		}
 		data.Station = *st
 		data.IsEdit = true
 	} else if !data.Permissions.IsGlobalAdmin && len(data.Permissions.AllowedSections) == 0 {
-		http.Error(w, "Nemaš pravo dodavati postaje", http.StatusForbidden)
+		http.Error(w, "Nemaš pravo dodavati letve", http.StatusForbidden)
 		return
 	}
 

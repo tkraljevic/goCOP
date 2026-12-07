@@ -154,8 +154,8 @@ func TestProvjeraOcitanja(t *testing.T) {
 		greska string // prazno: prolazi
 	}{
 		{"ispravno", nil, ""},
-		{"i letva i objekt", func(r *models.Reading) { r.StructureID = o.csProbni.ID.String() }, "ili postaji ili objektu"},
-		{"ni letva ni objekt", func(r *models.Reading) { r.StationID = "" }, "ili postaji ili objektu"},
+		{"i letva i objekt", func(r *models.Reading) { r.StructureID = o.csProbni.ID.String() }, "ili letvi ili objektu"},
+		{"ni letva ni objekt", func(r *models.Reading) { r.StationID = "" }, "ili letvi ili objektu"},
 		{"bez vremena", func(r *models.Reading) { r.MeasuredAt = time.Time{} }, "obavezno"},
 		// do sat unaprijed je dopušteno (razlika satova), a poruka kaže „budućnost”
 		{"59 min unaprijed", func(r *models.Reading) { r.MeasuredAt = sad.Add(59 * time.Minute) }, ""},
@@ -284,8 +284,8 @@ func TestUpisOcitanjaIPrava(t *testing.T) {
 	}
 	odbijeno("gost", gost, novo(o.primjerovo), "nemaš pravo")
 	odbijeno("bez ovlasti", nil, novo(o.primjerovo), "nemaš pravo")
-	odbijeno("neispravna letva", ovl, &models.Reading{StationID: "nije-uuid", MeasuredAt: sad, LevelCm: cmP(1)}, "neispravna postaja")
-	odbijeno("nepoznata letva", ovl, &models.Reading{StationID: uuid.NewString(), MeasuredAt: sad, LevelCm: cmP(1)}, "postaja ne postoji")
+	odbijeno("neispravna letva", ovl, &models.Reading{StationID: "nije-uuid", MeasuredAt: sad, LevelCm: cmP(1)}, "neispravna letva")
+	odbijeno("nepoznata letva", ovl, &models.Reading{StationID: uuid.NewString(), MeasuredAt: sad, LevelCm: cmP(1)}, "letva ne postoji")
 	odbijeno("neispravan objekt", ovl, &models.Reading{StructureID: "nije-uuid", MeasuredAt: sad, LevelCm: cmP(1)}, "neispravan objekt")
 	odbijeno("nepoznat objekt", ovl, &models.Reading{StructureID: uuid.NewString(), MeasuredAt: sad, LevelCm: cmP(1)}, "objekt ne postoji")
 	// provjera prava ide prije provjere unosa, kao kod izmjene: gost ne
@@ -295,7 +295,7 @@ func TestUpisOcitanjaIPrava(t *testing.T) {
 	// tko ima pravo, dobije grešku unosa
 	odbijeno("neispravan unos", ovl, &models.Reading{StationID: o.primjerovo.ID.String(), MeasuredAt: sad}, "bar napomenu")
 	odbijeno("i letva i objekt", ovl, &models.Reading{StationID: o.primjerovo.ID.String(), StructureID: o.csProbni.ID.String(),
-		MeasuredAt: sad, LevelCm: cmP(1)}, "ili postaji ili objektu")
+		MeasuredAt: sad, LevelCm: cmP(1)}, "ili letvi ili objektu")
 
 	// Letva bez dionica prima očitanje od svakoga tko igdje piše, i s
 	// dužnošću u drugom sektoru.

@@ -102,10 +102,10 @@
     </div>
   </div>
   <div class="form-group">
-    <label class="form-label" for="gauges">Vodostaji na listu: šifre postaja, odvojene zarezom</label>
+    <label class="form-label" for="gauges">Vodostaji na listu: šifre letava, odvojene zarezom</label>
     <input type="text" id="gauges" name="gauges" class="form-control" value="{{.Journal.Gauges}}" list="postaje" placeholder="belisce, osijek, batina" autocomplete="off">
     <datalist id="postaje">{{range .Stations}}<option value="{{.Code}}">{{if .Watercourse}}{{.Watercourse}} - {{end}}{{.Name}}</option>{{end}}</datalist>
-    <p class="form-help">List svaki dan sam upiše zadnje očitanje tih postaja.</p>
+    <p class="form-help">List svaki dan sam upiše zadnje očitanje tih letava.</p>
   </div>
   <div class="form-row">
     <div class="form-group">

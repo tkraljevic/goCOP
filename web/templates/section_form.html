@@ -170,7 +170,7 @@
       <summary class="part-label cursor-pointer">{{icon "chart-column"}} Mjerodavne letve <span class="reg-chip" data-role="st-count">0</span></summary>
       <div data-role="st-chips" style="display:flex; flex-wrap:wrap; gap:0.35rem; margin:0.5rem 0;"></div>
       <div class="d-flex gap-2 flex-wrap items-center">
-        <input type="text" class="form-control max-w-20" data-role="st-input" list="stations-list" placeholder="naziv postaje iz registra" autocomplete="off">
+        <input type="text" class="form-control max-w-20" data-role="st-input" list="stations-list" placeholder="naziv letve iz registra" autocomplete="off">
         <button type="button" class="btn btn-sm btn-secondary" onclick="addStation(this)">{{icon "plus"}} Dodaj letvu</button>
       </div>
       <div class="reading-meta" data-role="gauges-text" hidden></div>
@@ -471,11 +471,11 @@ function prepisiVodomjere(btn) {
   }
   el.dataset.stations = JSON.stringify(st);
   renderChips(el);
-  prepisPoruka(el, 'st-prepis-poruka', dodano, ne, ne.length && !STATIONS.length ? 'registar postaja je prazan' : '');
+  prepisPoruka(el, 'st-prepis-poruka', dodano, ne, ne.length && !STATIONS.length ? 'registar letava je prazan' : '');
 }
 function addStation(btn) {
   const el = partOf(btn); const input = el.querySelector('[data-role=st-input]'); const v = input.value.trim();
-  const s = STATIONS.find(x => x.label === v || x.name === v); if (!s) { alert('Postaja nije u registru: ' + v); return; }
+  const s = STATIONS.find(x => x.label === v || x.name === v); if (!s) { alert('Letva nije u registru: ' + v); return; }
   const st = JSON.parse(el.dataset.stations); if (!st.includes(s.id)) st.push(s.id); el.dataset.stations = JSON.stringify(st); input.value = ''; renderChips(el);
 }
 async function loadMunicipalities(sel) {

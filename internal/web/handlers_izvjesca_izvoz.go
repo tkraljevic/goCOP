@@ -78,8 +78,8 @@ func KnjigaIzvjesca(iz *models.DnevnoIzvjesce, sec *models.Section, z ZaglavljeI
 	l.Visina(r, 20)
 
 	// Vodostaji
-	naslov("VODOSTAJI (PROTOKE) — u 07:00 na mjerodavnom vodomjeru, i drugi važni tijekom dana")
-	red(map[int]xlsxw.Celija{0: B("vodomjer", xlsxw.Zaglavlje), 5: B("sat", xlsxw.Zaglavlje), 6: B("vrijednost", xlsxw.Zaglavlje), 8: B("jedinica", xlsxw.Zaglavlje)},
+	naslov("VODOSTAJI (PROTOKE) — u 07:00 na mjerodavnoj letvi, i drugi važni tijekom dana")
+	red(map[int]xlsxw.Celija{0: B("letva", xlsxw.Zaglavlje), 5: B("sat", xlsxw.Zaglavlje), 6: B("vrijednost", xlsxw.Zaglavlje), 8: B("jedinica", xlsxw.Zaglavlje)},
 		[][2]int{{0, 4}, {6, 7}, {8, 9}})
 	redova := len(s.Vodostaji)
 	if redova < 3 {
