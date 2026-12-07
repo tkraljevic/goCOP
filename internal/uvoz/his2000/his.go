@@ -501,7 +501,7 @@ func bezNula(s string) string {
 	return strings.TrimRight(s, ",")
 }
 
-// mjera skraćuje izmjerenu duljinu: 110,00 je 110,0, a 90,113 ostaje kakav
+// mjera skraćuje izmjerenu duljinu: 110,00 je 110,0, a 92,846 ostaje kakav
 // jest. Jedna decimala ostaje i kad su sve nule, jer se vidi da je mjereno u
 // decimetrima, a ne zaokruženo na metar.
 func mjera(s string) string {

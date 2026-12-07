@@ -20,7 +20,7 @@ func TestIspisBezDatoteke(t *testing.T) {
 		{Letva: "vodograd", Izvor: "cop-rucno", Velicina: "vodostaj", Vrsta: "dnevni", Zapisa: 1, USpoju: 1},
 		{Letva: "vodograd", Izvor: "cop-rucno", Velicina: "vodostaj", Vrsta: "srednjak", Zapisa: 12, USpoju: 12},
 		{Letva: "vodograd", Izvor: "cop", Velicina: "vodostaj", Vrsta: "satni", Zapisa: 1},
-		{Letva: "vodograd", Snimka: true, Datum: "2010-03-22", Zapisa: 1},
+		{Letva: "vodograd", Snimka: true, Datum: "2009-11-17", Zapisa: 1},
 		{Letva: "vodograd", Snimka: true, Datum: "2011-04-01", Zapisa: 5},
 	})
 	for _, redak := range []string{
@@ -28,7 +28,7 @@ func TestIspisBezDatoteke(t *testing.T) {
 		"vodograd         cop-rucno              vodostaj     dnevni            1  SIROTAN — datoteke nema u stablu, a 1 vrijednost je u spojenom nizu\n",
 		"vodograd         cop-rucno              vodostaj     srednjak         12  SIROTAN — datoteke nema u stablu, a 12 vrijednosti je u spojenom nizu\n",
 		"vodograd         cop                    vodostaj     satni             1  SIROTAN — datoteke nema u stablu\n",
-		"vodograd         snimka korita 2010-03-22, 1 točka  SIROTAN — datoteke nema u stablu\n",
+		"vodograd         snimka korita 2009-11-17, 1 točka  SIROTAN — datoteke nema u stablu\n",
 		"vodograd         snimka korita 2011-04-01, 5 točaka  SIROTAN — datoteke nema u stablu\n",
 	} {
 		if !strings.Contains(b.String(), redak) {
@@ -59,12 +59,12 @@ func TestPopisBezDatotekeKojiSeNeDaSloziti(t *testing.T) {
 	}
 
 	koren := t.TempDir()
-	zapisiDatoteku(t, putProfila(koren, "dunav", "vodograd", "2010-03-22"), "stacionaza_m;visina_m\n0;9\"0\n")
+	zapisiDatoteku(t, putProfila(koren, "dunav", "vodograd", "2009-11-17"), "stacionaza_m;visina_m\n0;9\"0\n")
 	if u, n, err := snimkeUStablu(koren, "rijecica"); err != nil || len(u) != 0 || len(n) != 0 {
 		t.Errorf("snimke druge letve: %v, %v, %v", u, n, err)
 	}
 
-	veza := putProfila(t.TempDir(), "dunav", "vodograd", "2010-03-22")
+	veza := putProfila(t.TempDir(), "dunav", "vodograd", "2009-11-17")
 	if err := os.MkdirAll(filepath.Dir(veza), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -114,7 +114,7 @@ func TestSnimkaKojaSeNeDaMaknuti(t *testing.T) {
 		put := filepath.Join(t.TempDir(), "arhiva.db")
 		db := napraviArhivu(t, put)
 		t.Cleanup(func() { db.Close() })
-		res, err := db.Exec(`INSERT INTO profili (letva, datum) VALUES ('vodograd', '2010-03-22')`)
+		res, err := db.Exec(`INSERT INTO profili (letva, datum) VALUES ('vodograd', '2009-11-17')`)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -138,7 +138,7 @@ func TestSnimkaKojaSeNeDaMaknuti(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer drugi.Pusti()
-		_, err = MakniSnimku(db, put, koren, "vodograd", "2010-03-22")
+		_, err = MakniSnimku(db, put, koren, "vodograd", "2009-11-17")
 		var z *Zauzeto
 		if !asZauzeto(err, &z) || z.Tko != "Ana Anić" {
 			t.Errorf("micanje uz zauzetu arhivu: %v", err)
@@ -148,7 +148,7 @@ func TestSnimkaKojaSeNeDaMaknuti(t *testing.T) {
 	t.Run("zatvorena veza", func(t *testing.T) {
 		db, put := snimka(t)
 		db.Close()
-		if _, err := MakniSnimku(db, put, koren, "vodograd", "2010-03-22"); err == nil {
+		if _, err := MakniSnimku(db, put, koren, "vodograd", "2009-11-17"); err == nil {
 			t.Error("micanje kroz zatvorenu vezu prošlo je")
 		}
 	})
@@ -159,7 +159,7 @@ func TestSnimkaKojaSeNeDaMaknuti(t *testing.T) {
 		t.Run(s.ime, func(t *testing.T) {
 			db, put := snimka(t)
 			kvar(t, db, "DELETE", s.tablica, "")
-			_, err := MakniSnimku(db, put, koren, "vodograd", "2010-03-22")
+			_, err := MakniSnimku(db, put, koren, "vodograd", "2009-11-17")
 			greskaSadrzi(t, s.ime, err, "namjerni kvar")
 			ostalo(t, db)
 		})
@@ -174,11 +174,11 @@ func TestSnimkaKojaSeNeDaMaknuti(t *testing.T) {
 func TestNecitljivaSnimkaJeZasebanRedak(t *testing.T) {
 	db := praznaArhiva(t)
 	koren := t.TempDir()
-	zapisiDatoteku(t, putProfila(koren, "dunav", "vodograd", "2010-03-22"), "stacionaza_m;visina_m\n0;9\"0\n")
+	zapisiDatoteku(t, putProfila(koren, "dunav", "vodograd", "2009-11-17"), "stacionaza_m;visina_m\n0;9\"0\n")
 	if err := os.MkdirAll(filepath.Join(koren, "dunav", "rijecica"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`INSERT INTO profili (letva, datum) VALUES ('vodograd', '2010-03-22'), ('vodograd', '2011-04-01'),
+	if _, err := db.Exec(`INSERT INTO profili (letva, datum) VALUES ('vodograd', '2009-11-17'), ('vodograd', '2011-04-01'),
 		('rijecica', '2015-05-05')`); err != nil {
 		t.Fatal(err)
 	}
@@ -190,13 +190,13 @@ func TestNecitljivaSnimkaJeZasebanRedak(t *testing.T) {
 		t.Fatalf("popis: %+v", o)
 	}
 	n := o[1]
-	if n.Letva != "vodograd" || !n.Snimka || n.Datoteka != "vodograd_profil_2010-03-22.csv" || n.Datum != "" ||
+	if n.Letva != "vodograd" || !n.Snimka || n.Datoteka != "vodograd_profil_2009-11-17.csv" || n.Datum != "" ||
 		!strings.Contains(n.Greska, `bare " in non-quoted-field`) {
 		t.Errorf("redak nečitljive snimke: %+v", n)
 	}
 	var b strings.Builder
 	javiBezDatoteke(&b, o[1:])
-	if !strings.Contains(b.String(), "vodograd         snimka korita u datoteci vodograd_profil_2010-03-22.csv ne da se pročitati: parse error") {
+	if !strings.Contains(b.String(), "vodograd         snimka korita u datoteci vodograd_profil_2009-11-17.csv ne da se pročitati: parse error") {
 		t.Errorf("ispis gradnje: %q", b.String())
 	}
 }

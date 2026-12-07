@@ -60,7 +60,7 @@ func (s *SectionService) CanEditSection(perms *models.UserPermissions, sec *mode
 	if perms.IsGlobalAdmin {
 		return true
 	}
-	// Voditelji/zamjenici sektora (npr. Mario Spajić, Tomislav Kraljević na Sektoru B)
+	// Voditelji/zamjenici sektora (rukovoditelj sektora i njegovi zamjenici)
 	if perms.AdminSectors[sec.SectorID] || perms.AllowedSectors[sec.SectorID] {
 		return true
 	}

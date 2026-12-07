@@ -53,7 +53,7 @@ func TestMicanjeKadSeArhivaNeDaPisati(t *testing.T) {
 	}
 	upisiNiz(t, priprema, "vodograd", "cop", "vodostaj", "jutarnji", zapis{t: 0, v: 120})
 	upisiNiz(t, priprema, "vodograd", "cop", "vodostaj", "satni", zapis{t: 3600, v: 119})
-	if _, err := priprema.Exec(`INSERT INTO profili (letva, datum) VALUES ('vodograd', '2010-03-22')`); err != nil {
+	if _, err := priprema.Exec(`INSERT INTO profili (letva, datum) VALUES ('vodograd', '2009-11-17')`); err != nil {
 		t.Fatal(err)
 	}
 
@@ -62,7 +62,7 @@ func TestMicanjeKadSeArhivaNeDaPisati(t *testing.T) {
 	if _, err := MakniNiz(db, brava, koren, "vodograd", "cop", "vodostaj", "jutarnji"); err == nil {
 		t.Error("niz je maknut iako se arhiva ne da otvoriti za upis")
 	}
-	if _, err := MakniSnimku(db, brava, koren, "vodograd", "2010-03-22"); err == nil {
+	if _, err := MakniSnimku(db, brava, koren, "vodograd", "2009-11-17"); err == nil {
 		t.Error("snimka je maknuta iako se arhiva ne da otvoriti za upis")
 	}
 	if p := PosaoUTijeku(brava); p != "" {

@@ -209,7 +209,7 @@ func writeCSV(w http.ResponseWriter, name string, rows [][]string) {
 
 // csvText piše niz znamenki koji nije broj — OIB, matični broj i slično.
 // Excel takvu ćeliju inače pročita kao broj i pojede vodeću nulu, pa OIB
-// "03674958581" postane 3674958581, a duge nizove prikaže i u obliku
+// "01020304058" postane 1020304058, a duge nizove prikaže i u obliku
 // 1,23457E+10. Zapis ="..." Excel prikazuje kao tekst i vrijednost ostaje
 // čitava. Primjenjuje se samo na same znamenke: sve drugo Excel ionako ne
 // dira, a ="..." je za ostale čitače CSV-a nepotreban teret. Ako firme jednom

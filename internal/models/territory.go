@@ -12,7 +12,7 @@ type County struct {
 	Code       string `json:"code"`       // npr. "OBZ", "VSZ", "ZG"
 	Name       string `json:"name"`       // npr. "Osječko-baranjska županija"
 	Seat       string `json:"seat"`       // npr. "Osijek"
-	Prefect    string `json:"prefect"`    // Župan / Županica, npr. "Nataša Tramišak"
+	Prefect    string `json:"prefect"`    // Župan / Županica, ime i prezime
 	AreaSqKm   int    `json:"area_sqkm"`  // Površina u km2, npr. 4155
 	Population int    `json:"population"` // Broj stanovnika
 	Email      string `json:"email"`

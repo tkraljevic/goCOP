@@ -507,7 +507,7 @@ func (r *SectionRepository) GetSectionPersonnel(code string, areaID int, sectorI
 }
 
 // spojiDuznosti sažima istu osobu s više dužnosti na istoj razini u jedan
-// zapis: Mario Spajić je i zamjenik rukovoditelja sektora i voditelj centra, a
+// zapis: zamjenik rukovoditelja sektora može biti i voditelj centra, a
 // na kartici je jedan čovjek s jednim brojem telefona. Preko razina se ne
 // sažima — na razini područja i na razini dionice odgovara na različito
 // pitanje.
