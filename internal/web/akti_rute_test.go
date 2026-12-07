@@ -469,20 +469,26 @@ func TestAktOdVodomjeraDoOvjereKrozRute(t *testing.T) {
 		return strings.Contains(tekst, "Poništen je akt RJEŠENJE o prekidu") && strings.Contains(tekst, "(B-2/2026)") &&
 			strings.Contains(tekst, "Razlog: prekid je ovjeren prerano.") && strings.HasSuffix(tekst, "Poništio Uprava Sektora.")
 	}
-	if zapisi, _ := js.EntriesForJournal(ctx, dnevnikCOP.ID); !slices.ContainsFunc(zapisi, func(e models.JournalEntry) bool {
+	if zapisi, err := js.EntriesForJournal(ctx, dnevnikCOP.ID); err != nil || !slices.ContainsFunc(zapisi, func(e models.JournalEntry) bool {
 		return ponistenje(e.Text) && e.Kind == models.EntryKindNotice && e.UserName == "Uprava Sektora" && e.ReportedBy == "goCOP, poništenje akta B-2/2026"
 	}) {
 		t.Errorf("poništenje nije u dnevniku COP-a: %+v", zapisi)
 	}
-	if listovi, _ := vod.Moji(ctx, vodocuvar, time.Now().In(models.Zagreb).Year()); len(listovi) == 0 || !slices.ContainsFunc(listovi[0].Upisi, func(u models.UpisRukovoditelja) bool {
+	if listovi, err := vod.Moji(ctx, vodocuvar, time.Now().In(models.Zagreb).Year()); err != nil || len(listovi) == 0 || !slices.ContainsFunc(listovi[0].Upisi, func(u models.UpisRukovoditelja) bool {
 		return ponistenje(u.Tekst) && strings.HasPrefix(u.Tekst, "Obrana od poplava: ")
 	}) {
 		t.Errorf("poništenje nije na listu vodočuvara: %+v", listovi)
 	}
 	napomena := false
-	sh, _ := js.ListSheets(ctx, a02.ID)
+	sh, err := js.ListSheets(ctx, a02.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, l := range sh {
-		e, _ := js.EntriesForSheet(ctx, l.ID)
+		e, err := js.EntriesForSheet(ctx, l.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
 		napomena = napomena || slices.ContainsFunc(e, func(e models.JournalEntry) bool { return ponistenje(e.Text) && e.Side == models.EntrySideSupervisor })
 	}
 	if !napomena {
