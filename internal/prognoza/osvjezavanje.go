@@ -213,7 +213,7 @@ func (o *Osvjezivac) Osvjezi(ctx context.Context) (*Ishod, error) {
 			uKvaru[k.Letva] = true
 		}
 	}
-	pojasi, izbor := odaberiInacice(inacice, nizovi, 0, uKvaru)
+	pojasi, izbor := odaberiInacice(inacice, nizovi, 0, uKvaru, kvaroviIzdanja(ctx))
 	// Kartica letve kojoj je kraj niza došao s druge obale to kaže.
 	for iz := range nizovi {
 		if _, bilo := izbor["zamjena:"+iz.Letva]; bilo {
@@ -810,15 +810,19 @@ func TraziIznova(ctx context.Context) bool {
 // prognoze: na glavnoj bi njezin zastarjeli ulaz postao vrh lanca i držao sat
 // izdanja svih letvi (ZadnjiZajednicki), i na drugim rijekama.
 func OdaberiInacice(inacice map[string][][]Pojas, nizovi map[Izvor]Niz, sada int64) (map[string][]Pojas, map[string]Izbor) {
-	return odaberiInacice(inacice, nizovi, sada, nil)
+	return odaberiInacice(inacice, nizovi, sada, nil, nil)
 }
 
 // odaberiInacice je OdaberiInacice uz letve kojima kvar mjerila traje do kraja
 // niza (uKvaru). Vrh lanca drži njihovu vrijednost prije kvara
 // (drziVrhoveUKvaru), pa karika kojoj su samo one stari ulazi ostaje na glavnoj.
-func odaberiInacice(inacice map[string][][]Pojas, nizovi map[Izvor]Niz, sada int64, uKvaru map[string]bool) (map[string][]Pojas, map[string]Izbor) {
+// Ostali kvarovi izdanja (kvarovi) isključuju letvu kao ulaz drugima
+// (ulaziUKvaru).
+func odaberiInacice(inacice map[string][][]Pojas, nizovi map[Izvor]Niz, sada int64, uKvaru map[string]bool,
+	kvarovi []KvarMjerila) (map[string][]Pojas, map[string]Izbor) {
 	b := &biracInacica{nizovi: nizovi, sada: najnovijiSat(nizovi, sada), uKvaru: uKvaru,
 		odabrano: map[string][]Pojas{}, izbor: map[string]Izbor{}}
+	b.losi = ulaziUKvaru(kvarovi, b.sada)
 	for _, letva := range Redom(glavneInacice(inacice)) {
 		b.odaberi(letva, inacice[letva])
 	}
@@ -831,6 +835,7 @@ type biracInacica struct {
 	nizovi   map[Izvor]Niz
 	sada     int64
 	uKvaru   map[string]bool
+	losi     map[string]KvarMjerila // ne smiju biti ulaz drugima (ulaziUKvaru)
 	odabrano map[string][]Pojas
 	izbor    map[string]Izbor
 }
@@ -867,15 +872,19 @@ func najnovijiSat(nizovi map[Izvor]Niz, sada int64) int64 {
 // letva sama postaje vrh, ostaje na glavnoj ili u izdanju nema prognoze.
 func (b *biracInacica) odaberi(letva string, in [][]Pojas) {
 	uzeta := b.prvaKojaProlazi(in)
+	kvar := b.kvarUlaza(in[0])
 	switch {
 	case uzeta > 0:
 		b.odabrano[letva] = in[uzeta]
-		b.izbor[letva] = Izbor{Inacica: uzeta, Opis: "rezerva: " + imenaUlaza(in[uzeta]) + " umjesto " + imenaUlaza(in[0])}
+		b.izbor[letva] = Izbor{Inacica: uzeta, Opis: "rezerva: " + imenaUlaza(in[uzeta]) + " umjesto " + imenaUlaza(in[0]) + kvar}
 	case uzeta == 0:
 		b.odabrano[letva] = in[0]
 	case b.svjez(Izvor{Letva: letva, Velicina: in[0][0].Velicina}):
-		// Nijedan ulaz nije svjež, a letva jest: vrh lanca za ovo izdanje.
-		b.izbor[letva] = Izbor{Inacica: -1, Opis: "bez svježeg ulaza (" + imenaUlaza(in[0]) + "): drži se zadnje mjerenje"}
+		// Nijedan ulaz nije svjež ili ispravan, a letva jest: vrh lanca za
+		// ovo izdanje.
+		b.izbor[letva] = Izbor{Inacica: -1, Opis: "bez svježeg ulaza (" + imenaUlaza(in[0]) + "): drži se zadnje mjerenje" + kvar}
+	case kvar != "":
+		b.izbor[letva] = Izbor{Inacica: -1, Opis: "bez ispravnog ulaza (" + imenaUlaza(in[0]) + ") ni svježeg mjerenja na letvi: nema prognoze u ovom izdanju" + kvar}
 	case b.prolazi(in[0], true), !b.zastario(in[0]):
 		// Stari su samo ulazi u kvaru, a oni kao vrhovi drže vrijednost
 		// prije kvara; ili ulazi kasne, ali ne više od
@@ -916,8 +925,56 @@ func (b *biracInacica) prolazi(ps []Pojas, kvar bool) bool {
 }
 
 func (b *biracInacica) imaUlaz(u Ulaz, kvar bool) bool {
+	if _, los := b.losi[u.Letva]; los {
+		return false
+	}
 	_, racunata := b.odabrano[u.Letva]
 	return racunata || b.svjez(Izvor{Letva: u.Letva, Velicina: u.Velicina}) || (kvar && b.uKvaru[u.Letva])
+}
+
+// NakonKvaraSati je koliko sati nakon zadnjeg očitanja u kvaru letva ne
+// smije biti ulaz za račun druge letve (Odluke (7. 12. 2026.)). Siga je
+// 5. 12. 2026. od 1 do 10 h stajala na 1605 cm, pa pala na 37–40 cm i u 18 h
+// skočila na 72 cm; lanac je Petreš u satu izdanja izračunao iz Sige i
+// dobio 36 cm previše, iako je kvar završio osam sati prije.
+const NakonKvaraSati = 24
+
+// ulaziUKvaru su letve s kvarom mjerila koji je završio najviše
+// NakonKvaraSati prije sada ili još traje. Kvar koji traje i čije sate
+// prognoza ne uzima tu nije: vrh lanca drži vrijednost prije njega
+// (drziVrhoveUKvaru). Letva tada ostaje u svom računu, ali drugima nije
+// ulaz.
+func ulaziUKvaru(kvarovi []KvarMjerila, sada int64) map[string]KvarMjerila {
+	out := map[string]KvarMjerila{}
+	for _, k := range kvarovi {
+		if (k.Izbacen() && k.Traje) || k.Do.Unix()/3600+NakonKvaraSati < sada {
+			continue
+		}
+		if s, ima := out[k.Letva]; !ima || k.Do.After(s.Do) {
+			out[k.Letva] = k
+		}
+	}
+	return out
+}
+
+// kvarUlaza je nastavak opisa izbora kad je neki ulaz glavne inačice u
+// kvaru: „; Siga: kvar mjernog uređaja do 5.12. u 10:00, ne ulazi u račun
+// drugih letvi”. Prazno kad nijedan nije.
+func (b *biracInacica) kvarUlaza(ps []Pojas) string {
+	var s []string
+	for _, u := range ps[0].Ulazi {
+		if k, los := b.losi[u.Letva]; los {
+			kad := "do " + satDnevnika(k.Do.Unix()/3600)
+			if k.Traje {
+				kad = "od " + satDnevnika(k.Od.Unix()/3600)
+			}
+			s = append(s, u.Letva+": kvar mjernog uređaja "+kad)
+		}
+	}
+	if len(s) == 0 {
+		return ""
+	}
+	return "; " + strings.Join(s, ", ") + ", ne ulazi u račun drugih letvi"
 }
 
 // zastario: neki ulaz bez svog računa nema mjerenja dulje od

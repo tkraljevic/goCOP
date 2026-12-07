@@ -63,7 +63,8 @@ func TestStranicaLeda(t *testing.T) {
 		`<span class="led-plocica-broj">54</span>`, `<span class="led-plocica-broj">96</span>`, "Jak ledohod, moguć ledostaj, 25.\u00a01.",
 		"Danas je zbroj hladnih dana 54: obalni led i ledohod.", "Do 25.\u00a01. zbroj naraste do 96: jak ledohod, moguć ledostaj.",
 		`class="graf-snijega graf-leda"`, `class="graf-leda-otapanje"`, `class="graf-leda-pojas razred-4"`, ">Ledostaj vjerojatan</text>",
-		`<tr class="led-dani-danas">`, "18.\u00a01. (danas)", "−6,0\u00a0°C", "ako se led otapa postupno",
+		`<tr class="led-dani-danas">`, "18.\u00a01. (danas)", "−6,00\u00a0°C",
+		"5,00\u00a0°C <small class=\"text-muted\">4\u00a0°C ili više, zbroj se vraća na nulu</small>", "ako se led otapa postupno",
 		`<li class="led-razred-danas"><span class="kisa-kljuc-boja led-razred-2"></span><span><strong>Obalni led i ledohod</strong> · 25 do 60 (danas)`,
 		`led-razred-0"></span><span><strong>Bez leda</strong> · ispod 10<`, `<strong>Ledostaj vjerojatan</strong> · 100 i više<`} {
 		if !strings.Contains(s, zeli) {
