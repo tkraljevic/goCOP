@@ -26,9 +26,9 @@ func TestSpremiStavkuRadovaOdbijeno(t *testing.T) {
 		stavka models.WorkItem
 		greska string
 	}{
-		{"bez prava", nil, models.WorkItem{Description: "Košnja pokosa", Unit: "ha"}, "nemate pravo uređivati stavke tog područja"},
+		{"bez prava", nil, models.WorkItem{Description: "Košnja pokosa", Unit: "ha"}, "nemaš pravo uređivati stavke tog područja"},
 		{"pravo na drugo područje", &models.UserPermissions{AllowedAreas: map[int]bool{2: true}}, models.WorkItem{Description: "Košnja pokosa", Unit: "ha"},
-			"nemate pravo uređivati stavke tog područja"},
+			"nemaš pravo uređivati stavke tog područja"},
 		{"bez opisa", pravoOdrzavanja, models.WorkItem{Description: "  ", Unit: "ha"}, "opis stavke je obvezan"},
 		{"bez jedinice", pravoOdrzavanja, models.WorkItem{Description: "Košnja pokosa", Unit: " "}, "jedinica mjere je obvezna"},
 		{"izmjena stavke koje nema", pravoOdrzavanja, models.WorkItem{ID: "nema-takve", Description: "Košnja pokosa", Unit: "ha"}, "stavka nije pronađena"},
