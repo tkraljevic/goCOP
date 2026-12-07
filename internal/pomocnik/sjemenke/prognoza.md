@@ -16,8 +16,9 @@ opiši to i reci „vjerojatno”, a ne „treba promijeniti”.
 
 - **Pregled izdanja, npr. jutarnji, za više letava**: `get_forecasts_summary`,
   jednim pozivom, po izboru samo za vodu (`water`, npr. Drava), sektor ili
-  branjeno područje. Za svaku letvu daje sada, 24, 48, 72 i 96 h, vrh i što
-  je upitno. Ne zovi `get_forecast` letvu po letvu za pregled.
+  branjeno područje. Letve su po vodama; za svaku daje sada, zaslon u
+  terminima iz `terms` (+24 h do +96 h, u zagradi pojas nesigurnosti), vrh i
+  što je upitno. Ne zovi `get_forecast` letvu po letvu za pregled.
 - **Što kaže prognoza za letvu**: `get_forecast`. Zadano je zadnje
   izdanje; za jutarnje ili ranije izdanje zadaj `issued_at` (sat bez
   izdanja daje najbliže ranije). Letvu zadaješ id-om, šifrom ili imenom
@@ -25,7 +26,7 @@ opiši to i reci „vjerojatno”, a ne „treba promijeniti”.
   ga zovi kad o jednoj letvi treba više od retka pregleda.
 - **Naša prema mađarskoj, srpskoj i austrijskoj**: `compare_forecasts`, za
   sve ciljne sate tuđih prognoza ili za jedan (`target`).
-- **Kiša po slivovima**: `get_rain`.
+- **Kiša po slivovima**: `get_rain`; za jedan međusliv zadaj `basin`.
 - **Snijeg u Alpama i uzbuna o topljenju**: `get_snow`.
 - **Led na Dunavu i Dravi** (zbroj hladnih dana, motrenje, ledostaj):
   `get_ice`; kako ga čitati, kaže uputa za led.
@@ -57,10 +58,17 @@ izdanje izračunato). „Sutra” je sljedeći kalendarski dan od
 `current_time`, ne +24 h od izdanja:
 uzmi točku satnog lanca kojoj `day` riječima kaže sutra. Za dan bez
 oznake napiši datum.
-Broj dana od izdanja nije „sutra”: u `daily_model` to je `day_from_issue`,
-a u kiši po danima (`by_day`) i u porastu letava uz kišu broj `day`. Dan
-riječima je `ends_day`, uz kraj dana (`ends_at` ili `day_ends_at`); gdje
-`ends_day` nema, napiši datum.
+Broj dana od izdanja nije „sutra”: u `daily_model` to je `day_from_issue`.
+Dan riječima je `ends_day`, uz kraj dana (`ends_at`); gdje `ends_day`
+nema, napiši datum. U kiši po danima (`mm_by_day`) i u porastu letava uz
+kišu (`max_rise_by`) dan već piše riječima („sutra 8. 12.”).
+
+## Sada
+
+`now_level_cm` je mjerenje. Letva koja u satu izdanja još nije izmjerena
+ima uz njega `now_measured_at` (kad je izmjereno) i `computed_now_cm`: broj
+koji je lanac za sat izdanja izračunao iz uzvodnih letvi. To nije mjerenje;
+kad ga spominješ, reci da je izračunato.
 
 ## Što stoji na zaslonu
 
@@ -142,17 +150,20 @@ računaj ih sam. Napomena `issue.stale` uvijek govori o našoj prognozi.
   zadnjih 7 dana, prognozirana za 6, po danima; dan 0 su 24 sata do
   izdanja) i je li dnevni model računao bez kiše. `card` je kartica Jače
   oborine sada: palo u 24 i 72 sata, očekuje se u 48, razina prema
-  pragovima i koliko je rijetko, i na kojim će letvama porasti voda.
+  pragovima i koliko je rijetko. Uz međusliv su letve nizvodno
+  (`stations_below`), a porast svake letve je jednom, u `card.stations_rise`.
 - `level` je razina kiše: 0 bez upozorenja, 1 žuto, 2 narančasto,
-  3 crveno. Riječima je u `level_color`; prepiši je, ne prevodi broj sam.
-- `by_day` je kiša svakog dana posebno, ne zbroj: `day_from_issue` je
-  broj dana od izdanja (0 i manje palo, 1–6 prognoza), a `ends_at` kad
-  završava tih 24 sata. Zbrojeve alat daje
+  3 crveno. Riječima je u `level_color` („narančasto (jaka kiša)”);
+  prepiši je, ne prevodi broj sam. Pragovi su „10 / 20 / 30” mm za žuto,
+  narančasto i crveno.
+- `mm_by_day` je kiša svakog dana posebno, ne zbroj: ključ je dan u kojem
+  završava tih 24 sata (dani do danas su pali, poslije prognoza). Zbrojeve alat daje
   gotove: palo u 24 i 72 sata do sada je `fell_24h_mm` i `fell_72h_mm`,
   očekuje se u 48 sati `next_48h_mm`, a za dane izdanja
   `fell_last_7_days_mm` i `forecast_next_6_days_mm`. Na pitanje „koliko
-  je palo zadnja tri dana” uzmi `fell_72h_mm`; dane iz `by_day` ne
-  zbrajaj.
+  je palo zadnja tri dana” uzmi `fell_72h_mm`; dane iz `mm_by_day` ne
+  zbrajaj. Kad je kiša jaka posvuda, `mm_by_day` izostane da odgovor
+  stane; tada `mm_by_day_means` kaže da za dane zadaš `basin`.
 - `get_snow` daje snijeg na tlu u alpskim slivovima (mm vode), razinu
   prema pragovima za 3, 5 i 10 zima i udio istog doba ranijih godina koji je manji.
   `same_season_below_pct` 80 znači više snijega nego u 80 % dana istog

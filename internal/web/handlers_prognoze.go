@@ -1208,6 +1208,10 @@ func uzduzniProfili(postaje map[string]models.Station, letve []PregledLetve,
 			lp.Razina = razinaObrane(st, v)
 			lp.Cm[0] = v // termin „sada”: zadnje mjerenje
 			lp.SadaIzmjereno, lp.SadaIzracunato = izmjerenoKad(l, izdano), izracunatoZa(l, izdano)
+			if lp.SadaIzmjereno != "" {
+				r, ima := l.Izracunato["vodostaj"]
+				lp.sadaKad, lp.sadaRacun = l.SadaKad, ptr(r, ima)
+			}
 		}
 		for h, v := range mjereno[l.Letva] {
 			lp.Niz[h] = v

@@ -495,6 +495,11 @@ type LetvaUzduznog struct {
 	SrednjakCm    float64 // 0: nema
 	Termini       map[int]VrijednostTermina
 	Razina        string // stadij po pragovima sada: prep, regular, emerg, crit
+	// Kad letva u satu izdanja nije izmjerena, u terminu 0 je zadnje
+	// mjerenje: SadaKad je kad je izmjereno, SadaRacunCm broj koji je
+	// prognoza za sat izdanja izračunala (nil kad se ne razlikuje)
+	SadaKad     *time.Time
+	SadaRacunCm *float64
 }
 
 // VrijednostTermina je vrijednost letve u terminu (0 je zadnje mjerenje)
@@ -508,7 +513,8 @@ func alatGetLongitudinalProfile(iz IzvoriPovijesti) Alat {
 		Ime: "get_longitudinal_profile",
 		Opis: "Zovi za val uzduž rijeke, npr. Drave ili Dunava: letve redom nizvodno, sada ili u terminu prognoze. " +
 			"Nula (zero_cm, vs_zero_cm) je medijan vode zadnjih dana, ne nula letve. Za stanje letava bez " +
-			"redoslijeda uz rijeku get_latest_readings.",
+			"redoslijeda uz rijeku get_latest_readings. U terminu sada level_cm je mjerenje; letva koja u satu " +
+			"izdanja još nije izmjerena ima measured_at (kad je izmjereno) i computed_cm (izračunato, nije mjerenje).",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
 			`"water":{"type":"string","description":"vodotok, npr. Drava ili Dunav"},` +
@@ -564,6 +570,9 @@ type LetvaProfilaJa struct {
 	Median10yCm   *int    `json:"median_10y_cm,omitempty"`
 	Mean10yCm     *int    `json:"mean_10y_cm,omitempty"`
 	Threshold     string  `json:"threshold_reached,omitempty"`
+	// samo u terminu sada, kad letva u satu izdanja nije izmjerena
+	MeasuredAt *time.Time `json:"measured_at,omitempty"`
+	ComputedCm *int       `json:"computed_cm,omitempty"`
 }
 
 // getLongitudinalProfile: profil vodotoka u izdanju i terminu
@@ -630,6 +639,12 @@ func letvaProfilaJa(l LetvaUzduznog, doseg int) LetvaProfilaJa {
 		}
 		if l.DugiMedijanCm != 0 {
 			out.VsMedian10yCm = ptrCijeli(v.Cm - l.DugiMedijanCm)
+		}
+	}
+	if doseg == 0 && l.SadaKad != nil {
+		out.MeasuredAt = uNasem(l.SadaKad)
+		if l.SadaRacunCm != nil {
+			out.ComputedCm = ptrCijeli(*l.SadaRacunCm)
 		}
 	}
 	return out

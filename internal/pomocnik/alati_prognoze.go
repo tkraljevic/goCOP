@@ -118,10 +118,15 @@ type LetvaBezPrognoze struct {
 // niza je sat od izdanja.
 type IzdanjeLetve struct {
 	Izdanje
-	UIzdanju        bool
-	Racuna          string // u čemu model radi (vodostaj ili protok)
-	Nepovezana      string // poruka kad letva nije spojena sa živom vodom
-	SadaCm, SadaQ   *float64
+	UIzdanju      bool
+	Racuna        string // u čemu model radi (vodostaj ili protok)
+	Nepovezana    string // poruka kad letva nije spojena sa živom vodom
+	SadaCm, SadaQ *float64
+	// Kad letva u satu izdanja nije izmjerena, SadaCm je zadnje mjerenje:
+	// SadaKad je kad je izmjereno, a SadaRacun broj koji je lanac za sat
+	// izdanja izračunao iz uzvodnih letvi (nil kad se ne razlikuje)
+	SadaKad         *time.Time
+	SadaRacun       *float64
 	Zaslon, ZaslonQ []SatNiza
 	Satni           []SatNiza
 	Dnevni          []DanModela
@@ -158,7 +163,9 @@ func alatGetForecast(iz IzvoriPrognoze) Alat {
 			"a to nije rok valjanosti prognoze. peak s passed: true je vrh koji je već prošao. issue.stale govori o " +
 			"starosti izdanja, ne o roku valjanosti. Kad letve nema u izdanju (in_issue false), razlog i " +
 			"zadnje mjerenje su u notes. Za više letava " +
-			"get_forecasts_summary, za tuđe prognoze compare_forecasts.",
+			"get_forecasts_summary, za tuđe prognoze compare_forecasts. now_level_cm je mjerenje; kad letva u satu " +
+			"izdanja još nije izmjerena, now_measured_at kaže kad je izmjereno, a computed_now_cm je broj koji je " +
+			"prognoza za sat izdanja izračunala iz letvi uzvodno, nije mjerenje.",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` + ulazLetvePrognoze + `,` + ulazIzdanja +
 			`},"required":["station"],"additionalProperties":false}`),
@@ -212,6 +219,8 @@ type OdgovorPrognoze struct {
 	ComputesIn       string       `json:"computes_in,omitempty"`
 	NotConnected     string       `json:"not_connected,omitempty"`
 	NowLevelCm       *float64     `json:"now_level_cm,omitempty"`
+	NowMeasuredAt    *time.Time   `json:"now_measured_at,omitempty"`
+	ComputedNowCm    *float64     `json:"computed_now_cm,omitempty"`
 	NowFlowM3s       *float64     `json:"now_flow_m3s,omitempty"`
 	Screen           []TerminJa   `json:"screen"`
 	Days             []TerminJa   `json:"days_at_7h"`
@@ -297,6 +306,7 @@ func (iz IzvoriPrognoze) getForecast(ctx context.Context, _ Korisnik, ulaz json.
 	izd := p.izd
 	return OdgovorPrognoze{Station: letvaKratko(*p.st), Issue: izdanjeJa(izd.Izdanje), InIssue: izd.UIzdanju,
 		ComputesIn: izd.Racuna, NotConnected: izd.Nepovezana, NowLevelCm: zaokruzeno(izd.SadaCm),
+		NowMeasuredAt: uNasem(izd.SadaKad), ComputedNowCm: zaokruzeno(izd.SadaRacun),
 		NowFlowM3s: zaokruzeno(izd.SadaQ), Screen: p.zaslon(), Days: p.stupciDana(), Peak: p.vrh(),
 		HourlyChain: p.satniLanac(), ChainReachH: doseg(izd.Satni), ChainEndsAt: krajLanca(izd), DailyModel: daniModela(izd.Dnevni),
 		Doubtful: izd.Upitno, Notes: napomeneJa(izd.Napomene), Variant: izd.Rezerva, Transferred: izd.Preneseno,
@@ -317,6 +327,15 @@ func izdanjeJa(i Izdanje) IzdanjeJa {
 		out.ModelAgeDays = &dana
 	}
 	return out
+}
+
+// uNasem je vrijeme u našem vremenu; nil ostaje nil
+func uNasem(t *time.Time) *time.Time {
+	if t == nil {
+		return nil
+	}
+	z := t.In(models.Zagreb)
+	return &z
 }
 
 // zaokruzeno je broj kakav stoji na zaslonu (cijeli); nil ostaje nil
