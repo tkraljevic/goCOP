@@ -66,7 +66,7 @@ func (s *Server) uzPostavu() bool {
 }
 
 // StarijeIzdanjePrikaz je blok „Vraćanje na starije izdanje” u kartici
-// Ovaj čvor
+// Ovo računalo
 type StarijeIzdanjePrikaz struct {
 	Nudi       bool   // obrazac: globalni administrator, svojim očima, lokalno
 	Zabrana    string // zašto ne s ovog zahtjeva

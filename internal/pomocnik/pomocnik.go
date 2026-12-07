@@ -9,6 +9,7 @@
 package pomocnik
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -43,7 +44,7 @@ func (k Korisnik) provjeri() error {
 		return ErrBezKorisnika
 	}
 	if !k.User.IsActive {
-		return fmt.Errorf("%w: račun je isključen", ErrBezKorisnika)
+		return upitaZbog(ErrBezKorisnika, "Račun korisnika je isključen, pa nijedan alat ne radi. Reci mu to i ne zovi više alate.")
 	}
 	return nil
 }
@@ -80,15 +81,24 @@ type Postavke struct {
 	Moduli Vidljivost
 	Zapis  Zapisnik
 	Sat    func() time.Time // prazno: time.Now
+	// NajduljiPoziv je gornja granica trajanja poziva alata; 0: ZadanoNajduljiPoziv
+	NajduljiPoziv time.Duration
 }
+
+// ZadanoNajduljiPoziv je gornja granica trajanja jednog poziva alata. Alati
+// čitaju bazu i arhivu kroz kontekst, pa ih istek prekine. Pravi alati
+// odgovaraju u djeliću sekunde do nekoliko sekundi; granica je široka i
+// čuva računalo od poziva koji bi trajao koliko god.
+const ZadanoNajduljiPoziv = 30 * time.Second
 
 // Servis je sloj alata: popis alata, provjera modula i zapis poziva
 type Servis struct {
-	alati   []Alat
-	poImenu map[string]*Alat
-	moduli  Vidljivost
-	zapis   Zapisnik
-	sat     func() time.Time
+	alati    []Alat
+	poImenu  map[string]*Alat
+	moduli   Vidljivost
+	zapis    Zapisnik
+	sat      func() time.Time
+	najdulje time.Duration
 }
 
 // Novi slaže servis i provjerava popis alata
@@ -96,7 +106,8 @@ func Novi(p Postavke) (*Servis, error) {
 	if p.Moduli == nil || p.Zapis == nil {
 		return nil, errors.New("pomoćnik treba vidljivost modula i zapis poziva")
 	}
-	s := &Servis{alati: p.Alati, poImenu: map[string]*Alat{}, moduli: p.Moduli, zapis: p.Zapis, sat: p.Sat}
+	s := &Servis{alati: p.Alati, poImenu: map[string]*Alat{}, moduli: p.Moduli, zapis: p.Zapis, sat: p.Sat,
+		najdulje: cmp.Or(p.NajduljiPoziv, ZadanoNajduljiPoziv)}
 	if s.sat == nil {
 		s.sat = time.Now
 	}
@@ -182,10 +193,24 @@ func vidi(v models.Visibility, modul string) bool {
 // poziv došao (npr. mcp, pomocnik).
 func (s *Servis) Pozovi(ctx context.Context, k Korisnik, ime string, ulaz json.RawMessage, izvor string) (any, error) {
 	pocetak := s.sat()
-	rez, err := s.izvedi(ctx, k, ime, ulaz)
+	rez, err := s.izvediNajdulje(ctx, k, ime, ulaz)
+	err = porukaGreske(ime, err)
 	p := noviPoziv(k, ime, ulaz, izvor, pocetak, s.sat().Sub(pocetak), err)
 	if zerr := s.zapis.Zapisi(ctx, p); zerr != nil {
 		log.Printf("pomoćnik: poziv alata %s nije zapisan: %v", ime, zerr)
+	}
+	return rez, err
+}
+
+// izvediNajdulje izvodi alat najdulje s.najdulje; alat koji tada još radi
+// prekine istek konteksta
+func (s *Servis) izvediNajdulje(ctx context.Context, k Korisnik, ime string, ulaz json.RawMessage) (any, error) {
+	ctx, odustani := context.WithTimeout(ctx, s.najdulje)
+	defer odustani()
+	rez, err := s.izvedi(ctx, k, ime, ulaz)
+	if err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return nil, upitaZbog(context.DeadlineExceeded, "Alat %s nije završio u %s. Suzi upit, na primjer kraće "+
+			"razdoblje ili jedna letva, ili reci korisniku da pokuša kasnije.", ime, s.najdulje)
 	}
 	return rez, err
 }
@@ -194,14 +219,18 @@ func (s *Servis) Pozovi(ctx context.Context, k Korisnik, ime string, ulaz json.R
 func (s *Servis) izvedi(ctx context.Context, k Korisnik, ime string, ulaz json.RawMessage) (any, error) {
 	a, ok := s.poImenu[ime]
 	if !ok {
-		return nil, fmt.Errorf("%w: %s", ErrNepoznatAlat, ime)
+		return nil, upitaZbog(ErrNepoznatAlat, "Alata %s nema. Alati koje možeš zvati su na popisu alata; ime ne sastavljaj sam.", ime)
 	}
 	v, err := s.vidljivo(ctx, k)
 	if err != nil {
 		return nil, err
 	}
 	if !vidi(v, a.Modul) {
-		return nil, fmt.Errorf("%w: %s (modul %s)", ErrAlatNedostupan, ime, models.ModuleLabel(a.Modul))
+		return nil, upitaZbog(ErrAlatNedostupan, "Korisnik ne vidi modul %s, pa alat %s za njega ne radi. "+
+			"Reci mu to; isti podatak ne traži drugim alatom.", models.ModuleLabel(a.Modul), ime)
+	}
+	if err := provjeriUlaz(a, ulaz); err != nil {
+		return nil, err
 	}
 	return a.Izvedi(ctx, k, ulaz)
 }

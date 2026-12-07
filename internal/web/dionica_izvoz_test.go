@@ -78,7 +78,7 @@ func TestKnjigaDioniceBezVodeILetve(t *testing.T) {
 	}
 	list := strings.Join(sve, "\n")
 	for _, want := range []string{"PODDIONICA 1 — karasica", "PODDIONICA 2 — voda nije vezana", "nisu poravnali pri prijepisu",
-		"Bez mjerodavnog vodomjera iz registra.", "Obrana koja traje|nije proglašena"} {
+		"Bez mjerodavne letve iz registra.", "Obrana koja traje|Preventivna obrana: nije proglašen nijedan stadij"} {
 		if !strings.Contains(list, want) {
 			t.Errorf("kartica nema %q\n%s", want, list)
 		}

@@ -6,11 +6,9 @@ import (
 	"html/template"
 	"log"
 	"net/http"
-	"strings"
 	"time"
 
 	"gocop/internal/models"
-	"gocop/internal/repository"
 	"gocop/internal/service"
 )
 
@@ -73,14 +71,10 @@ func (h *DashboardHandler) ShowRegisters(w http.ResponseWriter, r *http.Request)
 type DashboardViewData struct {
 	CurrentUser *models.User
 	Perms       *models.UserPermissions
-	Stats       repository.DashboardStats
 	Stanja      []service.StanjeObrane
 	Zid         []service.Dogadjaj
-	Moduli      []struct{ ID, Naziv, Ikona string }
-	Precaci     []Precac
 	Nepredani   *UpozorenjeNepredanih // vlastiti listovi koje vodočuvar nije predao
-	// Kartice su nova Naslovna po ulozi; prazne znače dosadašnju stranicu
-	// za uloge koje još nisu prenesene
+	// Kartice su Naslovna po ulozi
 	Kartice []KarticaNaslovne
 	// Traka je stanje obrane vlastitog područja preko cijele širine, za
 	// terenske uloge; Akcije su gumbi uloge iznad kartica („Nova prijava”),
@@ -90,7 +84,6 @@ type DashboardViewData struct {
 	Nazovi []OsobaZaPoziv
 	// Teren: Naslovna terenske uloge, dva stupca na sredini
 	Teren          bool
-	CekaUlogu      bool // račun još nema ulogu (cekaUlogu)
 	SuccessMessage string
 	ErrorMessage   string
 	ActiveNav      string
@@ -101,29 +94,15 @@ func (h *DashboardHandler) ShowDashboard(w http.ResponseWriter, r *http.Request)
 	user, _ := r.Context().Value(contextKeyUser).(*models.User)
 	perms, _ := r.Context().Value(contextKeyPerms).(*models.UserPermissions)
 
-	stats, err := h.userService.GetDashboardStats()
-	if err != nil {
-		stats = repository.DashboardStats{
-			TotalUsers:   545,
-			TotalDuties:  746,
-			TotalSectors: 7,
-			TotalAreas:   34,
-		}
-	}
-
 	data := DashboardViewData{
 		CurrentUser:  user,
 		Perms:        perms,
-		Stats:        stats,
-		Moduli:       service.ModuliZida,
 		ActiveNav:    "dashboard",
 		ViewAsBanner: viewBanner(r),
 	}
 	h.stanjeIZid(r, perms, &data)
 	data.Kartice = h.kartice(r, perms, &data)
 	h.glavaNaslovne(r, perms, &data, time.Now())
-	data.Precaci = vidljiviPrecaci(precaciZa(perms), data.Modules)
-	data.CekaUlogu = cekaUlogu(user)
 	data.Nepredani = h.nepredani(r.Context(), user)
 
 	// Stranica se prvo iscrta cijela, pa tek onda šalje. Predložak koji
@@ -181,19 +160,6 @@ func (h *DashboardHandler) samoStanjeObrane(r *http.Request, perms *models.UserP
 	return zid
 }
 
-// vidljiviPrecaci izbacuje prečace koji vode u modul koji račun ne vidi;
-// takva bi stranica dala 403
-func vidljiviPrecaci(svi []Precac, vis models.Visibility) []Precac {
-	var out []Precac
-	for _, p := range svi {
-		putanja, _, _ := strings.Cut(p.Link, "?")
-		if m := moduleForPath(putanja); m == "" || vis.Sees(m) {
-			out = append(out, p)
-		}
-	}
-	return out
-}
-
 // cekaUlogu: račun nema nijednu dužnost koja sada vrijedi ni zastavicu
 // globalnog administratora. Novi račun nema zadanu ulogu, pa se osoba
 // prijavi i samo gleda dok joj je administrator ne dodijeli (Odluke
@@ -201,52 +167,6 @@ func vidljiviPrecaci(svi []Precac, vis models.Visibility) []Precac {
 func cekaUlogu(u *models.User) bool {
 	return u != nil && !u.IsGlobalAdmin && len(models.VazecaZaduzenja(u.Duties, time.Now())) == 0
 }
-
-// Precac je gumb na naslovnoj za ono što se u toj ulozi radi svaki dan
-type Precac struct {
-	Naslov, Link, Ikona string
-}
-
-// precaciZa slaže prečace po dužnostima osobe
-func precaciZa(perms *models.UserPermissions) []Precac {
-	if perms == nil {
-		return nil
-	}
-	var out []Precac
-	dodaj := func(naslov, link, ikona string) {
-		for _, p := range out {
-			if p.Link == link {
-				return
-			}
-		}
-		out = append(out, Precac{Naslov: naslov, Link: link, Ikona: ikona})
-	}
-	uprava := perms.IsGlobalAdmin || len(perms.AdminSectors) > 0
-	if uprava {
-		dodaj("Dnevnik COP-a", "/dnevnici/popis?vrsta=OBRANA", "notebook")
-		dodaj("Izvješće sektora", "/izvjesca", "file-text")
-	}
-	if perms.VodiDionice() {
-		dodaj("Novo dnevno izvješće", "/izvjesca/novo", "file-text")
-	}
-	skladistar := false
-	for _, d := range perms.User.Duties {
-		if d.IsActive && d.Role == models.RoleWarehouseKeeper {
-			skladistar = true
-		}
-	}
-	if skladistar || uprava || len(perms.AdminAreas) > 0 {
-		dodaj("Sredstva", "/sredstva", "package")
-	}
-	if perms.User.IsFieldUser() {
-		dodaj("Moje letve", "/readings", "ruler")
-	}
-	dodaj("Događanja", "/dogadjanja", "activity")
-	return out
-}
-
-// PoDanima grupira zid po danima
-func (d DashboardViewData) PoDanima() []DanDogadjaja { return grupirajPoDanima(d.Zid) }
 
 // glavaNaslovne su traka, gumbi i raspored iznad kartica, po ulozi:
 // terenske uloge i pregled imaju dva stupca i traku
@@ -269,5 +189,7 @@ func (h *DashboardHandler) glavaNaslovne(r *http.Request, perms *models.UserPerm
 		data.Teren, data.Traka = true, &TrakaNaslovne{Tekst: TrakaPregleda, Ikona: "eye"}
 	case uCeka:
 		data.Teren, data.Traka = true, &TrakaNaslovne{Tekst: TrakaCekaUlogu, Ikona: "eye"}
+	case uNepotpuno:
+		data.Teren, data.Traka = true, &TrakaNaslovne{Tekst: trakaNepotpune(&perms.User, sad), Ikona: "info"}
 	}
 }

@@ -465,14 +465,38 @@ func izvoriIzKoda(dobri map[string]ZapisLetve, odabrano map[string][]Pojas, izbo
 	return out
 }
 
+// Početci opisa kojima odvojeni račun kaže da letva u izdanju nema prognoze
+// (upozorenjaBezPrognozeOdvojenih) ili dnevne prognoze
+// (upozorenjaDnevnihZapisa). Pomoćnik po njima zna zašto letve nema u
+// izdanju (OdvojenaBezPrognoze); izdanja s drugih računala nose isti tekst.
+const (
+	OpisBezPrognoze       = "nema prognoze"
+	OpisBezDnevnePrognoze = "nema dnevne prognoze"
+)
+
+// OdvojenaBezPrognoze javlja kaže li upozorenje odvojenog računa da letva
+// nema prognoze ili dnevne prognoze.
+func OdvojenaBezPrognoze(u Upozorenje) bool {
+	return u.Vrsta == VrstaOdvojeni && u.Letva != "" &&
+		(strings.HasPrefix(u.Opis, OpisBezPrognoze) || strings.HasPrefix(u.Opis, OpisBezDnevnePrognoze))
+}
+
+// upozorenjaBezPrognozeOdvojenih kažu za letve odvojenog računa bez ijednog
+// sata prognoze zašto je nemaju.
+func upozorenjaBezPrognozeOdvojenih(bez map[string]error) []Upozorenje {
+	var out []Upozorenje
+	for _, l := range slices.Sorted(maps.Keys(bez)) {
+		out = append(out, Upozorenje{Vrsta: VrstaOdvojeni, Tezina: TezinaNapomena, Letva: l, Opis: OpisBezPrognoze + ": " + bez[l].Error()})
+	}
+	return out
+}
+
 // upozorenjaOdvojenih su napomene o novim letvama. Glavni račun je svoja
 // upozorenja već složio, pa ove idu pod vlastitom vrstom.
 func upozorenjaOdvojenih(ctx context.Context, izvod izvodOdvojenih, dobri map[string]ZapisLetve, odabrano map[string][]Pojas,
 	nizovi map[Izvor]Niz, isk map[string]error, u ulazOdvojenih) []Upozorenje {
 	out := upozorenjaIskljucenih(isk, u.glavne)
-	for _, l := range slices.Sorted(maps.Keys(izvod.bez)) {
-		out = append(out, Upozorenje{Vrsta: VrstaOdvojeni, Tezina: TezinaNapomena, Letva: l, Opis: "nema prognoze: " + izvod.bez[l].Error()})
-	}
+	out = append(out, upozorenjaBezPrognozeOdvojenih(izvod.bez)...)
 	out = append(out, upozorenjaIzboraOdvojenih(izvod, odabrano, u.sada)...)
 	out = append(out, upozorenjaBezMjerenja(dobri, odabrano, nizovi, izvod.bez, u.sada)...)
 	out = append(out, upozorenjaKrivuljeOdvojenih(izvod.izdane, u.sada)...)

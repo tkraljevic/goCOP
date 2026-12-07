@@ -468,7 +468,7 @@ func (h *WatercoursesHandler) HandleAssignStationWatercourseAPI(w http.ResponseW
 	}
 
 	if strings.TrimSpace(req.StationID) == "" {
-		http.Error(w, "Identifikator postaje je obavezan", http.StatusBadRequest)
+		http.Error(w, "Identifikator letve je obavezan", http.StatusBadRequest)
 		return
 	}
 
@@ -479,7 +479,7 @@ func (h *WatercoursesHandler) HandleAssignStationWatercourseAPI(w http.ResponseW
 	}
 
 	if wantsPage(r) {
-		redirectWith(w, r, "/stations/"+strings.TrimSpace(req.StationID), "success", "Vodotok postaje je spremljen.")
+		redirectWith(w, r, "/stations/"+strings.TrimSpace(req.StationID), "success", "Vodotok letve je spremljen.")
 		return
 	}
 	writeJSON(w, map[string]any{"success": true})

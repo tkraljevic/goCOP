@@ -154,8 +154,8 @@ func TestProvjeraOcitanja(t *testing.T) {
 		greska string // prazno: prolazi
 	}{
 		{"ispravno", nil, ""},
-		{"i letva i objekt", func(r *models.Reading) { r.StructureID = o.csProbni.ID.String() }, "ili postaji ili objektu"},
-		{"ni letva ni objekt", func(r *models.Reading) { r.StationID = "" }, "ili postaji ili objektu"},
+		{"i letva i objekt", func(r *models.Reading) { r.StructureID = o.csProbni.ID.String() }, "ili letvi ili objektu"},
+		{"ni letva ni objekt", func(r *models.Reading) { r.StationID = "" }, "ili letvi ili objektu"},
 		{"bez vremena", func(r *models.Reading) { r.MeasuredAt = time.Time{} }, "obavezno"},
 		// do sat unaprijed je dopušteno (razlika satova), a poruka kaže „budućnost”
 		{"59 min unaprijed", func(r *models.Reading) { r.MeasuredAt = sad.Add(59 * time.Minute) }, ""},
@@ -284,8 +284,8 @@ func TestUpisOcitanjaIPrava(t *testing.T) {
 	}
 	odbijeno("gost", gost, novo(o.primjerovo), "nemaš pravo")
 	odbijeno("bez ovlasti", nil, novo(o.primjerovo), "nemaš pravo")
-	odbijeno("neispravna letva", ovl, &models.Reading{StationID: "nije-uuid", MeasuredAt: sad, LevelCm: cmP(1)}, "neispravna postaja")
-	odbijeno("nepoznata letva", ovl, &models.Reading{StationID: uuid.NewString(), MeasuredAt: sad, LevelCm: cmP(1)}, "postaja ne postoji")
+	odbijeno("neispravna letva", ovl, &models.Reading{StationID: "nije-uuid", MeasuredAt: sad, LevelCm: cmP(1)}, "neispravna letva")
+	odbijeno("nepoznata letva", ovl, &models.Reading{StationID: uuid.NewString(), MeasuredAt: sad, LevelCm: cmP(1)}, "letva ne postoji")
 	odbijeno("neispravan objekt", ovl, &models.Reading{StructureID: "nije-uuid", MeasuredAt: sad, LevelCm: cmP(1)}, "neispravan objekt")
 	odbijeno("nepoznat objekt", ovl, &models.Reading{StructureID: uuid.NewString(), MeasuredAt: sad, LevelCm: cmP(1)}, "objekt ne postoji")
 	// provjera prava ide prije provjere unosa, kao kod izmjene: gost ne
@@ -295,7 +295,7 @@ func TestUpisOcitanjaIPrava(t *testing.T) {
 	// tko ima pravo, dobije grešku unosa
 	odbijeno("neispravan unos", ovl, &models.Reading{StationID: o.primjerovo.ID.String(), MeasuredAt: sad}, "bar napomenu")
 	odbijeno("i letva i objekt", ovl, &models.Reading{StationID: o.primjerovo.ID.String(), StructureID: o.csProbni.ID.String(),
-		MeasuredAt: sad, LevelCm: cmP(1)}, "ili postaji ili objektu")
+		MeasuredAt: sad, LevelCm: cmP(1)}, "ili letvi ili objektu")
 
 	// Letva bez dionica prima očitanje od svakoga tko igdje piše, i s
 	// dužnošću u drugom sektoru.
@@ -828,5 +828,44 @@ func TestObilazakDanasSamoCovjek(t *testing.T) {
 	o.baza.Close()
 	if o.rs.Obilazak(ctx, pp, sve) != nil {
 		t.Error("obilazak bez baze")
+	}
+}
+
+// Kad sito izbaci svih KandidataKrajnosti najviših očitanja, najviši
+// izostaje, a broj izostavljenih je samo donja granica. Brojevi su
+// izmišljeni.
+func TestKrajnostiKadSitoIzbaciSveKandidate(t *testing.T) {
+	o := novaOkolinaCitanja(t)
+	ctx := context.Background()
+	id := o.primjerovo.ID.String()
+	pocetak := time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC)
+	kvar := map[time.Time]bool{}
+	for i := 0; i < KandidataKrajnosti+10; i++ {
+		kad := pocetak.Add(time.Duration(i) * time.Hour)
+		kvar[kad] = true
+		o.upisi(t, models.Reading{StationID: id, MeasuredAt: kad, LevelCm: cmP(900), Source: models.ReadingSourceImport})
+	}
+	o.upisi(t, models.Reading{StationID: id, MeasuredAt: pocetak.AddDate(0, 0, 10), LevelCm: cmP(40), Source: models.ReadingSourceImport})
+	// bez sita su krajnosti prvi kandidati
+	if k, n, najmanje := o.rs.KrajnostiBezKvara(ctx, id); len(k) != 2 || k[0].LevelCm != 900 || n != 0 || najmanje {
+		t.Errorf("bez sita: %+v, izostavljeno %d, najmanje %v", k, n, najmanje)
+	}
+	var bezUsluge *ReadingService
+	if k, n, najmanje := bezUsluge.KrajnostiBezKvara(ctx, id); k != nil || n != 0 || najmanje {
+		t.Errorf("bez usluge: %+v %d %v", k, n, najmanje)
+	}
+	o.rs.SetSitoKrajnosti(func(context.Context, string) func(time.Time) bool {
+		return func(kad time.Time) bool { return kvar[kad.UTC()] }
+	})
+	// letva koje nema u registru nema ni krajnosti
+	if k, n, _ := o.rs.KrajnostiBezKvara(ctx, "nepostojeca"); k != nil || n != 0 {
+		t.Errorf("nepostojeća letva: %+v %d", k, n)
+	}
+	k, n, najmanje := o.rs.KrajnostiBezKvara(ctx, id)
+	if len(k) != 1 || k[0].Kind != models.ExtremeMin || k[0].LevelCm != 40 {
+		t.Errorf("krajnosti: %+v", k)
+	}
+	if n != KandidataKrajnosti || !najmanje {
+		t.Errorf("izostavljeno %d, najmanje %v", n, najmanje)
 	}
 }

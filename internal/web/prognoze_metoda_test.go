@@ -278,7 +278,7 @@ func TestOpisMetodeGlavnoPaDetalji(t *testing.T) {
 	for _, od := range glavni[0].Odlomci {
 		oznake += strings.Join(od.Popis, "\n")
 	}
-	for _, slovo := range []string{"s — satni lanac", "d — dnevni model", "ds — satni lanac i dnevni model zajedno", "p — iz susjednih postaja"} {
+	for _, slovo := range []string{"s — satni lanac", "d — dnevni model", "ds — satni lanac i dnevni model zajedno", "p — iz susjednih letvi"} {
 		if !strings.Contains(oznake, slovo) {
 			t.Errorf("Kako čitati prognozu nema oznaku %q", slovo)
 		}

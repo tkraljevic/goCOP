@@ -15,7 +15,7 @@
     {{/* Izmjena predanog izvješća vraća ga u nacrt; nova predaja ima novo
          vrijeme, a prvo ostaje uz nju zbog roka do 08:00. */}}
     <div class="izv-dok-oznake">
-      <span class="threshold-pill {{$iz.Stadij.PillClass}}">{{$iz.Stadij.Label}}</span>
+      <span class="threshold-pill {{$iz.Stadij.PillClass}}">{{$iz.Stadij.Naziv}}</span>
       {{if $iz.Predano}}<span class="oznaka-stanja">{{$iz.OpisPredaje "u podcentar" "2.1. 15:04"}}</span>{{else}}<span class="badge badge-pending">nacrt</span>{{if $iz.BiloPredano}} <span class="reading-meta">{{$iz.OpisPredaje "" "2.1. 15:04"}}</span>{{end}}{{end}}
       <span class="reading-meta">Rok 08:00</span>
     </div>
@@ -41,8 +41,8 @@
     <h2>Vodostaji (protoke)</h2>
     {{if $s.Vodostaji}}
     <table class="data-table cop-tablica kartice-na-mobitelu izv-vodostaji">
-      <thead><tr><th>Vodomjer</th><th>Sat</th><th>Vrijednost</th></tr></thead>
-      <tbody>{{range $s.Vodostaji}}<tr><td data-stupac="Vodomjer">{{.Postaja}}</td><td data-stupac="Sat">{{.Sat}}</td><td data-stupac="Vrijednost">{{.Vrijednost}}{{if .Jedinica}} {{.Jedinica}}{{end}}</td></tr>{{end}}</tbody>
+      <thead><tr><th>Letva</th><th>Sat</th><th>Vrijednost</th></tr></thead>
+      <tbody>{{range $s.Vodostaji}}<tr><td data-stupac="Letva">{{.Postaja}}</td><td data-stupac="Sat">{{.Sat}}</td><td data-stupac="Vrijednost">{{.Vrijednost}}{{if .Jedinica}} {{.Jedinica}}{{end}}</td></tr>{{end}}</tbody>
     </table>
     {{else}}<p class="reading-meta">Vodostaji nisu upisani.</p>{{end}}
     <dl class="izv-redci"><div><dt>Tendencija</dt><dd>{{if $s.Tendencija}}{{tendencija $s.Tendencija}}{{else}}—{{end}}</dd></div></dl>

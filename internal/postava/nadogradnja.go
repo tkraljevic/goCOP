@@ -354,7 +354,10 @@ func kopiraj(iz, u string) error {
 	return trajno.Preimenuj(u+".dio", u)
 }
 
-// pocisti ostavlja n najnovijih kopija (s pripadnim -wal)
+// pocisti ostavlja n najnovijih kopija, pa briše pomoćne datoteke SQLite-a
+// (WAL, -shm, dnevnik) kojima kopije više nema. -shm nastane kad netko
+// kopiju otvori, a čišćenje je brisalo samo kopiju i WAL; na kućnom Windowsu
+// tako su ostale datoteke -shm kopija od 0.0.64 do 0.0.70.
 func pocisti(dir string, n int) error {
 	stavke, err := os.ReadDir(dir)
 	if err != nil {
@@ -372,7 +375,23 @@ func pocisti(dir string, n int) error {
 			continue
 		}
 		_ = os.Remove(filepath.Join(dir, b))
-		_ = os.Remove(filepath.Join(dir, b+"-wal"))
+	}
+	for _, s := range stavke {
+		pocistiPomocnu(dir, s.Name())
 	}
 	return nil
+}
+
+// pocistiPomocnu briše pomoćnu datoteku SQLite-a imena ime ako kopije
+// gocop-*.db uz koju pripada više nema; ostale datoteke ne dira
+func pocistiPomocnu(dir, ime string) {
+	for _, nastavak := range []string{"-wal", "-shm", "-journal"} {
+		kopija, jest := strings.CutSuffix(ime, ".db"+nastavak)
+		if !jest || !strings.HasPrefix(kopija, "gocop-") {
+			continue
+		}
+		if _, err := os.Stat(filepath.Join(dir, kopija+".db")); errors.Is(err, os.ErrNotExist) {
+			_ = os.Remove(filepath.Join(dir, ime)) // ako ostane, briše je sljedeće čišćenje
+		}
+	}
 }

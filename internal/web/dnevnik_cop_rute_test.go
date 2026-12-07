@@ -181,7 +181,7 @@ func TestDnevnikCOPKrozRute(t *testing.T) {
 	w = zovi(http.MethodPost, "/dnevnici/"+dnevnik+"/upisi/"+m[1]+"/storno", url.Values{"reason": {"krivo očitano"}})
 	mora(w, http.StatusSeeOther, "storno")
 	mora(zovi(http.MethodGet, "/dnevnici/"+dnevnik, nil), http.StatusOK, "poslije storna",
-		"zapis-storniran", "storniran: krivo očitano", "vodostaj Batina u 07:00 iznosi 551 cm")
+		"zapis-storniran", "poništen (storno): krivo očitano", "vodostaj Batina u 07:00 iznosi 551 cm")
 
 	// Živi dnevnik ne nudi ispravak na mjestu i odbija ga.
 	if strings.Contains(w.Body.String(), "/ispravak") {
@@ -528,7 +528,7 @@ func TestDnevnikCOPKrozRute(t *testing.T) {
 		t.Errorf("dnevnik vodili: %v", vodio)
 	}
 	if dana != 1 || len(prviZapis) < 8 || prviZapis[1] != "07:15" || prviZapis[2] != "Dojava" || prviZapis[3] != "Vuka" || prviZapis[4] != "Sa porte" ||
-		!strings.Contains(prviZapis[5], "iznosi 551 cm") || !strings.Contains(prviZapis[5], "[STORNIRAN: krivo očitano") || prviZapis[7] != "STORNO" {
+		!strings.Contains(prviZapis[5], "iznosi 551 cm") || !strings.Contains(prviZapis[5], "[PONIŠTEN: krivo očitano") || prviZapis[7] != "PONIŠTEN" {
 		t.Errorf("dnevnik u Excelu: dana %d, prvi zapis %v", dana, prviZapis)
 	}
 

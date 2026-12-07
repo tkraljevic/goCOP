@@ -6,7 +6,7 @@
 <div class="letva-raspored">
 <aside class="letva-okno" data-okno-popisa="station:{{.Station.ID}}" aria-label="Popis letava"></aside>
 <div class="letva-detalj">
-<div class="breadcrumb"><a href="/stations">Vodomjerne postaje</a> ›
+<div class="breadcrumb"><a href="/stations">Letve</a> ›
   <a href="/stations/{{.Station.ID}}">{{.Station.Name}}</a> › Historijat</div>
 
 <div class="detail-head">
@@ -122,9 +122,9 @@
         <td class="naslov"><a href="{{$veza}}" class="poveznica-tiha"><strong>{{.Naziv}}</strong></a> <span class="reg-card-sub">{{.Jedinica}}</span></td>
         <td class="mono" data-stupac="Razdoblje">{{slice .Od 0 4}}. – {{slice .Do 0 4}}.</td>
         <td class="mono text-right" data-stupac="Srednjak"><strong>{{brojHRf .Srednjak .Decimala}}</strong></td>
-        <td class="mono text-right" data-stupac="Maksimum">{{brojHRf .Max .Decimala}}{{if .MaxPreracunat}} <span class="preracunato" title="preračunato iz susjedne postaje, nije mjereno ovdje">≈</span>{{end}}</td>
+        <td class="mono text-right" data-stupac="Maksimum">{{brojHRf .Max .Decimala}}{{if .MaxPreracunat}} <span class="preracunato" title="preračunato iz susjedne letve, nije mjereno ovdje">≈</span>{{end}}</td>
         <td class="mono reg-card-sub" data-stupac="nastupio">{{datumHR .MaxNa}}</td>
-        <td class="mono text-right" data-stupac="Minimum">{{brojHRf .Min .Decimala}}{{if .MinPreracunat}} <span class="preracunato" title="preračunato iz susjedne postaje, nije mjereno ovdje">≈</span>{{end}}</td>
+        <td class="mono text-right" data-stupac="Minimum">{{brojHRf .Min .Decimala}}{{if .MinPreracunat}} <span class="preracunato" title="preračunato iz susjedne letve, nije mjereno ovdje">≈</span>{{end}}</td>
         <td class="mono reg-card-sub" data-stupac="nastupio">{{datumHR .MinNa}}</td>
       </tr>
       {{end}}
@@ -133,7 +133,7 @@
   </div></div>
   {{if imaPreracunatih .ArhSazetak}}
   <p class="form-help napomena-ispod">Znak <strong>≈</strong> označava krajnost
-    koja nije mjerena na ovoj letvi nego preračunata iz susjedne postaje. Takva vrijednost je
+    koja nije mjerena na ovoj letvi nego preračunata iz susjedne letve. Takva vrijednost je
     procjena i ne čita se kao mjerenje.</p>
   {{end}}
   {{end}}
@@ -461,13 +461,13 @@
   <p class="reading-meta napomena-ispod">Zbroj za cijeli niz: {{brojHR .ValoviNiz.Zapisa}} {{uzBroj .ValoviNiz.Zapisa "mjerenje" "mjerenja" "mjerenja"}}
     od {{.ValoviNiz.Od.Year}}. do {{.ValoviNiz.Do.Year}}. <strong>U stanju</strong> se broji kao u obrascu obrane —
     stanja se ne preklapaju, pa dok traje redovna obrana pripremno stanje ne teče, a kad se redovna prekine
-    pripremno se nastavlja. <strong>Iznad praga</strong> broji sve vrijeme iznad te kote, uključujući i više stupnjeve.</p>
+    pripremno se nastavlja. <strong>Iznad praga</strong> broji sve vrijeme iznad te kote, uključujući i više stadije.</p>
   {{end}}
 
   <div data-listanje="valovi">
   <div class="table-card valovi-siroko"><div class="table-responsive">
     <table class="data-table">
-      <thead><tr><th>Val</th><th>Vrh</th><th>Najviši stupanj</th>
+      <thead><tr><th>Val</th><th>Vrh</th><th>Najviši stadij</th>
         {{range .ValoviPragovi}}<th>{{.Faza.Label}}</th>{{end}}</tr></thead>
       <tbody>
       {{range .Valovi}}
@@ -529,11 +529,11 @@
   <h2>{{icon "shield"}} Obrane vođene po ovoj letvi <span class="reg-chip">{{len .Episodes}}</span></h2>
   <p class="page-desc">Ovo su obrane koje je netko doista proglasio — za razliku od valova iznad, koji su
     izračun iz vodostaja. Ista letva mjerodavna je za više dionica, a obrana se proglašava po dionici, pa u
-    istom valu svaka može biti na svom stupnju. Proglašava se i prekida aktom, gumbom <em>Proglasi / prekini</em>
+    istom valu svaka može biti na svom stadiju. Proglašava se i prekida aktom, gumbom <em>Proglasi / prekini</em>
     na stranici očitanja ove letve, koji vidi Centar obrane od poplava sektora.</p>
   <div class="table-card"><div class="table-responsive">
     <table class="data-table">
-      <thead><tr><th>Dionica</th><th>Od</th><th>Do</th><th>Trajanje</th><th>Vrh</th><th>Najviši stupanj</th><th>Osnova</th></tr></thead>
+      <thead><tr><th>Dionica</th><th>Od</th><th>Do</th><th>Trajanje</th><th>Vrh</th><th>Najviši stadij</th><th>Osnova</th></tr></thead>
       <tbody>
       {{range .Episodes}}
       <tr>

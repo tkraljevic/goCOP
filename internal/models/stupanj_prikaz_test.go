@@ -29,3 +29,13 @@ func TestBojeStupnjaObrane(t *testing.T) {
 		}
 	}
 }
+
+// Mirno stanje na zaslonu je preventivna obrana, a Label ostaje za alate pomoćnika
+func TestNazivStadijaPreventivna(t *testing.T) {
+	if got := PhaseNormal.Naziv(); got != "Preventivna obrana" {
+		t.Errorf("mirno stanje: %q", got)
+	}
+	if PhaseRegular.Naziv() != PhaseRegular.Label() || PhaseUnknown.Naziv() != PhaseUnknown.Label() {
+		t.Error("Naziv proglašenog stadija ili letve bez pragova mora biti isti kao Label")
+	}
+}

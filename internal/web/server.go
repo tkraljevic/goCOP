@@ -73,7 +73,8 @@ type Server struct {
 	prijaveGresaka *service.PrijavaGreskeService // prijave grešaka i prijedlozi s kukca u gornjoj traci
 	propisi        *service.PropisiService       // Dokumenti › Propisi, propisi_rute.go
 	pomocnik       Pomocnik                      // vrata /mcp i ključevi pomoćnika, pomocnik_mcp.go
-	ogranicenjeMCP *ogranicenjeUpita             // granica upita na /mcp
+	ogranicenjeMCP *ogranicenjeUpita             // granica upita na /mcp, po korisniku
+	odbijeniMCP    *ogranicenjeUpita             // odbijeni ključevi na /mcp, po adresi
 
 	stareLozinke *stareLozinke                                     // računi sa starom zajedničkom lozinkom, stare_lozinke.go
 	postavljanje *PostavljanjeHandler                              // stranica Postavljanje svježeg čvora
@@ -497,7 +498,7 @@ func templateFuncs() template.FuncMap {
 		// dionice sklanja broj dionica po hrvatskoj gramatici (1 dionica,
 		// 2-4 dionice, 5+ dionica), uz iznimku za brojeve 11-14
 		"postaje": func(n int) string {
-			return fmt.Sprintf("%d %s", n, models.UzBrojHR(n, "postaja", "postaje", "postaja"))
+			return fmt.Sprintf("%d %s", n, models.UzBrojHR(n, "letva", "letve", "letava"))
 		},
 		"dionice": func(n int) string {
 			return fmt.Sprintf("%d %s", n, models.UzBrojHR(n, "dionica", "dionice", "dionica"))
@@ -1369,7 +1370,8 @@ func (s *Server) setupRoutes() {
 	// Sastajalište za WEB sync, isto bez prijave korisnika (ograda_signala.go)
 	s.mux.Handle("GET "+razmjena.PutSignala, ograditiSignal(http.HandlerFunc(s.handleSignal)))
 	// Brojke podataka stoje na početnoj stranici, pa su samo za prijavljene:
-	// uz zbrojeve nose i najviše izmjerene vodostaje.
+	// uz zbrojeve nose i najviše izmjerene vodostaje, ali samo računu koji
+	// vidi Očitanja (ShowBrojke).
 	s.mux.Handle("GET /podaci/brojke", s.authMiddleware(http.HandlerFunc(s.ShowBrojke)))
 	s.mux.Handle("GET /slivovi/kisomjer/new", s.authMiddleware(http.HandlerFunc(slivH.ShowKisomjerForm)))
 	s.mux.Handle("GET /slivovi/kisomjer/{code}/edit", s.authMiddleware(http.HandlerFunc(slivH.ShowKisomjerForm)))
@@ -1630,7 +1632,7 @@ func (s *Server) setupRoutes() {
 	s.mux.Handle("POST /administracija/ulaganje/pospremi", s.samoAdmin(http.HandlerFunc(uvozH.Pospremi)))
 	s.mux.Handle("POST /administracija/izdavanje/provjera", s.samoAdmin(http.HandlerFunc(uvozH.ProvjeriIzdanja)))
 	s.mux.Handle("POST /administracija/izdavanje", s.samoAdmin(http.HandlerFunc(uvozH.Izdaj)))
-	s.mux.Handle("GET /administracija/baza", s.authMiddleware(http.HandlerFunc(dbH.ShowMaintenance)))
+	s.mux.Handle("GET /administracija/baza", s.samoAdmin(http.HandlerFunc(dbH.ShowMaintenance)))
 	s.mux.Handle("POST /administracija/baza/sazmi", s.authMiddleware(http.HandlerFunc(dbH.HandleCompact)))
 	s.mux.Handle("POST /administracija/baza/vacuum", s.authMiddleware(http.HandlerFunc(dbH.HandleVacuum)))
 	s.mux.Handle("POST /administracija/baza/obnovi", s.authMiddleware(http.HandlerFunc(dbH.HandleReplay)))
@@ -1706,7 +1708,7 @@ func (s *Server) setupRoutes() {
 	s.mux.Handle("POST /api/peers/{node}/adrese", s.authMiddleware(http.HandlerFunc(settingsH.HandlePublicAddress)))
 	s.mux.Handle("GET /api/history/{entity}/{id}", s.authMiddleware(http.HandlerFunc(settingsH.HandleHistory)))
 	s.mux.Handle("POST /api/network/create", s.authMiddleware(http.HandlerFunc(settingsH.HandleCreateNetwork)))
-	s.mux.Handle("GET /api/network/members", s.authMiddleware(http.HandlerFunc(settingsH.HandleMembers)))
+	s.mux.Handle("GET /api/network/members", s.samoAdmin(http.HandlerFunc(settingsH.HandleMembers)))
 	s.mux.Handle("POST /api/network/members/{node}/revoke", s.authMiddleware(http.HandlerFunc(settingsH.HandleRevokeMember)))
 	s.mux.Handle("POST /api/network/members/{node}/ovlast", s.authMiddleware(http.HandlerFunc(settingsH.HandleIzdajOvlast)))
 	s.mux.Handle("POST /api/network/members/{node}/ovlast/opozovi", s.authMiddleware(http.HandlerFunc(settingsH.HandleOpozoviOvlast)))
@@ -2284,7 +2286,16 @@ func (s *Server) SetKvaroviMjerila(k KvaroviMjerila) { s.kvarovi = k }
 // SetSitoPrognoze daje stranici Prognoze sito očitanja: što prognoza ne
 // uzima kao mjerenje, ne ulazi ni u srednjak dana letvi iz susjeda ni u
 // jutro i mjerilo uzdužnog profila.
-func (s *Server) SetSitoPrognoze(k SitoOcitanja) { s.sito = k }
+// Isto sito čisti i krajnosti iz očitanja na stranici letve i u
+// get_station.
+func (s *Server) SetSitoPrognoze(k SitoOcitanja) {
+	s.sito = k
+	s.readingService.SetSitoKrajnosti(sitoKrajnosti(s.trenutnoSito))
+}
+
+// trenutnoSito je sito koje poslužitelj sada ima; krajnosti ga pitaju pri
+// svakom čitanju.
+func (s *Server) trenutnoSito() SitoOcitanja { return s.sito }
 
 // SetPricuvno daje poslužitelju račun pričuvnog Excela prognoze (veze iz
 // arhive i predupis tuđih prognoza); bez njega se Excel ne nudi.

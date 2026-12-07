@@ -114,7 +114,7 @@ var karticeAdministracije = []karticaAdministracije{
 	{"racunalo", skupinaMreza, DosegOboje, svakome},
 	{"razmjena", skupinaMreza, "", svakome},
 	{"pretplate", skupinaMreza, DosegRacunalo, svakome},
-	{"baza", skupinaMreza, DosegOboje, svakome},
+	{"baza", skupinaMreza, DosegOboje, samoAdministrator},
 	{"prijave", skupinaMreza, DosegMreza, samoAdministrator},
 	{"potrosnja", skupinaMreza, DosegRacunalo, samoAdministrator},
 
@@ -241,7 +241,7 @@ func ukljuceneTestne(o models.Opcije) []string {
 	}{
 		{o.BrisanjeOvjerenihAkata, "Trajno brisanje ovjerenih rješenja i obavijesti"},
 		{o.BrisanjePovijestiVerzija, "Brisanje povijesti verzija"},
-		{o.BrisanjeSOglasnePloce, "Brisanje zapisa s oglasne ploče"},
+		{o.BrisanjeSOglasnePloce, "Brisanje redaka iz Događanja"},
 		{o.UpisTudjimOcima, "Upisi tuđim očima"},
 		{o.SimulacijaKljuca, "Simulacija potpisnog ključa"},
 	} {

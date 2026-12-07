@@ -3,7 +3,7 @@
 {{define "title"}}goCOP — Dokumenti{{end}}
 
 {{/* Ulaz u Dokumente (goCOP-m3, 15 · Dokumenti, 1). Naslov piše u gornjoj traci, a skriveni
-     naziv čita prijava greške. Trake sektora i kartice „Za riješiti” još nema. Skupina bez
+     naziv čita prijava greške. Trake sektora i kartice „Čeka tebe” još nema. Skupina bez
      ijednog retka koji osoba smije vidjeti ne ispisuje se. */}}
 {{define "content"}}
 <div class="ulaz-dokumenti">
@@ -16,7 +16,7 @@
       <section class="ulaz-skupina">
         <h3>Obrana</h3>
         <ul class="kartica-redovi">
-          <li><a class="redak" href="/akti">{{icon "file-text"}}<span class="redak-tekst"><span class="redak-glavno">Rješenja i obavijesti</span><span class="redak-sporedno">Akti o uspostavi i prekidu stupnjeva, za letvu i {{terml "podrucje"}}</span></span>{{icon "chevron-right"}}</a></li>
+          <li><a class="redak" href="/akti">{{icon "file-text"}}<span class="redak-tekst"><span class="redak-glavno">Rješenja i obavijesti</span><span class="redak-sporedno">Akti o uspostavi i prekidu stadija, za letvu i {{terml "podrucje"}}</span></span>{{icon "chevron-right"}}</a></li>
           {{if .CitaCOP}}
           <li><a class="redak" href="/dnevnici/popis?vrsta=OBRANA">{{icon "activity"}}<span class="redak-tekst"><span class="redak-glavno">Dnevnik COP-a</span><span class="redak-sporedno">Dežurni zapisnik centra i obračun sati</span></span><span class="redak-vrijednost">{{brojHR .BrojCOP}}</span>{{icon "chevron-right"}}</a></li>
           <li><a class="redak" href="/dnevnici/popis?vrsta=DEZURSTVA">{{icon "users"}}<span class="redak-tekst"><span class="redak-glavno">Plan dežurstava</span><span class="redak-sporedno">Tko dežura kad i što radi: u centru, na terenu, u uredu</span></span><span class="redak-vrijednost">{{brojHR .BrojDezurstava}}</span>{{icon "chevron-right"}}</a></li>

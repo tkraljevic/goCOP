@@ -53,7 +53,7 @@ func TestRedakAkta(t *testing.T) {
 }
 
 // Naslovna uprave sektora kroz rukovatelja: područja s rukovoditeljem i
-// ljudima na terenu, Za riješiti sektora, sve letve sektora
+// ljudima na terenu, Čeka tebe sektora, sve letve sektora
 func TestNaslovnaUpraveSektora(t *testing.T) {
 	o := novaOkolinaNaslovne(t)
 	ruk := dozvoleUpraveSektora(models.RoleSectorLeader)
@@ -100,7 +100,7 @@ func TestNaslovnaUpraveSektora(t *testing.T) {
 	w := o.zovi("/naslovna/kartica/za-rijesiti", ruk).Body.String()
 	for _, zeli := range []string{"Akt čeka potpis", "1 dnevni list nije predan", "Prijava: procjeđivanje"} {
 		if !strings.Contains(w, zeli) {
-			t.Errorf("Za riješiti nema %q: %s", zeli, w)
+			t.Errorf("Čeka tebe nema %q: %s", zeli, w)
 		}
 	}
 	if w := o.zovi("/naslovna/kartica/vodostaji", ruk).Body.String(); !strings.Contains(w, "Osijek") || strings.Contains(w, "Sisak") || strings.Contains(w, "CS Draž") {
@@ -149,7 +149,7 @@ func TestNaslovnaRacunaBezDuznosti(t *testing.T) {
 			t.Errorf("Naslovna računa bez dužnosti nema %q", zeli)
 		}
 	}
-	for _, ne := range []string{"hero-title", TrakaPregleda, `id="kartica-stanje-obrane"`, `id="kartica-dogadjanja"`} {
+	for _, ne := range []string{TrakaPregleda, `id="kartica-stanje-obrane"`, `id="kartica-dogadjanja"`} {
 		if strings.Contains(s, ne) {
 			t.Errorf("Naslovna računa bez dužnosti ima %q", ne)
 		}
