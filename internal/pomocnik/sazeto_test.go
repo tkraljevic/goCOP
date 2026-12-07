@@ -128,3 +128,23 @@ func TestProfilSadaNijeIzmjereno(t *testing.T) {
 		t.Errorf("bez izračunatog: %v %v", sada.MeasuredAt, sada.ComputedCm)
 	}
 }
+
+// Pojas uz vrijednost samo kad ga ima i kad se razlikuje od nje; JSON koji se
+// ne da složiti broji se kao prazan.
+func TestVrijednostIZnakovi(t *testing.T) {
+	dolje, gore := 211.4, 234.6
+	for _, x := range []struct {
+		d, g *float64
+		hoce string
+	}{{&dolje, &gore, "221 (211–235)"}, {nil, &gore, "221"}, {&dolje, &dolje, "221"}} {
+		if got := vrijednostSRasponom(221.2, x.d, x.g); got != x.hoce {
+			t.Errorf("%q, želim %q", got, x.hoce)
+		}
+	}
+	if n := znakova(make(chan int)); n != 0 {
+		t.Errorf("kanal: %d", n)
+	}
+	if n := znakova(map[string]string{"a": "č"}); n != 9 {
+		t.Errorf("znakovi, ne bajtovi: %d", n)
+	}
+}

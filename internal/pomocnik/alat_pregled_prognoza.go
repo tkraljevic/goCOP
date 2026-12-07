@@ -114,15 +114,10 @@ func (iz IzvoriPrognoze) getForecastsSummary(ctx context.Context, _ Korisnik, ul
 	var napomene []Napomena
 	var ukratko []PrognozaUkratko
 	var vode []string
-	for i, x := range sve {
-		if i == 0 {
-			out.Issue = izdanjeJa(x.Izdanje.Izdanje)
-			out.WithoutForecast = bezPrognozeFiltrirano(x.Izdanje.BezPrognoze, letve, u.filtarLetava)
-			for _, h := range dosezi {
-				out.Terms = append(out.Terms, TerminPregleda{Label: fmt.Sprintf("+%d h", h),
-					At: x.Izdanje.Izdano.Add(time.Duration(h) * time.Hour).In(models.Zagreb)})
-			}
-		}
+	if len(sve) > 0 {
+		out.zaglavlje(sve[0].Izdanje, letve, u.filtarLetava)
+	}
+	for _, x := range sve {
 		l, ima := letve[x.Letva]
 		if !ima || !u.prolazi(l) {
 			continue
@@ -139,6 +134,17 @@ func (iz IzvoriPrognoze) getForecastsSummary(ctx context.Context, _ Korisnik, ul
 		bezRaspona(&out)
 	}
 	return out, nil
+}
+
+// zaglavlje upisuje izdanje, termine i letve bez prognoze, iz prve letve
+// izdanja (isto je za sve)
+func (out *OdgovorPregledaPrognoza) zaglavlje(izd IzdanjeLetve, letve map[string]letvaUzSazetak, f filtarLetava) {
+	out.Issue = izdanjeJa(izd.Izdanje)
+	out.WithoutForecast = bezPrognozeFiltrirano(izd.BezPrognoze, letve, f)
+	for _, h := range dosezi {
+		out.Terms = append(out.Terms, TerminPregleda{Label: fmt.Sprintf("+%d h", h),
+			At: izd.Izdano.Add(time.Duration(h) * time.Hour).In(models.Zagreb)})
+	}
 }
 
 // poVodama slaže letve po vodi: svaka voda jednom, redom prve letve, a

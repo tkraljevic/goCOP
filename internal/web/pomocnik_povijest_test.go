@@ -341,4 +341,13 @@ func TestLetvaUzduznog(t *testing.T) {
 		l.Termini[12] != (pomocnik.VrijednostTermina{Cm: 110, Dolje: 105, Gore: 115}) {
 		t.Errorf("termini: %+v", l.Termini)
 	}
+	if l.SadaKad != nil || l.SadaRacunCm != nil {
+		t.Errorf("izmjereno u satu izdanja: %v %v", l.SadaKad, l.SadaRacunCm)
+	}
+	// letva koja u satu izdanja nije izmjerena nosi vrijeme mjerenja i izračunati broj
+	kad := time.Date(2026, 12, 5, 6, 0, 0, 0, time.UTC)
+	l = letvaUzduznog(LetvaProfila{Letva: "p", Cm: map[int]float64{0: 58}, sadaKad: kad, sadaRacun: new(94.0)})
+	if l.SadaKad == nil || !l.SadaKad.Equal(kad) || *l.SadaRacunCm != 94 {
+		t.Errorf("nije izmjereno: %v %v", l.SadaKad, l.SadaRacunCm)
+	}
 }
