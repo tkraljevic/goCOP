@@ -166,6 +166,10 @@ type LetvaPrognoze struct {
 	// ZadnjeMjerenje stoji umjesto „sada” letvi iz zapisa modela koja u satu
 	// izdanja nije izmjerena: računat broj ne smije izgledati kao mjerenje.
 	ZadnjeMjerenje string
+	// SadaIzmjereno i SadaIzracunato stoje uz „sada” letve koja u satu
+	// izdanja nije izmjerena: kad je izmjereno ono što piše i koliko je za
+	// sat izdanja izračunato (opisiSada).
+	SadaIzmjereno, SadaIzracunato string
 	// Odvojena: letva pripada računu iz zapisa modela. Svoje Ulazi pokazuje samo
 	// na kartici, a poredak glavnih letvi po njima se ne mijenja (ulaziLanca).
 	Odvojena bool
@@ -681,7 +685,9 @@ func (h *PrognozeHandler) podaci(r *http.Request, nacin string) PrognozePageData
 	data.IzdanoSat = izdano.Unix() / 3600
 	data.IzdaoCvor = c.Izdavac()
 	postaje := h.postaje(r.Context())
+	h.sadaMjerenjem(r.Context(), postaje, letve, izdano)
 	data.Letve = h.opisiLetve(postaje, letve)
+	opisiSada(data.Letve, letve, izdano)
 	upozorenja, _ := c.Upozorenja(izdano)
 	h.zadnjaMjerenjaOdvojenih(r.Context(), data.Letve, letve, postaje, izdano, upozorenja)
 	izbor := c.Izbor(izdano)
@@ -989,6 +995,12 @@ type PregledLetve struct {
 	// glavnog ulaza od koje veza drži.
 	Nepovezana      bool
 	PragPovezanosti float64
+	// SadaKad je kad je izmjeren vodostaj u Sada; nula kad se ne zna.
+	// Izracunato je vrijednost izdanja u satu izdanja kad letva tada nije
+	// izmjerena: lanac ju je izračunao iz uzvodnih letvi, a u Sada je tada
+	// zadnje mjerenje (sadaMjerenjem).
+	SadaKad    time.Time
+	Izracunato map[string]float64
 }
 
 // Pregled čita najnovije izdanje: za svaku letvu vrijednost u satu izdavanja i
@@ -1195,6 +1207,7 @@ func uzduzniProfili(postaje map[string]models.Station, letve []PregledLetve,
 			lp.SadaCm, lp.ImaSada = v, true
 			lp.Razina = razinaObrane(st, v)
 			lp.Cm[0] = v // termin „sada”: zadnje mjerenje
+			lp.SadaIzmjereno, lp.SadaIzracunato = izmjerenoKad(l, izdano), izracunatoZa(l, izdano)
 		}
 		for h, v := range mjereno[l.Letva] {
 			lp.Niz[h] = v

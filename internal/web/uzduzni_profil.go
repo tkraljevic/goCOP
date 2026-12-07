@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"html/template"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -53,6 +54,10 @@ type LetvaProfila struct {
 	// prognoza. Ne crta se, ali ulazi u mjerilo, pa crtež ne skače kad se
 	// odabere drugi termin.
 	Niz map[int]float64
+
+	// SadaIzmjereno i SadaIzracunato su natpisi uz „sada” letve koja u satu
+	// izdanja nije izmjerena (izmjerenoKad, izracunatoZa).
+	SadaIzmjereno, SadaIzracunato string
 }
 
 // ProfilCrta je jedna crta uzduž toka.
@@ -843,6 +848,12 @@ type nizProfila struct {
 	SV    []float64    `json:"sv"`    // po letvi: srednji vodostaj, cm
 	Akum  []bool       `json:"akum"`  // po letvi: razina akumulacije, kota nad morem u cm
 	V     [][]*float64 `json:"v"`     // po letvi, po terminu: vodostaj u cm; null gdje nema
+
+	// Po letvi: kad je izmjereno „sada” i koliko je za sat izdanja
+	// izračunato, kad letva tada nije izmjerena. Bez ijedne takve letve
+	// nizova nema, pa je oblačić kao prije.
+	SadaKad []string `json:"sada_kad,omitempty"`
+	Racun   []string `json:"racun,omitempty"`
 }
 
 func nizZaOblacic(korisne []LetvaProfila, crte []ProfilCrta, xOf func(float64) float64) template.JS {
@@ -867,6 +878,8 @@ func nizZaOblacic(korisne []LetvaProfila, crte []ProfilCrta, xOf func(float64) f
 			sada = &v
 		}
 		n.Sada = append(n.Sada, sada)
+		n.SadaKad = append(n.SadaKad, l.SadaIzmjereno)
+		n.Racun = append(n.Racun, l.SadaIzracunato)
 		red := make([]*float64, len(n.Sati))
 		for i, d := range n.Sati {
 			if v, ima := l.Cm[d]; ima {
@@ -875,6 +888,9 @@ func nizZaOblacic(korisne []LetvaProfila, crte []ProfilCrta, xOf func(float64) f
 			}
 		}
 		n.V = append(n.V, red)
+	}
+	if !slices.ContainsFunc(n.SadaKad, func(s string) bool { return s != "" }) {
+		n.SadaKad, n.Racun = nil, nil
 	}
 	b, err := json.Marshal(n)
 	if err != nil {
