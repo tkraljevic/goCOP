@@ -238,17 +238,45 @@ const sljedeciBrojAkta = `1 + MAX(
 // drugi pokušaj ovjere istog nacrta ne prolazi. dovrsi dovršava akt kad je
 // broj poznat: potpis ključem čvora pokriva i oznaku.
 func (r *AktiRepository) OvjeriAkt(ctx context.Context, a *models.Akt, dovrsi func(*models.Akt)) error {
+	return r.OvjeriAktSaSkenom(ctx, a, dovrsi, nil)
+}
+
+// OvjeriAktSaSkenom ovjerava akt kao OvjeriAkt, a sken potpisanog akta (kad
+// ga ima) sprema kao izvornik u istoj transakciji: sken postaje izvornik
+// samo ako ovjera uspije, a ovjera skenom uspijeva samo sa skenom.
+func (r *AktiRepository) OvjeriAktSaSkenom(ctx context.Context, a *models.Akt, dovrsi func(*models.Akt), sken *Izvornik) error {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
+	if err := dodijeliBrojAkta(ctx, tx, a); err != nil {
+		return err
+	}
+	if dovrsi != nil {
+		dovrsi(a)
+	}
+	if sken != nil {
+		if err := r.upisiIzvornik(ctx, tx, sken); err != nil {
+			return err
+		}
+	}
+	if err := r.upisiAkt(ctx, tx, a); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// dodijeliBrojAkta daje nacrtu sljedeći broj u sektoru i godini i pomiče
+// brojač; akt koji više nije nacrt bez broja ne dobiva broj
+func dodijeliBrojAkta(ctx context.Context, tx *sql.Tx, a *models.Akt) error {
 	res, err := tx.ExecContext(ctx, `UPDATE akti SET broj = `+sljedeciBrojAkta+` WHERE id = ? AND broj = 0`,
 		a.Sektor, a.Godina, a.Sektor, a.Godina, a.Sektor, a.Godina, a.ID)
 	if err != nil {
 		return fmt.Errorf("dodjela broja akta: %w", err)
 	}
-	if n, _ := res.RowsAffected(); n != 1 {
+	n, _ := res.RowsAffected() // SQLite uvijek zna broj promijenjenih redaka
+	if n != 1 {
 		return fmt.Errorf("akt nije nacrt: već je ovjeren ili ga nema")
 	}
 	if err := tx.QueryRowContext(ctx, `SELECT broj FROM akti WHERE id = ?`, a.ID).Scan(&a.Broj); err != nil {
@@ -258,13 +286,7 @@ func (r *AktiRepository) OvjeriAkt(ctx context.Context, a *models.Akt, dovrsi fu
 		ON CONFLICT(sektor, godina) DO UPDATE SET zadnji = MAX(zadnji, excluded.zadnji)`, a.Sektor, a.Godina, a.Broj); err != nil {
 		return fmt.Errorf("brojač akata: %w", err)
 	}
-	if dovrsi != nil {
-		dovrsi(a)
-	}
-	if err := r.upisiAkt(ctx, tx, a); err != nil {
-		return err
-	}
-	return tx.Commit()
+	return nil
 }
 
 // drugeOvjereAkata su verzije akata u knjizi koje nose drugu ovjeru od one
@@ -472,7 +494,17 @@ func (r *AktiRepository) ListAkti(ctx context.Context, f FiltarAkata) ([]models.
 	return out, rows.Err()
 }
 
-// DeleteAkt briše nacrt; ovjeren akt se ne briše
+// ErrNijeNacrtZaBrisanje: akt je između čitanja i brisanja ovjeren, pa se ne
+// briše
+var ErrNijeNacrtZaBrisanje = errors.New("nacrt nije obrisan: u međuvremenu je ovjeren, a ovjeren akt se poništava")
+
+// prijeBrisanjaNacrta se poziva između čitanja nacrta i brisanja; probe tu
+// upisuju ovjeru koja stigne u međuvremenu
+var prijeBrisanjaNacrta = func() {}
+
+// DeleteAkt briše nacrt; ovjeren akt se ne briše. Da je redak još nacrt bez
+// broja provjerava se u samom brisanju, pa ovjera koja se upiše između
+// čitanja i brisanja ostaje (ErrNijeNacrtZaBrisanje).
 func (r *AktiRepository) DeleteAkt(ctx context.Context, id string) error {
 	a, err := r.GetAkt(ctx, id)
 	if err != nil {
@@ -484,18 +516,42 @@ func (r *AktiRepository) DeleteAkt(ctx context.Context, id string) error {
 	if a.Ovjeren() {
 		return fmt.Errorf("ovjeren akt se ne briše")
 	}
+	prijeBrisanjaNacrta()
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, `DELETE FROM akti WHERE id = ?`, id); err != nil {
+	if obrisan, err := obrisiRedakNacrta(ctx, tx, id); err != nil || !obrisan {
 		return err
 	}
 	if _, err := r.rec.Archive(ctx, tx, EntityAkti, id, a); err != nil {
 		return err
 	}
 	return tx.Commit()
+}
+
+// obrisiRedakNacrta briše redak akta samo dok je nacrt bez broja. Redak
+// koji je u međuvremenu ovjeren ostaje (ErrNijeNacrtZaBrisanje); redak
+// kojeg više nema (dvostruki klik, brisanje stiglo s drugog računala) nije
+// greška, ali se ne briše ni ne arhivira drugi put (false).
+func obrisiRedakNacrta(ctx context.Context, tx *sql.Tx, id string) (bool, error) {
+	res, err := tx.ExecContext(ctx, `DELETE FROM akti WHERE id = ? AND status = '`+models.AktNacrt+`' AND broj = 0`, id)
+	if err != nil {
+		return false, err
+	}
+	n, _ := res.RowsAffected() // SQLite uvijek zna broj promijenjenih redaka
+	if n == 1 {
+		return true, nil
+	}
+	var ima int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM akti WHERE id = ?`, id).Scan(&ima); err != nil {
+		return false, err
+	}
+	if ima > 0 {
+		return false, ErrNijeNacrtZaBrisanje
+	}
+	return false, nil
 }
 
 // ---- registar primatelja ----
@@ -724,13 +780,61 @@ func (r *AktiRepository) upisiIzvornik(ctx context.Context, tx *sql.Tx, iz *Izvo
 	return nil
 }
 
+// ErrAktPromijenjen: ovjeren akt promijenio se otkad je pročitan (drugo
+// poništenje, zamjena skena ili verzija s drugog računala), pa se izmjena
+// ne upisuje preko njega
+var ErrAktPromijenjen = errors.New("akt se u međuvremenu promijenio; otvori ga ponovno i ponovi radnju")
+
+// istaVerzija uzima pravo pisanja u bazu i provjerava da akt ima isto
+// vrijeme izmjene kao kad je pročitan (procitano): tako se poništenje i
+// zamjena skena istog akta ne pregaze. Pravo pisanja uzima prvi upis
+// transakcije, pa se akt do kraja transakcije ne mijenja.
+func istaVerzija(ctx context.Context, tx *sql.Tx, id string, procitano time.Time) error {
+	res, err := tx.ExecContext(ctx, `UPDATE akti SET updated_at = updated_at WHERE id = ?`, id)
+	if err != nil {
+		return fmt.Errorf("provjera verzije akta: %w", err)
+	}
+	n, _ := res.RowsAffected() // SQLite uvijek zna broj promijenjenih redaka
+	if n != 1 {
+		return ErrAktPromijenjen
+	}
+	var sada time.Time
+	if err := tx.QueryRowContext(ctx, `SELECT updated_at FROM akti WHERE id = ?`, id).Scan(&sada); err != nil {
+		return fmt.Errorf("provjera verzije akta: %w", err)
+	}
+	if !sada.Equal(procitano) {
+		return ErrAktPromijenjen
+	}
+	return nil
+}
+
+// SaveAktIstuVerziju upisuje izmjenu ovjerenog akta (poništenje) samo ako se
+// akt nije promijenio otkad je pročitan; procitano je njegov UpdatedAt iz
+// tog čitanja. Inače vraća ErrAktPromijenjen i ništa ne upisuje.
+func (r *AktiRepository) SaveAktIstuVerziju(ctx context.Context, a *models.Akt, procitano time.Time) error {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := istaVerzija(ctx, tx, a.ID, procitano); err != nil {
+		return err
+	}
+	if err := r.upisiAkt(ctx, tx, a); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 // UlogaZamijenjenogSkena je uloga u kojoj akt drži sken koji je zamijenjen:
 // tako stari sken ostaje na čvoru i putuje drugim čvorovima
 const UlogaZamijenjenogSkena = "zamijenjeni sken"
 
 // ZamijeniSken upisuje novi sken kao izvornik i akt sa zapisom zamjene u
-// istoj transakciji. Stari sken ostaje u spremištu, vezan uz akt.
-func (r *AktiRepository) ZamijeniSken(ctx context.Context, a *models.Akt, iz *Izvornik) error {
+// istoj transakciji. Stari sken ostaje u spremištu, vezan uz akt. Kao
+// SaveAktIstuVerziju, ništa ne upisuje kad se akt promijenio otkad je
+// pročitan (procitano).
+func (r *AktiRepository) ZamijeniSken(ctx context.Context, a *models.Akt, iz *Izvornik, procitano time.Time) error {
 	n := len(a.ZamjeneSkena)
 	if n == 0 {
 		return fmt.Errorf("zamjena skena: akt %s nema zapis zamjene", a.Oznaka())
@@ -746,6 +850,9 @@ func (r *AktiRepository) ZamijeniSken(ctx context.Context, a *models.Akt, iz *Iz
 		return err
 	}
 	defer tx.Rollback()
+	if err := istaVerzija(ctx, tx, a.ID, procitano); err != nil {
+		return err
+	}
 	if err := r.upisiIzvornik(ctx, tx, iz); err != nil {
 		return err
 	}
