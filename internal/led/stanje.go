@@ -20,6 +20,8 @@ type TockaPuta struct {
 	// ga pravila vrate na nulu; do danas je jednak FDD-u. Siva crta na
 	// grafikonu.
 	Otapanje float64
+	// Voda je jutarnja temperatura vode toga dana; nil kad je nema.
+	Voda *Voda
 }
 
 // Stanje je procjena leda na postaji za danas.
@@ -45,6 +47,9 @@ type Stanje struct {
 	// Hladno: u prognozi je barem jedan dan ispod nule.
 	Hladno bool
 	Put    []TockaPuta
+	// Voda je zadnja temperatura vode do danas, najviše od jučer; nil kad
+	// je nema. Zbroj ne mijenja.
+	Voda *Voda
 }
 
 // Izracunaj procjenjuje led za svaku postaju iz srednjih dnevnih
@@ -75,6 +80,7 @@ func stanjePostaje(p Postavke, po Postaja, dani []Dan, danas time.Time) Stanje {
 	s.Uzbuna = s.Najvise >= p.PragUzbune
 	s.Hladno = hladnoUPrognozi(dani, i)
 	s.Put = put(dani, f, i)
+	s.Voda = zadnjaVoda(dani, i)
 	return s
 }
 
@@ -130,7 +136,8 @@ func put(dani []Dan, f []float64, i int) []TockaPuta {
 		} else {
 			o = math.Max(0, o-d.Temp)
 		}
-		out[j] = TockaPuta{Datum: d.Datum, FDD: f[j], Temp: d.Temp, Prognoza: d.Prognoza, Otapanje: math.Round(o*10) / 10}
+		out[j] = TockaPuta{Datum: d.Datum, FDD: f[j], Temp: d.Temp, Prognoza: d.Prognoza, Otapanje: math.Round(o*10) / 10,
+			Voda: d.Voda}
 	}
 	return out
 }

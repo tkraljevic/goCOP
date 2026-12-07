@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log"
 	"time"
 )
 
@@ -19,6 +20,12 @@ type Izvor struct {
 	Temperature func(od, do int64) (map[string]map[int64]float64, error)
 	Lokacija    *time.Location
 	Sada        func() time.Time // nil znači time.Now
+	// TemperatureVode vraća mjerenja temperature vode po šifri postaje od
+	// trenutka od, s rangom izvora (upis, telemetrija, HIS2000, susjed); nil
+	// znači da ih nema. Voda se samo pokazuje, zbroj računa zrak.
+	TemperatureVode func(postaje []Postaja, od time.Time) (map[string][]MjerenjeVode, error)
+	// Javi bilježi grešku koja procjenu ne zaustavlja; nil znači log.Printf.
+	Javi func(format string, v ...any)
 }
 
 // Stanja vraća procjenu za postaje; nil kad je procjena isključena ili je
@@ -39,7 +46,28 @@ func (iz *Izvor) Stanja() ([]Stanje, error) {
 	for _, po := range p.Postaje {
 		dani[po.Kod] = DnevneTemperature(sati[KodTocke(po.Kod)], iz.Lokacija, sada.Unix()/3600)
 	}
+	iz.dodajVodu(p, od, dani)
 	return Izracunaj(p, dani, sada), nil
+}
+
+// dodajVodu stavlja uz dane jutarnju temperaturu vode. Zbroj o njoj ne
+// ovisi, pa greška čitanja vode procjenu ne zaustavlja.
+func (iz *Izvor) dodajVodu(p Postavke, od time.Time, dani map[string][]Dan) {
+	if iz.TemperatureVode == nil {
+		return
+	}
+	mjerenja, err := iz.TemperatureVode(p.Postaje, od)
+	if err != nil {
+		javi := iz.Javi
+		if javi == nil {
+			javi = log.Printf
+		}
+		javi("led: temperatura vode: %v", err)
+		return
+	}
+	for kod, d := range dani {
+		uzVodu(d, DnevnaVoda(mjerenja[kod], iz.Lokacija))
+	}
 }
 
 func (iz *Izvor) sada() time.Time {
