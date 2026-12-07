@@ -343,7 +343,7 @@ func (s *VodocuvarService) pripremiZa(ctx context.Context, u *models.User, dan t
 	}
 	d := terenskaDuznost(u)
 	if d == nil {
-		return nil, ErrNijeVodocuvar
+		return s.nacrtIzVremenaDuznosti(ctx, u, dan)
 	}
 	// list za dan koji je prošao više se ne otvara (Odluke (8. 10. 2026.), pitanje 6)
 	if l, err := s.postojeciZaDan(ctx, u.ID.String(), dan); err != nil || l != nil {
@@ -353,6 +353,42 @@ func (s *VodocuvarService) pripremiZa(ctx context.Context, u *models.User, dan t
 		return l, err
 	}
 	return s.noviList(ctx, u, d, dan)
+}
+
+// nacrtIzVremenaDuznosti je nepredan list osobe bez zaduženja vodočuvara
+// (isteklo je, opozvano, ili je osoba otišla iz službe) za dan kad joj je
+// zaduženje vrijedilo: takav list ona i dalje dopunjuje i predaje, da ne
+// ostane nepredan. Nov list bez zaduženja se ne otvara, a ni list za dan
+// nakon prestanka zaduženja ili predan list: tada ErrNijeVodocuvar.
+func (s *VodocuvarService) nacrtIzVremenaDuznosti(ctx context.Context, u *models.User, dan time.Time) (*models.VodocuvarskiList, error) {
+	l, err := s.repo.ZaDan(ctx, u.ID.String(), dan)
+	if err != nil {
+		return nil, err
+	}
+	if l == nil || l.Zakljucen() || !s.bioVodocuvarNaDan(u, l.Datum) {
+		return nil, ErrNijeVodocuvar
+	}
+	s.osvjeziOcitanja(ctx, l)
+	return l, nil
+}
+
+// bioVodocuvarNaDan javlja je li osoba imala zaduženje vodočuvara koje je
+// vrijedilo na dan, po povijesti zaduženja (models.ZaduzenjaUDanu); bez
+// izvora povijesti ili uz grešku čitanja nije
+func (s *VodocuvarService) bioVodocuvarNaDan(u *models.User, dan time.Time) bool {
+	if s.users == nil {
+		return false
+	}
+	povijest, err := s.users.PovijestZaduzenja(u.ID)
+	if err != nil {
+		return false
+	}
+	for _, d := range models.ZaduzenjaUDanu(povijest, dan) {
+		if d.Role == models.RoleWaterGuard {
+			return true
+		}
+	}
+	return false
 }
 
 // osvjeziOcitanja upisuje na nacrt vodostaje koje je vodočuvar očitao od
@@ -882,6 +918,25 @@ func (s *VodocuvarService) vodocuvariZa(ctx context.Context, perms *models.UserP
 var ErrIzvornikNijeOvdje = errors.New("ovjera nije upisana: na ovom računalu nema izvornika lista, PDF-a kakav je predan, a ovjera se upisuje u njega. " +
 	"Ovjeri list na računalu na kojem je predan ili koje prati PDF-ove vodočuvarskog dnevnika")
 
+// ErrListVecOvjeren: list je već ovjeren, pa se ovjera ne upisuje ponovno ni
+// u list ni u izvornik. Ovjeri ga vraća omotanog s imenom i vremenom ovjere.
+var ErrListVecOvjeren = errors.New("list je već ovjeren")
+
+// listVecOvjeren kaže tko je i kad ovjerio list i da se ništa nije promijenilo
+func listVecOvjeren(l *models.VodocuvarskiList) error {
+	return fmt.Errorf("%w (%s, %s). Ništa nije promijenjeno i ne trebaš ga ovjeravati ponovno",
+		ErrListVecOvjeren, l.Potvrdio, l.PotvrdenoAt.In(models.Zagreb).Format("2. 1. 2006. u 15:04"))
+}
+
+// vecOvjeren je odgovor na ovjeru već ovjerenog lista: tko list ne smije
+// ovjeriti dobiva ErrUnauthorized, a ostali tko je i kad list ovjerio
+func (s *VodocuvarService) vecOvjeren(perms *models.UserPermissions, l *models.VodocuvarskiList) error {
+	if !s.SmijeOvjeriti(perms, l) {
+		return ErrUnauthorized
+	}
+	return listVecOvjeren(l)
+}
+
 // Ovjeri potvrđuje list (SmijeOvjeriti). umjesto je potvrda da osoba list
 // ovjerava umjesto rukovoditelja branjenog područja (OvjeravaUmjesto).
 func (s *VodocuvarService) Ovjeri(ctx context.Context, perms *models.UserPermissions, u *models.User, id string, umjesto bool) (*models.VodocuvarskiList, error) {
@@ -896,7 +951,9 @@ func (s *VodocuvarService) Ovjeri(ctx context.Context, perms *models.UserPermiss
 		return nil, fmt.Errorf("vodočuvar list još nije predao")
 	}
 	if l.Potvrden() {
-		return l, nil
+		// ovjera se ne upisuje ponovno, ni u izvornik: ni dvostrukim klikom
+		// ni od druge osobe
+		return nil, s.vecOvjeren(perms, l)
 	}
 	if err := s.provjeriOvjeritelja(ctx, perms, l, umjesto); err != nil {
 		return nil, err

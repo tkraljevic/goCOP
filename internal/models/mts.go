@@ -410,6 +410,10 @@ type Stanje struct {
 	IzdaloID    string    `json:"-"`
 	IzdaloNaziv string    `json:"-"`
 	Od          time.Time `json:"-"`
+
+	// Samo na terenu: obrana uz koju ondje stoji sva roba retka; prazno kad
+	// je roba bez obrane ili više obrana
+	JournalID string `json:"-"`
 }
 
 // NaslovMjesta je mjesto na terenu bez slobodnog opisa, za naslov kartice

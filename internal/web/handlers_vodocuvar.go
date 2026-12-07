@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html/template"
 	"net/http"
@@ -553,17 +554,11 @@ func (h *VodocuvarHandler) HandleRadnja(w http.ResponseWriter, r *http.Request) 
 	poruka := ""
 	switch r.FormValue("radnja") {
 	case "ovjeri":
-		var potpisnik *potpis.Potpisnik
-		if potpisnik, err = h.potpisnikZa(r, u, r.FormValue("lozinka")); err != nil {
-			break
-		}
-		var l *models.VodocuvarskiList
-		if l, err = s.Ovjeri(r.Context(), perms, u, id, r.FormValue("umjesto") == "1"); err == nil {
-			err = h.izvornikOvjere(r.Context(), s, perms, l, potpisnik)
-		}
-		poruka = "List je ovjeren."
-		if potpisnik != nil {
-			poruka = "List je ovjeren i elektronički potpisan tvojim ključem."
+		poruka, err = h.ovjeriList(r, s, perms, u, id)
+		if errors.Is(err, service.ErrListVecOvjeren) {
+			// list je već ovjeren: samo obavijest, izvornik se ne dira
+			redirectWith(w, r, natrag, "success", err.Error())
+			return
 		}
 	case "parafiraj":
 		if !h.pristup(w, u) {
@@ -583,6 +578,26 @@ func (h *VodocuvarHandler) HandleRadnja(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	redirectWith(w, r, natrag, "success", poruka)
+}
+
+// ovjeriList ovjerava list i upisuje ovjeru u izvornik, a vraća poruku za
+// stranicu. Za već ovjeren list vraća ErrListVecOvjeren i ništa ne mijenja.
+func (h *VodocuvarHandler) ovjeriList(r *http.Request, s *service.VodocuvarService, perms *models.UserPermissions, u *models.User, id string) (string, error) {
+	potpisnik, err := h.potpisnikZa(r, u, r.FormValue("lozinka"))
+	if err != nil {
+		return "", err
+	}
+	l, err := s.Ovjeri(r.Context(), perms, u, id, r.FormValue("umjesto") == "1")
+	if err != nil {
+		return "", err
+	}
+	if err := h.izvornikOvjere(r.Context(), s, perms, l, potpisnik); err != nil {
+		return "", err
+	}
+	if potpisnik != nil {
+		return "List je ovjeren i elektronički potpisan tvojim ključem.", nil
+	}
+	return "List je ovjeren.", nil
 }
 
 // HandleUpis upisuje bilješku rukovoditelja u dnevnik vodočuvara

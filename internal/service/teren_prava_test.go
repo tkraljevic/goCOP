@@ -84,11 +84,12 @@ func TestDvojnaDuznostNeOvjeravaSvoje(t *testing.T) {
 		{Role: models.RoleAreaDeputy, ScopeType: models.ScopeArea, SectorID: &k.sektor, AreaID: &k.p1, IsActive: true},
 	}}
 	perms := models.NewUserPermissions(*marko)
-	predaj := func(u *models.User) *models.VodocuvarskiList {
+	// list je po vodočuvaru i danu: tko predaje dva lista, predaje ih za dva dana
+	predaj := func(u *models.User, prijeDana int) *models.VodocuvarskiList {
 		t.Helper()
 		kad := vs.sada()
 		l := &models.VodocuvarskiList{UserID: u.ID.String(), Ime: u.FullName, Sektor: k.sektor, AreaID: k.p1,
-			Datum: kad.AddDate(0, 0, -1), Broj: 1, Od: "07:00", Do: "15:00", Opis: "obilazak nasipa", PredanoAt: &kad}
+			Datum: kad.AddDate(0, 0, -prijeDana), Broj: 1, Od: "07:00", Do: "15:00", Opis: "obilazak nasipa", PredanoAt: &kad}
 		if err := k.o.repo.Save(ctx, l); err != nil {
 			t.Fatal(err)
 		}
@@ -107,7 +108,7 @@ func TestDvojnaDuznostNeOvjeravaSvoje(t *testing.T) {
 	if vs.SmijeOvjeriti(nil, k.listPere) || vs.SmijeOvjeriti(perms, nil) {
 		t.Error("ovjera bez osobe ili bez lista")
 	}
-	svoj := predaj(marko)
+	svoj := predaj(marko, 1)
 	if vs.SmijeOvjeriti(perms, svoj) {
 		t.Error("nudi ovjeru vlastitog lista")
 	}
@@ -129,7 +130,7 @@ func TestDvojnaDuznostNeOvjeravaSvoje(t *testing.T) {
 	}
 
 	// kontrola: isti zamjenik ovjerava list i rješava prijavu Pere
-	if l, err := vs.Ovjeri(ctx, perms, marko, predaj(k.pero).ID, false); err != nil || !l.Potvrden() {
+	if l, err := vs.Ovjeri(ctx, perms, marko, predaj(k.pero, 1).ID, false); err != nil || !l.Potvrden() {
 		t.Errorf("ovjera tuđeg lista: %+v %v", l, err)
 	}
 	if p, err := prijave.Rijesi(ctx, perms, marko, objavi(k.pero).ID); err != nil || p.Status != models.PrijavaRijesena {
@@ -152,7 +153,7 @@ func TestDvojnaDuznostNeOvjeravaSvoje(t *testing.T) {
 	if !vs.SmijeVidjeti(admin, svoj) {
 		t.Error("globalni administrator više ne čita svoj list")
 	}
-	if l, err := vs.Ovjeri(ctx, admin, marko, predaj(k.pero).ID, false); err != nil || !l.Potvrden() {
+	if l, err := vs.Ovjeri(ctx, admin, marko, predaj(k.pero, 2).ID, false); err != nil || !l.Potvrden() {
 		t.Errorf("globalni administrator ne ovjerava tuđi list: %+v %v", l, err)
 	}
 }
