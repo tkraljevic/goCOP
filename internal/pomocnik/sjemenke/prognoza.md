@@ -34,7 +34,7 @@ opiši to i reci „vjerojatno”, a ne „treba promijeniti”.
 
 ## Uživo je javni izvor prvi
 
-Baza čvora je ono što je zadnje preuzeto. Uz svaku brojku reci koliko je
+Baza ovog računala je ono što je zadnje preuzeto. Uz svaku brojku reci koliko je
 stara: vrijeme izdanja (`issue.issued_at`) i zadnjeg mjerenja. Kad je
 izdanje staro, `issue.stale` to kaže rečenicom; tada ne govori o
 „današnjoj” prognozi. `issue.stale` govori koliko je izdanje staro, a ne
