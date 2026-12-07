@@ -710,7 +710,7 @@ type KandidatKrajnosti struct {
 type KandidatiKrajnosti struct {
 	Letva            string
 	Najvisa, Najniza []KandidatKrajnosti
-	IzvanRaspona     int
+	IzvanRaspona     int // preuzeta očitanja izvan općeg raspona; ručna se ne broje
 }
 
 // KandidatiKrajnosti vraća kandidate krajnosti letve; prazno kad letve ili
@@ -721,9 +721,10 @@ func (r *ReadingRepository) KandidatiKrajnosti(ctx context.Context, stationID st
 	}
 	out := KandidatiKrajnosti{Letva: r.sifraPostaje(ctx, stationID)}
 	od, do := models.RasponVodostaja(models.JeLetvaAkumulacijeHEP(out.Letva))
+	// ručni upis izvan raspona nije kvar mjernog uređaja, pa se ne broji
 	errIzvan := r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM readings
-		WHERE station_id = ? AND level_cm IS NOT NULL AND (level_cm < ? OR level_cm > ?)`,
-		stationID, od, do).Scan(&out.IzvanRaspona)
+		WHERE station_id = ? AND level_cm IS NOT NULL AND (level_cm < ? OR level_cm > ?) AND source <> ?`,
+		stationID, od, do, models.ReadingSourceManual).Scan(&out.IzvanRaspona)
 	var errVisa, errNiza error
 	out.Najvisa, errVisa = r.kandidatiKrajnosti(ctx, stationID, models.ExtremeMax, "DESC", od, do, n)
 	out.Najniza, errNiza = r.kandidatiKrajnosti(ctx, stationID, models.ExtremeMin, "ASC", od, do, n)
