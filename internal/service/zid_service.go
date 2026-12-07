@@ -777,8 +777,8 @@ func (c *opisivac) zapisDnevnika(d *Dogadjaj, v ledger.Version, nova bool) bool 
 	if json.Unmarshal(v.Payload, &e) != nil || v.Archived {
 		return false
 	}
-	j := c.journal(e.JournalID)
-	if j == nil || j.Kind != models.JournalKindDefense {
+	j := c.dnevnikZaZapise(e.JournalID)
+	if j == nil {
 		return false
 	}
 	d.Sektor, d.Tko, d.Link = j.CentarSektor, e.UserName, "/dnevnici/"+e.JournalID
@@ -803,6 +803,17 @@ func (c *opisivac) zapisDnevnika(d *Dogadjaj, v ledger.Version, nova bool) bool 
 	return d.Naslov != ""
 }
 
+// dnevnikZaZapise je dnevnik COP-a čiji zapisi stoje na zidu, nil za drugi
+// dnevnik. Zapisi prijepisa iz uveza nisu događanja: za uvoz stoji jedan
+// redak uz dnevnik (dnevnikCOPa).
+func (c *opisivac) dnevnikZaZapise(id string) *models.Journal {
+	j := c.journal(id)
+	if j == nil || j.Kind != models.JournalKindDefense || j.Reconstruction {
+		return nil
+	}
+	return j
+}
+
 // skratiZaZid: redak zida nosi najviše 220 znakova teksta zapisa
 func skratiZaZid(tekst string) string {
 	if len([]rune(tekst)) > 220 {
@@ -821,11 +832,19 @@ func (c *opisivac) dnevnikCOPa(d *Dogadjaj, v ledger.Version, nova bool) bool {
 		return false
 	}
 	d.Sektor, d.Link = j.CentarSektor, "/dnevnici/"+j.ID
+	if j.Reconstruction {
+		return c.uvozPrijepisa(d, j, nova)
+	}
 	if nova {
 		d.Naslov, d.Tekst, d.Vazno = "Otvoren dnevnik COP-a", j.DisplayTitle(), true
 		return true
 	}
-	prije := c.prethodniDnevnik(v.Supersedes)
+	return promjenaDnevnika(d, j, c.prethodniDnevnik(v.Supersedes))
+}
+
+// promjenaDnevnika: izmjena dnevnika COP-a na zidu je samo ovjera i
+// zaključenje, prema dnevniku iz verzije koju je zamijenila
+func promjenaDnevnika(d *Dogadjaj, j, prije models.Journal) bool {
 	switch {
 	case j.Ovjeren() && !prije.Ovjeren():
 		d.Naslov, d.Tekst, d.Tko = "Ovjeren dnevnik COP-a", j.DisplayTitle(), j.Zakljucio
@@ -833,6 +852,31 @@ func (c *opisivac) dnevnikCOPa(d *Dogadjaj, v ledger.Version, nova bool) bool {
 		d.Naslov, d.Tekst = "Zaključen dnevnik COP-a", j.DisplayTitle()
 	default:
 		return false
+	}
+	return true
+}
+
+// uvozPrijepisa: prijepis starog dnevnika iz uveza na zidu je samo uvoz,
+// jednim retkom, a ne svaki prepisani zapis pod danom uvoza. Redak kaže
+// koliko je u dnevniku zapisa, jer se zapisi u Događanjima ne prikazuju.
+func (c *opisivac) uvozPrijepisa(d *Dogadjaj, j models.Journal, nova bool) bool {
+	if !nova {
+		return false
+	}
+	naslov := strings.TrimSuffix(j.DisplayTitle(), ".") + "."
+	d.Naslov, d.Tekst = "Uvezen prijepis starog dnevnika", naslov+" Zapisi se čitaju u dnevniku, ne u Događanjima."
+	if c.s.journals == nil {
+		return true
+	}
+	// bez broja zapisa redak samo ne kaže koliko ih je
+	if zapisi, err := c.s.journals.EntriesForJournal(c.ctx, j.ID); err == nil {
+		n := 0
+		for _, e := range zapisi {
+			if !e.Voided {
+				n++
+			}
+		}
+		d.Tekst = fmt.Sprintf("%s Zapisa iz uveza: %d. Čitaju se u dnevniku, ne u Događanjima.", naslov, n)
 	}
 	return true
 }
