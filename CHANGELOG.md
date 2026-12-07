@@ -4,6 +4,53 @@ Verzije prate [shemu iz administratorskih uputa](docs/INSTALACIJA.md#8-verzije):
 `0.y.x` od `0.1.0` (`v0.1.0-beta`), stabilno `z.y.x` od `1.0.0` (`v1.0.0`).
 Alfa traje dok se ne zaokruže funkcionalnosti koje program treba imati.
 
+## 0.0.80-alfa — 7. 12. 2026.
+
+Ispravci i jasniji natpisi nakon 0.0.79-alfa: protok prati ispravak
+vodostaja po ručnom očitanju, prognoza više ne stoji zbog jedne letve bez
+podataka, a pomoćnik bolje čita prognozu i očitanja. Baza i razmjena se ne
+mijenjaju; razmjena s 0.0.79-alfa ide kao i dosad. Prvo se nadograđuje
+računalo koje preuzima vodostaje i izdaje prognozu.
+
+- **Protok po ispravku.** Kad se vodostaj mjernog uređaja ispravi po ručnom
+  očitanju, protok iz krivulje računa se iz ispravljenog vodostaja. Kad
+  letva ima našu krivulju, njezin protok zamjenjuje protok izvora, a izvorni
+  broj ostaje u bilješci. Pločica Protok na stranici letve više ne piše
+  „izmjereno” uz protok izračunat iz krivulje.
+- **Prognoza.** Letva bez svježih podataka više od 12 sati više ne drži
+  izdanje svih letvi na satu svog zadnjeg mjerenja; nakon dva tjedna krug
+  prognoze više ne javlja grešku. Najviši i najniži vodostaj iz očitanja ne
+  uzimaju očitanja mjernog uređaja u kvaru. Komárom i Budimpešta bez
+  dnevnog modela više ne pišu „zajedno”, a crtica u tablici kaže zašto
+  prognoze nema.
+- **Arhiva.** Isti ulaz uvijek daje isti spoj, do zadnje znamenke. Spoj
+  veličine kojoj je maknut jedini niz više ne ostaje. Sat višeg vrha i dan
+  krajnosti računaju se po našem vremenu, ne dva sata ranije ljeti. Svježa
+  arhiva ne staje zbog letve s greškom i ne odgađa sve letve za sat kad
+  naiđe na gradnju kišomjera, nego pričeka da ta letva završi.
+- **Održavanje.** Noćno sažimanje baze više ne promaši termin zbog satnog
+  kruga. Uz obrisane stare kopije baze brišu se i njihove pomoćne
+  datoteke (`-wal`, `-shm`), i one koje su ostale od ranije. Preglednik koji napusti Očitanja prije učitavanja više
+  ne ostavlja retke greške u dnevniku.
+- **Natpisi.** Mjesto mjerenja svugdje se zove letva. Svugdje piše „stadij
+  obrane”, a mirno stanje je „preventivna obrana”. Zapis u dnevniku se
+  poništava, ne stornira. Gumbi na dnevnom listu, u dnevniku COP-a i u
+  Događanjima kažu što otvaraju ili brišu. Kartica dionice objašnjava
+  kratice pragova. Naslovna ima jasnije poveznice i karticu „Čeka tebe”;
+  dužnost bez upisanog područja ili sektora dobiva kartice i traku koja kaže
+  što fali.
+- **Obrazac dionice.** Spremanje više ne upisuje obalu poddionice
+  objektima bez obale, pa most ili propust ostaje uz obje obale. Novi
+  redak odmah nudi obalu, a gumb „Dodaj objekt ispod” umeće ga ispod
+  svojega retka.
+- **Pomoćnik.** Alati kažu koliko je staro zadnje očitanje i kasni li,
+  promjenu za 24 sata, trend i udaljenost do praga, prag i pojas prognoze,
+  prošli vrh, dan riječima, led po zbroju hladnoće i obalu dionice, pa ih
+  model ne mora sam računati. Granica upita na `/mcp` broji se po osobi, a
+  jedan zahtjev više ne može nositi niz poziva.
+- **Pomoć i upute.** Što je novo od 0.0.72, prijelaz praga i skok u
+  stepenicama kako ih program sad radi, natpisi u uputama kao u programu.
+
 ## 0.0.79-alfa — 4. 12. 2026.
 
 Dnevni poslovi više se ne ponavljaju poslije ponovnog pokretanja, brisanje
