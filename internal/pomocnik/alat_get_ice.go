@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"time"
 
@@ -25,15 +26,13 @@ type StanjeLeda struct {
 func alatGetIce(iz IzvoriPrognoze) Alat {
 	return Alat{
 		Ime: "get_ice",
-		Opis: "Prognoza leda na Dunavu i Dravi kao stranica Prognoze › Led: za svaku postaju zbroj hladnih dana " +
-			"(FDD) danas i stanje leda, vjerojatnost leda i ledostaja u tom stanju (zime 1947.–1979.), najveći " +
-			"zbroj u prognozi za 8 dana i dan kad ga doseže, motrenje i uzbuna po pragovima, srednje dnevne " +
-			"temperature po danima i zadnja ledena pojava upisana uz očitanje letve. Koliko dana prognoze ide u " +
-			"najveći zbroj kaže forecast_days. Postaja bez današnjih temperatura nema fdd_today ni max_fdd_8_days: " +
-			"zbroj za danas nije poznat. Po izboru samo jedna postaja.",
+		Opis: "Zovi za prognozu leda na Dunavu i Dravi; estimated_state i fdd_watch su procjena i motrenje po zbroju " +
+			"hladnoće, ne opažen led ni proglašena obrana (opaženi led je last_observation). Postaja s " +
+			"has_temperatures_today false nema zbroja (nije poznat, nije nula), a led upisan uz očitanje letve kroz " +
+			"razdoblje daje get_readings.",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
-			`"station":{"type":"string","description":"šifra ili ime postaje leda, npr. Batina; zadano sve postaje"}},` +
+			`"station":{"type":"string","description":"postaja leda (npr. Batina) ili rijeka (Dunav, Drava) za sve njezine postaje; zadano sve"}},` +
 			`"additionalProperties":false}`),
 		Izvedi: iz.getIce,
 	}
@@ -67,7 +66,7 @@ type PostajaLedJa struct {
 	HasToday bool     `json:"has_temperatures_today"`
 	Today    string   `json:"today,omitempty"`
 	FDD      *float64 `json:"fdd_today,omitempty"` // bez današnjih temperatura nepoznat, ne 0 (i MaxFDD)
-	State    string   `json:"state,omitempty"`
+	State    string   `json:"estimated_state,omitempty"`
 	Sentence string   `json:"state_sentence,omitempty"`
 	// postoci su udio dana s ledom i ledostajem u istom stanju; uzvodna
 	// postaja ih nema
@@ -75,9 +74,9 @@ type PostajaLedJa struct {
 	IceCoverPct *int           `json:"ice_cover_probability_pct,omitempty"`
 	MaxFDD      *float64       `json:"max_fdd_8_days,omitempty"`
 	MaxFDDDay   string         `json:"max_fdd_day,omitempty"`
-	MaxState    string         `json:"max_state,omitempty"`
-	Watch       bool           `json:"watch"`
-	WatchFrom   string         `json:"watch_from,omitempty"`
+	MaxState    string         `json:"estimated_max_state,omitempty"`
+	Watch       bool           `json:"fdd_watch"`
+	WatchFrom   string         `json:"fdd_watch_from,omitempty"`
 	Alarm       bool           `json:"ice_cover_alarm"`
 	ColdAhead   bool           `json:"below_zero_in_forecast"`
 	States      []RazredLedaJa `json:"states,omitempty"`
@@ -97,9 +96,13 @@ type DanLedaJa struct {
 	Date     string  `json:"date"`
 	TempC    float64 `json:"mean_temp_c"`
 	FDD      float64 `json:"fdd"`
-	State    string  `json:"state"`
+	State    string  `json:"estimated_state"`
 	Forecast bool    `json:"forecast,omitempty"`
 }
+
+// procjenaLeda stoji ispred rečenice o stanju: stanje je procjena iz
+// zbroja hladnoće, a ne led opažen na rijeci
+const procjenaLeda = "Po zbroju hladnoće: "
 
 // daniLedaUnatrag je koliko prošlih dana odgovor nosi uz prognozu
 const daniLedaUnatrag = 6
@@ -135,24 +138,40 @@ func (iz IzvoriPrognoze) getIce(ctx context.Context, _ Korisnik, ulaz json.RawMe
 	return out, nil
 }
 
-// odabranaStanjaLeda su sva stanja, ili samo postaja zadana šifrom ili
-// imenom (bez kvačica i velikih slova)
+// odabranaStanjaLeda su sva stanja, samo postaja zadana šifrom ili
+// imenom, ili sve postaje zadane rijeke (bez kvačica i velikih slova)
 func odabranaStanjaLeda(stanja []led.Stanje, postaja string) ([]led.Stanje, error) {
-	if strings.TrimSpace(postaja) == "" {
+	if strings.TrimSpace(postaja) == "" || len(stanja) == 0 {
 		return stanja, nil
 	}
 	k := kljucImena(postaja)
-	var imena []string
+	var rijeke []led.Stanje
 	for _, s := range stanja {
 		if s.Postaja.Kod == strings.TrimSpace(postaja) || kljucImena(s.Postaja.Naziv) == k {
 			return []led.Stanje{s}, nil
 		}
-		imena = append(imena, s.Postaja.Naziv)
+		if kljucImena(s.Postaja.Rijeka) == k {
+			rijeke = append(rijeke, s)
+		}
 	}
-	if len(stanja) == 0 {
-		return nil, nil
+	if len(rijeke) > 0 {
+		return rijeke, nil
 	}
-	return nil, fmt.Errorf("postaja leda %q ne postoji; postaje su: %s", postaja, strings.Join(imena, ", "))
+	imena, tokovi := popisPostajaLeda(stanja)
+	return nil, upita("Postaje leda „%s” nema. Postaje su: %s. Postaje leda imaju samo rijeke %s. "+
+		"Pozovi ponovno s postajom, s jednom od tih rijeka ili bez station.", postaja, imena, tokovi)
+}
+
+// popisPostajaLeda: imena postaja i rijeke koje imaju postaje, redom
+func popisPostajaLeda(stanja []led.Stanje) (imena, rijeke string) {
+	var p, r []string
+	for _, s := range stanja {
+		p = append(p, s.Postaja.Naziv)
+		if !slices.Contains(r, s.Postaja.Rijeka) {
+			r = append(r, s.Postaja.Rijeka)
+		}
+	}
+	return strings.Join(p, ", "), strings.Join(r, " i ")
 }
 
 // postajaLedJa slaže postaju za odgovor
@@ -164,7 +183,7 @@ func postajaLedJa(s led.Stanje, opazanje string) PostajaLedJa {
 		return out
 	}
 	out.Today, out.FDD = datumLedaJa(s.Dan), new(desetinka(s.FDD))
-	out.State, out.Sentence = led.Razredi[s.Razred].Naziv, po.Recenica(s.Razred)
+	out.State, out.Sentence = led.Razredi[s.Razred].Naziv, procjenaLeda+po.Recenica(s.Razred)
 	if !po.Uzvodna {
 		out.IcePct, out.IceCoverPct = new(postotak(s.PLed)), new(postotak(s.PLedostaj))
 	}

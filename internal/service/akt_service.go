@@ -190,7 +190,7 @@ func (s *AktService) Pripremi(ctx context.Context, perms *models.UserPermissions
 		return nil, fmt.Errorf("odaberi uspostavu ili prekid")
 	}
 	if !z.Stupanj.InForce() {
-		return nil, fmt.Errorf("odaberi stupanj obrane")
+		return nil, fmt.Errorf("odaberi stadij obrane")
 	}
 	id, err := uuid.Parse(z.StationID)
 	if err != nil {
@@ -419,7 +419,7 @@ func ulogaCOPa(r models.Role) bool {
 
 // tkoSastavlja je poruka osobi koja nacrt akta ne smije sastaviti
 func tkoSastavlja(sektor string) string {
-	return "nacrt akta o stupnju obrane sastavlja Centar obrane od poplava sektora " + sektor +
+	return "nacrt akta o stadiju obrane sastavlja Centar obrane od poplava sektora " + sektor +
 		": voditelj centra, njegov zamjenik ili dežurni operater"
 }
 
@@ -1396,7 +1396,7 @@ func (s *AktService) aktKojiSePrekida(ctx context.Context, a *models.Akt, id str
 			return &kandidati[i], nil
 		}
 	}
-	return nil, fmt.Errorf("odabrani akt nije ovjereni, neponišteni, neprekinuti akt o uspostavi istog stupnja po vodomjeru %s u %s %d",
+	return nil, fmt.Errorf("odabrani akt nije ovjereni, neponišteni, neprekinuti akt o uspostavi istog stadija po vodomjeru %s u %s %d",
 		a.StationName, models.Terms().Get("bp"), a.AreaID)
 }
 

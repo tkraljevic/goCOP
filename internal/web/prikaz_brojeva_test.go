@@ -363,9 +363,10 @@ func TestObrazacDioniceIdeRedomPrivitka(t *testing.T) {
 	}
 }
 
-// Obrazac dionice nosi tablice sa sedam stupaca pa dobiva punu širinu; redak
-// objekta ima tri stupca — obalu i vrstu stacionaže izvodi iz poddionice i
-// zapisa — a "na nasipu" je izbornik nasipa, ne slobodan tekst.
+// Obrazac dionice nosi tablice sa sedam stupaca pa dobiva punu širinu; obala
+// i vrsta stacionaže objekta nisu stupci nego blok ispod retka, otvoren u
+// novom retku i kad odstupaju od poddionice, a "na nasipu" je izbornik
+// nasipa, ne slobodan tekst.
 func TestObrazacDioniceSiriIObjektiUTriStupca(t *testing.T) {
 	html := iscrtaj(t, "section_form.html", SectionPageData{
 		CurrentUser: &models.User{FullName: "Provjera"},
@@ -384,7 +385,7 @@ func TestObrazacDioniceSiriIObjektiUTriStupca(t *testing.T) {
 		t.Error("„na nasipu\" nije izbornik")
 	}
 	if !strings.Contains(obj, `data-role="obj-extra" hidden`) {
-		t.Error("obala i vrsta stacionaže moraju biti skrivene dok ne odstupaju")
+		t.Error("blok obale i vrste stacionaže u predlošku mora biti skriven; otvara ga skripta")
 	}
 	glava := izmedju(html, `<div class="rows-obj">`, `<div data-role="obj-rows">`)
 	for _, ne := range []string{"<div>Obala</div>", "<div>Po</div>"} {
@@ -2165,7 +2166,7 @@ func TestObrazacPostajeNudiSvaPolja(t *testing.T) {
 	// Obrazac nosi tablice s osam stupaca; u uskoj kartici se prelijevaju
 	// preko ruba, pa mora biti širok.
 	if !strings.Contains(html, `class="form-page form-wide"`) {
-		t.Error("obrazac postaje nije širok — redci ekstrema će se prelijevati")
+		t.Error("obrazac letve nije širok — redci ekstrema će se prelijevati")
 	}
 }
 

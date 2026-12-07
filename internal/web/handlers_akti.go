@@ -274,7 +274,7 @@ func (h *AktiHandler) ShowForm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !data.SmijeSastavljati {
-		redirectWith(w, r, "/akti", "error", "Nacrt akta o stupnju obrane sastavlja Centar obrane od poplava: voditelj centra, njegov zamjenik ili dežurni operater.")
+		redirectWith(w, r, "/akti", "error", "Nacrt akta o stadiju obrane sastavlja Centar obrane od poplava: voditelj centra, njegov zamjenik ili dežurni operater.")
 		return
 	}
 	q := r.URL.Query()

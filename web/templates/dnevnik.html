@@ -59,7 +59,7 @@
 
 {{if .Gaps}}
 <div class="alert alert-danger">
-  {{icon "triangle-alert"}} U nizu rednih brojeva upisa nedostaju: {{range $i, $n := .Gaps}}{{if $i}}, {{end}}{{$n}}{{end}}. Upisi se ne brišu nego storniraju, pa ovo treba provjeriti.
+  {{icon "triangle-alert"}} U nizu rednih brojeva upisa nedostaju: {{range $i, $n := .Gaps}}{{if $i}}, {{end}}{{$n}}{{end}}. Upisi se ne brišu, nego poništavaju, pa ovo treba provjeriti.
 </div>
 {{end}}
 

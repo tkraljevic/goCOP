@@ -23,7 +23,7 @@
     </div>
     {{if not .Station.HasUsableThresholds}}
     <p class="page-desc mt-1 mb-0">Nijedan prag nije upisan u centimetrima, pa se
-      stupanj obrane za ovu postaju ne računa automatski.</p>
+      stadij obrane za ovu letvu ne računa automatski.</p>
     {{end}}
 
   </div>
@@ -97,6 +97,7 @@
       </div>
       {{end}}
     </div>
+    {{with $.KrajnostiIzostavljeno}}<p class="reading-meta mt-2 mb-0">{{.}}</p>{{end}}
     {{if $.VisiVrh}}
     <p class="reading-meta mt-2 mb-0">Na kulminaciji dojave ne stoje jedno na drugome:
       <strong>{{$.VisiVrh.Izvor}}</strong> bilježi <strong>{{brojHRf $.VisiVrh.Vrijednost 0}} cm</strong>

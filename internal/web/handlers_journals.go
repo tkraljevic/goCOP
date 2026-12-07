@@ -959,10 +959,10 @@ func (h *JournalsHandler) HandleVoidEntry(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if j.CentarSektor != "" {
-		redirectWith(w, r, back+"#novi-zapis", "success", "Zapis je storniran; ostaje u dnevniku s razlogom.")
+		redirectWith(w, r, back+"#novi-zapis", "success", "Zapis je poništen; ostaje u dnevniku s razlogom.")
 		return
 	}
-	redirectWith(w, r, back+"#upisi", "success", "Upis je storniran; ostaje na listu s razlogom.")
+	redirectWith(w, r, back+"#upisi", "success", "Upis je poništen; ostaje na listu s razlogom.")
 }
 
 // HandleTaskStatus mijenja stanje naloga

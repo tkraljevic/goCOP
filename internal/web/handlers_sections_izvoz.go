@@ -73,7 +73,7 @@ func KnjigaDionice(d SectionPageData, z ZaglavljeIzvoza) *xlsxw.Knjiga {
 		mjere = append(mjere, "nasipa "+models.FormatKm(sec.EmbankmentLength())+" km")
 	}
 	mjere = append(mjere, fmt.Sprintf("%d %s, %d %s, %d %s", len(d.Parts), models.UzBrojHR(len(d.Parts), "poddionica", "poddionice", "poddionica"),
-		sec.GaugeCount(), models.UzBrojHR(sec.GaugeCount(), "vodomjer", "vodomjera", "vodomjera"), sec.ObjectCount(), models.UzBrojHR(sec.ObjectCount(), "objekt", "objekta", "objekata")))
+		sec.GaugeCount(), models.UzBrojHR(sec.GaugeCount(), "letva", "letve", "letava"), sec.ObjectCount(), models.UzBrojHR(sec.ObjectCount(), "objekt", "objekta", "objekata")))
 	polje("Mjere", strings.Join(mjere, " · "))
 	polje("Obrana koja traje", obranaUKnjizi(d))
 	if d.Gauge != nil {
@@ -112,12 +112,12 @@ func KnjigaDionice(d SectionPageData, z ZaglavljeIzvoza) *xlsxw.Knjiga {
 		}
 
 		// vodomjeri s pragovima
-		red(map[int]xlsxw.Celija{0: B("Mjerodavni vodomjeri", xlsxw.TablicaPod)}, [][2]int{{0, stupaca - 1}})
+		red(map[int]xlsxw.Celija{0: B("Mjerodavne letve", xlsxw.TablicaPod)}, [][2]int{{0, stupaca - 1}})
 		if len(p.LetveBlokovi) == 0 && len(p.Criteria) == 0 {
-			polje("", "Bez mjerodavnog vodomjera iz registra.")
+			polje("", "Bez mjerodavne letve iz registra.")
 		}
 		if len(p.LetveBlokovi) > 0 {
-			r := red(map[int]xlsxw.Celija{0: B("vodomjer", xlsxw.Zaglavlje), 1: B("stacionaža", xlsxw.Zaglavlje), 2: B("P (cm)", xlsxw.Zaglavlje), 3: B("R (cm)", xlsxw.Zaglavlje), 4: B("I (cm)", xlsxw.Zaglavlje),
+			r := red(map[int]xlsxw.Celija{0: B("letva", xlsxw.Zaglavlje), 1: B("stacionaža", xlsxw.Zaglavlje), 2: B("P (cm)", xlsxw.Zaglavlje), 3: B("R (cm)", xlsxw.Zaglavlje), 4: B("I (cm)", xlsxw.Zaglavlje),
 				5: B("IS (cm)", xlsxw.Zaglavlje), 6: B("kota nule (m n.m.)", xlsxw.Zaglavlje), 7: B("zabilježeni ekstremi", xlsxw.Zaglavlje)}, nil)
 			l.Visina(r, 28)
 		}
@@ -261,7 +261,7 @@ func ugrozenoPoZupanijamaTekst(z []UgrozenaZupanija) string {
 			var nas []string
 			for _, n := range op.Naselja {
 				if n.CijelaOpcina {
-					nas = append(nas, "cijela jedinica")
+					nas = append(nas, op.Cijela())
 				} else {
 					nas = append(nas, n.Naziv)
 				}
@@ -292,7 +292,7 @@ func obranaUKnjizi(d SectionPageData) string {
 		return t
 	}
 	if d.OpenEpisode == nil || d.StanjeObrane.IzAkata {
-		return "nije proglašena"
+		return "Preventivna obrana: nije proglašen nijedan stadij"
 	}
 	e := d.OpenEpisode
 	t := models.StadijKratica(e.Phase) + " — " + e.Phase.Label() + ", na snazi od " + e.StartedAt.In(models.Zagreb).Format("02.01.2006.") + fmt.Sprintf(", %d. dan", e.Days())

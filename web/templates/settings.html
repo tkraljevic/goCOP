@@ -68,10 +68,12 @@
   </div>
   {{end}}
 
+  {{if .Permissions.IsGlobalAdmin}}
   <div class="card">
     <h2>Knjiga verzija</h2>
     <p class="desc">Koliko verzija ima koja vrsta zapisa, sažimanje knjige i povrat prostora na disku su na stranici <a href="/administracija/baza">Održavanje baze</a>.</p>
   </div>
+  {{end}}
 
 </div>
 <div class="rac-stupac">
@@ -246,7 +248,7 @@
           <input type="password" id="pair-lozinka" class="form-control" autocomplete="current-password" style="max-width:220px;">
         </div>{{end}}
         <div class="actions">
-          <button type="button" class="btn btn-primary" onclick="pairConfirm(true)">Kod se podudara — upari</button>
+          <button type="button" class="btn btn-primary" onclick="pairConfirm(true)">Kod se podudara, upari</button>
           <button type="button" class="btn btn-secondary" onclick="pairConfirm(false)">Odbij</button>
         </div>
       </div>
