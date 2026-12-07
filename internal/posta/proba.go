@@ -29,16 +29,19 @@ import (
 type ProbniPosluzitelj struct {
 	Korisnik, Lozinka string
 	Odbij             []string // adrese koje odbija
-	ln                net.Listener
-	cert              tls.Certificate
-	klijent           *tls.Config
-	web               *httptest.Server  // probni EWS umjesto SMTP-a
-	Pisma             []Pismo           // pošta probnog EWS-a; Mapa kaže u kojoj je mapi (prazno = inbox)
-	Mapa              map[string]string // ID pisma → mapa
-	Datoteke          map[string][]byte // sadržaj privitaka po ID-u
-	Adresar           []Kontakt         // adresar tvrtke probnog EWS-a
-	Korisnikove       map[string]string // korisnikove mape: Id → naziv
-	ImaArhivu         bool              // postoji li mapa Arhiva
+	// PrekiniNakonOdbijanja: nakon odbijene adrese poslužitelj prekine
+	// vezu (test pukle veze usred slanja)
+	PrekiniNakonOdbijanja bool
+	ln                    net.Listener
+	cert                  tls.Certificate
+	klijent               *tls.Config
+	web                   *httptest.Server  // probni EWS umjesto SMTP-a
+	Pisma                 []Pismo           // pošta probnog EWS-a; Mapa kaže u kojoj je mapi (prazno = inbox)
+	Mapa                  map[string]string // ID pisma → mapa
+	Datoteke              map[string][]byte // sadržaj privitaka po ID-u
+	Adresar               []Kontakt         // adresar tvrtke probnog EWS-a
+	Korisnikove           map[string]string // korisnikove mape: Id → naziv
+	ImaArhivu             bool              // postoji li mapa Arhiva
 	// NakonPrimitka se zove kad probni EWS primi pismo, prije odgovora
 	// (npr. da test prekine zahtjev usred slanja)
 	NakonPrimitka func()
@@ -502,6 +505,9 @@ func (p *ProbniPosluzitelj) razgovor(c net.Conn) {
 			a := izmedju(arg)
 			if slices.Contains(p.Odbij, a) {
 				_ = tp.PrintfLine("550 5.1.1 User unknown")
+				if p.PrekiniNakonOdbijanja {
+					return
+				}
 				continue
 			}
 			za = append(za, a)
