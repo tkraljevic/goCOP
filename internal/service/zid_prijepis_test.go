@@ -43,6 +43,11 @@ func TestZidPrijepisIzUvezaJedanRedak(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// ponovno spremljen prijepis (npr. ispravljena bilješka) nije novi redak
+	stari.Notes = "Prijepis iz digitaliziranog uveza."
+	if err := journals.SaveJournal(ctx, stari); err != nil {
+		t.Fatal(err)
+	}
 	sad := time.Now().In(models.Zagreb)
 	zivi := &models.Journal{Kind: models.JournalKindDefense, CentarSektor: "B", Title: "Dnevnik COP-a, proba", Year: sad.Year(), StartedAt: &sad}
 	if err := journals.SaveJournal(ctx, zivi); err != nil {

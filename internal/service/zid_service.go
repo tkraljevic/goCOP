@@ -868,17 +868,16 @@ func (c *opisivac) uvozPrijepisa(d *Dogadjaj, j models.Journal, nova bool) bool 
 	if c.s.journals == nil {
 		return true
 	}
-	zapisi, err := c.s.journals.EntriesForJournal(c.ctx, j.ID)
-	if err != nil {
-		return true
-	}
-	n := 0
-	for _, e := range zapisi {
-		if !e.Voided {
-			n++
+	// bez broja zapisa redak samo ne kaže koliko ih je
+	if zapisi, err := c.s.journals.EntriesForJournal(c.ctx, j.ID); err == nil {
+		n := 0
+		for _, e := range zapisi {
+			if !e.Voided {
+				n++
+			}
 		}
+		d.Tekst = fmt.Sprintf("%s Zapisa iz uveza: %d. Čitaju se u dnevniku, ne u Događanjima.", naslov, n)
 	}
-	d.Tekst = fmt.Sprintf("%s Zapisa iz uveza: %d. Čitaju se u dnevniku, ne u Događanjima.", naslov, n)
 	return true
 }
 
