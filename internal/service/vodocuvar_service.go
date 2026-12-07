@@ -928,6 +928,15 @@ func listVecOvjeren(l *models.VodocuvarskiList) error {
 		ErrListVecOvjeren, l.Potvrdio, l.PotvrdenoAt.In(models.Zagreb).Format("2. 1. 2006. u 15:04"))
 }
 
+// vecOvjeren je odgovor na ovjeru već ovjerenog lista: tko list ne smije
+// ovjeriti dobiva ErrUnauthorized, a ostali tko je i kad list ovjerio
+func (s *VodocuvarService) vecOvjeren(perms *models.UserPermissions, l *models.VodocuvarskiList) error {
+	if !s.SmijeOvjeriti(perms, l) {
+		return ErrUnauthorized
+	}
+	return listVecOvjeren(l)
+}
+
 // Ovjeri potvrđuje list (SmijeOvjeriti). umjesto je potvrda da osoba list
 // ovjerava umjesto rukovoditelja branjenog područja (OvjeravaUmjesto).
 func (s *VodocuvarService) Ovjeri(ctx context.Context, perms *models.UserPermissions, u *models.User, id string, umjesto bool) (*models.VodocuvarskiList, error) {
@@ -943,11 +952,8 @@ func (s *VodocuvarService) Ovjeri(ctx context.Context, perms *models.UserPermiss
 	}
 	if l.Potvrden() {
 		// ovjera se ne upisuje ponovno, ni u izvornik: ni dvostrukim klikom
-		// ni od druge osobe. Tko list ne smije ovjeriti, dobiva svoju poruku.
-		if !s.SmijeOvjeriti(perms, l) {
-			return nil, ErrUnauthorized
-		}
-		return nil, listVecOvjeren(l)
+		// ni od druge osobe
+		return nil, s.vecOvjeren(perms, l)
 	}
 	if err := s.provjeriOvjeritelja(ctx, perms, l, umjesto); err != nil {
 		return nil, err
