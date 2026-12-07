@@ -386,14 +386,6 @@ func dosegnutiPrag(f models.DefensePhase) string {
 	return ""
 }
 
-// stadij je naziv stadija obrane kad je na snazi, inače prazno
-func stadij(f models.DefensePhase) string {
-	if f.InForce() {
-		return f.Label()
-	}
-	return ""
-}
-
 // Izvori očitanja u odgovoru
 const (
 	IzvorRucno      = "ručno"
