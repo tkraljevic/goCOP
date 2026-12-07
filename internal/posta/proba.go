@@ -451,10 +451,10 @@ func (p *ProbniPosluzitelj) primaj() {
 // poslužitelj nakon toga prekida vezu
 func (p *ProbniPosluzitelj) primatelj(tp *textproto.Conn, a string, za []string) ([]string, bool) {
 	if slices.Contains(p.Odbij, a) {
-		_ = tp.PrintfLine("550 5.1.1 User unknown")
+		_ = tp.PrintfLine("550 5.1.1 User unknown") // probni poslužitelj: grešku veze vidi klijent
 		return za, p.PrekiniNakonOdbijanja
 	}
-	_ = tp.PrintfLine("250 u redu")
+	_ = tp.PrintfLine("250 u redu") // probni poslužitelj: grešku veze vidi klijent
 	return append(za, a), false
 }
 

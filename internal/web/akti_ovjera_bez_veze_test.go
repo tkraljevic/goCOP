@@ -58,7 +58,7 @@ func TestOvjeraNeOvisiOPrekiduZahtjeva(t *testing.T) {
 	objava := errors.New("objava nije pozvana")
 	otvoren := time.Now().AddDate(0, 0, -1)
 	akti.SetObrana(func(context.Context, string) *models.Journal {
-		if a, _ := akti.Get(context.Background(), id); prekini != nil && a != nil && a.Ovjeren() {
+		if a, err := akti.Get(context.Background(), id); err == nil && prekini != nil && a != nil && a.Ovjeren() {
 			prekini()
 		}
 		return &models.Journal{ID: "dnevnik-cop", CentarSektor: "B", StartedAt: &otvoren}
@@ -80,7 +80,10 @@ func TestOvjeraNeOvisiOPrekiduZahtjeva(t *testing.T) {
 		Duties: []models.Duty{{Title: "Dežurni operater u COP-u", Role: models.RoleOperator, ScopeType: models.ScopeSector, SectorID: &sektorCOPa, IsActive: true}}}
 	perms := &models.UserPermissions{IsGlobalAdmin: true, User: *ana}
 
-	templatesFS, _ := fs.Sub(webassets.Files, "templates")
+	templatesFS, err := fs.Sub(webassets.Files, "templates")
+	if err != nil {
+		t.Fatal(err)
+	}
 	tmpl := func(stranica string) *template.Template {
 		t.Helper()
 		tp, err := template.New("base.html").Funcs(templateFuncs()).ParseFS(templatesFS, DijeloviPredloska(stranica)...)
@@ -116,7 +119,7 @@ func TestOvjeraNeOvisiOPrekiduZahtjeva(t *testing.T) {
 	prekini = prekiniZahtjev
 	l = zovi(zahtjev, http.MethodPost, "/akti/"+id+"/ovjeri", url.Values{"otisak": {otisak}, "potvrda_primatelja": {"1"}}).Header().Get("Location")
 	prekini = nil
-	if a, _ := akti.Get(ctx, id); a == nil || !a.Ovjeren() {
+	if a, err := akti.Get(ctx, id); err != nil || a == nil || !a.Ovjeren() {
 		t.Fatalf("akt nije ovjeren: %s", l)
 	}
 	if zahtjev.Err() == nil {
