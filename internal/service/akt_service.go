@@ -1069,10 +1069,11 @@ func (s *AktService) Storniraj(ctx context.Context, perms *models.UserPermission
 	if err := s.repo.SaveAktIstuVerziju(ctx, a, procitano); err != nil {
 		return nil, nil, err
 	}
-	// akt je poništen: povijest obrane usklađuje se i kad veza pukne
+	// akt je poništen: povijest obrane i dnevnici usklađuju se i kad veza
+	// pukne; dnevnici inače i dalje pišu da je stupanj proglašen
 	ctx, gotovo := NakonUpisa(ctx)
 	defer gotovo()
-	upozorenja := s.uskladiEpizode(ctx, a)
+	upozorenja := append(s.uskladiEpizode(ctx, a), s.objaviUDnevnike(ctx, u, a)...)
 	s.ZapamtiNedovrseno(a.ID, "poništenja", upozorenja...)
 	return a, upozorenja, nil
 }
@@ -1155,17 +1156,22 @@ func (s *AktService) zakljuciOvjeruSaSkenom(ctx context.Context, potpisnikPerms 
 	// akt je ovjeren: ostali koraci ne ovise o vezi s preglednikom
 	ctx, gotovo := NakonUpisa(ctx)
 	defer gotovo()
-	upozorenja := s.uskladiEpizode(ctx, a)
-	// ovjeren akt ide u dnevnike: COP-a, vodočuvara i održavanja
-	if s.objavi != nil {
-		var j *models.Journal
-		if s.aktivna != nil {
-			j = s.aktivna(ctx, a.Sektor)
-		}
-		upozorenja = append(upozorenja, s.objavi(ctx, u, a, j)...)
-	}
+	upozorenja := append(s.uskladiEpizode(ctx, a), s.objaviUDnevnike(ctx, u, a)...)
 	s.ZapamtiNedovrseno(a.ID, "ovjere", upozorenja...)
 	return a, upozorenja, nil
+}
+
+// objaviUDnevnike upisuje ovjeren ili poništen akt u dnevnike: COP-a,
+// vodočuvara i održavanja; što ne uspije vraća kao upozorenja
+func (s *AktService) objaviUDnevnike(ctx context.Context, u *models.User, a *models.Akt) []string {
+	if s.objavi == nil {
+		return nil
+	}
+	var j *models.Journal
+	if s.aktivna != nil {
+		j = s.aktivna(ctx, a.Sektor)
+	}
+	return s.objavi(ctx, u, a, j)
 }
 
 // odrediPotpisnika upisuje potpisnika i "u.z.": izvanredno stanje u hitnom

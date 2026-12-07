@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -463,6 +464,36 @@ func TestAktOdVodomjeraDoOvjereKrozRute(t *testing.T) {
 	mora(zovi(http.MethodGet, "/akti/"+id4, nil), "poništen akt", "poništen", "Akt je poništen (storno):", "prekid je ovjeren prerano",
 		`<p class="akt-sazetak-naslov">PONIŠTEN · Rješenje o prekidu`)
 	mora(zovi(http.MethodGet, "/akti", nil), "popis s poništenim", "poništen")
+	// poništenje je upisano u iste dnevnike kao ovjera, s osobom i razlogom
+	ponistenje := func(tekst string) bool {
+		return strings.Contains(tekst, "Poništen je akt RJEŠENJE o prekidu") && strings.Contains(tekst, "(B-2/2026)") &&
+			strings.Contains(tekst, "Razlog: prekid je ovjeren prerano.") && strings.HasSuffix(tekst, "Poništio Uprava Sektora.")
+	}
+	if zapisi, err := js.EntriesForJournal(ctx, dnevnikCOP.ID); err != nil || !slices.ContainsFunc(zapisi, func(e models.JournalEntry) bool {
+		return ponistenje(e.Text) && e.Kind == models.EntryKindNotice && e.UserName == "Uprava Sektora" && e.ReportedBy == "goCOP, poništenje akta B-2/2026"
+	}) {
+		t.Errorf("poništenje nije u dnevniku COP-a: %+v", zapisi)
+	}
+	if listovi, err := vod.Moji(ctx, vodocuvar, time.Now().In(models.Zagreb).Year()); err != nil || len(listovi) == 0 || !slices.ContainsFunc(listovi[0].Upisi, func(u models.UpisRukovoditelja) bool {
+		return ponistenje(u.Tekst) && strings.HasPrefix(u.Tekst, "Obrana od poplava: ")
+	}) {
+		t.Errorf("poništenje nije na listu vodočuvara: %+v", listovi)
+	}
+	napomena := false
+	sh, err := js.ListSheets(ctx, a02.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range sh {
+		e, err := js.EntriesForSheet(ctx, l.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		napomena = napomena || slices.ContainsFunc(e, func(e models.JournalEntry) bool { return ponistenje(e.Text) && e.Side == models.EntrySideSupervisor })
+	}
+	if !napomena {
+		t.Errorf("poništenje nije u napomeni nadzora A.02 (%d listova)", len(sh))
+	}
 	novoUmjesto(t, akti, id4, zovi, mora)
 	if e, _ := episodes.Open(ctx, "B.34.1"); e == nil || e.Phase != models.PhaseEmergency {
 		t.Errorf("nakon poništenja prekida izvanredna obrana opet traje: %+v", e)
