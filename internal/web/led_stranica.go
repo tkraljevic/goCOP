@@ -67,6 +67,8 @@ type DanLeda struct {
 	// Voda je temperatura vode toga dana, a VodaIzvor odakle je i kad
 	// („HIS2000, 6. 12.”); prazno kad je nema.
 	Voda, VodaIzvor string
+	// Topao kaže je li dan brojen kao topao: „topao dan 1 od 2”.
+	Topao string
 	Danas           bool
 }
 
@@ -257,7 +259,9 @@ func daniLeda(s led.Stanje) []DanLeda {
 			continue
 		}
 		r := s.Postaja.Razred(t.FDD)
-		d := DanLeda{Datum: datumLeda(t.Datum), Temp: stupnjeviLeda(t.Temp, 1) + "\u00a0°C",
+		// Dvije decimale samo ovdje: dan od 1,96 °C nije topao, a s jednom
+		// decimalom piše 2,0 (odluka voditelja 6. 12. 2026.).
+		d := DanLeda{Datum: datumLeda(t.Datum), Temp: stupnjeviLeda(t.Temp, 2) + "\u00a0°C", Topao: natpisToplog[t.Topao],
 			Zbroj: brojHRf(math.Round(t.FDD), 0), Stanje: led.Razredi[r].Naziv, Klasa: klaseLeda[r], Danas: t.Datum.Equal(s.Dan)}
 		v := t.Voda
 		if d.Danas {
@@ -270,6 +274,13 @@ func daniLeda(s led.Stanje) []DanLeda {
 		out = append(out, d)
 	}
 	return out
+}
+
+// natpisToplog kaže uz temperaturu kako pravila broje topao dan.
+var natpisToplog = map[led.Topao]string{
+	led.TopaoPrvi:  "topao dan 1 od 2",
+	led.TopaoDrugi: "topao dan 2 od 2, zbroj se vraća na nulu",
+	led.TopaoVrlo:  "4\u00a0°C ili više, zbroj se vraća na nulu",
 }
 
 // vodaLeda je rečenica o vodi ispod izvješća: zadnja temperatura s

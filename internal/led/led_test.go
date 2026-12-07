@@ -338,3 +338,25 @@ func TestOtapanje(t *testing.T) {
 		t.Errorf("pravila: %.1f, želim 0 nakon +5", s.Put[3].FDD)
 	}
 }
+
+// Topli dani u tablici: prvi dan od +2 °C je „1 od 2”, drugi zaredom vraća
+// zbroj na nulu, a dan od +4 °C odmah. Hladan dan između prekida niz, a
+// topao dan prije početka zbrajanja se ne broji.
+func TestTopliDani(t *testing.T) {
+	dani := niz(dan(2026, time.January, 1), 3, -2, -2, -2, 2.5, -1, 1.96, 2.1, 2.2, -3, -3, -3, 4.5)
+	f, topli := zbroji(dani)
+	zeli := []Topao{NijeTopao, NijeTopao, NijeTopao, NijeTopao, TopaoPrvi, NijeTopao, NijeTopao, TopaoPrvi, TopaoDrugi,
+		NijeTopao, NijeTopao, NijeTopao, TopaoVrlo}
+	for i := range zeli {
+		if topli[i] != zeli[i] {
+			t.Errorf("dan %d (%v °C): %v, želim %v", i+1, dani[i].Temp, topli[i], zeli[i])
+		}
+	}
+	if f[7] != 7 || f[8] != 0 || f[11] != 9 || f[12] != 0 {
+		t.Errorf("zbroj: %v", f)
+	}
+	s := stanjePostaje(ZadanePostavke(), ZadanePostavke().Postaje[2], dani, dani[8].Datum)
+	if s.Put[7].Topao != TopaoPrvi || s.Put[8].Topao != TopaoDrugi {
+		t.Errorf("put ne nosi tople dane: %+v", s.Put[7:9])
+	}
+}
