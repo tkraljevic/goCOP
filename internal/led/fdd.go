@@ -11,6 +11,8 @@ type Dan struct {
 	Datum    time.Time // ponoć lokalnog dana
 	Temp     float64   // °C, prosjek satnih vrijednosti
 	Prognoza bool      // dan još nije prošao kad je temperatura preuzeta
+	// Voda je jutarnja temperatura vode toga dana; nil kad je nema.
+	Voda *Voda
 }
 
 // zbrajanje je stanje zbroja hladnih dana po pravilima iz tablice „pojava
@@ -22,13 +24,19 @@ type Dan struct {
 //     jednog dana s +4 °C ili više, a novo zbrajanje čeka novi niz hladnih
 //     dana.
 //
-// Pravilo o temperaturi vode (iznad 1 °C dulje od 24 h) ovdje još nije:
-// temperatura vode dolazi u kasnijoj fazi plana.
+// Temperatura vode ne mijenja zbroj (Odluke (7. 12. 2026.)): s pravilom
+// „voda toplija od 1 °C drži zbroj na nuli” zbroj bi u zimama 1948.–1979.
+// u Osijeku zakasnio za prvim ledom u 5 od 18 zima. Voda se pokazuje uz
+// zbroj, a led se obično javlja tek kad padne ispod PragVode.
 type zbrajanje struct {
 	tece   bool
 	zbroj  float64
 	toplih int
 }
+
+// PragVode je temperatura vode ispod koje se led obično javlja: na dane
+// opaženog leda 1948.–1979. voda je gotovo uvijek bila do 1 °C.
+const PragVode = 1.0
 
 // pocinje javlja počinje li na dan i niz od tri dana ispod nule.
 func pocinje(dani []Dan, i int) bool {

@@ -172,7 +172,7 @@ func pokreniPrognozu(o ovisnostiPrognoze) *sql.DB {
 	server.SetKisaSlivova(kisaSlivova(osvjezivac, arhivaRO, pb, peersService))
 	oborineUvoznik, kisUvoznik, ob := pripremiOborine(database, dbPath, node, server, osvjezivac)
 	oborineDB = ob
-	ledUvoznik := pripremiLed(database, oborineUvoznik, server)
+	ledUvoznik := pripremiLed(database, arhivaRO, oborineUvoznik, server)
 	// Svježa arhiva, ulaganje kišomjera i snijeg na tlu grade i izdaju jedan
 	// za drugim, a ne da jedan drugome odgodi gradnju za sat (redArhive).
 	redArh := &sync.Mutex{}
@@ -295,7 +295,8 @@ func pripremiOborine(database *sql.DB, dbPath string, node *peers.Node, server *
 // pripremiLed daje poslužitelju procjenu leda iz temperatura u bazi oborina
 // i vraća uvoznik temperatura postaja leda; nil bez baze oborina. Točke su
 // postaje iz registra letvi, a temperature traže cijelu sezonu unatrag.
-func pripremiLed(registar *sql.DB, ob *oborine.Uvoznik, server postaviLed) *oborine.Uvoznik {
+// Temperatura vode dolazi iz očitanja u registru i iz arhive vodostaja.
+func pripremiLed(registar, arhiva *sql.DB, ob *oborine.Uvoznik, server postaviLed) *oborine.Uvoznik {
 	if ob == nil {
 		return nil
 	}
@@ -303,7 +304,8 @@ func pripremiLed(registar *sql.DB, ob *oborine.Uvoznik, server postaviLed) *obor
 		Temperature: func(od, do int64) (map[string]map[int64]float64, error) {
 			_, temp, err := ob.SnijegITemperatura(od, do)
 			return temp, err
-		}})
+		},
+		TemperatureVode: vodaZaLed(registar, arhiva)})
 	return &oborine.Uvoznik{DB: ob.DB, Tocke: tockeLeda(registar)}
 }
 

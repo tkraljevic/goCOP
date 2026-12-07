@@ -34,6 +34,10 @@ type Postaja struct {
 	// Uzvodna je postaja u Mađarskoj: pokazuje se samo zbroj, jer led
 	// odande stiže nizvodno, a vjerojatnosti za nju nemamo.
 	Uzvodna bool
+	// Susjed je šifra letve čija temperatura vode vrijedi i za ovu postaju
+	// kad vlastite nema (Odluke (6. 12. 2026.)): Aljmaš Dalj, Donji Miholjac
+	// Moslavina.
+	Susjed string
 }
 
 // Razred vraća razred 0–4 za zbroj hladnih dana.
@@ -98,13 +102,13 @@ func ZadanePostavke() Postavke {
 			{Kod: "batina", Naziv: "Batina", Rijeka: "Dunav", Granice: graniceDunava,
 				Led: [5]float64{.05, .23, .45, .52, .93}, Ledostaj: [5]float64{.02, .05, .03, .13, .86}},
 			{Kod: "aljmas", Naziv: "Aljmaš", Rijeka: "Dunav", Granice: graniceDunava,
-				Led: [5]float64{.05, .20, .45, .54, .95}, Ledostaj: [5]float64{.01, .05, .01, .09, .78}},
+				Led: [5]float64{.05, .20, .45, .54, .95}, Ledostaj: [5]float64{.01, .05, .01, .09, .78}, Susjed: "dalj"},
 			{Kod: "vukovar", Naziv: "Vukovar", Rijeka: "Dunav", Granice: graniceDunava,
 				Led: [5]float64{.04, .27, .40, .48, .95}, Ledostaj: [5]float64{.01, .03, .04, .06, .67}},
 			{Kod: "ilok", Naziv: "Ilok", Rijeka: "Dunav", Granice: graniceDunava,
 				Led: [5]float64{.07, .20, .40, .71, .92}, Ledostaj: [5]float64{.01, .05, .07, .12, .66}},
 			{Kod: "donji-miholjac", Naziv: "Donji Miholjac", Rijeka: "Drava", Granice: graniceDrave,
-				Led: [5]float64{.03, .16, .37, .34, .87}, Ledostaj: [5]float64{.02, .05, .14, .25, .83}},
+				Led: [5]float64{.03, .16, .37, .34, .87}, Ledostaj: [5]float64{.02, .05, .14, .25, .83}, Susjed: "moslavina"},
 			{Kod: "osijek", Naziv: "Osijek", Rijeka: "Drava", Granice: graniceDrave,
 				Led: [5]float64{.03, .17, .38, .41, .74}, Ledostaj: [5]float64{.01, .03, .04, .08, .62}},
 		},
