@@ -70,7 +70,7 @@ func TestZidBezVerzijeDrugeOznake(t *testing.T) {
 	}
 	dojava := 0
 	for _, d := range dog {
-		if d.VersionID == druga.VersionID || d.Naslov == "Storniran zapis" {
+		if d.VersionID == druga.VersionID || d.Naslov == "Poništen zapis" {
 			t.Errorf("zid pokazuje verziju druge oznake: %+v", d)
 		}
 		if d.VersionID == top.VersionID && d.Naslov == "Dojava" {

@@ -9,7 +9,7 @@ import (
 )
 
 // Popis vodotoka po crtežu 17e, 6a: tablica koja je na mobitelu kartica unutar
-// listanja, čipovi Sve i „S dionicom ili postajom” s brojem, a „Nije ucrtano”
+// listanja, čipovi Sve i „S dionicom ili letvom” s brojem, a „Nije ucrtano”
 // je oznaka koja vodi na Kartu (administrator ravno na crtanje te vode).
 func TestPopisVodotokaPoCrtezu(t *testing.T) {
 	geo := `{"type":"FeatureCollection","features":[{"type":"Feature","geometry":{"type":"LineString","coordinates":[[18,45],[18.1,45.1]]},"properties":{}}]}`
@@ -28,7 +28,7 @@ func TestPopisVodotokaPoCrtezu(t *testing.T) {
 		`href="/watercourses/rijeka-proba">Proba</a>`, "rijeka Proba", "Dunav", "2 letve", "ucrtano",
 		`<a class="oznaka-stanja pozor" href="/karta#uredi=vodotok:kanal-proba">Nije ucrtano</a>`, "vrsta nije upisana",
 		`href="/watercourses?q=Pro" aria-pressed="true">`, "Sve (130)",
-		`href="/watercourses?q=Pro&amp;used=1" aria-pressed="false">S dionicom ili postajom (62)`,
+		`href="/watercourses?q=Pro&amp;used=1" aria-pressed="false">S dionicom ili letvom (62)`,
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("popis vodotoka nema %q", want)

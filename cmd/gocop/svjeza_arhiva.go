@@ -35,10 +35,13 @@ type svjezaArhiva struct {
 	arh         arhivaKisomjera // gradnja i izdavanje; nil bez poslužitelja
 	razmjenaArh *razmjenaArhive // nil bez arhive
 
-	radi   sync.Mutex // jedno ulaganje u isto vrijeme
-	mu     sync.Mutex
-	dan    string // dan zadnjeg ulaganja
-	ostalo bool   // neka letva na redu nije izgrađena ili izdana
+	radi sync.Mutex // jedno ulaganje u isto vrijeme
+	mu   sync.Mutex
+	dan  string // dan zadnjeg ulaganja
+	// pamti je dan kad je sve uloženo, izgrađeno i izdano; u bazi, pa ga
+	// ponovno pokretanje ne zaboravi
+	pamti  *pamcenjeDana
+	ostalo bool // neka letva na redu nije izgrađena ili izdana
 	// izgradjene su letve izgrađene danas nakon ulaganja; pri izdavanju
 	// paketa ne grade se opet
 	izgradjene map[string]bool
@@ -52,7 +55,7 @@ type svjezaArhiva struct {
 // oborina, a arh (gradnja i izdavanje, na čvoru poslužitelj) nil bez njih.
 func novaSvjezaArhiva(baza, oborineDB *sql.DB, podaci string, uloge func() peers.Uloge, arh arhivaKisomjera, ra *razmjenaArhive) *svjezaArhiva {
 	return &svjezaArhiva{ulagac: &svjeza.Ulagac{Baza: baza, Oborine: oborineDB, Koren: podaci},
-		uloge: uloge, arh: arh, razmjenaArh: ra}
+		uloge: uloge, arh: arh, razmjenaArh: ra, pamti: novoPamcenjeDana(baza, posaoSvjezaArhiva)}
 }
 
 // jednomDnevno uloži svježe podatke ako danas još nisu uloženi i odmah
@@ -60,7 +63,8 @@ func novaSvjezaArhiva(baza, oborineDB *sql.DB, podaci string, uloge func() peers
 // tako sutra ujutro vide nove dane), a paket ostalima izda samo letvama i
 // točkama kojima je na redu (svjeza.NaRedu); točku tada i izgradi. Letve
 // koje nisu izgrađene jer je arhiva bila zauzeta, i letve kojima izdavanje
-// paketa nije uspjelo, pokušaju se idući krug. Drugo ulaganje koje upravo
+// paketa nije uspjelo, pokušaju se idući krug. Letva ili točka koja se zbog
+// greške ne da uložiti preskoči se, a dan se ipak zapamti: uloži se sutra. Drugo ulaganje koje upravo
 // traje se preskače. Zove se iz satnog kruga, u
 // pozadini, jer gradnja i izdavanje traju.
 func (s *svjezaArhiva) jednomDnevno(sada time.Time) {
@@ -69,6 +73,9 @@ func (s *svjezaArhiva) jednomDnevno(sada time.Time) {
 	}
 	dan := sada.In(models.Zagreb).Format("2006-01-02")
 	s.mu.Lock()
+	if s.dan == "" {
+		s.dan = s.pamti.procitaj(context.Background())
+	}
 	ulozeno, ostalo := s.dan == dan, s.ostalo
 	s.mu.Unlock()
 	if (ulozeno && !ostalo) || !s.radi.TryLock() {
@@ -91,6 +98,7 @@ func (s *svjezaArhiva) uloziIIzdaj(sada time.Time, dan string, ulozeno bool) {
 		s.dan = dan
 		s.mu.Unlock()
 		if !ulaze {
+			s.pamti.zapisi(context.Background(), dan)
 			return
 		}
 		s.naGradnju(ulozene)
@@ -99,7 +107,11 @@ func (s *svjezaArhiva) uloziIIzdaj(sada time.Time, dan string, ulozeno bool) {
 	sve := s.izdajNaRedu(sada)
 	s.mu.Lock()
 	s.ostalo = !sve || len(s.zaGradnju) > 0
+	gotovo := !s.ostalo
 	s.mu.Unlock()
+	if gotovo {
+		s.pamti.zapisi(context.Background(), dan)
+	}
 }
 
 // naGradnju stavi danas uložene letve na gradnju, uz one koje od prije
@@ -136,6 +148,9 @@ func (s *svjezaArhiva) ulozi(sada time.Time) (ulaze, gotovo bool, ulozene []stri
 	javiGresku("svježa arhiva, ulaganje", err)
 	if len(iz.BezMape) > 0 {
 		log.Printf("svježa arhiva: %d letvi i točaka nema mapu u stablu, pa se ne ulažu (npr. %s)", len(iz.BezMape), iz.BezMape[0])
+	}
+	if len(iz.Preskocene) > 0 {
+		log.Printf("svježa arhiva: %d letvi i točaka nije uloženo zbog greške, pokušat će se sutra: %s", len(iz.Preskocene), iz.PreskoceneUkratko())
 	}
 	log.Printf("svježa arhiva: uloženo %d letvi i %d točaka, velika promjena na %d", len(iz.Letve), len(iz.Tocke), len(iz.Velike))
 	return true, true, iz.Letve

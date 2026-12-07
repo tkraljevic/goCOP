@@ -8,6 +8,7 @@ package db
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 )
 
@@ -46,13 +47,25 @@ func (z Zauzece) PotrebnoMjesta() uint64 {
 	return uint64(2 * max(z.Ukupno-z.Prazno, 0))
 }
 
+// ErrDnevnikNijeSkracen: baza je sažeta, ali dnevnik (-wal) nije skraćen
+// jer je bazu u tom trenutku netko čitao. Dnevnik je tada velik otprilike
+// koliko i baza, jer VACUUM cijelu novu bazu piše kroz njega.
+var ErrDnevnikNijeSkracen = errors.New("WAL nije skraćen, baza je bila zauzeta")
+
 // Sazmi prepiše bazu bez praznih stranica i isprazni dnevnik, da se
-// datoteka stvarno smanji. Dok traje, upis u bazu čeka.
+// datoteka stvarno smanji. Dok traje, upis u bazu čeka. Kad je baza sažeta,
+// a dnevnik nije skraćen, vraća ErrDnevnikNijeSkracen. Pragma tada ne javlja
+// grešku nego samo oznaku u retku koji vraća.
 func Sazmi(ctx context.Context, baza *sql.DB) error {
-	for _, q := range []string{`VACUUM`, `PRAGMA wal_checkpoint(TRUNCATE)`} {
-		if _, err := baza.ExecContext(ctx, q); err != nil {
-			return fmt.Errorf("sažimanje baze: %w", err)
-		}
+	if _, err := baza.ExecContext(ctx, `VACUUM`); err != nil {
+		return fmt.Errorf("sažimanje baze: %w", err)
+	}
+	var zauzeta, stranica, prepisano int
+	if err := baza.QueryRowContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`).Scan(&zauzeta, &stranica, &prepisano); err != nil {
+		return fmt.Errorf("sažimanje baze, dnevnik: %w", err)
+	}
+	if zauzeta != 0 {
+		return ErrDnevnikNijeSkracen
 	}
 	return nil
 }

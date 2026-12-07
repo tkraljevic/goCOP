@@ -73,7 +73,7 @@
       {{else}}
       <p class="sek-zig-stanje">Žig još nije skeniran, pa se akti ovog sektora izdaju bez otiska.</p>
       {{end}}
-      <p class="form-help">Stoji na PDF-u svakog akta ovjerenog u goCOP-u, uz blok elektroničke ovjere. Na ispisu za vlastoručni potpis ostaje prazno mjesto za pravi žig. Svaki sektor ima svoj žig; vrijedi na svim čvorovima.</p>
+      <p class="form-help">Stoji na PDF-u svakog akta ovjerenog u goCOP-u, uz blok elektroničke ovjere. Na ispisu za vlastoručni potpis ostaje prazno mjesto za pravi žig. Svaki sektor ima svoj žig; vrijedi na svim računalima.</p>
       {{if .Zig}}
       <p class="form-help">{{with .Zig.Uredio}}Skenirao {{.}} · {{end}}{{datumDana .Kad}}. Ovako će stajati na aktu, u širini oko 34 mm.</p>
       <form method="POST" action="/organizacija/sektori/{{.Sektor.ID}}/zig" enctype="multipart/form-data" onsubmit="return confirm('Ukloniti žig? Akti će se izdavati bez otiska.')">
@@ -89,7 +89,7 @@
       <div class="form-group">
         <label class="form-label" for="slika">{{if .Zig}}Novi sken žiga{{else}}Sken žiga{{end}}</label>
         <input type="file" class="form-control" id="slika" name="slika" accept="image/png,image/jpeg" required>
-        <div class="form-help">Otisnite žig na bijeli papir i skenirajte s 300 dpi; izrežite na sam žig. PNG ili JPEG, najviše 2 MB. PNG s prozirnom pozadinom izgleda najbolje.</div>
+        <div class="form-help">Otisni žig na bijeli papir i skeniraj s 300 dpi; izreži na sam žig. PNG ili JPEG, najviše 2 MB. PNG s prozirnom pozadinom izgleda najbolje.</div>
       </div>
       <button type="submit" class="btn btn-primary">Spremi žig</button>
     </form>
@@ -101,7 +101,7 @@
       <li><strong>Gdje se čuva:</strong> u bazi programa i, kroz knjigu verzija, na računalima sektora s kojima je ovo računalo upareno. Mora biti na svakom računalu na kojem rukovoditelj ovjerava akte, jer ondje program radi PDF.</li>
       <li><strong>Kad se koristi:</strong> samo u trenutku ovjere akta u goCOP-u, kad program izradi PDF i spremi ga kao izvornik. Nikad na nacrtima, ispisima za vlastoručni potpis ni u izvozima.</li>
       <li><strong>Trag:</strong> svako spremanje i uklanjanje ostaje zapisano u knjizi verzija s imenom i vremenom; svaki ovjereni akt nosi kod ovjere po kojem se otisak može provjeriti u programu.</li>
-      <li><strong>Vaša odgovornost:</strong> tko ima pristup datoteci baze na disku, ima i sliku žiga, kao i svakoj drugoj tajni programa. Računala zaključavajte i čuvajte kao papirni žig.</li>
+      <li><strong>Tvoja odgovornost:</strong> tko ima pristup datoteci baze na disku, ima i sliku žiga, kao i svakoj drugoj tajni programa. Računala zaključavaj i čuvaj kao papirni žig.</li>
     </ul>
   </details>
 </section>

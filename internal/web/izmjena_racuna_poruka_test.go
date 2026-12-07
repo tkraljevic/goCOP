@@ -67,7 +67,7 @@ func TestIzmjenaVlastitogRacunaPorukaUObrascu(t *testing.T) {
 	}
 	for polje, s := range map[string]struct{ vrijednost, poruka string }{
 		"username":        {"ana-nova", "korisničko ime"},
-		"is_active":       {"0", "isključujete"},
+		"is_active":       {"0", "ni uključiti ni isključiti"},
 		"is_global_admin": {"1", "stalna uprava"},
 	} {
 		x := obrazac()

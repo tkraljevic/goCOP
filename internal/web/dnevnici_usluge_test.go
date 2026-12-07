@@ -72,7 +72,7 @@ func TestPopisDnevnikaUslugaPoCrtezu(t *testing.T) {
 		t.Error("uputa za otvaranje bez prava")
 	}
 	d.CanManage = true
-	if html = iscrtaj(t, "dnevnici.html", d); !strings.Contains(html, "Otvorite ga gumbom „Novi dnevnik“ i popunite naslovnicu.") {
+	if html = iscrtaj(t, "dnevnici.html", d); !strings.Contains(html, "Otvori ga gumbom „Novi dnevnik“ i popuni naslovnicu.") {
 		t.Error("uz pravo otvaranja nema upute")
 	}
 	d.Area = nil
@@ -182,7 +182,7 @@ func TestListDnevnikaUslugePoCrtezu(t *testing.T) {
 		`<a href="/dnevnici/j1" class="povratna-poveznica">← A.02. Kanali`, `data-naziv-stranice="List dnevnika"`, "List 148 · 26. 10. 2026. · košnja",
 		"izvođač: nije potvrdio", "nadzor: nije potvrdio", `action="/dnevnici/j1/listovi/s1/potvrdi"`, "Potvrdi list</button>",
 		`class="uu-storno"`, "STORNO (Pero Primjer): krivo upisana stacionaža", "1.2 · Strojna košnja trave", "26. 10. 26. 08:05",
-		">izveden</button>", ">otkaži</button>", ">storniraj</button>", "—</td>", "Novi list za ovaj dan",
+		">izveden</button>", ">otkaži</button>", ">Poništi upis</button>", "—</td>", "Novi list za ovaj dan",
 		// obrazac uvjeta (9c): zbroj osoblja, retci s natpisima, prazan red strojeva
 		"Struktura osoblja: 4</h3>", `<label class="form-label">Uloga</label><input type="text" name="staff_name" value="STROJAR"`,
 		`<label class="form-label">Stroj ili alat</label>`, "Spremi uvjete", "Povuci vrijeme i vodostaje", `name="weather_edited"`,
@@ -197,8 +197,8 @@ func TestListDnevnikaUslugePoCrtezu(t *testing.T) {
 		t.Error("list ima stari put, tablicu s klizačem ili radnje kao ikone")
 	}
 	// stornirani upis nema radnji; otvoreni nalog ima tri
-	if n := strings.Count(html, ">storniraj</button>"); n != 1 {
-		t.Errorf("storniraj se nudi %d puta, želim jednom", n)
+	if n := strings.Count(html, ">Poništi upis</button>"); n != 1 {
+		t.Errorf("Poništi upis se nudi %d puta, želim jednom", n)
 	}
 }
 
@@ -259,7 +259,7 @@ func TestPotvrdjenListDnevnikaUsluge(t *testing.T) {
 		Entries: []models.JournalEntry{{ID: "e1", Number: 599, Kind: models.EntryKindWork, Text: "Strojna košnja trave.", UserName: "Pero Primjer", CreatedAt: potvrdio}},
 	}
 	html := iscrtaj(t, "dnevnik_list.html", d)
-	for _, want := range []string{"✓ oba potvrdila", "pa se više ne mijenja i upis na njemu se ne stornira",
+	for _, want := range []string{"✓ oba potvrdila", "pa se više ne mijenja i upis na njemu se ne poništava",
 		"<dt>Hidrometeorološki uvjeti</dt><dd>sunčano</dd>", "<dt>Temperatura</dt><dd>14 °C</dd>", "<dt>Vjetar</dt><dd>1 do 3 m/s</dd>",
 		"<dt>Tlak</dt><dd>1018 hPa</dd>", "<dt>Uvjeti sveukupno</dt><dd>5. odlični</dd>", "<dt>Struktura osoblja</dt><dd>STROJAR 2, RADNIK 2</dd>",
 		"Novi list za ovaj dan"} {
@@ -267,7 +267,7 @@ func TestPotvrdjenListDnevnikaUsluge(t *testing.T) {
 			t.Errorf("potvrđen list nema %q", want)
 		}
 	}
-	for _, ne := range []string{`/listovi/s1/uvjeti"`, `/listovi/s1/potvrdi"`, "Obrazloženje", ">storniraj</button>", `/listovi/s1/upisi"`, "Oborine"} {
+	for _, ne := range []string{`/listovi/s1/uvjeti"`, `/listovi/s1/potvrdi"`, "Obrazloženje", ">Poništi upis</button>", `/listovi/s1/upisi"`, "Oborine"} {
 		if strings.Contains(html, ne) {
 			t.Errorf("potvrđen list ima %q", ne)
 		}

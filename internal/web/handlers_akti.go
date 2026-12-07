@@ -142,6 +142,9 @@ type AktiPageData struct {
 	// ovo računalo, pa stranica ne nudi ni PDF ni slanje
 	IzvornikNijeOvdje bool
 	Upozorenja        []string
+	// Nedovrseno su koraci nakon ovjere ili poništenja akta koji nisu
+	// uspjeli (dnevnici, povijest obrane, PDF izvornika)
+	Nedovrseno []string
 
 	// StornoOdbijen je poruka odbijenog poništenja, RazlogStorna razlog koji
 	// je osoba upisala, a KasnijiAkt akt koji treba najprije poništiti (crtež 4h)
@@ -271,7 +274,7 @@ func (h *AktiHandler) ShowForm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !data.SmijeSastavljati {
-		redirectWith(w, r, "/akti", "error", "Nacrt akta o stupnju obrane sastavlja Centar obrane od poplava: voditelj centra, njegov zamjenik ili dežurni operater.")
+		redirectWith(w, r, "/akti", "error", "Nacrt akta o stadiju obrane sastavlja Centar obrane od poplava: voditelj centra, njegov zamjenik ili dežurni operater.")
 		return
 	}
 	q := r.URL.Query()
@@ -712,6 +715,7 @@ func (h *AktiHandler) ShowAkt(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data.Akt = a
+	data.Nedovrseno = s.Nedovrseno(a.ID)
 	data.Potpis = service.ProvjeriPotpis(a)
 	data.SmijePripremiti = !a.Ovjeren() && s.SmijePripremiti(perms, u, a)
 	data.Slanje = h.slanjeZaStranicu(r, s, perms, u, a)
@@ -803,7 +807,7 @@ func potvrdaOvjere(r *http.Request) service.PotvrdaOvjere {
 func ovjeriSaStranice(r *http.Request, s *service.AktService, perms *models.UserPermissions, u *models.User, a *models.Akt) (*models.Akt, []string, error) {
 	p := potvrdaOvjere(r)
 	if p.Otisak == "" && !a.Ovjeren() {
-		return nil, nil, errors.New("prije ovjere otvorite stranicu akta i pregledajte popis primatelja koji se slaže pri ovjeri")
+		return nil, nil, errors.New("prije ovjere otvori stranicu akta i pregledaj popis primatelja koji se slaže pri ovjeri")
 	}
 	return s.Ovjeri(r.Context(), perms, u, a.ID, p)
 }
@@ -822,7 +826,7 @@ func (h *AktiHandler) HandleSloziPrimatelje(w http.ResponseWriter, r *http.Reque
 	}
 	poruka := "Popis primatelja ponovno je složen."
 	if len(novi.UpozorenjaPrimatelja) > 0 {
-		poruka += " Upozorenje uz popis i dalje stoji; pogledajte ga prije ovjere."
+		poruka += " Upozorenje uz popis i dalje stoji; pogledaj ga prije ovjere."
 	}
 	redirectWith(w, r, "/akti/"+a.ID+"#primatelji", "success", poruka)
 }
@@ -838,7 +842,7 @@ func (h *AktiHandler) HandleRijesiOznaku(w http.ResponseWriter, r *http.Request)
 		redirectWith(w, r, "/akti/"+a.ID, "error", err.Error())
 		return
 	}
-	redirectWith(w, r, "/akti/"+a.ID, "success", "Sukob oznake "+a.Oznaka()+" označen je riješenim; rješenje vide svi čvorovi.")
+	redirectWith(w, r, "/akti/"+a.ID, "success", "Sukob oznake "+a.Oznaka()+" označen je riješenim; rješenje vide sva računala.")
 }
 
 // HandleTekst sprema ispravljeni tekst nacrta
@@ -899,11 +903,7 @@ func (h *AktiHandler) HandleStorno(w http.ResponseWriter, r *http.Request) {
 		redirectWith(w, r, natragNaStorno(r.PathValue("id"), razlog, err), "storno", "Akt nije poništen: "+err.Error())
 		return
 	}
-	poruka := "Akt " + a.Oznaka() + " je poništen."
-	if len(upozorenja) > 0 {
-		poruka += " Povijest obrane: " + strings.Join(upozorenja, "; ")
-	}
-	redirectWith(w, r, "/akti/"+a.ID, "success", poruka)
+	redirectWith(w, r, "/akti/"+a.ID, "success", "Akt "+a.Oznaka()+" je poništen."+nijeSveDovrseno(upozorenja))
 }
 
 // natragNaStorno je adresa na koju se vraća odbijeno poništenje (crtež 4h):
@@ -984,16 +984,16 @@ func (h *AktiHandler) HandleOvjeri(w http.ResponseWriter, r *http.Request) {
 		redirectWith(w, r, "/akti/"+r.PathValue("id"), "error", err.Error())
 		return
 	}
-	// PDF s otiskom žiga i skeniranog potpisa postaje izvornik i dijeli se
-	if err := s.SpremiIzvornikPDF(r.Context(), a, PDFAktaSaZigom(a, models.Terms(), h.ustrojAkta(a), s.OtisciAkta(r.Context(), a))); err != nil {
-		redirectWith(w, r, "/akti/"+a.ID, "error", "Akt je ovjeren, ali izvornik nije spremljen: "+err.Error())
+	// PDF s otiskom žiga i skeniranog potpisa postaje izvornik i dijeli se;
+	// akt je već ovjeren, pa izvornik nastaje i kad veza s preglednikom pukne
+	ctx, gotovo := service.NakonUpisa(r.Context())
+	defer gotovo()
+	if err := s.SpremiIzvornikPDF(ctx, a, PDFAktaSaZigom(a, models.Terms(), h.ustrojAkta(a), s.OtisciAkta(ctx, a))); err != nil {
+		s.ZapamtiNedovrseno(a.ID, "ovjere", "PDF izvornika nije spremljen: "+err.Error())
+		redirectWith(w, r, "/akti/"+a.ID, "error", "Akt "+a.Oznaka()+" je ovjeren, ali nije sve dovršeno; što nedostaje piše na stranici akta.")
 		return
 	}
-	poruka := "Akt " + a.Oznaka() + " je ovjeren."
-	if len(upozorenja) > 0 {
-		poruka += " Stanje obrane na dionicama: " + strings.Join(upozorenja, "; ")
-	}
-	redirectWith(w, r, "/akti/"+a.ID, "success", poruka)
+	redirectWith(w, r, "/akti/"+a.ID, "success", "Akt "+a.Oznaka()+" je ovjeren."+nijeSveDovrseno(upozorenja))
 }
 
 // HandleObrisi briše nacrt
@@ -1008,7 +1008,7 @@ func (h *AktiHandler) HandleObrisi(w http.ResponseWriter, r *http.Request) {
 			redirectWith(w, r, "/akti/"+a.ID, "error", err.Error())
 			return
 		}
-		redirectWith(w, r, "/akti", "success", "Akt "+a.Oznaka()+" je trajno obrisan, s izvornikom i dnevnikom slanja. Stanje obrane na dionicama provjerite i po potrebi zaključite ručno.")
+		redirectWith(w, r, "/akti", "success", "Akt "+a.Oznaka()+" je trajno obrisan, s izvornikom i dnevnikom slanja. Stanje obrane na dionicama provjeri i po potrebi zaključi ručno.")
 		return
 	}
 	if err := s.Obrisi(r.Context(), perms, u, a.ID); err != nil {
@@ -1044,7 +1044,7 @@ func (h *AktiHandler) IzvoziPDF(w http.ResponseWriter, r *http.Request) {
 // na kojem je akt ovjeren: nakon zamjene skena izvornik ima računalo na
 // kojem je sken zamijenjen.
 const porukaPDFAktaNijeOvdje = "PDF akta nije otvoren: izvornik akta, PDF kakav je ovjeren, još nije stigao na ovo računalo. " +
-	"Stići će kad se ovo računalo razmijeni s računalom koje ga ima, a dotad ga otvorite na tom računalu."
+	"Stići će kad se ovo računalo razmijeni s računalom koje ga ima, a dotad ga otvori na tom računalu."
 
 // izvornikAktaZaIspis daje PDF izvornika ovjerenog akta (PDF spremljen pri
 // ovjeri ili sken s potpisom i žigom), bajt za bajt isti na svakom
@@ -1099,12 +1099,12 @@ func (h *AktiHandler) HandleZamijeniSken(w http.ResponseWriter, r *http.Request)
 	}
 	natrag := "/akti/" + a.ID + "#zamjena-skena"
 	if err := r.ParseMultipartForm(32 << 20); err != nil {
-		redirectWith(w, r, natrag, "error", "Odaberite novi sken akta")
+		redirectWith(w, r, natrag, "error", "Odaberi novi sken akta")
 		return
 	}
 	f, _, err := r.FormFile("sken")
 	if err != nil {
-		redirectWith(w, r, natrag, "error", "Odaberite novi sken akta")
+		redirectWith(w, r, natrag, "error", "Odaberi novi sken akta")
 		return
 	}
 	defer f.Close()
@@ -1129,7 +1129,7 @@ func (h *AktiHandler) IzvoziZamijenjeniSken(w http.ResponseWriter, r *http.Reque
 	}
 	pdf := s.ZamijenjeniSken(r.Context(), a, r.PathValue("sazetak"))
 	if pdf == nil {
-		http.Error(w, "Ovog skena na ovom računalu nema. Ako je zamijenjen na drugom čvoru, stići će razmjenom.", http.StatusNotFound)
+		http.Error(w, "Ovog skena na ovom računalu nema. Ako je zamijenjen na drugom računalu, stići će razmjenom.", http.StatusNotFound)
 		return
 	}
 	w.Header().Set("Content-Type", "application/pdf")
@@ -1147,12 +1147,12 @@ func (h *AktiHandler) HandleUcitajSken(w http.ResponseWriter, r *http.Request) {
 	// greška vraća na panel ispisa i skena, a ovjera na stranicu akta
 	natrag := "/akti/" + a.ID + "#ispis"
 	if err := r.ParseMultipartForm(32 << 20); err != nil {
-		redirectWith(w, r, natrag, "error", "Odaberite sken potpisanog akta")
+		redirectWith(w, r, natrag, "error", "Sken nije učitan: datoteka nije stigla cijela. Pokušaj ponovno.")
 		return
 	}
 	f, _, err := r.FormFile("sken")
 	if err != nil {
-		redirectWith(w, r, natrag, "error", "Odaberite sken potpisanog akta")
+		redirectWith(w, r, natrag, "error", "Sken nije učitan: nije odabrana datoteka. Odaberi PDF sa skenom potpisanog akta.")
 		return
 	}
 	defer f.Close()
@@ -1166,11 +1166,17 @@ func (h *AktiHandler) HandleUcitajSken(w http.ResponseWriter, r *http.Request) {
 		redirectWith(w, r, natrag, "error", err.Error())
 		return
 	}
-	poruka := "Akt " + a.Oznaka() + " je ovjeren: sken s potpisom i žigom (" + a.Rucno.Potpisnik + ") je izvornik."
-	if len(upozorenja) > 0 {
-		poruka += " Stanje obrane na dionicama: " + strings.Join(upozorenja, "; ")
+	redirectWith(w, r, "/akti/"+a.ID, "success", "Akt "+a.Oznaka()+" je ovjeren: sken s potpisom i žigom ("+a.Rucno.Potpisnik+") je izvornik."+nijeSveDovrseno(upozorenja))
+}
+
+// nijeSveDovrseno je dodatak poruci o ovjeri ili poništenju akta kad koraci
+// nakon upisa (povijest obrane, dnevnici) nisu svi uspjeli; što nedostaje
+// piše na stranici akta (AktService.Nedovrseno)
+func nijeSveDovrseno(upozorenja []string) string {
+	if len(upozorenja) == 0 {
+		return ""
 	}
-	redirectWith(w, r, "/akti/"+a.ID, "success", poruka)
+	return " Nije sve dovršeno; što nedostaje piše na stranici akta."
 }
 
 // sektorIPodrucje su podaci sektora i branjenog područja za zaglavlje akta

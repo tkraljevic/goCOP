@@ -115,8 +115,8 @@
       <div class="d-flex items-center gap-3">
         <span class="lozinka-upozorenje-ikona">{{icon "triangle-alert"}}</span>
         <div>
-          <strong>Upozorenje: Prijavljeni ste s privremenom lozinkom</strong><br>
-          <span class="lozinka-upozorenje-opis">Radi sigurnosti vašeg računa i operativnih podataka, molimo vas da odmah postavite vlastitu lozinku.</span>
+          <strong>Upozorenje: ovo je prijava s privremenom lozinkom</strong><br>
+          <span class="lozinka-upozorenje-opis">Radi sigurnosti tvog računa i operativnih podataka, molimo te da odmah postaviš vlastitu lozinku.</span>
         </div>
       </div>
       <a href="/profile#lozinka" class="btn btn-sm lozinka-upozorenje-gumb">
@@ -222,7 +222,7 @@
      (js/prijava-greske.js). Stranicu, izdanje i preglednik doda program. */}}
 {{/* Tekst trake o uključenim testnim prekidačima, za Opcije i ulaz u
      Administraciju (Odluke (18. 11. 2026.)). Prima popis imena. */}}
-{{define "tekstTestnih"}}<span><strong>{{uzBroj (len .) "Uključena je testna opcija" "Uključene su testne opcije" "Uključeno je testnih opcija"}}:</strong> {{range $i, $o := .}}{{if $i}}, {{end}}{{$o}}{{end}}. U operativnom radu {{uzBroj (len .) "je" "ih" "ih"}} isključite.</span>{{end}}
+{{define "tekstTestnih"}}<span><strong>{{uzBroj (len .) "Uključena je testna opcija" "Uključene su testne opcije" "Uključeno je testnih opcija"}}:</strong> {{range $i, $o := .}}{{if $i}}, {{end}}{{$o}}{{end}}. U operativnom radu {{uzBroj (len .) "je" "ih" "ih"}} isključi.</span>{{end}}
 
 {{define "prijavaGreskeOkno"}}
 <dialog class="pg-okno" id="prijava-greske" aria-labelledby="pg-naslov">
@@ -285,25 +285,25 @@
 {{define "letvaIzbornik"}}
 {{/* Isti izbornik na kartici, očitanjima i historijatu. Stranica na kojoj se
      stoji označena je i nije poveznica, pa se raspored ne miče između stranica.
-     Uredi i Generiraj izvješće mijenjaju cilj po stranici — svaka uređuje i
-     prilaže ono što je na njoj. */}}
+     Gumb za uređivanje i Generiraj izvješće mijenjaju cilj po stranici — svaka
+     uređuje i prilaže ono što je na njoj. */}}
 <div class="detail-actions letva-izbornik">
   {{if .CanEdit}}
-  {{/* Svaki Uredi mijenja ono što je na svojoj stranici: kartica opis letve,
-       historijat zabilježenu povijest, očitanja same vrijednosti. Zato tri
-       cilja pod istim imenom — isto ime jer je i radnja ista. */}}
+  {{/* Gumb za uređivanje mijenja ono što je na svojoj stranici: kartica opis
+       letve, historijat zabilježenu povijest, očitanja same vrijednosti. Svaki
+       ima svoje ime, jer gumb kaže što će se dogoditi (Odluke 5. 12. 2026.). */}}
   {{if or (eq .LetvaStranica "ocitanja") (eq .LetvaStranica "uvoz")}}
-  <a href="/readings/station/{{.Station.ID}}/uvoz-izvoz#ispravci" class="btn btn-link" title="Ispravak upisanih očitanja">Uredi</a>
+  <a href="/readings/station/{{.Station.ID}}/uvoz-izvoz#ispravci" class="btn btn-link" title="Ispravak upisanih očitanja">Ispravi očitanja</a>
   {{else if eq .LetvaStranica "historijat"}}
   <a href="/stations/{{.Station.ID}}/historijat/uredi" class="btn btn-link"
-     title="Povratni vodostaji, promjene kote nule i ograde uz nizove">Uredi</a>
+     title="Povratni vodostaji, promjene kote nule i ograde uz nizove">Uredi historijat</a>
   {{else}}
   <a href="/stations/{{.Station.ID}}/edit" class="btn btn-link"
-     title="Pragovi, kota nule, ekstremi, položaj i napomena">Uredi</a>
+     title="Pragovi, kota nule, ekstremi, položaj i napomena">Uredi letvu</a>
   {{end}}
   {{end}}
   {{if or .CanRecord .UpisUzIzvor}}<a href="/readings/new?station={{.Station.ID}}" class="btn btn-primary"
-    {{if not .CanRecord}}title="Letva nije u vašem sektoru: upis uz izvor, npr. telefonom"{{end}}>Upiši očitanje</a>{{end}}
+    {{if not .CanRecord}}title="Letva nije u tvom sektoru: upis uz izvor, npr. telefonom"{{end}}>Upiši očitanje</a>{{end}}
 
   {{/* kartice letve (M3): stranica na kojoj se stoji je oznaka, ne poveznica */}}
   <nav class="kartice-stranice letva-kartice" aria-label="Letva {{.Station.Name}}">
@@ -321,7 +321,7 @@
      bez njega ništa. Stoji na početnoj stranici i u vodočuvarskom dnevniku.
      Datum već završava točkom, pa je rečenica dobiva samo iza „i još N dana”. */}}
 {{define "nepredaniListovi"}}{{with .}}
-<div class="alert alert-warning nepredani-listovi" role="alert">{{icon "triangle-alert"}} Niste potpisali i predali {{if gt .Ukupno 1}}dnevne listove{{else}}dnevni list{{end}} za {{range .Dani}}{{.Prije}}<a href="/vodocuvar/{{.ID}}">{{.Dan}}</a>{{end}}{{with .Jos}} i još <a href="/vodocuvar">{{.}} {{uzBroj . "dan" "dana" "dana"}}</a>.{{end}} Otvorite list, provjerite ga i predajte.</div>
+<div class="alert alert-warning nepredani-listovi" role="alert">{{icon "triangle-alert"}} {{if gt .Ukupno 1}}Nisu potpisani i predani dnevni listovi{{else}}Nije potpisan i predan dnevni list{{end}} za {{range .Dani}}{{.Prije}}<a href="/vodocuvar/{{.ID}}">{{.Dan}}</a>{{end}}{{with .Jos}} i još <a href="/vodocuvar">{{.}} {{uzBroj . "dan" "dana" "dana"}}</a>.{{end}} Otvori list, provjeri ga i predaj.</div>
 {{end}}{{end}}
 
 {{/* Kartice modula Djelatnici (crtež 20); argument je kartica na kojoj se stoji */}}
@@ -579,11 +579,11 @@
      zašto. */}}
 {{define "dnevnikRadnje"}}
 {{$j := .Journal}}
-{{if not .IzvornikCOP.NijeOvdje}}<a href="/dnevnici/{{$j.ID}}/dnevnik.pdf" class="btn btn-link" title="Renderirani dnevnik za ispis i ovjeru">PDF</a>{{end}}
+{{if not .IzvornikCOP.NijeOvdje}}<a href="/dnevnici/{{$j.ID}}/dnevnik.pdf" class="btn btn-link" title="Dnevnik kao PDF, za ispis i ovjeru">PDF</a>{{end}}
 <a href="/dnevnici/{{$j.ID}}/dnevnik.xlsx{{if .Podrucje}}?podrucje={{.Podrucje}}{{end}}" class="btn btn-link" title="Podaci dnevnika za analizu">Excel</a>
-{{if and .CanManage (not $j.Ovjeren)}}<a href="/dnevnici/{{$j.ID}}/edit" class="btn btn-link">Zaglavlje</a>{{end}}
+{{if and .CanManage (not $j.Ovjeren)}}<a href="/dnevnici/{{$j.ID}}/edit" class="btn btn-link">Uredi zaglavlje</a>{{end}}
 {{if and .UpravaCentra (not $j.Ovjeren)}}<form method="POST" action="/dnevnici/{{$j.ID}}/obrisi" class="d-inline"
-  onsubmit="return confirm('Obrisati dnevnik „{{$j.DisplayTitle}}“ sa svim zapisima i dežurstvima? U knjizi verzija ostaje arhiviran, ali s popisa nestaje.');"><button type="submit" class="btn btn-link">Obriši</button></form>{{end}}
+  onsubmit="return confirm('Obrisati dnevnik „{{$j.DisplayTitle}}“ sa svim zapisima i dežurstvima? Nestaje s popisa, a program ga i dalje pamti.');"><button type="submit" class="btn btn-link">Obriši dnevnik</button></form>{{end}}
 {{end}}
 
 {{/* Trake o ovjeri i prijepisu stoje iznad kartica; puni ih stranica Zapisi

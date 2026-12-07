@@ -52,7 +52,7 @@
   </summary>
   <div class="dio-pod-tijelo">
   {{if $p.WatercourseCode}}<p class="form-help"><a href="/watercourses/{{$p.WatercourseCode}}">{{icon "droplet"}} {{if $p.WatercourseName}}{{$p.WatercourseName}}{{else}}{{$p.WatercourseCode}}{{end}}</a> u registru voda</p>{{end}}
-  {{if $p.Unaligned}}<div class="alert alert-warning mt-2 mb-2">{{icon "triangle-alert"}} Stupci izvorne tablice ovdje se nisu poravnali pri prijepisu; provjeriti prema Privitku.</div>{{end}}
+  {{if $p.Unaligned}}<div class="alert alert-warning mt-2 mb-2">{{icon "triangle-alert"}} Ova poddionica nije dobro prepisana: stupci tablice iz Privitka nisu se poravnali. Provjeri je prema Privitku.</div>{{end}}
 
   {{if or $p.Territories (not $p.Rows)}}
   <div class="dio-oznaka">Ugroženo područje{{if .Rows}} bez nasipa{{end}}</div>
@@ -86,7 +86,7 @@
       {{end}}
       {{/* Županija, pa općina, pa naselja, kako stoji u Privitku: Kneževi Vinogradi su
            općina, a Zmajevac naselje u njoj. */}}
-      <p class="dio-ugrozeno">{{if .Territories}}{{range $i, $z := .UgrozenoPoZupanijama}}{{if $i}}; {{end}}<span class="ugrozeno-zup-ime">{{$z.Naziv}}</span>{{range $z.Opcine}} · <span class="ugrozeno-opc-ime">{{.Naziv}}</span>{{if .Naselja}}:{{range $j, $n := .Naselja}}{{if $j}},{{end}} {{if $n.CijelaOpcina}}cijela jedinica{{else}}{{$n.Naziv}}{{end}}{{end}}{{end}}{{end}}{{end}}{{else}}Ugroženo područje nije određeno.{{end}}</p>
+      <p class="dio-ugrozeno">{{if .Territories}}{{range $i, $z := .UgrozenoPoZupanijama}}{{if $i}}; {{end}}<span class="ugrozeno-zup-ime">{{$z.Naziv}}</span>{{range $z.Opcine}}{{$o := .}} · <span class="ugrozeno-opc-ime">{{.Naziv}}</span>{{if .Naselja}}:{{range $j, $n := .Naselja}}{{if $j}},{{end}} {{if $n.CijelaOpcina}}{{$o.Cijela}}{{else}}{{$n.Naziv}}{{end}}{{end}}{{end}}{{end}}{{end}}{{else}}Ugroženo područje nije određeno.{{end}}</p>
     </article>
     {{end}}
   </div>
@@ -99,7 +99,7 @@
   {{if .Ponovljena}}
   <p class="dio-letva"><a href="/stations/{{.Station.ID}}">{{.Station.Name}}</a> <span class="form-help">ista letva kao gore</span></p>
   {{else}}
-  <p class="dio-letva"><a href="/stations/{{.Station.ID}}">{{.Station.Name}}</a>{{with .Redak}} · {{.}}{{end}}
+  <p class="dio-letva"><a href="/stations/{{.Station.ID}}">{{.Station.Name}}</a>{{$b := .}}{{with .Redak}} · <span{{with $b.NaslovRetka}} title="{{.}}"{{end}}>{{.}}</span>{{end}}
     {{if .Station.NeedsReview}} <span class="oznaka-stanja" title="{{.Station.ReviewNote}}">za provjeru</span>{{end}}</p>
   <details class="dio-pragovi letva-blokovi">
     <summary>Pragovi i kota nule</summary>
@@ -110,10 +110,10 @@
   {{end}}
   {{end}}
   {{range $p.Criteria}}
-  <p class="dio-letva">{{.StationName}}{{if or .PrepCm .RegularCm .EmergCm .CriticalCm}} · {{if .PrepCm}}P {{.PrepCm}}{{end}}{{if .RegularCm}} · R {{.RegularCm}}{{end}}{{if .EmergCm}} · I {{.EmergCm}}{{end}}{{if .CriticalCm}} · IS {{.CriticalCm}}{{end}}{{if .RecordCm}} · M {{.RecordCm}}{{end}}{{end}}{{with .Notes}} · {{.}}{{end}}
+  <p class="dio-letva">{{.StationName}}{{if or .PrepCm .RegularCm .EmergCm .CriticalCm}} · {{if .PrepCm}}<abbr title="pripremno stanje">P</abbr> {{.PrepCm}}{{end}}{{if .RegularCm}} · <abbr title="redovna obrana">R</abbr> {{.RegularCm}}{{end}}{{if .EmergCm}} · <abbr title="izvanredna obrana">I</abbr> {{.EmergCm}}{{end}}{{if .CriticalCm}} · <abbr title="izvanredno stanje">IS</abbr> {{.CriticalCm}}{{end}}{{if .RecordCm}} · <abbr title="najviši zabilježeni vodostaj">MAX</abbr> {{.RecordCm}}{{end}}{{end}}{{with .Notes}} · {{.}}{{end}}
     <span class="form-help">iz dokumentacije</span></p>
   {{end}}
-  {{if and (not $p.Stations) (not $p.Criteria)}}<p class="form-help">Bez mjerodavnog vodomjera iz registra.</p>{{end}}
+  {{if and (not $p.Stations) (not $p.Criteria)}}<p class="form-help">Bez mjerodavne letve iz registra.</p>{{end}}
   </div>
 </details>
 {{end}}
@@ -139,7 +139,7 @@
   {{range .Kartica.Letve}}
   <a class="redak" href="/stations/{{.Station.ID}}">{{icon "ruler"}}
     <span class="redak-tekst"><span class="redak-glavno">{{.Station.Name}}{{if .Station.NeedsReview}} <span class="oznaka-stanja" title="{{.Station.ReviewNote}}">za provjeru</span>{{end}}</span>
-    {{with .Opis}}<span class="redak-sporedno">{{.}}</span>{{end}}</span>{{icon "chevron-right"}}</a>
+    {{$r := .}}{{with .Opis}}<span class="redak-sporedno"{{with $r.NaslovOpisa}} title="{{.}}"{{end}}>{{.}}</span>{{end}}</span>{{icon "chevron-right"}}</a>
   {{else}}
   <p class="form-help mb-0">Dionica nema upisanu letvu iz registra.</p>
   {{end}}
@@ -201,7 +201,7 @@
     {{if .OpenEpisode.Note}}<p class="form-help mb-0">{{.OpenEpisode.Note}}</p>{{end}}
   </div>
   {{else}}
-  <div class="redak">{{icon "shield"}}<span class="redak-tekst"><span class="redak-glavno">Stanje obrane</span><span class="redak-sporedno">Nema proglašene obrane na dionici</span></span></div>
+  <div class="redak">{{icon "shield"}}<span class="redak-tekst"><span class="redak-glavno">Stanje obrane</span><span class="redak-sporedno">Preventivna obrana: nije proglašen nijedan stadij</span></span></div>
   {{end}}
 
   {{range .NajavljeniAkti}}

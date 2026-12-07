@@ -263,28 +263,37 @@ func TestGetReadings(t *testing.T) {
 		t.Fatalf("zadano razdoblje %+v", r)
 	}
 	rucno, tele := r.Readings[0], r.Readings[1]
-	if rucno.Source != IzvorRucno || *rucno.LevelCm != 420 || rucno.Phase != models.PhaseRegular.Label() || rucno.Observer != "vodočuvar" ||
+	if rucno.Source != IzvorRucno || *rucno.LevelCm != 420 || rucno.Threshold != pragStadija(models.PhaseRegular) || rucno.Observer != "vodočuvar" ||
 		rucno.Note != "voda mutna" || rucno.NoteKind != models.NazivVrsteBiljeske(models.BiljeskaProcjena) || rucno.Quality != "izmjereno" ||
 		*rucno.FlowM3s != 12.5 || !strings.Contains(rucno.FlowHow, "krilo") || rucno.At.Location() != models.Zagreb || rucno.At.Hour() != 7 ||
 		rucno.Ice != "ledohod, 30 % površine" {
 		t.Errorf("ručno %+v", rucno)
 	}
 	if tele.Source != IzvorTelemetrija || *tele.DeviceCm != 404 || !strings.Contains(tele.Correction, "+6") || tele.FlowHow != "" || tele.Ice != "" ||
-		tele.Phase != models.PhaseRegular.Label() {
+		tele.Threshold != pragStadija(models.PhaseRegular) {
 		t.Errorf("telemetrija %+v", tele)
+	}
+	// sažetak: zadnji, najviši i najniži u razdoblju računa alat
+	if z := r.Summary; z == nil || z.LastInPeriod.LevelCm != 420 || !z.LastInPeriod.At.Equal(o.rucno.MeasuredAt) ||
+		z.PeriodHighest.LevelCm != 420 || z.PeriodLowest.LevelCm != 410 || z.Trend != trendNepoznat || z.Change24hUnknown == "" {
+		t.Errorf("sažetak %+v", r.Summary)
 	}
 
 	r = pozovi[OdgovorOcitanja](t, s, k, "get_readings", `{"station":"Ravnica","from":"2026-02-28","to":"2026-03-10T09:00","limit":2}`)
 	if r.Total != 3 || !r.Truncated || len(r.Readings) != 2 || r.Readings[1].Source != IzvorTelemetrija {
 		t.Errorf("s granicom %+v", r)
 	}
+	// sažetak je iz svih očitanja razdoblja, i odrezanog (310 cm od 28. 2.)
+	if r.Summary == nil || r.Summary.PeriodLowest.LevelCm != 310 {
+		t.Errorf("sažetak odrezanog popisa %+v", r.Summary)
+	}
 	r = pozovi[OdgovorOcitanja](t, s, k, "get_readings", `{"station":"p-ravnica","from":"2026-02-28","to":"2026-02-28"}`)
-	if r.Total != 1 || r.Readings[0].Phase != models.PhasePrep.Label() || r.To.Hour() != 23 {
+	if r.Total != 1 || r.Readings[0].Threshold != pragStadija(models.PhasePrep) || r.To.Hour() != 23 {
 		t.Errorf("jedan dan %+v", r)
 	}
 	r = pozovi[OdgovorOcitanja](t, s, k, "get_readings", `{"station":"q-daleko"}`)
 	if r.Readings[0].Source != IzvorArhiva || r.Readings[0].Quality != "rekonstruirano" || r.Readings[0].DerivedFrom != "postaja Ravnica" ||
-		r.Readings[0].Phase != "" {
+		r.Readings[0].Threshold != "" {
 		t.Errorf("rekonstruirano %+v", r.Readings)
 	}
 	if r := pozovi[OdgovorOcitanja](t, s, k, "get_readings", `{"station":"p-tiho"}`); r.Readings == nil || r.Total != 0 {
@@ -328,7 +337,8 @@ func TestGetLatestReadings(t *testing.T) {
 	s := o.servis(t, nil)
 	k := izmisljeni("aanic", vodocuvar())
 	z := pozovi[OdgovorZadnjih](t, s, k, "get_latest_readings", `{}`)
-	if z.Total != 3 || z.WithoutReadings != 3 || !z.AskedAt.Equal(sadOcitanja) || z.AskedAt.Location() != models.Zagreb {
+	if z.Total != 3 || z.WithoutReadings != 3 || !z.CurrentTime.Equal(sadOcitanja) || z.CurrentTime.Location() != models.Zagreb ||
+		z.CurrentDay != "utorak, 10. 3. 2026." {
 		t.Fatalf("zadnja %+v", z)
 	}
 	po := map[string]ZadnjeJa{}
@@ -336,10 +346,10 @@ func TestGetLatestReadings(t *testing.T) {
 		po[x.Code] = x
 	}
 	if r := po["p-ravnica"]; *r.LevelCm != 420 || r.Source != IzvorRucno || r.AgeHours != 2 || r.Stale || *r.ChangeCm != 10 ||
-		r.Phase != models.PhaseRegular.Label() || r.At.Hour() != 7 || r.Name != "Ravnica" || r.Water != "Ravna" {
+		r.Threshold != pragStadija(models.PhaseRegular) || r.At.Hour() != 7 || r.Name != "Ravnica" || r.Water != "Ravna" {
 		t.Errorf("Ravnica %+v", r)
 	}
-	if b := po["p-brdo"]; !b.Stale || b.AgeHours != 40 || b.Source != IzvorJavni || b.Origin != "primjer.test" || b.ChangeCm != nil || b.Phase != "" {
+	if b := po["p-brdo"]; !b.Stale || b.AgeHours != 40 || b.Source != IzvorJavni || b.Origin != "primjer.test" || b.ChangeCm != nil || b.Threshold != "" {
 		t.Errorf("Brdo %+v", b)
 	}
 	if d := po["q-daleko"]; d.Quality != "rekonstruirano" || d.Source != IzvorArhiva || *d.LevelCm != -20 {
@@ -396,6 +406,7 @@ func TestAlatiOcitanjaGreske(t *testing.T) {
 		"pregled zadnjih":   {func(iz *IzvoriOcitanja) { iz.Ocitanja = laznaOcitanja{pregled: errIzmisljena} }, "get_latest_readings", `{}`},
 		"loš ulaz očitanja": {func(*IzvoriOcitanja) {}, "get_readings", `{"station":5}`},
 		"loš ulaz letve":    {func(*IzvoriOcitanja) {}, "get_station", `{"station":5}`},
+		"zadnji vodostaj":   {func(iz *IzvoriOcitanja) { iz.Ocitanja = laznaOcitanja{popis: errIzmisljena} }, "get_station", `{"station":"X"}`},
 	}
 	for ime, sl := range slucajevi {
 		iz := dobro

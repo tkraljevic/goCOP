@@ -34,10 +34,11 @@ opiši to i reci „vjerojatno”, a ne „treba promijeniti”.
 
 ## Uživo je javni izvor prvi
 
-Baza čvora je ono što je zadnje preuzeto. Uz svaku brojku reci koliko je
+Baza ovog računala je ono što je zadnje preuzeto. Uz svaku brojku reci koliko je
 stara: vrijeme izdanja (`issue.issued_at`) i zadnjeg mjerenja. Kad je
-izdanje staro, `issue.stale` to kaže rečenicom sa stranice; tada ne
-govori o „današnjoj” prognozi. Ako korisnik pita što je baš sada na
+izdanje staro, `issue.stale` to kaže rečenicom; tada ne govori o
+„današnjoj” prognozi. `issue.stale` govori koliko je izdanje staro, a ne
+do kada prognoza vrijedi. Ako korisnik pita što je baš sada na
 rijeci, uputi ga na javni izvor mjerenja letve (adresa je uz letvu u
 `get_station`).
 
@@ -49,10 +50,23 @@ stiglo s drugog računala), kad je izračunato i kad je namješten model
 star. `display_mode` kaže koji model daje dane na zaslonu (način prikaza
 iz postavki prognoze).
 
+## Danas, sutra, prekosutra
+
+Sada je `current_time` (dan `current_day`), a ne `computed_at` (kad je
+izdanje izračunato). „Sutra” je sljedeći kalendarski dan od
+`current_time`, ne +24 h od izdanja:
+uzmi točku satnog lanca kojoj `day` riječima kaže sutra. Za dan bez
+oznake napiši datum.
+Broj dana od izdanja nije „sutra”: u `daily_model` to je `day_from_issue`,
+a u kiši po danima (`by_day`) i u porastu letava uz kišu broj `day`. Dan
+riječima je `ends_day`, uz kraj dana (`ends_at` ili `day_ends_at`); gdje
+`ends_day` nema, napiši datum.
+
 ## Što stoji na zaslonu
 
 Broj koji korisnik vidi na stranici Prognoze je `screen` (24, 48, 72 i
-96 h) i `days` (stupci dana u 7 h, do 6. dana). Uvijek odgovaraj tim
+96 h) i `days_at_7h` (vrijednost u 7 h svakog dana, do 6. dana; to nisu
+dani dnevnog modela). Uvijek odgovaraj tim
 brojem, a ne satnim lancem ni dnevnim modelom posebno. Uz svaki broj
 `model` kaže iz čega je:
 
@@ -69,12 +83,18 @@ brojem, a ne satnim lancem ni dnevnim modelom posebno. Uz svaki broj
 - Letva bez vlastitog dnevnog modela dane posuđuje od susjednih postaja
   („iz susjednih postaja”); reci da je to procjena.
 
-`hourly_chain` (satni lanac, `hourly_chain_reach_h` dokle seže) i
-`daily_model` (dnevni model, dan 0 je izmjereni srednjak) daj samo kad se
-bitno razlikuju od zaslona ili kad korisnik pita zašto. Raspon je
-`low_cm`–`high_cm`. `peak` je vrh vala unutar dosega, kad ga ima.
-`phase` je stadij koji vrijednost doseže po pragovima letve; to nije
-proglašena obrana.
+`hourly_chain` (satni lanac; `hourly_chain_reach_h` i
+`hourly_chain_ends_at` kažu dokle seže, a to nije rok valjanosti) i
+`daily_model` (dnevni model; `day_from_issue` je broj dana od izdanja, a
+dan 0 je izmjereni srednjak) daj samo kad se bitno razlikuju od zaslona ili
+kad korisnik pita zašto.
+`band_low_cm`–`band_high_cm` je pojas nesigurnosti oko vrijednosti, a ne
+najniži i najviši vodostaj. Vrh vala je samo u `peak` (unutar dosega, kad
+ga ima). `peak` s `passed: true` je vrh koji je već prošao: reci da je
+prošao, a ne da se očekuje.
+`threshold_reached` je prag letve koji vrijednost doseže („prag redovne
+obrane”); to nije proglašena obrana. Proglašenu obranu daje samo
+`get_defense_status`.
 
 ## Dnevni ritam elektrana
 
@@ -95,8 +115,15 @@ ne vidi.
   broj rezerva, −1 bez svježeg ulaza). `transferred` je prognoza
   prenesena s naših letava.
 - `stations_without_forecast` su letve izdanja bez prognoze i zašto (nema
-  mjerenja, nije spojena sa živom vodom). Kad letve nema u izdanju
-  (`in_issue` netočno), to reci i ne izmišljaj brojke.
+  mjerenja, nije spojena sa živom vodom, ili dnevni model nije imao pune
+  dane jer letvi ili ulazu fale mjerenja ili nema kiše sliva). Jedna letva
+  je jedna stavka; više razloga stoji u istoj rečenici. Kad letve nema
+  u izdanju (`in_issue` netočno), to reci i ne izmišljaj brojke.
+- Kad uzvodna letva (ulaz) i sama letva nemaju novih mjerenja, izdanje ih
+  čeka do 12 sati: prognoza se tada izdaje za raniji sat. Kad kasne dulje od
+  12 sati, letva u tom izdanju nema prognoze, a ostale letve idu dalje.
+  Napomena tada kaže koji ulaz nema svježih mjerenja i kad su ulaz i letva
+  zadnji put izmjereni. Reci to tim riječima i navedi zadnje mjerenje.
 
 ## Tuđe prognoze
 
@@ -105,6 +132,9 @@ Pazi koje je izdanje tuđe prognoze bilo u našem izdanju
 (`in_issue_issued_at`), a koje je stiglo poslije (`newer_issued_at`):
 novija tuđa prognoza nije bila pred izdavačem, pa razlika prema njoj nije
 greška našeg izdanja. Tuđa prognoza ima svoj raspon (±).
+`in_issue_minus_ours_cm` i `newer_minus_ours_cm` su gotove razlike, tuđa
+minus naša u istom satu: negativno znači da je tuđa niža od naše. Ne
+računaj ih sam. Napomena `issue.stale` uvijek govori o našoj prognozi.
 
 ## Kiša i snijeg
 
@@ -115,14 +145,22 @@ greška našeg izdanja. Tuđa prognoza ima svoj raspon (±).
   pragovima i koliko je rijetko, i na kojim će letvama porasti voda.
 - `level` je razina kiše: 0 bez upozorenja, 1 žuto, 2 narančasto,
   3 crveno. Riječima je u `level_color`; prepiši je, ne prevodi broj sam.
-- `by_day` je kiša svakog dana posebno, ne zbroj za 48 sati. Zbroj za
-  48 sati je `next_48h_mm`, a za dane izdanja `fell_last_7_days_mm` i
-  `forecast_next_6_days_mm`.
+- `by_day` je kiša svakog dana posebno, ne zbroj: `day_from_issue` je
+  broj dana od izdanja (0 i manje palo, 1–6 prognoza), a `ends_at` kad
+  završava tih 24 sata. Zbrojeve alat daje
+  gotove: palo u 24 i 72 sata do sada je `fell_24h_mm` i `fell_72h_mm`,
+  očekuje se u 48 sati `next_48h_mm`, a za dane izdanja
+  `fell_last_7_days_mm` i `forecast_next_6_days_mm`. Na pitanje „koliko
+  je palo zadnja tri dana” uzmi `fell_72h_mm`; dane iz `by_day` ne
+  zbrajaj.
 - `get_snow` daje snijeg na tlu u alpskim slivovima (mm vode), razinu
-  prema zimama i udio istog doba ranijih godina koji je manji.
+  prema pragovima za 3, 5 i 10 zima i udio istog doba ranijih godina koji je manji.
   `same_season_below_pct` 80 znači više snijega nego u 80 % dana istog
   doba ranijih godina, a ne 80 % snijega. Rečenicu za to daje
-  `same_season_note`, a `how_to_read` kaže kako čitati ostale brojke. Kad je
+  `same_season_note`, a `how_to_read` kaže kako čitati ostale brojke.
+  Koji je prag prijeđen već kaže `level` (1 prag za 3 zime, 2 za 5, 3 za
+  10, 0 ispod svih) s `once_in_winters`; ne uspoređuj sam
+  `snow_water_mm` s `thresholds_mm`. Kad je
   `alarm` upaljen („Kiša i topljenje na puno snijega!”), to stavi na
   početak odgovora s razlogom (koliko vode stiže idućih 5 dana i koliko
   je od toga otopljeni snijeg).

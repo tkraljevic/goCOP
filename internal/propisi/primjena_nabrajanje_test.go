@@ -132,7 +132,7 @@ func TestPrimjenaNaNabrajanje(t *testing.T) {
 func TestZamjenaKojeNemaUSvimStavcima(t *testing.T) {
 	osnova := &models.Propis{Naziv: "Zakon o čuvanju nasipa", Dijelovi: Podijeli(ProcitajTekst(zakonSNabrajanjem).Odlomci).Dijelovi}
 	p := primijeniIzmjenu(t, osnova, []string{"U članku 1. stavcima 1., 2. i 3. riječi: »čelnik Uprave za nasipe« zamjenjuju se riječju: »ministar«."})
-	want := "Riječi »čelnik Uprave za nasipe« nema u stavku 3., pa ondje nisu zamijenjene. Provjerite odredbu."
+	want := "Riječi »čelnik Uprave za nasipe« nema u stavku 3., pa ondje nisu zamijenjene. Provjeri odredbu."
 	if len(p.Ishodi) != 1 || p.Ishodi[0].Primijenjena || p.Ishodi[0].Napomena != want {
 		t.Fatalf("ishodi %+v", p.Ishodi)
 	}

@@ -28,6 +28,7 @@ type ReadingService struct {
 	structureRepo  *repository.StructureRepository
 	sectionService *SectionService
 	userService    *UserService
+	sito           SitoKrajnosti
 }
 
 func NewReadingService(repo *repository.ReadingRepository, stations *repository.StationRepository,
@@ -77,7 +78,7 @@ func (s *ReadingService) BrojNedavnihSkokova(ctx context.Context, od time.Time) 
 // ne da pročitati, stranica ostaje bez znakova, a greška ide u dnevnik.
 func (s *ReadingService) IspravciTelemetrije(ctx context.Context) map[string]int {
 	ispravci, err := s.repo.IspravciTelemetrije(ctx)
-	if err != nil {
+	if err != nil && !errors.Is(err, context.Canceled) {
 		log.Printf("ispravci telemetrije se ne daju pročitati: %v", err)
 	}
 	return ispravci
@@ -88,7 +89,9 @@ func (s *ReadingService) IspravciTelemetrije(ctx context.Context) map[string]int
 func (s *ReadingService) StanjeIspravka(ctx context.Context, stationID string, sada time.Time) models.StanjeIspravka {
 	stanje, err := s.repo.StanjeIspravka(ctx, stationID, sada)
 	if err != nil {
-		log.Printf("ispravak telemetrije letve %s se ne da pročitati: %v", stationID, err)
+		if !errors.Is(err, context.Canceled) {
+			log.Printf("ispravak telemetrije letve %s se ne da pročitati: %v", stationID, err)
+		}
 		return models.StanjeIspravka{}
 	}
 	return stanje
@@ -105,12 +108,97 @@ func (s *ReadingService) PrvoOcitanje(ctx context.Context, stationID string) (ti
 	return s.repo.PrvoOcitanje(ctx, stationID)
 }
 
-// Krajnosti vraća najviše i najniže operativno očitanje letve.
+// SitoKrajnosti daje za letvu provjeru je li njezino automatsko očitanje iz
+// trenutka kad kvar koji prognoza ne uzima kao mjerenje (prognoza.Sito):
+// lažni skok, vrijednost iznad gornje granice letve, kvar mjernog uređaja
+// koji potvrđuje susjed. Provjera vrijedi za jedno traženje krajnosti, pa
+// smije pamtiti što je pročitala.
+type SitoKrajnosti func(ctx context.Context, letva string) func(kad time.Time) bool
+
+// KandidataKrajnosti je koliko najviših i najnižih očitanja krajnosti
+// pogleda kroz sito prije nego odustane. Sito izbacuje kratke kvarove, a
+// kvar koji traje danima ionako drži razdoblje u kvarovi.csv.
+const KandidataKrajnosti = 50
+
+// SetSitoKrajnosti daje krajnostima sito prognoze; bez njega krajnosti
+// izostavljaju samo očitanja izvan općeg raspona.
+func (s *ReadingService) SetSitoKrajnosti(f SitoKrajnosti) {
+	if s != nil {
+		s.sito = f
+	}
+}
+
+// Krajnosti vraća najviše i najniže operativno očitanje letve u općem
+// rasponu, bez sita. Zovu je kartice stranice Prognoze za svaku letvu
+// odjednom, a sito bi svakoj dodao bar dva čitanja s prepoznavanjem kvara;
+// stranica letve i pomoćnik zovu KrajnostiBezKvara.
 func (s *ReadingService) Krajnosti(ctx context.Context, stationID string) []models.KrajnostIzNiza {
 	if s == nil || s.repo == nil {
 		return nil
 	}
 	return s.repo.Krajnosti(ctx, stationID)
+}
+
+// KrajnostiBezKvara vraća najviše i najniže operativno očitanje letve koje
+// je mjerenje, i koliko je očitanja pritom izostavljeno kao kvar. Najmanje
+// znači da je sito izbacilo sve kandidate jedne strane, pa je broj samo
+// donja granica. Izostavlja
+// očitanja izvan općeg raspona i automatska očitanja koja prognoza ne uzima
+// kao mjerenje. Do 5. 12. 2026. Vladislavci su kao najniži pokazivali
+// vrijednost uređaja u kvaru. Kad sito izbaci sve kandidate jedne strane,
+// ta krajnost izostaje: bolje ništa nego kvar prikazan kao voda.
+func (s *ReadingService) KrajnostiBezKvara(ctx context.Context, stationID string) (k []models.KrajnostIzNiza, izostavljeno int, najmanje bool) {
+	if s == nil || s.repo == nil {
+		return nil, 0, false
+	}
+	n := s.kandidataKrajnosti()
+	kand := s.repo.KandidatiKrajnosti(ctx, stationID, n)
+	izbaceno := s.izbacenoKrajnosti(ctx, kand.Letva)
+	izbaceni := map[time.Time]bool{} // letva s malo očitanja ima isto očitanje na obje strane
+	for _, niz := range [][]repository.KandidatKrajnosti{kand.Najvisa, kand.Najniza} {
+		c, nadjena := prvaBezKvara(niz, izbaceno, izbaceni)
+		if nadjena {
+			k = append(k, c)
+		}
+		najmanje = najmanje || sviKandidatiIzbaceni(nadjena, len(niz), n)
+	}
+	return k, kand.IzvanRaspona + len(izbaceni), najmanje
+}
+
+// kandidataKrajnosti je koliko kandidata za krajnost treba pročitati: uz
+// sito više, da ostane koji kad su prvi u kvaru, bez sita jedan.
+func (s *ReadingService) kandidataKrajnosti() int {
+	if s.sito != nil {
+		return KandidataKrajnosti
+	}
+	return 1
+}
+
+// izbacenoKrajnosti kaže je li očitanje letve u trenutku izbačeno kao kvar;
+// bez sita ili šifre letve nijedno nije.
+func (s *ReadingService) izbacenoKrajnosti(ctx context.Context, letva string) func(time.Time) bool {
+	if s.sito == nil || letva == "" {
+		return func(time.Time) bool { return false }
+	}
+	return s.sito(ctx, letva)
+}
+
+// prvaBezKvara je prvi kandidat koji nije izbačen kao kvar (ručno očitanje
+// nikad nije); izbačene pamti u izbaceni.
+func prvaBezKvara(niz []repository.KandidatKrajnosti, izbaceno func(time.Time) bool, izbaceni map[time.Time]bool) (models.KrajnostIzNiza, bool) {
+	for _, c := range niz {
+		if c.Rucno || !izbaceno(c.Kad) {
+			return c.KrajnostIzNiza, true
+		}
+		izbaceni[c.Kad] = true
+	}
+	return models.KrajnostIzNiza{}, false
+}
+
+// sviKandidatiIzbaceni: pročitano je svih n kandidata i svi su u kvaru, pa
+// prava krajnost može biti i dalje niz popis.
+func sviKandidatiIzbaceni(nadjena bool, procitano, n int) bool {
+	return !nadjena && procitano == n && n > 1
 }
 
 // CanRecordStation javlja smije li korisnik upisati očitanje na letvu
@@ -246,7 +334,7 @@ func (s *ReadingService) postajaOcitanja(ctx context.Context, stationID string) 
 // pitanje 21); kota kaže da letva vodi kotu u cm n. m. pa ima raspon kote.
 func (s *ReadingService) validate(rd *models.Reading, kota bool) error {
 	if (rd.StationID == "") == (rd.StructureID == "") {
-		return fmt.Errorf("očitanje mora pripadati ili postaji ili objektu")
+		return fmt.Errorf("očitanje mora pripadati ili letvi ili objektu")
 	}
 	if rd.MeasuredAt.IsZero() {
 		return fmt.Errorf("vrijeme očitanja je obavezno")
@@ -255,7 +343,7 @@ func (s *ReadingService) validate(rd *models.Reading, kota bool) error {
 		return o
 	}
 	if !rd.ImaSadrzaj() {
-		return fmt.Errorf("upišite vodostaj, temperaturu, protok ili led, ili bar napomenu zašto nije očitano")
+		return fmt.Errorf("upiši vodostaj, temperaturu, protok ili led, ili bar napomenu zašto nije očitano")
 	}
 	if izvan := models.VrijednostiIzvanRaspona(*rd, kota); len(izvan) > 0 {
 		return izvan[0]
@@ -311,7 +399,7 @@ func provjeriZapornicu(rd *models.Reading) error {
 		return fmt.Errorf("postotak se upisuje samo uz otvorenu zapornicu")
 	}
 	if *rd.GatePct < 1 || *rd.GatePct > 100 {
-		return fmt.Errorf("otvorenost zapornice upišite od 1 do 100 %%")
+		return fmt.Errorf("otvorenost zapornice upiši od 1 do 100 %%")
 	}
 	return nil
 }
@@ -327,7 +415,7 @@ func (s *ReadingService) pravoNaObjekt(ctx context.Context, perms *models.UserPe
 		return fmt.Errorf("objekt ne postoji")
 	}
 	if !s.CanRecordStructure(perms, st) {
-		return fmt.Errorf("nemate pravo upisivati očitanja na %s", st.Name)
+		return fmt.Errorf("nemaš pravo upisivati očitanja na %s", st.Name)
 	}
 	return nil
 }
@@ -336,11 +424,11 @@ func (s *ReadingService) pravoNaObjekt(ctx context.Context, perms *models.UserPe
 func (s *ReadingService) postajaZaUpis(ctx context.Context, stationID string) (*models.Station, error) {
 	id, err := uuid.Parse(stationID)
 	if err != nil {
-		return nil, fmt.Errorf("neispravna postaja")
+		return nil, fmt.Errorf("neispravna letva")
 	}
 	st, err := s.stationRepo.GetStationByID(ctx, id)
 	if err != nil || st == nil {
-		return nil, fmt.Errorf("postaja ne postoji")
+		return nil, fmt.Errorf("letva ne postoji")
 	}
 	return st, nil
 }
@@ -408,7 +496,7 @@ func (s *ReadingService) Update(ctx context.Context, perms *models.UserPermissio
 		return ErrOdrazObjekta
 	}
 	if !s.CanEdit(ctx, perms, existing) {
-		return fmt.Errorf("nemate pravo mijenjati ovo očitanje")
+		return fmt.Errorf("nemaš pravo mijenjati ovo očitanje")
 	}
 	rd.StationID, rd.StructureID = existing.StationID, existing.StructureID
 	rd.Origin, rd.SourceRef, rd.UserID, rd.CreatedAt = existing.Origin, existing.SourceRef, existing.UserID, existing.CreatedAt
@@ -430,7 +518,7 @@ func (s *ReadingService) Delete(ctx context.Context, perms *models.UserPermissio
 		return nil, ErrOdrazObjekta
 	}
 	if !s.CanDelete(ctx, perms, existing) {
-		return nil, fmt.Errorf("nemate pravo brisati ovo očitanje")
+		return nil, fmt.Errorf("nemaš pravo brisati ovo očitanje")
 	}
 	obrisao := ""
 	if perms != nil {
@@ -739,10 +827,10 @@ func (s *ReadingService) MojeLetve(ctx context.Context, u *models.User) map[stri
 func (s *ReadingService) UveziZalijepljena(ctx context.Context, perms *models.UserPermissions,
 	station *models.Station, ocitanja []models.Reading) (int, error) {
 	if station == nil {
-		return 0, fmt.Errorf("postaja nije zadana")
+		return 0, fmt.Errorf("letva nije zadana")
 	}
 	if !s.CanRecordStation(perms, station) {
-		return 0, fmt.Errorf("nemate pravo upisivati očitanja na %s", station.Name)
+		return 0, fmt.Errorf("nemaš pravo upisivati očitanja na %s", station.Name)
 	}
 	for i := range ocitanja {
 		if err := s.validate(&ocitanja[i], station.KotaNM); err != nil {

@@ -66,7 +66,7 @@ func (s *Server) uzPostavu() bool {
 }
 
 // StarijeIzdanjePrikaz je blok „Vraćanje na starije izdanje” u kartici
-// Ovaj čvor
+// Ovo računalo
 type StarijeIzdanjePrikaz struct {
 	Nudi       bool   // obrazac: globalni administrator, svojim očima, lokalno
 	Zabrana    string // zašto ne s ovog zahtjeva
@@ -100,7 +100,7 @@ func (s *Server) handleStarijeIzdanje(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !s.uzPostavu() {
-		http.Error(w, "Ovaj čvor ne pokreće Postava, pa se ovdje starije izdanje ne dopušta.", http.StatusConflict)
+		http.Error(w, "Ovaj program ne pokreće Postava, pa se ovdje starije izdanje ne dopušta.", http.StatusConflict)
 		return
 	}
 	izd, poruka := starijeOdOvog(r.PostFormValue("izdanje"), izdanjeZaPostavu())
@@ -112,8 +112,8 @@ func (s *Server) handleStarijeIzdanje(w http.ResponseWriter, r *http.Request) {
 	log.Printf("Starije izdanje: %q s adrese %s dopustio Postavi da postavi %s, do %s",
 		opisOsobe(prijavljeni(r)), klijentIz(r).String(), izd, do.Format("15:04"))
 	redirectWith(w, r, "/settings#starije-izdanje", "success",
-		fmt.Sprintf("Postava na računalu s čvorom smije postaviti izdanje %s do %s. U izborniku ikone u traci kliknite Vrati na %s. "+
-			"Ako te stavke nema, najprije nadogradite Postavu.", izd, do.Format("15:04"), izd))
+		fmt.Sprintf("Postava na računalu na kojem program radi smije postaviti izdanje %s do %s. U izborniku ikone u traci klikni Vrati na %s. "+
+			"Ako te stavke nema, najprije nadogradi Postavu.", izd, do.Format("15:04"), izd))
 }
 
 // starijeOdOvog čita upisanu oznaku izdanja. Vraća izdanje kako ga piše
@@ -121,7 +121,7 @@ func (s *Server) handleStarijeIzdanje(w http.ResponseWriter, r *http.Request) {
 func starijeOdOvog(upisano, ovo string) (string, string) {
 	v, ok := izdanje.ParsirajOznaku(upisano)
 	if !ok {
-		return "", "Starije izdanje nije dopušteno: upišite oznaku izdanja, npr. 0.0.45-alfa."
+		return "", "Starije izdanje nije dopušteno: upiši oznaku izdanja, npr. 0.0.45-alfa."
 	}
 	t, ok := izdanje.ParsirajOznaku(ovo)
 	if !ok {
@@ -141,7 +141,7 @@ func zastoNeStarije(v, t izdanje.Verzija) string {
 	puna.Faza = t.Faza
 	switch {
 	case v.Faza != t.Faza && v.Faza == 2:
-		return fmt.Sprintf("Starije izdanje nije dopušteno: upišite punu oznaku izdanja, npr. %s.", puna)
+		return fmt.Sprintf("Starije izdanje nije dopušteno: upiši punu oznaku izdanja, npr. %s.", puna)
 	case v.Usporedi(t) >= 0:
 		return fmt.Sprintf("Starije izdanje nije dopušteno: %s nije starije od %s, koje sada radi. Novije izdanje Postava nudi sama.", v, t)
 	case izdanje.PrestaroZaVracanje(v):

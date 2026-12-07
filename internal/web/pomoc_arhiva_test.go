@@ -21,7 +21,6 @@ func TestPomocOpisujeTkoDobivaPaketeArhive(t *testing.T) {
 	}
 	for _, want := range []string{
 		"Godine se tada ne gledaju", "<em>Samo kazalo</em>", "cijelu arhivu, sa stranim i meteorološkim letvama", "a arhiva ostaje",
-		"0.0.38 ili novijim",
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("pomoć o paketima arhive nema %q", want)

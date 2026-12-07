@@ -119,7 +119,7 @@ func (h *AktiHandler) HandlePostavkeKarte(w http.ResponseWriter, r *http.Request
 			redirectWith(w, r, "/administracija/karte", "error", err.Error())
 			return
 		}
-		redirectWith(w, r, "/administracija/karte", "success", "Vraćene su zadane postavke karata, na svim čvorovima.")
+		redirectWith(w, r, "/administracija/karte", "success", "Vraćene su zadane postavke karata, na svim računalima.")
 		return
 	}
 	p := postavkeKarteIzObrasca(r)
@@ -129,7 +129,7 @@ func (h *AktiHandler) HandlePostavkeKarte(w http.ResponseWriter, r *http.Request
 		redirectWith(w, r, "/administracija/karte", "error", err.Error())
 		return
 	}
-	redirectWith(w, r, "/administracija/karte", "success", "Postavke karata su spremljene i vrijede na svim čvorovima.")
+	redirectWith(w, r, "/administracija/karte", "success", "Postavke karata su spremljene i vrijede na svim računalima.")
 }
 
 // postavkeKarteIzObrasca čita obrazac. Boja jednaka glavnoj boji teme
@@ -213,7 +213,7 @@ func (h *AktiHandler) HandleVlastitaIkona(w http.ResponseWriter, r *http.Request
 		redirectWith(w, r, "/administracija/karte#ikone", "error", "Ikona nije učitana: "+err.Error())
 		return
 	}
-	redirectWith(w, r, "/administracija/karte#ikone", "success", "Ikona „"+ik.Naziv+"” je učitana. Izaberite je uz vrstu objekta.")
+	redirectWith(w, r, "/administracija/karte#ikone", "success", "Ikona „"+ik.Naziv+"” je učitana. Izaberi je uz vrstu objekta.")
 }
 
 func ikonaIzObrasca(r *http.Request) (models.VlastitaIkona, error) {
@@ -222,7 +222,7 @@ func ikonaIzObrasca(r *http.Request) (models.VlastitaIkona, error) {
 	}
 	f, _, err := r.FormFile("datoteka")
 	if err != nil {
-		return models.VlastitaIkona{}, errors.New("izaberite SVG datoteku")
+		return models.VlastitaIkona{}, errors.New("izaberi SVG datoteku")
 	}
 	defer func() { _ = f.Close() }()                                  // samo čitanje
 	svg, _ := io.ReadAll(io.LimitReader(f, models.NajvecaIkonaSVG+1)) // prekinuto čitanje daje krnji SVG, koji pročišćavanje odbije

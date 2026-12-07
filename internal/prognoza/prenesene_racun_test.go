@@ -8,17 +8,19 @@ import (
 	"time"
 )
 
-// podmetniPrijenose stavlja naučene odnose kao današnje i vraća zatečene kad
-// test završi. Zaliha vrijedi za dan po satu računala, kao i u programu.
+// podmetniPrijenose stavlja naučene odnose kao današnje, naučene ovaj sat, i
+// vraća zatečene kad test završi. Zaliha vrijedi za zagrebački dan po satu
+// učenja, kao i u programu.
 func podmetniPrijenose(t *testing.T, odnosi map[string]Prijenos) {
 	t.Helper()
 	prijenosi.Lock()
-	dan, stari := prijenosi.dan, prijenosi.odnosi
-	prijenosi.dan, prijenosi.odnosi = time.Now().UTC().Format("2006-01-02"), odnosi
+	dan, sat, stari := prijenosi.dan, prijenosi.sat, prijenosi.odnosi
+	sada := sadaPrijenosa()
+	prijenosi.dan, prijenosi.sat, prijenosi.odnosi = danUcenja(sada), sada.Unix()/3600, odnosi
 	prijenosi.Unlock()
 	t.Cleanup(func() {
 		prijenosi.Lock()
-		prijenosi.dan, prijenosi.odnosi = dan, stari
+		prijenosi.dan, prijenosi.sat, prijenosi.odnosi = dan, sat, stari
 		prijenosi.Unlock()
 	})
 }

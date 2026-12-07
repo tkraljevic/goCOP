@@ -206,31 +206,31 @@ var razmjenaTmpl = template.Must(template.New("razmjena").Funcs(template.FuncMap
 }).Parse(`
 <div class="razmjena-plocica">
   <div class="kisa-slivova-glava">
-    <h2 class="section-title">{{icon "refresh-cw"}} Razmjena s čvorovima</h2>
-    <span class="reg-card-sub">{{if .Verzija}}ovaj čvor na {{.Verzija}} · {{end}}osvježava se sama · <a href="/sinkronizacija">Stanje razmjene</a></span>
+    <h2 class="section-title">{{icon "refresh-cw"}} Razmjena s računalima</h2>
+    <span class="reg-card-sub">{{if .Verzija}}ovo računalo na {{.Verzija}} · {{end}}osvježava se sama · <a href="/sinkronizacija">Stanje razmjene</a></span>
   </div>
   {{range .Disk}}<div class="razmjena-upozorenje">{{icon "triangle-alert"}} {{.Poruka}} {{.Savjet}}</div>{{end}}
   {{if .UMrezi}}{{with .Signal}}<p class="reg-card-sub">{{.}}</p>{{end}}{{end}}
   {{if not .UMrezi}}
-  <p class="reg-card-sub">Ovaj čvor nije ni u jednoj mreži, pa se ni s kim ne usklađuje. <a href="/settings">Ovo računalo i mreža</a></p>
+  <p class="reg-card-sub">Ovo računalo nije ni u jednoj mreži, pa se ni s kim ne usklađuje. <a href="/settings">Ovo računalo i mreža</a></p>
   {{else if .Sredeno}}
   <div class="vrijeme-stanje-mirno">
     <span class="vrijeme-zelena-kvacica">{{icon "check"}}</span>
     <div class="vrijeme-mirno-tekst">
-      <div class="vrijeme-mirno-naslov">Sve je usklađeno s {{len .Cvorovi}} {{if eq (len .Cvorovi) 1}}čvorom{{else}}čvorova{{end}}.</div>
-      <div class="reg-card-sub">{{range $i, $c := .Cvorovi}}{{if $i}} · {{end}}{{$c.Naziv}}{{if $c.Verzija}} na {{$c.Verzija}}{{end}}: zadnja razmjena {{prijePtr $c.Zadnja}}{{with $c.Put}}, {{.}}{{end}}{{with $c.RTTMs}}, {{.}} ms{{end}}{{end}}{{with .Prognoza}}{{if .Ima}} · prognoza {{if $.Prognoza.Izdaje}}se izdaje ovdje{{else}}s čvora {{.Izdavac}}{{end}}, zadnja za {{sat .Izdano}}{{end}}{{end}}</div>
+      <div class="vrijeme-mirno-naslov">Sve je usklađeno s {{len .Cvorovi}} {{if eq (len .Cvorovi) 1}}računalom{{else}}računala{{end}}.</div>
+      <div class="reg-card-sub">{{range $i, $c := .Cvorovi}}{{if $i}} · {{end}}{{$c.Naziv}}{{if $c.Verzija}} na {{$c.Verzija}}{{end}}: zadnja razmjena {{prijePtr $c.Zadnja}}{{with $c.Put}}, {{.}}{{end}}{{with $c.RTTMs}}, {{.}} ms{{end}}{{end}}{{with .Prognoza}}{{if .Ima}} · prognoza {{if $.Prognoza.Izdaje}}se izdaje ovdje{{else}}s računala {{.Izdavac}}{{end}}, zadnja za {{sat .Izdano}}{{end}}{{end}}</div>
       {{range .Cvorovi}}{{if not .SamoDolazi}}{{if .Razlog}}<div class="reg-card-sub">{{.Naziv}}: {{.Razlog}}</div>{{end}}{{end}}{{end}}
     </div>
   </div>
   {{else}}
   {{range .Upozorenja}}<div class="razmjena-upozorenje">{{icon "triangle-alert"}} {{.}}</div>{{end}}
   <div class="table-responsive"><table class="data-table razmjena-tablica">
-    <thead><tr><th>Čvor</th><th>Stanje</th><th>Zadnja razmjena</th><th style="text-align:right;">primljeno / poslano</th><th>Usklađenost</th></tr></thead>
+    <thead><tr><th>Računalo</th><th>Stanje</th><th>Zadnja razmjena</th><th style="text-align:right;">primljeno / poslano</th><th>Usklađenost</th></tr></thead>
     <tbody>
     {{range .Cvorovi}}<tr>
-      <td><strong>{{.Naziv}}</strong>{{if .Verzija}}<div class="reg-card-sub">{{.Verzija}}{{if .Razlicita}} — drukčija od ovog čvora{{end}}</div>{{else if .Razlicita}}<div class="reg-card-sub">starija inačica (ne javlja je)</div>{{end}}</td>
+      <td><strong>{{.Naziv}}</strong>{{if .Verzija}}<div class="reg-card-sub">{{.Verzija}}{{if .Razlicita}} — drukčija od ovog računala{{end}}</div>{{else if .Razlicita}}<div class="reg-card-sub">starija inačica (ne javlja je)</div>{{end}}</td>
       <td>{{if eq .Dostupnost "online"}}<span class="badge badge-active">na mreži</span>{{else if eq .Dostupnost "never"}}<span class="badge badge-inactive">još nikad</span>{{else}}<span class="badge badge-pending">ne odgovara</span>{{end}}</td>
-      <td>{{prijePtr .Zadnja}}{{if .Put}}<div class="reg-card-sub">{{.Put}}{{if .RTTMs}}, {{.RTTMs}} ms{{end}}</div>{{end}}{{if .SamoDolazi}}<div class="reg-card-sub">javlja se sam (kroz tunel); ovaj čvor njega ne može nazvati</div>{{else if .Razlog}}<div class="{{if .RazlogTrajan}}razmjena-upozorenje{{else}}reg-card-sub{{end}}">{{.Razlog}}</div>{{end}}</td>
+      <td>{{prijePtr .Zadnja}}{{if .Put}}<div class="reg-card-sub">{{.Put}}{{if .RTTMs}}, {{.RTTMs}} ms{{end}}</div>{{end}}{{if .SamoDolazi}}<div class="reg-card-sub">javlja se kroz tunel; ovo računalo njega ne može nazvati</div>{{else if .Razlog}}<div class="{{if .RazlogTrajan}}razmjena-upozorenje{{else}}reg-card-sub{{end}}">{{.Razlog}}</div>{{end}}</td>
       <td class="mono" style="text-align:right;">{{.Primljeno}} / {{.Poslano}}</td>
       <td>{{if .Zaostaje}}šalje se još {{if ge .Zaostaje 5000}}više od 5000{{else}}{{.Zaostaje}}{{end}} verzija{{if .JosPrima}}; {{end}}{{end}}{{if .JosPrima}}prima se još{{end}}{{if and (not .Zaostaje) (not .JosPrima)}}usklađeno{{end}}</td>
     </tr>{{end}}
@@ -243,14 +243,14 @@ var razmjenaTmpl = template.Must(template.New("razmjena").Funcs(template.FuncMap
     <div class="razmjena-traka" role="progressbar" aria-valuenow="{{$.ArhivaPostotak}}" aria-valuemin="0" aria-valuemax="100"><span style="width:{{$.ArhivaPostotak}}%"></span></div>
     <div class="reg-card-sub">ugrađeno {{.Ugradjeno}} od {{zbroj .Ugradjeno .Ceka}} paketa{{if .CekaBajtova}} · još se dohvaća {{mb .CekaBajtova}}{{end}}{{if .Trenutno}} · upravo: {{.Trenutno}}{{end}}{{if .NePrati}} · {{.NePrati}} ne prati (pretplata){{end}}{{if .Odbijeno}} · {{.Odbijeno}} se ne da ugraditi (vidi dnevnik){{end}}</div>
     {{else}}
-    <div class="reg-card-sub">{{.UKazalu}} paketa u kazalu{{if .Vlastitih}}, {{.Vlastitih}} izdao ovaj čvor{{end}}{{if .NePrati}}; {{.NePrati}} ne prati (pretplata){{end}}</div>
+    <div class="reg-card-sub">{{.UKazalu}} paketa u kazalu{{if .Vlastitih}}, {{.Vlastitih}} izdalo ovo računalo{{end}}{{if .NePrati}}; {{.NePrati}} ne prati (pretplata){{end}}</div>
     {{end}}
   </div>
   {{end}}{{end}}
   {{if .SadrzajCeka}}<div class="razmjena-red"><strong>Sadržaj</strong> <span class="reg-card-sub">čeka dohvat {{.SadrzajCeka}} (PDF-ovi, slike, paketi){{if .SadrzajBajtova}}, {{mb .SadrzajBajtova}}{{end}}</span></div>{{end}}
   {{with .Prognoza}}
   <div class="razmjena-red"><strong>Prognoza</strong>
-    <span class="reg-card-sub">{{if .Izdaje}}izdaje je ovaj čvor{{else if .Primljeno}}izdaje je čvor {{.Izdavac}}{{else if .Ima}}ovaj čvor je više ne izdaje; čeka se izdanje s čvora koji je izdaje{{else}}još nijedno izdanje{{end}}{{if .Ima}} · zadnje izdanje za {{sat .Izdano}}, {{if .Primljeno}}stiglo{{else}}izračunato{{end}} u {{vrijeme .Nastalo}}{{end}}</span>
+    <span class="reg-card-sub">{{if .Izdaje}}izdaje je ovo računalo{{else if .Primljeno}}izdaje je računalo {{.Izdavac}}{{else if .Ima}}ovo računalo je više ne izdaje; čeka se izdanje s računala koje je izdaje{{else}}još nijedno izdanje{{end}}{{if .Ima}} · zadnje izdanje za {{sat .Izdano}}, {{if .Primljeno}}stiglo{{else}}izračunato{{end}} u {{vrijeme .Nastalo}}{{end}}</span>
     {{if $.PrognozaKasni}}<div class="razmjena-upozorenje">{{icon "triangle-alert"}} Zadnje izdanje je starije od tri sata.</div>{{end}}
   </div>
   {{end}}

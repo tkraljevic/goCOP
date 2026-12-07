@@ -277,8 +277,9 @@ type LetvaBlok struct {
 	// sažetak po letvi. Polja postoje da zajednički predložak radi s oboje —
 	// prazno znači da se taj dio ne iscrtava, a potpuna slika je na kartici
 	// letve, kamo i vodi poveznica u zaglavlju.
-	KrajnostiIzNiza []models.KrajnostIzNiza
-	VisiVrh         *models.VisiVrh
+	KrajnostiIzNiza       []models.KrajnostIzNiza
+	KrajnostiIzostavljeno string
+	VisiVrh               *models.VisiVrh
 
 	// Ponovljena znači da je ista letva već iscrtana uz raniju poddionicu, pa
 	// se ovdje pokazuje samo uputa.
@@ -342,7 +343,7 @@ func (h *SectionsHandler) ShowSectionForm(w http.ResponseWriter, r *http.Request
 			return
 		}
 		if !h.sectionService.CanEditSection(data.Permissions, sec) {
-			http.Error(w, "Nemate pravo uređivati ovu dionicu", http.StatusForbidden)
+			http.Error(w, "Nemaš pravo uređivati ovu dionicu", http.StatusForbidden)
 			return
 		}
 		data.Section = *sec
@@ -352,7 +353,7 @@ func (h *SectionsHandler) ShowSectionForm(w http.ResponseWriter, r *http.Request
 		canCreate := perms != nil && (perms.IsGlobalAdmin || len(perms.AdminSectors) > 0 ||
 			len(perms.AdminAreas) > 0 || len(perms.AllowedSectors) > 0 || len(perms.AllowedAreas) > 0)
 		if !canCreate {
-			http.Error(w, "Nemate pravo dodavati dionice", http.StatusForbidden)
+			http.Error(w, "Nemaš pravo dodavati dionice", http.StatusForbidden)
 			return
 		}
 		data.Section = models.Section{Parts: []models.SectionPart{{Seq: 1}}}

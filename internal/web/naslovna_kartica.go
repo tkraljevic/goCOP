@@ -26,7 +26,7 @@ const NajviseRedakaMobitel = 3
 
 // Vrste prazne kartice
 const (
-	PraznoGotovo     = "gotovo"     // nema posla: „✓ Nema ništa za riješiti.”
+	PraznoGotovo     = "gotovo"     // nema posla: „✓ Ništa te ne čeka.”
 	PraznoCeka       = "ceka"       // još nema zapisa: „Danas još nema očitanja za BP 16.”
 	PraznoNedostupno = "nedostupno" // podaci nisu stigli: „Podaci DHMZ-a trenutačno nisu dostupni. Zadnji su od 07:40.”
 	PraznoUIzradi    = "izrada"     // mogućnosti još nema: „U izradi”
@@ -70,6 +70,30 @@ type GumbNaslovne struct {
 	Glavni bool
 	// SamoSiroko: gumb samo na računalu i tabletu („Ispiši list”)
 	SamoSiroko bool
+}
+
+// NijedanStadij objašnjava preventivnu obranu u naslovu (title) na uskim
+// mjestima (Odluke 5. 12. 2026.)
+const NijedanStadij = "Nije proglašen nijedan stadij"
+
+// naslovPreventivne je naslov teksta koji kaže samo „preventivna obrana”
+func naslovPreventivne(tekst string) string {
+	if strings.HasSuffix(strings.ToLower(tekst), "preventivna obrana") {
+		return NijedanStadij
+	}
+	return ""
+}
+
+// NaslovGlavnog i NaslovVrijednosti objašnjavaju „preventivnu obranu” u retku
+func (r RedakKartice) NaslovGlavnog() string     { return naslovPreventivne(r.Glavno) }
+func (r RedakKartice) NaslovVrijednosti() string { return naslovPreventivne(r.Vrijednost) }
+
+// Naslov trake objašnjava „preventivnu obranu” vlastitog područja
+func (t TrakaNaslovne) Naslov() string {
+	if t.Razred != "" {
+		return ""
+	}
+	return naslovPreventivne(t.Tekst)
 }
 
 // RedakKartice je redak kartice: ikona, glavni i sporedni tekst, vrijednost

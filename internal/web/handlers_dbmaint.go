@@ -129,7 +129,7 @@ func (h *DBMaintHandler) HandlePohrana(w http.ResponseWriter, r *http.Request) {
 	// bez sidra #pohrana: poruka o uspjehu ili grešci stoji na vrhu stranice
 	perms, _ := r.Context().Value(contextKeyPerms).(*models.UserPermissions)
 	if h.izmijeniOpcije == nil {
-		redirectWith(w, r, "/administracija/baza", "error", "Rok čuvanja fotografija ne može se spremiti na ovom čvoru.")
+		redirectWith(w, r, "/administracija/baza", "error", "Rok čuvanja fotografija ne može se spremiti na ovom računalu.")
 		return
 	}
 	err := h.izmijeniOpcije(r.Context(), perms, func(o *models.Opcije) {
@@ -140,7 +140,7 @@ func (h *DBMaintHandler) HandlePohrana(w http.ResponseWriter, r *http.Request) {
 		redirectWith(w, r, "/administracija/baza", "error", "Rok čuvanja fotografija nije spremljen: "+err.Error())
 		return
 	}
-	redirectWith(w, r, "/administracija/baza", "success", "Rok čuvanja fotografija je spremljen i vrijedi na svim čvorovima.")
+	redirectWith(w, r, "/administracija/baza", "success", "Rok čuvanja fotografija je spremljen i vrijedi na svim računalima.")
 }
 
 func (h *DBMaintHandler) brisanjePovijesti(ctx context.Context) bool {
@@ -312,7 +312,7 @@ func (h *DBMaintHandler) HandleOcistiKnjigu(w http.ResponseWriter, r *http.Reque
 	obrisano := fmt.Sprintf("%d %s", n, models.UzBrojHR(n, "neispravna verzija", "neispravne verzije", "neispravnih verzija"))
 	vrsta, poruka := "success", "Iz knjige je obrisano "+obrisano+", a zapisi su obnovljeni iz knjige."
 	if _, err := repository.ReplaySurface(r.Context(), h.db(), h.rec); err != nil {
-		vrsta, poruka = "error", fmt.Sprintf("Obrisano je %s, ali zapisi se nisu obnovili iz knjige: %v. Pokrenite Obnovi zapise iz knjige.", obrisano, err)
+		vrsta, poruka = "error", fmt.Sprintf("Obrisano je %s, ali zapisi se nisu obnovili iz knjige: %v. Pokreni Obnovi zapise iz knjige.", obrisano, err)
 	}
 	redirectWith(w, r, "/administracija/baza", vrsta, poruka)
 }
@@ -354,12 +354,12 @@ func (h *DBMaintHandler) HandleExport(w http.ResponseWriter, r *http.Request) {
 	area, _ := strconv.Atoi(r.URL.Query().Get("area"))
 	year, _ := strconv.Atoi(r.URL.Query().Get("year"))
 	if area == 0 && year == 0 {
-		redirectWith(w, r, "/administracija/baza", "error", "Za izvoz odaberite bar područje ili godinu")
+		redirectWith(w, r, "/administracija/baza", "error", "Za izvoz odaberi bar područje ili godinu")
 		return
 	}
 	channels, err := h.peers.ChannelsFor(r.Context(), kind, area, year)
 	if err != nil || len(channels) == 0 {
-		redirectWith(w, r, "/administracija/baza", "error", "Nema nijednog kanala za taj odabir na ovom čvoru")
+		redirectWith(w, r, "/administracija/baza", "error", "Nema nijednog kanala za taj odabir na ovom računalu")
 		return
 	}
 	if r.URL.Query().Get("oblik") != "db" {
@@ -410,7 +410,7 @@ func (h *DBMaintHandler) HandleImport(w http.ResponseWriter, r *http.Request) {
 	}
 	file, header, err := r.FormFile("archive")
 	if err != nil {
-		redirectWith(w, r, "/administracija/baza", "error", "Odaberite datoteku arhive")
+		redirectWith(w, r, "/administracija/baza", "error", "Odaberi datoteku arhive")
 		return
 	}
 	defer file.Close()
@@ -456,7 +456,7 @@ func (h *DBMaintHandler) uveziCop(w http.ResponseWriter, r *http.Request, tmp st
 		redirectWith(w, r, "/administracija/baza", "error", velikimSlovom(err.Error()))
 		return
 	}
-	poruka := fmt.Sprintf("Ugrađeno izdanje %d (%s) čvora %s: %d %s u paketu, %d %s; sadržaja upisano %d, za dohvat %d.",
+	poruka := fmt.Sprintf("Ugrađeno izdanje %d (%s) računala %s: %d %s u paketu, %d %s; sadržaja upisano %d, za dohvat %d.",
 		rep.Manifest.Izdanje, rep.Manifest.Obuhvat.Kljuc(), rep.Manifest.Izdao, rep.Verzija, models.UzBrojHR(rep.Verzija, "zapis", "zapisa", "zapisa"),
 		rep.Novih, models.UzBrojHR(rep.Novih, "novi", "nova", "novih"), rep.SadrzajaUpisano, rep.SadrzajaZeljeno)
 	redirectWith(w, r, "/administracija/baza", "success", poruka)
@@ -465,7 +465,7 @@ func (h *DBMaintHandler) uveziCop(w http.ResponseWriter, r *http.Request, tmp st
 // porukaStaraBezMreze kaže zašto računalo izvan mreže ne uvozi staru .db
 // arhivu i što učiniti
 const porukaStaraBezMreze = "Stara .db arhiva nije uvezena. Nema potpis, a ovo računalo još nije u mreži, " +
-	"pa ne zna od koga je arhiva. Primite ovo računalo u mrežu, pa arhivu uvezite ponovno. " +
+	"pa ne zna od koga je arhiva. Primi ovo računalo u mrežu, pa arhivu uvezi ponovno. " +
 	"Vlastiti .cop paket ovo računalo ugrađuje i prije toga."
 
 // uveziStaruArhivu uvozi staru .db arhivu. Ona nema potpis, pa je globalni
@@ -490,7 +490,7 @@ func (h *DBMaintHandler) uveziStaruArhivu(w http.ResponseWriter, r *http.Request
 		parts = append(parts, fmt.Sprintf("%s: %d", ch, n))
 	}
 	redirectWith(w, r, "/administracija/baza", "success",
-		fmt.Sprintf("Uvezena arhiva čvora %s: %d %s u datoteci, %d %s (%s).", rep.From, rep.Versions, models.UzBrojHR(rep.Versions, "verzija", "verzije", "verzija"),
+		fmt.Sprintf("Uvezena arhiva računala %s: %d %s u datoteci, %d %s (%s).", rep.From, rep.Versions, models.UzBrojHR(rep.Versions, "verzija", "verzije", "verzija"),
 			rep.Applied, models.UzBrojHR(rep.Applied, "nova", "nove", "novih"), strings.Join(parts, "; ")))
 }
 

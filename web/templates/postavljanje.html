@@ -36,33 +36,33 @@
     </form>
     {{else if .Uvezeno}}
 
-    <div class="alert alert-success">Ovo računalo je primljeno u mrežu <b>{{.Uvezeno.Mreza}}</b>{{with .OtisakMreze}} (otisak <span class="mono otisak-mreze">{{.}}</span>){{end}}{{if .Uvezeno.Ovlast}}, s ovlašću da i samo prima računala{{end}}.{{if .OtisakMreze}} Provjerite da računalo koje ga je primilo pokazuje isti otisak. Ako se razlikuje, ne upisujte ništa na ovo računalo i javite administratoru.{{end}}</div>
-    <p class="upar-uvod">Sinkronizacija je krenula{{with .Uvezeno.Cvorovi}} s {{range $i, $c := .}}{{if $i}}, {{end}}<b>{{$c}}</b>{{end}}{{else}}, ali potvrda nije navela nijedan čvor s adresom. Kad se prijavite, upišite adresu ureda u Administraciji › Ovo računalo i mreža, pod Domenski čvorovi{{end}}.
-    Djelatnici, registri i podaci stižu od tamo; kad stignu, ova stranica sama vodi na prijavu, a prijavljujete se svojim računom.</p>
+    <div class="alert alert-success">Ovo računalo je primljeno u mrežu <b>{{.Uvezeno.Mreza}}</b>{{with .OtisakMreze}} (otisak <span class="mono otisak-mreze">{{.}}</span>){{end}}{{if .Uvezeno.Ovlast}}, s ovlašću da i samo prima računala{{end}}.{{if .OtisakMreze}} Provjeri da računalo koje ga je primilo pokazuje isti otisak. Ako se razlikuje, ne upisuj ništa na ovo računalo i javi administratoru.{{end}}</div>
+    <p class="upar-uvod">Sinkronizacija je krenula{{with .Uvezeno.Cvorovi}} s {{range $i, $c := .}}{{if $i}}, {{end}}<b>{{$c}}</b>{{end}}{{else}}, ali potvrda nije navela nijedno računalo s adresom. Kad se prijaviš, upiši adresu ureda u Administraciji › Ovo računalo i mreža, pod Adrese{{end}}.
+    Djelatnici, registri i podaci stižu od tamo; kad stignu, ova stranica sama vodi na prijavu, a prijavljuješ se svojim računom.</p>
     <script>setTimeout(function () { location.href = '/postavljanje{{if .Kod}}?kod={{.Kod}}{{end}}'; }, 15000);</script>
 
     {{else if .UMrezi}}
 
-    <p class="upar-uvod">Ovo računalo je u mreži <b>{{.UMrezi}}</b>{{with .OtisakMreze}}, otisak mreže <span class="mono otisak-mreze">{{.}}</span>{{end}}. Čeka se da sinkronizacijom stignu djelatnici; kad stignu, ova stranica sama vodi na prijavu, a prijavljujete se svojim računom.</p>
-    <p class="muted">Ako dugo ništa ne stiže, provjerite je li računalo na internetu i radi li čvor od kojeg je primljeno.</p>
+    <p class="upar-uvod">Ovo računalo je u mreži <b>{{.UMrezi}}</b>{{with .OtisakMreze}}, otisak mreže <span class="mono otisak-mreze">{{.}}</span>{{end}}. Čeka se da sinkronizacijom stignu djelatnici; kad stignu, ova stranica sama vodi na prijavu, a prijavljuješ se svojim računom.</p>
+    <p class="muted">Ako dugo ništa ne stiže, provjeri je li računalo na internetu i radi li računalo od kojeg je primljeno.</p>
     <script>setTimeout(function () { location.reload(); }, 15000);</script>
 
     {{else}}
 
-    <p class="upar-uvod">Još nema djelatnika ni mrežu. Izaberite:</p>
+    <p class="upar-uvod">Još nema djelatnika ni mrežu. Izaberi:</p>
 
     <details class="post-put" name="put" {{if ne .Put "postojeca"}}open{{end}}>
       <summary>
         <span class="post-ikona">{{icon "plus"}}</span>
         <span class="post-tekst"><span class="post-naslov">Nova mreža: prvo računalo</span>
-        <span class="post-opis">Jednom po mreži, npr. prvi čvor centra. Osniva mrežu i vaš račun globalnog administratora, a ono prima ostala računala. Nova mreža je zaseban svijet: s drugima se ne razmjenjuje i kasnije se ne može spojiti s njima.</span></span>
+        <span class="post-opis">Jednom po mreži, npr. prvo računalo centra. Osniva mrežu i tvoj račun globalnog administratora, a ono prima ostala računala. Nova mreža je zaseban svijet: s drugima se ne razmjenjuje i kasnije se ne može spojiti s njima.</span></span>
         <span class="post-oznaka" aria-hidden="true">{{icon "chevron-right"}}{{icon "check"}}</span>
       </summary>
       <form action="/postavljanje" method="POST" class="upar-ploca">
         <input type="hidden" name="kod" value="{{.Kod}}">
         <input type="hidden" name="nacin" value="nova">
         <div class="form-group list-polje"><label class="form-label" for="mreza">Naziv mreže</label><input type="text" id="mreza" name="mreza" class="form-control" required value="{{.Mreza}}" placeholder="npr. Hrvatske vode — COP Osijek"></div>
-        <p class="desc">Vaš administratorski račun (globalni administrator). Početni račun <code>admin</code> se isključuje.</p>
+        <p class="desc">Tvoj administratorski račun (globalni administrator). Početni račun <code>admin</code> se isključuje.</p>
         <div class="form-group list-polje">{{icon "user"}}<label class="form-label" for="korisnik">Korisničko ime</label><input type="text" id="korisnik" name="korisnik" class="form-control" required value="{{.Korisnik}}" placeholder="npr. mprimjer" autocomplete="username"></div>
         <div class="form-group list-polje"><label class="form-label" for="ime">Ime i prezime</label><input type="text" id="ime" name="ime" class="form-control" required value="{{.Ime}}"></div>
         <div class="form-group list-polje">{{icon "mail"}}<label class="form-label" for="email">E-pošta (nije obavezna)</label><input type="email" id="email" name="email" class="form-control" value="{{.Email}}"></div>
@@ -80,12 +80,12 @@
       <summary>
         <span class="post-ikona">{{icon "link"}}</span>
         <span class="post-tekst"><span class="post-naslov">Postojeća mreža: svako sljedeće računalo <span class="post-cip">preporučeno</span></span>
-        <span class="post-opis">Laptop djelatnika, uredski PC. Računalo se priključi uredu i od njega razmjenom dobije djelatnike i registre, a prijavljujete se svojim računom.</span></span>
+        <span class="post-opis">Laptop djelatnika, uredski PC. Računalo se priključi uredu i od njega razmjenom dobije djelatnike i registre, a prijavljuješ se svojim računom.</span></span>
         <span class="post-oznaka" aria-hidden="true">{{icon "chevron-right"}}{{icon "check"}}</span>
       </summary>
 
       <section class="upar-ploca post-redak">
-        <div><h3>U istoj lokalnoj mreži</h3><p class="desc">Ured je u istoj zgradi ili mreži: povežite se izravno.</p></div>
+        <div><h3>U istoj lokalnoj mreži</h3><p class="desc">Ured je u istoj zgradi ili mreži: poveži se izravno.</p></div>
         <a href="/uparivanje{{if .Kod}}?kod={{.Kod}}{{end}}" class="btn btn-link">Poveži s uredom</a>
       </section>
 
@@ -93,7 +93,7 @@
         <h3>Na daljinu</h3>
         <ol class="post-koraci">
           <li><span class="num" aria-hidden="true">1</span><div class="step-tijelo">
-            <p>Napravite zahtjev i datoteku pošaljite primatelju, npr. e-poštom.</p>
+            <p>Napravi zahtjev i datoteku pošalji primatelju, npr. e-poštom.</p>
             <div class="actions">
               {{if .KodPrimanja}}<a href="/postavljanje/zahtjev{{if .Kod}}?kod={{.Kod}}{{end}}" class="btn btn-link">Preuzmi datoteku zahtjeva</a>{{end}}
               <form action="/postavljanje/zahtjev" method="POST">
@@ -103,12 +103,12 @@
             </div>
           </div></li>
           <li><span class="num" aria-hidden="true">2</span><div class="step-tijelo">
-            <p>Kod pročitajte primatelju telefonom, nikad u poruci{{if .KodPrimanja}}:{{else}}. Pokazat će se kad napravite zahtjev.{{end}}</p>
+            <p>Kod pročitaj primatelju telefonom, nikad u poruci{{if .KodPrimanja}}:{{else}}. Pokazat će se kad napraviš zahtjev.{{end}}</p>
             {{if .KodPrimanja}}<div class="post-kod">{{.KodPrimanja}}</div>
-            <p class="desc">Vrijedi dok ne učitate potvrdu; novi zahtjev ga poništava.</p>{{end}}
+            <p class="desc">Vrijedi dok ne učitaš potvrdu; novi zahtjev ga poništava.</p>{{end}}
           </div></li>
           <li><span class="num" aria-hidden="true">3</span><div class="step-tijelo">
-            <p>Učitajte potvrdu koju vam primatelj vrati. Program je sam provjerava: podmetnuta potvrda se ne prihvaća.</p>
+            <p>Učitaj potvrdu koju ti primatelj vrati. Program je sam provjerava: podmetnuta potvrda se ne prihvaća.</p>
             {{if .KodPrimanja}}<form action="/postavljanje/potvrda" method="POST" enctype="multipart/form-data" class="post-potvrda">
               <input type="hidden" name="kod" value="{{.Kod}}">
               <div class="form-group list-polje">{{icon "upload"}}<label class="form-label" for="datoteka">Potvrda od primatelja</label><input type="file" id="datoteka" name="datoteka" class="form-control" accept=".json,application/json" required></div>

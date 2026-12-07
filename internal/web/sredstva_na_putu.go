@@ -130,7 +130,7 @@ func (h *MtsHandler) HandleZaprimi(w http.ResponseWriter, r *http.Request) {
 	k, ok := parseBroj(u.tekst("kolicina"))
 	if !ok {
 		u.Neispravno["kolicina"] = true
-		data.vratiUpisano(u, "Količina nije broj; upišite je brojkama, npr. 480.")
+		data.vratiUpisano(u, "Količina nije broj; upiši je brojkama, npr. 480.")
 		h.render(w, "zaprimi.html", data)
 		return
 	}

@@ -3,8 +3,8 @@ package pomocnik
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -17,11 +17,12 @@ type Ustroj interface {
 	ListAreas(ctx context.Context, sectorID string) ([]models.Area, error)
 }
 
-// Trazilica pretražuje sjemenke i Pomoć i čita poglavlje Pomoći po sidru
-// (Znanje)
+// Trazilica pretražuje upute (sjemenke) i Pomoć i čita poglavlje Pomoći
+// po sidru i uputu po poveznici (Znanje)
 type Trazilica interface {
 	Trazi(ctx context.Context, upit string, n int) ([]Pogodak, error)
 	Poglavlje(ctx context.Context, sidro string) (PoglavljePomoci, error)
+	Uputa(ctx context.Context, poveznica string) (PoglavljePomoci, error)
 }
 
 // Izvori su servisi koje koriste osnovni alati
@@ -47,9 +48,10 @@ func OsnovniAlati(iz Izvori) []Alat {
 	return []Alat{
 		{
 			Ime: "search_knowledge",
-			Opis: "Traži u sjemenkama (uputama kako čitati goCOP i raditi s njim) i u Pomoći programa. " +
-				"Vraća odlomke s izvorom: ime sjemenke ili poveznicu na Pomoć. Koristi prije odgovora o tome kako " +
-				"se nešto radi u programu; podatke (vodostaje, dionice, ljude) uvijek čitaj alatima, ne iz ovih odlomaka.",
+			Opis: "Traži u Pomoći programa i u uputama kako čitati goCOP. Vraća odlomke s poveznicom: Pomoć (kind pomoc, " +
+				"/pomoc#sidro) ili uputu (kind uputa, uputa:ime#odjeljak). Prvi pogodak je cijeli; za ostale pozovi read_help " +
+				"s poveznicom kad ti isječak nije dovoljan. Koristi prije odgovora o tome kako se nešto radi u programu; " +
+				"podatke (vodostaje, dionice, ljude) uvijek čitaj alatima, ne iz ovih odlomaka.",
 			Modul: Uvijek, SamoCita: true,
 			Ulaz: json.RawMessage(`{"type":"object","properties":{` +
 				`"query":{"type":"string","description":"riječi koje se traže, npr. stadij obrane dionica"},` +
@@ -59,15 +61,10 @@ func OsnovniAlati(iz Izvori) []Alat {
 		},
 		{
 			Ime: "whoami",
-			Opis: "Tko je korisnik u čije ime radiš: ime, uloga, valjane dužnosti s dosegom, sektori i branjena " +
-				"područja tih dužnosti i moduli programa koje vidi. Svaki modul nosi popis stranica koje su u njemu " +
-				"(contains): Prognoze su u modulu Očitanja, Sredstva za obranu u Registrima, Događanja, rješenja i " +
-				"obavijesti u Dokumentima. Stranica koja nije zaseban modul nije zato skrivena; traži je u contains. " +
-				"Propise i Pomoć čita svatko tko je prijavljen, i bez modula Dokumenti. " +
-				"Uz svaki modul can_write kaže smije li korisnik ondje išta upisati (u dosegu svojih dužnosti); " +
-				"false znači da samo čita. Gost i Preglednik samo čitaju u svim modulima. Opis modula (contains) ne " +
-				"govori o pravu upisa. Pozovi ga samo kad odgovor ovisi o korisniku (moja dionica, moje područje, " +
-				"smijem li ja…). Bez lozinki, ključeva i kontakata.",
+			Opis: "Zovi kad odgovor ovisi o tome tko pita: moja dionica, moje područje, smijem li upisivati " +
+				"(can_write: smije li išta upisati u modulu, u dosegu svojih dužnosti), vidim li stranicu (traži je " +
+				"u contains, ne po imenu modula; Propise i Pomoć vidi svatko). Ne zovi na početku razgovora ni kad " +
+				"odgovor ne ovisi o korisniku.",
 			Modul: Uvijek, SamoCita: true,
 			Ulaz:   json.RawMessage(`{"type":"object","properties":{},"additionalProperties":false}`),
 			Izvedi: iz.whoami,
@@ -85,10 +82,32 @@ type upitZnanja struct {
 
 // OdgovorZnanja je odgovor alata search_knowledge
 type OdgovorZnanja struct {
-	Results []Pogodak `json:"results"`
+	Results []PogodakJa `json:"results"`
+	More    string      `json:"more,omitempty"`
+	Note    string      `json:"note,omitempty"` // napomena uz prazan popis
 }
 
-// searchKnowledge: upit u sjemenke i Pomoć, najviše najvisePogodaka
+// PogodakJa je pogodak kako ga vidi model: prvi s cijelim tekstom, ostali
+// s isječkom, svaki s poveznicom
+type PogodakJa struct {
+	Kind    string `json:"kind"`
+	Title   string `json:"title"`
+	Link    string `json:"link"`
+	Text    string `json:"text,omitempty"`
+	Snippet string `json:"snippet,omitempty"`
+}
+
+// Vrste pogotka za model: odlomak Pomoći ili odjeljak upute
+const (
+	kindPomoc = "pomoc"
+	kindUputa = "uputa"
+)
+
+// viseZnanja je napomena uz pogotke s isječkom
+const viseZnanja = "Cijeli odlomak daje read_help s poveznicom iz link."
+
+// searchKnowledge: upit u upute i Pomoć, najviše najvisePogodaka; prvi
+// pogodak cijeli, ostali isječak
 func (iz Izvori) searchKnowledge(ctx context.Context, _ Korisnik, ulaz json.RawMessage) (any, error) {
 	u, err := procitajUpitZnanja(ulaz)
 	if err != nil {
@@ -98,7 +117,30 @@ func (iz Izvori) searchKnowledge(ctx context.Context, _ Korisnik, ulaz json.RawM
 	if err != nil {
 		return nil, err
 	}
-	return OdgovorZnanja{Results: append([]Pogodak{}, p...)}, nil
+	out := odgovorZnanja(p)
+	out.Note = napomenaPraznog(len(p), "probaj druge riječi, kraće")
+	return out, nil
+}
+
+// odgovorZnanja slaže pogotke za model
+func odgovorZnanja(pogoci []Pogodak) OdgovorZnanja {
+	out := OdgovorZnanja{Results: []PogodakJa{}}
+	for i, p := range pogoci {
+		ja := PogodakJa{Kind: kindPomoc, Title: p.Naslov, Link: p.Poveznica}
+		if p.Uputa() {
+			ja.Kind = kindUputa
+		}
+		if i == 0 {
+			ja.Text = p.Tekst
+		} else {
+			ja.Snippet = p.Isjecak
+		}
+		out.Results = append(out.Results, ja)
+	}
+	if len(pogoci) > 1 {
+		out.More = viseZnanja
+	}
+	return out
 }
 
 // procitajUpitZnanja čita i provjerava ulaz; broj pogodaka je od 1 do
@@ -106,10 +148,10 @@ func (iz Izvori) searchKnowledge(ctx context.Context, _ Korisnik, ulaz json.RawM
 func procitajUpitZnanja(ulaz json.RawMessage) (upitZnanja, error) {
 	var u upitZnanja
 	if err := json.Unmarshal(ulaz, &u); err != nil {
-		return u, fmt.Errorf("ulaz alata search_knowledge: %w", err)
+		return u, porukaUlaza("search_knowledge", err)
 	}
 	if u.Query = strings.TrimSpace(u.Query); u.Query == "" {
-		return u, errors.New("upit za search_knowledge je prazan")
+		return u, upita("Nedostaje obavezni parametar query (riječi koje tražiš). Pozovi ponovno s njim.")
 	}
 	if u.Limit <= 0 {
 		u.Limit = zadanoPogodaka
@@ -135,13 +177,16 @@ type Ja struct {
 
 // DuznostJa je valjana dužnost korisnika s dosegom
 type DuznostJa struct {
-	Title     string     `json:"title"`
-	Role      string     `json:"role"`
-	RoleID    string     `json:"role_id"`
-	Scope     string     `json:"scope"`
-	SectorID  string     `json:"sector_id,omitempty"`
-	AreaID    int        `json:"area_id,omitempty"`
-	Sections  []string   `json:"sections,omitempty"`
+	Title    string   `json:"title"`
+	Role     string   `json:"role"`
+	RoleID   string   `json:"role_id"`
+	Scope    string   `json:"scope"`
+	SectorID string   `json:"sector_id,omitempty"`
+	AreaID   int      `json:"area_id,omitempty"`
+	Sections []string `json:"sections,omitempty"`
+	// Covers kaže riječima što dužnost pokriva, da model ne izmisli
+	// dionicu kad je dužnost na cijelom području ili sektoru
+	Covers    string     `json:"covers"`
 	Primary   bool       `json:"primary,omitempty"`
 	Temporary bool       `json:"temporary,omitempty"`
 	ExpiresAt *time.Time `json:"expires_at,omitempty"`
@@ -186,14 +231,16 @@ func (iz Izvori) whoami(ctx context.Context, k Korisnik, _ json.RawMessage) (any
 		return nil, err
 	}
 	u := k.User
+	globalni := u.IsGlobalAdmin || k.Perms.IsGlobalAdmin
 	return Ja{Username: u.Username, FullName: u.FullName, Title: u.Title, Organization: u.OrgName,
-		Role: u.PrimaryRole().Label(), GlobalAdmin: u.IsGlobalAdmin || k.Perms.IsGlobalAdmin,
-		Duties: duznostiJa(duznosti), Sectors: sektoriDuznosti(duznosti, sektori),
+		Role: u.PrimaryRole().Label(), GlobalAdmin: globalni,
+		Duties: duznostiJa(duznosti, sektori, podrucja, globalni), Sectors: sektoriDuznosti(duznosti, sektori),
 		Areas: podrucjaDuznosti(duznosti, podrucja), Modules: moduliJa(v, k.Perms)}, nil
 }
 
-// duznostiJa su dužnosti za odgovor
-func duznostiJa(duznosti []models.Duty) []DuznostJa {
+// duznostiJa su dužnosti za odgovor; globalni administrator uz svaku
+// dužnost ima i da upisuje svugdje (HasWriteAccess)
+func duznostiJa(duznosti []models.Duty, sektori []models.Sector, podrucja []models.Area, globalni bool) []DuznostJa {
 	out := []DuznostJa{}
 	for _, d := range duznosti {
 		dj := DuznostJa{Title: d.Title, Role: d.Role.Label(), RoleID: string(d.Role), Scope: string(d.Doseg()),
@@ -204,9 +251,83 @@ func duznostiJa(duznosti []models.Duty) []DuznostJa {
 		if d.AreaID != nil {
 			dj.AreaID = *d.AreaID
 		}
+		dj.Covers = obuhvatDuznosti(dj, sektori, podrucja)
+		if globalni {
+			dj.Covers += "; kao globalni administrator upisuje svugdje"
+		}
 		out = append(out, dj)
 	}
 	return out
+}
+
+// obuhvatDuznosti je doseg dužnosti riječima, isto kako ga čitaju prava
+// (models.NewUserPermissions): dužnost sektora ili područja pokriva cijeli
+// sektor ili područje i kad uz nju stoje dionice, a terenska dužnost bez
+// upisanih dionica cijelo svoje područje (vodočuvar zadužen za cijelo
+// branjeno područje nema svoju dionicu)
+func obuhvatDuznosti(d DuznostJa, sektori []models.Sector, podrucja []models.Area) string {
+	if !models.Role(d.RoleID).Writes() {
+		return obuhvatGledanja(models.ScopeType(d.Scope))
+	}
+	return obuhvatUpisa(d, sektori, podrucja)
+}
+
+// obuhvatGledanja: gost i preglednik imaju doseg ALL, ali ne upisuju nigdje
+func obuhvatGledanja(doseg models.ScopeType) string {
+	if doseg == models.ScopeAll {
+		return "gleda sve sektore i branjena područja, ne upisuje"
+	}
+	return "samo gleda, ne upisuje"
+}
+
+// obuhvatUpisa je doseg dužnosti koja upisuje
+func obuhvatUpisa(d DuznostJa, sektori []models.Sector, podrucja []models.Area) string {
+	doseg := models.ScopeType(d.Scope)
+	switch {
+	case doseg == models.ScopeAll:
+		return "svi sektori i branjena područja, bez zasebne dionice"
+	case doseg == models.ScopeSector && d.SectorID != "":
+		return "cijeli sektor " + imeSektora(d.SectorID, sektori) + ", bez zasebne dionice"
+	case doseg == models.ScopeArea && d.AreaID > 0:
+		return cijeloPodrucje(d.AreaID, podrucja)
+	case len(d.Sections) == 1:
+		return "dionica " + d.Sections[0]
+	case len(d.Sections) > 1:
+		return "dionice " + strings.Join(d.Sections, ", ")
+	case d.AreaID > 0:
+		return cijeloPodrucje(d.AreaID, podrucja)
+	}
+	return "doseg nije upisan"
+}
+
+func cijeloPodrucje(id int, podrucja []models.Area) string {
+	return "cijelo branjeno područje " + imePodrucja(id, podrucja) + ", bez zasebne dionice"
+}
+
+// imePodrucja: „16 (Mali sliv Baranja)”, ili samo broj kad ga nema u
+// registru
+func imePodrucja(id int, podrucja []models.Area) string {
+	for _, a := range podrucja {
+		if a.ID == id && a.Name != "" {
+			return fmt.Sprintf("%d (%s)", id, a.Name)
+		}
+	}
+	return strconv.Itoa(id)
+}
+
+// imeSektora: „B (Dunav i donja Drava)” za „Sektor B — Dunav i donja
+// Drava”, bez ponovljenog „Sektor B”; samo oznaka kad imena nema
+func imeSektora(id string, sektori []models.Sector) string {
+	for _, s := range sektori {
+		if s.ID != id {
+			continue
+		}
+		ime := strings.TrimLeft(strings.TrimPrefix(s.Name, "Sektor "+id), " —–-:,")
+		if ime != "" {
+			return id + " (" + ime + ")"
+		}
+	}
+	return id
 }
 
 // sektoriDuznosti su sektori dužnosti s nazivom iz registra, svaki jednom

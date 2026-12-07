@@ -17,7 +17,7 @@ import (
 )
 
 // ErrNijeSvjez: čvor već ima djelatnike, postavljanje je samo za svjež čvor
-var ErrNijeSvjez = errors.New("čvor već ima djelatnike; postavljanje je samo za svjež čvor")
+var ErrNijeSvjez = errors.New("ovo računalo već ima djelatnike; postavljanje je samo za novu instalaciju")
 
 var oblikKorisnickogImena = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{1,39}$`)
 
@@ -54,7 +54,7 @@ func (s *UserService) PrviAdministrator(z PrviAdministratorZahtjev) (*models.Use
 	case !oblikKorisnickogImena.MatchString(z.Korisnik):
 		return nil, fmt.Errorf("%w: korisničko ime ima 2–40 znakova: mala slova, brojke, točku, crticu ili podvlaku (npr. aprimjer)", ErrInvalidUserData)
 	case z.Korisnik == "admin":
-		return nil, fmt.Errorf("%w: izaberite osobno korisničko ime, ne admin", ErrInvalidUserData)
+		return nil, fmt.Errorf("%w: izaberi osobno korisničko ime, ne admin", ErrInvalidUserData)
 	case z.Ime == "":
 		return nil, fmt.Errorf("%w: ime i prezime su obavezni", ErrInvalidUserData)
 	}

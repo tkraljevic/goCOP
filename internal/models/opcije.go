@@ -54,15 +54,17 @@ const (
 	PrognozaDnevni      = "dnevni"
 )
 
-// OpisNacinaPrognoze je kratak opis načina za stranicu.
-func OpisNacinaPrognoze(n string) string {
+// NatpisNacinaPrognoze je kratak opis načina za stranicu Prognoze,
+// zaglavlje Excela (iza „Dani u tablici i na grafovima:”) i odgovor
+// pomoćnika (nacin).
+func NatpisNacinaPrognoze(n string) string {
 	switch n {
 	case PrognozaSatni:
 		return "satni lanac dokle seže (96 h), dalje dnevni model"
 	case PrognozaDnevni:
 		return "dnevni model od prvog dana, satni samo gdje dnevnog nema"
 	}
-	return "kombinacija: satni lanac, a dnevni model (d) od dana koji je provjera odredila za svaku letvu i vodostaj"
+	return "satni lanac, pa dnevni model (oznaka d) od dana koji je provjera odredila za svaku letvu i razinu vode"
 }
 
 // CuvanjeSlika vraća rok čuvanja fotografija u danima

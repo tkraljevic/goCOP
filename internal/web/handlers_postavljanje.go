@@ -120,7 +120,7 @@ func (h *PostavljanjeHandler) tocanKod(kod string) bool {
 	}
 	h.krivih++
 	if h.krivih == najviseKrivihKodova {
-		log.Printf("Postavljanje: %d krivih kodova; kod više ne vrijedi, ponovno pokrenite čvor za novi", najviseKrivihKodova)
+		log.Printf("Postavljanje: %d krivih kodova; kod više ne vrijedi, ponovno pokreni čvor za novi", najviseKrivihKodova)
 	}
 	return false
 }
@@ -149,7 +149,7 @@ func (h *PostavljanjeHandler) Prikazi(w http.ResponseWriter, r *http.Request) {
 	d := h.podaci(r, kod)
 	d.Dopusteno = h.dopusteno(r, kod)
 	if !d.Dopusteno && kod != "" {
-		d.Error = "Kod ne vrijedi. Prepišite ga iz dnevnika čvora (redak „Postavljanje: …”)."
+		d.Error = "Kod ne vrijedi. Prepiši ga iz dnevnika programa (redak „Postavljanje: …”)."
 		w.WriteHeader(http.StatusForbidden)
 	}
 	w.Header().Set("Cache-Control", "no-store")
@@ -191,16 +191,16 @@ func (h *PostavljanjeHandler) Osnuj(w http.ResponseWriter, r *http.Request) {
 	lozinka := r.PostFormValue("lozinka")
 	switch {
 	case d.Mreza == "":
-		greska("Upišite naziv mreže.")
+		greska("Upiši naziv mreže.")
 		return
 	case r.PostFormValue("razumijem") != "da":
-		greska("Potvrdite da je ovo prvo računalo nove mreže: nova mreža se kasnije ne može spojiti s drugima.")
+		greska("Potvrdi da je ovo prvo računalo nove mreže: nova mreža se kasnije ne može spojiti s drugima.")
 		return
 	case lozinka != r.PostFormValue("lozinka2"):
 		greska("Lozinke se ne podudaraju.")
 		return
 	case h.peers != nil && h.peers.NetworkInfo() != nil:
-		greska("Ovaj čvor već pripada mreži; postavljanje nove mreže nije moguće.")
+		greska("Ovo računalo već pripada mreži; postavljanje nove mreže nije moguće.")
 		return
 	}
 
@@ -329,7 +329,7 @@ func (h *PostavljanjeHandler) Potvrda(w http.ResponseWriter, r *http.Request) {
 
 	f, _, err := r.FormFile("datoteka")
 	if err != nil {
-		greska("Izaberite datoteku potvrde koju vam je poslao primatelj.")
+		greska("Izaberi datoteku potvrde koju ti je poslao primatelj.")
 		return
 	}
 	b, err := io.ReadAll(io.LimitReader(f, najvecaPotvrdaObrasca))

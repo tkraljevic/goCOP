@@ -36,7 +36,8 @@ func (l *laznaPovijest) Profil(_ context.Context, voda string, sat time.Time) (U
 func (o *okolinaOcitanja) servisPovijesti(t *testing.T, l *laznaPovijest) *Servis {
 	t.Helper()
 	s, err := Novi(Postavke{Moduli: o.moduli, Zapis: NoviZapisPoziva(o.baza),
-		Alati: AlatiPovijesti(IzvoriPovijesti{Letve: o.letve, Povijest: l, Profili: l})})
+		Alati: AlatiPovijesti(IzvoriPovijesti{Letve: o.letve, Povijest: l, Profili: l,
+			Sat: func() time.Time { return sadOcitanja }})})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,26 +104,27 @@ func TestGetHistory(t *testing.T) {
 		out.Note != "" || out.Series == nil || out.Series.MeanCm != 202 || out.Series.Days != 13212 || out.Series.From != "1990-01-01" {
 		t.Errorf("letva i niz: %+v", out)
 	}
-	if len(out.RecordedExtremes) != 2 || out.RecordedExtremes[0].Kind != "najviši" || *out.RecordedExtremes[0].LevelCm != 645 ||
-		out.RecordedExtremes[0].Quality != "izmjereno" || out.RecordedExtremes[1].Kind != "najniži" ||
+	if len(out.RecordedExtremes) != 2 || out.RecordedExtremes[0].Kind != "najviši upisan u registar letve" || *out.RecordedExtremes[0].LevelCm != 645 ||
+		out.RecordedExtremes[0].Quality != "izmjereno" || out.RecordedExtremes[1].Kind != "najniži upisan u registar letve" ||
 		out.RecordedExtremes[1].Quality != "rekonstruirano" || out.RecordedExtremes[1].Method != "iz susjedne" {
 		t.Errorf("zabilježeni ekstremi: %+v", out.RecordedExtremes)
 	}
 	if out.Record == nil || *out.Record.Cm != 650 || len(out.ReturnLevels) != 1 || *out.ReturnLevels[0].HighCm != 730 {
 		t.Errorf("rekord i povratni: %+v %+v", out.Record, out.ReturnLevels)
 	}
-	if len(out.FromSeries) != 3 || out.FromSeries[0].Kind != "najviši" || !out.FromSeries[0].Measured ||
-		out.FromSeries[1].Measured || out.FromSeries[2].Kind != "najniži" || out.FromSeries[2].From != "očitanja" {
+	if len(out.FromSeries) != 3 || out.FromSeries[0].Kind != "najviši u nizu od 1. 1. 1990." || !out.FromSeries[0].Measured ||
+		out.FromSeries[1].Measured || out.FromSeries[2].Kind != "najniži u očitanjima u programu" || out.FromSeries[2].From != "očitanja" {
 		t.Errorf("krajnosti iz niza: %+v", out.FromSeries)
 	}
 	if out.HigherPeak == nil || out.HigherPeak.LevelCm != 643 || out.HigherPeak.Hours != 8 {
 		t.Errorf("viši vrh: %+v", out.HigherPeak)
 	}
-	if out.Now == nil || out.Now.LevelCm != 412 || out.Now.At.Location() != models.Zagreb || out.Now.Source != "očitanja" {
+	if out.Now == nil || out.Now.LevelCm != 412 || out.Now.At.Location() != models.Zagreb || out.Now.Source != "očitanja" ||
+		out.Now.AgeHours != 2 || out.Now.Stale {
 		t.Errorf("sada: %+v", out.Now)
 	}
 	z := out.LastTime
-	if z == nil || z.LevelCm != 412 || z.LevelIs != "sadašnji vodostaj" || z.SeriesTo != "2026-03-09" || len(z.Results) != 2 {
+	if z == nil || z.LevelCm != 412 || z.LevelIs != "sadašnji vodostaj" || z.SeriesFrom != "1990-01-01" || z.SeriesTo != "2026-03-09" || len(z.Results) != 2 {
 		t.Fatalf("zadnji put: %+v", z)
 	}
 	if r := z.Results[0]; r.Direction != SmjerIznad || !r.AtLevelNow || r.Since != "2026-03-08" || r.LastDay != "2025-04-03" ||
@@ -140,8 +142,8 @@ func TestGetHistory(t *testing.T) {
 		b.LongestHours != 40 || b.LongestFrom != "2025-04-02" || w.ByStage[1].LongestFrom != "" {
 		t.Errorf("po stadiju: %+v", w.ByStage)
 	}
-	if v := w.Recent[0]; v.PeakCm != 456 || v.HighestPhase != models.PhaseRegular.Label() || v.HoursAbovePrep != 26.3 ||
-		v.Resolution != "satni" || v.Start.Location() != models.Zagreb || w.Recent[1].HighestPhase != "" {
+	if v := w.Recent[0]; v.PeakCm != 456 || v.HighestThresh != pragStadija(models.PhaseRegular) || v.HoursAbovePrep != 26.3 ||
+		v.Resolution != "satni" || v.Start.Location() != models.Zagreb || w.Recent[1].HighestThresh != "" {
 		t.Errorf("najnoviji val: %+v", w.Recent[:2])
 	}
 
@@ -155,6 +157,9 @@ func TestGetHistory(t *testing.T) {
 	if out.LastTime.LevelIs != "zadana" || out.LastTime.SeriesTo != "" || !out.LastTime.Results[0].NeverBefore ||
 		out.LastTime.Results[0].DayLevelCm != nil {
 		t.Errorf("nikad prije: %+v", out.LastTime)
+	}
+	if got := razdobljeKrajnosti("arhiva", nil) + "|" + danRijecju("1990."); got != " u nizu arhive|1990." {
+		t.Errorf("krajnost bez niza i godina bez dana: %q", got)
 	}
 
 	// letva bez arhive: jasna poruka, bez zadnjeg puta i valova
@@ -214,10 +219,10 @@ func TestGetLongitudinalProfile(t *testing.T) {
 	r := out.Stations[0]
 	if r.Code != "p-ravnica" || r.Rkm != 52.3 || r.MorningCm != 310 || r.MorningVsZero != 60 || *r.LevelCm != 312 ||
 		r.LowCm != nil || *r.VsZeroCm != 62 || r.ZeroCm != 250 || *r.Median10yCm != 241 || *r.Mean10yCm != 255 ||
-		*r.VsMedian10yCm != 71 || r.PhaseNow != models.PhasePrep.Label() {
+		*r.VsMedian10yCm != 71 || r.Threshold != pragStadija(models.PhasePrep) {
 		t.Errorf("letva sada: %+v", r)
 	}
-	if d := out.Stations[1]; d.MorningVsZero != -10 || *d.VsZeroCm != -11 || d.Median10yCm != nil || d.VsMedian10yCm != nil || d.PhaseNow != "" {
+	if d := out.Stations[1]; d.MorningVsZero != -10 || *d.VsZeroCm != -11 || d.Median10yCm != nil || d.VsMedian10yCm != nil || d.Threshold != "" {
 		t.Errorf("letva bez medijana: %+v", d)
 	}
 	if a := out.Stations[2]; !a.Reservoir || a.LevelCm != nil || a.MorningCm != 12050 {

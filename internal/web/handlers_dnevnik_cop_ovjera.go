@@ -19,14 +19,14 @@ func (h *JournalsHandler) potpisnikCOP(r *http.Request, u *models.User) (*potpis
 		if h.opcije != nil && h.opcije(r.Context()).SimulacijaKljuca {
 			return h.potpis().Simulirani(r.Context(), u)
 		}
-		return nil, fmt.Errorf("gledanjem tuđim očima nije dopušteno potpisivanje; za test uključite Simulaciju ključa u postavkama")
+		return nil, fmt.Errorf("gledanjem tuđim očima nije dopušteno potpisivanje; za test uključi Simulaciju ključa u postavkama")
 	}
 	if !h.potpis().Ima(r.Context(), u.ID.String()) {
-		return nil, fmt.Errorf("prije ovjere izradite svoj potpisni ključ na profilu")
+		return nil, fmt.Errorf("prije ovjere izradi svoj potpisni ključ na profilu")
 	}
 	lozinka := r.FormValue("lozinka")
 	if lozinka == "" {
-		return nil, fmt.Errorf("upišite lozinku: njome otključavate svoj potpisni ključ")
+		return nil, fmt.Errorf("upiši lozinku: njome otključavaš svoj potpisni ključ")
 	}
 	return otkljucajUzOgranicenje(r.Context(), u, func() (*potpis.Potpisnik, error) { return h.potpis().Potpisnik(r.Context(), u, lozinka) })
 }
@@ -90,7 +90,7 @@ func (h *JournalsHandler) HandleOvjeraCOP(w http.ResponseWriter, r *http.Request
 		redirectWith(w, r, back, "error", "Dnevnik nije ovjeren: "+err.Error())
 		return
 	}
-	poruka := "Dnevnik je zaključan, renderiran i elektronički potpisan; rukovoditelj sektora dobiva ga na znanje."
+	poruka := "Dnevnik je zaključan, pretvoren u PDF i elektronički potpisan; rukovoditelj sektora dobiva ga na znanje."
 	redirectWith(w, r, back, "success", poruka)
 }
 
@@ -125,11 +125,11 @@ func (h *JournalsHandler) IzvoziDnevnikPDF(w http.ResponseWriter, r *http.Reques
 // računalo traži i ne otpušta; ipak ne obećava da će stići, jer ga možda
 // nema nijedno računalo do kojeg ovo dopire.
 const porukaDnevnikPDFNijeOvdje = "PDF dnevnika nije otvoren: na ovom računalu nema izvornika dnevnika, PDF-a kakav je ovjeren. " +
-	"Ovo računalo ga traži razmjenom; ako vam treba sada, otvorite ga na računalu na kojem je dnevnik ovjeren."
+	"Ovo računalo ga traži razmjenom; ako ti treba sada, otvori ga na računalu na kojem je dnevnik ovjeren."
 
 // porukaDnevnikNijeProcitan: zapis izvornika se ne da pročitati iz baze
 const porukaDnevnikNijeProcitan = "PDF dnevnika nije otvoren: izvornik dnevnika nije se dao pročitati. " +
-	"Pokušajte ponovno; ako se ponovi, javite administratoru."
+	"Pokušaj ponovno; ako se ponovi, javi administratoru."
 
 // izvornikDnevnikaZaIspis daje potpisani izvornik ovjerenog dnevnika, a za
 // neovjeren dnevnik izvornik ako ga ima, inače nil, pa se dnevnik crta

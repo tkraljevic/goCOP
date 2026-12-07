@@ -134,7 +134,7 @@ func (h *LedPrognozaHandler) stanja() ([]led.Stanje, string) {
 	stanja, err := iz.Stanja()
 	if err != nil {
 		log.Printf("led: %v", err)
-		return nil, "Temperature za led trenutno se ne mogu pročitati. Pokušajte ponovno za nekoliko minuta."
+		return nil, "Temperature za led trenutno se ne mogu pročitati. Pokušaj ponovno za nekoliko minuta."
 	}
 	if len(stanja) == 0 {
 		return nil, fmt.Sprintf("Prognoza leda radi u sezoni leda, od %d. %d. do %d. %d.",

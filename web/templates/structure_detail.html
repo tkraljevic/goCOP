@@ -8,7 +8,7 @@
 
 {{define "content"}}
 {{/* Kartica objekta (goCOP-m3, 17d · Registri, 5b, 5d i 5e): lijevo karta i opis, desno podaci, pogon
-     crpne stanice, vodomjeri i dionice kao retci. Ista je za sve vrste; karta, učitavanje KML-a i
+     crpne stanice, letve i dionice kao retci. Ista je za sve vrste; karta, učitavanje KML-a i
      „Upiši očitanje” ostaju, a Obriši je u obrascu. Ispod oko 940 px širine sve je u jednom stupcu. */}}
 {{$s := .Structure}}
 <div class="list-stranica list-stranica-ploca obj-stranica">
@@ -40,7 +40,7 @@
     <label class="btn btn-link obj-datoteka" title="KML iz Google Eartha ili GeoJSON u WGS84 (EPSG:4326), npr. izvoz iz QGIS-a; nasip kao crta, stacionaža kao točke">{{if .GeometryJSON}}Zamijeni iz KML-a ili GeoJSON-a{{else}}Učitaj KML ili GeoJSON{{end}}<input type="file" accept=".geojson,.json,.kml,application/geo+json,application/json,application/vnd.google-earth.kml+xml" hidden class="karta-objekta-datoteka" data-id="{{$s.ID}}" data-ima="{{if .GeometryJSON}}1{{end}}"></label>
   </div>
   {{end}}
-  {{if not .GeometryJSON}}<p class="form-help">Objekt još nije ucrtan. Nacrtajte ga na Karti gumbom „Uredi na Karti” ili učitajte KML ili GeoJSON{{if eq $s.Kind "NASIP"}}: crtu nasipa i, po želji, točke stacionaže s brojem km{{end}}.</p>{{end}}
+  {{if not .GeometryJSON}}<p class="form-help">Objekt još nije ucrtan. Nacrtaj ga na Karti gumbom „Uredi na Karti” ili učitaj KML ili GeoJSON{{if eq $s.Kind "NASIP"}}: crtu nasipa i, po želji, točke stacionaže s brojem km{{end}}.</p>{{end}}
   <div class="karta-objekta"
        data-id="{{$s.ID}}"
        data-vrsta="{{$s.Kind}}"
@@ -136,12 +136,12 @@
 {{define "objekt-vodomjer"}}
 {{if or .Station .StationDown (not .Mjerodavni)}}
 <section class="list-kartica dio-veze">
-  <h2>{{if .StationDown}}Vodomjeri na objektu{{else}}Vodomjer na objektu{{end}}</h2>
+  <h2>{{if .StationDown}}Letve na objektu{{else}}Letva na objektu{{end}}</h2>
   {{if or .Station .StationDown}}
   {{with .Station}}{{if $.StationDown}}<p class="obj-strana">uzvodno</p>{{end}}{{template "objekt-letva" .}}{{end}}
   {{with .StationDown}}<p class="obj-strana">nizvodno</p>{{template "objekt-letva" .}}{{end}}
   {{else}}
-  <p class="form-help mb-0">Objekt nema pridružen vodomjer. Pridružuje se u uređivanju objekta.</p>
+  <p class="form-help mb-0">Objekt nema pridruženu letvu. Pridružuje se u uređivanju objekta.</p>
   {{end}}
 </section>
 {{end}}

@@ -92,7 +92,7 @@ document.querySelectorAll('.mod-vrati').forEach(function (b) {
       k.checked = zadano.indexOf(k.value.split(':')[1]) >= 0;
     });
     var cip = b.parentNode.querySelector('.mod-cip');
-    if (cip) { cip.textContent = 'zadano, spremite'; }
+    if (cip) { cip.textContent = 'zadano, spremi'; }
     b.remove();
   });
 });

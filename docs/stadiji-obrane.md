@@ -1,13 +1,13 @@
 # Stadiji obrane
 
 Obranu od poplava proglašava i prekida čovjek, aktom: rješenjem ili
-obaviješću o stupnju obrane. Program obranu sam ne proglašava. Iz ovjerenih
+obaviješću o stadiju obrane. Program obranu sam ne proglašava. Iz ovjerenih
 akata računa koji stadij vrijedi na kojoj dionici i u kojem trenutku. Kako
 se akt sastavlja i ovjerava, piše u programu, na stranici **Pomoć →
 Rješenja i obavijesti**.
 
 Stadij se proglašava aktom o uspostavi, a ukida aktom o prekidu. Rješenje
-ili obavijest o tome program zove akt o stupnju obrane.
+ili obavijest o tome program zove akt o stadiju obrane.
 
 ## Pravila (Odluke (4. 10. 2026.))
 

@@ -68,6 +68,12 @@ type SazetakPropisa struct {
 	Opseg                           propisi.Opseg
 	Izmjena                         int
 	CreatedAt, UpdatedAt            time.Time
+	// Stanje je natpis pročišćenog teksta koji stranica propisa pokazuje
+	// bez izbora („NN 66/19, 84/21”); prazno je izvorni tekst. Puni ga
+	// servis, ne sprema se. StanjeNepoznato: propis se nije dao pročitati,
+	// pa popis ne tvrdi ni jedno ni drugo.
+	Stanje          string
+	StanjeNepoznato bool
 }
 
 // Izdanje je „NN 84/2010” ili gdje je objavljen akt izvan NN

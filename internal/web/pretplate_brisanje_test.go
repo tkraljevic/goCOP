@@ -128,7 +128,7 @@ func TestBrisanjeSRacunalaKazeBrojeve(t *testing.T) {
 		}
 	}
 	potvrda := `confirm("Brisanje s ovog računala: prijave s terena, BP 16, 2026.\n\nObrisat će se 1 zapis. Ostaje ono što je nastalo na ovom računalu: 1 zapis.\n\n` +
-		`Ono što se briše stiglo je s drugih računala i vratit će se razmjenom kad to opet počnete pratiti. Obrisati?")`
+		`Ono što se briše stiglo je s drugih računala i vratit će se razmjenom kad to opet počneš pratiti. Obrisati?")`
 	if !strings.Contains(stranica, potvrda) {
 		t.Errorf("potvrda nema iste brojeve:\n%s", stranica[strings.Index(stranica, "confirm("):][:400])
 	}
@@ -211,7 +211,7 @@ func TestMakniPraviloNistaNeBrise(t *testing.T) {
 		t.Error("pravilo nema samo gumb Makni")
 	}
 	q := obrazacPretplata(t, s.h.HandleRemove, "/pretplate/ukloni", url.Values{"id": {strconv.Itoa(pravilo.ID)}, "purge": {"1"}})
-	if got := q.Get("success"); got != "Pretplata je maknuta. Što je već na ovom računalu, ostaje dok to ne obrišete u tablici „Što računalo drži”." {
+	if got := q.Get("success"); got != "Pretplata je maknuta. Što je već na ovom računalu, ostaje dok to ne obrišeš u tablici „Što računalo drži”." {
 		t.Errorf("poruka: %q", got)
 	}
 	var n int
@@ -253,7 +253,7 @@ func TestPretplataSeUpisujeStrogo(t *testing.T) {
 	if got := obrazacPretplata(t, s.h.HandleAdd, "/pretplate/dodaj", url.Values{"drzi_dana": {strings.Repeat("9", 30)}}).Get("error"); !strings.Contains(got, "piše „"+strings.Repeat("9", 24)+"…”, a upisuje se cijeli broj dana veći od nule.") {
 		t.Errorf("dug upis u poruci: %q", got)
 	}
-	if want := "Pretplata nije dodana: u polju „Od godine” piše „2025.”, a godina se upisuje s četiri znamenke i bez točke. Upišite npr. 2025 ili ostavite polje prazno za sve godine od početka."; fmt.Sprintf(porukaOdGodine, "2025.") != want {
+	if want := "Pretplata nije dodana: u polju „Od godine” piše „2025.”, a godina se upisuje s četiri znamenke i bez točke. Upiši npr. 2025 ili ostavi polje prazno za sve godine od početka."; fmt.Sprintf(porukaOdGodine, "2025.") != want {
 		t.Errorf("poruka o godini: %q", fmt.Sprintf(porukaOdGodine, "2025."))
 	}
 	if l, _ := s.h.peers.ListSubscriptions(t.Context()); len(l) != 0 {
@@ -331,7 +331,7 @@ func TestPrijedlogNaStraniciNudiStoNedostaje(t *testing.T) {
 	vodocuvar := kaoAdmin
 	vodocuvar.korisnik = &models.User{FullName: "Ivo Ivić", Duties: []models.Duty{{IsActive: true, IsPrimary: true, AreaID: &bp16, SectorID: &sektor}}}
 	prosla := time.Now().In(models.Zagreb).Year() - 1
-	if stranica := s.prikaziKao(t, vodocuvar); !strings.Contains(stranica, fmt.Sprintf("Prijedlog iz vašeg zaduženja, BP 16: pratiti <b>vodočuvarski dnevnik, očitanja, prijave s terena i dnevnike radova</b> od godine %d. Uz zapise stižu slike, bez PDF-ova, a primljene slike ostaju na ovom računalu 90 dana.", prosla)) {
+	if stranica := s.prikaziKao(t, vodocuvar); !strings.Contains(stranica, fmt.Sprintf("Prijedlog iz tvog zaduženja, BP 16: pratiti <b>vodočuvarski dnevnik, očitanja, prijave s terena i dnevnike radova</b> od godine %d. Uz zapise stižu slike, bez PDF-ova, a primljene slike ostaju na ovom računalu 90 dana.", prosla)) {
 		t.Error("stranica nema prijedlog za sve četiri vrste")
 	}
 	for _, vrsta := range []string{"dnevnici", "prijave"} {
@@ -339,7 +339,7 @@ func TestPrijedlogNaStraniciNudiStoNedostaje(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if stranica := s.prikaziKao(t, vodocuvar); !strings.Contains(stranica, fmt.Sprintf("Prijedlog iz vašeg zaduženja, BP 16: pratiti <b>vodočuvarski dnevnik i očitanja</b> od godine %d.", prosla)) {
+	if stranica := s.prikaziKao(t, vodocuvar); !strings.Contains(stranica, fmt.Sprintf("Prijedlog iz tvog zaduženja, BP 16: pratiti <b>vodočuvarski dnevnik i očitanja</b> od godine %d.", prosla)) {
 		t.Error("stranica ne nudi ono što starom prijedlogu nedostaje")
 	}
 	prijedlog := url.Values{"predlog": {"1"}, "area_id": {"16"}, "year_from": {strconv.Itoa(prosla)}, "razina": {"pregled"}, "drzi_dana": {"90"}}
@@ -347,7 +347,7 @@ func TestPrijedlogNaStraniciNudiStoNedostaje(t *testing.T) {
 	if q := obrazacPretplataKao(t, s.h.HandleAdd, "/pretplate/dodaj", prijedlog, vodocuvar); q.Get("success") != want {
 		t.Errorf("prihvat prijedloga: %v", q)
 	}
-	if stranica := s.prikaziKao(t, vodocuvar); strings.Contains(stranica, "Prijedlog iz vašeg zaduženja") {
+	if stranica := s.prikaziKao(t, vodocuvar); strings.Contains(stranica, "Prijedlog iz tvog zaduženja") {
 		t.Error("stranica nudi prijedlog i kad se prati sve iz njega")
 	}
 }
@@ -486,15 +486,15 @@ func TestRecenicaOBrisanju(t *testing.T) {
 // očitanja kaže da se starija ne vraćaju, osim za letve koje se prate; za
 // druge vrste i bez ograde vrijedi obična rečenica.
 func TestPotvrdaKazeDaSeStarijaOcitanjaNeVracaju(t *testing.T) {
-	obicna := "Ono što se briše stiglo je s drugih računala i vratit će se razmjenom kad to opet počnete pratiti. Obrisati?"
+	obicna := "Ono što se briše stiglo je s drugih računala i vratit će se razmjenom kad to opet počneš pratiti. Obrisati?"
 	for _, p := range []struct {
 		vrsta   string
 		mjeseci int
 		kraj    string
 	}{
-		{"ocitanja", 12, "razmjena vrati očitanja iz zadnjih 12 mjeseci, a starija samo za letve koje pratite. Obrisati?"},
-		{"ocitanja", 3, "razmjena vrati očitanja iz zadnja 3 mjeseca, a starija samo za letve koje pratite. Obrisati?"},
-		{"ocitanja", 1, "razmjena vrati očitanja iz zadnjeg 1 mjeseca, a starija samo za letve koje pratite. Obrisati?"},
+		{"ocitanja", 12, "razmjena vrati očitanja iz zadnjih 12 mjeseci, a starija samo za letve koje pratiš. Obrisati?"},
+		{"ocitanja", 3, "razmjena vrati očitanja iz zadnja 3 mjeseca, a starija samo za letve koje pratiš. Obrisati?"},
+		{"ocitanja", 1, "razmjena vrati očitanja iz zadnjeg 1 mjeseca, a starija samo za letve koje pratiš. Obrisati?"},
 		{"ocitanja", 0, obicna},
 		{"prijave", 12, obicna},
 	} {
@@ -520,8 +520,8 @@ func TestStranicaPretplataKazePovijestOcitanja(t *testing.T) {
 	}
 	stranica := s.prikazi(t)
 	for _, tekst := range []string{
-		"Tuđa očitanja starija od 12 mjeseci ne vraćaju se, osim za letve koje pratite, jer je tako postavljena povijest tuđih očitanja.",
-		"Obrisat će se samo povijest izmjena s drugih računala.  Ono što se briše stiglo je s drugih računala. Kad to opet počnete pratiti, razmjena vrati očitanja iz zadnjih 12 mjeseci, a starija samo za letve koje pratite.",
+		"Tuđa očitanja starija od 12 mjeseci ne vraćaju se, osim za letve koje pratiš, jer je tako postavljena povijest tuđih očitanja.",
+		"Obrisat će se samo povijest izmjena s drugih računala.  Ono što se briše stiglo je s drugih računala. Kad to opet počneš pratiti, razmjena vrati očitanja iz zadnjih 12 mjeseci, a starija samo za letve koje pratiš.",
 	} {
 		if !strings.Contains(stranica, tekst) {
 			t.Errorf("stranica nema %q", tekst)

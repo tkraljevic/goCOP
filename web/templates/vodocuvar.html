@@ -18,7 +18,7 @@
     {{if .Filtar.Sektor}}<p class="page-desc">{{term "sektor"}} {{.Filtar.Sektor}}{{range .Podrucja}}{{if eq .ID $.Filtar.AreaID}} · BP {{.ID}}: {{.Name}}{{end}}{{end}}</p>{{end}}
   </div>
   <div class="page-actions">{{if or .VodiDnevnik .Vodocuvari}}<a href="/vodocuvar/kalendar" class="btn btn-secondary knjige-kalendar">Kalendar zadataka</a>{{end}}
-  {{if .VodiDnevnik}}<a href="/vodocuvar/dan?datum={{.Danas}}" class="btn btn-primary">Današnji list</a> <a href="/vodocuvar/knjiga.pdf?godina={{.Godina}}" target="_blank" class="btn btn-secondary">Cijela knjiga {{.Godina}}.</a>{{end}}</div>
+  {{if .VodiDnevnik}}<a href="/vodocuvar/dan?datum={{.Danas}}" class="btn btn-primary">Današnji list</a> <a href="/vodocuvar/knjiga.pdf?godina={{.Godina}}" target="_blank" class="btn btn-secondary">Cijela knjiga {{.Godina}}. (PDF)</a>{{end}}</div>
 </div>
 
 {{template "nepredaniListovi" .Nepredani}}
@@ -47,11 +47,11 @@
   <form method="POST" action="/vodocuvar/zadatak" class="knjige-zadaj-obrazac">
     <label class="knjige-polje"><span>Vodočuvar</span>
       <select name="vodocuvar" required>
-        <option value="">odaberite vodočuvara</option>
+        <option value="">odaberi vodočuvara</option>
         {{range .Vodocuvari}}<option value="{{.ID}}">{{.FullName}}{{with .PrimaryDuty}} · {{.Title}}{{end}}</option>{{end}}
       </select></label>
     <label class="knjige-polje knjige-polje-tekst"><span>Što treba obići, provjeriti ili napraviti</span>
-      <input name="tekst" required placeholder="upišite zadatak"></label>
+      <input name="tekst" required placeholder="upiši zadatak"></label>
     <label class="knjige-polje knjige-polje-dan"><span>Za koji dan</span>
       <input type="date" name="za" value="{{.Danas}}" min="{{.Danas}}"></label>
     <button type="submit" class="btn btn-primary">Zadaj</button>
@@ -64,7 +64,7 @@
 {{if .Dvostruki}}
 <section class="detail-section">
   <h2>{{icon "triangle-alert"}} Dvostruki dnevni listovi</h2>
-  <p class="form-help">Isti vodočuvar za isti dan ima više dnevnih listova: nastali su na dva čvora bez veze prije jedinstvene oznake lista ili na čvoru sa starijim programom, ili je isti list predan na dva čvora. Ne brišu se, jer su potpisani dokumenti. „Današnji list” i spremanje uzimaju predan list, a od dva jednaka stariji; kad su predana oba, svaki u knjizi nosi oznaku „dvostruki list: vidi i list br. …”.</p>
+  <p class="form-help">Isti vodočuvar za isti dan ima više dnevnih listova: nastali su na dva računala bez veze prije jedinstvene oznake lista ili na računalu sa starijim programom, ili je isti list predan na dva računala. Ne brišu se, jer su potpisani dokumenti. „Današnji list” i spremanje uzimaju predan list, a od dva jednaka stariji; kad su predana oba, svaki u knjizi nosi oznaku „dvostruki list: vidi i list br. …”.</p>
   <ul class="stavke">
   {{range .Dvostruki}}<li><strong>{{.Ime}}</strong>, {{.Datum.Format "2. 1. 2006."}}: {{range $i, $l := .Listovi}}{{if $i}}; {{end}}<a href="/vodocuvar/{{$l.ID}}">{{if $l.Broj}}list {{$l.Broj}}{{else if $l.Rekonstrukcija}}preneseno{{else}}nacrt bez broja{{end}}</a> {{template "oznaka-stanja-lista" $l}}{{end}}</li>{{end}}
   </ul>
@@ -80,11 +80,11 @@
     <summary>
       <span class="knjiga-ime"><strong>{{.Ime}}</strong> <span class="knjiga-broj">BP {{.AreaID}} · {{len .Listovi}} {{uzBroj (len .Listovi) "list" "lista" "listova"}}{{if .Preneseni}}, od toga {{.Preneseni}} {{uzBroj .Preneseni "prenesen" "prenesena" "prenesenih"}}{{end}}</span></span>
       {{if or .Cekaju .Zadaci}}<span class="knjiga-oznake">{{if .Cekaju}}<span class="oznaka-stanja pozor">{{.Cekaju}} {{uzBroj .Cekaju "čeka" "čekaju" "čeka"}} ovjeru</span>{{end}}{{if .Zadaci}}<span class="oznaka-stanja">{{len .Zadaci}} {{uzBroj (len .Zadaci) "otvoren zadatak" "otvorena zadatka" "otvorenih zadataka"}}</span>{{end}}</span>{{end}}
-      <span class="knjiga-gumbi"><a href="/vodocuvar/kalendar?vodocuvar={{.UserID}}" class="btn btn-sm btn-secondary">Kalendar</a><a href="/vodocuvar/knjiga.pdf?vodocuvar={{.UserID}}&amp;godina={{$.Godina}}" target="_blank" class="btn btn-sm btn-secondary">Cijela knjiga</a></span>
+      <span class="knjiga-gumbi"><a href="/vodocuvar/kalendar?vodocuvar={{.UserID}}" class="btn btn-sm btn-secondary">Kalendar</a><a href="/vodocuvar/knjiga.pdf?vodocuvar={{.UserID}}&amp;godina={{$.Godina}}" target="_blank" class="btn btn-sm btn-secondary">Cijela knjiga (PDF)</a></span>
       {{icon "chevron-right"}}
     </summary>
     {{if .Zadaci}}<div class="knjiga-zadaci">Otvoreni zadaci, pojavit će se na sljedećem listu: <ol class="stavke">{{range .Zadaci}}<li>{{.Tekst}} (zadao {{.Zadao}}, {{(localTime .ZadanoAt).Format "2. 1. 2006."}})</li>{{end}}</ol></div>{{end}}
-    {{if not .Listovi}}<p class="form-help">Još nema listova: list nastaje kad vodočuvar na Terenu otvori „Današnji list”, ili kad vi upišete bilješku.</p>{{end}}
+    {{if not .Listovi}}<p class="form-help">Još nema listova: list nastaje kad vodočuvar na Terenu otvori „Današnji list”, ili kad ti upišeš bilješku.</p>{{end}}
     {{if .SmijeUpisati}}
     <form method="POST" action="/vodocuvar/upis" class="knjiga-upis">
       <input type="hidden" name="vodocuvar" value="{{.UserID}}">
@@ -170,7 +170,7 @@
     {{end}}
     </ul>
   </details>
-  {{else}}<p class="form-help">U {{.Godina}}. još nema listova. Kliknite „Današnji list”.</p>
+  {{else}}<p class="form-help">U {{.Godina}}. još nema listova. Klikni „Današnji list”.</p>
   {{end}}
 {{end}}
 

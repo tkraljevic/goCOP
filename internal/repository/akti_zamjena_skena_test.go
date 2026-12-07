@@ -22,12 +22,12 @@ func TestZamijenjeniSkenPutujeSAktom(t *testing.T) {
 		Rucno: &models.RucniPotpis{Potpisnik: "Iva Ivić", Sazetak: "aa11"},
 		ZamjeneSkena: []models.ZamjenaSkena{{StariSazetak: "aa11", StariBajtova: 12, NoviSazetak: "bb22", Zamijenio: "Iva Ivić", Razlog: "nečitko"}}}
 
-	if err := repo.ZamijeniSken(ctx, &models.Akt{ID: "x"}, &Izvornik{AktID: "x"}); err == nil {
+	if err := repo.ZamijeniSken(ctx, &models.Akt{ID: "x"}, &Izvornik{AktID: "x"}, time.Time{}); err == nil {
 		t.Error("zamjena bez zapisa zamjene")
 	}
 	prije := Spremiste()
 	SetSpremiste(nil)
-	if err := repo.ZamijeniSken(ctx, &a, &Izvornik{AktID: a.ID}); err != errBezSpremista {
+	if err := repo.ZamijeniSken(ctx, &a, &Izvornik{AktID: a.ID}, time.Time{}); err != errBezSpremista {
 		t.Errorf("bez spremišta: %v", err)
 	}
 	SetSpremiste(prije)
@@ -73,7 +73,7 @@ func TestZamijenjeniSkenPutujeSAktom(t *testing.T) {
 	novi := []byte("%PDF-1.4 novi")
 	b := a
 	b.ZamjeneSkena = []models.ZamjenaSkena{{StariSazetak: sadrzaj.Otisak(stari), NoviSazetak: sadrzaj.Otisak(novi), Razlog: "nečitko"}}
-	nuzno(t, repo.ZamijeniSken(ctx, &b, &Izvornik{AktID: a.ID, PDF: novi, Sazetak: sadrzaj.Otisak(novi)}))
+	nuzno(t, repo.ZamijeniSken(ctx, &b, &Izvornik{AktID: a.ID, PDF: novi, Sazetak: sadrzaj.Otisak(novi)}, procitanoAkta(t, repo, a.ID)))
 	if x, err := repo.GetIzvornik(ctx, a.ID); err != nil || string(x.PDF) != string(novi) {
 		t.Errorf("izvornik nakon zamjene: %v", err)
 	}
@@ -91,7 +91,7 @@ func TestZamijenjeniSkenPutujeSAktom(t *testing.T) {
 		treci := []byte("%PDF-1.4 treci " + okidac[:30])
 		c := b
 		c.ZamjeneSkena = append(b.ZamjeneSkena[:1:1], models.ZamjenaSkena{StariSazetak: sadrzaj.Otisak(novi), NoviSazetak: sadrzaj.Otisak(treci)})
-		if err := repo.ZamijeniSken(ctx, &c, &Izvornik{AktID: a.ID, PDF: treci, Sazetak: sadrzaj.Otisak(treci)}); err == nil {
+		if err := repo.ZamijeniSken(ctx, &c, &Izvornik{AktID: a.ID, PDF: treci, Sazetak: sadrzaj.Otisak(treci)}, procitanoAkta(t, repo, a.ID)); err == nil {
 			t.Errorf("%s: zamjena prošla", okidac)
 		}
 		_, err = baza.Exec(`DROP TRIGGER zabrana`)
@@ -106,7 +106,7 @@ func TestZamijenjeniSkenPutujeSAktom(t *testing.T) {
 	nuzno(t, err)
 	nuzno(t, zatvoreno.Zatvori())
 	SetSpremiste(zatvoreno)
-	if err := repo.ZamijeniSken(ctx, &b, &Izvornik{AktID: a.ID, PDF: novi}); err == nil {
+	if err := repo.ZamijeniSken(ctx, &b, &Izvornik{AktID: a.ID, PDF: novi}, procitanoAkta(t, repo, a.ID)); err == nil {
 		t.Error("zamjena sa spremištem koje ne radi")
 	}
 	if err := repo.SaveIzvornik(ctx, &Izvornik{AktID: a.ID, PDF: novi}); err == nil {

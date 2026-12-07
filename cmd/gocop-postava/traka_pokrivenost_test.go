@@ -31,7 +31,7 @@ func TestOpisStanja(t *testing.T) {
 		postava.Pokrece:         "pokreće se",
 		postava.Radi:            "radi",
 		postava.NeOdgovara:      "ne odgovara",
-		postava.Pao:             "pao je; vidi dnevnik čvora",
+		postava.Pao:             "pao je; vidi Dnevnik programa",
 		postava.StanjeCvora(99): "nije preuzet",
 	} {
 		if g := opisStanja(postava.Stanje{Cvor: s}); g != zelim {

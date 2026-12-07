@@ -129,7 +129,7 @@ func (s *ReadingService) PravaNaLetvu(perms *models.UserPermissions, st *models.
 }
 
 // ErrTrebaIzvor: tuđa letva, a izvor očitanja nije upisan
-var ErrTrebaIzvor = errors.New("ova letva nije u vašem sektoru: upišite tko je očitao i kako ste dobili vrijednost, npr. „vodočuvar, telefonom”")
+var ErrTrebaIzvor = errors.New("ova letva nije u tvom sektoru: upiši tko je očitao i kako je vrijednost dobivena, npr. „vodočuvar, telefonom”")
 
 // MozeUpisati javlja smije li osoba upisati jedno očitanje na letvu, svoju
 // ili tuđu uz izvor (PravaLetve.UzIzvor)
@@ -201,5 +201,5 @@ func (s *ReadingService) pravoNaUpisPostaje(ctx context.Context, perms *models.U
 	case p.UzIzvor:
 		return nil, ErrTrebaIzvor
 	}
-	return nil, fmt.Errorf("nemate pravo upisivati očitanja na %s", st.Name)
+	return nil, fmt.Errorf("nemaš pravo upisivati očitanja na %s", st.Name)
 }

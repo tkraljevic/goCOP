@@ -6,7 +6,7 @@
 <div class="page-header">
   <div>
     <h1 class="page-title">Sandučić</h1>
-    <p class="page-desc">Pošta vašeg računa {{with .CurrentUser.Email}}<strong>{{.}}</strong>{{end}} s poslužitelja tvrtke, kao u Outlooku.</p>
+    <p class="page-desc">Pošta tvog računa {{with .CurrentUser.Email}}<strong>{{.}}</strong>{{end}} s poslužitelja tvrtke, kao u Outlooku.</p>
   </div>
   <div class="page-actions"><a href="/posta/novo" class="btn btn-primary">Novo pismo</a></div>
 </div>
@@ -14,8 +14,8 @@
 {{if .SuccessMessage}}<div class="alert alert-success">{{.SuccessMessage}}</div>{{end}}
 {{if .ErrorMessage}}<div class="alert alert-error">{{.ErrorMessage}}</div>{{end}}
 {{if .NijeUkljuceno}}<div class="alert alert-warning">E-pošta nije uključena: administrator upisuje poslužitelj u <a href="/administracija/posta">Administraciji › E-pošta</a>.</div>{{end}}
-{{if .TrebaLozinku}}<div class="alert alert-warning">Za čitanje sandučića upišite lozinku e-pošte: <a href="/profile/posta">Profil › Lozinka e-pošte</a>. Nakon promjene ili poništenja lozinke računa u goCOP-u spremljena lozinka e-pošte se briše, pa je treba upisati ponovno.</div>{{end}}
-{{if .LozinkaOdbijena}}<div class="alert alert-error">Poslužitelj je odbio vašu lozinku e-pošte. Ako ste je promijenili, <a href="/profile/posta">upišite novu</a>.</div>{{end}}
+{{if .TrebaLozinku}}<div class="alert alert-warning">Za čitanje sandučića upiši lozinku e-pošte: <a href="/profile/posta">Profil › Lozinka e-pošte</a>. Nakon promjene ili poništenja lozinke računa u goCOP-u spremljena lozinka e-pošte se briše, pa je treba upisati ponovno.</div>{{end}}
+{{if .LozinkaOdbijena}}<div class="alert alert-error">Poslužitelj je odbio tvoju lozinku e-pošte. Ako je promijenjena, <a href="/profile/posta">upiši novu</a>.</div>{{end}}
 
 {{/* Popis po crtežu (21 · Sandučić): na računalu mape lijevo, desno traženje,
      traka radnji nad označenim pismima i pisma kao redci; na tabletu i
@@ -101,7 +101,7 @@
     obrazac.addEventListener('submit', function (e) {
       var g = e.submitter;
       if (g && g.value === 'obrisi' && !confirm({{if eq .Mapa "deleteditems"}}'Trajno obrisati označena pisma? Exchange ih još neko vrijeme čuva u oporavljivim stavkama.'{{else}}'Premjestiti označena pisma u Obrisano?'{{end}})) e.preventDefault();
-      if (g && g.value === 'premjesti' && !obrazac.querySelector('select[name="mapa_u"]').value) { alert('Odaberite mapu.'); e.preventDefault(); }
+      if (g && g.value === 'premjesti' && !obrazac.querySelector('select[name="mapa_u"]').value) { alert('Odaberi mapu.'); e.preventDefault(); }
     });
     osvjezi();
   })();

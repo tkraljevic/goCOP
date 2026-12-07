@@ -110,7 +110,7 @@ func (m Mjesta) DnevnikPostave() string {
 }
 func (m Mjesta) Kopije() string { return filepath.Join(m.Podaci, "kopije") }
 
-// DnevnikUsluge su zadnji redci dnevnika usluge sustava, za Dnevnik čvora
+// DnevnikUsluge su zadnji redci dnevnika usluge sustava, za Dnevnik programa
 func (m Mjesta) DnevnikUsluge() string { return filepath.Join(m.Podaci, "usluga.log") }
 
 // OznakaPriPrijavi: Postava je uz uslugu sustava jednom sama uključila

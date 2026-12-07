@@ -53,7 +53,7 @@ func TestPotpisniKljucJednoPoljeLozinke(t *testing.T) {
 
 // Plan Profila, koraci 15 i 16: Ovo računalo i ured nudi odredišta kao
 // retke, dežurstva imaju poveznice Plan i Izvješće o satima, a Moje
-// prijave se obraćaju s „vi”.
+// prijave se obraćaju s „ti” (Odluke 4. 12. 2026.).
 func TestProfilOstaliOdjeljci(t *testing.T) {
 	b, err := fs.ReadFile(webassets.Files, "templates/profile.html")
 	if err != nil {
@@ -67,9 +67,9 @@ func TestProfilOstaliOdjeljci(t *testing.T) {
 	if !strings.Contains(s, `<span class="profil-plan-veze">`) {
 		t.Error("kartica plana mora imati poveznice Plan i Izvješće o satima")
 	}
-	for _, staro := range []string{"tvoje prijave", "šalješ", "Pokušaj ponovno"} {
+	for _, staro := range []string{"vaše prijave", "šaljete", "Pokušajte ponovno"} {
 		if strings.Contains(s, staro) {
-			t.Errorf("Profil se mora obraćati s „vi”, a piše %q", staro)
+			t.Errorf("Profil se mora obraćati s „ti”, a piše %q", staro)
 		}
 	}
 }

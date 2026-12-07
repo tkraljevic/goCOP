@@ -350,7 +350,7 @@ func kljuceviLozinkeRacuna(ctx context.Context, userID string) []string {
 // inače upis ostaje brojen kao kriv.
 func rezervirajPonovnuLozinku(kljucevi ...string) error {
 	if ok, wait := ponovnaLozinka.Rezerviraj(kljucevi...); !ok {
-		return fmt.Errorf("previše krivih lozinki; pokušajte ponovno za %d min", int(wait.Minutes())+1)
+		return fmt.Errorf("previše krivih lozinki; pokušaj ponovno za %d min", int(wait.Minutes())+1)
 	}
 	return nil
 }
@@ -400,10 +400,10 @@ func naplatiPrijaveAD(userID, korisnik string, n int) (string, error) {
 	}
 	kljuc := kljucPrijaveAD(userID, korisnik)
 	if ok, wait := ponovnaLozinka.Naplati(kljuc, n); !ok {
-		poruka := fmt.Sprintf("previše prijava na poslužitelj e-pošte računom %s; pokušajte ponovno za %d min. "+
+		poruka := fmt.Sprintf("previše prijava na poslužitelj e-pošte računom %s; pokušaj ponovno za %d min. "+
 			"Svaka kriva lozinka broji se u domeni, koja nakon nekoliko zaključava račun", ime, int(wait.Minutes())+1)
 		if prijavaBezDomene(korisnik) {
-			poruka += `. Upišite ime s domenom (npr. VODA\ime): tada je jedan upis jedna prijava`
+			poruka += `. Upiši ime s domenom (npr. VODA\ime): tada je jedan upis jedna prijava`
 		}
 		return "", errors.New(poruka)
 	}

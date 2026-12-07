@@ -438,7 +438,7 @@ func karticaSustava(r RazmjenaStanje, b *BrojkePodataka, sad time.Time) KarticaN
 		k.Redovi = append(k.Redovi, p)
 	}
 	if b != nil && b.Zapisa > 0 {
-		k.Redovi = append(k.Redovi, RedakKartice{Ikona: "layers", Glavno: "Podaci u sustavu", Sporedno: opisPodataka(b)})
+		k.Redovi = append(k.Redovi, RedakKartice{Ikona: "layers", Glavno: "Podaci na ovom računalu", Sporedno: opisPodataka(b)})
 	}
 	return k
 }
@@ -472,20 +472,20 @@ func redakRazmjene(r RazmjenaStanje, sad time.Time) RedakKartice {
 	return red
 }
 
-// opisPodataka: „48,3 mil. zapisa · 212 letvi · vodostaji od 1. 1. 1900.”
+// opisPodataka: „48,3 mil. zapisa · 212 letava · vodostaji od 1. 1. 1900.”
 func opisPodataka(b *BrojkePodataka) string {
 	zapisa := brojHRf(float64(b.Zapisa), 0) + " zapisa"
 	if b.Zapisa >= 1_000_000 {
 		zapisa = brojHRf(float64(b.Zapisa)/1e6, 1) + " mil. zapisa"
 	}
-	dijelovi := []string{zapisa, fmt.Sprintf("%d %s", b.Letvi, models.UzBrojHR(b.Letvi, "letva", "letve", "letvi"))}
+	dijelovi := []string{zapisa, fmt.Sprintf("%d %s", b.Letvi, models.UzBrojHR(b.Letvi, "letva", "letve", "letava"))}
 	if b.NajstarijiDan != "" {
 		dijelovi = append(dijelovi, "vodostaji od "+b.NajstarijiDan)
 	}
 	return strings.Join(dijelovi, " · ")
 }
 
-// stavkeZaRijesiti su izvori kartice Za riješiti globalnog administratora
+// stavkeZaRijesiti su izvori kartice Čeka tebe globalnog administratora
 type stavkeZaRijesiti struct {
 	Stanja     []service.StanjeObrane
 	Nepredani  map[string][]models.VodocuvarskiList // sektor → nepredani listovi
@@ -515,13 +515,13 @@ func (h *DashboardHandler) zaRijesiti(r *http.Request, perms *models.UserPermiss
 	return spojiZaRijesiti(kartice)
 }
 
-// spojiZaRijesiti spaja kartice Za riješiti više uloga: retci bez
+// spojiZaRijesiti spaja kartice Čeka tebe više uloga: retci bez
 // ponavljanja, a prazna je tek kad nijedna uloga nema posla. Nedostupan
 // izvor jedne uloge piše se samo kad drugih redaka nema.
 func spojiZaRijesiti(kartice []KarticaNaslovne) KarticaNaslovne {
 	if len(kartice) == 0 {
 		k := glavaKartice(kZaRijesiti)
-		k.Prazno = &PraznaKartica{Vrsta: PraznoGotovo, Tekst: "Nema ništa za riješiti."}
+		k.Prazno = &PraznaKartica{Vrsta: PraznoGotovo, Tekst: "Ništa te ne čeka."}
 		return k
 	}
 	k := kartice[0]
@@ -545,7 +545,7 @@ func spojiZaRijesiti(kartice []KarticaNaslovne) KarticaNaslovne {
 	return k
 }
 
-// zaRijesitiUloge je kartica Za riješiti jedne uloge: područje, sektor,
+// zaRijesitiUloge je kartica Čeka tebe jedne uloge: područje, sektor,
 // skladište, ugovor i dionica imaju svoj posao, a ostali posao uprave
 func (h *DashboardHandler) zaRijesitiUloge(r *http.Request, perms *models.UserPermissions, uloga string, sad time.Time) KarticaNaslovne {
 	switch uloga {
@@ -645,7 +645,7 @@ func karticaZaRijesiti(s stavkeZaRijesiti, sad time.Time) KarticaNaslovne {
 	for _, st := range s.Stanja {
 		if st.Stadij.InForce() && !st.Sektorsko {
 			k.Redovi = append(k.Redovi, RedakKartice{Ikona: "file-text", Glavno: "Sektorsko izvješće " + st.Sektor + " još nije sastavljeno",
-				Sporedno: st.Stadij.Label() + " · rok 10:00", URL: "/sektorsko-izvjesce/novo?sektor=" + st.Sektor, Hitno: true})
+				Sporedno: st.Stadij.Naziv() + " · rok 10:00", URL: "/sektorsko-izvjesce/novo?sektor=" + st.Sektor, Hitno: true})
 		}
 	}
 	k.Redovi = append(k.Redovi, redoviNepredanih(s.Nepredani)...)
@@ -662,7 +662,7 @@ func karticaZaRijesiti(s stavkeZaRijesiti, sad time.Time) KarticaNaslovne {
 	}
 	k.Broj = len(k.Redovi)
 	if k.Broj == 0 {
-		k.Prazno = &PraznaKartica{Vrsta: PraznoGotovo, Tekst: "Nema ništa za riješiti."}
+		k.Prazno = &PraznaKartica{Vrsta: PraznoGotovo, Tekst: "Ništa te ne čeka."}
 	}
 	return k
 }
@@ -694,7 +694,7 @@ func redoviNepredanih(poSektoru map[string][]models.VodocuvarskiList) []RedakKar
 
 // redakPrava: promjene prava koje čekaju potvrdu i gdje se o njima odlučuje
 func redakPrava(n int, nacin string) RedakKartice {
-	sporedno := "Odluči u Sinkronizaciji"
+	sporedno := "Odluči na stranici Stanje razmjene"
 	if nacin != repository.OdlukaOvdje {
 		sporedno = "Odluči na računalu s ključem mreže"
 	}
@@ -709,7 +709,7 @@ func redakBezZaduzenja(bez []models.User) (RedakKartice, bool) {
 	case 0:
 		return RedakKartice{}, false
 	case 1:
-		return RedakKartice{Ikona: "user", Glavno: "Djelatnik bez zaduženja", Sporedno: bez[0].FullName + " · dodijelite zaduženje ili zabilježite odlazak",
+		return RedakKartice{Ikona: "user", Glavno: "Djelatnik bez zaduženja", Sporedno: bez[0].FullName + " · dodijeli zaduženje ili zabilježi odlazak",
 			URL: "/users/" + bez[0].ID.String()}, true
 	}
 	var imena []string

@@ -27,14 +27,14 @@
   {{end}}
   {{if and (eq .Sectors 0) (not .PrviKoraci)}}
   <div class="dash-traka" role="status">
-    {{icon "triangle-alert"}}<span>Ovo računalo još nema nijedan {{terml "sektor"}}. Dok ustroja nema, nema ni dionica ni zaduženja. Počnite novim sektorom, pa mu dodajte {{terml "podrucja"}}.</span>
+    {{icon "triangle-alert"}}<span>Ovo računalo još nema nijedan {{terml "sektor"}}. Dok ustroja nema, nema ni dionica ni zaduženja. Počni novim sektorom, pa mu dodaj {{terml "podrucja"}}.</span>
     <a href="/organizacija/sektori/new" class="btn btn-link">Novi sektor</a>
   </div>
   {{end}}
   {{if .PINBezPosiljatelja}}
   <div class="dash-traka" id="pin-bez-posiljatelja" role="status">
     {{icon "triangle-alert"}}<span><strong>PIN izvana je uključen, a ovo računalo nema ispravnog računa za slanje PIN-a.</strong>
-    Tko se preko njega prijavljuje izvana, ulazi samo rezervnim ili privremenim kodom. Upišite račun i pošaljite probni PIN.</span>
+    Tko se preko njega prijavljuje izvana, ulazi samo rezervnim ili privremenim kodom. Upiši račun i pošalji probni PIN.</span>
     <a href="/administracija/prijava-izvana" class="btn btn-link">Otvori Prijavu izvana</a>
   </div>
   {{end}}
@@ -51,12 +51,12 @@
       <h2 id="prvi-koraci-naslov">Prvi koraci</h2>
       <span class="dash-prvi-broj">{{$n.Gotovo}} od {{$n.Ukupno}} gotovo</span>
     </div>
-    <p class="dash-prvi-opis">Redom kojim se program postavlja na prvom računalu u mreži. Gdje piše „pogledajte sami”, program to ne zna, pa taj korak jednom pogledajte. Popis nestaje kad su ostali koraci gotovi.</p>
+    <p class="dash-prvi-opis">Redom kojim se program postavlja na prvom računalu u mreži. Gdje piše „pogledaj”, program to ne zna, pa taj korak jednom pogledaj. Popis nestaje kad su ostali koraci gotovi.</p>
     <div class="dash-prvi-traka" role="progressbar" aria-valuemin="0" aria-valuemax="{{$n.Ukupno}}" aria-valuenow="{{$n.Gotovo}}" aria-label="Napravljeni koraci"><span style="width: {{$n.Postotak}}%"></span></div>
     <ol class="dash-koraci">
       {{range $i, $k := .}}<li class="dash-korak{{if .Gotov}} gotov{{end}}">
         <span class="dash-korak-oznaka{{if not .Zna}} bez-provjere{{end}}">{{if .Gotov}}{{icon "check"}}{{else}}{{add $i 1}}{{end}}</span>
-        <span class="dash-korak-tekst"><a href="{{.Href}}">{{.Naslov}}</a>{{if not .Zna}} <span class="dash-cip">pogledajte sami</span>{{end}}<span class="dash-korak-opis">{{.Opis}}</span></span>
+        <span class="dash-korak-tekst"><a href="{{.Href}}">{{.Naslov}}</a>{{if not .Zna}} <span class="dash-cip">pogledaj</span>{{end}}<span class="dash-korak-opis">{{.Opis}}</span></span>
         <span class="dash-korak-otvori" aria-hidden="true">Otvori {{icon "arrow-right"}}</span>
       </li>{{end}}
     </ol>
@@ -88,7 +88,7 @@
         <h2 class="dash-card-title">Djelatnici</h2>
         <p class="dash-card-desc">{{if .Locked}}<a href="/users?status=CEKA_LOZINKU">{{.Locked}} {{uzBroj .Locked "račun čeka" "računa čekaju" "računa čeka"}}</a> promjenu lozinke pri prvoj prijavi.{{else}}Nijedan račun ne čeka promjenu lozinke.{{end}}
           {{if .Inactive}} <a href="/users?status=DISABLED">{{.Inactive}} {{uzBroj .Inactive "je isključen" "su isključena" "je isključeno"}}</a>.{{end}}
-          Lozinku poništavate na stranici osobe.</p>
+          Lozinku poništavaš na stranici osobe.</p>
       </div>
       <div class="dash-card-footer"><a href="/users" class="btn btn-link dash-btn">Otvori<span class="sr-only"> Djelatnike</span>{{icon "arrow-right"}}{{icon "chevron-right"}}</a></div>
     </div>{{end}}
@@ -110,7 +110,7 @@
       </div>
       <div class="dash-card-body">
         <h2 class="dash-card-title">Sudionici obrane</h2>
-        <p class="dash-card-desc">Uloge koje program poznaje i nazivi kojima ih vaša organizacija zove; ovlasti se ne mijenjaju.</p>
+        <p class="dash-card-desc">Uloge koje program poznaje i nazivi kojima ih tvoja organizacija zove; ovlasti se ne mijenjaju.</p>
       </div>
       <div class="dash-card-footer"><a href="/administracija/sudionici" class="btn btn-link dash-btn">Otvori<span class="sr-only"> Sudionike obrane</span>{{icon "arrow-right"}}{{icon "chevron-right"}}</a></div>
     </div>{{end}}

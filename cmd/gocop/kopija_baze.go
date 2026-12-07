@@ -12,6 +12,7 @@ package main
 // ostavlja je takvu da prethodno izdanje u njoj više ne nalazi ništa.
 
 import (
+	"database/sql"
 	"errors"
 	"fmt"
 	"io"
@@ -23,6 +24,7 @@ import (
 	"strings"
 	"time"
 
+	"gocop/internal/db"
 	"gocop/internal/trajno"
 )
 
@@ -117,9 +119,10 @@ func procitajIzdanjeBaze(oznaka string) (string, error) {
 	return strings.TrimSpace(string(b)), err
 }
 
-// kopirajBazu sprema bazu (i njezin WAL) u mapu kopije uz nju, pod imenom
-// koje počinje s ime, i ostavlja tri najnovije takve; vraća put kopije, ili
-// "" kad je svježa kopija već tu
+// kopirajBazu sprema bazu u mapu kopije uz nju, pod imenom koje počinje s
+// ime, i ostavlja tri najnovije takve; vraća put kopije, ili "" kad je
+// svježa kopija već tu. Baza i njezin WAL kopiraju se kakvi jesu, a WAL se
+// zatim upisuje u kopiju (spojiWAL), pa je kopija jedna datoteka.
 func kopirajBazu(baza, ime, staro string, sada time.Time) (string, error) {
 	mapa := filepath.Join(filepath.Dir(baza), mapaKopija)
 	if err := os.MkdirAll(mapa, 0o700); err != nil {
@@ -141,20 +144,65 @@ func kopirajBazu(baza, ime, staro string, sada time.Time) (string, error) {
 			return "", err
 		}
 	}
+	if err := spojiWAL(put); err != nil {
+		log.Printf("Kopija %s ostaje s WAL-om uz sebe, bez njega nije potpuna: %v", filepath.Base(put), err)
+	}
 	return put, ostaviNajnovije(mapa, ime)
 }
 
-// ostaviNajnovije briše sve kopije tog imena u mapi osim tri najnovije
+// spojiWAL upisuje WAL kopije u samu kopiju i briše ga. Na kućnom Windowsu
+// kopija baze sadržaja imala je uz sebe WAL od 4 MB bez kojeg nije bila
+// potpuna, a tko kopiju vraća lako uzme samo nju. SQLite otvara kopiju, a ne
+// bazu: baza se prije nadogradnje ne dira ni čitanjem, jer SQLite pri
+// zatvaranju briše WAL koji ne prepozna. Kad upis ne uspije, kopija ostaje
+// s WAL-om, kakva je bila i dosad.
+func spojiWAL(put string) error {
+	if _, err := os.Stat(put + "-wal"); err != nil {
+		return nil // bez WAL-a kopija je već jedna datoteka
+	}
+	// Prelaskom s WAL-a na običan dnevnik SQLite upiše WAL u kopiju i
+	// obriše ga, a kopija se poslije da otvoriti i samo za čitanje.
+	veza, _ := sql.Open("sqlite", db.ZaPisanje(put)) // upravljač je upisan, a adresu provjerava tek prva naredba
+	_, err := veza.Exec(`PRAGMA journal_mode=DELETE`)
+	return errors.Join(err, veza.Close())
+}
+
+// ostaviNajnovije briše sve kopije tog imena u mapi osim tri najnovije, pa
+// pomoćne datoteke kojima kopije više nema
 func ostaviNajnovije(mapa, ime string) error {
 	kopije, err := kopijeU(mapa, ime)
 	if err != nil {
 		return err
 	}
 	for _, k := range kopije[min(cuvajKopija, len(kopije)):] {
-		_ = os.Remove(k.put)          // stara kopija; ako ostane, briše je sljedeće čišćenje
-		_ = os.Remove(k.put + "-wal") // isto, a WAL-a često ni nema
+		_ = os.Remove(k.put) // stara kopija; ako ostane, briše je sljedeće čišćenje
 	}
+	makniPomocneBezKopije(mapa, ime)
 	return nil
+}
+
+// pomocneDatoteke su nastavci datoteka koje SQLite drži uz bazu: WAL,
+// zajednička memorija i dnevnik vraćanja
+var pomocneDatoteke = []string{"-wal", "-shm", "-journal"}
+
+// makniPomocneBezKopije briše pomoćne datoteke kojima kopije uz njih više
+// nema. -shm nastane kad netko kopiju otvori, a čišćenje je brisalo samo
+// kopiju i WAL; na kućnom Windowsu tako su ostale datoteke -shm kopija od
+// 0.0.64 do 0.0.70. Pomoćne datoteke kopije koja ostaje se ne diraju: WAL
+// kopije složene bez VACUUM INTO dio je kopije.
+func makniPomocneBezKopije(mapa, ime string) {
+	stavke, _ := os.ReadDir(mapa) // mapu je kopijeU upravo pročitao; bez nje nema ni čega brisati
+	for _, s := range stavke {
+		for _, nastavak := range pomocneDatoteke {
+			kopija, jest := strings.CutSuffix(s.Name(), ".db"+nastavak)
+			if !jest || !strings.HasPrefix(kopija, ime+"-") {
+				continue
+			}
+			if _, err := os.Stat(filepath.Join(mapa, kopija+".db")); errors.Is(err, fs.ErrNotExist) {
+				_ = os.Remove(filepath.Join(mapa, s.Name())) // ako ostane, briše je sljedeće čišćenje
+			}
+		}
+	}
 }
 
 // imeIzdanja je izdanje za ime datoteke: samo slova, brojke, točka i

@@ -13,7 +13,7 @@
   <div>
     <h1 class="page-title" data-naziv-stranice>{{if .IsEdit}}Izvješće dionice {{.Dionica.Code}}{{else}}Novo izvješće dionice{{end}}</h1>
     <p class="page-desc">Obrazac iz Privitka 4. Predaje se do 08:00 u podcentar. Što program zna već je upisano: vodotok,
-      vodostaj u 07:00, stupanj obrane. Sve se može prepraviti.</p>
+      vodostaj u 07:00, stadij obrane. Sve se može prepraviti.</p>
   </div>
 </div>
 
@@ -43,9 +43,9 @@
         {{end}}
       </div>
       <div class="form-group">
-        <label class="form-label" for="stadij">Stupanj obrane *</label>
+        <label class="form-label" for="stadij">Stadij obrane *</label>
         <select id="stadij" name="stadij" class="form-control">
-          <option value="NORMALNO"{{if eq .Izvjesce.Stadij "NORMALNO"}} selected{{end}}>— nije proglašena —</option>
+          <option value="NORMALNO"{{if eq .Izvjesce.Stadij "NORMALNO"}} selected{{end}}>Preventivna obrana: nije proglašen nijedan stadij</option>
           {{range .Stadiji}}<option value="{{.}}"{{if eq . $.Izvjesce.Stadij}} selected{{end}}>{{.Label}}</option>{{end}}
         </select>
       </div>
@@ -58,10 +58,10 @@
 
   <section class="list-kartica">
     <h2>Vodostaji (protoke)</h2>
-    <p class="form-help">U 07:00 na mjerodavnom vodomjeru, i drugi važni tijekom dana. Redak iz očitanja je označen; upišite što nedostaje.</p>
+    <p class="form-help">U 07:00 na mjerodavnoj letvi, i drugi važni tijekom dana. Redak iz očitanja je označen; upiši što nedostaje.</p>
     {{range $v := .Izvjesce.Sadrzaj.Vodostaji}}
     <div class="izv-mreza izv-mreza-vodostaj">
-      <div class="form-group"><label class="form-label">Vodomjer{{if .Izvor}} <span class="reg-card-sub">· iz {{.Izvor}}</span>{{end}}</label><input type="hidden" name="vodostaj_station" value="{{.StationID}}"><input type="text" name="vodostaj_postaja" class="form-control" value="{{.Postaja}}" aria-label="Vodomjer"></div>
+      <div class="form-group"><label class="form-label">Letva{{if .Izvor}} <span class="reg-card-sub">· iz {{.Izvor}}</span>{{end}}</label><input type="hidden" name="vodostaj_station" value="{{.StationID}}"><input type="text" name="vodostaj_postaja" class="form-control" value="{{.Postaja}}" aria-label="Vodomjer"></div>
       <div class="form-group"><label class="form-label">Sat</label><input type="time" name="vodostaj_sat" class="form-control" value="{{.Sat}}" aria-label="Sat"></div>
       <div class="form-group"><label class="form-label">Vrijednost</label><input type="text" name="vodostaj_vrijednost" class="form-control" value="{{.Vrijednost}}" inputmode="decimal" aria-label="Vrijednost"></div>
       <div class="form-group"><label class="form-label">Jedinica</label><select name="vodostaj_jedinica" class="form-control" aria-label="Jedinica">{{range $j := (list "cm" "m n.m." "m³/s")}}<option value="{{$j}}"{{if eq $j $v.Jedinica}} selected{{end}}>{{$j}}</option>{{end}}</select></div>
@@ -70,10 +70,10 @@
     {{/* Prazni retci za druge vodomjere: sklopljeni, ali u obrascu, pa se
          šalju i kad nisu otvoreni (prazni se ne spremaju). */}}
     <details class="izv-dodaj"{{if not .Izvjesce.Sadrzaj.Vodostaji}} open{{end}}>
-      <summary>Dodaj vodomjer</summary>
+      <summary>Dodaj letvu</summary>
       {{range $i := (seq 3)}}
       <div class="izv-mreza izv-mreza-vodostaj">
-        <div class="form-group"><input type="hidden" name="vodostaj_station" value=""><input type="text" name="vodostaj_postaja" class="form-control" placeholder="vodomjer" aria-label="Vodomjer"></div>
+        <div class="form-group"><input type="hidden" name="vodostaj_station" value=""><input type="text" name="vodostaj_postaja" class="form-control" placeholder="letva" aria-label="Letva"></div>
         <div class="form-group"><input type="time" name="vodostaj_sat" class="form-control" aria-label="Sat"></div>
         <div class="form-group"><input type="text" name="vodostaj_vrijednost" class="form-control" inputmode="decimal" placeholder="vrijednost" aria-label="Vrijednost"></div>
         <div class="form-group"><select name="vodostaj_jedinica" class="form-control" aria-label="Jedinica"><option value="cm">cm</option><option value="m n.m.">m n.m.</option><option value="m³/s">m³/s</option></select></div>

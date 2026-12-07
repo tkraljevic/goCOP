@@ -304,7 +304,7 @@ func TestPosaljiPismoIzSanducica(t *testing.T) {
 	}
 	// promijenjena lozinka sandučića
 	o.srv.Lozinka = "Nova-Lozinka-2"
-	if err := o.akti.PosaljiPismo(ctx, o.ana, service.NovoPismo{Za: "ivo@voda.hr", Predmet: "P", Tekst: "T"}); err == nil || !strings.Contains(err.Error(), "odbio vašu lozinku") {
+	if err := o.akti.PosaljiPismo(ctx, o.ana, service.NovoPismo{Za: "ivo@voda.hr", Predmet: "P", Tekst: "T"}); err == nil || !strings.Contains(err.Error(), "odbio tvoju lozinku") {
 		t.Errorf("odbijena lozinka: %v", err)
 	}
 }
@@ -365,8 +365,8 @@ func TestAdresatiAktaISlanjeNaZnanje(t *testing.T) {
 	o := novaOkolinaSanducica(t)
 	a := o.aktNaZnanje(t, models.AktOvjeren)
 
-	adresati, bez, slanja := o.akti.AdresatiAkta(ctx, a)
-	if len(adresati) != 3 || len(bez) != 1 || len(slanja) != 0 {
+	adresati, bez, slanja, err := o.akti.AdresatiAkta(ctx, a)
+	if err != nil || len(adresati) != 3 || len(bez) != 1 || len(slanja) != 0 {
 		t.Fatalf("adresati %+v, bez adrese %+v, slanja %d", adresati, bez, len(slanja))
 	}
 	if adresati[0].Adresa != "opcina@probna.test" || adresati[1].Adresa != "pisarnica@probna.test" || adresati[1].Naziv != "Općina Probna" ||
@@ -425,8 +425,8 @@ func TestAdresatiAktaISlanjeNaZnanje(t *testing.T) {
 		t.Errorf("primljeno: %v", primljeno)
 	}
 
-	adresati, _, slanja = o.akti.AdresatiAkta(ctx, a)
-	if len(slanja) != 3 {
+	adresati, _, slanja, err = o.akti.AdresatiAkta(ctx, a)
+	if err != nil || len(slanja) != 3 {
 		t.Fatalf("zapisi slanja: %+v", slanja)
 	}
 	stanje := map[string]service.Adresat{}
@@ -445,10 +445,10 @@ func TestAdresatiAktaISlanjeNaZnanje(t *testing.T) {
 
 	// promijenjena lozinka sandučića: ništa se ne šalje ni ne bilježi
 	o.srv.Lozinka = "Nova-Lozinka-2"
-	if _, err := o.akti.PosaljiNaZnanje(ctx, o.anaOvl, o.ana, a.ID, []string{"dvd@probni.test"}, nil, false, poruka); err == nil || !strings.Contains(err.Error(), "odbio vašu lozinku") {
+	if _, err := o.akti.PosaljiNaZnanje(ctx, o.anaOvl, o.ana, a.ID, []string{"dvd@probni.test"}, nil, false, poruka); err == nil || !strings.Contains(err.Error(), "odbio tvoju lozinku") {
 		t.Errorf("odbijena lozinka: %v", err)
 	}
-	if _, _, slanja := o.akti.AdresatiAkta(ctx, a); len(slanja) != 3 {
+	if _, _, slanja, err := o.akti.AdresatiAkta(ctx, a); err != nil || len(slanja) != 3 {
 		t.Errorf("odbijena prijava zabilježila je slanje: %d", len(slanja))
 	}
 }

@@ -140,7 +140,7 @@ func (s *VodocuvarService) OvjeravaUmjesto(ctx context.Context, perms *models.Us
 
 // ErrOvjeraUmjesto: ovjera umjesto rukovoditelja branjenog područja nije
 // potvrđena
-var ErrOvjeraUmjesto = errors.New("list nije ovjeren: to branjeno područje ima rukovoditelja ili zamjenika. Ako list ovjeravate umjesto njih, označite to uz gumb Ovjeri list i pokušajte ponovno")
+var ErrOvjeraUmjesto = errors.New("list nije ovjeren: to branjeno područje ima rukovoditelja ili zamjenika. Ako list ovjeravaš umjesto njih, označi to uz gumb Ovjeri list i pokušaj ponovno")
 
 // provjeriOvjeritelja: osoba smije ovjeriti list, a kad ovjerava umjesto
 // rukovoditelja branjenog područja, to je i potvrdila
@@ -347,9 +347,30 @@ func (s *VodocuvarService) pripremiZa(ctx context.Context, u *models.User, dan t
 	}
 	// list za dan koji je prošao više se ne otvara (Odluke (8. 10. 2026.), pitanje 6)
 	if l, err := s.postojeciZaDan(ctx, u.ID.String(), dan); err != nil || l != nil {
+		if l != nil {
+			s.osvjeziOcitanja(ctx, l)
+		}
 		return l, err
 	}
 	return s.noviList(ctx, u, d, dan)
+}
+
+// osvjeziOcitanja upisuje na nacrt vodostaje koje je vodočuvar očitao od
+// otvaranja lista, pa ih vidi prije predaje. Predan i prenesen list ostaju
+// kakvi jesu, a kad se očitanja ne mogu pročitati, ostaje zatečeni popis.
+func (s *VodocuvarService) osvjeziOcitanja(ctx context.Context, l *models.VodocuvarskiList) {
+	if l.Predan() || l.Rekonstrukcija {
+		return
+	}
+	s.upisiOcitanja(ctx, l, l.Datum)
+}
+
+// upisiOcitanja upisuje na list vodostaje koje je vodočuvar očitao tog
+// dana. Kad se očitanja ne mogu pročitati, na listu ostaje zatečeni popis.
+func (s *VodocuvarService) upisiOcitanja(ctx context.Context, l *models.VodocuvarskiList, dan time.Time) {
+	if o, err := s.ocitanjaDana(ctx, l.UserID, dan); err == nil {
+		l.Ocitanja = o
+	}
 }
 
 // noviList slaže nov list vodočuvara u za dan, iz njegove terenske dužnosti
@@ -440,9 +461,17 @@ func (s *VodocuvarService) SetOrg(o *repository.OrgRepository) { s.org = o }
 
 // ocitanja slaže tekst vodostaja koje je vodočuvar očitao tog dana
 func (s *VodocuvarService) ocitanja(ctx context.Context, userID string, dan time.Time) string {
+	if t, err := s.ocitanjaDana(ctx, userID, dan); err == nil {
+		return t
+	}
+	return ""
+}
+
+// ocitanjaDana je ocitanja koji javlja i grešku čitanja
+func (s *VodocuvarService) ocitanjaDana(ctx context.Context, userID string, dan time.Time) (string, error) {
 	o, err := s.repo.OcitanjaDana(ctx, userID, dan)
 	if err != nil || len(o) == 0 {
-		return ""
+		return "", err
 	}
 	var b strings.Builder
 	for _, x := range o {
@@ -451,7 +480,7 @@ func (s *VodocuvarService) ocitanja(ctx context.Context, userID string, dan time
 		}
 		fmt.Fprintf(&b, "%s: %s (%s)\n", x.Postaja, vodostajiObjekta(x), x.Kad.In(models.Zagreb).Format("15:04"))
 	}
-	return strings.TrimSpace(b.String())
+	return strings.TrimSpace(b.String()), nil
 }
 
 // vodostajiObjekta: letva ima jedan vodostaj, ustava uzvodni i nizvodni, a
@@ -497,11 +526,11 @@ func oznaciZadatke(zadaci []models.ZadatakNaListu, unos map[string]UnosZadatka) 
 		switch un.Status {
 		case models.ZadatakObavljen, models.ZadatakOdbacen:
 			if obavljeno == "" {
-				return fmt.Errorf("uz zadatak „%s” upišite što je napravljeno ili zašto nije", z.Tekst)
+				return fmt.Errorf("uz zadatak „%s” upiši što je napravljeno ili zašto nije", z.Tekst)
 			}
 		case models.ZadatakOtvoren:
 		default:
-			return fmt.Errorf("nepoznato stanje zadatka „%s”: označite je li obavljen, prenosi li se ili ne", z.Tekst)
+			return fmt.Errorf("nepoznato stanje zadatka „%s”: označi je li obavljen, prenosi li se ili ne", z.Tekst)
 		}
 		z.Status, z.Obavljeno = un.Status, obavljeno
 	}
@@ -516,11 +545,11 @@ func provjeriPredaju(l *models.VodocuvarskiList, sad time.Time) error {
 		return err
 	}
 	if l.Opis == "" {
-		return fmt.Errorf("prije predaje upišite opis radnih aktivnosti")
+		return fmt.Errorf("prije predaje upiši opis radnih aktivnosti")
 	}
 	for _, z := range l.Zadaci {
 		if z.Status == models.ZadatakOtvoren && strings.TrimSpace(z.Obavljeno) == "" {
-			return fmt.Errorf("zadatak „%s” nije obavljen: prije predaje obrazložite zašto (prenosi se na sljedeći list)", z.Tekst)
+			return fmt.Errorf("zadatak „%s” nije obavljen: prije predaje obrazloži zašto (prenosi se na sljedeći list)", z.Tekst)
 		}
 	}
 	return nil
@@ -553,7 +582,7 @@ func (s *VodocuvarService) SpremiSPorukom(ctx context.Context, u *models.User, d
 	for i, v := range []string{unos.Od, unos.Do} {
 		t, err := time.Parse("15:04", strings.TrimSpace(v))
 		if err != nil {
-			return nil, "", fmt.Errorf("radno vrijeme upišite kao sate i minute, npr. 08:00")
+			return nil, "", fmt.Errorf("radno vrijeme upiši kao sate i minute, npr. 08:00")
 		}
 		sati[i] = t.Format("15:04")
 	}
@@ -619,7 +648,7 @@ func (s *VodocuvarService) predaj(ctx context.Context, l *models.VodocuvarskiLis
 		}
 		return nil, "", fmt.Errorf("%w; upisano je spremljeno kao nacrt", err)
 	}
-	l.Ocitanja = s.ocitanja(ctx, l.UserID, dan)
+	s.upisiOcitanja(ctx, l, dan)
 	kad := time.Now()
 	l.PredanoAt = &kad
 	// Zadatak koji drugi list zaključi između čitanja evidencije i upisa
@@ -733,7 +762,7 @@ func zaVodocuvara(v *models.User) *models.VodocuvarskiList {
 func (s *VodocuvarService) ZadajZadatak(ctx context.Context, perms *models.UserPermissions, u *models.User, vodocuvarID, tekst string, za time.Time) (*models.Zadatak, error) {
 	tekst = strings.TrimSpace(tekst)
 	if tekst == "" {
-		return nil, fmt.Errorf("upišite zadatak")
+		return nil, fmt.Errorf("upiši zadatak")
 	}
 	if !za.IsZero() {
 		n := time.Now().In(models.Zagreb)
@@ -851,7 +880,7 @@ func (s *VodocuvarService) vodocuvariZa(ctx context.Context, perms *models.UserP
 // ErrIzvornikNijeOvdje: izvornik predaje postoji, a njegov PDF nije na ovom
 // računalu (models.IzvornikLista.NijeOvdje), pa se ovjera ovdje ne upisuje
 var ErrIzvornikNijeOvdje = errors.New("ovjera nije upisana: na ovom računalu nema izvornika lista, PDF-a kakav je predan, a ovjera se upisuje u njega. " +
-	"Ovjerite list na računalu na kojem je predan ili koje prati PDF-ove vodočuvarskog dnevnika")
+	"Ovjeri list na računalu na kojem je predan ili koje prati PDF-ove vodočuvarskog dnevnika")
 
 // Ovjeri potvrđuje list (SmijeOvjeriti). umjesto je potvrda da osoba list
 // ovjerava umjesto rukovoditelja branjenog područja (OvjeravaUmjesto).
@@ -1046,7 +1075,7 @@ func (s *VodocuvarService) Upisi(ctx context.Context, perms *models.UserPermissi
 func (s *VodocuvarService) UpisiNaList(ctx context.Context, perms *models.UserPermissions, u *models.User, vodocuvarID string, dan time.Time, listID, tekst string) (*models.VodocuvarskiList, error) {
 	tekst = strings.TrimSpace(tekst)
 	if tekst == "" {
-		return nil, fmt.Errorf("upišite bilješku")
+		return nil, fmt.Errorf("upiši bilješku")
 	}
 	vid, err := uuid.Parse(vodocuvarID)
 	if err != nil {

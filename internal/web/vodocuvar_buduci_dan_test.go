@@ -331,13 +331,13 @@ func TestObrazacListaPoCrtezu(t *testing.T) {
 		`class="povratna-poveznica">← Moja knjiga`, `>u pisanju</span>`, `data-naziv-stranice="Dnevni list"`,
 		`action="/vodocuvar/spremi"`, `name="datum"`, `name="od"`, `name="do"`, `name="prilike"`, `name="naredbe"`, `id="opis" name="opis"`, `name="zapazanja"`,
 		`name="zadatak_status_` + z.ID + `"`, `name="zadatak_obavljeno_` + z.ID + `"`, `for="zadatak_obavljeno_` + z.ID + `"`,
-		"Što je napravljeno ili zašto nije", "Ostale naredbe", "npr. što ste primijetili", "upisao Ana Anić",
+		"Što je napravljeno ili zašto nije", "Ostale naredbe", "npr. što je primijećeno", "upisao Ana Anić",
 	} {
 		if !strings.Contains(danas, x) {
 			t.Errorf("obrazac za danas nema %q", x)
 		}
 	}
-	for _, x := range []string{`class="breadcrumb"`, ">Današnji</a>", `name="lozinka"`} {
+	for _, x := range []string{`class="breadcrumb"`, ">Današnji list</a>", `name="lozinka"`} {
 		if strings.Contains(danas, x) {
 			t.Errorf("obrazac za danas ne smije imati %q", x)
 		}
@@ -349,7 +349,7 @@ func TestObrazacListaPoCrtezu(t *testing.T) {
 
 	// list drugog dana vodi na današnji; budući dan i dalje ne predaje
 	sutra := o.zovi(t, o.vodocuvar, http.MethodGet, "/vodocuvar/dan?datum="+danZaTest(1), nil).Body.String()
-	if !strings.Contains(sutra, `>Današnji</a>`) || !strings.Contains(sutra, "disabled") || strings.Contains(sutra, `value="predaj"`) {
+	if !strings.Contains(sutra, `>Današnji list</a>`) || !strings.Contains(sutra, "disabled") || strings.Contains(sutra, `value="predaj"`) {
 		t.Error("list za sutra mora imati „Današnji” i onemogućenu predaju")
 	}
 

@@ -429,7 +429,7 @@ func (s *JournalService) SaveJournal(ctx context.Context, u *models.User, perms 
 	// Obrana nema naslovnicu s izvođačem: njezin je dnevnik zapisnik
 	// dežurstva centra i otvara se u COP-u, ne po području.
 	if j.IsDefense() {
-		return errors.New("dnevnik obrane vodi se u centru obrane: otvorite dnevnik COP-a")
+		return errors.New("dnevnik obrane vodi se u centru obrane: otvori dnevnik COP-a")
 	}
 	if j.Year == 0 {
 		j.Year = time.Now().In(models.Zagreb).Year()
@@ -454,7 +454,7 @@ func (s *JournalService) SaveJournal(ctx context.Context, u *models.User, perms 
 }
 
 // porukaVrstaDnevnika kaže da se vrsta dnevnika ne mijenja
-const porukaVrstaDnevnika = "vrsta dnevnika ne mijenja se nakon otvaranja: za drugu vrstu otvorite novi dnevnik"
+const porukaVrstaDnevnika = "vrsta dnevnika ne mijenja se nakon otvaranja: za drugu vrstu otvori novi dnevnik"
 
 // postojecaNaslovnica vraća spremljeni dnevnik čiju naslovnicu j mijenja, a
 // nil za novi dnevnik. Dnevnik mora biti na području, pravo na naslovnicu
@@ -496,7 +496,7 @@ func (s *JournalService) NewSheet(ctx context.Context, u *models.User, perms *mo
 		return nil, err
 	}
 	if !s.CanWrite(perms, o) {
-		return nil, errors.New("nemate pravo pisati u ovaj dnevnik")
+		return nil, errors.New("nemaš pravo pisati u ovaj dnevnik")
 	}
 	sh := &models.JournalSheet{JournalID: j.ID, Date: day, Label: strings.TrimSpace(label)}
 	if u != nil {
@@ -521,7 +521,7 @@ func (s *JournalService) NewSheet(ctx context.Context, u *models.User, perms *mo
 // zapisi idu izravno u dnevnik, s provjerom početka, kraja i područja
 func bezListova(j *models.Journal) error {
 	if j == nil || j.CentarSektor != "" {
-		return errors.New("dnevnik COP-a nema listova: zapis upišite izravno u dnevnik")
+		return errors.New("dnevnik COP-a nema listova: zapis upiši izravno u dnevnik")
 	}
 	return nil
 }
@@ -549,7 +549,7 @@ func (s *JournalService) RefreshWeather(ctx context.Context, perms *models.UserP
 		return err
 	}
 	if !s.CanWrite(perms, o) {
-		return errors.New("nemate pravo pisati u ovaj dnevnik")
+		return errors.New("nemaš pravo pisati u ovaj dnevnik")
 	}
 	if j.Latitude == nil || j.Longitude == nil {
 		return errors.New("na naslovnici dnevnika nema koordinata za vremenske prilike")
@@ -610,7 +610,7 @@ func (s *JournalService) UpdateSheet(ctx context.Context, perms *models.UserPerm
 		return err
 	}
 	if !s.CanWrite(perms, o) {
-		return errors.New("nemate pravo pisati u ovaj dnevnik")
+		return errors.New("nemaš pravo pisati u ovaj dnevnik")
 	}
 	cur, err := s.repo.GetSheet(ctx, sh.ID)
 	if err != nil {
@@ -642,7 +642,7 @@ func (s *JournalService) ConfirmSheet(ctx context.Context, u *models.User, perms
 		return err
 	}
 	if u == nil || !s.CanWrite(perms, o) {
-		return errors.New("nemate pravo potvrditi list")
+		return errors.New("nemaš pravo potvrditi list")
 	}
 	sh, err := s.repo.GetSheet(ctx, sheetID)
 	if err != nil {
@@ -717,7 +717,7 @@ func (s *JournalService) AddEntry(ctx context.Context, u *models.User, perms *mo
 		return nil, err
 	}
 	if !slices.Contains(s.VrsteUpisa(ctx, u, perms, o, j), e.Kind) {
-		return nil, errors.New("nemate pravo na tu vrstu upisa u ovaj dnevnik")
+		return nil, errors.New("nemaš pravo na tu vrstu upisa u ovaj dnevnik")
 	}
 	if sh.IsConfirmed() {
 		return nil, errors.New("list je potvrđen s obje strane; upis ide na novi list")
@@ -737,7 +737,7 @@ func (s *JournalService) AddEntry(ctx context.Context, u *models.User, perms *mo
 			return nil, err
 		}
 		if ContractorEntries(existing) >= SheetCapacity {
-			return nil, fmt.Errorf("list %d je pun (%d upisa): otvorite novi list za ovaj dan", sh.Number, SheetCapacity)
+			return nil, fmt.Errorf("list %d je pun (%d upisa): otvori novi list za ovaj dan", sh.Number, SheetCapacity)
 		}
 	}
 
@@ -765,7 +765,7 @@ func (s *JournalService) zapisUDnevniku(ctx context.Context, j *models.Journal, 
 // izvornik i više ne prima zapise, storno ni ispravke
 func neOvjeren(j *models.Journal) error {
 	if j != nil && j.Ovjeren() {
-		return errors.New("ovjereni dnevnik više se ne mijenja: ne prima nove zapise, storno ni ispravke")
+		return errors.New("ovjereni dnevnik više se ne mijenja: ne prima nove zapise, poništenja ni ispravke")
 	}
 	return nil
 }
@@ -773,7 +773,7 @@ func neOvjeren(j *models.Journal) error {
 // VoidEntry stornira upis dnevnika j: ostaje na listu s brojem i razlogom
 func (s *JournalService) VoidEntry(ctx context.Context, u *models.User, perms *models.UserPermissions, o models.Opseg, j *models.Journal, id, reason string) error {
 	if u == nil || !s.PiseUDnevnik(perms, o, j) {
-		return errors.New("nemate pravo storniranja")
+		return errors.New("nemaš pravo poništenja")
 	}
 	if err := neOvjeren(j); err != nil {
 		return err
@@ -783,13 +783,13 @@ func (s *JournalService) VoidEntry(ctx context.Context, u *models.User, perms *m
 		return err
 	}
 	if e.UserID != u.ID.String() && !s.CanSupervise(u, perms, o, j) {
-		return errors.New("tuđi upis stornira samo nadzor")
+		return errors.New("tuđi upis poništava samo nadzor")
 	}
 	if err := s.naPotvrdenomListu(ctx, e); err != nil {
 		return err
 	}
 	if strings.TrimSpace(reason) == "" {
-		return errors.New("storniranje traži razlog")
+		return errors.New("za poništenje upiši razlog")
 	}
 	e.Voided, e.VoidReason, e.VoidedBy = true, strings.TrimSpace(reason), u.FullName
 	return s.repo.SaveEntry(ctx, e)
@@ -815,13 +815,13 @@ func (s *JournalService) naPotvrdenomListu(ctx context.Context, e *models.Journa
 
 // porukaStornoPotvrdenog kaže zašto se upis s potvrđenog lista ne stornira
 // i što umjesto toga
-const porukaStornoPotvrdenog = "list su potvrdili izvođač i nadzor, pa se upis na njemu više ne stornira: ispravak upišite kao novi upis s napomenom, na novom listu"
+const porukaStornoPotvrdenog = "list su potvrdili izvođač i nadzor, pa se upis na njemu više ne poništava: ispravak upiši kao novi upis s napomenom, na novom listu"
 
 // SetTaskStatus mijenja stanje naloga u dnevniku j: izvođač ili nadzor ga
 // označava izvedenim, a nadzor ga može i otkazati ili vratiti u otvoren
 func (s *JournalService) SetTaskStatus(ctx context.Context, u *models.User, perms *models.UserPermissions, o models.Opseg, j *models.Journal, id, status string) error {
 	if u == nil || !s.PiseUDnevnik(perms, o, j) {
-		return errors.New("nemate pravo mijenjati nalog")
+		return errors.New("nemaš pravo mijenjati nalog")
 	}
 	if err := neOvjeren(j); err != nil {
 		return err
@@ -834,7 +834,7 @@ func (s *JournalService) SetTaskStatus(ctx context.Context, u *models.User, perm
 		return errors.New("nalog nije pronađen")
 	}
 	if e.Voided {
-		return errors.New("storniran nalog ne mijenja stanje")
+		return errors.New("poništen nalog ne mijenja stanje")
 	}
 	if err := s.smijeStanjeNaloga(u, perms, o, j, e, status); err != nil {
 		return err
@@ -931,7 +931,7 @@ func (s *JournalService) SpremiCOPDnevnik(ctx context.Context, u *models.User, p
 		}
 	}
 	if j.StartedAt == nil {
-		return errors.New("upišite početak dežurstva")
+		return errors.New("upiši početak dežurstva")
 	}
 	if j.EndedAt != nil && j.EndedAt.Before(*j.StartedAt) {
 		return errors.New("kraj dežurstva je prije početka")
@@ -951,13 +951,13 @@ func (s *JournalService) PripremiOvjeruCOP(u *models.User, _ *models.UserPermiss
 		return errors.New("ovjera zahtijeva dnevnik COP-a i prijavljenu osobu")
 	}
 	if !s.VoditeljCOP(u, j) {
-		return errors.New("dnevnik ovjerava voditelj COP-a odgovoran za dežurstva")
+		return errors.New("dnevnik ovjerava voditelj COP-a ili zamjenik")
 	}
 	if j.EndedAt == nil {
-		return errors.New("prije ovjere upišite kraj dežurstva")
+		return errors.New("prije ovjere upiši kraj dežurstva")
 	}
 	if j.NetkoDezura() {
-		return errors.New("prije ovjere predajte aktivno dežurstvo")
+		return errors.New("prije ovjere predaj aktivno dežurstvo")
 	}
 	if j.Ovjeren() {
 		return errors.New("dnevnik je već ovjeren")
@@ -968,19 +968,16 @@ func (s *JournalService) PripremiOvjeruCOP(u *models.User, _ *models.UserPermiss
 	return nil
 }
 
+// VoditeljCOP javlja je li osoba voditelj COP-a centra dnevnika j ili
+// njegov zamjenik, s dužnošću koja vrijedi sada. Zamjenik ima ista prava
+// kao voditelj, pa i on ovjerava dnevnik.
 func (s *JournalService) VoditeljCOP(u *models.User, j *models.Journal) bool {
 	if u == nil || j == nil {
 		return false
 	}
-	for _, d := range u.Duties {
-		if !d.IsActive || d.Role != models.RoleCopLeader || d.SectorID == nil || *d.SectorID != j.CentarSektor {
-			continue
-		}
-		if d.ExpiresAt == nil || d.ExpiresAt.After(time.Now()) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(models.VazecaZaduzenja(u.Duties, time.Now()), func(d models.Duty) bool {
+		return (d.Role == models.RoleCopLeader || d.Role == models.RoleCopDeputy) && d.SectorID != nil && *d.SectorID == j.CentarSektor
+	})
 }
 
 // SpremiOvjeruCOP sprema ovjeru i potpisani izvornik kao jednu cjelinu;
@@ -1092,7 +1089,7 @@ func (s *JournalService) DodajZapisCOP(ctx context.Context, u *models.User, perm
 		return err
 	}
 	if !slices.Contains(s.AllowedKinds(u, perms, o, j), e.Kind) {
-		return errors.New("nemate pravo na tu vrstu zapisa u ovaj dnevnik")
+		return errors.New("nemaš pravo na tu vrstu zapisa u ovaj dnevnik")
 	}
 	e.Text = strings.TrimSpace(e.Text)
 	if e.Text == "" {
@@ -1142,7 +1139,7 @@ func (s *JournalService) IspraviPrijepis(ctx context.Context, u *models.User, pe
 		return errors.New("u živom dnevniku zapis se ne prepravlja: ispravak je novi zapis uz stari")
 	}
 	if !s.PiseUDnevnik(perms, o, j) {
-		return errors.New("nemate pravo ispravljati ovaj dnevnik")
+		return errors.New("nemaš pravo ispravljati ovaj dnevnik")
 	}
 	if err := neOvjeren(j); err != nil {
 		return err

@@ -467,10 +467,10 @@ func crtajPotpisListaNaslovom(d *pdfw.Doc, x, y, w float64, naslov, ime string, 
 		k := kad.In(models.Zagreb)
 		if simulacija {
 			blokOvjereBoja(d, x, w, "SIMULIRANI POTPIS · BEZVRIJEDNO", ime+" (SIMULACIJA)",
-				k.Format("02.01.2006. u 15:04")+" "+k.Format("MST")+" · "+list+" · samo za testiranje", "čvor "+cvor, crvena, crvena)
+				k.Format("02.01.2006. u 15:04")+" "+k.Format("MST")+" · "+list+" · samo za testiranje", "računalo "+cvor, crvena, crvena)
 		} else {
 			blokOvjere(d, x, w, naslov, ime,
-				k.Format("02.01.2006. u 15:04")+" "+k.Format("MST")+" · "+list+" · kod "+kod, "čvor "+cvor)
+				k.Format("02.01.2006. u 15:04")+" "+k.Format("MST")+" · "+list+" · kod "+kod, "računalo "+cvor)
 		}
 		if sken != nil && len(sken.Slika) > 0 {
 			slika(d, sken.Mime, sken.Slika, x+w/2-60, y+50, 120, 36)

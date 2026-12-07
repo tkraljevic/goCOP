@@ -371,6 +371,32 @@ func TestUlaganjeIspravljenog(t *testing.T) {
 	}
 }
 
+// Uz vodostaj ispravljen po ručnom očitanju protok je izračunala naša
+// krivulja, a protok izvora stoji u bilješci. U arhivu ide protok izvora, uz
+// vrijednost uređaja, kao i vodostaj (Odluke (5. 12. 2026.)).
+func TestUlaganjeProtokaUzIspravak(t *testing.T) {
+	u, koren := cvor(t)
+	kad := zg(2026, 11, 24, 10)
+	// Q = 100·H (H u metrima) od 0 do 400 cm
+	krivulje := []models.HQKrivulja{{VrijediOd: "2026-01-01", Odsjecci: []models.HQOdsjecak{
+		{OdCm: 0, DoCm: 400, Oblik: models.OblikPolinom, P2: 100}}}}
+	izvora, sirovo := 612.5, 205
+	p := models.ProtokOcitanja{M3s: &izvora}.UzVodostaj(krivulje, kad, 175, true)
+	upisi(t, u, "proba", javnivodostaji.Podrijetlo, kad, 175, &sirovo, p.M3s, p.Biljeska)
+	if _, err := u.Baza.Exec(`UPDATE readings SET flow_method = ?`, p.Metoda); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := u.Ulozi(zg(2026, 11, 25, 1), true, false); err != nil {
+		t.Fatal(err)
+	}
+	if q := redci(t, koren, "dunav", "proba", "hv-uzivo", "protok"); len(q) != 1 || q[0].Vrijednost != izvora {
+		t.Errorf("protok u arhivi: %+v, želim %v", q, izvora)
+	}
+	if v := redci(t, koren, "dunav", "proba", "hv-uzivo", "vodostaj"); len(v) != 1 || v[0].Vrijednost != 205 {
+		t.Errorf("vodostaj u arhivi: %+v", v)
+	}
+}
+
 // Letva koja je već uložena jednom uloži i starija očitanja iz baze, koja
 // su prije ostala izvan arhive, zajedno s ispravljenim vodostajem; poslije
 // se ulaže kao i prije, od zadnjeg uloženog dana.

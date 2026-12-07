@@ -412,7 +412,7 @@ func (c *CitacPrognoza) Izdavac() string {
 		return ""
 	}
 	if cvor == "" {
-		return "drugom čvoru"
+		return "drugom računalu"
 	}
 	return cvor
 }

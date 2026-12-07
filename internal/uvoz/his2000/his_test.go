@@ -37,9 +37,9 @@ func TestPrepoznavanjePoZaglavlju(t *testing.T) {
 		velicina, gustoca string
 		vrijednosti       int
 	}{
-		{"bilo.csv", "Satni podaci postaje DALJ  za godinu 2001,  VODOSTAJ  (cm)\r\n 1. 1.2001  0;117;\r\n 1. 1.2001  1;118;\r\n31.12.2001 23;;\r\n",
+		{"bilo.csv", "Satni podaci postaje UZORAK  za godinu 2001,  VODOSTAJ  (cm)\r\n 1. 1.2001  0;117;\r\n 1. 1.2001  1;118;\r\n31.12.2001 23;;\r\n",
 			"vodostaj", "satni", 2},
-		{"drugo.csv", "Dnevni podaci postaje DALJ - DUNAV,  PROTOK  (m3/s)\r\n\r\nŠifra;Naziv;Vodotok;Godina podataka;\r\n5130;DALJ;DUNAV;2001-2001;\r\n01.01.2001;2223;\r\n02.01.2001;;\r\n",
+		{"drugo.csv", "Dnevni podaci postaje UZORAK - DUNAV,  PROTOK  (m3/s)\r\n\r\nŠifra;Naziv;Vodotok;Godina podataka;\r\n9130;UZORAK;DUNAV;2001-2001;\r\n01.01.2001;2223;\r\n02.01.2001;;\r\n",
 			"protok", "srednjak", 1},
 		{"trece.csv", "Dnevni podaci postaje BATINA - DUNAV,  KONCENTRACIJA  (g/m3)\r\n01.05.2018;12,4;\r\n",
 			"koncentracija", "dnevni", 1},
@@ -64,7 +64,7 @@ func TestPrepoznavanjePoZaglavlju(t *testing.T) {
 // svejedno ispiše. Uzet doslovno, pri pretvorbi u UTC slio bi se sa sljedećim
 // satom i pregazio ga, pa se preskače i prebroji.
 func TestSatKojiNePostojiSePreskace(t *testing.T) {
-	sadrzaj := "Satni podaci postaje DALJ  za godinu 2026,  VODOSTAJ  (cm)\r\n" +
+	sadrzaj := "Satni podaci postaje UZORAK  za godinu 2026,  VODOSTAJ  (cm)\r\n" +
 		"29. 3.2026  1;200;\r\n29. 3.2026  2;201;\r\n29. 3.2026  3;208;\r\n"
 	s, err := Procitaj("satni.csv", cp(sadrzaj))
 	if err != nil {
@@ -82,12 +82,12 @@ func TestSatKojiNePostojiSePreskace(t *testing.T) {
 // njih stoji jedino mjesto u izvozu gdje HIS napiše kotu nule i koordinate.
 func TestKrivuljeIZaglavljePostaje(t *testing.T) {
 	sadrzaj := "Krivulje protoka\r\nŠifra;Podsifra;Stare šifre;Naziv;Vodotok;Kota \"0\";Širina;Dužina;\r\n" +
-		"5130;1;;DALJ;DUNAV;75,20;45 29 28;18 59 42;\r\n\r\n" +
+		"9130;1;;UZORAK;DUNAV;76,35;45 31 12;18 57 06;\r\n\r\n" +
 		"1/1/2001 - 12/31/2009\r\nTip;H1;H2;A;B;C;D;\r\n" +
-		"1;100,0000;500,0000;43,2420;349,3200;700,0000;0,0000;\r\n" +
-		"1;500,0000;1000,0000;39,8040;334,4700;860,2200;0,0000;\r\n\r\n" +
+		"1;100,0000;500,0000;37,6150;362,4800;655,0000;0,0000;\r\n" +
+		"1;500,0000;1000,0000;41,2730;318,9600;781,1700;0,0000;\r\n\r\n" +
 		"1/1/2010 - 12/31/2012\r\nTip;H1;H2;A;B;C;D;\r\n" +
-		"1;0,0000;300,0000;43,2420;349,3200;700,0000;0,0000;\r\n"
+		"1;0,0000;300,0000;37,6150;362,4800;655,0000;0,0000;\r\n"
 	s, err := Procitaj("krivulje.csv", cp(sadrzaj))
 	if err != nil {
 		t.Fatal(err)
@@ -96,10 +96,10 @@ func TestKrivuljeIZaglavljePostaje(t *testing.T) {
 		t.Fatalf("krivulje: %+v", s.Krivulje)
 	}
 	prvi := s.Krivulje[0].Odsjecci[0]
-	if prvi.OdCm != 100 || prvi.DoCm != 500 || prvi.P1 != "43,242" || prvi.P2 != "349,32" || prvi.P3 != "700" {
+	if prvi.OdCm != 100 || prvi.DoCm != 500 || prvi.P1 != "37,615" || prvi.P2 != "362,48" || prvi.P3 != "655" {
 		t.Errorf("prvi odsječak: %+v — nule iza zareza ništa ne kažu i skidaju se", prvi)
 	}
-	if s.Postaja.KotaNule != "75,20" || s.Postaja.Sirina != "45 29 28" {
+	if s.Postaja.KotaNule != "76,35" || s.Postaja.Sirina != "45 31 12" {
 		t.Errorf("zaglavlje postaje: %+v", s.Postaja)
 	}
 	if !s.Krivulje[1].Od.Equal(time.Date(2010, 1, 1, 0, 0, 0, 0, time.UTC)) {
@@ -112,24 +112,24 @@ func TestKrivuljeIZaglavljePostaje(t *testing.T) {
 func TestProfilKorita(t *testing.T) {
 	sadrzaj := "Mjerenje poprečnog profila korita;\r\n" +
 		"Šifra;Podsifra;Stare šifre;Naziv;Vodotok;Kota \"0\";Širina;Dužina;Vodostaj;Datum mjerenja;\r\n" +
-		"5170;1;;BATINA;DUNAV;80.45;45 50 45;18 51 17;174;3/22/2010;\r\n\r\n" +
-		"Stacionaža;Visina\r\n0,00;90,113;\r\n6,74;87,593;\r\n14,07;85,763;\r\n"
+		"9170;1;;PRIMJER;DUNAV;81.23;45 41 18;18 47 52;162;4/17/2011;\r\n\r\n" +
+		"Stacionaža;Visina\r\n0,00;91,482;\r\n5,93;88,207;\r\n12,86;86,341;\r\n"
 	s, err := Procitaj("profil1.csv", cp(sadrzaj))
 	if err != nil {
 		t.Fatal(err)
 	}
 	p := s.Profil
-	if p.Vodostaj != 174 || p.KotaNule != "80.45" {
+	if p.Vodostaj != 162 || p.KotaNule != "81.23" {
 		t.Errorf("zaglavlje snimke: %+v", p)
 	}
-	if !p.Datum.Equal(time.Date(2010, 3, 22, 0, 0, 0, 0, time.UTC)) {
+	if !p.Datum.Equal(time.Date(2011, 4, 17, 0, 0, 0, 0, time.UTC)) {
 		t.Errorf("datum mjerenja: %s", p.Datum)
 	}
-	if len(p.Tocke) != 3 || p.Tocke[2].Stacionaza != "14,07" || p.Tocke[2].Visina != "85,763" {
+	if len(p.Tocke) != 3 || p.Tocke[2].Stacionaza != "12,86" || p.Tocke[2].Visina != "86,341" {
 		t.Errorf("točke: %+v", p.Tocke)
 	}
 
-	bezDatuma := "Mjerenje poprečnog profila korita;\r\n0,00;90,113;\r\n6,74;87,593;\r\n14,07;85,763;\r\n"
+	bezDatuma := "Mjerenje poprečnog profila korita;\r\n0,00;91,482;\r\n5,93;88,207;\r\n12,86;86,341;\r\n"
 	if _, err := Procitaj("profil2.csv", cp(bezDatuma)); err == nil {
 		t.Error("snimka bez datuma mjerenja mora biti odbijena")
 	}
@@ -164,8 +164,8 @@ func TestUsporedbaIdePoBroju(t *testing.T) {
 // u stupcima. Vrijednosti su poravnate desno prema nazivu mjeseca, pa se
 // čitaju po stupcu; razmaci se ne smiju brojati, jer prazan mjesec nema ništa.
 func TestIspisPoMjesecima(t *testing.T) {
-	sadrzaj := "Dnevni podaci postaje DALJ - DUNAV,  KONCENTRACIJA  (g/m3)\r\n\r\n" +
-		"Šifra postaje: 5130\r\n\r\n" +
+	sadrzaj := "Dnevni podaci postaje UZORAK - DUNAV,  KONCENTRACIJA  (g/m3)\r\n\r\n" +
+		"Šifra postaje: 9130\r\n\r\n" +
 		"      2018      I     II    III     IV      V     VI    VII   VIII     IX      X     XI    XII\r\n" +
 		"         1                               20.6   37.5   38.6   27.7   29.9   13.6   20.9   17.4\r\n" +
 		"         2                               30.7   40.4   38.9   19.2   36.2   12.1   28.4   6.40\r\n" +
@@ -205,7 +205,7 @@ func TestIspisPoMjesecima(t *testing.T) {
 // Satni ispis ima sate u stupcima; iz njega se ne čita, jer bi krivo
 // poravnanje pomaknulo cijeli niz. Mora se javiti, a ne tiho preskočiti.
 func TestSatniIspisSeOdbija(t *testing.T) {
-	sadrzaj := "Satni podaci postaje DALJ  za godinu 2018,  KONCENTRACIJA  (g/m3)\r\n\r\n" +
+	sadrzaj := "Satni podaci postaje UZORAK  za godinu 2018,  KONCENTRACIJA  (g/m3)\r\n\r\n" +
 		"             1     2     3     4     5\r\n\r\n 1.  1.\r\n 2.  1.\r\n"
 	if _, err := Procitaj("nanos.txt", cp(sadrzaj)); err == nil {
 		t.Error("satni ispis mora biti odbijen s objašnjenjem")
@@ -217,7 +217,7 @@ func TestSatniIspisSeOdbija(t *testing.T) {
 // Zato se red utvrđuje iz podataka, a ne pretpostavlja.
 func TestDnevniDatumSKosimCrtama(t *testing.T) {
 	sadrzaj := "Dnevni podaci postaje BELIŠĆE - DRAVA,  VODOSTAJ  (cm)\r\n" +
-		"01/01/1962;176;\r\n02/01/1962;186;\r\n13/01/1962;206;\r\n"
+		"01/01/1962;183;\r\n02/01/1962;191;\r\n13/01/1962;214;\r\n"
 	s, err := Procitaj("Dnevni.csv", cp(sadrzaj))
 	if err != nil {
 		t.Fatal(err)
@@ -228,7 +228,7 @@ func TestDnevniDatumSKosimCrtama(t *testing.T) {
 	if got := s.Niz[2].Kad.Format("2006-01-02"); got != "1962-01-13" {
 		t.Errorf("treći dan: %s — trinaesti je dan, ne mjesec", got)
 	}
-	if s.Niz[0].Kad.Format("2006-01-02") != "1962-01-01" || s.Niz[0].V != "176" {
+	if s.Niz[0].Kad.Format("2006-01-02") != "1962-01-01" || s.Niz[0].V != "183" {
 		t.Errorf("prvi dan: %+v", s.Niz[0])
 	}
 }
@@ -254,16 +254,16 @@ func TestMjeraPrimaITockuIZarez(t *testing.T) {
 
 // HIS krivulju slaže od dva oblika i oba moraju ući. Potencija je gotovo
 // uvijek najniži odsječak, pa se dugim čitanjem samo polinoma gubio protok
-// pri malom vodostaju — na Novom Virju 45 od 131 odsječka i šest godina bez
-// ijedne krivulje.
+// pri malom vodostaju, a na nekim postajama i cijele godine bez ijedne
+// krivulje.
 //
-// Podaci su stvarna krivulja Novog Virja za 1979./1980.
+// Krivulja i postaja su izmišljene, u obliku kakav HIS izvozi.
 func TestPotencijskiOdsjecakUlaziSPomakom(t *testing.T) {
 	sadrzaj := "Krivulje protoka\r\nŠifra;Podsifra;Stare šifre;Naziv;Vodotok;Kota \"0\";Širina;Dužina;\r\n" +
-		"5098;1;;NOVO VIRJE SKELA;DRAVA;108,86;46 6 36;17 9 9;\r\n\r\n" +
+		"9098;1;;PRIMJEROVO SKELA;DRAVA;104,72;46 4 18;17 12 41;\r\n\r\n" +
 		"1/1/1979 - 12/31/1980\r\nTip;H1;H2;A;B;C;D;\r\n" +
-		"0;0,0000;120,0000;71,0880;0,4000;2,4630;131,3000;\r\n" +
-		"1;120,0000;200,0000;0,0000;336,3300;-46,4600;0,0000;\r\n"
+		"0;0,0000;120,0000;64,5200;0,3500;2,3180;118,6000;\r\n" +
+		"1;120,0000;200,0000;0,0000;301,8500;-65,4300;0,0000;\r\n"
 	s, err := Procitaj("krivulje.csv", cp(sadrzaj))
 	if err != nil {
 		t.Fatal(err)
@@ -278,8 +278,8 @@ func TestPotencijskiOdsjecakUlaziSPomakom(t *testing.T) {
 	if pot.Oblik != models.OblikPotencija {
 		t.Errorf("Tip 0 nije potencija nego %q", pot.Oblik)
 	}
-	if pot.P1 != "71,088" || pot.P2 != "2,463" || pot.P3 != "0,4" || pot.P4 != "131,3" {
-		t.Errorf("potencija: %+v — očekivano p1=71,088 p2=2,463 (eksponent) p3=0,4 (pomak u zagradi) p4=131,3", pot)
+	if pot.P1 != "64,52" || pot.P2 != "2,318" || pot.P3 != "0,35" || pot.P4 != "118,6" {
+		t.Errorf("potencija: %+v — očekivano p1=64,52 p2=2,318 (eksponent) p3=0,35 (pomak u zagradi) p4=118,6", pot)
 	}
 	pol := s.Krivulje[0].Odsjecci[1]
 	if pol.Oblik != models.OblikPolinom {
@@ -287,20 +287,20 @@ func TestPotencijskiOdsjecakUlaziSPomakom(t *testing.T) {
 	}
 	// Polinom četvrti koeficijent nema, pa mu polje ostaje prazno umjesto da
 	// piše nulu: prazno kaže „ovaj oblik ga nema", a nula bi bila vrijednost.
-	if pol.P1 != "0" || pol.P2 != "336,33" || pol.P3 != "-46,46" || pol.P4 != "" {
+	if pol.P1 != "0" || pol.P2 != "301,85" || pol.P3 != "-65,43" || pol.P4 != "" {
 		t.Errorf("polinom: %+v — koeficijenti idu redom kako stoje, a p4 ostaje prazan", pol)
 	}
 }
 
 // Windows na kojem radi HIS od studenog 2026. piše datume hrvatski
-// („17.8.1977.”), a ne „8/17/1977”. Krivulje i snimke korita Donje Dubrave
-// izvezene 20. 11. 2026. tada su se tiho preskakale.
+// („23.9.1976.”), a ne „9/23/1976”. Krivulje i snimke korita
+// izvezene tim zapisom tiho su se preskakale.
 func TestHrvatskiZapisDatuma(t *testing.T) {
 	krivulje := "Krivulje protoka\r\nŠifra;Podsifra;Stare šifre;Naziv;Vodotok;Kota \"0\";Širina;Dužina;\r\n" +
-		"5115;1;;DONJA DUBRAVA;DRAVA;129,70;46 18 32;16 48 55;\r\n\r\n" +
-		"1.1.1978. - 31.12.1979.\r\nTip;H1;H2;A;B;C;D;\r\n0;0,0000;600,0000;124,0000;0,4700;1,6800;0,0000;\r\n\r\n" +
+		"9115;1;;OGLEDNO;DRAVA;131,45;46 16 50;16 51 23;\r\n\r\n" +
+		"1.1.1978. - 31.12.1979.\r\nTip;H1;H2;A;B;C;D;\r\n0;0,0000;600,0000;117,0000;0,5200;1,7300;0,0000;\r\n\r\n" +
 		"1.7.1981. - 31.12.1981.\r\nKrivulja vrijedi od  1. 7.  do  31. 12.\r\nTip;H1;H2;A;B;C;D;\r\n" +
-		"0;0,0000;500,0000;74,7600;0,9700;1,9040;0,0000;\r\n"
+		"0;0,0000;500,0000;81,3500;0,9100;1,8620;0,0000;\r\n"
 	s, err := Procitaj("Krivulje.csv", cp(krivulje))
 	if err != nil {
 		t.Fatal(err)
@@ -312,13 +312,13 @@ func TestHrvatskiZapisDatuma(t *testing.T) {
 
 	profil := "Mjerenje poprečnog profila korita;\r\n" +
 		"Šifra;Podsifra;Stare šifre;Naziv;Vodotok;Kota \"0\";Širina;Dužina;Vodostaj;Datum mjerenja;\r\n" +
-		"5115;1;;DONJA DUBRAVA;DRAVA;129,70;46 18 32;16 48 55;110;17.8.1977.;\r\n\r\n" +
-		"Stacionaža;Visina\r\n0,00;133,26;\r\n4,00;133,30;\r\n9,50;131,10;\r\n"
+		"9115;1;;OGLEDNO;DRAVA;131,45;46 16 50;16 51 23;97;23.9.1976.;\r\n\r\n" +
+		"Stacionaža;Visina\r\n0,00;134,07;\r\n3,50;134,12;\r\n8,80;132,35;\r\n"
 	p, err := Procitaj("profil1.csv", cp(profil))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !p.Profil.Datum.Equal(time.Date(1977, 8, 17, 0, 0, 0, 0, time.UTC)) || p.Profil.Vodostaj != 110 {
+	if !p.Profil.Datum.Equal(time.Date(1976, 9, 23, 0, 0, 0, 0, time.UTC)) || p.Profil.Vodostaj != 97 {
 		t.Errorf("snimka: %+v", p.Profil)
 	}
 	// bez točke na kraju i s razmakom iza točke
