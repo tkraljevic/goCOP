@@ -39,16 +39,16 @@ Kako se što radi, piše u samom programu, na stranici **Pomoć**.
 
 Program se preuzima sa [stranice izdanja](https://github.com/tkraljevic/goCOP/releases).
 
-- Windows: preuzmite `goCOP-postava-….exe` i pokrenite ga. Administratorska
+- Windows: preuzmi `goCOP-postava-….exe` i pokreni ga. Administratorska
   prava ne trebaju. Postava preuzme zadnje potpisano izdanje, drži ikonu u
   traci i nudi nadogradnju na novije izdanje.
 - Linux: skripta iz izdanja postavi goCOP kao uslugu sustava, a uz nju i
   Postavu. Upute su u dokumentu [goCOP na Linuxu](docs/linux.md).
 - macOS i ručno pokretanje: uz svako izdanje stoji program za Windows,
-  Linux i macOS. Pokrenite ga i otvorite `http://localhost`. Kad port 80
+  Linux i macOS. Pokreni ga i otvori `http://localhost`. Kad port 80
   nije slobodan, program radi na `http://localhost:8080`.
 - Spremnik za Linux (Docker): `ghcr.io/tkraljevic/gocop`, s oznakom izdanja
-  ili `latest`. Mape `/data` i `/arhiva` montirajte trajno, na lokalni disk.
+  ili `latest`. Mape `/data` i `/arhiva` montiraj trajno, na lokalni disk.
 
 Kako se postavlja prvo računalo, kako djelatnici iz imenika dobiju
 privremene lozinke i kako se pridružuju ostala računala, piše u uputi
@@ -56,7 +56,7 @@ privremene lozinke i kako se pridružuju ostala računala, piše u uputi
 računala, sigurnosna kopija i nadogradnja opisani su u
 [uputama administratoru](docs/INSTALACIJA.md).
 
-Prije nadogradnje napravite kopiju podataka. Kad je redoslijed nadogradnje
+Prije nadogradnje napravi kopiju podataka. Kad je redoslijed nadogradnje
 računala važan, piše u popisu izmjena, uz izdanje na koje se nadograđuje.
 
 ## Kako se računala usklađuju
@@ -88,7 +88,7 @@ go vet ./...
 
 ## Sigurnost
 
-Ranjivost prijavite privatno, kako piše u [SECURITY.md](SECURITY.md). Ondje
+Ranjivost prijavi privatno, kako piše u [SECURITY.md](SECURITY.md). Ondje
 piše i što program štiti, a što ne. Izdanja su potpisana ključem izdanja, a
 Postava taj potpis provjerava. Potpisa za Windows još nema. Kako će raditi,
 piše u [pravilima potpisivanja](docs/CODE_SIGNING.md), na engleskom.
