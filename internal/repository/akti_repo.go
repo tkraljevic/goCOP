@@ -275,7 +275,8 @@ func dodijeliBrojAkta(ctx context.Context, tx *sql.Tx, a *models.Akt) error {
 	if err != nil {
 		return fmt.Errorf("dodjela broja akta: %w", err)
 	}
-	if n, _ := res.RowsAffected(); n != 1 {
+	n, _ := res.RowsAffected() // SQLite uvijek zna broj promijenjenih redaka
+	if n != 1 {
 		return fmt.Errorf("akt nije nacrt: već je ovjeren ili ga nema")
 	}
 	if err := tx.QueryRowContext(ctx, `SELECT broj FROM akti WHERE id = ?`, a.ID).Scan(&a.Broj); err != nil {
@@ -539,7 +540,8 @@ func obrisiRedakNacrta(ctx context.Context, tx *sql.Tx, id string) (bool, error)
 	if err != nil {
 		return false, err
 	}
-	if n, _ := res.RowsAffected(); n == 1 {
+	n, _ := res.RowsAffected() // SQLite uvijek zna broj promijenjenih redaka
+	if n == 1 {
 		return true, nil
 	}
 	var ima int
@@ -792,7 +794,8 @@ func istaVerzija(ctx context.Context, tx *sql.Tx, id string, procitano time.Time
 	if err != nil {
 		return fmt.Errorf("provjera verzije akta: %w", err)
 	}
-	if n, _ := res.RowsAffected(); n != 1 {
+	n, _ := res.RowsAffected() // SQLite uvijek zna broj promijenjenih redaka
+	if n != 1 {
 		return ErrAktPromijenjen
 	}
 	var sada time.Time
