@@ -78,7 +78,7 @@ func TestIzvorSVodom(t *testing.T) {
 	sada := time.Date(2026, time.January, 18, 9, 0, 0, 0, zagreb)
 	sati := map[int64]float64{}
 	pocetak := dan(2025, time.December, 26)
-	for i, temp := range batina2026 {
+	for i, temp := range zima2026 {
 		for h := range 24 {
 			sati[pocetak.AddDate(0, 0, i).Add(time.Duration(h)*time.Hour).Unix()/3600] = temp
 		}
@@ -103,7 +103,7 @@ func TestIzvorSVodom(t *testing.T) {
 		t.Errorf("pitao za %d postaja", len(pitano))
 	}
 	b := stanjeZa(t, st, "batina")
-	if b.Voda == nil || b.Voda.Temp != 1.6 || b.Voda.Izvor != "HIS2000" || math.Abs(b.FDD-34.1) > 0.05 {
+	if b.Voda == nil || b.Voda.Temp != 1.6 || b.Voda.Izvor != "HIS2000" || math.Abs(b.FDD-36.6) > 0.05 {
 		t.Errorf("Batina s toplom vodom: voda %+v, zbroj %v", b.Voda, b.FDD)
 	}
 	for _, p := range b.Put {
@@ -118,7 +118,7 @@ func TestIzvorSVodom(t *testing.T) {
 	if st, err = iz.Stanja(); err != nil {
 		t.Fatal(err)
 	}
-	if b := stanjeZa(t, st, "batina"); b.Voda != nil || math.Abs(b.FDD-34.1) > 0.05 || javljeno != "led: temperatura vode: arhiva" {
+	if b := stanjeZa(t, st, "batina"); b.Voda != nil || math.Abs(b.FDD-36.6) > 0.05 || javljeno != "led: temperatura vode: arhiva" {
 		t.Errorf("bez vode: %+v, javljeno %q", b, javljeno)
 	}
 }
