@@ -48,6 +48,11 @@ func TestPomocNudiPoveznicuSamoUDioKojiImate(t *testing.T) {
 	if !strings.Contains(vodocuvar, `href="/propisi"`) {
 		t.Error("Pomoć vodočuvaru ne nudi propise")
 	}
+	// Pravilnik za obranu od leda nije u Narodnim novinama, pa ga Pomoć
+	// imenuje uz obranu od leda i vodi ravno na njegovu stranicu
+	if !strings.Contains(vodocuvar, `href="/propisi/pravilnik-za-obranu-od-leda-na-sektoru-r-dunava-`) {
+		t.Error("Pomoć uz obranu od leda ne vodi na Pravilnik za obranu od leda na Dunavu")
+	}
 	for _, tekst := range []string{"Ovo računalo i mreža", "Stanje razmjene"} {
 		if !strings.Contains(vodocuvar, tekst) {
 			t.Errorf("bez poveznice nestao je i tekst %q", tekst)
