@@ -374,3 +374,57 @@ func TestSatnePromjene(t *testing.T) {
 		t.Error("vrijednost koja nije broj mora biti greška")
 	}
 }
+
+// Mjerni uređaj nakon ispada raste s dna nekoliko sati, pa se smiri na
+// pravoj vodi (Dalj 8. 12. 2026., ovdje izmišljeni brojevi): za prognozu
+// očitanja dok raste nisu voda i odbacuju se, a razina na kojoj se smirio
+// prihvaća se. Prava promjena nakon ispada ne gubi se: niz koji se smiri na
+// novoj razini prihvaća se od prvog očitanja. Dok se ne smiri, prvo
+// očitanje čeka. Preuzimanje (ProcijeniDo) ostaje kakvo je bilo.
+func TestPrvaOcitanjaNakonIspada(t *testing.T) {
+	ispad := func(cm ...float64) []Tocka {
+		return append([]Tocka{{Kad: sat(5).Add(-20 * time.Hour), Cm: 300}}, tockeOd(5, cm...)...)
+	}
+	P, O, C, CI := Prihvaceno, Odbaceno, Ceka, CekaIduca
+	for _, x := range []struct {
+		ime   string
+		tocke []Tocka
+		want  []Odluka
+	}{
+		{"tri sata s dna, pa skok", ispad(0, 80, 190, 302, 301, 303), []Odluka{P, O, O, O, P, P, P}},
+		{"s dna, još se nije smirio", ispad(0, 80, 190), []Odluka{P, C, C, CI}},
+		{"s dna, pa prvo pravo", ispad(0, 80, 190, 302), []Odluka{P, C, C, C, P}},
+		{"pravi porast tijekom ispada", ispad(360, 362, 361), []Odluka{P, P, P, P}},
+		{"brzi pravi porast pa smirenje", ispad(360, 395, 420, 425), []Odluka{P, O, P, P, P}},
+		// mjerilo raste 80 cm na sat: što se do kraja čekanja ne smiri,
+		// odbacuje se; prolazi samo očitanje blizu razine prije ispada, a
+		// iduća čekaju kao stepenice
+		{"ne smiri se do kraja čekanja", ispad(0, 80, 160, 240, 320, 400, 480, 560, 640), []Odluka{P, O, O, C, C, P, C, C, C, C}},
+		{"samo prvo nakon ispada", ispad(0), []Odluka{P, CI}},
+	} {
+		if got := ProcijeniDoSmirenja(x.tocke, 20, BezGranice); !slices.Equal(got, x.want) {
+			t.Errorf("%s: %v, želim %v", x.ime, got, x.want)
+		}
+	}
+	// iza su do kraja čekanja samo dva očitanja, ili iduće ode iznad granice
+	// letve: ništa ne govori da je prvo krivo, pa se prihvaća
+	rijetko := append(ispad(0, 80, 160), Tocka{Kad: sat(13), Cm: 240})
+	if got := ProcijeniDoSmirenja(rijetko, 20, BezGranice); got[1] != P {
+		t.Errorf("rijetko: %v", got)
+	}
+	if got := ProcijeniDoSmirenja(ispad(0, 80, 900), 20, 500); got[1] != P || got[3] != IznadGranice {
+		t.Errorf("iznad granice: %v", got)
+	}
+	// pri preuzimanju odlučuju iduća dva očitanja, kao prije, pa se rast s
+	// dna upisuje i vidi na grafu
+	if got, want := Procijeni(ispad(0, 80, 190, 302, 301, 303), 20), []Odluka{P, P, P, P, P, P, P}; !slices.Equal(got, want) {
+		t.Errorf("preuzimanje: %v, želim %v", got, want)
+	}
+	tocke := ispad(0, 80, 190, 302, 301)
+	if j, ok := SmirenoNa(tocke, 1, 20); !ok || j != 4 {
+		t.Errorf("SmirenoNa: %d %v", j, ok)
+	}
+	if _, ok := SmirenoNa(ispad(360, 362), 1, 20); ok {
+		t.Error("SmirenoNa uz potvrđeno")
+	}
+}
