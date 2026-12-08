@@ -542,6 +542,8 @@
       COP-a akata u kartici nema, jer akte ne ovjerava.</p>
     <p>Dok je sektor u obrani, rukovoditelj sektora i voditelj COP-a vide i sektorsko izvješće
       koje još nije sastavljeno (rok 10:00).</p>
+    <p>Voditelj COP-a, njegovi zamjenici i dežurni operater vide i letvu na kojoj je upisan ledostaj
+      ili ledohod, s gumbom <em>Sastavi akt</em> (vidi <a href="#akti-led">Obrana od leda</a>).</p>
     <p><strong>Globalni administrator.</strong> Globalni administrator u kartici vidi promjene
       prava koje čekaju potvrdu, nove djelatnike koji su se prijavili a čekaju ulogu i djelatnike
       koji su ostali bez zaduženja. Vidi i upozorenje kad tjedna priprema modela prognoze tri puta
@@ -1566,7 +1568,7 @@
     <p>Broj se ne poništava, ali uz zadnju vrijednost piše datum, pa se vidi traje li to još.
       Broj vidi svako računalo koje prati letvu.</p>
     <p><strong>Lažni skok.</strong> Isto tako se ne upisuje lažni skok s preuzimanja. To je vodostaj
-      koji odskoči više nego što ta letva inače skače u satu (najmanje 50 cm), a iduće očitanje se
+      koji odskoči više nego što ta letva inače skače u satu (najmanje 20 cm), a iduće očitanje se
       vrati na staru razinu. I on se broji kao odbačen, npr. <em>zadnje skok na 830 cm</em>.</p>
     <p>Skok nakon kojeg iduće očitanje ostane na novoj razini upisuje se normalno. Lažni skok
       prognoza ne uzima i to napiše uz izdanje. Ručno upisano očitanje na skok se ne
@@ -2148,7 +2150,11 @@
       Pločice P, R i I su pragovi pripremnog stanja, redovne i izvanredne obrane. Pločica IS je prag
       izvanrednog stanja i stoji samo kad ga letva ima. MAX i MIN su najviši i najniži zabilježeni
       vodostaj.</p>
-    <p>Desno na kartici je vodostaj u satu izdanja, a ispod njega protok kad ga letva ima. Oznaka
+    <p>Desno na kartici je zadnje mjerenje do sata izdanja, s vremenom, npr. „izmjereno u 06:00”, a
+      ispod njega protok kad ga letva ima. Letvi koja u satu izdanja još nije javila mjerenje prognoza
+      taj sat izračuna iz letvi uzvodno. Taj broj stoji posebno, npr. „izračunato za 07:00: 435 cm”,
+      da se ne zamijeni s mjerenjem. Isto vrijedi za „sada” na uzdužnom profilu i u izvozu.</p>
+    <p>Oznaka
       poput „↑ pripremno od sub 28. 11.” kaže od kojeg termina prognoza doseže višu fazu obrane nego
       što je sada.</p>
     {{template "pomocSlika" (list "prognoze-kartica" "Kartica letve Aljmaš: 431 cm, oznaka pripremno od subote 28. 11., pragovi P 450, R 550 i I 650 cm, te prognoza za +6 h, +12 h i šest dana u 7 h, svaka s rasponom i oznakom ds ili d." "736")}}
@@ -2265,8 +2271,18 @@
       <li>prva letva u lancu kojoj mjerenje kasni,</li>
       <li>vrijednosti izvan krivulje protoka,</li>
       <li>lažni skok letve,</li>
-      <li>zaglavljen mjerni uređaj.</li>
+      <li>zaglavljen mjerni uređaj,</li>
+      <li>prva očitanja nakon ispada mjernog uređaja.</li>
     </ul>
+    <p><strong>Letva s kvarom mjernog uređaja.</strong> Letva kojoj je mjerni uređaj u zadnja 24 sata
+      bio u kvaru ne ulazi u račun drugih letvi. Letva nizvodno tada se računa iz rezerve. Kad
+      rezerve nema, drži svoje zadnje mjerenje, a bez svježeg mjerenja u tom izdanju nema prognoze.
+      Uz izdanje piše zašto, npr. „Siga: kvar mjernog uređaja do 5.12. u 10:00, ne ulazi u račun
+      drugih letvi”. Sama letva s kvarom računa se kao i prije.</p>
+    <p><strong>Nakon ispada mjernog uređaja.</strong> Uređaj nakon ispada zna nekoliko sati rasti s
+      dna prije nego što opet mjeri vodu. Zato prognoza prva očitanja nakon ispada ne uzima dok se
+      niz ne smiri, to jest dok dva očitanja zaredom ne stoje blizu. Ta očitanja navede u napomeni
+      uz izdanje. Na grafu letve ona se i dalje vide.</p>
 
     <h4 id="prognoze-upozorenja-izvoz">Upozorenja na drugim računalima i u izvozu</h4>
     <p>Upozorenja uz izdanje prognoze zapisuje računalo koje izdaje prognozu. Ona putuju s izdanjem,
@@ -2640,12 +2656,21 @@
       za 8 dana i tablica dana prognoze.</p>
     <p>Ispod izvješća stoji zadnji led upisan uz očitanje letve u ovoj sezoni, s vremenom i imenom
       onoga tko je letvu očitao. Kad ga nema, piše „U ovoj sezoni led na letvi nije upisan.”</p>
+    <p><strong>Temperatura vode.</strong> Ispod izvješća piše i zadnja temperatura vode, s izvorom i
+      vremenom. Izvor je redom upis na letvi, telemetrija, HIS2000 iz arhive, a kad toga nema,
+      susjedna letva: Aljmaš od Dalja, Donji Miholjac od Moslavine. Kad je voda toplija od 1 °C,
+      piše da se led obično javlja tek kad padne ispod 1 °C. U tablici dana voda stoji u stupcu
+      <em>Voda</em>, uz stupac <em>Zrak</em>. Zbroj hladnih dana računa samo zrak.</p>
+    <p><strong>Topli dani.</strong> Zbroj se vraća na nulu nakon dva dana zaredom s 2 °C ili više
+      ili nakon jednog dana s 4 °C ili više. Uz takav dan u tablici piše „topao dan 1 od 2”, „topao
+      dan 2 od 2, zbroj se vraća na nulu” ili „4 °C ili više, zbroj se vraća na nulu”. Temperatura
+      zraka je u tablici na dvije decimale, pa se vidi zašto dan od 1,96 °C nije topao.</p>
     <p>Obrana od leda ne proglašava se po zbroju, nego po onome što se opazi na rijeci (vidi
       <a href="#akti-led">Obrana od leda</a>, gdje je i pravilnik o ledolomcima na Dunavu). Ledene pojave objašnjene su u
       <a href="#pojmovi-led">Pojmovniku</a>.</p>
     <p><strong>Mohács i Baja.</strong> Te mađarske postaje imaju zbroj, izvješće, grafikon i tablicu
-      dana kao i ostale. Nemaju postotke vjerojatnosti leda i ledostaja, poruku o motrenju ni
-      opažanje s letve, jer led odande stiže nizvodno, a vjerojatnosti za njih nemamo. Uzbuna kad
+      dana kao i ostale. Nemaju postotke vjerojatnosti leda i ledostaja, poruku o motrenju,
+      temperaturu vode ni opažanje s letve, jer led odande stiže nizvodno, a vjerojatnosti za njih nemamo. Uzbuna kad
       prognoza zbroja prijeđe 100 stoji i uz njih.</p>
     <p><strong>Sezona.</strong> Sezonu prognoze leda mijenja globalni administrator u Postavkama
       prognoze, na kartici <em>Led</em>. Prognozu može isključiti ili promijeniti početak i kraj
@@ -2674,8 +2699,8 @@
       prognoze</em> piše na kojim je letvama novi bio lošiji.</p>
     <p>Kad primijeni novi lanac, odmah iznova izda prognozu za isti sat.</p>
     <p>Program javlja kad tri izmjerene pripreme zaredom ne prođu. Javlja i kad je prognoza za više
-      od 20 % lošija nego kad je lanac primijenjen. To se javlja i na Naslovnoj, u kartici Za
-      riješiti globalnog administratora.</p>
+      od 20 % lošija nego kad je lanac primijenjen. To se javlja i na Naslovnoj, u kartici Čeka
+      tebe globalnog administratora.</p>
     <p><strong>Model snijega.</strong> U <em>Postavkama prognoze</em> je i <em>Model
       snijega</em>, koji mijenja oborinu što ulazi u dnevni model (kiša i otopljeni snijeg). Mijenja
       ga globalni administrator na računalu koje izdaje prognozu:</p>
@@ -3535,8 +3560,8 @@
       <li>glavni rukovoditelj i zamjenik.</li>
     </ul>
     <p>To je stanje predmeta, a ne naknadno arhiviranje: PDF, potpis i upis na list ostaju isti.</p>
-    <p>Rukovoditelj branjenog područja neriješene prijave vidi na Naslovnoj, u kartici <em>Za
-      riješiti</em>. Prijave mlađe od 7 dana ondje su svaka posebno, a starije u jednom retku s
+    <p>Rukovoditelj branjenog područja neriješene prijave vidi na Naslovnoj, u kartici <em>Čeka
+      tebe</em>. Prijave mlađe od 7 dana ondje su svaka posebno, a starije u jednom retku s
       poveznicom na popis.</p>
     <p>Objava i rješenje pojavljuju se i na zidu događanja, pod gumbom <em>Prijave s terena</em>,
       samo onima koji prijavu smiju čitati.</p>
@@ -3625,6 +3650,15 @@
       <li>ledeni čep u koritu za izvanrednu obranu (XXIV.).</li>
     </ul>
     <p>Kako se te pojave razlikuju piše u <a href="#pojmovi-led">Pojmovniku</a>.</p>
+    <p><strong>Ponuda na Naslovnoj.</strong> Kad vodočuvar ili dežurni uz očitanje mjerodavne letve
+      upiše ledostaj, ili ledohod s plovećim ledom na 25 % površine ili više, COP sektora te letve
+      dobije na Naslovnoj, na vrhu kartice <em>Čeka tebe</em>, redak npr. „Batina: ledostaj” s
+      gumbom <em>Sastavi akt</em>. Gumb otvara obrazac s kvačicom <em>Obrana od leda</em> i stadijem
+      koji pojava nudi: uz ledostaj redovnu obranu, uz ledohod pripremno stanje. Program obranu sam
+      ne proglašava: nacrt dopuniš i daš na ovjeru.</p>
+    <p>Ponudu vidi samo onaj tko u sektoru letve sastavlja nacrte akata. Opažanje vrijedi dva dana,
+      a kasnije upisano „nema leda” ga gasi. Ponuda nestaje čim je sastavljen akt tog ili višeg
+      stadija.</p>
     <p><strong>Led na Dunavu.</strong> Od Dunaföldvára do Vukovara led na Dunavu lomi se zajedno
       s Mađarskom, a mađarski ledolomci rade i nizvodno od granice. Kako rade ledolomci, kad se
       led smije minirati i tko o čemu odlučuje, piše u <a href="/propisi/pravilnik-za-obranu-od-leda-na-sektoru-r-dunava-od-zajednickog-interesa-od-dunaf">Pravilniku za
@@ -4173,6 +4207,10 @@
     </ol>
     <p>Poništen akt ostaje u popisu, označen kao poništen, i ne ulazi u stanje obrane. Poništenje
       se potpisuje ključem računala i šalje ostalim računalima.</p>
+    <p>Poništenje se upisuje u iste dnevnike kao ovjera: u dnevnik COP-a, na dnevne listove
+      vodočuvara i u dnevnike usluga, s razlogom i imenom onoga tko je akt poništio. Kad je dnevnik
+      COP-a u međuvremenu zaključen, poništenje ide u ostale dnevnike, a stranica akta javi da u
+      dnevnik COP-a nije upisano.</p>
     <p>Na stranici poništenog akta, u kartici Poništenje, gumb <em>Novi akt</em> otvara obrazac s
       istom letvom, radnjom i stadijem. U napomeni već piše koji akt novi akt zamjenjuje.</p>
     <p><strong>Samo najkasniji akt.</strong> Poništava se najkasniji akt dionice.</p>
