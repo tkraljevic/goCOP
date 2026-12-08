@@ -36,7 +36,10 @@ func tekstPDFa(t *testing.T, pdf []byte) string {
 		font := map[string]string{"3": "1", "4": "2"}[f[1]] // objekt 3 je /F1, a 4 je /F2
 		tablice[font] = map[string]rune{}
 		for _, g := range glifUnicode.FindAllStringSubmatch(obj[1], -1) {
-			u, _ := strconv.ParseUint(g[2], 16, 32)
+			u, err := strconv.ParseUint(g[2], 16, 32)
+			if err != nil {
+				t.Fatalf("glif %s: %v", g[0], err)
+			}
 			tablice[font][g[1]] = rune(u)
 		}
 	}
@@ -208,6 +211,10 @@ func TestPDFAktaIzvanNN(t *testing.T) {
 			{Oznaka: "prilog-1", Vrsta: models.DioPrilog, Broj: "1", Naslov: "Građevine"},
 			{Oznaka: "clanak-1", Vrsta: models.DioClanak, Broj: "1.", Roditelj: "prilog-1", Stavci: []models.StavakPropisa{
 				{Tekst: "Led razbija ledolomac."},
+				{Tekst: "Ledolomac plovi:", Tocke: []models.TockaPropisa{
+					{Vrsta: models.TockaBroj, Oznaka: "1.", Tekst: "uzvodno", Tocke: []models.TockaPropisa{{Vrsta: models.TockaSlovo, Oznaka: "a)", Tekst: "danju"}},
+						Nastavak: "ako led ne stoji."},
+				}},
 				{Tablica: &models.TablicaPropisa{Retci: [][]models.CelijaTablice{siroka}}},
 			}},
 		}}
@@ -218,6 +225,7 @@ func TestPDFAktaIzvanNN(t *testing.T) {
 	for _, dio := range []string{
 		"Pravilnik o probnom ledu Odobren u Primjerovu 10. 6. 2026. Izvorni tekst",
 		"Prilog 1. Građevine Članak 1. Led razbija ledolomac.",
+		"Ledolomac plovi: 1. uzvodno a) danju ako led ne stoji.",
 		"Tablica je na stranici propisa: /propisi/pravilnik-o-probnom-ledu/clanak-1",
 	} {
 		if !strings.Contains(tekst, dio) {

@@ -22,8 +22,11 @@ func crte(t *testing.T, sadrzaj, vrsta string) [][2]float64 {
 		if m == nil {
 			continue
 		}
-		x1, _ := strconv.ParseFloat(m[1], 64)
-		x2, _ := strconv.ParseFloat(m[3], 64)
+		x1, err1 := strconv.ParseFloat(m[1], 64)
+		x2, err2 := strconv.ParseFloat(m[3], 64)
+		if err1 != nil || err2 != nil {
+			t.Fatalf("crta %q: %v %v", red, err1, err2)
+		}
 		out = append(out, [2]float64{x1, x2})
 	}
 	return out
@@ -118,7 +121,7 @@ func TestSlaziKomadeRubovi(t *testing.T) {
 	if m == nil {
 		t.Fatalf("nema teksta: %s", s)
 	}
-	if x, _ := strconv.ParseFloat(m[1], 64); !blizu(x, od) {
+	if x, err := strconv.ParseFloat(m[1], 64); err != nil || !blizu(x, od) {
 		t.Errorf("redak počinje na %.2f, a sredina je %.2f", x, od)
 	}
 }

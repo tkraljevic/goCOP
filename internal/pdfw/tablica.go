@@ -103,15 +103,8 @@ func (d *Doc) Tablica(x, sirina float64, retci [][]Celija, size float64) bool {
 		return true
 	}
 	sirinaStupca := sirina / float64(stupaca)
-	for i := range mjesta {
-		m := &mjesta[i]
-		w := sirinaStupca*float64(m.Stupaca) - 2*unutarCelije
-		for _, rijec := range strings.Fields(m.Tekst) {
-			if SirinaTeksta(rijec, size, m.Podebljano) > w {
-				return false
-			}
-		}
-		m.retci = Prelomi(m.Tekst, w, size, m.Podebljano)
+	if !prelomiCelije(mjesta, sirinaStupca, size) {
+		return false
 	}
 	visine := visineRedaka(mjesta, len(retci), size)
 	skupine := skupineRedaka(mjesta, len(retci))
@@ -131,6 +124,22 @@ func (d *Doc) Tablica(x, sirina float64, retci [][]Celija, size float64) bool {
 			}
 		}
 		d.Y = vrh + zbrojVisina(visine[sk[0]:sk[1]])
+	}
+	return true
+}
+
+// prelomiCelije prelama tekst svake ćelije na njezinu širinu; javlja false
+// kad neka riječ ne stane u svoju ćeliju
+func prelomiCelije(mjesta []mjestoCelije, sirinaStupca, size float64) bool {
+	for i := range mjesta {
+		m := &mjesta[i]
+		w := sirinaStupca*float64(m.Stupaca) - 2*unutarCelije
+		for _, rijec := range strings.Fields(m.Tekst) {
+			if SirinaTeksta(rijec, size, m.Podebljano) > w {
+				return false
+			}
+		}
+		m.retci = Prelomi(m.Tekst, w, size, m.Podebljano)
 	}
 	return true
 }

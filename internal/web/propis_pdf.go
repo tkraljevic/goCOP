@@ -125,28 +125,40 @@ func dioPropisaPDF(d *pdfw.Doc, dio service.DioNaStranici) {
 	case dio.Promjene != nil:
 		promjeneDijelaPDF(d, dio)
 	case dio.Cjelina():
-		naziv := dio.Naziv()
-		if dio.Broj != "" && dio.Naslov != "" {
-			naziv += " " + dio.Naslov
-		}
-		d.Razmak(8)
-		d.Osiguraj(48)
-		d.Odlomak(naziv, 12, true, pdfw.Sredina)
-		d.Razmak(4)
+		cjelinaPDF(d, dio)
 	default:
-		if dio.Naslov != "" && dio.Vrsta == models.DioClanak {
-			d.Razmak(6)
-			d.Osiguraj(48)
-			d.Odlomak(dio.Naslov, velicinaPropisa, true, pdfw.Sredina)
-		}
-		naziv := dio.Naziv()
-		if dio.Neprepoznato {
-			naziv = "Nije prepoznato"
-		}
-		naslovDijelaPDF(d, naziv)
-		for _, s := range dio.Stavci {
-			stavakPDF(d, s, dio.Poveznica)
-		}
+		dioSaStavcimaPDF(d, dio)
+	}
+}
+
+// cjelinaPDF je naslov glave, odjeljka, dijela Plana ili priloga:
+// „Glava I. OPĆE ODREDBE”
+func cjelinaPDF(d *pdfw.Doc, dio service.DioNaStranici) {
+	naziv := dio.Naziv()
+	if dio.Broj != "" && dio.Naslov != "" {
+		naziv += " " + dio.Naslov
+	}
+	d.Razmak(8)
+	d.Osiguraj(48)
+	d.Odlomak(naziv, 12, true, pdfw.Sredina)
+	d.Razmak(4)
+}
+
+// dioSaStavcimaPDF je članak, točka Plana, uvod, završetak ili odlomak:
+// naslov iznad članka, naziv i stavci
+func dioSaStavcimaPDF(d *pdfw.Doc, dio service.DioNaStranici) {
+	if dio.Naslov != "" && dio.Vrsta == models.DioClanak {
+		d.Razmak(6)
+		d.Osiguraj(48)
+		d.Odlomak(dio.Naslov, velicinaPropisa, true, pdfw.Sredina)
+	}
+	naziv := dio.Naziv()
+	if dio.Neprepoznato {
+		naziv = "Nije prepoznato"
+	}
+	naslovDijelaPDF(d, naziv)
+	for _, s := range dio.Stavci {
+		stavakPDF(d, s, dio.Poveznica)
 	}
 }
 
