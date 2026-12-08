@@ -19,7 +19,10 @@
     <h1 class="page-title" data-naziv-stranice>{{$p.Naziv}}</h1>
     <p class="page-desc">{{$p.Izdanje}}{{with $p.Donositelj}} · {{.}}{{end}} · {{if and $st $st.Procisceno}}pročišćeni tekst · {{$st.Odabrano.Natpis}}{{else}}izvorni tekst{{end}}{{with .Opseg.Opis}} · {{.}}{{end}} · učitano {{datumDana $p.CreatedAt}}</p>
   </div>
-  {{if $st}}<a href="/propisi/{{$p.Adresa}}/stanja" class="btn btn-link">{{icon "history"}} Stanja i izmjene</a>{{end}}
+  <div class="page-actions">
+    {{if $st}}<a href="/propisi/{{$p.Adresa}}/stanja" class="btn btn-link">{{icon "history"}} Stanja i izmjene</a>{{end}}
+    {{if not $dio}}<a href="/propisi/{{$p.Adresa}}/pdf{{$.IzborPDF}}" class="btn btn-secondary" target="_blank" rel="noopener">{{icon "download"}} Izvezi PDF</a>{{end}}
+  </div>
 </div>
 
 {{/* Napomena o izvornom tekstu i traka o zamjeni u cijelom tekstu stoje i na stranici dijela,
