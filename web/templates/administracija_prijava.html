@@ -54,8 +54,8 @@
           <label class="pg-objava-kvacica">
             <input type="checkbox" name="u_pomoci" value="1"{{if .UPomoci}} checked{{end}}>
             <span>
-              <span class="pg-objava-naziv">Uvrsti u Najčešća pitanja u Pomoći</span>
-              <span class="pg-mali">Objavljuju se pitanje za objavu i odgovor, bez imena pitača. Isti par ide u izvoz za učenje pomoćnika.</span>
+              <span class="pg-objava-naziv">Uvrsti u Najčešća pitanja</span>
+              <span class="pg-mali">Pitanje za objavu i odgovor, bez imena pitača, idu u izvoz za učenje pomoćnika. U Pomoći se još ne prikazuju.</span>
             </span>
           </label>
           <div class="pg-objava-polja">
@@ -71,7 +71,7 @@
               </select>
             </div>
             {{if .UPomoci}}
-            <p class="pg-mali">Uvrstio {{.Objavio}} {{.ObjavljenoKad}}.{{if ne .OdgovorZaObjavu .ZadnjiOdgovor}} U Pomoći je stariji odgovor. Spremi s kvačicom da ondje bude zadnji.{{end}}</p>
+            <p class="pg-mali">Uvrstio {{.Objavio}} {{.ObjavljenoKad}}{{if ne .OdgovorZaObjavu .ZadnjiOdgovor}} Uvršten je stariji odgovor. Spremi s kvačicom da bude zadnji.{{end}}</p>
             {{end}}
           </div>
         </div>

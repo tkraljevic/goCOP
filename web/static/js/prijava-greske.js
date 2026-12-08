@@ -21,7 +21,7 @@
   };
   var SALJEMO_UZ_PRIJAVU = 'Uz prijavu šaljemo i izdanje programa, računalo, preglednik i zadnje greške ove stranice.';
   var SALJEMO_UZ_PITANJE = 'Uz pitanje šaljemo izdanje programa, računalo i preglednik. Odgovor stiže u Moje prijave. ' +
-    'Pitanje s odgovorom može, bez tvog imena, ući u Najčešća pitanja u Pomoći i u učenje pomoćnika.';
+    'Pitanje s odgovorom može, bez tvog imena, ući u Najčešća pitanja i u učenje pomoćnika.';
   var greske = [];
   var izvorniFetch = window.fetch ? window.fetch.bind(window) : null;
 
