@@ -48,6 +48,34 @@
           <label for="pg-odgovor">{{if .Odgovori}}Novi odgovor korisniku{{else}}Odgovor korisniku{{end}}</label>
           <textarea id="pg-odgovor" name="odgovor" rows="3" maxlength="4000"></textarea>
         </div>
+        {{if $.JePitanje}}
+        <div class="pg-objava">
+          <input type="hidden" name="objava" value="1">
+          <label class="pg-objava-kvacica">
+            <input type="checkbox" name="u_pomoci" value="1"{{if .UPomoci}} checked{{end}}>
+            <span>
+              <span class="pg-objava-naziv">Uvrsti u Najčešća pitanja u Pomoći</span>
+              <span class="pg-mali">Objavljuju se pitanje za objavu i odgovor, bez imena pitača. Isti par ide u izvoz za učenje pomoćnika.</span>
+            </span>
+          </label>
+          <div class="pg-objava-polja">
+            <div class="pg-polje">
+              <label for="pg-pitanje-objava">Pitanje za objavu</label>
+              <textarea id="pg-pitanje-objava" name="pitanje_za_objavu" rows="2" maxlength="500">{{$.PitanjeZaObjavu}}</textarea>
+            </div>
+            <div class="pg-polje">
+              <label for="pg-tema">Tema</label>
+              <select id="pg-tema" name="tema">
+                <option value=""{{if not .TemaObjave}} selected{{end}}>Odaberi temu</option>
+                {{range $.Teme}}<option value="{{.Vrijednost}}"{{if .Odabrano}} selected{{end}}>{{.Naziv}}</option>{{end}}
+              </select>
+            </div>
+            {{if .UPomoci}}
+            <p class="pg-mali">Uvrstio {{.Objavio}} {{.ObjavljenoKad}}.{{if ne .OdgovorZaObjavu .ZadnjiOdgovor}} U Pomoći je stariji odgovor. Spremi s kvačicom da ondje bude zadnji.{{end}}</p>
+            {{end}}
+          </div>
+        </div>
+        {{end}}
         <div class="pg-spremi">
           <button type="submit" class="btn btn-primary">Spremi</button>
           <span class="pg-mali">{{.Ime}} vidi odgovor u Mojim prijavama.</span>
