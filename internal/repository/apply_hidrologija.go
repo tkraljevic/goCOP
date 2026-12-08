@@ -131,6 +131,9 @@ func primijeniOcitanje(ctx context.Context, tx *sql.Tx, v ledger.Version) error 
 	if err != nil {
 		return err
 	}
+	if err := presijeciZaborav(ctx, tx, rd); err != nil {
+		return err
+	}
 	_, err = tx.ExecContext(ctx, `UPDATE readings SET channel = ? WHERE id = ?`, v.Channel, rd.ID.String())
 	return err
 }

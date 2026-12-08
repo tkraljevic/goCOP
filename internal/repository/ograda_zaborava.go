@@ -13,6 +13,7 @@ package repository
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"sync/atomic"
 	"time"
 
@@ -73,4 +74,101 @@ func uZaboravu(stationID, origin, source string, kad time.Time) bool {
 		}
 	}
 	return false
+}
+
+// tragCovjeka javlja nosi li očitanje trag čovjeka: bilješku, tvrdnju ili
+// kakvoću različitu od izmjerenog. Isto pravilo drži brisanje
+// (kandidatiZaborava): takvo očitanje se ne briše.
+func tragCovjeka(rd models.Reading) bool {
+	return rd.Note != "" || rd.VrstaBiljeske != "" || !rd.IsMeasured()
+}
+
+// presijeciZaborav makne trenutak očitanja vraćenog na površinu iz
+// razdoblja zaborava, u bazi u istoj transakciji i u ogradi u memoriji.
+// Tako prolaze i sljedeće verzije tog očitanja, i one bez bilješke.
+// Razdoblja su lokalna i ne idu u razmjenu.
+//
+// Ograda u memoriji presiječe se odmah. Ako se transakcija poništi, ograda
+// do sljedećeg učitavanja propušta samo taj jedan trenutak, a njegova
+// verzija ionako prolazi jer nosi trag čovjeka.
+func presijeciZaborav(ctx context.Context, tx *sql.Tx, rd models.Reading) error {
+	if !uZaboravu(rd.StationID, rd.Origin, rd.Source, rd.MeasuredAt) {
+		return nil
+	}
+	kad := rd.MeasuredAt.UTC()
+	rows, err := tx.QueryContext(ctx, `SELECT od, do_ FROM zaboravljena_javna
+		WHERE station_id = ? AND origin = ? AND od <= ? AND do_ > ?`, rd.StationID, rd.Origin, kad, kad)
+	var stara []ZaboravljenoRazdoblje
+	err = zaRedove(rows, err, func() error {
+		z := ZaboravljenoRazdoblje{StationID: rd.StationID, Origin: rd.Origin}
+		stara = append(stara, z)
+		return rows.Scan(&stara[len(stara)-1].Od, &stara[len(stara)-1].Do)
+	})
+	if err != nil {
+		return fmt.Errorf("presijecanje razdoblja zaborava: %w", err)
+	}
+	type upit struct {
+		sql  string
+		args []any
+	}
+	upiti := make([]upit, 0, 2*len(stara)+1)
+	for _, z := range stara {
+		upiti = append(upiti, upit{`DELETE FROM zaboravljena_javna WHERE station_id = ? AND origin = ? AND od = ?`,
+			[]any{z.StationID, z.Origin, z.Od}})
+	}
+	for _, z := range izrezi(stara, kad) {
+		upiti = append(upiti, upit{`INSERT INTO zaboravljena_javna (station_id, origin, od, do_) VALUES (?, ?, ?, ?)`,
+			[]any{z.StationID, z.Origin, z.Od, z.Do}})
+	}
+	for _, u := range upiti {
+		if _, err := tx.ExecContext(ctx, u.sql, u.args...); err != nil {
+			return fmt.Errorf("presijecanje razdoblja zaborava: %w", err)
+		}
+	}
+	izreziUMemoriji(rd.StationID, rd.Origin, kad)
+	return nil
+}
+
+// izrezi vraća razdoblja bez sekunde [kad, kad+1s): razdoblje koje je
+// sadrži podijeli se na dio prije i dio poslije.
+func izrezi(razdoblja []ZaboravljenoRazdoblje, kad time.Time) []ZaboravljenoRazdoblje {
+	out := make([]ZaboravljenoRazdoblje, 0, len(razdoblja)+1)
+	kraj := kad.Add(time.Second)
+	for _, z := range razdoblja {
+		if kad.Before(z.Od) || !kad.Before(z.Do) {
+			out = append(out, z)
+			continue
+		}
+		if z.Od.Before(kad) {
+			out = append(out, ZaboravljenoRazdoblje{StationID: z.StationID, Origin: z.Origin, Od: z.Od, Do: kad})
+		}
+		if kraj.Before(z.Do) {
+			out = append(out, ZaboravljenoRazdoblje{StationID: z.StationID, Origin: z.Origin, Od: kraj, Do: z.Do})
+		}
+	}
+	return out
+}
+
+// izreziUMemoriji presiječe razdoblja letve i podrijetla u ogradi u
+// memoriji; ostale letve ostaju iste.
+func izreziUMemoriji(stationID, origin string, kad time.Time) {
+	k := kljucZaborava(stationID, origin)
+	for {
+		staro := zaboravljenaJavna.Load()
+		if staro == nil {
+			return
+		}
+		novo := make(zaborav, len(*staro))
+		for kk, r := range *staro {
+			novo[kk] = r
+		}
+		if r := izrezi((*staro)[k], kad); len(r) > 0 {
+			novo[k] = r
+		} else {
+			delete(novo, k)
+		}
+		if zaboravljenaJavna.CompareAndSwap(staro, novo.zaPamcenje()) {
+			return
+		}
+	}
 }
