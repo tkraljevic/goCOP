@@ -122,7 +122,7 @@ var ErrWrongProtocol = errors.New("the peer speaks a different protocol")
 
 // ErrStaroUparivanje: druga strana dogovara kod bez obveze unaprijed (stariji
 // program); takav kod napadač u sredini može namjestiti, pa se ne uparuje
-var ErrStaroUparivanje = errors.New("druga strana ima stariji program koji uparuje bez zaštite koda — nadogradite ga, pa uparite ponovno")
+var ErrStaroUparivanje = errors.New("druga strana ima stariji program koji uparuje bez zaštite koda — nadogradi ga, pa upari ponovno")
 
 // ErrObveza: druga strana je otkrila broj koji ne odgovara njezinoj obvezi
 var ErrObveza = errors.New("druga strana nije poštovala obvezu pri dogovoru koda — uparivanje prekinuto")

@@ -47,13 +47,13 @@ func TestUpozorenjaPloce(t *testing.T) {
 	vrijeme := davno.Local().Format("02.01. 15:04")
 	ocekivano := []string{
 		"Automatska sinkronizacija je isključena; podaci se razmjenjuju samo na ručni zahtjev.",
-		"Ni s kim nije bilo uspješne razmjene od " + vrijeme + "; provjerite mrežu i adrese čvorova.",
-		"Čvor Ured Vukovar radi na 0.0.36, ovaj na 0.0.38 — nadogradite stariji čvor.",
+		"Ni s kim nije bilo uspješne razmjene od " + vrijeme + "; provjeri mrežu i adrese čvorova.",
+		"Čvor Ured Vukovar radi na 0.0.36, ovaj na 0.0.38 — nadogradi stariji čvor.",
 		"laptop-baranja: nema potvrde članstva — razmjena s njim nije dopuštena.",
 		"laptop-baranja: nikad nije odgovorio (3 pokušaja zaredom).",
 		"laptop-baranja: nema nijednu poznatu adresu, pa ga ovaj čvor ne može nazvati.",
 		"Laptop Ilok: ne odgovara od " + vrijeme + " (4 pokušaja zaredom).",
-		"Čvor Laptop Ilok radi na verziji starijoj od 0.0.38 (ne javlja verziju) — nadogradite ga.",
+		"Čvor Laptop Ilok radi na verziji starijoj od 0.0.38 (ne javlja verziju) — nadogradi ga.",
 		"Nijedan čvor nema javnu adresu: razmjena radi samo unutar lokalne mreže.",
 	}
 	if !slices.Equal(a, ocekivano) {
