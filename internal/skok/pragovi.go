@@ -40,7 +40,7 @@ const (
 	NajmanjiPrag = 20.0
 	// ZadaniPrag je prag letve koja u arhivi nema dovoljno satnih promjena
 	// (nova letva, letva samo s dnevnim vrijednostima, kota akumulacije).
-	// Dvostruko je od najmanjeg jer takva letva može biti i ispod elektrane;
+	// Veći je od najmanjeg jer takva letva može biti i ispod elektrane;
 	// lažni skokovi koji prognozi smetaju ionako su stotine cm.
 	ZadaniPrag = 100.0
 	// Percentil satnih promjena iz kojeg se prag računa.
