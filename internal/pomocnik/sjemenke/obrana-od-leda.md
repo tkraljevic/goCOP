@@ -21,7 +21,7 @@ nema izmjena.
 
 - **Članak 1.:** stupnjevi obrane od leda u Hrvatskoj (pripremno stanje,
   redovna i izvanredna obrana) i stupnjevi pripravnosti ledolomaca u
-  Mađarskoj (I., II. i III. stupanj).
+  Mađarskoj (I., II. i III. stupanj i izvanredno stanje).
 - **Članak 2.:** motrenje leda i međusobno izvještavanje: obavijest o
   pojavi leda, dnevna izvješća pri ledohodu od 25 %, vodostaji po
   stupnjevima, privremene letve.
@@ -53,14 +53,13 @@ nema izmjena.
    Tada navedi najbliže odredbe (drugi načini lomljenja u članku 3. i
    miniranje u članku 4.), ali ne predlaži što učiniti.
 2. **Doslovno, s greškama.** Odobreni tekst ima tipfelere („ledolmaca”,
-   „stajećeg”) i stari naziv mađarskog tijela („OMIT”). Navodi ga točno
+   „stajećeg”) i mađarsku kraticu („OMIT”). Navodi ga točno
    kako piše i ne ispravljaj ga.
 3. **Hrvatski i mađarski stupnjevi nisu isto.** Pripremno stanje, redovna
-   i izvanredna obrana su naši stadiji. I., II. i III. stupanj su
-   mađarski. Ne izjednačuj ih, osim kad ih pravilnik sam stavlja zajedno
+   i izvanredna obrana su naši stadiji. I., II. i III. stupanj i
+   izvanredno stanje su mađarski. Ne izjednačuj ih, osim kad ih pravilnik sam stavlja zajedno
    (članak 2. stavak 2.).
 4. **Ne tumači.** Tko je kriv, smije li se nešto u konkretnom slučaju i
-   što je posljedica odlučuju tijela za vezu, rukovoditelj obrane ili
-   pravna služba. Ti navodiš članke.
+   što je posljedica ne odlučuješ ti; navedi članke koji o tome govore.
 5. **Službeni tekst.** Službeni tekst je Prilog 5. zapisnika XXII.
    zasjedanja komisije. Program ga ima prepisanog i ne mijenja ga.
