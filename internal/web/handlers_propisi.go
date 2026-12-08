@@ -6,6 +6,7 @@ import (
 	"html/template"
 	"log"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 
@@ -52,6 +53,9 @@ type PropisiPageData struct {
 	Dio      *service.StranicaDijela
 	Izmjena  *service.StranicaIzmjene
 	Stanja   *service.StranicaStanja
+	// IzborPDF je izbor stanja s adrese stranice („?stanje=…&pokazi=1”), da
+	// gumb „Izvezi PDF” ispiše ono što se čita
+	IzborPDF string
 
 	// slaganje pročišćenog teksta (globalni administrator, handlers_propisi_slaganje.go)
 	Slaganje    *service.StranicaSlaganja
@@ -148,8 +152,23 @@ func (h *PropisiHandler) Propis(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d := h.podaci(r)
-	d.Stranica = st
+	d.Stranica, d.IzborPDF = st, upitStanjaPropisa(r)
 	iscrtajPropise(w, h.tPropis, "propis.html", http.StatusOK, d)
+}
+
+// upitStanjaPropisa je dio adrese s izborom stanja (stanje, dan, promjene, pokazi,
+// od), „?…” ili prazno
+func upitStanjaPropisa(r *http.Request) string {
+	v := url.Values{}
+	for _, k := range []string{"stanje", "dan", "promjene", "pokazi", "od"} {
+		if r.URL.Query().Has(k) {
+			v.Set(k, r.URL.Query().Get(k))
+		}
+	}
+	if len(v) == 0 {
+		return ""
+	}
+	return "?" + v.Encode()
 }
 
 // izborStanja čita izbor stanja iz adrese: ?stanje=, ?dan= i ?promjene=,

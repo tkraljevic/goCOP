@@ -14,8 +14,8 @@ func (s *Server) SetPropisi(p *service.PropisiService) { s.propisi = p }
 // čita svoj pravilnik i bez modula Dokumenti. Učitava, dopunjuje i uklanja
 // ih samo globalni administrator (samoAdmin), kao i pročišćeni tekst
 // (slaganje, Odluke 29. 11. 2026.); doslovni segmenti (ucitaj,
-// dodaj-izmjenu, izmjene, slaganje, ukloni) određeniji su od {propis} i
-// {dio}, pa se rute ne sudaraju.
+// dodaj-izmjenu, izmjene, stanja, pdf, slaganje, ukloni) određeniji su od
+// {propis} i {dio}, pa se rute ne sudaraju.
 func (s *Server) rutePropisa() {
 	h := NewPropisiHandler(func() *service.PropisiService { return s.propisi },
 		s.templates["propisi.html"], s.templates["propis.html"], s.templates["propis_izmjena.html"], s.templates["propisi_stanja.html"])
@@ -24,6 +24,7 @@ func (s *Server) rutePropisa() {
 	s.mux.Handle("GET /propisi/{propis}/{dio}", s.authMiddleware(http.HandlerFunc(h.Dio)))
 	s.mux.Handle("GET /propisi/{propis}/izmjene/{izmjena}", s.authMiddleware(http.HandlerFunc(h.Izmjena)))
 	s.mux.Handle("GET /propisi/{propis}/stanja", s.authMiddleware(http.HandlerFunc(h.Stanja)))
+	s.mux.Handle("GET /propisi/{propis}/pdf", s.authMiddleware(http.HandlerFunc(h.PDF)))
 
 	u := NewPropisiUcitajHandler(h, s.templates["propisi_ucitaj.html"], s.templates["propisi_provjera.html"], s.templates["propisi_provjera_izmjene.html"])
 	s.mux.Handle("GET /propisi/ucitaj", s.samoAdmin(http.HandlerFunc(u.ObrazacUcitaj)))
