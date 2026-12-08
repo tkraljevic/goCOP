@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -28,7 +29,7 @@ func TestPorukaObjave(t *testing.T) {
 	}
 }
 
-// Otvoreno pitanje ima kvačicu „Uvrsti u Najčešća pitanja u Pomoći”, a jedan
+// Otvoreno pitanje ima kvačicu „Uvrsti u Najčešća pitanja”, a jedan
 // gumb Spremi sprema stanje, odgovor i uvrštavanje. Uvrštava samo globalni
 // administrator; obična osoba dobije odbijenicu i ništa se ne mijenja.
 func TestUvrstavanjePitanjaKrozRutu(t *testing.T) {
@@ -45,7 +46,7 @@ func TestUvrstavanjePitanjaKrozRutu(t *testing.T) {
 	put := putPopisaPrijava + "/" + pitanje.ID
 
 	html := o.zahtjev(http.MethodGet, put, o.ivo, nil, nil).Body.String()
-	for _, zeli := range []string{"Uvrsti u Najčešća pitanja u Pomoći", `name="pitanje_za_objavu"`, ">Što znači ljubičasta crta na profilu?</textarea>",
+	for _, zeli := range []string{"Uvrsti u Najčešća pitanja", `name="pitanje_za_objavu"`, ">Što znači ljubičasta crta na profilu?</textarea>",
 		`<option value="prognoza">Prognoze</option>`, `<option value="djelatnici">Djelatnici i dežurstva</option>`} {
 		if !strings.Contains(html, zeli) {
 			t.Errorf("otvoreno pitanje bez %q", zeli)
@@ -92,6 +93,10 @@ func TestUvrstavanjePitanjaKrozRutu(t *testing.T) {
 	html = o.zahtjev(http.MethodGet, put, o.ivo, nil, nil).Body.String()
 	if !strings.Contains(html, `name="u_pomoci" value="1" checked`) || !strings.Contains(html, `<option value="prognoza" selected>`) || !strings.Contains(html, "Uvrstio ") {
 		t.Errorf("otvoreno uvršteno pitanje:\n%s", html)
+	}
+	// datum uvrštavanja već završava točkom, pa iza njega ne ide još jedna
+	if regexp.MustCompile(`\d{4}\.\.`).MatchString(html) {
+		t.Error("iza datuma uvrštavanja stoje dvije točke")
 	}
 
 	// spremanje bez kvačice povlači pitanje iz Pomoći
