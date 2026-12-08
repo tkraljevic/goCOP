@@ -18,7 +18,7 @@ import (
 // 1537 cm u satu). Medijan godina, a ne percentil cijele arhive, jer i
 // percentil podigne godina u kojoj je mjerilo dugo bilo u kvaru: Donjem
 // Miholjcu dva ljetna mjeseca 2026. (letva-hv skače između −115 i −75 cm)
-// podignu percentil cijele arhive sa 7 na 29 cm, a prag s 50 na 90, pa bi
+// podignu percentil cijele arhive sa 7 na 29 cm, a prag s 30 na 90, pa bi
 // prošli skokovi od 60 cm koji se vrate. Rezerva pokriva rijetke prave
 // promjene iznad percentila. Letve ispod hidroelektrana tako same dobiju
 // veći prag: Botovo 90, Varaždin 110, Donja Dubrava 250 cm. Pravilo ionako
@@ -26,13 +26,18 @@ import (
 //
 // Ustave (šifra počinje s „ustava-”) zadržavaju percentil cijele arhive:
 // manevar ustave diže i spušta vodu nizvodno za 70–90 cm u sat-dva
-// (Ustava Kopačevo nizvodno, srpanj 2015.), a medijan godina dao bi im prag
-// 50 cm.
+// (Ustava Kopačevo nizvodno, srpanj 2015.), a medijan godina dao bi im
+// premali prag.
 const (
 	// NajmanjiPrag je najmanji prag skoka (cm u satu). Mirne letve Dunava
-	// mijenjaju se manje od 10 cm u satu; kvar je na Donjem Miholjcu bio
-	// 950 cm.
-	NajmanjiPrag = 50.0
+	// i donje Drave mijenjaju se manje od 10 cm u satu, pa im arhiva daje
+	// 20 cm. Do 8. 12. 2026. najmanji je bio 50, pa su prolazili lažni
+	// skokovi od 16 do 34 cm u satu i pred izdanjem dizali prognozu
+	// nizvodnih letvi (Odluke (8. 12. 2026.)). Mjera na arhivi 2012.–2026.:
+	// uz 20 odbačena je 51 vrijednost više, sve šiljci koji se idući sat
+	// vrate, a prava promjena na Vukovaru oko tri sata godišnje čeka sat
+	// potvrdu.
+	NajmanjiPrag = 20.0
 	// ZadaniPrag je prag letve koja u arhivi nema dovoljno satnih promjena
 	// (nova letva, letva samo s dnevnim vrijednostima, kota akumulacije).
 	// Dvostruko je od najmanjeg jer takva letva može biti i ispod elektrane;

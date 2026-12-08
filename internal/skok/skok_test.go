@@ -213,7 +213,7 @@ func godina(n int, f func(i int) float64) map[int][]float64 {
 }
 
 // Prag iz satnih promjena: 99,9. percentil puta tri, na 10 cm naviše,
-// najmanje 50; premalo promjena daje zadani prag.
+// najmanje NajmanjiPrag; premalo promjena daje zadani prag.
 func TestPragIzGodina(t *testing.T) {
 	if p := PragIzGodina(godina(NajmanjePromjena-1, func(int) float64 { return 500 }), false); p != ZadaniPrag {
 		t.Errorf("premalo promjena: %v", p)
@@ -252,11 +252,11 @@ func TestPragIzGodina(t *testing.T) {
 // cijele arhive, a godina s premalo promjena ne daje svoj percentil; kad
 // nijedna nema dovoljno, vrijedi percentil svih.
 func TestPragMedijanGodina(t *testing.T) {
-	mirna := promjene(8760, func(i int) float64 { return float64(i % 8) })     // percentil 7 → 50
+	mirna := promjene(8760, func(i int) float64 { return float64(i % 8) })     // percentil 7 → 30
 	kvar := promjene(8760, func(i int) float64 { return float64(i%25) * 1.2 }) // percentil 28,8 → 90
 	poGod := map[int][]float64{2023: mirna, 2024: mirna, 2025: mirna, 2026: kvar}
-	if p := PragIzGodina(poGod, false); p != NajmanjiPrag {
-		t.Errorf("medijan godina: %v, želim 50", p)
+	if p := PragIzGodina(poGod, false); p != 30 {
+		t.Errorf("medijan godina: %v, želim 30", p)
 	}
 	if p := PragIzGodina(poGod, true); p != 90 {
 		t.Errorf("ustava: %v, želim 90", p)
