@@ -391,6 +391,16 @@ func (r *ReadingRepository) ispraviPreuzeto(ctx context.Context, tx *sql.Tx, i m
 	return err
 }
 
+// isprazniUTx upisuje očitanje bez vrijednosti u kvaru i bilježi verziju.
+func (r *ReadingRepository) isprazniUTx(ctx context.Context, tx *sql.Tx, rd models.Reading, sada time.Time) error {
+	_, err := tx.ExecContext(ctx, `UPDATE readings SET level_cm = ?, level2_cm = ?, sirovo_cm = ?, flow_m3s = ?, flow_method = ?, flow_note = ?, updated_at = ?
+		WHERE id = ?`, rd.LevelCm, rd.Level2Cm, rd.SirovoCm, rd.FlowM3s, rd.FlowMethod, rd.FlowNote, sada.UTC(), rd.ID.String())
+	if err == nil {
+		_, err = r.zabiljeziUTx(ctx, tx, rd.ID.String())
+	}
+	return err
+}
+
 // Delete briše očitanje i arhivira verziju
 func (r *ReadingRepository) Delete(ctx context.Context, id uuid.UUID) error {
 	return r.ObrisiKao(ctx, id, "")

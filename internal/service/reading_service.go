@@ -55,6 +55,12 @@ func (s *ReadingService) SazetakOdbacenih(ctx context.Context, letva string) (*m
 	return s.repo.SazetakOdbacenih(ctx, letva)
 }
 
+// SazetakKvarova kaže koliko je očitanja letve (GaugeKey) uklonjeno kao kvar
+// mjernog uređaja i od kada do kada; nil kad nijedno
+func (s *ReadingService) SazetakKvarova(ctx context.Context, letva string) (*models.SazetakKvarova, error) {
+	return s.repo.SazetakKvarova(ctx, letva)
+}
+
 // NedavniSkokovi su vrijednosti letve (GaugeKey) odbačene kao lažni skok
 // od trenutka od, najnovije prvo
 func (s *ReadingService) NedavniSkokovi(ctx context.Context, letva string, od time.Time) ([]models.OdbacenaVrijednost, error) {

@@ -122,6 +122,7 @@ type zastavice struct {
 	csvDerived       string
 	csvMethod        string
 	csvWrite         bool
+	ukloniKvarove    string
 	contractFile     string
 	contractLinks    string
 	contractAllItems bool
@@ -162,7 +163,8 @@ func procitajZastavice(args []string) (zastavice, error) {
 	fs.StringVar(&z.csvQuality, "tablica-kvaliteta", "", "Podrijetlo vrijednosti: prazno = izmjereno, REKONSTRUIRANO za preračun iz druge postaje")
 	fs.StringVar(&z.csvDerived, "tablica-izvedeno-iz", "", "Postaja iz koje je preračunato, npr. \"postaja Bezdan\"")
 	fs.StringVar(&z.csvMethod, "tablica-nacin", "", "Kako je preračunato: formula, korekcija, razdoblje valjanosti")
-	fs.BoolVar(&z.csvWrite, "upisi", false, "Bez ove zastavice uvoz samo izvještava, ništa ne upisuje")
+	fs.BoolVar(&z.csvWrite, "upisi", false, "Bez ove zastavice uvoz tablice i uklanjanje kvarova samo izvještavaju, ništa ne upisuju")
+	fs.StringVar(&z.ukloniKvarove, "ukloni-kvarove", "", "Datoteka s razdobljima kvara mjernog uređaja (letva;od;do;najmanje;najvise;napomena): jednom ukloni preuzeta očitanja izvan općeg raspona i u tim razdobljima; radi samo dok program ne radi")
 	fs.StringVar(&z.contractFile, "ugovor", "", "Ugovor o održavanju A.02 (xlsx iz dodatka Hrvatskih voda): uvozi popis lokacija i stavke radova")
 	fs.StringVar(&z.contractLinks, "ugovor-veze", "", "Ručno vezivanje lokacija na registar: \"naziv iz popisa=sifra,naziv=sifra\"")
 	fs.BoolVar(&z.contractAllItems, "ugovor-sve-stavke", false, "Uz stavke koje ugovor koristi upisati i cijeli ponudbeni troškovnik (opisi i jedinice, bez cijena)")
@@ -769,6 +771,17 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 
 	if z.csvFile != "" {
 		uveziTablicu(z, csvlevels.Deps{Readings: readingRepo, Stations: stationRepo, Structures: structureRepo})
+		return 0
+	}
+	if z.ukloniKvarove != "" {
+		if programRadi(cfg.Addr, cfg.Sync.ExchangePort) {
+			log.Printf("Uklanjanje kvarova: program na ovom računalu radi (%s). Zaustavi ga, pa pokreni naredbu ponovno.", cfg.Addr)
+			return 1
+		}
+		if err := ukloniKvarove(ctx, readingRepo, z.ukloniKvarove, z.csvWrite, os.Stdout, time.Now()); err != nil {
+			log.Printf("Uklanjanje kvarova: %v", err)
+			return 1
+		}
 		return 0
 	}
 	if z.contractFile != "" {

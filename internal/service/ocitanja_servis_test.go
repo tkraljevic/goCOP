@@ -831,6 +831,14 @@ func TestObilazakDanasSamoCovjek(t *testing.T) {
 	}
 }
 
+// Letva bez očitanja uklonjenih kao kvar nema sažetka kvarova.
+func TestSazetakKvarovaBezKvarova(t *testing.T) {
+	o := novaOkolinaCitanja(t)
+	if k, err := o.rs.SazetakKvarova(context.Background(), "station:"+o.primjerovo.ID.String()); err != nil || k != nil {
+		t.Errorf("sažetak kvarova: %+v, %v", k, err)
+	}
+}
+
 // Kad sito izbaci svih KandidataKrajnosti najviših očitanja, najviši
 // izostaje, a broj izostavljenih je samo donja granica. Brojevi su
 // izmišljeni.

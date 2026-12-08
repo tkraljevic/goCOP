@@ -137,14 +137,15 @@ func (s *JavniSpremiste) Vodostaji(ctx context.Context, stationID string, od, do
 }
 
 // OdbaceniSati vraća trenutke (UTC, unix) u razdoblju za koje je letvi
-// odbačen vodostaj: izvan raspona, lažni skok ili iznad gornje granice letve.
+// odbačen vodostaj: izvan raspona, lažni skok, iznad gornje granice letve ili
+// uklonjen kao kvar mjernog uređaja.
 // Odbačena temperatura, protok ili oborina ne broje se, jer vodostaj istog
 // očitanja tada vrijedi.
 func (s *JavniSpremiste) OdbaceniSati(ctx context.Context, stationID string, od, do time.Time) (map[int64]bool, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT kad FROM odbacena_ocitanja
-		WHERE letva = ? AND kad BETWEEN ? AND ? AND polje IN (?, ?, ?, ?)`,
+		WHERE letva = ? AND kad BETWEEN ? AND ? AND polje IN (?, ?, ?, ?, ?)`,
 		models.Reading{StationID: stationID}.GaugeKey(), od.UTC(), do.UTC(),
-		models.PoljeVodostaj, models.PoljeKota, models.PoljeSkok, models.PoljeIznadNajviseg)
+		models.PoljeVodostaj, models.PoljeKota, models.PoljeSkok, models.PoljeIznadNajviseg, models.PoljeKvar)
 	if err != nil {
 		return nil, err
 	}

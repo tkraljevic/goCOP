@@ -190,6 +190,13 @@
     {{with .JavniStanje}}{{if .Greska}}<span class="badge badge-inactive">{{icon "triangle-alert"}} zadnje preuzimanje {{satHR .Kad}} nije uspjelo: {{.Greska}}</span>{{else}}Zadnje preuzimanje {{satHR .Kad}}: {{.Preuzeto}} s izvora, novih {{.Novih}}{{if .Odbaceno}}, odbačeno izvan raspona {{.Odbaceno}}{{end}}{{if .Skokova}}, odbačeno kao skok {{.Skokova}}{{end}}{{if .Ceka}}, čeka iduće očitanje {{.Ceka}}{{end}}{{if not .ZadnjeKad.IsZero}}, najnovije {{formatDate (localTime .ZadnjeKad)}}{{end}}.{{end}}{{end}}
   </p>
   {{end}}
+  {{with .UklonjenoKvar}}
+  <p class="form-help mt-0 mb-3" data-uklonjeno-kvar>
+    <span class="badge badge-inactive">{{icon "triangle-alert"}} {{.Tekst}}</span>
+    Mjerni uređaj je tada javljao krive vrijednosti, pa su ta očitanja uklonjena i na grafu ondje nema crte.
+    Ručna očitanja nisu dirana.
+  </p>
+  {{end}}
   {{with .Odbaceno}}
   <p class="form-help mt-0 mb-3" data-odbaceno>
     <span class="badge badge-inactive">{{icon "triangle-alert"}} {{.Tekst}}{{with .IzvorLabel}} ({{.}}){{end}}</span>
