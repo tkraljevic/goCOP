@@ -4,6 +4,57 @@ Verzije prate [shemu iz administratorskih uputa](docs/INSTALACIJA.md#8-verzije):
 `0.y.x` od `0.1.0` (`v0.1.0-beta`), stabilno `z.y.x` od `1.0.0` (`v1.0.0`).
 Alfa traje dok se ne zaokruže funkcionalnosti koje program treba imati.
 
+## 0.0.81-alfa — 8. 12. 2026.
+
+Prognoza više ne diže letve nizvodno zbog kvara ili ispada mjernog uređaja
+uzvodno, stranica Led pokazuje temperaturu vode, a propis se može izvesti
+u PDF. Glavna baza dobiva nekoliko stupaca u prijavama grešaka; program ih
+doda sam pri pokretanju. Razmjena s 0.0.80-alfa ide kao i dosad; računalo
+sa starijim programom pitanje uvršteno u Pomoć prima i prenosi, ali ga ne
+pokazuje. Prvo se nadograđuje računalo koje preuzima vodostaje i izdaje
+prognozu.
+
+- **Prognoza.** Letva čiji je mjerni uređaj u zadnja 24 sata bio u kvaru
+  nije ulaz drugim letvama; letva nizvodno računa se iz rezerve, a izdanje
+  piše zašto. Prva očitanja nakon ispada mjernog uređaja ne ulaze u račun
+  dok se uređaj ne smiri, a izdanje ih navodi u napomeni. U „sada” stoji
+  zadnje mjerenje s vremenom, a broj koji je lanac izračunao za sat izdanja
+  stoji uz oznaku „izračunato”, na kartici letve, na uzdužnom profilu i u
+  izvozu.
+- **Lažni skokovi.** Najmanji prag lažnog skoka je 20 cm u satu umjesto
+  50, pa mirne letve Dunava i donje Drave dobiju prag koji im daje arhiva.
+  Letve ispod elektrana zadržavaju svoj veći prag. Prag vrijedi pri
+  preuzimanju i u prognozi; prava promjena zbog toga katkad kasni sat.
+- **Led.** Stranica Led pokazuje zadnju temperaturu vode s izvorom i
+  vremenom, a tablica dana ima stupac „Voda” i temperature na dvije
+  decimale. Uz dan koji pravila broje kao topao piše koji je to topli dan
+  i kad se zbroj vraća na nulu. Kad vodočuvar ili dežurni uz mjerodavnu
+  letvu upiše ledostaj ili ledohod, COP sektora na Naslovnoj dobije ponudu
+  da sastavi akt o obrani od leda. Obranu i dalje proglašava čovjek.
+- **Propisi.** Na stranici propisa je gumb „Izvezi PDF”. PDF nosi stanje
+  izabrano na stranici, a promjene samo uz kvačicu „Pokaži promjene”.
+  Pomoć opisuje Pravilnik za obranu od leda na Dunavu i vodi na njega.
+- **Akti.** Ovjera i slanje dovršavaju se i kad veza s preglednikom pukne.
+  Ovjera skenom, brisanje nacrta i poništenje više ne gaze jedno drugo.
+  Poništen akt upisuje se u iste dnevnike kao ovjera. Probno pismo koje
+  nije stiglo više se ne javlja kao poslano.
+- **Dnevnik i Sredstva.** Ovjeren list vodočuvara ne može se ovjeriti
+  ponovno, a nacrt se predaje i nakon prestanka dužnosti. Roba se više ne
+  vraća ni zaprima dvaput. Uvezen prijepis starog dnevnika COP-a u
+  Događanjima je jedan redak.
+- **Pitanja u Pomoći.** Globalni administrator može pitanje poslano kukcem,
+  s odgovorom, uvrstiti u Najčešća pitanja u Pomoći, i izvesti uvrštena
+  pitanja za učenje pomoćnika.
+- **Brisanje starih javnih očitanja.** Kad brisanje zapne, verzije više ne
+  ostaju u knjizi. Bilješka koju netko upiše na očitanje koje je drugo
+  računalo već obrisalo više se ne gubi.
+- **Stari kvarovi.** Nova jednokratna naredba `gocop -ukloni-kvarove
+  <datoteka>` ispiše koliko bi očitanja s popisa kvarova otišlo, a uz
+  `-upisi` ih ukloni. Sama se ne pokreće.
+- **Pomoćnik.** Pregled prognoza i kiša stanu u razgovor bez rezanja, a
+  pomoćnik zna Pravilnik za obranu od leda na Dunavu. Poruke razmjene i
+  knjige obraćaju se s „ti”. Program se brže pokreće.
+
 ## 0.0.80-alfa — 7. 12. 2026.
 
 Ispravci i jasniji natpisi nakon 0.0.79-alfa: protok prati ispravak
