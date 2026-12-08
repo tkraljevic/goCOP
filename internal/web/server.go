@@ -1809,6 +1809,7 @@ func (s *Server) rutePrijavaGresaka(adminH *AdminHandler, usersH *UsersHandler) 
 	s.mux.Handle("POST /prijava-greske", s.authMiddleware(http.HandlerFunc(h.HandlePosalji)))
 	s.mux.Handle("GET /prijava-greske/{id}/slika", s.authMiddleware(http.HandlerFunc(h.Slika)))
 	s.mux.Handle("GET "+putPopisaPrijava, s.samoAdmin(http.HandlerFunc(h.ShowPopis)))
+	s.mux.Handle("GET "+putIzvozaPitanja, s.samoAdmin(http.HandlerFunc(h.IzvozPitanja)))
 	s.mux.Handle("GET "+putPopisaPrijava+"/{id}", s.samoAdmin(http.HandlerFunc(h.ShowPrijava)))
 	s.mux.Handle("POST "+putPopisaPrijava+"/{id}", s.samoAdmin(http.HandlerFunc(h.HandleOdgovor)))
 	adminH.prijaveNove = s.brojNovihPrijava
