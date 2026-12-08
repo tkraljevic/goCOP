@@ -10,8 +10,8 @@ Prognoza više ne diže letve nizvodno zbog kvara ili ispada mjernog uređaja
 uzvodno, stranica Led pokazuje temperaturu vode, a propis se može izvesti
 u PDF. Glavna baza dobiva nekoliko stupaca u prijavama grešaka; program ih
 doda sam pri pokretanju. Razmjena s 0.0.80-alfa ide kao i dosad; računalo
-sa starijim programom pitanje uvršteno u Pomoć prima i prenosi, ali ga ne
-pokazuje. Prvo se nadograđuje računalo koje preuzima vodostaje i izdaje
+sa starijim programom uvršteno pitanje prima i prenosi, ali ne pokazuje da
+je uvršteno. Prvo se nadograđuje računalo koje preuzima vodostaje i izdaje
 prognozu.
 
 - **Prognoza.** Letva čiji je mjerni uređaj u zadnja 24 sata bio u kvaru
@@ -42,9 +42,9 @@ prognozu.
   ponovno, a nacrt se predaje i nakon prestanka dužnosti. Roba se više ne
   vraća ni zaprima dvaput. Uvezen prijepis starog dnevnika COP-a u
   Događanjima je jedan redak.
-- **Pitanja u Pomoći.** Globalni administrator može pitanje poslano kukcem,
-  s odgovorom, uvrstiti u Najčešća pitanja u Pomoći, i izvesti uvrštena
-  pitanja za učenje pomoćnika.
+- **Najčešća pitanja.** Globalni administrator može pitanje poslano kukcem,
+  s odgovorom, uvrstiti u Najčešća pitanja i izvesti uvrštena pitanja za
+  učenje pomoćnika. U Pomoći se uvrštena pitanja još ne prikazuju.
 - **Brisanje starih javnih očitanja.** Kad brisanje zapne, verzije više ne
   ostaju u knjizi. Bilješka koju netko upiše na očitanje koje je drugo
   računalo već obrisalo više se ne gubi.
