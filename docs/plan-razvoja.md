@@ -318,5 +318,5 @@ Ovo je smjer, bez redoslijeda unutar popisa:
   odmah. Nešto se uključuje i tek nakon nadogradnje svih računala, na
   primjer kvačica ugroženog područja uz nasip iz 0.0.46-alfa: stariji
   program je pri spremanju dionice ne čuva (Odluke (29. 10. 2026.)).
-- Odluke na koje se plan oslanja zapisane su po datumu u dokumentu
-  [Odluke](odluke.md).
+- Odluke na koje se plan oslanja vodi tim izvan javnog repozitorija. Plan i
+  kod na njih upućuju datumom, npr. Odluke (29. 10. 2026.).
