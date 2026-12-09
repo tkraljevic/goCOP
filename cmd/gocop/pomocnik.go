@@ -45,12 +45,13 @@ type izvoriPomocnika struct {
 	profili   pomocnik.Profili
 	propisi   pomocnik.Propisi
 	racunalo  pomocnik.IzvoriRacunala
+	prijave   pomocnik.Prijave
 }
 
 // alatiPomocnika su alati na popisu pomoćnika: osnovni, alati Očitanja,
 // alati prognoze, alati Registara s Događanjima, povijest letve s
-// uzdužnim profilom, Propisi i stanje računala (test podmeće neispravan
-// popis)
+// uzdužnim profilom, Propisi, stanje računala i prijave s kukca (test
+// podmeće neispravan popis)
 var alatiPomocnika = func(iz izvoriPomocnika, znanje *pomocnik.Znanje) []pomocnik.Alat {
 	return slices.Concat(pomocnik.OsnovniAlati(pomocnik.Izvori{Ustroj: iz.ustroj, Moduli: iz.moduli, Znanje: znanje}),
 		pomocnik.AlatiOcitanja(pomocnik.IzvoriOcitanja{Letve: iz.letve, Ocitanja: iz.ocitanja, Kvarovi: iz.kvarovi,
@@ -59,7 +60,8 @@ var alatiPomocnika = func(iz izvoriPomocnika, znanje *pomocnik.Znanje) []pomocni
 		pomocnik.AlatiRegistara(iz.registri),
 		pomocnik.AlatiPovijesti(pomocnik.IzvoriPovijesti{Letve: iz.letve, Povijest: iz.povijest, Profili: iz.profili}),
 		pomocnik.AlatiPropisa(pomocnik.IzvoriPropisa{Propisi: iz.propisi}),
-		pomocnik.AlatiRacunala(iz.racunalo))
+		pomocnik.AlatiRacunala(iz.racunalo),
+		pomocnik.AlatiPrijava(pomocnik.IzvoriPrijava{Prijave: iz.prijave}))
 }
 
 // pokreniPomocnika otvara sjemenke.db, upiše u nju sjemenke i Pomoć ovog

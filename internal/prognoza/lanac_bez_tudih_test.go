@@ -48,8 +48,9 @@ func upisiTudu(t *testing.T, baza *sql.DB, izvor, letva string, izdano, prvi, za
 }
 
 // Wildungsmauer, vrh Dunava, ne slijedi austrijsku prognozu: ni kad je
-// svježa stoji u bazi, Nagybajcs se računa iz zadnjeg mjerenja vrha. Ni kad je
-// nema, uz izdanje nema upozorenja da vrhu fali budućnost.
+// svježa stoji u bazi, Nagybajcs se do dosega lanca računa iz zadnjeg
+// mjerenja vrha. Ni kad je nema, uz izdanje nema upozorenja da vrhu fali
+// budućnost.
 func TestWildungsmauerNeSlijediAustrijskuPrognozu(t *testing.T) {
 	postavi(t, &PoluvijekIspravka, 0)
 	zadnji := time.Now().UTC().Truncate(time.Hour)
@@ -61,8 +62,15 @@ func TestWildungsmauerNeSlijediAustrijskuPrognozu(t *testing.T) {
 		if iz, ima := ishod.Izbor["vrh:wildungsmauer"]; ima {
 			t.Errorf("%s: Wildungsmauer je dobio budućnost: %+v", ime, iz)
 		}
-		if _, kraj := izdanihLetve(ishod, "nagybajcs"); kraj == nil || kraj.Vrijednost != 100 {
-			t.Errorf("%s: Nagybajcs za 12 h mora stajati na zadnjem mjerenju vrha (100): %+v", ime, kraj)
+		// Bez Komároma Nagybajcs ide samo do dosega svojeg lanca (UnatragLetve).
+		var deseti *Izdana
+		for i, x := range ishod.Izdane {
+			if x.Letva == "nagybajcs" && x.Ciljni == ishod.Sada+10 {
+				deseti = &ishod.Izdane[i]
+			}
+		}
+		if deseti == nil || deseti.Vrijednost != 100 {
+			t.Errorf("%s: Nagybajcs za 10 h mora stajati na zadnjem mjerenju vrha (100): %+v", ime, deseti)
 		}
 		for _, u := range ishod.Upozorenja {
 			if u.Letva == "wildungsmauer" || strings.Contains(u.Opis, PodrijetloNOEL) {

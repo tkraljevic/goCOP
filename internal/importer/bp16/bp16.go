@@ -9,7 +9,7 @@
 //
 // Uvoz je privremen i drži se izdvojen: briše se kad BP16 prestane, zajedno
 // sa zastavicama -import-bp16* u cmd/gocop (Odluke (13. 10. 2026.), Uvoz iz
-// BP16, u docs/odluke.md).
+// BP16).
 package bp16
 
 import (

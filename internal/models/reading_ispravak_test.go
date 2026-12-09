@@ -1,6 +1,9 @@
 package models
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 // Ispravljeno očitanje kaže što je pokazao uređaj i za koliko je ispravljeno;
 // neispravljeno ne kaže ništa.
@@ -53,5 +56,64 @@ func TestStanjeIspravka(t *testing.T) {
 	rub := StanjeIspravka{PomakCm: -NajveciIspravak, ImaRucno: true, RucnoCm: 100, SirovoCm: 100 + NajveciIspravak}
 	if rub.PrevelikaRazlika() || rub.PrevelikIspravak() || !(StanjeIspravka{PomakCm: NajveciIspravak + 1}).PrevelikIspravak() {
 		t.Errorf("na granici: %+v", rub)
+	}
+	// ispravak od prije ispada čeka ručno poslije ispada (izmišljeni brojevi)
+	od, do := time.Date(2026, 12, 7, 21, 0, 0, 0, time.UTC), time.Date(2026, 12, 8, 4, 0, 0, 0, time.UTC)
+	ispad := StanjeIspravka{PomakCm: -30, IspadOd: od, IspadDo: do}
+	if !ispad.CekaRucnoNakonIspada() || ispad.TekstNakonIspada() != "Uređaj nije javljao od 7. 12. u 22:00 do 8. 12. u 05:00, "+
+		"pa ispravak od prije ispada čeka potvrdu. Prvo ručno očitanje poslije ispada odmah postavlja novi ispravak." {
+		t.Errorf("nakon ispada: %q", ispad.TekstNakonIspada())
+	}
+	for _, s := range []StanjeIspravka{{PomakCm: -30}, {IspadOd: od, IspadDo: do}, {PomakCm: -NajveciIspravak - 1, IspadOd: od, IspadDo: do}} {
+		if s.CekaRucnoNakonIspada() || s.TekstNakonIspada() != "" {
+			t.Errorf("ne čeka ručno nakon ispada: %+v", s)
+		}
+	}
+}
+
+// Rupa od 7 h do 8 h idućeg dana je ispad samo kad je ovo računalo u njoj,
+// nakon šest sati šutnje i najkasnije u 8 h, preuzelo letvu, a izvor nije
+// dao ništa novije od 7 h.
+func TestDokazanIspad(t *testing.T) {
+	a := time.Date(2026, 12, 7, 6, 0, 0, 0, time.UTC)
+	b := a.Add(25 * time.Hour)
+	for _, s := range []struct {
+		ime  string
+		p    []Preuzimanje
+		htio bool
+	}{
+		{"nijedno preuzimanje", nil, false},
+		{"preuzeto u rupi, izvor šuti", []Preuzimanje{{Kad: a.Add(7 * time.Hour), Zadnje: a}}, true},
+		{"preuzeto u rupi, izvor bez ijednog očitanja", []Preuzimanje{{Kad: a.Add(7 * time.Hour)}}, true},
+		{"preuzeto prerano", []Preuzimanje{{Kad: a.Add(5 * time.Hour), Zadnje: a}}, false},
+		{"preuzeto poslije rupe", []Preuzimanje{{Kad: b.Add(time.Hour), Zadnje: a}}, false},
+		{"izvor dao novije", []Preuzimanje{{Kad: a.Add(7 * time.Hour), Zadnje: a.Add(time.Hour)}}, false},
+		{"u samom kraju rupe", []Preuzimanje{{Kad: b, Zadnje: a}}, true},
+	} {
+		if got := DokazanIspad(a, b, s.p); got != s.htio {
+			t.Errorf("%s: %v, želim %v", s.ime, got, s.htio)
+		}
+	}
+}
+
+// Rupa od 7 h do 8 h idućeg dana: preuzimanje u rupi koje je dalo novije
+// očitanje znači da je uređaj radio; bez preuzimanja u rupi računalo ne zna.
+func TestStanjeRupe(t *testing.T) {
+	a := time.Date(2026, 12, 7, 6, 0, 0, 0, time.UTC)
+	b := a.Add(25 * time.Hour)
+	for _, s := range []struct {
+		ime  string
+		p    []Preuzimanje
+		htio Rupa
+	}{
+		{"nijedno preuzimanje", nil, RupaNepoznata},
+		{"samo prije i poslije rupe", []Preuzimanje{{Kad: a, Zadnje: a}, {Kad: b.Add(time.Minute), Zadnje: b}}, RupaNepoznata},
+		{"izvor je dao novije", []Preuzimanje{{Kad: a.Add(2 * time.Hour), Zadnje: a.Add(time.Hour)}}, RupaUredjajRadio},
+		{"šutio je", []Preuzimanje{{Kad: a.Add(8 * time.Hour), Zadnje: a}}, RupaIspad},
+		{"šutio je prekratko", []Preuzimanje{{Kad: a.Add(5 * time.Hour), Zadnje: a}}, RupaNepoznata},
+	} {
+		if got := StanjeRupe(a, b, s.p); got != s.htio {
+			t.Errorf("%s: %d, želim %d", s.ime, got, s.htio)
+		}
 	}
 }
