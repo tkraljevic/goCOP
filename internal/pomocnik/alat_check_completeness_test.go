@@ -172,7 +172,10 @@ func TestPotpunostVelicina(t *testing.T) {
 	out := PotpunostJa{Scope: "sektor P", Checked: ProvjerenoJa{Sections: 1}}
 	sad := time.Date(2026, 12, 9, 12, 0, 0, 0, models.Zagreb)
 	slozi(&out, skup, sad)
-	b, _ := json.Marshal(out)
+	b, err := json.Marshal(out)
+	if err != nil {
+		t.Fatal(err)
+	}
 	n := len(out.Gaps[0].Examples)
 	if len(uzDane(b, sad)) > najviseBajtovaPotpunost || n == 0 || n >= primjeraPotpunosti || !out.Gaps[0].Truncated ||
 		out.Gaps[0].Count != 30 || out.Total != 30*len(redNedostataka) {
@@ -187,5 +190,21 @@ func TestPotpunostVelicina(t *testing.T) {
 	slozi(&nista, skupNedostataka{}, sad)
 	if !strings.HasPrefix(nista.Note, "Ništa od provjerenog") {
 		t.Errorf("ništa ne nedostaje: %q", nista.Note)
+	}
+}
+
+func TestNedostajeZaProfil(t *testing.T) {
+	for _, s := range []struct {
+		st     models.Station
+		poruka string
+	}{
+		{models.Station{}, "nema stacionaže ni vode u registru"},
+		{models.Station{WatercourseCode: "p-ravna"}, "nema stacionaže"},
+		{models.Station{Stationing: "rkm 1+000"}, "voda nije vezana na registar voda"},
+		{models.Station{Stationing: "rkm 1+000", WatercourseCode: "p-ravna"}, ""},
+	} {
+		if got := nedostajeZaProfil(s.st); got != s.poruka {
+			t.Errorf("%+v: %q", s.st, got)
+		}
 	}
 }
