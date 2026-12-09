@@ -59,8 +59,9 @@ func (r *ReadingRepository) StanjeIspravka(ctx context.Context, stationID string
 }
 
 // zadnjeRucno upisuje u stanje zadnje ručno očitanje iz zadnjih deset dana i
-// vrijednost uređaja uz njega. Vraća od kada se traži ispad: od tog ručnog,
-// a bez njega od početka deset dana.
+// vrijednost uređaja uz njega. Vraća od kada se traži ispad: od tog ručnog
+// ili od vrijednosti uređaja uz njega, kad je kasnija, a bez ručnog od
+// početka deset dana.
 func (r *ReadingRepository) zadnjeRucno(ctx context.Context, stationID string, sada time.Time, s *models.StanjeIspravka) (time.Time, error) {
 	pocetak := sada.AddDate(0, 0, -10)
 	err := r.db.QueryRowContext(ctx, `SELECT measured_at, level_cm FROM readings
@@ -69,8 +70,14 @@ func (r *ReadingRepository) zadnjeRucno(ctx context.Context, stationID string, s
 	if err == sql.ErrNoRows {
 		return pocetak, nil
 	}
+	var uredjajKad time.Time
 	if err == nil {
-		s.SirovoCm, s.ImaRucno, err = r.uredjajUz(ctx, stationID, s.RucnoKad)
+		s.SirovoCm, uredjajKad, s.ImaRucno, err = r.uredjajUz(ctx, stationID, s.RucnoKad)
+	}
+	// ispad se traži iza vrijednosti uređaja s kojom se ručno uspoređuje:
+	// kad se uređaj javio tek iza ručnog, ručno je već postavilo ispravak
+	if uredjajKad.After(s.RucnoKad) {
+		return uredjajKad, err
 	}
 	return s.RucnoKad, err
 }
@@ -116,26 +123,27 @@ func zadnjiIspad(vremena []time.Time, od time.Time, preuzimanja []models.Preuzim
 }
 
 // uredjajUz je vrijednost mjernog uređaja najbliža zadanom trenutku, unutar
-// sat i pol; ok je netočno kad takve nema.
-func (r *ReadingRepository) uredjajUz(ctx context.Context, stationID string, kad time.Time) (int, bool, error) {
+// sat i pol, i kad ju je uređaj javio; ok je netočno kad takve nema.
+func (r *ReadingRepository) uredjajUz(ctx context.Context, stationID string, kad time.Time) (int, time.Time, bool, error) {
 	const blizu = 90 * time.Minute
 	rows, err := r.db.QueryContext(ctx, `SELECT measured_at, COALESCE(sirovo_cm, level_cm) FROM readings
 		WHERE station_id = ? AND source = ? AND level_cm IS NOT NULL AND measured_at BETWEEN ? AND ?`,
 		stationID, models.ReadingSourceImport, kad.Add(-blizu).UTC(), kad.Add(blizu).UTC())
 	if err != nil {
-		return 0, false, err
+		return 0, time.Time{}, false, err
 	}
 	defer rows.Close()
 	najblize, vrijednost, ima := blizu+1, 0, false
+	var kada time.Time
 	for rows.Next() {
 		var t time.Time
 		var cm int
 		if err := rows.Scan(&t, &cm); err != nil {
-			return 0, false, err
+			return 0, time.Time{}, false, err
 		}
 		if d := t.Sub(kad).Abs(); d < najblize {
-			najblize, vrijednost, ima = d, cm, true
+			najblize, vrijednost, kada, ima = d, cm, t.UTC(), true
 		}
 	}
-	return vrijednost, ima, rows.Err()
+	return vrijednost, kada, ima, rows.Err()
 }

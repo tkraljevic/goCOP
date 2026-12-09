@@ -523,18 +523,43 @@ type Preuzimanje struct {
 	Kad, Zadnje time.Time
 }
 
-// DokazanIspad javlja je li rupa u očitanjima od a do b ispad mjernog
-// uređaja: ovo računalo je, kad je rupa već trajala dulje od
-// IspadUredjajaSati sati, a najkasnije u b, uspješno preuzelo letvu, a izvor
-// nije dao ništa novije od a. Bez takvog preuzimanja rupa može biti i prekid
-// preuzimanja ovog računala, pa nije ispad (Odluke (9. 12. 2026.)).
-func DokazanIspad(a, b time.Time, preuzimanja []Preuzimanje) bool {
+// Rupa je ono što ovo računalo zna o rupi u očitanjima dužoj od
+// IspadUredjajaSati sati.
+type Rupa int
+
+const (
+	// RupaNepoznata: računalo u rupi nije preuzimalo letvu (npr. bilo je
+	// ugašeno), pa ne zna je li uređaj šutio.
+	RupaNepoznata Rupa = iota
+	// RupaIspad: računalo je u rupi, nakon IspadUredjajaSati sati šutnje,
+	// uspješno preuzelo letvu, a izvor nije dao ništa novije od početka rupe.
+	RupaIspad
+	// RupaUredjajRadio: preuzimanje u rupi dalo je novije očitanje, pa
+	// uređaj nije šutio.
+	RupaUredjajRadio
+)
+
+// StanjeRupe kaže što ovo računalo zna o rupi u očitanjima od a do b, po
+// svojim uspješnim preuzimanjima (Odluke (9. 12. 2026.)).
+func StanjeRupe(a, b time.Time, preuzimanja []Preuzimanje) Rupa {
+	stanje := RupaNepoznata
 	for _, p := range preuzimanja {
-		if p.Kad.After(a.Add(IspadUredjajaSati*time.Hour)) && !p.Kad.After(b) && !p.Zadnje.After(a) {
-			return true
+		switch {
+		case !p.Kad.After(a) || p.Kad.After(b):
+		case p.Zadnje.After(a):
+			stanje = RupaUredjajRadio
+		case p.Kad.After(a.Add(IspadUredjajaSati * time.Hour)):
+			return RupaIspad
 		}
 	}
-	return false
+	return stanje
+}
+
+// DokazanIspad javlja je li rupa u očitanjima od a do b dokazani ispad
+// mjernog uređaja (StanjeRupe). Bez dokaza rupa može biti i prekid
+// preuzimanja ovog računala, pa nije ispad.
+func DokazanIspad(a, b time.Time, preuzimanja []Preuzimanje) bool {
+	return StanjeRupe(a, b, preuzimanja) == RupaIspad
 }
 
 // CekaRucnoNakonIspada javlja da ispravak od prije ispada mjernog uređaja

@@ -106,10 +106,11 @@ func TestIspravakTelemetrijeUBazi(t *testing.T) {
 	}
 }
 
-// Uz vodostaje razdoblja dolazi i zadnje ručno iz deset dana prije njega, s
-// prvim preuzetim prije i poslije njega: po njemu se zna je li prvo ručno u
-// razdoblju potvrdilo ispravak. Starije ručno i ostala preuzeta ne dolaze, a
-// isto očitanje ne dolazi dvaput.
+// Uz vodostaje razdoblja dolazi i zadnje ručno iz deset dana prije njega, sa
+// svim preuzetima od onog prije njega do razdoblja: po njima se zna je li
+// prvo ručno u razdoblju potvrdilo ispravak i je li u međuvremenu bio ispad.
+// Starije ručno i starija preuzeta ne dolaze, a isto očitanje ne dolazi
+// dvaput.
 func TestVodostajiSaZadnjimRucnimPrijeRazdoblja(t *testing.T) {
 	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "ispravak.db"))
 	if err != nil {
@@ -155,7 +156,8 @@ func TestVodostajiSaZadnjimRucnimPrijeRazdoblja(t *testing.T) {
 		}
 		return out
 	}
-	if got := sati(-10, 0); !slices.Equal(got, []int{-101, -100, -99, -20, -5, -3}) {
+	// od preuzetog prije zadnjeg ručnog do razdoblja sva preuzeta, da se vidi ispad
+	if got := sati(-10, 0); !slices.Equal(got, []int{-101, -100, -99, -98, -20, -5, -3}) {
 		t.Errorf("razdoblje −10…0 h: %v", got)
 	}
 	// prvo preuzeto prije ručnog ujedno je zadnje prije razdoblja
@@ -188,7 +190,7 @@ func TestIspravakTelemetrijeGreskeBaze(t *testing.T) {
 	if _, err := readings.StanjeIspravka(ctx, "x", time.Now()); err == nil {
 		t.Error("StanjeIspravka: bez greške")
 	}
-	if _, _, err := readings.uredjajUz(ctx, "x", time.Now()); err == nil {
+	if _, _, _, err := readings.uredjajUz(ctx, "x", time.Now()); err == nil {
 		t.Error("uredjajUz: bez greške")
 	}
 }
@@ -275,7 +277,7 @@ func TestIspravakTelemetrijeGreskeUsredPosla(t *testing.T) {
 		t.Error("ispravak koji nije cijeli broj: bez greške u stanju")
 	}
 	ubaci(models.ReadingSourceImport, -5, 334.5, nil)
-	if _, _, err := readings.uredjajUz(ctx, jezero.ID.String(), sada.Add(-5*time.Hour)); err == nil {
+	if _, _, _, err := readings.uredjajUz(ctx, jezero.ID.String(), sada.Add(-5*time.Hour)); err == nil {
 		t.Error("vrijednost uređaja koja nije cijeli broj: bez greške")
 	}
 }
@@ -331,16 +333,22 @@ func TestStanjeIspravkaNakonIspada(t *testing.T) {
 	if err != nil || !s.IspadOd.Equal(sat(-20)) || !s.IspadDo.Equal(sat(-8)) || !s.CekaRucnoNakonIspada() {
 		t.Errorf("bez ručnog: %+v (%v)", s, err)
 	}
-	rucno := func(h int) {
-		if err := readings.Create(ctx, &models.Reading{StationID: jezero.ID.String(), MeasuredAt: sat(h), LevelCm: p(275), Source: models.ReadingSourceManual}); err != nil {
+	rucnoU := func(kad time.Time) {
+		if err := readings.Create(ctx, &models.Reading{StationID: jezero.ID.String(), MeasuredAt: kad, LevelCm: p(275), Source: models.ReadingSourceManual}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	rucno(-12)
+	rucnoU(sat(-12))
 	if s, err := readings.StanjeIspravka(ctx, jezero.ID.String(), sada); err != nil || !s.IspadDo.Equal(sat(-8)) {
 		t.Errorf("ručno usred ispada: %+v (%v)", s, err)
 	}
-	rucno(-5)
+	// ručno 20 minuta prije nego se uređaj javio uspoređuje se s njegovom
+	// prvom vrijednošću, pa je već postavilo ispravak i ništa ne čeka
+	rucnoU(sat(-8).Add(-20 * time.Minute))
+	if s, err := readings.StanjeIspravka(ctx, jezero.ID.String(), sada); err != nil || !s.IspadDo.IsZero() || s.CekaRucnoNakonIspada() {
+		t.Errorf("ručno prije nego se uređaj javio: %+v (%v)", s, err)
+	}
+	rucnoU(sat(-5))
 	if s, err := readings.StanjeIspravka(ctx, jezero.ID.String(), sada); err != nil || !s.IspadDo.IsZero() || s.CekaRucnoNakonIspada() {
 		t.Errorf("ručno poslije ispada: %+v (%v)", s, err)
 	}

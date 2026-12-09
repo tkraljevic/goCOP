@@ -95,3 +95,25 @@ func TestDokazanIspad(t *testing.T) {
 		}
 	}
 }
+
+// Rupa od 7 h do 8 h idućeg dana: preuzimanje u rupi koje je dalo novije
+// očitanje znači da je uređaj radio; bez preuzimanja u rupi računalo ne zna.
+func TestStanjeRupe(t *testing.T) {
+	a := time.Date(2026, 12, 7, 6, 0, 0, 0, time.UTC)
+	b := a.Add(25 * time.Hour)
+	for _, s := range []struct {
+		ime  string
+		p    []Preuzimanje
+		htio Rupa
+	}{
+		{"nijedno preuzimanje", nil, RupaNepoznata},
+		{"samo prije i poslije rupe", []Preuzimanje{{Kad: a, Zadnje: a}, {Kad: b.Add(time.Minute), Zadnje: b}}, RupaNepoznata},
+		{"izvor je dao novije", []Preuzimanje{{Kad: a.Add(2 * time.Hour), Zadnje: a.Add(time.Hour)}}, RupaUredjajRadio},
+		{"šutio je", []Preuzimanje{{Kad: a.Add(8 * time.Hour), Zadnje: a}}, RupaIspad},
+		{"šutio je prekratko", []Preuzimanje{{Kad: a.Add(5 * time.Hour), Zadnje: a}}, RupaNepoznata},
+	} {
+		if got := StanjeRupe(a, b, s.p); got != s.htio {
+			t.Errorf("%s: %d, želim %d", s.ime, got, s.htio)
+		}
+	}
+}

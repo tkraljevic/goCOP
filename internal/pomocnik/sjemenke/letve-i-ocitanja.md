@@ -167,7 +167,9 @@ razlika tolika da uređaj treba pregledati na terenu, a
 6 sati bez očitanja, a izvor tada nije dao ništa novo iako ga je ovo
 računalo preuzimalo), pa ispravak od prije ispada čeka prvo ručno očitanje
 poslije ispada; `awaiting_manual_text` je ista rečenica kao na stranici
-letve i možeš je prenijeti korisniku.
+letve i možeš je prenijeti korisniku. Računalo koje za vrijeme ispada nije
+preuzimalo (npr. bilo je ugašeno) računa po starom pravilu dok ne stigne
+drugo ručno očitanje i već upisana očitanja ne prepravlja.
 
 ## Vrijeme
 
