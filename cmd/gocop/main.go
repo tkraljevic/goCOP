@@ -1029,7 +1029,7 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	// čitaju s poslužitelja pri pozivu: baza prognoza otvara se niže
 	// (postaviCitacPrognoza), a kiša i snijeg u pokreniPrognozu.
 	pomocnikCvora := pokreniPomocnika(*dbPath, database, izvoriPomocnika{moduli: moduleService, ustroj: orgService,
-		letve: stationService, ocitanja: readingService, kvarovi: kvarovi, prognoze: server.PrognozePomocnika(),
+		letve: stationService, ocitanja: readingService, odbacene: readingService, kvarovi: kvarovi, prognoze: server.PrognozePomocnika(),
 		registri: pomocnik.IzvoriRegistara{Dionice: sectionService, Teritorij: territoryService, Objekti: structureService,
 			Vode: watercourseService, Letve: stationService, Ocitanja: readingService, Obrana: aktService, Epizode: episodeService,
 			Imenik: userService, Zid: zid, Ustroj: orgService, Rukovodstvo: orgService, Moduli: moduleService},

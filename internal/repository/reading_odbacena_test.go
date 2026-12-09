@@ -784,3 +784,37 @@ func TestOtvorenostZapornicePutujeRazmjenom(t *testing.T) {
 		t.Errorf("izmjena na zatvorenu: %+v, %v", got, err)
 	}
 }
+
+// Stanje mjernog uređaja (alat get_device_status) čita sve odbačene
+// vrijednosti letve u razdoblju, najnovije prvo. Ono što je stiglo unaprijed
+// pa je poslije primljeno se ne broji; starije od granice i druga letva
+// također ne.
+func TestOdbaceneOd(t *testing.T) {
+	c := noviCvorZaRazmjenu(t, "a")
+	ctx := context.Background()
+	repo := NewReadingRepository(c.db, c.rec)
+	u := func(h int) time.Time { return time.Date(2026, 10, 22, h, 0, 0, 0, models.Zagreb) }
+	primljeno := models.Reading{StationID: "a", MeasuredAt: u(10), LevelCm: new(300), Source: models.ReadingSourceImport}
+	if err := repo.Create(ctx, &primljeno); err != nil {
+		t.Fatal(err)
+	}
+	odb := []models.OdbacenaVrijednost{
+		{Letva: "station:a", Kad: u(7), Polje: models.PoljeVodostaj, Opis: "−1102 cm", Izvor: "primjer.test"},
+		models.OdbacenSkok(models.Reading{StationID: "a", MeasuredAt: u(9), LevelCm: new(912), Origin: "primjer.test"}),
+		{Letva: "station:a", Kad: u(10), Polje: models.PoljeVrijeme, Opis: "sat unaprijed", Izvor: "primjer.test"},
+		{Letva: "station:a", Kad: u(11), Polje: models.PoljeVrijeme, Opis: "sat unaprijed", Izvor: "primjer.test"},
+		{Letva: "station:a", Kad: u(-100), Polje: models.PoljeVodostaj, Opis: "staro", Izvor: "primjer.test"},
+		{Letva: "station:b", Kad: u(8), Polje: models.PoljeVodostaj, Opis: "druga letva", Izvor: "primjer.test"},
+	}
+	if err := repo.ZabiljeziOdbacene(ctx, odb); err != nil {
+		t.Fatal(err)
+	}
+	s, err := repo.OdbaceneOd(ctx, "station:a", u(0))
+	if err != nil || len(s) != 3 || !s[0].Kad.Equal(u(11)) || s[1].Polje != models.PoljeSkok || s[2].Opis != "−1102 cm" {
+		t.Errorf("odbačene %+v %v", s, err)
+	}
+	c.db.Close()
+	if _, err := repo.OdbaceneOd(ctx, "station:a", u(0)); err == nil {
+		t.Error("zatvorena baza mora javiti grešku")
+	}
+}
