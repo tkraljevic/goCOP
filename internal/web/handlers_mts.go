@@ -300,7 +300,7 @@ func (h *MtsHandler) ShowPregled(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data.VrstaUSkladistu, _ = svc.BrojVrstaPoSkladistu(r.Context(), data.Sektor) // bez broja kartica skladišta ostaje bez njega
-	if !data.SviSektori { // novo skladište se upisuje u jedan sektor
+	if !data.SviSektori {                                                        // novo skladište se upisuje u jedan sektor
 		data.Podrucja, _ = h.users.ListAreas(data.Sektor) // bez područja gumb vidi samo uprava sektora
 		data.SmijeUrediti = svc.SmijeDodatiSkladiste(data.Permissions, data.Sektor, data.Podrucja)
 	}

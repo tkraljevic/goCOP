@@ -70,3 +70,17 @@ func TestSektoriPracenjaLetve(t *testing.T) {
 		t.Errorf("bez popisa područja: %v", got)
 	}
 }
+
+// Mjesta: zadani sektori i područja zajedno s praćenjem i sektorima
+// upisanih područja, bez praznih i dvojnika
+func TestMjestaPracenja(t *testing.T) {
+	sektorPodrucja := map[int]string{1: "P", 3: "Q"}
+	p := Pracenje{Sektori: []string{"R", "P"}, Podrucja: []int{3, 9}}
+	sektori, podrucja := p.Mjesta([]string{"P", ""}, []int{1, 0, 1}, sektorPodrucja)
+	if !reflect.DeepEqual(sektori, []string{"P", "Q", "R"}) || !reflect.DeepEqual(podrucja, []int{1, 3, 9}) {
+		t.Errorf("mjesta: %v, %v", sektori, podrucja)
+	}
+	if s, a := (Pracenje{}).Mjesta(nil, nil, nil); s != nil || a != nil {
+		t.Errorf("bez ičega: %v, %v", s, a)
+	}
+}

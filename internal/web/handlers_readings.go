@@ -8,6 +8,7 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -613,28 +614,16 @@ func (h *ReadingsHandler) slozPopis(data *ReadingsOverviewData, q url.Values, sh
 	data.URLKarte = adresaKarteLetava(shown)
 }
 
+// gaugeInSector: letva ili objekt je u sektoru. Objekt ima matični sektor,
+// a obje vrste i popis sektora koji ih prate (Pracenje.Mjesta u pregledu).
 func gaugeInSector(g models.GaugeSummary, sectorID string) bool {
-	if g.StructureID != "" {
-		return g.SectorID == sectorID
-	}
-	for _, id := range g.SectorIDs {
-		if id == sectorID {
-			return true
-		}
-	}
-	return false
+	return sectorID != "" && (g.SectorID == sectorID || slices.Contains(g.SectorIDs, sectorID))
 }
 
+// gaugeInArea: letva ili objekt je u branjenom području, matičnom ili onom
+// koje ga prati
 func gaugeInArea(g models.GaugeSummary, areaID int) bool {
-	if g.StructureID != "" {
-		return g.AreaID == areaID
-	}
-	for _, id := range g.AreaIDs {
-		if id == areaID {
-			return true
-		}
-	}
-	return false
+	return areaID > 0 && (g.AreaID == areaID || slices.Contains(g.AreaIDs, areaID))
 }
 
 // gauge učitava letvu iz putanje ili upita: postaju ili objekt

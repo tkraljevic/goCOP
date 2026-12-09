@@ -582,7 +582,7 @@ type FiltarPrometa struct {
 	VrstaID     string
 	JournalID   string
 	VezaID      string
-	Zahvat      string // vrsta prometa (Promet*)
+	Zahvat      string   // vrsta prometa (Promet*)
 	Veze        []string // redci ovih poteza
 	Od, Do      *time.Time
 	Limit       int
