@@ -588,9 +588,9 @@ func (h *StationsHandler) ShowStationForm(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	// Registar vodotoka za pridruživanje. Popis je potreban tek pri uređivanju
-	// postojeće postaje: nova još nema identifikator na koji bi se veza vezala.
-	if data.IsEdit && h.watercourseService != nil {
+	// Registar vodotoka za pridruživanje. Uređivanje ga sprema zasebnim
+	// obrascem, a nova letva u istom upisu (vodotokIzRegistra).
+	if h.watercourseService != nil {
 		if waters, err := h.watercourseService.ListWatercourses(r.Context(), "", "", false); err == nil {
 			data.WaterRegistry = waters
 		}
