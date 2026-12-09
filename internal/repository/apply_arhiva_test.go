@@ -37,7 +37,7 @@ func ispravakZa(t *testing.T, id, versionID string, izmijenjeno time.Time, vrije
 // naTrenutku vraća identitete zapisa koje tablica drži na trenutku probe
 func naTrenutku(t *testing.T, c *cvor, tablica string) []string {
 	t.Helper()
-	rows, err := c.db.Query(`SELECT id FROM `+tablica+` WHERE letva = 'probna' AND velicina = 'vodostaj' AND korak = 'satni'`)
+	rows, err := c.db.Query(`SELECT id FROM ` + tablica + ` WHERE letva = 'probna' AND velicina = 'vodostaj' AND korak = 'satni'`)
 	nuzno(t, err)
 	defer rows.Close()
 	var ids []string

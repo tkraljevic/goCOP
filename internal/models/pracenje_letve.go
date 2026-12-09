@@ -31,6 +31,17 @@ func (p Pracenje) SviSektori(sektorPodrucja map[int]string) []string {
 	return urediSektore(sve)
 }
 
+// Mjesta su svi sektori i branjena područja zapisa: zadani (letvi preko
+// dionica, objektu matični) i oni iz upisanog praćenja, uz sektore upisanih
+// područja (sektorPodrucja: područje → sektor). Bez praznih i dvojnika,
+// poredani. Isto pravilo daje pravo upisa očitanja i skupine Prognoza, pa po
+// njemu Očitanja i Naslovna slažu letve sektora i područja.
+func (p Pracenje) Mjesta(sektori []string, podrucja []int, sektorPodrucja map[int]string) ([]string, []int) {
+	s := append(append([]string{}, sektori...), p.SviSektori(sektorPodrucja)...)
+	a := append(append([]int{}, podrucja...), p.Podrucja...)
+	return urediSektore(s), urediPodrucja(a)
+}
+
 // Uredjeno: bez praznih i dvojnika, poredano; prazan popis je nil, pa ga
 // JSON izostavi
 func (p Pracenje) Uredjeno() Pracenje {

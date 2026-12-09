@@ -1519,7 +1519,7 @@ func opisRezerve(opis string, postaje map[string]models.Station) string {
 	case strings.HasPrefix(opis, "zamjena: "):
 		return velikoSlovo(imena(strings.TrimPrefix(opis, "zamjena: "))) + "."
 	case strings.HasPrefix(opis, "rekonstrukcija: "):
-		return "Rekonstruirano iz susjeda: " + imena(strings.TrimPrefix(opis, "rekonstrukcija: ")) + "."
+		return "Procijenjeno iz susjednih letvi: " + imena(strings.TrimPrefix(opis, "rekonstrukcija: ")) + "."
 	}
 	if t, ima := (pisacUpozorenja{postaje: postaje}).putRacuna(opis); ima {
 		if strings.HasPrefix(opis, uvodRezerve) {
