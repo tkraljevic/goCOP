@@ -99,7 +99,10 @@ func CitajSHMU(html string) ([]Redak, error) {
 		mj, _ := strconv.Atoi(m[2])
 		g, _ := strconv.Atoi(m[3])
 		h, _ := strconv.Atoi(m[4])
-		cm, _ := cijeliBroj(m[6])
+		cm, err := cijeliBroj(m[6])
+		if err != nil {
+			continue
+		}
 		kad := time.Date(g, time.Month(mj), d, h, 0, 0, 0, models.Zagreb)
 		out = append(out, Redak{Kad: kad.UTC(), LevelCm: intPtr(cm)})
 	}

@@ -64,3 +64,26 @@ func TestVodostajIznadTisucuSRazmakom(t *testing.T) {
 		t.Fatalf("hidmet: %+v", r)
 	}
 }
+
+// Broj koji ne stane u cijeli broj nije vodostaj: redak se preskače.
+func TestVodostajPrevelikBrojSePreskace(t *testing.T) {
+	prevelik := "99 999 999 999 999 999 999"
+	sk := `<tbody><tr> <td headers="h_datum_cas" >21.9.2026 07:00</td> <td headers="h_vodny_stav" >` + prevelik + `</td></tr>` +
+		`<tr> <td headers="h_datum_cas" >21.9.2026 06:00</td> <td headers="h_vodny_stav" >265</td></tr>`
+	if r, err := CitajSHMU(sk); err != nil || len(r) != 1 || *r[0].LevelCm != 265 {
+		t.Fatalf("shmu: %+v (%v)", r, err)
+	}
+	rs := strings.Replace(ispisHidmet, "-115</td>", prevelik+"</td>", 1)
+	r, err := CitajHidmet(rs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, x := range r {
+		if *x.LevelCm == 0 || *x.LevelCm > 100000 {
+			t.Fatalf("hidmet: %+v", r)
+		}
+	}
+	if len(r) != 2 {
+		t.Fatalf("hidmet redaka %d", len(r))
+	}
+}

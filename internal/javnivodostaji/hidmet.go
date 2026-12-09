@@ -101,7 +101,10 @@ func CitajHidmet(html string) ([]Redak, error) {
 		g, _ := strconv.Atoi(m[3])
 		h, _ := strconv.Atoi(m[4])
 		min, _ := strconv.Atoi(m[5])
-		cm, _ := cijeliBroj(m[6])
+		cm, err := cijeliBroj(m[6])
+		if err != nil {
+			continue
+		}
 		kad := time.Date(g, time.Month(mj), d, h, min, 0, 0, zonaHidmet)
 		out = append(out, Redak{Kad: kad.UTC(), LevelCm: intPtr(cm)})
 	}
