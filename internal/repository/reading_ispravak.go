@@ -93,11 +93,9 @@ func (r *ReadingRepository) ispadPoslije(ctx context.Context, stationID string, 
 		err = rows.Scan(&t)
 		vremena = append(vremena, t)
 	}
-	if vremena, err = procitano(vremena, rows, err); err != nil {
-		return pocetak, kraj, err
-	}
+	vremena, err = procitano(vremena, rows, err)
 	pocetak, kraj = zadnjiIspad(vremena, od)
-	return pocetak, kraj, nil
+	return pocetak, kraj, err
 }
 
 // zadnjiIspad je zadnji razmak dulji od models.IspadUredjajaSati sati među

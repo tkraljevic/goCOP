@@ -329,4 +329,9 @@ func TestStanjeIspravkaNakonIspada(t *testing.T) {
 	if s, err := readings.StanjeIspravka(ctx, jezero.ID.String(), sada); err != nil || !s.IspadDo.IsZero() || s.CekaRucnoNakonIspada() {
 		t.Errorf("ručno poslije ispada: %+v (%v)", s, err)
 	}
+	prekinut, prekini := context.WithCancel(ctx)
+	prekini()
+	if _, _, err := readings.ispadPoslije(prekinut, jezero.ID.String(), sat(-10)); err == nil {
+		t.Error("prekinuto čitanje ispada nije javilo grešku")
+	}
 }
