@@ -53,7 +53,9 @@ func novaOkolinaOcitanja(t *testing.T) *okolinaOcitanja {
 	citanja := repository.NewReadingRepository(o.baza, knjiga)
 	dionice := service.NewSectionService(repository.NewSectionRepository(o.baza, knjiga), service.NewSSEBroker())
 	o.letve = service.NewStationService(postaje, dionice, service.NewSSEBroker())
-	o.ocitanja = service.NewReadingService(citanja, postaje, repository.NewStructureRepository(o.baza, knjiga), dionice, nil)
+	// registar područja daje sektor područja koje letvu prati (Daleko: 92 → P)
+	ustroj := service.NewUserService(repository.NewUserRepository(o.baza, knjiga), nil, service.NewSSEBroker())
+	o.ocitanja = service.NewReadingService(citanja, postaje, repository.NewStructureRepository(o.baza, knjiga), dionice, ustroj)
 
 	o.ravnica = o.letva(t, postaje, models.Station{Code: "p-ravnica", Name: "Ravnica", Watercourse: "Ravna", Stationing: "rkm 12+300",
 		ZeroDatumNew: new(91.25), ZeroDatum: new(91.5), ZeroDatumBaltic: new(91.75), ZeroDatumBalticSystem: "MNT",
