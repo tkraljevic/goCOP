@@ -221,4 +221,8 @@ func TestIspravakOd(t *testing.T) {
 	if c := ispravakOd(models.StanjeIspravka{}, drugi); c != nil {
 		t.Errorf("bez ispravka %+v", c)
 	}
+	// očitanje bez ispravka: vrijednost uređaja je sam vodostaj
+	if v := vrijednostUredjaja(models.Reading{LevelCm: new(150)}); v != 150 {
+		t.Errorf("uređaj bez ispravka %d", v)
+	}
 }
