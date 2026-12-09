@@ -390,7 +390,11 @@ func (h *StationsHandler) HandleCreateStationAPI(w http.ResponseWriter, r *http.
 		return
 	}
 	station := form.toStation()
-	if err := h.unesiLetvu(ctx, perms, &station, form.SectionCode); err != nil {
+	err = h.vodotokIzRegistra(ctx, &station, form.WatercourseCode)
+	if err == nil {
+		err = h.unesiLetvu(ctx, perms, &station, form.SectionCode)
+	}
+	if err != nil {
 		if wantsPage(r) {
 			redirectWith(w, r, "/stations/new", "error", err.Error())
 			return
@@ -610,6 +614,7 @@ type stationForm struct {
 	Code                  string `json:"code"`
 	Name                  string `json:"name"`
 	Watercourse           string `json:"watercourse"`
+	WatercourseCode       string `json:"watercourse_code"` // vodotok iz registra; samo za novu letvu
 	WaterArea             string `json:"water_area"`
 	Stationing            string `json:"stationing"`
 	ZeroDatum             string `json:"zero_datum"`
@@ -683,6 +688,7 @@ func decodeStationForm(r *http.Request) (stationForm, error) {
 	form.Code = r.FormValue("code")
 	form.Name = r.FormValue("name")
 	form.Watercourse = r.FormValue("watercourse")
+	form.WatercourseCode = r.FormValue("watercourse_code")
 	form.WaterArea = r.FormValue("water_area")
 	form.Stationing = r.FormValue("stationing")
 	form.ZeroDatum = r.FormValue("zero_datum")
@@ -933,6 +939,29 @@ func (h *StationsHandler) unesiLetvu(ctx context.Context, perms *models.UserPerm
 		return err
 	}
 	return h.stationService.CreateStation(ctx, perms, st, dionica)
+}
+
+// vodotokIzRegistra veže novu letvu na vodotok iz registra: šifra, naziv
+// vode iz registra i izvor „potvrda operatera”, kao ručni odabir na
+// uređivanju (SetStationWatercourse), ali u istom upisu letve. Bez odabira
+// ostaje upisani naziv.
+func (h *StationsHandler) vodotokIzRegistra(ctx context.Context, st *models.Station, code string) error {
+	code = strings.TrimSpace(code)
+	if code == "" {
+		return nil
+	}
+	if h.watercourseService == nil {
+		return fmt.Errorf("registar vodotoka nije dostupan, pa letva nije upisana; upiši samo naziv vode")
+	}
+	water, err := h.watercourseService.GetWatercourse(ctx, code)
+	if err != nil {
+		return err
+	}
+	if water == nil {
+		return fmt.Errorf("vodotoka %q nema u registru, pa letva nije upisana; odaberi vodotok s popisa", code)
+	}
+	st.WatercourseCode, st.Watercourse, st.WatercourseSource = water.Code, water.Name, models.WatercourseFromOperator
+	return nil
 }
 
 // spremiLetvu provjeri adresu javne stranice, pa spremi izmjenu letve
