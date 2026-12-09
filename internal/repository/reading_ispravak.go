@@ -50,25 +50,28 @@ func (r *ReadingRepository) StanjeIspravka(ctx context.Context, stationID string
 		return s, err
 	}
 	s.PomakCm = int(pomak.Int64)
-	pocetak := sada.AddDate(0, 0, -10)
-	err = r.db.QueryRowContext(ctx, `SELECT measured_at, level_cm FROM readings
-		WHERE station_id = ? AND source = ? AND level_cm IS NOT NULL AND measured_at >= ?
-		ORDER BY measured_at DESC LIMIT 1`, stationID, models.ReadingSourceManual, pocetak.UTC()).Scan(&s.RucnoKad, &s.RucnoCm)
-	switch {
-	case err == sql.ErrNoRows:
-		err = nil
-	case err != nil:
-		return s, err
-	default:
-		if s.SirovoCm, s.ImaRucno, err = r.uredjajUz(ctx, stationID, s.RucnoKad); err != nil {
-			return s, err
-		}
-		pocetak = s.RucnoKad
-	}
-	if s.PomakCm != 0 {
+	pocetak, err := r.zadnjeRucno(ctx, stationID, sada, &s)
+	if err == nil && s.PomakCm != 0 {
 		s.IspadOd, s.IspadDo, err = r.ispadPoslije(ctx, stationID, pocetak)
 	}
 	return s, err
+}
+
+// zadnjeRucno upisuje u stanje zadnje ručno očitanje iz zadnjih deset dana i
+// vrijednost uređaja uz njega. Vraća od kada se traži ispad: od tog ručnog,
+// a bez njega od početka deset dana.
+func (r *ReadingRepository) zadnjeRucno(ctx context.Context, stationID string, sada time.Time, s *models.StanjeIspravka) (time.Time, error) {
+	pocetak := sada.AddDate(0, 0, -10)
+	err := r.db.QueryRowContext(ctx, `SELECT measured_at, level_cm FROM readings
+		WHERE station_id = ? AND source = ? AND level_cm IS NOT NULL AND measured_at >= ?
+		ORDER BY measured_at DESC LIMIT 1`, stationID, models.ReadingSourceManual, pocetak.UTC()).Scan(&s.RucnoKad, &s.RucnoCm)
+	if err == sql.ErrNoRows {
+		return pocetak, nil
+	}
+	if err == nil {
+		s.SirovoCm, s.ImaRucno, err = r.uredjajUz(ctx, stationID, s.RucnoKad)
+	}
+	return s.RucnoKad, err
 }
 
 // ispadPoslije je zadnji ispad mjernog uređaja kojem je kraj poslije trenutka
@@ -84,18 +87,28 @@ func (r *ReadingRepository) ispadPoslije(ctx context.Context, stationID string, 
 		return pocetak, kraj, err
 	}
 	defer rows.Close()
-	var prethodno time.Time
-	for rows.Next() {
+	var vremena []time.Time
+	for err == nil && rows.Next() {
 		var t time.Time
-		if err := rows.Scan(&t); err != nil {
-			return pocetak, kraj, err
-		}
-		if !prethodno.IsZero() && t.After(od) && t.Sub(prethodno) > models.IspadUredjajaSati*time.Hour {
-			pocetak, kraj = prethodno, t
-		}
-		prethodno = t
+		err = rows.Scan(&t)
+		vremena = append(vremena, t)
 	}
-	return pocetak, kraj, rows.Err()
+	if vremena, err = procitano(vremena, rows, err); err != nil {
+		return pocetak, kraj, err
+	}
+	pocetak, kraj = zadnjiIspad(vremena, od)
+	return pocetak, kraj, nil
+}
+
+// zadnjiIspad je zadnji razmak dulji od models.IspadUredjajaSati sati među
+// vremenima (redom) koji završava poslije trenutka od.
+func zadnjiIspad(vremena []time.Time, od time.Time) (pocetak, kraj time.Time) {
+	for i := 1; i < len(vremena); i++ {
+		if vremena[i].After(od) && vremena[i].Sub(vremena[i-1]) > models.IspadUredjajaSati*time.Hour {
+			pocetak, kraj = vremena[i-1], vremena[i]
+		}
+	}
+	return pocetak, kraj
 }
 
 // uredjajUz je vrijednost mjernog uređaja najbliža zadanom trenutku, unutar

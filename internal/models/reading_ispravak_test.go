@@ -1,6 +1,9 @@
 package models
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 // Ispravljeno očitanje kaže što je pokazao uređaj i za koliko je ispravljeno;
 // neispravljeno ne kaže ništa.
@@ -53,5 +56,17 @@ func TestStanjeIspravka(t *testing.T) {
 	rub := StanjeIspravka{PomakCm: -NajveciIspravak, ImaRucno: true, RucnoCm: 100, SirovoCm: 100 + NajveciIspravak}
 	if rub.PrevelikaRazlika() || rub.PrevelikIspravak() || !(StanjeIspravka{PomakCm: NajveciIspravak + 1}).PrevelikIspravak() {
 		t.Errorf("na granici: %+v", rub)
+	}
+	// ispravak od prije ispada čeka ručno poslije ispada (izmišljeni brojevi)
+	od, do := time.Date(2026, 12, 7, 21, 0, 0, 0, time.UTC), time.Date(2026, 12, 8, 4, 0, 0, 0, time.UTC)
+	ispad := StanjeIspravka{PomakCm: -30, IspadOd: od, IspadDo: do}
+	if !ispad.CekaRucnoNakonIspada() || ispad.TekstNakonIspada() != "Uređaj nije javljao od 7. 12. u 22:00 do 8. 12. u 05:00, "+
+		"pa ispravak od prije ispada čeka potvrdu. Prvo ručno očitanje poslije ispada odmah postavlja novi ispravak." {
+		t.Errorf("nakon ispada: %q", ispad.TekstNakonIspada())
+	}
+	for _, s := range []StanjeIspravka{{PomakCm: -30}, {IspadOd: od, IspadDo: do}, {PomakCm: -NajveciIspravak - 1, IspadOd: od, IspadDo: do}} {
+		if s.CekaRucnoNakonIspada() || s.TekstNakonIspada() != "" {
+			t.Errorf("ne čeka ručno nakon ispada: %+v", s)
+		}
 	}
 }
