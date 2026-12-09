@@ -290,7 +290,7 @@ func (d *razdiobaRazina) napomene(pojasi []Pojas) []string {
 	var out []string
 	for i := 0; i+1 < len(d.cvorovi); i++ {
 		if !slices.ContainsFunc(pojasi, func(p Pojas) bool { return p.Od == d.cvorovi[i] }) {
-			out = append(out, fmt.Sprintf("Razina od %.0f do %.0f nema račun: premalo je sati u kojima su izmjereni svi ulazi. Na njoj računa susjedna razina.",
+			out = append(out, fmt.Sprintf("Razina od %.0f do %.0f nema svoj račun: premalo je sati u kojima su izmjerene sve letve iz kojih se računa. Za tu vodu vrijedi račun susjedne razine.",
 				d.cvorovi[i], d.cvorovi[i+1]))
 		}
 	}

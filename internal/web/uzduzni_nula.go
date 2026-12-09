@@ -246,7 +246,7 @@ func (n *NulaProfila) nulaToka(voda string, letve []string, nizovi map[string]ma
 	for i, l := range letve {
 		niz := nizovi[l]
 		if od, cm, ok := stojiOd(niz); ok && !susjediMiruju(letve, i, nizovi, stoje, od, satiNiza(niz)[len(niz)-1]) {
-			n.Razlog[l] = fmt.Sprintf("mjerni uređaj stoji na %.0f cm od %s, a susjedne letve se miču", cm, odSata(od))
+			n.Razlog[l] = fmt.Sprintf("mjerni uređaj od %s stalno pokazuje %.0f cm, a na susjednim letvama voda se mijenja", odSata(od), cm)
 			continue
 		}
 		pocetak, razlog := pocetakNule(letve, i, nizovi, stoje, danH)
@@ -271,7 +271,7 @@ func (n *NulaProfila) nulaToka(voda string, letve []string, nizovi map[string]ma
 		if m, ok := medijanSati(dio); ok {
 			n.Cm[l] = m
 		} else {
-			n.Razlog[l] = "premalo mjerenja za nulu"
+			n.Razlog[l] = "premalo mjerenja da bi se letva prikazala na profilu"
 		}
 	}
 }
@@ -283,16 +283,20 @@ func (n *NulaProfila) nulaToka(voda string, letve []string, nizovi map[string]ma
 func pocetakNule(letve []string, i int, nizovi map[string]map[int64]float64, stoje map[string]bool, danH int64) (int64, string) {
 	niz := nizovi[letve[i]]
 	pocetak := satiNiza(niz)[0]
-	razlog := fmt.Sprintf("mjerenja tek od %s; nula čeka %d dana mjerenja", odSata(pocetak), NulaNajmanjeDana)
+	razlog := fmt.Sprintf("mjeri tek od %s, pa će na profilu biti kad skupi %d dana mjerenja", odSata(pocetak), NulaNajmanjeDana)
 	if p, ok := zadnjiPrekid(niz); ok {
 		pocetak = p.Do
-		razlog = fmt.Sprintf("nakon prekida mjerenja %s–%s vodostaj je %+.0f cm drukčiji; nula čeka %d dana novih mjerenja",
-			odSata(p.Od), odSata(p.Do), p.Skok, NulaNajmanjeDana)
+		smjer := "više"
+		if p.Skok < 0 {
+			smjer = "manje"
+		}
+		razlog = fmt.Sprintf("mjerni uređaj nije mjerio od %s do %s, a otad pokazuje %.0f cm %s. Na profil se vraća kad skupi %d dana novih mjerenja",
+			odSata(p.Od), odSata(p.Do), math.Abs(p.Skok), smjer, NulaNajmanjeDana)
 	}
 	if s, ok := zadnjeStajanje(niz); ok && s.Nakon > pocetak && !susjediMiruju(letve, i, nizovi, stoje, s.Od, s.Do) {
 		pocetak = s.Nakon
-		razlog = fmt.Sprintf("mjerni uređaj je stajao na %.0f cm do %s, a susjedne letve su se micale; nula čeka %d dana novih mjerenja",
-			s.Cm, odSata(s.Do), NulaNajmanjeDana)
+		razlog = fmt.Sprintf("mjerni uređaj je do %s stalno pokazivao %.0f cm, a na susjednim letvama voda se mijenjala. Na profil se vraća kad skupi %d dana novih mjerenja",
+			odSata(s.Do), s.Cm, NulaNajmanjeDana)
 	}
 	if pocetak > danH-NulaNajmanjeDana*24 {
 		return 0, razlog

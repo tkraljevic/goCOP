@@ -206,6 +206,8 @@ func savjetSuzenja(ime string) string {
 		return "kraće razdoblje (from/to) ili manji limit"
 	case "list_events":
 		return "manji limit, filtar ili kraće razdoblje (from/to)"
+	case "list_bug_reports":
+		return "manji limit, stanje (state), vrsta (kind) ili since"
 	}
 	return "upit, voda, područje ili kraće razdoblje"
 }
@@ -213,7 +215,7 @@ func savjetSuzenja(ime string) string {
 // NajviseRezultata je najveći rezultat jednog alata na /mcp, u bajtovima
 // JSON-a. To je zadnja obrana za sve alate: čuva model i računalo od
 // rezultata bez kraja. Alat čiji popis uredan upit može napuhati preko nje
-// skrati se sam (get_readings i list_events, staneNajvise).
+// skrati se sam (get_readings, list_events i list_bug_reports, staneNajvise).
 const NajviseRezultata = 64 << 10
 
 // rezultatAlata je odgovor alata kao jedan tekst

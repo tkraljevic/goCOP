@@ -26,7 +26,8 @@ pokriveni testovima: razmjena, arhiva, prognoza, uvozi, prijava i ovlasti,
 akti i stanje obrane. Najsloženiji dio, primjena podataka primljenih s
 drugih računala, već je podijeljen. Ostale najsloženije funkcije
 razdvajaju se jedna po jedna, uz testove prije svake izmjene i bez promjene
-ponašanja. Cilj je pokrivenost cijelog koda od 85 %.
+ponašanja. Cilj od 85 % pokrivenosti cijelog koda je dostignut: mjerenje od
+9. 12. 2026. pokazuje 93,3 %.
 
 Zašto: kod mora biti čitljiv onome tko ga mijenja, inače svaka izmjena nosi
 rizik. Automatska provjera ne pušta izmjenu koja pogoršava izmjereno stanje.
@@ -65,7 +66,8 @@ podatke kroz jedno računalo.
 
 ## 3. Proširenja
 
-Ovo je glavni posao sada. Prema Odlukama (29. 10. 2026.) ide ovim redom:
+Veći dio ovog koraka je gotov. Prema Odlukama (29. 10. 2026.) išlo je ovim
+redom:
 
 1. karte, tako da većina onoga što program vodi ima svoje mjesto na karti;
 2. sređivanje dionica sektora B. U 0.0.46-alfa objekt bez nasipa stoji uz
@@ -76,16 +78,22 @@ Ovo je glavni posao sada. Prema Odlukama (29. 10. 2026.) ide ovim redom:
    prijenos se usput dorađuju i funkcije tog ekrana. Prva je prenesena
    stranica prijave (0.0.45-alfa), a zadnja Administracija (0.0.60-alfa).
 
+Uz to su izašli propisi s pročišćenim tekstom (od 0.0.70-alfa), procjena
+leda na Dunavu i Dravi s aktima o obrani od leda (od 0.0.73-alfa) i snijeg
+u prognozi (0.0.67-alfa).
+
 Proširenja su:
 
-- Prognoza po branjenim područjima i vodotocima. Model prognoze vodi se po
-  branjenom području, a gleda se i po vodotoku. Administrator ga mijenja u
-  postavkama, bez novog izdanja programa: od kojih se letvi računa koja
-  letva, rezervne letve, računa li se letva u protoku ili u vodostaju,
-  brzinu putovanja vala za nisku i za visoku vodu i ostalo što je danas
-  upisano u program. Promjena se prije primjene isproba na arhivi. Uz to
-  dolazi ispravak prognoze koji uči koliko model griješi pri kojem stanju
-  vode. Danas je ispravak jedan broj po letvi, pa ne vidi da model na
+- Prognoza po branjenim područjima i vodotocima. Dio je gotov
+  (0.0.62-alfa): stranica Model prognoze pokazuje vodotoke po sektorima, a
+  globalni administrator na stranici Računi letvi, bez novog izdanja
+  programa, slaže račun letve: ulaze, rezerve, razine vode i kašnjenje.
+  Račun se prije primjene isproba unatrag na arhivi i uspoređuje sa zadnjim
+  mjerenjem. Od 0.0.69-alfa računalo koje izdaje prognozu svake subote samo
+  pripremi satni lanac, isproba ga i primijeni samo ako nije lošiji.
+
+  Još dolazi ispravak prognoze koji uči koliko model griješi pri kojem
+  stanju vode. Danas je ispravak jedan broj po letvi, pa ne vidi da model na
   vrlo niskoj vodi griješi drukčije nego na srednjoj. Ispravak se uči na
   jednim valovima, a ispituje na drugima, koje nije vidio.
 - Ustave i crpne stanice. Dio je gotov (0.0.48-alfa do 0.0.72-alfa):
@@ -130,7 +138,9 @@ podataka. Uz to dvije stvari za izvore podataka, jer će ih biti još, a
 postojeći mijenjaju svoje stranice:
 
 - upozorenje kad izvor šuti, na primjer „ARSO ne javlja nove podatke od 6
-  sati”, s rokom prema tome koliko često taj izvor inače javlja;
+  sati”, s rokom prema tome koliko često taj izvor inače javlja. Prvi dio
+  postoji od 0.0.64-alfa: kad izvor dvaput zaredom ne odgovori, njegove
+  letve idu ravno na rezervu;
 - kratak opis svakog izvora na jednom mjestu: odakle dolazi, koliko
   često, pod kojom licencom i tko je kontakt.
 
@@ -177,7 +187,12 @@ sročeno od teksta. S priručnicima program izlazi kao beta.
 Digitalni pomoćnik u programu. Prvi dio postoji od 0.0.72-alfa: program s
 modelom, izvan goCOP-a, čita goCOP preko MCP-a u ime jednog korisnika,
 samo s njegovim pravima i samo čitanjem (ključ se izrađuje u Profilu, pod
-Ključevi za pomoćnika). Ugrađeni pomoćnik pomaže na četiri načina:
+Ključevi za pomoćnika). Od tada su dodani alati za propise, prognozu leda,
+kišu i snijeg, a alati kažu koliko je staro zadnje očitanje. Od
+0.0.81-alfa globalni administrator pitanje poslano kukcem, s odgovorom,
+može uvrstiti u Najčešća pitanja i izvesti ga za učenje pomoćnika.
+
+Ugrađeni pomoćnik pomaže na četiri načina:
 
 - odgovara kako se što radi, samo iz priručnika, uz poveznicu na odjeljak,
   a kad odgovora nema, kaže da ne zna;
@@ -227,11 +242,12 @@ gotovi prije nego program izađe iz alfa faze:
 - Probu obnove iz sigurnosne kopije na čistom Windows računalu.
 - Potpis programa za Windows. Prijava je poslana i čeka odgovor; kako će
   potpis raditi, piše u [pravilima potpisivanja](CODE_SIGNING.md).
-- Manje mjesta na disku, bez gubitka ijednog podatka: zbijanje starijih
-  izdanja prognoze, sažete kopije baze prije nadogradnje i manji PDF-ovi.
-  Prema procjeni to otprilike udvostručuje vijek diska. Pospremanje starih
-  očitanja iz knjige na svim računalima veći je posao i stoji pod „Poslije:
-  službeni zapisi i arhiva”.
+- Manje mjesta na disku, bez gubitka ijednog podatka. Veći dio je gotov:
+  stara izdanja prognoze prorjeđuju se oko dana događaja, baze se noću same
+  sažmu, PDF-ovi su manji (0.0.76-alfa), a svako računalo briše iz svoje
+  baze javna očitanja starija od 90 dana koja njegova arhiva drži
+  (0.0.78-alfa). Brisanje očitanja na svim računalima odjednom veći je
+  posao i stoji pod „Poslije: službeni zapisi i arhiva”.
 
 ## Poslije: pouzdanost podataka u mreži
 
@@ -302,5 +318,5 @@ Ovo je smjer, bez redoslijeda unutar popisa:
   odmah. Nešto se uključuje i tek nakon nadogradnje svih računala, na
   primjer kvačica ugroženog područja uz nasip iz 0.0.46-alfa: stariji
   program je pri spremanju dionice ne čuva (Odluke (29. 10. 2026.)).
-- Odluke na koje se plan oslanja zapisane su po datumu u dokumentu
-  [Odluke](odluke.md).
+- Odluke na koje se plan oslanja vodi tim izvan javnog repozitorija. Plan i
+  kod na njih upućuju datumom, npr. Odluke (29. 10. 2026.).
