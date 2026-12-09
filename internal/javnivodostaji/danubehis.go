@@ -9,6 +9,11 @@
 //
 // Vrijeme je u zoni Europe/Vienna, istoj kao naša.
 //
+// Protok postaje (Current river discharge) je na istoj stranici uz upit
+// ?symbol[Q]=Q. Čita se uz vodostaj, kad ga postaja ima; slovačke postaje
+// (SHMÚ) se preko DanubeHIS-a ne daju preuzeti ni s prijavom, pa se njihovi
+// satni vodostaji i protoci skupljaju ovako, sat po sat (Odluke (9. 12. 2026.)).
+//
 // Mađarskim letvama služi kao rezerva: vizugy.hu zna satima stati za sve
 // postaje odjednom (29. i 30. 9. 2026. od 18 h, pa od 2 h), a DanubeHIS iste
 // brojke ima sat-dva iza mjerenja. Podaci su sirovi (licenca CC BY-NC-SA 4.0,
@@ -35,9 +40,16 @@ const AdresaDanubeHISPostaje = "https://www.danubehis.org/results/"
 
 var (
 	reDanubeHISPostaja = regexp.MustCompile(`(?i)^/results/([A-Z]{2}[0-9A-Z]+_HYDRO)(?:/|$)`)
-	reDanubeHISRedak   = regexp.MustCompile(
-		`(?s)views-field-time"\s*>\s*(\d{4}-\d{2}-\d{2} \d{2}:\d{2})\s*</td>\s*<td[^>]*views-field-value[^>]*>\s*(-?\d+(?:\.\d+)?)\s*</td>\s*<td[^>]*views-field-unit"\s*>\s*cm\s*</td>\s*<td[^>]*views-field-description"\s*>\s*Current water level`)
+	reDanubeHISRedak   = redakDanubeHIS("cm", "Current water level")
+	reDanubeHISProtok  = redakDanubeHIS("m³/s", "Current river discharge")
 )
+
+// redakDanubeHIS je redak tablice rezultata zadane jedinice i opisa: vrijeme
+// u jednoj ćeliji, vrijednost u sljedećoj.
+func redakDanubeHIS(jedinica, opis string) *regexp.Regexp {
+	return regexp.MustCompile(`(?s)views-field-time"\s*>\s*(\d{4}-\d{2}-\d{2} \d{2}:\d{2})\s*</td>\s*<td[^>]*views-field-value[^>]*>\s*(-?\d+(?:\.\d+)?)\s*</td>\s*<td[^>]*views-field-unit"\s*>\s*` +
+		regexp.QuoteMeta(jedinica) + `\s*</td>\s*<td[^>]*views-field-description"\s*>\s*` + regexp.QuoteMeta(opis))
+}
 
 // RezervaDanubeHIS su mađarske letve i njihove oznake na DanubeHIS-u. Kad
 // vizugy.hu kasni, sati koji letvi nedostaju uzimaju se odande.
@@ -85,26 +97,70 @@ func AdresaDanubeHIS(oznaka string) string {
 	return AdresaDanubeHISPostaje + strings.ToUpper(oznaka) + "/h"
 }
 
-// Ocitanja čita zadnje satne vodostaje postaje s adrese, najstarije prvo.
-// Iz adrese se uzima samo oznaka postaje; stranica se čita s danubehis.org.
+// AdresaDanubeHISProtok je stranica satnih protoka zadane postaje
+func AdresaDanubeHISProtok(oznaka string) string {
+	return AdresaDanubeHISPostaje + strings.ToUpper(oznaka) + upitProtoka
+}
+
+const upitProtoka = "?symbol%5BQ%5D=Q"
+
+// Ocitanja čita zadnje satne vodostaje postaje s adrese, najstarije prvo, i
+// uz njih protok kad ga postaja ima. Iz adrese se uzima samo oznaka postaje;
+// stranica se čita s danubehis.org.
 func (d DanubeHIS) Ocitanja(ctx context.Context, adresa string) ([]Redak, error) {
 	oznaka := PostajaDanubeHISIzAdrese(adresa)
 	if oznaka == "" {
 		return nil, fmt.Errorf("adresa nema oznaku postaje (…/results/XX…_HYDRO)")
 	}
-	adresa = AdresaDanubeHIS(oznaka)
+	vodostaji, protoci := AdresaDanubeHIS(oznaka), AdresaDanubeHISProtok(oznaka)
 	if d.Base != "" {
-		adresa = d.Base + "/results/" + oznaka + "/h"
+		vodostaji, protoci = d.Base+"/results/"+oznaka+"/h", d.Base+"/results/"+oznaka+upitProtoka
 	}
 	c := d.Client
 	if c == nil {
 		c = &Client{}
 	}
-	b, err := c.dohvati(ctx, adresa)
+	b, err := c.dohvati(ctx, vodostaji)
 	if err != nil {
 		return nil, err
 	}
-	return CitajDanubeHIS(string(b))
+	out, err := CitajDanubeHIS(string(b))
+	if err != nil {
+		return nil, err
+	}
+	// protok je dodatak: kad ga postaja nema ili se stranica ne javi,
+	// vodostaj i dalje vrijedi
+	if b, err := c.dohvati(ctx, protoci); err == nil {
+		dodajProtokDanubeHIS(out, CitajDanubeHISProtok(string(b)))
+	}
+	return out, nil
+}
+
+// CitajDanubeHISProtok čita protoke s tablice rezultata, po punom satu (UTC,
+// unix sekunde).
+func CitajDanubeHISProtok(html string) map[int64]float64 {
+	out := map[int64]float64{}
+	for _, m := range reDanubeHISProtok.FindAllStringSubmatch(html, -1) {
+		kad, err := time.ParseInLocation("2006-01-02 15:04", m[1], models.Zagreb)
+		if err != nil || kad.Minute() != 0 {
+			continue
+		}
+		if q, err := strconv.ParseFloat(m[2], 64); err == nil && q >= 0 {
+			out[kad.Unix()] = q
+		}
+	}
+	return out
+}
+
+// dodajProtokDanubeHIS upisuje protok uz vodostaj istog sata.
+func dodajProtokDanubeHIS(redci []Redak, protoci map[int64]float64) {
+	for i := range redci {
+		if q, ok := protoci[redci[i].Kad.Unix()]; ok {
+			redci[i].FlowM3s = floatPtr(q)
+			redci[i].FlowMetoda = models.FlowMethodKrivulja
+			redci[i].FlowBiljeska = "preračunat iz vodostaja krivuljom službe, s " + PodrijetloDanubeHIS
+		}
+	}
 }
 
 // CitajDanubeHIS čita tablicu rezultata; zadržava samo trenutne vodostaje.

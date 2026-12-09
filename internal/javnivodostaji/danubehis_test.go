@@ -1,6 +1,10 @@
 package javnivodostaji
 
 import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -64,5 +68,39 @@ func TestPostajaDanubeHISIzAdrese(t *testing.T) {
 	}
 	if AdresaDanubeHIS("hu442522_hydro") != "https://www.danubehis.org/results/HU442522_HYDRO/h" {
 		t.Fatal(AdresaDanubeHIS("hu442522_hydro"))
+	}
+}
+
+// Protok se čita s iste stranice uz upit ?symbol[Q]=Q i upisuje uz vodostaj
+// istog sata (izmišljeni brojevi). Kad stranica protoka ne odgovori,
+// vodostaji i dalje stižu, bez protoka.
+func TestDanubeHISVodostajIProtok(t *testing.T) {
+	protokPada := false
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/results/SK1234_HYDRO/h":
+			_, _ = w.Write([]byte(danubeHISUzorak))
+		case r.URL.Path == "/results/SK1234_HYDRO" && r.URL.Query().Get("symbol[Q]") == "Q" && !protokPada:
+			_, _ = w.Write([]byte(strings.ReplaceAll(danubeHISUzorak, "2026-09-30 07:00", "2026-09-30 08:00")))
+		default:
+			http.Error(w, "nema", http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+	d := DanubeHIS{Client: &Client{HTTP: srv.Client()}, Base: srv.URL}
+	redci, err := d.Ocitanja(context.Background(), "https://www.danubehis.org/results/SK1234_HYDRO")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(redci) != 2 || redci[0].FlowM3s != nil || redci[1].FlowM3s == nil || *redci[1].FlowM3s != 590 ||
+		redci[1].FlowMetoda != "KRIVULJA" || !strings.Contains(redci[1].FlowBiljeska, "danubehis.org") {
+		t.Fatalf("redci %+v", redci)
+	}
+	protokPada = true
+	if redci, err = d.Ocitanja(context.Background(), "https://www.danubehis.org/results/SK1234_HYDRO"); err != nil || len(redci) != 2 || redci[1].FlowM3s != nil {
+		t.Fatalf("bez protoka: %+v (%v)", redci, err)
+	}
+	if AdresaDanubeHISProtok("sk1234_hydro") != "https://www.danubehis.org/results/SK1234_HYDRO?symbol%5BQ%5D=Q" {
+		t.Fatal(AdresaDanubeHISProtok("sk1234_hydro"))
 	}
 }
