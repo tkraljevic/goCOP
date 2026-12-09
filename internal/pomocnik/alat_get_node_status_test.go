@@ -32,11 +32,11 @@ func stanjeProbe() *peers.Status {
 	p1.State.LastOK = &ok
 	p2 := peers.PeerStatus{Peer: peers.Peer{Name: "Teren"}, Reachability: "offline", Backlog: 40, RazlicitProgram: true,
 		MemberProblem: "nema potvrde članstva"}
-	p2.State.LastOK, p2.State.Fails, p2.State.LastError = &staro, 5, "veza odbijena, token=tajna123"
+	p2.State.LastOK, p2.State.Fails, p2.State.LastError = &staro, 5, "dial tcp 100.101.102.103:7443: veza odbijena, token=tajna123"
 	p2.Program = "0.0.1"
 	return &peers.Status{NodeName: "Probno računalo", Program: "0.0.9", Gradnja: "0.0.9 (proba)", Online: 1, Total: 2,
 		LastOK: &ok, Peers: []peers.PeerStatus{p1, p2, {Peer: peers.Peer{Name: "Novo"}, Reachability: "never"}},
-		Alerts: []string{"Teren zaostaje"}}
+		Alerts: []string{"Teren zaostaje (100.64.0.7)"}}
 }
 
 func izvoriRacunalaProbe(st *peers.Status, dnevnik string) IzvoriRacunala {
@@ -57,7 +57,7 @@ func TestGetNodeStatus(t *testing.T) {
 	dnevnik := filepath.Join(t.TempDir(), "gocop.log")
 	if err := os.WriteFile(dnevnik, []byte("2026/12/04 09:00:00 razmjena: greška stara dva dana\n"+
 		"2026/12/05 08:00:00 prognoza: izdanje gotovo\n"+
-		"2026/12/05 09:00:00 razmjena: Teren nije uspio, lozinka=tajna Bearer abc.def\n"+
+		"2026/12/05 09:00:00 razmjena: Teren nije uspio na [fd7a:115c:a1e0::1]:7443, lozinka=tajna Bearer abc.def\n"+
 		"2026/12/05 10:00:00 karta: preskačem pločicu\n"+
 		"nastavak bez vremena: error\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -77,12 +77,13 @@ func TestGetNodeStatus(t *testing.T) {
 
 	// administrator vidi i računala u mreži i dnevnik, bez tajni
 	admin := izvediRacunalo(t, iz, korisnik("admin", true))
-	if len(admin.Network) != 3 || admin.Note != "" || len(admin.Alerts) != 1 {
+	if len(admin.Network) != 3 || admin.Note != "" || len(admin.Alerts) != 1 || admin.Alerts[0] != "Teren zaostaje (…)" {
 		t.Fatalf("administrator: %+v", admin)
 	}
 	teren := admin.Network[1]
 	if teren.Reachability != "nije na mreži" || teren.PendingRecords != 40 || teren.FailsInRow != 5 || !teren.DifferentVersion ||
-		teren.Version != "0.0.1" || teren.MemberProblem == "" || strings.Contains(teren.LastError, "tajna123") {
+		teren.Version != "0.0.1" || teren.MemberProblem == "" || strings.Contains(teren.LastError, "tajna123") ||
+		strings.Contains(teren.LastError, "100.") || strings.Contains(teren.LastError, "7443") {
 		t.Errorf("drugo računalo: %+v", teren)
 	}
 	if admin.Network[0].Reachability != "na mreži" || admin.Network[2].Reachability != "još se nije javilo" ||
@@ -94,6 +95,7 @@ func TestGetNodeStatus(t *testing.T) {
 		t.Fatalf("dnevnik: %+v", l)
 	}
 	if g := l.Lines[0]; g.Kind != vrstaGreskeDnev || strings.Contains(g.Text, "tajna") || strings.Contains(g.Text, "abc.def") ||
+		strings.Contains(g.Text, "fd7a") || strings.Contains(g.Text, "7443") ||
 		!strings.HasPrefix(g.Text, "razmjena: Teren nije uspio") || g.At.Location() != models.Zagreb {
 		t.Errorf("redak greške: %+v", g)
 	}

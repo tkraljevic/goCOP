@@ -6,7 +6,8 @@ kada: kad korisnik pita radi li program kako treba, koja je inačica, je li rač
 ---
 ## Kako čitati `get_node_status`
 
-- `computer` je ime ovog računala, a `version` inačica programa na njemu.
+- `computer` je ime ovog računala, `version` inačica programa na njemu, a
+  `build` puna oznaka te inačice.
 - `last_exchange_at` je zadnja uspješna razmjena s bilo kojim drugim
   računalom. Kad je nema, `exchange_note` kaže da nijedna još nije
   uspjela.
@@ -23,7 +24,9 @@ kada: kad korisnik pita radi li program kako treba, koja je inačica, je li rač
 - `network` je svako drugo računalo: je li na mreži, zadnja razmjena,
   koliko zapisa još nema (`pending_records`), neuspjeli pokušaji zaredom
   i zadnja greška. `different_version` znači da ima drugu inačicu
-  programa.
+  programa. Adrese računala u greškama su zamijenjene s „…”.
+- `alerts` su upozorenja razmjene za cijelu mrežu, npr. računalo koje
+  dugo nije javilo ili ima drugu inačicu programa. Prenesi ih kako pišu.
 - `log` su greške i upozorenja iz dnevnika programa za zadnja 24 sata:
   `errors_24h`, `warnings_24h` i najviše 20 zadnjih redaka. Program ne
   piše razinu uz redak, pa je vrsta prepoznata po riječima u retku; broj

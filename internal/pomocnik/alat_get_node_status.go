@@ -104,7 +104,7 @@ func (iz IzvoriRacunala) getNodeStatus(ctx context.Context, k Korisnik, _ json.R
 		out.Note = samoAdminRacunala
 		return out, nil
 	}
-	out.Network, out.Alerts = racunalaMreze(st.Peers), st.Alerts
+	out.Network, out.Alerts = racunalaMreze(st.Peers), upozorenjaBezAdresa(st.Alerts)
 	out.Log = citajDnevnik(iz.Dnevnik, sad)
 	return out, nil
 }
@@ -120,13 +120,22 @@ func (iz IzvoriRacunala) dodajIzdanje(out *StanjeRacunalaJa, sad time.Time) {
 	out.LastForecastAt, out.ForecastAgeHours = uNaseVrijeme(&izdano), &sati
 }
 
-// racunalaMreze su druga računala riječima, s greškom bez tajni
+// upozorenjaBezAdresa su upozorenja razmjene bez adresa računala
+func upozorenjaBezAdresa(upozorenja []string) []string {
+	var out []string
+	for _, u := range upozorenja {
+		out = append(out, bezAdresa(u))
+	}
+	return out
+}
+
+// racunalaMreze su druga računala riječima, s greškom bez tajni i adresa
 func racunalaMreze(peerovi []peers.PeerStatus) []RacunaloMrezeJa {
 	out := []RacunaloMrezeJa{}
 	for _, p := range peerovi {
 		out = append(out, RacunaloMrezeJa{Name: p.Name, Reachability: dostupnostRijecju(p.Reachability),
 			LastExchangeAt: uNaseVrijeme(p.State.LastOK), PendingRecords: p.Backlog, FailsInRow: p.State.Fails,
-			LastError: models.OcistiRedak(p.State.LastError), Version: p.Program, DifferentVersion: p.RazlicitProgram,
+			LastError: bezAdresa(models.OcistiRedak(p.State.LastError)), Version: p.Program, DifferentVersion: p.RazlicitProgram,
 			MemberProblem: p.MemberProblem})
 	}
 	return out

@@ -90,7 +90,7 @@ func (d *DnevnikJa) dodaj(redak string, sad time.Time) {
 	default:
 		return
 	}
-	d.Lines = append(d.Lines, RedakDnevnikaJa{At: kad.In(models.Zagreb), Kind: vrsta, Text: models.OcistiRedak(tekst)})
+	d.Lines = append(d.Lines, RedakDnevnikaJa{At: kad.In(models.Zagreb), Kind: vrsta, Text: bezAdresa(models.OcistiRedak(tekst))})
 }
 
 // vrstaRetka: greška ima prednost pred upozorenjem; ostalo je prazno
