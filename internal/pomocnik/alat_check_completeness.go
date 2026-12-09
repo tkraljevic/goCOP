@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"gocop/internal/hydro"
 	"gocop/internal/models"
 )
 
@@ -26,7 +27,9 @@ const (
 const (
 	nemaKoteNule       = "station_no_zero"
 	nemaPragova        = "section_station_no_thresholds"
-	nemaStacionaze     = "station_no_rkm"
+	nemaStacionaze     = "station_no_stationing"
+	nijeNaProfilu      = "station_not_on_profile"
+	nemaVodeLetve      = "station_no_watercourse"
 	nemaGeometrije     = "structure_no_geometry"
 	nemaVodeObjekta    = "structure_no_watercourse"
 	nemaToka           = "watercourse_no_geometry"
@@ -39,7 +42,9 @@ const (
 var natpisiNedostataka = map[string]string{
 	nemaKoteNule:       "letva bez kote nule",
 	nemaPragova:        "letva dionice bez praga redovne i izvanredne obrane",
-	nemaStacionaze:     "letva bez stacionaže ili bez vode u registru",
+	nemaStacionaze:     "letva bez stacionaže",
+	nijeNaProfilu:      "letva s riječnim kilometrom koju uzdužni profil ne može nacrtati",
+	nemaVodeLetve:      "letva nije vezana na registar voda",
 	nemaGeometrije:     "objekt nije ucrtan na karti",
 	nemaVodeObjekta:    "objekt bez vode",
 	nemaToka:           "voda bez toka na karti",
@@ -49,8 +54,8 @@ var natpisiNedostataka = map[string]string{
 }
 
 // redNedostataka je redoslijed vrsta u odgovoru
-var redNedostataka = []string{nemaKoteNule, nemaPragova, nemaStacionaze, nemaGeometrije, nemaVodeObjekta, nemaToka,
-	nemaNasipa, poddionicaBezLetve, neporavnanPrijepis}
+var redNedostataka = []string{nemaKoteNule, nemaPragova, nemaStacionaze, nijeNaProfilu, nemaVodeLetve, nemaGeometrije,
+	nemaVodeObjekta, nemaToka, nemaNasipa, poddionicaBezLetve, neporavnanPrijepis}
 
 // PotpunostJa je odgovor alata check_completeness
 type PotpunostJa struct {
@@ -295,8 +300,7 @@ func nedostaciPoddionice(skup skupNedostataka, d models.Section, p models.Sectio
 // bezPraga: prag nije upisan ni brojem ni tekstom
 func bezPraga(t models.Threshold) bool { return t.Cm == nil && strings.TrimSpace(t.Raw) == "" }
 
-// nedostaciLetava: letva bez kote nule i letva bez stacionaže ili vode,
-// redom imena
+// nedostaciLetava: što letvi nedostaje, redom imena
 func nedostaciLetava(skup skupNedostataka, letve map[string]models.Station) {
 	popis := make([]models.Station, 0, len(letve))
 	for _, st := range letve {
@@ -304,28 +308,40 @@ func nedostaciLetava(skup skupNedostataka, letve map[string]models.Station) {
 	}
 	slices.SortFunc(popis, func(a, b models.Station) int { return strings.Compare(a.Name, b.Name) })
 	for _, st := range popis {
-		if st.ZeroDatum == nil && st.ZeroDatumNew == nil && st.ZeroDatumBaltic == nil {
-			skup.dodaj(nemaKoteNule, primjerLetve(st, ""))
-		}
-		if detalj := nedostajeZaProfil(st); detalj != "" {
-			skup.dodaj(nemaStacionaze, primjerLetve(st, detalj))
+		for _, vrsta := range nedostaciLetve(st) {
+			skup.dodaj(vrsta, primjerLetve(st, detaljiLetve[vrsta]))
 		}
 	}
 }
 
-// nedostajeZaProfil kaže što letvi treba za uzdužni profil; prazno kad
-// ima stacionažu i vodu u registru
-func nedostajeZaProfil(st models.Station) string {
-	bezKm, bezVode := strings.TrimSpace(st.Stationing) == "", st.WatercourseCode == ""
-	switch {
-	case bezKm && bezVode:
-		return "nema stacionaže ni vode u registru"
-	case bezKm:
-		return "nema stacionaže"
-	case bezVode:
-		return "voda nije vezana na registar voda"
+// detaljiLetve su objašnjenja uz primjer letve
+var detaljiLetve = map[string]string{
+	nijeNaProfilu: "kota nule nije upisana u Trstu ni u baltičkom sustavu mBf",
+}
+
+// nedostaciLetve su vrste nedostataka jedne letve. Razina akumulacije kotu
+// nule namjerno nema. Stacionaža bez riječnog kilometra (npr. „nkm” kanala)
+// namjerno ne ide na uzdužni profil, pa se ne javlja. Za profil vrijedi isto
+// pravilo kao na stranici prognoze (models.Station.KotaNuleTrst i
+// hydro.RijecniKm); letva bez ijedne kote javlja se samo kao letva bez kote.
+func nedostaciLetve(st models.Station) []string {
+	var out []string
+	imaKotu := st.ZeroDatum != nil || st.ZeroDatumNew != nil || st.ZeroDatumBaltic != nil
+	if !imaKotu && !st.JeAkumulacija() {
+		out = append(out, nemaKoteNule)
 	}
-	return ""
+	if strings.TrimSpace(st.Stationing) == "" {
+		out = append(out, nemaStacionaze)
+	}
+	if _, rkm := hydro.RijecniKm(st.Stationing); rkm && imaKotu {
+		if _, ok := st.KotaNuleTrst(); !ok {
+			out = append(out, nijeNaProfilu)
+		}
+	}
+	if st.WatercourseCode == "" {
+		out = append(out, nemaVodeLetve)
+	}
+	return out
 }
 
 func primjerLetve(st models.Station, detalj string) PrimjerJa {

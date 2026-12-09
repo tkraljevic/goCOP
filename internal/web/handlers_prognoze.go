@@ -1532,32 +1532,21 @@ var IzvanProfila = map[string]bool{
 	"bratislava":     true,
 }
 
-// BaltikUTrst je razlika mađarskog baltičkog sustava i Trsta: kota u Trstu
-// je baltička (mBf) uvećana za 0,675 m. Provjereno na Letenyeu i Goričanu,
-// koji stoje jedan preko puta drugoga (0,66 m).
-const BaltikUTrst = 0.675
-
 // profilVode kaže na koji profil letva ide i s kotom nule u Trstu. Svi
 // crtamo u Trstu: to je sustav koji dijele Hrvatska i Srbija, a mađarske kote
 // preračunavaju se iz baltičkog, pa pad vodnog lica od Nagybajcsa do Iloka ide
 // jednim računom. Kota vodnog lica uz letvu se ne piše: svatko je računa po
 // svojem sustavu ili gleda u tablice.
 func profilVode(st models.Station) (voda string, trst float64, ok bool) {
+	trst, ok = st.KotaNuleTrst()
+	if !ok {
+		return "", 0, false
+	}
 	voda = st.Watercourse
 	if voda == "" {
 		voda = "ostalo"
 	}
-	if jeAkumulacija(st) {
-		// razina akumulacije je kota nad morem u cm: nula joj je razina mora
-		return voda, 0, true
-	}
-	switch {
-	case st.ZeroDatum != nil:
-		return voda, *st.ZeroDatum, true
-	case st.ZeroDatumBaltic != nil && strings.Contains(st.ZeroDatumBalticSystem, "mBf"):
-		return voda, *st.ZeroDatumBaltic + BaltikUTrst, true
-	}
-	return "", 0, false
+	return voda, trst, true
 }
 
 // letveProfila su letve pregleda koje idu na uzdužni profil.
@@ -1620,19 +1609,13 @@ func skupinaPrikaza(kod, voda string) string {
 	return voda
 }
 
-// jeAkumulacija kaže je li postaja razina akumulacije uz branu (HEP-ova
-// gornja voda brane): vrijednost joj je kota nad morem u cm, ne vodostaj.
-func jeAkumulacija(st models.Station) bool { return strings.HasPrefix(st.Code, "gvb-") }
+// jeAkumulacija: models.Station.JeAkumulacija, isto pravilo kao u
+// popisu nedostataka pomoćnika
+func jeAkumulacija(st models.Station) bool { return st.JeAkumulacija() }
 
-// rijecniKm čita riječni kilometar letve, a samo njega: Tikveš stoji na
-// „nkm 19,55” kanala u Kopačkom ritu, i to nije mjesto na Dunavu — na
-// uzdužnom profilu i među ušćima nema ga što tražiti.
-func rijecniKm(stacionaza string) (float64, bool) {
-	if !strings.Contains(strings.ToLower(stacionaza), "rkm") {
-		return 0, false
-	}
-	return hydro.ParseStationingKm(stacionaza)
-}
+// rijecniKm: hydro.RijecniKm, isto pravilo kao u popisu nedostataka
+// pomoćnika
+func rijecniKm(stacionaza string) (float64, bool) { return hydro.RijecniKm(stacionaza) }
 
 // mjerenoUnatrag čita vodostaje zadnjih dva dana za letve na profilu, po
 // satu prema izdanju. Služe samo mjerilu crteža, da val koji je upravo prošao

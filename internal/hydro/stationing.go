@@ -87,6 +87,16 @@ func ParseStationingKm(stationing string) (float64, bool) {
 	return ParseKm(m[1])
 }
 
+// RijecniKm čita riječni kilometar letve, a samo njega: Tikveš stoji na
+// „nkm 19,55” kanala u Kopačkom ritu, i to nije mjesto na Dunavu, pa na
+// uzdužnom profilu i među ušćima nema ga što tražiti.
+func RijecniKm(stacionaza string) (float64, bool) {
+	if !strings.Contains(strings.ToLower(stacionaza), "rkm") {
+		return 0, false
+	}
+	return ParseStationingKm(stacionaza)
+}
+
 // ParseRange čita raspon stacionaže iz opisa dionice, uređen od manje prema većoj
 func ParseRange(desc string) (lo, hi float64, ok bool) {
 	m := reStationingRange.FindStringSubmatch(desc)

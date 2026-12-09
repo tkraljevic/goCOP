@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -75,8 +76,10 @@ func TestCheckCompletenessSektor(t *testing.T) {
 	if n := za(nemaPragova, 1); n.Examples[0].Name != "Bezprag" || !strings.Contains(n.Examples[0].Detail, "P.91.3") {
 		t.Errorf("bez pragova %+v", n)
 	}
-	if n := za(nemaStacionaze, 2); n.Examples[1].Detail != "nema stacionaže ni vode u registru" {
-		t.Errorf("bez stacionaže %+v", n)
+	za(nemaStacionaze, 2)
+	za(nemaVodeLetve, 2)
+	if n := za(nijeNaProfilu, 1); n.Examples[0].Name != "Bezprag" || !strings.Contains(n.Examples[0].Detail, "mBf") {
+		t.Errorf("izvan profila %+v", n)
 	}
 	za(nemaGeometrije, 6)
 	za(nemaVodeObjekta, 4)
@@ -90,7 +93,7 @@ func TestCheckCompletenessSektor(t *testing.T) {
 	if n := za(neporavnanPrijepis, 1); n.Examples[0].Name != "P.91.3, poddionica 1" {
 		t.Errorf("neporavnan %+v", n)
 	}
-	if out.Total != 22 || !strings.Contains(out.Note, "Privitkom 1") {
+	if out.Total != 25 || !strings.Contains(out.Note, "Privitkom 1") {
 		t.Errorf("ukupno %d, %q", out.Total, out.Note)
 	}
 }
@@ -193,18 +196,31 @@ func TestPotpunostVelicina(t *testing.T) {
 	}
 }
 
-func TestNedostajeZaProfil(t *testing.T) {
+// Pravila za letvu: akumulacija bez kote, „nkm” kanala i kota u mBf nisu
+// nedostatak; riječni kilometar s kotom u drugom sustavu jest
+func TestNedostaciLetve(t *testing.T) {
+	kota, mBf := 90.5, "mBf"
+	puna := models.Station{Stationing: "rkm 1+000", WatercourseCode: "p-ravna", ZeroDatum: &kota}
 	for _, s := range []struct {
-		st     models.Station
-		poruka string
+		ime   string
+		st    models.Station
+		vrste []string
 	}{
-		{models.Station{}, "nema stacionaže ni vode u registru"},
-		{models.Station{WatercourseCode: "p-ravna"}, "nema stacionaže"},
-		{models.Station{Stationing: "rkm 1+000"}, "voda nije vezana na registar voda"},
-		{models.Station{Stationing: "rkm 1+000", WatercourseCode: "p-ravna"}, ""},
+		{"prazna", models.Station{}, []string{nemaKoteNule, nemaStacionaze, nemaVodeLetve}},
+		{"puna", puna, nil},
+		{"akumulacija", models.Station{Code: "gvb-izmisljena", Stationing: "rkm 2+000", WatercourseCode: "p-ravna"}, nil},
+		{"kanal nkm", models.Station{Stationing: "nkm 19,55", WatercourseCode: "p-ravna", ZeroDatumBaltic: &kota}, nil},
+		{"baltički mBf", models.Station{Stationing: "rkm 1+000", WatercourseCode: "p-ravna", ZeroDatumBaltic: &kota,
+			ZeroDatumBalticSystem: mBf}, nil},
+		{"druga kota", models.Station{Stationing: "rkm 1+000", WatercourseCode: "p-ravna", ZeroDatumNew: &kota},
+			[]string{nijeNaProfilu}},
+		{"bez registra", models.Station{Stationing: "rkm 1+000", ZeroDatum: &kota}, []string{nemaVodeLetve}},
 	} {
-		if got := nedostajeZaProfil(s.st); got != s.poruka {
-			t.Errorf("%+v: %q", s.st, got)
+		if got := nedostaciLetve(s.st); !slices.Equal(got, s.vrste) {
+			t.Errorf("%s: %v, treba %v", s.ime, got, s.vrste)
 		}
+	}
+	if detaljiLetve[nijeNaProfilu] == "" {
+		t.Error("letva izvan profila bez objašnjenja")
 	}
 }

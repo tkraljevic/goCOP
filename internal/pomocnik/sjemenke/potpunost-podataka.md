@@ -22,11 +22,18 @@ nije ucrtano na karti na dionici B.16.2”. Zadaj točno jedan opseg:
 
 Vrste:
 
-- letva bez kote nule;
+- letva bez kote nule. Razina akumulacije uz branu kotu nule namjerno
+  nema, pa se ne javlja;
 - letva dionice bez praga redovne i izvanredne obrane (ni brojem ni
   tekstom iz dokumentacije);
-- letva bez stacionaže ili bez vode u registru, pa ne ide na uzdužni
-  profil;
+- letva bez stacionaže;
+- letva s riječnim kilometrom koju uzdužni profil ne može nacrtati, jer
+  kota nule nije upisana u Trstu ni u baltičkom sustavu mBf. Samo za ovu
+  vrstu smiješ reći da letva zbog toga ne ide na uzdužni profil. Letva sa
+  stacionažom bez riječnog kilometra (npr. „nkm” kanala) namjerno nije na
+  profilu i ne javlja se;
+- letva nije vezana na registar voda. Ovo ne znači da letva ne ide na
+  profil, nego samo da nije povezana s vodom iz registra;
 - objekt nije ucrtan na karti (nema ni crte ni točke);
 - objekt bez vode;
 - voda bez toka na karti;
