@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"time"
 
 	"gocop/internal/models"
@@ -94,12 +95,11 @@ func (r *ReadingRepository) ispadPoslije(ctx context.Context, stationID string, 
 		err = rows.Scan(&t)
 		vremena = append(vremena, t)
 	}
-	if vremena, err = procitano(vremena, rows, err); err != nil || len(vremena) == 0 {
-		return pocetak, kraj, err
-	}
-	preuzimanja, err := preuzimanjaLetve(ctx, r.db, stationID, vremena[0])
+	vremena, err = procitano(vremena, rows, err)
+	// preuzimanja se čuvaju tri tjedna, pa se čitaju sva
+	preuzimanja, errP := preuzimanjaLetve(ctx, r.db, stationID, time.Time{})
 	pocetak, kraj = zadnjiIspad(vremena, od, preuzimanja)
-	return pocetak, kraj, err
+	return pocetak, kraj, errors.Join(err, errP)
 }
 
 // zadnjiIspad je zadnji razmak dulji od models.IspadUredjajaSati sati među

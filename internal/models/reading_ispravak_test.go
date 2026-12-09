@@ -70,3 +70,28 @@ func TestStanjeIspravka(t *testing.T) {
 		}
 	}
 }
+
+// Rupa od 7 h do 8 h idućeg dana je ispad samo kad je ovo računalo u njoj,
+// nakon šest sati šutnje i najkasnije u 8 h, preuzelo letvu, a izvor nije
+// dao ništa novije od 7 h.
+func TestDokazanIspad(t *testing.T) {
+	a := time.Date(2026, 12, 7, 6, 0, 0, 0, time.UTC)
+	b := a.Add(25 * time.Hour)
+	for _, s := range []struct {
+		ime  string
+		p    []Preuzimanje
+		htio bool
+	}{
+		{"nijedno preuzimanje", nil, false},
+		{"preuzeto u rupi, izvor šuti", []Preuzimanje{{Kad: a.Add(7 * time.Hour), Zadnje: a}}, true},
+		{"preuzeto u rupi, izvor bez ijednog očitanja", []Preuzimanje{{Kad: a.Add(7 * time.Hour)}}, true},
+		{"preuzeto prerano", []Preuzimanje{{Kad: a.Add(5 * time.Hour), Zadnje: a}}, false},
+		{"preuzeto poslije rupe", []Preuzimanje{{Kad: b.Add(time.Hour), Zadnje: a}}, false},
+		{"izvor dao novije", []Preuzimanje{{Kad: a.Add(7 * time.Hour), Zadnje: a.Add(time.Hour)}}, false},
+		{"u samom kraju rupe", []Preuzimanje{{Kad: b, Zadnje: a}}, true},
+	} {
+		if got := DokazanIspad(a, b, s.p); got != s.htio {
+			t.Errorf("%s: %v, želim %v", s.ime, got, s.htio)
+		}
+	}
+}
