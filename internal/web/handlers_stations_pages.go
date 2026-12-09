@@ -471,7 +471,7 @@ func (h *StationsHandler) podaciLetve(w http.ResponseWriter, r *http.Request) (S
 			spoj := models.SpojiProfile(data.Profili)
 			data.Profil = &spoj
 		}
-		data.Sazetak, _ = a.SazetakZapamcen(ctx, st.Code) // bez arhive taj dio stranice ostaje prazan
+		data.Sazetak, _ = a.SazetakZapamcen(ctx, st.Code)     // bez arhive taj dio stranice ostaje prazan
 		data.Spojevi, _ = a.SpojDoseziZapamceni(ctx, st.Code) // bez arhive taj dio stranice ostaje prazan
 		data.Sada, _ = a.SpojZadnje(ctx, st.Code, "vodostaj", "satni")
 		if data.Sada == nil {

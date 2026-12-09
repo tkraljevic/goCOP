@@ -188,7 +188,7 @@ func TestSnijegNaTluDvaCvora(t *testing.T) {
 	spB := spremisteZaTest(t)
 	rb := &razmjenaArhive{baza: bazaB, rec: recB, sp: spB, arhivaPut: putB, javljeno: map[string]bool{},
 		preuzima: func() bool { return true },
-		zeli: func(context.Context, string, string) bool { return true },
+		zeli:     func(context.Context, string, string) bool { return true },
 		ugradi: func(s *arhiva.Sadrzaj) error {
 			d, err := sql.Open("sqlite", putB)
 			if err != nil {
