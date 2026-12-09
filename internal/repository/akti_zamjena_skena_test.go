@@ -19,7 +19,7 @@ func TestZamijenjeniSkenPutujeSAktom(t *testing.T) {
 	ctx := context.Background()
 	a := models.Akt{ID: "akt-z", Sektor: "B", AreaID: 34, Godina: 2026, Broj: 3, Radnja: models.AktUspostava, Stupanj: models.PhasePrep,
 		Status: models.AktOvjeren, Vrijedi: time.Date(2026, 11, 23, 6, 0, 0, 0, models.Zagreb),
-		Rucno: &models.RucniPotpis{Potpisnik: "Iva Ivić", Sazetak: "aa11"},
+		Rucno:        &models.RucniPotpis{Potpisnik: "Iva Ivić", Sazetak: "aa11"},
 		ZamjeneSkena: []models.ZamjenaSkena{{StariSazetak: "aa11", StariBajtova: 12, NoviSazetak: "bb22", Zamijenio: "Iva Ivić", Razlog: "nečitko"}}}
 
 	if err := repo.ZamijeniSken(ctx, &models.Akt{ID: "x"}, &Izvornik{AktID: "x"}, time.Time{}); err == nil {

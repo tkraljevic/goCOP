@@ -372,7 +372,7 @@ func TestTjednaCvora(t *testing.T) {
 		t.Errorf("stanje %+v", st)
 	}
 	_ = registar.Close() // baza se namjerno zatvara, da se vidi greška
-	_ = pb.Close() // baza se namjerno zatvara, da se vidi greška
+	_ = pb.Close()       // baza se namjerno zatvara, da se vidi greška
 	if st := srv.stanje(); len(st.Nazivi) != 0 || len(st.Pripreme) != 0 {
 		t.Errorf("zatvorene baze: %+v", st)
 	}

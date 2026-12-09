@@ -131,8 +131,8 @@ func TestNapomenaOIzbacenimSkokovima(t *testing.T) {
 	}
 	u := upozorenjaSkokova(skokovi, sada)
 	want := Upozorenje{Vrsta: VrstaSkok, Tezina: TezinaNapomena, Letva: "donji-brod",
-		Opis: "prognoza ne uzima 830 cm iz 24. 10. u 21 h: odskočilo je od −123 cm, a iduće očitanje vratilo se na −121 cm; " +
-			"400 cm iz 24. 10. u 23 h: odskočilo je od −121 cm, a idućeg očitanja još nema, pa čeka potvrdu"}
+		Opis: "prognoza ne uzima 830 cm (24. 10. u 21 h): odskočilo je od −123 cm, a iduće očitanje vratilo se na −121 cm; " +
+			"400 cm (24. 10. u 23 h): odskočilo je od −121 cm, a idućeg očitanja još nema, pa čeka potvrdu"}
 	if len(u) != 1 || u[0].Opis != want.Opis || u[0].Letva != want.Letva || u[0].Vrsta != want.Vrsta || u[0].Tezina != want.Tezina {
 		t.Errorf("napomene %+v", u)
 	}
@@ -219,12 +219,12 @@ func TestSkokNakonRupeNeUlaziUPrognozu(t *testing.T) {
 	if len(skokovi) != 1 || skokovi[0] != want {
 		t.Fatalf("izbačeno %+v", skokovi)
 	}
-	if got := opisSkokova(skokovi); got != "prognoza ne uzima prvo očitanje nakon ispada mjernog uređaja, 830 cm iz 24. 10. u 21 h: uređaj se smirio tek 24. 10. u 22 h na −121 cm" {
+	if got := opisSkokova(skokovi); got != "prognoza ne uzima prvo očitanje nakon ispada mjernog uređaja, 830 cm (24. 10. u 21 h); uređaj se smirio tek 24. 10. u 22 h na −121 cm" {
 		t.Errorf("opis %q", got)
 	}
 	// niz se iza vrijednosti nakon rupe nije smirio: opis navodi iduća dva
 	nemirno := IzbaceniSkok{Sat: zg(24, 21).Unix() / 3600, Cm: 830, Poslije: -121, Poslije2: 400, NakonRupe: true}
-	if got := opisSkoka(nemirno); got != "830 cm iz 24. 10. u 21 h: stiglo je nakon rupe u očitanjima, a iduća dva očitanja su −121 i 400 cm" {
+	if got := opisSkoka(nemirno); got != "830 cm (24. 10. u 21 h): stiglo je nakon prekida u očitanjima, a iduća dva očitanja su −121 i 400 cm" {
 		t.Errorf("opis %q", got)
 	}
 	// prvo u nizu, a iduće još nije stiglo: čeka
@@ -239,7 +239,7 @@ func TestSkokNakonRupeNeUlaziUPrognozu(t *testing.T) {
 	if len(skokovi) != 1 || !skokovi[0].Ceka || !skokovi[0].NakonRupe {
 		t.Fatalf("nakon rupe bez idućeg: %+v", skokovi)
 	}
-	if got := opisSkoka(IzbaceniSkok{Sat: zg(24, 21).Unix() / 3600, Cm: 830, Ceka: true, NakonRupe: true}); got != "830 cm iz 24. 10. u 21 h: stiglo je nakon rupe u očitanjima, a idućih očitanja još nema, pa čeka potvrdu" {
+	if got := opisSkoka(IzbaceniSkok{Sat: zg(24, 21).Unix() / 3600, Cm: 830, Ceka: true, NakonRupe: true}); got != "830 cm (24. 10. u 21 h): stiglo je nakon prekida u očitanjima i čeka potvrdu sljedećeg očitanja" {
 		t.Errorf("opis %q", got)
 	}
 	sirovo, skokovi = sirovoLetve(t, map[time.Time]int{sat.Add(-38 * time.Hour): -123, sat.Add(-8 * time.Hour): 830})

@@ -606,6 +606,7 @@ func polaziste(ctx context.Context, tx *sql.Tx, o ogradaPrava, entitet, id, povr
 	}
 	return zadnja, err
 }
+
 // potpisiVlastitu: zadnja vlastita verzija zapisa poslije zadnje potvrde,
 // koja bi drugdje čekala ili bila odbijena, dobiva potvrdu (NacinIzmjena)
 func potpisiVlastitu(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze, entitet, id string) (bool, error) {

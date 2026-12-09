@@ -59,11 +59,11 @@ func TestMjeriloKojeStojiIspadaKadSeSusjediMicu(t *testing.T) {
 	}
 	n := sloziNulu(nizovi, nulaDunava(map[string]float64{"gornja": 1425, "zapela": 1412, "zapela2": 1393, "donja": 1380}), nil)
 	for _, l := range []string{"zapela", "zapela2"} {
-		if _, ima := n.Cm[l]; ima || !strings.HasPrefix(n.Razlog[l], "mjerni uređaj stoji na ") {
+		if _, ima := n.Cm[l]; ima || !strings.HasPrefix(n.Razlog[l], "mjerni uređaj od ") {
 			t.Errorf("%s: nula %v, razlog %q", l, n.Cm[l], n.Razlog[l])
 		}
 	}
-	if !strings.Contains(n.Razlog["zapela"], "19 cm od ") {
+	if !strings.Contains(n.Razlog["zapela"], "stalno pokazuje 19 cm") {
 		t.Errorf("razlog bez vrijednosti i dana: %q", n.Razlog["zapela"])
 	}
 	for _, l := range []string{"gornja", "donja"} {
@@ -115,7 +115,7 @@ func TestPrekidSaSkokomRacunaNuluOdPrekida(t *testing.T) {
 	mirno := nizOd(30, func(h int) float64 { return -150 })
 	n := sloziNulu(map[string]map[int64]float64{"m": sPrekidom(2), "d": mirno},
 		nulaDunava(map[string]float64{"m": 2, "d": 1}), nil)
-	if _, ima := n.Cm["m"]; ima || !strings.Contains(n.Razlog["m"], "nakon prekida mjerenja") || !strings.Contains(n.Razlog["m"], "-32 cm") {
+	if _, ima := n.Cm["m"]; ima || !strings.Contains(n.Razlog["m"], "nije mjerio od ") || !strings.Contains(n.Razlog["m"], "32 cm manje") {
 		t.Errorf("kratko nakon prekida: nula %v, razlog %q", n.Cm["m"], n.Razlog["m"])
 	}
 	n = sloziNulu(map[string]map[int64]float64{"m": sPrekidom(15), "d": mirno},
@@ -150,8 +150,9 @@ func TestStajanjePaPomakRacunaNuluOdPomaka(t *testing.T) {
 		return nizovi, sloziNulu(nizovi, nulaDunava(map[string]float64{"gornja": 1425, "siga": 1412, "donja": 1393}), nil)
 	}
 	_, n := tok(20 * 24)
-	if _, ima := n.Cm["siga"]; ima || !strings.HasPrefix(n.Razlog["siga"], "mjerni uređaj je stajao na 19 cm do ") ||
-		!strings.HasSuffix(n.Razlog["siga"], "nula čeka 14 dana novih mjerenja") {
+	if _, ima := n.Cm["siga"]; ima || !strings.HasPrefix(n.Razlog["siga"], "mjerni uređaj je do ") ||
+		!strings.Contains(n.Razlog["siga"], "stalno pokazivao 19 cm") ||
+		!strings.HasSuffix(n.Razlog["siga"], "kad skupi 14 dana novih mjerenja") {
 		t.Errorf("kratko nakon stajanja: nula %v, razlog %q", n.Cm["siga"], n.Razlog["siga"])
 	}
 	if _, ima := n.Cm["gornja"]; !ima {
@@ -221,7 +222,7 @@ func TestKratkiNizCekaNulu(t *testing.T) {
 		"nova":   nizOd(10, func(h int) float64 { return 20 }),
 		"prazna": {},
 	}, nulaDunava(map[string]float64{"stara": 2, "nova": 1, "prazna": 0}), nil)
-	if _, ima := n.Cm["nova"]; ima || !strings.HasPrefix(n.Razlog["nova"], "mjerenja tek od 29. 9.") {
+	if _, ima := n.Cm["nova"]; ima || !strings.HasPrefix(n.Razlog["nova"], "mjeri tek od 29. 9.,") {
 		t.Errorf("nova: %v %q", n.Cm["nova"], n.Razlog["nova"])
 	}
 	if n.Cm["stara"] != 10 || n.NulaKratko("Dunav") != "zadnjih 30 dana" {
@@ -241,7 +242,7 @@ func TestPremaloDanaUZajednickojNuli(t *testing.T) {
 	}
 	n := sloziNulu(map[string]map[int64]float64{"r": rijetka, "s": nizOd(20, func(int) float64 { return 1 })},
 		nulaDunava(map[string]float64{"r": 2, "s": 1}), nil)
-	if n.Razlog["r"] != "premalo mjerenja za nulu" {
+	if n.Razlog["r"] != "premalo mjerenja da bi se letva prikazala na profilu" {
 		t.Errorf("rijetka: %q", n.Razlog["r"])
 	}
 }
@@ -406,7 +407,7 @@ func TestMjesecniNiziIzArhiveIOcitanja(t *testing.T) {
 		t.Errorf("bez arhive samo očitanja: %v", sutra)
 	}
 	n := h.mjesecno(ctx, postaje, []string{"primjerovo"}, danNule.AddDate(0, 0, 1))
-	if n.Rkm["primjerovo"] != 10 || n.Naziv["primjerovo"] != "primjerovo" || !strings.HasPrefix(n.Razlog["primjerovo"], "mjerenja tek od") {
+	if n.Rkm["primjerovo"] != 10 || n.Naziv["primjerovo"] != "primjerovo" || !strings.HasPrefix(n.Razlog["primjerovo"], "mjeri tek od") {
 		t.Errorf("nula: %+v", n)
 	}
 	// Greška čitanja ne ruši profil: letva ostaje bez niza.

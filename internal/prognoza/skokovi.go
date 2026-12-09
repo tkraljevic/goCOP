@@ -302,13 +302,13 @@ func opisiRedom(s []IzbaceniSkok) []string {
 
 // opisNakonIspada opisuje očitanja odbačena nakon ispada mjernog uređaja
 // koja su se smirila u istom satu (redom vremena, barem jedno): „prvo
-// očitanje nakon ispada mjernog uređaja, … cm iz <dan> u <sat>: uređaj se
+// očitanje nakon ispada mjernog uređaja, … cm (<dan> u <sat>); uređaj se
 // smirio tek <dan> u <sat> na … cm” ili „prva 3 očitanja nakon ispada
 // mjernog uređaja (od … do …, od … do … cm): …”.
 func opisNakonIspada(s []IzbaceniSkok) string {
 	smirio := fmt.Sprintf("uređaj se smirio tek %s na %s cm", satOpisa(s[0].SmirenoSat), cmHR(s[0].SmirenoCm))
 	if len(s) == 1 {
-		return fmt.Sprintf("prvo očitanje nakon ispada mjernog uređaja, %s cm iz %s: %s", cmHR(s[0].Cm), satOpisa(s[0].Sat), smirio)
+		return fmt.Sprintf("prvo očitanje nakon ispada mjernog uređaja, %s cm (%s); %s", cmHR(s[0].Cm), satOpisa(s[0].Sat), smirio)
 	}
 	najm, najv := s[0].Cm, s[0].Cm
 	for _, x := range s {
@@ -324,22 +324,22 @@ func opisNakonIspada(s []IzbaceniSkok) string {
 func opisIznadNajviseg(s []IzbaceniSkok) string {
 	razlog := fmt.Sprintf("od %s (%s cm) za više od %d cm", osnovaGranice(s[0].OdPraga), cmHR(s[0].Najvisi), models.IznadNajvisegCm)
 	if len(s) == 1 {
-		return fmt.Sprintf("%s cm iz %s: više je %s", cmHR(s[0].Cm), satOpisa(s[0].Sat), razlog)
+		return fmt.Sprintf("%s cm (%s): više je %s", cmHR(s[0].Cm), satOpisa(s[0].Sat), razlog)
 	}
 	return fmt.Sprintf("%d %s od %s do %s: viša su %s", len(s), models.UzBrojHR(len(s), "očitanje", "očitanja", "očitanja"),
 		satOpisa(s[0].Sat), satOpisa(s[len(s)-1].Sat), razlog)
 }
 
 func opisSkoka(s IzbaceniSkok) string {
-	o := fmt.Sprintf("%s cm iz %s: ", cmHR(s.Cm), satOpisa(s.Sat))
+	o := fmt.Sprintf("%s cm (%s): ", cmHR(s.Cm), satOpisa(s.Sat))
 	if s.UKvar {
 		return o + opisPredKvarom(s)
 	}
 	switch {
 	case s.NakonRupe && s.Ceka:
-		return o + "stiglo je nakon rupe u očitanjima, a idućih očitanja još nema, pa čeka potvrdu"
+		return o + "stiglo je nakon prekida u očitanjima i čeka potvrdu sljedećeg očitanja"
 	case s.NakonRupe:
-		return o + "stiglo je nakon rupe u očitanjima, a iduća dva očitanja su " + cmHR(s.Poslije) + " i " + cmHR(s.Poslije2) + " cm"
+		return o + "stiglo je nakon prekida u očitanjima, a iduća dva očitanja su " + cmHR(s.Poslije) + " i " + cmHR(s.Poslije2) + " cm"
 	case s.Ceka:
 		return o + "odskočilo je od " + cmHR(s.Prije) + " cm, a idućeg očitanja još nema, pa čeka potvrdu"
 	}
@@ -351,7 +351,7 @@ func opisSkoka(s IzbaceniSkok) string {
 func opisPredKvarom(s IzbaceniSkok) string {
 	iza := ", a iduća očitanja su iznad " + osnovaGranice(s.OdPraga)
 	if s.NakonRupe {
-		return "stiglo je nakon rupe u očitanjima" + iza
+		return "stiglo je nakon prekida u očitanjima" + iza
 	}
 	return "odskočilo je od " + cmHR(s.Prije) + " cm" + iza
 }
