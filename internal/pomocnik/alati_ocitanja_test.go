@@ -88,7 +88,7 @@ func TestAlatiOcitanjaPravaKaoWeb(t *testing.T) {
 			t.Errorf("preglednik bez Očitanja vidi alat %s", a.Ime)
 		}
 	}
-	for _, alat := range []string{"list_stations", "get_station", "get_readings", "get_latest_readings"} {
+	for _, alat := range []string{"list_stations", "get_station", "get_readings", "get_latest_readings", "get_device_status"} {
 		if _, err := s.Pozovi(ctx, preglednik, alat, json.RawMessage(`{"station":"p-ravnica"}`), "test"); !errors.Is(err, ErrAlatNedostupan) {
 			t.Errorf("%s bez Očitanja: %v", alat, err)
 		}
