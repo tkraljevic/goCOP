@@ -105,6 +105,12 @@ func TestOkvirIspravkaNakonIspada(t *testing.T) {
 	if o := ispravakLetve(models.StanjeIspravka{PomakCm: -7, IspadOd: od, IspadDo: do}); o == nil || !o.Ceka || !strings.HasPrefix(o.Tekst, "Mjerni uređaj pokazuje 7 cm više") {
 		t.Errorf("mali ispravak nakon ispada: %+v", o)
 	}
+	// zadnje ručno od prije ispada ne potvrđuje ispravak: rečenica o
+	// potvrdi sljedećim ručnim izostaje, jer poslije ispada odlučuje prvo novo
+	stari := models.StanjeIspravka{PomakCm: -30, ImaRucno: true, RucnoKad: od.Add(-time.Hour), RucnoCm: 340, SirovoCm: 355, IspadOd: od, IspadDo: do}
+	if o := ispravakLetve(stari); o == nil || !o.Ceka || !strings.Contains(o.Tekst, "nije javljao") || strings.Contains(o.Tekst, "sljedećeg ručnog") {
+		t.Errorf("ispad uz nepotvrđeno ručno: %+v", o)
+	}
 	for _, s := range []models.StanjeIspravka{{PomakCm: -30}, {PomakCm: -200, IspadOd: od, IspadDo: do}, {IspadOd: od, IspadDo: do}} {
 		if o := ispravakLetve(s); o != nil && (o.Ceka || strings.Contains(o.Tekst, "nije javljao")) {
 			t.Errorf("%+v: okvir %+v", s, o)

@@ -416,3 +416,35 @@ func TestRucnoNakonIspadaOdmahPostavljaIspravak(t *testing.T) {
 		}
 	}
 }
+
+// Uređaj šuti do 8 h, a motritelj očita u 7:40 (izmišljeni brojevi). Ručno
+// se uspoređuje s uređajem u 8 h, pa se ispad broji do 8 h, a ne do ručnog:
+// novi ispravak −19 vrijedi odmah.
+func TestRucnoPrijeNegoSeUredjajJavio(t *testing.T) {
+	upisana := []models.UpisanoOcitanje{preuzeto(0, 0, 270, 300), preuzeto(1, 1, 307, 337),
+		{ID: uuid.New(), Kad: uSat(1, 0).Add(40 * time.Minute), Cm: 318, Rucno: true}}
+	plan := sloziPlanIspravka(upisana, nil, probnoPodrijetlo, time.Time{}, bezUmjerenja)
+	if got := plan.pomakU(uSat(1, 2)); got != -19 {
+		t.Errorf("ispravak %d, želim −19 odmah (plan %+v)", got, plan)
+	}
+}
+
+// Ispad je počeo prije raspona od deset dana, a ručno poslije ispada je u
+// rasponu (izmišljeni brojevi). Zadnje preuzeto prije raspona pokazuje
+// početak ispada, pa novi ispravak −19 ostaje i kad početak ispadne iz
+// raspona. Starije preuzeto prije raspona ne broji se.
+func TestIspadPrijeRaspona(t *testing.T) {
+	upisana := []models.UpisanoOcitanje{preuzeto(-3, 0, 270, 300), preuzeto(0, 0, 270, 300), preuzeto(1, 1, 318, 337),
+		{ID: uuid.New(), Kad: uSat(1, 1), Cm: 318, Rucno: true}, preuzeto(1, 2, 318, 337)}
+	plan := sloziPlanIspravka(upisana, nil, probnoPodrijetlo, uSat(0, 12), bezUmjerenja)
+	if got := plan.pomakU(uSat(1, 3)); got != -19 {
+		t.Errorf("ispravak %d, želim −19 (plan %+v)", got, plan)
+	}
+	// bez ispada: zadnje preuzeto prije raspona sat prije njega, pa ručno čeka potvrdu
+	upisana[1] = preuzeto(0, 11, 270, 300)
+	upisana = append(upisana, preuzeto(0, 12, 270, 300), preuzeto(0, 18, 270, 300), preuzeto(1, 0, 307, 337))
+	plan = sloziPlanIspravka(upisana, nil, probnoPodrijetlo, uSat(0, 12), bezUmjerenja)
+	if got := plan.pomakU(uSat(1, 3)); got != -30 {
+		t.Errorf("bez ispada: ispravak %d, želim −30 (plan %+v)", got, plan)
+	}
+}

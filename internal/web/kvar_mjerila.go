@@ -130,8 +130,11 @@ func ispravakLetve(s models.StanjeIspravka) *IspravakLetve {
 // potvrdu sljedećeg ručnog očitanja.
 func nepotvrdjen(s models.StanjeIspravka, o *IspravakLetve) *IspravakLetve {
 	if s.CekaRucnoNakonIspada() {
+		// rečenica o ispadu zamjenjuje onu o potvrdi starog ručnog: poslije
+		// ispada odlučuje prvo novo ručno, a ne sljedeće
 		o.Ceka = true
 		o.Tekst += " " + s.TekstNakonIspada()
+		return o
 	}
 	if !s.CekaPotvrdu() {
 		return o

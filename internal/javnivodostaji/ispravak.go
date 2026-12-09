@@ -197,7 +197,7 @@ func sloziPlanIspravka(upisana []models.UpisanoOcitanje, redci []Redak, podrijet
 	var prethodnaKad time.Time
 	uredjaj := vremenaUredjaja(redci, preuzeta, pocetak)
 	for i, r := range rucna {
-		sirovo, ima := sirovoU(r.Kad, redci, preuzeta, umjeri)
+		sirovo, uredjajKad, ima := sirovoUKad(r.Kad, redci, preuzeta, umjeri)
 		if !ima {
 			continue
 		}
@@ -207,7 +207,9 @@ func sloziPlanIspravka(upisana []models.UpisanoOcitanje, redci []Redak, podrijet
 		}
 		if i >= prvo {
 			novi := noviIspravak(razlika, vrijedi, prethodna)
-			if ispadIzmedju(uredjaj, prethodnaKad, r.Kad) {
+			// ispad se broji do vrijednosti uređaja s kojom se ručno
+			// uspoređuje, i kad je uređaj proradio tek iza ručnog
+			if ispadIzmedju(uredjaj, prethodnaKad, kasnije(r.Kad, uredjajKad)) {
 				novi = poIspadu(razlika, novi)
 			}
 			if novi != vrijedi {
@@ -243,6 +245,14 @@ func noviIspravak(razlika, vrijedi int, prethodna *int) int {
 	return vrijedi
 }
 
+// kasnije je kasniji od dva trenutka.
+func kasnije(a, b time.Time) time.Time {
+	if b.After(a) {
+		return b
+	}
+	return a
+}
+
 // poIspadu je ispravak nakon prvog ručnog očitanja poslije ispada mjernog
 // uređaja: razlika odmah, bez potvrde, kad je veća od točnosti i nije kvar
 // (models.NajveciIspravak); inače ono što kaže noviIspravak.
@@ -253,21 +263,28 @@ func poIspadu(razlika, novi int) int {
 	return novi
 }
 
-// vremenaUredjaja su trenuci od početka raspona u kojima je mjerni uređaj
-// javio vodostaj: retci izvora i već upisana preuzeta očitanja, redom
-// vremena. Upisana prije početka raspona ne broje se, jer ih nema svih, pa
-// bi razmak među njima izgledao kao ispad.
+// vremenaUredjaja su trenuci u kojima je mjerni uređaj javio vodostaj: retci
+// izvora i već upisana preuzeta očitanja od početka raspona, redom vremena,
+// uz zadnje upisano prije početka. Tako se vidi i ispad koji je počeo prije
+// raspona. Ostala upisana prije početka ne broje se, jer ih nema svih, pa bi
+// razmak među njima izgledao kao ispad.
 func vremenaUredjaja(redci []Redak, preuzeta []models.UpisanoOcitanje, pocetak time.Time) []time.Time {
 	out := make([]time.Time, 0, len(redci)+len(preuzeta))
+	var prije time.Time
 	for _, r := range redci {
 		if r.LevelCm != nil && !r.Kad.Before(pocetak) {
 			out = append(out, r.Kad)
 		}
 	}
 	for _, o := range preuzeta {
-		if !o.Kad.Before(pocetak) {
-			out = append(out, o.Kad)
+		if o.Kad.Before(pocetak) {
+			prije = kasnije(prije, o.Kad)
+			continue
 		}
+		out = append(out, o.Kad)
+	}
+	if !prije.IsZero() {
+		out = append(out, prije)
 	}
 	slices.SortFunc(out, time.Time.Compare)
 	return out
@@ -333,25 +350,32 @@ func pocetniIspravak(rucna, preuzeta []models.UpisanoOcitanje, umjeri func(int) 
 }
 
 // sirovoU je vrijednost mjernog uređaja u trenutku ručnog očitanja,
-// preračunata na letvu: najbliži redak izvora (već umjeren), a kad ga nema,
-// najbliže već upisano preuzeto očitanje.
+// preračunata na letvu (sirovoUKad).
 func sirovoU(t time.Time, redci []Redak, preuzeta []models.UpisanoOcitanje, umjeri func(int) int) (int, bool) {
-	najblize, vrijednost, ima := uzRedak+1, 0, false
+	v, _, ima := sirovoUKad(t, redci, preuzeta, umjeri)
+	return v, ima
+}
+
+// sirovoUKad je vrijednost mjernog uređaja u trenutku ručnog očitanja,
+// preračunata na letvu, i kad ju je uređaj javio: najbliži redak izvora
+// (već umjeren), a kad ga nema, najbliže već upisano preuzeto očitanje.
+func sirovoUKad(t time.Time, redci []Redak, preuzeta []models.UpisanoOcitanje, umjeri func(int) int) (int, time.Time, bool) {
+	najblize, vrijednost, kad, ima := uzRedak+1, 0, time.Time{}, false
 	for _, r := range redci {
 		if d := r.Kad.Sub(t).Abs(); r.LevelCm != nil && d < najblize {
-			najblize, vrijednost, ima = d, *r.LevelCm, true
+			najblize, vrijednost, kad, ima = d, *r.LevelCm, r.Kad, true
 		}
 	}
 	if ima {
-		return vrijednost, true
+		return vrijednost, kad, true
 	}
 	najblize = uzUpisano + 1
 	for _, o := range preuzeta {
 		if d := o.Kad.Sub(t).Abs(); d < najblize {
-			najblize, vrijednost, ima = d, umjeri(o.Sirovo()), true
+			najblize, vrijednost, kad, ima = d, umjeri(o.Sirovo()), o.Kad, true
 		}
 	}
-	return vrijednost, ima
+	return vrijednost, kad, ima
 }
 
 // zaUpisana su već upisana preuzeta očitanja kojima se vrijednost mijenja:
