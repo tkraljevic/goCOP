@@ -383,15 +383,21 @@ func OcistiGreske(greske []string) []string {
 	}
 	var ciste []string
 	for _, g := range greske {
-		g = nositeljUGresci.ReplaceAllString(g, "Bearer …")
-		g = osjetljivoUGresci.ReplaceAllString(g, "$1=…")
-		g = upitUAdresi.ReplaceAllString(g, "")
-		g = ogranici(jedanRedak(g), najviseJedneGreske)
-		if g != "" {
+		if g = OcistiRedak(g); g != "" {
 			ciste = append(ciste, g)
 		}
 	}
 	return ciste
+}
+
+// OcistiRedak je jedan redak greške ili dnevnika bez tajni: nositelj
+// (Bearer), vrijednost uz ključ, token, lozinku i slično te upit iz adrese
+// su uklonjeni, a redak je skraćen
+func OcistiRedak(g string) string {
+	g = nositeljUGresci.ReplaceAllString(g, "Bearer …")
+	g = osjetljivoUGresci.ReplaceAllString(g, "$1=…")
+	g = upitUAdresi.ReplaceAllString(g, "")
+	return ogranici(jedanRedak(g), najviseJedneGreske)
 }
 
 // OcistiTekst miče upravljačke znakove osim novog retka i razmake s rubova

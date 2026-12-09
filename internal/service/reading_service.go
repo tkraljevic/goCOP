@@ -67,6 +67,12 @@ func (s *ReadingService) NedavniSkokovi(ctx context.Context, letva string, od ti
 	return s.repo.NedavniSkokovi(ctx, letva, od)
 }
 
+// OdbaceneOd su vrijednosti letve (GaugeKey) koje nisu upisane, svih
+// razloga, od trenutka od, najnovije prvo
+func (s *ReadingService) OdbaceneOd(ctx context.Context, letva string, od time.Time) ([]models.OdbacenaVrijednost, error) {
+	return s.repo.OdbaceneOd(ctx, letva, od)
+}
+
 // MjerenjaPreuzimanih sažima vodostaje i protoke letvi s uključenim
 // preuzimanjem u razdoblju
 func (s *ReadingService) MjerenjaPreuzimanih(ctx context.Context, od, do time.Time) ([]repository.MjerenjaLetve, error) {
