@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -143,13 +144,11 @@ func (iz IzvoriRegistara) readSectionRows(ctx context.Context, _ Korisnik, ulaz 
 	if err != nil {
 		return nil, err
 	}
-	verzija, err := VerzijaDionice(*sec)
-	if err != nil {
-		return nil, err
-	}
-	naselja := iz.teritorijDionice(ctx, sec.Code)
-	out := RetciDioniceJa{Code: sec.Code, Area: sec.AreaID, Description: sec.Description, Version: verzija}
-	if out.Parts, out.Omitted, err = iz.dijeloviDionice(ctx, sec, u.Part, naselja); err != nil {
+	out := RetciDioniceJa{Code: sec.Code, Area: sec.AreaID, Description: sec.Description}
+	verzija, errVerzije := VerzijaDionice(*sec)
+	out.Version = verzija
+	out.Parts, out.Omitted, err = iz.dijeloviDionice(ctx, sec, u.Part, iz.teritorijDionice(ctx, sec.Code))
+	if err := errors.Join(errVerzije, err); err != nil {
 		return nil, err
 	}
 	if u.Part > 0 && len(out.Parts) == 0 {
@@ -199,41 +198,68 @@ func VerzijaDionice(sec models.Section) (string, error) {
 // retciDijela slaže poddionicu s oznakom svakog retka
 func (iz IzvoriRegistara) retciDijela(ctx context.Context, p models.SectionPart, naselja map[string]string) RetciDijelaJa {
 	dio := fmt.Sprintf("p%d", p.Seq)
-	out := RetciDijelaJa{Row: dio, Watercourse: veza("", p.WatercourseCode, p.WatercourseName, ""),
+	return RetciDijelaJa{Row: dio, Watercourse: veza("", p.WatercourseCode, p.WatercourseName, ""),
 		StationingKind: p.StationingKind, KmFrom: p.KmFrom, KmTo: p.KmTo, Bank: p.Bank, Extent: p.Extent, LengthKm: p.LengthKm,
 		Description: p.Description, ProtectedText: p.ProtectedText, Unaligned: p.Unaligned,
-		Embankments: []RedakNasipaJa{}, Objects: []RedakObjektJa{}, Settlements: []RedakNaseljaJ{}, Stations: []RedakLetveJa{},
-		Gauges: []RedakKriterij{}}
-	for i, e := range p.Embankments {
-		out.Embankments = append(out.Embankments, RedakNasipaJa{Row: fmt.Sprintf("%s.n%d", dio, i+1), Name: e.Name,
-			Structure: veza(e.StructureID, "", "", e.StructureKind), WaterKind: e.WaterKind, WaterFrom: e.WaterFrom, WaterTo: e.WaterTo,
-			EmbFrom: e.EmbFrom, EmbTo: e.EmbTo, LengthKm: e.LengthKm, UgrozenoPoddionice: e.UgrozenoPoddionice})
+		Embankments: retciNasipa(dio, p.Embankments), Objects: retciObjekata(dio, p.Objects),
+		Settlements: retciNaselja(dio, p.Territories, naselja), Stations: iz.retciLetava(ctx, dio, p.StationIDs),
+		Gauges: retciKriterija(dio, p.Gauges)}
+}
+
+func retciNasipa(dio string, e []models.PartEmbankment) []RedakNasipaJa {
+	out := []RedakNasipaJa{}
+	for i, x := range e {
+		out = append(out, RedakNasipaJa{Row: fmt.Sprintf("%s.n%d", dio, i+1), Name: x.Name,
+			Structure: veza(x.StructureID, "", "", x.StructureKind), WaterKind: x.WaterKind, WaterFrom: x.WaterFrom, WaterTo: x.WaterTo,
+			EmbFrom: x.EmbFrom, EmbTo: x.EmbTo, LengthKm: x.LengthKm, UgrozenoPoddionice: x.UgrozenoPoddionice})
 	}
-	for i, o := range p.Objects {
-		out.Objects = append(out.Objects, RedakObjektJa{Row: fmt.Sprintf("%s.o%d", dio, i+1), Name: o.Name,
-			Structure: veza(o.StructureID, "", o.StructureName, o.StructureKind), Watercourse: veza("", o.WatercourseCode, o.WatercourseName, ""),
-			Bank: o.Bank, StationingKind: o.StationingKind, Stationing: o.Stationing, StationingText: o.StationingText,
-			OnEmbankment: o.OnEmbankment})
+	return out
+}
+
+func retciObjekata(dio string, o []models.PartObject) []RedakObjektJa {
+	out := []RedakObjektJa{}
+	for i, x := range o {
+		out = append(out, RedakObjektJa{Row: fmt.Sprintf("%s.o%d", dio, i+1), Name: x.Name,
+			Structure: veza(x.StructureID, "", x.StructureName, x.StructureKind), Watercourse: veza("", x.WatercourseCode, x.WatercourseName, ""),
+			Bank: x.Bank, StationingKind: x.StationingKind, Stationing: x.Stationing, StationingText: x.StationingText,
+			OnEmbankment: x.OnEmbankment})
 	}
-	for i, t := range p.Territories {
-		ime, ima := naselja[t.Key()]
+	return out
+}
+
+// retciNaselja: naselje kojeg nema u registru teritorija ostaje s ključem
+func retciNaselja(dio string, t []models.PartTerritory, naselja map[string]string) []RedakNaseljaJ {
+	out := []RedakNaseljaJ{}
+	for i, x := range t {
+		ime, ima := naselja[x.Key()]
 		if !ima {
-			ime = "nije u registru teritorija (" + t.Key() + ")"
+			ime = "nije u registru teritorija (" + x.Key() + ")"
 		}
-		out.Settlements = append(out.Settlements, RedakNaseljaJ{Row: fmt.Sprintf("%s.t%d", dio, i+1), Name: ime, OnEmbankment: t.OnEmbankment})
+		out = append(out, RedakNaseljaJ{Row: fmt.Sprintf("%s.t%d", dio, i+1), Name: ime, OnEmbankment: x.OnEmbankment})
 	}
-	for i, s := range p.StationIDs {
+	return out
+}
+
+// retciLetava: letva koje više nema ostaje s identifikatorom, bez imena
+func (iz IzvoriRegistara) retciLetava(ctx context.Context, dio string, ids []string) []RedakLetveJa {
+	out := []RedakLetveJa{}
+	for i, s := range ids {
 		r := RedakLetveJa{Row: fmt.Sprintf("%s.l%d", dio, i+1), ID: s}
 		if id, err := uuid.Parse(s); err == nil {
 			if st, err := iz.Letve.GetStation(ctx, id); err == nil && st != nil {
 				r.Code, r.Name = st.Code, st.Name
 			}
 		}
-		out.Stations = append(out.Stations, r)
+		out = append(out, r)
 	}
-	for i, g := range p.Gauges {
-		out.Gauges = append(out.Gauges, RedakKriterij{Row: fmt.Sprintf("%s.v%d", dio, i+1), Name: g.StationName, Prep: g.PrepCm,
-			Regular: g.RegularCm, Emergency: g.EmergCm, State: g.CriticalCm, Record: g.RecordCm, Notes: g.Notes})
+	return out
+}
+
+func retciKriterija(dio string, g []models.GaugeItem) []RedakKriterij {
+	out := []RedakKriterij{}
+	for i, x := range g {
+		out = append(out, RedakKriterij{Row: fmt.Sprintf("%s.v%d", dio, i+1), Name: x.StationName, Prep: x.PrepCm,
+			Regular: x.RegularCm, Emergency: x.EmergCm, State: x.CriticalCm, Record: x.RecordCm, Notes: x.Notes})
 	}
 	return out
 }

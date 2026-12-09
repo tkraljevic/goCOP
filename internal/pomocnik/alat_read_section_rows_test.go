@@ -103,6 +103,16 @@ func TestReadSectionRowsVelika(t *testing.T) {
 	if len(treca.Parts) != 1 || treca.Parts[0].Row != "p3" || treca.Parts[0].Objects[119].Row != "p3.o120" {
 		t.Errorf("treća poddionica %+v", treca.Omitted)
 	}
+	for ulaz, poruka := range map[string]string{`{"section":"P.99.9"}`: "nema", `{"section":7}`: "", `{}`: "section"} {
+		if _, err := s.Pozovi(context.Background(), k, "read_section_rows", json.RawMessage(ulaz), "test"); err == nil ||
+			!strings.Contains(err.Error(), poruka) {
+			t.Errorf("%s: %v", ulaz, err)
+		}
+	}
+	if r := retciNaselja("p1", []models.PartTerritory{{CountyID: 999, MunicipalityID: 9999}}, nil); len(r) != 1 ||
+		!strings.HasPrefix(r[0].Name, "nije u registru teritorija") {
+		t.Errorf("naselje izvan registra %+v", r)
+	}
 	if brojeviTekstom([]int{2}) != "2" || brojeviTekstom([]int{2, 3, 5}) != "2, 3 i 5" {
 		t.Error("brojevi tekstom")
 	}
