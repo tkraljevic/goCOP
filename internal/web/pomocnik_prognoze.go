@@ -302,8 +302,8 @@ func napomeneLetve(pis pisacUpozorenja, u []prognoza.Upozorenje, letva string) (
 	return napomene, upitno
 }
 
-// kljuceviIzbora su izbori uz letvu: glavni račun, rezerve, prenesena i vrh
-var kljuceviIzbora = append(append([]string{""}, prefiksiRezerve...), "preneseno:", "vrh:")
+// kljuceviIzbora su izbori uz letvu: glavni račun, rezerve, prenesena, vrh i unatrag
+var kljuceviIzbora = append(append([]string{""}, prefiksiRezerve...), "preneseno:", "vrh:", prognoza.KljucUnatrag)
 
 // izborLetve: rezerva i prenesena prognoza kao na kartici, izbori po
 // ključu i kiša dnevnog modela
@@ -312,6 +312,9 @@ func (p PrognozePomocnika) izborLetve(out *pomocnik.IzdanjeLetve, izbor map[stri
 	out.Rezerva = opisIzbora(izbor, letva, postaje)
 	if iz, ima := izbor["preneseno:"+letva]; ima {
 		out.Preneseno = opisPrenesenog(iz.Opis, postaje)
+	}
+	if u := opisUnatrag(izbor, letva, postaje); u != "" {
+		out.Preneseno = u
 	}
 	for _, k := range kljuceviIzbora {
 		if iz, ima := izbor[k+letva]; ima {

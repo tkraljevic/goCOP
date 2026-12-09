@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"gocop/internal/hydro"
 	"gocop/internal/javnivodostaji"
@@ -155,6 +157,7 @@ type LetvaPrognoze struct {
 	Nepovezana      string // poruka kad letva nije povezana sa živom vodom, pa prognoze nema
 	Rezerva         string // poruka kad se letva računa iz rezervnih ulaza
 	Preneseno       string // srpska letva: odakle je prognoza prenesena i koliko odnos drži
+	Unatrag         string // Nagybajcs: dalje od dosega lanca računato unatrag iz nizvodne letve
 	Upozorenje      string // zašto je prognoza letve u ovom izdanju upitna
 	// TudjiSektor je „sektor A” uz letvu koju odabrani sektor samo prati, da
 	// se njezin stupanj ne čita kao obrana u tom sektoru (Odluke 5. 11. 2026.)
@@ -234,6 +237,41 @@ func opisPrenesenog(zapis string, postaje map[string]models.Station) string {
 		s += fmt.Sprintf(" · pomak na startu %+.0f cm", pomak)
 	}
 	return s
+}
+
+// opisUnatrag je rečenica uz letvu kojoj je prognoza dalje od dosega lanca
+// računata unatrag iz nizvodne letve (prognoza.UnatragLetve), npr. „dalje od
+// 10 h računato unatrag iz Komároma, odnos ±16 cm”. Prazna je kad nije.
+func opisUnatrag(izbor map[string]prognoza.Izbor, kod string, postaje map[string]models.Station) string {
+	iz, ima := izbor[prognoza.KljucUnatrag+kod]
+	if !ima || iz.Inacica <= 0 {
+		return ""
+	}
+	d := strings.Split(iz.Opis, "|")
+	if len(d) != 5 {
+		return "računato unatrag iz nizvodne letve"
+	}
+	ime := d[0]
+	if st, ima := postaje[d[0]]; ima {
+		ime, _ = imeIDrzava(st.Name)
+	}
+	rasap, err := strconv.ParseFloat(d[1], 64)
+	if err != nil {
+		return "dalje od " + d[4] + " h računato unatrag iz " + genitivLetve(ime)
+	}
+	return fmt.Sprintf("dalje od %s h računato unatrag iz %s, odnos ±%s cm", d[4], genitivLetve(ime), brojHRf(rasap, 0))
+}
+
+// genitivLetve: imena na -a mijenjaju nastavak (Batina → Batine), imena na
+// suglasnik ga dobivaju (Komárom → Komároma), ostala ostaju.
+func genitivLetve(ime string) string {
+	switch r, _ := utf8.DecodeLastRuneInString(ime); {
+	case r == 'a':
+		return strings.TrimSuffix(ime, "a") + "e"
+	case unicode.IsLetter(r) && !strings.ContainsRune("eiouáéíóúőű", unicode.ToLower(r)):
+		return ime + "a"
+	}
+	return ime
 }
 
 // PragKartice je pločica praga na kartici prognoze, ista kao na stranici
@@ -701,6 +739,7 @@ func (h *PrognozeHandler) podaci(r *http.Request, nacin string) PrognozePageData
 			data.Letve[i].Preneseno = opisPrenesenog(iz.Opis, postaje)
 			data.Letve[i].Pregledna = false // ima našu prognozu, nije više samo za pregled
 		}
+		data.Letve[i].Unatrag = opisUnatrag(izbor, kod, postaje)
 		if iz, ima := izbor["vrh:"+kod]; ima {
 			if iz.Inacica == 2 {
 				// tuđa prognoza ispred računa (izdanje do 22. 10. 2026.):
@@ -1492,8 +1531,8 @@ func opisRezerve(opis string, postaje map[string]models.Station) string {
 // od nje stoje u tablici, ali ne na profilu. Profil Dunava kreće od Komároma
 // (Odluke (22. 10. 2026.)): od njega naniže kiša ulazi u satni lanac
 // (prognoza.UgadjanjeCvorova), pa mađarske letve rastu zajedno s Batinom.
-// Nagybajcs i Wildungsmauer imaju samo satni lanac koji vrh drži na zadnjem
-// mjerenju.
+// Wildungsmauer ima samo zadnje mjerenje, a Nagybajcs je dalje od 10 h
+// računat unatrag iz Komároma (prognoza.UnatragLetve).
 var PocetakProfila = map[string]string{"Dunav": "komarom"}
 
 // iznadPocetka javlja leži li letva na kilometru rkm uzvodno od letve od koje

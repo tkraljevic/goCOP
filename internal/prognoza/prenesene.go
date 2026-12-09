@@ -75,6 +75,17 @@ func (p Prijenos) U(izvori []float64) float64 {
 	return v
 }
 
+// sirina je pola širine raspona prenesene vrijednosti: polovine raspona
+// izvora kroz nagibe odnosa i rasap odnosa za udio UdioURasponu.
+func (p Prijenos) sirina(polovine []float64) float64 {
+	z := math.Sqrt2 * math.Erfinv(UdioURasponu)
+	s := 0.0
+	for i, h := range polovine {
+		s += math.Abs(p.Koef[i+1]) * h
+	}
+	return math.Sqrt(s*s + z*z*p.Rasap*p.Rasap)
+}
+
 // Opis je rečenica za karticu: odakle se prenosi i koliko odnos drži.
 func (p Prijenos) Opis(imena map[string]string) string {
 	var iz []string
@@ -273,19 +284,28 @@ func (o *Osvjezivac) prijenosiZaDanas(ctx context.Context) map[string]Prijenos {
 	// Mapa je nova, jer staru još čita tko ju je dobio prošli put.
 	odnosi := map[string]Prijenos{}
 	for _, pl := range PreneseneLetve {
-		if p, ima := prijenosi.odnosi[pl.Letva]; ima {
-			odnosi[pl.Letva] = p
-			continue
-		}
-		p, err := NamjestiPrijenos(ctx, o.Arhiva, o.Ocitanja, pl.Letva, pl.Izvori, sada)
-		if err != nil {
-			javiPrijenos(dan, pl.Letva, err)
-			continue
-		}
-		odnosi[pl.Letva] = p
+		nauciPrijenos(ctx, o, odnosi, dan, sada, pl.Letva, pl.Izvori)
+	}
+	for _, u := range UnatragLetve {
+		nauciPrijenos(ctx, o, odnosi, dan, sada, u.Letva, []string{u.Izvor})
 	}
 	prijenosi.odnosi = odnosi
 	return odnosi
+}
+
+// nauciPrijenos stavlja u odnosi odnos letve naučen danas, ili ga uči sada.
+// Zove se pod bravom prijenosi.
+func nauciPrijenos(ctx context.Context, o *Osvjezivac, odnosi map[string]Prijenos, dan string, sada time.Time, letva string, izvori []string) {
+	if p, ima := prijenosi.odnosi[letva]; ima {
+		odnosi[letva] = p
+		return
+	}
+	p, err := NamjestiPrijenos(ctx, o.Arhiva, o.Ocitanja, letva, izvori, sada)
+	if err != nil {
+		javiPrijenos(dan, letva, err)
+		return
+	}
+	odnosi[letva] = p
 }
 
 // javiPrijenos zapisuje u dnevnik zašto se odnos letve nije dao naučiti, istu
@@ -341,18 +361,7 @@ func (o *Osvjezivac) prenesene(ctx context.Context, ishod *Ishod, od time.Time) 
 		}
 		dnevne[d.Letva][d.Dan] = d
 	}
-	mjereno := func(letva string) (float64, bool) {
-		n, err := o.ucitajNiz(ctx, Izvor{Letva: letva, Velicina: "vodostaj"}, od)
-		if err != nil {
-			return 0, false
-		}
-		z, ima := n.ZadnjiSatDo(sada)
-		if !ima || sada-z > ZaostatakVrha {
-			return 0, false
-		}
-		return n.U(z)
-	}
-	z := math.Sqrt2 * math.Erfinv(UdioURasponu) // raspon od UdioURasponu u jedinicama rasapa
+	mjereno := func(letva string) (float64, bool) { return o.mjerenoDo(ctx, letva, sada, od) }
 	var izdane []Izdana
 	var dnevneOut []DnevnaIzdana
 	izbor := map[string]Izbor{}
@@ -379,13 +388,6 @@ func (o *Osvjezivac) prenesene(ctx context.Context, ishod *Ishod, od time.Time) 
 			izdane = append(izdane, Izdana{Letva: pl.Letva, Velicina: "vodostaj", Izdano: sada, Ciljni: sada,
 				Vrijednost: vt, Dolje: vt, Gore: vt, Model: o.Model})
 		}
-		sirina := func(polovine []float64) float64 {
-			s := 0.0
-			for i, h := range polovine {
-				s += math.Abs(p.Koef[i+1]) * h
-			}
-			return math.Sqrt(s*s + z*z*p.Rasap*p.Rasap)
-		}
 		// Satno: sati u kojima svi izvori imaju prognozu.
 		if prvi := satne[pl.Izvori[0]]; prvi != nil {
 			for ciljni := range prvi {
@@ -404,7 +406,7 @@ func (o *Osvjezivac) prenesene(ctx context.Context, ishod *Ishod, od time.Time) 
 					continue
 				}
 				c := p.U(v) + pomak
-				w := sirina(h)
+				w := p.sirina(h)
 				izdane = append(izdane, Izdana{Letva: pl.Letva, Velicina: "vodostaj", Izdano: sada, Ciljni: ciljni,
 					Vrijednost: c, Dolje: c - w, Gore: c + w, Model: o.Model})
 			}
@@ -427,7 +429,7 @@ func (o *Osvjezivac) prenesene(ctx context.Context, ishod *Ishod, od time.Time) 
 					continue
 				}
 				c := p.U(v) + pomak
-				w := sirina(h)
+				w := p.sirina(h)
 				dnevneOut = append(dnevneOut, DnevnaIzdana{Letva: pl.Letva, Izdano: d0.Izdano, Dan: dan, Ciljni: d0.Ciljni,
 					Vrijednost: c, Dolje: c - w, Gore: c + w, Model: d0.Model})
 			}
