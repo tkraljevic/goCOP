@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -117,5 +118,16 @@ func TestAlatCitaIliUpisuje(t *testing.T) {
 	upis := Alat{Ime: "upis", Opis: "x", Modul: models.ModuleRegisters, Upis: true, Ulaz: json.RawMessage(`{}`), Izvedi: izvedba}
 	if err := provjeriAlat(&upis); err != nil {
 		t.Error(err)
+	}
+}
+
+// Ključ s upisom dobiva uputu o prijedlogu i potvrdi, a ključ bez upisa
+// ostaje „sve samo čitaš”
+func TestUputaZaKljuc(t *testing.T) {
+	if u := uputaZa(Korisnik{}); !strings.Contains(u, "sve samo čitaš") || strings.Contains(u, "confirm=true") {
+		t.Errorf("bez upisa: %q", u)
+	}
+	if u := uputaZa(Korisnik{Upis: true}); strings.Contains(u, "sve samo čitaš") || !strings.Contains(u, "Nikad ne potvrđuj sam") {
+		t.Errorf("s upisom: %q", u)
 	}
 }

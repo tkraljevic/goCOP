@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -202,37 +203,60 @@ func (iz IzvoriUpisa) izmjenaLetve(ctx context.Context, st *models.Station, u ul
 	if err := provjeriUlazLetve(u); err != nil {
 		return izm, err
 	}
-	dodaj := func(polje, staro, novo string) {
-		if staro != novo {
-			izm.Promjene = append(izm.Promjene, PromjenaJa{Field: polje, Label: nazivPolja[polje], Old: staro, New: novo})
-		}
-	}
-	if u.Latitude != nil {
-		dodaj(poljeSirina, koordinata(st.Latitude), koordinata(u.Latitude))
-	}
-	if u.Longitude != nil {
-		dodaj(poljeDuzina, koordinata(st.Longitude), koordinata(u.Longitude))
-	}
-	if u.Stationing != nil {
-		dodaj(poljeStac, st.Stationing, strings.TrimSpace(*u.Stationing))
-	}
+	var w *models.Watercourse
 	if u.Watercourse != nil {
-		w, err := iz.vodaRegistra(ctx, *u.Watercourse)
+		v, err := iz.vodaRegistra(ctx, *u.Watercourse)
 		if err != nil {
 			return izm, err
 		}
-		if w.Code != st.WatercourseCode {
-			izm.voda, izm.nazivVode = w.Code, w.Name
-			dodaj(poljeVoda, opisVode(st.WatercourseCode, st.Watercourse), opisVode(w.Code, w.Name))
+		if v.Code != st.WatercourseCode {
+			w, izm.voda, izm.nazivVode = &v, v.Code, v.Name
 		}
 	}
-	if u.NeedsReview != nil {
-		dodaj(poljePregled, daNe(st.NeedsReview), daNe(*u.NeedsReview))
-	}
-	if u.ReviewNote != nil {
-		dodaj(poljeNapomena, st.ReviewNote, strings.TrimSpace(*u.ReviewNote))
-	}
+	izm.Promjene = promjeneLetve(st, u, w)
 	return izm, nil
+}
+
+// promjeneLetve su polja koja se stvarno mijenjaju, redom kao na kartici;
+// w je nova voda ili nil kad se voda ne mijenja
+func promjeneLetve(st *models.Station, u ulazLetve, w *models.Watercourse) []PromjenaJa {
+	var out []PromjenaJa
+	dodaj := func(polje, staro string, novo *string) {
+		if novo != nil && staro != *novo {
+			out = append(out, PromjenaJa{Field: polje, Label: nazivPolja[polje], Old: staro, New: *novo})
+		}
+	}
+	dodaj(poljeSirina, koordinata(st.Latitude), koordinataUlaza(u.Latitude))
+	dodaj(poljeDuzina, koordinata(st.Longitude), koordinataUlaza(u.Longitude))
+	dodaj(poljeStac, st.Stationing, obrezano(u.Stationing))
+	if w != nil {
+		novo := opisVode(w.Code, w.Name)
+		dodaj(poljeVoda, opisVode(st.WatercourseCode, st.Watercourse), &novo)
+	}
+	if u.NeedsReview != nil {
+		novo := daNe(*u.NeedsReview)
+		dodaj(poljePregled, daNe(st.NeedsReview), &novo)
+	}
+	dodaj(poljeNapomena, st.ReviewNote, obrezano(u.ReviewNote))
+	return out
+}
+
+// koordinataUlaza je koordinata iz ulaza kao tekst; nil kad je nema
+func koordinataUlaza(v *float64) *string {
+	if v == nil {
+		return nil
+	}
+	s := koordinata(v)
+	return &s
+}
+
+// obrezano je tekst bez razmaka na rubovima; nil ostaje nil
+func obrezano(v *string) *string {
+	if v == nil {
+		return nil
+	}
+	s := strings.TrimSpace(*v)
+	return &s
 }
 
 // provjeriUlazLetve: barem jedno polje, koordinate u rasponu, tekst ne
@@ -243,12 +267,22 @@ func provjeriUlazLetve(u ulazLetve) error {
 		return upita("Pošalji barem jedno polje koje se mijenja: latitude, longitude, stationing, " +
 			"watercourse_code, needs_review ili review_note.")
 	}
-	if u.Latitude != nil && (math.IsNaN(*u.Latitude) || math.Abs(*u.Latitude) > 90) {
+	if izvanRaspona(u.Latitude, 90) {
 		return upita("Geografska širina mora biti između −90 i 90 stupnjeva (WGS84), ne u metrima.")
 	}
-	if u.Longitude != nil && (math.IsNaN(*u.Longitude) || math.Abs(*u.Longitude) > 180) {
+	if izvanRaspona(u.Longitude, 180) {
 		return upita("Geografska dužina mora biti između −180 i 180 stupnjeva (WGS84), ne u metrima.")
 	}
+	return provjeriTekstoveLetve(u)
+}
+
+// izvanRaspona: koordinata je poslana, a nije broj ili je veća od granice
+func izvanRaspona(v *float64, granica float64) bool {
+	return v != nil && (math.IsNaN(*v) || math.Abs(*v) > granica)
+}
+
+// provjeriTekstoveLetve: poslan tekst nije prazan ni predug
+func provjeriTekstoveLetve(u ulazLetve) error {
 	for _, t := range []struct {
 		polje string
 		v     *string
@@ -321,7 +355,7 @@ func (iz IzvoriUpisa) upisiLetvu(ctx context.Context, k Korisnik, oznaka string)
 	if err != nil {
 		return nil, err
 	}
-	if !istePromjene(sad.Promjene, izm.Promjene) {
+	if !slices.Equal(sad.Promjene, izm.Promjene) {
 		return nil, upitaZbog(ErrPrijedlog, "Letva %s se promijenila otkad je prijedlog složen, pa ništa nije upisano. "+
 			"Napravi novi prijedlog i pokaži ga korisniku.", st.Name)
 	}
@@ -338,22 +372,7 @@ func (iz IzvoriUpisa) upisiLetvu(ctx context.Context, k Korisnik, oznaka string)
 // promjene koje su ipak upisane.
 func (iz IzvoriUpisa) primijeniLetvu(ctx context.Context, k Korisnik, st *models.Station, izm izmjenaLetve) ([]PromjenaJa, error) {
 	if karticaSeMijenja(izm.Promjene) {
-		u := izm.ulaz
-		if u.Latitude != nil {
-			st.Latitude = koordinata6(*u.Latitude)
-		}
-		if u.Longitude != nil {
-			st.Longitude = koordinata6(*u.Longitude)
-		}
-		if u.Stationing != nil {
-			st.Stationing = strings.TrimSpace(*u.Stationing)
-		}
-		if u.NeedsReview != nil {
-			st.NeedsReview = *u.NeedsReview
-		}
-		if u.ReviewNote != nil {
-			st.ReviewNote = strings.TrimSpace(*u.ReviewNote)
-		}
+		postaviKarticu(st, izm.ulaz)
 		if err := iz.Uredjivanje.UpdateStation(ctx, k.Perms, st); err != nil {
 			return nil, upitaZbog(err, "Letva %s nije spremljena: %v. Ništa nije upisano.", st.Name, err)
 		}
@@ -365,6 +384,25 @@ func (iz IzvoriUpisa) primijeniLetvu(ctx context.Context, k Korisnik, st *models
 		return bezVode(izm.Promjene), upitaZbog(err, "Voda letve %s nije spremljena: %v.%s", st.Name, err, napolaUpisano(izm.Promjene))
 	}
 	return izm.Promjene, nil
+}
+
+// postaviKarticu upisuje poslana polja kartice u letvu
+func postaviKarticu(st *models.Station, u ulazLetve) {
+	if u.Latitude != nil {
+		st.Latitude = koordinata6(*u.Latitude)
+	}
+	if u.Longitude != nil {
+		st.Longitude = koordinata6(*u.Longitude)
+	}
+	if s := obrezano(u.Stationing); s != nil {
+		st.Stationing = *s
+	}
+	if u.NeedsReview != nil {
+		st.NeedsReview = *u.NeedsReview
+	}
+	if s := obrezano(u.ReviewNote); s != nil {
+		st.ReviewNote = *s
+	}
 }
 
 // bezVode su promjene bez promjene vode
@@ -394,19 +432,6 @@ func karticaSeMijenja(promjene []PromjenaJa) bool {
 		}
 	}
 	return false
-}
-
-// istePromjene: iste promjene istim redom
-func istePromjene(a, b []PromjenaJa) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
-		}
-	}
-	return true
 }
 
 // koordinata na šest decimala, kao na kartici; prazno kad je nema

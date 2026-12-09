@@ -221,7 +221,7 @@ func TestUpisKljucaPomocnika(t *testing.T) {
 	if w := o.posalji(ja, http.MethodPost, put, url.Values{"upis": {"1"}}); !strings.Contains(uspjehPreusmjerenja(t, w), "Upis je uključen") {
 		t.Errorf("uključi: %s", w.Header().Get("Location"))
 	}
-	if popis, _ := k.Popis(ctx, ana.ID.String()); len(popis) != 1 || !popis[0].Upis {
+	if popis, err := k.Popis(ctx, ana.ID.String()); err != nil || len(popis) != 1 || !popis[0].Upis {
 		t.Fatalf("upis nije uključen: %+v", popis)
 	}
 	b = o.posalji(ja, http.MethodGet, "/profile", nil).Body.String()
@@ -231,7 +231,7 @@ func TestUpisKljucaPomocnika(t *testing.T) {
 	if w := o.posalji(ja, http.MethodPost, put, url.Values{"upis": {"0"}}); !strings.Contains(uspjehPreusmjerenja(t, w), "Upis je isključen") {
 		t.Errorf("isključi: %s", w.Header().Get("Location"))
 	}
-	if popis, _ := k.Popis(ctx, ana.ID.String()); popis[0].Upis {
+	if popis, err := k.Popis(ctx, ana.ID.String()); err != nil || len(popis) != 1 || popis[0].Upis {
 		t.Error("upis nije isključen")
 	}
 }

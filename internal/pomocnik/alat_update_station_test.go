@@ -32,6 +32,16 @@ func upisniKorisnik(k Korisnik) Korisnik {
 	return k
 }
 
+// letvaIzBaze je letva kako je sad u bazi
+func (o *okolinaRegistara) letvaIzBaze(t *testing.T, id uuid.UUID) *models.Station {
+	t.Helper()
+	st, err := o.letve.GetStation(context.Background(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return st
+}
+
 // pozoviUpis zove alat kao /mcp
 func pozoviUpis[T any](t *testing.T, s *Servis, k Korisnik, ulaz string) (T, error) {
 	t.Helper()
@@ -71,7 +81,7 @@ func TestUpdateStationPrijedlogIPotvrda(t *testing.T) {
 		t.Errorf("voda %+v", c)
 	}
 	// prijedlog ništa ne upisuje
-	if st, _ := o.letve.GetStation(context.Background(), o.brdo.ID); st.Stationing != "" || st.Latitude != nil {
+	if st := o.letvaIzBaze(t, o.brdo.ID); st.Stationing != "" || st.Latitude != nil {
 		t.Fatalf("upisano bez potvrde: %+v", st)
 	}
 
@@ -121,7 +131,7 @@ func TestUpdateStationSamoVoda(t *testing.T) {
 	if _, err := pozoviUpis[UpisLetveJa](t, s, k, `{"proposal":"`+p.Proposal+`","confirm":true}`); err != nil {
 		t.Fatal(err)
 	}
-	if st, _ := o.letve.GetStation(context.Background(), o.kanal.ID); st.WatercourseCode != "p-ravna" {
+	if st := o.letvaIzBaze(t, o.kanal.ID); st.WatercourseCode != "p-ravna" {
 		t.Errorf("voda %+v", st)
 	}
 }
@@ -148,7 +158,7 @@ func TestUpdateStationOdbijenice(t *testing.T) {
 		!strings.Contains(err.Error(), "nema uključen upis") {
 		t.Errorf("bez upisa: %v", err)
 	}
-	if alati, _ := s.Alati(ctx, admin); !imaAlat(alati, "update_station") {
+	if alati, err := s.Alati(ctx, admin); err != nil || !imaAlat(alati, "update_station") {
 		t.Error("ključ s upisom ne vidi update_station")
 	}
 	// Letvica (izvor nije mcp) ne izvodi alat ni s ključem koji smije
@@ -196,7 +206,7 @@ func TestUpdateStationOdbijenice(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	st, _ := o.letve.GetStation(ctx, o.brdo.ID)
+	st := o.letvaIzBaze(t, o.brdo.ID)
 	st.Stationing = "rkm 9+000"
 	if err := o.letve.UpdateStation(ctx, admin.Perms, st); err != nil {
 		t.Fatal(err)
