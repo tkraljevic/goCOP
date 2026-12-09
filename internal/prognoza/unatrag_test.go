@@ -28,6 +28,8 @@ func ishodUnatrag(sat, krajLanca int64) *Ishod {
 		ishod.Dnevne = append(ishod.Dnevne, DnevnaIzdana{Letva: "komarom", Izdano: sat, Dan: dan, Ciljni: sat + int64(24*dan),
 			Vrijednost: v, Dolje: v - 10, Gore: v + 10, Model: ModelDnevni})
 	}
+	// dnevna druge letve ne prenosi se na Nagybajcs
+	ishod.Dnevne = append(ishod.Dnevne, DnevnaIzdana{Letva: "budapest", Izdano: sat, Dan: 1, Ciljni: sat + 24, Vrijednost: 500, Model: ModelDnevni})
 	return ishod
 }
 
