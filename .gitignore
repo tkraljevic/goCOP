@@ -56,7 +56,7 @@ bin/
 # i namjena su u katalogu alata (radni dokument, izvan GitHuba). Među njima
 # su i uvoznici nad datotekama s imenima djelatnika (stari dnevnici COP-a,
 # obrasci IORS).
-/tools/
+/tools
 
 # Resursi za Windows (ikona, izdanje, manifest), nastaju pri gradnji: build/resursi
 *.syso
