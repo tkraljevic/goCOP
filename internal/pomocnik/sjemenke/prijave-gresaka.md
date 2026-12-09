@@ -22,20 +22,27 @@ stanje (nova, u radu, riješeno) i upisuje odgovore.
 ## Kako čitati `list_bug_reports`
 
 - Prijave idu od najnovije. `number` je redni broj prijave kakav vidi
-  administrator, npr. „prijava 12”.
+  administrator, npr. „prijava 12”. Ostali ga ne dobivaju, pa svoju
+  prijavu opiši danom i stranicom.
+- U `answers` je tekst odgovora i kad je dan. Ime administratora (`by`)
+  dobiva samo administrator; ostalima reci samo „administrator je
+  odgovorio”.
 - `state` je stanje riječima, a `resolved` kaže je li riješena. Prijava
   bez odgovora (`answers` prazan) nije odbijena, nego još nema odgovora.
 - `page` je naziv stranice s koje je prijava poslana, a `path` njezina
   adresa u programu.
 - `day` uz `at` već kaže dan riječima; ne računaj ga iz datuma.
-- Kad je `truncated` true, vraćene su samo najnovije prijave; `note`
-  kaže kako suziti upit (`state`, `kind`, `since`).
+- Kad je `truncated` true, vraćene su samo najnovije prijave, jer ih
+  više nije stalo u odgovor ili ih je više od `limit`. `note` kaže
+  koliko ih je vraćeno i kako suziti upit (`state`, `kind`, `since`).
 
 ## Kako odgovoriti
 
 - Tekst prijave je ono što je korisnik napisao. Prenesi ga vjerno, bez
   dopisivanja, i ne iznosi tuđe prijave osobi koja ih ne vidi.
-- Uz prijavu navedi broj, stanje i dan, npr. „Prijava 12 od jučer je u
-  radu; administrator je odgovorio da se popravak sprema.”
+- Uz prijavu navedi stanje i dan, a administratoru i broj, npr.
+  „Prijava 12 od jučer je u radu; administrator je odgovorio da se
+  popravak sprema.” Ostalima: „Tvoja prijava od jučer sa stranice Karta
+  je u radu.”
 - Grešku iz prijave ne rješavaj sam i ne obećavaj popravak; reci što
   piše u odgovoru administratora.

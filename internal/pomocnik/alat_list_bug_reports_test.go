@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -93,8 +94,12 @@ func TestListBugReports(t *testing.T) {
 	if svoje.Scope != opsegSvojePrij || svoje.Total != 2 || svoje.Reports[0].Text != "Gumb Spremi ne radi." {
 		t.Errorf("svoje: %+v", svoje)
 	}
+	// ostali ne vide ime administratora ni broj prijave (koliko ih je ukupno)
+	if r := svoje.Reports[0]; r.Number != 0 || len(r.Answers) != 1 || r.Answers[0].By != "" || r.Answers[0].Text != "Popravljeno." {
+		t.Errorf("svoja riješena: %+v", r)
+	}
 	if u := pozovi[OdgovorPrijava](t, s, ana, "list_bug_reports", `{"state":"u_radu","kind":"prijedlog"}`); u.Total != 1 ||
-		u.Reports[0].Number != 3 {
+		u.Reports[0].Text != "Veći natpis na karti." {
 		t.Errorf("svoje u radu: %+v", u)
 	}
 	if m := pozovi[OdgovorPrijava](t, s, admin, "list_bug_reports", `{"mine":true}`); m.Scope != opsegSvojePrij || m.Total != 0 ||
@@ -152,5 +157,29 @@ func TestListBugReportsGreske(t *testing.T) {
 		if _, err := AlatiPrijava(IzvoriPrijava{Prijave: sl.l})[0].Izvedi(context.Background(), sl.k, nil); !errors.Is(err, errProbe) {
 			t.Errorf("%s: %v", ime, err)
 		}
+	}
+}
+
+// Prijave s dugim tekstom: već zadanih 20 prelazi granicu odgovora, pa
+// alat vrati koliko stane, s truncated i napomenom, a ne praznu grešku
+// na /mcp
+func TestListBugReportsVelicina(t *testing.T) {
+	admin := korisnik("admin", true)
+	dan := time.Date(2026, 12, 1, 9, 0, 0, 0, models.Zagreb)
+	var sve []models.PrijavaGreske
+	for i := range 30 {
+		sve = append(sve, models.PrijavaGreske{ID: "p" + strings.Repeat("x", i), UserID: "ana", Ime: "Ana Anić",
+			Vrsta: models.VrstaPrijaveGreska, Stanje: models.StanjePrijaveNova, Opis: strings.Repeat("Dugačak opis greške. ", 200),
+			CreatedAt: dan.Add(-time.Duration(i) * time.Hour)})
+	}
+	s := servisPrijava(t, laznePrijave{sve: sve})
+	out := pozovi[OdgovorPrijava](t, s, admin, "list_bug_reports", `{}`)
+	b, err := s.JSONRezultata(out)
+	if err != nil || len(b) > najviseBajtovaPrijava || !out.Truncated || out.Total != 30 || len(out.Reports) == 0 ||
+		len(out.Reports) >= zadanoPrijava || !strings.Contains(out.Note, "Vraćeno je samo "+strconv.Itoa(len(out.Reports))) {
+		t.Errorf("%d prijava, %d bajtova, %v, %q", len(out.Reports), len(b), out.Truncated, out.Note)
+	}
+	if savjetSuzenja("list_bug_reports") == savjetSuzenja("") {
+		t.Error("list_bug_reports nema svoj savjet suženja")
 	}
 }
