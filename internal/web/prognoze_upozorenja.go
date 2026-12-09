@@ -168,7 +168,7 @@ var opisVrste = map[string]struct{ prefiks, uvod string }{
 	prognoza.VrstaRezerva:        {"rezerva: ", "računa se iz rezerve: "},
 	prognoza.VrstaDnevnaRezerva:  {"dnevni model: ", "dnevna prognoza iz rezerve: "},
 	prognoza.VrstaZamjena:        {"zamjena: ", ""},
-	prognoza.VrstaRekonstrukcija: {"rekonstrukcija: ", "rekonstruirano iz susjeda: "},
+	prognoza.VrstaRekonstrukcija: {"rekonstrukcija: ", "procijenjeno iz susjednih letvi: "},
 }
 
 // uLetvi piše tekst uz letvu („Batina: …”), ili sam kad letve nema.
@@ -201,9 +201,9 @@ func (p pisacUpozorenja) sto(u prognoza.Upozorenje) string {
 		return p.uLetvi(u.Letva, "nema prognoze ("+p.imena(u.Opis)+")")
 	case prognoza.VrstaCeka:
 		return p.uLetvi(u.Letva, "zadnje mjerenje je od "+satUpozorenja(satOdEpohe(u.Zadnje))+
-			". Prognoza ga čeka, pa je izdana za raniji sat nego što ostale letve već imaju")
+			". Prognoza čeka ovu letvu, pa je izdana za raniji sat, iako ostale letve već imaju novija mjerenja")
 	case prognoza.VrstaKrivulja:
-		return "Izvan krivulje protoka (krivulja je produžena preko ruba): " + p.krivulja(u.Upitno) + "."
+		return "Krivulja protoka ne seže do ove vode, pa je produžena preko ruba: " + p.krivulja(u.Upitno) + "."
 	case prognoza.VrstaUzvodno:
 		return p.stoUzvodnog(u)
 	}
@@ -464,7 +464,7 @@ func (p pisacUpozorenja) uzrok(u prognoza.Upozorenje) string {
 	case prognoza.VrstaKisa:
 		return ", jer prognoza računa bez kiše"
 	case prognoza.VrstaRekonstrukcija:
-		return ", jer su mjerenja letve " + p.ime(u.Letva) + " procijenjena iz susjeda, izvan provjerenog raspona"
+		return ", jer mjerenja letve " + p.ime(u.Letva) + " nedostaju i procijenjena su iz susjednih letvi, a voda je izvan razine na kojoj je procjena provjerena"
 	case prognoza.VrstaDnevni:
 		return ", jer dnevni model nije računao"
 	case prognoza.VrstaOdvojeni:

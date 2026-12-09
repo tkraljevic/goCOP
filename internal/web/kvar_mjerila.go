@@ -156,8 +156,8 @@ func umjerenjeLetve(st *models.Station) *IspravakLetve {
 		return nil
 	}
 	return &IspravakLetve{Teren: true, Naslov: "Mjerni uređaj treba umjeriti na terenu.",
-		Tekst: "Uređaj krivo mjeri promjenu razine, pa program njegova očitanja preračunava po umjerenju upisanom na letvi: uređaj = " +
-			brojHRf(*st.UmjerenjeOdsjecak, 1) + " + " + brojHRf(*st.UmjerenjeNagib, 4) + " · letva. " +
+		Tekst: "Uređaj krivo mjeri promjenu razine, pa program njegova očitanja preračunava po umjerenju upisanom na letvi (uređaj = " +
+			brojHRf(*st.UmjerenjeOdsjecak, 1) + " + " + brojHRf(*st.UmjerenjeNagib, 4) + " · letva). " +
 			"Uz svako očitanje čuva i vrijednost uređaja. Kad uređaj umjere, umjerenje na letvi treba obrisati."}
 }
 
