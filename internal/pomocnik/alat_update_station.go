@@ -258,7 +258,7 @@ func pregledPoslije(st *models.Station, u ulazLetve) models.Station {
 	if s := obrezano(u.ReviewNote); s != nil {
 		poslije.ReviewNote = *s
 	}
-	service.PregledPriSpremanju(&poslije)
+	service.PregledPriIzmjeni(&poslije)
 	return poslije
 }
 
@@ -352,6 +352,9 @@ func upozorenjaLetve(st *models.Station, u ulazLetve) []string {
 	}
 	if s := obrezano(u.ReviewNote); s != nil && pregledPoslije(st, u).ReviewNote != *s {
 		out = append(out, "Napomena za pregled sprema se samo kad letva traži pregled; pošalji i needs_review=true.")
+	}
+	if u.NeedsReview != nil && *u.NeedsReview && !pregledPoslije(st, u).NeedsReview {
+		out = append(out, "Letva ima pragove, pa pregled ostaje uključen samo uz napomenu: pošalji i review_note s tim što treba provjeriti.")
 	}
 	if (u.Latitude == nil) != (u.Longitude == nil) {
 		out = append(out, "Mijenja se samo jedna koordinata; provjeri da druga i dalje odgovara položaju letve.")

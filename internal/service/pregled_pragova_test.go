@@ -63,3 +63,23 @@ func TestNapomenaCovjeka(t *testing.T) {
 		}
 	}
 }
+
+// Izmjena letve s pragom: pregled bez napomene se skida, uz napomenu čovjeka
+// ostaje; letva bez praga traži pregled
+func TestPregledPriIzmjeni(t *testing.T) {
+	s := &models.Station{Regular: pragCm(300), NeedsReview: true}
+	PregledPriIzmjeni(s)
+	if s.NeedsReview || s.ReviewNote != "" {
+		t.Errorf("bez napomene %+v", s)
+	}
+	s = &models.Station{Regular: pragCm(300), NeedsReview: true, ReviewNote: "kota sumnjiva"}
+	PregledPriIzmjeni(s)
+	if !s.NeedsReview || s.ReviewNote != "kota sumnjiva" {
+		t.Errorf("s napomenom %+v", s)
+	}
+	s = &models.Station{}
+	PregledPriIzmjeni(s)
+	if !s.NeedsReview || s.ReviewNote != BezPragovaNapomena {
+		t.Errorf("bez praga %+v", s)
+	}
+}
