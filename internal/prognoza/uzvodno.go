@@ -529,7 +529,7 @@ func (u UzvodnoIzdanja) opisRupe() string {
 	sto := "nema mjerenja"
 	switch {
 	case u.Prije > 0:
-		sto = fmt.Sprintf("fali mjerenje %s (prije %d %s)", satOpisa(u.Fali), u.Prije,
+		sto = fmt.Sprintf("nema mjerenja za %s (prije %d %s)", satOpisa(u.Fali), u.Prije,
 			models.UzBrojHR(int(u.Prije), "sat", "sata", "sati"))
 	case u.Bez.Zadnje > 0:
 		sto += " od " + satOpisa(u.Bez.Zadnje)
@@ -543,14 +543,14 @@ func satOpisa(sat int64) string {
 	return time.Unix(sat*3600, 0).In(models.Zagreb).Format("2. 1. u 15 h")
 }
 
-// opisPodizanja je napomena o podizanju, šiframa letvi, npr. „ispravak
-// prema uzvodnim letvama digao je dnevnu prognozu za više od 50 cm: batina
-// 6. dan za 62 cm. U velikoj vodi ispravak zna dići i previsoko”.
+// opisPodizanja je napomena o podizanju, šiframa letvi, npr. „prema
+// uzvodnim letvama dnevna prognoza podignuta je za više od 50 cm: batina
+// 6. dan za 62 cm. U velikoj vodi zna se tako podići i previsoko”.
 func opisPodizanja(p []UzvodnoPodizanje) string {
 	dijelovi := make([]string, len(p))
 	for i, x := range p {
 		dijelovi[i] = fmt.Sprintf("%s %d. dan za %d cm", x.Letva, x.Dan, int(math.Round(x.Cm)))
 	}
-	return fmt.Sprintf("ispravak prema uzvodnim letvama digao je dnevnu prognozu za više od %.0f cm: %s. "+
-		"U velikoj vodi ispravak zna dići i previsoko", UzvodnoNapomena, strings.Join(dijelovi, ", "))
+	return fmt.Sprintf("prema uzvodnim letvama dnevna prognoza podignuta je za više od %.0f cm: %s. "+
+		"U velikoj vodi zna se tako podići i previsoko", UzvodnoNapomena, strings.Join(dijelovi, ", "))
 }

@@ -135,6 +135,11 @@ type IspravakJa struct {
 	DeviceCm             *int       `json:"device_cm,omitempty"`
 	NeedsFieldCheck      bool       `json:"needs_field_check"`
 	AwaitingConfirmation bool       `json:"awaiting_confirmation"`
+	// AwaitingManualAfterOutage: ispravak od prije ispada mjernog uređaja
+	// čeka prvo ručno očitanje poslije ispada, koje odmah postavlja novi;
+	// AwaitingManualText je ista rečenica kao na stranici letve.
+	AwaitingManualAfterOutage bool   `json:"awaiting_manual_after_outage"`
+	AwaitingManualText        string `json:"awaiting_manual_text,omitempty"`
 }
 
 // UmjerenjeJa opisuje uređaj koji krivo mjeri promjenu:
@@ -493,7 +498,8 @@ func ispravakJa(s models.StanjeIspravka) *IspravakJa {
 	if s.PomakCm == 0 && !s.ImaRucno {
 		return nil
 	}
-	out := &IspravakJa{OffsetCm: s.PomakCm, NeedsFieldCheck: s.TrebaTeren(), AwaitingConfirmation: s.CekaPotvrdu()}
+	out := &IspravakJa{OffsetCm: s.PomakCm, NeedsFieldCheck: s.TrebaTeren(), AwaitingConfirmation: s.CekaPotvrdu(),
+		AwaitingManualAfterOutage: s.CekaRucnoNakonIspada(), AwaitingManualText: s.TekstNakonIspada()}
 	if s.ImaRucno {
 		kad := s.RucnoKad.In(models.Zagreb)
 		out.LastManualAt, out.LastManualCm, out.DeviceCm = &kad, &s.RucnoCm, &s.SirovoCm

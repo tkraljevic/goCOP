@@ -75,16 +75,16 @@ func TestKvarIznadGraniceLetveNeUlaziUPrognozu(t *testing.T) {
 			t.Errorf("%d: %+v, želim %+v", i, g, w)
 		}
 	}
-	opis := "prognoza ne uzima 190 cm iz 3. 11. u 06 h: odskočilo je od 62 cm, a iduća očitanja su iznad najvišeg zabilježenog vodostaja letve; " +
-		"520 cm iz 3. 11. u 07 h: odskočilo je od 62 cm, a iduća očitanja su iznad najvišeg zabilježenog vodostaja letve; " +
+	opis := "prognoza ne uzima 190 cm (3. 11. u 06 h): odskočilo je od 62 cm, a iduća očitanja su iznad najvišeg zabilježenog vodostaja letve; " +
+		"520 cm (3. 11. u 07 h): odskočilo je od 62 cm, a iduća očitanja su iznad najvišeg zabilježenog vodostaja letve; " +
 		"3 očitanja od 3. 11. u 09 h do 3. 11. u 11 h: viša su od najvišeg zabilježenog vodostaja letve (700 cm) za više od 100 cm"
 	if got := opisSkokova(izbaceno); got != opis {
 		t.Errorf("napomena %q", got)
 	}
-	if got := opisSkokova(izbaceno[4:]); got != "prognoza ne uzima 1338 cm iz 3. 11. u 11 h: više je od najvišeg zabilježenog vodostaja letve (700 cm) za više od 100 cm" {
+	if got := opisSkokova(izbaceno[4:]); got != "prognoza ne uzima 1338 cm (3. 11. u 11 h): više je od najvišeg zabilježenog vodostaja letve (700 cm) za više od 100 cm" {
 		t.Errorf("jedno: %q", got)
 	}
-	if got := opisSkoka(IzbaceniSkok{Sat: sat(6), Cm: 500, NakonRupe: true, UKvar: true}); got != "500 cm iz 3. 11. u 06 h: stiglo je nakon rupe u očitanjima, a iduća očitanja su iznad najvišeg zabilježenog vodostaja letve" {
+	if got := opisSkoka(IzbaceniSkok{Sat: sat(6), Cm: 500, NakonRupe: true, UKvar: true}); got != "500 cm (3. 11. u 06 h): stiglo je nakon prekida u očitanjima, a iduća očitanja su iznad najvišeg zabilježenog vodostaja letve" {
 		t.Errorf("nakon rupe: %q", got)
 	}
 
@@ -104,7 +104,7 @@ func TestGranicaOdPragaUNapomeniPrognoze(t *testing.T) {
 	if len(sirovo) != 2 || len(izbaceno) != 3 || !izbaceno[0].UKvar || !izbaceno[0].OdPraga || !izbaceno[1].IznadNajviseg || !izbaceno[1].OdPraga || izbaceno[1].Najvisi != 700 {
 		t.Fatalf("sati %v, izbačeno %+v", sirovo, izbaceno)
 	}
-	opis := "prognoza ne uzima 190 cm iz 3. 11. u 06 h: odskočilo je od 62 cm, a iduća očitanja su iznad najvišeg praga obrane letve; " +
+	opis := "prognoza ne uzima 190 cm (3. 11. u 06 h): odskočilo je od 62 cm, a iduća očitanja su iznad najvišeg praga obrane letve; " +
 		"2 očitanja od 3. 11. u 07 h do 3. 11. u 08 h: viša su od najvišeg praga obrane letve (700 cm) za više od 100 cm"
 	if got := opisSkokova(izbaceno); got != opis {
 		t.Errorf("napomena %q", got)

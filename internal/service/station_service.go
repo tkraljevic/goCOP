@@ -258,6 +258,15 @@ func PregledPriSpremanju(station *models.Station) {
 	}
 }
 
+// PregledPriIzmjeni je ono što izmjena letve radi s oznakom traži pregled
+// i napomenom: najprije se oznaka preispita prema pragovima (letva s
+// pragom bez napomene čovjeka ne traži pregled), zatim vrijedi pravilo
+// spremanja kartice. Pomoćnik po njoj pokazuje što će se stvarno upisati.
+func PregledPriIzmjeni(station *models.Station) {
+	preispitajPregled(station)
+	PregledPriSpremanju(station)
+}
+
 // NapomenaCovjeka: napomenu za pregled napisao je čovjek, a ne program
 // (BezPragovaNapomena)
 func NapomenaCovjeka(st *models.Station) bool {
@@ -303,7 +312,7 @@ func (s *StationService) UpdateStation(ctx context.Context, perms *models.UserPe
 	if err := s.provjeriIzmjenuIPracenje(ctx, perms, station, existing); err != nil {
 		return err
 	}
-	preispitajPregled(station)
+	PregledPriIzmjeni(station)
 
 	// Ovdje je nekad stajalo vraćanje izvora kote, načina, datuma i naziva iz
 	// dokumentacije na stare vrijednosti, uz obrazloženje da ih obrazac ne
@@ -317,8 +326,6 @@ func (s *StationService) UpdateStation(ctx context.Context, perms *models.UserPe
 	station.Code = existing.Code
 
 	podrijetloVode(station, existing)
-
-	PregledPriSpremanju(station)
 
 	if err := s.stationRepo.UpdateStation(ctx, station); err != nil {
 		return err

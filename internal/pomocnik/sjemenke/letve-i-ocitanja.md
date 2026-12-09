@@ -163,6 +163,13 @@ očitanju i reci to korisniku. Ne ispravljaj brojeve sam.
 trenutno ispravlja po ručnom očitanju; `needs_field_check` znači da je
 razlika tolika da uređaj treba pregledati na terenu, a
 `awaiting_confirmation` da zadnje ručno odstupa i čeka se sljedeće.
+`awaiting_manual_after_outage` znači da je uređaj bio u ispadu (više od
+6 sati bez očitanja, a izvor tada nije dao ništa novo iako ga je ovo
+računalo preuzimalo), pa ispravak od prije ispada čeka prvo ručno očitanje
+poslije ispada; `awaiting_manual_text` je ista rečenica kao na stranici
+letve i možeš je prenijeti korisniku. Računalo koje za vrijeme ispada nije
+preuzimalo (npr. bilo je ugašeno) računa po starom pravilu dok ne stigne
+drugo ručno očitanje i već upisana očitanja ne prepravlja.
 
 ## Vrijeme
 

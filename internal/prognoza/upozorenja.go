@@ -35,6 +35,7 @@ const (
 	VrstaSkok           = "skok"           // lažni skok letve nije ušao u prognozu (upozorenjaSkokova)
 	VrstaKvarMjerila    = "kvar-mjerila"   // zaglavljen ili odskočen uređaj (upozorenjaKvarova)
 	VrstaOdvojeni       = "odvojeni"       // letva s modelom iz zapisa (upozorenjaOdvojenih)
+	VrstaUnatrag        = "unatrag"        // prognoza unatrag nije računata, ide samo do dosega lanca (UnatragLetve)
 )
 
 // Težine: upozorenje stoji otvoreno, napomena je sklopljena.
@@ -363,7 +364,7 @@ func sviDnevniCiljevi(letve []string) bool {
 // je vrh bez svoje satne, upitno je niz lanac), dnevni model iz rezerve, kraj
 // niza s druge obale i dnevni model bez kiše. Rupu koju su popunili susjedi
 // javlja upozorenjaRekonstrukcije. Ključevi vrh: i preneseno: su
-// redovan rad i ne javljaju se.
+// redovan rad i ne javljaju se, a unatrag: samo kad nije računat.
 func upozorenjaIzbora(ishod *Ishod, pojasi map[string][]Pojas, ima map[string]bool) []Upozorenje {
 	var out []Upozorenje
 	for k, iz := range ishod.Izbor {
@@ -381,7 +382,7 @@ func upozorenjaIzbora(ishod *Ishod, pojasi map[string][]Pojas, ima map[string]bo
 		case VrstaDnevnaRezerva:
 			u.Tezina = TezinaNapomena
 			s.dnevna(letva)
-		case VrstaZamjena:
+		case VrstaZamjena, VrstaUnatrag:
 			u.Tezina = TezinaNapomena
 		case VrstaKisa:
 			s.dnevna(ciljeviSKisom(ima)...)
@@ -402,15 +403,21 @@ func vrstaIzbora(kljuc string, iz Izbor) (vrsta, letva string) {
 	if !slozen {
 		return vrstaSatnog(iz.Inacica), kljuc
 	}
-	switch prefiks {
-	case "dnevni":
-		if iz.Inacica > 0 {
-			return VrstaDnevnaRezerva, letva
-		}
-	case "zamjena":
-		return VrstaZamjena, letva
+	return vrstaPrefiksa(prefiks, iz.Inacica), letva
+}
+
+// vrstaPrefiksa je upozorenje ključa s prefiksom: dnevni model iz rezerve,
+// kraj niza s druge obale i letva bez računa unatrag; ostalo je redovan rad.
+func vrstaPrefiksa(prefiks string, inacica int) string {
+	switch {
+	case prefiks == "dnevni" && inacica > 0:
+		return VrstaDnevnaRezerva
+	case prefiks == "zamjena":
+		return VrstaZamjena
+	case prefiks == "unatrag" && inacica < 0:
+		return VrstaUnatrag
 	}
-	return "", letva
+	return ""
 }
 
 // vrstaIzboraBezLetve su ključevi izbora koji nisu letva: dnevni model bez
