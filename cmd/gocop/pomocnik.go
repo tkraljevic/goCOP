@@ -37,6 +37,7 @@ type izvoriPomocnika struct {
 	letve     pomocnik.Letve
 	ocitanja  pomocnik.Ocitanja
 	kvarovi   pomocnik.Kvarovi
+	odbacene  pomocnik.Odbacene
 	krajnosti pomocnik.Krajnosti
 	prognoze  pomocnik.Prognoze
 	registri  pomocnik.IzvoriRegistara
@@ -54,7 +55,7 @@ type izvoriPomocnika struct {
 var alatiPomocnika = func(iz izvoriPomocnika, znanje *pomocnik.Znanje) []pomocnik.Alat {
 	return slices.Concat(pomocnik.OsnovniAlati(pomocnik.Izvori{Ustroj: iz.ustroj, Moduli: iz.moduli, Znanje: znanje}),
 		pomocnik.AlatiOcitanja(pomocnik.IzvoriOcitanja{Letve: iz.letve, Ocitanja: iz.ocitanja, Kvarovi: iz.kvarovi,
-			Krajnosti: iz.krajnosti, Ustroj: iz.ustroj, Moduli: iz.moduli}),
+			Odbacene: iz.odbacene, Krajnosti: iz.krajnosti, Ustroj: iz.ustroj, Moduli: iz.moduli}),
 		pomocnik.AlatiPrognoze(pomocnik.IzvoriPrognoze{Letve: iz.letve, Prognoze: iz.prognoze}),
 		pomocnik.AlatiRegistara(iz.registri),
 		pomocnik.AlatiPovijesti(pomocnik.IzvoriPovijesti{Letve: iz.letve, Povijest: iz.povijest, Profili: iz.profili}),

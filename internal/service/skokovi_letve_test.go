@@ -26,6 +26,10 @@ func TestNedavniSkokoviKrozServis(t *testing.T) {
 	if b, err := o.rs.BrojNedavnihSkokova(ctx, od); err != nil || b["station:d"] != 1 {
 		t.Errorf("broj %v %v", b, err)
 	}
+	// stanje mjernog uređaja čita sve odbačene vrijednosti letve
+	if s, err := o.rs.OdbaceneOd(ctx, "station:d", od); err != nil || len(s) != 1 || s[0].Polje != models.PoljeSkok {
+		t.Errorf("odbačene %+v %v", s, err)
+	}
 }
 
 // Stanje ispravka telemetrije čita se kroz servis; kad baza ne odgovara,

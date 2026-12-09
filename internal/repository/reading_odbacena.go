@@ -317,6 +317,17 @@ func (r *ReadingRepository) skokovi(ctx context.Context, uvjet string, args ...a
 	return out, rows.Err()
 }
 
+// OdbaceneOd su zapisi o vrijednostima letve (GaugeKey) koje nisu upisane,
+// svih razloga, s trenutkom očitanja od od naovamo, najnovije prvo. Kao u
+// SazetakOdbacenih, očitanje odbačeno samo zato što je stiglo unaprijed ne
+// broji se kad ga je letva za taj trenutak poslije ipak primila.
+func (r *ReadingRepository) OdbaceneOd(ctx context.Context, letva string, od time.Time) ([]models.OdbacenaVrijednost, error) {
+	stupac, id := stupacLetve(letva)
+	return r.skokovi(ctx, `letva = ? AND kad >= ? AND NOT (polje = ? AND EXISTS (
+			SELECT 1 FROM readings WHERE `+stupac+` = ? AND measured_at = odbacena_ocitanja.kad))
+		ORDER BY kad DESC, zabiljezeno DESC`, letva, od.UTC(), models.PoljeVrijeme, id)
+}
+
 // BrojNedavnihSkokova je koliko je vrijednosti svake letve (GaugeKey)
 // odbačeno kao lažni skok s trenutkom očitanja od od naovamo; letva bez
 // njih nije u mapi.
