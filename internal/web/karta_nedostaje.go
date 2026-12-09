@@ -72,6 +72,7 @@ func mjestaIzDionica(dionice []models.Section) map[string][]mjestoUDionici {
 	out := map[string][]mjestoUDionici{}
 	for _, d := range dionice {
 		for _, p := range d.Parts {
+			p = p.SVrstomStacionaze()
 			for _, e := range p.Embankments {
 				if e.StructureID != "" {
 					out[e.StructureID] = append(out[e.StructureID], mjestoNasipa(d.Code, p, e))

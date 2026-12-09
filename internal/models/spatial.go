@@ -3,6 +3,7 @@ package models
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -511,6 +512,47 @@ func FormatStationing(km float64) string { return fmtStationing(km) }
 func fmtKm(km float64) string {
 	return strings.Replace(fmt.Sprintf("%.3f", km), ".", ",", 1)
 }
+
+// SVrstomStacionaze vraća poddionicu u kojoj objekt i nasip bez svoje vrste
+// stacionaže imaju vrstu poddionice, a stacionaža objekta zapisana bez vrste
+// („12+450”) dobiva je ispred. Tako se prikazuju i spajaju s nasipom kao da
+// je vrsta upisana; spremljeni zapis ostaje kakav jest.
+func (p SectionPart) SVrstomStacionaze() SectionPart {
+	p.Objects = slices.Clone(p.Objects)
+	for i := range p.Objects {
+		o := &p.Objects[i]
+		if o.StationingKind == "" {
+			o.StationingKind = vrstaIzZapisa(o.StationingText)
+		}
+		if o.StationingKind == "" {
+			o.StationingKind = p.StationingKind
+		}
+		if t := o.StationingText; t != "" && o.StationingKind != "" && !reSlovo.MatchString(t) {
+			o.StationingText = o.StationingKind + " " + t
+		}
+	}
+	p.Embankments = slices.Clone(p.Embankments)
+	for i := range p.Embankments {
+		if p.Embankments[i].WaterKind == "" {
+			p.Embankments[i].WaterKind = p.StationingKind
+		}
+	}
+	return p
+}
+
+// vrstaIzZapisa: „rkm” iz „rkm 1428+010”, prazno za „1428+010”; isto
+// pravilo kao u obrascu dionice
+func vrstaIzZapisa(t string) string {
+	if m := reVrstaIzZapisa.FindStringSubmatch(t); m != nil {
+		return strings.ToLower(m[1])
+	}
+	return ""
+}
+
+var (
+	reVrstaIzZapisa = regexp.MustCompile(`(?i)^([a-z]+)\s`)
+	reSlovo         = regexp.MustCompile(`^[a-z]`)
+)
 
 // Stationing vraća stacionažu objekta za prikaz
 func (o PartObject) StationingLabel() string {
