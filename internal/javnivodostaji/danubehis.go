@@ -23,10 +23,12 @@ package javnivodostaji
 import (
 	"context"
 	"fmt"
+	"log"
 	"regexp"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"gocop/internal/models"
@@ -129,11 +131,28 @@ func (d DanubeHIS) Ocitanja(ctx context.Context, adresa string) ([]Redak, error)
 		return nil, err
 	}
 	// protok je dodatak: kad ga postaja nema ili se stranica ne javi,
-	// vodostaj i dalje vrijedi
-	if b, err := c.dohvati(ctx, protoci); err == nil {
-		dodajProtokDanubeHIS(out, CitajDanubeHISProtok(string(b)))
+	// vodostaj i dalje vrijedi, a dnevnik to jednom zabilježi
+	b, err = c.dohvati(ctx, protoci)
+	if err != nil {
+		javiBezProtoka(oznaka, fmt.Sprintf("stranica protoka se ne javlja (%v)", err))
+		return out, nil
 	}
+	q := CitajDanubeHISProtok(string(b))
+	if len(q) == 0 {
+		javiBezProtoka(oznaka, "na stranici protoka nema tablice protoka; je li se stranica promijenila?")
+	}
+	dodajProtokDanubeHIS(out, q)
 	return out, nil
+}
+
+// bezProtoka pamti postaje za koje je dnevnik već javio da protoka nema,
+// da se ista poruka ne ponavlja svaki sat
+var bezProtoka sync.Map
+
+func javiBezProtoka(oznaka, razlog string) {
+	if _, bilo := bezProtoka.LoadOrStore(oznaka, true); !bilo {
+		log.Printf("javni vodostaji: DanubeHIS %s: vodostaj preuzet bez protoka: %s", oznaka, razlog)
+	}
 }
 
 // CitajDanubeHISProtok čita protoke s tablice rezultata, po punom satu (UTC,
