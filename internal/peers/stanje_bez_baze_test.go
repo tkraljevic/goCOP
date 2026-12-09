@@ -39,7 +39,10 @@ func uhvatiIspis(t *testing.T, f func()) string {
 	os.Stdout = w
 	procitano := make(chan string)
 	go func() {
-		b, _ := io.ReadAll(r)
+		b, err := io.ReadAll(r)
+		if err != nil {
+			b = append(b, "\n(čitanje ispisa: "+err.Error()+")"...)
+		}
 		procitano <- string(b)
 	}()
 	defer func() { os.Stdout = stari }()
