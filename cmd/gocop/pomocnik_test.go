@@ -11,6 +11,7 @@ import (
 	"gocop/internal/pomocnik"
 	"gocop/internal/repository"
 	"gocop/internal/service"
+	"gocop/internal/web"
 )
 
 // Čvor slaže pomoćnika uz bazu: sjemenke.db nastane uz gocop.db, a alati su
@@ -45,11 +46,14 @@ func TestPokreniPomocnika(t *testing.T) {
 	for _, a := range p.servis.SviAlati() {
 		imena = append(imena, a.Ime)
 	}
-	if strings.Join(imena, ",") != "search_knowledge,whoami,read_help,calculate,list_stations,get_station,get_readings,get_latest_readings,"+
+	if strings.Join(imena, ",") != "search_knowledge,whoami,read_help,calculate,list_stations,get_station,get_readings,get_latest_readings,get_device_status,"+
 		"get_forecast,get_forecasts_summary,compare_forecasts,get_rain,get_snow,get_ice,"+
 		"list_sections,get_section,list_structures,get_structure,get_defense_status,list_events,list_watercourses,list_areas,check_completeness,"+
-		"get_history,get_longitudinal_profile,search_regulations,get_regulation_part,get_regulation_history" {
+		"get_history,get_longitudinal_profile,search_regulations,get_regulation_part,get_regulation_history,get_node_status" {
 		t.Errorf("alati na čvoru: %v", imena)
+	}
+	if _, ok := zadnjeIzdanjeServera(&web.Server{})(); ok {
+		t.Error("izdanje prognoze bez baze prognoza")
 	}
 	if w := p.Web(); w.MCP == nil || w.Kljucevi == nil {
 		t.Errorf("web bez MCP-a ili ključeva: %+v", w)
