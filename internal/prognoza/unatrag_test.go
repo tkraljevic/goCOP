@@ -33,9 +33,10 @@ func ishodUnatrag(sat, krajLanca int64) *Ishod {
 	return ishod
 }
 
-// Dalje od 10. sata Nagybajcs se računa unatrag iz Komároma pet sati kasnije;
-// zadnjih pet sati, kojih Komárom nema, uzima njegov zadnji sat. Lanac do
-// 10. sata ostaje, a Komárom i dalje ima svoju prognozu.
+// Dalje od 10. sata Nagybajcs se računa unatrag iz Komároma pet sati kasnije,
+// pa satna prognoza završava pet sati prije Komároma (20. sat → 15. sat),
+// bez ravne crte na kraju. Lanac do 10. sata ostaje, a Komárom i dalje ima
+// svoju prognozu.
 func TestNagybajcsUnatragIzKomaroma(t *testing.T) {
 	const sat = int64(493000)
 	sada := time.Unix(sat*3600, 0).UTC()
@@ -60,8 +61,8 @@ func TestNagybajcsUnatragIzKomaroma(t *testing.T) {
 			nagy[i.Ciljni-sat] = i
 		}
 	}
-	if len(nagy) != 21 {
-		t.Fatalf("Nagybajcs ima %d sati, želim 0–20", len(nagy))
+	if len(nagy) != 16 {
+		t.Fatalf("Nagybajcs ima %d sati, želim 0–15", len(nagy))
 	}
 	for k := int64(0); k <= 10; k++ {
 		if nagy[k].Vrijednost != 90 || nagy[k].Model != ModelLanac {
@@ -71,8 +72,8 @@ func TestNagybajcsUnatragIzKomaroma(t *testing.T) {
 	// Mjereno 92 prema odnosu 100 − 10 = 90: pomak 2 cm drži se do kraja.
 	z := math.Sqrt2 * math.Erfinv(UdioURasponu)
 	w := math.Sqrt(4*4 + z*z*5*5)
-	for k := int64(11); k <= 20; k++ {
-		kom := 100 + 2*float64(min(k+5, 20))
+	for k := int64(11); k <= 15; k++ {
+		kom := 100 + 2*float64(k+5)
 		v := kom - 10 + 2
 		if i := nagy[k]; math.Abs(i.Vrijednost-v) > 1e-9 || math.Abs(i.Gore-i.Vrijednost-w) > 1e-9 {
 			t.Errorf("%+d h: %+v, želim %v ± %v", k, i, v, w)
@@ -91,7 +92,7 @@ func TestNagybajcsUnatragIzKomaroma(t *testing.T) {
 	if dnevne != 2 {
 		t.Errorf("%d dnevnih Nagybajcsa, želim 2", dnevne)
 	}
-	if iz := ishod.Izbor[KljucUnatrag+"nagybajcs"]; iz.Inacica != 1 || iz.Opis != "komarom|5.0|300|2|10" {
+	if iz := ishod.Izbor[KljucUnatrag+"nagybajcs"]; iz.Inacica != 1 || iz.Opis != "komarom|5.0|300|2|10|5" {
 		t.Errorf("izbor %+v", iz)
 	}
 	if u := upozorenjaIzbora(ishod, nil, nil); len(u) != 0 {
@@ -117,10 +118,13 @@ func TestNagybajcsUnatragOdKrajaKracegLanca(t *testing.T) {
 			sati[i.Ciljni-sat] = true
 		}
 	}
-	for k := int64(0); k <= 20; k++ {
+	for k := int64(0); k <= 15; k++ {
 		if !sati[k] {
 			t.Errorf("Nagybajcs nema %+d h", k)
 		}
+	}
+	if len(sati) != 16 {
+		t.Errorf("Nagybajcs ima %d sati, želim 0–15", len(sati))
 	}
 }
 
@@ -220,14 +224,14 @@ func TestNagybajcsUnatragRubovi(t *testing.T) {
 			sati[i.Ciljni-sat] = i.Vrijednost
 		}
 	}
-	if _, ima := sati[13]; ima || len(sati) != 20 {
-		t.Errorf("Nagybajcs: %v; 13. sat (Komárom 18.) mora biti prazan, ostalih 0–20 ima", sati)
+	if _, ima := sati[13]; ima || len(sati) != 15 {
+		t.Errorf("Nagybajcs: %v; 13. sat (Komárom 18.) mora biti prazan, ostalih 0–15 ima", sati)
 	}
 	// Mjereno 300 prema odnosu 90: 210 cm je više od četiri rasapa, pa pomaka nema.
 	if v := sati[11]; v != 100+2*16-10 {
 		t.Errorf("11. sat %v, želim %v bez pomaka", v, 100+2*16-10)
 	}
-	if iz := ishod.Izbor[KljucUnatrag+"nagybajcs"]; iz.Opis != "komarom|5.0|300|0|10" {
+	if iz := ishod.Izbor[KljucUnatrag+"nagybajcs"]; iz.Opis != "komarom|5.0|300|0|10|5" {
 		t.Errorf("izbor %+v", iz)
 	}
 
@@ -236,5 +240,35 @@ func TestNagybajcsUnatragRubovi(t *testing.T) {
 	o.unatrag(context.Background(), samoSat, od)
 	if iz := samoSat.Izbor[KljucUnatrag+"nagybajcs"]; iz.Inacica != -1 || iz.Opis != "dalje od 10 h nema prognoze: komarom nema satne prognoze" {
 		t.Errorf("bez satne Komároma: %+v", iz)
+	}
+}
+
+// Komárom šuti zadnjih šest sati, a Komárno s druge obale radi. Lanac i
+// prenesene letve takvu rupu popune drugom obalom, ali račun unatrag gleda
+// samo ono što je Komárom sam izmjerio: Nagybajcs ide samo do 10. sata, a
+// napomena kaže zašto.
+func TestNagybajcsKomaromUKvaruKomarnoRadi(t *testing.T) {
+	const sat = int64(493000)
+	sada := time.Unix(sat*3600, 0).UTC()
+	od := sada.Add(-48 * time.Hour)
+	ocitanja := praznaOcitanjaRacuna(t)
+	dodajSatnaOcitanja(t, ocitanja, "komarom", od, sada.Add(-6*time.Hour), func(int) int { return 100 })
+	dodajSatnaOcitanja(t, ocitanja, "komarno", od, sada, func(int) int { return 110 })
+	podmetniPrijenose(t, map[string]Prijenos{
+		"nagybajcs": {Letva: "nagybajcs", Izvori: []string{"komarom"}, Koef: []float64{-10, 1}, Rasap: 5, Dana: 300},
+	})
+	o := &Osvjezivac{Ocitanja: ocitanja}
+	if _, ima := o.mjerenoDo(context.Background(), "komarom", sat, od, true); !ima {
+		t.Fatal("proba ne vrijedi: druga obala nije popunila Komárom")
+	}
+	ishod := ishodUnatrag(sat, 12)
+	o.unatrag(context.Background(), ishod, od)
+	for _, i := range ishod.Izdane {
+		if i.Letva == "nagybajcs" && i.Ciljni > sat+10 {
+			t.Errorf("Nagybajcs u %+d h, a Komárom je u kvaru", i.Ciljni-sat)
+		}
+	}
+	if iz := ishod.Izbor[KljucUnatrag+"nagybajcs"]; iz.Inacica != -1 || iz.Opis != "dalje od 10 h nema prognoze: komarom nema svježih mjerenja" {
+		t.Errorf("izbor %+v", iz)
 	}
 }

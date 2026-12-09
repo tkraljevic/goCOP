@@ -14,8 +14,9 @@ func TestTekstPrognozeUnatrag(t *testing.T) {
 		"nagybajcs": {Code: "nagybajcs", Name: "Nagybajcs (Mađarska)"},
 		"komarom":   {Code: "komarom", Name: "Komárom (Mađarska)"},
 	}
-	izbor := map[string]prognoza.Izbor{prognoza.KljucUnatrag + "nagybajcs": {Inacica: 1, Opis: "komarom|15.9|3625|2|10"}}
-	if got, want := opisUnatrag(izbor, "nagybajcs", postaje), "dalje od 10 h računato unatrag iz Komároma, odnos ±16 cm"; got != want {
+	izbor := map[string]prognoza.Izbor{prognoza.KljucUnatrag + "nagybajcs": {Inacica: 1, Opis: "komarom|15.9|3625|2|10|5"}}
+	want := "Dalje od 10 h računato iz naše prognoze Komároma (voda do njega putuje 5 h); dnevni vodostaji dviju letava obično se razilaze do 16 cm."
+	if got := opisUnatrag(izbor, "nagybajcs", postaje); got != want {
 		t.Errorf("kartica: %q, želim %q", got, want)
 	}
 	if got := opisUnatrag(izbor, "komarom", postaje); got != "" {
@@ -30,8 +31,8 @@ func TestTekstPrognozeUnatrag(t *testing.T) {
 		t.Errorf("napomena: %q, želim %q", got, want)
 	}
 	for opis, want := range map[string]string{
-		"komarom":            "računato unatrag iz nizvodne letve",
-		"komarom|x|300|0|10": "dalje od 10 h računato unatrag iz Komároma",
+		"komarom":              "Dalje od lanca računato iz naše prognoze nizvodne letve.",
+		"komarom|x|300|0|10|5": "Dalje od 10 h računato iz naše prognoze Komároma (voda do njega putuje 5 h).",
 	} {
 		iz := map[string]prognoza.Izbor{prognoza.KljucUnatrag + "nagybajcs": {Inacica: 1, Opis: opis}}
 		if got := opisUnatrag(iz, "nagybajcs", postaje); got != want {

@@ -240,26 +240,29 @@ func opisPrenesenog(zapis string, postaje map[string]models.Station) string {
 }
 
 // opisUnatrag je rečenica uz letvu kojoj je prognoza dalje od dosega lanca
-// računata unatrag iz nizvodne letve (prognoza.UnatragLetve), npr. „dalje od
-// 10 h računato unatrag iz Komároma, odnos ±16 cm”. Prazna je kad nije.
+// računata unatrag iz nizvodne letve (prognoza.UnatragLetve), npr. „Dalje od
+// 10 h računato iz naše prognoze Komároma (voda do njega putuje 5 h); dnevni
+// vodostaji dviju letava obično se razilaze do 16 cm.” (Odluke (9. 12.
+// 2026.)). Prazna je kad nije.
 func opisUnatrag(izbor map[string]prognoza.Izbor, kod string, postaje map[string]models.Station) string {
 	iz, ima := izbor[prognoza.KljucUnatrag+kod]
 	if !ima || iz.Inacica <= 0 {
 		return ""
 	}
 	d := strings.Split(iz.Opis, "|")
-	if len(d) != 5 {
-		return "računato unatrag iz nizvodne letve"
+	if len(d) != 6 {
+		return "Dalje od lanca računato iz naše prognoze nizvodne letve."
 	}
 	ime := d[0]
 	if st, ima := postaje[d[0]]; ima {
 		ime, _ = imeIDrzava(st.Name)
 	}
+	tekst := fmt.Sprintf("Dalje od %s h računato iz naše prognoze %s (voda do njega putuje %s h)", d[4], genitivLetve(ime), d[5])
 	rasap, err := strconv.ParseFloat(d[1], 64)
 	if err != nil {
-		return "dalje od " + d[4] + " h računato unatrag iz " + genitivLetve(ime)
+		return tekst + "."
 	}
-	return fmt.Sprintf("dalje od %s h računato unatrag iz %s, odnos ±%s cm", d[4], genitivLetve(ime), brojHRf(rasap, 0))
+	return tekst + "; dnevni vodostaji dviju letava obično se razilaze do " + brojHRf(rasap, 0) + " cm."
 }
 
 // genitivLetve: imena na -a mijenjaju nastavak (Batina → Batine), imena na

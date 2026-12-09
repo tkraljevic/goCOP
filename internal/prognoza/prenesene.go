@@ -361,7 +361,7 @@ func (o *Osvjezivac) prenesene(ctx context.Context, ishod *Ishod, od time.Time) 
 		}
 		dnevne[d.Letva][d.Dan] = d
 	}
-	mjereno := func(letva string) (float64, bool) { return o.mjerenoDo(ctx, letva, sada, od) }
+	mjereno := func(letva string) (float64, bool) { return o.mjerenoDo(ctx, letva, sada, od, true) }
 	var izdane []Izdana
 	var dnevneOut []DnevnaIzdana
 	izbor := map[string]Izbor{}

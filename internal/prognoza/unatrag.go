@@ -10,8 +10,10 @@ package prognoza
 // Odluke (9. 12. 2026.): dalje od dosega lanca Nagybajcs se računa unatrag iz
 // naše prognoze Komároma, istim odnosom na dnevnim vrijednostima kao prenesene
 // srpske letve. Računa se poslije lanca i ne vraća se u nj, jer Komárom uči iz
-// Nagybajcsa. Bez svježeg Komároma iz glavnog računa s dnevnim modelom prognoza
-// ide samo do dosega lanca, uz napomenu.
+// Nagybajcsa. Satna prognoza završava 5 sati prije Komároma, jer dalje nema
+// izvora. Svježina i pomak čitaju samo ono što je Komárom sam izmjerio, bez
+// druge obale i susjeda. Bez svježeg Komároma iz glavnog računa s dnevnim
+// modelom prognoza ide samo do dosega lanca, uz napomenu.
 //
 // Mjereno 9. 12. 2026. (goCOP-private, nagybajcs-iz-komaroma): na arhivi
 // 2024.–2026. odnos drži ±15 cm, a sadašnji lanac za 96 h promašuje 64 cm,
@@ -39,7 +41,7 @@ var UnatragLetve = []LetvaUnatrag{
 }
 
 // KljucUnatrag je prefiks izbora prognoze unatrag. Inačica 1 je račun
-// unatrag (opis „izvor|rasap|dana|pomak|lanac”), −1 prognoza samo do dosega
+// unatrag (opis „izvor|rasap|dana|pomak|lanac|kasni”), −1 prognoza samo do dosega
 // lanca (opis je razlog, za napomenu).
 const KljucUnatrag = "unatrag:"
 
@@ -78,7 +80,7 @@ func (o *Osvjezivac) unatragLetve(ctx context.Context, ishod *Ishod, od time.Tim
 	ishod.Izdane = append(ishod.Izdane, satne...)
 	ishod.Izdane = append(ishod.Izdane, o.uDrugojVelicini(ctx, satne)...)
 	ishod.Dnevne = append(ishod.Dnevne, dnevneUnatrag(ishod.Dnevne, u, p, pomak)...)
-	ishod.Izbor[KljucUnatrag+u.Letva] = Izbor{Inacica: 1, Opis: fmt.Sprintf("%s|%.1f|%d|%.0f|%d", u.Izvor, p.Rasap, p.Dana, pomak, u.Lanac)}
+	ishod.Izbor[KljucUnatrag+u.Letva] = Izbor{Inacica: 1, Opis: fmt.Sprintf("%s|%.1f|%d|%.0f|%d|%d", u.Izvor, p.Rasap, p.Dana, pomak, u.Lanac, u.Kasni)}
 }
 
 // razlogBezUnatrag kaže zašto se unatrag ne računa; prazno kad se računa.
@@ -113,13 +115,13 @@ func dnevneUnatrag(dnevne []DnevnaIzdana, u LetvaUnatrag, p Prijenos, pomak floa
 }
 
 // satneUnatrag su satne vrijednosti letve od kraja njezina lanca do kraja
-// satne prognoze izvora. Letva u satu t je izvor u t + Kasni; zadnjih Kasni
-// sati, kojih izvor nema, uzima se zadnji sat izvora.
+// satne prognoze izvora umanjenog za vrijeme putovanja: letva u satu t je
+// izvor u t + Kasni. Dalje od toga izvor nema prognozu, pa je nema ni letva.
 func satneUnatrag(ishod *Ishod, u LetvaUnatrag, p Prijenos, pomak float64) []Izdana {
 	izvor, kraj, krajLanca := izvorUnatrag(ishod, u)
 	var out []Izdana
-	for t := krajLanca + 1; t <= kraj; t++ {
-		x, ima := izvor[min(t+u.Kasni, kraj)]
+	for t := krajLanca + 1; t+u.Kasni <= kraj; t++ {
+		x, ima := izvor[t+u.Kasni]
 		if !ima {
 			continue
 		}
@@ -146,16 +148,19 @@ func izvorUnatrag(ishod *Ishod, u LetvaUnatrag) (izvor map[int64]Izdana, kraj, k
 	return izvor, kraj, krajLanca
 }
 
-// svjezMjereno javlja ima li letva mjerenje najviše ZaostatakVrha sati staro.
+// svjezMjereno javlja ima li letva vlastito mjerenje najviše ZaostatakVrha
+// sati staro. Rupa ili kvar letve ne popunjava se drugom obalom ni susjedima,
+// jer bi tada izgledala svježe.
 func (o *Osvjezivac) svjezMjereno(ctx context.Context, letva string, sada int64, od time.Time) bool {
-	_, ima := o.mjerenoDo(ctx, letva, sada, od)
+	_, ima := o.mjerenoDo(ctx, letva, sada, od, false)
 	return ima
 }
 
 // mjerenoDo je zadnje mjerenje letve do sata sada, ako nije starije od
-// ZaostatakVrha sati.
-func (o *Osvjezivac) mjerenoDo(ctx context.Context, letva string, sada int64, od time.Time) (float64, bool) {
-	n, err := o.ucitajNiz(ctx, Izvor{Letva: letva, Velicina: "vodostaj"}, od)
+// ZaostatakVrha sati. Uz zamjena se rupe popunjavaju drugom obalom i
+// susjedima (ucitajNiz), inače se čita samo izmjereno (ucitajIzmjereni).
+func (o *Osvjezivac) mjerenoDo(ctx context.Context, letva string, sada int64, od time.Time, zamjena bool) (float64, bool) {
+	n, err := o.ucitajNizZ(ctx, Izvor{Letva: letva, Velicina: "vodostaj"}, od, zamjena)
 	if err != nil {
 		return 0, false
 	}
@@ -170,8 +175,8 @@ func (o *Osvjezivac) mjerenoDo(ctx context.Context, letva string, sada int64, od
 // prenesenih letvi: drži se kroz cijelu prognozu, ako nije veće od
 // PomakPrijenosaNajvise rasapa.
 func (o *Osvjezivac) pomakUnatrag(ctx context.Context, u LetvaUnatrag, p Prijenos, sada int64, od time.Time) float64 {
-	vl, ok1 := o.mjerenoDo(ctx, u.Letva, sada, od)
-	vi, ok2 := o.mjerenoDo(ctx, u.Izvor, sada, od)
+	vl, ok1 := o.mjerenoDo(ctx, u.Letva, sada, od, false)
+	vi, ok2 := o.mjerenoDo(ctx, u.Izvor, sada, od, false)
 	if !ok1 || !ok2 {
 		return 0
 	}
