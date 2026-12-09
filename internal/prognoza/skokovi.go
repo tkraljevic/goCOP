@@ -302,9 +302,9 @@ func opisiRedom(s []IzbaceniSkok) []string {
 
 // opisNakonIspada opisuje očitanja odbačena nakon ispada mjernog uređaja
 // koja su se smirila u istom satu (redom vremena, barem jedno): „prvo
-// očitanje nakon ispada mjernog uređaja, 0 cm iz 8. 12. u 05 h: uređaj se
-// smirio tek 8. 12. u 07 h na 300 cm” ili „prva 2 očitanja nakon ispada
-// mjernog uređaja (8. 12. od 05 h do 06 h, od 0 do 80 cm): …”.
+// očitanje nakon ispada mjernog uređaja, … cm iz <dan> u <sat>: uređaj se
+// smirio tek <dan> u <sat> na … cm” ili „prva 3 očitanja nakon ispada
+// mjernog uređaja (od … do …, od … do … cm): …”.
 func opisNakonIspada(s []IzbaceniSkok) string {
 	smirio := fmt.Sprintf("uređaj se smirio tek %s na %s cm", satOpisa(s[0].SmirenoSat), cmHR(s[0].SmirenoCm))
 	if len(s) == 1 {
