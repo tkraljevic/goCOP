@@ -51,3 +51,15 @@ func TestOznakaPregledaOdCovjekaOstaje(t *testing.T) {
 		t.Errorf("napomena promijenjena: %q", st.ReviewNote)
 	}
 }
+
+// Napomenu programa pomoćnik smije ugasiti s pregledom, napomenu čovjeka ne
+func TestNapomenaCovjeka(t *testing.T) {
+	for _, s := range []struct {
+		napomena string
+		covjek   bool
+	}{{"", false}, {"  ", false}, {BezPragovaNapomena, false}, {"kota sumnjiva", true}} {
+		if NapomenaCovjeka(&models.Station{ReviewNote: s.napomena}) != s.covjek {
+			t.Errorf("%q: treba %v", s.napomena, s.covjek)
+		}
+	}
+}
