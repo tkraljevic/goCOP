@@ -425,7 +425,10 @@ func TestPopisDnevnikaNosiSvojuVrstu(t *testing.T) {
 // zaključeni, ovjereni i prijepisi idu u tablicu ranijih s kalendarskim
 // brojem dana i stanjem.
 func TestStranicaSektoraCOP(t *testing.T) {
-	dan := func(g, m, d int) *time.Time { t := time.Date(g, time.Month(m), d, 9, 0, 0, 0, models.Zagreb); return &t }
+	dan := func(g, m, d int) *time.Time {
+		t := time.Date(g, time.Month(m), d, 9, 0, 0, 0, models.Zagreb)
+		return &t
+	}
 	sad := time.Date(2026, 10, 26, 10, 0, 0, 0, models.Zagreb)
 	js := []models.Journal{
 		{ID: "otv", CentarSektor: "B", Title: "Dnevnik COP-a, 2026.", StartedAt: dan(2026, 10, 12), DezurniID: "u1", DezurniIme: "Marko Primjer", DezurniOd: dan(2026, 10, 26)},

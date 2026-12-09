@@ -124,7 +124,7 @@ func TestObjektImaUvozIIzvoz(t *testing.T) {
 	if w.Code != http.StatusOK || !strings.Contains(s, "Vrati s ispravcima") || !strings.Contains(s, put+"/ocitanja.csv") {
 		t.Fatalf("kartica objekta: %d", w.Code)
 	}
-	for _, nema := range []string{"Unesi više očitanja odjednom", "Excel izvješće", `href="`+put+`/uvoz-izvoz"`} {
+	for _, nema := range []string{"Unesi više očitanja odjednom", "Excel izvješće", `href="` + put + `/uvoz-izvoz"`} {
 		if strings.Contains(s, nema) {
 			t.Errorf("kartica objekta ima %q", nema)
 		}
