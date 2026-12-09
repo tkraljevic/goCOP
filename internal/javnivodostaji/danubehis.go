@@ -46,10 +46,16 @@ var (
 	reDanubeHISProtok  = redakDanubeHIS("m³/s", "Current river discharge")
 )
 
+// brojDanubeHIS čita vrijednost iz tablice. Decimalni znak je točka, pa
+// zarez ili razmak (običan, nelomljivi, uski) dijele tisućice: „1,234.5”.
+func brojDanubeHIS(s string) (float64, error) {
+	return strconv.ParseFloat(strings.NewReplacer(",", "", " ", "", "\u00a0", "", "\u202f", "", "\u2009", "").Replace(s), 64)
+}
+
 // redakDanubeHIS je redak tablice rezultata zadane jedinice i opisa: vrijeme
 // u jednoj ćeliji, vrijednost u sljedećoj.
 func redakDanubeHIS(jedinica, opis string) *regexp.Regexp {
-	return regexp.MustCompile(`(?s)views-field-time"\s*>\s*(\d{4}-\d{2}-\d{2} \d{2}:\d{2})\s*</td>\s*<td[^>]*views-field-value[^>]*>\s*(-?\d+(?:\.\d+)?)\s*</td>\s*<td[^>]*views-field-unit"\s*>\s*` +
+	return regexp.MustCompile(`(?s)views-field-time"\s*>\s*(\d{4}-\d{2}-\d{2} \d{2}:\d{2})\s*</td>\s*<td[^>]*views-field-value[^>]*>\s*(-?\d+(?:[, \x{00A0}\x{202F}\x{2009}]\d{3})*(?:\.\d+)?)\s*</td>\s*<td[^>]*views-field-unit"\s*>\s*` +
 		regexp.QuoteMeta(jedinica) + `\s*</td>\s*<td[^>]*views-field-description"\s*>\s*` + regexp.QuoteMeta(opis))
 }
 
@@ -164,7 +170,7 @@ func CitajDanubeHISProtok(html string) map[int64]float64 {
 		if err != nil || kad.Minute() != 0 {
 			continue
 		}
-		if q, err := strconv.ParseFloat(m[2], 64); err == nil && q >= 0 {
+		if q, err := brojDanubeHIS(m[2]); err == nil && q >= 0 {
 			out[kad.Unix()] = q
 		}
 	}
@@ -190,7 +196,7 @@ func CitajDanubeHIS(html string) ([]Redak, error) {
 		if err != nil || kad.Minute() != 0 {
 			continue
 		}
-		v, err := strconv.ParseFloat(m[2], 64)
+		v, err := brojDanubeHIS(m[2])
 		if err != nil {
 			continue
 		}

@@ -154,3 +154,18 @@ func TestDanubeHISVodostajIProtok(t *testing.T) {
 		t.Fatal(AdresaDanubeHISProtok("sk1234_hydro"))
 	}
 }
+
+// Protok iznad 1.000 m³/s s razdjelnikom tisućica (zarez ili razmak) čita
+// se cijeli (izmišljeni brojevi).
+func TestDanubeHISProtokIznadTisucu(t *testing.T) {
+	html := strings.NewReplacer("612.4", "1,612.4", "598.1", "12"+"\u00a0"+"598").Replace(danubeHISProtokUzorak)
+	q := CitajDanubeHISProtok(html)
+	if len(q) != 2 {
+		t.Fatalf("protoci %v", q)
+	}
+	for _, v := range q {
+		if v != 1612.4 && v != 12598 {
+			t.Errorf("protok %v", v)
+		}
+	}
+}
