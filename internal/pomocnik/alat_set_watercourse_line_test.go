@@ -32,8 +32,8 @@ func TestSetWatercourseLinePrijedlogIPotvrda(t *testing.T) {
 		p.After.LengthKm < 10 || len(p.After.BBox) != 4 || len(p.Warnings) != 0 || len(p.After.RkmRange) != 2 {
 		t.Fatalf("prijedlog %+v", p)
 	}
-	if w, _ := o.vode.GetWatercourse(context.Background(), "p-ravna"); w.Geometry != "" {
-		t.Fatal("prijedlog je upisao tok")
+	if w, err := o.vode.GetWatercourse(context.Background(), "p-ravna"); err != nil || w.Geometry != "" {
+		t.Fatalf("prijedlog je upisao tok: %v", err)
 	}
 	u, err := pozoviAlatUpisa[UpisTokaJa](t, s, admin, "set_watercourse_line", fmt.Sprintf(`{"proposal":%q,"confirm":true}`, p.Proposal))
 	if err != nil {
@@ -42,7 +42,10 @@ func TestSetWatercourseLinePrijedlogIPotvrda(t *testing.T) {
 	if u.After.Points != 3 || !strings.Contains(u.Note, "upisan") {
 		t.Errorf("upis %+v", u)
 	}
-	w, _ := o.vode.GetWatercourse(context.Background(), "p-ravna")
+	w, err := o.vode.GetWatercourse(context.Background(), "p-ravna")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if !strings.Contains(w.Geometry, `"tip":"rkm"`) || !strings.Contains(w.Geometry, "18.3") {
 		t.Errorf("u bazi %s", w.Geometry)
 	}
