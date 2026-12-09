@@ -80,7 +80,7 @@ func TestNoviIspravak(t *testing.T) {
 // zaredom čita 312, 313 i 311. Ispravak vrijedi od drugog očitanja.
 func TestPlanIspravkaOdDrugogOcitanja(t *testing.T) {
 	upisana := []models.UpisanoOcitanje{rucno(0, 312), rucno(1, 313), rucno(2, 311)}
-	plan := sloziPlanIspravka(upisana, satniRedci(0, 60, 355), probnoPodrijetlo, time.Time{}, bezUmjerenja)
+	plan := sloziPlanIspravka(upisana, satniRedci(0, 60, 355), probnoPodrijetlo, time.Time{}, bezUmjerenja, nil)
 	for _, s := range []struct {
 		kad  time.Time
 		htio int
@@ -92,7 +92,7 @@ func TestPlanIspravkaOdDrugogOcitanja(t *testing.T) {
 		}
 	}
 	// samo jedno ručno očitanje ne ispravlja ništa
-	if plan := sloziPlanIspravka(upisana[:1], satniRedci(0, 30, 355), probnoPodrijetlo, time.Time{}, bezUmjerenja); len(plan) != 1 || plan[0].pomak != 0 {
+	if plan := sloziPlanIspravka(upisana[:1], satniRedci(0, 30, 355), probnoPodrijetlo, time.Time{}, bezUmjerenja, nil); len(plan) != 1 || plan[0].pomak != 0 {
 		t.Errorf("jedno očitanje: plan %+v", plan)
 	}
 }
@@ -103,13 +103,13 @@ func TestPlanIspravkaOdDrugogOcitanja(t *testing.T) {
 func TestPlanIspravkaBezNovogRucnog(t *testing.T) {
 	upisana := []models.UpisanoOcitanje{preuzeto(0, 1, 312, 355), preuzeto(0, 2, 313, 356),
 		{ID: uuid.New(), Kad: uSat(0, 3), Cm: 500, Podrijetlo: "zalijepljeno"}}
-	plan := sloziPlanIspravka(upisana, satniRedci(1, 5, 357), probnoPodrijetlo, time.Time{}, bezUmjerenja)
+	plan := sloziPlanIspravka(upisana, satniRedci(1, 5, 357), probnoPodrijetlo, time.Time{}, bezUmjerenja, nil)
 	if got := plan.pomakU(uSat(1, 2)); got != -43 {
 		t.Errorf("ispravak %d, želim -43", got)
 	}
 	// ručno očitanje daleko od svakog mjerenja uređaja: ne zna se razlika
 	upisana = append(upisana, models.UpisanoOcitanje{ID: uuid.New(), Kad: uSat(5, 0), Cm: 300, Rucno: true})
-	plan = sloziPlanIspravka(upisana, satniRedci(1, 5, 357), probnoPodrijetlo, time.Time{}, bezUmjerenja)
+	plan = sloziPlanIspravka(upisana, satniRedci(1, 5, 357), probnoPodrijetlo, time.Time{}, bezUmjerenja, nil)
 	if len(plan) != 1 || plan[0].pomak != -43 {
 		t.Errorf("ručno bez mjerenja uređaja promijenilo je plan: %+v", plan)
 	}
@@ -278,6 +278,11 @@ func TestIspravakNadziviRaspon(t *testing.T) {
 	}
 }
 
+// izvorSutio je dokaz ispada u testovima: ovo računalo je u 17 h prvog dana,
+// deset sati nakon zadnjeg očitanja u 7 h, uspješno preuzelo letvu, a izvor
+// nije dao ništa novije.
+var izvorSutio = []models.Preuzimanje{{Kad: uSat(0, 10), Zadnje: uSat(0, 0)}}
+
 // bezUmjerenja je preračun letve bez umjerenja mjernog uređaja.
 func bezUmjerenja(cm int) int { return cm }
 
@@ -371,4 +376,202 @@ func ispisQ(q *float64) any {
 		return "bez protoka"
 	}
 	return *q
+}
+
+// Ispad mjernog uređaja (izmišljeni brojevi): prije ispada vrijedi ispravak
+// −30, uređaj zatim ne javlja 23 sata. Poslije ispada pokazuje 339 u 7 h i
+// 337 u 8 h, a motritelj čita 318. Ručno u 7:40 uspoređuje se s uređajem u
+// 8 h (najbliže) i daje −19. To je 11 cm od −30, pa bi bez pravila o ispadu
+// ispravak ostao −30 do drugog ručnog. Poslije ispada stari ispravak nije
+// potvrda: −19 vrijedi odmah, a već upisano očitanje u 8 h se usklađuje.
+// Drugo ručno bez novog ispada opet traži potvrdu.
+func TestRucnoNakonIspadaOdmahPostavljaIspravak(t *testing.T) {
+	preuzeta := []models.UpisanoOcitanje{preuzeto(0, 0, 270, 300), preuzeto(1, 0, 309, 339), preuzeto(1, 1, 307, 337)}
+	rucnoU := func(kad time.Time, cm int) models.UpisanoOcitanje {
+		return models.UpisanoOcitanje{ID: uuid.New(), Kad: kad, Cm: cm, Rucno: true}
+	}
+	u740 := append(slices.Clone(preuzeta), rucnoU(uSat(1, 0).Add(40*time.Minute), 318))
+	plan := sloziPlanIspravka(u740, nil, probnoPodrijetlo, time.Time{}, bezUmjerenja, izvorSutio)
+	if got := plan.pomakU(uSat(1, 1)); got != -19 {
+		t.Errorf("ručno poslije ispada: ispravak u 8 h %d, želim −19 odmah (plan %+v)", got, plan)
+	}
+	p := plan.zaUpisana(u740, probnoPodrijetlo, bezUmjerenja)
+	if len(p) != 1 || p[0].LevelCm != 318 || p[0].PomakCm != -19 {
+		t.Errorf("usklađeno %+v, želim 8 h na 318 (−19)", p)
+	}
+	// Uređaj javlja svaki sat do idućeg jutra: drugo ručno s razlikom −35
+	// (16 cm od −19) čeka potvrdu, jer ispada nije bilo.
+	dalje := slices.Clone(u740)
+	for h := 2; h <= 24; h++ {
+		dalje = append(dalje, preuzeto(1, h, 318, 337))
+	}
+	dalje = append(dalje, rucnoU(uSat(2, 0), 302))
+	plan = sloziPlanIspravka(dalje, nil, probnoPodrijetlo, time.Time{}, bezUmjerenja, izvorSutio)
+	if got := plan.pomakU(uSat(2, 0).Add(time.Hour)); got != -19 {
+		t.Errorf("drugo ručno bez ispada: ispravak %d, želim −19 dok se −35 ne potvrdi", got)
+	}
+	// Poslije ispada razlika unutar točnosti ukida ispravak, a kvar uređaja
+	// (više od NajveciIspravak) ga ne mijenja.
+	for _, s := range []struct {
+		cm, htio int
+	}{{335, 0}, {100, -30}} {
+		u := append(slices.Clone(preuzeta), rucnoU(uSat(1, 0).Add(40*time.Minute), s.cm))
+		if got := sloziPlanIspravka(u, nil, probnoPodrijetlo, time.Time{}, bezUmjerenja, izvorSutio).pomakU(uSat(1, 1)); got != s.htio {
+			t.Errorf("ručno %d poslije ispada: ispravak %d, želim %d", s.cm, got, s.htio)
+		}
+	}
+}
+
+// Uređaj šuti do 8 h, a motritelj očita u 7:40 (izmišljeni brojevi). Ručno
+// se uspoređuje s uređajem u 8 h, pa se ispad broji do 8 h, a ne do ručnog:
+// novi ispravak −19 vrijedi odmah.
+func TestRucnoPrijeNegoSeUredjajJavio(t *testing.T) {
+	upisana := []models.UpisanoOcitanje{preuzeto(0, 0, 270, 300), preuzeto(1, 1, 307, 337),
+		{ID: uuid.New(), Kad: uSat(1, 0).Add(40 * time.Minute), Cm: 318, Rucno: true}}
+	plan := sloziPlanIspravka(upisana, nil, probnoPodrijetlo, time.Time{}, bezUmjerenja, izvorSutio)
+	if got := plan.pomakU(uSat(1, 2)); got != -19 {
+		t.Errorf("ispravak %d, želim −19 odmah (plan %+v)", got, plan)
+	}
+}
+
+// Ispad je počeo prije raspona od deset dana, a ručno poslije ispada je u
+// rasponu (izmišljeni brojevi). Zadnje preuzeto prije raspona pokazuje
+// početak ispada, pa novi ispravak −19 ostaje i kad početak ispadne iz
+// raspona.
+func TestIspadPrijeRaspona(t *testing.T) {
+	upisana := []models.UpisanoOcitanje{preuzeto(0, 0, 270, 300), preuzeto(1, 1, 318, 337),
+		{ID: uuid.New(), Kad: uSat(1, 1), Cm: 318, Rucno: true}, preuzeto(1, 2, 318, 337)}
+	plan := sloziPlanIspravka(upisana, nil, probnoPodrijetlo, uSat(0, 12), bezUmjerenja, izvorSutio)
+	if got := plan.pomakU(uSat(1, 3)); got != -19 {
+		t.Errorf("ispravak %d, želim −19 (plan %+v)", got, plan)
+	}
+	// bez ispada: zadnje preuzeto prije raspona sat prije njega, pa ručno čeka potvrdu
+	upisana[0] = preuzeto(0, 11, 270, 300)
+	upisana = append(upisana, preuzeto(0, 12, 270, 300), preuzeto(0, 18, 270, 300), preuzeto(1, 0, 307, 337))
+	plan = sloziPlanIspravka(upisana, nil, probnoPodrijetlo, uSat(0, 12), bezUmjerenja, izvorSutio)
+	if got := plan.pomakU(uSat(1, 3)); got != -30 {
+		t.Errorf("bez ispada: ispravak %d, želim −30 (plan %+v)", got, plan)
+	}
+}
+
+// Ispad je završio prije početka raspona, a prvo ručno poslije njega je u
+// rasponu (izmišljeni brojevi): ručno prije ispada potvrdilo je −30, uređaj
+// je šutio od 8 h prvog dana do 13 h drugog, a raspon počinje u 19 h.
+// Spremište daje sva preuzeta od ručnog prije raspona, pa se ispad vidi i
+// novo ručno odmah postavlja −19.
+func TestIspadZavrsioPrijeRaspona(t *testing.T) {
+	upisana := []models.UpisanoOcitanje{rucno(-1, 270), preuzeto(-1, 0, 270, 300), preuzeto(-1, 1, 270, 300)}
+	for h := 6; h <= 25; h++ {
+		upisana = append(upisana, preuzeto(0, h, 307, 337))
+	}
+	upisana = append(upisana, models.UpisanoOcitanje{ID: uuid.New(), Kad: uSat(1, 1), Cm: 318, Rucno: true})
+	dokaz := []models.Preuzimanje{{Kad: uSat(-1, 10), Zadnje: uSat(-1, 1)}}
+	plan := sloziPlanIspravka(upisana, nil, probnoPodrijetlo, uSat(0, 12), bezUmjerenja, dokaz)
+	if got := plan.pomakU(uSat(1, 2)); got != -19 {
+		t.Errorf("ispravak %d, želim −19 odmah (plan %+v)", got, plan)
+	}
+}
+
+// Laptop je za vrijeme ispada bio ugašen, a server je dokazao ispad
+// (izmišljeni brojevi, kao u TestIspadSamoUzDokazPreuzimanja). Laptop je
+// preuzeta poslije ručnog upisao po starom pravilu (−30), a server ih
+// jednom ispravi na −19. Poslije toga ni laptop ni server ne mijenjaju
+// očitanja onog drugog, a drugo ručno koje potvrđuje −19 izjednači ih.
+func TestRazlicitoSaznanjeNePrepisujeTudje(t *testing.T) {
+	upisana := []models.UpisanoOcitanje{preuzeto(0, 0, 270, 300), preuzeto(1, 1, 307, 337),
+		{ID: uuid.New(), Kad: uSat(1, 1), Cm: 318, Rucno: true}}
+	for h := 2; h <= 6; h++ {
+		upisana = append(upisana, preuzeto(1, h, 307, 337))
+	}
+	laptop := []models.Preuzimanje{{Kad: uSat(1, 1).Add(10 * time.Minute), Zadnje: uSat(1, 1)}}
+	uskladi := func(upisana []models.UpisanoOcitanje, preuzimanja []models.Preuzimanje) []models.IspravljenoOcitanje {
+		return sloziPlanIspravka(upisana, nil, probnoPodrijetlo, time.Time{}, bezUmjerenja, preuzimanja).
+			zaUpisana(upisana, probnoPodrijetlo, bezUmjerenja)
+	}
+	if p := uskladi(upisana, laptop); len(p) != 0 {
+		t.Errorf("laptop prepravlja svoja očitanja: %+v", p)
+	}
+	server := uskladi(upisana, izvorSutio)
+	if len(server) != 5 || server[0].PomakCm != -19 {
+		t.Fatalf("server: %+v, želim pet očitanja na −19", server)
+	}
+	upisana = primijeni(upisana, server)
+	for ime, preuzimanja := range map[string][]models.Preuzimanje{"laptop": laptop, "server": izvorSutio} {
+		if p := uskladi(upisana, preuzimanja); len(p) != 0 {
+			t.Errorf("%s vraća očitanja drugog računala: %+v", ime, p)
+		}
+	}
+	// drugo ručno potvrđuje −19: od njega oba računala računaju isto
+	for h := 7; h <= 24; h++ {
+		upisana = append(upisana, preuzeto(1, h, 318, 337))
+	}
+	upisana = append(upisana, rucno(2, 318), preuzeto(2, 1, 307, 337))
+	for ime, preuzimanja := range map[string][]models.Preuzimanje{"laptop": laptop, "server": izvorSutio} {
+		p := uskladi(upisana, preuzimanja)
+		if len(p) != 1 || p[0].LevelCm != 318 {
+			t.Errorf("%s poslije potvrde: %+v, želim samo novo očitanje na 318", ime, p)
+		}
+	}
+}
+
+// primijeni upisuje ispravljena očitanja u kopiju upisanih.
+func primijeni(upisana []models.UpisanoOcitanje, ispravljena []models.IspravljenoOcitanje) []models.UpisanoOcitanje {
+	out := slices.Clone(upisana)
+	for _, i := range ispravljena {
+		for k := range out {
+			if out[k].ID == i.ID {
+				out[k].Cm, out[k].SirovoCm = i.LevelCm, i.SirovoCm
+			}
+		}
+	}
+	return out
+}
+
+// Rupa u očitanjima od 7 h do 8 h idućeg dana, ispravak −30, ručno 318 uz
+// uređaj 337 (izmišljeni brojevi). Kad je ovo računalo bilo ugašeno, a
+// uređaj je radio, rupa nije ispad: vrijedi staro pravilo i −19 čeka
+// potvrdu drugog ručnog. Kad je računalo radilo, a izvor nije dao ništa
+// novo, rupa je ispad i −19 vrijedi odmah.
+func TestIspadSamoUzDokazPreuzimanja(t *testing.T) {
+	upisana := []models.UpisanoOcitanje{preuzeto(0, 0, 270, 300), preuzeto(1, 1, 307, 337),
+		{ID: uuid.New(), Kad: uSat(1, 1), Cm: 318, Rucno: true}}
+	for _, s := range []struct {
+		ime         string
+		preuzimanja []models.Preuzimanje
+		htio        int
+	}{
+		{"računalo je bilo ugašeno, uređaj je radio", []models.Preuzimanje{{Kad: uSat(0, 0).Add(10 * time.Minute), Zadnje: uSat(0, 0)},
+			{Kad: uSat(1, 1).Add(10 * time.Minute), Zadnje: uSat(1, 1)}}, -30},
+		{"računalo je radilo, izvor je šutio", []models.Preuzimanje{{Kad: uSat(0, 3), Zadnje: uSat(0, 0)},
+			{Kad: uSat(0, 7), Zadnje: uSat(0, 0)}, {Kad: uSat(1, 1).Add(10 * time.Minute), Zadnje: uSat(1, 1)}}, -19},
+		{"preuzimanje u rupi prerano, prije šest sati šutnje", []models.Preuzimanje{{Kad: uSat(0, 5), Zadnje: uSat(0, 0)}}, -30},
+		{"izvor je u rupi dao novije očitanje", []models.Preuzimanje{{Kad: uSat(0, 10), Zadnje: uSat(0, 9)}}, -30},
+	} {
+		plan := sloziPlanIspravka(upisana, nil, probnoPodrijetlo, time.Time{}, bezUmjerenja, s.preuzimanja)
+		if got := plan.pomakU(uSat(1, 2)); got != s.htio {
+			t.Errorf("%s: ispravak %d, želim %d", s.ime, got, s.htio)
+		}
+	}
+}
+
+// Preuzimanje bilježi da je izvor odgovorio i koje je najnovije očitanje
+// dao. Kad se trag preuzimanja ne da ni zabilježiti ni pročitati, ispravak
+// se ne slaže i ništa se ne upisuje, da se ne izmisli ni ne propusti ispad.
+func TestPreuzimanjeBiljeziOdgovorIzvora(t *testing.T) {
+	st := models.Station{ID: uuid.New(), Name: "Jezero", Code: "jezero", JavniURL: "https://mvodostaji.voda.hr/Home/PregledVodostajaPostaje?sektorID=2&bpID=34&postajaID=424", JavniUvoz: true}
+	sp := &probnoSpremiste{letve: []models.Station{st}, postojeca: map[int64]bool{}}
+	u := NoviUvoznik(sp, nil)
+	u.Client.HTTP = &http.Client{Transport: probniPrijenos{probnaTablica}}
+	var dnevnik []string
+	u.Zapisnik = func(f string, a ...any) { dnevnik = append(dnevnik, f) }
+	s := u.Preuzmi(context.Background(), &st)
+	if len(sp.preuzimanja) != 1 || !sp.preuzimanja[0].Kad.Equal(s.Kad) || !sp.preuzimanja[0].Zadnje.Equal(s.ZadnjeKad) {
+		t.Errorf("trag preuzimanja %+v, stanje %+v", sp.preuzimanja, s)
+	}
+	sp.greskaPreuzimanja, sp.upisano = errors.New("disk je pun"), nil
+	s = u.Preuzmi(context.Background(), &st)
+	if s.Greska != "disk je pun" || len(sp.upisano) != 0 ||
+		!slices.ContainsFunc(dnevnik, func(d string) bool { return strings.Contains(d, "preuzimanje se ne da zabilježiti") }) {
+		t.Errorf("greška traga: stanje %+v, upisano %d, dnevnik %v", s, len(sp.upisano), dnevnik)
+	}
 }

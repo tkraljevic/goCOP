@@ -40,7 +40,7 @@
 {{end}}
 {{with .Ispravak}}
 <div class="alert {{if .Teren}}alert-warning{{else}}alert-info{{end}}" data-ispravak-telemetrije>
-  <strong>{{icon "triangle-alert"}} {{.Naslov}}</strong> {{.Tekst}}
+  <strong>{{icon "triangle-alert"}} {{.Naslov}}</strong>{{if .Ceka}} <span class="badge badge-pending">čeka potvrdu</span>{{end}} {{.Tekst}}
 </div>
 {{end}}
 {{with .CestiSkokovi}}
