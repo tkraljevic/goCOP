@@ -516,6 +516,27 @@ type StanjeIspravka struct {
 	IspadOd, IspadDo time.Time
 }
 
+// Preuzimanje je jedno uspješno preuzimanje letve na ovom računalu: kad je
+// izvor odgovorio i koje je najnovije očitanje vodostaja dao (nula kad
+// nijedno).
+type Preuzimanje struct {
+	Kad, Zadnje time.Time
+}
+
+// DokazanIspad javlja je li rupa u očitanjima od a do b ispad mjernog
+// uređaja: ovo računalo je, kad je rupa već trajala dulje od
+// IspadUredjajaSati sati, a najkasnije u b, uspješno preuzelo letvu, a izvor
+// nije dao ništa novije od a. Bez takvog preuzimanja rupa može biti i prekid
+// preuzimanja ovog računala, pa nije ispad (Odluke (9. 12. 2026.)).
+func DokazanIspad(a, b time.Time, preuzimanja []Preuzimanje) bool {
+	for _, p := range preuzimanja {
+		if p.Kad.After(a.Add(IspadUredjajaSati*time.Hour)) && !p.Kad.After(b) && !p.Zadnje.After(a) {
+			return true
+		}
+	}
+	return false
+}
+
 // CekaRucnoNakonIspada javlja da ispravak od prije ispada mjernog uređaja
 // još vrijedi, a ručnog očitanja poslije ispada nema: prvo takvo odmah
 // postavlja novi ispravak (Odluke (9. 12. 2026.)).

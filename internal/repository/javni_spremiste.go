@@ -161,6 +161,46 @@ func (s *JavniSpremiste) OdbaceniSati(ctx context.Context, stationID string, od,
 	return out, rows.Err()
 }
 
+// ZabiljeziPreuzimanje bilježi uspješno preuzimanje letve na ovom računalu
+// i briše ona starija od tri tjedna. Lokalno: ne ide u knjigu.
+func (s *JavniSpremiste) ZabiljeziPreuzimanje(ctx context.Context, stationID string, p models.Preuzimanje) error {
+	var zadnje any
+	if !p.Zadnje.IsZero() {
+		zadnje = p.Zadnje.UTC()
+	}
+	if _, err := s.db.ExecContext(ctx, `INSERT OR REPLACE INTO preuzimanja_letve (letva, kad, zadnje) VALUES (?, ?, ?)`,
+		stationID, p.Kad.UTC(), zadnje); err != nil {
+		return err
+	}
+	_, err := s.db.ExecContext(ctx, `DELETE FROM preuzimanja_letve WHERE letva = ? AND kad < ?`, stationID, p.Kad.Add(-21*24*time.Hour).UTC())
+	return err
+}
+
+// Preuzimanja su uspješna preuzimanja letve na ovom računalu od trenutka od.
+func (s *JavniSpremiste) Preuzimanja(ctx context.Context, stationID string, od time.Time) ([]models.Preuzimanje, error) {
+	return preuzimanjaLetve(ctx, s.db, stationID, od)
+}
+
+// preuzimanjaLetve čita uspješna preuzimanja letve od trenutka od, redom.
+func preuzimanjaLetve(ctx context.Context, q interface {
+	QueryContext(ctx context.Context, upit string, args ...any) (*sql.Rows, error)
+}, stationID string, od time.Time) ([]models.Preuzimanje, error) {
+	rows, err := q.QueryContext(ctx, `SELECT kad, zadnje FROM preuzimanja_letve WHERE letva = ? AND kad >= ? ORDER BY kad`, stationID, od.UTC())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []models.Preuzimanje
+	for err == nil && rows.Next() {
+		var p models.Preuzimanje
+		var zadnje sql.NullTime
+		err = rows.Scan(&p.Kad, &zadnje)
+		p.Zadnje = zadnje.Time
+		out = append(out, p)
+	}
+	return procitano(out, rows, err)
+}
+
 // Ispravi mijenja vodostaj već upisanih preuzetih očitanja, i protok uz njega
 // po krivuljama letve, s verzijom u knjizi
 func (s *JavniSpremiste) Ispravi(ctx context.Context, ispravci []models.IspravljenoOcitanje, krivulje []models.HQKrivulja) error {

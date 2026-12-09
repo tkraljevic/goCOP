@@ -281,9 +281,11 @@ func TestIspravakTelemetrijeGreskeUsredPosla(t *testing.T) {
 }
 
 // Ispad mjernog uređaja u stanju letve (izmišljeni brojevi): preuzeta
-// očitanja svaki sat uz ispravak −30, pa 12 sati ništa. Bez ručnog poslije
-// ispada stanje kaže ispad; ručno poslije ispada ga briše, a ručno upisano
-// usred ispada ne, jer je uređaj proradio tek poslije njega.
+// očitanja svaki sat uz ispravak −30, pa 12 sati ništa. Rupa je ispad tek kad
+// je ovo računalo u njoj uspješno preuzelo letvu, a izvor nije dao ništa
+// novo. Bez ručnog poslije ispada stanje kaže ispad; ručno poslije ispada ga
+// briše, a ručno upisano usred ispada ne, jer je uređaj proradio tek poslije
+// njega.
 func TestStanjeIspravkaNakonIspada(t *testing.T) {
 	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "ispad.db"))
 	if err != nil {
@@ -311,6 +313,19 @@ func TestStanjeIspravkaNakonIspada(t *testing.T) {
 	}
 	if _, err := sp.Upisi(ctx, preuzeta); err != nil {
 		t.Fatal(err)
+	}
+	// bez dokaza da je izvor šutio rupa nije ispad: računalo je možda bilo ugašeno
+	if s, err := readings.StanjeIspravka(ctx, jezero.ID.String(), sada); err != nil || !s.IspadDo.IsZero() || s.CekaRucnoNakonIspada() {
+		t.Errorf("bez dokaza: %+v (%v)", s, err)
+	}
+	// staro preuzimanje briše se kad se zabilježi novo
+	for _, p := range []models.Preuzimanje{{Kad: sat(-30 * 24)}, {Kad: sat(-12), Zadnje: sat(-20)}} {
+		if err := sp.ZabiljeziPreuzimanje(ctx, jezero.ID.String(), p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if p, err := sp.Preuzimanja(ctx, jezero.ID.String(), sat(-40*24)); err != nil || len(p) != 1 || !p[0].Kad.Equal(sat(-12)) || !p[0].Zadnje.Equal(sat(-20)) {
+		t.Errorf("preuzimanja: %+v (%v)", p, err)
 	}
 	s, err := readings.StanjeIspravka(ctx, jezero.ID.String(), sada)
 	if err != nil || !s.IspadOd.Equal(sat(-20)) || !s.IspadDo.Equal(sat(-8)) || !s.CekaRucnoNakonIspada() {

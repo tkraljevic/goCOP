@@ -16,7 +16,10 @@ package javnivodostaji
 //   - nakon ispada mjernog uređaja (između dva preuzeta očitanja više od
 //     models.IspadUredjajaSati sati) ispravak od prije ispada nije potvrda:
 //     prvo ručno očitanje poslije ispada odmah postavlja novi ispravak
-//     (Odluke (9. 12. 2026.));
+//     (Odluke (9. 12. 2026.)). Ispad se broji samo kad je ovo računalo za
+//     vrijeme rupe uspješno preuzimalo letvu, a izvor nije dao ništa novo
+//     (models.DokazanIspad); računalo koje je tada bilo ugašeno računa po
+//     starom pravilu dok ne stigne drugo ručno očitanje;
 //   - ispravak vrijedi do sljedećeg ručnog očitanja, koliko god ga dugo nema;
 //   - uz ispravljeno očitanje ostaje vrijednost mjernog uređaja (SirovoCm);
 //   - protok uz ispravljeni vodostaj računa goCOP svojom krivuljom, a protok
@@ -96,8 +99,12 @@ func (u *Uvoznik) ispraviPoRucnom(ctx context.Context, st *models.Station, podri
 	// Plan se slaže samo iz valjanih vrijednosti uređaja, a ispravlja sve
 	// retke izvora; upisano očitanje s vrijednošću uređaja iznad granice
 	// letve ostaje kakvo jest.
+	preuzimanja, err := u.Spremiste.Preuzimanja(ctx, st.ID.String(), pocetak.Add(-rasponIspravka))
+	if err != nil {
+		return err
+	}
 	valjani, upisana := zaIspravak(st, redci, upisana, odbaceni, u.granicaZa(ctx, st.Code).Najvise())
-	plan := sloziPlanIspravka(upisana, valjani, podrijetlo, pocetak, st.Umjeri)
+	plan := sloziPlanIspravka(upisana, valjani, podrijetlo, pocetak, st.Umjeri, preuzimanja)
 	for i := range redci {
 		ispraviRedak(&redci[i], plan.pomakU(redci[i].Kad))
 	}
@@ -185,7 +192,8 @@ func ispraviRedak(r *Redak, pomak int) {
 // inače bi potvrđeni ispravak nestao čim prvo od dva potvrdna ispadne iz
 // raspona. Dva ručna razmaknuta više od rasponIspravka ne potvrđuju se.
 // umjeri preračunava vrijednost uređaja na letvu.
-func sloziPlanIspravka(upisana []models.UpisanoOcitanje, redci []Redak, podrijetlo string, pocetak time.Time, umjeri func(int) int) planIspravka {
+func sloziPlanIspravka(upisana []models.UpisanoOcitanje, redci []Redak, podrijetlo string, pocetak time.Time, umjeri func(int) int,
+	preuzimanja []models.Preuzimanje) planIspravka {
 	rucna, preuzeta := razvrstajUpisana(upisana, podrijetlo)
 	prvo := slices.IndexFunc(rucna, func(o models.UpisanoOcitanje) bool { return !o.Kad.Before(pocetak) })
 	if prvo < 0 {
@@ -209,7 +217,7 @@ func sloziPlanIspravka(upisana []models.UpisanoOcitanje, redci []Redak, podrijet
 			novi := noviIspravak(razlika, vrijedi, prethodna)
 			// ispad se broji do vrijednosti uređaja s kojom se ručno
 			// uspoređuje, i kad je uređaj proradio tek iza ručnog
-			if ispadIzmedju(uredjaj, prethodnaKad, kasnije(r.Kad, uredjajKad)) {
+			if ispadIzmedju(uredjaj, prethodnaKad, kasnije(r.Kad, uredjajKad), preuzimanja) {
 				novi = poIspadu(razlika, novi)
 			}
 			if novi != vrijedi {
@@ -292,11 +300,12 @@ func vremenaUredjaja(redci []Redak, preuzeta []models.UpisanoOcitanje, pocetak t
 
 // ispadIzmedju javlja je li mjerni uređaj poslije trenutka od, a najkasnije
 // do trenutka do, nastavio javljati nakon šutnje dulje od
-// models.IspadUredjajaSati sati.
-func ispadIzmedju(vremena []time.Time, od, do time.Time) bool {
+// models.IspadUredjajaSati sati za koju ovo računalo ima dokaz
+// (models.DokazanIspad).
+func ispadIzmedju(vremena []time.Time, od, do time.Time, preuzimanja []models.Preuzimanje) bool {
 	for i := 1; i < len(vremena); i++ {
-		b := vremena[i]
-		if b.After(od) && !b.After(do) && b.Sub(vremena[i-1]) > models.IspadUredjajaSati*time.Hour {
+		a, b := vremena[i-1], vremena[i]
+		if b.After(od) && !b.After(do) && b.Sub(a) > models.IspadUredjajaSati*time.Hour && models.DokazanIspad(a, b, preuzimanja) {
 			return true
 		}
 	}

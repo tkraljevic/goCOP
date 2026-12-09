@@ -76,8 +76,9 @@ func (r *ReadingRepository) zadnjeRucno(ctx context.Context, stationID string, s
 
 // ispadPoslije je zadnji ispad mjernog uređaja kojem je kraj poslije trenutka
 // od: razmak između dva preuzeta očitanja dulji od
-// models.IspadUredjajaSati sati. Broji se i ispad koji je počeo prije
-// trenutka od. Nula kad ispada nema.
+// models.IspadUredjajaSati sati za koji ovo računalo ima dokaz da je izvor
+// šutio. Broji se i ispad koji je počeo prije trenutka od. Nula kad ispada
+// nema.
 func (r *ReadingRepository) ispadPoslije(ctx context.Context, stationID string, od time.Time) (pocetak, kraj time.Time, err error) {
 	rows, err := r.db.QueryContext(ctx, `SELECT measured_at FROM readings
 		WHERE station_id = ? AND source = ? AND level_cm IS NOT NULL AND measured_at >= COALESCE((SELECT MAX(measured_at) FROM readings
@@ -93,16 +94,21 @@ func (r *ReadingRepository) ispadPoslije(ctx context.Context, stationID string, 
 		err = rows.Scan(&t)
 		vremena = append(vremena, t)
 	}
-	vremena, err = procitano(vremena, rows, err)
-	pocetak, kraj = zadnjiIspad(vremena, od)
+	if vremena, err = procitano(vremena, rows, err); err != nil || len(vremena) == 0 {
+		return pocetak, kraj, err
+	}
+	preuzimanja, err := preuzimanjaLetve(ctx, r.db, stationID, vremena[0])
+	pocetak, kraj = zadnjiIspad(vremena, od, preuzimanja)
 	return pocetak, kraj, err
 }
 
 // zadnjiIspad je zadnji razmak dulji od models.IspadUredjajaSati sati među
-// vremenima (redom) koji završava poslije trenutka od.
-func zadnjiIspad(vremena []time.Time, od time.Time) (pocetak, kraj time.Time) {
+// vremenima (redom) koji završava poslije trenutka od, a za koji ovo računalo
+// ima dokaz da je uređaj šutio (models.DokazanIspad).
+func zadnjiIspad(vremena []time.Time, od time.Time, preuzimanja []models.Preuzimanje) (pocetak, kraj time.Time) {
 	for i := 1; i < len(vremena); i++ {
-		if vremena[i].After(od) && vremena[i].Sub(vremena[i-1]) > models.IspadUredjajaSati*time.Hour {
+		if vremena[i].After(od) && vremena[i].Sub(vremena[i-1]) > models.IspadUredjajaSati*time.Hour &&
+			models.DokazanIspad(vremena[i-1], vremena[i], preuzimanja) {
 			pocetak, kraj = vremena[i-1], vremena[i]
 		}
 	}
