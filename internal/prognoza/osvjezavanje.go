@@ -362,6 +362,8 @@ func (o *Osvjezivac) Osvjezi(ctx context.Context) (*Ishod, error) {
 	for k, v := range pizb {
 		ishod.Izbor[k] = v
 	}
+	// Nagybajcs dalje od dosega svojeg lanca: unatrag iz prognoze Komároma.
+	o.unatrag(ctx, ishod, od)
 	// Ulazi dnevnog modela koji nisu u lancu nemaju svoju prognozu, ali na
 	// pregledu moraju stajati — iz njih se računa. Zapisuje se njihovo
 	// mjerenje u satu izdavanja, kao i za vrhove lanca.
