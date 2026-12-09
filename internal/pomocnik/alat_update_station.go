@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	"gocop/internal/models"
+	"gocop/internal/service"
 )
 
 // Alat update_station (prvi alat za upis, Odluke (9. 12. 2026.)): položaj
@@ -203,6 +204,10 @@ func (iz IzvoriUpisa) izmjenaLetve(ctx context.Context, st *models.Station, u ul
 	if err := provjeriUlazLetve(u); err != nil {
 		return izm, err
 	}
+	if u.NeedsReview != nil && !*u.NeedsReview && service.NapomenaCovjeka(st) {
+		return izm, upita("Letva %s ima napomenu za pregled koju je napisao čovjek: „%s”. Isključivanje pregleda "+
+			"obrisalo bi je, pa ništa nije predloženo. Pregled se isključuje na kartici letve.", st.Name, st.ReviewNote)
+	}
 	var w *models.Watercourse
 	if u.Watercourse != nil {
 		v, err := iz.vodaRegistra(ctx, *u.Watercourse)
@@ -233,12 +238,28 @@ func promjeneLetve(st *models.Station, u ulazLetve, w *models.Watercourse) []Pro
 		novo := opisVode(w.Code, w.Name)
 		dodaj(poljeVoda, opisVode(st.WatercourseCode, st.Watercourse), &novo)
 	}
-	if u.NeedsReview != nil {
-		novo := daNe(*u.NeedsReview)
-		dodaj(poljePregled, daNe(st.NeedsReview), &novo)
+	// pregled i napomena kakvi će stvarno biti spremljeni, po pravilu kartice
+	if u.NeedsReview != nil || u.ReviewNote != nil {
+		poslije := pregledPoslije(st, u)
+		pregled := daNe(poslije.NeedsReview)
+		dodaj(poljePregled, daNe(st.NeedsReview), &pregled)
+		dodaj(poljeNapomena, st.ReviewNote, &poslije.ReviewNote)
 	}
-	dodaj(poljeNapomena, st.ReviewNote, obrezano(u.ReviewNote))
 	return out
+}
+
+// pregledPoslije je letva s poslanim pregledom i napomenom nakon pravila
+// koje primjenjuje spremanje kartice (service.PregledPriSpremanju)
+func pregledPoslije(st *models.Station, u ulazLetve) models.Station {
+	poslije := *st
+	if u.NeedsReview != nil {
+		poslije.NeedsReview = *u.NeedsReview
+	}
+	if s := obrezano(u.ReviewNote); s != nil {
+		poslije.ReviewNote = *s
+	}
+	service.PregledPriSpremanju(&poslije)
+	return poslije
 }
 
 // koordinataUlaza je koordinata iz ulaza kao tekst; nil kad je nema
@@ -329,8 +350,8 @@ func upozorenjaLetve(st *models.Station, u ulazLetve) []string {
 	if u.NeedsReview != nil && !*u.NeedsReview && !st.HasUsableThresholds() {
 		out = append(out, "Letva nema nijedan prag u centimetrima, pa program oznaku traži pregled ostavlja uključenom.")
 	}
-	if u.NeedsReview != nil && !*u.NeedsReview && u.ReviewNote == nil && st.ReviewNote != "" && st.HasUsableThresholds() {
-		out = append(out, "Kad se oznaka traži pregled isključi, program briše i napomenu za pregled, kao na kartici.")
+	if s := obrezano(u.ReviewNote); s != nil && pregledPoslije(st, u).ReviewNote != *s {
+		out = append(out, "Napomena za pregled sprema se samo kad letva traži pregled; pošalji i needs_review=true.")
 	}
 	if (u.Latitude == nil) != (u.Longitude == nil) {
 		out = append(out, "Mijenja se samo jedna koordinata; provjeri da druga i dalje odgovara položaju letve.")

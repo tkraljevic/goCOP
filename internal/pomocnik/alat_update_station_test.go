@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 
 	"gocop/internal/models"
+	"gocop/internal/service"
 )
 
 // servisUpisa je servis s alatima Registara i alatima za upis; sat
@@ -243,14 +244,60 @@ func TestUpdateStationUpozorenja(t *testing.T) {
 		t.Errorf("bez praga %v", u)
 	}
 	cm := 300
-	sPragom := &models.Station{ReviewNote: "stara", Regular: models.Threshold{Cm: &cm}}
-	if u := upozorenjaLetve(sPragom, ulazLetve{NeedsReview: &ne}); len(u) != 1 || !strings.Contains(u[0], "briše i napomenu") {
-		t.Errorf("s pragom %v", u)
+	sPragom := &models.Station{Regular: models.Threshold{Cm: &cm}}
+	napomena := "provjeri kotu"
+	if u := upozorenjaLetve(sPragom, ulazLetve{ReviewNote: &napomena}); len(u) != 1 || !strings.Contains(u[0], "needs_review=true") {
+		t.Errorf("napomena bez pregleda %v", u)
 	}
-	if u := upozorenjaLetve(sPragom, ulazLetve{NeedsReview: &da}); len(u) != 0 {
+	if u := upozorenjaLetve(sPragom, ulazLetve{NeedsReview: &da, ReviewNote: &napomena}); len(u) != 0 {
 		t.Errorf("uključen pregled %v", u)
 	}
 }
+
+// Pregled i napomena u prijedlogu su ono što kartica stvarno spremi;
+// napomenu koju je napisao čovjek alat ne gasi
+func TestUpdateStationPregled(t *testing.T) {
+	ctx := context.Background()
+	da, ne := true, false
+	cm := 300
+	prag := models.Threshold{Cm: &cm}
+	for _, s := range []struct {
+		ime      string
+		st       models.Station
+		u        ulazLetve
+		promjene string
+	}{
+		{"bez praga ostaje uključen", models.Station{NeedsReview: true, ReviewNote: service.BezPragovaNapomena},
+			ulazLetve{NeedsReview: &ne}, ""},
+		{"s pragom gasi i napomenu programa", models.Station{NeedsReview: true, ReviewNote: service.BezPragovaNapomena, Regular: prag},
+			ulazLetve{NeedsReview: &ne}, "needs_review:da→ne review_note:" + service.BezPragovaNapomena + "→"},
+		{"uključi s napomenom", models.Station{Regular: prag}, ulazLetve{NeedsReview: &da, ReviewNote: ptr(" provjeri ")},
+			"needs_review:ne→da review_note:→provjeri"},
+		{"napomena bez pregleda se ne sprema", models.Station{Regular: prag}, ulazLetve{ReviewNote: ptr("provjeri")}, ""},
+	} {
+		izm, err := IzvoriUpisa{}.izmjenaLetve(ctx, &s.st, s.u)
+		if err != nil {
+			t.Fatalf("%s: %v", s.ime, err)
+		}
+		var got []string
+		for _, p := range izm.Promjene {
+			got = append(got, p.Field+":"+p.Old+"→"+p.New)
+		}
+		if strings.Join(got, " ") != s.promjene {
+			t.Errorf("%s: %q", s.ime, strings.Join(got, " "))
+		}
+	}
+	covjek := models.Station{Name: "Brdo", NeedsReview: true, ReviewNote: "kota sumnjiva", Regular: prag}
+	if _, err := (IzvoriUpisa{}).izmjenaLetve(ctx, &covjek, ulazLetve{NeedsReview: &ne}); err == nil ||
+		!strings.Contains(err.Error(), "na kartici letve") || !strings.Contains(err.Error(), "kota sumnjiva") {
+		t.Errorf("napomena čovjeka: %v", err)
+	}
+	if _, err := (IzvoriUpisa{}).izmjenaLetve(ctx, &covjek, ulazLetve{NeedsReview: &da}); err != nil {
+		t.Errorf("uključen pregled uz napomenu čovjeka: %v", err)
+	}
+}
+
+func ptr(s string) *string { return &s }
 
 // greskaLetve vraća grešku pri upisu, za poruke o napola upisanom
 type greskaLetve struct {

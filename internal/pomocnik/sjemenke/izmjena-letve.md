@@ -22,6 +22,10 @@ Dravi, ispravi vodu”. Ne zovi ga kad korisnik samo pita.
 
 Prijedlog vrijedi 10 minuta i samo jednom. Kad istekne, napravi novi.
 
+Prijedlog pa potvrda štiti od tvoje greške, ne od programa koji sam pošalje
+`confirm: true`. Granica je ključ s uključenim upisom, pa potvrdu tražiš
+uvijek od korisnika.
+
 ## Polja
 
 - `latitude` i `longitude`: stupnjevi WGS84, ne metri;
@@ -29,7 +33,9 @@ Prijedlog vrijedi 10 minuta i samo jednom. Kad istekne, napravi novi.
 - `watercourse_code`: šifra vode iz registra; nađi je alatom
   `list_watercourses`;
 - `needs_review` i `review_note`: letva traži pregled i što treba
-  provjeriti.
+  provjeriti. U `changes` je ono što će kartica stvarno spremiti: letva bez
+  praga u centimetrima ostaje „traži pregled”, a napomena se sprema samo uz
+  uključen pregled.
 
 Kotu nule i pragove alat ne mijenja; to se radi samo na kartici letve.
 Alat ništa ne briše: prazno polje odbija.
@@ -40,6 +46,9 @@ Alat ništa ne briše: prazno polje odbija.
 - Korisnik nema pravo na letvu: letvu mijenja tko smije uređivati barem
   jednu njezinu dionicu.
 - Letva se promijenila nakon prijedloga: napravi novi prijedlog.
+- Letva ima napomenu za pregled koju je napisao čovjek: alat ne isključuje
+  pregled, jer bi napomena nestala. Reci korisniku da to napravi na kartici
+  letve.
 
 ## Primjer (izmišljeno)
 

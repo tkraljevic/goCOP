@@ -14,7 +14,7 @@ func pragCm(cm int) models.Threshold { return models.Threshold{Cm: &cm} }
 func TestOznakaPregledaSeSkidaKadPragoviDodu(t *testing.T) {
 	st := &models.Station{
 		Name: "Vukovar", Code: "vukovar",
-		NeedsReview: true, ReviewNote: bezPragovaNapomena,
+		NeedsReview: true, ReviewNote: BezPragovaNapomena,
 		Prep: pragCm(530), Regular: pragCm(580), Emergency: pragCm(630), State: pragCm(680),
 	}
 	preispitajPregled(st)
@@ -30,7 +30,7 @@ func TestOznakaPregledaSeSkidaKadPragoviDodu(t *testing.T) {
 func TestOznakaPregledaSePostavljaBezPragova(t *testing.T) {
 	st := &models.Station{Name: "Nova", Code: "nova"}
 	preispitajPregled(st)
-	if !st.NeedsReview || st.ReviewNote != bezPragovaNapomena {
+	if !st.NeedsReview || st.ReviewNote != BezPragovaNapomena {
 		t.Errorf("oznaka=%v napomena=%q", st.NeedsReview, st.ReviewNote)
 	}
 }
