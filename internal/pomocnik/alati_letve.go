@@ -113,16 +113,17 @@ type IzvoriOcitanja struct {
 	Krajnosti Krajnosti
 	Ustroj    Ustroj
 	Moduli    Vidljivost
+	Odbacene  Odbacene         // prazno: get_device_status bez odbačenih
 	Sat       func() time.Time // prazno: time.Now
 }
 
 // AlatiOcitanja su alati modula Očitanja: list_stations, get_station,
-// get_readings i get_latest_readings
+// get_readings, get_latest_readings i get_device_status
 func AlatiOcitanja(iz IzvoriOcitanja) []Alat {
 	if iz.Sat == nil {
 		iz.Sat = time.Now
 	}
-	return []Alat{alatListStations(iz), alatGetStation(iz), alatGetReadings(iz), alatGetLatestReadings(iz)}
+	return []Alat{alatListStations(iz), alatGetStation(iz), alatGetReadings(iz), alatGetLatestReadings(iz), alatGetDeviceStatus(iz)}
 }
 
 // filtriLetava su zajednički filtri popisa letava

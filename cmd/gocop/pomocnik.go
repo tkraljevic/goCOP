@@ -6,6 +6,7 @@ import (
 	"log"
 	"path/filepath"
 	"slices"
+	"time"
 
 	"gocop/internal/pomocnik"
 	"gocop/internal/web"
@@ -36,25 +37,29 @@ type izvoriPomocnika struct {
 	letve     pomocnik.Letve
 	ocitanja  pomocnik.Ocitanja
 	kvarovi   pomocnik.Kvarovi
+	odbacene  pomocnik.Odbacene
 	krajnosti pomocnik.Krajnosti
 	prognoze  pomocnik.Prognoze
 	registri  pomocnik.IzvoriRegistara
 	povijest  pomocnik.Povijest
 	profili   pomocnik.Profili
 	propisi   pomocnik.Propisi
+	racunalo  pomocnik.IzvoriRacunala
 }
 
 // alatiPomocnika su alati na popisu pomoćnika: osnovni, alati Očitanja,
 // alati prognoze, alati Registara s Događanjima, povijest letve s
-// uzdužnim profilom i Propisi (test podmeće neispravan popis)
+// uzdužnim profilom, Propisi i stanje računala (test podmeće neispravan
+// popis)
 var alatiPomocnika = func(iz izvoriPomocnika, znanje *pomocnik.Znanje) []pomocnik.Alat {
 	return slices.Concat(pomocnik.OsnovniAlati(pomocnik.Izvori{Ustroj: iz.ustroj, Moduli: iz.moduli, Znanje: znanje}),
 		pomocnik.AlatiOcitanja(pomocnik.IzvoriOcitanja{Letve: iz.letve, Ocitanja: iz.ocitanja, Kvarovi: iz.kvarovi,
-			Krajnosti: iz.krajnosti, Ustroj: iz.ustroj, Moduli: iz.moduli}),
+			Odbacene: iz.odbacene, Krajnosti: iz.krajnosti, Ustroj: iz.ustroj, Moduli: iz.moduli}),
 		pomocnik.AlatiPrognoze(pomocnik.IzvoriPrognoze{Letve: iz.letve, Prognoze: iz.prognoze}),
 		pomocnik.AlatiRegistara(iz.registri),
 		pomocnik.AlatiPovijesti(pomocnik.IzvoriPovijesti{Letve: iz.letve, Povijest: iz.povijest, Profili: iz.profili}),
-		pomocnik.AlatiPropisa(pomocnik.IzvoriPropisa{Propisi: iz.propisi}))
+		pomocnik.AlatiPropisa(pomocnik.IzvoriPropisa{Propisi: iz.propisi}),
+		pomocnik.AlatiRacunala(iz.racunalo))
 }
 
 // pokreniPomocnika otvara sjemenke.db, upiše u nju sjemenke i Pomoć ovog
@@ -101,4 +106,10 @@ func (p *pomocnikCvora) Zatvori() error {
 		return nil
 	}
 	return p.znanje.Zatvori()
+}
+
+// zadnjeIzdanjeServera je sat zadnjeg izdanja prognoze u bazi prognoza
+// poslužitelja (false bez baze); čita se pri pozivu alata
+func zadnjeIzdanjeServera(s *web.Server) func() (time.Time, bool) {
+	return func() (time.Time, bool) { return s.Prognoze().ZadnjeIzdano() }
 }
