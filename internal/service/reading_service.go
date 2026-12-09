@@ -583,7 +583,8 @@ func (s *ReadingService) Overview(ctx context.Context) ([]models.GaugeSummary, e
 			Key: "station:" + st.ID.String(), Name: st.Name, URL: "/readings/station/" + st.ID.String(),
 			NewURL: "/readings/new?station=" + st.ID.String(), StationID: st.ID.String(), Kind: "POSTAJA",
 		}
-		g.SectorIDs, g.AreaIDs = st.Pracenje().Mjesta(stationSectors[st.ID.String()], stationAreas[st.ID.String()], sektorPodrucja)
+		g.SektoriDionica = stationSectors[st.ID.String()]
+		g.SectorIDs, g.AreaIDs = st.Pracenje().Mjesta(g.SektoriDionica, stationAreas[st.ID.String()], sektorPodrucja)
 		g.Sub = strings.TrimSpace(strings.Trim(st.Watercourse+" · "+st.Stationing, " ·"))
 		g.Voda = strings.TrimSpace(st.Watercourse)
 		fill(&g, latest, counts)
