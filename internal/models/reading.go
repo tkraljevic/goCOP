@@ -445,6 +445,11 @@ const (
 	// uz ručno očitanje 160 cm dao bi ravnu crtu na 160 cm, a to nije
 	// mjerenje).
 	NajveciIspravak = 150
+	// IspadUredjajaSati je koliko sati mjerni uređaj smije šutjeti između dva
+	// preuzeta očitanja da se to još ne smatra ispadom. Poslije ispada
+	// ispravak od prije ne služi kao potvrda: prvo ručno očitanje odmah
+	// postavlja novi (Odluke (9. 12. 2026.)).
+	IspadUredjajaSati = 6
 )
 
 // OpisIspravka kaže, uz ispravljeno očitanje, što je pokazao mjerni uređaj i
@@ -505,6 +510,29 @@ type StanjeIspravka struct {
 	RucnoKad time.Time
 	RucnoCm  int
 	SirovoCm int
+	// IspadOd i IspadDo su zadnji ispad mjernog uređaja (između dva preuzeta
+	// očitanja više od IspadUredjajaSati sati) poslije zadnjeg ručnog
+	// očitanja; nula kad ga nema.
+	IspadOd, IspadDo time.Time
+}
+
+// CekaRucnoNakonIspada javlja da ispravak od prije ispada mjernog uređaja
+// još vrijedi, a ručnog očitanja poslije ispada nema: prvo takvo odmah
+// postavlja novi ispravak (Odluke (9. 12. 2026.)).
+func (s StanjeIspravka) CekaRucnoNakonIspada() bool {
+	return s.PomakCm != 0 && !s.IspadDo.IsZero() && !s.PrevelikIspravak()
+}
+
+// TekstNakonIspada je rečenica za stranicu letve i pomoćnika o ispravku koji
+// čeka ručno očitanje poslije ispada; prazno kad ne čeka.
+func (s StanjeIspravka) TekstNakonIspada() string {
+	if !s.CekaRucnoNakonIspada() {
+		return ""
+	}
+	od, do := s.IspadOd.In(Zagreb), s.IspadDo.In(Zagreb)
+	return fmt.Sprintf("Uređaj nije javljao od %d. %d. u %s do %d. %d. u %s, pa ispravak od prije ispada čeka potvrdu. "+
+		"Prvo ručno očitanje poslije ispada odmah postavlja novi ispravak.",
+		od.Day(), int(od.Month()), od.Format("15:04"), do.Day(), int(do.Month()), do.Format("15:04"))
 }
 
 // TrebaTeren javlja da je ispravak toliki da mjerni uređaj treba ispraviti

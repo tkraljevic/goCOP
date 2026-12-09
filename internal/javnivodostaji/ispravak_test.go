@@ -372,3 +372,47 @@ func ispisQ(q *float64) any {
 	}
 	return *q
 }
+
+// Ispad mjernog uređaja (izmišljeni brojevi): prije ispada vrijedi ispravak
+// −30, uređaj zatim ne javlja 23 sata. Poslije ispada pokazuje 339 u 7 h i
+// 337 u 8 h, a motritelj čita 318. Ručno u 7:40 uspoređuje se s uređajem u
+// 8 h (najbliže) i daje −19. To je 11 cm od −30, pa bi bez pravila o ispadu
+// ispravak ostao −30 do drugog ručnog. Poslije ispada stari ispravak nije
+// potvrda: −19 vrijedi odmah, a već upisano očitanje u 8 h se usklađuje.
+// Drugo ručno bez novog ispada opet traži potvrdu.
+func TestRucnoNakonIspadaOdmahPostavljaIspravak(t *testing.T) {
+	preuzeta := []models.UpisanoOcitanje{preuzeto(0, 0, 270, 300), preuzeto(1, 0, 309, 339), preuzeto(1, 1, 307, 337)}
+	rucnoU := func(kad time.Time, cm int) models.UpisanoOcitanje {
+		return models.UpisanoOcitanje{ID: uuid.New(), Kad: kad, Cm: cm, Rucno: true}
+	}
+	u740 := append(slices.Clone(preuzeta), rucnoU(uSat(1, 0).Add(40*time.Minute), 318))
+	plan := sloziPlanIspravka(u740, nil, probnoPodrijetlo, time.Time{}, bezUmjerenja)
+	if got := plan.pomakU(uSat(1, 1)); got != -19 {
+		t.Errorf("ručno poslije ispada: ispravak u 8 h %d, želim −19 odmah (plan %+v)", got, plan)
+	}
+	p := plan.zaUpisana(u740, probnoPodrijetlo, bezUmjerenja)
+	if len(p) != 1 || p[0].LevelCm != 318 || p[0].PomakCm != -19 {
+		t.Errorf("usklađeno %+v, želim 8 h na 318 (−19)", p)
+	}
+	// Uređaj javlja svaki sat do idućeg jutra: drugo ručno s razlikom −35
+	// (16 cm od −19) čeka potvrdu, jer ispada nije bilo.
+	dalje := slices.Clone(u740)
+	for h := 2; h <= 24; h++ {
+		dalje = append(dalje, preuzeto(1, h, 318, 337))
+	}
+	dalje = append(dalje, rucnoU(uSat(2, 0), 302))
+	plan = sloziPlanIspravka(dalje, nil, probnoPodrijetlo, time.Time{}, bezUmjerenja)
+	if got := plan.pomakU(uSat(2, 0).Add(time.Hour)); got != -19 {
+		t.Errorf("drugo ručno bez ispada: ispravak %d, želim −19 dok se −35 ne potvrdi", got)
+	}
+	// Poslije ispada razlika unutar točnosti ukida ispravak, a kvar uređaja
+	// (više od NajveciIspravak) ga ne mijenja.
+	for _, s := range []struct {
+		cm, htio int
+	}{{335, 0}, {100, -30}} {
+		u := append(slices.Clone(preuzeta), rucnoU(uSat(1, 0).Add(40*time.Minute), s.cm))
+		if got := sloziPlanIspravka(u, nil, probnoPodrijetlo, time.Time{}, bezUmjerenja).pomakU(uSat(1, 1)); got != s.htio {
+			t.Errorf("ručno %d poslije ispada: ispravak %d, želim %d", s.cm, got, s.htio)
+		}
+	}
+}

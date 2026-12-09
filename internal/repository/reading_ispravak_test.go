@@ -279,3 +279,54 @@ func TestIspravakTelemetrijeGreskeUsredPosla(t *testing.T) {
 		t.Error("vrijednost uređaja koja nije cijeli broj: bez greške")
 	}
 }
+
+// Ispad mjernog uređaja u stanju letve (izmišljeni brojevi): preuzeta
+// očitanja svaki sat uz ispravak −30, pa 12 sati ništa. Bez ručnog poslije
+// ispada stanje kaže ispad; ručno poslije ispada ga briše, a ručno upisano
+// usred ispada ne, jer je uređaj proradio tek poslije njega.
+func TestStanjeIspravkaNakonIspada(t *testing.T) {
+	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "ispad.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer baza.Close()
+	rec := ledger.New(baza, "test")
+	readings := NewReadingRepository(baza, rec)
+	sp := NewJavniSpremiste(baza, readings)
+	ctx := context.Background()
+	jezero := &models.Station{ID: uuid.New(), Code: "jezero", Name: "Jezero", JavniURL: "https://vodostaji.voda.hr/Home/PregledVodostajaPostaje?postajaID=1", JavniUvoz: true}
+	if err := NewStationRepository(baza, rec).CreateStation(ctx, jezero); err != nil {
+		t.Fatal(err)
+	}
+	sada := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	sat := func(h int) time.Time { return sada.Add(time.Duration(h) * time.Hour) }
+	p := func(v int) *int { return &v }
+	var preuzeta []models.Reading
+	for h := -30; h <= 0; h++ {
+		if h > -20 && h < -8 {
+			continue
+		}
+		preuzeta = append(preuzeta, models.Reading{ID: uuid.New(), StationID: jezero.ID.String(), MeasuredAt: sat(h), LevelCm: p(270), SirovoCm: p(300),
+			Source: models.ReadingSourceImport, Origin: "vodostaji.voda.hr"})
+	}
+	if _, err := sp.Upisi(ctx, preuzeta); err != nil {
+		t.Fatal(err)
+	}
+	s, err := readings.StanjeIspravka(ctx, jezero.ID.String(), sada)
+	if err != nil || !s.IspadOd.Equal(sat(-20)) || !s.IspadDo.Equal(sat(-8)) || !s.CekaRucnoNakonIspada() {
+		t.Errorf("bez ručnog: %+v (%v)", s, err)
+	}
+	rucno := func(h int) {
+		if err := readings.Create(ctx, &models.Reading{StationID: jezero.ID.String(), MeasuredAt: sat(h), LevelCm: p(275), Source: models.ReadingSourceManual}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rucno(-12)
+	if s, err := readings.StanjeIspravka(ctx, jezero.ID.String(), sada); err != nil || !s.IspadDo.Equal(sat(-8)) {
+		t.Errorf("ručno usred ispada: %+v (%v)", s, err)
+	}
+	rucno(-5)
+	if s, err := readings.StanjeIspravka(ctx, jezero.ID.String(), sada); err != nil || !s.IspadDo.IsZero() || s.CekaRucnoNakonIspada() {
+		t.Errorf("ručno poslije ispada: %+v (%v)", s, err)
+	}
+}

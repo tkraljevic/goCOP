@@ -50,17 +50,52 @@ func (r *ReadingRepository) StanjeIspravka(ctx context.Context, stationID string
 		return s, err
 	}
 	s.PomakCm = int(pomak.Int64)
+	pocetak := sada.AddDate(0, 0, -10)
 	err = r.db.QueryRowContext(ctx, `SELECT measured_at, level_cm FROM readings
 		WHERE station_id = ? AND source = ? AND level_cm IS NOT NULL AND measured_at >= ?
-		ORDER BY measured_at DESC LIMIT 1`, stationID, models.ReadingSourceManual, sada.AddDate(0, 0, -10).UTC()).Scan(&s.RucnoKad, &s.RucnoCm)
-	if err == sql.ErrNoRows {
-		return s, nil
-	}
-	if err != nil {
+		ORDER BY measured_at DESC LIMIT 1`, stationID, models.ReadingSourceManual, pocetak.UTC()).Scan(&s.RucnoKad, &s.RucnoCm)
+	switch {
+	case err == sql.ErrNoRows:
+		err = nil
+	case err != nil:
 		return s, err
+	default:
+		if s.SirovoCm, s.ImaRucno, err = r.uredjajUz(ctx, stationID, s.RucnoKad); err != nil {
+			return s, err
+		}
+		pocetak = s.RucnoKad
 	}
-	s.SirovoCm, s.ImaRucno, err = r.uredjajUz(ctx, stationID, s.RucnoKad)
+	if s.PomakCm != 0 {
+		s.IspadOd, s.IspadDo, err = r.ispadPoslije(ctx, stationID, pocetak)
+	}
 	return s, err
+}
+
+// ispadPoslije je zadnji ispad mjernog uređaja kojem je kraj poslije trenutka
+// od: razmak između dva preuzeta očitanja dulji od
+// models.IspadUredjajaSati sati. Broji se i ispad koji je počeo prije
+// trenutka od. Nula kad ispada nema.
+func (r *ReadingRepository) ispadPoslije(ctx context.Context, stationID string, od time.Time) (pocetak, kraj time.Time, err error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT measured_at FROM readings
+		WHERE station_id = ? AND source = ? AND level_cm IS NOT NULL AND measured_at >= COALESCE((SELECT MAX(measured_at) FROM readings
+			WHERE station_id = ? AND source = ? AND level_cm IS NOT NULL AND measured_at <= ?), ?)
+		ORDER BY measured_at`, stationID, models.ReadingSourceImport, stationID, models.ReadingSourceImport, od.UTC(), od.UTC())
+	if err != nil {
+		return pocetak, kraj, err
+	}
+	defer rows.Close()
+	var prethodno time.Time
+	for rows.Next() {
+		var t time.Time
+		if err := rows.Scan(&t); err != nil {
+			return pocetak, kraj, err
+		}
+		if !prethodno.IsZero() && t.After(od) && t.Sub(prethodno) > models.IspadUredjajaSati*time.Hour {
+			pocetak, kraj = prethodno, t
+		}
+		prethodno = t
+	}
+	return pocetak, kraj, rows.Err()
 }
 
 // uredjajUz je vrijednost mjernog uređaja najbliža zadanom trenutku, unutar

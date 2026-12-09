@@ -13,6 +13,10 @@ package javnivodostaji
 //     očitanja koja se slažu (models.SlicanIspravak), pa jedna tipkarska greška
 //     ne pomiče telemetriju;
 //   - ručno očitanje koje se slaže s mjernim uređajem odmah ukida ispravak;
+//   - nakon ispada mjernog uređaja (između dva preuzeta očitanja više od
+//     models.IspadUredjajaSati sati) ispravak od prije ispada nije potvrda:
+//     prvo ručno očitanje poslije ispada odmah postavlja novi ispravak
+//     (Odluke (9. 12. 2026.));
 //   - ispravak vrijedi do sljedećeg ručnog očitanja, koliko god ga dugo nema;
 //   - uz ispravljeno očitanje ostaje vrijednost mjernog uređaja (SirovoCm);
 //   - protok uz ispravljeni vodostaj računa goCOP svojom krivuljom, a protok
@@ -191,6 +195,7 @@ func sloziPlanIspravka(upisana []models.UpisanoOcitanje, redci []Redak, podrijet
 	plan := planIspravka{{pomak: vrijedi}}
 	var prethodna *int
 	var prethodnaKad time.Time
+	uredjaj := vremenaUredjaja(redci, preuzeta, pocetak)
 	for i, r := range rucna {
 		sirovo, ima := sirovoU(r.Kad, redci, preuzeta, umjeri)
 		if !ima {
@@ -201,7 +206,11 @@ func sloziPlanIspravka(upisana []models.UpisanoOcitanje, redci []Redak, podrijet
 			prethodna = nil
 		}
 		if i >= prvo {
-			if novi := noviIspravak(razlika, vrijedi, prethodna); novi != vrijedi {
+			novi := noviIspravak(razlika, vrijedi, prethodna)
+			if ispadIzmedju(uredjaj, prethodnaKad, r.Kad) {
+				novi = poIspadu(razlika, novi)
+			}
+			if novi != vrijedi {
 				plan = append(plan, odsjecakIspravka{od: r.Kad, pomak: novi})
 				vrijedi = novi
 			}
@@ -232,6 +241,49 @@ func noviIspravak(razlika, vrijedi int, prethodna *int) int {
 		return razlika
 	}
 	return vrijedi
+}
+
+// poIspadu je ispravak nakon prvog ručnog očitanja poslije ispada mjernog
+// uređaja: razlika odmah, bez potvrde, kad je veća od točnosti i nije kvar
+// (models.NajveciIspravak); inače ono što kaže noviIspravak.
+func poIspadu(razlika, novi int) int {
+	if a := aps(razlika); a > models.TocnostTelemetrije && a <= models.NajveciIspravak {
+		return razlika
+	}
+	return novi
+}
+
+// vremenaUredjaja su trenuci od početka raspona u kojima je mjerni uređaj
+// javio vodostaj: retci izvora i već upisana preuzeta očitanja, redom
+// vremena. Upisana prije početka raspona ne broje se, jer ih nema svih, pa
+// bi razmak među njima izgledao kao ispad.
+func vremenaUredjaja(redci []Redak, preuzeta []models.UpisanoOcitanje, pocetak time.Time) []time.Time {
+	out := make([]time.Time, 0, len(redci)+len(preuzeta))
+	for _, r := range redci {
+		if r.LevelCm != nil && !r.Kad.Before(pocetak) {
+			out = append(out, r.Kad)
+		}
+	}
+	for _, o := range preuzeta {
+		if !o.Kad.Before(pocetak) {
+			out = append(out, o.Kad)
+		}
+	}
+	slices.SortFunc(out, time.Time.Compare)
+	return out
+}
+
+// ispadIzmedju javlja je li mjerni uređaj poslije trenutka od, a najkasnije
+// do trenutka do, nastavio javljati nakon šutnje dulje od
+// models.IspadUredjajaSati sati.
+func ispadIzmedju(vremena []time.Time, od, do time.Time) bool {
+	for i := 1; i < len(vremena); i++ {
+		b := vremena[i]
+		if b.After(od) && !b.After(do) && b.Sub(vremena[i-1]) > models.IspadUredjajaSati*time.Hour {
+			return true
+		}
+	}
+	return false
 }
 
 func aps(v int) int {

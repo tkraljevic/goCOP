@@ -25,11 +25,11 @@ func TestOkvirIspravkaTelemetrije(t *testing.T) {
 		tekst  []string
 	}{
 		{"teren", models.StanjeIspravka{PomakCm: -43}, "Mjerni uređaj treba ispraviti na terenu.",
-			[]string{"Pokazuje 43 cm više od ručnog očitanja.", "ispravlja za -43 cm", "Ispravak prestaje sam"}},
+			[]string{"Mjerni uređaj pokazuje 43 cm više od ručnog očitanja.", "ispravlja za -43 cm", "Ispravak prestaje sam"}},
 		{"teren, uređaj pokazuje manje", models.StanjeIspravka{PomakCm: 96}, "Mjerni uređaj treba ispraviti na terenu.",
-			[]string{"Pokazuje 96 cm manje od ručnog očitanja.", "ispravlja za +96 cm"}},
+			[]string{"Mjerni uređaj pokazuje 96 cm manje od ručnog očitanja.", "ispravlja za +96 cm"}},
 		{"mali ispravak", models.StanjeIspravka{PomakCm: -7}, "Očitanja mjernog uređaja se ispravljaju.",
-			[]string{"Pokazuje 7 cm više od ručnog očitanja.", "ispravlja za -7 cm"}},
+			[]string{"Mjerni uređaj pokazuje 7 cm više od ručnog očitanja.", "ispravlja za -7 cm"}},
 		{"čeka potvrdu", models.StanjeIspravka{ImaRucno: true, RucnoKad: kad, RucnoCm: 312, SirovoCm: 355}, "Ručno očitanje odstupa od mjernog uređaja.",
 			[]string{"Ručno očitanje od 19. 11. u 07:00 je 312 cm, a uređaj je tada pokazivao 355 cm.", "kad razliku potvrdi sljedeće ručno očitanje"}},
 		{"prevelika razlika", models.StanjeIspravka{ImaRucno: true, RucnoKad: kad, RucnoCm: 160, SirovoCm: 640}, "Ručno očitanje i mjerni uređaj jako se razlikuju.",
@@ -89,6 +89,29 @@ func TestOkvirIspravkaKojegRucnoNePotvrduje(t *testing.T) {
 	}
 }
 
+// Ispravak od prije ispada mjernog uređaja (izmišljeni brojevi): okvir kaže
+// koliko uređaj odstupa, za koliko se ispravlja i rečenicu o ispadu, uz
+// oznaku „čeka potvrdu”. Prevelik ispravak i ispravak bez ispada je nemaju.
+func TestOkvirIspravkaNakonIspada(t *testing.T) {
+	od, do := time.Date(2026, 12, 7, 21, 0, 0, 0, time.UTC), time.Date(2026, 12, 8, 4, 0, 0, 0, time.UTC)
+	o := ispravakLetve(models.StanjeIspravka{PomakCm: -30, IspadOd: od, IspadDo: do})
+	htio := "Mjerni uređaj pokazuje 30 cm više od ručnog očitanja. Dok se ne ispravi, program njegova očitanja ispravlja za -30 cm, " +
+		"a uz svako čuva i vrijednost uređaja. Ispravak prestaje sam kad se ručno očitanje i uređaj opet slože. " +
+		"Uređaj nije javljao od 7. 12. u 22:00 do 8. 12. u 05:00, pa ispravak od prije ispada čeka potvrdu. " +
+		"Prvo ručno očitanje poslije ispada odmah postavlja novi ispravak."
+	if o == nil || !o.Ceka || o.Tekst != htio {
+		t.Errorf("okvir nakon ispada: %+v", o)
+	}
+	if o := ispravakLetve(models.StanjeIspravka{PomakCm: -7, IspadOd: od, IspadDo: do}); o == nil || !o.Ceka || !strings.HasPrefix(o.Tekst, "Mjerni uređaj pokazuje 7 cm više") {
+		t.Errorf("mali ispravak nakon ispada: %+v", o)
+	}
+	for _, s := range []models.StanjeIspravka{{PomakCm: -30}, {PomakCm: -200, IspadOd: od, IspadDo: do}, {IspadOd: od, IspadDo: do}} {
+		if o := ispravakLetve(s); o != nil && (o.Ceka || strings.Contains(o.Tekst, "nije javljao")) {
+			t.Errorf("%+v: okvir %+v", s, o)
+		}
+	}
+}
+
 // Na stranici letve stoji okvir i uz očitanje vrijednost uređaja, a u popisu
 // znak uz letvu čiji uređaj treba ispraviti na terenu. Letva bez ispravka nema
 // ni jedno ni drugo.
@@ -102,7 +125,7 @@ func TestIspravakNaStraniciIUPopisu(t *testing.T) {
 		t.Fatal(err)
 	}
 	html := zoviKao(t, mux, "/readings/station/"+donji.ID.String())
-	for _, dio := range []string{"data-ispravak-telemetrije", "Mjerni uređaj treba ispraviti na terenu.", "Pokazuje 43 cm više od ručnog očitanja.",
+	for _, dio := range []string{"data-ispravak-telemetrije", "Mjerni uređaj treba ispraviti na terenu.", "Mjerni uređaj pokazuje 43 cm više od ručnog očitanja.",
 		"uređaj 355 cm, ispravljeno -43 cm po ručnom očitanju"} {
 		if !strings.Contains(html, dio) {
 			t.Errorf("stranica letve nema %q", dio)
@@ -115,7 +138,7 @@ func TestIspravakNaStraniciIUPopisu(t *testing.T) {
 	if n := strings.Count(popis, "data-znak-terena"); n != 1 {
 		t.Errorf("znakova terena u popisu: %d, želim 1", n)
 	}
-	if !strings.Contains(popis, `title="Pokazuje 43 cm više od ručnog očitanja."`) {
+	if !strings.Contains(popis, `title="Mjerni uređaj pokazuje 43 cm više od ručnog očitanja."`) {
 		t.Error("znak u popisu ne kaže koliko uređaj odstupa")
 	}
 }

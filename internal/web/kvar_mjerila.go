@@ -90,9 +90,9 @@ type IspravakLetve struct {
 // ručnog očitanja; pomak je ispravak, dakle ručno minus uređaj.
 func odstupanjeUredjaja(pomak int) string {
 	if pomak < 0 {
-		return fmt.Sprintf("Pokazuje %d cm više od ručnog očitanja.", -pomak)
+		return fmt.Sprintf("Mjerni uređaj pokazuje %d cm više od ručnog očitanja.", -pomak)
 	}
-	return fmt.Sprintf("Pokazuje %d cm manje od ručnog očitanja.", pomak)
+	return fmt.Sprintf("Mjerni uređaj pokazuje %d cm manje od ručnog očitanja.", pomak)
 }
 
 // ispravakLetve slaže okvir o ispravku telemetrije; nil kad se nema što reći.
@@ -129,6 +129,10 @@ func ispravakLetve(s models.StanjeIspravka) *IspravakLetve {
 // ručno očitanje ne potvrđuje: ispravak ostaje, a drukčija razlika čeka
 // potvrdu sljedećeg ručnog očitanja.
 func nepotvrdjen(s models.StanjeIspravka, o *IspravakLetve) *IspravakLetve {
+	if s.CekaRucnoNakonIspada() {
+		o.Ceka = true
+		o.Tekst += " " + s.TekstNakonIspada()
+	}
 	if !s.CekaPotvrdu() {
 		return o
 	}
