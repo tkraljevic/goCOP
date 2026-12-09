@@ -373,7 +373,10 @@ type GaugeSummary struct {
 	AreaID      int
 	SectorIDs   []string // postaja može biti mjerodavna za više područja
 	AreaIDs     []int
-	Kind        string // vrsta objekta ili "POSTAJA"
+	// SektoriDionica su sektori dionica na kojima letva stoji, bez sektora
+	// koji je samo prate; kartica Vodostaji njih stavlja prve
+	SektoriDionica []string
+	Kind           string // vrsta objekta ili "POSTAJA"
 	// SamoNavodnjava: crpna stanica samo navodnjava, pa joj je dovodna
 	// strana vanjska (Level2Cm), a ne kanal
 	SamoNavodnjava bool
