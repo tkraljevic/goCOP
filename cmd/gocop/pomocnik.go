@@ -6,6 +6,7 @@ import (
 	"log"
 	"path/filepath"
 	"slices"
+	"time"
 
 	"gocop/internal/pomocnik"
 	"gocop/internal/web"
@@ -42,13 +43,14 @@ type izvoriPomocnika struct {
 	povijest  pomocnik.Povijest
 	profili   pomocnik.Profili
 	propisi   pomocnik.Propisi
+	racunalo  pomocnik.IzvoriRacunala
 	prijave   pomocnik.Prijave
 }
 
 // alatiPomocnika su alati na popisu pomoćnika: osnovni, alati Očitanja,
 // alati prognoze, alati Registara s Događanjima, povijest letve s
-// uzdužnim profilom, Propisi i prijave s kukca (test podmeće neispravan
-// popis)
+// uzdužnim profilom, Propisi, stanje računala i prijave s kukca (test
+// podmeće neispravan popis)
 var alatiPomocnika = func(iz izvoriPomocnika, znanje *pomocnik.Znanje) []pomocnik.Alat {
 	return slices.Concat(pomocnik.OsnovniAlati(pomocnik.Izvori{Ustroj: iz.ustroj, Moduli: iz.moduli, Znanje: znanje}),
 		pomocnik.AlatiOcitanja(pomocnik.IzvoriOcitanja{Letve: iz.letve, Ocitanja: iz.ocitanja, Kvarovi: iz.kvarovi,
@@ -57,6 +59,7 @@ var alatiPomocnika = func(iz izvoriPomocnika, znanje *pomocnik.Znanje) []pomocni
 		pomocnik.AlatiRegistara(iz.registri),
 		pomocnik.AlatiPovijesti(pomocnik.IzvoriPovijesti{Letve: iz.letve, Povijest: iz.povijest, Profili: iz.profili}),
 		pomocnik.AlatiPropisa(pomocnik.IzvoriPropisa{Propisi: iz.propisi}),
+		pomocnik.AlatiRacunala(iz.racunalo),
 		pomocnik.AlatiPrijava(pomocnik.IzvoriPrijava{Prijave: iz.prijave}))
 }
 
@@ -104,4 +107,10 @@ func (p *pomocnikCvora) Zatvori() error {
 		return nil
 	}
 	return p.znanje.Zatvori()
+}
+
+// zadnjeIzdanjeServera je sat zadnjeg izdanja prognoze u bazi prognoza
+// poslužitelja (false bez baze); čita se pri pozivu alata
+func zadnjeIzdanjeServera(s *web.Server) func() (time.Time, bool) {
+	return func() (time.Time, bool) { return s.Prognoze().ZadnjeIzdano() }
 }

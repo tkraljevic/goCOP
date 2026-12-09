@@ -1034,6 +1034,8 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 			Vode: watercourseService, Letve: stationService, Ocitanja: readingService, Obrana: aktService, Epizode: episodeService,
 			Imenik: userService, Zid: zid, Ustroj: orgService, Rukovodstvo: orgService, Moduli: moduleService},
 		povijest: server.PovijestPomocnika(), krajnosti: server.KrajnostiPomocnika(), profili: server.PrognozePomocnika(), propisi: propisiService,
+		racunalo: pomocnik.IzvoriRacunala{Razmjena: peersService, ZadnjeIzdanje: zadnjeIzdanjeServera(server),
+			Dnevnik: filepath.Join(filepath.Dir(*dbPath), "gocop.log")},
 		prijave: prijaveGresaka}, punaVerzija())
 	defer pomocnikCvora.Zatvori() //nolint:errcheck // sjemenke.db se slaže iznova pri svakom pokretanju
 	server.SetPomocnik(pomocnikCvora.Web())
