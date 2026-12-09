@@ -192,29 +192,9 @@ func (iz IzvoriUpisa) vodaZaTok(ctx context.Context, sifra string) (*models.Wate
 // izmjenaToka slaže novi tok sa sidrima i sažetke prije i poslije
 func (iz IzvoriUpisa) izmjenaToka(ctx context.Context, w *models.Watercourse, u ulazToka) (izmjenaToka, []string, error) {
 	izm := izmjenaToka{Code: w.Code, Naziv: opisVode(w.Code, w.Name), Prije: sazetakTeksta(w.Geometry)}
-	geojson, err := tekstGeoJSONa(u.GeoJSON)
-	if err != nil {
-		return izm, nil, err
-	}
-	if len(u.Anchors) > najviseSidara {
-		return izm, nil, upita("Najviše %d sidara u jednom pozivu.", najviseSidara)
-	}
-	pripremi := service.PripremiGeometrijuVode
-	if w.JePovrsina() {
-		pripremi = service.PripremiPovrsinuVode
-	}
-	zbirka, err := pripremi(geojson)
-	if err != nil {
-		return izm, nil, upitaZbog(err, "Tok nije prihvaćen, ništa nije predloženo: %v.", err)
-	}
-	if izm.GeoJSON, err = sSidrima(zbirka, u.Anchors); err != nil {
-		return izm, nil, err
-	}
-	if izm.After, err = sazetakToka([]byte(izm.GeoJSON)); err != nil {
-		return izm, nil, err
-	}
-	upozorenja, err := provjeriSidra(izm.After, izm.After.sidra)
-	if err != nil {
+	var upozorenja []string
+	var err error
+	if izm.GeoJSON, izm.After, upozorenja, err = noviTok(w, u); err != nil {
 		return izm, nil, err
 	}
 	if izm.Before, err = iz.sadasnjiTok(ctx, w); err != nil {
@@ -226,6 +206,35 @@ func (iz IzvoriUpisa) izmjenaToka(ctx context.Context, w *models.Watercourse, u 
 			izm.Before.Points, izm.Before.Anchors)
 	}
 	return izm, upozorenja, nil
+}
+
+// noviTok je poslani tok provjeren kao na stranici vode, sa sidrima, i
+// njegov sažetak
+func noviTok(w *models.Watercourse, u ulazToka) (string, SazetakTokaJa, []string, error) {
+	geojson, err := tekstGeoJSONa(u.GeoJSON)
+	if err != nil {
+		return "", SazetakTokaJa{}, nil, err
+	}
+	if len(u.Anchors) > najviseSidara {
+		return "", SazetakTokaJa{}, nil, upita("Najviše %d sidara u jednom pozivu.", najviseSidara)
+	}
+	pripremi := service.PripremiGeometrijuVode
+	if w.JePovrsina() {
+		pripremi = service.PripremiPovrsinuVode
+	}
+	zbirka, err := pripremi(geojson)
+	if err != nil {
+		return "", SazetakTokaJa{}, nil, upitaZbog(err, "Tok nije prihvaćen, ništa nije predloženo: %v.", err)
+	}
+	if zbirka, err = sSidrima(zbirka, u.Anchors); err != nil {
+		return "", SazetakTokaJa{}, nil, err
+	}
+	sazetak, err := sazetakToka([]byte(zbirka))
+	if err != nil {
+		return "", SazetakTokaJa{}, nil, err
+	}
+	upozorenja, err := provjeriSidra(sazetak, sazetak.sidra)
+	return zbirka, sazetak, upozorenja, err
 }
 
 // sadasnjiTok je sažetak toka kakav voda sada ima, iz baze ili paketa
@@ -359,6 +368,13 @@ func obuhvati(o []float64, c []tocka2) {
 	}
 }
 
+// sidroNaCrti je sidro smješteno na crtu toka
+type sidroNaCrti struct {
+	crta  int
+	uzduz float64
+	rkm   float64
+}
+
 // provjeriSidra: svako sidro je uz tok; rkm koji ne raste ili ne pada
 // jednako uz crtu je upozorenje
 func provjeriSidra(tok SazetakTokaJa, sidra []SidroJa) ([]string, error) {
@@ -368,14 +384,18 @@ func provjeriSidra(tok SazetakTokaJa, sidra []SidroJa) ([]string, error) {
 	if len(tok.izvor) == 0 {
 		return nil, upita("Sidra stacionaže idu samo uz crtu toka, a u GeoJSON-u je samo površina.")
 	}
-	type naCrti struct {
-		crta  int
-		uzduz float64
-		rkm   float64
+	polozaji, err := smjestiSidra(tok.izvor, sidra)
+	if err != nil {
+		return nil, err
 	}
-	var polozaji []naCrti
+	return redSidara(polozaji), nil
+}
+
+// smjestiSidra smješta sidra na najbližu crtu; sidro daleko od crte se odbija
+func smjestiSidra(crte [][]tocka2, sidra []SidroJa) ([]sidroNaCrti, error) {
+	var out []sidroNaCrti
 	for _, s := range sidra {
-		crta, p, err := najblizaCrta(tok.izvor, tocka2{s.Lon, s.Lat})
+		crta, p, err := najblizaCrta(crte, tocka2{s.Lon, s.Lat})
 		if err != nil {
 			return nil, err
 		}
@@ -383,14 +403,19 @@ func provjeriSidra(tok SazetakTokaJa, sidra []SidroJa) ([]string, error) {
 			return nil, upita("Sidro rkm %g je %.1f km od crte toka; najviše smije biti %.1f km. Provjeri točku sidra "+
 				"(dužina pa širina) i je li to prava voda. Ništa nije predloženo.", s.Rkm, p.UdaljenostKM, sidroDoCrteKm)
 		}
-		polozaji = append(polozaji, naCrti{crta, p.UzduzKM, s.Rkm})
+		out = append(out, sidroNaCrti{crta, p.UzduzKM, s.Rkm})
 	}
-	slices.SortFunc(polozaji, func(a, b naCrti) int {
+	slices.SortFunc(out, func(a, b sidroNaCrti) int {
 		if a.crta != b.crta {
 			return a.crta - b.crta
 		}
 		return int(math.Copysign(1, a.uzduz-b.uzduz))
 	})
+	return out, nil
+}
+
+// redSidara: uz istu crtu rkm mora rasti ili padati jednako; inače upozorenje
+func redSidara(polozaji []sidroNaCrti) []string {
 	smjer := 0.0
 	for i := 1; i < len(polozaji); i++ {
 		a, b := polozaji[i-1], polozaji[i]
@@ -401,11 +426,11 @@ func provjeriSidra(tok SazetakTokaJa, sidra []SidroJa) ([]string, error) {
 		d := math.Copysign(1, b.rkm-a.rkm)
 		if b.rkm == a.rkm || (smjer != 0 && d != smjer) {
 			return []string{fmt.Sprintf("Sidra rkm %g i rkm %g ne slijede crtu toka: rkm uz crtu ne raste ili ne pada "+
-				"jednako. Provjeri točke sidara prije potvrde.", a.rkm, b.rkm)}, nil
+				"jednako. Provjeri točke sidara prije potvrde.", a.rkm, b.rkm)}
 		}
 		smjer = d
 	}
-	return nil, nil
+	return nil
 }
 
 // najblizaCrta je crta toka kojoj je točka najbliža i položaj točke na njoj
