@@ -201,20 +201,20 @@ func (r *RekonstruiranaRupa) dodaj(t int64, s Susjed, tocnost int) {
 // Opis je rečenica za napomenu; šifre letvi stoje kao zasebne riječi, da ih
 // stranica zamijeni imenima.
 func (r RekonstruiranaRupa) Opis() string {
-	tocnost := fmt.Sprintf("na arhivi 95 %% unutar ±%d cm", r.Tocnost)
+	tocnost := fmt.Sprintf("u provjeri na starim mjerenjima 95 %% procjena bilo je unutar ±%d cm", r.Tocnost)
 	if r.Izvan {
-		tocnost = fmt.Sprintf("razina izvan raspona na kojem je provjereno (od %d do %d cm), pa točnost nije provjerena",
+		tocnost = fmt.Sprintf("voda je izvan razine na kojoj je procjena provjerena (od %d do %d cm), pa se ne zna koliko je točna",
 			r.Provjereno.Od, r.Provjereno.Do)
 	}
 	if r.Sljedece == 0 {
-		return fmt.Sprintf("nema mjerenja od %s; %d h procijenjeno iz kretanja %s; %s",
+		return fmt.Sprintf("nema mjerenja od %s; %d h izračunato je iz kretanja vode %s; %s",
 			satDnevnika(r.Zadnje), r.Sati, opisSusjeda(r.Iz), tocnost)
 	}
 	sati := fmt.Sprintf("%d h", r.Sati)
 	if rupa := int(r.Sljedece - r.Zadnje - 1); r.Sati < rupa {
 		sati = fmt.Sprintf("%d od %d h", r.Sati, rupa)
 	}
-	return fmt.Sprintf("rupa od %s do %s (%s) procijenjena iz %s; %s",
+	return fmt.Sprintf("mjerenja od %s do %s nema (%s), a vodostaj je izračunat iz %s; %s",
 		satDnevnika(r.Zadnje), satDnevnika(r.Sljedece), sati, opisSusjeda(r.Iz), tocnost)
 }
 

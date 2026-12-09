@@ -436,7 +436,7 @@ func karticaSustava(r RazmjenaStanje, b *BrojkePodataka, sad time.Time) KarticaN
 			p.Sporedno = "izračunalo računalo " + r.Prognoza.Izdavac
 		}
 		if r.PrognozaKasni() {
-			p.Sporedno, p.Hitno = "izdanje je starije od tri sata", true
+			p.Sporedno, p.Hitno = "zadnja prognoza je starija od tri sata", true
 		}
 		k.Redovi = append(k.Redovi, p)
 	}

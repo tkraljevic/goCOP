@@ -679,7 +679,7 @@ func (i *Ishod) primiRetke(izdane []Izdana, glavne map[string]bool) []Upozorenje
 	}
 	var out []Upozorenje
 	for _, l := range slices.Sorted(maps.Keys(nerazumne)) {
-		out = append(out, Upozorenje{Vrsta: VrstaOdvojeni, Tezina: TezinaNapomena, Letva: l, Opis: "nemoguć broj nije ušao u izdanje; provjeri očitanje i krivulju"})
+		out = append(out, Upozorenje{Vrsta: VrstaOdvojeni, Tezina: TezinaNapomena, Letva: l, Opis: "izračunata vrijednost nije moguća, pa nije u prognozi. Provjeri očitanje i krivulju protoka"})
 	}
 	return out
 }
