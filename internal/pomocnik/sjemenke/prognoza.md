@@ -125,7 +125,7 @@ ne vidi.
 - Izbor `unatrag:nagybajcs` s 1 znači da je Nagybajcs dalje od 10. sata
   računat iz naše prognoze Komároma; to nije rezerva. S −1 Nagybajcs ima
   prognozu samo do 10. sata, a napomena kaže zašto (npr. Komárom nema
-  svježih mjerenja). Tada `transferred` nosi rečenicu s kartice: dokle je
+  svježih mjerenja). Uz 1 `transferred` nosi rečenicu s kartice: dokle je
   lanac, koliko voda putuje do Komároma i koliko se dnevni vodostaji
   dviju letava obično razilaze. Prenesi je tim riječima.
 - `stations_without_forecast` su letve izdanja bez prognoze i zašto (nema
