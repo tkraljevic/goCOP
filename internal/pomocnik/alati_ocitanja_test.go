@@ -251,6 +251,14 @@ func TestIspravakJa(t *testing.T) {
 		i.LastManualAt.Location() != models.Zagreb || i.LastManualAt.Hour() != 7 {
 		t.Errorf("ručno čeka potvrdu %+v", i)
 	}
+	// ispravak od prije ispada čeka prvo ručno poslije ispada (izmišljeni brojevi)
+	ispad := models.StanjeIspravka{PomakCm: -30, IspadOd: time.Date(2026, 12, 7, 21, 0, 0, 0, time.UTC), IspadDo: time.Date(2026, 12, 8, 4, 0, 0, 0, time.UTC)}
+	if i := ispravakJa(ispad); i == nil || !i.AwaitingManualAfterOutage || i.AwaitingManualText != ispad.TekstNakonIspada() || i.AwaitingManualText == "" {
+		t.Errorf("nakon ispada %+v", i)
+	}
+	if i := ispravakJa(models.StanjeIspravka{PomakCm: -30}); i.AwaitingManualAfterOutage || i.AwaitingManualText != "" {
+		t.Errorf("bez ispada %+v", i)
+	}
 }
 
 func TestGetReadings(t *testing.T) {

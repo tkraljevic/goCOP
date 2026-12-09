@@ -10,6 +10,9 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 // StationingTolerance je dopušteno odstupanje u kilometrima pri usporedbi
@@ -26,12 +29,24 @@ var (
 	diacriticsReplacer = strings.NewReplacer(
 		"č", "c", "ć", "c", "ž", "z", "š", "s", "đ", "d",
 		"Č", "C", "Ć", "C", "Ž", "Z", "Š", "S", "Đ", "D",
+		// slova koja se ne rastavljaju na osnovno slovo i kvačicu
+		"ł", "l", "Ł", "L", "ß", "ss",
 	)
 )
 
-// FoldDiacritics svodi hrvatske dijakritike na ASCII radi usporedbe naziva
+// FoldDiacritics svodi dijakritike na ASCII radi usporedbe naziva i šifri:
+// hrvatske, ali i slovačke i mađarske (Váh → Vah, Šaľa → Sala, Győr → Gyor),
+// jer bi inače šifra iz naziva izgubila slovo ("rijeka-v-h")
 func FoldDiacritics(s string) string {
-	return diacriticsReplacer.Replace(s)
+	s = diacriticsReplacer.Replace(s)
+	var b strings.Builder
+	b.Grow(len(s))
+	for _, r := range norm.NFD.String(s) {
+		if !unicode.Is(unicode.Mn, r) {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
 }
 
 // CapitalizeFirst diže prvo SLOVO, ne prvi bajt — "česma" ima dvobajtni prvi
