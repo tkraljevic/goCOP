@@ -935,10 +935,9 @@ func (b *biracInacica) imaUlaz(u Ulaz, kvar bool) bool {
 }
 
 // NakonKvaraSati je koliko sati nakon zadnjeg očitanja u kvaru letva ne
-// smije biti ulaz za račun druge letve (Odluke (7. 12. 2026.)). Siga je
-// 5. 12. 2026. od 1 do 10 h stajala na 1605 cm, pa pala na 37–40 cm i u 18 h
-// skočila na 72 cm; lanac je Petreš u satu izdanja izračunao iz Sige i
-// dobio 36 cm previše, iako je kvar završio osam sati prije.
+// smije biti ulaz za račun druge letve (Odluke (7. 12. 2026.)). Uređaj
+// zna nakon kvara još nekoliko sati javljati krive vrijednosti, pa lanac
+// letvu nizvodno izračuna krivo, iako je kvar već završio.
 const NakonKvaraSati = 24
 
 // ulaziUKvaru su letve s kvarom mjerila koji je završio najviše
