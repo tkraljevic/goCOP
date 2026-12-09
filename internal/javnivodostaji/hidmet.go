@@ -38,7 +38,7 @@ var reHidmetPostaja = regexp.MustCompile(`(?i)hm_id=(\d+)`)
 // reHidmetRedak prepoznaje redak tablice: datum i sat u jednoj ćeliji,
 // vrijednost u sljedećoj, s razmacima i prijelomima retka između
 var reHidmetRedak = regexp.MustCompile(
-	`(\d{2})\.(\d{2})\.(\d{4})\s+(\d{1,2}):(\d{2})\s*</td>\s*<td[^>]*>(?:&nbsp;|\s)*(-?\d+)\s*</td>`)
+	`(\d{2})\.(\d{2})\.(\d{4})\s+(\d{1,2}):(\d{2})\s*</td>\s*<td[^>]*>(?:&nbsp;|\s)*(` + cijeliSTisucicama + `)\s*</td>`)
 
 // Hidmet čita stranicu srpskog zavoda
 type Hidmet struct {
@@ -101,7 +101,7 @@ func CitajHidmet(html string) ([]Redak, error) {
 		g, _ := strconv.Atoi(m[3])
 		h, _ := strconv.Atoi(m[4])
 		min, _ := strconv.Atoi(m[5])
-		cm, _ := strconv.Atoi(m[6])
+		cm, _ := cijeliBroj(m[6])
 		kad := time.Date(g, time.Month(mj), d, h, min, 0, 0, zonaHidmet)
 		out = append(out, Redak{Kad: kad.UTC(), LevelCm: intPtr(cm)})
 	}
