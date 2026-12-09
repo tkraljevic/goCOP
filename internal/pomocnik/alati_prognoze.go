@@ -134,7 +134,7 @@ type IzdanjeLetve struct {
 	Upitno          []string // redci kartice: što je u prognozi letve upitno
 	Napomene        []Napomena
 	Rezerva         string // iz koje je inačice letva računata
-	Preneseno       string // srpska letva: odakle je prognoza prenesena
+	Preneseno       string // srpska letva: odakle je prognoza prenesena; Nagybajcs: dokle je računat unatrag iz Komároma
 	Inacice         []Inacica
 	KisaModela      string // s kakvom je kišom dnevni model računao
 	BezPrognoze     []LetvaBezPrognoze
