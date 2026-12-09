@@ -199,7 +199,8 @@ func vidi(v models.Visibility, modul string) bool {
 // Pozovi izvodi alat u ime korisnika i zapisuje poziv. Izvor je odakle je
 // poziv došao (npr. mcp, pomocnik). Alat za upis radi samo s izvorom mcp,
 // pa ga Letvica ne može izvesti ni kad bi ga netko pozvao po imenu. Kad
-// upis uspije, u zapis poziva ide ono što je upisano (TragUpisa), ne ulaz.
+// je išta upisano, i kad upis stane na pola, u zapis poziva ide ono što je
+// upisano (TragUpisa), ne ulaz.
 func (s *Servis) Pozovi(ctx context.Context, k Korisnik, ime string, ulaz json.RawMessage, izvor string) (any, error) {
 	pocetak := s.sat()
 	if izvor != IzvorMCP {
@@ -208,7 +209,7 @@ func (s *Servis) Pozovi(ctx context.Context, k Korisnik, ime string, ulaz json.R
 	rez, err := s.izvediNajdulje(ctx, k, ime, ulaz)
 	err = porukaGreske(ime, err)
 	p := noviPoziv(k, ime, ulaz, izvor, pocetak, s.sat().Sub(pocetak), err)
-	if t, ok := rez.(TragUpisa); ok && err == nil {
+	if t, ok := rez.(TragUpisa); ok && t.Trag() != "" {
 		p.Ulaz = skrati(t.Trag())
 	}
 	if zerr := s.zapis.Zapisi(ctx, p); zerr != nil {

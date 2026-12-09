@@ -217,6 +217,13 @@ func TestUpdateStationOdbijenice(t *testing.T) {
 	}
 }
 
+func TestTragUpisaLetve(t *testing.T) {
+	var nista *UpisLetveJa
+	if nista.Trag() != "" || (&UpisLetveJa{Code: "p-x"}).Trag() != "" {
+		t.Error("prazan upis ima trag")
+	}
+}
+
 func TestUpdateStationUpozorenja(t *testing.T) {
 	bezPraga := &models.Station{ReviewNote: "stara"}
 	da, ne := true, false
@@ -276,6 +283,14 @@ func TestUpdateStationGreskeUpisa(t *testing.T) {
 		if _, err := pozoviUpis[UpisLetveJa](t, s, k, `{"proposal":"`+p.Proposal+`","confirm":true}`); err == nil ||
 			!strings.Contains(err.Error(), slucaj.poruka) {
 			t.Errorf("%s: %v", slucaj.ulaz, err)
+		}
+		// u zapisu poziva je ono što je ipak upisano, ili oznaka prijedloga kad ništa nije
+		var ulaz string
+		if err := o.baza.QueryRow(`SELECT ulaz FROM pomocnik_pozivi ORDER BY id DESC LIMIT 1`).Scan(&ulaz); err != nil {
+			t.Fatal(err)
+		}
+		if napola := strings.Contains(slucaj.poruka, "jesu upisane"); napola != strings.HasPrefix(ulaz, "update_station p-brdo: stationing") {
+			t.Errorf("%s: trag %q", slucaj.ulaz, ulaz)
 		}
 	}
 	// letva je u međuvremenu obrisana

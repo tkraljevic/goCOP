@@ -113,8 +113,12 @@ type UpisLetveJa struct {
 	Note    string       `json:"note"`
 }
 
-// Trag je ono što ide u zapis poziva: letva i svako polje „staro → novo”
-func (u UpisLetveJa) Trag() string {
+// Trag je ono što ide u zapis poziva: letva i svako upisano polje „staro →
+// novo”; prazno kad ništa nije upisano
+func (u *UpisLetveJa) Trag() string {
+	if u == nil || len(u.Changes) == 0 {
+		return ""
+	}
 	dijelovi := make([]string, 0, len(u.Changes))
 	for _, p := range u.Changes {
 		dijelovi = append(dijelovi, fmt.Sprintf("%s: %q → %q", p.Field, p.Old, p.New))
@@ -321,8 +325,8 @@ func (iz IzvoriUpisa) upisiLetvu(ctx context.Context, k Korisnik, oznaka string)
 		return nil, upitaZbog(ErrPrijedlog, "Letva %s se promijenila otkad je prijedlog složen, pa ništa nije upisano. "+
 			"Napravi novi prijedlog i pokaži ga korisniku.", st.Name)
 	}
-	if err := iz.primijeniLetvu(ctx, k, st, izm); err != nil {
-		return nil, err
+	if upisano, err := iz.primijeniLetvu(ctx, k, st, izm); err != nil {
+		return &UpisLetveJa{Station: st.Name, Code: st.Code, Changes: upisano}, err
 	}
 	return &UpisLetveJa{Station: st.Name, Code: st.Code, Changes: izm.Promjene,
 		Note: fmt.Sprintf("Upisano na letvi %s: %d %s, izvor pomoćnik (MCP).", st.Name, len(izm.Promjene),
@@ -330,8 +334,9 @@ func (iz IzvoriUpisa) upisiLetvu(ctx context.Context, k Korisnik, oznaka string)
 }
 
 // primijeniLetvu: polja kartice kroz UpdateStation, voda kroz
-// SetStationWatercourse (kao zaseban gumb na kartici)
-func (iz IzvoriUpisa) primijeniLetvu(ctx context.Context, k Korisnik, st *models.Station, izm izmjenaLetve) error {
+// SetStationWatercourse (kao zaseban gumb na kartici). Uz grešku vraća
+// promjene koje su ipak upisane.
+func (iz IzvoriUpisa) primijeniLetvu(ctx context.Context, k Korisnik, st *models.Station, izm izmjenaLetve) ([]PromjenaJa, error) {
 	if karticaSeMijenja(izm.Promjene) {
 		u := izm.ulaz
 		if u.Latitude != nil {
@@ -350,16 +355,27 @@ func (iz IzvoriUpisa) primijeniLetvu(ctx context.Context, k Korisnik, st *models
 			st.ReviewNote = strings.TrimSpace(*u.ReviewNote)
 		}
 		if err := iz.Uredjivanje.UpdateStation(ctx, k.Perms, st); err != nil {
-			return upitaZbog(err, "Letva %s nije spremljena: %v. Ništa nije upisano.", st.Name, err)
+			return nil, upitaZbog(err, "Letva %s nije spremljena: %v. Ništa nije upisano.", st.Name, err)
 		}
 	}
 	if izm.voda == "" {
-		return nil
+		return izm.Promjene, nil
 	}
 	if err := iz.VodaLetve.SetStationWatercourse(ctx, k.Perms, st.ID.String(), izm.voda); err != nil {
-		return upitaZbog(err, "Voda letve %s nije spremljena: %v.%s", st.Name, err, napolaUpisano(izm.Promjene))
+		return bezVode(izm.Promjene), upitaZbog(err, "Voda letve %s nije spremljena: %v.%s", st.Name, err, napolaUpisano(izm.Promjene))
 	}
-	return nil
+	return izm.Promjene, nil
+}
+
+// bezVode su promjene bez promjene vode
+func bezVode(promjene []PromjenaJa) []PromjenaJa {
+	var out []PromjenaJa
+	for _, p := range promjene {
+		if p.Field != poljeVoda {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // napolaUpisano: kad je kartica već spremljena, a voda nije

@@ -26,8 +26,9 @@ const najvisePrijedloga = 20
 // ErrPrijedlog: prijedloga nema, istekao je, tuđ je ili je za drugi alat
 var ErrPrijedlog = errors.New("prijedlog ne vrijedi")
 
-// TragUpisa je rezultat uspjelog upisa: u zapis poziva ide Trag (što je
-// upisano), jer bi ulaz potvrde bio samo oznaka prijedloga
+// TragUpisa je rezultat upisa: u zapis poziva ide Trag (što je upisano),
+// jer bi ulaz potvrde bio samo oznaka prijedloga. Prazan Trag (ništa nije
+// upisano) ostavlja ulaz.
 type TragUpisa interface {
 	Trag() string
 }
