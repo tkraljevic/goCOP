@@ -49,6 +49,7 @@ const (
 	RazlogNepoznatZapis     = "nepoznat-zapis"
 	RazlogNovijaShema       = "novija-shema"
 	RazlogKrivPotpis        = "kriv-potpis"
+	RazlogPrevelikaPoruka   = "prevelika-poruka"
 	cuvajOdbijenoDana       = 30
 	kvaroviOdbijenogUnatrag = 24 * time.Hour
 )
@@ -122,6 +123,9 @@ func (s *Service) zabiljeziIshod(ctx context.Context, peer *Peer, o syncOutcome)
 	var odbijena odbijenaRazmjena
 	if errors.As(o.err, &odbijena) {
 		s.zabiljeziOdbijeno(ctx, VrstaOdbiliSu, "", razlogKoda(odbijena.kod), peer.NodeID)
+		if odbijena.kod == razmjena.KodPrevelikaPoruka {
+			log.Printf("razmjena: računalo %s odbilo je poruku ovog čvora: %s", label(*peer), odbijena.razlog)
+		}
 	}
 	for _, oznaka := range s.oznakeZaZapis(ctx, peer.NodeID, razmjena.NepoznateOznakeUz(o.znanje.OciscenoUz(s.prednost()).Mogucnosti, s.znam())) {
 		s.zabiljeziOdbijeno(ctx, VrstaDjelomicno, "", RazlogOznaka+" "+oznaka, peer.NodeID)
@@ -186,6 +190,8 @@ func razlogKoda(kod razmjena.KodRazloga) string {
 		return RazlogUpisZauzet
 	case razmjena.KodBezTailscalea:
 		return RazlogBezTailscalea
+	case razmjena.KodPrevelikaPoruka:
+		return RazlogPrevelikaPoruka
 	}
 	return fmt.Sprintf("kod 0x%04x", uint64(kod))
 }

@@ -455,9 +455,14 @@ func TestSadrzajBezZeljaOgradjen(t *testing.T) {
 // Delta i sadržaj s više elemenata nego što ih šalje ispravan pošiljatelj
 // prekidaju razgovor prije dekodiranja, za obje strane, a primljeno se ne
 // upisuje. Delta od milijun elemenata {} ima 3 MiB; dekodirana bi bila
-// milijun verzija, više od 190 MB, a razgovor ne zauzme ni 64 MB.
+// milijun verzija, više od 190 MB, a razgovor ne zauzme ni 64 MB. Čvor
+// drugoj strani pošalje odbijenicu s kodom 0x0108 i zapiše odbijanje u
+// zapis odbijenog.
 func TestRazgovorOgradaBrojaElemenata(t *testing.T) {
 	a, b := cistiPar(t)
+	// namjerno promijenjeno: G3 (sitnice nakon #968); prije odbijenice
+	// druga strana je vidjela samo kraj veze
+	odbijenica := cita(`{"kind":"odbijeno","reason":"poruka je imala više zapisa nego što ih ovaj čvor prima odjednom; razmjena je prekinuta","kod":264}`)
 	popis := func(n int) string { return "[" + strings.TrimSuffix(strings.Repeat("{},", n), ",") + "]" }
 	velikaDelta := razmjena.Envelope{Kind: kindDelta, Payload: json.RawMessage(`{"versions":` + popis(1<<20) + `}`)}
 	velikiSadrzaj := razmjena.Envelope{Kind: kindSadrzaj, Payload: json.RawMessage(`{"stavke":` + popis(najviseSadrzajaPoRazmjeni+1) + `}`)}
@@ -469,11 +474,11 @@ func TestRazgovorOgradaBrojaElemenata(t *testing.T) {
 	runtime.ReadMemStats(&prije)
 	tok := tokPozivatelja()
 	provjeriSlucajeve(t, a, b, true, []slucaj{
-		{ime: "delta s milijun elemenata", potezi: do(tok, 3, saljeSirovo("velika delta", velikaDelta), cita(krajVeze)), ishod: prijeDelte(greskaDelte)},
+		{ime: "delta s milijun elemenata", potezi: do(tok, 3, saljeSirovo("velika delta", velikaDelta), odbijenica, cita(krajVeze)), ishod: prijeDelte(greskaDelte)},
 	})
 	tok = tokPozvanog()
 	provjeriSlucajeve(t, a, b, false, []slucaj{
-		{ime: "delta s milijun elemenata", potezi: do(tok, 2, saljeSirovo("velika delta", velikaDelta), cita(krajVeze)), ishod: prijeDelte(greskaDelte)},
+		{ime: "delta s milijun elemenata", potezi: do(tok, 2, saljeSirovo("velika delta", velikaDelta), odbijenica, cita(krajVeze)), ishod: prijeDelte(greskaDelte)},
 	})
 	runtime.ReadMemStats(&poslije)
 	if zauzeto := poslije.TotalAlloc - prije.TotalAlloc; zauzeto > 64<<20 {
@@ -482,12 +487,35 @@ func TestRazgovorOgradaBrojaElemenata(t *testing.T) {
 
 	tok = tokPozivatelja()
 	provjeriSlucajeve(t, a, b, true, []slucaj{
-		{ime: "sadržaj s previše stavki", potezi: do(tok, 7, saljeSirovo("velik sadržaj", velikiSadrzaj), cita(krajVeze)), ishod: nakonDelte(greskaSadrzaja)},
+		{ime: "sadržaj s previše stavki", potezi: do(tok, 7, saljeSirovo("velik sadržaj", velikiSadrzaj), odbijenica, cita(krajVeze)), ishod: nakonDelte(greskaSadrzaja)},
 	})
 	tok = tokPozvanog()
 	provjeriSlucajeve(t, a, b, false, []slucaj{
-		{ime: "sadržaj s previše stavki", potezi: do(tok, 6, saljeSirovo("velik sadržaj", velikiSadrzaj), cita(krajVeze)), ishod: nakonDelte(greskaSadrzaja)},
+		{ime: "sadržaj s previše stavki", potezi: do(tok, 6, saljeSirovo("velik sadržaj", velikiSadrzaj), odbijenica, cita(krajVeze)), ishod: nakonDelte(greskaSadrzaja)},
 	})
+	if n := brojOdbijenog(t, b, VrstaOdbiliSmo, RazlogPrevelikaPoruka); n != 4 {
+		t.Errorf("zapis odbijenog: %d odbijanja prevelike poruke, treba 4", n)
+	}
+}
+
+// Odbijenicu s kodom 0x0108 čvor zapiše kao razmjenu koju je druga strana
+// odbila, s razlogom prevelike poruke
+func TestOdbijenaPrevelikaPorukaUZapisu(t *testing.T) {
+	s := rubniCvor(t, "laptop-baranja")
+	s.zabiljeziIshod(ctxRub, &Peer{NodeID: "cop-osijek"}, syncOutcome{err: odbijenaRazmjena{razlog: razlogPrevelikePoruke, kod: razmjena.KodPrevelikaPoruka}})
+	if n := brojOdbijenog(t, s, VrstaOdbiliSu, RazlogPrevelikaPoruka); n != 1 {
+		t.Errorf("zapis odbijenog: %d, treba 1", n)
+	}
+}
+
+// brojOdbijenog je zbroj zapisa odbijenog jedne vrste i razloga
+func brojOdbijenog(t *testing.T, s *Service, vrsta, razlog string) int {
+	t.Helper()
+	var n int
+	if err := s.db.QueryRow(`SELECT coalesce(sum(broj), 0) FROM razmjena_odbijeno WHERE vrsta = ? AND razlog = ?`, vrsta, razlog).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
 }
 
 // Ograda broja elemenata pušta sve što šalje ispravan pošiljatelj, i
