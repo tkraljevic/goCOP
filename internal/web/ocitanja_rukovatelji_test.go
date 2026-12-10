@@ -227,8 +227,8 @@ func TestPracenjeLetveNaCvoru(t *testing.T) {
 	}
 }
 
-// Filtar pregleda: objekt pripada jednom sektoru i jednom području, letva
-// postaje svima kroz čije dionice prolazi.
+// Filtar pregleda: objekt pripada svom sektoru i području i onima koji ga
+// prate, letva postaje svima kroz čije dionice prolazi i koji je prate.
 func TestLetvaUSektoruIPodrucju(t *testing.T) {
 	objekt := models.GaugeSummary{StructureID: "o1", SectorID: "P", AreaID: 1, SectorIDs: []string{"R"}, AreaIDs: []int{2}}
 	postaja := models.GaugeSummary{StationID: "s1", SectorIDs: []string{"P", "R"}, AreaIDs: []int{1, 2}}
@@ -241,7 +241,9 @@ func TestLetvaUSektoruIPodrucju(t *testing.T) {
 		uPodr   bool
 	}{
 		{"objekt u svom sektoru", objekt, "P", 1, true, true},
-		{"objekt ne gleda popis dionica", objekt, "R", 2, false, false},
+		{"objekt koji prate sektor R i područje 2", objekt, "R", 2, true, true},
+		{"objekt izvan sektora", objekt, "S", 3, false, false},
+		{"bez sektora i područja", postaja, "", 0, false, false},
 		{"postaja na dvije dionice", postaja, "R", 2, true, true},
 		{"postaja izvan sektora", postaja, "S", 3, false, false},
 	} {

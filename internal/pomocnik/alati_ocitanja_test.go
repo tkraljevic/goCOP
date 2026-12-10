@@ -101,7 +101,7 @@ func TestListStations(t *testing.T) {
 	k := izmisljeni("aanic", vodocuvar())
 	for ulaz, ocekivano := range map[string]string{
 		`{"water":" RAVNA "}`:                      "Ravnica,Daleko",
-		`{"sector":"p","only_with_readings":true}`: "Ravnica,Brdo",
+		`{"sector":"p","only_with_readings":true}`: "Ravnica,Daleko,Brdo",
 		`{"area":92}`:                              "Daleko,Brdo",
 		`{"area":91,"query":"tih"}`:                "Tiho",
 		`{"query":"Q-DALEKO"}`:                     "Daleko",
@@ -132,8 +132,9 @@ func TestListStations(t *testing.T) {
 		!slices.Equal(ravnica.Areas, []int{91}) {
 		t.Errorf("Ravnica %+v", ravnica)
 	}
+	// Daleko nema dionica, ali ga prati područje 92, pa je i u njegovu sektoru P
 	if brdo.AutomaticSource != IzvorTelemetrija || daleko.AutomaticSource != "" || !slices.Equal(daleko.Areas, []int{92}) ||
-		len(daleko.Sectors) != 0 {
+		!slices.Equal(daleko.Sectors, []string{"P"}) {
 		t.Errorf("Brdo %+v, Daleko %+v", brdo, daleko)
 	}
 	if _, err := s.Pozovi(context.Background(), k, "list_stations", json.RawMessage(`{"area":"devedeset"}`), "test"); err == nil {
