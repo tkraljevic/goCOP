@@ -741,6 +741,19 @@
     {{end}}
   </div>
   {{end}}
+
+  <form method="POST" action="/administracija/uvoz-niza/izgradi" class="mt-4">
+    <label class="form-label" for="izgradi-letva">Izgradi letvu iznova</label>
+    <p class="section-desc mt-0 mb-2">
+      Za letvu kojoj se u stablu promijenilo nešto bez novog niza, npr. redak u <span class="mono">kvarovi.csv</span>.
+      Gradnja je ista kao nakon upisa niza, a na kraju vidiš bi li se izdanje promijenilo. Ništa se ne izdaje samo.
+    </p>
+    <div class="izvor-podnozje gap-2">
+      <input type="text" id="izgradi-letva" name="letva" class="form-control max-w-20 mono" placeholder="šifra letve"
+        required autocomplete="off"{{if .IzdanjeLetva}} value="{{.IzdanjeLetva}}"{{end}}>
+      <button type="submit" class="btn btn-sm btn-secondary">{{icon "refresh-cw"}} Izgradi letvu iznova</button>
+    </div>
+  </form>
 </section>
 {{end}}
 

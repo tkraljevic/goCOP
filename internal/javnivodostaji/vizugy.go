@@ -242,14 +242,11 @@ func poljeNavodnika(html, ime string) []string {
 	return out
 }
 
-// protokVizugy čita '832,00 m<sup>3</sup>/s'; crtica i prazno nisu protok
+// protokVizugy čita '832,00 m<sup>3</sup>/s' i '1 001,20 m<sup>3</sup>/s';
+// crtica i prazno nisu protok
 func protokVizugy(s string) (float64, bool) {
-	s = strings.TrimSpace(s)
-	if i := strings.IndexByte(s, ' '); i >= 0 {
-		s = s[:i]
-	}
-	q, err := strconv.ParseFloat(strings.ReplaceAll(s, ",", "."), 64)
-	if err != nil || q < 0 {
+	q, ok := brojSDecimalnimZarezom(s)
+	if !ok || q < 0 {
 		return 0, false
 	}
 	return q, true

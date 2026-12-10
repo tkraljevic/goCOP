@@ -20,6 +20,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -194,13 +195,45 @@ func (o *Osvjezivac) dnevniKrugZapisa(ctx context.Context, ishod *Ishod, inacice
 		return
 	}
 	ciljevi = bezVecIzdanih(ciljevi, ishod.Dnevne)
+	if !dnevniZapisaURadu.CompareAndSwap(false, true) {
+		ishod.primiDnevneZapisa(izvodDnevnihZapisa{greska: errors.New("prethodno računanje još nije gotovo")}, bez)
+		return
+	}
 	pocetak := time.Now()
-	rok, otkazi := context.WithTimeout(ctx, RokOdvojenih)
-	defer otkazi()
 	gotovo := make(chan izvodDnevnihZapisa, 1)
-	go func() { gotovo <- o.racunDnevnihZapisa(rok, ciljevi, ishod.Sada, od) }()
-	ishod.primiDnevneZapisa(docekajDnevneZapisa(rok, gotovo), bez)
-	log.Printf("prognoza: dnevni modeli iz zapisa, %d letvi, %.1f s", len(ciljevi), time.Since(pocetak).Seconds())
+	go func() {
+		izvod := o.racunDnevnihZapisa(ctx, ciljevi, ishod.Sada, od)
+		if ctx.Err() == nil {
+			trajanjeDnevnihZapisa.Store(int64(time.Since(pocetak)))
+			log.Printf("prognoza: dnevni modeli iz zapisa, %d letvi, %.1f s", len(ciljevi), time.Since(pocetak).Seconds())
+		}
+		// Oznaka se spušta prije predaje: izdanje koje odmah slijedi inače
+		// zatekne „prethodno računanje još nije gotovo”. Paniku hvata račun.
+		dnevniZapisaURadu.Store(false)
+		gotovo <- izvod
+	}()
+	ishod.primiDnevneZapisa(docekajDnevneZapisa(ctx, rokDnevnihZapisa(), gotovo), bez)
+}
+
+// trajanjeDnevnihZapisa je koliko je zadnji dovršen račun letvi iz zapisa
+// trajao na ovom računalu. Račun koji prijeđe rok radi do kraja, pa se i tada
+// zna koliko traje.
+var trajanjeDnevnihZapisa atomic.Int64
+
+// dnevniZapisaURadu kaže da račun iz prošlog izdanja još radi. Novi se tada ne
+// pokreće, da se spori računi ne gomilaju.
+var dnevniZapisaURadu atomic.Bool
+
+// NajduziRokDnevnihZapisa je gornja granica roka letvi iz zapisa, koliko god
+// računalo bilo sporo.
+var NajduziRokDnevnihZapisa = 3 * time.Minute
+
+// rokDnevnihZapisa je dvostruko zadnje trajanje na ovom računalu, a najmanje
+// RokOdvojenih. Sporije računalo tako čeka dulje, a do roka se stigne i kad
+// je arhiva malo sporija nego prošli put.
+func rokDnevnihZapisa() time.Duration {
+	rok := 2 * time.Duration(trajanjeDnevnihZapisa.Load())
+	return min(max(rok, RokOdvojenih), max(NajduziRokDnevnihZapisa, RokOdvojenih))
 }
 
 // bezVecIzdanih su ciljevi čija letva u izdanju još nema dnevne vrijednosti.
@@ -212,18 +245,23 @@ func bezVecIzdanih(ciljevi []DnevniCilj, dnevne []DnevnaIzdana) []DnevniCilj {
 	return slices.DeleteFunc(ciljevi, func(c DnevniCilj) bool { return ima[c.Letva] })
 }
 
-// docekajDnevneZapisa čeka račun do roka. Račun koji je stigao baš kad je rok
-// prošao možda je ostao bez dijela čitanja, pa se ni on ne uzima.
-func docekajDnevneZapisa(rok context.Context, gotovo <-chan izvodDnevnihZapisa) izvodDnevnihZapisa {
-	var izvod izvodDnevnihZapisa
+// docekajDnevneZapisa čeka račun do roka. Račun koji prijeđe rok ne ulazi u
+// ovo izdanje, ali radi do kraja: modele koje je naučio sljedeće izdanje već ima.
+// Kad se program gasi, ne čeka se ništa.
+func docekajDnevneZapisa(ctx context.Context, rok time.Duration, gotovo <-chan izvodDnevnihZapisa) izvodDnevnihZapisa {
+	sat := time.NewTimer(rok)
+	defer sat.Stop()
 	select {
-	case izvod = <-gotovo:
-	case <-rok.Done():
+	case izvod := <-gotovo:
+		if ctx.Err() != nil {
+			return izvodDnevnihZapisa{greska: ctx.Err()}
+		}
+		return izvod
+	case <-ctx.Done():
+		return izvodDnevnihZapisa{greska: ctx.Err()}
+	case <-sat.C:
+		return izvodDnevnihZapisa{greska: fmt.Errorf("računanje traje dulje od %d s", int(rok.Seconds()))}
 	}
-	if rok.Err() != nil {
-		return izvodDnevnihZapisa{greska: fmt.Errorf("računanje traje dulje od %d s", int(RokOdvojenih.Seconds()))}
-	}
-	return izvod
 }
 
 // dnevniCiljeviZapisa čita zapise s dnevnim modelom: ciljeve koji smiju računati,

@@ -385,15 +385,18 @@ func TestDanubeHISOcitanjaIRubovi(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// 7 h i 8 h po bečkom ljetnom vremenu, najstarije prvo; protok se preskače
+	// 7 h i 8 h po bečkom ljetnom vremenu, najstarije prvo; protok iz
+	// drugog upita stoji uz vodostaj istog sata (7 h)
 	if len(r) != 2 || *r[0].LevelCm != -36 || !r[0].Kad.Equal(time.Date(2026, 9, 30, 5, 0, 0, 0, time.UTC)) ||
-		*r[1].LevelCm != -37 || !r[1].Kad.Equal(time.Date(2026, 9, 30, 6, 0, 0, 0, time.UTC)) || r[0].FlowM3s != nil {
+		*r[1].LevelCm != -37 || !r[1].Kad.Equal(time.Date(2026, 9, 30, 6, 0, 0, 0, time.UTC)) ||
+		r[0].FlowM3s == nil || *r[0].FlowM3s != 590 || r[1].FlowM3s != nil {
 		t.Errorf("redci: %+v", r)
 	}
 	if _, err := (DanubeHIS{Client: c, Base: "http://lokalno"}).Ocitanja(context.Background(), adresa); err != nil {
 		t.Fatal(err)
 	}
-	if z := p.zahtjevi(); len(z) != 2 || z[0] != "GET https://www.danubehis.org/results/HU442522_HYDRO/h" || z[1] != "GET http://lokalno/results/HU442522_HYDRO/h" {
+	if z := p.zahtjevi(); len(z) != 4 || z[0] != "GET https://www.danubehis.org/results/HU442522_HYDRO/h" ||
+		z[1] != "GET https://www.danubehis.org/results/HU442522_HYDRO?symbol%5BQ%5D=Q" || z[2] != "GET http://lokalno/results/HU442522_HYDRO/h" {
 		t.Errorf("zahtjevi %v", z)
 	}
 	if _, err := (DanubeHIS{Client: c}).Ocitanja(context.Background(), "https://www.danubehis.org/"); err == nil {

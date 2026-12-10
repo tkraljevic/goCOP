@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"time"
 
 	"gocop/internal/ledger"
@@ -138,6 +139,37 @@ func (r *PotpisRepository) ListIzdavatelji(ctx context.Context) ([]models.Izdava
 		var i models.IzdavateljPotpisa
 		if err := rows.Scan(&i.Cvor, &i.Cert, &i.CreatedAt); err != nil {
 			return nil, err
+		}
+		out = append(out, i)
+	}
+	return out, rows.Err()
+}
+
+// IzdavateljiIzKnjige vraća svaki certifikat izdavatelja koji je u knjizi
+// objavilo samo računalo tog imena, i onaj koji je poslije zamijenjen.
+// Računalo koje dobije novi ključ (-novi-kljuc-cvora) izda pod istim imenom
+// novog izdavatelja, a potpisi i osobni ključevi koje je izdao stari moraju
+// i dalje vrijediti. Sažimanje svaki takav certifikat čuva
+// (pravilaSazimanja). Izdavatelj čiji je zapis poslije obrisan ne vraća se,
+// kao što ga nema ni na površini.
+func (r *PotpisRepository) IzdavateljiIzKnjige(ctx context.Context) ([]models.IzdavateljPotpisa, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT v.node_id, v.payload FROM record_versions v
+		WHERE v.entity = ? AND v.archived = 0 AND NOT EXISTS (SELECT 1 FROM record_versions b
+			WHERE b.entity = v.entity AND b.entity_id = v.entity_id AND b.archived = 1 AND b.version_id > v.version_id)
+		ORDER BY v.version_id`, EntityPotpisniIzdavatelji)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []models.IzdavateljPotpisa
+	for rows.Next() {
+		var autor, sadrzaj string
+		if err := rows.Scan(&autor, &sadrzaj); err != nil {
+			return nil, err
+		}
+		var i models.IzdavateljPotpisa
+		if json.Unmarshal([]byte(sadrzaj), &i) != nil || i.Cvor != autor || len(i.Cert) == 0 {
+			continue
 		}
 		out = append(out, i)
 	}

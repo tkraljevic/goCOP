@@ -3,6 +3,7 @@ package prognoza
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"slices"
@@ -171,11 +172,17 @@ func TestDnevniKrugZapisaRokIPanika(t *testing.T) {
 	od := zadnji.Add(-10 * 24 * time.Hour)
 
 	postavi(t, &RokOdvojenih, time.Nanosecond)
+	bezTrajanjaDnevnihZapisa(t)
 	i := praznoIzdanje(zadnji)
 	o.dnevniKrugZapisa(context.Background(), i, nil, od)
 	if len(i.Dnevne) != 0 || len(i.Izdane) != 0 || i.BezDnevne["prazna"] == nil ||
 		!slices.ContainsFunc(i.Upozorenja, func(u Upozorenje) bool { return u.Vrsta == VrstaOdvojeni && strings.Contains(u.Opis, "traje dulje") }) {
 		t.Errorf("prekoračen rok: dnevnih %d, bez %v, upozorenja %v", len(i.Dnevne), i.BezDnevne, i.Upozorenja)
+	}
+	// račun koji je prešao rok radi do kraja i zapamti koliko je trajao
+	pricekajDnevneZapise(t)
+	if trajanjeDnevnihZapisa.Load() == 0 {
+		t.Error("račun nakon roka nije zapamtio trajanje")
 	}
 	// otkazan račun izlazi prije prve letve
 	otkazan, otkazi := context.WithCancel(context.Background())
@@ -462,5 +469,105 @@ func TestKracaArhivaZaLetvuIzZapisa(t *testing.T) {
 	m, err := ProvjeriDnevni(nizovi, izZapisa, 1100, 1490)
 	if err != nil || !slices.Contains(m.Natpisi, NatpisKratkoUcenje) || m.Dani[0].Stanje != MjeraBolje {
 		t.Errorf("proba uz kratko učenje: %+v, %v", m.Natpisi, err)
+	}
+}
+
+// bezTrajanjaDnevnihZapisa briše zapamćeno trajanje za jedan test, da rok bude
+// onaj koji test postavi.
+func bezTrajanjaDnevnihZapisa(t *testing.T) {
+	t.Helper()
+	staro := trajanjeDnevnihZapisa.Swap(0)
+	t.Cleanup(func() { trajanjeDnevnihZapisa.Store(staro) })
+}
+
+// pricekajDnevneZapise čeka da račun letvi iz zapisa iz pozadine završi.
+func pricekajDnevneZapise(t *testing.T) {
+	t.Helper()
+	for kraj := time.Now().Add(10 * time.Second); dnevniZapisaURadu.Load(); time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(kraj) {
+			t.Fatal("račun letvi iz zapisa nije završio")
+		}
+	}
+}
+
+// Rok je dvostruko zadnje trajanje na ovom računalu, između RokOdvojenih i
+// NajduziRokDnevnihZapisa.
+func TestRokDnevnihZapisa(t *testing.T) {
+	postavi(t, &RokOdvojenih, 20*time.Second)
+	postavi(t, &NajduziRokDnevnihZapisa, 3*time.Minute)
+	bezTrajanjaDnevnihZapisa(t)
+	for _, c := range []struct{ trajanje, rok time.Duration }{
+		{0, 20 * time.Second},
+		{5 * time.Second, 20 * time.Second},
+		{25 * time.Second, 50 * time.Second},
+		{10 * time.Minute, 3 * time.Minute},
+	} {
+		trajanjeDnevnihZapisa.Store(int64(c.trajanje))
+		if r := rokDnevnihZapisa(); r != c.rok {
+			t.Errorf("trajanje %v: rok %v, a treba %v", c.trajanje, r, c.rok)
+		}
+	}
+}
+
+// Dok račun iz prošlog izdanja još radi, novi se ne pokreće, a izdanje to kaže.
+func TestDnevniKrugZapisaPrethodniJosRadi(t *testing.T) {
+	o, zadnji := osvjezivacDnevnihZapisa(t)
+	upisiZapis(t, o.Baza, dnevniZapis(t, "donja", []string{"gornja"}, nil))
+	if !dnevniZapisaURadu.CompareAndSwap(false, true) {
+		t.Fatal("račun već radi")
+	}
+	t.Cleanup(func() { dnevniZapisaURadu.Store(false) })
+	i := praznoIzdanje(zadnji)
+	o.dnevniKrugZapisa(context.Background(), i, nil, zadnji.Add(-10*24*time.Hour))
+	if len(i.Dnevne) != 0 ||
+		!slices.ContainsFunc(i.Upozorenja, func(u Upozorenje) bool { return strings.Contains(u.Opis, "prethodno računanje") }) {
+		t.Errorf("dnevnih %d, upozorenja %v", len(i.Dnevne), i.Upozorenja)
+	}
+}
+
+// Kad se program gasi, izdanje ne čeka račun.
+func TestDocekajDnevneZapisaGasenje(t *testing.T) {
+	otkazan, otkazi := context.WithCancel(context.Background())
+	otkazi()
+	if izvod := docekajDnevneZapisa(otkazan, time.Hour, make(chan izvodDnevnihZapisa)); !errors.Is(izvod.greska, context.Canceled) {
+		t.Errorf("gašenje: %v", izvod.greska)
+	}
+	// izračun gotov baš u gašenju i dalje je gašenje; select bira nasumce,
+	// pa se ponavlja da se prođe i grana s gotovim izračunom
+	for range 50 {
+		gotovo := make(chan izvodDnevnihZapisa, 1)
+		gotovo <- izvodDnevnihZapisa{}
+		if izvod := docekajDnevneZapisa(otkazan, time.Hour, gotovo); !errors.Is(izvod.greska, context.Canceled) {
+			t.Fatalf("gotovo u gašenju: %v", izvod.greska)
+		}
+	}
+}
+
+// Kad rok istekne, krug ide dalje bez letvi s dnevnim modelom i kaže zašto.
+func TestDocekajDnevneZapisaRok(t *testing.T) {
+	izvod := docekajDnevneZapisa(context.Background(), time.Millisecond, make(chan izvodDnevnihZapisa))
+	if izvod.greska == nil || !strings.Contains(izvod.greska.Error(), "traje dulje") {
+		t.Errorf("istek roka: %v", izvod.greska)
+	}
+	gotovo := make(chan izvodDnevnihZapisa, 1)
+	gotovo <- izvodDnevnihZapisa{}
+	if izvod := docekajDnevneZapisa(context.Background(), time.Hour, gotovo); izvod.greska != nil {
+		t.Errorf("gotov izračun: %v", izvod.greska)
+	}
+}
+
+// Izdanje koje odmah slijedi ne smije zateći oznaku prošlog računa: račun je
+// predao rezultat, pa je gotov.
+func TestDnevniKrugZapisaOdmahZaRedom(t *testing.T) {
+	o, zadnji := osvjezivacDnevnihZapisa(t)
+	upisiZapis(t, o.Baza, dnevniZapis(t, "donja", []string{"gornja"}, nil))
+	od := zadnji.Add(-10 * 24 * time.Hour)
+	for n := range 50 {
+		i := praznoIzdanje(zadnji)
+		o.dnevniKrugZapisa(context.Background(), i, nil, od)
+		if dnevniZapisaURadu.Load() || dnevnihZa(i, "donja") != DnevniDosezi+1 {
+			t.Fatalf("%d. izdanje za redom: oznaka %v, dnevnih %d, upozorenja %v",
+				n+1, dnevniZapisaURadu.Load(), dnevnihZa(i, "donja"), i.Upozorenja)
+		}
 	}
 }

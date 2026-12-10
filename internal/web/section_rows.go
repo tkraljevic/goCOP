@@ -33,6 +33,7 @@ func (r EmbankmentRow) UgrozenoPoZupanijama() []UgrozenaZupanija {
 // Bobotskog kanala stoji i uz nasip l.o. i uz nasip d.o. (B.15.11). Što ne
 // stane nikamo, ide u zadnji red bez nasipa.
 func embankmentRows(p models.SectionPart) []EmbankmentRow {
+	p = p.SVrstomStacionaze()
 	rows := make([]EmbankmentRow, len(p.Embankments))
 	for i := range p.Embankments {
 		rows[i].Embankment = &p.Embankments[i]

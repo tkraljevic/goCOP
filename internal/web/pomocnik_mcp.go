@@ -60,6 +60,7 @@ func (s *Server) rutePomocnika(usersH *UsersHandler) {
 	usersH.SetKljuceviPomocnika(func() *pomocnik.Kljucevi { return s.pomocnik.Kljucevi })
 	s.mux.Handle("POST "+putKljucaPomocnika, s.authMiddleware(http.HandlerFunc(usersH.HandleNoviKljucPomocnika)))
 	s.mux.Handle("POST "+putKljucaPomocnika+"/{id}/opozovi", s.authMiddleware(http.HandlerFunc(usersH.HandleOpozoviKljucPomocnika)))
+	s.mux.Handle("POST "+putKljucaPomocnika+"/{id}/upis", s.authMiddleware(http.HandlerFunc(usersH.HandleUpisKljucaPomocnika)))
 }
 
 // samoLokalno odbija zahtjev izvana (kroz posrednika, s javne adrese, na
@@ -137,7 +138,7 @@ func (s *Server) korisnikKljuca(r *http.Request, kljucevi *pomocnik.Kljucevi) (p
 	if err != nil || !smijeKljucem(perms, time.Now()) || s.authService.ZakljucanaLozinka(&perms.User) {
 		return pomocnik.Korisnik{}, kljuc, false
 	}
-	return pomocnik.Korisnik{User: &perms.User, Perms: perms}, kljuc, true
+	return pomocnik.Korisnik{User: &perms.User, Perms: perms, Upis: kljuc.Upis, KljucID: kljuc.ID}, kljuc, true
 }
 
 // zapisiOdbijenKljuc: nepoznat ključ je običan odgovor 401, a greška baze

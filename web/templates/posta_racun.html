@@ -33,7 +33,7 @@
       <div class="form-help">Lozinka je ona od računala i e-pošte tvrtke. goCOP je odmah provjeri na poslužitelju. Čuva se samo na ovom računalu, šifrirana; ne šalje se drugim računalima i nitko je ne može pročitati u programu. Kad se promijeni ili poništi lozinka tvog računa u goCOP-u, spremljena lozinka e-pošte se briše i treba je upisati ponovno.</div>
     </div>
   </form>
-  {{if .Racun}}<form method="POST" action="/profile/posta" id="obrisi-lozinku-poste" onsubmit="return confirm('Obrisati lozinku e-pošte s ovog računala? Sandučić i slanje akata neće raditi dok je ne upišete ponovno.')"><input type="hidden" name="obrisi" value="1"></form>{{end}}
+  {{if .Racun}}<form method="POST" action="/profile/posta" id="obrisi-lozinku-poste" onsubmit="return confirm('Obrisati lozinku e-pošte s ovog računala? Sandučić i slanje akata neće raditi dok je ne upišeš ponovno.')"><input type="hidden" name="obrisi" value="1"></form>{{end}}
   <div class="posta-lozinka-gumbi">
     {{if .Racun}}<button type="submit" form="obrisi-lozinku-poste" class="btn btn-link profil-opasno">Obriši lozinku s ovog računala</button>{{end}}
     <span class="posta-lozinka-desno">

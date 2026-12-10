@@ -403,7 +403,33 @@ func TestKarticaKisaU24hIIza48h(t *testing.T) {
 	if r := redakKise(s, izdano); strings.Contains(r.Ocekivano, "zatim") {
 		t.Errorf("kiša ispod 1 mm iza 48 h: %q", r.Ocekivano)
 	}
+	if r.Zadrzano != "" {
+		t.Errorf("razina nije zadržana, a piše %q", r.Zadrzano)
+	}
+	// razina koja se drži iako je kiša sad ispod praga to kaže
+	s.Zadrzano = true
+	if r := redakKise(s, izdano); r.Zadrzano != prognoza.TekstZadrzano || !strings.HasSuffix(r.Opis, prognoza.TekstZadrzano) {
+		t.Errorf("zadržana razina: %q, opis %q", r.Zadrzano, r.Opis)
+	}
 	if cmSPredznakom(-0.4) != "0" || cmSPredznakom(-55.2) != "−55" {
 		t.Errorf("predznak: %q %q", cmSPredznakom(-0.4), cmSPredznakom(-55.2))
+	}
+}
+
+// Malo mjesta na disku stoji prvo na kartici Sustav, istim riječima kao u
+// e-pošti, s poveznicom na Prostor na disku; vidi se i izvan mreže
+func TestKarticaSustavaMaloMjestaNaDisku(t *testing.T) {
+	d := DiskRazmjene{Poruka: "Na disku računala Ured s bazom ostalo je 8,2 GB (6 % diska).",
+		Savjet: "Oslobodi mjesto na tom disku. Ako ne znaš kako, javi administratoru."}
+	k := karticaSustava(RazmjenaStanje{Disk: []DiskRazmjene{d}}, nil, sadNaslovne)
+	if len(k.Redovi) != 2 {
+		t.Fatalf("redovi: %+v", k.Redovi)
+	}
+	r := k.Redovi[0]
+	if r.Glavno != d.Poruka || r.Sporedno != d.Savjet || !r.Hitno || r.URL != "/administracija/potrosnja#pot-disk" {
+		t.Errorf("disk: %+v", r)
+	}
+	if k.Redovi[1].Glavno != "Razmjena: računalo nije u mreži" {
+		t.Errorf("razmjena nije ispod diska: %+v", k.Redovi[1])
 	}
 }

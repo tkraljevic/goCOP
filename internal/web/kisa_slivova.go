@@ -282,7 +282,7 @@ var kisaSlivovaTmpl = template.Must(template.New("kisa").Funcs(template.FuncMap{
     <div class="kisa-upozorenje-glava">
       <span class="badge {{.Klasa}}">{{.Oznaka}}</span>
       <strong>{{.Sliv}} · {{.Naziv}}</strong>
-      <span class="reg-card-sub">{{.Zasto}} — {{.Ucestalost}}</span>
+      <span class="reg-card-sub">{{.Zasto}} — {{.Ucestalost}}{{if .Zadrzano}} · ` + prognoza.TekstZadrzano + `{{end}}</span>
     </div>
     <div class="kisa-brojke">palo 24 h <strong>{{mm .Palo24}} mm</strong> · 72 h <strong>{{mm .Palo72}} mm</strong> · očekuje se 48 h <strong>{{mm .Dolazi48}} mm</strong></div>
     <div class="kisa-letve">{{icon "trending-up"}} Voda će rasti na:

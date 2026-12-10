@@ -22,8 +22,10 @@ type izvorKojiIstice struct {
 	greska error
 }
 
-func (i *izvorKojiIstice) Naziv() string                 { return "spori.example" }
-func (i *izvorKojiIstice) Prepoznaje(adresa string) bool { return strings.HasPrefix(adresa, "spori://") }
+func (i *izvorKojiIstice) Naziv() string { return "spori.example" }
+func (i *izvorKojiIstice) Prepoznaje(adresa string) bool {
+	return strings.HasPrefix(adresa, "spori://")
+}
 func (i *izvorKojiIstice) Ocitanja(_ context.Context, adresa string) ([]Redak, error) {
 	i.mu.Lock()
 	defer i.mu.Unlock()
