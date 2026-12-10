@@ -555,3 +555,19 @@ func TestDocekajDnevneZapisaRok(t *testing.T) {
 		t.Errorf("gotov izračun: %v", izvod.greska)
 	}
 }
+
+// Izdanje koje odmah slijedi ne smije zateći oznaku prošlog računa: račun je
+// predao rezultat, pa je gotov.
+func TestDnevniKrugZapisaOdmahZaRedom(t *testing.T) {
+	o, zadnji := osvjezivacDnevnihZapisa(t)
+	upisiZapis(t, o.Baza, dnevniZapis(t, "donja", []string{"gornja"}, nil))
+	od := zadnji.Add(-10 * 24 * time.Hour)
+	for n := range 50 {
+		i := praznoIzdanje(zadnji)
+		o.dnevniKrugZapisa(context.Background(), i, nil, od)
+		if dnevniZapisaURadu.Load() || dnevnihZa(i, "donja") != DnevniDosezi+1 {
+			t.Fatalf("%d. izdanje za redom: oznaka %v, dnevnih %d, upozorenja %v",
+				n+1, dnevniZapisaURadu.Load(), dnevnihZa(i, "donja"), i.Upozorenja)
+		}
+	}
+}

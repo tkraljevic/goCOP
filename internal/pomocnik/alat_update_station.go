@@ -41,6 +41,7 @@ type IzvoriUpisa struct {
 	Vode        Vode
 	Uredjivanje UredjivanjeLetava
 	VodaLetve   VodaLetve
+	Tok         TokVode
 	Prijedlozi  *Prijedlozi
 	// Ispravak i Podrijetla su za ispravak preuzetih očitanja: baza
 	// očitanja i podrijetla preuzetih očitanja koja se smiju ispravljati
@@ -54,7 +55,7 @@ func AlatiUpisa(iz IzvoriUpisa) []Alat {
 	if iz.Prijedlozi == nil {
 		iz.Prijedlozi = NoviPrijedlozi(nil)
 	}
-	return []Alat{alatUpdateStation(iz), alatCorrectStationReadings(iz)}
+	return []Alat{alatUpdateStation(iz), alatSetWatercourseLine(iz), alatCorrectStationReadings(iz)}
 }
 
 // najviseZnakovaPolja je granica teksta stacionaže i napomene za pregled
