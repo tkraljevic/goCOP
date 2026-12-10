@@ -8,6 +8,7 @@ package web
 
 import (
 	"errors"
+	"log"
 	"maps"
 	"math"
 	"net/http"
@@ -388,7 +389,8 @@ func (h *PrognozeHandler) provjeriSlivove(r *http.Request, p prognoza.PostavkeSn
 	}
 	poznati, err := h.spremljeniSlivovi()
 	if err != nil {
-		return err
+		log.Printf("postavke snijega po međuslivu: %v", err)
+		return errors.New("spremljene postavke snijega ne daju se pročitati, pa se postavke po međuslivu ne spremaju")
 	}
 	for _, s := range h.slivoviRegistra(r.Context()) {
 		poznati[s.Oznaka] = true

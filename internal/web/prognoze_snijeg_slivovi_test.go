@@ -143,7 +143,8 @@ func TestPoSlivuSPokvarenomBazom(t *testing.T) {
 	if err := pb.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if l := porukaSnijega(t, posaljiSnijeg(h, f, admin)); !strings.Contains(l, "error=") || len(u.postavke) != 0 {
+	zeli := "error=Spremljene postavke snijega ne daju se pročitati, pa se postavke po međuslivu ne spremaju."
+	if l := porukaSnijega(t, posaljiSnijeg(h, f, admin)); !strings.Contains(l, zeli) || strings.Contains(l, "invalid") || len(u.postavke) != 0 {
 		t.Errorf("spremanje uz nečitljive postavke: %q, %+v", l, u.postavke)
 	}
 	h.citac = nil
