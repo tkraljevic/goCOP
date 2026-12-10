@@ -41,10 +41,10 @@ Copilotom.
 Neki programi znaju oboje. OpenCode i goose, na primjer, mogu raditi i s
 modelom na tvom računalu.
 
-Claude aplikacija spaja dodani poslužitelj („custom connector”) preko
-Anthropicovih poslužitelja, a ne s tvog računala. Zato adresu `/mcp` u
-lokalnoj mreži tako ne vidi. Za lokalnu mrežu koristi program koji se
-spaja izravno.
+Programi koji MCP spajaju preko poslužitelja proizvođača, kao Claude i
+ChatGPT kao aplikacije, do goCOP-a ne dolaze. goCOP prima pitanja samo s
+ovog računala, iz lokalne mreže i preko Tailscalea. Za goCOP koristi
+program koji se spaja izravno s tvog računala.
 
 Za vodostaje, protoke i druge podatke koji nisu javni koristi program s
 modelom na svom računalu. Ako koristiš model na internetu, proizvođač
