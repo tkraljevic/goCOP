@@ -327,7 +327,7 @@ var detaljiLetve = map[string]string{
 func nedostaciLetve(st models.Station) []string {
 	var out []string
 	imaKotu := st.ZeroDatum != nil || st.ZeroDatumNew != nil || st.ZeroDatumBaltic != nil
-	if !imaKotu && !st.JeAkumulacija() && !st.KotaNM {
+	if !imaKotu && trebaKotuNule(st) {
 		out = append(out, nemaKoteNule)
 	}
 	if strings.TrimSpace(st.Stationing) == "" {
@@ -343,6 +343,10 @@ func nedostaciLetve(st models.Station) []string {
 	}
 	return out
 }
+
+// trebaKotuNule: razina akumulacije i letva koja vodi kotu nad morem kotu
+// nule nemaju
+func trebaKotuNule(st models.Station) bool { return !st.JeAkumulacija() && !st.KotaNM }
 
 func primjerLetve(st models.Station, detalj string) PrimjerJa {
 	return PrimjerJa{Name: st.Name, Code: st.Code, Detail: detalj, FixPage: "/stations/" + st.ID.String() + "/edit"}
