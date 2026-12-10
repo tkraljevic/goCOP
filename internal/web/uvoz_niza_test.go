@@ -230,3 +230,47 @@ func TestVrstaBiljeskeSePrimaSamoSPopisa(t *testing.T) {
 		}
 	}
 }
+
+// DanubeHIS izvozi zaglavlje i vrijeme u navodnicima. Navodnici ne smiju
+// ostati u ćeliji, inače se vrijeme ne čita i cijela datoteka se odbija.
+// Šifra postaje i brojke su izmišljene.
+func TestVrataCitajuCelijeUNavodnicima(t *testing.T) {
+	sadrzaj := "\"Station code\",\"Time (UTC)\",Q\n" +
+		"XX000001_HYDRO,\"2026-01-05 00:00\",123.45\n" +
+		"XX000001_HYDRO,\"2026-01-05 01:00\",124.10\n" +
+		"XX000001_HYDRO,\"2026-01-05 02:00\",125.00\n"
+	p, tijelo, err := pogodi("danubehis.csv", []byte(sadrzaj))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Razdjelnik != "," || p.StupacVrijeme != 1 || p.StupacVrijednost != 2 {
+		t.Fatalf("razdjelnik %q, vrijeme %d, vrijednost %d; očekivano \",\", 1 i 2",
+			p.Razdjelnik, p.StupacVrijeme, p.StupacVrijednost)
+	}
+	if len(tijelo) != 3 {
+		t.Errorf("redaka %d, očekivano 3", len(tijelo))
+	}
+	if got := strings.Join(p.Zaglavlje, "|"); got != "Station code|Time (UTC)|Q" {
+		t.Errorf("zaglavlje %q", got)
+	}
+	if got := celija(tijelo[0], 1); got != "2026-01-05 00:00" {
+		t.Errorf("vrijeme %q, očekivano bez navodnika", got)
+	}
+}
+
+// Razdjelnik unutar navodnika ne dijeli ćeliju, a "" je jedan navodnik.
+func TestPodijeliRedakPoPraviluCSVa(t *testing.T) {
+	for _, sluc := range []struct {
+		redak, razdjelnik, ocekivano string
+	}{
+		{`a;b;c`, ";", "a|b|c"},
+		{`"Postaja, gornja",2026-01-05,1.5`, ",", "Postaja, gornja|2026-01-05|1.5"},
+		{`"kaže ""da""";2`, ";", `kaže "da"|2`},
+		{`  "x";5"`, ";", `x|5"`},
+		{`"";1`, ";", "|1"},
+	} {
+		if got := strings.Join(podijeliRedak(sluc.redak, sluc.razdjelnik), "|"); got != sluc.ocekivano {
+			t.Errorf("%q: %q, očekivano %q", sluc.redak, got, sluc.ocekivano)
+		}
+	}
+}
