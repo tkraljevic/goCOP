@@ -481,3 +481,28 @@ func TestIzgradiLetvuIznovaSamoGlobalnom(t *testing.T) {
 		t.Errorf("gradnja administratorici područja: %d %q", w.Code, w.Body.String())
 	}
 }
+
+// Računalo bez stabla ne gradi, a pad gradnje i pad provjere izdanja javljaju
+// se u poslu.
+func TestIzgradiLetvuIznovaKadNeide(t *testing.T) {
+	o, g, z := okolinaUpisa(t)
+	bezStabla := NewUvozHandler(func() string { return "" }, func() string { return "" }, nil, predlozakVrata(t))
+	w := odgovor(bezStabla.IzgradiIznova, obicniObrazac("/administracija/uvoz-niza/izgradi", "letva=primjerovo"), o.pero, o.peroOvl)
+	if g := porukaGreske(htmlUTekst(w.Body.String())); !strings.HasPrefix(g, "Ovo računalo nema stablo") {
+		t.Errorf("bez stabla: %q", g)
+	}
+
+	g.greska = errors.New("stablo se ne čita")
+	w = odgovor(o.h.IzgradiIznova, obicniObrazac("/administracija/uvoz-niza/izgradi", "letva=primjerovo"), o.pero, o.peroOvl)
+	if p := posaoSaStranice(t, o.h.poslovi, w.Body.String(), o.pero); p.Greska() != "gradnja letve nije uspjela: stablo se ne čita" {
+		t.Errorf("pad gradnje: %q", p.Greska())
+	}
+
+	g.greska, g.nizova = nil, 1
+	z.greska = errors.New("katalog se ne čita")
+	w = odgovor(o.h.IzgradiIznova, obicniObrazac("/administracija/uvoz-niza/izgradi", "letva=primjerovo"), o.pero, o.peroOvl)
+	p := posaoSaStranice(t, o.h.poslovi, w.Body.String(), o.pero)
+	if p.Greska() != "" || !strings.Contains(p.Dnevnik(), "izdanje se nije dalo provjeriti: katalog se ne čita") {
+		t.Errorf("pad provjere izdanja: %q %q", p.Greska(), p.Dnevnik())
+	}
+}
