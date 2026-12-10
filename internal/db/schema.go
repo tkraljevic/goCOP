@@ -2179,6 +2179,11 @@ func migrateSchema(database *sql.DB) error {
 		// ključ pomoćnika smije upisivati (alati za upis na /mcp); zadano
 		// samo čita. Tablica je lokalna, pa ni ovo ne ide u razmjenu.
 		{"pomocnik_kljucevi", "upis", "INTEGER NOT NULL DEFAULT 0"},
+		// trag ispravka preuzetih očitanja: stara vrijednost, oznaka potvrde
+		// i očitanje, da se ispravak može vratiti (models.OdbacenaVrijednost)
+		{"odbacena_ocitanja", "vrijednost", "REAL"},
+		{"odbacena_ocitanja", "ispravak", "TEXT NOT NULL DEFAULT ''"},
+		{"odbacena_ocitanja", "ocitanje", "TEXT NOT NULL DEFAULT ''"},
 	}
 
 	// Vrijednosti koje su promijenile ime nakon što su upisane

@@ -257,6 +257,13 @@ type OdbacenaVrijednost struct {
 	Opis        string    `json:"opis"`        // vrijednost s jedinicom
 	Izvor       string    `json:"izvor"`       // podrijetlo očitanja (Origin)
 	Zabiljezeno time.Time `json:"zabiljezeno"` // kad ju je čvor odbacio
+	// Vrijednost, Ispravak i Ocitanje ima samo trag ispravka preuzetih
+	// očitanja (PoljeIspravak*): stara vrijednost kao broj, oznaka potvrde i
+	// očitanje, da se ispravak može vratiti. Stariji program ih ne zna, ali
+	// ih razmjenom čuva i prosljeđuje.
+	Vrijednost *float64 `json:"vrijednost,omitempty"`
+	Ispravak   string   `json:"ispravak,omitempty"`
+	Ocitanje   string   `json:"ocitanje,omitempty"`
 }
 
 // OdbaceneVrijednosti pretvara ono što je provjera odbacila u zapise za

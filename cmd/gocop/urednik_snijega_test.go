@@ -72,7 +72,7 @@ func TestUrednikSnijega(t *testing.T) {
 	if err := u.SpremiSnijeg(nove, "Iva Proba"); err != nil {
 		t.Fatal(err)
 	}
-	if n, ima, err := prognoza.NacrtSnijegaIz(pb); err != nil || !ima || n.Postavke != nove || n.Tko != "Iva Proba" || n.Kad == "" {
+	if n, ima, err := prognoza.NacrtSnijegaIz(pb); err != nil || !ima || !n.Postavke.Jednake(nove) || n.Tko != "Iva Proba" || n.Kad == "" {
 		t.Fatalf("nacrt: %+v, %v, %v", n, ima, err)
 	}
 	if st := posao(); st.Greska != "" || !strings.Contains(st.Sazetak, "bolji nego sada na 1 od 2 letve") {
@@ -86,10 +86,10 @@ func TestUrednikSnijega(t *testing.T) {
 	if err := u.PrimijeniSnijeg("Iva Proba", "topi se brže"); err != nil {
 		t.Fatal(err)
 	}
-	if z, ima, err := prognoza.PrimijenjeneSnijega(pb); err != nil || !ima || z.Postavke != nove || z.Zadnja().Tko != "Iva Proba" || z.Zadnja().Kad == "" {
+	if z, ima, err := prognoza.PrimijenjeneSnijega(pb); err != nil || !ima || !z.Postavke.Jednake(nove) || z.Zadnja().Tko != "Iva Proba" || z.Zadnja().Kad == "" {
 		t.Errorf("primijenjeno: %+v, %v, %v", z, ima, err)
 	}
-	if prognoza.PostavkeSnijegaURadu() != nove {
+	if !prognoza.PostavkeSnijegaURadu().Jednake(nove) {
 		t.Errorf("primijenjene postavke moraju odmah vrijediti: %+v", prognoza.PostavkeSnijegaURadu())
 	}
 	if err := u.SpremiSnijeg(prognoza.PostavkeSnijega{Topljenje: 20}, "Iva Proba"); err == nil {

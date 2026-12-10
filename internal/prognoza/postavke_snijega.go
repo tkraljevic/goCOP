@@ -38,6 +38,12 @@ type PostavkeSnijega struct {
 	Topljenje float64 `json:"topljenje"`
 	// Prag je srednja dnevna temperatura zraka (°C) iznad koje se snijeg topi.
 	Prag float64 `json:"prag"`
+	// Gradijent je, po međuslivu, za koliko °C zrak hladi na 100 m visine.
+	// Temperatura točke vrijedi za visinu same točke, a dio sliva koji ona
+	// predstavlja obično je viši; s gradijentom se topi kao da je temperatura
+	// svedena na srednju visinu tog dijela (ZaTocku). Međusliv bez gradijenta
+	// računa s temperaturom točke.
+	Gradijent map[string]float64 `json:"gradijent,omitempty"`
 }
 
 // ZadanePostavkeSnijega vrijede dok postavke nisu primijenjene. Provjereno
@@ -52,6 +58,9 @@ const (
 	NajviseTopljenje   = 8.0
 	NajnizaTemperatura = -2.0
 	NajvisaTemperatura = 3.0
+	// NajveciGradijent je pad temperature suhog zraka s visinom; vlažan
+	// zrak hladi sporije, oko 0,65 °C na 100 m.
+	NajveciGradijent = 1.0
 )
 
 // Provjeri javlja jesu li brojevi u granicama.
@@ -62,7 +71,47 @@ func (p PostavkeSnijega) Provjeri() error {
 	if math.IsNaN(p.Prag) || p.Prag < NajnizaTemperatura || p.Prag > NajvisaTemperatura {
 		return fmt.Errorf("temperatura topljenja mora biti od %s do %s °C", brojSnijega(NajnizaTemperatura), brojSnijega(NajvisaTemperatura))
 	}
+	return provjeriGradijent(p.Gradijent)
+}
+
+// provjeriGradijent javlja je li gradijent svakog međusliva u granicama.
+func provjeriGradijent(gradijent map[string]float64) error {
+	for sliv, g := range gradijent {
+		if sliv == "" || math.IsNaN(g) || g < 0 || g > NajveciGradijent {
+			return fmt.Errorf("gradijent temperature mora biti od 0 do %s °C na 100 m", brojSnijega(NajveciGradijent))
+		}
+	}
 	return nil
+}
+
+// Jednake kaže jesu li postavke iste; gradijent 0 isto je što i bez
+// gradijenta.
+func (p PostavkeSnijega) Jednake(o PostavkeSnijega) bool {
+	if p.Ukljucen != o.Ukljucen || p.Topljenje != o.Topljenje || p.Prag != o.Prag {
+		return false
+	}
+	for _, x := range [][2]map[string]float64{{p.Gradijent, o.Gradijent}, {o.Gradijent, p.Gradijent}} {
+		for sliv, g := range x[0] {
+			if x[1][sliv] != g {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// ZaTocku su postavke s kojima se vodi zaliha snijega točke t. S gradijentom
+// njezina međusliva prag topljenja pomakne se za onoliko za koliko je srednja
+// visina dijela sliva toplija ili hladnija od visine točke; to je isto kao da
+// se temperatura točke svede na srednju visinu. Točka bez obje visine ide bez
+// pomaka.
+func (p PostavkeSnijega) ZaTocku(t OborinskaTocka) PostavkeSnijega {
+	g := p.Gradijent[t.Sliv]
+	if g == 0 || t.Visina <= 0 || t.SrednjaVisina <= 0 {
+		return p
+	}
+	p.Prag += g / 100 * (t.SrednjaVisina - t.Visina)
+	return p
 }
 
 // brojSnijega piše broj s decimalnim zarezom, za poruke.
@@ -171,7 +220,7 @@ func redakTablice(db *sql.DB, tablica, stupac, kljuc string) (sadrzaj string, im
 // zadanim postavkama.
 func UcitajPostavkeSnijega(baza *sql.DB) error {
 	z, _, err := PrimijenjeneSnijega(baza)
-	if nova := z.Postavke; nova != PostavkeSnijegaURadu() {
+	if nova := z.Postavke; !nova.Jednake(PostavkeSnijegaURadu()) {
 		postavkeSnijega.Store(&nova)
 		ZaboraviDnevneModele()
 	}
@@ -206,6 +255,9 @@ type ProbaSnijega struct {
 	Razdoblje    []string            `json:"razdoblje"`
 	Letve        []ProbaSnijegaLetve `json:"letve"`
 	Natpisi      []string            `json:"natpisi"`
+	// Snijeg je zaliha snijega po visinskom pojasu prema SNOWGRID-u, s
+	// primijenjenim postavkama i s nacrtom; prazan bez SNOWGRID-a u arhivi.
+	Snijeg []ProbaSnijegaPojasa `json:"snijeg,omitempty"`
 }
 
 // ProbaSnijegaLetve je proba na jednoj letvi.
@@ -251,7 +303,7 @@ func SpremiNacrtSnijega(baza *sql.DB, n NacrtSnijega) error {
 		return err
 	}
 	n.Proba = nil
-	if ima && stari.Postavke == n.Postavke {
+	if ima && stari.Postavke.Jednake(n.Postavke) {
 		n.Proba = stari.Proba
 	}
 	return upisiNacrtSnijega(baza, n)
@@ -306,8 +358,10 @@ func nacrtIPrimijenjene(baza *sql.DB, bezNacrta string) (NacrtSnijega, ZapisSnij
 // ProbajNacrtSnijega proba nacrt postavki snijega na povijesti: na svakoj
 // letvi probe (CiljeviProbeSnijega) nauči dnevni model s primijenjenim
 // postavkama i s nacrtom na arhivi do 2012. i izmjeri oba na danima snježne
-// sezone od tada (kad toga u arhivi nema, na zadnje dvije godine ili zadnjoj). tocke su
-// kišomjeri registra. Primijenjene postavke i prognoza se ne mijenjaju.
+// sezone od tada (kad toga u arhivi nema, na zadnje dvije godine ili zadnjoj).
+// Uz vodostaj mjeri i zalihu snijega po pojasu prema SNOWGRID-u
+// (snijegPremaSnowgridu). tocke su kišomjeri registra. Primijenjene postavke
+// i prognoza se ne mijenjaju.
 func ProbajNacrtSnijega(arhiva, baza *sql.DB, tocke []OborinskaTocka, kad string) (NacrtSnijega, error) {
 	n, z, err := nacrtIPrimijenjene(baza, "nema nacrta postavki snijega; spremi ga, pa probaj")
 	if err != nil {
@@ -317,6 +371,7 @@ func ProbajNacrtSnijega(arhiva, baza *sql.DB, tocke []OborinskaTocka, kad string
 	if err != nil {
 		return NacrtSnijega{}, err
 	}
+	p.dodajSnijeg(arhiva, tocke, z.Postavke, n.Postavke)
 	p.Kad = kad
 	n.Proba = p
 	return n, upisiNacrtSnijega(baza, n)
@@ -450,15 +505,7 @@ func ocijeniProbuSnijega(sada, nacrt []MjeraDana) StanjeMjere {
 			zbrojNacrt += nacrt[i].Promasaj
 		}
 	}
-	switch razlika := zbrojNacrt - zbrojSada; {
-	case zbrojSada == 0:
-		return MjeraNijeProvjereno
-	case razlika < -istoKaoSada*zbrojSada:
-		return SnijegBolje
-	case razlika > istoKaoSada*zbrojSada:
-		return SnijegLosije
-	}
-	return SnijegIsto
+	return ocijeniSnijeg(zbrojSada, zbrojNacrt)
 }
 
 // PrimijeniNacrtSnijega upiše probani nacrt kao primijenjene postavke snijega,
@@ -493,7 +540,7 @@ func probaniNacrtSnijega(baza *sql.DB) (NacrtSnijega, ZapisSnijega, error) {
 		return n, z, err
 	case n.Proba == nil:
 		return n, z, errors.New(neproban)
-	case n.Proba.Primijenjene != z.Postavke:
+	case !n.Proba.Primijenjene.Jednake(z.Postavke):
 		return n, z, errors.New("primijenjene postavke su se promijenile otkad je nacrt proban; isprobaj ga iznova")
 	}
 	return n, z, nil

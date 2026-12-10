@@ -221,6 +221,9 @@ const (
 	ReadingOriginGoCOP   = "GOCOP"
 	ReadingOriginBP16    = "DIRECTUS_BP16"
 	ReadingOriginArchive = "ARHIVA"
+	// ReadingOriginPomocnik: skupni upis ručnih očitanja alatom za upis na
+	// /mcp (record_manual_readings), u ime korisnika ključa
+	ReadingOriginPomocnik = "POMOCNIK_MCP"
 )
 
 // Zagreb je vremenska zona u kojoj se očitanja upisuju i prikazuju.
@@ -308,6 +311,8 @@ func (r Reading) OriginLabel() string {
 		return "evidencija VGI Baranja"
 	case ReadingOriginArchive:
 		return "arhiva"
+	case ReadingOriginPomocnik:
+		return "pomoćnik preko MCP-a"
 	case ReadingOriginGoCOP, "":
 		return ""
 	}
