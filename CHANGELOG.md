@@ -61,9 +61,10 @@ izdaje prognozu.
   svaki alat. Test pazi da poglavlje prati alate u programu.
 - **Razmjena.** Poruka s previše zapisa odbija se prije nego što potroši
   memoriju, a odbijanje se vidi na obje strane, u dnevniku i na stranici
-  Sinkronizacija. Računalo s 0.0.83-alfa takvo odbijanje pokaže riječima,
-  bez rušenja. Koraci brisanja kanala i pravilo čuvanja povijesti
-  očitanja preseljeni su iz razmjene u goCOP, a rade isto kao prije.
+  Sinkronizacija. Računalo s 0.0.83-alfa takvo odbijanje pokaže kao
+  grešku razmjene, bez rušenja. Koraci brisanja kanala preseljeni su iz
+  razmjene u goCOP, a pravilo čuvanja povijesti očitanja razmjena sad
+  pita kroz jedno sučelje; oboje radi isto kao prije.
 - **Linux.** Nadogradnja uz web na drugom portu više ne javlja da čvor
   ne odgovara, a prekinuta kopija baze ne istiskuje dobre kopije.
 - **Razvoj.** Novi testovi za osam funkcija bez testa i za stanje
