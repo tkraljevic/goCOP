@@ -51,9 +51,53 @@ func citajTablicu(ime string, sadrzaj []byte) ([][]string, string, error) {
 		if strings.TrimSpace(redak) == "" || strings.HasPrefix(redak, "#") {
 			continue
 		}
-		out = append(out, strings.Split(redak, razdjelnik))
+		out = append(out, podijeliRedak(redak, razdjelnik))
 	}
 	return out, razdjelnik, s.Err()
+}
+
+// podijeliRedak dijeli redak na ćelije po pravilu CSV-a: ćelija koja počinje
+// navodnikom traje do zatvarajućeg navodnika, razdjelnik unutar nje ne dijeli,
+// a "" u njoj je jedan navodnik. Navodnici oko ćelije se skidaju. DanubeHIS
+// tako izvozi zaglavlje i vrijeme ("2026-09-28 00:00"), a bez ovoga je
+// vrijeme ostajalo u navodnicima i nije se čitalo. Redak bez navodnika dijeli
+// se isto kao prije, pa HIS2000 i ostali oblici ostaju kakvi su bili.
+func podijeliRedak(redak, razdjelnik string) []string {
+	if !strings.Contains(redak, `"`) {
+		return strings.Split(redak, razdjelnik)
+	}
+	var celije []string
+	var b strings.Builder
+	pocetakCelije, uNavodnicima := true, false
+	for i := 0; i < len(redak); i++ {
+		c := redak[i]
+		switch {
+		case uNavodnicima && c == '"':
+			if i+1 < len(redak) && redak[i+1] == '"' {
+				b.WriteByte('"')
+				i++
+			} else {
+				uNavodnicima = false
+			}
+		case uNavodnicima:
+			b.WriteByte(c)
+		case strings.HasPrefix(redak[i:], razdjelnik):
+			celije = append(celije, b.String())
+			b.Reset()
+			i += len(razdjelnik) - 1
+			pocetakCelije = true
+			continue
+		case c == '"' && pocetakCelije && strings.TrimSpace(b.String()) == "":
+			b.Reset()
+			uNavodnicima = true
+		default:
+			b.WriteByte(c)
+		}
+		if c != ' ' {
+			pocetakCelije = false
+		}
+	}
+	return append(celije, b.String())
 }
 
 // pogodiRazdjelnik bira onaj koji većinu redaka razlomi na isti broj stupaca,
@@ -80,7 +124,7 @@ func pogodiRazdjelnik(sadrzaj []byte) string {
 	for _, r := range []string{";", "\t", ",", "|"} {
 		koliko := map[int]int{}
 		for _, redak := range redci {
-			koliko[len(strings.Split(redak, r))]++
+			koliko[len(podijeliRedak(redak, r))]++
 		}
 		// najčešći broj stupaca veći od jedan, i koliko ga redaka ima
 		for stupaca, redaka := range koliko {
