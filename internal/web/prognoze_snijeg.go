@@ -8,6 +8,7 @@ package web
 
 import (
 	"errors"
+	"log"
 	"maps"
 	"math"
 	"net/http"
@@ -58,15 +59,35 @@ type KarticaSnijega struct {
 	SmijeUrediti    bool
 	ZastoNe         string
 	Proba           *ProbaSnijegaStranice
-	// Gradijenti su polja gradijenta temperature, jedno po međuslivu.
-	Gradijenti []PoljeGradijenta
+	// PoSlivu je tablica postavki po međuslivu; nil bez međuslivova.
+	PoSlivu *TablicaSlivova
 	// Granice polja, za obrazac.
-	NajmanjeTopljenje, NajviseTopljenje, NajnizaTemperatura, NajvisaTemperatura, NajveciGradijent string
+	NajmanjeTopljenje, NajviseTopljenje, NajnizaTemperatura, NajvisaTemperatura string
 }
 
-// PoljeGradijenta je gradijent temperature jednog međusliva u obrascu.
-type PoljeGradijenta struct {
-	Sliv, Naziv, Vrijednost string
+// TablicaSlivova je tablica „Po međuslivu”: stupac za svako polje
+// (prognoza.PoljaSliva), redak za svaki međusliv.
+type TablicaSlivova struct {
+	Stupci []StupacSliva
+	Redovi []RedSliva
+}
+
+// StupacSliva je naslov stupca.
+type StupacSliva struct{ Naziv, Jedinica string }
+
+// RedSliva je jedan međusliv u tablici.
+type RedSliva struct {
+	Sliv, Naziv string
+	// IzvanPrognoze je međusliv s postavkama koji dnevni model više ne
+	// koristi ili ga nema u registru; redak ostaje da se postavke ne izgube.
+	IzvanPrognoze bool
+	Polja         []PoljeRedaSliva
+}
+
+// PoljeRedaSliva je jedno polje u retku: Vrijednost je prazna kad međusliv
+// računa sa zajedničkom, a Zajednicka se tada pokazuje blijedo u polju.
+type PoljeRedaSliva struct {
+	Ime, Oznaka, Vrijednost, Zajednicka, Najmanje, Najvise, Korak string
 }
 
 // ProbaSnijegaStranice je rezultat probe kako ga kartica pokazuje.
@@ -102,8 +123,7 @@ func (h *PrognozeHandler) karticaSnijega(r *http.Request) *KarticaSnijega {
 	z, ima, err := prognoza.PrimijenjeneSnijega(c.db)
 	k := &KarticaSnijega{Stanje: stanjeSnijega(z, ima, err),
 		NajmanjeTopljenje: brojPolja(prognoza.NajmanjeTopljenje), NajviseTopljenje: brojPolja(prognoza.NajviseTopljenje),
-		NajnizaTemperatura: brojPolja(prognoza.NajnizaTemperatura), NajvisaTemperatura: brojPolja(prognoza.NajvisaTemperatura),
-		NajveciGradijent: brojPolja(prognoza.NajveciGradijent)}
+		NajnizaTemperatura: brojPolja(prognoza.NajnizaTemperatura), NajvisaTemperatura: brojPolja(prognoza.NajvisaTemperatura)}
 	k.SmijeUrediti, k.ZastoNe = h.smijeUreditiModel(r)
 	p := z.Postavke
 	n, imaNacrt, err := prognoza.NacrtSnijegaIz(c.db)
@@ -114,71 +134,89 @@ func (h *PrognozeHandler) karticaSnijega(r *http.Request) *KarticaSnijega {
 		k.Nacrt = "Nacrt se ne da pročitati (" + err.Error() + ")."
 	}
 	k.Ukljucen, k.Topljenje, k.Prag = p.Ukljucen, brojPolja(p.Topljenje), brojPolja(p.Prag)
-	k.Gradijenti = poljaGradijenta(h.slivoviZaGradijent(r), p.Gradijent)
+	k.PoSlivu = tablicaSlivova(h.sviSlivovi(r), prognoza.SlivoviUPrognozi(), p)
 	return k
 }
 
-// slivoviZaGradijent su međuslivovi registra čija oborina ulazi u dnevnu
-// prognozu.
-func (h *PrognozeHandler) slivoviZaGradijent(r *http.Request) []models.Sliv {
+// sviSlivovi su svi međuslivovi registra.
+func (h *PrognozeHandler) sviSlivovi(r *http.Request) []models.Sliv {
 	if h.slivoviRegistra == nil {
 		return nil
 	}
-	uPrognozi := prognoza.SlivoviUPrognozi()
-	var out []models.Sliv
-	for _, s := range h.slivoviRegistra(r.Context()) {
+	return h.slivoviRegistra(r.Context())
+}
+
+// tablicaSlivova slaže tablicu „Po međuslivu” za postavke p. Međusliv koji
+// ima postavke, a nema ga u registru, ostaje u tablici, da se spremanjem ne
+// izgubi. Bez ijednog međusliva tablice nema.
+func tablicaSlivova(registar []models.Sliv, uPrognozi map[string][]string, p prognoza.PostavkeSnijega) *TablicaSlivova {
+	t := &TablicaSlivova{}
+	for _, f := range prognoza.PoljaSliva {
+		t.Stupci = append(t.Stupci, StupacSliva{Naziv: f.Naziv, Jedinica: f.Jedinica})
+	}
+	naziv := map[string]string{}
+	for _, s := range registar {
+		naziv[s.Oznaka] = s.Naziv
 		if _, ima := uPrognozi[s.Oznaka]; ima {
-			out = append(out, s)
+			t.Redovi = append(t.Redovi, redSliva(s.Oznaka, s.Naziv, p))
 		}
 	}
-	return out
-}
-
-// poljaGradijenta slaže polje za svaki međusliv; prazno je bez gradijenta.
-// Međusliv koji ima gradijent, a nema ga u registru, ostaje u obrascu, da se
-// spremanjem ne izgubi.
-func poljaGradijenta(slivovi []models.Sliv, gradijent map[string]float64) []PoljeGradijenta {
-	var out []PoljeGradijenta
-	ima := map[string]bool{}
-	for _, s := range slivovi {
-		ima[s.Oznaka] = true
-		out = append(out, PoljeGradijenta{Sliv: s.Oznaka, Naziv: s.Naziv, Vrijednost: vrijednostGradijenta(gradijent[s.Oznaka])})
-	}
-	for _, sliv := range slices.Sorted(maps.Keys(gradijent)) {
-		if !ima[sliv] {
-			out = append(out, PoljeGradijenta{Sliv: sliv, Vrijednost: vrijednostGradijenta(gradijent[sliv])})
+	for _, sliv := range slices.Sorted(maps.Keys(p.PoSlivu)) {
+		_, registar := naziv[sliv]
+		if _, model := uPrognozi[sliv]; !registar || !model {
+			red := redSliva(sliv, naziv[sliv], p)
+			red.IzvanPrognoze = true
+			t.Redovi = append(t.Redovi, red)
 		}
 	}
-	return out
-}
-
-// vrijednostGradijenta je vrijednost polja: prazno za 0.
-func vrijednostGradijenta(g float64) string {
-	if g == 0 {
-		return ""
+	if len(t.Redovi) == 0 {
+		return nil
 	}
-	return brojPolja(g)
+	return t
 }
 
-// opisGradijenta opisuje gradijent temperature po međuslivovima, npr.
-// „gradijent temperature 0,65 °C na 100 m na K, L, M”; prazno bez njega.
-func opisGradijenta(gradijent map[string]float64) string {
-	poVrijednosti := map[float64][]string{}
-	for sliv, g := range gradijent {
-		if g > 0 {
-			poVrijednosti[g] = append(poVrijednosti[g], sliv)
+// redSliva je redak tablice za međusliv sliv.
+func redSliva(sliv, naziv string, p prognoza.PostavkeSnijega) RedSliva {
+	red := RedSliva{Sliv: sliv, Naziv: naziv}
+	for _, f := range prognoza.PoljaSliva {
+		polje := PoljeRedaSliva{Ime: f.Kljuc + "_" + sliv, Oznaka: f.Naziv + " za " + sliv,
+			Zajednicka: brojSlivaHR(f.Zajednicka(p)), Najmanje: brojPolja(f.Najmanje), Najvise: brojPolja(f.Najvise), Korak: brojPolja(f.Korak)}
+		if v, ima := f.Uzmi(p.PoSlivu[sliv]); ima {
+			polje.Vrijednost = brojPolja(v)
+		}
+		red.Polja = append(red.Polja, polje)
+	}
+	return red
+}
+
+// opisPoSlivu opisuje postavke po međuslivu, međuslivove istih postavki
+// zajedno, npr. „na K, L temperatura topljenja 2 °C, gradijent temperature
+// 0,8 °C na 100 m”; prazno kad ih nema.
+func opisPoSlivu(p prognoza.PostavkeSnijega) string {
+	poOpisu := map[string][]string{}
+	for _, sliv := range slices.Sorted(maps.Keys(p.PoSlivu)) {
+		var dijelovi []string
+		for _, f := range prognoza.PoljaSliva {
+			if v, ima := f.Uzmi(p.PoSlivu[sliv]); ima {
+				dijelovi = append(dijelovi, f.Opis+" "+brojSlivaHR(v)+" "+f.Jedinica)
+			}
+		}
+		if len(dijelovi) > 0 {
+			o := strings.Join(dijelovi, ", ")
+			poOpisu[o] = append(poOpisu[o], sliv)
 		}
 	}
-	var dijelovi []string
-	for _, g := range slices.Sorted(maps.Keys(poVrijednosti)) {
-		slivovi := poVrijednosti[g]
-		slices.Sort(slivovi)
-		dijelovi = append(dijelovi, strings.Replace(brojPolja(g), ".", ",", 1)+" °C na 100 m na "+strings.Join(slivovi, ", "))
+	opisi := slices.SortedFunc(maps.Keys(poOpisu), func(a, b string) int { return strings.Compare(poOpisu[a][0], poOpisu[b][0]) })
+	var out []string
+	for _, o := range opisi {
+		out = append(out, "na "+strings.Join(poOpisu[o], ", ")+" "+o)
 	}
-	if len(dijelovi) == 0 {
-		return ""
-	}
-	return "gradijent temperature " + strings.Join(dijelovi, "; ")
+	return strings.Join(out, "; ")
+}
+
+// brojSlivaHR piše broj s decimalnim zarezom i pravim minusom, bez zaokruživanja.
+func brojSlivaHR(v float64) string {
+	return strings.Replace(strings.Replace(brojPolja(v), ".", ",", 1), "-", "−", 1)
 }
 
 // opisNacrtaSnijega kaže tko je i kad spremio nacrt i da on još ne vrijedi.
@@ -214,8 +252,8 @@ func opisPostavkiSnijega(p prognoza.PostavkeSnijega) string {
 		return "model snijega isključen, prognoza dobiva oborinu kakva je pala"
 	}
 	opis := "topi se " + decimalaHR(p.Topljenje) + " mm vode po °C na dan iznad " + strings.Replace(decimalaHR(p.Prag), "-", "−", 1) + " °C"
-	if g := opisGradijenta(p.Gradijent); g != "" {
-		opis += ", " + g
+	if o := opisPoSlivu(p); o != "" {
+		opis += "; " + o
 	}
 	return opis
 }
@@ -336,36 +374,82 @@ func postavkeSnijegaIzObrasca(f url.Values) (prognoza.PostavkeSnijega, error) {
 		return prognoza.PostavkeSnijega{}, err
 	}
 	p := prognoza.PostavkeSnijega{Ukljucen: f.Get("ukljucen") == "1", Topljenje: topljenje, Prag: prag}
-	if p.Gradijent, err = gradijentIzObrasca(f); err != nil {
+	if p.PoSlivu, err = poSlivuIzObrasca(f); err != nil {
 		return prognoza.PostavkeSnijega{}, err
 	}
 	return p, p.Provjeri()
 }
 
-// gradijentIzObrasca čita polja gradijent_<međusliv>; prazno polje i 0 su
-// bez gradijenta.
-func gradijentIzObrasca(f url.Values) (map[string]float64, error) {
-	var out map[string]float64
-	for polje, v := range f {
-		sliv, je := strings.CutPrefix(polje, "gradijent_")
-		tekst := ""
-		if len(v) > 0 {
-			tekst = strings.Replace(strings.TrimSpace(v[0]), ",", ".", 1)
+// provjeriSlivove odbija postavke međusliva kojeg nema u registru, a nema
+// ga ni u nacrtu ni u primijenjenim postavkama. Međusliv uklonjen iz
+// registra s već spremljenim postavkama i dalje se sprema.
+func (h *PrognozeHandler) provjeriSlivove(r *http.Request, p prognoza.PostavkeSnijega) error {
+	if len(p.PoSlivu) == 0 || h.slivoviRegistra == nil {
+		return nil
+	}
+	poznati, err := h.spremljeniSlivovi()
+	if err != nil {
+		log.Printf("postavke snijega po međuslivu: %v", err)
+		return errors.New("spremljene postavke snijega ne daju se pročitati, pa se postavke po međuslivu ne spremaju")
+	}
+	for _, s := range h.slivoviRegistra(r.Context()) {
+		poznati[s.Oznaka] = true
+	}
+	for _, sliv := range slices.Sorted(maps.Keys(p.PoSlivu)) {
+		if !poznati[sliv] {
+			return errors.New("međusliva " + sliv + " nema u registru, pa se za njega ne spremaju postavke")
 		}
-		if !je || tekst == "" {
-			continue
+	}
+	return nil
+}
+
+// spremljeniSlivovi su međuslivovi koji već imaju postavke u nacrtu ili u
+// primijenjenim postavkama.
+func (h *PrognozeHandler) spremljeniSlivovi() (map[string]bool, error) {
+	out := map[string]bool{}
+	if h.citac == nil || h.citac() == nil || h.citac().db == nil {
+		return out, nil
+	}
+	db := h.citac().db
+	z, _, err := prognoza.PrimijenjeneSnijega(db)
+	if err != nil {
+		return nil, err
+	}
+	n, _, err := prognoza.NacrtSnijegaIz(db)
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range []prognoza.PostavkeSnijega{z.Postavke, n.Postavke} {
+		for sliv := range p.PoSlivu {
+			out[sliv] = true
 		}
-		g, err := strconv.ParseFloat(tekst, 64)
-		if err != nil {
-			return nil, errors.New("gradijent temperature za " + sliv + " mora biti broj")
+	}
+	return out, nil
+}
+
+// poSlivuIzObrasca čita tablicu „Po međuslivu”: polja <ključ>_<međusliv>
+// (prognoza.PoljaSliva). Prazno polje vrijedi kao zajednička vrijednost.
+func poSlivuIzObrasca(f url.Values) (map[string]prognoza.PostavkeSliva, error) {
+	out := map[string]prognoza.PostavkeSliva{}
+	for _, ime := range slices.Sorted(maps.Keys(f)) {
+		for _, polje := range prognoza.PoljaSliva {
+			sliv, je := strings.CutPrefix(ime, polje.Kljuc+"_")
+			tekst := strings.Replace(strings.TrimSpace(f.Get(ime)), ",", ".", 1)
+			if !je || sliv == "" || tekst == "" {
+				continue
+			}
+			v, err := strconv.ParseFloat(tekst, 64)
+			if err != nil {
+				return nil, errors.New(polje.Opis + " za " + sliv + " mora biti broj")
+			}
+			s := out[sliv]
+			polje.Postavi(&s, v)
+			out[sliv] = s
 		}
-		if g == 0 {
-			continue
-		}
-		if out == nil {
-			out = map[string]float64{}
-		}
-		out[sliv] = g
+	}
+	maps.DeleteFunc(out, func(_ string, s prognoza.PostavkeSliva) bool { return s.Prazne() })
+	if len(out) == 0 {
+		return nil, nil
 	}
 	return out, nil
 }
@@ -414,6 +498,9 @@ func (h *PrognozeHandler) izvrsiRadnjuSnijega(r *http.Request, u UrednikSnijega)
 	}
 	p, err := postavkeSnijegaIzObrasca(r.PostForm)
 	if err != nil {
+		return "", err
+	}
+	if err := h.provjeriSlivove(r, p); err != nil {
 		return "", err
 	}
 	return "Nacrt postavki snijega je spremljen. Prognoza se ne mijenja dok se ne isproba i primijeni.", u.SpremiSnijeg(p, tko)
