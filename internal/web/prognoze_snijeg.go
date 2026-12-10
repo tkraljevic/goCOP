@@ -77,7 +77,10 @@ type StupacSliva struct{ Naziv, Jedinica string }
 // RedSliva je jedan međusliv u tablici.
 type RedSliva struct {
 	Sliv, Naziv string
-	Polja       []PoljeRedaSliva
+	// IzvanPrognoze je međusliv s postavkama koji dnevni model više ne
+	// koristi ili ga nema u registru; redak ostaje da se postavke ne izgube.
+	IzvanPrognoze bool
+	Polja         []PoljeRedaSliva
 }
 
 // PoljeRedaSliva je jedno polje u retku: Vrijednost je prazna kad međusliv
@@ -130,42 +133,39 @@ func (h *PrognozeHandler) karticaSnijega(r *http.Request) *KarticaSnijega {
 		k.Nacrt = "Nacrt se ne da pročitati (" + err.Error() + ")."
 	}
 	k.Ukljucen, k.Topljenje, k.Prag = p.Ukljucen, brojPolja(p.Topljenje), brojPolja(p.Prag)
-	k.PoSlivu = tablicaSlivova(h.slivoviUPrognozi(r), p)
+	k.PoSlivu = tablicaSlivova(h.sviSlivovi(r), prognoza.SlivoviUPrognozi(), p)
 	return k
 }
 
-// slivoviUPrognozi su međuslivovi registra čija oborina ulazi u dnevnu
-// prognozu.
-func (h *PrognozeHandler) slivoviUPrognozi(r *http.Request) []models.Sliv {
+// sviSlivovi su svi međuslivovi registra.
+func (h *PrognozeHandler) sviSlivovi(r *http.Request) []models.Sliv {
 	if h.slivoviRegistra == nil {
 		return nil
 	}
-	uPrognozi := prognoza.SlivoviUPrognozi()
-	var out []models.Sliv
-	for _, s := range h.slivoviRegistra(r.Context()) {
-		if _, ima := uPrognozi[s.Oznaka]; ima {
-			out = append(out, s)
-		}
-	}
-	return out
+	return h.slivoviRegistra(r.Context())
 }
 
 // tablicaSlivova slaže tablicu „Po međuslivu” za postavke p. Međusliv koji
 // ima postavke, a nema ga u registru, ostaje u tablici, da se spremanjem ne
 // izgubi. Bez ijednog međusliva tablice nema.
-func tablicaSlivova(slivovi []models.Sliv, p prognoza.PostavkeSnijega) *TablicaSlivova {
+func tablicaSlivova(registar []models.Sliv, uPrognozi map[string][]string, p prognoza.PostavkeSnijega) *TablicaSlivova {
 	t := &TablicaSlivova{}
 	for _, f := range prognoza.PoljaSliva {
 		t.Stupci = append(t.Stupci, StupacSliva{Naziv: f.Naziv, Jedinica: f.Jedinica})
 	}
-	ima := map[string]bool{}
-	for _, s := range slivovi {
-		ima[s.Oznaka] = true
-		t.Redovi = append(t.Redovi, redSliva(s.Oznaka, s.Naziv, p))
+	naziv := map[string]string{}
+	for _, s := range registar {
+		naziv[s.Oznaka] = s.Naziv
+		if _, ima := uPrognozi[s.Oznaka]; ima {
+			t.Redovi = append(t.Redovi, redSliva(s.Oznaka, s.Naziv, p))
+		}
 	}
 	for _, sliv := range slices.Sorted(maps.Keys(p.PoSlivu)) {
-		if !ima[sliv] {
-			t.Redovi = append(t.Redovi, redSliva(sliv, "", p))
+		_, registar := naziv[sliv]
+		if _, model := uPrognozi[sliv]; !registar || !model {
+			red := redSliva(sliv, naziv[sliv], p)
+			red.IzvanPrognoze = true
+			t.Redovi = append(t.Redovi, red)
 		}
 	}
 	if len(t.Redovi) == 0 {
@@ -379,6 +379,48 @@ func postavkeSnijegaIzObrasca(f url.Values) (prognoza.PostavkeSnijega, error) {
 	return p, p.Provjeri()
 }
 
+// provjeriSlivove odbija postavke međusliva kojeg nema u registru, a nema
+// ga ni u nacrtu ni u primijenjenim postavkama. Međusliv uklonjen iz
+// registra s već spremljenim postavkama i dalje se sprema.
+func (h *PrognozeHandler) provjeriSlivove(r *http.Request, p prognoza.PostavkeSnijega) error {
+	if len(p.PoSlivu) == 0 || h.slivoviRegistra == nil {
+		return nil
+	}
+	poznati := map[string]bool{}
+	for _, s := range h.slivoviRegistra(r.Context()) {
+		poznati[s.Oznaka] = true
+	}
+	for _, sliv := range h.spremljeniSlivovi() {
+		poznati[sliv] = true
+	}
+	for _, sliv := range slices.Sorted(maps.Keys(p.PoSlivu)) {
+		if !poznati[sliv] {
+			return errors.New("međusliva " + sliv + " nema u registru, pa se za njega ne spremaju postavke")
+		}
+	}
+	return nil
+}
+
+// spremljeniSlivovi su međuslivovi koji već imaju postavke u nacrtu ili u
+// primijenjenim postavkama.
+func (h *PrognozeHandler) spremljeniSlivovi() []string {
+	if h.citac == nil {
+		return nil
+	}
+	c := h.citac()
+	if c == nil || c.db == nil {
+		return nil
+	}
+	var out []string
+	if z, ima, _ := prognoza.PrimijenjeneSnijega(c.db); ima {
+		out = append(out, slices.Collect(maps.Keys(z.Postavke.PoSlivu))...)
+	}
+	if n, ima, _ := prognoza.NacrtSnijegaIz(c.db); ima {
+		out = append(out, slices.Collect(maps.Keys(n.Postavke.PoSlivu))...)
+	}
+	return out
+}
+
 // poSlivuIzObrasca čita tablicu „Po međuslivu”: polja <ključ>_<međusliv>
 // (prognoza.PoljaSliva). Prazno polje vrijedi kao zajednička vrijednost.
 func poSlivuIzObrasca(f url.Values) (map[string]prognoza.PostavkeSliva, error) {
@@ -450,6 +492,9 @@ func (h *PrognozeHandler) izvrsiRadnjuSnijega(r *http.Request, u UrednikSnijega)
 	}
 	p, err := postavkeSnijegaIzObrasca(r.PostForm)
 	if err != nil {
+		return "", err
+	}
+	if err := h.provjeriSlivove(r, p); err != nil {
 		return "", err
 	}
 	return "Nacrt postavki snijega je spremljen. Prognoza se ne mijenja dok se ne isproba i primijeni.", u.SpremiSnijeg(p, tko)

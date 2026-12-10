@@ -15,23 +15,28 @@ func vrijednostSliva(v float64) *float64 { return &v }
 // Kartica ima tablicu „Po međuslivu”: stupac za svako polje, redak za svaki
 // međusliv dnevne prognoze iz registra, vrijednost iz nacrta i zajedničku
 // vrijednost blijedo u praznom polju. Međusliv s postavkama kojeg registar
-// nema ostaje u tablici, a međusliv izvan prognoze je nema.
+// nema ili ga model ne koristi ostaje u tablici s napomenom, a međusliv izvan
+// prognoze bez postavki je nema.
 func TestTablicaPoSlivuNaKarticiSnijega(t *testing.T) {
 	nacrt := prognoza.PostavkeSnijega{Ukljucen: true, Topljenje: 3, Prag: 0.5, PoSlivu: map[string]prognoza.PostavkeSliva{
-		"K": {Prag: vrijednostSliva(2), Gradijent: vrijednostSliva(0.8)}, "Z": {Topljenje: vrijednostSliva(4)}}}
+		"K": {Prag: vrijednostSliva(2), Gradijent: vrijednostSliva(0.8)}, "Z": {Topljenje: vrijednostSliva(4)}, "Y": {Prag: vrijednostSliva(1)}}}
 	h, _ := rukovateljSnijega(t, &prognoza.NacrtSnijega{Postavke: nacrt})
 	h.SetSlivovi(func(context.Context) []models.Sliv {
-		return []models.Sliv{{Oznaka: "A", Naziv: "Gornji tok"}, {Oznaka: "K", Naziv: "Alpski međusliv"}, {Oznaka: "X", Naziv: "Izvan prognoze"}}
+		return []models.Sliv{{Oznaka: "A", Naziv: "Gornji tok"}, {Oznaka: "K", Naziv: "Alpski međusliv"}, {Oznaka: "X", Naziv: "Izvan prognoze"}, {Oznaka: "Y", Naziv: "Napušteni"}}
 	})
 	admin := &models.UserPermissions{IsGlobalAdmin: true}
 	html := stranicaPostavki(t, h, admin)
 	redom(t, html, "Po međuslivu", `<th scope="col">Temperatura topljenja`, `<th scope="col">Brzina topljenja`, `<th scope="col">Gradijent temperature`,
-		"<b>A</b> · Gornji tok", `name="prag_A" value="" placeholder="0,5"`, `name="topljenje_A" value="" placeholder="3"`,
+		`<b>A</b><span class="snijeg-sliv-naziv"> · Gornji tok`, `name="prag_A" value="" placeholder="0,5"`, `name="topljenje_A" value="" placeholder="3"`,
 		`name="gradijent_A" value="" placeholder="0"`,
-		"<b>K</b> · Alpski međusliv", `name="prag_K" value="2"`, `name="gradijent_K" value="0.8"`,
-		`name="topljenje_Z" value="4"`)
-	if n := strings.Count(html, `max="1" step="0.01"`); n != 3 {
-		t.Errorf("polja gradijenta s granicom: %d, želim 3", n)
+		`<b>K</b><span class="snijeg-sliv-naziv"> · Alpski međusliv`, `name="prag_K" value="2"`, `name="gradijent_K" value="0.8"`,
+		`<b>Y</b><span class="snijeg-sliv-naziv"> · Napušteni</span><small class="snijeg-sliv-izvan">ne ulazi u prognozu</small>`,
+		`name="prag_Y" value="1"`, `<b>Z</b><small class="snijeg-sliv-izvan">ne ulazi u prognozu</small>`, `name="topljenje_Z" value="4"`)
+	if n := strings.Count(html, `max="1" step="0.01"`); n != 4 {
+		t.Errorf("polja gradijenta s granicom: %d, želim 4", n)
+	}
+	if n := strings.Count(html, `class="snijeg-sliv-izvan"`); n != 2 {
+		t.Errorf("napomena „ne ulazi u prognozu”: %d, želim 2 (Y i Z)", n)
 	}
 	if strings.Contains(html, "prag_X") {
 		t.Error("međusliv izvan dnevne prognoze ima redak")
@@ -49,6 +54,9 @@ func TestTablicaPoSlivuNaKarticiSnijega(t *testing.T) {
 // ne pamte, a broj izvan granica ili riječ se ne spremaju.
 func TestPoSlivuIzObrascaSnijega(t *testing.T) {
 	h, u := rukovateljSnijega(t, nil)
+	h.SetSlivovi(func(context.Context) []models.Sliv {
+		return []models.Sliv{{Oznaka: "A"}, {Oznaka: "B"}, {Oznaka: "K"}, {Oznaka: "L"}, {Oznaka: "X"}}
+	})
 	admin := &models.UserPermissions{IsGlobalAdmin: true}
 	polja := func(par ...string) url.Values {
 		f := url.Values{"radnja": {"spremi"}, "ukljucen": {"1"}, "topljenje": {"3"}, "prag": {"0"}}
@@ -72,6 +80,7 @@ func TestPoSlivuIzObrascaSnijega(t *testing.T) {
 		{"gradijent_K", "1,5", "Gradijent temperature za K mora biti od 0 do 1 °C na 100 m"},
 		{"prag_A", "4", "Temperatura topljenja za A mora biti od −2 do 3 °C"},
 		{"topljenje_B", "9", "Brzina topljenja za B mora biti od 1 do 8 mm vode po °C na dan"},
+		{"prag_Z", "1", "Međusliva Z nema u registru"},
 	} {
 		if l := porukaSnijega(t, posaljiSnijeg(h, polja(s.polje, s.vrijednost), admin)); !strings.Contains(l, "error="+s.zeli) {
 			t.Errorf("%s=%s: %q, želim %q", s.polje, s.vrijednost, l, s.zeli)
@@ -92,5 +101,20 @@ func TestOpisPoSlivu(t *testing.T) {
 	}
 	if got := opisPoSlivu(prognoza.PostavkeSnijega{}); got != "" {
 		t.Errorf("bez postavki po međuslivu %q", got)
+	}
+}
+
+// Međusliv kojeg registar više nema, a nacrt ga ima, smije se spremiti
+// ponovno, da se postavke ne izgube.
+func TestPoSlivuIzNacrtaBezRegistra(t *testing.T) {
+	nacrt := prognoza.PostavkeSnijega{Ukljucen: true, Topljenje: 3, PoSlivu: map[string]prognoza.PostavkeSliva{"Z": {Prag: vrijednostSliva(1)}}}
+	h, u := rukovateljSnijega(t, &prognoza.NacrtSnijega{Postavke: nacrt})
+	admin := &models.UserPermissions{IsGlobalAdmin: true}
+	f := url.Values{"radnja": {"spremi"}, "ukljucen": {"1"}, "topljenje": {"3"}, "prag": {"0"}, "prag_Z": {"1,5"}}
+	if l := porukaSnijega(t, posaljiSnijeg(h, f, admin)); strings.Contains(l, "error=") {
+		t.Fatalf("spremanje međusliva iz nacrta: %q", l)
+	}
+	if len(u.postavke) != 1 || *u.postavke[0].PoSlivu["Z"].Prag != 1.5 {
+		t.Errorf("postavke: %+v", u.postavke)
 	}
 }

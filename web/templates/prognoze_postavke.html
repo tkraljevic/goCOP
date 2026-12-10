@@ -89,7 +89,7 @@
             <tbody>
             {{range .Redovi}}
               <tr>
-                <th scope="row"><b>{{.Sliv}}</b>{{if .Naziv}} · {{.Naziv}}{{end}}</th>
+                <th scope="row"><b>{{.Sliv}}</b>{{if .Naziv}}<span class="snijeg-sliv-naziv"> · {{.Naziv}}</span>{{end}}{{if .IzvanPrognoze}}<small class="snijeg-sliv-izvan">ne ulazi u prognozu</small>{{end}}</th>
                 {{range .Polja}}<td><input type="number" class="snijeg-sliv-unos" name="{{.Ime}}" value="{{.Vrijednost}}" placeholder="{{.Zajednicka}}" min="{{.Najmanje}}" max="{{.Najvise}}" step="{{.Korak}}" inputmode="decimal" aria-label="{{.Oznaka}}"></td>{{end}}
               </tr>
             {{end}}
