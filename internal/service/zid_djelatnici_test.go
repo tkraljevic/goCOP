@@ -205,8 +205,8 @@ func TestOdlazakIzSluzbeDosegIUprava(t *testing.T) {
 	d := noviDjelatniciZaZid(t)
 	u := d.noviVodocuvar(t)
 	c, b := "C", "B"
-	upravaC, err := d.usluga.CreateUser(d.admin, service.CreateUserRequest{Username: "rkovac", Password: "privremena-lozinka", FullName: "Rade Kovač",
-		OrgType: models.OrgHrvatskeVode, Email: "rade.kovac@voda.hr", Role: models.RoleSectorLeader, ScopeType: models.ScopeSector, SectorID: &c})
+	upravaC, err := d.usluga.CreateUser(d.admin, service.CreateUserRequest{Username: "iivic", Password: "privremena-lozinka", FullName: "Ivo Ivić",
+		OrgType: models.OrgHrvatskeVode, Email: "ivo.ivic@voda.hr", Role: models.RoleSectorLeader, ScopeType: models.ScopeSector, SectorID: &c})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -218,8 +218,8 @@ func TestOdlazakIzSluzbeDosegIUprava(t *testing.T) {
 		t.Error("uprava sektora C zabilježila je odlazak vodočuvara iz sektora B")
 	}
 
-	sef, err := d.usluga.CreateUser(d.admin, service.CreateUserRequest{Username: "sbaric", Password: "privremena-lozinka", FullName: "Stipe Barić",
-		OrgType: models.OrgHrvatskeVode, Email: "stipe.baric@voda.hr", Role: models.RoleSectorLeader, ScopeType: models.ScopeSector, SectorID: &b})
+	sef, err := d.usluga.CreateUser(d.admin, service.CreateUserRequest{Username: "pperic", Password: "privremena-lozinka", FullName: "Pero Perić",
+		OrgType: models.OrgHrvatskeVode, Email: "pero.peric@voda.hr", Role: models.RoleSectorLeader, ScopeType: models.ScopeSector, SectorID: &b})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -228,7 +228,7 @@ func TestOdlazakIzSluzbeDosegIUprava(t *testing.T) {
 		t.Fatal(err)
 	}
 	err = d.usluga.OdlazakIzSluzbe(d.admin, service.OdlazakRequest{UserID: sef.ID, Razlog: models.OdlazakMirovina, TudjimOcima: true})
-	if err == nil || !strings.Contains(err.Error(), "ne možete opozvati") {
+	if err == nil || !strings.Contains(err.Error(), "ne možeš opozvati") {
 		t.Errorf("tuđim očima odlazak uprave: %v", err)
 	}
 }

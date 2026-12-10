@@ -148,9 +148,9 @@ func TestSpremiFirmuNeispravanUlaz(t *testing.T) {
 		{"nepostojeći sektor", firmeGlobalni, models.Contractor{Name: "Primjergradnja"}, []models.ContractorAssignment{uSektoru(" x ")}, `sektor "X" ne postoji`},
 		{"prazan sektor", firmeGlobalni, models.Contractor{Name: "Primjergradnja"}, []models.ContractorAssignment{{}}, `sektor "" ne postoji`},
 		{"bez mjesta rada", firmeSektorF, models.Contractor{Name: "Primjergradnja"}, nil, "dopušten je samo globalnom administratoru"},
-		{"tuđi sektor", firmeSektorF, models.Contractor{Name: "Primjergradnja"}, []models.ContractorAssignment{uSektoru("F"), uSektoru("E")}, "samo za sektor ili branjeno područje koje vodite"},
-		{"tuđe područje", firmePodrucje41, models.Contractor{Name: "Primjergradnja"}, []models.ContractorAssignment{uPodrucju(41), uPodrucju(42)}, "samo za sektor ili branjeno područje koje vodite"},
-		{"cijeli sektor uprave područja", firmePodrucje41, models.Contractor{Name: "Primjergradnja"}, []models.ContractorAssignment{uSektoru("F")}, "samo za sektor ili branjeno područje koje vodite"},
+		{"tuđi sektor", firmeSektorF, models.Contractor{Name: "Primjergradnja"}, []models.ContractorAssignment{uSektoru("F"), uSektoru("E")}, "samo za sektor ili branjeno područje koje vodiš"},
+		{"tuđe područje", firmePodrucje41, models.Contractor{Name: "Primjergradnja"}, []models.ContractorAssignment{uPodrucju(41), uPodrucju(42)}, "samo za sektor ili branjeno područje koje vodiš"},
+		{"cijeli sektor uprave područja", firmePodrucje41, models.Contractor{Name: "Primjergradnja"}, []models.ContractorAssignment{uSektoru("F")}, "samo za sektor ili branjeno područje koje vodiš"},
 		{"nepostojeća firma", firmeSektorF, models.Contractor{ID: "nema-je", Name: "Primjergradnja"}, []models.ContractorAssignment{uSektoru("F")}, "firma ne postoji"},
 	} {
 		c := s.c

@@ -55,7 +55,7 @@ func (p povezivostCvora) upozorenja() []string {
 	return nil
 }
 
-// WebSyncPrikaz je dio kartice Ovaj čvor kad je WEB sync isključen nakon
+// WebSyncPrikaz je dio kartice Ovo računalo kad je WEB sync isključen nakon
 // padova
 type WebSyncPrikaz struct {
 	UkljucujeSe bool
@@ -92,5 +92,5 @@ func (s *Server) handleUkljuciWebSync(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	log.Printf("povezivost: WEB sync ponovno uključio %s s %s; vrijedi od idućeg pokretanja", korisnikZahtjeva(r), klijentIz(r))
-	redirectWith(w, r, "/settings#web-sync-padovi", "success", "WEB sync se ponovno uključuje idućim pokretanjem čvora.")
+	redirectWith(w, r, "/settings#web-sync-padovi", "success", "WEB sync se ponovno uključuje idućim pokretanjem programa.")
 }

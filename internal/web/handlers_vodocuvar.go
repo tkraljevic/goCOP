@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html/template"
 	"net/http"
@@ -531,13 +532,13 @@ func (h *VodocuvarHandler) HandleSpremi(w http.ResponseWriter, r *http.Request) 
 		}
 		poruka := "List " + strconv.Itoa(l.Broj) + " je potpisan i predan; čeka ovjeru rukovoditelja."
 		if potpisnik != nil {
-			poruka = "List " + strconv.Itoa(l.Broj) + " je elektronički potpisan vašim ključem i predan; čeka ovjeru rukovoditelja."
+			poruka = "List " + strconv.Itoa(l.Broj) + " je elektronički potpisan tvojim ključem i predan; čeka ovjeru rukovoditelja."
 		}
 		// zadatak koji je već zaključio drugi list javlja se uz predaju
 		redirectWith(w, r, "/vodocuvar/"+l.ID, "success", strings.TrimSpace(poruka+" "+napomena))
 		return
 	}
-	redirectWith(w, r, "/vodocuvar/"+l.ID, "success", "List je spremljen; predajte ga kad je dan gotov.")
+	redirectWith(w, r, "/vodocuvar/"+l.ID, "success", "List je spremljen; predaj ga kad je dan gotov.")
 }
 
 // HandleRadnja: ovjeri, parafiraj ili obriši
@@ -553,17 +554,11 @@ func (h *VodocuvarHandler) HandleRadnja(w http.ResponseWriter, r *http.Request) 
 	poruka := ""
 	switch r.FormValue("radnja") {
 	case "ovjeri":
-		var potpisnik *potpis.Potpisnik
-		if potpisnik, err = h.potpisnikZa(r, u, r.FormValue("lozinka")); err != nil {
-			break
-		}
-		var l *models.VodocuvarskiList
-		if l, err = s.Ovjeri(r.Context(), perms, u, id, r.FormValue("umjesto") == "1"); err == nil {
-			err = h.izvornikOvjere(r.Context(), s, perms, l, potpisnik)
-		}
-		poruka = "List je ovjeren."
-		if potpisnik != nil {
-			poruka = "List je ovjeren i elektronički potpisan vašim ključem."
+		poruka, err = h.ovjeriList(r, s, perms, u, id)
+		if errors.Is(err, service.ErrListVecOvjeren) {
+			// list je već ovjeren: samo obavijest, izvornik se ne dira
+			redirectWith(w, r, natrag, "success", err.Error())
+			return
 		}
 	case "parafiraj":
 		if !h.pristup(w, u) {
@@ -585,6 +580,26 @@ func (h *VodocuvarHandler) HandleRadnja(w http.ResponseWriter, r *http.Request) 
 	redirectWith(w, r, natrag, "success", poruka)
 }
 
+// ovjeriList ovjerava list i upisuje ovjeru u izvornik, a vraća poruku za
+// stranicu. Za već ovjeren list vraća ErrListVecOvjeren i ništa ne mijenja.
+func (h *VodocuvarHandler) ovjeriList(r *http.Request, s *service.VodocuvarService, perms *models.UserPermissions, u *models.User, id string) (string, error) {
+	potpisnik, err := h.potpisnikZa(r, u, r.FormValue("lozinka"))
+	if err != nil {
+		return "", err
+	}
+	l, err := s.Ovjeri(r.Context(), perms, u, id, r.FormValue("umjesto") == "1")
+	if err != nil {
+		return "", err
+	}
+	if err := h.izvornikOvjere(r.Context(), s, perms, l, potpisnik); err != nil {
+		return "", err
+	}
+	if potpisnik != nil {
+		return "List je ovjeren i elektronički potpisan tvojim ključem.", nil
+	}
+	return "List je ovjeren.", nil
+}
+
 // HandleUpis upisuje bilješku rukovoditelja u dnevnik vodočuvara
 func (h *VodocuvarHandler) HandleUpis(w http.ResponseWriter, r *http.Request) {
 	u, perms, _ := h.base(r)
@@ -598,7 +613,7 @@ func (h *VodocuvarHandler) HandleUpis(w http.ResponseWriter, r *http.Request) {
 		redirectWith(w, r, natrag, "error", err.Error())
 		return
 	}
-	redirectWith(w, r, "/vodocuvar/"+l.ID, "success", "Upis je u dnevniku, "+naListu(l)+", s vašim imenom i vremenom.")
+	redirectWith(w, r, "/vodocuvar/"+l.ID, "success", "Upis je u dnevniku, "+naListu(l)+", s tvojim imenom i vremenom.")
 }
 
 // naListu kaže na koji je list upisano: s brojem, na prenesen list, koji broj
@@ -635,7 +650,7 @@ func (h *VodocuvarHandler) HandleZadatak(w http.ResponseWriter, r *http.Request)
 	if !z.Za.IsZero() {
 		kad = "na listu za " + z.Za.Format("02.01.2006.")
 	}
-	redirectWith(w, r, natrag, "success", "Zadatak je zadan; pojavit će se "+kad+" pod naredbama, s vašim imenom, dok ga vodočuvar ne obavi ("+z.Tekst+").")
+	redirectWith(w, r, natrag, "success", "Zadatak je zadan; pojavit će se "+kad+" pod naredbama, s tvojim imenom, dok ga vodočuvar ne obavi ("+z.Tekst+").")
 }
 
 // SetKarta daje rukovatelju postavke karte, za obuhvat obilaska u ispisu
@@ -885,7 +900,7 @@ func (h *VodocuvarHandler) HandleKoordinatePodrucja(w http.ResponseWriter, r *ht
 				time.Sleep(1100 * time.Millisecond) // OpenStreetMap traži najviše jedan upit u sekundi
 			}
 		}
-		poruka := fmt.Sprintf("Koordinate su nađene za %d %s po mjestu ispostave; provjerite ih na obrascu područja.", n, models.UzBrojHR(n, "područje", "područja", "područja"))
+		poruka := fmt.Sprintf("Koordinate su nađene za %d %s po mjestu ispostave; provjeri ih na obrascu područja.", n, models.UzBrojHR(n, "područje", "područja", "područja"))
 		if len(greske) > 0 {
 			zad.Odrediste = "/organizacija?" + url.Values{"error": {poruka + " Nije nađeno za: " + strings.Join(greske, ", ")}}.Encode()
 		} else {

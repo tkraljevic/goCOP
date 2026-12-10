@@ -105,7 +105,7 @@ func iscrtajPrijavu(t *template.Template, w http.ResponseWriter, ime string, pod
 
 // porukaStareLozinke odbija prijavu starom zajedničkom početnom lozinkom,
 // odakle god stigla
-const porukaStareLozinke = "Ovaj račun još ima staru zajedničku lozinku i zato je zaključan. Zamolite administratora da vam poništi lozinku i preda novu privremenu. Ako ste vi jedini administrator, na računalu na kojem goCOP radi pokrenite gocop -ponisti-lozinku sa svojim korisničkim imenom."
+const porukaStareLozinke = "Ovaj račun još ima staru zajedničku lozinku i zato je zaključan. Zamoli administratora da ti poništi lozinku i preda novu privremenu. Ako si ti jedini administrator, na računalu na kojem goCOP radi pokreni gocop -ponisti-lozinku sa svojim korisničkim imenom."
 
 // SetAdminContact daje rukovatelju izvor kontakta glavnog administratora
 func (h *AuthHandler) SetAdminContact(f func() (name, phone, email string, ok bool)) {
@@ -177,7 +177,7 @@ func (h *AuthHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
 	// provjere lozinke, pa ni istodobni zahtjevi ne prolaze granicu.
 	if ok, wait := h.limiter.Rezerviraj(keys...); !ok {
 		minutes := int(wait.Minutes()) + 1
-		h.prikaziPrijavu(w, r, http.StatusTooManyRequests, fmt.Sprintf("Previše neuspjelih pokušaja prijave. Pokušajte ponovno za %d min.", minutes))
+		h.prikaziPrijavu(w, r, http.StatusTooManyRequests, fmt.Sprintf("Previše neuspjelih pokušaja prijave. Pokušaj ponovno za %d min.", minutes))
 		return
 	}
 
@@ -324,7 +324,7 @@ func (h *AuthHandler) HandleChangePassword(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	redirectWith(w, r, returnURL, "success", "Lozinka je uspješno promijenjena! Ako ste ovdje spremili lozinku e-pošte tvrtke, upišite je ponovno (Profil › E-pošta tvrtke).")
+	redirectWith(w, r, returnURL, "success", "Lozinka je uspješno promijenjena! Ako je ovdje bila spremljena lozinka e-pošte tvrtke, upiši je ponovno (Profil › E-pošta tvrtke).")
 }
 
 // HandleViewAs pokreće pregled programa očima odabranog djelatnika

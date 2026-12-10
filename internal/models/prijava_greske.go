@@ -110,6 +110,16 @@ type PrijavaGreske struct {
 	// Slike tada više nema, pa je nijedno računalo ne smije tražiti.
 	SlikaIstekla bool `json:"slika_istekla,omitempty"`
 
+	// Uvrštavanje pitanja u Najčešća pitanja u Pomoći. Polja su na vrhu zapisa,
+	// pa ih stariji program pri izmjeni prijave prepiše iz prethodne verzije.
+	// Kad se pitanje povuče, UPomoci postane false, a ostalo ostaje.
+	UPomoci         bool      `json:"u_pomoci,omitempty"`
+	PitanjeZaObjavu string    `json:"pitanje_za_objavu,omitempty"`
+	OdgovorZaObjavu string    `json:"odgovor_za_objavu,omitempty"` // kopija zadnjeg odgovora pri uvrštavanju
+	TemaObjave      string    `json:"tema_objave,omitempty"`
+	Objavio         string    `json:"objavio,omitempty"`
+	ObjavljenoAt    time.Time `json:"objavljeno_at,omitzero"`
+
 	// Odgovori se ne spremaju uz prijavu; puni ih čitanje, redom kojim su nastali
 	Odgovori []OdgovorNaPrijavu `json:"-"`
 	// PorukaPoslana je kad je ovo računalo javilo prijavu e-poštom; ne putuje
@@ -196,9 +206,10 @@ func (p *PrijavaGreske) PorukaKad() string {
 }
 
 // SlikaUklonjenaU javlja je li slika u tom trenutku za brisanje. Svako računalo
-// to računa samo, iz stanja i vremena koja je prijava donijela razmjenom. Prijava
-// se mijenja samo uz promjenu stanja (odgovor je zaseban zapis), pa je UpdatedAt
-// riješene prijave trenutak kad je riješena, a vraćena prijava izlazi iz roka.
+// to računa samo, iz stanja i vremena koja je prijava donijela razmjenom.
+// UpdatedAt se mijenja samo uz promjenu stanja (odgovor je zaseban zapis, a
+// uvrštavanje u Pomoć ga ne dira), pa je UpdatedAt riješene prijave trenutak kad
+// je riješena, a vraćena prijava izlazi iz roka.
 // Zato brisanje ne treba novu verziju i ne putuje među računalima.
 func (p *PrijavaGreske) SlikaUklonjenaU(sad time.Time) bool {
 	if p.SlikaOtisak == "" {
@@ -372,15 +383,21 @@ func OcistiGreske(greske []string) []string {
 	}
 	var ciste []string
 	for _, g := range greske {
-		g = nositeljUGresci.ReplaceAllString(g, "Bearer …")
-		g = osjetljivoUGresci.ReplaceAllString(g, "$1=…")
-		g = upitUAdresi.ReplaceAllString(g, "")
-		g = ogranici(jedanRedak(g), najviseJedneGreske)
-		if g != "" {
+		if g = OcistiRedak(g); g != "" {
 			ciste = append(ciste, g)
 		}
 	}
 	return ciste
+}
+
+// OcistiRedak je jedan redak greške ili dnevnika bez tajni: nositelj
+// (Bearer), vrijednost uz ključ, token, lozinku i slično te upit iz adrese
+// su uklonjeni, a redak je skraćen
+func OcistiRedak(g string) string {
+	g = nositeljUGresci.ReplaceAllString(g, "Bearer …")
+	g = osjetljivoUGresci.ReplaceAllString(g, "$1=…")
+	g = upitUAdresi.ReplaceAllString(g, "")
+	return ogranici(jedanRedak(g), najviseJedneGreske)
 }
 
 // OcistiTekst miče upravljačke znakove osim novog retka i razmake s rubova
@@ -393,4 +410,47 @@ func OcistiTekst(s string) string {
 		return r
 	}, s)
 	return strings.TrimSpace(s)
+}
+
+// NajvisePitanjaZaObjavu je najdulje pitanje kakvo stoji u Najčešćim pitanjima
+const NajvisePitanjaZaObjavu = 500
+
+// TemaPitanja je jedno poglavlje Pomoći pod kojim pitanje stoji u Najčešćim
+// pitanjima. Oznaka je ista kao tema u pitanjima za učenje pomoćnika.
+type TemaPitanja struct {
+	Oznaka, Naziv string
+}
+
+// TemePitanja su poglavlja Pomoći redom kojim stoje u Pomoći (Odluke
+// (1. 12. 2026.), 2)
+var TemePitanja = []TemaPitanja{
+	{"naslovna", "Naslovna"}, {"ocitanja", "Očitanja"}, {"prognoza", "Prognoze"}, {"dokumenti", "Dokumenti"},
+	{"karte", "Karta"}, {"registri", "Registri"}, {"sredstva", "Sredstva"}, {"djelatnici", "Djelatnici i dežurstva"},
+	{"profil", "Profil"}, {"administracija", "Administracija"}, {"ostalo", "Ostalo"},
+}
+
+// JeTemaPitanja javlja je li oznaka jedna od tema Najčešćih pitanja
+func JeTemaPitanja(oznaka string) bool {
+	for _, t := range TemePitanja {
+		if t.Oznaka == oznaka {
+			return true
+		}
+	}
+	return false
+}
+
+// ZadnjiOdgovor je tekst zadnjeg odgovora; prazan kad odgovora nema
+func (p *PrijavaGreske) ZadnjiOdgovor() string {
+	if len(p.Odgovori) == 0 {
+		return ""
+	}
+	return p.Odgovori[len(p.Odgovori)-1].Tekst
+}
+
+// ObjavljenoKad je dan uvrštavanja riječima; prazno kad pitanje nije uvršteno
+func (p *PrijavaGreske) ObjavljenoKad() string {
+	if p.ObjavljenoAt.IsZero() {
+		return ""
+	}
+	return p.ObjavljenoAt.In(Zagreb).Format("2. 1. 2006.")
 }

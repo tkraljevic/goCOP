@@ -29,10 +29,10 @@ func TestNajboljiKontaktIzAdresara(t *testing.T) {
 			{Ime: "Ivo Ivić", Email: "ivo.ivic@voda.hr"},
 			{Ime: "ANIĆ, ANA MARIJA", Email: "ana.anic@voda.hr"},
 		}, "ana.anic@voda.hr", false},
-		{"ime bez dijakritike i s točkom", models.User{FullName: "Đuro Šoić Žužić"}, []posta.Kontakt{
-			{Ime: "zuzic. djuro soic", Email: "krivi@voda.hr"},
-			{Ime: "Zuzic Duro Soic", Email: "duro.zuzic@voda.hr"},
-		}, "duro.zuzic@voda.hr", false},
+		{"ime bez dijakritike i s točkom", models.User{FullName: "Đuro Šurić Žurić"}, []posta.Kontakt{
+			{Ime: "zuric. djuro suric", Email: "krivi@voda.hr"},
+			{Ime: "Zuric Duro Suric", Email: "duro.zuric@voda.hr"},
+		}, "duro.zuric@voda.hr", false},
 		{"dvije istoimene osobe", bezAdrese, []posta.Kontakt{
 			{Ime: "Ana-Marija Anić", Email: "ana.anic@voda.hr"},
 			{Ime: "Anić Ana Marija", Email: "ana.anic2@voda.hr"},

@@ -41,7 +41,7 @@ func TestOvjeriOdbijaIPrihvaca(t *testing.T) {
 	ctx := context.Background()
 	pero := vdVodocuvar()
 	ana, anaPrava := vdOsoba("Ana Anić", models.RoleAreaLeader, 1)
-	_, ivoPrava := vdOsoba("Ivo Ivić", models.RoleWaterGuard, 1)
+	ivo, ivoPrava := vdOsoba("Ivo Ivić", models.RoleWaterGuard, 1)
 	nastao := danKnjige2026(time.October, 1).Add(7 * time.Hour)
 
 	if _, err := o.vs.Ovjeri(ctx, anaPrava, ana, uuid.NewString(), false); err == nil || !strings.Contains(err.Error(), "ne postoji") {
@@ -70,11 +70,30 @@ func TestOvjeriOdbijaIPrihvaca(t *testing.T) {
 	if iz, err := o.repo.Get(ctx, predan.ID); err != nil || iz == nil || !iz.Potvrden() || iz.Potvrdio != "Ana Anić" {
 		t.Errorf("ovjera nije spremljena: %+v", iz)
 	}
-	// druga ovjera iste osobe vraća list kakav jest; ponovni poziv osobe
-	// bez prava namjerno se ne provjerava dok se ne odluči kako treba
-	drugi, err := o.vs.Ovjeri(ctx, anaPrava, ana, predan.ID, false)
-	if err != nil || drugi.Potvrdio != "Ana Anić" || !drugi.PotvrdenoAt.Equal(*l.PotvrdenoAt) {
-		t.Errorf("ponovna ovjera: %+v, %v", drugi, err)
+	// Ovjeren list se ne ovjerava ponovno: ni ista osoba (dvostruki klik)
+	// ni druga osoba s pravom ovjere. Obje dobiju posebnu grešku s imenom i
+	// vremenom prve ovjere, bez lista, pa rukovatelj ne dopisuje novu ovjeru
+	// u izvornik. Osoba bez prava ovjere dobiva svoju poruku.
+	iva, ivaPrava := vdOsoba("Iva Ivić", models.RoleAreaDeputy, 1)
+	prva := "Ana Anić, " + l.PotvrdenoAt.In(models.Zagreb).Format("2. 1. 2006. u 15:04")
+	for _, tko := range []struct {
+		u     *models.User
+		prava *models.UserPermissions
+	}{{ana, anaPrava}, {iva, ivaPrava}} {
+		drugi, err := o.vs.Ovjeri(ctx, tko.prava, tko.u, predan.ID, false)
+		if !errors.Is(err, ErrListVecOvjeren) || drugi != nil {
+			t.Errorf("ponovna ovjera (%s): %+v, %v", tko.u.FullName, drugi, err)
+			continue
+		}
+		if !strings.Contains(err.Error(), prva) || !strings.Contains(err.Error(), "Ništa nije promijenjeno") {
+			t.Errorf("poruka ponovne ovjere (%s): %q", tko.u.FullName, err)
+		}
+	}
+	if _, err := o.vs.Ovjeri(ctx, ivoPrava, ivo, predan.ID, false); !errors.Is(err, ErrUnauthorized) {
+		t.Errorf("ponovna ovjera osobe bez prava: %v", err)
+	}
+	if iz, err := o.repo.Get(ctx, predan.ID); err != nil || iz == nil || iz.PotvrdioID != ana.ID.String() || !iz.PotvrdenoAt.Equal(*l.PotvrdenoAt) {
+		t.Errorf("ponovna ovjera promijenila je list: %+v, %v", iz, err)
 	}
 }
 
@@ -238,7 +257,7 @@ func TestZadajZadatakOdbija(t *testing.T) {
 		za                      time.Time
 		poruka                  string
 	}{
-		{"prazan tekst", pero.ID.String(), "   ", time.Time{}, "upišite zadatak"},
+		{"prazan tekst", pero.ID.String(), "   ", time.Time{}, "upiši zadatak"},
 		{"prošli dan", pero.ID.String(), "obići nasip", time.Date(2020, time.January, 1, 0, 0, 0, 0, models.Zagreb), "prošli dan"},
 		{"predaleko unaprijed", pero.ID.String(), "obići nasip", time.Date(2100, time.January, 1, 0, 0, 0, 0, models.Zagreb), "najviše 30 dana"},
 		{"kriva oznaka", "nije-oznaka", "obići nasip", time.Time{}, "nepoznat vodočuvar"},

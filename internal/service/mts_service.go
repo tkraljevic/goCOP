@@ -107,13 +107,16 @@ func (s *MtsService) SpremiVrstu(ctx context.Context, v *models.VrstaSredstva) e
 	if v.ID == "" {
 		v.ID = models.OznakaSredstva(v.Naziv)
 		if v.ID == "" {
-			return errors.New("Iz naziva se ne može složiti oznaka; upišite je ručno.")
+			return errors.New("Iz naziva se ne može složiti oznaka; upiši je ručno.")
 		}
 		if postoji, err := s.repo.GetVrsta(ctx, v.ID); err != nil {
 			return err
 		} else if postoji != nil {
 			return fmt.Errorf("Vrsta s oznakom %s već postoji.", v.ID)
 		}
+	}
+	if err := s.provjeriGasenje(ctx, v); err != nil {
+		return err
 	}
 	return s.repo.SaveVrsta(ctx, v)
 }
@@ -191,9 +194,10 @@ func (s *MtsService) BrojSkladista(ctx context.Context) (int, error) {
 
 // StanjeSkladista slaže stanje jednog skladišta po vrstama, redom popisa.
 // Vrste kojih nema ostaju u popisu s nulom: popis koji ide Glavnom centru
-// mora imati sve retke, i kad su prazni.
+// mora imati sve retke, i kad su prazni. Ugašena vrsta ulazi samo kad je
+// u skladištu još ima.
 func (s *MtsService) StanjeSkladista(ctx context.Context, skladisteID string, naDan *time.Time) ([]models.StanjeVrste, error) {
-	vrste, err := s.repo.ListVrste(ctx, false)
+	vrste, err := s.repo.ListVrste(ctx, true)
 	if err != nil {
 		return nil, err
 	}
@@ -201,12 +205,12 @@ func (s *MtsService) StanjeSkladista(ctx context.Context, skladisteID string, na
 	if err != nil {
 		return nil, err
 	}
-	return slozi(vrste, stanja), nil
+	return bezPraznihUgasenih(slozi(vrste, stanja)), nil
 }
 
 // StanjeSektora zbraja sva skladišta sektora; prazan sektor znači sve
 func (s *MtsService) StanjeSektora(ctx context.Context, sektor string, naDan *time.Time) ([]models.StanjeVrste, error) {
-	vrste, err := s.repo.ListVrste(ctx, false)
+	vrste, err := s.repo.ListVrste(ctx, true)
 	if err != nil {
 		return nil, err
 	}
@@ -217,9 +221,10 @@ func (s *MtsService) StanjeSektora(ctx context.Context, sektor string, naDan *ti
 	out := slozi(vrste, stanja)
 	brojiSkladista(out, stanja)
 	if naDan != nil { // na dan se ne zna što je tada bilo na putu
-		return out, nil
+		return bezPraznihUgasenih(out), nil
 	}
-	return out, s.dodajNaPutu(ctx, out, sektor)
+	err = s.dodajNaPutu(ctx, out, sektor)
+	return bezPraznihUgasenih(out), err
 }
 
 // zbrojPoSkladistu zbraja oblike: vrsta → skladište → količina
@@ -349,7 +354,7 @@ func zbrojiZalihe(stanja []models.Stanje, vrstaID string, po map[string]*MjestoZ
 }
 
 // NaTerenu vraća što je izdano a nije vraćeno ni ugrađeno, po dionicama
-// jedne obrane
+// jedne obrane. Bez obrane redak jedne obrane nosi tu obranu.
 func (s *MtsService) NaTerenu(ctx context.Context, journalID, sektor string) ([]models.Stanje, error) {
 	stanja, err := s.repo.StanjeNaTerenu(ctx, journalID, sektor)
 	if err != nil {
@@ -360,6 +365,9 @@ func (s *MtsService) NaTerenu(ctx context.Context, journalID, sektor string) ([]
 		if st.Kolicina != 0 {
 			out = append(out, st)
 		}
+	}
+	if journalID == "" {
+		s.dodajObranu(ctx, out, sektor)
 	}
 	return out, s.dodajPodrijetlo(ctx, out, journalID, sektor)
 }
@@ -541,7 +549,8 @@ func (s *MtsService) Provedi(ctx context.Context, u *models.User, perms *models.
 	veza := uuid.New().String()
 	osnova.VezaID = veza
 
-	// mjesto na terenu, kad ga zahvat ima
+	// mjesto na terenu, kad ga zahvat ima; povrat i utrošak bez obrane
+	// dobivaju obranu robe koja ondje stoji
 	naTeren := z.AreaID > 0 || z.SectionCode != "" || z.StructureID != "" || strings.TrimSpace(z.Mjesto) != ""
 	var teren models.MjestoTerena
 	switch z.Vrsta {
@@ -549,10 +558,11 @@ func (s *MtsService) Provedi(ctx context.Context, u *models.User, perms *models.
 		naTeren = true
 	}
 	if naTeren {
-		if teren, err = s.mjestoTerena(ctx, z); err != nil {
+		if teren, err = s.terenZahvata(ctx, &z, sk.Sektor); err != nil {
 			return nil, err
 		}
 	}
+	osnova.JournalID = z.JournalID
 	naTerenu := func(p *models.Promet) {
 		p.SkladisteID = ""
 		p.AreaID, p.SectionCode, p.StructureID, p.Mjesto = teren.AreaID, teren.SectionCode, teren.StructureID, teren.Mjesto
@@ -569,7 +579,7 @@ func (s *MtsService) Provedi(ctx context.Context, u *models.User, perms *models.
 			if skladisteID == "" {
 				gdje = "na terenu"
 			}
-			return fmt.Errorf("%s stoji %s %s, a skida se %s — upišite prvo primku ili ispravite količinu.",
+			return fmt.Errorf("%s stoji %s %s, a skida se %s — upiši prvo primku ili ispravi količinu.",
 				gdje, kolicinaTekst(ima), vrsta.Jedinica, kolicinaTekst(treba))
 		}
 		return nil
@@ -847,7 +857,7 @@ func (s *MtsService) ZakljuciPopis(ctx context.Context, u *models.User, perms *m
 		return nil
 	}
 	if p.Prazan() {
-		return errors.New("Prazna inventura se ne zaključuje: upišite prebrojano stanje.")
+		return errors.New("Prazna inventura se ne zaključuje: upiši prebrojano stanje.")
 	}
 	// knjižno stanje se čita iznova u trenutku zaključenja: između sastavljanja
 	// i zaključenja mogao je netko upisati promet
@@ -973,7 +983,7 @@ func (s *MtsService) nemaNovijeZakljucene(ctx context.Context, p *models.Popis) 
 		}
 		if q.Zakljucen() {
 			// datum završava točkom, ona završava i rečenicu
-			return fmt.Errorf("Inventura na dan %s ne može se otključati: za isto skladište postoji novija zaključena inventura, na dan %s Najprije otključajte nju.",
+			return fmt.Errorf("Inventura na dan %s ne može se otključati: za isto skladište postoji novija zaključena inventura, na dan %s Najprije otključaj nju.",
 				p.Dan.Format("2. 1. 2006."), q.Dan.Format("2. 1. 2006."))
 		}
 	}
@@ -1223,7 +1233,7 @@ func (s *MtsService) ObrisiVrstu(ctx context.Context, id string) error {
 		return err
 	}
 	if prometa > 0 || popisa > 0 {
-		return fmt.Errorf("Vrsta „%s” se ne može ukloniti dok na nju pokazuju retci prometa ili inventure (redaka prometa: %d, inventura: %d); ugasite je umjesto toga.", v.Naziv, prometa, popisa)
+		return fmt.Errorf("Vrsta „%s” se ne može ukloniti dok na nju pokazuju retci prometa ili inventure (redaka prometa: %d, inventura: %d); ugasi je umjesto toga.", v.Naziv, prometa, popisa)
 	}
 	return s.repo.ArhivirajVrstu(ctx, v)
 }

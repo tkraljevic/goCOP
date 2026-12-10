@@ -169,7 +169,7 @@
         <h3 class="prog-naziv">{{if .URL}}<a href="{{.URL}}">{{.Naziv}}</a>{{else}}{{.Naziv}}{{end}}</h3>
         <div class="prog-opis">
           {{if .Voda}}{{.Voda}}{{if .Stacionaza}} · {{.Stacionaza}}{{end}}{{end}}{{if .TudjiSektor}} · <span class="prog-tudji-sektor" title="Letva pripada drugom sektoru; ovaj je sektor samo prati">{{.TudjiSektor}}</span>{{end}}
-          {{if .Racuna}}· računa se u {{if eq .Racuna "protok"}}protoku{{else}}vodostaju{{end}}
+          {{if .Racuna}}· računa se u {{if eq .Racuna "protok"}}protoku{{else}}vodostaju{{end}}{{if .Unatrag}}. {{.Unatrag}}{{end}}
           {{else if .NasVrh}}· vrh lanca; dalje od mjerenja ide po našem dnevnom modelu{{if .DnevniOpis}} ({{.DnevniOpis}}){{end}}
           {{else if .TudiVrh}}· vrh lanca; u ovom izdanju dalje od mjerenja ide po tuđoj prognozi
           {{else if .OperaterVrh}}· vrh lanca; dalje od mjerenja ide po modelu ispuštanja elektrane
@@ -184,6 +184,8 @@
       <div class="prog-sad">
         {{if .SadaCm}}<div class="prog-sad-cm">{{.SadaCm}} <span class="prog-jed">{{if .SadaJed}}{{.SadaJed}}{{else}}cm{{end}}</span></div>{{end}}
         {{if .SadaQ}}<div class="prog-druga">{{.SadaQ}} m³/s</div>{{end}}
+        {{if .SadaIzmjereno}}<div class="prog-druga">{{.SadaIzmjereno}}</div>{{end}}
+        {{if .SadaIzracunato}}<div class="prog-druga" title="Letva u satu izdanja još nije javila mjerenje. Ovaj broj je izračunat iz letvi uzvodno.">{{.SadaIzracunato}}</div>{{end}}
         {{if .ZadnjeMjerenje}}<div class="prog-druga">{{.ZadnjeMjerenje}}</div>{{end}}
         {{with .Prelazak}}<span class="prog-prelazak prelazak-{{.Razina}}"
           title="Prvi termin u kojem prognoza doseže višu fazu obrane nego sada">{{.Tekst}}</span>{{end}}
@@ -211,7 +213,7 @@
         {{if .Cm}}<div class="prog-vr">{{.Cm}}{{with .Oznaka}}{{if .Tekst}}<sup class="prog-oznaka{{if .Upozorenje}} prog-oznaka-satna{{end}}" title="{{.Naslov}}">{{.Tekst}}</sup>{{end}}{{end}}</div>
           {{if .Raspon}}<div class="prog-raspon">{{.Raspon}}</div>{{end}}
           {{if .Q}}<div class="prog-druga"{{if .QRaspon}} title="protok {{.QRaspon}} m³/s"{{end}}>{{.Q}} m³/s</div>{{end}}
-        {{else}}<div class="prog-vr prog-nema"{{if .BezDnevne}} title="Dnevne prognoze u ovom izdanju nema; satna ide do 96 h"{{end}}>—</div>{{end}}
+        {{else}}<div class="prog-vr prog-nema" title="{{.ZastoPrazno}}">—</div>{{end}}
         {{range .Tude}}<div class="prog-tuda prog-tuda-{{.Klasa}}" title="{{.Naslov}}">{{.Oznaka}} {{.Cm}}{{if .Raspon}} {{.Raspon}}{{end}}</div>{{end}}
       </div>
       {{end}}
@@ -457,7 +459,11 @@
         redci.push('<strong>' + niz.letve[naj] + '</strong> · ' + (panel.dataset.nula || 'zadnjih 30 dana') + ' ' + cm(niz.uob[naj]),
           (niz.dugi && niz.dugi[naj] ? 'uobičajeno (10 g.) ' + cm(niz.dugi[naj]) : '') + (niz.sv && niz.sv[naj] ? ' · SV ' + cm(niz.sv[naj]) : ''),
           '<span class="uzd-znak jutro"></span> jutro ' + cm(jutro));
-        if (sada !== null && sada !== undefined) { redci.push('sada ' + cm(sada) + ' · ' + odJutra(sada, jutro)); }
+        if (sada !== null && sada !== undefined) {
+          var kad = niz.sada_kad && niz.sada_kad[naj] ? ' (' + niz.sada_kad[naj] + ')' : '';
+          redci.push('sada ' + cm(sada) + kad + ' · ' + odJutra(sada, jutro));
+          if (niz.racun && niz.racun[naj]) { redci.push(niz.racun[naj]); }
+        }
         var cip = panel.querySelector('.uzd-cip[aria-current="true"]');
         var i = cip ? niz.sati.indexOf(Number(cip.dataset.doseg)) : -1;
         var v = i >= 0 ? niz.v[naj][i] : null;
@@ -503,12 +509,12 @@
 
     <dt>Raspon</dt>
     <dd>Voda ostaje u rasponu u {{.Udio}} % slučajeva, a u {{sub 100 .Udio}} % izađe iz njega, podjednako
-      iznad i ispod. Za odluku gledajte gornju granicu, ne samo sredinu.</dd>
+      iznad i ispod. Za odluku gledaj gornju granicu, ne samo sredinu.</dd>
 
     <dt>Boje</dt>
     <dd>Termin u boji faze obrane doseže prag, a s isprekidanim obrubom ga doseže tek gornjom granicom
       raspona. Termin pisan <span class="prog-slabija">svjetlije</span> nije bolji od zadnjeg mjerenja, pa ondje
-      vjerujte mjerenju. Veliki dravski val od trećeg dana prognoza podcjenjuje; ondje pratite isprekidani obrub.
+      vjeruj mjerenju. Veliki dravski val od trećeg dana prognoza podcjenjuje; ondje prati isprekidani obrub.
       Oznaka ispod sadašnjeg vodostaja, na primjer „↑ pripremno od uto 3.11.”, kaže od kojeg termina
       prognoza doseže višu fazu obrane nego što je sada.</dd>
 
@@ -517,7 +523,7 @@
       <span class="prog-tuda-rs">RS</span> srpska i <span class="prog-tuda-at">AT</span> austrijska prognoza
       za isti termin. U naš račun ne ulaze.</dd>
   </dl>
-  <p class="reg-card-sub"><a href="/prognoze/o-prognozi">Kako se prognoza računa, s ulazima svake postaje →</a></p>
+  <p class="reg-card-sub"><a href="/prognoze/o-prognozi">Kako se prognoza računa i iz kojih letvi →</a></p>
 </section>
 
 

@@ -79,6 +79,21 @@
           <small id="snijeg_prag_pomoc">Iznad ove srednje dnevne temperature snijeg se topi. Od −2 do 3.</small>
         </div>
       </div>
+      {{if .Gradijenti}}
+      <div class="snijeg-gradijent" role="group" aria-labelledby="snijeg_gradijent_naslov" aria-describedby="snijeg_gradijent_pomoc">
+        <p class="snijeg-podnaslov" id="snijeg_gradijent_naslov">Gradijent temperature po međuslivu</p>
+        <small id="snijeg_gradijent_pomoc">Temperatura točke vrijedi za visinu same točke, a dio sliva koji ona predstavlja obično je viši. Gradijent kaže za koliko °C zrak hladi na 100 m, pa se snijeg topi kao na srednjoj visini sliva. Prazno je bez gradijenta. Od 0 do 1; preporučeno 0,65 za međuslivove Dunava u Alpama, a za Dravu prazno.</small>
+        <div class="snijeg-gradijent-polja">
+        {{$najvise := .NajveciGradijent}}{{range .Gradijenti}}
+          <label class="snijeg-gradijent-polje" for="snijeg_gradijent_{{.Sliv}}">
+            <span class="snijeg-gradijent-sliv"><b>{{.Sliv}}</b>{{if .Naziv}} · {{.Naziv}}{{end}}</span>
+            <span class="snijeg-unos"><input type="number" id="snijeg_gradijent_{{.Sliv}}" name="gradijent_{{.Sliv}}" value="{{.Vrijednost}}" min="0" max="{{$najvise}}" step="0.01" inputmode="decimal">
+              <span class="snijeg-jedinica">°C na 100 m</span></span>
+          </label>
+        {{end}}
+        </div>
+      </div>
+      {{end}}
     </fieldset>
     <div class="prog-postavke-gumbi">
     {{if .SmijeUrediti}}
@@ -110,6 +125,26 @@
     </div>{{end}}
   </div>
   {{range .Natpisi}}<p class="reg-card-sub">{{.}}.</p>{{end}}
+  {{if .Pojasi}}
+  <h3 class="snijeg-podnaslov">Snijeg prema SNOWGRID-u, po visinskom pojasu</h3>
+  <p>Koliko zaliha snijega modela prati SNOWGRID na točkama u Austriji, dan po dan kroz cijelu arhivu, s primijenjenim postavkama → s nacrtom.
+    Odstupanje je srednja razlika u mm vode, r kaže koliko zaliha raste i pada zajedno sa SNOWGRID-om (1 je potpuno), omjer je zaliha modela prema SNOWGRID-ovoj,
+    a kopnjenje za koliko dana snijeg modela u proljeće nestane prije (−) ili poslije (+). Ocjena gleda odstupanje.</p>
+  <div class="uv-tablica snijeg-tablica" role="table" aria-label="Snijeg prema SNOWGRID-u po visinskom pojasu">
+    <div class="uv-glava snijeg-pojas-red" role="row"><span role="columnheader">Pojas</span><span role="columnheader">Točaka</span>
+      <span role="columnheader">Odstupanje</span><span role="columnheader">r</span><span role="columnheader">Omjer</span>
+      <span role="columnheader">Kopnjenje</span><span role="columnheader">Ocjena</span></div>
+    {{range .Pojasi}}<div class="uv-redak snijeg-pojas-red" role="row">
+      <span role="cell">{{.Pojas}}</span>
+      <span role="cell" class="mod-broj" data-naslov="Točaka">{{.Tocaka}}</span>
+      <span role="cell" class="mod-broj" data-naslov="Odstupanje (mm)">{{.Odstupanje}}</span>
+      <span role="cell" class="mod-broj" data-naslov="r">{{.R}}</span>
+      <span role="cell" class="mod-broj" data-naslov="Omjer">{{.Omjer}}</span>
+      <span role="cell" class="mod-broj" data-naslov="Kopnjenje (dana)">{{.Kopnjenje}}</span>
+      <span role="cell"><span class="rac-cip{{with .Ocjena.Klasa}} {{.}}{{end}}">{{.Ocjena.Natpis}}</span></span>
+    </div>{{end}}
+  </div>
+  {{end}}
   {{if .Kad}}<p class="reg-card-sub">Probano {{.Kad}}.</p>{{end}}
   {{if .Zastarjela}}<p class="rac-lose" role="alert">Primijenjene postavke promijenile su se otkad je nacrt proban. Isprobaj ga iznova, pa primijeni.</p>
   {{else if $k.SmijeUrediti}}
@@ -182,7 +217,7 @@
     <div class="prog-napredak-traka"><div class="prog-napredak-ispuna" style="width:{{.Napredak.Postotak}}%"></div></div>
   </div>
   </div>
-  {{if not .SmijeGenerirati}}<p class="reg-card-sub">Prognozu rukom pokreću dežurni operater, voditelj centra, uprava sektora i globalni administrator. Ako vam treba odmah, javite dežurnom.</p>{{end}}
+  {{if not .SmijeGenerirati}}<p class="reg-card-sub">Prognozu rukom pokreću dežurni operater, voditelj centra, uprava sektora i globalni administrator. Ako ti treba odmah, javi dežurnom.</p>{{end}}
   <details class="prog-sklop prog-napredak-detalji"{{if .Napredak.Redci}} open{{end}}{{if not .Napredak.Redci}} hidden{{end}}>
     <summary><span class="prog-sklop-naslov">Detalji postupka</span>
       <span class="prog-sklop-opis">ispis zadnjeg kruga, korak po korak</span></summary>
@@ -196,7 +231,7 @@
 <section class="letva-ploca prog-ploca" id="ranije">
   <h2>Ranija prognoza</h2>
   <p>Svako izdanje čuva se 90 dana. Od starijih ostaje jedno na dan, uz nisku vodu četiri, a sva oko obrane, akata,
-    prijeđenih pragova i naglog porasta. Dan možete i označiti, pa se čuva cijeli. Najstarije izdanje u bazi je od {{.Ranije.Od}}. Odaberite dan i sat:
+    prijeđenih pragova i naglog porasta. Dan možeš i označiti, pa se čuva cijeli. Najstarije izdanje u bazi je od {{.Ranije.Od}}. Odaberi dan i sat:
     izvoz u Excel isti je kao za zadnje izdanje, s brojkama, upozorenjima, dnevnom prognozom i kišom toga izdanja, a
     mjerenja na grafovima sežu do sata izdanja. Koji dan daje satni, a koji dnevni model ide po izboru „Tablica, grafovi i izvoz”
     gore. Kad u tom satu prognoza nije izdana, nudi se najbliže ranije izdanje;
@@ -253,8 +288,8 @@
 {{if .SmijeNapomenu}}
 <section class="letva-ploca prog-ploca" id="napomena">
   <h2>Napomena o podacima</h2>
-  <p>Vide je svi prijavljeni na vrhu stranice Prognoze, a razmjenom stiže i na ostala računala. Upišite zašto
-    podaci ne stižu, npr. izvor mijenja adrese, i obrišite je kad to prođe. Najviše 500 znakova.</p>
+  <p>Vide je svi prijavljeni na vrhu stranice Prognoze, a razmjenom stiže i na ostala računala. Upiši zašto
+    podaci ne stižu, npr. izvor mijenja adrese, i obriši je kad to prođe. Najviše 500 znakova.</p>
   <form method="POST" action="/prognoze/napomena-podataka" class="prog-prikaz-obrazac">
     <div class="prog-postavke-polje"><label for="napomena_podataka">Napomena</label>
       <textarea name="napomena" id="napomena_podataka" class="form-control" rows="3" maxlength="500">{{.NapomenaPodataka}}</textarea></div>

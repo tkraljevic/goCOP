@@ -10,7 +10,7 @@ import (
 )
 
 // stablo s jednom letvom: ovjereni niz i telemetrija koja je 1.3.2025. od
-// 02 do 03 h nasjela na 83 cm, kao na Aljmašu
+// 02 do 03 h nasjela na 91 cm
 func stabloSKvarom(t *testing.T, kvarovi string) (koren, baza string) {
 	t.Helper()
 	koren = t.TempDir()
@@ -25,12 +25,12 @@ func stabloSKvarom(t *testing.T, kvarovi string) (koren, baza string) {
 		}
 	}
 	pisi("aljmas_letva-dhmz_vodostaj_satni_2025.csv", "vrijeme_utc;vodostaj_cm\n"+
-		"2025-03-01 00:00:00;80\n2025-03-01 01:00:00;79\n2025-03-01 02:00:00;83\n"+
-		"2025-03-01 03:00:00;83\n2025-03-01 04:00:00;76\n2025-03-01 23:00:00;70\n"+
-		"2025-03-02 00:00:00;69\n2025-03-02 01:00:00;1550\n2025-03-02 02:00:00;1550\n"+
-		"2025-03-02 03:00:00;1550\n2025-03-02 04:00:00;68\n2025-03-02 05:00:00;67\n")
+		"2025-03-01 00:00:00;88\n2025-03-01 01:00:00;87\n2025-03-01 02:00:00;91\n"+
+		"2025-03-01 03:00:00;91\n2025-03-01 04:00:00;84\n2025-03-01 23:00:00;79\n"+
+		"2025-03-02 00:00:00;77\n2025-03-02 01:00:00;1610\n2025-03-02 02:00:00;1610\n"+
+		"2025-03-02 03:00:00;1610\n2025-03-02 04:00:00;76\n2025-03-02 05:00:00;75\n")
 	pisi("aljmas_his2000_vodostaj_satni_2025.csv", "vrijeme_utc;vodostaj_cm\n"+
-		"2025-03-01 02:00:00;78\n2025-03-01 03:00:00;77\n")
+		"2025-03-01 02:00:00;86\n2025-03-01 03:00:00;85\n")
 	if kvarovi != "" {
 		if err := os.WriteFile(filepath.Join(koren, datotekaKvarova), []byte(kvarovi), 0o644); err != nil {
 			t.Fatal(err)
@@ -65,7 +65,7 @@ func vrijednostiNiza(t *testing.T, db *sql.DB, izvor string) []float64 {
 // više ne može vratiti u spojeni niz.
 func TestPopisKvarovaOdvajaKrivOdsjecak(t *testing.T) {
 	koren, baza := stabloSKvarom(t, glavaKvarova+
-		"aljmas;letva-dhmz;vodostaj;2025-03-01 02:00;2025-03-01 03:00;;;mjerilo nasjelo na 83 cm\n")
+		"aljmas;letva-dhmz;vodostaj;2025-03-01 02:00;2025-03-01 03:00;;;mjerilo nasjelo na 91 cm\n")
 	iz, err := Izgradi(koren, baza, "aljmas", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -82,8 +82,8 @@ func TestPopisKvarovaOdvajaKrivOdsjecak(t *testing.T) {
 	if v := vrijednostiNiza(t, db, "letva-dhmz"); len(v) != 10 {
 		t.Errorf("u telemetriji ostalo %d zapisa, a treba 10: %v", len(v), v)
 	}
-	if v := vrijednostiNiza(t, db, "letva-dhmz-kvar"); len(v) != 2 || v[0] != 83 || v[1] != 83 {
-		t.Errorf("u kvar je odvojeno %v, a treba [83 83]", v)
+	if v := vrijednostiNiza(t, db, "letva-dhmz-kvar"); len(v) != 2 || v[0] != 91 || v[1] != 91 {
+		t.Errorf("u kvar je odvojeno %v, a treba [91 91]", v)
 	}
 	var ukljucen bool
 	if err := db.QueryRow(`SELECT ukljucen FROM izvori WHERE naziv='letva-dhmz-kvar'`).Scan(&ukljucen); err != nil {
@@ -106,8 +106,8 @@ func TestPopisKvarovaOdvajaKrivOdsjecak(t *testing.T) {
 		WHERE n.izvor='letva-dhmz-kvar')`).Scan(&v); err != nil {
 		t.Fatal(err)
 	}
-	if v != 78 {
-		t.Errorf("spoj u krivom satu drži %v, a ovjereni niz kaže 78", v)
+	if v != 86 {
+		t.Errorf("spoj u krivom satu drži %v, a ovjereni niz kaže 86", v)
 	}
 
 	o, err := Sirotani(db, koren)
@@ -172,7 +172,7 @@ func TestKvarMaknutSPopisaVracaRetke(t *testing.T) {
 
 // Datum bez sata u stupcu do uključuje cijeli dan, i to u lokalnom satu
 // izvora, kako stoji u datoteci. Raspon vrijednosti hvata ispad koji se
-// ponavlja, a ne zna se kada — kao zimskih 1550 cm na Belišću.
+// ponavlja, a ne zna se kada — kao zimski ispad mjerila.
 func TestGraniceKvara(t *testing.T) {
 	koren, baza := stabloSKvarom(t, glavaKvarova+
 		"aljmas;letva-dhmz;vodostaj;2025-03-01;2025-03-01;;;cijeli dan\n"+
@@ -185,14 +185,14 @@ func TestGraniceKvara(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if v := vrijednostiNiza(t, db, "letva-dhmz"); len(v) != 3 || v[0] != 69 || v[1] != 68 || v[2] != 67 {
-		t.Errorf("ostalo %v, a treba [69 68 67] — ponoć 2.3. nije dio 1.3., ispad 1550 jest kvar", v)
+	if v := vrijednostiNiza(t, db, "letva-dhmz"); len(v) != 3 || v[0] != 77 || v[1] != 76 || v[2] != 75 {
+		t.Errorf("ostalo %v, a treba [77 76 75] — ponoć 2.3. nije dio 1.3., ispad 1610 jest kvar", v)
 	}
 	ima := map[float64]bool{}
 	for _, v := range vrijednostiNiza(t, db, "letva-dhmz-kvar") {
 		ima[v] = true
 	}
-	if !ima[83] || !ima[1550] {
+	if !ima[91] || !ima[1610] {
 		t.Errorf("u kvaru nema i cijelog dana i ispada: %v", ima)
 	}
 }
@@ -224,8 +224,8 @@ func TestPopisKvarovaOdbijaNejasanRedak(t *testing.T) {
 	}
 }
 
-// Ispad na Belišću počinje satom na putu gore: 497, pa 1258, pa 1550. Popis
-// hvata samo ono iznad 900 cm. Sat od 497 cm mora ipak otpasti — čišćenje
+// Ispad na Belišću počinje satom na putu gore: 512, pa 1263, pa 1610. Popis
+// hvata samo ono iznad 900 cm. Sat od 512 cm mora ipak otpasti — čišćenje
 // ispada ga prepozna tek kad je ostatak ispada već odvojen, pa se kvarovi
 // odvajaju prije čišćenja.
 func TestKvarSeOdvajaPrijeCiscenjaIspada(t *testing.T) {
@@ -236,9 +236,9 @@ func TestKvarSeOdvajaPrijeCiscenjaIspada(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(d, "belisce_letva-dhmz_vodostaj_satni_2022.csv"), []byte(
-		"vrijeme_utc;vodostaj_cm\n2022-01-24 00:00:00;40\n2022-01-24 01:00:00;41\n"+
-			"2022-01-24 02:00:00;497\n2022-01-24 03:00:00;1258\n2022-01-24 04:00:00;1550\n"+
-			"2022-01-24 05:00:00;1550\n2022-01-24 06:00:00;42\n2022-01-24 07:00:00;41\n"), 0o644); err != nil {
+		"vrijeme_utc;vodostaj_cm\n2022-01-24 00:00:00;47\n2022-01-24 01:00:00;48\n"+
+			"2022-01-24 02:00:00;512\n2022-01-24 03:00:00;1263\n2022-01-24 04:00:00;1610\n"+
+			"2022-01-24 05:00:00;1610\n2022-01-24 06:00:00;49\n2022-01-24 07:00:00;48\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(koren, datotekaKvarova), []byte(glavaKvarova+
@@ -267,8 +267,8 @@ func TestKvarSeOdvajaPrijeCiscenjaIspada(t *testing.T) {
 		}
 		vrijednosti = append(vrijednosti, v)
 	}
-	if len(vrijednosti) != 4 || vrijednosti[2] != 42 {
-		t.Errorf("u telemetriji ostalo %v, a treba [40 41 42 41] — sat od 497 cm je početak ispada", vrijednosti)
+	if len(vrijednosti) != 4 || vrijednosti[2] != 49 {
+		t.Errorf("u telemetriji ostalo %v, a treba [47 48 49 48] — sat od 512 cm je početak ispada", vrijednosti)
 	}
 }
 
@@ -374,7 +374,7 @@ func TestRucnoOcitanjeUKvaruOstaje(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(d, "aljmas_cop-rucno_vodostaj_satni_2025.csv"),
-		[]byte("vrijeme_utc;vodostaj_cm\n2025-03-01 03:00:00;74\n"), 0o644); err != nil {
+		[]byte("vrijeme_utc;vodostaj_cm\n2025-03-01 03:00:00;82\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := Izgradi(koren, baza, "aljmas", nil); err != nil {
@@ -385,8 +385,8 @@ func TestRucnoOcitanjeUKvaruOstaje(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if v := vrijednostiNiza(t, db, "cop-rucno"); len(v) != 1 || v[0] != 74 {
-		t.Errorf("ručno očitanje je %v, a treba [74]", v)
+	if v := vrijednostiNiza(t, db, "cop-rucno"); len(v) != 1 || v[0] != 82 {
+		t.Errorf("ručno očitanje je %v, a treba [82]", v)
 	}
 	var v float64
 	var izvor string
@@ -399,7 +399,7 @@ func TestRucnoOcitanjeUKvaruOstaje(t *testing.T) {
 		AND izvor='letva-dhmz' AND vrijeme < strftime('%s','2025-03-01 23:00')`).Scan(&iz1Ozujka); err != nil {
 		t.Fatal(err)
 	}
-	if v != 74 || izvor != "cop-rucno" || iz1Ozujka != 0 {
+	if v != 82 || izvor != "cop-rucno" || iz1Ozujka != 0 {
 		t.Errorf("spoj: %v iz %s, a telemetrije iz krivog dana %d", v, izvor, iz1Ozujka)
 	}
 }

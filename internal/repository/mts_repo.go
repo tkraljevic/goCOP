@@ -390,12 +390,98 @@ func (r *MtsRepository) SavePromet(ctx context.Context, redci []models.Promet) e
 	if len(redci) == 0 {
 		return nil
 	}
-	now := time.Now().UTC()
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
+	if err := r.upisiPromet(ctx, tx, redci); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// NaPutuManje javlja da dolazak pošiljke nije upisan jer je od nje na putu
+// ostalo manje nego se upisuje: netko ju je u međuvremenu zaprimio ili
+// otpisao manjak. Tko i Kad su iz zadnjeg upisanog dolaska, a Otpis kaže je
+// li to bio manjak pri prijevozu; Kad je prazan kad dolaska nema.
+type NaPutuManje struct {
+	Ostalo float64
+	Tko    string
+	Kad    time.Time
+	Otpis  bool
+}
+
+func (e *NaPutuManje) Error() string {
+	return fmt.Sprintf("od pošiljke je na putu ostalo %g, manje nego se upisuje", e.Ostalo)
+}
+
+// posiljkaPotezaSQL zbraja poslano na put i dosad zaprimljeno u potezu,
+// istim pravilom kao ListPosiljke (zaprimljenoSQL)
+const posiljkaPotezaSQL = `SELECT
+	COALESCE(SUM(CASE WHEN kolicina < 0 AND (prema_skladiste_id <> '' OR prema_area_id > 0) THEN -kolicina END), 0),
+	COALESCE(SUM(CASE WHEN kolicina > 0 THEN kolicina END), 0)
+	FROM mts_promet WHERE veza_id = ?`
+
+// zadnjiDolazakSQL čita tko je i kad zadnji upisao dolazak u potezu i je li
+// uz njega otpisan manjak (otpis ima isto vrijeme upisa)
+const zadnjiDolazakSQL = `SELECT z.user_name, z.created_at, EXISTS (SELECT 1 FROM mts_promet o
+		WHERE o.veza_id = z.veza_id AND o.kolicina < 0 AND o.vrsta = ? AND o.created_at = z.created_at)
+	FROM mts_promet z WHERE z.veza_id = ? AND z.kolicina > 0 ORDER BY z.created_at DESC LIMIT 1`
+
+// SaveDolazak upisuje dolazak pošiljke na odredište (zaprimanje ili manjak
+// pri prijevozu) kao SavePromet, ali u istoj transakciji prvo zbroji koliko
+// je pošiljke već zaprimljeno. Kad bi s ovim redcima zaprimljeno prešlo
+// poslano, ne upiše ništa i vrati *NaPutuManje: dva preklopljena zahtjeva
+// pročitaju istu pošiljku, a upisati smije samo prvi. Svi redci su iz iste
+// pošiljke (isti VezaID).
+func (r *MtsRepository) SaveDolazak(ctx context.Context, redci []models.Promet) error {
+	if len(redci) == 0 {
+		return nil
+	}
+	veza := redci[0].VezaID
+	var stize float64
+	for _, p := range redci {
+		if veza == "" || p.VezaID != veza {
+			return errors.New("dolazak se upisuje samo za jednu pošiljku")
+		}
+		stize += max(p.Kolicina, 0)
+	}
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var poslano, zaprimljeno float64
+	if err := tx.QueryRowContext(ctx, posiljkaPotezaSQL, veza).Scan(&poslano, &zaprimljeno); err != nil {
+		return err
+	}
+	if zaprimljeno+stize > poslano+1e-9 {
+		return zadnjiDolazak(ctx, tx, veza, poslano-zaprimljeno)
+	}
+	if err := r.upisiPromet(ctx, tx, redci); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// zadnjiDolazak slaže grešku NaPutuManje: koliko je pošiljke ostalo na putu
+// i tko je zadnji upisao njezin dolazak
+func zadnjiDolazak(ctx context.Context, tx *sql.Tx, veza string, ostalo float64) error {
+	e := &NaPutuManje{Ostalo: max(ostalo, 0)}
+	if e.Ostalo < 1e-9 {
+		e.Ostalo = 0
+	}
+	err := tx.QueryRowContext(ctx, zadnjiDolazakSQL, models.PrometOtpis, veza).Scan(&e.Tko, &e.Kad, &e.Otpis)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	return e
+}
+
+// upisiPromet upisuje retke prometa u transakciju i bilježi svaki
+func (r *MtsRepository) upisiPromet(ctx context.Context, tx *sql.Tx, redci []models.Promet) error {
+	now := time.Now().UTC()
 	for i := range redci {
 		p := &redci[i]
 		if p.ID == "" {
@@ -416,7 +502,7 @@ func (r *MtsRepository) SavePromet(ctx context.Context, redci []models.Promet) e
 			return err
 		}
 	}
-	return tx.Commit()
+	return nil
 }
 
 // izvorPotezaSQL traži izlaz poteza po indeksu veze, bez spajanja tablica
@@ -496,7 +582,7 @@ type FiltarPrometa struct {
 	VrstaID     string
 	JournalID   string
 	VezaID      string
-	Zahvat      string // vrsta prometa (Promet*)
+	Zahvat      string   // vrsta prometa (Promet*)
 	Veze        []string // redci ovih poteza
 	Od, Do      *time.Time
 	Limit       int
@@ -644,6 +730,29 @@ func (r *MtsRepository) StanjeNaTerenu(ctx context.Context, journalID, sektor st
 	for rows.Next() {
 		var s models.Stanje
 		if err := rows.Scan(&s.AreaID, &s.SectionCode, &s.StructureID, &s.Mjesto, &s.AreaName, &s.StructureName, &s.VrstaID, &s.Oblik, &s.Kolicina); err != nil {
+			return nil, err
+		}
+		out = append(out, s)
+	}
+	return out, rows.Err()
+}
+
+// StanjeNaTerenuPoObranama je stanje na terenu razdijeljeno po obranama:
+// isto mjesto, vrsta i oblik imaju po redak za svaku obranu uz koju je roba
+// izdana, s obranom u JournalID; prazna obrana je roba izdana bez obrane.
+// Sektor sužava, prazno znači sve.
+func (r *MtsRepository) StanjeNaTerenuPoObranama(ctx context.Context, sektor string) ([]models.Stanje, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT area_id, section_code, structure_id, mjesto, vrsta_id, oblik, journal_id, SUM(kolicina)
+		FROM mts_promet WHERE skladiste_id = '' AND (? = '' OR sektor = ?)
+		GROUP BY area_id, section_code, structure_id, mjesto, vrsta_id, oblik, journal_id`, sektor, sektor)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []models.Stanje
+	for rows.Next() {
+		var s models.Stanje
+		if err := rows.Scan(&s.AreaID, &s.SectionCode, &s.StructureID, &s.Mjesto, &s.VrstaID, &s.Oblik, &s.JournalID, &s.Kolicina); err != nil {
 			return nil, err
 		}
 		out = append(out, s)

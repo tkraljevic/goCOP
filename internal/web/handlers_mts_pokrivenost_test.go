@@ -694,13 +694,26 @@ func TestKatalogSredstava(t *testing.T) {
 	}
 
 	lopata, _ := o.svc.Vrsta(ctx, "lopata") // probni podaci su ispravni; kvar bi pokazala provjera niže
+	// lopata se ne gasi dok ih u skladištu ima 12
 	if _, poruka := preusmjerenjeSredstava(t, o.zovi(t, upravaSredstava(), http.MethodPost, "/sredstva/katalog/lopata", url.Values{
-		"grupa": {models.GrupaAlat}, "naziv": {"Lopata široka"}, "jedinica": {"kom"}, "aktivna": {"0"}}), "success"); poruka == "" {
+		"grupa": {models.GrupaAlat}, "naziv": {"Lopata široka"}, "jedinica": {"kom"}, "aktivna": {"0"}}), "error"); !strings.Contains(poruka, "„Skladište Bilje” 12 kom") {
+		t.Errorf("gašenje vrste koje ima u skladištu: %q", poruka)
+	}
+	if _, poruka := preusmjerenjeSredstava(t, o.zovi(t, upravaSredstava(), http.MethodPost, "/sredstva/katalog/lopata", url.Values{
+		"grupa": {models.GrupaAlat}, "naziv": {"Lopata široka"}, "jedinica": {"kom"}}), "success"); poruka == "" {
 		t.Error("izmjena vrste nije prošla")
 	}
 	poslije, _ := o.svc.Vrsta(ctx, "lopata") // probni podaci su ispravni; kvar bi pokazala provjera niže
-	if poslije.Naziv != "Lopata široka" || poslije.Redoslijed != lopata.Redoslijed || poslije.Aktivna {
+	if poslije.Naziv != "Lopata široka" || poslije.Redoslijed != lopata.Redoslijed || !poslije.Aktivna {
 		t.Errorf("izmijenjena lopata: %+v (redni broj prije %d)", poslije, lopata.Redoslijed)
+	}
+	// vrsta koje nigdje nema gasi se
+	if _, poruka := preusmjerenjeSredstava(t, o.zovi(t, upravaSredstava(), http.MethodPost, "/sredstva/katalog/"+nova.ID, url.Values{
+		"grupa": {models.GrupaMaterijal}, "naziv": {nova.Naziv}, "jedinica": {"kom"}, "oblici": {"vrece"}, "aktivna": {"0"}}), "success"); poruka == "" {
+		t.Error("gašenje prazne vrste nije prošlo")
+	}
+	if ugasena, err := o.svc.Vrsta(ctx, nova.ID); err != nil || ugasena == nil || ugasena.Aktivna {
+		t.Errorf("prazna vrsta nije ugašena: %+v", ugasena)
 	}
 
 	if _, poruka := preusmjerenjeSredstava(t, o.zovi(t, upravaSredstava(), http.MethodPost, "/sredstva/katalog", url.Values{

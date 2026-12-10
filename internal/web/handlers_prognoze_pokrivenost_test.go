@@ -50,8 +50,16 @@ func (*spremisteKruga) ZabiljeziOdbacene(context.Context, []models.OdbacenaVrije
 func (*spremisteKruga) Vodostaji(context.Context, string, time.Time, time.Time) ([]models.UpisanoOcitanje, error) {
 	return nil, nil
 }
-func (*spremisteKruga) Ispravi(context.Context, []models.IspravljenoOcitanje) error { return nil }
+func (*spremisteKruga) Ispravi(context.Context, []models.IspravljenoOcitanje, []models.HQKrivulja) error {
+	return nil
+}
 func (*spremisteKruga) OdbaceniSati(context.Context, string, time.Time, time.Time) (map[int64]bool, error) {
+	return nil, nil
+}
+func (*spremisteKruga) ZabiljeziPreuzimanje(context.Context, string, models.Preuzimanje) error {
+	return nil
+}
+func (*spremisteKruga) Preuzimanja(context.Context, string, time.Time) ([]models.Preuzimanje, error) {
 	return nil, nil
 }
 
@@ -144,7 +152,7 @@ func TestGenerirajPrognozuKrozPosluzitelj(t *testing.T) {
 			t.Errorf("%d %q, želim %s=%q", w.Code, w.Header().Get("Location"), kljuc, zeli)
 		}
 	}
-	provjeri(p.obrazac("dežurni", put, nil), "error", "Preuzimanje vodostaja nije uključeno na ovom čvoru.")
+	provjeri(p.obrazac("dežurni", put, nil), "error", "Preuzimanje vodostaja nije uključeno na ovom računalu.")
 	if w := p.posalji("dežurni", http.MethodGet, "/prognoze/napredak", nil, ""); w.Code != http.StatusNotFound {
 		t.Errorf("napredak bez kruga: %d", w.Code)
 	}

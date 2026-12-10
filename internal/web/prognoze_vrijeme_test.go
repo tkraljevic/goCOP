@@ -76,7 +76,7 @@ func TestMjestoVremenaIzAdrese(t *testing.T) {
 		{"?podrucje=8", "Osijek", "istocna", "Osječko-baranjska županija", "", false, 0},
 		{"?podrucje=99", "Osijek", "istocna", "Osječko-baranjska županija", "", false, 0},
 		{"?podrucje=sedam", "Osijek", "istocna", "Osječko-baranjska županija", "", false, 0},
-		{"?lat=45.24&lon=13.94", "vaša lokacija", "istra", "Istarska županija", "lat=45.24&lon=13.94", true, 0},
+		{"?lat=45.24&lon=13.94", "tvoja lokacija", "istra", "Istarska županija", "lat=45.24&lon=13.94", true, 0},
 		{"?lat=55&lon=13.94", "Osijek", "istocna", "Osječko-baranjska županija", "", false, 0},
 	}
 	for _, s := range slucajevi {
@@ -86,7 +86,7 @@ func TestMjestoVremenaIzAdrese(t *testing.T) {
 			t.Errorf("%q: %+v, županija %q, dio %q", s.upit, m, m.NaslovZupanije(), m.upit.Encode())
 		}
 	}
-	if m := h.mjestoVremena(httptest.NewRequest(http.MethodGet, "/prognoze/vrijeme?lat=45.5&lon=18.7", nil), nil); m.NaslovMjesta() != "Vaša lokacija" {
+	if m := h.mjestoVremena(httptest.NewRequest(http.MethodGet, "/prognoze/vrijeme?lat=45.5&lon=18.7", nil), nil); m.NaslovMjesta() != "Tvoja lokacija" {
 		t.Errorf("naslov lokacije: %q", m.NaslovMjesta())
 	}
 }
@@ -486,6 +486,11 @@ func TestRedakSliva(t *testing.T) {
 		Zasto: "palo u zadnja 72 sata", Ucestalost: "ovoliko kiše padne prosječno jednom godišnje"}})
 	if r.Rijetko != "jednom godišnje · palo u 72 h" || r.Ukratko != "10 · 0 mm" {
 		t.Errorf("tri dana: %+v", r)
+	}
+	r = redakSliva(SlivUKisi{StanjeSliva: prognoza.StanjeSliva{Sliv: "G", Ima: true, Razina: 1, Zadrzano: true,
+		Zasto: "palo i očekuje se u 72 sata", Ucestalost: "ovoliko kiše padne prosječno tri puta godišnje"}})
+	if r.Rijetko != "tri puta godišnje · palo i očekivano u 72 h · "+prognoza.TekstZadrzano {
+		t.Errorf("zadržana razina: %q", r.Rijetko)
 	}
 	if g := rijetkostKise(1, "ovoliko kiše padne prosječno tri puta godišnje", "palo i očekuje se u 72 sata"); g != "tri puta godišnje · palo i očekivano u 72 h" {
 		t.Errorf("palo i očekivano: %q", g)

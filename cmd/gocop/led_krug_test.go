@@ -23,7 +23,7 @@ func (p *primateljLeda) SetLed(i *led.Izvor) { p.iz = i }
 // unatrag za postaje leda iz registra letvi.
 func TestPripremiLed(t *testing.T) {
 	k, _ := okolinaKruga(t, true)
-	if pripremiLed(k.baza, nil, nil) != nil {
+	if pripremiLed(k.baza, nil, nil, nil) != nil {
 		t.Error("bez baze oborina nema uvoznika leda")
 	}
 	ob, err := oborine.Otvori(filepath.Join(t.TempDir(), "oborine.db"))
@@ -36,7 +36,7 @@ func TestPripremiLed(t *testing.T) {
 		t.Fatal(err)
 	}
 	var p primateljLeda
-	u := pripremiLed(k.baza, &oborine.Uvoznik{DB: ob}, &p)
+	u := pripremiLed(k.baza, nil, &oborine.Uvoznik{DB: ob}, &p)
 	if u == nil || u.DB != ob || p.iz == nil {
 		t.Fatalf("uvoznik %+v, izvor %v", u, p.iz)
 	}

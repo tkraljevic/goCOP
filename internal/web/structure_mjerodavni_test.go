@@ -183,7 +183,7 @@ func TestNasipMjerodavniVodomjeriIzDionica(t *testing.T) {
 	if kriteriji := blok[strings.Index(blok, "Kota na brani"):]; strings.Contains(kriteriji, "/stations/") {
 		t.Error("kriterij bez letve dobio poveznicu na letvu")
 	}
-	if strings.Contains(html, "Objekt nema pridružen vodomjer") || strings.Contains(html, "Vodomjer na objektu") {
+	if strings.Contains(html, "Objekt nema pridruženu letvu") || strings.Contains(html, "Letva na objektu") {
 		t.Error("nasip bez vlastite letve, a s mjerodavnima, i dalje pokazuje blok vodomjera na objektu")
 	}
 	// Opis je u lijevom stupcu, a podaci, mjerodavne letve i dionice u desnom.
@@ -210,7 +210,7 @@ func TestNasipBezMjerodavnihIVlastitaLetva(t *testing.T) {
 	if !strings.Contains(blok, "Mjerodavna letva nije upisana ni u jednoj dionici na kojoj nasip stoji") || !strings.Contains(blok, "obrascu dionice") {
 		t.Errorf("nema upute za nasip bez mjerodavnih\n%s", blok)
 	}
-	if strings.Contains(html, "Objekt nema pridružen vodomjer") {
+	if strings.Contains(html, "Objekt nema pridruženu letvu") {
 		t.Error("nasip bez ikakve letve pokazuje i staru poruku o vodomjeru na objektu")
 	}
 
@@ -218,7 +218,7 @@ func TestNasipBezMjerodavnihIVlastitaLetva(t *testing.T) {
 	o.dionica("P.1.5", nasipNa(svoja, []*models.Station{letva},
 		models.GaugeItem{StationName: "Srednji Primjerak", PrepCm: "+250", RegularCm: "+350"}))
 	html = o.stranica(svoja)
-	na, mj := strings.Index(html, "Vodomjer na objektu"), strings.Index(html, `id="mjerodavni-vodomjeri"`)
+	na, mj := strings.Index(html, "Letva na objektu"), strings.Index(html, `id="mjerodavni-vodomjeri"`)
 	if na < 0 || mj < na {
 		t.Fatalf("nasip s vlastitom letvom: blok na objektu %d, mjerodavni %d", na, mj)
 	}
@@ -241,7 +241,7 @@ func TestCrpnaStanicaBezMjerodavnih(t *testing.T) {
 	if strings.Contains(html, "mjerodavni-vodomjeri") {
 		t.Error("crpna stanica dobila blok mjerodavnih vodomjera")
 	}
-	opis, vod := strings.Index(html, "<h2>Opis</h2>"), strings.Index(html, "Objekt nema pridružen vodomjer")
+	opis, vod := strings.Index(html, "<h2>Opis</h2>"), strings.Index(html, "Objekt nema pridruženu letvu")
 	if opis < 0 || vod < opis {
 		t.Errorf("crpna stanica: opis %d, poruka o vodomjeru %d", opis, vod)
 	}

@@ -274,6 +274,7 @@ func TestUvozCopaRupeBezVerzijeIzBuducnosti(t *testing.T) {
 // vlastiti se upiše kao i prije.
 func TestBrisanjeKanalaPrekoNeispravnogSpomenika(t *testing.T) {
 	s := rubniCvor(t, "laptop-baranja")
+	probnoBrisanje(t, s)
 	kanal := "prijave/16/2026"
 	vlastitaVerzija(t, s, kanal, "prijave", "p-nasa")
 	vlastitaVerzija(t, s, kanal, "prijave", "p-obrisana")

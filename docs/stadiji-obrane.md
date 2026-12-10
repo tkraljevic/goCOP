@@ -1,13 +1,13 @@
 # Stadiji obrane
 
 Obranu od poplava proglašava i prekida čovjek, aktom: rješenjem ili
-obaviješću o stupnju obrane. Program obranu sam ne proglašava. Iz ovjerenih
+obaviješću o stadiju obrane. Program obranu sam ne proglašava. Iz ovjerenih
 akata računa koji stadij vrijedi na kojoj dionici i u kojem trenutku. Kako
 se akt sastavlja i ovjerava, piše u programu, na stranici **Pomoć →
 Rješenja i obavijesti**.
 
 Stadij se proglašava aktom o uspostavi, a ukida aktom o prekidu. Rješenje
-ili obavijest o tome program zove akt o stupnju obrane.
+ili obavijest o tome program zove akt o stadiju obrane.
 
 ## Pravila (Odluke (4. 10. 2026.))
 
@@ -104,7 +104,10 @@ Ovjeren akt poništava onaj tko ga je pripremio ili tko ga smije ovjeriti, uz
 razlog. Program bilježi tko je akt poništio, kada i zašto. Poništenje se
 potpisuje ključem računala i šalje ostalim računalima, kao i sam akt.
 Poništen akt ostaje u popisu i na ispisu, označen, ali ne ulazi u stanje
-obrane.
+obrane. Poništenje se upisuje u iste dnevnike kao ovjera (dnevnik COP-a,
+dnevni list vodočuvara i dnevnike održavanja), s razlogom i osobom koja je
+akt poništila. Ako je dnevnik COP-a u međuvremenu zaključen, poništenje u
+njega ne ide, a stranica akta to javlja.
 
 Poništava se samo najkasniji akt dionice. Ako je, na primjer, poslije
 uspostave redovne obrane ovjeren i njezin prekid, najprije se poništava

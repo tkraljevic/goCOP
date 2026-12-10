@@ -1,10 +1,15 @@
 package pomocnik
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
 	"log"
 	"net/http"
+	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -35,7 +40,21 @@ const najviseBajtovaZahtjeva = 1 << 20
 const uputaPosluzitelja = "goCOP je program za obranu od poplava. Radiš u ime korisnika čiji je ključ i samo s " +
 	"njegovim pravima; sve samo čitaš. Kad odgovor ovisi o korisniku (moja dionica, smijem li ja…), pozovi " +
 	"whoami. Kako se nešto radi u programu traži alatom " +
-	"search_knowledge ili učitaj prompt kako-raditi-s-gocopom. Podatke uvijek čitaj alatima i navedi izvor."
+	"search_knowledge ili učitaj prompt kako-raditi-s-gocopom. Podatke uvijek čitaj alatima i navedi izvor. " +
+	"Vremena u alatima su naše vrijeme (Europe/Zagreb)."
+
+// uputaUpisa ide uz uputu poslužitelja kad ključ smije upisivati
+const uputaUpisa = " Ovaj ključ smije i upisivati, samo alatima za upis. Alat za upis prvo vraća prijedlog i ništa " +
+	"ne mijenja. Pokaži korisniku prijedlog i pitaj ga; tek kad izričito potvrdi, pozovi isti alat s oznakom " +
+	"prijedloga i confirm=true. Nikad ne potvrđuj sam i ne upisuj ništa što korisnik nije tražio."
+
+// uputaZa je uputa poslužitelja za korisnika
+func uputaZa(k Korisnik) string {
+	if k.Upis {
+		return strings.Replace(uputaPosluzitelja, "; sve samo čitaš.", ".", 1) + uputaUpisa
+	}
+	return uputaPosluzitelja
+}
 
 // Upute su sjemenke koje MCP nudi kao prompts (Znanje)
 type Upute interface {
@@ -81,13 +100,47 @@ func (m *MCP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, http.StatusText(http.StatusUnauthorized), http.StatusUnauthorized)
 		return
 	}
+	if !jednaPoruka(w, r) {
+		return
+	}
 	srv, err := m.posluzitelj(r.Context(), k)
 	if err != nil {
 		log.Printf("pomoćnik: MCP za %s nije složen: %v", k.User.Username, err)
-		http.Error(w, "Pomoćnik trenutno ne radi. Pokušajte ponovno za koji trenutak.", http.StatusInternalServerError)
+		http.Error(w, "Pomoćnik trenutno ne radi. Pokušaj ponovno za koji trenutak.", http.StatusInternalServerError)
 		return
 	}
 	m.h.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), kljucPosluziteljaMCP{}, srv)))
+}
+
+// PorukaNizaPoziva je odgovor na zahtjev s nizom poruka
+const PorukaNizaPoziva = "Niz poziva u jednom zahtjevu nije dopušten. Pošalji pozive jedan po jedan."
+
+// jednaPoruka propušta zahtjev s jednom JSON-RPC porukom. Niz poruka
+// (JSON-RPC batch) odbija s 400 prije nego što se ijedna izvede: biblioteka
+// ga prima od klijenta starije inačice protokola, a granica upita broji
+// zahtjeve, pa bi jedan zahtjev izveo koliko god alata. Inačica protokola
+// 2025-06-18 niz je ionako izbacila, a nijedan poznati klijent ga ne šalje.
+// Tijelo veće od najviseBajtovaZahtjeva odbija s 413.
+func jednaPoruka(w http.ResponseWriter, r *http.Request) bool {
+	if r.Method != http.MethodPost || r.Body == nil {
+		return true
+	}
+	tijelo, err := io.ReadAll(http.MaxBytesReader(w, r.Body, najviseBajtovaZahtjeva))
+	if err != nil {
+		var prevelik *http.MaxBytesError
+		if errors.As(err, &prevelik) {
+			http.Error(w, "Upit je prevelik.", http.StatusRequestEntityTooLarge)
+			return false
+		}
+		http.Error(w, "Upit se ne da pročitati.", http.StatusBadRequest)
+		return false
+	}
+	if t := bytes.TrimLeft(tijelo, " \t\r\n"); len(t) > 0 && t[0] == '[' {
+		http.Error(w, PorukaNizaPoziva, http.StatusBadRequest)
+		return false
+	}
+	r.Body = io.NopCloser(bytes.NewReader(tijelo))
+	return true
 }
 
 // posluzitelj su alati koje korisnik sada vidi i sve sjemenke
@@ -101,7 +154,7 @@ func (m *MCP) posluzitelj(ctx context.Context, k Korisnik) (*mcp.Server, error) 
 		return nil, err
 	}
 	srv := mcp.NewServer(&mcp.Implementation{Name: "goCOP", Version: m.izdanje},
-		&mcp.ServerOptions{Instructions: uputaPosluzitelja})
+		&mcp.ServerOptions{Instructions: uputaZa(k)})
 	vidljivi := map[string]bool{}
 	for _, a := range alati {
 		vidljivi[a.Ime] = true
@@ -114,10 +167,12 @@ func (m *MCP) posluzitelj(ctx context.Context, k Korisnik) (*mcp.Server, error) 
 	return srv, nil
 }
 
-// alatMCP je alat kako ga vidi program s modelom
+// alatMCP je alat kako ga vidi program s modelom. Alat za upis ništa ne
+// briše, a ponovljen upis istih podataka ništa ne udvostruči.
 func alatMCP(a Alat) *mcp.Tool {
+	nista := false
 	return &mcp.Tool{Name: a.Ime, Description: a.Opis, InputSchema: a.Ulaz,
-		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: a.SamoCita, IdempotentHint: a.SamoCita}}
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: a.SamoCita, IdempotentHint: true, DestructiveHint: &nista}}
 }
 
 // izvedba alata za korisnika
@@ -147,14 +202,37 @@ func (m *MCP) pozovi(ctx context.Context, k Korisnik, ime string, ulaz json.RawM
 	}
 	rez, err := m.servis.Pozovi(ctx, k, ime, ulaz, IzvorMCP)
 	if err != nil {
-		return rezultatAlata(err.Error(), true)
+		return rezultatAlata(m.servis.GreskaRezultata(err.Error()), true)
 	}
-	b, err := json.Marshal(rez)
+	b, err := m.servis.JSONRezultata(rez)
 	if err != nil {
-		return rezultatAlata("odgovor alata nije JSON: "+err.Error(), true)
+		return rezultatAlata(m.servis.GreskaRezultata("odgovor alata nije JSON: "+err.Error()), true)
+	}
+	if len(b) > NajviseRezultata {
+		return rezultatAlata(m.servis.GreskaRezultata(fmt.Sprintf("Rezultat alata %s je prevelik (%d bajtova, najviše %d). Suzi upit: %s.",
+			ime, len(b), NajviseRezultata, savjetSuzenja(ime))), true)
 	}
 	return rezultatAlata(string(b), false)
 }
+
+// savjetSuzenja kaže čime se suzi upit alata kojemu je rezultat prevelik
+func savjetSuzenja(ime string) string {
+	switch ime {
+	case "get_readings":
+		return "kraće razdoblje (from/to) ili manji limit"
+	case "list_events":
+		return "manji limit, filtar ili kraće razdoblje (from/to)"
+	case "list_bug_reports":
+		return "manji limit, stanje (state), vrsta (kind) ili since"
+	}
+	return "upit, voda, područje ili kraće razdoblje"
+}
+
+// NajviseRezultata je najveći rezultat jednog alata na /mcp, u bajtovima
+// JSON-a. To je zadnja obrana za sve alate: čuva model i računalo od
+// rezultata bez kraja. Alat čiji popis uredan upit može napuhati preko nje
+// skrati se sam (get_readings, list_events i list_bug_reports, staneNajvise).
+const NajviseRezultata = 64 << 10
 
 // rezultatAlata je odgovor alata kao jedan tekst
 func rezultatAlata(tekst string, greska bool) *mcp.CallToolResult {

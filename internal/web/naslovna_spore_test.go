@@ -157,7 +157,7 @@ func TestKarticaSustava(t *testing.T) {
 	k := karticaSustava(r, b, sadNaslovne)
 	if len(k.Redovi) != 3 || k.Redovi[0].Glavno != "Razmjena: 2 računala usklađena" || k.Redovi[0].Sporedno != "zadnja danas 09:58" ||
 		k.Redovi[1].Glavno != "Prognoza izdana danas 09:00" || k.Redovi[1].Sporedno != "izračunalo računalo ured" || k.Redovi[1].Hitno ||
-		k.Redovi[2].Sporedno != "48,3 mil. zapisa · 212 letvi · vodostaji od 1. 1. 1900." {
+		k.Redovi[2].Sporedno != "48,3 mil. zapisa · 212 letava · vodostaji od 1. 1. 1900." {
 		t.Errorf("sve u redu: %+v", k.Redovi)
 	}
 	r.Cvorovi = append(r.Cvorovi, CvorRazmjene{Dostupnost: "offline"})
@@ -173,7 +173,7 @@ func TestKarticaSustava(t *testing.T) {
 	}
 }
 
-// Za riješiti: sektorsko izvješće u obrani, nepredani listovi po sektoru,
+// Čeka tebe: sektorsko izvješće u obrani, nepredani listovi po sektoru,
 // promjene prava i novi djelatnici koji su se prijavili, a nemaju ulogu
 func TestKarticaZaRijesiti(t *testing.T) {
 	dan := func(d int) time.Time { return time.Date(2026, 10, d, 0, 0, 0, 0, models.Zagreb) }
@@ -202,7 +202,7 @@ func TestKarticaZaRijesiti(t *testing.T) {
 		k.Redovi[3].Sporedno != "Odluči na računalu s ključem mreže" || k.Redovi[4].Sporedno != "Ivo Proba, prijavio se jučer" {
 		t.Errorf("pojedinosti: %+v", k.Redovi)
 	}
-	if r := redakPrava(1, repository.OdlukaOvdje); r.Glavno != "1 promjena prava čeka potvrdu" || r.Sporedno != "Odluči u Sinkronizaciji" {
+	if r := redakPrava(1, repository.OdlukaOvdje); r.Glavno != "1 promjena prava čeka potvrdu" || r.Sporedno != "Odluči na stranici Stanje razmjene" {
 		t.Errorf("prava ovdje: %+v", r)
 	}
 	vise, _ := redakBezUloge([]models.User{novi, novi, novi, novi}, sadNaslovne)
@@ -403,7 +403,33 @@ func TestKarticaKisaU24hIIza48h(t *testing.T) {
 	if r := redakKise(s, izdano); strings.Contains(r.Ocekivano, "zatim") {
 		t.Errorf("kiša ispod 1 mm iza 48 h: %q", r.Ocekivano)
 	}
+	if r.Zadrzano != "" {
+		t.Errorf("razina nije zadržana, a piše %q", r.Zadrzano)
+	}
+	// razina koja se drži iako je kiša sad ispod praga to kaže
+	s.Zadrzano = true
+	if r := redakKise(s, izdano); r.Zadrzano != prognoza.TekstZadrzano || !strings.HasSuffix(r.Opis, prognoza.TekstZadrzano) {
+		t.Errorf("zadržana razina: %q, opis %q", r.Zadrzano, r.Opis)
+	}
 	if cmSPredznakom(-0.4) != "0" || cmSPredznakom(-55.2) != "−55" {
 		t.Errorf("predznak: %q %q", cmSPredznakom(-0.4), cmSPredznakom(-55.2))
+	}
+}
+
+// Malo mjesta na disku stoji prvo na kartici Sustav, istim riječima kao u
+// e-pošti, s poveznicom na Prostor na disku; vidi se i izvan mreže
+func TestKarticaSustavaMaloMjestaNaDisku(t *testing.T) {
+	d := DiskRazmjene{Poruka: "Na disku računala Ured s bazom ostalo je 8,2 GB (6 % diska).",
+		Savjet: "Oslobodi mjesto na tom disku. Ako ne znaš kako, javi administratoru."}
+	k := karticaSustava(RazmjenaStanje{Disk: []DiskRazmjene{d}}, nil, sadNaslovne)
+	if len(k.Redovi) != 2 {
+		t.Fatalf("redovi: %+v", k.Redovi)
+	}
+	r := k.Redovi[0]
+	if r.Glavno != d.Poruka || r.Sporedno != d.Savjet || !r.Hitno || r.URL != "/administracija/potrosnja#pot-disk" {
+		t.Errorf("disk: %+v", r)
+	}
+	if k.Redovi[1].Glavno != "Razmjena: računalo nije u mreži" {
+		t.Errorf("razmjena nije ispod diska: %+v", k.Redovi[1])
 	}
 }

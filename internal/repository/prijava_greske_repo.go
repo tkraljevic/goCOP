@@ -25,14 +25,17 @@ const (
 	EntityPrijaveGresakaOdgovori = "prijave_gresaka_odgovori"
 )
 
-const prijavaGreskeColumns = `id, user_id, ime, uloga, vrsta, opis, stranica, naziv_stranice, izdanje, cvor, sustav, preglednik, zaslon, greske, stanje, created_at, updated_at, slika_otisak, slika_bajtova, slika_vrsta, slika_istekla`
+const prijavaGreskeColumns = `id, user_id, ime, uloga, vrsta, opis, stranica, naziv_stranice, izdanje, cvor, sustav, preglednik, zaslon, greske, stanje, created_at, updated_at, slika_otisak, slika_bajtova, slika_vrsta, slika_istekla,
+	u_pomoci, pitanje_za_objavu, odgovor_za_objavu, tema_objave, objavio, objavljeno_at`
 
-const prijavaGreskeUpsert = `INSERT INTO prijave_gresaka (` + prijavaGreskeColumns + `) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+const prijavaGreskeUpsert = `INSERT INTO prijave_gresaka (` + prijavaGreskeColumns + `) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	ON CONFLICT(id) DO UPDATE SET user_id = excluded.user_id, ime = excluded.ime, uloga = excluded.uloga, vrsta = excluded.vrsta, opis = excluded.opis,
 	stranica = excluded.stranica, naziv_stranice = excluded.naziv_stranice, izdanje = excluded.izdanje, cvor = excluded.cvor, sustav = excluded.sustav,
 	preglednik = excluded.preglednik, zaslon = excluded.zaslon, greske = excluded.greske, stanje = excluded.stanje,
 	created_at = excluded.created_at, updated_at = excluded.updated_at,
-	slika_otisak = excluded.slika_otisak, slika_bajtova = excluded.slika_bajtova, slika_vrsta = excluded.slika_vrsta, slika_istekla = excluded.slika_istekla`
+	slika_otisak = excluded.slika_otisak, slika_bajtova = excluded.slika_bajtova, slika_vrsta = excluded.slika_vrsta, slika_istekla = excluded.slika_istekla,
+	u_pomoci = excluded.u_pomoci, pitanje_za_objavu = excluded.pitanje_za_objavu, odgovor_za_objavu = excluded.odgovor_za_objavu,
+	tema_objave = excluded.tema_objave, objavio = excluded.objavio, objavljeno_at = excluded.objavljeno_at`
 
 // ulogaSlikePrijave je uloga slike zaslona u vezi sadržaja i zapisa
 const ulogaSlikePrijave = "slika"
@@ -53,15 +56,29 @@ func odgovorPrijaveArgs(o *models.OdgovorNaPrijavu) ([]any, error) {
 func prijavaGreskeArgs(p *models.PrijavaGreske) ([]any, error) {
 	greske, _ := json.Marshal(p.Greske) // popis teksta uvijek se da zapisati
 	return []any{p.ID, p.UserID, p.Ime, p.Uloga, p.Vrsta, p.Opis, p.Stranica, p.NazivStranice, p.Izdanje, p.Cvor, p.Sustav, p.Preglednik, p.Zaslon,
-		string(greske), p.Stanje, p.CreatedAt.UTC(), p.UpdatedAt.UTC(), p.SlikaOtisak, p.SlikaBajtova, p.SlikaVrsta, p.SlikaIstekla}, nil
+		string(greske), p.Stanje, p.CreatedAt.UTC(), p.UpdatedAt.UTC(), p.SlikaOtisak, p.SlikaBajtova, p.SlikaVrsta, p.SlikaIstekla,
+		p.UPomoci, p.PitanjeZaObjavu, p.OdgovorZaObjavu, p.TemaObjave, p.Objavio, vrijemeIliNull(p.ObjavljenoAt)}, nil
+}
+
+// vrijemeIliNull: prazno vrijeme ide u bazu kao NULL
+func vrijemeIliNull(t time.Time) any {
+	if t.IsZero() {
+		return nil
+	}
+	return t.UTC()
 }
 
 func scanPrijavaGreske(row rowScanner) (*models.PrijavaGreske, error) {
 	var p models.PrijavaGreske
 	var greske string
+	var objavljeno sql.NullTime
 	if err := row.Scan(&p.ID, &p.UserID, &p.Ime, &p.Uloga, &p.Vrsta, &p.Opis, &p.Stranica, &p.NazivStranice, &p.Izdanje, &p.Cvor, &p.Sustav, &p.Preglednik, &p.Zaslon,
-		&greske, &p.Stanje, &p.CreatedAt, &p.UpdatedAt, &p.SlikaOtisak, &p.SlikaBajtova, &p.SlikaVrsta, &p.SlikaIstekla); err != nil {
+		&greske, &p.Stanje, &p.CreatedAt, &p.UpdatedAt, &p.SlikaOtisak, &p.SlikaBajtova, &p.SlikaVrsta, &p.SlikaIstekla,
+		&p.UPomoci, &p.PitanjeZaObjavu, &p.OdgovorZaObjavu, &p.TemaObjave, &p.Objavio, &objavljeno); err != nil {
 		return nil, err
+	}
+	if objavljeno.Valid {
+		p.ObjavljenoAt = objavljeno.Time
 	}
 	_ = json.Unmarshal([]byte(greske), &p.Greske) // pokvaren popis grešaka ne smije sakriti samu prijavu
 	return &p, nil
@@ -178,6 +195,28 @@ func (r *PrijavaGreskeRepository) upisiPrijavu(ctx context.Context, tx *sql.Tx, 
 	}
 	_, err = r.rec.Record(ctx, tx, EntityPrijaveGresaka, p.ID, p)
 	return err
+}
+
+// SpremiObjavu upisuje uvrštavanje pitanja u Najčešća pitanja, ili povlačenje,
+// kao novu verziju prijave. Vrijeme izmjene ostaje kakvo je: o njemu ovisi rok
+// slike zaslona riješene prijave, a uvrštavanje ga ne smije pomaknuti.
+func (r *PrijavaGreskeRepository) SpremiObjavu(ctx context.Context, p *models.PrijavaGreske) error {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	args, err := prijavaGreskeArgs(p)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, prijavaGreskeUpsert, args...); err != nil {
+		return fmt.Errorf("upis objave pitanja: %w", err)
+	}
+	if _, err := r.rec.Record(ctx, tx, EntityPrijaveGresaka, p.ID, p); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // Odgovori upisuje stanje, kao novu verziju prijave, i odgovor, kao novi zapis.
@@ -328,6 +367,11 @@ func (r *PrijavaGreskeRepository) Popis(ctx context.Context, stanje, vrsta strin
 		args = append(args, stanje)
 	}
 	return r.citaj(ctx, `SELECT `+prijavaGreskeColumns+` FROM prijave_gresaka`+gdjePrijava(uvjeti)+` ORDER BY id DESC`, args...)
+}
+
+// UvrstenaPitanja su pitanja uvrštena u Najčešća pitanja, od najstarijeg
+func (r *PrijavaGreskeRepository) UvrstenaPitanja(ctx context.Context) ([]models.PrijavaGreske, error) {
+	return r.citaj(ctx, `SELECT `+prijavaGreskeColumns+` FROM prijave_gresaka WHERE vrsta = ? AND u_pomoci = 1 ORDER BY id`, models.VrstaPrijavePitanje)
 }
 
 // uvjetVrste je uvjet upita za jednu vrstu; greška obuhvaća i vrstu koju ovaj

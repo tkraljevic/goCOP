@@ -38,13 +38,14 @@ func (z *izdavacVrata) izdaj(letva string, probno bool, w io.Writer) (arhiva.Izv
 type gradnjaVrata struct {
 	letve    []string
 	sirotani []arhiva.Sirotan
+	nizova   int
 	greska   error
 }
 
 func (g *gradnjaVrata) izgradi(letva string, w io.Writer) (arhiva.Izvjestaj, error) {
 	g.letve = append(g.letve, letva)
 	_, _ = fmt.Fprintf(w, "gradim %s\n", letva)
-	return arhiva.Izvjestaj{Sirotani: g.sirotani}, g.greska
+	return arhiva.Izvjestaj{Nizova: g.nizova, Sirotani: g.sirotani}, g.greska
 }
 
 // okolinaUpisa je okolina vrata koja gradi i izdaje kroz zapisivače
@@ -208,9 +209,9 @@ func TestUpisNizaOdbija(t *testing.T) {
 	}{
 		{"bez ijedne letve", o.marko, o.markoOvl, niz(idAna), http.StatusForbidden, "unosi administrator"},
 		{"neispravan obrazac", o.ana, o.anaOvl, "id=%zz", http.StatusOK, "invalid URL escape"},
-		{"istekao odabir", o.ana, o.anaOvl, niz("nema-ga"), http.StatusOK, "Odabir je istekao ili više ne postoji. Odaberite datoteku ponovno."},
+		{"istekao odabir", o.ana, o.anaOvl, niz("nema-ga"), http.StatusOK, "Odabir je istekao ili više ne postoji. Odaberi datoteku ponovno."},
 		{"tuđa letva", o.ana, o.anaOvl, niz(idAna, "letva", "drugovo"), http.StatusOK,
-			"letva drugovo nije na vašim dionicama — njezine podatke uvozi administrator njezina područja"},
+			"letva drugovo nije na tvojim dionicama — njezine podatke uvozi administrator njezina područja"},
 		// tekst se ne zaključava: vidi TestUpisNizaBezLetveKodOperatera
 		{"letva se ne zna", o.ana, o.anaOvl, niz(idAna), http.StatusOK, ""},
 		{"bez letve ni globalni", o.pero, o.peroOvl, niz(idPero), http.StatusOK, "letva nije zadana"},
@@ -315,7 +316,7 @@ func TestStranicaPoslaUvoza(t *testing.T) {
 func TestIzdavanjeKaoPosao(t *testing.T) {
 	bez := novaOkolinaVrata(t)
 	w := odgovor(bez.h.Izdaj, obicniObrazac("/administracija/izdavanje", ""), bez.pero, bez.peroOvl)
-	if g := porukaGreske(htmlUTekst(w.Body.String())); g != "Ovaj čvor ne izdaje arhivu — nije mu zadana mapa u koju bi izdavao." {
+	if g := porukaGreske(htmlUTekst(w.Body.String())); g != "Ovo računalo ne izdaje arhivu — nije mu zadana mapa u koju bi izdavalo." {
 		t.Errorf("čvor koji ne izdaje: %q", g)
 	}
 
@@ -429,5 +430,79 @@ func TestNakonPospremanjaJavljaRazmjeni(t *testing.T) {
 	o.h.nakonPospremanja(5)
 	if len(javljeno) != 1 || javljeno[0] != 5 {
 		t.Errorf("javljeno %v, očekivano [5]", javljeno)
+	}
+}
+
+// „Izgradi letvu iznova” gradi jednu letvu bez uvoza i pokaže bi li se izdanje
+// promijenilo, a ništa ne izdaje. Prazna ili neispravna šifra ne pokreće
+// gradnju, jer bi prazna značila cijelu arhivu.
+func TestIzgradiLetvuIznova(t *testing.T) {
+	o, g, z := okolinaUpisa(t)
+	g.nizova = 2
+	w := odgovor(o.h.IzgradiIznova, obicniObrazac("/administracija/uvoz-niza/izgradi", "letva=+primjerovo+"), o.pero, o.peroOvl)
+	p := posaoSaStranice(t, o.h.poslovi, w.Body.String(), o.pero)
+	if p.Greska() != "" || p.Naziv != "Izgradnja letve primjerovo" || p.Stanje().Sazetak != "primjerovo je ponovno izgrađena." {
+		t.Fatalf("posao: %q %q %q", p.Naziv, p.Greska(), p.Stanje().Sazetak)
+	}
+	if len(g.letve) != 1 || g.letve[0] != "primjerovo" || !strings.Contains(p.Dnevnik(), "gradim primjerovo") {
+		t.Errorf("gradnja: %v, dnevnik %q", g.letve, p.Dnevnik())
+	}
+	if len(z.pozivi) != 1 || z.pozivi[0] != "primjerovo/true" {
+		t.Errorf("izdavanje mora biti samo probno: %v", z.pozivi)
+	}
+	stranica := o.stranicaPosla(o.pero, o.peroOvl, p.ID)
+	if !strings.Contains(stranica, "Što bi se izdalo") || !strings.Contains(stranica, "v1 → v2") {
+		t.Error("stranica posla ne pokazuje što bi se izdalo")
+	}
+
+	g.nizova = 0
+	w = odgovor(o.h.IzgradiIznova, obicniObrazac("/administracija/uvoz-niza/izgradi", "letva=nepoznatovo"), o.pero, o.peroOvl)
+	if p := posaoSaStranice(t, o.h.poslovi, w.Body.String(), o.pero); !strings.Contains(p.Stanje().Sazetak, "nema nijedan niz") {
+		t.Errorf("letva bez nizova: %q", p.Stanje().Sazetak)
+	}
+
+	g.letve = nil
+	for letva, poruka := range map[string]string{"": "Upiši šifru letve", "../van": "Šifra letve nije ispravna"} {
+		w := odgovor(o.h.IzgradiIznova, obicniObrazac("/administracija/uvoz-niza/izgradi", "letva="+url.QueryEscape(letva)), o.pero, o.peroOvl)
+		if g := porukaGreske(htmlUTekst(w.Body.String())); !strings.HasPrefix(g, poruka) {
+			t.Errorf("letva %q: %q", letva, g)
+		}
+	}
+	if len(g.letve) != 0 {
+		t.Errorf("gradnja pokrenuta bez ispravne letve: %v", g.letve)
+	}
+}
+
+// Gradnju pokreće samo globalni administrator, kao i izdavanje.
+func TestIzgradiLetvuIznovaSamoGlobalnom(t *testing.T) {
+	o := novaOkolinaVrata(t)
+	w := o.zovi(o.h.IzgradiIznova, o.ana, o.anaOvl, "/administracija/uvoz-niza/izgradi", url.Values{"letva": {"primjerovo"}})
+	if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "globalni administrator") {
+		t.Errorf("gradnja administratorici područja: %d %q", w.Code, w.Body.String())
+	}
+}
+
+// Računalo bez stabla ne gradi, a pad gradnje i pad provjere izdanja javljaju
+// se u poslu.
+func TestIzgradiLetvuIznovaKadNeide(t *testing.T) {
+	o, g, z := okolinaUpisa(t)
+	bezStabla := NewUvozHandler(func() string { return "" }, func() string { return "" }, nil, predlozakVrata(t))
+	w := odgovor(bezStabla.IzgradiIznova, obicniObrazac("/administracija/uvoz-niza/izgradi", "letva=primjerovo"), o.pero, o.peroOvl)
+	if g := porukaGreske(htmlUTekst(w.Body.String())); !strings.HasPrefix(g, "Ovo računalo nema stablo") {
+		t.Errorf("bez stabla: %q", g)
+	}
+
+	g.greska = errors.New("stablo se ne čita")
+	w = odgovor(o.h.IzgradiIznova, obicniObrazac("/administracija/uvoz-niza/izgradi", "letva=primjerovo"), o.pero, o.peroOvl)
+	if p := posaoSaStranice(t, o.h.poslovi, w.Body.String(), o.pero); p.Greska() != "gradnja letve nije uspjela: stablo se ne čita" {
+		t.Errorf("pad gradnje: %q", p.Greska())
+	}
+
+	g.greska, g.nizova = nil, 1
+	z.greska = errors.New("katalog se ne čita")
+	w = odgovor(o.h.IzgradiIznova, obicniObrazac("/administracija/uvoz-niza/izgradi", "letva=primjerovo"), o.pero, o.peroOvl)
+	p := posaoSaStranice(t, o.h.poslovi, w.Body.String(), o.pero)
+	if p.Greska() != "" || !strings.Contains(p.Dnevnik(), "izdanje se nije dalo provjeriti: katalog se ne čita") {
+		t.Errorf("pad provjere izdanja: %q %q", p.Greska(), p.Dnevnik())
 	}
 }

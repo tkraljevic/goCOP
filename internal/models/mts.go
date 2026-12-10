@@ -410,6 +410,10 @@ type Stanje struct {
 	IzdaloID    string    `json:"-"`
 	IzdaloNaziv string    `json:"-"`
 	Od          time.Time `json:"-"`
+
+	// Samo na terenu: obrana uz koju ondje stoji sva roba retka; prazno kad
+	// je roba bez obrane ili više obrana
+	JournalID string `json:"-"`
 }
 
 // NaslovMjesta je mjesto na terenu bez slobodnog opisa, za naslov kartice
@@ -435,8 +439,8 @@ type StanjeVrste struct {
 	Vrsta      VrstaSredstva      `json:"vrsta"`
 	PoOblicima map[string]float64 `json:"po_oblicima"`
 	Ukupno     float64            `json:"ukupno"`
-	NaPutu     float64            `json:"na_putu,omitempty"`  // dio zbroja koji je na putu prema sektoru
-	Potrebno   float64            `json:"potrebno,omitempty"` // dodatne potrebe za nabavom, iz zadnjeg popisa
+	NaPutu     float64            `json:"na_putu,omitempty"`   // dio zbroja koji je na putu prema sektoru
+	Potrebno   float64            `json:"potrebno,omitempty"`  // dodatne potrebe za nabavom, iz zadnjeg popisa
 	Skladista  int                `json:"skladista,omitempty"` // u koliko skladišta vrste ima (pregled sektora)
 }
 

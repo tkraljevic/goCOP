@@ -19,7 +19,7 @@ func TestParseWhereCitaIzvoz(t *testing.T) {
 
 // Izvoz OIB oblaže s ="…" zbog Excela; uvoz ga mora skinuti.
 func TestCsvPlainTextSkidaOmot(t *testing.T) {
-	for in, want := range map[string]string{`="03674958581"`: "03674958581", "03674958581": "03674958581", ` ="1" `: "1", `=""`: ""} {
+	for in, want := range map[string]string{`="01020304058"`: "01020304058", "01020304058": "01020304058", ` ="1" `: "1", `=""`: ""} {
 		if got := csvPlainText(in); got != want {
 			t.Errorf("csvPlainText(%q) = %q, očekivano %q", in, got, want)
 		}

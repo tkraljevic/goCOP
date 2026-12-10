@@ -95,7 +95,7 @@ func TestSatniKrugCvorKojiNeIzdaje(t *testing.T) {
 	if *pozvano != [3]int{} {
 		t.Errorf("dohvati: %v", *pozvano)
 	}
-	if r := uvoznik.Napredak().Redci; len(r) != 1 || r[0] != "prognozu izdaje drugi čvor; izdanje stiže razmjenom" {
+	if r := uvoznik.Napredak().Redci; len(r) != 1 || r[0] != "prognozu izdaje drugo računalo; izdanje stiže razmjenom" {
 		t.Errorf("redci: %q", r)
 	}
 }
@@ -169,17 +169,17 @@ func TestSatniKrugJavljaUpozorenja(t *testing.T) {
 				Upitno: []prognoza.Upitno{{Letva: "donja", OdSata: -1, Dnevno: true}}},
 			{Vrsta: prognoza.VrstaBezPrognoze, Tezina: prognoza.TezinaNapomena, Letva: "ustava", Opis: "nema ulaza"},
 			{Vrsta: prognoza.VrstaUzvodno, Tezina: prognoza.TezinaNapomena, Letva: "gornja",
-				Opis: "fali mjerenje 22. 10. u 17 h (prije 24 sata); dnevna prognoza Dunava od 4. dana ispravlja se samo prema letvi srednja"},
+				Opis: "nema mjerenja za 22. 10. u 17 h (prije 24 sata); dnevna prognoza Dunava od 4. dana ispravlja se samo prema letvi srednja"},
 			{Vrsta: prognoza.VrstaSkok, Tezina: prognoza.TezinaNapomena, Letva: "donja",
-				Opis: "prognoza ne uzima 830 cm iz 24. 10. u 21 h: odskočilo je od −123 cm, a iduće očitanje vratilo se na −121 cm"},
+				Opis: "prognoza ne uzima 830 cm (24. 10. u 21 h): odskočilo je od −123 cm, a iduće očitanje vratilo se na −121 cm"},
 		}}
 	javiUpozorenja(k.uvoznik, ishod)
 	zelim := []string{
 		"bez dnevne prognoze cetvrta: nema arhive",
 		"bez dnevne prognoze donja: nepotpuna zadnja četiri dana na [srednja]",
 		"upozorenje: ulaz srednja; upitno: donja dnevna",
-		"napomena: uzvodno gornja; fali mjerenje 22. 10. u 17 h (prije 24 sata); dnevna prognoza Dunava od 4. dana ispravlja se samo prema letvi srednja",
-		"napomena: skok donja; prognoza ne uzima 830 cm iz 24. 10. u 21 h: odskočilo je od −123 cm, a iduće očitanje vratilo se na −121 cm",
+		"napomena: uzvodno gornja; nema mjerenja za 22. 10. u 17 h (prije 24 sata); dnevna prognoza Dunava od 4. dana ispravlja se samo prema letvi srednja",
+		"napomena: skok donja; prognoza ne uzima 830 cm (24. 10. u 21 h): odskočilo je od −123 cm, a iduće očitanje vratilo se na −121 cm",
 	}
 	if r := uvoznik.Napredak().Redci; strings.Join(r, "\n") != strings.Join(zelim, "\n") {
 		t.Errorf("redci:\n%s\nželim:\n%s", strings.Join(r, "\n"), strings.Join(zelim, "\n"))

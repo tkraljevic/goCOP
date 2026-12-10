@@ -64,3 +64,22 @@ func (r Reading) ProvjeriLed() error {
 
 // ImaLed javlja je li uz očitanje upisana ledena pojava (i „nema leda”).
 func (r Reading) ImaLed() bool { return r.Led != "" }
+
+// LedohodZaObranu je najmanji postotak vodne površine pod plovećim ledom uz
+// ledohod zbog kojega se nudi akt o pripremnom stanju obrane od leda (zadani
+// okidač pripremnog stanja, ZadaniOkidacLeda).
+const LedohodZaObranu = 25
+
+// StupanjLeda je stupanj obrane od leda koji nudi ledena pojava očitanja:
+// ledostaj redovnu obranu, a ledohod s plovećim ledom na 25 % površine ili
+// više pripremno stanje (zadani okidači, ZadaniOkidacLeda). Prazno je kad
+// pojava akt ne nudi.
+func (r Reading) StupanjLeda() DefensePhase {
+	switch {
+	case r.Led == LedLedostaj:
+		return PhaseRegular
+	case r.Led == LedLedohod && r.LedPosto != nil && *r.LedPosto >= LedohodZaObranu:
+		return PhasePrep
+	}
+	return ""
+}

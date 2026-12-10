@@ -199,7 +199,7 @@ func Procitaj(ime string, sirovo []byte) (*Sadrzaj, error) {
 		s.Niz, s.Preskoceno = citajSatne(redci)
 		s.OdGodine, s.DoGodine = razdobljeSatnih(redci)
 		if len(s.Niz) == 0 && imaIspisPoMjesecima(redci) {
-			return nil, fmt.Errorf("satni podaci su u obliku ispisa, koji se ne čita; izvezite ih kao CSV")
+			return nil, fmt.Errorf("satni podaci su u obliku ispisa, koji se ne čita; izvezi ih kao CSV")
 		}
 		return s, nil
 	}
@@ -484,7 +484,7 @@ func cijeli(s string) int {
 	return int(f)
 }
 
-// bezNula skraćuje 43,2420 na 43,242 — nule iza zareza ništa ne kažu, a
+// bezNula skraćuje 37,6150 na 37,615 — nule iza zareza ništa ne kažu, a
 // koeficijent se poslije čita kao broj.
 func bezNula(s string) string {
 	s = strings.TrimSpace(s)
@@ -501,7 +501,7 @@ func bezNula(s string) string {
 	return strings.TrimRight(s, ",")
 }
 
-// mjera skraćuje izmjerenu duljinu: 110,00 je 110,0, a 90,113 ostaje kakav
+// mjera skraćuje izmjerenu duljinu: 110,00 je 110,0, a 92,846 ostaje kakav
 // jest. Jedna decimala ostaje i kad su sve nule, jer se vidi da je mjereno u
 // decimetrima, a ne zaokruženo na metar.
 func mjera(s string) string {

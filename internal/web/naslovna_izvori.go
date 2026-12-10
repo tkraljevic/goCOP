@@ -49,6 +49,7 @@ func (s *Server) izvoriNaslovne() IzvoriNaslovne {
 		ZadaciPodrucja:   s.zadaciPodrucjaNaslovne,
 		CekajuParafu:     s.cekajuParafuNaslovne,
 		AktiNaPotpis:     s.aktiNaPotpisNaslovne,
+		PonudeLeda:       s.ponudeLedaNaslovne,
 		Skladista:        s.skladistaNaslovne,
 		StanjeSkladista:  s.stanjeSkladistaNaslovne,
 		SredstvaNaTerenu: s.sredstvaNaTerenuNaslovne,
@@ -68,6 +69,15 @@ func (s *Server) aktiNaPotpisNaslovne(ctx context.Context, perms *models.UserPer
 		return nil, errors.New("akti još nisu otvoreni")
 	}
 	return s.akti.NaPotpis(ctx, perms, sektor)
+}
+
+// ponudeLedaNaslovne su letve na kojima opaženi led nudi akt o obrani od
+// leda sektoru u kojem osoba sastavlja nacrte
+func (s *Server) ponudeLedaNaslovne(ctx context.Context, perms *models.UserPermissions, sad time.Time) ([]service.PonudaLeda, error) {
+	if s.akti == nil {
+		return nil, errors.New("akti još nisu otvoreni")
+	}
+	return s.akti.PonudeLeda(ctx, perms, sad)
 }
 
 // cekajuParafuNaslovne su listovi područja koji čekaju parafu osobe

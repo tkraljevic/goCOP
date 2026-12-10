@@ -129,7 +129,7 @@ func TestPovijestPomocnika(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	kartica := s.stationsH.krajnostiLetve(ctx, st, sazetak)
+	kartica, _ := s.stationsH.krajnostiLetve(ctx, st, sazetak)
 	if !p.ImaArhive || p.Niz == nil || p.Niz.Od != "2026-01-01" || p.Niz.Do != "2026-02-28" || len(p.Krajnosti) != len(kartica) {
 		t.Fatalf("niz i krajnosti: %+v %+v, kartica %+v", p, p.Niz, kartica)
 	}
@@ -340,5 +340,14 @@ func TestLetvaUzduznog(t *testing.T) {
 	if l.Termini[0] != (pomocnik.VrijednostTermina{Cm: 101, Dolje: 101, Gore: 101}) ||
 		l.Termini[12] != (pomocnik.VrijednostTermina{Cm: 110, Dolje: 105, Gore: 115}) {
 		t.Errorf("termini: %+v", l.Termini)
+	}
+	if l.SadaKad != nil || l.SadaRacunCm != nil {
+		t.Errorf("izmjereno u satu izdanja: %v %v", l.SadaKad, l.SadaRacunCm)
+	}
+	// letva koja u satu izdanja nije izmjerena nosi vrijeme mjerenja i izračunati broj
+	kad := time.Date(2026, 12, 5, 6, 0, 0, 0, time.UTC)
+	l = letvaUzduznog(LetvaProfila{Letva: "p", Cm: map[int]float64{0: 58}, sadaKad: kad, sadaRacun: new(94.0)})
+	if l.SadaKad == nil || !l.SadaKad.Equal(kad) || *l.SadaRacunCm != 94 {
+		t.Errorf("nije izmjereno: %v %v", l.SadaKad, l.SadaRacunCm)
 	}
 }

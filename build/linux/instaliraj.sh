@@ -248,13 +248,25 @@ spremi_kopiju_baze() {
 		set -euo pipefail
 		podaci=$1 oznaka=$2 zadrzi=$3
 		[ -f "$podaci/gocop.db" ] || exit 0
-		echo "→ spremam kopiju baze u $podaci/kopije/gocop-$oznaka.db"
+		kopija="$podaci/kopije/gocop-$oznaka.db"
+		echo "→ spremam kopiju baze u $kopija"
 		install -d -m 0700 "$podaci/kopije"
-		cp -p "$podaci/gocop.db" "$podaci/kopije/gocop-$oznaka.db"
-		[ ! -f "$podaci/gocop.db-wal" ] || cp -p "$podaci/gocop.db-wal" "$podaci/kopije/gocop-$oznaka.db-wal"
-		# zadržava zadnje tri kopije
+		# kopija prekinuta ranije ostala je pod privremenim imenom
+		rm -f "$podaci"/kopije/gocop-*.dio
+		# kopira se pod privremenim imenom i tek cijela dobiva pravo ime, da
+		# prekinuta kopija (pun disk, gašenje) ne izgleda kao dobra
+		cp -p "$podaci/gocop.db" "$kopija.dio"
+		[ ! -f "$podaci/gocop.db-wal" ] || cp -p "$podaci/gocop.db-wal" "$kopija-wal.dio"
+		sync
+		[ ! -f "$kopija-wal.dio" ] || mv -f "$kopija-wal.dio" "$kopija-wal"
+		mv -f "$kopija.dio" "$kopija"
+		# zadržava zadnje tri kopije, pa briše pomoćne datoteke SQLite-a
+		# (WAL, -shm, dnevnik) kojima kopije više nema
 		ls -1t "$podaci"/kopije/gocop-*.db 2>/dev/null | tail -n +$((zadrzi + 1)) |
-			while read -r stara; do rm -f "$stara" "$stara-wal"; done
+			while read -r stara; do rm -f "$stara"; done
+		for pomocna in "$podaci"/kopije/gocop-*.db-wal "$podaci"/kopije/gocop-*.db-shm "$podaci"/kopije/gocop-*.db-journal; do
+			[ ! -e "$pomocna" ] || [ -e "${pomocna%-*}" ] || rm -f "$pomocna"
+		done
 	' bash "$PODACI" "$1" "$KOPIJA_ZADRZI")
 }
 
@@ -309,10 +321,24 @@ dohvati() {
 	fi
 }
 
+# port weba iz gocop.toml (npr. addr = ':8090'); datoteku čita korisnik
+# usluge, a traži se samo do prve tablice, jer je addr na vrhu
+port_weba() {
+	(cd "$PODACI" && runuser -u "$KORISNIK" -- sed -nE "/^[[:space:]]*\[/q; s/^[[:space:]]*addr[[:space:]]*=[[:space:]]*['\"]([^'\"]*)['\"].*/\1/p" gocop.toml) 2>/dev/null | head -n 1
+}
+
+ADRESE="http://127.0.0.1/zdravlje http://127.0.0.1:8080/zdravlje"
+ADRESA_WEBA=$(port_weba) || true
+PORT_WEBA=${ADRESA_WEBA##*:}
+case "$PORT_WEBA" in
+'' | *[!0-9]* | 80 | 8080) ;;
+*) ADRESE="http://127.0.0.1:$PORT_WEBA/zdravlje $ADRESE" ;;
+esac
+
 poruka "čekam da čvor odgovori na /zdravlje"
 ODGOVOR=""
 for _ in $(seq 1 60); do
-	for adresa in http://127.0.0.1/zdravlje http://127.0.0.1:8080/zdravlje; do
+	for adresa in $ADRESE; do
 		if ODGOVOR=$(dohvati "$adresa" 2>/dev/null) && [ -n "$ODGOVOR" ]; then
 			break 2
 		fi

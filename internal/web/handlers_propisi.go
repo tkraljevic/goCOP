@@ -6,6 +6,7 @@ import (
 	"html/template"
 	"log"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 
@@ -15,9 +16,14 @@ import (
 
 // Rečenice stranica propisa kad nešto nije u redu (Odluke (25. 11. 2026.))
 const (
-	porukaPropisiNisuSpremni = "Propisi na ovom računalu još nisu spremni. Pokušajte za minutu."
+	porukaPropisiNisuSpremni = "Propisi na ovom računalu još nisu spremni. Pokušaj za minutu."
 	porukaNemaPropisa        = "Propisa s tom adresom nema. Možda je uklonjen ili još nije stigao na ovo računalo."
-	porukaPropisNeCita       = "Propis se sada ne može pročitati. Pokušajte ponovno za koji trenutak."
+	porukaPropisNeCita       = "Propis se sada ne može pročitati. Pokušaj ponovno za koji trenutak."
+
+	// nastavci poruke „U propisu „…” …” kad dijela ili izmjene nema; oznaka iz
+	// adrese ne ide u poruku, jer je čitatelj ne prepoznaje
+	nemaDijelaPropisa  = "nema tog dijela. Možda je adresa stara."
+	nemaIzmjenePropisa = "nema te izmjene. Možda je uklonjena."
 )
 
 // PropisiHandler daje popis propisa, pretragu, naslovnicu propisa, stalnu
@@ -47,6 +53,9 @@ type PropisiPageData struct {
 	Dio      *service.StranicaDijela
 	Izmjena  *service.StranicaIzmjene
 	Stanja   *service.StranicaStanja
+	// IzborPDF je izbor stanja s adrese stranice („?stanje=…&pokazi=1”), da
+	// gumb „Izvezi PDF” ispiše ono što se čita
+	IzborPDF string
 
 	// slaganje pročišćenog teksta (globalni administrator, handlers_propisi_slaganje.go)
 	Slaganje    *service.StranicaSlaganja
@@ -143,8 +152,23 @@ func (h *PropisiHandler) Propis(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d := h.podaci(r)
-	d.Stranica = st
+	d.Stranica, d.IzborPDF = st, upitStanjaPropisa(r)
 	iscrtajPropise(w, h.tPropis, "propis.html", http.StatusOK, d)
+}
+
+// upitStanjaPropisa je dio adrese s izborom stanja (stanje, dan, promjene, pokazi,
+// od), „?…” ili prazno
+func upitStanjaPropisa(r *http.Request) string {
+	v := url.Values{}
+	for _, k := range []string{"stanje", "dan", "promjene", "pokazi", "od"} {
+		if r.URL.Query().Has(k) {
+			v.Set(k, r.URL.Query().Get(k))
+		}
+	}
+	if len(v) == 0 {
+		return ""
+	}
+	return "?" + v.Encode()
 }
 
 // izborStanja čita izbor stanja iz adrese: ?stanje=, ?dan= i ?promjene=,
@@ -188,7 +212,7 @@ func (h *PropisiHandler) Dio(w http.ResponseWriter, r *http.Request) {
 	}
 	sd, err := svc.DioUStanju(r.Context(), r.PathValue("propis"), r.PathValue("dio"), izborStanja(r))
 	if err != nil {
-		h.greska(w, r, svc, err, "dijela „"+r.PathValue("dio")+"”")
+		h.greska(w, r, svc, err, nemaDijelaPropisa)
 		return
 	}
 	d := h.podaci(r)
@@ -204,7 +228,7 @@ func (h *PropisiHandler) Izmjena(w http.ResponseWriter, r *http.Request) {
 	}
 	st, err := svc.Izmjena(r.Context(), r.PathValue("propis"), r.PathValue("izmjena"))
 	if err != nil {
-		h.greska(w, r, svc, err, "izmjene „"+r.PathValue("izmjena")+"”")
+		h.greska(w, r, svc, err, nemaIzmjenePropisa)
 		return
 	}
 	d := h.podaci(r)
@@ -214,7 +238,7 @@ func (h *PropisiHandler) Izmjena(w http.ResponseWriter, r *http.Request) {
 
 // greska odgovara na grešku čitanja: propisa nema (404 s popisom), propis
 // nema dijela ili izmjene (404 s naslovnicom propisa) ili kvar (500).
-// Sto je ono čega nema, u genitivu: „dijela „clanak-9””.
+// Sto je nastavak poruke, npr. nemaDijelaPropisa.
 func (h *PropisiHandler) greska(w http.ResponseWriter, r *http.Request, svc *service.PropisiService, err error, sto string) {
 	d := h.podaci(r)
 	switch {
@@ -226,7 +250,7 @@ func (h *PropisiHandler) greska(w http.ResponseWriter, r *http.Request, svc *ser
 		st, errP := svc.Propis(r.Context(), r.PathValue("propis"))
 		if errP == nil {
 			d.Stranica = st
-			d.ErrorMessage = "U propisu „" + st.Propis.Naziv + "” nema " + sto + ". Pogledajte sadržaj propisa."
+			d.ErrorMessage = "U propisu „" + st.Propis.Naziv + "” " + sto + " Pogledaj sadržaj propisa."
 			iscrtajPropise(w, h.tPropis, "propis.html", http.StatusNotFound, d)
 			return
 		}

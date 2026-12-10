@@ -42,8 +42,8 @@ type SkupinaLeda struct {
 type RedakLeda struct {
 	Naziv, Klasa, Stanje string
 	URL                  string // postaja na Prognoze › Led; prazno bez poveznice
-	Zbroj                string // „zbroj 34, najviše 48 do 22. 1.”
-	Vjerojatnost         string // „led 45 %, ledostaj 3 %”; prazno za uzvodnu
+	Zbroj                string // „Zbroj hladnih dana: 34, najviše 48 do 22. 1.”
+	Vjerojatnost         string // „Vjerojatnost: led 45 %, ledostaj 3 %”; prazno za uzvodnu i uz zbroj 0
 	Dijelovi             []DioTrakeLeda
 	Crtice               []CrticaTrake
 	Opis                 string // traka riječima, za čitač zaslona
@@ -129,9 +129,9 @@ func porukaMotrenja(s led.Stanje) string {
 	case !s.Motrenje || s.Postaja.Uzvodna:
 		return ""
 	case s.DanMotrenja.Equal(s.Dan):
-		return fmt.Sprintf("%s: zbroj hladnih dana je %s. Počnite motrenje leda.", s.Postaja.Naziv, brojHRf(math.Round(s.FDD), 0))
+		return fmt.Sprintf("%s: zbroj hladnih dana je %s. Počni motrenje leda.", s.Postaja.Naziv, brojHRf(math.Round(s.FDD), 0))
 	default:
-		return fmt.Sprintf("%s: oko %s zbroj hladnih dana doći će do 20. Pripremite motrenje leda.", s.Postaja.Naziv, datumLeda(s.DanMotrenja))
+		return fmt.Sprintf("%s: oko %s zbroj hladnih dana doći će do 20. Pripremi motrenje leda.", s.Postaja.Naziv, datumLeda(s.DanMotrenja))
 	}
 }
 
@@ -144,19 +144,21 @@ func redakLeda(s led.Stanje) RedakLeda {
 	}
 	r.Klasa, r.Stanje = klaseLeda[s.Razred], led.Razredi[s.Razred].Naziv
 	r.Zbroj = zbrojLeda(s)
-	if !s.Postaja.Uzvodna {
-		r.Vjerojatnost = fmt.Sprintf("led %s, ledostaj %s", postoLeda(s.PLed), postoLeda(s.PLedostaj))
+	if !s.Postaja.Uzvodna && math.Round(s.FDD) > 0 {
+		r.Vjerojatnost = fmt.Sprintf("Vjerojatnost: led %s, ledostaj %s", postoLeda(s.PLed), postoLeda(s.PLedostaj))
 	}
 	r.Dijelovi, r.Crtice = trakaLeda(s)
 	r.Opis = strings.TrimSuffix(r.Stanje+"; "+r.Zbroj+"; "+r.Vjerojatnost, "; ")
 	return r
 }
 
-// zbrojLeda: „zbroj 34, najviše 48 do 22. 1.”, a bez rasta samo „zbroj 34”
+// zbrojLeda: „Zbroj hladnih dana: 34, najviše 48 do 22. 1.”, a bez rasta
+// samo „Zbroj hladnih dana: 34”
 func zbrojLeda(s led.Stanje) string {
-	z := "zbroj " + brojHRf(math.Round(s.FDD), 0)
+	z := "Zbroj hladnih dana: " + brojHRf(math.Round(s.FDD), 0)
 	if s.Najvise > s.FDD+0.5 {
-		z += ", najviše " + brojHRf(math.Round(s.Najvise), 0) + " do " + datumLeda(s.DanNajvise)
+		// „najviše 48 do 22. 1.” ne lomi se: na uskom zaslonu ide cijelo u drugi redak
+		z += ", najviše\u00a0" + brojHRf(math.Round(s.Najvise), 0) + "\u00a0do\u00a0" + datumLeda(s.DanNajvise)
 	}
 	return z
 }

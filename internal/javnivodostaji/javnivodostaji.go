@@ -287,6 +287,10 @@ type Redak struct {
 	// SirovoCm je vrijednost mjernog uređaja kad je LevelCm ispravljen po
 	// ručnom očitanju (ispravak.go); izvor ga ne puni.
 	SirovoCm *int
+	// Ispravak je za koliko je LevelCm ispravljen po ručnom očitanju, bez
+	// umjerenja uređaja; po njemu se protoku izvora zna vrijedi li
+	// (protokUzIspravak). Ne upisuje se.
+	Ispravak int
 	TempC    *float64
 	FlowM3s  *float64
 	// Kako je protok nastao kod onoga tko ga objavljuje. Izvor koji to zna
@@ -440,16 +444,22 @@ type Spremiste interface {
 	// ZabiljeziOdbacene bilježi vrijednosti odbačene kao lažni skok, za
 	// stranicu letve
 	ZabiljeziOdbacene(ctx context.Context, odbacene []models.OdbacenaVrijednost) error
-	// Vodostaji vraća vodostaje koje letva ima u razdoblju i zadnji preuzeti
-	// prije njega: iz njih se računa ispravak po ručnom očitanju
+	// Vodostaji vraća vodostaje koje letva ima u razdoblju, zadnji preuzeti
+	// prije njega i zadnje ručno iz deset dana prije njega s prvim preuzetim
+	// prije i poslije njega: iz njih se računa ispravak po ručnom očitanju
 	Vodostaji(ctx context.Context, stationID string, od, do time.Time) ([]models.UpisanoOcitanje, error)
 	// OdbaceniSati vraća trenutke (UTC, unix) u razdoblju za koje je letvi
 	// odbačen vodostaj (izvan raspona, skok, iznad granice letve): iz takve
 	// vrijednosti uređaja ispravak po ručnom očitanju se ne izvodi
 	OdbaceniSati(ctx context.Context, stationID string, od, do time.Time) (map[int64]bool, error)
 	// Ispravi mijenja vodostaj već upisanih preuzetih očitanja kad se ispravak
-	// promijeni
-	Ispravi(ctx context.Context, ispravci []models.IspravljenoOcitanje) error
+	// promijeni, a protok uz njega krivuljama letve (nil kad ih nema)
+	Ispravi(ctx context.Context, ispravci []models.IspravljenoOcitanje, krivulje []models.HQKrivulja) error
+	// ZabiljeziPreuzimanje bilježi uspješno preuzimanje letve na ovom
+	// računalu, a Preuzimanja ih vraća: po njima se zna je li rupa u
+	// očitanjima ispad mjernog uređaja (models.DokazanIspad). Lokalno.
+	ZabiljeziPreuzimanje(ctx context.Context, stationID string, p models.Preuzimanje) error
+	Preuzimanja(ctx context.Context, stationID string, od time.Time) ([]models.Preuzimanje, error)
 }
 
 // StanjeLetve je što se zadnje dogodilo s preuzimanjem jedne letve
@@ -795,7 +805,7 @@ func (u *Uvoznik) letveKruga(letve []models.Station) []models.Station {
 	if u.Preuzima != nil && !u.Preuzima() {
 		// Vodostaje preuzima drugi čvor i stižu razmjenom; krug ide dalje
 		// zbog prognoze, ako je ovaj čvor izdaje.
-		u.Redak("vodostaje s izvora preuzima drugi čvor; stižu razmjenom")
+		u.Redak("vodostaje s izvora preuzima drugo računalo; stižu razmjenom")
 		return nil
 	}
 	return letve
@@ -914,6 +924,7 @@ func (u *Uvoznik) Preuzmi(ctx context.Context, st *models.Station) StanjeLetve {
 		u.Zapisnik("javni vodostaji: %s: %v", st.Name, err)
 		return s
 	}
+	u.zabiljeziPreuzimanje(cctx, st, s.Kad, redci, rezerva)
 	if len(redci) == 0 && len(rezerva) == 0 {
 		s.Greska = "izvor trenutačno nema valjano očitanje"
 		return s
@@ -941,6 +952,23 @@ func (u *Uvoznik) Preuzmi(ctx context.Context, st *models.Station) StanjeLetve {
 	s.ZadnjeKad = do
 	u.upisiNovo(ctx, st, svi, od, do, &s)
 	return s
+}
+
+// zabiljeziPreuzimanje bilježi da je izvor odgovorio i koje je najnovije
+// očitanje vodostaja dao. Kad se ne da zabilježiti, preuzimanje ide dalje, a
+// rupa poslije se ne broji kao ispad uređaja.
+func (u *Uvoznik) zabiljeziPreuzimanje(ctx context.Context, st *models.Station, kad time.Time, redci ...[]Redak) {
+	p := models.Preuzimanje{Kad: kad}
+	for _, rr := range redci {
+		for _, r := range rr {
+			if r.LevelCm != nil && r.Kad.After(p.Zadnje) {
+				p.Zadnje = r.Kad
+			}
+		}
+	}
+	if err := u.Spremiste.ZabiljeziPreuzimanje(ctx, st.ID.String(), p); err != nil {
+		u.Zapisnik("javni vodostaji: %s: preuzimanje se ne da zabilježiti: %v", st.Name, err)
+	}
 }
 
 // upisiNovo upiše od redaka izvora ono što letva još nema, bez vrijednosti

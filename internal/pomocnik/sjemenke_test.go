@@ -78,7 +78,9 @@ func TestSvakiAlatImaSjemenku(t *testing.T) {
 		t.Fatal(err)
 	}
 	servis, err := Novi(Postavke{Alati: slices.Concat(OsnovniAlati(Izvori{}), AlatiOcitanja(IzvoriOcitanja{}),
-		AlatiPrognoze(IzvoriPrognoze{}), AlatiRegistara(IzvoriRegistara{}), AlatiPovijesti(IzvoriPovijesti{}), AlatiPropisa(IzvoriPropisa{})),
+		AlatiPrognoze(IzvoriPrognoze{}), AlatiRegistara(IzvoriRegistara{}), AlatiPovijesti(IzvoriPovijesti{}), AlatiPropisa(IzvoriPropisa{}),
+		AlatiRacunala(IzvoriRacunala{}),
+		AlatiPrijava(IzvoriPrijava{}), AlatiUpisa(IzvoriUpisa{})),
 		Moduli: lazneVidljivosti{}, Zapis: &lazniZapis{}})
 	if err != nil {
 		t.Fatal(err)

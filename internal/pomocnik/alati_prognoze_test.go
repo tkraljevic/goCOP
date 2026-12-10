@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -78,11 +79,13 @@ func valIzdanja() IzdanjeLetve {
 	return izd
 }
 
-// servisPrognoze je servis s alatima prognoze nad pravim letvama okoline
+// servisPrognoze je servis s alatima prognoze nad pravim letvama okoline;
+// pita se sat poslije izdanja probe, pa vrh vala još dolazi
 func (o *okolinaOcitanja) servisPrognoze(t *testing.T, p Prognoze) *Servis {
 	t.Helper()
+	sat := func() time.Time { return izdanoProbe.Add(time.Hour) }
 	s, err := Novi(Postavke{Moduli: o.moduli, Zapis: NoviZapisPoziva(o.baza),
-		Alati: AlatiPrognoze(IzvoriPrognoze{Letve: o.letve, Prognoze: p})})
+		Alati: AlatiPrognoze(IzvoriPrognoze{Letve: o.letve, Prognoze: p, Sat: sat})})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,8 +120,8 @@ func TestGetForecast(t *testing.T) {
 		t.Errorf("izdanje: %+v", i)
 	}
 	if len(out.Screen) != 4 || out.Screen[0].Label != "+24 h" || *out.Screen[0].LevelCm != 274 || *out.Screen[0].Low != 269 ||
-		*out.Screen[0].High != 279 || *out.Screen[0].FlowM3s != 42 || out.Screen[0].Phase != "" ||
-		out.Screen[0].Model != "iz satnog lanca" || out.Screen[2].Phase != models.PhasePrep.Label() ||
+		*out.Screen[0].High != 279 || *out.Screen[0].FlowM3s != 42 || out.Screen[0].ThresholdReached != "" ||
+		out.Screen[0].Model != "iz satnog lanca" || out.Screen[2].ThresholdReached != "prag pripremnog stanja" ||
 		!out.Screen[3].At.Equal(izdanoProbe.Add(96*time.Hour)) {
 		t.Errorf("zaslon: %+v", out.Screen)
 	}
@@ -182,15 +185,32 @@ func TestVrhIStadijPrognoze(t *testing.T) {
 			t.Errorf("%s: vrh %+v", ime, v)
 		}
 	}
-	if v := (prognozaLetve{st: st, izd: IzdanjeLetve{Zaslon: niz(1, 4, 2)}}).vrh(); v == nil || v.Hours != 2 {
+	if v := (prognozaLetve{st: st, izd: IzdanjeLetve{Zaslon: niz(1, 4, 2)}}).vrh(); v == nil || v.Hours != 2 || v.Passed {
 		t.Errorf("vrh bez sadašnjeg: %+v", v)
 	}
-	if stadijPrognoze(st, 300.9) != models.PhasePrep.Label() || stadijPrognoze(st, 299.9) != "" {
-		t.Error("stadij po pragu letve")
+	// vrh iz staroga izdanja ostaje, ali kaže da je prošao
+	izdano := time.Date(2026, 3, 10, 7, 0, 0, 0, models.Zagreb)
+	staro := IzdanjeLetve{Izdanje: Izdanje{Izdano: izdano}, Zaslon: niz(1, 4, 2)}
+	if v := (prognozaLetve{st: st, izd: staro, sada: izdano.Add(3 * time.Hour)}).vrh(); v == nil || !v.Passed || v.Label != "vrh je prošao" {
+		t.Errorf("prošli vrh: %+v", v)
+	}
+	if v := (prognozaLetve{st: st, izd: staro, sada: izdano.Add(time.Hour)}).vrh(); v == nil || v.Passed || v.Label != "vrh" {
+		t.Errorf("vrh koji tek dolazi: %+v", v)
+	}
+	// satni lanac do 3. sata seže do 10 h; bez lanca nema ni kraja
+	staro.Satni = niz(1, 2, 3)
+	if k := krajLanca(staro); k == nil || !k.Equal(izdano.Add(3*time.Hour)) {
+		t.Errorf("kraj lanca: %v", k)
+	}
+	if krajLanca(IzdanjeLetve{Izdanje: Izdanje{Izdano: izdano}}) != nil {
+		t.Error("kraj lanca bez lanca")
+	}
+	if pragPrognoze(st, 300.9) != "prag pripremnog stanja" || pragPrognoze(st, 299.9) != "" {
+		t.Error("prag letve")
 	}
 	st.KotaNM = true
-	if stadijPrognoze(st, 900) != "" {
-		t.Error("stadij uz razinu akumulacije")
+	if pragPrognoze(st, 900) != "" {
+		t.Error("prag uz razinu akumulacije")
 	}
 }
 
@@ -250,7 +270,7 @@ func TestGetRain(t *testing.T) {
 	lp := &laznaPrognoza{kisa: KisaSlivova{Izdano: izdanoProbe, Racun: "s kišom", Izdanja: []KisaIzdanjaSliva{{Sliv: "P1",
 		Naziv: "Ravna", Dani: dani}}, PorastIzdano: izdanoProbe,
 		Kartica: []KisaKartice{{Sliv: "P1", Naziv: "Ravna", Ima: true, Palo24: 12.34, Palo72: 30, Dolazi48: 20, Poslije48: new(3.06),
-			Razina: 2, Oznaka: "jaka kiša", Zasto: "palo", Ucestalost: "jednom godišnje", Prag24: [3]float64{10, 20, 30.04},
+			Razina: 2, Oznaka: "jaka kiša", Zasto: "palo", Ucestalost: PocetakUcestalosti + "jednom godišnje", Prag24: [3]float64{10, 20, 30.04},
 			Prag72: [3]float64{25, 40, 60}, Godina: 30, Porast: []PorastSliva{{Letva: "p-ravnica", Naziv: "Ravnica", Ima: true,
 				Cm: 41.6, Dan: 2, Kad: izdanoProbe.Add(48 * time.Hour)}, {Letva: "p-brdo", Naziv: "Brdo", Ima: true, Cm: 3, Dan: 1},
 				{Letva: "p-tiho", Naziv: "Tiho"}}},
@@ -260,23 +280,33 @@ func TestGetRain(t *testing.T) {
 	out := pozovi[OdgovorKise](t, s, k, "get_rain", `{}`)
 	b := out.Issue.Basins[0]
 	if !lp.sat.IsZero() || out.Issue == nil || out.Issue.DailyModelRain != "s kišom" || b.Fell7dMm != 7.3 || b.Next6dMm != 6.2 ||
-		b.DaysFell != 7 || b.DaysAhead != 6 || b.ByDay[0].Day != -6 || b.ByDay[0].Mm != 1 {
+		out.Issue.DaysFell != 7 || out.Issue.DaysAhead != 6 || b.DaysFell != 0 || len(b.MmByDay) != 13 || b.MmByDay[0].kljuc != "4. 3." || b.MmByDay[0].v != 1.0 ||
+		b.MmByDay[12].kljuc != "16. 3." || !strings.Contains(out.Issue.ByDayMeans, "07:00") {
 		t.Errorf("kiša izdanja: %+v", out.Issue)
 	}
 	c := out.Card
 	p1, p2 := c.Basins[0], c.Basins[1]
 	if c.AboveUsual != 1 || c.RiseIssuedAt == nil || c.ThresholdNote == "" || p1.Fell24hMm != 12.3 || *p1.After48hMm != 3.1 ||
-		p1.Thresholds24.OnceIn5Years != 30 || p1.Thresholds72.OncePerYear != 40 || p1.Years != 30 || p1.Level != 2 ||
-		p2.Thresholds24 != nil || p2.After48hMm != nil || p2.HasData {
+		p1.Thresholds24 != "10 / 20 / 30" || p1.Thresholds72 != "25 / 40 / 60" || c.Years != 30 || p1.Years != 0 || p1.Level != 2 ||
+		p2.Thresholds24 != "" || p2.After48hMm != nil || !p2.NoData || p1.NoData {
 		t.Errorf("kartica: %+v", c)
 	}
-	if p1.LevelLabel != "jaka kiša" || p1.LevelColor != "narančasto" || p2.LevelColor != "bez upozorenja" {
-		t.Errorf("razina riječima: %q %q, %q", p1.LevelLabel, p1.LevelColor, p2.LevelColor)
+	if p1.LevelColor != "narančasto (jaka kiša)" || p1.HowRare != "jednom godišnje" || p2.LevelColor != "bez upozorenja" {
+		t.Errorf("razina riječima: %q %q, %q", p1.LevelColor, p1.HowRare, p2.LevelColor)
 	}
-	if len(p1.Rise) != 3 || *p1.Rise[0].RiseCm != 42 || p1.Rise[0].DayEndsAt == nil || p1.Rise[1].DayEndsAt != nil ||
-		p1.Rise[2].HasDaily || p1.Rise[2].RiseCm != nil {
-		t.Errorf("porast: %+v", p1.Rise)
+	if len(c.Rise) != 3 || *c.Rise[0].RiseCm != 42 || c.Rise[0].Day != "prekosutra 12. 3. u 07:00" || c.Rise[1].Day != "" ||
+		c.Rise[0].NoDaily || !c.Rise[2].NoDaily || c.Rise[2].RiseCm != nil || !slices.Equal(p1.Below, []string{"Ravnica", "Brdo", "Tiho"}) {
+		t.Errorf("porast: %+v, nizvodno %v", c.Rise, p1.Below)
 	}
+
+	// jedan međusliv, oznakom ili imenom; nepoznati javlja koji postoje
+	for _, ulaz := range []string{`{"basin":"p1"}`, `{"basin":"ravna"}`} {
+		out = pozovi[OdgovorKise](t, s, k, "get_rain", ulaz)
+		if len(out.Issue.Basins) != 1 || len(out.Card.Basins) != 1 || out.Card.Basins[0].Basin != "P1" || len(out.Card.Rise) != 3 {
+			t.Errorf("%s: %+v", ulaz, out)
+		}
+	}
+	greskaAlata(t, s, k, "get_rain", `{"basin":"Z9"}`, nil)
 
 	lp.kisa = KisaSlivova{Greska: "nema kiše"}
 	out = pozovi[OdgovorKise](t, s, k, "get_rain", `{"issued_at":"2026-03-09"}`)
@@ -291,10 +321,12 @@ func TestGetRain(t *testing.T) {
 	greskaAlata(t, s, k, "get_rain", `{}`, nil)
 }
 
-// level_color za sve četiri razine kiše; razina izvan 0–3 ostaje prazna
+// level_color za sve četiri razine kiše, s oznakom kartice osim bez
+// upozorenja; razina izvan 0–3 ostaje prazna
 func TestBojaRazine(t *testing.T) {
-	for r, boja := range map[int]string{0: "bez upozorenja", 1: "žuto", 2: "narančasto", 3: "crveno", 4: "", -1: ""} {
-		if got := bojaRazine(r); got != boja {
+	for r, boja := range map[int]string{0: "bez upozorenja", 1: "žuto (pojačana)", 2: "narančasto (pojačana)",
+		3: "crveno (pojačana)", 4: "", -1: ""} {
+		if got := bojaRazine(r, "pojačana"); got != boja {
 			t.Errorf("razina %d: %q, treba %q", r, got, boja)
 		}
 	}
@@ -363,7 +395,7 @@ func TestGetSnow(t *testing.T) {
 
 func TestNemaIzdanja(t *testing.T) {
 	if !errors.Is(ErrNemaIzdanja, ErrBezIzdanja) || errors.Is(ErrBezIzdanja, ErrNemaIzdanja) ||
-		ErrNemaIzdanja.Error() != "na ovom računalu još nema nijednog izdanja prognoze" {
+		!strings.Contains(ErrNemaIzdanja.Error(), "Ne ponavljaj poziv") {
 		t.Fatal(ErrNemaIzdanja)
 	}
 }
@@ -382,7 +414,8 @@ func TestGetForecastsSummary(t *testing.T) {
 	k := izmisljeni("aanic", vodocuvar())
 
 	out := pozovi[OdgovorPregledaPrognoza](t, s, k, "get_forecasts_summary", `{}`)
-	if !lp.sat.IsZero() || out.Total != 3 || len(out.Stations) != 3 || !out.Issue.IssuedAt.Equal(izdanoProbe) ||
+	sve := letvePregleda(out)
+	if !lp.sat.IsZero() || out.Total != 3 || len(sve) != 3 || !out.Issue.IssuedAt.Equal(izdanoProbe) ||
 		out.Issue.IssuedBy != "cvor-p" || len(out.WithoutForecast) != 1 || out.WithoutForecast[0].Code != "p-tiho" {
 		t.Fatalf("sve: %+v", out)
 	}
@@ -390,28 +423,34 @@ func TestGetForecastsSummary(t *testing.T) {
 		out.Notes[1].What != "Budimpešta: izdanje kasni." {
 		t.Errorf("napomene: %+v", out.Notes)
 	}
-	r := out.Stations[0]
-	if r.Station.Code != "p-ravnica" || *r.NowLevelCm != 250 || len(r.Screen) != 4 || *r.Screen[0].LevelCm != 274 ||
-		r.Peak == nil || r.Peak.Hours != 60 || len(r.Doubtful) != 1 || r.Variant != "iz rezerve" {
+	// Ravnica, Brdo i Daleko: Ravna dolazi jednom, s Ravnicom i Dalekom
+	if len(out.Waters) != 2 || out.Waters[0].Water != "Ravna" || len(out.Waters[0].Stations) != 2 ||
+		out.Waters[1].Water != "Brdska" || len(out.Terms) != 4 || out.Terms[0].Label != "+24 h" {
+		t.Errorf("vode i termini: %+v %+v", out.Waters, out.Terms)
+	}
+	r := sve[0]
+	if r.Name != "Ravnica" || *r.NowLevelCm != 250 || len(r.Screen) != 4 || r.Screen[0] != (parRedom{"+24 h", "274 (269–279)"}) ||
+		r.Peak != "310 (305–315) cm, prekosutra 12. 3. u 19:00" || len(r.Doubtful) != 1 || r.Variant != "iz rezerve" ||
+		r.ComputesIn != "" || r.NowMeasuredAt != nil {
 		t.Errorf("Ravnica: %+v", r)
 	}
-	if b := out.Stations[1]; b.Station.Code != "p-brdo" || *b.NowLevelCm != 120 || b.Doubtful != nil || b.Variant != "" {
+	if b := sve[2]; b.Name != "Brdo" || *b.NowLevelCm != 120 || b.Doubtful != nil || b.Variant != "" {
 		t.Errorf("Brdo: %+v", b)
 	}
 
 	for ulaz, hoce := range map[string][]string{
-		`{"area":91}`:       {"p-ravnica"},
-		`{"area":92}`:       {"p-brdo", "q-daleko"},
-		`{"water":"ravna"}`: {"p-ravnica", "q-daleko"},
+		`{"area":91}`:       {"Ravnica"},
+		`{"area":92}`:       {"Brdo", "Daleko"},
+		`{"water":"ravna"}`: {"Ravnica", "Daleko"},
 		`{"sector":"Z"}`:    {},
 	} {
 		out := pozovi[OdgovorPregledaPrognoza](t, s, k, "get_forecasts_summary", ulaz)
-		var kodovi []string
-		for _, x := range out.Stations {
-			kodovi = append(kodovi, x.Station.Code)
+		var imena []string
+		for _, x := range letvePregleda(out) {
+			imena = append(imena, x.Name)
 		}
-		if strings.Join(kodovi, ",") != strings.Join(hoce, ",") || out.Total != len(hoce) {
-			t.Errorf("%s: %v", ulaz, kodovi)
+		if strings.Join(imena, ",") != strings.Join(hoce, ",") || out.Total != len(hoce) {
+			t.Errorf("%s: %v", ulaz, imena)
 		}
 		if tiho := len(out.WithoutForecast) == 1; tiho != (ulaz == `{"area":91}`) {
 			t.Errorf("%s: bez prognoze %+v", ulaz, out.WithoutForecast)
@@ -429,6 +468,15 @@ func TestGetForecastsSummary(t *testing.T) {
 	greskaAlata(t, s, k, "get_forecasts_summary", `{}`, ErrBezIzdanja)
 }
 
+// letvePregleda su letve pregleda redom, bez podjele po vodama
+func letvePregleda(out OdgovorPregledaPrognoza) []PrognozaUkratko {
+	var sve []PrognozaUkratko
+	for _, v := range out.Waters {
+		sve = append(sve, v.Stations...)
+	}
+	return sve
+}
+
 // Pregled izdanja vraća grešku registra letava
 func TestLetveIzdanjaGreske(t *testing.T) {
 	kvar := errors.New("kvar registra")
@@ -436,5 +484,35 @@ func TestLetveIzdanjaGreske(t *testing.T) {
 		if _, err := (IzvoriPrognoze{Letve: l}).letveIzdanja(context.Background()); !errors.Is(err, kvar) {
 			t.Errorf("%+v: %v", l, err)
 		}
+	}
+}
+
+// Imena polja kažu što je broj: pojas nesigurnosti nije najniži ni najviši
+// vodostaj, stupci dana su vrijednost u 7 h, dan dnevnog modela je broj dana
+// od izdanja, a prag nije proglašena obrana.
+func TestImenaPoljaPrognoze(t *testing.T) {
+	v, d, g := 412.0, 398.0, 426.0
+	b, err := json.Marshal(OdgovorPrognoze{Days: []TerminJa{{Label: "dan", LevelCm: &v, Low: &d, High: &g, ThresholdReached: "prag redovne obrane"}},
+		DailyModel: []DanJa{{Day: 1, LevelCm: &v, Low: &d, High: &g}}, ChainEndsAt: new(time.Date(2026, 3, 13, 7, 0, 0, 0, models.Zagreb))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(b)
+	for _, ima := range []string{`"days_at_7h":`, `"day_from_issue":1`, `"hourly_chain_ends_at":"2026-03-13T07:00:00+01:00"`, `"band_low_cm":398`, `"band_high_cm":426`, `"threshold_reached":"prag redovne obrane"`} {
+		if !strings.Contains(s, ima) {
+			t.Errorf("nema %s u %s", ima, s)
+		}
+	}
+	for _, nema := range []string{`"days":`, `"day":`, `"low_cm"`, `"high_cm"`, `"phase"`} {
+		if strings.Contains(s, nema) {
+			t.Errorf("staro ime %s u %s", nema, s)
+		}
+	}
+	tuda, nasa := 405.0, 412.0
+	if r := tudaMinusNasa(&tuda, &nasa); r == nil || *r != -7 {
+		t.Errorf("tuđa niža od naše: %v", r)
+	}
+	if tudaMinusNasa(nil, &nasa) != nil {
+		t.Error("bez tuđe nema razlike")
 	}
 }

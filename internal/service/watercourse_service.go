@@ -194,8 +194,8 @@ func (s *WatercourseService) DeleteWatercourse(ctx context.Context, perms *model
 		return err
 	}
 	if sections+stations > 0 {
-		return fmt.Errorf("vodno tijelo se ne može obrisati jer je pridruženo: %d %s, %d %s — prvo ih prevežite na drugu vodu",
-			sections, models.UzBrojHR(sections, "dionica", "dionice", "dionica"), stations, models.UzBrojHR(stations, "postaja", "postaje", "postaja"))
+		return fmt.Errorf("vodno tijelo se ne može obrisati jer je pridruženo: %d %s, %d %s — prvo ih preveži na drugu vodu",
+			sections, models.UzBrojHR(sections, "dionica", "dionice", "dionica"), stations, models.UzBrojHR(stations, "letva", "letve", "letava"))
 	}
 
 	return s.repo.DeleteWatercourse(ctx, code)
@@ -231,10 +231,10 @@ func (s *WatercourseService) SetStationWatercourse(ctx context.Context, perms *m
 // Vraća identifikator postaje u zapisu baze.
 func (s *WatercourseService) postajaZaIzmjenu(ctx context.Context, perms *models.UserPermissions, stationID string) (string, error) {
 	if perms == nil {
-		return "", greskaOvlasti("nemate ovlasti za izmjenu vodotoka postaje")
+		return "", greskaOvlasti("nemaš ovlasti za izmjenu vodotoka letve")
 	}
 	if s.postaje == nil {
-		return stationID, requireGlobalAdmin(perms, "mijenjanje vodotoka postaje")
+		return stationID, requireGlobalAdmin(perms, "mijenjanje vodotoka letve")
 	}
 	return s.postaje.PostajaZaIzmjenu(ctx, perms, stationID)
 }

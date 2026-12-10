@@ -10,7 +10,7 @@
 <div class="page-header">
   <div>
     <h1 class="page-title" data-naziv-stranice>Lozinka e-pošte</h1>
-    <p class="page-desc">S vaše adrese <strong>{{with .CurrentUser.Email}}{{.}}{{else}}(nije upisana u profilu){{end}}</strong> šalju se ovjerena rješenja i obavijesti, a istom lozinkom čitaju se Sandučić i Adresar tvrtke.{{if .Podesena}} Poslužitelj: <span class="mono">{{.Posluzitelj}}</span>.{{end}}</p>
+    <p class="page-desc">S tvoje adrese <strong>{{with .CurrentUser.Email}}{{.}}{{else}}(nije upisana u profilu){{end}}</strong> šalju se ovjerena rješenja i obavijesti, a istom lozinkom čitaju se Sandučić i Adresar tvrtke.{{if .Podesena}} Poslužitelj: <span class="mono">{{.Posluzitelj}}</span>.{{end}}</p>
   </div>
 </div>
 
@@ -20,20 +20,20 @@
 {{if not .Podesena}}<div class="alert alert-warning">E-pošta nije uključena: administrator upisuje poslužitelj u <a href="/administracija/posta">Administraciji › E-pošta</a>.</div>{{end}}
 
 <section class="detail-section posta-novo-kartica posta-lozinka">
-  {{if .Racun}}<p class="posta-lozinka-stanje">{{icon "check"}} Lozinka je upisana za <span class="mono">{{.Racun}}</span>, {{formatDate (localTime .RacunAt)}}.</p>{{else}}<p class="posta-lozinka-stanje">Lozinka nije upisana. Ako ste je već upisivali, a otada se lozinka vašeg računa u goCOP-u promijenila ili je poništena, spremljena je obrisana: upišite je ponovno.</p>{{end}}
+  {{if .Racun}}<p class="posta-lozinka-stanje">{{icon "check"}} Lozinka je upisana za <span class="mono">{{.Racun}}</span>, {{formatDate (localTime .RacunAt)}}.</p>{{else}}<p class="posta-lozinka-stanje">Lozinka nije upisana. Ako je već bila upisana, a otada se lozinka tvog računa u goCOP-u promijenila ili je poništena, spremljena je obrisana: upiši je ponovno.</p>{{end}}
   <form method="POST" action="/profile/posta" autocomplete="off" id="lozinka-poste">
     <div class="form-group">
       <label class="form-label" for="korisnik">Korisničko ime *</label>
       <input class="form-control" id="korisnik" name="korisnik" value="{{.Racun}}" placeholder="{{if .Domena}}{{.Domena}}\ime{{else}}npr. aprimjer@voda.hr{{end}}" required autocapitalize="off" spellcheck="false">
-      <div class="form-help">Korisničko ime kao u postavkama računa na mobitelu ili za prijavu na računalo. Često nije isto kao adresa e-pošte.{{if .Domena}} Upišite ga s domenom (<span class="mono">{{.Domena}}\ime</span>): tada je jedan upis jedna prijava na poslužitelj.{{end}} Nakon tri krive prijave obrazac se zatvara na pola sata, da poslužitelj tvrtke ne zaključa vaš račun.</div>
+      <div class="form-help">Korisničko ime kao u postavkama računa na mobitelu ili za prijavu na računalo. Često nije isto kao adresa e-pošte.{{if .Domena}} Upiši ga s domenom (<span class="mono">{{.Domena}}\ime</span>): tada je jedan upis jedna prijava na poslužitelj.{{end}} Nakon tri krive prijave obrazac se zatvara na pola sata, da poslužitelj tvrtke ne zaključa tvoj račun.</div>
     </div>
     <div class="form-group">
       <label class="form-label" for="lozinka">Lozinka *</label>
       <input class="form-control" type="password" id="lozinka" name="lozinka" required autocomplete="new-password">
-      <div class="form-help">Lozinka je ona od računala i e-pošte tvrtke. goCOP je odmah provjeri na poslužitelju. Čuva se samo na ovom računalu, šifrirana; ne šalje se drugim računalima i nitko je ne može pročitati u programu. Kad se promijeni ili poništi lozinka vašeg računa u goCOP-u, spremljena lozinka e-pošte se briše i treba je upisati ponovno.</div>
+      <div class="form-help">Lozinka je ona od računala i e-pošte tvrtke. goCOP je odmah provjeri na poslužitelju. Čuva se samo na ovom računalu, šifrirana; ne šalje se drugim računalima i nitko je ne može pročitati u programu. Kad se promijeni ili poništi lozinka tvog računa u goCOP-u, spremljena lozinka e-pošte se briše i treba je upisati ponovno.</div>
     </div>
   </form>
-  {{if .Racun}}<form method="POST" action="/profile/posta" id="obrisi-lozinku-poste" onsubmit="return confirm('Obrisati lozinku e-pošte s ovog računala? Sandučić i slanje akata neće raditi dok je ne upišete ponovno.')"><input type="hidden" name="obrisi" value="1"></form>{{end}}
+  {{if .Racun}}<form method="POST" action="/profile/posta" id="obrisi-lozinku-poste" onsubmit="return confirm('Obrisati lozinku e-pošte s ovog računala? Sandučić i slanje akata neće raditi dok je ne upišeš ponovno.')"><input type="hidden" name="obrisi" value="1"></form>{{end}}
   <div class="posta-lozinka-gumbi">
     {{if .Racun}}<button type="submit" form="obrisi-lozinku-poste" class="btn btn-link profil-opasno">Obriši lozinku s ovog računala</button>{{end}}
     <span class="posta-lozinka-desno">

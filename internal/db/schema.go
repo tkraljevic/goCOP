@@ -390,6 +390,27 @@ func InitSchema(database *sql.DB) error {
 			do_ DATETIME NOT NULL,
 			PRIMARY KEY (station_id, origin, od)
 		) WITHOUT ROWID;`,
+		// Uspješna preuzimanja javnih vodostaja na ovom računalu: kad je izvor
+		// odgovorio i koje je najnovije očitanje vodostaja dao (zadnje NULL
+		// kad nijedno). Po njima se zna je li rupa u očitanjima ispad mjernog
+		// uređaja ili prekid preuzimanja ovog računala (Odluke (9. 12.
+		// 2026.)). Lokalno: ne putuje razmjenom i ne ide u knjigu; čuva se
+		// tri tjedna. letva je id postaje.
+		`CREATE TABLE IF NOT EXISTS preuzimanja_letve (
+			letva TEXT NOT NULL,
+			kad DATETIME NOT NULL,
+			zadnje DATETIME,
+			PRIMARY KEY (letva, kad)
+		) WITHOUT ROWID;`,
+		// Dan zadnjeg završenog dnevnog posla (svježa arhiva, brisanje
+		// starih javnih očitanja, dani događaja), da ga ponovno pokretanje
+		// ne zaboravi pa posao ne ponovi isti dan. Lokalno: ne putuje
+		// razmjenom, svako računalo radi svoje poslove.
+		`CREATE TABLE IF NOT EXISTS dan_posla (
+			posao TEXT PRIMARY KEY,
+			dan TEXT NOT NULL,
+			kad DATETIME NOT NULL
+		) WITHOUT ROWID;`,
 		// Prijave grešaka i prijedlozi s ikone kukca; stanje je nova verzija
 		// istog zapisa. Korisnik nije strani ključ: prijava ostaje i kad račun
 		// ode, a na drugo računalo smije stići prije računa.
@@ -414,7 +435,13 @@ func InitSchema(database *sql.DB) error {
 			slika_otisak TEXT NOT NULL DEFAULT '',
 			slika_bajtova INTEGER NOT NULL DEFAULT 0,
 			slika_vrsta TEXT NOT NULL DEFAULT '',
-			slika_istekla INTEGER NOT NULL DEFAULT 0
+			slika_istekla INTEGER NOT NULL DEFAULT 0,
+			u_pomoci INTEGER NOT NULL DEFAULT 0,
+			pitanje_za_objavu TEXT NOT NULL DEFAULT '',
+			odgovor_za_objavu TEXT NOT NULL DEFAULT '',
+			tema_objave TEXT NOT NULL DEFAULT '',
+			objavio TEXT NOT NULL DEFAULT '',
+			objavljeno_at DATETIME
 		);`,
 		`CREATE INDEX IF NOT EXISTS idx_prijave_gresaka_korisnik ON prijave_gresaka(user_id, id);`,
 		`CREATE INDEX IF NOT EXISTS idx_prijave_gresaka_stanje ON prijave_gresaka(stanje, id);`,
@@ -1779,6 +1806,12 @@ func migrateSchema(database *sql.DB) error {
 		{"prijave_gresaka", "slika_bajtova", "INTEGER NOT NULL DEFAULT 0"},
 		{"prijave_gresaka", "slika_vrsta", "TEXT NOT NULL DEFAULT ''"},
 		{"prijave_gresaka", "slika_istekla", "INTEGER NOT NULL DEFAULT 0"},
+		{"prijave_gresaka", "u_pomoci", "INTEGER NOT NULL DEFAULT 0"},
+		{"prijave_gresaka", "pitanje_za_objavu", "TEXT NOT NULL DEFAULT ''"},
+		{"prijave_gresaka", "odgovor_za_objavu", "TEXT NOT NULL DEFAULT ''"},
+		{"prijave_gresaka", "tema_objave", "TEXT NOT NULL DEFAULT ''"},
+		{"prijave_gresaka", "objavio", "TEXT NOT NULL DEFAULT ''"},
+		{"prijave_gresaka", "objavljeno_at", "DATETIME"},
 		{"stations", "watercourse_source", "TEXT NOT NULL DEFAULT ''"},
 		{"stations", "zero_datum_source", "TEXT NOT NULL DEFAULT ''"},
 		{"stations", "zero_datum_baltic", "REAL"},
@@ -2143,6 +2176,14 @@ func migrateSchema(database *sql.DB) error {
 		// ledohod (models.Reading.Led, LedPosto; plan prognoze leda, faza 2)
 		{"readings", "led", "TEXT NOT NULL DEFAULT ''"},
 		{"readings", "led_posto", "INTEGER"},
+		// ključ pomoćnika smije upisivati (alati za upis na /mcp); zadano
+		// samo čita. Tablica je lokalna, pa ni ovo ne ide u razmjenu.
+		{"pomocnik_kljucevi", "upis", "INTEGER NOT NULL DEFAULT 0"},
+		// trag ispravka preuzetih očitanja: stara vrijednost, oznaka potvrde
+		// i očitanje, da se ispravak može vratiti (models.OdbacenaVrijednost)
+		{"odbacena_ocitanja", "vrijednost", "REAL"},
+		{"odbacena_ocitanja", "ispravak", "TEXT NOT NULL DEFAULT ''"},
+		{"odbacena_ocitanja", "ocitanje", "TEXT NOT NULL DEFAULT ''"},
 	}
 
 	// Vrijednosti koje su promijenile ime nakon što su upisane

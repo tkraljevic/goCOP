@@ -99,7 +99,7 @@ func izdajPrimijenjenim(osvjezivac *prognoza.Osvjezivac, objaviIzdanje func(cont
 		if err != nil {
 			return err
 		}
-		if err := ishod.BezPrognoze[letva]; err != nil {
+		if err := ishod.NemaPrognoze(letva); err != nil {
 			return fmt.Errorf("letva s novim računom nema prognozu: %w", err)
 		}
 		if err := iznova.Zapisi(ishod); err != nil {
@@ -290,6 +290,9 @@ func (u *urednikModela) tockeRegistra() ([]prognoza.OborinskaTocka, error) {
 	tocke, err := prognoza.TockeSKisomjerima(u.ocitanja)
 	if err != nil {
 		return nil, fmt.Errorf("kišomjeri iz registra: %w", err)
+	}
+	if err := prognoza.PojasiTocaka(u.ocitanja, tocke); err != nil {
+		return nil, fmt.Errorf("pojasi kišomjera iz registra: %w", err)
 	}
 	return tocke, nil
 }

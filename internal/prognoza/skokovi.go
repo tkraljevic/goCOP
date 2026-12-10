@@ -52,10 +52,17 @@ type IzbaceniSkok struct {
 	Poslije float64
 	Ceka    bool
 	// NakonRupe: vrijednost nema blisku razinu prije sebe (prva u nizu ili
-	// nakon rupe, skok.PoRupi), pa je mjerena prema iduća dva očitanja,
-	// Poslije i Poslije2; Prije tada ne znači ništa.
+	// nakon rupe, skok.PoRupi), pa je mjerena prema idućim očitanjima
+	// (skok.ProcijeniDoSmirenja); prva dva su Poslije i Poslije2. Prije tada
+	// ne znači ništa.
 	NakonRupe bool
 	Poslije2  float64
+	// NakonIspada: vrijednost nakon rupe odbačena je jer se niz iza nje
+	// smirio na drugoj razini (skok.SmirenoNa), u satu SmirenoSat na
+	// SmirenoCm: mjerni uređaj nakon ispada još nije mjerio vodu.
+	NakonIspada bool
+	SmirenoSat  int64
+	SmirenoCm   float64
 	// IznadNajviseg: vrijednost je iznad gornje granice letve; Najvisi je
 	// vodostaj od kojeg je granica odmjerena (models.GranicaLetve.Osnova).
 	// Ostalo tada ne znači ništa.
@@ -116,6 +123,8 @@ func skokoviIzdanja(ctx context.Context) []IzbaceniSkok {
 
 // bezSkokova izbaci iz sati letve lažne skokove i one koji čekaju potvrdu;
 // ručno upisana očitanja ostaju i služe kao razina od koje se mjeri.
+// Vrijednost nakon rupe ulazi tek kad se niz iza nje smiri
+// (skok.ProcijeniDoSmirenja), za razliku od preuzimanja, koje je upisuje.
 // Vrijednost nakon rupe kojoj iduće ni nakon skok.NajduljeCekanje nije
 // stiglo ulazi, kao i pri preuzimanju (izvor koji javlja rijetko).
 // Izbacuje i vrijednosti iznad gornje granice letve, osim ručno upisanih;
@@ -123,7 +132,7 @@ func skokoviIzdanja(ctx context.Context) []IzbaceniSkok {
 func (o *Osvjezivac) bezSkokova(ctx context.Context, letva string, sati map[int64]sirovoOcitanje) {
 	redom, tocke := tockeSirovih(sati, models.JeLetvaAkumulacijeHEP(letva))
 	prag, granica := o.Pragovi.Za(letva), o.granicaZa(ctx, letva)
-	odluke := skok.ProcijeniDo(tocke, prag, granica.Najvise())
+	odluke := skok.ProcijeniDoSmirenja(tocke, prag, granica.Najvise())
 	z := -1
 	for i, odl := range odluke {
 		if odl == skok.Prihvaceno || (odl == skok.CekaIduca && time.Since(tocke[i].Kad) > skok.NajduljeCekanje) {
@@ -178,16 +187,28 @@ func izbaceni(letva string, redom []int64, tocke []skok.Tocka, z, i int, prag fl
 		s.Prije = tocke[z].Cm
 		s.NakonRupe = skok.PoRupi(&tocke[z], tocke[i], prag)
 	}
-	if n := len(tocke) - i - 1; n > 0 {
-		s.Poslije = tocke[i+1].Cm
-		s.Ceka = s.NakonRupe && n < 2
-		if !s.Ceka && s.NakonRupe {
-			s.Poslije2 = tocke[i+2].Cm
-		}
-	} else {
-		s.Ceka = true
-	}
+	s.dopuniIduca(redom, tocke, i, prag)
 	return s
+}
+
+// dopuniIduca upisuje u s ono što o izbačenoj točki i govore iduća
+// očitanja: čeka li još, iduća dva i, za točku nakon rupe, gdje se niz
+// smirio (NakonIspada).
+func (s *IzbaceniSkok) dopuniIduca(redom []int64, tocke []skok.Tocka, i int, prag float64) {
+	n := len(tocke) - i - 1
+	if n == 0 {
+		s.Ceka = true
+		return
+	}
+	s.Poslije = tocke[i+1].Cm
+	s.Ceka = s.NakonRupe && n < 2
+	if s.Ceka || !s.NakonRupe {
+		return
+	}
+	s.Poslije2 = tocke[i+2].Cm
+	if j, ok := skok.SmirenoNa(tocke, i, prag); ok {
+		s.NakonIspada, s.SmirenoSat, s.SmirenoCm = true, redom[j], tocke[j].Cm
+	}
 }
 
 // tockeSirovih su sati s vodostajem, redom, i njihove točke za pravilo
@@ -242,19 +263,60 @@ func upozorenjaSkokova(skokovi []IzbaceniSkok, sada int64) []Upozorenje {
 // za više od 100 cm”; kad je granica odmjerena od praga, „… viša su od
 // najvišeg praga obrane letve (700 cm) za više od 100 cm”.
 func opisSkokova(s []IzbaceniSkok) string {
-	var dijelovi []string
-	var iznad []IzbaceniSkok
+	var ostali, iznad []IzbaceniSkok
 	for _, x := range s {
 		if x.IznadNajviseg {
 			iznad = append(iznad, x)
-			continue
+		} else {
+			ostali = append(ostali, x)
 		}
-		dijelovi = append(dijelovi, opisSkoka(x))
 	}
+	dijelovi := opisiRedom(ostali)
 	if len(iznad) > 0 {
 		dijelovi = append(dijelovi, opisIznadNajviseg(iznad))
 	}
 	return "prognoza ne uzima " + strings.Join(dijelovi, "; ")
+}
+
+// opisiRedom opisuje izbačene vrijednosti redom. Očitanja nakon istog
+// ispada (isti sat smirenja) opisuju se zajedno, na mjestu prvoga od njih.
+func opisiRedom(s []IzbaceniSkok) []string {
+	var dijelovi []string
+	ispad, mjesto := map[int64][]IzbaceniSkok{}, map[int64]int{}
+	for _, x := range s {
+		if !x.NakonIspada || x.UKvar {
+			dijelovi = append(dijelovi, opisSkoka(x))
+			continue
+		}
+		if _, ima := mjesto[x.SmirenoSat]; !ima {
+			mjesto[x.SmirenoSat] = len(dijelovi)
+			dijelovi = append(dijelovi, "")
+		}
+		ispad[x.SmirenoSat] = append(ispad[x.SmirenoSat], x)
+	}
+	for sat, i := range mjesto {
+		dijelovi[i] = opisNakonIspada(ispad[sat])
+	}
+	return dijelovi
+}
+
+// opisNakonIspada opisuje očitanja odbačena nakon ispada mjernog uređaja
+// koja su se smirila u istom satu (redom vremena, barem jedno): „prvo
+// očitanje nakon ispada mjernog uređaja, … cm (<dan> u <sat>); uređaj se
+// smirio tek <dan> u <sat> na … cm” ili „prva 3 očitanja nakon ispada
+// mjernog uređaja (od … do …, od … do … cm): …”.
+func opisNakonIspada(s []IzbaceniSkok) string {
+	smirio := fmt.Sprintf("uređaj se smirio tek %s na %s cm", satOpisa(s[0].SmirenoSat), cmHR(s[0].SmirenoCm))
+	if len(s) == 1 {
+		return fmt.Sprintf("prvo očitanje nakon ispada mjernog uređaja, %s cm (%s); %s", cmHR(s[0].Cm), satOpisa(s[0].Sat), smirio)
+	}
+	najm, najv := s[0].Cm, s[0].Cm
+	for _, x := range s {
+		najm, najv = math.Min(najm, x.Cm), math.Max(najv, x.Cm)
+	}
+	return fmt.Sprintf("prva %d %s nakon ispada mjernog uređaja (od %s do %s, od %s do %s cm): %s", len(s),
+		models.UzBrojHR(len(s), "očitanje", "očitanja", "očitanja"), satOpisa(s[0].Sat), satOpisa(s[len(s)-1].Sat),
+		cmHR(najm), cmHR(najv), smirio)
 }
 
 // opisIznadNajviseg opisuje vrijednosti iznad gornje granice letve (redom
@@ -262,22 +324,22 @@ func opisSkokova(s []IzbaceniSkok) string {
 func opisIznadNajviseg(s []IzbaceniSkok) string {
 	razlog := fmt.Sprintf("od %s (%s cm) za više od %d cm", osnovaGranice(s[0].OdPraga), cmHR(s[0].Najvisi), models.IznadNajvisegCm)
 	if len(s) == 1 {
-		return fmt.Sprintf("%s cm iz %s: više je %s", cmHR(s[0].Cm), satOpisa(s[0].Sat), razlog)
+		return fmt.Sprintf("%s cm (%s): više je %s", cmHR(s[0].Cm), satOpisa(s[0].Sat), razlog)
 	}
 	return fmt.Sprintf("%d %s od %s do %s: viša su %s", len(s), models.UzBrojHR(len(s), "očitanje", "očitanja", "očitanja"),
 		satOpisa(s[0].Sat), satOpisa(s[len(s)-1].Sat), razlog)
 }
 
 func opisSkoka(s IzbaceniSkok) string {
-	o := fmt.Sprintf("%s cm iz %s: ", cmHR(s.Cm), satOpisa(s.Sat))
+	o := fmt.Sprintf("%s cm (%s): ", cmHR(s.Cm), satOpisa(s.Sat))
 	if s.UKvar {
 		return o + opisPredKvarom(s)
 	}
 	switch {
 	case s.NakonRupe && s.Ceka:
-		return o + "stiglo je nakon rupe u očitanjima, a idućih očitanja još nema, pa čeka potvrdu"
+		return o + "stiglo je nakon prekida u očitanjima i čeka potvrdu sljedećeg očitanja"
 	case s.NakonRupe:
-		return o + "stiglo je nakon rupe u očitanjima, a iduća dva očitanja su " + cmHR(s.Poslije) + " i " + cmHR(s.Poslije2) + " cm"
+		return o + "stiglo je nakon prekida u očitanjima, a iduća dva očitanja su " + cmHR(s.Poslije) + " i " + cmHR(s.Poslije2) + " cm"
 	case s.Ceka:
 		return o + "odskočilo je od " + cmHR(s.Prije) + " cm, a idućeg očitanja još nema, pa čeka potvrdu"
 	}
@@ -289,7 +351,7 @@ func opisSkoka(s IzbaceniSkok) string {
 func opisPredKvarom(s IzbaceniSkok) string {
 	iza := ", a iduća očitanja su iznad " + osnovaGranice(s.OdPraga)
 	if s.NakonRupe {
-		return "stiglo je nakon rupe u očitanjima" + iza
+		return "stiglo je nakon prekida u očitanjima" + iza
 	}
 	return "odskočilo je od " + cmHR(s.Prije) + " cm" + iza
 }

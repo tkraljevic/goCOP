@@ -13,7 +13,7 @@
   <div>
     <h1 class="page-title" data-naziv-stranice="Novi akt">Novi akt</h1>
     <p class="page-desc list-objasnjenje">Proglašava se po letvi i branjenom području; dionice za koje je letva mjerodavna slijede same.
-      Pripremno stanje ide obaviješću, ostali stupnjevi rješenjem. Nastaje nacrt koji se pregleda i ovjeri.</p>
+      Pripremno stanje ide obaviješću, ostali stadiji rješenjem. Nastaje nacrt koji se pregleda i ovjeri.</p>
   </div>
 </div>
 
@@ -21,7 +21,7 @@
 
 {{/* Na mobitelu (do 599 px) se akt ne sastavlja, nego samo ovjerava i šalje (Odluke (6. 11. 2026.)): CSS skriva obrazac i pokazuje ovu poruku. */}}
 <section class="list-kartica akt-samo-racunalo">{{icon "monitor"}}
-  <p><strong>Akt se sastavlja na računalu.</strong> Na mobitelu možete ovjeriti i poslati akt koji je već sastavljen.</p>
+  <p><strong>Akt se sastavlja na računalu.</strong> Na mobitelu možeš ovjeriti i poslati akt koji je već sastavljen.</p>
 </section>
 
 {{/* Na širokom kartica letve i obrazac stoje lijevo, a „Tko ovjerava” desno. Na uskom idu redom iz koda. */}}
@@ -46,8 +46,8 @@
   {{/* Pravilo slijeda stupnjeva po izabranoj radnji; provjerava ga ovjera (ProvjeriSlijed), ovdje se samo pokazuje.
        Bez skripte stoje oba pravila; skripta ostavi samo ono za označenu radnju. */}}
   {{if not $.Preventivna}}
-  <p class="akt-pravilo" data-radnja="USPOSTAVA">Stupanj se proglašava kad za njega postoje uvjeti. Viši se smije proglasiti odmah, bez nižih. Niži se ne proglašava dok traje viši.</p>
-  <p class="akt-pravilo" data-radnja="PREKID">Dolje se ide obrnutim redom: prekida se samo najviši stupanj. Niži koji je proglašen prije njega ostaje na snazi dok se ne prekine svojim aktom. Ako uvjeti za niži još postoje, a on nije na snazi, proglašava se novim aktom.</p>
+  <p class="akt-pravilo" data-radnja="USPOSTAVA">Stadij se proglašava kad za njega postoje uvjeti. Viši se smije proglasiti odmah, bez nižih. Niži se ne proglašava dok traje viši.</p>
+  <p class="akt-pravilo" data-radnja="PREKID">Dolje se ide obrnutim redom: prekida se samo najviši stadij. Niži koji je proglašen prije njega ostaje na snazi dok se ne prekine svojim aktom. Ako uvjeti za niži još postoje, a on nije na snazi, proglašava se novim aktom.</p>
   {{end}}
 </section>
 {{end}}
@@ -56,7 +56,7 @@
 {{/* Preventivna obrana (crtež 3b): akt se ne sastavlja, prvo se otvara dnevnik COP-a (Odluke (6. 11. 2026.)). */}}
 <section class="list-kartica akt-preventivna">
   <h2>{{icon "shield"}} {{term "sektor"}} {{.Preventivna}}: preventivna obrana</h2>
-  <p>Nema otvorenog dnevnika COP-a, pa se stupnjevi ne proglašavaju. Voditelj COP-a ili zamjenik najprije otvara dnevnik. Otvoreni dnevnik znači da je sektor u aktivnoj obrani.</p>
+  <p>Nema otvorenog dnevnika COP-a, pa se stadiji ne proglašavaju. Voditelj COP-a ili zamjenik najprije otvara dnevnik. Otvoreni dnevnik znači da je sektor u aktivnoj obrani.</p>
   <div class="akt-preventivna-gumbi">{{if .OtvaraDnevnik}}<a class="btn btn-primary" href="/dnevnici/novi-cop?centar={{.Preventivna}}">Otvori dnevnik COP-a</a>{{end}}<a class="btn btn-link" href="/akti">Odustani</a></div>
 </section>
 {{else}}
@@ -66,7 +66,7 @@
     <div class="list-blok">
       <div class="form-group list-polje">{{icon "ruler"}}<label class="form-label" for="station">Letva</label>
         <select id="station" name="station" class="form-control" required>
-          <option value="">— odaberite letvu —</option>
+          <option value="">— odaberi letvu —</option>
           {{range .Stanice}}<option value="{{.ID}}"{{if and $.Station (eq (print .ID) (print $.Station.ID))}} selected{{end}}>{{.Name}}{{if .Watercourse}} · {{.Watercourse}}{{end}} ({{join .SectionCodes ", "}})</option>{{end}}
         </select>
       </div>
@@ -91,7 +91,7 @@
         <label><input type="radio" name="radnja" value="PREKID" {{if eq .Radnja "PREKID"}}checked{{end}}><span>prekid</span></label>
       </div>
     </fieldset>
-    <div class="form-group list-polje">{{icon "shield"}}<label class="form-label" for="stupanj">Stupanj obrane</label>
+    <div class="form-group list-polje">{{icon "shield"}}<label class="form-label" for="stupanj">Stadij obrane</label>
       <select id="stupanj" name="stupanj" class="form-control">
         {{range .Stupnjevi}}<option value="{{.}}" {{if eq . $.Stupanj}}selected{{end}}>{{.Label}}</option>{{end}}
       </select>
@@ -105,11 +105,11 @@
     <div class="list-blok" id="prekid-akt">
       <div class="form-group list-polje">{{icon "file-text"}}<label class="form-label" for="prekida_akt_id">Akt o uspostavi koji se stavlja izvan snage</label>
         <select id="prekida_akt_id" name="prekida_akt_id" class="form-control">
-          <option value="">zadnji ovjereni, neprekinuti istog stupnja</option>
+          <option value="">zadnji ovjereni, neprekinuti istog stadija</option>
           {{range .ZaPrekid}}<option value="{{.ID}}" data-podrucje="{{.AreaID}}"{{if eq .ID $.Unos.PrekidaAktID}} selected{{end}}>{{.Oznaka}} · {{.VrstaNaziv}} o uspostavi {{.Predmet}} · {{vrijemeLista .Vrijedi}}</option>{{end}}
         </select>
       </div>
-      <div class="form-help">Samo za prekid. {{if not .ZaPrekid}}Po ovoj letvi nema ovjerenog akta o uspostavi koji je još na snazi; rečenicu možete upisati u nacrtu.{{end}}</div>
+      <div class="form-help">Samo za prekid. {{if not .ZaPrekid}}Po ovoj letvi nema ovjerenog akta o uspostavi koji je još na snazi; rečenicu možeš upisati u nacrtu.{{end}}</div>
     </div>
     {{/* Akt je uvijek za jedno branjeno područje (Odluke (9. 11. 2026.)); crtež „Novi akt · letva za dva BP-a”.
          Letva mjerodavna za više područja nudi ih kao čipove iznad dionica; skripta pokazuje samo dionice
@@ -122,7 +122,7 @@
         {{end}}</div>
       {{else}}{{range $podrucja}}<input type="hidden" name="podrucje" value="{{.ID}}">{{end}}{{end}}
       {{range .Dionice}}<label class="akt-dionica" data-podrucje="{{.AreaID}}"><input type="checkbox" name="dionica" value="{{.Code}}"{{if and ($.Unos.ImaDionicu .Code) (eq .AreaID $bp)}} checked{{end}}> <strong class="mono">{{.Code}}</strong> <span>{{.Description}}</span></label>
-      {{end}}<div class="form-help">{{if gt (len $podrucja) 1}}Letva je mjerodavna za dionice u {{if eq (len $podrucja) 2}}dva branjena područja{{else}}više branjenih područja{{end}}. Za svako se izdaje zaseban akt.{{with .PodrucjaNaSnazi}} {{.}}{{end}}{{else}}Sve dionice za koje je letva mjerodavna; odznačite one koje akt ne obuhvaća.{{end}}</div>
+      {{end}}<div class="form-help">{{if gt (len $podrucja) 1}}Letva je mjerodavna za dionice u {{if eq (len $podrucja) 2}}dva branjena područja{{else}}više branjenih područja{{end}}. Za svako se izdaje zaseban akt.{{with .PodrucjaNaSnazi}} {{.}}{{end}}{{else}}Sve dionice za koje je letva mjerodavna; odznači one koje akt ne obuhvaća.{{end}}</div>
     </fieldset>
     <div class="list-blok">
       <div class="form-group list-polje">{{icon "ruler"}}<label class="form-label" for="ocitanje_id">Očitanje na koje se akt poziva</label>
@@ -130,16 +130,16 @@
           {{range $i, $o := .Ocitanja}}<option value="{{$o.ID}}"{{if $.Unos.Ocitanje (print $o.ID) (eq $i 0)}} selected{{end}}>{{vrijemeLista $o.MeasuredAt}} · {{intOf $o.LevelCm}} cm{{if $o.OriginLabel}} · {{$o.OriginLabel}}{{end}}</option>{{end}}
         </select>
       </div>
-      <div class="form-help">{{if .Ocitanja}}Zadano je zadnje; odaberite ono u kojem je vodostaj dosegao razinu. Tendencija se računa prema očitanju prije njega.{{else}}Letva nema očitanja s vodostajem; akt se donosi po prognozi.{{end}}</div>
+      <div class="form-help">{{if .Ocitanja}}Zadano je zadnje; odaberi ono u kojem je vodostaj dosegao razinu. Tendencija se računa prema očitanju prije njega.{{else}}Letva nema očitanja s vodostajem; akt se donosi po prognozi.{{end}}</div>
     </div>
     <div class="list-blok akt-rucni-vodostaj">
-      <div class="form-group list-polje">{{icon "pencil"}}<label class="form-label" for="vodostaj_rucno">Ili upišite vodostaj (cm)</label>
+      <div class="form-group list-polje">{{icon "pencil"}}<label class="form-label" for="vodostaj_rucno">Ili upiši vodostaj (cm)</label>
         <input type="number" step="1" inputmode="numeric" id="vodostaj_rucno" name="vodostaj_rucno" class="form-control" value="{{.Unos.RucniCm}}" placeholder="npr. 412">
       </div>
       <div class="form-group list-polje">{{icon "clock"}}<label class="form-label" for="vodostaj_kad">u vrijeme</label>
         <input type="datetime-local" id="vodostaj_kad" name="vodostaj_kad" class="form-control" value="{{.Unos.RucnoKad}}">
       </div>
-      <div class="form-help">Kad automatika u to vrijeme ne pokazuje dobro. Upisan vodostaj ima prednost pred odabranim očitanjem i upisuje se i u Očitanja letve; tekst nacrta možete kasnije ispraviti.</div>
+      <div class="form-help">Kad automatika u to vrijeme ne pokazuje dobro. Upisan vodostaj ima prednost pred odabranim očitanjem i upisuje se i u Očitanja letve; tekst nacrta možeš kasnije ispraviti.</div>
     </div>
     <div class="form-group list-polje">{{icon "trending-up"}}<label class="form-label" for="tendencija">Tendencija</label>
       <select id="tendencija" name="tendencija" class="form-control">
@@ -164,7 +164,7 @@
       <div class="form-group list-polje">{{icon "pencil"}}<label class="form-label" for="napomena">Napomena na aktu</label>
         <textarea id="napomena" name="napomena" class="form-control" rows="2" placeholder="nije obvezno">{{.Unos.Napomena}}</textarea>
       </div>
-      <div class="form-help">Tekst akta slaže se iz špranče sektora; u nacrtu ga možete ispraviti prije ovjere.</div>
+      <div class="form-help">Tekst akta slaže se iz špranče sektora; u nacrtu ga možeš ispraviti prije ovjere.</div>
     </div>
     <div class="form-actions">
       <a href="/akti" class="btn btn-secondary">Odustani</a>
@@ -265,7 +265,7 @@
     if (isNaN(v) || (v >= sad - 24 * sat && v <= sad + 72 * sat) || v > sad + 168 * sat || (kv && kv.checked)) return;
     const dvije = (n) => String(n).padStart(2, '0');
     const tekst = v.getDate() + '. ' + (v.getMonth() + 1) + '. ' + v.getFullYear() + '. u ' + dvije(v.getHours()) + ':' + dvije(v.getMinutes());
-    if (!confirm('„Vrijedi od” je ' + tekst + ' – jeste li sigurni?')) { e.preventDefault(); return; }
+    if (!confirm('„Vrijedi od” je ' + tekst + ' – je li to točno?')) { e.preventDefault(); return; }
     const potvrda = document.createElement('input');
     potvrda.type = 'hidden'; potvrda.name = 'potvrda_vrijedi'; potvrda.value = '1';
     obrazac.appendChild(potvrda);

@@ -39,6 +39,7 @@ type RedakKljuca struct {
 	Ime      string
 	Izraden  string // „26. 10. 2026.” ili „danas u 09:31”
 	Upotreba string // „zadnji put danas u 09:12” ili „još nije upotrijebljen”
+	Upis     bool   // ključ smije i upisivati
 }
 
 // NoviKljucPomocnika je ključ koji se pokazuje jedini put
@@ -74,7 +75,7 @@ func (h *UsersHandler) profilPomocnika(r *http.Request, novi *NoviKljucPomocnika
 	kljucevi, err := k.Popis(r.Context(), u.ID.String())
 	if err != nil {
 		log.Printf("ključevi pomoćnika: %v", err)
-		p.Greska = "Ključevi se trenutno ne mogu pročitati. Pokušajte ponovno za koji trenutak."
+		p.Greska = "Ključevi se trenutno ne mogu pročitati. Pokušaj ponovno za koji trenutak."
 	}
 	p.Kljucevi, p.Stanje = retciKljuceva(kljucevi, time.Now())
 	return p
@@ -85,7 +86,8 @@ func retciKljuceva(kljucevi []pomocnik.KljucPomocnika, sad time.Time) ([]RedakKl
 	var retci []RedakKljuca
 	var zadnja time.Time
 	for _, k := range kljucevi {
-		red := RedakKljuca{ID: k.ID, Ime: k.Ime, Izraden: izradenKljuca(k.Izraden, sad), Upotreba: "još nije upotrijebljen"}
+		red := RedakKljuca{ID: k.ID, Ime: k.Ime, Izraden: izradenKljuca(k.Izraden, sad), Upotreba: "još nije upotrijebljen",
+			Upis: k.Upis}
 		if k.ZadnjaUpotreba != nil {
 			red.Upotreba = "zadnji put " + kadKljuca(*k.ZadnjaUpotreba, sad)
 			zadnja = maxVrijeme(zadnja, *k.ZadnjaUpotreba)
@@ -139,7 +141,7 @@ func (h *UsersHandler) osobaZaKljuc(r *http.Request) (*models.User, *pomocnik.Kl
 	case u == nil:
 		return nil, nil, service.ErrUserNotFound
 	case viewing:
-		return nil, nil, errors.New("Ključevi se ne izrađuju ni ne opozivaju tuđim očima. Vratite se svojim očima.")
+		return nil, nil, errors.New("Ključevi se ne izrađuju ni ne opozivaju tuđim očima. Vrati se svojim očima.")
 	}
 	return u, k, nil
 }
@@ -173,18 +175,38 @@ func (h *UsersHandler) HandleOpozoviKljucPomocnika(w http.ResponseWriter, r *htt
 	redirectWith(w, r, natragPomocnik, "success", "Ključ je opozvan. Program koji ga koristi više ne može čitati goCOP.")
 }
 
+// HandleUpisKljucaPomocnika uključuje ili isključuje upis na vlastitom
+// ključu (upis=1 uključuje, sve ostalo isključuje)
+func (h *UsersHandler) HandleUpisKljucaPomocnika(w http.ResponseWriter, r *http.Request) {
+	u, k, err := h.osobaZaKljuc(r)
+	if err != nil {
+		redirectWith(w, r, natragPomocnik, "error", err.Error())
+		return
+	}
+	upis := r.FormValue("upis") == "1"
+	if err := k.PostaviUpis(r.Context(), u.ID.String(), r.PathValue("id"), upis); err != nil {
+		redirectWith(w, r, natragPomocnik, "error", porukaKljuca(err))
+		return
+	}
+	poruka := "Upis je isključen. Program s ovim ključem opet samo čita goCOP."
+	if upis {
+		poruka = "Upis je uključen. Program s ovim ključem može predložiti izmjenu, a upisuje je tek kad je potvrdiš."
+	}
+	redirectWith(w, r, natragPomocnik, "success", poruka)
+}
+
 // porukaKljuca je greška ključa riječima korisnika; greška baze ide u dnevnik
 func porukaKljuca(err error) string {
 	switch {
 	case errors.Is(err, pomocnik.ErrNemaKljuca):
 		return "Ključa nema ili je već opozvan."
 	case errors.Is(err, pomocnik.ErrImeKljuca):
-		return fmt.Sprintf("Upišite ime ključa, najviše %d znakova.", pomocnik.NajviseZnakovaImena)
+		return fmt.Sprintf("Upiši ime ključa, najviše %d znakova.", pomocnik.NajviseZnakovaImena)
 	case errors.Is(err, pomocnik.ErrPrevisheKljuceva):
-		return fmt.Sprintf("Imate već %d ključeva. Opozovite one koje više ne koristite.", pomocnik.NajviseKljuceva)
+		return fmt.Sprintf("Imaš već %d ključeva. Opozovi one koje više ne koristiš.", pomocnik.NajviseKljuceva)
 	}
 	log.Printf("ključevi pomoćnika: %v", err)
-	return "Ključ se trenutno ne može spremiti. Pokušajte ponovno za koji trenutak."
+	return "Ključ se trenutno ne može spremiti. Pokušaj ponovno za koji trenutak."
 }
 
 // jednomNaProfilu je ono što se na profilu pokazuje samo na stranici iza

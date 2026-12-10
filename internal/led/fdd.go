@@ -11,6 +11,8 @@ type Dan struct {
 	Datum    time.Time // ponoć lokalnog dana
 	Temp     float64   // °C, prosjek satnih vrijednosti
 	Prognoza bool      // dan još nije prošao kad je temperatura preuzeta
+	// Voda je jutarnja temperatura vode toga dana; nil kad je nema.
+	Voda *Voda
 }
 
 // zbrajanje je stanje zbroja hladnih dana po pravilima iz tablice „pojava
@@ -22,13 +24,32 @@ type Dan struct {
 //     jednog dana s +4 °C ili više, a novo zbrajanje čeka novi niz hladnih
 //     dana.
 //
-// Pravilo o temperaturi vode (iznad 1 °C dulje od 24 h) ovdje još nije:
-// temperatura vode dolazi u kasnijoj fazi plana.
+// Temperatura vode ne mijenja zbroj (Odluke (7. 12. 2026.)): s pravilom
+// „voda toplija od 1 °C drži zbroj na nuli” zbroj bi u zimama 1948.–1979.
+// u Osijeku zakasnio za prvim ledom u 5 od 18 zima. Voda se pokazuje uz
+// zbroj, a led se obično javlja tek kad padne ispod PragVode.
 type zbrajanje struct {
 	tece   bool
 	zbroj  float64
 	toplih int
 }
+
+// PragVode je temperatura vode ispod koje se led obično javlja: na dane
+// opaženog leda 1948.–1979. voda je gotovo uvijek bila do 1 °C.
+const PragVode = 1.0
+
+// Topao kaže kako pravila zbrajanja broje topao dan; samo dok zbrajanje
+// teče. Natpis u tablici dana kaže zašto je zbroj pao na nulu (odluka
+// voditelja 6. 12. 2026.: dan od 2,0 °C na zaslonu bio je ispod 2 °C).
+type Topao int
+
+// Topli dani po pravilima zbrajanja.
+const (
+	NijeTopao  Topao = iota
+	TopaoPrvi        // +2 °C ili više, prvi od dva potrebna
+	TopaoDrugi       // drugi zaredom s +2 °C ili više: zbroj na nulu
+	TopaoVrlo        // +4 °C ili više: zbroj odmah na nulu
+)
 
 // pocinje javlja počinje li na dan i niz od tri dana ispod nule.
 func pocinje(dani []Dan, i int) bool {
@@ -43,13 +64,13 @@ func pocinje(dani []Dan, i int) bool {
 	return true
 }
 
-// dan pomakne zbroj za dan i.
-func (z *zbrajanje) dan(dani []Dan, i int) {
+// dan pomakne zbroj za dan i i kaže kako je dan brojen kao topao.
+func (z *zbrajanje) dan(dani []Dan, i int) Topao {
 	if !z.tece && pocinje(dani, i) {
 		*z = zbrajanje{tece: true}
 	}
 	if !z.tece {
-		return
+		return NijeTopao
 	}
 	t := dani[i].Temp
 	switch {
@@ -58,26 +79,37 @@ func (z *zbrajanje) dan(dani []Dan, i int) {
 		z.toplih = 0
 	case t >= 4:
 		*z = zbrajanje{}
+		return TopaoVrlo
 	case t >= 2:
 		z.toplih++
 		if z.toplih >= 2 {
 			*z = zbrajanje{}
+			return TopaoDrugi
 		}
+		return TopaoPrvi
 	default:
 		z.toplih = 0
 	}
+	return NijeTopao
 }
 
 // FDD vraća zbroj hladnih dana za svaki dan, kao pozitivan broj (47,5
 // znači −47,5 °C·dan); 0 dok zbrajanje ne teče.
 func FDD(dani []Dan) []float64 {
+	f, _ := zbroji(dani)
+	return f
+}
+
+// zbroji vraća zbroj hladnih dana i kako je svaki dan brojen kao topao.
+func zbroji(dani []Dan) ([]float64, []Topao) {
 	out := make([]float64, len(dani))
+	topli := make([]Topao, len(dani))
 	var z zbrajanje
 	for i := range dani {
-		z.dan(dani, i)
+		topli[i] = z.dan(dani, i)
 		out[i] = math.Round(z.zbroj*10) / 10
 	}
-	return out
+	return out, topli
 }
 
 // DnevneTemperature slaže srednje dnevne temperature iz satnih (sat od

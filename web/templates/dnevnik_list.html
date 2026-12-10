@@ -34,7 +34,7 @@
 {{if .Journal.Reconstruction}}<div class="alert alert-warning">{{icon "triangle-alert"}} <span><strong>Rekonstrukcija.</strong> List je složen iz starije evidencije radi primjera i nije istovjetan ovjerenom listu.</span></div>{{end}}
 
 {{$locked := .Sheet.IsConfirmed}}
-{{if $locked}}<p class="lista-zakljucano">{{icon "lock"}}<span>List su potvrdili izvođač i nadzor, pa se više ne mijenja i upis na njemu se ne stornira. Ispravak upišite kao novi upis s napomenom, na novom listu.</span></p>{{end}}
+{{if $locked}}<p class="lista-zakljucano">{{icon "lock"}}<span>List su potvrdili izvođač i nadzor, pa se više ne mijenja i upis na njemu se ne poništava. Ispravak upiši kao novi upis s napomenom, na novom listu.</span></p>{{end}}
 
 {{if and .CanWrite (not $locked)}}
 <form method="POST" action="/dnevnici/{{.Journal.ID}}/listovi/{{.Sheet.ID}}/uvjeti" class="list-kartica cop-obrazac-kartica lista-uvjeti">
@@ -85,7 +85,7 @@
   <button type="button" class="btn btn-link lista-jos" onclick="addCountRow('staff-rows','staff_name','staff_n','uloge')">+ Još jedan redak</button>
 
   <h3 class="lista-podnaslov">Struktura strojeva, alata i opreme{{with countsZbroj .Sheet.Machines}}: {{.}}{{end}}</h3>
-  <p class="form-help">Svaki izvođač ima svoje strojeve i alate: upišite naziv kako ga vodite, popis nudi uobičajene vrste. Retci s nulom se ne spremaju.</p>
+  <p class="form-help">Svaki izvođač ima svoje strojeve i alate: upiši naziv kako ga vodiš, popis nudi uobičajene vrste. Retci s nulom se ne spremaju.</p>
   <div class="lista-redovi" id="machine-rows" data-natpis="Stroj ili alat" data-broj="Komada">
     {{range .MachineRows}}<div class="lista-redak"><div class="form-group"><label class="form-label">Stroj ili alat</label><input type="text" name="machine_name" value="{{.Name}}" list="strojevi" class="form-control"></div><div class="form-group"><label class="form-label">Komada</label><input type="number" min="0" name="machine_n" value="{{.N}}" class="form-control"></div></div>
     {{else}}<div class="lista-redak"><div class="form-group"><label class="form-label">Stroj ili alat</label><input type="text" name="machine_name" list="strojevi" class="form-control" placeholder="npr. TRIMER"></div><div class="form-group"><label class="form-label">Komada</label><input type="number" min="0" name="machine_n" class="form-control"></div></div>{{end}}
@@ -166,7 +166,7 @@
         {{if $.OdgovaraNa .}}
         <span class="uu-odgovor">
           <form method="POST" action="/dnevnici/{{$.Journal.ID}}/upisi/{{.ID}}/odgovor"><input type="hidden" name="sheet" value="{{$.Sheet.ID}}"><input type="hidden" name="odgovor" value="POTVRDIO"><button type="submit" class="btn btn-link">potvrdi nalog</button></form>
-          <form method="POST" action="/dnevnici/{{$.Journal.ID}}/upisi/{{.ID}}/odgovor" onsubmit="var r=prompt('Što ste rekli izvođaču?'); if(!r) return false; this.napomena.value=r; return true;"><input type="hidden" name="sheet" value="{{$.Sheet.ID}}"><input type="hidden" name="odgovor" value="NIJE_TAKO"><input type="hidden" name="napomena" value=""><button type="submit" class="btn btn-link">nije tako rečeno</button></form>
+          <form method="POST" action="/dnevnici/{{$.Journal.ID}}/upisi/{{.ID}}/odgovor" onsubmit="var r=prompt('Što je rečeno izvođaču?'); if(!r) return false; this.napomena.value=r; return true;"><input type="hidden" name="sheet" value="{{$.Sheet.ID}}"><input type="hidden" name="odgovor" value="NIJE_TAKO"><input type="hidden" name="napomena" value=""><button type="submit" class="btn btn-link">nije tako rečeno</button></form>
         </span>
         {{end}}
         {{end}}
@@ -183,9 +183,9 @@
           {{end}}
         {{end}}
         {{if and (not .Voided) (not $locked)}}
-        <form method="POST" action="/dnevnici/{{$.Journal.ID}}/upisi/{{.ID}}/storno" onsubmit="var r=prompt('Razlog storniranja upisa br. {{.Number}}:'); if(!r) return false; this.reason.value=r; return true;">
+        <form method="POST" action="/dnevnici/{{$.Journal.ID}}/upisi/{{.ID}}/storno" onsubmit="var r=prompt('Razlog poništenja upisa br. {{.Number}}:'); if(!r) return false; this.reason.value=r; return true;">
           <input type="hidden" name="sheet" value="{{$.Sheet.ID}}"><input type="hidden" name="reason" value="">
-          <button type="submit" class="btn btn-link">storniraj</button>
+          <button type="submit" class="btn btn-link">Poništi upis</button>
         </form>
         {{end}}
       </td>
@@ -218,7 +218,7 @@
       <div class="form-group">
         <label class="form-label" for="section_code">Dionica</label>
         <select id="section_code" name="section_code" class="form-control">
-          <option value="">{{if .PrimaNalog}}— izaberite dionicu uz primljeni nalog —{{else}}— bez dionice —{{end}}</option>
+          <option value="">{{if .PrimaNalog}}— izaberi dionicu uz primljeni nalog —{{else}}— bez dionice —{{end}}</option>
           {{range .Sections}}<option value="{{.Code}}">{{.Code}}{{if .Description}} · {{.Description}}{{end}}</option>{{end}}
         </select>
       </div>
@@ -266,7 +266,7 @@
         <label class="form-label" for="kada">Kada je nalog dan</label>
         <input type="datetime-local" id="kada" name="kada" class="form-control" value="{{.Today}}T{{.Sada}}">
       </div>
-      <p class="form-help">Nalog koji vam je dao rukovoditelj u obrani upišite u svoj dnevnik, i kad radite na drugom području. Ispod upišite rad, ljude i strojeve kao i inače. Tko je izabran s popisa, vidi nalog i potvrđuje ga.</p>
+      <p class="form-help">Nalog koji ti je dao rukovoditelj u obrani upiši u svoj dnevnik, i kad radiš na drugom području. Ispod upiši rad, ljude i strojeve kao i inače. Tko je izabran s popisa, vidi nalog i potvrđuje ga.</p>
     </div>
     {{end}}
     <div id="nalog-rok" hidden class="form-group">
@@ -275,7 +275,7 @@
     </div>
     <div class="lista-gumbi"><button type="submit" class="btn btn-primary">Upiši</button></div>
     {{if .CanSupervise}}<p class="form-help">Nadzor na listu uvijek ima mjesta. Ocjenu i nalog upisuje nadzor.</p>
-    {{else if .NalogUObrani}}<p class="form-help">Na području traje obrana, pa nalog izvođaču možete upisati i vi. Ocjenu i potvrdu lista za nadzor i dalje daje ovlaštenik za praćenje ugovora.</p>{{end}}
+    {{else if .NalogUObrani}}<p class="form-help">Na području traje obrana, pa nalog izvođaču možeš upisati i ti. Ocjenu i potvrdu lista za nadzor i dalje daje ovlaštenik za praćenje ugovora.</p>{{end}}
   </form>
   {{end}}
 </section>

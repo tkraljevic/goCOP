@@ -391,7 +391,7 @@ func (p PodlogaKarte) provjere() []struct {
 		ne     bool
 		poruka string
 	}{
-		{p.Naziv == "", "upišite naziv podloge"},
+		{p.Naziv == "", "upiši naziv podloge"},
 		{len([]rune(p.Naziv)) > 40, "naziv je dulji od 40 znakova"},
 		{p.Vrsta != PodlogaXYZ && p.Vrsta != PodlogaWMS, "vrsta podloge je pločice (XYZ) ili WMS"},
 		{strings.ContainsAny(p.Zasluge, "<>"), "natpis o podrijetlu je običan tekst, bez znakova < i >"},
@@ -399,7 +399,7 @@ func (p PodlogaKarte) provjere() []struct {
 		{p.NajviseZ < 0 || p.NajviseZ > 22, "najveće približavanje je od 1 do 22"},
 		{err != nil || u.Scheme != "https" || u.Host == "", "adresa mora početi s https://"},
 		{p.Vrsta == PodlogaXYZ && !(ima("{z}") && ima("{x}") && ima("{y}")), "adresa pločica treba {z}, {x} i {y}"},
-		{p.Vrsta == PodlogaWMS && p.Slojevi == "", "za WMS upišite imena slojeva"},
+		{p.Vrsta == PodlogaWMS && p.Slojevi == "", "za WMS upiši imena slojeva"},
 		{ima("{kljuc}") && p.Kljuc == "", "adresa traži {kljuc}, a ključ nije upisan"},
 	}
 }

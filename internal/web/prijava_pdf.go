@@ -275,7 +275,7 @@ func pdfPrijave(p *models.PrijavaSTerena, pr prilogPrijave, t models.OrgTerms, c
 		// koji to kaže, pa crta i ime kao na ispisu
 		staro := d.Y
 		d.Y = m.y
-		sitno := "sken potpisanog ispisa: prilog na čvoru"
+		sitno := "sken potpisanog ispisa: prilog na računalu"
 		if p.Sken == "" {
 			sitno = "bez skena potpisanog ispisa"
 		}
@@ -348,7 +348,7 @@ func pdfPrijave(p *models.PrijavaSTerena, pr prilogPrijave, t models.OrgTerms, c
 		d.Y += 10
 		b := pr.Slike[sl.ID]
 		if len(b) == 0 || sl.Sirina == 0 || sl.Visina == 0 {
-			d.TekstBoja(d.Lijevo, d.Y+10, 8, false, "Fotografija nije dostupna na ovom čvoru.", sivaTekst)
+			d.TekstBoja(d.Lijevo, d.Y+10, 8, false, "Fotografija nije dostupna na ovom računalu.", sivaTekst)
 			d.Y += 24
 			continue
 		}

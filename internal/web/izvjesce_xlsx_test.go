@@ -37,13 +37,13 @@ func TestExcelLetvePreslikavaTriStranice(t *testing.T) {
 	}{
 		{
 			dio: izvjesceKartica,
-			mora: []string{"VODOMJERNA POSTAJA BATINA", "Pragovi obrane od poplava",
+			mora: []string{"LETVA BATINA", "Pragovi obrane od poplava",
 				"Kota nule vodomjera", "Zabilježeni ekstremi"},
 			neSmije: []string{"Povratni vodostaji", "Valovi obrane u nizu"},
 		},
 		{
 			dio: izvjesceHistorijat,
-			mora: []string{"HISTORIJAT VODOMJERNE POSTAJE BATINA", "Povratni vodostaji",
+			mora: []string{"HISTORIJAT LETVE BATINA", "Povratni vodostaji",
 				"25 godina", "Valovi obrane u nizu"},
 			neSmije: []string{"Pragovi obrane od poplava", "Kota nule vodomjera"},
 		},
@@ -53,7 +53,7 @@ func TestExcelLetvePreslikavaTriStranice(t *testing.T) {
 				iz.OcitanjaOpis = "zadnjih 30 dana"
 				iz.Ocitanja = probnaOcitanja(time.Date(2026, 9, 8, 7, 0, 0, 0, models.Zagreb))
 			},
-			mora: []string{"OČITANJA VODOMJERNE POSTAJE BATINA", "zadnjih 30 dana",
+			mora: []string{"OČITANJA LETVE BATINA", "zadnjih 30 dana",
 				"660", "Ivan Horvat", "očitano s letve"},
 			neSmije: []string{"Povratni vodostaji", "Pragovi obrane od poplava"},
 		},

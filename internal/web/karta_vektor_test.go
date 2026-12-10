@@ -188,7 +188,7 @@ func TestKartaBezInterneta(t *testing.T) {
 		dat  []byte
 		zeli string
 	}{
-		"bez datoteke": {nil, "izaberite kartu"},
+		"bez datoteke": {nil, "izaberi kartu"},
 		"nije karta":   {[]byte(strings.Repeat("x", 200)), "nije karta u obliku PMTiles"},
 		"loš paket":    {append([]byte("PK"), bytes.Repeat([]byte{0}, 100)...), "nije .cop paket"},
 	} {

@@ -209,7 +209,7 @@ func writeCSV(w http.ResponseWriter, name string, rows [][]string) {
 
 // csvText piše niz znamenki koji nije broj — OIB, matični broj i slično.
 // Excel takvu ćeliju inače pročita kao broj i pojede vodeću nulu, pa OIB
-// "03674958581" postane 3674958581, a duge nizove prikaže i u obliku
+// "01020304058" postane 1020304058, a duge nizove prikaže i u obliku
 // 1,23457E+10. Zapis ="..." Excel prikazuje kao tekst i vrijednost ostaje
 // čitava. Primjenjuje se samo na same znamenke: sve drugo Excel ionako ne
 // dira, a ="..." je za ostale čitače CSV-a nepotreban teret. Ako firme jednom
@@ -346,7 +346,7 @@ func (h *OrgHandler) HandleImportCSV(w http.ResponseWriter, r *http.Request) {
 	perms, _ := r.Context().Value(contextKeyPerms).(*models.UserPermissions)
 	file, _, err := r.FormFile("csv")
 	if err != nil {
-		redirectWith(w, r, "/organizacija", "error", "Odaberite CSV datoteku")
+		redirectWith(w, r, "/organizacija", "error", "Odaberi CSV datoteku")
 		return
 	}
 	defer file.Close()
@@ -479,7 +479,7 @@ func (h *OrgHandler) HandleImportContractorsCSV(w http.ResponseWriter, r *http.R
 	perms, _ := r.Context().Value(contextKeyPerms).(*models.UserPermissions)
 	file, _, err := r.FormFile("csv")
 	if err != nil {
-		redirectWith(w, r, "/administracija/uvozi", "error", "Odaberite CSV datoteku")
+		redirectWith(w, r, "/administracija/uvozi", "error", "Odaberi CSV datoteku")
 		return
 	}
 	defer file.Close()
@@ -818,7 +818,7 @@ func (h *OrgHandler) HandleSaveRoleNames(w http.ResponseWriter, r *http.Request)
 		redirectWith(w, r, "/administracija/sudionici", "error", err.Error())
 		return
 	}
-	redirectWith(w, r, "/administracija/sudionici", "success", "Nazivi sudionika obrane su spremljeni i vrijede na svim čvorovima mreže.")
+	redirectWith(w, r, "/administracija/sudionici", "success", "Nazivi sudionika obrane su spremljeni i vrijede na svim računalima mreže.")
 }
 
 // HandleSaveTerms mijenja nazive razina ustroja (za organizacije koje ih zovu drukčije)
@@ -859,7 +859,7 @@ func (h *OrgHandler) HandleSaveTerms(w http.ResponseWriter, r *http.Request) {
 		redirectWith(w, r, "/administracija/nazivi", "error", err.Error())
 		return
 	}
-	redirectWith(w, r, "/administracija/nazivi", "success", "Nazivi su spremljeni i vrijede na svim čvorovima mreže.")
+	redirectWith(w, r, "/administracija/nazivi", "success", "Nazivi su spremljeni i vrijede na svim računalima mreže.")
 }
 
 func sectorFromForm(r *http.Request) *models.Sector {

@@ -16,7 +16,7 @@
   <div>
     <h1 class="page-title" data-naziv-stranice>Dodaj izmjenu</h1>
     <p class="page-desc">{{.Propis.Naziv}} · {{.Propis.Izdanje}}</p>
-    <p class="page-desc">Upišite broj Narodnih novina i broj akta izmjene. Program iz njezina teksta prepozna koje članke mijenja i prije spremanja pokaže popis.</p>
+    <p class="page-desc">Upiši broj Narodnih novina i broj akta izmjene. Program iz njezina teksta prepozna koje članke mijenja i prije spremanja pokaže popis.</p>
   </div>
 </div>
 {{with .Neucitane}}
@@ -43,7 +43,7 @@
 <div class="page-header list-glava">
   <div>
     <h1 class="page-title" data-naziv-stranice>Učitaj iz Narodnih novina</h1>
-    <p class="page-desc">Upišite broj Narodnih novina i broj akta ili zalijepite poveznicu. Program dohvati akt, podijeli ga na dijelove i prije spremanja pokaže podjelu.</p>
+    <p class="page-desc">Upiši broj Narodnih novina i broj akta ili zalijepi poveznicu. Program dohvati akt, podijeli ga na dijelove i prije spremanja pokaže podjelu.</p>
   </div>
 </div>
 {{end}}
@@ -75,15 +75,15 @@
 
   <section class="reg-card">
     <h2>Nema interneta ili akta nema u Narodnim novinama?</h2>
-    {{if .ZaIzmjenu}}<p class="form-help">Zalijepite tekst ili učitajte datoteku .txt. Broj NN i broj akta upišite i tada, a naziv izmjene upišite sami. Podjela i provjera rade jednako.</p>
-    {{else}}<p class="form-help">Zalijepite tekst ili učitajte datoteku .txt i upišite naziv propisa. Ako je akt u Narodnim novinama, upišite gore i broj NN i broj akta. Ako nije, ostavite ih prazne i upišite gdje je objavljen ili odobren. Podjela i provjera rade jednako.</p>{{end}}
+    {{if .ZaIzmjenu}}<p class="form-help">Zalijepi tekst ili učitaj datoteku .txt. Broj NN i broj akta upiši i tada, a naziv izmjene upiši ručno. Podjela i provjera rade jednako.</p>
+    {{else}}<p class="form-help">Zalijepi tekst ili učitaj datoteku .txt i upiši naziv propisa. Ako je akt u Narodnim novinama, upiši gore i broj NN i broj akta. Ako nije, ostavi ih prazne i upiši gdje je objavljen ili odobren. Podjela i provjera rade jednako.</p>{{end}}
     <div class="form-group list-polje"><label class="form-label" for="naziv">Naziv {{if .ZaIzmjenu}}izmjene{{else}}propisa{{end}}</label><input class="form-control" id="naziv" name="naziv" value="{{.Naziv}}" maxlength="300"></div>
     {{if not .ZaIzmjenu}}<div class="form-group list-polje"><label class="form-label" for="izvan_nn">Gdje je objavljen ili odobren</label><input class="form-control" id="izvan_nn" name="izvan_nn" value="{{.IzvanNN}}" maxlength="300" placeholder="npr. Stalna hrvatsko-mađarska komisija za vodno gospodarstvo, XXII. zasjedanje 2019." aria-describedby="izvan_nn-pomoc"><p class="form-help" id="izvan_nn-pomoc">Samo za akt kojeg nema u Narodnim novinama.</p></div>{{end}}
     <div class="list-dva">
       <div class="form-group list-polje"><label class="form-label" for="donositelj">Donositelj</label><input class="form-control" id="donositelj" name="donositelj" value="{{.Donositelj}}" placeholder="nije obavezno"></div>
       <div class="form-group list-polje"><label class="form-label" for="datum_objave">Datum objave</label><input type="date" class="form-control" id="datum_objave" name="datum_objave" value="{{.Datum}}"></div>
     </div>
-    <div class="form-group list-polje"><label class="form-label" for="tekst">Tekst akta</label><textarea class="form-control propis-navod" id="tekst" name="tekst" rows="10">{{.Tekst}}</textarea></div>
+    <div class="form-group list-polje"><label class="form-label" for="tekst">Tekst {{if .ZaIzmjenu}}izmjene{{else}}akta{{end}}</label><textarea class="form-control propis-navod" id="tekst" name="tekst" rows="10">{{.Tekst}}</textarea></div>
     <div class="form-group list-polje">{{icon "upload"}}<label class="form-label" for="datoteka">Datoteka (.txt)</label><input type="file" class="form-control" id="datoteka" name="datoteka" accept=".txt,text/plain"></div>
     <div class="propisi-gumbi">
       <button type="submit" class="btn btn-secondary" name="nacin" value="tekst">Podijeli tekst</button>
@@ -92,7 +92,7 @@
 
   <p class="propisi-gumbi">
     <a href="{{if and .ZaIzmjenu $.Stranica}}/propisi/{{$.Stranica.Propis.Adresa}}{{else}}/propisi{{end}}" class="btn btn-link">Odustani</a>
-    <span class="form-help">Ništa se ne sprema dok ne potvrdite {{if .ZaIzmjenu}}popis članaka{{else}}podjelu{{end}}.</span>
+    <span class="form-help">Ništa se ne sprema dok ne potvrdiš {{if .ZaIzmjenu}}popis članaka{{else}}podjelu{{end}}.</span>
   </p>
 </form>
 {{end}}

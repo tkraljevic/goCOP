@@ -25,12 +25,12 @@
     {{if $r.URL}}<a class="redak" href="{{$r.URL}}">{{else}}<div class="redak">{{end}}
       {{if $r.Ikona}}{{icon $r.Ikona}}{{end}}
       <span class="redak-tekst">
-        <span class="redak-glavno">{{$r.Glavno}}</span>
+        <span class="redak-glavno"{{with $r.NaslovGlavnog}} title="{{.}}"{{end}}>{{$r.Glavno}}</span>
         {{if $r.Sporedno}}<span class="redak-sporedno">{{$r.Sporedno}}</span>{{end}}
         {{with $r.Ponisteno}}<span class="redak-ponisteno">{{.}}</span>{{end}}
         {{with $r.Oznaka}}<span class="oznaka-retka{{if .Razred}} faza-{{.Razred}}{{end}}{{if .Obrub}} obrub{{end}}">{{.Tekst}}</span>{{end}}
       </span>
-      {{if $r.Vrijednost}}<span class="redak-vrijednost{{if $r.Tiho}} tiho{{end}}">{{$r.Vrijednost}}</span>{{end}}
+      {{if $r.Vrijednost}}<span class="redak-vrijednost{{if $r.Tiho}} tiho{{end}}"{{with $r.NaslovVrijednosti}} title="{{.}}"{{end}}>{{$r.Vrijednost}}</span>{{end}}
       {{if and $r.URL (not $r.Gumb)}}{{icon "chevron-right"}}{{end}}
     {{if $r.URL}}</a>{{else}}</div>{{end}}
     {{with $r.Gumb}}<span class="redak-gumb">{{template "gumbNaslovne" .}}</span>{{end}}
@@ -77,6 +77,7 @@
       <span class="kisa-redak-glava"><span class="kisa-redak-ime">{{$r.Naziv}}</span>{{with $r.Rijetko}}<span class="badge {{$r.Klasa}}">{{.}}</span>{{end}}</span>
       {{if $r.Dijelovi}}<span class="kisa-traka" role="img" aria-label="{{$r.Opis}}">{{range $r.Dijelovi}}<span class="kisa-traka-dio{{if .Ocekivano}} ocekivano{{end}}" style="left: {{.Lijevo}}%; width: {{.Sirina}}%" title="{{.Naslov}}"></span>{{end}}{{range $r.Crtice}}<span class="kisa-traka-crtica {{.Klasa}}" style="left: {{.Lijevo}}%" title="{{.Naslov}}"></span>{{end}}</span>{{end}}
       <span class="kisa-redak-palo">{{$r.Palo}}</span>
+      {{with $r.Zadrzano}}<span class="kisa-redak-sporedno">{{.}}</span>{{end}}
       {{with $r.Ocekivano}}<span class="kisa-redak-sporedno">{{.}}</span>{{end}}
       {{with $r.Porast}}<span class="kisa-redak-sporedno">{{.}}</span>{{end}}
     </a>

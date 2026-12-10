@@ -45,6 +45,7 @@
 <div class="led-izvjestaj">
   {{range .Izvjestaj}}<p>{{.}}</p>{{end}}
   {{with .Opazanje}}<p class="led-opazanje">{{.}}</p>{{end}}
+  {{with .Voda}}<p class="led-opazanje">{{.}}</p>{{end}}
 </div>
 <section class="led-graf" aria-labelledby="led-graf-naslov">
   <h3 id="led-graf-naslov" class="led-podnaslov">Zbroj hladnih dana kroz sezonu</h3>
@@ -64,11 +65,12 @@
   <h3 id="led-dani-naslov" class="led-podnaslov">Dani prognoze</h3>
   <div class="table-wrapper">
     <table class="led-dani">
-      <thead><tr><th>Dan</th><th>Temperatura</th><th>Zbroj</th><th>Stanje</th></tr></thead>
+      <thead><tr><th>Dan</th><th>Zrak</th><th>Voda</th><th>Zbroj</th><th>Stanje</th></tr></thead>
       <tbody>
         {{range .Dani}}<tr{{if .Danas}} class="led-dani-danas"{{end}}>
           <td>{{.Datum}}{{if .Danas}} (danas){{end}}</td>
-          <td>{{.Temp}}</td>
+          <td>{{.Temp}}{{with .Topao}} <small class="text-muted">{{.}}</small>{{end}}</td>
+          <td>{{if .Voda}}{{.Voda}} <small class="text-muted">{{.VodaIzvor}}</small>{{else}}—{{end}}</td>
           <td>{{.Zbroj}}</td>
           <td><span class="badge {{.Klasa}}">{{.Stanje}}</span></td>
         </tr>

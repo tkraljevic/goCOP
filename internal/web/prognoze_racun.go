@@ -72,7 +72,7 @@ var (
 	oznakaModel     = StanjeModela{"Model", "dobro"}
 	oznakaULancu    = StanjeModela{"Glavni lanac", ""}
 	oznakaBezRac    = StanjeModela{"Još nema račun", ""}
-	porukaULancu    = "Račun ove letve stoji u programu, pa se ovdje ne slaže. Smije biti ulaz drugoj letvi."
+	porukaULancu    = "Račun ove letve ugrađen je u program i ovdje se ne mijenja. Druge letve smiju se računati iz nje."
 	porukaNeIzdaje  = "Model se slaže na računalu koje izdaje prognozu. Ovdje se vidi što je složeno."
 	porukaNijeAdmin = "Model mijenja globalni administrator."
 	porukaTudjeOci  = "Model se ne mijenja tuđim očima. Vrati se sebi pa pokušaj ponovno."

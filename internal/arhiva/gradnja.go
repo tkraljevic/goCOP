@@ -257,7 +257,7 @@ type Izvjestaj struct {
 	// čvora.
 	ZadrzaneKrivulje []MaknutaKrivulja
 	// NeupisaneKrivulje su krivulje protoka iz datoteke krivulja koje gradnja
-	// nije upisala, jer je letva stigla paketom s drugog čvora, a arhiva od
+	// nije upisala, jer je letva stigla paketom s drugog računala, a arhiva od
 	// istog dana ima drukčiju krivulju.
 	NeupisaneKrivulje []MaknutaKrivulja
 }
@@ -682,10 +682,7 @@ func nadiSirotane(db *sql.DB, nizovi map[string]*niz, samo string,
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	for i := range out {
-		_ = db.QueryRow(`SELECT count(*) FROM spoj WHERE letva=? AND izvor=? AND velicina=?`,
-			out[i].Letva, out[i].Izvor, out[i].Velicina).Scan(&out[i].USpoju)
-	}
+	brojiUSpoju(db, out)
 	return out, nil
 }
 
@@ -1386,7 +1383,7 @@ func citajProfil(f io.Reader) (datum string, vodostaj int, kota float64, sustavK
 			continue
 		}
 		if strings.HasPrefix(r[0], "#") {
-			// # poprečni profil korita, mjereno 2010-03-22, vodostaj pri mjerenju 174 cm, kota nule 80.45
+			// # poprečni profil korita, mjereno 2009-11-17, vodostaj pri mjerenju 263 cm, kota nule 71.93
 			// Broj koji se ne da pročitati je greška: 0 cm i 0 m su stvarne
 			// vrijednosti, pa bi se nečitljivo zaglavlje upisalo kao mjereno.
 			// Decimalni zarez (HIS piše kotu i kao 85,21) postaje točka prije
@@ -1450,7 +1447,7 @@ func kotaNule(ostatak string) (float64, string, error) {
 // Krivulje letve prate njezinu datoteku: gradnja postavi točno krivulje iz
 // datoteke, a one kojih u datoteci više nema makne i vrati, da ih izvještaj
 // gradnje pokaže (Odluke (13. 10. 2026.)). Letvu bez datoteke krivulja gradnja
-// ne dira. Letvi koja je stigla paketom s drugog čvora krivulje iz datoteke se
+// ne dira. Letvi koja je stigla paketom s drugog računala krivulje iz datoteke se
 // upišu, ali se one kojih u datoteci nema ne miču, nego vraćaju kao zadržane,
 // a krivulja iz datoteke ne zamjenjuje drukčiju krivulju istog početka
 // valjanosti, nego se vraća kao neupisana.
@@ -1490,7 +1487,7 @@ func krivulje(db *sql.DB, koren, samo string) (krivuljeGradnje, error) {
 func procitanoIzKrivulja(ime string, redaka, krivulja int, prazniNaKraju bool) error {
 	const (
 		stala     = "gradnja je stala i nije maknula nijednu krivulju protoka, jer "
-		ispravite = " Upišite krivulje u datoteku, ili samo zaglavlje ako letva krivulja nema, pa pokrenite gradnju ponovno."
+		ispravite = " Upiši krivulje u datoteku, ili samo zaglavlje ako letva krivulja nema, pa pokreni gradnju ponovno."
 	)
 	switch {
 	case redaka == 0:
@@ -1533,7 +1530,7 @@ func makniIzvanDatoteka(db *sql.DB, uDatotekama map[string]map[string]bool) ([]M
 }
 
 // izvanDatotekaLetve miče krivulje letve kojih u njezinim datotekama nema i
-// vraća ih. Letvu koja je stigla paketom s drugog čvora lokalna datoteka ne
+// vraća ih. Letvu koja je stigla paketom s drugog računala lokalna datoteka ne
 // dira (Odluke (13. 10. 2026.), „primljeno paketom se ne dira”): laptop i
 // kućni server znali su imati različite krivulje Donjeg Miholjca, pa bi starija
 // lokalna datoteka odnijela krivulje koje je donio paket. Tada se krivulje ne
@@ -1584,10 +1581,10 @@ func danHR(iso string) string {
 // iako je u datoteci nema, jer je letva stigla paketom.
 func (k MaknutaKrivulja) OpisZadrzane() string {
 	if k.VrijediDo == "" {
-		return fmt.Sprintf("Krivulja protoka koja vrijedi od %s nije maknuta iz arhive, iako je u datoteci krivulja nema, jer je letva stigla paketom s drugog čvora.",
+		return fmt.Sprintf("Krivulja protoka koja vrijedi od %s nije maknuta iz arhive, iako je u datoteci krivulja nema, jer je letva stigla paketom s drugog računala.",
 			danHR(k.VrijediOd))
 	}
-	return fmt.Sprintf("Krivulja protoka koja je vrijedila od %s do %s nije maknuta iz arhive, iako je u datoteci krivulja nema, jer je letva stigla paketom s drugog čvora.",
+	return fmt.Sprintf("Krivulja protoka koja je vrijedila od %s do %s nije maknuta iz arhive, iako je u datoteci krivulja nema, jer je letva stigla paketom s drugog računala.",
 		danHR(k.VrijediOd), danHR(k.VrijediDo))
 }
 
@@ -2021,27 +2018,13 @@ func spojiSve(q Izvrsitelj, samo string, omotac func(func(Izvrsitelj) error) err
 	if err != nil {
 		return 0, err
 	}
-	upit := `SELECT DISTINCT letva, velicina FROM nizovi`
-	var args []any
-	if samo != "" {
-		upit += ` WHERE letva = ?`
-		args = append(args, samo)
-	}
-	rows, err := q.Query(upit, args...)
+	parovi, err := paroviNizova(q, samo)
 	if err != nil {
 		return 0, err
 	}
-	type par struct{ letva, velicina string }
-	var parovi []par
-	for rows.Next() {
-		var p par
-		if err := rows.Scan(&p.letva, &p.velicina); err != nil {
-			rows.Close()
-			return 0, err
-		}
-		parovi = append(parovi, p)
+	if err := obrisiSpojBezNiza(q, samo, parovi, omotac); err != nil {
+		return 0, err
 	}
-	rows.Close()
 
 	ukupno := 0
 	for _, p := range parovi {
@@ -2153,7 +2136,10 @@ func spojiJedan(db Izvrsitelj, letva, velicina string, redSpajanja []string, toc
 		broj := map[int64]int{}
 		najgora := map[int64]float64{}
 		izvorDana := map[int64]string{}
-		for kad, s := range satni {
+		// Sati se zbrajaju poredani po vremenu, da isti ulaz uvijek da isti
+		// srednjak do zadnje znamenke; izvor dana je izvor zadnjeg sata.
+		for _, kad := range slices.Sorted(maps.Keys(satni)) {
+			s := satni[kad]
 			d := kad - kad%86400
 			zbroj[d] += s.v
 			broj[d]++
@@ -2208,25 +2194,35 @@ func spojiJedan(db Izvrsitelj, letva, velicina string, redSpajanja []string, toc
 		}
 	}
 
-	// Transakciju vodi pozivatelj: puna gradnja otvara svoju po letvi i
-	// veličini, a ugradnja paketa spaja unutar svoje, da se kvar ne zaustavi
-	// između obrisanog starog spoja i upisanih novih nizova.
-	if _, err := db.Exec(`DELETE FROM spoj WHERE letva=? AND velicina=?`, letva, velicina); err != nil {
+	n, err := upisiSpoj(db, letva, velicina, satni, dnevni)
+	if n > 0 && err == nil {
+		fmt.Printf("%-8s %-16s %-22s %-12s spojeno %8d  (satnih %d, dnevnih %d)\n",
+			"", letva, "→ spojeni niz", velicina, n, len(satni), len(dnevni))
+	}
+	return n, err
+}
+
+// upisiSpoj obriše stari spoj letve i veličine i upiše novi. Upisuje se
+// stalnim redom, satni pa dnevni, po vremenu: u obliku šifara red upisa daje
+// šifre nizova i izvora. Transakciju vodi pozivatelj: puna gradnja otvara
+// svoju po letvi i veličini, a ugradnja paketa spaja unutar svoje, da se kvar
+// ne zaustavi između obrisanog starog spoja i upisanih novih nizova.
+func upisiSpoj(db Izvrsitelj, letva, velicina string, satni, dnevni map[int64]spojena) (int, error) {
+	pisac, err := pisacNakonBrisanja(db, letva, velicina)
+	if err != nil {
 		return 0, err
 	}
 	n := 0
-	for korak, m := range map[string]map[int64]spojena{"satni": satni, "dnevni": dnevni} {
-		for kad, s := range m {
-			if _, err := db.Exec(`INSERT INTO spoj (letva, velicina, korak, vrijeme, vrijednost, izvor, vrsta, tocnost)
-				VALUES (?,?,?,?,?,?,?,?)`, letva, velicina, korak, kad, s.v, s.izvor, s.vrsta, s.tocnost); err != nil {
+	for _, k := range []struct {
+		korak string
+		m     map[int64]spojena
+	}{{"satni", satni}, {"dnevni", dnevni}} {
+		for _, kad := range slices.Sorted(maps.Keys(k.m)) {
+			if err := pisac.upisi(letva, velicina, k.korak, kad, k.m[kad]); err != nil {
 				return n, err
 			}
 			n++
 		}
-	}
-	if n > 0 {
-		fmt.Printf("%-8s %-16s %-22s %-12s spojeno %8d  (satnih %d, dnevnih %d)\n",
-			"", letva, "→ spojeni niz", velicina, n, len(satni), len(dnevni))
 	}
 	return n, nil
 }
@@ -2367,7 +2363,7 @@ func krivuljeJosBezDatoteke(tx Izvrsitelj, koren, letva string) error {
 	}
 	if len(bez) == 0 {
 		return fmt.Errorf("letva %s više nije na popisu krivulja bez datoteke, jer je u međuvremenu dobila "+
-			"datoteku krivulja, stigla je paketom s drugog čvora ili su joj krivulje već maknute", letva)
+			"datoteku krivulja, stigla je paketom s drugog računala ili su joj krivulje već maknute", letva)
 	}
 	return nil
 }
@@ -2384,7 +2380,7 @@ func nizJosBezDatoteke(db *sql.DB, koren, letva, izvor, velicina, vrsta string) 
 	}
 	if !naPopisu {
 		return fmt.Errorf("niz %s/%s/%s/%s nije na popisu nizova bez datoteke: u međuvremenu je dobio datoteku, "+
-			"letva je stigla paketom s drugog čvora, mapa izvora nije dostupna ili ga u arhivi više nema", letva, izvor, velicina, vrsta)
+			"letva je stigla paketom s drugog računala, mapa izvora nije dostupna ili ga u arhivi više nema", letva, izvor, velicina, vrsta)
 	}
 	return nil
 }
@@ -2406,7 +2402,7 @@ func snimkaJosBezDatoteke(db *sql.DB, koren, letva, datum string) error {
 	}
 	if !naPopisu {
 		return fmt.Errorf("snimka korita %s od %s nije na popisu snimki bez datoteke: u međuvremenu je dobila datoteku, "+
-			"letva je stigla paketom s drugog čvora ili te snimke u arhivi više nema", letva, datum)
+			"letva je stigla paketom s drugog računala ili te snimke u arhivi više nema", letva, datum)
 	}
 	return nil
 }

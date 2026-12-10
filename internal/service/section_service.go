@@ -60,7 +60,7 @@ func (s *SectionService) CanEditSection(perms *models.UserPermissions, sec *mode
 	if perms.IsGlobalAdmin {
 		return true
 	}
-	// Voditelji/zamjenici sektora (npr. Mario Spajić, Tomislav Kraljević na Sektoru B)
+	// Voditelji/zamjenici sektora (rukovoditelj sektora i njegovi zamjenici)
 	if perms.AdminSectors[sec.SectorID] || perms.AllowedSectors[sec.SectorID] {
 		return true
 	}
@@ -238,7 +238,7 @@ func provjeriNoveVeze(perms *models.UserPermissions, sec *models.Section, nove r
 			if naziv == "" {
 				naziv = v.ID
 			}
-			return fmt.Errorf("%w: vodomjer „%s” mjerodavan je za dionice %s drugog područja; uz dionicu %s veže ga tko piše na nekoj od njih",
+			return fmt.Errorf("%w: letva „%s” mjerodavna je za dionice %s drugog područja; uz dionicu %s veže je tko piše na nekoj od njih",
 				ErrUnauthorized, naziv, strings.Join(sifre, ", "), sec.Code)
 		}
 	}

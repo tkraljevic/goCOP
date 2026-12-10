@@ -106,7 +106,24 @@ func Procijeni(tocke []Tocka, prag float64) []Odluka {
 // jednom stepenicom, a odluka ne čeka NajduljeCekanje. Stalna točka
 // granicu ne gleda.
 func ProcijeniDo(tocke []Tocka, prag, granica float64) []Odluka {
-	p := pravilo{tocke: tocke, prag: prag, granica: granica}
+	return pravilo{tocke: tocke, prag: prag, granica: granica}.procijeni()
+}
+
+// ProcijeniDoSmirenja je ProcijeniDo za prognozu: točka bez bliske razine
+// prije sebe (prva nakon rupe) ne ulazi dok se niz iza nje ne smiri. Mjerni
+// uređaj nakon ispada zna nekoliko sati rasti s dna prije nego što opet
+// mjeri vodu (Dalj 8. 12. 2026.), a lanac bi tu promjenu prenio nizvodnim
+// letvama. Smiren je niz kad su dva uzastopna očitanja blizu jedno drugom.
+// Prava promjena nakon ispada se ne gubi: razina na kojoj se niz smirio
+// prihvaća se. Pri preuzimanju vrijedi ProcijeniDo, pa se takva očitanja
+// upisuju i vide na grafu (Odluke (8. 12. 2026.)).
+func ProcijeniDoSmirenja(tocke []Tocka, prag, granica float64) []Odluka {
+	return pravilo{tocke: tocke, prag: prag, granica: granica, doSmirenja: true}.procijeni()
+}
+
+// procijeni je odluka o svakoj točki niza (ProcijeniDo).
+func (p pravilo) procijeni() []Odluka {
+	tocke := p.tocke
 	odluke := make([]Odluka, len(tocke))
 	z := -1
 	for i := range tocke {
@@ -129,10 +146,13 @@ func predKvarom(imaPrije bool) Odluka {
 }
 
 // pravilo je niz točaka uz prag skoka i gornju granicu letve.
+// doSmirenja: točka nakon rupe čeka da se niz iza nje smiri
+// (ProcijeniDoSmirenja), umjesto da odlučuju iduća dva očitanja.
 type pravilo struct {
-	tocke   []Tocka
-	prag    float64
-	granica float64
+	tocke      []Tocka
+	prag       float64
+	granica    float64
+	doSmirenja bool
 }
 
 // iznad javlja je li točka i iznad gornje granice letve; stalna nije nikad.
@@ -205,25 +225,36 @@ func (p pravilo) stepenica(z Tocka, i int) Odluka {
 	return Ceka
 }
 
-// poRupi je odluka o točki i prema iduća dva očitanja n i n2: odbacuje se
-// kad se od oba razlikuje više od praga, a ona su međusobno blizu (iduća
-// razina je druga, a t je stršio sam); prihvaća se kad joj je n blizu ili se
-// n2 ne slaže s n. Dok n nije stiglo, čeka (CekaIduca); kad je n stiglo, a
-// nije blizu, čeka n2 kao skok (Ceka). Točka koja nema ni razinu prije
-// (imaPrije) ni iduće nema od čega odskočiti, pa se prihvaća. Kad je n
-// iznad granice letve, točka koja se od razine prije sebe promijenila
-// odbacuje se (prvo očitanje nakon ispada, a mjerilo je odmah zatim u
-// kvaru), a ona bez razine prije sebe prihvaća, jer ništa ne govori da je
-// kriva; n2 iznad granice ne govori ništa o n.
+// poRupi je odluka o točki i koja nema blisku razinu prije sebe (prva u
+// nizu ili nakon rupe), prema očitanjima iza nje. Točka koja nema ni razinu
+// prije (imaPrije) ni iduće nema od čega odskočiti, pa se prihvaća; dok
+// idućeg nema, čeka (CekaIduca). Kad je iduće iznad granice letve, točka
+// koja se od razine prije sebe promijenila odbacuje se (prvo očitanje nakon
+// ispada, a mjerilo je odmah zatim u kvaru), a ona bez razine prije sebe
+// prihvaća, jer ništa ne govori da je kriva. Inače odlučuju iduća dva
+// očitanja (premaIducaDva), a u prognozi smirenje niza (poSmirenju).
 func (p pravilo) poRupi(i int, imaPrije bool) Odluka {
-	tocke, t := p.tocke, p.tocke[i]
 	switch {
-	case i+1 == len(tocke) && !imaPrije:
+	case i+1 == len(p.tocke) && !imaPrije:
 		return Prihvaceno
-	case i+1 == len(tocke):
+	case i+1 == len(p.tocke):
 		return CekaIduca
 	case p.iznad(i + 1):
 		return predKvarom(imaPrije)
+	case p.doSmirenja:
+		return p.poSmirenju(i)
+	}
+	return p.premaIducaDva(i)
+}
+
+// premaIducaDva je odluka o točki i nakon rupe prema iduća dva očitanja n i
+// n2: odbacuje se kad se od oba razlikuje više od praga, a ona su međusobno
+// blizu (iduća razina je druga, a t je stršio sam); prihvaća se kad joj je
+// n blizu ili se n2 ne slaže s n. Kad je n stiglo, a nije blizu, čeka n2
+// kao skok (Ceka). n2 iznad granice ne govori ništa o n.
+func (p pravilo) premaIducaDva(i int) Odluka {
+	tocke, t := p.tocke, p.tocke[i]
+	switch {
 	case !Prevelik(t, tocke[i+1], p.prag):
 		return Prihvaceno
 	case i+2 == len(tocke):
@@ -232,4 +263,87 @@ func (p pravilo) poRupi(i int, imaPrije bool) Odluka {
 		return Odbaceno
 	}
 	return Prihvaceno
+}
+
+// poSmirenju je odluka o točki i nakon rupe za prognozu
+// (ProcijeniDoSmirenja): prihvaća se kad se neko iduće očitanje vrati blizu
+// nje, a odbacuje kad se niz prije toga smiri na drugoj razini (dva
+// uzastopna očitanja blizu jedno drugom) ili se ne smiri do NajduljeCekanje.
+// Dok ni jedno ni drugo nije stiglo, čeka.
+func (p pravilo) poSmirenju(i int) Odluka {
+	switch _, ishod := p.smirenje(i); ishod {
+	case drugdje, nemirno:
+		return Odbaceno
+	case jos:
+		return Ceka
+	}
+	return Prihvaceno
+}
+
+// ishodSmirenja kaže što se iza točke dogodilo.
+type ishodSmirenja int
+
+const (
+	potvrdjeno ishodSmirenja = iota // iduće očitanje blizu točke
+	drugdje                         // niz se smirio na drugoj razini
+	jos                             // ni jedno ni drugo, a niz je gotov
+	nemirno                         // do NajduljeCekanje barem NemirnoOcitanja očitanja, a ni jedno ni drugo
+	bez                             // iza je premalo očitanja do NajduljeCekanje, ili je otišlo iznad granice letve
+)
+
+// NemirnoOcitanja je koliko očitanja iza točke nakon rupe do
+// NajduljeCekanje, a da se niz nije ni vratio blizu nje ni smirio, znači da
+// mjerilo nije mjerilo vodu, pa se točka odbacuje. Uz manje očitanja (izvor
+// koji javlja rijetko) točka se prihvaća kao i prije.
+const NemirnoOcitanja = 3
+
+// smirenje gleda očitanja iza točke i, redom, najdalje do NajduljeCekanje
+// od nje (prva dva uvijek, kao i prije): očitanje blizu točke i potvrđuje
+// je (potvrdjeno); dva uzastopna očitanja blizu jedno drugom, a oba daleko
+// od točke i, znače da se niz smirio na drugoj razini (drugdje, j je prvo
+// od njih). Blizu je unutar praga za razmak. Kad do NajduljeCekanje nije
+// ni jedno ni drugo, odluka ovisi o tome koliko je očitanja bilo (nemirno
+// ili bez). Očitanje iznad granice letve prekida traženje (bez).
+func (p pravilo) smirenje(i int) (int, ishodSmirenja) {
+	for k := i + 1; k < len(p.tocke); k++ {
+		if ishod, stalo := p.prekid(i, k); stalo {
+			return 0, ishod
+		}
+		switch {
+		case !Prevelik(p.tocke[i], p.tocke[k], p.prag):
+			return 0, potvrdjeno
+		case p.smirilo(i, k):
+			return k - 1, drugdje
+		}
+	}
+	return 0, jos
+}
+
+// prekid javlja je li praćenje točke i stalo na očitanju k prije potvrde:
+// prošlo je NajduljeCekanje (nemirno kad je do tada stiglo barem
+// NemirnoOcitanja očitanja, inače bez), ili je k iznad granice letve (bez).
+func (p pravilo) prekid(i, k int) (ishodSmirenja, bool) {
+	isteklo := k > i+2 && p.tocke[k].Kad.Sub(p.tocke[i].Kad) > NajduljeCekanje
+	switch {
+	case isteklo && k-i-1 >= NemirnoOcitanja:
+		return nemirno, true
+	case isteklo || (k > i+1 && p.iznad(k)):
+		return bez, true
+	}
+	return 0, false
+}
+
+// smirilo javlja je li se niz iza točke i smirio na očitanjima k−1 i k:
+// ona su blizu jedno drugom, a daleko od i.
+func (p pravilo) smirilo(i, k int) bool {
+	t := p.tocke
+	return k > i+1 && !Prevelik(t[k-1], t[k], p.prag) && Prevelik(t[i], t[k-1], p.prag)
+}
+
+// SmirenoNa je mjesto u nizu na kojem se niz iza točke i smirio na drugoj
+// razini (prvo od dvaju bliskih očitanja), bez granice letve; ok je false
+// kad se nije. Služi za opis očitanja odbačenih nakon ispada.
+func SmirenoNa(tocke []Tocka, i int, prag float64) (j int, ok bool) {
+	j, ishod := pravilo{tocke: tocke, prag: prag, granica: BezGranice}.smirenje(i)
+	return j, ishod == drugdje
 }

@@ -260,7 +260,7 @@ func TestIspravakIBrisanjeKrozServis(t *testing.T) {
 	if err := o.rs.Update(ctx, autor, &models.Reading{ID: staro.ID, MeasuredAt: staro.MeasuredAt, LevelCm: cmP(301)}); err != nil {
 		t.Errorf("autor s dužnošću, staro očitanje: %v", err)
 	}
-	if _, err := o.rs.Delete(ctx, autor, novo.ID); err == nil || !strings.Contains(err.Error(), "nemate pravo brisati") {
+	if _, err := o.rs.Delete(ctx, autor, novo.ID); err == nil || !strings.Contains(err.Error(), "nemaš pravo brisati") {
 		t.Errorf("autor ne briše svoje očitanje: %v", err)
 	}
 
@@ -271,7 +271,7 @@ func TestIspravakIBrisanjeKrozServis(t *testing.T) {
 	if err := o.rs.Update(ctx, bez, &models.Reading{ID: novo.ID, MeasuredAt: novo.MeasuredAt, LevelCm: cmP(311)}); err != nil {
 		t.Errorf("autor bez dužnosti, unutar 72 h: %v", err)
 	}
-	if err := o.rs.Update(ctx, bez, &models.Reading{ID: staro.ID, MeasuredAt: staro.MeasuredAt, LevelCm: cmP(302)}); err == nil || !strings.Contains(err.Error(), "nemate pravo mijenjati") {
+	if err := o.rs.Update(ctx, bez, &models.Reading{ID: staro.ID, MeasuredAt: staro.MeasuredAt, LevelCm: cmP(302)}); err == nil || !strings.Contains(err.Error(), "nemaš pravo mijenjati") {
 		t.Errorf("autor bez dužnosti, nakon 72 h: %v", err)
 	}
 
@@ -378,6 +378,6 @@ func TestUpisNaTudjuLetvuUzIzvor(t *testing.T) {
 		t.Errorf("Gost uz izvor: %v", err)
 	}
 	if err := o.rs.Create(ctx, dezurniQ, &models.Reading{StationID: "nije-uuid", MeasuredAt: prosla, LevelCm: cmP(3)}); err == nil {
-		t.Error("neispravna postaja")
+		t.Error("neispravna letva")
 	}
 }

@@ -37,7 +37,7 @@
     {{if $j.StartedAt}}<div><dt>Početak</dt><dd>{{$j.StartedAt.Format "2. 1. 2006."}}</dd></div>{{end}}
     {{if $j.EndedAt}}<div><dt>Završetak</dt><dd>{{$j.EndedAt.Format "2. 1. 2006."}}</dd></div>{{end}}
   </dl>
-  {{if and (not $j.Contractor) .CanManage}}<p class="usluga-prazna-naslovnica">Naslovnica je prazna: upišite izvođača i nadzor.</p>{{end}}
+  {{if and (not $j.Contractor) .CanManage}}<p class="usluga-prazna-naslovnica">Naslovnica je prazna: upiši izvođača i nadzor.</p>{{end}}
 </section>
 
 {{if .BriseDnevnik}}
@@ -59,7 +59,7 @@
 
 {{if .Gaps}}
 <div class="alert alert-danger">
-  {{icon "triangle-alert"}} U nizu rednih brojeva upisa nedostaju: {{range $i, $n := .Gaps}}{{if $i}}, {{end}}{{$n}}{{end}}. Upisi se ne brišu nego storniraju, pa ovo treba provjeriti.
+  {{icon "triangle-alert"}} U nizu rednih brojeva upisa nedostaju: {{range $i, $n := .Gaps}}{{if $i}}, {{end}}{{$n}}{{end}}. Upisi se ne brišu, nego poništavaju, pa ovo treba provjeriti.
 </div>
 {{end}}
 

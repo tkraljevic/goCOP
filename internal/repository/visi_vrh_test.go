@@ -30,10 +30,10 @@ func arhivaSVrhom(t *testing.T, dojave map[string][]float64, spojni []float64) *
 			PRIMARY KEY (letva, velicina, korak, vrijeme)) WITHOUT ROWID;`); err != nil {
 		t.Fatal(err)
 	}
-	pocetak := time.Date(2013, 6, 14, 0, 0, 0, 0, time.UTC).Unix()
+	pocetak := time.Date(2019, 4, 9, 0, 0, 0, 0, time.UTC).Unix()
 	for i, v := range spojni {
 		if _, err := db.Exec(`INSERT INTO spoj (letva,velicina,korak,vrijeme,vrijednost,izvor)
-			VALUES ('batina','vodostaj','satni',?,?,'his2000')`, pocetak+int64(i)*3600, v); err != nil {
+			VALUES ('primjer','vodostaj','satni',?,?,'his2000')`, pocetak+int64(i)*3600, v); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -41,7 +41,7 @@ func arhivaSVrhom(t *testing.T, dojave map[string][]float64, spojni []float64) *
 	for izvor, v := range dojave {
 		niz++
 		if _, err := db.Exec(`INSERT INTO nizovi (id,letva,izvor,velicina,vrsta)
-			VALUES (?,'batina',?,'vodostaj','satni')`, niz, izvor); err != nil {
+			VALUES (?,'primjer',?,'vodostaj','satni')`, niz, izvor); err != nil {
 			t.Fatal(err)
 		}
 		for i, x := range v {
@@ -54,43 +54,44 @@ func arhivaSVrhom(t *testing.T, dojave map[string][]float64, spojni []float64) *
 	return &ArhivaRepository{db: db}
 }
 
-// Ono zbog čega je sve i nastalo: 14. lipnja 2013. HV-ova letva na Batini drži
-// 775–776 cm osam sati, dok ovjereni niz kroz cijelu kulminaciju stoji na 772.
+// Ono zbog čega je sve i nastalo: dojava jedne letve drži vrh osam sati, dok
+// ovjereni niz kroz cijelu kulminaciju stoji niže i ravno.
 func TestVisiVrhNadeZagladenuKulminaciju(t *testing.T) {
 	r := arhivaSVrhom(t,
-		map[string][]float64{"letva-hv": {773, 774, 775, 775, 775, 776, 774, 773}},
-		[]float64{771, 771, 771, 771, 772, 772, 771, 772})
-	v := r.visiVrh(context.Background(), "batina", "vodostaj", "2013-06-14", 772)
+		map[string][]float64{"letva-hv": {642, 645, 649, 652, 654, 651, 647, 644}},
+		[]float64{636, 637, 639, 640, 640, 640, 639, 638})
+	v := r.visiVrh(context.Background(), "primjer", "vodostaj", "2019-04-09", 640)
 	if v == nil {
 		t.Fatal("zaglađena kulminacija nije nađena")
 	}
-	if v.Vrijednost != 776 || v.Izvor != "letva-hv" || v.Sati != 8 {
-		t.Errorf("očekivano 776 cm iz letva-hv kroz 8 sati, dobiveno %+v", v)
+	if v.Vrijednost != 654 || v.Izvor != "letva-hv" || v.Sati != 8 {
+		t.Errorf("očekivano 654 cm iz letva-hv kroz 8 sati, dobiveno %+v", v)
 	}
-	if v.Kad != "2013-06-14 05:00" {
-		t.Errorf("vrh je bio u 5 h, a javljeno je %q", v.Kad)
+	// niz počinje u ponoć UTC-a, pa je peti sat 4 h UTC, a 6 h po našem
+	if v.Kad != "2019-04-09 06:00" {
+		t.Errorf("vrh je bio u 6 h po našem vremenu, a javljeno je %q", v.Kad)
 	}
 }
 
-// DHMZ-ov skok od 13. lipnja 2013.: dva sata iznad, susjedni sati ga ne
+// Kratak skok jednog mjerila: dva sata iznad, susjedni sati ga ne
 // potvrđuju. To je šum mjerila i ne smije podići rekord.
 func TestVisiVrhOdbijaKratakSkok(t *testing.T) {
 	r := arhivaSVrhom(t,
-		map[string][]float64{"letva-dhmz": {767, 773, 774, 770, 768, 768, 769, 769}},
-		[]float64{767, 767, 767, 768, 768, 768, 769, 769})
-	if v := r.visiVrh(context.Background(), "batina", "vodostaj", "2013-06-14", 772); v != nil {
+		map[string][]float64{"letva-dhmz": {631, 643, 646, 636, 634, 635, 633, 632}},
+		[]float64{630, 631, 632, 633, 633, 634, 633, 632})
+	if v := r.visiVrh(context.Background(), "primjer", "vodostaj", "2019-04-09", 640); v != nil {
 		t.Errorf("dvosatni skok nije kulminacija, a prihvaćen je: %+v", v)
 	}
 }
 
-// Siječanj 2017.: obje letvine dojave penju se na 1273 cm dok ovjereni niz
-// stoji na nuli. Zaleđeno mjerilo, ne voda — i drži se satima, pa ga trajanje
-// samo ne odbija. Odbija ga udaljenost od spojenog niza.
+// Zimi se dojava zna popeti više od metra iznad ovjerenog niza koji stoji oko
+// nule. Zaleđeno mjerilo, ne voda — i drži se satima, pa ga trajanje samo ne
+// odbija. Odbija ga udaljenost od spojenog niza.
 func TestVisiVrhOdbijaZaledenoMjerilo(t *testing.T) {
 	r := arhivaSVrhom(t,
-		map[string][]float64{"letva-dhmz": {1128, 1145, 1195, 1211, 1227, 1244, 1273, 1273}},
-		[]float64{0, 0, 0, -1, -2, -4, -2, 0})
-	if v := r.visiVrh(context.Background(), "batina", "vodostaj", "2013-06-14", 772); v != nil {
+		map[string][]float64{"letva-dhmz": {982, 1004, 1031, 1059, 1086, 1102, 1117, 1117}},
+		[]float64{1, 0, 0, -2, -3, -1, 0, 1})
+	if v := r.visiVrh(context.Background(), "primjer", "vodostaj", "2019-04-09", 640); v != nil {
 		t.Errorf("kvar mjerila prihvaćen kao vrh: %+v", v)
 	}
 }
@@ -99,9 +100,9 @@ func TestVisiVrhOdbijaZaledenoMjerilo(t *testing.T) {
 // ne iznimka: osam od devet letava u arhivi nema nijedan takav vrh.
 func TestVisiVrhSutiKadSeIzvoriSlazu(t *testing.T) {
 	r := arhivaSVrhom(t,
-		map[string][]float64{"letva-hv": {770, 771, 772, 772, 771, 770, 769, 768}},
-		[]float64{770, 771, 772, 772, 771, 770, 769, 768})
-	if v := r.visiVrh(context.Background(), "batina", "vodostaj", "2013-06-14", 772); v != nil {
+		map[string][]float64{"letva-hv": {634, 636, 638, 640, 640, 639, 637, 635}},
+		[]float64{634, 636, 638, 640, 640, 639, 637, 635})
+	if v := r.visiVrh(context.Background(), "primjer", "vodostaj", "2019-04-09", 640); v != nil {
 		t.Errorf("nema višeg vrha, a javljen je %+v", v)
 	}
 }
@@ -109,14 +110,14 @@ func TestVisiVrhSutiKadSeIzvoriSlazu(t *testing.T) {
 // Prekid u nizu prekida i kulminaciju: tri sata s rupom u sredini nisu tri
 // sata zaredom.
 func TestVisiVrhNePremoscujeRupu(t *testing.T) {
-	r := arhivaSVrhom(t, map[string][]float64{"letva-hv": {774, 775, 776, 775}},
-		[]float64{771, 771, 772, 771})
+	r := arhivaSVrhom(t, map[string][]float64{"letva-hv": {646, 649, 651, 648}},
+		[]float64{637, 639, 640, 638})
 	// izbaci srednji sat iz dojave: ostaju dva odsječka po dva sata
-	rupa := time.Date(2013, 6, 14, 1, 0, 0, 0, time.UTC).Unix()
+	rupa := time.Date(2019, 4, 9, 1, 0, 0, 0, time.UTC).Unix()
 	if _, err := r.db.Exec(`DELETE FROM ocitanja WHERE vrijeme=?`, rupa); err != nil {
 		t.Fatal(err)
 	}
-	if v := r.visiVrh(context.Background(), "batina", "vodostaj", "2013-06-14", 772); v != nil {
+	if v := r.visiVrh(context.Background(), "primjer", "vodostaj", "2019-04-09", 640); v != nil {
 		t.Errorf("rupa u nizu premoštena: %+v", v)
 	}
 }

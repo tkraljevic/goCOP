@@ -205,12 +205,12 @@ func TestGradnjaJavljaSvakiKvar(t *testing.T) {
 		}, `promjene kote, redak 2: datum "1943-13-01"`, nil},
 		{"krivo poravnanje profila", func(t *testing.T, koren, _ *string) {
 			niz(t, *koren, "cop", "120")
-			zapisiDatoteku(t, filepath.Join(*koren, "poravnanje-profila.csv"), "letva;datum;pomak_m\nvodograd;2010-03-22;x\n")
+			zapisiDatoteku(t, filepath.Join(*koren, "poravnanje-profila.csv"), "letva;datum;pomak_m\nvodograd;2009-11-17;x\n")
 		}, "poravnanje profila, redak 2", nil},
 		{"nečitljiv profil", func(t *testing.T, koren, _ *string) {
 			niz(t, *koren, "cop", "120")
-			zapisiDatoteku(t, putProfila(*koren, "dunav", "vodograd", "2010-03-22"), "0;9\"0\n")
-		}, "vodograd_profil_2010-03-22.csv:", nil},
+			zapisiDatoteku(t, putProfila(*koren, "dunav", "vodograd", "2009-11-17"), "0;9\"0\n")
+		}, "vodograd_profil_2009-11-17.csv:", nil},
 		{"krivulje su mapa", func(t *testing.T, koren, _ *string) {
 			niz(t, *koren, "cop", "120")
 			if err := os.MkdirAll(putKrivulja(*koren, "dunav", "vodograd"), 0o755); err != nil {

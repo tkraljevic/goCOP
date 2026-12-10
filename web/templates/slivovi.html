@@ -136,7 +136,7 @@
   </div>
   <div class="karta-editor-traka" style="display:none;">
     <div class="karta-editor-upute">
-      {{icon "info"}} <strong>Premještanje kišomjera:</strong> povucite točku na novo mjesto, pa spremite. Podaci točke (pojas, težina) ostaju isti.
+      {{icon "info"}} <strong>Premještanje kišomjera:</strong> povuci točku na novo mjesto, pa spremi. Podaci točke (pojas, težina) ostaju isti.
     </div>
     <div class="karta-editor-status"></div>
   </div>
@@ -151,7 +151,7 @@
     {{if .LetveJSON}}<script type="application/json" class="karta-postaje-podaci">{{.LetveJSON}}</script>{{end}}
     <p class="reg-card-sub karta-bez-mreze" hidden>{{icon "triangle-alert"}} Pločice karte
       nisu dostupne — program radi bez interneta, a za ovo područje još nisu preuzete.
-      Međuslivovi, rijeke, postaje i kišomjeri ucrtani su i vidljivi.</p>
+      Međuslivovi, rijeke, letve i kišomjeri ucrtani su i vidljivi.</p>
   </div>
   <div class="karta-podnozje kis-legenda">
     <span><i class="kis-boja pojas-ravnica"></i> izvedena točka (prazna), ravnica (&lt;300 m)</span>
@@ -162,9 +162,9 @@
     <span><i class="kis-boja kis-boja-stvarni"></i> pravi kišomjer (puna točka)</span>
     <span><i class="kis-crta"></i> tok rijeke</span>
     <span><i class="kis-ploha"></i> međusliv</span>
-    <span><i class="kis-letva"></i> vodomjerna postaja</span>
+    <span><i class="kis-letva"></i> letva</span>
     <label style="margin-left:auto; display:flex; align-items:center; gap:.35rem;"><input type="checkbox" class="karta-slivovi-preklopnik" checked> međuslivovi</label>
-    <label style="display:flex; align-items:center; gap:.35rem;"><input type="checkbox" class="karta-postaje-preklopnik" checked> postaje</label>
+    <label style="display:flex; align-items:center; gap:.35rem;"><input type="checkbox" class="karta-postaje-preklopnik" checked> letve</label>
   </div>
 </section>
 {{end}}
@@ -227,7 +227,7 @@
 <p class="page-desc">
   Međusliv je dio sliva između susjednih letvi: ono što se u rijeku slije nizvodno od gornjih letvi, a uzvodno od donje. Poligoni su iz HydroBASINS (WWF HydroSHEDS, CC BY 4.0); tokovi rijeka iz
   OpenStreetMapa (© OpenStreetMap contributors, ODbL). Oborine se za izvedene točke preuzimaju
-  s Open-Meteo (ERA5-Land reanaliza i prognoza) i ne čuvaju se u registru nego u zasebnoj bazi.
+  s Open-Meteo (reanaliza ERA5 i prognoza) i ne čuvaju se u registru nego u zasebnoj bazi.
   Mjerenja stvarnih kišomjera DHMZ-a su podaci Državnog hidrometeorološkog zavoda.
 </p>
 {{end}}

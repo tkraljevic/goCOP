@@ -117,7 +117,7 @@ func TestMapaPaketaDrugdjeNeNudiIzdavanje(t *testing.T) {
 	html := htmlUTekst(iscrtaj(t, "uvoz_niza.html", d))
 	for _, want := range []string{"Mapa paketa nije pronađena.", "/projekt/data/pakete",
 		"Dok se to ne riješi, paketi se ne izdaju.",
-		"Ako je to mapa paketa ovog čvora, upišite pakete = '/projekt/pakete' u /projekt/data/gocop.toml"} {
+		"Ako je to mapa paketa ovog računala, upiši pakete = '/projekt/pakete' u /projekt/data/gocop.toml"} {
 		if !strings.Contains(html, want) {
 			t.Errorf("stranica nema %q", want)
 		}
@@ -334,7 +334,7 @@ func TestRazdjelnicaDnevnikaDijeliTriVrste(t *testing.T) {
 			t.Errorf("razdjelnica nema %q", want)
 		}
 	}
-	for _, nesmije := range []string{"Dnevnici usluga", "page-title", "Za riješiti"} {
+	for _, nesmije := range []string{"Dnevnici usluga", "page-title", "Čeka tebe"} {
 		if strings.Contains(html, nesmije) {
 			t.Errorf("razdjelnica ima %q", nesmije)
 		}
@@ -425,7 +425,10 @@ func TestPopisDnevnikaNosiSvojuVrstu(t *testing.T) {
 // zaključeni, ovjereni i prijepisi idu u tablicu ranijih s kalendarskim
 // brojem dana i stanjem.
 func TestStranicaSektoraCOP(t *testing.T) {
-	dan := func(g, m, d int) *time.Time { t := time.Date(g, time.Month(m), d, 9, 0, 0, 0, models.Zagreb); return &t }
+	dan := func(g, m, d int) *time.Time {
+		t := time.Date(g, time.Month(m), d, 9, 0, 0, 0, models.Zagreb)
+		return &t
+	}
 	sad := time.Date(2026, 10, 26, 10, 0, 0, 0, models.Zagreb)
 	js := []models.Journal{
 		{ID: "otv", CentarSektor: "B", Title: "Dnevnik COP-a, 2026.", StartedAt: dan(2026, 10, 12), DezurniID: "u1", DezurniIme: "Marko Primjer", DezurniOd: dan(2026, 10, 26)},

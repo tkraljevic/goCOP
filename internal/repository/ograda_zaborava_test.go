@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"gocop/internal/db"
 	"gocop/internal/ledger"
 	"gocop/internal/models"
@@ -126,5 +128,164 @@ func TestUcitajZaboravljeno(t *testing.T) {
 	if err := repo.ZapamtiZaboravljeno(ctx, ZaboravljenoRazdoblje{StationID: letvaJavna, Origin: podrijetloJ,
 		Od: satJavni(5, 0), Do: satJavni(6, 0)}); err == nil {
 		t.Error("upis bez tablice prošao je bez greške")
+	}
+}
+
+// Javno očitanje obrisano jer ga drži arhiva vraća se kad stigne verzija s
+// tragom čovjeka (bilješka, tvrdnja, kakvoća različita od izmjerenog):
+// takvo očitanje brisanje ni ne bi obrisalo. Razdoblje zaborava presiječe se
+// oko njega, pa prolaze i njegove sljedeće verzije, a popis za taj sat
+// pokaže jedno očitanje, ono s bilješkom. Verzija bez traga i spomenik i
+// dalje se ne primaju.
+func TestOgradaZaboravaPropustaTragCovjeka(t *testing.T) {
+	ctx := context.Background()
+	repo, _ := bazaSJavnim(t)
+	staro := javnoUBazi(satJavni(1, 6), 120, "")
+	if _, err := repo.ImportBatch(ctx, []models.Reading{staro}); err != nil {
+		t.Fatal(err)
+	}
+	if iz, err := repo.ZaboraviJavna(ctx, satJavni(4, 0)); err != nil || iz.Obrisano != 1 {
+		t.Fatalf("brisanje: %+v, %v", iz, err)
+	}
+	var kanal string
+	if err := repo.db.QueryRow(`SELECT channel FROM record_versions WHERE entity_id = ?`, staro.ID).Scan(&kanal); err != nil {
+		t.Fatal(err)
+	}
+	verzija := func(rd models.Reading, spomenik bool) ledger.Version {
+		t.Helper()
+		payload, err := json.Marshal(rd)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ledger.Version{VersionID: uuid.Must(uuid.NewV7()).String(), NodeID: "drugo", Channel: kanal,
+			Entity: EntityReadings, EntityID: rd.ID.String(), Payload: payload, Archived: spomenik,
+			CreatedAt: time.Now()}
+	}
+	bez := verzija(staro, false)
+	if KeepVersion(bez) {
+		t.Error("verzija bez traga čovjeka primljena je u obrisano razdoblje")
+	}
+	sBiljeskom := staro
+	sBiljeskom.Note = "mjerni uređaj u kvaru"
+	if KeepVersion(verzija(sBiljeskom, true)) {
+		t.Error("spomenik očitanja s bilješkom primljen je u obrisano razdoblje")
+	}
+	nepouzdano := staro
+	nepouzdano.Quality = models.QualityUncertain
+	for _, rd := range []models.Reading{sBiljeskom, nepouzdano} {
+		if !KeepReadingVersion(verzija(rd, false).Payload) {
+			t.Errorf("verzija s tragom čovjeka (%q, %q) nije primljena", rd.Note, rd.Quality)
+		}
+	}
+	primljena := []ledger.Version{verzija(sBiljeskom, false)}
+	if _, err := repo.rec.Apply(ctx, primljena); err != nil {
+		t.Fatal(err)
+	}
+	if err := ApplyVersions(ctx, repo.db, repo.rec, primljena); err != nil {
+		t.Fatal(err)
+	}
+	sva, err := repo.List(ctx, ReadingFilter{StationID: letvaJavna, To: satJavni(1, 23)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(sva) != 1 || sva[0].Note != sBiljeskom.Note {
+		t.Errorf("1. 3. na popisu: %+v, očekivano jedno očitanje s bilješkom", sva)
+	}
+	if !KeepVersion(bez) {
+		t.Error("nakon povratka očitanja njegova verzija bez bilješke se ne prima")
+	}
+	razdoblja, err := repo.Zaboravljeno(ctx, []string{letvaJavna}, time.Time{}, time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, z := range razdoblja {
+		if !satJavni(1, 6).Before(z.Od) && satJavni(1, 6).Before(z.Do) {
+			t.Errorf("razdoblje %s – %s još pokriva vraćeno očitanje", z.Od, z.Do)
+		}
+	}
+	if len(razdoblja) != 1 || !razdoblja[0].Od.Equal(satJavni(1, 6).Add(time.Second)) {
+		t.Errorf("razdoblja nakon povratka: %+v", razdoblja)
+	}
+}
+
+// Sekunda se izreže samo iz razdoblja koje je sadrži; razdoblje od jedne
+// sekunde nestane, a u memoriji s njim i letva.
+func TestIzreziIzZaborava(t *testing.T) {
+	z := func(od, do time.Time) ZaboravljenoRazdoblje {
+		return ZaboravljenoRazdoblje{StationID: letvaJavna, Origin: podrijetloJ, Od: od, Do: do}
+	}
+	kad := satJavni(2, 6)
+	got := izrezi([]ZaboravljenoRazdoblje{
+		z(satJavni(1, 0), satJavni(2, 0)),
+		z(kad, satJavni(3, 0)),
+		z(satJavni(1, 0), kad.Add(time.Second)),
+	}, kad)
+	want := []ZaboravljenoRazdoblje{
+		z(satJavni(1, 0), satJavni(2, 0)),
+		z(kad.Add(time.Second), satJavni(3, 0)),
+		z(satJavni(1, 0), kad),
+	}
+	if len(got) != len(want) {
+		t.Fatalf("izrezano: %+v", got)
+	}
+	for i := range want {
+		if !got[i].Od.Equal(want[i].Od) || !got[i].Do.Equal(want[i].Do) {
+			t.Errorf("%d: %s – %s, očekivano %s – %s", i, got[i].Od, got[i].Do, want[i].Od, want[i].Do)
+		}
+	}
+
+	zaboravljenaJavna.Store(nil)
+	t.Cleanup(func() { zaboravljenaJavna.Store(nil) })
+	izreziUMemoriji(letvaJavna, podrijetloJ, kad) // bez ograde ništa
+	zaboravljenaJavna.Store(&zaborav{kljucZaborava(letvaJavna, podrijetloJ): {z(kad, kad.Add(time.Second))}})
+	izreziUMemoriji(letvaJavna, podrijetloJ, kad)
+	if zaboravljenaJavna.Load() != nil {
+		t.Errorf("ograda nakon izrezivanja jedine sekunde: %+v", *zaboravljenaJavna.Load())
+	}
+}
+
+// Kad se razdoblje ne da presjeći, očitanje ne ide na površinu i čeka
+// sljedeću primjenu.
+func TestPresijeciZaboravGreske(t *testing.T) {
+	ctx := context.Background()
+	repo, _ := bazaSJavnim(t)
+	staro := javnoUBazi(satJavni(1, 6), 120, "")
+	if _, err := repo.ImportBatch(ctx, []models.Reading{staro}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.ZaboraviJavna(ctx, satJavni(4, 0)); err != nil {
+		t.Fatal(err)
+	}
+	staro.Note = "mjerni uređaj u kvaru"
+	payload, err := json.Marshal(staro)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var kanal string
+	if err := repo.db.QueryRow(`SELECT channel FROM record_versions WHERE entity_id = ?`, staro.ID).Scan(&kanal); err != nil {
+		t.Fatal(err)
+	}
+	primljena := []ledger.Version{{VersionID: uuid.Must(uuid.NewV7()).String(), NodeID: "drugo", Channel: kanal,
+		Entity: EntityReadings, EntityID: staro.ID.String(), Payload: payload, CreatedAt: time.Now()}}
+	if _, err := repo.rec.Apply(ctx, primljena); err != nil {
+		t.Fatal(err)
+	}
+	naPovrsini := func() bool {
+		var n int
+		if err := repo.db.QueryRow(`SELECT count(*) FROM readings WHERE id = ?`, staro.ID).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n == 1
+	}
+	for _, kvar := range []string{
+		`CREATE TRIGGER ne_upisuj BEFORE INSERT ON zaboravljena_javna BEGIN SELECT RAISE(ABORT, 'zauzeto'); END`,
+		`DROP TABLE zaboravljena_javna`,
+	} {
+		if _, err := repo.db.Exec(kvar); err != nil {
+			t.Fatal(err)
+		}
+		if err := ApplyVersions(ctx, repo.db, repo.rec, primljena); err == nil || naPovrsini() {
+			t.Errorf("%s: %v, na površini %v", kvar, err, naPovrsini())
+		}
 	}
 }

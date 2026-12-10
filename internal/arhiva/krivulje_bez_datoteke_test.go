@@ -94,7 +94,7 @@ func TestKrivuljeBezDatotekeCekajuNaPopisu(t *testing.T) {
 		t.Errorf("nakon micanja popis bez datoteke: %+v, %v", o, err)
 	}
 	if _, err := MakniKrivulje(db, baza, koren, "vodograd"); err == nil || err.Error() != "letva vodograd više nije na popisu "+
-		"krivulja bez datoteke, jer je u međuvremenu dobila datoteku krivulja, stigla je paketom s drugog čvora ili su joj krivulje već maknute" {
+		"krivulja bez datoteke, jer je u međuvremenu dobila datoteku krivulja, stigla je paketom s drugog računala ili su joj krivulje već maknute" {
 		t.Errorf("micanje krivulja kojih nema: %v", err)
 	}
 }

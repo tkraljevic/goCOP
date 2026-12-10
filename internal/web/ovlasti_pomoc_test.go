@@ -17,7 +17,7 @@ func TestPomocOpisujeOvlastiPoDosegu(t *testing.T) {
 	for _, want := range []string{
 		"Račun bez aktivne dužnosti", "zadužuje samo globalni administrator", "kao ispomoć, pod nazivom uloge",
 		"Pravo pisanja ide po dosegu dužnosti", "ne daje pisanje po sektoru",
-		"prestaje vrijediti i briše se", "pri prvoj sljedećoj uporabi ili pokretanju čvora", "brišu na ovom čvoru i spremljenu",
+		"prestaje vrijediti i briše se", "pri prvoj sljedećoj uporabi ili pokretanju programa", "brišu na ovom računalu i spremljenu",
 		// „Akt vodomjera piše tko piše na bilo kojoj njegovoj dionici” više
 		// ne vrijedi: nacrt akta sastavlja samo Centar obrane od poplava
 		// (Odluke (8. 10. 2026.), pitanje 18; TestDosegDuznostiNeDajeAkt)
@@ -89,7 +89,7 @@ func TestKarticaKnjigeVodocuvaraKazeTkoParafira(t *testing.T) {
 	}
 }
 
-// Doseg dužnosti ne daje pravo na akt o stupnju obrane: nacrt sastavlja samo
+// Doseg dužnosti ne daje pravo na akt o stadiju obrane: nacrt sastavlja samo
 // Centar obrane od poplava sektora (voditelj, zamjenik, dežurni operater), pa
 // ni Pomoć (Korisnici) ni upute za instalaciju, koje se čitaju prije
 // odobrenja, ne smiju reći da vodočuvar ili rukovoditelj dionice piše akte
@@ -110,7 +110,7 @@ func TestDosegDuznostiNeDajeAkt(t *testing.T) {
 				t.Errorf("%s i dalje kaže %q", ime, ne)
 			}
 		}
-		if !strings.Contains(h, "Doseg dužnosti ne daje pravo na akt o stupnju obrane: nacrt rješenja ili obavijesti sastavlja samo Centar obrane od poplava sektora") {
+		if !strings.Contains(h, "Doseg dužnosti ne daje pravo na akt o stadiju obrane: nacrt rješenja ili obavijesti sastavlja samo Centar obrane od poplava sektora") {
 			t.Errorf("%s ne kaže da doseg dužnosti ne daje pravo na akt", ime)
 		}
 	}

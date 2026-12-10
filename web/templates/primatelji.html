@@ -33,7 +33,7 @@
 <section class="list-kartica prim-skupina">
   <h2>{{.Naziv}} ({{len .Primatelji}})</h2>
   <table class="data-table prim-tablica">
-    <thead><tr><th>Primatelj</th><th>E-pošta</th><th>Vrijedi za</th><th>Od stupnja</th>{{if $.SmijeUrediti}}<th><span class="sr-only">Obriši</span></th>{{end}}</tr></thead>
+    <thead><tr><th>Primatelj</th><th>E-pošta</th><th>Vrijedi za</th><th>Od stadija</th>{{if $.SmijeUrediti}}<th><span class="sr-only">Obriši</span></th>{{end}}</tr></thead>
     <tbody>
     {{range .Primatelji}}
     <tr{{if not .Aktivan}} class="prim-neaktivan"{{end}}>
@@ -48,7 +48,7 @@
   </table>
 </section>
 {{else}}
-<div class="reg-empty">Registar je prazan. Dodajte primatelje kako stoje na dosadašnjim aktima.</div>
+<div class="reg-empty">Registar je prazan. Dodaj primatelje kako stoje na dosadašnjim aktima.</div>
 {{end}}
 
 {{if .SmijeUrediti}}
@@ -62,7 +62,7 @@
   <div class="prim-polja prim-polja-4">
     <div class="form-group"><label class="form-label" for="skupina">Skupina</label><select id="skupina" name="skupina" class="form-control">{{range .Skupine}}<option value="{{.}}">{{skupinaLabel .}}</option>{{end}}</select></div>
     <div class="form-group"><label class="form-label" for="area_id">Vrijedi za</label><select id="area_id" name="area_id" class="form-control"><option value="0">cijeli sektor</option>{{range .Podrucja}}<option value="{{.ID}}">BP {{.ID}} — {{.Name}}</option>{{end}}</select></div>
-    <div class="form-group"><label class="form-label" for="od_stupnja">Od stupnja</label><select id="od_stupnja" name="od_stupnja" class="form-control"><option value="">uvijek</option>{{range .Stupnjevi}}<option value="{{.}}">{{.Label}}</option>{{end}}</select></div>
+    <div class="form-group"><label class="form-label" for="od_stupnja">Od stadija</label><select id="od_stupnja" name="od_stupnja" class="form-control"><option value="">uvijek</option>{{range .Stupnjevi}}<option value="{{.}}">{{.Label}}</option>{{end}}</select></div>
     <div class="form-group"><label class="form-label" for="redoslijed">Redoslijed</label><input type="text" inputmode="numeric" id="redoslijed" name="redoslijed" class="form-control" value="10"></div>
   </div>
   <div class="cop-obrazac-radnje"><button type="submit" class="btn btn-primary">Dodaj primatelja</button></div>

@@ -181,16 +181,16 @@ func TestIstaOznakaUPopisuIRjesenjeKrozRute(t *testing.T) {
 	}
 
 	popis := zovi(operater, oOvl, http.MethodGet, "/akti", nil)
-	ima(popis, "popis sa sukobom", `class="akt-sukob"`, "ista oznaka kao akt", "Vukovar, Rješenje o uspostavi", "kod 7C11E0A2B4", "čvor server", "čeka odluku")
+	ima(popis, "popis sa sukobom", `class="akt-sukob"`, "ista oznaka kao akt", "Vukovar, Rješenje o uspostavi", "kod 7C11E0A2B4", "računalo server", "čeka odluku")
 	if n := strings.Count(popis.Body.String(), `class="akt-sukob"`); n != 4 {
 		t.Errorf("akti iste oznake (dva para) moraju biti označeni, a označenih redaka je %d", n)
 	}
-	ima(zovi(operater, oOvl, http.MethodGet, "/akti/"+aljmas.ID, nil), "isti broj na istom čvoru", "Ista oznaka kao akt", "Dalj", "ovjereni na istom čvoru")
+	ima(zovi(operater, oOvl, http.MethodGet, "/akti/"+aljmas.ID, nil), "isti broj na istom čvoru", "Ista oznaka kao akt", "Dalj", "ovjereni na istom računalu")
 	// rukovoditelj sektora vidi sukob, ali ga ne rješava
 	stranica := zovi(operater, oOvl, http.MethodGet, "/akti/"+batina.ID, nil)
 	ima(stranica, "akt rukovoditelju")
 	uTraciSukoba(t, stranica, "akt rukovoditelju", false, "Ista oznaka kao akt", "Vukovar",
-		"ovjereni na različitim čvorovima")
+		"ovjereni na različitim računalima")
 	if strings.Contains(stranica.Body.String(), "potpisan") {
 		t.Error("akti bez potpisa čvora ne smiju se opisati kao potpisani")
 	}
@@ -248,7 +248,7 @@ func TestDrugaOvjeraIstogNacrtaKrozRute(t *testing.T) {
 	}
 
 	popis := o.zovi(t, o.operater, o.oOvl, http.MethodGet, "/akti", nil)
-	imaNaStranici(t, popis, "popis s drugom ovjerom", "isti nacrt ovjeren je i kao B-6/2026, kod CCA9623B58, čvor laptop",
+	imaNaStranici(t, popis, "popis s drugom ovjerom", "isti nacrt ovjeren je i kao B-6/2026, kod CCA9623B58, računalo laptop",
 		"ista oznaka kao akt", "u drugoj ovjeri, kod CCA9623B58")
 	if n := strings.Count(popis.Body.String(), `class="akt-sukob"`); n != 2 {
 		t.Errorf("akt s drugom ovjerom i akt iste oznake moraju biti označeni, a označenih redaka je %d", n)
@@ -256,21 +256,21 @@ func TestDrugaOvjeraIstogNacrtaKrozRute(t *testing.T) {
 	imaNaStranici(t, o.zovi(t, o.operater, o.oOvl, http.MethodGet, "/akti?q=CCA9623B58", nil), "kod druge ovjere", "/akti/"+vukovar.ID)
 	stranica := o.zovi(t, o.voditelj, o.vOvl, http.MethodGet, "/akti/"+vukovar.ID, nil)
 	imaNaStranici(t, stranica, "akt s drugom ovjerom")
-	uTraciSukoba(t, stranica, "akt s drugom ovjerom", false, "Isti nacrt ovjeren je i na drugom čvoru",
-		"B-6/2026, kod <span class=\"mono\">CCA9623B58</span>, čvor laptop, ovjerio Iva Ivić, 06.10.2026 02:50; elektronički potpis vrijedi",
-		"Ovdje stoji ovjera B-7/2026 (kod 806A521E9D, čvor server)", "Označi riješenim")
+	uTraciSukoba(t, stranica, "akt s drugom ovjerom", false, "Isti nacrt ovjeren je i na drugom računalu",
+		"B-6/2026, kod <span class=\"mono\">CCA9623B58</span>, računalo laptop, ovjerio Iva Ivić, 06.10.2026 02:50; elektronički potpis vrijedi",
+		"Ovdje stoji ovjera B-7/2026 (kod 806A521E9D, računalo server)", "Označi riješenim")
 	if l := o.zovi(t, o.voditelj, o.vOvl, http.MethodPost, "/akti/"+vukovar.ID+"/oznaka", url.Values{"napomena": {"Primateljima javljeno da vrijedi B-7/2026."}}).Header().Get("Location"); !strings.Contains(l, "success=") {
 		t.Fatalf("rješenje druge ovjere: %s", l)
 	}
 	uTraciSukoba(t, o.zovi(t, o.voditelj, o.vOvl, http.MethodGet, "/akti/"+vukovar.ID, nil), "druga ovjera nakon rješenja", true,
-		"Isti nacrt ovjeren je i na drugom čvoru", "Sukob je riješen: Primateljima javljeno da vrijedi B-7/2026.")
+		"Isti nacrt ovjeren je i na drugom računalu", "Sukob je riješen: Primateljima javljeno da vrijedi B-7/2026.")
 	popis = o.zovi(t, o.operater, o.oOvl, http.MethodGet, "/akti", nil)
 	if n := strings.Count(popis.Body.String(), `class="akt-sukob"`); n != 1 || !strings.Contains(popis.Body.String(), "isti nacrt ovjeren je i kao B-6/2026") {
 		t.Errorf("riješena druga ovjera nije označena, a ista oznaka B-6/2026 ostaje: %d označenih redaka", n)
 	}
 	istaOznaka := o.zovi(t, o.operater, o.oOvl, http.MethodGet, "/akti/"+batina.ID, nil)
 	imaNaStranici(t, istaOznaka, "akt iste oznake kao druga ovjera")
-	uTraciSukoba(t, istaOznaka, "akt iste oznake kao druga ovjera", false, "Ista oznaka kao akt", "u drugoj ovjeri, koja u popisu ne stoji (kod CCA9623B58, čvor laptop)")
+	uTraciSukoba(t, istaOznaka, "akt iste oznake kao druga ovjera", false, "Ista oznaka kao akt", "u drugoj ovjeri, koja u popisu ne stoji (kod CCA9623B58, računalo laptop)")
 }
 
 func TestUzGresku(t *testing.T) {

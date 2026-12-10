@@ -49,6 +49,7 @@ const (
 	RazlogNepoznatZapis     = "nepoznat-zapis"
 	RazlogNovijaShema       = "novija-shema"
 	RazlogKrivPotpis        = "kriv-potpis"
+	RazlogPrevelikaPoruka   = "prevelika-poruka"
 	cuvajOdbijenoDana       = 30
 	kvaroviOdbijenogUnatrag = 24 * time.Hour
 )
@@ -122,6 +123,9 @@ func (s *Service) zabiljeziIshod(ctx context.Context, peer *Peer, o syncOutcome)
 	var odbijena odbijenaRazmjena
 	if errors.As(o.err, &odbijena) {
 		s.zabiljeziOdbijeno(ctx, VrstaOdbiliSu, "", razlogKoda(odbijena.kod), peer.NodeID)
+		if odbijena.kod == razmjena.KodPrevelikaPoruka {
+			log.Printf("razmjena: računalo %s odbilo je poruku ovog čvora: %s", peer.NodeID, odbijena.razlog) // ime čvora, kao u dnevniku druge strane
+		}
 	}
 	for _, oznaka := range s.oznakeZaZapis(ctx, peer.NodeID, razmjena.NepoznateOznakeUz(o.znanje.OciscenoUz(s.prednost()).Mogucnosti, s.znam())) {
 		s.zabiljeziOdbijeno(ctx, VrstaDjelomicno, "", RazlogOznaka+" "+oznaka, peer.NodeID)
@@ -186,6 +190,8 @@ func razlogKoda(kod razmjena.KodRazloga) string {
 		return RazlogUpisZauzet
 	case razmjena.KodBezTailscalea:
 		return RazlogBezTailscalea
+	case razmjena.KodPrevelikaPoruka:
+		return RazlogPrevelikaPoruka
 	}
 	return fmt.Sprintf("kod 0x%04x", uint64(kod))
 }
@@ -195,7 +201,7 @@ func razlogKoda(kod razmjena.KodRazloga) string {
 func (s *Service) PratiNovosti(r *ledger.Recorder) { r.NaNovost(s.novost) }
 
 func (s *Service) novost(n ledger.Novost) {
-	log.Printf("razmjena: %s — nadogradite goCOP", n)
+	log.Printf("razmjena: %s — nadogradi goCOP", n)
 	razlog := RazlogNovijaShema
 	if n.Nepoznat {
 		razlog = RazlogNepoznatZapis
@@ -241,7 +247,7 @@ func (s *Service) KvaroviRazmjene(ctx context.Context) []string {
 	slices.Sort(ids)
 	out := make([]string, 0, len(ids))
 	for _, id := range ids {
-		out = append(out, s.imeRacunala(ctx, id)+" zove ovo računalo, ali ovdje nije član mreže (članstvo je isteklo ili je opozvano), pa razmjena s njim ne ide. Javite administratoru.")
+		out = append(out, s.imeRacunala(ctx, id)+" zove ovo računalo, ali ovdje nije član mreže (članstvo je isteklo ili je opozvano), pa razmjena s njim ne ide. Javi administratoru.")
 	}
 	return append(out, s.kvaroviPotpisa(ctx, zapisi, granica)...)
 }
@@ -260,7 +266,7 @@ func (s *Service) kvaroviPotpisa(ctx context.Context, zapisi []ZapisOdbijenog, g
 		if z.Racunalo != "" {
 			od = "Od računala " + s.imeRacunala(ctx, z.Racunalo) + " stiglo je"
 		}
-		out = append(out, od+" promjena s potpisom autora koji ne vrijedi, pa nisu upisane. Javite administratoru.")
+		out = append(out, od+" promjena s potpisom autora koji ne vrijedi, pa nisu upisane. Javi administratoru.")
 	}
 	return out
 }

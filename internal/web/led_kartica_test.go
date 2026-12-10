@@ -57,8 +57,8 @@ func TestKarticaLeda(t *testing.T) {
 	if moh.Vjerojatnost != "" || moh.Stanje != "Obalni led i ledohod" {
 		t.Errorf("Mohács %+v", moh)
 	}
-	if bat.Klasa != "kisa-zuto" || bat.Stanje != "Obalni led i ledohod" || bat.Zbroj != "zbroj 34, najviše 48 do 22.\u00a01." ||
-		bat.Vjerojatnost != "led 45\u00a0%, ledostaj 3\u00a0%" || len(bat.Dijelovi) != 2 || bat.Dijelovi[0].Sirina != 34.1 ||
+	if bat.Klasa != "kisa-zuto" || bat.Stanje != "Obalni led i ledohod" || bat.Zbroj != "Zbroj hladnih dana: 34, najviše\u00a048\u00a0do\u00a022.\u00a01." ||
+		bat.Vjerojatnost != "Vjerojatnost: led 45\u00a0%, ledostaj 3\u00a0%" || len(bat.Dijelovi) != 2 || bat.Dijelovi[0].Sirina != 34.1 ||
 		!bat.Dijelovi[1].Ocekivano || bat.Dijelovi[1].Lijevo != 34.1 || bat.Dijelovi[1].Sirina != 13.4 || len(bat.Crtice) != 4 {
 		t.Errorf("Batina %+v", bat)
 	}
@@ -68,8 +68,8 @@ func TestKarticaLeda(t *testing.T) {
 	if osi := p.Skupine[2].Retci[1]; osi.Klasa != "kisa-crveno" || osi.Stanje != "Ledostaj vjerojatan" || osi.Dijelovi[0].Sirina != 100 || len(osi.Dijelovi) != 1 {
 		t.Errorf("Osijek %+v", osi)
 	}
-	if len(p.Motrenje) != 3 || p.Motrenje[0] != "Batina: zbroj hladnih dana je 34. Počnite motrenje leda." ||
-		p.Motrenje[1] != "Donji Miholjac: oko 20.\u00a01. zbroj hladnih dana doći će do 20. Pripremite motrenje leda." {
+	if len(p.Motrenje) != 3 || p.Motrenje[0] != "Batina: zbroj hladnih dana je 34. Počni motrenje leda." ||
+		p.Motrenje[1] != "Donji Miholjac: oko 20.\u00a01. zbroj hladnih dana doći će do 20. Pripremi motrenje leda." {
 		t.Errorf("motrenje %q", p.Motrenje)
 	}
 	if len(p.Uzbune) != 1 || p.Uzbune[0] != "Osijek: prognoza do 21.\u00a01. prelazi 100. Ledostaj je vjerojatan." {
@@ -83,12 +83,21 @@ func TestKarticaLeda(t *testing.T) {
 	}
 	html := b.String()
 	for _, zeli := range []string{`id="kartica-led-na-rijekama"`, "Led na rijekama", `class="led-poruke"`, `class="led-uzbuna"`,
-		"Batina: zbroj hladnih dana je 34. Počnite motrenje leda.", ">Dunav uzvodno (Mađarska)<", ">Drava<",
-		`<span class="badge kisa-zuto">Obalni led i ledohod</span>`, `style="left: 34.1%; width: 13.4%"`, "led 45\u00a0%, ledostaj 3\u00a0%",
+		"Batina: zbroj hladnih dana je 34. Počni motrenje leda.", ">Dunav uzvodno (Mađarska)<", ">Drava<",
+		`<span class="badge kisa-zuto">Obalni led i ledohod</span>`, `style="left: 34.1%; width: 13.4%"`, "Vjerojatnost: led 45\u00a0%, ledostaj 3\u00a0%",
 		"Motrenje leda počinje pri 20, a iznad 100 ledostaj je vjerojatan.", "opažaju se na rijeci"} {
 		if !strings.Contains(html, zeli) {
 			t.Errorf("kartica nema %q", zeli)
 		}
+	}
+}
+
+// Uz zbroj 0 nema postotaka: stoji samo „Zbroj hladnih dana: 0”.
+func TestRedakLedaBezZbroja(t *testing.T) {
+	st := stanjaLedaPrimjer()[1]
+	st.FDD, st.Najvise = 0.3, 0.3
+	if r := redakLeda(st); r.Zbroj != "Zbroj hladnih dana: 0" || r.Vjerojatnost != "" {
+		t.Errorf("zbroj 0: %q, %q", r.Zbroj, r.Vjerojatnost)
 	}
 }
 

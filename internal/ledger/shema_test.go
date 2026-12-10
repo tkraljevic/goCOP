@@ -160,7 +160,7 @@ func TestZapisNovijeShemeSeNeUredjuje(t *testing.T) {
 	if !errors.As(err, &ns) || !errors.Is(err, ErrNovijaShema) || ns.Shema != 3 || ns.Lokalna != SchemaVersion {
 		t.Fatalf("očekivana NovijaShemaError, dobiveno %v", err)
 	}
-	if !strings.HasSuffix(err.Error(), "— nadogradite goCOP prije uređivanja") {
+	if !strings.HasSuffix(err.Error(), "— nadogradi goCOP prije uređivanja") {
 		t.Errorf("poruka ne kaže što učiniti: %q", err)
 	}
 	if _, err := rec.Archive(ctx, db, "shema_a", "z-1", stariZapis{}); !errors.Is(err, ErrNovijaShema) {

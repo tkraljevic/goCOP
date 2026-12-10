@@ -184,24 +184,24 @@ func TestUputaZaMapuKojeNema(t *testing.T) {
 	stablo := Mapa{Kljuc: "podaci", Zadano: "vodostaji", Puna: "/projekt/data/vodostaji",
 		Prijedlog: "/projekt/vodostaji", Postavke: "/projekt/data/gocop.toml"}
 	if g, treba := stablo.Uputa(), "Postavka podaci = 'vodostaji' ne počinje od korijena diska, pa se računa "+
-		"od mape iz koje je goCOP pokrenut. Mapa /projekt/vodostaji postoji. Ako je to stablo ovog čvora, "+
-		"upišite podaci = '/projekt/vodostaji' u /projekt/data/gocop.toml i ponovno pokrenite čvor. "+
-		"Ako ovdje treba početi novo stablo, napravite mapu /projekt/data/vodostaji."; g != treba {
+		"od mape iz koje je goCOP pokrenut. Mapa /projekt/vodostaji postoji. Ako je to stablo ovog računala, "+
+		"upiši podaci = '/projekt/vodostaji' u /projekt/data/gocop.toml i ponovno pokreni program. "+
+		"Ako ovdje treba početi novo stablo, napravi mapu /projekt/data/vodostaji."; g != treba {
 		t.Errorf("uputa s prijedlogom:\n%s\ntreba:\n%s", g, treba)
 	}
 
 	paketi := Mapa{Kljuc: "pakete", Zadano: "pakete", Puna: "/projekt/data/pakete",
 		Postavke: "/projekt/data/gocop.toml", Zastavica: "-pakete"}
 	if g, treba := paketi.Uputa(), "Zastavica -pakete 'pakete' ne počinje od korijena diska, pa se računa "+
-		"od mape iz koje je goCOP pokrenut. Ako mapa paketa stoji drugdje, zadajte punu putanju zastavicom "+
+		"od mape iz koje je goCOP pokrenut. Ako mapa paketa stoji drugdje, zadaj punu putanju zastavicom "+
 		"-pakete '…' pri pokretanju. Zastavica je jača od datoteke /projekt/data/gocop.toml, pa upis u "+
 		"datoteku ne pomaže."; g != treba {
 		t.Errorf("uputa sa zastavicom:\n%s\ntreba:\n%s", g, treba)
 	}
 
 	bezDatoteke := Mapa{Kljuc: "podaci", Zadano: "vodostaji", Puna: "/projekt/data/vodostaji"}
-	if g := bezDatoteke.Uputa(); !strings.HasSuffix(g, " Ako stablo stoji drugdje, upišite podaci = '…' u "+
-		"gocop.toml uz bazu i ponovno pokrenite čvor.") {
+	if g := bezDatoteke.Uputa(); !strings.HasSuffix(g, " Ako stablo stoji drugdje, upiši podaci = '…' u "+
+		"gocop.toml uz bazu i ponovno pokreni program.") {
 		t.Errorf("uputa bez datoteke postavki: %s", g)
 	}
 }

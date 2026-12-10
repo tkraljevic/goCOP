@@ -16,7 +16,7 @@ import (
 )
 
 var (
-	ErrUnauthorized    = errors.New("nemate ovlasti za ovu radnju")
+	ErrUnauthorized    = errors.New("nemaš ovlasti za ovu radnju")
 	ErrUsernameExists  = errors.New("korisničko ime već postoji")
 	ErrUserNotFound    = errors.New("korisnik nije pronađen")
 	ErrInvalidUserData = errors.New("neispravni podaci korisnika")
@@ -324,7 +324,7 @@ type adresaZauzeta struct{ ukljucenje bool }
 
 func (e adresaZauzeta) Error() string {
 	if e.ukljucenje {
-		return "račun se ne uključuje: njegovu adresu e-pošte već ima drugi aktivni račun, a dvije osobe ne dijele adresu (na nju ide PIN za prijavu izvana); najprije promijenite adresu jednom od njih"
+		return "račun se ne uključuje: njegovu adresu e-pošte već ima drugi aktivni račun, a dvije osobe ne dijele adresu (na nju ide PIN za prijavu izvana); najprije promijeni adresu jednom od njih"
 	}
 	return "tu adresu e-pošte već ima drugi aktivni račun; dvije osobe ne dijele adresu, jer na nju ide PIN za prijavu izvana"
 }
@@ -381,7 +381,7 @@ func (s *UserService) provjeriVlastituAdresu(target *models.User, req UpdateUser
 		return ErrPromjenaAdreseIzvana
 	}
 	if req.TrenutnaLozinka == "" {
-		return greskaLozinke("za promjenu adrese e-pošte upišite trenutnu lozinku")
+		return greskaLozinke("za promjenu adrese e-pošte upiši trenutnu lozinku")
 	}
 	if !s.auth.CheckPassword(target.PasswordHash, req.TrenutnaLozinka) {
 		return greskaLozinke("trenutna lozinka nije točna")
@@ -419,10 +419,10 @@ func (s *UserService) provjeriVlastituAdresu(target *models.User, req UpdateUser
 // (izvodjacZaDnevnike).
 func zabranjenoNaSebi(target *models.User, req UpdateUserRequest, izvodjac bool) error {
 	if strings.TrimSpace(req.Username) != target.Username {
-		return fmt.Errorf("%w: svoje korisničko ime ne mijenjate sami, nego uprava", ErrUnauthorized)
+		return fmt.Errorf("%w: svoje korisničko ime ne mijenjaš ti, nego uprava", ErrUnauthorized)
 	}
 	if req.IsActive != target.IsActive {
-		return fmt.Errorf("%w: svoj račun ne uključujete ni isključujete sami", ErrUnauthorized)
+		return fmt.Errorf("%w: svoj račun ne možeš ni uključiti ni isključiti", ErrUnauthorized)
 	}
 	return firmaIzvodjacaNaSebi(target, req.OrgName, izvodjac)
 }
@@ -591,7 +591,7 @@ func (s *UserService) UpdateUser(actor *models.UserPermissions, req UpdateUserRe
 			return nil, fmt.Errorf("lozinka je promijenjena, ali zapamćena računala nisu zaboravljena: %w", err)
 		}
 		if err := s.ukloniPotpisniKljuc(target.ID); err != nil {
-			return nil, fmt.Errorf("lozinka je promijenjena, ali osobni potpisni ključ nije uklonjen pa ga nova lozinka ne otvara (postavite lozinku ponovno): %w", err)
+			return nil, fmt.Errorf("lozinka je promijenjena, ali osobni potpisni ključ nije uklonjen pa ga nova lozinka ne otvara (postavi lozinku ponovno): %w", err)
 		}
 		if tudjaLozinka {
 			s.zaboraviSanducic(target)
@@ -853,7 +853,7 @@ func (s *UserService) UpdateDuty(actor *models.UserPermissions, dutyID uuid.UUID
 				return fmt.Errorf("%w: primarno zaduženje daje onaj tko uređuje cijeli račun osobe (viša razina ili globalni administrator)", ErrUnauthorized)
 			}
 			if t != "" && t != duty.Title && t != req.Role.Label() {
-				return fmt.Errorf("%w: vlastiti naziv zaduženja mijenja onaj tko uređuje cijeli račun osobe (viša razina ili globalni administrator); ostavite naziv „%s” ili upišite naziv uloge", ErrUnauthorized, duty.Title)
+				return fmt.Errorf("%w: vlastiti naziv zaduženja mijenja onaj tko uređuje cijeli račun osobe (viša razina ili globalni administrator); ostavi naziv „%s” ili upiši naziv uloge", ErrUnauthorized, duty.Title)
 			}
 			// naziv koji je bio samo naziv uloge prati novu ulogu
 			if t == duty.Title && duty.Title == duty.Role.Label() {
@@ -958,11 +958,11 @@ func (s *UserService) DeleteUser(actor *models.UserPermissions, targetID uuid.UU
 
 	// Korisnik ne može obrisati samoga sebe
 	if actor.User.ID == target.ID {
-		return fmt.Errorf("ne možete obrisati vlastiti korisnički profil")
+		return fmt.Errorf("ne možeš obrisati vlastiti korisnički profil")
 	}
 
 	if target.LastLoginAt != nil {
-		return fmt.Errorf("račun koji se prijavljivao ne briše se: isključite mu prijavu, da upisi zadrže ime")
+		return fmt.Errorf("račun koji se prijavljivao ne briše se: isključi mu prijavu, da upisi zadrže ime")
 	}
 	if !actor.IsGlobalAdmin {
 		if err := mayManage(actor, target, s.areaSectors()); err != nil {

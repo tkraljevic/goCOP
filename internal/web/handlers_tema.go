@@ -108,10 +108,10 @@ func (h *AktiHandler) HandleTema(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if t.Prazna() {
-		redirectWith(w, r, "/administracija/tema", "success", "Vraćene su zadane boje Hrvatskih voda, na svim čvorovima.")
+		redirectWith(w, r, "/administracija/tema", "success", "Vraćene su zadane boje Hrvatskih voda, na svim računalima.")
 		return
 	}
-	redirectWith(w, r, "/administracija/tema", "success", "Tema je spremljena i vrijedi na svim čvorovima.")
+	redirectWith(w, r, "/administracija/tema", "success", "Tema je spremljena i vrijedi na svim računalima.")
 }
 
 // PregledTeme vraća stil i provjere čitljivosti za boje iz obrasca, bez

@@ -131,8 +131,8 @@ func TestNapomenaOIzbacenimSkokovima(t *testing.T) {
 	}
 	u := upozorenjaSkokova(skokovi, sada)
 	want := Upozorenje{Vrsta: VrstaSkok, Tezina: TezinaNapomena, Letva: "donji-brod",
-		Opis: "prognoza ne uzima 830 cm iz 24. 10. u 21 h: odskočilo je od −123 cm, a iduće očitanje vratilo se na −121 cm; " +
-			"400 cm iz 24. 10. u 23 h: odskočilo je od −121 cm, a idućeg očitanja još nema, pa čeka potvrdu"}
+		Opis: "prognoza ne uzima 830 cm (24. 10. u 21 h): odskočilo je od −123 cm, a iduće očitanje vratilo se na −121 cm; " +
+			"400 cm (24. 10. u 23 h): odskočilo je od −121 cm, a idućeg očitanja još nema, pa čeka potvrdu"}
 	if len(u) != 1 || u[0].Opis != want.Opis || u[0].Letva != want.Letva || u[0].Vrsta != want.Vrsta || u[0].Tezina != want.Tezina {
 		t.Errorf("napomene %+v", u)
 	}
@@ -205,20 +205,26 @@ func sirovoLetve(t *testing.T, cm map[time.Time]int) (map[int64]sirovoOcitanje, 
 	return sirovo, skokoviIzdanja(ctx)
 }
 
-// Prvo očitanje nakon rupe mjeri se prema iduća dva: −123 cm, pa 30 sati
-// ništa, pa 830, −121, −120. Prag za 30 sati dopušta i 950 cm, ali 830 strši
-// od oba iduća, pa ne ulazi u prognozu, a napomena kaže zašto.
+// Prvo očitanje nakon rupe mjeri se prema idućima: −123 cm, pa 30 sati
+// ništa, pa 830, −121, −120. Prag za 30 sati dopušta i 950 cm, ali niz se
+// iza 830 smirio na −121, pa 830 ne ulazi u prognozu, a napomena kaže zašto.
 func TestSkokNakonRupeNeUlaziUPrognozu(t *testing.T) {
 	zg := func(d, h int) time.Time { return time.Date(2026, 10, d, h, 0, 0, 0, models.Zagreb) }
 	sirovo, skokovi := sirovoLetve(t, map[time.Time]int{zg(23, 15): -123, zg(24, 21): 830, zg(24, 22): -121, zg(24, 23): -120})
 	if _, ima := sirovo[zg(24, 21).Unix()/3600]; ima || len(sirovo) != 3 {
 		t.Errorf("sati %v", sirovo)
 	}
-	want := IzbaceniSkok{Letva: "letva", Sat: zg(24, 21).Unix() / 3600, Cm: 830, Prije: -123, Poslije: -121, Poslije2: -120, NakonRupe: true}
+	want := IzbaceniSkok{Letva: "letva", Sat: zg(24, 21).Unix() / 3600, Cm: 830, Prije: -123, Poslije: -121, Poslije2: -120, NakonRupe: true,
+		NakonIspada: true, SmirenoSat: zg(24, 22).Unix() / 3600, SmirenoCm: -121}
 	if len(skokovi) != 1 || skokovi[0] != want {
 		t.Fatalf("izbačeno %+v", skokovi)
 	}
-	if got := opisSkoka(want); got != "830 cm iz 24. 10. u 21 h: stiglo je nakon rupe u očitanjima, a iduća dva očitanja su −121 i −120 cm" {
+	if got := opisSkokova(skokovi); got != "prognoza ne uzima prvo očitanje nakon ispada mjernog uređaja, 830 cm (24. 10. u 21 h); uređaj se smirio tek 24. 10. u 22 h na −121 cm" {
+		t.Errorf("opis %q", got)
+	}
+	// niz se iza vrijednosti nakon rupe nije smirio: opis navodi iduća dva
+	nemirno := IzbaceniSkok{Sat: zg(24, 21).Unix() / 3600, Cm: 830, Poslije: -121, Poslije2: 400, NakonRupe: true}
+	if got := opisSkoka(nemirno); got != "830 cm (24. 10. u 21 h): stiglo je nakon prekida u očitanjima, a iduća dva očitanja su −121 i 400 cm" {
 		t.Errorf("opis %q", got)
 	}
 	// prvo u nizu, a iduće još nije stiglo: čeka
@@ -233,7 +239,7 @@ func TestSkokNakonRupeNeUlaziUPrognozu(t *testing.T) {
 	if len(skokovi) != 1 || !skokovi[0].Ceka || !skokovi[0].NakonRupe {
 		t.Fatalf("nakon rupe bez idućeg: %+v", skokovi)
 	}
-	if got := opisSkoka(IzbaceniSkok{Sat: zg(24, 21).Unix() / 3600, Cm: 830, Ceka: true, NakonRupe: true}); got != "830 cm iz 24. 10. u 21 h: stiglo je nakon rupe u očitanjima, a idućih očitanja još nema, pa čeka potvrdu" {
+	if got := opisSkoka(IzbaceniSkok{Sat: zg(24, 21).Unix() / 3600, Cm: 830, Ceka: true, NakonRupe: true}); got != "830 cm (24. 10. u 21 h): stiglo je nakon prekida u očitanjima i čeka potvrdu sljedećeg očitanja" {
 		t.Errorf("opis %q", got)
 	}
 	sirovo, skokovi = sirovoLetve(t, map[time.Time]int{sat.Add(-38 * time.Hour): -123, sat.Add(-8 * time.Hour): 830})
@@ -249,5 +255,31 @@ func TestRazinaIzvanRasponaNijeMjeriloPrognoze(t *testing.T) {
 	sirovo, skokovi := sirovoLetve(t, map[time.Time]int{zg(18): -1102, zg(19): 3, zg(20): -1102, zg(21): 4})
 	if _, ima := sirovo[zg(19).Unix()/3600]; !ima || len(skokovi) != 0 {
 		t.Errorf("sati %v, izbačeno %+v", sirovo, skokovi)
+	}
+}
+
+// Dalj 8. 12. 2026. (izmišljeni brojevi, isti oblik, uz zadani prag): 600 cm,
+// ispad od 20 sati, pa uređaj tri sata raste s dna (0, 150, 300) i tek onda
+// mjeri vodu (602, 601). Ta tri očitanja ne ulaze u prognozu i napomena ih opisuje
+// zajedno; prvo pravo očitanje ulazi.
+func TestPrvaOcitanjaNakonIspadaNeUlazeUPrognozu(t *testing.T) {
+	zg := func(d, h int) time.Time { return time.Date(2026, 12, d, h, 0, 0, 0, models.Zagreb) }
+	sirovo, skokovi := sirovoLetve(t, map[time.Time]int{
+		zg(7, 9): 600, zg(8, 5): 0, zg(8, 6): 150, zg(8, 7): 300, zg(8, 8): 602, zg(8, 9): 601,
+	})
+	for _, h := range []int{5, 6, 7} {
+		if _, ima := sirovo[zg(8, h).Unix()/3600]; ima {
+			t.Errorf("očitanje u %d h ušlo je u prognozu", h)
+		}
+	}
+	if _, ima := sirovo[zg(8, 8).Unix()/3600]; !ima || len(sirovo) != 3 {
+		t.Errorf("sati %v", sirovo)
+	}
+	if len(skokovi) != 3 {
+		t.Fatalf("izbačeno %+v", skokovi)
+	}
+	want := "prognoza ne uzima prva 3 očitanja nakon ispada mjernog uređaja (od 8. 12. u 05 h do 8. 12. u 07 h, od 0 do 300 cm): uređaj se smirio tek 8. 12. u 08 h na 602 cm"
+	if got := opisSkokova(skokovi); got != want {
+		t.Errorf("opis %q", got)
 	}
 }

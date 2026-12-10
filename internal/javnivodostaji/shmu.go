@@ -32,7 +32,7 @@ var (
 	reSHMUPostaja = regexp.MustCompile(`(?i)station_id=(\d+)`)
 	// redak tablice: vrijeme u jednoj ćeliji, vodostaj u sljedećoj
 	reSHMURedak = regexp.MustCompile(
-		`h_datum_cas"\s*>\s*(\d{1,2})\.(\d{1,2})\.(\d{4})\s+(\d{1,2}):(\d{2})\s*</td>\s*<td[^>]*h_vodny_stav"\s*>\s*(-?\d+)`)
+		`h_datum_cas"\s*>\s*(\d{1,2})\.(\d{1,2})\.(\d{4})\s+(\d{1,2}):(\d{2})\s*</td>\s*<td[^>]*h_vodny_stav"\s*>\s*(` + cijeliSTisucicama + `)\s*<`)
 )
 
 // SHMU čita slovačku stranicu
@@ -99,14 +99,17 @@ func CitajSHMU(html string) ([]Redak, error) {
 		mj, _ := strconv.Atoi(m[2])
 		g, _ := strconv.Atoi(m[3])
 		h, _ := strconv.Atoi(m[4])
-		cm, _ := strconv.Atoi(m[6])
+		cm, err := cijeliBroj(m[6])
+		if err != nil {
+			continue
+		}
 		kad := time.Date(g, time.Month(mj), d, h, 0, 0, 0, models.Zagreb)
 		out = append(out, Redak{Kad: kad.UTC(), LevelCm: intPtr(cm)})
 	}
 	if len(out) == 0 {
 		if nadjeno > 0 {
 			return nil, fmt.Errorf("slovačka stranica nema nijednog očitanja na punom satu (redaka u tablici: %d); "+
-				"ako se to ponavlja, stranica se vjerojatno promijenila, javite administratoru", nadjeno)
+				"ako se to ponavlja, stranica se vjerojatno promijenila, javi administratoru", nadjeno)
 		}
 		return nil, fmt.Errorf("na stranici nema tablice vodostaja — je li se stranica promijenila?")
 	}

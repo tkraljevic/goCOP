@@ -7,18 +7,18 @@
 
 {{define "content"}}
 {{/* Unos u arhivu po crtežu 18c · 3, 3a i 3b (goCOP-m3): pregled prije
-     upisa je na vrhu, ispod kartica „Što unosite” s pet čipova umjesto pet
+     upisa je na vrhu, ispod kartica „Što unosiš” s pet čipova umjesto pet
      obrazaca jedan ispod drugog, zatim gradnja, a samo globalnom
      administratoru Očitanja iz programa, Izdanja arhive i Nizovi bez
      datoteke na dnu (na vrhu od njih ostaje traka). Administrator
      područja dolazi s kartice letve i vraća se na nju. Obrasci, adrese i
      poruke su isti. */}}
 <div class="adm-stranica">
-{{if .Administrator}}<a class="adm-natrag" href="/administracija">{{icon "arrow-left"}} Administracija</a>{{else}}{{with .Odabrana}}{{if .Kartica}}<a class="adm-natrag" href="{{.Kartica}}">{{icon "arrow-left"}} {{.Naziv}}</a>{{else}}<a class="adm-natrag" href="/stations">{{icon "arrow-left"}} Vodomjerne postaje</a>{{end}}{{else}}<a class="adm-natrag" href="/stations">{{icon "arrow-left"}} Vodomjerne postaje</a>{{end}}{{end}}
+{{if .Administrator}}<a class="adm-natrag" href="/administracija">{{icon "arrow-left"}} Administracija</a>{{else}}{{with .Odabrana}}{{if .Kartica}}<a class="adm-natrag" href="{{.Kartica}}">{{icon "arrow-left"}} {{.Naziv}}</a>{{else}}<a class="adm-natrag" href="/stations">{{icon "arrow-left"}} Letve</a>{{end}}{{else}}<a class="adm-natrag" href="/stations">{{icon "arrow-left"}} Letve</a>{{end}}{{end}}
 <div class="page-header">
   <div>
     <h1 class="page-title" data-naziv-stranice>Unos u arhivu</h1>
-    <p class="page-desc">Niz, krivulje ili snimke korita iz datoteke: CSV ili Excel, u bilo kakvom obliku. Program pogodi koji je stupac vrijeme, a koji vrijednost, pokaže što je pročitao, i tek nakon vaše potvrde zapiše u stablo arhive i izgradi tu letvu.</p>
+    <p class="page-desc">Niz, krivulje ili snimke korita iz datoteke: CSV ili Excel, u bilo kakvom obliku. Program pogodi koji je stupac vrijeme, a koji vrijednost, pokaže što je pročitao, i tek nakon tvoje potvrde zapiše u stablo arhive i izgradi tu letvu.</p>
     <span class="adm-doseg" title="Vrijedi samo na ovom računalu i ne ide razmjenom.">R · ovo računalo</span>
   </div>
   {{if .Administrator}}<div class="page-actions"><a href="/administracija/izvori" class="btn btn-link">Izvori arhive</a><a href="/administracija/telemetrija" class="btn btn-link">Telemetrija</a></div>{{end}}
@@ -27,7 +27,7 @@
 {{if .Stablo.Drugdje}}
 <div class="dash-traka uni-stablo">
   <p class="mt-0 mb-2">
-    <strong>Stablo arhive nije pronađeno.</strong> Čvor ga traži u <span class="mono">{{.Stablo.Puna}}</span>, a te
+    <strong>Stablo arhive nije pronađeno.</strong> Program ga traži u <span class="mono">{{.Stablo.Puna}}</span>, a te
     mape nema. {{.Stablo.Dok}}
   </p>
   <p class="m-0">{{.Stablo.Uputa}}</p>
@@ -35,7 +35,7 @@
 {{else if .Stablo.Nedostaje}}
 <div class="mod-napomena uni-stablo">
   <p class="mt-0 mb-2">
-    <strong>Stablo arhive još ne postoji.</strong> Čvor ga traži u <span class="mono">{{.Stablo.Puna}}</span>, a
+    <strong>Stablo arhive još ne postoji.</strong> Program ga traži u <span class="mono">{{.Stablo.Puna}}</span>, a
     mapa {{.Stablo.Nastaje}}.
   </p>
   <p class="m-0">{{.Stablo.Uputa}}</p>
@@ -52,7 +52,7 @@
   </div>
   <pre class="posao-dnevnik"></pre>
   <p class="reading-meta mt-2 mb-0">
-    Posao se vrti na poslužitelju i dovršit će se i ako zatvorite stranicu.
+    Posao se vrti na poslužitelju i dovršit će se i ako zatvoriš stranicu.
   </p>
 </div>
 {{end}}
@@ -61,7 +61,7 @@
 <div class="dash-traka">{{icon "triangle-alert"}}<span>
   Izvor <strong class="mono">{{.Cekaizvor}}</strong> arhiva još ne poznaje, pa <strong>ne ulazi u spojeni niz</strong> —
   podaci su upisani, ali se na letvi još ne vide. To je namjerno: novi izvor čeka odluku o točnosti i redu
-  povjerenja. {{if .Administrator}}Uključite ga na <a href="/administracija/izvori">Izvori arhive</a>.{{else}}Uključuje ga globalni administrator.{{end}}
+  povjerenja. {{if .Administrator}}Uključi ga na <a href="/administracija/izvori">Izvori arhive</a>.{{else}}Uključuje ga globalni administrator.{{end}}
 </span></div>
 {{end}}
 
@@ -75,7 +75,7 @@
 <form method="POST" action="/administracija/uvoz-niza/upisi" class="adm-kartica uni-pregled">
   <input type="hidden" name="id" value="{{.Id}}">
   <div class="tel-glava"><h2>Pregled prije upisa · <span class="mono">{{.Ime}}</span></h2><span class="rac-cip">niz iz datoteke</span></div>
-  <p class="form-help">U arhivi još ništa nije promijenjeno. Provjerite što je program pročitao, pa upišite.</p>
+  <p class="form-help">U arhivi još ništa nije promijenjeno. Provjeri što je program pročitao, pa upiši.</p>
   <div class="uni-dva">
   <div class="izvor-kartica">
     <div class="izvor-glava">
@@ -137,7 +137,7 @@
       <span class="part-label">Izvor</span>
       <input type="text" name="izvor" value="{{.Prijedlg.Izvor}}" class="form-control mono" list="popis-izvora" required>
       <datalist id="popis-izvora">{{range .Izvori}}<option value="{{.}}">{{end}}</datalist>
-      <small class="izvor-disk">Novi izvor ulazi isključen dok ga ne uključite pod Izvori arhive.</small>
+      <small class="izvor-disk">Novi izvor ulazi isključen dok ga ne uključiš pod Izvori arhive.</small>
     </label>
     <div class="izvor-brojevi">
       <label>
@@ -239,7 +239,7 @@
     <label class="izvor-napomena m-0">
       <span class="part-label">{{if eq $n 1}}Sustav za tu snimku{{else}}Sustav za te snimke{{end}}</span>
       <select name="sustav" class="form-control max-w-14" required>
-        <option value="">odaberite…</option>
+        <option value="">odaberi…</option>
         <option value="TRST">TRST</option>
         <option value="HVRS71">HVRS71</option>
       </select>
@@ -342,7 +342,7 @@
 
 {{if and .PodaciDir (not .Stablo.Drugdje)}}
 <section class="adm-kartica uni-unos" aria-labelledby="uni-sto">
-<h2 id="uni-sto">Što unosite</h2>
+<h2 id="uni-sto">Što unosiš</h2>
 <div class="uni-cipovi" role="radiogroup" aria-labelledby="uni-sto">
   <label><input type="radio" name="uni-vrsta" value="niz" {{if not (or .Krivulje .Profili .IzvorPregled)}}checked{{end}}><span>Niz iz datoteke (CSV/Excel)</span></label>
   <label><input type="radio" name="uni-vrsta" value="krivulje" {{if .Krivulje}}checked{{end}}><span>Krivulje protoka (HIS-2000)</span></label>
@@ -398,7 +398,7 @@
   <h3 class="izvor-naziv">Snimke poprečnog profila korita</h3>
   <p class="page-desc mt-1 mb-3">
     Svaka snimka je svoja datoteka <span class="mono">profil1.csv</span>, <span class="mono">profil2.csv</span> …,
-    pa ih odaberite više odjednom. Snimka nosi datum mjerenja i vodostaj pri mjerenju; bez njih se ne zna na što
+    pa ih odaberi više odjednom. Snimka nosi datum mjerenja i vodostaj pri mjerenju; bez njih se ne zna na što
     se visine odnose i takva se odbija. Dvije snimke istog dana su ista snimka.
   </p>
   <div class="d-flex gap-3 flex-wrap items-end">
@@ -534,7 +534,7 @@
 
 {{if .Dnevnik}}
 <details class="uv-terminal uni-gradnja" open>
-  <summary>{{icon "history"}}<span><span class="uv-terminal-naslov">Gradnja · ispis zadnjeg upisa</span><span class="uv-napomena">Posao se vrti na poslužitelju i dovrši se i ako zatvorite stranicu.</span></span>{{icon "chevron-right"}}</summary>
+  <summary>{{icon "history"}}<span><span class="uv-terminal-naslov">Gradnja · ispis zadnjeg upisa</span><span class="uv-napomena">Posao se vrti na poslužitelju i dovrši se i ako zatvoriš stranicu.</span></span>{{icon "chevron-right"}}</summary>
   <pre class="uvoz-dnevnik">{{.Dnevnik}}</pre>
 </details>
 {{end}}
@@ -669,8 +669,8 @@
       <h2 class="izvor-naziv">Izdanja arhive</h2>
       <p class="section-desc mt-1 mb-0">
         Izdanje ne upisuje čovjek: raste samo kad se sadržaj letve promijenio. Otisak se računa preko podataka, ne
-        preko manifesta, pa dva čvora s istim stanjem dođu do istog broja bez dogovora. Starije izdanje ostaje u
-        mapi — čvor koji ga još nije preuzeo mora ga moći naći.
+        preko manifesta, pa dva računala s istim stanjem dođu do istog broja bez dogovora. Starije izdanje ostaje u
+        mapi — računalo koje ga još nije preuzelo mora ga moći naći.
       </p>
     </div>
   </div>
@@ -678,7 +678,7 @@
   {{if .Paketi.Drugdje}}
   <div class="alert alert-warning mt-2 mb-0">
     <p class="mt-0 mb-2">
-      <strong>Mapa paketa nije pronađena.</strong> Čvor je traži u <span class="mono">{{.Paketi.Puna}}</span>, a te
+      <strong>Mapa paketa nije pronađena.</strong> Program je traži u <span class="mono">{{.Paketi.Puna}}</span>, a te
       mape nema. {{.Paketi.Dok}}
     </p>
     <p class="m-0">{{.Paketi.Uputa}}</p>
@@ -714,7 +714,7 @@
   </dl>
   {{else}}
   <p class="reading-meta mt-2 mb-0">
-    Na ovom čvoru još nije izdano nijedno izdanje. Mapa: <span class="mono">{{.Paketi.Puna}}</span>{{if and .Paketi.Zadano (not .Paketi.Postoji)}}
+    Na ovom računalu još nije izdano nijedno izdanje. Mapa: <span class="mono">{{.Paketi.Puna}}</span>{{if and .Paketi.Zadano (not .Paketi.Postoji)}}
     (mape još nema, {{.Paketi.Nastaje}}){{end}}
   </p>
   {{end}}
@@ -741,6 +741,19 @@
     {{end}}
   </div>
   {{end}}
+
+  <form method="POST" action="/administracija/uvoz-niza/izgradi" class="mt-4">
+    <label class="form-label" for="izgradi-letva">Izgradi letvu iznova</label>
+    <p class="section-desc mt-0 mb-2">
+      Za letvu kojoj se u stablu promijenilo nešto bez novog niza, npr. redak u <span class="mono">kvarovi.csv</span>.
+      Gradnja je ista kao nakon upisa niza, a na kraju vidiš bi li se izdanje promijenilo. Ništa se ne izdaje samo.
+    </p>
+    <div class="izvor-podnozje gap-2">
+      <input type="text" id="izgradi-letva" name="letva" class="form-control max-w-20 mono" placeholder="šifra letve"
+        required autocomplete="off"{{if .IzdanjeLetva}} value="{{.IzdanjeLetva}}"{{end}}>
+      <button type="submit" class="btn btn-sm btn-secondary">{{icon "refresh-cw"}} Izgradi letvu iznova</button>
+    </div>
+  </form>
 </section>
 {{end}}
 

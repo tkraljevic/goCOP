@@ -6,8 +6,8 @@ package repository
 // poslije pokaže isto (javna_iz_arhive.go):
 //   - očitanje na punom satu: arhiva ima taj trenutak, s istim vodostajem
 //     (izvornim ili ispravljenim po ručnom očitanju);
-//   - desetminutno očitanje: arhiva ima puni sat kojem pripada; samo se
-//     desetminutne vrijednosti ne čuvaju;
+//   - desetminutno očitanje: arhiva ima puni sat kojem pripada, s vodostajem
+//     kad ga očitanje ima; samo se desetminutne vrijednosti ne čuvaju;
 //   - ostaje očitanje s bilješkom ili tvrdnjom, i ono koje nije izmjereno
 //     (sumnjivo, procijenjeno...), jer na njemu je trag čovjeka;
 //   - ostaje sat koji je arhiva izdvojila u niz kvarova ili ga uopće nema.
@@ -35,6 +35,7 @@ type IshodZaborava struct {
 	Biljeska  int   // ostala jer nose bilješku ili tvrdnju, ili nisu izmjerena
 	Kvar      int   // ostala jer je arhiva taj sat izdvojila u niz kvarova
 	BezArhive int   // ostala jer ih arhiva nema ili pokazuje drugi vodostaj
+	Greske    int   // letvi (s podrijetlom) preskočenih zbog greške
 
 	PoPodrijetlu map[string]int // obrisanih po živom podrijetlu
 }
@@ -49,26 +50,58 @@ type kandidatZaborava struct {
 }
 
 // ZaboraviJavna briše javna očitanja živih izvora izmjerena prije granice
-// koja arhiva drži. Bez arhive ne briše ništa.
+// koja arhiva drži. Bez arhive ne briše ništa. Letva s greškom se preskoči,
+// a ostale se obrade; vraća se greška s letvama koje nisu obrađene.
 func (r *ReadingRepository) ZaboraviJavna(ctx context.Context, granica time.Time) (IshodZaborava, error) {
 	var iz IshodZaborava
-	if r.javna == nil {
-		return iz, nil
-	}
-	arh := r.javna.arhiva()
-	if arh == nil {
+	if r.javna == nil || r.javna.arhiva() == nil {
 		return iz, nil
 	}
 	kljucevi, err := r.kljuceviZaborava(ctx, granica)
 	if err != nil {
 		return iz, err
 	}
+	err = r.zaboraviLetve(ctx, kljucevi, granica, &iz)
+	return iz, err
+}
+
+// zaboraviLetve obradi letve redom; letva s greškom se preskoči. Otkazano
+// brisanje staje prije sljedeće letve.
+func (r *ReadingRepository) zaboraviLetve(ctx context.Context, kljucevi []letvaZaborava, granica time.Time, iz *IshodZaborava) error {
+	var greske []error
 	for _, k := range kljucevi {
-		if err := r.zaboraviKljuc(ctx, arh, k, granica, &iz); err != nil {
-			return iz, err
+		if err := ctx.Err(); err != nil {
+			return sazetakGresaka(append(greske, err))
+		}
+		if err := r.zaboraviLetvu(ctx, k, granica, iz); err != nil {
+			iz.Greske++
+			greske = append(greske, fmt.Errorf("%s (%s): %w", k.letva, k.origin, err))
 		}
 	}
-	return iz, nil
+	return sazetakGresaka(greske)
+}
+
+// zaboraviLetvu obradi jednu letvu s vezom na arhivu uzetom baš za nju:
+// gradnja svježe arhive nakon svake izgrađene letve otvori novu vezu na
+// arhivu i zatvori staru. Bez arhive letva se ne dira.
+func (r *ReadingRepository) zaboraviLetvu(ctx context.Context, k letvaZaborava, granica time.Time, iz *IshodZaborava) error {
+	arh := r.javna.arhiva()
+	if arh == nil {
+		return nil
+	}
+	return r.zaboraviKljuc(ctx, arh, k, granica, iz)
+}
+
+// najviseGresaka je koliko grešaka letvi ide u poruku; ostale se samo broje
+const najviseGresaka = 3
+
+// sazetakGresaka spoji prve greške letvi i kaže koliko ih je još.
+func sazetakGresaka(greske []error) error {
+	if len(greske) <= najviseGresaka {
+		return errors.Join(greske...)
+	}
+	return errors.Join(append(greske[:najviseGresaka:najviseGresaka],
+		fmt.Errorf("i još %d letvi s greškom", len(greske)-najviseGresaka))...)
 }
 
 // letvaZaborava je letva i živo podrijetlo s javnim očitanjima prije granice.
@@ -184,7 +217,9 @@ func poTrenutku(vrijednosti []JavnaVrijednost) map[int64]JavnaVrijednost {
 }
 
 // odluci označi kandidate koji se brišu, prebroji one koji ostaju i vrati
-// identitete za brisanje.
+// identitete za brisanje. Sat kvara ostaje i kad arhiva za njega drži protok
+// ili temperaturu. Kvar se traži na punom satu i na samom trenutku očitanja,
+// jer neke izvore arhiva drži i izvan punog sata.
 func odluci(kandidati []kandidatZaborava, arhiva map[int64]JavnaVrijednost, kvar map[int64]bool,
 	iz *IshodZaborava) []string {
 	var ids []string
@@ -193,11 +228,11 @@ func odluci(kandidati []kandidatZaborava, arhiva map[int64]JavnaVrijednost, kvar
 		switch {
 		case c.trag:
 			iz.Biljeska++
+		case kvar[c.kad.Truncate(time.Hour).Unix()] || kvar[c.kad.Unix()]:
+			iz.Kvar++
 		case c.pokriven(arhiva):
 			c.brisi = true
 			ids = append(ids, c.id)
-		case kvar[c.kad.Truncate(time.Hour).Unix()]:
-			iz.Kvar++
 		default:
 			iz.BezArhive++
 		}
@@ -206,7 +241,9 @@ func odluci(kandidati []kandidatZaborava, arhiva map[int64]JavnaVrijednost, kvar
 }
 
 // pokriven javlja pokazuje li popis očitanja iz arhive ovo očitanje: puni
-// sat s istim vodostajem, a desetminutno svojim punim satom.
+// sat s istim vodostajem, a desetminutno svojim punim satom. Desetminutno s
+// vodostajem pokriva samo puni sat koji ima vodostaj, izvorni ili ispravljeni;
+// sat sa samo protokom ili temperaturom ne pokazuje nijedan vodostaj.
 func (c kandidatZaborava) pokriven(arhiva map[int64]JavnaVrijednost) bool {
 	if v, ok := arhiva[c.kad.Unix()]; ok {
 		return c.razina == nil || istiVodostaj(*c.razina, v)
@@ -214,8 +251,8 @@ func (c kandidatZaborava) pokriven(arhiva map[int64]JavnaVrijednost) bool {
 	if punSat(c.kad) {
 		return false
 	}
-	_, ok := arhiva[c.kad.Truncate(time.Hour).Unix()]
-	return ok
+	v, ok := arhiva[c.kad.Truncate(time.Hour).Unix()]
+	return ok && (c.razina == nil || v.Vodostaj != nil || v.Ispravljeno != nil)
 }
 
 // istiVodostaj javlja pokazuje li arhiva isti vodostaj kao baza: ispravljeni
@@ -311,22 +348,26 @@ func (s *slaganjeZaborava) ostaje(kad time.Time) {
 	}
 }
 
-// obrisiJavna briše očitanja iz baze, pa njihove verzije iz knjige.
+// obrisiJavna briše očitanja iz baze i njihove verzije iz knjige, svaki dio
+// u jednoj transakciji (ledger.ObrisiSVerzijama). Kad brisanje iz knjige
+// padne, očitanja ostaju, pa ih sljedeće brisanje obriše zajedno s
+// verzijama.
 func (r *ReadingRepository) obrisiJavna(ctx context.Context, ids []string, iz *IshodZaborava) error {
-	for pocetak := 0; pocetak < len(ids); pocetak += 500 {
-		dio := ids[pocetak:min(pocetak+500, len(ids))]
-		args := make([]any, len(dio))
-		for i, id := range dio {
-			args[i] = id
-		}
-		res, err := r.db.ExecContext(ctx, `DELETE FROM readings WHERE id IN (?`+strings.Repeat(", ?", len(dio)-1)+`)`, args...)
-		if err != nil {
-			return fmt.Errorf("brisanje javnih očitanja: %w", err)
-		}
-		n, _ := res.RowsAffected() // SQLite broj obrisanih redaka uvijek zna
-		iz.Obrisano += int(n)
-	}
-	n, err := r.rec.ObrisiVerzijeZapisa(ctx, EntityReadings, ids)
-	iz.Verzija += n
+	o, err := r.rec.ObrisiSVerzijama(ctx, EntityReadings, ids, obrisiOcitanja)
+	iz.Obrisano += int(o.Zapisa)
+	iz.Verzija += o.Verzija
 	return err
+}
+
+// obrisiOcitanja briše jedan dio očitanja u transakciji brisanja s verzijama.
+func obrisiOcitanja(ctx context.Context, tx *sql.Tx, ids []string) (int64, error) {
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		args[i] = id
+	}
+	res, err := tx.ExecContext(ctx, `DELETE FROM readings WHERE id IN (?`+strings.Repeat(", ?", len(ids)-1)+`)`, args...)
+	if err != nil {
+		return 0, fmt.Errorf("brisanje javnih očitanja: %w", err)
+	}
+	return res.RowsAffected()
 }

@@ -205,23 +205,59 @@ func (s *Service) uskladiPravilo(ctx context.Context, tx *sql.Tx, sada praviloCu
 	return prvi, s.upisiPravilo(ctx, tx, sada.zapis(staro, sire))
 }
 
-// prviKorakSQL: za svaki tuđi ključ očitanja i zajedničkog kanala ovo
-// računalo ne jamči ni za što do najveće verzije koju drži
+// grupeKnjigeSQL: najveća verzija svakog tuđeg ključa (autor, kanal)
+const grupeKnjigeSQL = `SELECT node_id, channel, MAX(version_id) FROM record_versions
+	WHERE node_id <> ? GROUP BY node_id, channel`
+
+// prviKorakSQL: za tuđi ključ ovo računalo ne jamči ni za što do najveće
+// verzije koju drži
 const prviKorakSQL = `INSERT INTO rupe_knjige (node_id, channel, odbijeno_od, odbijeno_do)
-	SELECT node_id, channel, '', MAX(version_id) FROM record_versions
-	WHERE node_id <> ? AND (channel = '' OR channel LIKE ?) GROUP BY node_id, channel
+	VALUES (?, ?, '', ?)
 	ON CONFLICT(node_id, channel) DO UPDATE SET odbijeno_od = '', odbijeno_do = max(rupe_knjige.odbijeno_do, excluded.odbijeno_do)`
 
 // prviKorak je jednokratni korak (Odluke (17. 10. 2026.), 3): računalo koje
 // prvi put pokreće ovaj program s uključenom ogradom (mjeseci > 0) zapiše
 // da za tuđa očitanja ispod svoje granice ne jamči, jer prije nije
-// bilježilo što je odbilo. Napravljen je kad je pravilo zapisano.
+// bilježilo što je odbilo. Napravljen je kad je pravilo zapisano. Kanale
+// bira kanalOcitanja, kao i ostatak ograde; ključevi se najprije skupe, jer
+// se upisuje u istoj transakciji.
 func (s *Service) prviKorak(ctx context.Context, tx *sql.Tx, zapisano bool, mjeseci int) (bool, error) {
 	if zapisano || mjeseci == 0 {
 		return false, nil
 	}
-	_, err := tx.ExecContext(ctx, prviKorakSQL, s.node.ID, ledger.ChannelReadings+"/%")
-	return err == nil, err
+	kljucevi, err := tudjiKljuceviOcitanja(ctx, tx, s.node.ID)
+	if err != nil {
+		return false, err
+	}
+	for _, k := range kljucevi {
+		if _, err := tx.ExecContext(ctx, prviKorakSQL, k.cvor, k.kanal, k.najveca); err != nil {
+			return false, err
+		}
+	}
+	return true, nil
+}
+
+// kljucKnjige je tuđi ključ (autor, kanal) s najvećom verzijom u knjizi
+type kljucKnjige struct{ cvor, kanal, najveca string }
+
+// tudjiKljuceviOcitanja su tuđi ključevi kanala pod ogradom (kanalOcitanja)
+func tudjiKljuceviOcitanja(ctx context.Context, tx *sql.Tx, ja string) ([]kljucKnjige, error) {
+	rows, err := tx.QueryContext(ctx, grupeKnjigeSQL, ja)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []kljucKnjige
+	for rows.Next() {
+		var k kljucKnjige
+		if err := rows.Scan(&k.cvor, &k.kanal, &k.najveca); err != nil {
+			return nil, err
+		}
+		if kanalOcitanja(k.kanal) {
+			out = append(out, k)
+		}
+	}
+	return out, rows.Err()
 }
 
 // prosiriOdbijenoSQL: odbijeno po užem pravilu prelazi u trazi

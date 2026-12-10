@@ -76,6 +76,13 @@ type Imenik interface {
 // Zid su Događanja (service.ZidService)
 type Zid interface {
 	Zadnji(ctx context.Context, perms *models.UserPermissions, f service.FiltarZida) ([]service.Dogadjaj, string, error)
+	Prebroji(ctx context.Context, perms *models.UserPermissions, f service.FiltarZida) (int, bool, error)
+}
+
+// Rukovodstvo su rukovoditelj obrane i zamjenik po branjenom području
+// (service.OrgService)
+type Rukovodstvo interface {
+	RukovodstvoPodrucja(ctx context.Context) (map[int][]models.SectionOfficer, error)
 }
 
 // IzvoriRegistara su servisi alata registara, obrane i Događanja
@@ -91,8 +98,10 @@ type IzvoriRegistara struct {
 	Imenik    Imenik
 	Zid       Zid
 	Ustroj    Ustroj
-	Moduli    Vidljivost
-	Sat       func() time.Time // prazno: time.Now
+	// Rukovodstvo područja uz list_areas; prazno: područja bez njih
+	Rukovodstvo Rukovodstvo
+	Moduli      Vidljivost
+	Sat         func() time.Time // prazno: time.Now
 }
 
 // AlatiRegistara su alati Registara (dionice, objekti, vode, ustroj, stanje
@@ -101,8 +110,8 @@ func AlatiRegistara(iz IzvoriRegistara) []Alat {
 	if iz.Sat == nil {
 		iz.Sat = time.Now
 	}
-	return []Alat{alatListSections(iz), alatGetSection(iz), alatListStructures(iz), alatGetStructure(iz),
-		alatGetDefenseStatus(iz), alatListEvents(iz), alatListWatercourses(iz), alatListAreas(iz)}
+	return []Alat{alatListSections(iz), alatGetSection(iz), alatReadSectionRows(iz), alatListStructures(iz), alatGetStructure(iz),
+		alatGetDefenseStatus(iz), alatListEvents(iz), alatListWatercourses(iz), alatListAreas(iz), alatCheckCompleteness(iz)}
 }
 
 // vidiModul: korisnik ima modul u izborniku
@@ -114,15 +123,14 @@ func (iz IzvoriRegistara) vidiModul(ctx context.Context, k Korisnik, modul strin
 func alatListWatercourses(iz IzvoriRegistara) Alat {
 	return Alat{
 		Ime: "list_watercourses",
-		Opis: "Vode iz registra (stranica Vode u Registrima): šifra, naziv, vrsta, kategorija i red vode, duljina, " +
-			"kamo se ulijeva i koliko dionica i letava je na njoj. Po izboru dio naziva, kategorija, samo vode s " +
-			"dionicom ili letvom i sektor (vode s dionicom ili letvom u tom sektoru). Koliko je voda kaže total.",
+		Opis: "Zovi za vode iz registra: kategoriju, red, kamo se ulijeva i koliko ih je. Letve na vodi daje " +
+			"list_stations, dionice list_sections.",
 		Modul: models.ModuleRegisters, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
-			`"query":{"type":"string","description":"dio naziva vode, npr. Drava"},` +
-			`"category":{"type":"string","description":"kategorija iz registra, npr. MEĐUDRŽAVNE VODE"},` +
-			`"only_used":{"type":"boolean","description":"samo vode na kojima je dionica ili letva"},` +
-			`"sector":{"type":"string","description":"oznaka sektora, npr. B: samo vode s dionicom ili letvom u njemu"}},` +
+			`"query":{"type":"string","description":"dio naziva"},` +
+			`"category":{"type":"string","description":"kategorija, npr. MEĐUDRŽAVNE VODE"},` +
+			`"only_used":{"type":"boolean","description":"samo vode s dionicom ili letvom"},` +
+			`"sector":{"type":"string","description":"oznaka sektora, npr. B; samo vode s dionicom ili letvom u njemu"}},` +
 			`"additionalProperties":false}`),
 		Izvedi: iz.listWatercourses,
 	}
@@ -155,6 +163,7 @@ type VodaJa struct {
 type OdgovorVoda struct {
 	Total        int      `json:"total"`
 	Watercourses []VodaJa `json:"watercourses"`
+	Note         string   `json:"note,omitempty"` // napomena uz prazan popis
 }
 
 // listWatercourses: vode iz registra po filtrima stranice Vode
@@ -176,6 +185,7 @@ func (iz IzvoriRegistara) listWatercourses(ctx context.Context, _ Korisnik, ulaz
 			Kind: w.Kind, Category: w.Category, Order: w.Red, LengthKm: w.LengthKm, FlowsInto: w.FlowsInto,
 			Sections: w.SectionCount, Stations: w.StationCount, Page: "/watercourses/" + w.Code})
 	}
+	out.Note = napomenaPraznog(out.Total, savjetRegistra)
 	return out, nil
 }
 
@@ -232,9 +242,8 @@ func (iz IzvoriRegistara) vodeLetava(ctx context.Context, sektor string, sifre m
 func alatListAreas(iz IzvoriRegistara) Alat {
 	return Alat{
 		Ime: "list_areas",
-		Opis: "Ustroj obrane od poplava iz registra: sektori (oznaka, naziv, vodnogospodarski odjel, centar obrane) " +
-			"i njihova branjena područja (broj, naziv, ispostava, podcentar, ugovorna pravna osoba za obranu). " +
-			"Po izboru samo jedan sektor. Koliko je sektora i područja kažu total_sectors i total_areas.",
+		Opis: "Zovi za ustroj obrane: sektore, branjena područja s rukovoditeljem obrane i zamjenikom te ugovorne " +
+			"pravne osobe. Zadužene na dionici daje get_section.",
 		Modul: models.ModuleRegisters, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
 			`"sector":{"type":"string","description":"oznaka sektora, npr. B"}},"additionalProperties":false}`),
@@ -259,6 +268,8 @@ type PodrucjeUstJa struct {
 	Subcenter      string `json:"subcenter,omitempty"`
 	Contractor     string `json:"contractor,omitempty"`
 	DirectToSector bool   `json:"direct_to_sector,omitempty"`
+	// Leaders su rukovoditelj obrane područja i zamjenik, bez kontakata
+	Leaders []ZaduzeniJa `json:"leaders,omitempty"`
 }
 
 // OdgovorUstroja je odgovor alata list_areas
@@ -266,6 +277,7 @@ type OdgovorUstroja struct {
 	TotalSectors int               `json:"total_sectors"`
 	TotalAreas   int               `json:"total_areas"`
 	Sectors      []SektorUstrojaJa `json:"sectors"`
+	Note         string            `json:"note,omitempty"` // napomena uz prazan popis
 }
 
 // listAreas: sektori s područjima, redom registra
@@ -284,27 +296,50 @@ func (iz IzvoriRegistara) listAreas(ctx context.Context, _ Korisnik, ulaz json.R
 	if err != nil {
 		return nil, err
 	}
+	rukovodstvo, err := iz.rukovodstvoPodrucja(ctx)
+	if err != nil {
+		return nil, err
+	}
 	out := OdgovorUstroja{Sectors: []SektorUstrojaJa{}}
 	for _, s := range sektori {
 		if u.Sector == "" || strings.EqualFold(s.ID, strings.TrimSpace(u.Sector)) {
-			out.Sectors = append(out.Sectors, sektorUstroja(s, podrucja))
+			out.Sectors = append(out.Sectors, sektorUstroja(s, podrucja, rukovodstvo))
 		}
 	}
 	for _, s := range out.Sectors {
 		out.TotalAreas += len(s.Areas)
 	}
 	out.TotalSectors = len(out.Sectors)
+	out.Note = napomenaPraznog(out.TotalSectors, "provjeri oznaku sektora (jedno slovo)")
 	return out, nil
 }
 
-// sektorUstroja je sektor s područjima koja mu pripadaju
-func sektorUstroja(s models.Sector, podrucja []models.Area) SektorUstrojaJa {
+// rukovodstvoPodrucja su rukovoditelji po području; prazno kad izvor
+// rukovodstva nije spojen
+func (iz IzvoriRegistara) rukovodstvoPodrucja(ctx context.Context) (map[int][]models.SectionOfficer, error) {
+	if iz.Rukovodstvo == nil {
+		return map[int][]models.SectionOfficer{}, nil
+	}
+	return iz.Rukovodstvo.RukovodstvoPodrucja(ctx)
+}
+
+// sektorUstroja je sektor s područjima koja mu pripadaju, uz rukovodstvo
+// svakog područja
+func sektorUstroja(s models.Sector, podrucja []models.Area, rukovodstvo map[int][]models.SectionOfficer) SektorUstrojaJa {
 	out := SektorUstrojaJa{ID: s.ID, Name: s.Name, Department: s.VgoName, Center: s.CenterCop, Areas: []PodrucjeUstJa{}}
 	for _, a := range podrucja {
 		if a.SectorID == s.ID {
 			out.Areas = append(out.Areas, PodrucjeUstJa{ID: a.ID, Name: a.Name, Office: a.VgiName, Subcenter: a.Subcenter,
-				Contractor: a.ContractorName, DirectToSector: a.DirectToSector})
+				Contractor: a.ContractorName, DirectToSector: a.DirectToSector, Leaders: rukovoditelji(rukovodstvo[a.ID])})
 		}
 	}
 	return out
+}
+
+// rukovoditelji područja za odgovor; nil kad ih nema, da polje izostane
+func rukovoditelji(osoblje []models.SectionOfficer) []ZaduzeniJa {
+	if len(osoblje) == 0 {
+		return nil
+	}
+	return zaduzeni(osoblje)
 }

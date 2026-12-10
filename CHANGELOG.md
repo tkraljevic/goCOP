@@ -4,6 +4,291 @@ Verzije prate [shemu iz administratorskih uputa](docs/INSTALACIJA.md#8-verzije):
 `0.y.x` od `0.1.0` (`v0.1.0-beta`), stabilno `z.y.x` od `1.0.0` (`v1.0.0`).
 Alfa traje dok se ne zaokruže funkcionalnosti koje program treba imati.
 
+## 0.0.83-alfa — 10. 12. 2026.
+
+Malo izdanje s dvije izmjene. Baza se ne mijenja, a razmjena s
+0.0.82-alfa ide kao i dosad. Prvo se nadograđuje računalo koje preuzima
+vodostaje i izdaje prognozu.
+
+- **Dnevni model na sporijem računalu.** Na sporijem računalu letve s
+  dnevnim modelom iz zapisa nisu ulazile u izdanje prognoze. Računanje je
+  imalo rok od 20 sekundi, prekidalo se prije kraja i ništa nije naučilo,
+  pa je i sljedeće izdanje ostalo bez tih letvi. Sad rok ovisi o tome
+  koliko je računanje zadnji put trajalo na tom računalu, a računanje koje
+  prijeđe rok završi u pozadini, za iduće izdanje.
+- **Ispravak krivih mađarskih protoka.** Protoci mađarskih letvi iznad
+  1.000 m³/s koji su se prije 0.0.82-alfa krivo upisali ispravljaju se
+  novom naredbom `gocop -ispravi-protoke`. Naredba krivi protok zamijeni
+  protokom s DanubeHIS-a za isti sat, a gdje toga nema, briše samo
+  protok; vodostaj ostaje kakav jest. Administrator je pokreće jednom, na
+  računalu koje preuzima vodostaje, dok program ne radi: prvo bez
+  `-upisi`, da vidi koliko će sati ispraviti, a tek onda s `-upisi`.
+  Ostala računala ispravak dobiju razmjenom.
+
+## 0.0.82-alfa — 10. 12. 2026.
+
+Nagybajcs dalje od 10. sata više ne stoji ravno, nego se računa iz naše
+prognoze Komároma. Protok mađarskih letvi iznad 1.000 m³/s više se ne
+upisuje kao 1, strane letve koje sektor prati vide se u tom sektoru, a
+dežurni čita napomene prognoze običnim riječima. Glavna baza dobiva jednu
+tablicu i jedan stupac; program ih doda sam pri pokretanju. Razmjena s
+0.0.81-alfa ide kao i dosad. Računalo s 0.0.81-alfa novi objekt ili nasip
+bez upisane vrste stacionaže pokazuje bez nje dok se ne nadogradi. Prvo se
+nadograđuje računalo koje preuzima vodostaje i izdaje prognozu.
+
+- **Nagybajcs.** Nagybajcs se računa iz Wildungsmauera, koji nema
+  prognozu, pa je dalje od 10. sata stajao na zadnjem mjerenju, i kad su
+  Komárom i mađarska prognoza pokazivali val. Sad se od 11. sata računa
+  unatrag iz naše prognoze Komároma, uz pet sati putovanja vode, i satna
+  prognoza završava pet sati prije Komároma. Na kartici to piše. Na
+  starim izdanjima od 48. sata dalje promašaj je manji nego prije i blizu
+  mađarske prognoze.
+- **Protok mađarskih letvi.** Protok iznad 1.000 m³/s s vizugy.hu
+  upisivao se kao 1 m³/s, jer je broj s razmakom između tisućica bio
+  odrezan. Sad se čita cijeli, a isto vrijedi za vodostaje iznad 999 cm sa
+  shmu.sk i hidmet.gov.rs. Protoci koji su već krivo upisani ostaju dok se
+  ne isprave zasebno.
+- **Ispravak po ručnom očitanju.** Kad mjerni uređaj više od šest sati ne
+  javlja, a zatim proradi s drukčijim odstupanjem, prvo ručno očitanje
+  poslije toga odmah postavlja novi ispravak. Dotad okvir na stranici
+  letve ima oznaku „čeka potvrdu” i kaže od kada do kada uređaj nije
+  javljao. Svako računalo ispad prepoznaje po svojim preuzimanjima.
+- **Strane letve u sektoru.** Mađarske i slovačke letve koje sektor prati
+  sad su na Očitanjima i na kartici Vodostaji tog sektora. Na kartici su
+  prvo letve na dionicama sektora, a zatim letve koje sektor samo prati.
+- **Prognoze i profil običnim riječima.** Napomene izdanja, razlozi na
+  uzdužnom profilu i okvir o umjerenju na stranici letve pisani su
+  riječima službe, bez „nule”, „rupe” i „ulaza”. Značenje i brojke su
+  isti; starija izdanja zadržavaju stari tekst.
+- **Registri.** Šifra iz naziva više ne gubi slovačka i mađarska slova
+  (Váh → vah, Šaľa → sala). Nova letva u istom upisu dobiva vodotok iz
+  registra. Spremanje dionice više ne dopisuje vrstu stacionaže objektu i
+  nasipu kojima je nitko nije upisao.
+- **Pomoćnik.** Ključ pomoćnika u Profilu ima prekidač „upis”, isključen
+  dok ga korisnik ne uključi. Samo takav ključ, i samo na /mcp, dobiva
+  prvi alat za upis: položaj, stacionažu i vodu letve. Alat prvo pokaže
+  „staro → novo”, a upisuje tek uz potvrdu. Letvica u programu ne upisuje
+  ništa. Novi alati samo za čitanje daju stanje računala i razmjene,
+  prijave s kukca (svakome samo njegove, globalnom administratoru sve),
+  stanje mjernog uređaja na letvi, popis onoga što nedostaje u podacima
+  sektora, područja ili dionice te dionicu redak po redak, za usporedbu
+  s Privitkom 1.
+- **Pomoć** opisuje novosti iz 0.0.81-alfa: prag lažnog skoka od 20 cm,
+  zadnje mjerenje i izračunati broj na kartici prognoze, ponudu akta o
+  obrani od leda i temperaturu vode na stranici Led.
+- **Razvoj.** Lokalna provjera koda na Macu zaustavi zapeli test nakon 25
+  minuta i ispiše gdje stoji, a provjera na GitHubu više ne pada zbog
+  zastarjelog datuma u testu. Odluke više nisu na javnom GitHubu, a README
+  i dokumentacija opisuju program kakav je nakon 0.0.81-alfa.
+
+## 0.0.81-alfa — 8. 12. 2026.
+
+Prognoza više ne diže letve nizvodno zbog kvara ili ispada mjernog uređaja
+uzvodno, stranica Led pokazuje temperaturu vode, a propis se može izvesti
+u PDF. Glavna baza dobiva nekoliko stupaca u prijavama grešaka; program ih
+doda sam pri pokretanju. Razmjena s 0.0.80-alfa ide kao i dosad; računalo
+sa starijim programom uvršteno pitanje prima i prenosi, ali ne pokazuje da
+je uvršteno. Prvo se nadograđuje računalo koje preuzima vodostaje i izdaje
+prognozu.
+
+- **Prognoza.** Letva čiji je mjerni uređaj u zadnja 24 sata bio u kvaru
+  nije ulaz drugim letvama; letva nizvodno računa se iz rezerve, a izdanje
+  piše zašto. Prva očitanja nakon ispada mjernog uređaja ne ulaze u račun
+  dok se uređaj ne smiri, a izdanje ih navodi u napomeni. U „sada” stoji
+  zadnje mjerenje s vremenom, a broj koji je lanac izračunao za sat izdanja
+  stoji uz oznaku „izračunato”, na kartici letve, na uzdužnom profilu i u
+  izvozu.
+- **Lažni skokovi.** Najmanji prag lažnog skoka je 20 cm u satu umjesto
+  50, pa mirne letve Dunava i donje Drave dobiju prag koji im daje arhiva.
+  Letve ispod elektrana zadržavaju svoj veći prag. Prag vrijedi pri
+  preuzimanju i u prognozi; prava promjena zbog toga katkad kasni sat.
+- **Led.** Stranica Led pokazuje zadnju temperaturu vode s izvorom i
+  vremenom, a tablica dana ima stupac „Voda” i temperature na dvije
+  decimale. Uz dan koji pravila broje kao topao piše koji je to topli dan
+  i kad se zbroj vraća na nulu. Kad vodočuvar ili dežurni uz mjerodavnu
+  letvu upiše ledostaj ili ledohod, COP sektora na Naslovnoj dobije ponudu
+  da sastavi akt o obrani od leda. Obranu i dalje proglašava čovjek.
+- **Propisi.** Na stranici propisa je gumb „Izvezi PDF”. PDF nosi stanje
+  izabrano na stranici, a promjene samo uz kvačicu „Pokaži promjene”.
+  Pomoć opisuje Pravilnik za obranu od leda na Dunavu i vodi na njega.
+- **Akti.** Ovjera i slanje dovršavaju se i kad veza s preglednikom pukne.
+  Ovjera skenom, brisanje nacrta i poništenje više ne gaze jedno drugo.
+  Poništen akt upisuje se u iste dnevnike kao ovjera. Probno pismo koje
+  nije stiglo više se ne javlja kao poslano.
+- **Dnevnik i Sredstva.** Ovjeren list vodočuvara ne može se ovjeriti
+  ponovno, a nacrt se predaje i nakon prestanka dužnosti. Roba se više ne
+  vraća ni zaprima dvaput. Uvezen prijepis starog dnevnika COP-a u
+  Događanjima je jedan redak.
+- **Najčešća pitanja.** Globalni administrator može pitanje poslano kukcem,
+  s odgovorom, uvrstiti u Najčešća pitanja i izvesti uvrštena pitanja za
+  učenje pomoćnika. U Pomoći se uvrštena pitanja još ne prikazuju.
+- **Brisanje starih javnih očitanja.** Kad brisanje zapne, verzije više ne
+  ostaju u knjizi. Bilješka koju netko upiše na očitanje koje je drugo
+  računalo već obrisalo više se ne gubi.
+- **Stari kvarovi.** Nova jednokratna naredba `gocop -ukloni-kvarove
+  <datoteka>` ispiše koliko bi očitanja s popisa kvarova otišlo, a uz
+  `-upisi` ih ukloni. Sama se ne pokreće.
+- **Pomoćnik.** Pregled prognoza i kiša stanu u razgovor bez rezanja, a
+  pomoćnik zna Pravilnik za obranu od leda na Dunavu. Poruke razmjene i
+  knjige obraćaju se s „ti”. Program se brže pokreće.
+
+## 0.0.80-alfa — 7. 12. 2026.
+
+Ispravci i jasniji natpisi nakon 0.0.79-alfa: protok prati ispravak
+vodostaja po ručnom očitanju, prognoza više ne stoji zbog jedne letve bez
+podataka, a pomoćnik bolje čita prognozu i očitanja. Baza i razmjena se ne
+mijenjaju; razmjena s 0.0.79-alfa ide kao i dosad. Prvo se nadograđuje
+računalo koje preuzima vodostaje i izdaje prognozu.
+
+- **Protok po ispravku.** Kad se vodostaj mjernog uređaja ispravi po ručnom
+  očitanju, protok iz krivulje računa se iz ispravljenog vodostaja. Kad
+  letva ima našu krivulju, njezin protok zamjenjuje protok izvora, a izvorni
+  broj ostaje u bilješci. Pločica Protok na stranici letve više ne piše
+  „izmjereno” uz protok izračunat iz krivulje.
+- **Prognoza.** Letva bez svježih podataka više od 12 sati više ne drži
+  izdanje svih letvi na satu svog zadnjeg mjerenja; nakon dva tjedna krug
+  prognoze više ne javlja grešku. Najviši i najniži vodostaj iz očitanja ne
+  uzimaju očitanja mjernog uređaja u kvaru. Komárom i Budimpešta bez
+  dnevnog modela više ne pišu „zajedno”, a crtica u tablici kaže zašto
+  prognoze nema.
+- **Arhiva.** Isti ulaz uvijek daje isti spoj, do zadnje znamenke. Spoj
+  veličine kojoj je maknut jedini niz više ne ostaje. Sat višeg vrha i dan
+  krajnosti računaju se po našem vremenu, ne dva sata ranije ljeti. Svježa
+  arhiva ne staje zbog letve s greškom i ne odgađa sve letve za sat kad
+  naiđe na gradnju kišomjera, nego pričeka da ta letva završi.
+- **Održavanje.** Noćno sažimanje baze više ne promaši termin zbog satnog
+  kruga. Uz obrisane stare kopije baze brišu se i njihove pomoćne
+  datoteke (`-wal`, `-shm`), i one koje su ostale od ranije. Preglednik koji napusti Očitanja prije učitavanja više
+  ne ostavlja retke greške u dnevniku.
+- **Natpisi.** Mjesto mjerenja svugdje se zove letva. Svugdje piše „stadij
+  obrane”, a mirno stanje je „preventivna obrana”. Zapis u dnevniku se
+  poništava, ne stornira. Gumbi na dnevnom listu, u dnevniku COP-a i u
+  Događanjima kažu što otvaraju ili brišu. Kartica dionice objašnjava
+  kratice pragova. Naslovna ima jasnije poveznice i karticu „Čeka tebe”;
+  dužnost bez upisanog područja ili sektora dobiva kartice i traku koja kaže
+  što fali.
+- **Obrazac dionice.** Spremanje više ne upisuje obalu poddionice
+  objektima bez obale, pa most ili propust ostaje uz obje obale. Novi
+  redak odmah nudi obalu, a gumb „Dodaj objekt ispod” umeće ga ispod
+  svojega retka.
+- **Pomoćnik.** Alati kažu koliko je staro zadnje očitanje i kasni li,
+  promjenu za 24 sata, trend i udaljenost do praga, prag i pojas prognoze,
+  prošli vrh, dan riječima, led po zbroju hladnoće i obalu dionice, pa ih
+  model ne mora sam računati. Granica upita na `/mcp` broji se po osobi, a
+  jedan zahtjev više ne može nositi niz poziva.
+- **Pomoć i upute.** Što je novo od 0.0.72, prijelaz praga i skok u
+  stepenicama kako ih program sad radi, natpisi u uputama kao u programu.
+
+## 0.0.79-alfa — 4. 12. 2026.
+
+Dnevni poslovi više se ne ponavljaju poslije ponovnog pokretanja, brisanje
+starih javnih očitanja više ne dira sat kvara, a program se korisniku
+obraća s „ti” i govori „računalo” umjesto „čvor”. Izdanje 0.0.78-alfa nije
+instalirano ni na jedno računalo, pa tko nadograđuje s 0.0.77-alfa dobiva i
+sve iz 0.0.78-alfa (odjeljak niže). Glavna baza dobiva jednu tablicu koja
+ostaje na računalu; program je doda sam pri pokretanju. Razmjena s
+0.0.78-alfa i 0.0.77-alfa ide kao i dosad. Prvo se nadograđuje računalo koje
+preuzima vodostaje i izdaje prognozu.
+
+Brisanje starih javnih očitanja iz 0.0.78-alfa na računalima počinje s ovim
+izdanjem. Prije prvog pokretanja program, kao i uvijek, sam kopira bazu u
+mapu `kopije`; tko želi trajnu kopiju stanja prije brisanja, neka tu
+datoteku spremi na drugo mjesto, jer program čuva samo tri najnovije.
+
+- **Brisanje starih javnih očitanja.** Desetminutna očitanja u satu u kojem
+  je mjerni uređaj bio u kvaru više se ne brišu. Ne brišu se ni kad arhiva
+  za taj puni sat ima samo protok ili temperaturu, bez vodostaja. Letva s
+  greškom više ne zaustavlja brisanje ostalih letvi, a dnevnik kaže koje
+  letve nisu prošle.
+- **Dnevni poslovi.** Svježa arhiva, brisanje starih javnih očitanja i
+  prepoznavanje dana događaja pamte u bazi kojeg su dana zadnji put radili.
+  Poslije ponovnog pokretanja, na kućnom serveru svaku noć u 4:00, isti dan
+  ne rade ponovno. Svježa arhiva je dosad svaki dan dvaput gradila sve
+  letve, oko 21 minutu.
+- **Noćno sažimanje baza.** Radi od 3:00 do 3:25, prije kopije na kućnom
+  serveru, i ne kreće dok radi satni krug ili drugi veliki posao. Dosad je
+  kretalo u 4:30, pa je upis tih poslova znao pasti jer je baza bila
+  zauzeta. Kad je bazu za vrijeme sažimanja netko čitao, dnevnik sad kaže da
+  dnevnik promjena (`-wal`) nije skraćen.
+- **Prognoza za srpske letve.** Kad se odnos Bezdana, Apatina, Bogojeva ili
+  Bačke Palanke jednom nije dao naučiti, letva je ostala bez prognoze do
+  kraja dana. Sad se pokuša opet idući sat, uz redak u dnevniku.
+- **Ispravak po ručnom očitanju.** Ispravak mjernog uređaja više ne nestaje
+  kad novo ručno očitanje nitko ne upiše desetak dana. Okvir ispravka na
+  stranici letve kaže i kad zadnje ručno očitanje daje drukčiju razliku.
+- **Prava.** Održavanje baze i popis računala u mreži vidi samo globalni
+  administrator, a ne svatko s modulom Administracija. Najviše izmjerene
+  vodostaje u brojkama Naslovne dobiva samo tko ima Očitanja; kartica
+  Vodostaji ostaje i za goste. Dnevnik COP-a ovjerava i zamjenik voditelja
+  centra.
+- **Karta objekta.** Naziv objekta i km u oblačiću više se ne upisuju kao
+  HTML. Naziv sa šiljastim zagradama mogao je tako u tuđem pregledniku
+  pokrenuti kod.
+- **„Ti” i „računalo”.** Program i Pomoć obraćaju se korisniku s „ti”
+  (Odluke (4. 12. 2026.)). Umjesto „čvor” pišu „računalo”, a „program” kad
+  je riječ o programu koji radi, npr. „ponovno pokreni program”. „Dnevnik
+  čvora” je sad „Dnevnik programa”. PDF novog akta kaže „ključem računala”;
+  stari akti se ne mijenjaju i potpis im vrijedi kao i dosad.
+- **Propisi.** Popis propisa pokazuje pročišćeni tekst kao i stranica
+  propisa, a gumb „Složi stanje” zove se „Složi pročišćeni tekst”.
+- **Letvica.** Pretraga znanja vraća prvi pogodak cijeli, a ostale kao
+  isječak, pa je odgovor alata oko 2,6 puta kraći. Opisi alata su kraći i
+  kažu kad se alat zove. Broj događaja vrijedi za cijelo razdoblje, uz
+  branjeno područje dolaze rukovoditelj obrane i zamjenik, a letva, dionica i
+  objekt nalaze se i po imenu u padežu. Jedan alat daje sadašnji, najviši i
+  najniži vodostaj letve, uz protok. Poruka o grešci alata kaže što dalje.
+- **Arhiva.** Pripremljen je manji oblik arhive vodostaja, sa šiframa
+  umjesto teksta u svakom retku. Postojeće arhive se ne mijenjaju i rade kao
+  dosad; u novi oblik prebacit će ih jedno od sljedećih izdanja.
+- **Pokretanje.** Dnevnik pri pokretanju upisuje svaki korak koji traje
+  dulje od pola sekunde. Redak „Poslužitelj spreman” više ne piše krivu
+  adresu kad je uz `-addr` zadano računalo.
+- **Pomoć.** Maknute su stare napomene o izdanjima od 0.0.26 do 0.0.47, a
+  poglavlje Arhiva opisuje brisanje starih javnih očitanja.
+
+## 0.0.78-alfa — 4. 12. 2026.
+
+Javna očitanja starija od 90 dana brišu se iz glavne baze kad ih arhiva
+drži, svježa arhiva gradi letve i kad je pri prvom pokušaju bila zauzeta, a
+Pomoć je dobila slike. Baza se ne mijenja. Razmjena s 0.0.77-alfa ide kao i
+dosad. Prije prvog pokretanja program, kao i uvijek, sam kopira bazu u mapu
+`kopije`; tko želi trajnu kopiju stanja prije brisanja, neka tu datoteku
+spremi na drugo mjesto, jer program čuva samo tri najnovije.
+
+- **Brisanje starih javnih očitanja.** Svako računalo jednom dnevno briše
+  iz svoje baze javna očitanja starija od 90 dana, ali samo ona koja njegova
+  arhiva drži s istim vodostajem. Popis očitanja, izvozi i pomoćnik ih od
+  0.0.77-alfa čitaju iz arhive. Ostaju ručna očitanja, očitanja s bilješkom,
+  procijenjena i sumnjiva, te sat koji je arhiva izdvojila kao kvar. Dok
+  traje obrana, ne briše se ništa. Prvo brisanje kreće dvadesetak minuta
+  nakon pokretanja; ako u to vrijeme svježa arhiva gradi letve, brisanje
+  taj put odustane i ponovi se idući sat.
+- **Svježa arhiva.** Kad je arhiva pri gradnji bila zauzeta, npr. ugradnjom
+  paketa, letve uložene toga dana nisu se gradile do sutra. Sad ih gradi
+  idući satni krug, istog dana, a zauzetost javi jednim retkom u dnevniku.
+- **Dnevni list vodočuvara.** Nacrt lista pri svakom otvaranju i spremanju
+  pokupi vodostaje koje je vodočuvar očitao toga dana. Dosad su do predaje
+  ostajali samo oni zatečeni kad je list otvoren. Predan list se ne mijenja.
+- **Natpisi.** Opis bilješki „očitan maksimum”, „očitan minimum” i
+  „nepouzdano očitanje” više ne obećava ono što program ne radi. Kišomjer i
+  Slivovi govore o reanalizi ERA5, a zaprimanje robe o skladištu.
+- **Pomoć.** Poglavlja su dobila slike u svijetloj i tamnoj temi: prijava
+  greške, Administracija, Djelatnici i odlazak iz službe, stranica dionice,
+  pragovi i zabilježeni ekstremi letve, kartica Vodostaji, Sredstva i
+  Profil. Sve slike su snimljene na pokaznoj kopiji s izmišljenim podacima i
+  sve pokazuju branjeno područje 34; ranije su neke pokazivale BP 16 uz
+  Dravu i Dunav.
+- **Pomoćnik.** Opis modula Dokumenti sad spominje propise, a alat koji
+  kaže tko pita navodi da propise i Pomoć čita svatko prijavljen. Pomoćnik
+  je zbog toga znao reći da korisnik ne smije čitati propise.
+- **Pokretanje.** U dnevnik pri pokretanju ide redak o tome koliko je
+  trajala obnova površine iz knjige i koliko očitanja ima više verzija.
+  Služi za mjerenje; ponašanje je isto.
+- **Dokumentacija.** `README.md`, `docs/kako-radi.md`, `docs/plan-razvoja.md`
+  i `docs/uloge.md` usklađeni su s programom.
+- **Testovi.** Krivulje protoka, snimke korita i isječci nizova u testovima
+  zamijenjeni su izmišljenima.
+
 ## 0.0.77-alfa — 3. 12. 2026.
 
 Mjerni uređaj u kvaru više ne upisuje nemoguć vodostaj i ne kvari prognozu,

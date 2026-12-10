@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"gocop/internal/arhiva"
+	"gocop/internal/brisanjekanala"
 	"gocop/internal/config"
 	"gocop/internal/db"
 	"gocop/internal/hidroview"
@@ -46,7 +47,7 @@ import (
 
 // verzijaPrograma je izdanje goCOP-a. Alfa traje dok se ne zaokruže
 // funkcionalnosti koje program treba imati; mijenja se pri izdavanju.
-const verzijaPrograma = "0.0.77-alfa"
+const verzijaPrograma = "0.0.83-alfa"
 
 // version se može zadati pri prevođenju (-ldflags "-X main.version=…");
 // prazno znači verzijaPrograma, s oznakom commita iz kojega je prevedeno.
@@ -122,6 +123,8 @@ type zastavice struct {
 	csvDerived       string
 	csvMethod        string
 	csvWrite         bool
+	ukloniKvarove    string
+	ispraviProtoke   string
 	contractFile     string
 	contractLinks    string
 	contractAllItems bool
@@ -145,11 +148,11 @@ func procitajZastavice(args []string) (zastavice, error) {
 	fs.StringVar(&z.db, "db", "", "Putanja do SQLite baze (zadano data/gocop.db)")
 	fs.StringVar(&z.arhiva, "arhiva", "", "Putanja do arhive vodostaja (zadano vodostaji.db uz bazu); može na drugi disk")
 	fs.StringVar(&z.skenovi, "skenovi", "", "Mapa sa skenovima prijava (zadano skenovi uz bazu)")
-	fs.StringVar(&z.podaci, "podaci", "vodostaji", "Stablo s izvornim datotekama arhive; prazno na čvoru koji arhivu samo prima")
+	fs.StringVar(&z.podaci, "podaci", "vodostaji", "Stablo s izvornim datotekama arhive; prazno na računalu koje arhivu samo prima")
 	fs.StringVar(&z.paketi, "pakete", "pakete", "Mapa u koju se izdaju .cop paketi i u kojoj stoji katalog; prazno isključuje izdavanje")
-	fs.StringVar(&z.node, "node", "", "Identifikator ovog čvora za sinkronizaciju")
-	fs.StringVar(&z.name, "name", "", "Naziv ovog čvora za druge čvorove (zadano: ime računala)")
-	fs.IntVar(&z.syncPort, "sync-port", -1, "Port razmjene s drugim čvorovima (0 isključuje)")
+	fs.StringVar(&z.node, "node", "", "Identifikator ovog računala za sinkronizaciju")
+	fs.StringVar(&z.name, "name", "", "Naziv ovog računala za druga računala (zadano: ime računala u sustavu)")
+	fs.IntVar(&z.syncPort, "sync-port", -1, "Port razmjene s drugim računalima (0 isključuje)")
 	fs.IntVar(&z.pairPort, "pair-port", -1, "Port uparivanja")
 	fs.IntVar(&z.discoveryPort, "discovery-port", -1, "UDP port pronalaženja na lokalnoj mreži (0 isključuje)")
 	fs.StringVar(&z.autoSync, "auto-sync", "", "Razmak automatske sinkronizacije, npr. 5m (0 isključuje)")
@@ -162,16 +165,18 @@ func procitajZastavice(args []string) (zastavice, error) {
 	fs.StringVar(&z.csvQuality, "tablica-kvaliteta", "", "Podrijetlo vrijednosti: prazno = izmjereno, REKONSTRUIRANO za preračun iz druge postaje")
 	fs.StringVar(&z.csvDerived, "tablica-izvedeno-iz", "", "Postaja iz koje je preračunato, npr. \"postaja Bezdan\"")
 	fs.StringVar(&z.csvMethod, "tablica-nacin", "", "Kako je preračunato: formula, korekcija, razdoblje valjanosti")
-	fs.BoolVar(&z.csvWrite, "upisi", false, "Bez ove zastavice uvoz samo izvještava, ništa ne upisuje")
+	fs.BoolVar(&z.csvWrite, "upisi", false, "Bez ove zastavice uvoz tablice, uklanjanje kvarova i ispravak protoka samo izvještavaju, ništa ne upisuju")
+	fs.StringVar(&z.ispraviProtoke, "ispravi-protoke", "", "Datoteka s letvama (letva;od;do;danubehis): jednom zamijeni protok s vizugy.hu pročitan krivo protokom s DanubeHIS-a ili ga obriši; radi samo dok program ne radi")
+	fs.StringVar(&z.ukloniKvarove, "ukloni-kvarove", "", "Datoteka s razdobljima kvara mjernog uređaja (letva;od;do;najmanje;najvise;napomena): jednom ukloni preuzeta očitanja izvan općeg raspona i u tim razdobljima; radi samo dok program ne radi")
 	fs.StringVar(&z.contractFile, "ugovor", "", "Ugovor o održavanju A.02 (xlsx iz dodatka Hrvatskih voda): uvozi popis lokacija i stavke radova")
 	fs.StringVar(&z.contractLinks, "ugovor-veze", "", "Ručno vezivanje lokacija na registar: \"naziv iz popisa=sifra,naziv=sifra\"")
 	fs.BoolVar(&z.contractAllItems, "ugovor-sve-stavke", false, "Uz stavke koje ugovor koristi upisati i cijeli ponudbeni troškovnik (opisi i jedinice, bez cijena)")
-	fs.StringVar(&z.ponistiLozinku, "ponisti-lozinku", "", "Oporavak s konzole čvora: računu s tim korisničkim imenom postavi privremenu lozinku, ispiše je i završi (uz -config i -db kao pri pokretanju)")
+	fs.StringVar(&z.ponistiLozinku, "ponisti-lozinku", "", "Oporavak s konzole računala: računu s tim korisničkim imenom postavi privremenu lozinku, ispiše je i završi (uz -config i -db kao pri pokretanju)")
 	fs.BoolVar(&z.aktivirajRacun, "aktiviraj", false, "Uz -ponisti-lozinku: isključen račun i uključi")
 	fs.BoolVar(&z.ispisiIzdanje, "version", false, "Ispiši izdanje (\"goCOP 0.0.x-alfa\") i završi")
-	fs.BoolVar(&z.podPostavom, "upravitelj", false, "Čvor pod Postavom: uredno se gasi kad mu se zatvori standardni ulaz")
-	fs.BoolVar(&z.pripremi, "pripremi", false, "Zapiši gocop.toml uz bazu s imenom čvora (-node) prije prvog pokretanja i završi; postojeće ime se ne mijenja")
-	fs.BoolVar(&z.noviKljucCvora, peers.ZastavicaNovogKljuca, false, "Postojećoj bazi bez ključa čvora (node-key) izričito dopusti novi ključ, dakle novi identitet u mreži; samo za jedno pokretanje")
+	fs.BoolVar(&z.podPostavom, "upravitelj", false, "Program pod Postavom: uredno se gasi kad mu se zatvori standardni ulaz")
+	fs.BoolVar(&z.pripremi, "pripremi", false, "Zapiši gocop.toml uz bazu s imenom računala (-node) prije prvog pokretanja i završi; postojeće ime se ne mijenja")
+	fs.BoolVar(&z.noviKljucCvora, peers.ZastavicaNovogKljuca, false, "Postojećoj bazi bez ključa računala (node-key) izričito dopusti novi ključ, dakle novi identitet u mreži; samo za jedno pokretanje")
 	if err := fs.Parse(args); err != nil {
 		return z, err
 	}
@@ -200,7 +205,7 @@ func odrediPostavke(z *zastavice) (cfg config.Config, cfgFrom, imeIzDatoteke str
 		cfg.DB = z.db
 	}
 	if cfg.ZamijeniZatvoreneIzvore() {
-		log.Printf("Karta: Wikimedia više ne daje pločice drugim stranicama; koristi se OpenStreetMap (u %s promijenite [karta] plocice)", cfgFrom)
+		log.Printf("Karta: Wikimedia više ne daje pločice drugim stranicama; koristi se OpenStreetMap (u %s promijeni [karta] plocice)", cfgFrom)
 	}
 	imeIzDatoteke = cfg.Node.ID
 	if z.node != "" {
@@ -306,7 +311,7 @@ func uveziTablicu(z zastavice, deps csvlevels.Deps) {
 			map[bool]string{true: "", false: ", " + d.From}[d.From == ""], d.New)
 	}
 	if rep.DryRun {
-		log.Printf("Ništa nije upisano. Kad odlučite koji je izvor mjerodavan, dodajte -upisi.")
+		log.Printf("Ništa nije upisano. Kad odlučiš koji je izvor mjerodavan, dodaj -upisi.")
 	}
 }
 
@@ -341,10 +346,10 @@ func uveziUgovor(z zastavice, users *service.UserService, deps ugovor.Deps) {
 		}
 	}
 	if rep.Suggested+rep.Ambiguous > 0 {
-		log.Printf("Prijedloge i dvoznačne lokacije vežite zastavicom -ugovor-veze \"naziv=sifra\"; bez toga ostaju u popisu bez veze na registar.")
+		log.Printf("Prijedloge i dvoznačne lokacije veži zastavicom -ugovor-veze \"naziv=sifra\"; bez toga ostaju u popisu bez veze na registar.")
 	}
 	if rep.DryRun {
-		log.Printf("Ništa nije upisano. Kad je popis u redu, dodajte -upisi.")
+		log.Printf("Ništa nije upisano. Kad je popis u redu, dodaj -upisi.")
 	}
 }
 
@@ -364,7 +369,7 @@ func zapisiPrimjerPostavki(cfg config.Config, cfgFrom, imeIzDatoteke string, nov
 		// Postojeći čvor bez postavki: datoteka je premještena ili
 		// izgubljena (kućni server, 5. 10. 2026.). Primjer bi tiho zamijenio
 		// izvorne postavke, pa se ne zapisuje.
-		log.Printf("Postavke: nema %s, a baza %s već postoji. Primjer se ne zapisuje, da ne zamijeni izvorne postavke; čvor %s radi sa zadanim postavkama i zastavicama pokretanja. Vratite izvornu datoteku iz sigurnosne kopije ili s diska na koji je premještena pa ponovno pokrenite čvor.",
+		log.Printf("Postavke: nema %s, a baza %s već postoji. Primjer se ne zapisuje, da ne zamijeni izvorne postavke; čvor %s radi sa zadanim postavkama i zastavicama pokretanja. Vrati izvornu datoteku iz sigurnosne kopije ili s diska na koji je premještena pa ponovno pokreni čvor.",
 			examplePath, cfg.DB, cfg.Node.ID)
 	case cfgFrom == "":
 		example := config.Default()
@@ -372,7 +377,7 @@ func zapisiPrimjerPostavki(cfg config.Config, cfgFrom, imeIzDatoteke string, nov
 		if written, err := config.WriteExample(examplePath, example); err != nil {
 			log.Printf("Postavke: primjer datoteke nije zapisan: %v", err)
 		} else if written {
-			log.Printf("Postavke: zapisan primjer %s — uredite ga i ponovno pokrenite", examplePath)
+			log.Printf("Postavke: zapisan primjer %s — uredi ga i ponovno pokreni", examplePath)
 		}
 	default:
 		log.Printf("Postavke: čitane iz %s", cfgFrom)
@@ -402,6 +407,11 @@ func zapisiPrimjerPostavki(cfg config.Config, cfgFrom, imeIzDatoteke string, nov
 // preuzeo. Kad vrati grešku uz otvorenu bazu, pozivatelj je zatvara kao i
 // inače.
 func otvoriBazu(dbPath string) (*sql.DB, *sadrzaj.Spremiste, []db.PocetnaLozinka, error) {
+	return otvoriBazuMjereno(dbPath, nil)
+}
+
+// otvoriBazuMjereno je otvoriBazu s oznakama koraka pokretanja u mjerilu
+func otvoriBazuMjereno(dbPath string, m *mjeriloPokretanja) (*sql.DB, *sadrzaj.Spremiste, []db.PocetnaLozinka, error) {
 	// 1. Otvaranje SQLite baze u WAL modu
 	database, err := db.OpenDB(dbPath)
 	if err != nil {
@@ -413,6 +423,7 @@ func otvoriBazu(dbPath string) (*sql.DB, *sadrzaj.Spremiste, []db.PocetnaLozinka
 		_ = database.Close() // vraća se greška otvaranja, ne zatvaranja
 		return nil, nil, nil, fmt.Errorf("Kritična greška pri inicijalizaciji sheme: %w", err)
 	}
+	m.korak("otvaranje baze i shema")
 
 	// 2a. Spremište sadržaja: PDF-ovi i slike po otisku, kao datoteke u mapi
 	// sadrzaj uz glavnu bazu, s popisom u sadrzaj.db, da baze rastu s brojem
@@ -433,6 +444,7 @@ func otvoriBazu(dbPath string) (*sql.DB, *sadrzaj.Spremiste, []db.PocetnaLozinka
 	if st, err := spremiste.Stanje(context.Background()); err == nil {
 		log.Printf("Spremište sadržaja: %d sadržaja, %.1f MB, %d za dohvat", st.Sadrzaja, float64(st.Bajtova)/1e6, st.Zeljenih)
 	}
+	m.korak("spremište sadržaja")
 
 	// 3. Popunjavanje početnih podataka (organizacija, registri, djelatnici iz imenika i početni račun admin)
 	// Registri i imenik stoje uz bazu, izvan programa; čitaju se samo pri prvom punjenju.
@@ -443,7 +455,10 @@ func otvoriBazu(dbPath string) (*sql.DB, *sadrzaj.Spremiste, []db.PocetnaLozinka
 	if err != nil {
 		return database, spremiste, nil, fmt.Errorf("Greška pri unosu početnih podataka: %w", err)
 	}
-	return database, spremiste, popisZaPreuzimanje(database, lozinke, time.Now()), nil
+	m.korak("početni podaci i registri")
+	popis := popisZaPreuzimanje(database, lozinke, time.Now())
+	m.korak("popis privremenih lozinki")
+	return database, spremiste, popis, nil
 }
 
 // popisZaPreuzimanje je popis privremenih lozinki iz punjenja, a bez njega
@@ -508,6 +523,7 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 		return 0
 	}
 	log.Printf("goCOP %s", punaVerzija())
+	mjerilo := novoMjeriloPokretanja(time.Now, log.Printf)
 	web.SetVerzijaPrograma(punaVerzija())
 
 	cfg, cfgFrom, imeIzDatoteke, err := odrediPostavke(&z)
@@ -558,7 +574,8 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	log.Printf("Pokretanje čvora: %s", *nodeID)
 	log.Printf("Baza podataka (čisti Go SQLite): %s", *dbPath)
 
-	database, spremiste, pocetneLozinke, err := otvoriBazu(*dbPath)
+	mjerilo.korak("postavke i provjera pokretanja")
+	database, spremiste, pocetneLozinke, err := otvoriBazuMjereno(*dbPath, mjerilo)
 	if database != nil {
 		defer database.Close()
 	}
@@ -582,11 +599,12 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	ledger.BezPrijenosaPolja(peers.EntityMemberships, peers.EntityZahtjeviObnove, prognoza.EntitetIzdanja, prognoza.EntitetModela,
 		repository.EntityPotvrdePrava)
 	recorder.NaNovost(func(n ledger.Novost) {
-		log.Printf("razmjena: %s — nadogradite goCOP", n)
+		log.Printf("razmjena: %s — nadogradi goCOP", n)
 	})
 	if err := recorder.UcitajNovosti(context.Background()); err != nil {
 		log.Printf("Knjiga verzija: pregled novijih zapisa nije uspio: %v", err)
 	}
+	mjerilo.korak("pregled novijih zapisa u knjizi")
 
 	// Koliko povijesti očitanja ovaj čvor prima razmjenom
 	followRepo := repository.NewFollowRepository(database)
@@ -599,6 +617,7 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	if err := repository.UcitajZaboravljeno(context.Background(), database); err != nil {
 		log.Printf("Vodostaji: obrisana javna očitanja nisu pročitana: %v", err)
 	}
+	mjerilo.korak("pravilo čuvanja i obrisana javna očitanja")
 
 	// Identitet čvora (ključ uz bazu). Učitava se prije prvog upisa u
 	// knjigu: svaku verziju koju ovo računalo upiše potpisuje ključem čvora,
@@ -608,11 +627,13 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 		log.Fatalf("Kritična greška: %v", err)
 	}
 	recorder.PostaviPotpisnika(node.PotpisnikVerzija(cfg.Sync.Protokol))
+	mjerilo.korak("ključ čvora")
 
 	// Jednokratni popravci podataka koji moraju ostaviti verziju u knjizi
 	if err := repository.RunFixups(context.Background(), database, recorder); err != nil {
 		log.Fatalf("Popravci podataka nisu uspjeli: %v", err)
 	}
+	mjerilo.korak("popravci podataka")
 
 	// Sinkronizacija s drugim čvorovima
 	peersService, err := peers.NewService(database, recorder, node, peers.Ports{
@@ -623,6 +644,11 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	}
 	// odmah, prije svakog puta do osnivanja mreže i primanja u nju
 	postaviPrimanjeUMrezu(peersService)
+	// koraci brisanja kanala: bez njih se na Pretplatama nijedan kanal ne
+	// da obrisati
+	if err := prijaviBrisanje(peersService); err != nil {
+		log.Fatalf("Kritična greška (brisanje kanala): %v", err)
+	}
 	// izdanje putuje u razmjeni, da drugi čvorovi vide tko radi na starijem
 	peersService.PostaviProgram(verzijaPrograma, punaVerzija())
 	// razmjena se u snimci potrošnje resursa vidi kao svoj posao
@@ -660,7 +686,8 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	if err := peersService.OsvjeziSebe(context.Background()); err != nil {
 		log.Printf("Zapis ovog čvora nije osvježen: %v", err)
 	}
-	// Uloge ovog čvora za mrežu: preuzima li vodostaje, izdaje li prognozu
+	mjerilo.korak("mreža čvora i potpis starih zapisa")
+	// Uloge ovog računala za mrežu: preuzima li vodostaje, izdaje li prognozu
 	_, ulogePostavljene, ulogeErr := peersService.UcitajUloge(context.Background())
 	if ulogeErr != nil {
 		log.Printf("Uloge čvora nisu pročitane: %v", ulogeErr)
@@ -673,10 +700,9 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	})
 	// Površina se pri pokretanju obnovi iz knjige, da zapela primjena s
 	// prethodne razmjene ne ostavi čvor sa starim stanjem
-	if n, err := repository.ReplaySurface(context.Background(), database, recorder); err != nil {
-		log.Printf("Obnova površine iz knjige (%d zapisa): %v", n, err)
-	}
-	obnoviPovrsinu(context.Background(), database, recorder)
+	mjerilo.korak("uloge i razmjena")
+	obnovaPriPokretanju(context.Background(), database, recorder)
+	mjerilo.korak("obnova površine iz knjige")
 	go javiNeispravneUKnjizi(ctx, recorder, ledger.Sada())
 
 	userRepo := repository.NewUserRepository(database, recorder)
@@ -693,6 +719,7 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	upisiPunjenjeUKnjigu(context.Background(), upisiPunjenje)
 	potpisiStanjePrava := potpisStanjaPrava(database, recorder, peersService)
 	potpisiStanjePrava(context.Background())
+	mjerilo.korak("punjenje u knjigu i potpis prava")
 	peersService.NakonKljucaMreze(nakonKljucaMreze(upisiPunjenje, potpisiStanjePrava))
 	sessionRepo := repository.NewSessionRepository(database)
 	sectionRepo := repository.NewSectionRepository(database, recorder)
@@ -743,6 +770,7 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	} else if err != nil {
 		log.Fatalf("katalog sredstava za obranu: %v", err)
 	}
+	mjerilo.korak("servisi, obračun sati i katalog sredstava")
 	mtsService := service.NewMtsService(mtsRepo, sectionRepo, userRepo)
 	mtsService.SetStructures(structureRepo)
 	// račun autora izvješća odlučuje tko mijenja predano (Odluke (30. 10. 2026.), 10)
@@ -751,6 +779,17 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 
 	if z.csvFile != "" {
 		uveziTablicu(z, csvlevels.Deps{Readings: readingRepo, Stations: stationRepo, Structures: structureRepo})
+		return 0
+	}
+	if naziv, datoteka, ispravak := ispravakOcitanja(z); ispravak != nil {
+		if programRadi(cfg.Addr, cfg.Sync.ExchangePort) {
+			log.Printf("%s: program na ovom računalu radi (%s). Zaustavi ga, pa pokreni naredbu ponovno.", naziv, cfg.Addr)
+			return 1
+		}
+		if err := ispravak(ctx, readingRepo, datoteka, z.csvWrite, os.Stdout, time.Now()); err != nil {
+			log.Printf("%s: %v", naziv, err)
+			return 1
+		}
 		return 0
 	}
 	if z.contractFile != "" {
@@ -788,6 +827,7 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	if err != nil {
 		log.Fatalf("Greška pri inicijalizaciji web poslužitelja: %v", err)
 	}
+	mjerilo.korak("web poslužitelj")
 	server.SetDatabase(database, *dbPath)
 	server.SetObracun(obracunService)
 	izvjescaService.SetSektorska(repository.NewSektorskaIzvjescaRepository(database, recorder))
@@ -923,6 +963,7 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 		server.SetArhivaPut(arhivaPut)
 		log.Printf("Arhiva vodostaja: %s", arhivaPut)
 	}
+	mjerilo.korak("postavke poslužitelja i arhiva vodostaja")
 	// javna očitanja obrisana iz baze jer ih drži arhiva čitaju se iz arhive
 	readingRepo.PostaviJavnaIzArhive(server.Arhiva, svjeza.IzvoriUzivo)
 
@@ -996,11 +1037,17 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	// čitaju s poslužitelja pri pozivu: baza prognoza otvara se niže
 	// (postaviCitacPrognoza), a kiša i snijeg u pokreniPrognozu.
 	pomocnikCvora := pokreniPomocnika(*dbPath, database, izvoriPomocnika{moduli: moduleService, ustroj: orgService,
-		letve: stationService, ocitanja: readingService, kvarovi: kvarovi, prognoze: server.PrognozePomocnika(),
+		letve: stationService, ocitanja: readingService, odbacene: readingService, kvarovi: kvarovi, prognoze: server.PrognozePomocnika(),
 		registri: pomocnik.IzvoriRegistara{Dionice: sectionService, Teritorij: territoryService, Objekti: structureService,
 			Vode: watercourseService, Letve: stationService, Ocitanja: readingService, Obrana: aktService, Epizode: episodeService,
-			Imenik: userService, Zid: zid, Ustroj: orgService, Moduli: moduleService},
-		povijest: server.PovijestPomocnika(), profili: server.PrognozePomocnika(), propisi: propisiService}, punaVerzija())
+			Imenik: userService, Zid: zid, Ustroj: orgService, Rukovodstvo: orgService, Moduli: moduleService},
+		povijest: server.PovijestPomocnika(), krajnosti: server.KrajnostiPomocnika(), profili: server.PrognozePomocnika(), propisi: propisiService,
+		racunalo: pomocnik.IzvoriRacunala{Razmjena: peersService, ZadnjeIzdanje: zadnjeIzdanjeServera(server),
+			Dnevnik: filepath.Join(filepath.Dir(*dbPath), "gocop.log")},
+		prijave: prijaveGresaka,
+		upis: pomocnik.IzvoriUpisa{Letve: stationService, Vode: watercourseService, Uredjivanje: stationService,
+			VodaLetve: watercourseService, Tok: watercourseService, Dnevnici: journalService, Ustroj: orgService,
+			Ocitanja: readingService, Ispravak: readingRepo, Podrijetla: podrijetlaPreuzetih()}}, punaVerzija())
 	defer pomocnikCvora.Zatvori() //nolint:errcheck // sjemenke.db se slaže iznova pri svakom pokretanju
 	server.SetPomocnik(pomocnikCvora.Web())
 	javniUvoznik.Preuzima = func() bool { return peersService.TrenutneUloge().Preuzima }
@@ -1021,8 +1068,10 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 		ulogePostavljene: ulogePostavljene, ulogeErr: ulogeErr,
 		obrana: obranaUAktima(zid.ObranaTraje, aktService.StanjaSektora, aktService.Get),
 	})
+	mjerilo.korak("razmjena arhive, nadzor diska i priprema prognoze")
 	go pokreniBrisanjeJavnih(syncCtx, &brisanjeJavnih{zaboravi: readingRepo.ZaboraviJavna,
-		obrana: obranaUAktima(zid.ObranaTraje, aktService.StanjaSektora, aktService.Get)})
+		obrana: obranaUAktima(zid.ObranaTraje, aktService.StanjaSektora, aktService.Get),
+		pamti:  novoPamcenjeDana(database, posaoBrisanjeJavnih)})
 	// Čitač prognoza dolazi tek sad: veza samo za čitanje bazu koje nema ne
 	// otvori, a pokreniPrognozu je napravi.
 	postaviCitacPrognoza(server, prognozePut)
@@ -1061,17 +1110,19 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 		go cekajZatvaranjeUlaza(ulaz, stop)
 	}
 
+	mjerilo.korak("ostalo prije slušanja")
+	go mjerilo.cekajSlusanje(syncCtx, server.Slusa())
 	go func() {
-		log.Printf("Poslužitelj spreman na http://localhost%s", *addr)
+		log.Printf("Poslužitelj spreman na %s", adresaUPregledniku(*addr))
 		log.Printf("Prijava korisničkim imenom iz imenika; privremena lozinka se mijenja pri prvoj prijavi")
 		err := server.Start()
 		if err != nil && err != http.ErrServerClosed && *addr == ":80" {
 			// Port 80 na Linuxu i macOS-u traži administratorska prava; radije
 			// raditi na 8080 nego ne raditi uopće — uz jasnu poruku.
-			log.Printf("Port 80 nije dostupan (%v) — prelazim na :8080. Za port 80 pokrenite s administratorskim pravima ili dodijelite pravo binaryju.", err)
+			log.Printf("Port 80 nije dostupan (%v) — prelazim na :8080. Za port 80 pokreni s administratorskim pravima ili dodijeli pravo binaryju.", err)
 			*addr = ":8080"
 			server.SetAddr(*addr)
-			log.Printf("Poslužitelj spreman na http://localhost%s", *addr)
+			log.Printf("Poslužitelj spreman na %s", adresaUPregledniku(*addr))
 			err = server.Start()
 		}
 		if err != nil && err != http.ErrServerClosed {
@@ -1091,11 +1142,11 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 func opisMreze(net *peers.Network) string {
 	switch {
 	case net == nil:
-		return "Čvor još nije ni u jednoj mreži — osnujte je na stranici Ovo računalo i mreža ili neka vas primi nositelj ključa mreže ili ovlašteni primatelj"
+		return "Računalo još nije ni u jednoj mreži — osnuj je na stranici Ovo računalo i mreža ili neka te primi nositelj ključa mreže ili ovlašteni primatelj"
 	case net.DrziKljuc:
-		return fmt.Sprintf("Mreža %q — ovaj čvor drži ključ mreže i može primati članove", net.Name)
+		return fmt.Sprintf("Mreža %q — ovo računalo drži ključ mreže i može primati članove", net.Name)
 	case net.CanAdmit:
-		return fmt.Sprintf("Mreža %q — ovlašteni primatelj: ovaj čvor može primati članove", net.Name)
+		return fmt.Sprintf("Mreža %q — ovlašteni primatelj: ovo računalo može primati članove", net.Name)
 	}
 	return fmt.Sprintf("Mreža %q — član", net.Name)
 }
@@ -1149,6 +1200,13 @@ func postaviRazmjenu(s *peers.Service, cfg config.Config) {
 // (db.OdbaciPunjenjePriPrimanju, Odluke (26. 11. 2026.))
 func postaviPrimanjeUMrezu(s *peers.Service) {
 	s.PostaviPriPrimanjuUMrezu(db.OdbaciPunjenjePriPrimanju)
+}
+
+// prijaviBrisanje prijavljuje razmjeni goCOP-ove korake brisanja kanala:
+// koje tablice pripadaju kanalu i koji njihovi redci ostaju jer su nastali
+// na ovom računalu (brisanjekanala)
+func prijaviBrisanje(s *peers.Service) error {
+	return brisanjekanala.Prijavi(s)
 }
 
 // potpisStanjaPrava potpisuje stanje prava ključem mreže, kad ga ovo

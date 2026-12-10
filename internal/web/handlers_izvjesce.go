@@ -60,7 +60,7 @@ func imeIzvjesca(st models.Station, kad time.Time, dio string) string {
 	osnova = strings.ToLower(bezDijakritike(osnova))
 	osnova = strings.Trim(nijeZaIme.ReplaceAllString(osnova, "-"), "-")
 	if osnova == "" {
-		osnova = "postaja"
+		osnova = "letva"
 	}
 	switch dio {
 	case izvjesceHistorijat:

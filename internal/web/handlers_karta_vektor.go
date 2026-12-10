@@ -122,9 +122,9 @@ func (h *AktiHandler) prijenosKarte(r *http.Request) string {
 func prijenosKarteRijecima(st vektorskakarta.Stanje, sad time.Time) string {
 	switch {
 	case st.Los:
-		return "Karta koja je stigla ne odgovara opisu. Učitajte je ponovno na računalu koje je ima."
+		return "Karta koja je stigla ne odgovara opisu. Učitaj je ponovno na računalu koje je ima."
 	case !st.Prenosi || st.Slozena:
-		return "Učitajte njezin .cop paket ispod."
+		return "Učitaj njezin .cop paket ispod."
 	}
 	tekst := fmt.Sprintf("Karta stiže razmjenom: %s od %s (%d od %d dijelova).", velicinaRijecima(st.Bajtova), velicinaRijecima(st.Ukupno), st.Dijelova, st.Svih)
 	if sad.Sub(cmpVrijeme(st.Zadnji, st.Od)) > cekanjeKarte {
@@ -152,7 +152,7 @@ func cmpVrijeme(a, b time.Time) time.Time {
 func (h *AktiHandler) ucitajKartu(r *http.Request) (models.VektorskaKarta, error) {
 	mapa := mapaKarataCvora()
 	if mapa == "" || h.peers == nil {
-		return models.VektorskaKarta{}, errors.New("ovaj čvor nema mjesto za karte")
+		return models.VektorskaKarta{}, errors.New("ovo računalo nema mjesto za karte")
 	}
 	mr, err := r.MultipartReader()
 	if err != nil {
@@ -162,7 +162,7 @@ func (h *AktiHandler) ucitajKartu(r *http.Request) (models.VektorskaKarta, error
 	for {
 		dio, err := mr.NextPart()
 		if err != nil {
-			return models.VektorskaKarta{}, errors.New("izaberite kartu (.pmtiles ili .cop)")
+			return models.VektorskaKarta{}, errors.New("izaberi kartu (.pmtiles ili .cop)")
 		}
 		if dio.FormName() != "datoteka" {
 			b, _ := io.ReadAll(io.LimitReader(dio, 1<<10)) // kratko polje obrasca; prekinuto čitanje daje prazno
@@ -192,7 +192,7 @@ func (h *AktiHandler) kartaIzDatoteke(r *http.Request, br *bufio.Reader, mapa st
 func (h *AktiHandler) HandleIzveziKartu(w http.ResponseWriter, r *http.Request) {
 	k := models.PostavkeKartePrograma().Vektorska
 	if k == nil || !kartaOvdje(k) || h.peers == nil {
-		redirectWith(w, r, "/administracija/karte#karta-bez-interneta", "error", "Ovaj čvor nema zadanu kartu, pa nema ni paketa.")
+		redirectWith(w, r, "/administracija/karte#karta-bez-interneta", "error", "Ovo računalo nema zadanu kartu, pa nema ni paketa.")
 		return
 	}
 	w.Header().Set("Content-Type", "application/zip")

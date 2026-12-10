@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 
+	"gocop/internal/hydro"
 	"gocop/internal/models"
 	"gocop/internal/repository"
 
@@ -212,7 +213,7 @@ func (s *StructureService) Create(ctx context.Context, perms *models.UserPermiss
 		return err
 	}
 	if !s.CanEdit(perms, st) {
-		return errors.New("nemate pravo dodavati objekte u to područje")
+		return errors.New("nemaš pravo dodavati objekte u to područje")
 	}
 	if existing, _ := s.repo.GetByCode(ctx, st.Code); existing != nil {
 		return fmt.Errorf("objekt sa šifrom %s već postoji", st.Code)
@@ -229,7 +230,7 @@ func (s *StructureService) Update(ctx context.Context, perms *models.UserPermiss
 		return errors.New("objekt nije pronađen")
 	}
 	if !s.CanEdit(perms, current) {
-		return errors.New("nemate pravo uređivati ovaj objekt")
+		return errors.New("nemaš pravo uređivati ovaj objekt")
 	}
 	if st.Code == "" {
 		st.Code = current.Code
@@ -243,7 +244,7 @@ func (s *StructureService) Update(ctx context.Context, perms *models.UserPermiss
 	// premještaj u drugo područje traži pravo i ondje; tko objekt uređuje po
 	// dionici, ne premješta ga
 	if (st.AreaID != current.AreaID || st.SectorID != current.SectorID) && !s.CanEdit(perms, st) {
-		return errors.New("nemate pravo premjestiti objekt u to područje")
+		return errors.New("nemaš pravo premjestiti objekt u to područje")
 	}
 	return s.repo.UpdateStructure(ctx, st)
 }
@@ -257,17 +258,15 @@ func (s *StructureService) Delete(ctx context.Context, perms *models.UserPermiss
 		return errors.New("objekt nije pronađen")
 	}
 	if !s.CanEdit(perms, current) {
-		return errors.New("nemate pravo brisati ovaj objekt")
+		return errors.New("nemaš pravo brisati ovaj objekt")
 	}
 	return s.repo.DeleteStructure(ctx, id)
 }
 
 var nonSlug = regexp.MustCompile(`[^a-z0-9]+`)
 
-var slugLetters = strings.NewReplacer("č", "c", "ć", "c", "ž", "z", "š", "s", "đ", "d",
-	"Č", "c", "Ć", "c", "Ž", "z", "Š", "s", "Đ", "d")
-
-// Slugify pretvara naziv u šifru: bez dijakritika, mala slova, crtice
+// Slugify pretvara naziv u šifru: bez dijakritika, mala slova, crtice. Strana
+// slova (Váh, Šaľa) svode se kao i hrvatska, istim pravilom kao šifra letve.
 func Slugify(name string) string {
-	return strings.Trim(nonSlug.ReplaceAllString(strings.ToLower(slugLetters.Replace(name)), "-"), "-")
+	return strings.Trim(nonSlug.ReplaceAllString(strings.ToLower(hydro.FoldDiacritics(name)), "-"), "-")
 }

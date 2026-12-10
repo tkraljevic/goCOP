@@ -706,6 +706,13 @@ type OborinskaTocka struct {
 	// SlivMjesta je, kod stvarnog kišomjera (KisomjeriKise), međusliv u kojem
 	// kišomjer stoji; iz njega je kiša za sate bez mjerenja i za iduće dane.
 	SlivMjesta string
+	// Pojas je visinski pojas izvedene točke iz registra; treba ga samo
+	// proba snijega (PojasiTocaka), pa ga živi rad ne čita.
+	Pojas string
+	// Visina je visina točke, a SrednjaVisina srednja visina dijela sliva
+	// koji točka predstavlja (m); 0 kad ih registar nema. Iz njih se
+	// temperatura svodi na visinu sliva (PostavkeSnijega.ZaTocku).
+	Visina, SrednjaVisina float64
 }
 
 // SlivoviUPrognozi vraća međuslivove čija oborina ulazi u dnevnu prognozu i,
@@ -755,7 +762,38 @@ func OborinskeTocke(registar *sql.DB) ([]OborinskaTocka, error) {
 		}
 		out = append(out, t)
 	}
-	return out, r.Err()
+	err = r.Err()
+	if err == nil {
+		err = dopuniVisine(registar, out)
+	}
+	return out, err
+}
+
+// dopuniVisine upisuje točkama visinu i srednju visinu iz registra. Registar
+// bez tih stupaca (stara baza) ostavlja ih na nuli.
+func dopuniVisine(registar *sql.DB, tocke []OborinskaTocka) error {
+	r, err := registar.Query(`SELECT code, COALESCE(visina, 0), COALESCE(srednja_visina, 0) FROM kisomjeri`)
+	if err != nil {
+		if strings.Contains(err.Error(), "no such column") {
+			return nil
+		}
+		return err
+	}
+	defer r.Close()
+	visine := map[string][2]float64{}
+	for r.Next() {
+		var code string
+		var v [2]float64
+		if err := r.Scan(&code, &v[0], &v[1]); err != nil {
+			return err
+		}
+		visine[code] = v
+	}
+	for i := range tocke {
+		v := visine[tocke[i].Code]
+		tocke[i].Visina, tocke[i].SrednjaVisina = v[0], v[1]
+	}
+	return r.Err()
 }
 
 // OborinskiIzvor je odakle živi rad uzima oborinu: točke s težinama iz
@@ -867,7 +905,7 @@ func dnevneOborine(arhiva *sql.DB, tocke []OborinskaTocka, p PostavkeSnijega) (m
 			continue
 		}
 		var err error
-		if poTocki[i], err = dnevnaOborinaTocke(arhiva, t.Code, p); err != nil {
+		if poTocki[i], err = dnevnaOborinaTocke(arhiva, t.Code, p.ZaTocku(t)); err != nil {
 			return nil, err
 		}
 	}

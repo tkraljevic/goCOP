@@ -59,6 +59,19 @@ type probnoSpremiste struct {
 	ispravljeno     []models.IspravljenoOcitanje
 	greskaVodostaja error
 	greskaIspravka  error
+	// krivuljeIspravka su krivulje s kojima je zadnji put usklađeno
+	krivuljeIspravka []models.HQKrivulja
+	// preuzimanja su uspješna preuzimanja na ovom računalu
+	preuzimanja       []models.Preuzimanje
+	greskaPreuzimanja error
+}
+
+func (p *probnoSpremiste) ZabiljeziPreuzimanje(_ context.Context, _ string, x models.Preuzimanje) error {
+	p.preuzimanja = append(p.preuzimanja, x)
+	return p.greskaPreuzimanja
+}
+func (p *probnoSpremiste) Preuzimanja(context.Context, string, time.Time) ([]models.Preuzimanje, error) {
+	return p.preuzimanja, p.greskaPreuzimanja
 }
 
 func (p *probnoSpremiste) Vodostaji(context.Context, string, time.Time, time.Time) ([]models.UpisanoOcitanje, error) {
@@ -71,8 +84,9 @@ func (p *probnoSpremiste) OdbaceniSati(context.Context, string, time.Time, time.
 	}
 	return out, nil
 }
-func (p *probnoSpremiste) Ispravi(_ context.Context, i []models.IspravljenoOcitanje) error {
+func (p *probnoSpremiste) Ispravi(_ context.Context, i []models.IspravljenoOcitanje, k []models.HQKrivulja) error {
 	p.ispravljeno = append(p.ispravljeno, i...)
+	p.krivuljeIspravka = k
 	return p.greskaIspravka
 }
 

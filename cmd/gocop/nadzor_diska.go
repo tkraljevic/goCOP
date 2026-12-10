@@ -49,10 +49,10 @@ func imeCvora(cvor *peers.Node) string {
 // javiAdministratoru stoji iza savjeta na pločici i u e-pošti: upozorenje
 // vidi osoba za računalom, a ona javi administratoru kad ne zna što učiniti
 // (Odluke (15. 10. 2026.))
-const javiAdministratoru = "Ako ne znate kako, javite administratoru."
+const javiAdministratoru = "Ako ne znaš kako, javi administratoru."
 
-// upozorenjaDiska su diskovi čvora na kojima je mjesta malo, za pločicu
-// razmjene. Pločicu gledaju i s drugih računala, pa poruka nosi ime čvora.
+// upozorenjaDiska su diskovi čvora na kojima je mjesta malo, za karticu
+// Sustav na Naslovnoj. Poruka nosi ime čvora, kao i e-pošta.
 func upozorenjaDiska(nd *disk.Nadzor, cvor *peers.Node) []web.DiskRazmjene {
 	var out []web.DiskRazmjene
 	for _, d := range maloMjesta(nd.Stanje()) {
@@ -152,14 +152,14 @@ func tekstObavijestiDiska(cvor string, malo []disk.Disk) string {
 	for _, d := range malo {
 		b.WriteString(d.Poruka(cvor) + " " + d.Savjet() + "\n\n")
 	}
-	b.WriteString(javiAdministratoru + " Proslijedite mu ovu poruku.\n\n")
-	b.WriteString("Poruku je goCOP poslao s vašeg računa e-pošte jer ste na ovom računalu spremili lozinku sandučića. " +
+	b.WriteString(javiAdministratoru + " Proslijedi mu ovu poruku.\n\n")
+	b.WriteString("Poruku je goCOP poslao s tvog računa e-pošte jer je na ovom računalu spremljena lozinka sandučića. " +
 		"Dok mjesta bude malo, stiže jednom na dan.\n")
 	return b.String()
 }
 
 // pokreniNadzorDiska provjerava slobodno mjesto odmah i zatim svakih deset
-// minuta, dok čvor radi. Upozorenje se vidi na pločici razmjene, a e-poštom
+// minuta, dok čvor radi. Upozorenje se vidi na kartici Sustav, a e-poštom
 // stiže osobama koje su na ovom računalu spremile lozinku sandučića.
 func pokreniNadzorDiska(ctx context.Context, dbPath, arhivaPut, podaci, paketi string, ime func() string,
 	posalji func(ctx context.Context, predmet, tekst string) (int, error)) *disk.Nadzor {

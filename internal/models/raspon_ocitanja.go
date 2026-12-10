@@ -189,13 +189,13 @@ func razinaIzvan(polje string, v *int, kota bool) *IzvanRaspona {
 	}
 	if polje == PoljeKota {
 		return &IzvanRaspona{Polje: polje, Opis: cijeliHR(*v) + " cm n. m.",
-			poruka: fmt.Sprintf("kota %s cm n. m. je izvan raspona: program prima od %s do %s cm n. m. Provjerite broj.", cijeliHR(*v), cijeliHR(KotaNajmanjeCm), tisuceHR(KotaNajviseCm))}
+			poruka: fmt.Sprintf("kota %s cm n. m. je izvan raspona: program prima od %s do %s cm n. m. Provjeri broj.", cijeliHR(*v), cijeliHR(KotaNajmanjeCm), tisuceHR(KotaNajviseCm))}
 	}
 	opis := cijeliHR(*v) + " cm"
 	if polje == PoljeNizvodni {
 		opis += " nizvodno"
 	}
-	return &IzvanRaspona{Polje: polje, Opis: opis, poruka: fmt.Sprintf("vodostaj %s cm je izvan raspona: program prima od %s do %s cm. Provjerite broj.", cijeliHR(*v), cijeliHR(VodostajNajmanjeCm), cijeliHR(VodostajNajviseCm))}
+	return &IzvanRaspona{Polje: polje, Opis: opis, poruka: fmt.Sprintf("vodostaj %s cm je izvan raspona: program prima od %s do %s cm. Provjeri broj.", cijeliHR(*v), cijeliHR(VodostajNajmanjeCm), cijeliHR(VodostajNajviseCm))}
 }
 
 // uvjeti su obrnuti da i NaN (koji nije ni manji ni veći) padne
@@ -204,7 +204,7 @@ func temperaturaIzvan(v *float64) *IzvanRaspona {
 		return nil
 	}
 	return &IzvanRaspona{Polje: PoljeTemperatura, Opis: "temperatura " + decimalniHR(*v) + " °C",
-		poruka: fmt.Sprintf("temperatura vode %s °C je izvan raspona: program prima od %s do %s °C. Provjerite broj.", decimalniHR(*v), cijeliHR(int(TemperaturaNajmanjeC)), cijeliHR(int(TemperaturaNajviseC)))}
+		poruka: fmt.Sprintf("temperatura vode %s °C je izvan raspona: program prima od %s do %s °C. Provjeri broj.", decimalniHR(*v), cijeliHR(int(TemperaturaNajmanjeC)), cijeliHR(int(TemperaturaNajviseC)))}
 }
 
 func protokIzvan(v *float64) *IzvanRaspona {
@@ -212,7 +212,7 @@ func protokIzvan(v *float64) *IzvanRaspona {
 		return nil
 	}
 	return &IzvanRaspona{Polje: PoljeProtok, Opis: "protok " + decimalniHR(*v) + " m³/s",
-		poruka: fmt.Sprintf("protok %s m³/s je izvan raspona: program prima od 0 do %s m³/s. Provjerite broj.", decimalniHR(*v), tisuceHR(int(ProtokNajviseM3s)))}
+		poruka: fmt.Sprintf("protok %s m³/s je izvan raspona: program prima od 0 do %s m³/s. Provjeri broj.", decimalniHR(*v), tisuceHR(int(ProtokNajviseM3s)))}
 }
 
 func kisaIzvan(v *float64) *IzvanRaspona {
@@ -220,7 +220,7 @@ func kisaIzvan(v *float64) *IzvanRaspona {
 		return nil
 	}
 	return &IzvanRaspona{Polje: PoljeKisa, Opis: "oborina " + decimalniHR(*v) + " mm",
-		poruka: fmt.Sprintf("oborina %s mm je izvan raspona: program prima od 0 do %s mm. Provjerite broj.", decimalniHR(*v), cijeliHR(int(KisaNajviseMm)))}
+		poruka: fmt.Sprintf("oborina %s mm je izvan raspona: program prima od 0 do %s mm. Provjeri broj.", decimalniHR(*v), cijeliHR(int(KisaNajviseMm)))}
 }
 
 func opisVremena(kad time.Time) string {
@@ -257,6 +257,13 @@ type OdbacenaVrijednost struct {
 	Opis        string    `json:"opis"`        // vrijednost s jedinicom
 	Izvor       string    `json:"izvor"`       // podrijetlo očitanja (Origin)
 	Zabiljezeno time.Time `json:"zabiljezeno"` // kad ju je čvor odbacio
+	// Vrijednost, Ispravak i Ocitanje ima samo trag ispravka preuzetih
+	// očitanja (PoljeIspravak*): stara vrijednost kao broj, oznaka potvrde i
+	// očitanje, da se ispravak može vratiti. Stariji program ih ne zna, ali
+	// ih razmjenom čuva i prosljeđuje.
+	Vrijednost *float64 `json:"vrijednost,omitempty"`
+	Ispravak   string   `json:"ispravak,omitempty"`
+	Ocitanje   string   `json:"ocitanje,omitempty"`
 }
 
 // OdbaceneVrijednosti pretvara ono što je provjera odbacila u zapise za

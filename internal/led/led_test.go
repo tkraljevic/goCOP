@@ -30,27 +30,27 @@ func niz(od time.Time, temp ...float64) []Dan {
 
 func dan(g int, m time.Month, d int) time.Time { return time.Date(g, m, d, 0, 0, 0, 0, zagreb) }
 
-// Batina, zima 2025./26.: srednje dnevne temperature (ERA5 i prognoza) iz
-// tablice „pojava leda”, od 26. 12. 2025. do 28. 1. 2026. Tablica je za
-// 22. 1. imala −47,5 i 13. 1. −29,4; 25. 1. zatopljenje od +4,5 °C vraća
-// zbroj na nulu.
-var batina2026 = []float64{
-	2.3, 1.1, 2.1, 0.4, -0.3, -1.1, 2.0, 5.3, 0.8, // 26. 12. – 3. 1.
-	-0.3, -1.4, -2.1, -3.0, -5.6, -5.0, -2.2, -5.2, -4.6, // 4. – 12. 1.
-	0.7, 1.6, -0.7, 0.9, -0.2, -3.8, -2.9, -3.0, -5.0, -2.5, // 13. – 22. 1.
-	0.5, 2.5, 4.5, 5.5, 4.0, 5.0, // 23. – 28. 1.
+// Izmišljena zima: srednje dnevne temperature od 26. 12. 2025. do 28. 1.
+// 2026., složene za pravila zbrajanja. Zbroj počinje 4. 1., do 13. 1. naraste
+// na 27,3, a 14. 1. (+2,3) ga ne mijenja. Najviši je 22. 1. (52,6), a dva
+// dana zaredom s +2 °C ili više (24. i 25. 1.) vraćaju ga na nulu.
+var zima2026 = []float64{
+	3.4, 1.8, 0.6, 1.2, -0.8, -2.4, 1.3, 3.6, 2.7, // 26. 12. – 3. 1.
+	-1.2, -2.6, -4.1, -6.3, -3.5, -1.9, -0.7, 1.4, -2.2, // 4. – 12. 1.
+	-4.8, 2.3, 0.9, -1.6, -3.3, -4.4, -6.0, -2.8, -0.5, -6.7, // 13. – 22. 1.
+	1.7, 3.1, 2.4, 4.6, 3.9, 5.2, // 23. – 28. 1.
 }
 
-func TestFDDBatina2026(t *testing.T) {
-	d := niz(dan(2025, time.December, 26), batina2026...)
+func TestFDDZima2026(t *testing.T) {
+	d := niz(dan(2025, time.December, 26), zima2026...)
 	f := FDD(d)
 	ocekivano := map[time.Time]float64{
 		dan(2026, time.January, 3):  0,
-		dan(2026, time.January, 4):  0.3,
-		dan(2026, time.January, 13): 29.4,
-		dan(2026, time.January, 14): 29.4,
-		dan(2026, time.January, 22): 47.5,
-		dan(2026, time.January, 24): 47.5,
+		dan(2026, time.January, 4):  1.2,
+		dan(2026, time.January, 13): 27.3,
+		dan(2026, time.January, 14): 27.3,
+		dan(2026, time.January, 22): 52.6,
+		dan(2026, time.January, 24): 52.6,
 		dan(2026, time.January, 25): 0,
 	}
 	for i, x := range d {
@@ -96,7 +96,7 @@ func TestRazrediIRecenice(t *testing.T) {
 		po   Postaja
 		fdd  float64
 		want int
-	}{{dunav, 0, 0}, {dunav, 9.9, 0}, {dunav, 10, 1}, {dunav, 24.9, 1}, {dunav, 47.5, 2}, {dunav, 60, 3}, {dunav, 100, 4},
+	}{{dunav, 0, 0}, {dunav, 9.9, 0}, {dunav, 10, 1}, {dunav, 24.9, 1}, {dunav, 41.0, 2}, {dunav, 60, 3}, {dunav, 100, 4},
 		{drava, 14.9, 0}, {drava, 15, 1}, {drava, 46.5, 2}, {drava, 70, 3}, {drava, 99.9, 3}, {drava, 130, 4}} {
 		if got := s.po.Razred(s.fdd); got != s.want {
 			t.Errorf("%s FDD %v: razred %d, želim %d", s.po.Kod, s.fdd, got, s.want)
@@ -154,7 +154,7 @@ func TestDnevneTemperature(t *testing.T) {
 
 func TestIzracunaj(t *testing.T) {
 	p := ZadanePostavke()
-	batina := niz(dan(2025, time.December, 26), batina2026...)
+	batina := niz(dan(2025, time.December, 26), zima2026...)
 	temperature := map[string][]Dan{"batina": batina, "mohacs": batina}
 	st := Izracunaj(p, temperature, dan(2026, time.January, 18))
 	if len(st) != len(p.Postaje) {
@@ -171,11 +171,11 @@ func TestIzracunaj(t *testing.T) {
 			v = s
 		}
 	}
-	if !b.Ima || math.Abs(b.FDD-34.1) > 0.05 || b.Razred != 2 || b.PLed != .45 || b.PLedostaj != .03 {
+	if !b.Ima || math.Abs(b.FDD-36.6) > 0.05 || b.Razred != 2 || b.PLed != .45 || b.PLedostaj != .03 {
 		t.Errorf("Batina 18. 1.: %+v", b)
 	}
-	if math.Abs(b.Najvise-47.5) > 0.05 || !b.DanNajvise.Equal(dan(2026, time.January, 22)) {
-		t.Errorf("najviše %.1f %s, želim 47,5 22. 1.", b.Najvise, b.DanNajvise)
+	if math.Abs(b.Najvise-52.6) > 0.05 || !b.DanNajvise.Equal(dan(2026, time.January, 22)) {
+		t.Errorf("najviše %.1f %s, želim 52,6 22. 1.", b.Najvise, b.DanNajvise)
 	}
 	if !b.Motrenje || !b.DanMotrenja.Equal(dan(2026, time.January, 18)) || b.Uzbuna || !b.Hladno || !b.Vazno() {
 		t.Errorf("Batina poruke: %+v", b)
@@ -222,7 +222,7 @@ func TestIzvor(t *testing.T) {
 	sada := time.Date(2026, time.January, 18, 9, 0, 0, 0, zagreb)
 	sati := map[int64]float64{}
 	pocetak := dan(2025, time.December, 26)
-	for i, temp := range batina2026 {
+	for i, temp := range zima2026 {
 		for h := range 24 {
 			sati[pocetak.AddDate(0, 0, i).Add(time.Duration(h)*time.Hour).Unix()/3600] = temp
 		}
@@ -241,7 +241,7 @@ func TestIzvor(t *testing.T) {
 		t.Errorf("čita od %d do %d", od, do)
 	}
 	for _, s := range st {
-		if s.Postaja.Kod == "batina" && (math.Abs(s.FDD-34.1) > 0.05 || !s.Ima) {
+		if s.Postaja.Kod == "batina" && (math.Abs(s.FDD-36.6) > 0.05 || !s.Ima) {
 			t.Errorf("Batina iz izvora: %+v", s)
 		}
 	}
@@ -336,5 +336,27 @@ func TestOtapanje(t *testing.T) {
 	}
 	if s.Put[3].FDD != 0 {
 		t.Errorf("pravila: %.1f, želim 0 nakon +5", s.Put[3].FDD)
+	}
+}
+
+// Topli dani u tablici: prvi dan od +2 °C je „1 od 2”, drugi zaredom vraća
+// zbroj na nulu, a dan od +4 °C odmah. Hladan dan između prekida niz, a
+// topao dan prije početka zbrajanja se ne broji.
+func TestTopliDani(t *testing.T) {
+	dani := niz(dan(2026, time.January, 1), 3, -2, -2, -2, 2.5, -1, 1.96, 2.1, 2.2, -3, -3, -3, 4.5)
+	f, topli := zbroji(dani)
+	zeli := []Topao{NijeTopao, NijeTopao, NijeTopao, NijeTopao, TopaoPrvi, NijeTopao, NijeTopao, TopaoPrvi, TopaoDrugi,
+		NijeTopao, NijeTopao, NijeTopao, TopaoVrlo}
+	for i := range zeli {
+		if topli[i] != zeli[i] {
+			t.Errorf("dan %d (%v °C): %v, želim %v", i+1, dani[i].Temp, topli[i], zeli[i])
+		}
+	}
+	if f[7] != 7 || f[8] != 0 || f[11] != 9 || f[12] != 0 {
+		t.Errorf("zbroj: %v", f)
+	}
+	s := stanjePostaje(ZadanePostavke(), ZadanePostavke().Postaje[2], dani, dani[8].Datum)
+	if s.Put[7].Topao != TopaoPrvi || s.Put[8].Topao != TopaoDrugi {
+		t.Errorf("put ne nosi tople dane: %+v", s.Put[7:9])
 	}
 }

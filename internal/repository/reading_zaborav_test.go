@@ -2,6 +2,9 @@ package repository
 
 import (
 	"context"
+	"database/sql"
+	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -71,6 +74,118 @@ func TestZaboraviJavna(t *testing.T) {
 	// drugi put nema ništa novo: ništa se ne briše ni ne upisuje
 	if iz, err = repo.ZaboraviJavna(ctx, satJavni(4, 0)); err != nil || iz.Obrisano != 0 {
 		t.Errorf("drugo brisanje: %+v, %v", iz, err)
+	}
+}
+
+// Desetminutno očitanje vodostaja briše se samo kad arhiva za njegov puni
+// sat pokazuje vodostaj. Ostaje u satu izdvojenom u niz kvarova i kad arhiva
+// za taj sat ima samo protok ili temperaturu, jer popis poslije ne bi
+// pokazao nijedan vodostaj za taj sat.
+func TestZaboraviJavnaSatBezVodostajaUArhivi(t *testing.T) {
+	repo, arh := bazaSJavnim(t)
+	ctx := context.Background()
+	// 2. 3. u 8 h vodostaj je u nizu kvarova, a protok, temperatura i
+	// vodostaj ispravljen po ručnom ostali su u arhivi (niz ispravljenih ne
+	// prolazi kroz kvarove); 1. 3. u 9 h arhiva ima samo protok. Arhiva je
+	// otvorena samo za čitanje, pa se dopunjuje svojom vezom.
+	upis, err := sql.Open("sqlite", arh.put)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer upis.Close()
+	if _, err := upis.Exec(`INSERT INTO ocitanja VALUES
+		(2, ` + itoa64(satJavni(2, 8).Unix()) + `, 60.5),
+		(4, ` + itoa64(satJavni(2, 8).Unix()) + `, 8),
+		(5, ` + itoa64(satJavni(2, 8).Unix()) + `, 135),
+		(2, ` + itoa64(satJavni(1, 9).Unix()) + `, 50)`); err != nil {
+		t.Fatal(err)
+	}
+	desetMin := func(kad time.Time, minuta int) time.Time { return kad.Add(time.Duration(minuta) * time.Minute) }
+	if _, err := repo.ImportBatch(ctx, []models.Reading{
+		javnoUBazi(satJavni(1, 6), 120, ""),                    // isti vodostaj u arhivi: briše se
+		javnoUBazi(desetMin(satJavni(1, 6), 20), 122, ""),      // puni sat s vodostajem: briše se
+		javnoUBazi(desetMin(satJavni(1, 6), 30), 123, "javio"), // bilješka: ostaje
+		javnoUBazi(desetMin(satJavni(1, 9), 10), 125, ""),      // puni sat samo s protokom: ostaje
+		javnoUBazi(satJavni(2, 8), 135, ""),                    // sat kvara s istim ispravljenim: ostaje
+		javnoUBazi(desetMin(satJavni(2, 8), 10), 133, ""),      // sat kvara s ispravljenim: ostaje
+	}); err != nil {
+		t.Fatal(err)
+	}
+	iz, err := repo.ZaboraviJavna(ctx, satJavni(3, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if iz.Obrisano != 2 || iz.Biljeska != 1 || iz.Kvar != 2 || iz.BezArhive != 1 {
+		t.Errorf("ishod %+v, očekivano obrisano 2, bilješka 1, kvar 2 (2. 3. 8:00 i 8:10), bez arhive 1 (1. 3. 9:10)", iz)
+	}
+	rows, err := repo.db.Query(`SELECT level_cm FROM readings WHERE station_id = ? AND source = ? AND measured_at < ?
+		ORDER BY measured_at`, letvaJavna, models.ReadingSourceImport, satJavni(3, 0))
+	var ostalo []int
+	err = zaRedove(rows, err, func() error {
+		var cm int
+		err := rows.Scan(&cm)
+		ostalo = append(ostalo, cm)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !jednako(ostalo, []int{123, 125, 135, 133}) {
+		t.Errorf("ostala javna očitanja: %v, očekivano 123, 125, 135 i 133", ostalo)
+	}
+
+	// desetminutno očitanje bez vodostaja pokriva svaki puni sat u arhivi
+	samoProtok := map[int64]JavnaVrijednost{satJavni(1, 9).Unix(): {Kad: satJavni(1, 9), Protok: new(float64)}}
+	if !(kandidatZaborava{kad: desetMin(satJavni(1, 9), 10)}).pokriven(samoProtok) {
+		t.Error("desetminutno očitanje bez vodostaja nije pokriveno punim satom s protokom")
+	}
+
+	// izvor koji arhiva drži i izvan punog sata: kvar je na samom trenutku
+	// očitanja, a puni sat ima vodostaj
+	cm, vodostaj := 125, 120.0
+	uKvaru := []kandidatZaborava{{id: "9:05", kad: desetMin(satJavni(1, 9), 5), razina: &cm}}
+	var izK IshodZaborava
+	ids := odluci(uKvaru, map[int64]JavnaVrijednost{satJavni(1, 9).Unix(): {Kad: satJavni(1, 9), Vodostaj: &vodostaj}},
+		map[int64]bool{desetMin(satJavni(1, 9), 5).Unix(): true}, &izK)
+	if len(ids) != 0 || izK.Kvar != 1 {
+		t.Errorf("očitanje izdvojeno u kvarove na svom trenutku: obrisano %v, ishod %+v", ids, izK)
+	}
+}
+
+// Desetminutno očitanje briše se uz svoj puni sat iz arhive, pa ga popis
+// poslije pokazuje i kad tog punog sata u bazi nije bilo: kad razdoblje
+// počinje na desetminutnom i kad ono dobije svoju sekundu unutar već
+// zapisanog vremena.
+func TestZaboraviJavnaPuniSatDesetminutnog(t *testing.T) {
+	repo, _ := bazaSJavnim(t)
+	ctx := context.Background()
+	for _, k := range []struct{ dan, cm, sat int }{
+		{2, 131, 130}, // razdoblje 2. 3. 6:20 – 3. 3. 0 h
+		{1, 121, 120}, // 1. 3. 6:20 je prije zapisanog: razdoblje od jedne sekunde
+	} {
+		if _, err := repo.ImportBatch(ctx, []models.Reading{
+			javnoUBazi(satJavni(k.dan, 6).Add(20*time.Minute), k.cm, ""),
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if iz, err := repo.ZaboraviJavna(ctx, satJavni(3, 0)); err != nil || iz.Obrisano != 1 {
+			t.Fatalf("%d. 3.: %+v, %v", k.dan, iz, err)
+		}
+		sva, err := repo.List(ctx, ReadingFilter{StationID: letvaJavna, From: satJavni(k.dan, 0),
+			To: satJavni(k.dan, 6).Add(30 * time.Minute)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := razine(sva); !jednako(got, []int{k.sat}) {
+			t.Errorf("%d. 3. do 6:30 na popisu: %v, očekivano puni sat %d iz arhive", k.dan, got, k.sat)
+		}
+	}
+	razdoblja, err := repo.Zaboravljeno(ctx, []string{letvaJavna}, time.Time{}, time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(razdoblja) != 2 || !razdoblja[0].Do.Equal(satJavni(1, 6).Add(20*time.Minute+time.Second)) {
+		t.Errorf("razdoblja: %+v, očekivano sekunda 1. 3. u 6:20 i 2. 3. 6:20 – 3. 3. 0 h", razdoblja)
 	}
 }
 
@@ -203,5 +318,163 @@ func TestUpisiZaboravProduzuje(t *testing.T) {
 	kraj, err := repo.krajZaborava(ctx, letvaZaborava{stationID: "s-1", origin: "hv"})
 	if err != nil || n != 1 || !kraj.Equal(satJavni(3, 0)) {
 		t.Errorf("%d razdoblja, kraj %v, %v", n, kraj, err)
+	}
+}
+
+// Kad brisanje iz knjige padne, očitanje ostaje u bazi zajedno sa svojim
+// verzijama, pa ga sljedeće brisanje obriše cijelog. Prije je očitanje već
+// bilo obrisano, a verzije su ostale u knjizi zauvijek.
+func TestZaboraviJavnaKnjigaPadneOcitanjeOstaje(t *testing.T) {
+	ctx := context.Background()
+	repo, _ := bazaSJavnim(t)
+	staro := javnoUBazi(satJavni(1, 6), 120, "")
+	// kasnije očitanje u istom kanalu drži najveću verziju, pa verzija
+	// starog nije ona koju granica čuva
+	if _, err := repo.ImportBatch(ctx, []models.Reading{staro, javnoUBazi(satJavni(5, 6), 150, "")}); err != nil {
+		t.Fatal(err)
+	}
+	stanje := func() (ocitanja, verzija int) {
+		t.Helper()
+		if err := repo.db.QueryRow(`SELECT count(*) FROM readings WHERE id = ?`, staro.ID).Scan(&ocitanja); err != nil {
+			t.Fatal(err)
+		}
+		if err := repo.db.QueryRow(`SELECT count(*) FROM record_versions WHERE entity = ? AND entity_id = ?`,
+			EntityReadings, staro.ID).Scan(&verzija); err != nil {
+			t.Fatal(err)
+		}
+		return ocitanja, verzija
+	}
+	if _, err := repo.db.Exec(`CREATE TRIGGER ne_brisi_verzije BEFORE DELETE ON record_versions
+		BEGIN SELECT RAISE(ABORT, 'zauzeto'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.ZaboraviJavna(ctx, satJavni(4, 0)); err == nil {
+		t.Fatal("brisanje iz knjige palo je bez greške")
+	}
+	if o, v := stanje(); o != 1 || v == 0 {
+		t.Fatalf("nakon pada knjige: očitanja %d, verzija %d; očekivano oboje ostaje", o, v)
+	}
+	if _, err := repo.db.Exec(`DROP TRIGGER ne_brisi_verzije`); err != nil {
+		t.Fatal(err)
+	}
+	iz, err := repo.ZaboraviJavna(ctx, satJavni(4, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o, v := stanje(); o != 0 || v != 0 || iz.Obrisano != 1 || iz.Verzija == 0 {
+		t.Errorf("ponovno brisanje: očitanja %d, verzija %d, ishod %+v; očekivano sve obrisano", o, v, iz)
+	}
+}
+
+// Letva s greškom ne zaustavlja ostale: preskoči se, a ostale letve se
+// obrišu. Arhiva se uzima za svaku letvu, pa letva iza zatvorene veze na
+// arhivu dobije novu vezu (gradnja svježe arhive vezu zamjenjuje).
+func TestZaboraviJavnaPreskociLetvuSGreskom(t *testing.T) {
+	ctx := context.Background()
+	repo, arh := bazaSJavnim(t)
+	const druga = "99999999-2222-3333-4444-555555555555"
+	if _, err := repo.db.Exec(`INSERT INTO stations (id, code, name, created_at, updated_at)
+		VALUES (?, 'aljmas', 'Aljmaš', '2026-01-01 00:00:00', '2026-01-01 00:00:00')`, druga); err != nil {
+		t.Fatal(err)
+	}
+	prvo := javnoUBazi(satJavni(1, 6), 120, "")
+	drugo := javnoUBazi(satJavni(1, 6), 80, "")
+	drugo.StationID = druga
+	drugo.ID = db.StableID("reading", druga+"|"+podrijetloJ+":"+satJavni(1, 6).Format(time.RFC3339))
+	if _, err := repo.ImportBatch(ctx, []models.Reading{prvo, drugo}); err != nil {
+		t.Fatal(err)
+	}
+	stara := slozArhivu(t, nil, `CREATE TABLE nizovi (id INTEGER PRIMARY KEY)`)
+	_ = stara.Close()
+	pozivi := 0
+	repo.javna.arhiva = func() *ArhivaRepository {
+		pozivi++
+		if pozivi == 2 { // prva letva (Aljmaš) dobije zatvorenu vezu
+			return stara
+		}
+		return arh
+	}
+	iz, err := repo.ZaboraviJavna(ctx, satJavni(4, 0))
+	if err == nil || !strings.Contains(err.Error(), "aljmas") {
+		t.Fatalf("greška %v, treba javiti letvu aljmas", err)
+	}
+	if iz.Greske != 1 || iz.Obrisano != 1 {
+		t.Errorf("ishod %+v, treba 1 letva s greškom i 1 obrisano (Lipovac)", iz)
+	}
+	var ostala int
+	if err := repo.db.QueryRow(`SELECT count(*) FROM readings WHERE station_id = ?`, druga).Scan(&ostala); err != nil {
+		t.Fatal(err)
+	}
+	if ostala != 1 {
+		t.Errorf("na letvi s greškom ostalo %d očitanja, treba 1", ostala)
+	}
+}
+
+// Otkazano brisanje staje prije sljedeće letve: letva iza otkazivanja se ne
+// dira, a greška kaže da je otkazano.
+func TestZaboraviJavnaOtkazano(t *testing.T) {
+	repo, arh := bazaSJavnim(t)
+	const druga = "99999999-2222-3333-4444-555555555555"
+	if _, err := repo.db.Exec(`INSERT INTO stations (id, code, name, created_at, updated_at)
+		VALUES (?, 'aljmas', 'Aljmaš', '2026-01-01 00:00:00', '2026-01-01 00:00:00')`, druga); err != nil {
+		t.Fatal(err)
+	}
+	drugo := javnoUBazi(satJavni(1, 6), 80, "")
+	drugo.StationID = druga
+	drugo.ID = db.StableID("reading", druga+"|"+podrijetloJ+":"+satJavni(1, 6).Format(time.RFC3339))
+	if _, err := repo.ImportBatch(context.Background(), []models.Reading{javnoUBazi(satJavni(1, 6), 120, ""), drugo}); err != nil {
+		t.Fatal(err)
+	}
+	ctx, otkazi := context.WithCancel(context.Background())
+	defer otkazi()
+	pozivi := 0
+	repo.javna.arhiva = func() *ArhivaRepository {
+		pozivi++
+		if pozivi == 2 { // otkazano dok se obrađuje prva letva (Aljmaš)
+			otkazi()
+		}
+		return arh
+	}
+	iz, err := repo.ZaboraviJavna(ctx, satJavni(4, 0))
+	if !errors.Is(err, context.Canceled) || iz.Obrisano != 0 {
+		t.Errorf("otkazano: %+v, %v", iz, err)
+	}
+	if pozivi != 2 {
+		t.Errorf("arhiva uzeta %d puta, druga letva se nije smjela obraditi", pozivi)
+	}
+}
+
+// U poruci su prve tri letve s greškom, a ostale samo prebrojene.
+func TestSazetakGresaka(t *testing.T) {
+	var greske []error
+	for _, l := range []string{"a", "b", "c", "d", "e"} {
+		greske = append(greske, errors.New(l))
+	}
+	if got := sazetakGresaka(greske).Error(); got != "a\nb\nc\ni još 2 letvi s greškom" {
+		t.Errorf("sažetak %q", got)
+	}
+	if sazetakGresaka(nil) != nil {
+		t.Error("bez grešaka treba nil")
+	}
+}
+
+// Kad arhiva nestane usred brisanja, preostale letve se ne diraju i to nije
+// greška.
+func TestZaboraviJavnaArhivaNestala(t *testing.T) {
+	ctx := context.Background()
+	repo, arh := bazaSJavnim(t)
+	if _, err := repo.ImportBatch(ctx, []models.Reading{javnoUBazi(satJavni(1, 6), 120, "")}); err != nil {
+		t.Fatal(err)
+	}
+	pozivi := 0
+	repo.javna.arhiva = func() *ArhivaRepository {
+		pozivi++
+		if pozivi == 1 {
+			return arh
+		}
+		return nil
+	}
+	if iz, err := repo.ZaboraviJavna(ctx, satJavni(4, 0)); err != nil || iz.Obrisano != 0 || iz.Greske != 0 {
+		t.Errorf("arhiva nestala: %+v, %v", iz, err)
 	}
 }

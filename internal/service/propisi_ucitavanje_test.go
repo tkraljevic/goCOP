@@ -306,7 +306,7 @@ func TestGreskeDohvataDajuRecenice(t *testing.T) {
 		greska error
 		sto    string
 	}{
-		{propisi.ErrNemaAkta, "Narodne novine nemaju akt 201 u NN 12/2026. Provjerite brojeve ili zalijepite poveznicu."},
+		{propisi.ErrNemaAkta, "Narodne novine nemaju akt 201 u NN 12/2026. Provjeri brojeve ili zalijepi poveznicu."},
 		{propisi.ErrNemaTijelaAkta, string(porukaNemaTijela)},
 		{propisi.ErrNijeHTML, string(porukaNemaTijela)},
 		{propisi.ErrPrevelikaStranica, string(porukaPrevelikaStr)},
@@ -381,10 +381,10 @@ func TestSpremiOdbijaAdresu(t *testing.T) {
 	spremiPropise(t, repo, zakonNasipa())
 	pr := pregledTeksta(t, svc, "5/2026", "101", "Plan obrane Primjerova", "Članak 1.\nPlanom se uređuje obrana.")
 	for adresa, sto := range map[string]string{
-		"ucitaj":                 "Adresu „ucitaj” koristi program. Upišite drugu.",
+		"ucitaj":                 "Adresu „ucitaj” koristi program. Upiši drugu.",
 		"Plan Obrane":            string(porukaKrivaAdresa),
-		"zakon-o-cuvanju-nasipa": "Adresu „zakon-o-cuvanju-nasipa” već ima propis „Zakon o čuvanju nasipa”. Upišite drugu.",
-		nnZakona.ID():            "Adresu „" + nnZakona.ID() + "” već ima propis „Zakon o čuvanju nasipa”. Upišite drugu.",
+		"zakon-o-cuvanju-nasipa": "Adresu „zakon-o-cuvanju-nasipa” već ima propis „Zakon o čuvanju nasipa”. Upiši drugu.",
+		nnZakona.ID():            "Adresu „" + nnZakona.ID() + "” već ima propis „Zakon o čuvanju nasipa”. Upiši drugu.",
 	} {
 		if _, err := svc.Spremi(ctx, adminPropisa, upisivac, pr, OdabirPropisa{Adresa: adresa}); err == nil || err.Error() != sto {
 			t.Errorf("%q: %v", adresa, err)

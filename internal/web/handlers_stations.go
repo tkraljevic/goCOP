@@ -390,7 +390,11 @@ func (h *StationsHandler) HandleCreateStationAPI(w http.ResponseWriter, r *http.
 		return
 	}
 	station := form.toStation()
-	if err := h.unesiLetvu(ctx, perms, &station, form.SectionCode); err != nil {
+	err = h.vodotokIzRegistra(ctx, &station, form.WatercourseCode)
+	if err == nil {
+		err = h.unesiLetvu(ctx, perms, &station, form.SectionCode)
+	}
+	if err != nil {
 		if wantsPage(r) {
 			redirectWith(w, r, "/stations/new", "error", err.Error())
 			return
@@ -400,7 +404,7 @@ func (h *StationsHandler) HandleCreateStationAPI(w http.ResponseWriter, r *http.
 	}
 
 	if wantsPage(r) {
-		redirectWith(w, r, "/stations/"+station.ID.String(), "success", "Postaja je upisana u registar.")
+		redirectWith(w, r, "/stations/"+station.ID.String(), "success", "Letva je upisana u registar.")
 		return
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
@@ -426,7 +430,7 @@ func (h *StationsHandler) HandleUpdateStationAPI(w http.ResponseWriter, r *http.
 
 	stationID, err := uuid.Parse(strings.TrimSpace(form.ID))
 	if err != nil {
-		http.Error(w, "Neispravan identifikator postaje", http.StatusBadRequest)
+		http.Error(w, "Neispravan identifikator letve", http.StatusBadRequest)
 		return
 	}
 
@@ -438,7 +442,7 @@ func (h *StationsHandler) HandleUpdateStationAPI(w http.ResponseWriter, r *http.
 		return
 	}
 	if postojeca == nil {
-		http.Error(w, "Postaja ne postoji", http.StatusNotFound)
+		http.Error(w, "Letva ne postoji", http.StatusNotFound)
 		return
 	}
 	// Pravo se provjerava prije javnog popisa i telemetrije: tko ne smije
@@ -519,7 +523,7 @@ func (h *StationsHandler) HandleDeleteStationAPI(w http.ResponseWriter, r *http.
 
 	stationIDs, err := parseStationIDs(r)
 	if err != nil || len(stationIDs) != 1 {
-		http.Error(w, "Neispravan identifikator postaje", http.StatusBadRequest)
+		http.Error(w, "Neispravan identifikator letve", http.StatusBadRequest)
 		return
 	}
 
@@ -529,7 +533,7 @@ func (h *StationsHandler) HandleDeleteStationAPI(w http.ResponseWriter, r *http.
 	}
 
 	if wantsPage(r) {
-		redirectWith(w, r, "/stations", "success", "Postaja je obrisana iz registra; zapis ostaje u povijesti.")
+		redirectWith(w, r, "/stations", "success", "Letva je obrisana iz registra; zapis ostaje u povijesti.")
 		return
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
@@ -610,6 +614,7 @@ type stationForm struct {
 	Code                  string `json:"code"`
 	Name                  string `json:"name"`
 	Watercourse           string `json:"watercourse"`
+	WatercourseCode       string `json:"watercourse_code"` // vodotok iz registra; samo za novu letvu
 	WaterArea             string `json:"water_area"`
 	Stationing            string `json:"stationing"`
 	ZeroDatum             string `json:"zero_datum"`
@@ -683,6 +688,7 @@ func decodeStationForm(r *http.Request) (stationForm, error) {
 	form.Code = r.FormValue("code")
 	form.Name = r.FormValue("name")
 	form.Watercourse = r.FormValue("watercourse")
+	form.WatercourseCode = r.FormValue("watercourse_code")
 	form.WaterArea = r.FormValue("water_area")
 	form.Stationing = r.FormValue("stationing")
 	form.ZeroDatum = r.FormValue("zero_datum")
@@ -844,8 +850,8 @@ func (h *StationsHandler) namjestiTelemetriju(ctx context.Context, st *models.St
 		site, ok := siteIzUnosa(*f.TelemetrijaSite)
 		if !ok {
 			st.TelemetrijaUvoz = false
-			return "Čitanje s telemetrije nije uključeno: poveznica postaje nije prepoznata. " +
-				"Zalijepite adresu postaje kako ju otvara preglednik, npr. https://hdv.voda.hr/#/site/…/latest."
+			return "Čitanje s telemetrije nije uključeno: poveznica letve nije prepoznata. " +
+				"Zalijepi adresu letve kako je otvara preglednik, npr. https://hdv.voda.hr/#/site/…/latest."
 		}
 		st.TelemetrijaSite = site
 	}
@@ -878,11 +884,11 @@ func (h *StationsHandler) namjestiTelemetriju(ctx context.Context, st *models.St
 	if istih > 1 {
 		st.TelemetrijaUvoz = false
 		return "Čitanje s telemetrije nije uključeno: na tom sustavu ima " + strconv.Itoa(istih) +
-			" postaja pod nazivom " + st.Name + ". Zalijepite poveznicu prave postaje u polje Postaja na telemetriji."
+			" letava pod nazivom " + st.Name + ". Zalijepi poveznicu prave letve u polje Letva na telemetriji."
 	}
 	if nasao == nil {
 		st.TelemetrijaUvoz = false
-		return "Čitanje s telemetrije nije uključeno: postaja pod nazivom " + st.Name +
+		return "Čitanje s telemetrije nije uključeno: letva pod nazivom " + st.Name +
 			" ne postoji na tom sustavu ili je ovaj račun ne vidi."
 	}
 	st.TelemetrijaSite, st.TelemetrijaUvoz = nasao.SiteID, true
@@ -935,6 +941,29 @@ func (h *StationsHandler) unesiLetvu(ctx context.Context, perms *models.UserPerm
 	return h.stationService.CreateStation(ctx, perms, st, dionica)
 }
 
+// vodotokIzRegistra veže novu letvu na vodotok iz registra: šifra, naziv
+// vode iz registra i izvor „potvrda operatera”, kao ručni odabir na
+// uređivanju (SetStationWatercourse), ali u istom upisu letve. Bez odabira
+// ostaje upisani naziv.
+func (h *StationsHandler) vodotokIzRegistra(ctx context.Context, st *models.Station, code string) error {
+	code = strings.TrimSpace(code)
+	if code == "" {
+		return nil
+	}
+	if h.watercourseService == nil {
+		return fmt.Errorf("registar vodotoka nije dostupan, pa letva nije upisana; upiši samo naziv vode")
+	}
+	water, err := h.watercourseService.GetWatercourse(ctx, code)
+	if err != nil {
+		return err
+	}
+	if water == nil {
+		return fmt.Errorf("vodotoka %q nema u registru, pa letva nije upisana; odaberi vodotok s popisa", code)
+	}
+	st.WatercourseCode, st.Watercourse, st.WatercourseSource = water.Code, water.Name, models.WatercourseFromOperator
+	return nil
+}
+
 // spremiLetvu provjeri adresu javne stranice, pa spremi izmjenu letve
 func (h *StationsHandler) spremiLetvu(ctx context.Context, perms *models.UserPermissions, st, stara *models.Station) error {
 	if err := provjeriJavnuAdresu(*st, stara); err != nil {
@@ -958,7 +987,7 @@ func provjeriJavnuAdresu(nova models.Station, stara *models.Station) error {
 		return nil
 	}
 	return fmt.Errorf("preuzimanje nije uključeno: tu adresu ne zna pročitati nijedna poznata stranica vodostaja; " +
-		"upišite adresu stranice postaje kako ju otvara preglednik")
+		"upiši adresu stranice letve kako je otvara preglednik")
 }
 
 // dopuniJavnuAdresu dopisuje sektor u adresu javne postaje kad ga nema:
@@ -1091,7 +1120,7 @@ func errBadJSON(err error) error {
 }
 
 func errBadStationID(value string) error {
-	return fmt.Errorf("neispravan identifikator postaje: %s", value)
+	return fmt.Errorf("neispravan identifikator letve: %s", value)
 }
 
 // parseZeroDatumHistory čita promjene kote nule iz obrasca. Redak bez kote i

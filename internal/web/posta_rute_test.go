@@ -167,7 +167,7 @@ func TestSlanjeNaZnanjeKrozRute(t *testing.T) {
 		return mustUnescape(zovi(r).Header().Get("Location"))
 	}
 	// prije upisa lozinke novo pismo odmah kaže da neće otići (plan, novo ponašanje 3)
-	if w := zovi(httptest.NewRequest(http.MethodGet, "/posta/novo", nil)); !strings.Contains(w.Body.String(), "Prije slanja upišite lozinku e-pošte") {
+	if w := zovi(httptest.NewRequest(http.MethodGet, "/posta/novo", nil)); !strings.Contains(w.Body.String(), "Prije slanja upiši lozinku e-pošte") {
 		t.Error("novo pismo bez lozinke e-pošte mora upozoriti prije pisanja")
 	}
 	if w := zovi(httptest.NewRequest(http.MethodGet, "/administracija/posta", nil)); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "Ispitaj poslužitelj") {
@@ -213,7 +213,7 @@ func TestSlanjeNaZnanjeKrozRute(t *testing.T) {
 	if err := aktiRepo.SaveAkt(ctx, a); err != nil {
 		t.Fatal(err)
 	}
-	if s := stranica(id); !strings.Contains(s, "upišite lozinku e-pošte") || !strings.Contains(s, "Općina bez adrese") {
+	if s := stranica(id); !strings.Contains(s, "upiši lozinku e-pošte") || !strings.Contains(s, "Općina bez adrese") {
 		t.Fatalf("stranica prije lozinke:\n%s", s)
 	}
 	karticaSlanja(t, stranica(id), false)
@@ -244,8 +244,14 @@ func TestSlanjeNaZnanjeKrozRute(t *testing.T) {
 
 	// slanje: jedna adresa je odbijena
 	srv.Odbij = []string{"nema@primjer.hr"}
+	// probno pismo koje poslužitelj ne primi nije uspjeh
+	srv.Odbij = []string{"voditelj@voda.hr"}
+	if loc := post("/akti/"+id+"/posalji", url.Values{"proba": {"1"}}); !strings.Contains(loc, "error=") || !strings.Contains(mustUnescape(loc), "nije poslano") {
+		t.Fatalf("odbijeno probno slanje: %s", loc)
+	}
+	srv.Odbij = []string{"nema@primjer.hr"}
 	// probno slanje ide samo pošiljatelju, ma što bilo označeno
-	if loc := post("/akti/"+id+"/posalji", url.Values{"adresa": {"osjecko-baranjska@policija.hr"}, "proba": {"1"}}); !strings.Contains(loc, "samo vama") {
+	if loc := post("/akti/"+id+"/posalji", url.Values{"adresa": {"osjecko-baranjska@policija.hr"}, "proba": {"1"}}); !strings.Contains(mustUnescape(loc), "samo tebi") {
 		t.Fatalf("probno slanje: %s", loc)
 	}
 	if prim := srv.Poruke(); len(prim) != 1 || prim[0].Za != "voditelj@voda.hr" {
@@ -295,13 +301,17 @@ func TestSlanjeNaZnanjeKrozRute(t *testing.T) {
 	if loc := post("/akti/"+id+"/posalji", url.Values{"adresa": {"nema@primjer.hr"}}); !strings.Contains(loc, "success") {
 		t.Fatalf("ponovno slanje: %s", loc)
 	}
-	adresati, _, _ := akti.AdresatiAkta(ctx, a)
+	adresati, _, _, err := akti.AdresatiAkta(ctx, a)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, x := range adresati {
 		if !x.Poslano() {
 			t.Errorf("%s nije označena kao poslana", x.Adresa)
 		}
 	}
 	slanjeAktaBezIzvornika(t, ctx, baza, aktiRepo, id, srv, zovi, stranica)
+	slanjeKadSeZapisiNeCitaju(t, ctx, baza, aktiRepo, id, stranica)
 	nePrimaNista(t, ctx, aktiRepo, akti, id, srv, post, stranica)
 
 	// Sandučić: pisma s privitcima, ugrađenim slikama i mapama
@@ -428,7 +438,7 @@ func TestSlanjeNaZnanjeKrozRute(t *testing.T) {
 	if wO.Code != http.StatusUnprocessableEntity || wO.Header().Get("Location") != "" {
 		t.Fatalf("odbijeno pismo mora ostati na obrascu: %d %s", wO.Code, wO.Header().Get("Location"))
 	}
-	for _, want := range []string{`value="kolega@voda.hr"`, `value="RE: Obavijest"`, `value="&lt;p&gt;Dugo pisani &lt;b&gt;odgovor&lt;/b&gt;.&lt;/p&gt;"`, `value="&lt;sig-1@voda.hr&gt;"`, `name="nacin" value="odgovori"`, "privitke odaberite ponovno: zapisnik.pdf"} {
+	for _, want := range []string{`value="kolega@voda.hr"`, `value="RE: Obavijest"`, `value="&lt;p&gt;Dugo pisani &lt;b&gt;odgovor&lt;/b&gt;.&lt;/p&gt;"`, `value="&lt;sig-1@voda.hr&gt;"`, `name="nacin" value="odgovori"`, "privitke odaberi ponovno: zapisnik.pdf"} {
 		if !strings.Contains(vraceno, want) {
 			t.Errorf("odbijeno pismo izgubilo je %s", want)
 		}
@@ -549,7 +559,7 @@ func TestSlanjeNaZnanjeKrozRute(t *testing.T) {
 	if err := akti.ObrisiRacunPoste(ctx, voditelj); err != nil {
 		t.Fatal(err)
 	}
-	if w := zovi(httptest.NewRequest(http.MethodGet, "/posta", nil)); !strings.Contains(w.Body.String(), "upišite lozinku e-pošte") {
+	if w := zovi(httptest.NewRequest(http.MethodGet, "/posta", nil)); !strings.Contains(w.Body.String(), "upiši lozinku e-pošte") {
 		t.Error("bez lozinke sandučić mora tražiti upis")
 	}
 
@@ -567,7 +577,7 @@ func TestSlanjeNaZnanjeKrozRute(t *testing.T) {
 		t.Fatalf("traženje u adresaru:\n%.800s", w.Body.String())
 	}
 	// bez sektora se usporedba ne pokreće: svi odjednom preopterete poslužitelj
-	if loc := post("/users/exchange/usporedi", url.Values{}); !strings.Contains(loc, "Odaberite sektor") || strings.Contains(loc, "rezultat=") {
+	if loc := post("/users/exchange/usporedi", url.Values{}); !strings.Contains(loc, "Odaberi sektor") || strings.Contains(loc, "rezultat=") {
 		t.Errorf("usporedba bez sektora: %s", loc)
 	}
 	// stotine upita adresaru ne pokreće poveznica: GET samo pokazuje stranicu
@@ -620,7 +630,7 @@ func TestSlanjeNaZnanjeKrozRute(t *testing.T) {
 	ja := voditelj.ID.String()
 	loc = post("/users/exchange", url.Values{"sektor": {"B"}, "p": {ja + "|email", ja + "|mobile_phone"},
 		"v_" + ja + "_email": {"napadac@voda.hr"}, "v_" + ja + "_mobile_phone": {"099 555 6666"}})
-	if !strings.Contains(loc, "error=") || !strings.Contains(loc, "Svoju adresu e-pošte ne mijenjate iz adresara") {
+	if !strings.Contains(loc, "error=") || !strings.Contains(loc, "Svoju adresu e-pošte ne mijenjaš iz adresara") {
 		t.Errorf("vlastita adresa iz adresara: %s", loc)
 	}
 	if v, _ := users.GetUserByID(voditelj.ID); v.Email != "voditelj@voda.hr" || v.MobilePhone != "099-555-6666" {
@@ -648,7 +658,7 @@ func TestSlanjeNaZnanjeKrozRute(t *testing.T) {
 		t.Errorf("brisanje lozinke e-pošte: %s", loc)
 	}
 	// bez lozinke probno pismo ne ide, a poruka kaže zašto
-	if loc := post("/administracija/posta/proba", nil); !strings.Contains(loc, "Probno pismo nije poslano: upišite lozinku e-pošte") {
+	if loc := post("/administracija/posta/proba", nil); !strings.Contains(loc, "Probno pismo nije poslano: upiši lozinku e-pošte") {
 		t.Errorf("probno pismo bez lozinke: %s", loc)
 	}
 	if n := 0; baza.QueryRow(`SELECT COUNT(*) FROM posta_racuni`).Scan(&n) != nil || n != 0 {

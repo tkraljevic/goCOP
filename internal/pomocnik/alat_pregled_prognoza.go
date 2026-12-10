@@ -3,7 +3,9 @@ package pomocnik
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"gocop/internal/models"
@@ -19,16 +21,13 @@ type LetvaUIzdanju struct {
 func alatGetForecastsSummary(iz IzvoriPrognoze) Alat {
 	return Alat{
 		Ime: "get_forecasts_summary",
-		Opis: "Pregled izdanja prognoze za sve letve odjednom, kao tablica stranice Prognoze: tko je i kad izdao, " +
-			"za svaku letvu sada i vrijednost na zaslonu za 24, 48, 72 i 96 h (raspon, model, stadij), vrh vala, " +
-			"što je upitno i iz koje je inačice računata, te letve bez prognoze. Napomene i upozorenja izdanja su " +
-			"jednom na vrhu (notes). Po izboru samo jedna voda, sektor ili branjeno područje; kad se pita za jednu " +
-			"rijeku, zadaj vodu. Za jutarnji pregled; pojedinosti jedne letve (satni lanac, dnevni model) daje " +
-			"get_forecast. Zadano zadnje izdanje.",
+		Opis: "Zovi za prognozu više letava odjednom: cijelo izdanje, jednu vodu, sektor ili područje. Za jednu " +
+			"letvu podrobno get_forecast, ne get_forecast letvu po letvu. threshold_reached je prag letve koji " +
+			"prognoza doseže, nije proglašena obrana; proglašenu daje get_defense_status. peak s passed: true je vrh " +
+			"koji je već prošao.",
 		Modul: models.ModuleReadings, SamoCita: true,
-		Ulaz: json.RawMessage(`{"type":"object","properties":{` + filtriLetava + `,` +
-			`"issued_at":{"type":"string","description":"sat izdanja, npr. 2026-03-10T07:00 (naše vrijeme); ` +
-			`zadano zadnje izdanje, a sat bez izdanja daje najbliže ranije"}},"additionalProperties":false}`),
+		Ulaz: json.RawMessage(`{"type":"object","properties":{` + filtriLetava + `,` + ulazIzdanja +
+			`},"additionalProperties":false}`),
 		Izvedi: iz.getForecastsSummary,
 	}
 }
@@ -39,28 +38,56 @@ type upitPregleda struct {
 	IssuedAt string `json:"issued_at"`
 }
 
-// OdgovorPregledaPrognoza je odgovor alata get_forecasts_summary
+// OdgovorPregledaPrognoza je odgovor alata get_forecasts_summary. Termini
+// zaslona isti su za sve letve, pa stoje jednom (Terms), a letve po vodama
+// (svaka voda jednom, letve redom kao na stranici), sa sažetim vrijednostima
+// (sazeto.go). Model po terminu daje samo get_forecast: u pregledu bi uz
+// svaku letvu zauzeo četvrtinu odgovora.
 type OdgovorPregledaPrognoza struct {
 	Issue IzdanjeJa `json:"issue"`
 	// Notes su napomene izdanja za letve u odgovoru, svaka jednom
-	Notes           []NapomenaJa      `json:"notes,omitempty"`
-	Total           int               `json:"total"`
-	Stations        []PrognozaUkratko `json:"stations"`
-	WithoutForecast []LetvaBezJa      `json:"stations_without_forecast"`
+	Notes           []NapomenaJa     `json:"notes,omitempty"`
+	HowToRead       string           `json:"how_to_read"`
+	Terms           []TerminPregleda `json:"terms"`
+	Total           int              `json:"total"`
+	Waters          []VodaPregleda   `json:"waters"`
+	WithoutForecast []LetvaBezJa     `json:"stations_without_forecast"`
+	Note            string           `json:"note,omitempty"` // napomena uz prazan popis ili izostavljene raspone
+}
+
+// TerminPregleda je termin zaslona: oznaka i sat
+type TerminPregleda struct {
+	Label string    `json:"label"`
+	At    time.Time `json:"at"`
+}
+
+// VodaPregleda su letve jedne vode
+type VodaPregleda struct {
+	Water    string            `json:"water"`
+	Stations []PrognozaUkratko `json:"stations"`
 }
 
 // PrognozaUkratko je jedna letva u pregledu izdanja
 type PrognozaUkratko struct {
-	Station      LetvaKratko `json:"station"`
-	ComputesIn   string      `json:"computes_in,omitempty"`
-	NotConnected string      `json:"not_connected,omitempty"`
-	NowLevelCm   *float64    `json:"now_level_cm,omitempty"`
-	NowFlowM3s   *float64    `json:"now_flow_m3s,omitempty"`
-	Screen       []TerminJa  `json:"screen"`
-	Peak         *TerminJa   `json:"peak,omitempty"`
-	Doubtful     []string    `json:"doubtful,omitempty"`
-	Variant      string      `json:"variant,omitempty"`
+	Name          string     `json:"name"`
+	ComputesIn    string     `json:"computes_in,omitempty"` // samo protok; vodostaj je zadan
+	NotConnected  string     `json:"not_connected,omitempty"`
+	NowLevelCm    *float64   `json:"now_level_cm,omitempty"`
+	NowMeasuredAt *time.Time `json:"now_measured_at,omitempty"`
+	ComputedNowCm *float64   `json:"computed_now_cm,omitempty"`
+	NowFlowM3s    *float64   `json:"now_flow_m3s,omitempty"`
+	Screen        redom      `json:"screen"`
+	Threshold     string     `json:"threshold_reached,omitempty"`
+	Peak          string     `json:"peak,omitempty"`
+	Doubtful      []string   `json:"doubtful,omitempty"`
+	Variant       string     `json:"variant,omitempty"`
 }
+
+// kakoCitatiPregled kaže modelu kako čitati sažete vrijednosti
+const kakoCitatiPregled = "Letve su po vodama, redom kao na stranici Prognoze. screen je vodostaj u cm u " +
+	"terminima iz terms, u zagradi pojas nesigurnosti (nije najniži ni najviši vodostaj). now_level_cm je mjerenje; letva koja u satu izdanja još nije " +
+	"izmjerena ima now_measured_at i computed_now_cm (izračunato, nije mjerenje). peak je vrh vala na zaslonu. " +
+	"Za model kojim je termin računat, protok, satni lanac i dnevni model jedne letve zovi get_forecast."
 
 // getForecastsSummary: izdanje za sve letve koje prolaze filtre, redom kao na
 // stranici Prognoze
@@ -81,23 +108,81 @@ func (iz IzvoriPrognoze) getForecastsSummary(ctx context.Context, _ Korisnik, ul
 	if err != nil {
 		return nil, err
 	}
-	out := OdgovorPregledaPrognoza{Stations: []PrognozaUkratko{}, WithoutForecast: []LetvaBezJa{}}
+	out := OdgovorPregledaPrognoza{HowToRead: kakoCitatiPregled, Terms: []TerminPregleda{}, Waters: []VodaPregleda{},
+		WithoutForecast: []LetvaBezJa{}}
+	sada := iz.sada()
 	var napomene []Napomena
-	for i, x := range sve {
-		if i == 0 {
-			out.Issue = izdanjeJa(x.Izdanje.Izdanje)
-			out.WithoutForecast = bezPrognozeFiltrirano(x.Izdanje.BezPrognoze, letve, u.filtarLetava)
-		}
+	var ukratko []PrognozaUkratko
+	var vode []string
+	if len(sve) > 0 {
+		out.zaglavlje(sve[0].Izdanje, letve, u.filtarLetava)
+	}
+	for _, x := range sve {
 		l, ima := letve[x.Letva]
 		if !ima || !u.prolazi(l) {
 			continue
 		}
-		out.Stations = append(out.Stations, prognozaUkratko(prognozaLetve{st: &l.st, izd: x.Izdanje}))
+		p := prognozaUkratko(prognozaLetve{st: &l.st, izd: x.Izdanje, sada: sada})
+		ukratko, vode = append(ukratko, p), append(vode, l.st.Watercourse)
 		napomene = dodajNapomene(napomene, x.Izdanje.Napomene)
 	}
-	out.Total = len(out.Stations)
+	out.Waters = poVodama(ukratko, vode)
+	out.Total = len(ukratko)
 	out.Notes = napomenePregleda(napomene)
+	out.Note = napomenaPraznog(out.Total, savjetFiltra)
+	staniURazgovor(&out)
 	return out, nil
+}
+
+// staniURazgovor skida raspone kad pregled ni sažet ne stane u razgovor
+func staniURazgovor(out *OdgovorPregledaPrognoza) {
+	if znakova(out) > NajviseZnakovaSazetog {
+		bezRaspona(out)
+	}
+}
+
+// zaglavlje upisuje izdanje, termine i letve bez prognoze, iz prve letve
+// izdanja (isto je za sve)
+func (out *OdgovorPregledaPrognoza) zaglavlje(izd IzdanjeLetve, letve map[string]letvaUzSazetak, f filtarLetava) {
+	out.Issue = izdanjeJa(izd.Izdanje)
+	out.WithoutForecast = bezPrognozeFiltrirano(izd.BezPrognoze, letve, f)
+	for _, h := range dosezi {
+		out.Terms = append(out.Terms, TerminPregleda{Label: fmt.Sprintf("+%d h", h),
+			At: izd.Izdano.Add(time.Duration(h) * time.Hour).In(models.Zagreb)})
+	}
+}
+
+// poVodama slaže letve po vodi: svaka voda jednom, redom prve letve, a
+// letve u njoj redom kao na stranici
+func poVodama(letve []PrognozaUkratko, vode []string) []VodaPregleda {
+	out := []VodaPregleda{}
+	mjesto := map[string]int{}
+	for i, l := range letve {
+		k, ima := mjesto[vode[i]]
+		if !ima {
+			k = len(out)
+			mjesto[vode[i]] = k
+			out = append(out, VodaPregleda{Water: vode[i]})
+		}
+		out[k].Stations = append(out[k].Stations, l)
+	}
+	return out
+}
+
+// bezRaspona skida raspone kad odgovor ni sažet ne stane u razgovor; model to
+// dozna iz note
+func bezRaspona(out *OdgovorPregledaPrognoza) {
+	for _, v := range out.Waters {
+		for i := range v.Stations {
+			for k, p := range v.Stations[i].Screen {
+				if s, ok := p.v.(string); ok {
+					v.Stations[i].Screen[k].v = strings.SplitN(s, " (", 2)[0]
+				}
+			}
+		}
+	}
+	out.Note = strings.TrimSpace(out.Note + " Pojasi nesigurnosti su izostavljeni da odgovor stane; za pojas letve " +
+		"pozovi get_forecast ili suzi upit (water, sector).")
 }
 
 // letveIzdanja su letve registra po šifri, sa sektorima i područjima preko
@@ -135,9 +220,28 @@ func bezPrognozeFiltrirano(n []LetvaBezPrognoze, letve map[string]letvaUzSazetak
 // prognozaUkratko je letva izdanja kako stoji u retku tablice
 func prognozaUkratko(p prognozaLetve) PrognozaUkratko {
 	izd := p.izd
-	return PrognozaUkratko{Station: letvaKratko(*p.st), ComputesIn: izd.Racuna, NotConnected: izd.Nepovezana,
-		NowLevelCm: zaokruzeno(izd.SadaCm), NowFlowM3s: zaokruzeno(izd.SadaQ), Screen: p.zaslon(), Peak: p.vrh(),
-		Doubtful: izd.Upitno, Variant: izd.Rezerva}
+	out := PrognozaUkratko{Name: p.st.Name, NotConnected: izd.Nepovezana,
+		NowLevelCm: zaokruzeno(izd.SadaCm), NowMeasuredAt: uNasem(izd.SadaKad), ComputedNowCm: zaokruzeno(izd.SadaRacun),
+		NowFlowM3s: zaokruzeno(izd.SadaQ), Screen: redom{}, Doubtful: izd.Upitno, Variant: izd.Rezerva}
+	if izd.Racuna == "protok" {
+		out.ComputesIn = izd.Racuna
+	}
+	zaslon := p.zaslon()
+	oznake, pragovi := make([]string, len(zaslon)), make([]string, len(zaslon))
+	for i, t := range zaslon {
+		oznake[i], pragovi[i] = t.Label, t.ThresholdReached
+		if t.LevelCm != nil {
+			out.Screen = append(out.Screen, parRedom{t.Label, vrijednostSRasponom(*t.LevelCm, t.Low, t.High)})
+		}
+	}
+	out.Threshold = spojiOznake(oznake, pragovi)
+	if v := p.vrh(); v != nil && v.LevelCm != nil {
+		out.Peak = vrijednostSRasponom(*v.LevelCm, v.Low, v.High) + " cm, " + kadRijecima(v.At, p.sada)
+		if v.Passed {
+			out.Peak = "prošao: " + out.Peak
+		}
+	}
+	return out
 }
 
 // napomenePregleda: napomene za odgovor, bez polja kad ih nema

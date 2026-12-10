@@ -20,6 +20,10 @@ type TockaPuta struct {
 	// ga pravila vrate na nulu; do danas je jednak FDD-u. Siva crta na
 	// grafikonu.
 	Otapanje float64
+	// Voda je jutarnja temperatura vode toga dana; nil kad je nema.
+	Voda *Voda
+	// Topao kaže je li dan brojen kao topao i vraća li zbroj na nulu.
+	Topao Topao
 }
 
 // Stanje je procjena leda na postaji za danas.
@@ -45,6 +49,9 @@ type Stanje struct {
 	// Hladno: u prognozi je barem jedan dan ispod nule.
 	Hladno bool
 	Put    []TockaPuta
+	// Voda je zadnja temperatura vode do danas, najviše od jučer; nil kad
+	// je nema. Zbroj ne mijenja.
+	Voda *Voda
 }
 
 // Izracunaj procjenjuje led za svaku postaju iz srednjih dnevnih
@@ -64,7 +71,7 @@ func stanjePostaje(p Postavke, po Postaja, dani []Dan, danas time.Time) Stanje {
 	if i < 0 {
 		return s
 	}
-	f := FDD(dani)
+	f, topli := zbroji(dani)
 	s.Ima, s.Dan, s.FDD = true, dani[i].Datum, f[i]
 	s.Razred = po.Razred(s.FDD)
 	if !po.Uzvodna {
@@ -74,7 +81,8 @@ func stanjePostaje(p Postavke, po Postaja, dani []Dan, danas time.Time) Stanje {
 	s.DanMotrenja, s.Motrenje = prviDoseg(dani, f, i, p.DanaMotrenja, p.PragMotrenja)
 	s.Uzbuna = s.Najvise >= p.PragUzbune
 	s.Hladno = hladnoUPrognozi(dani, i)
-	s.Put = put(dani, f, i)
+	s.Put = put(dani, f, topli, i)
+	s.Voda = zadnjaVoda(dani, i)
 	return s
 }
 
@@ -121,7 +129,7 @@ func hladnoUPrognozi(dani []Dan, i int) bool {
 }
 
 // put su zbrojevi svih dana, za grafikon; danas je dan i.
-func put(dani []Dan, f []float64, i int) []TockaPuta {
+func put(dani []Dan, f []float64, topli []Topao, i int) []TockaPuta {
 	out := make([]TockaPuta, len(dani))
 	o := 0.0
 	for j, d := range dani {
@@ -130,7 +138,8 @@ func put(dani []Dan, f []float64, i int) []TockaPuta {
 		} else {
 			o = math.Max(0, o-d.Temp)
 		}
-		out[j] = TockaPuta{Datum: d.Datum, FDD: f[j], Temp: d.Temp, Prognoza: d.Prognoza, Otapanje: math.Round(o*10) / 10}
+		out[j] = TockaPuta{Datum: d.Datum, FDD: f[j], Temp: d.Temp, Prognoza: d.Prognoza, Otapanje: math.Round(o*10) / 10,
+			Voda: d.Voda, Topao: topli[j]}
 	}
 	return out
 }

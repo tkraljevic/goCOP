@@ -40,17 +40,20 @@ const (
 // Greške ključeva
 var (
 	ErrNemaKljuca       = errors.New("ključ ne postoji ili je opozvan")
-	ErrImeKljuca        = fmt.Errorf("upišite ime ključa, najviše %d znakova", NajviseZnakovaImena)
-	ErrPrevisheKljuceva = fmt.Errorf("imate već %d ključeva; opozovite one koje više ne koristite", NajviseKljuceva)
+	ErrImeKljuca        = fmt.Errorf("upiši ime ključa, najviše %d znakova", NajviseZnakovaImena)
+	ErrPrevisheKljuceva = fmt.Errorf("imaš već %d ključeva; opozovi one koje više ne koristiš", NajviseKljuceva)
 )
 
-// KljucPomocnika je jedan ključ u popisu: bez samog ključa i bez sažetka
+// KljucPomocnika je jedan ključ u popisu: bez samog ključa i bez sažetka.
+// Upis: ključ smije zvati alate za upis na /mcp (uključuje ga korisnik u
+// Profilu, zadano je isključeno).
 type KljucPomocnika struct {
 	ID             string
 	KorisnikID     string
 	Ime            string
 	Izraden        time.Time
 	ZadnjaUpotreba *time.Time
+	Upis           bool
 }
 
 // Kljucevi su osobni ključevi pomoćnika u bazi čvora (gocop.db)
@@ -124,7 +127,7 @@ func (k *Kljucevi) Izradi(ctx context.Context, korisnikID, ime string) (string, 
 
 // Popis su ključevi korisnika koji nisu opozvani, najnoviji prvi
 func (k *Kljucevi) Popis(ctx context.Context, korisnikID string) ([]KljucPomocnika, error) {
-	rows, err := k.db.QueryContext(ctx, `SELECT id, korisnik_id, ime, izraden, zadnja_upotreba
+	rows, err := k.db.QueryContext(ctx, `SELECT id, korisnik_id, ime, izraden, zadnja_upotreba, upis
 		FROM pomocnik_kljucevi WHERE korisnik_id = ? AND opozvan IS NULL
 		ORDER BY izraden DESC, id`, korisnikID)
 	if err != nil {
@@ -135,7 +138,7 @@ func (k *Kljucevi) Popis(ctx context.Context, korisnikID string) ([]KljucPomocni
 	for rows.Next() {
 		var kp KljucPomocnika
 		var zadnja sql.NullTime
-		if err := rows.Scan(&kp.ID, &kp.KorisnikID, &kp.Ime, &kp.Izraden, &zadnja); err != nil {
+		if err := rows.Scan(&kp.ID, &kp.KorisnikID, &kp.Ime, &kp.Izraden, &zadnja, &kp.Upis); err != nil {
 			return nil, err
 		}
 		if zadnja.Valid {
@@ -160,6 +163,21 @@ func (k *Kljucevi) Opozovi(ctx context.Context, korisnikID, id string) error {
 	return err
 }
 
+// PostaviUpis uključuje ili isključuje upis na vlastitom ključu; tuđi ili
+// opozvan ključ je ErrNemaKljuca
+func (k *Kljucevi) PostaviUpis(ctx context.Context, korisnikID, id string, upis bool) error {
+	res, err := k.db.ExecContext(ctx, `UPDATE pomocnik_kljucevi SET upis = ?
+		WHERE id = ? AND korisnik_id = ? AND opozvan IS NULL`, upis, id, korisnikID)
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err == nil && n == 0 {
+		return ErrNemaKljuca
+	}
+	return err
+}
+
 // Provjeri traži ključ koji nije opozvan i vraća korisnika i ključ.
 // Neispravan, nepoznat ili opozvan ključ je ErrNemaKljuca.
 func (k *Kljucevi) Provjeri(ctx context.Context, tajna string) (KljucPomocnika, error) {
@@ -167,8 +185,8 @@ func (k *Kljucevi) Provjeri(ctx context.Context, tajna string) (KljucPomocnika, 
 		return KljucPomocnika{}, ErrNemaKljuca
 	}
 	var kp KljucPomocnika
-	err := k.db.QueryRowContext(ctx, `SELECT id, korisnik_id, ime, izraden FROM pomocnik_kljucevi
-		WHERE sazetak = ? AND opozvan IS NULL`, sazetakKljuca(tajna)).Scan(&kp.ID, &kp.KorisnikID, &kp.Ime, &kp.Izraden)
+	err := k.db.QueryRowContext(ctx, `SELECT id, korisnik_id, ime, izraden, upis FROM pomocnik_kljucevi
+		WHERE sazetak = ? AND opozvan IS NULL`, sazetakKljuca(tajna)).Scan(&kp.ID, &kp.KorisnikID, &kp.Ime, &kp.Izraden, &kp.Upis)
 	if errors.Is(err, sql.ErrNoRows) {
 		return KljucPomocnika{}, ErrNemaKljuca
 	}

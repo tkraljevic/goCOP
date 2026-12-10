@@ -2121,7 +2121,7 @@ textarea {
 .rows-return .return-row { margin-bottom: 0.4rem; }
 .rows-zero .zero-row { display: grid; gap: 0.4rem; grid-template-columns: var(--cols); align-items: center; margin-bottom: 0.4rem; }
 .rows-zero .rows-head { display: grid; gap: 0.4rem; grid-template-columns: var(--cols); }
-.rows-obj { --cols: minmax(8.5rem, 1fr) minmax(12rem, 3fr) minmax(11rem, 2fr) minmax(10rem, 2fr) 2.25rem; }
+.rows-obj { --cols: minmax(8.5rem, 1fr) minmax(12rem, 3fr) minmax(11rem, 2fr) minmax(10rem, 2fr) 2.25rem 2.25rem; }
 /* Ograde uz nizove: izvor i veličina su kratki, datumi fiksni, a tekst je ono
    zbog čega se redak i upisuje — njemu ide sve što pretekne. */
 .rows-ograda { container-type: inline-size; --cols: 8rem 7rem 8.5rem 8.5rem 5rem 5rem minmax(14rem, 3fr) 2.25rem; }
@@ -5073,8 +5073,11 @@ table.akt-poveznice { margin-top: 0.75rem; }
    boji faze, „moguće” isprekidanim obrubom faze, tuđa prognoza tirkizno.
    Raspon stoji uz brojku, ali sitnije: on je ograda, a ne podatak. Doseg na
    kojem prognoza ne pobjeđuje postojanost blijedi. */
-.prog-zaglavlje { display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 4px 16px; margin: 0 0 16px; }
-.prog-izdanje { flex: 1 1 0; min-width: 0; }
+/* Izdanje ne smije biti uže od 24rem: na srednjoj širini radnje inače
+   uzmu pola reda, a izdanje se stisne u uski stupac. Tada radnje prelaze
+   ispod, kao na mobitelu. */
+.prog-zaglavlje { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; margin: 0 0 16px; }
+.prog-izdanje { flex: 1 1 24rem; min-width: 0; }
 .prog-radnje { flex: 0 0 auto; }
 .prog-izdanje p { margin: 0; }
 .prog-izdano { font-size: 0.875rem; line-height: 20px; color: var(--md-sys-color-on-surface, var(--text)); }
@@ -5085,6 +5088,7 @@ table.akt-poveznice { margin-top: 0.75rem; }
 .prog-radnje .btn-link { color: var(--md-sys-color-primary, var(--primary)); }
 @media (max-width: 839px) {
   .prog-zaglavlje { flex-direction: column; align-items: flex-start; }
+  .prog-izdanje { flex: 0 0 auto; }
   .prog-radnje { margin: 0 0 0 -12px; }
 }
 .prog-traka {
@@ -5492,6 +5496,16 @@ details.letva-ploca.prog-sklop { padding-left: 20px; }
 .snijeg-naslov .rac-cip { font-size: 0.75rem; font-weight: 500; }
 .snijeg-tablica .snijeg-proba-red { grid-template-columns: minmax(0, 1.4fr) repeat(6, minmax(0, 1fr)) minmax(120px, 1.1fr); gap: 8px; }
 .snijeg-proba-red .snijeg-greska { grid-column: 2 / 8; color: var(--md-sys-color-on-surface-variant); }
+.snijeg-tablica .snijeg-pojas-red { grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.6fr) repeat(4, minmax(0, 1fr)) minmax(120px, 1.1fr); gap: 8px; }
+.snijeg-podnaslov { margin: 20px 0 4px; font-size: 1rem; font-weight: 500; }
+.snijeg-gradijent { display: flex; flex-direction: column; gap: 4px; }
+.snijeg-gradijent > .snijeg-podnaslov { margin: 4px 0 0; font-size: 0.875rem; }
+.snijeg-gradijent > small { display: block; font-size: 0.75rem; line-height: 1.4; color: var(--md-sys-color-on-surface-variant); }
+.snijeg-gradijent-polja { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px 16px; margin-top: 8px; }
+.snijeg-gradijent-polje { display: flex; flex-direction: column; gap: 4px; min-width: 0; margin: 0; }
+.snijeg-gradijent-sliv { font-size: 0.8125rem; color: var(--md-sys-color-on-surface-variant); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.snijeg-gradijent-sliv b { color: var(--md-sys-color-on-surface); font-weight: 500; }
+.snijeg-gradijent-polje .snijeg-unos { min-height: 40px; }
 .snijeg-razlog { width: 520px; max-width: 100%; }
 /* Postavke: Led (sezona): dan i mjesec u jednom polju */
 .led-sezona-unos select { flex: 1 1 auto; min-width: 0; min-height: 46px; padding: 0 4px; border: 0; background: none; font-size: 1rem;
@@ -5505,6 +5519,10 @@ details.letva-ploca.prog-sklop { padding-left: 20px; }
   .snijeg-proba-red > :last-child { grid-column: 1 / -1; }
   .snijeg-proba-red > [data-naslov]::before { content: attr(data-naslov); display: block; font-size: 0.75rem; color: var(--md-sys-color-on-surface-variant); }
   .snijeg-proba-red .snijeg-greska { grid-column: 1 / -1; }
+  .snijeg-tablica .snijeg-pojas-red { grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 8px 12px; }
+  .snijeg-pojas-red > :first-child, .snijeg-pojas-red > :last-child { grid-column: 1 / -1; }
+  .snijeg-pojas-red > :first-child { font-weight: 500; }
+  .snijeg-pojas-red > [data-naslov]::before { content: attr(data-naslov); display: block; font-size: 0.75rem; color: var(--md-sys-color-on-surface-variant); }
 }
 /* Model prognoze po crtežu 13b · 1 · Izbor vodotoka i što fali */
 .mod-mreza { display: grid; grid-template-columns: minmax(0, 380px) minmax(0, 1fr); gap: 16px; align-items: start; margin-top: 16px; }

@@ -285,10 +285,10 @@ func TestUvozOcitanjaOdbijeniSlucajevi(t *testing.T) {
 	}{
 		"bez prava": {func() *httptest.ResponseRecorder {
 			return p.datoteka(t, "stranac", put, "a.csv", "id;vrijeme;vodostaj_cm\n", nil)
-		}, "Nemate pravo mijenjati očitanja ove letve"},
+		}, "Nemaš pravo mijenjati očitanja ove letve"},
 		"bez datoteke": {func() *httptest.ResponseRecorder {
 			return p.datoteka(t, "dežurni", put, "", "", map[string]string{"x": "1"})
-		}, "Odaberite datoteku"},
+		}, "Odaberi datoteku"},
 		"nije obrazac s datotekom": {func() *httptest.ResponseRecorder {
 			return p.obrazac("dežurni", put, url.Values{"x": {"1"}})
 		}, "Datoteka nije primljena: "},
@@ -373,7 +373,7 @@ func TestPotvrdaIspravkaOcitanja(t *testing.T) {
 	}
 	putanja, poruka := porukaPreusmjerenja(t, p.obrazac("vodočuvar", put, forma), "success")
 	if putanja != "/readings/station/"+p.letva.ID.String()+"/uvoz-izvoz" ||
-		poruka != "Ispravljeno 1 očitanje, obrisano 1 očitanje. Svaka izmjena stoji u knjizi verzija s vašim imenom." {
+		poruka != "Ispravljeno 1 očitanje, obrisano 1 očitanje. Svaka izmjena stoji u knjizi verzija s tvojim imenom." {
 		t.Errorf("potvrda: %s %q", putanja, poruka)
 	}
 	nakon, err := p.ocitanja.Get(ctx, krivo.ID)
@@ -426,7 +426,7 @@ func TestPotvrdaIspravkaPoPravuRetka(t *testing.T) {
 		"obrisi":   {"", "da", ""},
 	}
 	_, poruka := porukaPreusmjerenja(t, p.obrazac("dežurni", "/readings/station/"+p.letva.ID.String()+"/ocitanja/potvrdi", forma), "success")
-	if poruka != "Ispravljeno 1 očitanje. Svaka izmjena stoji u knjizi verzija s vašim imenom. 2 retka nisu prošla: nemate pravo brisati ovo očitanje" {
+	if poruka != "Ispravljeno 1 očitanje. Svaka izmjena stoji u knjizi verzija s tvojim imenom. 2 retka nisu prošla: nemaš pravo brisati ovo očitanje" {
 		t.Errorf("poruka: %q", poruka)
 	}
 	if rd, err := p.ocitanja.Get(context.Background(), tudje.ID); err != nil || rd == nil {
@@ -439,7 +439,7 @@ func TestPotvrdaIspravkaPoPravuRetka(t *testing.T) {
 	// tko ne upisuje na letvu ne dolazi do upisa
 	p.dodajStranca(t)
 	_, poruka = porukaPreusmjerenja(t, p.obrazac("stranac", "/readings/station/"+p.letva.ID.String()+"/ocitanja/potvrdi", forma), "error")
-	if poruka != "Nemate pravo mijenjati očitanja ove letve" {
+	if poruka != "Nemaš pravo mijenjati očitanja ove letve" {
 		t.Errorf("bez prava: %q", poruka)
 	}
 	if w := p.obrazac("dežurni", "/readings/station/"+uuid.NewString()+"/ocitanja/potvrdi", forma); w.Code != http.StatusNotFound {
@@ -484,7 +484,7 @@ func TestCitanjeOcitanjaGreskePoStupcu(t *testing.T) {
 		"%s;2014-03-02 07:00;-118;12,5;;":                              "nizvodni vodostaj: vodostaj se vodi u punim centimetrima: 12,5",
 		"%s;2014-03-02 07:00;-118;;topla;":                             "temperatura: ",
 		"%s;2014-03-02 07:00;-118;;;mnogo":                             "protok: ",
-		"%s;2014-03-02 07:00;;;;":                                      "očitanje bez vodostaja, temperature i protoka — za brisanje upišite „da“ u stupac obrisi",
+		"%s;2014-03-02 07:00;;;;":                                      "očitanje bez vodostaja, temperature i protoka — za brisanje upiši „da“ u stupac obrisi",
 		"%s;2014-03-02 07:00;-118;3;7,25;231,5":                        "-",
 		"%s;2014-03-02 07:00;-118;;;":                                  "=",
 		"%s;2014-03-02 07:00;-118":                                     "=", // kratak redak: ostali stupci su prazni

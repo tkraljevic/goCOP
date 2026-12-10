@@ -18,6 +18,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"log"
 	"math"
 	"sort"
 	"strings"
@@ -72,6 +73,17 @@ func (p Prijenos) U(izvori []float64) float64 {
 		v += p.Koef[i+1] * x
 	}
 	return v
+}
+
+// sirina je pola širine raspona prenesene vrijednosti: polovine raspona
+// izvora kroz nagibe odnosa i rasap odnosa za udio UdioURasponu.
+func (p Prijenos) sirina(polovine []float64) float64 {
+	z := math.Sqrt2 * math.Erfinv(UdioURasponu)
+	s := 0.0
+	for i, h := range polovine {
+		s += math.Abs(p.Koef[i+1]) * h
+	}
+	return math.Sqrt(s*s + z*z*p.Rasap*p.Rasap)
 }
 
 // Opis je rečenica za karticu: odakle se prenosi i koliko odnos drži.
@@ -240,28 +252,74 @@ func rijesi(a [][]float64, b []float64) ([]float64, error) {
 	return out, nil
 }
 
-// prijenosi drži naučene odnose jednom na dan, kao dnevni modeli.
+// prijenosi drži naučene odnose do kraja zagrebačkog dana, kao dnevni
+// modeli. Letva čiji se odnos nije dao naučiti (npr. arhiva je bila zauzeta)
+// pokušava se opet idući sat; dosad je ostajala bez prognoze do ponoći po
+// UTC-u.
 var prijenosi struct {
 	sync.Mutex
-	dan    string
-	odnosi map[string]Prijenos
+	dan    string              // zagrebački dan učenja
+	sat    int64               // sat zadnjeg učenja: neuspjelo se ponavlja tek idući sat
+	odnosi map[string]Prijenos // naučeni; letve kojih nema nisu se dale naučiti
+	// javljeno je, po letvi, dan i greška koja je zadnja otišla u dnevnik:
+	// ista greška ide jednom na dan, iako se učenje ponavlja svaki sat.
+	javljeno map[string]string
 }
+
+// sadaPrijenosa je sat po kojem se zna dan i sat učenja odnosa; testovi ga
+// pomiču. Odvojen je od sadaUcenja, koji broji traženja dnevnih modela.
+var sadaPrijenosa = time.Now
 
 func (o *Osvjezivac) prijenosiZaDanas(ctx context.Context) map[string]Prijenos {
 	prijenosi.Lock()
 	defer prijenosi.Unlock()
-	dan := time.Now().UTC().Format("2006-01-02")
-	if prijenosi.dan == dan {
+	sada := sadaPrijenosa()
+	dan, sat := danUcenja(sada), sada.Unix()/3600
+	if prijenosi.dan != dan {
+		prijenosi.dan, prijenosi.odnosi = dan, nil
+	} else if prijenosi.sat == sat {
 		return prijenosi.odnosi
 	}
+	prijenosi.sat = sat
+	// Mapa je nova, jer staru još čita tko ju je dobio prošli put.
 	odnosi := map[string]Prijenos{}
 	for _, pl := range PreneseneLetve {
-		if p, err := NamjestiPrijenos(ctx, o.Arhiva, o.Ocitanja, pl.Letva, pl.Izvori, time.Now()); err == nil {
-			odnosi[pl.Letva] = p
-		}
+		nauciPrijenos(ctx, o, odnosi, dan, sada, pl.Letva, pl.Izvori)
 	}
-	prijenosi.dan, prijenosi.odnosi = dan, odnosi
+	for _, u := range UnatragLetve {
+		nauciPrijenos(ctx, o, odnosi, dan, sada, u.Letva, []string{u.Izvor})
+	}
+	prijenosi.odnosi = odnosi
 	return odnosi
+}
+
+// nauciPrijenos stavlja u odnosi odnos letve naučen danas, ili ga uči sada.
+// Zove se pod bravom prijenosi.
+func nauciPrijenos(ctx context.Context, o *Osvjezivac, odnosi map[string]Prijenos, dan string, sada time.Time, letva string, izvori []string) {
+	if p, ima := prijenosi.odnosi[letva]; ima {
+		odnosi[letva] = p
+		return
+	}
+	p, err := NamjestiPrijenos(ctx, o.Arhiva, o.Ocitanja, letva, izvori, sada)
+	if err != nil {
+		javiPrijenos(dan, letva, err)
+		return
+	}
+	odnosi[letva] = p
+}
+
+// javiPrijenos zapisuje u dnevnik zašto se odnos letve nije dao naučiti, istu
+// grešku jednom na dan. Zove se pod bravom prijenosi.
+func javiPrijenos(dan, letva string, err error) {
+	z := dan + " " + err.Error()
+	if prijenosi.javljeno[letva] == z {
+		return
+	}
+	if prijenosi.javljeno == nil {
+		prijenosi.javljeno = map[string]string{}
+	}
+	prijenosi.javljeno[letva] = z
+	log.Printf("prenesena prognoza: %v; pokušava se opet idući sat", err)
 }
 
 // PrijenosiZaDanas vraća naučene odnose, za opis na stranici.
@@ -303,18 +361,7 @@ func (o *Osvjezivac) prenesene(ctx context.Context, ishod *Ishod, od time.Time) 
 		}
 		dnevne[d.Letva][d.Dan] = d
 	}
-	mjereno := func(letva string) (float64, bool) {
-		n, err := o.ucitajNiz(ctx, Izvor{Letva: letva, Velicina: "vodostaj"}, od)
-		if err != nil {
-			return 0, false
-		}
-		z, ima := n.ZadnjiSatDo(sada)
-		if !ima || sada-z > ZaostatakVrha {
-			return 0, false
-		}
-		return n.U(z)
-	}
-	z := math.Sqrt2 * math.Erfinv(UdioURasponu) // raspon od UdioURasponu u jedinicama rasapa
+	mjereno := func(letva string) (float64, bool) { return o.mjerenoDo(ctx, letva, sada, od, true) }
 	var izdane []Izdana
 	var dnevneOut []DnevnaIzdana
 	izbor := map[string]Izbor{}
@@ -341,13 +388,6 @@ func (o *Osvjezivac) prenesene(ctx context.Context, ishod *Ishod, od time.Time) 
 			izdane = append(izdane, Izdana{Letva: pl.Letva, Velicina: "vodostaj", Izdano: sada, Ciljni: sada,
 				Vrijednost: vt, Dolje: vt, Gore: vt, Model: o.Model})
 		}
-		sirina := func(polovine []float64) float64 {
-			s := 0.0
-			for i, h := range polovine {
-				s += math.Abs(p.Koef[i+1]) * h
-			}
-			return math.Sqrt(s*s + z*z*p.Rasap*p.Rasap)
-		}
 		// Satno: sati u kojima svi izvori imaju prognozu.
 		if prvi := satne[pl.Izvori[0]]; prvi != nil {
 			for ciljni := range prvi {
@@ -366,7 +406,7 @@ func (o *Osvjezivac) prenesene(ctx context.Context, ishod *Ishod, od time.Time) 
 					continue
 				}
 				c := p.U(v) + pomak
-				w := sirina(h)
+				w := p.sirina(h)
 				izdane = append(izdane, Izdana{Letva: pl.Letva, Velicina: "vodostaj", Izdano: sada, Ciljni: ciljni,
 					Vrijednost: c, Dolje: c - w, Gore: c + w, Model: o.Model})
 			}
@@ -389,7 +429,7 @@ func (o *Osvjezivac) prenesene(ctx context.Context, ishod *Ishod, od time.Time) 
 					continue
 				}
 				c := p.U(v) + pomak
-				w := sirina(h)
+				w := p.sirina(h)
 				dnevneOut = append(dnevneOut, DnevnaIzdana{Letva: pl.Letva, Izdano: d0.Izdano, Dan: dan, Ciljni: d0.Ciljni,
 					Vrijednost: c, Dolje: c - w, Gore: c + w, Model: d0.Model})
 			}

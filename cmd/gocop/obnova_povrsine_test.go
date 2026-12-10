@@ -74,3 +74,50 @@ func TestObnovaPovrsineIdePriPokretanju(t *testing.T) {
 		t.Errorf("greška obnove nije u dnevniku:\n%s", zapis.String())
 	}
 }
+
+// Pri pokretanju dnevnik kaže koliko je obnova površine trajala i koliko
+// očitanja ima više verzija: ispravljeno očitanje broji se, neispravljeno ne.
+// Greška baze ne zaustavlja pokretanje, nego ide u dnevnik.
+func TestObnovaPriPokretanjuJavljaTrajanjeIBroj(t *testing.T) {
+	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "obnova.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	rec := ledger.New(baza, "cop-proba")
+	repository.SetReadingHistoryPolicy(repository.ReadingHistoryPolicy{})
+	ocitanja := repository.NewReadingRepository(baza, rec)
+	for i, cm := range []int{140, 150} {
+		rd := &models.Reading{StationID: "letva-proba", MeasuredAt: time.Now().UTC().Add(-time.Duration(i+1) * time.Hour), LevelCm: &cm,
+			Source: models.ReadingSourceManual}
+		if err := ocitanja.Create(ctx, rd); err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			ispravak := cm + 2
+			rd.LevelCm = &ispravak
+			if err := ocitanja.Update(ctx, rd); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+
+	var zapis bytes.Buffer
+	stari := log.Writer()
+	log.SetOutput(&zapis)
+	t.Cleanup(func() { log.SetOutput(stari) })
+
+	obnovaPriPokretanju(ctx, baza, rec)
+	if !strings.Contains(zapis.String(), "Obnova površine pri pokretanju: zadnja verzija ") ||
+		!strings.Contains(zapis.String(), "(od toga 1 očitanja)") {
+		t.Errorf("dnevnik ne kaže trajanje i broj očitanja s više verzija:\n%s", zapis.String())
+	}
+
+	// baza koja se ne da čitati: greške idu u dnevnik, a pokretanje ide dalje
+	zapis.Reset()
+	baza.Close()
+	obnovaPriPokretanju(ctx, baza, rec)
+	if !strings.Contains(zapis.String(), "očitanja s više verzija nisu prebrojena") {
+		t.Errorf("greška brojanja nije u dnevniku:\n%s", zapis.String())
+	}
+}

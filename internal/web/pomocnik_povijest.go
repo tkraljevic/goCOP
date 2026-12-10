@@ -41,7 +41,8 @@ func (p PovijestPomocnika) Povijest(ctx context.Context, st models.Station, u po
 	if a != nil && st.Code != "" {
 		sazetak, _ = a.SazetakZapamcen(ctx, st.Code) // bez arhive povijest je samo iz registra i očitanja, kao na kartici
 	}
-	out := pomocnik.PovijestLetve{Krajnosti: h.krajnostiLetve(ctx, st, sazetak), VisiVrh: visiVrhIzSazetka(sazetak),
+	krajnosti, _ := h.krajnostiLetve(ctx, st, sazetak)
+	out := pomocnik.PovijestLetve{Krajnosti: krajnosti, VisiVrh: visiVrhIzSazetka(sazetak),
 		Sada: zadnjeLetve(ctx, h, a, st)}
 	out.ImaArhive, out.Niz = nizIzSazetka(sazetak)
 	out.Razina = u.Razina
@@ -206,6 +207,7 @@ func (p PrognozePomocnika) Profil(ctx context.Context, voda string, sat time.Tim
 	}
 	h := p.s.prognozeH
 	postaje := h.postaje(ctx)
+	h.sadaMjerenjem(ctx, postaje, letve, izdano)
 	n := h.nizoviIzdanja(ctx, c, izdano, letve, postaje)
 	sada := time.Now()
 	if !sat.IsZero() {
@@ -242,7 +244,8 @@ func profilVodotoka(profili []*UzduzniProfil, voda string) (*UzduzniProfil, erro
 		}
 		imena = append(imena, p.Ime)
 	}
-	return nil, fmt.Errorf("%w %q; profil ima za: %s", pomocnik.ErrNemaProfila, voda, strings.Join(imena, ", "))
+	return nil, fmt.Errorf("%w „%s”. Profil ima za: %s. Za drugu vodu uzmi get_latest_readings.", pomocnik.ErrNemaProfila,
+		voda, strings.Join(imena, ", "))
 }
 
 // letvaUzduznog je letva profila: jutro, nula, uobičajena voda i vrijednost
@@ -250,7 +253,11 @@ func profilVodotoka(profili []*UzduzniProfil, voda string) (*UzduzniProfil, erro
 func letvaUzduznog(l LetvaProfila) pomocnik.LetvaUzduznog {
 	out := pomocnik.LetvaUzduznog{Sifra: l.Letva, Ime: l.Naziv, Rkm: l.Rkm, Akumulacija: l.Akumulacija, JutroCm: l.JutroCm,
 		NulaCm: l.UobicajenoCm, DugiMedijanCm: l.DugiMedijanCm, SrednjakCm: l.SrednjakCm, Razina: l.Razina,
-		Termini: map[int]pomocnik.VrijednostTermina{}}
+		Termini: map[int]pomocnik.VrijednostTermina{}, SadaRacunCm: l.sadaRacun}
+	if !l.sadaKad.IsZero() {
+		kad := l.sadaKad
+		out.SadaKad = &kad
+	}
 	for d, v := range l.Cm {
 		g, ima := l.Granice[d]
 		if !ima {

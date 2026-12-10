@@ -49,7 +49,7 @@
     <p class="desc">Vodostaje s izvora (vodostaji.voda.hr, mađarske, austrijske i ostale letve) dovoljno je da preuzima jedno računalo: očitanja putuju razmjenom. Prognozu izdaje jedno računalo, a njegovo izdanje stiže ostalima; inače dva računala izdaju dvije malo različite prognoze za isti sat.</p>
     {{/* isključivanje uloge traži potvrdu (Odluke (30. 10. 2026.), 13); uključivanje ne */}}
     <form method="POST" action="/settings/uloge" data-potvrda-uloga
-          onsubmit="var p=this.elements.preuzima, i=this.elements.izdaje, x=[]; if (p.defaultChecked && !p.checked) x.push('Preuzima vodostaje s izvora'); if (i.defaultChecked && !i.checked) x.push('Izdaje prognozu'); return !x.length || confirm('Isključiti ulogu ovog čvora (' + x.join(', ') + ')? Ako je u mreži nema nijedan drugi čvor, vodostaji ili prognoza neće se obnavljati.')">
+          onsubmit="var p=this.elements.preuzima, i=this.elements.izdaje, x=[]; if (p.defaultChecked && !p.checked) x.push('Preuzima vodostaje s izvora'); if (i.defaultChecked && !i.checked) x.push('Izdaje prognozu'); return !x.length || confirm('Isključiti ulogu ovog računala (' + x.join(', ') + ')? Ako je u mreži nema nijedno drugo računalo, vodostaji ili prognoza neće se obnavljati.')">
       <label class="uloga-red"><input type="checkbox" name="preuzima" value="1"{{if .Uloge.Preuzima}} checked{{end}}{{if or (not .Permissions.IsGlobalAdmin) .Izvana}} disabled{{end}}>
         <span><b>Preuzima vodostaje s izvora</b><br><span class="muted">svaki sat{{with .Postavke.Vrijednost "vodostaji.minuta_preuzimanja"}}, u {{.}}. minuti{{end}}; računi za HydroView i mobilnu stranicu Hrvatskih voda trebaju samo ovdje</span></span></label>
       <label class="uloga-red"><input type="checkbox" name="izdaje" value="1"{{if .Uloge.Izdaje}} checked{{end}}{{if or (not .Permissions.IsGlobalAdmin) .Izvana}} disabled{{end}}>
@@ -68,10 +68,12 @@
   </div>
   {{end}}
 
+  {{if .Permissions.IsGlobalAdmin}}
   <div class="card">
     <h2>Knjiga verzija</h2>
     <p class="desc">Koliko verzija ima koja vrsta zapisa, sažimanje knjige i povrat prostora na disku su na stranici <a href="/administracija/baza">Održavanje baze</a>.</p>
   </div>
+  {{end}}
 
 </div>
 <div class="rac-stupac">
@@ -97,7 +99,7 @@
       <p class="desc">Na ovoj adresi djelatnici otvaraju goCOP izvan lokalne mreže; to je https adresa tunela.</p>
       {{range .}}<div class="peer-meta"><a class="mono" href="{{.URL}}" rel="noopener">{{.URL}}</a> <span class="muted">· {{.Racunalo}}</span></div>{{end}}
       {{else}}
-      <p class="desc">Nijedno računalo nema https adresu tunela, pa se izvana ne može prijaviti. Dodajte je ispod, kao „https://domena”.</p>
+      <p class="desc">Nijedno računalo nema https adresu tunela, pa se izvana ne može prijaviti. Dodaj je ispod, kao „https://domena”.</p>
       {{end}}
     </div>
     <div class="actions mt-3">
@@ -106,12 +108,12 @@
         {{range .Peers}}<option value="{{.NodeID}}">{{if .Name}}{{.Name}}{{else}}{{.NodeID}}{{end}}</option>{{end}}
       </select>
       <input type="text" id="addr-new" class="form-control" placeholder="domena, IP ili https://domena za tunel" style="max-width:260px;">
-      {{if .Izvana}}<input type="password" id="adresa-lozinka" class="form-control" placeholder="Lozinka vašeg računa" autocomplete="current-password" aria-label="Lozinka vašeg računa" style="max-width:220px;">{{end}}
+      {{if .Izvana}}<input type="password" id="adresa-lozinka" class="form-control" placeholder="Lozinka tvog računa" autocomplete="current-password" aria-label="Lozinka tvog računa" style="max-width:220px;">{{end}}
       <button type="button" class="btn btn-primary" onclick="addAddress()">Dodaj adresu za razmjenu</button>
     </div>
-    {{if .Izvana}}<p class="form-help" style="margin-top:0.4rem;">Stranicu ste otvorili izvana. Izvana se adresa dodaje ili miče samo uz lozinku vašeg računa.</p>{{end}}
+    {{if .Izvana}}<p class="form-help" style="margin-top:0.4rem;">Stranica je otvorena izvana. Izvana se adresa dodaje ili miče samo uz lozinku tvog računa.</p>{{end}}
     <p class="muted" style="margin-top:0.4rem;">Bez porta uzima se port razmjene {{.Ports.Exchange}}; vatrozid ga mora propustiti do računala.
-      Kad se izvana smije samo na web (Cloudflare tunel), upišite web adresu računala, npr. <span class="mono">https://cop.primjer.hr</span>:
+      Kad se izvana smije samo na web (Cloudflare tunel), upiši web adresu računala, npr. <span class="mono">https://cop.primjer.hr</span>:
       razmjena tada ide kroz web sučelje, a unutra je isti šifrirani razgovor s ključevima računala.</p>
     {{end}}
   </div>
@@ -134,11 +136,11 @@
     <div class="mt-3" id="kopija-kljuca">
       <h3>Kopija ključa mreže</h3>
       {{if .Network.DrziKljuc}}
-      <p class="desc">Ako ovo računalo propadne, nitko ne može obnoviti ovlasti za primanje i mreža se za najviše dvije godine raspadne. Spremite šifriranu kopiju ključa na hladni disk, a lozinku kopije zapišite i čuvajte odvojeno od diska. {{if .KopijaKljuca.IsZero}}<b>Kopija još nije spremljena.</b>{{else}}Kopija postoji: zadnji put spremljena ili učitana {{formatDate .KopijaKljuca}}.{{end}} Sprema se samo s ovog računala ili iz lokalne mreže, uz lozinku vašeg računa, a administratori o tome dobiju e-poštu kad je u mreži podešen račun za slanje PIN-a.</p>
+      <p class="desc">Ako ovo računalo propadne, nitko ne može obnoviti ovlasti za primanje i mreža se za najviše dvije godine raspadne. Spremi šifriranu kopiju ključa na hladni disk, a lozinku kopije zapiši i čuvaj odvojeno od diska. {{if .KopijaKljuca.IsZero}}<b>Kopija još nije spremljena.</b>{{else}}Kopija postoji: zadnji put spremljena ili učitana {{formatDate .KopijaKljuca}}.{{end}} Sprema se samo s ovog računala ili iz lokalne mreže, uz lozinku tvog računa, a administratori o tome dobiju e-poštu kad je u mreži podešen račun za slanje PIN-a.</p>
       <div class="actions">
         <input type="password" id="kopija-lozinka" class="form-control" placeholder="Lozinka kopije, najmanje 12 znakova" autocomplete="new-password" style="max-width:280px;">
         <input type="password" id="kopija-lozinka2" class="form-control" placeholder="Lozinka kopije još jednom" autocomplete="new-password" style="max-width:220px;">
-        <input type="password" id="kopija-racun" class="form-control" placeholder="Lozinka vašeg računa" autocomplete="current-password" style="max-width:220px;">
+        <input type="password" id="kopija-racun" class="form-control" placeholder="Lozinka tvog računa" autocomplete="current-password" style="max-width:220px;">
         <button type="button" class="btn btn-secondary" onclick="spremiKopijuKljuca()">Spremi šifriranu kopiju</button>
       </div>
       <p id="kopija-status" class="mt-2"></p>
@@ -155,9 +157,9 @@
     {{end}}
     {{if and .Izvana .Permissions.IsGlobalAdmin}}
     <div class="form-group mt-3 mb-2">
-      <label class="form-label" for="clan-lozinka">Lozinka vašeg računa</label>
+      <label class="form-label" for="clan-lozinka">Lozinka tvog računa</label>
       <input type="password" id="clan-lozinka" class="form-control" autocomplete="current-password" style="max-width:240px;">
-      <div class="form-help">Stranicu ste otvorili izvana. Izvana se članstvo obnavlja i opoziva, a ovlast za primanje daje i oduzima samo uz lozinku vašeg računa.</div>
+      <div class="form-help">Stranica je otvorena izvana. Izvana se članstvo obnavlja i opoziva, a ovlast za primanje daje i oduzima samo uz lozinku tvog računa.</div>
     </div>
     {{end}}
     {{if and .Network.CanAdmit (not .Network.DrziKljuc) .Permissions.IsGlobalAdmin}}
@@ -186,7 +188,7 @@
     {{if and .Network.CanAdmit .Permissions.IsGlobalAdmin}}
     <div class="mt-4" id="daljina-box">
       <h3>Primanje na daljinu</h3>
-      <p class="desc">Za računalo koje nije u istoj lokalnoj mreži (npr. laptop kod kuće): na njemu se pod <b>Postavljanje → Postojeća mreža</b> napravi <b>zahtjev</b> i pošalje vam (npr. e-poštom), a <b>kod za primanje</b> s njegova ekrana čovjek vam pročita telefonom. Ovdje učitajte zahtjev i upišite kod; vraćenu <b>potvrdu</b> ono učita kod sebe.</p>
+      <p class="desc">Za računalo koje nije u istoj lokalnoj mreži (npr. laptop kod kuće): na njemu se pod <b>Postavljanje → Postojeća mreža</b> napravi <b>zahtjev</b> i pošalje ti (npr. e-poštom), a <b>kod za primanje</b> s njegova ekrana čovjek ti pročita telefonom. Ovdje učitaj zahtjev i upiši kod; vraćenu <b>potvrdu</b> ono učita kod sebe.</p>
       <div class="actions">
         <input type="file" id="zahtjev-datoteka" accept=".json,application/json" class="form-control" style="max-width:320px;">
         <button type="button" class="btn btn-secondary" onclick="procitajZahtjev()">Učitaj zahtjev</button>
@@ -194,11 +196,11 @@
       <div id="zahtjev-pregled" style="display:none;" class="mt-2">
         <p class="mb-2">Računalo <b id="zahtjev-cvor" class="mono"></b> <span id="zahtjev-naziv" class="muted"></span> traži primanje u mrežu.</p>
         <div class="form-group mb-2">
-          <label class="form-label" for="zahtjev-kod">Kod za primanje (pročita vam ga telefonom čovjek s tog računala)</label>
+          <label class="form-label" for="zahtjev-kod">Kod za primanje (pročita ti ga telefonom čovjek s tog računala)</label>
           <input type="text" id="zahtjev-kod" class="form-control mono" placeholder="npr. 7KQ4-M2XD" autocomplete="off" style="max-width:220px;">
         </div>
         {{if .Izvana}}<div class="form-group mb-2">
-          <label class="form-label" for="zahtjev-lozinka">Lozinka vašeg računa (izvana se računalo prima samo uz nju)</label>
+          <label class="form-label" for="zahtjev-lozinka">Lozinka tvog računa (izvana se računalo prima samo uz nju)</label>
           <input type="password" id="zahtjev-lozinka" class="form-control" autocomplete="current-password" style="max-width:220px;">
         </div>{{end}}
         {{if .Network.DrziKljuc}}<label style="display:flex; gap:.5rem; align-items:flex-start;" class="mb-2"><input type="checkbox" id="zahtjev-ovlast" style="margin-top:.3rem;"> <span>Daj mu i <b>ovlast za primanje</b> (npr. uredski poslužitelj koji prima uredska računala)</span></label>{{end}}
@@ -216,10 +218,10 @@
     {{if .Permissions.IsGlobalAdmin}}
     <div class="actions">
       <input type="text" id="network-name" class="form-control" placeholder="naziv mreže, npr. Hrvatske vode" style="max-width:300px;">
-      {{if .Izvana}}<input type="password" id="mreza-lozinka" class="form-control" placeholder="Lozinka vašeg računa" autocomplete="current-password" aria-label="Lozinka vašeg računa" style="max-width:220px;">{{end}}
+      {{if .Izvana}}<input type="password" id="mreza-lozinka" class="form-control" placeholder="Lozinka tvog računa" autocomplete="current-password" aria-label="Lozinka tvog računa" style="max-width:220px;">{{end}}
       <button type="button" class="btn btn-primary" onclick="createNetwork()">Osnuj mrežu</button>
     </div>
-    {{if .Izvana}}<p class="form-help" style="margin-top:0.4rem;">Stranicu ste otvorili izvana. Izvana se mreža osniva samo uz lozinku vašeg računa.</p>{{end}}
+    {{if .Izvana}}<p class="form-help" style="margin-top:0.4rem;">Stranica je otvorena izvana. Izvana se mreža osniva samo uz lozinku tvog računa.</p>{{end}}
     {{end}}
     {{end}}
     {{with .Postavke}}{{template "postavkeCvora" (.Dio "mreza")}}{{end}}
@@ -238,15 +240,15 @@
       </div>
       <p id="pair-status" class="muted" style="margin-top:0.6rem;"></p>
       <div id="pair-pending" style="display:none;">
-        <p class="mt-2 mb-0">Čvor <b id="pair-peer-name"></b> (<span id="pair-peer-id" class="mono"></span>) traži uparivanje. Usporedite kod na oba ekrana:</p>
+        <p class="mt-2 mb-0">Računalo <b id="pair-peer-name"></b> (<span id="pair-peer-id" class="mono"></span>) traži uparivanje. Usporedi kod na oba ekrana:</p>
         <div class="sas" id="pair-sas"></div>
         {{if .Network}}<p class="desc" id="pair-otisak">Otisak mreže <span class="mono otisak-mreze">{{.Network.Otisak}}</span>. Na oba računala mora pisati isti otisak{{if .Network.CanAdmit}}; računalo koje tek ulazi u mrežu pokaže ga nakon uparivanja{{end}}.</p>{{end}}
         {{if .Izvana}}<div class="form-group mb-2">
-          <label class="form-label" for="pair-lozinka">Lozinka vašeg računa (izvana se računala uparuju samo uz nju)</label>
+          <label class="form-label" for="pair-lozinka">Lozinka tvog računa (izvana se računala uparuju samo uz nju)</label>
           <input type="password" id="pair-lozinka" class="form-control" autocomplete="current-password" style="max-width:220px;">
         </div>{{end}}
         <div class="actions">
-          <button type="button" class="btn btn-primary" onclick="pairConfirm(true)">Kod se podudara — upari</button>
+          <button type="button" class="btn btn-primary" onclick="pairConfirm(true)">Kod se podudara, upari</button>
           <button type="button" class="btn btn-secondary" onclick="pairConfirm(false)">Odbij</button>
         </div>
       </div>
@@ -264,9 +266,9 @@
       Gumbi Razmijeni sa svima, Razmijeni i Pretraži lokalnu mrežu su na stranici <a href="/sinkronizacija" id="poveznica-stanje-razmjene">Stanje razmjene</a>.</p>
     {{if and .Izvana .Permissions.IsGlobalAdmin .Peers}}
     <div class="form-group mb-2">
-      <label class="form-label" for="cvor-lozinka">Lozinka vašeg računa</label>
+      <label class="form-label" for="cvor-lozinka">Lozinka tvog računa</label>
       <input type="password" id="cvor-lozinka" class="form-control" autocomplete="current-password" style="max-width:240px;">
-      <div class="form-help">Stranicu ste otvorili izvana. Izvana se računalo zaboravlja i označava kao stalno izloženo samo uz lozinku vašeg računa.</div>
+      <div class="form-help">Stranica je otvorena izvana. Izvana se računalo zaboravlja i označava kao stalno izloženo samo uz lozinku tvog računa.</div>
     </div>
     {{end}}
     <div id="peer-list">
@@ -292,7 +294,7 @@
         {{end}}
       </div>
       {{else}}
-      <p class="muted">Još nema poznatih računala. {{if $.Permissions.IsGlobalAdmin}}Prvo računalo uparite gore, pod Uparivanje. Koja se računala javljaju u lokalnoj mreži, pokazuje <a href="/sinkronizacija">Stanje razmjene</a>.{{else}}Računala dodaje administrator.{{end}}</p>
+      <p class="muted">Još nema poznatih računala. {{if $.Permissions.IsGlobalAdmin}}Prvo računalo upari gore, pod Uparivanje. Koja se računala javljaju u lokalnoj mreži, pokazuje <a href="/sinkronizacija">Stanje razmjene</a>.{{else}}Računala dodaje administrator.{{end}}</p>
       {{end}}
     </div>
   </div>
@@ -326,7 +328,7 @@ function showPairStatus(st) {
   const pending = document.getElementById('pair-pending');
   if (!box) return;
   if (st.error) { box.innerHTML = '<span class="err">' + escPronadjeno(st.error) + '</span>'; }
-  else if (st.waiting) { box.textContent = 'Čeka se da drugi čvor nazove ovaj (port ' + {{.Ports.Pair}} + ')…'; }
+  else if (st.waiting) { box.textContent = 'Čeka se da drugo računalo nazove ovo (port ' + {{.Ports.Pair}} + ')…'; }
   else if (!st.pending) { box.textContent = ''; }
   document.getElementById('pair-stop').style.display = st.waiting ? '' : 'none';
   if (st.pending) {
@@ -354,34 +356,34 @@ async function pairStop() {
 }
 async function pairDial() {
   const addr = document.getElementById('pair-addr').value.trim();
-  if (!addr) { alert('Upišite adresu čvora.'); return; }
+  if (!addr) { alert('Upiši adresu računala.'); return; }
   try { showPairStatus(await api('/api/peers/pair/dial', {addr})); } catch (e) { alert(e.message); }
 }
 async function pairConfirm(approved) {
   try {
     const r = await api('/api/peers/pair/confirm', {approved, lozinka_racuna: lozinkaRacuna('pair-lozinka')});
-    alert(r.message || (r.paired ? 'Čvor je uparen.' : 'Uparivanje odbijeno.'));
+    alert(r.message || (r.paired ? 'Računalo je upareno.' : 'Uparivanje odbijeno.'));
     odziv.ponovno();
   } catch (e) { alert(e.message); }
 }
 
 async function createNetwork() {
   const name = document.getElementById('network-name').value.trim();
-  if (!name) { alert('Upišite naziv mreže.'); return; }
-  if (!confirm('Osnovati mrežu "' + name + '"? Ovaj čvor dobiva ključ mreže — čuvajte datoteku data/network-key.')) return;
+  if (!name) { alert('Upiši naziv mreže.'); return; }
+  if (!confirm('Osnovati mrežu "' + name + '"? Ovo računalo dobiva ključ mreže — čuvaj datoteku data/network-key.')) return;
   // nova mreža je prazna: nastavlja se Prvim koracima u Administraciji
   try { await api('/api/network/create', {name, lozinka_racuna: lozinkaRacuna('mreza-lozinka')}); odziv.idi('/administracija#prvi-koraci'); } catch (e) { alert(e.message); }
 }
 
 // pogodjeniPoruka: čvorovi čije članstvo pada s opozivom ovlasti njihova primatelja
 const pogodjeniPoruka = p => (p && p.length) ? '\n\nNjihova članstva više ne vrijede (primio ih je taj primatelj): ' + p.join(', ') +
-  '.\nAko trebaju ostati u mreži, primite ih ponovno.' : '';
+  '.\nAko trebaju ostati u mreži, primi ih ponovno.' : '';
 
 async function revokeMember(node, kljucMreze) {
   const ovlast = kljucMreze
-    ? 'Ako je ovlašteni primatelj, oduzima mu se i ovlast, a time i članstva svih koje je primio.'
+    ? 'Ako je ovlašteni primatelj, oduzima mu se i ovlast, a time i članstva svih koje je primilo.'
     : 'Ovo računalo ne može oduzeti ovlast za primanje. Ako to računalo ima ovlast za primanje, oduzima je samo računalo s ključem mreže.';
-  if (!confirm('Opozvati članstvo čvora "' + node + '"? Od tada mu nitko u mreži ne odgovara na razmjenu. Potvrda ostaje u povijesti.\n\n' + ovlast)) return;
+  if (!confirm('Opozvati članstvo računala "' + node + '"? Od tada mu nitko u mreži ne odgovara na razmjenu. Potvrda ostaje u povijesti.\n\n' + ovlast)) return;
   try {
     const r = await api('/api/network/members/' + encodeURIComponent(node) + '/revoke', {lozinka_racuna: lozinkaRacuna('clan-lozinka')});
     if (r.pogodjeni && r.pogodjeni.length) alert('Članstvo opozvano.' + pogodjeniPoruka(r.pogodjeni));
@@ -400,14 +402,14 @@ async function spremiKopijuKljuca() {
     a.download = r.datoteka;
     document.body.appendChild(a); a.click(); a.remove();
     l1.value = l2.value = racun.value = '';
-    st.innerHTML = 'Kopija <b>' + escPronadjeno(r.datoteka) + '</b> je preuzeta. Spremite je na hladni disk, a lozinku čuvajte odvojeno od diska.';
+    st.innerHTML = 'Kopija <b>' + escPronadjeno(r.datoteka) + '</b> je preuzeta. Spremi je na hladni disk, a lozinku čuvaj odvojeno od diska.';
   } catch (e) { st.innerHTML = '<span class="err">' + escPronadjeno(e.message) + '</span>'; }
 }
 
 async function ucitajKopijuKljuca() {
   const st = document.getElementById('kljuc-status');
   const f = document.getElementById('kljuc-datoteka').files[0];
-  if (!f) { st.innerHTML = '<span class="err">Odaberite datoteku kopije.</span>'; return; }
+  if (!f) { st.innerHTML = '<span class="err">Odaberi datoteku kopije.</span>'; return; }
   try {
     const r = await api('/api/network/kljuc/ucitaj', {kopija: await f.text(), lozinka: document.getElementById('kljuc-lozinka').value});
     st.textContent = r.message;
@@ -424,12 +426,12 @@ async function obnoviClana(node) {
 }
 
 async function izdajOvlast(node) {
-  if (!confirm('Dati čvoru "' + node + '" ovlast za primanje? Moći će primati računala u mrežu bez ključa mreže. Ovlast se može oduzeti; tada prestaju vrijediti i članstva svih koje je primio.')) return;
+  if (!confirm('Dati računalu "' + node + '" ovlast za primanje? Moći će primati računala u mrežu bez ključa mreže. Ovlast se može oduzeti; tada prestaju vrijediti i članstva svih koje je primilo.')) return;
   try { await api('/api/network/members/' + encodeURIComponent(node) + '/ovlast', {lozinka_racuna: lozinkaRacuna('clan-lozinka')}); odziv.ponovno(); } catch (e) { alert(e.message); }
 }
 
 async function opozoviOvlast(node) {
-  if (!confirm('Oduzeti čvoru "' + node + '" ovlast za primanje? Članstva SVIH računala koja je primio prestaju vrijediti.')) return;
+  if (!confirm('Oduzeti računalu "' + node + '" ovlast za primanje? Članstva SVIH računala koja je primilo prestaju vrijediti.')) return;
   try {
     const r = await api('/api/network/members/' + encodeURIComponent(node) + '/ovlast/opozovi', {lozinka_racuna: lozinkaRacuna('clan-lozinka')});
     alert('Ovlast oduzeta.' + pogodjeniPoruka(r.pogodjeni));
@@ -441,7 +443,7 @@ let zahtjevTekst = '';
 async function procitajZahtjev() {
   const ulaz = document.getElementById('zahtjev-datoteka');
   const status = document.getElementById('zahtjev-status');
-  if (!ulaz.files.length) { status.textContent = 'Izaberite datoteku zahtjeva.'; return; }
+  if (!ulaz.files.length) { status.textContent = 'Izaberi datoteku zahtjeva.'; return; }
   try {
     zahtjevTekst = await ulaz.files[0].text();
     const r = await api('/api/network/zahtjev/procitaj', {zahtjev: zahtjevTekst});
@@ -471,14 +473,14 @@ async function primiZahtjev() {
     a.download = r.datoteka;
     document.body.appendChild(a); a.click(); a.remove();
     odustaniZahtjev();
-    status.innerHTML = 'Primljeno. Potvrda <b>' + escPronadjeno(r.datoteka) + '</b> je preuzeta — pošaljite je natrag; ono je učita pod Postavljanje.';
+    status.innerHTML = 'Primljeno. Potvrda <b>' + escPronadjeno(r.datoteka) + '</b> je preuzeta — pošalji je natrag; ono je učita pod Postavljanje.';
   } catch (e) { status.innerHTML = '<span class="err">' + escPronadjeno(e.message) + '</span>'; }
 }
 
 async function addAddress() {
   const node = document.getElementById('addr-node').value;
   const add = document.getElementById('addr-new').value.trim();
-  if (!add) { alert('Upišite domenu ili IP adresu.'); return; }
+  if (!add) { alert('Upiši domenu ili IP adresu.'); return; }
   try { await api('/api/peers/' + encodeURIComponent(node) + '/adrese', {add, lozinka_racuna: lozinkaRacuna('adresa-lozinka')}); odziv.ponovno(); }
   catch (e) { alert(e.message); }
 }
@@ -495,7 +497,7 @@ async function setBootstrap(node, bootstrap) {
 }
 
 async function forgetPeer(node, name) {
-  if (!confirm('Zaboraviti čvor "' + (name || node) + '"? Ostaje u povijesti i može se ponovno upariti.')) return;
+  if (!confirm('Zaboraviti računalo "' + (name || node) + '"? Ostaje u povijesti i može se ponovno upariti.')) return;
   try { await api('/api/peers/' + encodeURIComponent(node) + '/forget', {lozinka_racuna: lozinkaRacuna('cvor-lozinka')}); odziv.ponovno(); }
   catch (e) { alert(e.message); }
 }

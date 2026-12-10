@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"gocop/internal/brisanjekanala"
 	"gocop/internal/db"
 	"gocop/internal/ledger"
 	"gocop/internal/models"
@@ -46,7 +47,7 @@ func slusalica(t *testing.T) net.Listener {
 
 // noviServis je peers.NewService čiji portovi razmjene i uparivanja ostaju
 // otvoreni od izbora do kraja testa (SlusajNa), pa ih nitko drugi ne može
-// uzeti
+// uzeti. Brisanje kanala ima goCOP-ove korake, kao u programu.
 func noviServis(t *testing.T, database *sql.DB, rec *ledger.Recorder, n *peers.Node) *peers.Service {
 	t.Helper()
 	razmjene, uparivanje := slusalica(t), slusalica(t)
@@ -56,6 +57,9 @@ func noviServis(t *testing.T, database *sql.DB, rec *ledger.Recorder, n *peers.N
 		t.Fatal(err)
 	}
 	svc.SlusajNa(razmjene, uparivanje)
+	if err := brisanjekanala.Prijavi(svc); err != nil {
+		t.Fatal(err)
+	}
 	return svc
 }
 

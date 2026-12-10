@@ -29,3 +29,12 @@ func (r *ReadingRepository) ZadnjiLed(ctx context.Context, kodovi []string, od t
 	}
 	return out, nil
 }
+
+// OcitanjaSLedom su očitanja letava s upisanom ledenom pojavom (i „nema
+// leda”) od trenutka od, najnovija prva. Takvih je malo, jer led upisuje
+// čovjek, pa se čitaju sva odjednom.
+func (r *ReadingRepository) OcitanjaSLedom(ctx context.Context, od time.Time) ([]models.Reading, error) {
+	return r.procitajZaPrikaz(ctx, `SELECT `+readingColumns+` FROM readings
+		WHERE led != '' AND station_id != '' AND measured_at >= ?
+		ORDER BY measured_at DESC, created_at DESC`, od.UTC())
+}

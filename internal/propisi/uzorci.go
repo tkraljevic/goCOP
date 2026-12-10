@@ -45,7 +45,7 @@ var (
 )
 
 // porukaBlago je upozorenje uz uputu koja je prošla samo blagi uzorak.
-const porukaBlago = "Navodnik nije zatvoren u Narodnim novinama. Provjerite odredbu."
+const porukaBlago = "Navodnik nije zatvoren u Narodnim novinama. Provjeri odredbu."
 
 // prepoznavac je uzorak jedne vrste upute i kako se iz pogotka slaže uputa.
 // Cilj je mjesto koje je rečenica već navela ili naslijedila.

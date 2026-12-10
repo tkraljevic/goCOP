@@ -8,6 +8,7 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -112,7 +113,7 @@ func (h *ReadingsHandler) HandlePreuzmiJavno(w http.ResponseWriter, r *http.Requ
 	back, letva := natragPreuzimanja(r, station)
 	_, perms := h.base(r)
 	if !h.readingService.CanRecordStation(perms, station) {
-		redirectWith(w, r, back, "error", "Nemate pravo upisivati očitanja na "+station.Name)
+		redirectWith(w, r, back, "error", "Nemaš pravo upisivati očitanja na "+station.Name)
 		return
 	}
 	u := h.uvoznik()
@@ -349,6 +350,10 @@ type ReadingHistoryData struct {
 	// 21). Broje se i one koje je odbacio čvor koji preuzima, jer zapis
 	// putuje razmjenom. Nil kad nijedna.
 	Odbaceno *models.SazetakOdbacenih
+	// UklonjenoKvar je koliko je očitanja uklonjeno kao kvar mjernog uređaja
+	// i od kada do kada, da rupa u grafu ima objašnjenje (Odluke (5. 12.
+	// 2026.)). Nil kad nijedno.
+	UklonjenoKvar *models.SazetakKvarova
 	// KvarMjerila je kvar mjerila koji traje, a CestiSkokovi odbačeni
 	// skokovi zadnjeg tjedna kad ih je dosta; okviri na vrhu stranice
 	// (kvar_mjerila.go). Nil kad ih nema.
@@ -550,9 +555,7 @@ func (h *ReadingsHandler) ShowOverview(w http.ResponseWriter, r *http.Request) {
 	if data.Okno {
 		predlozak = "ocitanjaPopis"
 	}
-	if err := h.tmplOverview.ExecuteTemplate(w, predlozak, data); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-	}
+	posaljiStranicu(w, h.tmplOverview, predlozak, data, "stranica Očitanja")
 }
 
 // filtrirajLetve ostavlja letve koje prolaze filtre popisa i broji letve s
@@ -611,28 +614,16 @@ func (h *ReadingsHandler) slozPopis(data *ReadingsOverviewData, q url.Values, sh
 	data.URLKarte = adresaKarteLetava(shown)
 }
 
+// gaugeInSector: letva ili objekt je u sektoru. Objekt ima matični sektor,
+// a obje vrste i popis sektora koji ih prate (Pracenje.Mjesta u pregledu).
 func gaugeInSector(g models.GaugeSummary, sectorID string) bool {
-	if g.StructureID != "" {
-		return g.SectorID == sectorID
-	}
-	for _, id := range g.SectorIDs {
-		if id == sectorID {
-			return true
-		}
-	}
-	return false
+	return sectorID != "" && (g.SectorID == sectorID || slices.Contains(g.SectorIDs, sectorID))
 }
 
+// gaugeInArea: letva ili objekt je u branjenom području, matičnom ili onom
+// koje ga prati
 func gaugeInArea(g models.GaugeSummary, areaID int) bool {
-	if g.StructureID != "" {
-		return g.AreaID == areaID
-	}
-	for _, id := range g.AreaIDs {
-		if id == areaID {
-			return true
-		}
-	}
-	return false
+	return areaID > 0 && (g.AreaID == areaID || slices.Contains(g.AreaIDs, areaID))
 }
 
 // gauge učitava letvu iz putanje ili upita: postaju ili objekt
@@ -683,6 +674,7 @@ func (h *ReadingsHandler) ShowHistory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data.Odbaceno, _ = h.readingService.SazetakOdbacenih(r.Context(), data.GaugeKey)
+	data.UklonjenoKvar, _ = h.readingService.SazetakKvarova(r.Context(), data.GaugeKey) // bez sažetka stranica samo ne kaže koliko je uklonjeno
 	data.Ispravlja = h.ispravljiva(data.Permissions, station, data.CanRecord, data.Readings)
 	data.BriseNaLetvi = h.briseNaLetvi(data.Permissions, station)
 	data.SmijeProglasiti = h.smijeProglasiti(r.Context(), data.Permissions, station)
@@ -695,9 +687,7 @@ func (h *ReadingsHandler) ShowHistory(w http.ResponseWriter, r *http.Request) {
 			data.Najniza, data.Najvisa = h.krajnostiOcitanja(r.Context(), station)
 		}
 	}
-	if err := h.tmplHistory.ExecuteTemplate(w, "reading_history.html", data); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-	}
+	posaljiStranicu(w, h.tmplHistory, "reading_history.html", data, "stranica letve")
 }
 
 // ShowUvozIzvoz je kartica letve Uvoz i izvoz: izvoz u Excel i CSV, vraćanje
@@ -709,9 +699,7 @@ func (h *ReadingsHandler) ShowUvozIzvoz(w http.ResponseWriter, r *http.Request) 
 	}
 	data.BriseNaLetvi = h.briseNaLetvi(data.Permissions, station)
 	data.LetvaStranica = "uvoz"
-	if err := h.tmplHistory.ExecuteTemplate(w, "reading_history.html", data); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-	}
+	posaljiStranicu(w, h.tmplHistory, "reading_history.html", data, "stranica letve")
 }
 
 // podaciOcitanja prikuplja sve što stranica očitanja prikazuje. Odvojeno od
@@ -993,7 +981,7 @@ func (h *ReadingsHandler) ShowForm(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if !h.readingService.CanEdit(ctx, perms, existing) {
-			http.Error(w, "Nemate pravo mijenjati ovo očitanje", http.StatusForbidden)
+			http.Error(w, "Nemaš pravo mijenjati ovo očitanje", http.StatusForbidden)
 			return
 		}
 		rd = existing
@@ -1008,7 +996,7 @@ func (h *ReadingsHandler) ShowForm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !data.IsEdit && !h.pravoNaNovoUObrascu(perms, &data) {
-		http.Error(w, "Nemate pravo upisivati očitanja na ovu letvu", http.StatusForbidden)
+		http.Error(w, "Nemaš pravo upisivati očitanja na ovu letvu", http.StatusForbidden)
 		return
 	}
 	data.Reading = rd
@@ -1037,9 +1025,7 @@ func (h *ReadingsHandler) ShowForm(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	if err := h.tmplForm.ExecuteTemplate(w, "reading_form.html", data); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-	}
+	posaljiStranicu(w, h.tmplForm, "reading_form.html", data, "obrazac očitanja")
 }
 
 func parseOptionalInt(s string) (*int, error) {
@@ -1061,7 +1047,7 @@ func vrijemeIzObrasca(r *http.Request, izmjena bool) (time.Time, error) {
 	at := minutaPolja(r.FormValue("measured_at"))
 	switch {
 	case at == "" && izmjena:
-		return time.Time{}, fmt.Errorf("upišite datum i vrijeme očitanja")
+		return time.Time{}, fmt.Errorf("upiši datum i vrijeme očitanja")
 	case at == "":
 		return time.Now().UTC(), nil
 	}
@@ -1358,7 +1344,7 @@ func (h *ReadingsHandler) HandleDelete(w http.ResponseWriter, r *http.Request) {
 func (h *ReadingsHandler) HandleFollow(w http.ResponseWriter, r *http.Request) {
 	perms, _ := r.Context().Value(contextKeyPerms).(*models.UserPermissions)
 	if perms == nil || !perms.IsGlobalAdmin {
-		http.Error(w, "Što čvor drži na disku određuje administrator", http.StatusForbidden)
+		http.Error(w, "Što računalo drži na disku određuje administrator", http.StatusForbidden)
 		return
 	}
 	if h.followRepo == nil {
@@ -1371,9 +1357,9 @@ func (h *ReadingsHandler) HandleFollow(w http.ResponseWriter, r *http.Request) {
 	var err error
 	var msg string
 	if r.FormValue("follow") == "1" {
-		err, msg = h.followRepo.Add(r.Context(), key, name), "Ovaj čvor od sada čuva cijelu povijest letve "+name+"."
+		err, msg = h.followRepo.Add(r.Context(), key, name), "Ovo računalo od sada čuva cijelu povijest letve "+name+"."
 	} else {
-		err, msg = h.followRepo.Remove(r.Context(), key), "Ovaj čvor više ne dovlači stariju povijest letve "+name+"; već preuzeta očitanja ostaju."
+		err, msg = h.followRepo.Remove(r.Context(), key), "Ovo računalo više ne dovlači stariju povijest letve "+name+"; već preuzeta očitanja ostaju."
 	}
 	if err != nil {
 		redirectWith(w, r, back, "error", err.Error())
@@ -1495,7 +1481,7 @@ func (h *ReadingsHandler) HandleZalijepiPregled(w http.ResponseWriter, r *http.R
 	back := "/readings/station/" + station.ID.String() + "/uvoz-izvoz"
 	_, perms := h.base(r)
 	if !h.readingService.CanRecordStation(perms, station) {
-		redirectWith(w, r, back, "error", "Nemate pravo upisivati očitanja na "+station.Name)
+		redirectWith(w, r, back, "error", "Nemaš pravo upisivati očitanja na "+station.Name)
 		return
 	}
 	if err := r.ParseMultipartForm(8 << 20); err != nil {
@@ -1525,7 +1511,7 @@ func (h *ReadingsHandler) HandleZalijepiPregled(w http.ResponseWriter, r *http.R
 				tekst = t
 			} else if bytes.HasPrefix(b, []byte{0xD0, 0xCF, 0x11, 0xE0}) {
 				redirectWith(w, r, back, "error",
-					"Ovo je stari Excel oblik (.xls). Spremite datoteku kao .xlsx pa je ponovno pošaljite.")
+					"Ovo je stari Excel oblik (.xls). Spremi datoteku kao .xlsx pa je ponovno pošalji.")
 				return
 			} else {
 				tekst = strings.TrimPrefix(string(b), "\ufeff")
@@ -1533,7 +1519,7 @@ func (h *ReadingsHandler) HandleZalijepiPregled(w http.ResponseWriter, r *http.R
 		}
 	}
 	if strings.TrimSpace(tekst) == "" {
-		redirectWith(w, r, back, "error", "Zalijepite očitanja ili odaberite datoteku")
+		redirectWith(w, r, back, "error", "Zalijepi očitanja ili odaberi datoteku")
 		return
 	}
 	redci, satni, err := citajZalijepljeno(tekst)
@@ -1578,9 +1564,7 @@ func (h *ReadingsHandler) pokaziPregledUnosa(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	data.LetvaStranica, data.PregledUnosa = "uvoz", p
-	if err := h.tmplHistory.ExecuteTemplate(w, "reading_history.html", data); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-	}
+	posaljiStranicu(w, h.tmplHistory, "reading_history.html", data, "stranica letve")
 }
 
 // HandleZalijepiPotvrda upisuje očitanja koja je čovjek vidio i potvrdio.
