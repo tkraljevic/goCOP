@@ -22,6 +22,7 @@ const (
 	zadanaRupaM          = 50  // rupe i preklapanja po km
 	zadanoOdCrteM        = 100 // objekt ili letva od svoje crte
 	zadanKrajM           = 200 // kraj nasipa prema rkm
+	zadanoLetvaM         = 500 // letva od crte vode: crta je po sredini, letva na obali
 	najviseTolerancijeM  = 5000
 	najviseNalazaDionica = 40
 	primjeraNeprovjerena = 3
@@ -43,7 +44,8 @@ const (
 
 // napomenaProvjere ide uz svaki odgovor
 const napomenaProvjere = "Nalazi su samo za pregled; ništa nije ispravljeno. Rupa između dionica može biti namjerna " +
-	"(visoka obala bez nasipa). Na širokoj rijeci letva na obali stoji dalje od crte vode, pa po potrebi zadaj veći off_line_m."
+	"(visoka obala bez nasipa). Letva se mjeri od crte vode s većom tolerancijom (station_m), jer je crta po sredini " +
+	"toka, a letva na obali, a Dunav je širok do oko 800 m."
 
 // ProvjeraDionicaJa je odgovor alata check_sections
 type ProvjeraDionicaJa struct {
@@ -63,6 +65,7 @@ type TolerancijeJa struct {
 	Gap     int `json:"gap"`
 	OffLine int `json:"off_line"`
 	End     int `json:"end"`
+	Station int `json:"station"`
 }
 
 // ProvjerenoDionicaJa je koliko je čega stvarno provjereno
@@ -98,6 +101,7 @@ type upitProvjereDionica struct {
 	GapM     *int   `json:"gap_m"`
 	OffLineM *int   `json:"off_line_m"`
 	EndM     *int   `json:"end_m"`
+	StationM *int   `json:"station_m"`
 }
 
 func alatCheckSections(iz IzvoriRegistara) Alat {
@@ -112,7 +116,8 @@ func alatCheckSections(iz IzvoriRegistara) Alat {
 			`"section":{"type":"string","description":"šifra dionice, npr. B.16.2 (umjesto područja)"},` +
 			`"gap_m":{"type":"integer","minimum":1,"maximum":5000,"description":"rupa ili preklapanje po km (zadano 50 m)"},` +
 			`"off_line_m":{"type":"integer","minimum":1,"maximum":5000,"description":"objekt ili letva od svoje crte i razlika km (zadano 100 m)"},` +
-			`"end_m":{"type":"integer","minimum":1,"maximum":5000,"description":"kraj i duljina nasipa prema upisanom km (zadano 200 m)"}},` +
+			`"end_m":{"type":"integer","minimum":1,"maximum":5000,"description":"kraj i duljina nasipa prema upisanom km (zadano 200 m)"},` +
+			`"station_m":{"type":"integer","minimum":1,"maximum":5000,"description":"letva od crte vode (zadano 500 m: crta je po sredini rijeke, letva na obali)"}},` +
 			`"additionalProperties":false}`),
 		Izvedi: iz.checkSections,
 	}
@@ -126,7 +131,8 @@ func (u upitProvjereDionica) tolerancije() TolerancijeJa {
 		}
 		return max(1, min(*v, najviseTolerancijeM))
 	}
-	return TolerancijeJa{Gap: uzmi(u.GapM, zadanaRupaM), OffLine: uzmi(u.OffLineM, zadanoOdCrteM), End: uzmi(u.EndM, zadanKrajM)}
+	return TolerancijeJa{Gap: uzmi(u.GapM, zadanaRupaM), OffLine: uzmi(u.OffLineM, zadanoOdCrteM), End: uzmi(u.EndM, zadanKrajM),
+		Station: uzmi(u.StationM, zadanoLetvaM)}
 }
 
 func (iz IzvoriRegistara) checkSections(ctx context.Context, _ Korisnik, ulaz json.RawMessage) (any, error) {

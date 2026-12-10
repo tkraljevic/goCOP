@@ -21,8 +21,10 @@ Provjerava:
 - objekte i letve daleko od crte vode ili nasipa, i njihov km na karti
   prema upisanom.
 
-Tolerancije su u metrima: `gap_m` (zadano 50), `off_line_m` (zadano 100)
-i `end_m` (zadano 200).
+Tolerancije su u metrima: `gap_m` (zadano 50), `off_line_m` (zadano 100),
+`end_m` (zadano 200) i `station_m` za letvu od crte vode (zadano 500).
+Crta vode ide sredinom rijeke, a letva stoji na obali; Dunav je širok do
+oko 800 m.
 
 ## Što vraća
 
@@ -31,9 +33,8 @@ je još, a `by_kind` koliko ih je koje vrste. `diff_m` je razlika u
 metrima. `unchecked` kaže što se nije dalo provjeriti i zašto, npr. voda
 bez točaka rkm ili nasip koji nije ucrtan.
 
-Rupa između dionica može biti namjerna, uz visoku obalu bez nasipa. Letva
-na obali široke rijeke stoji dalje od crte vode, pa za nju zadaj veći
-`off_line_m`. Nalaz je mjesto za pogledati, a ne sigurna greška.
+Rupa između dionica može biti namjerna, uz visoku obalu bez nasipa. Nalaz
+je mjesto za pogledati, a ne sigurna greška.
 
 ## Primjer (izmišljeno)
 

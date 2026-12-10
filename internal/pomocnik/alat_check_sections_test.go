@@ -134,7 +134,7 @@ func TestCheckSectionsNalazi(t *testing.T) {
 		}
 	}
 	b, err := json.Marshal(out)
-	if err != nil || strings.Contains(string(b), "Ana Anić") || out.Tolerances != (TolerancijeJa{Gap: 50, OffLine: 100, End: 200}) {
+	if err != nil || strings.Contains(string(b), "Ana Anić") || out.Tolerances != (TolerancijeJa{Gap: 50, OffLine: 100, End: 200, Station: 500}) {
 		t.Errorf("odgovor: %v %s", err, b)
 	}
 }
@@ -149,8 +149,12 @@ func TestCheckSectionsTolerancije(t *testing.T) {
 			t.Errorf("nalaz ispod tolerancije: %+v", n)
 		}
 	}
-	if out.Scope != "dionica P.91.1" || out.Tolerances != (TolerancijeJa{Gap: 5000, OffLine: 400, End: 900}) {
+	if out.Scope != "dionica P.91.1" || out.Tolerances != (TolerancijeJa{Gap: 5000, OffLine: 400, End: 900, Station: 500}) {
 		t.Errorf("opseg %q, tolerancije %+v", out.Scope, out.Tolerances)
+	}
+	// letva 55 m od crte vode: sa zadanih 500 m nije nalaz, s 20 m jest
+	if n := provjeriDionice(t, iz, `{"area":91,"station_m":20}`).ByKind[nalazLetvaDaleko]; n != 1 {
+		t.Errorf("letva daleko uz station_m 20: %d", n)
 	}
 	if u := (upitProvjereDionica{GapM: new(0), EndM: new(99999)}).tolerancije(); u.Gap != 1 || u.End != najviseTolerancijeM {
 		t.Errorf("granice tolerancija: %+v", u)

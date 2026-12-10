@@ -224,7 +224,7 @@ func (p *provjeraDionica) letvaPoddionice(d models.Section, dio models.SectionPa
 		p.nijeProvjereno(t.razlog(), st.Name)
 		return
 	}
-	if odM > float64(p.tol.OffLine) {
+	if odM > float64(p.tol.Station) {
 		p.nalaz(nalazLetvaDaleko, d, dio.Seq, st.Name, odM, "letva je %.0f m od crte vode", odM)
 	}
 	p.kmLetve(d, dio.Seq, st, naKarti, naKm)
