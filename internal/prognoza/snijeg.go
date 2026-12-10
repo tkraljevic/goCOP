@@ -20,6 +20,7 @@ package prognoza
 import (
 	"database/sql"
 	"log"
+	"maps"
 	"math"
 	"sort"
 	"sync"
@@ -201,6 +202,27 @@ type ZalihaSnijega struct {
 	mu       sync.Mutex
 	dani     map[int64]*zalihaDana // zapamćeno po danu za koji je traženo
 	postavke PostavkeSnijega       // postavke s kojima je zapamćeno računato
+	tocke    map[string]OborinskaTocka
+}
+
+// PostaviTocke daje točke registra, da se zaliha svake vodi njezinim
+// postavkama (PostavkeSnijega.ZaTocku). Kad se visine ili međuslivovi točaka
+// promijene, zapamćeno se zaboravi.
+func (z *ZalihaSnijega) PostaviTocke(tocke []OborinskaTocka) {
+	nove := make(map[string]OborinskaTocka, len(tocke))
+	for _, t := range tocke {
+		nove[t.Code] = OborinskaTocka{Code: t.Code, Sliv: t.Sliv, Visina: t.Visina, SrednjaVisina: t.SrednjaVisina}
+	}
+	z.mu.Lock()
+	defer z.mu.Unlock()
+	if !maps.Equal(nove, z.tocke) {
+		z.tocke, z.dani = nove, nil
+	}
+}
+
+// zaTocku su postavke p za točku tocka; nepoznata točka ide bez pomaka.
+func (z *ZalihaSnijega) zaTocku(p PostavkeSnijega, tocka string) PostavkeSnijega {
+	return p.ZaTocku(z.tocke[tocka])
 }
 
 // zalihaDana je zapamćeno za jedan dan: dani sezone iz satnih nizova (nil dok
@@ -224,7 +246,7 @@ func (z *ZalihaSnijega) NaPocetku(tocka string, dan int64) (float64, error) {
 	if v, ima := zd.zalihe[tocka]; ima {
 		return v, nil
 	}
-	v, err := z.izracunaj(zd, tocka, dan, p)
+	v, err := z.izracunaj(zd, tocka, dan, z.zaTocku(p, tocka))
 	if err != nil {
 		return 0, err
 	}
@@ -235,7 +257,7 @@ func (z *ZalihaSnijega) NaPocetku(tocka string, dan int64) (float64, error) {
 // zapamceno je ono što se pamti za dan; dani daleko od njega se zaborave, a
 // s drugim postavkama sve.
 func (z *ZalihaSnijega) zapamceno(dan int64, p PostavkeSnijega) *zalihaDana {
-	if z.dani == nil || z.postavke != p {
+	if z.dani == nil || !z.postavke.Jednake(p) {
 		z.dani, z.postavke = map[int64]*zalihaDana{}, p
 	}
 	zd := z.dani[dan]
@@ -346,6 +368,7 @@ func (z *ZalihaSnijega) Sezona(tocka string, dan int64) (map[int64]float64, erro
 	}
 	out := map[int64]float64{}
 	zaliha := 0.0
+	p = z.zaTocku(p, tocka)
 	for d := danUSezoni(dan); d < dan; d++ {
 		if x, ima := danZalihe(arhiva, satni, d); ima {
 			zaliha, _, _ = p.Korak(zaliha, x)
@@ -402,6 +425,10 @@ func (iz *OborinskiIzvor) satneSaSnijegom(satne map[string]map[int64]float64, od
 	if err != nil {
 		return nil, err
 	}
+	tocke := make(map[string]OborinskaTocka, len(iz.Tocke))
+	for _, t := range iz.Tocke {
+		tocke[t.Code] = t
+	}
 	out := make(map[string]map[int64]float64, len(satne))
 	for code, n := range satne {
 		zaliha := 0.0
@@ -410,7 +437,7 @@ func (iz *OborinskiIzvor) satneSaSnijegom(satne map[string]map[int64]float64, od
 				return nil, err
 			}
 		}
-		out[code] = satiSaSnijegom(n, sn[code], te[code], prvi, zadnji, zaliha, p)
+		out[code] = satiSaSnijegom(n, sn[code], te[code], prvi, zadnji, zaliha, p.ZaTocku(tocke[code]))
 	}
 	return out, nil
 }

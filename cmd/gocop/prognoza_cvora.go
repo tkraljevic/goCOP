@@ -346,9 +346,11 @@ func izvorOborina(registar, arhiva *sql.DB, u *oborine.Uvoznik) (*prognoza.Obori
 	if err != nil {
 		return nil, err
 	}
+	zaliha := zalihaSnijegaZa(arhiva, u)
+	zaliha.PostaviTocke(tocke)
 	return &prognoza.OborinskiIzvor{Tocke: tocke, Satne: u.Satne, Kisomjeri: stvarni,
 		Izmjerene: (&kisomjeri.Spremiste{DB: u.DB}).PoSatima,
-		Snijeg:    u.SnijegITemperatura, ZalihaSnijega: zalihaSnijegaZa(arhiva, u).NaPocetku}, nil
+		Snijeg:    u.SnijegITemperatura, ZalihaSnijega: zaliha.NaPocetku}, nil
 }
 
 // snijegCvora je ono o čemu ovisi snijeg na tlu na čvoru.

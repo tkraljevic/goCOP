@@ -186,7 +186,7 @@ func TestRadnjeKarticeSnijega(t *testing.T) {
 	if l := porukaSnijega(t, posaljiSnijeg(h, polja("spremi"), admin)); !strings.Contains(l, "#snijeg") || !strings.Contains(l, "Nacrt postavki snijega je spremljen") {
 		t.Errorf("spremi: %q", l)
 	}
-	if len(u.postavke) != 1 || u.postavke[0] != (prognoza.PostavkeSnijega{Ukljucen: true, Topljenje: 4.5, Prag: -1}) {
+	if len(u.postavke) != 1 || !u.postavke[0].Jednake(prognoza.PostavkeSnijega{Ukljucen: true, Topljenje: 4.5, Prag: -1}) {
 		t.Fatalf("postavke iz obrasca: %+v", u.postavke)
 	}
 	bez := polja("spremi")

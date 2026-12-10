@@ -79,6 +79,21 @@
           <small id="snijeg_prag_pomoc">Iznad ove srednje dnevne temperature snijeg se topi. Od −2 do 3.</small>
         </div>
       </div>
+      {{if .Gradijenti}}
+      <div class="snijeg-gradijent" role="group" aria-labelledby="snijeg_gradijent_naslov" aria-describedby="snijeg_gradijent_pomoc">
+        <p class="snijeg-podnaslov" id="snijeg_gradijent_naslov">Gradijent temperature po međuslivu</p>
+        <small id="snijeg_gradijent_pomoc">Temperatura točke vrijedi za visinu same točke, a dio sliva koji ona predstavlja obično je viši. Gradijent kaže za koliko °C zrak hladi na 100 m, pa se snijeg topi kao na srednjoj visini sliva. Prazno je bez gradijenta. Od 0 do 1; preporučeno 0,65 za međuslivove Dunava u Alpama, a za Dravu prazno.</small>
+        <div class="snijeg-gradijent-polja">
+        {{$najvise := .NajveciGradijent}}{{range .Gradijenti}}
+          <label class="snijeg-gradijent-polje" for="snijeg_gradijent_{{.Sliv}}">
+            <span class="snijeg-gradijent-sliv"><b>{{.Sliv}}</b>{{if .Naziv}} · {{.Naziv}}{{end}}</span>
+            <span class="snijeg-unos"><input type="number" id="snijeg_gradijent_{{.Sliv}}" name="gradijent_{{.Sliv}}" value="{{.Vrijednost}}" min="0" max="{{$najvise}}" step="0.01" inputmode="decimal">
+              <span class="snijeg-jedinica">°C na 100 m</span></span>
+          </label>
+        {{end}}
+        </div>
+      </div>
+      {{end}}
     </fieldset>
     <div class="prog-postavke-gumbi">
     {{if .SmijeUrediti}}
