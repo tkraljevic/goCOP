@@ -58,6 +58,7 @@ var (
 	Izjednaci         = izjednaci
 	BrojVerzija       = brojVerzija
 	VezaIzMreze       = vezaIzMreze
+	KvarUpisa         = kvarUpisa
 )
 
 // NajviseSadrzajaPoRazmjeni je ograda broja stavki sadržaja po razgovoru
