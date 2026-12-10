@@ -3,50 +3,57 @@ package peers
 import (
 	"context"
 	"errors"
-	"io"
-	"os"
+	"log"
 	"strings"
+	"sync"
 	"testing"
 )
 
 // Kad baza više nije dostupna (računalo se gasi dok razmjena završava),
-// stanje razmjene se ne spremi: program se ne sruši, nego ispiše da stanje
-// za taj čvor nije spremljeno, i kod uspjeha i kod pukle razmjene.
+// stanje razmjene se ne spremi: program se ne sruši, nego zabilježi da
+// put razmjene s tim čvorom nije spremljen, i kod uspjeha i kod pukle
+// razmjene.
 func TestStanjeRazmjeneBezBaze(t *testing.T) {
 	s := servisZaTest(t)
 	if err := s.db.Close(); err != nil {
 		t.Fatal(err)
 	}
-	ispis := uhvatiIspis(t, func() {
-		s.recordSyncState(context.Background(), "laptop", syncOutcome{program: "0.0.24-alfa"})
-		s.recordSyncState(context.Background(), "server", syncOutcome{err: errors.New("veza prekinuta")})
-	})
+	d := uhvatiDnevnik(t)
+	s.recordSyncState(context.Background(), "laptop", syncOutcome{program: "0.0.24-alfa"})
+	s.recordSyncState(context.Background(), "server", syncOutcome{err: errors.New("veza prekinuta")})
+	ispis := d.tekst()
 	for _, cvor := range []string{"laptop", "server"} {
-		if !strings.Contains(ispis, "stanje za "+cvor+" nije spremljeno") {
-			t.Errorf("za %s nema poruke o nespremljenom stanju; ispis %q", cvor, ispis)
+		if !strings.Contains(ispis, "put razmjene s "+cvor+" nije spremljen") {
+			t.Errorf("za %s nema zapisa o nespremljenom stanju; dnevnik %q", cvor, ispis)
 		}
 	}
 }
 
-// uhvatiIspis vrati što je f ispisao na standardni izlaz
-func uhvatiIspis(t *testing.T, f func()) string {
+// dnevnikPodBravom skuplja dnevnik pod bravom: razmjene iz ranijih testova
+// mogu još pisati u njega dok ga test čita
+type dnevnikPodBravom struct {
+	mu sync.Mutex
+	b  strings.Builder
+}
+
+func (d *dnevnikPodBravom) Write(p []byte) (int, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.b.Write(p)
+}
+
+func (d *dnevnikPodBravom) tekst() string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.b.String()
+}
+
+// uhvatiDnevnik preusmjeri dnevnik do kraja testa
+func uhvatiDnevnik(t *testing.T) *dnevnikPodBravom {
 	t.Helper()
-	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	stari := os.Stdout
-	os.Stdout = w
-	procitano := make(chan string)
-	go func() {
-		b, err := io.ReadAll(r)
-		if err != nil {
-			b = append(b, "\n(čitanje ispisa: "+err.Error()+")"...)
-		}
-		procitano <- string(b)
-	}()
-	defer func() { os.Stdout = stari }()
-	f()
-	w.Close()
-	return <-procitano
+	d := &dnevnikPodBravom{}
+	stari := log.Writer()
+	log.SetOutput(d)
+	t.Cleanup(func() { log.SetOutput(stari) })
+	return d
 }
