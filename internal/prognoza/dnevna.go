@@ -706,6 +706,9 @@ type OborinskaTocka struct {
 	// SlivMjesta je, kod stvarnog kišomjera (KisomjeriKise), međusliv u kojem
 	// kišomjer stoji; iz njega je kiša za sate bez mjerenja i za iduće dane.
 	SlivMjesta string
+	// Pojas je visinski pojas izvedene točke iz registra; treba ga samo
+	// proba snijega (PojasiTocaka), pa ga živi rad ne čita.
+	Pojas string
 }
 
 // SlivoviUPrognozi vraća međuslivove čija oborina ulazi u dnevnu prognozu i,

@@ -131,14 +131,19 @@ func TestKarticaSnijegaSProbom(t *testing.T) {
 			{Letva: "botovo", Sada: mjeraDana(8), Nacrt: mjeraDana(7), Ocjena: prognoza.SnijegBolje},
 			{Letva: "komarom", Sada: mjeraDana(9), Nacrt: mjeraDana(10), Ocjena: prognoza.SnijegLosije},
 			{Letva: "mursko-sredisce", Ocjena: prognoza.MjeraNijeProvjereno, Greska: "letva nema dnevni niz"},
-		}}
+		},
+		Snijeg: []prognoza.ProbaSnijegaPojasa{{Pojas: "gorje",
+			Sada:   prognoza.MjeraSnijega{Tocaka: 3, Odstupanje: 41.27, R: 0.812, Omjer: 1.6, Kopni: 12.4, ImaKopni: true},
+			Nacrt:  prognoza.MjeraSnijega{Tocaka: 3, Odstupanje: 22.5, R: 0.9, Omjer: 0.95, Kopni: -2.6, ImaKopni: true},
+			Ocjena: prognoza.SnijegBolje}}}
 	h, _ := rukovateljSnijega(t, &prognoza.NacrtSnijega{Postavke: nove, Tko: "Iva Proba", Kad: "25. 11. 2026. 09:55", Proba: proba})
 	admin := &models.UserPermissions{IsGlobalAdmin: true}
 	html := stranicaPostavki(t, h, admin)
 	redom(t, html, `id="snijeg"`, `name="topljenje" value="4.5"`, `name="prag" value="-0.5"`, "Nacrt je spremio Iva Proba 25. 11. 2026. 09:55.",
 		`id="snijeg-proba"`, "Rezultat probe · Model snijega", ">Nacrt</span>", "od 1.11.2024. do 31.10.2026., samo snježne zime",
 		"botovo", "8,0 → 7,0", "48,0 → 42,0", "Bolje nego sada", "komarom", "Lošije nego sada", "mursko-sredisce", "Nije izmjereno: letva nema dnevni niz",
-		prognoza.NatpisSnjezneZime, "Probano 25. 11. 2026. 10:00.", "Na 1 letvi nacrt je lošiji nego sada", `name="razlog"`,
+		prognoza.NatpisSnjezneZime, "Snijeg prema SNOWGRID-u, po visinskom pojasu", "Gorje", ">3<", "41,3 → 22,5", "0,81 → 0,90",
+		"1,60 → 0,95", "&#43;12 → −3", "Probano 25. 11. 2026. 10:00.", "Na 1 letvi nacrt je lošiji nego sada", `name="razlog"`,
 		`value="primijeni" class="btn btn-primary">Primijeni`, `value="odbaci"`, "Promjena vrijedi tek nakon primjene; dotad prognoza računa s primijenjenim postavkama.")
 
 	nikoga := stranicaPostavki(t, h, &models.UserPermissions{})
@@ -283,5 +288,22 @@ func TestKarticaSnijegaBezBaze(t *testing.T) {
 	h.urednik = urednikIliNista(&Server{urednikModela: u})
 	if got, err := h.urednikSnijega(); err != nil || got != UrednikSnijega(u) {
 		t.Errorf("urednik kroz poslužitelj: %v, %v", got, err)
+	}
+}
+
+// Kopnjenje se piše u danima s predznakom, a bez njega crtica.
+func TestKopnjenjeHR(t *testing.T) {
+	for _, s := range []struct {
+		m    prognoza.MjeraSnijega
+		want string
+	}{
+		{prognoza.MjeraSnijega{}, "—"},
+		{prognoza.MjeraSnijega{Kopni: 4.6, ImaKopni: true}, "+5"},
+		{prognoza.MjeraSnijega{Kopni: -12.2, ImaKopni: true}, "−12"},
+		{prognoza.MjeraSnijega{Kopni: 0.3, ImaKopni: true}, "0"},
+	} {
+		if got := kopnjenjeHR(s.m); got != s.want {
+			t.Errorf("%+v: %q, želim %q", s.m, got, s.want)
+		}
 	}
 }
