@@ -1,0 +1,44 @@
+---
+ime: provjera-dionica
+naslov: Provjera dionica prema karti
+alati: check_sections
+kada: kad treba provjeriti slažu li se km dionica, nasipa, objekata i letava branjenog područja s crtama na Karti
+---
+## Kad zvati
+
+`check_sections` uspoređuje ono što je upisano u dionicama s onim što je
+ucrtano na Karti, za jedno branjeno područje (`area`) ili jednu dionicu
+(`section`). Ništa ne ispravlja, samo javlja.
+
+Provjerava:
+
+- rupe i preklapanja susjednih poddionica uz istu vodu i obalu, po km;
+- nasipe uz istu obalu koji pokrivaju iste km i nasip upisan izvan km
+  svoje poddionice;
+- krajeve nasipa: kraj crte nasipa prenese se na crtu vode i usporedi s
+  upisanim km uz vodu;
+- duljinu nasipa: upisani km po nasipu ne smiju biti dulji od crte;
+- objekte i letve daleko od crte vode ili nasipa, i njihov km na karti
+  prema upisanom.
+
+Tolerancije su u metrima: `gap_m` (zadano 50), `off_line_m` (zadano 100)
+i `end_m` (zadano 200).
+
+## Što vraća
+
+`findings` su neslaganja, najveća prva, najviše 40; `more` kaže koliko ih
+je još, a `by_kind` koliko ih je koje vrste. `diff_m` je razlika u
+metrima. `unchecked` kaže što se nije dalo provjeriti i zašto, npr. voda
+bez točaka rkm ili nasip koji nije ucrtan.
+
+Rupa između dionica može biti namjerna, uz visoku obalu bez nasipa. Letva
+na obali široke rijeke stoji dalje od crte vode, pa za nju zadaj veći
+`off_line_m`. Nalaz je mjesto za pogledati, a ne sigurna greška.
+
+## Primjer (izmišljeno)
+
+Pitanje: „Slažu li se dionice područja 91 s kartom?”
+
+Odgovor: „Dva nalaza. Između P.91.1/1 i P.91.2/1 na Ravnoj, lijeva obala,
+nije upisano 800 m. Kraj nasipa Ravnica na karti pada 450 m dalje uz vodu
+nego što je upisano. Nije provjerena jedna letva, jer nema koordinate.”

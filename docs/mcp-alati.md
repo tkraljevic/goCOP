@@ -486,6 +486,27 @@ objekt, letva, voda, dionica, granica branjenog područja ili sektora.
   programi mogu izostaviti.
 - **Primjer:** „Je li nasip Ravnica ucrtan i koliko je dug?”
 
+### `check_sections`
+
+Slažu li se km upisani u dionicama s crtama na Karti, za jedno branjeno
+područje ili jednu dionicu.
+
+- **Tko ga dobiva:** tko ima Registre, samo preko /mcp. Letvica ga nema.
+- **Što mu se zadaje:** branjeno područje (`area`) ili dionica
+  (`section`); po želji tolerancije u metrima: rupa ili preklapanje po km
+  (`gap_m`, zadano 50), objekt ili letva od svoje crte i razlika km
+  (`off_line_m`, zadano 100), kraj i duljina nasipa (`end_m`, zadano 200).
+- **Što vraća:** najviše 40 neslaganja, najveća prva, s razlikom u
+  metrima: rupe i preklapanja poddionica uz istu obalu, nasipe koji se
+  preklapaju ili izlaze iz poddionice, krajeve i duljine nasipa, objekte i
+  letve daleko od crte ili s drukčijim km. Uz to piše koliko ih je još i
+  što se nije dalo provjeriti.
+- **Pazi:** ništa ne ispravlja. Rupa između dionica može biti namjerna,
+  uz visoku obalu. Letva na obali široke rijeke stoji dalje od crte vode,
+  pa za nju treba veći `off_line_m`. Bez točaka rkm na vodi km se ne mogu
+  usporediti.
+- **Primjer:** „Slažu li se dionice branjenog područja 16 s kartom?”
+
 ## Vodotoci
 
 ### `list_watercourses`
