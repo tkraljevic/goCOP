@@ -55,25 +55,21 @@ func TestZadrzavanjeRazineKise(t *testing.T) {
 	if st := slivA(t, mustStanje(t, db, 106)); st.Razina != 0 || st.Zadrzano {
 		t.Errorf("šest izdanja ispod praga: razina se spušta, a dobio sam %+v", st)
 	}
-	sada, err := StanjeSlivovaSZadrzavanjem(db, 100, kisaIznad, pragoviZadrzavanja)
-	if st := slivA(t, sada); err != nil || st.Razina != 1 || st.Zadrzano {
+	if st := slivA(t, StanjeSlivovaSZadrzavanjem(db, 100, kisaIznad, pragoviZadrzavanja)); st.Razina != 1 || st.Zadrzano {
 		t.Errorf("izdanje iznad praga nije zadržano: %+v", st)
 	}
 
+	// bez ranijih izdanja razina je samo od sada
 	db.Close()
-	if _, err := StanjeSlivovaSZadrzavanjem(db, 105, kisaIspod, pragoviZadrzavanja); err == nil {
-		t.Error("zatvorena baza bez greške")
+	if st := slivA(t, StanjeSlivovaSZadrzavanjem(db, 105, kisaIspod, pragoviZadrzavanja)); st.Razina != 0 || st.Zadrzano {
+		t.Errorf("zatvorena baza: %+v", st)
 	}
 }
 
 // mustStanje je stanje uz kišu ispod praga i razine izdanja do sata sat
 func mustStanje(t *testing.T, db *sql.DB, sat int64) []StanjeSliva {
 	t.Helper()
-	stanja, err := StanjeSlivovaSZadrzavanjem(db, sat, kisaIspod, pragoviZadrzavanja)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return stanja
+	return StanjeSlivovaSZadrzavanjem(db, sat, kisaIspod, pragoviZadrzavanja)
 }
 
 // Međusliv bez podataka uživo ne dobiva razinu iz ranijih izdanja, a niža

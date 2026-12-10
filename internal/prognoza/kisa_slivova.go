@@ -12,6 +12,7 @@ package prognoza
 import (
 	"cmp"
 	"database/sql"
+	"log"
 	"math"
 	"sort"
 	"sync"
@@ -186,14 +187,18 @@ func ZadrziRazine(stanja []StanjeSliva, ranija ...[]StanjeSliva) {
 
 // StanjeSlivovaSZadrzavanjem je StanjeSlivova uz razine zadnjih
 // IzdanjaZadrzavanja izdanja do sata izdano (uključivo), iz kiše koju su
-// ta izdanja imala.
-func StanjeSlivovaSZadrzavanjem(db *sql.DB, izdano int64, oborine map[string]DnevniNiz, pragovi map[string]PragoviKise) ([]StanjeSliva, error) {
+// ta izdanja imala. Kad se ranija izdanja ne daju pročitati, razine su
+// samo od sada, a uzrok ide u dnevnik programa.
+func StanjeSlivovaSZadrzavanjem(db *sql.DB, izdano int64, oborine map[string]DnevniNiz, pragovi map[string]PragoviKise) []StanjeSliva {
 	stanja := StanjeSlivova(oborine, pragovi)
 	ranija, err := kisaRanijihIzdanja(db, izdano-IzdanjaZadrzavanja+1, izdano)
+	if err != nil {
+		log.Printf("kiša po slivovima: razine ranijih izdanja: %v", err)
+	}
 	for _, kisa := range ranija {
 		ZadrziRazine(stanja, StanjeSlivova(kisa, pragovi))
 	}
-	return stanja, err
+	return stanja
 }
 
 // kisaRanijihIzdanja vraća kišu po međuslivovima svakog izdanja od sata od

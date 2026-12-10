@@ -232,12 +232,7 @@ func kisaSlivova(osvjezivac *prognoza.Osvjezivac, arhivaRO, pb *sql.DB, peersSer
 		}
 		// Dnevna istog izdanja kao satna; izdanje bez dnevne nema je.
 		dnevne, _ := prognoza.DnevneIzdanja(pb, izdano)
-		// razina se drži dok kiša nije 6 izdanja zaredom ispod praga
-		stanja, err := prognoza.StanjeSlivovaSZadrzavanjem(pb, izdano, oborine, pragovi)
-		if err != nil {
-			log.Printf("kiša po slivovima: razine ranijih izdanja: %v", err)
-		}
-		return stanja, dnevne, nil
+		return prognoza.StanjeSlivovaSZadrzavanjem(pb, izdano, oborine, pragovi), dnevne, nil
 	}
 }
 
