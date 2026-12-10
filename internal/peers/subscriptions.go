@@ -439,7 +439,7 @@ func (s *Service) Channels(ctx context.Context) ([]ChannelStat, error) {
 // dodajKanaleSadrzaja dodaje kanale u kojima su ostali samo dokumenti s
 // drugih čvorova, bez ijedne verzije: npr. kad brisanje kanala obriše
 // zapise, a dokumente ne uspije. Bez toga se brisanje ne bi dalo ponoviti.
-// Dodaju se samo kanali vrste koja se s računala briše (koraciBrisanja):
+// Dodaju se samo kanali koje prijava brisanja briše (prijavaBrisanja):
 // paket arhive vodostaja (arhiva/područje/0) se ne briše, a s njim na
 // popisu stranica pretplata nije mogla složiti tablicu kanala.
 func (s *Service) dodajKanaleSadrzaja(ctx context.Context, counts map[string]int) error {
@@ -448,9 +448,9 @@ func (s *Service) dodajKanaleSadrzaja(ctx context.Context, counts map[string]int
 		return nil
 	}
 	kanali, err := sp.KanaliTudjegSadrzaja(ctx)
+	prijava := s.prijavaBrisanja()
 	for _, k := range kanali {
-		vrsta, _, _ := ledger.SplitChannel(k)
-		if _, ima := counts[k]; !ima && koraciBrisanja(vrsta) != nil {
+		if _, ima := counts[k]; !ima && prijava.brise(k) {
 			counts[k] = 0
 		}
 	}

@@ -24,7 +24,7 @@ func TestPregledBrojiKaoDvaUpita(t *testing.T) {
 		t.Fatal(err)
 	}
 	args := []any{sql.Named("kanal", "k/1")}
-	for _, k := range []korakBrisanja{
+	for _, k := range []KorakBrisanja{
 		{"stavke", "kanal = @kanal", "vlastito"},
 		{"stavke", "kanal = @kanal", "vlastito = 1"},
 		{"stavke", "kanal = 'nema'", "vlastito"},
@@ -38,14 +38,14 @@ func TestPregledBrojiKaoDvaUpita(t *testing.T) {
 			t.Fatal(err)
 		}
 		var htioTudjih, htioVlastitih int
-		if err := tx.QueryRow("SELECT count(*) FROM stavke WHERE ("+k.uKanalu+") AND NOT ("+k.ostaje+")", args...).Scan(&htioTudjih); err != nil {
+		if err := tx.QueryRow("SELECT count(*) FROM stavke WHERE ("+k.UKanalu+") AND NOT ("+k.Ostaje+")", args...).Scan(&htioTudjih); err != nil {
 			t.Fatal(err)
 		}
-		if err := tx.QueryRow("SELECT count(*) FROM stavke WHERE ("+k.uKanalu+") AND ("+k.ostaje+")", args...).Scan(&htioVlastitih); err != nil {
+		if err := tx.QueryRow("SELECT count(*) FROM stavke WHERE ("+k.UKanalu+") AND ("+k.Ostaje+")", args...).Scan(&htioVlastitih); err != nil {
 			t.Fatal(err)
 		}
 		if tudjih != htioTudjih || vlastitih != htioVlastitih {
-			t.Errorf("%s / %s: tuđih %d, vlastitih %d; želim %d i %d", k.uKanalu, k.ostaje, tudjih, vlastitih, htioTudjih, htioVlastitih)
+			t.Errorf("%s / %s: tuđih %d, vlastitih %d; želim %d i %d", k.UKanalu, k.Ostaje, tudjih, vlastitih, htioTudjih, htioVlastitih)
 		}
 		if err := tx.Rollback(); err != nil {
 			t.Fatal(err)
@@ -57,10 +57,10 @@ func TestPregledBrojiKaoDvaUpita(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback()
-	if _, _, err := (korakBrisanja{"nema_tablice", "1", "1"}).izvedi(ctxRub, tx, nil, false); err == nil {
+	if _, _, err := (KorakBrisanja{"nema_tablice", "1", "1"}).izvedi(ctxRub, tx, nil, false); err == nil {
 		t.Error("tablica koje nema: nema greške")
 	}
-	if _, _, err := (korakBrisanja{"stavke", "1", "'nije broj'"}).izvedi(ctxRub, tx, nil, false); err == nil {
+	if _, _, err := (KorakBrisanja{"stavke", "1", "'nije broj'"}).izvedi(ctxRub, tx, nil, false); err == nil {
 		t.Error("uvjet koji nije logički izraz: nema greške")
 	}
 }
