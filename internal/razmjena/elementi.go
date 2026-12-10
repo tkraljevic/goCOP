@@ -40,21 +40,31 @@ func ProvjeriElemente(sirovo []byte, najvise, dubina int) error {
 	dec := jsontext.NewDecoder(bytes.NewBuffer(sirovo), // Buffer: čita se bez kopije
 		jsontext.AllowDuplicateNames(true), jsontext.AllowInvalidUTF8(true))
 	for {
-		var err error
-		if k := dec.PeekKind(); (k == '[' || k == '{') && dec.StackDepth() >= dubina {
-			err = dec.SkipValue() // dublje od dubina, bez brojanja
-		} else {
-			_, err = dec.ReadToken()
-		}
-		if err != nil {
+		if sljedeci(dec, dubina) != nil {
 			return nil // kraj ili pokvaren JSON (vidi gore)
 		}
-		vrsta, n := dec.StackIndex(dec.StackDepth())
-		if vrsta == jsontext.KindBeginObject {
-			n /= 2 // ime i vrijednost broje se posebno
-		}
-		if n > int64(najvise) {
+		if elemenata(dec) > int64(najvise) {
 			return previseElemenata{najvise}
 		}
 	}
+}
+
+// sljedeci pročita sljedeći token, a popis ili mapu dublje od dubina
+// preskoči cijelu, bez brojanja
+func sljedeci(dec *jsontext.Decoder, dubina int) error {
+	if k := dec.PeekKind(); (k == '[' || k == '{') && dec.StackDepth() >= dubina {
+		return dec.SkipValue()
+	}
+	_, err := dec.ReadToken()
+	return err
+}
+
+// elemenata je broj dosad pročitanih elemenata popisa ili mape u kojoj
+// dekoder stoji; ime i vrijednost u mapi su jedan element
+func elemenata(dec *jsontext.Decoder) int64 {
+	vrsta, n := dec.StackIndex(dec.StackDepth())
+	if vrsta == jsontext.KindBeginObject {
+		return n / 2
+	}
+	return n
 }
