@@ -70,8 +70,6 @@ package peers
 import (
 	"maps"
 	"slices"
-	"strings"
-	"time"
 
 	"gocop/internal/ledger"
 )
@@ -89,10 +87,6 @@ const (
 	najduljiKljuc   = 256
 	najduljaOznaka  = 64
 )
-
-// tolerancijaRuba: AddDate na kraju mjeseca rub ograde pomakne unatrag
-// najviše tri dana, pa to još nije sat vraćen unatrag (rubUnatrag)
-const tolerancijaRuba = 96 * time.Hour
 
 // raspon su version_id jednog ključa iza Od, do uključivo Do. Prazan je
 // kad Do nije veći od Od; prazan Od je od početka niza.
@@ -174,58 +168,6 @@ func veci(novo, staro rupaKljuca) bool {
 	return novo.nejamci().uz(staro.nejamci()) != staro.nejamci()
 }
 
-// praviloCuvanja je pravilo pod kojim ograda prihvata odbija: koliko
-// mjeseci tuđih očitanja računalo prima (0: sva), letve koje prati u
-// cijelosti (poredane) i rub razdoblja, prije kojega odbija
-type praviloCuvanja struct {
-	mjeseci int
-	pracene []string
-	rub     time.Time
-}
-
-// siriOd javlja da sadašnje pravilo možda prima nešto što je staro
-// odbijalo. Suženje (manje mjeseci, maknuta letva) ne javlja ništa.
-func siriOd(staro, sada praviloCuvanja) bool {
-	return siriRazdoblje(staro.mjeseci, sada.mjeseci) || novaPracena(staro.pracene, sada.pracene) || rubUnatrag(staro.rub, sada.rub)
-}
-
-// siriRazdoblje: staro je razdoblje ograničeno, a sada nije ili je dulje
-func siriRazdoblje(staro, sada int) bool {
-	return staro > 0 && (sada == 0 || sada > staro)
-}
-
-// novaPracena: sada se prati letva koja se prije nije pratila
-func novaPracena(staro, sada []string) bool {
-	for _, letva := range sada {
-		if !slices.Contains(staro, letva) {
-			return true
-		}
-	}
-	return false
-}
-
-// rubUnatrag: rub ograde otišao je unatrag više od tolerancijaRuba (sat
-// vraćen); bez ruba se ne odbija ništa, pa to javlja siriRazdoblje
-func rubUnatrag(staro, sada time.Time) bool {
-	return !sada.IsZero() && sada.Before(staro.Add(-tolerancijaRuba))
-}
-
-// zapis je pravilo koje se sprema uz zapis rupa: sadašnje, s najvećim
-// rubom dosad. Nakon proširenja (sire) rub je sadašnji, pa sljedeće
-// proširenje mjeri od njega.
-func (sada praviloCuvanja) zapis(staro praviloCuvanja, sire bool) praviloCuvanja {
-	if !sire && staro.rub.After(sada.rub) {
-		sada.rub = staro.rub
-	}
-	return sada
-}
-
-// kanalOcitanja: kanal očitanja ili zajednički kanal, gdje su očitanja
-// letvi izvan dionica; samo njih odbija ograda povijesti
-func kanalOcitanja(kanal string) bool {
-	return kanal == "" || strings.HasPrefix(kanal, ledger.ChannelReadings+"/")
-}
-
 // pocetakRupa je zapis rupa koji razgovor ili izvoz uzme prije čitanja
 // verzija (rupe_baza.go)
 type pocetakRupa struct {
@@ -235,10 +177,12 @@ type pocetakRupa struct {
 	kljucevi map[string]rupaKljuca
 	poznato  bool // zapis se dao pročitati; inače se ne jamči ni za što
 	// virtualno: jednokratni korak (prviKorak) još nije zapisan, a ograda
-	// je uključena, pa se računa kao da jest
-	virtualno bool
-	zapisati  bool // pravilo čuvanja treba zapisati (prvi korak ili proširenje)
-	dogovor   bool // obje strane imaju rupe/1 (razmijeniRupe)
+	// je uključena, pa se za kanale pod ogradom (podOgradom, iz pravila
+	// čuvanja) računa kao da jest
+	virtualno  bool
+	podOgradom func(kanal string) bool
+	zapisati   bool // pravilo čuvanja treba zapisati (prvi korak ili proširenje)
+	dogovor    bool // obje strane imaju rupe/1 (razmijeniRupe)
 }
 
 // vlastiti javlja je li k ključ ovog računala
@@ -256,7 +200,7 @@ func (p pocetakRupa) nejamci(k string, sumnja raspon) raspon {
 	switch {
 	case p.vlastiti(k):
 		return raspon{}
-	case !p.poznato, p.virtualno && kanalOcitanja(kanal):
+	case !p.poznato, p.virtualno && p.podOgradom(kanal):
 		return raspon{Do: beskraj}
 	}
 	return p.kljucevi[k].nejamci().uz(sumnja)
@@ -407,7 +351,7 @@ type promjenaRupa struct {
 	prije    map[string]rupaKljuca
 	pravilo  bool
 	ograda   stanjeOgrade
-	sada     praviloCuvanja
+	sada     stanjePravila
 }
 
 // uzOgradu: kad ograda od odluka accepta (p.ograda) više ne odbija isto
