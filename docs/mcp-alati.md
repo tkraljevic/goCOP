@@ -47,6 +47,42 @@ predloške (prompts).
 
 Primjeri u ovom poglavlju su izmišljeni.
 
+## Ključ za pomoćnika, korak po korak
+
+Ključ svatko izrađuje sam, na svom profilu. Odjeljak „Ključevi za
+pomoćnika” vidi se na profilu samo kad je pomoćnik na tom računalu
+pokrenut. Dok korisnik ne promijeni privremenu lozinku, odjeljak je
+zaključan. Tuđim očima se ključevi ne vide i ne mijenjaju.
+
+1. Otvori Profil i u popisu odjeljaka klikni „Ključevi za pomoćnika”.
+2. Pod „Novi ključ” upiši *Ime ključa*, po kojem ćeš znati gdje se ključ
+   koristi, npr. „LM Studio na laptopu”.
+3. Klikni **Izradi ključ**. Ključ se prikaže u zelenom okviru, samo
+   sada. Klikni **Kopiraj ključ**. goCOP pamti samo sažetak ključa, pa
+   izgubljen ključ ne može ponovno pokazati.
+4. Upiši adresu `/mcp` tog računala i ključ u program s modelom. Oblik
+   ovisi o programu, a obično je ovakav:
+
+   ```json
+   {"mcpServers": {"goCOP": {"type": "http", "url": "http://ime-racunala/mcp",
+     "headers": {"Authorization": "Bearer gocop_…"}}}}
+   ```
+
+   `ime-racunala` je ime ili adresa računala na kojem je ključ izrađen, a
+   `gocop_…` je ključ koji si kopirao.
+
+**Ključ za čitanje i ključ s upisom.** Novi ključ samo čita; u popisu uz
+njega piše „samo čita”. Upis se uključuje gumbom **Uključi upis** uz ključ,
+nakon potvrde. Tada uz ključ piše „čita i upisuje uz tvoju potvrdu”, a
+program s modelom dobiva i alate za upis. Upis može uključiti svatko na
+svom ključu, ali alat upisuje samo ono što bi korisnik smio upisati i u
+programu (vidi odjeljak [Upis](#upis)). **Isključi upis** vraća ključ na
+čitanje.
+
+**Opoziv.** Ključ koji više ne koristiš ili si ga izgubio opozovi gumbom
+**Opozovi** uz ključ. Opozvan ključ odmah prestaje raditi. Korisnik može
+imati najviše 20 ključeva.
+
 ## Pomoć, znanje i osnovno
 
 ### `search_knowledge`
