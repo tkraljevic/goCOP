@@ -124,7 +124,7 @@ func (s *Service) zabiljeziIshod(ctx context.Context, peer *Peer, o syncOutcome)
 	if errors.As(o.err, &odbijena) {
 		s.zabiljeziOdbijeno(ctx, VrstaOdbiliSu, "", razlogKoda(odbijena.kod), peer.NodeID)
 		if odbijena.kod == razmjena.KodPrevelikaPoruka {
-			log.Printf("razmjena: računalo %s odbilo je poruku ovog čvora: %s", label(*peer), odbijena.razlog)
+			log.Printf("razmjena: računalo %s odbilo je poruku ovog čvora: %s", peer.NodeID, odbijena.razlog) // ime čvora, kao u dnevniku druge strane
 		}
 	}
 	for _, oznaka := range s.oznakeZaZapis(ctx, peer.NodeID, razmjena.NepoznateOznakeUz(o.znanje.OciscenoUz(s.prednost()).Mogucnosti, s.znam())) {
