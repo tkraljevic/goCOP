@@ -466,6 +466,26 @@ neucrtani objekti i vode, dionice bez nasipa ili letve.
 - **Što vraća:** popis onoga što treba upisati.
 - **Primjer:** „Što još treba upisati za branjeno područje 16?”
 
+### `get_geometry`
+
+Crta ili točka jednog zapisa kako je ucrtan na Karti: nasip ili drugi
+objekt, letva, voda, dionica, granica branjenog područja ili sektora.
+
+- **Tko ga dobiva:** tko ima Registre, samo preko /mcp. Letvica ga nema.
+- **Što mu se zadaje:** vrsta zapisa (`kind`: `structure`, `station`,
+  `watercourse`, `section`, `area`, `sector`); id, šifra ili naziv (`id`,
+  za područje broj, za sektor oznaka); najviše točaka (`max_points`,
+  zadano 300, najviše 1000).
+- **Što vraća:** pojednostavljenu crtu ili točku (GeoJSON, dužina pa
+  širina), broj točaka, koliko je crta pojednostavljena u metrima i duljinu
+  crte u km. Kad crte nema, kaže zašto.
+- **Pazi:** km na nasipu su km po nasipu, a ne rkm uz vodu. Dionica nema
+  vlastitu crtu, pa alat vraća dio crte vode između km poddionice. Granice
+  područja i sektora stoje u datoteci na računalu i ne idu razmjenom. U
+  popisu alata ovaj alat nosi oznaku `gocop/samo-mcp`, po kojoj ga drugi
+  programi mogu izostaviti.
+- **Primjer:** „Je li nasip Ravnica ucrtan i koliko je dug?”
+
 ## Vodotoci
 
 ### `list_watercourses`
