@@ -5498,14 +5498,22 @@ details.letva-ploca.prog-sklop { padding-left: 20px; }
 .snijeg-proba-red .snijeg-greska { grid-column: 2 / 8; color: var(--md-sys-color-on-surface-variant); }
 .snijeg-tablica .snijeg-pojas-red { grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.6fr) repeat(4, minmax(0, 1fr)) minmax(120px, 1.1fr); gap: 8px; }
 .snijeg-podnaslov { margin: 20px 0 4px; font-size: 1rem; font-weight: 500; }
-.snijeg-gradijent { display: flex; flex-direction: column; gap: 4px; }
-.snijeg-gradijent > .snijeg-podnaslov { margin: 4px 0 0; font-size: 0.875rem; }
-.snijeg-gradijent > small { display: block; font-size: 0.75rem; line-height: 1.4; color: var(--md-sys-color-on-surface-variant); }
-.snijeg-gradijent-polja { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px 16px; margin-top: 8px; }
-.snijeg-gradijent-polje { display: flex; flex-direction: column; gap: 4px; min-width: 0; margin: 0; }
-.snijeg-gradijent-sliv { font-size: 0.8125rem; color: var(--md-sys-color-on-surface-variant); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.snijeg-gradijent-sliv b { color: var(--md-sys-color-on-surface); font-weight: 500; }
-.snijeg-gradijent-polje .snijeg-unos { min-height: 40px; }
+.snijeg-slivovi { display: flex; flex-direction: column; gap: 4px; }
+.snijeg-slivovi > .snijeg-podnaslov { margin: 4px 0 0; font-size: 0.875rem; }
+.snijeg-slivovi > small { display: block; font-size: 0.75rem; line-height: 1.4; color: var(--md-sys-color-on-surface-variant); }
+.snijeg-slivovi-okvir { overflow-x: auto; margin-top: 8px; }
+.snijeg-slivovi-tablica { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+.snijeg-slivovi-tablica th, .snijeg-slivovi-tablica td { padding: 4px 8px; text-align: left; vertical-align: middle;
+  border-bottom: 1px solid var(--md-sys-color-outline-variant); }
+.snijeg-slivovi-tablica thead th { font-weight: 500; color: var(--md-sys-color-on-surface-variant); white-space: nowrap; }
+.snijeg-slivovi-tablica thead .snijeg-jedinica { display: block; font-size: 0.75rem; font-weight: 400; }
+.snijeg-slivovi-tablica tbody th { font-weight: 400; color: var(--md-sys-color-on-surface-variant); max-width: 260px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.snijeg-slivovi-tablica tbody th b { color: var(--md-sys-color-on-surface); font-weight: 500; }
+.snijeg-sliv-unos { width: 7rem; min-height: 36px; padding: 0 8px; border: 1px solid var(--md-sys-color-outline); border-radius: 4px;
+  background: var(--md-sys-color-surface); color: var(--md-sys-color-on-surface); font-size: 0.9375rem; font-variant-numeric: tabular-nums; }
+.snijeg-sliv-unos::placeholder { color: var(--md-sys-color-on-surface-variant); opacity: 0.55; }
+.snijeg-sliv-unos:focus { outline: none; border-color: var(--md-sys-color-primary); box-shadow: inset 0 0 0 1px var(--md-sys-color-primary); }
 .snijeg-razlog { width: 520px; max-width: 100%; }
 /* Postavke: Led (sezona): dan i mjesec u jednom polju */
 .led-sezona-unos select { flex: 1 1 auto; min-width: 0; min-height: 46px; padding: 0 4px; border: 0; background: none; font-size: 1rem;

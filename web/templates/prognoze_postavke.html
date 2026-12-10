@@ -79,18 +79,22 @@
           <small id="snijeg_prag_pomoc">Iznad ove srednje dnevne temperature snijeg se topi. Od −2 do 3.</small>
         </div>
       </div>
-      {{if .Gradijenti}}
-      <div class="snijeg-gradijent" role="group" aria-labelledby="snijeg_gradijent_naslov" aria-describedby="snijeg_gradijent_pomoc">
-        <p class="snijeg-podnaslov" id="snijeg_gradijent_naslov">Gradijent temperature po međuslivu</p>
-        <small id="snijeg_gradijent_pomoc">Temperatura točke vrijedi za visinu same točke, a dio sliva koji ona predstavlja obično je viši. Gradijent kaže za koliko °C zrak hladi na 100 m, pa se snijeg topi kao na srednjoj visini sliva. Prazno je bez gradijenta. Od 0 do 1; preporučeno 0,65 za međuslivove Dunava u Alpama, a za Dravu prazno.</small>
-        <div class="snijeg-gradijent-polja">
-        {{$najvise := .NajveciGradijent}}{{range .Gradijenti}}
-          <label class="snijeg-gradijent-polje" for="snijeg_gradijent_{{.Sliv}}">
-            <span class="snijeg-gradijent-sliv"><b>{{.Sliv}}</b>{{if .Naziv}} · {{.Naziv}}{{end}}</span>
-            <span class="snijeg-unos"><input type="number" id="snijeg_gradijent_{{.Sliv}}" name="gradijent_{{.Sliv}}" value="{{.Vrijednost}}" min="0" max="{{$najvise}}" step="0.01" inputmode="decimal">
-              <span class="snijeg-jedinica">°C na 100 m</span></span>
-          </label>
-        {{end}}
+      {{with .PoSlivu}}
+      <div class="snijeg-slivovi" role="group" aria-labelledby="snijeg_slivovi_naslov" aria-describedby="snijeg_slivovi_pomoc">
+        <p class="snijeg-podnaslov" id="snijeg_slivovi_naslov">Po međuslivu</p>
+        <small id="snijeg_slivovi_pomoc">Prazno polje vrijedi kao gore, a ta se vrijednost vidi blijedo u polju. Gradijent kaže za koliko °C zrak hladi na 100 m, pa se snijeg topi kao na srednjoj visini međusliva, a ne na visini točke. Preporučeno: za međuslivove Dunava u Alpama i Bavarskoj (K–O) temperatura topljenja 2 °C i gradijent 0,8; za Dravu (A–G) temperatura topljenja 0,5 °C; ostali prazno.</small>
+        <div class="snijeg-slivovi-okvir">
+          <table class="snijeg-slivovi-tablica">
+            <thead><tr><th scope="col">Međusliv</th>{{range .Stupci}}<th scope="col">{{.Naziv}}<span class="snijeg-jedinica">{{.Jedinica}}</span></th>{{end}}</tr></thead>
+            <tbody>
+            {{range .Redovi}}
+              <tr>
+                <th scope="row"><b>{{.Sliv}}</b>{{if .Naziv}} · {{.Naziv}}{{end}}</th>
+                {{range .Polja}}<td><input type="number" class="snijeg-sliv-unos" name="{{.Ime}}" value="{{.Vrijednost}}" placeholder="{{.Zajednicka}}" min="{{.Najmanje}}" max="{{.Najvise}}" step="{{.Korak}}" inputmode="decimal" aria-label="{{.Oznaka}}"></td>{{end}}
+              </tr>
+            {{end}}
+            </tbody>
+          </table>
         </div>
       </div>
       {{end}}

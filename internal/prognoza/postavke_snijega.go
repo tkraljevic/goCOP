@@ -38,12 +38,10 @@ type PostavkeSnijega struct {
 	Topljenje float64 `json:"topljenje"`
 	// Prag je srednja dnevna temperatura zraka (°C) iznad koje se snijeg topi.
 	Prag float64 `json:"prag"`
-	// Gradijent je, po međuslivu, za koliko °C zrak hladi na 100 m visine.
-	// Temperatura točke vrijedi za visinu same točke, a dio sliva koji ona
-	// predstavlja obično je viši; s gradijentom se topi kao da je temperatura
-	// svedena na srednju visinu tog dijela (ZaTocku). Međusliv bez gradijenta
-	// računa s temperaturom točke.
-	Gradijent map[string]float64 `json:"gradijent,omitempty"`
+	// PoSlivu su postavke pojedinih međuslivova (PoljaSliva). Polje koje
+	// međusliv nema vrijedi kako je gore; točka ih dobiva u ZaTocku. Bez
+	// ičega po međuslivu postavke se zapisuju kao prije (omitempty).
+	PoSlivu map[string]PostavkeSliva `json:"po_slivu,omitempty"`
 }
 
 // ZadanePostavkeSnijega vrijede dok postavke nisu primijenjene. Provjereno
@@ -71,46 +69,42 @@ func (p PostavkeSnijega) Provjeri() error {
 	if math.IsNaN(p.Prag) || p.Prag < NajnizaTemperatura || p.Prag > NajvisaTemperatura {
 		return fmt.Errorf("temperatura topljenja mora biti od %s do %s °C", brojSnijega(NajnizaTemperatura), brojSnijega(NajvisaTemperatura))
 	}
-	return provjeriGradijent(p.Gradijent)
+	return provjeriPoSlivu(p.PoSlivu)
 }
 
-// provjeriGradijent javlja je li gradijent svakog međusliva u granicama.
-func provjeriGradijent(gradijent map[string]float64) error {
-	for sliv, g := range gradijent {
-		if sliv == "" || math.IsNaN(g) || g < 0 || g > NajveciGradijent {
-			return fmt.Errorf("gradijent temperature mora biti od 0 do %s °C na 100 m", brojSnijega(NajveciGradijent))
-		}
-	}
-	return nil
-}
-
-// Jednake kaže jesu li postavke iste; gradijent 0 isto je što i bez
-// gradijenta.
+// Jednake kaže jesu li postavke iste. Po međuslivu se uspoređuje vrijednost
+// s kojom se računa, pa je polje jednako zajedničkoj vrijednosti isto što i
+// prazno, a gradijent 0 isto što i bez gradijenta.
 func (p PostavkeSnijega) Jednake(o PostavkeSnijega) bool {
 	if p.Ukljucen != o.Ukljucen || p.Topljenje != o.Topljenje || p.Prag != o.Prag {
 		return false
 	}
-	for _, x := range [][2]map[string]float64{{p.Gradijent, o.Gradijent}, {o.Gradijent, p.Gradijent}} {
-		for sliv, g := range x[0] {
-			if x[1][sliv] != g {
-				return false
+	for _, x := range [][2]PostavkeSnijega{{p, o}, {o, p}} {
+		for sliv := range x[0].PoSlivu {
+			for _, polje := range PoljaSliva {
+				if polje.ZaSliv(x[0], sliv) != polje.ZaSliv(x[1], sliv) {
+					return false
+				}
 			}
 		}
 	}
 	return true
 }
 
-// ZaTocku su postavke s kojima se vodi zaliha snijega točke t. S gradijentom
-// njezina međusliva prag topljenja pomakne se za onoliko za koliko je srednja
-// visina dijela sliva toplija ili hladnija od visine točke; to je isto kao da
-// se temperatura točke svede na srednju visinu. Točka bez obje visine ide bez
-// pomaka.
+// ZaTocku su postavke s kojima se vodi zaliha snijega točke t: zajedničke,
+// promijenjene onim što njezin međusliv ima (PoljaSliva, redom). Vraćene
+// postavke nemaju ništa po međuslivu.
 func (p PostavkeSnijega) ZaTocku(t OborinskaTocka) PostavkeSnijega {
-	g := p.Gradijent[t.Sliv]
-	if g == 0 || t.Visina <= 0 || t.SrednjaVisina <= 0 {
+	s, ima := p.PoSlivu[t.Sliv]
+	p.PoSlivu = nil
+	if !ima {
 		return p
 	}
-	p.Prag += g / 100 * (t.SrednjaVisina - t.Visina)
+	for _, polje := range PoljaSliva {
+		if v, ima := polje.Uzmi(s); ima {
+			polje.primijeni(&p, v, t)
+		}
+	}
 	return p
 }
 
