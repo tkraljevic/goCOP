@@ -41,6 +41,10 @@ type Korisnik struct {
 	Perms   *models.UserPermissions
 	Upis    bool
 	KljucID string
+
+	// bezMCP postavlja Pozovi kad poziv nije došao s /mcp: tada ne radi
+	// ni alat koji je samo za /mcp (Alat.SamoMCP)
+	bezMCP bool
 }
 
 // provjeri traži uključen račun s ovlastima istog računa
@@ -61,12 +65,17 @@ type Izvedba func(ctx context.Context, k Korisnik, ulaz json.RawMessage) (any, e
 // Alat je jedan alat sloja: ime na engleskom (kao u planu treninga), opis
 // na hrvatskom, modul iz models.Modules ili Uvijek, JSON shema ulaza. Alat
 // ili samo čita (SamoCita) ili upisuje (Upis), nikad oboje ni nijedno.
+//
+// SamoMCP je alat koji radi samo za program s modelom na /mcp, a Letvica
+// ga ne dobiva, i kad samo čita (npr. velik izlaz koji mali model lako
+// krivo pročita). Da ga dobije i Letvica, dovoljno je maknuti SamoMCP.
 type Alat struct {
 	Ime      string
 	Opis     string
 	Modul    string
 	SamoCita bool
 	Upis     bool
+	SamoMCP  bool
 	Ulaz     json.RawMessage
 	Izvedi   Izvedba
 }
@@ -175,7 +184,7 @@ func (s *Servis) Alati(ctx context.Context, k Korisnik) ([]Alat, error) {
 	}
 	var out []Alat
 	for _, a := range s.alati {
-		if vidi(v, a.Modul) && (!a.Upis || k.Upis) {
+		if vidi(v, a.Modul) && (!a.Upis || k.Upis) && (!a.SamoMCP || !k.bezMCP) {
 			out = append(out, a)
 		}
 	}
@@ -204,7 +213,7 @@ func vidi(v models.Visibility, modul string) bool {
 func (s *Servis) Pozovi(ctx context.Context, k Korisnik, ime string, ulaz json.RawMessage, izvor string) (any, error) {
 	pocetak := s.sat()
 	if izvor != IzvorMCP {
-		k.Upis = false
+		k.Upis, k.bezMCP = false, true
 	}
 	rez, err := s.izvediNajdulje(ctx, k, ime, ulaz)
 	err = porukaGreske(ime, err)
@@ -244,6 +253,9 @@ func (s *Servis) izvedi(ctx context.Context, k Korisnik, ime string, ulaz json.R
 	if !vidi(v, a.Modul) {
 		return nil, upitaZbog(ErrAlatNedostupan, "Korisnik ne vidi modul %s, pa alat %s za njega ne radi. "+
 			"Reci mu to; isti podatak ne traži drugim alatom.", models.ModuleLabel(a.Modul), ime)
+	}
+	if a.SamoMCP && k.bezMCP {
+		return nil, upitaZbog(ErrAlatNedostupan, "Alat %s radi samo preko /mcp, ne u Letvici. Reci to korisniku.", ime)
 	}
 	if a.Upis && !k.Upis {
 		return nil, upitaZbog(ErrAlatNedostupan, "Ključ kojim radiš nema uključen upis, pa ništa nije upisano. "+

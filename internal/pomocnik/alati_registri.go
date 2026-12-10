@@ -100,8 +100,11 @@ type IzvoriRegistara struct {
 	Ustroj    Ustroj
 	// Rukovodstvo područja uz list_areas; prazno: područja bez njih
 	Rukovodstvo Rukovodstvo
-	Moduli      Vidljivost
-	Sat         func() time.Time // prazno: time.Now
+	// Granice čita datoteku granica s diska čvora (branjena-podrucja,
+	// sektori); prazno ili bez datoteke: get_geometry kaže da granice nema
+	Granice func(datoteka string) ([]byte, error)
+	Moduli  Vidljivost
+	Sat     func() time.Time // prazno: time.Now
 }
 
 // AlatiRegistara su alati Registara (dionice, objekti, vode, ustroj, stanje
@@ -111,7 +114,8 @@ func AlatiRegistara(iz IzvoriRegistara) []Alat {
 		iz.Sat = time.Now
 	}
 	return []Alat{alatListSections(iz), alatGetSection(iz), alatReadSectionRows(iz), alatListStructures(iz), alatGetStructure(iz),
-		alatGetDefenseStatus(iz), alatListEvents(iz), alatListWatercourses(iz), alatListAreas(iz), alatCheckCompleteness(iz)}
+		alatGetDefenseStatus(iz), alatListEvents(iz), alatListWatercourses(iz), alatListAreas(iz), alatCheckCompleteness(iz),
+		alatGetGeometry(iz)}
 }
 
 // vidiModul: korisnik ima modul u izborniku

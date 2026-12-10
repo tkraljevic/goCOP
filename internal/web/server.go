@@ -145,6 +145,7 @@ type Server struct {
 	led                *led.Izvor               // procjena leda na Dravi i Dunavu; nil dok se ne postavi
 	prognozeH          *PrognozeHandler         // stranica Prognoze, i za alate pomoćnika; nil prije ruta
 	stationsH          *StationsHandler         // stranice letve, i za povijest u alatima pomoćnika; nil prije ruta
+	territoriesH       *TerritoriesHandler      // granice područja, i alatu get_geometry; nil prije ruta
 	tjedna             func() StanjeTjedne      // tjedna priprema lanca; nil dok se ne postavi
 	svjeza             func() SvjezaArhiva      // stanje svježe arhive za Izvore arhive; nil dok se ne postavi
 	razmjena           RazmjenaFunc             // stanje razmjene za pločicu na naslovnoj
@@ -715,6 +716,7 @@ func (s *Server) setupRoutes() {
 	territoriesH.SetGeometrija(func() string { return s.dbPath })
 	territoriesH.SetKarta(func() KartaPostavke { return s.karta })
 	territoriesH.SetVodnaPodrucja(s.userService, s.sectionService)
+	s.territoriesH = territoriesH
 	stationsH := NewStationsHandler(s.stationService, s.templates["stations.html"])
 	s.stationsH = stationsH // i alatima pomoćnika (PovijestPomocnika)
 	stationsH.SetPageTemplates(s.templates["station_detail.html"], s.templates["station_form.html"],
