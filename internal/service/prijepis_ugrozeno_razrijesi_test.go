@@ -1,0 +1,141 @@
+package service
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+
+	"gocop/internal/db"
+	"gocop/internal/ledger"
+	"gocop/internal/repository"
+)
+
+// Testovi TerritoryService.RazrijesiUgrozeno: iz rečenice o ugroženom području
+// uparuje se samo ono što je u registru jednoznačno, a ostalo se vraća kao
+// nerazriješeno. Registar je izmišljen: Primjerska županija (grad Primjerovo i
+// Krajnje, općine Oglednica i Rubno, dvije jedinice imena Dvojnik) i Ogledna
+// županija s općinom Drugdje.
+
+func novaOkolinaUgrozenog(t *testing.T) (*sql.DB, *TerritoryService) {
+	t.Helper()
+	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "ugrozeno.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { baza.Close() })
+	for _, q := range []string{
+		`DELETE FROM settlements`, `DELETE FROM municipalities`, `DELETE FROM counties`,
+		`INSERT INTO counties (id, code, name, seat) VALUES (1, 'PR', 'Primjerska županija', 'Primjerovo'), (2, 'OG', 'Ogledna županija', 'Drugdje')`,
+		`INSERT INTO municipalities (id, county_id, name, type) VALUES (10, 1, 'Primjerovo', 'GRAD'), (11, 1, 'Oglednica', 'OPCINA'),
+			(12, 1, 'Rubno', 'OPCINA'), (13, 1, 'Dvojnik', 'OPCINA'), (14, 1, 'Dvojnik', 'GRAD'), (15, 1, 'Krajnje', 'GRAD'), (20, 2, 'Drugdje', 'OPCINA')`,
+		// Novo Selo i Rubno postoje dvaput u Primjerskoj; Oglednica postoji i u Oglednoj županiji
+		`INSERT INTO settlements (id, municipality_id, county_id, name) VALUES (100, 10, 1, 'Primjerovo'), (101, 11, 1, 'Oglednica'),
+			(102, 11, 1, 'Gornja Oglednica'), (103, 11, 1, 'Novo Selo'), (104, 12, 1, 'Novo Selo'), (105, 12, 1, 'Rubno'), (106, 11, 1, 'Rubno'),
+			(200, 20, 2, 'Oglednica')`,
+	} {
+		if _, err := baza.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return baza, NewTerritoryService(repository.NewTerritoryRepository(baza, ledger.New(baza, "test")), nil)
+}
+
+// vezeUgrozenog ispisuje veze kao "županija/općina/naselje", da se usporede s očekivanim
+func vezeUgrozenog(p PrijedlogUgrozeno) []string {
+	var out []string
+	for _, v := range p.Territories {
+		naselje := 0
+		if v.SettlementID != nil {
+			naselje = *v.SettlementID
+		}
+		out = append(out, fmt.Sprintf("%d/%d/%d", v.CountyID, v.MunicipalityID, naselje))
+	}
+	return out
+}
+
+func TestRazrijesiUgrozenoBezVeza(t *testing.T) {
+	_, svc := novaOkolinaUgrozenog(t)
+	for _, s := range []struct{ ime, tekst, poruka string }{
+		{"prazno", "", "nema zapisa u dokumentaciji"},
+		{"samo razmaci", " \n\t ", "nema zapisa u dokumentaciji"},
+		{"bez županije", "Oglednica: Oglednica, Rubno", "u zapisu nema županije, pa se naselja nemaju uz što vezati"},
+		{"nepoznata županija", "**Nepostojeća**; Oglednica", `županija "Nepostojeća" nije u registru`},
+	} {
+		p, err := svc.RazrijesiUgrozeno(context.Background(), s.tekst)
+		if err != nil {
+			t.Errorf("%s: %v", s.ime, err)
+		}
+		if p.Poruka != s.poruka || len(p.Territories) != 0 || len(p.Labels) != 0 || len(p.Nerazrijeseno) != 0 {
+			t.Errorf("%s: poruka %q, veze %v, nerazriješeno %v; očekivana samo poruka %q", s.ime, p.Poruka, vezeUgrozenog(p), p.Nerazrijeseno, s.poruka)
+		}
+	}
+}
+
+func TestRazrijesiUgrozenoUparuje(t *testing.T) {
+	_, svc := novaOkolinaUgrozenog(t)
+	for _, s := range []struct {
+		ime, tekst          string
+		veze, natpisi, osta []string
+	}{
+		// Općina ispred dvotočja i isto naselje iza njega daju jednu vezu; naselje se
+		// nađe bez obzira na velika slova i razmake; ime koje u županiji nosi više
+		// naselja ili više jedinica ostaje nerazriješeno, kao i ono kojeg nema.
+		{"zapis iz Privitka", "**Primjerska**; Oglednica: Oglednica, GORNJA   oglednica, Novo Selo; Dvojnik, Nigdjevo.\n Primjerovo",
+			[]string{"1/11/101", "1/11/102", "1/10/100"},
+			[]string{"Oglednica (Oglednica, Primjerska)", "Gornja Oglednica (Oglednica, Primjerska)", "Primjerovo (Primjerovo, Primjerska)"},
+			[]string{"Novo Selo", "Dvojnik", "Nigdjevo"}},
+		// Kad naselja tog imena ima više ili ga nema, a jedinica je jedna, veže se cijela općina ili grad
+		{"općina i grad bez naselja", "** primjerska ŽUPANIJA **: Rubno, Krajnje, krajnje",
+			[]string{"1/12/0", "1/15/0"}, []string{"Općina Rubno (Primjerska)", "Grad Krajnje (Primjerska)"}, nil},
+		// Isto ime u drugoj županiji ne smeta: gleda se samo županija iz zapisa
+		{"druga županija", "**Ogledna**; Oglednica, Drugdje, Primjerovo",
+			[]string{"2/20/200", "2/20/0"}, []string{"Oglednica (Drugdje, Ogledna)", "Općina Drugdje (Ogledna)"}, []string{"Primjerovo"}},
+		{"samo županija", "**Primjerska**", nil, nil, nil},
+	} {
+		p, err := svc.RazrijesiUgrozeno(context.Background(), s.tekst)
+		if err != nil {
+			t.Fatalf("%s: %v", s.ime, err)
+		}
+		if got := vezeUgrozenog(p); !reflect.DeepEqual(got, s.veze) {
+			t.Errorf("%s: veze %v, očekivano %v", s.ime, got, s.veze)
+		}
+		if !reflect.DeepEqual(p.Labels, s.natpisi) {
+			t.Errorf("%s: natpisi %q, očekivano %q", s.ime, p.Labels, s.natpisi)
+		}
+		if !reflect.DeepEqual(p.Nerazrijeseno, s.osta) {
+			t.Errorf("%s: nerazriješeno %q, očekivano %q", s.ime, p.Nerazrijeseno, s.osta)
+		}
+		if p.Poruka != "" {
+			t.Errorf("%s: neočekivana poruka %q", s.ime, p.Poruka)
+		}
+		for _, v := range p.Territories {
+			if v.OnEmbankment != "" {
+				t.Errorf("%s: veza %+v nosi nasip, a zapis ga ne navodi", s.ime, v)
+			}
+		}
+	}
+}
+
+func TestRazrijesiUgrozenoGreskeBaze(t *testing.T) {
+	for _, s := range []struct{ ime, kvar, greska string }{
+		{"čitanje županija", `ALTER TABLE counties RENAME TO zupanije_stare`, "greška pri dohvatu županija"},
+		{"čitanje naselja", `ALTER TABLE settlements RENAME TO naselja_stara`, "greška pri dohvatu naselja"},
+		{"čitanje općina", `ALTER TABLE municipalities RENAME TO opcine_stare`, "greška pri dohvatu općina/gradova"},
+	} {
+		baza, svc := novaOkolinaUgrozenog(t)
+		if _, err := baza.Exec(s.kvar); err != nil {
+			t.Fatal(err)
+		}
+		p, err := svc.RazrijesiUgrozeno(context.Background(), "**Primjerska**; Oglednica")
+		if err == nil || !strings.Contains(err.Error(), s.greska) {
+			t.Errorf("%s: očekivano „%s”, dobiveno %v", s.ime, s.greska, err)
+		}
+		if len(p.Territories) != 0 || len(p.Nerazrijeseno) != 0 || p.Poruka != "" {
+			t.Errorf("%s: uz grešku je vraćen prijedlog %+v", s.ime, p)
+		}
+	}
+}

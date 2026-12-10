@@ -20,7 +20,7 @@ func (o *okolinaRegistara) servisUpisa(t *testing.T, sat func() time.Time) *Serv
 	t.Helper()
 	s, err := Novi(Postavke{Moduli: o.moduli, Zapis: NoviZapisPoziva(o.baza),
 		Alati: append(AlatiRegistara(o.izvori()), AlatiUpisa(IzvoriUpisa{Letve: o.letve, Vode: o.vode,
-			Uredjivanje: o.letve, VodaLetve: o.vode, Prijedlozi: NoviPrijedlozi(sat)})...)})
+			Uredjivanje: o.letve, VodaLetve: o.vode, Tok: o.vode, Prijedlozi: NoviPrijedlozi(sat)})...)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,8 +46,14 @@ func (o *okolinaRegistara) letvaIzBaze(t *testing.T, id uuid.UUID) *models.Stati
 // pozoviUpis zove alat kao /mcp
 func pozoviUpis[T any](t *testing.T, s *Servis, k Korisnik, ulaz string) (T, error) {
 	t.Helper()
+	return pozoviAlatUpisa[T](t, s, k, "update_station", ulaz)
+}
+
+// pozoviAlatUpisa zove zadani alat za upis kao /mcp
+func pozoviAlatUpisa[T any](t *testing.T, s *Servis, k Korisnik, alat, ulaz string) (T, error) {
+	t.Helper()
 	var out T
-	rez, err := s.Pozovi(context.Background(), k, "update_station", json.RawMessage(ulaz), IzvorMCP)
+	rez, err := s.Pozovi(context.Background(), k, alat, json.RawMessage(ulaz), IzvorMCP)
 	if err != nil {
 		return out, err
 	}

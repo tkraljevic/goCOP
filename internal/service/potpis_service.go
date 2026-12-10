@@ -6,6 +6,7 @@ import (
 	"crypto/x509"
 	"errors"
 	"log"
+	"slices"
 	"time"
 
 	"gocop/internal/models"
@@ -65,7 +66,8 @@ func (s *PotpisService) Izdavatelj() *x509.Certificate {
 	return s.ca.Cert
 }
 
-// Izdavatelji vraća certifikate izdavatelja svih čvorova, za provjeru
+// Izdavatelji vraća certifikate izdavatelja svih čvorova, za provjeru; uz
+// sadašnje i one koje je računalo zamijenilo kad je dobilo novi ključ
 func (s *PotpisService) Izdavatelji(ctx context.Context) []*x509.Certificate {
 	var out []*x509.Certificate
 	svi, _ := s.repo.ListIzdavatelji(ctx)
@@ -76,6 +78,13 @@ func (s *PotpisService) Izdavatelji(ctx context.Context) []*x509.Certificate {
 	}
 	if s.ca != nil {
 		out = append(out, s.ca.Cert)
+	}
+	stari, _ := s.repo.IzdavateljiIzKnjige(ctx) // knjiga nedostupna: vrijede sadašnji izdavatelji, kao i bez popisa
+	for _, i := range stari {
+		c, err := x509.ParseCertificate(i.Cert)
+		if err == nil && !slices.ContainsFunc(out, c.Equal) {
+			out = append(out, c)
+		}
 	}
 	return out
 }
@@ -189,9 +198,16 @@ func (s *PotpisService) Potpisnik(ctx context.Context, u *models.User, lozinka s
 	if k == nil {
 		return nil, errors.New("nemaš potpisni ključ; napravi ga u profilu")
 	}
+	// uz potpis ide izdavatelj koji je stvarno potpisao certifikat osobe:
+	// pod imenom računala k.Izdao nakon novog ključa stoji drugi
 	var ca *x509.Certificate
-	if i, _ := s.repo.GetIzdavatelj(ctx, k.Izdao); i != nil {
-		ca, _ = x509.ParseCertificate(i.Cert)
+	if osobni, err := x509.ParseCertificate(k.Cert); err == nil {
+		for _, c := range s.Izdavatelji(ctx) {
+			if osobni.CheckSignatureFrom(c) == nil {
+				ca = c
+				break
+			}
+		}
 	}
 	p, err := potpis.NoviPotpisnik(zapisUPotpis(k), lozinka, ca)
 	if errors.Is(err, potpis.ErrLozinka) {

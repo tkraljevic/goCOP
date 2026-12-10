@@ -43,6 +43,7 @@ type IzvoriUpisa struct {
 	Vode        Vode
 	Uredjivanje UredjivanjeLetava
 	VodaLetve   VodaLetve
+	Tok         TokVode
 	Prijedlozi  *Prijedlozi
 }
 
@@ -52,7 +53,7 @@ func AlatiUpisa(iz IzvoriUpisa) []Alat {
 	if iz.Prijedlozi == nil {
 		iz.Prijedlozi = NoviPrijedlozi(nil)
 	}
-	return []Alat{alatUpdateStation(iz), alatCorrectJournalEntries(iz)}
+	return []Alat{alatUpdateStation(iz), alatSetWatercourseLine(iz), alatCorrectJournalEntries(iz)}
 }
 
 // najviseZnakovaPolja je granica teksta stacionaže i napomene za pregled

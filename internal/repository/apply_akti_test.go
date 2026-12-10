@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -121,5 +122,89 @@ func TestPrimjenaAktaOvjeraPrijeNacrta(t *testing.T) {
 		if _, primijeni, err := verzijaZaPovrsinu(otkazan, rec, v); err == nil || primijeni {
 			t.Errorf("%s uz prekinut zahtjev: %v %v", v.Entity, primijeni, err)
 		}
+	}
+}
+
+// Akt je poništen na jednom računalu, a na drugom, koje poništenje još nije
+// primilo, zamijenjen mu je sken. Nakon razmjene akt je i poništen i sa
+// zamjenom skena, kojim god redom su radnje nastale i stigle, i ostaje takav
+// nakon sažimanja knjige i obnove površine. Prije je na površini stajala
+// samo najnovija verzija: zamjena skena vraćala je poništen akt u stanje
+// obrane, a poništenje brisalo zapis o zamjeni.
+func TestPonistenjeIZamjenaSkenaSDvaRacunala(t *testing.T) {
+	sSpremistemAkata(t)
+	ctx := context.Background()
+	ovjeren := models.Akt{ID: "akt-p", Sektor: "B", AreaID: 34, Godina: 2026, Broj: 7, Radnja: models.AktUspostava, Stupanj: models.PhasePrep,
+		Status: models.AktOvjeren, OvjeraKod: "7A1F", Vrijedi: time.Date(2026, 11, 20, 7, 0, 0, 0, models.Zagreb),
+		Rucno: &models.RucniPotpis{Potpisnik: "Ana Anić", Sazetak: "aa11"}}
+	ponisten := ovjeren
+	ponisten.Storno = &models.StornoAkta{Ponistio: "Ana Anić", Razlog: "akt nije trebao biti izdan", Cvor: "cop-a"}
+	zamijenjen := ovjeren
+	zamijenjen.ZamjeneSkena = []models.ZamjenaSkena{{StariSazetak: "aa11", NoviSazetak: "bb22", Zamijenio: "Ivo Ivić", Razlog: "nečitko", Cvor: "cop-b"}}
+	drugi := models.Akt{ID: "akt-drugi", Sektor: "B", AreaID: 34, Godina: 2026, Radnja: models.AktUspostava, Stupanj: models.PhasePrep,
+		Status: models.AktNacrt, Vrijedi: ovjeren.Vrijedi}
+	verzija := func(n int, cvor string, a models.Akt) ledger.Version {
+		p, err := json.Marshal(a)
+		nuzno(t, err)
+		return ledger.Version{VersionID: vid(n), Entity: EntityAkti, EntityID: a.ID, NodeID: cvor, Payload: p,
+			CreatedAt: time.Now().AddDate(0, 0, -200), SchemaVersion: 1}
+	}
+	provjeri := func(repo *AktiRepository, opis string) {
+		t.Helper()
+		x, err := repo.GetAkt(ctx, ovjeren.ID)
+		if err != nil || x == nil {
+			t.Fatalf("%s: akta nema: %v", opis, err)
+		}
+		if !x.Ovjeren() || !x.Storniran() || len(x.ZamjeneSkena) != 1 || x.SazetakSkena() != "bb22" {
+			t.Errorf("%s: akt mora biti poništen i sa zamjenom skena: poništen %v, zamjena %d, sken %q",
+				opis, x.Storniran(), len(x.ZamjeneSkena), x.SazetakSkena())
+		}
+	}
+
+	for _, c := range []struct {
+		opis    string
+		verzije []ledger.Version // redom nastanka
+	}{
+		{"zamjena poslije poništenja", []ledger.Version{verzija(1, "cop-a", ovjeren), verzija(2, "cop-a", ponisten), verzija(3, "cop-b", zamijenjen)}},
+		{"poništenje poslije zamjene", []ledger.Version{verzija(1, "cop-a", ovjeren), verzija(2, "cop-b", zamijenjen), verzija(3, "cop-a", ponisten)}},
+	} {
+		for _, redom := range [][]int{{0, 1, 2}, {0, 2, 1}} {
+			baza, repo := bazaAkata(t)
+			opis := c.opis + ", stižu redom " + fmt.Sprint(redom)
+			primi := func(v ledger.Version) {
+				t.Helper()
+				if _, err := repo.rec.Apply(ctx, []ledger.Version{v}); err != nil {
+					t.Fatal(err)
+				}
+				nuzno(t, ApplyVersions(ctx, baza, repo.rec, []ledger.Version{v}))
+			}
+			for _, i := range redom {
+				primi(c.verzije[i])
+			}
+			provjeri(repo, opis)
+
+			// oba računala poslije upišu još nešto, pa sažimanje smije
+			// obrisati njihove starije verzije akta
+			primi(verzija(4, "cop-a", drugi))
+			primi(verzija(5, "cop-b", drugi))
+			if _, err := SazmiKnjigu(ctx, baza, repo.rec, time.Now().AddDate(0, 0, -90)); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := ReplaySurface(ctx, baza, repo.rec); err != nil {
+				t.Fatal(err)
+			}
+			provjeri(repo, opis+", nakon sažimanja i obnove površine")
+		}
+	}
+}
+
+// Zamjene skena razlikuju se po starom i novom skenu; zapis koji nije
+// zamjena razlikuje se po cijelom sadržaju
+func TestKljucZamjene(t *testing.T) {
+	if k := kljucZamjene(json.RawMessage(`{"stari_sazetak":"aa11","novi_sazetak":"bb22","razlog":"nečitko"}`)); k != "aa11|bb22" {
+		t.Errorf("zamjena: %q", k)
+	}
+	if k := kljucZamjene(json.RawMessage(`"nešto drugo"`)); k != `"nešto drugo"` {
+		t.Errorf("zapis koji nije zamjena: %q", k)
 	}
 }
