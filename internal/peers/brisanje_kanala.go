@@ -100,7 +100,7 @@ func (s *Service) koraciZaKanal(ctx context.Context, kanal string) (KoraciKanala
 	}
 	koraci, brise := s.prijavaBrisanja().Za(kanal)
 	if !brise {
-		return KoraciKanala{}, fmt.Errorf("Ništa nije obrisano: nepoznata vrsta kanala %q.", kanal)
+		return KoraciKanala{}, errors.New("Ništa nije obrisano: ti se podaci s ovog računala ne brišu.")
 	}
 	return koraci, nil
 }
