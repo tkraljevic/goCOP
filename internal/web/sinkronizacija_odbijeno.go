@@ -49,6 +49,7 @@ var opisRazlogaOdbijenog = map[string]string{
 	peers.RazlogNepoznatZapis:           "vrsta zapisa koju program ne poznaje:",
 	peers.RazlogNovijaShema:             "zapis novije sheme:",
 	peers.RazlogKrivPotpis:              "potpis autora ne vrijedi",
+	peers.RazlogPrevelikaPoruka:         "poruka je imala više zapisa nego što računalo prima odjednom",
 }
 
 // opisRazloga je razlog riječima; uz oznaku i vrstu zapisa ide njihovo ime,

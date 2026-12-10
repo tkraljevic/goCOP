@@ -632,7 +632,7 @@ func TestTablicaKanalaKadPregledNeUspije(t *testing.T) {
 	if !strings.Contains(nepoznat, porukaBezPregleda) || strings.Contains(nepoznat, "Obriši s računala") || strings.Contains(nepoznat, "nepoznata vrsta") {
 		t.Errorf("redak bez pregleda brisanja:\n%s", nepoznat)
 	}
-	if !strings.Contains(dnevnik.String(), "pregled brisanja kanala vodostaji/16/2026 nije složen: Ništa nije obrisano: nepoznata vrsta kanala") {
+	if !strings.Contains(dnevnik.String(), "pregled brisanja kanala vodostaji/16/2026 nije složen: Ništa nije obrisano: ti se podaci s ovog računala ne brišu.") {
 		t.Errorf("dnevnik: %q", dnevnik.String())
 	}
 }
