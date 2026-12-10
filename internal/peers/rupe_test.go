@@ -138,7 +138,7 @@ func TestPocetakRupaJamstvo(t *testing.T) {
 		t.Error("nepročitan zapis jamči")
 	}
 	virtualno := p
-	virtualno.virtualno = true
+	virtualno.virtualno, virtualno.podOgradom = true, kanalOcitanja
 	if virtualno.nejamci(tudji, raspon{}) != iznad("") || virtualno.nejamci(dnevnik, raspon{}) != r("a", "b") || virtualno.nejamci(vlastiti, raspon{}) != (raspon{}) {
 		t.Error("virtualni prvi korak")
 	}
