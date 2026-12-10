@@ -40,7 +40,7 @@ func TestStanjeDana(t *testing.T) {
 	if _, err := ProrijediIzdanja(db, time.Date(2027, 2, 1, 12, 0, 0, 0, models.Zagreb)); err != nil {
 		t.Fatal(err)
 	}
-	if s, err := StanjeDanaZa(db, "2026-10-20"); err != nil || s != (StanjeDana{Izdanja: 1, Prorijedjen: true}) {
+	if s, err := StanjeDanaZa(db, "2026-10-20"); err != nil || s != (StanjeDana{Izdanja: len(zadrzaniSati("2026-10-20", false)), Prorijedjen: true}) {
 		t.Errorf("prorijeđen dan: %+v %v", s, err)
 	}
 	if s, err := StanjeDanaZa(db, "2026-11-01"); err != nil || s != (StanjeDana{Izdanja: 24, Prorijedjen: true}) {
