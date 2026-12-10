@@ -1071,6 +1071,7 @@ func TestTijekRazgovoraNeispravnaPrimljena(t *testing.T) {
 	var dnevnik *brojacDnevnika
 	brojiIznova := func() {
 		b.preskocene.Clear()
+		b.brojPreskocenih.Store(0)
 		dnevnik = brojiDnevnik(t, "ne upisuje se")
 	}
 	brojiDalje := func() { dnevnik = brojiDnevnik(t, "ne upisuje se") }

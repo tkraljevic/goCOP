@@ -216,6 +216,17 @@ func (r *razgovorSCvorom) ocekujDo(kind string, najvise int64, v any) error {
 	if e.Kind != kind {
 		return neocekivanaPoruka(kind, e)
 	}
+	return dekodiraj(kind, e, v)
+}
+
+// dekodiraj dekodira primljenu poruku vrste kind u v, ali tek kad nijedan
+// popis ni mapa u njoj nema više elemenata nego što ih ispravan pošiljatelj
+// šalje (najviseElemenata): dekodiranje složi cijeli popis prije ikakve
+// provjere
+func dekodiraj(kind string, e razmjena.Envelope, v any) error {
+	if err := razmjena.ProvjeriElemente(e.Payload, najviseElemenata(kind), dubinaStruktura); err != nil {
+		return err
+	}
 	return e.Decode(v)
 }
 
@@ -485,7 +496,7 @@ func (r *razgovorSCvorom) zeljeIliKraj() (zeljeMsg, bool, error) {
 		return njihove, false, neocekivanaPoruka(kindZelje, e)
 	}
 	// pokvarene želje ne prekidaju razgovor; daje se što se iz njih da pročitati
-	_ = e.Decode(&njihove)
+	_ = dekodiraj(kindZelje, e, &njihove)
 	return njihove, false, nil
 }
 

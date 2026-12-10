@@ -451,3 +451,111 @@ func TestSadrzajBezZeljaOgradjen(t *testing.T) {
 		t.Error("uz tražene dijelove karte ograda sadržaja je manja")
 	}
 }
+
+// Delta i sadržaj s više elemenata nego što ih šalje ispravan pošiljatelj
+// prekidaju razgovor prije dekodiranja, za obje strane, a primljeno se ne
+// upisuje. Delta od milijun elemenata {} ima 3 MiB; dekodirana bi bila
+// milijun verzija, više od 190 MB, a razgovor ne zauzme ni 64 MB.
+func TestRazgovorOgradaBrojaElemenata(t *testing.T) {
+	a, b := cistiPar(t)
+	popis := func(n int) string { return "[" + strings.TrimSuffix(strings.Repeat("{},", n), ",") + "]" }
+	velikaDelta := razmjena.Envelope{Kind: kindDelta, Payload: json.RawMessage(`{"versions":` + popis(1<<20) + `}`)}
+	velikiSadrzaj := razmjena.Envelope{Kind: kindSadrzaj, Payload: json.RawMessage(`{"stavke":` + popis(najviseSadrzajaPoRazmjeni+1) + `}`)}
+	greskaDelte := fmt.Sprintf("poruka razmjene ima popis ili mapu s više od %d elemenata", najviseElemenata(kindDelta))
+	greskaSadrzaja := fmt.Sprintf("poruka razmjene ima popis ili mapu s više od %d elemenata", najviseSadrzajaPoRazmjeni)
+
+	var prije, poslije runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&prije)
+	tok := tokPozivatelja()
+	provjeriSlucajeve(t, a, b, true, []slucaj{
+		{ime: "delta s milijun elemenata", potezi: do(tok, 3, saljeSirovo("velika delta", velikaDelta), cita(krajVeze)), ishod: prijeDelte(greskaDelte)},
+	})
+	tok = tokPozvanog()
+	provjeriSlucajeve(t, a, b, false, []slucaj{
+		{ime: "delta s milijun elemenata", potezi: do(tok, 2, saljeSirovo("velika delta", velikaDelta), cita(krajVeze)), ishod: prijeDelte(greskaDelte)},
+	})
+	runtime.ReadMemStats(&poslije)
+	if zauzeto := poslije.TotalAlloc - prije.TotalAlloc; zauzeto > 64<<20 {
+		t.Errorf("dva razgovora s velikom deltom zauzela su %d MiB", zauzeto>>20)
+	}
+
+	tok = tokPozivatelja()
+	provjeriSlucajeve(t, a, b, true, []slucaj{
+		{ime: "sadržaj s previše stavki", potezi: do(tok, 7, saljeSirovo("velik sadržaj", velikiSadrzaj), cita(krajVeze)), ishod: nakonDelte(greskaSadrzaja)},
+	})
+	tok = tokPozvanog()
+	provjeriSlucajeve(t, a, b, false, []slucaj{
+		{ime: "sadržaj s previše stavki", potezi: do(tok, 6, saljeSirovo("velik sadržaj", velikiSadrzaj), cita(krajVeze)), ishod: nakonDelte(greskaSadrzaja)},
+	})
+}
+
+// Ograda broja elemenata pušta sve što šalje ispravan pošiljatelj, i
+// stariji: delta do najviseBajtovaDelte puna najkraćih verzija, 200 stavki
+// sadržaja i sadržaj zapisa s dugačkim popisom (geometrija), koji se ne
+// broji jer je sirovi JSON
+func TestOgradaBrojaElemenataPustaIspravno(t *testing.T) {
+	if najviseElemenata(kindDelta) < 2*najviseBajtovaDelte/najkracaVerzija {
+		t.Errorf("delta: ograda %d, ispravan pošiljatelj šalje do %d najkraćih verzija", najviseElemenata(kindDelta), najviseBajtovaDelte/najkracaVerzija)
+	}
+	if najviseElemenata(kindSadrzaj) < najviseSadrzajaPoRazmjeni {
+		t.Errorf("sadržaj: ograda %d", najviseElemenata(kindSadrzaj))
+	}
+	for _, kind := range []string{kindFrontier, kindGranicaOdbijenih, kindRupe} {
+		if najviseElemenata(kind) < 2*najviseKljucevaGranice {
+			t.Errorf("%s: ograda %d, granica se pamti do %d ključeva", kind, najviseElemenata(kind), najviseKljucevaGranice)
+		}
+	}
+	if najviseElemenata(kindZelje) < 2*najviseSadrzajaPoRazmjeni {
+		t.Errorf("želje: ograda %d", najviseElemenata(kindZelje))
+	}
+
+	// stara verzija bez potpisa i s najmanje polja, i verzija s
+	// geometrijom od više točaka nego što ograda pušta elemenata
+	tocke := strings.TrimSuffix(strings.Repeat("[18.6,45.5],", najviseElemenata(kindDelta)+1), ",")
+	geometrija := dolaznaD1
+	geometrija.Payload = json.RawMessage(`{"cm":130,"tocke":[` + tocke + `]}`)
+	najkraca := ledger.Version{VersionID: strings.Repeat("0", 36), Entity: "a", EntityID: "a", NodeID: "a"}
+	poruka, err := json.Marshal(deltaMsg{Versions: append(slicesRepeatVerzija(najkraca, 5000), geometrija)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stiglo deltaMsg
+	if err := dekodiraj(kindDelta, razmjena.Envelope{Kind: kindDelta, Payload: poruka}, &stiglo); err != nil || len(stiglo.Versions) != 5001 {
+		t.Errorf("ispravna delta: %v, %d verzija", err, len(stiglo.Versions))
+	}
+	if b, _ := json.Marshal(najkraca); len(b) != najkracaVerzija {
+		t.Errorf("najkraća verzija %d bajtova, ograda računa s %d", len(b), najkracaVerzija)
+	}
+}
+
+func slicesRepeatVerzija(v ledger.Version, n int) []ledger.Version {
+	out := make([]ledger.Version, n)
+	for i := range out {
+		out[i] = v
+	}
+	return out
+}
+
+// Primljene neispravne verzije pamte se i zapisuju u dnevnik najviše
+// najvisePreskocenih puta po pokretanju, uz jedan redak kad se stane;
+// ista verzija ponovno ne ide u dnevnik
+func TestPreskoceneOgradjene(t *testing.T) {
+	s := rubniCvor(t, "laptop-baranja")
+	dnevnik := brojiDnevnik(t, "primljen") // verzija ili granica zapisanih
+	zasto := errors.New("neispravna")
+	for i := range najvisePreskocenih + 50 {
+		v := ledger.Version{VersionID: fmt.Sprintf("v-%d", i), Entity: "a", EntityID: "a", NodeID: "cop-osijek"}
+		s.zabiljeziPreskocenu("razmjena", v, zasto)
+		s.zabiljeziPreskocenu("razmjena", v, zasto)
+	}
+	n := 0
+	s.preskocene.Range(func(_, _ any) bool { n++; return true })
+	if n != najvisePreskocenih {
+		t.Errorf("zapamćenih %d", n)
+	}
+	redaka, zadnji := dnevnik.broj()
+	if redaka != najvisePreskocenih+1 || !strings.Contains(zadnji, "ostale se do ponovnog pokretanja ne zapisuju") {
+		t.Errorf("redaka u dnevniku %d, zadnji %q", redaka, zadnji)
+	}
+}

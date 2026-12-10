@@ -218,8 +218,10 @@ type Service struct {
 	// preskocene.
 	neispravne sync.Map
 	// preskocene su primljene neispravne verzije (ledger.Ispravna) koje su
-	// već zapisane u dnevnik (preskociNeispravne); na ploči se ne broje
-	preskocene sync.Map
+	// već zapisane u dnevnik (preskociNeispravne); na ploči se ne broje.
+	// Pamti ih se najviše najvisePreskocenih (brojPreskocenih).
+	preskocene      sync.Map
+	brojPreskocenih atomic.Int64
 	// strogiEntiteti su entiteti prava i mreže (PostaviStrogePotpise)
 	strogiEntiteti map[string]bool
 	// satiDrugih su autori čije su verzije nedavno stigle s vremenom
