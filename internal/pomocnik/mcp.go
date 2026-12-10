@@ -171,9 +171,18 @@ func (m *MCP) posluzitelj(ctx context.Context, k Korisnik) (*mcp.Server, error) 
 // briše, a ponovljen upis istih podataka ništa ne udvostruči.
 func alatMCP(a Alat) *mcp.Tool {
 	nista := false
-	return &mcp.Tool{Name: a.Ime, Description: a.Opis, InputSchema: a.Ulaz,
+	t := &mcp.Tool{Name: a.Ime, Description: a.Opis, InputSchema: a.Ulaz,
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: a.SamoCita, IdempotentHint: true, DestructiveHint: &nista}}
+	if a.SamoMCP {
+		t.Meta = mcp.Meta{OznakaSamoMCP: true}
+	}
+	return t
 }
+
+// OznakaSamoMCP je ključ u _meta alata na /mcp koji Letvica ne dobiva
+// (Alat.SamoMCP); po njemu ga drugi programi (npr. sakupljač za trening)
+// izostavljaju bez popisa napamet
+const OznakaSamoMCP = "gocop/samo-mcp"
 
 // izvedba alata za korisnika
 func (m *MCP) izvedba(k Korisnik, ime string) mcp.ToolHandler {

@@ -232,3 +232,22 @@ func TestCrtaPoddionice(t *testing.T) {
 		t.Error("kvar registra voda nije javljen")
 	}
 }
+
+// Na /mcp alat samo za /mcp nosi oznaku u _meta, da ga drugi programi
+// (sakupljač za trening Letvice) izostave; ostali alati je nemaju
+func TestOznakaSamoMCPUPopisuAlata(t *testing.T) {
+	samo, err := json.Marshal(alatMCP(alatGetGeometry(IzvoriRegistara{})))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(samo), `"_meta":{"gocop/samo-mcp":true}`) {
+		t.Errorf("get_geometry bez oznake: %s", samo)
+	}
+	obican, err := json.Marshal(alatMCP(alatListWatercourses(IzvoriRegistara{})))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(obican), "_meta") {
+		t.Errorf("običan alat s oznakom: %s", obican)
+	}
+}
