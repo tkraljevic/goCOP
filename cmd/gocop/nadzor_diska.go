@@ -51,8 +51,8 @@ func imeCvora(cvor *peers.Node) string {
 // (Odluke (15. 10. 2026.))
 const javiAdministratoru = "Ako ne znaš kako, javi administratoru."
 
-// upozorenjaDiska su diskovi čvora na kojima je mjesta malo, za pločicu
-// razmjene. Pločicu gledaju i s drugih računala, pa poruka nosi ime čvora.
+// upozorenjaDiska su diskovi čvora na kojima je mjesta malo, za karticu
+// Sustav na Naslovnoj. Poruka nosi ime čvora, kao i e-pošta.
 func upozorenjaDiska(nd *disk.Nadzor, cvor *peers.Node) []web.DiskRazmjene {
 	var out []web.DiskRazmjene
 	for _, d := range maloMjesta(nd.Stanje()) {
@@ -159,7 +159,7 @@ func tekstObavijestiDiska(cvor string, malo []disk.Disk) string {
 }
 
 // pokreniNadzorDiska provjerava slobodno mjesto odmah i zatim svakih deset
-// minuta, dok čvor radi. Upozorenje se vidi na pločici razmjene, a e-poštom
+// minuta, dok čvor radi. Upozorenje se vidi na kartici Sustav, a e-poštom
 // stiže osobama koje su na ovom računalu spremile lozinku sandučića.
 func pokreniNadzorDiska(ctx context.Context, dbPath, arhivaPut, podaci, paketi string, ime func() string,
 	posalji func(ctx context.Context, predmet, tekst string) (int, error)) *disk.Nadzor {
