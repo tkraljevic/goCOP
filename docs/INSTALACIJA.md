@@ -254,9 +254,11 @@ račun s privremenom lozinkom i račun bez važeće dužnosti ne prolaze (401).
 `/mcp` prima samo upite s ovog računala, iz lokalne mreže i preko
 Tailscalea (uz `[web] tailscale_lokalno`); kroz tunel i s javne adrese
 odgovara 403. Najviše 60 upita u minuti po ključu i 300 ukupno, inače
-429. Pomoćnik samo čita, a svaki poziv alata ostaje u zapisu poziva na
-čvoru. U programu s modelom upisuje se otprilike ovo (oblik ovisi o
-programu):
+429. Ključ samo čita dok korisnik na njemu u Profilu ne uključi upis; tada
+program s modelom predlaže izmjenu, a upisuje je tek kad korisnik potvrdi.
+Svaki poziv alata ostaje u zapisu poziva na čvoru. Svi alati, s ulazom i
+pravima, opisani su u poglavlju [Alati pomoćnika (MCP)](mcp-alati.md).
+U programu s modelom upisuje se otprilike ovo (oblik ovisi o programu):
 
 ```json
 {"mcpServers": {"goCOP": {"type": "http", "url": "http://ime-racunala/mcp",

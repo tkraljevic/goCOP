@@ -11,6 +11,8 @@ instalira, što dolazi i kakav je kod.
 - [Tko što radi u programu](uloge.md): uloge, dužnosti i što koja smije.
 - [Stadiji obrane](stadiji-obrane.md): kako program iz ovjerenih akata
   računa stanje obrane.
+- [Alati pomoćnika (MCP)](mcp-alati.md): što program s modelom može
+  pročitati i upisati u goCOP, alat po alat.
 - Podaci i metode: [rekonstrukcija nizova vodostaja](rekonstrukcija-nizova.md),
   [kote nule i baltičke kote](balticke-kote.md),
   [riječni kilometri prema ENC kartama](stacionaza-enc.md).
