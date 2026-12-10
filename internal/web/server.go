@@ -1609,6 +1609,7 @@ func (s *Server) setupRoutes() {
 	s.mux.Handle("POST /administracija/ulaganje/pospremi", s.samoAdmin(http.HandlerFunc(uvozH.Pospremi)))
 	s.mux.Handle("POST /administracija/izdavanje/provjera", s.samoAdmin(http.HandlerFunc(uvozH.ProvjeriIzdanja)))
 	s.mux.Handle("POST /administracija/izdavanje", s.samoAdmin(http.HandlerFunc(uvozH.Izdaj)))
+	s.mux.Handle("POST /administracija/uvoz-niza/izgradi", s.samoAdmin(http.HandlerFunc(uvozH.IzgradiIznova)))
 	s.mux.Handle("GET /administracija/baza", s.samoAdmin(http.HandlerFunc(dbH.ShowMaintenance)))
 	s.mux.Handle("POST /administracija/baza/sazmi", s.authMiddleware(http.HandlerFunc(dbH.HandleCompact)))
 	s.mux.Handle("POST /administracija/baza/vacuum", s.authMiddleware(http.HandlerFunc(dbH.HandleVacuum)))
