@@ -66,6 +66,12 @@ func (s *Service) prijavaBrisanja() *PrijavaBrisanja {
 	return &ugradjenoBrisanje
 }
 
+// brise kaže briše li prijava kanal
+func (p *PrijavaBrisanja) brise(kanal string) bool {
+	_, brise := p.Za(kanal)
+	return brise
+}
+
 // UvjetVlastito je uvjet da zapis ima barem jednu verziju koju je napisao
 // ovaj čvor, u bilo kojem kanalu; idIzraz je stupac s oznakom zapisa
 // (npr. "readings.id"). Plus ispred node_id drži upit na indeksu po

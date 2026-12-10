@@ -450,10 +450,7 @@ func (s *Service) dodajKanaleSadrzaja(ctx context.Context, counts map[string]int
 	kanali, err := sp.KanaliTudjegSadrzaja(ctx)
 	prijava := s.prijavaBrisanja()
 	for _, k := range kanali {
-		if _, ima := counts[k]; ima {
-			continue
-		}
-		if _, brise := prijava.Za(k); brise {
+		if _, ima := counts[k]; !ima && prijava.brise(k) {
 			counts[k] = 0
 		}
 	}
