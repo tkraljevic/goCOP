@@ -34,7 +34,7 @@ func slikePoStranicama(t *testing.T, d *pdfw.Doc) []slikaNaStranici {
 		for _, m := range regexp.MustCompile(`q ([\d.]+) 0 0 ([\d.]+) ([\d.]+) ([\d.]+) cm /Im\d+ Do Q`).FindAllSubmatch(tok[1], -1) {
 			var b [4]float64
 			for j := range b {
-				b[j], _ = strconv.ParseFloat(string(m[j+1]), 64)
+				b[j], _ = strconv.ParseFloat(string(m[j+1]), 64) // regex propušta samo znamenke i točku
 			}
 			van = append(van, slikaNaStranici{float64(i + 1), b[0], b[1], b[2], b[3]})
 		}
