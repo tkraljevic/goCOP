@@ -110,7 +110,7 @@ func AlatiRegistara(iz IzvoriRegistara) []Alat {
 	if iz.Sat == nil {
 		iz.Sat = time.Now
 	}
-	return []Alat{alatListSections(iz), alatGetSection(iz), alatListStructures(iz), alatGetStructure(iz),
+	return []Alat{alatListSections(iz), alatGetSection(iz), alatReadSectionRows(iz), alatListStructures(iz), alatGetStructure(iz),
 		alatGetDefenseStatus(iz), alatListEvents(iz), alatListWatercourses(iz), alatListAreas(iz), alatCheckCompleteness(iz)}
 }
 
