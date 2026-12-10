@@ -24,6 +24,30 @@ s modelom šalje ono što je dobio, ovisi o tom programu.
 
 Primjeri u ovom poglavlju su izmišljeni.
 
+## Kojim se programima možeš spojiti
+
+goCOP-u se može spojiti svaki program koji zna MCP, a takvih je danas
+mnogo. Dijele se u dvije skupine. Razlika je važna zbog podataka.
+
+**Programi kojima model radi na tvom računalu.** Pitanje, podaci iz
+goCOP-a i odgovor ne napuštaju računalo. Primjeri: LM Studio, Jan.
+
+**Programi kojima model radi kod proizvođača, na internetu.** Ono što alat
+vrati iz goCOP-a ide na poslužitelj proizvođača modela. Primjeri za
+razgovor: Claude (aplikacija) i goose. Primjeri za programere: OpenCode,
+Codex, Claude Code, Gemini CLI, Google Antigravity, Cursor i VS Code s
+Copilotom.
+
+Neki programi znaju oboje. OpenCode i goose, na primjer, mogu raditi i s
+modelom na tvom računalu.
+
+Za vodostaje, protoke i druge podatke koji nisu javni koristi program s
+modelom na svom računalu. Ako koristiš model na internetu, proizvođač
+modela vidi sve što mu goCOP vrati.
+
+Popis nije preporuka. Programi se brzo mijenjaju, pa u uputama svog
+programa provjeri kako se dodaje MCP poslužitelj.
+
 ## Kako to radi
 
 **Ključ.** Program s modelom pita goCOP samo uz tvoj ključ. Ključ sam
