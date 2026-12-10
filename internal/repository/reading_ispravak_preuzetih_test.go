@@ -377,10 +377,8 @@ func TestIspravakGreskeBaze(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, _, err := repo.PlanVracanja(ctx, letve, kad, kad.Add(time.Minute), true, ""); err != nil {
-		t.Errorf("bez knjige: %v", err)
-	} else if _, bv, _ := repo.PlanVracanja(ctx, letve, kad, kad.Add(time.Minute), true, ""); bv[0].BezVrijednosti != 1 {
-		t.Errorf("bez knjige broj: %+v", bv)
+	if _, bv, err := repo.PlanVracanja(ctx, letve, kad, kad.Add(time.Minute), true, ""); err != nil || bv[0].BezVrijednosti != 1 {
+		t.Errorf("bez knjige: %+v %v", bv, err)
 	}
 	if _, _, err := repo.PlanVracanja(ctx, letve, kad, kad.Add(2*time.Minute), true, ""); err == nil {
 		t.Error("nečitljiva verzija")
