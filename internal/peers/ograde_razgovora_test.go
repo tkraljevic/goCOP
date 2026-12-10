@@ -524,7 +524,11 @@ func TestOgradaBrojaElemenataPustaIspravno(t *testing.T) {
 	if err := dekodiraj(kindDelta, razmjena.Envelope{Kind: kindDelta, Payload: poruka}, &stiglo); err != nil || len(stiglo.Versions) != 5001 {
 		t.Errorf("ispravna delta: %v, %d verzija", err, len(stiglo.Versions))
 	}
-	if b, _ := json.Marshal(najkraca); len(b) != najkracaVerzija {
+	b, err := json.Marshal(najkraca)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(b) != najkracaVerzija {
 		t.Errorf("najkraća verzija %d bajtova, ograda računa s %d", len(b), najkracaVerzija)
 	}
 }

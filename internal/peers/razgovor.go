@@ -495,8 +495,7 @@ func (r *razgovorSCvorom) zeljeIliKraj() (zeljeMsg, bool, error) {
 	if e.Kind != kindZelje {
 		return njihove, false, neocekivanaPoruka(kindZelje, e)
 	}
-	// pokvarene želje ne prekidaju razgovor; daje se što se iz njih da pročitati
-	_ = dekodiraj(kindZelje, e, &njihove)
+	_ = dekodiraj(kindZelje, e, &njihove) // pokvarene ili prevelike želje ne prekidaju razgovor; daje se što se iz njih da pročitati
 	return njihove, false, nil
 }
 
