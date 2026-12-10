@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"gocop/internal/brisanjekanala"
 	"gocop/internal/db"
 	"gocop/internal/ledger"
 	"gocop/internal/models"
@@ -51,6 +52,9 @@ func novaStranicaPretplata(t *testing.T) stranicaPretplata {
 	rec := ledger.New(baza, "laptop-baranja")
 	svc, err := peers.NewService(baza, rec, cvor, peers.Ports{})
 	if err != nil {
+		t.Fatal(err)
+	}
+	if err := brisanjekanala.Prijavi(svc); err != nil {
 		t.Fatal(err)
 	}
 	org := service.NewOrgService(repository.NewOrgRepository(baza, rec), service.NewSSEBroker())

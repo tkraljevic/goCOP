@@ -53,6 +53,7 @@ func obrisiKanal(t *testing.T, s *Service, kanal string) Brisanje {
 // grešku i što je iz baze već obrisano.
 func TestBrisanjeKanalaISadrzaja(t *testing.T) {
 	s := rubniCvor(t, "laptop-baranja")
+	probnoBrisanje(t, s)
 	sp, err := sadrzaj.Otvori("")
 	if err != nil {
 		t.Fatal(err)
@@ -103,6 +104,7 @@ func TestBrisanjeKanalaISadrzaja(t *testing.T) {
 // ništa.
 func TestBrisanjeNezeljenihKanala(t *testing.T) {
 	s := rubniCvor(t, "laptop-baranja")
+	probnoBrisanje(t, s)
 	for _, k := range []string{"ocitanja/16/2026", "ocitanja/3/2026", "ocitanja/16/2025"} {
 		tudjaVerzija(t, s, k, "probni", "r-"+k)
 	}
@@ -142,6 +144,7 @@ func TestBrisanjeNezeljenihKanala(t *testing.T) {
 	}
 
 	bezKnjige := rubniCvor(t, "laptop-drugi")
+	probnoBrisanje(t, bezKnjige)
 	pokvariTablicu(t, bezKnjige, "record_versions")
 	if _, err := bezKnjige.PregledBrisanja(ctxRub, "prijave/5/2026"); err == nil {
 		t.Error("pregled brisanja bez čitljive knjige")

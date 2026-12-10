@@ -140,7 +140,7 @@ type Service struct {
 	// prijave
 	korak atomic.Pointer[PrijavaKoraka]
 	// brisanje su koraci brisanja kanala koje je prijavila aplikacija
-	// (PrijaviBrisanje); nil bez prijave, pa vrijedi ugradjenoBrisanje
+	// (PrijaviBrisanje); nil bez prijave, pa se nijedan kanal ne briše
 	brisanje atomic.Pointer[PrijavaBrisanja]
 	// omotPosla označava poslove razmjene za snimku potrošnje
 	// (oznake_poslova.go); nil bez omota

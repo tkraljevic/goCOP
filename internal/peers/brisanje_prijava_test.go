@@ -10,8 +10,8 @@ import (
 // odbiju, a prva ostaje
 func TestPrijavaBrisanjaJednom(t *testing.T) {
 	s := rubniCvor(t, "laptop-baranja")
-	if s.prijavaBrisanja() != &ugradjenoBrisanje {
-		t.Fatal("bez prijave ne vrijedi ugrađeno brisanje")
+	if _, brise := s.prijavaBrisanja().Za("ocitanja/16/2026"); brise {
+		t.Fatal("bez prijave se kanal da obrisati")
 	}
 	if err := s.PrijaviBrisanje(PrijavaBrisanja{}); err == nil {
 		t.Error("prijava bez koraka je prošla")
@@ -20,7 +20,8 @@ func TestPrijavaBrisanjaJednom(t *testing.T) {
 	if err := s.PrijaviBrisanje(prva); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.PrijaviBrisanje(ugradjenoBrisanje); !errors.Is(err, ErrBrisanjePrijavljeno) {
+	druga := PrijavaBrisanja{Za: func(string) (KoraciKanala, bool) { return KoraciKanala{}, true }}
+	if err := s.PrijaviBrisanje(druga); !errors.Is(err, ErrBrisanjePrijavljeno) {
 		t.Errorf("druga prijava: %v", err)
 	}
 	if _, brise := s.prijavaBrisanja().Za("ocitanja/16/2026"); brise {
@@ -78,5 +79,18 @@ func TestBrisanjePoPrijaviAplikacije(t *testing.T) {
 	}
 	if _, err := s.PregledBrisanja(ctxRub, "ocitanja/16/2026"); err == nil {
 		t.Error("kanal koji prijava ne briše: nema greške")
+	}
+}
+
+// probnoBrisanje prijavi brisanje bez ijedne tablice: svaki kanal se da
+// obrisati, a odlaze samo tuđe verzije i dokumenti. Unutarnji testovi tako
+// ne ovise o tablicama aplikacije; goCOP-ove korake prijavljuje paket
+// brisanjekanala, a njih ispituju vanjski testovi (peers_test).
+func probnoBrisanje(t *testing.T, s ...*Service) {
+	t.Helper()
+	for _, c := range s {
+		if err := c.PrijaviBrisanje(PrijavaBrisanja{Za: func(string) (KoraciKanala, bool) { return KoraciKanala{}, true }}); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
