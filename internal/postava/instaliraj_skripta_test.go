@@ -31,14 +31,20 @@ func procitajSkriptu(t *testing.T) string {
 // razdvojiKopiju vraća funkciju spremi_kopiju_baze i skriptu bez nje
 func razdvojiKopiju(t *testing.T, skripta string) (funkcija, ostatak string) {
 	t.Helper()
-	const pocetak = "\nspremi_kopiju_baze() {\n"
+	return razdvojiFunkciju(t, skripta, "spremi_kopiju_baze")
+}
+
+// razdvojiFunkciju vraća funkciju zadanog imena i skriptu bez nje
+func razdvojiFunkciju(t *testing.T, skripta, ime string) (funkcija, ostatak string) {
+	t.Helper()
+	pocetak := "\n" + ime + "() {\n"
 	i := strings.Index(skripta, pocetak)
 	if i < 0 {
-		t.Fatal("u skripti nema funkcije spremi_kopiju_baze")
+		t.Fatalf("u skripti nema funkcije %s", ime)
 	}
 	n := strings.Index(skripta[i:], "\n}\n")
 	if n < 0 {
-		t.Fatal("funkcija spremi_kopiju_baze nije zatvorena")
+		t.Fatalf("funkcija %s nije zatvorena", ime)
 	}
 	kraj := i + n + len("\n}\n")
 	return skripta[i:kraj], skripta[:i] + "\n" + skripta[kraj:]
@@ -61,14 +67,21 @@ pwd -P >>"$ZAPISI/radna.txt"
 [ -z "$RUNUSER_PADA" ] || exit 1
 KAO_KORISNIK=gocop exec "$@"
 `)
-	for _, ime := range []string{"cp", "rm", "ls", "install"} {
+	for _, ime := range []string{"cp", "rm", "ls", "install", "mv", "sed"} {
 		pravi, err := exec.LookPath(ime)
 		if err != nil {
 			t.Skipf("nema %s", ime)
 		}
+		// uz CP_PADA lažni cp napiše pola datoteke i javi grešku, kao kad
+		// se disk napuni
+		pad := ""
+		if ime == "cp" {
+			pad = `if [ -n "$CP_PADA" ]; then for zadnji; do :; done; echo krnje >"$zadnji"; exit 1; fi
+`
+		}
 		pisi(ime, fmt.Sprintf(`[ "$KAO_KORISNIK" = gocop ] || echo "%s $*" >>"$ZAPISI/izvan.txt"
-exec %q "$@"
-`, ime, pravi))
+%sexec %q "$@"
+`, ime, pad, pravi))
 	}
 }
 
@@ -221,6 +234,26 @@ func TestInstalirajKopijaBaze(t *testing.T) {
 		}
 	})
 
+	t.Run("prekinuta kopija ne ostaje pod pravim imenom", func(t *testing.T) {
+		podaci := novaMapa(t)
+		kopije := filepath.Join(podaci, "kopije")
+		if err := os.Mkdir(kopije, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		pisi(t, filepath.Join(podaci, "gocop.db"), "baza", 0)
+		pisi(t, filepath.Join(kopije, "gocop-staro.db.dio"), "od ranije", 0)
+		izlaz, _, _, err := pokreniKopiju(t, funkcija, podaci, "x", "CP_PADA=1")
+		if err == nil {
+			t.Fatalf("funkcija je prošla s krnjom kopijom: %s", izlaz)
+		}
+		if _, err := os.Stat(filepath.Join(kopije, "gocop-x.db")); !os.IsNotExist(err) {
+			t.Errorf("krnja kopija pod pravim imenom: %v", err)
+		}
+		if _, err := os.Stat(filepath.Join(kopije, "gocop-staro.db.dio")); !os.IsNotExist(err) {
+			t.Errorf("ostatak ranije prekinute kopije nije obrisan: %v", err)
+		}
+	})
+
 	t.Run("nečitljiva baza prekida", func(t *testing.T) {
 		if os.Geteuid() == 0 {
 			t.Skip("root čita i datoteku bez prava")
@@ -252,6 +285,8 @@ func TestInstalirajMapaPodatakaIzvanKorisnika(t *testing.T) {
 		regexp.MustCompile(`^install -d -o "\$KORISNIK" -g "\$KORISNIK" -m 0750 "\$PODACI"$`),
 		regexp.MustCompile(`^useradd --system .*--home-dir "\$PODACI" `),
 		regexp.MustCompile(`^\(cd "\$PODACI" && runuser -u "\$KORISNIK" -- "\$PROGRAM" `),
+		// port weba iz gocop.toml čita korisnik usluge
+		regexp.MustCompile(`^\(cd "\$PODACI" && runuser -u "\$KORISNIK" -- sed -nE `),
 	}
 	poziv, korisnik := -1, -1
 	for i, red := range strings.Split(ostatak, "\n") {
@@ -274,5 +309,47 @@ func TestInstalirajMapaPodatakaIzvanKorisnika(t *testing.T) {
 	}
 	if poziv < 0 || korisnik < 0 || poziv < korisnik {
 		t.Errorf("kopija se mora pozvati nakon stvaranja korisnika (useradd %d, poziv %d)", korisnik, poziv)
+	}
+}
+
+// TestInstalirajPortWeba: provjera rada nakon nadogradnje pita i port weba
+// zadan u gocop.toml, a ne samo 80 i 8080.
+func TestInstalirajPortWeba(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("samo uz bash")
+	}
+	bash, err := exec.LookPath("bash")
+	if err != nil {
+		t.Skip("nema bash-a")
+	}
+	funkcija, _ := razdvojiFunkciju(t, procitajSkriptu(t), "port_weba")
+	for _, s := range []struct{ ime, toml, want string }{
+		{"jednostruki navodnici", "# addr = ':8080'\naddr = ':8090'\n[node]\naddr = ':9999'\n", ":8090"},
+		{"dvostruki navodnici i adresa", "  addr = \"127.0.0.1:8095\" # samo ovdje\n", "127.0.0.1:8095"},
+		{"addr samo u tablici", "[node]\naddr = ':7000'\n", ""},
+		{"bez datoteke", "", ""},
+	} {
+		t.Run(s.ime, func(t *testing.T) {
+			podaci, alati, zapisi := t.TempDir(), t.TempDir(), t.TempDir()
+			lazniAlati(t, alati)
+			if s.toml != "" {
+				if err := os.WriteFile(filepath.Join(podaci, "gocop.toml"), []byte(s.toml), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			kod := fmt.Sprintf("set -euo pipefail\nPODACI=%q\nKORISNIK=gocop\n%s\nport_weba || true\n", podaci, funkcija)
+			cmd := exec.Command(bash, "-c", kod)
+			cmd.Env = append(os.Environ(), "PATH="+alati+string(os.PathListSeparator)+os.Getenv("PATH"), "ZAPISI="+zapisi)
+			b, err := cmd.Output()
+			if err != nil {
+				t.Fatalf("%v: %s", err, b)
+			}
+			if got := strings.TrimSpace(string(b)); got != s.want {
+				t.Errorf("port_weba = %q, a treba %q", got, s.want)
+			}
+			if z, _ := os.ReadFile(filepath.Join(zapisi, "izvan.txt")); len(z) > 0 {
+				t.Errorf("izvan runusera: %s", z)
+			}
+		})
 	}
 }
