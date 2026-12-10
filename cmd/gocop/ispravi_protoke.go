@@ -27,7 +27,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"time"
 
@@ -203,39 +202,16 @@ func letvaIzRetka(red []string, mapa string, sada time.Time) (letvaIspravka, err
 // citajProtokDanubeHIS čita satne protoke iz datoteke s DanubeHIS-a, po
 // trenutku (unix, UTC). Prazan Q se preskače, a nečitljiv redak je greška.
 func citajProtokDanubeHIS(staza string) (map[int64]float64, error) {
-	sve, err := citajCSVDanubeHIS(staza)
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", staza, err)
-	}
-	out := map[int64]float64{}
-	for i, red := range sve[1:] {
-		if len(red) < 3 || strings.TrimSpace(red[2]) == "" {
-			continue
-		}
-		t, err1 := time.Parse("2006-01-02 15:04", strings.TrimSpace(red[1]))
-		q, err2 := strconv.ParseFloat(strings.TrimSpace(red[2]), 64)
-		if err1 != nil || err2 != nil {
-			return nil, fmt.Errorf("%s, redak %d: nečitljivo vrijeme ili protok", staza, i+2)
-		}
-		out[t.Unix()] = q
-	}
-	return out, nil
-}
-
-// citajCSVDanubeHIS čita cijelu datoteku i provjerava zaglavlje.
-func citajCSVDanubeHIS(staza string) ([][]string, error) {
 	f, err := os.Open(staza)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close() //nolint:errcheck // datoteka se samo čita
-	cr := csv.NewReader(f)
-	cr.FieldsPerRecord = -1
-	sve, err := cr.ReadAll()
-	if err == nil && (len(sve) == 0 || len(sve[0]) < 3 || strings.TrimSpace(sve[0][1]) != "Time (UTC)" || sve[0][2] != "Q") {
-		err = fmt.Errorf("zaglavlje nije \"Station code\",\"Time (UTC)\",Q")
+	out, err := javnivodostaji.CitajCSVProtokDanubeHIS(f)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", staza, err)
 	}
-	return sve, err
+	return out, nil
 }
 
 // ispisiIspravkeProtoka piše po letvi broj sati, bez protoka, pa zbroj.

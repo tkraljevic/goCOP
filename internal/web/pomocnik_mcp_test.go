@@ -81,7 +81,9 @@ func novaOkolinaMCP(t *testing.T) *okolinaMCP {
 	povijest := pomocnik.AlatiPovijesti(pomocnik.IzvoriPovijesti{Letve: letve, Povijest: o.server.PovijestPomocnika(),
 		Profili: o.server.PrognozePomocnika()})
 	vode := service.NewWatercourseService(repository.NewWatercourseRepository(baza, rec))
-	upis := pomocnik.AlatiUpisa(pomocnik.IzvoriUpisa{Letve: letve, Vode: vode, Uredjivanje: letve, VodaLetve: vode})
+	upis := pomocnik.AlatiUpisa(pomocnik.IzvoriUpisa{Letve: letve, Vode: vode, Uredjivanje: letve, VodaLetve: vode,
+		Ocitanja: service.NewReadingService(repository.NewReadingRepository(baza, rec), o.postaje,
+			repository.NewStructureRepository(baza, rec), dionice, nil)})
 	alati := slices.Concat(pomocnik.OsnovniAlati(pomocnik.Izvori{Ustroj: ustroj, Moduli: moduli, Znanje: znanje}), ocitanja,
 		prognoze, pomocnik.AlatiRegistara(o.izvoriRegistara(rec, dionice, ustroj, moduli)), povijest, upis)
 	alati = append(alati,

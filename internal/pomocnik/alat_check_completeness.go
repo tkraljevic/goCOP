@@ -319,15 +319,15 @@ var detaljiLetve = map[string]string{
 	nijeNaProfilu: "kota nule nije upisana u Trstu ni u baltičkom sustavu mBf",
 }
 
-// nedostaciLetve su vrste nedostataka jedne letve. Razina akumulacije kotu
-// nule namjerno nema. Stacionaža bez riječnog kilometra (npr. „nkm” kanala)
+// nedostaciLetve su vrste nedostataka jedne letve. Razina akumulacije i
+// letva koja vodi kotu nad morem (KotaNM) kotu nule namjerno nemaju. Stacionaža bez riječnog kilometra (npr. „nkm” kanala)
 // namjerno ne ide na uzdužni profil, pa se ne javlja. Za profil vrijedi isto
 // pravilo kao na stranici prognoze (models.Station.KotaNuleTrst i
 // hydro.RijecniKm); letva bez ijedne kote javlja se samo kao letva bez kote.
 func nedostaciLetve(st models.Station) []string {
 	var out []string
 	imaKotu := st.ZeroDatum != nil || st.ZeroDatumNew != nil || st.ZeroDatumBaltic != nil
-	if !imaKotu && !st.JeAkumulacija() {
+	if !imaKotu && trebaKotuNule(st) {
 		out = append(out, nemaKoteNule)
 	}
 	if strings.TrimSpace(st.Stationing) == "" {
@@ -343,6 +343,10 @@ func nedostaciLetve(st models.Station) []string {
 	}
 	return out
 }
+
+// trebaKotuNule: razina akumulacije i letva koja vodi kotu nad morem kotu
+// nule nemaju
+func trebaKotuNule(st models.Station) bool { return !st.JeAkumulacija() && !st.KotaNM }
 
 func primjerLetve(st models.Station, detalj string) PrimjerJa {
 	return PrimjerJa{Name: st.Name, Code: st.Code, Detail: detalj, FixPage: "/stations/" + st.ID.String() + "/edit"}
