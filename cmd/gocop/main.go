@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"gocop/internal/arhiva"
+	"gocop/internal/brisanjekanala"
 	"gocop/internal/config"
 	"gocop/internal/db"
 	"gocop/internal/hidroview"
@@ -643,6 +644,11 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	}
 	// odmah, prije svakog puta do osnivanja mreže i primanja u nju
 	postaviPrimanjeUMrezu(peersService)
+	// koraci brisanja kanala: bez njih se na Pretplatama nijedan kanal ne
+	// da obrisati
+	if err := prijaviBrisanje(peersService); err != nil {
+		log.Fatalf("Kritična greška (brisanje kanala): %v", err)
+	}
 	// izdanje putuje u razmjeni, da drugi čvorovi vide tko radi na starijem
 	peersService.PostaviProgram(verzijaPrograma, punaVerzija())
 	// razmjena se u snimci potrošnje resursa vidi kao svoj posao
@@ -1194,6 +1200,13 @@ func postaviRazmjenu(s *peers.Service, cfg config.Config) {
 // (db.OdbaciPunjenjePriPrimanju, Odluke (26. 11. 2026.))
 func postaviPrimanjeUMrezu(s *peers.Service) {
 	s.PostaviPriPrimanjuUMrezu(db.OdbaciPunjenjePriPrimanju)
+}
+
+// prijaviBrisanje prijavljuje razmjeni goCOP-ove korake brisanja kanala:
+// koje tablice pripadaju kanalu i koji njihovi redci ostaju jer su nastali
+// na ovom računalu (brisanjekanala)
+func prijaviBrisanje(s *peers.Service) error {
+	return brisanjekanala.Prijavi(s)
 }
 
 // potpisStanjaPrava potpisuje stanje prava ključem mreže, kad ga ovo

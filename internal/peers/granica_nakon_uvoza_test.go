@@ -350,6 +350,7 @@ func TestPonovnoPracenjeNakonBrisanjaKanala(t *testing.T) {
 	for _, pokretanje := range []bool{false, true} {
 		cv := clanovi(t, "laptop-drugi", "laptop-baranja", "cop-osijek")
 		a, b, c := cv[0], cv[1], cv[2]
+		probnoBrisanje(t, a)
 		for _, s := range cv {
 			s.SetWantsAll(true)
 		}

@@ -46,6 +46,7 @@ func tudjiSpomenik(t *testing.T, s *Service, kanal, entitet, id string) {
 // vlastitom verzijom. Drugo brisanje nema više ništa za obnoviti.
 func TestBrisanjeKanalaObnavljaVlastitoIzKnjige(t *testing.T) {
 	s := rubniCvor(t, "laptop-baranja")
+	probnoBrisanje(t, s)
 	kanal := "prijave/16/2026"
 	vlastitaVerzija(t, s, kanal, "prijave", "p-nasa")
 	tudjiSpomenik(t, s, kanal, "prijave", "p-nasa")
@@ -90,6 +91,7 @@ func TestBrisanjeKanalaObnavljaVlastitoIzKnjige(t *testing.T) {
 // površina poslije brisanja ne da obnoviti, brisanje to javi s uputom.
 func TestBrisanjeKanalaKadObnovaPadne(t *testing.T) {
 	s := rubniCvor(t, "laptop-baranja")
+	probnoBrisanje(t, s)
 	kanal := "prijave/16/2026"
 	vlastitaVerzija(t, s, kanal, "prijave", "p-nasa")
 	tudjiSpomenik(t, s, kanal, "prijave", "p-nasa")
@@ -102,6 +104,7 @@ func TestBrisanjeKanalaKadObnovaPadne(t *testing.T) {
 	}
 
 	drugi := rubniCvor(t, "laptop-drugi")
+	probnoBrisanje(t, drugi)
 	vlastitaVerzija(t, drugi, kanal, "prijave", "p-ispravljena")
 	tudjaVerzija(t, drugi, kanal, "prijave", "p-ispravljena")
 	drugi.OnApplied(func(context.Context, []ledger.Version) error { return errors.New("namjerni kvar") })
@@ -111,6 +114,7 @@ func TestBrisanjeKanalaKadObnovaPadne(t *testing.T) {
 	}
 
 	treci := rubniCvor(t, "laptop-treci")
+	probnoBrisanje(t, treci)
 	vlastitaVerzija(t, treci, kanal, "prijave", "p-ispravljena")
 	tudjaVerzija(t, treci, kanal, "prijave", "p-ispravljena")
 	if _, err := treci.db.Exec(`UPDATE record_versions SET created_at = 'nije vrijeme' WHERE node_id = 'laptop-treci'`); err != nil {

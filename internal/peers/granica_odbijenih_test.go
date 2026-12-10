@@ -233,6 +233,7 @@ func TestUGranicuIdeSamoOdbijenoOgradom(t *testing.T) {
 // ispod nje inače ne bi stiglo kad se kanal opet zaprati
 func TestBrisanjeKanalaZaboraviOdbijene(t *testing.T) {
 	b := rubniCvor(t, "laptop-baranja")
+	probnoBrisanje(t, b)
 	b.SetWantsAll(false)
 	b.zapamtiOdbijene(b.pocetakOdbijenih("kljuc-servera", nil), map[string]string{"cop-osijek|ocitanja/3/2026": "v-1"})
 	if _, z := b.odbijeneOd("kljuc-servera", b.ogradaSada(), b.sadOdbijenih()); len(z.granica) != 1 {

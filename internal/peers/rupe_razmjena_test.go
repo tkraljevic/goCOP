@@ -297,6 +297,7 @@ func TestPopunaNePotiskujeRedovnu(t *testing.T) {
 func TestRupaPurgeChannel(t *testing.T) {
 	cv := mrezaRupe(t, nil, "cop-osijek", "laptop-drugi", "windows-ured")
 	a, d, c := cv[0], cv[1], cv[2]
+	probnoBrisanje(t, a)
 	d.Accept(odbijaStaro)
 	upisiStalno(t, c, rupaNovo1, rupaStaroA, rupaNovo2)
 	upisaoPrimatelj(t, d, c, true)
@@ -402,6 +403,7 @@ func TestVlastitiKljucBezRupe(t *testing.T) {
 func TestBrisanjeKanalaUsredPopune(t *testing.T) {
 	cv := mrezaRupe(t, nil, "cop-osijek", "laptop-drugi", "windows-ured", "laptop-baranja", "laptop-novi")
 	a, d, c, b, n := cv[0], cv[1], cv[2], cv[3], cv[4]
+	probnoBrisanje(t, b)
 	d.Accept(odbijaStaro)
 	upisiStalno(t, c, rupaNovo1, rupaStaroA, rupaNovo2)
 	upisaoPrimatelj(t, d, c, true)

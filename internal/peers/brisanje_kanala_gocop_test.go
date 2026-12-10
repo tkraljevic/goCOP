@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"gocop/internal/brisanjekanala"
 	"gocop/internal/db"
 	"gocop/internal/ledger"
 	"gocop/internal/peers"
@@ -22,7 +23,7 @@ import (
 )
 
 // rubniCvorSBazom je čvor bez mreže i portova, s bazom i knjigom za upise
-// u testu
+// u testu i s goCOP-ovim koracima brisanja kanala
 func rubniCvorSBazom(t *testing.T, id string) *node {
 	t.Helper()
 	dbPath := filepath.Join(t.TempDir(), "gocop.db")
@@ -38,6 +39,9 @@ func rubniCvorSBazom(t *testing.T, id string) *node {
 	rec := ledger.New(baza, id)
 	svc, err := peers.NewService(baza, rec, cvor, peers.Ports{})
 	if err != nil {
+		t.Fatal(err)
+	}
+	if err := brisanjekanala.Prijavi(svc); err != nil {
 		t.Fatal(err)
 	}
 	return &node{id: id, db: baza, svc: svc, rec: rec}
