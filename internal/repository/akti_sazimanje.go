@@ -13,7 +13,10 @@ import (
 // nacrt s drugog čvora (aktNaPovrsini), a druga ovjera istog nacrta stoji
 // samo u knjizi (drugeOvjereAkata). Bez toga bi obnova površine pri
 // pokretanju vratila ovjeren akt u nacrt, a sukob oznake nestao bez odluke
-// (Odluke (8. 10. 2026.), pitanje 4).
+// (Odluke (8. 10. 2026.), pitanje 4). Akt zadržava i zadnju verziju svakog
+// poništenja i svakog popisa zamjena skena: površina ih uzima iz cijele
+// povijesti ovjere (sPonistenjemIZamjenama), pa bi bez toga obnova površine
+// vratila poništen akt ili izgubila zamjenu skena s drugog računala.
 //
 // Dnevnik zadržava zadnju verziju svake ovjere, a upis, list i dežurstvo
 // zadnju živu verziju: na površini ovjerenog dnevnika stoji najnovija
@@ -31,8 +34,14 @@ import (
 // Opoziv ostaje svaki, po cijelom sadržaju: provjera opoziva čita i knjigu
 // (peers.opozvano), pa u knjizi ostaje svaka verzija opoziva koja se
 // sadržajem razlikuje od drugih.
+//
+// Izdavatelj potpisa ostaje svaki (po certifikatu): računalo s novim
+// ključem izda novog pod istim imenom, a provjera potpisa čita i stare iz
+// knjige (IzdavateljiIzKnjige).
 var pravilaSazimanja = []ledger.ZadrziPo{
 	{Entity: EntityAkti, Kljuc: "$.ovjera_kod"},
+	{Entity: EntityAkti, Kljuc: "$.storno"},
+	{Entity: EntityAkti, Kljuc: "$.zamjene_skena"},
 	{Entity: EntityJournals, Kljuc: "$.zakljuceno_at"},
 	{Entity: EntityJournalEntries, Kljuc: "$.journal_id"},
 	{Entity: EntityJournalSheets, Kljuc: "$.journal_id"},
@@ -40,6 +49,7 @@ var pravilaSazimanja = []ledger.ZadrziPo{
 	{Entity: "memberships", Kljuc: "$.signature"},
 	{Entity: "ovlasti", Kljuc: "$.signature"},
 	{Entity: entitetOpozivi, Kljuc: "$"},
+	{Entity: EntityPotpisniIzdavatelji, Kljuc: "$.cert"},
 	// stari tekst ostaje u povijesti (plan Propisa): svaka verzija s
 	// drugačijim tekstom dijelova
 	{Entity: EntityPropisi, Kljuc: "$.otisak"},

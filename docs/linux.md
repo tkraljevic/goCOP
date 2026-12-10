@@ -356,7 +356,10 @@ ga ugašenog.
 
 Česte izmjene:
 
-- **drugi port weba:** `addr = ':8080'`;
+- **drugi port weba:** `addr = ':8080'`. Skripta nakon nadogradnje pita
+  i taj port, a ikona u traci samo 80 i 8080, jer `gocop.toml` usluge ne
+  može pročitati. Uz drugi port ikona zato ostaje crvena, iako čvor radi.
+  Provjera: `curl -s http://127.0.0.1:<port>/zdravlje`;
 - **čvor iza posrednika** (Cloudflare tunel, nginx): `[web]
   pouzdani_posrednici` i `zaglavlje_klijenta` (opisani u INSTALACIJA.md);
 - **portovi razmjene:** `[sync] exchange_port`, `pair_port`,

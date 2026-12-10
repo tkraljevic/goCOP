@@ -415,3 +415,21 @@ func TestKarticaKisaU24hIIza48h(t *testing.T) {
 		t.Errorf("predznak: %q %q", cmSPredznakom(-0.4), cmSPredznakom(-55.2))
 	}
 }
+
+// Malo mjesta na disku stoji prvo na kartici Sustav, istim riječima kao u
+// e-pošti, s poveznicom na Prostor na disku; vidi se i izvan mreže
+func TestKarticaSustavaMaloMjestaNaDisku(t *testing.T) {
+	d := DiskRazmjene{Poruka: "Na disku računala Ured s bazom ostalo je 8,2 GB (6 % diska).",
+		Savjet: "Oslobodi mjesto na tom disku. Ako ne znaš kako, javi administratoru."}
+	k := karticaSustava(RazmjenaStanje{Disk: []DiskRazmjene{d}}, nil, sadNaslovne)
+	if len(k.Redovi) != 2 {
+		t.Fatalf("redovi: %+v", k.Redovi)
+	}
+	r := k.Redovi[0]
+	if r.Glavno != d.Poruka || r.Sporedno != d.Savjet || !r.Hitno || r.URL != "/administracija/potrosnja#pot-disk" {
+		t.Errorf("disk: %+v", r)
+	}
+	if k.Redovi[1].Glavno != "Razmjena: računalo nije u mreži" {
+		t.Errorf("razmjena nije ispod diska: %+v", k.Redovi[1])
+	}
+}

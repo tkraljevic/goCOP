@@ -431,9 +431,15 @@ func (h *DashboardHandler) sustav(ctx context.Context, sad time.Time) KarticaNas
 }
 
 // karticaSustava: jedan redak za razmjenu, prognozu i podatke; pune brojke
-// su u Administraciji (Odluke (31. 10. 2026.))
+// su u Administraciji (Odluke (31. 10. 2026.)). Malo mjesta na disku stoji
+// prvo, istim riječima kao u e-pošti, jer pun disk ruši program, a
+// administrator bez spremljenog sandučića e-poštu ne dobiva (Odluke 5. 12. 2026.).
 func karticaSustava(r RazmjenaStanje, b *BrojkePodataka, sad time.Time) KarticaNaslovne {
 	k := glavaKartice(kSustav)
+	for _, d := range r.Disk {
+		k.Redovi = append(k.Redovi, RedakKartice{Ikona: "triangle-alert", Glavno: d.Poruka, Sporedno: d.Savjet,
+			URL: "/administracija/potrosnja#pot-disk", Hitno: true})
+	}
 	k.Redovi = append(k.Redovi, redakRazmjene(r, sad))
 	if r.Prognoza.Ima {
 		p := RedakKartice{Ikona: "gauge", Glavno: "Prognoza izdana " + kadNaslovne(r.Prognoza.Izdano, sad), URL: "/prognoze"}

@@ -37,12 +37,15 @@ type VodaLetve interface {
 
 // IzvoriUpisa su servisi alata za upis; Sat nil je time.Now
 type IzvoriUpisa struct {
+	Dnevnici    IspravakDnevnika
+	Ustroj      Ustroj
 	Ocitanja    UpisOcitanja
 	Sat         func() time.Time
 	Letve       Letve
 	Vode        Vode
 	Uredjivanje UredjivanjeLetava
 	VodaLetve   VodaLetve
+	Tok         TokVode
 	Prijedlozi  *Prijedlozi
 }
 
@@ -55,7 +58,7 @@ func AlatiUpisa(iz IzvoriUpisa) []Alat {
 	if iz.Prijedlozi == nil {
 		iz.Prijedlozi = NoviPrijedlozi(iz.Sat)
 	}
-	return []Alat{alatUpdateStation(iz), alatRecordManualReadings(iz)}
+	return []Alat{alatUpdateStation(iz), alatSetWatercourseLine(iz), alatCorrectJournalEntries(iz), alatRecordManualReadings(iz)}
 }
 
 // najviseZnakovaPolja je granica teksta stacionaže i napomene za pregled
