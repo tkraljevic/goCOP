@@ -4,6 +4,27 @@ Verzije prate [shemu iz administratorskih uputa](docs/INSTALACIJA.md#8-verzije):
 `0.y.x` od `0.1.0` (`v0.1.0-beta`), stabilno `z.y.x` od `1.0.0` (`v1.0.0`).
 Alfa traje dok se ne zaokruže funkcionalnosti koje program treba imati.
 
+## 0.0.83-alfa — 10. 12. 2026.
+
+Malo izdanje s dvije izmjene. Baza se ne mijenja, a razmjena s
+0.0.82-alfa ide kao i dosad. Prvo se nadograđuje računalo koje preuzima
+vodostaje i izdaje prognozu.
+
+- **Dnevni model na sporijem računalu.** Na sporijem računalu letve s
+  dnevnim modelom iz zapisa nisu ulazile u izdanje prognoze. Računanje je
+  imalo rok od 20 sekundi, prekidalo se prije kraja i ništa nije naučilo,
+  pa je i sljedeće izdanje ostalo bez tih letvi. Sad rok ovisi o tome
+  koliko je računanje zadnji put trajalo na tom računalu, a računanje koje
+  prijeđe rok završi u pozadini, za iduće izdanje.
+- **Ispravak krivih mađarskih protoka.** Protoci mađarskih letvi iznad
+  1.000 m³/s koji su se prije 0.0.82-alfa krivo upisali ispravljaju se
+  novom naredbom `gocop -ispravi-protoke`. Naredba krivi protok zamijeni
+  protokom s DanubeHIS-a za isti sat, a gdje toga nema, briše samo
+  protok; vodostaj ostaje kakav jest. Administrator je pokreće jednom, na
+  računalu koje preuzima vodostaje, dok program ne radi: prvo bez
+  `-upisi`, da vidi koliko će sati ispraviti, a tek onda s `-upisi`.
+  Ostala računala ispravak dobiju razmjenom.
+
 ## 0.0.82-alfa — 10. 12. 2026.
 
 Nagybajcs dalje od 10. sata više ne stoji ravno, nego se računa iz naše
