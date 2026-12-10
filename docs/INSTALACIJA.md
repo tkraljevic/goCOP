@@ -242,8 +242,8 @@ vezu*, i uz isključenu prijavu. Oni tada vide javnu IP adresu i port
 računala, i ništa drugo. `stun = []` isključuje te upite.
 Bez tih veza osnovni rad ostaje dostupan.
 
-**Pomoćnik preko MCP-a.** Program s modelom (LM Studio, goose, Claude i
-drugi koji znaju MCP) može čitati goCOP u ime jednog korisnika. Spaja se
+**Pomoćnik preko MCP-a.** Program s modelom (LM Studio, goose, Claude Code
+i drugi koji znaju MCP) može čitati goCOP u ime jednog korisnika. Spaja se
 na adresu `/mcp` istog web porta, npr. `http://ime-racunala/mcp`, kao MCP
 poslužitelj preko Streamable HTTP-a, a uz svaki upit šalje zaglavlje
 `Authorization: Bearer <ključ>`. Ključ korisnik sam izradi u Profilu

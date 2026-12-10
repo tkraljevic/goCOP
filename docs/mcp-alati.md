@@ -10,7 +10,7 @@ Programi s umjetnom inteligencijom (kraće: model) znaju odgovarati na
 pitanja, ali ne znaju što je u goCOP-u. MCP je dogovoreni način na koji
 takav program pita goCOP za podatke. Može se usporediti s utičnicom: u nju
 se može priključiti bilo koji program koji poznaje isti dogovor, npr. LM
-Studio, goose ili Claude. MCP je otvoren standard i nije vezan uz jednog
+Studio, goose ili Claude Code. MCP je otvoren standard i nije vezan uz jednog
 proizvođača.
 
 **Alat** je jedno pitanje koje model smije postaviti goCOP-u, npr. „daj mi
@@ -23,6 +23,33 @@ programu. Pita preko tvog ključa i s tvojim pravima. goCOP sam od sebe ne
 s modelom šalje ono što je dobio, ovisi o tom programu.
 
 Primjeri u ovom poglavlju su izmišljeni.
+
+## Na koje se računalo spajaš
+
+**Ne treba ti vlastita instalacija goCOP-a.** Dovoljno je da si u istoj
+lokalnoj mreži kao računalo na kojem goCOP radi, npr. u uredu. Program s
+modelom radi na tvom računalu, a spaja se na goCOP tog računala. Adresa je
+ona kojom goCOP tog računala otvaraš u pregledniku, s nastavkom `/mcp`, npr.
+`http://ime-racunala/mcp`.
+
+**Ključ izrađuješ baš na tom računalu.** Otvori goCOP tog računala u
+pregledniku, prijavi se i ključ izradi na svom profilu. Ključ izrađen na
+jednom računalu ne radi na drugom, jer ne putuje razmjenom.
+
+**Izvana ne radi.** Od kuće ili s terena preko interneta program s modelom
+do goCOP-a ne dolazi: kroz tunel i s javne adrese goCOP pitanje odbije.
+Iznimka je Tailscale, ako ga je administrator uključio
+(`[web] tailscale_lokalno`).
+
+Tri primjera:
+
+- **goCOP je na tvom laptopu.** Program s modelom spaja se na adresu kojom
+  na laptopu otvaraš goCOP, a ključ izradiš u tom goCOP-u.
+- **U uredu si, bez svoje instalacije.** Program s modelom spaja se na
+  adresu uredskog računala, npr. `http://ime-racunala/mcp`, a ključ izradiš
+  u goCOP-u uredskog računala, otvorenom u pregledniku.
+- **Kod kuće si, preko interneta.** Ne radi. goCOP otvoren izvana u
+  pregledniku radi kao i inače, ali pomoćnik ne.
 
 ## Kojim se programima možeš spojiti
 
@@ -57,12 +84,7 @@ programa provjeri kako se dodaje MCP poslužitelj.
 ## Kako to radi
 
 **Ključ.** Program s modelom pita goCOP samo uz tvoj ključ. Ključ sam
-izrađuješ na svom profilu. Vrijedi samo na računalu na kojem je izrađen.
-
-**Samo u lokalnoj mreži.** Adresa `/mcp` prima pitanja samo s tog
-računala, iz lokalne mreže i preko Tailscalea, ako ga je administrator
-uključio (`[web] tailscale_lokalno`). Izvana ne radi: kroz tunel i s javne
-adrese goCOP pitanje odbije.
+izrađuješ na svom profilu, na računalu na koje se spajaš (vidi gore).
 
 **Vidiš li stranicu, vidiš i alat.** Alat za letve i vodostaje dobiva samo
 tko u izborniku ima Očitanja, alat za dionice i objekte tko ima Registre, a
@@ -92,13 +114,15 @@ Odjeljak „Ključevi za pomoćnika” vidi se na profilu samo kad je pomoćnik 
 tom računalu pokrenut. Dok ne promijeniš privremenu lozinku, odjeljak je
 zaključan. Tuđim očima se ključevi ne vide i ne mijenjaju.
 
-1. Otvori Profil i klikni „Ključevi za pomoćnika”.
+1. U pregledniku otvori goCOP računala na koje će se spajati program s
+   modelom i prijavi se. Otvori Profil i klikni „Ključevi za pomoćnika”.
 2. Pod „Novi ključ” upiši *Ime ključa*, po kojem ćeš znati gdje se ključ
    koristi, npr. „LM Studio na laptopu”.
 3. Klikni **Izradi ključ**. Ključ se prikaže u zelenom okviru, samo
    tada. Klikni **Kopiraj ključ**. goCOP ključ poslije ne može ponovno
    pokazati.
-4. U programu s modelom upiši adresu računala s nastavkom `/mcp` i ključ.
+4. U programu s modelom upiši adresu tog računala s nastavkom `/mcp` i
+   ključ.
    Gdje se to upisuje, ovisi o programu. Obično izgleda ovako:
 
    ```json
