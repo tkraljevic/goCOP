@@ -38,12 +38,13 @@ func TestPregledLetavaPoPracenju(t *testing.T) {
 		naziv    string
 		sektori  []string
 		podrucja []int
+		dionice  []string // sektori dionica, bez sektora koji letvu samo prate
 	}{
-		{"Mohács probni", []string{"P"}, nil},
-		{"Barcs probni", []string{"Q"}, []int{3}},
-		{"Letenye probna", []string{"P", "Q"}, []int{1}},
-		{"Drugdje", []string{"Q"}, []int{3}},
-		{"Ustava Drugdje", []string{"P", "Q"}, []int{2, 3}},
+		{"Mohács probni", []string{"P"}, nil, nil},
+		{"Barcs probni", []string{"Q"}, []int{3}, nil},
+		{"Letenye probna", []string{"P", "Q"}, []int{1}, []string{"P"}},
+		{"Drugdje", []string{"Q"}, []int{3}, []string{"Q"}},
+		{"Ustava Drugdje", []string{"P", "Q"}, []int{2, 3}, nil},
 	} {
 		g, ima := po[s.naziv]
 		if !ima {
@@ -52,6 +53,9 @@ func TestPregledLetavaPoPracenju(t *testing.T) {
 		}
 		if !reflect.DeepEqual(g.SectorIDs, s.sektori) || !reflect.DeepEqual(g.AreaIDs, s.podrucja) {
 			t.Errorf("%s: sektori %v, područja %v; očekivano %v, %v", s.naziv, g.SectorIDs, g.AreaIDs, s.sektori, s.podrucja)
+		}
+		if !reflect.DeepEqual(g.SektoriDionica, s.dionice) {
+			t.Errorf("%s: sektori dionica %v; očekivano %v", s.naziv, g.SektoriDionica, s.dionice)
 		}
 	}
 }
