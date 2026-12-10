@@ -2176,6 +2176,9 @@ func migrateSchema(database *sql.DB) error {
 		// ledohod (models.Reading.Led, LedPosto; plan prognoze leda, faza 2)
 		{"readings", "led", "TEXT NOT NULL DEFAULT ''"},
 		{"readings", "led_posto", "INTEGER"},
+		// ključ pomoćnika smije upisivati (alati za upis na /mcp); zadano
+		// samo čita. Tablica je lokalna, pa ni ovo ne ide u razmjenu.
+		{"pomocnik_kljucevi", "upis", "INTEGER NOT NULL DEFAULT 0"},
 	}
 
 	// Vrijednosti koje su promijenile ime nakon što su upisane

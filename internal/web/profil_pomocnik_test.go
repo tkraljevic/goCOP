@@ -24,6 +24,7 @@ func okolinaKljuceva(t *testing.T) (*okolinaIzvana, *pomocnik.Kljucevi) {
 	o.usersH.SetKljuceviPomocnika(func() *pomocnik.Kljucevi { return k })
 	o.mux.HandleFunc("POST "+putKljucaPomocnika, o.usersH.HandleNoviKljucPomocnika)
 	o.mux.HandleFunc("POST "+putKljucaPomocnika+"/{id}/opozovi", o.usersH.HandleOpozoviKljucPomocnika)
+	o.mux.HandleFunc("POST "+putKljucaPomocnika+"/{id}/upis", o.usersH.HandleUpisKljucaPomocnika)
 	return o, k
 }
 
@@ -122,6 +123,9 @@ func TestKljucPomocnikaTudjimOcimaIBezPomocnika(t *testing.T) {
 	if w := o.posalji(tudje, http.MethodPost, putKljucaPomocnika+"/x/opozovi", nil); !strings.Contains(greskaPreusmjerenja(t, w), "tuđim očima") {
 		t.Errorf("opoziv tuđim očima: %s", w.Header().Get("Location"))
 	}
+	if w := o.posalji(tudje, http.MethodPost, putKljucaPomocnika+"/x/upis", url.Values{"upis": {"1"}}); !strings.Contains(greskaPreusmjerenja(t, w), "tuđim očima") {
+		t.Errorf("upis tuđim očima: %s", w.Header().Get("Location"))
+	}
 
 	// zahtjev bez prijavljene osobe
 	w := httptest.NewRecorder()
@@ -190,5 +194,44 @@ func TestRetciKljuceva(t *testing.T) {
 	}
 	if k := kadKljuca(davno, sad); k != "26. 10. 2026. u 08:00" {
 		t.Errorf("davno: %q", k)
+	}
+}
+
+// Upis na ključu: zadano isključen, korisnik ga sam uključuje i
+// isključuje na svom ključu, tuđi ključ ne dira
+func TestUpisKljucaPomocnika(t *testing.T) {
+	o, k := okolinaKljuceva(t)
+	ctx := context.Background()
+	ana := o.racun("ana", "anina-lozinka", "ana@voda.hr", false)
+	ja := zahtjevIzvana{stvarni: ana}
+	_, kp, err := k.Izradi(ctx, ana.ID.String(), "Claude")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := o.posalji(ja, http.MethodGet, "/profile", nil).Body.String()
+	if !strings.Contains(b, "samo čita") || !strings.Contains(b, "Uključi upis") {
+		t.Fatal("novi ključ mora samo čitati")
+	}
+	put := putKljucaPomocnika + "/" + kp.ID + "/upis"
+
+	bora := o.racun("bora", "borina-lozinka", "bora@voda.hr", false)
+	if w := o.posalji(zahtjevIzvana{stvarni: bora}, http.MethodPost, put, url.Values{"upis": {"1"}}); !strings.Contains(greskaPreusmjerenja(t, w), "Ključa nema") {
+		t.Errorf("tuđi ključ: %s", w.Header().Get("Location"))
+	}
+	if w := o.posalji(ja, http.MethodPost, put, url.Values{"upis": {"1"}}); !strings.Contains(uspjehPreusmjerenja(t, w), "Upis je uključen") {
+		t.Errorf("uključi: %s", w.Header().Get("Location"))
+	}
+	if popis, err := k.Popis(ctx, ana.ID.String()); err != nil || len(popis) != 1 || !popis[0].Upis {
+		t.Fatalf("upis nije uključen: %+v", popis)
+	}
+	b = o.posalji(ja, http.MethodGet, "/profile", nil).Body.String()
+	if !strings.Contains(b, "čita i upisuje uz tvoju potvrdu") || !strings.Contains(b, "Isključi upis") {
+		t.Error("profil ne pokazuje uključen upis")
+	}
+	if w := o.posalji(ja, http.MethodPost, put, url.Values{"upis": {"0"}}); !strings.Contains(uspjehPreusmjerenja(t, w), "Upis je isključen") {
+		t.Errorf("isključi: %s", w.Header().Get("Location"))
+	}
+	if popis, err := k.Popis(ctx, ana.ID.String()); err != nil || len(popis) != 1 || popis[0].Upis {
+		t.Error("upis nije isključen")
 	}
 }

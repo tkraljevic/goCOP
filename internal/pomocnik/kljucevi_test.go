@@ -148,3 +148,37 @@ func TestKljuceviBezBaze(t *testing.T) {
 		t.Error("Upotrijebljen bez baze")
 	}
 }
+
+// Upis na ključu: zadano isključen, uključuje ga samo vlasnik ključa, a
+// Provjeri ga vraća uz ključ
+func TestUpisNaKljucu(t *testing.T) {
+	o := novaOkolina(t)
+	ctx := context.Background()
+	k := NoviKljucevi(o.baza)
+	tajna, kp, err := k.Izradi(ctx, "osoba-a", "Claude")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if nadjen, err := k.Provjeri(ctx, tajna); err != nil || nadjen.Upis {
+		t.Fatalf("novi ključ: %+v, %v", nadjen, err)
+	}
+	if err := k.PostaviUpis(ctx, "osoba-b", kp.ID, true); !errors.Is(err, ErrNemaKljuca) {
+		t.Errorf("tuđi ključ: %v", err)
+	}
+	if err := k.PostaviUpis(ctx, "osoba-a", kp.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if nadjen, err := k.Provjeri(ctx, tajna); err != nil || !nadjen.Upis {
+		t.Errorf("uključen upis: %+v, %v", nadjen, err)
+	}
+	if err := k.Opozovi(ctx, "osoba-a", kp.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := k.PostaviUpis(ctx, "osoba-a", kp.ID, false); !errors.Is(err, ErrNemaKljuca) {
+		t.Errorf("opozvan ključ: %v", err)
+	}
+	o.baza.Close()
+	if err := k.PostaviUpis(ctx, "osoba-a", kp.ID, false); err == nil || errors.Is(err, ErrNemaKljuca) {
+		t.Errorf("zatvorena baza: %v", err)
+	}
+}

@@ -237,10 +237,42 @@ func (g greskaOvlasti) Error() string { return string(g) }
 
 func (g greskaOvlasti) Unwrap() error { return ErrNemaOvlasti }
 
-// bezPragovaNapomena je napomena koju program sam upiše kad postaja nema
+// BezPragovaNapomena je napomena koju program sam upiše kad postaja nema
 // pragova u centimetrima. Prepoznaje se po tekstu, pa se poslije zna razlikovati
 // od onoga što je napisao čovjek.
-const bezPragovaNapomena = "nijedan prag nije zapisan u centimetrima — faza obrane se ne računa automatski"
+const BezPragovaNapomena = "nijedan prag nije zapisan u centimetrima — faza obrane se ne računa automatski"
+
+// PregledPriSpremanju je ono što spremanje kartice letve radi s oznakom
+// traži pregled i napomenom. Letva bez ijednog praga u centimetrima traži
+// pregled bez obzira na kvačicu: to nije mišljenje operatera nego stanje
+// podatka. Ima li pragove, odlučuje operater, a kad pregled isključi,
+// napomena se briše. Pomoćnik po istom pravilu pokazuje što će se upisati.
+func PregledPriSpremanju(station *models.Station) {
+	if !station.HasUsableThresholds() {
+		station.NeedsReview = true
+		if strings.TrimSpace(station.ReviewNote) == "" {
+			station.ReviewNote = BezPragovaNapomena
+		}
+	} else if !station.NeedsReview {
+		station.ReviewNote = ""
+	}
+}
+
+// PregledPriIzmjeni je ono što izmjena letve radi s oznakom traži pregled
+// i napomenom: najprije se oznaka preispita prema pragovima (letva s
+// pragom bez napomene čovjeka ne traži pregled), zatim vrijedi pravilo
+// spremanja kartice. Pomoćnik po njoj pokazuje što će se stvarno upisati.
+func PregledPriIzmjeni(station *models.Station) {
+	preispitajPregled(station)
+	PregledPriSpremanju(station)
+}
+
+// NapomenaCovjeka: napomenu za pregled napisao je čovjek, a ne program
+// (BezPragovaNapomena)
+func NapomenaCovjeka(st *models.Station) bool {
+	n := strings.TrimSpace(st.ReviewNote)
+	return n != "" && n != BezPragovaNapomena
+}
 
 // preispitajPregled postavlja i SKIDA oznaku da postaja traži pregled.
 //
@@ -252,11 +284,11 @@ func preispitajPregled(station *models.Station) {
 	if !station.HasUsableThresholds() {
 		station.NeedsReview = true
 		if station.ReviewNote == "" {
-			station.ReviewNote = bezPragovaNapomena
+			station.ReviewNote = BezPragovaNapomena
 		}
 		return
 	}
-	if station.ReviewNote == "" || station.ReviewNote == bezPragovaNapomena {
+	if station.ReviewNote == "" || station.ReviewNote == BezPragovaNapomena {
 		station.NeedsReview = false
 		station.ReviewNote = ""
 	}
@@ -280,7 +312,7 @@ func (s *StationService) UpdateStation(ctx context.Context, perms *models.UserPe
 	if err := s.provjeriIzmjenuIPracenje(ctx, perms, station, existing); err != nil {
 		return err
 	}
-	preispitajPregled(station)
+	PregledPriIzmjeni(station)
 
 	// Ovdje je nekad stajalo vraćanje izvora kote, načina, datuma i naziva iz
 	// dokumentacije na stare vrijednosti, uz obrazloženje da ih obrazac ne
@@ -294,19 +326,6 @@ func (s *StationService) UpdateStation(ctx context.Context, perms *models.UserPe
 	station.Code = existing.Code
 
 	podrijetloVode(station, existing)
-
-	// Letva bez ijednog praga u centimetrima traži pregled bez obzira na
-	// kvačicu: to nije mišljenje operatera nego stanje podatka. Ima li pragove,
-	// odlučuje operater — dotad je kvačica bila bez ikakva učinka jer ju je ovaj
-	// redak prepisivao.
-	if !station.HasUsableThresholds() {
-		station.NeedsReview = true
-		if strings.TrimSpace(station.ReviewNote) == "" {
-			station.ReviewNote = "nijedan prag nije zapisan u centimetrima — faza obrane se ne računa automatski"
-		}
-	} else if !station.NeedsReview {
-		station.ReviewNote = ""
-	}
 
 	if err := s.stationRepo.UpdateStation(ctx, station); err != nil {
 		return err
