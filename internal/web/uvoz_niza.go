@@ -67,37 +67,43 @@ func podijeliRedak(redak, razdjelnik string) []string {
 		return strings.Split(redak, razdjelnik)
 	}
 	var celije []string
-	var b strings.Builder
-	pocetakCelije, uNavodnicima := true, false
-	for i := 0; i < len(redak); i++ {
-		c := redak[i]
-		switch {
-		case uNavodnicima && c == '"':
-			if i+1 < len(redak) && redak[i+1] == '"' {
-				b.WriteByte('"')
-				i++
-			} else {
-				uNavodnicima = false
-			}
-		case uNavodnicima:
-			b.WriteByte(c)
-		case strings.HasPrefix(redak[i:], razdjelnik):
-			celije = append(celije, b.String())
-			b.Reset()
-			i += len(razdjelnik) - 1
-			pocetakCelije = true
-			continue
-		case c == '"' && pocetakCelije && strings.TrimSpace(b.String()) == "":
-			b.Reset()
-			uNavodnicima = true
-		default:
-			b.WriteByte(c)
+	for {
+		celija, ostatak, ima := sljedecaCelija(redak, razdjelnik)
+		celije = append(celije, celija)
+		if !ima {
+			return celije
 		}
-		if c != ' ' {
-			pocetakCelije = false
-		}
+		redak = ostatak
 	}
-	return append(celije, b.String())
+}
+
+// sljedecaCelija vraća prvu ćeliju retka i ostatak iza njezina razdjelnika;
+// ima je false kad je to bila zadnja ćelija. Navodnik usred ćelije koja ne
+// počinje navodnikom ostaje u ćeliji, a ćelija bez zatvarajućeg navodnika
+// traje do kraja retka.
+func sljedecaCelija(redak, razdjelnik string) (celija, ostatak string, ima bool) {
+	t := strings.TrimLeft(redak, " ")
+	if !strings.HasPrefix(t, `"`) {
+		return strings.Cut(redak, razdjelnik)
+	}
+	var b strings.Builder
+	i := 1
+	for i < len(t) {
+		if t[i] != '"' {
+			b.WriteByte(t[i])
+			i++
+			continue
+		}
+		if i+1 < len(t) && t[i+1] == '"' {
+			b.WriteByte('"')
+			i += 2
+			continue
+		}
+		i++
+		break
+	}
+	iza, ostatak, ima := strings.Cut(t[i:], razdjelnik)
+	return b.String() + iza, ostatak, ima
 }
 
 // pogodiRazdjelnik bira onaj koji većinu redaka razlomi na isti broj stupaca,
