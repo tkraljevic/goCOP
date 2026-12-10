@@ -201,7 +201,7 @@ func (iz IzvoriUpisa) predloziLetvu(ctx context.Context, k Korisnik, u ulazLetve
 	}
 	out := &PrijedlogLetveJa{Station: st.Name, Code: st.Code, Changes: izm.Promjene, Warnings: upozorenjaLetve(st, u)}
 	if len(izm.Promjene) == 0 {
-		out.Note = "Ništa se ne bi promijenilo: letva već ima te podatke. Ništa nije upisano."
+		out.Note = bezPromjeneLetve(st, u)
 		return out, nil
 	}
 	oznaka, istjece := iz.Prijedlozi.Spremi(k, "update_station", izm)
@@ -373,6 +373,15 @@ func upozorenjaLetve(st *models.Station, u ulazLetve) []string {
 		out = append(out, "Mijenja se samo jedna koordinata; provjeri da druga i dalje odgovara položaju letve.")
 	}
 	return out
+}
+
+// bezPromjeneLetve kaže zašto se ništa ne bi promijenilo: na letvi s pragom
+// traženi pregled bez napomene ne uključuje se, a inače letva već ima te podatke
+func bezPromjeneLetve(st *models.Station, u ulazLetve) string {
+	if u.NeedsReview != nil && *u.NeedsReview && !pregledPoslije(st, u).NeedsReview {
+		return "Ništa se ne bi promijenilo: pregled se na letvi s pragom ne uključuje bez napomene. Ništa nije upisano."
+	}
+	return "Ništa se ne bi promijenilo: letva već ima te podatke. Ništa nije upisano."
 }
 
 // upisiLetvu upisuje potvrđen prijedlog kroz isti servis kao kartica.
