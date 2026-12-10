@@ -221,7 +221,9 @@ func TestIspravakUzIstodobnoPreuzimanje(t *testing.T) {
 	izvor := noviCvorZaRazmjenu(t, "izvor")
 	laptop := noviCvorZaRazmjenu(t, "laptop")
 	letva := letvaUPodrucju(t, izvor, "letva-istodobno")
-	sat := func(h int) time.Time { return time.Date(2026, 3, 2, 0, 0, 0, 0, models.Zagreb).Add(time.Duration(h) * time.Hour) }
+	sat := func(h int) time.Time {
+		return time.Date(2026, 3, 2, 0, 0, 0, 0, models.Zagreb).Add(time.Duration(h) * time.Hour)
+	}
 	var stara []models.Reading
 	izvorSata := map[int64]float64{}
 	for h := 0; h < 48; h++ {
