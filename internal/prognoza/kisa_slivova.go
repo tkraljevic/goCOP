@@ -10,7 +10,9 @@ package prognoza
 // upozorenje gleda i palo i palo s prognozom zajedno.
 
 import (
+	"cmp"
 	"database/sql"
+	"log"
 	"math"
 	"sort"
 	"sync"
@@ -47,7 +49,18 @@ type StanjeSliva struct {
 	// koja dolazi odmah iza toga
 	Poslije48    float64
 	ImaPoslije48 bool
+	// Zadrzano: kiša je sad ispod praga razine, ali razina se drži jer je
+	// bila iznad u nekom od zadnjih IzdanjaZadrzavanja izdanja
+	Zadrzano bool
 }
+
+// IzdanjaZadrzavanja: upaljena razina kiše spušta se tek kad je kiša toliko
+// izdanja (sati) zaredom ispod praga, da upozorenje ne treperi kad se
+// prognoza kiše oko praga mijenja iz sata u sat (Odluke (10. 12. 2026.)).
+const IzdanjaZadrzavanja = 6
+
+// TekstZadrzano kartica piše uz razinu koja se drži
+const TekstZadrzano = "sad malo ispod praga, prognoza se mijenja"
 
 // PragoviIzNiza računa pragove iz dnevnog niza međusliva. Prag koji se iz
 // niza ne da odrediti ostaje 0 mm, a to znači da praga nema (vidi prijeden).
@@ -151,6 +164,69 @@ func StanjeSlivova(oborine map[string]DnevniNiz, pragovi map[string]PragoviKise)
 		out = append(out, st)
 	}
 	return out
+}
+
+// ZadrziRazine diže razinu međusliva na najvišu iz ranijih stanja kad je
+// sada niža: tako se razina drži dok kiša nije ispod praga u svim ranijim
+// izdanjima. Razlog i učestalost dolaze iz stanja koje je razinu dalo.
+func ZadrziRazine(stanja []StanjeSliva, ranija ...[]StanjeSliva) {
+	for i := range stanja {
+		st := &stanja[i]
+		if !st.Ima {
+			continue
+		}
+		for _, r := range ranija {
+			for _, p := range r {
+				if p.Sliv == st.Sliv && p.Razina > st.Razina {
+					st.Razina, st.Zasto, st.Ucestalost, st.Zadrzano = p.Razina, p.Zasto, p.Ucestalost, true
+				}
+			}
+		}
+	}
+}
+
+// StanjeSlivovaSZadrzavanjem je StanjeSlivova uz razine zadnjih
+// IzdanjaZadrzavanja izdanja do sata izdano (uključivo), iz kiše koju su
+// ta izdanja imala. Kad se ranija izdanja ne daju pročitati, razine su
+// samo od sada, a uzrok ide u dnevnik programa.
+func StanjeSlivovaSZadrzavanjem(db *sql.DB, izdano int64, oborine map[string]DnevniNiz, pragovi map[string]PragoviKise) []StanjeSliva {
+	stanja := StanjeSlivova(oborine, pragovi)
+	ranija, err := kisaRanijihIzdanja(db, izdano-IzdanjaZadrzavanja+1, izdano)
+	if err != nil {
+		log.Printf("kiša po slivovima: razine ranijih izdanja: %v", err)
+	}
+	for _, kisa := range ranija {
+		ZadrziRazine(stanja, StanjeSlivova(kisa, pragovi))
+	}
+	return stanja
+}
+
+// kisaRanijihIzdanja vraća kišu po međuslivovima svakog izdanja od sata od
+// do sata do (uključivo), u zadnjoj verziji izdanja kao KisaIzdanja.
+func kisaRanijihIzdanja(db *sql.DB, od, do int64) (map[int64]map[string]DnevniNiz, error) {
+	r, err := db.Query(`SELECT k.izdano, k.sliv, k.dan, k.mm FROM kisa_izdanja k
+		JOIN (SELECT izdano, max(verzija) AS verzija FROM izdanja WHERE izdano BETWEEN ? AND ? GROUP BY izdano) z
+		ON k.izdano = z.izdano AND k.verzija = z.verzija`, od, do)
+	if err != nil {
+		return nil, err
+	}
+	defer r.Close()
+	out := map[int64]map[string]DnevniNiz{}
+	for err == nil && r.Next() {
+		var sat, dan int64
+		var sliv string
+		var mm float64
+		if err = r.Scan(&sat, &sliv, &dan, &mm); err == nil {
+			if out[sat] == nil {
+				out[sat] = map[string]DnevniNiz{}
+			}
+			if out[sat][sliv] == nil {
+				out[sat][sliv] = DnevniNiz{}
+			}
+			out[sat][sliv][dan] = mm
+		}
+	}
+	return out, cmp.Or(err, r.Err())
 }
 
 // kisaSliva vraća kišu međusliva oko sada: palo u zadnja 24 i 72 sata i što
