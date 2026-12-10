@@ -67,15 +67,41 @@ func lokalniSati(sati []int64) []int {
 	return out
 }
 
+// bezJutarnjeg su zadržani sati bez jutarnjeg
+func bezJutarnjeg(sati []int) []int {
+	return slices.DeleteFunc(slices.Clone(sati), func(h int) bool { return h == JutarnjiSat })
+}
+
 // Sat koji ostaje pomiče se svaki dan; uz nisku vodu ostaje svaki šesti
 func TestZadrzaniSati(t *testing.T) {
-	a, b := zadrzaniSati("2026-11-10", false), zadrzaniSati("2026-11-11", false)
+	a, b := bezJutarnjeg(zadrzaniSati("2026-11-12", false)), bezJutarnjeg(zadrzaniSati("2026-11-13", false))
 	if len(a) != 1 || b[0] != (a[0]+1)%24 {
 		t.Errorf("mirni dani %v, %v", a, b)
 	}
-	n := zadrzaniSati("2026-11-10", true)
+	n := bezJutarnjeg(zadrzaniSati("2026-11-12", true))
 	if len(n) != 4 || n[1]-n[0] != 6 || n[3] > 23 {
 		t.Errorf("niska voda %v", n)
+	}
+}
+
+// Jutarnje izdanje ostaje svaki dan u godini, uz mirnu i uz nisku vodu, a
+// sat koji šeta prođe sve sate dana.
+func TestJutarnjeIzdanjeOstajeSvakiDan(t *testing.T) {
+	setali := map[int]bool{}
+	for d := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC); d.Year() == 2026; d = d.AddDate(0, 0, 1) {
+		dan := d.Format(time.DateOnly)
+		for _, niska := range []bool{false, true} {
+			sati := zadrzaniSati(dan, niska)
+			if !slices.Contains(sati, JutarnjiSat) || !slices.IsSorted(sati) || len(sati) > 5 {
+				t.Fatalf("%s, niska %v: sati %v", dan, niska, sati)
+			}
+		}
+		for _, h := range zadrzaniSati(dan, false) {
+			setali[h] = true
+		}
+	}
+	if len(setali) != 24 {
+		t.Errorf("sat koji šeta prošao je %d sati, treba 24", len(setali))
 	}
 }
 
@@ -106,12 +132,23 @@ func TestProrijediIzdanja(t *testing.T) {
 	}, 0); err != nil {
 		t.Fatal(err)
 	}
-	sad := time.Date(2027, 3, 1, 12, 0, 0, 0, models.Zagreb) // granica 1. 12.
-	n, err := ProrijediIzdanja(db, sad)
-	if err != nil || n != 23+20 {
-		t.Fatalf("obrisano %d, %v; treba 43", n, err)
+	tudja := `INSERT INTO tude (izvor, letva, izdano, ciljni, vrijednost) VALUES ('hydroinfo.hu', 'mohacs', ?, ?, 100)`
+	for _, h := range satiNasegDana("2026-11-10") {
+		if _, err := db.Exec(tudja, h, h+24); err != nil {
+			t.Fatal(err)
+		}
 	}
-	ostaje := map[string]int{"2026-11-10": 1, "2026-11-11": 4, "2026-11-22": 24, "2026-12-05": 24}
+	sad := time.Date(2027, 3, 1, 12, 0, 0, 0, models.Zagreb) // granica 1. 12.
+	mirni, niska := len(zadrzaniSati("2026-11-10", false)), len(zadrzaniSati("2026-11-11", true))
+	n, err := ProrijediIzdanja(db, sad)
+	if err != nil || n != 24-mirni+24-niska {
+		t.Fatalf("obrisano %d, %v; treba %d", n, err, 24-mirni+24-niska)
+	}
+	var tudjih int
+	if err := db.QueryRow(`SELECT count(*) FROM tude`).Scan(&tudjih); err != nil || tudjih != 24 {
+		t.Errorf("tuđe prognoze nakon prorjeđivanja: %d, %v; treba sve 24", tudjih, err)
+	}
+	ostaje := map[string]int{"2026-11-10": mirni, "2026-11-11": niska, "2026-11-22": 24, "2026-12-05": 24}
 	for _, tablica := range []string{"izdane", "izdanja", "izbor", "kisa_izdanja", "dnevne"} {
 		for d, treba := range ostaje {
 			if got := satiUTablici(t, db, tablica, d); len(got) != treba {
@@ -224,7 +261,8 @@ func TestRucniDanOstajeCijeli(t *testing.T) {
 	if _, err := ProrijediIzdanja(db, time.Date(2027, 3, 1, 12, 0, 0, 0, models.Zagreb)); err != nil {
 		t.Fatal(err)
 	}
-	for d, treba := range map[string]int{"2026-11-09": 1, "2026-11-10": 24, "2026-11-11": 1, "2026-11-12": 1} {
+	mirni := func(d string) int { return len(zadrzaniSati(d, false)) }
+	for d, treba := range map[string]int{"2026-11-09": mirni("2026-11-09"), "2026-11-10": 24, "2026-11-11": mirni("2026-11-11"), "2026-11-12": mirni("2026-11-12")} {
 		if got := satiUTablici(t, db, "izdane", d); len(got) != treba {
 			t.Errorf("%s: ostalo %d izdanja, treba %d", d, len(got), treba)
 		}

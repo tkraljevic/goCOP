@@ -5,7 +5,11 @@ package prognoza
 // ostaju sva. Od starijih ostaju sva u danima događaja i pojasu oko njih
 // (CuvaniDani), u danima niske vode jedno svakih 6 sati, a u ostalim danima
 // jedno. Sat koji ostaje pomiče se iz dana u dan, da ostanu izdanja iz
-// svih doba dana (elektrane na Dravi imaju dnevni ritam).
+// svih doba dana (elektrane na Dravi imaju dnevni ritam). Uz njega svaki dan
+// ostaje i jutarnje izdanje (JutarnjiSat), da se za svaki dan može
+// usporediti s jutarnjim mađarskim i srpskim prognozama (Odluke
+// (10. 12. 2026.)). Tuđe prognoze (tablica tude) se ne prorjeđuju: ostaju
+// sve.
 //
 // Brisanje je nepovratno: ne radi dok traje obrana, a pozivatelj ga zove
 // tek kad je toga dana prepoznavanje dana događaja prošlo s arhivom. Stara
@@ -40,16 +44,25 @@ type danIzdanja struct {
 // satUTC je sat izdanja kao trenutak
 func satUTC(h int64) time.Time { return time.Unix(h*3600, 0) }
 
-// zadrzaniSati su sati dana (naši, 0–23) čija izdanja ostaju: jedan sat, a
-// uz nisku vodu svaki šesti; sat se pomiče za jedan svaki dan
+// JutarnjiSat je sat (naš) jutarnjeg izdanja koje ostaje svaki dan
+const JutarnjiSat = 7
+
+// zadrzaniSati su sati dana (naši, 0–23, poredani) čija izdanja ostaju:
+// jedan sat, a uz nisku vodu svaki šesti; sat se pomiče za jedan svaki dan.
+// Jutarnji sat ostaje uvijek.
 func zadrzaniSati(dan string, niska bool) []int {
 	d, _ := time.Parse(time.DateOnly, dan) // dan je iz danPo
 	n := int(d.Unix() / 86400)
+	sati := []int{n % 24}
 	if niska {
 		p := n % 6
-		return []int{p, p + 6, p + 12, p + 18}
+		sati = []int{p, p + 6, p + 12, p + 18}
 	}
-	return []int{n % 24}
+	if !slices.Contains(sati, JutarnjiSat) {
+		sati = append(sati, JutarnjiSat)
+		slices.Sort(sati)
+	}
+	return sati
 }
 
 // zadrzanaIzdanja: za svaki zadržani sat najbliže izdanje toga dana
