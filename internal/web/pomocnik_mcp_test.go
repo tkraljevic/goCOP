@@ -80,8 +80,10 @@ func novaOkolinaMCP(t *testing.T) *okolinaMCP {
 	o.server.stationsH = NewStationsHandler(letve, nil) // povijest letve bez arhive
 	povijest := pomocnik.AlatiPovijesti(pomocnik.IzvoriPovijesti{Letve: letve, Povijest: o.server.PovijestPomocnika(),
 		Profili: o.server.PrognozePomocnika()})
+	vode := service.NewWatercourseService(repository.NewWatercourseRepository(baza, rec))
+	upis := pomocnik.AlatiUpisa(pomocnik.IzvoriUpisa{Letve: letve, Vode: vode, Uredjivanje: letve, VodaLetve: vode})
 	alati := slices.Concat(pomocnik.OsnovniAlati(pomocnik.Izvori{Ustroj: ustroj, Moduli: moduli, Znanje: znanje}), ocitanja,
-		prognoze, pomocnik.AlatiRegistara(o.izvoriRegistara(rec, dionice, ustroj, moduli)), povijest)
+		prognoze, pomocnik.AlatiRegistara(o.izvoriRegistara(rec, dionice, ustroj, moduli)), povijest, upis)
 	alati = append(alati,
 		pomocnik.Alat{Ime: "get_node_status", Opis: "stanje čvora", Modul: models.ModuleAdmin, SamoCita: true,
 			Ulaz: json.RawMessage(`{"type":"object"}`),
@@ -627,5 +629,72 @@ func TestMCPAlatiPovijesti(t *testing.T) {
 	if err := json.Unmarshal([]byte(r.Content[0].(*mcp.TextContent).Text), &pomoc); err != nil || pomoc.Chapter != "profil" ||
 		!strings.Contains(pomoc.Text, "Ključ se izrađuje u Profilu.") {
 		t.Errorf("read_help: %+v, %v", pomoc, err)
+	}
+}
+
+// Ključ s upisom: tek kad korisnik na ključu uključi upis, /mcp mu pokaže
+// update_station i uputu o potvrdi. Prijedlog ništa ne upisuje, a potvrda
+// istim ključem upisuje kroz servis letve (izmišljena letva).
+func TestMCPKljucSUpisom(t *testing.T) {
+	o := novaOkolinaMCP(t)
+	ctx := context.Background()
+	st := &models.Station{ID: uuid.New(), Code: "p-dolina", Name: "Dolina"}
+	if err := o.postaje.CreateStation(ctx, st); err != nil {
+		t.Fatal(err)
+	}
+	u, kljuc := o.osoba(t, "aadmin", true, nil)
+
+	cs, err := o.spoji(kljuc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slices.Contains(imenaAlata(t, cs), "update_station") || !strings.Contains(cs.InitializeResult().Instructions, "sve samo čitaš") {
+		t.Error("ključ bez upisa vidi alat za upis ili uputu upisa")
+	}
+	if r, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "update_station", Arguments: map[string]any{"station": "p-dolina",
+		"stationing": "rkm 1+000"}}); err != nil || !r.IsError || !strings.Contains(r.Content[0].(*mcp.TextContent).Text, "nema uključen upis") {
+		t.Errorf("poziv bez upisa: %+v, %v", r, err)
+	}
+	cs.Close()
+
+	kp, err := o.kljucevi.Provjeri(ctx, kljuc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := o.kljucevi.PostaviUpis(ctx, u.ID.String(), kp.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	cs, err = o.spoji(kljuc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cs.Close()
+	if !strings.Contains(cs.InitializeResult().Instructions, "smije i upisivati") || strings.Contains(cs.InitializeResult().Instructions, "sve samo čitaš") {
+		t.Errorf("uputa ključa s upisom: %q", cs.InitializeResult().Instructions)
+	}
+	popis, err := cs.ListTools(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range popis.Tools {
+		if a.Name == "update_station" && (a.Annotations.ReadOnlyHint || a.Annotations.DestructiveHint == nil || *a.Annotations.DestructiveHint) {
+			t.Errorf("oznake alata za upis: %+v", a.Annotations)
+		}
+	}
+	r, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "update_station", Arguments: map[string]any{"station": "p-dolina",
+		"stationing": "rkm 1+000"}})
+	if err != nil || r.IsError {
+		t.Fatalf("prijedlog: %+v, %v", r, err)
+	}
+	var p pomocnik.PrijedlogLetveJa
+	if err := json.Unmarshal([]byte(r.Content[0].(*mcp.TextContent).Text), &p); err != nil || p.Proposal == "" {
+		t.Fatalf("prijedlog: %+v, %v", p, err)
+	}
+	r, err = cs.CallTool(ctx, &mcp.CallToolParams{Name: "update_station", Arguments: map[string]any{"proposal": p.Proposal, "confirm": true}})
+	if err != nil || r.IsError {
+		t.Fatalf("potvrda: %+v, %v", r, err)
+	}
+	if nova, err := o.postaje.GetStationByID(ctx, st.ID); err != nil || nova.Stationing != "rkm 1+000" {
+		t.Errorf("letva nakon potvrde: %+v, %v", nova, err)
 	}
 }

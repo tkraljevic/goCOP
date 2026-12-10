@@ -46,7 +46,7 @@ import (
 
 // verzijaPrograma je izdanje goCOP-a. Alfa traje dok se ne zaokruže
 // funkcionalnosti koje program treba imati; mijenja se pri izdavanju.
-const verzijaPrograma = "0.0.81-alfa"
+const verzijaPrograma = "0.0.83-alfa"
 
 // version se može zadati pri prevođenju (-ldflags "-X main.version=…");
 // prazno znači verzijaPrograma, s oznakom commita iz kojega je prevedeno.
@@ -123,6 +123,7 @@ type zastavice struct {
 	csvMethod        string
 	csvWrite         bool
 	ukloniKvarove    string
+	ispraviProtoke   string
 	contractFile     string
 	contractLinks    string
 	contractAllItems bool
@@ -163,7 +164,8 @@ func procitajZastavice(args []string) (zastavice, error) {
 	fs.StringVar(&z.csvQuality, "tablica-kvaliteta", "", "Podrijetlo vrijednosti: prazno = izmjereno, REKONSTRUIRANO za preračun iz druge postaje")
 	fs.StringVar(&z.csvDerived, "tablica-izvedeno-iz", "", "Postaja iz koje je preračunato, npr. \"postaja Bezdan\"")
 	fs.StringVar(&z.csvMethod, "tablica-nacin", "", "Kako je preračunato: formula, korekcija, razdoblje valjanosti")
-	fs.BoolVar(&z.csvWrite, "upisi", false, "Bez ove zastavice uvoz tablice i uklanjanje kvarova samo izvještavaju, ništa ne upisuju")
+	fs.BoolVar(&z.csvWrite, "upisi", false, "Bez ove zastavice uvoz tablice, uklanjanje kvarova i ispravak protoka samo izvještavaju, ništa ne upisuju")
+	fs.StringVar(&z.ispraviProtoke, "ispravi-protoke", "", "Datoteka s letvama (letva;od;do;danubehis): jednom zamijeni protok s vizugy.hu pročitan krivo protokom s DanubeHIS-a ili ga obriši; radi samo dok program ne radi")
 	fs.StringVar(&z.ukloniKvarove, "ukloni-kvarove", "", "Datoteka s razdobljima kvara mjernog uređaja (letva;od;do;najmanje;najvise;napomena): jednom ukloni preuzeta očitanja izvan općeg raspona i u tim razdobljima; radi samo dok program ne radi")
 	fs.StringVar(&z.contractFile, "ugovor", "", "Ugovor o održavanju A.02 (xlsx iz dodatka Hrvatskih voda): uvozi popis lokacija i stavke radova")
 	fs.StringVar(&z.contractLinks, "ugovor-veze", "", "Ručno vezivanje lokacija na registar: \"naziv iz popisa=sifra,naziv=sifra\"")
@@ -773,13 +775,13 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 		uveziTablicu(z, csvlevels.Deps{Readings: readingRepo, Stations: stationRepo, Structures: structureRepo})
 		return 0
 	}
-	if z.ukloniKvarove != "" {
+	if naziv, datoteka, ispravak := ispravakOcitanja(z); ispravak != nil {
 		if programRadi(cfg.Addr, cfg.Sync.ExchangePort) {
-			log.Printf("Uklanjanje kvarova: program na ovom računalu radi (%s). Zaustavi ga, pa pokreni naredbu ponovno.", cfg.Addr)
+			log.Printf("%s: program na ovom računalu radi (%s). Zaustavi ga, pa pokreni naredbu ponovno.", naziv, cfg.Addr)
 			return 1
 		}
-		if err := ukloniKvarove(ctx, readingRepo, z.ukloniKvarove, z.csvWrite, os.Stdout, time.Now()); err != nil {
-			log.Printf("Uklanjanje kvarova: %v", err)
+		if err := ispravak(ctx, readingRepo, datoteka, z.csvWrite, os.Stdout, time.Now()); err != nil {
+			log.Printf("%s: %v", naziv, err)
 			return 1
 		}
 		return 0
@@ -1036,7 +1038,9 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 		povijest: server.PovijestPomocnika(), krajnosti: server.KrajnostiPomocnika(), profili: server.PrognozePomocnika(), propisi: propisiService,
 		racunalo: pomocnik.IzvoriRacunala{Razmjena: peersService, ZadnjeIzdanje: zadnjeIzdanjeServera(server),
 			Dnevnik: filepath.Join(filepath.Dir(*dbPath), "gocop.log")},
-		prijave: prijaveGresaka}, punaVerzija())
+		prijave: prijaveGresaka,
+		upis: pomocnik.IzvoriUpisa{Letve: stationService, Vode: watercourseService, Uredjivanje: stationService,
+			VodaLetve: watercourseService}}, punaVerzija())
 	defer pomocnikCvora.Zatvori() //nolint:errcheck // sjemenke.db se slaže iznova pri svakom pokretanju
 	server.SetPomocnik(pomocnikCvora.Web())
 	javniUvoznik.Preuzima = func() bool { return peersService.TrenutneUloge().Preuzima }

@@ -232,7 +232,7 @@ func kisaSlivova(osvjezivac *prognoza.Osvjezivac, arhivaRO, pb *sql.DB, peersSer
 		}
 		// Dnevna istog izdanja kao satna; izdanje bez dnevne nema je.
 		dnevne, _ := prognoza.DnevneIzdanja(pb, izdano)
-		return prognoza.StanjeSlivova(oborine, pragovi), dnevne, nil
+		return prognoza.StanjeSlivovaSZadrzavanjem(pb, izdano, oborine, pragovi), dnevne, nil
 	}
 }
 

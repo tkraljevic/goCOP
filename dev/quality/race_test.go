@@ -7,7 +7,9 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 )
 
 // Probni modul testdata/utrka glumi goCOP s namjernom utrkom u vlastitom
@@ -153,4 +155,50 @@ func TestIzvjestajNavodiPaketeBezRacea(t *testing.T) {
 	if got := raceOpis("INCOMPLETE"); got != "INCOMPLETE" {
 		t.Errorf("raceOpis(INCOMPLETE) = %q", got)
 	}
+}
+
+// Lokalno paket testova ima rok od 25 minuta, da zapeli test ispiše stogove
+// i pusti mjesto; na GitHubu ostaje dulji rok sporijeg stroja.
+func TestRokTestova(t *testing.T) {
+	for _, c := range []struct{ okolina, rok string }{{"", rokPaketaNaMacu}, {"true", rokPaketa}} {
+		t.Setenv("GITHUB_ACTIONS", c.okolina)
+		args := argumentiTestova("coverage.out", []string{"./..."})
+		if !slices.Contains(args, "-timeout="+c.rok) {
+			t.Errorf("GITHUB_ACTIONS=%q: argumenti %v nemaju rok %s", c.okolina, args, c.rok)
+		}
+	}
+}
+
+// Dugi korak javlja da još radi i gdje mu je zapis; nakon kraja ne javlja
+// ništa više.
+func TestJavljajTrajanje(t *testing.T) {
+	var b strings.Builder
+	var mu sync.Mutex
+	w := pisacPodBravom{&mu, &b}
+	stani := javljajTrajanje(w, "go", "tests.log", 10*time.Millisecond)
+	time.Sleep(35 * time.Millisecond)
+	stani()
+	mu.Lock()
+	ispis := b.String()
+	mu.Unlock()
+	if !strings.Contains(ispis, "go radi već") || !strings.Contains(ispis, "(zapis: tests.log)") {
+		t.Fatalf("nema javljanja: %q", ispis)
+	}
+	time.Sleep(30 * time.Millisecond)
+	mu.Lock()
+	defer mu.Unlock()
+	if b.String() != ispis {
+		t.Errorf("javljanje se nastavilo nakon kraja: %q", b.String())
+	}
+}
+
+type pisacPodBravom struct {
+	mu *sync.Mutex
+	b  *strings.Builder
+}
+
+func (p pisacPodBravom) Write(d []byte) (int, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.b.Write(d)
 }

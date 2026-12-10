@@ -417,7 +417,7 @@
          lokalan za čvor, u bazi je samo sažetak, a novi se pokaže jednom */}}
     <section class="detail-section profil-kartica profil-odjeljak" id="pomocnik">
       <h2>Ključevi za pomoćnika</h2>
-      <p class="page-desc">Ključ dopušta programu s modelom (npr. LM Studio ili Claude) da čita goCOP u tvoje ime i samo s tvojim pravima. Pomoćnik ništa ne sprema. Ključ vrijedi samo na ovom računalu i samo iz lokalne mreže; opozvan ključ odmah prestaje raditi.</p>
+      <p class="page-desc">Ključ dopušta programu s modelom (npr. LM Studio ili Claude) da čita goCOP u tvoje ime i samo s tvojim pravima. Ključ samo čita dok na njemu ne uključiš upis; tada program može predložiti izmjenu, a upisuje je tek kad je potvrdiš. Ključ vrijedi samo na ovom računalu i samo iz lokalne mreže; opozvan ključ odmah prestaje raditi.</p>
       {{if .TudjimOcima}}
       <p class="page-desc">Dok gledaš tuđim očima, ključevi te osobe ne vide se i ne mijenjaju. Vrati se svojim očima.</p>
       {{else}}
@@ -446,7 +446,18 @@
       {{if .Kljucevi}}
       <ul class="profil-redci">
         {{range .Kljucevi}}
-        <li class="profil-redak">{{icon "key-round"}}<span><strong>{{.Ime}}</strong><small>izrađen {{.Izraden}} · {{.Upotreba}}</small></span>
+        <li class="profil-redak">{{icon "key-round"}}<span><strong>{{.Ime}}</strong><small>izrađen {{.Izraden}} · {{.Upotreba}} · {{if .Upis}}čita i upisuje uz tvoju potvrdu{{else}}samo čita{{end}}</small></span>
+          {{if .Upis}}
+          <form method="POST" action="/profile/kljucevi-pomocnika/{{.ID}}/upis" class="m-0">
+            <input type="hidden" name="upis" value="0">
+            <button type="submit" class="btn btn-sm btn-link">Isključi upis</button>
+          </form>
+          {{else}}
+          <form method="POST" action="/profile/kljucevi-pomocnika/{{.ID}}/upis" class="m-0" onsubmit="return confirm('Uključiti upis na ključu „{{.Ime}}”? Program s modelom tada može predložiti izmjenu podataka u tvoje ime, s tvojim pravima. Upisuje je tek kad je potvrdiš.')">
+            <input type="hidden" name="upis" value="1">
+            <button type="submit" class="btn btn-sm btn-link">Uključi upis</button>
+          </form>
+          {{end}}
           <form method="POST" action="/profile/kljucevi-pomocnika/{{.ID}}/opozovi" class="m-0" onsubmit="return confirm('Opozvati ključ „{{.Ime}}”? Program koji ga koristi odmah prestaje čitati goCOP.')">
             <button type="submit" class="btn btn-sm btn-link">Opozovi</button>
           </form>

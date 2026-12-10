@@ -39,6 +39,7 @@ type RedakKljuca struct {
 	Ime      string
 	Izraden  string // „26. 10. 2026.” ili „danas u 09:31”
 	Upotreba string // „zadnji put danas u 09:12” ili „još nije upotrijebljen”
+	Upis     bool   // ključ smije i upisivati
 }
 
 // NoviKljucPomocnika je ključ koji se pokazuje jedini put
@@ -85,7 +86,8 @@ func retciKljuceva(kljucevi []pomocnik.KljucPomocnika, sad time.Time) ([]RedakKl
 	var retci []RedakKljuca
 	var zadnja time.Time
 	for _, k := range kljucevi {
-		red := RedakKljuca{ID: k.ID, Ime: k.Ime, Izraden: izradenKljuca(k.Izraden, sad), Upotreba: "još nije upotrijebljen"}
+		red := RedakKljuca{ID: k.ID, Ime: k.Ime, Izraden: izradenKljuca(k.Izraden, sad), Upotreba: "još nije upotrijebljen",
+			Upis: k.Upis}
 		if k.ZadnjaUpotreba != nil {
 			red.Upotreba = "zadnji put " + kadKljuca(*k.ZadnjaUpotreba, sad)
 			zadnja = maxVrijeme(zadnja, *k.ZadnjaUpotreba)
@@ -171,6 +173,26 @@ func (h *UsersHandler) HandleOpozoviKljucPomocnika(w http.ResponseWriter, r *htt
 		return
 	}
 	redirectWith(w, r, natragPomocnik, "success", "Ključ je opozvan. Program koji ga koristi više ne može čitati goCOP.")
+}
+
+// HandleUpisKljucaPomocnika uključuje ili isključuje upis na vlastitom
+// ključu (upis=1 uključuje, sve ostalo isključuje)
+func (h *UsersHandler) HandleUpisKljucaPomocnika(w http.ResponseWriter, r *http.Request) {
+	u, k, err := h.osobaZaKljuc(r)
+	if err != nil {
+		redirectWith(w, r, natragPomocnik, "error", err.Error())
+		return
+	}
+	upis := r.FormValue("upis") == "1"
+	if err := k.PostaviUpis(r.Context(), u.ID.String(), r.PathValue("id"), upis); err != nil {
+		redirectWith(w, r, natragPomocnik, "error", porukaKljuca(err))
+		return
+	}
+	poruka := "Upis je isključen. Program s ovim ključem opet samo čita goCOP."
+	if upis {
+		poruka = "Upis je uključen. Program s ovim ključem može predložiti izmjenu, a upisuje je tek kad je potvrdiš."
+	}
+	redirectWith(w, r, natragPomocnik, "success", poruka)
 }
 
 // porukaKljuca je greška ključa riječima korisnika; greška baze ide u dnevnik

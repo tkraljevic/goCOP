@@ -487,6 +487,11 @@ func TestRedakSliva(t *testing.T) {
 	if r.Rijetko != "jednom godišnje · palo u 72 h" || r.Ukratko != "10 · 0 mm" {
 		t.Errorf("tri dana: %+v", r)
 	}
+	r = redakSliva(SlivUKisi{StanjeSliva: prognoza.StanjeSliva{Sliv: "G", Ima: true, Razina: 1, Zadrzano: true,
+		Zasto: "palo i očekuje se u 72 sata", Ucestalost: "ovoliko kiše padne prosječno tri puta godišnje"}})
+	if r.Rijetko != "tri puta godišnje · palo i očekivano u 72 h · "+prognoza.TekstZadrzano {
+		t.Errorf("zadržana razina: %q", r.Rijetko)
+	}
 	if g := rijetkostKise(1, "ovoliko kiše padne prosječno tri puta godišnje", "palo i očekuje se u 72 sata"); g != "tri puta godišnje · palo i očekivano u 72 h" {
 		t.Errorf("palo i očekivano: %q", g)
 	}

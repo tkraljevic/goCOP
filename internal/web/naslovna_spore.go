@@ -174,15 +174,20 @@ func (h *DashboardHandler) vodostaji(ctx context.Context, perms *models.UserPerm
 	return karticaVodostaja(letve, prije, sad)
 }
 
-// letveSektora su letve koje pripadaju sektoru ili ih sektor prati
+// letveSektora su letve koje pripadaju sektoru ili ih sektor prati: prvo
+// letve na dionicama sektora i objekti sektora, zatim letve koje sektor samo
+// prati (Mohács, Bratislava...). Unutar svake skupine poredak ostaje.
 func letveSektora(letve []models.GaugeSummary, sektor string) []models.GaugeSummary {
-	var out []models.GaugeSummary
+	var svoje, prati []models.GaugeSummary
 	for _, g := range letve {
-		if g.SectorID == sektor || slices.Contains(g.SectorIDs, sektor) {
-			out = append(out, g)
+		switch {
+		case g.SectorID == sektor || slices.Contains(g.SektoriDionica, sektor):
+			svoje = append(svoje, g)
+		case slices.Contains(g.SectorIDs, sektor):
+			prati = append(prati, g)
 		}
 	}
-	return out
+	return append(svoje, prati...)
 }
 
 // karticaVodostaja slaže letve iznad praga (Odluke (31. 10. 2026.), državna
@@ -426,9 +431,15 @@ func (h *DashboardHandler) sustav(ctx context.Context, sad time.Time) KarticaNas
 }
 
 // karticaSustava: jedan redak za razmjenu, prognozu i podatke; pune brojke
-// su u Administraciji (Odluke (31. 10. 2026.))
+// su u Administraciji (Odluke (31. 10. 2026.)). Malo mjesta na disku stoji
+// prvo, istim riječima kao u e-pošti, jer pun disk ruši program, a
+// administrator bez spremljenog sandučića e-poštu ne dobiva (Odluke 5. 12. 2026.).
 func karticaSustava(r RazmjenaStanje, b *BrojkePodataka, sad time.Time) KarticaNaslovne {
 	k := glavaKartice(kSustav)
+	for _, d := range r.Disk {
+		k.Redovi = append(k.Redovi, RedakKartice{Ikona: "triangle-alert", Glavno: d.Poruka, Sporedno: d.Savjet,
+			URL: "/administracija/potrosnja#pot-disk", Hitno: true})
+	}
 	k.Redovi = append(k.Redovi, redakRazmjene(r, sad))
 	if r.Prognoza.Ima {
 		p := RedakKartice{Ikona: "gauge", Glavno: "Prognoza izdana " + kadNaslovne(r.Prognoza.Izdano, sad), URL: "/prognoze"}

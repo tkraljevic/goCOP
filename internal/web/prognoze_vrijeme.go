@@ -14,6 +14,7 @@ import (
 	"gocop/internal/dhmz"
 	"gocop/internal/kisomjeri"
 	"gocop/internal/models"
+	"gocop/internal/prognoza"
 )
 
 // Prognoze › Vrijeme (goCOP-m3, 13 · Prognoze): šest regija DHMZ-a, mjesto
@@ -630,6 +631,9 @@ func redakSliva(s SlivUKisi) RedakSliva {
 		}
 		r.Ukratko = strings.TrimSuffix(r.Palo24, " mm") + " · " + r.Dolazi48
 		r.Rijetko = rijetkostKise(s.Razina, s.Ucestalost, s.Zasto)
+		if s.Zadrzano {
+			r.Rijetko = spoji(" · ", r.Rijetko, prognoza.TekstZadrzano)
+		}
 	}
 	if raste := porastiSliva(s.Letve); raste != "" {
 		r.Raste = raste
