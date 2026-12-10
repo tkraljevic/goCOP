@@ -14,10 +14,12 @@ package peers
 //	sadržaj  obje daju što od traženoga imaju
 //	kraj     obje potvrde koliko su upisale
 //
-// Obje uloge šalju iste poruke, osim u dva slučaja. Prvi je kad druga
+// Obje uloge šalju iste poruke, osim u tri slučaja. Prvi je kad druga
 // strana umjesto želja pošalje kraj: to radi stariji čvor bez sadržaja i
 // pozivatelj kojem je upis zauzet, i razgovor je tada gotov bez sadržaja.
-// Drugi je kad je upis zauzet ovom čvoru (zavrsiZauzet).
+// Drugi je kad je upis zauzet ovom čvoru (zavrsiZauzet). Treći je poruka
+// druge strane s previše elemenata: ovaj čvor odgovori odbijenicom i
+// prekine razgovor (prevelika).
 //
 // Poruke, njihov redoslijed, povrat na svakom izlazu i greške zaključava
 // razgovor_tijek_test.go za obje uloge. Redoslijed čitanja baze test ne
@@ -36,7 +38,9 @@ package peers
 // samo kad obje strane objave njegovu oznaku.
 
 import (
+	"cmp"
 	"context"
+	"errors"
 	"log"
 	"maps"
 	"slices"
@@ -211,12 +215,34 @@ func (r *razgovorSCvorom) ocekuj(kind string, v any) error {
 func (r *razgovorSCvorom) ocekujDo(kind string, najvise int64, v any) error {
 	e, err := r.c.PrimiDo(najvise)
 	if err != nil {
-		return err
+		return r.prevelika(kind, err)
 	}
 	if e.Kind != kind {
 		return neocekivanaPoruka(kind, e)
 	}
-	return dekodiraj(kind, e, v)
+	return r.prevelika(kind, dekodiraj(kind, e, v))
+}
+
+// razlogPrevelikePoruke je razlog odbijenice za poruku s previše elemenata
+const razlogPrevelikePoruke = "poruka je imala više zapisa nego što ih ovaj čvor prima odjednom; razmjena je prekinuta"
+
+// prevelika: poruku veću od ograde svoje vrste ili s previše elemenata ovaj
+// čvor odbija, zapisuje u dnevnik i u zapis odbijenog. Za poruku s previše
+// elemenata šalje i odbijenicu s kodom, jer ju je pročitao do kraja i druga
+// strana čeka odgovor. Poruku veću od ograde nije pročitao do kraja, pa bi
+// zatvaranje s nepročitanim podacima poslalo RST koji bi odbijenicu
+// progutao; tada druga strana i dalje vidi samo prekinutu vezu.
+func (r *razgovorSCvorom) prevelika(kind string, err error) error {
+	elementi := errors.Is(err, razmjena.ErrPreviseElemenata)
+	if !elementi && !errors.Is(err, razmjena.ErrPorukaPrevelika) {
+		return err
+	}
+	log.Printf("razmjena: poruka %.40q od računala %s nije primljena (%v); razmjena je prekinuta", kind, cmp.Or(r.s.imeKljuca(r.c.PeerKey), "nepoznatog ključa"), err)
+	r.s.odbiliSmo(RazlogPrevelikaPoruka, r.c.PeerKey)
+	if elementi {
+		_ = r.c.Send(razmjena.Odbijenica(razmjena.KodPrevelikaPoruka, razlogPrevelikePoruke)) // druga strana možda već ne sluša; greška razgovora ostaje ista
+	}
+	return err
 }
 
 // dekodiraj dekodira primljenu poruku vrste kind u v, ali tek kad nijedan
