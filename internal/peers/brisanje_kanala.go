@@ -89,20 +89,19 @@ func (s *Service) brisanjeKanala(ctx context.Context, kanal string, obrisi bool)
 	return b, errors.Join(s.obnoviVlastite(ctx, obnova), s.brisanjeSadrzaja(ctx, &b, obrisi))
 }
 
-// koraciZaKanal vraća tablice površine za vrstu kanala; kanal pod
-// pretplatom i kanal nepoznate vrste ne brišu se
-func (s *Service) koraciZaKanal(ctx context.Context, kanal string) ([]korakBrisanja, error) {
+// koraciZaKanal vraća tablice površine kanala iz prijave brisanja; kanal
+// pod pretplatom i kanal koji prijava ne briše (nepoznata vrsta) ne brišu se
+func (s *Service) koraciZaKanal(ctx context.Context, kanal string) (KoraciKanala, error) {
 	wants, err := s.CurrentWants(ctx)
 	if err != nil {
-		return nil, err
+		return KoraciKanala{}, err
 	}
 	if wants.Match(kanal, s.sectorLookup(ctx)) {
-		return nil, fmt.Errorf("Ništa nije obrisano: ovo računalo to još prati. Najprije makni pretplatu, a zatim obriši.")
+		return KoraciKanala{}, fmt.Errorf("Ništa nije obrisano: ovo računalo to još prati. Najprije makni pretplatu, a zatim obriši.")
 	}
-	vrsta, _, _ := ledger.SplitChannel(kanal)
-	koraci := koraciBrisanja(vrsta)
-	if koraci == nil {
-		return nil, fmt.Errorf("Ništa nije obrisano: nepoznata vrsta kanala %q.", kanal)
+	koraci, brise := s.prijavaBrisanja().Za(kanal)
+	if !brise {
+		return KoraciKanala{}, fmt.Errorf("Ništa nije obrisano: nepoznata vrsta kanala %q.", kanal)
 	}
 	return koraci, nil
 }
@@ -110,12 +109,12 @@ func (s *Service) koraciZaKanal(ctx context.Context, kanal string) ([]korakBrisa
 // brisanjeUBazi prođe tablice kanala pa knjigu i zapis rupa. Knjiga ide
 // zadnja, jer se redak odbačenog očitanja nalazi po verziji u knjizi. Vraća
 // zapise koje nakon brisanja treba obnoviti iz knjige.
-func (s *Service) brisanjeUBazi(ctx context.Context, tx *sql.Tx, b *Brisanje, koraci []korakBrisanja, obrisi bool) ([]zapisKnjige, error) {
-	args := argumentiKanala(b.Kanal, s.rec.Cvor())
-	for _, k := range koraci {
+func (s *Service) brisanjeUBazi(ctx context.Context, tx *sql.Tx, b *Brisanje, koraci KoraciKanala, obrisi bool) ([]zapisKnjige, error) {
+	args := argumentiKoraka(b.Kanal, koraci.Argumenti, s.rec.Cvor())
+	for _, k := range koraci.Koraci {
 		obrisano, ostaje, err := k.izvedi(ctx, tx, args, obrisi)
 		if err != nil {
-			return nil, fmt.Errorf("brisanje kanala %s iz %s: %w", b.Kanal, k.tablica, err)
+			return nil, fmt.Errorf("brisanje kanala %s iz %s: %w", b.Kanal, k.Tablica, err)
 		}
 		b.Zapisa += obrisano
 		b.OstajeZapisa += ostaje
@@ -144,18 +143,6 @@ const tudjiSpomeniciVlastitih = `SELECT z.entity, z.entity_id, z.payload, z.vers
 	                      AND m.version_id GLOB @oblik AND m.version_id <= @najvisa)
 	  AND EXISTS (SELECT 1 FROM record_versions o WHERE o.entity = z.entity AND o.entity_id = z.entity_id AND +o.node_id = @cvor)`
 
-// zaObnovu su zapisi koje nakon brisanja treba vratiti iz knjige: zapisi s
-// vlastitom verzijom i tuđom u kanalu, kojima brisanje odnese tuđe
-// izmjene, i svi vlastiti dnevni listovi i izvornici u kanalu. List i
-// izvornik slažu se iz cijele povijesti zapisa, a list kasnijeg potpisa na
-// površini stoji pod drugom oznakom nego u knjizi (dvojnik,
-// apply_vodocuvarski_dvojnici.go), pa ga koraci brisanja ne prepoznaju kao
-// nastao ovdje.
-const zaObnovu = `SELECT DISTINCT t.entity, t.entity_id FROM record_versions t
-	WHERE t.channel = @kanal AND (
-	  (t.node_id <> @cvor AND EXISTS (SELECT 1 FROM record_versions o WHERE o.entity = t.entity AND o.entity_id = t.entity_id AND +o.node_id = @cvor))
-	  OR (t.node_id = @cvor AND t.entity IN ('vodocuvarski_listovi', 'vodocuvarski_izvornici')))`
-
 // vlastitoUKnjizi priprema knjigu za brisanje tuđih verzija kanala. Zapis
 // nastao ovdje koji je drugi čvor obrisao dobiva vlastiti spomenik u istom
 // kanalu, s istim sadržajem: tako ostaje obrisan i kad tuđi spomenik ode, a
@@ -167,7 +154,7 @@ const zaObnovu = `SELECT DISTINCT t.entity, t.entity_id FROM record_versions t
 // Uz obrisi=false spomenici se samo prebroje i vraćaju kao neupisani, jer
 // ih pregled broji među verzijama koje ostaju. Uz obrisi=true upišu se, pa
 // ih brojanje vlastitih verzija već obuhvati, i vraćaju se zapisi koje
-// nakon brisanja treba vratiti iz knjige (zaObnovu).
+// nakon brisanja treba vratiti iz knjige (upitZaObnovu).
 func (s *Service) vlastitoUKnjizi(ctx context.Context, tx *sql.Tx, kanal string, obrisi bool) (neupisanih int, obnova []zapisKnjige, err error) {
 	args := []any{sql.Named("kanal", kanal), sql.Named("cvor", s.rec.Cvor())}
 	oblik, najvisa := ledger.OznakeGranice(ledger.Sada())
@@ -180,7 +167,7 @@ func (s *Service) vlastitoUKnjizi(ctx context.Context, tx *sql.Tx, kanal string,
 			return 0, nil, err
 		}
 	}
-	zapisi, err := citajZapise(ctx, tx, zaObnovu, args, false)
+	zapisi, err := citajZapise(ctx, tx, upitZaObnovu(s.prijavaBrisanja().UvijekObnovi), args, false)
 	for _, z := range zapisi {
 		obnova = append(obnova, z.zapisKnjige)
 	}
@@ -288,33 +275,17 @@ const dokumentZapisaKojiOstaje = `SELECT EXISTS (SELECT 1 FROM record_versions
 	AND NOT COALESCE((SELECT archived = 1 AND node_id <> @cvor FROM record_versions
 	    WHERE entity = @entitet AND entity_id = @id ORDER BY version_id DESC LIMIT 1), 0)`
 
-// argumentiKanala su imenovani parametri uvjeta u koracima brisanja
-func argumentiKanala(kanal, cvor string) []any {
-	_, podrucje, godina := ledger.SplitChannel(kanal)
-	return []any{sql.Named("kanal", kanal), sql.Named("podrucje", podrucje),
-		sql.Named("godina", fmt.Sprint(godina)), sql.Named("cvor", cvor)}
-}
-
-// korakBrisanja je jedna tablica površine: koji su njezini redci u kanalu
-// i koji od njih ostaju jer su nastali ovdje. Uvjeti koriste imenovane
-// parametre @kanal, @podrucje, @godina i @cvor.
-type korakBrisanja struct {
-	tablica string
-	uKanalu string
-	ostaje  string
-}
-
 // izvedi prebroji ili obriše tuđe retke kanala i prebroji vlastite. Brisanje
 // i brojanje dijele isti uvjet.
-func (k korakBrisanja) izvedi(ctx context.Context, tx *sql.Tx, args []any, obrisi bool) (obrisano, ostaje int, err error) {
+func (k KorakBrisanja) izvedi(ctx context.Context, tx *sql.Tx, args []any, obrisi bool) (obrisano, ostaje int, err error) {
 	if !obrisi {
 		return k.prebroji(ctx, tx, args)
 	}
-	obrisano, err = obrisiRetke(ctx, tx, "DELETE FROM "+k.tablica+" WHERE ("+k.uKanalu+") AND NOT ("+k.ostaje+")", args)
+	obrisano, err = obrisiRetke(ctx, tx, "DELETE FROM "+k.Tablica+" WHERE ("+k.UKanalu+") AND NOT ("+k.Ostaje+")", args)
 	if err != nil {
 		return 0, 0, err
 	}
-	err = tx.QueryRowContext(ctx, "SELECT count(*) FROM "+k.tablica+" WHERE ("+k.uKanalu+") AND ("+k.ostaje+")", args...).Scan(&ostaje)
+	err = tx.QueryRowContext(ctx, "SELECT count(*) FROM "+k.Tablica+" WHERE ("+k.UKanalu+") AND ("+k.Ostaje+")", args...).Scan(&ostaje)
 	return obrisano, ostaje, err
 }
 
@@ -323,9 +294,9 @@ func (k korakBrisanja) izvedi(ctx context.Context, tx *sql.Tx, args []any, obris
 // verzije u knjizi za svako očitanje) tako se računa jednom po retku, a ne
 // dvaput, kao u dva zasebna upita. Brojke su iste: uvjet je logički izraz
 // (0, 1 ili NULL), a redak s uvjetom NULL ne broji se ni u jedne.
-func (k korakBrisanja) prebroji(ctx context.Context, tx *sql.Tx, args []any) (tudjih, vlastitih int, err error) {
-	rows, err := tx.QueryContext(ctx, "SELECT o, count(*) FROM (SELECT ("+k.ostaje+") AS o FROM "+k.tablica+
-		" WHERE ("+k.uKanalu+")) GROUP BY o", args...)
+func (k KorakBrisanja) prebroji(ctx context.Context, tx *sql.Tx, args []any) (tudjih, vlastitih int, err error) {
+	rows, err := tx.QueryContext(ctx, "SELECT o, count(*) FROM (SELECT ("+k.Ostaje+") AS o FROM "+k.Tablica+
+		" WHERE ("+k.UKanalu+")) GROUP BY o", args...)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -357,17 +328,10 @@ func obrisiRetke(ctx context.Context, tx *sql.Tx, upit string, args []any) (int,
 	return int(n), err
 }
 
-// vlastito je uvjet da zapis ima barem jednu verziju koju je napisao ovaj
-// čvor, u bilo kojem kanalu. Plus ispred node_id drži upit na indeksu po
-// zapisu: bez njega SQLite zna izabrati indeks po čvoru i za svaki redak
-// proći sve verzije ovog čvora (na kopiji baze laptopa 36 s umjesto 3 ms).
-func vlastito(entitet, id string) string {
-	return "EXISTS (SELECT 1 FROM record_versions v WHERE v.entity = '" + entitet + "' AND v.entity_id = " + id + " AND +v.node_id = @cvor)"
-}
-
-// koraciBrisanja su tablice površine jedne vrste kanala, djeca prije
-// roditelja; nil za vrstu koja se ne briše
-func koraciBrisanja(vrsta string) []korakBrisanja {
+// koraciBrisanja su tablice površine jedne goCOP-ove vrste kanala, djeca
+// prije roditelja; nil za vrstu koja se ne briše. PRIVREMENO, za
+// ugradjenoBrisanje.
+func koraciBrisanja(vrsta string) []KorakBrisanja {
 	switch vrsta {
 	case ledger.ChannelReadings:
 		return koraciOcitanja()
@@ -385,11 +349,11 @@ func koraciBrisanja(vrsta string) []korakBrisanja {
 // raspona, koji putuju u istom kanalu (Odluke (8. 10. 2026.), pitanje 21).
 // Tablica odbačenih kanal ne pamti, pa se njezin redak nalazi po verziji u
 // knjizi.
-func koraciOcitanja() []korakBrisanja {
-	return []korakBrisanja{
+func koraciOcitanja() []KorakBrisanja {
+	return []KorakBrisanja{
 		{"odbacena_ocitanja", `id IN (SELECT entity_id FROM record_versions WHERE channel = @kanal AND entity = 'odbacena_ocitanja')`,
-			vlastito("odbacena_ocitanja", "odbacena_ocitanja.id")},
-		{"readings", `channel = @kanal`, vlastito("readings", "readings.id")},
+			UvjetVlastito("odbacena_ocitanja", "odbacena_ocitanja.id")},
+		{"readings", `channel = @kanal`, UvjetVlastito("readings", "readings.id")},
 	}
 }
 
@@ -397,19 +361,19 @@ func koraciOcitanja() []korakBrisanja {
 // dnevnika. Dnevnik ostaje i kad je ovdje nastao samo neki njegov list, upis
 // ili izvješće, jer bez dnevnika oni nemaju gdje stajati (listovi i upisi se
 // s dnevnikom brišu i sami).
-func koraciDnevnika() []korakBrisanja {
+func koraciDnevnika() []KorakBrisanja {
 	djeca := []struct{ tablica, id string }{
 		{"journal_sheets", "id"}, {"journal_entries", "id"}, {"journal_izvornici", "journal_id"},
 		{"dnevna_izvjesca", "id"}, {"dezurstva", "id"}, {"sektorska_izvjesca", "id"},
 	}
-	var koraci []korakBrisanja
-	ostajeDnevnik := vlastito("journals", "journals.id")
+	var koraci []KorakBrisanja
+	ostajeDnevnik := UvjetVlastito("journals", "journals.id")
 	for _, d := range djeca {
-		koraci = append(koraci, korakBrisanja{d.tablica, `journal_id IN (SELECT id FROM journals WHERE channel = @kanal)`,
-			vlastito(d.tablica, d.tablica+"."+d.id)})
-		ostajeDnevnik += " OR EXISTS (SELECT 1 FROM " + d.tablica + " c WHERE c.journal_id = journals.id AND " + vlastito(d.tablica, "c."+d.id) + ")"
+		koraci = append(koraci, KorakBrisanja{d.tablica, `journal_id IN (SELECT id FROM journals WHERE channel = @kanal)`,
+			UvjetVlastito(d.tablica, d.tablica+"."+d.id)})
+		ostajeDnevnik += " OR EXISTS (SELECT 1 FROM " + d.tablica + " c WHERE c.journal_id = journals.id AND " + UvjetVlastito(d.tablica, "c."+d.id) + ")"
 	}
-	return append(koraci, korakBrisanja{"journals", `channel = @kanal`, ostajeDnevnik})
+	return append(koraci, KorakBrisanja{"journals", `channel = @kanal`, ostajeDnevnik})
 }
 
 // listoviKanala su dnevni listovi područja i godine kanala
@@ -423,18 +387,18 @@ const listoviKanala = `SELECT id FROM vodocuvarski_listovi WHERE area_id = @podr
 const zadaciKanala = `SELECT z.entity_id FROM record_versions z WHERE z.channel = @kanal AND z.entity = 'vodocuvarski_zadaci'
 	AND z.version_id = (SELECT MAX(m.version_id) FROM record_versions m WHERE m.entity = z.entity AND m.entity_id = z.entity_id)`
 
-func koraciVodocuvara() []korakBrisanja {
-	return []korakBrisanja{
-		{"vodocuvarski_izvornici", `list_id IN (` + listoviKanala + `)`, vlastito("vodocuvarski_izvornici", "vodocuvarski_izvornici.list_id")},
-		{"vodocuvarski_zadaci", `id IN (` + zadaciKanala + `)`, vlastito("vodocuvarski_zadaci", "vodocuvarski_zadaci.id")},
-		{"vodocuvarski_listovi", `area_id = @podrucje AND substr(datum, 1, 4) = @godina`, vlastito("vodocuvarski_listovi", "vodocuvarski_listovi.id")},
+func koraciVodocuvara() []KorakBrisanja {
+	return []KorakBrisanja{
+		{"vodocuvarski_izvornici", `list_id IN (` + listoviKanala + `)`, UvjetVlastito("vodocuvarski_izvornici", "vodocuvarski_izvornici.list_id")},
+		{"vodocuvarski_zadaci", `id IN (` + zadaciKanala + `)`, UvjetVlastito("vodocuvarski_zadaci", "vodocuvarski_zadaci.id")},
+		{"vodocuvarski_listovi", `area_id = @podrucje AND substr(datum, 1, 4) = @godina`, UvjetVlastito("vodocuvarski_listovi", "vodocuvarski_listovi.id")},
 	}
 }
 
-func koraciPrijava() []korakBrisanja {
-	return []korakBrisanja{
+func koraciPrijava() []KorakBrisanja {
+	return []KorakBrisanja{
 		{"prijave_izvornici", `prijava_id IN (SELECT id FROM prijave WHERE area_id = @podrucje AND substr(datum, 1, 4) = @godina)`,
-			vlastito("prijave_izvornici", "prijave_izvornici.prijava_id")},
-		{"prijave", `area_id = @podrucje AND substr(datum, 1, 4) = @godina`, vlastito("prijave", "prijave.id")},
+			UvjetVlastito("prijave_izvornici", "prijave_izvornici.prijava_id")},
+		{"prijave", `area_id = @podrucje AND substr(datum, 1, 4) = @godina`, UvjetVlastito("prijave", "prijave.id")},
 	}
 }

@@ -18,8 +18,8 @@ import (
 // Zaključava upite kojima brisanje kanala briše i broji retke površine, za
 // svaku vrstu kanala: točan tekst svakog upita koji ode u SQLite (DELETE,
 // brojanje vlastitih poslije brisanja i brojanje za pregled), imenovane
-// parametre iz argumentiKanala (godina ide kao tekst) i upit zaObnovu s
-// tvrdim imenima tablica dnevnih listova. Upiti se hvataju na vezi s bazom,
+// parametre iz argumentiKoraka (godina ide kao tekst) i upit upitZaObnovu s
+// imenima tablica dnevnih listova. Upiti se hvataju na vezi s bazom,
 // pa test čuva i slaganje upita u izvedi i prebroji, ne samo popis koraka.
 // Očekivano je u testdata/koraci-brisanja.txt, prepisano iz ispisa koda
 // prije N05; koraci brisanja u N05 sele u goCOP-ov paket i ovaj zapis mora
@@ -49,7 +49,7 @@ func TestKoraciBrisanjaStalni(t *testing.T) {
 	} {
 		vrsta, _, _ := ledger.SplitChannel(kanal)
 		fmt.Fprintf(&b, "== %s (vrsta %s)\n", kanal, vrsta)
-		args := argumentiKanala(kanal, "cvor-a")
+		args := argumentiKoraka(kanal, argumentiPodrucja(kanal), "cvor-a")
 		for _, a := range args {
 			n := a.(sql.NamedArg)
 			fmt.Fprintf(&b, "@%s = %T %q\n", n.Name, n.Value, fmt.Sprint(n.Value))
@@ -59,7 +59,7 @@ func TestKoraciBrisanjaStalni(t *testing.T) {
 			b.WriteString("koraci: nil\n")
 		}
 		for _, k := range koraci {
-			fmt.Fprintf(&b, "-- tablica %s\n", k.tablica)
+			fmt.Fprintf(&b, "-- tablica %s\n", k.Tablica)
 			for _, obrisi := range []bool{false, true} {
 				tx, err := snimljena.BeginTx(ctx, nil)
 				if err != nil {
@@ -70,7 +70,7 @@ func TestKoraciBrisanjaStalni(t *testing.T) {
 				upiti := snimljeno.zavrsi()
 				tx.Rollback()
 				if err != nil {
-					t.Fatalf("%s, %s, obrisi=%v: %v", kanal, k.tablica, obrisi, err)
+					t.Fatalf("%s, %s, obrisi=%v: %v", kanal, k.Tablica, obrisi, err)
 				}
 				for _, u := range upiti {
 					fmt.Fprintf(&b, "obrisi=%v: %s\n", obrisi, u)
@@ -78,7 +78,7 @@ func TestKoraciBrisanjaStalni(t *testing.T) {
 			}
 		}
 	}
-	fmt.Fprintf(&b, "== zaObnovu\n%s\n", zaObnovu)
+	fmt.Fprintf(&b, "== zaObnovu\n%s\n", upitZaObnovu(ugradjenoBrisanje.UvijekObnovi))
 
 	ocekivano, err := os.ReadFile(filepath.Join("testdata", "koraci-brisanja.txt"))
 	if err != nil {
