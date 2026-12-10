@@ -4,6 +4,83 @@ Verzije prate [shemu iz administratorskih uputa](docs/INSTALACIJA.md#8-verzije):
 `0.y.x` od `0.1.0` (`v0.1.0-beta`), stabilno `z.y.x` od `1.0.0` (`v1.0.0`).
 Alfa traje dok se ne zaokruže funkcionalnosti koje program treba imati.
 
+## 0.0.83-alfa — 10. 12. 2026.
+
+Malo izdanje s dvije izmjene. Baza se ne mijenja, a razmjena s
+0.0.82-alfa ide kao i dosad. Prvo se nadograđuje računalo koje preuzima
+vodostaje i izdaje prognozu.
+
+- **Dnevni model na sporijem računalu.** Na sporijem računalu letve s
+  dnevnim modelom iz zapisa nisu ulazile u izdanje prognoze. Računanje je
+  imalo rok od 20 sekundi, prekidalo se prije kraja i ništa nije naučilo,
+  pa je i sljedeće izdanje ostalo bez tih letvi. Sad rok ovisi o tome
+  koliko je računanje zadnji put trajalo na tom računalu, a računanje koje
+  prijeđe rok završi u pozadini, za iduće izdanje.
+- **Ispravak krivih mađarskih protoka.** Protoci mađarskih letvi iznad
+  1.000 m³/s koji su se prije 0.0.82-alfa krivo upisali ispravljaju se
+  novom naredbom `gocop -ispravi-protoke`. Naredba krivi protok zamijeni
+  protokom s DanubeHIS-a za isti sat, a gdje toga nema, briše samo
+  protok; vodostaj ostaje kakav jest. Administrator je pokreće jednom, na
+  računalu koje preuzima vodostaje, dok program ne radi: prvo bez
+  `-upisi`, da vidi koliko će sati ispraviti, a tek onda s `-upisi`.
+  Ostala računala ispravak dobiju razmjenom.
+
+## 0.0.82-alfa — 10. 12. 2026.
+
+Nagybajcs dalje od 10. sata više ne stoji ravno, nego se računa iz naše
+prognoze Komároma. Protok mađarskih letvi iznad 1.000 m³/s više se ne
+upisuje kao 1, strane letve koje sektor prati vide se u tom sektoru, a
+dežurni čita napomene prognoze običnim riječima. Glavna baza dobiva jednu
+tablicu i jedan stupac; program ih doda sam pri pokretanju. Razmjena s
+0.0.81-alfa ide kao i dosad. Računalo s 0.0.81-alfa novi objekt ili nasip
+bez upisane vrste stacionaže pokazuje bez nje dok se ne nadogradi. Prvo se
+nadograđuje računalo koje preuzima vodostaje i izdaje prognozu.
+
+- **Nagybajcs.** Nagybajcs se računa iz Wildungsmauera, koji nema
+  prognozu, pa je dalje od 10. sata stajao na zadnjem mjerenju, i kad su
+  Komárom i mađarska prognoza pokazivali val. Sad se od 11. sata računa
+  unatrag iz naše prognoze Komároma, uz pet sati putovanja vode, i satna
+  prognoza završava pet sati prije Komároma. Na kartici to piše. Na
+  starim izdanjima od 48. sata dalje promašaj je manji nego prije i blizu
+  mađarske prognoze.
+- **Protok mađarskih letvi.** Protok iznad 1.000 m³/s s vizugy.hu
+  upisivao se kao 1 m³/s, jer je broj s razmakom između tisućica bio
+  odrezan. Sad se čita cijeli, a isto vrijedi za vodostaje iznad 999 cm sa
+  shmu.sk i hidmet.gov.rs. Protoci koji su već krivo upisani ostaju dok se
+  ne isprave zasebno.
+- **Ispravak po ručnom očitanju.** Kad mjerni uređaj više od šest sati ne
+  javlja, a zatim proradi s drukčijim odstupanjem, prvo ručno očitanje
+  poslije toga odmah postavlja novi ispravak. Dotad okvir na stranici
+  letve ima oznaku „čeka potvrdu” i kaže od kada do kada uređaj nije
+  javljao. Svako računalo ispad prepoznaje po svojim preuzimanjima.
+- **Strane letve u sektoru.** Mađarske i slovačke letve koje sektor prati
+  sad su na Očitanjima i na kartici Vodostaji tog sektora. Na kartici su
+  prvo letve na dionicama sektora, a zatim letve koje sektor samo prati.
+- **Prognoze i profil običnim riječima.** Napomene izdanja, razlozi na
+  uzdužnom profilu i okvir o umjerenju na stranici letve pisani su
+  riječima službe, bez „nule”, „rupe” i „ulaza”. Značenje i brojke su
+  isti; starija izdanja zadržavaju stari tekst.
+- **Registri.** Šifra iz naziva više ne gubi slovačka i mađarska slova
+  (Váh → vah, Šaľa → sala). Nova letva u istom upisu dobiva vodotok iz
+  registra. Spremanje dionice više ne dopisuje vrstu stacionaže objektu i
+  nasipu kojima je nitko nije upisao.
+- **Pomoćnik.** Ključ pomoćnika u Profilu ima prekidač „upis”, isključen
+  dok ga korisnik ne uključi. Samo takav ključ, i samo na /mcp, dobiva
+  prvi alat za upis: položaj, stacionažu i vodu letve. Alat prvo pokaže
+  „staro → novo”, a upisuje tek uz potvrdu. Letvica u programu ne upisuje
+  ništa. Novi alati samo za čitanje daju stanje računala i razmjene,
+  prijave s kukca (svakome samo njegove, globalnom administratoru sve),
+  stanje mjernog uređaja na letvi, popis onoga što nedostaje u podacima
+  sektora, područja ili dionice te dionicu redak po redak, za usporedbu
+  s Privitkom 1.
+- **Pomoć** opisuje novosti iz 0.0.81-alfa: prag lažnog skoka od 20 cm,
+  zadnje mjerenje i izračunati broj na kartici prognoze, ponudu akta o
+  obrani od leda i temperaturu vode na stranici Led.
+- **Razvoj.** Lokalna provjera koda na Macu zaustavi zapeli test nakon 25
+  minuta i ispiše gdje stoji, a provjera na GitHubu više ne pada zbog
+  zastarjelog datuma u testu. Odluke više nisu na javnom GitHubu, a README
+  i dokumentacija opisuju program kakav je nakon 0.0.81-alfa.
+
 ## 0.0.81-alfa — 8. 12. 2026.
 
 Prognoza više ne diže letve nizvodno zbog kvara ili ispada mjernog uređaja

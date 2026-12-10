@@ -13,6 +13,15 @@ package javnivodostaji
 //     očitanja koja se slažu (models.SlicanIspravak), pa jedna tipkarska greška
 //     ne pomiče telemetriju;
 //   - ručno očitanje koje se slaže s mjernim uređajem odmah ukida ispravak;
+//   - nakon ispada mjernog uređaja (između dva preuzeta očitanja više od
+//     models.IspadUredjajaSati sati) ispravak od prije ispada nije potvrda:
+//     prvo ručno očitanje poslije ispada odmah postavlja novi ispravak
+//     (Odluke (9. 12. 2026.)). Ispad se broji samo kad je ovo računalo za
+//     vrijeme rupe uspješno preuzimalo letvu, a izvor nije dao ništa novo
+//     (models.StanjeRupe); računalo koje je tada bilo ugašeno računa po
+//     starom pravilu dok ne stigne drugo ručno očitanje, a već upisana
+//     očitanja iza tog ručnog ne prepravlja (odsječak je nesiguran), da dva
+//     računala s različitim saznanjem ne vraćaju jedno drugome isti zapis;
 //   - ispravak vrijedi do sljedećeg ručnog očitanja, koliko god ga dugo nema;
 //   - uz ispravljeno očitanje ostaje vrijednost mjernog uređaja (SirovoCm);
 //   - protok uz ispravljeni vodostaj računa goCOP svojom krivuljom, a protok
@@ -54,6 +63,11 @@ const (
 type odsjecakIspravka struct {
 	od    time.Time
 	pomak int
+	// nesigurno: ispravak je po starom pravilu samo zato što ovo računalo ne
+	// zna je li prije ručnog bio ispad uređaja (models.RupaNepoznata).
+	// Računalo koje to zna može imati drukčiji, pa se već upisana očitanja
+	// u tom odsječku ne prepravljaju (zaUpisana).
+	nesigurno bool
 }
 
 // planIspravka su odsječci redom vremena; prvi je ispravak koji je vrijedio
@@ -61,15 +75,19 @@ type odsjecakIspravka struct {
 type planIspravka []odsjecakIspravka
 
 // pomakU je ispravak za očitanje u trenutku t.
-func (p planIspravka) pomakU(t time.Time) int {
-	pomak := 0
+func (p planIspravka) pomakU(t time.Time) int { return p.odsjecakU(t).pomak }
+
+// odsjecakU je odsječak plana koji vrijedi u trenutku t: zadnji koji počinje
+// prije njega.
+func (p planIspravka) odsjecakU(t time.Time) odsjecakIspravka {
+	var out odsjecakIspravka
 	for _, o := range p {
 		if !o.od.Before(t) {
 			break
 		}
-		pomak = o.pomak
+		out = o
 	}
-	return pomak
+	return out
 }
 
 // ispraviPoRucnom ispravlja retke izvora po ručnim očitanjima letve i
@@ -92,8 +110,12 @@ func (u *Uvoznik) ispraviPoRucnom(ctx context.Context, st *models.Station, podri
 	// Plan se slaže samo iz valjanih vrijednosti uređaja, a ispravlja sve
 	// retke izvora; upisano očitanje s vrijednošću uređaja iznad granice
 	// letve ostaje kakvo jest.
+	preuzimanja, err := u.Spremiste.Preuzimanja(ctx, st.ID.String(), pocetak.Add(-rasponIspravka))
+	if err != nil {
+		return err
+	}
 	valjani, upisana := zaIspravak(st, redci, upisana, odbaceni, u.granicaZa(ctx, st.Code).Najvise())
-	plan := sloziPlanIspravka(upisana, valjani, podrijetlo, pocetak, st.Umjeri)
+	plan := sloziPlanIspravka(upisana, valjani, podrijetlo, pocetak, st.Umjeri, preuzimanja)
 	for i := range redci {
 		ispraviRedak(&redci[i], plan.pomakU(redci[i].Kad))
 	}
@@ -181,7 +203,8 @@ func ispraviRedak(r *Redak, pomak int) {
 // inače bi potvrđeni ispravak nestao čim prvo od dva potvrdna ispadne iz
 // raspona. Dva ručna razmaknuta više od rasponIspravka ne potvrđuju se.
 // umjeri preračunava vrijednost uređaja na letvu.
-func sloziPlanIspravka(upisana []models.UpisanoOcitanje, redci []Redak, podrijetlo string, pocetak time.Time, umjeri func(int) int) planIspravka {
+func sloziPlanIspravka(upisana []models.UpisanoOcitanje, redci []Redak, podrijetlo string, pocetak time.Time, umjeri func(int) int,
+	preuzimanja []models.Preuzimanje) planIspravka {
 	rucna, preuzeta := razvrstajUpisana(upisana, podrijetlo)
 	prvo := slices.IndexFunc(rucna, func(o models.UpisanoOcitanje) bool { return !o.Kad.Before(pocetak) })
 	if prvo < 0 {
@@ -191,8 +214,9 @@ func sloziPlanIspravka(upisana []models.UpisanoOcitanje, redci []Redak, podrijet
 	plan := planIspravka{{pomak: vrijedi}}
 	var prethodna *int
 	var prethodnaKad time.Time
+	uredjaj := vremenaUredjaja(redci, preuzeta)
 	for i, r := range rucna {
-		sirovo, ima := sirovoU(r.Kad, redci, preuzeta, umjeri)
+		sirovo, uredjajKad, ima := sirovoUKad(r.Kad, redci, preuzeta, umjeri)
 		if !ima {
 			continue
 		}
@@ -201,8 +225,13 @@ func sloziPlanIspravka(upisana []models.UpisanoOcitanje, redci []Redak, podrijet
 			prethodna = nil
 		}
 		if i >= prvo {
-			if novi := noviIspravak(razlika, vrijedi, prethodna); novi != vrijedi {
-				plan = append(plan, odsjecakIspravka{od: r.Kad, pomak: novi})
+			// ispad se broji do vrijednosti uređaja s kojom se ručno
+			// uspoređuje, i kad je uređaj proradio tek iza ručnog
+			rupa := stanjeIzmedju(uredjaj, prethodnaKad, kasnije(r.Kad, uredjajKad), preuzimanja)
+			zadnji := plan[len(plan)-1]
+			novi, nesigurno := odlukaRucnog(razlika, vrijedi, prethodna, rupa, zadnji.nesigurno)
+			if novi != vrijedi || nesigurno != zadnji.nesigurno {
+				plan = append(plan, odsjecakIspravka{od: r.Kad, pomak: novi, nesigurno: nesigurno})
 				vrijedi = novi
 			}
 		}
@@ -232,6 +261,99 @@ func noviIspravak(razlika, vrijedi int, prethodna *int) int {
 		return razlika
 	}
 	return vrijedi
+}
+
+// kasnije je kasniji od dva trenutka.
+func kasnije(a, b time.Time) time.Time {
+	if b.After(a) {
+		return b
+	}
+	return a
+}
+
+// poIspadu je ispravak nakon prvog ručnog očitanja poslije ispada mjernog
+// uređaja: razlika odmah, bez potvrde, kad je veća od točnosti i nije kvar
+// (models.NajveciIspravak); inače ono što kaže noviIspravak.
+func poIspadu(razlika, novi int) int {
+	if a := aps(razlika); a > models.TocnostTelemetrije && a <= models.NajveciIspravak {
+		return razlika
+	}
+	return novi
+}
+
+// vremenaUredjaja su trenuci u kojima je mjerni uređaj javio vodostaj, redom
+// vremena: retci izvora i već upisana preuzeta očitanja. Spremište daje sva
+// preuzeta od zadnjeg ručnog prije početka raspona (Spremiste.Vodostaji),
+// pa se vidi i ispad koji je završio prije početka raspona.
+func vremenaUredjaja(redci []Redak, preuzeta []models.UpisanoOcitanje) []time.Time {
+	out := make([]time.Time, 0, len(redci)+len(preuzeta))
+	for _, r := range redci {
+		if r.LevelCm != nil {
+			out = append(out, r.Kad)
+		}
+	}
+	for _, o := range preuzeta {
+		out = append(out, o.Kad)
+	}
+	slices.SortFunc(out, time.Time.Compare)
+	return slices.CompactFunc(out, time.Time.Equal)
+}
+
+// stanjeIzmedju je što ovo računalo zna o rupama u javljanju mjernog uređaja
+// (vremena) koje završavaju poslije trenutka od, a najkasnije u do: ispad
+// kad je ijedna dokazani ispad, nepoznato kad za ijednu ne zna, a inače da
+// je uređaj radio (i kad rupe nema).
+func stanjeIzmedju(vremena []time.Time, od, do time.Time, preuzimanja []models.Preuzimanje) models.Rupa {
+	stanje := models.RupaUredjajRadio
+	for i := 1; i < len(vremena); i++ {
+		a, b := vremena[i-1], vremena[i]
+		if !b.After(od) || b.After(do) || b.Sub(a) <= models.IspadUredjajaSati*time.Hour {
+			continue
+		}
+		switch models.StanjeRupe(a, b, preuzimanja) {
+		case models.RupaIspad:
+			return models.RupaIspad
+		case models.RupaNepoznata:
+			stanje = models.RupaNepoznata
+		}
+	}
+	return stanje
+}
+
+// odlukaRucnog je ispravak poslije ručnog očitanja s razlikom prema uređaju i
+// je li ta odluka nesigurna. Uz dokazani ispad vrijedi poIspadu. Kad se ne
+// zna je li bio ispad, a pravilo o ispadu dalo bi drukčije, vrijedi staro
+// pravilo, ali nesigurno. Nesigurnost prestaje odlukom koja ne ovisi o
+// dotadašnjem ispravku, pa je ista na svakom računalu.
+func odlukaRucnog(razlika, vrijedi int, prethodna *int, rupa models.Rupa, nesigurno bool) (int, bool) {
+	novi := noviIspravak(razlika, vrijedi, prethodna)
+	sigurna := neovisnaOdluka(razlika, prethodna)
+	switch rupa {
+	case models.RupaIspad:
+		odmah := poIspadu(razlika, novi)
+		return odmah, nesigurno && !sigurna && odmah != razlika
+	case models.RupaNepoznata:
+		if poIspadu(razlika, novi) != novi {
+			return novi, true
+		}
+	}
+	return novi, nesigurno && !sigurna
+}
+
+// neovisnaOdluka javlja da noviIspravak za ovu razliku ne ovisi o ispravku
+// koji je vrijedio: razlika unutar točnosti, kvar koji potvrđuje prethodno
+// ručno ili razlika koju prethodno ručno potvrđuje.
+func neovisnaOdluka(razlika int, prethodna *int) bool {
+	a := aps(razlika)
+	switch {
+	case a <= models.TocnostTelemetrije:
+		return true
+	case prethodna == nil:
+		return false
+	case a > models.NajveciIspravak:
+		return aps(*prethodna) > models.NajveciIspravak
+	}
+	return aps(*prethodna) > models.TocnostTelemetrije && aps(razlika-*prethodna) <= models.SlicanIspravak
 }
 
 func aps(v int) int {
@@ -281,25 +403,32 @@ func pocetniIspravak(rucna, preuzeta []models.UpisanoOcitanje, umjeri func(int) 
 }
 
 // sirovoU je vrijednost mjernog uređaja u trenutku ručnog očitanja,
-// preračunata na letvu: najbliži redak izvora (već umjeren), a kad ga nema,
-// najbliže već upisano preuzeto očitanje.
+// preračunata na letvu (sirovoUKad).
 func sirovoU(t time.Time, redci []Redak, preuzeta []models.UpisanoOcitanje, umjeri func(int) int) (int, bool) {
-	najblize, vrijednost, ima := uzRedak+1, 0, false
+	v, _, ima := sirovoUKad(t, redci, preuzeta, umjeri)
+	return v, ima
+}
+
+// sirovoUKad je vrijednost mjernog uređaja u trenutku ručnog očitanja,
+// preračunata na letvu, i kad ju je uređaj javio: najbliži redak izvora
+// (već umjeren), a kad ga nema, najbliže već upisano preuzeto očitanje.
+func sirovoUKad(t time.Time, redci []Redak, preuzeta []models.UpisanoOcitanje, umjeri func(int) int) (int, time.Time, bool) {
+	najblize, vrijednost, kad, ima := uzRedak+1, 0, time.Time{}, false
 	for _, r := range redci {
 		if d := r.Kad.Sub(t).Abs(); r.LevelCm != nil && d < najblize {
-			najblize, vrijednost, ima = d, *r.LevelCm, true
+			najblize, vrijednost, kad, ima = d, *r.LevelCm, r.Kad, true
 		}
 	}
 	if ima {
-		return vrijednost, true
+		return vrijednost, kad, true
 	}
 	najblize = uzUpisano + 1
 	for _, o := range preuzeta {
 		if d := o.Kad.Sub(t).Abs(); d < najblize {
-			najblize, vrijednost, ima = d, umjeri(o.Sirovo()), true
+			najblize, vrijednost, kad, ima = d, umjeri(o.Sirovo()), o.Kad, true
 		}
 	}
-	return vrijednost, ima
+	return vrijednost, kad, ima
 }
 
 // zaUpisana su već upisana preuzeta očitanja kojima se vrijednost mijenja:
@@ -312,7 +441,9 @@ func (p planIspravka) zaUpisana(upisana []models.UpisanoOcitanje, podrijetlo str
 	_, preuzeta := razvrstajUpisana(upisana, podrijetlo)
 	var out []models.IspravljenoOcitanje
 	for _, o := range preuzeta {
-		if !o.Kad.After(p[1].od) {
+		// u nesigurnom odsječku već upisano ostaje kakvo jest: računalo koje
+		// zna za ispad upisalo je drukčiji ispravak, pa bi ga ovo vraćalo
+		if !o.Kad.After(p[1].od) || p.odsjecakU(o.Kad).nesigurno {
 			continue
 		}
 		sirovo, pomak := o.Sirovo(), p.pomakU(o.Kad)

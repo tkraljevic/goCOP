@@ -90,9 +90,9 @@ type IspravakLetve struct {
 // ručnog očitanja; pomak je ispravak, dakle ručno minus uređaj.
 func odstupanjeUredjaja(pomak int) string {
 	if pomak < 0 {
-		return fmt.Sprintf("Pokazuje %d cm više od ručnog očitanja.", -pomak)
+		return fmt.Sprintf("Mjerni uređaj pokazuje %d cm više od ručnog očitanja.", -pomak)
 	}
-	return fmt.Sprintf("Pokazuje %d cm manje od ručnog očitanja.", pomak)
+	return fmt.Sprintf("Mjerni uređaj pokazuje %d cm manje od ručnog očitanja.", pomak)
 }
 
 // ispravakLetve slaže okvir o ispravku telemetrije; nil kad se nema što reći.
@@ -129,6 +129,13 @@ func ispravakLetve(s models.StanjeIspravka) *IspravakLetve {
 // ručno očitanje ne potvrđuje: ispravak ostaje, a drukčija razlika čeka
 // potvrdu sljedećeg ručnog očitanja.
 func nepotvrdjen(s models.StanjeIspravka, o *IspravakLetve) *IspravakLetve {
+	if s.CekaRucnoNakonIspada() {
+		// rečenica o ispadu zamjenjuje onu o potvrdi starog ručnog: poslije
+		// ispada odlučuje prvo novo ručno, a ne sljedeće
+		o.Ceka = true
+		o.Tekst += " " + s.TekstNakonIspada()
+		return o
+	}
 	if !s.CekaPotvrdu() {
 		return o
 	}
@@ -149,8 +156,8 @@ func umjerenjeLetve(st *models.Station) *IspravakLetve {
 		return nil
 	}
 	return &IspravakLetve{Teren: true, Naslov: "Mjerni uređaj treba umjeriti na terenu.",
-		Tekst: "Uređaj krivo mjeri promjenu razine, pa program njegova očitanja preračunava po umjerenju upisanom na letvi: uređaj = " +
-			brojHRf(*st.UmjerenjeOdsjecak, 1) + " + " + brojHRf(*st.UmjerenjeNagib, 4) + " · letva. " +
+		Tekst: "Uređaj krivo mjeri promjenu razine, pa program njegova očitanja preračunava po umjerenju upisanom na letvi (uređaj = " +
+			brojHRf(*st.UmjerenjeOdsjecak, 1) + " + " + brojHRf(*st.UmjerenjeNagib, 4) + " · letva). " +
 			"Uz svako očitanje čuva i vrijednost uređaja. Kad uređaj umjere, umjerenje na letvi treba obrisati."}
 }
 

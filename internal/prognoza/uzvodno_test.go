@@ -471,17 +471,17 @@ func TestUzvodnoIzborINapomene(t *testing.T) {
 			[]string{fmt.Sprintf("achleiten %d nema mjerenja od 21. 10. u 17 h; %s", sat(21, 15), samoW)}},
 		{UzvodnoIzdanja{Skup: UzvodnoW, Bez: RupaUlaza{Letva: "achleiten"}, Fali: sat(22, 15), Prije: 24},
 			Izbor{UzvodnoW, samoW},
-			[]string{"achleiten 0 fali mjerenje 22. 10. u 17 h (prije 24 sata); " + samoW}},
+			[]string{"achleiten 0 nema mjerenja za 22. 10. u 17 h (prije 24 sata); " + samoW}},
 		{UzvodnoIzdanja{Skup: UzvodnoW, Bez: RupaUlaza{Letva: "achleiten"}, Fali: sat(21, 15), Prije: 48},
 			Izbor{UzvodnoW, samoW},
-			[]string{"achleiten 0 fali mjerenje 21. 10. u 17 h (prije 48 sati); " + samoW}},
+			[]string{"achleiten 0 nema mjerenja za 21. 10. u 17 h (prije 48 sati); " + samoW}},
 		{UzvodnoIzdanja{Skup: UzvodnoBez, Bez: RupaUlaza{Letva: "wildungsmauer"}},
 			Izbor{UzvodnoBez, "dnevna prognoza Dunava od 4. dana računa se bez ispravka prema uzvodnim letvama"},
 			[]string{"wildungsmauer 0 nema mjerenja; dnevna prognoza Dunava od 4. dana računa se bez ispravka prema uzvodnim letvama"}},
 		{UzvodnoIzdanja{Skup: UzvodnoWA, Podignuto: []UzvodnoPodizanje{{"batina", 6, 62.4}, {"aljmas", 5, 55}, {"ilok", 5, 50.5}}},
 			Izbor{UzvodnoWA, "dnevna prognoza Dunava od 4. dana ispravlja se prema letvama wildungsmauer i achleiten"},
-			[]string{" 0 ispravak prema uzvodnim letvama digao je dnevnu prognozu za više od 50 cm: batina 6. dan za 62 cm, " +
-				"aljmas 5. dan za 55 cm, ilok 5. dan za 51 cm. U velikoj vodi ispravak zna dići i previsoko"}},
+			[]string{" 0 prema uzvodnim letvama dnevna prognoza podignuta je za više od 50 cm: batina 6. dan za 62 cm, " +
+				"aljmas 5. dan za 55 cm, ilok 5. dan za 51 cm. U velikoj vodi zna se tako podići i previsoko"}},
 	} {
 		izbor := map[string]Izbor{}
 		s.u.upisi(izbor)

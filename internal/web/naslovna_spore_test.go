@@ -403,6 +403,14 @@ func TestKarticaKisaU24hIIza48h(t *testing.T) {
 	if r := redakKise(s, izdano); strings.Contains(r.Ocekivano, "zatim") {
 		t.Errorf("kiša ispod 1 mm iza 48 h: %q", r.Ocekivano)
 	}
+	if r.Zadrzano != "" {
+		t.Errorf("razina nije zadržana, a piše %q", r.Zadrzano)
+	}
+	// razina koja se drži iako je kiša sad ispod praga to kaže
+	s.Zadrzano = true
+	if r := redakKise(s, izdano); r.Zadrzano != prognoza.TekstZadrzano || !strings.HasSuffix(r.Opis, prognoza.TekstZadrzano) {
+		t.Errorf("zadržana razina: %q, opis %q", r.Zadrzano, r.Opis)
+	}
 	if cmSPredznakom(-0.4) != "0" || cmSPredznakom(-55.2) != "−55" {
 		t.Errorf("predznak: %q %q", cmSPredznakom(-0.4), cmSPredznakom(-55.2))
 	}

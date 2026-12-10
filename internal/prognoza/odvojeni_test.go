@@ -895,7 +895,7 @@ func TestNemoguceSidroNeRusiIzdanje(t *testing.T) {
 				}
 			}
 			if !slices.ContainsFunc(i.Upozorenja, func(u Upozorenje) bool {
-				return u.Vrsta == VrstaOdvojeni && u.Letva == "potok-vrh" && strings.Contains(u.Opis, "nemoguć")
+				return u.Vrsta == VrstaOdvojeni && u.Letva == "potok-vrh" && strings.Contains(u.Opis, "nije moguća")
 			}) {
 				t.Errorf("nema napomene: %v", i.Upozorenja)
 			}

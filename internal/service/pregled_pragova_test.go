@@ -14,7 +14,7 @@ func pragCm(cm int) models.Threshold { return models.Threshold{Cm: &cm} }
 func TestOznakaPregledaSeSkidaKadPragoviDodu(t *testing.T) {
 	st := &models.Station{
 		Name: "Vukovar", Code: "vukovar",
-		NeedsReview: true, ReviewNote: bezPragovaNapomena,
+		NeedsReview: true, ReviewNote: BezPragovaNapomena,
 		Prep: pragCm(530), Regular: pragCm(580), Emergency: pragCm(630), State: pragCm(680),
 	}
 	preispitajPregled(st)
@@ -30,7 +30,7 @@ func TestOznakaPregledaSeSkidaKadPragoviDodu(t *testing.T) {
 func TestOznakaPregledaSePostavljaBezPragova(t *testing.T) {
 	st := &models.Station{Name: "Nova", Code: "nova"}
 	preispitajPregled(st)
-	if !st.NeedsReview || st.ReviewNote != bezPragovaNapomena {
+	if !st.NeedsReview || st.ReviewNote != BezPragovaNapomena {
 		t.Errorf("oznaka=%v napomena=%q", st.NeedsReview, st.ReviewNote)
 	}
 }
@@ -49,5 +49,37 @@ func TestOznakaPregledaOdCovjekaOstaje(t *testing.T) {
 	}
 	if st.ReviewNote != "provjeriti kotu nule nakon geodetske izmjere" {
 		t.Errorf("napomena promijenjena: %q", st.ReviewNote)
+	}
+}
+
+// Napomenu programa pomoćnik smije ugasiti s pregledom, napomenu čovjeka ne
+func TestNapomenaCovjeka(t *testing.T) {
+	for _, s := range []struct {
+		napomena string
+		covjek   bool
+	}{{"", false}, {"  ", false}, {BezPragovaNapomena, false}, {"kota sumnjiva", true}} {
+		if NapomenaCovjeka(&models.Station{ReviewNote: s.napomena}) != s.covjek {
+			t.Errorf("%q: treba %v", s.napomena, s.covjek)
+		}
+	}
+}
+
+// Izmjena letve s pragom: pregled bez napomene se skida, uz napomenu čovjeka
+// ostaje; letva bez praga traži pregled
+func TestPregledPriIzmjeni(t *testing.T) {
+	s := &models.Station{Regular: pragCm(300), NeedsReview: true}
+	PregledPriIzmjeni(s)
+	if s.NeedsReview || s.ReviewNote != "" {
+		t.Errorf("bez napomene %+v", s)
+	}
+	s = &models.Station{Regular: pragCm(300), NeedsReview: true, ReviewNote: "kota sumnjiva"}
+	PregledPriIzmjeni(s)
+	if !s.NeedsReview || s.ReviewNote != "kota sumnjiva" {
+		t.Errorf("s napomenom %+v", s)
+	}
+	s = &models.Station{}
+	PregledPriIzmjeni(s)
+	if !s.NeedsReview || s.ReviewNote != BezPragovaNapomena {
+		t.Errorf("bez praga %+v", s)
 	}
 }

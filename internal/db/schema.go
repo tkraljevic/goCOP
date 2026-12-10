@@ -390,6 +390,18 @@ func InitSchema(database *sql.DB) error {
 			do_ DATETIME NOT NULL,
 			PRIMARY KEY (station_id, origin, od)
 		) WITHOUT ROWID;`,
+		// Uspješna preuzimanja javnih vodostaja na ovom računalu: kad je izvor
+		// odgovorio i koje je najnovije očitanje vodostaja dao (zadnje NULL
+		// kad nijedno). Po njima se zna je li rupa u očitanjima ispad mjernog
+		// uređaja ili prekid preuzimanja ovog računala (Odluke (9. 12.
+		// 2026.)). Lokalno: ne putuje razmjenom i ne ide u knjigu; čuva se
+		// tri tjedna. letva je id postaje.
+		`CREATE TABLE IF NOT EXISTS preuzimanja_letve (
+			letva TEXT NOT NULL,
+			kad DATETIME NOT NULL,
+			zadnje DATETIME,
+			PRIMARY KEY (letva, kad)
+		) WITHOUT ROWID;`,
 		// Dan zadnjeg završenog dnevnog posla (svježa arhiva, brisanje
 		// starih javnih očitanja, dani događaja), da ga ponovno pokretanje
 		// ne zaboravi pa posao ne ponovi isti dan. Lokalno: ne putuje

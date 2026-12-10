@@ -471,7 +471,7 @@ func (h *StationsHandler) podaciLetve(w http.ResponseWriter, r *http.Request) (S
 			spoj := models.SpojiProfile(data.Profili)
 			data.Profil = &spoj
 		}
-		data.Sazetak, _ = a.SazetakZapamcen(ctx, st.Code) // bez arhive taj dio stranice ostaje prazan
+		data.Sazetak, _ = a.SazetakZapamcen(ctx, st.Code)     // bez arhive taj dio stranice ostaje prazan
 		data.Spojevi, _ = a.SpojDoseziZapamceni(ctx, st.Code) // bez arhive taj dio stranice ostaje prazan
 		data.Sada, _ = a.SpojZadnje(ctx, st.Code, "vodostaj", "satni")
 		if data.Sada == nil {
@@ -588,9 +588,9 @@ func (h *StationsHandler) ShowStationForm(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	// Registar vodotoka za pridruživanje. Popis je potreban tek pri uređivanju
-	// postojeće postaje: nova još nema identifikator na koji bi se veza vezala.
-	if data.IsEdit && h.watercourseService != nil {
+	// Registar vodotoka za pridruživanje. Uređivanje ga sprema zasebnim
+	// obrascem, a nova letva u istom upisu (vodotokIzRegistra).
+	if h.watercourseService != nil {
 		if waters, err := h.watercourseService.ListWatercourses(r.Context(), "", "", false); err == nil {
 			data.WaterRegistry = waters
 		}

@@ -101,7 +101,7 @@ func TestListStations(t *testing.T) {
 	k := izmisljeni("aanic", vodocuvar())
 	for ulaz, ocekivano := range map[string]string{
 		`{"water":" RAVNA "}`:                      "Ravnica,Daleko",
-		`{"sector":"p","only_with_readings":true}`: "Ravnica,Brdo",
+		`{"sector":"p","only_with_readings":true}`: "Ravnica,Daleko,Brdo",
 		`{"area":92}`:                              "Daleko,Brdo",
 		`{"area":91,"query":"tih"}`:                "Tiho",
 		`{"query":"Q-DALEKO"}`:                     "Daleko",
@@ -132,8 +132,9 @@ func TestListStations(t *testing.T) {
 		!slices.Equal(ravnica.Areas, []int{91}) {
 		t.Errorf("Ravnica %+v", ravnica)
 	}
+	// Daleko nema dionica, ali ga prati područje 92, pa je i u njegovu sektoru P
 	if brdo.AutomaticSource != IzvorTelemetrija || daleko.AutomaticSource != "" || !slices.Equal(daleko.Areas, []int{92}) ||
-		len(daleko.Sectors) != 0 {
+		!slices.Equal(daleko.Sectors, []string{"P"}) {
 		t.Errorf("Brdo %+v, Daleko %+v", brdo, daleko)
 	}
 	if _, err := s.Pozovi(context.Background(), k, "list_stations", json.RawMessage(`{"area":"devedeset"}`), "test"); err == nil {
@@ -250,6 +251,14 @@ func TestIspravakJa(t *testing.T) {
 	if i == nil || i.OffsetCm != 0 || !i.AwaitingConfirmation || *i.LastManualCm != 120 || *i.DeviceCm != 100 ||
 		i.LastManualAt.Location() != models.Zagreb || i.LastManualAt.Hour() != 7 {
 		t.Errorf("ručno čeka potvrdu %+v", i)
+	}
+	// ispravak od prije ispada čeka prvo ručno poslije ispada (izmišljeni brojevi)
+	ispad := models.StanjeIspravka{PomakCm: -30, IspadOd: time.Date(2026, 12, 7, 21, 0, 0, 0, time.UTC), IspadDo: time.Date(2026, 12, 8, 4, 0, 0, 0, time.UTC)}
+	if i := ispravakJa(ispad); i == nil || !i.AwaitingManualAfterOutage || i.AwaitingManualText != ispad.TekstNakonIspada() || i.AwaitingManualText == "" {
+		t.Errorf("nakon ispada %+v", i)
+	}
+	if i := ispravakJa(models.StanjeIspravka{PomakCm: -30}); i.AwaitingManualAfterOutage || i.AwaitingManualText != "" {
+		t.Errorf("bez ispada %+v", i)
 	}
 }
 

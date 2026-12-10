@@ -8,7 +8,7 @@ otvoren, a program je neprofitan.
 Svako računalo s goCOP-om radi sa svojim podacima, pa radi i bez interneta.
 Kad ima veze, računala iste mreže međusobno se usklađuju.
 
-> **Alfa: zadnje izdanje je 0.0.81-alfa, od 8. 12. 2026.** Program je za
+> **Alfa: zadnje izdanje je 0.0.83-alfa, od 10. 12. 2026.** Program je za
 > razvoj i testiranje, ne za operativni rad. Prognoza pomaže stručnoj
 > procjeni. Ne zamjenjuje službene prognoze ni odluke odgovornih osoba. Što
 > je u kojem izdanju, piše u [popisu izmjena](CHANGELOG.md).
@@ -21,7 +21,12 @@ Kad ima veze, računala iste mreže međusobno se usklađuju.
 - Teren: vodočuvarski dnevnik, prijave s terena s fotografijama i očitanja
   letvi.
 - Vodostaji i prognoza: arhiva vodostaja, satna i dnevna prognoza s
-  rasponom i uzdužni profil vala.
+  rasponom, uzdužni profil vala, kiša i snijeg na slivovima. Globalni
+  administrator račun letve mijenja u programu i prije primjene ga isproba
+  na arhivi.
+- Led: procjena leda na Dunavu i Dravi iz zbroja hladnih dana, s
+  temperaturom vode, ledene pojave uz očitanje letve i akti o obrani od
+  leda.
 - Dokumenti: PDF i Excel obrasci, ovjera, osobni potpis i žig, slanje
   e-poštom.
 - Registri i sredstva: ustroj, dionice, letve, objekti, vodotoci,
@@ -29,11 +34,12 @@ Kad ima veze, računala iste mreže međusobno se usklađuju.
   inventura.
 - Karta: objekti, vodotoci, letve i granice na jednoj karti, i bez
   interneta.
-- Propisi i pomoćnik: propisi s izmjenama na jednom mjestu. Program s
-  modelom može preko MCP-a čitati goCOP u ime jednog korisnika, samo s
-  njegovim pravima.
+- Propisi i pomoćnik: propisi s izmjenama na jednom mjestu, s pročišćenim
+  tekstom koji se može izvesti u PDF. Program s modelom može preko MCP-a
+  čitati goCOP u ime jednog korisnika, samo s njegovim pravima.
 
-Kako se što radi, piše u samom programu, na stranici **Pomoć**.
+Kako se što radi, piše u samom programu, na stranici **Pomoć**. Grešku,
+prijedlog ili pitanje šalješ kukcem u gornjoj traci, s bilo koje stranice.
 
 ## Kako početi
 

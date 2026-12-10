@@ -169,7 +169,7 @@
         <h3 class="prog-naziv">{{if .URL}}<a href="{{.URL}}">{{.Naziv}}</a>{{else}}{{.Naziv}}{{end}}</h3>
         <div class="prog-opis">
           {{if .Voda}}{{.Voda}}{{if .Stacionaza}} · {{.Stacionaza}}{{end}}{{end}}{{if .TudjiSektor}} · <span class="prog-tudji-sektor" title="Letva pripada drugom sektoru; ovaj je sektor samo prati">{{.TudjiSektor}}</span>{{end}}
-          {{if .Racuna}}· računa se u {{if eq .Racuna "protok"}}protoku{{else}}vodostaju{{end}}
+          {{if .Racuna}}· računa se u {{if eq .Racuna "protok"}}protoku{{else}}vodostaju{{end}}{{if .Unatrag}}. {{.Unatrag}}{{end}}
           {{else if .NasVrh}}· vrh lanca; dalje od mjerenja ide po našem dnevnom modelu{{if .DnevniOpis}} ({{.DnevniOpis}}){{end}}
           {{else if .TudiVrh}}· vrh lanca; u ovom izdanju dalje od mjerenja ide po tuđoj prognozi
           {{else if .OperaterVrh}}· vrh lanca; dalje od mjerenja ide po modelu ispuštanja elektrane
@@ -523,7 +523,7 @@
       <span class="prog-tuda-rs">RS</span> srpska i <span class="prog-tuda-at">AT</span> austrijska prognoza
       za isti termin. U naš račun ne ulaze.</dd>
   </dl>
-  <p class="reg-card-sub"><a href="/prognoze/o-prognozi">Kako se prognoza računa, s ulazima svake postaje →</a></p>
+  <p class="reg-card-sub"><a href="/prognoze/o-prognozi">Kako se prognoza računa i iz kojih letvi →</a></p>
 </section>
 
 

@@ -64,6 +64,17 @@
   <p class="form-help">Program je zasad utvrdio: <strong>{{if .Station.HasWatercourse}}{{.Station.Watercourse}}{{else}}ništa{{end}}</strong>{{with .Station.PodrijetloVodotoka}} ({{.}}){{end}}.
     Ručni odabir nadjačava strojno utvrđivanje i bilježi se kao potvrda operatera. Sprema se odmah i odvojeno
     od ostatka obrasca, pa prije toga spremi ostale izmjene, inače će se izgubiti.</p>
+  {{else if and (not .IsEdit) .WaterRegistry}}
+  <div class="form-group">
+    <label class="form-label" for="watercourse_code">Vodotok iz registra</label>
+    <select id="watercourse_code" name="watercourse_code" class="form-control">
+      <option value="">— nije u registru —</option>
+      {{range .WaterRegistry}}
+      <option value="{{.Code}}">{{.OfficialName}}</option>
+      {{end}}
+    </select>
+    <div class="form-help">Odabrani vodotok veže letvu na registar i daje joj naziv vode. Ako vode nema u registru, upiši samo naziv iznad.</div>
+  </div>
   {{end}}
   {{if .IsEdit}}
   <div class="lob-dionice">
