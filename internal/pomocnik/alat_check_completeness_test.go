@@ -209,6 +209,7 @@ func TestNedostaciLetve(t *testing.T) {
 		{"prazna", models.Station{}, []string{nemaKoteNule, nemaStacionaze, nemaVodeLetve}},
 		{"puna", puna, nil},
 		{"akumulacija", models.Station{Code: "gvb-izmisljena", Stationing: "rkm 2+000", WatercourseCode: "p-ravna"}, nil},
+		{"kota nad morem", models.Station{Code: "izmisljena-brana", KotaNM: true, Stationing: "rkm 3+000", WatercourseCode: "p-ravna"}, nil},
 		{"kanal nkm", models.Station{Stationing: "nkm 19,55", WatercourseCode: "p-ravna", ZeroDatumBaltic: &kota}, nil},
 		{"baltički mBf", models.Station{Stationing: "rkm 1+000", WatercourseCode: "p-ravna", ZeroDatumBaltic: &kota,
 			ZeroDatumBalticSystem: mBf}, nil},

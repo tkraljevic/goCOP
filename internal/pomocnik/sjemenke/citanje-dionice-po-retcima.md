@@ -23,6 +23,8 @@ ne daje; za njih je `get_section`.
 - Prazna polja ostaju prazna: prazna obala (`bank`) ili prazna vrsta
   stacionaže nisu greška alata, nego stanje upisa. Usporedi ih s Privitkom
   i reci korisniku što se razlikuje.
+- `description` i `notes` su opis i napomene cijele dionice; i njih
+  usporedi s Privitkom.
 - `structure` i `watercourse` su veze na registar; `null` znači da redak
   nije vezan i stoji samo kao tekst.
 

@@ -260,6 +260,12 @@ func TestUpdateStationUpozorenja(t *testing.T) {
 	if p := promjeneLetve(sPragom, ulazLetve{NeedsReview: &da}, nil); len(p) != 0 {
 		t.Errorf("pregled bez napomene mijenja %+v", p)
 	}
+	if n := bezPromjeneLetve(sPragom, ulazLetve{NeedsReview: &da}); !strings.Contains(n, "bez napomene") {
+		t.Errorf("bez promjene uz traženi pregled: %q", n)
+	}
+	if n := bezPromjeneLetve(sPragom, ulazLetve{}); !strings.Contains(n, "već ima te podatke") {
+		t.Errorf("bez promjene: %q", n)
+	}
 }
 
 // Pregled i napomena u prijedlogu su ono što kartica stvarno spremi;
