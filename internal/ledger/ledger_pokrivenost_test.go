@@ -329,8 +329,8 @@ type zapisSDijelovima struct {
 
 // samoSebe ugrađuje sebe, pa skupljanje polja ne smije ući u petlju
 type samoSebe struct {
-	*samoSebe //nolint:unused // polje postoji samo da struktura ugradi sebe; test gleda skupljanje polja
-	Ime string `json:"ime"`
+	*samoSebe        //nolint:unused // polje postoji samo da struktura ugradi sebe; test gleda skupljanje polja
+	Ime       string `json:"ime"`
 }
 
 // Polja prethodne verzije koja program ne zapisuje (oznaka "-", neizvezena)

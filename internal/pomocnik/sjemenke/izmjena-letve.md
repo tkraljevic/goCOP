@@ -35,7 +35,8 @@ uvijek od korisnika.
 - `needs_review` i `review_note`: letva traži pregled i što treba
   provjeriti. U `changes` je ono što će kartica stvarno spremiti: letva bez
   praga u centimetrima ostaje „traži pregled”, a napomena se sprema samo uz
-  uključen pregled.
+  uključen pregled. Na letvi s pragom pregled ostaje uključen samo uz
+  napomenu čovjeka, a alat napomenu čovjeka ne briše.
 
 Kotu nule i pragove alat ne mijenja; to se radi samo na kartici letve.
 Alat ništa ne briše: prazno polje odbija.

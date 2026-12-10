@@ -252,6 +252,14 @@ func TestUpdateStationUpozorenja(t *testing.T) {
 	if u := upozorenjaLetve(sPragom, ulazLetve{NeedsReview: &da, ReviewNote: &napomena}); len(u) != 0 {
 		t.Errorf("uključen pregled %v", u)
 	}
+	// pregled bez napomene na letvi s pragom kartica ne spremi: prijedlog
+	// nema promjene, a upozorenje kaže zašto
+	if u := upozorenjaLetve(sPragom, ulazLetve{NeedsReview: &da}); len(u) != 1 || !strings.Contains(u[0], "review_note") {
+		t.Errorf("pregled bez napomene %v", u)
+	}
+	if p := promjeneLetve(sPragom, ulazLetve{NeedsReview: &da}, nil); len(p) != 0 {
+		t.Errorf("pregled bez napomene mijenja %+v", p)
+	}
 }
 
 // Pregled i napomena u prijedlogu su ono što kartica stvarno spremi;

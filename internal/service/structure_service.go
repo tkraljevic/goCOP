@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 
+	"gocop/internal/hydro"
 	"gocop/internal/models"
 	"gocop/internal/repository"
 
@@ -264,10 +265,8 @@ func (s *StructureService) Delete(ctx context.Context, perms *models.UserPermiss
 
 var nonSlug = regexp.MustCompile(`[^a-z0-9]+`)
 
-var slugLetters = strings.NewReplacer("č", "c", "ć", "c", "ž", "z", "š", "s", "đ", "d",
-	"Č", "c", "Ć", "c", "Ž", "z", "Š", "s", "Đ", "d")
-
-// Slugify pretvara naziv u šifru: bez dijakritika, mala slova, crtice
+// Slugify pretvara naziv u šifru: bez dijakritika, mala slova, crtice. Strana
+// slova (Váh, Šaľa) svode se kao i hrvatska, istim pravilom kao šifra letve.
 func Slugify(name string) string {
-	return strings.Trim(nonSlug.ReplaceAllString(strings.ToLower(slugLetters.Replace(name)), "-"), "-")
+	return strings.Trim(nonSlug.ReplaceAllString(strings.ToLower(hydro.FoldDiacritics(name)), "-"), "-")
 }

@@ -69,7 +69,7 @@ type DanLeda struct {
 	Voda, VodaIzvor string
 	// Topao kaže je li dan brojen kao topao: „topao dan 1 od 2”.
 	Topao string
-	Danas           bool
+	Danas bool
 }
 
 // LedPrognozaHandler slaže stranicu Prognoze › Led.

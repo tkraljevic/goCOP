@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"gocop/internal/models"
+	"gocop/internal/prognoza"
 )
 
 // Kartica Jače oborine na Naslovnoj (Odluke 14. 11. 2026., crtež 11a):
@@ -86,6 +87,8 @@ type RedakJaceKise struct {
 	Crtice                     []CrticaTrake
 	Opis                       string // traka riječima, za čitač zaslona
 	Palo, Ocekivano, Porast    string
+	// Zadrzano: razina se drži iako je kiša sad malo ispod praga
+	Zadrzano string
 }
 
 // KisaNaslovne su podaci tijela kartice Jače oborine
@@ -205,7 +208,10 @@ func redakKise(s SlivUKisi, izdano time.Time) RedakJaceKise {
 	r.Dijelovi, r.Crtice = trakaKise(s, izdano)
 	r.Palo, r.Ocekivano = kisaRetka(s, izdano)
 	r.Porast = porastRetka(s)
-	r.Opis = strings.Join(slices.DeleteFunc([]string{r.Palo, r.Ocekivano, pragRetka(s)},
+	if s.Zadrzano {
+		r.Zadrzano = prognoza.TekstZadrzano
+	}
+	r.Opis = strings.Join(slices.DeleteFunc([]string{r.Palo, r.Ocekivano, pragRetka(s), r.Zadrzano},
 		func(t string) bool { return t == "" }), "; ")
 	return r
 }

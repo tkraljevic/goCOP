@@ -106,10 +106,11 @@ func TestIspravakTelemetrijeUBazi(t *testing.T) {
 	}
 }
 
-// Uz vodostaje razdoblja dolazi i zadnje ručno iz deset dana prije njega, s
-// prvim preuzetim prije i poslije njega: po njemu se zna je li prvo ručno u
-// razdoblju potvrdilo ispravak. Starije ručno i ostala preuzeta ne dolaze, a
-// isto očitanje ne dolazi dvaput.
+// Uz vodostaje razdoblja dolazi i zadnje ručno iz deset dana prije njega, sa
+// svim preuzetima od onog prije njega do razdoblja: po njima se zna je li
+// prvo ručno u razdoblju potvrdilo ispravak i je li u međuvremenu bio ispad.
+// Starije ručno i starija preuzeta ne dolaze, a isto očitanje ne dolazi
+// dvaput.
 func TestVodostajiSaZadnjimRucnimPrijeRazdoblja(t *testing.T) {
 	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "ispravak.db"))
 	if err != nil {
@@ -155,7 +156,8 @@ func TestVodostajiSaZadnjimRucnimPrijeRazdoblja(t *testing.T) {
 		}
 		return out
 	}
-	if got := sati(-10, 0); !slices.Equal(got, []int{-101, -100, -99, -20, -5, -3}) {
+	// od preuzetog prije zadnjeg ručnog do razdoblja sva preuzeta, da se vidi ispad
+	if got := sati(-10, 0); !slices.Equal(got, []int{-101, -100, -99, -98, -20, -5, -3}) {
 		t.Errorf("razdoblje −10…0 h: %v", got)
 	}
 	// prvo preuzeto prije ručnog ujedno je zadnje prije razdoblja
@@ -188,7 +190,7 @@ func TestIspravakTelemetrijeGreskeBaze(t *testing.T) {
 	if _, err := readings.StanjeIspravka(ctx, "x", time.Now()); err == nil {
 		t.Error("StanjeIspravka: bez greške")
 	}
-	if _, _, err := readings.uredjajUz(ctx, "x", time.Now()); err == nil {
+	if _, _, _, err := readings.uredjajUz(ctx, "x", time.Now()); err == nil {
 		t.Error("uredjajUz: bez greške")
 	}
 }
@@ -275,7 +277,84 @@ func TestIspravakTelemetrijeGreskeUsredPosla(t *testing.T) {
 		t.Error("ispravak koji nije cijeli broj: bez greške u stanju")
 	}
 	ubaci(models.ReadingSourceImport, -5, 334.5, nil)
-	if _, _, err := readings.uredjajUz(ctx, jezero.ID.String(), sada.Add(-5*time.Hour)); err == nil {
+	if _, _, _, err := readings.uredjajUz(ctx, jezero.ID.String(), sada.Add(-5*time.Hour)); err == nil {
 		t.Error("vrijednost uređaja koja nije cijeli broj: bez greške")
+	}
+}
+
+// Ispad mjernog uređaja u stanju letve (izmišljeni brojevi): preuzeta
+// očitanja svaki sat uz ispravak −30, pa 12 sati ništa. Rupa je ispad tek kad
+// je ovo računalo u njoj uspješno preuzelo letvu, a izvor nije dao ništa
+// novo. Bez ručnog poslije ispada stanje kaže ispad; ručno poslije ispada ga
+// briše, a ručno upisano usred ispada ne, jer je uređaj proradio tek poslije
+// njega.
+func TestStanjeIspravkaNakonIspada(t *testing.T) {
+	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "ispad.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer baza.Close()
+	rec := ledger.New(baza, "test")
+	readings := NewReadingRepository(baza, rec)
+	sp := NewJavniSpremiste(baza, readings)
+	ctx := context.Background()
+	jezero := &models.Station{ID: uuid.New(), Code: "jezero", Name: "Jezero", JavniURL: "https://vodostaji.voda.hr/Home/PregledVodostajaPostaje?postajaID=1", JavniUvoz: true}
+	if err := NewStationRepository(baza, rec).CreateStation(ctx, jezero); err != nil {
+		t.Fatal(err)
+	}
+	sada := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	sat := func(h int) time.Time { return sada.Add(time.Duration(h) * time.Hour) }
+	p := func(v int) *int { return &v }
+	var preuzeta []models.Reading
+	for h := -30; h <= 0; h++ {
+		if h > -20 && h < -8 {
+			continue
+		}
+		preuzeta = append(preuzeta, models.Reading{ID: uuid.New(), StationID: jezero.ID.String(), MeasuredAt: sat(h), LevelCm: p(270), SirovoCm: p(300),
+			Source: models.ReadingSourceImport, Origin: "vodostaji.voda.hr"})
+	}
+	if _, err := sp.Upisi(ctx, preuzeta); err != nil {
+		t.Fatal(err)
+	}
+	// bez dokaza da je izvor šutio rupa nije ispad: računalo je možda bilo ugašeno
+	if s, err := readings.StanjeIspravka(ctx, jezero.ID.String(), sada); err != nil || !s.IspadDo.IsZero() || s.CekaRucnoNakonIspada() {
+		t.Errorf("bez dokaza: %+v (%v)", s, err)
+	}
+	// staro preuzimanje briše se kad se zabilježi novo
+	for _, p := range []models.Preuzimanje{{Kad: sat(-30 * 24)}, {Kad: sat(-12), Zadnje: sat(-20)}} {
+		if err := sp.ZabiljeziPreuzimanje(ctx, jezero.ID.String(), p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if p, err := sp.Preuzimanja(ctx, jezero.ID.String(), sat(-40*24)); err != nil || len(p) != 1 || !p[0].Kad.Equal(sat(-12)) || !p[0].Zadnje.Equal(sat(-20)) {
+		t.Errorf("preuzimanja: %+v (%v)", p, err)
+	}
+	s, err := readings.StanjeIspravka(ctx, jezero.ID.String(), sada)
+	if err != nil || !s.IspadOd.Equal(sat(-20)) || !s.IspadDo.Equal(sat(-8)) || !s.CekaRucnoNakonIspada() {
+		t.Errorf("bez ručnog: %+v (%v)", s, err)
+	}
+	rucnoU := func(kad time.Time) {
+		if err := readings.Create(ctx, &models.Reading{StationID: jezero.ID.String(), MeasuredAt: kad, LevelCm: p(275), Source: models.ReadingSourceManual}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rucnoU(sat(-12))
+	if s, err := readings.StanjeIspravka(ctx, jezero.ID.String(), sada); err != nil || !s.IspadDo.Equal(sat(-8)) {
+		t.Errorf("ručno usred ispada: %+v (%v)", s, err)
+	}
+	// ručno 20 minuta prije nego se uređaj javio uspoređuje se s njegovom
+	// prvom vrijednošću, pa je već postavilo ispravak i ništa ne čeka
+	rucnoU(sat(-8).Add(-20 * time.Minute))
+	if s, err := readings.StanjeIspravka(ctx, jezero.ID.String(), sada); err != nil || !s.IspadDo.IsZero() || s.CekaRucnoNakonIspada() {
+		t.Errorf("ručno prije nego se uređaj javio: %+v (%v)", s, err)
+	}
+	rucnoU(sat(-5))
+	if s, err := readings.StanjeIspravka(ctx, jezero.ID.String(), sada); err != nil || !s.IspadDo.IsZero() || s.CekaRucnoNakonIspada() {
+		t.Errorf("ručno poslije ispada: %+v (%v)", s, err)
+	}
+	prekinut, prekini := context.WithCancel(ctx)
+	prekini()
+	if _, _, err := readings.ispadPoslije(prekinut, jezero.ID.String(), sat(-10)); err == nil {
+		t.Error("prekinuto čitanje ispada nije javilo grešku")
 	}
 }

@@ -191,13 +191,13 @@ func TestOpisRekonstrukcije(t *testing.T) {
 		want string
 	}{
 		{RekonstruiranaRupa{Zadnje: sat("2026-10-07 09"), Sljedece: sat("2026-10-08 07"), Sati: 21, Iz: []Susjed{bezdan}, Tocnost: 2},
-			"rupa od 7.10. u 11:00 do 8.10. u 09:00 (21 h) procijenjena iz letve bezdan 5 h nizvodno; na arhivi 95 % unutar ±2 cm"},
+			"mjerenja od 7.10. u 11:00 do 8.10. u 09:00 nema (21 h), a vodostaj je izračunat iz letve bezdan 5 h nizvodno; u provjeri na starim mjerenjima 95 % procjena bilo je unutar ±2 cm"},
 		{RekonstruiranaRupa{Zadnje: sat("2026-10-07 09"), Sljedece: sat("2026-10-08 07"), Sati: 15, Iz: []Susjed{bezdan, dunaszekcso}, Tocnost: 3},
-			"rupa od 7.10. u 11:00 do 8.10. u 09:00 (15 od 21 h) procijenjena iz letvi bezdan 5 h nizvodno i dunaszekcso u istom satu; na arhivi 95 % unutar ±3 cm"},
+			"mjerenja od 7.10. u 11:00 do 8.10. u 09:00 nema (15 od 21 h), a vodostaj je izračunat iz letvi bezdan 5 h nizvodno i dunaszekcso u istom satu; u provjeri na starim mjerenjima 95 % procjena bilo je unutar ±3 cm"},
 		{RekonstruiranaRupa{Zadnje: sat("2026-10-11 02"), Sati: 10, Iz: []Susjed{{Letva: "barcs", Zastoj: 4}}, Tocnost: 10},
-			"nema mjerenja od 11.10. u 04:00; 10 h procijenjeno iz kretanja letve barcs 4 h uzvodno; na arhivi 95 % unutar ±10 cm"},
+			"nema mjerenja od 11.10. u 04:00; 10 h izračunato je iz kretanja vode letve barcs 4 h uzvodno; u provjeri na starim mjerenjima 95 % procjena bilo je unutar ±10 cm"},
 		{RekonstruiranaRupa{Zadnje: sat("2026-10-11 02"), Sati: 10, Iz: []Susjed{{Letva: "barcs", Zastoj: 4}}, Tocnost: 10, Izvan: true, Provjereno: Raspon{-107, 569}},
-			"nema mjerenja od 11.10. u 04:00; 10 h procijenjeno iz kretanja letve barcs 4 h uzvodno; razina izvan raspona na kojem je provjereno (od -107 do 569 cm), pa točnost nije provjerena"},
+			"nema mjerenja od 11.10. u 04:00; 10 h izračunato je iz kretanja vode letve barcs 4 h uzvodno; voda je izvan razine na kojoj je procjena provjerena (od -107 do 569 cm), pa se ne zna koliko je točna"},
 	} {
 		if got := c.r.Opis(); got != c.want {
 			t.Errorf("\n got %q\nwant %q", got, c.want)
@@ -274,9 +274,9 @@ func TestRekonstrukcijaIzBaze(t *testing.T) {
 
 	rupe := o.rekonstrukcijaDo(ctx, "szentborbas", od, sada)
 	opis := OpisRekonstrukcije(rupe)
-	if len(rupe) != 2 || rupe[0].Izvan || rupe[1].Izvan || !strings.HasPrefix(opis, "rekonstrukcija: rupa od ") ||
-		!strings.Contains(opis, "(21 h) procijenjena iz letve barcs 4 h uzvodno; na arhivi 95 % unutar ±8 cm; nema mjerenja od ") ||
-		!strings.HasSuffix(opis, "10 h procijenjeno iz kretanja letve barcs 4 h uzvodno; na arhivi 95 % unutar ±10 cm") {
+	if len(rupe) != 2 || rupe[0].Izvan || rupe[1].Izvan || !strings.HasPrefix(opis, "rekonstrukcija: mjerenja od ") ||
+		!strings.Contains(opis, "nema (21 h), a vodostaj je izračunat iz letve barcs 4 h uzvodno; u provjeri na starim mjerenjima 95 % procjena bilo je unutar ±8 cm; nema mjerenja od ") ||
+		!strings.HasSuffix(opis, "10 h izračunato je iz kretanja vode letve barcs 4 h uzvodno; u provjeri na starim mjerenjima 95 % procjena bilo je unutar ±10 cm") {
 		t.Errorf("napomena: %q %+v", opis, rupe)
 	}
 	if rupe := o.rekonstrukcijaDo(ctx, "szentborbas", od, sada+RekonstrukcijaNapomena+20); len(rupe) != 0 {
@@ -288,7 +288,7 @@ func TestRekonstrukcijaIzBaze(t *testing.T) {
 	// −124 cm ispod raspona provjere: točnost nije provjerena
 	RasponProvjere["szentborbas"] = Raspon{-110, 500}
 	if rupe := o.rekonstrukcijaDo(ctx, "szentborbas", od, sada); len(rupe) != 2 || !rupe[1].Izvan || rupe[1].Provjereno.Od != -110 ||
-		!strings.Contains(OpisRekonstrukcije(rupe), "razina izvan raspona na kojem je provjereno (od -110 do 500 cm)") {
+		!strings.Contains(OpisRekonstrukcije(rupe), "voda je izvan razine na kojoj je procjena provjerena (od -110 do 500 cm)") {
 		t.Errorf("izvan raspona: %+v", rupe)
 	}
 
@@ -329,7 +329,7 @@ func TestOsvjezavanjeSRekonstrukcijom(t *testing.T) {
 	if ishod.Sada != sada {
 		t.Errorf("izdano za %d, želim %d", ishod.Sada, sada)
 	}
-	if iz, ima := ishod.Izbor["rekonstrukcija:gornja"]; !ima || !strings.Contains(iz.Opis, "procijenjeno iz kretanja letve treca 2 h uzvodno") {
+	if iz, ima := ishod.Izbor["rekonstrukcija:gornja"]; !ima || !strings.Contains(iz.Opis, "izračunato je iz kretanja vode letve treca 2 h uzvodno") {
 		t.Errorf("izbor: %+v", ishod.Izbor)
 	}
 	i := slices.IndexFunc(ishod.Upozorenja, func(u Upozorenje) bool { return u.Vrsta == VrstaRekonstrukcija })

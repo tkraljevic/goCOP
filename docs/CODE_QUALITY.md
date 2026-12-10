@@ -36,44 +36,41 @@ rizik ne naraste više od 0,5.
 
 ### Stanje
 
-Zadnje mjerenje je od 29. 10. 2026., nakon razdvajanja najsloženijih
-funkcija. Uz njega su brojke prvog mjerenja i mjerenja od 15. 10. 2026.:
+Zadnje mjerenje je od 9. 12. 2026., na izdanju 0.0.81-alfa. Uz njega su
+brojke prvog mjerenja i mjerenja od 29. 10. 2026., nakon razdvajanja
+najsloženijih funkcija:
 
-| | 4. 10. 2026. | 15. 10. 2026. | 29. 10. 2026. |
+| | 4. 10. 2026. | 29. 10. 2026. | 9. 12. 2026. |
 |---|---:|---:|---:|
-| pokrivenost cijelog koda | 51,8 % | 76,2 % | 80,7 % |
-| pokrivenost dijelova o kojima ovisi obrana | 50,4 % | 99,2 % | 99,4 % |
-| prosječna složenost funkcije | 5,4 | 4,7 | 4,3 |
-| prosječni rizik izmjene | 43,4 | 12,3 | 8,8 |
-| najveća složenost jedne funkcije | 219 | 107 | 82 |
-| funkcije iznad granice u dijelovima o kojima ovisi obrana | 559 | 286 | 275 |
+| pokrivenost cijelog koda | 51,8 % | 80,7 % | 93,3 % |
+| pokrivenost dijelova o kojima ovisi obrana | 50,4 % | 99,4 % | 99,6 % |
+| prosječna složenost funkcije | 5,4 | 4,3 | 4,0 |
+| prosječni rizik izmjene | 43,4 | 8,8 | 4,7 |
+| najveća složenost jedne funkcije | 219 | 82 | 82 |
+| funkcije iznad granice u dijelovima o kojima ovisi obrana | 559 | 275 | 251 |
 
-Referentno mjerenje, s kojim provjera uspoređuje svaku izmjenu, je od
-20. 10. 2026. Mjerenje od 29. 10. nije ga pomaknulo.
+Cilj od 85 % za cijeli kod je dostignut. Referentno mjerenje, s kojim
+provjera uspoređuje svaku izmjenu, i dalje je od 20. 10. 2026.
 
-Izmjereno je 8.123 funkcije. Prosječna funkcija ima nešto više od četiri
-puta, a gotovo četiri od pet funkcija imaju pet ili manje. Polovica funkcija
-ima rizik manji od 3,1. Prosječni rizik od 8,8 podiže 350 funkcija s
-rizikom iznad 30. Većina njih ima malo testova, a samo 12 ih je u
-dijelovima o kojima ovisi obrana. Najrizičnija funkcija 15. 10. bila je
-dodavanje potpisa i pečata na PDF, s rizikom 2.256, a najsloženija
-crtanje uzdužnog profila. Obje su 29. 10. razdvojene na korake. Najveći
-rizik jedne funkcije sad je 756.
+Izmjereno je 13.512 funkcija, od toga 4.315 u dijelovima o kojima ovisi
+obrana. Gotovo četiri od pet funkcija imaju pet ili manje putova, a
+polovica ima rizik izmjene 3 ili manji. Rizik iznad 30 ima 139 funkcija,
+od toga 9 u dijelovima o kojima ovisi obrana. Najveći rizik jedne funkcije
+pao je sa 756 na 306. Najrizičnije su danas funkcije koje nijedan test ne
+izvrši, npr. razrješavanje ugroženih područja pri prijepisu dionica.
 
-U dijelovima o kojima ovisi obrana je 2.997 funkcija, a 275 ih prelazi
-granicu. Gotovo sve su dobro pokrivene testovima, ali su prevelike: imaju
-previše grananja. Najviše ih je u prognozi. Takve se
-funkcije ne dijele odjednom. Izmjena ih ne smije pogoršati, a dijele se
-postupno, uz iste testove prije i poslije. Uvoz iz stare evidencije BP16 je
-privremen, pa se ne preuređuje: njegove su složene funkcije izuzete do
-13. 4. 2027. (Odluke (13. 10. 2026.)).
+U dijelovima o kojima ovisi obrana 251 funkcija prelazi granicu. Gotovo sve
+su dobro pokrivene testovima, ali su prevelike: imaju previše grananja.
+Najviše ih je u prognozi. Takve se funkcije ne dijele odjednom.
+Izmjena ih ne smije pogoršati, a dijele se postupno, uz iste testove prije
+i poslije. Uvoz iz stare evidencije BP16 je privremen, pa se ne preuređuje:
+njegove su složene funkcije izuzete do 13. 4. 2027. (Odluke
+(13. 10. 2026.)). Izvan tih dijelova granicu prelazi još 600 funkcija.
 
-Statička analiza ne nalazi nijednu grešku. Ostaje 3.023 upozorenja, od toga
-2.607 mjesta na kojima kod ne provjerava vraćenu grešku. Mjesta je više nego
-15. 10. (tada 938 upozorenja i 487 mjesta), jer mjerenje od 17. 10. 2026.
-broji i grešku koja je izričito zanemarena bez razloga u istom retku. Stari
-retci ostaju dug dok ih nitko ne dira. Čim se redak promijeni, grešku treba
-obraditi, inače provjera padne. Još nije pokrenuto
+Statička analiza ne nalazi nijednu grešku. Ostaje 2.847 upozorenja, od toga
+2.475 mjesta na kojima kod ne provjerava vraćenu grešku (29. 10. bilo ih je
+3.023 i 2.607). Stari retci ostaju dug dok ih nitko ne dira. Čim se redak
+promijeni, grešku treba obraditi, inače provjera padne. Još nije pokrenuto
 mutacijsko testiranje, koje provjerava bi li testovi primijetili namjerno
 ubačenu grešku.
 

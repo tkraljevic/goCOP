@@ -33,8 +33,9 @@ instalira, što dolazi i kakav je kod.
 ## Plan razvoja
 
 - [Plan razvoja](plan-razvoja.md): što dolazi, kojim redom i zašto.
-- [Odluke](odluke.md): odluke o radu programa, po datumu. Na njih se poziva
-  i kod.
+
+Odluke o radu programa vodi tim izvan javnog repozitorija; u kodu se na njih
+upućuje datumom, npr. Odluke (25. 11. 2026.).
 
 ## Kvaliteta koda
 

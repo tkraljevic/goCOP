@@ -226,7 +226,7 @@ type zbirIspravka struct {
 type MjerenjeIspravka struct {
 	OdGodine, DoGodine int
 	Granice            map[Izvor]GraniceStanja
-	Korak              int             // sati između dva izdanja
+	Korak              int              // sati između dva izdanja
 	izdanja            map[Karika][]int // [stanje][godina]
 	zbir               map[Karika][]zbirIspravka
 }

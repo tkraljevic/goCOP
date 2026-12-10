@@ -78,7 +78,7 @@ func dvaPodrucja(t *testing.T, stationRepo *repository.StationRepository, baza *
 // prvo područje bez akta na snazi, a izbor iz unosa ima prednost.
 func TestIzborPodrucjaNaObrascuAkta(t *testing.T) {
 	d := AktiPageData{
-		Dionice: []models.Section{{Code: "B.16.2", AreaID: 16, AreaName: "Mali sliv Baranja"}, {Code: "B.34.1", AreaID: 34, AreaName: "Međudržavne rijeke Drava i Dunav"}},
+		Dionice:  []models.Section{{Code: "B.16.2", AreaID: 16, AreaName: "Mali sliv Baranja"}, {Code: "B.34.1", AreaID: 34, AreaName: "Međudržavne rijeke Drava i Dunav"}},
 		ZaPrekid: []models.Akt{{ID: "a1", AreaID: 16, Sektor: "B", Broj: 7, Godina: 2026, Status: models.AktOvjeren}},
 	}
 	p := d.PodrucjaIzbora()

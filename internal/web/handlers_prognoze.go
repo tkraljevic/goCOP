@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"gocop/internal/hydro"
 	"gocop/internal/javnivodostaji"
@@ -155,6 +157,7 @@ type LetvaPrognoze struct {
 	Nepovezana      string // poruka kad letva nije povezana sa živom vodom, pa prognoze nema
 	Rezerva         string // poruka kad se letva računa iz rezervnih ulaza
 	Preneseno       string // srpska letva: odakle je prognoza prenesena i koliko odnos drži
+	Unatrag         string // Nagybajcs: dalje od dosega lanca računato unatrag iz nizvodne letve
 	Upozorenje      string // zašto je prognoza letve u ovom izdanju upitna
 	// TudjiSektor je „sektor A” uz letvu koju odabrani sektor samo prati, da
 	// se njezin stupanj ne čita kao obrana u tom sektoru (Odluke 5. 11. 2026.)
@@ -234,6 +237,44 @@ func opisPrenesenog(zapis string, postaje map[string]models.Station) string {
 		s += fmt.Sprintf(" · pomak na startu %+.0f cm", pomak)
 	}
 	return s
+}
+
+// opisUnatrag je rečenica uz letvu kojoj je prognoza dalje od dosega lanca
+// računata unatrag iz nizvodne letve (prognoza.UnatragLetve), npr. „Dalje od
+// 10 h računato iz naše prognoze Komároma (voda do njega putuje 5 h); dnevni
+// vodostaji dviju letava obično se razilaze do 16 cm.” (Odluke (9. 12.
+// 2026.)). Prazna je kad nije.
+func opisUnatrag(izbor map[string]prognoza.Izbor, kod string, postaje map[string]models.Station) string {
+	iz, ima := izbor[prognoza.KljucUnatrag+kod]
+	if !ima || iz.Inacica <= 0 {
+		return ""
+	}
+	d := strings.Split(iz.Opis, "|")
+	if len(d) != 6 {
+		return "Dalje od lanca računato iz naše prognoze nizvodne letve."
+	}
+	ime := d[0]
+	if st, ima := postaje[d[0]]; ima {
+		ime, _ = imeIDrzava(st.Name)
+	}
+	tekst := fmt.Sprintf("Dalje od %s h računato iz naše prognoze %s (voda do njega putuje %s h)", d[4], genitivLetve(ime), d[5])
+	rasap, err := strconv.ParseFloat(d[1], 64)
+	if err != nil {
+		return tekst + "."
+	}
+	return tekst + "; dnevni vodostaji dviju letava obično se razilaze do " + brojHRf(rasap, 0) + " cm."
+}
+
+// genitivLetve: imena na -a mijenjaju nastavak (Batina → Batine), imena na
+// suglasnik ga dobivaju (Komárom → Komároma), ostala ostaju.
+func genitivLetve(ime string) string {
+	switch r, _ := utf8.DecodeLastRuneInString(ime); {
+	case r == 'a':
+		return strings.TrimSuffix(ime, "a") + "e"
+	case unicode.IsLetter(r) && !strings.ContainsRune("eiouáéíóúőű", unicode.ToLower(r)):
+		return ime + "a"
+	}
+	return ime
 }
 
 // PragKartice je pločica praga na kartici prognoze, ista kao na stranici
@@ -701,6 +742,7 @@ func (h *PrognozeHandler) podaci(r *http.Request, nacin string) PrognozePageData
 			data.Letve[i].Preneseno = opisPrenesenog(iz.Opis, postaje)
 			data.Letve[i].Pregledna = false // ima našu prognozu, nije više samo za pregled
 		}
+		data.Letve[i].Unatrag = opisUnatrag(izbor, kod, postaje)
 		if iz, ima := izbor["vrh:"+kod]; ima {
 			if iz.Inacica == 2 {
 				// tuđa prognoza ispred računa (izdanje do 22. 10. 2026.):
@@ -1477,7 +1519,7 @@ func opisRezerve(opis string, postaje map[string]models.Station) string {
 	case strings.HasPrefix(opis, "zamjena: "):
 		return velikoSlovo(imena(strings.TrimPrefix(opis, "zamjena: "))) + "."
 	case strings.HasPrefix(opis, "rekonstrukcija: "):
-		return "Rekonstruirano iz susjeda: " + imena(strings.TrimPrefix(opis, "rekonstrukcija: ")) + "."
+		return "Procijenjeno iz susjednih letvi: " + imena(strings.TrimPrefix(opis, "rekonstrukcija: ")) + "."
 	}
 	if t, ima := (pisacUpozorenja{postaje: postaje}).putRacuna(opis); ima {
 		if strings.HasPrefix(opis, uvodRezerve) {
@@ -1492,8 +1534,8 @@ func opisRezerve(opis string, postaje map[string]models.Station) string {
 // od nje stoje u tablici, ali ne na profilu. Profil Dunava kreće od Komároma
 // (Odluke (22. 10. 2026.)): od njega naniže kiša ulazi u satni lanac
 // (prognoza.UgadjanjeCvorova), pa mađarske letve rastu zajedno s Batinom.
-// Nagybajcs i Wildungsmauer imaju samo satni lanac koji vrh drži na zadnjem
-// mjerenju.
+// Wildungsmauer ima samo zadnje mjerenje, a Nagybajcs je dalje od 10 h
+// računat unatrag iz Komároma (prognoza.UnatragLetve).
 var PocetakProfila = map[string]string{"Dunav": "komarom"}
 
 // iznadPocetka javlja leži li letva na kilometru rkm uzvodno od letve od koje
@@ -1532,32 +1574,21 @@ var IzvanProfila = map[string]bool{
 	"bratislava":     true,
 }
 
-// BaltikUTrst je razlika mađarskog baltičkog sustava i Trsta: kota u Trstu
-// je baltička (mBf) uvećana za 0,675 m. Provjereno na Letenyeu i Goričanu,
-// koji stoje jedan preko puta drugoga (0,66 m).
-const BaltikUTrst = 0.675
-
 // profilVode kaže na koji profil letva ide i s kotom nule u Trstu. Svi
 // crtamo u Trstu: to je sustav koji dijele Hrvatska i Srbija, a mađarske kote
 // preračunavaju se iz baltičkog, pa pad vodnog lica od Nagybajcsa do Iloka ide
 // jednim računom. Kota vodnog lica uz letvu se ne piše: svatko je računa po
 // svojem sustavu ili gleda u tablice.
 func profilVode(st models.Station) (voda string, trst float64, ok bool) {
+	trst, ok = st.KotaNuleTrst()
+	if !ok {
+		return "", 0, false
+	}
 	voda = st.Watercourse
 	if voda == "" {
 		voda = "ostalo"
 	}
-	if jeAkumulacija(st) {
-		// razina akumulacije je kota nad morem u cm: nula joj je razina mora
-		return voda, 0, true
-	}
-	switch {
-	case st.ZeroDatum != nil:
-		return voda, *st.ZeroDatum, true
-	case st.ZeroDatumBaltic != nil && strings.Contains(st.ZeroDatumBalticSystem, "mBf"):
-		return voda, *st.ZeroDatumBaltic + BaltikUTrst, true
-	}
-	return "", 0, false
+	return voda, trst, true
 }
 
 // letveProfila su letve pregleda koje idu na uzdužni profil.
@@ -1620,19 +1651,13 @@ func skupinaPrikaza(kod, voda string) string {
 	return voda
 }
 
-// jeAkumulacija kaže je li postaja razina akumulacije uz branu (HEP-ova
-// gornja voda brane): vrijednost joj je kota nad morem u cm, ne vodostaj.
-func jeAkumulacija(st models.Station) bool { return strings.HasPrefix(st.Code, "gvb-") }
+// jeAkumulacija: models.Station.JeAkumulacija, isto pravilo kao u
+// popisu nedostataka pomoćnika
+func jeAkumulacija(st models.Station) bool { return st.JeAkumulacija() }
 
-// rijecniKm čita riječni kilometar letve, a samo njega: Tikveš stoji na
-// „nkm 19,55” kanala u Kopačkom ritu, i to nije mjesto na Dunavu — na
-// uzdužnom profilu i među ušćima nema ga što tražiti.
-func rijecniKm(stacionaza string) (float64, bool) {
-	if !strings.Contains(strings.ToLower(stacionaza), "rkm") {
-		return 0, false
-	}
-	return hydro.ParseStationingKm(stacionaza)
-}
+// rijecniKm: hydro.RijecniKm, isto pravilo kao u popisu nedostataka
+// pomoćnika
+func rijecniKm(stacionaza string) (float64, bool) { return hydro.RijecniKm(stacionaza) }
 
 // mjerenoUnatrag čita vodostaje zadnjih dva dana za letve na profilu, po
 // satu prema izdanju. Služe samo mjerilu crteža, da val koji je upravo prošao
