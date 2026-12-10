@@ -205,8 +205,7 @@ func zapisRuba(rub time.Time) string {
 // upisiPravilo zapiše pravilo pod kojim su rupe zapisane, s vremenom
 // zapisa kad
 func upisiPravilo(ctx context.Context, tx *sql.Tx, p praviloCuvanja, kad time.Time) error {
-	// popis teksta uvijek se da zapisati kao JSON
-	pracene, _ := json.Marshal(append([]string{}, p.pracene...))
+	pracene, _ := json.Marshal(append([]string{}, p.pracene...)) // popis teksta uvijek se da zapisati kao JSON
 	_, err := tx.ExecContext(ctx, `INSERT INTO rupe_pravilo (id, mjeseci, pracene, rub, zapisano) VALUES (1, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET mjeseci = excluded.mjeseci, pracene = excluded.pracene, rub = excluded.rub, zapisano = excluded.zapisano`,
 		p.mjeseci, string(pracene), zapisRuba(p.rub), kad)
