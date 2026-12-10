@@ -30,6 +30,7 @@ type RetciDioniceJa struct {
 	Code        string          `json:"code"`
 	Area        int             `json:"area"`
 	Description string          `json:"description"`
+	Notes       string          `json:"notes,omitempty"`
 	Version     string          `json:"version"`
 	Parts       []RetciDijelaJa `json:"parts"`
 	Omitted     []int           `json:"omitted_parts,omitempty"`
@@ -121,7 +122,7 @@ type RedakKriterij struct {
 func alatReadSectionRows(iz IzvoriRegistara) Alat {
 	return Alat{
 		Ime: "read_section_rows",
-		Opis: "Dionica redak po redak za usporedbu s Privitkom 1: poddionice, nasipi, objekti, naselja, letve i vodomjeri " +
+		Opis: "Dionica redak po redak za usporedbu s Privitkom 1: opis i napomene dionice, poddionice, nasipi, objekti, naselja, letve i vodomjeri " +
 			"kakvi su upisani, i kad su prazni, s oznakom svakog retka i verzijom dionice. Bez djelatnika; za njih je get_section.",
 		Modul: models.ModuleRegisters, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
@@ -144,7 +145,7 @@ func (iz IzvoriRegistara) readSectionRows(ctx context.Context, _ Korisnik, ulaz 
 	if err != nil {
 		return nil, err
 	}
-	out := RetciDioniceJa{Code: sec.Code, Area: sec.AreaID, Description: sec.Description}
+	out := RetciDioniceJa{Code: sec.Code, Area: sec.AreaID, Description: sec.Description, Notes: sec.Notes}
 	verzija, errVerzije := VerzijaDionice(*sec)
 	out.Version = verzija
 	out.Parts, out.Omitted, err = iz.dijeloviDionice(ctx, sec, u.Part, iz.teritorijDionice(ctx, sec.Code))

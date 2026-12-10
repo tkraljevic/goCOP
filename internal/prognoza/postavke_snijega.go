@@ -206,6 +206,9 @@ type ProbaSnijega struct {
 	Razdoblje    []string            `json:"razdoblje"`
 	Letve        []ProbaSnijegaLetve `json:"letve"`
 	Natpisi      []string            `json:"natpisi"`
+	// Snijeg je zaliha snijega po visinskom pojasu prema SNOWGRID-u, s
+	// primijenjenim postavkama i s nacrtom; prazan bez SNOWGRID-a u arhivi.
+	Snijeg []ProbaSnijegaPojasa `json:"snijeg,omitempty"`
 }
 
 // ProbaSnijegaLetve je proba na jednoj letvi.
@@ -306,8 +309,10 @@ func nacrtIPrimijenjene(baza *sql.DB, bezNacrta string) (NacrtSnijega, ZapisSnij
 // ProbajNacrtSnijega proba nacrt postavki snijega na povijesti: na svakoj
 // letvi probe (CiljeviProbeSnijega) nauči dnevni model s primijenjenim
 // postavkama i s nacrtom na arhivi do 2012. i izmjeri oba na danima snježne
-// sezone od tada (kad toga u arhivi nema, na zadnje dvije godine ili zadnjoj). tocke su
-// kišomjeri registra. Primijenjene postavke i prognoza se ne mijenjaju.
+// sezone od tada (kad toga u arhivi nema, na zadnje dvije godine ili zadnjoj).
+// Uz vodostaj mjeri i zalihu snijega po pojasu prema SNOWGRID-u
+// (snijegPremaSnowgridu). tocke su kišomjeri registra. Primijenjene postavke
+// i prognoza se ne mijenjaju.
 func ProbajNacrtSnijega(arhiva, baza *sql.DB, tocke []OborinskaTocka, kad string) (NacrtSnijega, error) {
 	n, z, err := nacrtIPrimijenjene(baza, "nema nacrta postavki snijega; spremi ga, pa probaj")
 	if err != nil {
@@ -317,6 +322,7 @@ func ProbajNacrtSnijega(arhiva, baza *sql.DB, tocke []OborinskaTocka, kad string
 	if err != nil {
 		return NacrtSnijega{}, err
 	}
+	p.dodajSnijeg(arhiva, tocke, z.Postavke, n.Postavke)
 	p.Kad = kad
 	n.Proba = p
 	return n, upisiNacrtSnijega(baza, n)
@@ -450,15 +456,7 @@ func ocijeniProbuSnijega(sada, nacrt []MjeraDana) StanjeMjere {
 			zbrojNacrt += nacrt[i].Promasaj
 		}
 	}
-	switch razlika := zbrojNacrt - zbrojSada; {
-	case zbrojSada == 0:
-		return MjeraNijeProvjereno
-	case razlika < -istoKaoSada*zbrojSada:
-		return SnijegBolje
-	case razlika > istoKaoSada*zbrojSada:
-		return SnijegLosije
-	}
-	return SnijegIsto
+	return ocijeniSnijeg(zbrojSada, zbrojNacrt)
 }
 
 // PrimijeniNacrtSnijega upiše probani nacrt kao primijenjene postavke snijega,

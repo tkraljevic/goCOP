@@ -8,6 +8,7 @@ package web
 
 import (
 	"errors"
+	"math"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -65,6 +66,8 @@ type ProbaSnijegaStranice struct {
 	Letve          []RedProbeSnijega
 	Natpisi        []string
 	Losijih        int
+	// Pojasi su zaliha snijega po visinskom pojasu prema SNOWGRID-u.
+	Pojasi []RedSnijegaPojasa
 	// Zastarjela je proba napravljena prema postavkama koje više nisu
 	// primijenjene; takva se ne primjenjuje.
 	Zastarjela bool
@@ -162,7 +165,52 @@ func probaSnijegaStranice(p *prognoza.ProbaSnijega, primijenjene prognoza.Postav
 		}
 		out.Letve = append(out.Letve, red)
 	}
+	out.Pojasi = redoviSnijegaPojasa(p.Snijeg)
 	return out
+}
+
+// RedSnijegaPojasa je jedan visinski pojas u mjeri snijega prema
+// SNOWGRID-u; svaka ćelija je „sada → nacrt”.
+type RedSnijegaPojasa struct {
+	Pojas                           string
+	Tocaka                          int
+	Odstupanje, R, Omjer, Kopnjenje string
+	Ocjena                          StanjeModela
+}
+
+// redoviSnijegaPojasa slažu mjeru snijega po pojasu za karticu.
+func redoviSnijegaPojasa(pojasi []prognoza.ProbaSnijegaPojasa) []RedSnijegaPojasa {
+	var out []RedSnijegaPojasa
+	for _, p := range pojasi {
+		par := func(f func(prognoza.MjeraSnijega) string) string { return f(p.Sada) + " → " + f(p.Nacrt) }
+		out = append(out, RedSnijegaPojasa{Pojas: velikoPrvo(p.Pojas), Tocaka: p.Sada.Tocaka,
+			Odstupanje: par(func(m prognoza.MjeraSnijega) string { return decimalaHR(m.Odstupanje) }),
+			R:          par(func(m prognoza.MjeraSnijega) string { return dvijeDecimaleHR(m.R) }),
+			Omjer:      par(func(m prognoza.MjeraSnijega) string { return dvijeDecimaleHR(m.Omjer) }),
+			Kopnjenje:  par(kopnjenjeHR),
+			Ocjena:     oznakaOcjeneSnijega(p.Ocjena)})
+	}
+	return out
+}
+
+// dvijeDecimaleHR piše broj s dvije decimale i zarezom.
+func dvijeDecimaleHR(v float64) string {
+	return strings.Replace(strings.Replace(strconv.FormatFloat(v, 'f', 2, 64), ".", ",", 1), "-", "−", 1)
+}
+
+// kopnjenjeHR je pomak kopnjenja u danima, s predznakom; bez njega crtica.
+func kopnjenjeHR(m prognoza.MjeraSnijega) string {
+	if !m.ImaKopni {
+		return "—"
+	}
+	d := math.Round(m.Kopni)
+	switch {
+	case d > 0:
+		return "+" + strconv.Itoa(int(d))
+	case d < 0:
+		return "−" + strconv.Itoa(int(-d))
+	}
+	return "0"
 }
 
 // DanProbeSnijega je „sada → nacrt” za jedan dan unaprijed.

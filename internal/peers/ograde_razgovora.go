@@ -2,6 +2,7 @@ package peers
 
 import (
 	"encoding/json"
+	"strings"
 	"unicode/utf8"
 
 	"gocop/internal/ledger"
@@ -33,6 +34,50 @@ func ogradaPoruke(kind string) int64 {
 		return n
 	}
 	return razmjena.NajvecaPoruka
+}
+
+// Ograda broja elemenata: svaki popis i mapa u poruci, na bilo kojoj
+// dubini (razmjena.ProvjeriElemente). Bez nje delta od 64 MiB s elementima
+// {} postane 22 milijuna verzija, oko 9 GB memorije. Ograda je broj koji
+// ispravan pošiljatelj ne može prijeći unutar ograde bajtova:
+//   - sadržaj: pošiljatelj šalje najviše najviseSadrzajaPoRazmjeni stavki
+//     (od uvođenja sadržaja, 20. 9. 2026.);
+//   - delta: pošiljatelj reže po bajtovima, ne po broju verzija
+//     (NajviseVerzijaPoRazmjeni je po ključu autor|kanal), pa je ograda
+//     koliko najkraćih ispravnih verzija stane u ogradu bajtova;
+//   - ostale vrste: jedan element na najkraciElement bajtova ograde.
+//
+// Uz ograde je najveći popis delte oko 400.000 verzija (oko 80 MB), a
+// granice oko 260.000 unosa.
+const najkraciElement = 32
+
+// dubinaStruktura je najveća dubina na kojoj poruke razgovora imaju popise
+// i mape koji se slažu u strukture: popis verzija u delti, pravila u
+// pretplatama granice, stavke sadržaja. Dublje je samo sirovi JSON
+// (sadržaj zapisa), koji se prepiše bez slaganja i smije biti dug.
+const dubinaStruktura = 3
+
+// najkracaVerzija je najkraća verzija kakvu šalje ispravan pošiljatelj:
+// sva polja bez omitempty su uvijek tu, oznaka verzije ima 36 znakova, a
+// entitet, zapis i autor nisu prazni (ledger.ProvjeriPrimljenu)
+var najkracaVerzija = func() int {
+	b, err := json.Marshal(ledger.Version{VersionID: strings.Repeat("0", 36), Entity: "a", EntityID: "a", NodeID: "a"})
+	if err != nil {
+		panic(err) // ledger.Version su nizovi, broj i vrijeme, pa Marshal ne pada
+	}
+	return len(b)
+}()
+
+// najviseElemenata je najviše elemenata u svakom popisu i mapi poruke
+// vrste kind
+func najviseElemenata(kind string) int {
+	switch kind {
+	case kindSadrzaj:
+		return najviseSadrzajaPoRazmjeni
+	case kindDelta:
+		return int(ogradaPoruke(kind)) / najkracaVerzija
+	}
+	return int(ogradaPoruke(kind) / najkraciElement)
 }
 
 const (
