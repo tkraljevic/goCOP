@@ -51,10 +51,11 @@ func TestProvjeriElemente(t *testing.T) {
 	}
 }
 
-// Provjera ne zauzima memoriju po elementu: popis od 4 MiB malih elemenata
-// pregleda se uz nekoliko KiB, a dekodiranje bi složilo milijun struktura
+// Provjera ne zauzima memoriju po elementu ni ne kopira poruku: popis od
+// 4 MiB malih elemenata i sadržaj zapisa od 4 MiB pregledaju se uz nekoliko
+// KiB, a dekodiranje bi složilo milijun struktura
 func TestProvjeriElementeBezMemorijePoElementu(t *testing.T) {
-	sirovo := []byte(`{"versions":[` + strings.TrimSuffix(strings.Repeat("{},", 4<<20/3), ",") + `]}`)
+	sirovo := []byte(`{"versions":[` + strings.TrimSuffix(strings.Repeat("{},", 4<<20/3), ",") + `,{"payload":"` + strings.Repeat("a", 4<<20) + `"}]}`)
 	var prije, poslije runtime.MemStats
 	runtime.ReadMemStats(&prije)
 	err := ProvjeriElemente(sirovo, len(sirovo), 3)

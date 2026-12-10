@@ -37,7 +37,7 @@ func (e previseElemenata) Is(cilj error) bool { return cilj == ErrPreviseElemena
 // neispravan UTF-8 provjera pušta jer ih pušta i json.Unmarshal; inače bi
 // takav početak poruke prekinuo provjeru, a dekodiranje bi išlo dalje.
 func ProvjeriElemente(sirovo []byte, najvise, dubina int) error {
-	dec := jsontext.NewDecoder(bytes.NewReader(sirovo),
+	dec := jsontext.NewDecoder(bytes.NewBuffer(sirovo), // Buffer: čita se bez kopije
 		jsontext.AllowDuplicateNames(true), jsontext.AllowInvalidUTF8(true))
 	for {
 		var err error
