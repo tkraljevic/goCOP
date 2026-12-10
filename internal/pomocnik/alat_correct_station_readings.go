@@ -192,24 +192,51 @@ func provjeriVracanje(u ulazIspravkaOcitanja) error {
 	return nil
 }
 
-// provjeriUvjet: uvjet ima svoje granice, a zamjena i razlika drugi izvor
+// provjeriUvjet: uvjet ima svoje granice, a zamjena drugi izvor
 func provjeriUvjet(u ulazIspravkaOcitanja) error {
-	imaIzvor := strings.TrimSpace(u.DanubeHIS) != "" || len(u.Series) > 0
-	switch {
-	case u.Correction != "":
+	if u.Correction != "" {
 		return upita("correction se šalje samo uz restore.")
-	case u.Condition == repository.UvjetIzvan && u.Min == nil && u.Max == nil:
-		return upita("Uz out_of_range pošalji min, max ili oboje.")
-	case u.Condition == repository.UvjetIzvan && u.Min != nil && u.Max != nil && *u.Min >= *u.Max:
-		return upita("min mora biti manji od max.")
-	case u.Condition == repository.UvjetRazlika && (u.Threshold == nil || *u.Threshold < 0 || !imaIzvor):
-		return upita("Uz differs_from pošalji threshold (0 ili više) i drugi izvor: danubehis_csv ili series.")
-	case u.Condition != repository.UvjetIzvan && u.Condition != repository.UvjetSve && u.Condition != repository.UvjetRazlika:
-		return upita("condition mora biti out_of_range, all ili differs_from.")
-	case u.Action == repository.RadnjaZamijeni && !imaIzvor:
+	}
+	if err := provjeriGraniceUvjeta(u); err != nil {
+		return err
+	}
+	if u.Action == repository.RadnjaZamijeni && !imaDrugiIzvor(u) {
 		return upita("replace traži drugi izvor: danubehis_csv (samo za protok) ili series.")
 	}
 	return nil
+}
+
+// provjeriGraniceUvjeta: out_of_range traži raspon, differs_from prag i
+// drugi izvor
+func provjeriGraniceUvjeta(u ulazIspravkaOcitanja) error {
+	switch u.Condition {
+	case repository.UvjetSve:
+		return nil
+	case repository.UvjetIzvan:
+		return provjeriRaspon(u.Min, u.Max)
+	case repository.UvjetRazlika:
+		if u.Threshold == nil || *u.Threshold < 0 || !imaDrugiIzvor(u) {
+			return upita("Uz differs_from pošalji threshold (0 ili više) i drugi izvor: danubehis_csv ili series.")
+		}
+		return nil
+	}
+	return upita("condition mora biti out_of_range, all ili differs_from.")
+}
+
+// provjeriRaspon: barem jedna granica, a uz obje najmanja ispod najveće
+func provjeriRaspon(najmanje, najvise *float64) error {
+	switch {
+	case najmanje == nil && najvise == nil:
+		return upita("Uz out_of_range pošalji min, max ili oboje.")
+	case najmanje != nil && najvise != nil && *najmanje >= *najvise:
+		return upita("min mora biti manji od max.")
+	}
+	return nil
+}
+
+// imaDrugiIzvor: poslan je DanubeHIS ili niz
+func imaDrugiIzvor(u ulazIspravkaOcitanja) bool {
+	return strings.TrimSpace(u.DanubeHIS) != "" || len(u.Series) > 0
 }
 
 // razdobljeIspravka čita razdoblje i provjerava granice; uklanjanje samo

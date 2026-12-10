@@ -50,10 +50,7 @@ type tragVracanja struct {
 // vodostaj) letava u razdoblju, uz oznaku samo tog ispravka, i što bi se
 // vratilo; ništa ne upisuje.
 func (r *ReadingRepository) PlanVracanja(ctx context.Context, letve []LetvaIspravka, od, do time.Time, protok bool, oznaka string) ([]StavkaVracanja, []BrojVracanja, error) {
-	polje := models.PoljeIspravakVodostaja
-	if protok {
-		polje = models.PoljeIspravakProtoka
-	}
+	polje := poljeTraga(protok)
 	var stavke []StavkaVracanja
 	brojevi := make([]BrojVracanja, 0, len(letve))
 	for _, l := range letve {
@@ -74,6 +71,14 @@ func (r *ReadingRepository) PlanVracanja(ctx context.Context, letve []LetvaIspra
 		brojevi = append(brojevi, b)
 	}
 	return stavke, brojevi, nil
+}
+
+// poljeTraga je polje traga ispravka odabrane veličine
+func poljeTraga(protok bool) string {
+	if protok {
+		return models.PoljeIspravakProtoka
+	}
+	return models.PoljeIspravakVodostaja
 }
 
 // tragoviIspravka čita tragove ispravka letve u razdoblju, redom vremena.
@@ -107,12 +112,9 @@ func (r *ReadingRepository) stavkaVracanja(ctx context.Context, t tragVracanja, 
 		return s, false, err
 	}
 	if rd == nil {
-		if s.Obrisano, err = r.zadnjaVerzijaOcitanja(ctx, t.ocitanje); err != nil || s.Obrisano == nil {
-			b.BezVrijednosti += boolBroj(s.Obrisano == nil && err == nil)
-			return s, false, err
-		}
-		b.Ponovno++
-	} else if s.ima(*rd) {
+		return r.ponovniUpis(ctx, s, b)
+	}
+	if s.ima(*rd) {
 		b.VecVraceno++
 		return s, false, nil
 	}
@@ -120,11 +122,21 @@ func (r *ReadingRepository) stavkaVracanja(ctx context.Context, t tragVracanja, 
 	return s, true, nil
 }
 
-func boolBroj(b bool) int {
-	if b {
-		return 1
+// ponovniUpis: očitanja koje je ispravak obrisao više nema, pa se vraća
+// iz zadnje verzije u knjizi; bez nje se ne može vratiti
+func (r *ReadingRepository) ponovniUpis(ctx context.Context, s StavkaVracanja, b *BrojVracanja) (StavkaVracanja, bool, error) {
+	obrisano, err := r.zadnjaVerzijaOcitanja(ctx, s.Ocitanje)
+	if err != nil {
+		return s, false, err
 	}
-	return 0
+	if obrisano == nil {
+		b.BezVrijednosti++
+		return s, false, nil
+	}
+	s.Obrisano = obrisano
+	b.Vraca++
+	b.Ponovno++
+	return s, true, nil
 }
 
 // ima: očitanje već nosi vrijednost koja se vraća.

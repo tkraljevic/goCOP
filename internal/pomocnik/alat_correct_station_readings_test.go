@@ -232,6 +232,8 @@ func TestIspravakOdbijaUlaz(t *testing.T) {
 		`"stations":["p-ravnica"],"from":"2026-03-03","to":"2026-03-02"`:                  "nakon početka",
 		`"stations":["p-ravnica"],"from":"2025-01-01","to":"2026-03-02"`:                  "366 dana",
 		`"stations":["p-ravnica"],"from":"2026-03-02","to":"2026-03-18"`:                  "starija od 3 dana",
+		`"stations":["p-ravnica"],"from":"jučer","to":"2026-03-02"`:                       "nije u obliku",
+		`"stations":["p-ravnica"],"from":"2026-03-02","to":"sutra"`:                       "nije u obliku",
 		`"stations":["p-ravnica"],"from":"2026-03-02","to":"2026-03-02","proposal":"p-x"`: "confirm=true",
 	} {
 		_, err := pozoviIspravak[PrijedlogIspravkaJa](t, o.s, k, `{`+ulaz+`,"quantity":"level","action":"remove","condition":"all"}`)
@@ -260,5 +262,80 @@ func TestRasporediPrimjere(t *testing.T) {
 	}
 	if r := rasporediPrimjere(svi); len(r) != primjeraPoLetvi || !r[0].Time.Equal(satProbe(0)) || !r[19].Time.Equal(satProbe(42)) {
 		t.Errorf("%d primjera, zadnji %v", len(r), r[len(r)-1].Time)
+	}
+}
+
+// kvarIspravka je baza očitanja koja pri potvrdi javlja zadanu grešku:
+// plan nakon prvog (planGreska) ili upis (greska)
+type kvarIspravka struct {
+	IspravakPreuzetih
+	planova    *int
+	planGreska bool
+	greska     error
+}
+
+func (k kvarIspravka) PlanIspravka(ctx context.Context, isp repository.IspravakOcitanja, p []string) ([]repository.StavkaIspravka, []repository.BrojIspravka, error) {
+	*k.planova++
+	if k.planGreska && *k.planova > 1 {
+		return nil, nil, errors.New("baza je zauzeta")
+	}
+	return k.IspravakPreuzetih.PlanIspravka(ctx, isp, p)
+}
+
+func (k kvarIspravka) IspraviPreuzeta(context.Context, repository.IspravakOcitanja, []repository.StavkaIspravka, string, time.Time) error {
+	return k.greska
+}
+
+func TestIspravakGreskePotvrde(t *testing.T) {
+	o := novaOkolinaIspravka(t)
+	o.preuzmi(t, o.ravnica, []int{812}, nil)
+	k := upisniKorisnik(korisnik("admin", true))
+	ulaz := `{"stations":["p-ravnica"],"from":"2026-03-02","to":"2026-03-02","quantity":"level","action":"remove","condition":"all"}`
+	for _, sl := range []struct {
+		kvar kvarIspravka
+		dio  string
+	}{
+		{kvarIspravka{greska: repository.ErrIspravakZastario}, "promijenila"},
+		{kvarIspravka{greska: errors.New("disk je pun")}, "greške na ovom računalu"},
+		{kvarIspravka{planGreska: true}, "greške na ovom računalu"},
+	} {
+		sl.kvar.IspravakPreuzetih, sl.kvar.planova = o.repo, new(0)
+		s, err := Novi(Postavke{Moduli: o.moduli, Zapis: NoviZapisPoziva(o.baza), Alati: AlatiUpisa(IzvoriUpisa{Letve: o.letve,
+			Prijedlozi: NoviPrijedlozi(func() time.Time { return o.sad }), Ispravak: sl.kvar, Podrijetla: []string{izvorProbe}})})
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, err := pozoviIspravak[PrijedlogIspravkaJa](t, s, k, ulaz)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pozoviIspravak[UpisIspravkaJa](t, s, k, `{"proposal":"`+p.Proposal+`","confirm":true}`); err == nil ||
+			!strings.Contains(err.Error(), sl.dio) {
+			t.Errorf("%+v: %v", sl.kvar, err)
+		}
+	}
+	// bez spojene baze očitanja
+	s, err := Novi(Postavke{Moduli: o.moduli, Zapis: NoviZapisPoziva(o.baza), Alati: AlatiUpisa(IzvoriUpisa{Letve: o.letve})})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pozoviIspravak[PrijedlogIspravkaJa](t, s, k, ulaz); err == nil {
+		t.Error("bez baze očitanja")
+	}
+}
+
+// Stariji zapis o ispravku bez broja: vraćanje ga broji i kaže zašto
+func TestVracanjeStarijegZapisa(t *testing.T) {
+	o := novaOkolinaIspravka(t)
+	if _, err := o.baza.Exec(`INSERT INTO odbacena_ocitanja (id, letva, kad, polje, izvor, opis, zabiljezeno)
+		VALUES ('stari', ?, ?, ?, ?, 'ispravak vodostaja', CURRENT_TIMESTAMP)`, models.Reading{StationID: o.ravnica.ID.String()}.GaugeKey(),
+		satProbe(3), models.PoljeIspravakVodostaja, izvorProbe); err != nil {
+		t.Fatal(err)
+	}
+	k := upisniKorisnik(korisnik("admin", true))
+	p, err := pozoviIspravak[PrijedlogIspravkaJa](t, o.s, k,
+		`{"stations":["p-ravnica"],"from":"2026-03-02","to":"2026-03-02","quantity":"level","action":"restore"}`)
+	if err != nil || p.Total != 0 || p.Stations[0].NotRestorable != 1 || len(p.Warnings) != 1 || !strings.Contains(p.Warnings[0], "ne može vratiti") {
+		t.Errorf("%+v %v", p, err)
 	}
 }

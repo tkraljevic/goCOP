@@ -307,3 +307,143 @@ func TestTragIspravkaPrekoStarijegRacunala(t *testing.T) {
 		t.Errorf("trag preko starijeg računala: %v %q %q %v", vrijednost, ispravak, ocitanje, err)
 	}
 }
+
+// Odluke o jednom očitanju, bez baze
+func TestIspravakJednogOcitanja(t *testing.T) {
+	najmanje, najvise := 100.0, 500.0
+	isp := IspravakOcitanja{Uvjet: UvjetIzvan, Najmanje: &najmanje, Najvise: &najvise}
+	for v, izvan := range map[float64]bool{50: true, 100: false, 500: false, 501: true} {
+		if isp.ispunjava(v, 0, false) != izvan {
+			t.Errorf("raspon %v", v)
+		}
+	}
+	if (IspravakOcitanja{Uvjet: "nepoznat"}).ispunjava(1, 1, true) {
+		t.Error("nepoznat uvjet")
+	}
+	if (IspravakOcitanja{Uvjet: UvjetSve, SamoKrivi: true}).ispunjava(1.5, 1200, true) {
+		t.Error("protok s decimalom nije krivo pročitan")
+	}
+	// zamjena istom vrijednošću ne mijenja ništa
+	cm := 300
+	rd := models.Reading{ID: uuid.New(), LevelCm: &cm, MeasuredAt: time.Date(2026, 3, 2, 8, 0, 0, 0, time.UTC)}
+	zamjena := IspravakOcitanja{Uvjet: UvjetSve, Radnja: RadnjaZamijeni, Izvor: map[int64]float64{rd.MeasuredAt.Unix(): 300}}
+	var b BrojIspravka
+	if _, ok := zamjena.stavka(rd, "l", &b); ok || b.Ostaje != 1 {
+		t.Errorf("ista vrijednost: %+v", b)
+	}
+	// uz vodostaj odlazi i protok izračunat krivuljom
+	q := 12.5
+	rd.FlowM3s, rd.FlowMethod = &q, models.FlowMethodKrivulja
+	if novo := zamjena.promijenjeno(rd, new(310.4)); *novo.LevelCm != 310 || novo.FlowM3s != nil || novo.FlowMethod != "" {
+		t.Errorf("krivulja: %+v", novo)
+	}
+}
+
+// Greške baze se vraćaju, a nijedna ne upiše dio ispravka
+func TestIspravakGreskeBaze(t *testing.T) {
+	ctx := context.Background()
+	izvor := noviCvorZaRazmjenu(t, "izvor")
+	laptop := noviCvorZaRazmjenu(t, "laptop")
+	letva := letvaUPodrucju(t, izvor, "letva-greske")
+	kad := time.Date(2026, 3, 2, 9, 0, 0, 0, models.Zagreb)
+	rd := staroOcitanje(t, izvor, letva, kad, 812, false)
+	izvor.posalji(t, laptop, "")
+	repo := NewReadingRepository(laptop.db, laptop.rec)
+	letve := []LetvaIspravka{{ID: letva.ID.String(), Sifra: "letva-greske"}}
+	isp := IspravakOcitanja{Letve: letve, Od: kad, Do: kad, Radnja: RadnjaUkloni, Uvjet: UvjetSve}
+	stavke, _, err := repo.PlanIspravka(ctx, isp, podrijetlaProbe)
+	if err != nil || len(stavke) != 1 {
+		t.Fatalf("plan: %+v %v", stavke, err)
+	}
+
+	// očitanja koje više nema
+	nema := []StavkaIspravka{{ID: uuid.NewString(), Letva: "letva-greske", Kad: kad, Stara: 812}}
+	if err := repo.IspraviPreuzeta(ctx, isp, nema, "p-g", time.Now()); !errors.Is(err, ErrIspravakZastario) {
+		t.Errorf("nema očitanja: %v", err)
+	}
+	// vraćanje očitanja kojeg nema ni u knjizi ne upisuje ništa
+	if err := repo.Vrati(ctx, []StavkaVracanja{{Ocitanje: uuid.NewString(), Vrijednost: 1}}, time.Now()); err != nil {
+		t.Errorf("vraćanje bez očitanja: %v", err)
+	}
+	// trag s brojem, a očitanja nema ni u knjizi; trag s nečitljivom verzijom
+	bezKnjige, kriva := uuid.NewString(), uuid.NewString()
+	if _, err := laptop.rec.Record(ctx, laptop.db, EntityReadings, kriva, "nije očitanje"); err != nil {
+		t.Fatal(err)
+	}
+	for i, id := range []string{bezKnjige, kriva} {
+		if _, err := laptop.db.Exec(`INSERT INTO odbacena_ocitanja (id, letva, kad, polje, izvor, opis, zabiljezeno, vrijednost, ocitanje)
+			VALUES (?, ?, ?, ?, 'hdv.voda.hr', 'ispravak', CURRENT_TIMESTAMP, 5, ?)`, id, models.Reading{StationID: letva.ID.String()}.GaugeKey(),
+			kad.Add(time.Duration(i+1)*time.Minute).UTC(), models.PoljeIspravakProtoka, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, _, err := repo.PlanVracanja(ctx, letve, kad, kad.Add(time.Minute), true, ""); err != nil {
+		t.Errorf("bez knjige: %v", err)
+	} else if _, bv, _ := repo.PlanVracanja(ctx, letve, kad, kad.Add(time.Minute), true, ""); bv[0].BezVrijednosti != 1 {
+		t.Errorf("bez knjige broj: %+v", bv)
+	}
+	if _, _, err := repo.PlanVracanja(ctx, letve, kad, kad.Add(2*time.Minute), true, ""); err == nil {
+		t.Error("nečitljiva verzija")
+	}
+	if _, err := laptop.db.Exec(`ALTER TABLE record_versions RENAME TO knjiga_stara`); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := repo.PlanVracanja(ctx, letve, kad, kad.Add(time.Minute), true, ""); err == nil {
+		t.Error("vraćanje bez knjige")
+	}
+	if _, err := laptop.db.Exec(`ALTER TABLE knjiga_stara RENAME TO record_versions`); err != nil {
+		t.Fatal(err)
+	}
+	// nečitljiva vrijednost traga
+	if _, err := laptop.db.Exec(`INSERT INTO odbacena_ocitanja (id, letva, kad, polje, izvor, opis, zabiljezeno, vrijednost)
+		VALUES ('x', ?, ?, ?, 'a', 'b', CURRENT_TIMESTAMP, 'nije broj')`, models.Reading{StationID: letva.ID.String()}.GaugeKey(),
+		kad.Add(30*time.Minute).UTC(), models.PoljeIspravakVodostaja); err != nil {
+		t.Fatal(err)
+	}
+
+	// trag se ne da upisati: ništa se ne mijenja
+	if _, err := laptop.db.Exec(`ALTER TABLE odbacena_ocitanja RENAME TO odbacena_stara`); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.IspraviPreuzeta(ctx, isp, stavke, "p-g", time.Now()); err == nil || !imaOcitanje(t, repo, rd.ID) {
+		t.Errorf("bez tablice traga: %v", err)
+	}
+	if _, _, err := repo.PlanVracanja(ctx, letve, kad, kad, false, ""); err == nil {
+		t.Error("vraćanje bez tablice traga")
+	}
+	if _, err := laptop.db.Exec(`ALTER TABLE odbacena_stara RENAME TO odbacena_ocitanja`); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := repo.PlanVracanja(ctx, letve, kad, kad.Add(time.Hour), false, ""); err == nil {
+		t.Error("nečitljiva vrijednost traga")
+	}
+
+	// očitanja se ne daju pročitati
+	if _, err := laptop.db.Exec(`ALTER TABLE readings RENAME TO readings_stara`); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.IspraviPreuzeta(ctx, isp, stavke, "p-g", time.Now()); err == nil {
+		t.Error("ispravak bez tablice očitanja")
+	}
+	if err := repo.Vrati(ctx, []StavkaVracanja{{Ocitanje: rd.ID.String()}}, time.Now()); err == nil {
+		t.Error("vraćanje bez tablice očitanja")
+	}
+	if _, _, err := repo.PlanVracanja(ctx, letve, kad, kad.Add(time.Minute), true, ""); err == nil {
+		t.Error("plan vraćanja bez tablice očitanja")
+	}
+	if _, _, err := repo.PlanIspravka(ctx, isp, podrijetlaProbe); err == nil {
+		t.Error("plan bez tablice očitanja")
+	}
+	if _, err := laptop.db.Exec(`ALTER TABLE readings_stara RENAME TO readings`); err != nil {
+		t.Fatal(err)
+	}
+
+	// zatvorena baza
+	laptop.db.Close()
+	if err := repo.IspraviPreuzeta(ctx, isp, stavke, "p-g", time.Now()); err == nil {
+		t.Error("ispravak u zatvorenoj bazi")
+	}
+	if err := repo.Vrati(ctx, nil, time.Now()); err == nil {
+		t.Error("vraćanje u zatvorenoj bazi")
+	}
+}

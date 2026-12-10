@@ -17,11 +17,11 @@ func CitajCSVProtokDanubeHIS(r io.Reader) (map[int64]float64, error) {
 	cr := csv.NewReader(r)
 	cr.FieldsPerRecord = -1
 	sve, err := cr.ReadAll()
+	if err == nil && !zaglavljeDanubeHIS(sve) {
+		err = fmt.Errorf("zaglavlje nije \"Station code\",\"Time (UTC)\",Q")
+	}
 	if err != nil {
 		return nil, err
-	}
-	if len(sve) == 0 || len(sve[0]) < 3 || strings.TrimSpace(sve[0][1]) != "Time (UTC)" || strings.TrimSpace(sve[0][2]) != "Q" {
-		return nil, fmt.Errorf("zaglavlje nije \"Station code\",\"Time (UTC)\",Q")
 	}
 	out := map[int64]float64{}
 	for i, red := range sve[1:] {
@@ -36,4 +36,9 @@ func CitajCSVProtokDanubeHIS(r io.Reader) (map[int64]float64, error) {
 		out[t.Unix()] = q
 	}
 	return out, nil
+}
+
+// zaglavljeDanubeHIS: prvi redak je zaglavlje Results.csv
+func zaglavljeDanubeHIS(sve [][]string) bool {
+	return len(sve) > 0 && len(sve[0]) >= 3 && strings.TrimSpace(sve[0][1]) == "Time (UTC)" && strings.TrimSpace(sve[0][2]) == "Q"
 }

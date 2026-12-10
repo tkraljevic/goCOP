@@ -168,11 +168,16 @@ func (isp IspravakOcitanja) ispunjava(stara, drugi float64, imaDrugi bool) bool 
 	case UvjetSve:
 		return true
 	case UvjetIzvan:
-		return (isp.Najmanje != nil && stara < *isp.Najmanje) || (isp.Najvise != nil && stara > *isp.Najvise)
+		return isp.izvanRaspona(stara)
 	case UvjetRazlika:
 		return imaDrugi && math.Abs(stara-drugi) > isp.Razlika
 	}
 	return false
+}
+
+// izvanRaspona: vrijednost je ispod najmanje ili iznad najveće granice
+func (isp IspravakOcitanja) izvanRaspona(v float64) bool {
+	return (isp.Najmanje != nil && v < *isp.Najmanje) || (isp.Najvise != nil && v > *isp.Najvise)
 }
 
 // krivProtok: preuzeti protok je cijeli broj ispod NajveciKrivProtok, a
@@ -205,8 +210,8 @@ func (r *ReadingRepository) ispraviJedno(ctx context.Context, tx *sql.Tx, isp Is
 	if err != nil {
 		return err
 	}
-	if rd == nil || !isp.ima(*rd) || isp.vrijednost(*rd) != s.Stara {
-		return fmt.Errorf("%s, %s: %w", s.Letva, s.Kad.In(models.Zagreb).Format("2. 1. 2006. 15:04"), ErrIspravakZastario)
+	if err := isp.istoKaoUPrijedlogu(rd, s); err != nil {
+		return err
 	}
 	if _, err := zabiljeziOdbacenu(ctx, tx, r.rec, models.TragIspravka(*rd, isp.Protok, s.Stara, oznaka), sada); err != nil {
 		return err
@@ -216,6 +221,14 @@ func (r *ReadingRepository) ispraviJedno(ctx context.Context, tx *sql.Tx, isp Is
 		return r.obrisiUTx(ctx, tx, rd)
 	}
 	return r.isprazniUTx(ctx, tx, novo, sada)
+}
+
+// istoKaoUPrijedlogu: očitanje još postoji i ima vrijednost iz prijedloga
+func (isp IspravakOcitanja) istoKaoUPrijedlogu(rd *models.Reading, s StavkaIspravka) error {
+	if rd == nil || !isp.ima(*rd) || isp.vrijednost(*rd) != s.Stara {
+		return fmt.Errorf("%s, %s: %w", s.Letva, s.Kad.In(models.Zagreb).Format("2. 1. 2006. 15:04"), ErrIspravakZastario)
+	}
+	return nil
 }
 
 // ima: očitanje ima odabranu veličinu.
