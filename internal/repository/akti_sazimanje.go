@@ -31,6 +31,10 @@ import (
 // Opoziv ostaje svaki, po cijelom sadržaju: provjera opoziva čita i knjigu
 // (peers.opozvano), pa u knjizi ostaje svaka verzija opoziva koja se
 // sadržajem razlikuje od drugih.
+//
+// Izdavatelj potpisa ostaje svaki (po certifikatu): računalo s novim
+// ključem izda novog pod istim imenom, a provjera potpisa čita i stare iz
+// knjige (IzdavateljiIzKnjige).
 var pravilaSazimanja = []ledger.ZadrziPo{
 	{Entity: EntityAkti, Kljuc: "$.ovjera_kod"},
 	{Entity: EntityJournals, Kljuc: "$.zakljuceno_at"},
@@ -40,6 +44,7 @@ var pravilaSazimanja = []ledger.ZadrziPo{
 	{Entity: "memberships", Kljuc: "$.signature"},
 	{Entity: "ovlasti", Kljuc: "$.signature"},
 	{Entity: entitetOpozivi, Kljuc: "$"},
+	{Entity: EntityPotpisniIzdavatelji, Kljuc: "$.cert"},
 	// stari tekst ostaje u povijesti (plan Propisa): svaka verzija s
 	// drugačijim tekstom dijelova
 	{Entity: EntityPropisi, Kljuc: "$.otisak"},
