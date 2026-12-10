@@ -89,7 +89,8 @@ func alatCorrectStationReadings(iz IzvoriUpisa) Alat {
 			"vodostaj ili protok u razdoblju, ili vraća ono što je ispravak promijenio. Ručna očitanja ne dira. Prvi poziv " +
 			"ništa ne upisuje, nego vraća prijedlog s brojem očitanja po letvi i primjerima staro → novo; pokaži ga " +
 			"korisniku, a tek kad potvrdi, pozovi alat s proposal i confirm=true. Stara vrijednost ostaje kao trag, pa se " +
-			"ispravak vraća radnjom restore.",
+			"ispravak vraća radnjom restore. Kad se isti trenutak ispravi drugi put, trag ostaje od prvog ispravka: restore " +
+			"tada vraća izvorno preuzetu vrijednost, a restore uz oznaku drugog ispravka ne nađe ništa.",
 		Modul: models.ModuleReadings,
 		Upis:  true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +

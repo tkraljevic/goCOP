@@ -52,6 +52,12 @@ Jedna potvrda mijenja najviše 20.000 očitanja.
 Stara vrijednost ostaje kao zapis o ispravku. `restore` uz `correction`
 (oznaka `proposal` iz potvrde) vraća samo taj ispravak; bez nje vraća sve
 ispravke odabrane veličine u razdoblju. Uklonjeno očitanje vraća se cijelo.
+Kad se isti trenutak ispravi drugi put, novi zapis o ispravku ne nastaje:
+ostaje zapis prvog ispravka s izvorno preuzetom vrijednošću. Zato `restore`
+uz oznaku drugog ispravka ne nađe ništa, a `restore` bez oznake vraća
+izvornu vrijednost, ne onu između dva ispravka. Reci to korisniku prije
+drugog ispravka istog razdoblja.
+
 Stariji zapis bez spremljene vrijednosti ne može se vratiti; alat ga broji
 u `not_restorable`.
 

@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -443,5 +444,43 @@ func TestIspravakGreskeBaze(t *testing.T) {
 	}
 	if err := repo.Vrati(ctx, nil, time.Now()); err == nil {
 		t.Error("vraćanje u zatvorenoj bazi")
+	}
+}
+
+// Drugi ispravak istog trenutka ne piše novi trag: vraćanje uz njegovu
+// oznaku ne nađe ništa, a vraćanje bez oznake vrati izvornu vrijednost.
+func TestDrugiIspravakIstogTrenutka(t *testing.T) {
+	ctx := context.Background()
+	izvor := noviCvorZaRazmjenu(t, "izvor")
+	laptop := noviCvorZaRazmjenu(t, "laptop")
+	letva := letvaUPodrucju(t, izvor, "letva-dvaput")
+	kad := time.Date(2026, 3, 2, 9, 0, 0, 0, models.Zagreb)
+	rd := staroOcitanje(t, izvor, letva, kad, 812, false)
+	izvor.posalji(t, laptop, "")
+	repo := NewReadingRepository(laptop.db, laptop.rec)
+	letve := []LetvaIspravka{{ID: letva.ID.String(), Sifra: "letva-dvaput"}}
+	for i, nova := range []float64{500, 214} {
+		isp := IspravakOcitanja{Letve: letve, Od: kad, Do: kad, Radnja: RadnjaZamijeni, Uvjet: UvjetSve,
+			Izvor: map[int64]float64{kad.Unix(): nova}}
+		stavke, _, err := repo.PlanIspravka(ctx, isp, podrijetlaProbe)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := repo.IspraviPreuzeta(ctx, isp, stavke, fmt.Sprint("p-", i+1), time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if s, _, err := repo.PlanVracanja(ctx, letve, kad, kad, false, "p-2"); err != nil || len(s) != 0 {
+		t.Errorf("vraćanje drugog ispravka: %+v %v", s, err)
+	}
+	s, _, err := repo.PlanVracanja(ctx, letve, kad, kad, false, "")
+	if err != nil || len(s) != 1 || s[0].Vrijednost != 812 {
+		t.Fatalf("vraćanje bez oznake: %+v %v", s, err)
+	}
+	if err := repo.Vrati(ctx, s, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if got := ocitanjeProbe(t, repo, rd.ID); got == nil || *got.LevelCm != 812 {
+		t.Errorf("vraćeno: %+v", got)
 	}
 }
