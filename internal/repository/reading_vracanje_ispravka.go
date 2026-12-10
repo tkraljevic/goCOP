@@ -46,13 +46,18 @@ type tragVracanja struct {
 	ocitanje   string
 }
 
-// PlanVracanja nalazi tragove ispravka letava u razdoblju (uz oznaku samo
-// tog ispravka) i što bi se vratilo; ništa ne upisuje.
-func (r *ReadingRepository) PlanVracanja(ctx context.Context, letve []LetvaIspravka, od, do time.Time, oznaka string) ([]StavkaVracanja, []BrojVracanja, error) {
+// PlanVracanja nalazi tragove ispravka odabrane veličine (protok ili
+// vodostaj) letava u razdoblju, uz oznaku samo tog ispravka, i što bi se
+// vratilo; ništa ne upisuje.
+func (r *ReadingRepository) PlanVracanja(ctx context.Context, letve []LetvaIspravka, od, do time.Time, protok bool, oznaka string) ([]StavkaVracanja, []BrojVracanja, error) {
+	polje := models.PoljeIspravakVodostaja
+	if protok {
+		polje = models.PoljeIspravakProtoka
+	}
 	var stavke []StavkaVracanja
 	brojevi := make([]BrojVracanja, 0, len(letve))
 	for _, l := range letve {
-		tragovi, err := r.tragoviIspravka(ctx, l.ID, od, do, oznaka)
+		tragovi, err := r.tragoviIspravka(ctx, l.ID, polje, od, do, oznaka)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -72,11 +77,10 @@ func (r *ReadingRepository) PlanVracanja(ctx context.Context, letve []LetvaIspra
 }
 
 // tragoviIspravka čita tragove ispravka letve u razdoblju, redom vremena.
-func (r *ReadingRepository) tragoviIspravka(ctx context.Context, letva string, od, do time.Time, oznaka string) ([]tragVracanja, error) {
+func (r *ReadingRepository) tragoviIspravka(ctx context.Context, letva, polje string, od, do time.Time, oznaka string) ([]tragVracanja, error) {
 	rows, err := r.db.QueryContext(ctx, `SELECT kad, polje, vrijednost, ocitanje FROM odbacena_ocitanja
-		WHERE letva = ? AND polje IN (?, ?) AND kad BETWEEN ? AND ? AND (? = '' OR ispravak = ?)
-		ORDER BY kad, polje`, models.Reading{StationID: letva}.GaugeKey(), models.PoljeIspravakVodostaja,
-		models.PoljeIspravakProtoka, od.UTC(), do.UTC(), oznaka, oznaka)
+		WHERE letva = ? AND polje = ? AND kad BETWEEN ? AND ? AND (? = '' OR ispravak = ?)
+		ORDER BY kad`, models.Reading{StationID: letva}.GaugeKey(), polje, od.UTC(), do.UTC(), oznaka, oznaka)
 	if err != nil {
 		return nil, err
 	}

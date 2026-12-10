@@ -119,14 +119,14 @@ func TestIspravakVodostajaIVracanje(t *testing.T) {
 		models.Reading{StationID: letva.ID.String()}.GaugeKey(), sat(12).UTC(), models.PoljeIspravakVodostaja); err != nil {
 		t.Fatal(err)
 	}
-	vrati, bv, err := repo.PlanVracanja(ctx, letve, sat(0), sat(23), "")
+	vrati, bv, err := repo.PlanVracanja(ctx, letve, sat(0), sat(23), false, "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(vrati) != 3 || bv[0] != (BrojVracanja{Letva: "letva-probna", Vraca: 3, Ponovno: 1, BezVrijednosti: 1}) {
 		t.Fatalf("plan vraćanja: %+v %+v", vrati, bv)
 	}
-	if samoZamjena, _, err := repo.PlanVracanja(ctx, letve, sat(0), sat(23), "p-zamjena"); err != nil || len(samoZamjena) != 1 {
+	if samoZamjena, _, err := repo.PlanVracanja(ctx, letve, sat(0), sat(23), false, "p-zamjena"); err != nil || len(samoZamjena) != 1 {
 		t.Errorf("vraćanje jednog ispravka: %+v %v", samoZamjena, err)
 	}
 	if err := repo.Vrati(ctx, vrati, time.Now()); err != nil {
@@ -141,7 +141,7 @@ func TestIspravakVodostajaIVracanje(t *testing.T) {
 	if rd := ocitanjeProbe(t, repo, sProtokom.ID); rd == nil || *rd.LevelCm != 950 {
 		t.Errorf("vraćen vodostaj uz protok: %+v", rd)
 	}
-	if opet, bv, err := repo.PlanVracanja(ctx, letve, sat(0), sat(23), ""); err != nil || len(opet) != 0 || bv[0].VecVraceno != 3 {
+	if opet, bv, err := repo.PlanVracanja(ctx, letve, sat(0), sat(23), false, ""); err != nil || len(opet) != 0 || bv[0].VecVraceno != 3 {
 		t.Errorf("drugo vraćanje: %+v %+v %v", opet, bv, err)
 	}
 	// vraćeno i ponovno upisano stiže razmjenom
@@ -199,7 +199,7 @@ func TestIspravakProtoka(t *testing.T) {
 	if rd := ocitanjeProbe(t, repo, malo.ID); rd == nil || rd.FlowM3s != nil || *rd.LevelCm != 120 {
 		t.Errorf("obrisan protok: %+v", rd)
 	}
-	vrati, _, err := repo.PlanVracanja(ctx, letve, sat(0), sat(23), "")
+	vrati, _, err := repo.PlanVracanja(ctx, letve, sat(0), sat(23), true, "")
 	if err != nil || len(vrati) != 2 {
 		t.Fatalf("vraćanje protoka: %+v %v", vrati, err)
 	}
@@ -268,5 +268,42 @@ func TestIspravakUzIstodobnoPreuzimanje(t *testing.T) {
 		if !imaOcitanje(t, repo, rd.ID) {
 			t.Fatal("novo preuzeto očitanje nije upisano")
 		}
+	}
+}
+
+// Računalo sa starijim programom trag ispravka upiše bez novih polja, ali ga
+// iz knjige prosljeđuje kakav je stigao, pa treće računalo dobije i staru
+// vrijednost, oznaku i očitanje.
+func TestTragIspravkaPrekoStarijegRacunala(t *testing.T) {
+	ctx := context.Background()
+	izvor := noviCvorZaRazmjenu(t, "izvor")
+	laptop := noviCvorZaRazmjenu(t, "laptop")
+	stari := noviCvorZaRazmjenu(t, "stari")
+	treci := noviCvorZaRazmjenu(t, "treci")
+	letva := letvaUPodrucju(t, izvor, "letva-posrednik")
+	krivo := staroOcitanje(t, izvor, letva, time.Date(2026, 3, 2, 9, 0, 0, 0, models.Zagreb), 812, false)
+	izvor.posalji(t, laptop, "")
+	repo := NewReadingRepository(laptop.db, laptop.rec)
+	isp := IspravakOcitanja{Letve: []LetvaIspravka{{ID: letva.ID.String(), Sifra: "letva-posrednik"}}, Od: krivo.MeasuredAt,
+		Do: krivo.MeasuredAt, Radnja: RadnjaZamijeni, Uvjet: UvjetSve, Izvor: map[int64]float64{krivo.MeasuredAt.Unix(): 214}}
+	stavke, _, err := repo.PlanIspravka(ctx, isp, podrijetlaProbe)
+	if err != nil || len(stavke) != 1 {
+		t.Fatalf("plan: %+v %v", stavke, err)
+	}
+	if err := repo.IspraviPreuzeta(ctx, isp, stavke, "p-posrednik", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	laptop.posalji(t, stari, "")
+	// stariji program novih stupaca nema: na površini ostaje samo opis
+	if _, err := stari.db.Exec(`UPDATE odbacena_ocitanja SET vrijednost = NULL, ispravak = '', ocitanje = ''`); err != nil {
+		t.Fatal(err)
+	}
+	stari.posalji(t, treci, "")
+	var vrijednost float64
+	var ispravak, ocitanje string
+	if err := treci.db.QueryRow(`SELECT vrijednost, ispravak, ocitanje FROM odbacena_ocitanja WHERE polje = ?`,
+		models.PoljeIspravakVodostaja).Scan(&vrijednost, &ispravak, &ocitanje); err != nil ||
+		vrijednost != 812 || ispravak != "p-posrednik" || ocitanje != krivo.ID.String() {
+		t.Errorf("trag preko starijeg računala: %v %q %q %v", vrijednost, ispravak, ocitanje, err)
 	}
 }
