@@ -58,8 +58,11 @@ programa provjeri kako se dodaje MCP poslužitelj.
 
 **Ključ.** Program s modelom pita goCOP samo uz tvoj ključ. Ključ sam
 izrađuješ na svom profilu. Vrijedi samo na računalu na kojem je izrađen.
-To računalo prima pitanja samo od programa na sebi, iz lokalne mreže i
-preko Tailscalea.
+
+**Samo u lokalnoj mreži.** Adresa `/mcp` prima pitanja samo s tog
+računala, iz lokalne mreže i preko Tailscalea, ako ga je administrator
+uključio (`[web] tailscale_lokalno`). Izvana ne radi: kroz tunel i s javne
+adrese goCOP pitanje odbije.
 
 **Vidiš li stranicu, vidiš i alat.** Alat za letve i vodostaje dobiva samo
 tko u izborniku ima Očitanja, alat za dionice i objekte tko ima Registre, a
