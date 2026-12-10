@@ -202,12 +202,14 @@ func (o *Osvjezivac) dnevniKrugZapisa(ctx context.Context, ishod *Ishod, inacice
 	pocetak := time.Now()
 	gotovo := make(chan izvodDnevnihZapisa, 1)
 	go func() {
-		defer dnevniZapisaURadu.Store(false)
 		izvod := o.racunDnevnihZapisa(ctx, ciljevi, ishod.Sada, od)
 		if ctx.Err() == nil {
 			trajanjeDnevnihZapisa.Store(int64(time.Since(pocetak)))
 			log.Printf("prognoza: dnevni modeli iz zapisa, %d letvi, %.1f s", len(ciljevi), time.Since(pocetak).Seconds())
 		}
+		// Oznaka se spušta prije predaje: izdanje koje odmah slijedi inače
+		// zatekne „prethodno računanje još nije gotovo”. Paniku hvata račun.
+		dnevniZapisaURadu.Store(false)
 		gotovo <- izvod
 	}()
 	ishod.primiDnevneZapisa(docekajDnevneZapisa(ctx, rokDnevnihZapisa(), gotovo), bez)
