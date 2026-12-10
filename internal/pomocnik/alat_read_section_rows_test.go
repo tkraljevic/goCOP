@@ -66,11 +66,13 @@ func TestReadSectionRows(t *testing.T) {
 		t.Fatal(err)
 	}
 	sec.Parts[0].Bank = "D"
+	sec.Notes = "izmišljena napomena uz dionicu"
 	if err := odjeli.SaveSection(context.Background(), sec); err != nil {
 		t.Fatal(err)
 	}
-	if nova := pozovi[RetciDioniceJa](t, s, k, "read_section_rows", `{"section":"P.91.1"}`); nova.Version == out.Version {
-		t.Error("verzija se nije promijenila")
+	if nova := pozovi[RetciDioniceJa](t, s, k, "read_section_rows", `{"section":"P.91.1"}`); nova.Version == out.Version ||
+		nova.Notes != sec.Notes {
+		t.Errorf("izmijenjena dionica: verzija %s → %s, napomene %q", out.Version, nova.Version, nova.Notes)
 	}
 	if _, err := s.Pozovi(context.Background(), k, "read_section_rows", json.RawMessage(`{"section":"P.91.1","part":3}`), "test"); err == nil ||
 		!strings.Contains(err.Error(), "nema poddionicu 3") {
