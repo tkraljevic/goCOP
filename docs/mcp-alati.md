@@ -30,7 +30,7 @@ goCOP-u se može spojiti svaki program koji zna MCP, a takvih je danas
 mnogo. Dijele se u dvije skupine. Razlika je važna zbog podataka.
 
 **Programi kojima model radi na tvom računalu.** Pitanje, podaci iz
-goCOP-a i odgovor ne napuštaju računalo. Primjeri: LM Studio, Jan.
+goCOP-a i odgovor ne napuštaju računalo. Primjer: LM Studio.
 
 **Programi kojima model radi kod proizvođača, na internetu.** Ono što alat
 vrati iz goCOP-a ide na poslužitelj proizvođača modela. Primjeri za
