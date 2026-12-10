@@ -17,7 +17,7 @@ import (
 // upis”): niz ručnih očitanja jedne letve iz poruka motritelja ili
 // nadoknada zaostatka, najviše 50 u pozivu. Svakodnevni upis ide kroz
 // program. Očitanje se upisuje kroz isti servis kao obrazac ručnog
-// očitanja, s korisnikom ključa i izvorom „pomoćnik (MCP)”. Očitanje koje
+// očitanja, s korisnikom ključa i izvorom „pomoćnik preko MCP-a”. Očitanje koje
 // u istoj minuti već postoji preskače se, pa ponovljen poziv ništa ne
 // udvostruči. Ništa se ne briše.
 
@@ -226,10 +226,10 @@ func (iz IzvoriUpisa) procitajRucna(st *models.Station, u ulazRucnih) ([]RucnoJa
 		t = t.UTC().Truncate(time.Minute)
 		rd := models.Reading{StationID: st.ID.String(), MeasuredAt: t, LevelCm: r.Cm, Source: models.ReadingSourceManual}
 		if o := models.VrijemeIzvanRaspona(t, sad); o != nil {
-			return nil, upitaZbog(o, "Očitanje %d (%s): %v. Ništa nije upisano.", i+1, r.At, o)
+			return nil, upitaZbog(o, "Očitanje %d (%s): %s. Ništa nije upisano.", i+1, r.At, bezTocke(o))
 		}
 		if izvan := models.VrijednostiIzvanRaspona(rd, st.KotaNM); len(izvan) > 0 {
-			return nil, upitaZbog(izvan[0], "Očitanje %d (%s): %v. Ništa nije upisano.", i+1, r.At, izvan[0])
+			return nil, upitaZbog(izvan[0], "Očitanje %d (%s): %s. Ništa nije upisano.", i+1, r.At, bezTocke(izvan[0]))
 		}
 		if vidjena[t] {
 			return nil, upita("Vrijeme %s je dvaput u popisu. Ništa nije upisano; pošalji svako vrijeme jednom.", r.At)
@@ -330,10 +330,13 @@ func (iz IzvoriUpisa) upisiRucna(ctx context.Context, k Korisnik, oznaka string)
 		}
 		out.Added = append(out.Added, r)
 	}
-	out.Note = fmt.Sprintf("Upisano je %d %s na letvi %s, izvor pomoćnik (MCP).", len(out.Added),
+	out.Note = fmt.Sprintf("Upisano je %d %s na letvi %s, izvor pomoćnik preko MCP-a.", len(out.Added),
 		models.UzBrojHR(len(out.Added), "ručno očitanje", "ručna očitanja", "ručnih očitanja"), z.Letva.Name)
 	if out.Skipped > 0 {
 		out.Note += fmt.Sprintf(" %d je preskočeno jer je već bilo upisano.", out.Skipped)
 	}
 	return out, nil
 }
+
+// bezTocke: poruka greške bez točke na kraju, da se rečenica ne završi s dvije
+func bezTocke(err error) string { return strings.TrimSuffix(err.Error(), ".") }

@@ -94,7 +94,7 @@ func TestRecordManualReadings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(u.Added) != 1 || u.Skipped != 1 || !strings.Contains(u.Note, "pomoćnik (MCP)") || !strings.Contains(u.Note, "1 je preskočeno") {
+	if len(u.Added) != 1 || u.Skipped != 1 || !strings.Contains(u.Note, "pomoćnik preko MCP-a") || !strings.Contains(u.Note, "1 je preskočeno") {
 		t.Errorf("upis %+v", u)
 	}
 	var izvor, korisnikID, ocitao string
@@ -105,7 +105,7 @@ func TestRecordManualReadings(t *testing.T) {
 	if izvor != models.ReadingOriginPomocnik || korisnikID != k.User.ID.String() || ocitao != "Ivo Izmišljeni" {
 		t.Errorf("upisano: %s, %s, %s", izvor, korisnikID, ocitao)
 	}
-	if (models.Reading{Origin: izvor}).OriginLabel() != "pomoćnik (MCP)" {
+	if (models.Reading{Origin: izvor}).OriginLabel() != "pomoćnik preko MCP-a" {
 		t.Error("natpis izvora")
 	}
 	var trag string
@@ -192,7 +192,8 @@ func TestRecordManualReadingsOdbijenice(t *testing.T) {
 		{`{"proposal":"p-nepoznat","confirm":true}`, "ne vrijedi"},
 		{`{"station":"p-ravnica","confirm":true}`, "bez proposal"},
 	} {
-		if _, err := pozoviRucna[PrijedlogRucnihJa](t, s, admin, slucaj.ulaz); err == nil || !strings.Contains(err.Error(), slucaj.poruka) {
+		if _, err := pozoviRucna[PrijedlogRucnihJa](t, s, admin, slucaj.ulaz); err == nil || !strings.Contains(err.Error(), slucaj.poruka) ||
+			strings.Contains(err.Error(), "..") {
 			t.Errorf("%.80s: %v", slucaj.ulaz, err)
 		}
 	}

@@ -312,7 +312,7 @@ func (r Reading) OriginLabel() string {
 	case ReadingOriginArchive:
 		return "arhiva"
 	case ReadingOriginPomocnik:
-		return "pomoćnik (MCP)"
+		return "pomoćnik preko MCP-a"
 	case ReadingOriginGoCOP, "":
 		return ""
 	}
