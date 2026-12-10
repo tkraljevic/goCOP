@@ -104,10 +104,10 @@ func mjeriTockuSnowgrida(arhiva *sql.DB, t OborinskaTocka, sada, nacrt PostavkeS
 		m = &mjerePojasa{}
 		po[pojas] = m
 	}
-	if x, ima := izmjeriTocku(zalihaPoDanu(dani, sada), sg); ima {
+	if x, ima := izmjeriTocku(zalihaPoDanu(dani, sada.ZaTocku(t)), sg); ima {
 		m.sada = append(m.sada, x)
 	}
-	if x, ima := izmjeriTocku(zalihaPoDanu(dani, nacrt), sg); ima {
+	if x, ima := izmjeriTocku(zalihaPoDanu(dani, nacrt.ZaTocku(t)), sg); ima {
 		m.nacrt = append(m.nacrt, x)
 	}
 	return nil

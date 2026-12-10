@@ -85,7 +85,7 @@ func TestNacrtProbaIPrimjenaSnijega(t *testing.T) {
 	postavi(t, &CiljeviProbeSnijega, []string{"donja", "bez-kise", "nije-cilj"})
 	arhiva, baza := arhivaSnijega(t), otvoriProbnu(t, "p.db")
 
-	if z, ima, err := PrimijenjeneSnijega(baza); err != nil || ima || z.Postavke != ZadanePostavkeSnijega {
+	if z, ima, err := PrimijenjeneSnijega(baza); err != nil || ima || !z.Postavke.Jednake(ZadanePostavkeSnijega) {
 		t.Fatalf("bez retka vrijede zadane: %+v, %v, %v", z, ima, err)
 	}
 	promjena := PromjenaLetve{Kad: "25. 11. 2026. 10:00", Tko: "Iva Proba", Razlog: "proljeće je došlo ranije"}
@@ -116,11 +116,11 @@ func TestNacrtProbaIPrimjenaSnijega(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if PostavkeSnijegaURadu() != ZadanePostavkeSnijega || dnevniModeli.dan != "naučeno" {
+	if !PostavkeSnijegaURadu().Jednake(ZadanePostavkeSnijega) || dnevniModeli.dan != "naučeno" {
 		t.Errorf("proba ne smije dirati postavke u radu ni naučene modele: %+v, %q", PostavkeSnijegaURadu(), dnevniModeli.dan)
 	}
 	p := n.Proba
-	if p == nil || p.Primijenjene != ZadanePostavkeSnijega || len(p.Razdoblje) != 2 || len(p.Letve) != 1 || p.Natpisi[0] != NatpisSnjezneZime {
+	if p == nil || !p.Primijenjene.Jednake(ZadanePostavkeSnijega) || len(p.Razdoblje) != 2 || len(p.Letve) != 1 || p.Natpisi[0] != NatpisSnjezneZime {
 		t.Fatalf("proba: %+v", p)
 	}
 	l := p.Letve[0]
@@ -164,13 +164,13 @@ func TestNacrtProbaIPrimjenaSnijega(t *testing.T) {
 		t.Fatal(err)
 	}
 	z, ima, err := PrimijenjeneSnijega(baza)
-	if err != nil || !ima || z.Postavke != nove || !reflect.DeepEqual(z.Promjene, []PromjenaLetve{promjena}) || z.Zadnja() != promjena {
+	if err != nil || !ima || !z.Postavke.Jednake(nove) || !reflect.DeepEqual(z.Promjene, []PromjenaLetve{promjena}) || z.Zadnja() != promjena {
 		t.Errorf("primijenjeno: %+v, %v, %v", z, ima, err)
 	}
 	if _, ima, err := NacrtSnijegaIz(baza); err != nil || ima {
 		t.Error("nacrt se nakon primjene briše")
 	}
-	if PostavkeSnijegaURadu() != nove || dnevniModeli.dan != "" {
+	if !PostavkeSnijegaURadu().Jednake(nove) || dnevniModeli.dan != "" {
 		t.Errorf("primijenjene postavke vrijede odmah i bacaju naučene modele: %+v, %q", PostavkeSnijegaURadu(), dnevniModeli.dan)
 	}
 
@@ -184,7 +184,7 @@ func TestNacrtProbaIPrimjenaSnijega(t *testing.T) {
 	if _, ima, err := NacrtSnijegaIz(baza); err != nil || ima {
 		t.Error("odbačen nacrt ostao je")
 	}
-	if z, _, err := PrimijenjeneSnijega(baza); err != nil || z.Postavke != nove {
+	if z, _, err := PrimijenjeneSnijega(baza); err != nil || !z.Postavke.Jednake(nove) {
 		t.Errorf("odbacivanje nacrta promijenilo je primijenjeno: %+v", z)
 	}
 }
@@ -233,7 +233,7 @@ func TestPostavkeSnijegaPutujuSModelom(t *testing.T) {
 		t.Fatal(err)
 	}
 	OsvjeziDnevnuPostavu(primatelj)
-	if want := (PostavkeSnijega{Ukljucen: false, Topljenje: 2, Prag: 1}); PostavkeSnijegaURadu() != want {
+	if want := (PostavkeSnijega{Ukljucen: false, Topljenje: 2, Prag: 1}); !PostavkeSnijegaURadu().Jednake(want) {
 		t.Errorf("primatelj računa s %+v, želim %+v", PostavkeSnijegaURadu(), want)
 	}
 }
@@ -261,7 +261,7 @@ func TestPokvarenePostavkeSnijega(t *testing.T) {
 	if _, err := baza.Exec(`INSERT INTO model_postavke (kljuc, sadrzaj) VALUES ('snijeg', '{"postavke":{"ukljucen":true,"topljenje":99}}')`); err != nil {
 		t.Fatal(err)
 	}
-	if err := UcitajPostavkeSnijega(baza); !porukaIma(err, "brzina topljenja") || PostavkeSnijegaURadu() != ZadanePostavkeSnijega {
+	if err := UcitajPostavkeSnijega(baza); !porukaIma(err, "brzina topljenja") || !PostavkeSnijegaURadu().Jednake(ZadanePostavkeSnijega) {
 		t.Errorf("pokvaren redak: %v, %+v", err, PostavkeSnijegaURadu())
 	}
 	if _, err := baza.Exec(`UPDATE model_postavke SET sadrzaj = 'nije json'`); err != nil {
@@ -367,13 +367,13 @@ func TestCitanjePostavkiSnijega(t *testing.T) {
 	if _, err := baza.Exec(`DROP TABLE model_postavke; CREATE TABLE model_postavke (kljuc TEXT)`); err != nil {
 		t.Fatal(err)
 	}
-	if z, ima, err := PrimijenjeneSnijega(baza); err == nil || ima || z.Postavke != ZadanePostavkeSnijega {
+	if z, ima, err := PrimijenjeneSnijega(baza); err == nil || ima || !z.Postavke.Jednake(ZadanePostavkeSnijega) {
 		t.Errorf("tablica krivog oblika: %+v, %v, %v", z, ima, err)
 	}
 	if _, err := baza.Exec(`DROP TABLE model_postavke`); err != nil {
 		t.Fatal(err)
 	}
-	if z, ima, err := PrimijenjeneSnijega(baza); err != nil || ima || z.Postavke != ZadanePostavkeSnijega {
+	if z, ima, err := PrimijenjeneSnijega(baza); err != nil || ima || !z.Postavke.Jednake(ZadanePostavkeSnijega) {
 		t.Errorf("baza bez tablice: %+v, %v, %v", z, ima, err)
 	}
 	if z := (ZapisSnijega{}); z.Zadnja() != (PromjenaLetve{}) {
