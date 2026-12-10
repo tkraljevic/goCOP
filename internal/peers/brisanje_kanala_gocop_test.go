@@ -163,7 +163,7 @@ func TestBrisanjeKanalaSvakeVrste(t *testing.T) {
 		prebroji(t, n, `SELECT count(*) FROM prijave WHERE id = 'p-3'`) != 1 {
 		t.Error("prijave: obrisano krivo područje ili ništa")
 	}
-	if c, _ := n.rec.CountByChannel(ctxRub); c["dnevnici/16/2026"]+c["vodocuvarski/16/2026"]+c["prijave/16/2026"] != 0 || c["dnevnici/3/2026"] != 1 {
+	if c := knjiga(t, n); c["dnevnici/16/2026"]+c["vodocuvarski/16/2026"]+c["prijave/16/2026"] != 0 || c["dnevnici/3/2026"] != 1 {
 		t.Errorf("knjiga nakon brisanja: %v", c)
 	}
 
@@ -172,7 +172,7 @@ func TestBrisanjeKanalaSvakeVrste(t *testing.T) {
 	if _, err := n.svc.PurgeChannel(ctxRub, "vodostaji/16/2026"); err == nil || !strings.Contains(err.Error(), "nepoznata vrsta kanala") {
 		t.Errorf("nepoznata vrsta: %v", err)
 	}
-	if c, _ := n.rec.CountByChannel(ctxRub); c["vodostaji/16/2026"] != 1 {
+	if c := knjiga(t, n); c["vodostaji/16/2026"] != 1 {
 		t.Error("knjiga kanala nepoznate vrste je obrisana")
 	}
 }
@@ -274,7 +274,7 @@ func TestBrisanjeKanalaKadUpisPadne(t *testing.T) {
 		if prebroji(t, n, p.povrsina) != 1 {
 			t.Errorf("%s: površina je obrisana", p.kanal)
 		}
-		if c, _ := n.rec.CountByChannel(ctxRub); c[p.kanal] != 1 {
+		if c := knjiga(t, n); c[p.kanal] != 1 {
 			t.Errorf("%s: knjiga kanala %v", p.kanal, c)
 		}
 	}
@@ -289,7 +289,11 @@ func TestKanalSamoSDokumentimaSeDaObrisati(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = sp.Zatvori() })
+	t.Cleanup(func() {
+		if err := sp.Zatvori(); err != nil {
+			t.Error(err)
+		}
+	})
 	n.svc.SetSpremiste(sp)
 	kanal := "prijave/16/2026"
 	tudji := []byte("%PDF-1.4 prijava Pere Perića")
@@ -325,7 +329,11 @@ func TestPaketArhiveNijeNaPopisuKanala(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = sp.Zatvori() })
+	t.Cleanup(func() {
+		if err := sp.Zatvori(); err != nil {
+			t.Error(err)
+		}
+	})
 	n.svc.SetSpremiste(sp)
 	for _, u := range []struct{ vrsta, podaci, kanal string }{
 		{"application/vnd.gocop.arhiva", "izmišljeni paket letve Primjerovo, cijela povijest", "arhiva/16/0"},
@@ -346,6 +354,16 @@ func TestPaketArhiveNijeNaPopisuKanala(t *testing.T) {
 	if za, err := n.svc.ChannelsFor(ctxRub, "", 16, 0); err != nil || strings.Join(za, ",") != "prijave/16/2026" {
 		t.Errorf("kanali BP 16 za izvoz: %v %v", za, err)
 	}
+}
+
+// knjiga je broj verzija po kanalu u knjizi čvora
+func knjiga(t *testing.T, n *node) map[string]int {
+	t.Helper()
+	c, err := n.rec.CountByChannel(ctxRub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
 }
 
 // obrisiKanal briše kanal i provjerava da je pregled prije brisanja rekao
