@@ -34,17 +34,18 @@ goCOP-a i odgovor ne napuštaju računalo. Primjer: LM Studio.
 
 **Programi kojima model radi kod proizvođača, na internetu.** Ono što alat
 vrati iz goCOP-a ide na poslužitelj proizvođača modela. Primjer za
-razgovor: goose. Primjeri za programere: OpenCode,
-Codex, Claude Code, Gemini CLI, Google Antigravity, Cursor i VS Code s
-Copilotom.
+razgovor: goose. Primjeri za programere: OpenCode, Codex, Claude Code,
+Gemini CLI, Google Antigravity, Cursor i VS Code s Copilotom.
 
 Neki programi znaju oboje. OpenCode i goose, na primjer, mogu raditi i s
 modelom na tvom računalu.
 
-Programi koji MCP spajaju preko poslužitelja proizvođača, kao Claude i
-ChatGPT kao aplikacije, do goCOP-a ne dolaze. goCOP prima pitanja samo s
-ovog računala, iz lokalne mreže i preko Tailscalea. Za goCOP koristi
-program koji se spaja izravno s tvog računala.
+Neki programi spajaju MCP preko poslužitelja proizvođača, a ne s tvog
+računala. Takvi do goCOP-a ne dolaze, jer goCOP prima pitanja samo s ovog
+računala, iz lokalne mreže i preko Tailscalea. Tako je s razgovorom u
+Claudeu i u ChatGPT-u kad se goCOP doda kao konektor. Claude Code, i kao
+kartica Code u Claude aplikaciji, te Codex spajaju se izravno s tvog
+računala i rade.
 
 Za vodostaje, protoke i druge podatke koji nisu javni koristi program s
 modelom na svom računalu. Ako koristiš model na internetu, proizvođač
