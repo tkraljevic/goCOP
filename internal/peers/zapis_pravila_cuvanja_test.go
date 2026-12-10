@@ -20,10 +20,14 @@ import (
 // mjeseci s jednom letvom, pa proširenje na 24 mjeseca s dvije letve u
 // sljedećoj transakciji rupa. Tuđe verzije su u zajedničkom kanalu, u
 // ocitanja/16/2024, u dnevnici/16/2024 i u OCITANJA/1/2024 (velikim
-// slovima), a jedna je vlastita. Danas prvi korak bira kanale s LIKE, pa
-// uzme i kanal s velikim slovima. Očekivano je prepisano iz ispisa koda
-// prije N05; pravilo čuvanja u N05 seli u goCOP-ov paket, a prvi korak
-// dobiva drukčiji izbor kanala, i ovaj test pokazuje svaku razliku.
+// slovima), a jedna je vlastita. Očekivano je prepisano iz ispisa koda
+// prije N05; pravilo čuvanja u N05 seli u goCOP-ov paket, a ovaj test
+// pokazuje svaku razliku.
+//
+// namjerno promijenjeno: N05-PR18. Prvi korak bira kanale kao i ostatak
+// ograde (kanalOcitanja), pa kanal OCITANJA/1/2024 s velikim slovima više
+// ne dobije redak. Prije je birao s LIKE, koji ne razlikuje velika i mala
+// slova.
 func TestZapisPravilaCuvanjaStalan(t *testing.T) {
 	ctx := context.Background()
 	put := filepath.Join(t.TempDir(), "gocop.db")
@@ -85,12 +89,10 @@ func TestZapisPravilaCuvanjaStalan(t *testing.T) {
 == 12 mjeseci, jedna letva
 12|["station:letva-b"]|2025-10-15T08:00:00Z|2026-10-15 08:00:00 +0000 UTC|text
 ured-osijek|||0190a000-0000-7000-8000-000000000301|||NULL|null
-ured-osijek|OCITANJA/1/2024||0190a000-0000-7000-8000-000000000305|||NULL|null
 ured-osijek|ocitanja/16/2024||0190a000-0000-7000-8000-000000000303|||NULL|null
 == 24 mjeseca, dvije letve
 24|["station:letva-b","station:letva-a"]|2024-10-15T09:30:00Z|2026-10-15 09:30:00 +0000 UTC|text
 ured-osijek|||||0190a000-0000-7000-8000-000000000301|2026-10-15 09:30:00 +0000 UTC|text
-ured-osijek|OCITANJA/1/2024||||0190a000-0000-7000-8000-000000000305|2026-10-15 09:30:00 +0000 UTC|text
 ured-osijek|ocitanja/16/2024||||0190a000-0000-7000-8000-000000000303|2026-10-15 09:30:00 +0000 UTC|text
 `
 	if b.String() != ocekivano {

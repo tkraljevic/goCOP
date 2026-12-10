@@ -255,6 +255,7 @@ func TestRupeUTransakcijiGreske(t *testing.T) {
 	}{
 		{"pravilo se ne čita", 0, func(t *testing.T, s *Service) { pokvariTablicu(t, s, "rupe_pravilo") }},
 		{"prvi korak", 12, func(t *testing.T, s *Service) { kvarUpisa(t, s, "INSERT", "rupe_knjige", "") }},
+		{"prvi korak ne čita knjigu", 12, func(t *testing.T, s *Service) { pokvariTablicu(t, s, "record_versions") }},
 		{"proširenje", 0, func(t *testing.T, s *Service) {
 			upisiPravilo12(t, s)
 			if _, err := s.db.Exec(`INSERT INTO rupe_knjige (node_id, channel, odbijeno_od, odbijeno_do) VALUES ('ured', '', '', 'a')`); err != nil {
