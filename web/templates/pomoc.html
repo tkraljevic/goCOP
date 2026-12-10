@@ -5715,9 +5715,17 @@
       <a href="#users-potvrda-adrese">Adresa za PIN izvan domene</a>.</p>
 
     <h3 id="profil-pomocnik">Ključevi za pomoćnika</h3>
-    <p>Ključ za pomoćnika dopušta programu s modelom, npr. LM Studiju ili Claudeu, da čita goCOP u
-      tvoje ime i samo s tvojim pravima. Pomoćnik ništa ne sprema. Odjeljak <em>Ključevi za
+    <p>Ključ za pomoćnika dopušta programu s modelom, npr. LM Studiju ili Claude Codeu, da čita goCOP u
+      tvoje ime i samo s tvojim pravima. Novi ključ samo čita dok na njemu ne uključiš upis.
+      Odjeljak <em>Ključevi za
       pomoćnika</em> na profilu je kad je pomoćnik na ovom računalu pokrenut.</p>
+    <p><strong>Na koje se računalo spajaš.</strong> Ne treba ti vlastita instalacija goCOP-a: dovoljno je
+      da si u istoj lokalnoj mreži kao računalo na kojem goCOP radi, npr. u uredu. Program s modelom
+      radi na tvom računalu i spaja se na goCOP tog računala. Ključ izradi baš na tom računalu: otvori
+      njegov goCOP u pregledniku, prijavi se i otvori Profil. Ključ izrađen na jednom računalu ne radi
+      na drugom.</p>
+    <p><strong>Izvana ne radi.</strong> Od kuće ili s terena preko interneta pomoćnik do goCOP-a ne
+      dolazi. Iznimka je Tailscale, ako ga je administrator uključio.</p>
     <ol>
       <li>Upiši <em>Ime ključa</em>, po kojem ćeš znati gdje se koristi, npr. „LM Studio na
         laptopu”.</li>
@@ -5725,7 +5733,13 @@
       <li>Klikni <em>Kopiraj ključ</em> i upiši ga u program s modelom. Ključ se prikaže samo
         jednom; goCOP pamti samo njegov sažetak.</li>
     </ol>
-    <p>Ključ vrijedi samo na ovom računalu i samo iz lokalne mreže. Izgubljen ključ opozovi gumbom
+    <p><strong>U programu s modelom</strong> upiši adresu kojom si u pregledniku otvorio goCOP, s
+      nastavkom <code>/mcp</code>, npr. <code>http://ime-racunala/mcp</code>, i ključ. Gdje se to upisuje,
+      ovisi o programu; administrator ima primjer u uputama za instalaciju.</p>
+    <p><strong>Upis.</strong> Uz novi ključ piše „samo čita”. Gumbom <em>Uključi upis</em> uz ključ
+      program s modelom dobiva i alate za upis, ali upisuje samo ono što bi ti smio upisati i u
+      programu, i tek kad potvrdiš prijedlog. <em>Isključi upis</em> vraća ključ na čitanje.</p>
+    <p>Izgubljen ključ opozovi gumbom
       <em>Opozovi</em> i izradi novi. Opozvan ključ odmah prestaje raditi.</p>
     <p><strong>Privremena lozinka.</strong> Dok se privremena lozinka ne promijeni, odjeljak je
       zaključan i piše da se otvara nakon promjene lozinke. Tuđim očima se ključevi ne vide i ne
