@@ -514,12 +514,20 @@ function addTerritory(btn) {
   for (const c of checked) push({county_id: cid, municipality_id: mid, settlement_id: parseInt(c.value)}, c.dataset.name + ' (' + muniLabel.replace(/^(Grad|Općina)\s+/, '') + ', ' + zup + ')');
   el.dataset.territories = JSON.stringify(tr); el.querySelectorAll('[data-role=settlements] input').forEach(i => i.checked = false); renderChips(el);
 }
+// zatecenaVrsta: vrsta stacionaže koju je objekt ili nasip imao pri
+// otvaranju obrasca. Ista kao vrsta poddionice prati poddionicu, kao i
+// prije; prazna ostaje prazna, jer spremanje ne dopisuje vrstu koju nitko
+// nije upisao.
+function zatecenaVrsta(row, p) {
+  const k = row.dataset.kind !== undefined ? row.dataset.kind : row.dataset.waterKind;
+  return k && k === row.dataset.partKind ? p.stationing_kind : (k || '');
+}
 function addEmbankment(btn, e) {
   const el = partOf(btn); e = e || {}; const row = document.getElementById('tpl-emb').content.firstElementChild.cloneNode(true);
   row.querySelector('[data-field=name]').value = e.name || ''; row.querySelector('[data-field=structure_id]').value = e.structure_id || '';
   row.querySelector('[data-field=water_from]').value = e.water_from != null ? kmText(e.water_from) : ''; row.querySelector('[data-field=water_to]').value = e.water_to != null ? kmText(e.water_to) : '';
   row.querySelector('[data-field=emb_from]').value = e.emb_from != null ? kmText(e.emb_from) : ''; row.querySelector('[data-field=emb_to]').value = e.emb_to != null ? kmText(e.emb_to) : '';
-  row.querySelector('[data-field=length_km]').value = e.length_km != null ? num(e.length_km) : ''; row.dataset.waterKind = e.water_kind || ''; row.dataset.data = e.data || ''; row.dataset.protected = e.protected_text || '';
+  row.querySelector('[data-field=length_km]').value = e.length_km != null ? num(e.length_km) : ''; row.dataset.waterKind = e.water_kind || ''; row.dataset.partKind = el.querySelector('[data-field=stationing_kind]').value; row.dataset.data = e.data || ''; row.dataset.protected = e.protected_text || '';
   row.querySelector('[data-field=ugrozeno_poddionice]').checked = !!e.ugrozeno_poddionice;
   el.querySelector('[data-role=emb-rows]').appendChild(row); fillEmbankmentChoices(row); renderChips(el);
 }
@@ -592,6 +600,7 @@ function addObject(btn, o, poslije) {
   const kindOdstupa = o.stationing_kind && !/^[a-z]+/i.test(text) && o.stationing_kind !== partKind;
   row.querySelector('[data-field=bank]').value = bank;
   row.querySelector('[data-field=stationing_kind]').value = kindOdstupa ? o.stationing_kind : '';
+  row.dataset.kind = o.stationing_kind || ''; row.dataset.partKind = partKind;
   row.querySelector('[data-role=obj-extra]').hidden = !(novi || bankOdstupa || kindOdstupa);
   // „Dodaj objekt ispod” umeće redak odmah ispod svojega; redoslijed je onaj iz plana
   if (poslije) poslije.after(row); else el.querySelector('[data-role=obj-rows]').appendChild(row);
@@ -700,7 +709,7 @@ function collectParts() {
     for (const row of el.querySelectorAll('.emb-row')) {
       const g = f => row.querySelector('[data-field=' + f + ']').value.trim(); const name = g('name'); if (!name) continue;
       const known = EMBANKMENTS.find(x => x.name === name);
-      const e = { name: name, structure_id: known ? known.id : (g('structure_id') || ''), water_kind: row.dataset.waterKind || p.stationing_kind, data: row.dataset.data || '', protected_text: row.dataset.protected || '' };
+      const e = { name: name, structure_id: known ? known.id : (g('structure_id') || ''), water_kind: zatecenaVrsta(row, p), data: row.dataset.data || '', protected_text: row.dataset.protected || '' };
       const wf = kmOf(g('water_from')), wt = kmOf(g('water_to')), ef = kmOf(g('emb_from')), et = kmOf(g('emb_to')), lk = kmOf(g('length_km'));
       if (row.querySelector('[data-field=ugrozeno_poddionice]').checked) e.ugrozeno_poddionice = true;
       if (wf !== null) e.water_from = wf; if (wt !== null) e.water_to = wt; if (ef !== null) e.emb_from = ef; if (et !== null) e.emb_to = et; if (lk !== null) e.length_km = lk;
@@ -718,8 +727,9 @@ function collectParts() {
         o.new_record = { registry: veza === '__nova_voda__' ? 'voda' : 'objekt', kind: g('novi_vrsta'), name: nn };
       }
       const st = kmOf(g('stationing_text')); if (st !== null) o.stationing = st;
-      // vrsta stacionaže: iz zapisa ("rkm 1428+010"), inače kao poddionica
-      const m = /^([a-z]+)\s/i.exec(o.stationing_text); if (!o.stationing_kind) o.stationing_kind = m ? m[1].toLowerCase() : p.stationing_kind;
+      // vrsta stacionaže: upisana u retku, iz zapisa ("rkm 1428+010") ili
+      // zatečena; inače ostaje prazna, a prikaz uzima vrstu poddionice
+      const m = /^([a-z]+)\s/i.exec(o.stationing_text); if (!o.stationing_kind) o.stationing_kind = m ? m[1].toLowerCase() : zatecenaVrsta(row, p);
       if (o.stationing_text && o.stationing_kind && !/^[a-z]/.test(o.stationing_text)) o.stationing_text = o.stationing_kind + ' ' + o.stationing_text;
       p.objects.push(o);
     }

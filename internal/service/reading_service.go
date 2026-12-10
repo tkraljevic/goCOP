@@ -539,6 +539,19 @@ func (s *ReadingService) Delete(ctx context.Context, perms *models.UserPermissio
 	return existing, s.repo.ObrisiKao(ctx, id, obrisao)
 }
 
+// podrucjaPracenja su sva branjena područja upisana u praćenje letava i
+// objekata; po njima se zna treba li registar područja (sektoriPodrucja)
+func podrucjaPracenja(stations []models.Station, structures []models.Structure) []int {
+	var out []int
+	for _, st := range stations {
+		out = append(out, st.PratePodrucja...)
+	}
+	for _, o := range structures {
+		out = append(out, o.PratePodrucja...)
+	}
+	return out
+}
+
 // Overview slaže pregled svih letvi sa zadnjim očitanjem, promjenom i fazom.
 // Letve bez ijednog očitanja dolaze s Count 0 — pozivatelj bira hoće li ih pokazati.
 func (s *ReadingService) Overview(ctx context.Context) ([]models.GaugeSummary, error) {
@@ -562,14 +575,16 @@ func (s *ReadingService) Overview(ctx context.Context) ([]models.GaugeSummary, e
 	if err != nil {
 		return nil, err
 	}
+	sektorPodrucja := s.sektoriPodrucja(podrucjaPracenja(stations, structures))
 	var out []models.GaugeSummary
 	for i := range stations {
 		st := stations[i]
 		g := models.GaugeSummary{
 			Key: "station:" + st.ID.String(), Name: st.Name, URL: "/readings/station/" + st.ID.String(),
 			NewURL: "/readings/new?station=" + st.ID.String(), StationID: st.ID.String(), Kind: "POSTAJA",
-			SectorIDs: stationSectors[st.ID.String()], AreaIDs: stationAreas[st.ID.String()],
 		}
+		g.SektoriDionica = stationSectors[st.ID.String()]
+		g.SectorIDs, g.AreaIDs = st.Pracenje().Mjesta(g.SektoriDionica, stationAreas[st.ID.String()], sektorPodrucja)
 		g.Sub = strings.TrimSpace(strings.Trim(st.Watercourse+" · "+st.Stationing, " ·"))
 		g.Voda = strings.TrimSpace(st.Watercourse)
 		fill(&g, latest, counts)
@@ -595,6 +610,7 @@ func (s *ReadingService) Overview(ctx context.Context) ([]models.GaugeSummary, e
 			StructureID: st.ID.String(), SectorID: st.SectorID, AreaID: st.AreaID, Kind: st.Kind,
 			SamoNavodnjava: st.SamoNavodnjava(),
 		}
+		g.SectorIDs, g.AreaIDs = st.Pracenje().Mjesta([]string{st.SectorID}, []int{st.AreaID}, sektorPodrucja)
 		if st.AreaName != "" {
 			g.Sub += " · BP " + fmt.Sprint(st.AreaID)
 		}

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -73,7 +74,9 @@ func logged(dir, path, name string, args ...string) error {
 	cmd.Dir = dir
 	cmd.Stdout = f
 	cmd.Stderr = f
+	stani := javljajTrajanje(os.Stdout, name, path, razmakJavljanja)
 	runErr := cmd.Run()
+	stani()
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		// prekinuta naredba sama ne kaže zašto je stala; bez ovoga zapis
 		// testova samo naglo završi, a izvještaj kaže „Tests FAIL”
@@ -85,6 +88,36 @@ func logged(dir, path, name string, args ...string) error {
 		return fmt.Errorf("%s: %w (log: %s)", name, runErr, path)
 	}
 	return closeErr
+}
+
+// razmakJavljanja je koliko često dugi korak javi da još radi. Bez toga se
+// iz ispisa ne vidi stoji li quality ili čeka testove: 9. 12. 2026. vrtio se
+// dva sata, a nije se znalo na čemu.
+var razmakJavljanja = 10 * time.Minute
+
+// javljajTrajanje svakih razmak minuta ispiše u w koliko naredba već radi i
+// gdje je njezin zapis. Vraćena funkcija zaustavi javljanje.
+func javljajTrajanje(w io.Writer, name, path string, razmak time.Duration) func() {
+	pocetak := time.Now()
+	gotovo := make(chan struct{})
+	zaustavljeno := make(chan struct{})
+	go func() {
+		defer close(zaustavljeno)
+		t := time.NewTicker(razmak)
+		defer t.Stop()
+		for {
+			select {
+			case <-gotovo:
+				return
+			case <-t.C:
+				fmt.Fprintf(w, "  … %s radi već %s (zapis: %s)\n", name, time.Since(pocetak).Round(time.Second), path)
+			}
+		}
+	}()
+	return func() {
+		close(gotovo)
+		<-zaustavljeno
+	}
 }
 
 func normalize(o options) (options, error) {

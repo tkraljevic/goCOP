@@ -174,15 +174,20 @@ func (h *DashboardHandler) vodostaji(ctx context.Context, perms *models.UserPerm
 	return karticaVodostaja(letve, prije, sad)
 }
 
-// letveSektora su letve koje pripadaju sektoru ili ih sektor prati
+// letveSektora su letve koje pripadaju sektoru ili ih sektor prati: prvo
+// letve na dionicama sektora i objekti sektora, zatim letve koje sektor samo
+// prati (Mohács, Bratislava...). Unutar svake skupine poredak ostaje.
 func letveSektora(letve []models.GaugeSummary, sektor string) []models.GaugeSummary {
-	var out []models.GaugeSummary
+	var svoje, prati []models.GaugeSummary
 	for _, g := range letve {
-		if g.SectorID == sektor || slices.Contains(g.SectorIDs, sektor) {
-			out = append(out, g)
+		switch {
+		case g.SectorID == sektor || slices.Contains(g.SektoriDionica, sektor):
+			svoje = append(svoje, g)
+		case slices.Contains(g.SectorIDs, sektor):
+			prati = append(prati, g)
 		}
 	}
-	return out
+	return append(svoje, prati...)
 }
 
 // karticaVodostaja slaže letve iznad praga (Odluke (31. 10. 2026.), državna

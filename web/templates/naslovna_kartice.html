@@ -77,6 +77,7 @@
       <span class="kisa-redak-glava"><span class="kisa-redak-ime">{{$r.Naziv}}</span>{{with $r.Rijetko}}<span class="badge {{$r.Klasa}}">{{.}}</span>{{end}}</span>
       {{if $r.Dijelovi}}<span class="kisa-traka" role="img" aria-label="{{$r.Opis}}">{{range $r.Dijelovi}}<span class="kisa-traka-dio{{if .Ocekivano}} ocekivano{{end}}" style="left: {{.Lijevo}}%; width: {{.Sirina}}%" title="{{.Naslov}}"></span>{{end}}{{range $r.Crtice}}<span class="kisa-traka-crtica {{.Klasa}}" style="left: {{.Lijevo}}%" title="{{.Naslov}}"></span>{{end}}</span>{{end}}
       <span class="kisa-redak-palo">{{$r.Palo}}</span>
+      {{with $r.Zadrzano}}<span class="kisa-redak-sporedno">{{.}}</span>{{end}}
       {{with $r.Ocekivano}}<span class="kisa-redak-sporedno">{{.}}</span>{{end}}
       {{with $r.Porast}}<span class="kisa-redak-sporedno">{{.}}</span>{{end}}
     </a>

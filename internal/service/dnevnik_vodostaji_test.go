@@ -40,7 +40,9 @@ func TestVodostajiListaKadSeSatPomice(t *testing.T) {
 		}
 	}
 	j := &models.Journal{Gauges: "primjerovo"}
-	sat := func(g int, m time.Month, d, h, min int) time.Time { return time.Date(g, m, d, h, min, 0, 0, models.Zagreb) }
+	sat := func(g int, m time.Month, d, h, min int) time.Time {
+		return time.Date(g, m, d, h, min, 0, 0, models.Zagreb)
+	}
 
 	// 25. 10. 2026. ima 25 sati: očitanje iz 23:30 je zadnje tog dana
 	upisi(sat(2026, time.October, 25, 10, 0), 100)

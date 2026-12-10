@@ -80,7 +80,7 @@ func runTests(o options, r *report) error {
 // tudjiBezRacea
 func argumentiTestova(profil string, paketi []string) []string {
 	a := append([]string{"test", "-race"}, raceIznimke()...)
-	a = append(a, "-covermode=atomic", "-coverprofile="+profil, "-count=1", "-timeout="+rokPaketa)
+	a = append(a, "-covermode=atomic", "-coverprofile="+profil, "-count=1", "-timeout="+rokTestova())
 	return append(a, paketi...)
 }
 
@@ -152,6 +152,23 @@ func argumentiPunogRacea(paketi []string) []string {
 // internal/peers i internal/repository trajali 3517 i 3575 s, minutu ispod
 // roka od 60 minuta, pa su ga testovi rupa u nizu (G4b) prešli.
 const rokPaketa = "120m"
+
+// rokPaketaNaMacu je rok jednog testnog paketa kad quality radi lokalno.
+// 9. 12. 2026. prognoza.test zapeo je u qualityju (race, atomski coverage,
+// svi paketi usporedo i drugi quality na Macu) i dva sata držao mjesto, a
+// sam prolazi za 4–6 minuta. Kad rok istekne, go test ispiše stogove svih
+// gorutina u tests.log i završi, pa se vidi koji test stoji.
+const rokPaketaNaMacu = "25m"
+
+// rokTestova je rok jednog paketa u provjeri kvalitete: na GitHubu
+// rokPaketa, jer je stroj CI-ja višestruko sporiji, a lokalno
+// rokPaketaNaMacu.
+func rokTestova() string {
+	if os.Getenv("GITHUB_ACTIONS") == "true" {
+		return rokPaketa
+	}
+	return rokPaketaNaMacu
+}
 
 // sazetakPada su retci zapisa testova koji kažu što je palo (test, panika,
 // istek roka, utrka), da se vide u ispisu i kad zapis nije priložen
