@@ -111,7 +111,7 @@ func AlatiRegistara(iz IzvoriRegistara) []Alat {
 		iz.Sat = time.Now
 	}
 	return []Alat{alatListSections(iz), alatGetSection(iz), alatListStructures(iz), alatGetStructure(iz),
-		alatGetDefenseStatus(iz), alatListEvents(iz), alatListWatercourses(iz), alatListAreas(iz)}
+		alatGetDefenseStatus(iz), alatListEvents(iz), alatListWatercourses(iz), alatListAreas(iz), alatCheckCompleteness(iz)}
 }
 
 // vidiModul: korisnik ima modul u izborniku
