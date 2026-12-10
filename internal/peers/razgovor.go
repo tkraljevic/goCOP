@@ -14,10 +14,12 @@ package peers
 //	sadržaj  obje daju što od traženoga imaju
 //	kraj     obje potvrde koliko su upisale
 //
-// Obje uloge šalju iste poruke, osim u dva slučaja. Prvi je kad druga
+// Obje uloge šalju iste poruke, osim u tri slučaja. Prvi je kad druga
 // strana umjesto želja pošalje kraj: to radi stariji čvor bez sadržaja i
 // pozivatelj kojem je upis zauzet, i razgovor je tada gotov bez sadržaja.
-// Drugi je kad je upis zauzet ovom čvoru (zavrsiZauzet).
+// Drugi je kad je upis zauzet ovom čvoru (zavrsiZauzet). Treći je poruka
+// druge strane s previše elemenata: ovaj čvor odgovori odbijenicom i
+// prekine razgovor (prevelika).
 //
 // Poruke, njihov redoslijed, povrat na svakom izlazu i greške zaključava
 // razgovor_tijek_test.go za obje uloge. Redoslijed čitanja baze test ne
