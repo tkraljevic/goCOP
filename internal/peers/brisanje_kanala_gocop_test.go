@@ -173,7 +173,7 @@ func TestBrisanjeKanalaSvakeVrste(t *testing.T) {
 
 	// kanal nepoznate vrste se ne briše
 	tudjaVerzija(t, n, "vodostaji/16/2026", "probni", "x")
-	if _, err := n.svc.PurgeChannel(ctxRub, "vodostaji/16/2026"); err == nil || !strings.Contains(err.Error(), "nepoznata vrsta kanala") {
+	if _, err := n.svc.PurgeChannel(ctxRub, "vodostaji/16/2026"); err == nil || !strings.Contains(err.Error(), "ti se podaci s ovog računala ne brišu") {
 		t.Errorf("nepoznata vrsta: %v", err)
 	}
 	if c := knjiga(t, n); c["vodostaji/16/2026"] != 1 {

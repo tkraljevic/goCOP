@@ -35,6 +35,10 @@ const (
 	// KodBezTailscalea: veza je stigla na Tailscale adresu čvora kojem je
 	// Tailscale u razmjeni isključen; pozivatelj zove sljedeću adresu
 	KodBezTailscalea KodRazloga = 0x0107
+	// KodPrevelikaPoruka: poruka razgovora ima popis ili mapu s više
+	// elemenata nego što ih ispravan pošiljatelj šalje (ErrPreviseElemenata),
+	// pa je primatelj odbija i prekida razgovor
+	KodPrevelikaPoruka KodRazloga = 0x0108
 )
 
 // Odbijenica je poruka kojom čvor odbija razmjenu: kod za program, razlog
