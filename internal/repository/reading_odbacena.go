@@ -186,8 +186,9 @@ func zabiljeziOdbacenu(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, o 
 			return false, err
 		}
 	}
-	res, err := tx.ExecContext(ctx, `INSERT INTO odbacena_ocitanja (id, letva, kad, polje, izvor, opis, zabiljezeno)
-		VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`, o.ID, o.Letva, o.Kad, o.Polje, o.Izvor, o.Opis, o.Zabiljezeno)
+	res, err := tx.ExecContext(ctx, `INSERT INTO odbacena_ocitanja (id, letva, kad, polje, izvor, opis, zabiljezeno, vrijednost, ispravak, ocitanje)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`, o.ID, o.Letva, o.Kad, o.Polje, o.Izvor, o.Opis, o.Zabiljezeno,
+		o.Vrijednost, o.Ispravak, o.Ocitanje)
 	if err != nil {
 		return false, err
 	}
@@ -261,11 +262,11 @@ func (r *ReadingRepository) SazetakOdbacenih(ctx context.Context, letva string) 
 	stupac, id := stupacLetve(letva)
 	err := r.db.QueryRowContext(ctx, `WITH o AS (
 			SELECT kad, polje, izvor, opis, zabiljezeno FROM odbacena_ocitanja
-			WHERE letva = ? AND polje <> ? AND NOT (polje = ? AND EXISTS (
+			WHERE letva = ? AND polje NOT IN (?, ?, ?) AND NOT (polje = ? AND EXISTS (
 				SELECT 1 FROM readings WHERE `+stupac+` = ? AND measured_at = odbacena_ocitanja.kad)))
 		SELECT (SELECT COUNT(*) FROM o), (SELECT COUNT(*) FROM o WHERE polje = ?), kad, polje, izvor, opis
 		FROM o ORDER BY kad DESC, zabiljezeno DESC LIMIT 1`,
-		letva, models.PoljeKvar, models.PoljeVrijeme, id, models.PoljeSkok).
+		letva, models.PoljeKvar, models.PoljeIspravakVodostaja, models.PoljeIspravakProtoka, models.PoljeVrijeme, id, models.PoljeSkok).
 		Scan(&s.Broj, &s.Skokova, &s.Zadnja.Kad, &s.Zadnja.Polje, &s.Zadnja.Izvor, &s.Zadnja.Opis)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
@@ -284,10 +285,11 @@ func upsertOdbacena(ctx context.Context, tx *sql.Tx, payload []byte) error {
 	if err := json.Unmarshal(payload, &o); err != nil {
 		return err
 	}
-	_, err := tx.ExecContext(ctx, `INSERT INTO odbacena_ocitanja (id, letva, kad, polje, izvor, opis, zabiljezeno)
-		VALUES (?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT(letva, kad, polje, izvor) DO UPDATE SET id = excluded.id, opis = excluded.opis, zabiljezeno = excluded.zabiljezeno`,
-		o.ID, o.Letva, o.Kad.UTC(), o.Polje, o.Izvor, o.Opis, o.Zabiljezeno.UTC())
+	_, err := tx.ExecContext(ctx, `INSERT INTO odbacena_ocitanja (id, letva, kad, polje, izvor, opis, zabiljezeno, vrijednost, ispravak, ocitanje)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(letva, kad, polje, izvor) DO UPDATE SET id = excluded.id, opis = excluded.opis, zabiljezeno = excluded.zabiljezeno,
+			vrijednost = excluded.vrijednost, ispravak = excluded.ispravak, ocitanje = excluded.ocitanje`,
+		o.ID, o.Letva, o.Kad.UTC(), o.Polje, o.Izvor, o.Opis, o.Zabiljezeno.UTC(), o.Vrijednost, o.Ispravak, o.Ocitanje)
 	return err
 }
 

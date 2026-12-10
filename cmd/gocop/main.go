@@ -1041,7 +1041,7 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 		prijave: prijaveGresaka,
 		upis: pomocnik.IzvoriUpisa{Letve: stationService, Vode: watercourseService, Uredjivanje: stationService,
 			VodaLetve: watercourseService, Tok: watercourseService, Dnevnici: journalService, Ustroj: orgService,
-			Ocitanja: readingService}}, punaVerzija())
+			Ocitanja: readingService, Ispravak: readingRepo, Podrijetla: podrijetlaPreuzetih()}}, punaVerzija())
 	defer pomocnikCvora.Zatvori() //nolint:errcheck // sjemenke.db se slaže iznova pri svakom pokretanju
 	server.SetPomocnik(pomocnikCvora.Web())
 	javniUvoznik.Preuzima = func() bool { return peersService.TrenutneUloge().Preuzima }
