@@ -33,9 +33,14 @@ var (
 
 // Korisnik je djelatnik u čije ime alat radi, kao prijava na webu
 // (service.SessionView): račun i njegove ovlasti.
+//
+// Upis i KljucID postavlja samo /mcp, iz osobnog ključa s uključenim
+// upisom; Letvica ih nikad ne postavlja, pa alate za upis ne vidi.
 type Korisnik struct {
-	User  *models.User
-	Perms *models.UserPermissions
+	User    *models.User
+	Perms   *models.UserPermissions
+	Upis    bool
+	KljucID string
 }
 
 // provjeri traži uključen račun s ovlastima istog računa
@@ -54,12 +59,14 @@ func (k Korisnik) provjeri() error {
 type Izvedba func(ctx context.Context, k Korisnik, ulaz json.RawMessage) (any, error)
 
 // Alat je jedan alat sloja: ime na engleskom (kao u planu treninga), opis
-// na hrvatskom, modul iz models.Modules ili Uvijek, JSON shema ulaza.
+// na hrvatskom, modul iz models.Modules ili Uvijek, JSON shema ulaza. Alat
+// ili samo čita (SamoCita) ili upisuje (Upis), nikad oboje ni nijedno.
 type Alat struct {
 	Ime      string
 	Opis     string
 	Modul    string
 	SamoCita bool
+	Upis     bool
 	Ulaz     json.RawMessage
 	Izvedi   Izvedba
 }
@@ -131,14 +138,14 @@ func (s *Servis) dodaj(a *Alat) error {
 	return nil
 }
 
-// provjeriAlat: ime, opis, izvedba, poznat modul, valjana shema; u fazi
-// pregleda svaki alat samo čita
+// provjeriAlat: ime, opis, izvedba, poznat modul, valjana shema; alat
+// izričito samo čita ili izričito upisuje
 func provjeriAlat(a *Alat) error {
 	if a.Ime == "" || a.Opis == "" || a.Izvedi == nil {
 		return fmt.Errorf("alat %q nema ime, opis ili izvedbu", a.Ime)
 	}
-	if !a.SamoCita {
-		return fmt.Errorf("alat %s: u fazi pregleda alati samo čitaju", a.Ime)
+	if a.SamoCita == a.Upis {
+		return fmt.Errorf("alat %s: mora ili samo čitati ili upisivati", a.Ime)
 	}
 	if !json.Valid(a.Ulaz) {
 		return fmt.Errorf("alat %s: shema ulaza nije valjan JSON", a.Ime)
@@ -160,7 +167,7 @@ func (s *Servis) SviAlati() []Alat {
 }
 
 // Alati su alati koje korisnik vidi: Uvijek i alati modula iz njegova
-// izbornika, redom popisa
+// izbornika, redom popisa; alate za upis samo s ključem koji smije upisivati
 func (s *Servis) Alati(ctx context.Context, k Korisnik) ([]Alat, error) {
 	v, err := s.vidljivo(ctx, k)
 	if err != nil {
@@ -168,7 +175,7 @@ func (s *Servis) Alati(ctx context.Context, k Korisnik) ([]Alat, error) {
 	}
 	var out []Alat
 	for _, a := range s.alati {
-		if vidi(v, a.Modul) {
+		if vidi(v, a.Modul) && (!a.Upis || k.Upis) {
 			out = append(out, a)
 		}
 	}
@@ -190,12 +197,21 @@ func vidi(v models.Visibility, modul string) bool {
 }
 
 // Pozovi izvodi alat u ime korisnika i zapisuje poziv. Izvor je odakle je
-// poziv došao (npr. mcp, pomocnik).
+// poziv došao (npr. mcp, pomocnik). Alat za upis radi samo s izvorom mcp,
+// pa ga Letvica ne može izvesti ni kad bi ga netko pozvao po imenu. Kad
+// je išta upisano, i kad upis stane na pola, u zapis poziva ide ono što je
+// upisano (TragUpisa), ne ulaz.
 func (s *Servis) Pozovi(ctx context.Context, k Korisnik, ime string, ulaz json.RawMessage, izvor string) (any, error) {
 	pocetak := s.sat()
+	if izvor != IzvorMCP {
+		k.Upis = false
+	}
 	rez, err := s.izvediNajdulje(ctx, k, ime, ulaz)
 	err = porukaGreske(ime, err)
 	p := noviPoziv(k, ime, ulaz, izvor, pocetak, s.sat().Sub(pocetak), err)
+	if t, ok := rez.(TragUpisa); ok && t.Trag() != "" {
+		p.Ulaz = skrati(t.Trag())
+	}
 	if zerr := s.zapis.Zapisi(ctx, p); zerr != nil {
 		log.Printf("pomoćnik: poziv alata %s nije zapisan: %v", ime, zerr)
 	}
@@ -228,6 +244,10 @@ func (s *Servis) izvedi(ctx context.Context, k Korisnik, ime string, ulaz json.R
 	if !vidi(v, a.Modul) {
 		return nil, upitaZbog(ErrAlatNedostupan, "Korisnik ne vidi modul %s, pa alat %s za njega ne radi. "+
 			"Reci mu to; isti podatak ne traži drugim alatom.", models.ModuleLabel(a.Modul), ime)
+	}
+	if a.Upis && !k.Upis {
+		return nil, upitaZbog(ErrAlatNedostupan, "Ključ kojim radiš nema uključen upis, pa ništa nije upisano. "+
+			"Upis se uključuje u Profilu, uz ključ. Reci to korisniku i ne pokušavaj upisati drugim putem.")
 	}
 	if err := provjeriUlaz(a, ulaz); err != nil {
 		return nil, err

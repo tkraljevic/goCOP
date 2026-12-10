@@ -9,6 +9,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -41,6 +42,19 @@ const uputaPosluzitelja = "goCOP je program za obranu od poplava. Radiš u ime k
 	"whoami. Kako se nešto radi u programu traži alatom " +
 	"search_knowledge ili učitaj prompt kako-raditi-s-gocopom. Podatke uvijek čitaj alatima i navedi izvor. " +
 	"Vremena u alatima su naše vrijeme (Europe/Zagreb)."
+
+// uputaUpisa ide uz uputu poslužitelja kad ključ smije upisivati
+const uputaUpisa = " Ovaj ključ smije i upisivati, samo alatima za upis. Alat za upis prvo vraća prijedlog i ništa " +
+	"ne mijenja. Pokaži korisniku prijedlog i pitaj ga; tek kad izričito potvrdi, pozovi isti alat s oznakom " +
+	"prijedloga i confirm=true. Nikad ne potvrđuj sam i ne upisuj ništa što korisnik nije tražio."
+
+// uputaZa je uputa poslužitelja za korisnika
+func uputaZa(k Korisnik) string {
+	if k.Upis {
+		return strings.Replace(uputaPosluzitelja, "; sve samo čitaš.", ".", 1) + uputaUpisa
+	}
+	return uputaPosluzitelja
+}
 
 // Upute su sjemenke koje MCP nudi kao prompts (Znanje)
 type Upute interface {
@@ -140,7 +154,7 @@ func (m *MCP) posluzitelj(ctx context.Context, k Korisnik) (*mcp.Server, error) 
 		return nil, err
 	}
 	srv := mcp.NewServer(&mcp.Implementation{Name: "goCOP", Version: m.izdanje},
-		&mcp.ServerOptions{Instructions: uputaPosluzitelja})
+		&mcp.ServerOptions{Instructions: uputaZa(k)})
 	vidljivi := map[string]bool{}
 	for _, a := range alati {
 		vidljivi[a.Ime] = true
@@ -153,10 +167,12 @@ func (m *MCP) posluzitelj(ctx context.Context, k Korisnik) (*mcp.Server, error) 
 	return srv, nil
 }
 
-// alatMCP je alat kako ga vidi program s modelom
+// alatMCP je alat kako ga vidi program s modelom. Alat za upis ništa ne
+// briše, a ponovljen upis istih podataka ništa ne udvostruči.
 func alatMCP(a Alat) *mcp.Tool {
+	nista := false
 	return &mcp.Tool{Name: a.Ime, Description: a.Opis, InputSchema: a.Ulaz,
-		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: a.SamoCita, IdempotentHint: a.SamoCita}}
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: a.SamoCita, IdempotentHint: true, DestructiveHint: &nista}}
 }
 
 // izvedba alata za korisnika
