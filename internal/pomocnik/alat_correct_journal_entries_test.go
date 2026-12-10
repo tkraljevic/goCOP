@@ -321,3 +321,19 @@ func TestIspravakBriseSatIPodrucje(t *testing.T) {
 		t.Error("područje riječima")
 	}
 }
+
+// Bilješka potvrde: kad nije ispravljeno ništa, kaže to izravno
+func TestBiljeskaIspravka(t *testing.T) {
+	for _, s := range []struct {
+		ispravljeno, preskoceno int
+		treba                   string
+	}{
+		{0, 3, "Ništa nije ispravljeno u dnevniku D: nijedan ispravak nije prošao provjeru, razlozi su u skipped."},
+		{2, 0, "Ispravljeno je 2 polja u dnevniku D; prijašnje čitanje ostaje u knjizi verzija."},
+		{1, 1, "Ispravljeno je 1 polje u dnevniku D; prijašnje čitanje ostaje u knjizi verzija. 1 se preskače; razlozi su u skipped."},
+	} {
+		if got := biljeskaIspravka("D", s.ispravljeno, s.preskoceno); got != s.treba {
+			t.Errorf("%d/%d: %q", s.ispravljeno, s.preskoceno, got)
+		}
+	}
+}

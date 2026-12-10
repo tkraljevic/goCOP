@@ -431,12 +431,22 @@ func (iz IzvoriUpisa) upisiIspravke(ctx context.Context, k Korisnik, oznaka stri
 		upisano[e.Number] = true
 	}
 	out.Applied = ispravciZapisa(upis, upisano)
-	out.Note = fmt.Sprintf("Ispravljeno je %d %s u dnevniku %s; prijašnje čitanje ostaje u knjizi verzija.", len(out.Applied),
-		models.UzBrojHR(len(out.Applied), "polje", "polja", "polja"), p.j.DisplayTitle())
-	if len(preskok) > 0 {
-		out.Note += fmt.Sprintf(" %d se preskače; razlozi su u skipped.", len(preskok))
-	}
+	out.Note = biljeskaIspravka(p.j.DisplayTitle(), len(out.Applied), len(preskok))
 	return out, nil
+}
+
+// biljeskaIspravka kaže koliko je polja ispravljeno i koliko preskočeno;
+// kad nije ispravljeno ništa, kaže to izravno
+func biljeskaIspravka(dnevnik string, ispravljeno, preskoceno int) string {
+	if ispravljeno == 0 {
+		return fmt.Sprintf("Ništa nije ispravljeno u dnevniku %s: nijedan ispravak nije prošao provjeru, razlozi su u skipped.", dnevnik)
+	}
+	out := fmt.Sprintf("Ispravljeno je %d %s u dnevniku %s; prijašnje čitanje ostaje u knjizi verzija.", ispravljeno,
+		models.UzBrojHR(ispravljeno, "polje", "polja", "polja"), dnevnik)
+	if preskoceno > 0 {
+		out += fmt.Sprintf(" %d se preskače; razlozi su u skipped.", preskoceno)
+	}
+	return out
 }
 
 // ispravciZapisa su ispravci zapisa koji su upisani
