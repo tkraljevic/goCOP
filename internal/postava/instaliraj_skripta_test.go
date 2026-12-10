@@ -347,7 +347,8 @@ func TestInstalirajPortWeba(t *testing.T) {
 			if got := strings.TrimSpace(string(b)); got != s.want {
 				t.Errorf("port_weba = %q, a treba %q", got, s.want)
 			}
-			if z, _ := os.ReadFile(filepath.Join(zapisi, "izvan.txt")); len(z) > 0 {
+			z, _ := os.ReadFile(filepath.Join(zapisi, "izvan.txt")) // nema datoteke: ništa nije pisano izvan runusera
+			if len(z) > 0 {
 				t.Errorf("izvan runusera: %s", z)
 			}
 		})
