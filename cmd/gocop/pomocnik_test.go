@@ -50,7 +50,7 @@ func TestPokreniPomocnika(t *testing.T) {
 		"get_forecast,get_forecasts_summary,compare_forecasts,get_rain,get_snow,get_ice,"+
 		"list_sections,get_section,read_section_rows,list_structures,get_structure,get_defense_status,list_events,list_watercourses,list_areas,check_completeness,"+
 		"get_history,get_longitudinal_profile,search_regulations,get_regulation_part,get_regulation_history,get_node_status,"+
-		"list_bug_reports,update_station,set_watercourse_line,correct_station_readings" {
+		"list_bug_reports,update_station,set_watercourse_line,correct_journal_entries,record_manual_readings,correct_station_readings" {
 		t.Errorf("alati na čvoru: %v", imena)
 	}
 	if _, ok := zadnjeIzdanjeServera(&web.Server{})(); ok {

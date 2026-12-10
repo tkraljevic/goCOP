@@ -95,10 +95,16 @@ func SektorIzAdrese(adresa string) int {
 	return n
 }
 
-// dopuniProtokom pridružuje protok vodostajima po trenutku. Trenutak koji
-// vodostaj nema ne dodaje se: protok bez vodostaja nije očitanje letve nego
-// pola podatka.
+// dopuniProtokom pridružuje protok s javne stranice Hrvatskih voda
+// vodostajima po trenutku
 func dopuniProtokom(vodostaji, protoci []Redak) []Redak {
+	return dopuniProtokomIz(vodostaji, protoci, "preračunat iz vodostaja krivuljom službe, s javne stranice")
+}
+
+// dopuniProtokomIz pridružuje protok vodostajima po trenutku. Trenutak koji
+// vodostaj nema ne dodaje se: protok bez vodostaja nije očitanje letve nego
+// pola podatka. Biljeska kaže odakle je protok.
+func dopuniProtokomIz(vodostaji, protoci []Redak, biljeska string) []Redak {
 	if len(protoci) == 0 {
 		return vodostaji
 	}
@@ -115,7 +121,7 @@ func dopuniProtokom(vodostaji, protoci []Redak) []Redak {
 			// protok, uvijek. Bez te oznake bi se poslije čitao kao mjerenje
 			// jednako vrijedno onome s elektrane ili s krila.
 			vodostaji[i].FlowMetoda = models.FlowMethodKrivulja
-			vodostaji[i].FlowBiljeska = "preračunat iz vodostaja krivuljom službe, s javne stranice"
+			vodostaji[i].FlowBiljeska = biljeska
 		}
 	}
 	return vodostaji

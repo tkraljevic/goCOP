@@ -34,8 +34,8 @@ type LetvaIspravkaJa struct {
 	Examples        []PrimjerIspravkaJa `json:"examples,omitempty"`
 }
 
-// PrijedlogIspravkaJa je prijedlog ispravka; ništa još nije upisano
-type PrijedlogIspravkaJa struct {
+// PrijedlogIspravkaOcitanjaJa je prijedlog ispravka; ništa još nije upisano
+type PrijedlogIspravkaOcitanjaJa struct {
 	Proposal  string            `json:"proposal,omitempty"`
 	ExpiresAt *time.Time        `json:"expires_at,omitempty"`
 	Action    string            `json:"action"`
@@ -54,8 +54,8 @@ type BrojLetveJa struct {
 	Count int    `json:"count"`
 }
 
-// UpisIspravkaJa je izvršen ispravak
-type UpisIspravkaJa struct {
+// UpisIspravkaOcitanjaJa je izvršen ispravak
+type UpisIspravkaOcitanjaJa struct {
 	Action     string        `json:"action"`
 	Quantity   string        `json:"quantity"`
 	Correction string        `json:"correction"`
@@ -66,7 +66,7 @@ type UpisIspravkaJa struct {
 
 // Trag je ono što ide u zapis poziva: radnja, veličina, oznaka i broj po
 // letvi, bez vrijednosti; prazno kad ništa nije upisano
-func (u *UpisIspravkaJa) Trag() string {
+func (u *UpisIspravkaOcitanjaJa) Trag() string {
 	if u == nil || u.Total == 0 {
 		return ""
 	}
@@ -175,7 +175,7 @@ func rasporediPrimjere(svi []PrimjerIspravkaJa) []PrimjerIspravkaJa {
 }
 
 // predloziIspravak slaže prijedlog i pamti ga do potvrde
-func (iz IzvoriUpisa) predloziIspravak(ctx context.Context, k Korisnik, u ulazIspravkaOcitanja) (*PrijedlogIspravkaJa, error) {
+func (iz IzvoriUpisa) predloziIspravak(ctx context.Context, k Korisnik, u ulazIspravkaOcitanja) (*PrijedlogIspravkaOcitanjaJa, error) {
 	z, err := iz.zahtjevIzUlaza(ctx, u, iz.Prijedlozi.sat())
 	if err != nil {
 		return nil, err
@@ -185,7 +185,7 @@ func (iz IzvoriUpisa) predloziIspravak(ctx context.Context, k Korisnik, u ulazIs
 		return nil, err
 	}
 	p.ulaz = u
-	out := &PrijedlogIspravkaJa{Action: u.Action, Quantity: u.Quantity, From: z.isp.Od.In(models.Zagreb),
+	out := &PrijedlogIspravkaOcitanjaJa{Action: u.Action, Quantity: u.Quantity, From: z.isp.Od.In(models.Zagreb),
 		To: z.isp.Do.In(models.Zagreb), Total: p.ukupno(), Stations: letve, Warnings: upozorenjaIspravka(z, letve)}
 	switch {
 	case out.Total == 0:
@@ -228,7 +228,7 @@ func upozorenjaIspravka(z zahtjevIspravka, letve []LetvaIspravkaJa) []string {
 
 // upisiIspravak upisuje potvrđen prijedlog. Plan se slaže iznova: ako se
 // očitanja u međuvremenu promijenila, ništa se ne upisuje.
-func (iz IzvoriUpisa) upisiIspravak(ctx context.Context, k Korisnik, oznaka string) (*UpisIspravkaJa, error) {
+func (iz IzvoriUpisa) upisiIspravak(ctx context.Context, k Korisnik, oznaka string) (*UpisIspravkaOcitanjaJa, error) {
 	oznaka = strings.TrimSpace(oznaka)
 	podaci, err := iz.Prijedlozi.Uzmi(k, imeIspravkaOcitanja, oznaka)
 	if err != nil {
@@ -263,8 +263,8 @@ func zastarioIspravak() error {
 }
 
 // upisIspravkaJa je odgovor nakon upisa: broj po letvi i kako se vraća
-func upisIspravkaJa(p planIspravka, oznaka string) *UpisIspravkaJa {
-	out := &UpisIspravkaJa{Action: p.ulaz.Action, Quantity: p.ulaz.Quantity, Correction: oznaka, Total: p.ukupno()}
+func upisIspravkaJa(p planIspravka, oznaka string) *UpisIspravkaOcitanjaJa {
+	out := &UpisIspravkaOcitanjaJa{Action: p.ulaz.Action, Quantity: p.ulaz.Quantity, Correction: oznaka, Total: p.ukupno()}
 	broj := map[string]int{}
 	for _, s := range p.stavke {
 		broj[s.Letva]++
