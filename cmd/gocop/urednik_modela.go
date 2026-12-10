@@ -291,6 +291,9 @@ func (u *urednikModela) tockeRegistra() ([]prognoza.OborinskaTocka, error) {
 	if err != nil {
 		return nil, fmt.Errorf("kišomjeri iz registra: %w", err)
 	}
+	if err := prognoza.PojasiTocaka(u.ocitanja, tocke); err != nil {
+		return nil, fmt.Errorf("pojasi kišomjera iz registra: %w", err)
+	}
 	return tocke, nil
 }
 

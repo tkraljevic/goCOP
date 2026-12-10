@@ -251,12 +251,26 @@ func (r *razvrstano) dodaj(v ledger.Version, zasto error) {
 	}
 }
 
+// najvisePreskocenih je koliko različitih primljenih neispravnih verzija
+// ovaj proces pamti i zapiše u dnevnik. Bez granice je član mreže svakom
+// razmjenom mogao dodati milijune (delta s elementima {"entity":"…"}),
+// pa su memorija i dnevnik rasli do ponovnog pokretanja.
+const najvisePreskocenih = 10000
+
 // zabiljeziPreskocenu zapiše u dnevnik primljenu neispravnu verziju, jednom
-// po verziji
+// po verziji, a kad ih je zapisano najvisePreskocenih, jednom javi da
+// dalje ne zapisuje
 func (s *Service) zabiljeziPreskocenu(put string, v ledger.Version, zasto error) {
+	if s.brojPreskocenih.Load() >= najvisePreskocenih {
+		return
+	}
 	kljuc := v.NodeID + "|" + v.VersionID + "|" + v.Entity + "|" + v.EntityID
-	if _, bilo := s.preskocene.LoadOrStore(kljuc, struct{}{}); !bilo {
-		log.Printf("%s: primljena verzija %.80q (entitet %.80q, zapis %.80q, autor %.80q) %v i ne upisuje se", put, v.VersionID, v.Entity, v.EntityID, v.NodeID, zasto)
+	if _, bilo := s.preskocene.LoadOrStore(kljuc, struct{}{}); bilo {
+		return
+	}
+	log.Printf("%s: primljena verzija %.80q (entitet %.80q, zapis %.80q, autor %.80q) %v i ne upisuje se", put, v.VersionID, v.Entity, v.EntityID, v.NodeID, zasto)
+	if s.brojPreskocenih.Add(1) == najvisePreskocenih {
+		log.Printf("%s: zapisano je %d neispravnih primljenih verzija; ostale se do ponovnog pokretanja ne zapisuju", put, najvisePreskocenih)
 	}
 }
 
