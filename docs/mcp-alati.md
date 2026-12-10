@@ -33,8 +33,8 @@ mnogo. Dijele se u dvije skupine. Razlika je važna zbog podataka.
 goCOP-a i odgovor ne napuštaju računalo. Primjer: LM Studio.
 
 **Programi kojima model radi kod proizvođača, na internetu.** Ono što alat
-vrati iz goCOP-a ide na poslužitelj proizvođača modela. Primjeri za
-razgovor: Claude (aplikacija) i goose. Primjeri za programere: OpenCode,
+vrati iz goCOP-a ide na poslužitelj proizvođača modela. Primjer za
+razgovor: goose. Primjeri za programere: OpenCode,
 Codex, Claude Code, Gemini CLI, Google Antigravity, Cursor i VS Code s
 Copilotom.
 
