@@ -117,30 +117,65 @@ type ovjeraAkta struct {
 // idu redom kojim su se prvi put pojavile. Potpisi poništenja i zamjene
 // pokrivaju kod ovjere, pa vrijede i na spojenom aktu.
 func sPonistenjemIZamjenama(v ledger.Version, povijest []ledger.Version) ledger.Version {
-	var akt map[string]json.RawMessage
-	var izabrana ovjeraAkta
-	if v.Archived || json.Unmarshal(v.Payload, &akt) != nil || json.Unmarshal(v.Payload, &izabrana) != nil ||
-		izabrana.Status != models.AktOvjeren {
+	akt, izabrana, ok := ovjereniAkt(v)
+	if !ok {
 		return v
 	}
-	storno := izabrana.Storno
-	var zamjene []json.RawMessage
+	storno, zamjene := izIsteOvjere(izabrana, povijest)
+	if !dopuniAkt(akt, izabrana, storno, zamjene) {
+		return v
+	}
+	if p, err := json.Marshal(akt); err == nil {
+		v.Payload = p
+	}
+	return v
+}
+
+// ovjereniAkt je sadržaj verzije v po poljima i ono što nosi o ovjeri;
+// ok je samo za ovjeren akt koji nije obrisan
+func ovjereniAkt(v ledger.Version) (akt map[string]json.RawMessage, o ovjeraAkta, ok bool) {
+	ok = !v.Archived && json.Unmarshal(v.Payload, &akt) == nil && json.Unmarshal(v.Payload, &o) == nil &&
+		o.Status == models.AktOvjeren
+	return akt, o, ok
+}
+
+// izIsteOvjere skuplja iz povijesti iste ovjere poništenje i zamjene skena:
+// najnovije poništenje kad ga izabrana nema, i svaku zamjenu jednom, redom
+// kojim se prvi put pojavila
+func izIsteOvjere(izabrana ovjeraAkta, povijest []ledger.Version) (storno json.RawMessage, zamjene []json.RawMessage) {
+	storno = izabrana.Storno
 	vidjena := map[string]bool{}
 	for i := len(povijest) - 1; i >= 0; i-- { // od najstarije
-		var x ovjeraAkta
-		if json.Unmarshal(povijest[i].Payload, &x) != nil || x.Status != models.AktOvjeren || x.OvjeraKod != izabrana.OvjeraKod {
-			continue
-		}
-		if !ponisten(izabrana.Storno) && ponisten(x.Storno) {
-			storno = x.Storno
-		}
-		for _, z := range x.Zamjene {
-			if k := kljucZamjene(z); !vidjena[k] {
-				vidjena[k] = true
-				zamjene = append(zamjene, z)
+		if x, ok := istaOvjera(povijest[i], izabrana.OvjeraKod); ok {
+			if !ponisten(izabrana.Storno) && ponisten(x.Storno) {
+				storno = x.Storno
 			}
+			zamjene = dodajZamjene(zamjene, vidjena, x.Zamjene)
 		}
 	}
+	return storno, zamjene
+}
+
+// istaOvjera je ono što verzija nosi o ovjeri, kad je to ovjera s kodom kod
+func istaOvjera(v ledger.Version, kod string) (x ovjeraAkta, ok bool) {
+	ok = json.Unmarshal(v.Payload, &x) == nil && x.Status == models.AktOvjeren && x.OvjeraKod == kod
+	return x, ok
+}
+
+// dodajZamjene dodaje zamjene koje još nisu viđene
+func dodajZamjene(zamjene []json.RawMessage, vidjena map[string]bool, nove []json.RawMessage) []json.RawMessage {
+	for _, z := range nove {
+		if k := kljucZamjene(z); !vidjena[k] {
+			vidjena[k] = true
+			zamjene = append(zamjene, z)
+		}
+	}
+	return zamjene
+}
+
+// dopuniAkt upisuje u akt poništenje i zamjene koje izabrana verzija ne
+// nosi; javlja je li nešto upisano
+func dopuniAkt(akt map[string]json.RawMessage, izabrana ovjeraAkta, storno json.RawMessage, zamjene []json.RawMessage) bool {
 	spojeno := false
 	if ponisten(storno) && !ponisten(izabrana.Storno) {
 		akt["storno"], spojeno = storno, true
@@ -150,15 +185,7 @@ func sPonistenjemIZamjenama(v ledger.Version, povijest []ledger.Version) ledger.
 			akt["zamjene_skena"], spojeno = p, true
 		}
 	}
-	if !spojeno {
-		return v
-	}
-	p, err := json.Marshal(akt)
-	if err != nil {
-		return v
-	}
-	v.Payload = p
-	return v
+	return spojeno
 }
 
 // ponisten javlja nosi li polje storno poništenje

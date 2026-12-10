@@ -197,3 +197,14 @@ func TestPonistenjeIZamjenaSkenaSDvaRacunala(t *testing.T) {
 		}
 	}
 }
+
+// Zamjene skena razlikuju se po starom i novom skenu; zapis koji nije
+// zamjena razlikuje se po cijelom sadržaju
+func TestKljucZamjene(t *testing.T) {
+	if k := kljucZamjene(json.RawMessage(`{"stari_sazetak":"aa11","novi_sazetak":"bb22","razlog":"nečitko"}`)); k != "aa11|bb22" {
+		t.Errorf("zamjena: %q", k)
+	}
+	if k := kljucZamjene(json.RawMessage(`"nešto drugo"`)); k != `"nešto drugo"` {
+		t.Errorf("zapis koji nije zamjena: %q", k)
+	}
+}
