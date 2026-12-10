@@ -88,11 +88,11 @@ func kvarCitanjaRupa(t *testing.T, s *Service) {
 
 func TestPraviloSada(t *testing.T) {
 	s := rubniCvor(t, "laptop-drugi")
-	if p := s.praviloSada(); p.mjeseci != 0 || p.pracene != nil || !p.rub.IsZero() {
+	if p := kaoPraviloCuvanja(s.praviloRupa().sada()); p.mjeseci != 0 || p.pracene != nil || !p.rub.IsZero() {
 		t.Errorf("bez pravila: %+v", p)
 	}
 	postaviPravilo(s, 12, "station:a")
-	if p := s.praviloSada(); p.mjeseci != 12 || len(p.pracene) != 1 || !p.rub.Equal(stalnoVrijeme.AddDate(-1, 0, 0)) {
+	if p := kaoPraviloCuvanja(s.praviloRupa().sada()); p.mjeseci != 12 || len(p.pracene) != 1 || !p.rub.Equal(stalnoVrijeme.AddDate(-1, 0, 0)) {
 		t.Errorf("12 mjeseci: %+v", p)
 	}
 }
@@ -235,13 +235,13 @@ func TestPodOgradom(t *testing.T) {
 	s.PostaviPraviloPrihvata(func() (int, []string) { narastaj.Store(2); return 24, []string{"station:a"} })
 	p := promjenaRupa{ograda: stanjeOgrade{narastaj: 1, rub: stalnoVrijeme}, kljucevi: map[string]promjenaKljuca{kljucUreda: {odbijeno: r("a", "b")}}}
 	got := s.podOgradom(p)
-	if got.sada.mjeseci != 24 || len(got.sada.pracene) != 1 || !got.sada.rub.Equal(stalnoVrijeme) ||
+	if sada := kaoPraviloCuvanja(got.sada); sada.mjeseci != 24 || len(sada.pracene) != 1 || !sada.rub.Equal(stalnoVrijeme) ||
 		got.kljucevi[kljucUreda].uTrazi != r("a", "b") || !got.kljucevi[kljucUreda].odbijeno.prazan() {
 		t.Errorf("pravilo promijenjeno pri čitanju: %+v", got)
 	}
 	s.PostaviPraviloPrihvata(func() (int, []string) { return 24, nil })
 	p.ograda.narastaj = 2
-	if got := s.podOgradom(p); got.kljucevi[kljucUreda].odbijeno != r("a", "b") || got.sada.mjeseci != 24 {
+	if got := s.podOgradom(p); got.kljucevi[kljucUreda].odbijeno != r("a", "b") || kaoPraviloCuvanja(got.sada).mjeseci != 24 {
 		t.Errorf("isto pravilo: %+v", got)
 	}
 }

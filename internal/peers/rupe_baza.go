@@ -8,7 +8,6 @@ package peers
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -18,24 +17,6 @@ import (
 
 	"gocop/internal/ledger"
 )
-
-// PostaviPraviloPrihvata daje razmjeni pravilo čuvanja (u programu
-// repository.PraviloCuvanjaOcitanja): koliko mjeseci tuđih očitanja
-// računalo prima i koje letve prati u cijelosti. Po njemu razmjena vidi da
-// je pravilo prošireno, pa traži ono što je dotad odbijala. Bez njega je
-// pravilo bez ograde (0 mjeseci).
-func (s *Service) PostaviPraviloPrihvata(fn func() (mjeseci int, pracene []string)) {
-	s.praviloPrihvata = fn
-}
-
-// praviloSada je pravilo čuvanja sada, s rubom ograde (ogradaSada)
-func (s *Service) praviloSada() praviloCuvanja {
-	p := praviloCuvanja{rub: s.ogradaSada().rub}
-	if s.praviloPrihvata != nil {
-		p.mjeseci, p.pracene = s.praviloPrihvata()
-	}
-	return p
-}
 
 // upitnik je ono iz čega se zapis rupa čita: baza ili transakcija
 type upitnik interface {
@@ -47,13 +28,14 @@ type upitnik interface {
 // rupeMijenja, pravilo, rupe. Granicu knjige razgovor je pročitao prije
 // toga. Kad se išta ne da pročitati, ne jamči se ni za što.
 func (s *Service) pocetakRupa(ctx context.Context) pocetakRupa {
-	p := pocetakRupa{ja: s.node.ID, broj: s.rupeMijenja.Load()}
-	staro, zapisano, errPravila := citajPravilo(ctx, s.db)
+	pravilo := s.praviloRupa()
+	p := pocetakRupa{ja: s.node.ID, broj: s.rupeMijenja.Load(), podOgradom: pravilo.podOgradom}
+	staro, zapisano, errPravila := pravilo.procitaj(ctx, s.db)
 	kljucevi, errRupa := citajRupe(ctx, s.db)
-	sada := s.praviloSada()
-	sire := zapisano && siriOd(staro, sada)
+	sada := pravilo.sada()
+	sire := zapisano && sada.prosirenoOd(staro)
 	p.poznato = errPravila == nil && errRupa == nil
-	p.virtualno = !zapisano && sada.mjeseci > 0
+	p.virtualno = !zapisano && sada.ograduje()
 	p.zapisati = sire || p.virtualno
 	p.kljucevi = sirenjem(kljucevi, sire)
 	return p
@@ -102,37 +84,6 @@ func citajRupu(ctx context.Context, q upitnik, k string) (rupaKljuca, error) {
 	return rk, err
 }
 
-// citajPravilo pročita pravilo pod kojim su rupe zapisane; zapisano je
-// false dok jednokratni korak nije napravljen
-func citajPravilo(ctx context.Context, q upitnik) (p praviloCuvanja, zapisano bool, err error) {
-	var pracene, rub string
-	err = q.QueryRowContext(ctx, `SELECT mjeseci, pracene, rub FROM rupe_pravilo WHERE id = 1`).Scan(&p.mjeseci, &pracene, &rub)
-	if errors.Is(err, sql.ErrNoRows) {
-		return praviloCuvanja{}, false, nil
-	}
-	if err != nil {
-		return praviloCuvanja{}, false, err
-	}
-	p.rub, err = procitajRub(rub)
-	return p, true, errors.Join(err, json.Unmarshal([]byte(pracene), &p.pracene))
-}
-
-// procitajRub je rub ograde iz zapisa pravila; prazno je bez ruba
-func procitajRub(rub string) (time.Time, error) {
-	if rub == "" {
-		return time.Time{}, nil
-	}
-	return time.Parse(time.RFC3339, rub)
-}
-
-// zapisRuba je rub ograde kako ide u zapis pravila
-func zapisRuba(rub time.Time) string {
-	if rub.IsZero() {
-		return ""
-	}
-	return rub.UTC().Format(time.RFC3339)
-}
-
 // promijeniRupe promijeni zapis rupa pod bravom upisa, u jednoj
 // transakciji: uskladi pravilo, pa svaki ključ iz promjene. Kad je ijedan
 // raspon za koji ovo računalo ne jamči narastao, nakon transakcije digne
@@ -162,7 +113,7 @@ func (s *Service) promijeniRupe(ctx context.Context, p *promjenaRupa, korak kora
 // proširiti i dok razgovor ili uvoz čeka bravu, a šire pravilo može prije
 // zapisati i drugi razgovor, pa usporedba sa spremljenim nije dovoljna.
 func (s *Service) podOgradom(p promjenaRupa) promjenaRupa {
-	p.sada = s.praviloSada()
+	p.sada = s.praviloRupa().sada()
 	return p.uzOgradu(s.ogradaSada())
 }
 
@@ -189,20 +140,21 @@ func (s *Service) javiRast(naraslo bool, err error) {
 // (prviKorak), a uz prošireno pravilo odbijeno prebaci u trazi
 // (prosiriOdbijeno). Zatim zapiše sadašnje pravilo. Javlja je li prvi
 // korak dodao rupe.
-func (s *Service) uskladiPravilo(ctx context.Context, tx *sql.Tx, sada praviloCuvanja) (bool, error) {
-	staro, zapisano, err := citajPravilo(ctx, tx)
+func (s *Service) uskladiPravilo(ctx context.Context, tx *sql.Tx, sada stanjePravila) (bool, error) {
+	pravilo := s.praviloRupa()
+	staro, zapisano, err := pravilo.procitaj(ctx, tx)
 	if err != nil {
 		return false, err
 	}
-	prvi, err := s.prviKorak(ctx, tx, zapisano, sada.mjeseci)
+	prvi, err := s.prviKorak(ctx, tx, !zapisano && sada.ograduje(), pravilo.podOgradom)
 	if err != nil {
 		return false, err
 	}
-	sire := zapisano && siriOd(staro, sada)
+	sire := zapisano && sada.prosirenoOd(staro)
 	if err := s.prosiriOdbijeno(ctx, tx, sire); err != nil {
 		return false, err
 	}
-	return prvi, s.upisiPravilo(ctx, tx, sada.zapis(staro, sire))
+	return prvi, pravilo.upisi(ctx, tx, sada.zaZapis(staro, sire))
 }
 
 // grupeKnjigeSQL: najveća verzija svakog tuđeg ključa (autor, kanal)
@@ -216,16 +168,16 @@ const prviKorakSQL = `INSERT INTO rupe_knjige (node_id, channel, odbijeno_od, od
 	ON CONFLICT(node_id, channel) DO UPDATE SET odbijeno_od = '', odbijeno_do = max(rupe_knjige.odbijeno_do, excluded.odbijeno_do)`
 
 // prviKorak je jednokratni korak (Odluke (17. 10. 2026.), 3): računalo koje
-// prvi put pokreće ovaj program s uključenom ogradom (mjeseci > 0) zapiše
-// da za tuđa očitanja ispod svoje granice ne jamči, jer prije nije
-// bilježilo što je odbilo. Napravljen je kad je pravilo zapisano. Kanale
-// bira kanalOcitanja, kao i ostatak ograde; ključevi se najprije skupe, jer
-// se upisuje u istoj transakciji.
-func (s *Service) prviKorak(ctx context.Context, tx *sql.Tx, zapisano bool, mjeseci int) (bool, error) {
-	if zapisano || mjeseci == 0 {
+// prvi put pokreće ovaj program s uključenom ogradom (treba: pravilo još
+// nije zapisano, a ograda nešto odbija) zapiše da za tuđe verzije u
+// kanalima pod ogradom (podOgradom) ispod svoje granice ne jamči, jer prije
+// nije bilježilo što je odbilo. Ključevi se najprije skupe, jer se upisuje
+// u istoj transakciji.
+func (s *Service) prviKorak(ctx context.Context, tx *sql.Tx, treba bool, podOgradom func(kanal string) bool) (bool, error) {
+	if !treba {
 		return false, nil
 	}
-	kljucevi, err := tudjiKljuceviOcitanja(ctx, tx, s.node.ID)
+	kljucevi, err := tudjiKljuceviPodOgradom(ctx, tx, s.node.ID, podOgradom)
 	if err != nil {
 		return false, err
 	}
@@ -240,8 +192,8 @@ func (s *Service) prviKorak(ctx context.Context, tx *sql.Tx, zapisano bool, mjes
 // kljucKnjige je tuđi ključ (autor, kanal) s najvećom verzijom u knjizi
 type kljucKnjige struct{ cvor, kanal, najveca string }
 
-// tudjiKljuceviOcitanja su tuđi ključevi kanala pod ogradom (kanalOcitanja)
-func tudjiKljuceviOcitanja(ctx context.Context, tx *sql.Tx, ja string) ([]kljucKnjige, error) {
+// tudjiKljuceviPodOgradom su tuđi ključevi kanala pod ogradom
+func tudjiKljuceviPodOgradom(ctx context.Context, tx *sql.Tx, ja string, podOgradom func(kanal string) bool) ([]kljucKnjige, error) {
 	rows, err := tx.QueryContext(ctx, grupeKnjigeSQL, ja)
 	if err != nil {
 		return nil, err
@@ -253,7 +205,7 @@ func tudjiKljuceviOcitanja(ctx context.Context, tx *sql.Tx, ja string) ([]kljucK
 		if err := rows.Scan(&k.cvor, &k.kanal, &k.najveca); err != nil {
 			return nil, err
 		}
-		if kanalOcitanja(k.kanal) {
+		if podOgradom(k.kanal) {
 			out = append(out, k)
 		}
 	}
@@ -275,16 +227,6 @@ func (s *Service) prosiriOdbijeno(ctx context.Context, tx *sql.Tx, sire bool) er
 		return nil
 	}
 	_, err := tx.ExecContext(ctx, prosiriOdbijenoSQL, s.sadRupa())
-	return err
-}
-
-// upisiPravilo zapiše pravilo pod kojim su rupe zapisane
-func (s *Service) upisiPravilo(ctx context.Context, tx *sql.Tx, p praviloCuvanja) error {
-	// popis teksta uvijek se da zapisati kao JSON
-	pracene, _ := json.Marshal(append([]string{}, p.pracene...))
-	_, err := tx.ExecContext(ctx, `INSERT INTO rupe_pravilo (id, mjeseci, pracene, rub, zapisano) VALUES (1, ?, ?, ?, ?)
-		ON CONFLICT(id) DO UPDATE SET mjeseci = excluded.mjeseci, pracene = excluded.pracene, rub = excluded.rub, zapisano = excluded.zapisano`,
-		p.mjeseci, string(pracene), zapisRuba(p.rub), s.sadRupa())
 	return err
 }
 
