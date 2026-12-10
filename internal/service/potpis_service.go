@@ -79,7 +79,7 @@ func (s *PotpisService) Izdavatelji(ctx context.Context) []*x509.Certificate {
 	if s.ca != nil {
 		out = append(out, s.ca.Cert)
 	}
-	stari, _ := s.repo.IzdavateljiIzKnjige(ctx)
+	stari, _ := s.repo.IzdavateljiIzKnjige(ctx) // knjiga nedostupna: vrijede sadašnji izdavatelji, kao i bez popisa
 	for _, i := range stari {
 		c, err := x509.ParseCertificate(i.Cert)
 		if err == nil && !slices.ContainsFunc(out, c.Equal) {
