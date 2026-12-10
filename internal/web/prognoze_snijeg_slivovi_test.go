@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
@@ -116,5 +117,37 @@ func TestPoSlivuIzNacrtaBezRegistra(t *testing.T) {
 	}
 	if len(u.postavke) != 1 || *u.postavke[0].PoSlivu["Z"].Prag != 1.5 {
 		t.Errorf("postavke: %+v", u.postavke)
+	}
+}
+
+// Kad se spremljene postavke ne daju pročitati, ne zna se koji međuslivovi
+// već imaju postavke, pa se spremanje odbija; bez baze prognoza nema što
+// provjeriti.
+func TestPoSlivuSPokvarenomBazom(t *testing.T) {
+	h, u := rukovateljSnijega(t, nil)
+	h.SetSlivovi(func(context.Context) []models.Sliv { return []models.Sliv{{Oznaka: "K"}} })
+	admin := &models.UserPermissions{IsGlobalAdmin: true}
+	f := url.Values{"radnja": {"spremi"}, "ukljucen": {"1"}, "topljenje": {"3"}, "prag": {"0"}, "prag_K": {"2"}}
+	var seq int
+	var ime, put string
+	if err := h.citac().db.QueryRow(`PRAGMA database_list`).Scan(&seq, &ime, &put); err != nil {
+		t.Fatal(err)
+	}
+	pb, err := prognoza.Otvori(put)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pb.Exec(`INSERT INTO model_postavke (kljuc, sadrzaj) VALUES ('snijeg', 'nije zapis')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := pb.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if l := porukaSnijega(t, posaljiSnijeg(h, f, admin)); !strings.Contains(l, "error=") || len(u.postavke) != 0 {
+		t.Errorf("spremanje uz nečitljive postavke: %q, %+v", l, u.postavke)
+	}
+	h.citac = nil
+	if err := h.provjeriSlivove(httptest.NewRequest("POST", "/", nil), prognoza.PostavkeSnijega{PoSlivu: map[string]prognoza.PostavkeSliva{"K": {}}}); err != nil {
+		t.Errorf("bez baze prognoza: %v", err)
 	}
 }

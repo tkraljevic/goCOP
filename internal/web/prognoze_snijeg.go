@@ -386,12 +386,12 @@ func (h *PrognozeHandler) provjeriSlivove(r *http.Request, p prognoza.PostavkeSn
 	if len(p.PoSlivu) == 0 || h.slivoviRegistra == nil {
 		return nil
 	}
-	poznati := map[string]bool{}
+	poznati, err := h.spremljeniSlivovi()
+	if err != nil {
+		return err
+	}
 	for _, s := range h.slivoviRegistra(r.Context()) {
 		poznati[s.Oznaka] = true
-	}
-	for _, sliv := range h.spremljeniSlivovi() {
-		poznati[sliv] = true
 	}
 	for _, sliv := range slices.Sorted(maps.Keys(p.PoSlivu)) {
 		if !poznati[sliv] {
@@ -403,22 +403,26 @@ func (h *PrognozeHandler) provjeriSlivove(r *http.Request, p prognoza.PostavkeSn
 
 // spremljeniSlivovi su međuslivovi koji već imaju postavke u nacrtu ili u
 // primijenjenim postavkama.
-func (h *PrognozeHandler) spremljeniSlivovi() []string {
-	if h.citac == nil {
-		return nil
+func (h *PrognozeHandler) spremljeniSlivovi() (map[string]bool, error) {
+	out := map[string]bool{}
+	if h.citac == nil || h.citac() == nil || h.citac().db == nil {
+		return out, nil
 	}
-	c := h.citac()
-	if c == nil || c.db == nil {
-		return nil
+	db := h.citac().db
+	z, _, err := prognoza.PrimijenjeneSnijega(db)
+	if err != nil {
+		return nil, err
 	}
-	var out []string
-	if z, ima, _ := prognoza.PrimijenjeneSnijega(c.db); ima {
-		out = append(out, slices.Collect(maps.Keys(z.Postavke.PoSlivu))...)
+	n, _, err := prognoza.NacrtSnijegaIz(db)
+	if err != nil {
+		return nil, err
 	}
-	if n, ima, _ := prognoza.NacrtSnijegaIz(c.db); ima {
-		out = append(out, slices.Collect(maps.Keys(n.Postavke.PoSlivu))...)
+	for _, p := range []prognoza.PostavkeSnijega{z.Postavke, n.Postavke} {
+		for sliv := range p.PoSlivu {
+			out[sliv] = true
+		}
 	}
-	return out
+	return out, nil
 }
 
 // poSlivuIzObrasca čita tablicu „Po međuslivu”: polja <ključ>_<međusliv>
