@@ -134,10 +134,26 @@ VANJSKE MREŽNE USLUGE
   ICPDR DanubeHIS (danubehis.org): vodostaji i protoci država dunavskog
     sliva (mađarske i srpske postaje; podaci OVF-a i RHMZ-a), preuzeti
     registriranim računom u arhivu čvora; uživo, s javne stranice postaje,
-    zadnji satni vodostaji mađarskih letvi kad vizugy.hu kasni. Licenca CC BY-NC-SA 4.0,
+    zadnji satni vodostaji mađarskih letvi kad vizugy.hu kasni, te satni
+    vodostaji i protoci slovačkih postaja (podaci SHMÚ-a), koji se ni
+    registriranim računom ne daju preuzeti. Licenca CC BY-NC-SA 4.0,
     https://creativecommons.org/licenses/by-nc-sa/4.0/ — samo
     nekomercijalna uporaba, uz navođenje izvora; izvedeni nizovi dijele se
     pod istim uvjetima. Podaci nisu u repozitoriju.
+  Slovenský hydrometeorologický ústav (SHMÚ, shmu.sk): vodostaji slovačkih
+    postaja s javne stranice „Vodné toky”, zadnja 24 sata, za praćenje i
+    obranu od poplava. Prema uvjetima stranice sadržaj se bez suglasnosti
+    SHMÚ-a smije koristiti samo za vlastite potrebe; goCOP ga ne objavljuje.
+    Podaci nisu u repozitoriju.
+  PEGELONLINE (pegelonline.wsv.de, savezna uprava plovnih putova
+    Njemačke): vodostaji letvi na Dunavu i protoci Hofkirchena i
+    Schwabelweisa, uživo. Licenca DL-DE->Zero-2.0,
+    https://www.govdata.de/dl-de/zero-2-0. Podaci nisu u repozitoriju.
+  eHYD (ehyd.gv.at, austrijsko ministarstvo BMLUK): zadnja objavljena
+    vrijednost austrijskih letvi, uživo: protok Drave u Lavamündu i Dunava
+    u Achleitenu, Kienstocku i Wildungsmaueru. Neprovjereni podaci službe.
+    Licenca CC BY 4.0, https://creativecommons.org/licenses/by/4.0/,
+    „Datenquelle: ehyd.gv.at”. Podaci nisu u repozitoriju.
   Republički hidrometeorološki zavod Republike Srbije (RHMZ): ovjereni
     dnevni vodostaji Bezdana, Apatina, Bogojeva i Bačke Palanke
     1960.–2025. i protoci Bezdana i Bogojeva, a od 2023. i Bačke

@@ -24,6 +24,9 @@ var rePegelOnline = regexp.MustCompile(`(?i)/stations/([0-9a-f-]{36})/W/measurem
 type PegelOnline struct {
 	Client *Client
 	Base   string // zamjenska adresa u testu
+
+	// zamjenske adrese protoka u testu: niz Q PEGELONLINE-a i zapis eHYD-a
+	BaseProtoka, BaseEHYD string
 }
 
 func (p PegelOnline) Naziv() string { return PodrijetloPegelOnline }
@@ -47,7 +50,8 @@ func PostajaPegelOnlineIzAdrese(adresa string) string {
 }
 
 func (p PegelOnline) Ocitanja(ctx context.Context, adresa string) ([]Redak, error) {
-	if PostajaPegelOnlineIzAdrese(adresa) == "" {
+	uuid := PostajaPegelOnlineIzAdrese(adresa)
+	if uuid == "" {
 		return nil, fmt.Errorf("PEGELONLINE adresa nema UUID postaje")
 	}
 	adresa = zaDohvat(adresa, "pegelonline.wsv.de")
@@ -62,7 +66,11 @@ func (p PegelOnline) Ocitanja(ctx context.Context, adresa string) ([]Redak, erro
 	if err != nil {
 		return nil, err
 	}
-	return CitajPegelOnline(b)
+	redci, err := CitajPegelOnline(b)
+	if err != nil {
+		return nil, err
+	}
+	return p.protokPegelOnline(ctx, c, uuid, redci), nil
 }
 
 type pegelOnlineMjerenje struct {

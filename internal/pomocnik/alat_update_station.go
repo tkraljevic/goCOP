@@ -35,22 +35,30 @@ type VodaLetve interface {
 	SetStationWatercourse(ctx context.Context, perms *models.UserPermissions, stationID, watercourseCode string) error
 }
 
-// IzvoriUpisa su servisi alata za upis
+// IzvoriUpisa su servisi alata za upis; Sat nil je time.Now
 type IzvoriUpisa struct {
+	Dnevnici    IspravakDnevnika
+	Ustroj      Ustroj
+	Ocitanja    UpisOcitanja
+	Sat         func() time.Time
 	Letve       Letve
 	Vode        Vode
 	Uredjivanje UredjivanjeLetava
 	VodaLetve   VodaLetve
+	Tok         TokVode
 	Prijedlozi  *Prijedlozi
 }
 
 // AlatiUpisa su alati za upis; Servis ih daje samo /mcp-u i samo ključu s
 // uključenim upisom
 func AlatiUpisa(iz IzvoriUpisa) []Alat {
-	if iz.Prijedlozi == nil {
-		iz.Prijedlozi = NoviPrijedlozi(nil)
+	if iz.Sat == nil {
+		iz.Sat = time.Now
 	}
-	return []Alat{alatUpdateStation(iz)}
+	if iz.Prijedlozi == nil {
+		iz.Prijedlozi = NoviPrijedlozi(iz.Sat)
+	}
+	return []Alat{alatUpdateStation(iz), alatSetWatercourseLine(iz), alatCorrectJournalEntries(iz), alatRecordManualReadings(iz)}
 }
 
 // najviseZnakovaPolja je granica teksta stacionaže i napomene za pregled

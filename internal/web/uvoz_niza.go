@@ -51,9 +51,59 @@ func citajTablicu(ime string, sadrzaj []byte) ([][]string, string, error) {
 		if strings.TrimSpace(redak) == "" || strings.HasPrefix(redak, "#") {
 			continue
 		}
-		out = append(out, strings.Split(redak, razdjelnik))
+		out = append(out, podijeliRedak(redak, razdjelnik))
 	}
 	return out, razdjelnik, s.Err()
+}
+
+// podijeliRedak dijeli redak na ćelije po pravilu CSV-a: ćelija koja počinje
+// navodnikom traje do zatvarajućeg navodnika, razdjelnik unutar nje ne dijeli,
+// a "" u njoj je jedan navodnik. Navodnici oko ćelije se skidaju. DanubeHIS
+// tako izvozi zaglavlje i vrijeme ("2026-09-28 00:00"), a bez ovoga je
+// vrijeme ostajalo u navodnicima i nije se čitalo. Redak bez navodnika dijeli
+// se isto kao prije, pa HIS2000 i ostali oblici ostaju kakvi su bili.
+func podijeliRedak(redak, razdjelnik string) []string {
+	if !strings.Contains(redak, `"`) {
+		return strings.Split(redak, razdjelnik)
+	}
+	var celije []string
+	for {
+		celija, ostatak, ima := sljedecaCelija(redak, razdjelnik)
+		celije = append(celije, celija)
+		if !ima {
+			return celije
+		}
+		redak = ostatak
+	}
+}
+
+// sljedecaCelija vraća prvu ćeliju retka i ostatak iza njezina razdjelnika;
+// ima je false kad je to bila zadnja ćelija. Navodnik usred ćelije koja ne
+// počinje navodnikom ostaje u ćeliji, a ćelija bez zatvarajućeg navodnika
+// traje do kraja retka.
+func sljedecaCelija(redak, razdjelnik string) (celija, ostatak string, ima bool) {
+	t := strings.TrimLeft(redak, " ")
+	if !strings.HasPrefix(t, `"`) {
+		return strings.Cut(redak, razdjelnik)
+	}
+	var b strings.Builder
+	i := 1
+	for i < len(t) {
+		if t[i] != '"' {
+			b.WriteByte(t[i])
+			i++
+			continue
+		}
+		if i+1 < len(t) && t[i+1] == '"' {
+			b.WriteByte('"')
+			i += 2
+			continue
+		}
+		i++
+		break
+	}
+	iza, ostatak, ima := strings.Cut(t[i:], razdjelnik)
+	return b.String() + iza, ostatak, ima
 }
 
 // pogodiRazdjelnik bira onaj koji većinu redaka razlomi na isti broj stupaca,
@@ -80,7 +130,7 @@ func pogodiRazdjelnik(sadrzaj []byte) string {
 	for _, r := range []string{";", "\t", ",", "|"} {
 		koliko := map[int]int{}
 		for _, redak := range redci {
-			koliko[len(strings.Split(redak, r))]++
+			koliko[len(podijeliRedak(redak, r))]++
 		}
 		// najčešći broj stupaca veći od jedan, i koliko ga redaka ima
 		for stupaca, redaka := range koliko {

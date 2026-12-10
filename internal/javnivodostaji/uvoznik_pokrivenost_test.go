@@ -303,7 +303,8 @@ func TestPreuzmiVizugySRezervom(t *testing.T) {
 	if izvori[PodrijetloVizugy] != 1 || izvori[PodrijetloDanubeHIS] != 2 {
 		t.Errorf("podrijetla %v", izvori)
 	}
-	if z := p.zahtjevi(); len(z) != 1 || !strings.Contains(z[0], "HU442032_HYDRO") {
+	// vodostaj i protok s iste stranice postaje
+	if z := p.zahtjevi(); len(z) != 2 || !strings.Contains(z[0], "HU442032_HYDRO/h") || !strings.Contains(z[1], "HU442032_HYDRO?symbol") {
 		t.Errorf("zahtjevi %v", z)
 	}
 
