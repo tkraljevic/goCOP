@@ -152,6 +152,21 @@ type prijepis struct {
 	zapisi []models.JournalEntry
 }
 
+// prijepisZaIspravak: dnevnik postoji, prijepis je iz uveza i nije ovjeren
+func prijepisZaIspravak(j *models.Journal, id string) error {
+	if j == nil || j.CentarSektor == "" {
+		return upita("Dnevnika COP-a %q nema. Ništa nije upisano.", id)
+	}
+	if !j.SmijePrepravakZapisa() {
+		return upita("Dnevnik %s nije prijepis iz uveza. U živom dnevniku zapis se ne prepravlja: ispravak je novi "+
+			"zapis uz stari, u programu. Ništa nije upisano.", j.DisplayTitle())
+	}
+	if j.Ovjeren() {
+		return upita("Dnevnik %s je ovjeren i više se ne mijenja. Ništa nije upisano.", j.DisplayTitle())
+	}
+	return nil
+}
+
 // ucitajPrijepis čita dnevnik i provjerava ono što provjerava i obrazac:
 // prijepis, nije ovjeren, korisnik u njega piše
 func (iz IzvoriUpisa) ucitajPrijepis(ctx context.Context, k Korisnik, id string) (*prijepis, error) {
@@ -159,15 +174,8 @@ func (iz IzvoriUpisa) ucitajPrijepis(ctx context.Context, k Korisnik, id string)
 	if err != nil {
 		return nil, err
 	}
-	if j == nil || j.CentarSektor == "" {
-		return nil, upita("Dnevnika COP-a %q nema. Ništa nije upisano.", id)
-	}
-	if !j.SmijePrepravakZapisa() {
-		return nil, upita("Dnevnik %s nije prijepis iz uveza. U živom dnevniku zapis se ne prepravlja: ispravak je novi "+
-			"zapis uz stari, u programu. Ništa nije upisano.", j.DisplayTitle())
-	}
-	if j.Ovjeren() {
-		return nil, upita("Dnevnik %s je ovjeren i više se ne mijenja. Ništa nije upisano.", j.DisplayTitle())
+	if err := prijepisZaIspravak(j, id); err != nil {
+		return nil, err
 	}
 	sva, err := iz.Ustroj.ListAreas(ctx, "")
 	if err != nil {
