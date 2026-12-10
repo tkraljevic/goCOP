@@ -215,3 +215,42 @@ func TestGradijentUZaliziISatima(t *testing.T) {
 		t.Errorf("uživo %v, želim %v", got, want)
 	}
 }
+
+// Polje se upisuje i briše kroz popis: gradijent 0 se ne pamti, prag 0 se
+// pamti, a međusliv bez ijednog polja je prazan. Prazno polje računa sa
+// zajedničkom vrijednošću.
+func TestPoljaSlivaUpisIZajednicka(t *testing.T) {
+	polje := map[string]PoljeSliva{}
+	for _, f := range PoljaSliva {
+		polje[f.Kljuc] = f
+	}
+	var s PostavkeSliva
+	if !s.Prazne() {
+		t.Error("nove postavke međusliva nisu prazne")
+	}
+	polje["gradijent"].Postavi(&s, 0)
+	if !s.Prazne() {
+		t.Error("gradijent 0 se zapamtio")
+	}
+	polje["prag"].Postavi(&s, 0)
+	if v, ima := polje["prag"].Uzmi(s); !ima || v != 0 || s.Prazne() {
+		t.Errorf("prag 0: %v, %v", v, ima)
+	}
+	polje["gradijent"].Postavi(&s, 0.8)
+	polje["gradijent"].Postavi(&s, 0)
+	if _, ima := polje["gradijent"].Uzmi(s); ima {
+		t.Error("gradijent 0 nije obrisao upisani gradijent")
+	}
+	p := PostavkeSnijega{Ukljucen: true, Topljenje: 3.5, Prag: -1, PoSlivu: map[string]PostavkeSliva{"K": s}}
+	for kljuc, want := range map[string]float64{"prag": -1, "topljenje": 3.5, "gradijent": 0} {
+		if got := polje[kljuc].Zajednicka(p); got != want {
+			t.Errorf("zajednička %s: %v, želim %v", kljuc, got, want)
+		}
+	}
+	if got := polje["prag"].ZaSliv(p, "K"); got != 0 {
+		t.Errorf("prag K: %v, želim 0", got)
+	}
+	if got := polje["prag"].ZaSliv(p, "L"); got != -1 {
+		t.Errorf("prag L: %v, želim −1", got)
+	}
+}

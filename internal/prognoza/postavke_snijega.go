@@ -79,16 +79,7 @@ func (p PostavkeSnijega) Jednake(o PostavkeSnijega) bool {
 	if p.Ukljucen != o.Ukljucen || p.Topljenje != o.Topljenje || p.Prag != o.Prag {
 		return false
 	}
-	for _, x := range [][2]PostavkeSnijega{{p, o}, {o, p}} {
-		for sliv := range x[0].PoSlivu {
-			for _, polje := range PoljaSliva {
-				if polje.ZaSliv(x[0], sliv) != polje.ZaSliv(x[1], sliv) {
-					return false
-				}
-			}
-		}
-	}
-	return true
+	return jednakoPoSlivu(p, o) && jednakoPoSlivu(o, p)
 }
 
 // ZaTocku su postavke s kojima se vodi zaliha snijega točke t: zajedničke,

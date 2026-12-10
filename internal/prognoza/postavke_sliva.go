@@ -111,11 +111,32 @@ func provjeriPoSlivu(poSlivu map[string]PostavkeSliva) error {
 			return fmt.Errorf("postavke po međuslivu moraju imati oznaku međusliva")
 		}
 		for _, f := range PoljaSliva {
-			v, ima := f.Uzmi(s)
-			if ima && (math.IsNaN(v) || v < f.Najmanje || v > f.Najvise) {
-				return fmt.Errorf("%s za %s mora biti od %s do %s %s", f.Opis, sliv, brojSnijega(f.Najmanje), brojSnijega(f.Najvise), f.Jedinica)
+			if err := f.provjeri(s, sliv); err != nil {
+				return err
 			}
 		}
 	}
 	return nil
+}
+
+// provjeri javlja je li polje međusliva sliv u granicama; prazno je uvijek.
+func (f PoljeSliva) provjeri(s PostavkeSliva, sliv string) error {
+	v, ima := f.Uzmi(s)
+	if ima && (math.IsNaN(v) || v < f.Najmanje || v > f.Najvise) {
+		return fmt.Errorf("%s za %s mora biti od %s do %s %s", f.Opis, sliv, brojSnijega(f.Najmanje), brojSnijega(f.Najvise), f.Jedinica)
+	}
+	return nil
+}
+
+// jednakoPoSlivu kaže računa li svaki međusliv iz p s istim vrijednostima u
+// o; za obje strane treba pozvati dvaput.
+func jednakoPoSlivu(p, o PostavkeSnijega) bool {
+	for sliv := range p.PoSlivu {
+		for _, f := range PoljaSliva {
+			if f.ZaSliv(p, sliv) != f.ZaSliv(o, sliv) {
+				return false
+			}
+		}
+	}
+	return true
 }
