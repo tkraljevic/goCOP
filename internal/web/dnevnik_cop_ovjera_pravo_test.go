@@ -75,7 +75,10 @@ func TestOvjeraDnevnikaCOPPrvoGledaPravo(t *testing.T) {
 		c := context.WithValue(context.WithValue(r.Context(), contextKeyUser, u), contextKeyPerms, models.NewUserPermissions(*u))
 		w := httptest.NewRecorder()
 		mux.ServeHTTP(w, r.WithContext(c))
-		l, _ := url.QueryUnescape(w.Header().Get("Location"))
+		l, err := url.QueryUnescape(w.Header().Get("Location"))
+		if err != nil {
+			t.Fatal(err)
+		}
 		return l
 	}
 

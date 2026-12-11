@@ -41,6 +41,19 @@ func (h *JournalsHandler) pripremiOvjeruCOP(ctx context.Context, u *models.User,
 	return h.journals.PlanSpremanZaOvjeru(ctx, j)
 }
 
+// zastoNeOvjeravaCOP je razlog zbog kojeg osoba ovaj dnevnik ne ovjerava,
+// prazan kad smije. Tko ovjerava gleda se prije potpisnog ključa: tko
+// dnevnik ne ovjerava, ne treba ni ključ.
+func (h *JournalsHandler) zastoNeOvjeravaCOP(u *models.User, j *models.Journal) string {
+	if j.CentarSektor == "" {
+		return "Ovo nije dnevnik COP-a"
+	}
+	if !h.journals.VoditeljCOP(u, j) {
+		return "Dnevnik COP-a ovjerava voditelj centra ili njegov zamjenik."
+	}
+	return ""
+}
+
 func (h *JournalsHandler) HandleOvjeraCOP(w http.ResponseWriter, r *http.Request) {
 	j, _, ok := h.loadJournal(w, r)
 	if !ok {
@@ -48,14 +61,8 @@ func (h *JournalsHandler) HandleOvjeraCOP(w http.ResponseWriter, r *http.Request
 	}
 	u, perms := h.base(r)
 	back := "/dnevnici/" + j.ID
-	if j.CentarSektor == "" {
-		redirectWith(w, r, back, "error", "Ovo nije dnevnik COP-a")
-		return
-	}
-	// tko ovjerava gleda se prije potpisnog ključa: tko dnevnik ne
-	// ovjerava, ne treba ni ključ
-	if !h.journals.VoditeljCOP(u, j) {
-		redirectWith(w, r, back, "error", "Dnevnik COP-a ovjerava voditelj centra ili njegov zamjenik.")
+	if zasto := h.zastoNeOvjeravaCOP(u, j); zasto != "" {
+		redirectWith(w, r, back, "error", zasto)
 		return
 	}
 	p, err := h.potpisnikCOP(r, u)
