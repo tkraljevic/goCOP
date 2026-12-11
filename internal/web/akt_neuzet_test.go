@@ -24,13 +24,13 @@ func TestUpozorenjeZaAktKojiNijeUzet(t *testing.T) {
 		StanjeObrane: models.StanjeObrane{IzAkata: true, Neuzeti: []models.NeuzetiAkt{{Akt: a, Razlog: razlog}}},
 	}
 	html := iscrtaj(t, "section_detail.html", d)
-	if !strings.Contains(html, a.Oznaka()+"</a> nije uzet u obzir u stanju obrane: "+razlog+".") || !strings.Contains(html, `href="/akti/ps-1"`) {
+	if !strings.Contains(html, "Akt <a href=\"/akti/ps-1\">"+a.Oznaka()+"</a> (redovna obrana) nije uzet u obzir: "+razlog+".") || !strings.Contains(html, `href="/akti/ps-1"`) {
 		t.Errorf("stranica dionice ne upozorava na akt koji nije uzet:\n%s", html)
 	}
 
 	str := iscrtaj(t, "akt.html", AktiPageData{CurrentUser: &models.User{FullName: "Ana Anić"}, Permissions: &models.UserPermissions{IsGlobalAdmin: true},
 		Akt: &a, NijeUzet: []models.GreskaSlijeda{{AktID: a.ID, Dionica: "B.16.1", Razlog: razlog}}})
-	if !strings.Contains(str, `id="nije-uzet"`) || !strings.Contains(str, "Akt nije uzet u obzir u stanju obrane.") || !strings.Contains(str, "dionica B.16.1: "+razlog) {
+	if !strings.Contains(str, `id="nije-uzet"`) || !strings.Contains(str, "Akt "+a.Oznaka()+" (redovna obrana) nije uzet u obzir</strong> na dionici B.16.1: "+razlog+".") {
 		t.Errorf("stranica akta nema traku o aktu koji nije uzet")
 	}
 	if str := iscrtaj(t, "akt.html", AktiPageData{CurrentUser: &models.User{FullName: "Ana Anić"}, Permissions: &models.UserPermissions{IsGlobalAdmin: true}, Akt: &a}); strings.Contains(str, `id="nije-uzet"`) {

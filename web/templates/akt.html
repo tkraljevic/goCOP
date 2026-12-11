@@ -31,7 +31,7 @@
 {{end}}
 {{with .NijeUzet}}
 <div class="akt-traka" id="nije-uzet">{{icon "triangle-alert"}}
-  <div><strong>Akt nije uzet u obzir u stanju obrane.</strong> Kad je stupio na snagu, nije se slagao sa stadijima koji su tada trajali: {{range $i, $g := .}}{{if $i}}; {{end}}dionica {{$g.Dionica}}: {{$g.Razlog}}{{end}}. Na tim dionicama vrijedi stadij koji je trajao i prije njega. Ako treba, ispravlja ga novi akt.</div>
+  <div><strong>Akt {{$a.Oznaka}} ({{lower $a.Stupanj.Label}}) nije uzet u obzir</strong> na {{if eq (len .) 1}}dionici{{else}}dionicama{{end}} {{range $i, $g := .}}{{if $i}}; {{end}}{{$g.Dionica}}: {{$g.Razlog}}{{end}}. Kad je stupio na snagu, nije se slagao sa stadijima koji su tada trajali, pa na tim dionicama vrijedi stadij koji je trajao i prije njega. Ako treba, ispravlja ga novi akt.</div>
 </div>
 {{end}}
 {{with .StornoOdbijen}}
