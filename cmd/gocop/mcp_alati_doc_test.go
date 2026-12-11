@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strings"
 	"testing"
 
 	"gocop/internal/db"
@@ -16,9 +17,13 @@ import (
 // naslovAlata je naslov odjeljka alata u docs/mcp-alati.md: ### `ime`
 var naslovAlata = regexp.MustCompile("(?m)^### `([a-z_]+)`$")
 
-// Svaki alat pomoćnika ima svoj odjeljak u docs/mcp-alati.md, a svaki
-// odjeljak ondje je alat koji program stvarno daje. Kad se doda, preimenuje
-// ili ukloni alat, test pada dok se ne ispravi i poglavlje.
+// alatUPomoci je alat u poglavlju Pomoći „Alati pomoćnika (MCP)”
+var alatUPomoci = regexp.MustCompile(`<dt><code>([a-z_]+)</code></dt>`)
+
+// Svaki alat pomoćnika ima svoj odjeljak u docs/mcp-alati.md i svoju
+// stavku u poglavlju Pomoći „Alati pomoćnika (MCP)”, a svaki opisani alat
+// program stvarno daje. Kad se doda, preimenuje ili ukloni alat, test pada
+// dok se ne isprave i poglavlja.
 func TestPoglavljeAlataPomocnika(t *testing.T) {
 	dir := t.TempDir()
 	dbPath := filepath.Join(dir, "gocop.db")
@@ -62,4 +67,39 @@ func TestPoglavljeAlataPomocnika(t *testing.T) {
 			t.Errorf("docs/mcp-alati.md opisuje alat %s kojega u programu nema", ime)
 		}
 	}
+
+	uPomoci := alatiUPomoci(t)
+	for _, ime := range uProgramu {
+		if !slices.Contains(uPomoci, ime) {
+			t.Errorf("alat %s nema stavku u Pomoći (#pomocnik-alati)", ime)
+		}
+	}
+	for _, ime := range uPomoci {
+		if !slices.Contains(uProgramu, ime) {
+			t.Errorf("Pomoć opisuje alat %s kojega u programu nema", ime)
+		}
+	}
+}
+
+// alatiUPomoci su alati opisani u poglavlju Pomoći #pomocnik-alati, do
+// sljedećeg poglavlja
+func alatiUPomoci(t *testing.T) []string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("..", "..", "web", "templates", "pomoc.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, poglavlje, ok := strings.Cut(string(b), `<section class="detail-section" id="pomocnik-alati">`)
+	if !ok {
+		t.Fatal("Pomoć nema poglavlje #pomocnik-alati")
+	}
+	poglavlje, _, _ = strings.Cut(poglavlje, "<section ")
+	var out []string
+	for _, m := range alatUPomoci.FindAllStringSubmatch(poglavlje, -1) {
+		if slices.Contains(out, m[1]) {
+			t.Errorf("alat %s je dvaput u Pomoći", m[1])
+		}
+		out = append(out, m[1])
+	}
+	return out
 }
