@@ -20,9 +20,11 @@ smije, a doseg dužnosti kaže gdje.
 
 Sektor upisan uz dužnost područja ili dionice ne daje pravo upisa u cijelom
 sektoru. Doseg dužnosti ne daje pravo na akt o stadiju obrane: nacrt
-rješenja ili obavijesti sastavlja samo Centar obrane od poplava sektora
-(voditelj centra, zamjenik i dežurni operater). Ovjerava ga rukovoditelj
-branjenog područja ili njegov zamjenik, osim akta o izvanrednoj obrani.
+rješenja ili obavijesti sastavlja Centar obrane od poplava sektora
+(voditelj centra, zamjenik i dežurni operater), a akt svog područja i
+rukovoditelj branjenog područja ili njegov zamjenik, osim akta o
+izvanrednoj obrani. Ovjerava ga rukovoditelj branjenog područja ili njegov
+zamjenik, osim akta o izvanrednoj obrani.
 Rukovoditelj sektora i zamjenici ovjeravaju akte svog sektora (zamjenik za
 branjeno područje samo akte svog područja), a razina 1 i globalni
 administrator svaki akt.
@@ -72,8 +74,8 @@ vlasništvo Republike Hrvatske, a kanali III. i IV. reda županije.
 
 | Uloga | Doseg | Što radi u programu |
 |---|---|---|
-| Rukovoditelj branjenog područja | branjeno područje | Vodi obranu područja i upravlja područjem i njegovim dionicama. Ovjerava akte svog područja i dnevne listove vodočuvara. Čita i parafira listove vodočuvara i zadaje im zadatke. |
-| Zamjenik rukovoditelja branjenog područja | branjeno područje | Zamjenjuje rukovoditelja područja. |
+| Rukovoditelj branjenog područja | branjeno područje | Vodi obranu područja i upravlja područjem i njegovim dionicama. Sastavlja i ovjerava akte svog područja, osim akta o izvanrednoj obrani, i ovjerava dnevne listove vodočuvara. Čita i parafira listove vodočuvara i zadaje im zadatke. |
+| Zamjenik rukovoditelja branjenog područja | branjeno područje | Zamjenjuje rukovoditelja područja. Sastavlja i ovjerava akte svog područja kao i on. |
 | Ovlaštenik za praćenje ugovora programa usluga A2 | branjeno područje | Prati ugovor održavanja (A.02) vodotoka, međudržavnih voda, retencija, bujica, kanala I. i II. reda, nasipa i sličnog u području i upravlja područjem. U dnevnicima usluga A.02 svog područja on je nadzor. Čita i parafira listove vodočuvara. |
 | Zamjenik ovlaštenika za praćenje ugovora programa usluga A2 | branjeno područje | Zamjenjuje ovlaštenika za ugovor A2. |
 | Ovlaštenik za praćenje ugovora programa usluga A3 | branjeno područje | Prati ugovor održavanja kanala III. i IV. reda (A.03) u području i upravlja područjem. U dnevnicima usluga A.03 svog područja on je nadzor. Čita i parafira listove vodočuvara. |

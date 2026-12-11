@@ -37,7 +37,7 @@ func (s *AktService) SmijeSlati(perms *models.UserPermissions, u *models.User, a
 	if perms == nil || u == nil || a == nil {
 		return false
 	}
-	return s.SmijeOvjeriti(perms, a) || SmijeSastaviti(perms, a.Sektor)
+	return s.SmijeOvjeriti(perms, a) || SmijeSastaviti(perms, a)
 }
 
 // SetPosta daje servisu zadane postavke poslužitelja e-pošte iz gocop.toml;

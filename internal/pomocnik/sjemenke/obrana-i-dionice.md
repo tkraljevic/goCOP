@@ -49,7 +49,9 @@ ne traje nijedan stadij je u preventivnoj obrani.
 
 ## Tko proglašava
 
-Nacrt akta sastavlja centar obrane od poplava sektora. Akt ovjerava
+Nacrt akta sastavlja centar obrane od poplava sektora, a akt svog
+područja i rukovoditelj branjenog područja ili zamjenik, osim akta o
+izvanrednoj obrani. Akt ovjerava
 rukovoditelj branjenog područja ili zamjenik, osim akta o izvanrednoj
 obrani; rukovoditelj sektora ili zamjenik ovjerava akte svih stadija.
 Kad korisnik vidi Dokumente, `act` kaže oznaku akta, potpisnika i tko ga

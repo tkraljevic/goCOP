@@ -14,8 +14,8 @@ import (
 )
 
 // Ledostaj ili ledohod s plovećim ledom na 25 % površine ili više uz
-// očitanje mjerodavne letve nudi COP-u sektora te letve nacrt akta o obrani
-// od leda (plan prognoze leda, točka 6). Ledohod s 24 % ne nudi, letva drugog
+// očitanje mjerodavne letve nudi COP-u sektora te letve i rukovoditelju
+// njezina područja nacrt akta o obrani od leda (plan prognoze leda, točka 6). Ledohod s 24 % ne nudi, letva drugog
 // sektora ili bez dionica ne nudi, staro opažanje ne nudi, a kasnije „nema
 // leda” gasi ponudu. Kad je akt toga stupnja već sastavljen, ponude nema.
 // Letve, osobe i opažanja su izmišljeni.
@@ -91,7 +91,9 @@ func TestPonudeAktaOLedu(t *testing.T) {
 	upisi(o.letva, 8*time.Hour, models.LedLedostaj, nil)
 	jedna("ledostaj", models.PhaseRegular)
 	nijedna("vodočuvar ne sastavlja akte", o.vodOvl)
-	nijedna("rukovoditelj područja ne sastavlja akte", o.ovlasti)
+	if p := ponude(o.ovlasti); len(p) != 1 || p[0].Letva.ID != o.letva.ID {
+		t.Fatalf("rukovoditelj područja letve dobiva ponudu (Odluke (11. 12. 2026.)): %+v", p)
+	}
 
 	nacrt := func(stupanj models.DefensePhase) {
 		t.Helper()

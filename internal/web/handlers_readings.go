@@ -54,9 +54,10 @@ type ReadingsHandler struct {
 // tko smije sastaviti nacrt akta po letvi
 func (h *ReadingsHandler) SetAkti(f func() *service.AktService) { h.akti = f }
 
-// smijeProglasiti javlja smije li osoba sastaviti nacrt akta po letvi: samo
-// Centar obrane od poplava njezina sektora (Odluke (8. 10. 2026.), pitanje
-// 18); bez servisa akata ne smije nitko
+// smijeProglasiti javlja smije li osoba sastaviti nacrt akta po letvi:
+// Centar obrane od poplava njezina sektora i rukovoditelj ili zamjenik
+// njezina branjenog područja (service.SmijeAktZaLetvu); bez servisa akata ne
+// smije nitko
 func (h *ReadingsHandler) smijeProglasiti(ctx context.Context, perms *models.UserPermissions, st *models.Station) bool {
 	if h.akti == nil {
 		return false

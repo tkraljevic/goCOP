@@ -23,11 +23,12 @@ import (
 	webassets "gocop/web"
 )
 
-// Akt o stupnju obrane izdaje se isključivo u Centru obrane od poplava:
 // „Novi akt” pod Rješenjima i obavijestima i „Proglasi / prekini” na
-// stranici očitanja letve vidi samo tko smije sastaviti nacrt (voditelj
-// centra, zamjenik, dežurni operater sektora), a nacrt ispravlja samo njegov
-// autor; ovjera ostaje kakva je (Odluke (8. 10. 2026.), pitanje 18).
+// stranici očitanja letve vidi samo tko smije sastaviti nacrt: voditelj
+// centra, zamjenik i dežurni operater sektora (Odluke (8. 10. 2026.),
+// pitanje 18) te rukovoditelj područja i zamjenik za akt svog područja
+// (Odluke (11. 12. 2026.)). Nacrt ispravlja samo njegov autor; ovjera ostaje
+// kakva je.
 
 // okolinaSastavljaca je sektor P s letvom Primjerovo na dionici P.1.1 i
 // djelatnicima po ulogama
@@ -165,8 +166,8 @@ func TestNoviAktIIspravakNacrtaSamoSastavljacu(t *testing.T) {
 	mux.HandleFunc("POST /akti/{id}/tekst", h.HandleTekst)
 	mux.HandleFunc("POST /akti/{id}/slozi-primatelje", h.HandleSloziPrimatelje)
 
-	// „Novi akt” i obrazac: samo Centar obrane od poplava
-	for tko, sastavlja := range map[string]bool{"dežurni": true, "zamjenik": true, "rukovoditelj": false, "vodočuvar": false, "uprava": false} {
+	// „Novi akt” i obrazac: Centar obrane od poplava i rukovoditelj područja
+	for tko, sastavlja := range map[string]bool{"dežurni": true, "zamjenik": true, "rukovoditelj": true, "vodočuvar": false, "uprava": false} {
 		if popis := o.zovi(mux, tko, http.MethodGet, "/akti", nil).Body.String(); strings.Contains(popis, `href="/akti/novi"`) != sastavlja {
 			t.Errorf("%s: gumb „Novi akt” %v, očekivano %v", tko, !sastavlja, sastavlja)
 		}
@@ -181,7 +182,7 @@ func TestNoviAktIIspravakNacrtaSamoSastavljacu(t *testing.T) {
 	// ni obrazac poslan mimo gumba ne sastavlja nacrt
 	forma := url.Values{"station_id": {o.letva.ID.String()}, "radnja": {"USPOSTAVA"}, "stupanj": {"PRIPREMNO"},
 		"vrijedi": {time.Now().Add(-time.Hour).In(models.Zagreb).Format("2006-01-02T15:04")}}
-	for _, tko := range []string{"rukovoditelj", "vodočuvar", "uprava"} {
+	for _, tko := range []string{"vodočuvar", "uprava"} {
 		if l := mustUnescape(o.zovi(mux, tko, http.MethodPost, "/akti/novi", forma).Header().Get("Location")); !strings.Contains(l, "Centar obrane od poplava sektora P") {
 			t.Errorf("%s: sastavljanje nacrta mora biti odbijeno s objašnjenjem: %s", tko, l)
 		}
@@ -225,7 +226,7 @@ func TestProglasiPrekiniSamoSastavljacu(t *testing.T) {
 	h.SetAkti(func() *service.AktService { return o.akti })
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /readings/station/{id}", h.ShowHistory)
-	for tko, vidi := range map[string]bool{"dežurni": true, "zamjenik": true, "rukovoditelj": false, "vodočuvar": false, "uprava": false} {
+	for tko, vidi := range map[string]bool{"dežurni": true, "zamjenik": true, "rukovoditelj": true, "vodočuvar": false, "uprava": false} {
 		w := o.zovi(mux, tko, http.MethodGet, "/readings/station/"+o.letva.ID.String(), nil)
 		if w.Code != http.StatusOK {
 			t.Fatalf("%s: stranica očitanja %d", tko, w.Code)
@@ -271,7 +272,7 @@ func TestProglasiPrekiniKrozPosluzitelj(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.SetAkti(o.akti)
-	for tko, vidi := range map[string]bool{"dežurni": true, "zamjenik": true, "rukovoditelj": false, "vodočuvar": false} {
+	for tko, vidi := range map[string]bool{"dežurni": true, "zamjenik": true, "rukovoditelj": true, "vodočuvar": false} {
 		sesija := &models.Session{UserID: o.osobe[tko].ID, IPAddress: "192.168.1.50", UserAgent: "test", ExpiresAt: time.Now().Add(time.Hour)}
 		if err := o.sesije.CreateSession(sesija); err != nil {
 			t.Fatal(err)

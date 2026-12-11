@@ -50,7 +50,7 @@ func TestObranaIzvodjacaVidiKaoVoditeljUsluga(t *testing.T) {
 				t.Error("vidi knjigu vodočuvara")
 			}
 			// ne proglašava, ne upravlja
-			if SmijeSastaviti(perms, "P") || SastavljaNacrte(perms) || perms.SmijeGeneriratiPrognozu() {
+			if SmijeSastaviti(perms, &models.Akt{Sektor: "P", AreaID: 1, Stupanj: models.PhasePrep}) || SastavljaNacrte(perms) || perms.SmijeGeneriratiPrognozu() {
 				t.Error("sastavlja akte ili pokreće prognozu")
 			}
 			if perms.IsGlobalAdmin || len(perms.AdminSectors) > 0 || len(perms.AdminAreas) > 0 || uloga.RazinaUprave() != 0 {
