@@ -29,6 +29,11 @@
   <div><strong>Akt je poništen (storno):</strong> {{.Razlog}} Poništio {{.Ponistio}}, {{formatDate (localTime .PonistenoAt)}}. Poništen akt ne ulazi u stanje obrane; ako treba, ispravlja ga novi akt.</div>
 </div>
 {{end}}
+{{with .NijeUzet}}
+<div class="akt-traka" id="nije-uzet">{{icon "triangle-alert"}}
+  <div><strong>Akt {{$a.Oznaka}} ({{lower $a.Stupanj.Label}}) nije uzet u obzir</strong> na {{if eq (len .) 1}}dionici{{else}}dionicama{{end}} {{range $i, $g := .}}{{if $i}}; {{end}}{{$g.Dionica}}: {{$g.Razlog}}{{end}}. Kad je stupio na snagu, nije se slagao sa stadijima koji su tada trajali, pa na tim dionicama vrijedi stadij koji je trajao i prije njega. Ako treba, ispravlja ga novi akt.</div>
+</div>
+{{end}}
 {{with .StornoOdbijen}}
 <div class="akt-traka" id="storno-odbijen">{{icon "triangle-alert"}}
   <div>{{.}}{{with $.KasnijiAkt}} <a href="/akti/{{.ID}}">Otvori {{.Oznaka}}</a>{{end}}</div>

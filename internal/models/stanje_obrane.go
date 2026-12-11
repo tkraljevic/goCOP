@@ -29,6 +29,44 @@ type StanjeObrane struct {
 	// IzAkata: dionica ima ovjerenih akata, pa stanje odlučuju akti (i kad
 	// obrana ne traje); bez akata vrijedi zatečena epizoda
 	IzAkata bool
+	// Neuzeti su ovjereni akti koji se ne slažu sa stadijima koji su tada
+	// trajali, pa ne mijenjaju stanje; stranica ih pokazuje kao upozorenje
+	Neuzeti []NeuzetiAkt
+}
+
+// NeuzetiAkt je ovjeren akt koji stanje obrane nije uzelo u obzir, i zašto
+type NeuzetiAkt struct {
+	Akt    Akt
+	Razlog string
+}
+
+// NeuzetiAkti spaja greške slijeda s aktima na koje se odnose, redom grešaka
+func NeuzetiAkti(akti []Akt, greske []GreskaSlijeda) []NeuzetiAkt {
+	var out []NeuzetiAkt
+	for _, g := range greske {
+		for _, a := range akti {
+			if a.ID == g.AktID {
+				out = append(out, NeuzetiAkt{Akt: a, Razlog: g.Razlog})
+				break
+			}
+		}
+	}
+	return out
+}
+
+// ZastoNijeUzet su razlozi, po dionici, zbog kojih ovjereni akt a nije uzet u
+// obzir u stanju obrane; prazno kad je uzet na svim dionicama
+func ZastoNijeUzet(akti []Akt, a Akt) []GreskaSlijeda {
+	var out []GreskaSlijeda
+	for _, d := range a.Dionice {
+		_, greske := StanjeDionice(akti, d.Code, time.Unix(1<<62, 0))
+		for _, g := range greske {
+			if g.AktID == a.ID {
+				out = append(out, g)
+			}
+		}
+	}
+	return out
 }
 
 // Traje javlja traje li ijedan stadij obrane

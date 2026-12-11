@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
+	"log"
 	"net/http"
 	"net/url"
 	"slices"
@@ -145,6 +146,9 @@ type AktiPageData struct {
 	// Nedovrseno su koraci nakon ovjere ili poništenja akta koji nisu
 	// uspjeli (dnevnici, povijest obrane, PDF izvornika)
 	Nedovrseno []string
+	// NijeUzet su razlozi, po dionici, zbog kojih ovjeren akt nije uzet u
+	// obzir u stanju obrane
+	NijeUzet []models.GreskaSlijeda
 
 	// StornoOdbijen je poruka odbijenog poništenja, RazlogStorna razlog koji
 	// je osoba upisala, a KasnijiAkt akt koji treba najprije poništiti (crtež 4h)
@@ -710,6 +714,16 @@ func prekidljivi(r *http.Request, s *service.AktService, perms *models.UserPermi
 }
 
 // ShowAkt prikazuje akt: tekst kako će stajati na papiru, primatelje i ovjeru
+// nijeUzet su razlozi zbog kojih ovjeren akt nije uzet u stanje obrane; kad
+// se akti sektora ne daju pročitati, traka se ne pokazuje
+func nijeUzet(ctx context.Context, s *service.AktService, a *models.Akt) []models.GreskaSlijeda {
+	razlozi, err := s.ZastoNijeUzet(ctx, a)
+	if err != nil {
+		log.Printf("akt %s: stanje obrane: %v", a.ID, err)
+	}
+	return razlozi
+}
+
 func (h *AktiHandler) ShowAkt(w http.ResponseWriter, r *http.Request) {
 	u, perms, data := h.base(r)
 	s, a := h.ucitaj(w, r)
@@ -718,6 +732,7 @@ func (h *AktiHandler) ShowAkt(w http.ResponseWriter, r *http.Request) {
 	}
 	data.Akt = a
 	data.Nedovrseno = s.Nedovrseno(a.ID)
+	data.NijeUzet = nijeUzet(r.Context(), s, a)
 	data.Potpis = service.ProvjeriPotpis(a)
 	data.SmijePripremiti = !a.Ovjeren() && s.SmijePripremiti(perms, u, a)
 	data.Slanje = h.slanjeZaStranicu(r, s, perms, u, a)
