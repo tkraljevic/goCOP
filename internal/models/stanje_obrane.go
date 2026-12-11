@@ -133,8 +133,10 @@ func (s StanjeObrane) zastoNePrekida(stupanj DefensePhase) string {
 }
 
 // redomAkata slaže akte dionice redom kojim stupaju na snagu; u istom
-// trenutku prekid ide prije uspostave (prekid višeg pa proglašenje nižeg), a
-// među uspostavama niži stadij prije višeg
+// trenutku prekid ide prije uspostave (prekid višeg pa proglašenje nižeg).
+// Uspostave u istom trenutku idu redom ovjere, pa niži stadij ovjeren kad
+// viši već traje ne prolazi; akt koji se tek ovjerava ide zadnji. Bez
+// vremena ovjere niži stadij ide prije višeg.
 func redomAkata(akti []Akt, dionica string) []Akt {
 	var out []Akt
 	for _, a := range akti {
@@ -153,9 +155,29 @@ func redomAkata(akti []Akt, dionica string) []Akt {
 		if a.Radnja == AktPrekid {
 			return a.Stupanj.Severity() > b.Stupanj.Severity()
 		}
+		if ranije, zna := ranijeOvjeren(a, b); zna {
+			return ranije
+		}
 		return a.Stupanj.Severity() < b.Stupanj.Severity()
 	})
 	return out
+}
+
+// ranijeOvjeren javlja je li a ovjeren prije b; zna je false kad redoslijed
+// ovjere ne odlučuje (oba bez vremena ovjere ili u istom trenutku). Akt bez
+// vremena ovjere, kad drugi ga ima, je onaj koji se upravo ovjerava.
+func ranijeOvjeren(a, b Akt) (ranije, zna bool) {
+	switch {
+	case a.OvjerenoAt == nil && b.OvjerenoAt == nil:
+		return false, false
+	case a.OvjerenoAt == nil:
+		return false, true
+	case b.OvjerenoAt == nil:
+		return true, true
+	case a.OvjerenoAt.Equal(*b.OvjerenoAt):
+		return false, false
+	}
+	return a.OvjerenoAt.Before(*b.OvjerenoAt), true
 }
 
 // StanjeDionice je stanje obrane dionice u trenutku t, složeno iz ovjerenih

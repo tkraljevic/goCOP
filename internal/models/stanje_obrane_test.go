@@ -356,3 +356,52 @@ func TestPrestanakRedovneObraneViseDionica(t *testing.T) {
 		t.Errorf("produženo: %v", k)
 	}
 }
+
+// Niži stadij s istim „vrijedi” kao viši koji je već ovjeren ne prolazi:
+// u istom trenutku uspostave idu redom ovjere (izvanredna ovjerena u 12:59,
+// pa redovna s „vrijedi” 12:59). Kad se ovjeravaju redom prema gore, isti
+// trenutak i dalje prolazi.
+func TestProvjeriSlijedIstiTrenutak(t *testing.T) {
+	ovjeren := func(id string, stupanj DefensePhase, minuta int) Akt {
+		a := akt(id, AktUspostava, stupanj, 1, 12)
+		o := kad(1, 12).Add(time.Duration(minuta) * time.Minute)
+		a.OvjerenoAt = &o
+		return a
+	}
+	nacrt := func(id string, stupanj DefensePhase) Akt {
+		a := akt(id, AktUspostava, stupanj, 1, 12)
+		a.Status = AktNacrt
+		return a
+	}
+	izvanredna := ovjeren("io", PhaseEmergency, 1)
+	if err := ProvjeriSlijed([]Akt{izvanredna}, nacrt("ro", PhaseRegular)); err == nil || !strings.Contains(err.Error(), "traje izvanredna obrana; niži stadij proglašava se kad viši završi") {
+		t.Errorf("redovna u istom trenutku kad već traje izvanredna: %v", err)
+	}
+	redovna := ovjeren("ro", PhaseRegular, 1)
+	if err := ProvjeriSlijed([]Akt{redovna}, nacrt("io", PhaseEmergency)); err != nil {
+		t.Errorf("izvanredna u istom trenutku preko redovne: %v", err)
+	}
+	// stanje: niži ovjeren poslije višeg u istom trenutku je greška, a ne stadij
+	s, g := StanjeDionice([]Akt{ovjeren("ro", PhaseRegular, 2), izvanredna}, "P.1.1", kad(1, 13))
+	if stadiji(s) != "IZVANREDNA" || len(g) != 1 || g[0].AktID != "ro" {
+		t.Errorf("redovna ovjerena poslije izvanredne: %q %v", stadiji(s), g)
+	}
+	// isti trenutak ovjere: redom stadija, kao i bez vremena ovjere
+	if s, g := StanjeDionice([]Akt{ovjeren("io", PhaseEmergency, 1), ovjeren("ro", PhaseRegular, 1)}, "P.1.1", kad(1, 13)); stadiji(s) != "REDOVNA,IZVANREDNA" || len(g) != 0 {
+		t.Errorf("ovjereni u istom trenutku: %q %v", stadiji(s), g)
+	}
+}
+
+// Potpisnik usred rečenice ima malo početno slovo, a oznaka sektora ostaje
+func TestPotpisnikURecenici(t *testing.T) {
+	for potpisnik, want := range map[string]string{
+		"Rukovoditelj obrane od poplava Sektora B": "rukovoditelj obrane od poplava Sektora B",
+		PotpisnikPodrucja(16):                      "rukovoditelj obrane od poplava za branjeno područje 16",
+		"Čuvar":                                    "čuvar",
+		"":                                         "",
+	} {
+		if got := (Akt{Potpisnik: potpisnik}).PotpisnikURecenici(); got != want {
+			t.Errorf("%q: %q", potpisnik, got)
+		}
+	}
+}

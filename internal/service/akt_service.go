@@ -851,7 +851,7 @@ func (s *AktService) Ovjeri(ctx context.Context, perms *models.UserPermissions, 
 		return a, nil, fmt.Errorf("akt %s je već ovjeren", a.Oznaka())
 	}
 	if !s.SmijeOvjeriti(perms, a) {
-		return nil, nil, fmt.Errorf("%w: %s ovjerava %s", ErrUnauthorized, a.Naslov(), strings.ToLower(a.Potpisnik))
+		return nil, nil, fmt.Errorf("%w: %s ovjerava %s", ErrUnauthorized, a.Naslov(), a.PotpisnikURecenici())
 	}
 	if err := s.provjeriPrijeOvjere(ctx, a); err != nil {
 		return nil, nil, err
@@ -1316,7 +1316,7 @@ func (s *AktService) smijeUcitatiSken(ctx context.Context, perms *models.UserPer
 		return ErrTudjimOcima
 	}
 	if u == nil || !s.SmijeOvjeriti(perms, a) {
-		return fmt.Errorf("%w: sken ovjere učitava onaj tko akt smije ovjeriti (%s)", ErrUnauthorized, strings.ToLower(a.Potpisnik))
+		return fmt.Errorf("%w: sken ovjere učitava onaj tko akt smije ovjeriti (%s)", ErrUnauthorized, a.PotpisnikURecenici())
 	}
 	return nil
 }
