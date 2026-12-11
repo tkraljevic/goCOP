@@ -733,12 +733,16 @@ func (o *Osvjezivac) dnevno(ctx context.Context, sada int64, od time.Time) ([]Dn
 
 // opisZamjene kaže kojom je inačicom dnevni model računao umjesto glavne.
 func opisZamjene(glavni, uzeta DnevniCilj) string {
-	if glavni.PorastUlaza && !uzeta.PorastUlaza && slices.Equal(glavni.Ulazi, uzeta.Ulazi) && slices.Equal(glavni.Slivovi, uzeta.Slivovi) {
+	bezPorasta := glavni.PorastUlaza && !uzeta.PorastUlaza && slices.Equal(glavni.Ulazi, uzeta.Ulazi)
+	if bezPorasta && slices.Equal(glavni.Slivovi, uzeta.Slivovi) {
 		return "dnevni model bez porasta uzvodnih letvi, jer nekoj letvi fali dan od prije tjedan dana"
 	}
 	opis := "dnevni model: " + strings.Join(uzeta.Ulazi, " + ")
 	if uzeta.BezOborine() {
 		opis += " bez oborine"
+	}
+	if bezPorasta {
+		opis += " i bez porasta uzvodnih letvi"
 	}
 	return opis + " umjesto " + strings.Join(glavni.Ulazi, " + ") + map[bool]string{true: " s oborinom", false: ""}[len(glavni.Slivovi) > 0]
 }

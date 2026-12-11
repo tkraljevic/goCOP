@@ -2,6 +2,7 @@ package prognoza
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"math"
@@ -9,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // nizoviZaPorast su dnevni nizovi cilja i jednog ulaza od dana −7 do 0:
@@ -53,9 +55,14 @@ func TestInaciceSPorastomUlaza(t *testing.T) {
 	postavi(t, &DnevniCiljevi, []DnevniCilj{{Letva: "donja", Ulazi: []string{"gornja"}, Slivovi: []string{"B"}}})
 	c := DnevniCilj{Letva: "donja", Ulazi: []string{"gornja"}, Slivovi: []string{"B"}, PorastUlaza: true}
 	in := c.Inacice()
-	if len(in) != 5 || !in[0].PorastUlaza || in[1].PorastUlaza || !slices.Equal(in[1].Ulazi, c.Ulazi) ||
+	if len(in) != 6 || !in[0].PorastUlaza || in[1].PorastUlaza || !slices.Equal(in[1].Ulazi, c.Ulazi) ||
 		!slices.Equal(in[1].Slivovi, c.Slivovi) || jeRezerva(in[1]) || !slices.Equal(in[2].Ulazi, []string{"rezerva"}) {
 		t.Errorf("inačice s porastom: %+v", in)
+	}
+	// bez oborine porast ostaje, a za njim ide isti bez porasta
+	if !in[3].PorastUlaza || len(in[3].Slivovi) > 0 || in[4].PorastUlaza || len(in[4].Slivovi) > 0 ||
+		!slices.Equal(in[4].Ulazi, c.Ulazi) || in[5].PorastUlaza || !slices.Equal(in[5].Ulazi, []string{"rezerva"}) {
+		t.Errorf("inačice bez oborine: %+v", in[3:])
 	}
 	c.PorastUlaza = false
 	if len(c.Inacice()) != 4 {
@@ -69,6 +76,49 @@ func TestInaciceSPorastomUlaza(t *testing.T) {
 	}
 	if got := opisZamjene(in[0], in[3]); got != "dnevni model: gornja bez oborine umjesto gornja s oborinom" {
 		t.Errorf("opis inačice bez oborine: %q", got)
+	}
+	if got := opisZamjene(in[0], in[4]); got != "dnevni model: gornja bez oborine i bez porasta uzvodnih letvi umjesto gornja s oborinom" {
+		t.Errorf("opis inačice bez oborine i bez porasta: %q", got)
+	}
+	if got := opisZamjene(in[0], in[5]); got != "dnevni model: rezerva bez oborine umjesto gornja s oborinom" {
+		t.Errorf("opis rezerve bez oborine: %q", got)
+	}
+}
+
+// Kad se kiša ne da pročitati, dnevni model s kvačicom računa bez oborine,
+// ali s porastom uzvodnih letvi. Bez porasta računa tek kad ulazu fali dan
+// od prije tjedan dana, i izbor to kaže.
+func TestPorastUlazaBezKise(t *testing.T) {
+	zadnji := time.Date(2026, 10, 2, 5, 0, 0, 0, time.UTC)
+	sada := zadnji.Unix() / 3600
+	c := DnevniCilj{Letva: "cilj-a", Ulazi: []string{"ulaz"}, Slivovi: []string{"X"}, PorastUlaza: true}
+	var modeli []*DnevniModel
+	for _, in := range c.Inacice() {
+		modeli = append(modeli, &DnevniModel{Cilj: in})
+	}
+	// pet dana mjerenja: ulazu fali dan od prije tjedan dana
+	o := dnevneProbe(t, zadnji, []DnevniCilj{c}, map[string][]*DnevniModel{"cilj-a": modeli},
+		map[string]int{"cilj-a": 150, "ulaz": 100})
+	o.Oborine = kisomjerSvakiSat()
+	o.Oborine.Satne = func(od, do int64) (map[string]map[int64]float64, error) {
+		return nil, errors.New("baza oborina zaključana")
+	}
+	_, _, _, izbor, _, _ := o.dnevno(context.Background(), sada, zadnji.Add(-Unatrag))
+	want := "dnevni model: ulaz bez oborine i bez porasta uzvodnih letvi umjesto ulaz s oborinom"
+	if iz := izbor["dnevni:cilj-a"]; iz.Inacica != 3 || iz.Opis != want {
+		t.Errorf("bez kiše i bez starijih mjerenja: %+v, želim 3 i %q", iz, want)
+	}
+
+	for _, l := range []string{"cilj-a", "ulaz"} {
+		dodajSatnaOcitanja(t, o.Ocitanja, l, zadnji.Add(-240*time.Hour), zadnji.Add(-121*time.Hour), func(int) int { return 100 })
+	}
+	dnevne, _, _, izbor, _, _ := o.dnevno(context.Background(), sada, zadnji.Add(-Unatrag))
+	want = "dnevni model: ulaz bez oborine umjesto ulaz s oborinom"
+	if iz := izbor["dnevni:cilj-a"]; iz.Inacica != 2 || iz.Opis != want || !modeli[iz.Inacica].Cilj.PorastUlaza {
+		t.Errorf("bez kiše s deset dana mjerenja: %+v, želim 2 i %q", iz, want)
+	}
+	if len(dnevne) != DnevniDosezi+1 || dnevne[1].Model != ModelDnevni {
+		t.Errorf("dnevne bez kiše: %+v", dnevne)
 	}
 }
 

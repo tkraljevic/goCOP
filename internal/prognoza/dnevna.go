@@ -281,24 +281,31 @@ func jeRezerva(c DnevniCilj) bool {
 
 // Inacice vraća cilj i njegove rezerve kao zasebne ciljeve, redom: glavni pa
 // rezerve, a kad cilj ima oborinu, za njima isti redom bez oborine — jer
-// rezerva s oborinom vrijedi više od glavnog ulaza bez nje. Glavnom s
-// porastom ulaza odmah slijedi isti bez porasta.
+// rezerva s oborinom vrijedi više od glavnog ulaza bez nje. Glavni s
+// porastom ulaza i bez oborine zadržava porast, jer porast vidi val i kad
+// prognoza kiše ne stigne; i s oborinom i bez nje odmah mu slijedi isti bez
+// porasta.
 func (c DnevniCilj) Inacice() []DnevniCilj {
-	out := []DnevniCilj{c}
-	if c.PorastUlaza {
-		// isti ulazi bez porasta, kad nekoj letvi fali dan od prije tjedan dana
-		bez := c
-		bez.PorastUlaza = false
-		out = append(out, bez)
-	}
+	out := saBezPorasta(nil, c)
 	for _, r := range DnevneRezerve[c.Letva] {
 		out = append(out, DnevniCilj{Letva: c.Letva, Ulazi: r, Slivovi: c.Slivovi})
 	}
 	if len(c.Slivovi) > 0 {
-		out = append(out, DnevniCilj{Letva: c.Letva, Ulazi: c.Ulazi})
+		out = saBezPorasta(out, DnevniCilj{Letva: c.Letva, Ulazi: c.Ulazi, PorastUlaza: c.PorastUlaza})
 		for _, r := range DnevneRezerve[c.Letva] {
 			out = append(out, DnevniCilj{Letva: c.Letva, Ulazi: r})
 		}
+	}
+	return out
+}
+
+// saBezPorasta dodaje cilj, a kad on uči i iz porasta ulaza, za njim i isti
+// bez porasta, za letvu kojoj fali dan od prije tjedan dana.
+func saBezPorasta(out []DnevniCilj, c DnevniCilj) []DnevniCilj {
+	out = append(out, c)
+	if c.PorastUlaza {
+		c.PorastUlaza = false
+		out = append(out, c)
 	}
 	return out
 }
