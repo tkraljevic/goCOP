@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"sync"
 
 	"gocop/internal/ledger"
 	"gocop/internal/models"
@@ -364,39 +363,6 @@ func (s *Service) CurrentWants(ctx context.Context) (Wants, error) {
 	return Wants{Rules: rules}, nil
 }
 
-// sectorLookup vraća sektor područja iz ustroja, s predmemorijom za jednu razmjenu
-func (s *Service) sectorLookup(ctx context.Context) func(int) string {
-	var once sync.Once
-	cache := map[int]string{}
-	return func(areaID int) string {
-		once.Do(func() {
-			rows, err := s.db.QueryContext(ctx, `SELECT id, sector_id FROM areas`)
-			if err != nil {
-				return
-			}
-			defer rows.Close()
-			for rows.Next() {
-				var id int
-				var sector string
-				if rows.Scan(&id, &sector) == nil {
-					cache[id] = sector
-				}
-			}
-		})
-		return cache[areaID]
-	}
-}
-
-// wantsFunc pretvara tuđe (ili vlastite) pretplate u ogradu za Delta; nil
-// znači sve, što vrijedi za čvor koji pretplate još ne šalje
-func (s *Service) wantsFunc(ctx context.Context, w *Wants) func(string) bool {
-	if w == nil || w.All {
-		return nil
-	}
-	sectorOf := s.sectorLookup(ctx)
-	return func(channel string) bool { return w.Match(channel, sectorOf) }
-}
-
 // ---------- brisanje s ovog računala ----------
 
 // ChannelStat je jedan kanal na ovom čvoru s brojem verzija i zapisa
@@ -423,14 +389,14 @@ func (s *Service) Channels(ctx context.Context) ([]ChannelStat, error) {
 	if err != nil {
 		return nil, err
 	}
-	sectorOf := s.sectorLookup(ctx)
+	prati := s.pratiKanal(ctx, wants)
 	var out []ChannelStat
 	for ch, n := range counts {
 		if ch == "" {
 			continue
 		}
 		kind, area, year := ledger.SplitChannel(ch)
-		out = append(out, ChannelStat{Channel: ch, Kind: kind, AreaID: area, Year: year, Versions: n, Wanted: wants.Match(ch, sectorOf)})
+		out = append(out, ChannelStat{Channel: ch, Kind: kind, AreaID: area, Year: year, Versions: n, Wanted: prati(ch)})
 	}
 	sortChannels(out)
 	return out, nil
@@ -483,5 +449,5 @@ func (s *Service) ZeliSadrzaj(ctx context.Context, kanal, vrsta string) bool {
 	if err != nil {
 		return false
 	}
-	return w.zeliSadrzaj(kanal, vrsta, s.sectorLookup(ctx))
+	return s.zeliSadrzajZa(ctx, w)(kanal, vrsta)
 }

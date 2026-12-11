@@ -95,7 +95,7 @@ func (s *Service) koraciZaKanal(ctx context.Context, kanal string) (KoraciKanala
 	if err != nil {
 		return KoraciKanala{}, err
 	}
-	if wants.Match(kanal, s.sectorLookup(ctx)) {
+	if s.pratiKanal(ctx, wants)(kanal) {
 		return KoraciKanala{}, fmt.Errorf("Ništa nije obrisano: ovo računalo to još prati. Najprije makni pretplatu, a zatim obriši.")
 	}
 	koraci, brise := s.prijavaBrisanja().Za(kanal)

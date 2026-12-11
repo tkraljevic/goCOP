@@ -226,3 +226,24 @@ func TestOpisSadrzajaZaDnevnik(t *testing.T) {
 		}
 	}
 }
+
+// Sadržaj koji se ne da otpustiti ostaje i ne broji se, a otpuštanje
+// ostalih ide dalje bez greške.
+func TestOtpustanjeKojeNeProdeOstavljaSadrzaj(t *testing.T) {
+	s := rubniCvor(t, "laptop-baranja")
+	sp, veza := spremisteNaDisku(t)
+	s.SetSpremiste(sp)
+	star := primljenPrije(t, sp, veza, "cvor:ured", "prijave/16/2026", "stara prijava BP 16", 100)
+	if _, err := s.AddSubscription(ctxRub, Subscription{Kind: "prijave", AreaID: 16, DrziDana: 30}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := veza.Exec(`CREATE TRIGGER ne_otpustaj BEFORE DELETE ON sadrzaj BEGIN SELECT RAISE(ABORT, 'ne'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if n, bajtova, err := s.OtpustiStare(ctxRub); n != 0 || bajtova != 0 || err != nil {
+		t.Errorf("otpušteno %d (%d B), %v", n, bajtova, err)
+	}
+	if !sp.Ima(ctxRub, star) {
+		t.Error("sadržaj koji se nije dao otpustiti nestao je")
+	}
+}

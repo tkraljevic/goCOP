@@ -98,9 +98,9 @@ func (s *Service) zeljeniSBajtovima(ctx context.Context, w Wants) ([]sadrzaj.Zel
 	if sp == nil {
 		return nil, 0
 	}
-	sectorOf := s.sectorLookup(ctx)
+	zeli := s.zeliSadrzajZa(ctx, w)
 	zelje, err := sp.ZeljeniKoje(ctx, najviseSadrzajaPoRazmjeni, func(z sadrzaj.Zelja) bool {
-		return w.zeliSadrzaj(z.Kanal, z.Vrsta, sectorOf)
+		return zeli(z.Kanal, z.Vrsta)
 	})
 	if err != nil {
 		return nil, 0
@@ -204,17 +204,11 @@ func (s *Service) OtpustiStare(ctx context.Context) (int, int64, error) {
 		return 0, 0, nil
 	}
 	w, err := s.CurrentWants(ctx)
-	if err != nil || w.All {
+	if err != nil {
 		return 0, 0, err
 	}
-	sectorOf := s.sectorLookup(ctx)
 	// najkraći rok među pravilima određuje najdalji datum koji nas zanima
-	najkraci := 0
-	for _, r := range w.Rules {
-		if r.DrziDana > 0 && (najkraci == 0 || r.DrziDana < najkraci) {
-			najkraci = r.DrziDana
-		}
-	}
+	najkraci, rokZa := s.rokoviZa(ctx, w)
 	if najkraci == 0 {
 		return 0, 0, nil
 	}
@@ -226,7 +220,7 @@ func (s *Service) OtpustiStare(ctx context.Context) (int, int64, error) {
 	var n int
 	var bajtova int64
 	for _, p := range primljeni {
-		dana := w.DrziDanaZa(p.Kanal, sectorOf)
+		dana := rokZa(p.Kanal)
 		if dana == 0 || p.Primljeno.After(sad.AddDate(0, 0, -dana)) {
 			continue
 		}
