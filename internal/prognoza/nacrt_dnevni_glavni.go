@@ -37,6 +37,9 @@ type ProbaDnevnogBloka struct {
 	Prije     []MjeraDana `json:"prije"`
 	Natpisi   []string    `json:"natpisi"`
 	Razdoblje []string    `json:"razdoblje"`
+	// Valovi su sadašnji model i nacrt na velikim valovima; nema ih kad se
+	// ne daju izmjeriti.
+	Valovi *ProbaValova `json:"valovi,omitempty"`
 }
 
 // NatpisBezUzvodnog stoji uz probu letve kojoj primjena gasi uzvodni ispravak.
@@ -139,7 +142,7 @@ func ProbajDnevniGlavni(arhiva, baza *sql.DB, tocke []OborinskaTocka, letva, kad
 	if !ima {
 		return NacrtDnevnog{}, errors.New("letva nije cilj dnevnog modela Drave i Dunava")
 	}
-	novi := DnevniCilj{Letva: letva, Ulazi: n.Blok.Ulazi, Slivovi: n.Blok.Slivovi, NajmanjeDana: sada.NajmanjeDana}
+	novi := DnevniCilj{Letva: letva, Ulazi: n.Blok.Ulazi, Slivovi: n.Blok.Slivovi, NajmanjeDana: sada.NajmanjeDana, PorastUlaza: n.Blok.PorastUlaza}
 	nizovi, err := DnevniNizoviCilja(arhiva, tocke, novi)
 	if err != nil {
 		return NacrtDnevnog{}, err
@@ -150,7 +153,7 @@ func ProbajDnevniGlavni(arhiva, baza *sql.DB, tocke []OborinskaTocka, letva, kad
 	}
 	dan := func(d int64) string { return time.Unix(d*86400, 0).UTC().Format(time.DateOnly) }
 	n.Proba = &ProbaDnevnogBloka{Kad: kad, Dani: m.Dani, Prije: mjeraSadasnjeg(arhiva, tocke, sada, granica, kraj),
-		Natpisi: natpisiProbeBloka(m.Natpisi, novi), Razdoblje: []string{dan(granica), dan(kraj - 1)}}
+		Natpisi: natpisiProbeBloka(m.Natpisi, novi), Razdoblje: []string{dan(granica), dan(kraj - 1)}, Valovi: probaValova(arhiva, tocke, sada, novi)}
 	return n, upisiDnevniNacrt(baza, n)
 }
 

@@ -43,6 +43,11 @@ type DnevniLetve struct {
 	// polja odlučuje samo vodostaj u satu izdanja, kao i program koji polje
 	// ne zna.
 	VisokaPoVrhuLanca bool `json:"visoka_po_vrhu_lanca,omitempty"`
+	// PorastUlaza uči dnevni model letve i s duljim porastom i razinama
+	// uzvodnih letvi (DnevniCilj.PorastUlaza). Vrijedi samo letvama dnevnog
+	// modela Drave i Dunava; bez polja model je kakav je bio, kao i u
+	// programu koji polje ne zna.
+	PorastUlaza bool `json:"porast_ulaza,omitempty"`
 }
 
 // DnevniBlok čita blok „dnevni” zapisa.

@@ -28,6 +28,7 @@ type dnevnaPostava struct {
 	odDanaNiska map[string]int
 	visoka      map[string]float64
 	poVrhu      map[string]bool
+	porast      map[string]bool
 	otisak      string
 }
 
@@ -45,7 +46,7 @@ func postavaDnevnog() *dnevnaPostava {
 // programa, a letvi koja u zapisu ima dnevni blok ulazi i slivovi iz zapisa.
 func CiljeviDnevnog() []DnevniCilj {
 	p := postavaDnevnog()
-	if len(p.ciljevi) == 0 {
+	if len(p.ciljevi) == 0 && len(p.porast) == 0 {
 		return DnevniCiljevi
 	}
 	out := slices.Clone(DnevniCiljevi)
@@ -53,6 +54,7 @@ func CiljeviDnevnog() []DnevniCilj {
 		if z, ima := p.ciljevi[c.Letva]; ima {
 			out[i] = z
 		}
+		out[i].PorastUlaza = p.porast[c.Letva]
 	}
 	return out
 }
@@ -178,13 +180,16 @@ func (p *dnevnaPostava) dodaj(letva string, d DnevniLetve) {
 	if d.VisokaPoVrhuLanca {
 		p.poVrhu[letva] = true
 	}
+	if d.PorastUlaza {
+		p.porast[letva] = true
+	}
 }
 
 // postavaIzZapisa slaže postavu iz redaka modela: uzima dnevne blokove letvi
 // glavnog dnevnog modela koji prolaze provjeru. Ostale vraća s razlogom.
 func postavaIzZapisa(zapisi map[string]ZapisLetve) (*dnevnaPostava, map[string]error) {
 	p := &dnevnaPostava{ciljevi: map[string]DnevniCilj{}, odDana: map[string]int{}, odDanaNiska: map[string]int{}, visoka: map[string]float64{},
-		poVrhu: map[string]bool{}}
+		poVrhu: map[string]bool{}, porast: map[string]bool{}}
 	odbijeni := map[string]error{}
 	uzeti := map[string]DnevniLetve{}
 	for _, letva := range slices.Sorted(maps.Keys(zapisi)) {

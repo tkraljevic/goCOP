@@ -11548,6 +11548,7 @@ td .odr-sitno { margin-top: 2px; }
 }
 .rac-tablica .rac-proba-red { grid-template-columns: 80px minmax(0, 0.8fr) minmax(0, 0.9fr) 90px minmax(250px, 1.8fr); }
 .rac-tablica .rac-proba-red.rac-proba-lanac { grid-template-columns: 80px minmax(0, 0.8fr) minmax(0, 0.7fr) minmax(0, 0.9fr) 90px minmax(230px, 1.6fr); }
+.rac-tablica .rac-proba-red.rac-proba-valovi { grid-template-columns: minmax(180px, 1.4fr) minmax(0, 0.8fr) minmax(0, 0.8fr); max-width: 640px; }
 @media (max-width: 600px) {
   .rac-tablica .rac-proba-red { grid-template-columns: minmax(0, 1fr) auto; }
   .rac-tablica .rac-proba-red > :first-child { grid-column: 1 / -1; font-weight: 500; }
