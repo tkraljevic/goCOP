@@ -1,11 +1,17 @@
 package web
 
 import (
+	"context"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"gocop/internal/db"
+	"gocop/internal/ledger"
 	"gocop/internal/models"
+	"gocop/internal/repository"
+	"gocop/internal/service"
 )
 
 // Akt koji stanje obrane nije uzelo u obzir vidi se: na stranici dionice kao
@@ -35,5 +41,23 @@ func TestUpozorenjeZaAktKojiNijeUzet(t *testing.T) {
 	}
 	if str := iscrtaj(t, "akt.html", AktiPageData{CurrentUser: &models.User{FullName: "Ana Anić"}, Permissions: &models.UserPermissions{IsGlobalAdmin: true}, Akt: &a}); strings.Contains(str, `id="nije-uzet"`) {
 		t.Error("traka stoji i uz akt koji je uzet")
+	}
+}
+
+// Kad se akti sektora ne daju pročitati, stranica akta nema traku, a nacrt je
+// nema ni s ispravnom bazom
+func TestNijeUzetBezBaze(t *testing.T) {
+	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "nije-uzet.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := service.NewAktService(repository.NewAktiRepository(baza, ledger.New(baza, "test")), nil, nil, nil, nil, nil, nil, "cop")
+	ovjeren := &models.Akt{ID: "a1", Sektor: "B", Status: models.AktOvjeren, Dionice: []models.AktDionica{{Code: "B.16.1"}}}
+	if r := nijeUzet(context.Background(), s, ovjeren); len(r) != 0 {
+		t.Errorf("sam akt je uzet: %v", r)
+	}
+	baza.Close()
+	if r := nijeUzet(context.Background(), s, ovjeren); len(r) != 0 {
+		t.Errorf("bez baze: %v", r)
 	}
 }
