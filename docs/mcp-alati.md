@@ -486,6 +486,38 @@ objekt, letva, voda, dionica, granica branjenog područja ili sektora.
   programi mogu izostaviti.
 - **Primjer:** „Je li nasip Ravnica ucrtan i koliko je dug?”
 
+### `check_sections`
+
+Slažu li se km upisani u dionicama s crtama na Karti, za jedno branjeno
+područje ili jednu dionicu.
+
+- **Tko ga dobiva:** tko ima Registre, samo preko /mcp. Letvica ga nema.
+- **Što mu se zadaje:** branjeno područje (`area`) ili dionica
+  (`section`); po želji tolerancije u metrima: rupa ili preklapanje po km
+  (`gap_m`, zadano 50), objekt od svoje crte i razlika km objekta
+  (`off_line_m`, zadano 100), kraj i duljina nasipa (`end_m`, zadano 200),
+  letva od crte vode (`station_m`, zadano 500), pomak km letava
+  (`station_km_m`, zadano 500). Drugi parametri se odbijaju.
+- **Što vraća:** najviše 40 neslaganja, najveća prva, s razlikom u
+  metrima: rupe i preklapanja poddionica uz istu obalu, nasipe koji se
+  preklapaju ili izlaze iz poddionice, krajeve i duljine nasipa, objekte i
+  letve daleko od crte ili s drukčijim km. Kad voda ima barem tri letve
+  i medijan njihove razlike karta − upis prelazi `station_km_m`, dolazi
+  jedan nalaz `rkm_calibration` za vodu, s medijanom i rasponom; letve
+  dalje od crte vode nego `station_m` u medijan ne ulaze. Letva
+  tada dolazi samo kad i njezina razlika i razlika bez medijana prelaze
+  `station_km_m`. Uz to piše koliko ih je još i što se
+  nije dalo provjeriti.
+- **Pazi:** ništa ne ispravlja. Rupa između dionica može biti namjerna,
+  uz visoku obalu. Letva ima veću toleranciju jer crta vode ide sredinom
+  rijeke, a letva stoji na obali. Km na karti dolazi iz rkm točaka na
+  crti vode, pa pomak svih letava jedne vode obično znači krive rkm
+  točke. U poddionici uz obje obale obala nasipa čita se iz naziva („l.o.”,
+  „d.o.”); nasip bez nje se ne uspoređuje. Sekundarni i obuhvatni nasip i
+  obaloutvrda smiju se preklapati s glavnim, pa se takvi parovi samo
+  broje. Bez točaka rkm na vodi km se ne mogu usporediti.
+- **Primjer:** „Slažu li se dionice branjenog područja 16 s kartom?”
+
 ## Vodotoci
 
 ### `list_watercourses`

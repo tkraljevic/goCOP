@@ -115,7 +115,7 @@ func AlatiRegistara(iz IzvoriRegistara) []Alat {
 	}
 	return []Alat{alatListSections(iz), alatGetSection(iz), alatReadSectionRows(iz), alatListStructures(iz), alatGetStructure(iz),
 		alatGetDefenseStatus(iz), alatListEvents(iz), alatListWatercourses(iz), alatListAreas(iz), alatCheckCompleteness(iz),
-		alatGetGeometry(iz)}
+		alatGetGeometry(iz), alatCheckSections(iz)}
 }
 
 // vidiModul: korisnik ima modul u izborniku

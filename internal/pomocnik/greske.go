@@ -7,6 +7,7 @@ package pomocnik
 // oba čitaju grešku iz Servis.Pozovi.
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -131,10 +132,48 @@ func porukaUlaza(alat string, err error) error {
 	var tip *json.UnmarshalTypeError
 	if errors.As(err, &tip) && tip.Field != "" {
 		polje := tip.Field[strings.LastIndex(tip.Field, ".")+1:]
+		if vrstaVrijednosti(tip.Type) == "broj" && vrstaJSON(tip.Value) == "broj" {
+			return upita("Parametar %s mora biti cijeli broj, bez decimala. Pozovi ponovno s ispravnim parametrom.", polje)
+		}
 		return upita("Parametar %s mora biti %s, a ne %s. Pozovi ponovno s ispravnim parametrom.",
 			polje, vrstaVrijednosti(tip.Type), vrstaJSON(tip.Value))
 	}
 	return upita("Ulaz alata %s nije valjan JSON objekt. Pošalji parametre kao objekt, npr. {\"ime\": \"…\"}.", alat)
+}
+
+// procitajUlazStrogo je procitajUlaz za alat čija shema ne dopušta druge
+// parametre (additionalProperties: false): nepoznat parametar odbija s
+// popisom dopuštenih
+func procitajUlazStrogo(alat string, ulaz json.RawMessage, v any) error {
+	if len(ulaz) == 0 {
+		return nil
+	}
+	dec := json.NewDecoder(bytes.NewReader(ulaz))
+	dec.DisallowUnknownFields()
+	err := dec.Decode(v)
+	if err == nil {
+		return nil
+	}
+	if polje, ok := strings.CutPrefix(err.Error(), "json: unknown field "); ok {
+		return upita("Parametar %s ne postoji u alatu %s. Dopušteni su: %s. Pozovi ponovno samo s njima.",
+			strings.Trim(polje, `"`), alat, strings.Join(parametriUlaza(v), ", "))
+	}
+	return porukaUlaza(alat, err)
+}
+
+// parametriUlaza su JSON imena polja strukture ulaza
+func parametriUlaza(v any) []string {
+	t := reflect.TypeOf(v)
+	for t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	var imena []string
+	for i := range t.NumField() {
+		if ime, _, _ := strings.Cut(t.Field(i).Tag.Get("json"), ","); ime != "" && ime != "-" {
+			imena = append(imena, ime)
+		}
+	}
+	return imena
 }
 
 // vrstaVrijednosti je vrsta Go vrijednosti riječima
