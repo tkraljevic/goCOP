@@ -16,8 +16,9 @@ import (
 // sastaviti nacrt u sektoru akta, a letva ima dionica u registru. Letva
 // drugog sektora ne nudi se samo zato što osoba ima neki sektor ili područje.
 // Namjerno promijenjeno prema Odlukama (8. 10. 2026.), pitanje 18: nacrt
-// sastavlja samo Centar obrane od poplava sektora, pa ni rukovoditelj
-// područja, ni vodočuvar, ni uprava organizacije letvu više ne dobivaju.
+// sastavlja Centar obrane od poplava sektora, pa ni vodočuvar ni uprava
+// organizacije letvu ne dobivaju. Po Odlukama (11. 12. 2026.) rukovoditelj
+// područja letvu svog područja opet dobiva.
 func TestSmijeAktZaLetvu(t *testing.T) {
 	o := novaOkolinaAkta(t)
 	ctx := context.Background()
@@ -59,7 +60,7 @@ func TestSmijeAktZaLetvu(t *testing.T) {
 		"dežurni operater, letva sektora":    {o.dezOvl, o.letva, true},
 		"dežurni, letva drugog sektora":      {o.dezOvl, drugovo, false},
 		"dežurni, letva bez dionica":         {o.dezOvl, bez, false},
-		"rukovoditelj područja, svoja letva": {o.ovlasti, o.letva, false},
+		"rukovoditelj područja, svoja letva": {o.ovlasti, o.letva, true},
 		"vodočuvar dionice letve":            {o.vodOvl, o.letva, false},
 		"rukovoditelj, letva drugog sektora": {o.ovlasti, drugovo, false},
 		"vodočuvar, letva drugog sektora":    {o.vodOvl, drugovo, false},

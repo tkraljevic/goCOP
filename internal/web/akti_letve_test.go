@@ -23,9 +23,9 @@ import (
 
 // Obrazac novog akta nudi samo letve po kojima bi priprema osobi prihvatila
 // akt: dežurnom operateru u COP-u letvu svog sektora, a ne i letvu drugog
-// sektora. Namjerno promijenjeno prema Odlukama (8. 10. 2026.), pitanje 18:
-// nacrt sastavlja samo Centar obrane od poplava, pa rukovoditelja područja
-// obrazac vraća na popis akata s objašnjenjem.
+// sektora. Rukovoditelju područja nudi letvu svog područja (Odluke
+// (11. 12. 2026.)), a vodočuvara obrazac vraća na popis akata s
+// objašnjenjem.
 func TestObrazacAktaNudiSamoLetveKojeSmije(t *testing.T) {
 	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "akti-letve.db"))
 	if err != nil {
@@ -128,13 +128,24 @@ func TestObrazacAktaNudiSamoLetveKojeSmije(t *testing.T) {
 		t.Errorf("predložak koji pukne: %d", w.Code)
 	}
 
-	// rukovoditelj područja nacrt ne sastavlja: obrazac ga vraća na popis
-	r = httptest.NewRequest(http.MethodGet, "/akti/novi?station="+uuid.NewString(), nil)
+	// rukovoditelj područja dobiva letvu svog područja, a ne tuđeg
+	r = httptest.NewRequest(http.MethodGet, "/akti/novi", nil)
 	c = context.WithValue(context.WithValue(r.Context(), contextKeyUser, ana), contextKeyPerms, anaOvl)
+	w = httptest.NewRecorder()
+	h.ShowForm(w, r.WithContext(c))
+	if o := w.Body.String(); w.Code != http.StatusOK || !strings.Contains(o, "Primjerovo") || strings.Contains(o, "Drugovo") {
+		t.Errorf("rukovoditelj područja: %d, letva svog područja %v, tuđeg %v", w.Code, strings.Contains(o, "Primjerovo"), strings.Contains(o, "Drugovo"))
+	}
+
+	// vodočuvar nacrt ne sastavlja: obrazac ga vraća na popis
+	marko, markoOvl := osoba("mmarkic", "Marko Markić", &models.Duty{Title: "Vodočuvar P.1.1", Role: models.RoleWaterGuard,
+		ScopeType: models.ScopeSection, SectorID: &sektor, AreaID: &podrucje, SectionCodes: "P.1.1", IsPrimary: true})
+	r = httptest.NewRequest(http.MethodGet, "/akti/novi?station="+uuid.NewString(), nil)
+	c = context.WithValue(context.WithValue(r.Context(), contextKeyUser, marko), contextKeyPerms, markoOvl)
 	w = httptest.NewRecorder()
 	h.ShowForm(w, r.WithContext(c))
 	if poruka := mustUnescape(w.Header().Get("Location")); w.Code != http.StatusSeeOther ||
 		!strings.HasPrefix(poruka, "/akti?error=") || !strings.Contains(poruka, "sastavlja Centar obrane od poplava") {
-		t.Errorf("rukovoditelj područja: %d %s", w.Code, poruka)
+		t.Errorf("vodočuvar: %d %s", w.Code, poruka)
 	}
 }

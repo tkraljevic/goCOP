@@ -3,6 +3,7 @@ package service_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -15,11 +16,18 @@ import (
 	"gocop/internal/service"
 )
 
-// Akt o stupnju obrane izdaje se isključivo u Centru obrane od poplava:
-// nacrt sastavljaju samo voditelj centra, njegov zamjenik i Dežurni
-// operater u COP-u sektora akta, s valjanom dužnošću. Nitko drugi, ni oni
-// koji akt ovjeravaju; ovjera ostaje kakva je (Odluke (8. 10. 2026.),
-// pitanje 18).
+// Nacrt akta o stupnju obrane sastavljaju voditelj Centra obrane od
+// poplava, njegov zamjenik i Dežurni operater u COP-u sektora akta, s
+// valjanom dužnošću (Odluke (8. 10. 2026.), pitanje 18), a akt koji
+// potpisuje branjeno područje i rukovoditelj tog područja i njegov zamjenik
+// (Odluke (11. 12. 2026.)). Nitko drugi; ovjera ostaje kakva je.
+
+// aktP je akt pripremnog stanja u branjenom području 1 sektora P, a aktR
+// isti u sektoru R
+var (
+	aktP = &models.Akt{Sektor: "P", AreaID: 1, Stupanj: models.PhasePrep}
+	aktR = &models.Akt{Sektor: "R", AreaID: 2, Stupanj: models.PhasePrep}
+)
 
 // osobaSDuznoscu je djelatnik s jednom dužnošću, bez upisa u bazu: pravo
 // sastavljanja gleda samo dužnosti
@@ -46,7 +54,7 @@ func TestNacrtAktaSastavljaSamoCentarObraneSektora(t *testing.T) {
 	}
 	for ime, d := range smiju {
 		u, perms := osobaSDuznoscu("Ivo Ivić", d)
-		if !service.SmijeSastaviti(perms, "P") || !service.SastavljaNacrte(perms) || !o.akti.SmijeAktZaLetvu(ctx, perms, o.letva, models.PhasePrep) {
+		if !service.SmijeSastaviti(perms, aktP) || !service.SastavljaNacrte(perms) || !o.akti.SmijeAktZaLetvu(ctx, perms, o.letva, models.PhasePrep) {
 			t.Errorf("%s: mora smjeti sastaviti nacrt u sektoru P", ime)
 		}
 		a, err := o.akti.Pripremi(ctx, perms, u, zahtjev)
@@ -57,7 +65,7 @@ func TestNacrtAktaSastavljaSamoCentarObraneSektora(t *testing.T) {
 		if err := o.akti.Spremi(ctx, perms, a); err != nil {
 			t.Errorf("%s: spremanje: %v", ime, err)
 		}
-		if service.SmijeSastaviti(perms, "R") {
+		if service.SmijeSastaviti(perms, aktR) {
 			t.Errorf("%s: sastavlja i u tuđem sektoru R", ime)
 		}
 	}
@@ -66,8 +74,6 @@ func TestNacrtAktaSastavljaSamoCentarObraneSektora(t *testing.T) {
 		"vodočuvar dionice":                     {Role: models.RoleWaterGuard, ScopeType: models.ScopeSection, SectorID: &sektor, AreaID: &podrucje, SectionCodes: "P.1.1"},
 		"rukovoditelj dionice":                  {Role: models.RoleSectionLeader, ScopeType: models.ScopeSection, SectorID: &sektor, AreaID: &podrucje, SectionCodes: "P.1.1"},
 		"zamjenik rukovoditelja dionice":        {Role: models.RoleSectionDeputy, ScopeType: models.ScopeSection, SectorID: &sektor, AreaID: &podrucje, SectionCodes: "P.1.1"},
-		"rukovoditelj branjenog područja":       {Role: models.RoleAreaLeader, ScopeType: models.ScopeArea, SectorID: &sektor, AreaID: &podrucje},
-		"zamjenik rukovoditelja područja":       {Role: models.RoleAreaDeputy, ScopeType: models.ScopeArea, SectorID: &sektor, AreaID: &podrucje},
 		"rukovoditelj sektora":                  {Role: models.RoleSectorLeader, ScopeType: models.ScopeSector, SectorID: &sektor},
 		"zamjenik rukovoditelja sektora":        {Role: models.RoleSectorDeputy, ScopeType: models.ScopeSector, SectorID: &sektor},
 		"zamjenik glavnog za sektor":            {Role: models.RoleSectorMainDeputy, ScopeType: models.ScopeSector, SectorID: &sektor},
@@ -93,7 +99,7 @@ func TestNacrtAktaSastavljaSamoCentarObraneSektora(t *testing.T) {
 	}
 	provjeriOdbijen := func(ime string, u *models.User, perms *models.UserPermissions) {
 		t.Helper()
-		if service.SmijeSastaviti(perms, "P") || o.akti.SmijeAktZaLetvu(ctx, perms, o.letva, models.PhasePrep) {
+		if service.SmijeSastaviti(perms, aktP) || o.akti.SmijeAktZaLetvu(ctx, perms, o.letva, models.PhasePrep) {
 			t.Errorf("%s: ne smije sastaviti nacrt", ime)
 		}
 		if _, err := o.akti.Pripremi(ctx, perms, u, zahtjev); !errors.Is(err, service.ErrUnauthorized) || !strings.Contains(err.Error(), "Centar obrane od poplava sektora P") {
@@ -108,8 +114,8 @@ func TestNacrtAktaSastavljaSamoCentarObraneSektora(t *testing.T) {
 		u, perms := osobaSDuznoscu("Marko Markić", d)
 		provjeriOdbijen(ime, u, perms)
 		// centar drugog sektora sastavlja samo u svom sektoru
-		if svoj := d.SectorID != nil && *d.SectorID == drugi; service.SastavljaNacrte(perms) != svoj || service.SmijeSastaviti(perms, drugi) != svoj {
-			t.Errorf("%s: sastavlja nacrte %v, u sektoru R %v", ime, service.SastavljaNacrte(perms), service.SmijeSastaviti(perms, drugi))
+		if svoj := d.SectorID != nil && *d.SectorID == drugi; service.SastavljaNacrte(perms) != svoj || service.SmijeSastaviti(perms, aktR) != svoj {
+			t.Errorf("%s: sastavlja nacrte %v, u sektoru R %v", ime, service.SastavljaNacrte(perms), service.SmijeSastaviti(perms, aktR))
 		}
 	}
 
@@ -121,8 +127,8 @@ func TestNacrtAktaSastavljaSamoCentarObraneSektora(t *testing.T) {
 	// ni uprava organizacije ni globalni administrator bez dužnosti u centru
 	admin := &models.User{ID: uuid.New(), FullName: "Pero Perić", IsGlobalAdmin: true, IsActive: true}
 	provjeriOdbijen("globalni administrator", admin, models.NewUserPermissions(*admin))
-	provjeriOdbijen("uprava organizacije", o.rukovod, &models.UserPermissions{IsGlobalAdmin: true, User: *o.rukovod})
-	if service.SastavljaNacrte(nil) || service.SmijeSastaviti(nil, "P") || service.SmijeSastaviti(dezurni, "") || o.akti.SmijeAktZaLetvu(ctx, nil, o.letva, models.PhasePrep) {
+	provjeriOdbijen("uprava organizacije", o.vodocuv, &models.UserPermissions{IsGlobalAdmin: true, User: *o.vodocuv})
+	if service.SastavljaNacrte(nil) || service.SmijeSastaviti(nil, aktP) || service.SmijeSastaviti(dezurni, nil) || service.SmijeSastaviti(dezurni, &models.Akt{}) || o.akti.SmijeAktZaLetvu(ctx, nil, o.letva, models.PhasePrep) {
 		t.Error("bez ovlasti ili bez sektora nitko ne sastavlja")
 	}
 
@@ -314,5 +320,91 @@ func TestNacrtIzvanCentraSeOvjeravaIliBrise(t *testing.T) {
 		if err != nil || novi.Izradio != "Iva Ivić" {
 			t.Errorf("centar sastavlja novi nacrt umjesto obrisanog (%s): %v", tko, err)
 		}
+	}
+}
+
+// Rukovoditelj branjenog područja i njegov zamjenik sami sastavljaju akt
+// svog područja, svakog stadija, bez Centra obrane od poplava. Pripremno
+// stanje i redovnu obranu sami i ovjere, a nacrt izvanredne obrane čeka
+// rukovoditelja sektora, koji ga ovjerava i potpisuje. Akt tuđeg područja
+// ne sastavljaju (Odluke (11. 12. 2026.) s dopunom 2).
+func TestRukovoditeljPodrucjaSastavljaAktSvogPodrucja(t *testing.T) {
+	ctx := context.Background()
+	sektor, svoje, tude := "P", 1, 2
+	vrijedi := time.Now().Add(-time.Hour).Truncate(time.Minute)
+	for ime, uloga := range map[string]models.Role{"rukovoditelj područja": models.RoleAreaLeader, "zamjenik rukovoditelja područja": models.RoleAreaDeputy} {
+		t.Run(ime, func(t *testing.T) {
+			o := novaOkolinaAkta(t)
+			u, perms := osobaSDuznoscu("Ana Anić", models.Duty{Role: uloga, ScopeType: models.ScopeArea, SectorID: &sektor, AreaID: &svoje})
+			if !service.SastavljaNacrte(perms) || !o.akti.SmijeAktZaLetvu(ctx, perms, o.letva, models.PhasePrep) {
+				t.Fatal("nudi mu se Novi akt i letva njegova područja")
+			}
+			for _, s := range models.StupnjeviAkta {
+				if !service.SmijeSastaviti(perms, &models.Akt{Sektor: sektor, AreaID: svoje, Stupanj: s}) || !o.akti.SmijeAktZaLetvu(ctx, perms, o.letva, s) {
+					t.Errorf("sastavlja %s svog područja", s)
+				}
+			}
+			if service.SmijeSastaviti(perms, &models.Akt{Sektor: sektor, AreaID: tude, Stupanj: models.PhasePrep}) {
+				t.Error("ne sastavlja akt tuđeg područja")
+			}
+
+			a, err := o.akti.Pripremi(ctx, perms, u, service.ZahtjevAkta{StationID: o.letva.ID.String(), Radnja: models.AktUspostava,
+				Stupanj: models.PhasePrep, Vrijedi: vrijedi})
+			if err != nil {
+				t.Fatalf("priprema: %v", err)
+			}
+			if err := o.akti.Spremi(ctx, perms, a); err != nil {
+				t.Fatalf("spremanje: %v", err)
+			}
+			if !service.SmijeUreditiNacrt(perms, u, a) {
+				t.Error("svoj nacrt smije ispraviti")
+			}
+			ovjeren, _, err := o.akti.Ovjeri(ctx, perms, u, a.ID, potvrdaPrimatelja)
+			if err != nil || !ovjeren.Ovjeren() || ovjeren.Izradio != "Ana Anić" || ovjeren.Ovjerio != "Ana Anić" || !ovjeren.PotpisujePodrucje() {
+				t.Fatalf("sam ovjerava svoj akt: %+v %v", ovjeren, err)
+			}
+			if !o.akti.Prekidljivi(ctx, perms, []models.Akt{*ovjeren})[ovjeren.ID] {
+				t.Error("svoj ovjereni akt smije prekinuti")
+			}
+
+			// izvanrednu sastavi, ali je ovjerava i potpisuje rukovoditelj sektora
+			io, err := o.akti.Pripremi(ctx, perms, u, service.ZahtjevAkta{StationID: o.letva.ID.String(), Radnja: models.AktUspostava,
+				Stupanj: models.PhaseEmergency, Vrijedi: vrijedi.Add(time.Minute)})
+			if err != nil {
+				t.Fatalf("priprema izvanredne obrane: %v", err)
+			}
+			if err := o.akti.Spremi(ctx, perms, io); err != nil {
+				t.Fatalf("spremanje izvanredne obrane: %v", err)
+			}
+			if io.PotpisujePodrucje() || !strings.Contains(io.Potpisnik, "Sektora P") {
+				t.Errorf("izvanrednu potpisuje rukovoditelj sektora, a ne područje: %q", io.Potpisnik)
+			}
+			if o.akti.SmijeOvjeriti(perms, io) {
+				t.Error("rukovoditelj područja ovjerava nacrt izvanredne obrane")
+			}
+			if _, _, err := o.akti.Ovjeri(ctx, perms, u, io.ID, potvrdaPrimatelja); err == nil {
+				t.Error("rukovoditelj područja ovjerio izvanrednu obranu")
+			}
+			rs, rsOvl := osobaSDuznoscu("Iva Ivić", models.Duty{Role: models.RoleSectorLeader, ScopeType: models.ScopeSector, SectorID: &sektor})
+			naPotpis, err := o.akti.NaPotpis(ctx, rsOvl, sektor)
+			if err != nil || !slices.ContainsFunc(naPotpis, func(a models.Akt) bool { return a.ID == io.ID }) {
+				t.Fatalf("nacrt izvanredne čeka rukovoditelja sektora na potpis: %v %v", naPotpis, err)
+			}
+			ovjerenIO, _, err := o.akti.Ovjeri(ctx, rsOvl, rs, io.ID, potvrdaPrimatelja)
+			if err != nil || !ovjerenIO.Ovjeren() || ovjerenIO.Izradio != "Ana Anić" || ovjerenIO.Ovjerio != "Iva Ivić" {
+				t.Fatalf("rukovoditelj sektora ovjerava izvanrednu koju je sastavio rukovoditelj područja: %+v %v", ovjerenIO, err)
+			}
+		})
+	}
+
+	// rukovoditelj drugog područja ne sastavlja akt po letvi područja 1
+	o := novaOkolinaAkta(t)
+	u, perms := osobaSDuznoscu("Marko Markić", models.Duty{Role: models.RoleAreaLeader, ScopeType: models.ScopeArea, SectorID: &sektor, AreaID: &tude})
+	if !service.SastavljaNacrte(perms) || o.akti.SmijeAktZaLetvu(ctx, perms, o.letva, models.PhasePrep) {
+		t.Error("rukovoditelju drugog područja nudi se Novi akt, ali ne letva tuđeg područja")
+	}
+	if _, err := o.akti.Pripremi(ctx, perms, u, service.ZahtjevAkta{StationID: o.letva.ID.String(), Radnja: models.AktUspostava,
+		Stupanj: models.PhasePrep, Vrijedi: vrijedi}); !errors.Is(err, service.ErrUnauthorized) {
+		t.Errorf("akt tuđeg područja: %v", err)
 	}
 }

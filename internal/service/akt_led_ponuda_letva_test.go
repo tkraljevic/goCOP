@@ -10,7 +10,7 @@ import (
 // Opažanje leda bez ispravne letve ne nudi akt i ne javlja grešku.
 func TestPonudaLetveBezIspravneLetve(t *testing.T) {
 	_, ima, err := (&AktService{}).ponudaLetve(context.Background(),
-		models.Reading{StationID: "nije-letva", Led: models.LedLedostaj}, map[string]bool{"P": true})
+		models.Reading{StationID: "nije-letva", Led: models.LedLedostaj}, &models.UserPermissions{})
 	if ima || err != nil {
 		t.Errorf("opažanje bez letve: ima %v, greška %v", ima, err)
 	}

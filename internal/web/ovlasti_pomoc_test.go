@@ -89,12 +89,13 @@ func TestKarticaKnjigeVodocuvaraKazeTkoParafira(t *testing.T) {
 	}
 }
 
-// Doseg dužnosti ne daje pravo na akt o stadiju obrane: nacrt sastavlja samo
-// Centar obrane od poplava sektora (voditelj, zamjenik, dežurni operater), pa
-// ni Pomoć (Korisnici) ni upute za instalaciju, koje se čitaju prije
+// Doseg dužnosti ne daje pravo na akt o stadiju obrane: nacrt sastavlja
+// Centar obrane od poplava sektora (voditelj, zamjenik, dežurni operater), a
+// akt svog područja i rukovoditelj branjenog područja ili zamjenik, pa ni
+// Pomoć (Korisnici) ni upute za instalaciju, koje se čitaju prije
 // odobrenja, ne smiju reći da vodočuvar ili rukovoditelj dionice piše akte
 // svojih dionica, ni da akt vodomjera piše tko piše na njegovoj dionici
-// (Odluke (8. 10. 2026.), pitanje 18).
+// (Odluke (8. 10. 2026.), pitanje 18, i Odluke (11. 12. 2026.)).
 func TestDosegDuznostiNeDajeAkt(t *testing.T) {
 	inst, err := os.ReadFile(filepath.Join("..", "..", "docs", "INSTALACIJA.md"))
 	if err != nil {
@@ -110,7 +111,7 @@ func TestDosegDuznostiNeDajeAkt(t *testing.T) {
 				t.Errorf("%s i dalje kaže %q", ime, ne)
 			}
 		}
-		if !strings.Contains(h, "Doseg dužnosti ne daje pravo na akt o stadiju obrane: nacrt rješenja ili obavijesti sastavlja samo Centar obrane od poplava sektora") {
+		if !strings.Contains(h, "Doseg dužnosti ne daje pravo na akt o stadiju obrane: nacrt rješenja ili obavijesti sastavlja Centar obrane od poplava sektora") {
 			t.Errorf("%s ne kaže da doseg dužnosti ne daje pravo na akt", ime)
 		}
 	}
