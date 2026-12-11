@@ -29,9 +29,9 @@
 <section class="list-kartica kis-sedam">
   <h2>Oborine zadnjih sedam dana</h2>
   <div class="kis-dani-sedam">
-    {{range .SedamDana}}<div class="kis-dan-sedam"><span class="dl-sitno">{{danKratko .Dan}} {{.Dan.Format "2. 1."}}</span><strong>{{with .Mm}}{{brojHRf . 1}}{{else}}—{{end}}</strong>{{if .Mm}}<span class="dl-sitno">mm</span>{{end}}{{if $.Alpski}}{{with .SnijegTekst}}<span class="dl-sitno">{{.}}</span>{{end}}{{end}}</div>{{end}}
+    {{range .SedamDana}}<div class="kis-dan-sedam"><span class="dl-sitno">{{danKratko .Dan}} {{.Dan.Format "2. 1."}}</span><strong>{{with .Mm}}{{brojHRf . 1}}{{else}}—{{end}}</strong>{{if .Mm}}<span class="dl-sitno">mm</span>{{end}}{{if $.Snijeg}}{{with .SnijegTekst}}<span class="dl-sitno">{{.}}</span>{{end}}{{end}}</div>{{end}}
   </div>
-  <p class="form-help mb-0">Ukupno {{brojHRf .ZbrojSedam 1}} mm{{if .Alpski}}, od toga snijeg {{brojHRf .SnijegSedam 1}} mm vode{{end}}. Dan bez podatka piše „—”, a ne nulu. Prognoza za slivove je u <a href="/prognoze/vrijeme">Prognoze › Vrijeme</a>.</p>
+  <p class="form-help mb-0">Ukupno {{brojHRf .ZbrojSedam 1}} mm{{if .Snijeg}}, od toga snijeg {{brojHRf .SnijegSedam 1}} mm vode{{end}}. Dan bez podatka piše „—”, a ne nulu. Prognoza za slivove je u <a href="/prognoze/vrijeme">Prognoze › Vrijeme</a>.</p>
 </section>
 <aside class="ploca-stranice list-ploca">
 <section class="list-kartica">
@@ -124,7 +124,7 @@
   <h2>{{icon "chart-column"}} Kiša <span class="reg-chip">{{.GrafOpis}}</span></h2>
   {{if .Graf}}
   <div class="reg-card chart mb-2">{{.Graf}}</div>
-  {{if .Alpski}}
+  {{if .Snijeg}}
   <p class="form-help mt-0 mb-4"><span class="kisa-legenda"></span> kiša &nbsp; <span class="kisa-legenda kisa-legenda-snijeg"></span> snijeg (mm vode)
     &nbsp; svjetlije: prognoza. Prijeđi mišem preko stupca za vrijednost.</p>
   {{else}}
@@ -155,13 +155,13 @@
   {{template "pager" .Pager}}
   <div class="table-card"><div class="table-responsive">
     <table class="data-table">
-      <thead><tr><th>{{if eq .Korak "satni"}}Razdoblje{{else}}Dan{{end}}</th><th class="text-right">Oborina <span class="reg-card-sub">mm</span></th>{{if .Alpski}}<th class="text-right">od toga snijeg <span class="reg-card-sub">mm</span></th>{{end}}<th>Odakle</th></tr></thead>
+      <thead><tr><th>{{if eq .Korak "satni"}}Razdoblje{{else}}Dan{{end}}</th><th class="text-right">Oborina <span class="reg-card-sub">mm</span></th>{{if .Snijeg}}<th class="text-right">od toga snijeg <span class="reg-card-sub">mm</span></th>{{end}}<th>Odakle</th></tr></thead>
       <tbody>
       {{range .Redovi}}
       <tr{{if gt .Mm 0.0}} class="kisa-kisni"{{end}}>
         <td class="mono naslov">{{.Oznaka}}{{if eq .Sati 12}} <span class="reg-card-sub">12 h</span>{{end}}{{if .Nepotpun}} <span class="badge badge-pending">dan traje</span>{{end}}</td>
         <td class="mono text-right" data-stupac="Oborina (mm)"><strong>{{brojHRf .Mm 1}}</strong></td>
-        {{if $.Alpski}}<td class="mono text-right" data-stupac="od toga snijeg (mm)">{{with .Snijeg}}{{brojHRf . 1}}{{else}}—{{end}}</td>{{end}}
+        {{if $.Snijeg}}<td class="mono text-right" data-stupac="od toga snijeg (mm)">{{with .Snijeg}}{{brojHRf . 1}}{{else}}—{{end}}</td>{{end}}
         <td class="reg-card-sub" data-stupac="Odakle">{{izvorLabel .Izvor}}</td>
       </tr>
       {{end}}

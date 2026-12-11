@@ -15,8 +15,9 @@ import (
 	"gocop/internal/snijeg"
 )
 
-// Snijeg na stranici kišomjera alpskog sliva (crtež „kišomjer”, Odluke 24.
-// 11. 2026.): oznaka „alpski sliv” uz ime, stupci oborine s kišom dolje i
+// Snijeg na stranici kišomjera (crtež „kišomjer”, Odluke 24. 11. 2026.;
+// od 11. 12. 2026. na svim izvedenim točkama međuslivova koje model čita):
+// oznaka „alpski sliv” uz ime samo u A, B, K i L, stupci oborine s kišom dolje i
 // snijegom (mm vode) gore, stupac „od toga snijeg” u popisu i kartica
 // „Snijeg na tlu” s krivuljom sezone iz SNOWGRID-a i procjenom za pet dana.
 
@@ -35,6 +36,14 @@ func jeAlpski(sliv string) bool {
 	return ima
 }
 
+// prikaziSnijeg kaže prikazuje li stranica točke snijeg: u alpskom
+// međuslivu uvijek, a izvedena točka i u svakom međuslivu koji dnevni model
+// čita (slivovi, prognoza.SlivoviUPrognozi), jer model snijega vodi snijeg
+// i zalihu svake takve točke.
+func prikaziSnijeg(procjena bool, sliv string, slivovi map[string][]string) bool {
+	return jeAlpski(sliv) || procjena && len(slivovi[sliv]) > 0
+}
+
 // izvorSnijega je izvor snijega na tlu; nil kad ga čvor nema
 func (h *KisomjerStranicaHandler) izvorSnijega() *snijeg.Izvor {
 	if h.snijeg == nil {
@@ -43,11 +52,11 @@ func (h *KisomjerStranicaHandler) izvorSnijega() *snijeg.Izvor {
 	return h.snijeg()
 }
 
-// snijegUNizu dopisuje snijeg satima i danima izvedene točke alpskog
-// sliva: iz arhive, a zadnje dane iz baze oborina, istim pravilom kao
+// snijegUNizu dopisuje snijeg satima i danima izvedene točke koja
+// prikazuje snijeg: iz arhive, a zadnje dane iz baze oborina, istim pravilom kao
 // oborinu (nizKise). Popisi se mijenjaju na mjestu.
 func (h *KisomjerStranicaHandler) snijegUNizu(ctx context.Context, p *KisomjerStranica, satni, dnevni []RedKise, od, do time.Time) {
-	if !p.Alpski || !p.Procjena {
+	if !p.Snijeg || !p.Procjena {
 		return
 	}
 	poSatu, poDanu := h.snijegIzArhive(ctx, p.Tocka.Code, od, do)
@@ -127,9 +136,9 @@ func (h *KisomjerStranicaHandler) snijegIzBaze(ctx context.Context, code string,
 	return poSatu, poDanu
 }
 
-// snijegZaPrikaz: izvan alpskih slivova stupci su samo oborina
-func snijegZaPrikaz(alpski bool, stupci []stupacKise) []stupacKise {
-	if alpski {
+// snijegZaPrikaz: gdje se snijeg ne prikazuje, stupci su samo oborina
+func snijegZaPrikaz(snijeg bool, stupci []stupacKise) []stupacKise {
+	if snijeg {
 		return stupci
 	}
 	for i := range stupci {
@@ -149,10 +158,11 @@ func snijegSedam(dani []DanKise) float64 {
 	return math.Round(z*10) / 10
 }
 
-// snijegNaTlu puni karticu „Snijeg na tlu” izvedene točke alpskog sliva
+// snijegNaTlu puni karticu „Snijeg na tlu” izvedene točke koja prikazuje
+// snijeg; bez SNOWGRID-a kartica je procjena iz modela snijega
 func (h *KisomjerStranicaHandler) snijegNaTlu(p *KisomjerStranica, sada time.Time) {
 	iz := h.izvorSnijega()
-	if !p.Alpski || !p.Procjena || iz == nil {
+	if !p.Snijeg || !p.Procjena || iz == nil {
 		return
 	}
 	st, err := iz.Tocka(p.Tocka.Code)
