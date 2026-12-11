@@ -63,7 +63,8 @@ func izvorSnijegaZaTest(sad time.Time) *snijeg.Izvor {
 
 // Stranica izvedene točke alpskog sliva: oznaka, snijeg u stupcima, u
 // popisu i u sedam dana, i kartica „Snijeg na tlu”; točka bez SNOWGRID-a
-// piše da je krivulja procjena iz ERA5; nizinska točka nema ništa od toga.
+// piše da je krivulja procjena iz ERA5; točke međuslivova O i G imaju snijeg
+// bez oznake „alpski sliv”, a točka izvan međusliva nema ništa od toga.
 func TestStranicaKisomjeraAlpskogSliva(t *testing.T) {
 	dir := t.TempDir()
 	baza, err := db.BazaIzPredloska(filepath.Join(dir, "gocop.db"))
@@ -77,6 +78,8 @@ func TestStranicaKisomjeraAlpskogSliva(t *testing.T) {
 		{Code: "k-a-gorje", Naziv: "A gorje", Sliv: "A", Latitude: 46.7, Longitude: 13.2, Aktivan: true},
 		{Code: "k-a-van", Naziv: "A van", Sliv: "A", Latitude: 46.6, Longitude: 15.1, Aktivan: true},
 		{Code: "k-g-ravnica", Naziv: "G ravnica", Sliv: "G", Latitude: 45.5, Longitude: 18.6, Aktivan: true},
+		{Code: "k-o-visokogorje", Naziv: "O visokogorje", Sliv: "O", Latitude: 47.5, Longitude: 11.0, Aktivan: true},
+		{Code: "k-bez-sliva", Naziv: "Bez sliva", Latitude: 45.6, Longitude: 18.7, Aktivan: true},
 	} {
 		k := k
 		if err := svc.CreateKisomjer(ctx, &models.UserPermissions{IsGlobalAdmin: true}, &k); err != nil {
@@ -95,7 +98,7 @@ func TestStranicaKisomjeraAlpskogSliva(t *testing.T) {
 		if i > 0 {
 			v, sn, p = 0.5, 0.5, 1
 		}
-		for _, k := range []string{"k-a-gorje", "k-g-ravnica"} {
+		for _, k := range []string{"k-a-gorje", "k-g-ravnica", "k-o-visokogorje", "k-bez-sliva"} {
 			if _, err := ob.Exec(`INSERT INTO satne (kisomjer, sat, oborina, snijeg, temperatura, prognoza, preuzeto) VALUES (?, ?, ?, ?, -2, ?, ?)`,
 				k, sat+i, v, sn, p, sada.Unix()); err != nil {
 				t.Fatal(err)
@@ -130,10 +133,23 @@ func TestStranicaKisomjeraAlpskogSliva(t *testing.T) {
 		}
 	}
 
-	s = kisomjerZahtjev(h.ShowOcitanja, "/slivovi/kisomjer/k-g-ravnica", "k-g-ravnica")
+	for _, code := range []string{"k-o-visokogorje", "k-g-ravnica"} {
+		s = kisomjerZahtjev(h.ShowOcitanja, "/slivovi/kisomjer/"+code+"?korak=satni", code)
+		for _, zeli := range []string{"od toga snijeg <span", `data-stupac="od toga snijeg (mm)">0,6</td>`, `class="stupac-snijega"`,
+			" mm vode. Dan bez podatka", "Snijeg na tlu", "14 mm vode", "SNOWGRID ovdje nema podataka: do danas procjena iz ERA5"} {
+			if !strings.Contains(s, zeli) {
+				t.Errorf("%s: nema %q", code, zeli)
+			}
+		}
+		if strings.Contains(s, "alpski sliv") {
+			t.Errorf("%s ima oznaku alpskog sliva", code)
+		}
+	}
+
+	s = kisomjerZahtjev(h.ShowOcitanja, "/slivovi/kisomjer/k-bez-sliva", "k-bez-sliva")
 	for _, nezeli := range []string{"alpski sliv", "stupac-snijega", "od toga snijeg", "Snijeg na tlu"} {
 		if strings.Contains(s, nezeli) {
-			t.Errorf("nizinska točka ima %q", nezeli)
+			t.Errorf("točka izvan međusliva ima %q", nezeli)
 		}
 	}
 

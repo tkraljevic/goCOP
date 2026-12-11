@@ -813,6 +813,10 @@ type OborinskiIzvor struct {
 	// (DnevneOborine); bez njih oborinu kakva je pala.
 	Snijeg        SatniSnijeg
 	ZalihaSnijega func(tocka string, dan int64) (float64, error)
+	// SnijegNaTlu je dnevni SNOWGRID točke od dana od do dana do
+	// (isključivo), za poravnanje zalihe (ZalihaSnijega.SnijegNaTlu); bez
+	// njega se ne ravna.
+	SnijegNaTlu func(tocka string, od, do int64) (map[int64]float64, error)
 }
 
 // OborineOkoSada slaže dnevnu oborinu međuslivova za živu prognozu, kao

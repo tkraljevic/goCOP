@@ -15,7 +15,7 @@ import (
 type ErrPreventivnaObrana struct{ Sektor string }
 
 func (e ErrPreventivnaObrana) Error() string {
-	return fmt.Sprintf("sektor %s je u preventivnoj obrani: nema otvorenog dnevnika COP-a. Stadiji obrane proglašavaju se samo u aktivnoj obrani; voditelj COP-a prvo otvara dnevnik (Dokumenti › Dnevnici COP-a)", e.Sektor)
+	return fmt.Sprintf("sektor %s je u preventivnoj obrani: nema otvorenog dnevnika COP-a. Stadiji obrane proglašavaju se samo u aktivnoj obrani; prvo treba otvoriti dnevnik COP-a (Dokumenti › Dnevnici COP-a), a otvara ga voditelj COP-a ili zamjenik, ili rukovoditelj branjenog područja ili zamjenik", e.Sektor)
 }
 
 // AktivnaObrana vraća otvoren dnevnik COP-a sektora: postoji li, obrana je

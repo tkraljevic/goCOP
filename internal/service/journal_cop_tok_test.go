@@ -15,8 +15,8 @@ import (
 )
 
 // Cijeli put dnevnika COP-a na pravoj bazi: voditelj centra ga otvori,
-// dežurni s područja u njemu piše, zapis se stornira i ostaje s razlogom,
-// a poslije zaključenja u njega više ništa ne ulazi.
+// dežurni s područja u njemu piše za svoje područje, zapis se stornira i
+// ostaje s razlogom, a poslije zaključenja u njega više ništa ne ulazi.
 func TestTokDnevnikaCOPa(t *testing.T) {
 	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "cop.db"))
 	if err != nil {
@@ -64,11 +64,13 @@ func TestTokDnevnikaCOPa(t *testing.T) {
 		t.Fatalf("popis = %+v, %v", popis, err)
 	}
 
-	// Dežurni s područja piše u dnevnik centra — to je i bila poanta.
+	// Dežurni s područja piše u dnevnik centra — to je i bila poanta — ali
+	// samo za svoje područje (Odluke (11. 12. 2026.), dopuna).
 	o := models.OpsegDnevnika(j, nil, podrucja)
 	kad := time.Date(2026, 9, 11, 7, 0, 0, 0, models.Zagreb)
+	svoje := 20
 	z := models.JournalEntry{Kind: models.EntryKindReport, Date: pocetak.AddDate(0, 0, 1), HappenedAt: &kad,
-		ReportedBy: "Sa porte", Text: "  vodostaj Batina u 07:00 +551  "}
+		ReportedBy: "Sa porte", Text: "  vodostaj Batina u 07:00 +551  ", Podrucje: &svoje}
 	if err := s.DodajZapisCOP(ctx, dezurni, podrucni, o, &j, &z); err != nil {
 		t.Fatal(err)
 	}
@@ -80,9 +82,12 @@ func TestTokDnevnikaCOPa(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Storno: zapis ostaje, s razlogom i brojem; tuđi stornira samo nadzor.
-	if err := s.VoidEntry(ctx, dezurni, podrucni, o, &j, z2.ID, "krivi zapis"); err != nil {
-		// dežurni nije izvođač, pa je "nadzor" i smije — provjera je da ne padne
+	// Storno: zapis ostaje, s razlogom i brojem; tuđi stornira samo nadzor,
+	// a to nije tko piše samo za svoje područje.
+	if err := s.VoidEntry(ctx, dezurni, podrucni, o, &j, z2.ID, "krivi zapis"); err == nil {
+		t.Fatal("dežurni s područja stornirao tuđi zapis")
+	}
+	if err := s.VoidEntry(ctx, voditelj, uprava, o, &j, z2.ID, "krivi zapis"); err != nil {
 		t.Fatal(err)
 	}
 	zapisi, err := s.EntriesForJournal(ctx, j.ID)
