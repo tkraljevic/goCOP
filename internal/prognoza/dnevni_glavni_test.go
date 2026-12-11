@@ -68,8 +68,8 @@ func TestDnevniModelIzZapisa(t *testing.T) {
 	if !slices.Contains(DnevniUlazi(), "pritoka") {
 		t.Errorf("ulaz iz zapisa mora biti među ulazima dnevnog modela: %v", DnevniUlazi())
 	}
-	if d, ima := DnevnaOdDanaLetve("donja"); !ima || d != 5 || DnevnaOdDanaZa("donja", 240, true) != 3 || DnevnaOdDanaZa("donja", 260, true) != 5 ||
-		DnevnaOdDanaZa("srednja", 100, true) != 3 {
+	if d, ima := DnevnaOdDanaLetve("donja"); !ima || d != 5 || DnevnaOdDanaZa("donja", 240, true, 0, false) != 3 || DnevnaOdDanaZa("donja", 260, true, 0, false) != 5 ||
+		DnevnaOdDanaZa("srednja", 100, true, 0, false) != 3 {
 		t.Errorf("dan prijelaza iz zapisa: %d", d)
 	}
 	if ciljevi, bez := dnevniCiljeviZapisa(baza, OkvirModela{}); len(ciljevi) != 1 || ciljevi[0].Letva != "rjecica" || len(bez) != 0 {
@@ -79,7 +79,7 @@ func TestDnevniModelIzZapisa(t *testing.T) {
 	if _, err := baza.Exec(`DELETE FROM model_letve`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := UcitajDnevneIzZapisa(baza); err != nil || DnevniRacunIzZapisa("srednja") || DnevnaOdDanaZa("donja", 240, true) != 2 {
+	if _, err := UcitajDnevneIzZapisa(baza); err != nil || DnevniRacunIzZapisa("srednja") || DnevnaOdDanaZa("donja", 240, true, 0, false) != 2 {
 		t.Errorf("nakon brisanja redaka vrijedi program: %v", err)
 	}
 	if err := baza.Close(); err != nil {
@@ -87,6 +87,45 @@ func TestDnevniModelIzZapisa(t *testing.T) {
 	}
 	if _, err := UcitajDnevneIzZapisa(baza); err == nil {
 		t.Error("zatvorena baza mora javiti grešku")
+	}
+}
+
+// Kvačica „Gledaj i vrh satnog lanca” uzima dan za visoku vodu i kad je
+// vodostaj u satu izdanja ispod granice, a vrh satnog lanca iznad nje. Bez nje
+// odlučuje samo vodostaj u satu izdanja, kao i dosad, a blok bez nje zapisuje
+// se kao i prije.
+func TestPragVisokeVodePoVrhuLanca(t *testing.T) {
+	bezDnevnePostave(t)
+	postavi(t, &DnevniCiljevi, []DnevniCilj{{Letva: "gornja", Slivovi: []string{"A"}}, {Letva: "donja", Ulazi: []string{"gornja"}, Slivovi: []string{"B"}}})
+	postavi(t, &DnevnaOdDana, map[string]int{"gornja": 4, "donja": 4})
+	postavi(t, &DnevnaOdDanaNiska, map[string]int{"gornja": 1, "donja": 1})
+	postavi(t, &VisokaVoda, map[string]float64{"gornja": 100, "donja": 100})
+	if b, err := json.Marshal(DnevniLetve{Ulazi: []string{"gornja"}}); err != nil || bytes.Contains(b, []byte("vrhu")) {
+		t.Errorf("blok bez kvačice mora se zapisati kao i prije: %s, %v", b, err)
+	}
+	baza := otvoriProbnu(t, "p.db")
+	upisiZapis(t, baza, zapisSDnevnim(t, "donja", DnevniLetve{Ulazi: []string{"gornja"}, Slivovi: []string{"B"}, VisokaPoVrhuLanca: true}))
+	if _, err := UcitajDnevneIzZapisa(baza); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []struct {
+		letva     string
+		sada, vrh float64
+		imaVrh    bool
+		want      int
+	}{
+		{"gornja", 80, 130, true, 1},
+		{"donja", 80, 130, true, 4},
+		{"donja", 80, 100, true, 1},
+		{"donja", 80, 130, false, 1},
+		{"donja", 120, 90, true, 4},
+	} {
+		if got := DnevnaOdDanaZa(s.letva, s.sada, true, s.vrh, s.imaVrh); got != s.want {
+			t.Errorf("%s pri %g, vrh lanca %g (ima %v): od %d. dana, želim %d", s.letva, s.sada, s.vrh, s.imaVrh, got, s.want)
+		}
+	}
+	if !VisokaPoVrhuLancaLetve("donja") || VisokaPoVrhuLancaLetve("gornja") || DnevniRacunIzZapisa("donja") {
+		t.Error("kvačica vrijedi samo letvi koja je ima i ne mijenja iz čega se dnevni model uči")
 	}
 }
 

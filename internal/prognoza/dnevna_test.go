@@ -388,7 +388,7 @@ func TestDnevnaOdDanaZa(t *testing.T) {
 		{"bez-niske", 10, true, 3},
 		{"nepoznata", 10, true, 0},
 	} {
-		if got := DnevnaOdDanaZa(s.letva, s.sada, s.imaSada); got != s.want {
+		if got := DnevnaOdDanaZa(s.letva, s.sada, s.imaSada, 0, false); got != s.want {
 			t.Errorf("%s pri %g (ima %v): od %d. dana, želim %d", s.letva, s.sada, s.imaSada, got, s.want)
 		}
 	}
@@ -402,10 +402,10 @@ func TestDnevnaOdDanaZaDravaPriVisokojVodi(t *testing.T) {
 		"botovo": {2, 1}, "terezino-polje": {3, 1}, "donji-miholjac": {3, 1}, "belisce": {4, 2}, "osijek": {5, 2},
 	} {
 		prag := VisokaVoda[letva]
-		if got := DnevnaOdDanaZa(letva, prag+1, true); got != want.visoka {
+		if got := DnevnaOdDanaZa(letva, prag+1, true, 0, false); got != want.visoka {
 			t.Errorf("%s pri visokoj vodi: od %d. dana, želim %d", letva, got, want.visoka)
 		}
-		if got := DnevnaOdDanaZa(letva, prag-1, true); got != want.niska {
+		if got := DnevnaOdDanaZa(letva, prag-1, true, 0, false); got != want.niska {
 			t.Errorf("%s pri niskoj vodi: od %d. dana, želim %d", letva, got, want.niska)
 		}
 	}
