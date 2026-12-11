@@ -114,4 +114,10 @@ func TestPonudeAktaOLedu(t *testing.T) {
 	upisi(starovo, time.Hour, models.LedLedostaj, nil)
 	upisi(starovo, 30*time.Minute, models.LedNema, nil)
 	nijedna("kasnije „nema leda” gasi ledostaj", o.dezOvl)
+
+	// bez baze ponuda javlja grešku, ne praznu listu
+	o.baza.Close()
+	if _, err := o.akti.PonudeLeda(ctx, o.dezOvl, sad); err == nil {
+		t.Error("bez baze ponuda leda nije javila grešku")
+	}
 }
