@@ -65,6 +65,11 @@
           <small>Snijeg na slivovima ostaje na tlu dok se ne otopi; prognoza dobiva kišu i otopljeni snijeg. Isključen daje oborinu kakva je pala.</small></span>
         <input type="checkbox" class="prekidac" role="switch" id="snijeg_ukljucen" name="ukljucen" value="1"{{if .Ukljucen}} checked{{end}}>
       </label>
+      <label class="snijeg-prekidac" for="snijeg_poravnaj">
+        <span><span class="snijeg-prekidac-naslov">Poravnaj zalihu prema SNOWGRID-u</span>
+          <small>Zaliha snijega u modelu svaki dan se postavi na snijeg na tlu iz SNOWGRID-a, samo na točkama u Austriji. Uključi ga tek kad proba pokaže da je prognoza bolja.</small></span>
+        <input type="checkbox" class="prekidac" role="switch" id="snijeg_poravnaj" name="poravnaj" value="1"{{if .Poravnaj}} checked{{end}}>
+      </label>
       <div class="snijeg-red">
         <div class="snijeg-polje">
           <label for="snijeg_topljenje">Brzina topljenja</label>
@@ -82,7 +87,7 @@
       {{with .PoSlivu}}
       <div class="snijeg-slivovi" role="group" aria-labelledby="snijeg_slivovi_naslov" aria-describedby="snijeg_slivovi_pomoc">
         <p class="snijeg-podnaslov" id="snijeg_slivovi_naslov">Po međuslivu</p>
-        <small id="snijeg_slivovi_pomoc">Prazno polje vrijedi kao gore, a ta se vrijednost vidi blijedo u polju. Gradijent kaže za koliko °C zrak hladi na 100 m, pa se snijeg topi kao na srednjoj visini međusliva, a ne na visini točke. Preporučeno: za međuslivove Dunava u Alpama i Bavarskoj (K–O) temperatura topljenja 2 °C i gradijent 0,8; za Dravu (A–G) temperatura topljenja 0,5 °C; ostali prazno.</small>
+        <small id="snijeg_slivovi_pomoc">Prazno polje vrijedi kao gore, a ta se vrijednost vidi blijedo u polju. Gradijent kaže za koliko °C zrak hladi na 100 m, pa se snijeg topi kao na srednjoj visini međusliva, a ne na visini točke.</small>
         <div class="snijeg-slivovi-okvir">
           <table class="snijeg-slivovi-tablica">
             <thead><tr><th scope="col">Međusliv</th>{{range .Stupci}}<th scope="col">{{.Naziv}}<span class="snijeg-jedinica">{{.Jedinica}}</span></th>{{end}}</tr></thead>

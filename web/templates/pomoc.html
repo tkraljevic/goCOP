@@ -2739,13 +2739,17 @@
       uzimati njegovu kišu; dok mu je redak prazan, računa sa zajedničkim postavkama.
       Međusliv s upisanim postavkama koji model više ne koristi ostaje u tablici s napomenom
       „ne ulazi u prognozu”, da se postavke ne izgube.</p>
-    <p>Preporučeno je za međuslivove Dunava u Alpama i Bavarskoj (K, L, M, N, O) temperatura
-      topljenja 2 °C i gradijent 0,8 °C na 100 m, a za Dravu (A–G) temperatura topljenja
-      0,5 °C. Ostali međuslivovi ostaju prazni. Tako je na zimama od 1991. Komárom bolje
-      pogađao vrhove, a Drava i Dunav nizvodno nisu bili lošiji.</p>
-    <p>SNOWGRID u probi pokazuje snijeg na mjestu točke, a uz gradijent i višu temperaturu
-      topljenja model drži snijeg za srednju visinu sliva. Zato u gorju proba po pravilu pokaže
-      više snijega nego SNOWGRID; mjerodavan je promašaj vodostaja.</p>
+    <p>Prekidač <em>Poravnaj zalihu prema SNOWGRID-u</em> postavi zalihu snijega u modelu svaki
+      dan na snijeg na tlu iz SNOWGRID-a. Bez njega model u gorju drži više snijega nego što ga
+      SNOWGRID izmjeri. Poravnanje vrijedi samo za točke u Austriji. Točke u Bavarskoj i Švicarskoj
+      idu kako ih vodi model.</p>
+    <p>SNOWGRID kasni oko dva dana. Zato se zaliha ravna do zadnjeg dana koji SNOWGRID ima, a
+      dalje model sam dodaje snijeg koji pada i oduzima onaj koji se otopi.</p>
+    <p>Poravnanje uključuješ kao i ostale postavke snijega: spremi nacrt s uključenim prekidačem,
+      isprobaj ga na povijesti i primijeni ga ako je prognoza bolja.</p>
+    <p>SNOWGRID u probi pokazuje snijeg na mjestu točke. Uz gradijent i višu temperaturu
+      topljenja model drži snijeg za srednju visinu sliva, pa u gorju proba pokaže više snijega
+      nego SNOWGRID; mjerodavan je promašaj vodostaja.</p>
     <p>Na ostalim računalima kartica <em>Model snijega</em> samo pokazuje stanje.</p>
     <p><strong>Baza prognoza.</strong> Baza <code>prognoze.db</code> čuva izvedene rezultate i
       parametre prognoze. Nije službena knjiga ni <code>.cop</code> kanal. Izdanja i promjene

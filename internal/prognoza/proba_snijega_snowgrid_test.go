@@ -20,7 +20,7 @@ func TestSnijegPremaSnowgridu(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pravo := zalihaPoDanu(dani, nacrt)
+	pravo := zalihaPoDanu(dani, nil, nacrt)
 	upisiDnevne(t, arhiva, oborine.LetvaSnijega("tocka-b"), oborine.VelicinaSnijega, int64(len(pravo)), func(d int64) float64 { return pravo[d] })
 	// tocka-c ima SNOWGRID samo pola godine
 	upisiDnevne(t, arhiva, oborine.LetvaSnijega("tocka-c"), oborine.VelicinaSnijega, 180, func(int64) float64 { return 10 })
@@ -60,7 +60,7 @@ func TestZalihaPoDanuPoSezoni(t *testing.T) {
 		srpanj - 1: {Oborina: 10, Snijeg: 10, Temperatura: -5, ImaSnijega: true},
 		srpanj + 2: {Oborina: 4, Snijeg: 4, Temperatura: -5, ImaSnijega: true},
 	}
-	z := zalihaPoDanu(dani, p)
+	z := zalihaPoDanu(dani, nil, p)
 	if z[srpanj-1] != 10 || z[srpanj] != 10 || z[srpanj+1] != 0 || z[srpanj+2] != 4 {
 		t.Errorf("zaliha po danu: %v", z)
 	}
@@ -126,7 +126,7 @@ func TestSnijegPremaSnowgriduRubovi(t *testing.T) {
 	if m, ima := izmjeriTocku(model, sg); !ima || m.omjer != 0 || m.r != 0 {
 		t.Errorf("SNOWGRID bez snijega: %+v, %v", m, ima)
 	}
-	if len(zalihaPoDanu(nil, ZadanePostavkeSnijega)) != 0 || srednjaMjera(nil) != (MjeraSnijega{}) {
+	if len(zalihaPoDanu(nil, nil, ZadanePostavkeSnijega)) != 0 || srednjaMjera(nil) != (MjeraSnijega{}) {
 		t.Error("bez dana nema ni zalihe ni mjere")
 	}
 	if m := srednjaMjera([]mjeraTocke{{odstupanje: 2}}); m.ImaKopni || m.Odstupanje != 2 {

@@ -55,10 +55,12 @@ type KarticaSnijega struct {
 	// primijenjeni.
 	Ukljucen        bool
 	Topljenje, Prag string
-	ImaNacrt        bool
-	SmijeUrediti    bool
-	ZastoNe         string
-	Proba           *ProbaSnijegaStranice
+	// Poravnaj je prekidač „Poravnaj zalihu prema SNOWGRID-u”.
+	Poravnaj     bool
+	ImaNacrt     bool
+	SmijeUrediti bool
+	ZastoNe      string
+	Proba        *ProbaSnijegaStranice
 	// PoSlivu je tablica postavki po međuslivu; nil bez međuslivova.
 	PoSlivu *TablicaSlivova
 	// Granice polja, za obrazac.
@@ -133,7 +135,7 @@ func (h *PrognozeHandler) karticaSnijega(r *http.Request) *KarticaSnijega {
 	} else if err != nil {
 		k.Nacrt = "Nacrt se ne da pročitati (" + err.Error() + ")."
 	}
-	k.Ukljucen, k.Topljenje, k.Prag = p.Ukljucen, brojPolja(p.Topljenje), brojPolja(p.Prag)
+	k.Ukljucen, k.Topljenje, k.Prag, k.Poravnaj = p.Ukljucen, brojPolja(p.Topljenje), brojPolja(p.Prag), p.PoravnajSnowgrid
 	k.PoSlivu = tablicaSlivova(h.sviSlivovi(r), prognoza.SlivoviUPrognozi(), p)
 	return k
 }
@@ -255,6 +257,9 @@ func opisPostavkiSnijega(p prognoza.PostavkeSnijega) string {
 	if o := opisPoSlivu(p); o != "" {
 		opis += "; " + o
 	}
+	if p.PoravnajSnowgrid {
+		opis += "; zaliha se ravna prema SNOWGRID-u"
+	}
 	return opis
 }
 
@@ -373,7 +378,8 @@ func postavkeSnijegaIzObrasca(f url.Values) (prognoza.PostavkeSnijega, error) {
 	if err != nil {
 		return prognoza.PostavkeSnijega{}, err
 	}
-	p := prognoza.PostavkeSnijega{Ukljucen: f.Get("ukljucen") == "1", Topljenje: topljenje, Prag: prag}
+	p := prognoza.PostavkeSnijega{Ukljucen: f.Get("ukljucen") == "1", Topljenje: topljenje, Prag: prag,
+		PoravnajSnowgrid: f.Get("poravnaj") == "1"}
 	if p.PoSlivu, err = poSlivuIzObrasca(f); err != nil {
 		return prognoza.PostavkeSnijega{}, err
 	}
