@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"regexp"
@@ -28,6 +29,31 @@ func TestZaglavljeAktaNeOvisiOSastavljacu(t *testing.T) {
 	cop := aktSastavljaca(t, "dežurni", vrijedi)
 	bp := aktSastavljaca(t, "rukovoditelj", vrijedi)
 
+	for ime, par := range map[string][2]memorandum{"nacrt": {cop.zaglavljeNacrta, bp.zaglavljeNacrta}, "ovjeren akt": {cop.zaglavljeOvjerenog, bp.zaglavljeOvjerenog}} {
+		if !reflect.DeepEqual(par[0], par[1]) {
+			t.Errorf("%s: zaglavlje ovisi o sastavljaču:\nCOP: %+v\nBP:  %+v", ime, par[0], par[1])
+		}
+	}
+	if j := strings.Join(bp.zaglavljeNacrta.jedinica, " "); !strings.Contains(j, "VODNOGOSPODARSKA ISPOSTAVA") {
+		t.Errorf("akt koji potpisuje područje s ispostavom nosi ispostavu: %q", j)
+	}
+	oblik := regexp.MustCompile(`^P-\d+/\d{4}$`)
+	if cop.oznaka != bp.oznaka || !oblik.MatchString(bp.oznaka) {
+		t.Errorf("oznaka ovisi o sastavljaču: COP %q, BP %q", cop.oznaka, bp.oznaka)
+	}
+	provjeriTekstSastavljaca(t, cop, bp)
+}
+
+// provjeriTekstSastavljaca uspoređuje tekst PDF-a dvaju sastavljača: nacrti
+// se razlikuju samo u retku „Nacrt sastavio”, a ovjereni akti samo u
+// vremenu i kodu ovjere. Bez pdftotext (npr. na GitHubu) tekst se ne čita,
+// a zaglavlja i oznaka provjereni su i bez njega.
+func provjeriTekstSastavljaca(t *testing.T, cop, bp sastavljeniAkt) {
+	t.Helper()
+	if _, err := exec.LookPath("pdftotext"); err != nil {
+		t.Log("pdftotext nije dostupan; tekst PDF-a se ne provjerava")
+		return
+	}
 	if !strings.Contains(cop.nacrt, "Nacrt sastavio: Iva Ivić") || !strings.Contains(bp.nacrt, "Nacrt sastavio: Ana Anić") {
 		t.Errorf("nacrt nosi ime sastavljača:\n%s\n%s", cop.nacrt, bp.nacrt)
 	}
@@ -37,15 +63,6 @@ func TestZaglavljeAktaNeOvisiOSastavljacu(t *testing.T) {
 	}
 	if !strings.Contains(bp.nacrt, "VODNOGOSPODARSKA ISPOSTAVA") || strings.Contains(bp.nacrt, "VODNOGOSPODARSKI ODJEL") {
 		t.Errorf("akt koji potpisuje područje s ispostavom nosi ispostavu: %s", bp.nacrt)
-	}
-	for ime, par := range map[string][2]memorandum{"nacrt": {cop.zaglavljeNacrta, bp.zaglavljeNacrta}, "ovjeren akt": {cop.zaglavljeOvjerenog, bp.zaglavljeOvjerenog}} {
-		if !reflect.DeepEqual(par[0], par[1]) {
-			t.Errorf("%s: zaglavlje ovisi o sastavljaču:\nCOP: %+v\nBP:  %+v", ime, par[0], par[1])
-		}
-	}
-	oblik := regexp.MustCompile(`^P-\d+/\d{4}$`)
-	if cop.oznaka != bp.oznaka || !oblik.MatchString(bp.oznaka) {
-		t.Errorf("oznaka ovisi o sastavljaču: COP %q, BP %q", cop.oznaka, bp.oznaka)
 	}
 	// vrijeme ovjere i kod ovjere razlikuju se svakom ovjerom, pa se ne uspoređuju
 	vrijeme := regexp.MustCompile(`\d{1,2}\. ?\d{1,2}\. ?\d{4}\.?( u)? \d\d:\d\d|\b[0-9A-F]{10}\b`)
