@@ -108,6 +108,12 @@ type DnevniCilj struct {
 	// nula znači NajmanjeDanaDnevnog. Letva iz zapisa smije manje
 	// (NajmanjeDanaZapisa).
 	NajmanjeDana int `json:",omitempty"`
+	// PorastUlaza dodaje značajke koje vide dulji porast: za svaku letvu
+	// promjenu od sedmog do trećeg dana unatrag, a za uzvodne letve i
+	// današnju razinu. Na Dunavu uz uzvodni ispravak tako je greška vrha
+	// velikog vala manja za četvrtinu do polovinu, a prosječna greška i lažni
+	// porasti nisu veći. Uključuje se kvačicom u bloku „dnevni”.
+	PorastUlaza bool `json:",omitempty"`
 }
 
 // NajmanjeDanaDnevnog je koliko dana sa svim ulazima traži dnevni model letve
@@ -275,17 +281,31 @@ func jeRezerva(c DnevniCilj) bool {
 
 // Inacice vraća cilj i njegove rezerve kao zasebne ciljeve, redom: glavni pa
 // rezerve, a kad cilj ima oborinu, za njima isti redom bez oborine — jer
-// rezerva s oborinom vrijedi više od glavnog ulaza bez nje.
+// rezerva s oborinom vrijedi više od glavnog ulaza bez nje. Glavni s
+// porastom ulaza i bez oborine zadržava porast, jer porast vidi val i kad
+// prognoza kiše ne stigne; i s oborinom i bez nje odmah mu slijedi isti bez
+// porasta.
 func (c DnevniCilj) Inacice() []DnevniCilj {
-	out := []DnevniCilj{c}
+	out := saBezPorasta(nil, c)
 	for _, r := range DnevneRezerve[c.Letva] {
 		out = append(out, DnevniCilj{Letva: c.Letva, Ulazi: r, Slivovi: c.Slivovi})
 	}
 	if len(c.Slivovi) > 0 {
-		out = append(out, DnevniCilj{Letva: c.Letva, Ulazi: c.Ulazi})
+		out = saBezPorasta(out, DnevniCilj{Letva: c.Letva, Ulazi: c.Ulazi, PorastUlaza: c.PorastUlaza})
 		for _, r := range DnevneRezerve[c.Letva] {
 			out = append(out, DnevniCilj{Letva: c.Letva, Ulazi: r})
 		}
+	}
+	return out
+}
+
+// saBezPorasta dodaje cilj, a kad on uči i iz porasta ulaza, za njim i isti
+// bez porasta, za letvu kojoj fali dan od prije tjedan dana.
+func saBezPorasta(out []DnevniCilj, c DnevniCilj) []DnevniCilj {
+	out = append(out, c)
+	if c.PorastUlaza {
+		c.PorastUlaza = false
+		out = append(out, c)
 	}
 	return out
 }
@@ -701,6 +721,12 @@ func DnevneZnacajke(c DnevniCilj, nizovi map[string]DnevniNiz, t int64) ([]float
 			x = append(x, zbroj)
 		}
 	}
+	return dodatneZnacajke(x, c, nizovi, t)
+}
+
+// dodatneZnacajke dodaje iza kiše kvadrate kiše (DnevneKvadratneKise) i
+// porast ulaza (DnevniCilj.PorastUlaza), kad su uključeni.
+func dodatneZnacajke(x []float64, c DnevniCilj, nizovi map[string]DnevniNiz, t int64) ([]float64, bool) {
 	if DnevneKvadratneKise {
 		od := 2 + 2*len(c.letve())
 		n := len(x)
@@ -708,7 +734,41 @@ func DnevneZnacajke(c DnevniCilj, nizovi map[string]DnevniNiz, t int64) ([]float
 			x = append(x, x[i]*x[i]/100)
 		}
 	}
+	if c.PorastUlaza {
+		return znacajkePorastaUlaza(x, c, nizovi, t)
+	}
 	return x, true
+}
+
+// znacajkePorastaUlaza dodaje na kraj značajki porast svake letve od sedmog
+// do trećeg dana unatrag, a uz porast uzvodne letve i njezinu razinu. Stoje
+// iza kiše, pa ih analogije važu kao kišu (OborinaTezinaKNN); tako su i
+// mjerene. Dan bez sedmog dana unatrag nema značajki.
+func znacajkePorastaUlaza(x []float64, c DnevniCilj, nizovi map[string]DnevniNiz, t int64) ([]float64, bool) {
+	for i, l := range c.letve() {
+		n := nizovi[l]
+		d, ok1 := n[t-3]
+		h, ok2 := n[t-danaPorastaUlaza]
+		if !ok1 || !ok2 {
+			return nil, false
+		}
+		x = append(x, d-h)
+		if i > 0 {
+			x = append(x, n[t])
+		}
+	}
+	return x, true
+}
+
+// danaPorastaUlaza je najstariji dan unatrag koji traže značajke porasta ulaza.
+const danaPorastaUlaza = 7
+
+// danaUnatrag je koliko dnevnih srednjaka, s današnjim, značajke cilja traže.
+func (c DnevniCilj) danaUnatrag() int {
+	if c.PorastUlaza {
+		return danaPorastaUlaza + 1
+	}
+	return 4
 }
 
 // OborinskaTocka je kvazi-kišomjer iz registra slivova: kojem međuslivu
@@ -1273,14 +1333,21 @@ func (e *NepotpuniDani) Error() string {
 	return fmt.Sprintf("%s: nepotpuna zadnja četiri dana na %v", e.Letva, e.Fali)
 }
 
-// imaDaneZnacajki javlja ima li dnevni niz dane koje DnevneZnacajke traže za
-// dan 0: 0, −1 i −3. Dan −2 se ne gleda; greška je dosad imenovala i letvu
-// kojoj fali samo on, iako model bez njega računa.
-func imaDaneZnacajki(n DnevniNiz) bool {
-	_, d0 := n[0]
-	_, d1 := n[-1]
-	_, d3 := n[-3]
-	return d0 && d1 && d3
+// imaDaneZnacajki javlja ima li dnevni niz dane koje DnevneZnacajke cilja
+// traže za dan 0: 0, −1 i −3, a uz porast ulaza i −7. Dan −2 se ne gleda;
+// greška je dosad imenovala i letvu kojoj fali samo on, iako model bez njega
+// računa.
+func imaDaneZnacajki(n DnevniNiz, c DnevniCilj) bool {
+	dani := []int64{0, -1, -3}
+	if c.PorastUlaza {
+		dani = append(dani, -danaPorastaUlaza)
+	}
+	for _, d := range dani {
+		if _, ima := n[d]; !ima {
+			return false
+		}
+	}
+	return true
 }
 
 // rupaUlaza nalazi rupu zbog koje niz nema dan značajki. Rupa koja traje do
@@ -1417,7 +1484,7 @@ func redFali(f string) int {
 func PrognozirajDnevno(m *DnevniModel, satni map[string]Niz, oborine map[string]DnevniNiz, sada int64) ([]DnevnaIzdana, error) {
 	dnevni := map[string]DnevniNiz{}
 	for _, l := range m.Cilj.letve() {
-		dnevni[l] = DnevniIzSatnog(satni[l], sada, 4)
+		dnevni[l] = DnevniIzSatnog(satni[l], sada, m.Cilj.danaUnatrag())
 	}
 	for _, s := range m.Cilj.Slivovi {
 		dnevni[OborinaKljuc(s)] = oborine[OborinaKljuc(s)]
@@ -1426,7 +1493,7 @@ func PrognozirajDnevno(m *DnevniModel, satni map[string]Niz, oborine map[string]
 	if !ok {
 		var fali []string
 		for _, l := range m.Cilj.letve() {
-			if !imaDaneZnacajki(dnevni[l]) {
+			if !imaDaneZnacajki(dnevni[l], m.Cilj) {
 				fali = append(fali, l)
 			}
 		}
