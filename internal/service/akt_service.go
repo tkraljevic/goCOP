@@ -368,27 +368,44 @@ func podrucjaDionica(dionice []models.Section) []string {
 	return out
 }
 
-// smijeSastaviti javlja smije li osoba sastaviti nacrt akta: smije ga
-// sastavljati u sektoru akta (SmijeSastaviti)
+// smijeSastaviti javlja smije li osoba sastaviti nacrt akta (SmijeSastaviti)
 func (s *AktService) smijeSastaviti(perms *models.UserPermissions, a *models.Akt) bool {
-	return SmijeSastaviti(perms, a.Sektor)
+	return SmijeSastaviti(perms, a)
 }
 
-// SmijeSastaviti javlja smije li osoba sastavljati nacrte akata o stupnju
-// obrane u sektoru. Akt se izdaje isključivo u Centru obrane od poplava, pa
-// nacrt sastavljaju samo voditelj centra, njegov zamjenik i Dežurni
-// operater u COP-u tog sektora, s valjanom dužnošću (Odluke (8. 10. 2026.),
-// pitanje 18). Nitko drugi: ni vodočuvar, rukovoditelj dionice, područja ili
-// sektora, ni uprava organizacije ili globalni administrator bez takve
-// dužnosti. Ovjera ostaje kakva je (SmijeOvjeriti).
-func SmijeSastaviti(perms *models.UserPermissions, sektor string) bool {
-	return sektoriCOPa(perms)[sektor]
+// SmijeSastaviti javlja smije li osoba sastaviti nacrt akta o stadiju
+// obrane. Nacrt svakog akta sektora sastavljaju voditelj Centra obrane od
+// poplava, njegov zamjenik i dežurni operater u COP-u tog sektora (Odluke
+// (8. 10. 2026.), pitanje 18). Akt branjenog područja, svakog stadija,
+// sastavljaju i rukovoditelj tog područja i njegov zamjenik (Odluke
+// (11. 12. 2026.) s dopunom 2). Izvanrednu obranu i dalje ovjerava i
+// potpisuje rukovoditelj sektora (SmijeOvjeriti, potpisnik), pa
+// rukovoditelj područja njezin nacrt sastavi, ali ne ovjeri. Svi s
+// valjanom dužnošću. Nitko
+// drugi: ni vodočuvar, rukovoditelj dionice ili sektora, ni uprava
+// organizacije ili globalni administrator bez takve dužnosti.
+func SmijeSastaviti(perms *models.UserPermissions, a *models.Akt) bool {
+	if perms == nil || a == nil {
+		return false
+	}
+	return sektoriCOPa(perms)[a.Sektor] || SastavljaZaPodrucje(perms, a.AreaID)
 }
 
-// SastavljaNacrte javlja smije li osoba sastavljati nacrte akata u ijednom
-// sektoru (SmijeSastaviti); samo njoj se nudi „Novi akt”
+// SastavljaZaPodrucje javlja sastavlja li osoba kao rukovoditelj ili
+// zamjenik rukovoditelja branjenog područja akt tog područja
+// (SmijeSastaviti), bilo kojeg stadija
+func SastavljaZaPodrucje(perms *models.UserPermissions, podrucje int) bool {
+	if perms == nil || podrucje <= 0 {
+		return false
+	}
+	return podrucjaSastavljanja(perms)[podrucje]
+}
+
+// SastavljaNacrte javlja smije li osoba sastavljati ijedan nacrt akta
+// (SmijeSastaviti): u Centru obrane od poplava nekog sektora ili kao
+// rukovoditelj ili zamjenik branjenog područja. Samo njoj se nudi „Novi akt”.
 func SastavljaNacrte(perms *models.UserPermissions) bool {
-	return len(sektoriCOPa(perms)) > 0
+	return len(sektoriCOPa(perms)) > 0 || len(podrucjaSastavljanja(perms)) > 0
 }
 
 // sektoriCOPa su sektori u čijem Centru obrane od poplava osoba ima valjanu
@@ -401,6 +418,22 @@ func sektoriCOPa(perms *models.UserPermissions) map[string]bool {
 	for _, d := range aktivnaZaduzenja(perms) {
 		if ulogaCOPa(d.Role) && d.SectorID != nil && *d.SectorID != "" {
 			out[*d.SectorID] = true
+		}
+	}
+	return out
+}
+
+// podrucjaSastavljanja su branjena područja u kojima je osoba s valjanom
+// dužnošću rukovoditelj ili zamjenik rukovoditelja (uloge kao u
+// razinaPodrucja)
+func podrucjaSastavljanja(perms *models.UserPermissions) map[int]bool {
+	out := map[int]bool{}
+	if perms == nil {
+		return out
+	}
+	for _, d := range aktivnaZaduzenja(perms) {
+		if (d.Role == models.RoleAreaLeader || d.Role == models.RoleAreaDeputy) && d.AreaID != nil && *d.AreaID > 0 {
+			out[*d.AreaID] = true
 		}
 	}
 	return out
@@ -420,7 +453,7 @@ func ulogaCOPa(r models.Role) bool {
 // tkoSastavlja je poruka osobi koja nacrt akta ne smije sastaviti
 func tkoSastavlja(sektor string) string {
 	return "nacrt akta o stadiju obrane sastavlja Centar obrane od poplava sektora " + sektor +
-		": voditelj centra, njegov zamjenik ili dežurni operater"
+		" (voditelj centra, njegov zamjenik ili dežurni operater), a akt branjenog područja i rukovoditelj tog područja ili njegov zamjenik"
 }
 
 // SmijeUreditiNacrt javlja smije li osoba mijenjati postojeći nacrt (tekst,
@@ -431,15 +464,15 @@ func tkoSastavlja(sektor string) string {
 // provjerava čvor na kojemu se nacrt mijenja; izmjena s čvora 0.0.34 stiže
 // razmjenom kao i dosad.
 func SmijeUreditiNacrt(perms *models.UserPermissions, u *models.User, a *models.Akt) bool {
-	return u != nil && a != nil && a.IzradioID == u.ID.String() && SmijeSastaviti(perms, a.Sektor)
+	return u != nil && a != nil && a.IzradioID == u.ID.String() && SmijeSastaviti(perms, a)
 }
 
 // SmijeAktZaLetvu javlja bi li Pripremi osobi prihvatio akt stupnja po
 // letvi (bez užeg izbora dionica): dionice letve su u registru, a osoba
-// smije sastaviti nacrt akta u njegovu sektoru. Obrazac akta nudi samo
-// takve letve, a stranica očitanja letve samo takvima gumb „Proglasi /
-// prekini”. Letva mjerodavna za više branjenih područja nudi se, a
-// područje se bira u obrascu (jednoPodrucje).
+// smije sastaviti nacrt akta za bar jedno njezino branjeno područje.
+// Obrazac akta nudi samo takve letve, a stranica očitanja letve samo
+// takvima gumb „Proglasi / prekini”. Letva mjerodavna za više branjenih
+// područja nudi se, a područje se bira u obrascu (jednoPodrucje).
 func (s *AktService) SmijeAktZaLetvu(ctx context.Context, perms *models.UserPermissions, st *models.Station, stupanj models.DefensePhase) bool {
 	if perms == nil || st == nil {
 		return false
@@ -448,7 +481,9 @@ func (s *AktService) SmijeAktZaLetvu(ctx context.Context, perms *models.UserPerm
 	if err != nil {
 		return false
 	}
-	return s.smijeSastaviti(perms, &models.Akt{Stupanj: stupanj, Sektor: dionice[0].SectorID})
+	return slices.ContainsFunc(dionice, func(sec models.Section) bool {
+		return s.smijeSastaviti(perms, &models.Akt{Stupanj: stupanj, Sektor: sec.SectorID, AreaID: sec.AreaID})
+	})
 }
 
 // dioniceAkta su dionice akta iz registra, po šifri: one za koje je
@@ -824,7 +859,7 @@ func (s *AktService) Spremi(ctx context.Context, perms *models.UserPermissions, 
 // njegovu sektoru, a postojeći nacrt (postojeci, nil za novi) i mijenjati
 // (SmijeUreditiNacrt; Odluke (8. 10. 2026.), pitanje 18)
 func smijeSpremiti(perms *models.UserPermissions, a, postojeci *models.Akt) bool {
-	return SmijeSastaviti(perms, a.Sektor) && (postojeci == nil || SmijeUreditiNacrt(perms, &perms.User, postojeci))
+	return SmijeSastaviti(perms, a) && (postojeci == nil || SmijeUreditiNacrt(perms, &perms.User, postojeci))
 }
 
 // Ovjeri ovjerava nacrt: dodijeli broj, upiše tko i kad, izračuna kod i
@@ -851,7 +886,7 @@ func (s *AktService) Ovjeri(ctx context.Context, perms *models.UserPermissions, 
 		return a, nil, fmt.Errorf("akt %s je već ovjeren", a.Oznaka())
 	}
 	if !s.SmijeOvjeriti(perms, a) {
-		return nil, nil, fmt.Errorf("%w: %s ovjerava %s", ErrUnauthorized, a.Naslov(), strings.ToLower(a.Potpisnik))
+		return nil, nil, fmt.Errorf("%w: %s ovjerava %s", ErrUnauthorized, a.Naslov(), a.PotpisnikURecenici())
 	}
 	if err := s.provjeriPrijeOvjere(ctx, a); err != nil {
 		return nil, nil, err
@@ -1331,7 +1366,7 @@ func (s *AktService) smijeUcitatiSken(ctx context.Context, perms *models.UserPer
 		return ErrTudjimOcima
 	}
 	if u == nil || !s.SmijeOvjeriti(perms, a) {
-		return fmt.Errorf("%w: sken ovjere učitava onaj tko akt smije ovjeriti (%s)", ErrUnauthorized, strings.ToLower(a.Potpisnik))
+		return fmt.Errorf("%w: sken ovjere učitava onaj tko akt smije ovjeriti (%s)", ErrUnauthorized, a.PotpisnikURecenici())
 	}
 	return nil
 }

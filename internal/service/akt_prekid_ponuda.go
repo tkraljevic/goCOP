@@ -15,7 +15,7 @@ func (s *AktService) Prekidljivi(ctx context.Context, perms *models.UserPermissi
 	out := map[string]bool{}
 	naSnazi := map[string]map[string]bool{} // letva → neprekinute uspostave
 	for _, a := range akti {
-		if !a.Ovjeren() || !neponistenaUspostava(a, "") || !SmijeSastaviti(perms, a.Sektor) {
+		if !a.Ovjeren() || !neponistenaUspostava(a, "") || !SmijeSastaviti(perms, &a) {
 			continue
 		}
 		ids, ok := naSnazi[a.StationID]

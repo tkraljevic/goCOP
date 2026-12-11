@@ -271,14 +271,15 @@ func uzGresku(poruka, sto string, err error) string {
 
 // ShowForm je obrazac za novi akt: vodomjer, radnja, stupanj, vrijeme.
 // Otvara se samo onome tko sastavlja nacrte (Odluke (8. 10. 2026.), pitanje
-// 18); drugoga vraća na popis akata s objašnjenjem.
+// 18, i Odluke (11. 12. 2026.)); drugoga vraća na popis akata s
+// objašnjenjem.
 func (h *AktiHandler) ShowForm(w http.ResponseWriter, r *http.Request) {
 	_, perms, data := h.base(r)
 	if h.svc(w) == nil {
 		return
 	}
 	if !data.SmijeSastavljati {
-		redirectWith(w, r, "/akti", "error", "Nacrt akta o stadiju obrane sastavlja Centar obrane od poplava: voditelj centra, njegov zamjenik ili dežurni operater.")
+		redirectWith(w, r, "/akti", "error", "Nacrt akta o stadiju obrane sastavlja Centar obrane od poplava: voditelj centra, njegov zamjenik ili dežurni operater. Akt branjenog područja sastavlja i rukovoditelj tog područja ili njegov zamjenik.")
 		return
 	}
 	q := r.URL.Query()
@@ -286,6 +287,7 @@ func (h *AktiHandler) ShowForm(w http.ResponseWriter, r *http.Request) {
 	obrazacVrijedi(q, &data)
 	data.Unos = unosObrasca(q)
 	h.letvaObrasca(r.Context(), q.Get("station"), &data)
+	podrucjaSastavljaca(perms, &data)
 	preventivnaObrana(r.Context(), h.akti(), perms, &data)
 	data.Stanice = h.letveZaAkt(r.Context(), perms, data.Stupanj, data.Station)
 	if err := h.tmplForm.ExecuteTemplate(w, "akt_form.html", data); err != nil {
