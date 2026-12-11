@@ -90,4 +90,10 @@ func TestOvjeraDnevnikaCOPPrvoGledaPravo(t *testing.T) {
 	if l := ovjeri(iva); strings.Contains(l, "ovjerava voditelj centra") || !strings.Contains(l, "error=") {
 		t.Errorf("voditelj centra bez ključa ne dobiva poruku o pravu: %s", l)
 	}
+	if z := h.zastoNeOvjeravaCOP(iva, &models.Journal{AreaID: 15}); z != "Ovo nije dnevnik COP-a" {
+		t.Errorf("dnevnik usluge: %q", z)
+	}
+	if z := h.zastoNeOvjeravaCOP(iva, j); z != "" {
+		t.Errorf("voditelj centra smije ovjeriti: %q", z)
+	}
 }
