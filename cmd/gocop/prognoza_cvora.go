@@ -350,7 +350,7 @@ func izvorOborina(registar, arhiva *sql.DB, u *oborine.Uvoznik) (*prognoza.Obori
 	zaliha.PostaviTocke(tocke)
 	return &prognoza.OborinskiIzvor{Tocke: tocke, Satne: u.Satne, Kisomjeri: stvarni,
 		Izmjerene: (&kisomjeri.Spremiste{DB: u.DB}).PoSatima,
-		Snijeg:    u.SnijegITemperatura, ZalihaSnijega: zaliha.NaPocetku}, nil
+		Snijeg:    u.SnijegITemperatura, ZalihaSnijega: zaliha.NaPocetku, SnijegNaTlu: zaliha.SnijegNaTlu}, nil
 }
 
 // snijegCvora je ono o čemu ovisi snijeg na tlu na čvoru.
@@ -448,9 +448,25 @@ func zalihaSnijegaZa(arhiva *sql.DB, u *oborine.Uvoznik) *prognoza.ZalihaSnijega
 	defer zalihaSnijega.Unlock()
 	if zalihaSnijega.z == nil || zalihaSnijega.arhiva != arhiva || zalihaSnijega.oborine != u.DB {
 		zalihaSnijega.arhiva, zalihaSnijega.oborine = arhiva, u.DB
-		zalihaSnijega.z = &prognoza.ZalihaSnijega{Arhiva: arhiva, Satne: u.Satne, Snijeg: u.SnijegITemperatura}
+		zalihaSnijega.z = &prognoza.ZalihaSnijega{Arhiva: arhiva, Satne: u.Satne, Snijeg: u.SnijegITemperatura,
+			NaTlu: snijegNaTluZaZalihu(&oborine.SnijegNaTlu{DB: u.DB, Arhiva: arhiva})}
 	}
 	return zalihaSnijega.z
+}
+
+// snijegNaTluZaZalihu daje zalihi snijega SNOWGRID točke iz arhive i baze
+// oborina (SnijegNaTlu.Nizovi), za dane od–do bez dana do. Kad se ne da
+// pročitati, zaliha ide bez poravnanja, a greška u dnevnik; prognoza zbog
+// toga ne smije ostati bez snijega.
+func snijegNaTluZaZalihu(naTlu *oborine.SnijegNaTlu) func(tocka string, od, do int64) (map[int64]float64, error) {
+	return func(tocka string, od, do int64) (map[int64]float64, error) {
+		n, err := naTlu.Nizovi([]string{tocka}, od, do-1)
+		if err != nil {
+			log.Printf("prognoza: snijeg na tlu za %s se ne da pročitati, zaliha ide bez poravnanja: %v", tocka, err)
+			return map[int64]float64{}, nil
+		}
+		return n[tocka], nil
+	}
 }
 
 // zaboraviDnevneModele baca naučene dnevne modele, pa ih idući krug uči

@@ -42,6 +42,11 @@ type PostavkeSnijega struct {
 	// međusliv nema vrijedi kako je gore; točka ih dobiva u ZaTocku. Bez
 	// ičega po međuslivu postavke se zapisuju kao prije (omitempty).
 	PoSlivu map[string]PostavkeSliva `json:"po_slivu,omitempty"`
+	// PoravnajSnowgrid ravna zalihu točke na početku svakog dana prema
+	// SNOWGRID-u prethodnog dana, gdje ga ima (Poravnaj). Model sam drži
+	// u gorju dva do tri puta više snijega nego SNOWGRID. Isključeno se
+	// zapisuje kao prije (omitempty).
+	PoravnajSnowgrid bool `json:"poravnaj_snowgrid,omitempty"`
 }
 
 // ZadanePostavkeSnijega vrijede dok postavke nisu primijenjene. Provjereno
@@ -76,7 +81,7 @@ func (p PostavkeSnijega) Provjeri() error {
 // s kojom se računa, pa je polje jednako zajedničkoj vrijednosti isto što i
 // prazno, a gradijent 0 isto što i bez gradijenta.
 func (p PostavkeSnijega) Jednake(o PostavkeSnijega) bool {
-	if p.Ukljucen != o.Ukljucen || p.Topljenje != o.Topljenje || p.Prag != o.Prag {
+	if p.Ukljucen != o.Ukljucen || p.Topljenje != o.Topljenje || p.Prag != o.Prag || p.PoravnajSnowgrid != o.PoravnajSnowgrid {
 		return false
 	}
 	return jednakoPoSlivu(p, o) && jednakoPoSlivu(o, p)
@@ -107,6 +112,20 @@ func brojSnijega(v float64) string {
 // Korak provede jedan dan kroz zalihu snijega ovim postavkama (vidi
 // KorakSnijega). Isključene postavke zalihu vode isto: o njima ovisi samo što
 // dnevni model dobiva.
+// Poravnaj je zaliha točke na početku dana d: uz poravnanje snijeg na tlu iz
+// SNOWGRID-a prethodnog dana (sg), da dan ne vidi snijeg koji je pao tek
+// toga dana. Bez poravnanja i za dan bez SNOWGRID-a (izvan Austrije, ili
+// zadnja dva dana, dok SNOWGRID kasni) ostaje zaliha kakvu vodi model.
+func (p PostavkeSnijega) Poravnaj(zaliha float64, sg map[int64]float64, d int64) float64 {
+	if !p.PoravnajSnowgrid {
+		return zaliha
+	}
+	if v, ima := sg[d-1]; ima {
+		return math.Max(v, 0)
+	}
+	return zaliha
+}
+
 func (p PostavkeSnijega) Korak(zaliha float64, d DanOborine) (nova, palo, topi float64) {
 	if !d.ImaSnijega {
 		return zaliha, 0, 0

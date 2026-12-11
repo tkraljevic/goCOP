@@ -25,6 +25,8 @@ import (
 	"sort"
 	"sync"
 	"time"
+
+	"gocop/internal/oborine"
 )
 
 // DanOborine je jedan dan na jednoj točki: oborina i snijeg u mm vode,
@@ -133,15 +135,45 @@ func dnevnaOborinaTocke(arhiva *sql.DB, code string, p PostavkeSnijega) (map[int
 	if err != nil {
 		return nil, err
 	}
+	sg, err := snijegNaTluZa(arhiva, code, prviDanArhive, zadnjiDanArhive, p)
+	if err != nil {
+		return nil, err
+	}
 	out := make(map[int64]float64, len(dani))
 	zaliha := 0.0
 	for _, d := range poredaniDani(dani) {
 		dan := dani[d]
 		var palo, topi float64
-		zaliha, palo, topi = p.Korak(zaliha, dan)
+		zaliha, palo, topi = p.Korak(p.Poravnaj(zaliha, sg, d), dan)
 		out[d] = dan.Oborina - palo + topi
 	}
 	return out, nil
+}
+
+// snijegNaTluZa je dnevni niz SNOWGRID-a oko točke iz arhive (mm vode), od
+// dana od do dana do (isključivo), kad ga postavke p traže (Poravnaj); inače,
+// i bez arhive, prazan.
+func snijegNaTluZa(arhiva *sql.DB, code string, od, do int64, p PostavkeSnijega) (map[int64]float64, error) {
+	if arhiva == nil || !p.PoravnajSnowgrid {
+		return map[int64]float64{}, nil
+	}
+	return dnevniNizTocke(arhiva, oborine.LetvaSnijega(code), oborine.VelicinaSnijega, od, do)
+}
+
+// SnijegNaTlu je dnevni niz SNOWGRID-a točke od dana od do dana do
+// (isključivo), kad ga primijenjene postavke traže; za živi ulaz modela
+// (OborinskiIzvor.SnijegNaTlu).
+func (z *ZalihaSnijega) SnijegNaTlu(tocka string, od, do int64) (map[int64]float64, error) {
+	return z.snijegNaTlu(tocka, od, do, PostavkeSnijegaURadu())
+}
+
+// snijegNaTlu je SNOWGRID točke uz postavke p: iz NaTlu, a bez njega iz
+// arhive; prazan kad p ne ravna prema SNOWGRID-u.
+func (z *ZalihaSnijega) snijegNaTlu(tocka string, od, do int64, p PostavkeSnijega) (map[int64]float64, error) {
+	if z.NaTlu == nil || !p.PoravnajSnowgrid {
+		return snijegNaTluZa(z.Arhiva, tocka, od, do, p)
+	}
+	return z.NaTlu(tocka, od, do)
 }
 
 // daniIzSatnih zbraja satne nizove točke u dane UTC od dana od do dana do
@@ -198,6 +230,10 @@ type ZalihaSnijega struct {
 	Arhiva *sql.DB // dnevni nizovi točaka; samo se čita
 	Satne  func(od, do int64) (map[string]map[int64]float64, error)
 	Snijeg SatniSnijeg
+	// NaTlu je dnevni SNOWGRID točke od dana od do dana do (isključivo), za
+	// poravnanje zalihe: arhiva i ono što je čvor preuzeo poslije nje. Bez
+	// njega se SNOWGRID čita samo iz arhive.
+	NaTlu func(tocka string, od, do int64) (map[int64]float64, error)
 
 	mu       sync.Mutex
 	dani     map[int64]*zalihaDana // zapamćeno po danu za koji je traženo
@@ -280,7 +316,11 @@ func (z *ZalihaSnijega) izracunaj(zd *zalihaDana, tocka string, dan int64, p Pos
 	if err != nil {
 		return 0, err
 	}
-	return zalihaIzDana(arhiva, satni, danUSezoni(dan), dan, p), nil
+	sg, err := z.snijegNaTlu(tocka, danUSezoni(dan)-1, dan, p)
+	if err != nil {
+		return 0, err
+	}
+	return zalihaIzDana(arhiva, satni, sg, danUSezoni(dan), dan, p), nil
 }
 
 // daniSezone su dani točke od početka sezone do dana prije dan, iz arhive i
@@ -311,12 +351,13 @@ func danZalihe(arhiva, satni map[int64]DanOborine, d int64) (DanOborine, bool) {
 }
 
 // zalihaIzDana vodi zalihu od nule kroz dane od–do (isključivo): dan iz
-// arhive, a kad ga ondje nema iz baze oborina; dan bez ijednog je rupa.
-func zalihaIzDana(arhiva, satni map[int64]DanOborine, od, do int64, p PostavkeSnijega) float64 {
+// arhive, a kad ga ondje nema iz baze oborina; dan bez ijednog je rupa. Uz
+// poravnanje zaliha na početku dana slijedi SNOWGRID (sg, Poravnaj).
+func zalihaIzDana(arhiva, satni map[int64]DanOborine, sg map[int64]float64, od, do int64, p PostavkeSnijega) float64 {
 	zaliha := 0.0
 	for d := od; d < do; d++ {
 		if x, ima := danZalihe(arhiva, satni, d); ima {
-			zaliha, _, _ = p.Korak(zaliha, x)
+			zaliha, _, _ = p.Korak(p.Poravnaj(zaliha, sg, d), x)
 		}
 	}
 	return zaliha
@@ -437,14 +478,21 @@ func (iz *OborinskiIzvor) satneSaSnijegom(satne map[string]map[int64]float64, od
 				return nil, err
 			}
 		}
-		out[code] = satiSaSnijegom(n, sn[code], te[code], prvi, zadnji, zaliha, p.ZaTocku(tocke[code]))
+		var sg map[int64]float64
+		if iz.SnijegNaTlu != nil {
+			if sg, err = iz.SnijegNaTlu(code, prvi-1, zadnji+1); err != nil {
+				return nil, err
+			}
+		}
+		out[code] = satiSaSnijegom(n, sn[code], te[code], sg, prvi, zadnji, zaliha, p.ZaTocku(tocke[code]))
 	}
 	return out, nil
 }
 
 // satiSaSnijegom provede satne nizove jedne točke kroz zalihu snijega dan po
-// dan (vidi satneSaSnijegom) i vraća satni ulaz.
-func satiSaSnijegom(ob, sn, te map[int64]float64, prvi, zadnji int64, zaliha float64, p PostavkeSnijega) map[int64]float64 {
+// dan (vidi satneSaSnijegom) i vraća satni ulaz. Uz poravnanje zaliha na
+// početku dana slijedi SNOWGRID (sg) gdje ga ima, kao u učenju.
+func satiSaSnijegom(ob, sn, te, sg map[int64]float64, prvi, zadnji int64, zaliha float64, p PostavkeSnijega) map[int64]float64 {
 	out := make(map[int64]float64, len(ob))
 	for h, v := range ob {
 		out[h] = v
@@ -452,7 +500,11 @@ func satiSaSnijegom(ob, sn, te map[int64]float64, prvi, zadnji int64, zaliha flo
 	dani := daniIzSatnih(ob, sn, te, prvi, zadnji)
 	for d := prvi; d <= zadnji; d++ {
 		dan, ima := dani[d]
-		if !ima || !dan.ImaSnijega {
+		if !ima {
+			continue
+		}
+		zaliha = p.Poravnaj(zaliha, sg, d)
+		if !dan.ImaSnijega {
 			continue
 		}
 		var topi float64

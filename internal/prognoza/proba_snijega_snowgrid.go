@@ -104,10 +104,10 @@ func mjeriTockuSnowgrida(arhiva *sql.DB, t OborinskaTocka, sada, nacrt PostavkeS
 		m = &mjerePojasa{}
 		po[pojas] = m
 	}
-	if x, ima := izmjeriTocku(zalihaPoDanu(dani, sada.ZaTocku(t)), sg); ima {
+	if x, ima := izmjeriTocku(zalihaPoDanu(dani, sg, sada.ZaTocku(t)), sg); ima {
 		m.sada = append(m.sada, x)
 	}
-	if x, ima := izmjeriTocku(zalihaPoDanu(dani, nacrt.ZaTocku(t)), sg); ima {
+	if x, ima := izmjeriTocku(zalihaPoDanu(dani, sg, nacrt.ZaTocku(t)), sg); ima {
 		m.nacrt = append(m.nacrt, x)
 	}
 	return nil
@@ -179,9 +179,10 @@ func redPojasa[V any](po map[string]V) []string {
 }
 
 // zalihaPoDanu vodi zalihu snijega točke dan po dan postavkama p, od nule na
-// početku svake sezone (1. kolovoza), kao živi rad. Vrijednost dana je
-// zaliha na kraju dana; dan bez podataka zalihu ne mijenja.
-func zalihaPoDanu(dani map[int64]DanOborine, p PostavkeSnijega) map[int64]float64 {
+// početku svake sezone (1. kolovoza), kao živi rad; uz poravnanje prema
+// SNOWGRID-u (sg). Vrijednost dana je zaliha na kraju dana; dan bez podataka
+// zalihu ne mijenja.
+func zalihaPoDanu(dani map[int64]DanOborine, sg map[int64]float64, p PostavkeSnijega) map[int64]float64 {
 	poredani := poredaniDani(dani)
 	out := make(map[int64]float64, len(poredani))
 	if len(poredani) == 0 {
@@ -193,7 +194,7 @@ func zalihaPoDanu(dani map[int64]DanOborine, p PostavkeSnijega) map[int64]float6
 			zaliha = 0
 		}
 		if x, ima := dani[d]; ima {
-			zaliha, _, _ = p.Korak(zaliha, x)
+			zaliha, _, _ = p.Korak(p.Poravnaj(zaliha, sg, d), x)
 		}
 		out[d] = zaliha
 	}
