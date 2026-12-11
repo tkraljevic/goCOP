@@ -47,7 +47,7 @@ import (
 
 // verzijaPrograma je izdanje goCOP-a. Alfa traje dok se ne zaokruže
 // funkcionalnosti koje program treba imati; mijenja se pri izdavanju.
-const verzijaPrograma = "0.0.83-alfa"
+const verzijaPrograma = "0.0.84-alfa"
 
 // version se može zadati pri prevođenju (-ldflags "-X main.version=…");
 // prazno znači verzijaPrograma, s oznakom commita iz kojega je prevedeno.
@@ -1040,7 +1040,8 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 		letve: stationService, ocitanja: readingService, odbacene: readingService, kvarovi: kvarovi, prognoze: server.PrognozePomocnika(),
 		registri: pomocnik.IzvoriRegistara{Dionice: sectionService, Teritorij: territoryService, Objekti: structureService,
 			Vode: watercourseService, Letve: stationService, Ocitanja: readingService, Obrana: aktService, Epizode: episodeService,
-			Imenik: userService, Zid: zid, Ustroj: orgService, Rukovodstvo: orgService, Moduli: moduleService},
+			Imenik: userService, Zid: zid, Ustroj: orgService, Rukovodstvo: orgService, Moduli: moduleService,
+			Granice: server.GranicePomocnika()},
 		povijest: server.PovijestPomocnika(), krajnosti: server.KrajnostiPomocnika(), profili: server.PrognozePomocnika(), propisi: propisiService,
 		racunalo: pomocnik.IzvoriRacunala{Razmjena: peersService, ZadnjeIzdanje: zadnjeIzdanjeServera(server),
 			Dnevnik: filepath.Join(filepath.Dir(*dbPath), "gocop.log")},

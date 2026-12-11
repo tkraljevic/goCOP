@@ -4,6 +4,73 @@ Verzije prate [shemu iz administratorskih uputa](docs/INSTALACIJA.md#8-verzije):
 `0.y.x` od `0.1.0` (`v0.1.0-beta`), stabilno `z.y.x` od `1.0.0` (`v1.0.0`).
 Alfa traje dok se ne zaokruže funkcionalnosti koje program treba imati.
 
+## 0.0.84-alfa — 11. 12. 2026.
+
+Pomoćnik na /mcp dobiva alate za upis uz potvrdu i alat koji čita crtu
+nasipa, vodotoka ili dionice, a svi su opisani u novom poglavlju
+dokumentacije. Letve gornjeg Dunava i letve s DanubeHIS-a uz vodostaj
+dobivaju i protok. Postavke modela snijega upisuju se po međuslivu, u
+jednu tablicu. Glavna baza dobiva tri stupca u tablici odbačenih
+očitanja; program ih doda sam pri pokretanju. Razmjena s 0.0.83-alfa ide
+kao i dosad. Prvo se nadograđuje računalo koje preuzima vodostaje i
+izdaje prognozu.
+
+- **Protok uz vodostaj.** Hofkirchen i Schwabelweis dobivaju protok s
+  PEGELONLINE-a, a Achleiten, Kienstock i Wildungsmauer s eHYD-a, s
+  oznakom da ga je služba izračunala iz vodostaja. Austrijski protok
+  stiže samo uz zadanu minutu preuzimanja (45.). Letve koje se
+  preuzimaju s DanubeHIS-a isto dobivaju protok istog sata. Kad izvor
+  protoka ne odgovori, vodostaj stiže kao i prije.
+- **Model snijega.** Temperatura topljenja, brzina topljenja i
+  gradijent temperature upisuju se po međuslivu, u tablicu „Po
+  međuslivu” pod Prognoze → Postavke. Prazno polje znači vrijednost za
+  cijeli model, pa se prognoza ne mijenja dok se nove postavke ne
+  isprobaju i primijene. Proba postavki uspoređuje zalihu snijega modela
+  sa SNOWGRID-om, po visinskom pojasu.
+- **Jutarnje izdanje prognoze ostaje.** Nakon 90 dana u bazi prognoza
+  uvijek ostaje i naše izdanje iz 7 h, par mađarskoj i srpskoj prognozi
+  istog jutra. Tuđe prognoze se ne prorjeđuju.
+- **Prognoza.** Izdanje koje krene odmah iza prethodnog više ne ostaje
+  bez letvi s dnevnim modelom iz zapisa.
+- **Jače oborine.** Kad je kiša na međuslivu tik oko praga, upozorenje
+  se više ne gasi i pali iz sata u sat. Razina se spušta tek kad je kiša
+  šest izdanja zaredom ispod praga, a dotad kartica piše „sad malo ispod
+  praga, prognoza se mijenja”.
+- **Led na rijekama.** Kartica piše „Zbroj hladnih dana” i
+  „Vjerojatnost: led …, ledostaj …” umjesto golih brojeva.
+- **Naslovna.** Upozorenje da na disku ostaje malo mjesta stoji i na
+  kartici Sustav, s poveznicom na Prostor na disku.
+- **Potpisi.** Kad računalo dobije novi ključ, potpisi dani starim
+  ključem i dalje vrijede, na tom i na drugim računalima.
+- **Akti.** Kad se akt na jednom računalu poništi, a na drugom mu se
+  prije razmjene zamijeni sken, poslije razmjene ostaju obje radnje.
+- **Unos u arhivu.** CSV s ćelijama u navodnicima, npr. izvoz s
+  DanubeHIS-a, čita se bez ručnog brisanja navodnika. Novi gumb
+  „Izgradi letvu iznova” gradi jednu letvu odmah, bez čekanja noćne
+  gradnje; smije ga samo globalni administrator.
+- **Pomoćnik.** Ključ s uključenim upisom na /mcp dobiva alate za tok
+  vode na karti, za ispravak prijepisa dnevnika COP-a, za skupni upis
+  ručnih očitanja jedne letve i za ispravak krivo preuzetih očitanja.
+  Svaki prvo pokaže prijedlog, a upisuje tek uz potvrdu. Stara vrijednost
+  ispravljenog očitanja ostaje zapisana, pa se ispravak može vratiti.
+  Novi alat get_geometry čita crtu ili točku nasipa, objekta, letve,
+  vodotoka ili dionice; radi samo na /mcp. Letvica i dalje samo čita.
+- **Dokumentacija.** Novo poglavlje „Alati pomoćnika (MCP)” objašnjava
+  što je MCP, da se program s modelom spaja samo na računalo u istoj
+  lokalnoj mreži, kako se na tom računalu izrađuje ključ i što radi
+  svaki alat. Test pazi da poglavlje prati alate u programu.
+- **Razmjena.** Poruka s previše zapisa odbija se prije nego što potroši
+  memoriju, a odbijanje se vidi na obje strane, u dnevniku i na stranici
+  Sinkronizacija. Računalo s 0.0.83-alfa takvo odbijanje pokaže kao
+  grešku razmjene, bez rušenja. Koraci brisanja kanala preseljeni su iz
+  razmjene u goCOP, a pravilo čuvanja povijesti očitanja razmjena sad
+  pita kroz jedno sučelje; oboje radi isto kao prije.
+- **Linux.** Nadogradnja uz web na drugom portu više ne javlja da čvor
+  ne odgovara, a prekinuta kopija baze ne istiskuje dobre kopije.
+- **Razvoj.** Novi testovi za osam funkcija bez testa i za stanje
+  razmjene kad baza nije dostupna; jedna riječ u Sandučiću sad je na
+  „ti”.
+
 ## 0.0.83-alfa — 10. 12. 2026.
 
 Malo izdanje s dvije izmjene. Baza se ne mijenja, a razmjena s
