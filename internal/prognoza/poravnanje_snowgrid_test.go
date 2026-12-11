@@ -36,14 +36,14 @@ func TestPoravnajPremaSnowgridu(t *testing.T) {
 // Postavke bez poravnanja zapisuju se kao prije; poravnanje se zapisuje,
 // čita i mijenja jednakost.
 func TestZapisPoravnanja(t *testing.T) {
-	if b, _ := json.Marshal(ZadanePostavkeSnijega); string(b) != `{"ukljucen":true,"topljenje":3,"prag":0}` {
-		t.Errorf("bez poravnanja zapisano %s", b)
+	if b, err := json.Marshal(ZadanePostavkeSnijega); err != nil || string(b) != `{"ukljucen":true,"topljenje":3,"prag":0}` {
+		t.Errorf("bez poravnanja zapisano %s, %v", b, err)
 	}
 	p := ZadanePostavkeSnijega
 	p.PoravnajSnowgrid = true
-	b, _ := json.Marshal(p)
-	if string(b) != `{"ukljucen":true,"topljenje":3,"prag":0,"poravnaj_snowgrid":true}` {
-		t.Errorf("s poravnanjem zapisano %s", b)
+	b, err := json.Marshal(p)
+	if err != nil || string(b) != `{"ukljucen":true,"topljenje":3,"prag":0,"poravnaj_snowgrid":true}` {
+		t.Errorf("s poravnanjem zapisano %s, %v", b, err)
 	}
 	z, err := procitajZapisSnijega(`{"postavke":` + string(b) + `}`)
 	if err != nil || !z.Postavke.Jednake(p) || z.Postavke.Jednake(ZadanePostavkeSnijega) {
