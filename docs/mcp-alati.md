@@ -503,7 +503,8 @@ područje ili jednu dionicu.
   preklapaju ili izlaze iz poddionice, krajeve i duljine nasipa, objekte i
   letve daleko od crte ili s drukčijim km. Kad voda ima barem tri letve
   i medijan njihove razlike karta − upis prelazi `station_km_m`, dolazi
-  jedan nalaz `rkm_calibration` za vodu, s medijanom i rasponom. Letva
+  jedan nalaz `rkm_calibration` za vodu, s medijanom i rasponom; letve
+  dalje od crte vode nego `station_m` u medijan ne ulaze. Letva
   tada dolazi samo kad i njezina razlika i razlika bez medijana prelaze
   `station_km_m`. Uz to piše koliko ih je još i što se
   nije dalo provjeriti.

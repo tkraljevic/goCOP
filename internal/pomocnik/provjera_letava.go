@@ -118,8 +118,8 @@ func (p *provjeraDionica) kmJedneLetve(l kmLetve, pv pomakVode, imaPomak bool, t
 	p.nalaz(nalazLetvaKm, l.d, l.dio, l.ime, razlikaM, "%s. Km na karti dolazi iz rkm točaka na crti vode.", opis)
 }
 
-// pomakVode računa medijan i raspon za sve letve vode u registru; false
-// kad ih je manje od tri
+// pomakVode računa medijan i raspon za sve letve vode u registru koje
+// nisu od crte dalje od station_m; false kad ih je manje od tri
 func (p *provjeraDionica) pomakVode(voda string) (pomakVode, bool) {
 	t := p.tok(voda)
 	var r []float64
@@ -128,8 +128,8 @@ func (p *provjeraDionica) pomakVode(voda string) (pomakVode, bool) {
 			continue
 		}
 		upisano, ok := hydro.RijecniKm(st.Stationing)
-		naKarti, _, naKm := t.rkm([2]float64{*st.Longitude, *st.Latitude})
-		if ok && naKm {
+		naKarti, odM, naKm := t.rkm([2]float64{*st.Longitude, *st.Latitude})
+		if ok && naKm && odM <= float64(p.tol.Station) {
 			r = append(r, naKarti-upisano)
 		}
 	}

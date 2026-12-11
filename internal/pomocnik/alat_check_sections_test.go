@@ -361,7 +361,9 @@ func TestCheckSectionsObalaNasipa(t *testing.T) {
 		t.Errorf("sporedni: %+v", n)
 	}
 	for ime, ob := range map[string]string{"Nasip L. O. Drava": "L", "desnoobalni nasip": "D", "Desna obala": "D",
-		"nasip": "", "l.o. i d.o.": "", "Prod.o.": "", "Lijevi nasip Drave": "L", "Desni nasip": "D"} {
+		"nasip": "", "l.o. i d.o.": "", "Prod.o.": "", "Lijevi nasip Drave": "L", "Desni nasip": "D",
+		"Nasip Lijevi Dubrovčak": "", "Desno Trebarjevo": "", "Lijevo Trebarjevo – Desno Trebarjevo": "", "Lijevi savski nasip": "L",
+		"Desna obala Save": "D", "lijevoobalni": "L"} {
 		if g := obalaIzNaziva(ime); g != ob {
 			t.Errorf("obala %q: %q", ime, g)
 		}
@@ -387,7 +389,10 @@ func letveRavne(naKarti, upisano []float64) ([]models.Station, []string) {
 func TestCheckSectionsKalibracijaLetava(t *testing.T) {
 	iz, _ := okolinaProvjereDionica()
 	letve, ids := letveRavne([]float64{3, 5, 7, 9, 15, 17}, []float64{1, 3, 5, 7, 12.2, 17})
-	iz.Letve = lazneLetve{postaje: letve}
+	// letva 6 km od crte vode ne ulazi u medijan ni u raspon
+	daleko := models.Station{ID: uuid.New(), Name: "Daleko", WatercourseCode: "p-ravna", Stationing: "rkm 19+000",
+		Latitude: new(45.06), Longitude: new(lonRavne(10))}
+	iz.Letve = lazneLetve{postaje: append(letve, daleko)}
 	// u opsegu su samo letve 5 i 6; ostale su u registru
 	iz.Dionice = lazniRegistri{dionice: []models.Section{{Code: "P.93.1", AreaID: 93, Parts: []models.SectionPart{
 		{Seq: 1, WatercourseCode: "p-ravna", KmFrom: new(0.0), KmTo: new(20.0), Bank: "L", StationIDs: ids[4:]}}}}}

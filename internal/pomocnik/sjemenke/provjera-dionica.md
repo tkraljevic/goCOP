@@ -27,7 +27,8 @@ Km letve na karti dolazi iz točaka rkm na crti vode. Kad voda ima barem
 tri letve i medijan njihove razlike karta − upis je velik, dolazi jedan
 nalaz `rkm_calibration` za vodu, s medijanom i rasponom razlika:
 vjerojatno su krive točke rkm, a ne letve. Medijan se računa od svih
-letava te vode, ne samo onih u području. Letva dolazi samo kad i njezina
+letava te vode, ne samo onih u području, bez letava dalje od crte vode
+nego `station_m`. Letva dolazi samo kad i njezina
 razlika i razlika bez medijana prelaze `station_km_m`.
 
 Tolerancije su u metrima: `gap_m` (zadano 50), `off_line_m` (zadano 100),
