@@ -2,6 +2,7 @@ package prognoza
 
 import (
 	"encoding/json"
+	"errors"
 	"reflect"
 	"testing"
 
@@ -138,5 +139,44 @@ func TestOborineOkoSadaSPoravnanjem(t *testing.T) {
 	// dan 0 kreće od 5 i otopi 5; dan +1 nema snijega, samo 12 mm kiše
 	if want := (map[string]DnevniNiz{OborinaKljuc("S"): {-1: 0, 0: 5, 1: 12}}); !reflect.DeepEqual(zaokruzeno(got), want) {
 		t.Errorf("s poravnanjem %v, želim %v", got, want)
+	}
+}
+
+// SNOWGRID koji se ne da pročitati je greška u učenju i u zalihi, a uživo
+// oborina tada ide bez modela snijega, kao i kad snijega nema.
+func TestPoravnanjeSGreskomSnowgrida(t *testing.T) {
+	p := PostavkeSnijega{Ukljucen: true, Topljenje: 3, PoravnajSnowgrid: true}
+	postaviSnijeg(t, p)
+	arhiva, _ := arhivaUDatoteci(t)
+	for _, v := range []string{"oborina", "snijeg", "temperatura-zraka"} {
+		upisiDnevne(t, arhiva, "a", v, 3, func(int64) float64 { return 1 })
+	}
+	upisiDnevne(t, arhiva, oborine.LetvaSnijega("a"), oborine.VelicinaSnijega, 3, func(int64) float64 { return 1 })
+	zamijeniStupac(t, arhiva, "spoj", "vrijednost", pucaNa("velicina = '"+oborine.VelicinaSnijega+"'", "vrijednost"), "letva", "vrijeme")
+	if got, err := dnevneOborine(arhiva, []OborinskaTocka{{Code: "a", Sliv: "A", Tezina: 1}}, p); err == nil {
+		t.Errorf("učenje bez greške: %v", got)
+	}
+
+	kvar := errors.New("SNOWGRID se ne da pročitati")
+	z := &ZalihaSnijega{NaTlu: func(string, int64, int64) (map[int64]float64, error) { return nil, kvar }}
+	if _, err := z.NaPocetku("a", 3); !errors.Is(err, kvar) {
+		t.Errorf("zaliha: %v", err)
+	}
+
+	const dan = int64(20000)
+	iz := &OborinskiIzvor{
+		Tocke: []OborinskaTocka{{Code: "a", Sliv: "S", Tezina: 1}},
+		Satne: func(od, do int64) (map[string]map[int64]float64, error) {
+			return map[string]map[int64]float64{"a": spoji(satiDana(dan-1, 1), satiDana(dan, 1))}, nil
+		},
+		Snijeg: func(od, do int64) (map[string]map[int64]float64, map[string]map[int64]float64, error) {
+			return map[string]map[int64]float64{}, map[string]map[int64]float64{}, nil
+		},
+		SnijegNaTlu: func(string, int64, int64) (map[int64]float64, error) { return nil, kvar },
+	}
+	got, err := OborineOkoSada(iz, dan*24+23, 1, 0)
+	bez, errBez := OborineOkoSada(iz.BezSnijega(), dan*24+23, 1, 0)
+	if err != nil || errBez != nil || !reflect.DeepEqual(got, bez) {
+		t.Errorf("uživo %v, %v; želim bez snijega %v, %v", got, err, bez, errBez)
 	}
 }

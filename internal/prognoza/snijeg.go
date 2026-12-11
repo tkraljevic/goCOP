@@ -472,21 +472,30 @@ func (iz *OborinskiIzvor) satneSaSnijegom(satne map[string]map[int64]float64, od
 	}
 	out := make(map[string]map[int64]float64, len(satne))
 	for code, n := range satne {
-		zaliha := 0.0
-		if iz.ZalihaSnijega != nil {
-			if zaliha, err = iz.ZalihaSnijega(code, prvi); err != nil {
-				return nil, err
-			}
-		}
-		var sg map[int64]float64
-		if iz.SnijegNaTlu != nil {
-			if sg, err = iz.SnijegNaTlu(code, prvi-1, zadnji+1); err != nil {
-				return nil, err
-			}
+		zaliha, sg, err := iz.pocetakSnijega(code, prvi, zadnji)
+		if err != nil {
+			return nil, err
 		}
 		out[code] = satiSaSnijegom(n, sn[code], te[code], sg, prvi, zadnji, zaliha, p.ZaTocku(tocke[code]))
 	}
 	return out, nil
+}
+
+// pocetakSnijega je zaliha točke na početku dana prvi i njezin SNOWGRID od
+// dana prije prvog do dana zadnji, iz izvora koji ih imaju; bez izvora nula i
+// prazan niz.
+func (iz *OborinskiIzvor) pocetakSnijega(code string, prvi, zadnji int64) (zaliha float64, sg map[int64]float64, err error) {
+	if iz.ZalihaSnijega != nil {
+		if zaliha, err = iz.ZalihaSnijega(code, prvi); err != nil {
+			return 0, nil, err
+		}
+	}
+	if iz.SnijegNaTlu != nil {
+		if sg, err = iz.SnijegNaTlu(code, prvi-1, zadnji+1); err != nil {
+			return 0, nil, err
+		}
+	}
+	return zaliha, sg, nil
 }
 
 // satiSaSnijegom provede satne nizove jedne točke kroz zalihu snijega dan po
