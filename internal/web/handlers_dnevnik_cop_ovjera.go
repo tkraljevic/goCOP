@@ -52,6 +52,12 @@ func (h *JournalsHandler) HandleOvjeraCOP(w http.ResponseWriter, r *http.Request
 		redirectWith(w, r, back, "error", "Ovo nije dnevnik COP-a")
 		return
 	}
+	// tko ovjerava gleda se prije potpisnog ključa: tko dnevnik ne
+	// ovjerava, ne treba ni ključ
+	if !h.journals.VoditeljCOP(u, j) {
+		redirectWith(w, r, back, "error", "Dnevnik COP-a ovjerava voditelj centra ili njegov zamjenik.")
+		return
+	}
 	p, err := h.potpisnikCOP(r, u)
 	if err != nil {
 		redirectWith(w, r, back, "error", err.Error())
