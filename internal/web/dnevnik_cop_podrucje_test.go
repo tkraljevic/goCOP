@@ -46,7 +46,10 @@ func TestRukovoditeljPodrucjaDnevnikCOPKrozRute(t *testing.T) {
 	userRepo := repository.NewUserRepository(baza, rec)
 	users := service.NewUserService(userRepo, service.NewAuthService(userRepo, repository.NewSessionRepository(baza)), service.NewSSEBroker())
 	journals := service.NewJournalService(repository.NewJournalRepository(baza, rec), nil, nil)
-	templatesFS, _ := fs.Sub(webassets.Files, "templates")
+	templatesFS, err := fs.Sub(webassets.Files, "templates")
+	if err != nil {
+		t.Fatal(err)
+	}
 	tmpl := func(stranica string) *template.Template {
 		t.Helper()
 		tp, err := template.New("base.html").Funcs(templateFuncs()).ParseFS(templatesFS, DijeloviPredloska(stranica)...)

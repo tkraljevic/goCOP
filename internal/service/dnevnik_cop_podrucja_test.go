@@ -122,6 +122,9 @@ func TestRukovoditeljPodrucjaUDnevnikuCOPa(t *testing.T) {
 		t.Error("nadzor u dnevniku COP-a je samo tko piše u cijelom sektoru")
 	}
 	_ = drugi
+	if vodiPodrucjeSektora(nil, "B") || vodiPodrucjeSektora(anaOvl, "") {
+		t.Error("bez ovlasti ili bez sektora nitko ne vodi područje")
+	}
 }
 
 // U prijepisu dnevnika COP-a rukovoditelj područja ispravlja samo svoj

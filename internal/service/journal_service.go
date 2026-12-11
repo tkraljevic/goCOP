@@ -923,37 +923,55 @@ func vodiPodrucjeSektora(perms *models.UserPermissions, sektor string) bool {
 	})
 }
 
+// zaglavljeCOP: izmjena zaglavlja postojećeg dnevnika COP-a; mijenja ga
+// samo uprava sektora, a centar ostaje
+func (s *JournalService) zaglavljeCOP(ctx context.Context, perms *models.UserPermissions, j *models.Journal) error {
+	cur, err := s.repo.GetJournal(ctx, j.ID)
+	if err != nil {
+		return err
+	}
+	if cur == nil || cur.CentarSektor == "" {
+		return errors.New("dnevnik COP-a nije pronađen")
+	}
+	if cur.Ovjeren() {
+		return errors.New("ovjereni dnevnik više se ne mijenja")
+	}
+	if !UpravljaDnevnikomCOP(perms, cur.CentarSektor) {
+		return errors.New("zaglavlje dnevnika COP-a mijenja voditelj ili zamjenik centra")
+	}
+	cur.Title, cur.StartedAt, cur.EndedAt, cur.Notes = j.Title, j.StartedAt, j.EndedAt, j.Notes
+	*j = *cur
+	return nil
+}
+
+// otvaranjeCOP: novi dnevnik COP-a otvara uprava sektora ili rukovoditelj
+// područja sektora; kraj pri otvaranju upisuje samo uprava
+func (s *JournalService) otvaranjeCOP(u *models.User, perms *models.UserPermissions, j *models.Journal) error {
+	if !s.MozeOtvoritiCOP(perms, j.CentarSektor) {
+		return errors.New("dnevnik COP-a otvara voditelj ili zamjenik centra, ili rukovoditelj branjenog područja sektora ili njegov zamjenik")
+	}
+	if j.EndedAt != nil && !UpravljaDnevnikomCOP(perms, j.CentarSektor) {
+		return errors.New("kraj dnevnika COP-a upisuje voditelj ili zamjenik centra")
+	}
+	j.Kind, j.AreaID, j.CentarPodrucje, j.Reconstruction = models.JournalKindDefense, 0, nil, false
+	if u != nil {
+		j.CreatedBy = u.ID.String()
+	}
+	return nil
+}
+
 // SpremiCOPDnevnik otvara dnevnik centra ili mu mijenja zaglavlje. Bez
 // izvođača i nadzora: centar, naziv, početak dežurstva, i kraj kad obrana
 // prestane. Centar se poslije otvaranja ne mijenja — dnevnik je njegov.
 func (s *JournalService) SpremiCOPDnevnik(ctx context.Context, u *models.User, perms *models.UserPermissions, j *models.Journal) error {
+	var err error
 	if j.ID != "" {
-		cur, err := s.repo.GetJournal(ctx, j.ID)
-		if err != nil {
-			return err
-		}
-		if cur == nil || cur.CentarSektor == "" {
-			return errors.New("dnevnik COP-a nije pronađen")
-		}
-		if cur.Ovjeren() {
-			return errors.New("ovjereni dnevnik više se ne mijenja")
-		}
-		if !UpravljaDnevnikomCOP(perms, cur.CentarSektor) {
-			return errors.New("zaglavlje dnevnika COP-a mijenja voditelj ili zamjenik centra")
-		}
-		cur.Title, cur.StartedAt, cur.EndedAt, cur.Notes = j.Title, j.StartedAt, j.EndedAt, j.Notes
-		*j = *cur
+		err = s.zaglavljeCOP(ctx, perms, j)
 	} else {
-		if !s.MozeOtvoritiCOP(perms, j.CentarSektor) {
-			return errors.New("dnevnik COP-a otvara voditelj ili zamjenik centra, ili rukovoditelj branjenog područja sektora ili njegov zamjenik")
-		}
-		if j.EndedAt != nil && !UpravljaDnevnikomCOP(perms, j.CentarSektor) {
-			return errors.New("kraj dnevnika COP-a upisuje voditelj ili zamjenik centra")
-		}
-		j.Kind, j.AreaID, j.CentarPodrucje, j.Reconstruction = models.JournalKindDefense, 0, nil, false
-		if u != nil {
-			j.CreatedBy = u.ID.String()
-		}
+		err = s.otvaranjeCOP(u, perms, j)
+	}
+	if err != nil {
+		return err
 	}
 	if j.StartedAt == nil {
 		return errors.New("upiši početak dežurstva")
