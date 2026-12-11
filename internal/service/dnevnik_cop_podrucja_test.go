@@ -122,6 +122,14 @@ func TestRukovoditeljPodrucjaUDnevnikuCOPa(t *testing.T) {
 		t.Error("nadzor u dnevniku COP-a je samo tko piše u cijelom sektoru")
 	}
 	_ = drugi
+	if err := s.SpremiCOPDnevnik(ctx, voditelj, upravaOvl, &models.Journal{ID: uuid.NewString(), StartedAt: &pocetak}); err == nil ||
+		!strings.Contains(err.Error(), "nije pronađen") {
+		t.Errorf("zaglavlje nepostojećeg dnevnika: %v", err)
+	}
+	baza.Close()
+	if err := s.SpremiCOPDnevnik(ctx, voditelj, upravaOvl, &models.Journal{ID: j.ID, StartedAt: &pocetak}); err == nil {
+		t.Error("bez baze zaglavlje nije javilo grešku")
+	}
 	if vodiPodrucjeSektora(nil, "B") || vodiPodrucjeSektora(anaOvl, "") {
 		t.Error("bez ovlasti ili bez sektora nitko ne vodi područje")
 	}
