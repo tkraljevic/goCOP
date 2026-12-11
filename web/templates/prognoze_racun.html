@@ -302,6 +302,13 @@
         </div>
       </fieldset>
       <fieldset class="rac-skupina"{{if not $.SmijeUrediti}} disabled{{end}}>
+        <legend class="mod-podnaslov">Porast uzvodnih letvi</legend>
+        <div class="rac-kvacice">
+          <label><input type="checkbox" name="d_porast_ulaza" value="1"{{if .PorastUlaza}} checked{{end}}> Uči i iz duljeg porasta uzvodnih letvi</label>
+        </div>
+        <div class="form-help">Uz kvačicu model gleda i koliko je voda na letvama narasla od sedmog do trećeg dana unatrag i koliko je voda sada visoko na uzvodnim letvama. Na Dunavu od Batine do Iloka i na Osijeku tako manje podcjenjuje vrh velikog vala, a koliko, pokazuje tablica „Veliki valovi” u probi.</div>
+      </fieldset>
+      <fieldset class="rac-skupina"{{if not $.SmijeUrediti}} disabled{{end}}>
         <legend class="mod-podnaslov">Kiša međuslivova</legend>
         <div class="rac-kvacice">
           {{range .Slivovi}}<label><input type="checkbox" name="d_sliv" value="{{.Kod}}"{{if .Odabran}} checked{{end}}> {{.Ime}}</label>
@@ -346,8 +353,21 @@
           </div>
           {{end}}
         </div>
-        <div class="form-help">Model je naučen na arhivi prije razdoblja probe, a promašaj je izmjeren na svakom danu toga razdoblja{{if .Razdoblje}} ({{.Razdoblje}}){{end}}. „S izmjenom” je model s ulazima i slivovima iz nacrta, „Sada” model kakav danas radi, a „Zadnje mjerenje” promašaj kad bi se kao prognoza uzeo zadnji izmjereni vodostaj. Što je broj manji, to bolje.{{if .Kad}} Probano {{.Kad}}.{{end}}</div>
+        <div class="form-help">Model je naučen na arhivi prije razdoblja probe, a promašaj je izmjeren na svakom danu toga razdoblja{{if .Razdoblje}} ({{.Razdoblje}}){{end}}. „S izmjenom” je model iz nacrta, „Sada” model kakav danas radi, a „Zadnje mjerenje” promašaj kad bi se kao prognoza uzeo zadnji izmjereni vodostaj. Što je broj manji, to bolje.{{if .Kad}} Probano {{.Kad}}.{{end}}</div>
         {{range .Natpisi}}<div class="form-help rac-napomena">{{.}}.</div>{{end}}
+        {{with .Valovi}}
+        <h5 class="mod-podnaslov">Veliki valovi od {{.Od}}</h5>
+        <div class="uv-tablica mod-tablica rac-tablica" role="table" aria-label="Proba dnevnog modela na velikim valovima">
+          <div class="uv-glava mod-red rac-proba-red rac-proba-valovi" role="row"><span role="columnheader">Mjera</span><span role="columnheader">S izmjenom</span><span role="columnheader">Sada</span></div>
+          {{range .Redovi}}<div class="uv-redak mod-red rac-proba-red rac-proba-valovi" role="row">
+            <span role="cell">{{.Mjera}}</span>
+            <span role="cell" class="mod-broj" data-naslov="S izmjenom">{{.SIzmjenom}}</span>
+            <span role="cell" class="mod-broj" data-naslov="Sada">{{.Sada}}</span>
+          </div>
+          {{end}}
+        </div>
+        <div class="form-help">Model je naučen na arhivi prije {{.Od}} i izmjeren na {{.Valova}} najvećih valova poslije, uz kišu koja je stvarno pala i uz ispravak po uzvodnim letvama gdje ga letva ima. Greška vrha kaže koliko su izdanja od jednog do šest dana prije vrha promašila njegov vodostaj. Lažni porast je izdanje koje je najavilo porast od barem {{.Prag}} cm, a voda je narasla manje od pola toga. Što je broj manji, to bolje.</div>
+        {{end}}
       </section>
       {{end}}
       {{if $.SmijeUrediti}}
@@ -355,7 +375,7 @@
         <button type="submit" name="radnja" value="dnevni-probaj" class="btn btn-primary">{{if .Proba}}Probaj ponovno{{else}}Probaj dnevni model{{end}}</button>
         {{if .Kad}}<button type="submit" name="radnja" value="dnevni-odbaci" class="btn btn-link" formnovalidate>Odbaci nacrt</button>{{end}}
       </div>
-      <p>Probaj sprema nacrt, nauči dnevni model na arhivi bez zadnje dvije godine i izmjeri ga na njima, s novim i sa sadašnjim ulazima. Prognoza se pritom ne mijenja.</p>
+      <p>Probaj sprema nacrt, nauči dnevni model na arhivi bez zadnje dvije godine i izmjeri ga na njima, a zatim i na velikim valovima zadnjih petnaest godina, iz nacrta i kakav je sada. Prognoza se pritom ne mijenja.</p>
       {{end}}
     </form>
     {{if and $.SmijeUrediti .Proba}}

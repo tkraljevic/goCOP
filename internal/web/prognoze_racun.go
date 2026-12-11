@@ -166,6 +166,21 @@ type ProbaRacuna struct {
 	Nizvodno []RedNizvodno
 	// LosijihNizvodno je na koliko je letvi nizvodno promašaj s izmjenom veći.
 	LosijihNizvodno int
+	// Valovi su dnevni model sada i s izmjenom na velikim valovima; nil kad ih nema.
+	Valovi *ValoviProbe
+}
+
+// ValoviProbe je proba dnevnog modela na velikim valovima, za stranicu.
+type ValoviProbe struct {
+	Od     string
+	Valova int
+	Prag   string
+	Redovi []RedValova
+}
+
+// RedValova je jedna mjera probe na valovima, sada i s izmjenom.
+type RedValova struct {
+	Mjera, Sada, SIzmjenom string
 }
 
 // RedNizvodno je promašaj jedne letve nizvodno na jednom dosegu, sada i s izmjenom.

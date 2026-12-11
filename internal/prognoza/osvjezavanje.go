@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -684,12 +685,7 @@ func (o *Osvjezivac) dnevno(ctx context.Context, sada int64, od time.Time) ([]Dn
 					}
 				}
 				if i > 0 {
-					opis := "dnevni model: " + strings.Join(m.Cilj.Ulazi, " + ")
-					if m.Cilj.BezOborine() {
-						opis += " bez oborine"
-					}
-					izbor["dnevni:"+c.Letva] = Izbor{Inacica: i, Opis: opis + " umjesto " + strings.Join(c.Ulazi, " + ") +
-						map[bool]string{true: " s oborinom", false: ""}[len(c.Slivovi) > 0]}
+					izbor["dnevni:"+c.Letva] = Izbor{Inacica: i, Opis: opisZamjene(c, m.Cilj)}
 				}
 				break
 			}
@@ -733,6 +729,22 @@ func (o *Osvjezivac) dnevno(ctx context.Context, sada int64, od time.Time) ([]Dn
 	uzvodno := uzvodnoIzdanja(satni, sada, out)
 	uzvodno.upisi(izbor)
 	return out, sidra, bez, izbor, kisa, uzvodno
+}
+
+// opisZamjene kaže kojom je inačicom dnevni model računao umjesto glavne.
+func opisZamjene(glavni, uzeta DnevniCilj) string {
+	bezPorasta := glavni.PorastUlaza && !uzeta.PorastUlaza && slices.Equal(glavni.Ulazi, uzeta.Ulazi)
+	if bezPorasta && slices.Equal(glavni.Slivovi, uzeta.Slivovi) {
+		return "dnevni model bez porasta uzvodnih letvi, jer nekoj letvi fali dan od prije tjedan dana"
+	}
+	opis := "dnevni model: " + strings.Join(uzeta.Ulazi, " + ")
+	if uzeta.BezOborine() {
+		opis += " bez oborine"
+	}
+	if bezPorasta {
+		opis += " i bez porasta uzvodnih letvi"
+	}
+	return opis + " umjesto " + strings.Join(glavni.Ulazi, " + ") + map[bool]string{true: " s oborinom", false: ""}[len(glavni.Slivovi) > 0]
 }
 
 // oborineIzdanja je kiša međuslivova oko sata izdavanja: ulaz modela (s

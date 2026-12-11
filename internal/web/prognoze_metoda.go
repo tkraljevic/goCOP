@@ -183,7 +183,8 @@ func OpisMetode(udio int, izdaje string) []OdjeljakMetode {
 				"nose i sve letve nizvodno. Na Dravi dnevni model preuzima od dana koji je provjera odredila za svaku letvu "+
 				"i za vodostaj u satu izdanja: pri visokoj vodi od "+drava+", pri niskoj i srednjoj od 1. ili 2. dana. "+
 				"Letva kojoj je u računu uključen vrh satnog lanca uzima dan za visoku vodu i kad satni lanac u 96 sati "+
-				"prijeđe granicu. "+
+				"prijeđe granicu. Letva kojoj je u računu uključen porast uzvodnih letvi uči dnevni model i iz "+
+				"porasta letvi od sedmog do trećeg dana unatrag i iz razina uzvodnih letvi. "+
 				"Novo Virje, Szentborbás, Vrbovka, Moslavina i Drávaszabolcs nemaju dnevni model, pa od 2. dana "+
 				"slijede susjedne letve koje ga imaju. Mađarske letve od Esztergoma do Mohácsa te Siga, Petreš, "+
 				"Bogojevo, Dalj, Sotin i Mohovo na Dunavu isto nemaju dnevni model: do 96. sata uz svoj satni "+
