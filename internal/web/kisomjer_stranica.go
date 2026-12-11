@@ -111,7 +111,8 @@ type KisomjerStranica struct {
 	LetvaID       string // za poveznicu na očitanja letve
 	Stranica      string // ocitanja | historijat
 	Procjena      bool   // izvedena točka: brojke su model, ne mjerenje
-	Alpski        bool   // točka je u alpskom međuslivu (A, B, K, L): uz kišu i snijeg
+	Alpski        bool   // točka je u alpskom međuslivu (A, B, K, L): oznaka „alpski sliv”
+	Snijeg        bool   // uz kišu se prikazuje i snijeg (prikaziSnijeg)
 	UPrognozi     bool   // dnevni model čita kišu ove točke
 	RazlogVan     string // zašto ne ulazi
 	PrognozaLetve string // letve čija prognoza je čita
@@ -119,7 +120,7 @@ type KisomjerStranica struct {
 	SedamDana         []DanKise
 	ZbrojSedam        float64
 	SnijegSedam       float64           // od toga snijeg (mm vode)
-	SnijegNaTlu       *SnijegNaTluTocke // nil izvan alpskih slivova
+	SnijegNaTlu       *SnijegNaTluTocke // nil kad se snijeg ne prikazuje
 	DrugihUMedjuslivu int
 
 	// Očitanja
@@ -188,6 +189,7 @@ func (h *KisomjerStranicaHandler) podaci(w http.ResponseWriter, r *http.Request)
 		tezina = *t.Tezina
 	}
 	slivovi := prognoza.SlivoviUPrognozi()
+	p.Snijeg = prikaziSnijeg(p.Procjena, t.Sliv, slivovi)
 	p.UPrognozi, p.RazlogVan = prognoza.UlaziUPrognozu(t.JeStvarni(), t.Aktivan, t.Sliv, tezina, slivovi)
 	if p.UPrognozi {
 		p.PrognozaLetve = strings.Join(slivovi[t.Sliv], ", ")
@@ -306,7 +308,7 @@ func (h *KisomjerStranicaHandler) ShowOcitanja(w http.ResponseWriter, r *http.Re
 		}
 		p.GrafOpis = "po danima, s prognozom za tjedan"
 	}
-	p.Graf = crtajKisu(snijegZaPrikaz(p.Alpski, stupci), sada)
+	p.Graf = crtajKisu(snijegZaPrikaz(p.Snijeg, stupci), sada)
 
 	var redovi []RedKise
 	if p.Korak == "satni" {
