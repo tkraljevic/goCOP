@@ -96,7 +96,8 @@
   <div class="pomoc-skupina">
     <h3>Ljudi i postavke</h3>
     <a class="pomoc-tema" href="#users">{{icon "users"}}<span>Djelatnici i dežurstva</span><small>12 podnaslova</small>{{icon "chevron-right"}}</a>
-    <a class="pomoc-tema" href="#profile">{{icon "user"}}<span>Profil</span><small>3 podnaslova</small>{{icon "chevron-right"}}</a>
+    <a class="pomoc-tema" href="#profile">{{icon "user"}}<span>Profil</span><small>4 podnaslova</small>{{icon "chevron-right"}}</a>
+    <a class="pomoc-tema" href="#pomocnik-alati">{{icon "message-square"}}<span>Alati pomoćnika (MCP)</span><small>10 podnaslova</small>{{icon "chevron-right"}}</a>
     <a class="pomoc-tema" href="#admin">{{icon "settings"}}<span>Administracija</span><small>6 podnaslova</small>{{icon "chevron-right"}}</a>
   </div>
   <div class="pomoc-skupina">
@@ -5588,10 +5589,11 @@
   <h2>{{icon "user"}} Profil</h2>
   <div class="pomoc-poglavlje">
   <details class="pomoc-podnaslovi" data-pomoc-podnaslovi open>
-    <summary><small>U ovom poglavlju</small><span>3 podnaslova</span>{{icon "chevron-down"}}</summary>
+    <summary><small>U ovom poglavlju</small><span>4 podnaslova</span>{{icon "chevron-down"}}</summary>
     <nav aria-label="U ovom poglavlju: Profil">
       <a href="#profil-sadrzaj">Odjeljci, lozinka i dežurstva</a>
       <a href="#profil-prijava-izvana">Prijava izvana i PIN</a>
+      <a href="#profil-pomocnik">Ključevi za pomoćnika (MCP)</a>
       <a href="#profil-pracenje">Što ovo računalo prati</a>
     </nav>
   </details>
@@ -5722,7 +5724,14 @@
       Promijeniš li je, potvrda prestaje. Vidi
       <a href="#users-potvrda-adrese">Adresa za PIN izvan domene</a>.</p>
 
-    <h3 id="profil-pomocnik">Ključevi za pomoćnika</h3>
+    <h3 id="profil-pomocnik">Ključevi za pomoćnika (MCP)</h3>
+    <p><strong>Što je MCP.</strong> Program s modelom, npr. LM Studio ili Claude Code, zna
+      odgovarati na pitanja, ali ne zna što piše u goCOP-u. MCP je dogovoreni način na koji takav
+      program pita goCOP za podatke. Može se usporediti s utičnicom: u nju se priključi bilo koji
+      program koji zna isti dogovor. Program pita tvojim ključem i dobiva samo ono što bi ti vidio
+      u programu. goCOP sam od sebe ništa ne šalje van, nego samo odgovara kad ga program s modelom
+      pita. Što sve smije pitati, piše u poglavlju
+      <a href="#pomocnik-alati">Alati pomoćnika (MCP)</a>.</p>
     <p>Ključ za pomoćnika dopušta programu s modelom, npr. LM Studiju ili Claude Codeu, da čita goCOP u
       tvoje ime i samo s tvojim pravima. Novi ključ samo čita dok na njemu ne uključiš upis.
       Odjeljak <em>Ključevi za
@@ -5800,7 +5809,190 @@
       pratiš.</p>
   </div>
   </div>
-  {{template "pomocPoglavljeNav" (list "Administracija" "#admin" "Pojmovnik" "#pojmovi")}}
+  {{template "pomocPoglavljeNav" (list "Administracija" "#admin" "Alati pomoćnika (MCP)" "#pomocnik-alati")}}
+</section>
+
+<section class="detail-section" id="pomocnik-alati">
+  <h2>{{icon "message-square"}} Alati pomoćnika (MCP)</h2>
+  <div class="pomoc-poglavlje">
+  <details class="pomoc-podnaslovi" data-pomoc-podnaslovi open>
+    <summary><small>U ovom poglavlju</small><span>10 podnaslova</span>{{icon "chevron-down"}}</summary>
+    <nav aria-label="U ovom poglavlju: Alati pomoćnika (MCP)">
+      <a href="#mcp-kako">Kako program s modelom pita goCOP</a>
+      <a href="#mcp-osnovno">Pomoć i osnovno</a>
+      <a href="#mcp-letve">Letve i očitanja</a>
+      <a href="#mcp-prognoza">Prognoza</a>
+      <a href="#mcp-kisa">Kiša, snijeg i led</a>
+      <a href="#mcp-dionice">Dionice, objekti i obrana</a>
+      <a href="#mcp-vodotoci">Vodotoci</a>
+      <a href="#mcp-propisi">Propisi</a>
+      <a href="#mcp-racunalo">Računalo, uređaji i prijave</a>
+      <a href="#mcp-upis">Alati za upis</a>
+    </nav>
+  </details>
+  <div class="reg-card pomoc-tekst">
+    <h3 id="mcp-kako">Kako program s modelom pita goCOP</h3>
+    <p>Program s modelom, npr. LM Studio, goose ili Claude Code, spaja se na goCOP preko MCP-a,
+      tvojim ključem za pomoćnika. Kako se ključ izrađuje, piše pod
+      <a href="#profil-pomocnik">Ključevi za pomoćnika (MCP)</a>.</p>
+    <p><strong>Alat</strong> je jedno pitanje koje model smije postaviti goCOP-u, npr. „daj mi
+      zadnji vodostaj letve” ili „koje su dionice u ovom sektoru”. goCOP daje popis alata, a model
+      sam bira koje će pitati da odgovori na tvoje pitanje. Imena alata su na engleskom i ne moraš
+      ih pamtiti. Pitaš svojim riječima, npr. „Raste li voda na mojoj letvi?”.</p>
+    <p><strong>Vidiš li stranicu, vidiš i alat.</strong> Alate za letve, očitanja, prognozu, kišu,
+      snijeg, led i mjerne uređaje dobiva tko u izborniku ima Očitanja. Alate za dionice, objekte
+      i vode dobiva tko ima Registre, a alat za događanja tko ima Dokumente. Pomoć, propise, stanje
+      obrane, stanje računala i prijave grešaka dobiva svatko. Ako model ipak pita alat koji ti ne
+      pripada, goCOP ga odbije i to zapiše.</p>
+    <p><strong>Što model vidi.</strong> Model vidi samo ono što mu alat vrati, i samo ono što bi ti
+      vidio u programu. Kamo program s modelom šalje ono što je dobio, ovisi o tom programu. Za
+      podatke koji nisu javni koristi program kojem model radi na tvom računalu.</p>
+    <p><strong>Zapis i granice.</strong> Svako pitanje ostaje zapisano na računalu: tko je pitao,
+      koji alat i koliko je trajalo. Jedno pitanje traje najviše 30 sekundi, a preko jednog ključa
+      može se pitati najviše 60 puta u minuti.</p>
+    <p>Što se kojem alatu zadaje i što točno vraća, piše u dokumentaciji programa, u poglavlju
+      <em>Alati pomoćnika (MCP)</em> (<code>docs/mcp-alati.md</code>).</p>
+
+    <h3 id="mcp-osnovno">Pomoć i osnovno</h3>
+    <dl class="pomoc-pojmovi">
+      <dt><code>search_knowledge</code></dt><dd>Traži u ovoj Pomoći i u uputama kako se nešto radi
+        u programu, npr. „Kako se proglašava obrana na dionici?”. Podatke, poput vodostaja i
+        ljudi, ne daje.</dd>
+      <dt><code>read_help</code></dt><dd>Čita cijelo poglavlje Pomoći kad kratki isječak iz
+        pretrage nije dovoljan.</dd>
+      <dt><code>whoami</code></dt><dd>Kaže tko pita: tvoje ime, ulogu, dužnosti, sektore i
+        područja, i što smiješ upisivati. Korisno kad pitaš „Koja je moja dionica?” ili „Smijem li
+        ja upisati očitanje?”.</dd>
+      <dt><code>calculate</code></dt><dd>Računa umjesto modela: razliku, koliko je do praga,
+        zbroj, prosjek, postotak i pretvorbu jedinica. Model ne bi smio računati napamet.</dd>
+    </dl>
+
+    <h3 id="mcp-letve">Letve i očitanja</h3>
+    <dl class="pomoc-pojmovi">
+      <dt><code>list_stations</code></dt><dd>Popis letava sa šiframa na jednoj vodi, u sektoru ili
+        u branjenom području. Vodostaje ne daje.</dd>
+      <dt><code>get_station</code></dt><dd>Jedna letva sada: zadnji vodostaj i protok, koliko je
+        očitanje staro, raste li ili pada i koliko je do pragova. Kotu nule i pragove vidi samo
+        tko ih vidi i u programu.</dd>
+      <dt><code>get_readings</code></dt><dd>Kako se letva kretala kroz razdoblje do mjesec dana,
+        s najvišim i najnižim vodostajem po danima. Korisno za pitanje „Kako se voda kretala
+        zadnjih tjedan dana?”.</dd>
+      <dt><code>get_latest_readings</code></dt><dd>Zadnje očitanje svih letava, ili samo na jednoj
+        vodi, u sektoru ili području. Daje brzi pregled stanja.</dd>
+      <dt><code>get_history</code></dt><dd>Daleka prošlost letve iz arhive vodostaja: kad je zadnji
+        put bilo ovoliko, povratni vodostaji i veliki valovi.</dd>
+      <dt><code>get_longitudinal_profile</code></dt><dd>Val uzduž rijeke: letve redom nizvodno,
+        sada ili u nekom terminu prognoze. Korisno za pitanje „Gdje je sada vrh vala?”.</dd>
+    </dl>
+    <p>Dosegnut prag nije proglašena obrana. Je li obrana proglašena, kaže alat
+      <code>get_defense_status</code>.</p>
+
+    <h3 id="mcp-prognoza">Prognoza</h3>
+    <dl class="pomoc-pojmovi">
+      <dt><code>get_forecast</code></dt><dd>Prognoza jedne letve, s brojem kakav stoji na stranici
+        Prognoze: vodostaj u 7 h svakog dana, vrh vala, pojas nesigurnosti i napomene izdanja.
+        Kad letve nema u izdanju, razlog piše u napomenama.</dd>
+      <dt><code>get_forecasts_summary</code></dt><dd>Prognoza više letava odjednom: cijelo izdanje,
+        jedna voda, sektor ili područje, s vrhom vala i dosegnutim pragom za svaku letvu. Korisno
+        za pitanje „Hoće li ijedna letva u sektoru doseći prag ovaj tjedan?”.</dd>
+      <dt><code>compare_forecasts</code></dt><dd>Mađarska, srpska ili austrijska prognoza letve,
+        usporedo s našom, i koliko su više ili niže od naše.</dd>
+    </dl>
+
+    <h3 id="mcp-kisa">Kiša, snijeg i led</h3>
+    <dl class="pomoc-pojmovi">
+      <dt><code>get_rain</code></dt><dd>Kiša po slivovima: koliko je palo, koliko se očekuje i
+        upozorenje Jače oborine, s letvama nizvodno koje bi mogle porasti.</dd>
+      <dt><code>get_snow</code></dt><dd>Snijeg u Alpama: koliko se vode od kiše i topljenja
+        očekuje u idućih pet dana i ima li opasnosti od naglog topljenja.</dd>
+      <dt><code>get_ice</code></dt><dd>Prognoza leda na Dunavu i Dravi i zadnje opaženo stanje
+        leda. Procjena nije opaženi led ni proglašena obrana.</dd>
+    </dl>
+
+    <h3 id="mcp-dionice">Dionice, objekti i obrana</h3>
+    <dl class="pomoc-pojmovi">
+      <dt><code>list_sections</code></dt><dd>Popis dionica sa šiframa, vodom i branjenim
+        područjem.</dd>
+      <dt><code>get_section</code></dt><dd>Jedna dionica: nasipi, objekti, ugrožena naselja,
+        mjerodavne letve s pragovima i zaduženi ljudi. Korisno za pitanje „Tko je rukovoditelj na
+        ovoj dionici?”.</dd>
+      <dt><code>read_section_rows</code></dt><dd>Dionica redak po redak, za usporedbu s Privitkom
+        1: opis, poddionice, nasipi, objekti, naselja i letve. Ljudi ne daje.</dd>
+      <dt><code>list_structures</code></dt><dd>Popis objekata: crpnih stanica, ustava, sifona i
+        ostalih, i koliko ih je.</dd>
+      <dt><code>get_structure</code></dt><dd>Jedan objekt: pogon, letve uz objekt i zadnja
+        očitanja zapornica i agregata. Korisno za pitanje „Radi li crpna stanica?”.</dd>
+      <dt><code>list_areas</code></dt><dd>Ustroj obrane: sektori, branjena područja s
+        rukovoditeljem obrane i zamjenikom, i ugovorne tvrtke.</dd>
+      <dt><code>get_defense_status</code></dt><dd>Traje li obrana: stadij proglašen na svakoj
+        dionici i, za jednu dionicu, kad je što proglašeno. Stadij čita iz proglašenja, a ne iz
+        vodostaja ni prognoze. Dobiva ga svatko.</dd>
+      <dt><code>list_events</code></dt><dd>Što se dogodilo: tko je što upisao, proglasio ili
+        promijenio, npr. u dnevniku COP-a ili u dežurstvima. Dobiva ga tko ima Dokumente.</dd>
+      <dt><code>check_completeness</code></dt><dd>Što još nedostaje u podacima: letve bez kote nule,
+        pragova ili stacionaže, neucrtani objekti i vode, dionice bez nasipa ili letve.</dd>
+      <dt><code>get_geometry</code></dt><dd>Crta ili točka jednog zapisa kako je ucrtan na Karti:
+        nasip, objekt, letva, voda, dionica ili granica područja, s duljinom crte.</dd>
+      <dt><code>check_sections</code></dt><dd>Slažu li se km upisani u dionicama s crtama na
+        Karti, za jedno branjeno područje ili jednu dionicu. Javlja rupe, preklapanja i objekte ili
+        letve daleko od crte, ali ništa ne ispravlja.</dd>
+    </dl>
+    <p>Alate <code>get_geometry</code> i <code>check_sections</code> dobiva samo program s modelom
+      spojen preko ključa, a ne pomoćnik u samom programu.</p>
+
+    <h3 id="mcp-vodotoci">Vodotoci</h3>
+    <dl class="pomoc-pojmovi">
+      <dt><code>list_watercourses</code></dt><dd>Vode iz registra: kategorija, red i kamo se
+        ulijevaju. Korisno za pitanje „U što se ulijeva ovaj kanal?”.</dd>
+    </dl>
+
+    <h3 id="mcp-propisi">Propisi</h3>
+    <dl class="pomoc-pojmovi">
+      <dt><code>search_regulations</code></dt><dd>Traži u propisima po riječima ili po broju
+        članka. Bez riječi daje popis propisa u programu.</dd>
+      <dt><code>get_regulation_part</code></dt><dd>Tekst jednog članka, točke, glave ili priloga,
+        kako sada vrijedi ili kako je vrijedio na neki dan.</dd>
+      <dt><code>get_regulation_history</code></dt><dd>Kad je i čime propis mijenjan, i koji je
+        tekst vrijedio na neki dan.</dd>
+    </dl>
+
+    <h3 id="mcp-racunalo">Računalo, uređaji i prijave</h3>
+    <dl class="pomoc-pojmovi">
+      <dt><code>get_node_status</code></dt><dd>Radi li ovo računalo kako treba: inačica programa,
+        zadnja razmjena s drugim računalima i kad je zadnje izdanje prognoze. Globalni
+        administrator vidi i stanje ostalih računala u mreži.</dd>
+      <dt><code>get_device_status</code></dt><dd>Radi li mjerni uređaj na letvi kako treba:
+        ispravak po ručnom očitanju, razlika prema ručnom očitanju, kvar, rupe u preuzimanju i
+        odbačene vrijednosti s razlogom.</dd>
+      <dt><code>list_bug_reports</code></dt><dd>Prijave grešaka, prijedlozi i pitanja poslani
+        ikonom kukca, s odgovorima administratora. Globalni administrator vidi sve prijave, a
+        ostali samo svoje.</dd>
+    </dl>
+
+    <h3 id="mcp-upis">Alati za upis</h3>
+    <p>Ove alate program s modelom dobiva samo uz ključ na kojem je uključen upis. Upisuju samo
+      ono što bi i ti smio upisati u programu. Svaki radi u dva koraka: prvo složi prijedlog, što
+      piše sada i što bi pisalo poslije, a upisuje tek kad ga potvrdiš. Prijedlog vrijedi 10 minuta.
+      Ponovljen upis istih podataka ništa ne udvostruči.</p>
+    <dl class="pomoc-pojmovi">
+      <dt><code>update_station</code></dt><dd>Mijenja položaj letve na karti, stacionažu, vodu na
+        kojoj stoji i oznaku da letva traži pregled. Kotu nule i pragove ne mijenja.</dd>
+      <dt><code>record_manual_readings</code></dt><dd>Upisuje više ručnih očitanja jedne letve
+        odjednom, npr. iz poruka motritelja ili kad treba nadoknaditi zaostatak. Jedno današnje
+        očitanje upiši u programu.</dd>
+      <dt><code>correct_station_readings</code></dt><dd>Ispravlja krivo preuzeta očitanja letava:
+        uklanja očitanje, zamjenjuje ili briše vodostaj ili protok u razdoblju, ili vraća ono što
+        je ispravak promijenio. Ručna očitanja ne dira, a stara vrijednost ostaje zapisana. Samo
+        za globalnog administratora.</dd>
+      <dt><code>correct_journal_entries</code></dt><dd>Ispravlja pogreške u prijepisu starog
+        dnevnika COP-a: sat, vrstu, branjeno područje, tko je javio ili tekst zapisa, kao gumb
+        <em>Ispravi</em>. Današnji dnevnik ne mijenja.</dd>
+      <dt><code>set_watercourse_line</code></dt><dd>Ucrtava tok vode na kartu, isto kao učitavanje
+        toka na stranici vode. Samo za globalnog administratora.</dd>
+    </dl>
+  </div>
+  </div>
+  {{template "pomocPoglavljeNav" (list "Profil" "#profile" "Pojmovnik" "#pojmovi")}}
 </section>
 
 <section class="detail-section" id="pojmovi">
@@ -5840,6 +6032,9 @@
       <dt>Dnevni srednjak</dt><dd>Prosjek dvadeset i četiri satna očitanja, ne jutarnje očitanje.</dd>
       <dt>Čvor</dt><dd>Računalo na kojem radi goCOP, s vlastitom bazom. Tako ga zovu dnevnik i
         postavke, a u programu piše „računalo”. Računala se usklađuju kad se vide na mreži.</dd>
+      <dt>MCP i alat pomoćnika</dt><dd>MCP je dogovoreni način na koji program s modelom, npr. LM
+        Studio, pita goCOP za podatke, tvojim ključem i s tvojim pravima. Alat je jedno pitanje
+        koje smije postaviti. Vidi <a href="#pomocnik-alati">Alati pomoćnika (MCP)</a>.</dd>
     </dl>
 
     <h3 id="pojmovi-led">Ledene pojave</h3>
@@ -5873,7 +6068,7 @@
         predznaka. Opisan je u <a href="#prognoze-led">Prognoze › Led</a>.</dd>
     </dl>
   </div>
-  {{template "pomocPoglavljeNav" (list "Profil" "#profile" "O programu" "#o-programu")}}
+  {{template "pomocPoglavljeNav" (list "Alati pomoćnika (MCP)" "#pomocnik-alati" "O programu" "#o-programu")}}
 </section>
 
 <section class="detail-section" id="o-programu">
