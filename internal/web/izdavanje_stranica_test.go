@@ -558,7 +558,7 @@ func TestDnevnikCOPNudiObrazacZaZapis(t *testing.T) {
 		Journal: &models.Journal{ID: "dn-3", Kind: models.JournalKindDefense,
 			CentarSektor: "B", Title: "Dnevnik COP-a, 2026.", StartedAt: &dan},
 		Today: "2026-09-11", Sada: "07:15",
-		CanWrite: true, CanManage: true, AllowedKinds: models.EntryKindsCOP,
+		CanWrite: true, CanManage: true, CanSupervise: true, AllowedKinds: models.EntryKindsCOP,
 		Dani: []DanZapisa{{Dan: dan, Zapisi: []models.JournalEntry{
 			{ID: "z1", Number: 1, Kind: models.EntryKindReport, Text: "vodostaj", HappenedAt: &dan}}}},
 	}

@@ -214,6 +214,16 @@ briše uprava sektora ili globalni administrator. Svaka strana list
 potvrđuje jednom, a upis na listu koji su potvrdile obje strane više se ne
 stornira.
 
+## Dnevnik COP-a
+
+Sektor ima jedan dnevnik COP-a. Otvara ga uprava sektora, a i
+rukovoditelj bilo kojeg branjenog područja sektora ili njegov zamjenik.
+Otvoren dnevnik znači aktivnu obranu u cijelom sektoru, bez obzira na to
+tko ga je otvorio. Tko u sektoru piše samo kroz svoje područje ili dionice
+upisuje samo za svoje područje i tuđe zapise ne poništava. Zaglavlje i
+kraj dnevnika i dalje mijenja uprava sektora, a ovjerava ga voditelj COP-a
+ili zamjenik (Odluke (11. 12. 2026.)).
+
 ## Plan dežurstava i obračun sati
 
 Plan dežurstava vodi se uz dnevnik COP-a. Svatko s dužnošću u sektoru

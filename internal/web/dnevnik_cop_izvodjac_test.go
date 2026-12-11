@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -88,7 +89,9 @@ func TestIzvodjacKrozRuteDnevnikaCOPa(t *testing.T) {
 	prvo := 1
 	vodocuvar := p.osoba(t, "vvodocuvar", "Vlado Vodočuvar", "", models.Duty{Title: "Vodočuvar", Role: models.RoleWaterGuard, ScopeType: models.ScopeSection, AreaID: &prvo, SectionCodes: "P.1.1"})
 	put := "/dnevnici/" + p.cop.ID
-	zapis := url.Values{"date": {"2026-10-02"}, "time": {"10:00"}, "kind": {models.EntryKindReport}, "text": {"dojava s nasipa"}}
+	// zapis nosi područje: vodočuvar piše samo kroz dionicu, pa upisuje samo
+	// za svoje područje (Odluke (11. 12. 2026.))
+	zapis := url.Values{"date": {"2026-10-02"}, "time": {"10:00"}, "kind": {models.EntryKindReport}, "text": {"dojava s nasipa"}, "podrucje": {strconv.Itoa(prvo)}}
 	plan := func(u *models.User) url.Values {
 		return url.Values{"user_id": {u.ID.String()}, "od_date": {"2026-10-02"}, "od_time": {"08:00"}, "do_time": {"16:00"}, "opis": {models.OpisiRada[0].Opis}}
 	}
