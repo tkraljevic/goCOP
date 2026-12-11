@@ -90,33 +90,40 @@ type JournalPageData struct {
 	Centri []models.Centar
 	Centar string
 	// CentriZaOtvaranje su centri u kojima osoba smije otvoriti dnevnik:
-	// uprava sektora, ne svatko tko piše.
+	// uprava sektora i rukovoditelj područja sektora, ne svatko tko piše.
 	CentriZaOtvaranje []models.Centar
-	StranicaCOP       *StranicaCOP // samo na popisu dnevnika COP-a
-	Journal           *models.Journal
-	Sheets            []models.JournalSheet
-	SviListovi        bool // ?listovi=svi: dnevnik pokazuje sve listove, ne samo najnovije
-	Sheet             *models.JournalSheet
-	Entries           []models.JournalEntry
-	OpenTasks         []models.JournalEntry
-	Gaps              []int
-	Kinds             []string
-	Locations         []models.MaintainedWater
-	WorkItems         []models.WorkItem
-	Sections          []models.Section
-	Stations          []models.Station
-	AllowedKinds      []string
-	StaffRoles        []string
-	MachineTypes      []string
-	ConditionWords    []string
-	Ratings           []int
-	StaffRows         []models.Count
-	MachineRows       []models.Count
-	Capacity          int
-	Used              int  // izvođačevih upisa na listu
-	IsFull            bool // za izvođača: nema mjesta, otvara novi list
-	Today             string
-	Sada              string // sat i minuta sad, za vrijeme novog zapisa
+	// UpisujeKraj: obrazac otvaranja nudi kraj dežurstva samo upravi
+	// sektora; rukovoditelj područja dnevnik otvara, a ne zaključuje
+	UpisujeKraj bool
+	// PodrucjaUpisa su područja za koja osoba upisuje u dnevnik COP-a, a
+	// UpisCijeliSektor da smije i za cijeli sektor (PodrucjaUpisaCOP)
+	PodrucjaUpisa    []models.Area
+	UpisCijeliSektor bool
+	StranicaCOP      *StranicaCOP // samo na popisu dnevnika COP-a
+	Journal          *models.Journal
+	Sheets           []models.JournalSheet
+	SviListovi       bool // ?listovi=svi: dnevnik pokazuje sve listove, ne samo najnovije
+	Sheet            *models.JournalSheet
+	Entries          []models.JournalEntry
+	OpenTasks        []models.JournalEntry
+	Gaps             []int
+	Kinds            []string
+	Locations        []models.MaintainedWater
+	WorkItems        []models.WorkItem
+	Sections         []models.Section
+	Stations         []models.Station
+	AllowedKinds     []string
+	StaffRoles       []string
+	MachineTypes     []string
+	ConditionWords   []string
+	Ratings          []int
+	StaffRows        []models.Count
+	MachineRows      []models.Count
+	Capacity         int
+	Used             int  // izvođačevih upisa na listu
+	IsFull           bool // za izvođača: nema mjesta, otvara novi list
+	Today            string
+	Sada             string // sat i minuta sad, za vrijeme novog zapisa
 	// Plan dežurstava uz dnevnik COP-a i obračun sati iz njega
 	Dezurstva []models.Dezurstvo
 	Osobe     []models.User // koga se može staviti u plan; samo za upravu centra
@@ -303,9 +310,10 @@ func (h *JournalsHandler) fillRights(d *JournalPageData) {
 	d.CanManage = h.journals.CanManage(d.CurrentUser, d.Permissions, d.Opseg, d.Journal)
 	d.BriseDnevnik = h.journals.BriseDnevnik(d.CurrentUser, d.Permissions, d.Opseg, d.Journal)
 	d.AllowedKinds = h.journals.AllowedKinds(d.CurrentUser, d.Permissions, d.Opseg, d.Journal)
-	// Zaglavlje dnevnika COP-a mijenja uprava centra, ne svatko tko piše.
+	// Zaglavlje dnevnika COP-a mijenja uprava centra, ne svatko tko piše ni
+	// rukovoditelj područja koji ga je otvorio.
 	if d.Journal != nil && d.Journal.CentarSektor != "" {
-		d.CanManage = h.journals.MozeOtvoritiCOP(d.Permissions, d.Journal.CentarSektor)
+		d.CanManage = service.UpravljaDnevnikomCOP(d.Permissions, d.Journal.CentarSektor)
 	}
 }
 
@@ -662,6 +670,7 @@ func (h *JournalsHandler) showDnevnikCOP(w http.ResponseWriter, r *http.Request,
 	// Dnevnik se čita i po području: ?podrucje=16 ostavlja zapise tog
 	// područja i one za cijeli sektor, jer se sektorski tiču svakoga.
 	data.Areas, _ = h.users.ListAreas(j.CentarSektor)
+	data.PodrucjaUpisa, data.UpisCijeliSektor = podrucjaUpisa(data.Permissions, data.Opseg, data.Areas)
 	if data.Podrucje, _ = strconv.Atoi(r.URL.Query().Get("podrucje")); data.Podrucje > 0 {
 		var samo []models.JournalEntry
 		for _, z := range zapisi {
@@ -1072,7 +1081,7 @@ func (h *JournalsHandler) showCOPJournalForm(w http.ResponseWriter, r *http.Requ
 	data := h.pageData(r)
 	data.CentriZaOtvaranje = h.centriZaOtvaranje(data.Permissions)
 	if j != nil {
-		if !h.journals.MozeOtvoritiCOP(data.Permissions, j.CentarSektor) {
+		if !service.UpravljaDnevnikomCOP(data.Permissions, j.CentarSektor) {
 			http.Error(w, "Zaglavlje dnevnika COP-a mijenja voditelj ili zamjenik centra", http.StatusForbidden)
 			return
 		}
@@ -1086,6 +1095,9 @@ func (h *JournalsHandler) showCOPJournalForm(w http.ResponseWriter, r *http.Requ
 		pocetak := time.Date(danas.Year(), danas.Month(), danas.Day(), 0, 0, 0, 0, models.Zagreb)
 		data.Journal = &models.Journal{Kind: models.JournalKindDefense, Year: danas.Year(), StartedAt: &pocetak,
 			CentarSektor: r.URL.Query().Get("centar")}
+		data.UpisujeKraj = slices.ContainsFunc(data.CentriZaOtvaranje, func(c models.Centar) bool {
+			return service.UpravljaDnevnikomCOP(data.Permissions, c.Sektor)
+		})
 		if data.Journal.CentarSektor == "" && len(data.CentriZaOtvaranje) == 1 {
 			data.Journal.CentarSektor = data.CentriZaOtvaranje[0].Sektor
 		}
@@ -1228,4 +1240,20 @@ func (d JournalPageData) ListoviZaPrikaz() []models.JournalSheet {
 // ListovaJos je koliko listova „Više: još N” otvara
 func (d JournalPageData) ListovaJos() int {
 	return len(d.Sheets) - len(d.ListoviZaPrikaz())
+}
+
+// podrucjaUpisa su područja sektora za koja osoba upisuje u dnevnik COP-a i
+// smije li upisati za cijeli sektor (service.PodrucjaUpisaCOP)
+func podrucjaUpisa(perms *models.UserPermissions, o models.Opseg, sva []models.Area) ([]models.Area, bool) {
+	svoja, sve := service.PodrucjaUpisaCOP(perms, o)
+	if sve {
+		return sva, true
+	}
+	var out []models.Area
+	for _, a := range sva {
+		if slices.Contains(svoja, a.ID) {
+			out = append(out, a)
+		}
+	}
+	return out, false
 }

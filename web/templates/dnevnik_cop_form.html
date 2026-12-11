@@ -39,11 +39,13 @@
         <label class="form-label" for="started_at">Početak dežurstva *</label>
         <input type="date" id="started_at" name="started_at" class="form-control" required value="{{if .Journal.StartedAt}}{{.Journal.StartedAt.Format "2006-01-02"}}{{end}}">
       </div>
+      {{if or .IsEdit .UpisujeKraj}}
       <div class="form-group">
         <label class="form-label" for="ended_at">Kraj dežurstva</label>
         <input type="date" id="ended_at" name="ended_at" class="form-control" value="{{if .Journal.EndedAt}}{{.Journal.EndedAt.Format "2006-01-02"}}{{end}}">
         <p class="form-help">Ostaje prazno dok obrana traje.</p>
       </div>
+      {{end}}
     </div>
 
     <div class="form-group">

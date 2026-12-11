@@ -62,7 +62,7 @@
         <div class="zapis-radnja">
         {{/* Zapis se ne briše nego poništava: ostaje s brojem i razlogom.
              U prijepisu se ne poništava, ondje se krivo pročitano ispravlja. */}}
-        {{if and $.CanWrite (not .Voided) (not $.Journal.Reconstruction) (not $.Journal.Ovjeren)}}
+        {{if and $.CanWrite (not .Voided) (not $.Journal.Reconstruction) (not $.Journal.Ovjeren) (or $.CanSupervise (eq .UserID $.CurrentUser.ID.String))}}
         <details class="zapis-storno">
           <summary title="Poništi zapis br. {{.Number}}">poništi</summary>
           <form method="POST" action="/dnevnici/{{$.Journal.ID}}/upisi/{{.ID}}/storno" class="zapis-storno-obrazac">
@@ -73,7 +73,7 @@
         {{end}}
         {{/* U prijepisu se krivo pročitano ispravlja na mjestu: obrazac je uz
              zapis, sklopljen, s onim što sad piše. Dan se ne mijenja. */}}
-        {{if and $.CanWrite $.Journal.SmijePrepravakZapisa (not $.Journal.Ovjeren)}}
+        {{if and $.CanWrite $.Journal.SmijePrepravakZapisa (not $.Journal.Ovjeren) (or $.CanSupervise (eq .UserID $.CurrentUser.ID.String))}}
         <details class="zapis-ispravak">
           <summary title="Ispravi krivo pročitan zapis br. {{.Number}}">ispravi</summary>
           <form method="POST" action="/dnevnici/{{$.Journal.ID}}/upisi/{{.ID}}/ispravak" class="zapis-ispravak-obrazac">
@@ -91,8 +91,8 @@
               <div class="form-group">
                 <label class="form-label" for="i-podrucje-{{.Number}}">Za</label>
                 <select id="i-podrucje-{{.Number}}" name="podrucje" class="form-control">
-                  {{$p := .PodrucjeID}}<option value="">cijeli {{terml "sektor"}}</option>
-                  {{range $.Areas}}<option value="{{.ID}}"{{if eq .ID $p}} selected{{end}}>BP {{.ID}} {{.Name}}</option>{{end}}
+                  {{$p := .PodrucjeID}}{{if $.UpisCijeliSektor}}<option value="">cijeli {{terml "sektor"}}</option>{{end}}
+                  {{range $.PodrucjaUpisa}}<option value="{{.ID}}"{{if eq .ID $p}} selected{{end}}>BP {{.ID}} {{.Name}}</option>{{end}}
                 </select>
               </div>
               <div class="form-group">
@@ -147,10 +147,12 @@
     </label>
     <label class="unos-polje">
       <span>za</span>
+      {{if or .UpisCijeliSektor (gt (len .PodrucjaUpisa) 1)}}
       <select id="z-podrucje" name="podrucje" class="form-control" title="Na koje se područje odnosi">
-        <option value="">cijeli {{terml "sektor"}} {{.Journal.CentarSektor}}</option>
-        {{range .Areas}}<option value="{{.ID}}"{{if eq .ID $.Podrucje}} selected{{end}}>BP {{.ID}} {{.Name}}</option>{{end}}
+        {{if .UpisCijeliSektor}}<option value="">cijeli {{terml "sektor"}} {{.Journal.CentarSektor}}</option>{{end}}
+        {{range .PodrucjaUpisa}}<option value="{{.ID}}"{{if eq .ID $.Podrucje}} selected{{end}}>BP {{.ID}} {{.Name}}</option>{{end}}
       </select>
+      {{else}}{{range .PodrucjaUpisa}}<input type="hidden" name="podrucje" value="{{.ID}}"><span title="{{.Name}}">BP {{.ID}}</span>{{end}}{{end}}
     </label>
     <label class="unos-polje unos-javio">
       <span>javio</span><input type="text" id="z-reported" name="reported_by" class="form-control" placeholder="tko je javio, ako nisi ti" autocomplete="off">

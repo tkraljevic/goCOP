@@ -203,11 +203,13 @@ func (s *JournalService) dnevnikIzvodjaca(ctx context.Context, u *models.User, j
 // praćenje ugovora, a dok ga nema uprava područja ili sektora
 // (nadzorUsluge): piše nalog i ocjenu, otkazuje nalog, stornira tuđi upis i
 // potvrđuje list za nadzor. U dnevniku COP-a to je svatko tko u njega piše
-// (PiseUDnevnik), a izvođač je tu samo tko danas ima važeću dužnost
+// (PiseUDnevnik) u cijelom sektoru, a ne tko piše samo za svoje područje
+// (PodrucjaUpisaCOP); izvođač je tu samo tko danas ima važeću dužnost
 // poslovođe (izvodjacZaCOP).
 func (s *JournalService) CanSupervise(u *models.User, perms *models.UserPermissions, o models.Opseg, j *models.Journal) bool {
 	if j != nil && j.CentarSektor != "" {
-		return s.PiseUDnevnik(perms, o, j)
+		_, sve := PodrucjaUpisaCOP(perms, o)
+		return sve && s.PiseUDnevnik(perms, o, j)
 	}
 	if IsContractor(u) {
 		return false
@@ -888,9 +890,10 @@ func (s *JournalService) EntriesForJournal(ctx context.Context, journalID string
 	return s.repo.EntriesForJournal(ctx, journalID)
 }
 
-// MozeOtvoritiCOP: dnevnik COP-a otvara voditelj ili zamjenik centra — uprava
-// sektora — ne svatko tko u njega piše. Dežurni s područja piše, ali ne
-// otvara: dnevnik je centra, a ne njegov.
+// MozeOtvoritiCOP: dnevnik COP-a otvara uprava sektora (voditelj ili
+// zamjenik centra) i rukovoditelj ili zamjenik rukovoditelja bilo kojeg
+// branjenog područja sektora (Odluke (11. 12. 2026.)), a ne svatko tko u
+// njega piše. Dežurni s područja piše, ali ne otvara: dnevnik je centra.
 func (s *JournalService) MozeOtvoritiCOP(perms *models.UserPermissions, sektor string) bool {
 	return OtvaraDnevnikCOP(perms, sektor)
 }
@@ -898,37 +901,77 @@ func (s *JournalService) MozeOtvoritiCOP(perms *models.UserPermissions, sektor s
 // OtvaraDnevnikCOP je pravilo iz MozeOtvoritiCOP, za stranice koje nemaju
 // servis dnevnika (gumb „Otvori dnevnik COP-a” na obrascu akta)
 func OtvaraDnevnikCOP(perms *models.UserPermissions, sektor string) bool {
+	return UpravljaDnevnikomCOP(perms, sektor) || vodiPodrucjeSektora(perms, sektor)
+}
+
+// UpravljaDnevnikomCOP: zaglavlje dnevnika COP-a, pa i njegov kraj
+// (zaključivanje), mijenja samo uprava sektora, a ne rukovoditelj područja
+// koji ga je otvorio
+func UpravljaDnevnikomCOP(perms *models.UserPermissions, sektor string) bool {
 	return perms != nil && sektor != "" && perms.CanAdminister(sektor, 0)
+}
+
+// vodiPodrucjeSektora javlja je li osoba s valjanom dužnošću rukovoditelj
+// ili zamjenik rukovoditelja nekog branjenog područja sektora
+func vodiPodrucjeSektora(perms *models.UserPermissions, sektor string) bool {
+	if perms == nil || sektor == "" {
+		return false
+	}
+	return slices.ContainsFunc(aktivnaZaduzenja(perms), func(d models.Duty) bool {
+		return (d.Role == models.RoleAreaLeader || d.Role == models.RoleAreaDeputy) && d.AreaID != nil && *d.AreaID > 0 &&
+			d.SectorID != nil && *d.SectorID == sektor
+	})
+}
+
+// zaglavljeCOP: izmjena zaglavlja postojećeg dnevnika COP-a; mijenja ga
+// samo uprava sektora, a centar ostaje
+func (s *JournalService) zaglavljeCOP(ctx context.Context, perms *models.UserPermissions, j *models.Journal) error {
+	cur, err := s.repo.GetJournal(ctx, j.ID)
+	if err != nil {
+		return err
+	}
+	if cur == nil || cur.CentarSektor == "" {
+		return errors.New("dnevnik COP-a nije pronađen")
+	}
+	if cur.Ovjeren() {
+		return errors.New("ovjereni dnevnik više se ne mijenja")
+	}
+	if !UpravljaDnevnikomCOP(perms, cur.CentarSektor) {
+		return errors.New("zaglavlje dnevnika COP-a mijenja voditelj ili zamjenik centra")
+	}
+	cur.Title, cur.StartedAt, cur.EndedAt, cur.Notes = j.Title, j.StartedAt, j.EndedAt, j.Notes
+	*j = *cur
+	return nil
+}
+
+// otvaranjeCOP: novi dnevnik COP-a otvara uprava sektora ili rukovoditelj
+// područja sektora; kraj pri otvaranju upisuje samo uprava
+func (s *JournalService) otvaranjeCOP(u *models.User, perms *models.UserPermissions, j *models.Journal) error {
+	if !s.MozeOtvoritiCOP(perms, j.CentarSektor) {
+		return errors.New("dnevnik COP-a otvara voditelj ili zamjenik centra, ili rukovoditelj branjenog područja sektora ili njegov zamjenik")
+	}
+	if j.EndedAt != nil && !UpravljaDnevnikomCOP(perms, j.CentarSektor) {
+		return errors.New("kraj dnevnika COP-a upisuje voditelj ili zamjenik centra")
+	}
+	j.Kind, j.AreaID, j.CentarPodrucje, j.Reconstruction = models.JournalKindDefense, 0, nil, false
+	if u != nil {
+		j.CreatedBy = u.ID.String()
+	}
+	return nil
 }
 
 // SpremiCOPDnevnik otvara dnevnik centra ili mu mijenja zaglavlje. Bez
 // izvođača i nadzora: centar, naziv, početak dežurstva, i kraj kad obrana
 // prestane. Centar se poslije otvaranja ne mijenja — dnevnik je njegov.
 func (s *JournalService) SpremiCOPDnevnik(ctx context.Context, u *models.User, perms *models.UserPermissions, j *models.Journal) error {
+	var err error
 	if j.ID != "" {
-		cur, err := s.repo.GetJournal(ctx, j.ID)
-		if err != nil {
-			return err
-		}
-		if cur == nil || cur.CentarSektor == "" {
-			return errors.New("dnevnik COP-a nije pronađen")
-		}
-		if cur.Ovjeren() {
-			return errors.New("ovjereni dnevnik više se ne mijenja")
-		}
-		if !s.MozeOtvoritiCOP(perms, cur.CentarSektor) {
-			return errors.New("zaglavlje dnevnika COP-a mijenja voditelj ili zamjenik centra")
-		}
-		cur.Title, cur.StartedAt, cur.EndedAt, cur.Notes = j.Title, j.StartedAt, j.EndedAt, j.Notes
-		*j = *cur
+		err = s.zaglavljeCOP(ctx, perms, j)
 	} else {
-		if !s.MozeOtvoritiCOP(perms, j.CentarSektor) {
-			return errors.New("dnevnik COP-a otvara voditelj ili zamjenik centra")
-		}
-		j.Kind, j.AreaID, j.CentarPodrucje, j.Reconstruction = models.JournalKindDefense, 0, nil, false
-		if u != nil {
-			j.CreatedBy = u.ID.String()
-		}
+		err = s.otvaranjeCOP(u, perms, j)
+	}
+	if err != nil {
+		return err
 	}
 	if j.StartedAt == nil {
 		return errors.New("upiši početak dežurstva")
@@ -1106,7 +1149,7 @@ func (s *JournalService) DodajZapisCOP(ctx context.Context, u *models.User, perm
 	if j.StartedAt != nil && e.Date.Before(*j.StartedAt) {
 		return fmt.Errorf("dnevnik počinje %s: zapis prije toga u njega ne ide", j.StartedAt.In(models.Zagreb).Format("2.1.2006."))
 	}
-	if err := podrucjeUSektoru(e.Podrucje, o); err != nil {
+	if err := podrucjeUpisaCOP(perms, o, e.Podrucje); err != nil {
 		return err
 	}
 	e.ID, e.Number, e.SheetID, e.Side = "", 0, "", ""
@@ -1148,6 +1191,9 @@ func (s *JournalService) IspraviPrijepis(ctx context.Context, u *models.User, pe
 	if err != nil {
 		return err
 	}
+	if err := s.tudiZapisCOP(u, perms, o, j, e); err != nil {
+		return err
+	}
 	if !slices.Contains(s.AllowedKinds(u, perms, o, j), ispravak.Kind) {
 		return errors.New("nepoznata vrsta zapisa za dnevnik COP-a")
 	}
@@ -1155,7 +1201,7 @@ func (s *JournalService) IspraviPrijepis(ctx context.Context, u *models.User, pe
 	if ispravak.Text == "" {
 		return errors.New("zapis mora imati tekst")
 	}
-	if err := podrucjeUSektoru(ispravak.Podrucje, o); err != nil {
+	if err := podrucjeUpisaCOP(perms, o, ispravak.Podrucje); err != nil {
 		return err
 	}
 	e.Kind, e.Text, e.ReportedBy, e.HappenedAt, e.Podrucje = ispravak.Kind, ispravak.Text, strings.TrimSpace(ispravak.ReportedBy), ispravak.HappenedAt, ispravak.Podrucje

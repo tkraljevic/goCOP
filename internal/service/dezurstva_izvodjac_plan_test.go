@@ -186,24 +186,25 @@ func TestPredajaBezOvlastiImaSvojuPoruku(t *testing.T) {
 }
 
 // U dnevniku COP-a nadzor (storno tuđeg zapisa) ima svatko tko u njega
-// piše, i osoba kojoj je dužnost poslovođe istekla, a ima drugu dužnost u
-// sektoru. Tko danas ima važeću dužnost poslovođe nije nadzor (Odluke
-// (30. 10. 2026.)). Podaci su izmišljeni.
+// piše u cijelom sektoru, i osoba kojoj je dužnost poslovođe istekla, a ima
+// drugu dužnost u sektoru. Tko danas ima važeću dužnost poslovođe nije
+// nadzor (Odluke (30. 10. 2026.)). Rukovoditelj područja nije nadzor, jer
+// tuđe zapise ne dira (Odluke (11. 12. 2026.)). Podaci su izmišljeni.
 func TestNadzorUCOPuPoVazecojDuznostiPoslovodje(t *testing.T) {
 	s := &JournalService{}
 	p, prvo := "P", 1
 	cop := &models.Journal{ID: "cop", Kind: models.JournalKindDefense, CentarSektor: "P"}
 	o := models.OpsegDnevnika(*cop, nil, []models.Area{{ID: 1, SectorID: "P"}})
 	istekla := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
-	rukovoditelj := models.Duty{Role: models.RoleAreaLeader, ScopeType: models.ScopeArea, SectorID: &p, AreaID: &prvo, IsActive: true}
+	dezurni := models.Duty{Role: models.RoleOperator, ScopeType: models.ScopeSector, SectorID: &p, IsActive: true}
 	poslovodja := models.Duty{Role: models.RoleServiceLeaderForeman, ScopeType: models.ScopeArea, SectorID: &p, AreaID: &prvo, IsActive: true}
 	bivsa := poslovodja
 	bivsa.ExpiresAt = &istekla
-	bivsi := models.NewUserPermissions(models.User{ID: uuid.New(), Duties: []models.Duty{bivsa, rukovoditelj}})
+	bivsi := models.NewUserPermissions(models.User{ID: uuid.New(), Duties: []models.Duty{bivsa, dezurni}})
 	if !s.CanSupervise(&bivsi.User, bivsi, o, cop) {
 		t.Error("osoba s isteklom dužnošću poslovođe nije nadzor u dnevniku COP-a")
 	}
-	sadasnji := models.NewUserPermissions(models.User{ID: uuid.New(), Duties: []models.Duty{poslovodja, rukovoditelj}})
+	sadasnji := models.NewUserPermissions(models.User{ID: uuid.New(), Duties: []models.Duty{poslovodja, dezurni}})
 	if s.CanSupervise(&sadasnji.User, sadasnji, o, cop) {
 		t.Error("poslovođa izvođača je nadzor u dnevniku COP-a")
 	}
