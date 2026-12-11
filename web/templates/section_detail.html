@@ -207,6 +207,9 @@
   {{range .NajavljeniAkti}}
   <p class="form-help">{{if $.Sees "dnevnici"}}<a href="/akti/{{.ID}}">{{.Naslov}} {{.Oznaka}}</a>{{else}}{{.Naslov}} {{.Oznaka}}{{end}} stupa na snagu <strong>{{formatDate (localTime .Vrijedi)}}</strong>.</p>
   {{end}}
+  {{range .StanjeObrane.Neuzeti}}
+  <p class="form-help akt-neuzet">{{icon "triangle-alert"}} {{if $.Sees "dnevnici"}}<a href="/akti/{{.Akt.ID}}">{{.Akt.Naslov}} {{.Akt.Oznaka}}</a>{{else}}{{.Akt.Naslov}} {{.Akt.Oznaka}}{{end}} nije uzet u obzir u stanju obrane: {{.Razlog}}.</p>
+  {{end}}
 
   {{/* Zaduženi su jedan redak; popis po razinama otvara se ispod njega (Odluke (10. 11. 2026.), 7). */}}
   {{$z := len .Section.Personnel}}

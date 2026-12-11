@@ -356,3 +356,23 @@ func TestPrestanakRedovneObraneViseDionica(t *testing.T) {
 		t.Errorf("produženo: %v", k)
 	}
 }
+
+// Neuzeti akti: greška slijeda spaja se s aktom, a akt zna razlog po dionici
+func TestNeuzetiAkti(t *testing.T) {
+	redovna, pripremno := akt("r", AktUspostava, PhaseRegular, 1, 8), akt("p", AktUspostava, PhasePrep, 1, 9)
+	akti := []Akt{redovna, pripremno}
+	_, greske := StanjeDionice(akti, "P.1.1", kad(2, 0))
+	n := NeuzetiAkti(akti, greske)
+	if len(n) != 1 || n[0].Akt.ID != "p" || !strings.Contains(n[0].Razlog, "traje redovna obrana") {
+		t.Errorf("neuzeti: %+v", n)
+	}
+	if len(NeuzetiAkti(akti, []GreskaSlijeda{{AktID: "nepoznat"}})) != 0 {
+		t.Error("greška bez akta nema neuzetog akta")
+	}
+	if r := ZastoNijeUzet(akti, pripremno); len(r) != 1 || r[0].Dionica != "P.1.1" {
+		t.Errorf("zašto pripremno nije uzeto: %v", r)
+	}
+	if r := ZastoNijeUzet(akti, redovna); len(r) != 0 {
+		t.Errorf("redovna je uzeta: %v", r)
+	}
+}

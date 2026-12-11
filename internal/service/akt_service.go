@@ -893,8 +893,23 @@ func (s *AktService) StanjeObrane(ctx context.Context, sektor, dionica string, t
 	if err != nil {
 		return models.StanjeObrane{}, nil, err
 	}
-	stanje, _ := models.StanjeDionice(akti, dionica, t)
+	stanje, greske := models.StanjeDionice(akti, dionica, t)
+	stanje.Neuzeti = models.NeuzetiAkti(akti, greske)
 	return stanje, models.NajavljeniAkti(akti, dionica, t), nil
+}
+
+// ZastoNijeUzet su razlozi, po dionici, zbog kojih ovjeren akt nije uzet u
+// obzir u stanju obrane (npr. niži stadij ovjeren dok je viši već trajao,
+// stigao razmjenom); prazno za nacrt, poništen akt i akt koji je uzet
+func (s *AktService) ZastoNijeUzet(ctx context.Context, a *models.Akt) ([]models.GreskaSlijeda, error) {
+	if a == nil || !a.Ovjeren() || a.Storniran() {
+		return nil, nil
+	}
+	akti, err := s.repo.ListAkti(ctx, repository.FiltarAkata{Sektor: a.Sektor, Status: models.AktOvjeren})
+	if err != nil {
+		return nil, err
+	}
+	return models.ZastoNijeUzet(akti, *a), nil
 }
 
 // StanjaSektora su stanja obrane u trenutku t svih dionica sektora koje
