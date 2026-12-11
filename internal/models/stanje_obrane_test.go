@@ -405,3 +405,25 @@ func TestPotpisnikURecenici(t *testing.T) {
 		}
 	}
 }
+
+// Redoslijed ovjere odlučuje samo kad su vremena poznata i različita; akt
+// bez vremena ovjere je onaj koji se upravo ovjerava, pa ide zadnji
+func TestRanijeOvjeren(t *testing.T) {
+	t1, t2 := kad(1, 12), kad(1, 13)
+	s := func(v *time.Time) Akt { return Akt{OvjerenoAt: v} }
+	for ime, z := range map[string]struct {
+		a, b        Akt
+		ranije, zna bool
+	}{
+		"oba bez vremena":   {s(nil), s(nil), false, false},
+		"prvi se ovjerava":  {s(nil), s(&t1), false, true},
+		"drugi se ovjerava": {s(&t1), s(nil), true, true},
+		"isto vrijeme":      {s(&t1), s(&t1), false, false},
+		"prvi ranije":       {s(&t1), s(&t2), true, true},
+		"prvi kasnije":      {s(&t2), s(&t1), false, true},
+	} {
+		if r, zna := ranijeOvjeren(z.a, z.b); r != z.ranije || zna != z.zna {
+			t.Errorf("%s: %v %v", ime, r, zna)
+		}
+	}
+}
