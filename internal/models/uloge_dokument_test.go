@@ -102,9 +102,9 @@ func TestDokumentUlogaPratiKatalog(t *testing.T) {
 }
 
 // Nacrt akta o stupnju obrane sastavlja Centar obrane od poplava sektora, a
-// akt svog područja i rukovoditelj područja ili zamjenik, osim izvanredne
-// obrane (Odluke (11. 12. 2026.), mijenja Odluke (8. 10. 2026.), pitanje
-// 18). Pomoć i INSTALACIJA.md to već moraju reći; isto mora i
+// akt svog područja, svakog stadija, i rukovoditelj područja ili zamjenik
+// (Odluke (11. 12. 2026.) s dopunom 2, mijenja Odluke (8. 10. 2026.),
+// pitanje 18). Pomoć i INSTALACIJA.md to već moraju reći; isto mora i
 // docs/uloge.md, jer se čita prije njih.
 func TestDokumentUlogaKazeDaDosegNeDajeAkt(t *testing.T) {
 	b, err := os.ReadFile(filepath.Join("..", "..", "docs", "uloge.md"))
@@ -113,7 +113,7 @@ func TestDokumentUlogaKazeDaDosegNeDajeAkt(t *testing.T) {
 	}
 	h := strings.Join(strings.Fields(string(b)), " ")
 	want := "Doseg dužnosti ne daje pravo na akt o stadiju obrane: nacrt rješenja ili obavijesti sastavlja Centar obrane od poplava sektora " +
-		"(voditelj centra, zamjenik i dežurni operater), a akt svog područja i rukovoditelj branjenog područja ili njegov zamjenik, osim akta o izvanrednoj obrani"
+		"(voditelj centra, zamjenik i dežurni operater), a akt svog područja i rukovoditelj branjenog područja ili njegov zamjenik, svakog stadija"
 	if !strings.Contains(h, want) {
 		t.Errorf("docs/uloge.md ne kaže %q", want)
 	}

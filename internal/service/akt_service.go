@@ -376,24 +376,26 @@ func (s *AktService) smijeSastaviti(perms *models.UserPermissions, a *models.Akt
 // SmijeSastaviti javlja smije li osoba sastaviti nacrt akta o stadiju
 // obrane. Nacrt svakog akta sektora sastavljaju voditelj Centra obrane od
 // poplava, njegov zamjenik i dežurni operater u COP-u tog sektora (Odluke
-// (8. 10. 2026.), pitanje 18). Akt koji potpisuje branjeno područje
-// sastavljaju i rukovoditelj tog područja i njegov zamjenik: pripremno
-// stanje, redovnu obranu i izvanredno stanje, ali ne izvanrednu obranu, kao
-// kod ovjere (Odluke (11. 12. 2026.)). Svi s valjanom dužnošću. Nitko
+// (8. 10. 2026.), pitanje 18). Akt branjenog područja, svakog stadija,
+// sastavljaju i rukovoditelj tog područja i njegov zamjenik (Odluke
+// (11. 12. 2026.) s dopunom 2). Izvanrednu obranu i dalje ovjerava i
+// potpisuje rukovoditelj sektora (SmijeOvjeriti, potpisnik), pa
+// rukovoditelj područja njezin nacrt sastavi, ali ne ovjeri. Svi s
+// valjanom dužnošću. Nitko
 // drugi: ni vodočuvar, rukovoditelj dionice ili sektora, ni uprava
 // organizacije ili globalni administrator bez takve dužnosti.
 func SmijeSastaviti(perms *models.UserPermissions, a *models.Akt) bool {
 	if perms == nil || a == nil {
 		return false
 	}
-	return sektoriCOPa(perms)[a.Sektor] || SastavljaZaPodrucje(perms, a.AreaID, a.Stupanj)
+	return sektoriCOPa(perms)[a.Sektor] || SastavljaZaPodrucje(perms, a.AreaID)
 }
 
 // SastavljaZaPodrucje javlja sastavlja li osoba kao rukovoditelj ili
-// zamjenik rukovoditelja branjenog područja akt tog područja i stadija
-// (SmijeSastaviti). Izvanrednu obranu ne sastavlja, jer je ni ne ovjerava.
-func SastavljaZaPodrucje(perms *models.UserPermissions, podrucje int, stupanj models.DefensePhase) bool {
-	if perms == nil || podrucje <= 0 || stupanj == models.PhaseEmergency {
+// zamjenik rukovoditelja branjenog područja akt tog područja
+// (SmijeSastaviti), bilo kojeg stadija
+func SastavljaZaPodrucje(perms *models.UserPermissions, podrucje int) bool {
+	if perms == nil || podrucje <= 0 {
 		return false
 	}
 	return podrucjaSastavljanja(perms)[podrucje]
@@ -451,7 +453,7 @@ func ulogaCOPa(r models.Role) bool {
 // tkoSastavlja je poruka osobi koja nacrt akta ne smije sastaviti
 func tkoSastavlja(sektor string) string {
 	return "nacrt akta o stadiju obrane sastavlja Centar obrane od poplava sektora " + sektor +
-		" (voditelj centra, njegov zamjenik ili dežurni operater), a akt branjenog područja i rukovoditelj tog područja ili njegov zamjenik, osim izvanredne obrane"
+		" (voditelj centra, njegov zamjenik ili dežurni operater), a akt branjenog područja i rukovoditelj tog područja ili njegov zamjenik"
 }
 
 // SmijeUreditiNacrt javlja smije li osoba mijenjati postojeći nacrt (tekst,

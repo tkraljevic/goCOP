@@ -3,6 +3,7 @@ package service_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -322,10 +323,11 @@ func TestNacrtIzvanCentraSeOvjeravaIliBrise(t *testing.T) {
 	}
 }
 
-// Rukovoditelj branjenog područja i njegov zamjenik sami sastavljaju i
-// ovjeravaju akt svog područja, bez Centra obrane od poplava: pripremno
-// stanje, redovnu obranu i izvanredno stanje, ali ne izvanrednu obranu.
-// Akt tuđeg područja ne sastavljaju (Odluke (11. 12. 2026.)).
+// Rukovoditelj branjenog područja i njegov zamjenik sami sastavljaju akt
+// svog područja, svakog stadija, bez Centra obrane od poplava. Pripremno
+// stanje i redovnu obranu sami i ovjere, a nacrt izvanredne obrane čeka
+// rukovoditelja sektora, koji ga ovjerava i potpisuje. Akt tuđeg područja
+// ne sastavljaju (Odluke (11. 12. 2026.) s dopunom 2).
 func TestRukovoditeljPodrucjaSastavljaAktSvogPodrucja(t *testing.T) {
 	ctx := context.Background()
 	sektor, svoje, tude := "P", 1, 2
@@ -337,14 +339,10 @@ func TestRukovoditeljPodrucjaSastavljaAktSvogPodrucja(t *testing.T) {
 			if !service.SastavljaNacrte(perms) || !o.akti.SmijeAktZaLetvu(ctx, perms, o.letva, models.PhasePrep) {
 				t.Fatal("nudi mu se Novi akt i letva njegova područja")
 			}
-			for _, s := range []models.DefensePhase{models.PhasePrep, models.PhaseRegular, models.PhaseState} {
-				if !service.SmijeSastaviti(perms, &models.Akt{Sektor: sektor, AreaID: svoje, Stupanj: s}) {
+			for _, s := range models.StupnjeviAkta {
+				if !service.SmijeSastaviti(perms, &models.Akt{Sektor: sektor, AreaID: svoje, Stupanj: s}) || !o.akti.SmijeAktZaLetvu(ctx, perms, o.letva, s) {
 					t.Errorf("sastavlja %s svog područja", s)
 				}
-			}
-			if service.SmijeSastaviti(perms, &models.Akt{Sektor: sektor, AreaID: svoje, Stupanj: models.PhaseEmergency}) ||
-				o.akti.SmijeAktZaLetvu(ctx, perms, o.letva, models.PhaseEmergency) {
-				t.Error("izvanrednu obranu ne sastavlja")
 			}
 			if service.SmijeSastaviti(perms, &models.Akt{Sektor: sektor, AreaID: tude, Stupanj: models.PhasePrep}) {
 				t.Error("ne sastavlja akt tuđeg područja")
@@ -369,10 +367,32 @@ func TestRukovoditeljPodrucjaSastavljaAktSvogPodrucja(t *testing.T) {
 				t.Error("svoj ovjereni akt smije prekinuti")
 			}
 
-			_, izvanredna := osobaSDuznoscu("Ana Anić", models.Duty{Role: uloga, ScopeType: models.ScopeArea, SectorID: &sektor, AreaID: &svoje})
-			if _, err := o.akti.Pripremi(ctx, izvanredna, u, service.ZahtjevAkta{StationID: o.letva.ID.String(), Radnja: models.AktUspostava,
-				Stupanj: models.PhaseEmergency, Vrijedi: vrijedi.Add(time.Minute)}); !errors.Is(err, service.ErrUnauthorized) || !strings.Contains(err.Error(), "osim izvanredne obrane") {
-				t.Errorf("izvanredna obrana: %v", err)
+			// izvanrednu sastavi, ali je ovjerava i potpisuje rukovoditelj sektora
+			io, err := o.akti.Pripremi(ctx, perms, u, service.ZahtjevAkta{StationID: o.letva.ID.String(), Radnja: models.AktUspostava,
+				Stupanj: models.PhaseEmergency, Vrijedi: vrijedi.Add(time.Minute)})
+			if err != nil {
+				t.Fatalf("priprema izvanredne obrane: %v", err)
+			}
+			if err := o.akti.Spremi(ctx, perms, io); err != nil {
+				t.Fatalf("spremanje izvanredne obrane: %v", err)
+			}
+			if io.PotpisujePodrucje() || !strings.Contains(io.Potpisnik, "Sektora P") {
+				t.Errorf("izvanrednu potpisuje rukovoditelj sektora, a ne područje: %q", io.Potpisnik)
+			}
+			if o.akti.SmijeOvjeriti(perms, io) {
+				t.Error("rukovoditelj područja ovjerava nacrt izvanredne obrane")
+			}
+			if _, _, err := o.akti.Ovjeri(ctx, perms, u, io.ID, potvrdaPrimatelja); err == nil {
+				t.Error("rukovoditelj područja ovjerio izvanrednu obranu")
+			}
+			rs, rsOvl := osobaSDuznoscu("Iva Ivić", models.Duty{Role: models.RoleSectorLeader, ScopeType: models.ScopeSector, SectorID: &sektor})
+			naPotpis, err := o.akti.NaPotpis(ctx, rsOvl, sektor)
+			if err != nil || !slices.ContainsFunc(naPotpis, func(a models.Akt) bool { return a.ID == io.ID }) {
+				t.Fatalf("nacrt izvanredne čeka rukovoditelja sektora na potpis: %v %v", naPotpis, err)
+			}
+			ovjerenIO, _, err := o.akti.Ovjeri(ctx, rsOvl, rs, io.ID, potvrdaPrimatelja)
+			if err != nil || !ovjerenIO.Ovjeren() || ovjerenIO.Izradio != "Ana Anić" || ovjerenIO.Ovjerio != "Iva Ivić" {
+				t.Fatalf("rukovoditelj sektora ovjerava izvanrednu koju je sastavio rukovoditelj područja: %+v %v", ovjerenIO, err)
 			}
 		})
 	}

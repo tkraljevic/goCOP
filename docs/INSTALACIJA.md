@@ -481,8 +481,8 @@ Portovi se mijenjaju u `gocop.toml`.
   sektor terenska se dužnost ne upisuje). Doseg dužnosti ne daje pravo na
   akt o stadiju obrane: nacrt rješenja ili obavijesti sastavlja Centar
   obrane od poplava sektora (voditelj centra, zamjenik i dežurni operater),
-  a akt svog područja i rukovoditelj branjenog područja ili zamjenik, osim
-  akta o izvanrednoj obrani. Ovjerava se kao i dosad (Pomoć → Rješenja i
+  a akt svog područja, svakog stadija, i rukovoditelj branjenog područja ili
+  zamjenik. Ovjerava se kao i dosad (Pomoć → Rješenja i
   obavijesti). Objekt drugog
   područja koji stoji na dionici vodi njegovo područje, i vezu dionice na
   objekt ili vodomjer drugog područja upisuje samo tko ondje piše. Sektor upisan uz dužnost
