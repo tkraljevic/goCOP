@@ -325,6 +325,10 @@
           </div>
         </div>
         <div class="form-help">Do tog dana na pregledu stoji satni lanac, a od njega dnevni model. Prazno polje ostavlja ono što dolazi s programom. Letve Dunava kojima se dnevni model spaja sa satnim lancem od prvog dana nemaju dan prijelaza.</div>
+        <div class="rac-kvacice">
+          <label><input type="checkbox" name="d_visoka_po_vrhu" value="1"{{if .VisokaPoVrhu}} checked{{end}}> Gledaj i vrh satnog lanca</label>
+        </div>
+        <div class="form-help">Uz kvačicu vrijedi dan za visoku vodu i kad je vodostaj sada ispod granice, a satni lanac je u idućih 96 sati prijeđe.</div>
       </fieldset>
       {{with .Proba}}
       <section class="rac-skupina" aria-labelledby="rac-d-proba-naslov">

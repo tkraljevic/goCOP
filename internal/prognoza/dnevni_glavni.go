@@ -27,6 +27,7 @@ type dnevnaPostava struct {
 	odDana      map[string]int
 	odDanaNiska map[string]int
 	visoka      map[string]float64
+	poVrhu      map[string]bool
 	otisak      string
 }
 
@@ -107,6 +108,12 @@ func VisokaVodaLetve(letva string) (float64, bool) {
 	return g, ima
 }
 
+// VisokaPoVrhuLancaLetve javlja gleda li prag visoke vode letve i vrh satnog
+// lanca; bez zapisa gleda samo vodostaj u satu izdanja.
+func VisokaPoVrhuLancaLetve(letva string) bool {
+	return postavaDnevnog().poVrhu[letva]
+}
+
 // provjeriGlavniDnevni odbija dnevni blok letve glavnog dnevnog modela koji se
 // ne smije računati.
 func (d DnevniLetve) provjeriGlavniDnevni(letva string) error {
@@ -168,12 +175,16 @@ func (p *dnevnaPostava) dodaj(letva string, d DnevniLetve) {
 	if d.VisokaVoda != nil {
 		p.visoka[letva] = *d.VisokaVoda
 	}
+	if d.VisokaPoVrhuLanca {
+		p.poVrhu[letva] = true
+	}
 }
 
 // postavaIzZapisa slaže postavu iz redaka modela: uzima dnevne blokove letvi
 // glavnog dnevnog modela koji prolaze provjeru. Ostale vraća s razlogom.
 func postavaIzZapisa(zapisi map[string]ZapisLetve) (*dnevnaPostava, map[string]error) {
-	p := &dnevnaPostava{ciljevi: map[string]DnevniCilj{}, odDana: map[string]int{}, odDanaNiska: map[string]int{}, visoka: map[string]float64{}}
+	p := &dnevnaPostava{ciljevi: map[string]DnevniCilj{}, odDana: map[string]int{}, odDanaNiska: map[string]int{}, visoka: map[string]float64{},
+		poVrhu: map[string]bool{}}
 	odbijeni := map[string]error{}
 	uzeti := map[string]DnevniLetve{}
 	for _, letva := range slices.Sorted(maps.Keys(zapisi)) {

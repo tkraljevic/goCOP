@@ -38,6 +38,11 @@ type DnevniLetve struct {
 	OdDana      *int     `json:"od_dana,omitempty"`
 	OdDanaNiska *int     `json:"od_dana_niska,omitempty"`
 	VisokaVoda  *float64 `json:"visoka_voda,omitempty"`
+	// VisokaPoVrhuLanca uzima dan za visoku vodu i kad je vodostaj u satu
+	// izdanja ispod VisokaVoda, a satni lanac je u 96 sati prijeđe. Bez
+	// polja odlučuje samo vodostaj u satu izdanja, kao i program koji polje
+	// ne zna.
+	VisokaPoVrhuLanca bool `json:"visoka_po_vrhu_lanca,omitempty"`
 }
 
 // DnevniBlok čita blok „dnevni” zapisa.

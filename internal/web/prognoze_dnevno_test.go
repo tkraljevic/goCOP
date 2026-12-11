@@ -196,3 +196,20 @@ func TestMaxIzArhiveKadGaRegistarNema(t *testing.T) {
 		t.Errorf("krajnost iz kratke evidencije: %q · %q", k.Label(), k.Naslov())
 	}
 }
+
+// Na pregledu se vrh satnog lanca predaje pravilu prijelaza, ali bez
+// kvačice u zapisu letve dan i dalje bira samo vodostaj u satu izdanja.
+func TestOdDanaZaVrhSatnogLanca(t *testing.T) {
+	prag := prognoza.VisokaVoda["osijek"]
+	l := PregledLetve{Sada: map[string]float64{"vodostaj": prag - 10},
+		Satno: map[int64]PregledVrijednost{10: {Vrijednost: prag - 20}, 40: {Vrijednost: prag + 50}, 90: {Vrijednost: prag}}}
+	if vrh, ima := satniVrh(l); !ima || vrh != prag+50 {
+		t.Errorf("vrh satnog lanca %g (ima %v), želim %g", vrh, ima, prag+50)
+	}
+	if _, ima := satniVrh(PregledLetve{}); ima {
+		t.Error("bez satnog lanca nema ni vrha")
+	}
+	if d := odDanaZa("osijek", models.PrognozaKombinacija, l); d != prognoza.DnevnaOdDanaNiska["osijek"] {
+		t.Errorf("bez kvačice: od %d. dana, želim %d kao pri niskoj vodi", d, prognoza.DnevnaOdDanaNiska["osijek"])
+	}
+}

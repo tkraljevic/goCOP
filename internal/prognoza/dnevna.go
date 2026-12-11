@@ -478,14 +478,28 @@ func Ugadja(letva string) bool {
 
 // DnevnaOdDanaZa vraća od kojeg dana dnevni model daje vrijednost, prema
 // vodostaju letve u satu izdavanja (imaSada false: kao pri visokoj vodi).
-func DnevnaOdDanaZa(letva string, sada float64, imaSada bool) int {
-	if g, ima := VisokaVodaLetve(letva); ima && imaSada && sada <= g {
+// vrh je najviši vodostaj satnog lanca u izdanju: letvi kojoj je to u zapisu
+// uključeno (VisokaPoVrhuLancaLetve) dan za visoku vodu vrijedi i kad vrh
+// prijeđe granicu, iako je vodostaj u satu izdavanja ispod nje.
+func DnevnaOdDanaZa(letva string, sada float64, imaSada bool, vrh float64, imaVrh bool) int {
+	if niskaVodaIzdanja(letva, sada, imaSada, vrh, imaVrh) {
 		if d, ima := OdDanaNiskeLetve(letva); ima {
 			return d
 		}
 	}
 	d, _ := DnevnaOdDanaLetve(letva)
 	return d
+}
+
+// niskaVodaIzdanja javlja vrijedi li za izdanje dan niske i srednje vode:
+// vodostaj u satu izdavanja nije iznad granice, a nije ni vrh satnog lanca kad
+// letva gleda i njega.
+func niskaVodaIzdanja(letva string, sada float64, imaSada bool, vrh float64, imaVrh bool) bool {
+	g, ima := VisokaVodaLetve(letva)
+	if !ima || !imaSada || sada > g {
+		return false
+	}
+	return !imaVrh || vrh <= g || !VisokaPoVrhuLancaLetve(letva)
 }
 
 // DnevniUlazi su letve koje dnevni model čita, a koje nisu i same njegov cilj.

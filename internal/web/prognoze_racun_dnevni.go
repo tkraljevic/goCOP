@@ -55,7 +55,9 @@ type ObrazacDnevnog struct {
 	Tko, Kad                        string
 	Ulazi, Slivovi                  []KvacicaIzbora
 	OdDana, OdDanaNiska, VisokaVoda string
-	Proba                           *ProbaRacuna
+	// VisokaPoVrhu je kvačica „Gledaj i vrh satnog lanca”.
+	VisokaPoVrhu bool
+	Proba        *ProbaRacuna
 }
 
 // redProbeBloka je redak probe dnevnog bloka: novi ulazi, sadašnji i zadnje mjerenje.
@@ -110,6 +112,7 @@ func (h *PrognozeHandler) obrazacDnevnog(kod string, postaje map[string]models.S
 		o.Slivovi = append(o.Slivovi, KvacicaIzbora{Kod: s.Kod, Ime: s.Ime, Odabran: slices.Contains(blok.Slivovi, s.Kod)})
 	}
 	o.OdDana, o.OdDanaNiska = brojIliPrazno(blok.OdDana), brojIliPrazno(blok.OdDanaNiska)
+	o.VisokaPoVrhu = blok.VisokaPoVrhuLanca
 	if blok.VisokaVoda != nil {
 		o.VisokaVoda = strings.Replace(strconv.FormatFloat(*blok.VisokaVoda, 'f', -1, 64), ".", ",", 1)
 	}
@@ -141,6 +144,7 @@ func sadasnjiBlok(kod string) prognoza.DnevniLetve {
 	if g, ima := prognoza.VisokaVodaLetve(kod); ima {
 		blok.VisokaVoda = &g
 	}
+	blok.VisokaPoVrhuLanca = prognoza.VisokaPoVrhuLancaLetve(kod)
 	return blok
 }
 
@@ -187,7 +191,7 @@ func (h *PrognozeHandler) dnevniNacrt(kod string) (prognoza.NacrtDnevnog, bool) 
 // dnevniBlokIzObrasca slaže dnevni blok iz polja obrasca: kvačice i dodatni
 // ulazi, kvačice slivova te dani prijelaza i granica visoke vode.
 func dnevniBlokIzObrasca(f url.Values) (prognoza.DnevniLetve, error) {
-	blok := prognoza.DnevniLetve{Slivovi: odabraneLetve(f["d_sliv"])}
+	blok := prognoza.DnevniLetve{Slivovi: odabraneLetve(f["d_sliv"]), VisokaPoVrhuLanca: f.Get("d_visoka_po_vrhu") != ""}
 	for _, l := range odabraneLetve(slices.Concat(f["d_ulaz"], f["d_ulaz_jos"])) {
 		if !slices.Contains(blok.Ulazi, l) {
 			blok.Ulazi = append(blok.Ulazi, l)

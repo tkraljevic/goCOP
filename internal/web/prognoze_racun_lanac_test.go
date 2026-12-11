@@ -262,7 +262,8 @@ func TestDnevniModelGlavneLetveNaStranici(t *testing.T) {
 	redom(t, html, "Dnevni model (dani do šestog)", "Sada se uči iz ulaza i slivova koji dolaze s programom",
 		`name="d_ulaz" value="terezino-polje" checked`, `name="d_ulaz" value="osijek"> `, `name="d_ulaz_jos"`,
 		`name="d_sliv" value="A" checked> A · Drava do Borla`, `name="d_sliv" value="Q"> Q · Novi sliv`,
-		`name="d_od_dana"`, `value="dnevni-probaj" class="btn btn-primary">Probaj dnevni model`)
+		`name="d_od_dana"`, `name="d_visoka_po_vrhu" value="1"> Gledaj i vrh satnog lanca`,
+		`value="dnevni-probaj" class="btn btn-primary">Probaj dnevni model`)
 	for _, nema := range []string{`name="d_ulaz" value="donji-miholjac"`, `value="dnevni-primijeni"`, `value="dnevni-ukloni"`, `value="dnevni-odbaci"`} {
 		if strings.Contains(html, nema) {
 			t.Errorf("obrazac dnevnog modela bez nacrta i zapisa ne smije imati %q", nema)
@@ -275,7 +276,7 @@ func TestDnevniModelGlavneLetveNaStranici(t *testing.T) {
 	polja := func(radnja string) url.Values {
 		return url.Values{"sektor": {"B"}, "vodotok": {oznakaImena("Brodska rijeka")}, "letva": {"donji-miholjac"}, "radnja": {radnja},
 			"razlog": {"pritoka"}, "d_ulaz": {"terezino-polje", "botovo"}, "d_ulaz_jos": {" botovo ", "barcs"}, "d_sliv": {"A", "D"},
-			"d_od_dana": {"4"}, "d_od_dana_niska": {""}, "d_visoka_voda": {"312,5"}}
+			"d_od_dana": {"4"}, "d_od_dana_niska": {""}, "d_visoka_voda": {"312,5"}, "d_visoka_po_vrhu": {"1"}}
 	}
 	h.SetPripremaModela(nil, nil, poslovi.NoviRegistar(), predlozakStranice(t, "posao.html"))
 	w := httptest.NewRecorder()
@@ -289,7 +290,8 @@ func TestDnevniModelGlavneLetveNaStranici(t *testing.T) {
 		t.Fatal("posao probe dnevnog modela nije pokrenut")
 	}
 	if len(u.blokovi) != 1 || !reflect.DeepEqual(u.blokovi[0].Ulazi, []string{"terezino-polje", "botovo", "barcs"}) ||
-		!reflect.DeepEqual(u.blokovi[0].Slivovi, []string{"A", "D"}) || *u.blokovi[0].OdDana != 4 || u.blokovi[0].OdDanaNiska != nil || *u.blokovi[0].VisokaVoda != 312.5 {
+		!reflect.DeepEqual(u.blokovi[0].Slivovi, []string{"A", "D"}) || *u.blokovi[0].OdDana != 4 || u.blokovi[0].OdDanaNiska != nil || *u.blokovi[0].VisokaVoda != 312.5 ||
+		!u.blokovi[0].VisokaPoVrhuLanca {
 		t.Fatalf("blok iz obrasca: %+v", u.blokovi)
 	}
 	for radnja, zeljeno := range map[string][2]string{

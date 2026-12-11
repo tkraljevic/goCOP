@@ -640,7 +640,19 @@ func odDanaZa(letva, nacin string, l PregledLetve) int {
 		return 1 // dnevni model ulazi od 1. dana, zajedno sa satnim lancem
 	}
 	sada, ima := l.Sada["vodostaj"]
-	return prognoza.DnevnaOdDanaZa(letva, sada, ima)
+	vrh, imaVrh := satniVrh(l)
+	return prognoza.DnevnaOdDanaZa(letva, sada, ima, vrh, imaVrh)
+}
+
+// satniVrh je najviši vodostaj satnog lanca u izdanju; lanac seže do 96 sati.
+func satniVrh(l PregledLetve) (float64, bool) {
+	vrh, ima := 0.0, false
+	for _, v := range l.Satno {
+		if !ima || v.Vrijednost > vrh {
+			vrh, ima = v.Vrijednost, true
+		}
+	}
+	return vrh, ima
 }
 
 // jeDnevniCilj javlja ima li letva dnevni model.
