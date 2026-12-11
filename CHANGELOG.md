@@ -4,6 +4,71 @@ Verzije prate [shemu iz administratorskih uputa](docs/INSTALACIJA.md#8-verzije):
 `0.y.x` od `0.1.0` (`v0.1.0-beta`), stabilno `z.y.x` od `1.0.0` (`v1.0.0`).
 Alfa traje dok se ne zaokruže funkcionalnosti koje program treba imati.
 
+## 0.0.85-alfa — 11. 12. 2026.
+
+Dnevni model prognoze može učiti i iz duljeg porasta uzvodnih letvi, pa
+na Dunavu od Batine do Iloka i na Osijeku manje podcjenjuje vrh velikog
+vala. Rukovoditelj branjenog područja sad sam sastavlja akte svog
+područja i upisuje u dnevnik COP-a. Model snijega može se ravnati prema
+SNOWGRID-u. Baza se ne mijenja, a razmjena s 0.0.84-alfa ide kao i
+dosad. Nove postavke prognoze su isključene i uključuju se kroz nacrt,
+probu i primjenu. Dok sva računala nisu na 0.0.85-alfa, Račun letve i
+postavke prognoze mijenjaj samo na računalu s 0.0.85-alfa: postavka
+spremljena na starijem računalu izgubi novu kvačicu. Prvo se nadograđuje
+računalo koje preuzima vodostaje i izdaje prognozu.
+
+- **Prognoza velikih valova.** U Računu letve nova kvačica „Uči i iz
+  duljeg porasta uzvodnih letvi”. Uz nju dnevni model gleda i koliko je
+  voda na letvama narasla od sedmog do trećeg dana unatrag i koliko je
+  voda sada visoko na uzvodnim letvama, a ne samo zadnja tri dana. Na
+  dvanaest najvećih valova od 2011. greška vrha na Aljmašu, Vukovaru i
+  Iloku pada za oko trećinu do pola, a lažnih porasta ima manje. Proba
+  pokazuje to u novoj tablici „Veliki valovi”, za model iz nacrta i
+  kakav je sada. Kad prognoza kiše ne stigne, model računa bez kiše, ali
+  i dalje s porastom. Kad nekoj letvi fali dan od prije tjedan dana,
+  prognoza ide bez porasta, a izbor izdanja to kaže. Ispravak po
+  uzvodnim letvama ostaje kakav je bio.
+- **Drava, vrh satnog lanca.** U Računu letve nova kvačica „Gledaj i vrh
+  satnog lanca”: letva prelazi na pravilo za visoku vodu i kad
+  predviđeni vrh satnog lanca u 96 h prijeđe granicu, a ne samo kad je
+  vodostaj u satu izdanja već iznad nje. Pomaže Osijeku i Belišću.
+- **Akti rukovoditelja područja.** Rukovoditelj branjenog područja i
+  njegov zamjenik sastavljaju i ovjeravaju obavijest i rješenje za letve
+  i dionice svog područja, bez voditelja COP-a. Sastavljaju i akt o
+  izvanrednoj obrani, ali njega ovjerava i potpisuje rukovoditelj
+  sektora, kojem nacrt stoji u kartici „Čeka tebe”. Zaglavlje akta ovisi
+  o tome tko potpisuje, a ne o tome tko je sastavio. Za letvu tuđeg
+  područja program odmah kaže da za nju ne možeš sastaviti akt. Ponudu
+  akta o ledu na Naslovnoj rukovoditelj područja dobiva za letve svog
+  područja.
+- **Dnevnik COP-a.** Rukovoditelj područja i zamjenik mogu otvoriti
+  dnevnik COP-a sektora. Upisuju samo za svoje područje i poništavaju
+  samo svoje zapise, a zaglavlje i kraj dnevnika i dalje mijenja
+  voditelj COP-a. Vodočuvar i rukovoditelj dionice također upisuju samo
+  za svoje područje. Kad rukovoditelj područja pokuša ovjeriti dnevnik,
+  program kaže da ga ovjerava voditelj centra.
+- **Stadij obrane u istom trenutku.** Niži stadij s istim „vrijedi” više
+  se ne može ovjeriti dok traje viši. Kad dva akta vrijede od istog
+  trenutka, odlučuje redoslijed ovjere. Ovjeren akt koji program nije
+  uzeo u obzir stranica dionice i stranica akta navode s razlogom,
+  umjesto da ga tiho preskoče.
+- **Model snijega.** Nova postavka „Poravnaj zalihu prema SNOWGRID-u”
+  postavlja zalihu snijega na početku dana na ono što je SNOWGRID
+  izmjerio dan prije. Model je dosad u Alpama držao dva do tri puta više
+  snijega nego što ga ima, pa je Komárom kod topljenja kasno i previsoko
+  dizao vodostaj.
+- **Snijeg na oborinskim točkama.** Stranica točke pokazuje snijeg u
+  svakom međuslivu koji model čita, i u Bavarskoj i Gornjoj Austriji, a
+  ne samo u alpskim slivovima.
+- **Pomoć.** Novo poglavlje „Alati pomoćnika (MCP)” opisuje što je MCP i
+  sve alate pomoćnika, i one za upis. Uz ključeve za pomoćnika na
+  Profilu stoji kratko objašnjenje.
+- **Pomoćnik.** Novi alat check_sections uspoređuje km upisane u
+  dionicama s crtama na Karti i javlja rupe, preklapanja i letve daleko
+  od svoje crte. Ništa ne ispravlja i radi samo na /mcp.
+- **Razmjena.** Pravila pretplate čitaju se na jednom mjestu, a
+  ponašanje je isto.
+
 ## 0.0.84-alfa — 11. 12. 2026.
 
 Pomoćnik na /mcp dobiva alate za upis uz potvrdu i alat koji čita crtu
