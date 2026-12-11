@@ -110,7 +110,6 @@ func TestCheckSectionsNalazi(t *testing.T) {
 		nalazDuljinaNasipa + " Dug":        {800, 840},
 		nalazObjektDaleko + " Ustava Mala": {215, 230},
 		nalazObjektKm + " Crpka":           {250, 250},
-		nalazLetvaKm + " Ravnica letva":    {300, 300},
 	}
 	for k, raspon := range ocekivano {
 		if d, ok := nadjeno[k]; !ok || d < raspon[0] || d > raspon[1] {
@@ -134,7 +133,7 @@ func TestCheckSectionsNalazi(t *testing.T) {
 		}
 	}
 	b, err := json.Marshal(out)
-	if err != nil || strings.Contains(string(b), "Ana Anić") || out.Tolerances != (TolerancijeJa{Gap: 50, OffLine: 100, End: 200, Station: 500}) {
+	if err != nil || strings.Contains(string(b), "Ana Anić") || out.Tolerances != (TolerancijeJa{Gap: 50, OffLine: 100, End: 200, Station: 500, StationKm: 500}) {
 		t.Errorf("odgovor: %v %s", err, b)
 	}
 }
@@ -149,7 +148,7 @@ func TestCheckSectionsTolerancije(t *testing.T) {
 			t.Errorf("nalaz ispod tolerancije: %+v", n)
 		}
 	}
-	if out.Scope != "dionica P.91.1" || out.Tolerances != (TolerancijeJa{Gap: 5000, OffLine: 400, End: 900, Station: 500}) {
+	if out.Scope != "dionica P.91.1" || out.Tolerances != (TolerancijeJa{Gap: 5000, OffLine: 400, End: 900, Station: 500, StationKm: 500}) {
 		t.Errorf("opseg %q, tolerancije %+v", out.Scope, out.Tolerances)
 	}
 	// letva 55 m od crte vode: sa zadanih 500 m nije nalaz, s 20 m jest
@@ -181,7 +180,7 @@ func TestCheckSectionsGreske(t *testing.T) {
 	iz, _ := okolinaProvjereDionica()
 	ctx := context.Background()
 	var gu *GreskaUpita
-	for _, ulaz := range []string{`{}`, `{"area":91,"section":"P.91.1"}`, `{"area":7}`, `{"area":"x"}`} {
+	for _, ulaz := range []string{`{}`, `{"area":91,"section":"P.91.1"}`, `{"area":7}`, `{"area":"x"}`, `{"area":-3}`} {
 		ziv := iz
 		if ulaz == `{"area":7}` {
 			ziv.Dionice = lazniRegistri{}
@@ -307,5 +306,100 @@ func TestCheckSectionsNeprovjereno(t *testing.T) {
 	}
 	if obale("")[0] != "?" || len(obale("dl")) != 2 {
 		t.Errorf("obale: %v %v", obale(""), obale("dl"))
+	}
+}
+
+// Poruke za kriv ulaz: decimalni broj metara i nepoznat parametar
+func TestCheckSectionsPorukeUlaza(t *testing.T) {
+	iz, _ := okolinaProvjereDionica()
+	for ulaz, ocekivano := range map[string]string{
+		`{"area":91,"gap_m":50.5}`:    "Parametar gap_m mora biti cijeli broj, bez decimala",
+		`{"area":91,"tolerance":100}`: "Parametar tolerance ne postoji u alatu check_sections. Dopušteni su: area, section, gap_m",
+		`{"area":-3}`:                 "mora biti 1 ili veći, a zadan je -3",
+		`nije json`:                   "nije valjan JSON objekt",
+	} {
+		_, err := iz.checkSections(context.Background(), Korisnik{}, json.RawMessage(ulaz))
+		if err == nil || !strings.Contains(err.Error(), ocekivano) {
+			t.Errorf("%s: %v", ulaz, err)
+		}
+	}
+	if err := procitajUlazStrogo("check_sections", nil, &upitProvjereDionica{}); err != nil {
+		t.Errorf("prazan ulaz: %v", err)
+	}
+}
+
+// U poddionici uz obje obale nasipi l.o. i d.o. ne preklapaju se; nasip
+// bez obale se ne uspoređuje; sporedni nasip se samo broji, a rupa između
+// dviju poddionica LD javlja se jednom
+func TestCheckSectionsObalaNasipa(t *testing.T) {
+	iz, _ := okolinaProvjereDionica()
+	nasip := func(ime string) models.PartEmbankment {
+		return models.PartEmbankment{Name: ime, WaterFrom: new(1.0), WaterTo: new(3.0)}
+	}
+	iz.Dionice = lazniRegistri{dionice: []models.Section{{Code: "P.94.1", AreaID: 94, Parts: []models.SectionPart{
+		{Seq: 1, WatercourseCode: "p-ravna", KmFrom: new(1.0), KmTo: new(3.0), Bank: "LD", Embankments: []models.PartEmbankment{
+			nasip("Ravna l.o."), nasip("Ravna d.o."), nasip("Sekundarni nasip Ravna lijeva obala"), nasip("Ravna bez obale")}},
+		{Seq: 2, WatercourseCode: "p-ravna", KmFrom: new(4.0), KmTo: new(5.0), Bank: "dl"},
+	}}}}
+	out := provjeriDionice(t, iz, `{"area":94}`)
+	if out.ByKind[nalazNasipiPreklop] != 0 || out.ByKind[nalazRupa] != 1 {
+		t.Fatalf("nalazi: %+v", out.Findings)
+	}
+	for _, n := range out.Findings {
+		if n.Kind == nalazRupa && !strings.Contains(n.Detail, "obala LD") {
+			t.Errorf("rupa LD: %q", n.Detail)
+		}
+	}
+	razlozi := map[string]NeprovjerenoJa{}
+	for _, n := range out.Unchecked {
+		razlozi[n.Reason] = n
+	}
+	if n := razlozi[razlogObaleNasipa]; n.Count != 1 || n.Examples[0] != "P.94.1/1, Ravna bez obale" {
+		t.Errorf("bez obale: %+v", n)
+	}
+	if n := razlozi[razlogSporednogPara]; n.Count != 1 || !strings.Contains(n.Examples[0], "Sekundarni") {
+		t.Errorf("sporedni: %+v", n)
+	}
+	for ime, ob := range map[string]string{"Nasip L. O. Drava": "L", "desnoobalni nasip": "D", "Desna obala": "D",
+		"nasip": "", "l.o. i d.o.": "", "Prod.o.": ""} {
+		if g := obalaIzNaziva(ime); g != ob {
+			t.Errorf("obala %q: %q", ime, g)
+		}
+	}
+}
+
+// Sve letve Ravne su na karti 2 km uzvodnije: jedan nalaz za vodu, a
+// letva samo kad odstupa od ostalih
+func TestCheckSectionsKalibracijaLetava(t *testing.T) {
+	iz, _ := okolinaProvjereDionica()
+	var letve []models.Station
+	var ids []string
+	for i, upisano := range []float64{1, 3, 5, 7, 12.2} {
+		naKarti := []float64{3, 5, 7, 9, 15}[i]
+		id := uuid.New()
+		ids = append(ids, id.String())
+		letve = append(letve, models.Station{ID: id, Name: fmt.Sprintf("Letva %d", i+1), WatercourseCode: "p-ravna",
+			Stationing: "rkm " + models.FormatStationing(upisano), Latitude: new(45.0005), Longitude: new(lonRavne(naKarti))})
+	}
+	iz.Letve = lazneLetve{postaje: letve}
+	iz.Dionice = lazniRegistri{dionice: []models.Section{{Code: "P.93.1", AreaID: 93, Parts: []models.SectionPart{
+		{Seq: 1, WatercourseCode: "p-ravna", KmFrom: new(0.0), KmTo: new(20.0), Bank: "L", StationIDs: ids}}}}}
+	out := provjeriDionice(t, iz, `{"area":93}`)
+	if out.Total != 2 || out.Findings[0].Kind != nalazKalibracija || out.Findings[0].Name != "p-ravna" ||
+		out.Findings[0].DiffM < 1990 || out.Findings[0].DiffM > 2010 || !strings.Contains(out.Findings[0].Detail, "2,0 km uzvodnije") {
+		t.Fatalf("nalazi: %+v", out.Findings)
+	}
+	if n := out.Findings[1]; n.Kind != nalazLetvaKm || n.Name != "Letva 5" || n.DiffM < 790 || n.DiffM > 810 {
+		t.Errorf("letva: %+v", n)
+	}
+	if out := provjeriDionice(t, iz, `{"area":93,"station_km_m":3000}`); out.Total != 0 || out.Tolerances.StationKm != 3000 {
+		t.Errorf("uz station_km_m 3000: %+v", out.Findings)
+	}
+	p := &provjeraDionica{tol: TolerancijeJa{StationKm: 500}, kmLetava: map[string][]kmLetve{"p-ravna": {{naKarti: 1, upisano: 3}}}}
+	if p.usporediKmLetava(); len(p.nalazi) != 1 || !strings.Contains(p.nalazi[0].Detail, "2,0 km nizvodnije") {
+		t.Errorf("nizvodno: %+v", p.nalazi)
+	}
+	if m := medijanPomaka([]kmLetve{{naKarti: 1}, {naKarti: 2}, {upisano: 1}, {upisano: 2}}); m != 0 {
+		t.Errorf("medijan parnog broja: %v", m)
 	}
 }

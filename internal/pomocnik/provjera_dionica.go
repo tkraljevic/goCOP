@@ -24,6 +24,8 @@ type provjeraDionica struct {
 	nasipi       map[string]crtaNasipa
 	rasponi      map[string]*rasponNasipa
 	vidjeneLetve map[string]bool
+	javljeno     map[string]bool
+	kmLetava     map[string][]kmLetve
 	nalazi       []NalazDioniceJa
 	neprovjereno map[string]*NeprovjerenoJa
 	prov         ProvjerenoDionicaJa
@@ -41,7 +43,7 @@ type rasponNasipa struct {
 func (iz IzvoriRegistara) novaProvjera(ctx context.Context, tol TolerancijeJa) (*provjeraDionica, error) {
 	p := &provjeraDionica{ctx: ctx, iz: iz, tol: tol, tokovi: map[string]tokVode{}, objekti: map[string]models.Structure{},
 		letve: map[string]models.Station{}, nasipi: map[string]crtaNasipa{}, rasponi: map[string]*rasponNasipa{},
-		vidjeneLetve: map[string]bool{}, neprovjereno: map[string]*NeprovjerenoJa{}}
+		vidjeneLetve: map[string]bool{}, javljeno: map[string]bool{}, kmLetava: map[string][]kmLetve{}, neprovjereno: map[string]*NeprovjerenoJa{}}
 	objekti, err := iz.Objekti.List(ctx, "", 0, "", "")
 	if err != nil {
 		return nil, err
@@ -118,6 +120,7 @@ func (p *provjeraDionica) provjeri(dionice []models.Section) {
 		}
 	}
 	p.duljineNasipa()
+	p.usporediKmLetava()
 }
 
 // provjeriPoddionicu: nasipi, objekti i letve jedne poddionice
@@ -139,23 +142,48 @@ func imePoddionice(d models.Section, dio int) string { return fmt.Sprintf("%s/%d
 // km piše km kao stacionažu
 func km(v float64) string { return models.FormatStationing(v) }
 
-// odsjecak je raspon km jedne poddionice ili nasipa uz jednu obalu
+// odsjecak je raspon km jedne poddionice ili nasipa uz jednu obalu;
+// obala je kako je upisana (L, D, LD), a sporedni je nasip koji se smije
+// preklapati s glavnim
 type odsjecak struct {
-	d      models.Section
-	dio    int
-	naziv  string
-	lo, hi float64
+	d        models.Section
+	dio      int
+	naziv    string
+	lo, hi   float64
+	obala    string
+	sporedni bool
 }
 
-// kljucObale je voda, vrsta stacionaže i obala
-func kljucObale(voda, vrsta, obala string) string {
-	return voda + " " + cmp.Or(strings.ToLower(vrsta), "rkm") + ", obala " + obala
+// skupinaObale su odsječci uz istu vodu, vrstu km i obalu
+type skupinaObale struct {
+	voda, obala string
+	o           []odsjecak
+}
+
+// dodajUSkupinu stavlja odsječak u skupinu svoje vode, vrste km i obale
+func dodajUSkupinu(skupine map[string]*skupinaObale, voda, vrsta, obala string, o odsjecak) {
+	v := voda + " " + cmp.Or(strings.ToLower(vrsta), "rkm")
+	k := v + ", obala " + obala
+	s := skupine[k]
+	if s == nil {
+		s = &skupinaObale{voda: v, obala: obala}
+		skupine[k] = s
+	}
+	s.o = append(s.o, o)
+}
+
+// obalaPoddionice je obala kako je upisana: L, D, LD ili prazno kad se ne zna
+func obalaPoddionice(b string) string {
+	if b = strings.ToUpper(strings.TrimSpace(b)); b == "DL" {
+		return "LD"
+	}
+	return b
 }
 
 // obale su obale poddionice: LD je uz obje
 func obale(b string) []string {
-	switch b = strings.ToUpper(strings.TrimSpace(b)); b {
-	case "LD", "DL":
+	switch b = obalaPoddionice(b); b {
+	case "LD":
 		return []string{"L", "D"}
 	case "":
 		return []string{"?"}
@@ -166,9 +194,10 @@ func obale(b string) []string {
 // raspon su km od i do, manji prvi
 func raspon(a, b float64) (float64, float64) { return math.Min(a, b), math.Max(a, b) }
 
-// rupeIPreklopi (a): susjedne poddionice uz istu vodu i obalu
+// rupeIPreklopi (a): susjedne poddionice uz istu vodu i obalu; poddionica
+// uz obje obale je u obje skupine, a isti par se javlja jednom
 func (p *provjeraDionica) rupeIPreklopi(dionice []models.Section) {
-	skupine := map[string][]odsjecak{}
+	skupine := map[string]*skupinaObale{}
 	for _, d := range dionice {
 		for _, dio := range d.Parts {
 			if dio.WatercourseCode == "" || dio.KmFrom == nil || dio.KmTo == nil {
@@ -176,57 +205,52 @@ func (p *provjeraDionica) rupeIPreklopi(dionice []models.Section) {
 				continue
 			}
 			lo, hi := raspon(*dio.KmFrom, *dio.KmTo)
+			o := odsjecak{d: d, dio: dio.Seq, naziv: imePoddionice(d, dio.Seq), lo: lo, hi: hi, obala: obalaPoddionice(dio.Bank)}
 			for _, ob := range obale(dio.Bank) {
-				k := kljucObale(dio.WatercourseCode, dio.StationingKind, ob)
-				skupine[k] = append(skupine[k], odsjecak{d: d, dio: dio.Seq, naziv: imePoddionice(d, dio.Seq), lo: lo, hi: hi})
+				dodajUSkupinu(skupine, dio.WatercourseCode, dio.StationingKind, ob, o)
 			}
 		}
 	}
 	for _, k := range slices.Sorted(maps.Keys(skupine)) {
-		p.slijed(k, skupine[k], nalazRupa, nalazPreklop)
-	}
-}
-
-// preklopiNasipa (a): nasipi uz istu vodu i obalu ne smiju pokrivati iste
-// km; rupe među nasipima su obične (visoka obala), pa se ne javljaju
-func (p *provjeraDionica) preklopiNasipa(dionice []models.Section) {
-	skupine := map[string][]odsjecak{}
-	for _, d := range dionice {
-		for _, dio := range d.Parts {
-			for _, pe := range dio.Embankments {
-				if pe.WaterFrom == nil || pe.WaterTo == nil || dio.WatercourseCode == "" {
-					continue // javlja nasipPoddionice
-				}
-				lo, hi := raspon(*pe.WaterFrom, *pe.WaterTo)
-				for _, ob := range obale(dio.Bank) {
-					k := kljucObale(dio.WatercourseCode, cmp.Or(pe.WaterKind, dio.StationingKind), ob)
-					skupine[k] = append(skupine[k], odsjecak{d: d, dio: dio.Seq, naziv: pe.Name, lo: lo, hi: hi})
-				}
-			}
-		}
-	}
-	for _, k := range slices.Sorted(maps.Keys(skupine)) {
-		p.slijed(k, skupine[k], "", nalazNasipiPreklop)
+		p.slijed(skupine[k], skupine[k].o, nalazRupa, nalazPreklop)
 	}
 }
 
 // slijed redom km traži rupe i preklapanja; prazna vrsta se ne javlja
-func (p *provjeraDionica) slijed(kljuc string, o []odsjecak, rupa, preklop string) {
+func (p *provjeraDionica) slijed(s *skupinaObale, o []odsjecak, rupa, preklop string) {
+	if len(o) < 2 {
+		return
+	}
 	slices.SortStableFunc(o, func(a, b odsjecak) int { return cmp.Compare(a.lo, b.lo) })
 	prethodni := o[0]
 	for _, sljedeci := range o[1:] {
 		razmakM := (sljedeci.lo - prethodni.hi) * 1000
 		switch {
 		case rupa != "" && razmakM > float64(p.tol.Gap):
-			p.nalaz(rupa, sljedeci.d, sljedeci.dio, prethodni.naziv, razmakM, "%s: između %s (do km %s) i %s (od km %s) nije upisano %.0f m",
-				kljuc, prethodni.naziv, km(prethodni.hi), sljedeci.naziv, km(sljedeci.lo), razmakM)
+			p.javiPar(rupa, s, prethodni, sljedeci, razmakM, "između %s (do km %s) i %s (od km %s) nije upisano %.0f m",
+				prethodni.naziv, km(prethodni.hi), sljedeci.naziv, km(sljedeci.lo), razmakM)
 		case -razmakM > float64(p.tol.Gap):
 			zajednoM := (math.Min(prethodni.hi, sljedeci.hi) - sljedeci.lo) * 1000
-			p.nalaz(preklop, sljedeci.d, sljedeci.dio, prethodni.naziv, zajednoM, "%s: %s (km %s–%s) i %s (km %s–%s) preklapaju se %.0f m",
-				kljuc, prethodni.naziv, km(prethodni.lo), km(prethodni.hi), sljedeci.naziv, km(sljedeci.lo), km(sljedeci.hi), zajednoM)
+			p.javiPar(preklop, s, prethodni, sljedeci, zajednoM, "%s (km %s–%s) i %s (km %s–%s) preklapaju se %.0f m",
+				prethodni.naziv, km(prethodni.lo), km(prethodni.hi), sljedeci.naziv, km(sljedeci.lo), km(sljedeci.hi), zajednoM)
 		}
 		if sljedeci.hi > prethodni.hi {
 			prethodni = sljedeci
 		}
 	}
+}
+
+// javiPar javlja rupu ili preklapanje para jednom, i kad je par uz obje
+// obale; obala u opisu je obala obaju, a inače obala skupine
+func (p *provjeraDionica) javiPar(vrsta string, s *skupinaObale, a, b odsjecak, razlikaM float64, opis string, arg ...any) {
+	kljuc := fmt.Sprint(vrsta, "|", a.d.Code, a.dio, a.naziv, "|", b.d.Code, b.dio, b.naziv)
+	if p.javljeno[kljuc] {
+		return
+	}
+	p.javljeno[kljuc] = true
+	obala := s.obala
+	if a.obala == b.obala && a.obala != "" {
+		obala = a.obala
+	}
+	p.nalaz(vrsta, b.d, b.dio, a.naziv, razlikaM, "%s, obala %s: "+opis, append([]any{s.voda, obala}, arg...)...)
 }

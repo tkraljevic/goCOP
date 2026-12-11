@@ -14,7 +14,7 @@ import (
 // kontakti).
 
 // Pojednostavljenje: od ~10 m nadalje, udvostručuje se dok broj točaka ne
-// stane u granicu; najviše ~11 km, dalje crta ne bi imala smisla
+// stane u granicu; najviše 1° (~110 km), pa i vrlo duga crta stane
 const (
 	pocetnaTolerancija = 0.00009 // stupnjeva, ~10 m
 	najvecaTolerancija = 1.0     // ~110 km: i vrlo duga crta stane u max_points

@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	geom "gocop/internal/geometrija"
-	"gocop/internal/hydro"
 	"gocop/internal/models"
 )
 
@@ -204,52 +203,4 @@ func (p *provjeraDionica) kmPoNasipu(dio models.SectionPart, naziv string, x [2]
 		}
 	}
 	return 0, false
-}
-
-// letvaPoddionice (d): letva daleko od crte vode i njezin rkm prema
-// upisanoj stacionaži; letva više poddionica provjerava se jednom
-func (p *provjeraDionica) letvaPoddionice(d models.Section, dio models.SectionPart, id string) {
-	st, ok := p.letve[id]
-	if !ok || p.provjerenaLetva(id) {
-		return
-	}
-	if st.Latitude == nil || st.Longitude == nil {
-		p.nijeProvjereno("letva nema koordinate", st.Name)
-		return
-	}
-	p.prov.Stations++
-	t := p.tok(cmp.Or(st.WatercourseCode, dio.WatercourseCode))
-	naKarti, odM, naKm := t.rkm([2]float64{*st.Longitude, *st.Latitude})
-	if !t.imaCrtu {
-		p.nijeProvjereno(t.razlog(), st.Name)
-		return
-	}
-	if odM > float64(p.tol.Station) {
-		p.nalaz(nalazLetvaDaleko, d, dio.Seq, st.Name, odM, "letva je %.0f m od crte vode", odM)
-	}
-	p.kmLetve(d, dio.Seq, st, naKarti, naKm)
-}
-
-// provjerenaLetva: letva je već provjerena uz drugu poddionicu
-func (p *provjeraDionica) provjerenaLetva(id string) bool {
-	if p.vidjeneLetve[id] {
-		return true
-	}
-	p.vidjeneLetve[id] = true
-	return false
-}
-
-// kmLetve (d): rkm letve na karti prema upisanoj stacionaži
-func (p *provjeraDionica) kmLetve(d models.Section, dio int, st models.Station, naKarti float64, naKm bool) {
-	upisano, ok := hydro.RijecniKm(st.Stationing)
-	switch {
-	case !ok:
-		p.nijeProvjereno("letva nema stacionažu u rkm", st.Name)
-	case !naKm:
-		p.nijeProvjereno("letva je izvan km ucrtanih na vodi", st.Name)
-	default:
-		if razlikaM := math.Abs(naKarti-upisano) * 1000; razlikaM > float64(p.tol.OffLine) {
-			p.nalaz(nalazLetvaKm, d, dio, st.Name, razlikaM, "letva je na karti na rkm %s, a upisana je na rkm %s", km(naKarti), km(upisano))
-		}
-	}
 }
