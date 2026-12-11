@@ -22,11 +22,11 @@ const (
 	razlogSporednogPara = "glavni i sekundarni/obuhvatni nasip smiju se preklapati"
 )
 
-// Obala u nazivu nasipa: „l.o.”, „lijeva obala”, „lijevoobalni” i isto
-// za desnu
+// Obala u nazivu nasipa: „l.o.”, „lijeva obala”, „Lijevi nasip”,
+// „lijevoobalni” i isto za desnu
 var (
-	lijevaObala = regexp.MustCompile(`(?i)(^|[^\p{L}])l\.\s*o\.|lijev\p{L}*\s*obal`)
-	desnaObala  = regexp.MustCompile(`(?i)(^|[^\p{L}])d\.\s*o\.|desn\p{L}*\s*obal`)
+	lijevaObala = regexp.MustCompile(`(?i)(^|[^\p{L}])(l\.\s*o\.|lijev\p{L}*)`)
+	desnaObala  = regexp.MustCompile(`(?i)(^|[^\p{L}])(d\.\s*o\.|desn\p{L}*)`)
 )
 
 // sporedniNasipi su dijelovi naziva po kojima se prepozna nasip koji se

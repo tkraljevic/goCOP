@@ -361,32 +361,40 @@ func TestCheckSectionsObalaNasipa(t *testing.T) {
 		t.Errorf("sporedni: %+v", n)
 	}
 	for ime, ob := range map[string]string{"Nasip L. O. Drava": "L", "desnoobalni nasip": "D", "Desna obala": "D",
-		"nasip": "", "l.o. i d.o.": "", "Prod.o.": ""} {
+		"nasip": "", "l.o. i d.o.": "", "Prod.o.": "", "Lijevi nasip Drave": "L", "Desni nasip": "D"} {
 		if g := obalaIzNaziva(ime); g != ob {
 			t.Errorf("obala %q: %q", ime, g)
 		}
 	}
 }
 
-// Sve letve Ravne su na karti 2 km uzvodnije: jedan nalaz za vodu, a
-// letva samo kad odstupa od ostalih
-func TestCheckSectionsKalibracijaLetava(t *testing.T) {
-	iz, _ := okolinaProvjereDionica()
+// letveRavne su letve na Ravnoj: na karti na km naKarti, upisane na km upisano
+func letveRavne(naKarti, upisano []float64) ([]models.Station, []string) {
 	var letve []models.Station
 	var ids []string
-	for i, upisano := range []float64{1, 3, 5, 7, 12.2} {
-		naKarti := []float64{3, 5, 7, 9, 15}[i]
+	for i := range naKarti {
 		id := uuid.New()
 		ids = append(ids, id.String())
 		letve = append(letve, models.Station{ID: id, Name: fmt.Sprintf("Letva %d", i+1), WatercourseCode: "p-ravna",
-			Stationing: "rkm " + models.FormatStationing(upisano), Latitude: new(45.0005), Longitude: new(lonRavne(naKarti))})
+			Stationing: "rkm " + models.FormatStationing(upisano[i]), Latitude: new(45.0005), Longitude: new(lonRavne(naKarti[i]))})
 	}
+	return letve, ids
+}
+
+// Letve Ravne su na karti 2 km uzvodnije: jedan nalaz za vodu, a letva
+// samo kad odstupa i od upisa i od ostalih; letva koja se slaže s kartom
+// ne izlazi, a medijan se računa od svih letava vode u registru
+func TestCheckSectionsKalibracijaLetava(t *testing.T) {
+	iz, _ := okolinaProvjereDionica()
+	letve, ids := letveRavne([]float64{3, 5, 7, 9, 15, 17}, []float64{1, 3, 5, 7, 12.2, 17})
 	iz.Letve = lazneLetve{postaje: letve}
+	// u opsegu su samo letve 5 i 6; ostale su u registru
 	iz.Dionice = lazniRegistri{dionice: []models.Section{{Code: "P.93.1", AreaID: 93, Parts: []models.SectionPart{
-		{Seq: 1, WatercourseCode: "p-ravna", KmFrom: new(0.0), KmTo: new(20.0), Bank: "L", StationIDs: ids}}}}}
+		{Seq: 1, WatercourseCode: "p-ravna", KmFrom: new(0.0), KmTo: new(20.0), Bank: "L", StationIDs: ids[4:]}}}}}
 	out := provjeriDionice(t, iz, `{"area":93}`)
-	if out.Total != 2 || out.Findings[0].Kind != nalazKalibracija || out.Findings[0].Name != "p-ravna" ||
-		out.Findings[0].DiffM < 1990 || out.Findings[0].DiffM > 2010 || !strings.Contains(out.Findings[0].Detail, "2,0 km uzvodnije") {
+	if out.Total != 2 || out.Findings[0].Kind != nalazKalibracija || out.Findings[0].Name != "Ravna" ||
+		out.Findings[0].DiffM < 1990 || out.Findings[0].DiffM > 2010 ||
+		!strings.Contains(out.Findings[0].Detail, "medijan 2,0 km uzvodnije (6 letava, razlike karta − upis od 0,0 do 2,8 km)") {
 		t.Fatalf("nalazi: %+v", out.Findings)
 	}
 	if n := out.Findings[1]; n.Kind != nalazLetvaKm || n.Name != "Letva 5" || n.DiffM < 790 || n.DiffM > 810 {
@@ -395,11 +403,20 @@ func TestCheckSectionsKalibracijaLetava(t *testing.T) {
 	if out := provjeriDionice(t, iz, `{"area":93,"station_km_m":3000}`); out.Total != 0 || out.Tolerances.StationKm != 3000 {
 		t.Errorf("uz station_km_m 3000: %+v", out.Findings)
 	}
-	p := &provjeraDionica{tol: TolerancijeJa{StationKm: 500}, kmLetava: map[string][]kmLetve{"p-ravna": {{naKarti: 1, upisano: 3}}}}
-	if p.usporediKmLetava(); len(p.nalazi) != 1 || !strings.Contains(p.nalazi[0].Detail, "2,0 km nizvodnije") {
-		t.Errorf("nizvodno: %+v", p.nalazi)
+	if smjerPomaka(-1.215) != "1,2 km nizvodnije" || medijan([]float64{-2, -1, 1, 2}) != 0 || medijan([]float64{1, 2, 3}) != 2 {
+		t.Errorf("smjer %q", smjerPomaka(-1.215))
 	}
-	if m := medijanPomaka([]kmLetve{{naKarti: 1}, {naKarti: 2}, {upisano: 1}, {upisano: 2}}); m != 0 {
-		t.Errorf("medijan parnog broja: %v", m)
+}
+
+// Dvije letve na vodi: nema pomaka vode, letva se javlja po svojoj razlici
+func TestCheckSectionsDvijeLetve(t *testing.T) {
+	iz, _ := okolinaProvjereDionica()
+	letve, ids := letveRavne([]float64{3, 5}, []float64{1, 4.9})
+	iz.Letve = lazneLetve{postaje: letve}
+	iz.Dionice = lazniRegistri{dionice: []models.Section{{Code: "P.93.1", AreaID: 93, Parts: []models.SectionPart{
+		{Seq: 1, WatercourseCode: "p-ravna", KmFrom: new(0.0), KmTo: new(20.0), Bank: "L", StationIDs: ids}}}}}
+	out := provjeriDionice(t, iz, `{"area":93}`)
+	if out.Total != 1 || out.ByKind[nalazLetvaKm] != 1 || out.Findings[0].Name != "Letva 1" || out.Findings[0].DiffM < 1990 {
+		t.Errorf("nalazi: %+v", out.Findings)
 	}
 }

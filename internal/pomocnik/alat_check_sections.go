@@ -47,8 +47,9 @@ const (
 // napomenaProvjere ide uz svaki odgovor
 const napomenaProvjere = "Nalazi su samo za pregled; ništa nije ispravljeno. Rupa između dionica može biti namjerna " +
 	"(visoka obala bez nasipa). Letva se mjeri od crte vode s većom tolerancijom (station_m), jer je crta po sredini " +
-	"toka, a letva na obali, a Dunav je širok do oko 800 m. Km letve na karti dolazi iz rkm točaka na crti vode: kad su sve " +
-	"letve jedne vode pomaknute za isto, javlja se jedan nalaz rkm_calibration, a letva samo kad odstupa od ostalih."
+	"toka, a letva na obali, a Dunav je širok do oko 800 m. Km letve na karti dolazi iz rkm točaka na crti vode: kad je " +
+	"medijan razlike karta − upis svih letava jedne vode (barem tri) velik, javlja se jedan nalaz rkm_calibration, a letva " +
+	"samo kad i njezina razlika i razlika bez medijana prelaze station_km_m."
 
 // ProvjeraDionicaJa je odgovor alata check_sections
 type ProvjeraDionicaJa struct {
@@ -123,7 +124,7 @@ func alatCheckSections(iz IzvoriRegistara) Alat {
 			`"off_line_m":{"type":"integer","minimum":1,"maximum":5000,"description":"objekt od svoje crte i razlika km objekta (zadano 100 m)"},` +
 			`"end_m":{"type":"integer","minimum":1,"maximum":5000,"description":"kraj i duljina nasipa prema upisanom km (zadano 200 m)"},` +
 			`"station_m":{"type":"integer","minimum":1,"maximum":5000,"description":"letva od crte vode (zadano 500 m: crta je po sredini rijeke, letva na obali)"},` +
-			`"station_km_m":{"type":"integer","minimum":1,"maximum":5000,"description":"pomak km letava jedne vode i letva prema ostalim letvama te vode (zadano 500 m)"}},` +
+			`"station_km_m":{"type":"integer","minimum":1,"maximum":5000,"description":"razlika km letve prema upisu, i bez medijana letava te vode (zadano 500 m)"}},` +
 			`"additionalProperties":false}`),
 		Izvedi: iz.checkSections,
 	}

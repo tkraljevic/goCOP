@@ -14,6 +14,7 @@ type tokVode struct {
 	linija   [][2]float64
 	k        geom.Kalibracija
 	min, max float64
+	ime      string // naziv vode iz registra
 }
 
 // citajTok čita tok iz geometrije vode; prazna ili pokvarena geometrija

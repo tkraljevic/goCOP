@@ -23,10 +23,12 @@ Provjerava:
 - objekte i letve daleko od crte vode ili nasipa, i njihov km na karti
   prema upisanom.
 
-Km letve na karti dolazi iz točaka rkm na crti vode. Kad su sve letve
-jedne vode pomaknute za isto, dolazi jedan nalaz `rkm_calibration` za
-vodu: vjerojatno su krive točke rkm, a ne letve. Letva tada dolazi samo
-kad odstupa od ostalih letava te vode.
+Km letve na karti dolazi iz točaka rkm na crti vode. Kad voda ima barem
+tri letve i medijan njihove razlike karta − upis je velik, dolazi jedan
+nalaz `rkm_calibration` za vodu, s medijanom i rasponom razlika:
+vjerojatno su krive točke rkm, a ne letve. Medijan se računa od svih
+letava te vode, ne samo onih u području. Letva dolazi samo kad i njezina
+razlika i razlika bez medijana prelaze `station_km_m`.
 
 Tolerancije su u metrima: `gap_m` (zadano 50), `off_line_m` (zadano 100),
 `end_m` (zadano 200), `station_m` za letvu od crte vode (zadano 500) i

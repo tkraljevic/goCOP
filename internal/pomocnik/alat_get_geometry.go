@@ -284,6 +284,7 @@ func (iz IzvoriRegistara) tokPoddionice(ctx context.Context, kod string, tokovi 
 	switch {
 	case err == nil:
 		t = citajTok(v.Geometry)
+		t.ime = v.Name
 	case !errors.As(err, &gu):
 		return tokVode{}, err
 	}

@@ -501,9 +501,11 @@ područje ili jednu dionicu.
 - **Što vraća:** najviše 40 neslaganja, najveća prva, s razlikom u
   metrima: rupe i preklapanja poddionica uz istu obalu, nasipe koji se
   preklapaju ili izlaze iz poddionice, krajeve i duljine nasipa, objekte i
-  letve daleko od crte ili s drukčijim km. Kad su sve letve jedne vode na
-  karti pomaknute za isto, dolazi jedan nalaz `rkm_calibration` za vodu, a
-  letva samo kad odstupa od ostalih. Uz to piše koliko ih je još i što se
+  letve daleko od crte ili s drukčijim km. Kad voda ima barem tri letve
+  i medijan njihove razlike karta − upis prelazi `station_km_m`, dolazi
+  jedan nalaz `rkm_calibration` za vodu, s medijanom i rasponom. Letva
+  tada dolazi samo kad i njezina razlika i razlika bez medijana prelaze
+  `station_km_m`. Uz to piše koliko ih je još i što se
   nije dalo provjeriti.
 - **Pazi:** ništa ne ispravlja. Rupa između dionica može biti namjerna,
   uz visoku obalu. Letva ima veću toleranciju jer crta vode ide sredinom
