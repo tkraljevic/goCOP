@@ -198,10 +198,21 @@ func razlogKoda(kod razmjena.KodRazloga) string {
 
 // PratiNovosti: ono što ovaj program u knjizi ne razumije (nepoznat zapis,
 // novija shema) ide u dnevnik i u zapis odbijenog
-func (s *Service) PratiNovosti(r *ledger.Recorder) { r.NaNovost(s.novost) }
+func (s *Service) PratiNovosti(r *ledger.Recorder) {
+	r.NaNovost(pracenjeNovosti{s, r}.novost)
+}
 
-func (s *Service) novost(n ledger.Novost) {
-	log.Printf("razmjena: %s — nadogradi goCOP", n)
+// pracenjeNovosti javlja novost knjige r s imenom aplikacije te knjige
+type pracenjeNovosti struct {
+	s *Service
+	r *ledger.Recorder
+}
+
+func (p pracenjeNovosti) novost(n ledger.Novost) { p.s.novost(n, p.r.ImeAplikacije()) }
+
+// novost zapiše novost u dnevnik, s imenom aplikacije koju treba nadograditi
+func (s *Service) novost(n ledger.Novost, program string) {
+	log.Printf("razmjena: %s — nadogradi %s", n, program)
 	razlog := RazlogNovijaShema
 	if n.Nepoznat {
 		razlog = RazlogNepoznatZapis

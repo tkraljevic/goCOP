@@ -280,12 +280,23 @@ func (r *razgovorSCvorom) razmijeni(kind string, moja, njihova any) error {
 // granice: obje strane kažu dokle znaju, a uz zajedničke oznake odmah zatim
 // i dokle su odbile poslano i što traže (nakonGranica). Tuđa granica
 // dekodira se ravno u theirs, pa i djelomično dekodirana ide u bilješku o
-// razmjeni. Uz nju ide otisak stanja obiju strana (napredak.go).
-func (r *razgovorSCvorom) granice() error {
-	if err := r.razmijeni(kindFrontier, r.moja, &r.theirs); err != nil {
+// razmjeni. Granicu s pravilima koja Pretplate ne znaju pročitati čvor
+// odbije odmah po primitku, pa je pozvani i ne odgovori svojom. Uz nju ide
+// otisak stanja obiju strana (napredak.go).
+func (r *razgovorSCvorom) granice(ctx context.Context) error {
+	err := r.redom(
+		func() error { return r.posalji(kindFrontier, r.moja) },
+		func() error {
+			if err := r.ocekuj(kindFrontier, &r.theirs); err != nil {
+				return err
+			}
+			return r.s.provjeriPravila(ctx, r.theirs.Wants)
+		},
+	)
+	if err != nil {
 		return err
 	}
-	err := r.nakonGranica()
+	err = r.nakonGranica()
 	r.theirs.otisak = r.otisakStanja()
 	return err
 }

@@ -24,7 +24,7 @@ func StanjeOgradePovijesti() (narastaj uint64, rub time.Time) {
 	return p.narastaj, rub
 }
 
-// PraviloCuvanjaOcitanja je, za razmjenu (peers.Service.PraviloOcitanja),
+// PraviloCuvanjaOcitanja je, za razmjenu (pravilocuvanja.Novo),
 // pravilo po kojem KeepVersion odbija: koliko mjeseci tuđih očitanja čvor
 // prima (0: sva) i letve koje prati u cijelosti, poredane. Razmjena ga
 // sprema uz zapis rupa i po njemu, i nakon ponovnog pokretanja, vidi da je

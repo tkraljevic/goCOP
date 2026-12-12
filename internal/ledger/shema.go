@@ -124,11 +124,17 @@ func poznatEntitet(entity string) bool {
 type NovijaShemaError struct {
 	Entity, EntityID string
 	Shema, Lokalna   int
+	// Program je ime aplikacije koju treba nadograditi (Recorder.ImeAplikacije)
+	Program string
 }
 
 func (e *NovijaShemaError) Error() string {
-	return fmt.Sprintf("zapis %s/%s izmijenio je noviji program (shema %d, ovaj program zna %d) — nadogradi goCOP prije uređivanja",
-		e.Entity, e.EntityID, e.Shema, e.Lokalna)
+	program := e.Program
+	if program == "" {
+		program = "program"
+	}
+	return fmt.Sprintf("zapis %s/%s izmijenio je noviji program (shema %d, ovaj program zna %d) — nadogradi %s prije uređivanja",
+		e.Entity, e.EntityID, e.Shema, e.Lokalna, program)
 }
 
 // Is omogućuje errors.Is(err, ErrNovijaShema)

@@ -74,8 +74,8 @@ func TestJeTailscaleAdresa(t *testing.T) {
 		"[fd7a:115c:a1e0::5]:4710":             true,
 		"fd7a:115c:a1e0::5":                    true,
 		"[fd7a:115c:a1e0::5%utun4]:1":          true,
-		"https://100.112.136.99":               true,
-		"https://100.112.136.99:8443":          true,
+		"https://100.64.12.35":                 true,
+		"https://100.64.12.35:8443":            true,
 		"wss://[fd7a:115c:a1e0::9]":            true,
 		"cop-osijek-ured.tail1a2b.ts.net:4710": true,
 		"https://Ured.Tail1A2B.TS.NET":         true,
@@ -118,7 +118,7 @@ func TestTailscaleAdreseNeIduUZapisCvora(t *testing.T) {
 	s := rubniCvor(t, "cop-osijek")
 	p := Peer{NodeID: "ured-vukovar", Name: "Ured Vukovar", PublicKey: javniKljuc(t), Addresses: []string{
 		"192.168.24.70:4710", "100.101.102.103:4710", "100.101.102.103", "[fd7a:115c:a1e0::5]:4710",
-		"https://100.112.136.99", "ured.tail1a2b.ts.net:4710", "https://cop.primjer.hr"}}
+		"https://100.64.12.35", "ured.tail1a2b.ts.net:4710", "https://cop.primjer.hr"}}
 	if err := s.SavePeer(ctxRub, p); err != nil {
 		t.Fatal(err)
 	}
@@ -165,7 +165,7 @@ func TestRucnaTailscaleAdresaSeOdbija(t *testing.T) {
 	if err := s.SavePeer(ctxRub, Peer{NodeID: "ured-vukovar", Name: "Ured Vukovar", PublicKey: javniKljuc(t), Addresses: []string{"192.168.24.70:4720"}}); err != nil {
 		t.Fatal(err)
 	}
-	for _, a := range []string{"100.112.136.99", "100.112.136.99:4710", "https://100.112.136.99", "fd7a:115c:a1e0::5", "ured.tail1a2b.ts.net"} {
+	for _, a := range []string{"100.64.12.35", "100.64.12.35:4710", "https://100.64.12.35", "fd7a:115c:a1e0::5", "ured.tail1a2b.ts.net"} {
 		if _, err := s.PublicAddress(ctxRub, "ured-vukovar", a, ""); err == nil || !strings.Contains(err.Error(), "Tailscale adresa se ne upisuje") {
 			t.Errorf("%s: %v", a, err)
 		}
