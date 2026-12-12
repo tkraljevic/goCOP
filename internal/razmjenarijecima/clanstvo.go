@@ -1,39 +1,45 @@
 package razmjenarijecima
 
 import (
+	"fmt"
 	"time"
 
 	"gocop/internal/models"
 	"gocop/internal/peers"
 )
 
+// recenicaNevazenja su rečenice razloga bez datuma
+var recenicaNevazenja = map[peers.ZastoNevazi]string{
+	peers.NevaziBezMreze:        "čvor nije ni u jednoj mreži",
+	peers.NevaziNeispravanKljuc: "neispravan ključ",
+	peers.NevaziBezClanstva:     "na ovom računalu nema njegovog valjanog članstva",
+	peers.NevaziBezPotvrde:      "nema potvrde članstva",
+}
+
+// recenicaSDatumom su rečenice razloga u koje ide datum (Do)
+var recenicaSDatumom = map[peers.ZastoNevazi]string{
+	peers.NevaziIstekloKljucMreze: "članstvo je isteklo %s i pričuva je prošla; ovo računalo drži ključ mreže, pa ga obnovi gumbom Obnovi članstvo",
+	peers.NevaziIsteklo:           "članstvo je isteklo %s i pričuva je prošla; računalo treba ponovno primiti u mrežu",
+	peers.NevaziOvlastPrije:       "ovlast vrijedi tek od %s",
+	peers.NevaziOvlastIstekla:     "ovlast je istekla %s",
+}
+
 // Nevazenje je rečenica zašto članstvo ili ovlast za primanje ne vrijedi;
 // "" kad vrijedi
 func Nevazenje(n peers.Nevazenje) string {
-	switch n.ZastoNevazi {
-	case peers.NevaziBezMreze:
-		return "čvor nije ni u jednoj mreži"
-	case peers.NevaziNeispravanKljuc:
-		return "neispravan ključ"
-	case peers.NevaziProvjera:
-		if n.Uzrok == nil {
-			return "članstvo ne vrijedi"
-		}
-		return n.Uzrok.Error()
-	case peers.NevaziIstekloKljucMreze:
-		return "članstvo je isteklo " + datumClanstva(n.Do) + " i pričuva je prošla; ovo računalo drži ključ mreže, pa ga obnovi gumbom Obnovi članstvo"
-	case peers.NevaziIsteklo:
-		return "članstvo je isteklo " + datumClanstva(n.Do) + " i pričuva je prošla; računalo treba ponovno primiti u mrežu"
-	case peers.NevaziBezClanstva:
-		return "na ovom računalu nema njegovog valjanog članstva"
-	case peers.NevaziBezPotvrde:
-		return "nema potvrde članstva"
-	case peers.NevaziOvlastPrije:
-		return "ovlast vrijedi tek od " + datumClanstva(n.Do)
-	case peers.NevaziOvlastIstekla:
-		return "ovlast je istekla " + datumClanstva(n.Do)
+	if r, ima := recenicaNevazenja[n.ZastoNevazi]; ima {
+		return r
 	}
-	return ""
+	if r, ima := recenicaSDatumom[n.ZastoNevazi]; ima {
+		return fmt.Sprintf(r, datumClanstva(n.Do))
+	}
+	if n.ZastoNevazi != peers.NevaziProvjera {
+		return ""
+	}
+	if n.Uzrok == nil {
+		return "članstvo ne vrijedi"
+	}
+	return n.Uzrok.Error()
 }
 
 // Clanovi upisuje u popis članova rečenice zašto članstvo ili ovlast ne
