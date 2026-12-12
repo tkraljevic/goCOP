@@ -648,6 +648,8 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	}
 	// odmah, prije svakog puta do osnivanja mreže i primanja u nju
 	postaviPrimanjeUMrezu(peersService)
+	// pretplate računala: bez njih razmjena traži samo zajednički kanal
+	pretplateRacunala := postaviPretplate(peersService, database)
 	// koraci brisanja kanala: bez njih se na Pretplatama nijedan kanal ne
 	// da obrisati
 	if err := prijaviBrisanje(peersService); err != nil {
@@ -830,6 +832,7 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	mjerilo.korak("web poslužitelj")
 	server.SetDatabase(database, *dbPath)
 	server.SetObracun(obracunService)
+	server.SetPretplate(pretplateRacunala)
 	izvjescaService.SetSektorska(repository.NewSektorskaIzvjescaRepository(database, recorder))
 	server.SetIzvjesca(izvjescaService)
 	server.SetMts(mtsService)

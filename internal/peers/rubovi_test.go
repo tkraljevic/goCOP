@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"gocop/internal/pretplate"
 	"os"
 	"path/filepath"
 	"strings"
@@ -41,7 +42,14 @@ func rubniCvor(t *testing.T, id string) *Service {
 	if err != nil {
 		t.Fatal(err)
 	}
+	s.PostaviPretplate(pretplateNa(s))
 	return s
+}
+
+// pretplateNa su goCOP-ove pretplate čvora nad njegovom bazom, kakve mu
+// program postavi (cmd/gocop, postaviPretplate)
+func pretplateNa(s *Service) *pretplate.Tablica {
+	return pretplate.NovaTablica(s.db, s.PretplatePromijenjene)
 }
 
 func rubnaMreza(t *testing.T, id string) *Service {

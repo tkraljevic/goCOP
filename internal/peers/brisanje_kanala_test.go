@@ -7,6 +7,7 @@ package peers
 // donijela.
 
 import (
+	"gocop/internal/pretplate"
 	"strings"
 	"testing"
 
@@ -108,7 +109,7 @@ func TestBrisanjeNezeljenihKanala(t *testing.T) {
 	for _, k := range []string{"ocitanja/16/2026", "ocitanja/3/2026", "ocitanja/16/2025"} {
 		tudjaVerzija(t, s, k, "probni", "r-"+k)
 	}
-	if _, err := s.AddSubscription(ctxRub, Subscription{Kind: "ocitanja", AreaID: 16, YearFrom: 2026}); err != nil {
+	if _, err := pretplateNa(s).AddSubscription(ctxRub, pretplate.Subscription{Kind: "ocitanja", AreaID: 16, YearFrom: 2026}); err != nil {
 		t.Fatal(err)
 	}
 	za, err := s.ChannelsFor(ctxRub, "ocitanja", 16, 0)

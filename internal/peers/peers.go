@@ -321,7 +321,7 @@ type Service struct {
 	rupeMijenja atomic.Uint64
 	pravilo     PraviloPrihvata
 	// pretplate tumače pravila pretplate (PostaviPretplate,
-	// pretplate_pitanja.go); nil je zadana izvedba
+	// pretplate_pitanja.go); nil: bez vlastitih pravila, tuđa samo zajednički kanal
 	pretplate Pretplate
 
 	// protokolMreze je [sync] protokol (PostaviProtokol); nil je Protocol

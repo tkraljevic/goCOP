@@ -6,6 +6,8 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+
+	"gocop/internal/pretplate"
 )
 
 // Poruka nakon dodane pretplate opisuje pravilo kako je upisano. Pravilo
@@ -13,7 +15,9 @@ import (
 // razinu (Odluke (13. 10. 2026.)), pa poruka ne kaže „samo kazalo” ni kad je
 // to izabrano u obrascu.
 func TestDodanaPretplataNaArhivuBezRazine(t *testing.T) {
-	h := &SubscriptionsHandler{peers: svjeziCvorZaWeb(t, "laptop-baranja")}
+	cvor, baza := cvorIBazaZaWeb(t, "laptop-baranja")
+	tablica := pretplate.NovaTablica(baza, cvor.PretplatePromijenjene)
+	h := &SubscriptionsHandler{peers: cvor, pretplate: func() *pretplate.Tablica { return tablica }}
 	posalji := func(obrazac url.Values) url.Values {
 		t.Helper()
 		r := httptest.NewRequest(http.MethodPost, "/pretplate/dodaj", strings.NewReader(obrazac.Encode()))

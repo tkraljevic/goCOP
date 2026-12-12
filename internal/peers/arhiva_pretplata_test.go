@@ -7,12 +7,12 @@ package peers_test
 
 import (
 	"context"
+	"gocop/internal/pretplate"
 	"path/filepath"
 	"testing"
 	"time"
 
 	"gocop/internal/ledger"
-	"gocop/internal/peers"
 	"gocop/internal/sadrzaj"
 )
 
@@ -92,7 +92,7 @@ func TestPaketArhiveStizeUzPraviloSveVrste(t *testing.T) {
 		"arhiva/3/0":  []byte("izmišljeni paket letve Drugovo, cijela povijest"),
 	})
 	laptop := u.laptop
-	if _, err := laptop.svc.AddSubscription(ctx, peers.Subscription{AreaID: 16, YearFrom: 2025, YearTo: 2026}); err != nil {
+	if _, err := pretplateNa(laptop).AddSubscription(ctx, pretplate.Subscription{AreaID: 16, YearFrom: 2025, YearTo: 2026}); err != nil {
 		t.Fatal(err)
 	}
 	if !laptop.svc.ZeliSadrzaj(ctx, "arhiva/16/0", vrstaPaketaArhive) {
@@ -143,7 +143,7 @@ func TestCijelaArhivaUzSveVrsteZaSvaPodrucja(t *testing.T) {
 		"arhiva/3/0":  []byte("izmišljeni paket letve Drugovo"),
 		"arhiva/0/0":  []byte("izmišljeni paket strane letve Prekogranično"),
 	})
-	if _, err := u.laptop.svc.AddSubscription(ctx, peers.Subscription{YearFrom: 2025, Razina: peers.RazinaPregled}); err != nil {
+	if _, err := pretplateNa(u.laptop).AddSubscription(ctx, pretplate.Subscription{YearFrom: 2025, Razina: pretplate.RazinaPregled}); err != nil {
 		t.Fatal(err)
 	}
 	u.razmijeni(t, ctx)

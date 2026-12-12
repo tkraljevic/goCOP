@@ -6,6 +6,7 @@ package peers
 
 import (
 	"context"
+	"gocop/internal/pretplate"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -431,7 +432,7 @@ func TestNedostajeDulje(t *testing.T) {
 	}
 	// kanal koji čvor ne prati ne traži se, pa se ni ne broji
 	s.SetWantsAll(false)
-	if _, err := s.AddSubscription(ctxRub, Subscription{Kind: "ocitanja", AreaID: 16}); err != nil {
+	if _, err := pretplateNa(s).AddSubscription(ctxRub, pretplate.Subscription{Kind: "ocitanja", AreaID: 16}); err != nil {
 		t.Fatal(err)
 	}
 	if got := s.NedostajeDulje(ctxRub); len(got) != 1 || !strings.HasPrefix(got[0], "Od računala Uredsko računalo") {

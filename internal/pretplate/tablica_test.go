@@ -1,17 +1,46 @@
-package peers
+package pretplate
 
-// Pretplate na jednom čvoru, bez mreže: upis pravila u bazu i što se ne
-// može upisati. Opis pravila i koji kanal pokriva su u paketu pretplate,
-// a brisanje kanala u brisanje_kanala_test.go.
+// Tablica pretplata na jednom računalu, bez mreže: upis pravila u bazu i
+// što se ne može upisati. Opis pravila i koji kanal pokriva su u
+// pretplate_test.go, a brisanje kanala u peers.
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"fmt"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"gocop/internal/db"
 	"gocop/internal/ledger"
 )
+
+var ctxRub = context.Background()
+
+// probnaTablica su pretplate nad praznom bazom iz predloška
+func probnaTablica(t *testing.T) *Tablica {
+	t.Helper()
+	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "gocop.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { baza.Close() })
+	return NovaTablica(baza, nil)
+}
+
+var brojKvarova int
+
+// kvarUpisa: okidač koji odbije upis u tablicu
+func kvarUpisa(t *testing.T, baza *sql.DB, dogadjaj, tablica string) {
+	t.Helper()
+	brojKvarova++
+	q := fmt.Sprintf(`CREATE TRIGGER kvar_%d BEFORE %s ON %s BEGIN SELECT RAISE(ABORT, 'namjerni kvar'); END`, brojKvarova, dogadjaj, tablica)
+	if _, err := baza.Exec(q); err != nil {
+		t.Fatal(err)
+	}
+}
 
 // Stranica pretplata nudi arhivu vodostaja kao vrstu: pravilo se upisuje i
 // čita kao „arhiva vodostaja … cijela povijest”. Razina sadržaja za paket ne
@@ -20,7 +49,7 @@ import (
 // pamti, pa se ista arhiva s godinom i bez nje ne dodaje dvaput, a godine
 // obrnutim redom za arhivu nisu greška.
 func TestPretplataNaArhivuSeUpisuje(t *testing.T) {
-	s := rubniCvor(t, "laptop-baranja")
+	s := probnaTablica(t)
 	r, err := s.AddSubscription(ctxRub, Subscription{Kind: ledger.ChannelArhiva, AreaID: 16, YearFrom: 2026, Razina: RazinaKazalo, DrziDana: 30})
 	if err != nil {
 		t.Fatalf("pretplata na arhivu: %v", err)
@@ -40,10 +69,13 @@ func TestPretplataNaArhivuSeUpisuje(t *testing.T) {
 	if _, err := s.AddSubscription(ctxRub, Subscription{Kind: ledger.ChannelArhiva, Razina: "puno"}); err == nil {
 		t.Error("pravilo samo za arhivu s nepoznatom razinom je upisano")
 	}
-	w, err := s.CurrentWants(ctxRub)
-	prati := s.pratiKanal(ctxRub, w)
+	pravila, err := s.Pravila(ctxRub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prati, err := s.Prati(ctxRub, pravila)
 	if err != nil || !prati("arhiva/16/0") || prati("ocitanja/16/2026") {
-		t.Errorf("pretplata na arhivu pokriva krivo: %+v %v", w, err)
+		t.Errorf("pretplata na arhivu pokriva krivo: %s %v", pravila, err)
 	}
 }
 
@@ -51,7 +83,7 @@ func TestPretplataNaArhivuSeUpisuje(t *testing.T) {
 // ne upisuje se; ostalo se svede na zapisani oblik (razina "sve", sektor
 // velikim slovima, negativan rok je trajno).
 func TestPretplataSeUpisujeSvedena(t *testing.T) {
-	s := rubniCvor(t, "laptop-baranja")
+	s := probnaTablica(t)
 	// poruka ide korisniku na stranici pretplata, pa je cijela rečenica
 	for ime, p := range map[string]struct {
 		r      Subscription
@@ -102,13 +134,15 @@ func TestPretplataSeUpisujeSvedena(t *testing.T) {
 	if l, _ := s.ListSubscriptions(ctxRub); len(l) != 3 {
 		t.Errorf("pretplate nakon dvostrukog: %+v", l)
 	}
-	kvarUpisa(t, s, "INSERT", "subscriptions", "")
+	kvarUpisa(t, s.db, "INSERT", "subscriptions")
 	if _, err := s.AddSubscription(ctxRub, Subscription{Kind: "prijave"}); err == nil || !strings.Contains(err.Error(), "upis pretplate") {
 		t.Errorf("upis koji padne: %v", err)
 	}
 
 	// pravilo koje se ne može pročitati (stupac bez vrijednosti): popis javlja grešku
-	pokvariTablicu(t, s, "subscriptions")
+	if _, err := s.db.Exec(`DROP TABLE subscriptions`); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := s.AddSubscription(ctxRub, Subscription{Kind: "prijave"}); err == nil || !strings.Contains(err.Error(), "upis pretplate") {
 		t.Errorf("upis bez tablice: %v", err)
 	}
@@ -128,7 +162,7 @@ func TestPretplataSeUpisujeSvedena(t *testing.T) {
 // Kad se područja ne mogu pročitati, sektor nije poznat ni za jedno
 // područje: pravilo po sektoru tada ne pokriva ništa.
 func TestSektorBezUstroja(t *testing.T) {
-	s := rubniCvor(t, "laptop-baranja")
+	s := probnaTablica(t)
 	if _, err := s.db.Exec(`INSERT INTO sectors (id, name, vgo_name, center_cop) VALUES ('P', 'Primjer', 'VGO Primjer', 'COP Primjer')`); err != nil {
 		t.Fatal(err)
 	}
