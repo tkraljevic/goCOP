@@ -166,8 +166,8 @@ func TestZauzetUpisOdbijaOstatakRazgovora(t *testing.T) {
 			t.Fatalf("razgovor %d dok je upis zauzet: %v", i+1, err)
 		}
 	}
-	if st := a.syncPeers(ctxRub, []Peer{{NodeID: novi.node.ID}}); !strings.Contains(st[novi.node.ID], razlogUpisZauzet) || strings.Contains(st[novi.node.ID], "razgovora") {
-		t.Errorf("krug razmjena dok je upis zauzet: %q", st[novi.node.ID])
+	if st := a.syncPeers(ctxRub, []Peer{{NodeID: novi.node.ID}})[novi.node.ID]; st.Greska == nil || !strings.Contains(st.Greska.Error(), razlogUpisZauzet) || st.Krugova != 0 {
+		t.Errorf("krug razmjena dok je upis zauzet: %+v", st)
 	}
 
 	postaviRok(t, 30*time.Second)

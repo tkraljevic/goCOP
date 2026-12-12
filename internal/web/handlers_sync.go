@@ -9,6 +9,7 @@ import (
 	"gocop/internal/models"
 	"gocop/internal/peers"
 	"gocop/internal/razmjena"
+	"gocop/internal/razmjenarijecima"
 )
 
 // Nadzorna ploča sinkronizacije: tko je na mreži, koliko ih odgovara, s kim
@@ -163,7 +164,7 @@ func (h *SyncHandler) HandleSyncAll(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := contextWithTimeout(r, 120*time.Second)
 	defer cancel()
-	results := h.peers.SyncAll(ctx)
+	results := razmjenarijecima.IshodiRazmjene(h.peers.SyncAll(ctx))
 	st, _ := h.peers.Status(r.Context(), false)
 	writeJSON(w, map[string]any{"success": true, "results": results, "status": h.zaPrikaz(r, st)})
 }

@@ -327,9 +327,7 @@ func neuspjehProbijanja(g razmjena.GreskaPripreme) bool {
 // razmijeniOdmah: nakon uspjele pripreme razmjena s tim računalom kreće
 // odmah, ne za 5 min
 func (s *Service) razmijeniOdmah(ctx context.Context, peer Peer) {
-	for cvor, biljeska := range s.syncPeers(ctx, []Peer{peer}) {
-		log.Printf("sinkronizacija s %s: %s", cvor, biljeska)
-	}
+	s.zapisiIshode(PovodPriprema, s.syncPeers(ctx, []Peer{peer}))
 }
 
 // brojiPripremu doda ishod pripreme brojačima u peer_sync
