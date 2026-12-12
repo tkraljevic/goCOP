@@ -54,7 +54,7 @@ func (s *Service) pratiKanal(ctx context.Context, w Wants) func(string) bool {
 // u tom kanalu
 func (s *Service) zeliSadrzajZa(ctx context.Context, w Wants) func(kanal, vrsta string) bool {
 	sectorOf := s.sectorLookup(ctx)
-	return func(kanal, vrsta string) bool { return w.zeliSadrzaj(kanal, vrsta, sectorOf) }
+	return func(kanal, vrsta string) bool { return w.ZeliSadrzaj(kanal, vrsta, sectorOf) }
 }
 
 // rokoviZa daje najkraći rok držanja primljenog sadržaja među pravilima

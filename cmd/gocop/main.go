@@ -39,6 +39,7 @@ import (
 	"gocop/internal/pravilocuvanja"
 	"gocop/internal/prognoza"
 	"gocop/internal/propisi"
+	"gocop/internal/razmjenarijecima"
 	"gocop/internal/repository"
 	"gocop/internal/sadrzaj"
 	"gocop/internal/service"
@@ -1186,6 +1187,7 @@ func postaviRazmjenu(s *peers.Service, cfg config.Config) {
 	s.PostaviTailscale(cfg.Sync.Tailscale)
 	s.PostaviProtokol(cfg.Sync.Protokol)
 	s.PostaviPraviloImena(imecvora.Provjeri)
+	s.PostaviZapisIshoda(razmjenarijecima.ZapisiIshod)
 }
 
 // postaviPrimanjeUMrezu zadaje razmjeni što radi kad računalo uđe u mrežu
