@@ -520,7 +520,7 @@ func samoIspis(z zastavice, izlaz io.Writer) (int, bool) {
 		// Ugovor s Postavom (docs/postava.md): Postava ovim
 		// provjerava preuzetu datoteku prije zamjene, pa redak ostaje točno
 		// ovakav i ništa se prije njega ne ispisuje.
-		fmt.Fprintln(izlaz, redakIzdanja())
+		_, _ = fmt.Fprintln(izlaz, redakIzdanja()) // standardni izlaz: greška ispisa nema kamo
 		return 0, true
 	case z.otisakLetvice:
 		// baza samo za čitanje

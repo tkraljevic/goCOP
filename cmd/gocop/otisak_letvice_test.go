@@ -114,3 +114,19 @@ func TestNaredbaOtisakLetviceGreske(t *testing.T) {
 type pisacKojiNePise struct{}
 
 func (pisacKojiNePise) Write([]byte) (int, error) { return 0, errors.New("pun disk") }
+
+// Izdanje i otisak Letvice samo se ispišu, bez postavki čvora; bez tih
+// zastavica program ide dalje
+func TestSamoIspis(t *testing.T) {
+	var b bytes.Buffer
+	if izlaz, ok := samoIspis(zastavice{ispisiIzdanje: true}, &b); !ok || izlaz != 0 || b.String() != redakIzdanja()+"\n" {
+		t.Errorf("izdanje: %d %v %q", izlaz, ok, b.String())
+	}
+	b.Reset()
+	if izlaz, ok := samoIspis(zastavice{otisakLetvice: true}, &b); !ok || izlaz != 0 || !strings.Contains(b.String(), otisakOvogIzdanja) {
+		t.Errorf("otisak: %d %v", izlaz, ok)
+	}
+	if _, ok := samoIspis(zastavice{}, &b); ok {
+		t.Error("bez zastavica program mora ići dalje")
+	}
+}
