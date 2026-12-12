@@ -624,8 +624,8 @@ func TestUpozorenjeOpozivaPrimatelja(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Contains(st.Alerts, u[0]) {
-		t.Errorf("upozorenje nije na pločici: %v", st.Alerts)
+	if !slices.Contains(tekstoviPloce(st.Upozorenja), u[0]) {
+		t.Errorf("upozorenje nije na pločici: %v", st.Upozorenja)
 	}
 	if u := p.upozorenjaOpozivaPrimatelja(ctxRub); u != nil {
 		t.Errorf("upozorenje na računalu bez ključa mreže: %v", u)
