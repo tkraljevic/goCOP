@@ -44,6 +44,7 @@ import (
 	"gocop/internal/sadrzaj"
 	"gocop/internal/service"
 	"gocop/internal/svjeza"
+	"gocop/internal/ulogecvora"
 	"gocop/internal/web"
 )
 
@@ -683,7 +684,10 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	}
 	mjerilo.korak("mreža čvora i potpis starih zapisa")
 	// Uloge ovog računala za mrežu: preuzima li vodostaje, izdaje li prognozu
-	_, ulogePostavljene, ulogeErr := peersService.UcitajUloge(context.Background())
+	if err := ulogecvora.Prijavi(peersService); err != nil {
+		log.Printf("Uloge čvora nisu prijavljene razmjeni: %v", err)
+	}
+	_, ulogePostavljene, ulogeErr := ulogecvora.Ucitaj(context.Background(), peersService)
 	if ulogeErr != nil {
 		log.Printf("Uloge čvora nisu pročitane: %v", ulogeErr)
 	}
@@ -1046,7 +1050,7 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 			Ocitanja: readingService, Ispravak: readingRepo, Podrijetla: podrijetlaPreuzetih()}}, punaVerzija())
 	defer pomocnikCvora.Zatvori() //nolint:errcheck // sjemenke.db se slaže iznova pri svakom pokretanju
 	server.SetPomocnik(pomocnikCvora.Web())
-	javniUvoznik.Preuzima = func() bool { return peersService.TrenutneUloge().Preuzima }
+	javniUvoznik.Preuzima = func() bool { return ulogecvora.Preuzima(peersService) }
 	javniUvoznik.Minuta = minutaPreuzimanja(cfg, log.Printf)
 	javniUvoznik.Biljeg = filepath.Join(filepath.Dir(*dbPath), biljegPreuzimanja)
 	nazivCvora := node.Name
@@ -1083,7 +1087,7 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	javniUvoznik.PostaviMLetvaRacun(racunSustava(repository.NewRacuniSustavaRepository(database), hidroviewKljuc, mletva.Podrijetlo))
 	server.SetJavniUvoz(javniUvoznik)
 	server.SetHidroViewKljuc(hidroviewKljuc)
-	u := peersService.TrenutneUloge()
+	u := ulogecvora.Trenutne(peersService)
 	log.Printf("Uloge čvora: vodostaje s izvora %s, prognozu %s; krug svaki sat u :%02d", map[bool]string{true: "preuzima", false: "ne preuzima (stižu razmjenom)"}[u.Preuzima],
 		map[bool]string{true: "izdaje", false: "ne izdaje (stiže razmjenom)"}[u.Izdaje], javniUvoznik.Minuta)
 	go javniUvoznik.Pokreni(syncCtx)
