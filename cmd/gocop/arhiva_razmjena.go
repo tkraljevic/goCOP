@@ -34,6 +34,7 @@ import (
 	"gocop/internal/peers"
 	"gocop/internal/potrosnja"
 	"gocop/internal/prognoza"
+	"gocop/internal/razmjenarijecima"
 	"gocop/internal/repository"
 	"gocop/internal/sadrzaj"
 	"gocop/internal/web"
@@ -599,6 +600,7 @@ func stanjeRazmjene(ctx context.Context, p *peers.Service, rec *ledger.Recorder,
 		out.Upozorenja = append(out.Upozorenja, "Stanje razmjene se ne da pročitati: "+err.Error())
 		return out
 	}
+	razmjenarijecima.Popuni(st)
 	out.UMrezi = st.Network != nil
 	out.Verzija = st.Program
 	out.Upozorenja = append(out.Upozorenja, st.Alerts...)

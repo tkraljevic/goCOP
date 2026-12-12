@@ -8,6 +8,7 @@ import (
 
 	"gocop/internal/models"
 	"gocop/internal/peers"
+	"gocop/internal/razmjenarijecima"
 )
 
 // Razmjena je stanje razmjene ovog računala (peers.Service)
@@ -90,6 +91,7 @@ func (iz IzvoriRacunala) getNodeStatus(ctx context.Context, k Korisnik, _ json.R
 	if err != nil {
 		return nil, err
 	}
+	razmjenarijecima.Popuni(st)
 	sad := iz.Sat()
 	out := StanjeRacunalaJa{Computer: st.NodeName, Version: st.Program, Build: st.Gradnja, LastExchangeAt: uNaseVrijeme(st.LastOK),
 		ComputersOnline: st.Online, ComputersTotal: st.Total}

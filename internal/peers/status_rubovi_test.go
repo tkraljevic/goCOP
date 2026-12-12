@@ -4,8 +4,8 @@ package peers
 // redoslijed i dostupnost čvorova te ploča kad se baza ne može pročitati.
 
 import (
+	"reflect"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -16,7 +16,7 @@ import (
 // to; inače isključenu automatsku razmjenu, razmjenu koja nije uspjela ili
 // davno, čvor bez članstva, čvor koji ne odgovara, bez adrese (naučena
 // adresa vrijedi kao adresa) ili na drugom izdanju programa, i mrežu bez
-// ijedne javne adrese.
+// ijedne javne adrese. Rečenice provjerava razmjenarijecima.
 func TestUpozorenjaPloce(t *testing.T) {
 	s := rubniCvor(t, "cop-osijek")
 	every := 5 * time.Minute
@@ -24,10 +24,10 @@ func TestUpozorenjaPloce(t *testing.T) {
 	davno := sada.Add(-2 * time.Hour)
 	mreza := &Network{Name: "Hrvatske vode"}
 
-	if a := s.alerts(&Status{}, every, sada); len(a) != 1 || !strings.Contains(a[0], "nije ni u jednoj mreži") {
+	if a := s.alerts(&Status{}, every, sada); !reflect.DeepEqual(a, []Upozorenje{{Vrsta: UpozorenjeBezMreze}}) {
 		t.Errorf("bez mreže: %v", a)
 	}
-	if a := s.alerts(&Status{Network: mreza}, every, sada); len(a) != 1 || !strings.Contains(a[0], "Nema nijednog poznatog čvora") {
+	if a := s.alerts(&Status{Network: mreza}, every, sada); !reflect.DeepEqual(a, []Upozorenje{{Vrsta: UpozorenjeBezRacunala}}) {
 		t.Errorf("bez čvorova: %v", a)
 	}
 
@@ -44,20 +44,19 @@ func TestUpozorenjaPloce(t *testing.T) {
 			State: SyncState{Naucene: []string{"192.168.24.70:4710"}}},
 	}}
 	a := s.alerts(st, every, sada)
-	vrijeme := davno.Local().Format("02.01. 15:04")
-	ocekivano := []string{
-		"Automatska sinkronizacija je isključena; podaci se razmjenjuju samo na ručni zahtjev.",
-		"Ni s kim nije bilo uspješne razmjene od " + vrijeme + "; provjeri mrežu i adrese čvorova.",
-		"Čvor Ured Vukovar radi na 0.0.36, ovaj na 0.0.38 — nadogradi stariji čvor.",
-		"laptop-baranja: nema potvrde članstva — razmjena s njim nije dopuštena.",
-		"laptop-baranja: nikad nije odgovorio (3 pokušaja zaredom).",
-		"laptop-baranja: nema nijednu poznatu adresu, pa ga ovaj čvor ne može nazvati.",
-		"Laptop Ilok: ne odgovara od " + vrijeme + " (4 pokušaja zaredom).",
-		"Čvor Laptop Ilok radi na verziji starijoj od 0.0.38 (ne javlja verziju) — nadogradi ga.",
-		"Nijedan čvor nema javnu adresu: razmjena radi samo unutar lokalne mreže.",
+	ocekivano := []Upozorenje{
+		{Vrsta: UpozorenjeRucnaRazmjena},
+		{Vrsta: UpozorenjeDugoBezRazmjene, Kad: davno},
+		{Vrsta: UpozorenjeDrugiProgram, Racunalo: "Ured Vukovar", Program: "0.0.36", Nas: "0.0.38"},
+		{Vrsta: UpozorenjeNijeClan, Racunalo: "laptop-baranja", Razlog: "nema potvrde članstva"},
+		{Vrsta: UpozorenjeNeOdgovara, Racunalo: "laptop-baranja", Broj: 3},
+		{Vrsta: UpozorenjeBezAdrese, Racunalo: "laptop-baranja"},
+		{Vrsta: UpozorenjeNeOdgovara, Racunalo: "Laptop Ilok", Broj: 4, Kad: davno},
+		{Vrsta: UpozorenjeProgramBezIzdanja, Racunalo: "Laptop Ilok", Nas: "0.0.38"},
+		{Vrsta: UpozorenjeBezJavneAdrese},
 	}
-	if !slices.Equal(a, ocekivano) {
-		t.Errorf("upozorenja:\n%s\nočekivano:\n%s", strings.Join(a, "\n"), strings.Join(ocekivano, "\n"))
+	if !reflect.DeepEqual(a, ocekivano) {
+		t.Errorf("upozorenja:\n%+v\nočekivano:\n%+v", a, ocekivano)
 	}
 
 	// svježa razmjena, uključena automatska, stalno izložen čvor: tiho
@@ -71,7 +70,7 @@ func TestUpozorenjaPloce(t *testing.T) {
 	}
 	// razmjena još nije uspjela ni s kim
 	st.LastOK, st.Peers[0].State.LastOK = nil, nil
-	if a := s.alerts(st, every, sada); !slices.Equal(a, []string{"Još nijedna razmjena nije uspjela ni s jednim čvorom."}) {
+	if a := s.alerts(st, every, sada); !reflect.DeepEqual(a, []Upozorenje{{Vrsta: UpozorenjeNijednaRazmjena}}) {
 		t.Errorf("bez ijedne razmjene: %v", a)
 	}
 	st.LastOK, st.Peers[0].State.LastOK = &nedavno, &nedavno
@@ -86,6 +85,23 @@ func TestUpozorenjaPloce(t *testing.T) {
 	}
 }
 
+// imaUpozorenje javlja ima li među upozorenjima ploče u
+func imaUpozorenje(svi []Upozorenje, u Upozorenje) bool {
+	return slices.ContainsFunc(svi, func(x Upozorenje) bool { return reflect.DeepEqual(x, u) })
+}
+
+// tekstoviPloce su gotove rečenice ploče (UpozorenjeTekst), za izvore
+// koji još nisu podatak
+func tekstoviPloce(svi []Upozorenje) []string {
+	var out []string
+	for _, u := range svi {
+		if u.Vrsta == UpozorenjeTekst {
+			out = append(out, u.Tekst)
+		}
+	}
+	return out
+}
+
 // Adresa koju je ovaj čvor naučio stoji na ploči uz čvor i vrijedi kao
 // poznata adresa: čvor bez adrese u zapisu koji ima naučenu adresu nema
 // upozorenje da ga ovaj čvor ne može nazvati.
@@ -94,9 +110,9 @@ func TestPlocaZnaNauceneAdrese(t *testing.T) {
 	if err := s.SavePeer(ctxRub, Peer{NodeID: "laptop-baranja", Name: "Laptop Baranja", PublicKey: javniKljuc(t)}); err != nil {
 		t.Fatal(err)
 	}
-	bezAdrese := "Laptop Baranja: nema nijednu poznatu adresu, pa ga ovaj čvor ne može nazvati."
+	bezAdrese := Upozorenje{Vrsta: UpozorenjeBezAdrese, Racunalo: "Laptop Baranja"}
 	st, err := s.Status(ctxRub, false)
-	if err != nil || !slices.Contains(st.Alerts, bezAdrese) {
+	if err != nil || !imaUpozorenje(st.Upozorenja, bezAdrese) {
 		t.Fatalf("prije učenja: %+v %v", st, err)
 	}
 	s.upisiNaucenu(ctxRub, "laptop-baranja", "192.168.24.70:4710", time.Now())
@@ -104,8 +120,8 @@ func TestPlocaZnaNauceneAdrese(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(st.Peers) != 1 || !slices.Equal(st.Peers[0].State.Naucene, []string{"192.168.24.70:4710"}) || slices.Contains(st.Alerts, bezAdrese) {
-		t.Errorf("nakon učenja: %+v, upozorenja %v", st.Peers, st.Alerts)
+	if len(st.Peers) != 1 || !slices.Equal(st.Peers[0].State.Naucene, []string{"192.168.24.70:4710"}) || imaUpozorenje(st.Upozorenja, bezAdrese) {
+		t.Errorf("nakon učenja: %+v, upozorenja %v", st.Peers, st.Upozorenja)
 	}
 }
 

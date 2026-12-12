@@ -36,7 +36,7 @@ func stanjeProbe() *peers.Status {
 	p2.Program = "0.0.1"
 	return &peers.Status{NodeName: "Probno računalo", Program: "0.0.9", Gradnja: "0.0.9 (proba)", Online: 1, Total: 2,
 		LastOK: &ok, Peers: []peers.PeerStatus{p1, p2, {Peer: peers.Peer{Name: "Novo"}, Reachability: "never"}},
-		Alerts: []string{"Teren zaostaje (100.64.0.7)"}}
+		Upozorenja: []peers.Upozorenje{{Vrsta: peers.UpozorenjeTekst, Tekst: "Teren zaostaje (100.64.0.7)"}}}
 }
 
 func izvoriRacunalaProbe(st *peers.Status, dnevnik string) IzvoriRacunala {

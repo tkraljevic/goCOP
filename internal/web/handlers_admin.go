@@ -9,6 +9,7 @@ import (
 
 	"gocop/internal/models"
 	"gocop/internal/peers"
+	"gocop/internal/razmjenarijecima"
 	"gocop/internal/service"
 )
 
@@ -119,6 +120,7 @@ func (h *AdminHandler) ShowAdmin(w http.ResponseWriter, r *http.Request) {
 	}
 	st, err := h.peers.Status(ctx, false)
 	if err == nil {
+		razmjenarijecima.Popuni(st)
 		data.SyncOnline, data.SyncTotal, data.SyncAlerts = st.Online, st.Total, len(st.Alerts)
 	}
 	g.razmjena = err

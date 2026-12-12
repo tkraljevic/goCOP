@@ -116,11 +116,11 @@ func TestUpozorenjeONeispravnimVerzijama(t *testing.T) {
 	s := rubniCvor(t, "laptop-baranja")
 	dnevnik := brojiDnevnik(t, "ne šalje se drugim čvorovima")
 	if u := s.upozorenjeNeispravnih(); u != nil {
-		t.Fatalf("upozorenje bez neispravnih verzija: %q", u)
+		t.Fatalf("upozorenje bez neispravnih verzija: %+v", u)
 	}
 	s.zabiljeziNeispravne([]ledger.Version{{VersionID: "0002", Entity: "stations"}})
-	if u := s.upozorenjeNeispravnih(); len(u) != 1 || u[0] != "Razmjena drugim računalima ne šalje 1 zapis koji u bazi ovog računala nije ispravan. Ostali podaci razmjenjuju se normalno. Javi administratoru: pojedinosti su u dnevniku programa." {
-		t.Errorf("jedna verzija: %q", u)
+	if u := s.upozorenjeNeispravnih(); len(u) != 1 || u[0].Vrsta != UpozorenjeNeispravniZapisi || u[0].Broj != 1 {
+		t.Errorf("jedna verzija: %+v", u)
 	}
 	if n, zadnji := dnevnik.broj(); n != 1 || !strings.Contains(zadnji, `"0002" ("stations") u knjizi nema oznaku, entitet ili identifikator zapisa`) {
 		t.Errorf("dnevnik: %d redaka, zadnji %q", n, zadnji)
@@ -131,9 +131,8 @@ func TestUpozorenjeONeispravnimVerzijama(t *testing.T) {
 	}
 	s.zabiljeziNeispravne(vise)
 	u := s.upozorenjeNeispravnih()
-	if len(u) != 1 || !strings.HasPrefix(u[0], "Razmjena drugim računalima ne šalje 7 zapisa koji u bazi ovog računala nisu ispravni. ") ||
-		strings.Contains(u[0], "stations") || strings.Contains(u[0], "0001") {
-		t.Errorf("sedam verzija: %q", u)
+	if len(u) != 1 || u[0].Vrsta != UpozorenjeNeispravniZapisi || u[0].Broj != 7 {
+		t.Errorf("sedam verzija: %+v", u)
 	}
 	if n, _ := dnevnik.broj(); n != 7 {
 		t.Errorf("u dnevniku %d redaka, očekivano 7", n)

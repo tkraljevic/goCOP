@@ -346,18 +346,21 @@ func razlicitProgram(nas string, st SyncState) bool {
 
 // Status je stanje sinkronizacije ovog čvora za nadzornu ploču
 type Status struct {
-	NodeID        string       `json:"node_id"`
-	NodeName      string       `json:"node_name"`
-	Program       string       `json:"program,omitempty"` // izdanje ovog čvora
-	Gradnja       string       `json:"gradnja,omitempty"`
-	Network       *Network     `json:"network,omitempty"`
-	Versions      int          `json:"versions"`
-	IntervalSec   int          `json:"interval_sec"`
-	AutoSync      bool         `json:"auto_sync"`
-	Peers         []PeerStatus `json:"peers"`
-	Online        int          `json:"online"`
-	Total         int          `json:"total"`
-	LastOK        *time.Time   `json:"last_ok,omitempty"`
+	NodeID      string       `json:"node_id"`
+	NodeName    string       `json:"node_name"`
+	Program     string       `json:"program,omitempty"` // izdanje ovog čvora
+	Gradnja     string       `json:"gradnja,omitempty"`
+	Network     *Network     `json:"network,omitempty"`
+	Versions    int          `json:"versions"`
+	IntervalSec int          `json:"interval_sec"`
+	AutoSync    bool         `json:"auto_sync"`
+	Peers       []PeerStatus `json:"peers"`
+	Online      int          `json:"online"`
+	Total       int          `json:"total"`
+	LastOK      *time.Time   `json:"last_ok,omitempty"`
+	// Upozorenja su upozorenja ploče kao podatak; Alerts su iste stvari
+	// rečenicama, koje upisuje aplikacija
+	Upozorenja    []Upozorenje `json:"-"`
 	Alerts        []string     `json:"alerts"`
 	GeneratedAt   time.Time    `json:"generated_at"`
 	LanDiscovered []Discovered `json:"lan,omitempty"`
@@ -441,75 +444,94 @@ func (s *Service) Status(ctx context.Context, lan bool) (*Status, error) {
 		}
 	}
 
-	st.Alerts = append(s.alerts(st, every, now), s.upozorenjeNeispravnih()...)
-	st.Alerts = append(st.Alerts, s.upozorenjaSata(st, now)...)
-	st.Alerts = append(st.Alerts, s.upozorenjaRokova(ctx, clanovi)...)
-	st.Alerts = append(st.Alerts, s.upozorenjaKljucaMreze(ctx)...)
-	st.Alerts = append(st.Alerts, s.upozorenjaOpozivaPrimatelja(ctx)...)
+	st.Upozorenja = append(s.alerts(st, every, now), s.upozorenjeNeispravnih()...)
+	st.Upozorenja = append(st.Upozorenja, kaoTekst(s.upozorenjaSata(st, now))...)
+	st.Upozorenja = append(st.Upozorenja, kaoTekst(s.upozorenjaRokova(ctx, clanovi))...)
+	st.Upozorenja = append(st.Upozorenja, kaoTekst(s.upozorenjaKljucaMreze(ctx))...)
+	st.Upozorenja = append(st.Upozorenja, kaoTekst(s.upozorenjaOpozivaPrimatelja(ctx))...)
 	return st, nil
 }
 
-// alerts kaže ljudskim jezikom što ne štima
-func (s *Service) alerts(st *Status, every time.Duration, now time.Time) []string {
-	var out []string
+// alerts su upozorenja o samoj razmjeni: mreža, računala, adrese i program
+func (s *Service) alerts(st *Status, every time.Duration, now time.Time) []Upozorenje {
 	if st.Network == nil {
-		out = append(out, "Ovaj čvor nije ni u jednoj mreži: nema razmjene ni s kim. Upari ga s uredom ili osnuj mrežu.")
-		return out
+		return []Upozorenje{{Vrsta: UpozorenjeBezMreze}}
 	}
 	if st.Total == 0 {
-		out = append(out, "Nema nijednog poznatog čvora. Upari bar jedan.")
-		return out
+		return []Upozorenje{{Vrsta: UpozorenjeBezRacunala}}
 	}
+	var out []Upozorenje
 	if !st.AutoSync {
-		out = append(out, "Automatska sinkronizacija je isključena; podaci se razmjenjuju samo na ručni zahtjev.")
+		out = append(out, Upozorenje{Vrsta: UpozorenjeRucnaRazmjena})
 	}
 	if st.LastOK == nil {
-		out = append(out, "Još nijedna razmjena nije uspjela ni s jednim čvorom.")
+		out = append(out, Upozorenje{Vrsta: UpozorenjeNijednaRazmjena})
 	} else if now.Sub(*st.LastOK) > 3*every {
-		out = append(out, fmt.Sprintf("Ni s kim nije bilo uspješne razmjene od %s; provjeri mrežu i adrese čvorova.", st.LastOK.Local().Format("02.01. 15:04")))
+		out = append(out, Upozorenje{Vrsta: UpozorenjeDugoBezRazmjene, Kad: *st.LastOK})
 	}
 	hasPublic := false
 	for _, p := range st.Peers {
 		if p.IsBootstrap {
 			hasPublic = true
 		}
-		if !p.Member {
-			out = append(out, fmt.Sprintf("%s: %s — razmjena s njim nije dopuštena.", label(p.Peer), p.MemberProblem))
-		}
-		if p.State.Fails >= 3 {
-			since := "nikad nije odgovorio"
-			if p.State.LastOK != nil {
-				since = "ne odgovara od " + p.State.LastOK.Local().Format("02.01. 15:04")
-			}
-			// sirova greška nosi adrese, pa ide samo na stranicu Sinkronizacija
-			out = append(out, fmt.Sprintf("%s: %s (%d %s zaredom).", label(p.Peer), since, p.State.Fails,
-				models.UzBrojHR(p.State.Fails, "pokušaj", "pokušaja", "pokušaja")))
-		}
-		if p.bezAdrese() {
-			out = append(out, fmt.Sprintf("%s: nema nijednu poznatu adresu, pa ga ovaj čvor ne može nazvati.", label(p.Peer)))
-		}
-		if st.Program != "" {
-			switch {
-			case p.State.Program != "" && p.State.Program != st.Program:
-				out = append(out, fmt.Sprintf("Čvor %s radi na %s, ovaj na %s — nadogradi stariji čvor.", label(p.Peer), p.State.Program, st.Program))
-			case p.State.Program == "" && p.State.ProgramPoznat && p.State.LastOK != nil:
-				out = append(out, fmt.Sprintf("Čvor %s radi na verziji starijoj od %s (ne javlja verziju) — nadogradi ga.", label(p.Peer), st.Program))
-			}
-		}
+		out = append(out, upozorenjaRacunala(p, st.Program)...)
 	}
 	if self, err := s.SelfPeer(context.Background()); err == nil && self.IsBootstrap {
 		hasPublic = true
 	}
 	if !hasPublic && st.Total > 0 {
-		out = append(out, "Nijedan čvor nema javnu adresu: razmjena radi samo unutar lokalne mreže.")
+		out = append(out, Upozorenje{Vrsta: UpozorenjeBezJavneAdrese})
 	}
 	return out
 }
 
-// upozorenjeNeispravnih je redak za ploču razmjene i pločicu na naslovnoj
-// kad razmjena neke verzije ne šalje; nil kad takvih nema. Čita ga dežurni,
-// pa u njemu nema imena tablica ni oznaka verzija: one su u dnevniku.
-func (s *Service) upozorenjeNeispravnih() []string {
+// upozorenjaRacunala su upozorenja o jednom drugom računalu; nas je
+// izdanje programa ovog računala
+func upozorenjaRacunala(p PeerStatus, nas string) []Upozorenje {
+	ime := label(p.Peer)
+	var out []Upozorenje
+	if !p.Member {
+		out = append(out, Upozorenje{Vrsta: UpozorenjeNijeClan, Racunalo: ime, Razlog: p.MemberProblem})
+	}
+	out = append(out, upozorenjeNeOdgovara(p, ime)...)
+	if p.bezAdrese() {
+		out = append(out, Upozorenje{Vrsta: UpozorenjeBezAdrese, Racunalo: ime})
+	}
+	return append(out, upozorenjePrograma(p, ime, nas)...)
+}
+
+// upozorenjeNeOdgovara: računalo ne odgovara od tri neuspjela razgovora
+// zaredom. Sirova greška nosi adrese, pa ide samo na stranicu
+// Sinkronizacija, a ne ovamo.
+func upozorenjeNeOdgovara(p PeerStatus, ime string) []Upozorenje {
+	if p.State.Fails < 3 {
+		return nil
+	}
+	u := Upozorenje{Vrsta: UpozorenjeNeOdgovara, Racunalo: ime, Broj: p.State.Fails}
+	if p.State.LastOK != nil {
+		u.Kad = *p.State.LastOK
+	}
+	return []Upozorenje{u}
+}
+
+// upozorenjePrograma: računalo radi na drugom izdanju programa (nas je
+// izdanje ovog), ili je razgovaralo, a izdanje nije javilo
+func upozorenjePrograma(p PeerStatus, ime, nas string) []Upozorenje {
+	if nas == "" || p.State.Program == nas {
+		return nil
+	}
+	if p.State.Program != "" {
+		return []Upozorenje{{Vrsta: UpozorenjeDrugiProgram, Racunalo: ime, Program: p.State.Program, Nas: nas}}
+	}
+	if p.State.ProgramPoznat && p.State.LastOK != nil {
+		return []Upozorenje{{Vrsta: UpozorenjeProgramBezIzdanja, Racunalo: ime, Nas: nas}}
+	}
+	return nil
+}
+
+// upozorenjeNeispravnih je upozorenje za ploču razmjene i pločicu na
+// naslovnoj kad razmjena neke verzije ne šalje; nil kad takvih nema
+func (s *Service) upozorenjeNeispravnih() []Upozorenje {
 	n := 0
 	s.neispravne.Range(func(_, _ any) bool {
 		n++
@@ -518,8 +540,7 @@ func (s *Service) upozorenjeNeispravnih() []string {
 	if n == 0 {
 		return nil
 	}
-	return []string{fmt.Sprintf("Razmjena drugim računalima ne šalje %d %s. Ostali podaci razmjenjuju se normalno. Javi administratoru: pojedinosti su u dnevniku programa.",
-		n, models.UzBrojHR(n, "zapis koji u bazi ovog računala nije ispravan", "zapisa koji u bazi ovog računala nisu ispravni", "zapisa koji u bazi ovog računala nisu ispravni"))}
+	return []Upozorenje{{Vrsta: UpozorenjeNeispravniZapisi, Broj: n}}
 }
 
 func label(p Peer) string {

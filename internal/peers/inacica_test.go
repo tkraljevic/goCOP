@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -106,19 +107,17 @@ func TestUpozorenjaZaInacicuPrograma(t *testing.T) {
 		{Peer: Peer{NodeID: "d", Name: "Nikad", Addresses: adrese}, Member: true},
 	}
 	st.Total = len(st.Peers)
-	sve := strings.Join(s.alerts(st, 5*time.Minute, now), "\n")
-	for _, treba := range []string{
-		"Čvor Stari laptop radi na 0.0.23-alfa, ovaj na 0.0.24-alfa — nadogradi stariji čvor.",
-		"Čvor Prastari radi na verziji starijoj od 0.0.24-alfa (ne javlja verziju) — nadogradi ga.",
-	} {
-		if !strings.Contains(sve, treba) {
-			t.Errorf("nema upozorenja %q u:\n%s", treba, sve)
+	var oProgramu []Upozorenje
+	for _, u := range s.alerts(st, 5*time.Minute, now) {
+		if u.Vrsta == UpozorenjeDrugiProgram || u.Vrsta == UpozorenjeProgramBezIzdanja {
+			oProgramu = append(oProgramu, u)
 		}
 	}
-	for _, ne := range []string{"Čvor Isti", "Čvor Nikad", "Čvor Prije nadogradnje"} {
-		if strings.Contains(sve, ne) {
-			t.Errorf("suvišno upozorenje za %q:\n%s", ne, sve)
-		}
+	if want := []Upozorenje{
+		{Vrsta: UpozorenjeDrugiProgram, Racunalo: "Stari laptop", Program: "0.0.23-alfa", Nas: "0.0.24-alfa"},
+		{Vrsta: UpozorenjeProgramBezIzdanja, Racunalo: "Prastari", Nas: "0.0.24-alfa"},
+	}; !reflect.DeepEqual(oProgramu, want) {
+		t.Errorf("upozorenja o programu: %+v", oProgramu)
 	}
 
 	if !razlicitProgram("0.0.24-alfa", st.Peers[0].State) || !razlicitProgram("0.0.24-alfa", st.Peers[1].State) ||
