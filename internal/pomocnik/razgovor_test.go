@@ -167,8 +167,8 @@ func TestPitajNajviseKoraka(t *testing.T) {
 	if len(m.upiti) != najviseKoraka+1 {
 		t.Fatalf("%d upita", len(m.upiti))
 	}
-	prvi, _ := JSONBezRazmaka(m.alati[0])
-	if z, _ := JSONBezRazmaka(m.alati[najviseKoraka]); len(m.alati[0]) == 0 || string(z) != string(prvi) {
+	prvi := jsonAlata(t, m.alati[0])
+	if z := jsonAlata(t, m.alati[najviseKoraka]); len(m.alati[0]) == 0 || z != prvi {
 		t.Errorf("alati u zadnjem upitu nisu isti kao u prvom: %s", z)
 	}
 	if n := len(zapis.pozivi); n != najviseKoraka {
@@ -199,10 +199,9 @@ func TestPocetakIstiUSvakomUpitu(t *testing.T) {
 		t.Fatalf("%d upita", len(m.upiti))
 	}
 	uputa := m.upiti[0][0].Content
-	alati, _ := JSONBezRazmaka(m.alati[0])
+	alati := jsonAlata(t, m.alati[0])
 	for i := range m.upiti {
-		a, _ := JSONBezRazmaka(m.alati[i])
-		if m.upiti[i][0].Content != uputa || string(a) != string(alati) {
+		if m.upiti[i][0].Content != uputa || jsonAlata(t, m.alati[i]) != alati {
 			t.Errorf("upit %d: drukčiji početak", i)
 		}
 	}
@@ -317,4 +316,15 @@ func TestOpisiAlataAbecedno(t *testing.T) {
 	if o[0].Function.Name != "calculate" || o[1].Function.Name != "get_ice" || o[2].Function.Name != "whoami" {
 		t.Errorf("%+v", o)
 	}
+}
+
+// jsonAlata je opis alata iz upita kao JSON bez razmaka, za usporedbu
+// bajt po bajt
+func jsonAlata(t *testing.T, alati []OpisAlata) string {
+	t.Helper()
+	b, err := JSONBezRazmaka(alati)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
 }
