@@ -1,6 +1,14 @@
 package db
 
-import "github.com/google/uuid"
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"strings"
+
+	"github.com/google/uuid"
+)
 
 // nsGoCOP je prostor imena za determinističke identifikatore seeda.
 //
@@ -12,10 +20,55 @@ import "github.com/google/uuid"
 // svijeta ima iste ključeve. Verzije koje kasnije nastaju vežu se na te
 // ključeve i putuju bez sudara. Korisnik otvoren u programu dobije isti
 // identifikator iz korisničkog imena (repository.CreateUser), pa ga
-// pokretanje više ne mora prekodirati.
+// pokretanje više ne mora prekodirati. Isto vrijedi za novu letvu
+// (OznakaNoveLetve).
 var nsGoCOP = uuid.NewSHA1(uuid.NameSpaceURL, []byte("https://github.com/tkraljevic/goCOP"))
 
 // StableID vraća isti UUID za isti (vrsta, ključ) na svakom čvoru
 func StableID(kind, key string) uuid.UUID {
 	return uuid.NewSHA1(nsGoCOP, []byte(kind+":"+key))
+}
+
+// OznakaNoveLetve je oznaka letve koja se upravo otvara: stalna oznaka iz
+// šifre, ista na svakom računalu, pa je pokretanje programa ne prekodira.
+// Kad stalnu oznaku drži druga letva (šifra joj je promijenjena, a program
+// još nije ponovno pokrenut) ili je pod njom u knjizi povijest letve s drugom
+// šifrom, nova letva dobiva nasumičnu oznaku: dvije letve pod istom oznakom
+// pomiješale bi povijest.
+func OznakaNoveLetve(ctx context.Context, q Execer, sifra string) (uuid.UUID, error) {
+	if strings.TrimSpace(sifra) == "" {
+		return uuid.NewV7()
+	}
+	id := StableID("station", sifra)
+	zauzeta, err := oznakaLetveZauzeta(ctx, q, id.String(), sifra)
+	if err != nil || !zauzeta {
+		return id, err
+	}
+	return uuid.NewV7()
+}
+
+// oznakaLetveZauzeta javlja pripada li oznaka nekoj drugoj letvi, a ne letvi
+// sa šifrom sifra: na površini je letva s tom oznakom, ili zadnja verzija
+// letve pod tom oznakom u knjizi nosi drugu šifru
+func oznakaLetveZauzeta(ctx context.Context, q Execer, oznaka, sifra string) (bool, error) {
+	var ima bool
+	if err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM stations WHERE id = ?)`, oznaka).Scan(&ima); err != nil || ima {
+		return ima, err
+	}
+	var sadrzaj string
+	err := q.QueryRowContext(ctx, `SELECT payload FROM record_versions WHERE entity = 'stations' AND entity_id = ?
+		ORDER BY version_id DESC LIMIT 1`, oznaka).Scan(&sadrzaj)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	var letva struct {
+		Code string `json:"code"`
+	}
+	if json.Unmarshal([]byte(sadrzaj), &letva) != nil || letva.Code == "" {
+		return false, nil // sadržaj bez šifre ne kaže čija je oznaka
+	}
+	return letva.Code != sifra, nil
 }

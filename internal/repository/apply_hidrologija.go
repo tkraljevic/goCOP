@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"encoding/json"
 
+	"github.com/google/uuid"
+
 	"gocop/internal/ledger"
 	"gocop/internal/models"
 )
@@ -13,7 +15,7 @@ import (
 // slivovi, ispravci i bilješke arhivskih nizova, epizode obrane te dani
 // čija izdanja prognoze ostaju sva
 var primjeneHidrologije = map[string]primjena{
-	EntityStations:   {upis: primijeniLetvu, brisanje: obrisi(`DELETE FROM stations WHERE id = ?`)},
+	EntityStations:   {upis: primijeniLetvu, brisanje: makniLetvu},
 	EntityReadings:   {upis: primijeniOcitanje, brisanje: obrisi(`DELETE FROM readings WHERE id = ?`)},
 	EntityOdbacena:   {upis: poSadrzaju(upsertOdbacena), brisanje: obrisi(`DELETE FROM odbacena_ocitanja WHERE id = ?`)},
 	EntityKisomjeri:  {upis: primijeniKisomjer, brisanje: obrisi(`DELETE FROM kisomjeri WHERE code = ?`)},
@@ -34,13 +36,34 @@ func primijeniCuvaniDan(ctx context.Context, tx *sql.Tx, v ledger.Version) error
 	return err
 }
 
-// primijeniLetvu stavlja primljenu letvu na površinu
+// primijeniLetvu stavlja primljenu letvu na površinu, na letvu s istom
+// šifrom i kad je ovdje pod drugom oznakom (letvaZaVerziju)
 func primijeniLetvu(ctx context.Context, tx *sql.Tx, v ledger.Version) error {
 	var st models.Station
 	if err := json.Unmarshal(v.Payload, &st); err != nil {
 		return err
 	}
+	cilj, preskoci, err := letvaZaVerziju(ctx, tx, v, st.ID.String(), st.Code)
+	if err != nil || preskoci {
+		return err
+	}
+	if st.ID, err = uuid.Parse(cilj); err != nil {
+		return err
+	}
 	return upsertStation(ctx, tx, st)
+}
+
+// makniLetvu miče obrisanu letvu s površine, i kad je ovdje pod drugom
+// oznakom. Letva pod drugom oznakom ostaje kad u knjizi ima noviju verziju.
+func makniLetvu(ctx context.Context, tx *sql.Tx, v ledger.Version) error {
+	var st models.Station
+	_ = json.Unmarshal(v.Payload, &st) // spomenik bez šifre briše samo svoju oznaku
+	cilj, preskoci, err := letvaZaVerziju(ctx, tx, v, v.EntityID, st.Code)
+	if err != nil || preskoci {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `DELETE FROM stations WHERE id = ?`, cilj)
+	return err
 }
 
 func upsertStation(ctx context.Context, tx *sql.Tx, st models.Station) error {
@@ -109,6 +132,9 @@ func primijeniOcitanje(ctx context.Context, tx *sql.Tx, v ledger.Version) error 
 	}
 	var rd models.Reading
 	if err := json.Unmarshal(v.Payload, &rd); err != nil {
+		return err
+	}
+	if err := letveNaPovrsini(ctx, tx, &rd.StationID); err != nil {
 		return err
 	}
 	_, err := tx.ExecContext(ctx, `

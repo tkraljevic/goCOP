@@ -2342,7 +2342,11 @@ func migrateSchema(database *sql.DB) error {
 // na determinističke — bez toga bi dva čvora imala istu postaju pod dva
 // identiteta i sinkronizacija bi pukla. Prekodiraju se i sve reference:
 // veze s dionicama, očitanja, poddionice i knjiga verzija (i sadržaj
-// verzija, koji identifikator nosi kao tekst).
+// verzija, koji identifikator nosi kao tekst). Potpisane verzije ostaju pod
+// oznakom pod kojom su nastale; na postaju pod novom oznakom preslikava ih
+// primjena (repository, letvaNaPovrsini). Postaja otvorena u programu odmah
+// dobiva determinističku oznaku (OznakaNoveLetve), pa se prekodira samo
+// postaja iz starijeg programa i postaja kojoj je promijenjena šifra.
 //
 // Korisnici i zaduženja se više ne prekodiraju. Korisnik dobije stalni
 // identifikator već pri stvaranju, a zaduženje je nova činjenica i nosi
@@ -2352,9 +2356,10 @@ func migrateSchema(database *sql.DB) error {
 // Preimenovani korisnik zadržava svoj identifikator.
 func rekeySeedIdentities(database *sql.DB) error {
 	type rename struct{ old, new string }
+	type letva struct{ old, new, sifra string }
 
 	// postaje: identitet iz šifre
-	var stations []rename
+	var stations []letva
 	rows, err := database.Query(`SELECT id, code FROM stations`)
 	if err != nil {
 		return err
@@ -2366,7 +2371,7 @@ func rekeySeedIdentities(database *sql.DB) error {
 			return err
 		}
 		if want := StableID("station", code).String(); want != id {
-			stations = append(stations, rename{id, want})
+			stations = append(stations, letva{id, want, code})
 		}
 	}
 	rows.Close()
@@ -2397,7 +2402,21 @@ func rekeySeedIdentities(database *sql.DB) error {
 		return nil
 	}
 
+	prekodirano := 0
 	for _, r := range stations {
+		// Oznaku koju drži druga letva (šifra joj je promijenjena, a ovo je
+		// prvo pokretanje nakon toga) ili pod kojom je u knjizi povijest letve
+		// s drugom šifrom letva ne preuzima: upis bi pao na istoj oznaci i
+		// program se ne bi digao, a povijest dviju letava bi se pomiješala.
+		// Prva se prekodira kad oznaka bude slobodna, a druga zadržava svoju.
+		zauzeta, err := oznakaLetveZauzeta(context.Background(), tx, r.new, r.sifra)
+		if err != nil {
+			return err
+		}
+		if zauzeta {
+			continue
+		}
+		prekodirano++
 		// Sve što pokazuje na postaju mora poći za njom. Očitanja, građevine,
 		// epizode obrane i akti ostali su jednom iza, i letva se digla prazna
 		// dok joj je sedamnaest godina niza visjelo o identitetu kojeg više
@@ -2407,11 +2426,17 @@ func rekeySeedIdentities(database *sql.DB) error {
 			`UPDATE section_stations SET station_id = ? WHERE station_id = ?`,
 			`UPDATE readings SET station_id = ? WHERE station_id = ?`,
 			`UPDATE structures SET station_id = ? WHERE station_id = ?`,
+			`UPDATE structures SET station_down_id = ? WHERE station_down_id = ?`,
 			`UPDATE defense_episodes SET station_id = ? WHERE station_id = ?`,
 			`UPDATE akti SET station_id = ? WHERE station_id = ?`,
 			`UPDATE zaboravljena_javna SET station_id = ? WHERE station_id = ?`,
 		); err != nil {
 			return err
+		}
+		// vodotok nosi dodatne mjerodavne letve u svom zapisu
+		if _, err := tx.Exec(`UPDATE watercourses SET extra_station_ids = REPLACE(extra_station_ids, ?, ?) WHERE extra_station_ids LIKE '%' || ? || '%'`,
+			r.old, r.new, r.old); err != nil {
+			return fmt.Errorf("prekodiranje postaje u vodotocima %s → %s: %w", r.old, r.new, err)
 		}
 		// Poddionica nosi mjerodavne postaje u svom zapisu. Bez ovoga ostaje
 		// pokazivati na identitet kojeg više nema, pa povezivanje poddionica na
@@ -2448,9 +2473,9 @@ func rekeySeedIdentities(database *sql.DB) error {
 	if err := tx.Commit(); err != nil {
 		return err
 	}
-	if len(stations)+len(links) > 0 {
+	if prekodirano+len(links) > 0 {
 		fmt.Printf("Identiteti prekodirani na determinističke: %d postaja, %d veza\n",
-			len(stations), len(links))
+			prekodirano, len(links))
 	}
 	return nil
 }
