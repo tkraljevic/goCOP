@@ -216,7 +216,7 @@ func TestZauzetUpisIGranicaOdbijenih(t *testing.T) {
 func TestUGranicuIdeSamoOdbijenoOgradom(t *testing.T) {
 	b := rubniCvor(t, "laptop-baranja")
 	b.Accept(odbijaStaro)
-	r := &razgovorSCvorom{s: b, myWants: Wants{Rules: []Subscription{{Kind: "ocitanja", AreaID: 16}}}}
+	r := &razgovorSCvorom{s: b, myWants: Wants{Rules: pravilaIz([]Subscription{{Kind: "ocitanja", AreaID: 16}})}}
 	nePrati := stalnaVerzija("0190a000-0000-7000-8000-000000000301", "cop-osijek", "ocitanja/3/2024", "staro-3", `{"cm":1}`)
 	neispravna := stalnaVerzija("0190a000-0000-7000-8000-000000000302", "tudji-cvor", "ocitanja/16/2024", "staro-4", `{"cm":1}`)
 	neispravna.Entity = ""

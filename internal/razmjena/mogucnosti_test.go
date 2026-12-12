@@ -163,7 +163,7 @@ func TestZnanjeOcisceno(t *testing.T) {
 		Vrste:           map[string]int{"akti": 1, "nema-ga": 3, "Akti": 1, "": 1, "a b": 1, "dnevna_izvjesca": 2, "nula": 0, "minus": -1, strings.Repeat("v", 65): 1},
 		CekaNadogradnju: -5,
 	}
-	o := z.OciscenoUz(NaseMogucnosti())
+	o := z.OciscenoUz(NaseMogucnosti(), nil)
 	if !slices.Equal(o.Mogucnosti, []string{"gocop-veza/1", "razmjena/1", "web/1"}) {
 		t.Errorf("oznake: %v", o.Mogucnosti)
 	}
@@ -173,10 +173,10 @@ func TestZnanjeOcisceno(t *testing.T) {
 	if o.CekaNadogradnju != 0 {
 		t.Errorf("na čekanju: %d", o.CekaNadogradnju)
 	}
-	if prazno := (Znanje{CekaNadogradnju: 7}).OciscenoUz(NaseMogucnosti()); prazno.Mogucnosti != nil || prazno.Vrste != nil || prazno.CekaNadogradnju != 7 {
+	if prazno := (Znanje{CekaNadogradnju: 7}).OciscenoUz(NaseMogucnosti(), nil); prazno.Mogucnosti != nil || prazno.Vrste != nil || prazno.CekaNadogradnju != 7 {
 		t.Errorf("bez popisa: %+v", prazno)
 	}
-	neispravno := Znanje{Mogucnosti: []string{"Razmjena/1"}, Vrste: map[string]int{"Akti": 1, "nula": 0}}.OciscenoUz(NaseMogucnosti())
+	neispravno := Znanje{Mogucnosti: []string{"Razmjena/1"}, Vrste: map[string]int{"Akti": 1, "nula": 0}}.OciscenoUz(NaseMogucnosti(), nil)
 	if neispravno.Mogucnosti != nil || neispravno.Vrste != nil {
 		t.Errorf("bez ijedne ispravne: %+v", neispravno)
 	}
@@ -188,13 +188,13 @@ func TestZnanjeOcisceno(t *testing.T) {
 	for i := range 1100 {
 		mnogo.Vrste[fmt.Sprintf("vrsta_%04d", i)] = 1
 	}
-	o = mnogo.OciscenoUz(NaseMogucnosti())
+	o = mnogo.OciscenoUz(NaseMogucnosti(), nil)
 	if len(o.Mogucnosti) != najviseOznaka || o.Mogucnosti[0] != "oznaka-00/1" || o.Mogucnosti[najviseOznaka-1] != "oznaka-31/1" {
 		t.Errorf("ograda oznaka: %d %v", len(o.Mogucnosti), o.Mogucnosti)
 	}
 	// razmjena/1 je po abecedi iza ograde, a ostaje jer je ima i ovaj program
 	mnogo.Mogucnosti = append(mnogo.Mogucnosti, OznakaRazmjena)
-	o = mnogo.OciscenoUz(NaseMogucnosti())
+	o = mnogo.OciscenoUz(NaseMogucnosti(), nil)
 	if len(o.Mogucnosti) != najviseOznaka || !slices.IsSorted(o.Mogucnosti) || !slices.Contains(o.Mogucnosti, OznakaRazmjena) ||
 		o.Mogucnosti[najviseOznaka-2] != "oznaka-30/1" {
 		t.Errorf("ograda uz našu oznaku: %d %v", len(o.Mogucnosti), o.Mogucnosti)
@@ -219,7 +219,7 @@ func TestDogovorIzSpremljenog(t *testing.T) {
 		{"granica_odbijenih/1", "Web/1"}, append(slices.Clone(ispredRazmjene), "razmjena/1"), bezRazmjene}
 	for _, stiglo := range stigli {
 		uzivo := Dogovor(NaseMogucnosti(), stiglo)
-		if spremljeno := Dogovor(NaseMogucnosti(), Znanje{Mogucnosti: stiglo}.OciscenoUz(NaseMogucnosti()).Mogucnosti); !maps.Equal(uzivo, spremljeno) {
+		if spremljeno := Dogovor(NaseMogucnosti(), Znanje{Mogucnosti: stiglo}.OciscenoUz(NaseMogucnosti(), nil).Mogucnosti); !maps.Equal(uzivo, spremljeno) {
 			t.Errorf("%v: uživo %v, iz spremljenog %v", stiglo, uzivo, spremljeno)
 		}
 	}

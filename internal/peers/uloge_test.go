@@ -6,18 +6,32 @@ package peers
 
 import (
 	"context"
+	"slices"
+	"strings"
 	"testing"
 )
+
+// probnePoznate su uloge koje testovi prijave kao goCOP (ulogecvora.Poznate;
+// peers ga ne smije uvesti). Oznake idu žicom i u bazu, pa su doslovne.
+var probnePoznate = []string{"izdaje", "preuzima"}
+
+// prijaviProbneUloge prijavi probnePoznate, kao goCOP pri pokretanju
+func prijaviProbneUloge(t *testing.T, s *Service) {
+	t.Helper()
+	if err := s.PrijaviUloge(probnePoznate); err != nil {
+		t.Fatal(err)
+	}
+}
 
 // Nova baza nema uloga: učitavanje javlja da ih nitko nije postavio, a u
 // memoriji nema ničega ni prije ni poslije učitavanja.
 func TestUlogeNoveBazeNisuPostavljene(t *testing.T) {
 	s := rubniCvor(t, "cop-osijek")
-	if u := s.TrenutneUloge(); u != (Uloge{}) {
+	if u := s.TrenutneUloge(); u != nil {
 		t.Errorf("prije učitavanja: %+v", u)
 	}
 	u, postavljeno, err := s.UcitajUloge(ctxRub)
-	if err != nil || postavljeno || u != (Uloge{}) {
+	if err != nil || postavljeno || u != nil {
 		t.Errorf("nova baza: %+v postavljeno=%v err=%v", u, postavljeno, err)
 	}
 }
@@ -27,29 +41,32 @@ func TestUlogeNoveBazeNisuPostavljene(t *testing.T) {
 // postavljanje prepisuje staro, ne dodaje.
 func TestPostavljeneUlogeVrijedeIOstaju(t *testing.T) {
 	s := rubniCvor(t, "cop-osijek")
-	javljeno := make(chan Uloge, 2)
-	s.NaPromjenuUloga(func(u Uloge) { javljeno <- u })
+	javljeno := make(chan []string, 2)
+	s.NaPromjenuUloga(func(u []string) { javljeno <- u })
 
-	for _, zeljene := range []Uloge{
-		{Preuzima: true, Izdaje: true},
-		{Preuzima: false, Izdaje: true},
-		{},
+	// zadane obrnutim redom vrijede redom poznatih
+	for _, x := range []struct{ zadane, zeljene []string }{
+		{[]string{"preuzima", "izdaje"}, []string{"izdaje", "preuzima"}},
+		{[]string{"izdaje"}, []string{"izdaje"}},
+		{nil, nil},
 	} {
-		if err := s.PostaviUloge(ctxRub, zeljene); err != nil {
+		zeljene := x.zeljene
+		if err := s.PostaviUloge(ctxRub, x.zadane); err != nil {
 			t.Fatal(err)
 		}
-		if u := s.TrenutneUloge(); u != zeljene {
+		if u := s.TrenutneUloge(); !slices.Equal(u, zeljene) {
 			t.Errorf("u memoriji %+v, postavljeno %+v", u, zeljene)
 		}
-		if u := <-javljeno; u != zeljene {
+		if u := <-javljeno; !slices.Equal(u, zeljene) {
 			t.Errorf("javljeno %+v, postavljeno %+v", u, zeljene)
 		}
 		drugi := &Service{db: s.db}
+		prijaviProbneUloge(t, drugi)
 		u, postavljeno, err := drugi.UcitajUloge(ctxRub)
-		if err != nil || !postavljeno || u != zeljene {
+		if err != nil || !postavljeno || !slices.Equal(u, zeljene) {
 			t.Errorf("iz baze %+v postavljeno=%v err=%v, postavljeno %+v", u, postavljeno, err, zeljene)
 		}
-		if drugi.TrenutneUloge() != zeljene {
+		if !slices.Equal(drugi.TrenutneUloge(), zeljene) {
 			t.Errorf("učitavanje nije osvježilo memoriju: %+v", drugi.TrenutneUloge())
 		}
 	}
@@ -67,7 +84,7 @@ func TestNepoznatKljucUlogaSePreskace(t *testing.T) {
 		t.Fatal(err)
 	}
 	u, postavljeno, err := s.UcitajUloge(ctxRub)
-	if err != nil || !postavljeno || u != (Uloge{}) {
+	if err != nil || !postavljeno || u != nil {
 		t.Errorf("%+v postavljeno=%v err=%v", u, postavljeno, err)
 	}
 }
@@ -87,16 +104,16 @@ func TestUcitavanjeUlogaKadBazaNeSuradjuje(t *testing.T) {
 	} {
 		t.Run(ime, func(t *testing.T) {
 			s := rubniCvor(t, "cop-osijek")
-			zadnje := Uloge{Izdaje: true}
+			zadnje := []string{"izdaje"}
 			s.uloge.Store(&zadnje)
 			if _, err := s.db.Exec(kvar); err != nil {
 				t.Fatal(err)
 			}
 			u, postavljeno, err := s.UcitajUloge(ctxRub)
-			if err == nil || postavljeno || u != (Uloge{}) {
+			if err == nil || postavljeno || u != nil {
 				t.Errorf("%+v postavljeno=%v err=%v", u, postavljeno, err)
 			}
-			if s.TrenutneUloge() != zadnje {
+			if !slices.Equal(s.TrenutneUloge(), zadnje) {
 				t.Errorf("neuspjelo učitavanje promijenilo je uloge u memoriji: %+v", s.TrenutneUloge())
 			}
 		})
@@ -133,11 +150,11 @@ func TestPostavljanjeUlogaKojeSeNeZapisu(t *testing.T) {
 				s.kvar(t, c)
 			}
 			javljeno := false
-			c.NaPromjenuUloga(func(Uloge) { javljeno = true })
-			if err := c.PostaviUloge(s.ctx, Uloge{Preuzima: true, Izdaje: true}); err == nil {
+			c.NaPromjenuUloga(func([]string) { javljeno = true })
+			if err := c.PostaviUloge(s.ctx, probnePoznate); err == nil {
 				t.Fatal("uloge su postavljene iako nisu zapisane")
 			}
-			if u := c.TrenutneUloge(); u != (Uloge{}) {
+			if u := c.TrenutneUloge(); u != nil {
 				t.Errorf("nezapisane uloge vrijede u memoriji: %+v", u)
 			}
 			if javljeno {
@@ -147,7 +164,60 @@ func TestPostavljanjeUlogaKojeSeNeZapisu(t *testing.T) {
 	}
 
 	bezBaze := &Service{}
-	if err := bezBaze.PostaviUloge(ctxRub, Uloge{Izdaje: true}); err == nil || bezBaze.TrenutneUloge() != (Uloge{}) {
+	if err := bezBaze.PostaviUloge(ctxRub, []string{"izdaje"}); err == nil || bezBaze.TrenutneUloge() != nil {
 		t.Errorf("bez baze: %v, %+v", err, bezBaze.TrenutneUloge())
+	}
+
+	// uloga koju aplikacija nije prijavila ne zapisuje se
+	c := rubniCvor(t, "cop-osijek")
+	if err := c.PostaviUloge(ctxRub, []string{"izdaje", "brise-sve"}); err == nil || c.TrenutneUloge() != nil {
+		t.Errorf("nepoznata uloga: %v, %+v", err, c.TrenutneUloge())
+	}
+	var redaka int
+	if err := c.db.QueryRow(`SELECT count(*) FROM uloge_cvora`).Scan(&redaka); err != nil || redaka != 0 {
+		t.Errorf("uz nepoznatu ulogu u tablici %d redaka (%v)", redaka, err)
+	}
+}
+
+// Prijava uloga: oznake od malih slova, brojki i crtica, svaka jednom i
+// ograđene brojem i duljinom. Neispravna prijava ne mijenja prijavljene, a
+// bez prijave računalo nema uloga, pa učita nijednu i ne pamti tuđe.
+func TestPrijavaUloga(t *testing.T) {
+	s := rubniCvor(t, "cop-osijek")
+	s.poznate.Store(nil)
+	if _, err := s.db.Exec(`INSERT INTO uloge_cvora (kljuc, vrijednost) VALUES ('izdaje', '1')`); err != nil {
+		t.Fatal(err)
+	}
+	if u, postavljeno, err := s.UcitajUloge(ctxRub); err != nil || !postavljeno || u != nil {
+		t.Errorf("bez prijave: %+v postavljeno=%v err=%v", u, postavljeno, err)
+	}
+	if z := s.mojeZnanje(ctxRub); z.Uloge != nil {
+		t.Errorf("bez prijave u znanju: %q", z.Uloge)
+	}
+	mnogo := make([]string, najviseUloga+1)
+	for i := range mnogo {
+		mnogo[i] = "u" + strings.Repeat("a", i)
+	}
+	for ime, poznate := range map[string][]string{
+		"prazna":        {"izdaje", ""},
+		"velika slova":  {"Izdaje"},
+		"razmak":        {"izdaje prognozu"},
+		"preduga":       {strings.Repeat("a", najduljaUloga+1)},
+		"dvaput":        {"izdaje", "preuzima", "izdaje"},
+		"previše uloga": mnogo,
+	} {
+		if err := s.PrijaviUloge(poznate); err == nil {
+			t.Errorf("%s: prijava %q je prošla", ime, poznate)
+		}
+	}
+	if s.poznateUloge() != nil {
+		t.Errorf("neispravna prijava promijenila je poznate: %q", s.poznateUloge())
+	}
+	prijaviProbneUloge(t, s)
+	if u, _, err := s.UcitajUloge(ctxRub); err != nil || !slices.Equal(u, []string{"izdaje"}) {
+		t.Errorf("nakon prijave: %+v %v", u, err)
+	}
+	if !slices.Equal(s.poznateUloge(), probnePoznate) {
+		t.Errorf("poznate: %q", s.poznateUloge())
 	}
 }

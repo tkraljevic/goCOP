@@ -9,23 +9,6 @@ import (
 	"gocop/internal/razmjena"
 )
 
-// Uloge se u znanju javljaju poredane, a bez ijedne izostaju.
-func TestUlogeOznake(t *testing.T) {
-	for _, x := range []struct {
-		u    Uloge
-		want []string
-	}{
-		{Uloge{}, nil},
-		{Uloge{Izdaje: true}, []string{razmjena.UlogaIzdaje}},
-		{Uloge{Preuzima: true}, []string{razmjena.UlogaPreuzima}},
-		{Uloge{Izdaje: true, Preuzima: true}, []string{razmjena.UlogaIzdaje, razmjena.UlogaPreuzima}},
-	} {
-		if got := x.u.Oznake(); !slices.Equal(got, x.want) || (x.want == nil && got != nil) {
-			t.Errorf("%+v: %q, a treba %q", x.u, got, x.want)
-		}
-	}
-}
-
 // Odluke (30. 10. 2026.), 13: granica nosi uloge ovog računala, samo za
 // prikaz. Dok ih nema, granica je ista kao prije, a čvor 0.0.38 čita i
 // granicu s ulogama.
@@ -34,11 +17,11 @@ func TestMojeZnanjeNosiUloge(t *testing.T) {
 	if z := s.mojeZnanje(ctxRub); z.Uloge != nil {
 		t.Fatalf("prije učitavanja uloga: %+v", z)
 	}
-	if err := s.PostaviUloge(ctxRub, Uloge{Preuzima: true}); err != nil {
+	if err := s.PostaviUloge(ctxRub, []string{"preuzima"}); err != nil {
 		t.Fatal(err)
 	}
 	z := s.mojeZnanje(ctxRub)
-	if !slices.Equal(z.Uloge, []string{razmjena.UlogaPreuzima}) {
+	if !slices.Equal(z.Uloge, []string{"preuzima"}) {
 		t.Fatalf("uloge u znanju: %+v", z)
 	}
 	r := &razgovorSCvorom{s: s, myWants: Wants{All: true}}
@@ -71,8 +54,8 @@ func TestZapamceneUlogeDrugogCvora(t *testing.T) {
 	javi := func(z razmjena.Znanje) {
 		s.zapamtiZnanje(ctxRub, "laptop-baranja", syncOutcome{program: "0.0.47-alfa", znanje: z})
 	}
-	javi(razmjena.Znanje{Uloge: []string{razmjena.UlogaPreuzima, "nepoznata", razmjena.UlogaIzdaje}})
-	if u := uloge(); !slices.Equal(u, []string{razmjena.UlogaIzdaje, razmjena.UlogaPreuzima}) {
+	javi(razmjena.Znanje{Uloge: []string{"preuzima", "nepoznata", "izdaje"}})
+	if u := uloge(); !slices.Equal(u, []string{"izdaje", "preuzima"}) {
 		t.Fatalf("zapamćeno: %q", u)
 	}
 	ploca, err := json.Marshal(PeerStatus{State: SyncState{Uloge: uloge()}})
@@ -88,7 +71,7 @@ func TestZapamceneUlogeDrugogCvora(t *testing.T) {
 		t.Errorf("program koji ih ne javlja: %q", u)
 	}
 
-	javi(razmjena.Znanje{Uloge: []string{razmjena.UlogaIzdaje}})
+	javi(razmjena.Znanje{Uloge: []string{"izdaje"}})
 	tx, err := s.db.BeginTx(ctxRub, nil)
 	if err != nil {
 		t.Fatal(err)
