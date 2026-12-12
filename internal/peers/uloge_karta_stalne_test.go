@@ -26,7 +26,13 @@ var otisakProbneKarte = strings.Repeat("ab", 32)
 // mjesto u ovim testovima koje zna kako se uloge zadaju
 func postaviProbneUloge(t *testing.T, s *Service, izdaje, preuzima bool) {
 	t.Helper()
-	if err := s.PostaviUloge(ctxRub, Uloge{Izdaje: izdaje, Preuzima: preuzima}); err != nil {
+	var uloge []string
+	for oznaka, da := range map[string]bool{"izdaje": izdaje, "preuzima": preuzima} {
+		if da {
+			uloge = append(uloge, oznaka)
+		}
+	}
+	if err := s.PostaviUloge(ctxRub, uloge); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -213,7 +219,7 @@ func TestKrivTipUlogaIliKarteRusiGranicu(t *testing.T) {
 		if err == nil {
 			t.Fatalf("%s: granica se dekodirala bez greške", x.ime)
 		}
-		b.zapamtiZnanje(ctxRub, "cop-osijek", ishodRazmjene(0, 0, f, b.prednost(), 0, err))
+		b.zapamtiZnanje(ctxRub, "cop-osijek", ishodRazmjene(0, 0, f, b.prednost(), b.poznateUloge(), 0, err))
 		var mogucnosti string
 		if err := b.db.QueryRow(`SELECT mogucnosti FROM peer_sync WHERE node_id = 'cop-osijek'`).Scan(&mogucnosti); err != nil {
 			t.Fatal(err)

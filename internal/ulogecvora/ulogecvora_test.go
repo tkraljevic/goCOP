@@ -8,13 +8,13 @@ import (
 	"gocop/internal/db"
 	"gocop/internal/ledger"
 	"gocop/internal/peers"
-	"gocop/internal/razmjena"
 )
 
-// goCOP zna dvije uloge, istim oznakama i redom kojim ih razmjena javlja u
-// znanju granice: prvo izdaje, pa preuzima.
+// goCOP zna dvije uloge, istim oznakama i redom kojim su prije N05 išle u
+// znanje granice: prvo izdaje, pa preuzima. Oznake idu žicom i u bazu, pa
+// su ovdje doslovni nizovi.
 func TestPoznateUloge(t *testing.T) {
-	if got := Poznate(); !slices.Equal(got, []string{razmjena.UlogaIzdaje, razmjena.UlogaPreuzima}) {
+	if got := Poznate(); !slices.Equal(got, []string{"izdaje", "preuzima"}) {
 		t.Errorf("poznate uloge: %v", got)
 	}
 	if got := (Uloge{Izdaje: true, Preuzima: true}).Oznake(); !slices.Equal(got, Poznate()) {
@@ -22,9 +22,26 @@ func TestPoznateUloge(t *testing.T) {
 	}
 }
 
+// Uloge se u znanju javljaju poredane, a bez ijedne izostaju.
+func TestUlogeOznake(t *testing.T) {
+	for _, x := range []struct {
+		u    Uloge
+		want []string
+	}{
+		{Uloge{}, nil},
+		{Uloge{Izdaje: true}, []string{"izdaje"}},
+		{Uloge{Preuzima: true}, []string{"preuzima"}},
+		{Uloge{Izdaje: true, Preuzima: true}, []string{"izdaje", "preuzima"}},
+	} {
+		if got := x.u.Oznake(); !slices.Equal(got, x.want) || (x.want == nil && got != nil) {
+			t.Errorf("%+v: %q, a treba %q", x.u, got, x.want)
+		}
+	}
+}
+
 type probneUloge Uloge
 
-func (p probneUloge) TrenutneUloge() Uloge { return Uloge(p) }
+func (p probneUloge) TrenutneUloge() []string { return Uloge(p).Oznake() }
 
 // Izdaje i Preuzima čitaju trenutne uloge svaki put iznova.
 func TestTrenutneUloge(t *testing.T) {
@@ -34,13 +51,11 @@ func TestTrenutneUloge(t *testing.T) {
 			t.Errorf("%+v: trenutne %+v, izdaje %v, preuzima %v", u, Trenutne(i), Izdaje(i), Preuzima(i))
 		}
 	}
-	if err := Prijavi(nil); err != nil {
-		t.Errorf("prijava: %v", err)
-	}
 }
 
-// Na računalu razmjene: dok uloge nitko nije zapisao, učitano nije
-// postavljeno; zapisane se odmah vide i javljaju promjenu, a novo
+// Na računalu razmjene: bez prijave uloga se ne mogu zapisati. Dok uloge
+// nitko nije zapisao, učitano nije postavljeno; zapisane se odmah vide i
+// javljaju promjenu, u bazi je svaka poznata '1' ili '0', a novo
 // učitavanje iz baze daje iste.
 func TestUlogeNaRacunalu(t *testing.T) {
 	put := filepath.Join(t.TempDir(), "gocop.db")
@@ -58,6 +73,12 @@ func TestUlogeNaRacunalu(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := t.Context()
+	if err := Postavi(ctx, s, Uloge{Izdaje: true}); err == nil {
+		t.Error("uloge su zapisane bez prijave")
+	}
+	if err := Prijavi(s); err != nil {
+		t.Fatal(err)
+	}
 	if u, postavljeno, err := Ucitaj(ctx, s); err != nil || postavljeno || u != (Uloge{}) {
 		t.Fatalf("prije zapisa: %+v, postavljeno %v, %v", u, postavljeno, err)
 	}
@@ -71,6 +92,22 @@ func TestUlogeNaRacunalu(t *testing.T) {
 	}
 	if u := <-promjena; u != (Uloge{Izdaje: true}) {
 		t.Errorf("javljena promjena: %+v", u)
+	}
+	var zapis []string
+	rows, err := baza.QueryContext(ctx, `SELECT kljuc || '=' || vrijednost FROM uloge_cvora ORDER BY kljuc`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var r string
+		if err := rows.Scan(&r); err != nil {
+			t.Fatal(err)
+		}
+		zapis = append(zapis, r)
+	}
+	rows.Close()
+	if !slices.Equal(zapis, []string{"izdaje=1", "preuzima=0"}) {
+		t.Errorf("u bazi: %q", zapis)
 	}
 	if u, postavljeno, err := Ucitaj(ctx, s); err != nil || !postavljeno || u != (Uloge{Izdaje: true}) {
 		t.Errorf("ponovno učitano: %+v, postavljeno %v, %v", u, postavljeno, err)

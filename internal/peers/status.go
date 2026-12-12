@@ -55,8 +55,8 @@ type SyncState struct {
 	Vrste             map[string]int `json:"-"`
 	CekaNadogradnju   int            `json:"ceka_nadogradnju,omitempty"` // broj zapisa, ne verzija
 	MogucnostiPoznate bool           `json:"-"`
-	// Uloge su poslovi koje drugi čvor javlja da radi za mrežu
-	// (razmjena.UlogaIzdaje, UlogaPreuzima), samo za prikaz na Stanju
+	// Uloge su poslovi koje drugi čvor javlja da radi za mrežu, od onih
+	// koje ovaj program zna (PrijaviUloge), samo za prikaz na Stanju
 	// razmjene; prazno: nema nijednu ili ih stariji program ne javlja
 	Uloge []string `json:"uloge,omitempty"`
 	// Karta je karta bez interneta koju drugi čvor javlja (samo za prikaz);
@@ -93,11 +93,12 @@ type syncOutcome struct {
 // ishodRazmjene slaže bilješku iz onoga što je exchange vratio; inačica
 // programa vrijedi i kad je razgovor pukao nakon što je granica stigla. Od
 // onoga što je druga strana javila ostaje samo ograđeno: izdanje i gradnja
-// skraćeni, očišćeno znanje i granica koja nije prevelika.
-func ishodRazmjene(applied, sent int, theirs frontierMsg, prednost []string, took time.Duration, err error) syncOutcome {
+// skraćeni, očišćeno znanje (uz uloge koje aplikacija zna) i granica koja
+// nije prevelika.
+func ishodRazmjene(applied, sent int, theirs frontierMsg, prednost, uloge []string, took time.Duration, err error) syncOutcome {
 	return syncOutcome{applied: applied, sent: sent, frontier: granicaZaPamcenje(theirs.Frontier),
 		program: skrati(theirs.Program, najduljiProgram), gradnja: skrati(theirs.Gradnja, najduljiProgram),
-		tailscale: theirs.tailscale, znanje: theirs.Znanje.OciscenoUz(prednost), took: took, err: err}
+		tailscale: theirs.tailscale, znanje: theirs.Znanje.OciscenoUz(prednost, uloge), took: took, err: err}
 }
 
 // recordSyncState upisuje ishod razmjene u lokalno stanje
@@ -146,7 +147,7 @@ func (s *Service) zapamtiZnanje(ctx context.Context, nodeID string, o syncOutcom
 	if !granicaStigla(o) {
 		return
 	}
-	z := o.znanje.OciscenoUz(s.prednost())
+	z := o.znanje.OciscenoUz(s.prednost(), s.poznateUloge())
 	if _, err := s.db.ExecContext(ctx, `INSERT INTO peer_sync (node_id, mogucnosti, vrste, ceka_nadogradnju, mogucnosti_poznate, uloge, karta) VALUES (?, ?, ?, ?, 1, ?, ?)
 		ON CONFLICT(node_id) DO UPDATE SET mogucnosti = excluded.mogucnosti, vrste = excluded.vrste,
 			ceka_nadogradnju = excluded.ceka_nadogradnju, mogucnosti_poznate = 1, uloge = excluded.uloge, karta = excluded.karta`,
