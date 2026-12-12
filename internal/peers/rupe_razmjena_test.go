@@ -39,7 +39,7 @@ func TestRupaNakonSirenjaPravila(t *testing.T) {
 				if d, err = NewService(d.db, d.rec, d.node, d.ports); err != nil {
 					t.Fatal(err)
 				}
-				d.PostaviPraviloPrihvata(func() (int, []string) { return 0, nil })
+				d.PostaviPraviloPrihvata(d.PraviloOcitanja(func() (int, []string) { return 0, nil }))
 				d.SetWantsAll(true)
 			}
 			if got := upisaoPrimatelj(t, d, c, false); got != 1 || !imaVerziju(t, d, rupaStaroA.VersionID) {
@@ -447,13 +447,13 @@ func siriNakonOdbijanja(s *Service) *atomic.Bool {
 		}
 		return ok
 	})
-	s.PostaviPraviloPrihvata(func() (int, []string) {
+	s.PostaviPraviloPrihvata(s.PraviloOcitanja(func() (int, []string) {
 		if odbio.Load() {
 			siroko.Store(true)
 			return 12, []string{"station:nova"}
 		}
 		return 12, nil
-	})
+	}))
 	s.PostaviStanjePrihvata(func() (uint64, time.Time) {
 		if siroko.Load() {
 			return 2, rub
