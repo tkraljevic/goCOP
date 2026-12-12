@@ -43,6 +43,7 @@ func rubniCvor(t *testing.T, id string) *Service {
 		t.Fatal(err)
 	}
 	s.PostaviPretplate(pretplateNa(s))
+	prijaviProbneUloge(t, s) // goCOP ih prijavi pri pokretanju
 	return s
 }
 

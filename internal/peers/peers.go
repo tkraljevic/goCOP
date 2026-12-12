@@ -197,9 +197,11 @@ type Service struct {
 	// veze s njim, samo u memoriji (pokusaji.go)
 	veze pamcenjeVeza
 
-	// uloge ovog računala za mrežu (preuzima vodostaje, izdaje prognozu)
-	uloge           atomic.Pointer[Uloge]
-	naPromjenuUloga func(Uloge)
+	// uloge koje aplikacija zna (PrijaviUloge) i uključene uloge ovog
+	// računala za mrežu, redom poznatih (uloge.go)
+	poznate         atomic.Pointer[[]string]
+	uloge           atomic.Pointer[[]string]
+	naPromjenuUloga func([]string)
 	// promjenaClanstva se zove kad stignu ili se ovdje zapišu članstva,
 	// ovlasti ili opozivi (sastajalište tada provjeri prijave; signal_cvora.go)
 	promjenaClanstva atomic.Pointer[func()]
@@ -1134,7 +1136,7 @@ func (s *Service) odradiDolaznu(ctx context.Context, c *razmjena.Conn) {
 	if praznaVeza(theirs, err) {
 		return
 	}
-	o := ishodRazmjene(applied, sent, theirs, s.prednost(), time.Since(started), err)
+	o := ishodRazmjene(applied, sent, theirs, s.prednost(), s.poznateUloge(), time.Since(started), err)
 	o.dolazna = true
 	s.zabiljeziKasnije(ctx, peer, c, o)
 }
@@ -1199,7 +1201,7 @@ func (k *krug) razmijeni(ctx context.Context, conn *razmjena.Conn, kk kandidat) 
 		k.bez(kk)
 		return 0, 0, true, err
 	}
-	o := ishodRazmjene(applied, sent, theirs, s.prednost(), time.Since(started), err)
+	o := ishodRazmjene(applied, sent, theirs, s.prednost(), s.poznateUloge(), time.Since(started), err)
 	o.razlog = k.razlog()
 	s.zabiljezi(ctx, k.peer, conn, o)
 	return applied, sent, false, err

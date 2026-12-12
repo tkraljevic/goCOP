@@ -39,6 +39,9 @@ func cvorPlocice(t *testing.T) (*sql.DB, *ledger.Recorder, *peers.Service, *sql.
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := ulogecvora.Prijavi(mreza); err != nil { // kao main.go pri pokretanju
+		t.Fatal(err)
+	}
 	mreza.PostaviProgram("0.0.38-alfa", "")
 	postaviPretplate(mreza, baza)
 	pb, err := prognoza.Otvori(filepath.Join(dir, "prognoze.db"))

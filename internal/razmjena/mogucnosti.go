@@ -108,11 +108,11 @@ type Znanje struct {
 	Mogucnosti      []string       `json:"mogucnosti,omitempty"`      // oznake ime/N; bez njih vrijedi razmjena/1
 	Vrste           map[string]int `json:"vrste,omitempty"`           // vrsta zapisa (entitet) → najviša shema koju pošiljatelj razumije
 	CekaNadogradnju int            `json:"cekaNadogradnju,omitempty"` // broj ZAPISA, ne verzija, koji kod pošiljatelja čekaju nadogradnju
-	// Uloge su poslovi koje pošiljatelj radi za cijelu mrežu (UlogaIzdaje,
-	// UlogaPreuzima), samo za prikaz na Stanju razmjene (Odluke
-	// (30. 10. 2026.), 13). Ne mijenjaju razgovor ni ono što primatelj
-	// prima ili šalje, pa ne trebaju oznaku; stariji program ih ne šalje i
-	// zanemari.
+	// Uloge su poslovi koje pošiljatelj radi za cijelu mrežu, oznakama
+	// koje zna aplikacija (peers.PrijaviUloge), samo za prikaz na Stanju
+	// razmjene (Odluke (30. 10. 2026.), 13). Ne mijenjaju razgovor ni ono
+	// što primatelj prima ili šalje, pa ne trebaju oznaku; stariji program
+	// ih ne šalje i zanemari.
 	Uloge []string `json:"uloge,omitempty"`
 	// Karta je stanje karte bez interneta kod pošiljatelja, isto samo za
 	// prikaz na Stanju razmjene (Odluke (18. 11. 2026.), Administracija 8):
@@ -146,13 +146,6 @@ func ocisceneKarta(k *ZnanjeKarte) *ZnanjeKarte {
 	svih := min(max(k.Svih, 0), najviseDijelovaZnanja)
 	return &ZnanjeKarte{Otisak: k.Otisak, Slozena: k.Slozena && k.Otisak != "", Dijelova: min(max(k.Dijelova, 0), svih), Svih: svih}
 }
-
-// Uloge računala koje se javljaju u znanju; mijenjaju se samo na samom
-// računalu
-const (
-	UlogaIzdaje   = "izdaje"   // izdaje prognozu
-	UlogaPreuzima = "preuzima" // preuzima vodostaje s izvora
-)
 
 // NaseMogucnosti su oznake koje objavljuje sama biblioteka, poredane i bez
 // ponavljanja. Oznake koje prijavi aplikacija (peers.PrijaviKorak) nisu
@@ -224,18 +217,19 @@ func Dogovor(moje, njihove []string) map[string]int {
 // Nepoznate oznake ostaju, jer se po njima vidi što druga strana zna, a
 // ovaj program ne. Bez ijedne ispravne oznake ili vrste to polje je nil,
 // pa spremljene oznake daju isti Dogovor kao popis koji je stigao. Od
-// uloga ostaju samo poznate.
-func (z Znanje) OciscenoUz(prednost []string) Znanje {
+// uloga ostaju samo one koje aplikacija zna (uloge).
+func (z Znanje) OciscenoUz(prednost, uloge []string) Znanje {
 	return Znanje{Mogucnosti: ocisceneOznake(z.Mogucnosti, prednost), Vrste: ocisceneVrste(z.Vrste), CekaNadogradnju: max(z.CekaNadogradnju, 0),
-		Uloge: ocisceneUloge(z.Uloge), Karta: ocisceneKarta(z.Karta)}
+		Uloge: ocisceneUloge(z.Uloge, uloge), Karta: ocisceneKarta(z.Karta)}
 }
 
-// ocisceneUloge su poznate uloge druge strane, poredane i bez ponavljanja;
-// nepoznate otpadaju, jer ih stranica ne bi znala imenovati. Bez ijedne nil.
-func ocisceneUloge(uloge []string) []string {
+// ocisceneUloge su uloge druge strane koje aplikacija zna (poznate), redom
+// poznatih i bez ponavljanja; nepoznate otpadaju, jer ih stranica ne bi
+// znala imenovati. Bez ijedne nil.
+func ocisceneUloge(uloge, poznate []string) []string {
 	var out []string
-	for _, u := range []string{UlogaIzdaje, UlogaPreuzima} {
-		if slices.Contains(uloge, u) {
+	for _, u := range poznate {
+		if slices.Contains(uloge, u) && !slices.Contains(out, u) {
 			out = append(out, u)
 		}
 	}

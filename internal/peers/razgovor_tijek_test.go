@@ -491,6 +491,8 @@ func cistiPar(t *testing.T) (a, b *Service) {
 		}
 	}
 	b.PostaviProgram("0.0.39-test", "0.0.39-test (abc1234)")
+	prijaviProbneUloge(t, a)
+	prijaviProbneUloge(t, b)
 	return a, b
 }
 
