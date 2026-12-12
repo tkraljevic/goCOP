@@ -26,15 +26,26 @@ type UputaIAlati struct {
 	Tools  []OpisAlata `json:"tools"`
 }
 
-// ZaOtisak su uputa bez retka s vremenom i svi alati: ono nad čim se
-// računa otisak
+// ZaOtisak su uputa bez retka s vremenom i svi alati koje Letvica smije
+// imati: ono nad čim se računa otisak
 func (s *Servis) ZaOtisak() UputaIAlati {
-	return UputaIAlati{System: strings.TrimSpace(uputaLetviceTekst), Tools: opisiAlata(s.alati)}
+	var alati []Alat
+	for _, a := range s.alati {
+		if zaLetvicu(a) {
+			alati = append(alati, a)
+		}
+	}
+	return UputaIAlati{System: strings.TrimSpace(uputaLetviceTekst), Tools: opisiAlata(alati)}
 }
+
+// zaLetvicu: Letvica samo čita i ne dobiva alate koji rade samo preko
+// /mcp; Pozovi ih za nju ionako ne bi izveo
+func zaLetvicu(a Alat) bool { return !a.Upis && !a.SamoMCP }
 
 // ZaKorisnika je točno ono što razgovor šalje modelu za korisnika k u
 // trenutku sad: alati koje k vidi i uputa s retkom vremena
 func (s *Servis) ZaKorisnika(ctx context.Context, k Korisnik, sad time.Time) (UputaIAlati, error) {
+	k.Upis, k.bezMCP = false, true // kao u Pozovi za izvor letvica
 	alati, err := s.Alati(ctx, k)
 	if err != nil {
 		return UputaIAlati{}, err

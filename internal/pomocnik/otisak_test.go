@@ -74,3 +74,41 @@ func TestOtisakNeOvisiORedoslijeduAlata(t *testing.T) {
 		t.Error("obrnut redoslijed alata, drugi otisak")
 	}
 }
+
+// Letvica ne dobiva alat za upis ni alat samo za /mcp, ni kad korisnik
+// ima ključ s upisom; ni otisak ih ne broji
+func TestLetvicaBezUpisaISamoMCP(t *testing.T) {
+	var n int
+	citanje := alatModula("get_readings", models.ModuleReadings, &n)
+	upis := alatModula("update_station", models.ModuleReadings, &n)
+	upis.SamoCita, upis.Upis = false, true
+	samoMCP := alatModula("get_geometry", models.ModuleReadings, &n)
+	samoMCP.SamoMCP = true
+	s, err := Novi(Postavke{Moduli: lazneVidljivosti{v: models.Visibility{models.ModuleReadings: true}}, Zapis: &lazniZapis{},
+		Alati: []Alat{citanje, upis, samoMCP}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	k := izmisljeni("aanic", vodocuvar())
+	k.Upis = true
+	imena := func(u UputaIAlati) []string {
+		var out []string
+		for _, a := range u.Tools {
+			out = append(out, a.Function.Name)
+		}
+		return out
+	}
+	zk, err := s.ZaKorisnika(context.Background(), k, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := imena(zk); len(got) != 1 || got[0] != "get_readings" {
+		t.Errorf("Letvica za korisnika dobiva %v", got)
+	}
+	if got := imena(s.ZaOtisak()); len(got) != 1 || got[0] != "get_readings" {
+		t.Errorf("otisak broji %v", got)
+	}
+	if mcp, err := s.Alati(context.Background(), k); err != nil || len(mcp) != 3 {
+		t.Errorf("na /mcp s upisom treba vidjeti sva tri alata: %d, %v", len(mcp), err)
+	}
+}
