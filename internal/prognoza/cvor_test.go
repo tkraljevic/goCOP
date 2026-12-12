@@ -25,7 +25,7 @@ func TestTezinaCvora(t *testing.T) {
 	if _, ok := TezinaCvora("batina", 12); ok {
 		t.Error("Batina nije karika s ugađanjem u lancu")
 	}
-	if !Ugadja("komarom") || !Ugadja("budapest") || TezinaLanca(6) != 0.56 || TezinaLanca(100) != 0 {
+	if !Ugadja("komarom") || !Ugadja("budapest") || TezinaLanca(6) != 0.56 || TezinaLanca(100) != 0.4 {
 		t.Error("ugađanje karika ili težina lanca na letvama ugađanja")
 	}
 }

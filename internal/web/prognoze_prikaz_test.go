@@ -468,34 +468,62 @@ func TestDaniDnevnogZa(t *testing.T) {
 
 // Kad dnevnog modela u izdanju nema, letva s ugađanjem pokazuje satni lanac
 // sa s u drugoj boji od 1. dana, jer bi dnevni model inače ulazio od 1. dana;
-// dani iza satnog lanca ostaju prazni.
+// dani iza satnog lanca ostaju prazni. Lanac Vukovara izdaje se do 144. sata,
+// pa su tada i 5. i 6. dan satni lanac; proba s lancem do 96. sata pokazuje
+// prazne dane iza njega.
 func TestUgadjanjeBezDnevnog(t *testing.T) {
-	p := novaProbaPrikaza(t)
-	delete(p.dnevne, "vukovar")
-	letve, prikaz := p.tablica(models.PrognozaKombinacija)
-	if !prikaz["vukovar"].Ugodjen {
-		t.Fatal("Vukovar bez dnevnog nema niz s ugađanjem")
-	}
-	for _, x := range letve {
-		if x.Kod != "vukovar" {
-			continue
+	for _, kraj := range []int64{96, 144} {
+		p := novaProbaPrikaza(t)
+		delete(p.dnevne, "vukovar")
+		for i := range p.pregled {
+			if l := p.pregled[i]; l.Letva == "vukovar" {
+				for h := int64(97); h <= kraj; h++ {
+					v := 100 - 0.25*float64(h)
+					l.Satno[p.izdanoH+h] = PregledVrijednost{Vrijednost: v, Dolje: v - 5, Gore: v + 5, BoljaOdPostojanosti: true}
+					l.SatnoQ[p.izdanoH+h] = PregledVrijednost{Vrijednost: v / 2, Dolje: v/2 - 1, Gore: v/2 + 1, BoljaOdPostojanosti: true}
+				}
+			}
 		}
-		for k, c := range x.Dani {
-			h := int(p.ciljevi[k] - p.izdanoH)
-			switch o := c.Oznaka(); {
-			case h <= 96 && (o.Tekst != "s" || !o.Upozorenje || c.Kombinacija):
-				t.Errorf("%d. dan %+v: želim satni lanac sa s u drugoj boji", k+1, c)
-			case h > 96 && (c.CmV != nil || !c.BezDnevne):
-				t.Errorf("%d. dan %+v: želim prazan dan", k+1, c)
+		letve, prikaz := p.tablica(models.PrognozaKombinacija)
+		if !prikaz["vukovar"].Ugodjen {
+			t.Fatalf("lanac do %d. sata: Vukovar bez dnevnog nema niz s ugađanjem", kraj)
+		}
+		iza96 := 0
+		for _, x := range letve {
+			if x.Kod != "vukovar" {
+				continue
+			}
+			for k, c := range x.Dani {
+				h := int64(p.ciljevi[k] - p.izdanoH)
+				switch o := c.Oznaka(); {
+				case h <= kraj && (o.Tekst != "s" || !o.Upozorenje || c.Kombinacija || c.CmV == nil):
+					t.Errorf("lanac do %d. sata, %d. dan %+v: želim satni lanac sa s u drugoj boji", kraj, k+1, c)
+				case h > kraj && (c.CmV != nil || !c.BezDnevne):
+					t.Errorf("lanac do %d. sata, %d. dan %+v: želim prazan dan", kraj, k+1, c)
+				case h > 96 && h <= kraj:
+					iza96++
+				}
+			}
+		}
+		if kraj == 144 && iza96 < 2 {
+			t.Errorf("lanac do 144. sata: %d dana iza 96. sata sa s u drugoj boji, želim 5. i 6. dan", iza96)
+		}
+		// Graf i uzdužni profil crtaju niz, ne ćelije tablice: i on iza 96.
+		// sata nosi satni lanac dokle lanac ide.
+		cm := prikaz["vukovar"].Cm
+		for h := int64(97); h <= kraj; h++ {
+			if want := 100 - 0.25*float64(h); int(h) >= len(cm) || !cm[h].Ima || math.Abs(cm[h].Vrijednost-want) > 1e-9 || cm[h].Dnevni != 0 {
+				t.Errorf("lanac do %d. sata, niz u %d. satu: želim satni lanac %g", kraj, h, want)
+				break
 			}
 		}
 	}
 }
 
-// Stupac „Dnevni od”: na Dunavu ds do 96. sata (Budimpešta do 144.), na Dravi
+// Stupac „Dnevni od”: na Dunavu ds do 144. sata (Komárom do 96.), na Dravi
 // dan prijelaza.
 func TestDnevniOd(t *testing.T) {
-	if got := dnevniOd("vukovar"); got != "ds do 96. sata" {
+	if got := dnevniOd("vukovar"); got != "ds do 144. sata" {
 		t.Errorf("Vukovar: %q", got)
 	}
 	if got := dnevniOd("komarom"); got != "ds do 96. sata" {

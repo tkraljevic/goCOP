@@ -419,8 +419,8 @@ var VisokaVoda = map[string]float64{
 	"botovo": 151, "terezino-polje": -181, "donji-miholjac": 86, "belisce": 203, "osijek": 68,
 }
 
-// UgadjanjeLetve su letve na kojima prikaz do 96. sata nije ni satni lanac ni
-// dnevni model, nego oboje zajedno (Odluke (22. 10. 2026.)): osnova je dnevni
+// UgadjanjeLetve su letve na kojima prikaz nije ni satni lanac ni dnevni
+// model, nego oboje zajedno (Odluke (22. 10. 2026.)): osnova je dnevni
 // model, a satni lanac je ugađanje s težinom TezinaLanca, pri svakom
 // vodostaju. Mjereno 22. 10. 2026. bolje od prijelaza s jednoga na drugi: na
 // živim izdanjima od 26. 9. za 0,3–0,5 cm u prosjeku, a na 76–87 valova po
@@ -434,9 +434,27 @@ var UgadjanjeLetve = []string{"batina", "aljmas", "vukovar", "ilok"}
 
 // cvoroviTezine su sati unaprijed i težina satnog lanca u njima; između se
 // ide pravocrtno. Od 6. do 72. sata lanac i dnevni model dijele otprilike
-// pola-pola, a do 96. sata lanac nestaje. Osam namještenih čvorova nije
-// davalo ništa više od jedne težine (razlika do 0,03 cm).
-var cvoroviTezine = [][2]float64{{0, 1}, {6, 0.56}, {72, 0.56}, {96, 0}}
+// pola-pola, a od 96. do 144. sata lanac nosi 0,4. Osam namještenih čvorova
+// do 96. sata nije davalo ništa više od jedne težine (razlika do 0,03 cm).
+//
+// Do 12. 12. 2026. lanac je do 96. sata nestajao, pa je 4.–6. dan bio samo
+// dnevni model. Kad je gornji Dunav rastao, vrh je u prognozi na Mohácsu i
+// od Batine do Iloka stizao u prosjeku oko pola dana kasnije nego na rijeci,
+// a 5. i 6. dan prognoza je bila preniska. Mjereno je na jutarnjim
+// izdanjima 2023.–2026. s dnevnim modelima naučenima prije svake godine, uz
+// porast uzvodnih letvi u dnevnom modelu Batine–Iloka: s lancem do 144.
+// sata vrh kasni oko pet sati manje, 5. i 6. dan nisu preniski, a greška
+// 4.–6. dana je ista ili manja. Vrh tada zna biti malo previsok, što je
+// prihvaćeno (Odluke (12. 12. 2026.)). Težina 0,56 i iza 72. sata vrh je
+// pokazivala jednako rano, ali nizvodno od Drave još više; 0,3 je na
+// Mohácsu bila malo preniska. Bez prognoze kiše vrh i dalje kasni, jer tada
+// ni vrh satnog lanca na Wildungsmaueru ne zna za val koji tek dolazi.
+var cvoroviTezine = [][2]float64{{0, 1}, {6, 0.56}, {72, 0.56}, {96, 0.4}, {144, 0.4}}
+
+// cvoroviKomaroma su težine lanca na Komáromu: kao na letvama ugađanja do
+// 72. sata, a do 96. sata lanac nestaje. Dulji lanac Komárom kvari (vidi
+// UgadjanjeCvorova).
+var cvoroviKomaroma = [][2]float64{{0, 1}, {6, 0.56}, {72, 0.56}, {96, 0}}
 
 // TezinaLanca je težina satnog lanca h sati unaprijed na letvama ugađanja.
 func TezinaLanca(h int) float64 { return tezinaIzCvorova(cvoroviTezine, h) }
@@ -475,27 +493,37 @@ func tezinaIzCvorova(cvorovi [][2]float64, h int) float64 {
 // 142 izdanja). Isto rade i dnevni modeli Batine i Aljmaša na kiši nakon
 // suhih dana; ovo samo čini da i mađarske letve pokazuju isto.
 //
-// Komárom ima težinu kao letve ugađanja (TezinaLanca); s ranijim ulaskom
+// Komárom do 72. sata ima težinu kao letve ugađanja; s ranijim ulaskom
 // dnevnog modela Komárom je bio malo bolji, ali Batina i Mohács lošiji i
 // češće previsoki. Težina Komároma do 96. sata pada na nulu: odande je
 // prikaz dnevni model, pa tablica, graf i lanac pokazuju isto. Dulje
 // zadržan lanac Komárom kvari: kad gornji Dunav raste, lanac iza 96. sata
-// podbacuje više od dnevnog modela.
+// podbacuje više od dnevnog modela, jer vrh lanca na Wildungsmaueru u
+// velikom valu ostaje prenizak i uz kišu koja je doista pala (mjereno i
+// 12. 12. 2026.).
 //
 // Budimpešti lanac već nosi Komárom, pa ostaje jači, i to do 144. sata
 // (DosegLanca), od 12. 12. 2026. Na izdanjima 2023.–2026. Budimpešta tako od
 // 4. do 6. dana bolje prati i porast i opadanje, a malo lošija je samo kod
 // ravne vode kad nema kiše.
 var UgadjanjeCvorova = map[string][][2]float64{
-	"komarom":  cvoroviTezine,
+	"komarom":  cvoroviKomaroma,
 	"budapest": {{0, 1}, {6, 0.8}, {72, 0.8}, {144, 0.8}},
 }
 
 // DosegLanca su letve čiji se satni lanac računa i izdaje dalje od zadanih
 // 96 sati, u satima. Budimpešti lanac ugađanja vrijedi do 144. sata
-// (UgadjanjeCvorova); letve uzvodno računaju se onoliko koliko ona treba,
-// ali se izdaju samo do 96. sata.
-var DosegLanca = map[string]int{"budapest": 144}
+// (UgadjanjeCvorova), a letvama ugađanja i letvama između njih
+// (MedjuletveDunava u webu) lanac ide uz dnevni model do 144. sata
+// (TezinaLanca), od Dunaföldvára do Iloka, da uzdužni profil iza 96. sata
+// nema grba. Ostale letve uzvodno računaju se onoliko koliko treba, ali se
+// izdaju samo do 96. sata. Promašaji ovih letvi mjere se do istog sata
+// (ProvjeriUnatrag), pa ispravak i raspon vrijede i iza 96. sata.
+var DosegLanca = map[string]int{
+	"budapest": 144, "dunafoldvar": 144, "paks": 144, "baja": 144, "dunaszekcso": 144, "mohacs": 144,
+	"batina": 144, "siga": 144, "petres": 144, "aljmas": 144, "dalj": 144, "vukovar": 144,
+	"sotin": 144, "mohovo": 144, "ilok": 144,
+}
 
 // TezinaCvora je težina satnog lanca h sati unaprijed na karici s ugađanjem
 // u lancu; ok je false za letvu koja nije takva karika.
