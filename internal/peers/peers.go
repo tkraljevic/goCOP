@@ -316,9 +316,10 @@ type Service struct {
 	mogucnosti func() []string
 	// rupeMijenja raste kad nekom ključu u zapisu rupa naraste raspon za
 	// koji ovo računalo ne jamči (rupe.go); pravilo je pravilo čuvanja
-	// (PostaviPraviloPrihvata, rupe_pravilo.go), nil je bez ograde
+	// (PostaviPraviloPrihvata, rupe_pravilo.go), nil je bez pravila:
+	// nema ograde i ništa se ne zapisuje
 	rupeMijenja atomic.Uint64
-	pravilo     praviloPrihvata
+	pravilo     PraviloPrihvata
 
 	// protokolMreze je [sync] protokol (PostaviProtokol); nil je Protocol
 	protokolMreze atomic.Pointer[string]

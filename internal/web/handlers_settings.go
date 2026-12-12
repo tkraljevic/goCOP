@@ -132,6 +132,7 @@ func (h *SettingsHandler) ShowSettings(w http.ResponseWriter, r *http.Request) {
 	data.RokClanstva, data.RokOvlasti = h.peers.VlastitiRokovi(ctx)
 	data.KopijaKljuca = mjesnoVrijeme(h.peers.KopijaKljucaKad(ctx))
 	if members, err := h.peers.ListMembers(ctx); err == nil {
+		razmjenarijecima.Clanovi(members)
 		data.Members = members
 	}
 
@@ -264,6 +265,7 @@ func (h *SettingsHandler) HandleMembers(w http.ResponseWriter, r *http.Request) 
 	if members == nil {
 		members = []peers.Member{}
 	}
+	razmjenarijecima.Clanovi(members)
 	writeJSON(w, map[string]any{"success": true, "network": h.peers.NetworkInfo(), "members": members})
 }
 

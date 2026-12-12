@@ -111,7 +111,7 @@ func TestPricuvaNakonIsteka(t *testing.T) {
 				t.Errorf("b: %+v", m)
 			}
 		case c.node.ID:
-			if m.Valid || !strings.Contains(m.Problem, "pričuva je prošla") {
+			if m.Valid || m.ZastoNevazi != NevaziIsteklo {
 				t.Errorf("c: %+v", m)
 			}
 		}

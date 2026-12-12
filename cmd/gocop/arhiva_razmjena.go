@@ -6,8 +6,8 @@ package main
 // spremište sadržaja. Kazalo drže svi čvorovi; paket dohvaća samo čvor
 // kojemu ga pretplata pokriva (vrsta „arhiva” ili „sve vrste” za područje
 // ili sektor letve ili za sva područja, bez obzira na godine i na razinu
-// sadržaja, ili čvor koji prati sve; vidi peers.Subscription.matches i
-// peers.Wants.zeliSadrzaj), i to od bilo kojeg čvora koji ga već ima. Kad
+// sadržaja, ili čvor koji prati sve; vidi pretplate.Subscription.matches i
+// pretplate.Wants.ZeliSadrzaj), i to od bilo kojeg čvora koji ga već ima. Kad
 // paket stigne i prođe provjeru otiska, ugradi se kao i paket učitan ručno.
 // Rok držanja iz pretplate poslije otpusti primljeni paket sa spremišta, a
 // ugrađena arhiva ostaje i paket se ne traži ponovno.
@@ -34,6 +34,7 @@ import (
 	"gocop/internal/peers"
 	"gocop/internal/potrosnja"
 	"gocop/internal/prognoza"
+	"gocop/internal/razmjenarijecima"
 	"gocop/internal/repository"
 	"gocop/internal/sadrzaj"
 	"gocop/internal/ulogecvora"
@@ -600,6 +601,7 @@ func stanjeRazmjene(ctx context.Context, p *peers.Service, rec *ledger.Recorder,
 		out.Upozorenja = append(out.Upozorenja, "Stanje razmjene se ne da pročitati: "+err.Error())
 		return out
 	}
+	razmjenarijecima.Popuni(st)
 	out.UMrezi = st.Network != nil
 	out.Verzija = st.Program
 	out.Upozorenja = append(out.Upozorenja, st.Alerts...)

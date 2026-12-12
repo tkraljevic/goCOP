@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"gocop/internal/peers"
+	"gocop/internal/razmjenarijecima"
 )
 
 // statusCvora vraća ono što ploča zna o drugom čvoru
@@ -16,6 +17,7 @@ func statusCvora(t *testing.T, ctx context.Context, n *node, id string) (*peers.
 	if err != nil {
 		t.Fatal(err)
 	}
+	razmjenarijecima.Popuni(st)
 	for _, p := range st.Peers {
 		if p.NodeID == id {
 			return st, p
