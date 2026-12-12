@@ -189,7 +189,7 @@ func otvoriKopiju(raw []byte, lozinka string, mreza ed25519.PublicKey) (ed25519.
 func procitajKopiju(raw []byte, mreza ed25519.PublicKey) (kopijaKljuca, error) {
 	var k kopijaKljuca
 	if len(raw) > najvecaKopija || json.Unmarshal(raw, &k) != nil || k.V != oznakaKopijeKljuca {
-		return k, errors.New("to nije kopija ključa goCOP mreže")
+		return k, ErrNijeKopijaKljuca
 	}
 	if k.Javni != razmjena.PublicKeyString(mreza) {
 		return k, fmt.Errorf("kopija je ključ druge mreže (%q)", k.Mreza)
