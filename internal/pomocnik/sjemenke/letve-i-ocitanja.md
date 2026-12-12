@@ -2,7 +2,7 @@
 ime: letve-i-ocitanja
 naslov: Letve i očitanja
 alati: list_stations, get_station, get_readings, get_latest_readings
-kada: kad korisnik pita za vodostaj, raste li ili pada, koliko je do praga, protok, najviši ili najniži izmjereni vodostaj, letvu, stanje na vodama, kvar mjernog uređaja ili razliku ručnog i telemetrije
+kada: kad korisnik pita za vodostaj, raste li ili pada, koliko je do praga, koje su letve najbliže pragu, protok, najviši ili najniži izmjereni vodostaj, letvu, stanje na vodama, kvar mjernog uređaja ili razliku ručnog i telemetrije
 ---
 ## Kojim alatom
 
@@ -120,6 +120,20 @@ To računa alat, ne ti:
   korisnik pita je li obrana proglašena ili u kojem je stadiju dionica,
   pozovi `get_defense_status`. Kad usporedbe nema (pragovi samo tekstom,
   razina akumulacije, nema očitanja), `note` kaže zašto.
+
+- `thresholds` uz `vs_thresholds` daje vodostaj prema svakom pragu letve
+  upisanom brojem: `threshold_cm`, je li dosegnut (`reached`) i za koliko
+  je iznad (`above_cm`) ili koliko do njega nedostaje (`missing_cm`). Za
+  pitanje koliko je do praga redovne obrane čitaj taj prag, a ne `next`,
+  koji je samo sljedeći prag.
+
+**Koje su letve najbliže pragu** (na vodi, u sektoru, u području):
+`get_latest_readings` s `threshold` (`prep` pripremno stanje, `regular`
+redovna obrana, `emergency` izvanredna obrana, `state` izvanredno
+stanje). Svaka letva tada ima `vs_threshold`, a popis je već poredan od
+najbliže pragu: prvo letve na pragu ili iznad njega, zatim one kojima
+najmanje nedostaje. `order` kaže kako je poredano. Prepiši poredak i
+razlike kako ih je dao alat; ne slaži letve sam ni po vodostaju.
 
 `change_cm` u `get_latest_readings` nije promjena za 24 h, nego prema
 prethodnom očitanju, koje zna biti od prije sat ili od prije dan. Za

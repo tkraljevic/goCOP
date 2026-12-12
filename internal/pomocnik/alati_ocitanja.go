@@ -61,10 +61,14 @@ func alatGetLatestReadings(iz IzvoriOcitanja) Alat {
 		Opis: "Zovi za stanje svih letava sada, ili na jednoj vodi, sektoru ili području; change_cm je promjena " +
 			"prema prethodnom očitanju, ne za 24 sata, a threshold_reached prag letve koji vodostaj doseže, ne " +
 			"proglašena obrana (je li proglašena, pitaj get_defense_status). Ne traži po imenu letve: sadašnji " +
-			"vodostaj jedne letve s vremenom očitanja daje get_station.",
+			"vodostaj jedne letve s vremenom očitanja daje get_station. Za pitanje koje su letve najbliže pragu " +
+			"nekog stadija zadaj threshold: svaka letva tada ima vs_threshold (koliko do praga nedostaje ili za " +
+			"koliko je iznad), a popis je već poredan od najbliže pragu; poredak i razlike prepiši, ne računaj.",
 		Modul: models.ModuleReadings, SamoCita: true,
-		Ulaz: json.RawMessage(`{"type":"object","properties":{` + filtriLetava + `},` +
-			`"additionalProperties":false}`),
+		Ulaz: json.RawMessage(`{"type":"object","properties":{` + filtriLetava + `,` +
+			`"threshold":{"type":"string","enum":["prep","regular","emergency","state"],"description":"prag ` +
+			`kojeg stadija: prep pripremno stanje, regular redovna obrana, emergency izvanredna obrana, state ` +
+			`izvanredno stanje"}},"additionalProperties":false}`),
 		Izvedi: iz.getLatestReadings,
 	}
 }
@@ -428,7 +432,8 @@ type OdgovorZadnjih struct {
 	Total           int        `json:"total"`
 	WithoutReadings int        `json:"without_readings"`
 	Stations        []ZadnjeJa `json:"stations"`
-	Note            string     `json:"note,omitempty"` // napomena uz prazan popis
+	Order           string     `json:"order,omitempty"` // poredak uz threshold
+	Note            string     `json:"note,omitempty"`  // napomena uz prazan popis
 }
 
 // ZadnjeJa je zadnje očitanje jedne letve
@@ -444,14 +449,30 @@ type ZadnjeJa struct {
 	Quality   string    `json:"quality"`
 	ChangeCm  *int      `json:"change_cm,omitempty"`
 	Threshold string    `json:"threshold_reached,omitempty"`
+	// VsThreshold je vodostaj prema pragu iz ulaza threshold
+	VsThreshold *PragLetveJa `json:"vs_threshold,omitempty"`
 }
+
+// upitZadnjih je ulaz alata get_latest_readings
+type upitZadnjih struct {
+	filtarLetava
+	Threshold string `json:"threshold"`
+}
+
+// ErrNepoznatPrag: threshold nije jedan od stadija
+var ErrNepoznatPrag error = &GreskaUpita{Poruka: "threshold je jedan od: prep (pripremno stanje), regular " +
+	"(redovna obrana), emergency (izvanredna obrana), state (izvanredno stanje)."}
 
 // getLatestReadings: zadnje očitanje svake letve sa stranice Očitanja koja
 // prolazi filtre; letve bez očitanja se samo broje
 func (iz IzvoriOcitanja) getLatestReadings(ctx context.Context, _ Korisnik, ulaz json.RawMessage) (any, error) {
-	var f filtarLetava
+	var f upitZadnjih
 	if err := procitajUlaz("get_latest_readings", ulaz, &f); err != nil {
 		return nil, err
+	}
+	faza, ok := stadijiPraga[f.Threshold]
+	if f.Threshold != "" && !ok {
+		return nil, ErrNepoznatPrag
 	}
 	letve, err := iz.letveOcitanja(ctx)
 	if err != nil {
@@ -467,7 +488,16 @@ func (iz IzvoriOcitanja) getLatestReadings(ctx context.Context, _ Korisnik, ulaz
 			out.WithoutReadings++
 			continue
 		}
-		out.Stations = append(out.Stations, zadnjeJa(l, sad))
+		z := zadnjeJa(l, sad)
+		if ok {
+			p := pragLetve(l.st, z.LevelCm, faza)
+			z.VsThreshold = &p
+		}
+		out.Stations = append(out.Stations, z)
+	}
+	if ok {
+		poredajPremaPragu(out.Stations)
+		out.Order = fmt.Sprintf(napomenaPoretka, strings.Replace(pragStadija(faza), "prag ", "pragu ", 1))
 	}
 	out.Total = len(out.Stations)
 	out.Note = napomenaPraznog(out.Total, savjetFiltra)

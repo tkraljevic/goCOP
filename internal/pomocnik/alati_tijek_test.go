@@ -158,6 +158,14 @@ func TestPragoviSada(t *testing.T) {
 			}
 		})
 	}
+	// uz sljedeći prag i svaki prag letve upisan brojem, s razlikom iz alata
+	var fali []int
+	for _, p := range pragoviSada(letva, new(250)).Thresholds {
+		fali = append(fali, *p.MissingCm)
+	}
+	if !slices.Equal(fali, []int{50, 150, 250}) {
+		t.Errorf("svi pragovi: %v", fali)
+	}
 }
 
 // isti: oba prazna ili isti broj

@@ -1,7 +1,7 @@
 ---
 ime: racunanje
 naslov: Računanje i pretvorba jedinica
-alati: calculate, get_station
+alati: calculate, get_station, get_latest_readings
 kada: kad u odgovoru treba izračunati broj (razliku, zbroj, prosjek, postotak, koliko do praga) ili pretvoriti jedinicu, i kad korisnik traži kotu vodnog lica
 ---
 ## Uvijek alatom
@@ -15,6 +15,8 @@ jedan znak ili jednu nulu, a u obrani se po tom broju odlučuje.
 - Promjenu za 24 h, trend, najviši i najniži vodostaj u razdoblju i
   koliko je do praga obrane već računaju `get_station` i `get_readings`
   (vidi uputu Letve i očitanja). Prepiši ih, ne računaj ih iznova.
+- Koje su letve najbliže pragu nekog stadija, s razlikom i već
+  poredane, daje `get_latest_readings` s `threshold`. Ne slaži ih sam.
 - Pretvorba jedinice: `calculate` s `value`, `from` i `to`, npr. protok
   iz m3/s u l/s, površina iz ha u km2, obujam iz m3 u hm3, brzina iz m/s
   u km/h. Alat zna duljine od mm do km, površine (m2, ha, km2), obujme
