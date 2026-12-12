@@ -1,7 +1,9 @@
 package pomocnik
 
 import (
+	"fmt"
 	"sort"
+	"strings"
 
 	"gocop/internal/models"
 )
@@ -66,16 +68,43 @@ func pragLetve(st models.Station, razina *int, f models.DefensePhase) PragLetveJ
 }
 
 // sviPragoviLetve je vodostaj prema svakom pragu letve upisanom brojem,
-// redom stadija
+// redom stadija; letvu bez vodostaja i akumulaciju pragoviSada ne dovodi
 func sviPragoviLetve(st models.Station, razina *int) []PragLetveJa {
-	if st.KotaNM || razina == nil {
-		return nil
-	}
 	var out []PragLetveJa
 	for _, p := range upotrebljiviPragovi(st) {
 		out = append(out, pragLetve(st, razina, p.faza))
 	}
 	return out
+}
+
+// stadij je stadij iz ulaza threshold; ok je false kad threshold nije zadan
+func (u upitZadnjih) stadij() (f models.DefensePhase, ok bool, err error) {
+	if u.Threshold == "" {
+		return "", false, nil
+	}
+	if f, ok = stadijiPraga[u.Threshold]; !ok {
+		return "", false, ErrNepoznatPrag
+	}
+	return f, true, nil
+}
+
+// prema je usporedba letve s pragom iz ulaza, a bez threshold ništa
+func (u upitZadnjih) prema(st models.Station, razina *int, f models.DefensePhase, ok bool) *PragLetveJa {
+	if !ok {
+		return nil
+	}
+	p := pragLetve(st, razina, f)
+	return &p
+}
+
+// poredaj slaže letve prema pragu iz ulaza i kaže kako; bez threshold
+// ostaje red stranice Očitanja
+func poredaj(letve []ZadnjeJa, f models.DefensePhase, ok bool) string {
+	if !ok {
+		return ""
+	}
+	poredajPremaPragu(letve)
+	return fmt.Sprintf(napomenaPoretka, strings.Replace(pragStadija(f), "prag ", "pragu ", 1))
 }
 
 // poredajPremaPragu slaže letve od najbliže pragu prema najdaljoj: letve

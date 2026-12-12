@@ -470,9 +470,9 @@ func (iz IzvoriOcitanja) getLatestReadings(ctx context.Context, _ Korisnik, ulaz
 	if err := procitajUlaz("get_latest_readings", ulaz, &f); err != nil {
 		return nil, err
 	}
-	faza, ok := stadijiPraga[f.Threshold]
-	if f.Threshold != "" && !ok {
-		return nil, ErrNepoznatPrag
+	faza, ok, err := f.stadij()
+	if err != nil {
+		return nil, err
 	}
 	letve, err := iz.letveOcitanja(ctx)
 	if err != nil {
@@ -489,16 +489,10 @@ func (iz IzvoriOcitanja) getLatestReadings(ctx context.Context, _ Korisnik, ulaz
 			continue
 		}
 		z := zadnjeJa(l, sad)
-		if ok {
-			p := pragLetve(l.st, z.LevelCm, faza)
-			z.VsThreshold = &p
-		}
+		z.VsThreshold = f.prema(l.st, z.LevelCm, faza, ok)
 		out.Stations = append(out.Stations, z)
 	}
-	if ok {
-		poredajPremaPragu(out.Stations)
-		out.Order = fmt.Sprintf(napomenaPoretka, strings.Replace(pragStadija(faza), "prag ", "pragu ", 1))
-	}
+	out.Order = poredaj(out.Stations, faza, ok)
 	out.Total = len(out.Stations)
 	out.Note = napomenaPraznog(out.Total, savjetFiltra)
 	return out, nil
