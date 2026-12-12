@@ -152,7 +152,7 @@ func TestDobrodoslicaKadSePotvrdaNeSprema(t *testing.T) {
 	}
 	kvarUpisa(t, a, "INSERT", "memberships", "")
 	out, err := a.acceptWelcome(ctxRub, nil, b.node.ID, b.javni(), &welcomePack{ForYou: &m})
-	if err == nil || out.Member || out.Primljen || out.Message != "" {
+	if err == nil || out.Member || out.Primljen || out.Ishod != IshodNepoznat {
 		t.Errorf("primljen bez spremljene potvrde: %+v %v", out, err)
 	}
 }

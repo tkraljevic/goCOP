@@ -15,6 +15,7 @@ import (
 	"gocop/internal/ledger"
 	"gocop/internal/models"
 	"gocop/internal/peers"
+	"gocop/internal/razmjenarijecima"
 	"gocop/internal/repository"
 )
 
@@ -182,7 +183,7 @@ func pairIshod(t *testing.T, ctx context.Context, a, b *node) (outA, outB peers.
 	if ra.err != nil || !ra.out.Paired {
 		t.Fatalf("potvrda na A: %+v err=%v", ra.out, ra.err)
 	}
-	t.Logf("uparivanje: A → %q | B → %q", ra.out.Message, outB.Message)
+	t.Logf("uparivanje: A → %q | B → %q", razmjenarijecima.Uparivanje(ra.out), razmjenarijecima.Uparivanje(outB))
 	return ra.out, outB
 }
 
@@ -451,7 +452,7 @@ func TestClanBezKljucaNeMozePrimitiOutsidera(t *testing.T) {
 		t.Errorf("B je uparen s outsiderom ali ga ne smije primiti: %+v", rb.out)
 	}
 	if outsider.svc.NetworkInfo() != nil {
-		t.Errorf("outsider ne smije dobiti mrežu od člana bez ključa: %+v (poruka: %q)", outsider.svc.NetworkInfo(), outO.Message)
+		t.Errorf("outsider ne smije dobiti mrežu od člana bez ključa: %+v (poruka: %q)", outsider.svc.NetworkInfo(), razmjenarijecima.Uparivanje(outO))
 	}
 
 	// razmjena je odbijena u oba smjera

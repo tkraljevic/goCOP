@@ -11,6 +11,7 @@ import (
 	"gocop/internal/db"
 	"gocop/internal/ledger"
 	"gocop/internal/peers"
+	"gocop/internal/razmjenarijecima"
 	"gocop/internal/repository"
 )
 
@@ -70,7 +71,7 @@ func TestDvojnikImenaSeOdbija(t *testing.T) {
 	// drugo računalo s istim imenom kao B
 	c := startCvor(t, ctx, "pperic-thinkpad")
 	outA, _ := pokusajUparivanja(t, ctx, a, c)
-	if outA.Member || !strings.Contains(outA.Message, "već ima drugo računalo") {
+	if outA.Member || !strings.Contains(razmjenarijecima.Uparivanje(outA), "već ima drugo računalo") {
 		t.Fatalf("dvojnik B-a: %+v", outA)
 	}
 	if p, _ := a.svc.GetPeer(ctx, "pperic-thinkpad"); p == nil || p.PublicKey != kljucB.PublicKey {
@@ -83,7 +84,7 @@ func TestDvojnikImenaSeOdbija(t *testing.T) {
 	// računalo s imenom samog A
 	d := startCvor(t, ctx, "cop-osijek")
 	outA, _ = pokusajUparivanja(t, ctx, a, d)
-	if outA.Member || !strings.Contains(outA.Message, "isto ime kao ovo") {
+	if outA.Member || !strings.Contains(razmjenarijecima.Uparivanje(outA), "isto ime kao ovo") {
 		t.Fatalf("dvojnik A-a: %+v", outA)
 	}
 

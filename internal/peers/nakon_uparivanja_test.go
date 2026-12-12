@@ -269,7 +269,7 @@ func TestOdbijenoUparivanjeNePonistavaOdgodu(t *testing.T) {
 		o, _ := b.ConfirmPair(ctxRub, false, true)
 		ishodB <- o
 	}()
-	if out, err := a.ConfirmPair(ctxRub, true, true); err != nil || out.Paired || !strings.Contains(out.Message, "odbijeno") {
+	if out, err := a.ConfirmPair(ctxRub, true, true); err != nil || out.Paired || out.Ishod != IshodOdbijeno {
 		t.Errorf("potvrda kad druga strana odbije: %+v %v", out, err)
 	}
 	if o := <-ishodB; o.Paired {

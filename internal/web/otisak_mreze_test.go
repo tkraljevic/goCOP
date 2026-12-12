@@ -77,8 +77,7 @@ func TestOtisakMrezeUCarobnjakuIPostavkama(t *testing.T) {
 func TestPotvrdaUparivanjaNosiOtisakMreze(t *testing.T) {
 	o := novaOkolinaUparivanja(t)
 	o.pair.primaClanove = func() bool { return false }
-	ishod := peers.PairOutcome{Paired: true, Member: true, OtisakMreze: "8A02 A260 EFDF",
-		Message: `Računalo je primljeno u mrežu "Hrvatske vode" (otisak 8A02 A260 EFDF). Provjerite da drugo računalo pokazuje isti otisak. Ako se razlikuje, ne upisujte ništa na ovo računalo i javite administratoru.`}
+	ishod := peers.PairOutcome{Paired: true, Member: true, OtisakMreze: "8A02 A260 EFDF", Ishod: peers.IshodUsaoUMrezu, Mreza: "Hrvatske vode"}
 	o.pair.potvrdi = func(context.Context, bool, bool) (peers.PairOutcome, error) { return ishod, nil }
 
 	h := (&Server{}).klijentSloj(o.pair.Gate(http.HandlerFunc(o.pair.HandleConfirm)))
@@ -89,7 +88,7 @@ func TestPotvrdaUparivanjaNosiOtisakMreze(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("potvrda: %d %q", w.Code, w.Body.String())
 	}
-	want := `{"member":true,"message":"Računalo je primljeno u mrežu \"Hrvatske vode\" (otisak 8A02 A260 EFDF). Provjerite da drugo računalo pokazuje isti otisak. Ako se razlikuje, ne upisujte ništa na ovo računalo i javite administratoru.","otisak_mreze":"8A02 A260 EFDF","paired":true,"success":true}`
+	want := `{"member":true,"message":"Računalo je primljeno u mrežu \"Hrvatske vode\" (otisak 8A02 A260 EFDF). Provjeri da drugo računalo pokazuje isti otisak. Ako se razlikuje, ne upisuj ništa na ovo računalo i javi administratoru.","otisak_mreze":"8A02 A260 EFDF","paired":true,"success":true}`
 	if got := strings.TrimSpace(w.Body.String()); got != want {
 		t.Errorf("odgovor potvrde:\n%s\nočekivano:\n%s", got, want)
 	}
