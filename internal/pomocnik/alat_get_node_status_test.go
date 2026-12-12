@@ -31,7 +31,7 @@ func stanjeProbe() *peers.Status {
 	p1 := peers.PeerStatus{Peer: peers.Peer{Name: "Ured"}, Reachability: "online", Backlog: 3}
 	p1.State.LastOK = &ok
 	p2 := peers.PeerStatus{Peer: peers.Peer{Name: "Teren"}, Reachability: "offline", Backlog: 40, RazlicitProgram: true,
-		MemberProblem: "nema potvrde članstva"}
+		Clanstvo: peers.Nevazenje{ZastoNevazi: peers.NevaziBezPotvrde}}
 	p2.State.LastOK, p2.State.Fails, p2.State.LastError = &staro, 5, "dial tcp 100.101.102.103:7443: veza odbijena, token=tajna123"
 	p2.Program = "0.0.1"
 	return &peers.Status{NodeName: "Probno računalo", Program: "0.0.9", Gradnja: "0.0.9 (proba)", Online: 1, Total: 2,

@@ -80,16 +80,16 @@ func uRoku(o razmjena.Ovlast, t time.Time) bool {
 	return !t.Before(o.IssuedAt) && (o.ExpiresAt.IsZero() || !t.After(o.ExpiresAt))
 }
 
-// problemRoka je razlog zbog kojeg ovlast u trenutku t ne vrijedi po roku,
-// ili "" kad vrijedi
-func problemRoka(o razmjena.Ovlast, t time.Time) string {
+// nevazenjeRoka je zašto ovlast u trenutku t ne vrijedi po roku; prazno
+// kad vrijedi
+func nevazenjeRoka(o razmjena.Ovlast, t time.Time) Nevazenje {
 	switch {
 	case t.Before(o.IssuedAt):
-		return "ovlast vrijedi tek od " + datumHR(o.IssuedAt)
+		return Nevazenje{ZastoNevazi: NevaziOvlastPrije, Do: o.IssuedAt}
 	case !uRoku(o, t):
-		return "ovlast je istekla " + datumHR(o.ExpiresAt)
+		return Nevazenje{ZastoNevazi: NevaziOvlastIstekla, Do: o.ExpiresAt}
 	}
-	return ""
+	return Nevazenje{}
 }
 
 // novaOvlast potpisuje ključem mreže ovlast za primanje računala id s
