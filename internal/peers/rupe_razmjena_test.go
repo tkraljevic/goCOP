@@ -39,7 +39,7 @@ func TestRupaNakonSirenjaPravila(t *testing.T) {
 				if d, err = NewService(d.db, d.rec, d.node, d.ports); err != nil {
 					t.Fatal(err)
 				}
-				d.PostaviPraviloPrihvata(d.PraviloOcitanja(func() (int, []string) { return 0, nil }))
+				d.PostaviPraviloPrihvata(d.probnoPravilo(func() (int, []string) { return 0, nil }))
 				d.SetWantsAll(true)
 			}
 			if got := upisaoPrimatelj(t, d, c, false); got != 1 || !imaVerziju(t, d, rupaStaroA.VersionID) {
@@ -126,7 +126,7 @@ func TestRupaPrvoPokretanje(t *testing.T) {
 					t.Fatalf("prvi korak: %+v", rupe)
 				}
 				for k := range rupe {
-					if autor, kanal := ledger.SplitFrontierKey(k); autor == "laptop-drugi" || !kanalOcitanja(kanal) {
+					if autor, kanal := ledger.SplitFrontierKey(k); autor == "laptop-drugi" || !kanalProbnog(kanal) {
 						t.Errorf("označen ključ %s", k)
 					}
 				}
@@ -150,7 +150,7 @@ func TestRupaPrvoPokretanje(t *testing.T) {
 		if rupe := rupeCvora(t, s); len(rupe) != 0 {
 			t.Errorf("bez ograde: %+v", rupe)
 		}
-		if _, zapisano, err := citajPravilo(ctxRub, s.db); !zapisano || err != nil {
+		if _, zapisano, err := citajProbno(ctxRub, s.db); !zapisano || err != nil {
 			t.Errorf("pravilo nije zapisano: %v", err)
 		}
 	})
@@ -446,7 +446,7 @@ func siriNakonOdbijanja(s *Service) *atomic.Bool {
 		}
 		return ok
 	})
-	s.PostaviPraviloPrihvata(s.PraviloOcitanja(func() (int, []string) {
+	s.PostaviPraviloPrihvata(s.probnoPravilo(func() (int, []string) {
 		if odbio.Load() {
 			siroko.Store(true)
 			return 12, []string{"station:nova"}
