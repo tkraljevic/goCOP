@@ -75,23 +75,18 @@ func TestRokZa(t *testing.T) {
 		do       time.Time
 		clanstvo bool
 		stanje   string
-		opis     string
-		oznaka   string
 	}{
-		{sada.Add(100 * dan), true, RokVrijedi, "vrijedi do ", "badge-active"},
-		{sada.Add(10*dan + time.Hour), true, RokIstjece, "(još 10 dana)", "badge-warning"},
-		{sada.Add(-5 * dan), true, RokPricuva, "; razmjena radi još do ", "badge-danger"},
-		{sada.Add(-31 * dan), true, RokIsteklo, "isteklo je ", "badge-danger"},
-		{sada.Add(-5 * dan), false, RokIsteklo, "istekla je ", "badge-danger"},
-		{time.Time{}, true, RokVrijedi, "bez roka", "badge-active"},
+		{sada.Add(100 * dan), true, RokVrijedi},
+		{sada.Add(10*dan + time.Hour), true, RokIstjece},
+		{sada.Add(-5 * dan), true, RokPricuva},
+		{sada.Add(-31 * dan), true, RokIsteklo},
+		{sada.Add(-5 * dan), false, RokIsteklo},
+		{time.Time{}, true, RokVrijedi},
 	} {
 		r := rokZa(c.do, sada, c.clanstvo)
-		if r.Stanje != c.stanje || !strings.Contains(r.Opis(), c.opis) || r.Oznaka() != c.oznaka || r.TraziPaznju() != (c.stanje != RokVrijedi) {
-			t.Errorf("rok do %s (članstvo %v): %s %q %s", c.do, c.clanstvo, r.Stanje, r.Opis(), r.Oznaka())
+		if r.Stanje != c.stanje || r.Ovlast == c.clanstvo || !r.Do.Equal(c.do) || r.TraziPaznju() != (c.stanje != RokVrijedi) {
+			t.Errorf("rok do %s (članstvo %v): %+v", c.do, c.clanstvo, r)
 		}
-	}
-	if r := rokZa(sada.Add(2*time.Hour), sada, true); !strings.Contains(r.Opis(), "(još 1 dan)") {
-		t.Errorf("zadnji dan: %q", r.Opis())
 	}
 }
 
@@ -125,7 +120,9 @@ func TestPricuvaNakonIsteka(t *testing.T) {
 	if err != nil || novo.ExpiresAt.Before(time.Now().Add(300*dan)) {
 		t.Fatalf("obnova u pričuvi: %v %v", novo.ExpiresAt, err)
 	}
-	if _, err := a.ObnoviClana(ctxRub, b.node.ID); !errors.Is(err, errNeProduzuje) {
+	_, err = a.ObnoviClana(ctxRub, b.node.ID)
+	if ne, ok := errors.AsType[*NeProduzujeError](err); !ok || !errors.Is(err, errNeProduzuje) || ne.Racunalo != b.node.ID ||
+		!ne.Do.Equal(novo.ExpiresAt) || ne.NovoDo.After(ne.Do.Add(razmakObnove)) {
 		t.Errorf("odmah opet: %v", err)
 	}
 	if _, err := a.ObnoviClana(ctxRub, c.node.ID); err == nil || !strings.Contains(err.Error(), "ne vrijedi ni u pričuvi") {
