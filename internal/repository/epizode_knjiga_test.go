@@ -36,7 +36,7 @@ func TestEpizodeObraneSeMijenjajuSamoKrozKnjigu(t *testing.T) {
 	// Funkcije kojima je upis mimo Recordera dopušten, s razlogom. Iznimka
 	// koja više ne treba ruši test, da popis ne zastari.
 	dopusteno := map[string]string{
-		"../db/schema.go: rekeySeedIdentities": "migracija mijenja identitet postaje u svim tablicama i " +
+		"../db/schema.go: prekodirajLetvu": "migracija mijenja identitet postaje u svim tablicama i " +
 			"u istoj transakciji prepisuje identitet i u knjizi verzija (record_versions)",
 		"apply_hidrologija.go: primjeneHidrologije": "briše epizodu kad stigne spomenik s drugog čvora; " +
 			"verzija je već u knjizi",

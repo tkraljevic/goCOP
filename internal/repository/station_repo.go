@@ -12,6 +12,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"gocop/internal/db"
 	"gocop/internal/ledger"
 	"gocop/internal/models"
 )
@@ -365,24 +366,25 @@ func (r *StationRepository) StationScopes(ctx context.Context) (map[string][]str
 	return sectors, areas, rows.Err()
 }
 
-// CreateStation upisuje novu vodomjernu postaju u registar
+// CreateStation upisuje novu vodomjernu postaju u registar. Postaja bez
+// zadane oznake dobiva stalnu oznaku iz šifre (db.OznakaNoveLetve), istu na
+// svakom računalu. S nasumičnom oznakom pokretanje programa prekodiralo bi je
+// na stalnu, a verzije potpisane pod nasumičnom ostale bi pod njom.
 func (r *StationRepository) CreateStation(ctx context.Context, st *models.Station) error {
-	if st.ID == uuid.Nil {
-		newID, err := uuid.NewV7()
-		if err != nil {
-			return err
-		}
-		st.ID = newID
-	}
-
-	now := time.Now().UTC()
-	st.CreatedAt, st.UpdatedAt = now, now
-
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
+
+	if st.ID == uuid.Nil {
+		if st.ID, err = db.OznakaNoveLetve(ctx, tx, st.Code); err != nil {
+			return err
+		}
+	}
+
+	now := time.Now().UTC()
+	st.CreatedAt, st.UpdatedAt = now, now
 
 	_, err = tx.ExecContext(ctx, `
 		INSERT INTO stations (
