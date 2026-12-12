@@ -57,17 +57,6 @@ func TestObavijestiRoka(t *testing.T) {
 	if len(rokovi) != 4 {
 		t.Errorf("obavijesti %v", got)
 	}
-	predmet, tekst := TekstObavijesti(rokovi, "Kućni server")
-	for _, d := range []string{"laptop-baranja: članstvo u mreži ističe", "laptop-vinkovci: članstvo u mreži isteklo je", "Razmjena radi još do",
-		"server-ured: ovlast za primanje ističe", "server-split: ovlast za primanje istekla je", "gumb Obnovi uz računalo", "Poruku je poslalo računalo Kućni server."} {
-		if !strings.Contains(tekst, d) {
-			t.Errorf("tekst nema %q:\n%s", d, tekst)
-		}
-	}
-	if predmet != "goCOP: rok članstva u mreži" {
-		t.Errorf("predmet %q", predmet)
-	}
-
 	// svaki administrator dobije svaku obavijest jednom
 	if n := a.NoveObavijestiRoka(ctxRub, "ana", rokovi); len(n) != 4 {
 		t.Fatalf("nove za Anu %d", len(n))

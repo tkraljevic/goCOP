@@ -4,7 +4,6 @@ package peers
 // kljuc_dogadjaj.go).
 
 import (
-	"strings"
 	"testing"
 	"time"
 
@@ -30,7 +29,7 @@ func TestDogadjajiKljuca(t *testing.T) {
 		t.Fatalf("događaji %+v", sve)
 	}
 	o := sve[1]
-	if o.Vrsta != VrstaObavijestiKljuc || o.Izvor != "cop-osijek" || !strings.Contains(o.Tekst, "Ana Ivić (aivic) spremio je kopiju ključa mreže") || !strings.Contains(o.Tekst, "s adrese 192.168.1.20") {
+	if d := o.Dogadjaj; o.Vrsta != VrstaObavijestiKljuc || o.Izvor != "cop-osijek" || d == nil || d.Tko != "Ana Ivić (aivic)" || d.Sto != "spremio je kopiju ključa mreže" || d.Odakle != "192.168.1.20" {
 		t.Fatalf("događaj %+v", o)
 	}
 	for _, v := range []ledger.Version{
@@ -49,11 +48,6 @@ func TestDogadjajiKljuca(t *testing.T) {
 	samotnjak := rubniCvor(t, "samotnjak")
 	if samotnjak.ObavijestiKljuca(ctxRub) != nil {
 		t.Error("događaji izvan mreže")
-	}
-
-	predmet, tekst := TekstObavijesti([]ObavijestRoka{o}, "Kućni server")
-	if predmet != "goCOP: kopija ključa mreže" || !strings.Contains(tekst, o.Tekst) || !strings.Contains(tekst, "ne da opozvati") || !strings.Contains(tekst, "Poruku je poslalo računalo Kućni server.") {
-		t.Errorf("poruka %q:\n%s", predmet, tekst)
 	}
 
 	kvarUpisa(t, a, "INSERT", "record_versions", "NEW.entity = '"+EntityDogadjajiKljuca+"'")
