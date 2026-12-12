@@ -2,7 +2,7 @@
 ime: stanje-racunala
 naslov: Stanje računala i razmjene
 alati: get_node_status
-kada: kad korisnik pita radi li program kako treba, koja je inačica, je li računalo povezano s ostalima, je li stigla prognoza ili ima li grešaka
+kada: kad korisnik pita radi li program kako treba, koja je inačica, je li računalo povezano s ostalima ili ima li grešaka
 ---
 ## Kako čitati `get_node_status`
 
@@ -17,7 +17,9 @@ kada: kad korisnik pita radi li program kako treba, koja je inačica, je li rač
   računala koje najviše zaostaje. Nula znači da su svi dobili sve.
 - `last_forecast_at` je sat zadnjeg izdanja prognoze na ovom računalu, a
   `forecast_age_hours` koliko je sati staro. Kad izdanja nema,
-  `forecast_note` kaže zašto.
+  `forecast_note` kaže zašto. To je znak radi li preuzimanje prognoze;
+  kad korisnik pita samo kad je izdana prognoza, zovi `get_forecasts_summary`
+  ili `get_forecast`, ne ovaj alat.
 
 ## Što vidi samo globalni administrator
 

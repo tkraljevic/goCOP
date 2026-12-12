@@ -418,7 +418,7 @@ func slivKartice(s SlivUKisi) pomocnik.KisaKartice {
 // tekst uzbune iz same kartice
 func (p PrognozePomocnika) Snijeg(context.Context) (pomocnik.SnijegAlpa, error) {
 	if p.s.snijeg == nil {
-		return pomocnik.SnijegAlpa{}, errors.New("snijeg na tlu se na ovom računalu ne prati")
+		return pomocnik.SnijegAlpa{}, pomocnik.NemaPodataka("Snijeg na tlu se na ovom računalu ne prati.")
 	}
 	slivovi, err := p.s.snijegSlivova()
 	if err != nil {

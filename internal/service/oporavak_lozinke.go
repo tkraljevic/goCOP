@@ -245,6 +245,7 @@ func PonistiLozinkuNaCvoru(database *sql.DB, cvor string, potpis ledger.Potpisni
 	}
 
 	rec := ledger.New(database, cvor)
+	rec.PostaviImeAplikacije("goCOP")
 	rec.PostaviPotpisnika(potpis)
 	userRepo := repository.NewUserRepository(database, rec)
 	auth := NewAuthService(userRepo, repository.NewSessionRepository(database))

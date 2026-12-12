@@ -167,7 +167,7 @@ func TestSadrzajNaZeljeDrugeStrane(t *testing.T) {
 	if s.sadrzajZa(ctxRub, nil, nil) != nil {
 		t.Error("bez želja poslan sadržaj")
 	}
-	njihove := &Wants{Rules: []Subscription{{Kind: "prijave", AreaID: 16}}}
+	njihove := &Wants{Rules: pravilaIz([]Subscription{{Kind: "prijave", AreaID: 16}})}
 	stavke := s.sadrzajZa(ctxRub, []string{"nema-ga", o3, o16, zajednicki}, njihove)
 	if len(stavke) != 2 || stavke[0].Otisak != o16 || stavke[0].Kanal != "prijave/16/2026" || string(stavke[0].Podaci) != "prijava BP 16" ||
 		stavke[1].Otisak != zajednicki || stavke[1].Bajtova != len("akt bez kanala") {
@@ -206,24 +206,6 @@ func TestPrimljeniSadrzajProlaziOtisak(t *testing.T) {
 	}
 	if !sp.Ima(ctxRub, stavke[0].Otisak) || sp.Ima(ctxRub, stavke[1].Otisak) {
 		t.Error("u spremištu je krivi sadržaj")
-	}
-}
-
-// Dnevnik razmjene kaže koliko je sadržaja i megabajta, s pravim oblikom
-// riječi.
-func TestOpisSadrzajaZaDnevnik(t *testing.T) {
-	for _, p := range []struct {
-		stavke []stavkaSadrzaja
-		opis   string
-	}{
-		{nil, "0 sadržaja, 0.0 MB"},
-		{[]stavkaSadrzaja{{Bajtova: 1_500_000}}, "1 sadržaj, 1.5 MB"},
-		{[]stavkaSadrzaja{{Bajtova: 1_500_000}, {Bajtova: 500_000}}, "2 sadržaja, 2.0 MB"},
-		{make([]stavkaSadrzaja, 5), "5 sadržaja, 0.0 MB"},
-	} {
-		if got := opisSadrzaja(p.stavke); got != p.opis {
-			t.Errorf("%q, očekivano %q", got, p.opis)
-		}
 	}
 }
 

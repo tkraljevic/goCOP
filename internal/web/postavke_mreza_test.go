@@ -17,6 +17,7 @@ import (
 	"gocop/internal/ledger"
 	"gocop/internal/models"
 	"gocop/internal/peers"
+	"gocop/internal/ulogecvora"
 )
 
 // svjeziCvorZaWeb je čvor bez mreže, u svojoj bazi
@@ -42,6 +43,9 @@ func cvorIBazaZaWeb(t *testing.T, id string) (*peers.Service, *sql.DB) {
 	}
 	s, err := peers.NewService(baza, ledger.New(baza, id), cvor, peers.Ports{})
 	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ulogecvora.Prijavi(s); err != nil { // kao main.go pri pokretanju
 		t.Fatal(err)
 	}
 	return s, baza

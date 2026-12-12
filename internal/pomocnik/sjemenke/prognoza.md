@@ -24,6 +24,9 @@ opiši to i reci „vjerojatno”, a ne „treba promijeniti”.
   izdanja daje najbliže ranije). Letvu zadaješ id-om, šifrom ili imenom
   iz `list_stations`. Daje i satni lanac, dnevni model i napomene, pa
   ga zovi kad o jednoj letvi treba više od retka pregleda.
+- **Kad je izdana prognoza**: sat je u `issue.issued_at` svakog od ta dva
+  alata; za cijelo izdanje dovoljan je `get_forecasts_summary` bez filtra.
+  Za to ne treba `get_node_status`.
 - **Naša prema mađarskoj, srpskoj i austrijskoj**: `compare_forecasts`, za
   sve ciljne sate tuđih prognoza ili za jedan (`target`).
 - **Kiša po slivovima**: `get_rain`; za jedan međusliv zadaj `basin`.
