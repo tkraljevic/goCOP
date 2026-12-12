@@ -5,10 +5,12 @@ import (
 	"errors"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"gocop/internal/config"
 	"gocop/internal/db"
 	"gocop/internal/ledger"
+	"gocop/internal/models"
 	"gocop/internal/peers"
 )
 
@@ -83,5 +85,17 @@ func TestPostaviRazmjenuZadajePraviloImena(t *testing.T) {
 	const ocekivano = "ime čvora u zahtjevu: ime računala smije imati mala slova bez kvačica, brojke i crticu (ne na početku ni kraju), npr. pperic-thinkpad"
 	if _, err := s.ProcitajZahtjev(zahtjev); err == nil || err.Error() != ocekivano {
 		t.Errorf("zahtjev s imenom „Velika Slova”: %v", err)
+	}
+}
+
+// Pokretanje zadaje razmjeni naše vrijeme za datume u dnevniku
+func TestPostaviRazmjenuZadajeZonuDnevnika(t *testing.T) {
+	s, _ := servisZaPostavke(t, "cop-osijek", "Ured")
+	if z := s.ZonaDnevnika(); z != time.UTC {
+		t.Fatalf("prije postavki zona dnevnika je %v", z)
+	}
+	postaviRazmjenu(s, config.Default())
+	if z := s.ZonaDnevnika(); z != models.Zagreb {
+		t.Errorf("zona dnevnika je %v, očekivano %v", z, models.Zagreb)
 	}
 }

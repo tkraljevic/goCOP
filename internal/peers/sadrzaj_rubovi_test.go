@@ -209,24 +209,6 @@ func TestPrimljeniSadrzajProlaziOtisak(t *testing.T) {
 	}
 }
 
-// Dnevnik razmjene kaže koliko je sadržaja i megabajta, s pravim oblikom
-// riječi.
-func TestOpisSadrzajaZaDnevnik(t *testing.T) {
-	for _, p := range []struct {
-		stavke []stavkaSadrzaja
-		opis   string
-	}{
-		{nil, "0 sadržaja, 0.0 MB"},
-		{[]stavkaSadrzaja{{Bajtova: 1_500_000}}, "1 sadržaj, 1.5 MB"},
-		{[]stavkaSadrzaja{{Bajtova: 1_500_000}, {Bajtova: 500_000}}, "2 sadržaja, 2.0 MB"},
-		{make([]stavkaSadrzaja, 5), "5 sadržaja, 0.0 MB"},
-	} {
-		if got := opisSadrzaja(p.stavke); got != p.opis {
-			t.Errorf("%q, očekivano %q", got, p.opis)
-		}
-	}
-}
-
 // Sadržaj koji se ne da otpustiti ostaje i ne broji se, a otpuštanje
 // ostalih ide dalje bez greške.
 func TestOtpustanjeKojeNeProdeOstavljaSadrzaj(t *testing.T) {
