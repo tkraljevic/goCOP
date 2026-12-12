@@ -142,7 +142,7 @@ func TestOznakeUzIstoKaoPrije(t *testing.T) {
 	want := Znanje{Mogucnosti: []string{"rupe/1"}, Vrste: map[string]int{"akt": 2}, CekaNadogradnju: 0,
 		Uloge: []string{"preuzima"}, Karta: &ZnanjeKarte{Otisak: strings.Repeat("a", 64), Slozena: true, Dijelova: 5, Svih: 5}}
 	for _, prednost := range [][]string{nil, NaseMogucnosti(), {"rupe/1", "probni-korak/1"}} {
-		if got := z.OciscenoUz(prednost, nil); !reflect.DeepEqual(got, want) {
+		if got := z.OciscenoUz(prednost, []string{"izdaje", "preuzima"}); !reflect.DeepEqual(got, want) {
 			t.Errorf("OciscenoUz(%q) = %+v, želim %+v", prednost, got, want)
 		}
 	}
