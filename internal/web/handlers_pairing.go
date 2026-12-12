@@ -437,6 +437,6 @@ func (h *PairHandler) HandleDiscover(w http.ResponseWriter, r *http.Request) {
 func (h *PairHandler) HandleSync(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := contextWithTimeout(r, 120*time.Second)
 	defer cancel()
-	results := rezultatiRazmjene(r, h.peers.SyncAll(ctx))
+	results := rezultatiRazmjene(r, razmjenarijecima.IshodiRazmjene(h.peers.SyncAll(ctx)))
 	writeJSON(w, map[string]any{"success": true, "results": results, "fresh": h.Fresh()})
 }

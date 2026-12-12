@@ -9,11 +9,16 @@ import (
 )
 
 // Popuni upisuje u stanje razmjene rečenice ploče (Alerts) iz upozorenja
-// koja je razmjena dala kao podatak. Zove se nakon svakog Status, prije
+// koja je razmjena dala kao podatak, i uz svako računalo zašto njegovo
+// članstvo ne vrijedi (member_problem). Zove se nakon svakog Status, prije
 // prikaza ili brojanja upozorenja.
 func Popuni(st *peers.Status) {
-	if st != nil {
-		st.Alerts = Ploca(st.Upozorenja)
+	if st == nil {
+		return
+	}
+	st.Alerts = Ploca(st.Upozorenja)
+	for i := range st.Peers {
+		st.Peers[i].MemberProblem = Nevazenje(st.Peers[i].Clanstvo)
 	}
 }
 
@@ -51,7 +56,7 @@ var upozorenjaSPodacima = map[peers.VrstaUpozorenja]func(peers.Upozorenje) strin
 		return fmt.Sprintf("Ni s kim nije bilo uspješne razmjene od %s; provjeri mrežu i adrese čvorova.", u.Kad.Local().Format("02.01. 15:04"))
 	},
 	peers.UpozorenjeNijeClan: func(u peers.Upozorenje) string {
-		return fmt.Sprintf("%s: %s — razmjena s njim nije dopuštena.", u.Racunalo, u.Razlog)
+		return fmt.Sprintf("%s: %s — razmjena s njim nije dopuštena.", u.Racunalo, Nevazenje(u.Clanstvo))
 	},
 	peers.UpozorenjeNeOdgovara: upozorenjeNeOdgovara,
 	peers.UpozorenjeBezAdrese: func(u peers.Upozorenje) string {

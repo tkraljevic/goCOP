@@ -13,7 +13,7 @@ const (
 	UpozorenjeRucnaRazmjena     VrstaUpozorenja = "rucna_razmjena"      // automatska razmjena je isključena
 	UpozorenjeNijednaRazmjena   VrstaUpozorenja = "nijedna_razmjena"    // još nijedna razmjena nije uspjela
 	UpozorenjeDugoBezRazmjene   VrstaUpozorenja = "dugo_bez_razmjene"   // Kad: zadnja uspješna razmjena
-	UpozorenjeNijeClan          VrstaUpozorenja = "nije_clan"           // Racunalo, Razlog
+	UpozorenjeNijeClan          VrstaUpozorenja = "nije_clan"           // Racunalo, Clanstvo
 	UpozorenjeNeOdgovara        VrstaUpozorenja = "ne_odgovara"         // Racunalo, Broj pokušaja, Kad zadnji odgovor (nula: nikad)
 	UpozorenjeBezAdrese         VrstaUpozorenja = "bez_adrese"          // Racunalo
 	UpozorenjeDrugiProgram      VrstaUpozorenja = "drugi_program"       // Racunalo, Program (njegov), Nas
@@ -58,9 +58,9 @@ type Upozorenje struct {
 	Imena    []string // imena više računala
 	Broj     int
 	Kad, Do  time.Time
-	Program  string // izdanje programa drugog računala
-	Nas      string // izdanje programa ovog računala
-	Razlog   string
+	Program  string        // izdanje programa drugog računala
+	Nas      string        // izdanje programa ovog računala
+	Clanstvo Nevazenje     // zašto članstvo ne vrijedi, uz UpozorenjeNijeClan
 	Racunala []RokRacunala // računala s rokom, uz upozorenja o članovima
 	Tekst    string        // samo uz UpozorenjeTekst
 }

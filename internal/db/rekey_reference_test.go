@@ -101,7 +101,7 @@ func TestSvakaTablicaSaStationIDJeUPrekodiranju(t *testing.T) {
 		if !imaStupac(t, baza, t_, "station_id") || obuhvacene[t_] {
 			continue
 		}
-		t.Errorf("tablica %s ima station_id, a nije u rekeySeedIdentities — postaja bi je pri prekodiranju ostavila", t_)
+		t.Errorf("tablica %s ima station_id, a nije u prekodirajLetvu — postaja bi je pri prekodiranju ostavila", t_)
 	}
 }
 
