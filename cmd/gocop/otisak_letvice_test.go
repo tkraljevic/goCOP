@@ -49,7 +49,13 @@ func TestNaredbaOtisakLetvice(t *testing.T) {
 	if err := json.Unmarshal(izlaz.Bytes(), &svi); err != nil {
 		t.Fatal(err)
 	}
-	if svi.Otisak != otisakOvogIzdanja || len(svi.Tools) != len(alatiPomocnika(izvoriPomocnika{}, nil)) ||
+	letvici := 0 // Letvica ne dobiva alate za upis ni alate samo za /mcp
+	for _, a := range alatiPomocnika(izvoriPomocnika{}, nil) {
+		if !a.Upis && !a.SamoMCP {
+			letvici++
+		}
+	}
+	if svi.Otisak != otisakOvogIzdanja || len(svi.Tools) != letvici ||
 		strings.Contains(svi.System, "Sada je") {
 		t.Errorf("otisak %s, %d alata", svi.Otisak, len(svi.Tools))
 	}
