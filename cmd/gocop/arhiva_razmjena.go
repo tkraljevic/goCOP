@@ -37,6 +37,7 @@ import (
 	"gocop/internal/razmjenarijecima"
 	"gocop/internal/repository"
 	"gocop/internal/sadrzaj"
+	"gocop/internal/ulogecvora"
 	"gocop/internal/web"
 )
 
@@ -110,7 +111,7 @@ func (r *razmjenaArhive) naUgradnju(f func()) {
 
 func novaRazmjenaArhive(baza *sql.DB, rec *ledger.Recorder, sp *sadrzaj.Spremiste, srv *web.Server, p *peers.Service, arhivaPut, paketiDir string) *razmjenaArhive {
 	return &razmjenaArhive{baza: baza, rec: rec, sp: sp, ugradi: srv.UgradiPaket, zeli: p.ZeliSadrzaj,
-		preuzima: func() bool { return p.TrenutneUloge().Preuzima }, arhivaPut: arhivaPut, paketiDir: paketiDir,
+		preuzima: func() bool { return ulogecvora.Preuzima(p) }, arhivaPut: arhivaPut, paketiDir: paketiDir,
 		javljeno: map[string]bool{}, potakni: make(chan struct{}, 1)}
 }
 
@@ -628,7 +629,7 @@ func stanjeRazmjene(ctx context.Context, p *peers.Service, rec *ledger.Recorder,
 			out.SadrzajCeka, out.SadrzajBajtova = s.Zeljenih, s.ZeljenihBajtova
 		}
 	}
-	out.Prognoza.Izdaje = p.TrenutneUloge().Izdaje
+	out.Prognoza.Izdaje = ulogecvora.Izdaje(p)
 	if o, ok := prognoza.OpisZadnjegIzdanja(pb); ok {
 		out.Prognoza.Ima, out.Prognoza.Izdano, out.Prognoza.Nastalo, out.Prognoza.Primljeno = true, o.Izdano, o.Nastalo, o.Primljeno
 		out.Prognoza.Izdavac = o.Cvor

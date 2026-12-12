@@ -16,6 +16,7 @@ import (
 	"gocop/internal/models"
 	"gocop/internal/peers"
 	"gocop/internal/razmjenarijecima"
+	"gocop/internal/ulogecvora"
 )
 
 // SettingsHandler je stranica Postavke: ovaj čvor, poznati čvorovi,
@@ -52,7 +53,7 @@ type SettingsPageData struct {
 	// nula kad nije nikad
 	KopijaKljuca   time.Time
 	Members        []peers.Member
-	Uloge          peers.Uloge
+	Uloge          ulogecvora.Uloge
 	Postavke       *PostavkeStranice // postavke ovog čvora iz gocop.toml; nil za ne-administratora
 	SuccessMessage string
 	ErrorMessage   string
@@ -114,7 +115,7 @@ func (h *SettingsHandler) ShowSettings(w http.ResponseWriter, r *http.Request) {
 		Ports:          h.peers.Ports(),
 		ActiveNav:      "settings",
 		ViewAsBanner:   viewBanner(r),
-		Uloge:          h.peers.TrenutneUloge(),
+		Uloge:          ulogecvora.Trenutne(h.peers),
 		Postavke:       h.postavkeCvora.za(r, "/settings"),
 		SuccessMessage: r.URL.Query().Get("success"),
 		ErrorMessage:   r.URL.Query().Get("error"),
@@ -491,8 +492,8 @@ func (h *SettingsHandler) HandleUloge(w http.ResponseWriter, r *http.Request) {
 		redirectWith(w, r, "/settings", "error", "Neispravan zahtjev")
 		return
 	}
-	u := peers.Uloge{Preuzima: r.FormValue("preuzima") == "1", Izdaje: r.FormValue("izdaje") == "1"}
-	if err := h.peers.PostaviUloge(r.Context(), u); err != nil {
+	u := ulogecvora.Uloge{Preuzima: r.FormValue("preuzima") == "1", Izdaje: r.FormValue("izdaje") == "1"}
+	if err := ulogecvora.Postavi(r.Context(), h.peers, u); err != nil {
 		redirectWith(w, r, "/settings", "error", err.Error())
 		return
 	}

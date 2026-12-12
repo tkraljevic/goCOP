@@ -16,8 +16,8 @@ import (
 	"gocop/internal/db"
 	"gocop/internal/javnivodostaji"
 	"gocop/internal/models"
-	"gocop/internal/peers"
 	"gocop/internal/svjeza"
+	"gocop/internal/ulogecvora"
 )
 
 // upisiLetvuIOcitanja stavi u registar letvu „proba” i očitanja s javne
@@ -60,7 +60,7 @@ func TestSvjezaArhivaDvaCvora(t *testing.T) {
 	ra := &razmjenaArhive{baza: bazaA, rec: recA, sp: spA, arhivaPut: putA, paketiDir: paketiA,
 		javljeno: map[string]bool{}, potakni: make(chan struct{}, 1)}
 	s := novaSvjezaArhiva(bazaA, nil, podaci, nil, nil, ra)
-	s.uloge = func() peers.Uloge { return peers.Uloge{Preuzima: true} }
+	s.uloge = func() ulogecvora.Uloge { return ulogecvora.Uloge{Preuzima: true} }
 	s.arh = arhivaIzStabla{podaci: podaci, put: putA, paketi: paketiA, cvor: recA.Cvor()}
 	s.jednomDnevno(sada)
 	s.jednomDnevno(sada.Add(time.Hour)) // drugi krug istog dana ne radi ništa
@@ -123,7 +123,7 @@ func TestSvjezaArhivaDvaCvora(t *testing.T) {
 	if n != 5*4 || izvor != "hv-uzivo" {
 		t.Errorf("laptop ima %d satnih vodostaja letve iz %q, želim 20 iz hv-uzivo", n, izvor)
 	}
-	stB := stanjeSvjezeArhive(bazaB, putB, "", func() peers.Uloge { return peers.Uloge{} })
+	stB := stanjeSvjezeArhive(bazaB, putB, "", func() ulogecvora.Uloge { return ulogecvora.Uloge{} })
 	if stB.Ulaze || stB.PrimljenoLetvi != 1 || stB.Primljeno.IsZero() {
 		t.Errorf("stanje laptopa: %+v", stB)
 	}
@@ -134,14 +134,14 @@ func TestSvjezaArhivaBezStablaIUloge(t *testing.T) {
 	baza, _, _ := cvorZaTest(t, "laptop")
 	dnevnik := zapisDnevnika(t)
 	s := novaSvjezaArhiva(baza, nil, t.TempDir(), nil, nil, nil)
-	s.uloge = func() peers.Uloge { return peers.Uloge{Preuzima: true} }
+	s.uloge = func() ulogecvora.Uloge { return ulogecvora.Uloge{Preuzima: true} }
 	s.arh = &laznaArhiva{}
 	s.jednomDnevno(time.Date(2026, 11, 25, 1, 0, 0, 0, models.Zagreb))
 	s.jednomDnevno(time.Date(2026, 11, 26, 1, 0, 0, 0, models.Zagreb))
 	if n := strings.Count(dnevnik.String(), "nema stabla"); n != 1 {
 		t.Errorf("„nema stabla” javljeno %d puta: %q", n, dnevnik.String())
 	}
-	s.uloge = func() peers.Uloge { return peers.Uloge{} }
+	s.uloge = func() ulogecvora.Uloge { return ulogecvora.Uloge{} }
 	s.jednomDnevno(time.Date(2026, 11, 27, 1, 0, 0, 0, models.Zagreb))
 	if strings.Contains(dnevnik.String(), "uloženo") {
 		t.Errorf("čvor bez uloge je ulagao: %q", dnevnik.String())
@@ -156,7 +156,7 @@ func TestSvjezaArhivaPonavljaNeuspjelo(t *testing.T) {
 	podaci := upisiDruguLetvu(t, baza)
 	la := &laznaArhiva{neGradi: "proba", neIzdaje: "druga"}
 	s := novaSvjezaArhiva(baza, nil, podaci, nil, nil, nil)
-	s.uloge = func() peers.Uloge { return peers.Uloge{Preuzima: true} }
+	s.uloge = func() ulogecvora.Uloge { return ulogecvora.Uloge{Preuzima: true} }
 	s.arh = la
 	sada := time.Date(2026, 11, 25, 0, 45, 0, 0, models.Zagreb)
 	s.jednomDnevno(sada)
@@ -224,7 +224,7 @@ func TestSvjezaArhivaGradiNakonZauzeca(t *testing.T) {
 	dnevnik := zapisDnevnika(t)
 	la := &laznaArhiva{zauzeta: true}
 	s := novaSvjezaArhiva(baza, nil, podaci, nil, nil, nil)
-	s.uloge = func() peers.Uloge { return peers.Uloge{Preuzima: true} }
+	s.uloge = func() ulogecvora.Uloge { return ulogecvora.Uloge{Preuzima: true} }
 	s.arh = la
 	s.jednomDnevno(sada)
 	if !s.ostalo || la.gradnji != 1 || !strings.Contains(dnevnik.String(), "2 letvi čeka") {
@@ -244,7 +244,7 @@ func TestSvjezaArhivaGradiNakonZauzeca(t *testing.T) {
 // Stanje za stranicu: bez arhive i s arhivom koje nema nema primljenog paketa.
 func TestStanjeSvjezeBezArhive(t *testing.T) {
 	baza, _, _ := cvorZaTest(t, "laptop")
-	bez := func() peers.Uloge { return peers.Uloge{} }
+	bez := func() ulogecvora.Uloge { return ulogecvora.Uloge{} }
 	for _, put := range []string{"", filepath.Join(t.TempDir(), "nema.db")} {
 		if s := stanjeSvjezeZa(baza, put, "", bez)(); s.Ulaze || !s.Primljeno.IsZero() {
 			t.Errorf("%q: %+v", put, s)
@@ -289,7 +289,7 @@ func TestSvjezaArhivaGradiDnevnoIzdajeTjedno(t *testing.T) {
 		}
 	}
 	b := &brojacArhive{gradnje: map[string]int{}, izdavanja: map[string]int{}}
-	s := novaSvjezaArhiva(baza, ob, podaci, func() peers.Uloge { return peers.Uloge{Preuzima: true, Izdaje: true} }, b, nil)
+	s := novaSvjezaArhiva(baza, ob, podaci, func() ulogecvora.Uloge { return ulogecvora.Uloge{Preuzima: true, Izdaje: true} }, b, nil)
 	for d := 25; d <= 33; d++ {
 		dan := time.Date(2026, 11, d, 0, 45, 0, 0, models.Zagreb)
 		if _, err := baza.Exec(`INSERT INTO readings (id, station_id, measured_at, level_cm, source, origin, created_at, updated_at)

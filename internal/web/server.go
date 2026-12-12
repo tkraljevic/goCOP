@@ -40,6 +40,7 @@ import (
 	"gocop/internal/repository"
 	"gocop/internal/service"
 	"gocop/internal/snijeg"
+	"gocop/internal/ulogecvora"
 	"gocop/internal/vektorskakarta"
 	webassets "gocop/web"
 
@@ -1664,7 +1665,7 @@ func (s *Server) setupRoutes() {
 		}
 		return repository.NewHidroViewRepository(s.db)
 	}, func() []byte { return s.hidroviewKljuc }, s.stationService, s.templates["administracija_telemetrija.html"])
-	telemetrijaH.preuzima = func() bool { return s.peersService == nil || s.peersService.TrenutneUloge().Preuzima }
+	telemetrijaH.preuzima = func() bool { return s.peersService == nil || ulogecvora.Preuzima(s.peersService) }
 	telemetrijaH.stanje = s.stanjePreuzimanja
 	s.mux.Handle("GET /administracija/telemetrija", s.samoAdmin(http.HandlerFunc(telemetrijaH.Prikazi)))
 	telemetrijaH.sustavi = func() *repository.RacuniSustavaRepository {
