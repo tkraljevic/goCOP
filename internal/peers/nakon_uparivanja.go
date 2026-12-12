@@ -35,9 +35,7 @@ func (s *Service) nakonUparivanja(ctx context.Context, nodeID string, clan, pozv
 		return
 	}
 	s.nakonUparenja.Go(func() {
-		for cvor, ishod := range s.syncPeers(auto, []Peer{{NodeID: nodeID}}) {
-			log.Printf("sinkronizacija s %s nakon uparivanja: %s", cvor, ishod)
-		}
+		s.zapisiIshode(PovodUparivanje, s.syncPeers(auto, []Peer{{NodeID: nodeID}}))
 	})
 }
 

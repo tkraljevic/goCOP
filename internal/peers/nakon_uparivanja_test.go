@@ -3,7 +3,6 @@ package peers
 import (
 	"context"
 	"net"
-	"strings"
 	"testing"
 	"time"
 )
@@ -88,8 +87,8 @@ func TestUparivanjePonistavaOdgodu(t *testing.T) {
 		t.Errorf("nakon uparivanja laptop kod ureda i dalje ima %d neuspjeha zaredom", n)
 	}
 	sazetak := laptop.SyncDue(ctxRub)
-	if ishod, ima := sazetak[ured.node.ID]; !ima || strings.HasPrefix(ishod, "greška") {
-		t.Errorf("sljedeći krug nakon uparivanja: ured %q (pozvan %v)", ishod, ima)
+	if ishod, ima := sazetak[ured.node.ID]; !ima || ishod.Greska != nil {
+		t.Errorf("sljedeći krug nakon uparivanja: ured %+v (pozvan %v)", ishod, ima)
 	}
 	if _, ima := sazetak["ured-osijek"]; ima {
 		t.Error("krug je pozvao čvor kojem odgoda još traje")
@@ -130,13 +129,13 @@ func TestRazmjenuNakonUparivanjaPokrecePozivatelj(t *testing.T) {
 	for _, s := range c {
 		automatska(t, s, time.Hour)
 	}
-	dnevnik := brojiDnevnik(t, "nakon uparivanja")
+	ishodi := biljeziIshode(nil, laptop, ured)
 
 	upari(t, laptop, ured, "127.0.0.1")
 	laptop.nakonUparenja.Wait()
 	ured.nakonUparenja.Wait()
-	if n, zadnji := dnevnik.broj(); n != 1 || !strings.Contains(zadnji, "sinkronizacija s ured-vukovar nakon uparivanja: primljeno") {
-		t.Errorf("razmjena nakon uparivanja %d puta, zadnja: %q", n, zadnji)
+	if z := ishodi.povodom(PovodUparivanje); len(z) != 1 || z[0].cvor != "ured-vukovar" || z[0].ishod.Greska != nil {
+		t.Errorf("razmjena nakon uparivanja: %+v", z)
 	}
 }
 
@@ -148,7 +147,7 @@ func TestNakonUparivanjaRubovi(t *testing.T) {
 	s := rubniCvor(t, "laptop-baranja")
 	sutio(t, s, "ured-vukovar", 25)
 	sutio(t, s, "ured-osijek", 25)
-	dnevnik := brojiDnevnik(t, "nakon uparivanja")
+	ishodi := biljeziIshode(nil, s)
 
 	verzija := brojVerzija(t, s)
 	s.nakonUparivanja(ctxRub, "ured-vukovar", true, true)
@@ -167,8 +166,8 @@ func TestNakonUparivanjaRubovi(t *testing.T) {
 	s.mu.Unlock()
 	s.nakonUparivanja(ctxRub, "ured-osijek", false, true)
 	s.nakonUparenja.Wait()
-	if n, zadnji := dnevnik.broj(); n != 0 {
-		t.Errorf("razmjena s čvorom koji nije član: %q", zadnji)
+	if z := ishodi.povodom(PovodUparivanje); len(z) != 0 {
+		t.Errorf("razmjena s čvorom koji nije član: %+v", z)
 	}
 	if n := neuspjeha(t, s, "ured-osijek"); n != 0 {
 		t.Errorf("uparen čvor koji nije član zadržao je odgodu: %d", n)
@@ -176,16 +175,16 @@ func TestNakonUparivanjaRubovi(t *testing.T) {
 	sutio(t, s, "ured-vukovar", 25)
 	s.nakonUparivanja(ctxRub, "ured-vukovar", true, false)
 	s.nakonUparenja.Wait()
-	if n, zadnji := dnevnik.broj(); n != 0 {
-		t.Errorf("razmjena na strani koja je čekala poziv: %q", zadnji)
+	if z := ishodi.povodom(PovodUparivanje); len(z) != 0 {
+		t.Errorf("razmjena na strani koja je čekala poziv: %+v", z)
 	}
 	if n := neuspjeha(t, s, "ured-vukovar"); n != 0 {
 		t.Errorf("strana koja je čekala poziv zadržala je odgodu: %d", n)
 	}
 	s.nakonUparivanja(ctxRub, "ured-vukovar", true, true)
 	s.nakonUparenja.Wait()
-	if n, zadnji := dnevnik.broj(); n != 1 || !strings.Contains(zadnji, "sinkronizacija s ured-vukovar nakon uparivanja: greška") {
-		t.Errorf("razmjena nakon uparivanja u dnevniku: %d %q", n, zadnji)
+	if z := ishodi.povodom(PovodUparivanje); len(z) != 1 || z[0].cvor != "ured-vukovar" || z[0].ishod.Greska == nil {
+		t.Errorf("razmjena nakon uparivanja: %+v", z)
 	}
 
 	sutio(t, s, "ured-vukovar", 25)

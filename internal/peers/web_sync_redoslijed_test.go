@@ -11,7 +11,6 @@ import (
 	"net"
 	"net/netip"
 	"slices"
-	"strings"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -107,7 +106,7 @@ func TestRazmjenaNeCekaPripremu(t *testing.T) {
 		napuniKnjigu(t, kucni, 2)
 		pocetak := time.Now()
 		for krug := range 2 {
-			if out := kucni.syncPeers(t.Context(), []Peer{{NodeID: tc.node.ID}}); !strings.HasPrefix(out[tc.node.ID], "primljeno") {
+			if out := kucni.syncPeers(t.Context(), []Peer{{NodeID: tc.node.ID}}); len(out) != 1 || out[tc.node.ID].Greska != nil {
 				t.Fatalf("%d. krug: %v", krug+1, out)
 			}
 		}

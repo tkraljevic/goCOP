@@ -202,7 +202,7 @@ func TestPlocaKadBazaNeRadi(t *testing.T) {
 	if _, err := s.Status(ctxRub, false); err == nil {
 		t.Error("ploča bez popisa čvorova")
 	}
-	if sazetak := s.SyncAll(ctxRub); len(sazetak) != 1 || sazetak["*"] == "" {
+	if sazetak := s.SyncAll(ctxRub); len(sazetak) != 1 || sazetak[KljucSvih].Greska == nil {
 		t.Errorf("razmjena sa svima bez popisa čvorova: %v", sazetak)
 	}
 }

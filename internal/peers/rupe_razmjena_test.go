@@ -248,11 +248,10 @@ func TestPopunaOgradjena(t *testing.T) {
 	upisiRupuTrazi(t, a, kljucRupe, raspon{Do: vrh.VersionID})
 	ishod := a.syncPeers(ctxRub, []Peer{{NodeID: "windows-ured"}})["windows-ured"]
 	najvise := (n+NajviseVerzijaPoRazmjeni-1)/NajviseVerzijaPoRazmjeni + 1
-	var primljeno, razgovora int
-	if _, err := fmt.Sscanf(ishod, "primljeno %d, poslano 0 u %d", &primljeno, &razgovora); err != nil || primljeno != n || razgovora > najvise {
-		t.Fatalf("ishod %q: primljeno %d u %d razgovora (najviše %d)", ishod, primljeno, razgovora, najvise)
+	if ishod.Greska != nil || ishod.Primljeno != n || ishod.Poslano != 0 || ishod.Krugova > najvise {
+		t.Fatalf("ishod %+v, očekivano primljeno %d u najviše %d razgovora", ishod, n, najvise)
 	}
-	t.Log(ishod)
+	t.Logf("%+v", ishod)
 	if rupe := rupeCvora(t, a); len(rupe) != 0 {
 		t.Errorf("Server i dalje traži: %+v", rupe)
 	}

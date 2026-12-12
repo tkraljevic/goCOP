@@ -234,6 +234,9 @@ type Service struct {
 	every    time.Duration // razmak automatske sinkronizacije (0 = isključena)
 	autoOn   bool
 	wantsAll bool // prati sve kanale (uredski čvor)
+	// zapisIshoda zapisuje ishod razmjene koja je krenula sama
+	// (PostaviZapisIshoda); nil = zadani zapis
+	zapisIshoda atomic.Pointer[ZapisIshoda]
 	// autoCtx je kontekst automatske sinkronizacije (RunAutoSync); nil dok
 	// nije uključena. U njemu ide i razmjena odmah nakon uparivanja.
 	autoCtx context.Context
@@ -1687,11 +1690,11 @@ func (s *Service) zapisiBiljesku(ctx context.Context, nodeID string, o syncOutco
 	}
 }
 
-// SyncAll obavi razmjenu sa svakim poznatim čvorom; vraća sažetak po čvoru
-func (s *Service) SyncAll(ctx context.Context) map[string]string {
+// SyncAll obavi razmjenu sa svakim poznatim čvorom; vraća ishod po čvoru
+func (s *Service) SyncAll(ctx context.Context) map[string]IshodRazmjene {
 	peersList, err := s.ListPeers(ctx)
 	if err != nil {
-		return map[string]string{"*": err.Error()}
+		return map[string]IshodRazmjene{KljucSvih: {Greska: err}}
 	}
 	return s.syncPeers(ctx, peersList)
 }
@@ -1719,9 +1722,7 @@ func (s *Service) RunAutoSync(ctx context.Context, every time.Duration) {
 		case <-t.C:
 		}
 		s.posao(ctx, PosaoSlanje, func(ctx context.Context) {
-			for node, note := range s.SyncDue(ctx) {
-				log.Printf("sinkronizacija s %s: %s", node, note)
-			}
+			s.zapisiIshode(PovodKrug, s.SyncDue(ctx))
 		})
 	}
 }
