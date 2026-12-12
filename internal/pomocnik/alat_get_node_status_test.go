@@ -31,12 +31,12 @@ func stanjeProbe() *peers.Status {
 	p1 := peers.PeerStatus{Peer: peers.Peer{Name: "Ured"}, Reachability: "online", Backlog: 3}
 	p1.State.LastOK = &ok
 	p2 := peers.PeerStatus{Peer: peers.Peer{Name: "Teren"}, Reachability: "offline", Backlog: 40, RazlicitProgram: true,
-		MemberProblem: "nema potvrde članstva"}
+		Clanstvo: peers.Nevazenje{ZastoNevazi: peers.NevaziBezPotvrde}}
 	p2.State.LastOK, p2.State.Fails, p2.State.LastError = &staro, 5, "dial tcp 100.101.102.103:7443: veza odbijena, token=tajna123"
 	p2.Program = "0.0.1"
 	return &peers.Status{NodeName: "Probno računalo", Program: "0.0.9", Gradnja: "0.0.9 (proba)", Online: 1, Total: 2,
 		LastOK: &ok, Peers: []peers.PeerStatus{p1, p2, {Peer: peers.Peer{Name: "Novo"}, Reachability: "never"}},
-		Alerts: []string{"Teren zaostaje (100.64.0.7)"}}
+		Upozorenja: []peers.Upozorenje{{Vrsta: peers.UpozorenjeTekst, Tekst: "Teren zaostaje (100.64.0.7)"}}}
 }
 
 func izvoriRacunalaProbe(st *peers.Status, dnevnik string) IzvoriRacunala {
@@ -148,5 +148,23 @@ func TestKrajDnevnika(t *testing.T) {
 	kraj, err := krajDatoteke(staza, 100)
 	if err != nil || len(kraj) >= 100 || !strings.HasPrefix(string(kraj), "2026/") {
 		t.Errorf("kraj od cijelog retka: %q %v", kraj, err)
+	}
+}
+
+// Za pitanje kad je izdana prognoza model je zvao get_node_status, jer mu je
+// opis to nudio. Sat izdanja daju alati prognoze, pa ga opis računala više ne
+// obećava, a opisi prognoze ga imenuju.
+func TestOpisIzdanjaPrognoze(t *testing.T) {
+	opis := map[string]string{}
+	for _, a := range append(AlatiRacunala(IzvoriRacunala{}), alatGetForecast(IzvoriPrognoze{}), alatGetForecastsSummary(IzvoriPrognoze{})) {
+		opis[a.Ime] = a.Opis
+	}
+	if strings.Contains(opis["get_node_status"], "zadnje izdanje prognoze") {
+		t.Errorf("get_node_status još nudi izdanje prognoze: %s", opis["get_node_status"])
+	}
+	for _, ime := range []string{"get_forecast", "get_forecasts_summary"} {
+		if !strings.Contains(opis[ime], "issue.issued_at") {
+			t.Errorf("%s ne kaže gdje je sat izdanja: %s", ime, opis[ime])
+		}
 	}
 }

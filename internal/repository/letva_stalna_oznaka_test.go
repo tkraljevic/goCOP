@@ -284,6 +284,42 @@ func TestStarijaVerzijaPodStaromOznakomNeVracaLetvuUnatrag(t *testing.T) {
 	}
 }
 
+// Jedno računalo letvu briše pod starom oznakom, a drugo je poslije mijenja
+// pod stalnom. Na računalu koje ju je obrisalo letva se vrati pod stalnom
+// oznakom, a njegova očitanja ostanu pod starom, bez letve. Pokretanje
+// programa ih prebaci na letvu iste šifre.
+func TestOcitanjaObrisaneLetveIduZaLetvomKojaSeVratila(t *testing.T) {
+	sNedovrsenima(t)
+	a, b := potpisan(noviCvor(t, "racunalo-a")), potpisan(noviCvor(t, "racunalo-b"))
+	const sifra = "proba-vracena-letva"
+	stalna := db.StableID("station", sifra)
+	letveA := NewStationRepository(a.db, a.rec)
+	st := &models.Station{ID: uuid.Must(uuid.NewV7()), Code: sifra, Name: "Proba"}
+	nuzno(t, letveA.CreateStation(ctxRaz, st))
+	novoOcitanje(t, a, st.ID.String(), 6)
+	posalji(t, a, b)
+	pokreniPonovno(t, b)
+
+	nuzno(t, letveA.DeleteStation(ctxRaz, st.ID))
+	kasnija := &models.Station{ID: stalna, Code: sifra, Name: "Proba s drugog računala"}
+	nuzno(t, NewStationRepository(b.db, b.rec).UpdateStation(ctxRaz, kasnija))
+	posalji(t, a, b)
+	posalji(t, b, a)
+	pokreniPonovno(t, a)
+
+	for _, n := range []*cvor{a, b} {
+		if id, _ := letvaPoSifri(t, n, sifra); id != stalna.String() {
+			t.Fatalf("%s: letva ima oznaku %q, očekivano %s", n.ime, id, stalna)
+		}
+		var uz, bez int
+		nuzno(t, n.db.QueryRow(`SELECT COUNT(*) FILTER (WHERE station_id = ?),
+			COUNT(*) FILTER (WHERE station_id NOT IN (SELECT id FROM stations)) FROM readings`, stalna.String()).Scan(&uz, &bez))
+		if uz != 1 || bez != 0 {
+			t.Errorf("%s: uz letvu %d očitanja, %d bez letve; očekivano 1 i 0", n.ime, uz, bez)
+		}
+	}
+}
+
 // Letva čija oznaka na površini nije UUID ne prima verziju pod drugom
 // oznakom: verzija čeka, a letva ostaje kakva je
 func TestLetvaSOznakomKojaNijeUUID(t *testing.T) {

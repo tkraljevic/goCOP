@@ -10,9 +10,9 @@ import (
 	"time"
 
 	"gocop/internal/models"
-	"gocop/internal/peers"
 	"gocop/internal/poslovi"
 	"gocop/internal/prognoza"
+	"gocop/internal/ulogecvora"
 	"gocop/internal/web"
 )
 
@@ -356,7 +356,7 @@ func TestTjednaCvora(t *testing.T) {
 	ctx, otkazi := context.WithCancel(context.Background())
 	otkazi()
 	srv := &lazniPosluzitelj{}
-	tp := tjednaCvora(ctx, srv, func() peers.Uloge { return peers.Uloge{Izdaje: true} }, pb, nil, registar, nil,
+	tp := tjednaCvora(ctx, srv, func() ulogecvora.Uloge { return ulogecvora.Uloge{Izdaje: true} }, pb, nil, registar, nil,
 		func() bool { return true }, nil, nil)
 	if !tp.izdaje() {
 		t.Error("čvor koji izdaje")

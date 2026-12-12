@@ -8,6 +8,7 @@ import (
 
 	"gocop/internal/models"
 	"gocop/internal/peers"
+	"gocop/internal/razmjenarijecima"
 )
 
 // Razmjena je stanje razmjene ovog računala (peers.Service)
@@ -45,8 +46,9 @@ func AlatiRacunala(iz IzvoriRacunala) []Alat {
 	return []Alat{{
 		Ime: "get_node_status",
 		Opis: "Zovi za pitanje radi li ovo računalo kako treba: inačica programa, zadnja uspješna razmjena s drugim " +
-			"računalima, koliko zapisa još nije stiglo do njih i kad je zadnje izdanje prognoze. Globalni administrator " +
-			"dobiva i stanje svakog računala u mreži te greške i upozorenja iz dnevnika za zadnja 24 sata.",
+			"računalima i koliko zapisa još nije stiglo do njih. Globalni administrator dobiva i stanje svakog " +
+			"računala u mreži te greške i upozorenja iz dnevnika za zadnja 24 sata. Kad je izdana prognoza ne " +
+			"pitaj ovdje: to je u issue.issued_at alata get_forecasts_summary i get_forecast.",
 		Modul: Uvijek, SamoCita: true,
 		Ulaz:   json.RawMessage(`{"type":"object","properties":{},"additionalProperties":false}`),
 		Izvedi: iz.getNodeStatus,
@@ -90,6 +92,7 @@ func (iz IzvoriRacunala) getNodeStatus(ctx context.Context, k Korisnik, _ json.R
 	if err != nil {
 		return nil, err
 	}
+	razmjenarijecima.Popuni(st)
 	sad := iz.Sat()
 	out := StanjeRacunalaJa{Computer: st.NodeName, Version: st.Program, Build: st.Gradnja, LastExchangeAt: uNaseVrijeme(st.LastOK),
 		ComputersOnline: st.Online, ComputersTotal: st.Total}

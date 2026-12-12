@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"gocop/internal/peers"
 	"gocop/internal/poslovi"
 	"gocop/internal/prognoza"
+	"gocop/internal/ulogecvora"
 	"gocop/internal/web"
 )
 
@@ -56,7 +56,7 @@ func TestUrednikModela(t *testing.T) {
 // probneUloge su uloge računala koje test mijenja.
 type probneUloge struct{ izdaje bool }
 
-func (p *probneUloge) TrenutneUloge() peers.Uloge { return peers.Uloge{Izdaje: p.izdaje} }
+func (p *probneUloge) TrenutneUloge() ulogecvora.Uloge { return ulogecvora.Uloge{Izdaje: p.izdaje} }
 
 // probniPosluzitelj pamti što mu je uključeno.
 type probniPosluzitelj struct {

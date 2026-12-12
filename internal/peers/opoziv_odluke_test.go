@@ -396,7 +396,7 @@ func TestClanSOvlascuBezRedaClanstva(t *testing.T) {
 	if m := clan(b.node.ID); !m.Valid || m.BezClanstva || m.OvlastZaPrimanje != nil {
 		t.Errorf("član bez reda članstva: %+v", m)
 	}
-	if m := clan(x.node.ID); !m.BezClanstva || m.Valid || m.Problem == "" || m.OvlastZaPrimanje == nil || !m.OvlastZaPrimanje.Valid || m.DeviceKey != x.node.PublicKey() {
+	if m := clan(x.node.ID); !m.BezClanstva || m.Valid || m.ZastoNevazi != NevaziBezClanstva || m.OvlastZaPrimanje == nil || !m.OvlastZaPrimanje.Valid || m.DeviceKey != x.node.PublicKey() {
 		t.Errorf("računalo s ovlašću bez članstva: %+v", m)
 	}
 	if n := a.brojPrimatelja(ctxRub); n != 1 {
@@ -485,7 +485,7 @@ func TestPopisOvlastiUzOvlastUnaprijed(t *testing.T) {
 	sada := time.Now()
 	unaprijed := potpisanaOvlast(t, a.network.Private(), p.node.ID, p.javni(), sada.Add(time.Hour), sada.Add(3*time.Hour))
 	primiVerziju(t, a, EntityOvlasti, p.node.ID, "racunalo-x", false, unaprijed)
-	if svi, err := a.ListOvlasti(ctxRub); err != nil || len(svi) != 1 || svi[0].Valid || !strings.Contains(svi[0].Problem, "tek od") {
+	if svi, err := a.ListOvlasti(ctxRub); err != nil || len(svi) != 1 || svi[0].Valid || svi[0].ZastoNevazi != NevaziOvlastPrije {
 		t.Errorf("samo ovlast unaprijed: %+v, %v", svi, err)
 	}
 	vazeca := potpisanaOvlast(t, a.network.Private(), p.node.ID, p.javni(), sada.Add(-time.Hour), sada.Add(time.Hour))
@@ -617,15 +617,15 @@ func primateljOpozvaoClanaSOvlascu(t *testing.T) (a, p, c *Service) {
 func TestUpozorenjeOpozivaPrimatelja(t *testing.T) {
 	a, p, c := primateljOpozvaoClanaSOvlascu(t)
 	u := a.upozorenjaOpozivaPrimatelja(ctxRub)
-	if len(u) != 1 || !strings.Contains(u[0], c.node.ID) || !strings.Contains(u[0], "Oduzmi ovlast za primanje") {
+	if len(u) != 1 || u[0].Vrsta != UpozorenjeOpozvaniPrimateljem || !slices.Equal(u[0].Imena, []string{c.node.ID}) {
 		t.Fatalf("upozorenje: %v", u)
 	}
 	st, err := a.Status(ctxRub, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Contains(st.Alerts, u[0]) {
-		t.Errorf("upozorenje nije na pločici: %v", st.Alerts)
+	if !imaUpozorenje(st.Upozorenja, u[0]) {
+		t.Errorf("upozorenje nije na pločici: %v", st.Upozorenja)
 	}
 	if u := p.upozorenjaOpozivaPrimatelja(ctxRub); u != nil {
 		t.Errorf("upozorenje na računalu bez ključa mreže: %v", u)
@@ -687,20 +687,21 @@ func TestUpozorenjeOpozivaPrimateljaKontrola(t *testing.T) {
 	}
 }
 
-// Razlog uz ovlast koja po roku ne vrijedi: još nije počela ili je istekla
+// Razlog uz ovlast koja po roku ne vrijedi: još nije počela ili je
+// istekla, s datumom
 func TestProblemRokaOvlasti(t *testing.T) {
 	t0 := time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)
 	o := razmjena.Ovlast{IssuedAt: t0, ExpiresAt: t0.Add(48 * time.Hour)}
 	for _, c := range []struct {
 		t    time.Time
-		want string
+		want Nevazenje
 	}{
-		{t0.Add(time.Hour), ""},
-		{t0.Add(-time.Hour), "ovlast vrijedi tek od 30. 10. 2026."},
-		{t0.Add(72 * time.Hour), "ovlast je istekla 1. 11. 2026."},
+		{t0.Add(time.Hour), Nevazenje{}},
+		{t0.Add(-time.Hour), Nevazenje{ZastoNevazi: NevaziOvlastPrije, Do: o.IssuedAt}},
+		{t0.Add(72 * time.Hour), Nevazenje{ZastoNevazi: NevaziOvlastIstekla, Do: o.ExpiresAt}},
 	} {
-		if got := problemRoka(o, c.t); got != c.want {
-			t.Errorf("%v: %q, a treba %q", c.t, got, c.want)
+		if got := nevazenjeRoka(o, c.t); got != c.want {
+			t.Errorf("%v: %+v, a treba %+v", c.t, got, c.want)
 		}
 	}
 	if !uRoku(razmjena.Ovlast{IssuedAt: t0}, t0.Add(1000*time.Hour)) {

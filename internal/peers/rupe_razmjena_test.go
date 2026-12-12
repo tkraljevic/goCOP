@@ -39,7 +39,7 @@ func TestRupaNakonSirenjaPravila(t *testing.T) {
 				if d, err = NewService(d.db, d.rec, d.node, d.ports); err != nil {
 					t.Fatal(err)
 				}
-				d.PostaviPraviloPrihvata(func() (int, []string) { return 0, nil })
+				d.PostaviPraviloPrihvata(d.probnoPravilo(func() (int, []string) { return 0, nil }))
 				d.SetWantsAll(true)
 			}
 			if got := upisaoPrimatelj(t, d, c, false); got != 1 || !imaVerziju(t, d, rupaStaroA.VersionID) {
@@ -126,7 +126,7 @@ func TestRupaPrvoPokretanje(t *testing.T) {
 					t.Fatalf("prvi korak: %+v", rupe)
 				}
 				for k := range rupe {
-					if autor, kanal := ledger.SplitFrontierKey(k); autor == "laptop-drugi" || !kanalOcitanja(kanal) {
+					if autor, kanal := ledger.SplitFrontierKey(k); autor == "laptop-drugi" || !kanalProbnog(kanal) {
 						t.Errorf("označen ključ %s", k)
 					}
 				}
@@ -150,7 +150,7 @@ func TestRupaPrvoPokretanje(t *testing.T) {
 		if rupe := rupeCvora(t, s); len(rupe) != 0 {
 			t.Errorf("bez ograde: %+v", rupe)
 		}
-		if _, zapisano, err := citajPravilo(ctxRub, s.db); !zapisano || err != nil {
+		if _, zapisano, err := citajProbno(ctxRub, s.db); !zapisano || err != nil {
 			t.Errorf("pravilo nije zapisano: %v", err)
 		}
 	})
@@ -248,11 +248,10 @@ func TestPopunaOgradjena(t *testing.T) {
 	upisiRupuTrazi(t, a, kljucRupe, raspon{Do: vrh.VersionID})
 	ishod := a.syncPeers(ctxRub, []Peer{{NodeID: "windows-ured"}})["windows-ured"]
 	najvise := (n+NajviseVerzijaPoRazmjeni-1)/NajviseVerzijaPoRazmjeni + 1
-	var primljeno, razgovora int
-	if _, err := fmt.Sscanf(ishod, "primljeno %d, poslano 0 u %d", &primljeno, &razgovora); err != nil || primljeno != n || razgovora > najvise {
-		t.Fatalf("ishod %q: primljeno %d u %d razgovora (najviše %d)", ishod, primljeno, razgovora, najvise)
+	if ishod.Greska != nil || ishod.Primljeno != n || ishod.Poslano != 0 || ishod.Krugova > najvise {
+		t.Fatalf("ishod %+v, očekivano primljeno %d u najviše %d razgovora", ishod, n, najvise)
 	}
-	t.Log(ishod)
+	t.Logf("%+v", ishod)
 	if rupe := rupeCvora(t, a); len(rupe) != 0 {
 		t.Errorf("Server i dalje traži: %+v", rupe)
 	}
@@ -447,13 +446,13 @@ func siriNakonOdbijanja(s *Service) *atomic.Bool {
 		}
 		return ok
 	})
-	s.PostaviPraviloPrihvata(func() (int, []string) {
+	s.PostaviPraviloPrihvata(s.probnoPravilo(func() (int, []string) {
 		if odbio.Load() {
 			siroko.Store(true)
 			return 12, []string{"station:nova"}
 		}
 		return 12, nil
-	})
+	}))
 	s.PostaviStanjePrihvata(func() (uint64, time.Time) {
 		if siroko.Load() {
 			return 2, rub

@@ -234,6 +234,9 @@ type Service struct {
 	every    time.Duration // razmak automatske sinkronizacije (0 = isključena)
 	autoOn   bool
 	wantsAll bool // prati sve kanale (uredski čvor)
+	// zapisIshoda zapisuje ishod razmjene koja je krenula sama
+	// (PostaviZapisIshoda); nil = zadani zapis
+	zapisIshoda atomic.Pointer[ZapisIshoda]
 	// autoCtx je kontekst automatske sinkronizacije (RunAutoSync); nil dok
 	// nije uključena. U njemu ide i razmjena odmah nakon uparivanja.
 	autoCtx context.Context
@@ -313,9 +316,13 @@ type Service struct {
 	mogucnosti func() []string
 	// rupeMijenja raste kad nekom ključu u zapisu rupa naraste raspon za
 	// koji ovo računalo ne jamči (rupe.go); pravilo je pravilo čuvanja
-	// (PostaviPraviloPrihvata, rupe_pravilo.go), nil je bez ograde
+	// (PostaviPraviloPrihvata, rupe_pravilo.go), nil je bez pravila:
+	// nema ograde i ništa se ne zapisuje
 	rupeMijenja atomic.Uint64
-	pravilo     praviloPrihvata
+	pravilo     PraviloPrihvata
+	// pretplate tumače pravila pretplate (PostaviPretplate,
+	// pretplate_pitanja.go); nil je zadana izvedba
+	pretplate Pretplate
 
 	// protokolMreze je [sync] protokol (PostaviProtokol); nil je Protocol
 	protokolMreze atomic.Pointer[string]
@@ -1591,7 +1598,7 @@ func (s *Service) exchange(ctx context.Context, c *razmjena.Conn, initiator bool
 	if err != nil {
 		return 0, 0, frontierMsg{}, err
 	}
-	if err = r.granice(); err != nil {
+	if err = r.granice(ctx); err != nil {
 		return 0, 0, r.theirs, err
 	}
 	stiglo, err := r.delte(ctx)
@@ -1687,11 +1694,11 @@ func (s *Service) zapisiBiljesku(ctx context.Context, nodeID string, o syncOutco
 	}
 }
 
-// SyncAll obavi razmjenu sa svakim poznatim čvorom; vraća sažetak po čvoru
-func (s *Service) SyncAll(ctx context.Context) map[string]string {
+// SyncAll obavi razmjenu sa svakim poznatim čvorom; vraća ishod po čvoru
+func (s *Service) SyncAll(ctx context.Context) map[string]IshodRazmjene {
 	peersList, err := s.ListPeers(ctx)
 	if err != nil {
-		return map[string]string{"*": err.Error()}
+		return map[string]IshodRazmjene{KljucSvih: {Greska: err}}
 	}
 	return s.syncPeers(ctx, peersList)
 }
@@ -1719,9 +1726,7 @@ func (s *Service) RunAutoSync(ctx context.Context, every time.Duration) {
 		case <-t.C:
 		}
 		s.posao(ctx, PosaoSlanje, func(ctx context.Context) {
-			for node, note := range s.SyncDue(ctx) {
-				log.Printf("sinkronizacija s %s: %s", node, note)
-			}
+			s.zapisiIshode(PovodKrug, s.SyncDue(ctx))
 		})
 	}
 }
