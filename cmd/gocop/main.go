@@ -38,6 +38,7 @@ import (
 	"gocop/internal/potrosnja"
 	"gocop/internal/prognoza"
 	"gocop/internal/propisi"
+	"gocop/internal/razmjenarijecima"
 	"gocop/internal/repository"
 	"gocop/internal/sadrzaj"
 	"gocop/internal/service"
@@ -675,14 +676,7 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	// tome tko ga je izdao — svaki koji danas izađe nepotpisan ostaje takav,
 	// jer se onaj koji je već otišao ne da naknadno potpisati.
 	arhiva.PostaviKljucIzdavaca(node.PrivateKey())
-	peersService.Accept(repository.KeepVersion)
-	// po njemu razmjena zna kad je pravilo čuvanja promijenjeno (granica odbijenih)
-	peersService.PostaviStanjePrihvata(repository.StanjeOgradePovijesti)
-	// po njemu razmjena i nakon ponovnog pokretanja zna da je pravilo
-	// čuvanja prošireno (rupe u nizu); pri prvom pokretanju s ogradom jednom
-	// zapiše da za tuđa očitanja ispod svoje granice ne jamči
-	peersService.PostaviPraviloPrihvata(repository.PraviloCuvanjaOcitanja)
-	peersService.PripremiRupe(context.Background())
+	postaviOgraduPrihvata(peersService)
 	if err := peersService.OsvjeziSebe(context.Background()); err != nil {
 		log.Printf("Zapis ovog čvora nije osvježen: %v", err)
 	}
@@ -1192,6 +1186,7 @@ func postaviRazmjenu(s *peers.Service, cfg config.Config) {
 	s.PostaviTailscale(cfg.Sync.Tailscale)
 	s.PostaviProtokol(cfg.Sync.Protokol)
 	s.PostaviPraviloImena(imecvora.Provjeri)
+	s.PostaviZapisIshoda(razmjenarijecima.ZapisiIshod)
 }
 
 // postaviPrimanjeUMrezu zadaje razmjeni što radi kad računalo uđe u mrežu
@@ -1201,6 +1196,19 @@ func postaviRazmjenu(s *peers.Service, cfg config.Config) {
 // (db.OdbaciPunjenjePriPrimanju, Odluke (26. 11. 2026.))
 func postaviPrimanjeUMrezu(s *peers.Service) {
 	s.PostaviPriPrimanjuUMrezu(db.OdbaciPunjenjePriPrimanju)
+}
+
+// postaviOgraduPrihvata daje razmjeni goCOP-ovu ogradu povijesti
+// očitanja: koje tuđe verzije prima (repository.KeepVersion), kad je
+// pravilo čuvanja promijenjeno (granica odbijenih) i pravilo čuvanja po
+// kojem i nakon ponovnog pokretanja zna da je prošireno (rupe u nizu). Pri
+// prvom pokretanju s ogradom jednom zapiše da za tuđa očitanja ispod svoje
+// granice ne jamči. Bez pravila razmjena nema ograde ni zapisa pravila.
+func postaviOgraduPrihvata(s *peers.Service) {
+	s.Accept(repository.KeepVersion)
+	s.PostaviStanjePrihvata(repository.StanjeOgradePovijesti)
+	s.PostaviPraviloPrihvata(s.PraviloOcitanja(repository.PraviloCuvanjaOcitanja))
+	s.PripremiRupe(context.Background())
 }
 
 // prijaviBrisanje prijavljuje razmjeni goCOP-ove korake brisanja kanala:

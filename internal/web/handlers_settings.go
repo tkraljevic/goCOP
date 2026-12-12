@@ -365,7 +365,7 @@ func (h *SettingsHandler) HandleProcitajZahtjev(w http.ResponseWriter, r *http.R
 	}
 	z, err := h.peers.ProcitajZahtjev([]byte(req.Zahtjev))
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		http.Error(w, razmjenarijecima.Greska(err), http.StatusBadRequest)
 		return
 	}
 	writeJSON(w, map[string]any{"success": true, "cvor": z.Cvor, "naziv": z.Naziv, "izdanje": z.Izdanje,
@@ -394,7 +394,7 @@ func (h *SettingsHandler) HandlePrimiZahtjev(w http.ResponseWriter, r *http.Requ
 	}
 	z, err := h.peers.ProcitajZahtjev([]byte(req.Zahtjev))
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		http.Error(w, razmjenarijecima.Greska(err), http.StatusBadRequest)
 		return
 	}
 	if err := lozinkaIzvana(r, h.lozinkaRacuna, prijavljeni(r), req.LozinkaRacuna); err != nil {
@@ -403,7 +403,7 @@ func (h *SettingsHandler) HandlePrimiZahtjev(w http.ResponseWriter, r *http.Requ
 	}
 	potvrda, err := h.peers.PrimiZahtjev(r.Context(), []byte(req.Zahtjev), req.Kod, req.Ovlast)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		http.Error(w, razmjenarijecima.Greska(err), http.StatusBadRequest)
 		return
 	}
 	zapisiClanstvo(r, prijavljeni(r), opisPrimanja(req.Ovlast), z.Cvor)
@@ -429,7 +429,7 @@ func (h *SettingsHandler) HandleSyncNow(w http.ResponseWriter, r *http.Request) 
 	defer cancel()
 
 	if nodeID == "" || nodeID == "all" {
-		writeJSON(w, map[string]any{"success": true, "results": rezultatiRazmjene(r, h.peers.SyncAll(ctx))})
+		writeJSON(w, map[string]any{"success": true, "results": rezultatiRazmjene(r, razmjenarijecima.IshodiRazmjene(h.peers.SyncAll(ctx)))})
 		return
 	}
 	applied, sent, err := h.peers.SyncWith(ctx, nodeID)

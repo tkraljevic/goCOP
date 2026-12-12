@@ -22,6 +22,7 @@ import (
 	"gocop/internal/ledger"
 	"gocop/internal/models"
 	"gocop/internal/peers"
+	"gocop/internal/pretplate"
 	"gocop/internal/repository"
 	"gocop/internal/sadrzaj"
 	"gocop/internal/service"
@@ -184,7 +185,7 @@ func TestBrisanjeSRacunalaKazeBrojeve(t *testing.T) {
 func TestBrisanjeSRacunalaOdbijeno(t *testing.T) {
 	s := novaStranicaPretplata(t)
 	s.prijava(t, "p-pero", "cop-osijek-ured")
-	if _, err := s.h.peers.AddSubscription(t.Context(), peers.Subscription{Kind: "prijave", AreaID: 16}); err != nil {
+	if _, err := s.h.peers.AddSubscription(t.Context(), pretplate.Subscription{Kind: "prijave", AreaID: 16}); err != nil {
 		t.Fatal(err)
 	}
 	q := obrazacPretplata(t, s.h.HandlePurge, "/pretplate/obrisi", url.Values{"channel": {"prijave/16/2026"}})
@@ -207,7 +208,7 @@ func TestBrisanjeSRacunalaOdbijeno(t *testing.T) {
 func TestMakniPraviloNistaNeBrise(t *testing.T) {
 	s := novaStranicaPretplata(t)
 	s.prijava(t, "p-pero", "cop-osijek-ured")
-	pravilo, err := s.h.peers.AddSubscription(t.Context(), peers.Subscription{Kind: "prijave", AreaID: 16})
+	pravilo, err := s.h.peers.AddSubscription(t.Context(), pretplate.Subscription{Kind: "prijave", AreaID: 16})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -281,7 +282,7 @@ func TestPretplataSeUpisujeStrogo(t *testing.T) {
 // pravila. Što već postoji, preskače se.
 func TestPrijedlogIzZaduzenjaDodajeSvePotrebno(t *testing.T) {
 	s := novaStranicaPretplata(t)
-	if _, err := s.h.peers.AddSubscription(t.Context(), peers.Subscription{Kind: "prijave", AreaID: 16, YearFrom: 2025, Razina: peers.RazinaPregled, DrziDana: 90}); err != nil {
+	if _, err := s.h.peers.AddSubscription(t.Context(), pretplate.Subscription{Kind: "prijave", AreaID: 16, YearFrom: 2025, Razina: pretplate.RazinaPregled, DrziDana: 90}); err != nil {
 		t.Fatal(err)
 	}
 	prijedlog := url.Values{"predlog": {"1"}, "area_id": {"16"}, "year_from": {"2025"}, "razina": {"pregled"}, "drzi_dana": {"90"}}
@@ -294,14 +295,14 @@ func TestPrijedlogIzZaduzenjaDodajeSvePotrebno(t *testing.T) {
 	if err != nil || len(l) != 4 {
 		t.Fatalf("pravila: %+v %v", l, err)
 	}
-	vrste := map[string]peers.Subscription{}
+	vrste := map[string]pretplate.Subscription{}
 	for _, p := range l {
 		vrste[p.Kind] = p
 	}
-	if o := vrste["ocitanja"]; o.AreaID != 16 || o.YearFrom != 2025 || o.Razina != peers.RazinaSve || o.DrziDana != 0 {
+	if o := vrste["ocitanja"]; o.AreaID != 16 || o.YearFrom != 2025 || o.Razina != pretplate.RazinaSve || o.DrziDana != 0 {
 		t.Errorf("očitanja: %+v", o)
 	}
-	if v := vrste["vodocuvarski"]; v.Razina != peers.RazinaPregled || v.DrziDana != 90 {
+	if v := vrste["vodocuvarski"]; v.Razina != pretplate.RazinaPregled || v.DrziDana != 90 {
 		t.Errorf("vodočuvarski dnevnik: %+v", v)
 	}
 	if q := obrazacPretplata(t, s.h.HandleAdd, "/pretplate/dodaj", prijedlog); q.Get("error") != "Ništa nije dodano: ovo računalo već prati sve što prijedlog donosi." {
@@ -313,7 +314,7 @@ func TestPrijedlogIzZaduzenjaDodajeSvePotrebno(t *testing.T) {
 	if got := porukaDodano(nil); got != "Ništa nije dodano." {
 		t.Errorf("bez pravila: %q", got)
 	}
-	pet := []peers.Subscription{{}, {}, {}, {}, {}}
+	pet := []pretplate.Subscription{{}, {}, {}, {}, {}}
 	if got := porukaDodano(pet); !strings.HasPrefix(got, "Dodano je 5 pretplata: sve vrste") {
 		t.Errorf("pet pravila: %q", got)
 	}
@@ -339,7 +340,7 @@ func TestPrijedlogNaStraniciNudiStoNedostaje(t *testing.T) {
 		t.Error("stranica nema prijedlog za sve četiri vrste")
 	}
 	for _, vrsta := range []string{"dnevnici", "prijave"} {
-		if _, err := s.h.peers.AddSubscription(t.Context(), peers.Subscription{Kind: vrsta, AreaID: 16, YearFrom: prosla, Razina: peers.RazinaPregled, DrziDana: 90}); err != nil {
+		if _, err := s.h.peers.AddSubscription(t.Context(), pretplate.Subscription{Kind: vrsta, AreaID: 16, YearFrom: prosla, Razina: pretplate.RazinaPregled, DrziDana: 90}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -367,7 +368,7 @@ func TestPrijedlogIzZaduzenja(t *testing.T) {
 	for _, p := range []struct {
 		ime       string
 		u         *models.User
-		postojeca []peers.Subscription
+		postojeca []pretplate.Subscription
 		area      int
 		sto       string
 	}{
@@ -375,22 +376,22 @@ func TestPrijedlogIzZaduzenja(t *testing.T) {
 		{"bez dužnosti", &models.User{}, nil, 0, ""},
 		{"primarna", &models.User{Duties: []models.Duty{{IsActive: true, AreaID: bp(17)}, {IsActive: true, IsPrimary: true, AreaID: bp(18)}}}, nil, 18, sve},
 		{"prva aktivna s područjem", &models.User{Duties: []models.Duty{{IsActive: true, IsPrimary: true}, {AreaID: bp(15)}, aktivna}}, nil, 16, sve},
-		{"područje već prati", &models.User{Duties: []models.Duty{aktivna}}, []peers.Subscription{{AreaID: 16}}, 0, ""},
-		{"sektor već prati", &models.User{Duties: []models.Duty{aktivna}}, []peers.Subscription{{SectorID: "B"}}, 0, ""},
-		{"prati sve", &models.User{Duties: []models.Duty{aktivna}}, []peers.Subscription{{}}, 0, ""},
-		{"drugo područje", &models.User{Duties: []models.Duty{aktivna}}, []peers.Subscription{{AreaID: 3}, {SectorID: "A"}}, 16, sve},
+		{"područje već prati", &models.User{Duties: []models.Duty{aktivna}}, []pretplate.Subscription{{AreaID: 16}}, 0, ""},
+		{"sektor već prati", &models.User{Duties: []models.Duty{aktivna}}, []pretplate.Subscription{{SectorID: "B"}}, 0, ""},
+		{"prati sve", &models.User{Duties: []models.Duty{aktivna}}, []pretplate.Subscription{{}}, 0, ""},
+		{"drugo područje", &models.User{Duties: []models.Duty{aktivna}}, []pretplate.Subscription{{AreaID: 3}, {SectorID: "A"}}, 16, sve},
 		{"stari prijedlog", &models.User{Duties: []models.Duty{aktivna}},
-			[]peers.Subscription{{Kind: "dnevnici", AreaID: 16, YearFrom: 2025}, {Kind: "prijave", SectorID: "B", YearFrom: 2024}}, 16, "vodočuvarski dnevnik i očitanja"},
-		{"tek od ove godine", &models.User{Duties: []models.Duty{aktivna}}, []peers.Subscription{{AreaID: 16, YearFrom: 2026}}, 16, sve},
-		{"do prošle godine", &models.User{Duties: []models.Duty{aktivna}}, []peers.Subscription{{AreaID: 16, YearTo: 2025}}, 16, sve},
+			[]pretplate.Subscription{{Kind: "dnevnici", AreaID: 16, YearFrom: 2025}, {Kind: "prijave", SectorID: "B", YearFrom: 2024}}, 16, "vodočuvarski dnevnik i očitanja"},
+		{"tek od ove godine", &models.User{Duties: []models.Duty{aktivna}}, []pretplate.Subscription{{AreaID: 16, YearFrom: 2026}}, 16, sve},
+		{"do prošle godine", &models.User{Duties: []models.Duty{aktivna}}, []pretplate.Subscription{{AreaID: 16, YearTo: 2025}}, 16, sve},
 		{"samo očitanja nedostaju", &models.User{Duties: []models.Duty{aktivna}},
-			[]peers.Subscription{{Kind: "vodocuvarski", AreaID: 16}, {Kind: "dnevnici", AreaID: 16}, {Kind: "prijave", AreaID: 16}, {Kind: "arhiva", AreaID: 16}}, 16, "očitanja"},
+			[]pretplate.Subscription{{Kind: "vodocuvarski", AreaID: 16}, {Kind: "dnevnici", AreaID: 16}, {Kind: "prijave", AreaID: 16}, {Kind: "arhiva", AreaID: 16}}, 16, "očitanja"},
 	} {
 		got := predlogPretplate(p.u, p.postojeca, 2026)
 		switch {
 		case p.area == 0 && got != nil:
 			t.Errorf("%s: prijedlog %+v", p.ime, got)
-		case p.area > 0 && (got == nil || got.Subscription != peers.Subscription{AreaID: p.area, YearFrom: 2025, Razina: peers.RazinaPregled, DrziDana: 90} || got.Sto() != p.sto):
+		case p.area > 0 && (got == nil || got.Subscription != pretplate.Subscription{AreaID: p.area, YearFrom: 2025, Razina: pretplate.RazinaPregled, DrziDana: 90} || got.Sto() != p.sto):
 			t.Errorf("%s: prijedlog %+v", p.ime, got)
 		case got != nil && got.SaSlikama() != (p.sto != "očitanja"):
 			t.Errorf("%s: slike uz prijedlog %v", p.ime, got.SaSlikama())
@@ -399,7 +400,7 @@ func TestPrijedlogIzZaduzenja(t *testing.T) {
 	if (PrijedlogPretplate{}).Sto() != "" || vrstaZaPracenje("dnevnici") != "dnevnike radova" {
 		t.Error("prazan prijedlog ili naziv vrste")
 	}
-	if p := pravilaPrijedloga(peers.Subscription{AreaID: 16}, []peers.Subscription{{Kind: "ocitanja", AreaID: 16, YearFrom: 1990}}, "B", 2026); len(p) != 4 {
+	if p := pravilaPrijedloga(pretplate.Subscription{AreaID: 16}, []pretplate.Subscription{{Kind: "ocitanja", AreaID: 16, YearFrom: 1990}}, "B", 2026); len(p) != 4 {
 		t.Errorf("prijedlog za sve godine uz očitanja tek od 1990.: %+v", p)
 	}
 }

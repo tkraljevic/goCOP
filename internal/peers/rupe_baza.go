@@ -18,8 +18,8 @@ import (
 	"gocop/internal/ledger"
 )
 
-// upitnik je ono iz čega se zapis rupa čita: baza ili transakcija
-type upitnik interface {
+// Upitnik je ono iz čega se zapis rupa i pravila čita: baza ili transakcija
+type Upitnik interface {
 	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
@@ -29,13 +29,13 @@ type upitnik interface {
 // toga. Kad se išta ne da pročitati, ne jamči se ni za što.
 func (s *Service) pocetakRupa(ctx context.Context) pocetakRupa {
 	pravilo := s.praviloRupa()
-	p := pocetakRupa{ja: s.node.ID, broj: s.rupeMijenja.Load(), podOgradom: pravilo.podOgradom}
-	staro, zapisano, errPravila := pravilo.procitaj(ctx, s.db)
+	p := pocetakRupa{ja: s.node.ID, broj: s.rupeMijenja.Load(), podOgradom: pravilo.PodOgradom}
+	staro, zapisano, errPravila := pravilo.Procitaj(ctx, s.db)
 	kljucevi, errRupa := citajRupe(ctx, s.db)
-	sada := pravilo.sada()
-	sire := zapisano && sada.prosirenoOd(staro)
+	sada := pravilo.Sada()
+	sire := zapisano && sada.ProsirenoOd(staro)
 	p.poznato = errPravila == nil && errRupa == nil
-	p.virtualno = !zapisano && sada.ograduje()
+	p.virtualno = !zapisano && sada.Ograduje()
 	p.zapisati = sire || p.virtualno
 	p.kljucevi = sirenjem(kljucevi, sire)
 	return p
@@ -54,7 +54,7 @@ func sirenjem(kljucevi map[string]rupaKljuca, sire bool) map[string]rupaKljuca {
 const citajRupeSQL = `SELECT node_id, channel, odbijeno_od, odbijeno_do, trazi_od, trazi_do FROM rupe_knjige`
 
 // citajRupe pročita zapis rupa, po ključu granice
-func citajRupe(ctx context.Context, q upitnik) (map[string]rupaKljuca, error) {
+func citajRupe(ctx context.Context, q Upitnik) (map[string]rupaKljuca, error) {
 	rows, err := q.QueryContext(ctx, citajRupeSQL)
 	if err != nil {
 		return nil, err
@@ -73,7 +73,7 @@ func citajRupe(ctx context.Context, q upitnik) (map[string]rupaKljuca, error) {
 }
 
 // citajRupu pročita zapis jednog ključa; bez retka je prazan
-func citajRupu(ctx context.Context, q upitnik, k string) (rupaKljuca, error) {
+func citajRupu(ctx context.Context, q Upitnik, k string) (rupaKljuca, error) {
 	autor, kanal := ledger.SplitFrontierKey(k)
 	var rk rupaKljuca
 	err := q.QueryRowContext(ctx, citajRupeSQL+` WHERE node_id = ? AND channel = ?`, autor, kanal).
@@ -113,7 +113,7 @@ func (s *Service) promijeniRupe(ctx context.Context, p *promjenaRupa, korak kora
 // proširiti i dok razgovor ili uvoz čeka bravu, a šire pravilo može prije
 // zapisati i drugi razgovor, pa usporedba sa spremljenim nije dovoljna.
 func (s *Service) podOgradom(p promjenaRupa) promjenaRupa {
-	p.sada = s.praviloRupa().sada()
+	p.sada = s.praviloRupa().Sada()
 	return p.uzOgradu(s.ogradaSada())
 }
 
@@ -140,21 +140,21 @@ func (s *Service) javiRast(naraslo bool, err error) {
 // (prviKorak), a uz prošireno pravilo odbijeno prebaci u trazi
 // (prosiriOdbijeno). Zatim zapiše sadašnje pravilo. Javlja je li prvi
 // korak dodao rupe.
-func (s *Service) uskladiPravilo(ctx context.Context, tx *sql.Tx, sada stanjePravila) (bool, error) {
+func (s *Service) uskladiPravilo(ctx context.Context, tx *sql.Tx, sada StanjePravila) (bool, error) {
 	pravilo := s.praviloRupa()
-	staro, zapisano, err := pravilo.procitaj(ctx, tx)
+	staro, zapisano, err := pravilo.Procitaj(ctx, tx)
 	if err != nil {
 		return false, err
 	}
-	prvi, err := s.prviKorak(ctx, tx, !zapisano && sada.ograduje(), pravilo.podOgradom)
+	prvi, err := s.prviKorak(ctx, tx, !zapisano && sada.Ograduje(), pravilo.PodOgradom)
 	if err != nil {
 		return false, err
 	}
-	sire := zapisano && sada.prosirenoOd(staro)
+	sire := zapisano && sada.ProsirenoOd(staro)
 	if err := s.prosiriOdbijeno(ctx, tx, sire); err != nil {
 		return false, err
 	}
-	return prvi, pravilo.upisi(ctx, tx, sada.zaZapis(staro, sire))
+	return prvi, pravilo.Upisi(ctx, tx, sada.ZaZapis(staro, sire), s.sadRupa())
 }
 
 // grupeKnjigeSQL: najveća verzija svakog tuđeg ključa (autor, kanal)

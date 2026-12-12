@@ -224,8 +224,8 @@ func TestKrugRazmjenaPrekoOdbijenihZavrsi(t *testing.T) {
 		t.Fatalf("laptop u popisu servera: %v", err)
 	}
 	out := a.syncPeers(ctxRub, []Peer{*peer})
-	if got, want := out[b.node.ID], fmt.Sprintf("primljeno 0, poslano %d u 2 razgovora", NajviseVerzijaPoRazmjeni); got != want {
-		t.Errorf("krug sa servera: %q, očekivano %q", got, want)
+	if got, want := out[b.node.ID], (IshodRazmjene{Poslano: NajviseVerzijaPoRazmjeni, Krugova: 2}); got != want {
+		t.Errorf("krug sa servera: %+v, očekivano %+v", got, want)
 	}
 }
 

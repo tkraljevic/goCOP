@@ -38,6 +38,7 @@ import (
 
 	"gocop/internal/peers"
 	"gocop/internal/potrosnja"
+	"gocop/internal/razmjenarijecima"
 	"gocop/internal/service"
 )
 
@@ -340,7 +341,7 @@ func (h *PostavljanjeHandler) Potvrda(w http.ResponseWriter, r *http.Request) {
 	}
 	uvoz, err := h.peers.UveziPotvrdu(r.Context(), b)
 	if err != nil {
-		greska(err.Error())
+		greska(razmjenarijecima.Greska(err))
 		return
 	}
 	log.Printf("Postavljanje: primljeno u mrežu %q na daljinu (potvrda od %s); sinkronizacija s %v", uvoz.Mreza, uvoz.Izdao, uvoz.Cvorovi)
