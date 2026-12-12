@@ -128,9 +128,9 @@
       <dt>Otisak mreže</dt><dd><span class="mono otisak-mreze">{{.Network.Otisak}}</span><div class="form-help">Na svim računalima iste mreže piše isti otisak. Mrežu određuje ključ, a ne naziv.</div></dd>
       <dt>Ključ mreže</dt><dd class="mono text-xs">{{.Network.PublicKey}}</dd>
       <dt>Ovo računalo</dt><dd>{{if .Network.DrziKljuc}}<span class="badge badge-active">drži ključ mreže — može primati članove</span>{{else if .Network.Ovlast}}<span class="badge badge-active">ovlašteni primatelj — može primati članove</span> do {{formatDate .Network.Ovlast.ExpiresAt}}{{else}}član{{end}} · od {{formatDate .Network.JoinedAt}}</dd>
-      {{with .RokClanstva}}<dt>Članstvo</dt><dd><span class="badge {{.Oznaka}}">{{.Opis}}</span>{{if $.Permissions.IsGlobalAdmin}} <button type="button" class="btn btn-sm btn-secondary" onclick="obnoviClanstvo()">Obnovi članstvo</button>{{end}}
+      {{with .RokClanstva}}<dt>Članstvo</dt><dd><span class="badge {{oznakaRoka .}}">{{opisRoka .}}</span>{{if $.Permissions.IsGlobalAdmin}} <button type="button" class="btn btn-sm btn-secondary" onclick="obnoviClanstvo()">Obnovi članstvo</button>{{end}}
         <div class="form-help">Obnova se traži sama uz razmjenu 30 dana prije isteka. Gumbom se može tražiti u svako doba. Nakon isteka razmjena radi još 30 dana.</div></dd>{{end}}
-      {{with .RokOvlasti}}<dt>Ovlast za primanje</dt><dd><span class="badge {{.Oznaka}}">{{.Opis}}</span></dd>{{end}}
+      {{with .RokOvlasti}}<dt>Ovlast za primanje</dt><dd><span class="badge {{oznakaRoka .}}">{{opisRoka .}}</span></dd>{{end}}
     </dl>
     {{if .Permissions.IsGlobalAdmin}}
     <div class="mt-3" id="kopija-kljuca">
@@ -170,7 +170,7 @@
       <div class="peer">
         <div class="peer-head">
           <span class="peer-name">{{.DeviceID}}{{if .IsSelf}} <span class="muted">(ovo računalo)</span>{{end}}
-            {{if not .Valid}}<span class="badge badge-inactive" title="{{.Problem}}">nevažeće</span>{{else if .Rok.TraziPaznju}}<span class="badge {{.Rok.Oznaka}}">{{.Rok.Opis}}</span>{{else}}<span class="badge badge-active">član</span>{{end}}</span>
+            {{if not .Valid}}<span class="badge badge-inactive" title="{{.Problem}}">nevažeće</span>{{else if .Rok.TraziPaznju}}<span class="badge {{oznakaRoka .Rok}}">{{opisRoka .Rok}}</span>{{else}}<span class="badge badge-active">član</span>{{end}}</span>
           {{if .BezClanstva}}<span class="peer-meta">na ovom računalu nema njegovog valjanog članstva</span>{{else}}<span class="peer-meta">primio {{.IssuedBy}}{{if .Primatelj}} (ovlašteni primatelj){{end}} · vrijedi do {{formatDate .ExpiresAt}}</span>{{end}}
         </div>
         {{with .OvlastZaPrimanje}}<div class="peer-meta">{{if .Valid}}<span class="badge badge-active">ovlašteni primatelj</span> do {{formatDate .ExpiresAt}}{{else}}<span class="badge badge-inactive" title="{{.Problem}}">ovlast za primanje ne vrijedi</span>{{end}}</div>{{end}}

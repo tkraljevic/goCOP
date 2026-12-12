@@ -65,13 +65,14 @@ const (
 type Rok struct {
 	Do     time.Time `json:"do"`
 	Stanje string    `json:"stanje"`
-	ovlast bool      // rok ovlasti: bez pričuve, i „istekla”
+	// Ovlast: rok ovlasti za primanje, bez pričuve; tekst ga piše „istekla”
+	Ovlast bool `json:"-"`
 }
 
 // rokZa je stanje roka do u trenutku sada; članstvo ima i pričuvu, a
 // ovlast je nema
 func rokZa(do, sada time.Time, clanstvo bool) Rok {
-	r := Rok{Do: do, Stanje: RokVrijedi, ovlast: !clanstvo}
+	r := Rok{Do: do, Stanje: RokVrijedi, Ovlast: !clanstvo}
 	switch {
 	case do.IsZero():
 	case !sada.Before(do) && clanstvo && sada.Before(do.Add(PricuvniRok)):
@@ -87,42 +88,11 @@ func rokZa(do, sada time.Time, clanstvo bool) Rok {
 // TraziPaznju javlja ističe li rok uskoro ili je istekao
 func (r Rok) TraziPaznju() bool { return r.Stanje != RokVrijedi }
 
-// Oznaka je izgled roka na stranici: zeleno, žuto kad ističe, crveno kad
-// je isteklo
-func (r Rok) Oznaka() string {
-	switch r.Stanje {
-	case RokIstjece:
-		return "badge-warning"
-	case RokPricuva, RokIsteklo:
-		return "badge-danger"
-	}
-	return "badge-active"
-}
-
 // datumHR je dan hrvatski, npr. 3. 10. 2026.
 func datumHR(t time.Time) string { return t.In(models.Zagreb).Format("2. 1. 2006.") }
 
 // danaDo je broj punih dana od sada do t, barem 1
 func danaDo(t, sada time.Time) int { return max(1, int(t.Sub(sada).Hours()/24)) }
-
-// Opis je rok riječima, za Postavke
-func (r Rok) Opis() string {
-	sada := time.Now()
-	switch r.Stanje {
-	case RokPricuva:
-		return fmt.Sprintf("isteklo je %s; razmjena radi još do %s", datumHR(r.Do), datumHR(r.Do.Add(PricuvniRok)))
-	case RokIsteklo:
-		if r.ovlast {
-			return "istekla je " + datumHR(r.Do)
-		}
-		return "isteklo je " + datumHR(r.Do)
-	}
-	if r.Do.IsZero() {
-		return "bez roka"
-	}
-	d := danaDo(r.Do, sada)
-	return fmt.Sprintf("vrijedi do %s (još %d %s)", datumHR(r.Do), d, models.UzBrojHR(d, "dan", "dana", "dana"))
-}
 
 // uPricuvi javlja je li greška provjere samo istek članstva m za koji još
 // traje pričuva; tada članstvo vrijedi za razmjenu
