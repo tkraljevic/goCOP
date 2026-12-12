@@ -313,6 +313,9 @@ type PeerStatus struct {
 	State         SyncState `json:"state"`
 	Member        bool      `json:"member"`
 	MemberProblem string    `json:"member_problem,omitempty"`
+	// Clanstvo je zašto članstvo ne vrijedi; MemberProblem iz njega piše
+	// aplikacija
+	Clanstvo Nevazenje `json:"-"`
 	// RokClanstva je rok članstva tog računala, kad ga ovaj čvor zna
 	RokClanstva  *Rok   `json:"rok_clanstva,omitempty"`
 	Backlog      int    `json:"backlog"`      // naših verzija koje taj čvor još nema (po zadnjoj granici)
@@ -401,9 +404,9 @@ func (s *Service) Status(ctx context.Context, lan bool) (*Status, error) {
 		ps.Program, ps.Gradnja = ps.State.Program, ps.State.Gradnja
 		ps.RazlicitProgram = razlicitProgram(st.Program, ps.State)
 		if m, ok := members[p.NodeID]; ok {
-			ps.Member, ps.MemberProblem, ps.RokClanstva = m.Valid, m.Problem, &m.Rok
+			ps.Member, ps.Clanstvo, ps.RokClanstva = m.Valid, m.Nevazenje, &m.Rok
 		} else {
-			ps.MemberProblem = "nema potvrde članstva"
+			ps.Clanstvo = Nevazenje{ZastoNevazi: NevaziBezPotvrde}
 		}
 		switch {
 		case ps.State.LastOK == nil:
@@ -491,7 +494,7 @@ func upozorenjaRacunala(p PeerStatus, nas string) []Upozorenje {
 	ime := label(p.Peer)
 	var out []Upozorenje
 	if !p.Member {
-		out = append(out, Upozorenje{Vrsta: UpozorenjeNijeClan, Racunalo: ime, Razlog: p.MemberProblem})
+		out = append(out, Upozorenje{Vrsta: UpozorenjeNijeClan, Racunalo: ime, Clanstvo: p.Clanstvo})
 	}
 	out = append(out, upozorenjeNeOdgovara(p, ime)...)
 	if p.bezAdrese() {

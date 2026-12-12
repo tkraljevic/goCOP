@@ -771,8 +771,8 @@ func TestPopisClanovaRubovi(t *testing.T) {
 	if err := s.saveMembership(ctxRub, m); err != nil {
 		t.Fatal(err)
 	}
-	if svi, _ := s.ListMembers(ctxRub); len(svi) != 1 || svi[0].Valid || !strings.Contains(svi[0].Problem, "nije ni u jednoj mreži") {
-		t.Errorf("bez mreže: %+v", svi)
+	if svi, err := s.ListMembers(ctxRub); err != nil || len(svi) != 1 || svi[0].Valid || svi[0].ZastoNevazi != NevaziBezMreze {
+		t.Errorf("bez mreže: %+v, %v", svi, err)
 	}
 	if s.trusted(b.javni(), nil) {
 		t.Error("čvor bez mreže vjeruje")
@@ -787,7 +787,7 @@ func TestPopisClanovaRubovi(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, c := range svi {
-		if c.DeviceID == "los-kljuc" && (c.Valid || c.Problem != "neispravan ključ") {
+		if c.DeviceID == "los-kljuc" && (c.Valid || c.ZastoNevazi != NevaziNeispravanKljuc) {
 			t.Errorf("neispravan ključ: %+v", c)
 		}
 	}
