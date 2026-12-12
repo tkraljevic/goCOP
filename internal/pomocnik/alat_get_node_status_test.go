@@ -150,3 +150,21 @@ func TestKrajDnevnika(t *testing.T) {
 		t.Errorf("kraj od cijelog retka: %q %v", kraj, err)
 	}
 }
+
+// Za pitanje kad je izdana prognoza model je zvao get_node_status, jer mu je
+// opis to nudio. Sat izdanja daju alati prognoze, pa ga opis računala više ne
+// obećava, a opisi prognoze ga imenuju.
+func TestOpisIzdanjaPrognoze(t *testing.T) {
+	opis := map[string]string{}
+	for _, a := range append(AlatiRacunala(IzvoriRacunala{}), alatGetForecast(IzvoriPrognoze{}), alatGetForecastsSummary(IzvoriPrognoze{})) {
+		opis[a.Ime] = a.Opis
+	}
+	if strings.Contains(opis["get_node_status"], "zadnje izdanje prognoze") {
+		t.Errorf("get_node_status još nudi izdanje prognoze: %s", opis["get_node_status"])
+	}
+	for _, ime := range []string{"get_forecast", "get_forecasts_summary"} {
+		if !strings.Contains(opis[ime], "issue.issued_at") {
+			t.Errorf("%s ne kaže gdje je sat izdanja: %s", ime, opis[ime])
+		}
+	}
+}
