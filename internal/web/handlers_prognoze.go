@@ -1547,7 +1547,7 @@ func opisRezerve(opis string, postaje map[string]models.Station) string {
 // od nje stoje u tablici, ali ne na profilu. Profil Dunava kreće od Komároma
 // (Odluke (22. 10. 2026.)): od njega naniže kiša ulazi u satni lanac
 // (prognoza.UgadjanjeCvorova), pa mađarske letve rastu zajedno s Batinom.
-// Wildungsmauer budućnost dobiva iz dnevnog modela, a Nagybajcs je dalje od 10 h
+// Wildungsmauer prognozu dobiva iz dnevnog modela, a Nagybajcs je dalje od 10 h
 // računat unatrag iz Komároma (prognoza.UnatragLetve).
 var PocetakProfila = map[string]string{"Dunav": "komarom"}
 

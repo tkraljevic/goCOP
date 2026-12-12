@@ -153,7 +153,7 @@ func TestLetenyeBezDnevnogDrziZadnjeMjerenje(t *testing.T) {
 		t.Errorf("Kotoriba za 12 h mora stajati na zadnjem mjerenju Letenyea (100): %+v", kraj)
 	}
 	want := Upozorenje{Vrsta: VrstaVrh, Tezina: TezinaUpozorenje, Letva: "letenye",
-		Opis: "nema budućnosti vrha (dnevni model); drži se zadnje mjerenje"}
+		Opis: OpisVrhaBezDnevnog}
 	nadjeno := false
 	for _, u := range ishod.Upozorenja {
 		if u.Vrsta == want.Vrsta && u.Letva == want.Letva {

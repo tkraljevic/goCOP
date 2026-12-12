@@ -512,11 +512,24 @@ func upozorenjaVrhova(ishod *Ishod, vrhovi map[Izvor]bool, pojasi map[string][]P
 		imaju[iz.Letva] = true // vrh u obje veličine javlja se jednom
 		s := skupUpitnog{}
 		s.satna(satnaNizVrha(ishod, pojasi, iz.Letva))
+		opis := OpisVrhaBezDnevnog
+		if _, bez := ishod.BezDnevne[iz.Letva]; VrhoviSamoSKisom[iz.Letva] && !bez {
+			// dnevni model je računao, ali samo bez kiše, a takav vrh ne uzima
+			opis = OpisVrhaBezKise
+		}
 		out = append(out, Upozorenje{Vrsta: VrstaVrh, Tezina: TezinaUpozorenje, Letva: iz.Letva,
-			Opis: "nema budućnosti vrha (dnevni model); drži se zadnje mjerenje", Upitno: s.popis()})
+			Opis: opis, Upitno: s.popis()})
 	}
 	return out
 }
+
+// Opisi napomene o vrhu lanca koji je ostao bez prognoze dnevnog modela.
+// Izdanja do 12. 12. 2026. pisala su „nema budućnosti vrha (dnevni model);
+// drži se zadnje mjerenje”.
+const (
+	OpisVrhaBezDnevnog = "dnevni model nije dao prognozu; drži se zadnje mjerenje"
+	OpisVrhaBezKise    = "nema prognoze kiše; drži se zadnje mjerenje"
+)
 
 // upozorenjaOstalog su napomene o letvama bez ijednog sata prognoze i o
 // vrhovima koji kasne i drže sat izdavanja.

@@ -203,8 +203,8 @@ func OpisMetode(udio int, izdaje string) []OdjeljakMetode {
 				"Mohovo, Bezdan, Apatin i Bačka Palanka, a mađarske letve od Dunaföldvára do Mohácsa dio, to manji što su "+
 				"bliže Budimpešti."),
 			tekstM("Vrhovi lanca su naši. Dravu vodi naučeno ispuštanje hidroelektrana, Muru slovenska Gornja Radgona, "+
-				"a Wildungsmauer na Dunavu naš dnevni model s kišom i snijegom gornjeg Dunava; bez kiše drži zadnje "+
-				"mjerenje. Kišu Morave i Slovačke lanac dobiva na Komáromu i Budimpešti. Kišu koja tek pada daje prognoza Open-Meteo. Tuđe "+
+				"a Wildungsmauer na Dunavu vodi naš dnevni model s kišom i snijegom gornjeg Dunava; kad prognoze kiše "+
+				"nema, drži zadnje mjerenje. Kišu Morave i Slovačke lanac dobiva na Komáromu i Budimpešti. Kišu koja tek pada daje prognoza Open-Meteo. Tuđe "+
 				"prognoze u račun ne ulaze. Model ispuštanja ima režim obične i velike vode za sve tri elektrane "+
 				"i uči ga iz podataka."),
 		),
@@ -333,9 +333,9 @@ func OpisMetode(udio int, izdaje string) []OdjeljakMetode {
 			tekstM("Mura: vrh je slovenska Gornja Radgona (ARSO, protok svakih 10 minuta), iz koje se računaju "+
 				"Mursko Središće i Goričan, a Goričan nosi Muru u Botovo. Kad Murskog Središća nema, Goričan se "+
 				"računa izravno iz Gornje Radgone, a kad nema ni nje, drži zadnje mjerenje."),
-			tekstM("Dunav: Komárom se računa iz Nagybajcsa i Wildungsmauera. Wildungsmauer od 12. 12. 2026. budućnost "+
+			tekstM("Dunav: Komárom se računa iz Nagybajcsa i Wildungsmauera. Wildungsmauer od 12. 12. 2026. prognozu "+
 				"dobiva iz našeg dnevnog modela, koji računa iz Kienstocka, Achleitena i kiše i snijega nad gornjim "+
-				"Dunavom, Innom, Traunom i Ennsom; kad modela s kišom nema, drži zadnje mjerenje. "+
+				"Dunavom, Innom, Traunom i Ennsom; kad prognoze kiše nema, drži zadnje mjerenje. "+
 				"Do 22. 10. 2026. Wildungsmauer je slijedio austrijsku, a Komárom mađarsku prognozu. Obje su "+
 				"izbačene iz lanca: pogrešku satne prognoze naših letvi na 96 sati mijenjale su za 0–3 cm."),
 		),
@@ -530,7 +530,7 @@ func OpisMetode(udio int, izdaje string) []OdjeljakMetode {
 		),
 		detaljiM("Što je novo",
 			popisM(
-				"12. 12. 2026. — Wildungsmauer, vrh satnog lanca Dunava, budućnost dobiva iz našeg dnevnog modela s kišom i snijegom gornjeg Dunava, pa Komárom i Budimpešta do 3. dana bolje prate i porast i opadanje; Budimpešta satni lanac i dnevni model zajedno pokazuje do 144. sata.",
+				"12. 12. 2026. — Wildungsmauer, vrh satnog lanca Dunava, prognozu dobiva iz našeg dnevnog modela s kišom i snijegom gornjeg Dunava, pa Komárom i Budimpešta do 3. dana bolje prate i porast i opadanje; Budimpešta satni lanac i dnevni model zajedno pokazuje do 144. sata.",
 				"22. 11. 2026. — kiša ručnog kišomjera uz letvu (Borovik) upisuje se uz jutarnje očitanje letve i vrijedi za prethodni dan.",
 				"22. 11. 2026. — Vuka ima prognozu: Borovik, Bračevci, Vuka i Hrastin računaju se dnevnim modelom s kišom sliva P, a Bračevci, Vuka i Hrastin i iz uzvodnih letvi.",
 				"22. 11. 2026. — model prognoze mijenja se sa stranice Model prognoze, bez novog izdanja programa: za novu letvu, za letve Drave i Dunava i za njihov dnevni model.",
