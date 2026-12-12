@@ -153,8 +153,8 @@ func copZaTest(t *testing.T, inacica int) []byte {
 	return buf.Bytes()
 }
 
-// Paket starije inačice se čita, noviji se odbija s porukom da treba
-// nadograditi program
+// Paket starije inačice se čita, noviji se odbija greškom s inačicom paketa
+// i inačicom do koje ovaj program čita (rečenicu piše goCOP)
 func TestCitajCopInacice(t *testing.T) {
 	for _, inacica := range []int{CopInacica - 1, CopInacica} {
 		b := copZaTest(t, inacica)
@@ -164,7 +164,7 @@ func TestCitajCopInacice(t *testing.T) {
 	}
 	b := copZaTest(t, CopInacica+1)
 	_, _, _, err := procitajCop(b)
-	if err == nil || !strings.Contains(err.Error(), "noviji program") || !strings.HasSuffix(err.Error(), "— nadogradi goCOP") {
+	if n, ok := errors.AsType[*NovijiPaketError](err); !ok || n.Inacica != CopInacica+1 || n.CitaDo != CopInacica {
 		t.Fatalf("noviji paket: %v", err)
 	}
 }

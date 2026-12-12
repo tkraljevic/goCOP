@@ -14,6 +14,7 @@ import (
 
 	"gocop/internal/models"
 	"gocop/internal/razmjena"
+	"gocop/internal/razmjenarijecima"
 )
 
 // HandleObnoviClanstvo je gumb Obnovi članstvo: računalo s ključem mreže
@@ -25,7 +26,7 @@ func (h *SettingsHandler) HandleObnoviClanstvo(w http.ResponseWriter, r *http.Re
 	}
 	m, err := h.peers.ZatraziObnovu(r.Context())
 	if err != nil {
-		http.Error(w, "Obnova nije zatražena: "+err.Error(), http.StatusBadRequest)
+		http.Error(w, "Obnova nije zatražena: "+razmjenarijecima.Greska(err), http.StatusBadRequest)
 		return
 	}
 	writeJSON(w, map[string]any{"success": true, "message": porukaObnove(m)})
@@ -47,7 +48,7 @@ func (h *SettingsHandler) HandleObnoviClana(w http.ResponseWriter, r *http.Reque
 	}
 	m, err := h.peers.ObnoviClana(r.Context(), r.PathValue("node"))
 	if err != nil {
-		http.Error(w, "Članstvo nije obnovljeno: "+err.Error(), http.StatusBadRequest)
+		http.Error(w, "Članstvo nije obnovljeno: "+razmjenarijecima.Greska(err), http.StatusBadRequest)
 		return
 	}
 	writeJSON(w, map[string]any{"success": true, "message": "Članstvo računala " + m.DeviceID + " obnovljeno je i vrijedi do " + danHR(m.ExpiresAt.In(models.Zagreb)) + " Do njega stiže razmjenom."})
@@ -119,7 +120,7 @@ func (h *SettingsHandler) HandleUcitajKopijuKljuca(w http.ResponseWriter, r *htt
 		return
 	}
 	if err := h.peers.UcitajKopijuKljuca(r.Context(), []byte(req.Kopija), req.Lozinka); err != nil {
-		http.Error(w, "Ključ mreže nije učitan: "+err.Error(), http.StatusBadRequest)
+		http.Error(w, "Ključ mreže nije učitan: "+razmjenarijecima.Greska(err), http.StatusBadRequest)
 		return
 	}
 	u, _ := stvarnaOsoba(r)

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"gocop/internal/peers"
+	"gocop/internal/razmjenarijecima"
 )
 
 // Pregled paketa kanala prije ugradnje (Odluke (18. 11. 2026.),
@@ -45,7 +46,7 @@ func (h *DBMaintHandler) pregledajCop(w http.ResponseWriter, r *http.Request, tm
 	pr, err := h.peers.PregledCop(r.Context(), tmp)
 	if err != nil {
 		_ = os.Remove(tmp) // privremena datoteka; ako ostane, ocistiStarePakete je pobriše
-		redirectWith(w, r, "/administracija/baza", "error", "Paket se ne da pročitati: "+err.Error())
+		redirectWith(w, r, "/administracija/baza", "error", "Paket se ne da pročitati: "+razmjenarijecima.Greska(err))
 		return
 	}
 	if pr.Odbija != "" {

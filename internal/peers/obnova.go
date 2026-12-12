@@ -230,7 +230,7 @@ func (s *Service) obnovi(ctx context.Context, m razmjena.Membership) (razmjena.M
 		return razmjena.Membership{}, err
 	}
 	if !novo.ExpiresAt.After(m.ExpiresAt.Add(razmakObnove)) {
-		return razmjena.Membership{}, fmt.Errorf("%w: članstvo računala %s vrijedi do %s, a novo bi vrijedilo do %s", errNeProduzuje, m.DeviceID, datumHR(m.ExpiresAt), datumHR(novo.ExpiresAt))
+		return razmjena.Membership{}, &NeProduzujeError{Racunalo: m.DeviceID, Do: m.ExpiresAt, NovoDo: novo.ExpiresAt}
 	}
 	return novo, s.saveMembership(ctx, novo)
 }
