@@ -12,6 +12,7 @@ import (
 
 	"gocop/internal/models"
 	"gocop/internal/peers"
+	"gocop/internal/razmjenarijecima"
 	"gocop/internal/service"
 
 	"github.com/google/uuid"
@@ -416,7 +417,7 @@ func (h *PairHandler) HandleConfirm(w http.ResponseWriter, r *http.Request) {
 // nakon uparivanja pokaže otisak ključa mreže za usporedbu s drugim
 // računalom; postavke ga pokažu u poruci i nakon ponovnog učitavanja.
 func odgovorPotvrde(outcome peers.PairOutcome) map[string]any {
-	return map[string]any{"success": true, "paired": outcome.Paired, "member": outcome.Member, "message": outcome.Message, "otisak_mreze": outcome.OtisakMreze}
+	return map[string]any{"success": true, "paired": outcome.Paired, "member": outcome.Member, "message": razmjenarijecima.Uparivanje(outcome), "otisak_mreze": outcome.OtisakMreze}
 }
 
 func (h *PairHandler) HandleDiscover(w http.ResponseWriter, r *http.Request) {

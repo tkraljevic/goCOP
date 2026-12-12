@@ -669,7 +669,7 @@ func (s *Service) welcomeFor(ctx context.Context, peerID string, peerKey ed25519
 
 // acceptWelcome obrađuje paket druge strane nakon uspješnog uparivanja.
 // Vraća je li drugi čvor sada član naše mreže, je li ga upravo primilo ovo
-// računalo (Primljen), i poruku za ekran. Paired postavlja pozivatelj.
+// računalo (Primljen), i ishod za ekran. Paired postavlja pozivatelj.
 func (s *Service) acceptWelcome(ctx context.Context, raw json.RawMessage, peerID string, peerKey ed25519.PublicKey, given *welcomePack) (PairOutcome, error) {
 	var theirs welcomePack
 	if len(raw) > 0 {
@@ -692,9 +692,7 @@ func (s *Service) acceptWelcome(ctx context.Context, raw json.RawMessage, peerID
 		}
 		// Ključ mreže ovo računalo dozna tek s potvrdom, pa otisak ne može
 		// pokazati prije nje: čovjek ga usporedi s drugim računalom sada
-		return PairOutcome{Member: true, Message: fmt.Sprintf("Računalo je primljeno u mrežu %q (otisak %s). Provjeri da drugo računalo pokazuje isti otisak. "+
-			"Ako se razlikuje, ne upisuj ništa na ovo računalo i javi administratoru.",
-			theirs.NetworkName, s.NetworkInfo().Otisak())}, nil
+		return PairOutcome{Member: true, Ishod: IshodUsaoUMrezu, Mreza: theirs.NetworkName}, nil
 	}
 
 	// u mreži smo: druga strana je ili iste mreže, ili ju mi primamo, ili ništa
@@ -704,13 +702,13 @@ func (s *Service) acceptWelcome(ctx context.Context, raw json.RawMessage, peerID
 	}
 	if theirs.Mine != nil && s.provjeriClanstvo(ctx, network.Public, *theirs.Mine, peerKey) == nil {
 		_ = s.saveMembership(ctx, *theirs.Mine) // već je član; potvrda stiže i razmjenom
-		return PairOutcome{Member: true, Message: "Čvor je već član naše mreže."}, nil
+		return PairOutcome{Member: true, Ishod: IshodVecClan}, nil
 	}
 	if given != nil && given.ForYou != nil {
 		if err := s.saveMembership(ctx, *given.ForYou); err != nil {
 			return PairOutcome{}, err
 		}
-		return PairOutcome{Member: true, Primljen: true, Message: fmt.Sprintf("Računalo %s je primljeno u mrežu %q (otisak %s).", peerID, network.Name, OtisakKljucaMreze(ourKey))}, nil
+		return PairOutcome{Member: true, Primljen: true, Ishod: IshodPrimio, Racunalo: peerID, Mreza: network.Name}, nil
 	}
-	return PairOutcome{Message: fmt.Sprintf("Čvor %s je uparen, ali NIJE član mreže — primiti ga može samo nositelj mrežnog ključa ili ovlašteni primatelj.", peerID)}, nil
+	return PairOutcome{Ishod: IshodNijeClan, Racunalo: peerID}, nil
 }

@@ -895,14 +895,34 @@ func (s *Service) DialPair(ctx context.Context, addr string) error {
 	return nil
 }
 
+// IshodUparivanja kaže kako je uparivanje završilo; rečenicu za ekran
+// piše aplikacija
+type IshodUparivanja int
+
+// Ishodi uparivanja
+const (
+	IshodNepoznat   IshodUparivanja = iota // ishoda nema (uz grešku ConfirmPair)
+	IshodUsaoUMrezu                        // ovo računalo je ušlo u mrežu druge strane (Mreza)
+	IshodVecClan                           // druga strana je već član naše mreže
+	IshodPrimio                            // ovo računalo je primilo drugo (Racunalo) u mrežu (Mreza)
+	IshodNijeClan                          // uparen, ali drugo računalo (Racunalo) nije član mreže
+	IshodOdbijeno                          // uparivanje odbijeno ili nepotvrđeno s druge strane
+	IshodGreska                            // uparivanje nije uspjelo (Greska)
+)
+
 // PairOutcome je ishod uparivanja za ekran
 type PairOutcome struct {
 	Paired bool `json:"paired"` // oba čovjeka potvrdila kod
 	Member bool `json:"member"` // drugi čvor je (sada) član naše mreže
 	// Primljen: ovo računalo je upravo izdalo potvrdu članstva drugome; nije
 	// istina kad je ovo računalo samo ušlo u mrežu ni kad je drugo već bilo član
-	Primljen bool   `json:"primljen"`
-	Message  string `json:"message"` // što se dogodilo, ljudskim jezikom
+	Primljen bool `json:"primljen"`
+	// Ishod, Mreza (naziv mreže), Racunalo (drugo računalo) i Greska su
+	// podaci iz kojih aplikacija piše rečenicu
+	Ishod    IshodUparivanja `json:"-"`
+	Mreza    string          `json:"-"`
+	Racunalo string          `json:"-"`
+	Greska   error           `json:"-"`
 	// OtisakMreze je otisak ključa mreže ovog računala nakon uparivanja
 	// (OtisakKljucaMreze), za usporedbu s drugim računalom; prazan kad
 	// drugo računalo nakon uparivanja nije član iste mreže (Member)
@@ -925,14 +945,14 @@ func (s *Service) ConfirmPair(ctx context.Context, approved, primi bool) (PairOu
 	given, err := s.dobrodoslica(ctx, res, approved, primi)
 	if err != nil {
 		_, _, _ = res.Finish(false, nil)
-		return PairOutcome{Message: err.Error()}, nil
+		return PairOutcome{Ishod: IshodGreska, Greska: err}, nil
 	}
 	ok, theirs, err := res.Finish(approved, given)
 	if err != nil {
 		return PairOutcome{}, err
 	}
 	if !ok {
-		return PairOutcome{Message: "Uparivanje odbijeno ili nepotvrđeno s druge strane."}, nil
+		return PairOutcome{Ishod: IshodOdbijeno}, nil
 	}
 	if err := s.spremiUparenog(ctx, res); err != nil {
 		return PairOutcome{}, err
@@ -997,7 +1017,7 @@ func (s *Service) spremiUparenog(ctx context.Context, res *razmjena.PairResult) 
 func (s *Service) primiDobrodoslicu(ctx context.Context, res *razmjena.PairResult, theirs json.RawMessage, given *welcomePack) PairOutcome {
 	out, err := s.acceptWelcome(ctx, theirs, res.Peer.DeviceID, res.PeerKey, given)
 	if err != nil {
-		out = PairOutcome{Message: err.Error()}
+		out = PairOutcome{Ishod: IshodGreska, Greska: err}
 	}
 	out.Paired = true
 	// otisak ima smisla usporediti samo kad su oba računala u istoj mreži;
