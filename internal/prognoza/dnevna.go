@@ -199,6 +199,12 @@ func (c DnevniCilj) najmanjeDana() int {
 // (UgadjanjeCvorova): Komárom iz vlastite razine i kiše gornjeg Dunava i
 // Morave (N, M, L, K, O; austrijske letve dnevno imamo tek od 2012.),
 // Budimpešta iz Komároma i kiše H i N.
+//
+// Wildungsmauer je vrh satnog lanca Dunava; njegov dnevni model iz
+// Kienstocka, Achleitena i kiše i snijega uzvodnih međuslivova (O iznad
+// Hofkirchena, K Inn, L Traun i Enns, M do Wildungsmauera) daje lancu
+// budućnost vrha (VrhoviIzDnevnog). Međuslivovi N i H leže nizvodno od
+// Wildungsmauera, pa ovdje ne ulaze.
 var DnevniCiljevi = []DnevniCilj{
 	{Letva: "mursko-sredisce", Ulazi: nil, Slivovi: []string{"B"}},
 	{Letva: "gorican", Ulazi: []string{"mursko-sredisce"}, Slivovi: []string{"B"}},
@@ -209,6 +215,7 @@ var DnevniCiljevi = []DnevniCilj{
 	{Letva: "donji-miholjac", Ulazi: []string{"terezino-polje", "botovo", "mursko-sredisce", "borl-i"}, Slivovi: []string{"A", "B", "C", "D", "E"}},
 	{Letva: "belisce", Ulazi: []string{"donji-miholjac", "terezino-polje", "botovo", "borl-i"}, Slivovi: []string{"A", "B", "C", "D", "E", "F"}},
 	{Letva: "osijek", Ulazi: []string{"belisce", "donji-miholjac", "botovo", "aljmas", "mohacs", "budapest", "komarom"}, Slivovi: []string{"A", "B", "C", "D", "E", "F", "G", "H", "I", "J"}},
+	{Letva: "wildungsmauer", Ulazi: []string{"kienstock", "achleiten"}, Slivovi: []string{"O", "K", "L", "M"}},
 	{Letva: "komarom", Ulazi: nil, Slivovi: []string{"N", "M", "L", "K", "O"}},
 	{Letva: "budapest", Ulazi: []string{"komarom"}, Slivovi: []string{"H", "N"}},
 	{Letva: "batina", Ulazi: []string{"komarom", "budapest", "mohacs"}, Slivovi: []string{"H", "I", "J"}},
@@ -222,19 +229,27 @@ var DnevniCiljevi = []DnevniCilj{
 // mađarskih izdanja 2024.–2026. modelom naučenim prije njih: naš dnevni model
 // Letenyea (Mursko Središće + kiša nad Murom, tada izdana prognoza kiše)
 // griješi 13, 22, 18, 22, 30 i 24 cm za 1.–6. dan, njihova prognoza Letenyea
-// 13, 23, 28, 37, 42 i 50. Komárom se računa iz Nagybajcsa i Wildungsmauera,
-// a Wildungsmauer drži zadnje mjerenje. Naš dnevni model Dunava iznad
-// Komároma ne dostiže mađarsku prognozu Komároma: s kišom gornjeg Dunava
-// (međuslivovi O–N, ulazi Wildungsmauer, Kienstock, Achleiten, Hofkirchen)
-// preko svih dana griješi 10, 20, 29, 35, 39 i 43 cm (bez kiše 10–66), ali
-// na njihovih 27 izdanja, uglavnom valova, 25, 52, 68, 89, 104 i 119 prema
-// njihovih 12, 20, 28, 38, 47 i 59 — oni nose cijeli austrijsko-njemački
-// prognostički lanac, pa ni on ne daje budućnost Wildungsmaueru. Kad dnevni
-// model vrhu ne da budućnost, vrh drži zadnje mjerenje.
+// 13, 23, 28, 37, 42 i 50. Kad dnevni model vrhu ne da budućnost, vrh drži
+// zadnje mjerenje.
+//
+// Wildungsmauer, vrh lanca Komároma, budućnost dobiva od 12. 12. 2026.
+// Mađarsku prognozu Komároma naš dnevni model Dunava ne dostiže, ali lanac
+// nije s njom ni uspoređen, nego s vrhom koji drži zadnje mjerenje: na
+// izdanjima 2023.–2026. (lanac namješten do 2023.) Komárom i Budimpešta kad
+// gornji Dunav raste do 3. dana manje podbacuju, a kad opada manje
+// prebacuju; kod ravne vode su malo lošiji. Mohács se ne mijenja. Bez kiše
+// budućnost vrha u zbroju nije pomagala, pa je Wildungsmauer dobiva samo iz
+// modela s kišom (VrhoviSamoSKisom). Produženje lanca uzvodno do Hofkirchena
+// i Passaua donosi tek nekoliko sati izmjerene vode, a uz budućnost vrha ne
+// dodaje ništa.
 //
 // Goričan je vrh lanca Botova u protoku: dnevna prognoza vodostaja ide kroz
 // njegovu krivulju protoka, kao i sve dnevne vrijednosti letvi s krivuljom.
-var VrhoviIzDnevnog = map[string]bool{"letenye": true, "gorican": true}
+var VrhoviIzDnevnog = map[string]bool{"letenye": true, "gorican": true, "wildungsmauer": true}
+
+// VrhoviSamoSKisom su vrhovi iz VrhoviIzDnevnog kojima budućnost daje samo
+// dnevni model s kišom; bez kiše drže zadnje mjerenje.
+var VrhoviSamoSKisom = map[string]bool{"wildungsmauer": true}
 
 // DnevneRezerve su drugi ulazi dnevnog modela za istu letvu, redom kojim se
 // uzimaju kad glavni ulaz nema zadnja četiri dana. Borl I (ARSO) zna
@@ -462,13 +477,25 @@ func tezinaIzCvorova(cvorovi [][2]float64, h int) float64 {
 //
 // Komárom ima težinu kao letve ugađanja (TezinaLanca); s ranijim ulaskom
 // dnevnog modela Komárom je bio malo bolji, ali Batina i Mohács lošiji i
-// češće previsoki. Budimpešti lanac već nosi Komárom, pa ostaje jači. Obje
-// težine do 96. sata padaju na nulu: odande je prikaz dnevni model, pa
-// tablica, graf i lanac pokazuju isto.
+// češće previsoki. Težina Komároma do 96. sata pada na nulu: odande je
+// prikaz dnevni model, pa tablica, graf i lanac pokazuju isto. Dulje
+// zadržan lanac Komárom kvari: kad gornji Dunav raste, lanac iza 96. sata
+// podbacuje više od dnevnog modela.
+//
+// Budimpešti lanac već nosi Komárom, pa ostaje jači, i to do 144. sata
+// (DosegLanca), od 12. 12. 2026. Na izdanjima 2023.–2026. Budimpešta tako od
+// 4. do 6. dana bolje prati i porast i opadanje, a malo lošija je samo kod
+// ravne vode kad nema kiše.
 var UgadjanjeCvorova = map[string][][2]float64{
 	"komarom":  cvoroviTezine,
-	"budapest": {{0, 1}, {6, 0.8}, {72, 0.8}, {96, 0}},
+	"budapest": {{0, 1}, {6, 0.8}, {72, 0.8}, {144, 0.8}},
 }
+
+// DosegLanca su letve čiji se satni lanac računa i izdaje dalje od zadanih
+// 96 sati, u satima. Budimpešti lanac ugađanja vrijedi do 144. sata
+// (UgadjanjeCvorova); letve uzvodno računaju se onoliko koliko ona treba,
+// ali se izdaju samo do 96. sata.
+var DosegLanca = map[string]int{"budapest": 144}
 
 // TezinaCvora je težina satnog lanca h sati unaprijed na karici s ugađanjem
 // u lancu; ok je false za letvu koja nije takva karika.

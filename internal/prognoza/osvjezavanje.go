@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"math"
 	"slices"
 	"sort"
@@ -310,7 +311,8 @@ func (o *Osvjezivac) Osvjezi(ctx context.Context) (*Ishod, error) {
 	for _, letva := range Redom(pojasi) {
 		var izdane []Izdana
 		var err error
-		potrosnja.Korak(ctx, potrosnja.KorakSatniLanac, func(context.Context) { izdane, err = r.Prognoziraj(letva, najdalje, o.Model) })
+		doseg := max(najdalje, DosegLanca[letva])
+		potrosnja.Korak(ctx, potrosnja.KorakSatniLanac, func(context.Context) { izdane, err = r.Prognoziraj(letva, doseg, o.Model) })
 		if err != nil {
 			ishod.BezPrognoze[letva] = err
 			continue
@@ -443,15 +445,20 @@ func oborinskiDosezi() (unatrag, unaprijed int) {
 
 // vrhoviIzDnevnog računa dnevnu prognozu vrhova lanca iz VrhoviIzDnevnog i
 // slaže je u satni niz za lanac, u veličini u kojoj lanac vrh vodi (vidi
-// dnevniNizovi).
+// dnevniNizovi). Vrhovi iz VrhoviSamoSKisom uzimaju samo model s kišom.
 func (o *Osvjezivac) vrhoviIzDnevnog(ctx context.Context, sada int64, od time.Time, vrhovi map[Izvor]bool) map[Izvor]Niz {
-	velicina := map[string]string{}
+	velicina, sKisom := map[string]string{}, map[string]string{}
 	for iz := range vrhovi {
-		if VrhoviIzDnevnog[iz.Letva] {
+		switch {
+		case VrhoviSamoSKisom[iz.Letva]:
+			sKisom[iz.Letva] = iz.Velicina
+		case VrhoviIzDnevnog[iz.Letva]:
 			velicina[iz.Letva] = iz.Velicina
 		}
 	}
-	return o.dnevniNizovi(ctx, sada, od, velicina, false)
+	out := o.dnevniNizovi(ctx, sada, od, velicina, false)
+	maps.Copy(out, o.dnevniNizovi(ctx, sada, od, sKisom, true))
+	return out
 }
 
 // cvoroviIzDnevnog računa dnevnu prognozu karika s ugađanjem u lancu

@@ -25,7 +25,7 @@ var DoseziProvjere = []int{6, 12, 24, 48, 72}
 type OpcijeProvjere struct {
 	Od, Do   time.Time
 	Korak    int       // sati između dva izdanja
-	Najdalje int       // dokle se mjeri, u satima
+	Najdalje int       // dokle se mjeri, u satima; letve iz DosegLanca do svog dosega
 	Zapisi   bool      // zapiši izmjerene promašaje u bazu prognoza
 	Glacenje int       // sati na svaku stranu pri glačanju ispravka; 0 isključuje
 	Ispravi  bool      // primijeni zapisane pomake i raspone, kao živa prognoza
@@ -146,7 +146,10 @@ func ProvjeriUnatrag(arhiva, baza *sql.DB, o OpcijeProvjere) (zapisano int, err 
 		}
 		imalo := false
 		for letva, ps := range pojasi {
-			izdane, err := prognozaGlavnog(r, izbor, letva, o.Najdalje)
+			// Letva čiji se lanac izdaje dalje (DosegLanca) mjeri se do kraja
+			// lanca, kao uživo; inače iza zadanog dosega ne bi imala ispravka, a
+			// raspon bi na tom satu naglo pao na raspon pojasa.
+			izdane, err := prognozaGlavnog(r, izbor, letva, max(o.Najdalje, DosegLanca[letva]))
 			if err != nil || len(izdane) == 0 {
 				continue
 			}
