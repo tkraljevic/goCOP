@@ -512,6 +512,23 @@ func main() {
 	os.Exit(kod)
 }
 
+// samoIspis: naredbe koje samo ispišu i završe, bez postavki čvora; ok je
+// false kad nije zadana nijedna
+func samoIspis(z zastavice, izlaz io.Writer) (int, bool) {
+	switch {
+	case z.ispisiIzdanje:
+		// Ugovor s Postavom (docs/postava.md): Postava ovim
+		// provjerava preuzetu datoteku prije zamjene, pa redak ostaje točno
+		// ovakav i ništa se prije njega ne ispisuje.
+		fmt.Fprintln(izlaz, redakIzdanja())
+		return 0, true
+	case z.otisakLetvice:
+		// baza samo za čitanje
+		return otisakLetvice(z.db, z.korisnik, z.vrijeme, izlaz), true
+	}
+	return 0, false
+}
+
 // run je cijeli život programa: zastavice, postavke, jednokratni načini rada
 // (izdanje, priprema, oporavak lozinke, uvozi) ili čvor dok ctx traje (ili
 // dok Postava ne zatvori ulaz). Vraća izlazni kod.
@@ -523,16 +540,8 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	if err != nil {
 		return 2
 	}
-	if z.ispisiIzdanje {
-		// Ugovor s Postavom (docs/postava.md): Postava ovim
-		// provjerava preuzetu datoteku prije zamjene, pa redak ostaje točno
-		// ovakav i ništa se prije njega ne ispisuje.
-		fmt.Println(redakIzdanja())
-		return 0
-	}
-	if z.otisakLetvice {
-		// samo ispis na izlaz: bez postavki čvora, a baza samo za čitanje
-		return otisakLetvice(z.db, z.korisnik, z.vrijeme, os.Stdout)
+	if izlaz, ok := samoIspis(z, os.Stdout); ok {
+		return izlaz
 	}
 	log.Printf("goCOP %s", punaVerzija())
 	mjerilo := novoMjeriloPokretanja(time.Now, log.Printf)
