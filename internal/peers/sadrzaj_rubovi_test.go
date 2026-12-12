@@ -167,7 +167,7 @@ func TestSadrzajNaZeljeDrugeStrane(t *testing.T) {
 	if s.sadrzajZa(ctxRub, nil, nil) != nil {
 		t.Error("bez želja poslan sadržaj")
 	}
-	njihove := &Wants{Rules: []Subscription{{Kind: "prijave", AreaID: 16}}}
+	njihove := &Wants{Rules: pravilaIz([]Subscription{{Kind: "prijave", AreaID: 16}})}
 	stavke := s.sadrzajZa(ctxRub, []string{"nema-ga", o3, o16, zajednicki}, njihove)
 	if len(stavke) != 2 || stavke[0].Otisak != o16 || stavke[0].Kanal != "prijave/16/2026" || string(stavke[0].Podaci) != "prijava BP 16" ||
 		stavke[1].Otisak != zajednicki || stavke[1].Bajtova != len("akt bez kanala") {

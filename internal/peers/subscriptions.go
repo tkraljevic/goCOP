@@ -11,21 +11,18 @@ import (
 // Pravila pretplate tumači goCOP-ov paket pretplate. Ovdje su samo upis
 // u tablicu subscriptions i ono što razmjena pita (pretplate_pitanja.go).
 
-// PRIVREMENO: imena ostaju u peers dok pravila ne postanu neproziran JSON
-// koji tumači aplikacija (N05, PR35 i PR37).
-type (
-	Subscription = pretplate.Subscription
-	Wants        = pretplate.Wants
-)
+// PRIVREMENO: ime ostaje u peers dok tablica pretplata ne prijeđe u
+// goCOP-ov paket pretplate (N05-PR37).
+type Subscription = pretplate.Subscription
 
-// PRIVREMENO, kao Subscription i Wants
+// PRIVREMENO, kao Subscription
 const (
 	RazinaKazalo  = pretplate.RazinaKazalo
 	RazinaPregled = pretplate.RazinaPregled
 	RazinaSve     = pretplate.RazinaSve
 )
 
-// ErrIstoPravilo: PRIVREMENO, kao Subscription i Wants
+// ErrIstoPravilo: PRIVREMENO, kao Subscription
 var ErrIstoPravilo = pretplate.ErrIstoPravilo
 
 // ---------- što ovaj čvor prati ----------
@@ -113,11 +110,11 @@ func (s *Service) CurrentWants(ctx context.Context) (Wants, error) {
 	if s.WantsAll() {
 		return Wants{All: true}, nil
 	}
-	rules, err := s.ListSubscriptions(ctx)
+	pravila, err := s.pretplateCvora().Pravila(ctx)
 	if err != nil {
 		return Wants{}, err
 	}
-	return Wants{Rules: rules}, nil
+	return Wants{Rules: pravila}, nil
 }
 
 // ---------- brisanje s ovog računala ----------

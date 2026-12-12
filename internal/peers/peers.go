@@ -320,6 +320,9 @@ type Service struct {
 	// nema ograde i ništa se ne zapisuje
 	rupeMijenja atomic.Uint64
 	pravilo     PraviloPrihvata
+	// pretplate tumače pravila pretplate (PostaviPretplate,
+	// pretplate_pitanja.go); nil je zadana izvedba
+	pretplate Pretplate
 
 	// protokolMreze je [sync] protokol (PostaviProtokol); nil je Protocol
 	protokolMreze atomic.Pointer[string]
@@ -1595,7 +1598,7 @@ func (s *Service) exchange(ctx context.Context, c *razmjena.Conn, initiator bool
 	if err != nil {
 		return 0, 0, frontierMsg{}, err
 	}
-	if err = r.granice(); err != nil {
+	if err = r.granice(ctx); err != nil {
 		return 0, 0, r.theirs, err
 	}
 	stiglo, err := r.delte(ctx)
