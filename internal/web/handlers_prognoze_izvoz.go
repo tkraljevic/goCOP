@@ -243,8 +243,8 @@ func listPrognoze(k *xlsxw.Knjiga, z ZaglavljeIzvoza, data PrognozePageData, t T
 	napomena := upozorenjaIzvoza(data, letve) + "Prognoza " + izdaje + ". " +
 		"Prvih dana računa satni lanac: vodostaj nizvodne letve izvodi se iz uzvodnih, uz izmjereno vrijeme " +
 		"putovanja vala, i ispravlja prema zadnjem mjerenju. Dalje računa dnevni model (regresija i metoda " +
-		"analognih situacija), naučen na dnevnim vodostajima od 1901. Na Batini, Aljmašu, Vukovaru i Iloku rade oba svih šest " +
-		"dana, otprilike pola-pola. Koji je radio, kaže skriveni redak „model”. Tuđe prognoze u račun ne ulaze.\n" +
+		"analognih situacija), naučen na dnevnim vodostajima od 1901. Na Batini, Aljmašu, Vukovaru i Iloku rade oba modela " +
+		"zajedno svih šest dana: do 72. sata otprilike pola-pola, a od 96. sata satni lanac 40 %. Koji je radio, kaže skriveni redak „model”. Tuđe prognoze u račun ne ulaze.\n" +
 		fmt.Sprintf("Voda ostaje u rasponu u %d %% slučajeva, a u %d %% izađe iz njega. Kad dolazi veliki val, od trećeg dana češće izađe iznad nego ispod. "+
 			"Raspon satnog lanca izmjeren je puštanjem prognoze unatrag kroz arhivu, a kod dnevnog modela je "+
 			"±%s standardna odstupanja sličnih situacija. Kad ga krivulja protoka učini nesimetričnim, zapisan je "+

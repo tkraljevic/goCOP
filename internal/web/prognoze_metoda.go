@@ -178,8 +178,8 @@ func OpisMetode(udio int, izdaje string) []OdjeljakMetode {
 				"nizova mjerenja uči kako se val prenosi od letve do letve. Rade dva modela. Satni lanac iz "+
 				"uzvodnih letvi računa nizvodne, sat po sat do 96 sati, a Dunav od Budimpešte do Iloka do 144. Dnevni model uči na dnevnim vodostajima "+
 				"od 1901., uz kišu po međuslivovima, i daje dane do šestog."),
-			tekstM("Na Batini, Aljmašu, Vukovaru i Iloku rade oba modela zajedno, otprilike pola-pola, svih šest "+
-				"dana. Na Komáromu i Budimpešti dnevni model s kišom ulazi u sam satni lanac, pa kišu "+
+			tekstM("Na Batini, Aljmašu, Vukovaru i Iloku rade oba modela zajedno svih šest dana: do 72. sata "+
+				"otprilike pola-pola, a od 96. sata satni lanac 40 %. Na Komáromu i Budimpešti dnevni model s kišom ulazi u sam satni lanac, pa kišu "+
 				"nose i sve letve nizvodno. Na Dravi dnevni model preuzima od dana koji je provjera odredila za svaku letvu "+
 				"i za vodostaj u satu izdanja: pri visokoj vodi od "+drava+", pri niskoj i srednjoj od 1. ili 2. dana. "+
 				"Letva kojoj je u računu uključen vrh satnog lanca uzima dan za visoku vodu i kad satni lanac u 96 sati "+
@@ -537,7 +537,7 @@ func OpisMetode(udio int, izdaje string) []OdjeljakMetode {
 		),
 		detaljiM("Što je novo",
 			popisM(
-				"12. 12. 2026. — na Mohácsu i od Batine do Iloka satni lanac i dnevni model zajedno pokazuju do 144. sata, pa kad gornji Dunav raste, 5. i 6. dan više nisu preniski, a vrh kasni manje.",
+				"12. 12. 2026. — od Batine do Iloka satni lanac i dnevni model zajedno pokazuju do 144. sata, a Mohács satni lanac; kad gornji Dunav raste, 5. i 6. dan više nisu preniski, a vrh u prognozi dolazi nekoliko sati ranije.",
 				"12. 12. 2026. — Wildungsmauer, vrh satnog lanca Dunava, prognozu dobiva iz našeg dnevnog modela s kišom i snijegom gornjeg Dunava, pa Komárom i Budimpešta do 3. dana bolje prate i porast i opadanje; Budimpešta satni lanac i dnevni model zajedno pokazuje do 144. sata.",
 				"22. 11. 2026. — kiša ručnog kišomjera uz letvu (Borovik) upisuje se uz jutarnje očitanje letve i vrijedi za prethodni dan.",
 				"22. 11. 2026. — Vuka ima prognozu: Borovik, Bračevci, Vuka i Hrastin računaju se dnevnim modelom s kišom sliva P, a Bračevci, Vuka i Hrastin i iz uzvodnih letvi.",
