@@ -236,7 +236,11 @@ func samoSliv(k KisaSlivova, sliv string) (KisaSlivova, error) {
 	izdanja := slices.DeleteFunc(slices.Clone(k.Izdanja), func(s KisaIzdanjaSliva) bool { return !isti(s.Sliv, s.Naziv) })
 	kartica := slices.DeleteFunc(slices.Clone(k.Kartica), func(s KisaKartice) bool { return !isti(s.Sliv, s.Naziv) })
 	if len(izdanja) == 0 && len(kartica) == 0 {
-		if len(k.Kartica) == 0 {
+		switch {
+		case k.Greska != "":
+			// kiša se nije dala pročitati: to je kvar, ne prazan podatak
+			return k, fmt.Errorf("kiša po međuslivovima: %s", k.Greska)
+		case len(k.Kartica) == 0:
 			return k, NemaPodataka("Kiše po međuslivovima sad nema: na ovom računalu još nema prognoze kiše.")
 		}
 		var imena []string
