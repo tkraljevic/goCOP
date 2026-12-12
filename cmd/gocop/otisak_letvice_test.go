@@ -9,9 +9,12 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"gocop/internal/db"
 	"gocop/internal/pomocnik"
+	"gocop/internal/repository"
+	"gocop/internal/service"
 )
 
 // otisakOvogIzdanja je otisak upute Letvice i svih alata pomoćnika u ovom
@@ -135,4 +138,55 @@ func TestSamoIspis(t *testing.T) {
 	if _, ok := samoIspis(zastavice{}, &b); ok {
 		t.Error("bez zastavica program mora ići dalje")
 	}
+}
+
+// Letvica nikad ne vidi alat za upis ni alat samo za /mcp: test gleda
+// stvarni popis alata pomoćnika, pa ga ni alat dodan sutra ne zaobiđe.
+// Korisnik je globalni administrator s ključem za upis, koji vidi najviše.
+func TestLetvicaNikadNeVidiUpis(t *testing.T) {
+	zabranjeni := map[string]bool{}
+	for _, a := range alatiPomocnika(izvoriPomocnika{}, nil) {
+		if a.Upis || a.SamoMCP {
+			zabranjeni[a.Ime] = true
+		}
+	}
+	if len(zabranjeni) == 0 {
+		t.Fatal("nema nijednog alata za upis ni samo za /mcp; test više ništa ne provjerava")
+	}
+	provjeri := func(kome string, u pomocnik.UputaIAlati) {
+		t.Helper()
+		if len(u.Tools) == 0 {
+			t.Fatalf("%s: nema alata", kome)
+		}
+		for _, a := range u.Tools {
+			if zabranjeni[a.Function.Name] {
+				t.Errorf("%s: Letvica dobiva %s", kome, a.Function.Name)
+			}
+		}
+	}
+	s, err := servisZaOtisak(bezModula{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	provjeri("otisak", s.ZaOtisak())
+
+	baza, err := sql.Open("sqlite", db.SamoZaCitanje(bazaZaOporavak(t)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer baza.Close() //nolint:errcheck // baza je samo za čitanje
+	k, err := korisnikIzBaze(baza, "glavniadmin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	k.Upis = true
+	s, err = servisZaOtisak(service.NewModuleService(repository.NewModuleRepository(baza, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, err := s.ZaKorisnika(context.Background(), k, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	provjeri("globalni administrator s upisom", u)
 }
