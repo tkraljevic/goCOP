@@ -508,6 +508,15 @@ func TestUgadjanjeBezDnevnog(t *testing.T) {
 		if kraj == 144 && iza96 < 2 {
 			t.Errorf("lanac do 144. sata: %d dana iza 96. sata sa s u drugoj boji, želim 5. i 6. dan", iza96)
 		}
+		// Graf i uzdužni profil crtaju niz, ne ćelije tablice: i on iza 96.
+		// sata nosi satni lanac dokle lanac ide.
+		cm := prikaz["vukovar"].Cm
+		for h := int64(97); h <= kraj; h++ {
+			if want := 100 - 0.25*float64(h); int(h) >= len(cm) || !cm[h].Ima || math.Abs(cm[h].Vrijednost-want) > 1e-9 || cm[h].Dnevni != 0 {
+				t.Errorf("lanac do %d. sata, niz u %d. satu: želim satni lanac %g", kraj, h, want)
+				break
+			}
+		}
 	}
 }
 
