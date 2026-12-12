@@ -317,6 +317,10 @@ func TestGetRain(t *testing.T) {
 		!lp.sat.Equal(time.Date(2026, 3, 8, 23, 0, 0, 0, time.UTC)) {
 		t.Errorf("bez izdanja: %+v, sat %v", out, lp.sat)
 	}
+	if _, err := s.Pozovi(context.Background(), k, "get_rain", json.RawMessage(`{"basin":"P1"}`), "test"); err == nil ||
+		!strings.Contains(err.Error(), "još nema prognoze kiše") || strings.Contains(err.Error(), "Međuslivovi su") {
+		t.Errorf("međusliv bez prognoze: %v", err)
+	}
 	for _, ulaz := range []string{`"tekst"`, `{"issued_at":"jučer"}`} {
 		greskaAlata(t, s, k, "get_rain", ulaz, nil)
 	}
