@@ -239,7 +239,7 @@ func TestIstiPosluzitelj(t *testing.T) {
 }
 
 func TestLokalnaAdresa(t *testing.T) {
-	lokalne := []string{"127.0.0.1", "10.1.2.3", "172.16.0.1", "192.168.1.1", "169.254.169.254", "100.110.205.90",
+	lokalne := []string{"127.0.0.1", "10.1.2.3", "172.16.0.1", "192.168.1.1", "169.254.169.254", "100.64.12.34",
 		"0.0.0.0", "224.0.0.1", "255.255.255.255", "::1", "fe80::1", "fc00::1", "::ffff:127.0.0.1", "::ffff:192.168.0.1"}
 	for _, a := range lokalne {
 		if !lokalnaAdresa(netip.MustParseAddr(a)) {

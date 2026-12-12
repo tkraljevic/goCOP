@@ -73,7 +73,7 @@ func TestZeljeniSadrzajPremaPretplatiIOgradi(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	w := Wants{Rules: []Subscription{{Kind: "prijave", AreaID: 16, Razina: RazinaSve}}}
+	w := Wants{Rules: pravilaIz([]Subscription{{Kind: "prijave", AreaID: 16, Razina: RazinaSve}})}
 	trazeno := s.zeljeniOtisci(ctxRub, w)
 	if len(trazeno) != 1 || (trazeno[0] != prvi && trazeno[0] != drugi) {
 		t.Fatalf("traženo %v: očekivan jedan izvornik prijave (dva su zajedno preko ograde)", trazeno)
@@ -87,7 +87,7 @@ func TestZeljeniSadrzajPremaPretplatiIOgradi(t *testing.T) {
 	}
 
 	// razina pregleda ne traži PDF
-	if got := s.zeljeniOtisci(ctxRub, Wants{Rules: []Subscription{{Kind: "prijave", Razina: RazinaPregled}}}); len(got) != 0 {
+	if got := s.zeljeniOtisci(ctxRub, Wants{Rules: pravilaIz([]Subscription{{Kind: "prijave", Razina: RazinaPregled}})}); len(got) != 0 {
 		t.Errorf("pregled traži PDF: %v", got)
 	}
 

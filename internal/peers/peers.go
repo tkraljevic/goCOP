@@ -197,9 +197,11 @@ type Service struct {
 	// veze s njim, samo u memoriji (pokusaji.go)
 	veze pamcenjeVeza
 
-	// uloge ovog računala za mrežu (preuzima vodostaje, izdaje prognozu)
-	uloge           atomic.Pointer[Uloge]
-	naPromjenuUloga func(Uloge)
+	// uloge koje aplikacija zna (PrijaviUloge) i uključene uloge ovog
+	// računala za mrežu, redom poznatih (uloge.go)
+	poznate         atomic.Pointer[[]string]
+	uloge           atomic.Pointer[[]string]
+	naPromjenuUloga func([]string)
 	// promjenaClanstva se zove kad stignu ili se ovdje zapišu članstva,
 	// ovlasti ili opozivi (sastajalište tada provjeri prijave; signal_cvora.go)
 	promjenaClanstva atomic.Pointer[func()]
@@ -320,6 +322,9 @@ type Service struct {
 	// nema ograde i ništa se ne zapisuje
 	rupeMijenja atomic.Uint64
 	pravilo     PraviloPrihvata
+	// pretplate tumače pravila pretplate (PostaviPretplate,
+	// pretplate_pitanja.go); nil je zadana izvedba
+	pretplate Pretplate
 
 	// protokolMreze je [sync] protokol (PostaviProtokol); nil je Protocol
 	protokolMreze atomic.Pointer[string]
@@ -1133,7 +1138,7 @@ func (s *Service) odradiDolaznu(ctx context.Context, c *razmjena.Conn) {
 	if praznaVeza(theirs, err) {
 		return
 	}
-	o := ishodRazmjene(applied, sent, theirs, s.prednost(), time.Since(started), err)
+	o := ishodRazmjene(applied, sent, theirs, s.prednost(), s.poznateUloge(), time.Since(started), err)
 	o.dolazna = true
 	s.zabiljeziKasnije(ctx, peer, c, o)
 }
@@ -1198,7 +1203,7 @@ func (k *krug) razmijeni(ctx context.Context, conn *razmjena.Conn, kk kandidat) 
 		k.bez(kk)
 		return 0, 0, true, err
 	}
-	o := ishodRazmjene(applied, sent, theirs, s.prednost(), time.Since(started), err)
+	o := ishodRazmjene(applied, sent, theirs, s.prednost(), s.poznateUloge(), time.Since(started), err)
 	o.razlog = k.razlog()
 	s.zabiljezi(ctx, k.peer, conn, o)
 	return applied, sent, false, err
@@ -1597,7 +1602,7 @@ func (s *Service) exchange(ctx context.Context, c *razmjena.Conn, initiator bool
 	if err != nil {
 		return 0, 0, frontierMsg{}, err
 	}
-	if err = r.granice(); err != nil {
+	if err = r.granice(ctx); err != nil {
 		return 0, 0, r.theirs, err
 	}
 	stiglo, err := r.delte(ctx)

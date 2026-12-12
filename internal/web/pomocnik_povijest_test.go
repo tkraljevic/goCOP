@@ -330,6 +330,10 @@ func TestProfilZaPomocnika(t *testing.T) {
 	if _, err := profilVodotoka(nil, "Drava"); !errors.Is(err, errBezProfila) {
 		t.Errorf("izdanje bez profila: %v", err)
 	}
+	var nema *pomocnik.GreskaUpita
+	if _, err := profilVodotoka(nil, "Drava"); !errors.As(err, &nema) || !strings.Contains(err.Error(), "dvije letve") {
+		t.Errorf("bez profila mora ići modelu kao poruka, ne kao kvar: %v", err)
+	}
 }
 
 // Letva profila za pomoćnika: točka ušća se preskače, a vrijednost bez
