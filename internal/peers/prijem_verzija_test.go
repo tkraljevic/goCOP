@@ -328,8 +328,8 @@ func TestRazmjenaNeSaljeNeispravnuOznaku(t *testing.T) {
 	if n, zadnji := dnevnik.broj(); n != 1 || !strings.Contains(zadnji, "u knjizi ") || !strings.Contains(zadnji, ledger.ErrOblikOznake.Error()) {
 		t.Errorf("dnevnik %d redaka, zadnji %q", n, zadnji)
 	}
-	if u := b.upozorenjeNeispravnih(); len(u) != 1 || !strings.Contains(u[0], " 1 zapis ") {
-		t.Errorf("ploča: %q", u)
+	if u := b.upozorenjeNeispravnih(); len(u) != 1 || u[0].Vrsta != UpozorenjeNeispravniZapisi || u[0].Broj != 1 {
+		t.Errorf("ploča: %+v", u)
 	}
 }
 
