@@ -240,7 +240,8 @@ func samoSliv(k KisaSlivova, sliv string) (KisaSlivova, error) {
 		for _, s := range k.Kartica {
 			imena = append(imena, s.Sliv+" "+s.Naziv)
 		}
-		return k, fmt.Errorf("međusliva „%s” nema; međuslivovi su: %s", sliv, strings.Join(imena, ", "))
+		return k, upita("Međusliva „%s” nema. Međuslivovi su: %s. Pozovi ponovno s oznakom ili imenom jednoga od njih.",
+			sliv, strings.Join(imena, ", "))
 	}
 	k.Izdanja, k.Kartica = izdanja, kartica
 	return k, nil

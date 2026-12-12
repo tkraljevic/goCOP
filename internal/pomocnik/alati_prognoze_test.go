@@ -306,7 +306,10 @@ func TestGetRain(t *testing.T) {
 			t.Errorf("%s: %+v", ulaz, out)
 		}
 	}
-	greskaAlata(t, s, k, "get_rain", `{"basin":"Z9"}`, nil)
+	if _, err := s.Pozovi(context.Background(), k, "get_rain", json.RawMessage(`{"basin":"Z9"}`), "test"); err == nil ||
+		!strings.Contains(err.Error(), "Međusliva „Z9” nema. Međuslivovi su: P1") || strings.Contains(err.Error(), "greške na ovom računalu") {
+		t.Errorf("nepoznat međusliv: %v", err)
+	}
 
 	lp.kisa = KisaSlivova{Greska: "nema kiše"}
 	out = pozovi[OdgovorKise](t, s, k, "get_rain", `{"issued_at":"2026-03-09"}`)

@@ -71,6 +71,23 @@ func TestGreskaRacunala(t *testing.T) {
 	}
 }
 
+// Kad podatka nema, model dobiva razlog kakav jest, a pravi kvar i dalje
+// ide kao greška računala bez izvorne greške
+func TestNemaPodatakaNijeKvar(t *testing.T) {
+	nema := NemaPodataka("Profila nema: treba barem %d letve.", 2)
+	if porukaGreske("get_x", nema) != nema {
+		t.Fatalf("nema podataka promijenjeno u %v", porukaGreske("get_x", nema))
+	}
+	if g := nema.Error(); !strings.HasPrefix(g, "Profila nema: treba barem 2 letve.") ||
+		!strings.Contains(g, "Ne ponavljaj poziv") || strings.Contains(g, "greške na ovom računalu") {
+		t.Errorf("poruka: %q", g)
+	}
+	kvar := porukaGreske("get_x", errIzmisljena)
+	if !strings.Contains(kvar.Error(), "greške na ovom računalu") || strings.Contains(kvar.Error(), errIzmisljena.Error()) {
+		t.Errorf("kvar: %v", kvar)
+	}
+}
+
 // Vrste vrijednosti riječima, za poruku o krivom parametru
 func TestVrstePorukeUlaza(t *testing.T) {
 	var p *string
