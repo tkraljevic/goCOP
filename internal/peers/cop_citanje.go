@@ -70,7 +70,7 @@ func otvoriCop(r io.ReaderAt, size int64) (*copPaket, error) {
 	// Stariji oblik se čita (novi program zna stare pakete); noviji ne, jer
 	// ovaj program ne zna što je u njemu dodano.
 	if p.m.Inacica > CopInacica {
-		return p, fmt.Errorf("paket je izdao noviji program (inačica %d, ovaj čita do %d) — nadogradi goCOP", p.m.Inacica, CopInacica)
+		return p, &NovijiPaketError{Inacica: p.m.Inacica, CitaDo: CopInacica}
 	}
 	return p, poznatiDijeloviCopa(p.dijelovi)
 }
