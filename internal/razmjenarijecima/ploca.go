@@ -35,28 +35,44 @@ func Upozorenje(u peers.Upozorenje) string {
 	if r := upozorenjeRoka(u, time.Now()); r != "" {
 		return r
 	}
-	switch u.Vrsta {
-	case peers.UpozorenjeDugoBezRazmjene:
-		return fmt.Sprintf("Ni s kim nije bilo uspješne razmjene od %s; provjeri mrežu i adrese čvorova.", u.Kad.Local().Format("02.01. 15:04"))
-	case peers.UpozorenjeNijeClan:
-		return fmt.Sprintf("%s: %s — razmjena s njim nije dopuštena.", u.Racunalo, u.Razlog)
-	case peers.UpozorenjeNeOdgovara:
-		since := "nikad nije odgovorio"
-		if !u.Kad.IsZero() {
-			since = "ne odgovara od " + u.Kad.Local().Format("02.01. 15:04")
-		}
-		return fmt.Sprintf("%s: %s (%d %s zaredom).", u.Racunalo, since, u.Broj, models.UzBrojHR(u.Broj, "pokušaj", "pokušaja", "pokušaja"))
-	case peers.UpozorenjeBezAdrese:
-		return fmt.Sprintf("%s: nema nijednu poznatu adresu, pa ga ovaj čvor ne može nazvati.", u.Racunalo)
-	case peers.UpozorenjeDrugiProgram:
-		return fmt.Sprintf("Čvor %s radi na %s, ovaj na %s — nadogradi stariji čvor.", u.Racunalo, u.Program, u.Nas)
-	case peers.UpozorenjeProgramBezIzdanja:
-		return fmt.Sprintf("Čvor %s radi na verziji starijoj od %s (ne javlja verziju) — nadogradi ga.", u.Racunalo, u.Nas)
-	case peers.UpozorenjeNeispravniZapisi:
-		return fmt.Sprintf("Razmjena drugim računalima ne šalje %d %s. Ostali podaci razmjenjuju se normalno. Javi administratoru: pojedinosti su u dnevniku programa.",
-			u.Broj, models.UzBrojHR(u.Broj, "zapis koji u bazi ovog računala nije ispravan", "zapisa koji u bazi ovog računala nisu ispravni", "zapisa koji u bazi ovog računala nisu ispravni"))
+	if pisi, ok := upozorenjaSPodacima[u.Vrsta]; ok {
+		return pisi(u)
 	}
 	return u.Tekst
+}
+
+// upozorenjaSPodacima pišu rečenice upozorenja u koje idu podaci
+// upozorenja (računalo, vrijeme, broj, izdanje)
+var upozorenjaSPodacima = map[peers.VrstaUpozorenja]func(peers.Upozorenje) string{
+	peers.UpozorenjeDugoBezRazmjene: func(u peers.Upozorenje) string {
+		return fmt.Sprintf("Ni s kim nije bilo uspješne razmjene od %s; provjeri mrežu i adrese čvorova.", u.Kad.Local().Format("02.01. 15:04"))
+	},
+	peers.UpozorenjeNijeClan: func(u peers.Upozorenje) string {
+		return fmt.Sprintf("%s: %s — razmjena s njim nije dopuštena.", u.Racunalo, u.Razlog)
+	},
+	peers.UpozorenjeNeOdgovara: upozorenjeNeOdgovara,
+	peers.UpozorenjeBezAdrese: func(u peers.Upozorenje) string {
+		return fmt.Sprintf("%s: nema nijednu poznatu adresu, pa ga ovaj čvor ne može nazvati.", u.Racunalo)
+	},
+	peers.UpozorenjeDrugiProgram: func(u peers.Upozorenje) string {
+		return fmt.Sprintf("Čvor %s radi na %s, ovaj na %s — nadogradi stariji čvor.", u.Racunalo, u.Program, u.Nas)
+	},
+	peers.UpozorenjeProgramBezIzdanja: func(u peers.Upozorenje) string {
+		return fmt.Sprintf("Čvor %s radi na verziji starijoj od %s (ne javlja verziju) — nadogradi ga.", u.Racunalo, u.Nas)
+	},
+	peers.UpozorenjeNeispravniZapisi: func(u peers.Upozorenje) string {
+		return fmt.Sprintf("Razmjena drugim računalima ne šalje %d %s. Ostali podaci razmjenjuju se normalno. Javi administratoru: pojedinosti su u dnevniku programa.",
+			u.Broj, models.UzBrojHR(u.Broj, "zapis koji u bazi ovog računala nije ispravan", "zapisa koji u bazi ovog računala nisu ispravni", "zapisa koji u bazi ovog računala nisu ispravni"))
+	},
+}
+
+// upozorenjeNeOdgovara je rečenica o računalu koje ne odgovara
+func upozorenjeNeOdgovara(u peers.Upozorenje) string {
+	since := "nikad nije odgovorio"
+	if !u.Kad.IsZero() {
+		since = "ne odgovara od " + u.Kad.Local().Format("02.01. 15:04")
+	}
+	return fmt.Sprintf("%s: %s (%d %s zaredom).", u.Racunalo, since, u.Broj, models.UzBrojHR(u.Broj, "pokušaj", "pokušaja", "pokušaja"))
 }
 
 // upozorenjaMreze su upozorenja bez podataka, sama rečenica
