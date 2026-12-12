@@ -245,7 +245,7 @@ func listPrognoze(k *xlsxw.Knjiga, z ZaglavljeIzvoza, data PrognozePageData, t T
 		"putovanja vala, i ispravlja prema zadnjem mjerenju. Dalje računa dnevni model (regresija i metoda " +
 		"analognih situacija), naučen na dnevnim vodostajima od 1901. Na Batini, Aljmašu, Vukovaru i Iloku do 96. sata rade oba, " +
 		"otprilike pola-pola. Koji je radio, kaže skriveni redak „model”. Tuđe prognoze u račun ne ulaze.\n" +
-		fmt.Sprintf("Voda ostaje u rasponu u %d %% slučajeva, a u %d %% izađe iz njega; kod velikog vala od trećeg dana češće iznad nego ispod. "+
+		fmt.Sprintf("Voda ostaje u rasponu u %d %% slučajeva, a u %d %% izađe iz njega. Kad dolazi veliki val, od trećeg dana češće izađe iznad nego ispod. "+
 			"Raspon satnog lanca izmjeren je puštanjem prognoze unatrag kroz arhivu, a kod dnevnog modela je "+
 			"±%s standardna odstupanja sličnih situacija. Kad ga krivulja protoka učini nesimetričnim, zapisan je "+
 			"granicama.\n", data.Udio, 100-data.Udio, brojHRf(prognoza.DnevniRasponMnozitelj, 2)) +

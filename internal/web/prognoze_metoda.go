@@ -150,7 +150,7 @@ func OpisMetode(udio int, izdaje string) []OdjeljakMetode {
 				"centimetrima na nuli letve, a gdje letva ima krivulju protoka, ispod je i protok u m³/s. "+
 				"Vrijednost je najvjerojatnija, a ne najgora."),
 			tekstM(fmt.Sprintf("Raspon uz vrijednost obuhvaća %d %% slučajeva: otprilike jednom u tri termina voda "+
-				"izađe iz njega, a kod velikog vala od trećeg dana češće iznad nego ispod. Za odluku gledaj gornju granicu, a ne samo sredinu.", udio)),
+				"izađe iz njega. Kad dolazi veliki val, od trećeg dana češće izađe iznad nego ispod. Zato gledaj gornju granicu, a ne samo sredinu.", udio)),
 			tekstM("Slovo uz vrijednost kaže iz čega je:"),
 			popisM(
 				"s — satni lanac;",
