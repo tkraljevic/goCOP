@@ -50,7 +50,8 @@ func OsnovniAlati(iz Izvori) []Alat {
 			Ime: "search_knowledge",
 			Opis: "Traži u Pomoći programa i u uputama kako čitati goCOP. Vraća odlomke s poveznicom: Pomoć (kind pomoc, " +
 				"/pomoc#sidro) ili uputu (kind uputa, uputa:ime#odjeljak). Prvi pogodak je cijeli; za ostale pozovi read_help " +
-				"s poveznicom kad ti isječak nije dovoljan. Koristi prije odgovora o tome kako se nešto radi u programu; " +
+				"s poveznicom kad ti isječak nije dovoljan. Koristi prije odgovora o tome kako se nešto radi u programu " +
+				"i o postupcima i pojmovima obrane od poplava; " +
 				"podatke (vodostaje, dionice, ljude) uvijek čitaj alatima, ne iz ovih odlomaka.",
 			Modul: Uvijek, SamoCita: true,
 			Ulaz: json.RawMessage(`{"type":"object","properties":{` +
