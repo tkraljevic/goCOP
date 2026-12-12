@@ -15,6 +15,7 @@ import (
 	"gocop/internal/peers"
 	"gocop/internal/prognoza"
 	"gocop/internal/sadrzaj"
+	"gocop/internal/ulogecvora"
 	"gocop/internal/web"
 )
 
@@ -89,7 +90,7 @@ func TestStanjeRazmjeneUMrezi(t *testing.T) {
 	if err := mreza.CreateNetwork(ctx, "Proba"); err != nil {
 		t.Fatal(err)
 	}
-	if err := mreza.PostaviUloge(ctx, peers.Uloge{Izdaje: true}); err != nil {
+	if err := ulogecvora.Postavi(ctx, mreza, ulogecvora.Uloge{Izdaje: true}); err != nil {
 		t.Fatal(err)
 	}
 	sad := time.Now().UTC()
