@@ -21,7 +21,7 @@ func TestRecenicePloce(t *testing.T) {
 		{Vrsta: peers.UpozorenjeNijednaRazmjena},
 		{Vrsta: peers.UpozorenjeDugoBezRazmjene, Kad: davno},
 		{Vrsta: peers.UpozorenjeDrugiProgram, Racunalo: "Ured Vukovar", Program: "0.0.36", Nas: "0.0.38"},
-		{Vrsta: peers.UpozorenjeNijeClan, Racunalo: "laptop-baranja", Razlog: "nema potvrde članstva"},
+		{Vrsta: peers.UpozorenjeNijeClan, Racunalo: "laptop-baranja", Clanstvo: peers.Nevazenje{ZastoNevazi: peers.NevaziBezPotvrde}},
 		{Vrsta: peers.UpozorenjeNeOdgovara, Racunalo: "laptop-baranja", Broj: 3},
 		{Vrsta: peers.UpozorenjeBezAdrese, Racunalo: "laptop-baranja"},
 		{Vrsta: peers.UpozorenjeNeOdgovara, Racunalo: "Laptop Ilok", Broj: 4, Kad: davno},

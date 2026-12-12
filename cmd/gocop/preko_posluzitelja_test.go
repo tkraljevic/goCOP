@@ -18,7 +18,7 @@ func TestPrekoPosluzitelja(t *testing.T) {
 	}
 	laptop := peers.PeerStatus{Peer: peers.Peer{Name: "laptop", Addresses: []string{"192.168.1.20:4710"}}, Reachability: "offline", Member: true}
 	opozvan := laptop
-	opozvan.Member, opozvan.MemberProblem = false, "članstvo je opozvano"
+	opozvan.Member, opozvan.Clanstvo = false, peers.Nevazenje{ZastoNevazi: peers.NevaziProvjera}
 	for _, c := range []struct {
 		ime     string
 		cvorovi []peers.PeerStatus

@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"gocop/internal/ledger"
-	"gocop/internal/models"
 	"gocop/internal/razmjena"
 )
 
@@ -246,8 +245,8 @@ func due(p Peer, st SyncState, every time.Duration, now time.Time) bool {
 
 // syncPeers razmjenjuje s popisom čvorova istodobno, po četiri odjednom:
 // što je više dostupnih računala, to brže svi dobiju sve
-func (s *Service) syncPeers(ctx context.Context, list []Peer) map[string]string {
-	out := map[string]string{}
+func (s *Service) syncPeers(ctx context.Context, list []Peer) map[string]IshodRazmjene {
+	out := map[string]IshodRazmjene{}
 	if len(list) == 0 {
 		return out
 	}
@@ -264,13 +263,10 @@ func (s *Service) syncPeers(ctx context.Context, list []Peer) map[string]string 
 			mu.Lock()
 			defer mu.Unlock()
 			if err != nil {
-				out[p.NodeID] = "greška: " + err.Error()
+				out[p.NodeID] = IshodRazmjene{Greska: err}
 				return
 			}
-			out[p.NodeID] = fmt.Sprintf("primljeno %d, poslano %d", applied, sent)
-			if krugova > 1 {
-				out[p.NodeID] += fmt.Sprintf(" u %d %s", krugova, models.UzBrojHR(krugova, "razgovoru", "razgovora", "razgovora"))
-			}
+			out[p.NodeID] = IshodRazmjene{Primljeno: applied, Poslano: sent, Krugova: krugova}
 		}(p)
 	}
 	wg.Wait()
@@ -278,10 +274,10 @@ func (s *Service) syncPeers(ctx context.Context, list []Peer) map[string]string 
 }
 
 // SyncDue je krug automatske sinkronizacije: svi kojima je red
-func (s *Service) SyncDue(ctx context.Context) map[string]string {
+func (s *Service) SyncDue(ctx context.Context) map[string]IshodRazmjene {
 	list, err := s.ListPeers(ctx)
 	if err != nil {
-		return map[string]string{"*": err.Error()}
+		return map[string]IshodRazmjene{KljucSvih: {Greska: err}}
 	}
 	states, _ := s.syncStates(ctx)
 	now := time.Now().UTC()
@@ -313,6 +309,9 @@ type PeerStatus struct {
 	State         SyncState `json:"state"`
 	Member        bool      `json:"member"`
 	MemberProblem string    `json:"member_problem,omitempty"`
+	// Clanstvo je zašto članstvo ne vrijedi; MemberProblem iz njega piše
+	// aplikacija
+	Clanstvo Nevazenje `json:"-"`
 	// RokClanstva je rok članstva tog računala, kad ga ovaj čvor zna
 	RokClanstva  *Rok   `json:"rok_clanstva,omitempty"`
 	Backlog      int    `json:"backlog"`      // naših verzija koje taj čvor još nema (po zadnjoj granici)
@@ -401,9 +400,9 @@ func (s *Service) Status(ctx context.Context, lan bool) (*Status, error) {
 		ps.Program, ps.Gradnja = ps.State.Program, ps.State.Gradnja
 		ps.RazlicitProgram = razlicitProgram(st.Program, ps.State)
 		if m, ok := members[p.NodeID]; ok {
-			ps.Member, ps.MemberProblem, ps.RokClanstva = m.Valid, m.Problem, &m.Rok
+			ps.Member, ps.Clanstvo, ps.RokClanstva = m.Valid, m.Nevazenje, &m.Rok
 		} else {
-			ps.MemberProblem = "nema potvrde članstva"
+			ps.Clanstvo = Nevazenje{ZastoNevazi: NevaziBezPotvrde}
 		}
 		switch {
 		case ps.State.LastOK == nil:
@@ -491,7 +490,7 @@ func upozorenjaRacunala(p PeerStatus, nas string) []Upozorenje {
 	ime := label(p.Peer)
 	var out []Upozorenje
 	if !p.Member {
-		out = append(out, Upozorenje{Vrsta: UpozorenjeNijeClan, Racunalo: ime, Razlog: p.MemberProblem})
+		out = append(out, Upozorenje{Vrsta: UpozorenjeNijeClan, Racunalo: ime, Clanstvo: p.Clanstvo})
 	}
 	out = append(out, upozorenjeNeOdgovara(p, ime)...)
 	if p.bezAdrese() {

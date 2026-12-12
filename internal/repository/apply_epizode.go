@@ -46,6 +46,9 @@ func primijeniEpizodu(ctx context.Context, tx *sql.Tx, v ledger.Version) error {
 		_, err := tx.ExecContext(ctx, `DELETE FROM defense_episodes WHERE id = ?`, e.ID.String())
 		return err
 	}
+	if err := letveNaPovrsini(ctx, tx, &e.StationID); err != nil {
+		return err
+	}
 	_, err = tx.ExecContext(ctx, `
 		INSERT INTO defense_episodes (id, section_code, station_id, started_at, ended_at,
 			phase, peak_cm, peak_at, declared_by, basis, threshold_at, ended_by,

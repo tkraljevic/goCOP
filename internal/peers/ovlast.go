@@ -549,8 +549,11 @@ func primljeniKljucevima(ctx context.Context, tx *sql.Tx, kljucevi []string) ([]
 // Primatelj je član s ovlašću za primanje, za prikaz
 type Primatelj struct {
 	razmjena.Ovlast
-	Valid   bool   `json:"valid"`
-	Problem string `json:"problem,omitempty"`
+	Valid bool `json:"valid"`
+	// Problem je rečenica zašto ovlast ne vrijedi; piše je aplikacija iz
+	// Nevazenje
+	Problem   string `json:"problem,omitempty"`
+	Nevazenje `json:"-"`
 }
 
 // ListOvlasti vraća za svako računalo zadnju poznatu ovlast za primanje
@@ -570,7 +573,7 @@ func (s *Service) ListOvlasti(ctx context.Context) ([]Primatelj, error) {
 	sada := time.Now()
 	out := make([]Primatelj, 0, len(ovlasti))
 	for _, o := range ovlasti {
-		out = append(out, Primatelj{Ovlast: o, Valid: uRoku(o, sada), Problem: problemRoka(o, sada)})
+		out = append(out, Primatelj{Ovlast: o, Valid: uRoku(o, sada), Nevazenje: nevazenjeRoka(o, sada)})
 	}
 	return out, nil
 }

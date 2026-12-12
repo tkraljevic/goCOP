@@ -131,6 +131,11 @@ func primijeniVodotok(ctx context.Context, tx *sql.Tx, v ledger.Version) error {
 	if err := json.Unmarshal(v.Payload, &w); err != nil {
 		return err
 	}
+	for i := range w.ExtraStationIDs {
+		if err := letveNaPovrsini(ctx, tx, &w.ExtraStationIDs[i]); err != nil {
+			return err
+		}
+	}
 	_, err := tx.ExecContext(ctx, `
 		INSERT INTO watercourses (code, official_name, name, kind, category, subcategory, red, wiki_slug, origin,
 			length_km, basin_km2, avg_flow_m3s, source, mouth, flows_into, notes, geometry, extra_station_ids)
@@ -152,6 +157,9 @@ func primijeniVodotok(ctx context.Context, tx *sql.Tx, v ledger.Version) error {
 func primijeniObjekt(ctx context.Context, tx *sql.Tx, v ledger.Version) error {
 	var st models.Structure
 	if err := json.Unmarshal(v.Payload, &st); err != nil {
+		return err
+	}
+	if err := letveNaPovrsini(ctx, tx, &st.StationID, &st.StationDownID); err != nil {
 		return err
 	}
 	_, err := tx.ExecContext(ctx, `
@@ -186,6 +194,13 @@ func primijeniDionicu(ctx context.Context, tx *sql.Tx, v ledger.Version) error {
 	if err := json.Unmarshal(v.Payload, &sec); err != nil {
 		return err
 	}
+	for i := range sec.Parts {
+		for j := range sec.Parts[i].StationIDs {
+			if err := letveNaPovrsini(ctx, tx, &sec.Parts[i].StationIDs[j]); err != nil {
+				return err
+			}
+		}
+	}
 	return upsertSection(ctx, tx, sec)
 }
 
@@ -205,6 +220,9 @@ func makniVezuDioniceILetve(ctx context.Context, tx *sql.Tx, v ledger.Version) e
 	if veza.SectionCode+"|"+veza.StationID != v.EntityID {
 		// sadržaj bez veze ili s vezom druge oznake: veza je oznaka zapisa
 		veza.SectionCode, veza.StationID, _ = strings.Cut(v.EntityID, "|")
+	}
+	if err := letveNaPovrsini(ctx, tx, &veza.StationID); err != nil {
+		return err
 	}
 	_, err := tx.ExecContext(ctx, `DELETE FROM section_stations WHERE section_code = ? AND station_id = ?`,
 		veza.SectionCode, veza.StationID)

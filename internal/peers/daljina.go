@@ -204,7 +204,7 @@ func (s *Service) ProcitajZahtjev(raw []byte) (Zahtjev, error) {
 		return z, errors.New("datoteka je prevelika za zahtjev")
 	}
 	if err := json.Unmarshal(raw, &z); err != nil || z.V != verzijaZahtjeva {
-		return z, errors.New("to nije zahtjev za primanje u goCOP mrežu (ili je iz drugog izdanja programa)")
+		return z, ErrNijeZahtjev
 	}
 	if err := s.provjeriImeZahtjeva(z.Cvor); err != nil {
 		return z, fmt.Errorf("ime čvora u zahtjevu: %w", err)
@@ -438,7 +438,7 @@ func (s *Service) procitajPotvrdu(raw []byte) (Potvrda, error) {
 		return p, errors.New("datoteka je prevelika za potvrdu")
 	}
 	if err := json.Unmarshal(raw, &p); err != nil || p.V != verzijaPotvrde {
-		return p, errors.New("to nije potvrda primanja u goCOP mrežu (ili je iz drugog izdanja programa)")
+		return p, ErrNijePotvrda
 	}
 	if err := s.provjeriDokazPotvrde(raw, p); err != nil {
 		return p, err

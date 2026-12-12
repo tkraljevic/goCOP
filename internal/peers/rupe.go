@@ -351,7 +351,7 @@ type promjenaRupa struct {
 	prije    map[string]rupaKljuca
 	pravilo  bool
 	ograda   stanjeOgrade
-	sada     stanjePravila
+	sada     StanjePravila
 }
 
 // uzOgradu: kad ograda od odluka accepta (p.ograda) više ne odbija isto
