@@ -41,7 +41,8 @@ func TestPretplataNaArhivuSeUpisuje(t *testing.T) {
 		t.Error("pravilo samo za arhivu s nepoznatom razinom je upisano")
 	}
 	w, err := s.CurrentWants(ctxRub)
-	if err != nil || !w.Match("arhiva/16/0", s.sectorLookup(ctxRub)) || w.Match("ocitanja/16/2026", s.sectorLookup(ctxRub)) {
+	prati := s.pratiKanal(ctxRub, w)
+	if err != nil || !prati("arhiva/16/0") || prati("ocitanja/16/2026") {
 		t.Errorf("pretplata na arhivu pokriva krivo: %+v %v", w, err)
 	}
 }
