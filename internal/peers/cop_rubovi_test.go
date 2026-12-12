@@ -543,8 +543,8 @@ func TestIzvozCopaPreskaceNeispravnuVerziju(t *testing.T) {
 	if n, zadnji := dnevnik.broj(); n != 1 || !strings.Contains(zadnji, `("probni")`) || strings.Contains(zadnji, "Perić") {
 		t.Errorf("dnevnik: %d redaka, zadnji %q", n, zadnji)
 	}
-	if u := s.upozorenjeNeispravnih(); len(u) != 1 || !strings.Contains(u[0], "1 zapis koji u bazi ovog računala nije ispravan") {
-		t.Errorf("upozorenje na ploči: %q", u)
+	if u := s.upozorenjeNeispravnih(); len(u) != 1 || u[0].Vrsta != UpozorenjeNeispravniZapisi || u[0].Broj != 1 {
+		t.Errorf("upozorenje na ploči: %+v", u)
 	}
 
 	paket.Reset()

@@ -15,6 +15,7 @@ import (
 
 	"gocop/internal/mletva"
 	"gocop/internal/models"
+	"gocop/internal/ulogecvora"
 )
 
 // DosegKartice kaže gdje vrijedi ono što se na kartici mijenja. Oznaka stoji
@@ -339,5 +340,5 @@ func (s *Server) postaPodesena(ctx context.Context) (bool, error) {
 
 // preuzimaVodostaje: ovo računalo ima ulogu „Preuzima vodostaje s izvora”
 func (h *AdminHandler) preuzimaVodostaje() bool {
-	return h.peers == nil || h.peers.TrenutneUloge().Preuzima
+	return h.peers == nil || ulogecvora.Preuzima(h.peers)
 }

@@ -13,8 +13,10 @@ import (
 	"gocop/internal/disk"
 	"gocop/internal/ledger"
 	"gocop/internal/peers"
+	"gocop/internal/pretplate"
 	"gocop/internal/prognoza"
 	"gocop/internal/sadrzaj"
+	"gocop/internal/ulogecvora"
 	"gocop/internal/web"
 )
 
@@ -89,7 +91,7 @@ func TestStanjeRazmjeneUMrezi(t *testing.T) {
 	if err := mreza.CreateNetwork(ctx, "Proba"); err != nil {
 		t.Fatal(err)
 	}
-	if err := mreza.PostaviUloge(ctx, peers.Uloge{Izdaje: true}); err != nil {
+	if err := ulogecvora.Postavi(ctx, mreza, ulogecvora.Uloge{Izdaje: true}); err != nil {
 		t.Fatal(err)
 	}
 	sad := time.Now().UTC()
@@ -182,7 +184,7 @@ func TestStanjeRazmjeneJosPrimaSamoZaPraceno(t *testing.T) {
 	if j := josPrima(); j["laptop-ana"] || !j["cop-ured"] {
 		t.Errorf("bez pretplata: %v", j)
 	}
-	if _, err := mreza.AddSubscription(ctx, peers.Subscription{Kind: "ocitanja", AreaID: 3}); err != nil {
+	if _, err := mreza.AddSubscription(ctx, pretplate.Subscription{Kind: "ocitanja", AreaID: 3}); err != nil {
 		t.Fatal(err)
 	}
 	if j := josPrima(); !j["laptop-ana"] || !j["cop-ured"] {

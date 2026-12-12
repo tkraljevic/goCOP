@@ -10,7 +10,7 @@ import (
 
 	"gocop/internal/javnivodostaji"
 	"gocop/internal/models"
-	"gocop/internal/peers"
+	"gocop/internal/ulogecvora"
 )
 
 // Letva kojoj se niz u stablu ne da pročitati ne zaustavlja ulaganje:
@@ -36,7 +36,7 @@ func TestSvjezaArhivaJaviPreskoceneLetve(t *testing.T) {
 	}
 	dnevnik := zapisDnevnika(t)
 	s := novaSvjezaArhiva(baza, nil, podaci, nil, nil, nil)
-	s.uloge = func() peers.Uloge { return peers.Uloge{Preuzima: true} }
+	s.uloge = func() ulogecvora.Uloge { return ulogecvora.Uloge{Preuzima: true} }
 	s.arh = &laznaArhiva{}
 
 	ulaze, gotovo, ulozene := s.ulozi(time.Date(2026, 11, 25, 0, 45, 0, 0, models.Zagreb))

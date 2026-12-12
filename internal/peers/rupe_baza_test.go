@@ -62,7 +62,7 @@ func postaviPravilo(s *Service, mjeseci int, pracene ...string) *pravilo {
 		rub = time.Time{}
 	}
 	p.rub.Store(&rub)
-	s.PostaviPraviloPrihvata(func() (int, []string) { return int(p.mjeseci.Load()), *p.pracene.Load() })
+	s.PostaviPraviloPrihvata(s.probnoPravilo(func() (int, []string) { return int(p.mjeseci.Load()), *p.pracene.Load() }))
 	s.PostaviStanjePrihvata(func() (uint64, time.Time) { return 1, *p.rub.Load() })
 	return p
 }
@@ -88,11 +88,11 @@ func kvarCitanjaRupa(t *testing.T, s *Service) {
 
 func TestPraviloSada(t *testing.T) {
 	s := rubniCvor(t, "laptop-drugi")
-	if p := kaoPraviloCuvanja(s.praviloRupa().sada()); p.mjeseci != 0 || p.pracene != nil || !p.rub.IsZero() {
+	if p := kaoProbnog(s.praviloRupa().Sada()); p.mjeseci != 0 || p.pracene != nil || !p.rub.IsZero() {
 		t.Errorf("bez pravila: %+v", p)
 	}
 	postaviPravilo(s, 12, "station:a")
-	if p := kaoPraviloCuvanja(s.praviloRupa().sada()); p.mjeseci != 12 || len(p.pracene) != 1 || !p.rub.Equal(stalnoVrijeme.AddDate(-1, 0, 0)) {
+	if p := kaoProbnog(s.praviloRupa().Sada()); p.mjeseci != 12 || len(p.pracene) != 1 || !p.rub.Equal(stalnoVrijeme.AddDate(-1, 0, 0)) {
 		t.Errorf("12 mjeseci: %+v", p)
 	}
 }
@@ -117,40 +117,6 @@ func TestCitajRupe(t *testing.T) {
 	}
 	if _, err := citajRupu(ctxRub, s.db, "nitko"); err != nil {
 		t.Errorf("pogled bez retka: %v", err)
-	}
-}
-
-func TestCitajPravilo(t *testing.T) {
-	s := rubniCvor(t, "laptop-drugi")
-	if _, zapisano, err := citajPravilo(ctxRub, s.db); zapisano || err != nil {
-		t.Errorf("bez retka: %v %v", zapisano, err)
-	}
-	upisi := func(pracene, rub string) {
-		if _, err := s.db.Exec(`INSERT INTO rupe_pravilo (id, mjeseci, pracene, rub, zapisano) VALUES (1, 12, ?, ?, ?)
-			ON CONFLICT(id) DO UPDATE SET pracene = excluded.pracene, rub = excluded.rub`, pracene, rub, stalnoVrijeme); err != nil {
-			t.Fatal(err)
-		}
-	}
-	upisi(`["a","b"]`, "2025-10-15T08:00:00Z")
-	if p, zapisano, err := citajPravilo(ctxRub, s.db); !zapisano || err != nil || p.mjeseci != 12 || len(p.pracene) != 2 || !p.rub.Equal(stalnoVrijeme.AddDate(-1, 0, 0)) {
-		t.Errorf("zapisano: %+v %v %v", p, zapisano, err)
-	}
-	upisi(`[]`, "")
-	if p, _, err := citajPravilo(ctxRub, s.db); err != nil || !p.rub.IsZero() {
-		t.Errorf("bez ruba: %+v %v", p, err)
-	}
-	for _, los := range [][2]string{{`[]`, "jučer"}, {`nije json`, ""}} {
-		upisi(los[0], los[1])
-		if _, _, err := citajPravilo(ctxRub, s.db); err == nil {
-			t.Errorf("pokvaren zapis %v pročitan", los)
-		}
-	}
-	pokvariTablicu(t, s, "rupe_pravilo")
-	if _, _, err := citajPravilo(ctxRub, s.db); err == nil {
-		t.Error("tablica pravila ne postoji, a čitanje uspije")
-	}
-	if zapisRuba(time.Time{}) != "" || zapisRuba(time.Date(2025, 1, 2, 3, 4, 5, 0, time.FixedZone("CET", 3600))) != "2025-01-02T02:04:05Z" {
-		t.Error("zapis ruba")
 	}
 }
 
@@ -194,7 +160,10 @@ func TestSirenjem(t *testing.T) {
 func TestPromijeniRupe(t *testing.T) {
 	s := rubniCvor(t, "laptop-drugi")
 	upisiStalno(t, s, verzijaUreda("a"), verzijaUreda("b"))
-	pokvariTablicu(t, s, "rupe_pravilo")
+	// namjerno promijenjeno (N05-PR21): pravilo čuvanja je probno, pa se
+	// kvari njegova tablica
+	postaviPravilo(s, 12)
+	pokvariTablicu(t, s, "probno_cuvanje")
 	if err := s.promijeniRupe(ctxRub, &promjenaRupa{}, promjenaKljuca.prosiri); err != nil {
 		t.Errorf("bez promjene otvorena transakcija: %v", err)
 	}
@@ -232,16 +201,16 @@ func TestPodOgradom(t *testing.T) {
 	var narastaj atomic.Uint64
 	narastaj.Store(1)
 	s.PostaviStanjePrihvata(func() (uint64, time.Time) { return narastaj.Load(), stalnoVrijeme })
-	s.PostaviPraviloPrihvata(func() (int, []string) { narastaj.Store(2); return 24, []string{"station:a"} })
+	s.PostaviPraviloPrihvata(s.probnoPravilo(func() (int, []string) { narastaj.Store(2); return 24, []string{"station:a"} }))
 	p := promjenaRupa{ograda: stanjeOgrade{narastaj: 1, rub: stalnoVrijeme}, kljucevi: map[string]promjenaKljuca{kljucUreda: {odbijeno: r("a", "b")}}}
 	got := s.podOgradom(p)
-	if sada := kaoPraviloCuvanja(got.sada); sada.mjeseci != 24 || len(sada.pracene) != 1 || !sada.rub.Equal(stalnoVrijeme) ||
+	if sada := kaoProbnog(got.sada); sada.mjeseci != 24 || len(sada.pracene) != 1 || !sada.rub.Equal(stalnoVrijeme) ||
 		got.kljucevi[kljucUreda].uTrazi != r("a", "b") || !got.kljucevi[kljucUreda].odbijeno.prazan() {
 		t.Errorf("pravilo promijenjeno pri čitanju: %+v", got)
 	}
-	s.PostaviPraviloPrihvata(func() (int, []string) { return 24, nil })
+	s.PostaviPraviloPrihvata(s.probnoPravilo(func() (int, []string) { return 24, nil }))
 	p.ograda.narastaj = 2
-	if got := s.podOgradom(p); got.kljucevi[kljucUreda].odbijeno != r("a", "b") || kaoPraviloCuvanja(got.sada).mjeseci != 24 {
+	if got := s.podOgradom(p); got.kljucevi[kljucUreda].odbijeno != r("a", "b") || kaoProbnog(got.sada).mjeseci != 24 {
 		t.Errorf("isto pravilo: %+v", got)
 	}
 }
@@ -253,7 +222,7 @@ func TestRupeUTransakcijiGreske(t *testing.T) {
 		mjeseci int
 		pokvari func(t *testing.T, s *Service)
 	}{
-		{"pravilo se ne čita", 0, func(t *testing.T, s *Service) { pokvariTablicu(t, s, "rupe_pravilo") }},
+		{"pravilo se ne čita", 0, func(t *testing.T, s *Service) { pokvariTablicu(t, s, "probno_cuvanje") }},
 		{"prvi korak", 12, func(t *testing.T, s *Service) { kvarUpisa(t, s, "INSERT", "rupe_knjige", "") }},
 		{"prvi korak ne čita knjigu", 12, func(t *testing.T, s *Service) { pokvariTablicu(t, s, "record_versions") }},
 		{"prvi korak ne čita redak knjige", 12, func(t *testing.T, s *Service) {
@@ -270,7 +239,7 @@ func TestRupeUTransakcijiGreske(t *testing.T) {
 			}
 			kvarUpisa(t, s, "UPDATE", "rupe_knjige", "")
 		}},
-		{"pravilo se ne upiše", 0, func(t *testing.T, s *Service) { kvarUpisa(t, s, "INSERT", "rupe_pravilo", "") }},
+		{"pravilo se ne upiše", 0, func(t *testing.T, s *Service) { kvarUpisa(t, s, "INSERT", "probno_cuvanje", "") }},
 		{"ključ se ne čita", 0, func(t *testing.T, s *Service) { upisiPravilo0(t, s); pokvariTablicu(t, s, "rupe_knjige") }},
 		{"ključ se ne upiše", 0, func(t *testing.T, s *Service) { upisiPravilo0(t, s); kvarUpisa(t, s, "INSERT", "rupe_knjige", "") }},
 		{"ključ se ne obriše", 0, func(t *testing.T, s *Service) {
@@ -304,7 +273,7 @@ func upisiPravilo12(t *testing.T, s *Service) { upisiPraviloMjeseci(t, s, 12) }
 
 func upisiPraviloMjeseci(t *testing.T, s *Service, mjeseci int) {
 	t.Helper()
-	if _, err := s.db.Exec(`INSERT INTO rupe_pravilo (id, mjeseci, zapisano) VALUES (1, ?, ?)`, mjeseci, stalnoVrijeme); err != nil {
+	if _, err := s.db.Exec(`INSERT INTO probno_cuvanje (id, mjeseci, pracene, rub, zapisano) VALUES (1, ?, '[]', '', ?)`, mjeseci, stalnoVrijeme); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -344,8 +313,8 @@ func TestProsiriOdbijeno(t *testing.T) {
 	if len(nastalo) != 2 || !nastalo[0].Equal(stalnoVrijeme) || !nastalo[1].Equal(stalnoVrijeme.AddDate(0, 0, -5)) {
 		t.Errorf("trazi nastalo: %v", nastalo)
 	}
-	if staro, _, _ := citajPravilo(ctxRub, s.db); staro.mjeseci != 24 || !staro.rub.Equal(*p.rub.Load()) {
-		t.Errorf("spremljeno pravilo: %+v", staro)
+	if staro, _, err := citajProbno(ctxRub, s.db); err != nil || staro.mjeseci != 24 || !staro.rub.Equal(*p.rub.Load()) {
+		t.Errorf("spremljeno pravilo: %+v %v", staro, err)
 	}
 }
 
@@ -403,7 +372,10 @@ func TestJaviNedostaje(t *testing.T) {
 // PripremiRupe grešku samo zapiše u dnevnik
 func TestPripremiRupeGreska(t *testing.T) {
 	s := rubniCvor(t, "laptop-drugi")
-	pokvariTablicu(t, s, "rupe_pravilo")
+	// namjerno promijenjeno (N05-PR20): bez pravila se ništa ne zapisuje, pa
+	// test postavlja goCOP-ovo pravilo bez ograde, kao program
+	postaviPravilo(s, 0)
+	pokvariTablicu(t, s, "probno_cuvanje")
 	dnevnik := brojiDnevnik(t, "pravilo čuvanja za rupe u nizu nije zapisano")
 	s.PripremiRupe(ctxRub)
 	if n, _ := dnevnik.broj(); n != 1 {

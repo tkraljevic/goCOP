@@ -13,6 +13,7 @@ import (
 	"gocop/internal/db"
 	"gocop/internal/ledger"
 	"gocop/internal/peers"
+	"gocop/internal/pravilocuvanja"
 )
 
 // Zaključava što razmjena zapiše u rupe_pravilo i rupe_knjige pri
@@ -21,8 +22,10 @@ import (
 // sljedećoj transakciji rupa. Tuđe verzije su u zajedničkom kanalu, u
 // ocitanja/16/2024, u dnevnici/16/2024 i u OCITANJA/1/2024 (velikim
 // slovima), a jedna je vlastita. Očekivano je prepisano iz ispisa koda
-// prije N05; pravilo čuvanja u N05 seli u goCOP-ov paket, a ovaj test
-// pokazuje svaku razliku.
+// prije N05; pravilo čuvanja je od N05-PR21 u goCOP-ovu paketu
+// pravilocuvanja, a ovaj test pokazuje svaku razliku. Ostaje u peers_test,
+// kao testovi karte, jer treba sat zapisa rupa (ZadajSatOdbijenih); s peers
+// u syncnet ne ide.
 //
 // namjerno promijenjeno: N05-PR18. Prvi korak bira kanale kao i ostatak
 // ograde (kanalOcitanja), pa kanal OCITANJA/1/2024 s velikim slovima više
@@ -72,8 +75,9 @@ func TestZapisPravilaCuvanjaStalan(t *testing.T) {
 	}
 	pravilo := func(mjeseci int, pracene ...string) {
 		rub := sat.AddDate(0, -mjeseci, 0)
-		s.PostaviPraviloPrihvata(func() (int, []string) { return mjeseci, pracene })
-		s.PostaviStanjePrihvata(func() (uint64, time.Time) { return uint64(mjeseci), rub })
+		stanje := func() (uint64, time.Time) { return uint64(mjeseci), rub }
+		s.PostaviPraviloPrihvata(pravilocuvanja.Novo(func() (int, []string) { return mjeseci, pracene }, stanje))
+		s.PostaviStanjePrihvata(stanje)
 	}
 
 	korak("prije pravila")

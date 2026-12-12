@@ -10,9 +10,9 @@ import (
 	"time"
 
 	"gocop/internal/models"
-	"gocop/internal/peers"
 	"gocop/internal/poslovi"
 	"gocop/internal/prognoza"
+	"gocop/internal/ulogecvora"
 	"gocop/internal/web"
 )
 
@@ -21,7 +21,7 @@ import (
 // i primjenjuje, a ostalima model stiže razmjenom.
 type urednikModela struct {
 	pb, arhiva, ocitanja *sql.DB
-	mreza                ulogeCvora
+	mreza                ulogecvora.Izvor
 	// krug kaže traje li satni krug prognoze; dok traje, model se ne mijenja, da
 	// izdanje ne uhvati pola promjene. nil se ne pita.
 	krug interface{ UTijeku() bool }
@@ -128,13 +128,9 @@ func (u *urednikModela) UkloniModel(letva string) error {
 	return prognoza.UkloniZapisLetve(u.pb, letva)
 }
 
-// ulogeCvora je dio mreže koji kaže što ovo računalo trenutno radi; pita se pri
-// svakom pozivu, jer se uloga mijenja dok program radi.
-type ulogeCvora interface{ TrenutneUloge() peers.Uloge }
-
 var errNeIzdaje = errors.New("model se slaže na računalu koje izdaje prognozu")
 
-func (u *urednikModela) Izdaje() bool { return u.mreza.TrenutneUloge().Izdaje }
+func (u *urednikModela) Izdaje() bool { return ulogecvora.Izdaje(u.mreza) }
 
 // okvir je ono što provjera nacrta čita iz registra i arhive.
 func (u *urednikModela) okvir() prognoza.OkvirModela {

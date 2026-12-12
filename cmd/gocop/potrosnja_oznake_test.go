@@ -11,10 +11,10 @@ import (
 
 	"gocop/internal/ledger"
 	"gocop/internal/models"
-	"gocop/internal/peers"
 	"gocop/internal/potrosnja"
 	"gocop/internal/prognoza"
 	"gocop/internal/svjeza"
+	"gocop/internal/ulogecvora"
 )
 
 // oznakeStoga vraća oznake skupine gorutina u čijem je stogu funkcija; snimka
@@ -44,9 +44,9 @@ func oznakeStoga(t *testing.T, funkcija string) string {
 // oznaku, ne oznaku satnog kruga.
 func TestSvjezaArhivaIzSatnogKrugaImaSvojuOznaku(t *testing.T) {
 	var oznake string
-	s := &svjezaArhiva{ulagac: &svjeza.Ulagac{}, uloge: func() peers.Uloge {
+	s := &svjezaArhiva{ulagac: &svjeza.Ulagac{}, uloge: func() ulogecvora.Uloge {
 		oznake = oznakeStoga(t, "uloziIIzdaj")
-		return peers.Uloge{}
+		return ulogecvora.Uloge{}
 	}}
 	prije, _ := potrosnja.Posao(potrosnja.SvjezaArhiva)
 	gotovo := make(chan struct{})

@@ -94,7 +94,7 @@ func TestKopijaKljucaMreze(t *testing.T) {
 	if !b.NetworkInfo().DrziKljuc {
 		t.Fatal("nakon učitavanja računalo ne drži ključ")
 	}
-	if b.KopijaKljucaKad(ctxRub) == nil || strings.Contains(strings.Join(b.upozorenjaKljucaMreze(ctxRub), "\n"), "Kopija ključa mreže još nije spremljena") {
+	if b.KopijaKljucaKad(ctxRub) == nil || imaUpozorenje(b.upozorenjaKljucaMreze(ctxRub), Upozorenje{Vrsta: UpozorenjeBezKopijeKljuca}) {
 		t.Error("računalo koje je učitalo kopiju javlja da kopije nema")
 	}
 	if n := verzijaZapisa(t, b, EntityOvlasti, b.node.ID); n != prije+1 {
@@ -186,20 +186,19 @@ func TestUpozorenjaKljucaMreze(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	u := strings.Join(pocetno.Alerts, "\n")
-	if !strings.Contains(u, "Kopija ključa mreže još nije spremljena") || !strings.Contains(u, "Ovlast za primanje ima 0 računala") {
-		t.Errorf("pločica svježe mreže:\n%s", u)
+	if !imaUpozorenje(pocetno.Upozorenja, Upozorenje{Vrsta: UpozorenjeBezKopijeKljuca}) || !imaUpozorenje(pocetno.Upozorenja, Upozorenje{Vrsta: UpozorenjeMaloPrimatelja}) {
+		t.Errorf("pločica svježe mreže: %+v", pocetno.Upozorenja)
 	}
 	if _, _, err := a.KopijaKljucaMreze(ctxRub, lozinkaKopije); err != nil {
 		t.Fatal(err)
 	}
 	primateljUMrezi(t, a, p)
-	if u := a.upozorenjaKljucaMreze(ctxRub); len(u) != 1 || !strings.Contains(u[0], "ima 1 računalo") {
-		t.Errorf("jedan primatelj: %q", u)
+	if u := a.upozorenjaKljucaMreze(ctxRub); len(u) != 1 || u[0].Vrsta != UpozorenjeMaloPrimatelja || u[0].Broj != 1 {
+		t.Errorf("jedan primatelj: %+v", u)
 	}
 	primateljUMrezi(t, a, q)
 	if u := a.upozorenjaKljucaMreze(ctxRub); u != nil {
-		t.Errorf("dva primatelja i kopija: %q", u)
+		t.Errorf("dva primatelja i kopija: %+v", u)
 	}
 	if p.upozorenjaKljucaMreze(ctxRub) != nil {
 		t.Error("računalo bez ključa vidi upozorenje ključa")
@@ -208,8 +207,8 @@ func TestUpozorenjaKljucaMreze(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(strings.Join(st.Alerts, "\n"), "Kopija ključa mreže") {
-		t.Errorf("pločica nakon kopije: %q", st.Alerts)
+	if imaUpozorenje(st.Upozorenja, Upozorenje{Vrsta: UpozorenjeBezKopijeKljuca}) {
+		t.Errorf("pločica nakon kopije: %+v", st.Upozorenja)
 	}
 	// primatelj u pričuvi više ne prima, pa se ne broji
 	uMrezuSRokom(t, a, q, -2*dan)
