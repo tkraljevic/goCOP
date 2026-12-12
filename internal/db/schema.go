@@ -2356,10 +2356,9 @@ func migrateSchema(database *sql.DB) error {
 // Preimenovani korisnik zadržava svoj identifikator.
 func rekeySeedIdentities(database *sql.DB) error {
 	type rename struct{ old, new string }
-	type letva struct{ old, new, sifra string }
 
 	// postaje: identitet iz šifre
-	var stations []letva
+	var stations []letvaZaPrekodiranje
 	rows, err := database.Query(`SELECT id, code FROM stations`)
 	if err != nil {
 		return err
@@ -2371,7 +2370,7 @@ func rekeySeedIdentities(database *sql.DB) error {
 			return err
 		}
 		if want := StableID("station", code).String(); want != id {
-			stations = append(stations, letva{id, want, code})
+			stations = append(stations, letvaZaPrekodiranje{id, want, code})
 		}
 	}
 	rows.Close()
@@ -2388,63 +2387,14 @@ func rekeySeedIdentities(database *sql.DB) error {
 		return err
 	}
 
-	replaceEverywhere := func(old, new string, stmts ...string) error {
-		for _, st := range stmts {
-			if _, err := tx.Exec(st, new, old); err != nil {
-				return fmt.Errorf("prekodiranje %s → %s (%s): %w", old, new, st, err)
-			}
-		}
-		// knjiga verzija nosi identifikator i u ključu i u sadržaju
-		if _, err := tx.Exec(`UPDATE record_versions SET entity_id = REPLACE(entity_id, ?, ?), payload = REPLACE(payload, ?, ?)
-			WHERE potpis = '' AND (entity_id LIKE '%' || ? || '%' OR payload LIKE '%' || ? || '%')`, old, new, old, new, old, old); err != nil {
-			return err
-		}
-		return nil
-	}
-
 	prekodirano := 0
 	for _, r := range stations {
-		// Oznaku koju drži druga letva (šifra joj je promijenjena, a ovo je
-		// prvo pokretanje nakon toga) ili pod kojom je u knjizi povijest letve
-		// s drugom šifrom letva ne preuzima: upis bi pao na istoj oznaci i
-		// program se ne bi digao, a povijest dviju letava bi se pomiješala.
-		// Prva se prekodira kad oznaka bude slobodna, a druga zadržava svoju.
-		zauzeta, err := oznakaLetveZauzeta(context.Background(), tx, r.new, r.sifra)
+		da, err := prekodirajLetvu(tx, r)
 		if err != nil {
 			return err
 		}
-		if zauzeta {
-			continue
-		}
-		prekodirano++
-		// Sve što pokazuje na postaju mora poći za njom. Očitanja, građevine,
-		// epizode obrane i akti ostali su jednom iza, i letva se digla prazna
-		// dok joj je sedamnaest godina niza visjelo o identitetu kojeg više
-		// nema. Novu tablicu sa station_id dopisati i ovdje.
-		if err := replaceEverywhere(r.old, r.new,
-			`UPDATE stations SET id = ? WHERE id = ?`,
-			`UPDATE section_stations SET station_id = ? WHERE station_id = ?`,
-			`UPDATE readings SET station_id = ? WHERE station_id = ?`,
-			`UPDATE structures SET station_id = ? WHERE station_id = ?`,
-			`UPDATE structures SET station_down_id = ? WHERE station_down_id = ?`,
-			`UPDATE defense_episodes SET station_id = ? WHERE station_id = ?`,
-			`UPDATE akti SET station_id = ? WHERE station_id = ?`,
-			`UPDATE zaboravljena_javna SET station_id = ? WHERE station_id = ?`,
-		); err != nil {
-			return err
-		}
-		// vodotok nosi dodatne mjerodavne letve u svom zapisu
-		if _, err := tx.Exec(`UPDATE watercourses SET extra_station_ids = REPLACE(extra_station_ids, ?, ?) WHERE extra_station_ids LIKE '%' || ? || '%'`,
-			r.old, r.new, r.old); err != nil {
-			return fmt.Errorf("prekodiranje postaje u vodotocima %s → %s: %w", r.old, r.new, err)
-		}
-		// Poddionica nosi mjerodavne postaje u svom zapisu. Bez ovoga ostaje
-		// pokazivati na identitet kojeg više nema, pa povezivanje poddionica na
-		// registre pri sljedećem pokretanju pukne na stranom ključu i program
-		// se ne digne.
-		if _, err := tx.Exec(`UPDATE sections SET parts = REPLACE(parts, ?, ?) WHERE parts LIKE '%' || ? || '%'`,
-			r.old, r.new, r.old); err != nil {
-			return fmt.Errorf("prekodiranje postaje u poddionicama %s → %s: %w", r.old, r.new, err)
+		if da {
+			prekodirano++
 		}
 	}
 	// veze postaja i dionica: i njihov id slijedi iz para
@@ -2478,6 +2428,65 @@ func rekeySeedIdentities(database *sql.DB) error {
 			prekodirano, len(links))
 	}
 	return nil
+}
+
+// letvaZaPrekodiranje je letva čija oznaka nije stalna oznaka iz šifre
+type letvaZaPrekodiranje struct{ old, new, sifra string }
+
+// prekodirajLetvu prebaci letvu i sve što na nju pokazuje na stalnu oznaku.
+// Oznaku koju drži druga letva (šifra joj je promijenjena, a ovo je prvo
+// pokretanje nakon toga) ili pod kojom je u knjizi povijest letve s drugom
+// šifrom letva ne preuzima: upis bi pao na istoj oznaci i program se ne bi
+// digao, a povijest dviju letava bi se pomiješala. Tada vraća false, a letva
+// se prekodira kad oznaka bude slobodna.
+func prekodirajLetvu(tx *sql.Tx, r letvaZaPrekodiranje) (bool, error) {
+	zauzeta, err := oznakaLetveZauzeta(context.Background(), tx, r.new, r.sifra)
+	if err != nil || zauzeta {
+		return false, err
+	}
+	// Sve što pokazuje na postaju mora poći za njom. Očitanja, građevine,
+	// epizode obrane i akti ostali su jednom iza, i letva se digla prazna
+	// dok joj je sedamnaest godina niza visjelo o identitetu kojeg više
+	// nema. Novu tablicu sa station_id dopisati i ovdje.
+	if err := zamijeniSvugdje(tx, r.old, r.new,
+		`UPDATE stations SET id = ? WHERE id = ?`,
+		`UPDATE section_stations SET station_id = ? WHERE station_id = ?`,
+		`UPDATE readings SET station_id = ? WHERE station_id = ?`,
+		`UPDATE structures SET station_id = ? WHERE station_id = ?`,
+		`UPDATE structures SET station_down_id = ? WHERE station_down_id = ?`,
+		`UPDATE defense_episodes SET station_id = ? WHERE station_id = ?`,
+		`UPDATE akti SET station_id = ? WHERE station_id = ?`,
+		`UPDATE zaboravljena_javna SET station_id = ? WHERE station_id = ?`,
+	); err != nil {
+		return false, err
+	}
+	// Vodotok nosi dodatne mjerodavne letve, a poddionica mjerodavne postaje u
+	// svom zapisu. Bez ovoga poddionica ostaje pokazivati na identitet kojeg
+	// više nema, pa povezivanje poddionica na registre pri sljedećem pokretanju
+	// pukne na stranom ključu i program se ne digne.
+	for _, upit := range []string{
+		`UPDATE watercourses SET extra_station_ids = REPLACE(extra_station_ids, ?, ?) WHERE extra_station_ids LIKE '%' || ? || '%'`,
+		`UPDATE sections SET parts = REPLACE(parts, ?, ?) WHERE parts LIKE '%' || ? || '%'`,
+	} {
+		if _, err := tx.Exec(upit, r.old, r.new, r.old); err != nil {
+			return false, fmt.Errorf("prekodiranje postaje %s → %s (%s): %w", r.old, r.new, upit, err)
+		}
+	}
+	return true, nil
+}
+
+// zamijeniSvugdje izvrši upite s novom i starom oznakom, pa oznaku zamijeni i
+// u nepotpisanim verzijama knjige
+func zamijeniSvugdje(tx *sql.Tx, old, new string, stmts ...string) error {
+	for _, st := range stmts {
+		if _, err := tx.Exec(st, new, old); err != nil {
+			return fmt.Errorf("prekodiranje %s → %s (%s): %w", old, new, st, err)
+		}
+	}
+	// knjiga verzija nosi identifikator i u ključu i u sadržaju
+	_, err := tx.Exec(`UPDATE record_versions SET entity_id = REPLACE(entity_id, ?, ?), payload = REPLACE(payload, ?, ?)
+		WHERE potpis = '' AND (entity_id LIKE '%' || ? || '%' OR payload LIKE '%' || ? || '%')`, old, new, old, new, old, old)
+	return err
 }
 
 // bezPotpisanih je uvjet kojim izmjena knjige na mjestu preskače potpisane

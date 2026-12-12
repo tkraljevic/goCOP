@@ -1,6 +1,8 @@
 package repository
 
 import (
+	"context"
+	"database/sql"
 	"testing"
 	"time"
 
@@ -237,4 +239,149 @@ func TestPromjenaSifreLetveNeLomiRazmjenu(t *testing.T) {
 	}
 	pokreniPonovno(t, a)
 	pokreniPonovno(t, b)
+}
+
+// Starija izmjena ili brisanje pod starom oznakom koje stigne kasno ne vraća
+// prekodiranu letvu unatrag, kao ni pod istom oznakom: vrijedi novija
+// izmjena. Oba računala završe s istom letvom.
+func TestStarijaVerzijaPodStaromOznakomNeVracaLetvuUnatrag(t *testing.T) {
+	for _, slucaj := range []struct {
+		ime      string
+		promjena func(*StationRepository, *models.Station) error
+	}{
+		{"izmjena", func(r *StationRepository, st *models.Station) error {
+			st.Name = "Proba s prvog računala"
+			return r.UpdateStation(ctxRaz, st)
+		}},
+		{"brisanje", func(r *StationRepository, st *models.Station) error { return r.DeleteStation(ctxRaz, st.ID) }},
+	} {
+		t.Run(slucaj.ime, func(t *testing.T) {
+			sNedovrsenima(t)
+			a, b := potpisan(noviCvor(t, "racunalo-a")), potpisan(noviCvor(t, "racunalo-b"))
+			const sifra = "proba-kasna-letva"
+			stalna := db.StableID("station", sifra)
+			letveA := NewStationRepository(a.db, a.rec)
+			st := &models.Station{ID: uuid.Must(uuid.NewV7()), Code: sifra, Name: "Proba"}
+			nuzno(t, letveA.CreateStation(ctxRaz, st))
+			posalji(t, a, b)
+			pokreniPonovno(t, b)
+
+			nuzno(t, slucaj.promjena(letveA, st))
+			kasnija := &models.Station{ID: stalna, Code: sifra, Name: "Proba s drugog računala"}
+			nuzno(t, NewStationRepository(b.db, b.rec).UpdateStation(ctxRaz, kasnija))
+			posalji(t, a, b)
+			posalji(t, b, a)
+			for _, n := range []*cvor{a, b} {
+				if _, naziv := letvaPoSifri(t, n, sifra); naziv != "Proba s drugog računala" {
+					t.Errorf("%s: letva %q, očekivana novija izmjena s drugog računala", n.ime, naziv)
+				}
+			}
+			pokreniPonovno(t, b)
+			if _, naziv := letvaPoSifri(t, b, sifra); naziv != "Proba s drugog računala" {
+				t.Errorf("b poslije pokretanja: letva %q, očekivana novija izmjena", naziv)
+			}
+		})
+	}
+}
+
+// Letva čija oznaka na površini nije UUID ne prima verziju pod drugom
+// oznakom: verzija čeka, a letva ostaje kakva je
+func TestLetvaSOznakomKojaNijeUUID(t *testing.T) {
+	n := noviCvor(t, "racunalo-a")
+	_, err := n.db.Exec(`INSERT INTO stations (id, code, name, created_at, updated_at)
+		VALUES ('nije-oznaka', 'proba-cudna', 'Proba', '2026-12-10 08:00:00', '2026-12-10 08:00:00')`)
+	nuzno(t, err)
+	v := verzijaZa(t, EntityStations, db.StableID("station", "proba-cudna").String(), vid(1),
+		models.Station{ID: db.StableID("station", "proba-cudna"), Code: "proba-cudna", Name: "Izmijenjena"})
+	if err := uTransakciji(t, n, func(tx *sql.Tx) error { return primijeniLetvu(ctxRaz, tx, v) }); err == nil {
+		t.Error("verzija je upisana preko letve s oznakom koja nije UUID")
+	}
+	if _, naziv := letvaPoSifri(t, n, "proba-cudna"); naziv != "Proba" {
+		t.Errorf("letva je izmijenjena: %q", naziv)
+	}
+}
+
+// uTransakciji izvrši radnju u transakciji koju na kraju poništi
+func uTransakciji(t *testing.T, n *cvor, radnja func(*sql.Tx) error) error {
+	t.Helper()
+	tx, err := n.db.BeginTx(ctxRaz, nil)
+	nuzno(t, err)
+	defer tx.Rollback()
+	return radnja(tx)
+}
+
+// Kad se letve ne daju pročitati, primjena svakog zapisa koji pokazuje na
+// letvu javlja grešku, pa verzija čeka i ponavlja se, a ne upisuje se pod
+// krivom oznakom
+func TestPreslikavanjeLetveJavljaGreskuBaze(t *testing.T) {
+	n := noviCvor(t, "racunalo-a")
+	letva := uuid.Must(uuid.NewV7())
+	id := letva.String()
+	verzije := []struct {
+		ime     string
+		radnja  radnjaNaPovrsini
+		verzija ledger.Version
+	}{
+		{"letva", primijeniLetvu, verzijaZa(t, EntityStations, id, vid(1), models.Station{ID: letva, Code: "proba"})},
+		{"brisanje letve", makniLetvu, verzijaZa(t, EntityStations, id, vid(2), models.Station{ID: letva, Code: "proba"})},
+		{"očitanje", primijeniOcitanje, verzijaZa(t, EntityReadings, "ocitanje", vid(3), models.Reading{StationID: id})},
+		{"objekt", primijeniObjekt, verzijaZa(t, "structures", "objekt", vid(4), models.Structure{StationID: id})},
+		{"dionica", primijeniDionicu, verzijaZa(t, "sections", osnovaDionica, vid(5),
+			models.Section{Code: osnovaDionica, Parts: []models.SectionPart{{StationIDs: []string{id}}}})},
+		{"vodotok", primijeniVodotok, verzijaZa(t, "watercourses", "proba", vid(6), models.Watercourse{Code: "proba", ExtraStationIDs: []string{id}})},
+		{"epizoda", primijeniEpizodu, verzijaZa(t, EntityEpisodes, "epizoda", vid(7), models.DefenseEpisode{SectionCode: osnovaDionica, StationID: id})},
+		{"veza dionice i letve", makniVezuDioniceILetve, verzijaZa(t, EntitySectionStations, osnovaDionica+"|"+id, vid(8), nil)},
+	}
+	for _, v := range verzije {
+		t.Run(v.ime, func(t *testing.T) {
+			err := uTransakciji(t, n, func(tx *sql.Tx) error {
+				_, err := tx.ExecContext(ctxRaz, `ALTER TABLE stations RENAME TO letve_negdje`)
+				nuzno(t, err)
+				return v.radnja(ctxRaz, tx, v.verzija)
+			})
+			if err == nil {
+				t.Error("greška baze je progutana")
+			}
+		})
+	}
+	t.Run("nova letva", func(t *testing.T) {
+		_, err := n.db.Exec(`ALTER TABLE stations RENAME TO letve_negdje`)
+		nuzno(t, err)
+		defer func() {
+			_, err := n.db.Exec(`ALTER TABLE letve_negdje RENAME TO stations`)
+			nuzno(t, err)
+		}()
+		if err := NewStationRepository(n.db, n.rec).CreateStation(ctxRaz, &models.Station{Code: "proba"}); err == nil {
+			t.Error("greška baze je progutana")
+		}
+	})
+}
+
+// Svaki način traženja letve javlja grešku baze, i kad prvi dio upita prođe
+func TestTragoviLetveJavljajuGreskuBaze(t *testing.T) {
+	n := noviCvor(t, "racunalo-a")
+	stalna := db.StableID("station", "proba-trag").String()
+	_, err := n.rec.Record(ctxRaz, n.db, EntityStations, stalna, models.Station{Code: "proba-trag"})
+	nuzno(t, err)
+	for _, slucaj := range []struct {
+		ime, kvar string
+		trazi     func(context.Context, *sql.Tx, string, string) (string, error)
+	}{
+		{"po šifri", `ALTER TABLE stations RENAME TO letve_negdje`, letvaPoSifriVerzije},
+		{"po stalnoj oznaci", `ALTER TABLE stations RENAME TO letve_negdje`, letvaPoStalnojOznaci},
+		{"po povijesti, letve", `ALTER TABLE stations RENAME TO letve_negdje`, letvaPoPovijestiSifara},
+		{"po povijesti, knjiga", `ALTER TABLE record_versions RENAME TO knjiga_negdje`, letvaPoPovijestiSifara},
+	} {
+		t.Run(slucaj.ime, func(t *testing.T) {
+			err := uTransakciji(t, n, func(tx *sql.Tx) error {
+				_, err := tx.ExecContext(ctxRaz, slucaj.kvar)
+				nuzno(t, err)
+				_, err = slucaj.trazi(ctxRaz, tx, stalna, "proba-trag")
+				return err
+			})
+			if err == nil {
+				t.Error("greška baze je progutana")
+			}
+		})
+	}
 }

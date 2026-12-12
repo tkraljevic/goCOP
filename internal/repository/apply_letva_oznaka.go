@@ -22,8 +22,14 @@ import (
 // Knjiga se ne prepisuje. Primjena oznaku preslikava na letvu koja je na
 // površini (letvaNaPovrsini), a verzija ostaje kakva je stigla.
 
-// najviseKorakaSifre ograničava praćenje uzastopnih promjena šifre
-const najviseKorakaSifre = 8
+// tragoviLetve su načini traženja letve na površini, redom: pod istom
+// oznakom; po šifri iz verzije letve (šifra je jedinstvena, pa letva s istom
+// šifrom je ista letva); po stalnoj oznaci, kad je verzija nastala na
+// računalu koje je letvu već prekodiralo; po šiframa iz povijesti letve u
+// knjizi
+var tragoviLetve = []func(ctx context.Context, tx *sql.Tx, id, sifra string) (string, error){
+	letvaPodOznakom, letvaPoSifriVerzije, letvaPoStalnojOznaci, letvaPoPovijestiSifara,
+}
 
 // letvaNaPovrsini vraća oznaku pod kojom je letva na površini ovog računala.
 // id je oznaka iz verzije, a sifra šifra letve kad je verzija nosi (verzija
@@ -33,30 +39,34 @@ func letvaNaPovrsini(ctx context.Context, tx *sql.Tx, id, sifra string) (string,
 	if id == "" {
 		return id, nil
 	}
-	var ima bool
-	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM stations WHERE id = ?)`, id).Scan(&ima); err != nil || ima {
-		return id, err
-	}
-	// šifra je jedinstvena, pa letva s istom šifrom je ista letva
-	if nadjena, err := letvaSaSifrom(ctx, tx, sifra); err != nil || nadjena != "" {
-		return izbor(nadjena, id), err
-	}
-	// stalna oznaka letve koju ovo računalo još nije prekodiralo
-	if u, err := uuid.Parse(id); err == nil && u.Version() == 5 {
-		if nadjena, err := letvaPoStalnojOznaci(ctx, tx, id); err != nil || nadjena != "" {
-			return izbor(nadjena, id), err
+	for _, trazi := range tragoviLetve {
+		nadjena, err := trazi(ctx, tx, id, sifra)
+		if err != nil {
+			return id, err
+		}
+		if nadjena != "" {
+			return nadjena, nil
 		}
 	}
-	nadjena, err := letvaPoPovijestiSifara(ctx, tx, id)
-	return izbor(nadjena, id), err
+	return id, nil
 }
 
-// izbor vraća nadjenu oznaku, a bez nje izvornu
-func izbor(nadjena, id string) string {
-	if nadjena != "" {
-		return nadjena
+// jednaLetva vraća oznaku letve koju nađe upit; prazno kad je nema
+func jednaLetva(ctx context.Context, tx *sql.Tx, upit, arg string) (string, error) {
+	var id string
+	err := tx.QueryRowContext(ctx, upit, arg).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
 	}
-	return id
+	return id, err
+}
+
+func letvaPodOznakom(ctx context.Context, tx *sql.Tx, id, _ string) (string, error) {
+	return jednaLetva(ctx, tx, `SELECT id FROM stations WHERE id = ?`, id)
+}
+
+func letvaPoSifriVerzije(ctx context.Context, tx *sql.Tx, _, sifra string) (string, error) {
+	return letvaSaSifrom(ctx, tx, sifra)
 }
 
 // letvaSaSifrom vraća oznaku letve sa šifrom na površini; prazno kad je nema
@@ -64,63 +74,53 @@ func letvaSaSifrom(ctx context.Context, tx *sql.Tx, sifra string) (string, error
 	if sifra == "" {
 		return "", nil
 	}
-	var id string
-	err := tx.QueryRowContext(ctx, `SELECT id FROM stations WHERE code = ?`, sifra).Scan(&id)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", nil
-	}
-	return id, err
+	return jednaLetva(ctx, tx, `SELECT id FROM stations WHERE code = ?`, sifra)
 }
 
 // letvaPoStalnojOznaci traži letvu na površini čija bi stalna oznaka iz šifre
-// bila id: verzija je nastala na računalu koje je letvu već prekodiralo
-func letvaPoStalnojOznaci(ctx context.Context, tx *sql.Tx, id string) (string, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT id, code FROM stations`)
+// bila id
+func letvaPoStalnojOznaci(ctx context.Context, tx *sql.Tx, id, _ string) (string, error) {
+	if u, err := uuid.Parse(id); err != nil || u.Version() != 5 {
+		return "", nil // stalna oznaka je uvijek inačice 5
+	}
+	sifre, err := idsOf(ctx, tx, `SELECT code FROM stations`)
 	if err != nil {
 		return "", err
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var oznaka, sifra string
-		if err := rows.Scan(&oznaka, &sifra); err != nil {
-			return "", err
-		}
+	for _, sifra := range sifre {
 		if db.StableID("station", sifra).String() == id {
-			return oznaka, nil
+			return letvaSaSifrom(ctx, tx, sifra)
 		}
 	}
-	return "", rows.Err()
+	return "", nil
 }
 
 // letvaPoPovijestiSifara traži letvu po šifri iz zadnje verzije letve pod
 // oznakom id. Kad letve s tom šifrom nema, šifra je promijenjena poslije,
 // pod stalnom oznakom iz nje, pa se traži dalje odande. Ide se samo prema
-// novijim verzijama: šifra koju je kasnije dobila druga letva ne vodi na nju.
-func letvaPoPovijestiSifara(ctx context.Context, tx *sql.Tx, id string) (string, error) {
+// novijim verzijama: šifra koju je kasnije dobila druga letva ne vodi na nju,
+// a traženje završi jer svaki korak traži noviju verziju od prethodne.
+func letvaPoPovijestiSifara(ctx context.Context, tx *sql.Tx, id, _ string) (string, error) {
 	oznaka, nakon := id, ""
-	for range najviseKorakaSifre {
-		sifra, verzija, err := zadnjaSifraLetve(ctx, tx, oznaka)
-		if err != nil || sifra == "" || verzija <= nakon {
+	for {
+		sifra, verzija, err := zadnjaSifraLetve(ctx, tx, oznaka, nakon)
+		if err != nil || sifra == "" {
 			return "", err
 		}
 		if nadjena, err := letvaSaSifrom(ctx, tx, sifra); err != nil || nadjena != "" {
 			return nadjena, err
 		}
-		sljedeca := db.StableID("station", sifra).String()
-		if sljedeca == oznaka {
-			return "", nil
-		}
-		oznaka, nakon = sljedeca, verzija
+		oznaka, nakon = db.StableID("station", sifra).String(), verzija
 	}
-	return "", nil
 }
 
-// zadnjaSifraLetve vraća šifru iz zadnje verzije letve pod oznakom i oznaku
-// te verzije; prazno kad verzije nema ili ne nosi šifru
-func zadnjaSifraLetve(ctx context.Context, tx *sql.Tx, oznaka string) (sifra, verzija string, err error) {
+// zadnjaSifraLetve vraća šifru iz zadnje verzije letve pod oznakom, ako je
+// novija od verzije nakon, i oznaku te verzije; prazno kad takve verzije nema
+// ili ne nosi šifru
+func zadnjaSifraLetve(ctx context.Context, tx *sql.Tx, oznaka, nakon string) (sifra, verzija string, err error) {
 	err = tx.QueryRowContext(ctx, `SELECT COALESCE(CASE WHEN json_valid(payload) THEN json_extract(payload, '$.code') END, ''), version_id
-		FROM record_versions WHERE entity = ? AND entity_id = ? ORDER BY version_id DESC LIMIT 1`,
-		EntityStations, oznaka).Scan(&sifra, &verzija)
+		FROM record_versions WHERE entity = ? AND entity_id = ? AND version_id > ? ORDER BY version_id DESC LIMIT 1`,
+		EntityStations, oznaka, nakon).Scan(&sifra, &verzija)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", "", nil
 	}
