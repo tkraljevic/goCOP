@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"gocop/internal/ledger"
-	"gocop/internal/models"
 	"gocop/internal/razmjena"
 )
 
