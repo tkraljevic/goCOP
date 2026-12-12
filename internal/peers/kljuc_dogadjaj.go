@@ -17,7 +17,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"fmt"
 	"slices"
 	"time"
 
@@ -40,9 +39,9 @@ const (
 	korakKljucaMreze = 15 * time.Minute
 )
 
-// dogadjajKljuca je zapis u knjizi: tko je, gdje, kad i odakle spremio ili
+// DogadjajKljuca je zapis u knjizi: tko je, gdje, kad i odakle spremio ili
 // učitao kopiju ključa mreže
-type dogadjajKljuca struct {
+type DogadjajKljuca struct {
 	ID       string    `json:"id"`
 	Racunalo string    `json:"racunalo"`
 	Tko      string    `json:"tko"`
@@ -55,7 +54,7 @@ type dogadjajKljuca struct {
 // računalu napravio sto (npr. „spremio je kopiju ključa mreže”) i potakne
 // slanje obavijesti (KadNovaObavijest)
 func (s *Service) ZabiljeziDogadjajKljuca(ctx context.Context, tko, odakle, sto string) error {
-	d := dogadjajKljuca{ID: uuid.NewString(), Racunalo: s.node.ID, Tko: tko, Odakle: odakle, Sto: sto, Kad: time.Now().UTC().Truncate(time.Second)}
+	d := DogadjajKljuca{ID: uuid.NewString(), Racunalo: s.node.ID, Tko: tko, Odakle: odakle, Sto: sto, Kad: time.Now().UTC().Truncate(time.Second)}
 	if err := s.uTransakciji(ctx, func(tx *sql.Tx) error {
 		_, err := s.rec.Record(ctx, tx, EntityDogadjajiKljuca, d.ID, d)
 		return err
@@ -73,10 +72,9 @@ func (s *Service) ZabiljeziDogadjajKljuca(ctx context.Context, tko, odakle, sto 
 func (s *Service) KadNovaObavijest(f func()) { s.novaObavijest = f }
 
 // obavijestKljuca je obavijest o događaju d
-func (s *Service) obavijestKljuca(ctx context.Context, d dogadjajKljuca) ObavijestRoka {
-	ime := s.imeRacunala(ctx, d.Racunalo)
-	return ObavijestRoka{Kljuc: VrstaObavijestiKljuc + "|" + d.ID, Racunalo: ime, Vrsta: VrstaObavijestiKljuc, Izvor: d.Racunalo,
-		Tekst: fmt.Sprintf("Na računalu %s %s %s %s, s adrese %s.", ime, d.Tko, d.Sto, d.Kad.Local().Format("02.01.2006. u 15:04"), d.Odakle)}
+func (s *Service) obavijestKljuca(ctx context.Context, d DogadjajKljuca) ObavijestRoka {
+	return ObavijestRoka{Kljuc: VrstaObavijestiKljuc + "|" + d.ID, Racunalo: s.imeRacunala(ctx, d.Racunalo), Vrsta: VrstaObavijestiKljuc, Izvor: d.Racunalo,
+		Dogadjaj: &d}
 }
 
 // ObavijestiKljuca su događaji s kopijom ključa mreže iz zadnjih 30 dana,
@@ -101,22 +99,11 @@ func (s *Service) ObavijestiKljuca(ctx context.Context) []ObavijestRoka {
 }
 
 // procitajDogadjaj čita jedan događaj s ključem iz retka knjige
-func procitajDogadjaj(rows *sql.Rows) (dogadjajKljuca, bool) {
+func procitajDogadjaj(rows *sql.Rows) (DogadjajKljuca, bool) {
 	var payload string
-	var d dogadjajKljuca
+	var d DogadjajKljuca
 	ok := rows.Scan(&payload) == nil && json.Unmarshal([]byte(payload), &d) == nil && d.ID != ""
 	return d, ok
-}
-
-// tekstObavijestiKljuca je predmet i tekst e-pošte o događajima s ključem
-func tekstObavijestiKljuca(obavijesti []ObavijestRoka, racunalo string) (predmet, tekst string) {
-	t := "S kopijom ključa mreže u goCOP mreži dogodilo se:\n\n"
-	for _, o := range obavijesti {
-		t += "- " + o.Tekst + "\n"
-	}
-	t += "\nAko ne znaš tko je to napravio, odmah javi administratoru: tko ima kopiju ključa mreže i njezinu lozinku, ima ključ mreže, a on se ne da opozvati.\n\n"
-	t += "Poruku je poslalo računalo " + racunalo + ".\n"
-	return "goCOP: kopija ključa mreže", t
 }
 
 // CekanjeObavijesti je koliko ovo računalo čeka od prvog viđenja obavijesti

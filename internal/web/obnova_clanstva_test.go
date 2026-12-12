@@ -208,8 +208,8 @@ func TestKopijaKljucaUPostavkama(t *testing.T) {
 	for _, c := range []struct {
 		s   *peers.Service
 		sto string
-	}{{ured, "Ana Ivić (aivic) spremio je kopiju ključa mreže"}, {clan, "Ana Ivić (aivic) učitao je kopiju ključa mreže"}} {
-		if d := c.s.ObavijestiKljuca(context.Background()); len(d) != 1 || !strings.Contains(d[0].Tekst, c.sto) {
+	}{{ured, "spremio je kopiju ključa mreže"}, {clan, "učitao je kopiju ključa mreže"}} {
+		if d := c.s.ObavijestiKljuca(context.Background()); len(d) != 1 || d[0].Dogadjaj == nil || d[0].Dogadjaj.Tko != "Ana Ivić (aivic)" || d[0].Dogadjaj.Sto != c.sto {
 			t.Errorf("%s: događaji %+v", c.s.Node().ID, d)
 		}
 	}
