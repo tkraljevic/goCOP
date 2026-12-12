@@ -56,7 +56,7 @@ func TestKasneVerzijeJednimRetkomPoAutoru(t *testing.T) {
 	st := &Status{Peers: []PeerStatus{{Peer: Peer{NodeID: "cop-osijek", Name: "COP Osijek"}}, {Peer: Peer{NodeID: "laptop-baranja"}}}}
 	u := s.upozorenjaSata(st, time.Now())
 	if len(u) != 1 || !strings.HasPrefix(u[0], "Sat računala COP Osijek ili ovog računala odstupa više od 5 minuta") {
-		t.Errorf("ploča: %q", u)
+		t.Errorf("ploča: %+v", u)
 	}
 	if u := s.upozorenjaSata(st, time.Now().Add(satOdstupaDo+time.Minute)); len(u) != 0 {
 		t.Errorf("ploča nakon %v: %q", satOdstupaDo, u)
@@ -111,7 +111,7 @@ func TestKasnaVlastitaVerzijaCeka(t *testing.T) {
 		t.Errorf("zapamćena granica druge strane %q, očekivano %q", got, dobra)
 	}
 	if u := b.upozorenjeNeispravnih(); u != nil {
-		t.Errorf("ploča: %q", u)
+		t.Errorf("ploča: %+v", u)
 	}
 }
 
@@ -127,7 +127,7 @@ func TestIzvozCopaBezKasneVerzije(t *testing.T) {
 		t.Errorf("paket: %d zapisa", m.Zapisa)
 	}
 	if u := a.upozorenjeNeispravnih(); u != nil {
-		t.Errorf("ploča: %q", u)
+		t.Errorf("ploča: %+v", u)
 	}
 }
 
@@ -152,8 +152,8 @@ func TestKrugBezNapretkaStane(t *testing.T) {
 		upisiStalno(t, a, stalnaVerzija(oznakaVremena(time.Now().Add(2*time.Minute), i), b.node.ID, kanal, fmt.Sprint("z", i), `{"cm":1}`))
 	}
 	out := a.syncPeers(ctxRub, []Peer{*peer})
-	if got := out[b.node.ID]; got != "primljeno 0, poslano 2 u 2 razgovora" {
-		t.Errorf("krug bez napretka: %q", got)
+	if got := out[b.node.ID]; got != (IshodRazmjene{Poslano: 2, Krugova: 2}) {
+		t.Errorf("krug bez napretka: %+v", got)
 	}
 
 	// isto, a druga strana upisuje: ide dok ne stigne sve
@@ -165,8 +165,8 @@ func TestKrugBezNapretkaStane(t *testing.T) {
 		t.Fatalf("drugi laptop u popisu: %v", err)
 	}
 	out = c.syncPeers(ctxRub, []Peer{*peer})
-	if got := out[d.node.ID]; got != "primljeno 0, poslano 3 u 3 razgovora" {
-		t.Errorf("krug koji upisuje: %q", got)
+	if got := out[d.node.ID]; got != (IshodRazmjene{Poslano: 3, Krugova: 3}) {
+		t.Errorf("krug koji upisuje: %+v", got)
 	}
 }
 

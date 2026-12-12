@@ -19,10 +19,10 @@ import (
 	"time"
 
 	"gocop/internal/models"
-	"gocop/internal/peers"
 	"gocop/internal/poslovi"
 	"gocop/internal/potrosnja"
 	"gocop/internal/prognoza"
+	"gocop/internal/ulogecvora"
 	"gocop/internal/web"
 )
 
@@ -81,7 +81,7 @@ type posluziteljTjedne interface {
 // tjednaCvora pokrene tjednu pripremu lanca na čvoru i da stranicama njezino
 // stanje. uloge su uloge čvora, utijeku javlja traje li satni krug, a
 // objavi izdanje šalje razmjenom.
-func tjednaCvora(ctx context.Context, server posluziteljTjedne, uloge func() peers.Uloge, pb, arhiva, registar *sql.DB,
+func tjednaCvora(ctx context.Context, server posluziteljTjedne, uloge func() ulogecvora.Uloge, pb, arhiva, registar *sql.DB,
 	obrana func(context.Context) (string, bool), utijeku func() bool, osvjezivac *prognoza.Osvjezivac,
 	objavi func(context.Context, *prognoza.Ishod)) *tjednaPriprema {
 	izdaje := func() bool { return uloge().Izdaje }

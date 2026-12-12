@@ -72,7 +72,7 @@ func TestZapisPravilaCuvanjaStalan(t *testing.T) {
 	}
 	pravilo := func(mjeseci int, pracene ...string) {
 		rub := sat.AddDate(0, -mjeseci, 0)
-		s.PostaviPraviloPrihvata(func() (int, []string) { return mjeseci, pracene })
+		s.PostaviPraviloPrihvata(s.PraviloOcitanja(func() (int, []string) { return mjeseci, pracene }))
 		s.PostaviStanjePrihvata(func() (uint64, time.Time) { return uint64(mjeseci), rub })
 	}
 

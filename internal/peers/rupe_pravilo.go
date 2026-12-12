@@ -1,12 +1,14 @@
 package peers
 
-// Pravilo čuvanja iza unutarnjeg sučelja (N05-PR19). Jezgra rupa
+// Pravilo čuvanja kao sučelje aplikacije (N05-PR19, PR20). Jezgra rupa
 // (pocetakRupa, podOgradom, uskladiPravilo, prviKorak, nejamci) o pravilu
-// zna samo ono što daju praviloPrihvata i stanjePravila: kakvo je pravilo
+// zna samo ono što daju PraviloPrihvata i StanjePravila: kakvo je pravilo
 // sada, kako se čita i zapisuje uz rupe, je li šire od zapisanoga, odbija
-// li ograda išta i koji kanal ograda pokriva. Današnje goCOP-ovo pravilo
-// (mjeseci tuđih očitanja, praćene letve i rub ograde) je prilagodnik
-// praviloOcitanja ispod.
+// li ograda išta i koji kanal ograda pokriva. Pravilo daje aplikacija
+// (PostaviPraviloPrihvata); bez njega nema ograde ni prvog koraka i ništa
+// se ne zapisuje (Odluke glavnog agenta (12. 12. 2026.), pitanje 4b).
+// goCOP-ovo pravilo (mjeseci tuđih očitanja, praćene letve i rub ograde)
+// je zasad ovdje, kao praviloOcitanja (PraviloOcitanja).
 
 import (
 	"context"
@@ -20,67 +22,88 @@ import (
 	"gocop/internal/ledger"
 )
 
-// praviloPrihvata je pravilo čuvanja kako ga vidi jezgra rupa
-type praviloPrihvata interface {
-	// sada je pravilo sada; pod bravom upisa čita se prije stanja ograde
-	// (podOgradom)
-	sada() stanjePravila
-	// procitaj je pravilo pod kojim su rupe zapisane; zapisano je false
+// PraviloPrihvata je pravilo čuvanja koje aplikacija daje razmjeni: po
+// njemu razmjena zna je li pravilo prošireno, pa traži ono što je dotad
+// odbijala, i za koje kanale ne jamči dok jednokratni korak nije zapisan
+type PraviloPrihvata interface {
+	// Sada je pravilo sada; pod bravom upisa čita se prije stanja ograde
+	Sada() StanjePravila
+	// Procitaj je pravilo pod kojim su rupe zapisane; zapisano je false
 	// dok jednokratni korak nije napravljen
-	procitaj(ctx context.Context, q upitnik) (p stanjePravila, zapisano bool, err error)
-	// upisi zapiše pravilo uz zapis rupa, u istoj transakciji
-	upisi(ctx context.Context, tx *sql.Tx, p stanjePravila) error
-	// podOgradom javlja da ograda odbija verzije u kanalu
-	podOgradom(kanal string) bool
+	Procitaj(ctx context.Context, q Upitnik) (p StanjePravila, zapisano bool, err error)
+	// Upisi zapiše pravilo uz zapis rupa, u istoj transakciji; kad je
+	// vrijeme zapisa rupa
+	Upisi(ctx context.Context, tx *sql.Tx, p StanjePravila, kad time.Time) error
+	// PodOgradom javlja da ograda odbija verzije u kanalu
+	PodOgradom(kanal string) bool
 }
 
-// stanjePravila je pravilo čuvanja u jednom trenutku. Jezgra ga ne gleda
+// StanjePravila je pravilo čuvanja u jednom trenutku. Jezgra ga ne gleda
 // iznutra: samo pita ograđuje li, je li šire od staroga i što se zapisuje.
-type stanjePravila interface {
-	// ograduje javlja da ograda nešto odbija
-	ograduje() bool
-	// prosirenoOd javlja da ovo pravilo možda prima nešto što je staro
+type StanjePravila interface {
+	// Ograduje javlja da ograda nešto odbija
+	Ograduje() bool
+	// ProsirenoOd javlja da ovo pravilo možda prima nešto što je staro
 	// odbijalo
-	prosirenoOd(staro stanjePravila) bool
-	// zaZapis je pravilo koje se zapisuje uz rupe, nakon proširenja (sire)
+	ProsirenoOd(staro StanjePravila) bool
+	// ZaZapis je pravilo koje se zapisuje uz rupe, nakon proširenja (sire)
 	// ili bez njega
-	zaZapis(staro stanjePravila, sire bool) stanjePravila
+	ZaZapis(staro StanjePravila, sire bool) StanjePravila
 }
 
 // praviloRupa je pravilo čuvanja koje jezgra rupa koristi; bez
-// PostaviPraviloPrihvata je to pravilo bez ograde
-func (s *Service) praviloRupa() praviloPrihvata {
+// PostaviPraviloPrihvata je to bezPravila
+func (s *Service) praviloRupa() PraviloPrihvata {
 	if s.pravilo == nil {
-		return s.praviloOcitanja(nil)
+		return bezPravila{}
 	}
 	return s.pravilo
 }
 
 // PostaviPraviloPrihvata daje razmjeni pravilo čuvanja (u programu
-// repository.PraviloCuvanjaOcitanja): koliko mjeseci tuđih očitanja
-// računalo prima i koje letve prati u cijelosti. Po njemu razmjena vidi da
-// je pravilo prošireno, pa traži ono što je dotad odbijala. Bez njega je
-// pravilo bez ograde (0 mjeseci).
-func (s *Service) PostaviPraviloPrihvata(fn func() (mjeseci int, pracene []string)) {
-	s.pravilo = s.praviloOcitanja(fn)
+// PraviloOcitanja s repository.PraviloCuvanjaOcitanja). Bez njega (i uz
+// nil) nema ograde ni prvog koraka, a pravilo se ne zapisuje.
+func (s *Service) PostaviPraviloPrihvata(p PraviloPrihvata) {
+	s.pravilo = p
 }
 
-// praviloOcitanja je goCOP-ovo pravilo čuvanja očitanja kao praviloPrihvata:
-// pravilo (nil: bez ograde), rub ograde prihvata i vrijeme zapisa
+// bezPravila je pravilo kad ga aplikacija nije dala: ništa ne ograđuje,
+// nikad nije zapisano i ne zapisuje se
+type bezPravila struct{}
+
+func (bezPravila) Sada() StanjePravila { return bezPravila{} }
+
+func (bezPravila) Procitaj(context.Context, Upitnik) (StanjePravila, bool, error) {
+	return bezPravila{}, false, nil
+}
+
+func (bezPravila) Upisi(context.Context, *sql.Tx, StanjePravila, time.Time) error { return nil }
+
+func (bezPravila) PodOgradom(string) bool { return false }
+
+func (bezPravila) Ograduje() bool { return false }
+
+func (bezPravila) ProsirenoOd(StanjePravila) bool { return false }
+
+func (bezPravila) ZaZapis(StanjePravila, bool) StanjePravila { return bezPravila{} }
+
+// praviloOcitanja je goCOP-ovo pravilo čuvanja očitanja kao PraviloPrihvata:
+// pravilo (nil: bez ograde) i rub ograde prihvata
 type praviloOcitanja struct {
 	pravilo func() (mjeseci int, pracene []string)
 	rub     func() time.Time
-	sad     func() time.Time
 }
 
-// praviloOcitanja omota pravilo uz rub ograde (ogradaSada) i vrijeme
-// zapisa rupa (sadRupa) ovog servisa
-func (s *Service) praviloOcitanja(fn func() (mjeseci int, pracene []string)) praviloOcitanja {
-	return praviloOcitanja{pravilo: fn, rub: func() time.Time { return s.ogradaSada().rub }, sad: s.sadRupa}
+// PraviloOcitanja je goCOP-ovo pravilo čuvanja očitanja (fn: koliko
+// mjeseci tuđih očitanja računalo prima i koje letve prati u cijelosti; u
+// programu repository.PraviloCuvanjaOcitanja), uz rub ograde
+// (PostaviStanjePrihvata) ovog servisa. Za PostaviPraviloPrihvata.
+func (s *Service) PraviloOcitanja(fn func() (mjeseci int, pracene []string)) PraviloPrihvata {
+	return praviloOcitanja{pravilo: fn, rub: func() time.Time { return s.ogradaSada().rub }}
 }
 
-// sada čita rub ograde, pa pravilo, istim redom kao prije sučelja
-func (o praviloOcitanja) sada() stanjePravila {
+// Sada čita rub ograde, pa pravilo, istim redom kao prije sučelja
+func (o praviloOcitanja) Sada() StanjePravila {
 	p := praviloCuvanja{rub: o.rub()}
 	if o.pravilo != nil {
 		p.mjeseci, p.pracene = o.pravilo()
@@ -88,30 +111,30 @@ func (o praviloOcitanja) sada() stanjePravila {
 	return p
 }
 
-func (praviloOcitanja) procitaj(ctx context.Context, q upitnik) (stanjePravila, bool, error) {
+func (praviloOcitanja) Procitaj(ctx context.Context, q Upitnik) (StanjePravila, bool, error) {
 	return citajPravilo(ctx, q)
 }
 
-func (o praviloOcitanja) upisi(ctx context.Context, tx *sql.Tx, p stanjePravila) error {
-	return upisiPravilo(ctx, tx, kaoPraviloCuvanja(p), o.sad())
+func (praviloOcitanja) Upisi(ctx context.Context, tx *sql.Tx, p StanjePravila, kad time.Time) error {
+	return upisiPravilo(ctx, tx, kaoPraviloCuvanja(p), kad)
 }
 
-func (praviloOcitanja) podOgradom(kanal string) bool { return kanalOcitanja(kanal) }
+func (praviloOcitanja) PodOgradom(kanal string) bool { return kanalOcitanja(kanal) }
 
 // kaoPraviloCuvanja je stanje pravila kao praviloCuvanja; drugo (i nil)
 // je pravilo bez ograde
-func kaoPraviloCuvanja(p stanjePravila) praviloCuvanja {
+func kaoPraviloCuvanja(p StanjePravila) praviloCuvanja {
 	c, _ := p.(praviloCuvanja)
 	return c
 }
 
-func (p praviloCuvanja) ograduje() bool { return p.mjeseci > 0 }
+func (p praviloCuvanja) Ograduje() bool { return p.mjeseci > 0 }
 
-func (p praviloCuvanja) prosirenoOd(staro stanjePravila) bool {
+func (p praviloCuvanja) ProsirenoOd(staro StanjePravila) bool {
 	return siriOd(kaoPraviloCuvanja(staro), p)
 }
 
-func (p praviloCuvanja) zaZapis(staro stanjePravila, sire bool) stanjePravila {
+func (p praviloCuvanja) ZaZapis(staro StanjePravila, sire bool) StanjePravila {
 	return p.zapis(kaoPraviloCuvanja(staro), sire)
 }
 
@@ -173,7 +196,7 @@ func kanalOcitanja(kanal string) bool {
 
 // citajPravilo pročita pravilo pod kojim su rupe zapisane; zapisano je
 // false dok jednokratni korak nije napravljen
-func citajPravilo(ctx context.Context, q upitnik) (p praviloCuvanja, zapisano bool, err error) {
+func citajPravilo(ctx context.Context, q Upitnik) (p praviloCuvanja, zapisano bool, err error) {
 	var pracene, rub string
 	err = q.QueryRowContext(ctx, `SELECT mjeseci, pracene, rub FROM rupe_pravilo WHERE id = 1`).Scan(&p.mjeseci, &pracene, &rub)
 	if errors.Is(err, sql.ErrNoRows) {

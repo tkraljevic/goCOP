@@ -13,6 +13,7 @@ import (
 	"gocop/internal/ledger"
 	"gocop/internal/models"
 	"gocop/internal/peers"
+	"gocop/internal/pretplate"
 	"gocop/internal/repository"
 	"gocop/internal/service"
 )
@@ -39,7 +40,7 @@ type SubscriptionsPageData struct {
 	Permissions     *models.UserPermissions
 	All             bool   // čvor prati sve, iz postavki
 	Cvor            string // ime ovog računala, da se zna čije se praćenje mijenja
-	Rules           []peers.Subscription
+	Rules           []pretplate.Subscription
 	Channels        []KanalStranice
 	Sectors         []models.Sector
 	Areas           []models.Area
@@ -185,8 +186,8 @@ func upisanoUPoruci(v string) string {
 
 // praviloIzObrasca čita pravilo iz obrasca. Godine i rok moraju biti
 // upisani kako uputa kaže, inače se pravilo ne dodaje.
-func praviloIzObrasca(f func(string) string) (peers.Subscription, error) {
-	rule := peers.Subscription{Kind: f("kind"), SectorID: f("sector_id"), Razina: f("razina")}
+func praviloIzObrasca(f func(string) string) (pretplate.Subscription, error) {
+	rule := pretplate.Subscription{Kind: f("kind"), SectorID: f("sector_id"), Razina: f("razina")}
 	rule.AreaID, _ = strconv.Atoi(f("area_id"))
 	if rule.AreaID > 0 {
 		rule.SectorID = "" // područje je uže od sektora
@@ -226,10 +227,10 @@ func cijeliBrojIzObrasca(v string, najmanje int, poruka string) (int, error) {
 }
 
 // dodajPravila upisuje pravila redom. Pravilo koje već postoji je greška
-// (peers.ErrIstoPravilo); prijedlog iz zaduženja ono što se već prati ni ne
+// (pretplate.ErrIstoPravilo); prijedlog iz zaduženja ono što se već prati ni ne
 // nudi (pravilaPrijedloga).
-func (h *SubscriptionsHandler) dodajPravila(r *http.Request, pravila []peers.Subscription) ([]peers.Subscription, error) {
-	var dodana []peers.Subscription
+func (h *SubscriptionsHandler) dodajPravila(r *http.Request, pravila []pretplate.Subscription) ([]pretplate.Subscription, error) {
+	var dodana []pretplate.Subscription
 	for _, p := range pravila {
 		upisano, err := h.peers.AddSubscription(r.Context(), p)
 		if err != nil {
@@ -250,8 +251,8 @@ var vrstePrijedloga = []string{ledger.ChannelVodocuvar, ledger.ChannelReadings, 
 // prihvaćen prijedlog dodaje pravila, pa vodočuvar koji je prihvatio
 // prijedlog do 0.0.38 (dnevnici i prijave) dobije ponudu za ono što mu
 // nedostaje. Očitanja nemaju dokumenata, pa ni razine ni roka.
-func pravilaPrijedloga(osnova peers.Subscription, postojeca []peers.Subscription, sektor string, godina int) []peers.Subscription {
-	var out []peers.Subscription
+func pravilaPrijedloga(osnova pretplate.Subscription, postojeca []pretplate.Subscription, sektor string, godina int) []pretplate.Subscription {
+	var out []pretplate.Subscription
 	for _, vrsta := range vrstePrijedloga {
 		p := osnova
 		p.Kind = vrsta
@@ -267,10 +268,10 @@ func pravilaPrijedloga(osnova peers.Subscription, postojeca []peers.Subscription
 
 // pokrivenoPravilima javlja pokrivaju li postojeća pravila vrstu i područje
 // pravila p za svaku godinu od njegove početne do ove, istim pravilom po
-// kojem računalo traži kanale (peers.Wants.Match). Razina i rok se ne
+// kojem računalo traži kanale (pretplate.Wants.Match). Razina i rok se ne
 // gledaju: što je korisnik već sam odabrao, prijedlog ne mijenja.
-func pokrivenoPravilima(postojeca []peers.Subscription, p peers.Subscription, sektor string, godina int) bool {
-	w := peers.Wants{Rules: postojeca}
+func pokrivenoPravilima(postojeca []pretplate.Subscription, p pretplate.Subscription, sektor string, godina int) bool {
+	w := pretplate.Wants{Rules: postojeca}
 	sektorPodrucja := func(int) string { return sektor }
 	for g := max(p.YearFrom, 1); g <= godina; g++ {
 		if !w.Match(ledger.ChannelFor(p.Kind, p.AreaID, g), sektorPodrucja) {
@@ -282,16 +283,16 @@ func pokrivenoPravilima(postojeca []peers.Subscription, p peers.Subscription, se
 
 // pravilaZaDodati: obrazac dodaje jedno pravilo, a prihvaćen prijedlog iz
 // zaduženja ono što od njega nedostaje
-func (h *SubscriptionsHandler) pravilaZaDodati(r *http.Request, rule peers.Subscription, prijedlog bool) ([]peers.Subscription, error) {
+func (h *SubscriptionsHandler) pravilaZaDodati(r *http.Request, rule pretplate.Subscription, prijedlog bool) ([]pretplate.Subscription, error) {
 	if prijedlog {
 		return h.pravilaIzPrijedloga(r, rule)
 	}
-	return []peers.Subscription{rule}, nil
+	return []pretplate.Subscription{rule}, nil
 }
 
 // pravilaIzPrijedloga: prihvaćen prijedlog dodaje ono što postojeća
 // pravila u tom trenutku još ne pokrivaju
-func (h *SubscriptionsHandler) pravilaIzPrijedloga(r *http.Request, osnova peers.Subscription) ([]peers.Subscription, error) {
+func (h *SubscriptionsHandler) pravilaIzPrijedloga(r *http.Request, osnova pretplate.Subscription) ([]pretplate.Subscription, error) {
 	postojeca, err := h.peers.ListSubscriptions(r.Context())
 	if err != nil {
 		return nil, fmt.Errorf("Pretplate nisu dodane: postojeće pretplate nisu se mogle pročitati (%w).", err)
@@ -309,7 +310,7 @@ func (h *SubscriptionsHandler) pravilaIzPrijedloga(r *http.Request, osnova peers
 
 // porukaDodano nabroji sva dodana pravila; rečenica završava točkom, a
 // opis koji već završava godinom s točkom („od 2025.”) ne dobiva drugu
-func porukaDodano(dodana []peers.Subscription) string {
+func porukaDodano(dodana []pretplate.Subscription) string {
 	opisi := make([]string, len(dodana))
 	for i, p := range dodana {
 		opisi[i] = p.Label()
@@ -328,8 +329,8 @@ func porukaDodano(dodana []peers.Subscription) string {
 // PrijedlogPretplate je ono što stranica predlaže iz zaduženja: osnova
 // (područje, početna godina, razina i rok) i pravila koja još ne postoje
 type PrijedlogPretplate struct {
-	peers.Subscription
-	Pravila []peers.Subscription
+	pretplate.Subscription
+	Pravila []pretplate.Subscription
 }
 
 // Sto su vrste prijedloga riječima, za „pratiti …”
@@ -373,7 +374,7 @@ func vrstaZaPracenje(vrsta string) string {
 // i rokom od 90 dana, za vrste koje još ne prati (pravilaPrijedloga). Bez
 // zaduženog područja ili kad već prati sve vrste prijedloga, prijedloga
 // nema.
-func predlogPretplate(u *models.User, postojeca []peers.Subscription, godina int) *PrijedlogPretplate {
+func predlogPretplate(u *models.User, postojeca []pretplate.Subscription, godina int) *PrijedlogPretplate {
 	if u == nil {
 		return nil
 	}
@@ -381,7 +382,7 @@ func predlogPretplate(u *models.User, postojeca []peers.Subscription, godina int
 	if area == 0 {
 		return nil
 	}
-	osnova := peers.Subscription{AreaID: area, YearFrom: godina - 1, Razina: peers.RazinaPregled, DrziDana: 90}
+	osnova := pretplate.Subscription{AreaID: area, YearFrom: godina - 1, Razina: pretplate.RazinaPregled, DrziDana: 90}
 	pravila := pravilaPrijedloga(osnova, postojeca, sektor, godina)
 	if len(pravila) == 0 {
 		return nil

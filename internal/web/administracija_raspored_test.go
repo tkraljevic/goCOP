@@ -18,6 +18,7 @@ import (
 	"gocop/internal/razmjena"
 	"gocop/internal/repository"
 	"gocop/internal/service"
+	"gocop/internal/ulogecvora"
 )
 
 // okolinaAdministracije je ulazna stranica Administracije nad pravom bazom
@@ -209,7 +210,7 @@ func TestPrviKoraciDokUstrojNijeGotov(t *testing.T) {
 	ctx := context.Background()
 	telemetrija, posta := false, false
 	o.h.SetIzvoriStanja(nil, func(context.Context) (bool, error) { return telemetrija, nil }, func(context.Context) (bool, error) { return posta, nil })
-	if err := o.peers.PostaviUloge(ctx, peers.Uloge{Preuzima: true}); err != nil {
+	if err := ulogecvora.Postavi(ctx, o.peers, ulogecvora.Uloge{Preuzima: true}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -313,7 +314,7 @@ func TestPrviKoraciNaRacunaluKojeNePreuzima(t *testing.T) {
 	if strings.Contains(html, `id="prvi-koraci"`) {
 		t.Errorf("računalo ne preuzima vodostaje, a Telemetrija drži Prve korake:\n%s", skupinaNaStranici(html, "prvi-koraci"))
 	}
-	if err := o.peers.PostaviUloge(ctx, peers.Uloge{Preuzima: true}); err != nil {
+	if err := ulogecvora.Postavi(ctx, o.peers, ulogecvora.Uloge{Preuzima: true}); err != nil {
 		t.Fatal(err)
 	}
 	koraci := skupinaNaStranici(o.prikazi(t, administrator, nil), "prvi-koraci")
@@ -362,7 +363,7 @@ func TestPrviKoraciKadCitanjeNeUspije(t *testing.T) {
 	users := service.NewUserService(userRepo, service.NewAuthService(userRepo, repository.NewSessionRepository(krnja)), service.NewSSEBroker())
 	o.h = NewAdminHandler(service.NewOrgService(orgRepo, service.NewSSEBroker()), users, o.peers, predlozakStranice(t, "administracija.html"), nil)
 	o.h.SetIzvoriStanja(nil, func(ctx context.Context) (bool, error) { return imaRacunTelemetrije(ctx, krnja) }, nil)
-	if err := o.peers.PostaviUloge(ctx, peers.Uloge{Preuzima: true}); err != nil {
+	if err := ulogecvora.Postavi(ctx, o.peers, ulogecvora.Uloge{Preuzima: true}); err != nil {
 		t.Fatal(err)
 	}
 	if html := o.prikazi(t, administrator, nil); strings.Contains(html, `id="prvi-koraci"`) {
