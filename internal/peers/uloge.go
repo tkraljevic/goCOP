@@ -92,6 +92,23 @@ func (s *Service) UcitajUloge(ctx context.Context) ([]string, bool, error) {
 // već radi po njima. Svaka poznata uloga upisuje se kao '1' (uključena) ili
 // '0'; uloga koju aplikacija nije prijavila je greška.
 func (s *Service) PostaviUloge(ctx context.Context, ukljucene []string) error {
+	if err := s.provjeriUloge(ukljucene); err != nil {
+		return err
+	}
+	if err := s.zapisiUloge(ctx, ukljucene); err != nil {
+		return err
+	}
+	u := s.poredaneUloge(func(u string) bool { return slices.Contains(ukljucene, u) })
+	s.uloge.Store(&u)
+	if f := s.naPromjenuUloga; f != nil {
+		go f(slices.Clone(u))
+	}
+	return nil
+}
+
+// provjeriUloge odbija uloge koje se ne mogu zapisati: bez baze, ili
+// uloga koju aplikacija nije prijavila
+func (s *Service) provjeriUloge(ukljucene []string) error {
 	if s.db == nil {
 		return errors.New("baza nije otvorena")
 	}
@@ -100,6 +117,11 @@ func (s *Service) PostaviUloge(ctx context.Context, ukljucene []string) error {
 			return fmt.Errorf("nepoznata uloga %q", u)
 		}
 	}
+	return nil
+}
+
+// zapisiUloge u jednoj transakciji upiše svaku poznatu ulogu kao '1' ili '0'
+func (s *Service) zapisiUloge(ctx context.Context, ukljucene []string) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -115,15 +137,7 @@ func (s *Service) PostaviUloge(ctx context.Context, ukljucene []string) error {
 			return err
 		}
 	}
-	if err := tx.Commit(); err != nil {
-		return err
-	}
-	u := s.poredaneUloge(func(u string) bool { return slices.Contains(ukljucene, u) })
-	s.uloge.Store(&u)
-	if f := s.naPromjenuUloga; f != nil {
-		go f(slices.Clone(u))
-	}
-	return nil
+	return tx.Commit()
 }
 
 // NaPromjenuUloga postavlja što se radi kad se uloge promijene (npr. upis
