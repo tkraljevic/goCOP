@@ -1,7 +1,8 @@
 package peers
 
-// Zapis rupa u bazi (rupe.go): tablice rupe_knjige i rupe_pravilo
-// (internal/db/schema.go). Pišu se samo pod bravom upisa, u jednoj
+// Zapis rupa u bazi (rupe.go): tablica rupe_knjige (internal/db/schema.go)
+// i pravilo čuvanja, koje zapisuje aplikacija (PraviloPrihvata.Upisi; u
+// goCOP-u rupe_pravilo). Pišu se samo pod bravom upisa, u jednoj
 // transakciji, a brojač rupeMijenja raste nakon nje, kad je nekom ključu
 // narastao raspon za koji ovo računalo ne jamči.
 

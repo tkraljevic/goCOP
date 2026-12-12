@@ -9,8 +9,8 @@ import (
 
 	"gocop/internal/db"
 	"gocop/internal/models"
-	"gocop/internal/peers"
 	"gocop/internal/repository"
+	"gocop/internal/ulogecvora"
 )
 
 // glavnaBazaZaTest je prazna glavna baza sa shemom.
@@ -116,7 +116,7 @@ func TestSvjezaArhivaNakonPonovnogPokretanja(t *testing.T) {
 	var pitanja int
 	novo := func() *svjezaArhiva {
 		s := novaSvjezaArhiva(baza, nil, "", nil, nil, nil)
-		s.uloge = func() peers.Uloge { pitanja++; return peers.Uloge{} }
+		s.uloge = func() ulogecvora.Uloge { pitanja++; return ulogecvora.Uloge{} }
 		return s
 	}
 	ponoc := time.Date(2026, 12, 4, 0, 45, 0, 0, models.Zagreb)

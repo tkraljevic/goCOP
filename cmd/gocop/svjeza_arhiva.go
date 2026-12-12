@@ -22,16 +22,16 @@ import (
 	"gocop/internal/config"
 	"gocop/internal/db"
 	"gocop/internal/models"
-	"gocop/internal/peers"
 	"gocop/internal/potrosnja"
 	"gocop/internal/svjeza"
+	"gocop/internal/ulogecvora"
 	"gocop/internal/web"
 )
 
 // svjezaArhiva drži ono o čemu ovisi dnevno ulaganje svježih podataka.
 type svjezaArhiva struct {
 	ulagac      *svjeza.Ulagac
-	uloge       func() peers.Uloge
+	uloge       func() ulogecvora.Uloge
 	arh         arhivaKisomjera // gradnja i izdavanje; nil bez poslužitelja
 	razmjenaArh *razmjenaArhive // nil bez arhive
 
@@ -53,7 +53,7 @@ type svjezaArhiva struct {
 
 // novaSvjezaArhiva slaže dnevno ulaganje čvora; oborine su nil bez baze
 // oborina, a arh (gradnja i izdavanje, na čvoru poslužitelj) nil bez njih.
-func novaSvjezaArhiva(baza, oborineDB *sql.DB, podaci string, uloge func() peers.Uloge, arh arhivaKisomjera, ra *razmjenaArhive) *svjezaArhiva {
+func novaSvjezaArhiva(baza, oborineDB *sql.DB, podaci string, uloge func() ulogecvora.Uloge, arh arhivaKisomjera, ra *razmjenaArhive) *svjezaArhiva {
 	return &svjezaArhiva{ulagac: &svjeza.Ulagac{Baza: baza, Oborine: oborineDB, Koren: podaci},
 		uloge: uloge, arh: arh, razmjenaArh: ra, pamti: novoPamcenjeDana(baza, posaoSvjezaArhiva)}
 }
@@ -243,14 +243,14 @@ func (s *svjezaArhiva) izdaj(letve []string) ([]string, int) {
 }
 
 // stanjeSvjezeZa daje stranici Izvori arhive stanje svježe arhive čvora.
-func stanjeSvjezeZa(baza *sql.DB, arhivaPut, podaci string, uloge func() peers.Uloge) func() web.SvjezaArhiva {
+func stanjeSvjezeZa(baza *sql.DB, arhivaPut, podaci string, uloge func() ulogecvora.Uloge) func() web.SvjezaArhiva {
 	return func() web.SvjezaArhiva { return stanjeSvjezeArhive(baza, arhivaPut, podaci, uloge) }
 }
 
 // stanjeSvjezeArhive je sažetak za karticu Svježa arhiva u Izvorima arhive:
 // na čvoru koji ulaže zadnje ulaganje i izdavanje, a na ostalima zadnji
 // primljeni paket arhive.
-func stanjeSvjezeArhive(baza *sql.DB, arhivaPut, podaci string, uloge func() peers.Uloge) web.SvjezaArhiva {
+func stanjeSvjezeArhive(baza *sql.DB, arhivaPut, podaci string, uloge func() ulogecvora.Uloge) web.SvjezaArhiva {
 	u := uloge()
 	out := web.SvjezaArhiva{Ulaze: (u.Preuzima || u.Izdaje) && podaci != "" && imaStablo(podaci)}
 	if out.Ulaze {
