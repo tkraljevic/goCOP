@@ -9,7 +9,6 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
-	"log"
 	"strings"
 	"sync"
 	"testing"
@@ -105,11 +104,11 @@ func TestKrugZoveSamoOneKojimaJeRed(t *testing.T) {
 	if _, ima := sazetak["laptop-baranja"]; ima {
 		t.Error("čvor koji šuti pozvan je prije isteka odgode")
 	}
-	if n := sazetak["ured-vukovar"]; !strings.HasPrefix(n, "greška: ") || !strings.Contains(n, "nije član naše mreže") {
-		t.Errorf("čvor izvan mreže: %q", n)
+	if n := sazetak["ured-vukovar"]; n.Greska == nil || !strings.Contains(n.Greska.Error(), "nije član naše mreže") {
+		t.Errorf("čvor izvan mreže: %+v", n)
 	}
-	if n := sazetak["los-kljuc"]; !strings.HasPrefix(n, "greška: ") {
-		t.Errorf("čvor s krivim ključem: %q", n)
+	if n := sazetak["los-kljuc"]; n.Greska == nil {
+		t.Errorf("čvor s krivim ključem: %+v", n)
 	}
 
 	// kad odgoda prođe (razmak je kraći od minute), zove se i laptop
@@ -128,7 +127,7 @@ func TestKrugKadPopisNijeDostupan(t *testing.T) {
 	}
 	pokvariTablicu(t, s, "peers")
 	sazetak := s.SyncDue(ctxRub)
-	if len(sazetak) != 1 || sazetak["*"] == "" {
+	if len(sazetak) != 1 || sazetak[KljucSvih].Greska == nil {
 		t.Errorf("bez popisa čvorova: %v", sazetak)
 	}
 }
@@ -160,10 +159,9 @@ func TestAutomatskaSinkronizacija(t *testing.T) {
 		t.Fatal("sinkronizacija bez razmaka je uključena")
 	}
 
-	d := &dojavaDnevnika{trazi: "sinkronizacija s ured-vukovar: greška", stiglo: make(chan struct{})}
-	stari := log.Writer()
-	log.SetOutput(d)
-	t.Cleanup(func() { log.SetOutput(stari) })
+	d := biljeziIshode(func(z zapisIshodaTest) bool {
+		return z.povod == PovodKrug && z.cvor == "ured-vukovar" && z.ishod.Greska != nil
+	}, s)
 
 	ctx, otkazi := context.WithCancel(ctxRub)
 	gotovo := make(chan struct{})
