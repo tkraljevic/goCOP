@@ -28,7 +28,6 @@ import (
 	"slices"
 	"time"
 
-	"gocop/internal/models"
 	"gocop/internal/razmjena"
 )
 
@@ -87,9 +86,6 @@ func rokZa(do, sada time.Time, clanstvo bool) Rok {
 
 // TraziPaznju javlja ističe li rok uskoro ili je istekao
 func (r Rok) TraziPaznju() bool { return r.Stanje != RokVrijedi }
-
-// datumHR je dan hrvatski, npr. 3. 10. 2026.
-func datumHR(t time.Time) string { return t.In(models.Zagreb).Format("2. 1. 2006.") }
 
 // uPricuvi javlja je li greška provjere samo istek članstva m za koji još
 // traje pričuva; tada članstvo vrijedi za razmjenu
