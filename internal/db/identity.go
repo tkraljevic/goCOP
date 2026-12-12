@@ -72,3 +72,38 @@ func oznakaLetveZauzeta(ctx context.Context, q Execer, oznaka, sifra string) (bo
 	}
 	return letva.Code != sifra, nil
 }
+
+// LetvaPoPovijestiSifara traži letvu na površini po šifri iz zadnje verzije
+// letve pod oznakom id. Kad letve s tom šifrom nema, šifra je promijenjena
+// poslije, pod stalnom oznakom iz nje, pa se traži dalje odande. Ide se samo
+// prema novijim verzijama: šifra koju je kasnije dobila druga letva ne vodi
+// na nju, a traženje završi jer svaki korak traži noviju verziju od
+// prethodne. Vraća prazno kad takve letve nema.
+func LetvaPoPovijestiSifara(ctx context.Context, q Execer, id string) (string, error) {
+	oznaka, nakon := id, ""
+	for {
+		sifra, verzija, err := zadnjaSifraLetve(ctx, q, oznaka, nakon)
+		if err != nil || sifra == "" {
+			return "", err
+		}
+		var nadjena string
+		err = q.QueryRowContext(ctx, `SELECT id FROM stations WHERE code = ?`, sifra).Scan(&nadjena)
+		if err == nil || !errors.Is(err, sql.ErrNoRows) {
+			return nadjena, err
+		}
+		oznaka, nakon = StableID("station", sifra).String(), verzija
+	}
+}
+
+// zadnjaSifraLetve vraća šifru iz zadnje verzije letve pod oznakom, ako je
+// novija od verzije nakon, i oznaku te verzije; prazno kad takve verzije nema
+// ili ne nosi šifru
+func zadnjaSifraLetve(ctx context.Context, q Execer, oznaka, nakon string) (sifra, verzija string, err error) {
+	err = q.QueryRowContext(ctx, `SELECT COALESCE(CASE WHEN json_valid(payload) THEN json_extract(payload, '$.code') END, ''), version_id
+		FROM record_versions WHERE entity = 'stations' AND entity_id = ? AND version_id > ? ORDER BY version_id DESC LIMIT 1`,
+		oznaka, nakon).Scan(&sifra, &verzija)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", "", nil
+	}
+	return sifra, verzija, err
+}
