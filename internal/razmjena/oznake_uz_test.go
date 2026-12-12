@@ -117,10 +117,10 @@ func TestOznakeUzIstoKaoPrije(t *testing.T) {
 	for _, p := range popisiOznaka() {
 		staro := staroOcisceneOznake(p)
 		for ime, got := range map[string][]string{
-			"OciscenoUz(uzKartu)":     Znanje{Mogucnosti: p}.OciscenoUz(uzKartu()).Mogucnosti,
+			"OciscenoUz(uzKartu)":     Znanje{Mogucnosti: p}.OciscenoUz(uzKartu(), nil).Mogucnosti,
 			"ocisceneOznake(uzKartu)": ocisceneOznake(p, uzKartu()),
 			// web/1 u prednosti ne dobiva prednost u ogradi, pa ne mijenja ništa
-			"OciscenoUz(uzKartu uz web/1)":     Znanje{Mogucnosti: p}.OciscenoUz(uzWeb).Mogucnosti,
+			"OciscenoUz(uzKartu uz web/1)":     Znanje{Mogucnosti: p}.OciscenoUz(uzWeb, nil).Mogucnosti,
 			"ocisceneOznake(uzKartu uz web/1)": ocisceneOznake(p, uzWeb),
 		} {
 			if !reflect.DeepEqual(got, staro) {
@@ -142,7 +142,7 @@ func TestOznakeUzIstoKaoPrije(t *testing.T) {
 	want := Znanje{Mogucnosti: []string{"rupe/1"}, Vrste: map[string]int{"akt": 2}, CekaNadogradnju: 0,
 		Uloge: []string{"preuzima"}, Karta: &ZnanjeKarte{Otisak: strings.Repeat("a", 64), Slozena: true, Dijelova: 5, Svih: 5}}
 	for _, prednost := range [][]string{nil, NaseMogucnosti(), {"rupe/1", "probni-korak/1"}} {
-		if got := z.OciscenoUz(prednost); !reflect.DeepEqual(got, want) {
+		if got := z.OciscenoUz(prednost, nil); !reflect.DeepEqual(got, want) {
 			t.Errorf("OciscenoUz(%q) = %+v, želim %+v", prednost, got, want)
 		}
 	}
@@ -159,11 +159,11 @@ func TestOznakeUzPrijavljenu(t *testing.T) {
 	njihove = append(njihove, "probni-korak/1", OznakaRazmjena)
 	prednost := append(NaseMogucnosti(), "probni-korak/1")
 
-	got := Znanje{Mogucnosti: njihove}.OciscenoUz(prednost).Mogucnosti
+	got := Znanje{Mogucnosti: njihove}.OciscenoUz(prednost, nil).Mogucnosti
 	if len(got) != najviseOznaka || !slices.IsSorted(got) || !slices.Contains(got, "probni-korak/1") || !slices.Contains(got, OznakaRazmjena) {
 		t.Errorf("uz prednost: %d oznaka %q", len(got), got)
 	}
-	if got := (Znanje{Mogucnosti: njihove}).OciscenoUz(NaseMogucnosti()).Mogucnosti; slices.Contains(got, "probni-korak/1") {
+	if got := (Znanje{Mogucnosti: njihove}).OciscenoUz(NaseMogucnosti(), nil).Mogucnosti; slices.Contains(got, "probni-korak/1") {
 		t.Errorf("bez prednosti probni-korak/1 ne stane u ogradu, a ima ga: %q", got)
 	}
 
@@ -213,7 +213,7 @@ func TestOznakeUzWebUPrednosti(t *testing.T) {
 	ocekujem := append(slices.Clone(tudje), OznakaRazmjena)
 
 	for _, p := range [][]string{prednost, {OznakaWeb, OznakaRazmjena}, {OznakaWeb, "web/2", OznakaWeb, OznakaRazmjena}} {
-		got := Znanje{Mogucnosti: njihove}.OciscenoUz(p).Mogucnosti
+		got := Znanje{Mogucnosti: njihove}.OciscenoUz(p, nil).Mogucnosti
 		if !slices.Equal(got, ocekujem) {
 			t.Errorf("OciscenoUz(%q) = %q, želim %q", p, got, ocekujem)
 		}

@@ -147,14 +147,14 @@ func (s *Service) mojeZnanje(ctx context.Context) razmjena.Znanje {
 		log.Printf("razmjena: koliko zapisa čeka nadogradnju nije izbrojeno: %v", err)
 	}
 	z := razmjena.Znanje{Mogucnosti: s.mojeMogucnosti(), Vrste: s.mojKatalog(), CekaNadogradnju: ceka,
-		Uloge: s.TrenutneUloge().Oznake()}
+		Uloge: s.TrenutneUloge()}
 	if f := s.dopunaZnanja.Load(); f != nil {
 		var dopuna razmjena.Znanje
 		(*f)(&dopuna)
 		// karta iz dopune očisti se kao karta koju javi druga strana
 		// (Znanje.OciscenoUz), pa na žicu ne ide ništa što primatelj ne bi
 		// spremio
-		z.Karta = razmjena.Znanje{Karta: dopuna.Karta}.OciscenoUz(s.prednost()).Karta
+		z.Karta = razmjena.Znanje{Karta: dopuna.Karta}.OciscenoUz(s.prednost(), nil).Karta
 	}
 	return z
 }

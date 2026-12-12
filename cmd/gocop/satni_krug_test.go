@@ -39,6 +39,9 @@ func okolinaKruga(t *testing.T, izdaje bool) (*satniKrug, *javnivodostaji.Uvozni
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := ulogecvora.Prijavi(mreza); err != nil { // kao main.go pri pokretanju
+		t.Fatal(err)
+	}
 	if err := ulogecvora.Postavi(context.Background(), mreza, ulogecvora.Uloge{Izdaje: izdaje}); err != nil {
 		t.Fatal(err)
 	}
