@@ -8,7 +8,6 @@ import (
 	"io"
 	"log"
 	"os"
-	"time"
 
 	"gocop/internal/db"
 	"gocop/internal/models"
@@ -48,10 +47,11 @@ func servisZaOtisak(moduli pomocnik.Vidljivost) (*pomocnik.Servis, error) {
 // ispiše JSON s uputom, alatima i otiskom ovog izdanja i završi. Bez baze
 // su to svi alati i uputa bez retka s vremenom (nad tim se računa otisak).
 // S bazom i korisnikom je to točno ono što Letvica šalje modelu za tog
-// korisnika (njegovi alati, uputa s vremenom); baza se otvara samo za
+// korisnika (njegovi alati i ista uputa; sat je u pitanju, ne u uputi);
+// baza se otvara samo za
 // čitanje, pa radi i dok čvor radi na istoj bazi.
-func otisakLetvice(dbPath, korisnik, vrijeme string, izlaz io.Writer) int {
-	b, err := ispisOtiskaLetvice(dbPath, korisnik, vrijeme)
+func otisakLetvice(dbPath, korisnik string, izlaz io.Writer) int {
+	b, err := ispisOtiskaLetvice(dbPath, korisnik)
 	if err == nil {
 		_, err = fmt.Fprintf(izlaz, "%s\n", b)
 	}
@@ -63,8 +63,8 @@ func otisakLetvice(dbPath, korisnik, vrijeme string, izlaz io.Writer) int {
 }
 
 // ispisOtiskaLetvice je JSON naredbe -otisak-letvice; otisak je uvijek
-// nad svim alatima i uputom bez vremena
-func ispisOtiskaLetvice(dbPath, korisnik, vrijeme string) ([]byte, error) {
+// nad svim alatima i uputom
+func ispisOtiskaLetvice(dbPath, korisnik string) ([]byte, error) {
 	svi, err := servisZaOtisak(bezModula{})
 	if err != nil {
 		return nil, err
@@ -72,7 +72,7 @@ func ispisOtiskaLetvice(dbPath, korisnik, vrijeme string) ([]byte, error) {
 	uvod := svi.ZaOtisak()
 	otisak := uvod.Otisak()
 	if dbPath != "" || korisnik != "" {
-		if uvod, err = uvodZaKorisnika(dbPath, korisnik, vrijeme); err != nil {
+		if uvod, err = uvodZaKorisnika(dbPath, korisnik); err != nil {
 			return nil, err
 		}
 	}
@@ -80,14 +80,10 @@ func ispisOtiskaLetvice(dbPath, korisnik, vrijeme string) ([]byte, error) {
 }
 
 // uvodZaKorisnika čita korisnika iz baze (samo za čitanje) i slaže uputu i
-// alate koje bi Letvica poslala modelu u trenutku vrijeme
-func uvodZaKorisnika(dbPath, ime, vrijeme string) (pomocnik.UputaIAlati, error) {
+// alate koje bi Letvica poslala modelu
+func uvodZaKorisnika(dbPath, ime string) (pomocnik.UputaIAlati, error) {
 	if dbPath == "" || ime == "" {
 		return pomocnik.UputaIAlati{}, errors.New("uz -db treba i -korisnik, i obratno")
-	}
-	sad, err := trenutakUpute(vrijeme)
-	if err != nil {
-		return pomocnik.UputaIAlati{}, err
 	}
 	if _, err := os.Stat(dbPath); err != nil {
 		return pomocnik.UputaIAlati{}, fmt.Errorf("baza %s: %w", dbPath, err)
@@ -105,19 +101,7 @@ func uvodZaKorisnika(dbPath, ime, vrijeme string) (pomocnik.UputaIAlati, error) 
 	if err != nil {
 		return pomocnik.UputaIAlati{}, err
 	}
-	return servis.ZaKorisnika(context.Background(), k, sad)
-}
-
-// trenutakUpute je vrijeme u RFC 3339, a prazno je sada
-func trenutakUpute(vrijeme string) (time.Time, error) {
-	if vrijeme == "" {
-		return time.Now(), nil
-	}
-	t, err := time.Parse(time.RFC3339, vrijeme)
-	if err != nil {
-		return t, fmt.Errorf("-vrijeme nije RFC 3339 (npr. 2026-12-03T08:00:00+01:00): %w", err)
-	}
-	return t, nil
+	return servis.ZaKorisnika(context.Background(), k)
 }
 
 // korisnikIzBaze je račun s pravima po korisničkom imenu

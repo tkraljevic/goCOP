@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"gocop/internal/db"
 	"gocop/internal/pomocnik"
@@ -45,7 +44,7 @@ func TestOtisakOvogIzdanja(t *testing.T) {
 // korisnikom ono što Letvica šalje tom korisniku, a otisak ostaje isti.
 func TestNaredbaOtisakLetvice(t *testing.T) {
 	var izlaz bytes.Buffer
-	if kod := otisakLetvice("", "", "", &izlaz); kod != 0 {
+	if kod := otisakLetvice("", "", &izlaz); kod != 0 {
 		t.Fatalf("izlaz %d", kod)
 	}
 	var svi ispisOtiska
@@ -65,15 +64,15 @@ func TestNaredbaOtisakLetvice(t *testing.T) {
 
 	put := bazaZaOporavak(t)
 	izlaz.Reset()
-	if kod := otisakLetvice(put, "glavniadmin", "2026-12-03T18:05:00+01:00", &izlaz); kod != 0 {
+	if kod := otisakLetvice(put, "glavniadmin", &izlaz); kod != 0 {
 		t.Fatalf("izlaz %d", kod)
 	}
 	var admin ispisOtiska
 	if err := json.Unmarshal(izlaz.Bytes(), &admin); err != nil {
 		t.Fatal(err)
 	}
-	if admin.Otisak != otisakOvogIzdanja || len(admin.Tools) == 0 ||
-		!strings.HasSuffix(admin.System, "Sada je 3. 12. 2026. u 18:05 (po hrvatskom vremenu).\n") {
+	// uputa korisnika je ista kao uputa otiska: sat ide u pitanje
+	if admin.Otisak != otisakOvogIzdanja || len(admin.Tools) == 0 || admin.System != svi.System {
 		t.Errorf("za korisnika: otisak %s, %d alata, uputa %.60q", admin.Otisak, len(admin.Tools),
 			admin.System[len(admin.System)-60:])
 	}
@@ -82,22 +81,21 @@ func TestNaredbaOtisakLetvice(t *testing.T) {
 // Krivi poziv naredbe je izlaz 1 s razlogom u dnevniku, bez ispisa.
 func TestNaredbaOtisakLetviceGreske(t *testing.T) {
 	put := bazaZaOporavak(t)
-	for _, c := range []struct{ db, korisnik, vrijeme, razlog string }{
-		{put, "", "", "uz -db treba i -korisnik"},
-		{"", "glavniadmin", "", "uz -db treba i -korisnik"},
-		{put, "glavniadmin", "jučer", "-vrijeme nije RFC 3339"},
-		{filepath.Join(t.TempDir(), "nema.db"), "glavniadmin", "", "nema.db"},
-		{put, "nitko", "", "u bazi nema korisnika nitko"},
+	for _, c := range []struct{ db, korisnik, razlog string }{
+		{put, "", "uz -db treba i -korisnik"},
+		{"", "glavniadmin", "uz -db treba i -korisnik"},
+		{filepath.Join(t.TempDir(), "nema.db"), "glavniadmin", "nema.db"},
+		{put, "nitko", "u bazi nema korisnika nitko"},
 	} {
 		d := dnevnikTesta(t)
 		var izlaz bytes.Buffer
-		if kod := otisakLetvice(c.db, c.korisnik, c.vrijeme, &izlaz); kod != 1 || izlaz.Len() != 0 ||
+		if kod := otisakLetvice(c.db, c.korisnik, &izlaz); kod != 1 || izlaz.Len() != 0 ||
 			!strings.Contains(d.String(), c.razlog) {
 			t.Errorf("%+v: izlaz %d, ispis %q, dnevnik %q", c, kod, izlaz.String(), d.String())
 		}
 	}
 	d := dnevnikTesta(t)
-	if kod := otisakLetvice("", "", "", pisacKojiNePise{}); kod != 1 || !strings.Contains(d.String(), "pun disk") {
+	if kod := otisakLetvice("", "", pisacKojiNePise{}); kod != 1 || !strings.Contains(d.String(), "pun disk") {
 		t.Errorf("ispis koji ne prolazi: izlaz %d, dnevnik %q", kod, d.String())
 	}
 	zatvorena, err := sql.Open("sqlite", db.SamoZaCitanje(put))
@@ -107,9 +105,6 @@ func TestNaredbaOtisakLetviceGreske(t *testing.T) {
 	_ = zatvorena.Close() // zatvorena baza: čitanje korisnika mora javiti grešku
 	if _, err := korisnikIzBaze(zatvorena, "glavniadmin"); err == nil {
 		t.Error("korisnik iz zatvorene baze")
-	}
-	if _, err := trenutakUpute(""); err != nil {
-		t.Error(err)
 	}
 	if v, err := (bezModula{}).Visibility(context.Background(), nil, nil); err != nil || len(v) != 0 {
 		t.Errorf("bez modula: %v, %v", v, err)
@@ -184,7 +179,7 @@ func TestLetvicaNikadNeVidiUpis(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	u, err := s.ZaKorisnika(context.Background(), k, time.Now())
+	u, err := s.ZaKorisnika(context.Background(), k)
 	if err != nil {
 		t.Fatal(err)
 	}

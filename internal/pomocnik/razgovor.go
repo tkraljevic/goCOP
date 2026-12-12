@@ -119,13 +119,13 @@ func (r *Razgovor) PitajUpit(ctx context.Context, k Korisnik, u Upit) (Odgovor, 
 		return Odgovor{}, ErrPraznoPitanje
 	}
 	sad := r.sat()
-	uvod, err := r.servis.ZaKorisnika(ctx, k, sad)
+	uvod, err := r.servis.ZaKorisnika(ctx, k)
 	if err != nil {
 		return Odgovor{}, err
 	}
 	povijest := ogranicenaPovijest(u.Povijest)
 	poruke := append([]Poruka{{Role: "system", Content: uvod.System}}, povijest...)
-	poruke = append(poruke, Poruka{Role: "user", Content: skratiNa(pitanje, najviseZnakovaPitanja)})
+	poruke = append(poruke, Poruka{Role: "user", Content: pitanjeSaSatom(skratiNa(pitanje, najviseZnakovaPitanja), sad)})
 	t := tijekRazgovora{r: r, k: k, poruke: poruke, opisi: uvod.Tools, vidjeno: map[string]bool{}}
 	tekst, err := t.vodi(ctx)
 	razgovor := ""
@@ -201,12 +201,14 @@ func (t *tijekRazgovora) vodi(ctx context.Context) (string, error) {
 	}
 	t.poruke = append(t.poruke, Poruka{Role: "user", Content: "Više ne zovi alate. Odgovori sada samo s onim " +
 		"što si već pročitala, a za ostalo reci da nisi stigla provjeriti."})
-	odg, err := t.r.model.Odgovori(ctx, t.poruke, nil)
+	// alati ostaju u upitu: predložak ih crta na početku, pa bi upit bez
+	// njih poslužitelj modela čitao iznova. Pozivi u ovom odgovoru se ne
+	// izvode i brišu se; sakupljač radi isto, da zapis ne nosi pozive bez
+	// rezultata.
+	odg, err := t.r.model.Odgovori(ctx, t.poruke, t.opisi)
 	if err != nil {
 		return "", fmt.Errorf("%w: %w", ErrModel, err)
 	}
-	// upit je bio bez alata, pa pozivi u odgovoru ne vrijede; sakupljač ih
-	// isto briše, da zapis ne nosi pozive bez rezultata
 	odg.ToolCalls = nil
 	return t.gotov(odg)
 }
@@ -353,8 +355,10 @@ func ogranicenaPovijest(povijest []Izmjena) []Poruka {
 //go:embed uputa_letvice.md
 var uputaLetviceTekst string
 
-// uputaLetvice je uputa modelu sa sadašnjim vremenom u Hrvatskoj na kraju
-func uputaLetvice(sad time.Time) string {
-	return strings.TrimSpace(uputaLetviceTekst) + "\n\nSada je " +
-		sad.In(models.Zagreb).Format("2. 1. 2006. u 15:04") + " (po hrvatskom vremenu).\n"
+// pitanjeSaSatom je pitanje korisnika s retkom sadašnjeg vremena u
+// Hrvatskoj na početku. Sat je u pitanju, a ne u uputi, da uputa i alati
+// ostanu isti bajt po bajt od pitanja do pitanja i poslužitelj modela ih
+// ne čita iznova.
+func pitanjeSaSatom(pitanje string, sad time.Time) string {
+	return "Sada je " + sad.In(models.Zagreb).Format("2. 1. 2006. u 15:04") + " (po hrvatskom vremenu).\n\n" + pitanje
 }

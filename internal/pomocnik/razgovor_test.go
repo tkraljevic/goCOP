@@ -89,8 +89,8 @@ func TestPitajZoveAlateKorisnika(t *testing.T) {
 	if n := len(drugi); n != 5 || drugi[3].Role != "tool" || drugi[3].ToolCallID != "1" || drugi[3].Content != `"aanic"` {
 		t.Errorf("drugi upit %+v", drugi)
 	}
-	if !strings.Contains(drugi[0].Content, "10. 3. 2026. u 08:30") {
-		t.Errorf("uputa bez vremena po hrvatskom: %s", drugi[0].Content[:200])
+	if !strings.HasPrefix(drugi[1].Content, "Sada je 10. 3. 2026. u 08:30 (po hrvatskom vremenu).\n\nKoliko je voda?") {
+		t.Errorf("pitanje bez vremena po hrvatskom: %s", drugi[1].Content)
 	}
 }
 
@@ -148,21 +148,66 @@ func TestPitajNajvisePozivaPoKoraku(t *testing.T) {
 }
 
 // Model koji samo zove alate nakon najviše koraka mora odgovoriti bez
-// alata.
+// novih poziva. Alati i u zadnjem upitu ostaju isti, da poslužitelj modela
+// ne čita početak iznova, a pozivi iz zadnjeg odgovora se ne izvode.
 func TestPitajNajviseKoraka(t *testing.T) {
 	m := &lazniModel{}
-	r, k, _, _ := probniRazgovor(t, m)
+	r, k, zapis, _ := probniRazgovor(t, m)
 	odgovori := make([]Poruka, najviseKoraka)
 	for i := range odgovori {
 		odgovori[i] = Poruka{Role: "assistant", ToolCalls: []PozivAlat{poziv("x", "get_readings", `{}`)}}
 	}
-	m.odgovori = append(odgovori, tekstModela("Stigla sam pročitati očitanja."))
+	zadnji := tekstModela("Stigla sam pročitati očitanja.")
+	zadnji.ToolCalls = []PozivAlat{poziv("y", "get_readings", `{}`)}
+	m.odgovori = append(odgovori, zadnji)
 	odg, err := r.Pitaj(context.Background(), k, "Sve o svemu", nil)
 	if err != nil || odg.Tekst != "Stigla sam pročitati očitanja." {
 		t.Fatalf("%+v, %v", odg, err)
 	}
-	if len(m.upiti) != najviseKoraka+1 || m.alati[najviseKoraka] != nil {
-		t.Errorf("zadnji upit nije bez alata: %d upita", len(m.upiti))
+	if len(m.upiti) != najviseKoraka+1 {
+		t.Fatalf("%d upita", len(m.upiti))
+	}
+	prvi, _ := JSONBezRazmaka(m.alati[0])
+	if z, _ := JSONBezRazmaka(m.alati[najviseKoraka]); len(m.alati[0]) == 0 || string(z) != string(prvi) {
+		t.Errorf("alati u zadnjem upitu nisu isti kao u prvom: %s", z)
+	}
+	if n := len(zapis.pozivi); n != najviseKoraka {
+		t.Errorf("izvedeno %d poziva, a treba %d: poziv iz zadnjeg odgovora ne smije se izvesti", n, najviseKoraka)
+	}
+}
+
+// Uputa i alati su isti bajt po bajt u svakom upitu, i od pitanja do
+// pitanja u različitim minutama: poslužitelj modela ponovno koristi već
+// pročitan početak. Sat je na početku pitanja.
+func TestPocetakIstiUSvakomUpitu(t *testing.T) {
+	m := &lazniModel{}
+	r, k, _, _ := probniRazgovor(t, m)
+	sati := []time.Time{time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC), time.Date(2026, 12, 12, 9, 1, 0, 0, time.UTC)}
+	for i, sat := range sati {
+		r.sat = func() time.Time { return sat }
+		m.odgovori = []Poruka{{Role: "assistant", ToolCalls: []PozivAlat{poziv("x", "get_readings", `{}`)}},
+			tekstModela("U redu.")}
+		if _, err := r.Pitaj(context.Background(), k, "Kakvo je stanje?", nil); err != nil {
+			t.Fatal(err)
+		}
+		pitanje := m.upiti[2*i][1].Content
+		if want := fmt.Sprintf("Sada je 12. 12. 2026. u 10:0%d (po hrvatskom vremenu).\n\nKakvo je stanje?", i); pitanje != want {
+			t.Errorf("pitanje %d: %q", i, pitanje)
+		}
+	}
+	if len(m.upiti) != 4 {
+		t.Fatalf("%d upita", len(m.upiti))
+	}
+	uputa := m.upiti[0][0].Content
+	alati, _ := JSONBezRazmaka(m.alati[0])
+	for i := range m.upiti {
+		a, _ := JSONBezRazmaka(m.alati[i])
+		if m.upiti[i][0].Content != uputa || string(a) != string(alati) {
+			t.Errorf("upit %d: drukčiji početak", i)
+		}
+	}
+	if strings.Contains(uputa, "Sada je") {
+		t.Error("sat je u uputi")
 	}
 }
 

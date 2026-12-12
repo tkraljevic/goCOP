@@ -16,7 +16,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"strings"
-	"time"
 )
 
 // UputaIAlati je ono što model dobije prije pitanja: uputa (system) i
@@ -26,8 +25,8 @@ type UputaIAlati struct {
 	Tools  []OpisAlata `json:"tools"`
 }
 
-// ZaOtisak su uputa bez retka s vremenom i svi alati koje Letvica smije
-// imati: ono nad čim se računa otisak
+// ZaOtisak su uputa i svi alati koje Letvica smije imati: ono nad čim se
+// računa otisak
 func (s *Servis) ZaOtisak() UputaIAlati {
 	var alati []Alat
 	for _, a := range s.alati {
@@ -42,15 +41,17 @@ func (s *Servis) ZaOtisak() UputaIAlati {
 // /mcp; Pozovi ih za nju ionako ne bi izveo
 func zaLetvicu(a Alat) bool { return !a.Upis && !a.SamoMCP }
 
-// ZaKorisnika je točno ono što razgovor šalje modelu za korisnika k u
-// trenutku sad: alati koje k vidi i uputa s retkom vremena
-func (s *Servis) ZaKorisnika(ctx context.Context, k Korisnik, sad time.Time) (UputaIAlati, error) {
+// ZaKorisnika je točno ono što razgovor šalje modelu za korisnika k na
+// početku svakog upita: uputa i alati koje k vidi. Ne ovisi o trenutku,
+// pa poslužitelj modela iz predmemorije ponovno koristi već pročitan
+// početak; sat ide na početak pitanja (pitanjeSaSatom).
+func (s *Servis) ZaKorisnika(ctx context.Context, k Korisnik) (UputaIAlati, error) {
 	k.Upis, k.bezMCP = false, true // kao u Pozovi za izvor letvica
 	alati, err := s.Alati(ctx, k)
 	if err != nil {
 		return UputaIAlati{}, err
 	}
-	return UputaIAlati{System: uputaLetvice(sad), Tools: opisiAlata(alati)}, nil
+	return UputaIAlati{System: strings.TrimSpace(uputaLetviceTekst), Tools: opisiAlata(alati)}, nil
 }
 
 // Otisak je "sha256:" i heksadecimalni SHA-256 JSON-a bez razmaka i bez
