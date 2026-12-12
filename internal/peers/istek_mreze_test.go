@@ -205,8 +205,8 @@ func TestPrimateljBezObnoveUpozorava(t *testing.T) {
 	a := rubnaMreza(t, "cop-osijek")
 	sada := time.Now()
 	p, _, _ := primateljBezObnove(t, a, "ured-vukovar", sada.Add(25*dan), sada.Add(25*dan+MembershipValidity))
-	if u := strings.Join(p.upozorenjaRokova(ctxRub, nil), "\n"); !strings.Contains(u, "Članstvo ovog računala u mreži ističe") || strings.Contains(u, "Ovlast ovog računala") {
-		t.Errorf("pločica dok članstvo ističe:\n%s", u)
+	if u := vrsteUpozorenja(p.upozorenjaRokova(ctxRub, nil)); !slices.Equal(u, []VrstaUpozorenja{UpozorenjeClanstvoIstjece}) {
+		t.Errorf("pločica dok članstvo ističe: %v", u)
 	}
 	if o := p.ObavijestiRoka(ctxRub); !imaObavijest(o, p.node.ID, VrstaObavijestiClanstvo, RokIstjece) {
 		t.Errorf("e-pošta dok članstvo ističe: %+v", o)
@@ -216,9 +216,9 @@ func TestPrimateljBezObnoveUpozorava(t *testing.T) {
 	}
 
 	q, _, _ := primateljBezObnove(t, a, "ured-vinkovci", sada.Add(-5*dan), sada.Add(20*dan))
-	u := strings.Join(q.upozorenjaRokova(ctxRub, nil), "\n")
-	if !strings.Contains(u, "Razmjena radi još do") || !strings.Contains(u, "Ovlast ovog računala za primanje ističe") {
-		t.Errorf("pločica u pričuvi, uz ovlast koja ističe:\n%s", u)
+	u := vrsteUpozorenja(q.upozorenjaRokova(ctxRub, nil))
+	if !slices.Contains(u, UpozorenjeClanstvoUPricuvi) || !slices.Contains(u, UpozorenjeOvlastIstjece) {
+		t.Errorf("pločica u pričuvi, uz ovlast koja ističe: %v", u)
 	}
 	o := q.ObavijestiRoka(ctxRub)
 	if !imaObavijest(o, q.node.ID, VrstaObavijestiClanstvo, RokPricuva) || !imaObavijest(o, q.node.ID, VrstaObavijestiOvlast, RokIstjece) {
@@ -226,8 +226,8 @@ func TestPrimateljBezObnoveUpozorava(t *testing.T) {
 	}
 
 	r, _, _ := primateljBezObnove(t, a, "ured-zupanja", sada.Add(-5*dan), sada.Add(-dan))
-	if u := strings.Join(r.upozorenjaRokova(ctxRub, nil), "\n"); !strings.Contains(u, "Ovlast ovog računala za primanje istekla je") {
-		t.Errorf("pločica s isteklom ovlasti:\n%s", u)
+	if u := vrsteUpozorenja(r.upozorenjaRokova(ctxRub, nil)); !slices.Contains(u, UpozorenjeOvlastIstekla) {
+		t.Errorf("pločica s isteklom ovlasti: %v", u)
 	}
 	if o := r.ObavijestiRoka(ctxRub); !imaObavijest(o, r.node.ID, VrstaObavijestiOvlast, RokIsteklo) {
 		t.Errorf("e-pošta s isteklom ovlasti: %+v", o)

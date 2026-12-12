@@ -2,6 +2,7 @@ package razmjenarijecima
 
 import (
 	"fmt"
+	"time"
 
 	"gocop/internal/models"
 	"gocop/internal/peers"
@@ -29,6 +30,9 @@ func Ploca(upozorenja []peers.Upozorenje) []string {
 // Upozorenje je jedno upozorenje ploče razmjene rečenicom
 func Upozorenje(u peers.Upozorenje) string {
 	if r, ok := upozorenjaMreze[u.Vrsta]; ok {
+		return r
+	}
+	if r := upozorenjeRoka(u, time.Now()); r != "" {
 		return r
 	}
 	switch u.Vrsta {

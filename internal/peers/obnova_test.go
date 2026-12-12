@@ -10,6 +10,7 @@ import (
 	"database/sql"
 	"encoding/base64"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -238,8 +239,8 @@ func TestOvlastSeObnavljaNaZahtjev(t *testing.T) {
 	if _, ovlast := p.VlastitiRokovi(ctxRub); ovlast == nil || ovlast.Stanje != RokIstjece {
 		t.Fatalf("rok ovlasti: %+v", ovlast)
 	}
-	if u := strings.Join(p.upozorenjaRokova(ctxRub, nil), "\n"); !strings.Contains(u, "Ovlast ovog računala za primanje ističe") {
-		t.Errorf("pločica primatelja: %s", u)
+	if u := vrsteUpozorenja(p.upozorenjaRokova(ctxRub, nil)); !slices.Contains(u, UpozorenjeOvlastIstjece) {
+		t.Errorf("pločica primatelja: %v", u)
 	}
 	p.mozdaZatraziObnovu(ctxRub)
 	razgovaraj(t, p, a)
@@ -248,11 +249,11 @@ func TestOvlastSeObnavljaNaZahtjev(t *testing.T) {
 	if _, ovlast := p.VlastitiRokovi(ctxRub); ovlast == nil || ovlast.Stanje != RokVrijedi || ovlast.Do.Before(time.Now().Add(700*dan)) {
 		t.Fatalf("ovlast nije obnovljena: %+v", ovlast)
 	}
-	if u := strings.Join(a.obnovljeneOvlasti(ctxRub, true), "\n"); !strings.Contains(u, "Obnovljena je ovlast za primanje: ured-vukovar") {
-		t.Errorf("pločica osnivača: %q", u)
+	if u := a.obnovljeneOvlasti(ctxRub, true); len(u) != 1 || u[0].Vrsta != UpozorenjeOvlastRacunalaObnovljena || u[0].Racunalo != "ured-vukovar" {
+		t.Errorf("pločica osnivača: %+v", u)
 	}
-	if u := strings.Join(p.obnovljeneOvlasti(ctxRub, false), "\n"); !strings.Contains(u, "Ovlast ovog računala za primanje obnovljena je") {
-		t.Errorf("pločica primatelja: %q", u)
+	if u := p.obnovljeneOvlasti(ctxRub, false); len(u) != 1 || u[0].Vrsta != UpozorenjeOvlastObnovljena || u[0].Kad.IsZero() || u[0].Do.IsZero() {
+		t.Errorf("pločica primatelja: %+v", u)
 	}
 }
 
@@ -266,8 +267,8 @@ func TestOsnivacObnavljaSebe(t *testing.T) {
 	if err := a.saveMembership(ctxRub, kratko); err != nil {
 		t.Fatal(err)
 	}
-	if u := strings.Join(a.upozorenjaRokova(ctxRub, nil), "\n"); !strings.Contains(u, "Članstvo ovog računala u mreži ističe") {
-		t.Errorf("pločica osnivača: %s", u)
+	if u := vrsteUpozorenja(a.upozorenjaRokova(ctxRub, nil)); !slices.Contains(u, UpozorenjeClanstvoIstjece) {
+		t.Errorf("pločica osnivača: %v", u)
 	}
 	a.mozdaZatraziObnovu(ctxRub)
 	novo, err := a.izabranoClanstvo(ctxRub, a.node.ID)
