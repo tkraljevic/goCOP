@@ -17,6 +17,7 @@ import (
 
 	"gocop/internal/peers"
 	"gocop/internal/potrosnja"
+	"gocop/internal/razmjenarijecima"
 	"gocop/internal/service"
 )
 
@@ -142,7 +143,7 @@ func (o *obavjestavac) primatelji(ctx context.Context) []service.PrimateljObavij
 // za slanje), pa ostali ne treba ni pokušati
 func (o *obavjestavac) posaljiJednom(ctx context.Context, pr service.PrimateljObavijesti, obavijesti []peers.ObavijestRoka) bool {
 	for _, skupina := range peers.Skupine(o.p.NoveObavijestiRoka(ctx, pr.ID, obavijesti)) {
-		predmet, tekst := peers.TekstObavijesti(skupina, o.p.Node().Name)
+		predmet, tekst := razmjenarijecima.Obavijest(skupina, o.p.Node().Name)
 		err := o.dk.PosaljiObavijest(ctx, pr, predmet, tekst)
 		switch {
 		case tihaGreskaSlanja(err):

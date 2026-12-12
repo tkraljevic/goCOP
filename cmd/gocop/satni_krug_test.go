@@ -16,6 +16,7 @@ import (
 	"gocop/internal/peers"
 	"gocop/internal/prognoza"
 	"gocop/internal/repository"
+	"gocop/internal/ulogecvora"
 )
 
 // okolinaKruga je čvor s glavnom bazom, bazom prognoza i lažnim stranim
@@ -38,7 +39,7 @@ func okolinaKruga(t *testing.T, izdaje bool) (*satniKrug, *javnivodostaji.Uvozni
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := mreza.PostaviUloge(context.Background(), peers.Uloge{Izdaje: izdaje}); err != nil {
+	if err := ulogecvora.Postavi(context.Background(), mreza, ulogecvora.Uloge{Izdaje: izdaje}); err != nil {
 		t.Fatal(err)
 	}
 	pb, err := prognoza.Otvori(filepath.Join(dir, "prognoze.db"))

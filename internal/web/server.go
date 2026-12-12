@@ -36,9 +36,11 @@ import (
 	"gocop/internal/potrosnja"
 	"gocop/internal/prognoza"
 	"gocop/internal/razmjena"
+	"gocop/internal/razmjenarijecima"
 	"gocop/internal/repository"
 	"gocop/internal/service"
 	"gocop/internal/snijeg"
+	"gocop/internal/ulogecvora"
 	"gocop/internal/vektorskakarta"
 	webassets "gocop/web"
 
@@ -228,6 +230,9 @@ func templateFuncs() template.FuncMap {
 		"statika":       statickaAdresa,
 		"recenicePuta":  recenicePuta,
 		"frazePuta":     frazePuta,
+		// rok članstva ili ovlasti na Postavkama
+		"opisRoka":   razmjenarijecima.OpisRoka,
+		"oznakaRoka": razmjenarijecima.OznakaRoka,
 		// svjeze daje oznaku za poveznicu na izvoz: svako učitavanje stranice
 		// daje novu adresu, pa preglednik ne može dati staru spremljenu datoteku
 		"svjeze":             func() int64 { return time.Now().Unix() },
@@ -1660,7 +1665,7 @@ func (s *Server) setupRoutes() {
 		}
 		return repository.NewHidroViewRepository(s.db)
 	}, func() []byte { return s.hidroviewKljuc }, s.stationService, s.templates["administracija_telemetrija.html"])
-	telemetrijaH.preuzima = func() bool { return s.peersService == nil || s.peersService.TrenutneUloge().Preuzima }
+	telemetrijaH.preuzima = func() bool { return s.peersService == nil || ulogecvora.Preuzima(s.peersService) }
 	telemetrijaH.stanje = s.stanjePreuzimanja
 	s.mux.Handle("GET /administracija/telemetrija", s.samoAdmin(http.HandlerFunc(telemetrijaH.Prikazi)))
 	telemetrijaH.sustavi = func() *repository.RacuniSustavaRepository {

@@ -28,6 +28,7 @@ import (
 	"gocop/internal/repository"
 	"gocop/internal/skok"
 	"gocop/internal/snijeg"
+	"gocop/internal/ulogecvora"
 	"gocop/internal/web"
 )
 
@@ -155,8 +156,8 @@ func pokreniPrognozu(o ovisnostiPrognoze) *sql.DB {
 	if !ulogePostavljene && ulogeErr == nil {
 		zadrziUlogeOdPrije(pb, peersService)
 	}
-	primateljPrognoze.postavi(pb, recorder, func() bool { return peersService.TrenutneUloge().Izdaje })
-	peersService.NaPromjenuUloga(func(u peers.Uloge) {
+	primateljPrognoze.postavi(pb, recorder, func() bool { return ulogecvora.Izdaje(peersService) })
+	ulogecvora.NaPromjenu(peersService, func(u ulogecvora.Uloge) {
 		if !u.Izdaje {
 			primateljPrognoze.nadoknadi()
 		}
@@ -179,19 +180,20 @@ func pokreniPrognozu(o ovisnostiPrognoze) *sql.DB {
 	arhivaURedu := uRedArhive(server, redArh)
 	if oborineUvoznik != nil {
 		pokreniSnijegNaTlu(syncCtx, snijegCvora{registar: database, arhiva: arhivaRO, oborine: oborineUvoznik,
-			posluzitelj: server, red: redArh, izdaje: func() bool { return peersService.TrenutneUloge().Izdaje },
+			posluzitelj: server, red: redArh, izdaje: func() bool { return ulogecvora.Izdaje(peersService) },
 			podaci: o.podaci, razmjenaArh: razmjenaArh})
 	}
+	uloge := func() ulogecvora.Uloge { return ulogecvora.Trenutne(peersService) }
 	krug := &satniKrug{
 		uvoznik: javniUvoznik, mreza: peersService, baza: database, prognoze: pb,
 		osvjezivac: osvjezivac, oborine: oborineUvoznik, kisomjeri: kisUvoznik, led: ledUvoznik,
 		posluzitelj: arhivaURedu, razmjenaArh: razmjenaArh, podaci: o.podaci, objavi: objaviIzdanje,
-		svjeza: novaSvjezaArhiva(database, oborineDB, o.podaci, peersService.TrenutneUloge, arhivaURedu, razmjenaArh),
+		svjeza: novaSvjezaArhiva(database, oborineDB, o.podaci, uloge, arhivaURedu, razmjenaArh),
 	}
-	server.SetSvjezaArhiva(stanjeSvjezeZa(database, o.arhivaPut, o.podaci, peersService.TrenutneUloge))
+	server.SetSvjezaArhiva(stanjeSvjezeZa(database, o.arhivaPut, o.podaci, uloge))
 	javniUvoznik.NakonPreuzimanja = krug.vrti
 	javniUvoznik.Nedovrseno = krug.bezIzdanja
-	tjednaCvora(syncCtx, server, peersService.TrenutneUloge, pb, arhivaRO, database, o.obrana, javniUvoznik.UTijeku, osvjezivac, objaviIzdanje)
+	tjednaCvora(syncCtx, server, uloge, pb, arhivaRO, database, o.obrana, javniUvoznik.UTijeku, osvjezivac, objaviIzdanje)
 	ukljuciModel(server, pripremaModela(peersService, arhivaRO, pb, javniUvoznik, osvjezivac, objaviIzdanje),
 		&urednikModela{pb: pb, arhiva: arhivaRO, ocitanja: ocitanjaRO, mreza: peersService, krug: javniUvoznik,
 			izdaj: izdajPrimijenjenim(osvjezivac, objaviIzdanje)})
@@ -205,7 +207,7 @@ func zadrziUlogeOdPrije(pb *sql.DB, peersService *peers.Service) {
 	var zadnje sql.NullInt64
 	_ = pb.QueryRow(`SELECT max(nastalo) FROM izdanja WHERE knjiga = ''`).Scan(&zadnje)
 	radio := zadnje.Valid && time.Since(time.Unix(zadnje.Int64, 0)) < 7*24*time.Hour
-	if err := peersService.PostaviUloge(context.Background(), peers.Uloge{Preuzima: radio, Izdaje: radio}); err != nil {
+	if err := ulogecvora.Postavi(context.Background(), peersService, ulogecvora.Uloge{Preuzima: radio, Izdaje: radio}); err != nil {
 		log.Printf("Uloge čvora nisu zapisane: %v", err)
 	}
 }
@@ -226,7 +228,7 @@ func kisaSlivova(osvjezivac *prognoza.Osvjezivac, arhivaRO, pb *sql.DB, peersSer
 		ziva := func() (map[string]prognoza.DnevniNiz, error) {
 			return prognoza.OborineOkoSada(ob.BezSnijega(), time.Now().Unix()/3600, 3, 3)
 		}
-		oborine, izdano, err := kisaZaStanje(ctx, pb, ziva, peersService.TrenutneUloge().Izdaje)
+		oborine, izdano, err := kisaZaStanje(ctx, pb, ziva, ulogecvora.Izdaje(peersService))
 		if err != nil {
 			return nil, nil, err
 		}
@@ -486,7 +488,7 @@ var (
 // ne tek iza zagrebačke ponoći.
 func pripremaModela(peersService *peers.Service, arhivaRO, pb *sql.DB, javniUvoznik *javnivodostaji.Uvoznik, osvjezivac *prognoza.Osvjezivac, objaviIzdanje func(context.Context, *prognoza.Ishod)) func(ctx context.Context, p *poslovi.Posao) error {
 	return func(ctx context.Context, p *poslovi.Posao) error {
-		if !peersService.TrenutneUloge().Izdaje {
+		if !ulogecvora.Izdaje(peersService) {
 			return fmt.Errorf("model nije pripremljen: ovo računalo ne izdaje prognozu, pa model prima razmjenom. Model se priprema na računalu kojemu je uključeno „Izdaje prognozu” (Administracija → Ovo računalo i mreža → Uloge ovog računala)")
 		}
 		zaboraviDnevneModele()

@@ -20,6 +20,7 @@ import (
 	"gocop/internal/ledger"
 	"gocop/internal/models"
 	"gocop/internal/peers"
+	"gocop/internal/razmjenarijecima"
 	"gocop/internal/repository"
 	"gocop/internal/sadrzaj"
 )
@@ -453,7 +454,7 @@ func (h *DBMaintHandler) zabranaNeprovjerenog(r *http.Request) string {
 func (h *DBMaintHandler) uveziCop(w http.ResponseWriter, r *http.Request, tmp string) {
 	rep, err := h.peers.UveziCop(r.Context(), tmp)
 	if err != nil {
-		redirectWith(w, r, "/administracija/baza", "error", velikimSlovom(err.Error()))
+		redirectWith(w, r, "/administracija/baza", "error", velikimSlovom(razmjenarijecima.Greska(err)))
 		return
 	}
 	poruka := fmt.Sprintf("Ugrađeno izdanje %d (%s) računala %s: %d %s u paketu, %d %s; sadržaja upisano %d, za dohvat %d.",

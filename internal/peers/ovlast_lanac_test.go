@@ -103,7 +103,7 @@ func TestOvlasteniPrimateljILanacPovjerenja(t *testing.T) {
 	if !slices.Equal(pogodjeni, []string{c.id}) {
 		t.Errorf("pogođeni opozivom ovlasti: %v", pogodjeni)
 	}
-	if mc := clan(t, a, c.id); mc == nil || mc.Valid || !strings.Contains(mc.Problem, "opozvan") {
+	if mc := clan(t, a, c.id); mc == nil || mc.Valid || mc.ZastoNevazi != peers.NevaziProvjera || !strings.Contains(mc.Uzrok.Error(), "opozvan") {
 		t.Errorf("C nakon opoziva ovlasti na A: %+v", mc)
 	}
 	if _, _, err := c.svc.SyncWith(ctx, a.id); err == nil {
