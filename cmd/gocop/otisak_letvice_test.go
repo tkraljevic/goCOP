@@ -174,7 +174,7 @@ func TestLetvicaNikadNeVidiUpis(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer baza.Close() //nolint:errcheck // baza je samo za čitanje
+	defer baza.Close()
 	k, err := korisnikIzBaze(baza, "glavniadmin")
 	if err != nil {
 		t.Fatal(err)
