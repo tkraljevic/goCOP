@@ -102,9 +102,15 @@ func TestPopisiVrhovaIDosegaSeSlazu(t *testing.T) {
 			}
 		}
 	}
-	for l := range DosegLanca {
-		if _, ima := UgadjanjeCvorova[l]; !ima {
-			t.Errorf("%s ima dulji doseg lanca, a nije karika s ugađanjem", l)
+	// Letva ugađanja ima težinu lanca samo dokle se lanac izdaje: iza toga
+	// prikaz ne bi imao što miješati.
+	for _, l := range UgadjanjeLetve {
+		doseg := max(zadaniDoseg, DosegLanca[l])
+		for h := doseg + 1; h <= DnevniDosezi*24; h++ {
+			if TezinaLanca(h) > 0 {
+				t.Errorf("%s ima težinu lanca %.2f u %d. satu, a lanac ide do %d.", l, TezinaLanca(h), h, doseg)
+				break
+			}
 		}
 	}
 }

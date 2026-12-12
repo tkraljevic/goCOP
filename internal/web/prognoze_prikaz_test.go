@@ -492,10 +492,10 @@ func TestUgadjanjeBezDnevnog(t *testing.T) {
 	}
 }
 
-// Stupac „Dnevni od”: na Dunavu ds do 96. sata (Budimpešta do 144.), na Dravi
+// Stupac „Dnevni od”: na Dunavu ds do 144. sata (Komárom do 96.), na Dravi
 // dan prijelaza.
 func TestDnevniOd(t *testing.T) {
-	if got := dnevniOd("vukovar"); got != "ds do 96. sata" {
+	if got := dnevniOd("vukovar"); got != "ds do 144. sata" {
 		t.Errorf("Vukovar: %q", got)
 	}
 	if got := dnevniOd("komarom"); got != "ds do 96. sata" {

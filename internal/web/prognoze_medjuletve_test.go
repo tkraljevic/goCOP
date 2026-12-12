@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"math"
+	"slices"
 	"testing"
 	"time"
 
@@ -57,8 +58,9 @@ func probaMedjuletve(t *testing.T) (ulazPrikaza, map[string]PregledLetve) {
 }
 
 // Međuletva uz kombinaciju uzima svoj satni lanac i dnevni dio iz susjeda
-// istom težinom kao susjedi s ugađanjem; iza 96. sata samo dio iz susjeda.
-// Oznaka je p, raspon dolazi iz susjeda, a protok iz krivulje letve.
+// istom težinom kao susjedi s ugađanjem; gdje njezin lanac stane (ovdje
+// iza 96. sata), samo dio iz susjeda. Oznaka je p, raspon dolazi iz
+// susjeda, a protok iz krivulje letve.
 func TestMedjuletvaIzSusjeda(t *testing.T) {
 	u, _ := probaMedjuletve(t)
 	n := prikazIzdanja(u)["srednja"]
@@ -68,6 +70,9 @@ func TestMedjuletvaIzSusjeda(t *testing.T) {
 	}
 	for _, h := range []int{6, 24, 72, 120} {
 		w := prognoza.TezinaLanca(h)
+		if h > 96 {
+			w = 0 // satni lanac Srednje ide do 96. sata
+		}
 		want := w*100 + (1-w)*dio(h)
 		if math.Abs(n.Cm[h].Vrijednost-want) > 1e-9 || n.Cm[h].Susjedi != 1-w {
 			t.Errorf("sat %d: %g (susjedi %g), želim %g (%g)", h, n.Cm[h].Vrijednost, n.Cm[h].Susjedi, want, 1-w)
@@ -197,5 +202,72 @@ func TestUgodjenULancu(t *testing.T) {
 	bez := (ulazPrikaza{nacin: models.PrognozaKombinacija, izdanoH: izdanoH}).nizLetve(l)
 	if bez.Cm[24].Vrijednost != 200 || bez.Cm[24].Dnevni != 0 || oznakaTocke(bez.Cm[24]).Tekst != "s" || bez.Cm[120].Ima {
 		t.Errorf("bez dnevnog: 24 h %+v, 120 h %+v", bez.Cm[24], bez.Cm[120])
+	}
+}
+
+// Satni lanac letve ugađanja miješa se s dnevnim modelom do 144. sata, ali
+// samo dokle lanac stvarno ide: iza njegova kraja ostaje dnevni model, a ne
+// zadnji sat lanca. Brojevi su izmišljeni.
+func TestUgadjanjeIza96Sata(t *testing.T) {
+	satni := func(kraj int) izvorSata {
+		satno := map[int64]PregledVrijednost{}
+		for h := 1; h <= kraj; h++ {
+			satno[int64(1000+h)] = PregledVrijednost{Vrijednost: 300, Dolje: 290, Gore: 310}
+		}
+		return satniIzvor(satno, 1000)
+	}
+	dnevni := func(h int) (tockaPrikaza, bool, bool) {
+		return tockaPrikaza{PregledVrijednost: PregledVrijednost{Vrijednost: 200, Dolje: 180, Gore: 220}, Ima: true, Dnevni: 1}, true, false
+	}
+	do144, do96 := ugodi(satni(144), dnevni), ugodi(satni(96), dnevni)
+	for _, h := range []int{24, 96, 120, 144} {
+		w := prognoza.TezinaLanca(h)
+		if want := w*300 + (1-w)*200; math.Abs(do144[h].Vrijednost-want) > 1e-9 || math.Abs(do144[h].Dnevni-(1-w)) > 1e-9 {
+			t.Errorf("lanac do 144. sata, %d. sat: %g (dnevni %g), želim %g (%g)", h, do144[h].Vrijednost, do144[h].Dnevni, want, 1-w)
+		}
+	}
+	if w := prognoza.TezinaLanca(120); w <= 0 {
+		t.Fatalf("težina lanca u 120. satu %g, želim više od nule", w)
+	}
+	if do96[120].Vrijednost != 200 || do96[120].Dnevni != 1 {
+		t.Errorf("lanac do 96. sata, 120. sat: %+v, želim samo dnevni model", do96[120])
+	}
+}
+
+// Doseg lanca imaju samo letve kojima ga prikaz koristi: karike s ugađanjem,
+// letve ugađanja i međuletve. Međuletva ima doseg kraćeg od svojih susjeda,
+// da uzdužni profil iza 96. sata nema grba: ni duži, ni kraći. Prenesena
+// letva (Bogojevo) ima sate koje imaju svi njezini izvori.
+func TestDosegMedjuletava(t *testing.T) {
+	var doseg func(l string) int
+	doseg = func(l string) int {
+		for _, p := range prognoza.PreneseneLetve {
+			if p.Letva == l {
+				d := prognoza.DnevniDosezi * 24
+				for _, iz := range p.Izvori {
+					d = min(d, doseg(iz))
+				}
+				return d
+			}
+		}
+		return max(96, prognoza.DosegLanca[l])
+	}
+	medju := map[string]bool{}
+	for _, s := range MedjuletveDunava {
+		medju[s.Letva] = true
+		if want := min(doseg(s.Uzvodna), doseg(s.Nizvodna)); doseg(s.Letva) != want {
+			t.Errorf("%s: doseg %d, a susjedi %s i %s traže %d", s.Letva, doseg(s.Letva), s.Uzvodna, s.Nizvodna, want)
+		}
+	}
+	for l := range prognoza.DosegLanca {
+		_, cvor := prognoza.UgadjanjeCvorova[l]
+		if !cvor && !slices.Contains(prognoza.UgadjanjeLetve, l) && !medju[l] {
+			t.Errorf("%s ima dulji doseg lanca, a prikaz ga ne koristi", l)
+		}
+	}
+	for _, l := range prognoza.UgadjanjeLetve {
+		if doseg(l) != prognoza.DnevniDosezi*24 {
+			t.Errorf("%s: doseg %d, želim do kraja prikaza", l, doseg(l))
+		}
 	}
 }
