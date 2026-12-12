@@ -64,7 +64,7 @@ func (t *Tablica) AddSubscription(ctx context.Context, r Subscription) (Subscrip
 	if err != nil {
 		return r, fmt.Errorf("upis pretplate: %w", err)
 	}
-	id, _ := res.LastInsertId()
+	id, _ := res.LastInsertId() // SQLite broj retka daje uvijek, a pravilo je već upisano
 	r.ID = int(id)
 	return r, nil
 }

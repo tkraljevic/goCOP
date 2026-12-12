@@ -56,7 +56,10 @@ func TestPretplataOgradjujeRazmjenu(t *testing.T) {
 	}
 
 	// pretplata se miče, kanal briše, pa opet vraća
-	rules, _ := pretplateNa(laptop).ListSubscriptions(ctx)
+	rules, err := pretplateNa(laptop).ListSubscriptions(ctx)
+	if err != nil || len(rules) == 0 {
+		t.Fatalf("pretplate laptopa: %+v %v", rules, err)
+	}
 	if err := pretplateNa(laptop).RemoveSubscription(ctx, rules[0].ID); err != nil {
 		t.Fatal(err)
 	}

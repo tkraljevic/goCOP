@@ -265,7 +265,7 @@ func TestPretplataSeUpisujeStrogo(t *testing.T) {
 	if want := "Pretplata nije dodana: u polju „Od godine” piše „2025.”, a godina se upisuje s četiri znamenke i bez točke. Upiši npr. 2025 ili ostavi polje prazno za sve godine od početka."; fmt.Sprintf(porukaOdGodine, "2025.") != want {
 		t.Errorf("poruka o godini: %q", fmt.Sprintf(porukaOdGodine, "2025."))
 	}
-	if l, _ := s.h.pretplate().ListSubscriptions(t.Context()); len(l) != 0 {
+	if l, err := s.h.pretplate().ListSubscriptions(t.Context()); err != nil || len(l) != 0 {
 		t.Fatalf("krivo upisano pravilo je dodano: %+v", l)
 	}
 

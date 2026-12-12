@@ -97,7 +97,7 @@ func TestPretplataSeUpisujeSvedena(t *testing.T) {
 			t.Errorf("%s: pretplata je upisana ili poruka nije rečenica: %v", ime, err)
 		}
 	}
-	if l, _ := s.ListSubscriptions(ctxRub); len(l) != 0 {
+	if l, err := s.ListSubscriptions(ctxRub); err != nil || len(l) != 0 {
 		t.Fatalf("neispravne pretplate su u bazi: %+v", l)
 	}
 
@@ -131,7 +131,7 @@ func TestPretplataSeUpisujeSvedena(t *testing.T) {
 	if _, err := s.AddSubscription(ctxRub, Subscription{Kind: "ocitanja", SectorID: "P", DrziDana: 30}); err != nil {
 		t.Errorf("pravilo s drugim rokom: %v", err)
 	}
-	if l, _ := s.ListSubscriptions(ctxRub); len(l) != 3 {
+	if l, err := s.ListSubscriptions(ctxRub); err != nil || len(l) != 3 {
 		t.Errorf("pretplate nakon dvostrukog: %+v", l)
 	}
 	kvarUpisa(t, s.db, "INSERT", "subscriptions")

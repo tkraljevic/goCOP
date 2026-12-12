@@ -98,7 +98,7 @@ func (h *SubscriptionsHandler) ShowSubscriptions(w http.ResponseWriter, r *http.
 	if perms != nil && perms.IsGlobalAdmin { // administrator dolazi iz Administracije
 		data.ActiveNav = "admin"
 	}
-	data.Rules, _ = h.pravila(ctx)
+	data.Rules, _ = h.pravila(ctx) // bez pravila stranica pokaže prazan popis, kao i prije
 	data.PovijestMjeseci = repository.MjeseciPovijestiOcitanja()
 	if ch, err := h.kanaliStranice(r, data.PovijestMjeseci); err == nil {
 		data.Channels = ch
