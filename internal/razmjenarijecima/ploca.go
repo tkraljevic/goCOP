@@ -35,6 +35,9 @@ func Upozorenje(u peers.Upozorenje) string {
 	if r := upozorenjeRoka(u, time.Now()); r != "" {
 		return r
 	}
+	if r := upozorenjeKljucaISata(u); r != "" {
+		return r
+	}
 	switch u.Vrsta {
 	case peers.UpozorenjeDugoBezRazmjene:
 		return fmt.Sprintf("Ni s kim nije bilo uspješne razmjene od %s; provjeri mrežu i adrese čvorova.", u.Kad.Local().Format("02.01. 15:04"))
