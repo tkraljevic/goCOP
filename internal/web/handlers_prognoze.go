@@ -91,8 +91,9 @@ type PrognozeHandler struct {
 	tmplPosao    *template.Template
 	// tjedna je stanje tjedne pripreme lanca; nil dok ga program ne postavi
 	tjedna func() *StanjeTjedne
-	// cuvaniDani su dani označeni rukom (Ranija prognoza); nil bez glavne baze
-	cuvaniDani *repository.CuvaniDaniRepository
+	// cuvaniDani daje dane označene rukom (Ranija prognoza); nil ili nil
+	// repozitorij bez glavne baze
+	cuvaniDani func() *repository.CuvaniDaniRepository
 }
 
 // SetUsers daje izvozu sektore i osobe za zaglavlje i potpise.
