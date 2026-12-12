@@ -457,6 +457,6 @@ func (s *Service) zabiljeziObradu(ctx context.Context, z ZahtjevObnove) {
 // uspjela
 func (s *Service) javiObnovu(z ZahtjevObnove, cega string, err error) {
 	if _, vec := s.javljenaObnova.LoadOrStore(z.Potpis+"\x00"+cega, true); !vec {
-		log.Printf("razmjena: obnova %s računala %s na zahtjev od %s nije uspjela: %v", cega, z.NodeID, datumHR(z.Kad), err)
+		log.Printf("razmjena: obnova %s računala %s na zahtjev od %s nije uspjela: %v", cega, z.NodeID, s.datumDnevnika(z.Kad), err)
 	}
 }

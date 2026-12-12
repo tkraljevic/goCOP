@@ -319,6 +319,8 @@ type Service struct {
 
 	// protokolMreze je [sync] protokol (PostaviProtokol); nil je Protocol
 	protokolMreze atomic.Pointer[string]
+	// zonaDnevnika je zona datuma u dnevniku (PostaviZonuDnevnika); nil je UTC
+	zonaDnevnika atomic.Pointer[time.Location]
 
 	// WEB sync (priprema_weba.go): WEB sync na UDP utičnici programa, nil
 	// dok ga nema; pripreme u pozadini i pauze po paru; ograda WEB synca,
