@@ -90,7 +90,7 @@ func TestNoviModelAPI(t *testing.T) {
 	}
 	for adresa, vanjski := range map[string]bool{
 		"https://model.primjer.hr/v1": true, "http://localhost:11434/v1": false, "http://192.168.1.20:8000/v1": false,
-		"http://100.110.205.90:8000/v1": false, "http://8.8.8.8/v1": true,
+		"http://100.64.12.34:8000/v1": false, "http://8.8.8.8/v1": true,
 	} {
 		m, err := NoviModelAPI(PostavkeModela{Adresa: adresa, Model: "m", Naziv: "Gemma s adapterom"}, nil)
 		if err != nil || m.Vanjski() != vanjski || m.Naziv() != "Gemma s adapterom" {
