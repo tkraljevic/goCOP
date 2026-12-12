@@ -246,8 +246,8 @@ func due(p Peer, st SyncState, every time.Duration, now time.Time) bool {
 
 // syncPeers razmjenjuje s popisom čvorova istodobno, po četiri odjednom:
 // što je više dostupnih računala, to brže svi dobiju sve
-func (s *Service) syncPeers(ctx context.Context, list []Peer) map[string]string {
-	out := map[string]string{}
+func (s *Service) syncPeers(ctx context.Context, list []Peer) map[string]IshodRazmjene {
+	out := map[string]IshodRazmjene{}
 	if len(list) == 0 {
 		return out
 	}
@@ -264,13 +264,10 @@ func (s *Service) syncPeers(ctx context.Context, list []Peer) map[string]string 
 			mu.Lock()
 			defer mu.Unlock()
 			if err != nil {
-				out[p.NodeID] = "greška: " + err.Error()
+				out[p.NodeID] = IshodRazmjene{Greska: err}
 				return
 			}
-			out[p.NodeID] = fmt.Sprintf("primljeno %d, poslano %d", applied, sent)
-			if krugova > 1 {
-				out[p.NodeID] += fmt.Sprintf(" u %d %s", krugova, models.UzBrojHR(krugova, "razgovoru", "razgovora", "razgovora"))
-			}
+			out[p.NodeID] = IshodRazmjene{Primljeno: applied, Poslano: sent, Krugova: krugova}
 		}(p)
 	}
 	wg.Wait()
@@ -278,10 +275,10 @@ func (s *Service) syncPeers(ctx context.Context, list []Peer) map[string]string 
 }
 
 // SyncDue je krug automatske sinkronizacije: svi kojima je red
-func (s *Service) SyncDue(ctx context.Context) map[string]string {
+func (s *Service) SyncDue(ctx context.Context) map[string]IshodRazmjene {
 	list, err := s.ListPeers(ctx)
 	if err != nil {
-		return map[string]string{"*": err.Error()}
+		return map[string]IshodRazmjene{KljucSvih: {Greska: err}}
 	}
 	states, _ := s.syncStates(ctx)
 	now := time.Now().UTC()

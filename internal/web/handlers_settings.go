@@ -427,7 +427,7 @@ func (h *SettingsHandler) HandleSyncNow(w http.ResponseWriter, r *http.Request) 
 	defer cancel()
 
 	if nodeID == "" || nodeID == "all" {
-		writeJSON(w, map[string]any{"success": true, "results": rezultatiRazmjene(r, h.peers.SyncAll(ctx))})
+		writeJSON(w, map[string]any{"success": true, "results": rezultatiRazmjene(r, razmjenarijecima.IshodiRazmjene(h.peers.SyncAll(ctx)))})
 		return
 	}
 	applied, sent, err := h.peers.SyncWith(ctx, nodeID)
