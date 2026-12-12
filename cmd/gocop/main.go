@@ -36,6 +36,7 @@ import (
 	"gocop/internal/pomocnik"
 	"gocop/internal/posta"
 	"gocop/internal/potrosnja"
+	"gocop/internal/pravilocuvanja"
 	"gocop/internal/prognoza"
 	"gocop/internal/propisi"
 	"gocop/internal/repository"
@@ -1205,7 +1206,7 @@ func postaviPrimanjeUMrezu(s *peers.Service) {
 func postaviOgraduPrihvata(s *peers.Service) {
 	s.Accept(repository.KeepVersion)
 	s.PostaviStanjePrihvata(repository.StanjeOgradePovijesti)
-	s.PostaviPraviloPrihvata(s.PraviloOcitanja(repository.PraviloCuvanjaOcitanja))
+	s.PostaviPraviloPrihvata(pravilocuvanja.Novo(repository.PraviloCuvanjaOcitanja, repository.StanjeOgradePovijesti))
 	s.PripremiRupe(context.Background())
 }
 
