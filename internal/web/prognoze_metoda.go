@@ -156,7 +156,7 @@ func OpisMetode(udio int, izdaje string) []OdjeljakMetode {
 				"s — satni lanac;",
 				"s u drugoj boji — satni lanac, jer dnevnog modela u tom izdanju nema;",
 				"d — dnevni model;",
-				"ds — satni lanac i dnevni model zajedno (Komárom, Budimpešta, Batina, Aljmaš, Vukovar i Ilok do 96. sata);",
+				"ds — satni lanac i dnevni model zajedno (Komárom, Batina, Aljmaš, Vukovar i Ilok do 96. sata, Budimpešta do 144.);",
 				"p — iz susjednih letvi s dnevnim modelom, s rasponom procijenjenim iz susjeda; protok samo gdje letva ima krivulju (Novo Virje, Szentborbás, Vrbovka, Moslavina i Drávaszabolcs na Dravi, a na Dunavu mađarske letve od Esztergoma do Mohácsa te Siga, Petreš, Bogojevo, Dalj, Sotin i Mohovo)."),
 			tekstM("Svjetlije pisana vrijednost nije u provjeri bila bolja od pretpostavke da se ništa neće promijeniti; "+
 				"ondje je bolje vjerovati zadnjem mjerenju. Termin obojen bojom faze obrane doseže prag, a obrubljen "+
@@ -169,14 +169,14 @@ func OpisMetode(udio int, izdaje string) []OdjeljakMetode {
 			tekstM("Prognozi vrijedi vjerovati manje:"),
 			popisM(
 				"na Dravi od trećeg dana pri velikom valu, jer ga model podcjenjuje: dotok iz Slovenije ne znamo unaprijed; gledaj gornju granicu raspona;",
-				"na mađarskom Dunavu (Komárom, Budimpešta) pri valu: Wildungsmauer drži zadnje mjerenje, a kiša iz prognoze val samo djelomično nadoknadi;",
+				"na mađarskom Dunavu (Komárom, Budimpešta) kad gornji Dunav raste: prognoza porast podcjenjuje, najviše od 4. dana;",
 				"na Varaždinu, gdje razinu sat po sat vodi HE Varaždin;",
 				"pri vodi izvan svega što je arhiva vidjela, jer model tada produžuje zadnji pravac."),
 		),
 		odjeljakM("Ukratko o metodi",
 			tekstM("Prognoza "+izdaje+" je statistička, a ne hidraulička: ne rješava jednadžbe tečenja, nego iz dugih "+
 				"nizova mjerenja uči kako se val prenosi od letve do letve. Rade dva modela. Satni lanac iz "+
-				"uzvodnih letvi računa nizvodne, sat po sat do 96 sati. Dnevni model uči na dnevnim vodostajima "+
+				"uzvodnih letvi računa nizvodne, sat po sat do 96 sati (Budimpeštu do 144). Dnevni model uči na dnevnim vodostajima "+
 				"od 1901., uz kišu po međuslivovima, i daje dane do šestog."),
 			tekstM("Na Batini, Aljmašu, Vukovaru i Iloku do 96. sata rade oba modela zajedno, otprilike pola-pola, a "+
 				"dalje dnevni model. Na Komáromu i Budimpešti dnevni model s kišom ulazi u sam satni lanac, pa kišu "+
@@ -203,8 +203,8 @@ func OpisMetode(udio int, izdaje string) []OdjeljakMetode {
 				"Mohovo, Bezdan, Apatin i Bačka Palanka, a mađarske letve od Dunaföldvára do Mohácsa dio, to manji što su "+
 				"bliže Budimpešti."),
 			tekstM("Vrhovi lanca su naši. Dravu vodi naučeno ispuštanje hidroelektrana, Muru slovenska Gornja Radgona, "+
-				"a Wildungsmauer na Dunavu drži zadnje mjerenje; kišu gornjeg Dunava, Morave i Slovačke lanac "+
-				"dobiva na Komáromu i Budimpešti. Kišu koja tek pada daje prognoza Open-Meteo. Tuđe "+
+				"a Wildungsmauer na Dunavu naš dnevni model s kišom i snijegom gornjeg Dunava; bez kiše drži zadnje "+
+				"mjerenje. Kišu Morave i Slovačke lanac dobiva na Komáromu i Budimpešti. Kišu koja tek pada daje prognoza Open-Meteo. Tuđe "+
 				"prognoze u račun ne ulaze. Model ispuštanja ima režim obične i velike vode za sve tri elektrane "+
 				"i uči ga iz podataka."),
 		),
@@ -333,7 +333,9 @@ func OpisMetode(udio int, izdaje string) []OdjeljakMetode {
 			tekstM("Mura: vrh je slovenska Gornja Radgona (ARSO, protok svakih 10 minuta), iz koje se računaju "+
 				"Mursko Središće i Goričan, a Goričan nosi Muru u Botovo. Kad Murskog Središća nema, Goričan se "+
 				"računa izravno iz Gornje Radgone, a kad nema ni nje, drži zadnje mjerenje."),
-			tekstM("Dunav: Komárom se računa iz Nagybajcsa i Wildungsmauera, a Wildungsmauer drži zadnje mjerenje. "+
+			tekstM("Dunav: Komárom se računa iz Nagybajcsa i Wildungsmauera. Wildungsmauer od 12. 12. 2026. budućnost "+
+				"dobiva iz našeg dnevnog modela, koji računa iz Kienstocka, Achleitena i kiše i snijega nad gornjim "+
+				"Dunavom, Innom, Traunom i Ennsom; kad modela s kišom nema, drži zadnje mjerenje. "+
 				"Do 22. 10. 2026. Wildungsmauer je slijedio austrijsku, a Komárom mađarsku prognozu. Obje su "+
 				"izbačene iz lanca: pogrešku satne prognoze naših letvi na 96 sati mijenjale su za 0–3 cm."),
 		),
@@ -415,8 +417,9 @@ func OpisMetode(udio int, izdaje string) []OdjeljakMetode {
 			tekstM("Komárom i Budimpešta imaju ugađanje u samom lancu: njihova vrijednost unaprijed je dnevni model s "+
 				"kišom i satni lanac zajedno, pa letve nizvodno računaju iz nje i kišu dobivaju kroz lanac. Komárom "+
 				"dnevni model računa iz kiše nad gornjim Dunavom i Moravom, Budimpešta iz Komároma i kiše nad Váhom, "+
-				"Hronom i Ipeľom. Težina satnog lanca na Komáromu je kao na Batini, a na Budimpešti 0,8 do 72. sata; "+
-				"na obje do 96. sata pada na 0. Kiša kao ulaz u pojedinu vezu lanca nije pomogla, jer su susjedne "+
+				"Hronom i Ipeľom. Težina satnog lanca na Komáromu je kao na Batini i do 96. sata pada na 0. Na "+
+				"Budimpešti je 0,8 sve do 144. sata: ondje satni lanac i iza 96. sata prati vodu bolje od samog "+
+				"dnevnog modela, a na Komáromu bi ga dulji lanac pokvario. Kiša kao ulaz u pojedinu vezu lanca nije pomogla, jer su susjedne "+
 				"letve nekoliko sati jedna od druge, pa je voda već na uzvodnoj."),
 			tablicaM("Kiša u lancu: srednja pogreška u cm, lanac bez nje / s njom (1.881 izdanje 2024.–2026., model naučen do 2023., prave prognoze kiše)",
 				[]string{"", "72 h", "96 h", "96 h kad voda raste 30 cm i više"},
@@ -477,8 +480,8 @@ func OpisMetode(udio int, izdaje string) []OdjeljakMetode {
 				"uzima zbog kvara mjernog uređaja nije jutro. Peti i šesti dan daje dnevni model; letva bez njega uzima te dane od susjeda, a "+
 				"gdje nema ni toga, crta prestaje. Pragovi obrane ucrtaju se kad im se voda približi. Oko "+
 				"plave crte je svijetla ploha raspona, i za peti i šesti dan, ondje gdje ih daje dnevni model."),
-			tekstM("Profil Dunava kreće od Komároma. Nagybajcs i Wildungsmauer imaju samo satni lanac, koji vrh drži "+
-				"na zadnjem mjerenju, pa bi na profilu Komárom rastao sam; u tablici prognoza i dalje stoje."),
+			tekstM("Profil Dunava kreće od Komároma. Nagybajcs i Wildungsmauer na njemu nisu, ali "+
+				"u tablici prognoza i dalje stoje."),
 		),
 		detaljiM("Provjera i usporedbe",
 			tekstM("Svaki dio modela provjeren je na podacima koje pri učenju nije vidio. Dnevni model s kišom učen je "+
@@ -527,6 +530,7 @@ func OpisMetode(udio int, izdaje string) []OdjeljakMetode {
 		),
 		detaljiM("Što je novo",
 			popisM(
+				"12. 12. 2026. — Wildungsmauer, vrh satnog lanca Dunava, budućnost dobiva iz našeg dnevnog modela s kišom i snijegom gornjeg Dunava, pa Komárom i Budimpešta do 3. dana bolje prate i porast i opadanje; Budimpešta satni lanac i dnevni model zajedno pokazuje do 144. sata.",
 				"22. 11. 2026. — kiša ručnog kišomjera uz letvu (Borovik) upisuje se uz jutarnje očitanje letve i vrijedi za prethodni dan.",
 				"22. 11. 2026. — Vuka ima prognozu: Borovik, Bračevci, Vuka i Hrastin računaju se dnevnim modelom s kišom sliva P, a Bračevci, Vuka i Hrastin i iz uzvodnih letvi.",
 				"22. 11. 2026. — model prognoze mijenja se sa stranice Model prognoze, bez novog izdanja programa: za novu letvu, za letve Drave i Dunava i za njihov dnevni model.",
@@ -545,10 +549,11 @@ func OpisMetode(udio int, izdaje string) []OdjeljakMetode {
 }
 
 // dnevniOd je stupac „Dnevni od” tablice postaja: dan prijelaza pri visokoj
-// vodi, a na letvama s ugađanjem „ds do 96. sata”, jer ondje prijelaza nema.
+// vodi, a na letvama s ugađanjem „ds do 96. sata” (Budimpešta do 144.), jer
+// ondje prijelaza nema.
 func dnevniOd(kod string) string {
 	if prognoza.Ugadja(kod) {
-		return "ds do 96. sata"
+		return "ds do " + tekstBroja(max(96, prognoza.DosegLanca[kod])) + ". sata"
 	}
 	if d, ima := prognoza.DnevnaOdDanaLetve(kod); ima {
 		return tekstBroja(d) + ". dana"
