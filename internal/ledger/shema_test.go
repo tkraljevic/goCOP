@@ -160,8 +160,13 @@ func TestZapisNovijeShemeSeNeUredjuje(t *testing.T) {
 	if !errors.As(err, &ns) || !errors.Is(err, ErrNovijaShema) || ns.Shema != 3 || ns.Lokalna != SchemaVersion {
 		t.Fatalf("očekivana NovijaShemaError, dobiveno %v", err)
 	}
-	if !strings.HasSuffix(err.Error(), "— nadogradi goCOP prije uređivanja") {
-		t.Errorf("poruka ne kaže što učiniti: %q", err)
+	if !strings.HasSuffix(err.Error(), "— nadogradi program prije uređivanja") {
+		t.Errorf("bez imena aplikacije: %q", err)
+	}
+	rec.PostaviImeAplikacije("goCOP")
+	if _, err := rec.Record(ctx, db, "shema_a", "z-1", stariZapis{Naziv: "y"}); err == nil ||
+		!strings.HasSuffix(err.Error(), "— nadogradi goCOP prije uređivanja") {
+		t.Errorf("poruka ne kaže što učiniti: %v", err)
 	}
 	if _, err := rec.Archive(ctx, db, "shema_a", "z-1", stariZapis{}); !errors.Is(err, ErrNovijaShema) {
 		t.Errorf("ni arhivirati se ne smije: %v", err)
