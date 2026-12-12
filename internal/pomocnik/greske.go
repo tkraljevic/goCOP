@@ -38,6 +38,14 @@ func upitaZbog(uzrok error, oblik string, a ...any) error {
 	return &GreskaUpita{Poruka: fmt.Sprintf(oblik, a...), uzrok: uzrok}
 }
 
+// NemaPodataka je greška kad traženog podatka na ovom računalu nema: nije
+// upisan, nije preuzet ili se ne prati. To nije kvar, pa model dobiva poruku
+// kakva jest, uz uputu da poziv ne ponavlja. Prije je takva greška išla
+// modelu kao greška računala, bez razloga.
+func NemaPodataka(oblik string, a ...any) error {
+	return &GreskaUpita{Poruka: fmt.Sprintf(oblik, a...) + " Ne ponavljaj poziv; reci korisniku da toga sad nema."}
+}
+
 // greskaRacunala je greška koja nije do upita: baza, arhiva, mreža. Poruka
 // modelu kaže samo da poziv ne treba ponavljati. Izvorna greška (staza
 // datoteke, SQL) ide u dnevnik programa i zapis poziva, ne modelu, da je

@@ -1,0 +1,35 @@
+package razmjenarijecima
+
+import (
+	"testing"
+
+	"gocop/internal/peers"
+)
+
+// Rečenice o ključu mreže, opozvanim primateljima i satu prepisane su iz
+// peers i moraju ostati iste slovo po slovo
+func TestRecenicePloceOKljucuISatu(t *testing.T) {
+	for _, c := range []struct {
+		u    peers.Upozorenje
+		want string
+	}{
+		{peers.Upozorenje{Vrsta: peers.UpozorenjeBezKopijeKljuca},
+			"Kopija ključa mreže još nije spremljena. Ako ovo računalo propadne, nitko ne može obnoviti ovlasti za primanje i mreža se raspadne. Spremi šifriranu kopiju na hladni disk na stranici Ovo računalo i mreža, pod Mreža."},
+		{peers.Upozorenje{Vrsta: peers.UpozorenjeMaloPrimatelja},
+			"Ovlast za primanje ima 0 računala. Daj je još jednom računalu na drugom mjestu, da mreža radi i kad ovo računalo nije dostupno."},
+		{peers.Upozorenje{Vrsta: peers.UpozorenjeMaloPrimatelja, Broj: 1},
+			"Ovlast za primanje ima 1 računalo. Daj je još jednom računalu na drugom mjestu, da mreža radi i kad ovo računalo nije dostupno."},
+		{peers.Upozorenje{Vrsta: peers.UpozorenjeOpozvaniPrimateljem, Imena: []string{"laptop-baranja", "ured-vukovar"}},
+			"Članstvo ovih računala opozvalo je računalo s ovlašću za primanje, a njihova ovlast za primanje i dalje vrijedi: laptop-baranja, ured-vukovar. Ovlast oduzima samo računalo s ključem mreže: na stranici Ovo računalo i mreža, pod Mreža, klikni Oduzmi ovlast za primanje uz svako od njih."},
+		{peers.Upozorenje{Vrsta: peers.UpozorenjeSatOdstupa, Racunalo: "COP Osijek"},
+			"Sat računala COP Osijek ili ovog računala odstupa više od 5 minuta, pa njegove nove podatke ovo računalo prima sa zakašnjenjem. Provjeri sat na oba računala."},
+		{peers.Upozorenje{Vrsta: peers.UpozorenjeTekst, Tekst: "x"}, ""},
+	} {
+		if got := upozorenjeKljucaISata(c.u); got != c.want {
+			t.Errorf("%s:\n%q\nočekivano\n%q", c.u.Vrsta, got, c.want)
+		}
+		if c.want != "" && Upozorenje(c.u) != c.want {
+			t.Errorf("ploča za %s: %q", c.u.Vrsta, Upozorenje(c.u))
+		}
+	}
+}

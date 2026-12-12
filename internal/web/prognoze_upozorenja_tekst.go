@@ -4,6 +4,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"gocop/internal/prognoza"
 )
 
 // Rečenice upozorenja koje dežurni čita u žurbi. Izdavač opis zapisuje šiframa
@@ -17,7 +19,9 @@ const (
 	// uvodZadnjihMjerenja: iza njega izdavač piše kad su ulazi i letva
 	// zadnji put izmjereni (prognoza.zadnjaMjerenja); starija izdanja ga nemaju.
 	uvodZadnjihMjerenja = "; zadnje mjerenje: "
-	opisVrhaBezDnevne   = "nema budućnosti vrha ("
+	// opisVrhaStari je napomena o vrhu bez dnevnog modela u izdanjima do
+	// 12. 12. 2026.; novija pišu prognoza.OpisVrhaBezDnevnog ili OpisVrhaBezKise.
+	opisVrhaStari = "nema budućnosti vrha ("
 
 	// bezSatne je što znači „drži se zadnje mjerenje”: sama letva tada nema satnu
 	// prognozu, a zadnje mjerenje je samo pretpostavka za letve koje je čitaju.
@@ -94,10 +98,13 @@ func (p pisacUpozorenja) izRezerve(uzeti, glavni []string) string {
 	return nabrojiIli(p.imenaUlaza(ispali)) + " nema svježih mjerenja, pa se računa " + iz
 }
 
-// stoVrha piše vrh lanca kojem dnevni model nije dao prognozu.
+// stoVrha piše vrh lanca kojem dnevni model nije dao prognozu, i zašto.
 func (p pisacUpozorenja) stoVrha(opis string) string {
-	if strings.HasPrefix(opis, opisVrhaBezDnevne) {
-		return "prva je letva u lancu, a dnevni model za nju nije dao prognozu. " + bezSatne
+	switch {
+	case strings.HasPrefix(opis, prognoza.OpisVrhaBezKise):
+		return "nema prognoze kiše, pa se drži zadnje mjerenje. " + bezSatne
+	case strings.HasPrefix(opis, prognoza.OpisVrhaBezDnevnog), strings.HasPrefix(opis, opisVrhaStari):
+		return "dnevni model nije dao prognozu, pa se drži zadnje mjerenje. " + bezSatne
 	}
 	return "prva je letva u lancu: " + p.imena(opis)
 }

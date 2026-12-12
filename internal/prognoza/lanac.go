@@ -243,15 +243,18 @@ var Tokovi = []struct {
 		// lanca, ali samo zato što se nije pogledalo iznad nje: Mohács je 22 km
 		// uzvodno, a Esztergom 294. Zbroj kašnjenja od Esztergoma do Batine je
 		// 45–66 sati, i to nasljeđuje cijeli krak nizvodno.
-		// Vrh je Wildungsmauer i drži zadnje mjerenje: lanac ne čita ni
-		// mađarsku prognozu Komároma ni austrijsku Wildungsmauera (noel.gv.at),
+		// Vrh je Wildungsmauer. Budućnost mu od 12. 12. 2026. daje naš dnevni
+		// model s kišom (VrhoviIzDnevnog), a bez njega drži zadnje mjerenje.
+		// Lanac ne čita ni mađarsku prognozu Komároma ni austrijsku
+		// Wildungsmauera (noel.gv.at),
 		// jer naše letve unutar 96 sati gotovo ne mijenjaju (Odluke (22. 10.
 		// 2026.)).
 		// Austrijski Dunav iznad njega niz je akumulacija kroz koje val
 		// prolazi brzo (Achleiten → Kienstock → Wildungsmauer 2–5, 2–4 i
 		// 6–7 h). Uzvodnije karike nisu dodane dok je vrh slijedio
-		// austrijsku prognozu, jer je ona taj put već nosila; koliko bi dale
-		// vrhu koji drži zadnje mjerenje, nije mjereno. Između Wildungsmauera
+		// austrijsku prognozu, jer je ona taj put već nosila. Uz budućnost
+		// vrha iz dnevnog modela Hofkirchen i Passau ne dodaju ništa
+		// (mjereno 12. 12. 2026.). Između Wildungsmauera
 		// i Nagybajcsa ulaze Morava i Gabčíkovo, koje karika nosi u rasapu
 		// (14–20 cm; namješteno do rujna 2024.: r 0,76–0,89, kašnjenje
 		// 6–7 h); Angern na Moravi

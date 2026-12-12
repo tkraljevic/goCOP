@@ -8,6 +8,7 @@ import (
 	"gocop/internal/models"
 	"gocop/internal/peers"
 	"gocop/internal/razmjena"
+	"gocop/internal/ulogecvora"
 )
 
 // Zaključava znanje koje čvor javlja u granici i u pozdravu WEB synca kad
@@ -29,12 +30,15 @@ func TestUlogeIKartaPrijenosaUZnanjuStalne(t *testing.T) {
 			}
 		}
 	}
-	// jedino mjesto postave uloga; kad tip Uloge izađe iz peers (N05-PR33),
-	// mijenja se samo ovaj poziv, a očekivani nizovi ostaju isti
+	// jedino mjesto postave uloga; od N05-PR33 uloge prijavi i postavi
+	// goCOP (ulogecvora), a očekivani nizovi ostaju isti
 	uloge := func(s *peers.Service) {
 		t.Helper()
 		s.ZadajMogucnosti(razmjena.OznakaRazmjena)
-		if err := s.PostaviUloge(ctxRub, peers.Uloge{Izdaje: true, Preuzima: true}); err != nil {
+		if err := ulogecvora.Prijavi(s); err != nil {
+			t.Fatal(err)
+		}
+		if err := ulogecvora.Postavi(ctxRub, s, ulogecvora.Uloge{Izdaje: true, Preuzima: true}); err != nil {
 			t.Fatal(err)
 		}
 	}
