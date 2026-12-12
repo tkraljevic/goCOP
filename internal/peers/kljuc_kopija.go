@@ -26,7 +26,6 @@ import (
 
 	"golang.org/x/crypto/scrypt"
 
-	"gocop/internal/models"
 	"gocop/internal/razmjena"
 )
 
@@ -209,20 +208,20 @@ func (k kopijaKljuca) dijelovi() (sol, nonce, sifrirano []byte, err error) {
 	return sol, nonce, sifrirano, err
 }
 
-// upozorenjaKljucaMreze su rečenice za pločicu računala s ključem mreže:
+// upozorenjaKljucaMreze su upozorenja za pločicu računala s ključem mreže:
 // kopija ključa još nije spremljena, a ovlast za primanje imaju manje od
 // dva računala. Bez toga gubitak ovog računala raspada mrežu.
-func (s *Service) upozorenjaKljucaMreze(ctx context.Context) []string {
+func (s *Service) upozorenjaKljucaMreze(ctx context.Context) []Upozorenje {
 	n := s.NetworkInfo()
 	if n == nil || !n.DrziKljuc {
 		return nil
 	}
-	var out []string
+	var out []Upozorenje
 	if s.KopijaKljucaKad(ctx) == nil {
-		out = append(out, "Kopija ključa mreže još nije spremljena. Ako ovo računalo propadne, nitko ne može obnoviti ovlasti za primanje i mreža se raspadne. Spremi šifriranu kopiju na hladni disk na stranici Ovo računalo i mreža, pod Mreža.")
+		out = append(out, Upozorenje{Vrsta: UpozorenjeBezKopijeKljuca})
 	}
 	if b := s.brojPrimatelja(ctx); b < 2 {
-		out = append(out, fmt.Sprintf("Ovlast za primanje ima %d %s. Daj je još jednom računalu na drugom mjestu, da mreža radi i kad ovo računalo nije dostupno.", b, models.UzBrojHR(b, "računalo", "računala", "računala")))
+		out = append(out, Upozorenje{Vrsta: UpozorenjeMaloPrimatelja, Broj: b})
 	}
 	return out
 }

@@ -35,6 +35,9 @@ func Upozorenje(u peers.Upozorenje) string {
 	if r := upozorenjeRoka(u, time.Now()); r != "" {
 		return r
 	}
+	if r := upozorenjeKljucaISata(u); r != "" {
+		return r
+	}
 	if pisi, ok := upozorenjaSPodacima[u.Vrsta]; ok {
 		return pisi(u)
 	}

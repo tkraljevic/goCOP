@@ -35,6 +35,16 @@ const (
 	// (Racunalo, Do rok)
 	UpozorenjeOvlastObnovljena         VrstaUpozorenja = "ovlast_obnovljena"
 	UpozorenjeOvlastRacunalaObnovljena VrstaUpozorenja = "ovlast_racunala_obnovljena"
+	// ključ mreže na računalu koje ga drži: kopija još nije spremljena, i
+	// premalo drugih računala s ovlašću za primanje (Broj)
+	UpozorenjeBezKopijeKljuca VrstaUpozorenja = "bez_kopije_kljuca"
+	UpozorenjeMaloPrimatelja  VrstaUpozorenja = "malo_primatelja"
+	// računala (Imena) kojima je članstvo opozvao primatelj, a ovlast za
+	// primanje im još vrijedi
+	UpozorenjeOpozvaniPrimateljem VrstaUpozorenja = "opozvani_primateljem"
+	// sat računala (Racunalo) ili ovog računala odstupa više od
+	// ledger.NajviseUnaprijed
+	UpozorenjeSatOdstupa VrstaUpozorenja = "sat_odstupa"
 	// UpozorenjeTekst je gotova rečenica (Tekst), dok i ostali izvori
 	// upozorenja ne postanu podatak
 	UpozorenjeTekst VrstaUpozorenja = "tekst"
@@ -59,13 +69,4 @@ type Upozorenje struct {
 type RokRacunala struct {
 	Ime string
 	Do  time.Time
-}
-
-// kaoTekst su gotove rečenice kao upozorenja vrste UpozorenjeTekst
-func kaoTekst(recenice []string) []Upozorenje {
-	var out []Upozorenje
-	for _, r := range recenice {
-		out = append(out, Upozorenje{Vrsta: UpozorenjeTekst, Tekst: r})
-	}
-	return out
 }

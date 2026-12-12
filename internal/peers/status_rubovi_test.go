@@ -90,18 +90,6 @@ func imaUpozorenje(svi []Upozorenje, u Upozorenje) bool {
 	return slices.ContainsFunc(svi, func(x Upozorenje) bool { return reflect.DeepEqual(x, u) })
 }
 
-// tekstoviPloce su gotove rečenice ploče (UpozorenjeTekst), za izvore
-// koji još nisu podatak
-func tekstoviPloce(svi []Upozorenje) []string {
-	var out []string
-	for _, u := range svi {
-		if u.Vrsta == UpozorenjeTekst {
-			out = append(out, u.Tekst)
-		}
-	}
-	return out
-}
-
 // Adresa koju je ovaj čvor naučio stoji na ploči uz čvor i vrijedi kao
 // poznata adresa: čvor bez adrese u zapisu koji ima naučenu adresu nema
 // upozorenje da ga ovaj čvor ne može nazvati.

@@ -445,10 +445,10 @@ func (s *Service) Status(ctx context.Context, lan bool) (*Status, error) {
 	}
 
 	st.Upozorenja = append(s.alerts(st, every, now), s.upozorenjeNeispravnih()...)
-	st.Upozorenja = append(st.Upozorenja, kaoTekst(s.upozorenjaSata(st, now))...)
+	st.Upozorenja = append(st.Upozorenja, s.upozorenjaSata(st, now)...)
 	st.Upozorenja = append(st.Upozorenja, s.upozorenjaRokova(ctx, clanovi)...)
-	st.Upozorenja = append(st.Upozorenja, kaoTekst(s.upozorenjaKljucaMreze(ctx))...)
-	st.Upozorenja = append(st.Upozorenja, kaoTekst(s.upozorenjaOpozivaPrimatelja(ctx))...)
+	st.Upozorenja = append(st.Upozorenja, s.upozorenjaKljucaMreze(ctx)...)
+	st.Upozorenja = append(st.Upozorenja, s.upozorenjaOpozivaPrimatelja(ctx)...)
 	return st, nil
 }
 

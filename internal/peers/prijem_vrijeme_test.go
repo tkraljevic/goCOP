@@ -55,11 +55,11 @@ func TestKasneVerzijeJednimRetkomPoAutoru(t *testing.T) {
 
 	st := &Status{Peers: []PeerStatus{{Peer: Peer{NodeID: "cop-osijek", Name: "COP Osijek"}}, {Peer: Peer{NodeID: "laptop-baranja"}}}}
 	u := s.upozorenjaSata(st, time.Now())
-	if len(u) != 1 || !strings.HasPrefix(u[0], "Sat računala COP Osijek ili ovog računala odstupa više od 5 minuta") {
+	if len(u) != 1 || u[0].Vrsta != UpozorenjeSatOdstupa || u[0].Racunalo != "COP Osijek" {
 		t.Errorf("ploča: %+v", u)
 	}
 	if u := s.upozorenjaSata(st, time.Now().Add(satOdstupaDo+time.Minute)); len(u) != 0 {
-		t.Errorf("ploča nakon %v: %q", satOdstupaDo, u)
+		t.Errorf("ploča nakon %v: %+v", satOdstupaDo, u)
 	}
 }
 
