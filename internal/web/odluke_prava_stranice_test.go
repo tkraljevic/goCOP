@@ -15,8 +15,8 @@ import (
 
 	"gocop/internal/arhiva"
 	"gocop/internal/models"
-	"gocop/internal/peers"
 	"gocop/internal/poslovi"
+	"gocop/internal/pretplate"
 )
 
 // Odluke (30. 10. 2026.), 5: na stranici unosa u arhivu izdanja, ulaganje i
@@ -109,7 +109,7 @@ func TestKarticaLetveNudiUnosUArhivu(t *testing.T) {
 // stranicu bez obrazaca i jednu rečenicu zašto.
 func TestPretplateBezObrazacaZaOstale(t *testing.T) {
 	s := novaStranicaPretplata(t)
-	if _, err := s.h.peers.AddSubscription(t.Context(), peers.Subscription{Kind: "prijave", AreaID: 16}); err != nil {
+	if _, err := s.h.peers.AddSubscription(t.Context(), pretplate.Subscription{Kind: "prijave", AreaID: 16}); err != nil {
 		t.Fatal(err)
 	}
 	obrasci := []string{`action="/pretplate/dodaj"`, "Nova pretplata"}

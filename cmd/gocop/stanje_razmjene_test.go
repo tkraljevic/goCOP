@@ -13,6 +13,7 @@ import (
 	"gocop/internal/disk"
 	"gocop/internal/ledger"
 	"gocop/internal/peers"
+	"gocop/internal/pretplate"
 	"gocop/internal/prognoza"
 	"gocop/internal/sadrzaj"
 	"gocop/internal/web"
@@ -182,7 +183,7 @@ func TestStanjeRazmjeneJosPrimaSamoZaPraceno(t *testing.T) {
 	if j := josPrima(); j["laptop-ana"] || !j["cop-ured"] {
 		t.Errorf("bez pretplata: %v", j)
 	}
-	if _, err := mreza.AddSubscription(ctx, peers.Subscription{Kind: "ocitanja", AreaID: 3}); err != nil {
+	if _, err := mreza.AddSubscription(ctx, pretplate.Subscription{Kind: "ocitanja", AreaID: 3}); err != nil {
 		t.Fatal(err)
 	}
 	if j := josPrima(); !j["laptop-ana"] || !j["cop-ured"] {
