@@ -241,22 +241,23 @@ func TestObnovaSamoUzUspjesnuRazmjenu(t *testing.T) {
 func TestUpozorenjaRokova(t *testing.T) {
 	sada := time.Now()
 	for _, c := range []struct {
-		r    *Rok
-		ima  string
-		tekt func(*Rok) string
+		r     *Rok
+		vrsta VrstaUpozorenja // "" = bez upozorenja
+		uz    func(*Rok) *Upozorenje
 	}{
 		{nil, "", clanstvoBezKljuca},
 		{&Rok{Do: sada.Add(100 * dan), Stanje: RokVrijedi}, "", clanstvoBezKljuca},
-		{&Rok{Do: sada.Add(5 * dan), Stanje: RokIstjece}, "ističe", clanstvoBezKljuca},
-		{&Rok{Do: sada.Add(-5 * dan), Stanje: RokPricuva}, "Razmjena radi još do", clanstvoBezKljuca},
-		{&Rok{Do: sada.Add(-40 * dan), Stanje: RokIsteklo}, "pričuva je prošla", clanstvoBezKljuca},
-		{nil, "", tekstVlastiteOvlasti},
-		{&Rok{Do: sada.Add(5 * dan), Stanje: RokIstjece}, "Ovlast ovog računala za primanje ističe", tekstVlastiteOvlasti},
-		{&Rok{Do: sada.Add(-5 * dan), Stanje: RokIsteklo}, "istekla je", tekstVlastiteOvlasti},
-		{&Rok{Do: sada.Add(100 * dan), Stanje: RokVrijedi}, "", tekstVlastiteOvlasti},
+		{&Rok{Do: sada.Add(5 * dan), Stanje: RokIstjece}, UpozorenjeClanstvoIstjece, clanstvoBezKljuca},
+		{&Rok{Do: sada.Add(-5 * dan), Stanje: RokPricuva}, UpozorenjeClanstvoUPricuvi, clanstvoBezKljuca},
+		{&Rok{Do: sada.Add(-40 * dan), Stanje: RokIsteklo}, UpozorenjeClanstvoIsteklo, clanstvoBezKljuca},
+		{nil, "", upozorenjeOvlasti},
+		{&Rok{Do: sada.Add(5 * dan), Stanje: RokIstjece}, UpozorenjeOvlastIstjece, upozorenjeOvlasti},
+		{&Rok{Do: sada.Add(-5 * dan), Stanje: RokIsteklo}, UpozorenjeOvlastIstekla, upozorenjeOvlasti},
+		{&Rok{Do: sada.Add(100 * dan), Stanje: RokVrijedi}, "", upozorenjeOvlasti},
 	} {
-		if got := c.tekt(c.r); (c.ima == "") != (got == "") || !strings.Contains(got, c.ima) {
-			t.Errorf("%+v: %q", c.r, got)
+		got := c.uz(c.r)
+		if (c.vrsta == "") != (got == nil) || got != nil && (got.Vrsta != c.vrsta || !got.Do.Equal(c.r.Do)) {
+			t.Errorf("%+v: %+v", c.r, got)
 		}
 	}
 
@@ -269,20 +270,39 @@ func TestUpozorenjaRokova(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	u := strings.Join(a.upozorenjaRokova(ctxRub, clanovi), "\n")
-	if !strings.Contains(u, "Članstvo ističe za manje od 30 dana: laptop-baranja (") || !strings.Contains(u, "do kraja pričuve: laptop-vinkovci (do ") || strings.Contains(u, "laptop-ilok") || strings.Contains(u, "cop-osijek") {
-		t.Errorf("pločica osnivača:\n%s", u)
+	u := a.upozorenjaRokova(ctxRub, clanovi)
+	if len(u) != 2 || u[0].Vrsta != UpozorenjeClanoviIstjecu || u[1].Vrsta != UpozorenjeClanoviUPricuvi ||
+		imenaRacunala(u[0].Racunala) != "laptop-baranja" || imenaRacunala(u[1].Racunala) != "laptop-vinkovci" {
+		t.Errorf("pločica osnivača: %+v", u)
 	}
-	if u := b.upozorenjaRokova(ctxRub, clanovi); len(u) != 1 || !strings.Contains(u[0], "Članstvo ovog računala u mreži ističe") {
-		t.Errorf("pločica člana vidi samo sebe: %q", u)
+	if u := b.upozorenjaRokova(ctxRub, clanovi); len(u) != 1 || u[0].Vrsta != UpozorenjeClanstvoIstjece {
+		t.Errorf("pločica člana vidi samo sebe: %+v", u)
 	}
 	if clanstvo, _ := d.VlastitiRokovi(ctxRub); clanstvo == nil || clanstvo.Stanje != RokIsteklo {
 		t.Errorf("rok nakon pričuve: %+v", clanstvo)
 	}
 }
 
-// clanstvoBezKljuca je rečenica o članstvu računala koje nema ključ mreže
-func clanstvoBezKljuca(r *Rok) string { return tekstVlastitogClanstva(r, false) }
+// clanstvoBezKljuca je upozorenje o članstvu računala koje nema ključ mreže
+func clanstvoBezKljuca(r *Rok) *Upozorenje { return upozorenjeClanstva(r, false) }
+
+// vrsteUpozorenja su vrste upozorenja, istim redom
+func vrsteUpozorenja(u []Upozorenje) []VrstaUpozorenja {
+	var out []VrstaUpozorenja
+	for _, x := range u {
+		out = append(out, x.Vrsta)
+	}
+	return out
+}
+
+// imenaRacunala su imena računala s rokom, odvojena zarezom
+func imenaRacunala(r []RokRacunala) string {
+	var imena []string
+	for _, x := range r {
+		imena = append(imena, x.Ime)
+	}
+	return strings.Join(imena, ", ")
+}
 
 // Računalo s ključem mreže s isteklim članstvom obnavlja se gumbom i prima
 // druge, pa mu pločica, popis članova i e-pošta ne kažu da ga treba ponovno
@@ -290,22 +310,21 @@ func clanstvoBezKljuca(r *Rok) string { return tekstVlastitogClanstva(r, false) 
 func TestTekstClanstvaSKljucem(t *testing.T) {
 	sada := time.Now()
 	for _, c := range []struct {
-		stanje    string
-		do        time.Time
-		kljuc     bool
-		ima, nema string
+		stanje string
+		do     time.Time
+		kljuc  bool
+		vrsta  VrstaUpozorenja // "" = bez upozorenja
 	}{
-		{RokPricuva, sada.Add(-5 * dan), false, "treba ponovno primiti", "drži ključ mreže"},
-		{RokPricuva, sada.Add(-5 * dan), true, "klikni Obnovi članstvo", "ponovno primiti"},
-		{RokPricuva, sada.Add(-5 * dan), true, "Razmjena s drugim računalima radi još do", "ne prima druga računala"},
-		{RokIsteklo, sada.Add(-40 * dan), false, "treba ponovno primiti", "drži ključ mreže"},
-		{RokIsteklo, sada.Add(-40 * dan), true, "klikni Obnovi članstvo", "ponovno primiti"},
-		{RokIsteklo, sada.Add(-40 * dan), true, "i dalje može primati", "uparite"},
-		{RokIstjece, sada.Add(5 * dan), true, "Obnova se traži sama", "ponovno primiti"},
+		{RokPricuva, sada.Add(-5 * dan), false, UpozorenjeClanstvoUPricuvi},
+		{RokPricuva, sada.Add(-5 * dan), true, UpozorenjeClanstvoKljucaUPricuvi},
+		{RokIsteklo, sada.Add(-40 * dan), false, UpozorenjeClanstvoIsteklo},
+		{RokIsteklo, sada.Add(-40 * dan), true, UpozorenjeClanstvoKljucaIsteklo},
+		{RokIstjece, sada.Add(5 * dan), true, UpozorenjeClanstvoIstjece},
+		{RokVrijedi, sada.Add(100 * dan), true, ""},
 	} {
-		got := tekstVlastitogClanstva(&Rok{Do: c.do, Stanje: c.stanje}, c.kljuc)
-		if !strings.Contains(got, c.ima) || strings.Contains(got, c.nema) {
-			t.Errorf("%s, ključ %v: %q", c.stanje, c.kljuc, got)
+		got := upozorenjeClanstva(&Rok{Do: c.do, Stanje: c.stanje}, c.kljuc)
+		if (c.vrsta == "") != (got == nil) || got != nil && got.Vrsta != c.vrsta {
+			t.Errorf("%s, ključ %v: %+v", c.stanje, c.kljuc, got)
 		}
 	}
 
@@ -323,8 +342,8 @@ func TestTekstClanstvaSKljucem(t *testing.T) {
 	if err := a.saveMembership(ctxRub, pricuva); err != nil {
 		t.Fatal(err)
 	}
-	if u := strings.Join(a.upozorenjaRokova(ctxRub, nil), "\n"); strings.Contains(u, "ponovno primiti") || !strings.Contains(u, "klikni Obnovi članstvo") {
-		t.Errorf("pločica računala s ključem u pričuvi:\n%s", u)
+	if u := vrsteUpozorenja(a.upozorenjaRokova(ctxRub, nil)); !slices.Equal(u, []VrstaUpozorenja{UpozorenjeClanstvoKljucaUPricuvi}) {
+		t.Errorf("pločica računala s ključem u pričuvi: %v", u)
 	}
 	obavijesti := a.ObavijestiRoka(ctxRub)
 	if !slices.ContainsFunc(obavijesti, func(o ObavijestRoka) bool { return o.SKljucem && o.Racunalo == a.node.ID }) {
