@@ -49,8 +49,19 @@ type CuvanjeDana struct {
 	Smije    bool // smije označiti i maknuti oznaku
 }
 
-// SetCuvaniDani daje stranici oznake dana iz glavne baze
-func (h *PrognozeHandler) SetCuvaniDani(r *repository.CuvaniDaniRepository) { h.cuvaniDani = r }
+// SetCuvaniDani daje stranici oznake dana iz glavne baze. Baza se traži
+// tek uz zahtjev: poslužitelj je dobiva (SetDatabase) nakon što složi rute.
+func (h *PrognozeHandler) SetCuvaniDani(f func() *repository.CuvaniDaniRepository) {
+	h.cuvaniDani = f
+}
+
+// oznakeDana su oznake dana u glavnoj bazi; nil bez nje
+func (h *PrognozeHandler) oznakeDana() *repository.CuvaniDaniRepository {
+	if h.cuvaniDani == nil {
+		return nil
+	}
+	return h.cuvaniDani()
+}
 
 // cuvaniDani su oznake dana u glavnoj bazi; nil bez nje
 func (s *Server) cuvaniDani() *repository.CuvaniDaniRepository {
@@ -136,11 +147,12 @@ func natragNaIzdanje(dan string, sat int, dodatak string) string {
 
 // cuvanjeDana slaže redak dana uz nađeno izdanje i popis označenih dana
 func (h *PrognozeHandler) cuvanjeDana(r *http.Request, ranije RanijiIzvoz, perms *models.UserPermissions) CuvanjeDana {
-	if h.cuvaniDani == nil {
+	oznake := h.oznakeDana()
+	if oznake == nil {
 		return CuvanjeDana{}
 	}
 	out := CuvanjeDana{Smije: perms.SmijeGeneriratiPrognozu()}
-	popis, err := h.cuvaniDani.Popis(r.Context())
+	popis, err := oznake.Popis(r.Context())
 	if err != nil {
 		log.Printf("dani označeni rukom: %v", err)
 	}
@@ -150,12 +162,12 @@ func (h *PrognozeHandler) cuvanjeDana(r *http.Request, ranije RanijiIzvoz, perms
 	if ranije.URL == "" {
 		return out
 	}
-	out.Redak = h.redakDana(r.Context(), ranije, out.Smije, r.URL.Query().Get("razlog") == "1")
+	out.Redak = h.redakDana(r.Context(), oznake, ranije, out.Smije, r.URL.Query().Get("razlog") == "1")
 	return out
 }
 
 // redakDana je redak dana traženog izdanja; nil kad se stanje ne da pročitati
-func (h *PrognozeHandler) redakDana(ctx context.Context, ranije RanijiIzvoz, smije, upis bool) *RedakDana {
+func (h *PrognozeHandler) redakDana(ctx context.Context, oznake *repository.CuvaniDaniRepository, ranije RanijiIzvoz, smije, upis bool) *RedakDana {
 	c := h.citacBaze()
 	if c == nil {
 		return nil
@@ -165,7 +177,7 @@ func (h *PrognozeHandler) redakDana(ctx context.Context, ranije RanijiIzvoz, smi
 		log.Printf("stanje dana %s: %v", ranije.Dan, err)
 		return nil
 	}
-	o, err := h.cuvaniDani.Dan(ctx, ranije.Dan)
+	o, err := oznake.Dan(ctx, ranije.Dan)
 	if err != nil {
 		log.Printf("oznaka dana %s: %v", ranije.Dan, err)
 		return nil
@@ -198,7 +210,8 @@ func povratakIzObrasca(r *http.Request, dodatak string) string {
 
 // CuvajDan označi dan da njegova izdanja ostanu sva i nakon 90 dana
 func (h *PrognozeHandler) CuvajDan(w http.ResponseWriter, r *http.Request) {
-	if h.cuvaniDani == nil {
+	oznake := h.oznakeDana()
+	if oznake == nil {
 		redirectWith(w, r, "/prognoze/postavke#ranije", "error", "Dan nije označen: na ovom računalu nema baze za oznake.")
 		return
 	}
@@ -207,7 +220,7 @@ func (h *PrognozeHandler) CuvajDan(w http.ResponseWriter, r *http.Request) {
 	if u != nil {
 		d.Oznacio, d.OznacioID = u.FullName, u.ID.String()
 	}
-	if err := h.cuvaniDani.Oznaci(r.Context(), &d); err != nil {
+	if err := oznake.Oznaci(r.Context(), &d); err != nil {
 		redirectWith(w, r, povratakIzObrasca(r, "razlog"), "error", "Dan nije označen: "+porukaOznake(err))
 		return
 	}
@@ -217,12 +230,13 @@ func (h *PrognozeHandler) CuvajDan(w http.ResponseWriter, r *http.Request) {
 // MakniOznakuDana miče oznaku dana; izdanja koja su još u bazi poslije 90
 // dana se prorjeđuju
 func (h *PrognozeHandler) MakniOznakuDana(w http.ResponseWriter, r *http.Request) {
-	if h.cuvaniDani == nil {
+	oznake := h.oznakeDana()
+	if oznake == nil {
 		redirectWith(w, r, "/prognoze/postavke#ranije", "error", "Oznaka nije maknuta: na ovom računalu nema baze za oznake.")
 		return
 	}
 	dan := r.PostFormValue("dan")
-	if err := h.cuvaniDani.Makni(r.Context(), dan); err != nil {
+	if err := oznake.Makni(r.Context(), dan); err != nil {
 		log.Printf("micanje oznake dana %s: %v", dan, err)
 		redirectWith(w, r, povratakIzObrasca(r, ""), "error", "Oznaka nije maknuta zbog greške u bazi. Pokušaj ponovno.")
 		return

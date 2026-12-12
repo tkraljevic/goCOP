@@ -16,6 +16,7 @@ import (
 	"gocop/internal/models"
 	"gocop/internal/prognoza"
 	"gocop/internal/repository"
+	"gocop/internal/service"
 )
 
 // Redak dana uz nađeno ranije izdanje: dežurni označi dan s razlogom, dan
@@ -32,7 +33,7 @@ func TestCuvanjeDanaNaPostavkama(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = baza.Close() }) // test je gotov
 	oznake := repository.NewCuvaniDaniRepository(baza, ledger.New(baza, "probni"))
-	h.SetCuvaniDani(oznake)
+	h.SetCuvaniDani(func() *repository.CuvaniDaniRepository { return oznake })
 	dezurni := &models.UserPermissions{IsGlobalAdmin: true}
 	ana := &models.User{FullName: "Ana Anić"}
 	sPravima := func(r *http.Request, p *models.UserPermissions) *http.Request {
@@ -165,8 +166,7 @@ func TestCuvanjeDanaNaPostavkama(t *testing.T) {
 		t.Errorf("bez baze oznaka: %+v", c)
 	}
 	bezCitaca := NewPrognozeHandler(nil, func() *CitacPrognoza { return nil }, nil)
-	bezCitaca.SetCuvaniDani(oznake)
-	if red := bezCitaca.redakDana(context.Background(), RanijiIzvoz{Dan: "2026-10-05"}, true, false); red != nil {
+	if red := bezCitaca.redakDana(context.Background(), oznake, RanijiIzvoz{Dan: "2026-10-05"}, true, false); red != nil {
 		t.Errorf("bez baze prognoza: %+v", red)
 	}
 }
@@ -218,5 +218,57 @@ func TestTekstRetkaDana(t *testing.T) {
 		if got := povratakIzObrasca(r, ""); got != "/prognoze/postavke#ranije" {
 			t.Errorf("%v: %s", obrazac, got)
 		}
+	}
+}
+
+// Program poslužitelju daje glavnu bazu tek nakon što složi rute (NewServer,
+// pa SetDatabase, kao u main.go). Uz nađeno izdanje ipak se vidi redak dana
+// s „Čuvaj cijeli dan”, a dan se da označiti. Prije su oznake ostale bez baze.
+func TestCuvanjeDanaKadBazaStigneNakonRuta(t *testing.T) {
+	glavna, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "glavna.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = glavna.Close() }) // test je gotov
+	knjiga := ledger.New(glavna, "probni")
+	userRepo := repository.NewUserRepository(glavna, knjiga)
+	auth := service.NewAuthService(userRepo, repository.NewSessionRepository(glavna))
+	users := service.NewUserService(userRepo, auth, service.NewSSEBroker())
+	s, err := NewServer("", auth, users, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, SupportContact{}, nil, nil, nil, knjiga, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.SetDatabase(glavna, filepath.Join(t.TempDir(), "glavna.db"))
+	c, err := OtvoriPrognoze(bazaDvaIzdanja(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { c.Close() })
+	s.SetPrognoze(c)
+
+	dezurni := &models.UserPermissions{IsGlobalAdmin: true}
+	sPravima := func(r *http.Request) *http.Request {
+		ctx := context.WithValue(r.Context(), contextKeyUser, &models.User{FullName: "Ana Anić"})
+		return r.WithContext(context.WithValue(ctx, contextKeyPerms, dezurni))
+	}
+	w := httptest.NewRecorder()
+	s.prognozeH.ShowPostavke(w, sPravima(httptest.NewRequest(http.MethodGet, "/prognoze/postavke?dan=2026-10-05&sat=12", nil)))
+	for _, treba := range []string{`id="cuvanje-dana"`, "Dan 5. 10. 2026. · bez događaja", "Čuvaj cijeli dan"} {
+		if !strings.Contains(w.Body.String(), treba) {
+			t.Errorf("stranica nema %q", treba)
+		}
+	}
+
+	obrazac := url.Values{"dan": {"2026-10-05"}, "sat": {"12"}, "razlog": {"usporedba s mađarskom prognozom"}}
+	r := httptest.NewRequest(http.MethodPost, "/prognoze/postavke/cuvaj-dan", strings.NewReader(obrazac.Encode()))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	w = httptest.NewRecorder()
+	s.prognozeH.CuvajDan(w, sPravima(r))
+	if loc := w.Header().Get("Location"); !strings.Contains(loc, "success=") {
+		t.Errorf("dan nije označen: %s", loc)
+	}
+	o, err := repository.NewCuvaniDaniRepository(glavna, knjiga).Dan(context.Background(), "2026-10-05")
+	if err != nil || o == nil || o.Oznacio != "Ana Anić" {
+		t.Errorf("oznaka nije u glavnoj bazi: %+v %v", o, err)
 	}
 }
