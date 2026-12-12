@@ -299,3 +299,17 @@ func TestNovostiOgradjene(t *testing.T) {
 		t.Errorf("javljeno %d puta za %d novosti", javljeno, len(n))
 	}
 }
+
+// Bez imena aplikacije (knjiga bez imena, prazno ime ili greška složena
+// izvan knjige) poruka kaže „nadogradi program”
+func TestImeAplikacijeBezImena(t *testing.T) {
+	var bez *Recorder
+	rec := New(openTestDB(t), "stari")
+	rec.PostaviImeAplikacije("")
+	if bez.ImeAplikacije() != "program" || rec.ImeAplikacije() != "program" {
+		t.Errorf("ime bez imena: %q, %q", bez.ImeAplikacije(), rec.ImeAplikacije())
+	}
+	if e := (&NovijaShemaError{Entity: "letve", EntityID: "z-1"}).Error(); !strings.HasSuffix(e, "— nadogradi program prije uređivanja") {
+		t.Errorf("greška bez imena programa: %q", e)
+	}
+}

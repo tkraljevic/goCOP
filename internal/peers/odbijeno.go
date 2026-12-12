@@ -199,8 +199,16 @@ func razlogKoda(kod razmjena.KodRazloga) string {
 // PratiNovosti: ono što ovaj program u knjizi ne razumije (nepoznat zapis,
 // novija shema) ide u dnevnik i u zapis odbijenog
 func (s *Service) PratiNovosti(r *ledger.Recorder) {
-	r.NaNovost(func(n ledger.Novost) { s.novost(n, r.ImeAplikacije()) })
+	r.NaNovost(pracenjeNovosti{s, r}.novost)
 }
+
+// pracenjeNovosti javlja novost knjige r s imenom aplikacije te knjige
+type pracenjeNovosti struct {
+	s *Service
+	r *ledger.Recorder
+}
+
+func (p pracenjeNovosti) novost(n ledger.Novost) { p.s.novost(n, p.r.ImeAplikacije()) }
 
 // novost zapiše novost u dnevnik, s imenom aplikacije koju treba nadograditi
 func (s *Service) novost(n ledger.Novost, program string) {

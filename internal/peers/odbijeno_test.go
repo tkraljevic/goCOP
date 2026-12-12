@@ -155,8 +155,9 @@ func TestNovostiUZapisuOdbijenog(t *testing.T) {
 	s := rubniCvor(t, "cop-osijek")
 	s.rec.PostaviImeAplikacije("goCOP")
 	s.PratiNovosti(s.rec)
-	s.novost(ledger.Novost{Entity: "ustave", Nepoznat: true, Verzija: 3}, s.rec.ImeAplikacije())
-	s.novost(ledger.Novost{Entity: "letve", Shema: 4, Lokalna: 3, Verzija: 1}, s.rec.ImeAplikacije())
+	p := pracenjeNovosti{s, s.rec}
+	p.novost(ledger.Novost{Entity: "ustave", Nepoznat: true, Verzija: 3})
+	p.novost(ledger.Novost{Entity: "letve", Shema: 4, Lokalna: 3, Verzija: 1})
 	got := map[string]bool{}
 	for _, z := range zapisOdbijenog(t, s) {
 		got[z.Vrsta+"|"+z.Razlog] = true
