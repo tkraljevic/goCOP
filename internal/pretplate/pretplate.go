@@ -59,46 +59,62 @@ func razinaRed(r string) int {
 
 // Label je pravilo ljudskim jezikom
 func (s Subscription) Label() string {
-	what := "sve vrste"
-	switch s.Kind {
-	case ledger.ChannelReadings:
-		what = "očitanja"
-	case ledger.ChannelJournals:
-		what = "dnevnici"
-	case ledger.ChannelPrijave:
-		what = "prijave s terena"
-	case ledger.ChannelVodocuvar:
-		what = "vodočuvarski dnevnik"
-	case ledger.ChannelArhiva:
-		what = "arhiva vodostaja"
-	}
-	where := "sva područja"
-	switch {
-	case s.AreaID > 0:
-		where = fmt.Sprintf("BP %d", s.AreaID)
-	case s.SectorID != "":
-		where = "sektor " + s.SectorID
-	}
-	when := "sve godine"
-	switch {
-	case s.YearFrom > 0 && s.YearTo > 0 && s.YearFrom != s.YearTo:
-		when = fmt.Sprintf("%d.–%d.", s.YearFrom, s.YearTo)
-	case s.YearFrom > 0 && s.YearTo > 0:
-		when = fmt.Sprintf("%d.", s.YearFrom)
-	case s.YearFrom > 0:
-		when = fmt.Sprintf("od %d.", s.YearFrom)
-	case s.YearTo > 0:
-		when = fmt.Sprintf("do %d.", s.YearTo)
-	}
+	when := s.godineRijecima()
 	if s.Kind == ledger.ChannelArhiva {
 		when = "cijela povijest" // paket je cijela letva, ne godina
 	}
-	out := what + ", " + where + ", " + when
+	return vrstaRijecima(s.Kind) + ", " + s.podrucjeRijecima() + ", " + when + s.sadrzajRijecima()
+}
+
+func vrstaRijecima(kind string) string {
+	switch kind {
+	case ledger.ChannelReadings:
+		return "očitanja"
+	case ledger.ChannelJournals:
+		return "dnevnici"
+	case ledger.ChannelPrijave:
+		return "prijave s terena"
+	case ledger.ChannelVodocuvar:
+		return "vodočuvarski dnevnik"
+	case ledger.ChannelArhiva:
+		return "arhiva vodostaja"
+	}
+	return "sve vrste"
+}
+
+func (s Subscription) podrucjeRijecima() string {
+	switch {
+	case s.AreaID > 0:
+		return fmt.Sprintf("BP %d", s.AreaID)
+	case s.SectorID != "":
+		return "sektor " + s.SectorID
+	}
+	return "sva područja"
+}
+
+func (s Subscription) godineRijecima() string {
+	switch {
+	case s.YearFrom > 0 && s.YearTo > 0 && s.YearFrom != s.YearTo:
+		return fmt.Sprintf("%d.–%d.", s.YearFrom, s.YearTo)
+	case s.YearFrom > 0 && s.YearTo > 0:
+		return fmt.Sprintf("%d.", s.YearFrom)
+	case s.YearFrom > 0:
+		return fmt.Sprintf("od %d.", s.YearFrom)
+	case s.YearTo > 0:
+		return fmt.Sprintf("do %d.", s.YearTo)
+	}
+	return "sve godine"
+}
+
+// sadrzajRijecima je dopuna opisa o razini i roku sadržaja, sa zarezom
+// ispred; prazna za puni sadržaj bez roka
+func (s Subscription) sadrzajRijecima() string {
+	out := ""
 	switch s.Razina {
 	case RazinaKazalo:
-		out += ", samo kazalo"
+		out = ", samo kazalo"
 	case RazinaPregled:
-		out += ", samo pregledi"
+		out = ", samo pregledi"
 	}
 	if s.DrziDana > 0 {
 		out += fmt.Sprintf(", sadržaj %d %s", s.DrziDana, models.UzBrojHR(s.DrziDana, "dan", "dana", "dana"))

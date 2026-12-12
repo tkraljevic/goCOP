@@ -5,6 +5,7 @@ package pretplate
 // u bazu provjeravaju testovi u peers (pretplate_rubovi_test.go).
 
 import (
+	"strings"
 	"testing"
 
 	"gocop/internal/ledger"
@@ -156,6 +157,64 @@ func TestRokDrzanjaSadrzaja(t *testing.T) {
 	} {
 		if got := (Wants{Rules: p.rules}).DrziDanaZa(kanal, bezSektora); got != p.dana {
 			t.Errorf("%s: %d dana, očekivano %d", p.ime, got, p.dana)
+		}
+	}
+}
+
+// Zajednički kanal i čvor koji prati sve dobivaju sve: svaki kanal, puni
+// sadržaj i bez roka. Kanal koji pokriva samo pravilo kazala ne donosi ni
+// sliku ni PDF.
+func TestSveIZajednickiKanal(t *testing.T) {
+	bezSektora := func(int) string { return "" }
+	sve := Wants{All: true}
+	kazalo := Wants{Rules: []Subscription{{Kind: ledger.ChannelPrijave, AreaID: 16, Razina: RazinaKazalo}}}
+	for _, w := range []Wants{sve, kazalo} {
+		if !w.Match("", bezSektora) || w.RazinaZa("", bezSektora) != RazinaSve || !w.ZeliSadrzaj("", "application/pdf", bezSektora) {
+			t.Errorf("%+v: zajednički kanal nije cijeli", w)
+		}
+	}
+	if !sve.Match("ocitanja/3/2026", bezSektora) || sve.RazinaZa("ocitanja/3/2026", bezSektora) != RazinaSve {
+		t.Error("čvor koji prati sve ne dobiva kanal drugog područja")
+	}
+	if kazalo.RazinaZa("prijave/16/2026", bezSektora) != RazinaKazalo || kazalo.ZeliSadrzaj("prijave/16/2026", "image/jpeg", bezSektora) {
+		t.Error("pravilo kazala donosi sliku")
+	}
+	if kazalo.RazinaZa("prijave/3/2026", bezSektora) != RazinaKazalo || kazalo.Match("prijave/3/2026", bezSektora) {
+		t.Error("kanal bez pravila nije samo kazalo")
+	}
+}
+
+// Pravilo s nepoznatom vrstom ili razinom, ili s godinama obrnutim redom,
+// ne prolazi, a greška je rečenica za stranicu pretplata. Ostalo se svede
+// na zapisani oblik: vrsta i sektor bez razmaka, sektor velikim slovima,
+// prazna razina je „sve”, negativan rok je trajno, a arhiva nema godina i
+// uvijek ima puni sadržaj.
+func TestSvediPravilo(t *testing.T) {
+	for ime, p := range map[string]struct {
+		r      Subscription
+		poruka string
+	}{
+		"vrsta":          {Subscription{Kind: "vodostaji"}, "Pretplata nije dodana: vrsta mora biti"},
+		"razina":         {Subscription{Razina: "puno"}, "Pretplata nije dodana: sadržaj uz zapise"},
+		"razina arhive":  {Subscription{Kind: ledger.ChannelArhiva, Razina: "puno"}, "Pretplata nije dodana: sadržaj uz zapise"},
+		"godine obrnuto": {Subscription{YearFrom: 2026, YearTo: 2024}, "Pretplata nije dodana: godina u polju „Do godine” je prije godine u polju „Od godine”."},
+	} {
+		if _, err := Svedi(p.r); err == nil || !strings.HasPrefix(err.Error(), p.poruka) {
+			t.Errorf("%s: pravilo je prošlo ili poruka nije rečenica: %v", ime, err)
+		}
+	}
+	for _, p := range []struct {
+		r, svedeno Subscription
+	}{
+		{Subscription{Kind: " ocitanja ", SectorID: " p ", DrziDana: -5},
+			Subscription{Kind: ledger.ChannelReadings, SectorID: "P", Razina: RazinaSve}},
+		{Subscription{Kind: ledger.ChannelVodocuvar, AreaID: 16, YearFrom: 2026, YearTo: 2026, Razina: RazinaKazalo, DrziDana: 14},
+			Subscription{Kind: ledger.ChannelVodocuvar, AreaID: 16, YearFrom: 2026, YearTo: 2026, Razina: RazinaKazalo, DrziDana: 14}},
+		{Subscription{Kind: ledger.ChannelArhiva, AreaID: 17, YearFrom: 2026, YearTo: 2024, Razina: RazinaPregled, DrziDana: 30},
+			Subscription{Kind: ledger.ChannelArhiva, AreaID: 17, Razina: RazinaSve, DrziDana: 30}},
+	} {
+		if got, err := Svedi(p.r); err != nil || got != p.svedeno {
+			t.Errorf("%+v: svedeno %+v (%v), očekivano %+v", p.r, got, err, p.svedeno)
 		}
 	}
 }
