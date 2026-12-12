@@ -87,13 +87,13 @@ func TestPozivPrekinutogCekanjaDobijeOdbijanje(t *testing.T) {
 	go func() {
 		out, err := b.ConfirmPair(ctxRub, true, false)
 		if err != nil {
-			out.Message = err.Error()
+			out = PairOutcome{Ishod: IshodGreska, Greska: err}
 		}
 		gotovo <- out
 	}()
 	select {
 	case out := <-gotovo:
-		if out.Paired || out.Message != "Uparivanje odbijeno ili nepotvrđeno s druge strane." {
+		if out.Paired || out.Ishod != IshodOdbijeno {
 			t.Errorf("računalo koje je nazvalo: %+v", out)
 		}
 	case <-time.After(30 * time.Second):

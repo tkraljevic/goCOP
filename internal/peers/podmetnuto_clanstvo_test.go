@@ -11,6 +11,7 @@ import (
 
 	"gocop/internal/peers"
 	"gocop/internal/razmjena"
+	"gocop/internal/razmjenarijecima"
 )
 
 // upisiVerziju upisuje n-u u knjigu verziju kakvu bi napisao izmijenjen
@@ -278,7 +279,7 @@ func TestKrivotvorenoClanstvoNeOtvaraImeZaDvojnika(t *testing.T) {
 		t.Fatalf("krivotvoreni zapis L-a nije stigao na A, pa test ništa ne provjerava: %+v", p)
 	}
 	outA, _ := pokusajUparivanja(t, ctx, a, n)
-	if outA.Member || !strings.Contains(outA.Message, "već ima drugo računalo") {
+	if outA.Member || !strings.Contains(razmjenarijecima.Uparivanje(outA), "već ima drugo računalo") {
 		t.Errorf("A je N primio pod imenom L: %+v", outA)
 	}
 }

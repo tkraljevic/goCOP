@@ -488,9 +488,12 @@ func (s *Service) makniClanstva(ctx context.Context, tx *sql.Tx, nodeID string, 
 // Member je član za prikaz
 type Member struct {
 	razmjena.Membership
-	Valid   bool   `json:"valid"`
-	Problem string `json:"problem,omitempty"`
-	IsSelf  bool   `json:"is_self"`
+	Valid bool `json:"valid"`
+	// Problem je rečenica zašto članstvo ne vrijedi; piše je aplikacija
+	// iz Nevazenje
+	Problem   string `json:"problem,omitempty"`
+	Nevazenje `json:"-"`
+	IsSelf    bool `json:"is_self"`
 	// OvlastZaPrimanje je zadnja ovlast ovog imena da prima druge, kad je ima
 	OvlastZaPrimanje *Primatelj `json:"ovlast_za_primanje,omitempty"`
 	// OvlastDrugomKljucu: ovlast za primanje glasi na drugi ključ nego
@@ -529,8 +532,8 @@ func (s *Service) ListMembers(ctx context.Context) ([]Member, error) {
 		if o := ovlasti[m.DeviceID]; o != nil {
 			member.OvlastZaPrimanje, member.OvlastDrugomKljucu = o, o.DeviceKey != m.DeviceKey
 		}
-		member.Problem = s.problemClanstva(ctx, network, m)
-		member.Valid = member.Problem == ""
+		member.Nevazenje = s.nevazenjeClanstva(ctx, network, m)
+		member.Valid = member.ZastoNevazi == ""
 		member.Rok = rokZa(m.ExpiresAt, time.Now(), true)
 		out = append(out, member)
 	}
@@ -587,7 +590,7 @@ func (s *Service) clanoviSamoSOvlascu(clanstva []razmjena.Membership, ovlasti []
 		}
 		out = append(out, Member{
 			Membership:       razmjena.Membership{Network: o.Network, DeviceID: o.DeviceID, DeviceKey: o.DeviceKey},
-			Problem:          "na ovom računalu nema njegovog valjanog članstva",
+			Nevazenje:        Nevazenje{ZastoNevazi: NevaziBezClanstva},
 			OvlastZaPrimanje: o, BezClanstva: true,
 		})
 	}
@@ -613,33 +616,33 @@ func (s *Service) svaClanstva(ctx context.Context) ([]razmjena.Membership, error
 	return clanstva, rows.Err()
 }
 
-// problemClanstva je razlog zbog kojeg članstvo ne vrijedi za našu mrežu,
-// ili "" kad vrijedi
-func (s *Service) problemClanstva(ctx context.Context, network *razmjena.NetworkKey, m razmjena.Membership) string {
+// nevazenjeClanstva je zašto članstvo ne vrijedi za našu mrežu; prazno
+// kad vrijedi
+func (s *Service) nevazenjeClanstva(ctx context.Context, network *razmjena.NetworkKey, m razmjena.Membership) Nevazenje {
 	if network == nil {
-		return "čvor nije ni u jednoj mreži"
+		return Nevazenje{ZastoNevazi: NevaziBezMreze}
 	}
 	pub, err := razmjena.ParsePublicKey(m.DeviceKey)
 	if err != nil {
-		return "neispravan ključ"
+		return Nevazenje{ZastoNevazi: NevaziNeispravanKljuc}
 	}
 	if err := s.provjeriClanstvo(ctx, network.Public, m, pub); err != nil {
-		return s.razlogNevaljanog(network, m, err)
+		return s.nevaljano(network, m, err)
 	}
-	return ""
+	return Nevazenje{}
 }
 
-// razlogNevaljanog je riječima greška err provjere članstva m. Računalo s
-// ključem mreže svoje isteklo članstvo obnavlja samo, gumbom, pa ga ne
+// nevaljano je zašto članstvo m ne prođe provjeru (greška err). Računalo
+// s ključem mreže svoje isteklo članstvo obnavlja samo, gumbom, pa ga ne
 // treba ponovno primati.
-func (s *Service) razlogNevaljanog(network *razmjena.NetworkKey, m razmjena.Membership, err error) string {
+func (s *Service) nevaljano(network *razmjena.NetworkKey, m razmjena.Membership, err error) Nevazenje {
 	switch {
 	case !errors.Is(err, razmjena.ErrExpired):
-		return err.Error()
+		return Nevazenje{ZastoNevazi: NevaziProvjera, Uzrok: err}
 	case m.DeviceID == s.node.ID && network.CanSign():
-		return fmt.Sprintf("članstvo je isteklo %s i pričuva je prošla; ovo računalo drži ključ mreže, pa ga obnovi gumbom Obnovi članstvo", datumHR(m.ExpiresAt))
+		return Nevazenje{ZastoNevazi: NevaziIstekloKljucMreze, Do: m.ExpiresAt}
 	}
-	return fmt.Sprintf("članstvo je isteklo %s i pričuva je prošla; računalo treba ponovno primiti u mrežu", datumHR(m.ExpiresAt))
+	return Nevazenje{ZastoNevazi: NevaziIsteklo, Do: m.ExpiresAt}
 }
 
 // welcomeFor sastavlja paket dobrodošlice za uparenog čvora; potvrdu
@@ -669,7 +672,7 @@ func (s *Service) welcomeFor(ctx context.Context, peerID string, peerKey ed25519
 
 // acceptWelcome obrađuje paket druge strane nakon uspješnog uparivanja.
 // Vraća je li drugi čvor sada član naše mreže, je li ga upravo primilo ovo
-// računalo (Primljen), i poruku za ekran. Paired postavlja pozivatelj.
+// računalo (Primljen), i ishod za ekran. Paired postavlja pozivatelj.
 func (s *Service) acceptWelcome(ctx context.Context, raw json.RawMessage, peerID string, peerKey ed25519.PublicKey, given *welcomePack) (PairOutcome, error) {
 	var theirs welcomePack
 	if len(raw) > 0 {
@@ -692,9 +695,7 @@ func (s *Service) acceptWelcome(ctx context.Context, raw json.RawMessage, peerID
 		}
 		// Ključ mreže ovo računalo dozna tek s potvrdom, pa otisak ne može
 		// pokazati prije nje: čovjek ga usporedi s drugim računalom sada
-		return PairOutcome{Member: true, Message: fmt.Sprintf("Računalo je primljeno u mrežu %q (otisak %s). Provjeri da drugo računalo pokazuje isti otisak. "+
-			"Ako se razlikuje, ne upisuj ništa na ovo računalo i javi administratoru.",
-			theirs.NetworkName, s.NetworkInfo().Otisak())}, nil
+		return PairOutcome{Member: true, Ishod: IshodUsaoUMrezu, Mreza: theirs.NetworkName}, nil
 	}
 
 	// u mreži smo: druga strana je ili iste mreže, ili ju mi primamo, ili ništa
@@ -704,13 +705,13 @@ func (s *Service) acceptWelcome(ctx context.Context, raw json.RawMessage, peerID
 	}
 	if theirs.Mine != nil && s.provjeriClanstvo(ctx, network.Public, *theirs.Mine, peerKey) == nil {
 		_ = s.saveMembership(ctx, *theirs.Mine) // već je član; potvrda stiže i razmjenom
-		return PairOutcome{Member: true, Message: "Čvor je već član naše mreže."}, nil
+		return PairOutcome{Member: true, Ishod: IshodVecClan}, nil
 	}
 	if given != nil && given.ForYou != nil {
 		if err := s.saveMembership(ctx, *given.ForYou); err != nil {
 			return PairOutcome{}, err
 		}
-		return PairOutcome{Member: true, Primljen: true, Message: fmt.Sprintf("Računalo %s je primljeno u mrežu %q (otisak %s).", peerID, network.Name, OtisakKljucaMreze(ourKey))}, nil
+		return PairOutcome{Member: true, Primljen: true, Ishod: IshodPrimio, Racunalo: peerID, Mreza: network.Name}, nil
 	}
-	return PairOutcome{Message: fmt.Sprintf("Čvor %s je uparen, ali NIJE član mreže — primiti ga može samo nositelj mrežnog ključa ili ovlašteni primatelj.", peerID)}, nil
+	return PairOutcome{Ishod: IshodNijeClan, Racunalo: peerID}, nil
 }

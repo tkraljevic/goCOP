@@ -110,7 +110,7 @@ func TestOsnivanjeMrezeOdbijaPozivNaCekanju(t *testing.T) {
 	}
 	out, err := b.ConfirmPair(ctxRub, true, false)
 	if err != nil {
-		out.Message = err.Error()
+		out = PairOutcome{Ishod: IshodGreska, Greska: err}
 	}
 	if out.Paired || out.Member {
 		t.Errorf("računalo koje je nazvalo: %+v", out)

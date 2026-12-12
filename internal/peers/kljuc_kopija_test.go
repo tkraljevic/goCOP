@@ -186,7 +186,7 @@ func TestUpozorenjaKljucaMreze(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	u := strings.Join(pocetno.Alerts, "\n")
+	u := strings.Join(tekstoviPloce(pocetno.Upozorenja), "\n")
 	if !strings.Contains(u, "Kopija ključa mreže još nije spremljena") || !strings.Contains(u, "Ovlast za primanje ima 0 računala") {
 		t.Errorf("pločica svježe mreže:\n%s", u)
 	}
@@ -195,11 +195,11 @@ func TestUpozorenjaKljucaMreze(t *testing.T) {
 	}
 	primateljUMrezi(t, a, p)
 	if u := a.upozorenjaKljucaMreze(ctxRub); len(u) != 1 || !strings.Contains(u[0], "ima 1 računalo") {
-		t.Errorf("jedan primatelj: %q", u)
+		t.Errorf("jedan primatelj: %+v", u)
 	}
 	primateljUMrezi(t, a, q)
 	if u := a.upozorenjaKljucaMreze(ctxRub); u != nil {
-		t.Errorf("dva primatelja i kopija: %q", u)
+		t.Errorf("dva primatelja i kopija: %+v", u)
 	}
 	if p.upozorenjaKljucaMreze(ctxRub) != nil {
 		t.Error("računalo bez ključa vidi upozorenje ključa")
@@ -208,8 +208,8 @@ func TestUpozorenjaKljucaMreze(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(strings.Join(st.Alerts, "\n"), "Kopija ključa mreže") {
-		t.Errorf("pločica nakon kopije: %q", st.Alerts)
+	if strings.Contains(strings.Join(tekstoviPloce(st.Upozorenja), "\n"), "Kopija ključa mreže") {
+		t.Errorf("pločica nakon kopije: %+v", st.Upozorenja)
 	}
 	// primatelj u pričuvi više ne prima, pa se ne broji
 	uMrezuSRokom(t, a, q, -2*dan)

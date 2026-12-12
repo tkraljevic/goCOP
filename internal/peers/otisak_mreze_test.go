@@ -10,6 +10,7 @@ import (
 
 	"gocop/internal/peers"
 	"gocop/internal/razmjena"
+	"gocop/internal/razmjenarijecima"
 )
 
 // oblikOtiska je oblik otiska ključa čvora na aktu: tri skupine po četiri
@@ -77,19 +78,19 @@ func TestUparivanjePokazujeOtisakMreze(t *testing.T) {
 	}
 
 	outUred, outLaptop := pairIshod(t, ctx, ured, laptop)
-	if !outLaptop.Member || outLaptop.OtisakMreze != otisak {
+	if !outLaptop.Member || outLaptop.OtisakMreze != otisak || outLaptop.Ishod != peers.IshodUsaoUMrezu || outLaptop.Mreza != "Hrvatske vode" {
 		t.Fatalf("laptop mora biti primljen s otiskom %q: %+v", otisak, outLaptop)
 	}
 	want := `Računalo je primljeno u mrežu "Hrvatske vode" (otisak ` + otisak + `). Provjeri da drugo računalo pokazuje isti otisak. ` +
 		`Ako se razlikuje, ne upisuj ništa na ovo računalo i javi administratoru.`
-	if outLaptop.Message != want {
-		t.Fatalf("poruka na laptopu:\n%q\nočekivano:\n%q", outLaptop.Message, want)
+	if razmjenarijecima.Uparivanje(outLaptop) != want {
+		t.Fatalf("poruka na laptopu:\n%q\nočekivano:\n%q", razmjenarijecima.Uparivanje(outLaptop), want)
 	}
 	if got := laptop.svc.NetworkInfo().Otisak(); got != otisak {
 		t.Fatalf("laptop nakon primanja pokazuje otisak %q, ured %q", got, otisak)
 	}
 	wantUred := `Računalo laptop-vinkovci je primljeno u mrežu "Hrvatske vode" (otisak ` + otisak + `).`
-	if !outUred.Primljen || outUred.OtisakMreze != otisak || outUred.Message != wantUred {
+	if !outUred.Primljen || outUred.OtisakMreze != otisak || outUred.Ishod != peers.IshodPrimio || outUred.Racunalo != "laptop-vinkovci" || razmjenarijecima.Uparivanje(outUred) != wantUred {
 		t.Fatalf("ured mora javiti primanje s otiskom %q: %+v", otisak, outUred)
 	}
 }
@@ -111,7 +112,7 @@ func TestUparivanjeBezClanstvaBezOtiska(t *testing.T) {
 	// dvije mreže istog naziva: obje strane javljaju drugu mrežu, bez otiska
 	outUred, outSusjed := pairIshod(t, ctx, ured, susjed)
 	for _, out := range []peers.PairOutcome{outUred, outSusjed} {
-		if out.Member || out.OtisakMreze != "" || !strings.Contains(out.Message, "pripada drugoj mreži") {
+		if out.Member || out.OtisakMreze != "" || out.Ishod != peers.IshodGreska || !strings.Contains(razmjenarijecima.Uparivanje(out), "pripada drugoj mreži") {
 			t.Fatalf("druga mreža ne smije nositi otisak: %+v", out)
 		}
 	}
@@ -122,7 +123,7 @@ func TestUparivanjeBezClanstvaBezOtiska(t *testing.T) {
 		t.Fatalf("laptop mora biti član bez prava primanja: %+v", n)
 	}
 	outLaptop, outTablet := pairIshod(t, ctx, laptop, tablet)
-	if outLaptop.Member || outLaptop.OtisakMreze != "" || !strings.Contains(outLaptop.Message, "NIJE član mreže") {
+	if outLaptop.Member || outLaptop.OtisakMreze != "" || outLaptop.Ishod != peers.IshodNijeClan || !strings.Contains(razmjenarijecima.Uparivanje(outLaptop), "NIJE član mreže") {
 		t.Fatalf("laptop ne prima, pa nema otiska: %+v", outLaptop)
 	}
 	if outTablet.Member || outTablet.OtisakMreze != "" || tablet.svc.NetworkInfo() != nil {
@@ -138,7 +139,7 @@ func TestUparivanjeBezMrezeBezOtiska(t *testing.T) {
 	a := startNode(t, ctx, "laptop-a")
 	b := startNode(t, ctx, "laptop-b")
 	outA, outB := pairIshod(t, ctx, a, b)
-	if outA.OtisakMreze != "" || outB.OtisakMreze != "" || strings.Contains(outB.Message, "otisak") {
+	if outA.OtisakMreze != "" || outB.OtisakMreze != "" || strings.Contains(razmjenarijecima.Uparivanje(outB), "otisak") {
 		t.Fatalf("bez mreže nema otiska: A=%+v B=%+v", outA, outB)
 	}
 }

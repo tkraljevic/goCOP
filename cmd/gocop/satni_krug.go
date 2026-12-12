@@ -28,6 +28,7 @@ import (
 	"gocop/internal/peers"
 	"gocop/internal/potrosnja"
 	"gocop/internal/prognoza"
+	"gocop/internal/ulogecvora"
 )
 
 // Dohvati stranih prognoza; testovi ih zamjenjuju, jer pravi idu na internet
@@ -141,7 +142,7 @@ func minutaPreuzimanja(cfg config.Config, javi func(string, ...any)) int {
 // izdanja; tada krug pri pokretanju ide odmah. Čvor koji ne izdaje izdanje
 // prima razmjenom, pa za njega krug ne žuri.
 func (k *satniKrug) bezIzdanja(sat time.Time) bool {
-	if !k.mreza.TrenutneUloge().Izdaje {
+	if !ulogecvora.Izdaje(k.mreza) {
 		return false
 	}
 	zadnje, ima, err := prognoza.ZadnjeIzdanje(k.prognoze)
@@ -163,7 +164,7 @@ func (k *satniKrug) vrti(ctx context.Context) {
 		// svoju oznaku (jednomDnevno), a ne oznaku satnog kruga.
 		go k.svjeza.jednomDnevno(time.Now())
 	}
-	if !peersService.TrenutneUloge().Izdaje {
+	if !ulogecvora.Izdaje(peersService) {
 		// Tuđe prognoze, kišu i izračun radi čvor koji izdaje
 		// prognozu; njegovo izdanje stiže razmjenom.
 		javniUvoznik.Redak("prognozu izdaje drugo računalo; izdanje stiže razmjenom")

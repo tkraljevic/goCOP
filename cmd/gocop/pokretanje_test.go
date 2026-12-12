@@ -12,8 +12,8 @@ import (
 
 	"gocop/internal/config"
 	"gocop/internal/db"
-	"gocop/internal/peers"
 	"gocop/internal/sadrzaj"
+	"gocop/internal/ulogecvora"
 )
 
 // Bez datoteke postavki uz bazu se jednom zapiše primjer sa zadanim
@@ -269,7 +269,7 @@ func TestUlogeOdPrije(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	uloge := func() peers.Uloge { return k.mreza.TrenutneUloge() }
+	uloge := func() ulogecvora.Uloge { return ulogecvora.Trenutne(k.mreza) }
 
 	zadrziUlogeOdPrije(k.prognoze, k.mreza)
 	if u := uloge(); u.Izdaje || u.Preuzima {

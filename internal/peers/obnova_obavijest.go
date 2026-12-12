@@ -18,10 +18,7 @@ import (
 	"database/sql"
 	"fmt"
 	"log"
-	"strings"
 	"time"
-
-	"gocop/internal/models"
 )
 
 // EntityObavijestiRoka je zapis da je obavijest o roku poslana jednom
@@ -44,12 +41,13 @@ type ObavijestRoka struct {
 	Racunalo string // ime računala
 	Vrsta    string // VrstaObavijesti*
 	Rok      Rok    // za članstvo i ovlast
-	// Izvor je oznaka računala na kojem se dogodilo (za ključ), a Tekst
-	// redak obavijesti o događaju
-	Izvor, Tekst string
-	// sKljucem: rok vlastitog članstva računala koje drži ključ mreže; ono
+	// Izvor je oznaka računala na kojem se dogodilo (za ključ), a Dogadjaj
+	// sam događaj s kopijom ključa
+	Izvor    string
+	Dogadjaj *DogadjajKljuca
+	// SKljucem: rok vlastitog članstva računala koje drži ključ mreže; ono
 	// ga obnavlja samo sebi, pa ga ne treba ponovno primati
-	sKljucem bool
+	SKljucem bool
 }
 
 // poslanaObavijest je zapis u knjizi da je obavijest kljuc poslana
@@ -99,7 +97,7 @@ func (s *Service) rokoviClanstava(ctx context.Context) []ObavijestRoka {
 	for _, m := range clanovi {
 		if m.Valid && m.Rok.TraziPaznju() {
 			o := s.obavijest(ctx, m.DeviceID, VrstaObavijestiClanstvo, m.Rok)
-			o.sKljucem = m.IsSelf && n != nil && n.DrziKljuc
+			o.SKljucem = m.IsSelf && n != nil && n.DrziKljuc
 			out = append(out, o)
 		}
 	}
@@ -152,22 +150,6 @@ func (s *Service) ZabiljeziObavijestiRoka(ctx context.Context, primatelj string,
 	}
 }
 
-// TekstObavijesti je predmet i tekst e-pošte o obavijestima iste skupine
-// (Skupine); racunalo je ime računala koje šalje
-func TekstObavijesti(obavijesti []ObavijestRoka, racunalo string) (predmet, tekst string) {
-	if len(obavijesti) > 0 && obavijesti[0].Vrsta == VrstaObavijestiKljuc {
-		return tekstObavijestiKljuca(obavijesti, racunalo)
-	}
-	var b strings.Builder
-	b.WriteString("Članstvo ili ovlast nekih računala u goCOP mreži traži pažnju:\n\n")
-	for _, o := range obavijesti {
-		b.WriteString("- " + redakObavijesti(o) + "\n")
-	}
-	b.WriteString("\nObnova se traži sama kad računalo razmjenjuje podatke. Računalo koje prima u mrežu može članstvo obnoviti odmah: u Administraciji, na stranici Ovo računalo i mreža, pod Mreža, gumb Obnovi uz računalo. Ovlast za primanje obnavlja računalo s ključem mreže.\n\n")
-	b.WriteString("Poruku je poslalo računalo " + racunalo + ".\n")
-	return "goCOP: rok članstva u mreži", b.String()
-}
-
 // Skupine dijele obavijesti na rokove i događaje s ključem mreže, svaku
 // skupinu za svoju poruku; prazne skupine nema
 func Skupine(obavijesti []ObavijestRoka) [][]ObavijestRoka {
@@ -186,22 +168,4 @@ func Skupine(obavijesti []ObavijestRoka) [][]ObavijestRoka {
 		}
 	}
 	return out
-}
-
-// redakObavijesti je jedan rok riječima
-func redakObavijesti(o ObavijestRoka) string {
-	d := danaDo(o.Rok.Do, time.Now())
-	za := fmt.Sprintf("(za %d %s)", d, models.UzBrojHR(d, "dan", "dana", "dana"))
-	ovlast := o.Vrsta == VrstaObavijestiOvlast
-	switch {
-	case ovlast && o.Rok.Stanje == RokIstjece:
-		return fmt.Sprintf("%s: ovlast za primanje ističe %s %s.", o.Racunalo, datumHR(o.Rok.Do), za)
-	case ovlast:
-		return fmt.Sprintf("%s: ovlast za primanje istekla je %s; ako to računalo nema ključ mreže, više ne prima i ne obnavlja druga računala.", o.Racunalo, datumHR(o.Rok.Do))
-	case o.Rok.Stanje == RokIstjece:
-		return fmt.Sprintf("%s: članstvo u mreži ističe %s %s.", o.Racunalo, datumHR(o.Rok.Do), za)
-	case o.sKljucem:
-		return fmt.Sprintf("%s: članstvo u mreži isteklo je %s Razmjena radi još do %s. To računalo drži ključ mreže i članstvo obnavlja samo sebi, gumbom Obnovi članstvo.", o.Racunalo, datumHR(o.Rok.Do), datumHR(o.Rok.Do.Add(PricuvniRok)))
-	}
-	return fmt.Sprintf("%s: članstvo u mreži isteklo je %s Razmjena radi još do %s, a onda računalo treba ponovno primiti u mrežu.", o.Racunalo, datumHR(o.Rok.Do), datumHR(o.Rok.Do.Add(PricuvniRok)))
 }

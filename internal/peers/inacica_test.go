@@ -7,7 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"path/filepath"
-	"strings"
+	"reflect"
 	"testing"
 	"time"
 
@@ -106,19 +106,17 @@ func TestUpozorenjaZaInacicuPrograma(t *testing.T) {
 		{Peer: Peer{NodeID: "d", Name: "Nikad", Addresses: adrese}, Member: true},
 	}
 	st.Total = len(st.Peers)
-	sve := strings.Join(s.alerts(st, 5*time.Minute, now), "\n")
-	for _, treba := range []string{
-		"Čvor Stari laptop radi na 0.0.23-alfa, ovaj na 0.0.24-alfa — nadogradi stariji čvor.",
-		"Čvor Prastari radi na verziji starijoj od 0.0.24-alfa (ne javlja verziju) — nadogradi ga.",
-	} {
-		if !strings.Contains(sve, treba) {
-			t.Errorf("nema upozorenja %q u:\n%s", treba, sve)
+	var oProgramu []Upozorenje
+	for _, u := range s.alerts(st, 5*time.Minute, now) {
+		if u.Vrsta == UpozorenjeDrugiProgram || u.Vrsta == UpozorenjeProgramBezIzdanja {
+			oProgramu = append(oProgramu, u)
 		}
 	}
-	for _, ne := range []string{"Čvor Isti", "Čvor Nikad", "Čvor Prije nadogradnje"} {
-		if strings.Contains(sve, ne) {
-			t.Errorf("suvišno upozorenje za %q:\n%s", ne, sve)
-		}
+	if want := []Upozorenje{
+		{Vrsta: UpozorenjeDrugiProgram, Racunalo: "Stari laptop", Program: "0.0.23-alfa", Nas: "0.0.24-alfa"},
+		{Vrsta: UpozorenjeProgramBezIzdanja, Racunalo: "Prastari", Nas: "0.0.24-alfa"},
+	}; !reflect.DeepEqual(oProgramu, want) {
+		t.Errorf("upozorenja o programu: %+v", oProgramu)
 	}
 
 	if !razlicitProgram("0.0.24-alfa", st.Peers[0].State) || !razlicitProgram("0.0.24-alfa", st.Peers[1].State) ||
@@ -153,8 +151,8 @@ func copZaTest(t *testing.T, inacica int) []byte {
 	return buf.Bytes()
 }
 
-// Paket starije inačice se čita, noviji se odbija s porukom da treba
-// nadograditi program
+// Paket starije inačice se čita, noviji se odbija greškom s inačicom paketa
+// i inačicom do koje ovaj program čita (rečenicu piše goCOP)
 func TestCitajCopInacice(t *testing.T) {
 	for _, inacica := range []int{CopInacica - 1, CopInacica} {
 		b := copZaTest(t, inacica)
@@ -164,7 +162,7 @@ func TestCitajCopInacice(t *testing.T) {
 	}
 	b := copZaTest(t, CopInacica+1)
 	_, _, _, err := procitajCop(b)
-	if err == nil || !strings.Contains(err.Error(), "noviji program") || !strings.HasSuffix(err.Error(), "— nadogradi goCOP") {
+	if n, ok := errors.AsType[*NovijiPaketError](err); !ok || n.Inacica != CopInacica+1 || n.CitaDo != CopInacica {
 		t.Fatalf("noviji paket: %v", err)
 	}
 }
