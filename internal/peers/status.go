@@ -493,26 +493,40 @@ func upozorenjaRacunala(p PeerStatus, nas string) []Upozorenje {
 	if !p.Member {
 		out = append(out, Upozorenje{Vrsta: UpozorenjeNijeClan, Racunalo: ime, Razlog: p.MemberProblem})
 	}
-	if p.State.Fails >= 3 {
-		// sirova greška nosi adrese, pa ide samo na stranicu Sinkronizacija
-		u := Upozorenje{Vrsta: UpozorenjeNeOdgovara, Racunalo: ime, Broj: p.State.Fails}
-		if p.State.LastOK != nil {
-			u.Kad = *p.State.LastOK
-		}
-		out = append(out, u)
-	}
+	out = append(out, upozorenjeNeOdgovara(p, ime)...)
 	if p.bezAdrese() {
 		out = append(out, Upozorenje{Vrsta: UpozorenjeBezAdrese, Racunalo: ime})
 	}
-	if nas != "" {
-		switch {
-		case p.State.Program != "" && p.State.Program != nas:
-			out = append(out, Upozorenje{Vrsta: UpozorenjeDrugiProgram, Racunalo: ime, Program: p.State.Program, Nas: nas})
-		case p.State.Program == "" && p.State.ProgramPoznat && p.State.LastOK != nil:
-			out = append(out, Upozorenje{Vrsta: UpozorenjeProgramBezIzdanja, Racunalo: ime, Nas: nas})
-		}
+	return append(out, upozorenjePrograma(p, ime, nas)...)
+}
+
+// upozorenjeNeOdgovara: računalo ne odgovara od tri neuspjela razgovora
+// zaredom. Sirova greška nosi adrese, pa ide samo na stranicu
+// Sinkronizacija, a ne ovamo.
+func upozorenjeNeOdgovara(p PeerStatus, ime string) []Upozorenje {
+	if p.State.Fails < 3 {
+		return nil
 	}
-	return out
+	u := Upozorenje{Vrsta: UpozorenjeNeOdgovara, Racunalo: ime, Broj: p.State.Fails}
+	if p.State.LastOK != nil {
+		u.Kad = *p.State.LastOK
+	}
+	return []Upozorenje{u}
+}
+
+// upozorenjePrograma: računalo radi na drugom izdanju programa (nas je
+// izdanje ovog), ili je razgovaralo, a izdanje nije javilo
+func upozorenjePrograma(p PeerStatus, ime, nas string) []Upozorenje {
+	if nas == "" || p.State.Program == nas {
+		return nil
+	}
+	if p.State.Program != "" {
+		return []Upozorenje{{Vrsta: UpozorenjeDrugiProgram, Racunalo: ime, Program: p.State.Program, Nas: nas}}
+	}
+	if p.State.ProgramPoznat && p.State.LastOK != nil {
+		return []Upozorenje{{Vrsta: UpozorenjeProgramBezIzdanja, Racunalo: ime, Nas: nas}}
+	}
+	return nil
 }
 
 // upozorenjeNeispravnih je upozorenje za ploču razmjene i pločicu na
