@@ -345,12 +345,12 @@ func TestTekstClanstvaSKljucem(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, m := range clanovi {
-		if m.IsSelf && (strings.Contains(m.Problem, "ponovno primiti") || !strings.Contains(m.Problem, "Obnovi članstvo")) {
-			t.Errorf("popis članova, računalo s ključem: %q", m.Problem)
+		if m.IsSelf && (m.ZastoNevazi != NevaziIstekloKljucMreze || !m.Do.Equal(isteklo.ExpiresAt)) {
+			t.Errorf("popis članova, računalo s ključem: %+v", m.Nevazenje)
 		}
 	}
-	if m := b.problemClanstva(ctxRub, b.network, isteklo); !strings.Contains(m, "ponovno primiti") {
-		t.Errorf("računalo bez ključa o tuđem isteklom članstvu: %q", m)
+	if m := b.nevazenjeClanstva(ctxRub, b.network, isteklo); m.ZastoNevazi != NevaziIsteklo || !m.Do.Equal(isteklo.ExpiresAt) {
+		t.Errorf("računalo bez ključa o tuđem isteklom članstvu: %+v", m)
 	}
 }
 

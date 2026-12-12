@@ -34,7 +34,7 @@ func TestUpozorenjaPloce(t *testing.T) {
 	st := &Status{Network: mreza, Program: "0.0.38", Total: 5, LastOK: &davno, Peers: []PeerStatus{
 		{Peer: Peer{NodeID: "ured-vukovar", Name: "Ured Vukovar", Addresses: []string{"192.0.2.10:4710"}}, Member: true,
 			State: SyncState{Program: "0.0.36", LastOK: &davno}},
-		{Peer: Peer{NodeID: "laptop-baranja"}, MemberProblem: "nema potvrde članstva",
+		{Peer: Peer{NodeID: "laptop-baranja"}, Clanstvo: Nevazenje{ZastoNevazi: NevaziBezPotvrde},
 			State: SyncState{Fails: 3, LastError: "veza odbijena"}},
 		{Peer: Peer{NodeID: "laptop-ilok", Name: "Laptop Ilok", Addresses: []string{"192.0.2.11:4710"}}, Member: true,
 			State: SyncState{Fails: 4, LastOK: &davno, LastError: "istek roka", ProgramPoznat: true}},
@@ -48,7 +48,7 @@ func TestUpozorenjaPloce(t *testing.T) {
 		{Vrsta: UpozorenjeRucnaRazmjena},
 		{Vrsta: UpozorenjeDugoBezRazmjene, Kad: davno},
 		{Vrsta: UpozorenjeDrugiProgram, Racunalo: "Ured Vukovar", Program: "0.0.36", Nas: "0.0.38"},
-		{Vrsta: UpozorenjeNijeClan, Racunalo: "laptop-baranja", Razlog: "nema potvrde članstva"},
+		{Vrsta: UpozorenjeNijeClan, Racunalo: "laptop-baranja", Clanstvo: Nevazenje{ZastoNevazi: NevaziBezPotvrde}},
 		{Vrsta: UpozorenjeNeOdgovara, Racunalo: "laptop-baranja", Broj: 3},
 		{Vrsta: UpozorenjeBezAdrese, Racunalo: "laptop-baranja"},
 		{Vrsta: UpozorenjeNeOdgovara, Racunalo: "Laptop Ilok", Broj: 4, Kad: davno},
@@ -184,7 +184,7 @@ func TestPlocaRedoslijedIDostupnost(t *testing.T) {
 	if st.Online != 1 || st.Total != 5 || st.LastOK == nil || !st.Peers[0].SamoDolazi || st.Peers[1].SamoDolazi {
 		t.Errorf("ploča: online %d, ukupno %d, zadnje %v, samo dolazi %v/%v", st.Online, st.Total, st.LastOK, st.Peers[0].SamoDolazi, st.Peers[1].SamoDolazi)
 	}
-	if !st.Peers[0].Member || st.Peers[1].Member || st.Peers[1].MemberProblem != "nema potvrde članstva" {
+	if !st.Peers[0].Member || st.Peers[1].Member || st.Peers[1].Clanstvo.ZastoNevazi != NevaziBezPotvrde {
 		t.Errorf("članstvo: %+v %+v", st.Peers[0], st.Peers[1])
 	}
 	if st.LanDiscovered != nil {
