@@ -120,7 +120,9 @@ func TestPricuvaNakonIsteka(t *testing.T) {
 	if err != nil || novo.ExpiresAt.Before(time.Now().Add(300*dan)) {
 		t.Fatalf("obnova u pričuvi: %v %v", novo.ExpiresAt, err)
 	}
-	if _, err := a.ObnoviClana(ctxRub, b.node.ID); !errors.Is(err, errNeProduzuje) {
+	_, err = a.ObnoviClana(ctxRub, b.node.ID)
+	if ne, ok := errors.AsType[*NeProduzujeError](err); !ok || !errors.Is(err, errNeProduzuje) || ne.Racunalo != b.node.ID ||
+		!ne.Do.Equal(novo.ExpiresAt) || ne.NovoDo.After(ne.Do.Add(razmakObnove)) {
 		t.Errorf("odmah opet: %v", err)
 	}
 	if _, err := a.ObnoviClana(ctxRub, c.node.ID); err == nil || !strings.Contains(err.Error(), "ne vrijedi ni u pričuvi") {
