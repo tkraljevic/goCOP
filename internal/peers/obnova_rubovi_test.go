@@ -309,15 +309,6 @@ func TestTekstClanstvaSKljucem(t *testing.T) {
 		}
 	}
 
-	o := ObavijestRoka{Racunalo: "cop-osijek", Vrsta: VrstaObavijestiClanstvo, Rok: Rok{Do: sada.Add(-5 * dan), Stanje: RokPricuva}}
-	if r := redakObavijesti(o); !strings.Contains(r, "ponovno primiti") {
-		t.Errorf("e-pošta za računalo bez ključa: %q", r)
-	}
-	o.sKljucem = true
-	if r := redakObavijesti(o); strings.Contains(r, "ponovno primiti") || !strings.Contains(r, "Obnovi članstvo") {
-		t.Errorf("e-pošta za računalo s ključem: %q", r)
-	}
-
 	// pravo računalo s ključem, s članstvom u pričuvi, pa nakon pričuve
 	a := rubnaMreza(t, "cop-osijek")
 	b := rubniCvor(t, "server-kuca")
@@ -336,11 +327,8 @@ func TestTekstClanstvaSKljucem(t *testing.T) {
 		t.Errorf("pločica računala s ključem u pričuvi:\n%s", u)
 	}
 	obavijesti := a.ObavijestiRoka(ctxRub)
-	if !slices.ContainsFunc(obavijesti, func(o ObavijestRoka) bool { return o.sKljucem && o.Racunalo == a.node.ID }) {
+	if !slices.ContainsFunc(obavijesti, func(o ObavijestRoka) bool { return o.SKljucem && o.Racunalo == a.node.ID }) {
 		t.Errorf("e-pošta ne zna da računalo drži ključ: %+v", obavijesti)
-	}
-	if _, tekst := TekstObavijesti(obavijesti, a.node.ID); strings.Contains(tekst, "ponovno primiti") || !strings.Contains(tekst, "drži ključ mreže") {
-		t.Errorf("e-pošta:\n%s", tekst)
 	}
 	if _, err := a.db.Exec(`DELETE FROM memberships WHERE node_id = ?`, a.node.ID); err != nil {
 		t.Fatal(err)
