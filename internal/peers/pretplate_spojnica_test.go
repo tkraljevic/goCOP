@@ -99,6 +99,12 @@ func TestPretplateAplikacije(t *testing.T) {
 		t.Error("čvor koji prati sve ima rok")
 	}
 
+	// omotnica krivog oblika ne dekodira se, kao ni prije
+	var kriva Wants
+	if err := json.Unmarshal([]byte(`{"all":"x"}`), &kriva); err == nil {
+		t.Error("omotnica s \"all\":\"x\" je dekodirana")
+	}
+
 	// neispravna tuđa pravila
 	losa := Wants{Rules: json.RawMessage(`"x"`)}
 	if s.provjeriPravila(ctxRub, &losa) == nil {
