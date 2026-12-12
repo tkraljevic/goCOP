@@ -36,6 +36,7 @@ import (
 	"gocop/internal/pomocnik"
 	"gocop/internal/posta"
 	"gocop/internal/potrosnja"
+	"gocop/internal/pravilocuvanja"
 	"gocop/internal/prognoza"
 	"gocop/internal/propisi"
 	"gocop/internal/razmjenarijecima"
@@ -591,6 +592,7 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	// 4. Inicijalizacija repozitorija i servisa
 	// Knjiga verzija: svaki upis ostavlja verziju u ime ovog čvora
 	recorder := ledger.New(database, *nodeID)
+	recorder.PostaviImeAplikacije("goCOP")
 	// Što ovaj program zna: verzija nepoznatog entiteta ili novije sheme se
 	// sprema i prenosi dalje, ali se javlja da treba nadogradnja. Potvrdama
 	// članstva i paketima prognoze polja se ne prenose iz starih verzija
@@ -1211,7 +1213,7 @@ func postaviPrimanjeUMrezu(s *peers.Service) {
 func postaviOgraduPrihvata(s *peers.Service) {
 	s.Accept(repository.KeepVersion)
 	s.PostaviStanjePrihvata(repository.StanjeOgradePovijesti)
-	s.PostaviPraviloPrihvata(s.PraviloOcitanja(repository.PraviloCuvanjaOcitanja))
+	s.PostaviPraviloPrihvata(pravilocuvanja.Novo(repository.PraviloCuvanjaOcitanja, repository.StanjeOgradePovijesti))
 	s.PripremiRupe(context.Background())
 }
 

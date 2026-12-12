@@ -10,17 +10,15 @@ package peers
 import (
 	"context"
 	"crypto/ed25519"
-	"fmt"
 	"slices"
-	"strings"
 
 	"gocop/internal/razmjena"
 )
 
-// upozorenjaOpozivaPrimatelja je rečenica za pločicu računala s ključem
+// upozorenjaOpozivaPrimatelja je upozorenje za pločicu računala s ključem
 // mreže: računala kojima je članstvo opozvao primatelj, a ovlast za
 // primanje im još vrijedi (opozvaniPrimateljem)
-func (s *Service) upozorenjaOpozivaPrimatelja(ctx context.Context) []string {
+func (s *Service) upozorenjaOpozivaPrimatelja(ctx context.Context) []Upozorenje {
 	if n := s.NetworkInfo(); n == nil || !n.DrziKljuc {
 		return nil
 	}
@@ -28,8 +26,7 @@ func (s *Service) upozorenjaOpozivaPrimatelja(ctx context.Context) []string {
 	if len(imena) == 0 {
 		return nil
 	}
-	return []string{fmt.Sprintf("Članstvo ovih računala opozvalo je računalo s ovlašću za primanje, a njihova ovlast za primanje i dalje vrijedi: %s. Ovlast oduzima samo računalo s ključem mreže: na stranici Ovo računalo i mreža, pod Mreža, klikni Oduzmi ovlast za primanje uz svako od njih.",
-		strings.Join(imena, ", "))}
+	return []Upozorenje{{Vrsta: UpozorenjeOpozvaniPrimateljem, Imena: imena}}
 }
 
 // opozvaniPrimateljem su imena računala, poredana, s opozivom članstva od

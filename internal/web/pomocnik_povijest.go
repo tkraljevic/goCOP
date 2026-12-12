@@ -192,8 +192,8 @@ func zadnjiPut(dani []danNiza, razina float64, ispod bool) pomocnik.ZadnjiPut {
 }
 
 // errBezProfila: izdanje ne crta nijedan uzdužni profil
-var errBezProfila = errors.New("uzdužnog profila nema: treba barem dvije letve sa stacionažom, kotom nule, " +
-	"jutarnjim očitanjem i nizom u arhivi")
+var errBezProfila = pomocnik.NemaPodataka("Uzdužnog profila sad nema: treba barem dvije letve na vodi sa " +
+	"stacionažom, kotom nule, jutarnjim očitanjem i nizom u arhivi. Vodostaje letava daje get_latest_readings.")
 
 // Profil je uzdužni profil vodotoka u izdanju kako ga crta stranica Prognoze
 func (p PrognozePomocnika) Profil(ctx context.Context, voda string, sat time.Time) (pomocnik.UzduzniProfil, error) {

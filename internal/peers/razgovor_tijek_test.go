@@ -901,7 +901,7 @@ func TestTijekRazgovoraFiltriraPrimljeno(t *testing.T) {
 	granica := odCvora(kindFrontier, `{"frontier":{"laptop-baranja|ocitanja/16/2026":"`+tijekV1+`","laptop-baranja|ocitanja/3/2026":"`+tijekV3+`"},`+
 		`"wants":{"all":false,"rules":[{"id":1,"kind":"ocitanja","sector_id":"","area_id":16,"year_from":0,"year_to":0,"razina":"sve"}]},`+programCvora+`,"mogucnosti":`+naseOznake+`}`)
 	delta := odCvora(kindDelta, `{"versions":[`+jsonV3+`]}`)
-	njihova := frontierMsg{Frontier: map[string]string{}, Wants: &Wants{Rules: []Subscription{{Kind: "ocitanja", AreaID: 3}}}}
+	njihova := frontierMsg{Frontier: map[string]string{}, Wants: &Wants{Rules: pravilaIz([]Subscription{{Kind: "ocitanja", AreaID: 3}})}}
 	dolazna := deltaMsg{Versions: []ledger.Version{dolaznaD1, dolaznaD2, dolaznaD3}}
 	ishod := []string{"ishod applied=1 sent=1 err=nil",
 		`granica {"frontier":{"laptop-baranja|ocitanja/3/2026":"` + tijekV3 + `"},"wants":{"all":false,"rules":[{"id":0,"kind":"ocitanja","sector_id":"","area_id":3,"year_from":0,"year_to":0}]}}`,

@@ -112,12 +112,25 @@ func upisiProbnaPravila(t *testing.T, s *Service) {
 	}
 }
 
-// pravilaTudeGranice su pravila iz tuđe granice kako ih čvor razumije.
-// Danas su to već dekodirana pravila; kad rules postane neproziran JSON
-// (N05-PR35), ovdje se on pročita, a provjera iznad ostaje ista.
+// pravilaTudeGranice su pravila iz tuđe granice kako ih čvor razumije: od
+// N05-PR35 rules je neproziran JSON, pa ga ovdje pročita goCOP-ov tip
 func pravilaTudeGranice(t *testing.T, w Wants) []Subscription {
 	t.Helper()
-	return w.Rules
+	var rules []Subscription
+	if err := json.Unmarshal(w.Rules, &rules); err != nil {
+		t.Fatal(err)
+	}
+	return rules
+}
+
+// pravilaIz su goCOP-ova pravila kao JSON u omotnici pretplata, kako ih
+// razmjena nosi od N05-PR35
+func pravilaIz(rules []Subscription) json.RawMessage {
+	b, err := json.Marshal(rules)
+	if err != nil {
+		panic(err)
+	}
+	return b
 }
 
 // Zaključava da tuđa granica s neispravnim pravilima ("rules":"x") sruši
