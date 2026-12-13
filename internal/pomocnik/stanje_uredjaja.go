@@ -78,22 +78,30 @@ func bezUredjaja(dana int, imaRucnih bool) string {
 // ne šalje, kvar je u prošlom vremenu; kad ne šalje, o provjeri nema
 // rečenice.
 func recenicaKvara(k KvarJa, salje, suti bool) []string {
-	cm := fmt.Sprintf("%.0f", k.cm)
 	switch {
-	case k.Active && suti && k.odskocio:
-		return []string{"Prije nego je prestao slati, uređaj je javljao vrijednosti daleko od prave razine (oko " + cm + " cm)."}
-	case k.Active && suti:
-		return []string{"Prije nego je prestao slati, uređaj je stalno javljao istu vrijednost (" + cm + " cm)."}
-	case k.Active && k.odskocio:
-		return []string{"Uređaj šalje vrijednosti daleko od prave razine: " + k.Text}
 	case k.Active:
-		return []string{"Uređaj šalje istu vrijednost, vjerojatno je zaglavio: " + k.Text}
+		return []string{aktivniKvar(k, suti)}
 	case !salje:
 		return nil
 	case !k.Checked:
 		return []string{"Mjerni uređaj šalje mjerenja; zaglavljenu vrijednost program ovdje ne provjerava (" + k.WhyNotChecked + ")."}
 	}
 	return []string{"Mjerni uređaj šalje mjerenja; zaglavljena vrijednost nije otkrivena."}
+}
+
+// aktivniKvar je rečenica o kvaru koji traje: u prošlom vremenu kad uređaj
+// više ne šalje, a odskočio uređaj ne zove se zaglavljenim
+func aktivniKvar(k KvarJa, suti bool) string {
+	cm := fmt.Sprintf("%.0f", k.cm)
+	switch {
+	case suti && k.odskocio:
+		return "Prije nego je prestao slati, uređaj je javljao vrijednosti daleko od prave razine (oko " + cm + " cm)."
+	case suti:
+		return "Prije nego je prestao slati, uređaj je stalno javljao istu vrijednost (" + cm + " cm)."
+	case k.odskocio:
+		return "Uređaj šalje vrijednosti daleko od prave razine: " + k.Text
+	}
+	return "Uređaj šalje istu vrijednost, vjerojatno je zaglavio: " + k.Text
 }
 
 // odbaceneDana je rečenica o vrijednostima odbačenima u zadnja 24 h; prazno
