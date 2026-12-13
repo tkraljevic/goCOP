@@ -119,6 +119,10 @@ type Znanje struct {
 	// ne mijenja razgovor, pa ne treba oznaku; stariji program je ne šalje.
 	// Prazan otisak znači da pošiljatelj karte nema.
 	Karta *ZnanjeKarte `json:"karta,omitempty"`
+	// Dodatno su polja znanja aplikacije (polje_znanja.go): pri slanju idu
+	// iza svih ostalih (MarshalJSON). json.Unmarshal ih ne puni; primljena
+	// daje DodatnaPolja.
+	Dodatno []PoljeZnanja `json:"-"`
 }
 
 // ZnanjeKarte je karta bez interneta kod pošiljatelja: otisak datoteke,

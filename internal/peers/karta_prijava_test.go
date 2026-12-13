@@ -156,7 +156,7 @@ func TestPrijaviKorakKartuPrijaviPostaviKarte(t *testing.T) {
 	t.Cleanup(func() { log.SetOutput(stari) })
 	odbijen := vektorskakarta.Novi(t.TempDir(), bezKarte, nil)
 	err = odbijen.Prijavi(drugi)
-	if drugi.Prijavljeno().Oznaka != probni.Oznaka || odbijen.Znanje() == nil || drugi.ImaDopunu() {
+	if drugi.Prijavljeno().Oznaka != probni.Oznaka || odbijen.Znanje() == nil || drugi.ImaPoljeZnanja(vektorskakarta.ImePoljaZnanja) {
 		t.Errorf("Prijavi uz prijavljen korak: %+v", drugi.Prijavljeno())
 	}
 	if zeli := fmt.Sprintf("%v: %s", peers.ErrKorakPrijavljen, probni.Oznaka); err == nil || err.Error() != zeli {
@@ -191,8 +191,8 @@ func TestPrijenosKarteNultaVrijednost(t *testing.T) {
 	if err := prazan.Prijavi(s); !errors.Is(err, vektorskakarta.ErrNijeNoviPrijenos) {
 		t.Errorf("Prijavi nulte vrijednosti uz Postavi: %v", err)
 	}
-	if s.Prijavljeno() != nil || s.ImaDopunu() {
-		t.Errorf("odbijena prijava je ostavila korak %+v ili dopunu", s.Prijavljeno())
+	if s.Prijavljeno() != nil || s.ImaPoljeZnanja(vektorskakarta.ImePoljaZnanja) {
+		t.Errorf("odbijena prijava je ostavila korak %+v ili polje karta", s.Prijavljeno())
 	}
 	if err := vektorskakarta.Novi(t.TempDir(), bezKarte, nil).Prijavi(s); err != nil {
 		t.Errorf("Prijavi prijenosa iz Novi: %v", err)
@@ -232,7 +232,7 @@ func istodobnoPodBravom(t *testing.T, s *peers.Service, n int, f func(i int)) {
 // Prijava ne uzima s.mu. Osam istodobnih prijava istog prijenosa (kao
 // prije osam istodobnih PostaviKarte) sve prođu, a prijenos se prijavi
 // jednom. Od osam istodobnih prijava različitih prijenosa istog čvora
-// prođe jedna, a ostale dobiju grešku; korak i dopuna su od istog
+// prođe jedna, a ostale dobiju grešku; korak i polje karta su od istog
 // prijenosa. Prijava ništa ne zapiše u dnevnik.
 func TestPostaviKarteIstodobno(t *testing.T) {
 	var dnevnik bytes.Buffer
@@ -253,8 +253,8 @@ func TestPostaviKarteIstodobno(t *testing.T) {
 	if kp.Cekaj(); !prijavaKarte(s.Prijavljeno()) || !prijavljenaKarta(t, s, karte[0]) {
 		t.Fatalf("prijava istog prijenosa: %+v", s.Prijavljeno())
 	}
-	if z := s.MojeZnanje(ctxRub).Karta; !s.ImaDopunu() || z == nil || z.Otisak != karte[0].Otisak {
-		t.Errorf("dopuna znanja istog prijenosa: %+v", z)
+	if z := kartaUZnanju(t, s.MojeZnanje(ctxRub)); !s.ImaPoljeZnanja(vektorskakarta.ImePoljaZnanja) || z == nil || z.Otisak != karte[0].Otisak {
+		t.Errorf("polje karta istog prijenosa: %+v", z)
 	}
 
 	s = rubniCvor(t, "laptop-baranja")
@@ -279,8 +279,8 @@ func TestPostaviKarteIstodobno(t *testing.T) {
 	if prijenosi[prijavljen].Cekaj(); !prijavljenaKarta(t, s, k) {
 		t.Error("prijavljen je korak drugog prijenosa")
 	}
-	if z := s.MojeZnanje(ctxRub).Karta; !s.ImaDopunu() || z == nil || z.Otisak != k.Otisak {
-		t.Errorf("dopuna znanja: %+v", z)
+	if z := kartaUZnanju(t, s.MojeZnanje(ctxRub)); !s.ImaPoljeZnanja(vektorskakarta.ImePoljaZnanja) || z == nil || z.Otisak != k.Otisak {
+		t.Errorf("polje karta: %+v", z)
 	}
 	if strings.Contains(dnevnik.String(), "karta") {
 		t.Errorf("dnevnik: %s", dnevnik.String())
@@ -289,7 +289,7 @@ func TestPostaviKarteIstodobno(t *testing.T) {
 
 // Dva prva prijenosa, a prvi još slaže svoj prijenos (čita opis) dok drugi
 // napravi i prijavi svoj. Prvi se tada ne prijavi, nego dobije grešku:
-// prijava i dopuna ostaju od drugog, a njegovu kartu prvi ne dira. U
+// prijava i polje karta ostaju od drugog, a njegovu kartu prvi ne dira. U
 // dnevniku nema retka o karti.
 //
 // Namjerno promijenjeno (N04, PR 7): prije je spori prvi PostaviKarte
@@ -357,8 +357,8 @@ func TestPostaviKarteIzgubljeniPrviPoziv(t *testing.T) {
 	if s.Prijavljeno() != k || !prijavljenaKarta(t, s, karte[1]) {
 		t.Errorf("prvi poziv je promijenio prijavu: %+v", s.Prijavljeno())
 	}
-	if z := s.MojeZnanje(ctxRub).Karta; !s.ImaDopunu() || z == nil || z.Otisak != karte[1].Otisak {
-		t.Errorf("dopuna znanja: %+v", z)
+	if z := kartaUZnanju(t, s.MojeZnanje(ctxRub)); !s.ImaPoljeZnanja(vektorskakarta.ImePoljaZnanja) || z == nil || z.Otisak != karte[1].Otisak {
+		t.Errorf("polje karta: %+v", z)
 	}
 	if z := drugi.Znanje(); z == nil || z.Otisak != karte[1].Otisak || !z.Slozena {
 		t.Errorf("karta drugog prijenosa: %+v", z)
@@ -372,7 +372,7 @@ func TestPostaviKarteIzgubljeniPrviPoziv(t *testing.T) {
 // (Odluke (28. 11. 2026.)); od N04 ime protokola u oznaci aplikacije ne
 // smeta nikad (Odluke (30. 11. 2026.)). Uz svako ime je isto kao uz zadano
 // gocop:
-// korak i dopuna su postavljeni, vrsta je karta-dio, granica i pozdrav WEB
+// korak i polje karta su prijavljeni, vrsta je karta-dio, granica i pozdrav WEB
 // synca nose polje karta, a primljena stavka karta-dio ne ide u spremište,
 // ni s otiskom PDF-a.
 func TestPrijavaKarteUzImeProtokolaIzOznake(t *testing.T) {
@@ -394,8 +394,8 @@ func TestPrijavaKarteUzImeProtokolaIzOznake(t *testing.T) {
 		if !prijavljenaKarta(t, s, k) {
 			t.Errorf("%s: korak nije ovaj prijenos karte", ime)
 		}
-		if !s.ImaDopunu() || s.VrstaKoraka() != vektorskakarta.VrstaDijela {
-			t.Errorf("%s: dopuna %v, vrsta %q", ime, s.ImaDopunu(), s.VrstaKoraka())
+		if !s.ImaPoljeZnanja(vektorskakarta.ImePoljaZnanja) || s.VrstaKoraka() != vektorskakarta.VrstaDijela {
+			t.Errorf("%s: polje karta %v, vrsta %q", ime, s.ImaPoljeZnanja(vektorskakarta.ImePoljaZnanja), s.VrstaKoraka())
 		}
 		// namjerno promijenjeno: N04; oznaku karte doda prijava, pa je
 		// popis sKartom, isti kao prije
@@ -406,11 +406,11 @@ func TestPrijavaKarteUzImeProtokolaIzOznake(t *testing.T) {
 		if ocekivano == nil || ocekivano.Otisak != k.Otisak || !ocekivano.Slozena {
 			t.Fatalf("%s: znanje o karti: %+v", ime, ocekivano)
 		}
-		if z := s.MojeZnanje(ctxRub); !reflect.DeepEqual(z.Karta, ocekivano) {
-			t.Errorf("%s: u granici: %+v, a Znanje %+v", ime, z.Karta, ocekivano)
+		if z := kartaUZnanju(t, s.MojeZnanje(ctxRub)); !reflect.DeepEqual(z, ocekivano) {
+			t.Errorf("%s: u granici: %+v, a Znanje %+v", ime, z, ocekivano)
 		}
-		if z := s.ZnanjeZaPozdrav(); !reflect.DeepEqual(z.Karta, ocekivano) {
-			t.Errorf("%s: u pozdravu WEB synca: %+v, a Znanje %+v", ime, z.Karta, ocekivano)
+		if z := kartaUZnanju(t, *s.ZnanjeZaPozdrav()); !reflect.DeepEqual(z, ocekivano) {
+			t.Errorf("%s: u pozdravu WEB synca: %+v, a Znanje %+v", ime, z, ocekivano)
 		}
 		stavka := stavkaSadrzaja{Otisak: otisakTudji, Vrsta: vektorskakarta.VrstaDijela, Bajtova: len(pdfTudji), Podaci: []byte(pdfTudji)}
 		if koraka, ostalo := razdvojiPrimljeno([]stavkaSadrzaja{stavka}, s.VrstaKoraka()); len(koraka) != 1 || len(ostalo) != 0 {

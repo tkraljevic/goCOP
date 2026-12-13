@@ -2,6 +2,7 @@ package peers
 
 import (
 	"encoding/json"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -15,6 +16,35 @@ import (
 
 // otisakProbneKarte je izmišljen otisak karte od 64 heksadekadna znaka
 var otisakProbneKarte = strings.Repeat("ab", 32)
+
+// prijaviProbnoPoljeKarte prijavi polje znanja karta kao goCOP
+// (vektorskakarta.Prijavi), da čvor pamti tuđu kartu u peer_sync.karta.
+// peers paket aplikacije ne uvozi, pa je čišćenje prepisano iz
+// vektorskakarta.ocistiZnanjeKarte; da daje isto, drži
+// TestCiscenjeKarteKaoUPeers (vektorskakarta). Ovo računalo kartu ne javlja.
+func prijaviProbnoPoljeKarte(t *testing.T, s *Service) {
+	t.Helper()
+	type znanjeKarte struct {
+		Otisak   string `json:"otisak"`
+		Slozena  bool   `json:"slozena,omitempty"`
+		Dijelova int    `json:"dijelova,omitempty"`
+		Svih     int    `json:"svih,omitempty"`
+	}
+	ocisti := func(v json.RawMessage) (json.RawMessage, error) {
+		var k *znanjeKarte
+		if err := json.Unmarshal(v, &k); err != nil && !errors.As(err, new(*json.UnmarshalTypeError)) {
+			return nil, err
+		}
+		if k == nil || k.Otisak != "" && (len(k.Otisak) != 64 || strings.Trim(k.Otisak, "0123456789abcdef") != "") {
+			return nil, nil
+		}
+		svih := min(max(k.Svih, 0), 4096)
+		return json.Marshal(znanjeKarte{Otisak: k.Otisak, Slozena: k.Slozena && k.Otisak != "", Dijelova: min(max(k.Dijelova, 0), svih), Svih: svih})
+	}
+	if err := s.PrijaviPoljeZnanja(PrijavaPoljaZnanja{Ime: "karta", Daj: func() json.RawMessage { return nil }, Ocisti: ocisti}); err != nil {
+		t.Fatal(err)
+	}
+}
 
 // Uloge su u ovim testovima doslovni nizovi "izdaje" i "preuzima", jer to
 // ide žicom i u bazu, a ne imena iz razmjena ili tip Uloge, koji u N05
@@ -136,8 +166,14 @@ func stupciUlogaIKarte(t *testing.T, s *Service, cvor string) string {
 // obrisiZapisCvora.
 func TestUlogeIKartaDrugogCvoraUStupcima(t *testing.T) {
 	s := rubniCvor(t, "cop-osijek")
+	prijaviProbnoPoljeKarte(t, s)
 	javi := func(z razmjena.Znanje) {
-		s.zapamtiZnanje(ctxRub, "laptop-baranja", syncOutcome{program: "0.0.75-alfa", znanje: z})
+		t.Helper()
+		zica, err := json.Marshal(z) // kartu nosi polje znanja, kao na žici
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.zapamtiZnanje(ctxRub, "laptop-baranja", syncOutcome{program: "0.0.75-alfa", znanje: z, dodatno: razmjena.DodatnaPolja(zica)})
 	}
 	javi(razmjena.Znanje{Uloge: []string{"preuzima", "nepoznata", "izdaje"},
 		Karta: &razmjena.ZnanjeKarte{Otisak: otisakProbneKarte, Slozena: true, Dijelova: 7, Svih: 5}})
@@ -188,6 +224,7 @@ func TestKrivTipUlogaIliKarteRusiGranicu(t *testing.T) {
 			`["razmjena/1"] | ["preuzima"] | {"otisak":""}`},
 	} {
 		a, b := cistiPar(t)
+		prijaviProbnoPoljeKarte(t, b)
 		losa := razmjena.Envelope{Kind: kindFrontier, Payload: json.RawMessage(x.payload)}
 		for _, pozivatelj := range []bool{true, false} {
 			samoV1(t, b)
