@@ -164,11 +164,14 @@ func sadasnjiBlok(kod string) prognoza.DnevniLetve {
 }
 
 // kandidatiUlaza su letve koje obrazac nudi kao ulaze dnevnog modela: odabrane,
-// pa ostale koje dnevni model već čita ili računa, bez same letve.
+// pa ostale koje dnevni model već čita ili računa, bez same letve. Letvu s
+// kratkim nizom nudi samo letvi koja i sama ima kratak niz, osim kad je već
+// odabrana, da se može odznačiti.
 func kandidatiUlaza(kod string, odabrane []string) []string {
 	out := slices.Clone(odabrane)
 	dodaj := func(l string) {
-		if l != kod && !slices.Contains(out, l) {
+		kratak := prognoza.KratakDnevniNiz[l] && !prognoza.KratakDnevniNiz[kod]
+		if l != kod && !kratak && !slices.Contains(out, l) {
 			out = append(out, l)
 		}
 	}
