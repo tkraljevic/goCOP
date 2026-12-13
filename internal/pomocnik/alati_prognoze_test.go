@@ -143,6 +143,34 @@ func TestGetForecast(t *testing.T) {
 		t.Errorf("napomene i izbor: %+v", out)
 	}
 
+	// pravi vrh: bez peak_beyond_reach i bez dodatne napomene; prag iz
+	// najviše gornje granice pojasa (315 cm); obrana bez izvora nije pročitana
+	if out.PeakBeyondReach || out.ThresholdsInForecast.BandHighCm == nil || *out.ThresholdsInForecast.BandHighCm != 315 ||
+		out.DeclaredDefense.Note == "" || out.DeclaredDefense.Sections == nil {
+		t.Errorf("vrh, prag i obrana: %v %+v %+v", out.PeakBeyondReach, out.ThresholdsInForecast, out.DeclaredDefense)
+	}
+	// voda raste do kraja: vrha nema, a polje i napomena to kažu
+	raste := valIzdanja()
+	for h := 1; h <= 144; h++ {
+		raste.Zaslon[h] = SatNiza{Ima: true, Vrijednost: 250 + float64(h)/2, Gore: 255 + float64(h)/2}
+	}
+	lp.izd = raste
+	dalje := pozovi[OdgovorPrognoze](t, s, k, "get_forecast", `{"station":"p-ravnica"}`)
+	if dalje.Peak != nil || !dalje.PeakBeyondReach || len(dalje.Notes) != 2 ||
+		dalje.Notes[1].What != "Vrh nije unutar prognoze: voda raste do kraja dosega (do 16. 3. u 7 h). Zadnja vrijednost nije vrh." {
+		t.Errorf("raste do kraja: %+v %v %+v", dalje.Peak, dalje.PeakBeyondReach, dalje.Notes)
+	}
+	surovo, err := json.Marshal(dalje)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, kljuc := range []string{`"peak_beyond_reach":true`, `"thresholds_in_forecast":{`, `"declared_defense":{"note":`} {
+		if !strings.Contains(string(surovo), kljuc) {
+			t.Errorf("u odgovoru nema %s", kljuc)
+		}
+	}
+	lp.izd = valIzdanja()
+
 	// zadano izdanje ide izvoru kao sat našeg vremena
 	pozovi[OdgovorPrognoze](t, s, k, "get_forecast", `{"station":"p-ravnica","issued_at":"2026-03-09T07:00"}`)
 	if !lp.sat.Equal(time.Date(2026, 3, 9, 6, 0, 0, 0, time.UTC)) {

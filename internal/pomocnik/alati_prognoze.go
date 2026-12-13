@@ -43,6 +43,9 @@ type IzvoriPrognoze struct {
 	Letve    Letve
 	Prognoze Prognoze
 	Sat      func() time.Time // prazno: time.Now; kaže je li vrh vala već prošao
+	// Obrana čita proglašeni stadij dionica letve uz get_forecast; nil:
+	// stanje obrane nije pročitano
+	Obrana *IzvoriRegistara
 }
 
 // sada je trenutak upita
@@ -225,6 +228,7 @@ type OdgovorPrognoze struct {
 	Screen           []TerminJa   `json:"screen"`
 	Days             []TerminJa   `json:"days_at_7h"`
 	Peak             *TerminJa    `json:"peak,omitempty"`
+	PeakBeyondReach  bool         `json:"peak_beyond_reach,omitempty"` // voda raste do kraja dosega, vrh je poslije
 	HourlyChain      []TerminJa   `json:"hourly_chain"`
 	ChainReachH      int          `json:"hourly_chain_reach_h"`
 	ChainEndsAt      *time.Time   `json:"hourly_chain_ends_at,omitempty"` // dokle seže satni lanac, nije rok valjanosti
@@ -236,6 +240,9 @@ type OdgovorPrognoze struct {
 	Choices          []InacicaJa  `json:"choices,omitempty"`
 	RainInDailyModel string       `json:"rain_in_daily_model,omitempty"`
 	WithoutForecast  []LetvaBezJa `json:"stations_without_forecast"`
+	// ThresholdsInForecast: najviša gornja granica pojasa prema pragovima
+	ThresholdsInForecast PragoviPrognozeJa  `json:"thresholds_in_forecast"`
+	DeclaredDefense      ProglasenaObranaJa `json:"declared_defense"`
 }
 
 // IzdanjeJa je izdanje u odgovoru
@@ -298,19 +305,27 @@ type LetvaBezJa struct {
 }
 
 // getForecast: izdanje prognoze za letvu, kao stranica Prognoze
-func (iz IzvoriPrognoze) getForecast(ctx context.Context, _ Korisnik, ulaz json.RawMessage) (any, error) {
+func (iz IzvoriPrognoze) getForecast(ctx context.Context, k Korisnik, ulaz json.RawMessage) (any, error) {
 	p, err := iz.izdanjeZa(ctx, "get_forecast", ulaz)
 	if err != nil {
 		return nil, err
 	}
 	izd := p.izd
-	return OdgovorPrognoze{Station: letvaKratko(*p.st), Issue: izdanjeJa(izd.Izdanje), InIssue: izd.UIzdanju,
+	out := OdgovorPrognoze{Station: letvaKratko(*p.st), Issue: izdanjeJa(izd.Izdanje), InIssue: izd.UIzdanju,
 		ComputesIn: izd.Racuna, NotConnected: izd.Nepovezana, NowLevelCm: zaokruzeno(izd.SadaCm),
 		NowMeasuredAt: uNasem(izd.SadaKad), ComputedNowCm: zaokruzeno(izd.SadaRacun),
 		NowFlowM3s: zaokruzeno(izd.SadaQ), Screen: p.zaslon(), Days: p.stupciDana(), Peak: p.vrh(),
 		HourlyChain: p.satniLanac(), ChainReachH: doseg(izd.Satni), ChainEndsAt: krajLanca(izd), DailyModel: daniModela(izd.Dnevni),
 		Doubtful: izd.Upitno, Notes: napomeneJa(izd.Napomene), Variant: izd.Rezerva, Transferred: izd.Preneseno,
-		Choices: inaciceJa(izd.Inacice), RainInDailyModel: izd.KisaModela, WithoutForecast: bezPrognozeJa(izd.BezPrognoze)}, nil
+		Choices: inaciceJa(izd.Inacice), RainInDailyModel: izd.KisaModela, WithoutForecast: bezPrognozeJa(izd.BezPrognoze),
+		ThresholdsInForecast: p.pragoviPrognoze(), DeclaredDefense: iz.proglasenaObrana(ctx, k, *p.st)}
+	if out.Peak == nil {
+		var napomena *NapomenaJa
+		if out.PeakBeyondReach, napomena = p.krajDosega(); napomena != nil {
+			out.Notes = append(out.Notes, *napomena)
+		}
+	}
+	return out, nil
 }
 
 // izdanjeJa: izdanje u našem vremenu, sa starošću modela u danima do sata
