@@ -4,9 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"sync"
-
-	"gocop/internal/pretplate"
 )
 
 // Pitanja o pretplatama: ostatak paketa pita samo ovdje prati li čvor
@@ -54,7 +51,8 @@ type Pretplate interface {
 }
 
 // PostaviPretplate daje razmjeni pravila pretplate aplikacije. Bez toga (i
-// uz nil) vrijedi zadana izvedba nad tablicom subscriptions.
+// uz nil) čvor nema vlastitih pravila, a tuđa pravila znače samo
+// zajednički kanal.
 func (s *Service) PostaviPretplate(p Pretplate) {
 	s.pretplate = p
 	s.zaboraviOdbijene()
@@ -67,7 +65,7 @@ func (s *Service) PretplatePromijenjene() { s.zaboraviOdbijene() }
 // pretplateCvora su Pretplate koje razmjena pita
 func (s *Service) pretplateCvora() Pretplate {
 	if s.pretplate == nil {
-		return zadanePretplate{s}
+		return bezPretplata{}
 	}
 	return s.pretplate
 }
@@ -136,81 +134,20 @@ func (s *Service) rokoviZa(ctx context.Context, w Wants) (int, func(kanal string
 	return najkraci, rokZa
 }
 
-// zadanePretplate su goCOP-ova pravila nad tablicom subscriptions i
-// ustrojem (areas). PRIVREMENO: u N05-PR37 sele u paket pretplate, a bez
-// spojnice tada vlastitih pravila nema, a tuđa znače samo zajednički kanal.
-type zadanePretplate struct{ s *Service }
+// bezPretplata vrijede dok aplikacija ne postavi svoje: vlastitih pravila
+// nema, a tuđa pravila znače samo zajednički kanal, bez roka držanja
+type bezPretplata struct{}
 
-func (z zadanePretplate) Pravila(ctx context.Context) (json.RawMessage, error) {
-	rules, err := z.s.ListSubscriptions(ctx)
-	if err != nil || len(rules) == 0 {
-		return nil, err
-	}
-	return json.Marshal(rules)
+func (bezPretplata) Pravila(context.Context) (json.RawMessage, error) { return nil, nil }
+
+func (bezPretplata) Prati(context.Context, json.RawMessage) (func(string) bool, error) {
+	return samoZajednicki, nil
 }
 
-// procitaj pročita pravila u goCOP-ove pretplate
-func (z zadanePretplate) procitaj(pravila json.RawMessage) (pretplate.Wants, error) {
-	var w pretplate.Wants
-	if len(pravila) == 0 {
-		return w, nil
-	}
-	err := json.Unmarshal(pravila, &w.Rules)
-	return w, err
+func (bezPretplata) ZeliSadrzaj(context.Context, json.RawMessage) (func(kanal, vrsta string) bool, error) {
+	return func(kanal, _ string) bool { return samoZajednicki(kanal) }, nil
 }
 
-func (z zadanePretplate) Prati(ctx context.Context, pravila json.RawMessage) (func(string) bool, error) {
-	w, err := z.procitaj(pravila)
-	if err != nil {
-		return nil, err
-	}
-	sectorOf := z.s.sectorLookup(ctx)
-	return func(kanal string) bool { return w.Match(kanal, sectorOf) }, nil
-}
-
-func (z zadanePretplate) ZeliSadrzaj(ctx context.Context, pravila json.RawMessage) (func(kanal, vrsta string) bool, error) {
-	w, err := z.procitaj(pravila)
-	if err != nil {
-		return nil, err
-	}
-	sectorOf := z.s.sectorLookup(ctx)
-	return func(kanal, vrsta string) bool { return w.ZeliSadrzaj(kanal, vrsta, sectorOf) }, nil
-}
-
-func (z zadanePretplate) DrziDana(ctx context.Context, pravila json.RawMessage) (func(string) int, int, error) {
-	w, err := z.procitaj(pravila)
-	if err != nil {
-		return nil, 0, err
-	}
-	najkraci := 0
-	for _, r := range w.Rules {
-		if r.DrziDana > 0 && (najkraci == 0 || r.DrziDana < najkraci) {
-			najkraci = r.DrziDana
-		}
-	}
-	sectorOf := z.s.sectorLookup(ctx)
-	return func(kanal string) int { return w.DrziDanaZa(kanal, sectorOf) }, najkraci, nil
-}
-
-// sectorLookup vraća sektor područja iz ustroja, s predmemorijom za jednu razmjenu
-func (s *Service) sectorLookup(ctx context.Context) func(int) string {
-	var once sync.Once
-	cache := map[int]string{}
-	return func(areaID int) string {
-		once.Do(func() {
-			rows, err := s.db.QueryContext(ctx, `SELECT id, sector_id FROM areas`)
-			if err != nil {
-				return
-			}
-			defer rows.Close()
-			for rows.Next() {
-				var id int
-				var sector string
-				if rows.Scan(&id, &sector) == nil {
-					cache[id] = sector
-				}
-			}
-		})
-		return cache[areaID]
-	}
+func (bezPretplata) DrziDana(context.Context, json.RawMessage) (func(string) int, int, error) {
+	return func(string) int { return 0 }, 0, nil
 }

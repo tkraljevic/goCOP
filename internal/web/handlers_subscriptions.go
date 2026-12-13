@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"html/template"
@@ -26,13 +27,37 @@ import (
 
 type SubscriptionsHandler struct {
 	peers         *peers.Service
+	pretplate     func() *pretplate.Tablica // pravila računala; nil dok ih program ne postavi
 	org           *service.OrgService
 	tmpl          *template.Template
 	postavkeCvora izvorPostavki // gocop.toml: sve i povijest očitanja
 }
 
-func NewSubscriptionsHandler(peersSvc *peers.Service, org *service.OrgService, tmpl *template.Template) *SubscriptionsHandler {
-	return &SubscriptionsHandler{peers: peersSvc, org: org, tmpl: tmpl}
+func NewSubscriptionsHandler(peersSvc *peers.Service, tablica func() *pretplate.Tablica, org *service.OrgService, tmpl *template.Template) *SubscriptionsHandler {
+	return &SubscriptionsHandler{peers: peersSvc, pretplate: tablica, org: org, tmpl: tmpl}
+}
+
+// errBezPretplata: program stranici nije dao pretplate računala
+var errBezPretplata = errors.New("Pretplate ovog računala nisu dostupne. Ponovno pokreni program.")
+
+// tablica su pretplate računala; greška kad ih program nije postavio
+func (h *SubscriptionsHandler) tablica() (*pretplate.Tablica, error) {
+	if h.pretplate == nil {
+		return nil, errBezPretplata
+	}
+	if t := h.pretplate(); t != nil {
+		return t, nil
+	}
+	return nil, errBezPretplata
+}
+
+// pravila su pravila pretplate računala
+func (h *SubscriptionsHandler) pravila(ctx context.Context) ([]pretplate.Subscription, error) {
+	t, err := h.tablica()
+	if err != nil {
+		return nil, err
+	}
+	return t.ListSubscriptions(ctx)
 }
 
 type SubscriptionsPageData struct {
@@ -73,7 +98,7 @@ func (h *SubscriptionsHandler) ShowSubscriptions(w http.ResponseWriter, r *http.
 	if perms != nil && perms.IsGlobalAdmin { // administrator dolazi iz Administracije
 		data.ActiveNav = "admin"
 	}
-	data.Rules, _ = h.peers.ListSubscriptions(ctx)
+	data.Rules, _ = h.pravila(ctx) // bez pravila stranica pokaže prazan popis, kao i prije
 	data.PovijestMjeseci = repository.MjeseciPovijestiOcitanja()
 	if ch, err := h.kanaliStranice(r, data.PovijestMjeseci); err == nil {
 		data.Channels = ch
@@ -230,9 +255,13 @@ func cijeliBrojIzObrasca(v string, najmanje int, poruka string) (int, error) {
 // (pretplate.ErrIstoPravilo); prijedlog iz zaduženja ono što se već prati ni ne
 // nudi (pravilaPrijedloga).
 func (h *SubscriptionsHandler) dodajPravila(r *http.Request, pravila []pretplate.Subscription) ([]pretplate.Subscription, error) {
+	t, err := h.tablica()
+	if err != nil {
+		return nil, err
+	}
 	var dodana []pretplate.Subscription
 	for _, p := range pravila {
-		upisano, err := h.peers.AddSubscription(r.Context(), p)
+		upisano, err := t.AddSubscription(r.Context(), p)
 		if err != nil {
 			return dodana, err
 		}
@@ -293,7 +322,7 @@ func (h *SubscriptionsHandler) pravilaZaDodati(r *http.Request, rule pretplate.S
 // pravilaIzPrijedloga: prihvaćen prijedlog dodaje ono što postojeća
 // pravila u tom trenutku još ne pokrivaju
 func (h *SubscriptionsHandler) pravilaIzPrijedloga(r *http.Request, osnova pretplate.Subscription) ([]pretplate.Subscription, error) {
-	postojeca, err := h.peers.ListSubscriptions(r.Context())
+	postojeca, err := h.pravila(r.Context())
 	if err != nil {
 		return nil, fmt.Errorf("Pretplate nisu dodane: postojeće pretplate nisu se mogle pročitati (%w).", err)
 	}
@@ -424,7 +453,11 @@ func (h *SubscriptionsHandler) HandleRemove(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	id, _ := strconv.Atoi(r.FormValue("id"))
-	if err := h.peers.RemoveSubscription(r.Context(), id); err != nil {
+	t, err := h.tablica()
+	if err == nil {
+		err = t.RemoveSubscription(r.Context(), id)
+	}
+	if err != nil {
 		redirectWith(w, r, "/pretplate", "error", err.Error())
 		return
 	}
