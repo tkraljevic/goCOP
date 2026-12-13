@@ -148,10 +148,14 @@ type Service struct {
 	// dopunaZnanja je PRIVREMENA dopuna znanja koje ovaj čvor javlja
 	// (DopuniZnanje); nil bez dopune
 	dopunaZnanja atomic.Pointer[func(*razmjena.Znanje)]
-	db           *sql.DB
-	rec          *ledger.Recorder
-	node         *Node
-	ports        Ports
+	// polja su polja znanja aplikacije (PrijaviPoljeZnanja), redom prijave;
+	// poljaMu čuva samo prijavu
+	polja   atomic.Pointer[[]poljeZnanja]
+	poljaMu sync.Mutex
+	db      *sql.DB
+	rec     *ledger.Recorder
+	node    *Node
+	ports   Ports
 
 	mu      sync.Mutex
 	pending *razmjena.PairResult // uparivanje koje čeka odluku čovjeka

@@ -29,15 +29,15 @@ type vektoriRazgovora struct {
 	Posiljatelj string `json:"posiljatelj"` // ime računala u omotnici
 
 	// poruke redom kojim idu u razgovoru; svaka završava novim retkom
-	Granica          string `json:"frontier"`
-	GranicaStarog    string `json:"frontierBezZnanja"` // kako je šalje čvor bez oznaka
+	Granica       string `json:"frontier"`
+	GranicaStarog string `json:"frontierBezZnanja"` // kako je šalje čvor bez oznaka
 	// GranicaSKartom i GranicaBezKarte: granica s ulogama i kartom bez
 	// interneta, kako je goCOP slao do N05 (polje karta iza uloga). Karta
 	// je složena, odnosno prijenos je postavljen, a karte nema
 	// ({"otisak":""}). ZnanjeSKartom je isto znanje u pozdravu WEB synca.
-	GranicaSKartom  string `json:"frontierSKartom"`
-	GranicaBezKarte string `json:"frontierPraznaKarta"`
-	ZnanjeSKartom   string `json:"znanjeSKartom"`
+	GranicaSKartom   string `json:"frontierSKartom"`
+	GranicaBezKarte  string `json:"frontierPraznaKarta"`
+	ZnanjeSKartom    string `json:"znanjeSKartom"`
 	GranicaOdbijenih string `json:"granicaOdbijenih"`
 	Rupe             string `json:"rupe"`
 	Delta            string `json:"delta"`

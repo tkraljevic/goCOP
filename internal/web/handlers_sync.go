@@ -8,8 +8,8 @@ import (
 
 	"gocop/internal/models"
 	"gocop/internal/peers"
-	"gocop/internal/razmjena"
 	"gocop/internal/razmjenarijecima"
+	"gocop/internal/vektorskakarta"
 )
 
 // Nadzorna ploča sinkronizacije: tko je na mreži, koliko ih odgovara, s kim
@@ -36,7 +36,7 @@ type SyncHandler struct {
 	prava *potvrdePrava
 	// znanjeKarte je karta bez interneta ovog računala za ključ karta u
 	// stanju (prijenos karte, Znanje); nil: ključa nema
-	znanjeKarte func() *razmjena.ZnanjeKarte
+	znanjeKarte func() *vektorskakarta.ZnanjeKarte
 }
 
 func NewSyncHandler(peersSvc *peers.Service, tmpl *template.Template) *SyncHandler {
@@ -121,7 +121,7 @@ func (h *SyncHandler) HandleStatus(w http.ResponseWriter, r *http.Request) {
 // ključeva stanja, kao prije kad je bila zadnje polje stanja.
 type stanjeZaPrikaz struct {
 	*peers.Status
-	Karta    *razmjena.ZnanjeKarte              `json:"karta,omitempty"`
+	Karta    *vektorskakarta.ZnanjeKarte        `json:"karta,omitempty"`
 	Pokusaji map[string][]peers.PokusajSpajanja `json:"pokusaji,omitempty"`
 }
 
@@ -130,7 +130,7 @@ func (h *SyncHandler) zaPrikaz(r *http.Request, st *peers.Status) stanjeZaPrikaz
 		return stanjeZaPrikaz{}
 	}
 	razmjenarijecima.Popuni(st)
-	var karta *razmjena.ZnanjeKarte
+	var karta *vektorskakarta.ZnanjeKarte
 	if h.znanjeKarte != nil {
 		karta = h.znanjeKarte()
 	}

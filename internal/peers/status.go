@@ -59,9 +59,11 @@ type SyncState struct {
 	// koje ovaj program zna (PrijaviUloge), samo za prikaz na Stanju
 	// razmjene; prazno: nema nijednu ili ih stariji program ne javlja
 	Uloge []string `json:"uloge,omitempty"`
-	// Karta je karta bez interneta koju drugi čvor javlja (samo za prikaz);
-	// nil: ne javlja je (stariji program ili prijenos karata nije postavljen)
-	Karta *razmjena.ZnanjeKarte `json:"karta,omitempty"`
+	// Dodatno su polja znanja aplikacije koja je drugi čvor javio
+	// (PrijaviPoljeZnanja), samo ona čiji istoimeni stupac peer_sync ima,
+	// redom prijave. Stranica ih dobije pod istim ključem, iza svih ostalih
+	// (MarshalJSON).
+	Dodatno []razmjena.PoljeZnanja `json:"-"`
 	// Put je put zadnje razmjene i brojači od tada (put_razmjene.go)
 	Put PutRazmjene `json:"put"`
 }
@@ -73,8 +75,11 @@ type syncOutcome struct {
 	program, gradnja string          // što je drugi čvor javio o svom programu
 	tailscale        []string        // Tailscale adrese koje je drugi čvor javio
 	znanje           razmjena.Znanje // što je drugi čvor javio da zna
-	took             time.Duration
-	err              error
+	// dodatno su polja znanja aplikacije kako ih je drugi čvor javio,
+	// neočišćena; čisti ih zapamtiZnanje
+	dodatno []razmjena.PoljeZnanja
+	took    time.Duration
+	err     error
 	// dolazna: razmjenu je započeo drugi čvor, pa je njegova adresa veze
 	// samo tvrdnja s prolaznim portom (nauci)
 	dolazna bool
@@ -98,7 +103,7 @@ type syncOutcome struct {
 func ishodRazmjene(applied, sent int, theirs frontierMsg, prednost, uloge []string, took time.Duration, err error) syncOutcome {
 	return syncOutcome{applied: applied, sent: sent, frontier: granicaZaPamcenje(theirs.Frontier),
 		program: skrati(theirs.Program, najduljiProgram), gradnja: skrati(theirs.Gradnja, najduljiProgram),
-		tailscale: theirs.tailscale, znanje: theirs.Znanje.OciscenoUz(prednost, uloge), took: took, err: err}
+		tailscale: theirs.tailscale, znanje: theirs.Znanje.OciscenoUz(prednost, uloge), dodatno: theirs.Dodatno, took: took, err: err}
 }
 
 // recordSyncState upisuje ishod razmjene u lokalno stanje
@@ -148,10 +153,12 @@ func (s *Service) zapamtiZnanje(ctx context.Context, nodeID string, o syncOutcom
 		return
 	}
 	z := o.znanje.OciscenoUz(s.prednost(), s.poznateUloge())
-	if _, err := s.db.ExecContext(ctx, `INSERT INTO peer_sync (node_id, mogucnosti, vrste, ceka_nadogradnju, mogucnosti_poznate, uloge, karta) VALUES (?, ?, ?, ?, 1, ?, ?)
+	stupci, vrijednosti := s.stupciPolja(s.ocisceniDodatni(o.dodatno))
+	upis := `INSERT INTO peer_sync (node_id, mogucnosti, vrste, ceka_nadogradnju, mogucnosti_poznate, uloge` + stupci.popis + `) VALUES (?, ?, ?, ?, 1, ?` + stupci.mjesta + `)
 		ON CONFLICT(node_id) DO UPDATE SET mogucnosti = excluded.mogucnosti, vrste = excluded.vrste,
-			ceka_nadogradnju = excluded.ceka_nadogradnju, mogucnosti_poznate = 1, uloge = excluded.uloge, karta = excluded.karta`,
-		nodeID, uStupac(z.Mogucnosti), uStupac(z.Vrste), z.CekaNadogradnju, uStupac(z.Uloge), uStupac(z.Karta)); err != nil {
+			ceka_nadogradnju = excluded.ceka_nadogradnju, mogucnosti_poznate = 1, uloge = excluded.uloge` + stupci.izmjena
+	argumenti := append([]any{nodeID, uStupac(z.Mogucnosti), uStupac(z.Vrste), z.CekaNadogradnju, uStupac(z.Uloge)}, vrijednosti...)
+	if _, err := s.db.ExecContext(ctx, upis, argumenti...); err != nil {
 		log.Printf("razmjena: što zna čvor %s nije spremljeno: %v", nodeID, err)
 	}
 }
@@ -176,10 +183,11 @@ func uStupac(v any) string {
 
 // syncStates čita stanje razmjene za sve čvorove
 func (s *Service) syncStates(ctx context.Context) (map[string]SyncState, error) {
+	polja, imena := s.stupciZaCitanje()
 	rows, err := s.db.QueryContext(ctx, `SELECT node_id, their_frontier, last_attempt, last_ok, last_error, applied, sent, duration_ms, fails, program, gradnja, program_poznat, tailscale,
-		mogucnosti, vrste, ceka_nadogradnju, mogucnosti_poznate, adrese, uloge, karta,
+		mogucnosti, vrste, ceka_nadogradnju, mogucnosti_poznate, adrese, uloge,
 		put, put_privatna, rtt_ms, put_od, put_razlog, put_pokusaji, put_uspjesi, put_neuspjesi, put_primljeno, put_poslano, zadnji_zvao,
-		priprema_pokusaji, priprema_uspjesi, priprema_neuspjesi FROM peer_sync`)
+		priprema_pokusaji, priprema_uspjesi, priprema_neuspjesi`+polja+` FROM peer_sync`)
 	if err != nil {
 		return nil, err
 	}
@@ -187,14 +195,19 @@ func (s *Service) syncStates(ctx context.Context) (map[string]SyncState, error) 
 	out := map[string]SyncState{}
 	pauze := s.pripreme.pauzeDo(time.Now()) // dok je par u pauzi, pločica kaže kad WEB sync pokušava ponovno
 	for rows.Next() {
-		var id, frontier, ts, mogucnosti, vrste, adrese, uloge, karta string
+		var id, frontier, ts, mogucnosti, vrste, adrese, uloge string
+		dodatno := make([]string, len(imena))
 		var st SyncState
 		var attempt, ok, od sql.NullTime
 		p := &st.Put
-		if err := rows.Scan(&id, &frontier, &attempt, &ok, &st.LastError, &st.Applied, &st.Sent, &st.DurationMs, &st.Fails, &st.Program, &st.Gradnja, &st.ProgramPoznat, &ts,
-			&mogucnosti, &vrste, &st.CekaNadogradnju, &st.MogucnostiPoznate, &adrese, &uloge, &karta,
+		cilj := []any{&id, &frontier, &attempt, &ok, &st.LastError, &st.Applied, &st.Sent, &st.DurationMs, &st.Fails, &st.Program, &st.Gradnja, &st.ProgramPoznat, &ts,
+			&mogucnosti, &vrste, &st.CekaNadogradnju, &st.MogucnostiPoznate, &adrese, &uloge,
 			&p.Put, &p.Privatna, &p.RTTMs, &od, &p.Razlog, &p.Pokusaji, &p.Uspjesi, &p.Neuspjesi, &p.Primljeno, &p.Poslano, &p.ZadnjiZvao,
-			&p.PripremaPokusaji, &p.PripremaUspjesi, &p.PripremaNeuspjesi); err != nil {
+			&p.PripremaPokusaji, &p.PripremaUspjesi, &p.PripremaNeuspjesi}
+		for i := range dodatno {
+			cilj = append(cilj, &dodatno[i])
+		}
+		if err := rows.Scan(cilj...); err != nil {
 			return nil, err
 		}
 		st.LastAttempt, st.LastOK, p.Od = vrijemeIz(attempt), vrijemeIz(ok), vrijemeIz(od)
@@ -204,7 +217,11 @@ func (s *Service) syncStates(ctx context.Context) (map[string]SyncState, error) 
 		_ = json.Unmarshal([]byte(mogucnosti), &st.Mogucnosti) // prazno: druga strana nije javila ništa
 		_ = json.Unmarshal([]byte(vrste), &st.Vrste)
 		_ = json.Unmarshal([]byte(uloge), &st.Uloge) // prazno: nema uloga ili ih ne javlja
-		_ = json.Unmarshal([]byte(karta), &st.Karta) // prazno: ne javlja kartu
+		for i, v := range dodatno {
+			if v != "" { // prazno: druga strana polje ne javlja
+				st.Dodatno = append(st.Dodatno, razmjena.PoljeZnanja{Ime: imena[i], Vrijednost: json.RawMessage(v)})
+			}
+		}
 		st.Naucene = adreseNaucenih(naucenaIz(adrese))
 		out[id] = st
 	}

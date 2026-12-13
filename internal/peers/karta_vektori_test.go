@@ -10,7 +10,8 @@ import (
 
 // Granice iz vektora razgovora, kako ih je goCOP slao do N05, čita ovaj
 // program: karta stigne u stupac peer_sync.karta isto kao prije, a granica
-// pročitana i ponovno zapisana ostane bajt po bajt ista.
+// pročitana i ponovno zapisana ostane bajt po bajt ista. Granica i pozdrav
+// u kojima je karta polje znanja aplikacije daju iste bajtove kao vektori.
 func TestKartaIzVektoraGranice(t *testing.T) {
 	b, err := os.ReadFile(datotekaVektoraRazgovora)
 	if err != nil {
@@ -45,6 +46,7 @@ func TestKartaIzVektoraGranice(t *testing.T) {
 
 			s := rubniCvor(t, "laptop-baranja")
 			prijaviProbneUloge(t, s)
+			prijaviProbnoPoljeKarte(t, s)
 			s.zapamtiZnanje(ctxRub, "admin-1", ishodRazmjene(0, 0, g, s.prednost(), s.poznateUloge(), 0, nil))
 			var stupac string
 			if err := s.db.QueryRowContext(ctxRub, `SELECT karta FROM peer_sync WHERE node_id = 'admin-1'`).Scan(&stupac); err != nil {
@@ -54,6 +56,35 @@ func TestKartaIzVektoraGranice(t *testing.T) {
 				t.Errorf("peer_sync.karta = %q, treba %q", stupac, c.stupac)
 			}
 		})
+	}
+
+	// novi čvor: karta kao polje znanja aplikacije, a ne polje razmjene,
+	// daje iste bajtove granice i pozdrava
+	var stara frontierMsg
+	var e razmjena.Envelope
+	if err := json.Unmarshal([]byte(v.Granica), &e); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Decode(&stara); err != nil {
+		t.Fatal(err)
+	}
+	granica := stara.Frontier
+	novo := func(karta string) razmjena.Znanje {
+		return razmjena.Znanje{Mogucnosti: []string{razmjena.OznakaRazmjena}, Uloge: []string{"izdaje", "preuzima"},
+			Dodatno: []razmjena.PoljeZnanja{{Ime: "karta", Vrijednost: json.RawMessage(karta)}}}
+	}
+	for _, c := range []struct{ ime, karta, redak string }{
+		{"složena karta", karta, v.GranicaSKartom},
+		{"prazna karta", `{"otisak":""}`, v.GranicaBezKarte},
+	} {
+		got := redakPoruke(t, v.Posiljatelj, kindFrontier, frontierMsg{Frontier: granica, Wants: &Wants{All: true}, Program: "1.0.0", Gradnja: "1.0.0+abc1234", Znanje: novo(c.karta)})
+		if got != c.redak {
+			t.Errorf("%s, granica novog čvora:\n  %s\ntreba\n  %s", c.ime, got, c.redak)
+		}
+	}
+	pozdrav := novo(karta)
+	if b, err := json.Marshal(&pozdrav); err != nil || string(b) != v.ZnanjeSKartom {
+		t.Errorf("pozdrav novog čvora: %s (%v), treba %s", b, err, v.ZnanjeSKartom)
 	}
 
 	var z razmjena.Znanje
