@@ -1060,7 +1060,7 @@ func InitSchema(database *sql.DB) error {
 		);`,
 
 		// Pretplate: koje kanale (vrsta/područje/godina) ovo računalo prati.
-		// Lokalno, ne putuje (vidi peers.Subscription).
+		// Lokalno, ne putuje (vidi pretplate.Subscription).
 		`CREATE TABLE IF NOT EXISTS subscriptions (
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
 			kind TEXT NOT NULL DEFAULT '',
@@ -1073,7 +1073,7 @@ func InitSchema(database *sql.DB) error {
 		);`,
 
 		// Uloge ovog računala za cijelu mrežu: preuzima li vodostaje s
-		// izvora i izdaje li prognozu. Lokalno, ne putuje (vidi peers.Uloge).
+		// izvora i izdaje li prognozu. Lokalno, ne putuje (vidi ulogecvora.Uloge).
 		`CREATE TABLE IF NOT EXISTS uloge_cvora (
 			kljuc TEXT PRIMARY KEY,
 			vrijednost TEXT NOT NULL

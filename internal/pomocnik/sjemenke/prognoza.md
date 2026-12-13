@@ -24,6 +24,9 @@ opiši to i reci „vjerojatno”, a ne „treba promijeniti”.
   izdanja daje najbliže ranije). Letvu zadaješ id-om, šifrom ili imenom
   iz `list_stations`. Daje i satni lanac, dnevni model i napomene, pa
   ga zovi kad o jednoj letvi treba više od retka pregleda.
+- **Kad je izdana prognoza**: sat je u `issue.issued_at` svakog od ta dva
+  alata; za cijelo izdanje dovoljan je `get_forecasts_summary` bez filtra.
+  Za to ne treba `get_node_status`.
 - **Naša prema mađarskoj, srpskoj i austrijskoj**: `compare_forecasts`, za
   sve ciljne sate tuđih prognoza ili za jedan (`target`).
 - **Kiša po slivovima**: `get_rain`; za jedan međusliv zadaj `basin`.
@@ -79,9 +82,11 @@ brojem, a ne satnim lancem ni dnevnim modelom posebno. Uz svaki broj
 `model` kaže iz čega je:
 
 - **Dunav** (letve s ugađanjem): zaslon je dnevni model ugođen satnim
-  lancem. Udio satnog lanca je pun u satu izdanja, oko pola do 72. sata i
-  pada na nulu do 96. sata; dalje je samo dnevni model. Zato zna biti
-  skok između 72. i 96. sata kad se satni lanac i dnevni model razilaze.
+  lancem. Udio satnog lanca je pun u satu izdanja, oko pola do 72. sata, a
+  na Batini, Aljmašu, Vukovaru i Iloku od 96. do 144. sata 40 %. Na
+  Komáromu udio pada na nulu do 96. sata i dalje je samo dnevni model, pa
+  ondje zna biti skok između 72. i 96. sata kad se satni lanac i dnevni
+  model razilaze.
 - **Drava**: nema miješanja nego prijelaz. Do određenog dana stoji satni
   lanac, a od njega dnevni model; pri niskoj i srednjoj vodi dnevni model
   dolazi ranije (već od 1. ili 2. dana), pri visokoj kasnije. Zato je pri

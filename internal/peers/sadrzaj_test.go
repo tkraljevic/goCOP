@@ -3,6 +3,7 @@ package peers_test
 import (
 	"context"
 	"fmt"
+	"gocop/internal/pretplate"
 	"path/filepath"
 	"testing"
 	"time"
@@ -84,7 +85,7 @@ func TestSadrzajPutujePremaRaziniPretplate(t *testing.T) {
 
 	// B prati prijave BP 16, ali samo kazalo
 	b.svc.SetWantsAll(false)
-	pravilo, err := b.svc.AddSubscription(ctx, peers.Subscription{Kind: "prijave", AreaID: 16, Razina: peers.RazinaKazalo})
+	pravilo, err := pretplateNa(b).AddSubscription(ctx, pretplate.Subscription{Kind: "prijave", AreaID: 16, Razina: pretplate.RazinaKazalo})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,10 +105,10 @@ func TestSadrzajPutujePremaRaziniPretplate(t *testing.T) {
 	}
 
 	// pretplata na sve: sljedeća razmjena donese bajtove
-	if err := b.svc.RemoveSubscription(ctx, pravilo.ID); err != nil {
+	if err := pretplateNa(b).RemoveSubscription(ctx, pravilo.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := b.svc.AddSubscription(ctx, peers.Subscription{Kind: "prijave", AreaID: 16, Razina: peers.RazinaSve, DrziDana: 90}); err != nil {
+	if _, err := pretplateNa(b).AddSubscription(ctx, pretplate.Subscription{Kind: "prijave", AreaID: 16, Razina: pretplate.RazinaSve, DrziDana: 90}); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := b.svc.SyncWith(ctx, a.id); err != nil {
@@ -155,7 +156,7 @@ func TestNezeljeniSadrzajNeZadrzavaZeljeni(t *testing.T) {
 	a.svc.SetSpremiste(spA)
 	b.svc.SetSpremiste(spB)
 	a.svc.SetWantsAll(true)
-	if _, err := b.svc.AddSubscription(ctx, peers.Subscription{Kind: "prijave", AreaID: 16}); err != nil {
+	if _, err := pretplateNa(b).AddSubscription(ctx, pretplate.Subscription{Kind: "prijave", AreaID: 16}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -205,7 +206,7 @@ func TestSlikaPrijaveGreskePutujeRazmjenom(t *testing.T) {
 	b.svc.SetSpremiste(spB)
 	a.svc.SetWantsAll(true)
 	b.svc.SetWantsAll(false)
-	if _, err := b.svc.AddSubscription(ctx, peers.Subscription{Kind: "prijave", AreaID: 16, Razina: peers.RazinaKazalo}); err != nil {
+	if _, err := pretplateNa(b).AddSubscription(ctx, pretplate.Subscription{Kind: "prijave", AreaID: 16, Razina: pretplate.RazinaKazalo}); err != nil {
 		t.Fatal(err)
 	}
 

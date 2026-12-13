@@ -39,7 +39,11 @@ func cvorPlocice(t *testing.T) (*sql.DB, *ledger.Recorder, *peers.Service, *sql.
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := ulogecvora.Prijavi(mreza); err != nil { // kao main.go pri pokretanju
+		t.Fatal(err)
+	}
 	mreza.PostaviProgram("0.0.38-alfa", "")
+	postaviPretplate(mreza, baza)
 	pb, err := prognoza.Otvori(filepath.Join(dir, "prognoze.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -184,7 +188,7 @@ func TestStanjeRazmjeneJosPrimaSamoZaPraceno(t *testing.T) {
 	if j := josPrima(); j["laptop-ana"] || !j["cop-ured"] {
 		t.Errorf("bez pretplata: %v", j)
 	}
-	if _, err := mreza.AddSubscription(ctx, pretplate.Subscription{Kind: "ocitanja", AreaID: 3}); err != nil {
+	if _, err := pretplate.NovaTablica(baza, mreza.PretplatePromijenjene).AddSubscription(ctx, pretplate.Subscription{Kind: "ocitanja", AreaID: 3}); err != nil {
 		t.Fatal(err)
 	}
 	if j := josPrima(); !j["laptop-ana"] || !j["cop-ured"] {

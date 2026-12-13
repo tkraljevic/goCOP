@@ -555,7 +555,8 @@ func TestDnevnoSUzvodnimLetvama(t *testing.T) {
 
 // Tablice ispravka: obje imaju iste ciljeve, svaki redak c0, po dva
 // koeficijenta na letvu i granice od manje prema većoj. Ciljevi su dnevni
-// ciljevi izvan satnog lanca, a uzvodne letve nisu ulazi dnevnog modela.
+// ciljevi izvan satnog lanca, a uzvodne letve nisu ulazi njihova dnevnog
+// modela (smiju biti ulazi drugih, npr. Wildungsmauera).
 func TestUzvodneTablice(t *testing.T) {
 	ciljevi := uzvodniSkupovi[0].koef
 	for i, s := range uzvodniSkupovi {
@@ -581,9 +582,16 @@ func TestUzvodneTablice(t *testing.T) {
 			t.Errorf("%s nije dnevni cilj", letva)
 		}
 	}
-	for _, l := range UzvodneLetve {
-		if slices.Contains(DnevniUlazi(), l) {
-			t.Errorf("%s je ulaz dnevnog modela", l)
+	for _, c := range DnevniCiljevi {
+		if !ImaUzvodniIspravak(c.Letva) {
+			continue
+		}
+		for _, in := range c.Inacice() {
+			for _, l := range UzvodneLetve {
+				if slices.Contains(in.Ulazi, l) {
+					t.Errorf("%s je ulaz dnevnog modela %s", l, c.Letva)
+				}
+			}
 		}
 	}
 }

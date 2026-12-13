@@ -36,6 +36,7 @@ import (
 	"gocop/internal/pomocnik"
 	"gocop/internal/posta"
 	"gocop/internal/potrosnja"
+	"gocop/internal/pravilocuvanja"
 	"gocop/internal/prognoza"
 	"gocop/internal/propisi"
 	"gocop/internal/razmjenarijecima"
@@ -608,6 +609,7 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	// 4. Inicijalizacija repozitorija i servisa
 	// Knjiga verzija: svaki upis ostavlja verziju u ime ovog čvora
 	recorder := ledger.New(database, *nodeID)
+	recorder.PostaviImeAplikacije("goCOP")
 	// Što ovaj program zna: verzija nepoznatog entiteta ili novije sheme se
 	// sprema i prenosi dalje, ali se javlja da treba nadogradnja. Potvrdama
 	// članstva i paketima prognoze polja se ne prenose iz starih verzija
@@ -663,6 +665,8 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	}
 	// odmah, prije svakog puta do osnivanja mreže i primanja u nju
 	postaviPrimanjeUMrezu(peersService)
+	// pretplate računala: bez njih razmjena traži samo zajednički kanal
+	pretplateRacunala := postaviPretplate(peersService, database)
 	// koraci brisanja kanala: bez njih se na Pretplatama nijedan kanal ne
 	// da obrisati
 	if err := prijaviBrisanje(peersService); err != nil {
@@ -845,6 +849,7 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	mjerilo.korak("web poslužitelj")
 	server.SetDatabase(database, *dbPath)
 	server.SetObracun(obracunService)
+	server.SetPretplate(pretplateRacunala)
 	izvjescaService.SetSektorska(repository.NewSektorskaIzvjescaRepository(database, recorder))
 	server.SetIzvjesca(izvjescaService)
 	server.SetMts(mtsService)
@@ -1201,13 +1206,15 @@ func splitPairs(s string) map[string]string {
 // kao da Tailscalea nema) i ime protokola mreže. Poziva se prije Serve i
 // Announce, koji rade pod imenom zadanim u tom trenutku. Uz to zadaje
 // pravilo za ime računala u zahtjevu za primanje na daljinu: isto ono
-// koje vrijedi za ime ovog čvora (imecvora.Provjeri).
+// koje vrijedi za ime ovog čvora (imecvora.Provjeri), i naše vrijeme za
+// datume u dnevniku razmjene.
 func postaviRazmjenu(s *peers.Service, cfg config.Config) {
 	s.SetWantsAll(cfg.Sync.All)
 	s.PostaviTailscale(cfg.Sync.Tailscale)
 	s.PostaviProtokol(cfg.Sync.Protokol)
 	s.PostaviPraviloImena(imecvora.Provjeri)
 	s.PostaviZapisIshoda(razmjenarijecima.ZapisiIshod)
+	s.PostaviZonuDnevnika(models.Zagreb)
 }
 
 // postaviPrimanjeUMrezu zadaje razmjeni što radi kad računalo uđe u mrežu
@@ -1228,7 +1235,7 @@ func postaviPrimanjeUMrezu(s *peers.Service) {
 func postaviOgraduPrihvata(s *peers.Service) {
 	s.Accept(repository.KeepVersion)
 	s.PostaviStanjePrihvata(repository.StanjeOgradePovijesti)
-	s.PostaviPraviloPrihvata(s.PraviloOcitanja(repository.PraviloCuvanjaOcitanja))
+	s.PostaviPraviloPrihvata(pravilocuvanja.Novo(repository.PraviloCuvanjaOcitanja, repository.StanjeOgradePovijesti))
 	s.PripremiRupe(context.Background())
 }
 

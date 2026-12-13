@@ -3,12 +3,9 @@ package peers
 import (
 	"cmp"
 	"context"
-	"fmt"
 	"log"
-	"strings"
 	"time"
 
-	"gocop/internal/models"
 	"gocop/internal/sadrzaj"
 )
 
@@ -231,16 +228,4 @@ func (s *Service) OtpustiStare(ctx context.Context) (int, int64, error) {
 		bajtova += int64(p.Bajtova)
 	}
 	return n, bajtova, nil
-}
-
-// opisSadrzaja je za dnevnik razmjene; strings ostaje za razinu pregleda
-var _ = strings.HasPrefix
-
-// opisSadrzaja je za dnevnik razmjene
-func opisSadrzaja(stavke []stavkaSadrzaja) string {
-	var b int
-	for _, s := range stavke {
-		b += s.Bajtova
-	}
-	return fmt.Sprintf("%d %s, %.1f MB", len(stavke), models.UzBrojHR(len(stavke), "sadržaj", "sadržaja", "sadržaja"), float64(b)/1e6)
 }

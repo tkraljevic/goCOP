@@ -58,8 +58,12 @@ func novaStranicaPretplata(t *testing.T) stranicaPretplata {
 	if err := brisanjekanala.Prijavi(svc); err != nil {
 		t.Fatal(err)
 	}
+	// pretplate kao u programu: ista tablica razmjeni i stranici
+	tablica := pretplate.NovaTablica(baza, svc.PretplatePromijenjene)
+	svc.PostaviPretplate(tablica)
 	org := service.NewOrgService(repository.NewOrgRepository(baza, rec), service.NewSSEBroker())
-	return stranicaPretplata{h: NewSubscriptionsHandler(svc, org, predlozakStranice(t, "pretplate.html")), baza: baza, rec: rec}
+	h := NewSubscriptionsHandler(svc, func() *pretplate.Tablica { return tablica }, org, predlozakStranice(t, "pretplate.html"))
+	return stranicaPretplata{h: h, baza: baza, rec: rec}
 }
 
 // prijava upisuje prijavu BP 16 iz 2026. s verzijom autora
@@ -185,7 +189,7 @@ func TestBrisanjeSRacunalaKazeBrojeve(t *testing.T) {
 func TestBrisanjeSRacunalaOdbijeno(t *testing.T) {
 	s := novaStranicaPretplata(t)
 	s.prijava(t, "p-pero", "cop-osijek-ured")
-	if _, err := s.h.peers.AddSubscription(t.Context(), pretplate.Subscription{Kind: "prijave", AreaID: 16}); err != nil {
+	if _, err := s.h.pretplate().AddSubscription(t.Context(), pretplate.Subscription{Kind: "prijave", AreaID: 16}); err != nil {
 		t.Fatal(err)
 	}
 	q := obrazacPretplata(t, s.h.HandlePurge, "/pretplate/obrisi", url.Values{"channel": {"prijave/16/2026"}})
@@ -208,7 +212,7 @@ func TestBrisanjeSRacunalaOdbijeno(t *testing.T) {
 func TestMakniPraviloNistaNeBrise(t *testing.T) {
 	s := novaStranicaPretplata(t)
 	s.prijava(t, "p-pero", "cop-osijek-ured")
-	pravilo, err := s.h.peers.AddSubscription(t.Context(), pretplate.Subscription{Kind: "prijave", AreaID: 16})
+	pravilo, err := s.h.pretplate().AddSubscription(t.Context(), pretplate.Subscription{Kind: "prijave", AreaID: 16})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -261,7 +265,7 @@ func TestPretplataSeUpisujeStrogo(t *testing.T) {
 	if want := "Pretplata nije dodana: u polju „Od godine” piše „2025.”, a godina se upisuje s četiri znamenke i bez točke. Upiši npr. 2025 ili ostavi polje prazno za sve godine od početka."; fmt.Sprintf(porukaOdGodine, "2025.") != want {
 		t.Errorf("poruka o godini: %q", fmt.Sprintf(porukaOdGodine, "2025."))
 	}
-	if l, _ := s.h.peers.ListSubscriptions(t.Context()); len(l) != 0 {
+	if l, err := s.h.pretplate().ListSubscriptions(t.Context()); err != nil || len(l) != 0 {
 		t.Fatalf("krivo upisano pravilo je dodano: %+v", l)
 	}
 
@@ -282,7 +286,7 @@ func TestPretplataSeUpisujeStrogo(t *testing.T) {
 // pravila. Što već postoji, preskače se.
 func TestPrijedlogIzZaduzenjaDodajeSvePotrebno(t *testing.T) {
 	s := novaStranicaPretplata(t)
-	if _, err := s.h.peers.AddSubscription(t.Context(), pretplate.Subscription{Kind: "prijave", AreaID: 16, YearFrom: 2025, Razina: pretplate.RazinaPregled, DrziDana: 90}); err != nil {
+	if _, err := s.h.pretplate().AddSubscription(t.Context(), pretplate.Subscription{Kind: "prijave", AreaID: 16, YearFrom: 2025, Razina: pretplate.RazinaPregled, DrziDana: 90}); err != nil {
 		t.Fatal(err)
 	}
 	prijedlog := url.Values{"predlog": {"1"}, "area_id": {"16"}, "year_from": {"2025"}, "razina": {"pregled"}, "drzi_dana": {"90"}}
@@ -291,7 +295,7 @@ func TestPrijedlogIzZaduzenjaDodajeSvePotrebno(t *testing.T) {
 	if q.Get("success") != want {
 		t.Errorf("poruka: %q", q.Get("success"))
 	}
-	l, err := s.h.peers.ListSubscriptions(t.Context())
+	l, err := s.h.pretplate().ListSubscriptions(t.Context())
 	if err != nil || len(l) != 4 {
 		t.Fatalf("pravila: %+v %v", l, err)
 	}
@@ -340,7 +344,7 @@ func TestPrijedlogNaStraniciNudiStoNedostaje(t *testing.T) {
 		t.Error("stranica nema prijedlog za sve četiri vrste")
 	}
 	for _, vrsta := range []string{"dnevnici", "prijave"} {
-		if _, err := s.h.peers.AddSubscription(t.Context(), pretplate.Subscription{Kind: vrsta, AreaID: 16, YearFrom: prosla, Razina: pretplate.RazinaPregled, DrziDana: 90}); err != nil {
+		if _, err := s.h.pretplate().AddSubscription(t.Context(), pretplate.Subscription{Kind: vrsta, AreaID: 16, YearFrom: prosla, Razina: pretplate.RazinaPregled, DrziDana: 90}); err != nil {
 			t.Fatal(err)
 		}
 	}

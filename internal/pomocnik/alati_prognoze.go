@@ -161,7 +161,7 @@ func alatGetForecast(iz IzvoriPrognoze) Alat {
 			"prognoza doseže, nije proglašena obrana; proglašenu daje get_defense_status. hourly_chain i daily_model " +
 			"su samo za objašnjenje zašto; hourly_chain_reach_h i hourly_chain_ends_at kažu dokle seže satni lanac, " +
 			"a to nije rok valjanosti prognoze. peak s passed: true je vrh koji je već prošao. issue.stale govori o " +
-			"starosti izdanja, ne o roku valjanosti. Kad letve nema u izdanju (in_issue false), razlog i " +
+			"starosti izdanja, ne o roku valjanosti; kad je izdanje izdano piše u issue.issued_at. Kad letve nema u izdanju (in_issue false), razlog i " +
 			"zadnje mjerenje su u notes. Za više letava " +
 			"get_forecasts_summary, za tuđe prognoze compare_forecasts. now_level_cm je mjerenje; kad letva u satu " +
 			"izdanja još nije izmjerena, now_measured_at kaže kad je izmjereno, a computed_now_cm je broj koji je " +

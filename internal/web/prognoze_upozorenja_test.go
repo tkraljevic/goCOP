@@ -178,8 +178,12 @@ func TestPutRacuna(t *testing.T) {
 		}
 	}
 	// starija izdanja nosila su u zagradi i tuđu prognozu
-	if got := p.sto(prognoza.Upozorenje{Vrsta: prognoza.VrstaVrh, Letva: "gornja", Opis: "nema budućnosti vrha (dnevni model, tuđa prognoza); drži se zadnje mjerenje"}); !strings.HasPrefix(got, "Gornji Brod: prva je letva u lancu, a dnevni model za nju nije dao prognozu.") {
-		t.Errorf("%q", got)
+	// i izdanja do 12. 12. 2026. pišu se istim riječima kao nova
+	for _, opis := range []string{"nema budućnosti vrha (dnevni model, tuđa prognoza); drži se zadnje mjerenje",
+		"nema budućnosti vrha (dnevni model); drži se zadnje mjerenje"} {
+		if got := p.sto(prognoza.Upozorenje{Vrsta: prognoza.VrstaVrh, Letva: "gornja", Opis: opis}); !strings.HasPrefix(got, "Gornji Brod: dnevni model nije dao prognozu, pa se drži zadnje mjerenje.") {
+			t.Errorf("%q", got)
+		}
 	}
 	// rupa koja je završila: letva danas mjeri, pa kartica ne smije reći da nema mjerenja
 	if got := p.uzrok(prognoza.Upozorenje{Vrsta: prognoza.VrstaUlaz, Letva: "srednja", Sljedece: 5}); got != ", jer letvi Srednji Brod fali dio mjerenja" {
@@ -260,8 +264,10 @@ func TestTekstSvihVrsta(t *testing.T) {
 			"Gornji Brod: Srednji Brod nema svježih mjerenja, pa se računa iz letve Treće Selo.", "Prognoza može biti manje točna najranije za 3 h, jer se Gornji Brod računa iz rezerve."},
 		{prognoza.Upozorenje{Vrsta: prognoza.VrstaDrzi, Letva: "gornja", Opis: "bez svježeg ulaza (srednja): drži se zadnje mjerenje", Upitno: jedan},
 			"Gornji Brod: Srednji Brod nema svježih mjerenja. Ova letva zato nema satnu prognozu, a letve nizvodno računaju se iz njezina zadnjeg mjerenja.", "Prognoza može biti manje točna najranije za 3 h, jer se računa iz zadnjeg mjerenja letve Gornji Brod."},
-		{prognoza.Upozorenje{Vrsta: prognoza.VrstaVrh, Letva: "gornja", Opis: "nema budućnosti vrha (dnevni model); drži se zadnje mjerenje", Upitno: jedan},
-			"Gornji Brod: prva je letva u lancu, a dnevni model za nju nije dao prognozu. Ova letva zato nema satnu prognozu, a letve nizvodno računaju se iz njezina zadnjeg mjerenja.", "Prognoza može biti manje točna najranije za 3 h, jer se računa iz zadnjeg mjerenja letve Gornji Brod."},
+		{prognoza.Upozorenje{Vrsta: prognoza.VrstaVrh, Letva: "gornja", Opis: prognoza.OpisVrhaBezDnevnog, Upitno: jedan},
+			"Gornji Brod: dnevni model nije dao prognozu, pa se drži zadnje mjerenje. Ova letva zato nema satnu prognozu, a letve nizvodno računaju se iz njezina zadnjeg mjerenja.", "Prognoza može biti manje točna najranije za 3 h, jer se računa iz zadnjeg mjerenja letve Gornji Brod."},
+		{prognoza.Upozorenje{Vrsta: prognoza.VrstaVrh, Letva: "gornja", Opis: prognoza.OpisVrhaBezKise, Upitno: jedan},
+			"Gornji Brod: nema prognoze kiše, pa se drži zadnje mjerenje. Ova letva zato nema satnu prognozu, a letve nizvodno računaju se iz njezina zadnjeg mjerenja.", "Prognoza može biti manje točna najranije za 3 h, jer se računa iz zadnjeg mjerenja letve Gornji Brod."},
 		{prognoza.Upozorenje{Vrsta: prognoza.VrstaKisa, Opis: "dnevni model računa bez kiše: oborine nisu uključene", Upitno: []prognoza.Upitno{{Letva: "donja", OdSata: -1, Dnevno: true}}},
 			"Dnevni model računa bez kiše: oborine nisu uključene.", "Dnevna prognoza može biti manje točna, jer prognoza računa bez kiše."},
 		{prognoza.Upozorenje{Vrsta: prognoza.VrstaDnevnaRezerva, Tezina: prognoza.TezinaNapomena, Letva: "donja", Opis: "dnevni model: treca umjesto srednja"},
