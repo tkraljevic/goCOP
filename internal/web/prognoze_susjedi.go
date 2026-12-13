@@ -205,7 +205,8 @@ func tezinaSusjeda(postaje map[string]models.Station, s LetvaIzSusjeda) (float64
 // daju susjedi: njemu se dodaje promjena dana iz dnevnog modela susjeda. U
 // srednjak ulaze samo očitanja koja prognoza uzima kao mjerenje (mjerenja).
 // Letva kojoj je uređaj u kvaru tako ostane bez dovoljno sati i bez
-// srednjaka, pa pokazuje samo satni lanac.
+// srednjaka. Na Dravi joj takvi dani ostaju satni lanac, a međuletvi Dunava
+// dnevni dio kreće od satnog lanca u satu izdanja (polazisteMedjuletve).
 func (h *PrognozeHandler) srednjaciDana(ctx context.Context, postaje map[string]models.Station, izdano time.Time) map[string]float64 {
 	out := map[string]float64{}
 	if h.readings == nil {
@@ -218,8 +219,8 @@ func (h *PrognozeHandler) srednjaciDana(ctx context.Context, postaje map[string]
 		}
 		rs, err := h.mjerenja(ctx, st, izdano.Add(-23*time.Hour-30*time.Minute), izdano)
 		if err != nil {
-			// Letva ostaje bez srednjaka: dani iz dnevnog modela susjeda
-			// joj se ne računaju, a tablica pokazuje satni lanac kao i dosad.
+			// Letva ostaje bez srednjaka, kao i letva u kvaru
+			// (polazisteMedjuletve).
 			continue
 		}
 		if v, ima := srednjakDana(rs, izdano); ima {
