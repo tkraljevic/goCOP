@@ -47,9 +47,9 @@ type RazlikaObale struct {
 
 // OdgovorSkupina je odgovor compare_forecasts bez letve
 type OdgovorSkupina struct {
-	Issue  IzdanjeJa   `json:"issue"`
+	Issue  IzdanjeJa        `json:"issue"`
 	Groups []SkupinaTudihJa `json:"groups"`
-	Note   string      `json:"note,omitempty"`
+	Note   string           `json:"note,omitempty"`
 }
 
 // SkupinaTudihJa je skupina: imena svih letava i usporedba na letvama s tuđom
