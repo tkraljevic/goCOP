@@ -39,19 +39,19 @@ type LetvaJa struct {
 	ExtremesNote             string               `json:"extremes_note,omitempty"`
 	// MeanFlow je višegodišnji srednji protok za mjesec iz upita, iz
 	// vlastitih mjerenja u arhivi
-	MeanFlow *SrednjiProtokJa `json:"mean_flow,omitempty"`
-	ZeroDatums               []KotaNuleJa         `json:"zero_datums"`
-	Thresholds               []PragJa             `json:"thresholds"`
-	Record                   *PragJa              `json:"record,omitempty"`
-	Sections                 []string             `json:"sections"`
-	FollowedBy               PracenjeJa           `json:"followed_by"`
-	AutomaticSource          string               `json:"automatic_source,omitempty"`
-	PublicURL                string               `json:"public_url,omitempty"`
-	MeterFault               KvarJa               `json:"meter_fault"`
-	TelemetryCorrection      *IspravakJa          `json:"telemetry_correction,omitempty"`
-	DeviceCalibration        *UmjerenjeJa         `json:"device_calibration,omitempty"`
-	Registry                 *RegistarJa          `json:"registry,omitempty"`
-	Page                     string               `json:"page"`
+	MeanFlow            *SrednjiProtokJa `json:"mean_flow,omitempty"`
+	ZeroDatums          []KotaNuleJa     `json:"zero_datums"`
+	Thresholds          []PragJa         `json:"thresholds"`
+	Record              *PragJa          `json:"record,omitempty"`
+	Sections            []string         `json:"sections"`
+	FollowedBy          PracenjeJa       `json:"followed_by"`
+	AutomaticSource     string           `json:"automatic_source,omitempty"`
+	PublicURL           string           `json:"public_url,omitempty"`
+	MeterFault          KvarJa           `json:"meter_fault"`
+	TelemetryCorrection *IspravakJa      `json:"telemetry_correction,omitempty"`
+	DeviceCalibration   *UmjerenjeJa     `json:"device_calibration,omitempty"`
+	Registry            *RegistarJa      `json:"registry,omitempty"`
+	Page                string           `json:"page"`
 }
 
 // SadaLetveJa je zadnji vodostaj letve s protokom (latest: ime ne tvrdi da
