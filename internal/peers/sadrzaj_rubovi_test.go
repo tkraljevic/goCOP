@@ -7,6 +7,7 @@ package peers
 import (
 	"database/sql"
 	"fmt"
+	"gocop/internal/pretplate"
 	"path/filepath"
 	"testing"
 	"time"
@@ -65,14 +66,14 @@ func TestOtpustanjeStarogSadrzaja(t *testing.T) {
 	vlastit := primljenPrije(t, sp, veza, "ovdje", "prijave/16/2026", "vlastita prijava", 100)
 
 	// bez pravila s rokom ništa se ne otpušta
-	if _, err := s.AddSubscription(ctxRub, Subscription{Kind: "prijave", AreaID: 3}); err != nil {
+	if _, err := pretplateNa(s).AddSubscription(ctxRub, pretplate.Subscription{Kind: "prijave", AreaID: 3}); err != nil {
 		t.Fatal(err)
 	}
 	if n, _, err := s.OtpustiStare(ctxRub); n != 0 || err != nil {
 		t.Errorf("bez roka: %d %v", n, err)
 	}
-	for _, r := range []Subscription{{Kind: "prijave", AreaID: 16, DrziDana: 30}, {Kind: "prijave", AreaID: 17, DrziDana: 90}} {
-		if _, err := s.AddSubscription(ctxRub, r); err != nil {
+	for _, r := range []pretplate.Subscription{{Kind: "prijave", AreaID: 16, DrziDana: 30}, {Kind: "prijave", AreaID: 17, DrziDana: 90}} {
+		if _, err := pretplateNa(s).AddSubscription(ctxRub, r); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -128,7 +129,7 @@ func TestRokDrzanjaOtpustaPaketeArhive(t *testing.T) {
 	stariStrani := paket("arhiva/0/0", "paket strane letve", 40)
 	stari16 := paket("arhiva/16/0", "paket letve BP 16", 40)
 	novi3 := paket("arhiva/3/0", "paket letve BP 3", 10)
-	if _, err := s.AddSubscription(ctxRub, Subscription{YearFrom: 2025, Razina: RazinaKazalo, DrziDana: 30}); err != nil {
+	if _, err := pretplateNa(s).AddSubscription(ctxRub, pretplate.Subscription{YearFrom: 2025, Razina: pretplate.RazinaKazalo, DrziDana: 30}); err != nil {
 		t.Fatal(err)
 	}
 	n, _, err := s.OtpustiStare(ctxRub)
@@ -167,7 +168,7 @@ func TestSadrzajNaZeljeDrugeStrane(t *testing.T) {
 	if s.sadrzajZa(ctxRub, nil, nil) != nil {
 		t.Error("bez želja poslan sadržaj")
 	}
-	njihove := &Wants{Rules: pravilaIz([]Subscription{{Kind: "prijave", AreaID: 16}})}
+	njihove := &Wants{Rules: pravilaIz([]pretplate.Subscription{{Kind: "prijave", AreaID: 16}})}
 	stavke := s.sadrzajZa(ctxRub, []string{"nema-ga", o3, o16, zajednicki}, njihove)
 	if len(stavke) != 2 || stavke[0].Otisak != o16 || stavke[0].Kanal != "prijave/16/2026" || string(stavke[0].Podaci) != "prijava BP 16" ||
 		stavke[1].Otisak != zajednicki || stavke[1].Bajtova != len("akt bez kanala") {
@@ -216,7 +217,7 @@ func TestOtpustanjeKojeNeProdeOstavljaSadrzaj(t *testing.T) {
 	sp, veza := spremisteNaDisku(t)
 	s.SetSpremiste(sp)
 	star := primljenPrije(t, sp, veza, "cvor:ured", "prijave/16/2026", "stara prijava BP 16", 100)
-	if _, err := s.AddSubscription(ctxRub, Subscription{Kind: "prijave", AreaID: 16, DrziDana: 30}); err != nil {
+	if _, err := pretplateNa(s).AddSubscription(ctxRub, pretplate.Subscription{Kind: "prijave", AreaID: 16, DrziDana: 30}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := veza.Exec(`CREATE TRIGGER ne_otpustaj BEFORE DELETE ON sadrzaj BEGIN SELECT RAISE(ABORT, 'ne'); END`); err != nil {

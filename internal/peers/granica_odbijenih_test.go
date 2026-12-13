@@ -7,6 +7,7 @@ package peers
 
 import (
 	"errors"
+	"gocop/internal/pretplate"
 	"maps"
 	"strings"
 	"sync/atomic"
@@ -74,19 +75,19 @@ func TestZaboravVracaOdbijeno(t *testing.T) {
 			return b
 		}, 0},
 		{"nova pretplata", func(t *testing.T, a, b *Service, p *laznoPravilo, s *lazniSat) *Service {
-			if _, err := b.AddSubscription(ctxRub, Subscription{Kind: "ocitanja", AreaID: 16}); err != nil {
+			if _, err := pretplateNa(b).AddSubscription(ctxRub, pretplate.Subscription{Kind: "ocitanja", AreaID: 16}); err != nil {
 				t.Fatal(err)
 			}
 			return b
 		}, 0},
 		{"pretplata nije dodana", func(t *testing.T, a, b *Service, p *laznoPravilo, s *lazniSat) *Service {
-			if _, err := b.AddSubscription(ctxRub, Subscription{Kind: "nepoznato"}); err == nil {
+			if _, err := pretplateNa(b).AddSubscription(ctxRub, pretplate.Subscription{Kind: "nepoznato"}); err == nil {
 				t.Fatal("nepoznata vrsta pretplate je dodana")
 			}
 			return b
 		}, 0},
 		{"pretplata maknuta", func(t *testing.T, a, b *Service, p *laznoPravilo, s *lazniSat) *Service {
-			if err := b.RemoveSubscription(ctxRub, 1); err != nil {
+			if err := pretplateNa(b).RemoveSubscription(ctxRub, 1); err != nil {
 				t.Fatal(err)
 			}
 			return b
@@ -216,7 +217,7 @@ func TestZauzetUpisIGranicaOdbijenih(t *testing.T) {
 func TestUGranicuIdeSamoOdbijenoOgradom(t *testing.T) {
 	b := rubniCvor(t, "laptop-baranja")
 	b.Accept(odbijaStaro)
-	r := &razgovorSCvorom{s: b, myWants: Wants{Rules: pravilaIz([]Subscription{{Kind: "ocitanja", AreaID: 16}})}}
+	r := &razgovorSCvorom{s: b, myWants: Wants{Rules: pravilaIz([]pretplate.Subscription{{Kind: "ocitanja", AreaID: 16}})}}
 	nePrati := stalnaVerzija("0190a000-0000-7000-8000-000000000301", "cop-osijek", "ocitanja/3/2024", "staro-3", `{"cm":1}`)
 	neispravna := stalnaVerzija("0190a000-0000-7000-8000-000000000302", "tudji-cvor", "ocitanja/16/2024", "staro-4", `{"cm":1}`)
 	neispravna.Entity = ""
@@ -325,7 +326,7 @@ func TestMjesovitaMrezaBezOznake(t *testing.T) {
 func TestPlocicaPrimaSeJos(t *testing.T) {
 	a, b := serverILaptop(t)
 	b.SetWantsAll(false)
-	if _, err := b.AddSubscription(ctxRub, Subscription{Kind: "ocitanja", AreaID: 16}); err != nil {
+	if _, err := pretplateNa(b).AddSubscription(ctxRub, pretplate.Subscription{Kind: "ocitanja", AreaID: 16}); err != nil {
 		t.Fatal(err)
 	}
 	upisiStalno(t, a, ocitanjeNovo, ocitanjeStaro1, ocitanjeStaro2,

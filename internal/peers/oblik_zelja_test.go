@@ -2,6 +2,7 @@ package peers
 
 import (
 	"encoding/json"
+	"gocop/internal/pretplate"
 	"slices"
 	"strings"
 	"testing"
@@ -100,13 +101,13 @@ func TestOblikZeljaUGranici(t *testing.T) {
 // arhivu i s godinama. Jedino mjesto u testu koje zna tip pravila za upis.
 func upisiProbnaPravila(t *testing.T, s *Service) {
 	t.Helper()
-	for _, p := range []Subscription{
+	for _, p := range []pretplate.Subscription{
 		{Kind: "ocitanja", SectorID: " p "},
-		{Kind: "dnevnici", AreaID: 16, Razina: RazinaPregled, DrziDana: 90},
+		{Kind: "dnevnici", AreaID: 16, Razina: pretplate.RazinaPregled, DrziDana: 90},
 		{Kind: "arhiva", AreaID: 16},
 		{Kind: "", AreaID: 3, YearFrom: 2025, YearTo: 2026},
 	} {
-		if _, err := s.AddSubscription(ctxRub, p); err != nil {
+		if _, err := pretplateNa(s).AddSubscription(ctxRub, p); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -114,9 +115,9 @@ func upisiProbnaPravila(t *testing.T, s *Service) {
 
 // pravilaTudeGranice su pravila iz tuđe granice kako ih čvor razumije: od
 // N05-PR35 rules je neproziran JSON, pa ga ovdje pročita goCOP-ov tip
-func pravilaTudeGranice(t *testing.T, w Wants) []Subscription {
+func pravilaTudeGranice(t *testing.T, w Wants) []pretplate.Subscription {
 	t.Helper()
-	var rules []Subscription
+	var rules []pretplate.Subscription
 	if err := json.Unmarshal(w.Rules, &rules); err != nil {
 		t.Fatal(err)
 	}
@@ -125,7 +126,7 @@ func pravilaTudeGranice(t *testing.T, w Wants) []Subscription {
 
 // pravilaIz su goCOP-ova pravila kao JSON u omotnici pretplata, kako ih
 // razmjena nosi od N05-PR35
-func pravilaIz(rules []Subscription) json.RawMessage {
+func pravilaIz(rules []pretplate.Subscription) json.RawMessage {
 	b, err := json.Marshal(rules)
 	if err != nil {
 		panic(err)

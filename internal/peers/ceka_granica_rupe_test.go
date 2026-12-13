@@ -13,6 +13,7 @@ import (
 	"crypto/ed25519"
 	"encoding/json"
 	"fmt"
+	"gocop/internal/pretplate"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -138,7 +139,7 @@ func razgovorZaCekanje(t *testing.T, b *Service) *razgovorSCvorom {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := &razgovorSCvorom{s: b, myWants: Wants{Rules: pravilaIz([]Subscription{{Kind: "ocitanja", AreaID: 16}})}, moja: frontierMsg{Frontier: g}}
+	r := &razgovorSCvorom{s: b, myWants: Wants{Rules: pravilaIz([]pretplate.Subscription{{Kind: "ocitanja", AreaID: 16}})}, moja: frontierMsg{Frontier: g}}
 	r.rupe = b.pocetakRupa(ctxRub)
 	r.trazeno = r.rupe.trazim(b.wantsFunc(ctxRub, &r.myWants))
 	return r

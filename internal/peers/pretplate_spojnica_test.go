@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"gocop/internal/pretplate"
 	"strings"
 	"testing"
 )
@@ -57,6 +58,8 @@ func (p probnePretplate) DrziDana(_ context.Context, pravila json.RawMessage) (f
 // pravila se ne gledaju. Pravila koja se ne daju pročitati znače samo
 // zajednički kanal, bez sadržaja i bez roka, a granicu s njima razmjena
 // odbije. Postavljanje Pretplata i javljanje promjene zaborave odbijeno.
+// Bez Pretplata aplikacije vlastitih pravila nema, a tuđa znače samo
+// zajednički kanal.
 func TestPretplateAplikacije(t *testing.T) {
 	s := rubniCvor(t, "laptop-spojnica")
 	s.SetWantsAll(false)
@@ -133,16 +136,28 @@ func TestPretplateAplikacije(t *testing.T) {
 		t.Errorf("greška vlastitih pravila: %v", err)
 	}
 
-	// bez Pretplata aplikacije vrijedi zadana izvedba: prazna tablica je
-	// granica bez pravila
+	// bez Pretplata aplikacije čvor nema vlastitih pravila, ni kad ih
+	// aplikacija ima u svojoj tablici, a svaka tuđa pravila znače samo
+	// zajednički kanal, bez roka
+	if _, err := pretplateNa(s).AddSubscription(ctxRub, pretplate.Subscription{Kind: "prijave", AreaID: 16}); err != nil {
+		t.Fatal(err)
+	}
 	s.PostaviPretplate(nil)
 	if w, err := s.CurrentWants(ctxRub); err != nil || w.Rules != nil {
-		t.Errorf("zadane pretplate bez pravila: %+v %v", w, err)
+		t.Errorf("bez Pretplata aplikacije granica nosi pravila: %+v %v", w, err)
 	}
-	if s.provjeriPravila(ctxRub, &losa) == nil || s.zeliSadrzajZa(ctxRub, losa)("prijave/16/2026", "application/pdf") {
-		t.Error("zadane pretplate primaju neispravna pravila")
-	}
-	if najkraci, _ := s.rokoviZa(ctxRub, losa); najkraci != 0 {
-		t.Error("zadane pretplate uz neispravna pravila imaju rok")
+	for _, tudja := range []Wants{losa, {Rules: moja}} {
+		if s.provjeriPravila(ctxRub, &tudja) != nil {
+			t.Errorf("bez Pretplata aplikacije granica s pravilima %s je odbijena", tudja.Rules)
+		}
+		if prati := s.pratiKanal(ctxRub, tudja); !prati("") || prati("prijave/16/2026") {
+			t.Errorf("bez Pretplata aplikacije pravila %s ne znače samo zajednički kanal", tudja.Rules)
+		}
+		if zeli := s.zeliSadrzajZa(ctxRub, tudja); !zeli("", "application/pdf") || zeli("prijave/16/2026", "application/pdf") {
+			t.Errorf("bez Pretplata aplikacije sadržaj uz pravila %s", tudja.Rules)
+		}
+		if najkraci, rokZa := s.rokoviZa(ctxRub, tudja); najkraci != 0 || rokZa("prijave/16/2026") != 0 {
+			t.Errorf("bez Pretplata aplikacije pravila %s imaju rok", tudja.Rules)
+		}
 	}
 }

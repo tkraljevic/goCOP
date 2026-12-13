@@ -2,11 +2,11 @@ package peers_test
 
 import (
 	"context"
+	"gocop/internal/pretplate"
 	"testing"
 	"time"
 
 	"gocop/internal/ledger"
-	"gocop/internal/peers"
 )
 
 // Laptop koji prati samo BP 1 dobiva zajedničke zapise i BP 1, ne i
@@ -35,7 +35,7 @@ func TestPretplataOgradjujeRazmjenu(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := laptop.svc.AddSubscription(ctx, peers.Subscription{Kind: ledger.ChannelReadings, AreaID: 1}); err != nil {
+	if _, err := pretplateNa(laptop).AddSubscription(ctx, pretplate.Subscription{Kind: ledger.ChannelReadings, AreaID: 1}); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := laptop.svc.SyncWith(ctx, ured.id); err != nil {
@@ -56,15 +56,18 @@ func TestPretplataOgradjujeRazmjenu(t *testing.T) {
 	}
 
 	// pretplata se miče, kanal briše, pa opet vraća
-	rules, _ := laptop.svc.ListSubscriptions(ctx)
-	if err := laptop.svc.RemoveSubscription(ctx, rules[0].ID); err != nil {
+	rules, err := pretplateNa(laptop).ListSubscriptions(ctx)
+	if err != nil || len(rules) == 0 {
+		t.Fatalf("pretplate laptopa: %+v %v", rules, err)
+	}
+	if err := pretplateNa(laptop).RemoveSubscription(ctx, rules[0].ID); err != nil {
 		t.Fatal(err)
 	}
 	removed, err := laptop.svc.PurgeChannel(ctx, ch1)
 	if err != nil || removed.Verzija != 1 {
 		t.Fatalf("brisanje s računala: %+v %v", removed, err)
 	}
-	if _, err := laptop.svc.AddSubscription(ctx, peers.Subscription{SectorID: "P"}); err != nil {
+	if _, err := pretplateNa(laptop).AddSubscription(ctx, pretplate.Subscription{SectorID: "P"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := laptop.svc.SyncWith(ctx, ured.id); err != nil {
