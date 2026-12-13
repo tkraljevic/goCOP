@@ -38,7 +38,7 @@ const (
 func (out *UredjajJa) stanjeUredjaja(rucna, preuzeta []models.Reading, odbacene []models.OdbacenaVrijednost, sada time.Time) {
 	out.DeviceState = []string{}
 	if n := len(preuzeta); n == 0 {
-		out.DeviceState = append(out.DeviceState, fmt.Sprintf("U zadnjih %d dana nema nijednog mjerenja mjernog uređaja.", out.PeriodDays))
+		out.DeviceState = append(out.DeviceState, bezUredjaja(out.PeriodDays, len(rucna) > 0))
 	} else {
 		zadnje := preuzeta[n-1]
 		sutnja := sada.Sub(zadnje.MeasuredAt)
@@ -55,7 +55,7 @@ func (out *UredjajJa) stanjeUredjaja(rucna, preuzeta []models.Reading, odbacene 
 			out.DeviceSending = true
 		}
 	}
-	out.DeviceState = append(out.DeviceState, recenicaKvara(out.Fault, out.DeviceSending)...)
+	out.DeviceState = append(out.DeviceState, recenicaKvara(out.Fault, out.DeviceSending, out.SilentSince != nil)...)
 	if r := odbaceneDana(odbacene, sada); r != "" {
 		out.DeviceState = append(out.DeviceState, r)
 	}
@@ -65,17 +65,35 @@ func (out *UredjajJa) stanjeUredjaja(rucna, preuzeta []models.Reading, odbacene 
 	}
 }
 
-// recenicaKvara je rečenica o zaglavljenoj vrijednosti
-func recenicaKvara(k KvarJa, salje bool) []string {
+// bezUredjaja je rečenica za letvu bez ijednog mjerenja uređaja u
+// razdoblju: letva koja se očitava samo ručno to i kaže
+func bezUredjaja(dana int, imaRucnih bool) string {
+	if imaRucnih {
+		return fmt.Sprintf("Letva u zadnjih %d dana ima samo ručna očitanja.", dana)
+	}
+	return fmt.Sprintf("U zadnjih %d dana nema nijednog mjerenja mjernog uređaja.", dana)
+}
+
+// recenicaKvara je rečenica o zaglavljenoj vrijednosti. Kad uređaj više
+// ne šalje, kvar je u prošlom vremenu; kad ne šalje, o provjeri nema
+// rečenice.
+func recenicaKvara(k KvarJa, salje, suti bool) []string {
+	cm := fmt.Sprintf("%.0f", k.cm)
 	switch {
+	case k.Active && suti && k.odskocio:
+		return []string{"Prije nego je prestao slati, uređaj je javljao vrijednosti daleko od prave razine (oko " + cm + " cm)."}
+	case k.Active && suti:
+		return []string{"Prije nego je prestao slati, uređaj je stalno javljao istu vrijednost (" + cm + " cm)."}
+	case k.Active && k.odskocio:
+		return []string{"Uređaj šalje vrijednosti daleko od prave razine: " + k.Text}
 	case k.Active:
 		return []string{"Uređaj šalje istu vrijednost, vjerojatno je zaglavio: " + k.Text}
+	case !salje:
+		return nil
 	case !k.Checked:
-		return []string{"Zaglavljenu vrijednost program ovdje ne provjerava (" + k.WhyNotChecked + ")."}
-	case salje:
-		return []string{"Mjerni uređaj šalje mjerenja; zaglavljena vrijednost nije otkrivena."}
+		return []string{"Mjerni uređaj šalje mjerenja; zaglavljenu vrijednost program ovdje ne provjerava (" + k.WhyNotChecked + ")."}
 	}
-	return nil
+	return []string{"Mjerni uređaj šalje mjerenja; zaglavljena vrijednost nije otkrivena."}
 }
 
 // odbaceneDana je rečenica o vrijednostima odbačenima u zadnja 24 h; prazno

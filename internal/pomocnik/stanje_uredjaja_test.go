@@ -48,13 +48,55 @@ func TestStanjeUredjaja(t *testing.T) {
 		t.Errorf("zaglavljen: %q", out.DeviceState)
 	}
 
-	// bez mjerenja uređaja i bez provjere kvara
+	// bez mjerenja uređaja: o provjeri zaglavljene vrijednosti nema rečenice
 	out = UredjajJa{PeriodDays: 7, Fault: KvarJa{WhyNotChecked: "letva nema šifru"}}
 	out.stanjeUredjaja(nil, nil, []models.OdbacenaVrijednost{{Kad: sat(-1)}}, sadOcitanja)
 	if out.DeviceSending || !slices.Equal(out.DeviceState, []string{"U zadnjih 7 dana nema nijednog mjerenja mjernog uređaja.",
-		"Zaglavljenu vrijednost program ovdje ne provjerava (letva nema šifru).",
 		"Program je u zadnja 24 h odbacio 1 vrijednost uređaja (izvan raspona 1)."}) {
 		t.Errorf("bez uređaja: %q", out.DeviceState)
+	}
+
+	// C: letva koja se očitava samo ručno
+	out = UredjajJa{PeriodDays: 30, Fault: provjeren}
+	out.stanjeUredjaja([]models.Reading{rd(-26, 180), rd(-2, 182)}, nil, nil, sadOcitanja)
+	if out.LastManual == nil || !slices.Equal(out.DeviceState, []string{"Letva u zadnjih 30 dana ima samo ručna očitanja.",
+		"Letva je ručno očitana 10. 3. u 7 h."}) {
+		t.Errorf("samo ručna: %q", out.DeviceState)
+	}
+
+	// B: izuzeta iz provjere kvara, a šalje
+	out = UredjajJa{PeriodDays: 30, Fault: KvarJa{WhyNotChecked: "letva je izuzeta iz provjere kvara"}}
+	out.stanjeUredjaja(nil, []models.Reading{rd(-0.5, 300)}, nil, sadOcitanja)
+	if !slices.Equal(out.DeviceState, []string{
+		"Mjerni uređaj šalje mjerenja; zaglavljenu vrijednost program ovdje ne provjerava (letva je izuzeta iz provjere kvara)."}) {
+		t.Errorf("izuzeta: %q", out.DeviceState)
+	}
+}
+
+// A: uređaj koji je zaglavio pa prestao slati ima kvar u prošlom vremenu;
+// odskočio uređaj ne „šalje istu vrijednost”
+func TestStanjeUredjajaKvarIPrestanak(t *testing.T) {
+	sat := func(h float64) time.Time { return sadOcitanja.Add(time.Duration(h * float64(time.Hour))) }
+	rd := func(h float64, cm int) models.Reading { return models.Reading{MeasuredAt: sat(h), LevelCm: new(cm)} }
+	zaglavljen := KvarJa{Checked: true, Active: true, Text: "Mjerenje stoji na 87 cm od 4. 3. u 9 h, već 13 h.", cm: 87}
+	odskocio := KvarJa{Checked: true, Active: true, Text: "Mjerenje je skočilo na oko 912 cm.", odskocio: true, cm: 912}
+
+	out := UredjajJa{PeriodDays: 30, Fault: zaglavljen}
+	out.stanjeUredjaja(nil, []models.Reading{rd(-163, 87), rd(-150, 87)}, nil, sadOcitanja)
+	if !slices.Equal(out.DeviceState, []string{"Mjerni uređaj ne šalje mjerenja od 4. 3. u 3 h (150 h).",
+		"Prije nego je prestao slati, uređaj je stalno javljao istu vrijednost (87 cm)."}) {
+		t.Errorf("zaglavio pa prestao: %q", out.DeviceState)
+	}
+	out = UredjajJa{PeriodDays: 30, Fault: odskocio}
+	out.stanjeUredjaja(nil, []models.Reading{rd(-10, 912)}, nil, sadOcitanja)
+	if !slices.Equal(out.DeviceState, []string{"Mjerni uređaj ne šalje mjerenja od 9. 3. u 23 h (10 h).",
+		"Prije nego je prestao slati, uređaj je javljao vrijednosti daleko od prave razine (oko 912 cm)."}) {
+		t.Errorf("odskočio pa prestao: %q", out.DeviceState)
+	}
+	out = UredjajJa{PeriodDays: 30, Fault: odskocio}
+	out.stanjeUredjaja(nil, []models.Reading{rd(-0.5, 912)}, nil, sadOcitanja)
+	if !slices.Equal(out.DeviceState, []string{"Uređaj šalje vrijednosti daleko od prave razine: Mjerenje je skočilo na oko 912 cm."}) {
+		t.Errorf("odskočio: %q", out.DeviceState)
 	}
 }
 
