@@ -33,12 +33,13 @@ func alatCompareForecasts(iz IzvoriPrognoze) Alat {
 		Ime: "compare_forecasts",
 		Opis: "Zovi za mađarsku, srpsku ili austrijsku prognozu letve i za usporedbu s našom. in_issue_* je tuđe " +
 			"izdanje koje je bilo u našem izdanju, newer_* je stiglo poslije. *_minus_ours_cm je tuđa minus naša u tom " +
-			"satu: negativno kad je tuđa prognoza niža od naše. Samo našu prognozu daje get_forecast.",
+			"satu: negativno kad je tuđa prognoza niža od naše. Bez station daje skupine letava s tuđim prognozama po " +
+			"danima, s preračunom s druge obale. Samo našu prognozu daje get_forecast.",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` + ulazLetvePrognoze + `,` +
 			`"issued_at":{"type":"string","description":"sat našeg izdanja, YYYY-MM-DDTHH:MM (naše vrijeme); zadano zadnje"},` +
 			`"target":{"type":"string","description":"jedan ciljni sat, isti oblik; bez njega svi sati tuđih prognoza"}},` +
-			`"required":["station"],"additionalProperties":false}`),
+			`"additionalProperties":false}`),
 		Izvedi: iz.compareForecasts,
 	}
 }
@@ -87,6 +88,13 @@ const porukaBezTudih = "Za ovu letvu nema mađarske, srpske ni austrijske progno
 
 // compareForecasts: naša i tuđe prognoze letve za iste ciljne sate
 func (iz IzvoriPrognoze) compareForecasts(ctx context.Context, _ Korisnik, ulaz json.RawMessage) (any, error) {
+	var u upitPrognoze
+	if err := procitajUlaz("compare_forecasts", ulaz, &u); err != nil {
+		return nil, err
+	}
+	if u.Station == "" {
+		return iz.skupineUsporedbe(ctx, u)
+	}
 	p, err := iz.izdanjeZa(ctx, "compare_forecasts", ulaz)
 	if err != nil {
 		return nil, err

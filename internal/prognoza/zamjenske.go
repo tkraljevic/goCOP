@@ -86,30 +86,85 @@ func (z Zamjena) Opis() string {
 // pomakObala je medijan razlike letva − druga na satima koje imaju obje, u
 // zadnjih ObalaSati sati letve, zaokružen na centimetar.
 func pomakObala(letva, druga map[int64]sirovoOcitanje) (int64, int, bool) {
-	var zadnji int64
-	for t, s := range letva {
-		if s.cm.Valid && t > zadnji {
-			zadnji = t
+	r := RazlikaNaSatima(vodostajiSati(letva), vodostajiSati(druga))
+	return r.Pomak, r.Sati, r.Ima
+}
+
+// vodostajiSati su vodostaji sirovih očitanja po satu
+func vodostajiSati(sati map[int64]sirovoOcitanje) map[int64]float64 {
+	out := make(map[int64]float64, len(sati))
+	for t, s := range sati {
+		if s.cm.Valid {
+			out[t] = float64(s.cm.Int64)
 		}
 	}
+	return out
+}
+
+// RazlikaObala je razlika nula letve i letve s druge obale, kako je računa
+// popuna s druge obale: medijan letva − druga na zajedničkim satima zadnjih
+// ObalaSati sati letve. Ima je false kad je zajedničkih sati manje od
+// ObalaNajmanjeSati; tada se ne preračunava.
+type RazlikaObala struct {
+	Pomak  int64   // cm koji se dodaju letvi s druge obale
+	Sati   int     // zajedničkih sati
+	Rasap  float64 // korijen srednjeg kvadrata odstupanja od pomaka, cm
+	Od, Do int64   // prvi i zadnji zajednički sat (sati od epohe)
+	Ima    bool
+}
+
+// RazlikaNaSatima je razlika obala iz vodostaja dviju letava po satu (sati
+// od epohe, kao SatiVodostaja)
+func RazlikaNaSatima(letva, druga map[int64]float64) RazlikaObala {
+	var zadnji int64
+	for t := range letva {
+		zadnji = max(zadnji, t)
+	}
+	var r RazlikaObala
 	var razlike []float64
-	for t, s := range letva {
-		if !s.cm.Valid || t < zadnji-ObalaSati {
+	for t, v := range letva {
+		d, ima := druga[t]
+		if !ima || t < zadnji-ObalaSati {
 			continue
 		}
-		if d, ima := druga[t]; ima && d.cm.Valid {
-			razlike = append(razlike, float64(s.cm.Int64-d.cm.Int64))
+		razlike = append(razlike, v-d)
+		if r.Od == 0 || t < r.Od {
+			r.Od = t
 		}
+		r.Do = max(r.Do, t)
 	}
-	if len(razlike) < ObalaNajmanjeSati {
-		return 0, len(razlike), false
+	r.Sati = len(razlike)
+	if r.Sati < ObalaNajmanjeSati {
+		return RazlikaObala{Sati: r.Sati}
 	}
 	sort.Float64s(razlike)
 	m := razlike[len(razlike)/2]
 	if len(razlike)%2 == 0 {
 		m = (razlike[len(razlike)/2-1] + razlike[len(razlike)/2]) / 2
 	}
-	return int64(math.Round(m)), len(razlike), true
+	r.Pomak, r.Ima = int64(math.Round(m)), true
+	var ss float64
+	for _, x := range razlike {
+		ss += (x - float64(r.Pomak)) * (x - float64(r.Pomak))
+	}
+	r.Rasap = math.Sqrt(ss / float64(len(razlike)))
+	return r
+}
+
+// VodostajUSatu je jedno očitanje vodostaja
+type VodostajUSatu struct {
+	Kad time.Time
+	Cm  int64
+}
+
+// SatiVodostaja slaže očitanja po punim satima istim pravilom kao račun
+// prognoze (poSatu); ključ je sat od epohe
+func SatiVodostaja(o []VodostajUSatu) map[int64]float64 {
+	p := noviPoSatu[float64]()
+	for _, x := range o {
+		p.dodaj(x.Kad.Unix(), float64(x.Cm))
+	}
+	return p.vrijednosti
 }
 
 // PopuniSirovo upisuje u letvu sate koje ima samo druga obala, s drugom

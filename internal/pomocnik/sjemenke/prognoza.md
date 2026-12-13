@@ -28,7 +28,9 @@ opiši to i reci „vjerojatno”, a ne „treba promijeniti”.
   alata; za cijelo izdanje dovoljan je `get_forecasts_summary` bez filtra.
   Za to ne treba `get_node_status`.
 - **Naša prema mađarskoj, srpskoj i austrijskoj**: `compare_forecasts`, za
-  sve ciljne sate tuđih prognoza ili za jedan (`target`).
+  sve ciljne sate tuđih prognoza ili za jedan (`target`). Kad korisnik ne
+  navede letvu, zovi ga bez `station`: dobiješ sve skupine letava s tuđim
+  prognozama, pa ne pitaj za koju letvu.
 - **Kiša po slivovima**: `get_rain`; za jedan međusliv zadaj `basin`, a za
   cijelu rijeku `basin` s imenom rijeke (Drava, Mura ili Dunav).
 - **Snijeg u Alpama i uzbuna o topljenju**: `get_snow`.
@@ -161,6 +163,17 @@ greška našeg izdanja. Tuđa prognoza ima svoj raspon (±).
 `in_issue_minus_ours_cm` i `newer_minus_ours_cm` su gotove razlike, tuđa
 minus naša u istom satu: negativno znači da je tuđa niža od naše. Ne
 računaj ih sam. Napomena `issue.stale` uvijek govori o našoj prognozi.
+
+Bez `station` odgovor ima `groups`. Skupina su letve iste vode, npr. naša
+letva i letva preko puta na drugoj obali. U `compared` je za svaku letvu s
+tuđom prognozom, po danima u 7 h, naša i tuđa na istoj letvi, s gotovom
+rečenicom u `says`; prepiši je, ne računaj. `note` kaže kad je naša
+prognoza prenesena s naše letve, pa se uspoređuje na istoj letvi.
+`other_bank` je razlika nula prema letvi s druge obale (`add_cm`, na
+`common_hours` zajedničkih sati), a `on_other_bank_cm` je tuđa vrijednost
+već preračunata na tu letvu. Kad `add_cm` nema, preračuna nema: ne
+preračunavaj napamet. `timing` znači da se prognoze najviše razlikuju u
+vremenu dolaska vala, jer se dan kasnije opet slažu.
 
 ## Kiša i snijeg
 
