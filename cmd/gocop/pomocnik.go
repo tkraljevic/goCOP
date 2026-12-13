@@ -57,7 +57,8 @@ var alatiPomocnika = func(iz izvoriPomocnika, znanje *pomocnik.Znanje) []pomocni
 	return slices.Concat(pomocnik.OsnovniAlati(pomocnik.Izvori{Ustroj: iz.ustroj, Moduli: iz.moduli, Znanje: znanje}),
 		pomocnik.AlatiOcitanja(pomocnik.IzvoriOcitanja{Letve: iz.letve, Ocitanja: iz.ocitanja, Kvarovi: iz.kvarovi,
 			Odbacene: iz.odbacene, Krajnosti: iz.krajnosti, Ustroj: iz.ustroj, Moduli: iz.moduli}),
-		pomocnik.AlatiPrognoze(pomocnik.IzvoriPrognoze{Letve: iz.letve, Prognoze: iz.prognoze, Obrana: &iz.registri}),
+		pomocnik.AlatiPrognoze(pomocnik.IzvoriPrognoze{Letve: iz.letve, Prognoze: iz.prognoze, Obrana: &iz.registri,
+			Skupine: skupineIz(iz.prognoze)}),
 		pomocnik.AlatiRegistara(iz.registri),
 		pomocnik.AlatiPovijesti(pomocnik.IzvoriPovijesti{Letve: iz.letve, Povijest: iz.povijest, Profili: iz.profili}),
 		pomocnik.AlatiPropisa(pomocnik.IzvoriPropisa{Propisi: iz.propisi}),
@@ -116,4 +117,13 @@ func (p *pomocnikCvora) Zatvori() error {
 // poslužitelja (false bez baze); čita se pri pozivu alata
 func zadnjeIzdanjeServera(s *web.Server) func() (time.Time, bool) {
 	return func() (time.Time, bool) { return s.Prognoze().ZadnjeIzdano() }
+}
+
+// skupineIz su skupine letava za compare_forecasts bez letve, kad ih izvor
+// prognoza daje (web.PrognozePomocnika); inače nil
+func skupineIz(p pomocnik.Prognoze) pomocnik.SkupineTudih {
+	if s, ok := p.(pomocnik.SkupineTudih); ok {
+		return s
+	}
+	return nil
 }
