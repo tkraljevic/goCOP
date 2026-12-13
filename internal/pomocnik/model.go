@@ -191,18 +191,23 @@ type odgovorModela struct {
 	} `json:"error"`
 }
 
-// Odgovori šalje razgovor i alate i vraća poruku modela
-func (m *ModelAPI) Odgovori(ctx context.Context, poruke []Poruka, alati []OpisAlata, izbor IzborAlata) (Poruka, error) {
+// upit je tijelo upita modelu; bez alata tool_choice ne ide u upit
+func (m *ModelAPI) upit(poruke []Poruka, alati []OpisAlata, izbor IzborAlata) upitModelu {
 	tokena := najviseTokenaOdgovora
 	if m.p.Razmisljanje {
 		tokena = najviseTokenaOdgovoraUzRazmisljanje
 	}
 	if len(alati) == 0 {
-		izbor = "" // bez alata tool_choice ne ide u upit
+		izbor = ""
 	}
-	tijelo, err := json.Marshal(upitModelu{Model: m.p.Model, Messages: poruke, Tools: alati, ToolChoice: izbor,
+	return upitModelu{Model: m.p.Model, Messages: poruke, Tools: alati, ToolChoice: izbor,
 		Temperature: temperaturaModela, MaxTokens: tokena,
-		ChatTemplateKwargs: map[string]any{"enable_thinking": m.p.Razmisljanje}})
+		ChatTemplateKwargs: map[string]any{"enable_thinking": m.p.Razmisljanje}}
+}
+
+// Odgovori šalje razgovor i alate i vraća poruku modela
+func (m *ModelAPI) Odgovori(ctx context.Context, poruke []Poruka, alati []OpisAlata, izbor IzborAlata) (Poruka, error) {
+	tijelo, err := json.Marshal(m.upit(poruke, alati, izbor))
 	if err != nil {
 		return Poruka{}, err
 	}
