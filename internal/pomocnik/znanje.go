@@ -176,8 +176,11 @@ func slaziKazalo(ctx context.Context, tx *sql.Tx) error {
 	if err := upisiUputeUKazalo(ctx, tx); err != nil {
 		return err
 	}
+	// Odlomak Pomoći nema alata, pa u taj stupac idu riječi sidra
+	// („prognoze-metoda” → „prognoze metoda”): sidro često kaže o čemu je
+	// odlomak bolje od naslova i vrijedi više od riječi u tekstu
 	_, err := tx.ExecContext(ctx, `INSERT INTO kazalo (naslov, alati, kada, tekst, vrsta, kljuc, poveznica)
-		SELECT naslov, '', '', tekst, ?, CAST(id AS TEXT), '/pomoc#' || sidro FROM odlomci_pomoci`, VrstaPomoc)
+		SELECT naslov, replace(sidro, '-', ' '), '', tekst, ?, CAST(id AS TEXT), '/pomoc#' || sidro FROM odlomci_pomoci`, VrstaPomoc)
 	return err
 }
 

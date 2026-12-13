@@ -78,6 +78,8 @@ func TestPretragaNalaziUpisUzVodostaj(t *testing.T) {
 		"unos temperature vode":     "/pomoc#ocitanja-uz-vodostaj",
 		"gdje upisujem temperaturu": "/pomoc#ocitanja-uz-vodostaj",
 		"upis izmjerenog protoka":   "/pomoc#ocitanja-uz-vodostaj",
+		// riječ „metoda” je samo u sidru odlomka (proba Letvice, 13. 12. 2026.)
+		"metoda prognoze": "/pomoc#prognoze-metoda",
 	} {
 		var nadjene []string
 		for _, p := range trazi(t, z, upit, zadanoPogodaka) {

@@ -186,6 +186,26 @@ func TestUcitajGreske(t *testing.T) {
 }
 
 // Kazalo ima stupac koji nije tekst: pretraga javlja grešku čitanja retka.
+// Riječ iz sidra odlomka vrijedi više od iste riječi u tekstu drugog
+// odlomka, i u drugom obliku („metoda” i „metodu”). Odlomci su izmišljeni.
+func TestTraziPoSidru(t *testing.T) {
+	ctx := context.Background()
+	z := otvorenoZnanje(t)
+	if err := z.Ucitaj(ctx, nil, []Odlomak{
+		{Sidro: "potok-spominje", Naslov: "Potoci — Stari zapisi", Tekst: "Za stare zapise potoka koristi se ista metodu kao za prognoze na rijekama."},
+		{Sidro: "prognoze-metoda", Naslov: "Prognoze — Kako nastaje", Tekst: "Satni lanac i dnevni model računaju se svaki sat."},
+	}, "test"); err != nil {
+		t.Fatal(err)
+	}
+	p := trazi(t, z, "metoda prognoze", 5)
+	if len(p) != 2 || p[0].Poveznica != "/pomoc#prognoze-metoda" || p[0].Naslov != "Prognoze — Kako nastaje" {
+		t.Errorf("prvi treba biti odlomak sa sidrom …-metoda: %+v", p)
+	}
+	if p := trazi(t, z, "metodu", 5); len(p) != 2 || p[0].Poveznica != "/pomoc#prognoze-metoda" {
+		t.Errorf("drugi oblik riječi: %+v", p)
+	}
+}
+
 func TestTraziGreskaRetka(t *testing.T) {
 	z := otvorenoZnanje(t)
 	if _, err := z.db.Exec(`INSERT INTO kazalo (naslov, alati, kada, tekst, vrsta, kljuc, poveznica)
