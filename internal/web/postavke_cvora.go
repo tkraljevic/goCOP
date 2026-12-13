@@ -457,7 +457,7 @@ var (
 		neprovjeren: "Paket s diska uvozi samo globalni administrator.",
 		starije:     "Starije izdanje dopušta samo globalni administrator, s ovog računala ili iz lokalne mreže.",
 		knjiga:      "Neispravne zapise iz knjige briše samo globalni administrator, s ovog računala ili iz lokalne mreže.",
-		potrosnja:   "Potrošnju resursa gleda samo globalni administrator, s ovog računala ili iz lokalne mreže.",
+		potrosnja:   "Potrošnju resursa gleda samo globalni administrator.",
 	}
 	zabranaTudjimOcima = &zabranaCvora{
 		postavke:    "Postavke računala ne mijenjaju se tuđim očima. Vrati se sebi pa pokušaj ponovno.",
@@ -488,9 +488,8 @@ var (
 			"a ne izvana ni kroz tunel. Odavde se uvozi potpisani .cop paket.",
 		neprovjeren: "Ovo računalo još nije u mreži, pa ne može provjeriti čiji je potpis na paketu. Zato se paket s diska " +
 			"dotad uvozi samo s ovog računala ili iz lokalne mreže, a ne izvana ni kroz tunel.",
-		starije:   "Starije izdanje dopušta se samo s ovog računala ili iz lokalne mreže, a ne izvana ni kroz tunel.",
-		knjiga:    "Neispravni zapisi iz knjige brišu se samo s ovog računala ili iz lokalne mreže, a ne izvana ni kroz tunel.",
-		potrosnja: "Potrošnja resursa gleda se samo s ovog računala ili iz lokalne mreže, a ne izvana ni kroz tunel.",
+		starije: "Starije izdanje dopušta se samo s ovog računala ili iz lokalne mreže, a ne izvana ni kroz tunel.",
+		knjiga:  "Neispravni zapisi iz knjige brišu se samo s ovog računala ili iz lokalne mreže, a ne izvana ni kroz tunel.",
 	}
 )
 
