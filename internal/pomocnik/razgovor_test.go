@@ -255,32 +255,50 @@ func TestBezAlataPodsjetnik(t *testing.T) {
 	}
 }
 
-// Kad model ni poslije podsjetnika ne pozove alat, korisnik ne dobije
-// njegov tekst nego zamjenski, a zapis prekid „bez alata”. Isto kad su svi
-// pozivi javili grešku, uz drukčiju poruku.
+// Kad model ni poslije podsjetnika ne pozove alat (uzivo3: izmišljena
+// imena), korisnik ne dobije njegov tekst nego zamjenski, a zapis prekid
+// „bez alata”.
 func TestBezAlataZamjenskiOdgovor(t *testing.T) {
-	for ime, c := range map[string]struct {
-		odgovori []Poruka
-		tekst    string
-	}{
-		"ni nakon podsjetnika": {[]Poruka{tekstModela("Izmišljeno."), tekstModela("Opet izmišljeno.")}, odgovorBezAlata},
-		"svi pozivi s greškom": {[]Poruka{{Role: "assistant", ToolCalls: []PozivAlat{poziv("1", "nema_alata", `{}`)}},
-			tekstModela("Izmišljeno.")}, odgovorAlatiNisuUspjeli},
-	} {
-		m := &lazniModel{odgovori: c.odgovori}
-		r, k, _, _ := probniRazgovor(t, m)
-		h := &hvatacTijeka{}
-		r.PostaviZapisivac(h)
-		odg, err := r.Pitaj(context.Background(), k, "Tko je rukovoditelj?", nil)
-		if err != nil || odg.Tekst != c.tekst {
-			t.Errorf("%s: %+v, %v", ime, odg, err)
-		}
-		if len(h.tijekovi) != 1 || h.tijekovi[0].Prekid != PrekidBezAlata {
-			t.Errorf("%s: zapis %+v", ime, h.tijekovi)
-		}
-		if len(m.upiti) != len(c.odgovori) {
-			t.Errorf("%s: %d upita", ime, len(m.upiti))
-		}
+	m := &lazniModel{odgovori: []Poruka{tekstModela("Izmišljeno."), tekstModela("Opet izmišljeno.")}}
+	r, k, _, _ := probniRazgovor(t, m)
+	h := &hvatacTijeka{}
+	r.PostaviZapisivac(h)
+	odg, err := r.Pitaj(context.Background(), k, "Tko je rukovoditelj?", nil)
+	if err != nil || odg.Tekst != odgovorBezAlata {
+		t.Errorf("%+v, %v", odg, err)
+	}
+	if len(h.tijekovi) != 1 || h.tijekovi[0].Prekid != PrekidBezAlata {
+		t.Errorf("zapis %+v", h.tijekovi)
+	}
+	if len(m.upiti) != 2 {
+		t.Errorf("%d upita", len(m.upiti))
+	}
+}
+
+// Krivo ime letve: alat javi grešku, a model je objasni. Korisnik dobije
+// modelov tekst, ne zamjenski odgovor, jer model nije ništa izmislio.
+func TestGreskaAlataProlazi(t *testing.T) {
+	objasnjenje := "Letve Nepostojeća nema u programu. Provjeri ime letve."
+	m := &lazniModel{odgovori: []Poruka{
+		{Role: "assistant", ToolCalls: []PozivAlat{poziv("1", "get_station", `{"station":"Nepostojeća"}`)}},
+		tekstModela(objasnjenje)}}
+	r, k, _, _ := probniRazgovor(t, m)
+	h := &hvatacTijeka{}
+	r.PostaviZapisivac(h)
+	odg, err := r.Pitaj(context.Background(), k, "Koliki je vodostaj na Nepostojećoj?", nil)
+	if err != nil || odg.Tekst != objasnjenje {
+		t.Fatalf("%+v, %v", odg, err)
+	}
+	if len(odg.Pogledala) != 0 {
+		t.Errorf("pogledala %v", odg.Pogledala)
+	}
+	if len(h.tijekovi) != 1 || h.tijekovi[0].Prekid != "" {
+		t.Errorf("zapis %+v", h.tijekovi)
+	}
+	// model je dobio grešku alata, a ne podatak
+	drugi := m.upiti[1]
+	if zadnja := drugi[len(drugi)-1]; zadnja.Role != "tool" || !strings.HasPrefix(zadnja.Content, "Greška: ") {
+		t.Errorf("rezultat alata %+v", zadnja)
 	}
 }
 

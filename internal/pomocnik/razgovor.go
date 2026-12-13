@@ -247,27 +247,24 @@ func (t *tijekRazgovora) podsjeti() bool {
 	return true
 }
 
-// zavrsi je završni odgovor; kad nijedan alat nije ništa vratio, korisnik
-// ne dobije modelov tekst nego zamjenski, a zapis za učenje prekid
+// zavrsi je završni odgovor. Kad model nije pozvao nijedan alat ni poslije
+// podsjetnika, korisnik ne dobije njegov tekst nego zamjenski, a zapis
+// prekid. Kad je alat pozvan, pa i s greškom (npr. krivo ime letve),
+// tekst prolazi: model objašnjava ono što mu je program vratio.
 func (t *tijekRazgovora) zavrsi(odg Poruka) (string, error) {
 	tekst, err := t.gotov(odg)
-	if err != nil || len(t.pogledala) > 0 {
+	if err != nil || t.pozvala {
 		return tekst, err
 	}
 	t.prekid = PrekidBezAlata
-	if t.pozvala {
-		return odgovorAlatiNisuUspjeli, nil
-	}
 	return odgovorBezAlata, nil
 }
 
-// Zamjenski odgovori i podsjetnik kad model ne pročita nijedan podatak
+// Podsjetnik i zamjenski odgovor kad model ne pozove nijedan alat
 const (
 	podsjetnikNaAlat = "Nisi pročitala nijedan podatak. Prvo pozovi alat koji to čita, pa tek onda odgovori."
 	odgovorBezAlata  = "Nisam našla podatak u programu, pa ne mogu odgovoriti. " +
 		"Pitaj drukčije ili otvori stranicu na kojoj to piše."
-	odgovorAlatiNisuUspjeli = "Nisam uspjela pročitati podatak u programu: alati koje sam pozvala javili su grešku. " +
-		"Pokušaj malo kasnije ili otvori stranicu na kojoj to piše."
 )
 
 // odgovorBezSlaganja dobije korisnik kad Letvica ni u zadnjem krugu ne
