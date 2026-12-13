@@ -253,3 +253,25 @@ func TestIsjecakOdPocetkaRecenice(t *testing.T) {
 		t.Errorf("od početka teksta: %#v", got[0])
 	}
 }
+
+// Rubovi početka rečenice: samo razmaci prije, novi redak, stavak i
+// kratica
+func TestPocinjeRecenica(t *testing.T) {
+	for _, c := range []struct {
+		tekst string
+		i     int
+		zeli  bool
+	}{
+		{"  Vlada", 2, true},
+		{"nasip\n  Vlada", 8, true},
+		{"nasip. (3) Vlada", 7, true},
+		{"čl. 5. stavka", 7, false},
+		{"nasip. vlada", 7, false},
+		{"nasip.Vlada", 6, false},
+		{"nasip.  ", 7, false},
+	} {
+		if got := pocinjeRecenica([]rune(c.tekst), c.i); got != c.zeli {
+			t.Errorf("%q na %d: %v, želim %v", c.tekst, c.i, got, c.zeli)
+		}
+	}
+}
