@@ -306,6 +306,12 @@ func (s *Service) Prijavljeno() *PrijavaKoraka { return s.korak.Load() }
 // ImaDopunu: čvor ima dopunu znanja (DopuniZnanje)
 func (s *Service) ImaDopunu() bool { return s.dopunaZnanja.Load() != nil }
 
+// ImaPoljeZnanja: čvor ima prijavljeno polje znanja tog imena
+// (PrijaviPoljeZnanja)
+func (s *Service) ImaPoljeZnanja(ime string) bool {
+	return slices.ContainsFunc(s.poljaZnanja(), func(p poljeZnanja) bool { return p.Ime == ime })
+}
+
 func (s *Service) MojeMogucnosti() []string                       { return s.mojeMogucnosti() }
 func (s *Service) Prednost() []string                             { return s.prednost() }
 func (s *Service) Znam() []string                                 { return s.znam() }

@@ -9,7 +9,6 @@ package peers
 import (
 	"context"
 	"errors"
-	"gocop/internal/pretplate"
 	"net"
 	"sort"
 	"strings"
@@ -18,6 +17,7 @@ import (
 	"time"
 
 	"gocop/internal/ledger"
+	"gocop/internal/pretplate"
 	"gocop/internal/razmjena"
 )
 

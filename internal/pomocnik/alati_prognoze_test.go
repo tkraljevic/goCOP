@@ -311,6 +311,26 @@ func TestGetRain(t *testing.T) {
 		t.Errorf("nepoznat međusliv: %v", err)
 	}
 
+	// ime rijeke daje sve njene međuslivove; nepoznat međusliv uz kvar
+	// kartice je i dalje popis, ne greška računala (proba 13. 12.: Drava)
+	lp.kisa = KisaSlivova{Izdano: izdanoProbe, Greska: "kartica nije osvježena", Izdanja: []KisaIzdanjaSliva{
+		{Sliv: "A", Naziv: "Gornja", Dani: dani}, {Sliv: "B", Naziv: "Pritoka", Dani: dani}, {Sliv: "H", Naziv: "Velika", Dani: dani}}}
+	for ulaz, treba := range map[string][]string{`{"basin":" Drava "}`: {"A", "B"}, `{"basin":"mura"}`: {"B"}, `{"basin":"DUNAV"}`: {"H"}} {
+		out = pozovi[OdgovorKise](t, s, k, "get_rain", ulaz)
+		var oznake []string
+		for _, b := range out.Issue.Basins {
+			oznake = append(oznake, b.Basin)
+		}
+		if !slices.Equal(oznake, treba) || out.Card.Error != "kartica nije osvježena" {
+			t.Errorf("%s: %v, treba %v (%q)", ulaz, oznake, treba, out.Card.Error)
+		}
+	}
+	if _, err := s.Pozovi(context.Background(), k, "get_rain", json.RawMessage(`{"basin":"Sava"}`), "test"); err == nil ||
+		!strings.Contains(err.Error(), "Međusliva „Sava” nema. Međuslivovi su: A Gornja, B Pritoka, H Velika. Za cijelu rijeku zadaj Drava") ||
+		strings.Contains(err.Error(), "greške na ovom računalu") {
+		t.Errorf("nepoznat međusliv uz kvar kartice: %v", err)
+	}
+
 	lp.kisa = KisaSlivova{Greska: "nema kiše"}
 	out = pozovi[OdgovorKise](t, s, k, "get_rain", `{"issued_at":"2026-03-09"}`)
 	if out.Issue != nil || out.Card.Error != "nema kiše" || out.Card.RiseIssuedAt != nil || len(out.Card.Basins) != 0 ||

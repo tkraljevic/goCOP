@@ -11,11 +11,11 @@ import (
 	"gocop/internal/pretplate"
 )
 
-// Program razmjeni uvijek daje pretplate računala, i to iste koje dobiva
-// stranica Pretplate: pravilo upisano na stranici odmah ide u granicu i
-// ograđuje što računalo traži. Bez toga bi razmjena tražila samo
-// zajednički kanal.
-func TestPretplateSeUvijekPostave(t *testing.T) {
+// postaviPretplate daje razmjeni iste pretplate koje dobiva stranica
+// Pretplate: pravilo upisano na stranici odmah ide u granicu i ograđuje
+// što računalo traži. Bez toga bi razmjena tražila samo zajednički kanal.
+// Da je run zove pri svakom pokretanju, ovaj test ne provjerava.
+func TestPostaviPretplateDajeIstaPravila(t *testing.T) {
 	ctx := context.Background()
 	put := filepath.Join(t.TempDir(), "gocop.db")
 	baza, err := db.BazaIzPredloska(put)

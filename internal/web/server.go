@@ -1642,7 +1642,7 @@ func (s *Server) setupRoutes() {
 	syncH.gumbProvjere = s.gumbProvjereVeze
 	syncH.mjeriMrezu = s.mjeriMrezu
 	syncH.prava = s.potvrdePrava()
-	syncH.znanjeKarte = func() *razmjena.ZnanjeKarte { return s.prijenosKarte.Znanje() }
+	syncH.znanjeKarte = func() *vektorskakarta.ZnanjeKarte { return s.prijenosKarte.Znanje() }
 	s.mux.Handle("GET /sinkronizacija", s.authMiddleware(http.HandlerFunc(syncH.ShowDashboard)))
 	s.mux.Handle("POST /sinkronizacija/provjeri-vezu", s.samoAdmin(http.HandlerFunc(syncH.handleProvjeriRacunalo)))
 	s.mux.Handle("POST /sinkronizacija/prava", s.samoAdmin(http.HandlerFunc(syncH.handleOdlukaPrava)))
@@ -2178,8 +2178,6 @@ func (s *Server) SetKarta(plocice, zasluge string, najviseZ int) {
 	s.karta = KartaPostavke{Plocice: plocice, Zasluge: zasluge, NajviseZ: najviseZ}
 }
 
-// SetArhiva daje poslužitelju hidrološku arhivu. Arhiva je zasebna datoteka i
-// smije je ne biti: čvor koji je nije preuzeo radi bez povijesti, ne pada.
 // SetPretplate daje stranici Pretplate pravila računala, iste koje pita
 // razmjena
 func (s *Server) SetPretplate(t *pretplate.Tablica) { s.pretplate = t }
@@ -2304,6 +2302,8 @@ func (s *Server) SetZid(z *service.ZidService) { s.zidService = z }
 // SetSnimacPotrosnje daje stranici Potrošnja resursa snimanje po poslovima
 func (s *Server) SetSnimacPotrosnje(sn *potrosnja.Snimac) { s.snimacPotrosnje = sn }
 
+// SetArhiva daje poslužitelju hidrološku arhivu. Arhiva je zasebna datoteka i
+// smije je ne biti: čvor koji je nije preuzeo radi bez povijesti, ne pada.
 func (s *Server) SetArhiva(a *repository.ArhivaRepository) {
 	s.zamijeniArhivu(a)
 }
