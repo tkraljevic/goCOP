@@ -67,12 +67,13 @@ func (p KrajnostiPomocnika) Krajnosti(ctx context.Context, st models.Station) po
 	krajnosti, izostavljeno := h.krajnostiLetve(ctx, st, sazetak)
 	out.Najvisi, out.Najnizi = izmjereneKrajnosti(ctx, a, st.Code, krajnosti)
 	out.Izostavljeno = izostavljeno
-	if jeAkumulacija(st) || strings.HasPrefix(st.Code, "he-") {
-		out.Najnizi = nil
-	}
 	out.NajveciQ, out.NajmanjiQ = krajnostiProtoka(sazetak)
 	out.NizOd, out.NizDo = razdobljeNiza(sazetak, "vodostaj")
 	out.ProtokOd, out.ProtokDo = razdobljeNiza(sazetak, "protok")
+	out.PreracunVodostaja, out.PreracunProtoka = preracunNiza(sazetak, "vodostaj"), preracunNiza(sazetak, "protok")
+	if jeAkumulacija(st) || strings.HasPrefix(st.Code, "he-") {
+		bezNajnizeg(&out)
+	}
 	if h.readingService != nil && (out.Najvisi != nil || out.Najnizi != nil) {
 		if kad, ima := h.readingService.PrvoOcitanje(ctx, st.ID.String()); ima {
 			out.OcitanjaOd = kad.In(models.Zagreb).Format(time.DateOnly)
@@ -81,15 +82,37 @@ func (p KrajnostiPomocnika) Krajnosti(ctx context.Context, st models.Station) po
 	return out
 }
 
-// razdobljeNiza je prvi i zadnji dan spojenog dnevnog niza veličine u
-// arhivi; prazno kad ga nema
+// bezNajnizeg miče najniži vodostaj, i preračunati: akumulacija i
+// elektrana ga nemaju, kao na stranici
+func bezNajnizeg(k *pomocnik.KrajnostiLetve) {
+	k.Najnizi = nil
+	if k.PreracunVodostaja != nil {
+		k.PreracunVodostaja.Najnizi = nil
+	}
+}
+
+// razdobljeNiza je prvi i zadnji dan izmjerenih vrijednosti dnevnog niza
+// veličine u arhivi, bez preračuna, jer su i krajnosti uz njega izmjerene;
+// prazno kad ih nema
 func razdobljeNiza(sazetak []models.SazetakVelicine, velicina string) (od, do string) {
 	for _, s := range sazetak {
 		if s.Velicina == velicina {
-			return s.Od, s.Do
+			return s.MjerenOd, s.MjerenDo
 		}
 	}
 	return "", ""
+}
+
+// preracunNiza je preračunati dio dnevnog niza veličine; nil kad ga nema
+func preracunNiza(sazetak []models.SazetakVelicine, velicina string) *pomocnik.PreracunNiza {
+	for _, s := range sazetak {
+		if p := s.Preracun; s.Velicina == velicina && p != nil {
+			return &pomocnik.PreracunNiza{Od: p.Od, Do: p.Do,
+				Najvisi: &pomocnik.KrajnostPreracuna{Vrijednost: p.Max, Dan: p.MaxNa, Izvor: p.MaxIzvor},
+				Najnizi: &pomocnik.KrajnostPreracuna{Vrijednost: p.Min, Dan: p.MinNa, Izvor: p.MinIzvor}}
+		}
+	}
+	return nil
 }
 
 // izmjereneKrajnosti su najviši i najniži izmjereni vodostaj među

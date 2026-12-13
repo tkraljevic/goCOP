@@ -91,11 +91,27 @@ func TestKrajnostiPomocnika(t *testing.T) {
 		t.Errorf("razdoblja: vodostaj %s–%s, protok %s–%s, očitanja od %s", k.NizOd, k.NizDo, k.ProtokOd, k.ProtokDo, k.OcitanjaOd)
 	}
 
-	// akumulacija nema najniži vodostaj
+	// preračunati dio niza: 3. 1. vodostaj, 8. 1. protok
+	jedan := func(v float64, dan string) *pomocnik.KrajnostPreracuna {
+		return &pomocnik.KrajnostPreracuna{Vrijednost: v, Dan: dan, Izvor: "preracun-susjed"}
+	}
+	if p := k.PreracunVodostaja; p == nil || p.Od != "2026-01-03" || p.Do != "2026-01-03" ||
+		*p.Najvisi != *jedan(500, "2026-01-03") || *p.Najnizi != *jedan(500, "2026-01-03") {
+		t.Errorf("preračunati vodostaj %+v", p)
+	}
+	if p := k.PreracunProtoka; p == nil || p.Od != "2026-01-08" || *p.Najvisi != *jedan(30, "2026-01-08") {
+		t.Errorf("preračunati protok %+v", p)
+	}
+
+	// akumulacija nema najniži vodostaj, ni preračunati
 	akumulacija := st
 	akumulacija.Code = "gvb-ravnica"
 	if a := s.KrajnostiPomocnika().Krajnosti(ctx, akumulacija); a.Najnizi != nil || a.Najvisi == nil {
 		t.Errorf("akumulacija %+v %+v", a.Najvisi, a.Najnizi)
+	}
+	bezNajnizeg(&k)
+	if k.Najnizi != nil || k.PreracunVodostaja.Najnizi != nil || k.PreracunVodostaja.Najvisi == nil || k.PreracunProtoka.Najnizi == nil {
+		t.Errorf("bez najnižeg %+v %+v", k.Najnizi, k.PreracunVodostaja)
 	}
 }
 
@@ -113,7 +129,7 @@ func TestKrajnostiPomocnikaBezArhive(t *testing.T) {
 		t.Errorf("bez arhive nema krivulje, a protok je %+v", p)
 	}
 	prazan := (&Server{}).KrajnostiPomocnika()
-	if k := prazan.Krajnosti(ctx, st); k.Najvisi != nil || k.NajveciQ != nil {
+	if k := prazan.Krajnosti(ctx, st); k.Najvisi != nil || k.NajveciQ != nil || k.PreracunVodostaja != nil {
 		t.Errorf("bez stranica letve %+v", k)
 	}
 	if p := prazan.Protok(ctx, st, models.Reading{LevelCm: new(340)}); p != nil {
