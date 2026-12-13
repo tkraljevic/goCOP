@@ -19,6 +19,9 @@ const (
 	PrekidModel  = "greška modela"
 	PrekidPrazno = "prazan odgovor"
 	PrekidRok    = "rok"
+	// PrekidBezAlata: model nije pročitao nijedan podatak, a korisnik je
+	// dobio zamjenski odgovor
+	PrekidBezAlata = "bez alata"
 )
 
 // Tijek je jedno pitanje kako ga je program vodio, s pravim imenima: ide

@@ -186,20 +186,26 @@ type tijekRazgovora struct {
 	vidjeno   map[string]bool
 	procitano int    // znakova rezultata alata i grešaka do sada
 	prekid    string // razlog za zapis kad korisnik dobije zamjenski odgovor
+	pozvala   bool   // model je pozvao barem jedan alat, i s greškom
+	podsjecen bool   // model je jednom podsjećen da prvo pozove alat
 }
 
 // vodi pita model dok ne odgovori tekstom; nakon najviseKoraka traži
-// odgovor bez alata
+// odgovor bez alata. Dok model nije pozvao nijedan alat, mora ga pozvati
+// (Odluke 13. 12. 2026.: Letvica prvo čita alatom).
 func (t *tijekRazgovora) vodi(ctx context.Context) (string, error) {
 	for range najviseKoraka {
-		odg, err := t.r.model.Odgovori(ctx, t.poruke, t.opisi)
+		odg, err := t.r.model.Odgovori(ctx, t.poruke, t.opisi, t.izbor())
 		if err != nil {
 			return "", fmt.Errorf("%w: %w", ErrModel, err)
 		}
-		if len(odg.ToolCalls) == 0 {
-			return t.gotov(odg)
+		if len(odg.ToolCalls) > 0 {
+			t.korak(ctx, odg)
+			continue
 		}
-		t.korak(ctx, odg)
+		if !t.podsjeti() {
+			return t.zavrsi(odg)
+		}
 	}
 	t.poruke = append(t.poruke, Poruka{Role: "user", Content: "Više ne zovi alate. Odgovori sada samo s onim " +
 		"što si već pročitala, a za ostalo reci da nisi stigla provjeriti."})
@@ -207,12 +213,12 @@ func (t *tijekRazgovora) vodi(ctx context.Context) (string, error) {
 	// njih poslužitelj modela čitao iznova. Pozivi u ovom odgovoru se ne
 	// izvode i brišu se; sakupljač radi isto, da zapis ne nosi pozive bez
 	// rezultata.
-	odg, err := t.r.model.Odgovori(ctx, t.poruke, t.opisi)
+	odg, err := t.r.model.Odgovori(ctx, t.poruke, t.opisi, AlatPoIzboru)
 	if err != nil {
 		return "", fmt.Errorf("%w: %w", ErrModel, err)
 	}
 	odg.ToolCalls = nil
-	tekst, err := t.gotov(odg)
+	tekst, err := t.zavrsi(odg)
 	if errors.Is(err, ErrBezOdgovora) {
 		// model je u zadnjem krugu dao samo pozive: korisnik dobije
 		// objašnjenje, a zapis za učenje prazan odgovor kakav je bio
@@ -221,6 +227,48 @@ func (t *tijekRazgovora) vodi(ctx context.Context) (string, error) {
 	}
 	return tekst, err
 }
+
+// izbor: dok nijedan alat nije pozvan, poziv je obavezan
+func (t *tijekRazgovora) izbor() IzborAlata {
+	if t.pozvala {
+		return AlatPoIzboru
+	}
+	return AlatObavezan
+}
+
+// podsjeti: kad model odgovori tekstom, a nije pozvao nijedan alat, jednom
+// dobije podsjetnik i pita se ponovno. Njegov tekst ne ide u razgovor.
+func (t *tijekRazgovora) podsjeti() bool {
+	if t.pozvala || t.podsjecen {
+		return false
+	}
+	t.podsjecen = true
+	t.poruke = append(t.poruke, Poruka{Role: "user", Content: podsjetnikNaAlat})
+	return true
+}
+
+// zavrsi je završni odgovor; kad nijedan alat nije ništa vratio, korisnik
+// ne dobije modelov tekst nego zamjenski, a zapis za učenje prekid
+func (t *tijekRazgovora) zavrsi(odg Poruka) (string, error) {
+	tekst, err := t.gotov(odg)
+	if err != nil || len(t.pogledala) > 0 {
+		return tekst, err
+	}
+	t.prekid = PrekidBezAlata
+	if t.pozvala {
+		return odgovorAlatiNisuUspjeli, nil
+	}
+	return odgovorBezAlata, nil
+}
+
+// Zamjenski odgovori i podsjetnik kad model ne pročita nijedan podatak
+const (
+	podsjetnikNaAlat = "Nisi pročitala nijedan podatak. Prvo pozovi alat koji to čita, pa tek onda odgovori."
+	odgovorBezAlata  = "Nisam našla podatak u programu, pa ne mogu odgovoriti. " +
+		"Pitaj drukčije ili otvori stranicu na kojoj to piše."
+	odgovorAlatiNisuUspjeli = "Nisam uspjela pročitati podatak u programu: alati koje sam pozvala javili su grešku. " +
+		"Pokušaj malo kasnije ili otvori stranicu na kojoj to piše."
+)
 
 // odgovorBezSlaganja dobije korisnik kad Letvica ni u zadnjem krugu ne
 // napiše odgovor, nego samo traži još alata
@@ -241,6 +289,7 @@ func (t *tijekRazgovora) gotov(odg Poruka) (string, error) {
 // grešku. Svi rezultati, i greške, ulaze u granicu pročitanog.
 func (t *tijekRazgovora) korak(ctx context.Context, odg Poruka) {
 	oznaciPozive(odg.ToolCalls, len(t.poruke))
+	t.pozvala = true
 	visak := len(odg.ToolCalls) - najvisePozivaPoKoraku
 	if visak > 0 {
 		odg.ToolCalls = odg.ToolCalls[:najvisePozivaPoKoraku]

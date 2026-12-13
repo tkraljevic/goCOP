@@ -19,10 +19,12 @@ type lazniModel struct {
 	errNa    int // err tek na tom upitu (1 je prvi); 0 je na svakom
 	upiti    [][]Poruka
 	alati    [][]OpisAlata
+	izbori   []IzborAlata
 }
 
-func (l *lazniModel) Odgovori(_ context.Context, poruke []Poruka, alati []OpisAlata) (Poruka, error) {
+func (l *lazniModel) Odgovori(_ context.Context, poruke []Poruka, alati []OpisAlata, izbor IzborAlata) (Poruka, error) {
 	l.upiti = append(l.upiti, append([]Poruka(nil), poruke...))
+	l.izbori = append(l.izbori, izbor)
 	l.alati = append(l.alati, alati)
 	if l.err != nil && (l.errNa == 0 || l.errNa == len(l.upiti)) {
 		return Poruka{}, l.err
@@ -33,6 +35,11 @@ func (l *lazniModel) Odgovori(_ context.Context, poruke []Poruka, alati []OpisAl
 	o := l.odgovori[0]
 	l.odgovori = l.odgovori[1:]
 	return o, nil
+}
+
+// pozivModela je odgovor modela s jednim pozivom alata koji korisnik vidi
+func pozivModela() Poruka {
+	return Poruka{Role: "assistant", ToolCalls: []PozivAlat{poziv("p", "get_readings", `{}`)}}
 }
 
 func (l *lazniModel) Naziv() string { return "Probni model" }
@@ -199,6 +206,84 @@ func TestPitajZadnjiKrugSamoPozivi(t *testing.T) {
 	}
 }
 
+// Letvica prvo čita alatom (Odluke 13. 12. 2026.): dok nijedan alat nije
+// pozvan, poziv je obavezan, a poslije po volji modela.
+func TestPrviKrugObavezanAlat(t *testing.T) {
+	m := &lazniModel{odgovori: []Poruka{
+		{Role: "assistant", ToolCalls: []PozivAlat{poziv("1", "get_readings", `{}`)}},
+		tekstModela("Voda je 312 cm."),
+	}}
+	r, k, _, _ := probniRazgovor(t, m)
+	h := &hvatacTijeka{}
+	r.PostaviZapisivac(h)
+	odg, err := r.Pitaj(context.Background(), k, "Koliko je voda?", nil)
+	if err != nil || odg.Tekst != "Voda je 312 cm." {
+		t.Fatalf("%+v, %v", odg, err)
+	}
+	if len(m.izbori) != 2 || m.izbori[0] != AlatObavezan || m.izbori[1] != AlatPoIzboru {
+		t.Errorf("izbori %v", m.izbori)
+	}
+	if h.tijekovi[0].Prekid != "" {
+		t.Errorf("prekid %q", h.tijekovi[0].Prekid)
+	}
+}
+
+// Model koji odgovori tekstom bez ijednog alata jednom dobije podsjetnik;
+// njegov tekst ne ide u razgovor. Kad tada pozove alat, odgovor je njegov.
+func TestBezAlataPodsjetnik(t *testing.T) {
+	m := &lazniModel{odgovori: []Poruka{
+		tekstModela("Rukovoditelj je Izmišljeni Primjer."),
+		{Role: "assistant", ToolCalls: []PozivAlat{poziv("1", "get_readings", `{}`)}},
+		tekstModela("Voda je 312 cm."),
+	}}
+	r, k, _, _ := probniRazgovor(t, m)
+	odg, err := r.Pitaj(context.Background(), k, "Tko je rukovoditelj?", nil)
+	if err != nil || odg.Tekst != "Voda je 312 cm." {
+		t.Fatalf("%+v, %v", odg, err)
+	}
+	if len(m.izbori) != 3 || m.izbori[1] != AlatObavezan || m.izbori[2] != AlatPoIzboru {
+		t.Errorf("izbori %v", m.izbori)
+	}
+	drugi := m.upiti[1]
+	if z := drugi[len(drugi)-1]; z.Role != "user" || z.Content != podsjetnikNaAlat {
+		t.Errorf("zadnja poruka drugog upita: %+v", z)
+	}
+	for _, p := range drugi {
+		if strings.Contains(p.Content, "Izmišljeni") {
+			t.Error("izmišljeni tekst je ostao u razgovoru")
+		}
+	}
+}
+
+// Kad model ni poslije podsjetnika ne pozove alat, korisnik ne dobije
+// njegov tekst nego zamjenski, a zapis prekid „bez alata”. Isto kad su svi
+// pozivi javili grešku, uz drukčiju poruku.
+func TestBezAlataZamjenskiOdgovor(t *testing.T) {
+	for ime, c := range map[string]struct {
+		odgovori []Poruka
+		tekst    string
+	}{
+		"ni nakon podsjetnika": {[]Poruka{tekstModela("Izmišljeno."), tekstModela("Opet izmišljeno.")}, odgovorBezAlata},
+		"svi pozivi s greškom": {[]Poruka{{Role: "assistant", ToolCalls: []PozivAlat{poziv("1", "nema_alata", `{}`)}},
+			tekstModela("Izmišljeno.")}, odgovorAlatiNisuUspjeli},
+	} {
+		m := &lazniModel{odgovori: c.odgovori}
+		r, k, _, _ := probniRazgovor(t, m)
+		h := &hvatacTijeka{}
+		r.PostaviZapisivac(h)
+		odg, err := r.Pitaj(context.Background(), k, "Tko je rukovoditelj?", nil)
+		if err != nil || odg.Tekst != c.tekst {
+			t.Errorf("%s: %+v, %v", ime, odg, err)
+		}
+		if len(h.tijekovi) != 1 || h.tijekovi[0].Prekid != PrekidBezAlata {
+			t.Errorf("%s: zapis %+v", ime, h.tijekovi)
+		}
+		if len(m.upiti) != len(c.odgovori) {
+			t.Errorf("%s: %d upita", ime, len(m.upiti))
+		}
+	}
+}
+
 // Uputa i alati su isti bajt po bajt u svakom upitu, i od pitanja do
 // pitanja u različitim minutama: poslužitelj modela ponovno koristi već
 // pročitan početak. Sat je na početku pitanja.
@@ -248,7 +333,7 @@ func TestPitajGreske(t *testing.T) {
 	if _, err := r.Pitaj(context.Background(), k, "a", nil); !errors.Is(err, ErrModel) {
 		t.Errorf("greška modela u zadnjem koraku: %v", err)
 	}
-	r, k, _, _ = probniRazgovor(t, &lazniModel{odgovori: []Poruka{tekstModela("  ")}})
+	r, k, _, _ = probniRazgovor(t, &lazniModel{odgovori: []Poruka{pozivModela(), tekstModela("  ")}})
 	if _, err := r.Pitaj(context.Background(), k, "a", nil); !errors.Is(err, ErrBezOdgovora) {
 		t.Errorf("prazan odgovor: %v", err)
 	}

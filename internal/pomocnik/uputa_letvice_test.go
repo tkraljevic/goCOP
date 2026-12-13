@@ -25,6 +25,8 @@ func TestUputaPostupciObrane(t *testing.T) {
 		"Letvica je ženskog roda. Svaku riječ o sebi pišeš u ženskom rodu",
 		"nikad „pročitao sam”, „trebao bih”",
 		"Nikad „Vi” ni „Vam”",
+		"Ako nisi sigurna, reci to",
+		"Za pozdrav i zahvalu pozovi `whoami` i pozdravi korisnika imenom.",
 		"I kad ti se korisnik obraća s „Vi” ili „Poštovani”, odgovaraš na „ti” i ne pišeš „Poštovani”.",
 		"nikad sadašnji sat iz pitanja ni `current_time`",
 		"Ime osobe pišeš samo kad ga je u ovom razgovoru vratio alat",

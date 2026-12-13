@@ -41,10 +41,13 @@ func TestRazmisljanjeUUpitu(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := m.Odgovori(context.Background(), poruke, nil); err != nil {
+		if _, err := m.Odgovori(context.Background(), poruke, nil, AlatObavezan); err != nil {
 			t.Fatal(err)
 		}
 		o := tijela[0]
+		if _, ima := o["tool_choice"]; ima {
+			t.Errorf("tool_choice bez alata: %s", o["tool_choice"])
+		}
 		if string(o["chat_template_kwargs"]) != c.kwargs || string(o["max_tokens"]) != c.tokena {
 			t.Errorf("razmišljanje %v: chat_template_kwargs %s, max_tokens %s", c.razmisljanje, o["chat_template_kwargs"], o["max_tokens"])
 		}

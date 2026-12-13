@@ -40,7 +40,8 @@ func TestZavrsniOdgovorBezPoziva(t *testing.T) {
 // broj ranijih poruka (prazna otpada); oznaka ide i u odgovor, da sljedeće pitanje ostane u
 // istom razgovoru
 func TestTijekZaZapisivac(t *testing.T) {
-	r, k, _, _ := probniRazgovor(t, &lazniModel{odgovori: []Poruka{tekstModela("Prvi."), tekstModela("Drugi."), tekstModela("Treći.")}})
+	r, k, _, _ := probniRazgovor(t, &lazniModel{odgovori: []Poruka{pozivModela(), tekstModela("Prvi."),
+		pozivModela(), tekstModela("Drugi."), pozivModela(), tekstModela("Treći.")}})
 	h := &hvatacTijeka{}
 	r.PostaviZapisivac(h)
 	povijest := []Izmjena{{Uloga: "user", Tekst: "Prvo?"}, {Uloga: "assistant", Tekst: "Da."},
@@ -78,7 +79,7 @@ func TestPrekidZaZapisivac(t *testing.T) {
 		want string
 	}{
 		{"greška modela", &lazniModel{err: errors.New("pao")}, PrekidModel},
-		{"prazan odgovor", &lazniModel{odgovori: []Poruka{tekstModela("  ")}}, PrekidPrazno},
+		{"prazan odgovor", &lazniModel{odgovori: []Poruka{pozivModela(), tekstModela("  ")}}, PrekidPrazno},
 		{"rok", &lazniModel{err: context.DeadlineExceeded}, PrekidRok},
 	} {
 		r, k, _, _ := probniRazgovor(t, c.m)
@@ -120,7 +121,7 @@ func TestModelAPINeispravnaShema(t *testing.T) {
 		t.Fatal(err)
 	}
 	alati := []OpisAlata{{Type: "function", Function: FunkcijaAlat{Name: "x", Parameters: json.RawMessage(`{`)}}}
-	if _, err := m.Odgovori(context.Background(), nil, alati); err == nil || strings.Contains(err.Error(), "ne javlja") {
+	if _, err := m.Odgovori(context.Background(), nil, alati, AlatPoIzboru); err == nil || strings.Contains(err.Error(), "ne javlja") {
 		t.Errorf("%v", err)
 	}
 }

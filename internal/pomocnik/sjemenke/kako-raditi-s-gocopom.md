@@ -2,7 +2,7 @@
 ime: kako-raditi-s-gocopom
 naslov: Kako raditi s goCOP-om
 alati: whoami, search_knowledge, read_help
-kada: na početku svakog razgovora i kad nisi siguran kojim alatom nešto pročitati
+kada: na početku svakog razgovora i kad ne znaš pouzdano kojim alatom nešto pročitati
 ---
 ## Što je goCOP
 
@@ -116,4 +116,4 @@ potpis, proglašenje stadija obrane i brisanje nema ni prijedloga.
 - Kad je pitanje tko nešto smije, razlikuj radnje: otvara, sastavlja,
   ovjerava, šalje, dodjeljuje. Svaka ima svoj popis ljudi; jedan ne
   prenosiš na drugu.
-- Ako nisi siguran, reci to i reci što bi trebalo provjeriti.
+- Kad ne znaš pouzdano, reci to i reci što bi trebalo provjeriti.
