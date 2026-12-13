@@ -21,11 +21,12 @@ const (
 // vodostaj, a bez njega prva vrijednost niza.
 func (p prognozaLetve) krajDosega() (rasteDoKraja bool, napomena *NapomenaJa) {
 	n := p.izd.Zaslon
-	vrh, zadnji := najvisiSat(n)
-	if vrh < 0 {
+	prvi := prviSat(n)
+	if prvi < 0 {
 		return false, nil
 	}
-	pocetak := n[prviSat(n)].Vrijednost
+	vrh, zadnji := najvisiSat(n)
+	pocetak := n[prvi].Vrijednost
 	if p.izd.SadaCm != nil {
 		pocetak = *p.izd.SadaCm
 	}
@@ -39,15 +40,14 @@ func (p prognozaLetve) krajDosega() (rasteDoKraja bool, napomena *NapomenaJa) {
 	return false, nil
 }
 
-// prviSat je prvi sat niza s vrijednošću (niz je ima, najvisiSat
-// je to već provjerio)
+// prviSat je prvi sat niza s vrijednošću; −1 kad je nema
 func prviSat(n []SatNiza) int {
 	for h, v := range n {
 		if v.Ima {
 			return h
 		}
 	}
-	return 0
+	return -1
 }
 
 // danISat je trenutak kao „19. 12. u 7 h” (naše vrijeme)
