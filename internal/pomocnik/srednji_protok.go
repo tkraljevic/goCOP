@@ -28,10 +28,53 @@ type SrednjiProtokJa struct {
 	YearYears      string   `json:"year_years,omitempty"`
 	YearCount      int      `json:"year_count"`
 	Text           string   `json:"text"`
+	YearText       string   `json:"year_text"`
 }
 
-var mjeseciHR = [12]string{"siječanj", "veljača", "ožujak", "travanj", "svibanj", "lipanj",
-	"srpanj", "kolovoz", "rujan", "listopad", "studeni", "prosinac"}
+// mjesecHR su oblici imena mjeseca: nominativ, akuzativ („za veljaču”),
+// genitiv jednine i množine (uz 2–4 i 5 i više), i je li ženskog roda
+type mjesecHR struct {
+	nom, ak, gen, genMn string
+	zenski              bool
+}
+
+var mjeseciHR = [12]mjesecHR{
+	{"siječanj", "siječanj", "siječnja", "siječanja", false}, {"veljača", "veljaču", "veljače", "veljača", true},
+	{"ožujak", "ožujak", "ožujka", "ožujaka", false}, {"travanj", "travanj", "travnja", "travanja", false},
+	{"svibanj", "svibanj", "svibnja", "svibanja", false}, {"lipanj", "lipanj", "lipnja", "lipanja", false},
+	{"srpanj", "srpanj", "srpnja", "srpanja", false}, {"kolovoz", "kolovoz", "kolovoza", "kolovoza", false},
+	{"rujan", "rujan", "rujna", "rujana", false}, {"listopad", "listopad", "listopada", "listopada", false},
+	{"studeni", "studeni", "studenoga", "studenih", false}, {"prosinac", "prosinac", "prosinca", "prosinaca", false},
+}
+
+// izmjereniHR: „ima samo 3 potpuno izmjerena srpnja”, „ima samo 1
+// potpuno izmjerenu veljaču”, a bez ijednog „nema nijedan potpuno izmjeren
+// srpanj”
+func (m mjesecHR) izmjereniHR(n int) string {
+	jedan := "potpuno izmjeren " + m.ak
+	if m.zenski {
+		jedan = "potpuno izmjerenu " + m.ak
+	}
+	if n == 0 {
+		if m.zenski {
+			return "nema nijednu " + jedan
+		}
+		return "nema nijedan " + jedan
+	}
+	dva := "potpuno izmjerena " + m.gen
+	if m.zenski {
+		dva = "potpuno izmjerene " + m.gen
+	}
+	return fmt.Sprintf("ima samo %d %s", n, models.UzBrojHR(n, jedan, dva, "potpuno izmjerenih "+m.genMn))
+}
+
+// godineIzmjereneHR: „ima samo 3 potpuno izmjerene godine”
+func godineIzmjereneHR(n int) string {
+	if n == 0 {
+		return "nema nijednu potpuno izmjerenu godinu"
+	}
+	return fmt.Sprintf("ima samo %d %s", n, models.UzBrojHR(n, "potpuno izmjerenu godinu", "potpuno izmjerene godine", "potpuno izmjerenih godina"))
+}
 
 // srednjiProtokJa slaže srednji protok za mjesec (1–12) i rečenicu; uz
 // sadašnji protok i mjesec koji je sada rečenica ih uspoređuje. Bez
@@ -41,35 +84,46 @@ func srednjiProtokJa(s models.SrednjiProtok, mjesec int, sada *float64, ovajMjes
 		return nil
 	}
 	m := s.Mjesecni[mjesec-1]
-	out := &SrednjiProtokJa{Month: mjeseciHR[mjesec-1], MonthYearCount: m.Godina, YearCount: s.Godisnji.Godina}
+	out := &SrednjiProtokJa{Month: mjeseciHR[mjesec-1].nom, MonthYearCount: m.Godina, YearCount: s.Godisnji.Godina}
 	if m.Ima() {
 		out.MonthM3s, out.MonthYears = new(zaokruziProtok(m.Srednjak)), godineHR(m)
 	}
 	if s.Godisnji.Ima() {
 		out.YearM3s, out.YearYears = new(zaokruziProtok(s.Godisnji.Srednjak)), godineHR(s.Godisnji)
 	}
-	out.Text = recenicaSrednjeg(out, m, sada, ovajMjesec)
+	out.Text = recenicaSrednjeg(mjeseciHR[mjesec-1], out, m, sada, ovajMjesec)
+	out.YearText = recenicaGodisnjeg(s.Godisnji)
 	return out
 }
 
-// recenicaSrednjeg je rečenica o srednjem protoku za odgovor korisniku
-func recenicaSrednjeg(o *SrednjiProtokJa, m models.SrednjakGodina, sada *float64, ovajMjesec bool) string {
+// recenicaGodisnjeg je rečenica o višegodišnjem srednjem godišnjem protoku
+func recenicaGodisnjeg(g models.SrednjakGodina) string {
+	if !g.Ima() {
+		return fmt.Sprintf("Višegodišnjeg srednjeg godišnjeg protoka još nema: letva %s, a treba ih najmanje %d.",
+			godineIzmjereneHR(g.Godina), models.NajmanjePunihGodina)
+	}
+	return fmt.Sprintf("Višegodišnji srednji godišnji protok je %s m³/s (%s, %d %s).", protokHR(g.Srednjak), godineHR(g),
+		g.Godina, models.UzBrojHR(g.Godina, "godina", "godine", "godina"))
+}
+
+// recenicaSrednjeg je rečenica o srednjem protoku mjeseca za odgovor
+func recenicaSrednjeg(mj mjesecHR, o *SrednjiProtokJa, m models.SrednjakGodina, sada *float64, ovajMjesec bool) string {
 	if o.MonthM3s == nil {
-		return fmt.Sprintf("Višegodišnjeg srednjeg protoka za %s zasad nema: na letvi je %s potpuno izmjeren u %d %s, a treba najmanje %d.",
-			o.Month, o.Month, m.Godina, models.UzBrojHR(m.Godina, "godini", "godine", "godina"), models.NajmanjePunihGodina)
+		return fmt.Sprintf("Za %s višegodišnjeg srednjeg protoka još nema: letva %s, a treba ih najmanje %d.",
+			mj.ak, mj.izmjereniHR(m.Godina), models.NajmanjePunihGodina)
 	}
 	iznos := fmt.Sprintf("%s m³/s (%s, %d %s)", protokHR(m.Srednjak), o.MonthYears, m.Godina,
 		models.UzBrojHR(m.Godina, "godina", "godine", "godina"))
 	if sada == nil || !ovajMjesec {
-		return fmt.Sprintf("Višegodišnji srednji protok za %s je %s.", o.Month, iznos)
+		return fmt.Sprintf("Višegodišnji srednji protok za %s je %s.", mj.ak, iznos)
 	}
 	p := int(math.Round((*sada - m.Srednjak) / m.Srednjak * 100))
-	usporedba := fmt.Sprintf("otprilike jednak višegodišnjem srednjem protoku za %s", o.Month)
+	usporedba := fmt.Sprintf("otprilike jednak višegodišnjem srednjem protoku za %s", mj.ak)
 	switch {
 	case p <= -1:
-		usporedba = fmt.Sprintf("za %d %% manji od višegodišnjeg srednjeg protoka za %s", -p, o.Month)
+		usporedba = fmt.Sprintf("za %d %% manji od višegodišnjeg srednjeg protoka za %s", -p, mj.ak)
 	case p >= 1:
-		usporedba = fmt.Sprintf("za %d %% veći od višegodišnjeg srednjeg protoka za %s", p, o.Month)
+		usporedba = fmt.Sprintf("za %d %% veći od višegodišnjeg srednjeg protoka za %s", p, mj.ak)
 	}
 	return fmt.Sprintf("Sadašnji protok je %s m³/s, %s, %s.", protokHR(*sada), usporedba, iznos)
 }

@@ -50,7 +50,7 @@ func TestGetStationSrednjiProtok(t *testing.T) {
 	}
 	srpanj := pozovi[LetvaJa](t, s, k, "get_station", `{"station":"p-ravnica","month":7}`).MeanFlow
 	if srpanj == nil || srpanj.MonthM3s != nil || srpanj.MonthYearCount != 3 ||
-		srpanj.Text != "Višegodišnjeg srednjeg protoka za srpanj zasad nema: na letvi je srpanj potpuno izmjeren u 3 godine, a treba najmanje 5." {
+		srpanj.Text != "Za srpanj višegodišnjeg srednjeg protoka još nema: letva ima samo 3 potpuno izmjerena srpnja, a treba ih najmanje 5." {
 		t.Errorf("srpanj %+v", srpanj)
 	}
 	if _, err := pozoviJSON(t, s, k, "get_station", `{"station":"p-ravnica","month":13}`); err == nil {
@@ -76,6 +76,36 @@ func TestRecenicaSrednjeg(t *testing.T) {
 	}
 	if o := srednjiProtokJa(models.SrednjiProtok{}, 3, nil, true); o != nil {
 		t.Errorf("bez dana: %+v", o)
+	}
+	if o := srednjiProtokJa(s, 3, nil, true); o.YearText != "Višegodišnji srednji godišnji protok je 432 m³/s (2001.–2024., 22 godine)." {
+		t.Errorf("godina: %q", o.YearText)
+	}
+	for n, want := range map[int]string{
+		0: "Višegodišnjeg srednjeg godišnjeg protoka još nema: letva nema nijednu potpuno izmjerenu godinu, a treba ih najmanje 5.",
+		1: "Višegodišnjeg srednjeg godišnjeg protoka još nema: letva ima samo 1 potpuno izmjerenu godinu, a treba ih najmanje 5.",
+		3: "Višegodišnjeg srednjeg godišnjeg protoka još nema: letva ima samo 3 potpuno izmjerene godine, a treba ih najmanje 5.",
+	} {
+		if got := recenicaGodisnjeg(models.SrednjakGodina{Godina: n}); got != want {
+			t.Errorf("%d godina: %q", n, got)
+		}
+	}
+	veljaca := mjeseciHR[1]
+	for n, want := range map[int]string{0: "nema nijednu potpuno izmjerenu veljaču", 1: "ima samo 1 potpuno izmjerenu veljaču",
+		2: "ima samo 2 potpuno izmjerene veljače", 4: "ima samo 4 potpuno izmjerene veljače"} {
+		if got := veljaca.izmjereniHR(n); got != want {
+			t.Errorf("veljača %d: %q", n, got)
+		}
+	}
+	for n, want := range map[int]string{0: "nema nijedan potpuno izmjeren studeni", 1: "ima samo 1 potpuno izmjeren studeni",
+		3: "ima samo 3 potpuno izmjerena studenoga"} {
+		if got := mjeseciHR[10].izmjereniHR(n); got != want {
+			t.Errorf("studeni %d: %q", n, got)
+		}
+	}
+	var ss models.SrednjiProtok
+	ss.Dana, ss.Mjesecni[1] = 10, models.SrednjakGodina{Srednjak: 50, Od: 2001, Do: 2010, Godina: 10}
+	if o := srednjiProtokJa(ss, 2, new(40.0), true); o.Text != "Sadašnji protok je 40 m³/s, za 20 % manji od višegodišnjeg srednjeg protoka za veljaču, 50 m³/s (2001.–2010., 10 godina)." {
+		t.Errorf("veljača: %q", o.Text)
 	}
 	if g := godineHR(models.SrednjakGodina{Od: 2020, Do: 2020}); g != "2020." {
 		t.Errorf("jedna godina %q", g)
