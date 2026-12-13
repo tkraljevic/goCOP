@@ -94,7 +94,8 @@ func mirno(cm int) func(time.Time) int { return func(time.Time) int { return cm 
 // vratio, a Gornja je cijelo vrijeme mirovala. Lanac ta očitanja ne uzima.
 // Bez sita je srednjak dana ipak računao s njima, pa je Srednja uz miran
 // satni lanac u danima iz susjeda pokazala porast od šest metara. Sa sitom
-// nema dovoljno sati za srednjak i ostaje satni lanac.
+// nema dovoljno sati za srednjak, pa dani iz susjeda kreću od satnog lanca
+// u satu izdanja (100 cm), a ne od očitanja u kvaru.
 func TestKvarMjerilaNeUlaziUDaneIzSusjeda(t *testing.T) {
 	u, _ := probaMedjuletve(t)
 	izdano := time.Unix(u.izdanoH*3600, 0).UTC()
@@ -118,13 +119,10 @@ func TestKvarMjerilaNeUlaziUDaneIzSusjeda(t *testing.T) {
 		t.Fatalf("sa sitom srednjak %g, a 12 sati mjerenja nije dovoljno", s)
 	}
 	n := prikazIzdanja(u)["srednja"]
-	for _, h := range []int{24, 96} {
-		if !n.Cm[h].Ima || n.Cm[h].Vrijednost != 100 || n.Cm[h].Susjedi != 0 {
-			t.Errorf("sat %d: %+v, želim satni lanac (100 cm)", h, n.Cm[h])
+	for _, h := range []int{24, 96, 120} {
+		if !n.Cm[h].Ima || n.Cm[h].Vrijednost > 300 || n.Cm[h].Susjedi == 0 {
+			t.Errorf("sat %d: %+v, želim dio iz susjeda od satnog lanca, bez kvara", h, n.Cm[h])
 		}
-	}
-	if n.Cm[120].Ima {
-		t.Errorf("iza satnog lanca stoji %g cm, a susjedi bez srednjaka ne daju ništa", n.Cm[120].Vrijednost)
 	}
 }
 

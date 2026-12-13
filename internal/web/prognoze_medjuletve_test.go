@@ -98,7 +98,7 @@ func TestMedjuletvaIzSusjeda(t *testing.T) {
 
 // U satnom načinu međuletva ostaje svoj satni lanac dokle on seže, a dalje
 // slijedi susjede; u dnevnom dnevni dio iz susjeda daje već prvi dan. Bez
-// srednjaka ili bez dnevne prognoze susjeda ostaje satni lanac.
+// ikakvog polazišta ili bez dnevne prognoze susjeda ostaje satni lanac.
 func TestMedjuletvaUNacinima(t *testing.T) {
 	u, _ := probaMedjuletve(t)
 	u.nacin = models.PrognozaSatni
@@ -113,8 +113,9 @@ func TestMedjuletvaUNacinima(t *testing.T) {
 	}
 	u.nacin = models.PrognozaKombinacija
 	u.srednjak = nil
+	delete(u.pregled[1].Sada, "vodostaj")
 	if n = prikazIzdanja(u)["srednja"]; n.Cm[48].Susjedi != 0 || n.Cm[120].Ima {
-		t.Errorf("bez srednjaka: 48 h %+v, 120 h %+v; želim samo satni lanac", n.Cm[48], n.Cm[120])
+		t.Errorf("bez srednjaka i sata izdanja: 48 h %+v, 120 h %+v; želim samo satni lanac", n.Cm[48], n.Cm[120])
 	}
 	u.srednjak = map[string]float64{"srednja": 100}
 	delete(u.dnevne, "donja")
@@ -124,6 +125,38 @@ func TestMedjuletvaUNacinima(t *testing.T) {
 	u.susjedi = false
 	if n = prikazIzdanja(u)["srednja"]; n.Cm[48].Susjedi != 0 {
 		t.Error("isključeni susjedi, a međuletva ih ima")
+	}
+}
+
+// Međuletva bez srednjaka (mjerni uređaj ne javlja, ostalo je jedno ručno
+// očitanje na dan) i dalje uzima dnevni dio iz susjeda: kreće od svog
+// satnog lanca u satu izdanja (Srednja 100 cm), a promjenu susjeda broji od
+// sata izdanja. Gornja je tada na 60, Donja na 70 cm. Oznaka ostaje p, kao
+// kod susjeda koji pokazuju lanac i dnevni model zajedno.
+func TestMedjuletvaBezSrednjaka(t *testing.T) {
+	u, _ := probaMedjuletve(t)
+	u.nacin = models.PrognozaKombinacija
+	u.srednjak = nil
+	n := prikazIzdanja(u)["srednja"]
+	dio := func(h int) float64 { // 100 + ¾ promjene gornje + ¼ promjene donje od sata izdanja
+		dan := float64(h) / 24
+		return 100 + 0.75*20*dan + 0.25*40*dan
+	}
+	for _, h := range []int{6, 24, 72, 120} {
+		w := prognoza.TezinaLanca(h)
+		if h > 96 {
+			w = 0 // satni lanac Srednje ide do 96. sata
+		}
+		want := w*100 + (1-w)*dio(h)
+		if math.Abs(n.Cm[h].Vrijednost-want) > 1e-9 || n.Cm[h].Susjedi != 1-w {
+			t.Errorf("sat %d: %g (susjedi %g), želim %g (%g)", h, n.Cm[h].Vrijednost, n.Cm[h].Susjedi, want, 1-w)
+		}
+		if n.Cm[h].Gore <= n.Cm[h].Vrijednost || !n.Q[h].Ima {
+			t.Errorf("sat %d: bez raspona ili protoka: %+v %+v", h, n.Cm[h], n.Q[h])
+		}
+	}
+	if o := oznakaTocke(n.Cm[24]); o.Tekst != "p" {
+		t.Errorf("oznaka %q, želim p", o.Tekst)
 	}
 }
 
