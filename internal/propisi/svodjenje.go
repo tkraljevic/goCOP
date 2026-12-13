@@ -70,9 +70,12 @@ func nijeDioRijeci(r rune) bool {
 }
 
 // KomadIsjecka je komad isječka iz teksta; Istaknuto je pogodak upita.
+// UsredRecenice ima samo „…” na početku, kad isječak počinje usred
+// rečenice; stranica ga ne pokazuje, a pomoćnik ga kaže riječima.
 type KomadIsjecka struct {
-	Tekst     string
-	Istaknuto bool
+	Tekst         string
+	Istaknuto     bool
+	UsredRecenice bool
 }
 
 // raspon su položaji [od, do) u runama.
@@ -83,13 +86,18 @@ type raspon struct{ od, do int }
 // prvog retka sa svim riječima ili oko prvog pogotka. Ističe svaki pogodak
 // korijena, od početka riječi do njezina kraja. Isticanje je na izvornom
 // tekstu, s kvačicama. Bez pogotka isječak je početak teksta; odrezan rub
-// dobiva „…”.
+// dobiva „…”. Kad rečenica ili stavak s pogotkom počinje najviše
+// najviseDoPocetka znakova prije njega, isječak kreće od tog početka.
 func Isjecak(tekst string, korijeni []string, sirina int) []KomadIsjecka {
 	izvorno := []rune(tekst)
 	sv := []rune(Svedi(tekst))
 	pogoci := naciPogotke(sv, korijeni)
-	p := prozor(izvorno, sredisteIsjecka(sv, korijeni, pogoci), sirina)
-	return slaziKomade(izvorno, p, pogoci)
+	p, odPocetka := prozor(izvorno, sredisteIsjecka(sv, korijeni, pogoci), sirina)
+	kk := slaziKomade(izvorno, p, pogoci)
+	if p.od > 0 && !odPocetka {
+		kk[0].UsredRecenice = true
+	}
+	return kk
 }
 
 // blizina je najveći razmak u znakovima u kojem se riječi upita računaju
@@ -215,12 +223,30 @@ func oznaciKorijen(sv, k []rune, oznaceno []bool) {
 	}
 }
 
-// prozor bira dio teksta od oko sirina znakova: počinje malo prije prvog
-// pogotka i reže se na razmaku, da riječ ne ostane prepolovljena.
-func prozor(t []rune, prvi, sirina int) raspon {
+// najviseDoPocetka je koliko znakova prije pogotka isječak smije početi
+// da bi krenuo od početka rečenice ili stavka
+const najviseDoPocetka = 120
+
+// prozor bira dio teksta od oko sirina znakova: od početka rečenice ili
+// stavka s pogotkom kad je blizu (odPocetka), inače malo prije prvog
+// pogotka. Kraj se reže na razmaku, da riječ ne ostane prepolovljena.
+func prozor(t []rune, prvi, sirina int) (p raspon, odPocetka bool) {
 	if sirina <= 0 || len(t) <= sirina {
-		return raspon{0, len(t)}
+		return raspon{0, len(t)}, true
 	}
+	if od, ima := pocetakRecenice(t, prvi, sirina); ima {
+		do := min(od+sirina, len(t))
+		if do < len(t) {
+			do = ispred(t, do, prvi)
+		}
+		return raspon{od, do}, true
+	}
+	return prozorOkoPogotka(t, prvi, sirina), false
+}
+
+// prozorOkoPogotka počinje oko trećine širine prije prvog pogotka, na
+// razmaku
+func prozorOkoPogotka(t []rune, prvi, sirina int) raspon {
 	od := max(prvi-sirina/3, 0)
 	do := min(od+sirina, len(t))
 	od = max(do-sirina, 0)
@@ -231,6 +257,56 @@ func prozor(t []rune, prvi, sirina int) raspon {
 		do = ispred(t, do, prvi)
 	}
 	return raspon{od, do}
+}
+
+// pocetakRecenice je najbliži početak rečenice ili stavka prije prvog
+// pogotka, najviše najviseDoPocetka znakova (i dvije trećine širine)
+// prije njega
+func pocetakRecenice(t []rune, prvi, sirina int) (int, bool) {
+	granica := max(prvi-min(najviseDoPocetka, sirina*2/3), 0)
+	for i := prvi; i >= granica; i-- {
+		if pocinjeRecenica(t, i) {
+			return i, true
+		}
+	}
+	return 0, false
+}
+
+// pocinjeRecenica: na i počinje tekst, redak, stavak „(2)” ili rečenica
+// velikim slovom iza točke, uskličnika ili upitnika. Kratica („čl. 5.”)
+// nije kraj rečenice, jer iza nje nije veliko slovo.
+func pocinjeRecenica(t []rune, i int) bool {
+	if i == 0 {
+		return true
+	}
+	if unicode.IsSpace(t[i]) || !unicode.IsSpace(t[i-1]) {
+		return false
+	}
+	j := prethodniZnak(t, i-1)
+	if j < 0 || t[j] == '\n' || jeStavak(t, i) {
+		return true
+	}
+	return strings.ContainsRune(".!?", t[j]) && unicode.IsUpper(t[i])
+}
+
+// prethodniZnak je položaj zadnjeg znaka koji nije razmak, na ili prije i;
+// prijelom retka se vraća; -1 kad ga nema
+func prethodniZnak(t []rune, i int) int {
+	for ; i >= 0; i-- {
+		if t[i] == '\n' || !unicode.IsSpace(t[i]) {
+			return i
+		}
+	}
+	return -1
+}
+
+// jeStavak: na i je oznaka stavka, „(1)” do „(99)”
+func jeStavak(t []rune, i int) bool {
+	j := i + 1
+	for j < len(t) && j-i <= 2 && unicode.IsDigit(t[j]) {
+		j++
+	}
+	return t[i] == '(' && j > i+1 && j < len(t) && t[j] == ')'
 }
 
 // iza pomiče početak isječka iza prvog razmaka, ali ne preko pogotka.

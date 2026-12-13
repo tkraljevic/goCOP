@@ -12,6 +12,7 @@ import (
 	"gocop/internal/db"
 	"gocop/internal/ledger"
 	"gocop/internal/models"
+	"gocop/internal/propisi"
 	"gocop/internal/repository"
 	"gocop/internal/service"
 )
@@ -381,5 +382,22 @@ func TestDioJaSkraceno(t *testing.T) {
 	}
 	if out := dioUkratko(models.DioPropisa{Oznaka: "dio-1", Vrsta: models.DioPlana, Naslov: "UVOD"}); out.Name != "UVOD" || out.Title != "" {
 		t.Errorf("bez broja: %+v", out)
+	}
+}
+
+// Isječak koji počinje usred rečenice alat označi riječima; isječak od
+// početka rečenice ili stavka ima samo „…”, kao na stranici. Rečenice su
+// izmišljene.
+func TestIsjecakUsredRecenice(t *testing.T) {
+	uvod := "Ovaj stavak govori o nečemu sasvim drugom i dovoljno je dug da isječak ne krene od početka teksta. "
+	kraj := strings.Repeat("dalje ", 40)
+	od := isjecak(propisi.Isjecak(uvod+"Vlada na prijedlog Ministarstva i uz mišljenje nadležnih tijela, nakon javne rasprave, donosi plan. "+kraj,
+		propisi.Korijeni("plan"), 180))
+	if !strings.HasPrefix(od, "…Vlada na prijedlog") {
+		t.Errorf("od početka rečenice: %q", od)
+	}
+	usred := isjecak(propisi.Isjecak(uvod+"Vlada "+strings.Repeat("i dalje ", 20)+"donosi plan. "+kraj, propisi.Korijeni("plan"), 180))
+	if !strings.HasPrefix(usred, pocetakIzostavljen+" …") || !strings.Contains(usred, "plan") {
+		t.Errorf("usred rečenice: %q", usred)
 	}
 }

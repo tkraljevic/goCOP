@@ -214,3 +214,42 @@ func TestSredisteIsjecka(t *testing.T) {
 		t.Errorf("prvi pogodak: %d", got)
 	}
 }
+
+// tekstIsjecka je isječak kao jedan tekst
+func tekstIsjecka(kk []KomadIsjecka) string {
+	var b strings.Builder
+	for _, k := range kk {
+		b.WriteString(k.Tekst)
+	}
+	return b.String()
+}
+
+// Isječak kreće od početka rečenice ili stavka kad je najviše 120 znakova
+// prije pogotka; inače „…” usred rečenice, označeno za pomoćnika.
+// Rečenice su izmišljene.
+func TestIsjecakOdPocetkaRecenice(t *testing.T) {
+	uvod := "Ovaj stavak govori o nečemu sasvim drugom i dovoljno je dug da isječak ne krene od početka teksta. "
+	vlada := "Vlada na prijedlog Ministarstva i uz mišljenje nadležnih tijela, nakon javne rasprave, donosi plan za šest godina. "
+	kraj := strings.Repeat("dalje ", 40)
+	for _, c := range []struct {
+		opis, tekst, pocinje string
+		usred                bool
+	}{
+		{"rečenica", uvod + vlada + kraj, "Vlada na prijedlog", false},
+		{"stavak", uvod + "(2) " + strings.TrimSuffix(vlada, ". ") + " " + kraj, "(2) Vlada", false},
+		{"kratica nije kraj rečenice", uvod + "Prema čl. 5. stavku 2. ovoga zakona donosi se plan za šest godina. " + kraj, "Prema čl. 5.", false},
+		{"početak predaleko", uvod + "Vlada " + strings.Repeat("i dalje ", 20) + "donosi plan. " + kraj, "", true},
+	} {
+		got := Isjecak(c.tekst, Korijeni("plan"), 180)
+		if got[0].Tekst != "…" || got[0].UsredRecenice != c.usred {
+			t.Errorf("%s: početak %#v, usred rečenice %v", c.opis, got[0], c.usred)
+		}
+		if tekst := tekstIsjecka(got[1:]); !strings.HasPrefix(tekst, c.pocinje) || !strings.Contains(tekst, "plan") {
+			t.Errorf("%s: isječak %q, treba početi s %q i imati pogodak", c.opis, tekst, c.pocinje)
+		}
+	}
+	// početak teksta je početak rečenice: bez „…”
+	if got := Isjecak("Vlada donosi plan. "+kraj, Korijeni("plan"), 180); got[0].Tekst != "Vlada donosi " {
+		t.Errorf("od početka teksta: %#v", got[0])
+	}
+}

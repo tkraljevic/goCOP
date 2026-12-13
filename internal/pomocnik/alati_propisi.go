@@ -280,6 +280,9 @@ func granicaPogodaka(n int) int {
 	return min(n, najvisePogodakaPropisa)
 }
 
+// pocetakIzostavljen stoji ispred isječka koji počinje usred rečenice
+const pocetakIzostavljen = "(početak rečenice izostavljen)"
+
 // pogociPretrage su pogoci svih propisa redom, do granice
 func pogociPretrage(rez *service.RezultatPretrage, granica int) ([]PogodakPropisaJa, bool) {
 	out := []PogodakPropisaJa{}
@@ -296,10 +299,14 @@ func pogociPretrage(rez *service.RezultatPretrage, granica int) ([]PogodakPropis
 	return out, false
 }
 
-// isjecak spaja komade isječka u tekst
+// isjecak spaja komade isječka u tekst. Isječak koji počinje usred
+// rečenice to kaže riječima, da model rečenicu ne čita kao cijelu.
 func isjecak(kk []propisi.KomadIsjecka) string {
 	var b strings.Builder
 	for _, k := range kk {
+		if k.UsredRecenice {
+			b.WriteString(pocetakIzostavljen + " ")
+		}
 		b.WriteString(k.Tekst)
 	}
 	return strings.TrimSpace(b.String())
