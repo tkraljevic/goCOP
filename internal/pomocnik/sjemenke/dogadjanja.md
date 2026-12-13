@@ -32,3 +32,8 @@ praga obrisano kao kvar mjernog uređaja. To nije stvarno stanje. Napiši
 
 Događanja su kronologija, ne stanje. Koji stadij obrane sada vrijedi daje
 `get_defense_status`.
+
+Događanja nisu cijeli dnevnik. Uvezeni prijepis starog dnevnika u njima
+ima samo jedan redak o uvozu, a zapisi dnevnika održavanja A.2 i A.3 u
+njima nisu. Kad zapisa nema u Događanjima, reci samo to, a ne da ga nema
+u dnevniku.

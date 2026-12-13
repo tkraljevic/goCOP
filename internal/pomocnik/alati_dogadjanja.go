@@ -31,7 +31,9 @@ func alatListEvents(iz IzvoriRegistara) Alat {
 	return Alat{
 		Ime: "list_events",
 		Opis: "Zovi za ono što se dogodilo: tko je što upisao, proglasio ili promijenio u razdoblju, po modulu, " +
-			"području ili osobi. Redak s deleted nije stanje; stadij koji sada vrijedi daje get_defense_status.",
+			"području ili osobi. Redak s deleted nije stanje; stadij koji sada vrijedi daje get_defense_status. " +
+			"Zapisa uvezenih prijepisa starih dnevnika (tu je samo redak o uvozu) i dnevnika A.2 i A.3 " +
+			"u Događanjima nema: „nema u Događanjima” ne znači „nema u dnevniku”.",
 		Modul: models.ModuleJournals, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
 			`"from":{"type":"string","description":"početak"},` +
@@ -146,7 +148,7 @@ func (iz IzvoriRegistara) listEvents(ctx context.Context, k Korisnik, ulaz json.
 	if err != nil {
 		return nil, err
 	}
-	dogadjaji, dalje, err := iz.Zid.Zadnji(ctx, k.Perms, f)
+	dogadjaji, dalje, err := iz.stranicaZida(ctx, k, f)
 	if err != nil {
 		return nil, err
 	}
@@ -176,12 +178,37 @@ func (iz IzvoriRegistara) skratiStranicu(ctx context.Context, k Korisnik, f serv
 		return nil
 	}
 	f.Limit = max(n, 1)
-	dogadjaji, dalje, err := iz.Zid.Zadnji(ctx, k.Perms, f)
+	dogadjaji, dalje, err := iz.stranicaZida(ctx, k, f)
 	if err != nil {
 		return err
 	}
 	out.Events, out.Next, out.Truncated = dogadjajiJa(dogadjaji), dalje, true
 	return nil
+}
+
+// stranicaZidaPuta je koliko puta alat nastavlja čitati zid dok stranica
+// nije puna: zid jednim čitanjem pregleda pet puta manje knjige nego
+// brojanje (Prebroji), pa bi bez nastavka total brojao događaje koje
+// stranica ne vidi (uzivo16: uz uvoz prijepisa total 11, a popis prazan)
+const stranicaZidaPuta = 5
+
+// stranicaZida su najnoviji događaji filtra do f.Limit, s oznakom za
+// starije; čita dalje dok stranica nije puna ili razdoblje nije pregledano
+func (iz IzvoriRegistara) stranicaZida(ctx context.Context, k Korisnik, f service.FiltarZida) ([]service.Dogadjaj, string, error) {
+	var out []service.Dogadjaj
+	dalje, granica := f.Prije, f.Limit
+	for i := 0; i < stranicaZidaPuta; i++ {
+		f.Prije, f.Limit = dalje, granica-len(out)
+		d, sljedeca, err := iz.Zid.Zadnji(ctx, k.Perms, f)
+		if err != nil {
+			return nil, "", err
+		}
+		out, dalje = append(out, d...), sljedeca
+		if dalje == "" || len(out) >= granica {
+			break
+		}
+	}
+	return out, dalje, nil
 }
 
 // dogadjajiJa su redci zida za odgovor
@@ -218,6 +245,9 @@ func staneDogadjaja(out OdgovorDogadjanja, kasnija bool, sad time.Time) int {
 // prikazani nisu najnoviji, a total broji cijelo razdoblje, pa se kaže
 // samo koliko ih je.
 func napomenaDogadjanja(out OdgovorDogadjanja, kasnija bool) string {
+	if !out.Truncated && out.Next != "" {
+		return fmt.Sprintf("Prikazano je %d događaja; za starije pozovi ponovno s istim upitom i before jednakim next.", len(out.Events))
+	}
 	if !out.Truncated {
 		return napomenaPraznog(out.Total, "proširi razdoblje ili makni filtar")
 	}
