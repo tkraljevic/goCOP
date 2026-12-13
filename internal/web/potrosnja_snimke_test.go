@@ -31,7 +31,13 @@ func stranicaSnimki(t *testing.T, obrana bool) (*potrosnjaStranica, *potrosnja.S
 // zahtjevSnimki šalje zahtjev administratora iz lokalne mreže kroz ogradu stranice
 func zahtjevSnimki(t *testing.T, f http.HandlerFunc, metoda, putanja string, obrazac url.Values) *httptest.ResponseRecorder {
 	t.Helper()
-	r := zahtjevPostavki(metoda, putanja, obrazac, kaoAdmin)
+	return zahtjevSnimkiKao(t, kaoAdmin, f, metoda, putanja, obrazac)
+}
+
+// zahtjevSnimkiKao šalje zahtjev zadanih uvjeta kroz ogradu stranice
+func zahtjevSnimkiKao(t *testing.T, u uvjetiZahtjeva, f http.HandlerFunc, metoda, putanja string, obrazac url.Values) *httptest.ResponseRecorder {
+	t.Helper()
+	r := zahtjevPostavki(metoda, putanja, obrazac, u)
 	if i := strings.Index(putanja, "/snimke/"); i >= 0 {
 		dijelovi := strings.Split(strings.SplitN(putanja[i+len("/snimke/"):], "?", 2)[0], "/")
 		r.SetPathValue("ime", dijelovi[0])
@@ -279,5 +285,69 @@ func TestSpremanjeIStranicaSnimkeKadVezaPadne(t *testing.T) {
 	h.snimka(w, r)
 	if w.kod != http.StatusInternalServerError {
 		t.Fatalf("%d", w.kod)
+	}
+}
+
+// Globalni administrator svojim očima kroz tunel otvara stranicu, gleda
+// brojke, snima i preuzima snimku (Odluke (13. 12. 2026.))
+func TestPotrosnjaIzvanaZaAdministratora(t *testing.T) {
+	h, sn := stranicaSnimki(t, false)
+	tunel := kaoAdmin
+	tunel.adresa, tunel.tunel = adresaTunela, true
+
+	if w := zahtjevSnimkiKao(t, tunel, h.prikazi, http.MethodGet, "/administracija/potrosnja", nil); w.Code != http.StatusOK ||
+		!strings.Contains(w.Body.String(), "Laptop za probu") {
+		t.Fatalf("prikaz kroz tunel: %d", w.Code)
+	}
+	if w := zahtjevSnimkiKao(t, tunel, h.brojke, http.MethodGet, "/administracija/potrosnja/brojke", nil); w.Code != http.StatusOK ||
+		!strings.Contains(w.Body.String(), `"procesor":"6 %"`) {
+		t.Fatalf("brojke kroz tunel: %d %s", w.Code, w.Body.String())
+	}
+	if w := zahtjevSnimkiKao(t, tunel, h.snimi, http.MethodPost, "/administracija/potrosnja/snimi", url.Values{}); w.Code != http.StatusSeeOther ||
+		!sn.Stanje().Tece {
+		t.Fatalf("snimi kroz tunel: %d, snimka teče %v", w.Code, sn.Stanje().Tece)
+	}
+	if w := zahtjevSnimkiKao(t, tunel, h.prekini, http.MethodPost, "/administracija/potrosnja/prekini", url.Values{}); w.Code != http.StatusSeeOther {
+		t.Fatalf("prekini kroz tunel: %d", w.Code)
+	}
+	sn.Zaustavi() // čeka da se prekinuta snimka spremi
+	snimke, err := sn.Snimke()
+	if err != nil || len(snimke) != 1 {
+		t.Fatalf("snimki: %d %v", len(snimke), err)
+	}
+	put := "/administracija/potrosnja/snimke/" + snimke[0].Ime + "/cpu.pb.gz"
+	if w := zahtjevSnimkiKao(t, tunel, h.preuzmi, http.MethodGet, put, nil); w.Code != http.StatusOK || w.Body.Len() == 0 {
+		t.Fatalf("preuzimanje kroz tunel: %d", w.Code)
+	}
+}
+
+// Izvana tuđim očima i bez prava administratora stranica i dalje ne radi:
+// ni prikaz, ni brojke, ni snimanje, ni preuzimanje
+func TestPotrosnjaIzvanaOdbijena(t *testing.T) {
+	h, sn := stranicaSnimki(t, false)
+	snimka := snimiIPrekini(t, h, sn, url.Values{})
+	put := "/administracija/potrosnja/snimke/" + snimka.Ime + "/cpu.pb.gz"
+	for _, x := range uvjetiPotrosnje() {
+		if x.poruka == "" || !x.u.tunel {
+			continue
+		}
+		for _, ruta := range []struct {
+			f               http.HandlerFunc
+			metoda, putanja string
+			obrazac         url.Values
+		}{
+			{h.prikazi, http.MethodGet, "/administracija/potrosnja", nil},
+			{h.brojke, http.MethodGet, "/administracija/potrosnja/brojke", nil},
+			{h.snimi, http.MethodPost, "/administracija/potrosnja/snimi", url.Values{}},
+			{h.preuzmi, http.MethodGet, put, nil},
+		} {
+			w := zahtjevSnimkiKao(t, x.u, ruta.f, ruta.metoda, ruta.putanja, ruta.obrazac)
+			if w.Code != http.StatusForbidden || strings.TrimSpace(w.Body.String()) != x.poruka {
+				t.Errorf("%s, %s: %d %q", x.opis, ruta.putanja, w.Code, w.Body.String())
+			}
+		}
+	}
+	if sn.Stanje().Tece {
+		t.Error("odbijeni zahtjev je pokrenuo snimku")
 	}
 }
