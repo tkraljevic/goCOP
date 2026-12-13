@@ -31,6 +31,13 @@ type vektoriRazgovora struct {
 	// poruke redom kojim idu u razgovoru; svaka završava novim retkom
 	Granica          string `json:"frontier"`
 	GranicaStarog    string `json:"frontierBezZnanja"` // kako je šalje čvor bez oznaka
+	// GranicaSKartom i GranicaBezKarte: granica s ulogama i kartom bez
+	// interneta, kako je goCOP slao do N05 (polje karta iza uloga). Karta
+	// je složena, odnosno prijenos je postavljen, a karte nema
+	// ({"otisak":""}). ZnanjeSKartom je isto znanje u pozdravu WEB synca.
+	GranicaSKartom  string `json:"frontierSKartom"`
+	GranicaBezKarte string `json:"frontierPraznaKarta"`
+	ZnanjeSKartom   string `json:"znanjeSKartom"`
 	GranicaOdbijenih string `json:"granicaOdbijenih"`
 	Rupe             string `json:"rupe"`
 	Delta            string `json:"delta"`
@@ -140,6 +147,7 @@ func izradiVektoreRazgovora(t *testing.T) vektoriRazgovora {
 		},
 	})
 	v.GranicaStarog = redakPoruke(t, ja, kindFrontier, frontierMsg{Frontier: granica, Wants: &Wants{All: true}})
+	v.GranicaSKartom, v.GranicaBezKarte, v.ZnanjeSKartom = vektoriGraniceSKartom(t, ja, granica)
 	v.GranicaOdbijenih = redakPoruke(t, ja, kindGranicaOdbijenih, odbijeneMsg{
 		Granica: map[string]string{ledger.FrontierKey("racunalo-b", ""): "0199c82c-0000-7000-8000-00000000000a"}})
 	v.Rupe = redakPoruke(t, ja, kindRupe, rupeMsg{
@@ -302,6 +310,28 @@ func izradiVektorePrimanja(t *testing.T, mreza razmjena.NetworkKey, od time.Time
 	}
 	v.PotvrdaDokaz = procitana.Dokaz
 	return v
+}
+
+// vektoriGraniceSKartom: granica sa složenom kartom, granica s praznom
+// kartom i znanje sa složenom kartom u pozdravu WEB synca
+func vektoriGraniceSKartom(t *testing.T, ja string, granica map[string]string) (sKartom, bezKarte, pozdrav string) {
+	t.Helper()
+	znanje := func(karta *razmjena.ZnanjeKarte) razmjena.Znanje {
+		return razmjena.Znanje{
+			Mogucnosti: []string{razmjena.OznakaRazmjena},
+			Uloge:      []string{"izdaje", "preuzima"},
+			Karta:      karta,
+		}
+	}
+	slozena := znanje(&razmjena.ZnanjeKarte{Otisak: otisakProbneKarte, Slozena: true, Dijelova: 5, Svih: 5})
+	granicaSa := func(z razmjena.Znanje) string {
+		return redakPoruke(t, ja, kindFrontier, frontierMsg{Frontier: granica, Wants: &Wants{All: true}, Program: "1.0.0", Gradnja: "1.0.0+abc1234", Znanje: z})
+	}
+	b, err := json.Marshal(&slozena)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return granicaSa(slozena), granicaSa(znanje(&razmjena.ZnanjeKarte{})), string(b)
 }
 
 func zapisVektoraRazgovora(t *testing.T, v any) []byte {
