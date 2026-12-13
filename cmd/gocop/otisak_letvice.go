@@ -43,7 +43,7 @@ func servisZaOtisak(moduli pomocnik.Vidljivost) (*pomocnik.Servis, error) {
 		Moduli: moduli, Zapis: bezZapisa{}})
 }
 
-// otisakLetvice je naredba -otisak-letvice za učenje modela (adaptera):
+// otisakLetvice je naredba -otisak-letvice za probe Letvice:
 // ispiše JSON s uputom, alatima i otiskom ovog izdanja i završi. Bez baze
 // su to svi alati i uputa bez retka s vremenom (nad tim se računa otisak).
 // S bazom i korisnikom je to točno ono što Letvica šalje modelu za tog
