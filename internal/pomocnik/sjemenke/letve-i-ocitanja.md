@@ -134,10 +134,14 @@ To računa alat, ne ti:
 **Koje su letve najbliže pragu** (na vodi, u sektoru, u području):
 `get_latest_readings` s `threshold` (`prep` pripremno stanje, `regular`
 redovna obrana, `emergency` izvanredna obrana, `state` izvanredno
-stanje). Svaka letva tada ima `vs_threshold`, a popis je već poredan od
-najbliže pragu: prvo letve na pragu ili iznad njega, zatim one kojima
-najmanje nedostaje. `order` kaže kako je poredano. Prepiši poredak i
-razlike kako ih je dao alat; ne slaži letve sam ni po vodostaju.
+stanje). Alat vraća najviše 15 letava najbližih pragu, svaku s
+`vs_threshold`, već poredanih: prvo letve na pragu ili iznad njega, zatim
+one kojima najmanje nedostaje. `order` kaže kako je poredano. Prepiši
+poredak i razlike kako ih je dao alat; ne slaži letve sam ni po vodostaju.
+Kad je `omitted` veći od nule, reci da ima još letava dalje od praga i da
+se vide kad se pita za jednu vodu ili sektor. Letve s kvarom mjernog
+uređaja ili starim mjerenjem nisu u poretku: stoje u `outside_order` s
+razlogom, i korisniku ih navedi zasebno, s tim razlogom.
 
 `change_cm` u `get_latest_readings` nije promjena za 24 h, nego prema
 prethodnom očitanju, koje zna biti od prije sat ili od prije dan. Za

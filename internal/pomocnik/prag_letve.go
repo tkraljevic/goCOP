@@ -1,9 +1,11 @@
 package pomocnik
 
 import (
+	"context"
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"gocop/internal/models"
 )
@@ -26,7 +28,7 @@ type PragLetveJa struct {
 const (
 	nemaPragaStadija = "Letva nema prag tog stadija upisan brojem, pa se s njim ne uspoređuje."
 	napomenaPoretka  = "Poredano od letve najbliže %s prema najdaljoj: prvo letve na pragu ili iznad " +
-		"njega (najviše iznad prva), zatim ispod (najmanje do praga prva), na kraju letve bez usporedbe."
+		"njega (najviše iznad prva), zatim ispod (najmanje do praga prva)."
 )
 
 // stadijiPraga su vrijednosti ulaza threshold redom stadija
@@ -88,23 +90,96 @@ func (u upitZadnjih) stadij() (f models.DefensePhase, ok bool, err error) {
 	return f, true, nil
 }
 
-// prema je usporedba letve s pragom iz ulaza, a bez threshold ništa
-func (u upitZadnjih) prema(st models.Station, razina *int, f models.DefensePhase, ok bool) *PragLetveJa {
-	if !ok {
-		return nil
-	}
-	p := pragLetve(st, razina, f)
-	return &p
+// Granice odgovora s threshold: bez filtra popis svih letava s usporedbom
+// bio bi veći od granice rezultata na /mcp (NajviseRezultata)
+const (
+	najviseUPoretku     = 15
+	najviseIzvanPoretka = 40
+)
+
+// IzvanPoretkaJa je letva koja nije u poretku prema pragu, s razlogom
+type IzvanPoretkaJa struct {
+	Code   string `json:"code,omitempty"`
+	Name   string `json:"name"`
+	Water  string `json:"water,omitempty"`
+	Reason string `json:"reason"`
 }
 
-// poredaj slaže letve prema pragu iz ulaza i kaže kako; bez threshold
-// ostaje red stranice Očitanja
-func poredaj(letve []ZadnjeJa, f models.DefensePhase, ok bool) string {
-	if !ok {
-		return ""
+// Razlozi zbog kojih letva nije u poretku prema pragu
+const (
+	razlogKvarUredjaja  = "mjerni uređaj u kvaru"
+	razlogStaro         = "zadnje mjerenje prije %.0f h"
+	razlogUpitnoVrijeme = "vrijeme mjerenja je upitno"
+)
+
+// premaPragu puni odgovor uz threshold. U poretku su letve s pragom tog
+// stadija upisanim brojem, svježim mjerenjem i bez kvara uređaja, najviše
+// najviseUPoretku najbližih pragu. Letve s kvarom ili starim mjerenjem
+// idu zasebno s razlogom, a letve bez praga tog stadija samo se broje.
+func (iz IzvoriOcitanja) premaPragu(ctx context.Context, out *OdgovorZadnjih, letve []letvaUzSazetak, f models.DefensePhase, sad time.Time) {
+	for _, l := range letve {
+		z := zadnjeJa(l, sad)
+		p := pragLetve(l.st, z.LevelCm, f)
+		if p.Cm == nil {
+			out.WithoutThreshold++
+			continue
+		}
+		if razlog := iz.razlogIzvanPoretka(ctx, l.st, z); razlog != "" {
+			out.OutsideOrder = append(out.OutsideOrder, IzvanPoretkaJa{Code: z.Code, Name: z.Name, Water: z.Water, Reason: razlog})
+			continue
+		}
+		z.VsThreshold = &p
+		out.Stations = append(out.Stations, z)
 	}
-	poredajPremaPragu(letve)
-	return fmt.Sprintf(napomenaPoretka, strings.Replace(pragStadija(f), "prag ", "pragu ", 1))
+	poredajPremaPragu(out.Stations)
+	out.Stations, out.Omitted = prvih(out.Stations, najviseUPoretku)
+	out.OutsideOrder, out.OutsideOmitted = prvih(out.OutsideOrder, najviseIzvanPoretka)
+	out.Total = len(out.Stations)
+	out.Order = fmt.Sprintf(napomenaPoretka, strings.Replace(pragStadija(f), "prag ", "pragu ", 1))
+	out.Note = napomenaPremaPragu(*out)
+}
+
+// razlogIzvanPoretka kaže zašto vodostaj letve nije za poredak: staro ili
+// upitno mjerenje, ili kvar uređaja; prazno kad je za poredak. Kad se kvar
+// ne da provjeriti, letva ostaje u poretku.
+func (iz IzvoriOcitanja) razlogIzvanPoretka(ctx context.Context, st models.Station, z ZadnjeJa) string {
+	switch {
+	case z.Stale:
+		return fmt.Sprintf(razlogStaro, z.AgeHours)
+	case z.TimeNote != "":
+		return razlogUpitnoVrijeme
+	case iz.kvarLetve(ctx, st.Code).Active:
+		return razlogKvarUredjaja
+	}
+	return ""
+}
+
+// prvih ostavlja prvih n i kaže koliko ih je izostavljeno
+func prvih[T any](s []T, n int) ([]T, int) {
+	if len(s) <= n {
+		return s, 0
+	}
+	return s[:n], len(s) - n
+}
+
+// napomenaPremaPragu kaže što nije u poretku ili nije prikazano, a kad
+// nema nijedne letve, isto što i prazan popis
+func napomenaPremaPragu(o OdgovorZadnjih) string {
+	var dijelovi []string
+	if o.Omitted > 0 {
+		dijelovi = append(dijelovi, fmt.Sprintf("Prikazane su letve najbliže pragu (%d), a dalje od praga ih je još %d. "+
+			"Ostale se vide kad se upit suzi na vodu ili sektor.", o.Total, o.Omitted))
+	}
+	if o.OutsideOmitted > 0 {
+		dijelovi = append(dijelovi, fmt.Sprintf("Izvan poretka nije prikazano još %d letava.", o.OutsideOmitted))
+	}
+	if o.WithoutThreshold > 0 {
+		dijelovi = append(dijelovi, fmt.Sprintf("Bez praga tog stadija upisanog brojem: %d letava, one nisu u poretku.", o.WithoutThreshold))
+	}
+	if len(dijelovi) == 0 && len(o.OutsideOrder) == 0 {
+		return napomenaPraznog(o.Total, savjetFiltra)
+	}
+	return strings.Join(dijelovi, " ")
 }
 
 // poredajPremaPragu slaže letve od najbliže pragu prema najdaljoj: letve
