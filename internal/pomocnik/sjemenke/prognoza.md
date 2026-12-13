@@ -29,7 +29,8 @@ opiši to i reci „vjerojatno”, a ne „treba promijeniti”.
   Za to ne treba `get_node_status`.
 - **Naša prema mađarskoj, srpskoj i austrijskoj**: `compare_forecasts`, za
   sve ciljne sate tuđih prognoza ili za jedan (`target`).
-- **Kiša po slivovima**: `get_rain`; za jedan međusliv zadaj `basin`.
+- **Kiša po slivovima**: `get_rain`; za jedan međusliv zadaj `basin`, a za
+  cijelu rijeku `basin` s imenom rijeke (Drava, Mura ili Dunav).
 - **Snijeg u Alpama i uzbuna o topljenju**: `get_snow`.
 - **Led na Dunavu i Dravi** (zbroj hladnih dana, motrenje, ledostaj):
   `get_ice`; kako ga čitati, kaže uputa za led.
