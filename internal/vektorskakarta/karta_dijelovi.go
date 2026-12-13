@@ -51,7 +51,6 @@ import (
 
 	"gocop/internal/models"
 	"gocop/internal/potrosnja"
-	"gocop/internal/razmjena"
 )
 
 // VrstaDijela je vrsta stavke sadržaja koja nosi dio karte
@@ -859,9 +858,9 @@ func (d *dijeloviKarte) obrana(ctx context.Context) bool {
 // Znanje je stanje karte bez interneta za znanje u razgovoru (samo za
 // prikaz na Stanju razmjene druge strane): prazan otisak kad karte nema ili
 // je opis odbačen, a nil bez prijenosa (nil). Već je očišćeno kao karta koju
-// javi druga strana, pa ga čišćenje dopune u razmjeni ne mijenja
-// (TestZnanjeKarteVecOcisceno)
-func (p *Prijenos) Znanje() *razmjena.ZnanjeKarte {
+// javi druga strana, pa ga čišćenje polja karta (ocistiZnanjeKarte) ne
+// mijenja (TestZnanjeKarteVecOcisceno)
+func (p *Prijenos) Znanje() *ZnanjeKarte {
 	if p == nil {
 		return nil
 	}
@@ -874,7 +873,7 @@ func (p *Prijenos) Znanje() *razmjena.ZnanjeKarte {
 	k := d.k
 	d.mu.Unlock()
 	if k == nil || st.Los {
-		return &razmjena.ZnanjeKarte{}
+		return &ZnanjeKarte{}
 	}
-	return &razmjena.ZnanjeKarte{Otisak: k.Otisak, Slozena: st.Slozena, Dijelova: st.Dijelova, Svih: st.Svih}
+	return &ZnanjeKarte{Otisak: k.Otisak, Slozena: st.Slozena, Dijelova: st.Dijelova, Svih: st.Svih}
 }

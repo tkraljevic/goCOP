@@ -8,13 +8,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"gocop/internal/pretplate"
 	"maps"
 	"slices"
 	"testing"
 	"time"
 
 	"gocop/internal/ledger"
+	"gocop/internal/pretplate"
 )
 
 // v je verzija ključa autor|kanal s oznakom id

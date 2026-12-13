@@ -6,7 +6,6 @@ package peers
 
 import (
 	"context"
-	"gocop/internal/pretplate"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -14,6 +13,7 @@ import (
 
 	"gocop/internal/db"
 	"gocop/internal/ledger"
+	"gocop/internal/pretplate"
 )
 
 // rupeCvora je zapis rupa čvora; greška čitanja ruši test

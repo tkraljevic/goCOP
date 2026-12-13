@@ -5,13 +5,13 @@ package peers
 // razmjeni) i nazivi datoteka za izvoz.
 
 import (
-	"gocop/internal/pretplate"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
+	"gocop/internal/pretplate"
 	"gocop/internal/sadrzaj"
 )
 
