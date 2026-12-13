@@ -25,7 +25,7 @@ func oznakaVerzije(i int) string { return fmt.Sprintf("019a0000-0000-7000-9000-%
 func (z zidRijetkih) Zadnji(_ context.Context, _ *models.UserPermissions, f service.FiltarZida) ([]service.Dogadjaj, string, error) {
 	od := 0
 	if f.Prije != "" {
-		fmt.Sscanf(f.Prije[len(f.Prije)-12:], "%d", &od)
+		_, _ = fmt.Sscanf(f.Prije[len(f.Prije)-12:], "%d", &od) // oznaku je sastavio oznakaVerzije
 		od++
 	}
 	var out []service.Dogadjaj
