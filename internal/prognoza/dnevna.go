@@ -224,6 +224,12 @@ var DnevniCiljevi = []DnevniCilj{
 	{Letva: "ilok", Ulazi: []string{"komarom", "budapest", "mohacs", "batina", "osijek", "donji-miholjac"}, Slivovi: []string{"H", "I", "J"}},
 }
 
+// KratakDnevniNiz su letve kojima dnevni niz počinje tek 2012.: Wildungsmauer
+// i njegovi ulazi Kienstock i Achleiten. Kao ulaz drugoj letvi skratili bi joj
+// učenje na godine od 2012., pa bi ispale poplave 2002. i 2006. Zato ih
+// obrazac dnevnog modela nudi samo letvi koja i sama ima kratak niz.
+var KratakDnevniNiz = map[string]bool{"wildungsmauer": true, "kienstock": true, "achleiten": true}
+
 // VrhoviIzDnevnog su vrhovi satnog lanca kojima budućnost daje naš dnevni
 // model; tuđu prognozu lanac ne čita (Odluke (22. 10. 2026.)). Provjereno na 28
 // mađarskih izdanja 2024.–2026. modelom naučenim prije njih: naš dnevni model

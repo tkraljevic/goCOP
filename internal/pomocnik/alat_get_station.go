@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"math"
+	"strings"
 	"time"
 
 	"gocop/internal/models"
@@ -15,33 +16,39 @@ import (
 
 // LetvaJa je odgovor alata get_station
 type LetvaJa struct {
-	ID                  string         `json:"id"`
-	Code                string         `json:"code,omitempty"`
-	Name                string         `json:"name"`
-	Water               string         `json:"water,omitempty"`
-	WaterArea           string         `json:"water_area,omitempty"`
-	Stationing          string         `json:"stationing,omitempty"`
-	Country             string         `json:"country,omitempty"`
-	LevelIsElevation    bool           `json:"level_is_elevation,omitempty"`
-	Latest              *SadaLetveJa   `json:"latest,omitempty"`
-	VsThresholds        *PragoviSadaJa `json:"vs_thresholds,omitempty"`
-	Highest             *VodostajJa    `json:"highest,omitempty"`
-	Lowest              *VodostajJa    `json:"lowest,omitempty"`
-	HighestFlow         *ProtokNizJa   `json:"highest_flow,omitempty"`
-	LowestFlow          *ProtokNizJa   `json:"lowest_flow,omitempty"`
-	ExtremesNote        string         `json:"extremes_note,omitempty"`
-	ZeroDatums          []KotaNuleJa   `json:"zero_datums"`
-	Thresholds          []PragJa       `json:"thresholds"`
-	Record              *PragJa        `json:"record,omitempty"`
-	Sections            []string       `json:"sections"`
-	FollowedBy          PracenjeJa     `json:"followed_by"`
-	AutomaticSource     string         `json:"automatic_source,omitempty"`
-	PublicURL           string         `json:"public_url,omitempty"`
-	MeterFault          KvarJa         `json:"meter_fault"`
-	TelemetryCorrection *IspravakJa    `json:"telemetry_correction,omitempty"`
-	DeviceCalibration   *UmjerenjeJa   `json:"device_calibration,omitempty"`
-	Registry            *RegistarJa    `json:"registry,omitempty"`
-	Page                string         `json:"page"`
+	ID               string         `json:"id"`
+	Code             string         `json:"code,omitempty"`
+	Name             string         `json:"name"`
+	Water            string         `json:"water,omitempty"`
+	WaterArea        string         `json:"water_area,omitempty"`
+	Stationing       string         `json:"stationing,omitempty"`
+	Country          string         `json:"country,omitempty"`
+	LevelIsElevation bool           `json:"level_is_elevation,omitempty"`
+	Latest           *SadaLetveJa   `json:"latest,omitempty"`
+	VsThresholds     *PragoviSadaJa `json:"vs_thresholds,omitempty"`
+	Highest          *VodostajJa    `json:"highest,omitempty"`
+	Lowest           *VodostajJa    `json:"lowest,omitempty"`
+	HighestFlow      *ProtokNizJa   `json:"highest_flow,omitempty"`
+	LowestFlow       *ProtokNizJa   `json:"lowest_flow,omitempty"`
+	// Preračunato sa susjedne letve ili iz krivulje, nije izmjereno ovdje;
+	// samo kad niz ima preračunati dio
+	HighestReconstructed     *PreracunVodostajaJa `json:"highest_reconstructed,omitempty"`
+	LowestReconstructed      *PreracunVodostajaJa `json:"lowest_reconstructed,omitempty"`
+	HighestFlowReconstructed *PreracunProtokaJa   `json:"highest_flow_reconstructed,omitempty"`
+	LowestFlowReconstructed  *PreracunProtokaJa   `json:"lowest_flow_reconstructed,omitempty"`
+	ExtremesNote             string               `json:"extremes_note,omitempty"`
+	ZeroDatums               []KotaNuleJa         `json:"zero_datums"`
+	Thresholds               []PragJa             `json:"thresholds"`
+	Record                   *PragJa              `json:"record,omitempty"`
+	Sections                 []string             `json:"sections"`
+	FollowedBy               PracenjeJa           `json:"followed_by"`
+	AutomaticSource          string               `json:"automatic_source,omitempty"`
+	PublicURL                string               `json:"public_url,omitempty"`
+	MeterFault               KvarJa               `json:"meter_fault"`
+	TelemetryCorrection      *IspravakJa          `json:"telemetry_correction,omitempty"`
+	DeviceCalibration        *UmjerenjeJa         `json:"device_calibration,omitempty"`
+	Registry                 *RegistarJa          `json:"registry,omitempty"`
+	Page                     string               `json:"page"`
 }
 
 // SadaLetveJa je zadnji vodostaj letve s protokom (latest: ime ne tvrdi da
@@ -84,6 +91,38 @@ type ProtokNizJa struct {
 	Period  string  `json:"period,omitempty"`
 	Source  string  `json:"source,omitempty"`
 }
+
+// PreracunJa je zajedničko krajnostima preračunatog dijela niza: dan,
+// letva s koje je preračunato (prazno uz krivulju protoka), razdoblje
+// preračuna i napomena da vrijednost nije izmjerena na ovoj letvi
+type PreracunJa struct {
+	Date        string `json:"date"`
+	FromStation string `json:"from_station,omitempty"`
+	Period      string `json:"period,omitempty"`
+	Note        string `json:"note"`
+}
+
+// PreracunVodostajaJa je najviši ili najniži vodostaj u preračunatom
+// dijelu niza
+type PreracunVodostajaJa struct {
+	LevelCm int `json:"level_cm"`
+	PreracunJa
+}
+
+// PreracunProtokaJa je najveći ili najmanji protok u preračunatom dijelu
+// niza
+type PreracunProtokaJa struct {
+	FlowM3s float64 `json:"flow_m3s"`
+	PreracunJa
+}
+
+// Napomene uz preračunate krajnosti
+const (
+	napomenaSaSusjedne   = "preračunato sa susjedne letve, nije izmjereno ovdje"
+	napomenaIzKrivulje   = "preračunato iz krivulje protoka, nije izmjereno ovdje"
+	napomenaIzvanOdnosa  = ", izvan mjerenog odnosa dviju letvi"
+	napomenaIzvanKrivulj = ", izvan raspona krivulje"
+)
 
 // Kako je dobiven sadašnji protok (SadaLetveJa.FlowHow)
 const (
@@ -232,6 +271,7 @@ func (iz IzvoriOcitanja) sadaIKrajnosti(ctx context.Context, st models.Station, 
 	out.Highest, out.Lowest = vodostajJa(k.Najvisi, razdoblje), vodostajJa(k.Najnizi, razdoblje)
 	razdobljeQ := razdobljeTeksta("u nizu", k.ProtokOd, k.ProtokDo)
 	out.HighestFlow, out.LowestFlow = protokNizaJa(k.NajveciQ, razdobljeQ), protokNizaJa(k.NajmanjiQ, razdobljeQ)
+	iz.preracunatoJa(ctx, k, out)
 	switch {
 	case out.Highest == nil && out.Lowest == nil:
 		out.ExtremesNote = napomenaBezKrajnosti
@@ -239,6 +279,66 @@ func (iz IzvoriOcitanja) sadaIKrajnosti(ctx context.Context, st models.Station, 
 		out.ExtremesNote = k.Izostavljeno
 	}
 	return nil
+}
+
+// preracunatoJa dodaje krajnosti preračunatog dijela niza, kad ga ima
+func (iz IzvoriOcitanja) preracunatoJa(ctx context.Context, k KrajnostiLetve, out *LetvaJa) {
+	if p := k.PreracunVodostaja; p != nil {
+		razdoblje := razdobljeTeksta("preračunato", p.Od, p.Do)
+		out.HighestReconstructed = iz.preracunVodostajaJa(ctx, p.Najvisi, razdoblje)
+		out.LowestReconstructed = iz.preracunVodostajaJa(ctx, p.Najnizi, razdoblje)
+	}
+	if p := k.PreracunProtoka; p != nil {
+		razdoblje := razdobljeTeksta("preračunato", p.Od, p.Do)
+		out.HighestFlowReconstructed = iz.preracunProtokaJa(ctx, p.Najvisi, razdoblje)
+		out.LowestFlowReconstructed = iz.preracunProtokaJa(ctx, p.Najnizi, razdoblje)
+	}
+}
+
+func (iz IzvoriOcitanja) preracunVodostajaJa(ctx context.Context, k *KrajnostPreracuna, razdoblje string) *PreracunVodostajaJa {
+	if k == nil {
+		return nil
+	}
+	return &PreracunVodostajaJa{LevelCm: int(math.Round(k.Vrijednost)), PreracunJa: iz.preracunJa(ctx, k, razdoblje)}
+}
+
+func (iz IzvoriOcitanja) preracunProtokaJa(ctx context.Context, k *KrajnostPreracuna, razdoblje string) *PreracunProtokaJa {
+	if k == nil {
+		return nil
+	}
+	return &PreracunProtokaJa{FlowM3s: zaokruziProtok(k.Vrijednost), PreracunJa: iz.preracunJa(ctx, k, razdoblje)}
+}
+
+// preracunJa iz izvora („preracun-mohacs”, „preracun-hq”, s nastavkom
+// „-izvan”) slaže letvu s koje je preračunato i napomenu
+func (iz IzvoriOcitanja) preracunJa(ctx context.Context, k *KrajnostPreracuna, razdoblje string) PreracunJa {
+	out := PreracunJa{Date: k.Dan, Period: razdoblje, Note: napomenaSaSusjedne}
+	sifra, izvan := strings.CutSuffix(strings.TrimPrefix(k.Izvor, "preracun-"), "-izvan")
+	dodatak := napomenaIzvanOdnosa
+	if sifra == "hq" {
+		out.Note, dodatak = napomenaIzKrivulje, napomenaIzvanKrivulj
+	} else {
+		out.FromStation = iz.imeLetve(ctx, sifra)
+	}
+	if izvan {
+		out.Note += dodatak
+	}
+	return out
+}
+
+// imeLetve je ime letve iz registra po šifri; bez nje šifra s velikim
+// početnim slovom
+func (iz IzvoriOcitanja) imeLetve(ctx context.Context, sifra string) string {
+	if iz.Letve != nil {
+		if st, err := iz.Letve.GetStationByCode(ctx, sifra); err == nil && st != nil && st.Name != "" {
+			return st.Name
+		}
+	}
+	if sifra == "" {
+		return ""
+	}
+	r := []rune(sifra)
+	return strings.ToUpper(string(r[0])) + string(r[1:])
 }
 
 // razdobljeVodostaja je razdoblje iz kojeg su najviši i najniži vodostaj:

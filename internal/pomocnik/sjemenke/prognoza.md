@@ -29,7 +29,8 @@ opiši to i reci „vjerojatno”, a ne „treba promijeniti”.
   Za to ne treba `get_node_status`.
 - **Naša prema mađarskoj, srpskoj i austrijskoj**: `compare_forecasts`, za
   sve ciljne sate tuđih prognoza ili za jedan (`target`).
-- **Kiša po slivovima**: `get_rain`; za jedan međusliv zadaj `basin`.
+- **Kiša po slivovima**: `get_rain`; za jedan međusliv zadaj `basin`, a za
+  cijelu rijeku `basin` s imenom rijeke (Drava, Mura ili Dunav).
 - **Snijeg u Alpama i uzbuna o topljenju**: `get_snow`.
 - **Led na Dunavu i Dravi** (zbroj hladnih dana, motrenje, ledostaj):
   `get_ice`; kako ga čitati, kaže uputa za led.
@@ -104,10 +105,16 @@ kad korisnik pita zašto.
 `band_low_cm`–`band_high_cm` je pojas nesigurnosti oko vrijednosti, a ne
 najniži i najviši vodostaj. Vrh vala je samo u `peak` (unutar dosega, kad
 ga ima). `peak` s `passed: true` je vrh koji je već prošao: reci da je
-prošao, a ne da se očekuje.
+prošao, a ne da se očekuje. Kad `peak` nema, a `peak_beyond_reach` je
+`true`, voda raste do kraja dosega: vrh je poslije, a zadnji dan nije vrh.
+Napomena u `notes` kaže i kad voda pada do kraja.
 `threshold_reached` je prag letve koji vrijednost doseže („prag redovne
-obrane”); to nije proglašena obrana. Proglašenu obranu daje samo
-`get_defense_status`.
+obrane”); to nije proglašena obrana. `thresholds_in_forecast` uspoređuje
+najvišu gornju granicu pojasa s pragovima; kad je „ispod prvog praga”,
+navedi najbliži prag i koliko mu nedostaje. Proglašeni stadij na dionicama
+letve je u `declared_defense` (proglašeno sada, nije prognoza); kad piše
+„stanje obrane nije pročitano”, pozovi `get_defense_status`, a ne zaključuj
+da obrane nema.
 
 ## Dnevni ritam elektrana
 

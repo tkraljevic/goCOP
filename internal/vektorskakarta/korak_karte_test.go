@@ -8,6 +8,7 @@ package vektorskakarta
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"log"
 	"path/filepath"
@@ -194,7 +195,7 @@ func TestZnanjePrijenosa(t *testing.T) {
 		t.Errorf("prijenos bez stanja: %+v, ograde %+v", prazan.Znanje(), prazan.ograde)
 	}
 	bezKarte := Novi(t.TempDir(), func() *models.VektorskaKarta { return nil }, nil)
-	if z := bezKarte.Znanje(); z == nil || *z != (razmjena.ZnanjeKarte{}) {
+	if z := bezKarte.Znanje(); z == nil || *z != (ZnanjeKarte{}) {
 		t.Errorf("bez karte: %+v", z)
 	}
 
@@ -212,7 +213,7 @@ func TestZnanjePrijenosa(t *testing.T) {
 	tijek.Primi(stavke)
 	tijek.Zavrsi()
 	p.Cekaj()
-	if z, st := p.Znanje(), p.Stanje(ctxRub); z == nil || *z != (razmjena.ZnanjeKarte{}) || !st.Los {
+	if z, st := p.Znanje(), p.Stanje(ctxRub); z == nil || *z != (ZnanjeKarte{}) || !st.Los {
 		t.Errorf("odbačen opis: %+v, stanje %+v", z, st)
 	}
 }
@@ -221,7 +222,7 @@ func TestZnanjePrijenosa(t *testing.T) {
 // se prijavi, a ponovna prijava istog prijenosa na istom čvoru samo prođe.
 // Drugi prijenos na istom čvoru ne prolazi, a ni prijavljeni prijenos na
 // drugom čvoru. Prijavljenom prijenosu SmanjiOgrade ograde ne mijenja.
-// Dopuna daje polje karta iz Znanje.
+// Polje karta daje Znanje.
 func TestPrijaviKartuCvoru(t *testing.T) {
 	s := noviCvor(t, "cop-osijek")
 	prazan := &Prijenos{}
@@ -249,9 +250,8 @@ func TestPrijaviKartuCvoru(t *testing.T) {
 		t.Errorf("SmanjiOgrade prijavljenog prijenosa: %v, ograde %+v", err, p.ograde)
 	}
 	p.Cekaj()
-	var z razmjena.Znanje
-	p.dopuni(&z)
-	if !reflect.DeepEqual(z.Karta, p.Znanje()) || z.Karta.Otisak != k.Otisak || !z.Karta.Slozena {
-		t.Errorf("dopuna: %+v", z.Karta)
+	var z *ZnanjeKarte
+	if err := json.Unmarshal(p.dajZnanje(), &z); err != nil || !reflect.DeepEqual(z, p.Znanje()) || z.Otisak != k.Otisak || !z.Slozena {
+		t.Errorf("polje karta: %+v (%v)", z, err)
 	}
 }

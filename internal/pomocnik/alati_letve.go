@@ -89,19 +89,36 @@ type KrajnostProtoka struct {
 }
 
 // KrajnostiLetve su krajnosti letve i razdoblja podataka iz kojih su, sva
-// kao 2006-01-02 i prazna kad ih nema: NizOd i NizDo niz vodostaja u
-// arhivi, OcitanjaOd prvi dan evidencije očitanja, ProtokOd i ProtokDo niz
-// protoka u arhivi
+// kao 2006-01-02 i prazna kad ih nema: NizOd i NizDo izmjereni dio niza
+// vodostaja u arhivi, OcitanjaOd prvi dan evidencije očitanja, ProtokOd i
+// ProtokDo izmjereni dio niza protoka u arhivi. PreracunVodostaja i
+// PreracunProtoka su preračunati dio niza (nil bez njega).
 type KrajnostiLetve struct {
-	Najvisi, Najnizi    *KrajnostVodostaja
-	NajveciQ, NajmanjiQ *KrajnostProtoka
-	NizOd, NizDo        string
-	OcitanjaOd          string
-	ProtokOd, ProtokDo  string
+	Najvisi, Najnizi                   *KrajnostVodostaja
+	NajveciQ, NajmanjiQ                *KrajnostProtoka
+	NizOd, NizDo                       string
+	OcitanjaOd                         string
+	ProtokOd, ProtokDo                 string
+	PreracunVodostaja, PreracunProtoka *PreracunNiza
 	// Izostavljeno je rečenica o očitanjima koja krajnosti nisu uzele jer su
 	// kvar mjernog uređaja (izvan općeg raspona ili ih prognoza ne uzima);
 	// prazna kad takvih nema
 	Izostavljeno string
+}
+
+// PreracunNiza je preračunati dio niza letve: razdoblje i krajnosti.
+// Najnizi je nil kad ga ni izmjereni dio nema (akumulacija, elektrana).
+type PreracunNiza struct {
+	Od, Do           string
+	Najvisi, Najnizi *KrajnostPreracuna
+}
+
+// KrajnostPreracuna je vrijednost preračunata sa susjedne letve ili iz
+// krivulje protoka; Izvor je „preracun-<šifra letve>”, „preracun-hq” ili
+// s nastavkom „-izvan”
+type KrajnostPreracuna struct {
+	Vrijednost float64
+	Dan, Izvor string
 }
 
 // IzvoriOcitanja su servisi alata letava i očitanja; Kvarovi i Krajnosti

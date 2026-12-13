@@ -405,10 +405,17 @@ func TestArhivaSazetakPoVelicinama(t *testing.T) {
 	if v.ZbrojIma {
 		t.Error("vodostaj se ne zbraja")
 	}
+	// razdoblje izmjerenog i preračunati dio niza, s krajnostima i izvorom
+	if v.MjerenOd != "1990-05-01" || v.MjerenDo != "2021-01-10" || v.Preracun == nil ||
+		*v.Preracun != (models.PreracunVelicine{Od: "1950-03-01", Do: "1990-05-03", Max: 500, Min: 200,
+			MaxNa: "1950-03-01", MinNa: "1990-05-02", MaxIzvor: "preracun-mohacs", MinIzvor: "preracun-bezdan"}) {
+		t.Errorf("vodostaj, izmjereno i preračun: %s–%s %+v", v.MjerenOd, v.MjerenDo, v.Preracun)
+	}
 
 	p := sazetak[1]
 	// satni protok 300 iznad dnevnog je kvar i ne izoštrava
-	if !p.ImaMjerenih || p.MaxMjeren != 1200 || p.MaxMjerenNa != "2020-06-02" || p.Visi != nil {
+	if !p.ImaMjerenih || p.MaxMjeren != 1200 || p.MaxMjerenNa != "2020-06-02" || p.Visi != nil ||
+		p.MjerenOd != p.Od || p.MjerenDo != p.Do || p.Preracun != nil {
 		t.Errorf("protok: %+v", p)
 	}
 	if s := sazetak[2]; !s.ZbrojIma || s.Zbroj != 30 || s.Srednjak != 15 {

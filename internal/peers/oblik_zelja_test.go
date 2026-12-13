@@ -2,11 +2,11 @@ package peers
 
 import (
 	"encoding/json"
-	"gocop/internal/pretplate"
 	"slices"
 	"strings"
 	"testing"
 
+	"gocop/internal/pretplate"
 	"gocop/internal/razmjena"
 )
 

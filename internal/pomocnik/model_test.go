@@ -36,11 +36,12 @@ func TestModelAPIOdgovori(t *testing.T) {
 		t.Fatal(err)
 	}
 	odg, err := m.Odgovori(context.Background(), []Poruka{{Role: "user", Content: "tko sam"}},
-		[]OpisAlata{{Type: "function", Function: FunkcijaAlat{Name: "whoami", Parameters: json.RawMessage(`{"type":"object"}`)}}})
+		[]OpisAlata{{Type: "function", Function: FunkcijaAlat{Name: "whoami", Parameters: json.RawMessage(`{"type":"object"}`)}}}, AlatObavezan)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if kljuc != "Bearer tajna" || upit.Model != "probni" || len(upit.Tools) != 1 || upit.Stream || upit.MaxTokens == 0 {
+	if kljuc != "Bearer tajna" || upit.Model != "probni" || len(upit.Tools) != 1 || upit.Stream || upit.MaxTokens == 0 ||
+		upit.ToolChoice != AlatObavezan {
 		t.Errorf("upit %+v, ključ %q", upit, kljuc)
 	}
 	if len(odg.ToolCalls) != 1 || odg.ToolCalls[0].Function.Name != "whoami" || odg.Content != "" {
@@ -72,7 +73,7 @@ func TestModelAPIGreske(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, err = m.Odgovori(context.Background(), nil, nil)
+		_, err = m.Odgovori(context.Background(), nil, nil, AlatObavezan)
 		srv.Close()
 		if err == nil || !strings.Contains(err.Error(), c.ima) || strings.Contains(err.Error(), "tajna-vrijednost") {
 			t.Errorf("%s: %v", ime, err)
@@ -165,7 +166,7 @@ func TestModelAPINeJavljaSe(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := m.Odgovori(context.Background(), nil, nil); err == nil || !strings.Contains(err.Error(), "ne javlja") ||
+	if _, err := m.Odgovori(context.Background(), nil, nil, AlatObavezan); err == nil || !strings.Contains(err.Error(), "ne javlja") ||
 		strings.Contains(err.Error(), "tajna-vrijednost") {
 		t.Errorf("%v", err)
 	}

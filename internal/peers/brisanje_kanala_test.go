@@ -7,11 +7,11 @@ package peers
 // donijela.
 
 import (
-	"gocop/internal/pretplate"
 	"strings"
 	"testing"
 
 	"gocop/internal/ledger"
+	"gocop/internal/pretplate"
 	"gocop/internal/sadrzaj"
 )
 

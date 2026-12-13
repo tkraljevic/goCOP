@@ -806,11 +806,36 @@ func (r *ArhivaRepository) Sazetak(ctx context.Context, letva string) ([]models.
 		if out[i].ImaMjerenih && out[i].Velicina == "vodostaj" {
 			out[i].Visi = r.visiVrh(ctx, letva, out[i].Velicina, out[i].MaxMjerenNa, out[i].MaxMjeren)
 		}
+		r.mjereniIPreracun(ctx, letva, &out[i])
 	}
 	sort.SliceStable(out, func(a, b int) bool {
 		return rangVelicine(out[a].Velicina) < rangVelicine(out[b].Velicina)
 	})
 	return out, nil
+}
+
+// mjereniIPreracun dopuni sažetak razdobljem izmjerenih vrijednosti i
+// preračunatim dijelom niza. Izmjereno je isto što i uz izmjerene
+// krajnosti: izvor koji ne počinje s „preracun”.
+func (r *ArhivaRepository) mjereniIPreracun(ctx context.Context, letva string, s *models.SazetakVelicine) {
+	const izmjereno = `SELECT date(min(vrijeme),'unixepoch'), date(max(vrijeme),'unixepoch') FROM spoj
+		WHERE letva=? AND korak='dnevni' AND velicina=? AND izvor NOT LIKE 'preracun%' HAVING count(*) > 0`
+	_ = r.db.QueryRowContext(ctx, izmjereno, letva, s.Velicina).Scan(&s.MjerenOd, &s.MjerenDo) // bez izmjerenih razdoblje ostaje prazno, kao i bez arhive
+	var p models.PreracunVelicine
+	if err := r.db.QueryRowContext(ctx, `SELECT date(min(vrijeme),'unixepoch'), date(max(vrijeme),'unixepoch') FROM spoj
+		WHERE letva=? AND korak='dnevni' AND velicina=? AND izvor LIKE 'preracun%' HAVING count(*) > 0`,
+		letva, s.Velicina).Scan(&p.Od, &p.Do); err != nil {
+		return
+	}
+	krajnost := func(smjer string, v *float64, na, izvor *string) {
+		upit := `SELECT vrijednost, date(vrijeme,'unixepoch'), izvor FROM spoj
+			WHERE letva=? AND korak='dnevni' AND velicina=? AND izvor LIKE 'preracun%'
+			ORDER BY vrijednost ` + smjer + `, vrijeme LIMIT 1`
+		_ = r.db.QueryRowContext(ctx, upit, letva, s.Velicina).Scan(v, na, izvor) // preračun postoji (upit gore), pa redak ima; greška čitanja ostavlja nulu kao i drugdje u sažetku
+	}
+	krajnost("DESC", &p.Max, &p.MaxNa, &p.MaxIzvor)
+	krajnost("ASC", &p.Min, &p.MinNa, &p.MinIzvor)
+	s.Preracun = &p
 }
 
 // najveciPomakVrha je koliko satni vrh smije stršati iznad dnevne vrijednosti

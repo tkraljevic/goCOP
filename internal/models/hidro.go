@@ -281,6 +281,20 @@ type SazetakVelicine struct {
 	Visi     *VisiVrh
 	ZbrojIma bool
 	Zbroj    float64
+	// MjerenOd i MjerenDo su prvi i zadnji dan izmjerenih vrijednosti
+	// dnevnog niza, bez preračuna; prazni kad ih nema
+	MjerenOd, MjerenDo string
+	// Preracun je preračunati dio dnevnog niza; nil kad ga nema
+	Preracun *PreracunVelicine
+}
+
+// PreracunVelicine je preračunati dio niza veličine: razdoblje i krajnosti,
+// s izvorom („preracun-mohacs”), da se zna s koje je letve preračunato
+type PreracunVelicine struct {
+	Od, Do             string
+	Max, Min           float64
+	MaxNa, MinNa       string
+	MaxIzvor, MinIzvor string
 }
 
 // VisiVrh je vrh vala koji jedan izvorni niz drži iznad spojenoga. Na Batini

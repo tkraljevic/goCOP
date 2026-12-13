@@ -11,7 +11,7 @@ kada: kad korisnik pita za vodostaj, raste li ili pada, koliko je do praga, koje
   letve, koliko je staro i je li neki stadij obrane po pragovima letve.
 - **Koja letva, kako se točno zove, koje letve su na vodi ili u
   području**: `list_stations`. Vraća id i šifru koje koristiš u drugim
-  alatima. Kad nisi siguran koja je letva, prvo nju.
+  alatima. Kad ne znaš pouzdano koja je letva, prvo nju.
 - **Sve o jednoj letvi** (sadašnji vodostaj i protok, najviši i najniži
   vodostaj i protok izmjereni u nizu, kota nule, pragovi, tko je prati, odakle
   se preuzima, kvar uređaja, ispravak telemetrije): `get_station`.
@@ -81,6 +81,10 @@ drugim oblikom istog imena.
 - `highest_flow` i `lowest_flow` su najveći i najmanji izmjereni protok,
   svaki sa svojim danom i razdobljem niza protoka (`period`). Najveći
   protok i najviši vodostaj ne moraju biti istog dana.
+- `highest_reconstructed` i `lowest_reconstructed` (i `_flow_` za protok)
+  su krajnosti dijela niza preračunatog sa susjedne letve (`from_station`)
+  ili iz krivulje, s razdobljem preračuna. Nisu izmjerene na toj letvi:
+  navedi ih uz napomenu iz `note` i nikad ih ne zovi najvišim izmjerenim.
 - `extremes_note` kaže kad krajnosti na ovom računalu nisu poznate, ili
   koliko je očitanja izostavljeno kao kvar mjernog uređaja.
 
