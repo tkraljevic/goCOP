@@ -339,15 +339,16 @@ func sazmiPogotke(sve []Pogodak, n int) []Pogodak {
 // najviseRijeciUpita: dugi upit ne raste u golem izraz pretrage
 const najviseRijeciUpita = 12
 
-// izrazPretrage slaže izraz FTS5 iz riječi upita: riječi kraće od tri
-// slova se preskaču, a duža riječ traži se po početku bez zadnja dva slova
+// izrazPretrage slaže izraz FTS5 iz riječi upita: dvoslovna oznaka traži
+// se točno, a česte kratke riječi se preskaču (izrazRijeci); duža riječ
+// traži se po početku bez zadnja dva slova
 // (najmanje četiri), da „obrane” nađe i „obrana”. Riječi su samo slova i
 // znamenke, pa navodnici u izrazu ne mogu ništa otvoriti.
 func izrazPretrage(upit string) string {
 	var dijelovi []string
 	for _, r := range strings.FieldsFunc(strings.ToLower(upit), nijeSlovo) {
-		if k := korijen(r); k != "" && len(dijelovi) < najviseRijeciUpita {
-			dijelovi = append(dijelovi, `"`+k+`"*`)
+		if d := izrazRijeci(r); d != "" && len(dijelovi) < najviseRijeciUpita {
+			dijelovi = append(dijelovi, d)
 		}
 	}
 	return strings.Join(dijelovi, " OR ")
@@ -368,6 +369,27 @@ func korijen(rijec string) string {
 		return string(r[:min(len(r), 4)])
 	}
 	return string(r[:len(r)-2])
+}
+
+// cesteKratke su česte dvoslovne riječi koje u pretrazi ne nose ništa
+var cesteKratke = map[string]bool{
+	"na": true, "uz": true, "od": true, "do": true, "iz": true, "je": true, "se": true, "si": true, "su": true,
+	"za": true, "ne": true, "ni": true, "li": true, "da": true, "to": true, "ta": true, "te": true, "ti": true,
+	"mi": true, "vi": true, "on": true, "ga": true, "mu": true, "im": true, "ih": true, "me": true, "ja": true,
+	"pa": true, "po": true, "no": true, "tu": true, "bi": true, "sa": true, "ka": true, "ko": true, "al": true,
+}
+
+// izrazRijeci je dio izraza pretrage za jednu riječ upita: duža riječ po
+// korijenu, a dvoslovna oznaka („ds”, „hq”) točno, jer bi po početku
+// našla gotovo sve; česte kratke riječi i jedno slovo se preskaču
+func izrazRijeci(rijec string) string {
+	if k := korijen(rijec); k != "" {
+		return `"` + k + `"*`
+	}
+	if len([]rune(rijec)) == 2 && !cesteKratke[rijec] {
+		return `"` + rijec + `"`
+	}
+	return ""
 }
 
 // skratiNa reže tekst na najviše n znakova

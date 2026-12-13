@@ -206,6 +206,26 @@ func TestTraziPoSidru(t *testing.T) {
 	}
 }
 
+// Dvoslovna oznaka („ds”) traži se točno i vuče odlomak koji je nosi;
+// česte kratke riječi („uz”, „na”) ne ulaze u izraz. Odlomci su izmišljeni.
+func TestTraziDvoslovnuOznaku(t *testing.T) {
+	if got := izrazPretrage("ds oznaka uz prognozu, na hq"); got != `"ds" OR "ozna"* OR "progno"* OR "hq"` {
+		t.Errorf("izraz %s", got)
+	}
+	ctx := context.Background()
+	z := otvorenoZnanje(t)
+	if err := z.Ucitaj(ctx, nil, []Odlomak{
+		{Sidro: "prognoze-dan", Naslov: "Prognoze — Cijeli dan", Tekst: "Oznaka uz prognozu kaže koji je dan sačuvan."},
+		{Sidro: "prognoze-slova", Naslov: "Prognoze — Slova uz vrijednost",
+			Tekst: "Slovo s, d ili ds uz prognozu kaže iz čega je vrijednost. Oznaka ds znači oboje, a ds stoji i u tablici."},
+	}, "test"); err != nil {
+		t.Fatal(err)
+	}
+	if p := trazi(t, z, "ds oznaka uz prognozu", 5); len(p) != 2 || p[0].Poveznica != "/pomoc#prognoze-slova" {
+		t.Errorf("prvi treba biti odlomak s ds: %+v", p)
+	}
+}
+
 func TestTraziGreskaRetka(t *testing.T) {
 	z := otvorenoZnanje(t)
 	if _, err := z.db.Exec(`INSERT INTO kazalo (naslov, alati, kada, tekst, vrsta, kljuc, poveznica)
