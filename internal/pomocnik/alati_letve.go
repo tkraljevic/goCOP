@@ -230,6 +230,10 @@ type OdgovorLetava struct {
 	Total    int           `json:"total"`
 	Stations []LetvaPopisa `json:"stations"`
 	Note     string        `json:"note,omitempty"` // napomena uz prazan popis
+	// WaterNote kaže koliko je letava na samoj vodi, a koliko na drugim
+	// vodama istog imena, akumulacijama i kod elektrana (proba uzivo15:
+	// „na Dravi ima 42 letve” s Starom Dravom i akumulacijama)
+	WaterNote string `json:"water_note,omitempty"`
 }
 
 // letvaUzSazetak je letva iz registra uz svoj redak na stranici Očitanja
@@ -336,7 +340,37 @@ func (iz IzvoriOcitanja) listStations(ctx context.Context, _ Korisnik, ulaz json
 	}
 	out.Total = len(out.Stations)
 	out.Note = napomenaPraznog(out.Total, "skrati ime na jednu riječ ili makni only_with_readings")
+	out.WaterNote = napomenaVode(u.Water, letve)
 	return out, nil
+}
+
+// napomenaVode: uz filtar vode, koliko je letava na samoj vodi, a koliko
+// ih je na drugim vodama s tim imenom, na akumulacijama ili kod
+// elektrana; prazno kad su sve na samoj vodi
+func napomenaVode(voda string, letve []letvaUzSazetak) string {
+	voda = strings.TrimSpace(voda)
+	if voda == "" {
+		return ""
+	}
+	glavnih, druge := 0, []string{}
+	for _, l := range letve {
+		ista := strings.EqualFold(strings.TrimSpace(l.st.Watercourse), voda)
+		switch {
+		case ista && !l.st.JeAkumulacija() && !strings.HasPrefix(l.st.Code, "he-"):
+			glavnih++
+		case !ista && !slices.Contains(druge, l.st.Watercourse):
+			druge = append(druge, l.st.Watercourse)
+		}
+	}
+	if glavnih == len(letve) {
+		return ""
+	}
+	n := fmt.Sprintf("Na samoj vodi %s je %d od %d %s", voda, glavnih, len(letve), models.UzBrojHR(len(letve), "letve", "letve", "letava"))
+	ostale := "ostale su akumulacije ili letve kod elektrana"
+	if len(druge) > 0 {
+		ostale = "ostale su na drugim vodama (" + strings.Join(druge, ", ") + "), akumulacije ili letve kod elektrana"
+	}
+	return n + "; " + ostale + ". Broj letava nije broj mjesta za protok."
 }
 
 // pusta: letva prolazi filtre i, po izboru, ima očitanja; upit po imenu

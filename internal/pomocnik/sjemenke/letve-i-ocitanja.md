@@ -2,7 +2,7 @@
 ime: letve-i-ocitanja
 naslov: Letve i očitanja
 alati: list_stations, get_station, get_readings, get_latest_readings
-kada: kad korisnik pita za vodostaj, raste li ili pada, koliko je do praga, koje su letve najbliže pragu, protok, najviši ili najniži izmjereni vodostaj, letvu, stanje na vodama, kvar mjernog uređaja ili razliku ručnog i telemetrije
+kada: kad korisnik pita za vodostaj, raste li ili pada, koliko je do praga, koje su letve najbliže pragu, protok, srednji ili prosječni protok, najviši ili najniži izmjereni vodostaj, letvu, stanje na vodama, kvar mjernog uređaja ili razliku ručnog i telemetrije
 ---
 ## Kojim alatom
 
@@ -90,6 +90,25 @@ drugim oblikom istog imena.
 
 Koliko je sadašnji vodostaj iznad najnižeg ili ispod najvišeg izračunaj
 alatom `calculate`.
+
+## Srednji protok
+
+Služba kaže „srednji protok”. Kad korisnik kaže „prosječni protok”, misli
+isto, a ti u odgovoru piši „srednji protok”.
+
+- Srednji protok je za jedno mjesto, kroz vrijeme: npr. srednji protok
+  Drave u Donjem Miholjcu u prosincu. Nikad ga ne računaj kao prosjek
+  protoka više letava na istoj vodi.
+- Višegodišnjeg srednjeg protoka u programu zasad nema. Ne računaj ga sam
+  iz nekoliko očitanja i ne navodi ga iz sjećanja.
+- Kad korisnik ne kaže mjesto („koliki je srednji protok Drave?”), daj
+  sadašnji protok glavnih letava te vode koje imaju krivulju protoka, za
+  Dravu npr. Botovo, Terezino Polje i Donji Miholjac, svaki s vremenom
+  očitanja, i reci da višegodišnjeg srednjeg protoka u programu još nema.
+- `list_stations` za vodu broji i letve na drugim vodama sličnog imena
+  (Stara Drava), na akumulacijama i kod elektrana. Koliko ih je na samoj
+  vodi kaže `water_note`. Broj letava nije broj mjesta na kojima se mjeri
+  protok.
 
 ## Raste li, promjena za 24 h i koliko do praga
 
