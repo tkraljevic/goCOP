@@ -170,7 +170,7 @@ func napomenaPremaPragu(o OdgovorZadnjih) string {
 	var dijelovi []string
 	if o.Total == 0 && len(o.OutsideOrder) > 0 {
 		dijelovi = append(dijelovi, "Nijedna letva s tim pragom nije u poretku: sve imaju staro mjerenje, upitno "+
-			"vrijeme ili kvar mjernog uređaja (outside_order).")
+			"vrijeme ili kvar mjernog uređaja, pa su navedene zasebno.")
 	}
 	if o.Omitted > 0 {
 		dijelovi = append(dijelovi, fmt.Sprintf("Još %d %s dalje od praga. Ostale se vide kad se upit suzi na vodu ili sektor.",

@@ -96,7 +96,7 @@ func TestGetLatestReadingsPremaPragu(t *testing.T) {
 	if z.Total != 0 || len(z.OutsideOrder) != 1 || z.OutsideOrder[0].Code != "p-ravnica" ||
 		z.OutsideOrder[0].Reason != razlogKvarUredjaja || z.Order != "" ||
 		z.Note != "Nijedna letva s tim pragom nije u poretku: sve imaju staro mjerenje, upitno vrijeme ili kvar "+
-			"mjernog uređaja (outside_order). Bez praga tog stadija upisanog brojem, pa izvan poretka: 2 letve." {
+			"mjernog uređaja, pa su navedene zasebno. Bez praga tog stadija upisanog brojem, pa izvan poretka: 2 letve." {
 		t.Errorf("kvar: %+v", z)
 	}
 	z = pozovi[OdgovorZadnjih](t, s, k, "get_latest_readings", `{"threshold":"prep"}`)
