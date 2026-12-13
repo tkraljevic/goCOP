@@ -1416,3 +1416,37 @@ func (r *ArhivaRepository) SazetakZapamcen(ctx context.Context, letva string) ([
 	}
 	return zapamti(ctx, r, "sazetak|"+letva, func() ([]models.SazetakVelicine, error) { return r.Sazetak(ctx, letva) })
 }
+
+// SrednjiProtokZapamcen je višegodišnji srednji protok letve iz vlastitih
+// dnevnih protoka spojenog niza, bez preračuna sa susjedne letve i bez
+// kvarova (models.SrednjiProtokIz), zapamćen dok se arhiva ne promijeni.
+func (r *ArhivaRepository) SrednjiProtokZapamcen(ctx context.Context, letva string) (models.SrednjiProtok, error) {
+	if r == nil {
+		return models.SrednjiProtok{}, nil
+	}
+	return zapamti(ctx, r, "srednji-protok|"+letva, func() (models.SrednjiProtok, error) {
+		dani, err := r.vlastitiDnevniProtoci(ctx, letva)
+		return models.SrednjiProtokIz(dani), err
+	})
+}
+
+// vlastitiDnevniProtoci su dnevni protoci letve izmjereni na njoj
+func (r *ArhivaRepository) vlastitiDnevniProtoci(ctx context.Context, letva string) ([]models.DnevniProtok, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT vrijeme, vrijednost FROM spoj
+		WHERE letva=? AND velicina='protok' AND korak='dnevni'
+		  AND izvor NOT LIKE 'preracun%' AND izvor NOT LIKE '%-kvar'`, letva)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []models.DnevniProtok
+	for rows.Next() {
+		var kad int64
+		var q float64
+		if err := rows.Scan(&kad, &q); err != nil {
+			return nil, err
+		}
+		out = append(out, models.DnevniProtok{Dan: time.Unix(kad, 0).UTC(), M3s: q})
+	}
+	return out, rows.Err()
+}

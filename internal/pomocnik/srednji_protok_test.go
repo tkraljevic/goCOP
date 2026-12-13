@@ -1,0 +1,90 @@
+package pomocnik
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"gocop/internal/models"
+)
+
+// krajnostiSaSrednjim su izmišljene krajnosti koje znaju i srednji protok
+type krajnostiSaSrednjim struct {
+	lazneKrajnosti
+	srednji models.SrednjiProtok
+	greska  error
+}
+
+func (k *krajnostiSaSrednjim) SrednjiProtok(context.Context, models.Station) (models.SrednjiProtok, error) {
+	return k.srednji, k.greska
+}
+
+// izmisljeniSrednji: ožujak i godina s dovoljno punih godina, srpanj s tri
+func izmisljeniSrednji() models.SrednjiProtok {
+	var s models.SrednjiProtok
+	s.Dana = 9000
+	s.Godisnji = models.SrednjakGodina{Srednjak: 431.6, Od: 2001, Do: 2024, Godina: 22}
+	s.Mjesecni[2] = models.SrednjakGodina{Srednjak: 113.84, Od: 2001, Do: 2024, Godina: 22}
+	s.Mjesecni[6] = models.SrednjakGodina{Od: 2020, Do: 2023, Godina: 3}
+	return s
+}
+
+// get_station uz sadašnji protok 87,7 m³/s u ožujku kaže koliko je manji
+// od srednjeg za ožujak; za srpanj (month 7) nema broja, a mjesec izvan
+// 1–12 je greška upita. Brojevi su izmišljeni.
+func TestGetStationSrednjiProtok(t *testing.T) {
+	o := novaOkolinaOcitanja(t)
+	kr := &krajnostiSaSrednjim{lazneKrajnosti: lazneKrajnosti{protok: &ProtokOcitanja{M3s: 87.654}}, srednji: izmisljeniSrednji()}
+	s := o.servisSKrajnostima(t, kr)
+	k := izmisljeni("aanic", vodocuvar())
+
+	l := pozovi[LetvaJa](t, s, k, "get_station", `{"station":"p-ravnica"}`)
+	m := l.MeanFlow
+	if m == nil || m.Month != "ožujak" || *m.MonthM3s != 114 || m.MonthYears != "2001.–2024." || m.MonthYearCount != 22 ||
+		*m.YearM3s != 432 || m.YearYears != "2001.–2024." || m.YearCount != 22 {
+		t.Fatalf("srednji protok %+v", m)
+	}
+	if want := "Sadašnji protok je 87,7 m³/s, za 23 % manji od višegodišnjeg srednjeg protoka za ožujak, 114 m³/s (2001.–2024., 22 godine)."; m.Text != want {
+		t.Errorf("rečenica\n%s\nželi\n%s", m.Text, want)
+	}
+	srpanj := pozovi[LetvaJa](t, s, k, "get_station", `{"station":"p-ravnica","month":7}`).MeanFlow
+	if srpanj == nil || srpanj.MonthM3s != nil || srpanj.MonthYearCount != 3 ||
+		srpanj.Text != "Višegodišnjeg srednjeg protoka za srpanj zasad nema: srpanj je potpuno izmjeren u 3 godine, a treba najmanje 5." {
+		t.Errorf("srpanj %+v", srpanj)
+	}
+	if _, err := pozoviJSON(t, s, k, "get_station", `{"station":"p-ravnica","month":13}`); err == nil {
+		t.Error("mjesec 13 prošao")
+	}
+	kr.greska = errors.New("izmišljeni kvar arhive")
+	if l := pozovi[LetvaJa](t, s, k, "get_station", `{"station":"p-ravnica"}`); l.MeanFlow != nil {
+		t.Errorf("uz kvar arhive srednji protok %+v", l.MeanFlow)
+	}
+}
+
+// Rečenice: drugi mjesec bez usporedbe, jednak, veći, bez dana nil
+func TestRecenicaSrednjeg(t *testing.T) {
+	s := izmisljeniSrednji()
+	if o := srednjiProtokJa(s, 3, new(200.0), false); o.Text != "Višegodišnji srednji protok za ožujak je 114 m³/s (2001.–2024., 22 godine)." {
+		t.Errorf("drugi mjesec: %q", o.Text)
+	}
+	if o := srednjiProtokJa(s, 3, new(114.0), true); o.Text != "Sadašnji protok je 114 m³/s, otprilike jednak višegodišnjem srednjem protoku za ožujak, 114 m³/s (2001.–2024., 22 godine)." {
+		t.Errorf("jednak: %q", o.Text)
+	}
+	if o := srednjiProtokJa(s, 3, new(1234.0), true); o.Text != "Sadašnji protok je 1.234 m³/s, za 984 % veći od višegodišnjeg srednjeg protoka za ožujak, 114 m³/s (2001.–2024., 22 godine)." {
+		t.Errorf("veći: %q", o.Text)
+	}
+	if o := srednjiProtokJa(models.SrednjiProtok{}, 3, nil, true); o != nil {
+		t.Errorf("bez dana: %+v", o)
+	}
+	if g := godineHR(models.SrednjakGodina{Od: 2020, Do: 2020}); g != "2020." {
+		t.Errorf("jedna godina %q", g)
+	}
+	sad := time.Date(2026, 12, 13, 22, 0, 0, 0, time.UTC)
+	if m, ovaj, err := mjesecUpita(0, sad); m != 12 || !ovaj || err != nil {
+		t.Errorf("zadani mjesec %d %v %v", m, ovaj, err)
+	}
+	if m, ovaj, err := mjesecUpita(3, sad); m != 3 || ovaj || err != nil {
+		t.Errorf("ožujak %d %v %v", m, ovaj, err)
+	}
+}
