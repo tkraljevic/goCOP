@@ -21,6 +21,11 @@ tek kad su potvrđeni svi članci izmjene. Dok izmjena nije unesena, uz
   s nekoliko riječi („pripremno stanje”) ili brojem („članak 119”,
   „XXIII.”). Isječak iz pretrage nije za navod: pretraga gleda izvorni
   tekst i izmjene, a pročišćeni tekst može glasiti drukčije.
+  Pretraga riječi traži i u naslovu glave ili odjeljka nad dijelom, i
+  uzima istoznačnice službe: obveze, dužnosti i zadaće, te prava i
+  ovlaštenja. Prvi su dijelovi čiji naslov ili naslov nad njima ima riječi
+  upita. Za „obveze rukovoditelja dionice” prva je točka iz glave o
+  obvezama i pravima rukovoditelja, iako u njoj piše „dužnosti”.
 - **Tekst članka ili točke**: `get_regulation_part` s propisom i brojem
   dijela. Bez izbora daje stanje kao stranica: zadnji potvrđeni
   pročišćeni tekst koji već vrijedi. Za tekst koji je vrijedio nekog dana
