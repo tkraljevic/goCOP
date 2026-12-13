@@ -1,17 +1,47 @@
-package peers
+package pretplate
 
-// Pretplate na jednom čvoru, bez mreže: upis pravila u bazu i što se ne
-// može upisati. Opis pravila i koji kanal pokriva su u paketu pretplate,
-// a brisanje kanala u brisanje_kanala_test.go.
+// Tablica pretplata na jednom računalu, bez mreže: upis pravila u bazu i
+// što se ne može upisati. Opis pravila i koji kanal pokriva su u
+// pretplate_test.go, a brisanje kanala u peers.
 
 import (
 	"context"
+	"database/sql"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"gocop/internal/db"
 	"gocop/internal/ledger"
 )
+
+var ctxRub = context.Background()
+
+// probnaTablica su pretplate nad praznom bazom iz predloška
+func probnaTablica(t *testing.T) *Tablica {
+	t.Helper()
+	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "gocop.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { baza.Close() })
+	return NovaTablica(baza, nil)
+}
+
+var brojKvarova int
+
+// kvarUpisa: okidač koji odbije upis u tablicu
+func kvarUpisa(t *testing.T, baza *sql.DB, dogadjaj, tablica string) {
+	t.Helper()
+	brojKvarova++
+	q := fmt.Sprintf(`CREATE TRIGGER kvar_%d BEFORE %s ON %s BEGIN SELECT RAISE(ABORT, 'namjerni kvar'); END`, brojKvarova, dogadjaj, tablica)
+	if _, err := baza.Exec(q); err != nil {
+		t.Fatal(err)
+	}
+}
 
 // Stranica pretplata nudi arhivu vodostaja kao vrstu: pravilo se upisuje i
 // čita kao „arhiva vodostaja … cijela povijest”. Razina sadržaja za paket ne
@@ -20,7 +50,7 @@ import (
 // pamti, pa se ista arhiva s godinom i bez nje ne dodaje dvaput, a godine
 // obrnutim redom za arhivu nisu greška.
 func TestPretplataNaArhivuSeUpisuje(t *testing.T) {
-	s := rubniCvor(t, "laptop-baranja")
+	s := probnaTablica(t)
 	r, err := s.AddSubscription(ctxRub, Subscription{Kind: ledger.ChannelArhiva, AreaID: 16, YearFrom: 2026, Razina: RazinaKazalo, DrziDana: 30})
 	if err != nil {
 		t.Fatalf("pretplata na arhivu: %v", err)
@@ -40,9 +70,13 @@ func TestPretplataNaArhivuSeUpisuje(t *testing.T) {
 	if _, err := s.AddSubscription(ctxRub, Subscription{Kind: ledger.ChannelArhiva, Razina: "puno"}); err == nil {
 		t.Error("pravilo samo za arhivu s nepoznatom razinom je upisano")
 	}
-	w, err := s.CurrentWants(ctxRub)
-	if err != nil || !w.Match("arhiva/16/0", s.sectorLookup(ctxRub)) || w.Match("ocitanja/16/2026", s.sectorLookup(ctxRub)) {
-		t.Errorf("pretplata na arhivu pokriva krivo: %+v %v", w, err)
+	pravila, err := s.Pravila(ctxRub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prati, err := s.Prati(ctxRub, pravila)
+	if err != nil || !prati("arhiva/16/0") || prati("ocitanja/16/2026") {
+		t.Errorf("pretplata na arhivu pokriva krivo: %s %v", pravila, err)
 	}
 }
 
@@ -50,7 +84,7 @@ func TestPretplataNaArhivuSeUpisuje(t *testing.T) {
 // ne upisuje se; ostalo se svede na zapisani oblik (razina "sve", sektor
 // velikim slovima, negativan rok je trajno).
 func TestPretplataSeUpisujeSvedena(t *testing.T) {
-	s := rubniCvor(t, "laptop-baranja")
+	s := probnaTablica(t)
 	// poruka ide korisniku na stranici pretplata, pa je cijela rečenica
 	for ime, p := range map[string]struct {
 		r      Subscription
@@ -64,7 +98,7 @@ func TestPretplataSeUpisujeSvedena(t *testing.T) {
 			t.Errorf("%s: pretplata je upisana ili poruka nije rečenica: %v", ime, err)
 		}
 	}
-	if l, _ := s.ListSubscriptions(ctxRub); len(l) != 0 {
+	if l, err := s.ListSubscriptions(ctxRub); err != nil || len(l) != 0 {
 		t.Fatalf("neispravne pretplate su u bazi: %+v", l)
 	}
 
@@ -98,16 +132,18 @@ func TestPretplataSeUpisujeSvedena(t *testing.T) {
 	if _, err := s.AddSubscription(ctxRub, Subscription{Kind: "ocitanja", SectorID: "P", DrziDana: 30}); err != nil {
 		t.Errorf("pravilo s drugim rokom: %v", err)
 	}
-	if l, _ := s.ListSubscriptions(ctxRub); len(l) != 3 {
+	if l, err := s.ListSubscriptions(ctxRub); err != nil || len(l) != 3 {
 		t.Errorf("pretplate nakon dvostrukog: %+v", l)
 	}
-	kvarUpisa(t, s, "INSERT", "subscriptions", "")
+	kvarUpisa(t, s.db, "INSERT", "subscriptions")
 	if _, err := s.AddSubscription(ctxRub, Subscription{Kind: "prijave"}); err == nil || !strings.Contains(err.Error(), "upis pretplate") {
 		t.Errorf("upis koji padne: %v", err)
 	}
 
 	// pravilo koje se ne može pročitati (stupac bez vrijednosti): popis javlja grešku
-	pokvariTablicu(t, s, "subscriptions")
+	if _, err := s.db.Exec(`DROP TABLE subscriptions`); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := s.AddSubscription(ctxRub, Subscription{Kind: "prijave"}); err == nil || !strings.Contains(err.Error(), "upis pretplate") {
 		t.Errorf("upis bez tablice: %v", err)
 	}
@@ -127,7 +163,7 @@ func TestPretplataSeUpisujeSvedena(t *testing.T) {
 // Kad se područja ne mogu pročitati, sektor nije poznat ni za jedno
 // područje: pravilo po sektoru tada ne pokriva ništa.
 func TestSektorBezUstroja(t *testing.T) {
-	s := rubniCvor(t, "laptop-baranja")
+	s := probnaTablica(t)
 	if _, err := s.db.Exec(`INSERT INTO sectors (id, name, vgo_name, center_cop) VALUES ('P', 'Primjer', 'VGO Primjer', 'COP Primjer')`); err != nil {
 		t.Fatal(err)
 	}
@@ -141,5 +177,88 @@ func TestSektorBezUstroja(t *testing.T) {
 	otkazi()
 	if got := s.sectorLookup(ctx)(16); got != "" {
 		t.Errorf("sektor bez čitljivog ustroja: %q", got)
+	}
+}
+
+// Razmjena pita tablicu što računalo prati: vlastita pravila idu u granicu
+// kao JSON popis (bez pravila nil), a tuđa pravila tablica čita istim
+// pravilima kao stranica, uz sektor područja iz ustroja. Pravila koja se ne
+// daju pročitati su greška, a pravila bez ijednog pravila znače samo
+// zajednički kanal. Svaki upis i brisanje javljaju promjenu, i neuspjeli.
+func TestTablicaZaRazmjenu(t *testing.T) {
+	s := probnaTablica(t)
+	promjena := 0
+	s.naPromjenu = func() { promjena++ }
+	if _, err := s.db.Exec(`INSERT INTO sectors (id, name, vgo_name, center_cop) VALUES ('P', 'Primjer', 'VGO Primjer', 'COP Primjer')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(`INSERT INTO areas (id, sector_id, name, vgi_name) VALUES (16, 'P', 'Primjerovo', 'VGI Primjer')`); err != nil {
+		t.Fatal(err)
+	}
+	if p, err := s.Pravila(ctxRub); err != nil || p != nil {
+		t.Errorf("prazna tablica: %s %v", p, err)
+	}
+
+	prijave, err := s.AddSubscription(ctxRub, Subscription{Kind: ledger.ChannelPrijave, SectorID: "P", Razina: RazinaPregled, DrziDana: 30})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.AddSubscription(ctxRub, Subscription{Kind: ledger.ChannelJournals, AreaID: 16, DrziDana: 90}); err != nil {
+		t.Fatal(err)
+	}
+	pravila, err := s.Pravila(ctxRub)
+	if err != nil || len(pravila) == 0 {
+		t.Fatalf("pravila za granicu: %s %v", pravila, err)
+	}
+
+	prati, err := s.Prati(ctxRub, pravila)
+	if err != nil || !prati("") || !prati("prijave/16/2026") || prati("ocitanja/16/2026") || prati("prijave/17/2026") {
+		t.Errorf("koje kanale pravila pokrivaju: %v", err)
+	}
+	zeli, err := s.ZeliSadrzaj(ctxRub, pravila)
+	if err != nil || !zeli("prijave/16/2026", "image/jpeg") || zeli("prijave/16/2026", "application/pdf") || !zeli("dnevnici/16/2026", "application/pdf") {
+		t.Errorf("koji sadržaj računalo dohvaća: %v", err)
+	}
+	rokZa, najkraci, err := s.DrziDana(ctxRub, pravila)
+	if err != nil || najkraci != 30 || rokZa("prijave/16/2026") != 30 || rokZa("dnevnici/16/2026") != 90 || rokZa("") != 0 {
+		t.Errorf("rokovi držanja: najkraći %d, %v", najkraci, err)
+	}
+
+	// pravila bez ijednog pravila: samo zajednički kanal, bez roka
+	if prati, err := s.Prati(ctxRub, nil); err != nil || !prati("") || prati("prijave/16/2026") {
+		t.Errorf("bez pravila: %v", err)
+	}
+	if _, najkraci, err := s.DrziDana(ctxRub, nil); err != nil || najkraci != 0 {
+		t.Errorf("rok bez pravila: %d %v", najkraci, err)
+	}
+
+	// pravila koja se ne daju pročitati
+	losa := json.RawMessage(`"x"`)
+	if _, err := s.Prati(ctxRub, losa); err == nil {
+		t.Error("Prati je pročitao neispravna pravila")
+	}
+	if _, err := s.ZeliSadrzaj(ctxRub, losa); err == nil {
+		t.Error("ZeliSadrzaj je pročitao neispravna pravila")
+	}
+	if _, _, err := s.DrziDana(ctxRub, losa); err == nil {
+		t.Error("DrziDana je pročitao neispravna pravila")
+	}
+
+	if err := s.RemoveSubscription(ctxRub, prijave.ID); err != nil {
+		t.Fatal(err)
+	}
+	if l, err := s.ListSubscriptions(ctxRub); err != nil || len(l) != 1 || l[0].Kind != ledger.ChannelJournals {
+		t.Errorf("nakon brisanja: %+v %v", l, err)
+	}
+	if promjena != 3 {
+		t.Errorf("javljeno promjena: %d, a upisa i brisanja je 3", promjena)
+	}
+
+	// tablica koja se ne da pročitati: granica ne dobiva pravila
+	if _, err := s.db.Exec(`DROP TABLE subscriptions`); err != nil {
+		t.Fatal(err)
+	}
+	if p, err := s.Pravila(ctxRub); err == nil {
+		t.Errorf("pravila bez tablice: %s", p)
 	}
 }

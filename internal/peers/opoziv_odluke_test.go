@@ -617,14 +617,14 @@ func primateljOpozvaoClanaSOvlascu(t *testing.T) (a, p, c *Service) {
 func TestUpozorenjeOpozivaPrimatelja(t *testing.T) {
 	a, p, c := primateljOpozvaoClanaSOvlascu(t)
 	u := a.upozorenjaOpozivaPrimatelja(ctxRub)
-	if len(u) != 1 || !strings.Contains(u[0], c.node.ID) || !strings.Contains(u[0], "Oduzmi ovlast za primanje") {
+	if len(u) != 1 || u[0].Vrsta != UpozorenjeOpozvaniPrimateljem || !slices.Equal(u[0].Imena, []string{c.node.ID}) {
 		t.Fatalf("upozorenje: %v", u)
 	}
 	st, err := a.Status(ctxRub, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Contains(tekstoviPloce(st.Upozorenja), u[0]) {
+	if !imaUpozorenje(st.Upozorenja, u[0]) {
 		t.Errorf("upozorenje nije na pločici: %v", st.Upozorenja)
 	}
 	if u := p.upozorenjaOpozivaPrimatelja(ctxRub); u != nil {

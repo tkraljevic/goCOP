@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"gocop/internal/pretplate"
 	"net"
 	"path/filepath"
 	"strings"
@@ -61,7 +62,14 @@ func noviServis(t *testing.T, database *sql.DB, rec *ledger.Recorder, n *peers.N
 	if err := brisanjekanala.Prijavi(svc); err != nil {
 		t.Fatal(err)
 	}
+	svc.PostaviPretplate(pretplate.NovaTablica(database, svc.PretplatePromijenjene))
 	return svc
+}
+
+// pretplateNa su goCOP-ove pretplate čvora nad njegovom bazom, kakve mu
+// program postavi (cmd/gocop, postaviPretplate)
+func pretplateNa(n *node) *pretplate.Tablica {
+	return pretplate.NovaTablica(n.db, n.svc.PretplatePromijenjene)
 }
 
 // posluzi prima razmjene čvora dok traje ctx. Ako razmjena stane s greškom

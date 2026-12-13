@@ -34,6 +34,7 @@ import (
 	"gocop/internal/peers"
 	"gocop/internal/poslovi"
 	"gocop/internal/potrosnja"
+	"gocop/internal/pretplate"
 	"gocop/internal/prognoza"
 	"gocop/internal/razmjena"
 	"gocop/internal/razmjenarijecima"
@@ -161,6 +162,7 @@ type Server struct {
 	followRepo         *repository.FollowRepository
 	onFollowChange     func()
 	peersService       *peers.Service
+	pretplate          *pretplate.Tablica       // što računalo prati; postavlja SetPretplate
 	prijenosKarte      *vektorskakarta.Prijenos // karta bez interneta; nil dok se ne postavi
 	db                 *sql.DB
 	dbPath             string
@@ -1374,7 +1376,7 @@ func (s *Server) setupRoutes() {
 	s.mux.Handle("POST /api/slivovi/sliv/delete", s.authMiddleware(http.HandlerFunc(slivH.HandleDeleteSliv)))
 
 	// Što ovo računalo prati: pretplate na kanale; stranicu vidi svaki prijavljeni
-	subsH := NewSubscriptionsHandler(s.peersService, s.orgService, s.templates["pretplate.html"])
+	subsH := NewSubscriptionsHandler(s.peersService, func() *pretplate.Tablica { return s.pretplate }, s.orgService, s.templates["pretplate.html"])
 	s.mux.Handle("GET /pretplate", s.authMiddleware(http.HandlerFunc(subsH.ShowSubscriptions)))
 	// mijenja samo globalni administrator, s ovog računala ili iz lokalne
 	// mreže; ostali stranicu samo gledaju (Odluke (30. 10. 2026.), 6)
@@ -2178,6 +2180,10 @@ func (s *Server) SetKarta(plocice, zasluge string, najviseZ int) {
 
 // SetArhiva daje poslužitelju hidrološku arhivu. Arhiva je zasebna datoteka i
 // smije je ne biti: čvor koji je nije preuzeo radi bez povijesti, ne pada.
+// SetPretplate daje stranici Pretplate pravila računala, iste koje pita
+// razmjena
+func (s *Server) SetPretplate(t *pretplate.Tablica) { s.pretplate = t }
+
 // SetObracun daje poslužitelju postavke obračuna sati (blagdani i koeficijenti)
 func (s *Server) SetObracun(o *service.ObracunService) { s.obracunService = o }
 

@@ -3,12 +3,12 @@ package peers_test
 import (
 	"context"
 	"fmt"
+	"gocop/internal/pretplate"
 	"path/filepath"
 	"testing"
 	"time"
 
 	"gocop/internal/models"
-	"gocop/internal/peers"
 	"gocop/internal/repository"
 	"gocop/internal/sadrzaj"
 )
@@ -161,7 +161,7 @@ func TestKazaloNeTraziFotografijuLista(t *testing.T) {
 	defer cancel()
 	a, b, spA, spB := cvoroviSFotografijama(t, ctx)
 	prilog, foto := listSFotografijom(t, ctx, a, spA, vodocuvarBP16, "Ivo Ivić", 16)
-	pravilo, err := b.svc.AddSubscription(ctx, peers.Subscription{Kind: "vodocuvarski", AreaID: 16, Razina: peers.RazinaKazalo})
+	pravilo, err := pretplateNa(b).AddSubscription(ctx, pretplate.Subscription{Kind: "vodocuvarski", AreaID: 16, Razina: pretplate.RazinaKazalo})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -178,10 +178,10 @@ func TestKazaloNeTraziFotografijuLista(t *testing.T) {
 		t.Fatalf("fotografija mora biti na popisu, ali netražena: %+v", z)
 	}
 
-	if err := b.svc.RemoveSubscription(ctx, pravilo.ID); err != nil {
+	if err := pretplateNa(b).RemoveSubscription(ctx, pravilo.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := b.svc.AddSubscription(ctx, peers.Subscription{Kind: "vodocuvarski", AreaID: 16, Razina: peers.RazinaSve}); err != nil {
+	if _, err := pretplateNa(b).AddSubscription(ctx, pretplate.Subscription{Kind: "vodocuvarski", AreaID: 16, Razina: pretplate.RazinaSve}); err != nil {
 		t.Fatal(err)
 	}
 	razmijeni(t, ctx, b, a)
@@ -198,7 +198,7 @@ func TestDrugoPodrucjeNeTraziFotografijuLista(t *testing.T) {
 	a, b, spA, spB := cvoroviSFotografijama(t, ctx)
 	prilog16, foto16 := listSFotografijom(t, ctx, a, spA, vodocuvarBP16, "Ivo Ivić", 16)
 	prilog17, foto17 := listSFotografijom(t, ctx, a, spA, vodocuvarBP17, "Pero Perić", 17)
-	if _, err := b.svc.AddSubscription(ctx, peers.Subscription{Kind: "vodocuvarski", AreaID: 17}); err != nil {
+	if _, err := pretplateNa(b).AddSubscription(ctx, pretplate.Subscription{Kind: "vodocuvarski", AreaID: 17}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -224,8 +224,8 @@ func TestOtpustenaFotografijaListaSeVraca(t *testing.T) {
 	defer cancel()
 	a, b, spA, spB := cvoroviSFotografijama(t, ctx)
 	prilog, foto := listSFotografijom(t, ctx, a, spA, vodocuvarBP16, "Ivo Ivić", 16)
-	pratiBP16 := peers.Subscription{Kind: "vodocuvarski", AreaID: 16, Razina: peers.RazinaSve, DrziDana: 90}
-	pravilo, err := b.svc.AddSubscription(ctx, pratiBP16)
+	pratiBP16 := pretplate.Subscription{Kind: "vodocuvarski", AreaID: 16, Razina: pretplate.RazinaSve, DrziDana: 90}
+	pravilo, err := pretplateNa(b).AddSubscription(ctx, pratiBP16)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -249,7 +249,7 @@ func TestOtpustenaFotografijaListaSeVraca(t *testing.T) {
 	if err := spB.Otpusti(ctx, sadrzaj.Otisak(foto)); err != nil {
 		t.Fatal(err)
 	}
-	if err := b.svc.RemoveSubscription(ctx, pravilo.ID); err != nil {
+	if err := pretplateNa(b).RemoveSubscription(ctx, pravilo.ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := b.svc.PurgeChannel(ctx, "vodocuvarski/16/2026"); err != nil {
@@ -258,7 +258,7 @@ func TestOtpustenaFotografijaListaSeVraca(t *testing.T) {
 	if imaListVodocuvara(t, ctx, b, vodocuvarBP16) {
 		t.Fatal("list je ostao nakon brisanja kanala")
 	}
-	if _, err := b.svc.AddSubscription(ctx, pratiBP16); err != nil {
+	if _, err := pretplateNa(b).AddSubscription(ctx, pratiBP16); err != nil {
 		t.Fatal(err)
 	}
 	razmijeni(t, ctx, b, a)

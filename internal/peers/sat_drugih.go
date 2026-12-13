@@ -11,7 +11,6 @@ package peers
 
 import (
 	"errors"
-	"fmt"
 	"log"
 	"slices"
 	"sync"
@@ -109,20 +108,19 @@ func (z *satiDrugih) nedavno(sada time.Time) []string {
 	return out
 }
 
-// upozorenjaSata su retci za ploču razmjene: za svako poznato računalo čije
+// upozorenjaSata su upozorenja za ploču razmjene: za svako poznato računalo čije
 // su verzije nedavno stigle s vremenom predaleko ispred sata ovog računala.
 // Autor kojeg ovo računalo ne poznaje ne ide na ploču, jer ime piše druga
 // strana; on je samo u dnevniku.
-func (s *Service) upozorenjaSata(st *Status, now time.Time) []string {
+func (s *Service) upozorenjaSata(st *Status, now time.Time) []Upozorenje {
 	imena := map[string]string{}
 	for _, p := range st.Peers {
 		imena[p.NodeID] = label(p.Peer)
 	}
-	var out []string
+	var out []Upozorenje
 	for _, autor := range s.satiDrugih.nedavno(now) {
 		if ime, ok := imena[autor]; ok {
-			out = append(out, fmt.Sprintf("Sat računala %s ili ovog računala odstupa više od %d minuta, pa njegove nove podatke ovo računalo prima sa zakašnjenjem. Provjeri sat na oba računala.",
-				ime, int(ledger.NajviseUnaprijed/time.Minute)))
+			out = append(out, Upozorenje{Vrsta: UpozorenjeSatOdstupa, Racunalo: ime})
 		}
 	}
 	return out

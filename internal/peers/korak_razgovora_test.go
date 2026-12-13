@@ -227,7 +227,7 @@ func TestPrijaviKorakZnanjeDrugeStrane(t *testing.T) {
 	for i := range 40 {
 		mnogo = append(mnogo, fmt.Sprintf("a%02d/1", i))
 	}
-	o := ishodRazmjene(0, 0, frontierMsg{Program: "x", Znanje: razmjena.Znanje{Mogucnosti: mnogo}}, s.prednost(), 0, nil)
+	o := ishodRazmjene(0, 0, frontierMsg{Program: "x", Znanje: razmjena.Znanje{Mogucnosti: mnogo}}, s.prednost(), s.poznateUloge(), 0, nil)
 	if !slices.Contains(o.znanje.Mogucnosti, "probni-korak/1") || len(o.znanje.Mogucnosti) != 32 {
 		t.Errorf("u ishodu: %v", o.znanje.Mogucnosti)
 	}

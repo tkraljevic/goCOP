@@ -2,11 +2,11 @@ package peers_test
 
 import (
 	"context"
+	"gocop/internal/pretplate"
 	"testing"
 	"time"
 
 	"gocop/internal/models"
-	"gocop/internal/peers"
 	"gocop/internal/repository"
 )
 
@@ -38,7 +38,7 @@ func TestPropisStizePretplatnikuPodrucja(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := laptop.svc.AddSubscription(ctx, peers.Subscription{AreaID: 16, YearFrom: 2026, YearTo: 2026}); err != nil {
+	if _, err := pretplateNa(laptop).AddSubscription(ctx, pretplate.Subscription{AreaID: 16, YearFrom: 2026, YearTo: 2026}); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := laptop.svc.SyncWith(ctx, ured.id); err != nil {

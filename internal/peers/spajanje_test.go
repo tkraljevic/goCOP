@@ -175,7 +175,7 @@ func TestTunelIPortDijeleMjestaRazmjena(t *testing.T) {
 		t.Cleanup(func() { conn.Close() })
 		r, err := a.zapocniRazgovor(ctxRub, conn, true)
 		if err == nil {
-			err = r.granice()
+			err = r.granice(ctxRub)
 		}
 		if err != nil {
 			t.Fatalf("razmjena %d na portu: %v", i+1, err)

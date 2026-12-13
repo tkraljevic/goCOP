@@ -160,8 +160,13 @@ func TestZapisNovijeShemeSeNeUredjuje(t *testing.T) {
 	if !errors.As(err, &ns) || !errors.Is(err, ErrNovijaShema) || ns.Shema != 3 || ns.Lokalna != SchemaVersion {
 		t.Fatalf("očekivana NovijaShemaError, dobiveno %v", err)
 	}
-	if !strings.HasSuffix(err.Error(), "— nadogradi goCOP prije uređivanja") {
-		t.Errorf("poruka ne kaže što učiniti: %q", err)
+	if !strings.HasSuffix(err.Error(), "— nadogradi program prije uređivanja") {
+		t.Errorf("bez imena aplikacije: %q", err)
+	}
+	rec.PostaviImeAplikacije("goCOP")
+	if _, err := rec.Record(ctx, db, "shema_a", "z-1", stariZapis{Naziv: "y"}); err == nil ||
+		!strings.HasSuffix(err.Error(), "— nadogradi goCOP prije uređivanja") {
+		t.Errorf("poruka ne kaže što učiniti: %v", err)
 	}
 	if _, err := rec.Archive(ctx, db, "shema_a", "z-1", stariZapis{}); !errors.Is(err, ErrNovijaShema) {
 		t.Errorf("ni arhivirati se ne smije: %v", err)
@@ -292,5 +297,19 @@ func TestNovostiOgradjene(t *testing.T) {
 	}
 	if javljeno != len(n) {
 		t.Errorf("javljeno %d puta za %d novosti", javljeno, len(n))
+	}
+}
+
+// Bez imena aplikacije (knjiga bez imena, prazno ime ili greška složena
+// izvan knjige) poruka kaže „nadogradi program”
+func TestImeAplikacijeBezImena(t *testing.T) {
+	var bez *Recorder
+	rec := New(openTestDB(t), "stari")
+	rec.PostaviImeAplikacije("")
+	if bez.ImeAplikacije() != "program" || rec.ImeAplikacije() != "program" {
+		t.Errorf("ime bez imena: %q, %q", bez.ImeAplikacije(), rec.ImeAplikacije())
+	}
+	if e := (&NovijaShemaError{Entity: "letve", EntityID: "z-1"}).Error(); !strings.HasSuffix(e, "— nadogradi program prije uređivanja") {
+		t.Errorf("greška bez imena programa: %q", e)
 	}
 }

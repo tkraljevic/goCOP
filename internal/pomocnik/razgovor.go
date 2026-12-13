@@ -13,6 +13,7 @@ package pomocnik
 // (30. 11. 2026.)), a demo ide samo s njim (Odluke (3. 12. 2026.)).
 
 import (
+	"cmp"
 	"context"
 	_ "embed"
 	"encoding/json"
@@ -133,7 +134,7 @@ func (r *Razgovor) PitajUpit(ctx context.Context, k Korisnik, u Upit) (Odgovor, 
 		razgovor = OznakaRazgovora(u.Razgovor, sad)
 		r.zapisivac.ZapisiTijek(context.WithoutCancel(ctx), Tijek{Korisnik: k, Razgovor: razgovor,
 			Redni: rednoPitanje(u), Stranica: u.Stranica, Poruke: t.poruke, Alati: t.opisi,
-			Kontekst: len(povijest), Prekid: prekidPitanja(err), Vrijeme: sad})
+			Kontekst: len(povijest), Prekid: cmp.Or(prekidPitanja(err), t.prekid), Vrijeme: sad})
 	}
 	if err != nil {
 		// oznaka i uz grešku, da sljedeće pitanje ostane u istom razgovoru
@@ -183,7 +184,8 @@ type tijekRazgovora struct {
 	opisi     []OpisAlata
 	pogledala []string
 	vidjeno   map[string]bool
-	procitano int // znakova rezultata alata i grešaka do sada
+	procitano int    // znakova rezultata alata i grešaka do sada
+	prekid    string // razlog za zapis kad korisnik dobije zamjenski odgovor
 }
 
 // vodi pita model dok ne odgovori tekstom; nakon najviseKoraka traži
@@ -210,8 +212,20 @@ func (t *tijekRazgovora) vodi(ctx context.Context) (string, error) {
 		return "", fmt.Errorf("%w: %w", ErrModel, err)
 	}
 	odg.ToolCalls = nil
-	return t.gotov(odg)
+	tekst, err := t.gotov(odg)
+	if errors.Is(err, ErrBezOdgovora) {
+		// model je u zadnjem krugu dao samo pozive: korisnik dobije
+		// objašnjenje, a zapis za učenje prazan odgovor kakav je bio
+		t.prekid = PrekidPrazno
+		return odgovorBezSlaganja, nil
+	}
+	return tekst, err
 }
+
+// odgovorBezSlaganja dobije korisnik kad Letvica ni u zadnjem krugu ne
+// napiše odgovor, nego samo traži još alata
+const odgovorBezSlaganja = "Nisam stigla složiti odgovor iz onoga što sam pročitala. " +
+	"Pitaj me nešto uže, na primjer samo za jednu letvu ili jednu dionicu."
 
 // gotov: završni odgovor modela ostaje u porukama, s razmišljanjem, da ga
 // zapis za učenje ima kao i sakupljač

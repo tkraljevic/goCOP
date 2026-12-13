@@ -11,10 +11,11 @@ import (
 // MedjuletveDunava su naše letve na Dunavu između letvi s ugađanjem, bez
 // svojeg dnevnog modela (Odluke (22. 10. 2026.)). Satni lanac im ne vidi
 // kišu, a susjedi uz satni lanac imaju i dnevni model, pa je uzdužni profil
-// do 96. sata imao grbe: susjedi su rasli, a letve između nisu. Dnevni dio
-// zato posuđuju od susjeda, po riječnom kilometru, i miješaju ga sa svojim
-// satnim lancem istom težinom kao susjedi (prognoza.TezinaLanca); iza 96.
-// sata stoji samo dnevni dio iz susjeda. Oznaka je p, kao na Dravi.
+// imao grbe: susjedi su rasli, a letve između nisu. Dnevni dio zato posuđuju
+// od susjeda, po riječnom kilometru, i miješaju ga sa svojim satnim lancem
+// istom težinom kao susjedi (prognoza.TezinaLanca). Dokle lanac letve seže
+// (prognoza.DosegLanca: od Dunaföldvára do Iloka 144 sata, Esztergom 96),
+// dalje stoji samo dnevni dio iz susjeda. Oznaka je p, kao na Dravi.
 //
 // Siga i Petreš leže između Batine i Aljmaša, iznad ušća Drave, a Aljmaš je
 // ispod njega, pa njihov dio od Aljmaša nosi i nešto Drave; uspor uz ušće to

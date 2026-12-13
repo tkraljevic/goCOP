@@ -109,7 +109,7 @@ func TestKarticaLetveNudiUnosUArhivu(t *testing.T) {
 // stranicu bez obrazaca i jednu rečenicu zašto.
 func TestPretplateBezObrazacaZaOstale(t *testing.T) {
 	s := novaStranicaPretplata(t)
-	if _, err := s.h.peers.AddSubscription(t.Context(), pretplate.Subscription{Kind: "prijave", AreaID: 16}); err != nil {
+	if _, err := s.h.pretplate().AddSubscription(t.Context(), pretplate.Subscription{Kind: "prijave", AreaID: 16}); err != nil {
 		t.Fatal(err)
 	}
 	obrasci := []string{`action="/pretplate/dodaj"`, "Nova pretplata"}

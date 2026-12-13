@@ -129,6 +129,24 @@ type Recorder struct {
 	// potpisnik potpisuje svaku verziju koju ovo računalo upiše; bez njega
 	// verzije idu bez potpisa
 	potpisnik atomic.Pointer[Potpisnik]
+	// ime je ime aplikacije u porukama „nadogradi …” (PostaviImeAplikacije)
+	ime atomic.Pointer[string]
+}
+
+// PostaviImeAplikacije zadaje ime aplikacije koje stoji u porukama o
+// nadogradnji („nadogradi goCOP prije uređivanja”). Poziva se pri
+// pokretanju; bez imena poruka kaže „nadogradi program”.
+func (r *Recorder) PostaviImeAplikacije(ime string) { r.ime.Store(&ime) }
+
+// ImeAplikacije je ime zadano s PostaviImeAplikacije, a bez njega „program”
+func (r *Recorder) ImeAplikacije() string {
+	if r == nil {
+		return "program"
+	}
+	if ime := r.ime.Load(); ime != nil && *ime != "" {
+		return *ime
+	}
+	return "program"
 }
 
 // PostaviPotpisnika zadaje kako se potpisuju verzije koje ovo računalo
@@ -265,7 +283,7 @@ func (r *Recorder) write(ctx context.Context, tx Execer, channel, entity, entity
 	}
 	shema := ShemaEntiteta(entity)
 	if prethodnaShema > shema {
-		return "", &NovijaShemaError{Entity: entity, EntityID: entityID, Shema: prethodnaShema, Lokalna: shema}
+		return "", &NovijaShemaError{Entity: entity, EntityID: entityID, Shema: prethodnaShema, Lokalna: shema, Program: r.ImeAplikacije()}
 	}
 	body = spojiNepoznata(entity, []byte(prethodna), body, payload)
 

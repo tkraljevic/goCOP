@@ -176,6 +176,29 @@ func TestPitajNajviseKoraka(t *testing.T) {
 	}
 }
 
+// Kad model ni u zadnjem krugu ne napiše odgovor, nego vrati samo pozive,
+// korisnik dobije objašnjenje umjesto greške, pozivi se ne izvode, a zapis
+// za učenje kaže da je odgovor bio prazan.
+func TestPitajZadnjiKrugSamoPozivi(t *testing.T) {
+	m := &lazniModel{}
+	r, k, zapis, _ := probniRazgovor(t, m)
+	h := &hvatacTijeka{}
+	r.PostaviZapisivac(h)
+	for range najviseKoraka + 1 {
+		m.odgovori = append(m.odgovori, Poruka{Role: "assistant", ToolCalls: []PozivAlat{poziv("x", "get_readings", `{}`)}})
+	}
+	odg, err := r.Pitaj(context.Background(), k, "Sve o svemu", nil)
+	if err != nil || odg.Tekst != odgovorBezSlaganja {
+		t.Fatalf("%+v, %v", odg, err)
+	}
+	if n := len(zapis.pozivi); n != najviseKoraka {
+		t.Errorf("izvedeno %d poziva, a treba %d", n, najviseKoraka)
+	}
+	if len(h.tijekovi) != 1 || h.tijekovi[0].Prekid != PrekidPrazno {
+		t.Errorf("zapis: %+v", h.tijekovi)
+	}
+}
+
 // Uputa i alati su isti bajt po bajt u svakom upitu, i od pitanja do
 // pitanja u različitim minutama: poslužitelj modela ponovno koristi već
 // pročitan početak. Sat je na početku pitanja.

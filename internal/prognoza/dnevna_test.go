@@ -522,9 +522,9 @@ func TestBezOborine(t *testing.T) {
 }
 
 // Težina satnog lanca na Dunavu: 1 u satu izdanja, 0,56 od 6. do 72. sata,
-// 0 od 96. sata; između čvorova pravocrtno.
+// 0,4 od 96. do 144. sata, a iza njega 0; između čvorova pravocrtno.
 func TestTezinaLanca(t *testing.T) {
-	for h, want := range map[int]float64{0: 1, 3: 0.78, 6: 0.56, 24: 0.56, 72: 0.56, 84: 0.28, 96: 0, 120: 0} {
+	for h, want := range map[int]float64{0: 1, 3: 0.78, 6: 0.56, 24: 0.56, 72: 0.56, 84: 0.48, 96: 0.4, 120: 0.4, 144: 0.4, 145: 0} {
 		if got := TezinaLanca(h); math.Abs(got-want) > 1e-9 {
 			t.Errorf("%d h: %g, želim %g", h, got, want)
 		}
