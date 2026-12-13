@@ -7,7 +7,6 @@ package peers
 
 import (
 	"errors"
-	"gocop/internal/pretplate"
 	"maps"
 	"strings"
 	"sync/atomic"
@@ -15,6 +14,7 @@ import (
 	"time"
 
 	"gocop/internal/ledger"
+	"gocop/internal/pretplate"
 	"gocop/internal/razmjena"
 )
 

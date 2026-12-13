@@ -30,7 +30,6 @@ import (
 	"crypto/ed25519"
 	"encoding/json"
 	"fmt"
-	"gocop/internal/pretplate"
 	"io"
 	"net"
 	"slices"
@@ -41,6 +40,7 @@ import (
 	"time"
 
 	"gocop/internal/ledger"
+	"gocop/internal/pretplate"
 	"gocop/internal/razmjena"
 	"gocop/internal/sadrzaj"
 )
