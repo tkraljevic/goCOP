@@ -83,7 +83,7 @@ func alatGetRain(iz IzvoriPrognoze) Alat {
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
 			`"issued_at":{"type":"string","description":"sat izdanja, YYYY-MM-DDTHH:MM (naše vrijeme); zadano zadnje; mijenja samo issue, card je uvijek sadašnja"},` +
-			`"basin":{"type":"string","description":"oznaka ili ime međusliva (npr. A ili Drava iznad Borla), ili rijeka Drava, Mura ili Dunav za sve njene međuslivove; zadano svi"}},` +
+			`"basin":{"type":"string","description":"oznaka ili ime međusliva (npr. A ili Drava iznad Borla); zadano svi"}},` +
 			`"additionalProperties":false}`),
 		Izvedi: iz.getRain,
 	}
