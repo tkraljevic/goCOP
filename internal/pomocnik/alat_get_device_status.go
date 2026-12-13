@@ -50,16 +50,21 @@ type Odbacene interface {
 
 // UredjajJa je odgovor alata get_device_status
 type UredjajJa struct {
-	Station        string        `json:"station"`
-	Code           string        `json:"code,omitempty"`
-	PeriodDays     int           `json:"period_days"`
-	Correction     *IspravakOdJa `json:"correction,omitempty"`
-	Calibration    *UmjerenjeJa  `json:"device_calibration,omitempty"`
-	ManualVsDevice ParoviJa      `json:"manual_vs_device"`
-	Fault          KvarJa        `json:"fault"`
-	Gaps           RupeJa        `json:"gaps"`
-	Rejected       OdbaceneJa    `json:"rejected"`
-	Note           string        `json:"note,omitempty"`
+	// DeviceState je sažeto stanje uređaja rečenicama, najvažnije prvo
+	DeviceState    []string       `json:"device_state"`
+	DeviceSending  bool           `json:"device_sending"`
+	SilentSince    *time.Time     `json:"silent_since,omitempty"`
+	LastManual     *ZadnjeRucnoJa `json:"last_manual,omitempty"`
+	Station        string         `json:"station"`
+	Code           string         `json:"code,omitempty"`
+	PeriodDays     int            `json:"period_days"`
+	Correction     *IspravakOdJa  `json:"correction,omitempty"`
+	Calibration    *UmjerenjeJa   `json:"device_calibration,omitempty"`
+	ManualVsDevice ParoviJa       `json:"manual_vs_device"`
+	Fault          KvarJa         `json:"fault"`
+	Gaps           RupeJa         `json:"gaps"`
+	Rejected       OdbaceneJa     `json:"rejected"`
+	Note           string         `json:"note,omitempty"`
 }
 
 // IspravakOdJa je ispravak telemetrije s trenutkom od kojeg vrijedi
@@ -70,6 +75,7 @@ type IspravakOdJa struct {
 	SinceAt           *time.Time `json:"since_at,omitempty"`
 	SinceBeforePeriod bool       `json:"since_before_period,omitempty"`
 	TooBig            bool       `json:"too_big_to_correct,omitempty"`
+	StatusText        string     `json:"status_text,omitempty"`
 }
 
 // ParoviJa su ručna očitanja s vrijednošću mjernog uređaja uz njih,
@@ -135,7 +141,8 @@ func alatGetDeviceStatus(iz IzvoriOcitanja) Alat {
 	return Alat{
 		Ime: "get_device_status",
 		Opis: "Zovi kad pitaju radi li mjerni uređaj na letvi kako treba: ispravak po ručnom očitanju i od kada vrijedi, " +
-			"razlika ručno − uređaj, kvar, rupe u preuzimanju i odbačene vrijednosti s razlogom. Sam vodostaj daje get_station.",
+			"razlika ručno − uređaj, kvar, rupe u preuzimanju i odbačene vrijednosti s razlogom. Sažetak je u device_state; " +
+			"fault je samo zaglavljena vrijednost, ne prestanak slanja. Sam vodostaj daje get_station.",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
 			`"station":{"type":"string","description":"šifra ili ime letve"},` +
@@ -176,6 +183,8 @@ func (iz IzvoriOcitanja) getDeviceStatus(ctx context.Context, _ Korisnik, ulaz j
 		Fault:          iz.kvarLetve(ctx, st.Code),
 		Rejected:       odbaceneJa(odbacene)}
 	out.Gaps = rupePreuzimanja(preuzeta, odbacene, out.Fault, sada)
+	statusIspravka(out.Correction)
+	out.stanjeUredjaja(rucna, preuzeta, odbacene, sada)
 	if len(preuzeta) == 0 {
 		out.Note = "Letva u ovom razdoblju nema preuzetih očitanja mjernog uređaja, pa nema ni rupa ni usporedbe s ručnim."
 	}

@@ -18,7 +18,7 @@ import (
 
 // otisakOvogIzdanja je otisak upute Letvice i svih alata pomoćnika u ovom
 // izdanju. Model (adapter) Letvice uči upravo na toj uputi i tim alatima.
-const otisakOvogIzdanja = "sha256:b317afb50568cccb41d5e29cc6f10f49cbaf40275e40cca4e63145a7c3a66516"
+const otisakOvogIzdanja = "sha256:18d0d23ebf3fd3b8a7e1df2e4677d1a4adc1f90b7fe74e6ad674e4168f736506"
 
 // Svaka izmjena upute (internal/pomocnik/uputa_letvice.md) ili popisa
 // alata (ime, opis, ulaz) mijenja otisak. Tada model (adapter) učen za
