@@ -3,12 +3,12 @@ package peers_test
 import (
 	"context"
 	"fmt"
-	"gocop/internal/pretplate"
 	"path/filepath"
 	"testing"
 	"time"
 
 	"gocop/internal/models"
+	"gocop/internal/pretplate"
 	"gocop/internal/repository"
 	"gocop/internal/sadrzaj"
 )

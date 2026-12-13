@@ -7,12 +7,12 @@ package peers_test
 
 import (
 	"context"
-	"gocop/internal/pretplate"
 	"path/filepath"
 	"testing"
 	"time"
 
 	"gocop/internal/ledger"
+	"gocop/internal/pretplate"
 	"gocop/internal/sadrzaj"
 )
 

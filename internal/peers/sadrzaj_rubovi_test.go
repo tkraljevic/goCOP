@@ -7,11 +7,11 @@ package peers
 import (
 	"database/sql"
 	"fmt"
-	"gocop/internal/pretplate"
 	"path/filepath"
 	"testing"
 	"time"
 
+	"gocop/internal/pretplate"
 	"gocop/internal/sadrzaj"
 
 	_ "modernc.org/sqlite"
