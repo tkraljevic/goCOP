@@ -165,4 +165,7 @@ func TestGranicaSDodatnimPoljima(t *testing.T) {
 	if strings.Join(imena, ",") != "karta,zadnje" || len(g.tailscale) != 1 {
 		t.Errorf("dodatna polja granice: %v, tailscale %v", imena, g.tailscale)
 	}
+	if b, err := json.Marshal(frontierMsg{Wants: &Wants{Rules: json.RawMessage(`{`)}}); err == nil {
+		t.Errorf("granica s neispravnim pravilima: %s", b)
+	}
 }

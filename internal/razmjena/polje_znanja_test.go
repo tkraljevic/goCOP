@@ -60,11 +60,13 @@ func TestZnanjeSDodatnimPoljima(t *testing.T) {
 	if b, err := json.Marshal(Znanje{}); err != nil || string(b) != `{}` {
 		t.Errorf("prazno znanje: %s (%v)", b, err)
 	}
-	if _, err := UzPolja([]byte(`null`), z.Dodatno); err == nil {
-		t.Error("polja su dodana u null")
+	for _, v := range []any{nil, []int{1}, make(chan int)} {
+		if b, err := ZapisSPoljima(v, z.Dodatno); err == nil {
+			t.Errorf("polja su dodana u %T: %s", v, b)
+		}
 	}
-	if _, err := UzPolja([]byte(`[`), z.Dodatno); err == nil {
-		t.Error("polja su dodana u neispravan JSON")
+	if b, err := uzPolja([]byte(` { } `), z.Dodatno[7:]); err != nil || string(b) != `{ "broj":3}` {
+		t.Errorf("prazan objekt s razmacima: %s (%v)", b, err)
 	}
 }
 

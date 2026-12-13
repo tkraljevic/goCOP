@@ -52,13 +52,9 @@ func ProvjeriImePolja(ime string, zauzeti ...string) error {
 type znanjeBezMetoda Znanje
 
 // MarshalJSON zapiše polja koja zna biblioteka kao i prije, a iza njih
-// dodatna polja (UzPolja)
+// dodatna polja (ZapisSPoljima)
 func (z Znanje) MarshalJSON() ([]byte, error) {
-	b, err := json.Marshal(znanjeBezMetoda(z))
-	if err != nil {
-		return nil, err
-	}
-	return UzPolja(b, z.Dodatno)
+	return ZapisSPoljima(znanjeBezMetoda(z), z.Dodatno)
 }
 
 // DodatnaPolja su ključevi JSON objekta objekt koje biblioteka ne zna i
@@ -81,42 +77,54 @@ func DodatnaPolja(objekt []byte, zauzeti ...string) []PoljeZnanja {
 	return out
 }
 
-// UzPolja doda polja na kraj JSON objekta objekt, redom. Polje bez imena,
+// ZapisSPoljima zapiše v kao json.Marshal, a na kraj objekta doda polja,
+// redom (uzPolja). v mora dati JSON objekt.
+func ZapisSPoljima(v any, polja []PoljeZnanja) ([]byte, error) {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return nil, err
+	}
+	return uzPolja(b, polja)
+}
+
+// uzPolja doda polja na kraj JSON objekta objekt, redom. Polje bez imena,
 // bez vrijednosti, s vrijednošću null ili neispravnim JSON-om izostaje,
 // kao i polje čiji ključ objekt već ima. Vrijednost se zapiše kao što Go
-// piše json.RawMessage u strukturi (sažeto, <, > i & kao <...), pa
+// piše json.RawMessage u strukturi (sažeto, <, > i & kao \u003c...), pa
 // polje zapisano ovako i polje strukture daju iste bajtove.
-func UzPolja(objekt []byte, polja []PoljeZnanja) ([]byte, error) {
+func uzPolja(objekt []byte, polja []PoljeZnanja) ([]byte, error) {
 	if len(polja) == 0 {
 		return objekt, nil
 	}
 	var ima map[string]json.RawMessage
-	if err := json.Unmarshal(objekt, &ima); err != nil {
-		return nil, err
+	if err := json.Unmarshal(objekt, &ima); err != nil || ima == nil {
+		return nil, errors.Join(errors.New("polja znanja idu samo u JSON objekt"), err)
 	}
-	if ima == nil {
-		return nil, errors.New("polja znanja idu samo u JSON objekt")
-	}
-	out := bytes.TrimSuffix(bytes.TrimSpace(objekt), []byte("}"))
-	out = slices.Clip(out)
-	prazan := len(ima) == 0
+	out := slices.Clip(bytes.TrimSuffix(bytes.TrimSpace(objekt), []byte("}")))
 	for _, p := range polja {
-		if _, vec := ima[p.Ime]; vec || p.Ime == "" || !json.Valid(p.Vrijednost) || string(bytes.TrimSpace(p.Vrijednost)) == "null" {
+		par, ok := parPolja(ima, p)
+		if !ok {
 			continue
 		}
-		k, err := json.Marshal(p.Ime)
-		if err != nil {
-			return nil, err
-		}
-		v, err := json.Marshal(p.Vrijednost)
-		if err != nil {
-			return nil, err
-		}
-		if !prazan {
+		if len(ima) > 0 {
 			out = append(out, ',')
 		}
-		out = append(append(append(out, k...), ':'), v...)
-		ima[p.Ime], prazan = v, false
+		out = append(out, par...)
+		ima[p.Ime] = nil
 	}
 	return append(out, '}'), nil
+}
+
+// parPolja je polje zapisano kao "ime":vrijednost, a false kad izostaje:
+// bez imena, s ključem koji objekt već ima, bez vrijednosti, null ili
+// neispravan JSON
+func parPolja(ima map[string]json.RawMessage, p PoljeZnanja) ([]byte, bool) {
+	if _, vec := ima[p.Ime]; vec || p.Ime == "" {
+		return nil, false
+	}
+	b, err := json.Marshal(map[string]json.RawMessage{p.Ime: p.Vrijednost})
+	if err != nil || bytes.HasSuffix(b, []byte(":null}")) {
+		return nil, false
+	}
+	return b[1 : len(b)-1], true
 }

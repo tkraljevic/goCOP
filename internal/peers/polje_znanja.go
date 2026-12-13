@@ -3,7 +3,7 @@ package peers
 // Polja znanja aplikacije (PrijaviPoljeZnanja): aplikacija javlja drugima
 // nešto o sebi samo za prikaz, npr. stanje svoje karte, a razmjena polje
 // ne tumači. Polje ide u granicu i u pozdrav WEB synca iza polja koja zna
-// biblioteka (razmjena.UzPolja). Ne mijenja razgovor ni ono što se šalje
+// biblioteka (razmjena.ZapisSPoljima). Ne mijenja razgovor ni ono što se šalje
 // ili prima, pa ne treba oznaku; stariji program ga zanemari. Tuđe polje
 // razmjena pamti samo kad shema aplikacije ima istoimeni stupac u
 // peer_sync, a stranica ga dobije u stanju razmjene pod istim ključem
@@ -62,11 +62,8 @@ type poljeZnanja struct {
 // slova, znamenki i '-' i nije ključ biblioteke ni granice
 // (razmjena.ProvjeriImePolja).
 func (s *Service) PrijaviPoljeZnanja(p PrijavaPoljaZnanja) error {
-	if err := razmjena.ProvjeriImePolja(p.Ime, kljuceviGranice...); err != nil {
+	if err := provjeriPrijavuPolja(p); err != nil {
 		return err
-	}
-	if p.Daj == nil || p.Ocisti == nil {
-		return fmt.Errorf("%w: polje %s nema Daj ili Ocisti", razmjena.ErrNeispravnoPolje, p.Ime)
 	}
 	var stupac int
 	if err := s.db.QueryRowContext(context.Background(), `SELECT count(*) FROM pragma_table_info('peer_sync') WHERE name = ?`, p.Ime).Scan(&stupac); err != nil {
@@ -74,11 +71,7 @@ func (s *Service) PrijaviPoljeZnanja(p PrijavaPoljaZnanja) error {
 	}
 	s.poljaMu.Lock()
 	defer s.poljaMu.Unlock()
-	stara := s.polja.Load()
-	var polja []poljeZnanja
-	if stara != nil {
-		polja = *stara
-	}
+	polja := s.poljaZnanja()
 	switch {
 	case slices.ContainsFunc(polja, func(q poljeZnanja) bool { return q.Ime == p.Ime }):
 		return fmt.Errorf("%w: %s", ErrPoljePrijavljeno, p.Ime)
@@ -87,6 +80,18 @@ func (s *Service) PrijaviPoljeZnanja(p PrijavaPoljaZnanja) error {
 	}
 	nova := append(slices.Clip(polja), poljeZnanja{PrijavaPoljaZnanja: p, stupac: stupac > 0})
 	s.polja.Store(&nova)
+	return nil
+}
+
+// provjeriPrijavuPolja: ime po pravilu razmjene, bez ključeva granice, i
+// obje funkcije
+func provjeriPrijavuPolja(p PrijavaPoljaZnanja) error {
+	if err := razmjena.ProvjeriImePolja(p.Ime, kljuceviGranice...); err != nil {
+		return err
+	}
+	if p.Daj == nil || p.Ocisti == nil {
+		return fmt.Errorf("%w: polje %s nema Daj ili Ocisti", razmjena.ErrNeispravnoPolje, p.Ime)
+	}
 	return nil
 }
 
@@ -160,11 +165,8 @@ type glavaGranice struct {
 // granica bi bila samo znanje.
 func (m frontierMsg) MarshalJSON() ([]byte, error) {
 	glava, err := json.Marshal(glavaGranice{Frontier: m.Frontier, Wants: m.Wants, Program: m.Program, Gradnja: m.Gradnja})
-	if err != nil {
-		return nil, err
-	}
-	znanje, err := json.Marshal(m.Znanje)
-	if err != nil {
+	znanje, errZnanja := json.Marshal(m.Znanje)
+	if err := errors.Join(err, errZnanja); err != nil {
 		return nil, err
 	}
 	if string(znanje) == "{}" {
@@ -234,9 +236,5 @@ type stanjeBezMetoda SyncState
 // MarshalJSON zapiše stanje razmjene, a iza svih ključeva polja znanja
 // aplikacije koja je drugi čvor javio (Dodatno), pod njihovim imenima
 func (st SyncState) MarshalJSON() ([]byte, error) {
-	b, err := json.Marshal(stanjeBezMetoda(st))
-	if err != nil {
-		return nil, err
-	}
-	return razmjena.UzPolja(b, st.Dodatno)
+	return razmjena.ZapisSPoljima(stanjeBezMetoda(st), st.Dodatno)
 }
