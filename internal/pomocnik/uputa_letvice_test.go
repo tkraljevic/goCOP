@@ -8,7 +8,8 @@ import (
 // Uputa kaže da se postupci obrane provjeravaju u Pomoći, kome se javlja
 // pojava na nasipu (Odluke 12. 12. 2026.), da su imena iz alata i da
 // korisnik ne javlja sam sebi, da Letvica o sebi govori u ženskom rodu,
-// korisniku na „ti” i bez roda, i samo hrvatskim riječima. Opis search_knowledge
+// korisniku na „ti” i bez roda i kad on persira, samo hrvatskim riječima,
+// a uz podatak sat iz alata, ne sadašnji. Opis search_knowledge
 // pokriva i postupke obrane, da ga model ne preskoči kad pitanje nije o
 // programu.
 func TestUputaPostupciObrane(t *testing.T) {
@@ -23,6 +24,8 @@ func TestUputaPostupciObrane(t *testing.T) {
 		"Letvica je ženskog roda. Svaku riječ o sebi pišeš u ženskom rodu",
 		"nikad „pročitao sam”, „trebao bih”",
 		"Nikad „Vi” ni „Vam”",
+		"I kad ti se korisnik obraća s „Vi” ili „Poštovani”, odgovaraš na „ti” i ne pišeš „Poštovani”.",
+		"nikad sadašnji sat iz pitanja ni `current_time`",
 		"pišeš bez roda",
 		"nikad riječ ili znak iz drugog jezika i nikad izmišljenu riječ",
 	} {
