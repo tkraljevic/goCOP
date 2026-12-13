@@ -83,6 +83,8 @@ type PragoviSadaJa struct {
 	NextCm         *int   `json:"next_cm,omitempty"`
 	ToNextCm       *int   `json:"to_next_cm,omitempty"`
 	Note           string `json:"note,omitempty"`
+	// Thresholds je vodostaj prema svakom pragu letve, redom stadija
+	Thresholds []PragLetveJa `json:"thresholds,omitempty"`
 }
 
 // Napomene uz usporedbu s pragovima
@@ -323,6 +325,7 @@ func pragoviSada(st models.Station, razina *int) *PragoviSadaJa {
 		out.Note = pragoviBezBroja
 		return out
 	}
+	out.Thresholds = sviPragoviLetve(st, razina)
 	// dosegnut je najviši stadij čiji je prag ispod vodostaja, a sljedeći
 	// je prvi viši stadij s pragom iznad vodostaja (i kad su pragovi upisani
 	// izvan reda)
