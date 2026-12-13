@@ -4,9 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"gocop/internal/pretplate"
 	"strings"
 	"testing"
+
+	"gocop/internal/pretplate"
 )
 
 // probnePretplate su pravila aplikacije drukčijeg oblika od goCOP-ovih:

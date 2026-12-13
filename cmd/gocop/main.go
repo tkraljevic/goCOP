@@ -137,6 +137,9 @@ type zastavice struct {
 	podPostavom      bool
 	pripremi         bool
 	noviKljucCvora   bool
+	otisakLetvice    bool
+	korisnik         string
+	vrijeme          string
 	zadane           map[string]bool
 }
 
@@ -179,6 +182,9 @@ func procitajZastavice(args []string) (zastavice, error) {
 	fs.BoolVar(&z.ispisiIzdanje, "version", false, "Ispiši izdanje (\"goCOP 0.0.x-alfa\") i završi")
 	fs.BoolVar(&z.podPostavom, "upravitelj", false, "Program pod Postavom: uredno se gasi kad mu se zatvori standardni ulaz")
 	fs.BoolVar(&z.pripremi, "pripremi", false, "Zapiši gocop.toml uz bazu s imenom računala (-node) prije prvog pokretanja i završi; postojeće ime se ne mijenja")
+	fs.BoolVar(&z.otisakLetvice, "otisak-letvice", false, "Za učenje modela (adaptera) Letvice: ispiši uputu, alate i otisak ovog izdanja (JSON) i završi; uz -db i -korisnik ono što Letvica šalje tom korisniku (baza samo za čitanje). -db samo na izmišljenoj bazi ili probnoj kopiji s probnim računima, nikad na bazi instalacije ni na kućnom serveru")
+	fs.StringVar(&z.korisnik, "korisnik", "", "Uz -otisak-letvice: korisničko ime čije alate ispisati")
+	fs.StringVar(&z.vrijeme, "vrijeme", "", "Uz -otisak-letvice i -korisnik: trenutak u uputi (RFC 3339), prazno je sada")
 	fs.BoolVar(&z.noviKljucCvora, peers.ZastavicaNovogKljuca, false, "Postojećoj bazi bez ključa računala (node-key) izričito dopusti novi ključ, dakle novi identitet u mreži; samo za jedno pokretanje")
 	if err := fs.Parse(args); err != nil {
 		return z, err
@@ -507,6 +513,23 @@ func main() {
 	os.Exit(kod)
 }
 
+// samoIspis: naredbe koje samo ispišu i završe, bez postavki čvora; ok je
+// false kad nije zadana nijedna
+func samoIspis(z zastavice, izlaz io.Writer) (int, bool) {
+	switch {
+	case z.ispisiIzdanje:
+		// Ugovor s Postavom (docs/postava.md): Postava ovim
+		// provjerava preuzetu datoteku prije zamjene, pa redak ostaje točno
+		// ovakav i ništa se prije njega ne ispisuje.
+		_, _ = fmt.Fprintln(izlaz, redakIzdanja()) // standardni izlaz: greška ispisa nema kamo
+		return 0, true
+	case z.otisakLetvice:
+		// baza samo za čitanje
+		return otisakLetvice(z.db, z.korisnik, z.vrijeme, izlaz), true
+	}
+	return 0, false
+}
+
 // run je cijeli život programa: zastavice, postavke, jednokratni načini rada
 // (izdanje, priprema, oporavak lozinke, uvozi) ili čvor dok ctx traje (ili
 // dok Postava ne zatvori ulaz). Vraća izlazni kod.
@@ -518,12 +541,8 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	if err != nil {
 		return 2
 	}
-	if z.ispisiIzdanje {
-		// Ugovor s Postavom (docs/postava.md): Postava ovim
-		// provjerava preuzetu datoteku prije zamjene, pa redak ostaje točno
-		// ovakav i ništa se prije njega ne ispisuje.
-		fmt.Println(redakIzdanja())
-		return 0
+	if izlaz, ok := samoIspis(z, os.Stdout); ok {
+		return izlaz
 	}
 	log.Printf("goCOP %s", punaVerzija())
 	mjerilo := novoMjeriloPokretanja(time.Now, log.Printf)

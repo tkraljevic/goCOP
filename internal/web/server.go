@@ -2178,8 +2178,6 @@ func (s *Server) SetKarta(plocice, zasluge string, najviseZ int) {
 	s.karta = KartaPostavke{Plocice: plocice, Zasluge: zasluge, NajviseZ: najviseZ}
 }
 
-// SetArhiva daje poslužitelju hidrološku arhivu. Arhiva je zasebna datoteka i
-// smije je ne biti: čvor koji je nije preuzeo radi bez povijesti, ne pada.
 // SetPretplate daje stranici Pretplate pravila računala, iste koje pita
 // razmjena
 func (s *Server) SetPretplate(t *pretplate.Tablica) { s.pretplate = t }
@@ -2304,6 +2302,8 @@ func (s *Server) SetZid(z *service.ZidService) { s.zidService = z }
 // SetSnimacPotrosnje daje stranici Potrošnja resursa snimanje po poslovima
 func (s *Server) SetSnimacPotrosnje(sn *potrosnja.Snimac) { s.snimacPotrosnje = sn }
 
+// SetArhiva daje poslužitelju hidrološku arhivu. Arhiva je zasebna datoteka i
+// smije je ne biti: čvor koji je nije preuzeo radi bez povijesti, ne pada.
 func (s *Server) SetArhiva(a *repository.ArhivaRepository) {
 	s.zamijeniArhivu(a)
 }
