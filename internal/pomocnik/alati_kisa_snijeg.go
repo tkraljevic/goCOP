@@ -228,30 +228,62 @@ func odgovorKise(k KisaSlivova, sad time.Time) OdgovorKise {
 	return out
 }
 
-// samoSliv ostavlja samo međusliv zadan oznakom ili imenom
+// medjuslivoviRijeke su oznake međuslivova po rijeci, da se kiša može
+// tražiti i imenom rijeke: Drava s Murom je A–G, Mura sama B, a Dunav H–O
+// (kao slivovi letvi u prognoza.dnevniCiljevi)
+var medjuslivoviRijeke = map[string][]string{
+	"drava": {"A", "B", "C", "D", "E", "F", "G"},
+	"mura":  {"B"},
+	"dunav": {"H", "I", "J", "K", "L", "M", "N", "O"},
+}
+
+// samoSliv ostavlja samo međusliv zadan oznakom ili imenom, ili sve
+// međuslivove rijeke zadane imenom
 func samoSliv(k KisaSlivova, sliv string) (KisaSlivova, error) {
+	rijeke := medjuslivoviRijeke[strings.ToLower(strings.TrimSpace(sliv))]
 	isti := func(oznaka, naziv string) bool {
-		return strings.EqualFold(oznaka, sliv) || strings.EqualFold(naziv, sliv)
+		return strings.EqualFold(oznaka, sliv) || strings.EqualFold(naziv, sliv) || slices.Contains(rijeke, oznaka)
 	}
 	izdanja := slices.DeleteFunc(slices.Clone(k.Izdanja), func(s KisaIzdanjaSliva) bool { return !isti(s.Sliv, s.Naziv) })
 	kartica := slices.DeleteFunc(slices.Clone(k.Kartica), func(s KisaKartice) bool { return !isti(s.Sliv, s.Naziv) })
 	if len(izdanja) == 0 && len(kartica) == 0 {
-		switch {
-		case k.Greska != "":
-			// kiša se nije dala pročitati: to je kvar, ne prazan podatak
-			return k, fmt.Errorf("kiša po međuslivovima: %s", k.Greska)
-		case len(k.Kartica) == 0:
-			return k, NemaPodataka("Kiše po međuslivovima sad nema: na ovom računalu još nema prognoze kiše.")
-		}
-		var imena []string
-		for _, s := range k.Kartica {
-			imena = append(imena, s.Sliv+" "+s.Naziv)
-		}
-		return k, upita("Međusliva „%s” nema. Međuslivovi su: %s. Pozovi ponovno s oznakom ili imenom jednoga od njih.",
-			sliv, strings.Join(imena, ", "))
+		return k, nemaSliva(k, sliv)
 	}
 	k.Izdanja, k.Kartica = izdanja, kartica
 	return k, nil
+}
+
+// nemaSliva je greška kad zadanog međusliva nema. Kad međuslivova ima,
+// model dobije njihov popis, i kad kartica Jače oborine ima kvar; kvar
+// računala je samo kad se kiša nije dala pročitati nikako.
+func nemaSliva(k KisaSlivova, sliv string) error {
+	imena := imenaSlivova(k)
+	switch {
+	case len(imena) > 0:
+		return upita("Međusliva „%s” nema. Međuslivovi su: %s. Za cijelu rijeku zadaj Drava, Mura ili Dunav. "+
+			"Pozovi ponovno s oznakom ili imenom jednoga od njih.", sliv, strings.Join(imena, ", "))
+	case k.Greska != "":
+		return fmt.Errorf("kiša po međuslivovima: %s", k.Greska)
+	}
+	return NemaPodataka("Kiše po međuslivovima sad nema: na ovom računalu još nema prognoze kiše.")
+}
+
+// imenaSlivova su oznaka i ime svakog međusliva kartice i izdanja, jednom,
+// redom kojim prvi put dođu
+func imenaSlivova(k KisaSlivova) []string {
+	var imena []string
+	dodaj := func(oznaka, naziv string) {
+		if ime := strings.TrimSpace(oznaka + " " + naziv); !slices.Contains(imena, ime) {
+			imena = append(imena, ime)
+		}
+	}
+	for _, s := range k.Kartica {
+		dodaj(s.Sliv, s.Naziv)
+	}
+	for _, s := range k.Izdanja {
+		dodaj(s.Sliv, s.Naziv)
+	}
+	return imena
 }
 
 // bezKisePoDanima skida kišu po danima kad odgovor svih međuslivova ne stane

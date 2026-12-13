@@ -8,13 +8,13 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"gocop/internal/pretplate"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"gocop/internal/ledger"
+	"gocop/internal/pretplate"
 	"gocop/internal/sadrzaj"
 )
 

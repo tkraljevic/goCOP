@@ -2,11 +2,11 @@ package peers_test
 
 import (
 	"context"
-	"gocop/internal/pretplate"
 	"testing"
 	"time"
 
 	"gocop/internal/models"
+	"gocop/internal/pretplate"
 	"gocop/internal/repository"
 )
 

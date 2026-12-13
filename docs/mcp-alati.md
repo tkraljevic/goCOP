@@ -336,7 +336,9 @@ Kiša po slivovima: koliko je palo, koliko se očekuje i upozorenje Jače
 oborine.
 
 - **Tko ga dobiva:** tko ima Očitanja.
-- **Što mu se zadaje:** sliv (`basin`, zadano svi); izdanje (`issued_at`).
+- **Što mu se zadaje:** međusliv (`basin`: oznaka ili ime, ili rijeka
+  Drava, Mura ili Dunav za sve njene međuslivove; zadano svi); izdanje
+  (`issued_at`).
 - **Što vraća:** kišu za zadnja 24 i 72 sata, zadnjih 7 dana i iduća 48
   sati, i letve nizvodno koje bi mogle porasti.
 - **Primjer:** „Koliko je kiše palo iznad Borla zadnja tri dana?”

@@ -13,13 +13,13 @@ import (
 	"crypto/ed25519"
 	"encoding/json"
 	"fmt"
-	"gocop/internal/pretplate"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"gocop/internal/ledger"
+	"gocop/internal/pretplate"
 	"gocop/internal/razmjena"
 )
 

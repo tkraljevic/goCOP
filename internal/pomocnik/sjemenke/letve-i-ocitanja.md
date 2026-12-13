@@ -81,6 +81,10 @@ drugim oblikom istog imena.
 - `highest_flow` i `lowest_flow` su najveći i najmanji izmjereni protok,
   svaki sa svojim danom i razdobljem niza protoka (`period`). Najveći
   protok i najviši vodostaj ne moraju biti istog dana.
+- `highest_reconstructed` i `lowest_reconstructed` (i `_flow_` za protok)
+  su krajnosti dijela niza preračunatog sa susjedne letve (`from_station`)
+  ili iz krivulje, s razdobljem preračuna. Nisu izmjerene na toj letvi:
+  navedi ih uz napomenu iz `note` i nikad ih ne zovi najvišim izmjerenim.
 - `extremes_note` kaže kad krajnosti na ovom računalu nisu poznate, ili
   koliko je očitanja izostavljeno kao kvar mjernog uređaja.
 

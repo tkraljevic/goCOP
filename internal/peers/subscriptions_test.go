@@ -2,11 +2,11 @@ package peers_test
 
 import (
 	"context"
-	"gocop/internal/pretplate"
 	"testing"
 	"time"
 
 	"gocop/internal/ledger"
+	"gocop/internal/pretplate"
 )
 
 // Laptop koji prati samo BP 1 dobiva zajedničke zapise i BP 1, ne i

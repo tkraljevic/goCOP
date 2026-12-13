@@ -12,7 +12,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"gocop/internal/pretplate"
 	"os"
 	"path/filepath"
 	"strings"
@@ -21,6 +20,7 @@ import (
 
 	"gocop/internal/db"
 	"gocop/internal/ledger"
+	"gocop/internal/pretplate"
 	"gocop/internal/razmjena"
 )
 

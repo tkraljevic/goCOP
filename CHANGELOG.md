@@ -4,6 +4,51 @@ Verzije prate [shemu iz administratorskih uputa](docs/INSTALACIJA.md#8-verzije):
 `0.y.x` od `0.1.0` (`v0.1.0-beta`), stabilno `z.y.x` od `1.0.0` (`v1.0.0`).
 Alfa traje dok se ne zaokruže funkcionalnosti koje program treba imati.
 
+## 0.0.86-alfa — 13. 12. 2026.
+
+Prognoza Dunava bolje prati val iz Austrije, a od Mohácsa do Iloka satni
+lanac pomaže i 4., 5. i 6. dan, pa vrh vala stiže bliže stvarnom vremenu.
+Razmjena je iznutra preuređena, a s 0.0.85-alfa radi kao i dosad. Baza
+se ne mijenja. Prvo se nadograđuje računalo koje izdaje prognozu, a na
+njemu se nakon nadogradnje jednom pokrene „Pripremi model” (Prognoze →
+Postavke). Dok druga računala nisu na 0.0.86-alfa, ona 5. i 6. dan
+na Dunavu pokazuju samo dnevni model.
+
+- **Dunav od Mohácsa do Iloka.** Satni lanac dosad je nestajao do 96.
+  sata, pa je od 4. dana na zaslonu bio samo dnevni model. Sad se satni
+  lanac i dnevni model miješaju do 144. sata. Na jutarnjim izdanjima od
+  2000. do 2026. greška 5. i 6. dana manja je za 1–3 cm, a vrh velikog
+  vala stiže 7–11 sati točnije. Na Vukovaru i Iloku vrh velikog vala zna
+  izaći previsok, u prosjeku 13–15 cm. Uzdužni profil iza 96. sata više
+  nema grba.
+- **Komárom i Budimpešta.** Wildungsmauer, vrh satnog lanca, dosad je
+  držao zadnje mjerenje. Sad prognozu dobiva iz dnevnog modela s kišom i
+  snijegom nad gornjim Dunavom, Innom, Traunom i Ennsom, pa Komárom i
+  Budimpešta manje kasne za porastom iz Austrije. Budimpešta se pokazuje
+  do 144. sata. Kad prognoze kiše nema, vrh drži zadnje mjerenje kao
+  prije, a napomena uz izdanje to kaže.
+- **Tekst o prognozi.** Stranica Prognoze, Pomoć i izvoz u Excel sad
+  kažu da kod velikog vala voda od trećeg dana češće izađe iznad raspona
+  nego ispod, i zašto se tuđe prognoze razlikuju od naše.
+- **Ranija prognoza.** Na Prognoze → Postavke → Ranija prognoza opet se
+  pojavljuje gumb „Čuvaj cijeli dan”. Nije ga bilo od 0.0.76.
+- **Letve u razmjeni.** Na računalu koje je ponovno pokrenuto razmjena
+  je katkad javljala neprimijenjene verzije jer je padala na šifri letve,
+  pa izmjene te letve, njezina očitanja i dionice nisu stizali. Sad nova
+  letva odmah dobiva stalnu oznaku. Očitanja obrisane letve koja se
+  vratila pod novom oznakom pokretanjem programa prelaze na nju.
+- **Pomoćnik (MCP).** Kad podatka nema, na primjer kiše za nepostojeći
+  međusliv, alat to kaže i nabroji što postoji, umjesto da javi kvar
+  računala. Kiša se može tražiti i imenom rijeke: Drava, Mura ili Dunav.
+  Sat izdanja prognoze stoji u prognozi, ne u stanju računala.
+- **Razmjena iznutra.** Poruke razmjene na ploči, u uparivanju i u
+  e-pošti sad piše goCOP, a pretplate, pravilo čuvanja očitanja, uloge
+  računala i kartu u znanju razmjena dobiva od programa. Poruke koje
+  idu između računala ostale su iste, bajt po bajt.
+- **Letvica.** Program zna pitati jezični model alatima za čitanje, s
+  pravima korisnika i bez ijednog alata za upis. Na stranicama se još ne
+  vidi.
+
 ## 0.0.85-alfa — 11. 12. 2026.
 
 Dnevni model prognoze može učiti i iz duljeg porasta uzvodnih letvi, pa
