@@ -6,8 +6,9 @@ import (
 )
 
 // Uputa kaže da se postupci obrane provjeravaju u Pomoći, kome se javlja
-// pojava na nasipu (Odluke 12. 12. 2026.), da su imena iz alata, da Letvica
-// govori u ženskom rodu i samo hrvatskim riječima. Opis search_knowledge
+// pojava na nasipu (Odluke 12. 12. 2026.), da su imena iz alata i da
+// korisnik ne javlja sam sebi, da Letvica o sebi govori u ženskom rodu,
+// korisniku na „ti” i bez roda, i samo hrvatskim riječima. Opis search_knowledge
 // pokriva i postupke obrane, da ga model ne preskoči kad pitanje nije o
 // programu.
 func TestUputaPostupciObrane(t *testing.T) {
@@ -16,9 +17,13 @@ func TestUputaPostupciObrane(t *testing.T) {
 		"o postupku ili pojmu obrane od poplava",
 		"prvo pozovi `search_knowledge`. Postupak ne opisuj iz sjećanja.",
 		"javlja voditelju COP-a i rukovoditelju dionice, a kad je nešto ozbiljno, i rukovoditelju branjenog područja",
-		"zadužene na njoj iz `get_section`",
+		"Prije odgovora pozovi `whoami` za dionicu korisnika, a zatim `get_section`",
+		"Ako je korisnik i sam na tom popisu, sebi ne javlja",
 		"imenom iz alata, nikad iz sjećanja",
-		"Letvica je ženskog roda",
+		"Letvica je ženskog roda. Svaku riječ o sebi pišeš u ženskom rodu",
+		"nikad „pročitao sam”, „trebao bih”",
+		"Nikad „Vi” ni „Vam”",
+		"pišeš bez roda",
 		"nikad riječ ili znak iz drugog jezika i nikad izmišljenu riječ",
 	} {
 		if !strings.Contains(uputa, mora) {
