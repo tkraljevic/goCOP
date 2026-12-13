@@ -178,3 +178,69 @@ func TestRazdobljeDaniIDatum(t *testing.T) {
 		t.Errorf("datumHR bez datuma: %q", g)
 	}
 }
+
+// Niz s preračunatim dijelom: najviši i najniži ostaju izmjereni, s
+// razdobljem izmjerenog, a preračunate krajnosti idu u zasebna polja s
+// letvom s koje su preračunate i napomenom. Letva bez preračuna tih polja
+// nema. Letve i brojevi su izmišljeni.
+func TestGetStationPreracunato(t *testing.T) {
+	o := novaOkolinaOcitanja(t)
+	kr := &lazneKrajnosti{krajnosti: map[string]KrajnostiLetve{
+		"p-ravnica": {
+			Najvisi: &KrajnostVodostaja{Cm: 612, Dan: "2013-06-14", Izvor: "proba", Odakle: "arhiva"},
+			Najnizi: &KrajnostVodostaja{Cm: -42, Dan: "2003-08-20", Izvor: "proba", Odakle: "arhiva"},
+			NizOd:   "2001-01-01", NizDo: "2026-03-01",
+			PreracunVodostaja: &PreracunNiza{Od: "1901-01-01", Do: "2000-12-31",
+				Najvisi: &KrajnostPreracuna{Vrijednost: 655.4, Dan: "1965-06-20", Izvor: "preracun-p-brdo"},
+				Najnizi: &KrajnostPreracuna{Vrijednost: -80, Dan: "1947-10-01", Izvor: "preracun-mohacs-izvan"}},
+			PreracunProtoka: &PreracunNiza{Od: "1950-01-01", Do: "2000-12-31",
+				Najvisi: &KrajnostPreracuna{Vrijednost: 1876.2, Dan: "1965-06-21", Izvor: "preracun-hq"},
+				Najnizi: &KrajnostPreracuna{Vrijednost: 2.345, Dan: "1947-10-02", Izvor: "preracun-hq-izvan"}}},
+	}}
+	s := o.servisSKrajnostima(t, kr)
+	k := izmisljeni("aanic", vodocuvar())
+
+	l := pozovi[LetvaJa](t, s, k, "get_station", `{"station":"p-ravnica"}`)
+	if l.Highest == nil || l.Highest.LevelCm != 612 || l.Highest.Period != "u nizu od 1. 1. 2001. do 10. 3. 2026." {
+		t.Errorf("najviši izmjereni %+v", l.Highest)
+	}
+	vodostaj := "preračunato od 1. 1. 1901. do 31. 12. 2000."
+	if l.HighestReconstructed == nil || *l.HighestReconstructed != (PreracunVodostajaJa{LevelCm: 655,
+		PreracunJa: PreracunJa{Date: "1965-06-20", FromStation: "Brdo", Period: vodostaj, Note: napomenaSaSusjedne}}) {
+		t.Errorf("najviši preračunati %+v", l.HighestReconstructed)
+	}
+	if l.LowestReconstructed == nil || *l.LowestReconstructed != (PreracunVodostajaJa{LevelCm: -80,
+		PreracunJa: PreracunJa{Date: "1947-10-01", FromStation: "Mohacs", Period: vodostaj, Note: napomenaSaSusjedne + napomenaIzvanOdnosa}}) {
+		t.Errorf("najniži preračunati %+v", l.LowestReconstructed)
+	}
+	protok := "preračunato od 1. 1. 1950. do 31. 12. 2000."
+	if l.HighestFlowReconstructed == nil || *l.HighestFlowReconstructed != (PreracunProtokaJa{FlowM3s: 1876,
+		PreracunJa: PreracunJa{Date: "1965-06-21", Period: protok, Note: napomenaIzKrivulje}}) ||
+		l.LowestFlowReconstructed == nil || l.LowestFlowReconstructed.FlowM3s != 2.35 ||
+		l.LowestFlowReconstructed.Note != napomenaIzKrivulje+napomenaIzvanKrivulj || l.LowestFlowReconstructed.FromStation != "" {
+		t.Errorf("protoci preračunati %+v %+v", l.HighestFlowReconstructed, l.LowestFlowReconstructed)
+	}
+
+	// preračun bez najnižeg (akumulacija, elektrana): samo najviši
+	jedan := &KrajnostPreracuna{Vrijednost: 12.5, Dan: "1980-04-01", Izvor: "preracun-p-brdo"}
+	kr.krajnosti["p-ravnica"] = KrajnostiLetve{NizOd: "2001-01-01", NizDo: "2026-03-01",
+		PreracunVodostaja: &PreracunNiza{Od: "1980-01-01", Do: "2000-12-31", Najvisi: jedan},
+		PreracunProtoka:   &PreracunNiza{Od: "1980-01-01", Do: "2000-12-31", Najvisi: jedan}}
+	akumulacija := pozovi[LetvaJa](t, s, k, "get_station", `{"station":"p-ravnica"}`)
+	if akumulacija.HighestReconstructed == nil || akumulacija.LowestReconstructed != nil ||
+		akumulacija.HighestFlowReconstructed == nil || akumulacija.LowestFlowReconstructed != nil {
+		t.Errorf("bez najnižeg %+v %+v", akumulacija.LowestReconstructed, akumulacija.LowestFlowReconstructed)
+	}
+
+	// samo izmjereno: polja preračuna nema ni u odgovoru
+	kr.krajnosti["p-ravnica"] = KrajnostiLetve{Najvisi: &KrajnostVodostaja{Cm: 612, Dan: "2013-06-14", Odakle: "arhiva"},
+		NizOd: "2001-01-01", NizDo: "2026-03-01"}
+	bez := pozovi[LetvaJa](t, s, k, "get_station", `{"station":"p-ravnica"}`)
+	surovo, err := json.Marshal(bez)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bez.Highest == nil || strings.Contains(string(surovo), "reconstructed") {
+		t.Errorf("bez preračuna: %s", surovo)
+	}
+}
