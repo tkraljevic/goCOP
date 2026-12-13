@@ -74,9 +74,16 @@ type polazisteMedjuletve struct {
 	odSata     bool
 }
 
+// Stranica u Sada stavlja zadnje mjerenje (sadaMjerenjem), a broj lanca
+// ostaje u Izracunato. Uz jutarnje ručno očitanje i izdanje u 19 h polazište
+// je zato Izracunato: promjena susjeda broji se od 19 h, pa i polazište mora
+// biti iz 19 h.
 func (u ulazPrikaza) polazisteMedjuletve(l PregledLetve) (polazisteMedjuletve, bool) {
 	if v, ima := u.srednjak[l.Letva]; ima {
 		return polazisteMedjuletve{vrijednost: v}, true
+	}
+	if v, ima := l.Izracunato["vodostaj"]; ima {
+		return polazisteMedjuletve{vrijednost: v, odSata: true}, true
 	}
 	v, ima := l.Sada["vodostaj"]
 	return polazisteMedjuletve{vrijednost: v, odSata: true}, ima

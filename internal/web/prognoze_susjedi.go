@@ -219,8 +219,8 @@ func (h *PrognozeHandler) srednjaciDana(ctx context.Context, postaje map[string]
 		}
 		rs, err := h.mjerenja(ctx, st, izdano.Add(-23*time.Hour-30*time.Minute), izdano)
 		if err != nil {
-			// Letva ostaje bez srednjaka: dani iz dnevnog modela susjeda
-			// joj se ne računaju, a tablica pokazuje satni lanac kao i dosad.
+			// Letva ostaje bez srednjaka, kao i letva u kvaru
+			// (polazisteMedjuletve).
 			continue
 		}
 		if v, ima := srednjakDana(rs, izdano); ima {

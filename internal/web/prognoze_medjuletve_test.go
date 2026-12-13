@@ -137,7 +137,20 @@ func TestMedjuletvaBezSrednjaka(t *testing.T) {
 	u, _ := probaMedjuletve(t)
 	u.nacin = models.PrognozaKombinacija
 	u.srednjak = nil
-	n := prikazIzdanja(u)["srednja"]
+	provjeriPolazisteLanca(t, prikazIzdanja(u)["srednja"])
+
+	// Stranica u „sada” stavi jutarnje ručno očitanje (130 cm), a lanac u
+	// satu izdanja ostaje u Izracunato. Polazište je i dalje lanac, jer se
+	// promjena susjeda broji od sata izdanja.
+	u.pregled[1].Sada["vodostaj"] = 130
+	u.pregled[1].Izracunato = map[string]float64{"vodostaj": 100}
+	provjeriPolazisteLanca(t, prikazIzdanja(u)["srednja"])
+}
+
+// provjeriPolazisteLanca provjerava niz Srednje iz probaMedjuletve kad dani
+// iz susjeda kreću od njezina satnog lanca u satu izdanja (100 cm).
+func provjeriPolazisteLanca(t *testing.T, n nizPrikaza) {
+	t.Helper()
 	dio := func(h int) float64 { // 100 + ¾ promjene gornje + ¼ promjene donje od sata izdanja
 		dan := float64(h) / 24
 		return 100 + 0.75*20*dan + 0.25*40*dan

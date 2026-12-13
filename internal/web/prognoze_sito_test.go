@@ -126,6 +126,44 @@ func TestKvarMjerilaNeUlaziUDaneIzSusjeda(t *testing.T) {
 	}
 }
 
+// Srednjoj mjerni uređaj od 14 sati prije izdanja do zadnjeg sata prije
+// izdanja javlja 1400 cm, a u satu izdanja još ništa. Kvar se ne vraća, pa
+// ga sito prepoznaje po gornjoj granici letve, kao u programu (najviši
+// zabilježeni 300 cm). U „sada” je zato zadnje dobro mjerenje (120 cm,
+// 15 sati prije izdanja), a dani iz susjeda kreću od satnog lanca u satu
+// izdanja (100 cm).
+func TestKvarMjerilaDoIzdanjaNijeSada(t *testing.T) {
+	u, _ := probaMedjuletve(t)
+	u.nacin = models.PrognozaKombinacija
+	izdano := time.Unix(u.izdanoH*3600, 0).UTC()
+	r := novaRijekaSKvarom(t)
+	r.sito.SGranicom(func(context.Context, string) (models.GranicaLetve, bool) {
+		return models.GranicaLetve{Cm: 300 + models.IznadNajvisegCm}, true
+	})
+	u.postaje = r.postaje
+	r.satno("srednja", izdano.Add(-47*time.Hour), izdano.Add(-time.Hour), uKvaru(izdano.Add(-14*time.Hour), izdano))
+	r.satno("gornja", izdano.Add(-47*time.Hour), izdano, mirno(60))
+	ctx := context.Background()
+
+	bez, _ := probaMedjuletve(t)
+	(&PrognozeHandler{readings: r.h.readings}).sadaMjerenjem(ctx, r.postaje, bez.pregled, izdano)
+	if v := bez.pregled[1].Sada["vodostaj"]; v != 1400 {
+		t.Fatalf("bez sita sada %g: proba ne pokazuje grešku", v)
+	}
+
+	r.h.sadaMjerenjem(ctx, r.postaje, u.pregled, izdano)
+	l := u.pregled[1]
+	if l.Sada["vodostaj"] != 120 || !l.SadaKad.Equal(izdano.Add(-15*time.Hour)) || l.Izracunato["vodostaj"] != 100 {
+		t.Fatalf("sada %v u %s, izračunato %v: želim 120 cm 15 sati prije izdanja i lanac 100",
+			l.Sada, l.SadaKad, l.Izracunato)
+	}
+	u.srednjak = r.h.srednjaciDana(ctx, r.postaje, izdano)
+	if s, ima := u.srednjak["srednja"]; ima {
+		t.Fatalf("srednjak %g, a deset sati mjerenja nije dovoljno", s)
+	}
+	provjeriPolazisteLanca(t, prikazIzdanja(u)["srednja"])
+}
+
 // Kvar od četiri sata ostavlja dovoljno mjerenja: srednjak se računa samo
 // iz njih. Ručno očitanje usred kvara ostaje mjerenje.
 func TestSrednjakDanaBezSatiKvara(t *testing.T) {
