@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"gocop/internal/pretplate"
 	"os"
 	"path/filepath"
 	"strings"
@@ -174,7 +175,7 @@ func TestUvozCopaSadrzajPoZapisu(t *testing.T) {
 	})
 	b.SetSpremiste(sp)
 	b.SetWantsAll(false)
-	if _, err := b.AddSubscription(ctxRub, Subscription{Kind: "prijave", AreaID: 16}); err != nil {
+	if _, err := pretplateNa(b).AddSubscription(ctxRub, pretplate.Subscription{Kind: "prijave", AreaID: 16}); err != nil {
 		t.Fatal(err)
 	}
 	pdf3 := []byte("%PDF-1.4 izvornik prijave BP 3")

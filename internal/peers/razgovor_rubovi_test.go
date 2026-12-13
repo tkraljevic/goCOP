@@ -9,6 +9,7 @@ package peers
 import (
 	"context"
 	"errors"
+	"gocop/internal/pretplate"
 	"net"
 	"sort"
 	"strings"
@@ -452,7 +453,7 @@ func TestRazgovorPozivateljaPrimaSamoZeljeno(t *testing.T) {
 		t.Fatalf("verzije: %d %v", len(verzije), err)
 	}
 	b.SetWantsAll(false)
-	if _, err := b.AddSubscription(ctxRub, Subscription{Kind: "ocitanja", AreaID: 16}); err != nil {
+	if _, err := pretplateNa(b).AddSubscription(ctxRub, pretplate.Subscription{Kind: "ocitanja", AreaID: 16}); err != nil {
 		t.Fatal(err)
 	}
 	b.Accept(func(v ledger.Version) bool { return v.EntityID != "r-2" })

@@ -1060,7 +1060,7 @@ func InitSchema(database *sql.DB) error {
 		);`,
 
 		// Pretplate: koje kanale (vrsta/područje/godina) ovo računalo prati.
-		// Lokalno, ne putuje (vidi peers.Subscription).
+		// Lokalno, ne putuje (vidi pretplate.Subscription).
 		`CREATE TABLE IF NOT EXISTS subscriptions (
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
 			kind TEXT NOT NULL DEFAULT '',

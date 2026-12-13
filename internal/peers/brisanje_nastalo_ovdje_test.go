@@ -2,6 +2,7 @@ package peers_test
 
 import (
 	"context"
+	"gocop/internal/pretplate"
 	"testing"
 	"time"
 
@@ -70,8 +71,8 @@ func TestBrisanjeKanalaNeGubiNastaloNaLaptopu(t *testing.T) {
 	kanal := ledger.ChannelFor(ledger.ChannelVodocuvar, 16, 2026)
 
 	peroFoto := listSFotografijomZa(t, ctx, ured, spU, vodocuvarPero, "Pero Perić", "foto-pero")
-	bp16 := peers.Subscription{Kind: ledger.ChannelVodocuvar, AreaID: 16, Razina: peers.RazinaSve}
-	pravilo, err := laptop.svc.AddSubscription(ctx, bp16)
+	bp16 := pretplate.Subscription{Kind: ledger.ChannelVodocuvar, AreaID: 16, Razina: pretplate.RazinaSve}
+	pravilo, err := pretplateNa(laptop).AddSubscription(ctx, bp16)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +83,7 @@ func TestBrisanjeKanalaNeGubiNastaloNaLaptopu(t *testing.T) {
 	}
 
 	ivoFoto := listSFotografijomZa(t, ctx, laptop, spL, vodocuvarBP16, "Ivo Ivić", "foto-ivo")
-	if err := laptop.svc.RemoveSubscription(ctx, pravilo.ID); err != nil {
+	if err := pretplateNa(laptop).RemoveSubscription(ctx, pravilo.ID); err != nil {
 		t.Fatal(err)
 	}
 	prije, err := laptop.rec.Frontier(ctx)
@@ -133,7 +134,7 @@ func TestBrisanjeKanalaNeGubiNastaloNaLaptopu(t *testing.T) {
 		t.Errorf("ponovljena razmjena: primljeno %d, poslano %d, %v", primljeno, poslano, err)
 	}
 
-	if _, err := laptop.svc.AddSubscription(ctx, bp16); err != nil {
+	if _, err := pretplateNa(laptop).AddSubscription(ctx, bp16); err != nil {
 		t.Fatal(err)
 	}
 	repository.SetSpremiste(spL)

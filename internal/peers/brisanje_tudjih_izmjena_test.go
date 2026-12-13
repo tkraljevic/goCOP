@@ -2,6 +2,7 @@ package peers_test
 
 import (
 	"context"
+	"gocop/internal/pretplate"
 	"testing"
 	"time"
 
@@ -19,7 +20,7 @@ import (
 
 // laptopIUred diže ured, koji prati sve, i laptop koji prati vodočuvarski
 // dnevnik BP 16, svakog sa svojim spremištem sadržaja
-func laptopIUred(t *testing.T, ctx context.Context) (ured, laptop *node, spU, spL *sadrzaj.Spremiste, pravilo peers.Subscription) {
+func laptopIUred(t *testing.T, ctx context.Context) (ured, laptop *node, spU, spL *sadrzaj.Spremiste, pravilo pretplate.Subscription) {
 	t.Helper()
 	ured = startNodeBezRegistra(t, ctx, "cop-osijek")
 	laptop = startNodeBezRegistra(t, ctx, "laptop-baranja")
@@ -31,7 +32,7 @@ func laptopIUred(t *testing.T, ctx context.Context) (ured, laptop *node, spU, sp
 	ured.svc.SetSpremiste(spU)
 	laptop.svc.SetSpremiste(spL)
 	ured.svc.SetWantsAll(true)
-	pravilo, err := laptop.svc.AddSubscription(ctx, peers.Subscription{Kind: ledger.ChannelVodocuvar, AreaID: 16, Razina: peers.RazinaSve})
+	pravilo, err := pretplateNa(laptop).AddSubscription(ctx, pretplate.Subscription{Kind: ledger.ChannelVodocuvar, AreaID: 16, Razina: pretplate.RazinaSve})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,9 +47,9 @@ func listIve(opis string) *models.VodocuvarskiList {
 
 // obrisiKanalNaLaptopu makne pravilo i obriše kanal, a pregled prije
 // brisanja mora reći isto što brisanje učini
-func obrisiKanalNaLaptopu(t *testing.T, ctx context.Context, laptop *node, pravilo peers.Subscription, kanal string) peers.Brisanje {
+func obrisiKanalNaLaptopu(t *testing.T, ctx context.Context, laptop *node, pravilo pretplate.Subscription, kanal string) peers.Brisanje {
 	t.Helper()
-	if err := laptop.svc.RemoveSubscription(ctx, pravilo.ID); err != nil {
+	if err := pretplateNa(laptop).RemoveSubscription(ctx, pravilo.ID); err != nil {
 		t.Fatal(err)
 	}
 	pregled, err := laptop.svc.PregledBrisanja(ctx, kanal)
@@ -252,7 +253,7 @@ func TestBrisanjeKanalaNeBriseNoviListUreda(t *testing.T) {
 		t.Fatal(err)
 	}
 	razmijeni(t, ctx, laptop, ured)
-	if err := laptop.svc.RemoveSubscription(ctx, pravilo.ID); err != nil {
+	if err := pretplateNa(laptop).RemoveSubscription(ctx, pravilo.ID); err != nil {
 		t.Fatal(err)
 	}
 	nov := listIve("novi list u uredu")
@@ -272,7 +273,7 @@ func TestBrisanjeKanalaNeBriseNoviListUreda(t *testing.T) {
 		t.Error("na laptopu je ostao list koji ne prati")
 	}
 
-	if _, err := laptop.svc.AddSubscription(ctx, peers.Subscription{Kind: ledger.ChannelVodocuvar, AreaID: 16, Razina: peers.RazinaSve}); err != nil {
+	if _, err := pretplateNa(laptop).AddSubscription(ctx, pretplate.Subscription{Kind: ledger.ChannelVodocuvar, AreaID: 16, Razina: pretplate.RazinaSve}); err != nil {
 		t.Fatal(err)
 	}
 	razmijeni(t, ctx, laptop, ured)

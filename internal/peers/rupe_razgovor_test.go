@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"gocop/internal/pretplate"
 	"maps"
 	"slices"
 	"testing"
@@ -75,7 +76,7 @@ func TestPopunaZa(t *testing.T) {
 	k, dnevnik := "ured|ocitanja/16/2024", "ured|dnevnici/16/2024"
 	rz := razgovorZaRupe(t, map[string]string{k: "f", dnevnik: "f", "ured|ocitanja/3/2024": "f", "ured|ocitanja/4/2024": "f"},
 		map[string]rupaKljuca{"ured|ocitanja/3/2024": {odbijeno: r("a", "c")}})
-	rz.theirs.Wants = &Wants{Rules: pravilaIz([]Subscription{{Kind: ledger.ChannelReadings}})}
+	rz.theirs.Wants = &Wants{Rules: pravilaIz([]pretplate.Subscription{{Kind: ledger.ChannelReadings}})}
 	rz.njihovaTrazenja = map[string]raspon{k: r("a", "z"), dnevnik: r("a", "z"), "ured|ocitanja/3/2024": r("b", "z"), "ured|ocitanja/4/2024": r("a", "z")}
 	g := frontierMsg{Frontier: map[string]string{k: "e", dnevnik: "e", "ured|ocitanja/3/2024": "e", "ured|ocitanja/4/2024": "e"}}
 	citaj := func(_ context.Context, autor, kanal, od string, limit int) ([]ledger.Version, error) {
