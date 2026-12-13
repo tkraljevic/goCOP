@@ -11,7 +11,7 @@ kada: kad korisnik pita za vodostaj, raste li ili pada, koliko je do praga, prot
   letve, koliko je staro i je li neki stadij obrane po pragovima letve.
 - **Koja letva, kako se točno zove, koje letve su na vodi ili u
   području**: `list_stations`. Vraća id i šifru koje koristiš u drugim
-  alatima. Kad nisi siguran koja je letva, prvo nju.
+  alatima. Kad ne znaš pouzdano koja je letva, prvo nju.
 - **Sve o jednoj letvi** (sadašnji vodostaj i protok, najviši i najniži
   vodostaj i protok izmjereni u nizu, kota nule, pragovi, tko je prati, odakle
   se preuzima, kvar uređaja, ispravak telemetrije): `get_station`.

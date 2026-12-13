@@ -57,9 +57,18 @@ type FunkcijaAlat struct {
 	Parameters  json.RawMessage `json:"parameters"`
 }
 
+// IzborAlata kaže modelu mora li pozvati alat (tool_choice)
+type IzborAlata string
+
+// Izbori alata: obavezan poziv ili po volji modela
+const (
+	AlatObavezan IzborAlata = "required"
+	AlatPoIzboru IzborAlata = "auto"
+)
+
 // Davatelj je model koji odgovara na razgovor: tekstom ili pozivima alata
 type Davatelj interface {
-	Odgovori(ctx context.Context, poruke []Poruka, alati []OpisAlata) (Poruka, error)
+	Odgovori(ctx context.Context, poruke []Poruka, alati []OpisAlata, izbor IzborAlata) (Poruka, error)
 	// Naziv je ime modela za korisnika
 	Naziv() string
 	// Vanjski: pitanje ide s ovog računala i iz lokalne mreže
@@ -160,6 +169,7 @@ type upitModelu struct {
 	Model       string      `json:"model"`
 	Messages    []Poruka    `json:"messages"`
 	Tools       []OpisAlata `json:"tools,omitempty"`
+	ToolChoice  IzborAlata  `json:"tool_choice,omitempty"`
 	Stream      bool        `json:"stream"`
 	Temperature float64     `json:"temperature"`
 	MaxTokens   int         `json:"max_tokens"`
@@ -181,15 +191,23 @@ type odgovorModela struct {
 	} `json:"error"`
 }
 
-// Odgovori šalje razgovor i alate i vraća poruku modela
-func (m *ModelAPI) Odgovori(ctx context.Context, poruke []Poruka, alati []OpisAlata) (Poruka, error) {
+// upit je tijelo upita modelu; bez alata tool_choice ne ide u upit
+func (m *ModelAPI) upit(poruke []Poruka, alati []OpisAlata, izbor IzborAlata) upitModelu {
 	tokena := najviseTokenaOdgovora
 	if m.p.Razmisljanje {
 		tokena = najviseTokenaOdgovoraUzRazmisljanje
 	}
-	tijelo, err := json.Marshal(upitModelu{Model: m.p.Model, Messages: poruke, Tools: alati,
+	if len(alati) == 0 {
+		izbor = ""
+	}
+	return upitModelu{Model: m.p.Model, Messages: poruke, Tools: alati, ToolChoice: izbor,
 		Temperature: temperaturaModela, MaxTokens: tokena,
-		ChatTemplateKwargs: map[string]any{"enable_thinking": m.p.Razmisljanje}})
+		ChatTemplateKwargs: map[string]any{"enable_thinking": m.p.Razmisljanje}}
+}
+
+// Odgovori šalje razgovor i alate i vraća poruku modela
+func (m *ModelAPI) Odgovori(ctx context.Context, poruke []Poruka, alati []OpisAlata, izbor IzborAlata) (Poruka, error) {
+	tijelo, err := json.Marshal(m.upit(poruke, alati, izbor))
 	if err != nil {
 		return Poruka{}, err
 	}
