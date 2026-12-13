@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -16,15 +17,21 @@ import (
 	"gocop/internal/service"
 )
 
-// otisakOvogIzdanja je otisak upute Letvice i svih alata pomoćnika u ovom
-// izdanju. Model (adapter) Letvice uči upravo na toj uputi i tim alatima.
-const otisakOvogIzdanja = "sha256:ffcef6ff3c70e7615e4301b0d6a9137190f01e1c7ab534056e7f06b3653af242"
+// otisakOvogIzdanja je otisak upute i alata ovog izdanja, kako ga računa
+// program. Letvica se ne uči (Odluke 13. 12. 2026.), pa se otisak više ne
+// prikiva u test: izmjena upute ili opisa alata ne traži novi otisak.
+func otisakOvogIzdanja(t *testing.T) string {
+	t.Helper()
+	s, err := servisZaOtisak(bezModula{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s.ZaOtisak().Otisak()
+}
 
-// Svaka izmjena upute (internal/pomocnik/uputa_letvice.md) ili popisa
-// alata (ime, opis, ulaz) mijenja otisak. Tada model (adapter) učen za
-// staro izdanje odgovara lošije, a administrator to vidi u Letvici. Test
-// pada da se to ne dogodi nehotice.
-func TestOtisakOvogIzdanja(t *testing.T) {
+// Otisak je stalan za iste ulaze: dva računanja daju isto, uputa nema
+// redak s vremenom, a otisak je sha256 nad uputom i alatima.
+func TestOtisakStalan(t *testing.T) {
 	s, err := servisZaOtisak(bezModula{})
 	if err != nil {
 		t.Fatal(err)
@@ -33,16 +40,16 @@ func TestOtisakOvogIzdanja(t *testing.T) {
 	if strings.Contains(z.System, "Sada je") {
 		t.Error("u otisku je redak s vremenom")
 	}
-	if o := z.Otisak(); o != otisakOvogIzdanja {
-		t.Errorf("Promijenjena je uputa Letvice (internal/pomocnik/uputa_letvice.md) ili popis alata pomoćnika, "+
-			"pa je otisak sada %s. Za ovo izdanje treba novi model (adapter), učen uz novu uputu i alate "+
-			"(gocop -otisak-letvice ih ispisuje). Tek kad se to dogovori, upiši novi otisak u otisakOvogIzdanja.", o)
+	prvi := z.Otisak()
+	if !regexp.MustCompile(`^sha256:[0-9a-f]{64}$`).MatchString(prvi) || otisakOvogIzdanja(t) != prvi {
+		t.Errorf("otisak %q nije stalan ili nije sha256", prvi)
 	}
 }
 
 // Bez baze naredba ispiše sve alate, uputu bez vremena i otisak; s bazom i
 // korisnikom ono što Letvica šalje tom korisniku, a otisak ostaje isti.
 func TestNaredbaOtisakLetvice(t *testing.T) {
+	otisak := otisakOvogIzdanja(t)
 	var izlaz bytes.Buffer
 	if kod := otisakLetvice("", "", &izlaz); kod != 0 {
 		t.Fatalf("izlaz %d", kod)
@@ -57,7 +64,7 @@ func TestNaredbaOtisakLetvice(t *testing.T) {
 			letvici++
 		}
 	}
-	if svi.Otisak != otisakOvogIzdanja || len(svi.Tools) != letvici ||
+	if svi.Otisak != otisak || len(svi.Tools) != letvici ||
 		strings.Contains(svi.System, "Sada je") {
 		t.Errorf("otisak %s, %d alata", svi.Otisak, len(svi.Tools))
 	}
@@ -72,7 +79,7 @@ func TestNaredbaOtisakLetvice(t *testing.T) {
 		t.Fatal(err)
 	}
 	// uputa korisnika je ista kao uputa otiska: sat ide u pitanje
-	if admin.Otisak != otisakOvogIzdanja || len(admin.Tools) == 0 || admin.System != svi.System {
+	if admin.Otisak != otisak || len(admin.Tools) == 0 || admin.System != svi.System {
 		t.Errorf("za korisnika: otisak %s, %d alata, uputa %.60q", admin.Otisak, len(admin.Tools),
 			admin.System[len(admin.System)-60:])
 	}
@@ -127,7 +134,7 @@ func TestSamoIspis(t *testing.T) {
 		t.Errorf("izdanje: %d %v %q", izlaz, ok, b.String())
 	}
 	b.Reset()
-	if izlaz, ok := samoIspis(zastavice{otisakLetvice: true}, &b); !ok || izlaz != 0 || !strings.Contains(b.String(), otisakOvogIzdanja) {
+	if izlaz, ok := samoIspis(zastavice{otisakLetvice: true}, &b); !ok || izlaz != 0 || !strings.Contains(b.String(), otisakOvogIzdanja(t)) {
 		t.Errorf("otisak: %d %v", izlaz, ok)
 	}
 	if _, ok := samoIspis(zastavice{}, &b); ok {
