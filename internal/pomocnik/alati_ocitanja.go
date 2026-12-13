@@ -62,8 +62,10 @@ func alatGetLatestReadings(iz IzvoriOcitanja) Alat {
 			"prema prethodnom očitanju, ne za 24 sata, a threshold_reached prag letve koji vodostaj doseže, ne " +
 			"proglašena obrana (je li proglašena, pitaj get_defense_status). Ne traži po imenu letve: sadašnji " +
 			"vodostaj jedne letve s vremenom očitanja daje get_station. Za pitanje koje su letve najbliže pragu " +
-			"nekog stadija zadaj threshold: svaka letva tada ima vs_threshold (koliko do praga nedostaje ili za " +
-			"koliko je iznad), a popis je već poredan od najbliže pragu; poredak i razlike prepiši, ne računaj.",
+			"nekog stadija zadaj threshold: tada dolazi najviše 15 letava najbližih pragu, svaka s vs_threshold " +
+			"(koliko do praga nedostaje ili za koliko je iznad), već poredanih; poredak i razlike prepiši, ne " +
+			"računaj. Letve s kvarom mjernog uređaja ili starim mjerenjem nisu u poretku nego u outside_order, " +
+			"s razlogom.",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` + filtriLetava + `,` +
 			`"threshold":{"type":"string","enum":["prep","regular","emergency","state"],"description":"prag ` +
@@ -433,7 +435,13 @@ type OdgovorZadnjih struct {
 	WithoutReadings int        `json:"without_readings"`
 	Stations        []ZadnjeJa `json:"stations"`
 	Order           string     `json:"order,omitempty"` // poredak uz threshold
-	Note            string     `json:"note,omitempty"`  // napomena uz prazan popis
+	// Uz threshold: koliko letava iz poretka nije prikazano, letve izvan
+	// poretka s razlogom i koliko letava nema prag tog stadija
+	Omitted          int              `json:"omitted,omitempty"`
+	OutsideOrder     []IzvanPoretkaJa `json:"outside_order,omitempty"`
+	OutsideOmitted   int              `json:"outside_order_omitted,omitempty"`
+	WithoutThreshold int              `json:"without_threshold,omitempty"`
+	Note             string           `json:"note,omitempty"` // napomena uz prazan ili skraćen popis
 }
 
 // ZadnjeJa je zadnje očitanje jedne letve
@@ -480,6 +488,7 @@ func (iz IzvoriOcitanja) getLatestReadings(ctx context.Context, _ Korisnik, ulaz
 	}
 	sad := iz.Sat()
 	out := OdgovorZadnjih{CurrentTime: sad.In(models.Zagreb), CurrentDay: danRijecima(sad), Stations: []ZadnjeJa{}}
+	var izabrane []letvaUzSazetak
 	for _, l := range letve {
 		if !f.prolazi(l) {
 			continue
@@ -488,11 +497,15 @@ func (iz IzvoriOcitanja) getLatestReadings(ctx context.Context, _ Korisnik, ulaz
 			out.WithoutReadings++
 			continue
 		}
-		z := zadnjeJa(l, sad)
-		z.VsThreshold = f.prema(l.st, z.LevelCm, faza, ok)
-		out.Stations = append(out.Stations, z)
+		izabrane = append(izabrane, l)
 	}
-	out.Order = poredaj(out.Stations, faza, ok)
+	if ok {
+		iz.premaPragu(ctx, &out, izabrane, faza, sad)
+		return out, nil
+	}
+	for _, l := range izabrane {
+		out.Stations = append(out.Stations, zadnjeJa(l, sad))
+	}
 	out.Total = len(out.Stations)
 	out.Note = napomenaPraznog(out.Total, savjetFiltra)
 	return out, nil
