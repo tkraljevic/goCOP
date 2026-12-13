@@ -1,10 +1,8 @@
 package pomocnik
 
-// Otisak modela (adaptera) (plan „Letvica u master”, 12. 12. 2026.). Adapter
-// uči na razgovorima s točno ovom uputom i ovim alatima. Kad se uputa ili
-// popis alata promijeni, adapter učen za staro izdanje odgovara lošije.
-// Zato uz postavke modela stoji otisak upute i alata za koje je učen, a
-// naredba gocop -otisak-letvice ispisuje otisak ovog izdanja.
+// Otisak upute i alata Letvice. Letvica se ne uči (Odluke 13. 12. 2026.),
+// pa otisak samo označuje koju su uputu i koje alate dobile probe: naredba
+// gocop -otisak-letvice ispisuje uputu, alate i otisak ovog izdanja.
 //
 // Otisak ne ovisi o korisniku: računa se nad cijelim popisom alata i
 // uputom bez retka s vremenom.
