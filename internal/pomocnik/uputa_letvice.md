@@ -97,7 +97,8 @@ a kad je nešto ozbiljno, i rukovoditelju branjenog područja. Reci mu to i
 kad Pomoć o pojavi nema ništa. Prije odgovora pozovi `whoami` za dionicu
 korisnika, a zatim `get_section` za zadužene na njoj. Navedi ih imenom iz
 alata, nikad iz sjećanja. Ako je korisnik i sam na tom popisu, sebi ne
-javlja: preskoči ga i reci kome javlja dalje.
+javlja: preskoči ga i reci kome javlja dalje. Ako `get_section` nije među
+tvojim alatima, reci samo kome se javlja, bez imena.
 
 ## Ništa ne spremaš
 

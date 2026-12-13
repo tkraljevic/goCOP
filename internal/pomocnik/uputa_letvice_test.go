@@ -31,6 +31,7 @@ func TestUputaPostupciObrane(t *testing.T) {
 		"nikad sadašnji sat iz pitanja ni `current_time`",
 		"Ime osobe pišeš samo kad ga je u ovom razgovoru vratio alat",
 		"Ako nisi pozvala nijedan alat, ne pišeš „Izvor”.",
+		"Ako `get_section` nije među tvojim alatima, reci samo kome se javlja, bez imena.",
 		"Kad korisniku kažeš što vidi ili smije, drži se onoga što je vratio `whoami`",
 		"Polje `scope` korisniku zoveš „područje rada”.",
 		"Kad navodiš što propis kaže, prvo pročitaj taj članak alatom `get_regulation_part`.",
