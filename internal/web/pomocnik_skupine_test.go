@@ -78,6 +78,16 @@ func TestSkupineZaPomocnika(t *testing.T) {
 			}
 		}
 	}
+	// mjerenja poslije izdanja ne ulaze u razliku za to izdanje
+	for h := 0; h < 40; h++ {
+		kad := izdanoPomocnika.Add(time.Duration(h)*time.Hour + time.Minute)
+		for kod, cm := range map[string]int{"batina": 150, "bezdan": 50} {
+			if err := ocitanja.Create(ctx, &models.Reading{StationID: postaje[kod].ID.String(), MeasuredAt: kad,
+				LevelCm: &cm, Source: models.ReadingSourceImport}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
 	s.prognozeH.stations = service.NewStationService(stanice, nil, nil)
 	s.prognozeH.readings = service.NewReadingService(ocitanja, stanice, nil, nil, nil)
 
@@ -110,5 +120,24 @@ func TestSkupineZaPomocnika(t *testing.T) {
 	// bez baze prognoza greška
 	if _, err := (&Server{}).PrognozePomocnika().Skupine(ctx, izdanoPomocnika); err == nil {
 		t.Error("skupine bez baze prognoza")
+	}
+}
+
+// Sati koje sito izbaci kao kvar mjernog uređaja ne ulaze u razliku obala:
+// Srednjoj uređaj 12 sati javlja 1400 cm umjesto 120, a Gornja miruje na
+// 100. Bez sita ti sati ulaze u razliku i dižu rasap. Brojevi su izmišljeni.
+func TestRazlikaObalaBezKvara(t *testing.T) {
+	r := novaRijekaSKvarom(t)
+	izdano := time.Date(2026, 3, 10, 6, 0, 0, 0, time.UTC)
+	r.satno("srednja", izdano.Add(-60*time.Hour), izdano.Add(-time.Hour), uKvaru(izdano.Add(-14*time.Hour), izdano.Add(-3*time.Hour)))
+	r.satno("gornja", izdano.Add(-60*time.Hour), izdano.Add(-time.Hour), mirno(100))
+	ctx := context.Background()
+
+	bezSita := &PrognozeHandler{readings: r.h.readings}
+	if d := bezSita.razlikaObala(ctx, r.postaje, "srednja", "gornja", izdano); !d.Ima || d.Sati != 60 || d.Rasap < 100 {
+		t.Fatalf("bez sita %+v, želim kvar u razlici (proba ne pokazuje grešku)", d)
+	}
+	if d := r.h.razlikaObala(ctx, r.postaje, "srednja", "gornja", izdano); !d.Ima || d.Cm != 20 || d.Sati != 48 || d.Rasap != 0 {
+		t.Errorf("sa sitom %+v, želim 20 cm na 48 sati bez kvara", d)
 	}
 }

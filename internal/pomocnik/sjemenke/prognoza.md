@@ -172,7 +172,8 @@ prognoza prenesena s naše letve, pa se uspoređuje na istoj letvi.
 `other_bank` je razlika nula prema letvi s druge obale (`add_cm`, na
 `common_hours` zajedničkih sati), a `on_other_bank_cm` je tuđa vrijednost
 već preračunata na tu letvu. Kad `add_cm` nema, preračuna nema: ne
-preračunavaj napamet. `timing` znači da se prognoze najviše razlikuju u
+preračunavaj napamet. Izdanje tuđe prognoze je u `foreign_issues`; tuđa
+vrijednost iz starijeg izdanja nosi svoj `issued_at`. `timing` znači da se prognoze najviše razlikuju u
 vremenu dolaska vala, jer se dan kasnije opet slažu.
 
 ## Kiša i snijeg

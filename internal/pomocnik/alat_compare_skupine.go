@@ -3,6 +3,7 @@ package pomocnik
 import (
 	"context"
 	"fmt"
+	"maps"
 	"math"
 	"slices"
 	"strings"
@@ -47,9 +48,18 @@ type RazlikaObale struct {
 
 // OdgovorSkupina je odgovor compare_forecasts bez letve
 type OdgovorSkupina struct {
-	Issue  IzdanjeJa        `json:"issue"`
-	Groups []SkupinaTudihJa `json:"groups"`
-	Note   string           `json:"note,omitempty"`
+	Issue IzdanjeJa `json:"issue"`
+	// ForeignIssues je najnovije izdanje svake tuđe prognoze; tuđa
+	// vrijednost iz drugog izdanja nosi svoj issued_at
+	ForeignIssues []IzdanjeTudeJa  `json:"foreign_issues,omitempty"`
+	Groups        []SkupinaTudihJa `json:"groups"`
+	Note          string           `json:"note,omitempty"`
+}
+
+// IzdanjeTudeJa je izdanje tuđe prognoze jedne zemlje
+type IzdanjeTudeJa struct {
+	Country  string    `json:"country"`
+	IssuedAt time.Time `json:"issued_at"`
 }
 
 // SkupinaTudihJa je skupina: imena svih letava i usporedba na letvama s tuđom
@@ -61,7 +71,8 @@ type SkupinaTudihJa struct {
 
 // LetvaSkupineJa je tuđa prognoza prema našoj na istoj letvi, po danima
 type LetvaSkupineJa struct {
-	Station   LetvaKratko    `json:"station"`
+	Station   string         `json:"station"`
+	Code      string         `json:"code,omitempty"`
 	Note      string         `json:"note,omitempty"`
 	OtherBank *DrugaObalaJa  `json:"other_bank,omitempty"`
 	Days      []DanSkupineJa `json:"days_at_7h"`
@@ -81,19 +92,28 @@ type DrugaObalaJa struct {
 // DanSkupineJa je dan u 7 h: naša i tuđe
 type DanSkupineJa struct {
 	At      time.Time    `json:"at"`
-	Ours    TerminJa     `json:"ours"`
+	Ours    NasaDanaJa   `json:"ours"`
 	Foreign []TudaDanaJa `json:"foreign"`
+}
+
+// NasaDanaJa je naša prognoza dana: vrijednost na zaslonu i pojas, bez
+// vremena i modela koji su već uz dan i izdanje
+type NasaDanaJa struct {
+	LevelCm          *float64 `json:"level_cm,omitempty"`
+	Low              *float64 `json:"band_low_cm,omitempty"`
+	High             *float64 `json:"band_high_cm,omitempty"`
+	ThresholdReached string   `json:"threshold_reached,omitempty"`
 }
 
 // TudaDanaJa je tuđa prognoza dana: najnovije izdanje koje ima taj sat
 type TudaDanaJa struct {
-	Country       string    `json:"country"`
-	IssuedAt      time.Time `json:"issued_at"`
-	LevelCm       float64   `json:"level_cm"`
-	MinusOursCm   *float64  `json:"minus_ours_cm,omitempty"`
-	Says          string    `json:"says,omitempty"`
-	OnOtherBankCm *float64  `json:"on_other_bank_cm,omitempty"`
-	Timing        string    `json:"timing,omitempty"`
+	Country       string     `json:"country"`
+	IssuedAt      *time.Time `json:"issued_at,omitempty"`
+	LevelCm       float64    `json:"level_cm"`
+	MinusOursCm   *float64   `json:"minus_ours_cm,omitempty"`
+	Says          string     `json:"says,omitempty"`
+	OnOtherBankCm *float64   `json:"on_other_bank_cm,omitempty"`
+	Timing        string     `json:"timing,omitempty"`
 }
 
 // Rečenice odgovora bez letve
@@ -101,7 +121,7 @@ const (
 	porukaBezSkupina    = "Skupine letava s tuđim prognozama na ovom računalu nisu dostupne; zadaj letvu."
 	porukaPrazneSkupine = "Uz ovo izdanje nijedna letva nema mađarsku, srpsku ni austrijsku prognozu."
 	napomenaPrenesena   = "Naša prognoza ove letve prenesena je s naše letve %s, pa se tuđa uspoređuje s našom na istoj letvi i preračun ne treba."
-	napomenaObala       = "Razlika nula prema letvi %s: dodaj %+d cm (medijan na %d zajedničkih sati, kao popuna s druge obale). on_other_bank_cm je tuđa vrijednost već preračunata na tu letvu."
+	napomenaObala       = "Tuđa prognoza preračunata je i na letvu preko puta, %s: dodano je %+d cm. To je uobičajena razlika vodostaja tih dviju letava za %d %s u zadnjih 14 dana."
 	napomenaBezObale    = "Premalo zajedničkih sati s letvom %s u zadnjih 14 dana (%d), pa se tuđa vrijednost na nju ne preračunava."
 	napomenaVremenaVala = "Prognoze se ovdje najviše razlikuju u vremenu dolaska vala: dan kasnije tuđa je opet unutar našeg pojasa."
 )
@@ -140,6 +160,7 @@ func (iz IzvoriPrognoze) skupineUsporedbe(ctx context.Context, u upitPrognoze) (
 	if len(out.Groups) == 0 {
 		out.Note = porukaPrazneSkupine
 	}
+	out.ForeignIssues = izdanjaTudih(out.Groups)
 	return out, nil
 }
 
@@ -176,18 +197,22 @@ func izdanjeLetveIz(sve []LetvaUIzdanju, letva string) IzdanjeLetve {
 
 // letvaSkupine je usporedba jedne letve po danima u 7 h
 func (p prognozaLetve) letvaSkupine(l LetvaSkupine, tude []TudaPrognoza) LetvaSkupineJa {
-	out := LetvaSkupineJa{Station: letvaKratko(*p.st), Days: []DanSkupineJa{}}
+	out := LetvaSkupineJa{Station: p.st.Name, Code: p.st.Code, Days: []DanSkupineJa{}}
 	if len(l.PrenesenoS) > 0 {
+		// naša je prognoza na istoj letvi, pa preračun preko puta ne treba
 		out.Note = fmt.Sprintf(napomenaPrenesena, strings.Join(l.PrenesenoS, " i "))
+		l.DrugaObala = ""
 	}
 	if l.DrugaObala != "" {
 		out.OtherBank = drugaObalaJa(l)
 	}
 	for _, d := range p.izd.Dani {
 		h := int(d.Kad.Sub(p.izd.Izdano).Hours())
-		dan := DanSkupineJa{At: d.Kad.In(models.Zagreb), Ours: p.naZaslonu("naša", h), Foreign: []TudaDanaJa{}}
+		nasa := p.naZaslonu("naša", h)
+		dan := DanSkupineJa{At: d.Kad.In(models.Zagreb), Ours: NasaDanaJa{LevelCm: nasa.LevelCm, Low: nasa.Low, High: nasa.High,
+			ThresholdReached: nasa.ThresholdReached}, Foreign: []TudaDanaJa{}}
 		for _, t := range tude {
-			if x, ok := tudaDana(t, d.Kad, dan.Ours, l); ok {
+			if x, ok := tudaDana(t, d.Kad, nasa.LevelCm, l); ok {
 				dan.Foreign = append(dan.Foreign, x)
 			}
 		}
@@ -210,19 +235,20 @@ func drugaObalaJa(l LetvaSkupine) *DrugaObalaJa {
 	cm, rasap := r.Cm, math.Round(r.Rasap*10)/10
 	od, do := r.Od.In(models.Zagreb), r.Do.In(models.Zagreb)
 	o.AddCm, o.SpreadCm, o.From, o.To = &cm, &rasap, &od, &do
-	o.Note = fmt.Sprintf(napomenaObala, l.ImeDruge, cm, r.Sati)
+	o.Note = fmt.Sprintf(napomenaObala, l.ImeDruge, cm, r.Sati,
+		models.UzBrojHR(r.Sati, "zajednički sat", "zajednička sata", "zajedničkih sati"))
 	return o
 }
 
 // tudaDana je tuđa prognoza u satu kad: iz novijeg izdanja, a bez njega iz
 // onoga koje je bilo u našem; false kad je nema
-func tudaDana(t TudaPrognoza, kad time.Time, nasa TerminJa, l LetvaSkupine) (TudaDanaJa, bool) {
+func tudaDana(t TudaPrognoza, kad time.Time, nasa *float64, l LetvaSkupine) (TudaDanaJa, bool) {
 	for _, i := range []*TudeIzdanje{t.Poslije, t.UIzdanju} {
 		cm, _ := i.u(kad)
 		if cm == nil {
 			continue
 		}
-		x := TudaDanaJa{Country: t.Oznaka, IssuedAt: *i.izdano(), LevelCm: *cm, MinusOursCm: tudaMinusNasa(cm, nasa.LevelCm)}
+		x := TudaDanaJa{Country: t.Oznaka, IssuedAt: i.izdano(), LevelCm: *cm, MinusOursCm: tudaMinusNasa(cm, nasa)}
 		x.Says = recenicaRazlike(t.Oznaka, x.MinusOursCm)
 		if l.DrugaObala != "" && l.NaDrugu.Ima {
 			v := *cm + float64(l.NaDrugu.Cm)
@@ -265,7 +291,39 @@ func vrijemeVala(dani []DanSkupineJa) {
 	}
 }
 
+// izdanjaTudih je najnovije izdanje svake zemlje; tuđoj vrijednosti iz tog
+// izdanja briše issued_at, pa ga nose samo vrijednosti iz drugog
+func izdanjaTudih(skupine []SkupinaTudihJa) []IzdanjeTudeJa {
+	najnovije := map[string]time.Time{}
+	sve := func(f func(*TudaDanaJa)) {
+		for _, g := range skupine {
+			for _, l := range g.Compared {
+				for _, d := range l.Days {
+					for i := range d.Foreign {
+						f(&d.Foreign[i])
+					}
+				}
+			}
+		}
+	}
+	sve(func(x *TudaDanaJa) {
+		if x.IssuedAt != nil && x.IssuedAt.After(najnovije[x.Country]) {
+			najnovije[x.Country] = *x.IssuedAt
+		}
+	})
+	sve(func(x *TudaDanaJa) {
+		if x.IssuedAt != nil && x.IssuedAt.Equal(najnovije[x.Country]) {
+			x.IssuedAt = nil
+		}
+	})
+	var out []IzdanjeTudeJa
+	for _, z := range slices.Sorted(maps.Keys(najnovije)) {
+		out = append(out, IzdanjeTudeJa{Country: z, IssuedAt: najnovije[z].In(models.Zagreb)})
+	}
+	return out
+}
+
 // uPojasu javlja je li vrijednost unutar pojasa nesigurnosti naše prognoze
-func uPojasu(cm float64, nasa TerminJa) bool {
+func uPojasu(cm float64, nasa NasaDanaJa) bool {
 	return nasa.Low != nil && nasa.High != nil && cm >= *nasa.Low && cm <= *nasa.High
 }

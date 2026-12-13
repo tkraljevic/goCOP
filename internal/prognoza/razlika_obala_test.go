@@ -23,6 +23,15 @@ func TestRazlikaNaSatima(t *testing.T) {
 	if r := RazlikaNaSatima(map[int64]float64{1: 5}, map[int64]float64{1: 3}); r.Ima || r.Sati != 1 || r.Pomak != 0 {
 		t.Errorf("premalo sati: %+v", r)
 	}
+	// neparan broj različitih razlika: medijan je srednja, ne prosjek
+	n, m := map[int64]float64{}, map[int64]float64{}
+	for h := int64(0); h < 25; h++ {
+		n[h], m[h] = float64(h), 0
+	}
+	n[24] = 100
+	if r := RazlikaNaSatima(n, m); r.Pomak != 12 || r.Sati != 25 {
+		t.Errorf("neparan broj sati: %+v", r)
+	}
 	// paran broj sati: medijan je sredina dviju srednjih razlika
 	a, b := map[int64]float64{}, map[int64]float64{}
 	for h := int64(0); h < 24; h++ {
