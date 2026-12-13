@@ -57,7 +57,9 @@ func (z Zahtjev) knjiga() *ledger.Recorder {
 	if z.Knjiga != nil {
 		return z.Knjiga
 	}
-	return ledger.New(z.Baza, z.Cvor)
+	r := ledger.New(z.Baza, z.Cvor)
+	r.PostaviImeAplikacije("goCOP")
+	return r
 }
 
 func (z Zahtjev) izvor() string {

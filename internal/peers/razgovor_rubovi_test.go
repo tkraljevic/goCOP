@@ -9,6 +9,7 @@ package peers
 import (
 	"context"
 	"errors"
+	"gocop/internal/pretplate"
 	"net"
 	"sort"
 	"strings"
@@ -393,7 +394,7 @@ func TestRazgovorPreskaceNeispravnuVerziju(t *testing.T) {
 	if err := b.SavePeer(ctxRub, Peer{NodeID: a.node.ID, Name: a.node.ID, PublicKey: a.node.PublicKey(), Addresses: []string{"192.168.1.20:4710"}}); err != nil {
 		t.Fatal(err)
 	}
-	b.recordSyncState(ctxRub, a.node.ID, ishodRazmjene(o.applied, o.sent, o.theirs, b.prednost(), time.Millisecond, nil))
+	b.recordSyncState(ctxRub, a.node.ID, ishodRazmjene(o.applied, o.sent, o.theirs, b.prednost(), b.poznateUloge(), time.Millisecond, nil))
 	st, err := b.Status(ctxRub, false)
 	if err != nil || len(st.Peers) != 1 {
 		t.Fatalf("stanje: %+v %v", st, err)
@@ -452,7 +453,7 @@ func TestRazgovorPozivateljaPrimaSamoZeljeno(t *testing.T) {
 		t.Fatalf("verzije: %d %v", len(verzije), err)
 	}
 	b.SetWantsAll(false)
-	if _, err := b.AddSubscription(ctxRub, Subscription{Kind: "ocitanja", AreaID: 16}); err != nil {
+	if _, err := pretplateNa(b).AddSubscription(ctxRub, pretplate.Subscription{Kind: "ocitanja", AreaID: 16}); err != nil {
 		t.Fatal(err)
 	}
 	b.Accept(func(v ledger.Version) bool { return v.EntityID != "r-2" })

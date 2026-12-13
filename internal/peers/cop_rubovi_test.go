@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"gocop/internal/pretplate"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
@@ -383,7 +384,7 @@ func TestUvozCopaPremaPretplatiIOgradi(t *testing.T) {
 		t.Fatalf("paket: %+v", m)
 	}
 	b.SetWantsAll(false)
-	if _, err := b.AddSubscription(ctxRub, Subscription{Kind: "ocitanja", AreaID: 16}); err != nil {
+	if _, err := pretplateNa(b).AddSubscription(ctxRub, pretplate.Subscription{Kind: "ocitanja", AreaID: 16}); err != nil {
 		t.Fatal(err)
 	}
 	b.Accept(func(v ledger.Version) bool { return v.EntityID != "r-2" })
@@ -431,7 +432,7 @@ func TestUvozCopaSadrzaj(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.SetWantsAll(false)
-	if _, err := b.AddSubscription(ctxRub, Subscription{Kind: "prijave", AreaID: 16}); err != nil {
+	if _, err := pretplateNa(b).AddSubscription(ctxRub, pretplate.Subscription{Kind: "prijave", AreaID: 16}); err != nil {
 		t.Fatal(err)
 	}
 	kanali := []string{"prijave/16/2026", "prijave/3/2026"}

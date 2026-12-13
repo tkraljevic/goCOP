@@ -5,6 +5,7 @@ package peers
 // razmjeni) i nazivi datoteka za izvoz.
 
 import (
+	"gocop/internal/pretplate"
 	"os"
 	"path/filepath"
 	"slices"
@@ -73,7 +74,7 @@ func TestZeljeniSadrzajPremaPretplatiIOgradi(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	w := Wants{Rules: []Subscription{{Kind: "prijave", AreaID: 16, Razina: RazinaSve}}}
+	w := Wants{Rules: pravilaIz([]pretplate.Subscription{{Kind: "prijave", AreaID: 16, Razina: pretplate.RazinaSve}})}
 	trazeno := s.zeljeniOtisci(ctxRub, w)
 	if len(trazeno) != 1 || (trazeno[0] != prvi && trazeno[0] != drugi) {
 		t.Fatalf("traženo %v: očekivan jedan izvornik prijave (dva su zajedno preko ograde)", trazeno)
@@ -87,7 +88,7 @@ func TestZeljeniSadrzajPremaPretplatiIOgradi(t *testing.T) {
 	}
 
 	// razina pregleda ne traži PDF
-	if got := s.zeljeniOtisci(ctxRub, Wants{Rules: []Subscription{{Kind: "prijave", Razina: RazinaPregled}}}); len(got) != 0 {
+	if got := s.zeljeniOtisci(ctxRub, Wants{Rules: pravilaIz([]pretplate.Subscription{{Kind: "prijave", Razina: pretplate.RazinaPregled}})}); len(got) != 0 {
 		t.Errorf("pregled traži PDF: %v", got)
 	}
 
@@ -104,7 +105,7 @@ func TestZeljeniSadrzajPremaPretplatiIOgradi(t *testing.T) {
 // mogu pročitati, ništa.
 func TestZeliSadrzajPoPretplati(t *testing.T) {
 	s := rubniCvor(t, "laptop-baranja")
-	if _, err := s.AddSubscription(ctxRub, Subscription{Kind: "prijave", AreaID: 16, Razina: RazinaPregled}); err != nil {
+	if _, err := pretplateNa(s).AddSubscription(ctxRub, pretplate.Subscription{Kind: "prijave", AreaID: 16, Razina: pretplate.RazinaPregled}); err != nil {
 		t.Fatal(err)
 	}
 	for _, p := range []struct {

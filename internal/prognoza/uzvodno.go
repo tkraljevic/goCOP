@@ -42,7 +42,7 @@ import (
 // 6/2013 i 9/2024), a u ranijim izdanjima vala ispravak zna dići previsoko
 // (UzvodnoNapomena).
 //
-// Dnevni model uzvodne letve ne čita kao ulaze (nisu u DnevniUlazi): učenje
+// Dnevni model letve s ispravkom uzvodne letve ne čita kao ulaze: učenje
 // bi tada s 1901. palo na 2012., otkad satne vrijednosti postoje, ispale bi
 // poplave 2002. i 2006., a analogije bi se birale iz oko pet umjesto
 // trinaest tisuća dana.

@@ -306,7 +306,10 @@ func TestGetRain(t *testing.T) {
 			t.Errorf("%s: %+v", ulaz, out)
 		}
 	}
-	greskaAlata(t, s, k, "get_rain", `{"basin":"Z9"}`, nil)
+	if _, err := s.Pozovi(context.Background(), k, "get_rain", json.RawMessage(`{"basin":"Z9"}`), "test"); err == nil ||
+		!strings.Contains(err.Error(), "Međusliva „Z9” nema. Međuslivovi su: P1") || strings.Contains(err.Error(), "greške na ovom računalu") {
+		t.Errorf("nepoznat međusliv: %v", err)
+	}
 
 	lp.kisa = KisaSlivova{Greska: "nema kiše"}
 	out = pozovi[OdgovorKise](t, s, k, "get_rain", `{"issued_at":"2026-03-09"}`)
@@ -314,6 +317,19 @@ func TestGetRain(t *testing.T) {
 		!lp.sat.Equal(time.Date(2026, 3, 8, 23, 0, 0, 0, time.UTC)) {
 		t.Errorf("bez izdanja: %+v, sat %v", out, lp.sat)
 	}
+	// kiša se nije dala pročitati: kvar računala, ne „nema podataka”
+	if _, err := s.Pozovi(context.Background(), k, "get_rain", json.RawMessage(`{"basin":"P1"}`), "test"); err == nil ||
+		!strings.Contains(err.Error(), "greške na ovom računalu") || strings.Contains(err.Error(), "nema prognoze kiše") {
+		t.Errorf("međusliv uz kvar kiše: %v", err)
+	}
+	// kiše još nema, bez kvara: „nema podataka”, bez praznog popisa
+	lp.kisa = KisaSlivova{}
+	if _, err := s.Pozovi(context.Background(), k, "get_rain", json.RawMessage(`{"basin":"P1"}`), "test"); err == nil ||
+		!strings.Contains(err.Error(), "još nema prognoze kiše") || strings.Contains(err.Error(), "Međuslivovi su") ||
+		strings.Contains(err.Error(), "greške na ovom računalu") {
+		t.Errorf("međusliv bez prognoze: %v", err)
+	}
+	lp.kisa = KisaSlivova{Greska: "nema kiše"}
 	for _, ulaz := range []string{`"tekst"`, `{"issued_at":"jučer"}`} {
 		greskaAlata(t, s, k, "get_rain", ulaz, nil)
 	}

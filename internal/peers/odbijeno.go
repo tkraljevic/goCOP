@@ -127,7 +127,7 @@ func (s *Service) zabiljeziIshod(ctx context.Context, peer *Peer, o syncOutcome)
 			log.Printf("razmjena: računalo %s odbilo je poruku ovog čvora: %s", peer.NodeID, odbijena.razlog) // ime čvora, kao u dnevniku druge strane
 		}
 	}
-	for _, oznaka := range s.oznakeZaZapis(ctx, peer.NodeID, razmjena.NepoznateOznakeUz(o.znanje.OciscenoUz(s.prednost()).Mogucnosti, s.znam())) {
+	for _, oznaka := range s.oznakeZaZapis(ctx, peer.NodeID, razmjena.NepoznateOznakeUz(o.znanje.OciscenoUz(s.prednost(), nil).Mogucnosti, s.znam())) {
 		s.zabiljeziOdbijeno(ctx, VrstaDjelomicno, "", RazlogOznaka+" "+oznaka, peer.NodeID)
 	}
 }
@@ -198,10 +198,21 @@ func razlogKoda(kod razmjena.KodRazloga) string {
 
 // PratiNovosti: ono što ovaj program u knjizi ne razumije (nepoznat zapis,
 // novija shema) ide u dnevnik i u zapis odbijenog
-func (s *Service) PratiNovosti(r *ledger.Recorder) { r.NaNovost(s.novost) }
+func (s *Service) PratiNovosti(r *ledger.Recorder) {
+	r.NaNovost(pracenjeNovosti{s, r}.novost)
+}
 
-func (s *Service) novost(n ledger.Novost) {
-	log.Printf("razmjena: %s — nadogradi goCOP", n)
+// pracenjeNovosti javlja novost knjige r s imenom aplikacije te knjige
+type pracenjeNovosti struct {
+	s *Service
+	r *ledger.Recorder
+}
+
+func (p pracenjeNovosti) novost(n ledger.Novost) { p.s.novost(n, p.r.ImeAplikacije()) }
+
+// novost zapiše novost u dnevnik, s imenom aplikacije koju treba nadograditi
+func (s *Service) novost(n ledger.Novost, program string) {
+	log.Printf("razmjena: %s — nadogradi %s", n, program)
 	razlog := RazlogNovijaShema
 	if n.Nepoznat {
 		razlog = RazlogNepoznatZapis

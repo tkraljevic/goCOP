@@ -14,29 +14,34 @@ func TestUlogeUZnanjuNaZici(t *testing.T) {
 	if b, err := json.Marshal(bez); err != nil || string(b) != `{"mogucnosti":["razmjena/1"]}` {
 		t.Errorf("bez uloga: %s %v", b, err)
 	}
-	s := Znanje{Mogucnosti: []string{OznakaRazmjena}, Uloge: []string{UlogaIzdaje, UlogaPreuzima}}
+	s := Znanje{Mogucnosti: []string{OznakaRazmjena}, Uloge: []string{"izdaje", "preuzima"}}
 	if b, err := json.Marshal(s); err != nil || string(b) != `{"mogucnosti":["razmjena/1"],"uloge":["izdaje","preuzima"]}` {
 		t.Errorf("s ulogama: %s %v", b, err)
 	}
 	var stiglo Znanje
-	if err := json.Unmarshal([]byte(`{"uloge":["preuzima"]}`), &stiglo); err != nil || !slices.Equal(stiglo.Uloge, []string{UlogaPreuzima}) {
+	if err := json.Unmarshal([]byte(`{"uloge":["preuzima"]}`), &stiglo); err != nil || !slices.Equal(stiglo.Uloge, []string{"preuzima"}) {
 		t.Errorf("primljeno: %+v %v", stiglo, err)
 	}
 }
 
-// Od uloga druge strane ostaju samo poznate, poredane i bez ponavljanja.
+// Od uloga druge strane ostaju samo one koje aplikacija zna, redom kojim
+// ih zna i bez ponavljanja; bez poznatih nijedna.
 func TestUlogeOciscene(t *testing.T) {
+	poznate := []string{"izdaje", "preuzima"}
 	for _, x := range []struct {
 		stiglo, ostaje []string
 	}{
 		{nil, nil},
 		{[]string{}, nil},
 		{[]string{"nepoznata", "IZDAJE", ""}, nil},
-		{[]string{UlogaPreuzima, UlogaIzdaje, UlogaPreuzima, "brise-sve"}, []string{UlogaIzdaje, UlogaPreuzima}},
-		{[]string{UlogaPreuzima}, []string{UlogaPreuzima}},
+		{[]string{"preuzima", "izdaje", "preuzima", "brise-sve"}, []string{"izdaje", "preuzima"}},
+		{[]string{"preuzima"}, []string{"preuzima"}},
 	} {
-		if o := (Znanje{Uloge: x.stiglo}).OciscenoUz(NaseMogucnosti()); !slices.Equal(o.Uloge, x.ostaje) || (x.ostaje == nil && o.Uloge != nil) {
+		if o := (Znanje{Uloge: x.stiglo}).OciscenoUz(NaseMogucnosti(), poznate); !slices.Equal(o.Uloge, x.ostaje) || (x.ostaje == nil && o.Uloge != nil) {
 			t.Errorf("%q: ostaje %q, a treba %q", x.stiglo, o.Uloge, x.ostaje)
+		}
+		if o := (Znanje{Uloge: x.stiglo}).OciscenoUz(NaseMogucnosti(), nil); o.Uloge != nil {
+			t.Errorf("%q bez poznatih uloga: ostaje %q", x.stiglo, o.Uloge)
 		}
 	}
 }

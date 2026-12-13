@@ -72,48 +72,6 @@ func TestRupaKljuca(t *testing.T) {
 	}
 }
 
-func TestPraviloCuvanja(t *testing.T) {
-	rub := time.Date(2025, 10, 15, 0, 0, 0, 0, time.UTC)
-	staro := praviloCuvanja{mjeseci: 12, pracene: []string{"a", "c"}, rub: rub}
-	slucajevi := []struct {
-		ime  string
-		sada praviloCuvanja
-		sire bool
-	}{
-		{"isto", staro, false},
-		{"bez ograde", praviloCuvanja{pracene: []string{"a", "c"}}, true},
-		{"dulje razdoblje", praviloCuvanja{mjeseci: 24, pracene: []string{"a", "c"}, rub: rub}, true},
-		{"kraće razdoblje", praviloCuvanja{mjeseci: 6, pracene: []string{"a", "c"}, rub: rub}, false},
-		{"nova letva", praviloCuvanja{mjeseci: 12, pracene: []string{"a", "b", "c"}, rub: rub}, true},
-		{"maknuta letva", praviloCuvanja{mjeseci: 12, pracene: []string{"a"}, rub: rub}, false},
-		{"rub dva dana unatrag", praviloCuvanja{mjeseci: 12, pracene: []string{"a", "c"}, rub: rub.AddDate(0, 0, -2)}, false},
-		{"rub četiri dana unatrag", praviloCuvanja{mjeseci: 12, pracene: []string{"a", "c"}, rub: rub.Add(-tolerancijaRuba)}, false},
-		{"rub deset dana unatrag", praviloCuvanja{mjeseci: 12, pracene: []string{"a", "c"}, rub: rub.AddDate(0, 0, -10)}, true},
-		{"rub naprijed", praviloCuvanja{mjeseci: 12, pracene: []string{"a", "c"}, rub: rub.AddDate(0, 1, 0)}, false},
-	}
-	for _, sl := range slucajevi {
-		if got := siriOd(staro, sl.sada); got != sl.sire {
-			t.Errorf("%s: širi %v", sl.ime, got)
-		}
-	}
-	if siriOd(praviloCuvanja{}, praviloCuvanja{mjeseci: 12, rub: rub}) {
-		t.Error("bez ograde na ogradu nije širenje")
-	}
-	// rub se sprema najveći dosad, a nakon proširenja sadašnji
-	ranije := praviloCuvanja{mjeseci: 12, rub: rub.AddDate(0, 0, -1)}
-	if ranije.zapis(staro, false).rub != rub || ranije.zapis(staro, true).rub != ranije.rub || staro.zapis(ranije, false).rub != rub {
-		t.Error("rub u zapisu pravila")
-	}
-}
-
-func TestKanalOcitanja(t *testing.T) {
-	for kanal, ocitanja := range map[string]bool{"": true, "ocitanja/16/2024": true, "dnevnici/16/2024": false, "prijave/3/2026": false, "ocitanjax/1/1": false} {
-		if kanalOcitanja(kanal) != ocitanja {
-			t.Errorf("%q: %v", kanal, !ocitanja)
-		}
-	}
-}
-
 func TestPocetakRupaJamstvo(t *testing.T) {
 	tudji, vlastiti, dnevnik := "ured|ocitanja/16/2024", "laptop|ocitanja/16/2024", "ured|dnevnici/16/2024"
 	p := pocetakRupa{ja: "laptop", poznato: true, kljucevi: map[string]rupaKljuca{
@@ -138,7 +96,7 @@ func TestPocetakRupaJamstvo(t *testing.T) {
 		t.Error("nepročitan zapis jamči")
 	}
 	virtualno := p
-	virtualno.virtualno, virtualno.podOgradom = true, kanalOcitanja
+	virtualno.virtualno, virtualno.podOgradom = true, kanalProbnog
 	if virtualno.nejamci(tudji, raspon{}) != iznad("") || virtualno.nejamci(dnevnik, raspon{}) != r("a", "b") || virtualno.nejamci(vlastiti, raspon{}) != (raspon{}) {
 		t.Error("virtualni prvi korak")
 	}
@@ -154,7 +112,7 @@ func TestPocetakRupaTrazim(t *testing.T) {
 	if got := p.trazim(nil); len(got) != 2 || got["ured|ocitanja/16/2024"] != r("a", "b") || got["ured|dnevnici/16/2024"] != r("a", "b") {
 		t.Errorf("sve: %v", got)
 	}
-	samoOcitanja := func(kanal string) bool { return kanalOcitanja(kanal) }
+	samoOcitanja := func(kanal string) bool { return kanalProbnog(kanal) }
 	if got := p.trazim(samoOcitanja); len(got) != 1 {
 		t.Errorf("samo praćeni: %v", got)
 	}

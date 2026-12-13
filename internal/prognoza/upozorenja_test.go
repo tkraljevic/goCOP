@@ -386,7 +386,7 @@ func TestVrhBezBuducnostiUpozorava(t *testing.T) {
 	vrhovi := map[Izvor]bool{{Letva: "gornja", Velicina: "vodostaj"}: true, {Letva: "gornja", Velicina: "protok"}: true}
 	got := Upozori(&Ishod{Sada: sada}, lanacUpozorenja(), nizovi, vrhovi)
 	want := []Upozorenje{{Vrsta: VrstaVrh, Tezina: TezinaUpozorenje, Letva: "gornja",
-		Opis:   "nema budućnosti vrha (dnevni model); drži se zadnje mjerenje",
+		Opis:   OpisVrhaBezDnevnog,
 		Upitno: []Upitno{{Letva: "srednja", OdSata: 3}, {Letva: "donja", OdSata: 12}, {Letva: "cetvrta", OdSata: 17}}}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("upozorenja\n %+v\nželim\n %+v", got, want)

@@ -56,7 +56,7 @@ func TestUrednikModela(t *testing.T) {
 // probneUloge su uloge računala koje test mijenja.
 type probneUloge struct{ izdaje bool }
 
-func (p *probneUloge) TrenutneUloge() ulogecvora.Uloge { return ulogecvora.Uloge{Izdaje: p.izdaje} }
+func (p *probneUloge) TrenutneUloge() []string { return ulogecvora.Uloge{Izdaje: p.izdaje}.Oznake() }
 
 // probniPosluzitelj pamti što mu je uključeno.
 type probniPosluzitelj struct {

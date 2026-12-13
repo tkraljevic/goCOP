@@ -72,8 +72,10 @@ func TestWildungsmauerNeSlijediAustrijskuPrognozu(t *testing.T) {
 		if deseti == nil || deseti.Vrijednost != 100 {
 			t.Errorf("%s: Nagybajcs za 10 h mora stajati na zadnjem mjerenju vrha (100): %+v", ime, deseti)
 		}
+		// Bez dnevnog modela smije stajati samo napomena da vrh drži zadnje
+		// mjerenje.
 		for _, u := range ishod.Upozorenja {
-			if u.Letva == "wildungsmauer" || strings.Contains(u.Opis, PodrijetloNOEL) {
+			if (u.Letva == "wildungsmauer" && u.Vrsta != VrstaVrh) || strings.Contains(u.Opis, PodrijetloNOEL) {
 				t.Errorf("%s: upozorenje o austrijskoj prognozi: %+v", ime, u)
 			}
 		}
@@ -151,7 +153,7 @@ func TestLetenyeBezDnevnogDrziZadnjeMjerenje(t *testing.T) {
 		t.Errorf("Kotoriba za 12 h mora stajati na zadnjem mjerenju Letenyea (100): %+v", kraj)
 	}
 	want := Upozorenje{Vrsta: VrstaVrh, Tezina: TezinaUpozorenje, Letva: "letenye",
-		Opis: "nema budućnosti vrha (dnevni model); drži se zadnje mjerenje"}
+		Opis: OpisVrhaBezDnevnog}
 	nadjeno := false
 	for _, u := range ishod.Upozorenja {
 		if u.Vrsta == want.Vrsta && u.Letva == want.Letva {
