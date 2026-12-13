@@ -4,7 +4,6 @@ import (
 	"context"
 	"strings"
 	"testing"
-	"time"
 
 	"gocop/internal/models"
 )
@@ -27,20 +26,20 @@ func TestOtisak(t *testing.T) {
 		t.Error("drukčiji opis alata, isti otisak")
 	}
 
-	// korisniku ide samo ono što vidi i uputa s vremenom; razgovor šalje
-	// upravo to
-	zk, err := r.servis.ZaKorisnika(context.Background(), k, stalniSat()())
+	// korisniku ide samo ono što vidi i ista uputa, bez sata; razgovor
+	// šalje upravo to
+	zk, err := r.servis.ZaKorisnika(context.Background(), k)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := r.Pitaj(context.Background(), k, "Bok", nil); err != nil {
 		t.Fatal(err)
 	}
-	if zk.System != m.upiti[0][0].Content || len(zk.Tools) != 1 || len(m.alati[0]) != 1 ||
+	if zk.System != m.upiti[0][0].Content || zk.System != z.System || len(zk.Tools) != 1 || len(m.alati[0]) != 1 ||
 		zk.Tools[0].Function.Name != m.alati[0][0].Function.Name {
 		t.Errorf("za korisnika %+v, a poslano %+v", zk.Tools, m.alati[0])
 	}
-	if _, err := r.servis.ZaKorisnika(context.Background(), Korisnik{}, time.Now()); err == nil {
+	if _, err := r.servis.ZaKorisnika(context.Background(), Korisnik{}); err == nil {
 		t.Error("bez korisnika prošlo")
 	}
 }
@@ -98,7 +97,7 @@ func TestLetvicaBezUpisaISamoMCP(t *testing.T) {
 		}
 		return out
 	}
-	zk, err := s.ZaKorisnika(context.Background(), k, time.Now())
+	zk, err := s.ZaKorisnika(context.Background(), k)
 	if err != nil {
 		t.Fatal(err)
 	}
