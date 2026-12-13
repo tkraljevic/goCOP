@@ -55,10 +55,10 @@ func srednjiProtokJa(s models.SrednjiProtok, mjesec int, sada *float64, ovajMjes
 // recenicaSrednjeg je rečenica o srednjem protoku za odgovor korisniku
 func recenicaSrednjeg(o *SrednjiProtokJa, m models.SrednjakGodina, sada *float64, ovajMjesec bool) string {
 	if o.MonthM3s == nil {
-		return fmt.Sprintf("Višegodišnjeg srednjeg protoka za %s zasad nema: %s je potpuno izmjeren u %d %s, a treba najmanje %d.",
+		return fmt.Sprintf("Višegodišnjeg srednjeg protoka za %s zasad nema: na letvi je %s potpuno izmjeren u %d %s, a treba najmanje %d.",
 			o.Month, o.Month, m.Godina, models.UzBrojHR(m.Godina, "godini", "godine", "godina"), models.NajmanjePunihGodina)
 	}
-	iznos := fmt.Sprintf("%s m³/s (%s, %d %s)", hrBroj(*o.MonthM3s), o.MonthYears, m.Godina,
+	iznos := fmt.Sprintf("%s m³/s (%s, %d %s)", protokHR(m.Srednjak), o.MonthYears, m.Godina,
 		models.UzBrojHR(m.Godina, "godina", "godine", "godina"))
 	if sada == nil || !ovajMjesec {
 		return fmt.Sprintf("Višegodišnji srednji protok za %s je %s.", o.Month, iznos)
@@ -71,8 +71,11 @@ func recenicaSrednjeg(o *SrednjiProtokJa, m models.SrednjakGodina, sada *float64
 	case p >= 1:
 		usporedba = fmt.Sprintf("za %d %% veći od višegodišnjeg srednjeg protoka za %s", p, o.Month)
 	}
-	return fmt.Sprintf("Sadašnji protok je %s m³/s, %s, %s.", hrBroj(zaokruziProtok(*sada)), usporedba, iznos)
+	return fmt.Sprintf("Sadašnji protok je %s m³/s, %s, %s.", protokHR(*sada), usporedba, iznos)
 }
+
+// protokHR piše protok kao stranica letve: na cijeli m³/s
+func protokHR(q float64) string { return hrBroj(math.Round(q)) }
 
 // godineHR: „2001.–2024.”, ili jedna godina
 func godineHR(s models.SrednjakGodina) string {

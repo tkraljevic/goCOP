@@ -30,7 +30,7 @@ func izmisljeniSrednji() models.SrednjiProtok {
 	return s
 }
 
-// get_station uz sadašnji protok 87,7 m³/s u ožujku kaže koliko je manji
+// get_station uz sadašnji protok 87,654 m³/s u ožujku kaže koliko je manji
 // od srednjeg za ožujak; za srpanj (month 7) nema broja, a mjesec izvan
 // 1–12 je greška upita. Brojevi su izmišljeni.
 func TestGetStationSrednjiProtok(t *testing.T) {
@@ -45,12 +45,12 @@ func TestGetStationSrednjiProtok(t *testing.T) {
 		*m.YearM3s != 432 || m.YearYears != "2001.–2024." || m.YearCount != 22 {
 		t.Fatalf("srednji protok %+v", m)
 	}
-	if want := "Sadašnji protok je 87,7 m³/s, za 23 % manji od višegodišnjeg srednjeg protoka za ožujak, 114 m³/s (2001.–2024., 22 godine)."; m.Text != want {
+	if want := "Sadašnji protok je 88 m³/s, za 23 % manji od višegodišnjeg srednjeg protoka za ožujak, 114 m³/s (2001.–2024., 22 godine)."; m.Text != want {
 		t.Errorf("rečenica\n%s\nželi\n%s", m.Text, want)
 	}
 	srpanj := pozovi[LetvaJa](t, s, k, "get_station", `{"station":"p-ravnica","month":7}`).MeanFlow
 	if srpanj == nil || srpanj.MonthM3s != nil || srpanj.MonthYearCount != 3 ||
-		srpanj.Text != "Višegodišnjeg srednjeg protoka za srpanj zasad nema: srpanj je potpuno izmjeren u 3 godine, a treba najmanje 5." {
+		srpanj.Text != "Višegodišnjeg srednjeg protoka za srpanj zasad nema: na letvi je srpanj potpuno izmjeren u 3 godine, a treba najmanje 5." {
 		t.Errorf("srpanj %+v", srpanj)
 	}
 	if _, err := pozoviJSON(t, s, k, "get_station", `{"station":"p-ravnica","month":13}`); err == nil {
