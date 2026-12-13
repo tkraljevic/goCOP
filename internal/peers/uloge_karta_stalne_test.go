@@ -294,3 +294,36 @@ func TestKrivTipKarteNeRusiGranicu(t *testing.T) {
 		t.Errorf("bilješka: %s, treba %s", g, treba)
 	}
 }
+
+// Namjerno promijenjeno: N05-PR41. Isto kao TestKrivTipKarteNeRusiGranicu,
+// ali cijelim razgovorom, za obje uloge: druga strana pošalje granicu s
+// "karta":"x", a delta, želje, sadržaj i kraj idu kao u pravilnom
+// razgovoru. Bilješku s praznim otiskom drži TestKrivTipKarteNeRusiGranicu.
+func TestKrivTipKarteRazgovorIdeDoKraja(t *testing.T) {
+	a, b := cistiPar(t)
+	prijaviProbnoPoljeKarte(t, b)
+	losa := razmjena.Envelope{Kind: kindFrontier, Payload: json.RawMessage(
+		`{"frontier":{},"wants":{"all":true},"program":"0.0.38-alfa","karta":"x"}`)}
+	for _, pozivatelj := range []bool{true, false} {
+		samoV1(t, b)
+		b.SetSpremiste(nil)
+		potezi := zamijeni(tokPozivatelja(), 1, saljeSirovo("granica s kartom krivog tipa", losa))
+		if !pozivatelj {
+			potezi = zamijeni(tokPozvanog(), 0, saljeSirovo("granica s kartom krivog tipa", losa))
+		}
+		potezi = append(potezi, cita(krajVeze))
+		dobiveno := snimiTijek(t, b, a, razgovor{pozivatelj: pozivatelj, potezi: potezi})
+		var ocekivano []string
+		for _, p := range potezi {
+			ocekivano = append(ocekivano, p.ocekuje)
+		}
+		// granica druge strane kakvu exchange vrati: karta ostaje u
+		// dodatnim poljima, a čisti je tek bilješka
+		ocekivano = append(ocekivano, "ishod applied=1 sent=1 err=nil",
+			`granica {"frontier":{"laptop-baranja|ocitanja/16/2026":"`+tijekV1+`"},"wants":{"all":true},"program":"0.0.38-alfa","karta":"x"}`,
+			obicno, "knjiga v1 d1")
+		if !slices.Equal(dobiveno, ocekivano) {
+			t.Errorf("%s: zapis razgovora se razlikuje (- očekivano, + dobiveno)\n%s", uloga(pozivatelj), razlikaZapisa(ocekivano, dobiveno))
+		}
+	}
+}
