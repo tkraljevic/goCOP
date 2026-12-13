@@ -221,6 +221,17 @@ func TestGetStationPreracunato(t *testing.T) {
 		t.Errorf("protoci preračunati %+v %+v", l.HighestFlowReconstructed, l.LowestFlowReconstructed)
 	}
 
+	// preračun bez najnižeg (akumulacija, elektrana): samo najviši
+	jedan := &KrajnostPreracuna{Vrijednost: 12.5, Dan: "1980-04-01", Izvor: "preracun-p-brdo"}
+	kr.krajnosti["p-ravnica"] = KrajnostiLetve{NizOd: "2001-01-01", NizDo: "2026-03-01",
+		PreracunVodostaja: &PreracunNiza{Od: "1980-01-01", Do: "2000-12-31", Najvisi: jedan},
+		PreracunProtoka:   &PreracunNiza{Od: "1980-01-01", Do: "2000-12-31", Najvisi: jedan}}
+	akumulacija := pozovi[LetvaJa](t, s, k, "get_station", `{"station":"p-ravnica"}`)
+	if akumulacija.HighestReconstructed == nil || akumulacija.LowestReconstructed != nil ||
+		akumulacija.HighestFlowReconstructed == nil || akumulacija.LowestFlowReconstructed != nil {
+		t.Errorf("bez najnižeg %+v %+v", akumulacija.LowestReconstructed, akumulacija.LowestFlowReconstructed)
+	}
+
 	// samo izmjereno: polja preračuna nema ni u odgovoru
 	kr.krajnosti["p-ravnica"] = KrajnostiLetve{Najvisi: &KrajnostVodostaja{Cm: 612, Dan: "2013-06-14", Odakle: "arhiva"},
 		NizOd: "2001-01-01", NizDo: "2026-03-01"}
