@@ -114,41 +114,10 @@ type Znanje struct {
 	// što primatelj prima ili šalje, pa ne trebaju oznaku; stariji program
 	// ih ne šalje i zanemari.
 	Uloge []string `json:"uloge,omitempty"`
-	// Karta je stanje karte bez interneta kod pošiljatelja, isto samo za
-	// prikaz na Stanju razmjene (Odluke (18. 11. 2026.), Administracija 8):
-	// ne mijenja razgovor, pa ne treba oznaku; stariji program je ne šalje.
-	// Prazan otisak znači da pošiljatelj karte nema.
-	Karta *ZnanjeKarte `json:"karta,omitempty"`
-	// Dodatno su polja znanja aplikacije (polje_znanja.go): pri slanju idu
-	// iza svih ostalih (MarshalJSON). json.Unmarshal ih ne puni; primljena
-	// daje DodatnaPolja.
+	// Dodatno su polja znanja aplikacije (polje_znanja.go), npr. karta bez
+	// interneta u goCOP-u: pri slanju idu iza svih ostalih (MarshalJSON).
+	// json.Unmarshal ih ne puni; primljena daje DodatnaPolja.
 	Dodatno []PoljeZnanja `json:"-"`
-}
-
-// ZnanjeKarte je karta bez interneta kod pošiljatelja: otisak datoteke,
-// je li složena i koliko dijelova ima od koliko
-type ZnanjeKarte struct {
-	Otisak   string `json:"otisak"`
-	Slozena  bool   `json:"slozena,omitempty"`
-	Dijelova int    `json:"dijelova,omitempty"`
-	Svih     int    `json:"svih,omitempty"`
-}
-
-// najviseDijelovaZnanja ograđuje brojeve u znanju o karti (kao
-// models.NajviseDijelovaKarte; razmjena ne uvozi models)
-const najviseDijelovaZnanja = 4096
-
-// ocisceneKarta je znanje o karti uz otisak od 64 heksadekadna znaka i
-// brojeve unutar granica; ostalo otpada (nil)
-func ocisceneKarta(k *ZnanjeKarte) *ZnanjeKarte {
-	if k == nil {
-		return nil
-	}
-	if k.Otisak != "" && (len(k.Otisak) != 64 || !samoZnakovi(k.Otisak, "0123456789abcdef", 64)) {
-		return nil
-	}
-	svih := min(max(k.Svih, 0), najviseDijelovaZnanja)
-	return &ZnanjeKarte{Otisak: k.Otisak, Slozena: k.Slozena && k.Otisak != "", Dijelova: min(max(k.Dijelova, 0), svih), Svih: svih}
 }
 
 // NaseMogucnosti su oznake koje objavljuje sama biblioteka, poredane i bez
@@ -224,7 +193,7 @@ func Dogovor(moje, njihove []string) map[string]int {
 // uloga ostaju samo one koje aplikacija zna (uloge).
 func (z Znanje) OciscenoUz(prednost, uloge []string) Znanje {
 	return Znanje{Mogucnosti: ocisceneOznake(z.Mogucnosti, prednost), Vrste: ocisceneVrste(z.Vrste), CekaNadogradnju: max(z.CekaNadogradnju, 0),
-		Uloge: ocisceneUloge(z.Uloge, uloge), Karta: ocisceneKarta(z.Karta)}
+		Uloge: ocisceneUloge(z.Uloge, uloge)}
 }
 
 // ocisceneUloge su uloge druge strane koje aplikacija zna (poznate), redom

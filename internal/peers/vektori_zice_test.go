@@ -313,17 +313,19 @@ func izradiVektorePrimanja(t *testing.T, mreza razmjena.NetworkKey, od time.Time
 }
 
 // vektoriGraniceSKartom: granica sa složenom kartom, granica s praznom
-// kartom i znanje sa složenom kartom u pozdravu WEB synca
+// kartom i znanje sa složenom kartom u pozdravu WEB synca. Karta je polje
+// znanja aplikacije (u goCOP-u ga prijavi vektorskakarta); bajtovi su isti
+// kao dok je karta bila polje razmjene (do N05-PR40).
 func vektoriGraniceSKartom(t *testing.T, ja string, granica map[string]string) (sKartom, bezKarte, pozdrav string) {
 	t.Helper()
-	znanje := func(karta *razmjena.ZnanjeKarte) razmjena.Znanje {
+	znanje := func(karta string) razmjena.Znanje {
 		return razmjena.Znanje{
 			Mogucnosti: []string{razmjena.OznakaRazmjena},
 			Uloge:      []string{"izdaje", "preuzima"},
-			Karta:      karta,
+			Dodatno:    []razmjena.PoljeZnanja{{Ime: "karta", Vrijednost: json.RawMessage(karta)}},
 		}
 	}
-	slozena := znanje(&razmjena.ZnanjeKarte{Otisak: otisakProbneKarte, Slozena: true, Dijelova: 5, Svih: 5})
+	slozena := znanje(`{"otisak":"` + otisakProbneKarte + `","slozena":true,"dijelova":5,"svih":5}`)
 	granicaSa := func(z razmjena.Znanje) string {
 		return redakPoruke(t, ja, kindFrontier, frontierMsg{Frontier: granica, Wants: &Wants{All: true}, Program: "1.0.0", Gradnja: "1.0.0+abc1234", Znanje: z})
 	}
@@ -331,7 +333,7 @@ func vektoriGraniceSKartom(t *testing.T, ja string, granica map[string]string) (
 	if err != nil {
 		t.Fatal(err)
 	}
-	return granicaSa(slozena), granicaSa(znanje(&razmjena.ZnanjeKarte{})), string(b)
+	return granicaSa(slozena), granicaSa(znanje(`{"otisak":""}`)), string(b)
 }
 
 func zapisVektoraRazgovora(t *testing.T, v any) []byte {

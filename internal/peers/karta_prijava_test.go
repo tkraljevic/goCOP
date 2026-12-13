@@ -95,7 +95,7 @@ func sKartom() []string {
 // ne prijavljuju ponovno: drugi Prijavi samo prođe, kao prije drugi
 // PostaviKarte. Kad je korak već prijavljen, Prijavi kartu ne prijavi i
 // vrati grešku; redak koji od nje zapiše pokretanje provjerava
-// TestPrijaviKartu (cmd/gocop). Dopune znanja tada nema.
+// TestPrijaviKartu (cmd/gocop). Polja karta tada nema.
 func TestPrijaviKorakKartuPrijaviPostaviKarte(t *testing.T) {
 	s := rubniCvor(t, "cop-osijek")
 	if p := s.Prijavljeno(); p != nil {

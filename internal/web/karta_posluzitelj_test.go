@@ -27,8 +27,7 @@ import (
 // ključ karta u /api/sync/status i u odgovoru gumba „Razmijeni sa svima” te
 // rečenica na Administraciji › Karte dolaze od njega. Ključevi i karta su
 // isti kao u TestStanjeRazmjeneNosiKartu, koji rukovatelja slaže sam.
-// Ključ karta ostaje i kad razmjena nema dopunu znanja, jer ga web uzima od
-// prijenosa, a ne iz razmjene.
+// Ključ karta ovog računala web uzima od prijenosa, a ne iz razmjene.
 func TestKartaBezInternetaKrozPosluzitelj(t *testing.T) {
 	o := novaOkolinaSastavljaca(t)
 	ps, baza := cvorIBazaZaWeb(t, "cop-osijek")
@@ -111,8 +110,6 @@ func TestKartaBezInternetaKrozPosluzitelj(t *testing.T) {
 		t.Fatal(err)
 	}
 	provjeri("razmjena sa svima", odgovor.Status)
-	ps.DopuniZnanje(nil)
-	provjeri("stanje bez dopune znanja", zovi(http.MethodGet, "/api/sync/status", sesijaAdmina))
 
 	// Administracija › Karte: opis zadane karte je zapisan, a karta tek
 	// stiže razmjenom u praznu mapu

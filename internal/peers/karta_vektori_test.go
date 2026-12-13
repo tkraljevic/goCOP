@@ -91,6 +91,7 @@ func TestKartaIzVektoraGranice(t *testing.T) {
 	if err := json.Unmarshal([]byte(v.ZnanjeSKartom), &z); err != nil {
 		t.Fatal(err)
 	}
+	z.Dodatno = razmjena.DodatnaPolja([]byte(v.ZnanjeSKartom)) // karta je polje aplikacije
 	if ponovno, err := json.Marshal(&z); err != nil || string(ponovno) != v.ZnanjeSKartom {
 		t.Errorf("znanje pozdrava ponovno zapisano: %s (%v), treba %s", ponovno, err, v.ZnanjeSKartom)
 	}
