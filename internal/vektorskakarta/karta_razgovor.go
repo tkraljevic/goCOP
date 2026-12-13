@@ -96,14 +96,12 @@ func (p *Prijenos) Prijavi(s *peers.Service) error {
 		NajviseDodatnih: NajviseRazgovora, Korak: korakKarte{p}}); err != nil {
 		return err
 	}
-	s.DopuniZnanje(p.dopuni)
+	if err := s.PrijaviPoljeZnanja(peers.PrijavaPoljaZnanja{Ime: ImePoljaZnanja, Daj: p.dajZnanje, Ocisti: ocistiZnanjeKarte}); err != nil {
+		return err
+	}
 	p.prijava.cvor = s
 	return nil
 }
-
-// dopuni daje polje karta u znanju koje ovo računalo javlja: ono što o
-// svojoj karti zna prijenos (Znanje)
-func (p *Prijenos) dopuni(z *razmjena.Znanje) { z.Karta = p.Znanje() }
 
 // korakKarte su dijelovi karte kao dodatni korak razgovora. Stanje prijenosa
 // čita tek kad razgovor počne, jer ga Postavi može zamijeniti.

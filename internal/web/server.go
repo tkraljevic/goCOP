@@ -1642,7 +1642,7 @@ func (s *Server) setupRoutes() {
 	syncH.gumbProvjere = s.gumbProvjereVeze
 	syncH.mjeriMrezu = s.mjeriMrezu
 	syncH.prava = s.potvrdePrava()
-	syncH.znanjeKarte = func() *razmjena.ZnanjeKarte { return s.prijenosKarte.Znanje() }
+	syncH.znanjeKarte = func() *vektorskakarta.ZnanjeKarte { return s.prijenosKarte.Znanje() }
 	s.mux.Handle("GET /sinkronizacija", s.authMiddleware(http.HandlerFunc(syncH.ShowDashboard)))
 	s.mux.Handle("POST /sinkronizacija/provjeri-vezu", s.samoAdmin(http.HandlerFunc(syncH.handleProvjeriRacunalo)))
 	s.mux.Handle("POST /sinkronizacija/prava", s.samoAdmin(http.HandlerFunc(syncH.handleOdlukaPrava)))

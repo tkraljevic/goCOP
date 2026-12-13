@@ -2,6 +2,8 @@ package peers_test
 
 import (
 	"testing"
+
+	"gocop/internal/razmjena"
 )
 
 // Računalo javlja drugome koju kartu bez interneta ima (samo za prikaz na
@@ -32,7 +34,7 @@ func TestRazmjenaJavljaKartu(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if z := stanja[a.Node().ID].Karta; z == nil || z.Otisak != k.Otisak || !z.Slozena || z.Dijelova != len(k.Dijelovi) {
+	if z := kartaUZnanju(t, razmjena.Znanje{Dodatno: stanja[a.Node().ID].Dodatno}); z == nil || z.Otisak != k.Otisak || !z.Slozena || z.Dijelova != len(k.Dijelovi) {
 		t.Errorf("što L zna o karti A: %+v", z)
 	}
 	// pločicu ovog računala web slaže iz prijenosa karte (Znanje), ne iz
