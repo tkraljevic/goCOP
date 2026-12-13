@@ -116,39 +116,46 @@ type RazlikaObala struct {
 // RazlikaNaSatima je razlika obala iz vodostaja dviju letava po satu (sati
 // od epohe, kao SatiVodostaja)
 func RazlikaNaSatima(letva, druga map[int64]float64) RazlikaObala {
+	razlike, od, do := zajednickeRazlike(letva, druga)
+	if len(razlike) < ObalaNajmanjeSati {
+		return RazlikaObala{Sati: len(razlike)}
+	}
+	pomak, rasap := medijanIRasap(razlike)
+	return RazlikaObala{Pomak: pomak, Sati: len(razlike), Rasap: rasap, Od: od, Do: do, Ima: true}
+}
+
+// zajednickeRazlike su razlike letva − druga na zajedničkim satima zadnjih
+// ObalaSati sati od zadnjeg sata letve, s prvim i zadnjim takvim satom
+func zajednickeRazlike(letva, druga map[int64]float64) (razlike []float64, od, do int64) {
 	var zadnji int64
 	for t := range letva {
 		zadnji = max(zadnji, t)
 	}
-	var r RazlikaObala
-	var razlike []float64
+	od = math.MaxInt64
 	for t, v := range letva {
-		d, ima := druga[t]
-		if !ima || t < zadnji-ObalaSati {
-			continue
+		if d, ima := druga[t]; ima && t >= zadnji-ObalaSati {
+			razlike = append(razlike, v-d)
+			od, do = min(od, t), max(do, t)
 		}
-		razlike = append(razlike, v-d)
-		if r.Od == 0 || t < r.Od {
-			r.Od = t
-		}
-		r.Do = max(r.Do, t)
 	}
-	r.Sati = len(razlike)
-	if r.Sati < ObalaNajmanjeSati {
-		return RazlikaObala{Sati: r.Sati}
-	}
+	return razlike, od, do
+}
+
+// medijanIRasap je medijan razlika zaokružen na cm i korijen srednjeg
+// kvadrata odstupanja od njega
+func medijanIRasap(razlike []float64) (int64, float64) {
 	sort.Float64s(razlike)
-	m := razlike[len(razlike)/2]
-	if len(razlike)%2 == 0 {
-		m = (razlike[len(razlike)/2-1] + razlike[len(razlike)/2]) / 2
+	n := len(razlike)
+	m := razlike[n/2]
+	if n%2 == 0 {
+		m = (razlike[n/2-1] + razlike[n/2]) / 2
 	}
-	r.Pomak, r.Ima = int64(math.Round(m)), true
+	pomak := int64(math.Round(m))
 	var ss float64
 	for _, x := range razlike {
-		ss += (x - float64(r.Pomak)) * (x - float64(r.Pomak))
+		ss += (x - float64(pomak)) * (x - float64(pomak))
 	}
-	r.Rasap = math.Sqrt(ss / float64(len(razlike)))
-	return r
+	return pomak, math.Sqrt(ss / float64(n))
 }
 
 // VodostajUSatu je jedno očitanje vodostaja

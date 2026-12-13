@@ -22,40 +22,51 @@ type skupinaKodova []string
 // prenesenom prognozom ide u skupinu prve letve s koje se prenosi, a bez
 // nje u svoju.
 func slaziSkupine(imaTudu map[string]bool, parovi [][2]string, prenesene map[string][]string, tudeRedom []string) []skupinaKodova {
-	var out []skupinaKodova
-	gdje := map[string]int{}
-	dodaj := func(s skupinaKodova) {
-		for _, l := range s {
-			gdje[l] = len(out)
-		}
-		out = append(out, s)
-	}
+	s := slaganjeSkupina{gdje: map[string]int{}}
 	for _, p := range parovi {
 		if imaTudu[p[0]] || imaTudu[p[1]] {
-			dodaj(skupinaKodova{p[0], p[1]})
+			s.dodaj(skupinaKodova{p[0], p[1]})
 		}
 	}
 	for _, l := range tudeRedom {
-		if _, ima := gdje[l]; ima || len(prenesene[l]) > 0 {
-			continue
+		if !s.ima(l) && len(prenesene[l]) == 0 {
+			s.dodaj(skupinaKodova{l})
 		}
-		dodaj(skupinaKodova{l})
 	}
 	for _, l := range tudeRedom {
-		izvori := prenesene[l]
-		if _, ima := gdje[l]; ima || len(izvori) == 0 {
-			continue
+		if !s.ima(l) && len(prenesene[l]) > 0 {
+			s.uzIzvor(l, prenesene[l])
 		}
-		i := slices.IndexFunc(izvori, func(iz string) bool { _, ima := gdje[iz]; return ima })
-		if i < 0 {
-			dodaj(skupinaKodova{l})
-			continue
-		}
-		g := gdje[izvori[i]]
-		out[g] = append(out[g], l)
-		gdje[l] = g
 	}
-	return out
+	return s.out
+}
+
+// slaganjeSkupina pamti složene skupine i u kojoj je skupini koja letva
+type slaganjeSkupina struct {
+	out  []skupinaKodova
+	gdje map[string]int
+}
+
+func (s *slaganjeSkupina) ima(l string) bool { _, ok := s.gdje[l]; return ok }
+
+func (s *slaganjeSkupina) dodaj(k skupinaKodova) {
+	for _, l := range k {
+		s.gdje[l] = len(s.out)
+	}
+	s.out = append(s.out, k)
+}
+
+// uzIzvor stavlja prenesenu letvu u skupinu prvog izvora koji je u nekoj
+// skupini, a bez njega u njezinu vlastitu
+func (s *slaganjeSkupina) uzIzvor(l string, izvori []string) {
+	i := slices.IndexFunc(izvori, s.ima)
+	if i < 0 {
+		s.dodaj(skupinaKodova{l})
+		return
+	}
+	g := s.gdje[izvori[i]]
+	s.out[g] = append(s.out[g], l)
+	s.gdje[l] = g
 }
 
 // Skupine su skupine letava s tuđim prognozama uz izdanje sata izdano
