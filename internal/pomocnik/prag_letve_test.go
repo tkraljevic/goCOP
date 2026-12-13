@@ -94,7 +94,9 @@ func TestGetLatestReadingsPremaPragu(t *testing.T) {
 	sKvarom := o.servis(t, lazniKvarovi{kvar: map[string]*plato.Kvar{"p-ravnica": {Vrsta: plato.Zaglavljen, Traje: true}}})
 	z = pozovi[OdgovorZadnjih](t, sKvarom, k, "get_latest_readings", `{"threshold":"regular"}`)
 	if z.Total != 0 || len(z.OutsideOrder) != 1 || z.OutsideOrder[0].Code != "p-ravnica" ||
-		z.OutsideOrder[0].Reason != razlogKvarUredjaja {
+		z.OutsideOrder[0].Reason != razlogKvarUredjaja || z.Order != "" ||
+		z.Note != "Nijedna letva s tim pragom nije u poretku: sve imaju staro mjerenje, upitno vrijeme ili kvar "+
+			"mjernog uređaja (outside_order). Bez praga tog stadija upisanog brojem, pa izvan poretka: 2 letve." {
 		t.Errorf("kvar: %+v", z)
 	}
 	z = pozovi[OdgovorZadnjih](t, s, k, "get_latest_readings", `{"threshold":"prep"}`)
@@ -188,7 +190,7 @@ func TestPremaPraguVelikPopis(t *testing.T) {
 	if !slices.Equal(sifre, ocekivano) {
 		t.Errorf("poredak %v, a treba %v", sifre, ocekivano)
 	}
-	if z.Total != najviseUPoretku || z.Omitted != len(zaPoredak)-najviseUPoretku || !strings.Contains(z.Note, "suzi na vodu ili sektor") {
+	if z.Total != najviseUPoretku || z.Omitted != len(zaPoredak)-najviseUPoretku || !strings.Contains(z.Note, "letava je dalje od praga. Ostale se vide kad se upit suzi na vodu ili sektor.") {
 		t.Errorf("izostavljeno: total %d, omitted %d, %q", z.Total, z.Omitted, z.Note)
 	}
 	if len(z.OutsideOrder) != najviseIzvanPoretka || z.OutsideOmitted != len(izvan)-najviseIzvanPoretka {

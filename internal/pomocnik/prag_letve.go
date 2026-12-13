@@ -135,7 +135,9 @@ func (iz IzvoriOcitanja) premaPragu(ctx context.Context, out *OdgovorZadnjih, le
 	out.Stations, out.Omitted = prvih(out.Stations, najviseUPoretku)
 	out.OutsideOrder, out.OutsideOmitted = prvih(out.OutsideOrder, najviseIzvanPoretka)
 	out.Total = len(out.Stations)
-	out.Order = fmt.Sprintf(napomenaPoretka, strings.Replace(pragStadija(f), "prag ", "pragu ", 1))
+	if out.Total > 0 {
+		out.Order = fmt.Sprintf(napomenaPoretka, strings.Replace(pragStadija(f), "prag ", "pragu ", 1))
+	}
 	out.Note = napomenaPremaPragu(*out)
 }
 
@@ -166,15 +168,21 @@ func prvih[T any](s []T, n int) ([]T, int) {
 // nema nijedne letve, isto što i prazan popis
 func napomenaPremaPragu(o OdgovorZadnjih) string {
 	var dijelovi []string
+	if o.Total == 0 && len(o.OutsideOrder) > 0 {
+		dijelovi = append(dijelovi, "Nijedna letva s tim pragom nije u poretku: sve imaju staro mjerenje, upitno "+
+			"vrijeme ili kvar mjernog uređaja (outside_order).")
+	}
 	if o.Omitted > 0 {
-		dijelovi = append(dijelovi, fmt.Sprintf("Prikazane su letve najbliže pragu (%d), a dalje od praga ih je još %d. "+
-			"Ostale se vide kad se upit suzi na vodu ili sektor.", o.Total, o.Omitted))
+		dijelovi = append(dijelovi, fmt.Sprintf("Još %d %s dalje od praga. Ostale se vide kad se upit suzi na vodu ili sektor.",
+			o.Omitted, models.UzBrojHR(o.Omitted, "letva je", "letve su", "letava je")))
 	}
 	if o.OutsideOmitted > 0 {
-		dijelovi = append(dijelovi, fmt.Sprintf("Izvan poretka nije prikazano još %d letava.", o.OutsideOmitted))
+		dijelovi = append(dijelovi, fmt.Sprintf("Izvan poretka još %d %s.", o.OutsideOmitted,
+			models.UzBrojHR(o.OutsideOmitted, "letva nije prikazana", "letve nisu prikazane", "letava nije prikazano")))
 	}
 	if o.WithoutThreshold > 0 {
-		dijelovi = append(dijelovi, fmt.Sprintf("Bez praga tog stadija upisanog brojem: %d letava, one nisu u poretku.", o.WithoutThreshold))
+		dijelovi = append(dijelovi, fmt.Sprintf("Bez praga tog stadija upisanog brojem, pa izvan poretka: %d %s.",
+			o.WithoutThreshold, models.UzBrojHR(o.WithoutThreshold, "letva", "letve", "letava")))
 	}
 	if len(dijelovi) == 0 && len(o.OutsideOrder) == 0 {
 		return napomenaPraznog(o.Total, savjetFiltra)
