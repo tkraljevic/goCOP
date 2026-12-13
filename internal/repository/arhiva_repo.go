@@ -818,9 +818,9 @@ func (r *ArhivaRepository) Sazetak(ctx context.Context, letva string) ([]models.
 // preračunatim dijelom niza. Izmjereno je isto što i uz izmjerene
 // krajnosti: izvor koji ne počinje s „preracun”.
 func (r *ArhivaRepository) mjereniIPreracun(ctx context.Context, letva string, s *models.SazetakVelicine) {
-	_ = r.db.QueryRowContext(ctx, `SELECT date(min(vrijeme),'unixepoch'), date(max(vrijeme),'unixepoch') FROM spoj
-		WHERE letva=? AND korak='dnevni' AND velicina=? AND izvor NOT LIKE 'preracun%' HAVING count(*) > 0`,
-		letva, s.Velicina).Scan(&s.MjerenOd, &s.MjerenDo)
+	const izmjereno = `SELECT date(min(vrijeme),'unixepoch'), date(max(vrijeme),'unixepoch') FROM spoj
+		WHERE letva=? AND korak='dnevni' AND velicina=? AND izvor NOT LIKE 'preracun%' HAVING count(*) > 0`
+	_ = r.db.QueryRowContext(ctx, izmjereno, letva, s.Velicina).Scan(&s.MjerenOd, &s.MjerenDo) // bez izmjerenih razdoblje ostaje prazno, kao i bez arhive
 	var p models.PreracunVelicine
 	if err := r.db.QueryRowContext(ctx, `SELECT date(min(vrijeme),'unixepoch'), date(max(vrijeme),'unixepoch') FROM spoj
 		WHERE letva=? AND korak='dnevni' AND velicina=? AND izvor LIKE 'preracun%' HAVING count(*) > 0`,
@@ -828,9 +828,10 @@ func (r *ArhivaRepository) mjereniIPreracun(ctx context.Context, letva string, s
 		return
 	}
 	krajnost := func(smjer string, v *float64, na, izvor *string) {
-		_ = r.db.QueryRowContext(ctx, `SELECT vrijednost, date(vrijeme,'unixepoch'), izvor FROM spoj
+		upit := `SELECT vrijednost, date(vrijeme,'unixepoch'), izvor FROM spoj
 			WHERE letva=? AND korak='dnevni' AND velicina=? AND izvor LIKE 'preracun%'
-			ORDER BY vrijednost `+smjer+`, vrijeme LIMIT 1`, letva, s.Velicina).Scan(v, na, izvor)
+			ORDER BY vrijednost ` + smjer + `, vrijeme LIMIT 1`
+		_ = r.db.QueryRowContext(ctx, upit, letva, s.Velicina).Scan(v, na, izvor) // preračun postoji (upit gore), pa redak ima; greška čitanja ostavlja nulu kao i drugdje u sažetku
 	}
 	krajnost("DESC", &p.Max, &p.MaxNa, &p.MaxIzvor)
 	krajnost("ASC", &p.Min, &p.MinNa, &p.MinIzvor)
