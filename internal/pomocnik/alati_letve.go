@@ -376,12 +376,27 @@ func napomenaVode(voda string, letve []letvaUzSazetak) string {
 		return ""
 	}
 	letava := models.UzBrojHR(len(letve), "letve", "letve", "letava")
+	if len(letve) == 1 {
+		return fmt.Sprintf("Jedina letva nije na samoj vodi „%s”, nego %s. Broj letava nije broj mjesta za protok.",
+			voda, jedinaLetva(druge, akumulacija))
+	}
 	if glavnih == 0 {
 		return fmt.Sprintf("Nijedna od %d %s nije na vodi koja se zove točno „%s”: sve su %s. Broj letava nije broj mjesta za protok.",
 			len(letve), letava, voda, ostaleLetve(druge, akumulacija, elektrana))
 	}
 	return fmt.Sprintf("Na samoj vodi %s je %d od %d %s; ostale su %s. Broj letava nije broj mjesta za protok.",
 		voda, glavnih, len(letve), letava, ostaleLetve(druge, akumulacija, elektrana))
+}
+
+// jedinaLetva kaže gdje je jedina letva koja nije na samoj vodi
+func jedinaLetva(druge []string, akumulacija bool) string {
+	switch {
+	case len(druge) > 0:
+		return "na vodi " + druge[0]
+	case akumulacija:
+		return "na akumulaciji"
+	}
+	return "kod elektrane"
 }
 
 // ostaleLetve nabraja što su letve izvan same vode, samo ono čega ima

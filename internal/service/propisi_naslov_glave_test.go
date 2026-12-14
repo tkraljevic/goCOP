@@ -51,3 +51,44 @@ func TestPretragaNaslovGlaveSamNeDovodi(t *testing.T) {
 		t.Errorf("točka bez riječi upita došla: %v", adrese)
 	}
 }
+
+// Upit od jedne riječi zadrži i točke kojima riječ daje samo naslov glave
+// (glava NADZOR), ali na kraju popisa, iza točaka koje je imaju u tekstu
+func TestPretragaJednaRijecNaslovGlaveNaKraju(t *testing.T) {
+	s, repo, _ := servisPropisa(t)
+	spremiPropise(t, repo, planDezurstva())
+	rez, err := s.Trazi(context.Background(), "dežurstvo", "")
+	if err != nil || len(rez.PoPropisu) != 1 {
+		t.Fatalf("rezultat %+v, %v", rez, err)
+	}
+	var adrese []string
+	for _, pg := range rez.PoPropisu[0].Pogoci {
+		adrese = append(adrese, pg.Adresa)
+	}
+	if n := len(adrese); n < 3 || adrese[n-1] != "/propisi/plan-dezurstva/i" ||
+		!slices.Contains(adrese, "/propisi/plan-dezurstva/ii") || !slices.Contains(adrese, "/propisi/plan-dezurstva/iii") {
+		t.Errorf("dežurstvo: %v", adrese)
+	}
+}
+
+// Riječ samo u naslovu samog članka nalazi taj članak: naslov članka je
+// dio njegova teksta u kazalu
+func TestPretragaNaslovClanka(t *testing.T) {
+	s, repo, _ := servisPropisa(t)
+	nn := models.IzdanjeNN{Godina: 2026, Broj: 11, Akt: 333}
+	spremiPropise(t, repo, &models.Propis{
+		ID: nn.ID(), Adresa: "zakon-primjer", Naziv: "Zakon o primjeru", Skupina: "O vodama",
+		NN: nn, DatumObjave: "2026-04-01", Izvor: models.IzvorPropisaNN,
+		Dijelovi: []models.DioPropisa{
+			{Oznaka: "glava-1", Vrsta: models.DioGlava, Naslov: "OPĆE ODREDBE"},
+			{Oznaka: "clanak-1", Vrsta: models.DioClanak, Broj: "1.", Roditelj: "glava-1", Stavci: stavak("Ovim se zakonom uređuje primjer.")},
+			{Oznaka: "clanak-2", Vrsta: models.DioClanak, Broj: "2.", Roditelj: "glava-1", Naslov: "Zamjena odsutnih",
+				Stavci: stavak("Javlja se voditelju.")},
+		},
+	})
+	rez, err := s.Trazi(context.Background(), "zamjena odsutnih", "")
+	if err != nil || len(rez.PoPropisu) != 1 || len(rez.PoPropisu[0].Pogoci) != 1 ||
+		rez.PoPropisu[0].Pogoci[0].Adresa != "/propisi/zakon-primjer/clanak-2" {
+		t.Errorf("naslov članka: %+v, %v", rez, err)
+	}
+}
