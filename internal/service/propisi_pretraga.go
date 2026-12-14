@@ -185,8 +185,8 @@ func roditeljiGrupa(grupe [][]string, naslovi map[string]string) [][]string {
 // korijen počinje riječ stavke ili naslova nad njom, a bar jedna grupa je
 // u samoj stavci: naslov glave sam ne dovodi stavku u kojoj nema nijedne
 // riječi upita. Iznimka je upit od jedne riječi („nadzor”): tada dolaze i
-// točke pod glavom s tom riječju, a poNaslovu ih stavlja na kraj. Baza traži korijen bilo gdje, pa bi „stanje” našlo i
-// „ispuštanja”.
+// točke pod glavom s tom riječju, a poNaslovu ih stavlja na kraj. Baza
+// traži korijen bilo gdje, pa bi „stanje” našlo i „ispuštanja”.
 func samoCijeleRijeci(redci []repository.RedakKazala, grupe [][]string, naslovi map[string]string) []repository.RedakKazala {
 	out := redci[:0]
 	for _, r := range redci {

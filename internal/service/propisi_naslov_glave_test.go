@@ -71,6 +71,24 @@ func TestPretragaJednaRijecNaslovGlaveNaKraju(t *testing.T) {
 	}
 }
 
+// Iznimka vrijedi samo za jednu riječ: uz upit od dvije riječi točka I.,
+// kojoj obje daje samo naslov glave, ne dolazi
+func TestPretragaDvijeRijeciNaslovGlaveSamNeDovodi(t *testing.T) {
+	s, repo, _ := servisPropisa(t)
+	spremiPropise(t, repo, planDezurstva())
+	rez, err := s.Trazi(context.Background(), "rukovoditelja dionice", "")
+	if err != nil || len(rez.PoPropisu) != 1 {
+		t.Fatalf("rezultat %+v, %v", rez, err)
+	}
+	var adrese []string
+	for _, pg := range rez.PoPropisu[0].Pogoci {
+		adrese = append(adrese, pg.Adresa)
+	}
+	if !slices.Contains(adrese, "/propisi/plan-dezurstva/iii") || slices.Contains(adrese, "/propisi/plan-dezurstva/i") {
+		t.Errorf("dvije riječi: %v", adrese)
+	}
+}
+
 // Riječ samo u naslovu samog članka nalazi taj članak: naslov članka je
 // dio njegova teksta u kazalu
 func TestPretragaNaslovClanka(t *testing.T) {
