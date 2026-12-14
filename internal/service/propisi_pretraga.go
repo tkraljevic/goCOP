@@ -182,29 +182,48 @@ func roditeljiGrupa(grupe [][]string, naslovi map[string]string) [][]string {
 }
 
 // samoCijeleRijeci ostavlja retke u kojima iz svake grupe upita neki
-// korijen počinje riječ teksta ili naslova nad njim. Baza traži korijen
-// bilo gdje, pa bi „stanje” našlo i „ispuštanja”.
+// korijen počinje riječ stavke ili naslova nad njom, a bar jedna grupa je
+// u samoj stavci: naslov glave sam ne dovodi stavku u kojoj nema nijedne
+// riječi upita. Baza traži korijen bilo gdje, pa bi „stanje” našlo i
+// „ispuštanja”.
 func samoCijeleRijeci(redci []repository.RedakKazala, grupe [][]string, naslovi map[string]string) []repository.RedakKazala {
 	out := redci[:0]
 	for _, r := range redci {
-		tekst, iznad := propisi.Svedi(r.Tekst), naslovi[kljucCjeline(r.PropisID, r.Roditelj)]
-		if !slices.ContainsFunc(grupe, func(g []string) bool {
-			return !propisi.ImaNekiKorijen(tekst, g) && !propisi.ImaNekiKorijen(iznad, g)
-		}) {
+		uStavci, iznad := grupeUStavci(r, grupe), naslovi[kljucCjeline(r.PropisID, r.Roditelj)]
+		sve := true
+		for i, g := range grupe {
+			sve = sve && (uStavci[i] || propisi.ImaNekiKorijen(iznad, g))
+		}
+		if sve && slices.Contains(uStavci, true) {
 			out = append(out, r)
 		}
 	}
 	return out
 }
 
-// poNaslovu unutar svakog propisa stavlja prve retke čiji naslov ili
-// naslovi nad njim imaju više grupa upita; inače ostaje redoslijed kazala
+// grupeUStavci za svaku grupu upita kaže je li u naslovu ili tekstu same
+// stavke
+func grupeUStavci(r repository.RedakKazala, grupe [][]string) []bool {
+	stavka := propisi.Svedi(r.Naslov + "\n" + r.Tekst)
+	out := make([]bool, len(grupe))
+	for i, g := range grupe {
+		out[i] = propisi.ImaNekiKorijen(stavka, g)
+	}
+	return out
+}
+
+// poNaslovu unutar svakog propisa stavlja prve retke u kojima je više grupa
+// upita u samoj stavci, a među njima one čiji naslovi nad njima imaju više
+// grupa; inače ostaje redoslijed kazala. Naslov glave tako samo razdvaja
+// stavke jednako dobre po vlastitom tekstu.
 func poNaslovu(redci []repository.RedakKazala, grupe [][]string, naslovi map[string]string) {
 	bodovi := func(r repository.RedakKazala) int {
-		n := propisi.Svedi(r.Naslov) + "\n" + naslovi[kljucCjeline(r.PropisID, r.Roditelj)]
-		b := 0
-		for _, g := range grupe {
-			if propisi.ImaNekiKorijen(n, g) {
+		iznad, b := naslovi[kljucCjeline(r.PropisID, r.Roditelj)], 0
+		for i, u := range grupeUStavci(r, grupe) {
+			if u {
+				b += len(grupe) + 1 // jedna grupa u stavci vrijedi više od svih u naslovu
+			}
+			if propisi.ImaNekiKorijen(iznad, grupe[i]) {
 				b++
 			}
 		}
