@@ -16,3 +16,7 @@
 {"id":"m-16","tekst":"brdo","uloga":"svi","alat":"list_structures","ocekivano":["p-ustava-brdo"],"podrucje":"BP 92"}
 {"id":"m-17","tekst":"P.91.2","uloga":"svi","alat":"list_sections","ocekivano":["P.91.2"],"podrucje":"BP 91"}
 {"id":"m-18","tekst":"probna","uloga":"svi","alat":"list_sections","ocekivano":["P.91.1"],"podrucje":"BP 91"}
+{"id":"m-19","tekst":"obrane","uloga":"svi","alat":"search_regulations","ocekivano":["/propisi/plan-obrane-primjerova/ii"]}
+{"id":"m-20","tekst":"brdo","uloga":"svi","alat":"list_stations","ocekivano":["p-kanal"]}
+{"id":"m-21","tekst":"obrane","uloga":"svi","alat":"search_regulations","ocekivano":["/propisi/plan-obrane-primjerova/ii","/propisi/zakon-o-cuvanju-nasipa/clanak-4"]}
+{"id":"m-22","tekst":"brdo","uloga":"svi","alat":"list_stations","ocekivano":["p-kanal"],"podrucje":"BP 91"}

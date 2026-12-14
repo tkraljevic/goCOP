@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -420,7 +421,10 @@ func tablicaMjeraca(mjere map[string]*brojkeMjeraca) string {
 
 // Mali skup u repozitoriju: izmišljeni propisi, letve, objekti i dionice
 // i prava Pomoć. Tablica je zaključana, pa promjena pretrage koja je mijenja
-// mora promijeniti i ovaj test, uz objašnjenje u PR-u.
+// mora promijeniti i ovaj test, uz objašnjenje u PR-u. Krivo područje imaju
+// m-19 (prvi je drugi propis, pravog nema) i m-22 (prvi je letva drugog BP-a,
+// prava druga); m-20 (pitanje bez područja) i m-21 (pravi prvi, iz drugog
+// propisa nego prvi očekivani) nisu krivo područje.
 func TestMjeracPretrage(t *testing.T) {
 	o := novaOkolinaRegistara(t)
 	repo := repository.NewPropisiRepository(o.baza, o.knjiga)
@@ -436,12 +440,12 @@ func TestMjeracPretrage(t *testing.T) {
 	want := "| pretraga | pitanja | prvi | u prvih 5 | MRR | krivo područje | bez pogotka | ne mogu pročitati | nesigurno |\n" +
 		"|---|---|---|---|---|---|---|---|---|\n" +
 		"| search_knowledge | 4 | 4 | 4 | 1,00 | 0 | 0 | 0 | 0 |\n" +
-		"| search_regulations | 3 | 2 | 2 | 0,67 | 0 | 1 | 0 | 1 |\n" +
+		"| search_regulations | 5 | 3 | 3 | 0,60 | 1 | 1 | 0 | 1 |\n" +
 		"| get_regulation_part | 3 | 2 | 2 | 0,67 | 0 | 0 | 1 | 0 |\n" +
-		"| list_stations | 2 | 2 | 2 | 1,00 | 0 | 0 | 0 | 0 |\n" +
+		"| list_stations | 4 | 2 | 4 | 0,75 | 1 | 0 | 0 | 0 |\n" +
 		"| list_structures | 3 | 1 | 2 | 0,50 | 0 | 1 | 0 | 0 |\n" +
 		"| list_sections | 2 | 2 | 2 | 1,00 | 0 | 0 | 0 | 0 |\n" +
-		"| ukupno | 17 | 13 | 14 | 0,79 | 0 | 2 | 1 | 1 |\n"
+		"| ukupno | 21 | 14 | 17 | 0,74 | 2 | 2 | 1 | 1 |\n"
 	if tablica != want {
 		t.Errorf("tablica mjerača:\n%s\nželim:\n%s", tablica, want)
 	}
@@ -455,7 +459,8 @@ func TestMjeracPretrageStvarnaBaza(t *testing.T) {
 		t.Skip("mjerač pretrage treba kopiju baze i puni popis pitanja: GOCOP_STVARNA_BAZA=<gocop.db kopije> " +
 			"GOCOP_MJERAC_PITANJA=<pitanja.jsonl>")
 	}
-	baza, err := sql.Open("sqlite", "file:"+put+"?mode=ro")
+	// staza kao URI: upitnik ili # u imenu mape ne smiju postati dio upita
+	baza, err := sql.Open("sqlite", (&url.URL{Scheme: "file", Path: put, RawQuery: "mode=ro"}).String())
 	if err != nil {
 		t.Fatal(err)
 	}
