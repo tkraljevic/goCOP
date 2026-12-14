@@ -62,9 +62,9 @@
       <span role="columnheader">Arhiva završava</span><span role="columnheader">Što fali</span><span role="columnheader"></span></div>
     {{range $.Letve}}<div class="uv-redak mod-red" role="row">
       <span role="cell">{{.Ime}}{{with .Druga}}
-        <span class="mod-druga" title="Kad mjerenje ove letve zakasni, prognoza za te sate uzme letvu s druge obale, pomaknutu za razliku nula letava.">
-          Druga obala: {{if .Kartica}}<a href="{{.Kartica}}">{{.Ime}}</a>{{else}}{{.Ime}}{{end}} ·
-          {{if .Razlika}}razlika nula letava {{.Razlika}}{{else if .NijeURegistru}}<span class="rac-cip pozor">Letve nema u registru</span>
+        <span class="mod-druga" title="{{.Savjet}}">
+          Druga obala: {{if .NijeURegistru}}šifra {{.Sifra}}{{else}}<a href="{{.Kartica}}">{{.Ime}}</a>{{end}} ·
+          {{if .Razlika}}{{.Razlika}}{{else if .NijeURegistru}}<span class="rac-cip pozor">Letve nema u registru</span>
           {{- else}}<span class="rac-cip pozor">Premalo zajedničkih sati</span>{{end}}</span>{{end}}</span>
       <span role="cell" class="mod-broj" data-naslov="Sati">{{if .Sati}}{{brojHR .Sati}}{{else}}—{{end}}</span>
       <span role="cell" data-naslov="Arhiva završava">{{if .Kraj}}{{.Kraj}}{{else}}—{{end}}</span>

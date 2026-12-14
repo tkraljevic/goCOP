@@ -71,13 +71,15 @@ type LetvaModela struct {
 	Druga                   *DrugaObalaModela // nil kad letva nema para na drugoj obali
 }
 
-// DrugaObalaModela je letva s druge obale i razlika nula letava koju bi
-// popuna s druge obale sada uzela. Razlika je prazna kad zajedničkih sati
-// ima premalo, pa popuna sada ne bi radila. NijeURegistru: šifre para nema
-// u registru (letva preimenovana ili obrisana), pa popuna ne radi.
+// DrugaObalaModela je letva s druge obale i, riječima, kako ova letva stoji
+// prema njoj: razlika koju bi popuna s druge obale sada uzela. Razlika je
+// prazna kad zajedničkih sati ima premalo, pa popuna sada ne bi radila.
+// NijeURegistru: šifre para nema u registru (letva preimenovana ili
+// obrisana), pa popuna ne radi; tada se pokazuje Sifra. Savjet je tekst pri
+// prelasku mišem.
 type DrugaObalaModela struct {
-	Ime, Kartica, Razlika string
-	NijeURegistru         bool
+	Ime, Sifra, Kartica, Razlika, Savjet string
+	NijeURegistru                        bool
 }
 
 // ModelPrognozePageData je stranica „Model prognoze”.
@@ -303,8 +305,9 @@ func (h *PrognozeHandler) letveModela(ctx context.Context, kodovi []string, post
 	return out
 }
 
-// drugaObalaModela je par letve s druge obale, s razlikom nula letava istim
-// računom kao popuna (razlikaObala) na mjerenjima zadnjih 14 dana.
+// drugaObalaModela je par letve s druge obale, s razlikom istim računom kao
+// popuna (prognoza.RazlikaNaSatima) i na istim mjerenjima: od sada −
+// prognoza.Unatrag, kao osvježavanje prognoze.
 func (h *PrognozeHandler) drugaObalaModela(ctx context.Context, kod string, postaje map[string]models.Station, sada time.Time) *DrugaObalaModela {
 	par := h.parObale
 	if par == nil {
@@ -314,26 +317,32 @@ func (h *PrognozeHandler) drugaObalaModela(ctx context.Context, kod string, post
 	if !ima {
 		return nil
 	}
-	d := &DrugaObalaModela{Ime: imeLetve(postaje, druga)}
 	st, ok := postaje[druga]
 	if !ok {
-		d.NijeURegistru = true
-		return d
+		return &DrugaObalaModela{Sifra: druga, NijeURegistru: true,
+			Savjet: "Letve sa šifrom " + druga + " nema u registru, pa prognoza ovoj letvi ne može popuniti sate s druge obale."}
 	}
-	d.Kartica = "/readings/station/" + st.ID.String()
-	if r := h.razlikaObala(ctx, postaje, kod, druga, sada); r.Ima {
-		d.Razlika = razlikaNula(r.Cm)
+	d := &DrugaObalaModela{Ime: imeLetve(postaje, druga), Sifra: druga, Kartica: "/readings/station/" + st.ID.String(),
+		Savjet: "Prognoza ovoj letvi popunjava sate s druge obale tek kad obje letve u zadnjih 14 dana imaju barem 24 zajednička sata mjerenja."}
+	if r := h.razlikaObalaOd(ctx, postaje, kod, druga, sada.Add(-prognoza.Unatrag), sada); r.Ima {
+		d.Razlika, d.Savjet = smjerRazlike(r.Cm, d.Ime)
 	}
 	return d
 }
 
-// razlikaNula piše razliku u cm s predznakom: +12 cm, −12 cm, 0 cm; „cm”
-// ostaje uz broj (tvrdi razmak).
-func razlikaNula(cm int) string {
-	if cm > 0 {
-		return "+" + strconv.Itoa(cm) + "\u00a0cm"
+// smjerRazlike kaže riječima kako ova letva stoji prema letvi s druge obale
+// (razlika je ova − druga) i što prognoza radi kad mjerenje ove letve
+// zakasni. „cm” ostaje uz broj (tvrdi razmak).
+func smjerRazlike(cm int, druga string) (redak, savjet string) {
+	n := strconv.Itoa(max(cm, -cm)) + "\u00a0cm"
+	uzme := "Kad mjerenje ove letve zakasni, prognoza za te sate uzme " + druga
+	switch {
+	case cm > 0:
+		return "ova letva pokazuje " + n + " više", uzme + " i doda " + n + "."
+	case cm < 0:
+		return "ova letva pokazuje " + n + " manje", uzme + " i oduzme " + n + "."
 	}
-	return strings.Replace(strconv.Itoa(cm), "-", "−", 1) + "\u00a0cm"
+	return "ova letva pokazuje isto", uzme + " bez dodavanja i oduzimanja."
 }
 
 // arhivaSatnih je dio arhive koji stranica modela čita.

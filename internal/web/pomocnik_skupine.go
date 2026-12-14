@@ -124,8 +124,13 @@ func (h *PrognozeHandler) skupinaTudih(ctx context.Context, s skupinaKodova, pos
 // (prognoza.RazlikaNaSatima), na mjerenjima do sata izdanja
 func (h *PrognozeHandler) razlikaObala(ctx context.Context, postaje map[string]models.Station, letva, druga string,
 	izdano time.Time) pomocnik.RazlikaObale {
-	od := izdano.Add(-time.Duration(prognoza.ObalaSati+1) * time.Hour)
-	a, b := h.satiVodostaja(ctx, postaje, letva, od, izdano), h.satiVodostaja(ctx, postaje, druga, od, izdano)
+	return h.razlikaObalaOd(ctx, postaje, letva, druga, izdano.Add(-time.Duration(prognoza.ObalaSati+1)*time.Hour), izdano)
+}
+
+// razlikaObalaOd je razlikaObala na mjerenjima od od do do
+func (h *PrognozeHandler) razlikaObalaOd(ctx context.Context, postaje map[string]models.Station, letva, druga string,
+	od, do time.Time) pomocnik.RazlikaObale {
+	a, b := h.satiVodostaja(ctx, postaje, letva, od, do), h.satiVodostaja(ctx, postaje, druga, od, do)
 	r := prognoza.RazlikaNaSatima(a, b)
 	out := pomocnik.RazlikaObale{Cm: int(r.Pomak), Sati: r.Sati, Rasap: r.Rasap, Ima: r.Ima}
 	if r.Ima {
