@@ -7,13 +7,25 @@ import "strings"
 // prava”, pa pitanje o obvezama mora naći i dužnosti. Korijeni su svedeni
 // (bez kvačica), kao iz Korijen.
 var skupineIstoznacnica = [][]string{
-	{"obvez", "duznost", "zadac", "zadat"},
+	{"obvez", "obavez", "duznost", "zadac", "zadat"},
 	{"prav", "ovlast"},
 }
 
+// obliciKratkih su cijeli oblici istoznačnice kraće od pet slova. Kao
+// početak riječi „prav” bi našao i pravilnik, pravovremeno i pravne
+// propise, pa se uz „ovlasti” traže samo oblici imenice pravo.
+var obliciKratkih = map[string][]string{
+	"prav": {"pravo", "prava", "pravu", "pravom", "pravima"},
+}
+
+// cijelaRijec na kraju oblika znači da se oblik u tekstu traži kao cijela
+// riječ, a ne kao početak riječi
+const cijelaRijec = "$"
+
 // Istoznacnice su korijeni koje pretraga uzima kao isti pojam, prvi je
 // sam korijen. Kraći korijen od pet slova mora se poklopiti cijeli, da
-// „pravilnik” ne postane „ovlast”.
+// „pravilnik” ne postane „ovlast”, a kao istoznačnica dolazi samo u
+// cijelim oblicima (obliciKratkih).
 func Istoznacnice(k string) []string {
 	for _, s := range skupineIstoznacnica {
 		for _, alt := range s {
@@ -21,7 +33,7 @@ func Istoznacnice(k string) []string {
 				out := []string{k}
 				for _, a := range s {
 					if a != alt {
-						out = append(out, a)
+						out = append(out, istoznacnica(a)...)
 					}
 				}
 				return out
@@ -29,6 +41,26 @@ func Istoznacnice(k string) []string {
 		}
 	}
 	return []string{k}
+}
+
+// istoznacnica je korijen a kako se traži u tekstu: kratki u cijelim
+// oblicima, ostali kao početak riječi
+func istoznacnica(a string) []string {
+	oblici, ok := obliciKratkih[a]
+	if !ok {
+		return []string{a}
+	}
+	out := make([]string, len(oblici))
+	for i, o := range oblici {
+		out[i] = o + cijelaRijec
+	}
+	return out
+}
+
+// BezOznake je korijen ili oblik bez oznake cijele riječi, za upit u bazi;
+// cijela kaže mora li se u tekstu poklopiti cijela riječ
+func BezOznake(k string) (korijen string, cijela bool) {
+	return strings.CutSuffix(k, cijelaRijec)
 }
 
 // GrupeKorijena su korijeni upita, svaki sa svojim istoznačnicama
@@ -50,11 +82,23 @@ func SviKorijeni(grupe [][]string) []string {
 }
 
 // ImaNekiKorijen javlja počinje li bar jedan korijen neku riječ svedenog
-// teksta
+// teksta; oblik s oznakom cijele riječi mora biti cijela riječ
 func ImaNekiKorijen(svedeno string, korijeni []string) bool {
 	sv := []rune(svedeno)
 	for _, k := range korijeni {
-		if naPocetkuRijeci(sv, []rune(k), false) {
+		kk, cijela := BezOznake(k)
+		if naPocetkuRijeci(sv, []rune(kk), false) && (!cijela || cijelaURijeci(sv, []rune(kk))) {
+			return true
+		}
+	}
+	return false
+}
+
+// cijelaURijeci javlja je li k negdje u sv cijela riječ
+func cijelaURijeci(sv, k []rune) bool {
+	for i := 0; i+len(k) <= len(sv); i++ {
+		if (i == 0 || nijeDioRijeci(sv[i-1])) && string(sv[i:i+len(k)]) == string(k) &&
+			(i+len(k) == len(sv) || nijeDioRijeci(sv[i+len(k)])) {
 			return true
 		}
 	}

@@ -408,8 +408,9 @@ func (r *PropisiRepository) TraziGrupe(ctx context.Context, grupe, roditelji [][
 	for i, g := range grupe {
 		var ili []string
 		for _, k := range g {
+			kk, _ := propisi.BezOznake(k) // cijelu riječ provjerava servis
 			ili = append(ili, `svedeno LIKE ? ESCAPE '\'`)
-			args = append(args, "%"+zaLike.Replace(propisi.Svedi(k))+"%")
+			args = append(args, "%"+zaLike.Replace(propisi.Svedi(kk))+"%")
 		}
 		if i < len(roditelji) && len(roditelji[i]) > 0 {
 			ili = append(ili, `propis_id || '#' || roditelj IN (?`+strings.Repeat(", ?", len(roditelji[i])-1)+`)`)

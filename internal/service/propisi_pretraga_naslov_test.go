@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	"gocop/internal/models"
@@ -28,6 +29,11 @@ func planDuznosti() *models.Propis {
 				Stavci: stavak("Rukovoditelj obrane od poplava dionice ima ove dužnosti i ovlaštenja: vodi obranu na dionici.")},
 			{Oznaka: "xxxi", Vrsta: models.DioTocka, Broj: "XXXI.", Roditelj: "dio-2",
 				Stavci: stavak("Zamjenik preuzima zadaće kad je rukovoditelj odsutan.")},
+			{Oznaka: "dio-3", Vrsta: models.DioPlana, Naslov: "ZAVRŠNE ODREDBE"},
+			{Oznaka: "xl", Vrsta: models.DioTocka, Broj: "XL.", Roditelj: "dio-3",
+				Stavci: stavak("Pravilnik o ovlaštenjima donosi ministar.")},
+			{Oznaka: "xli", Vrsta: models.DioTocka, Broj: "XLI.", Roditelj: "dio-3",
+				Stavci: stavak("Vodočuvar pravovremeno javlja pravnim osobama.")},
 		},
 	}
 }
@@ -58,10 +64,10 @@ func TestPretragaUzimaNaslovGlaveIIstoznacnice(t *testing.T) {
 
 // Istoznačnice: korijen sa svojom skupinom, kratki korijen samo cijeli
 func TestIstoznacnice(t *testing.T) {
-	if g := propisi.Istoznacnice("obvez"); len(g) != 4 || g[0] != "obvez" || g[1] != "duznost" {
+	if g := propisi.Istoznacnice("obvez"); len(g) != 5 || g[0] != "obvez" || g[2] != "duznost" {
 		t.Errorf("obveze: %v", g)
 	}
-	if g := propisi.Istoznacnice("ovlastenj"); len(g) != 2 || g[1] != "prav" {
+	if g := propisi.Istoznacnice("ovlastenj"); len(g) != 6 || g[1] != "pravo$" {
 		t.Errorf("ovlaštenja: %v", g)
 	}
 	if g := propisi.Istoznacnice("pravilnik"); len(g) != 1 {
@@ -70,5 +76,47 @@ func TestIstoznacnice(t *testing.T) {
 	n := nasloviCjelina([]repository.RedakKazala{{PropisID: "p", Oznaka: "a", Roditelj: "a", Naslov: "Krug"}})
 	if n["p#a"] == "" {
 		t.Errorf("cjelina koja je sama sebi roditelj: %v", n)
+	}
+}
+
+// „ovlaštenja” uz istoznačnicu prava nalazi samo cijele oblike imenice
+// pravo: točka o pravilniku stoji zbog „ovlaštenjima”, a točka u kojoj su
+// samo „pravovremeno” i „pravnim” ne dolazi. „obaveze” je isto što i
+// obveze.
+func TestPretragaKratkaIstoznacnicaCijela(t *testing.T) {
+	s, repo, _ := servisPropisa(t)
+	spremiPropise(t, repo, planDuznosti())
+	adrese := func(upit string) []string {
+		rez, err := s.Trazi(context.Background(), upit, "")
+		if err != nil {
+			t.Fatalf("%s: %v", upit, err)
+		}
+		var out []string
+		for _, pp := range rez.PoPropisu {
+			for _, pg := range pp.Pogoci {
+				out = append(out, pg.Adresa)
+			}
+		}
+		return out
+	}
+	ovl := adrese("ovlaštenja")
+	if slices.Contains(ovl, "/propisi/plan-duznosti/xli") || !slices.Contains(ovl, "/propisi/plan-duznosti/xl") ||
+		!slices.Contains(ovl, "/propisi/plan-duznosti/xxx") {
+		t.Errorf("ovlaštenja: %v", ovl)
+	}
+	if ob := adrese("obaveze rukovoditelja dionice"); len(ob) == 0 || ob[0] != "/propisi/plan-duznosti/xxx" {
+		t.Errorf("obaveze: %v", ob)
+	}
+}
+
+// Riječ koja je samo u naslovu glave nalazi točke pod njom: u točki XXXI.
+// nema ni prava ni ovlasti, ali glava nad njom je „Obveze i prava”
+func TestPretragaRijecSamoUNaslovuGlave(t *testing.T) {
+	s, repo, _ := servisPropisa(t)
+	spremiPropise(t, repo, planDuznosti())
+	rez, err := s.Trazi(context.Background(), "zamjenik prava", "")
+	if err != nil || len(rez.PoPropisu) != 1 || len(rez.PoPropisu[0].Pogoci) != 1 ||
+		rez.PoPropisu[0].Pogoci[0].Adresa != "/propisi/plan-duznosti/xxxi" {
+		t.Errorf("zamjenik prava: %+v, %v", rez, err)
 	}
 }
