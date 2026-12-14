@@ -29,7 +29,9 @@ type SitoOcitanja interface {
 
 // OkoSita je koliko prije i poslije traženog razdoblja sito gleda očitanja:
 // pravila skoka i kvara mjere od razine prije i čekaju očitanje poslije
-// (plato.PrijeKvara, plato.NajduljiPovratak).
+// (plato.PrijeKvara, plato.NajduljiPovratak). Dulje je od
+// plato.NajkraceTrajanje, pa prepoznavač vidi i kvar koji je počeo prije
+// traženog razdoblja i potraži mu početak.
 const OkoSita = 24 * time.Hour
 
 // ProzorSita je najkraće razdoblje koje sito pogleda odjednom. U njega stanu
@@ -67,6 +69,24 @@ func (h *PrognozeHandler) SetSito(f func() SitoOcitanja) { h.sito = f }
 // sito ne da pročitati, vraća grešku, pa letva ostaje bez vrijednosti:
 // bolje ništa nego kvar prikazan kao voda.
 func (h *PrognozeHandler) mjerenja(ctx context.Context, st models.Station, od, do time.Time) ([]models.Reading, error) {
+	return h.prosijanaMjerenja(ctx, st, od, do, prognoza.Prosijano.Izbaceno)
+}
+
+// mjerenjaBezKvara su mjerenja (kao mjerenja) bez automatskih očitanja iz
+// sati svakog kvara mjernog uređaja koji je sito prepoznalo, i onoga koji
+// lanac uzima: kvar koji susjedna letva ne potvrđuje i uređaj na dnu
+// mjerila. Za srednjak dana: kad mu zbog toga ne ostane dovoljno sati,
+// dnevni dio polazi od lanca.
+func (h *PrognozeHandler) mjerenjaBezKvara(ctx context.Context, st models.Station, od, do time.Time) ([]models.Reading, error) {
+	return h.prosijanaMjerenja(ctx, st, od, do, func(p prognoza.Prosijano, t time.Time) bool {
+		return p.Izbaceno(t) || p.UKvaru(t)
+	})
+}
+
+// prosijanaMjerenja su očitanja letve od od do do bez automatskih kojima
+// sito kaže da ne valjaju (ne).
+func (h *PrognozeHandler) prosijanaMjerenja(ctx context.Context, st models.Station, od, do time.Time,
+	ne func(prognoza.Prosijano, time.Time) bool) ([]models.Reading, error) {
 	rs, err := h.readings.List(ctx, repository.ReadingFilter{StationID: st.ID.String(), From: od, To: do})
 	if err != nil || h.sito == nil || st.Code == "" {
 		return rs, err
@@ -80,7 +100,7 @@ func (h *PrognozeHandler) mjerenja(ctx context.Context, st models.Station, od, d
 		return nil, err
 	}
 	return slices.DeleteFunc(rs, func(rd models.Reading) bool {
-		return rd.Source != models.ReadingSourceManual && p.Izbaceno(rd.MeasuredAt)
+		return rd.Source != models.ReadingSourceManual && ne(p, rd.MeasuredAt)
 	}), nil
 }
 

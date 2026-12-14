@@ -119,3 +119,31 @@ func TestSitoIzbaciIznadGraniceLetve(t *testing.T) {
 		t.Errorf("izbačeni sati %v, želim %v", satiSita(izbaceni), want)
 	}
 }
+
+// Kvar koji lanac uzima (susjedna letva ga ne potvrđuje, ili je uređaj
+// vjerojatno na dnu mjerila) sito ne izbaci, ali mu sate javi kao sate u
+// kvaru, za srednjak dana. Lažni skok nije kvar, a sito bez prepoznavača
+// kvarova ne javlja ni jedan sat u kvaru.
+func TestSitoJavljaSateSvakogKvara(t *testing.T) {
+	ctx := context.Background()
+	k := &kvaroviZadani{kvarovi: []plato.Kvar{
+		{Vrsta: plato.Zaglavljen, Od: satDB(10), Do: satDB(12), Cm: 1510, Skokom: true},
+		{Vrsta: plato.Zaglavljen, Od: satDB(13), Do: satDB(15), Cm: 1513, NaDnu: true, Susjed: &plato.Pomak{Letva: "gornji-brod", Cm: 30}},
+	}}
+	p, err := donjiBrodUKvaru(t, k).Prosij(ctx, "donji-brod", satDB(0), satDB(23))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Izbacenih() != 1 || !p.Izbaceno(satDB(3)) {
+		t.Errorf("izbačeni sati %v, želim samo lažni skok", satiSita(p))
+	}
+	for h := range 24 {
+		if u := h >= 10 && h <= 15; p.UKvaru(satDB(h)) != u {
+			t.Errorf("sat %d h: u kvaru %v, želim %v", h, p.UKvaru(satDB(h)), u)
+		}
+	}
+	bez, err := donjiBrodUKvaru(t, nil).Prosij(ctx, "donji-brod", satDB(0), satDB(23))
+	if err != nil || bez.UKvaru(satDB(12)) {
+		t.Errorf("bez prepoznavača kvarova sat 12 h u kvaru %v %v", bez.UKvaru(satDB(12)), err)
+	}
+}

@@ -189,6 +189,56 @@ func TestSrednjakDanaBezSatiKvara(t *testing.T) {
 	}
 }
 
+// Srednjoj mjerni uređaj zadnjih 14 sati javlja 1400 cm umjesto 120, a
+// Gornja za to vrijeme ne javlja ništa, pa kvar ne potvrđuje nijedna
+// susjedna letva. Lanac takva očitanja uzima (Odluke (25. 10. 2026.)), ali
+// srednjak dana ne: bez njih ostane deset sati, premalo za srednjak, pa
+// dnevni dio kreće od lanca u satu izdanja.
+func TestSrednjakDanaPreskaceKvarKojiLanacUzima(t *testing.T) {
+	izmisljeniSusjedi(t)
+	izdano := time.Date(2026, 10, 12, 9, 0, 0, 0, time.UTC)
+	r := novaRijekaSKvarom(t)
+	r.satno("srednja", izdano.Add(-71*time.Hour), izdano, uKvaru(izdano.Add(-13*time.Hour), izdano))
+	ctx := context.Background()
+	rs, err := r.h.mjerenja(ctx, r.postaje["srednja"], izdano.Add(-23*time.Hour-30*time.Minute), izdano)
+	if err != nil || len(rs) != 24 {
+		t.Fatalf("lanac uzima %d očitanja %v, želim svih 24", len(rs), err)
+	}
+	if s, ima := r.h.srednjaciDana(ctx, r.postaje, izdano)["srednja"]; ima {
+		t.Errorf("srednjak %g računa i sate u kvaru", s)
+	}
+}
+
+// sitoOd pamti od kada je sito zadnji put gledalo očitanja.
+type sitoOd struct {
+	SitoOcitanja
+	od time.Time
+}
+
+func (s *sitoOd) Prosij(ctx context.Context, letva string, od, do time.Time) (prognoza.Prosijano, error) {
+	s.od = od
+	return s.SitoOcitanja.Prosij(ctx, letva, od, do)
+}
+
+// Sito za srednjak dana gleda bar plato.NajkraceTrajanje prije prvog sata
+// srednjaka. Kvar koji je počeo ranije prepoznavač tada vidi kao dovoljno
+// dug niz iste vrijednosti na početku prozora i potraži mu početak u
+// starijim očitanjima. Kraći komad kvara na početku prozora ne bi
+// prepoznao, pa bi ti sati ušli u srednjak.
+func TestSitoSrednjakaSezePrijeNajkracegKvara(t *testing.T) {
+	izmisljeniSusjedi(t)
+	izdano := time.Date(2026, 10, 12, 9, 0, 0, 0, time.UTC)
+	r := novaRijekaSKvarom(t)
+	r.satno("srednja", izdano.Add(-23*time.Hour), izdano, mirno(120))
+	s := &sitoOd{SitoOcitanja: r.sito}
+	r.h.SetSito(func() SitoOcitanja { return s })
+	r.h.srednjaciDana(context.Background(), r.postaje, izdano)
+	prvi := izdano.Add(-23*time.Hour - 30*time.Minute)
+	if s.od.IsZero() || s.od.After(prvi.Add(-plato.NajkraceTrajanje)) {
+		t.Errorf("sito gleda od %s, a prvi sat srednjaka je %s", s.od, prvi)
+	}
+}
+
 // sitoSGreskom je sito koje se ne da pročitati.
 type sitoSGreskom struct{}
 

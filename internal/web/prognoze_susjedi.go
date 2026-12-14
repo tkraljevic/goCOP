@@ -203,10 +203,13 @@ func tezinaSusjeda(postaje map[string]models.Station, s LetvaIzSusjeda) (float64
 
 // srednjaciDana čita izmjereni srednjak 24 sata do izdanja letvama kojima dane
 // daju susjedi: njemu se dodaje promjena dana iz dnevnog modela susjeda. U
-// srednjak ulaze samo očitanja koja prognoza uzima kao mjerenje (mjerenja).
-// Letva kojoj je uređaj u kvaru tako ostane bez dovoljno sati i bez
-// srednjaka. Na Dravi joj takvi dani ostaju satni lanac, a međuletvi Dunava
-// dnevni dio kreće od satnog lanca u satu izdanja (polazisteMedjuletve).
+// srednjak ulaze samo očitanja koja prognoza uzima kao mjerenje, i bez sati
+// svakog prepoznatog kvara mjernog uređaja, i onoga koji lanac uzima
+// (mjerenjaBezKvara). Letva kojoj je uređaj u kvaru tako ostane bez
+// dovoljno sati i bez srednjaka. Na Dravi joj takvi dani ostaju satni lanac,
+// a međuletvi Dunava dnevni dio kreće od satnog lanca u satu izdanja
+// (polazisteMedjuletve). Sito gleda bar OkoSita prije prvog sata srednjaka,
+// više od plato.NajkraceTrajanje, pa vidi i kvar koji je počeo ranije.
 func (h *PrognozeHandler) srednjaciDana(ctx context.Context, postaje map[string]models.Station, izdano time.Time) map[string]float64 {
 	out := map[string]float64{}
 	if h.readings == nil {
@@ -217,7 +220,7 @@ func (h *PrognozeHandler) srednjaciDana(ctx context.Context, postaje map[string]
 		if !ima {
 			continue
 		}
-		rs, err := h.mjerenja(ctx, st, izdano.Add(-23*time.Hour-30*time.Minute), izdano)
+		rs, err := h.mjerenjaBezKvara(ctx, st, izdano.Add(-23*time.Hour-30*time.Minute), izdano)
 		if err != nil {
 			// Letva ostaje bez srednjaka, kao i letva u kvaru
 			// (polazisteMedjuletve).

@@ -3,9 +3,11 @@ package prognoza
 import (
 	"context"
 	"database/sql"
+	"slices"
 	"time"
 
 	"gocop/internal/models"
+	"gocop/internal/plato"
 	"gocop/internal/skok"
 )
 
@@ -20,6 +22,9 @@ import (
 // njega su računale i s očitanjima koja je lanac izbacio. Uređaj koji se
 // pola dana držao daleko iznad rekorda letve tako je, uz miran satni lanac,
 // dao porast od nekoliko metara u danima iz susjeda i brijeg na profilu.
+//
+// Uz to javlja sate svakog kvara koji prepoznavač nađe (Prosijano.UKvaru),
+// i onoga koji lanac uzima, za srednjak dana.
 type Sito struct{ o *Osvjezivac }
 
 // NovoSito čita očitanja iz baze čvora, s pragovima skoka i prepoznavačem
@@ -41,6 +46,7 @@ func (s *Sito) SGranicom(granica func(ctx context.Context, letva string) (models
 type Prosijano struct {
 	gledani  map[int64]bool // sati u kojima je sito vidjelo očitanje
 	izbaceni map[int64]bool // sati čije automatsko očitanje prognoza ne uzima
+	uKvaru   map[int64]bool // sati automatskog očitanja unutar prepoznatog kvara mjerila
 }
 
 // Izbaceno javlja ne uzima li prognoza automatsko očitanje iz trenutka t.
@@ -49,6 +55,13 @@ func (p Prosijano) Izbaceno(t time.Time) bool { return p.izbaceni[satOcitanja(t.
 // Gledano javlja je li sito vidjelo očitanje iz sata trenutka t. Očitanje
 // koje nije vidjelo stiglo je poslije, pa o njemu ne govori ništa.
 func (p Prosijano) Gledano(t time.Time) bool { return p.gledani[satOcitanja(t.Unix())] }
+
+// UKvaru javlja je li automatsko očitanje iz trenutka t unutar kvara mjerila
+// koji je prepoznavač našao, i kad ga lanac uzima: susjedna letva kvar ne
+// potvrđuje ili je uređaj vjerojatno na dnu mjerila (plato.Kvar.BezPrognoze).
+// Za srednjak dana, koji bez dovoljno sati polazi od lanca, pa smije biti
+// stroži od njega.
+func (p Prosijano) UKvaru(t time.Time) bool { return p.uKvaru[satOcitanja(t.Unix())] }
 
 // Izbacenih je koliko je sati sito izbacilo.
 func (p Prosijano) Izbacenih() int { return len(p.izbaceni) }
@@ -62,17 +75,20 @@ func (s *Sito) Prosij(ctx context.Context, letva string, od, do time.Time) (Pros
 	if err != nil {
 		return Prosijano{}, err
 	}
-	p := Prosijano{gledani: map[int64]bool{}, izbaceni: map[int64]bool{}}
+	p := Prosijano{gledani: map[int64]bool{}, izbaceni: map[int64]bool{}, uKvaru: map[int64]bool{}}
 	automatski := map[int64]bool{}
 	for sat, x := range sati {
 		p.gledani[sat] = true
 		automatski[sat] = !x.rucno
 	}
 	s.o.bezSkokova(ctx, letva, sati)
-	s.o.bezZaglavljenih(ctx, letva, sati)
+	kvarovi := s.o.bezZaglavljenih(ctx, letva, sati)
 	for sat, auto := range automatski {
 		if _, ostao := sati[sat]; auto && !ostao {
 			p.izbaceni[sat] = true
+		}
+		if auto && slices.ContainsFunc(kvarovi, func(k plato.Kvar) bool { return k.U(time.Unix(sat*3600, 0)) }) {
+			p.uKvaru[sat] = true
 		}
 	}
 	return p, nil
