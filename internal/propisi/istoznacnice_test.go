@@ -84,3 +84,17 @@ func TestCijeliOblik(t *testing.T) {
 		t.Errorf("istaknuto %v", istaknuto)
 	}
 }
+
+// I provjera „sve riječi upita” (središte isječka, ImaSveKorijene) traži
+// oblik s oznakom kao cijelu riječ: „pravovremeno” nije „pravo”
+func TestSviKorijeniCijelaRijec(t *testing.T) {
+	if ImaSveKorijene(Svedi("Vodočuvar javlja pravovremeno."), []string{"vodocuvar", "pravo$"}) {
+		t.Error("pravovremeno prošlo kao pravo")
+	}
+	if !ImaSveKorijene(Svedi("Vodočuvar ima pravo javiti."), []string{"vodocuvar", "pravo$"}) {
+		t.Error("cijela riječ nije nađena")
+	}
+	if !ImaSveKorijene(Svedi("vodočuvari"), []string{"vodocuvar"}) {
+		t.Error("korijen bez oznake mora biti početak riječi")
+	}
+}

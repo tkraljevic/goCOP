@@ -87,18 +87,7 @@ func ImaNekiKorijen(svedeno string, korijeni []string) bool {
 	sv := []rune(svedeno)
 	for _, k := range korijeni {
 		kk, cijela := BezOznake(k)
-		if naPocetkuRijeci(sv, []rune(kk), false) && (!cijela || cijelaURijeci(sv, []rune(kk))) {
-			return true
-		}
-	}
-	return false
-}
-
-// cijelaURijeci javlja je li k negdje u sv cijela riječ
-func cijelaURijeci(sv, k []rune) bool {
-	for i := 0; i+len(k) <= len(sv); i++ {
-		if (i == 0 || nijeDioRijeci(sv[i-1])) && string(sv[i:i+len(k)]) == string(k) &&
-			(i+len(k) == len(sv) || nijeDioRijeci(sv[i+len(k)])) {
+		if rijecPocinje(sv, []rune(kk), false, cijela) {
 			return true
 		}
 	}
