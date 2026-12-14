@@ -373,6 +373,12 @@ func napomenaVode(voda string, letve []letvaUzSazetak) string {
 	if glavnih == len(letve) {
 		return ""
 	}
+	return fmt.Sprintf("Na samoj vodi %s je %d od %d %s; ostale su %s. Broj letava nije broj mjesta za protok.",
+		voda, glavnih, len(letve), models.UzBrojHR(len(letve), "letve", "letve", "letava"), ostaleLetve(druge, akumulacija, elektrana))
+}
+
+// ostaleLetve nabraja što su letve izvan same vode, samo ono čega ima
+func ostaleLetve(druge []string, akumulacija, elektrana bool) string {
 	var ostale []string
 	if len(druge) > 0 {
 		ostale = append(ostale, "na drugim vodama ("+strings.Join(druge, ", ")+")")
@@ -383,12 +389,10 @@ func napomenaVode(voda string, letve []letvaUzSazetak) string {
 	if elektrana {
 		ostale = append(ostale, "letve kod elektrana")
 	}
-	popis := ostale[len(ostale)-1]
-	if len(ostale) > 1 {
-		popis = strings.Join(ostale[:len(ostale)-1], ", ") + " ili " + popis
+	if len(ostale) == 1 {
+		return ostale[0]
 	}
-	return fmt.Sprintf("Na samoj vodi %s je %d od %d %s; ostale su %s. Broj letava nije broj mjesta za protok.",
-		voda, glavnih, len(letve), models.UzBrojHR(len(letve), "letve", "letve", "letava"), popis)
+	return strings.Join(ostale[:len(ostale)-1], ", ") + " ili " + ostale[len(ostale)-1]
 }
 
 // pusta: letva prolazi filtre i, po izboru, ima očitanja; upit po imenu

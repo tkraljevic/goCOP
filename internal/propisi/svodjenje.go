@@ -215,10 +215,7 @@ func oznaciKorijen(sv, k []rune, cijela bool, oznaceno []bool) {
 		if i > 0 && !nijeDioRijeci(sv[i-1]) || string(sv[i:i+len(k)]) != string(k) {
 			continue
 		}
-		kraj := i + len(k)
-		for kraj < len(sv) && !nijeDioRijeci(sv[kraj]) {
-			kraj++
-		}
+		kraj := izaRijeci(sv, i+len(k))
 		if cijela && kraj != i+len(k) {
 			continue
 		}
@@ -360,4 +357,12 @@ func slaziKomade(t []rune, p raspon, pogoci []raspon) []KomadIsjecka {
 		out = append(out, KomadIsjecka{Tekst: "…"})
 	}
 	return out
+}
+
+// izaRijeci je položaj iza riječi koja se nastavlja od od
+func izaRijeci(sv []rune, od int) int {
+	for od < len(sv) && !nijeDioRijeci(sv[od]) {
+		od++
+	}
+	return od
 }
