@@ -5560,6 +5560,10 @@ details.letva-ploca.prog-sklop { padding-left: 20px; }
 .mod-tablica .mod-red { grid-template-columns: minmax(0, 1.3fr) 80px 120px minmax(0, 1.4fr) minmax(0, 1fr); }
 .mod-broj { font-variant-numeric: tabular-nums; }
 .mod-poveznice { text-align: right; }
+.mod-druga { display: block; margin-top: 2px; font-size: 0.75rem; color: var(--md-sys-color-on-surface-variant); }
+.mod-druga a { color: var(--md-sys-color-primary); text-decoration: none; }
+.mod-druga a:hover { text-decoration: underline; }
+.mod-druga .rac-cip { font-size: 0.75rem; white-space: nowrap; }
 @media (max-width: 900px) {
   .mod-mreza { grid-template-columns: minmax(0, 1fr); }
   .mod-mreza.ima-odabran .mod-vodotok-ploca { order: -1; }

@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -67,6 +68,14 @@ type LetvaModela struct {
 	Sati                    int
 	Kraj                    string // dan zadnjeg satnog vodostaja, prazno kad ga nema
 	Fali                    StanjeModela
+	Druga                   *DrugaObalaModela // nil kad letva nema para na drugoj obali
+}
+
+// DrugaObalaModela je letva s druge obale i razlika nula letava koju bi
+// popuna s druge obale sada uzela. Razlika je prazna kad zajedničkih sati
+// ima premalo, pa popuna sada ne bi radila.
+type DrugaObalaModela struct {
+	Ime, Kartica, Razlika string
 }
 
 // ModelPrognozePageData je stranica „Model prognoze”.
@@ -286,9 +295,40 @@ func (h *PrognozeHandler) letveModela(ctx context.Context, kodovi []string, post
 				l.Kraj = kraj.In(models.Zagreb).Format("2. 1. 2006.")
 			}
 		}
+		l.Druga = h.drugaObalaModela(ctx, kod, postaje, sada)
 		out = append(out, l)
 	}
 	return out
+}
+
+// drugaObalaModela je par letve s druge obale, s razlikom nula letava istim
+// računom kao popuna (razlikaObala) na mjerenjima zadnjih 14 dana.
+func (h *PrognozeHandler) drugaObalaModela(ctx context.Context, kod string, postaje map[string]models.Station, sada time.Time) *DrugaObalaModela {
+	par := h.parObale
+	if par == nil {
+		par = prognoza.DrugaObala
+	}
+	druga, ima := par(kod)
+	if !ima {
+		return nil
+	}
+	d := &DrugaObalaModela{Ime: imeLetve(postaje, druga)}
+	if st, ok := postaje[druga]; ok {
+		d.Kartica = "/readings/station/" + st.ID.String()
+	}
+	if r := h.razlikaObala(ctx, postaje, kod, druga, sada); r.Ima {
+		d.Razlika = razlikaNula(r.Cm)
+	}
+	return d
+}
+
+// razlikaNula piše razliku u cm s predznakom: +12 cm, −12 cm, 0 cm; „cm”
+// ostaje uz broj (tvrdi razmak).
+func razlikaNula(cm int) string {
+	if cm > 0 {
+		return "+" + strconv.Itoa(cm) + "\u00a0cm"
+	}
+	return strings.Replace(strconv.Itoa(cm), "-", "−", 1) + "\u00a0cm"
 }
 
 // arhivaSatnih je dio arhive koji stranica modela čita.

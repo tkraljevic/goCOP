@@ -283,3 +283,68 @@ func TestDnevniZapisNijeNeprovjeren(t *testing.T) {
 		t.Errorf("zapis letve glavnog lanca: %+v", s)
 	}
 }
+
+// Letva s parom na drugoj obali dobije drugi redak ispod imena: ime para kao
+// poveznicu na njegovu karticu i razliku nula letava, uz obje letve para i sa
+// suprotnim predznakom. Bez zajedničkih mjerenja stoji čip „Premalo
+// zajedničkih sati”, a letva bez para retka nema. Par i vodostaji su
+// izmišljeni.
+func TestDrugaObalaNaStraniciModela(t *testing.T) {
+	h := rukovateljSektora(t)
+	h.SetModel(predlozakStranice(t, "prognoze_model.html"))
+	parovi := map[string]string{"lug-lijevi": "lug-desni", "lug-desni": "lug-lijevi", "lug-donji": "lug-preko"}
+	h.parObale = func(kod string) (string, bool) {
+		d, ima := parovi[kod]
+		return d, ima
+	}
+	ctx := context.Background()
+	admin := &models.UserPermissions{IsGlobalAdmin: true}
+	postaje := map[string]*models.Station{}
+	for _, st := range []*models.Station{
+		{ID: uuid.New(), Code: "lug-lijevi", Name: "Lijevi Lug", Watercourse: "Potok Lug", Stationing: "rkm 5+000", PrateSektori: []string{"B"}},
+		{ID: uuid.New(), Code: "lug-desni", Name: "Desni Lug", Watercourse: "Potok Lug", Stationing: "rkm 5+010", PrateSektori: []string{"B"}},
+		{ID: uuid.New(), Code: "lug-donji", Name: "Donji Lug", Watercourse: "Potok Lug", Stationing: "rkm 2+000", PrateSektori: []string{"B"}},
+		{ID: uuid.New(), Code: "lug-gornji", Name: "Gornji Lug", Watercourse: "Potok Lug", Stationing: "rkm 9+000", PrateSektori: []string{"B"}},
+		{ID: uuid.New(), Code: "lug-preko", Name: "Preko Luga", Watercourse: "Potok Preko", PrateSektori: []string{"B"}},
+	} {
+		if err := h.stations.CreateStation(ctx, admin, st, ""); err != nil {
+			t.Fatal(err)
+		}
+		postaje[st.Code] = st
+	}
+	sada := time.Now().Truncate(time.Hour)
+	for sat := 1; sat <= 30; sat++ {
+		for kod, cm := range map[string]int{"lug-lijevi": 150, "lug-desni": 138, "lug-donji": 90, "lug-gornji": 200} {
+			if err := h.readings.Create(ctx, admin, &models.Reading{StationID: postaje[kod].ID.String(),
+				MeasuredAt: sada.Add(-time.Duration(sat) * time.Hour), LevelCm: &cm, Source: models.ReadingSourceImport}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+
+	html := stranicaModela(t, h, "?sektor=B&vodotok="+oznakaImena("Potok Lug"), admin)
+	redak := func(ime string) string {
+		for _, r := range strings.Split(html, `<div class="uv-redak mod-red"`) {
+			if strings.Contains(r, `<span role="cell">`+ime) {
+				return r
+			}
+		}
+		t.Fatalf("nema retka %s", ime)
+		return ""
+	}
+	kartica := func(kod string) string { return `<a href="/readings/station/` + postaje[kod].ID.String() + `">` }
+	redom(t, redak("Lijevi Lug"), `title="Kad mjerenje ove letve zakasni, prognoza za te sate uzme letvu s druge obale`,
+		"Druga obala: "+kartica("lug-desni")+"Desni Lug</a>", "razlika nula letava &#43;12\u00a0cm") // predložak piše + kao &#43;
+	redom(t, redak("Desni Lug"), "Druga obala: "+kartica("lug-lijevi")+"Lijevi Lug</a>", "razlika nula letava −12\u00a0cm")
+	redom(t, redak("Donji Lug"), "Druga obala: "+kartica("lug-preko")+"Preko Luga</a>",
+		`<span class="rac-cip pozor">Premalo zajedničkih sati</span>`)
+	if r := redak("Gornji Lug"); strings.Contains(r, "Druga obala") {
+		t.Errorf("letva bez para ima oznaku druge obale: %s", r)
+	}
+	if strings.Contains(redak("Donji Lug"), "razlika nula letava") {
+		t.Error("bez zajedničkih sati razlike nema")
+	}
+	if razlikaNula(0) != "0\u00a0cm" {
+		t.Errorf("nula: %q", razlikaNula(0))
+	}
+}
