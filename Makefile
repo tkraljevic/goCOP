@@ -52,9 +52,12 @@ quality-deep:
 # iz nje: nijedan ne smije nositi stvarno ime, korisničko ime ni broj
 # mobitela; korisničko ime i u složenici i velikim slovima, a ime iz pomoći
 # smije biti samo u testu koji pomoć čita. Pregled ne nalazi samo prezime ni
-# samo ime, pa ne zamjenjuje čitanje testa. Baza se otvara samo za čitanje.
+# samo ime, pa ne zamjenjuje čitanje testa. Uz istu bazu provjerava se i da
+# su sve letve parova obala i rekonstrukcije rupe u registru, jer par se drži
+# šifre letve. Baza se otvara samo za čitanje.
 provjera-registara:
 	GOCOP_REGISTRI=obavezno $(if $(wildcard data/gocop.db),GOCOP_STVARNA_BAZA="$(CURDIR)/data/gocop.db") go test -count=1 ./internal/db/
+	$(if $(wildcard data/gocop.db),GOCOP_STVARNA_BAZA="$(CURDIR)/data/gocop.db") go test -count=1 -run '^TestParoviObalaURegistru$$' ./internal/prognoza/
 
 # Bez izvoza registara u data/ provjere registara se preskaču, a go test bez
 # -v preskakanje ne ispisuje, ni u make quality ni na GitHubu. Ovaj cilj kaže

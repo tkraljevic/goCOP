@@ -38,8 +38,12 @@ import (
 )
 
 // ParoviObala su letve jedna nasuprot drugoj; vrijedi u oba smjera.
+// Esztergom–Štúrovo je izmjeren 14. 12. 2026. samo na niskoj i srednjoj
+// vodi; mjerenje se ponavlja krajem veljače 2027., a visoka voda nakon
+// prvog proljetnog vala.
 var ParoviObala = [][2]string{
 	{"komarom", "komarno"},
+	{"esztergom", "st-rovo-slovacka"},
 	{"batina", "bezdan"},
 	{"gorican", "letenye"},
 	{"terezino-polje", "barcs"},

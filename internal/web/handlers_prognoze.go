@@ -67,6 +67,9 @@ type PrognozeHandler struct {
 	modelTmpl    *template.Template // stranica „Model prognoze”
 	racunTmpl    *template.Template // stranica „Slaganje računa”
 	urednik      UrednikModela      // sprema nacrte računa; nil kad baze prognoza nema
+	// parObale daje letvu s druge obale; nil je prognoza.DrugaObala, a
+	// testovi zadaju izmišljeni par
+	parObale func(string) (string, bool)
 	// slivoviRegistra daje međuslivove registra za izbor kiše u dnevnom modelu
 	slivoviRegistra func(context.Context) []models.Sliv
 	// kisomjeriRegistra daje kišomjere registra za izbor kiše jednog kišomjera
