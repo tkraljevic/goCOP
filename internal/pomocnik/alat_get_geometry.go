@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"gocop/internal/hydro"
 	"gocop/internal/models"
 )
 
@@ -284,7 +285,7 @@ func (iz IzvoriRegistara) tokPoddionice(ctx context.Context, kod string, tokovi 
 	switch {
 	case err == nil:
 		t = citajTok(v.Geometry)
-		t.ime = v.Name
+		t.ime, t.vrstaKm = v.Name, hydro.VrstaKmVode(v.Kind)
 	case !errors.As(err, &gu):
 		return tokVode{}, err
 	}

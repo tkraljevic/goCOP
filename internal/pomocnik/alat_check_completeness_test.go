@@ -211,6 +211,7 @@ func TestNedostaciLetve(t *testing.T) {
 		{"akumulacija", models.Station{Code: "gvb-izmisljena", Stationing: "rkm 2+000", WatercourseCode: "p-ravna"}, nil},
 		{"kota nad morem", models.Station{Code: "izmisljena-brana", KotaNM: true, Stationing: "rkm 3+000", WatercourseCode: "p-ravna"}, nil},
 		{"kanal nkm", models.Station{Stationing: "nkm 19,55", WatercourseCode: "p-ravna", ZeroDatumBaltic: &kota}, nil},
+		{"potok pkm", models.Station{Stationing: "pkm 23,37", WatercourseCode: "p-potok", ZeroDatum: &kota}, nil},
 		{"baltički mBf", models.Station{Stationing: "rkm 1+000", WatercourseCode: "p-ravna", ZeroDatumBaltic: &kota,
 			ZeroDatumBalticSystem: mBf}, nil},
 		{"druga kota", models.Station{Stationing: "rkm 1+000", WatercourseCode: "p-ravna", ZeroDatumNew: &kota},

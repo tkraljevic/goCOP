@@ -15,6 +15,7 @@ type tokVode struct {
 	k        geom.Kalibracija
 	min, max float64
 	ime      string // naziv vode iz registra
+	vrstaKm  string // rkm, pkm, bkm ili kkm, po vrsti vode iz registra
 }
 
 // citajTok čita tok iz geometrije vode; prazna ili pokvarena geometrija
@@ -45,7 +46,7 @@ func citajTok(geojson string) tokVode {
 // razlog kaže zašto se na toku ne da naći mjesto po km
 func (t tokVode) razlog() string {
 	if t.imaCrtu {
-		return "na vodi nisu ucrtani km (treba barem dvije točke rkm)"
+		return "na vodi nisu ucrtani km (treba barem dvije km točke)"
 	}
 	return "voda nije ucrtana"
 }

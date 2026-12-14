@@ -22,7 +22,7 @@ import (
 type kmLetve struct {
 	d                models.Section
 	dio              int
-	ime              string
+	ime, vrsta       string // vrsta je rkm, pkm, bkm ili kkm
 	naKarti, upisano float64
 }
 
@@ -48,15 +48,34 @@ func (p *provjeraDionica) letvaPoddionice(d models.Section, dio models.SectionPa
 	if odM > float64(p.tol.Station) {
 		p.nalaz(nalazLetvaDaleko, d, dio.Seq, st.Name, odM, "letva je %.0f m od crte vode", odM)
 	}
-	upisano, ok := hydro.RijecniKm(st.Stationing)
+	upisano, razlog := kmLetveUzVodu(st.Stationing, t)
 	switch {
-	case !ok:
-		p.nijeProvjereno("letva nema stacionažu u rkm", st.Name)
+	case razlog != "":
+		p.nijeProvjereno(razlog, st.Name)
 	case !naKm:
 		p.nijeProvjereno("letva je izvan km ucrtanih na vodi", st.Name)
 	default:
-		p.kmLetava[voda] = append(p.kmLetava[voda], kmLetve{d: d, dio: dio.Seq, ime: st.Name, naKarti: naKarti, upisano: upisano})
+		p.kmLetava[voda] = append(p.kmLetava[voda], kmLetve{d: d, dio: dio.Seq, ime: st.Name, vrsta: t.vrstaKm, naKarti: naKarti, upisano: upisano})
 	}
+}
+
+// kmLetveUzVodu je upisani km letve uz vodu, ili razlog zašto se ne da
+// usporediti s km na crti vode: nema stacionaže, stacionaža nije km uz
+// vodu, druga vrsta km (pkm na rijeci) ili na vodi nema ucrtanih km. rkm
+// vrijedi na svakoj vodi, a pkm, bkm i kkm samo na vodi te vrste.
+func kmLetveUzVodu(stacionaza string, t tokVode) (float64, string) {
+	km, vrsta, ok := hydro.KmUzVodu(stacionaza)
+	switch {
+	case strings.TrimSpace(stacionaza) == "":
+		return 0, "letva nema stacionažu"
+	case !ok:
+		return 0, "stacionaža letve nije km uz vodu (rkm, pkm, bkm ili kkm)"
+	case vrsta != hydro.StationingRiver && vrsta != t.vrstaKm:
+		return 0, fmt.Sprintf("letva je na %s, a km na vodi su %s", vrsta, t.vrstaKm)
+	case !t.valjano:
+		return 0, t.razlog()
+	}
+	return km, ""
 }
 
 // provjerenaLetva: letva je već provjerena uz drugu poddionicu
@@ -106,7 +125,8 @@ func (p *provjeraDionica) kmJedneLetve(l kmLetve, pv pomakVode, imaPomak bool, t
 	if razlikaM <= tol {
 		return
 	}
-	opis := fmt.Sprintf("letva je na karti na rkm %s, a upisana je na rkm %s (razlika %.0f m)", km(l.naKarti), km(l.upisano), razlikaM)
+	opis := fmt.Sprintf("letva je na karti na %s %s, a upisana je na %s %s (razlika %.0f m)", l.vrsta, km(l.naKarti), l.vrsta,
+		km(l.upisano), razlikaM)
 	if imaPomak {
 		ostatakM := math.Abs(l.naKarti-l.upisano-pv.medijan) * 1000
 		if ostatakM <= tol {
@@ -115,7 +135,7 @@ func (p *provjeraDionica) kmJedneLetve(l kmLetve, pv pomakVode, imaPomak bool, t
 		razlikaM = ostatakM
 		opis += fmt.Sprintf("; letve te vode imaju medijan %s, a ova od njega odstupa %.0f m", smjerPomaka(pv.medijan), ostatakM)
 	}
-	p.nalaz(nalazLetvaKm, l.d, l.dio, l.ime, razlikaM, "%s. Km na karti dolazi iz rkm točaka na crti vode.", opis)
+	p.nalaz(nalazLetvaKm, l.d, l.dio, l.ime, razlikaM, "%s. Km na karti dolazi iz km točaka na crti vode.", opis)
 }
 
 // pomakVode računa medijan i raspon za sve letve vode u registru koje
@@ -127,9 +147,9 @@ func (p *provjeraDionica) pomakVode(voda string) (pomakVode, bool) {
 		if st.WatercourseCode != voda || st.Latitude == nil || st.Longitude == nil {
 			continue
 		}
-		upisano, ok := hydro.RijecniKm(st.Stationing)
+		upisano, razlog := kmLetveUzVodu(st.Stationing, t)
 		naKarti, odM, naKm := t.rkm([2]float64{*st.Longitude, *st.Latitude})
-		if ok && naKm && odM <= float64(p.tol.Station) {
+		if razlog == "" && naKm && odM <= float64(p.tol.Station) {
 			r = append(r, naKarti-upisano)
 		}
 	}
