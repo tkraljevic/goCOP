@@ -1,0 +1,18 @@
+{"id":"m-01","tekst":"kota nule letve","uloga":"svi","alat":"search_knowledge","ocekivano":["letva-kota"]}
+{"id":"m-02","tekst":"kvar mjernog uređaja","uloga":"svi","alat":"search_knowledge","ocekivano":["ocitanja-kvar"]}
+{"id":"m-03","tekst":"plan dežurstava","uloga":"svi","alat":"search_knowledge","ocekivano":["dnevnik-dezurstva"]}
+{"id":"m-04","tekst":"redoslijed stadija obrane","uloga":"svi","alat":"search_knowledge","ocekivano":["dionica-obrana-stadiji"]}
+{"id":"m-05","tekst":"nadzor nad nasipom","uloga":"svi","alat":"search_regulations","ocekivano":["/propisi/zakon-o-cuvanju-nasipa/clanak-3"]}
+{"id":"m-06","tekst":"pripremno stanje","uloga":"svi","alat":"search_regulations","ocekivano":["/propisi/plan-obrane-primjerova/ii"]}
+{"id":"m-07","tekst":"motrenje leda","uloga":"svi","alat":"search_regulations","ocekivano":["/propisi/pravilnik-o-ledu/clanak-1"]}
+{"id":"m-08","tekst":"ophodnja","uloga":"svi","alat":"search_regulations","ocekivano":["/propisi/zakon-o-cuvanju-nasipa/clanak-4"],"nesigurno":true}
+{"id":"m-09","tekst":"članak 119 Zakona o čuvanju nasipa","uloga":"svi","alat":"get_regulation_part","ulaz":{"regulation":"Zakon o čuvanju nasipa","part":"članak 119"},"ocekivano":["/propisi/zakon-o-cuvanju-nasipa/clanak-119"]}
+{"id":"m-10","tekst":"točka XXIII. plana","uloga":"svi","alat":"get_regulation_part","ulaz":{"regulation":"Plan obrane Primjerova","part":"XXIII."},"ocekivano":["/propisi/plan-obrane-primjerova/xxiii"]}
+{"id":"m-11","tekst":"članak 1 nepostojećeg zakona","uloga":"svi","alat":"get_regulation_part","ulaz":{"regulation":"Zakon o nepostojećem","part":"članak 1"},"ocekivano":["/propisi/zakon-o-nepostojecem/clanak-1"]}
+{"id":"m-12","tekst":"Ravnica","uloga":"svi","alat":"list_stations","ocekivano":["p-ravnica"],"podrucje":"BP 91"}
+{"id":"m-13","tekst":"kanal","uloga":"svi","alat":"list_stations","ocekivano":["p-kanal"]}
+{"id":"m-14","tekst":"ustava ravnica","uloga":"svi","alat":"list_structures","ocekivano":["p-ustava-ravnica"],"podrucje":"BP 91"}
+{"id":"m-15","tekst":"crpna stanica brdo","uloga":"svi","alat":"list_structures","ocekivano":["p-cs-brdo"],"podrucje":"BP 92"}
+{"id":"m-16","tekst":"brdo","uloga":"svi","alat":"list_structures","ocekivano":["p-ustava-brdo"],"podrucje":"BP 92"}
+{"id":"m-17","tekst":"P.91.2","uloga":"svi","alat":"list_sections","ocekivano":["P.91.2"],"podrucje":"BP 91"}
+{"id":"m-18","tekst":"probna","uloga":"svi","alat":"list_sections","ocekivano":["P.91.1"],"podrucje":"BP 91"}
