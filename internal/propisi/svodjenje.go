@@ -174,13 +174,9 @@ func ImaSveKorijene(svedeno string, korijeni []string) bool {
 	return sviUnutar(sv, korijeni, 0, len(sv))
 }
 
-// naPocetkuRijeci javlja počinje li k neku riječ u sv; usredRijeci kaže da
-// prvi znak sv nastavlja riječ s lijeve strane
-func naPocetkuRijeci(sv, k []rune, usredRijeci bool) bool {
-	return rijecPocinje(sv, k, usredRijeci, false)
-}
-
-// rijecPocinje je naPocetkuRijeci, a uz cijela k mora biti i cijela riječ
+// rijecPocinje javlja počinje li k neku riječ u sv; usredRijeci kaže da
+// prvi znak sv nastavlja riječ s lijeve strane, a uz cijela k mora biti i
+// cijela riječ
 func rijecPocinje(sv, k []rune, usredRijeci, cijela bool) bool {
 	for i := 0; i+len(k) <= len(sv); i++ {
 		if (i == 0 && !usredRijeci || i > 0 && nijeDioRijeci(sv[i-1])) && string(sv[i:i+len(k)]) == string(k) &&
