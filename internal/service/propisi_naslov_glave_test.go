@@ -1,0 +1,53 @@
+package service
+
+import (
+	"context"
+	"slices"
+	"testing"
+
+	"gocop/internal/models"
+)
+
+// planDezurstva je izmišljen plan: glava „Dežurstvo rukovoditelja dionice”
+// ima sve riječi upita, ali u točki I. nema nijedne, a u točki II. samo
+// jedna. Točka III. u drugoj glavi ima sve tri u svom tekstu.
+func planDezurstva() *models.Propis {
+	nn := models.IzdanjeNN{Godina: 2026, Broj: 9, Akt: 222}
+	return &models.Propis{
+		ID: nn.ID(), Adresa: "plan-dezurstva", Naziv: "Plan obrane Izmišljene", Skupina: "O obrani od poplava",
+		NN: nn, DatumObjave: "2026-03-01", Izvor: models.IzvorPropisaNN,
+		Dijelovi: []models.DioPropisa{
+			{Oznaka: "dio-1", Vrsta: models.DioPlana, Naslov: "DEŽURSTVO RUKOVODITELJA DIONICE"},
+			{Oznaka: "i", Vrsta: models.DioTocka, Broj: "I.", Roditelj: "dio-1", Stavci: stavak("Vodi se popis.")},
+			{Oznaka: "ii", Vrsta: models.DioTocka, Broj: "II.", Roditelj: "dio-1", Stavci: stavak("Dežurstvo traje dok traje obrana.")},
+			{Oznaka: "dio-2", Vrsta: models.DioPlana, Naslov: "OSTALO"},
+			{Oznaka: "iii", Vrsta: models.DioTocka, Broj: "III.", Roditelj: "dio-2",
+				Stavci: stavak("Rukovoditelj dionice određuje dežurstvo.")},
+		},
+	}
+}
+
+// Naslov glave sam ne dovodi stavku: točka I. bez ijedne riječi upita ne
+// dolazi, a točka II. s jednom riječju dolazi iza točke III., koja ima sve
+// riječi u svom tekstu, iako je u kazalu prije nje. Sama glava dolazi, jer
+// su riječi u njezinu naslovu.
+func TestPretragaNaslovGlaveSamNeDovodi(t *testing.T) {
+	s, repo, _ := servisPropisa(t)
+	spremiPropise(t, repo, planDezurstva())
+	rez, err := s.Trazi(context.Background(), "dežurstvo rukovoditelja dionice", "")
+	if err != nil || len(rez.PoPropisu) != 1 {
+		t.Fatalf("rezultat %+v, %v", rez, err)
+	}
+	var adrese []string
+	for _, pg := range rez.PoPropisu[0].Pogoci {
+		adrese = append(adrese, pg.Adresa)
+	}
+	// sama glava ima sve riječi u svom naslovu, pa smije doći
+	treca, druga := slices.Index(adrese, "/propisi/plan-dezurstva/iii"), slices.Index(adrese, "/propisi/plan-dezurstva/ii")
+	if treca < 0 || druga < 0 || treca > druga {
+		t.Errorf("redoslijed %v", adrese)
+	}
+	if slices.Contains(adrese, "/propisi/plan-dezurstva/i") {
+		t.Errorf("točka bez riječi upita došla: %v", adrese)
+	}
+}
