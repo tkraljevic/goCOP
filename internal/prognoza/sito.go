@@ -75,7 +75,7 @@ func (s *Sito) Prosij(ctx context.Context, letva string, od, do time.Time) (Pros
 	if err != nil {
 		return Prosijano{}, err
 	}
-	p := Prosijano{gledani: map[int64]bool{}, izbaceni: map[int64]bool{}, uKvaru: map[int64]bool{}}
+	p := Prosijano{gledani: map[int64]bool{}, izbaceni: map[int64]bool{}}
 	automatski := map[int64]bool{}
 	for sat, x := range sati {
 		p.gledani[sat] = true
@@ -87,9 +87,18 @@ func (s *Sito) Prosij(ctx context.Context, letva string, od, do time.Time) (Pros
 		if _, ostao := sati[sat]; auto && !ostao {
 			p.izbaceni[sat] = true
 		}
+	}
+	p.uKvaru = satiUKvaru(automatski, kvarovi)
+	return p, nil
+}
+
+// satiUKvaru su automatski sati unutar nekog od kvarova.
+func satiUKvaru(automatski map[int64]bool, kvarovi []plato.Kvar) map[int64]bool {
+	out := map[int64]bool{}
+	for sat, auto := range automatski {
 		if auto && slices.ContainsFunc(kvarovi, func(k plato.Kvar) bool { return k.U(time.Unix(sat*3600, 0)) }) {
-			p.uKvaru[sat] = true
+			out[sat] = true
 		}
 	}
-	return p, nil
+	return out
 }
