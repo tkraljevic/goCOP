@@ -157,7 +157,8 @@ func krajRetka(sv []rune, od int) int {
 // sviUnutar javlja počinje li svaki korijen neku riječ u sv[od:do]
 func sviUnutar(sv []rune, korijeni []string, od, do int) bool {
 	for _, k := range korijeni {
-		if !naPocetkuRijeci(sv[od:do], []rune(k), od > 0 && !nijeDioRijeci(sv[od-1])) {
+		kk, _ := BezOznake(k)
+		if !naPocetkuRijeci(sv[od:do], []rune(kk), od > 0 && !nijeDioRijeci(sv[od-1])) {
 			return false
 		}
 	}
@@ -188,7 +189,8 @@ func naPocetkuRijeci(sv, k []rune, usredRijeci bool) bool {
 func naciPogotke(sv []rune, korijeni []string) []raspon {
 	oznaceno := make([]bool, len(sv))
 	for _, k := range korijeni {
-		oznaciKorijen(sv, []rune(k), oznaceno)
+		kk, cijela := BezOznake(k)
+		oznaciKorijen(sv, []rune(kk), cijela, oznaceno)
 	}
 	var out []raspon
 	for i := 0; i < len(sv); i++ {
@@ -205,7 +207,7 @@ func naciPogotke(sv []rune, korijeni []string) []raspon {
 }
 
 // oznaciKorijen označi svaku riječ koja počinje korijenom, do kraja riječi.
-func oznaciKorijen(sv, k []rune, oznaceno []bool) {
+func oznaciKorijen(sv, k []rune, cijela bool, oznaceno []bool) {
 	if len(k) == 0 {
 		return
 	}
@@ -213,9 +215,9 @@ func oznaciKorijen(sv, k []rune, oznaceno []bool) {
 		if i > 0 && !nijeDioRijeci(sv[i-1]) || string(sv[i:i+len(k)]) != string(k) {
 			continue
 		}
-		kraj := i + len(k)
-		for kraj < len(sv) && !nijeDioRijeci(sv[kraj]) {
-			kraj++
+		kraj := izaRijeci(sv, i+len(k))
+		if cijela && kraj != i+len(k) {
+			continue
 		}
 		for j := i; j < kraj; j++ {
 			oznaceno[j] = true
@@ -355,4 +357,12 @@ func slaziKomade(t []rune, p raspon, pogoci []raspon) []KomadIsjecka {
 		out = append(out, KomadIsjecka{Tekst: "…"})
 	}
 	return out
+}
+
+// izaRijeci je položaj iza riječi koja se nastavlja od od
+func izaRijeci(sv []rune, od int) int {
+	for od < len(sv) && !nijeDioRijeci(sv[od]) {
+		od++
+	}
+	return od
 }

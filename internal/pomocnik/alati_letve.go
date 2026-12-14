@@ -230,6 +230,10 @@ type OdgovorLetava struct {
 	Total    int           `json:"total"`
 	Stations []LetvaPopisa `json:"stations"`
 	Note     string        `json:"note,omitempty"` // napomena uz prazan popis
+	// WaterNote kaže koliko je letava na samoj vodi, a koliko na drugim
+	// vodama istog imena, akumulacijama i kod elektrana (proba uzivo15:
+	// „na Dravi ima 42 letve” s Starom Dravom i akumulacijama)
+	WaterNote string `json:"water_note,omitempty"`
 }
 
 // letvaUzSazetak je letva iz registra uz svoj redak na stranici Očitanja
@@ -336,7 +340,59 @@ func (iz IzvoriOcitanja) listStations(ctx context.Context, _ Korisnik, ulaz json
 	}
 	out.Total = len(out.Stations)
 	out.Note = napomenaPraznog(out.Total, "skrati ime na jednu riječ ili makni only_with_readings")
+	out.WaterNote = napomenaVode(u.Water, letve)
 	return out, nil
+}
+
+// napomenaVode: uz filtar vode, koliko je letava na samoj vodi, a koliko
+// ih je na drugim vodama s tim imenom, na akumulacijama ili kod
+// elektrana; prazno kad su sve na samoj vodi. Ime vode je kako je upisano
+// u registru, a spominje se samo ono čega među letvama ima.
+func napomenaVode(voda string, letve []letvaUzSazetak) string {
+	voda = strings.TrimSpace(voda)
+	if voda == "" {
+		return ""
+	}
+	glavnih, akumulacija, elektrana, druge := 0, false, false, []string{}
+	for _, l := range letve {
+		ista := strings.EqualFold(strings.TrimSpace(l.st.Watercourse), voda)
+		switch {
+		case l.st.JeAkumulacija():
+			akumulacija = true
+		case strings.HasPrefix(l.st.Code, "he-"):
+			elektrana = true
+		case !ista:
+			if !slices.Contains(druge, l.st.Watercourse) {
+				druge = append(druge, l.st.Watercourse)
+			}
+		default:
+			glavnih++
+			voda = strings.TrimSpace(l.st.Watercourse) // kako je u registru
+		}
+	}
+	if glavnih == len(letve) {
+		return ""
+	}
+	return fmt.Sprintf("Na samoj vodi %s je %d od %d %s; ostale su %s. Broj letava nije broj mjesta za protok.",
+		voda, glavnih, len(letve), models.UzBrojHR(len(letve), "letve", "letve", "letava"), ostaleLetve(druge, akumulacija, elektrana))
+}
+
+// ostaleLetve nabraja što su letve izvan same vode, samo ono čega ima
+func ostaleLetve(druge []string, akumulacija, elektrana bool) string {
+	var ostale []string
+	if len(druge) > 0 {
+		ostale = append(ostale, "na drugim vodama ("+strings.Join(druge, ", ")+")")
+	}
+	if akumulacija {
+		ostale = append(ostale, "akumulacije")
+	}
+	if elektrana {
+		ostale = append(ostale, "letve kod elektrana")
+	}
+	if len(ostale) == 1 {
+		return ostale[0]
+	}
+	return strings.Join(ostale[:len(ostale)-1], ", ") + " ili " + ostale[len(ostale)-1]
 }
 
 // pusta: letva prolazi filtre i, po izboru, ima očitanja; upit po imenu

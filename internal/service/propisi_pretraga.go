@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 
 	"gocop/internal/models"
@@ -76,7 +77,7 @@ func (s *PropisiService) Trazi(ctx context.Context, upit, adresa string) (*Rezul
 	if err != nil {
 		return nil, err
 	}
-	svi, err := s.skupiPogotke(ctx, redci, u.Korijeni)
+	svi, err := s.skupiPogotke(ctx, redci, propisi.GrupeKorijena(u.Korijeni))
 	if err != nil {
 		return nil, err
 	}
@@ -119,29 +120,104 @@ func (s *PropisiService) odabraniPropis(ctx context.Context, adresa string) (str
 	return p.ID, nil
 }
 
-// redciPretrage su retci kazala koji odgovaraju upitu, iz svih propisa
+// redciPretrage su retci kazala koji odgovaraju upitu, iz svih propisa.
+// Riječ upita smije biti i u naslovu glave ili odjeljka nad dijelom (Plan u
+// točki XXX. piše „dužnosti”, a „obveze” samo u naslovu glave), a dijelovi
+// čiji naslov ili naslov nad njima ima riječi upita idu prvi.
 func (s *PropisiService) redciPretrage(ctx context.Context, u propisi.Upit) ([]repository.RedakKazala, error) {
 	if oznaka := u.Tocka + u.Clanak; oznaka != "" {
 		return s.repo.DioPoOznaci(ctx, oznaka, "")
 	}
+	cjeline, err := s.repo.CjelineKazala(ctx)
+	if err != nil {
+		return nil, err
+	}
+	naslovi, grupe := nasloviCjelina(cjeline), propisi.GrupeKorijena(u.Korijeni)
 	// Baza traži korijen bilo gdje u tekstu, pa se retci prvo pročitaju svi,
 	// izbace se pogoci usred riječi, a tek onda reže na najviše dijelova po
 	// propisu, da pravi pogoci iza granice ne ispadnu.
-	redci, err := s.repo.Trazi(ctx, u.Korijeni, "", 0)
-	return najviseUPropisu(samoCijeleRijeci(redci, u.Korijeni), najvisePogodakaUPropisu), err
+	redci, err := s.repo.TraziGrupe(ctx, grupe, roditeljiGrupa(grupe, naslovi), "", 0)
+	redci = samoCijeleRijeci(redci, grupe, naslovi)
+	poNaslovu(redci, grupe, naslovi)
+	return najviseUPropisu(redci, najvisePogodakaUPropisu), err
 }
 
-// samoCijeleRijeci ostavlja retke u kojima svaka riječ upita počinje neku
-// riječ teksta. Baza traži korijen bilo gdje, pa bi „stanje” našlo i
-// „ispuštanja”.
-func samoCijeleRijeci(redci []repository.RedakKazala, korijeni []string) []repository.RedakKazala {
+// kljucCjeline je „propis#oznaka” cjeline nad retkom
+func kljucCjeline(propisID, oznaka string) string { return propisID + "#" + oznaka }
+
+// nasloviCjelina su svedeni naslovi svake cjeline i svih cjelina nad njom,
+// po ključu „propis#oznaka”
+func nasloviCjelina(cjeline []repository.RedakKazala) map[string]string {
+	po := map[string]repository.RedakKazala{}
+	for _, c := range cjeline {
+		po[kljucCjeline(c.PropisID, c.Oznaka)] = c
+	}
+	out := map[string]string{}
+	for k, c := range po {
+		var naslovi []string
+		for i := 0; i < 8 && c.Oznaka != ""; i++ { // dubina je mala; granica čuva od kruga
+			naslovi = append(naslovi, propisi.Svedi(c.Naslov))
+			c = po[kljucCjeline(c.PropisID, c.Roditelj)]
+		}
+		out[k] = strings.Join(naslovi, "\n")
+	}
+	return out
+}
+
+// roditeljiGrupa su za svaku grupu upita cjeline čiji naslovi imaju neki
+// njezin korijen
+func roditeljiGrupa(grupe [][]string, naslovi map[string]string) [][]string {
+	out := make([][]string, len(grupe))
+	for k, n := range naslovi {
+		for i, g := range grupe {
+			if propisi.ImaNekiKorijen(n, g) {
+				out[i] = append(out[i], k)
+			}
+		}
+	}
+	for i := range out {
+		slices.Sort(out[i])
+	}
+	return out
+}
+
+// samoCijeleRijeci ostavlja retke u kojima iz svake grupe upita neki
+// korijen počinje riječ teksta ili naslova nad njim. Baza traži korijen
+// bilo gdje, pa bi „stanje” našlo i „ispuštanja”.
+func samoCijeleRijeci(redci []repository.RedakKazala, grupe [][]string, naslovi map[string]string) []repository.RedakKazala {
 	out := redci[:0]
 	for _, r := range redci {
-		if propisi.ImaSveKorijene(propisi.Svedi(r.Tekst), korijeni) {
+		tekst, iznad := propisi.Svedi(r.Tekst), naslovi[kljucCjeline(r.PropisID, r.Roditelj)]
+		if !slices.ContainsFunc(grupe, func(g []string) bool {
+			return !propisi.ImaNekiKorijen(tekst, g) && !propisi.ImaNekiKorijen(iznad, g)
+		}) {
 			out = append(out, r)
 		}
 	}
 	return out
+}
+
+// poNaslovu unutar svakog propisa stavlja prve retke čiji naslov ili
+// naslovi nad njim imaju više grupa upita; inače ostaje redoslijed kazala
+func poNaslovu(redci []repository.RedakKazala, grupe [][]string, naslovi map[string]string) {
+	bodovi := func(r repository.RedakKazala) int {
+		n := propisi.Svedi(r.Naslov) + "\n" + naslovi[kljucCjeline(r.PropisID, r.Roditelj)]
+		b := 0
+		for _, g := range grupe {
+			if propisi.ImaNekiKorijen(n, g) {
+				b++
+			}
+		}
+		return b
+	}
+	for od := 0; od < len(redci); {
+		do := od
+		for do < len(redci) && redci[do].PropisID == redci[od].PropisID {
+			do++
+		}
+		slices.SortStableFunc(redci[od:do], func(a, b repository.RedakKazala) int { return bodovi(b) - bodovi(a) })
+		od = do
+	}
 }
 
 // najviseUPropisu ostavlja najviše n redaka svakog propisa, redom kojim su
@@ -159,7 +235,7 @@ func najviseUPropisu(redci []repository.RedakKazala, n int) []repository.RedakKa
 }
 
 // skupiPogotke slaže retke kazala u pogotke po propisu, redom kazala
-func (s *PropisiService) skupiPogotke(ctx context.Context, redci []repository.RedakKazala, korijeni []string) ([]PogociPropisa, error) {
+func (s *PropisiService) skupiPogotke(ctx context.Context, redci []repository.RedakKazala, grupe [][]string) ([]PogociPropisa, error) {
 	if len(redci) == 0 {
 		return nil, nil
 	}
@@ -179,7 +255,7 @@ func (s *PropisiService) skupiPogotke(ctx context.Context, redci []repository.Re
 			out = append(out, PogociPropisa{id: r.PropisID, Adresa: p.Adresa, Naziv: p.Naziv})
 		}
 		g := &out[len(out)-1]
-		pg, err := s.pogodak(ctx, r, korijeni, g.Adresa, naslovi)
+		pg, err := s.pogodak(ctx, r, grupe, g.Adresa, naslovi)
 		if err != nil {
 			return nil, err
 		}
@@ -190,10 +266,10 @@ func (s *PropisiService) skupiPogotke(ctx context.Context, redci []repository.Re
 
 // pogodak je redak kazala kako ga pretraga pokazuje: put, isječak i
 // poveznica na dio ili na izmjenu
-func (s *PropisiService) pogodak(ctx context.Context, r repository.RedakKazala, korijeni []string, adresa string, naslovi map[string]string) (Pogodak, error) {
+func (s *PropisiService) pogodak(ctx context.Context, r repository.RedakKazala, grupe [][]string, adresa string, naslovi map[string]string) (Pogodak, error) {
 	d := models.DioPropisa{Vrsta: r.Vrsta, Broj: r.Broj, Naslov: r.Naslov}
-	pg := Pogodak{Isjecak: propisi.Isjecak(r.Tekst, korijeni, sirinaIsjecka), vrsta: r.Vrsta,
-		JosStavaka: josStavaka(r.Tekst, korijeni)}
+	pg := Pogodak{Isjecak: propisi.Isjecak(r.Tekst, propisi.SviKorijeni(grupe), sirinaIsjecka), vrsta: r.Vrsta,
+		JosStavaka: josStavaka(r.Tekst, grupe)}
 	pg.Jos = recenicaJos(pg.JosStavaka, r.Vrsta)
 	if r.IzmjenaID != "" {
 		_, nnID, _ := strings.Cut(r.IzmjenaID, "-izmjena-")
@@ -249,14 +325,14 @@ func (s *PropisiService) naslovRoditelja(ctx context.Context, r repository.Redak
 }
 
 // josStavaka je broj ostalih redaka teksta dijela u kojima su sve riječi
-// upita, uz onaj u isječku
-func josStavaka(tekst string, korijeni []string) int {
-	if len(korijeni) == 0 {
+// upita (ili njihove istoznačnice), uz onaj u isječku
+func josStavaka(tekst string, grupe [][]string) int {
+	if len(grupe) == 0 {
 		return 0
 	}
 	n := 0
 	for _, redak := range strings.Split(propisi.Svedi(tekst), "\n") {
-		if propisi.ImaSveKorijene(redak, korijeni) {
+		if propisi.ImaSveGrupe(redak, grupe) {
 			n++
 		}
 	}

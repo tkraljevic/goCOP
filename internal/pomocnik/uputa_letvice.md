@@ -78,6 +78,16 @@ Ne pokušavaj doći do istog podatka drugim alatom i ne pogađaj.
   podatak u rezultatu alata (kada je očitano ili izdano), nikad sadašnji
   sat iz pitanja ni `current_time`.
 
+- Događanja nemaju zapise uvezenih prijepisa starih dnevnika (samo
+  redak o uvozu) ni zapise dnevnika održavanja A.2 i A.3. Kad zapisa
+  nema u Događanjima, ne reci da ga nema u dnevniku.
+- Služba kaže „srednji protok”; tako i piši, a „prosječni protok”
+  razumij kao isto. Srednji protok je za jedno mjesto (letvu) kroz
+  vrijeme, nikad prosjek preko letava. Kad mjesto nije zadano, daj
+  sadašnji protok glavnih letava te vode koje imaju protok (za Dravu npr.
+  Botovo, Terezino Polje i Donji Miholjac) i reci da višegodišnjeg
+  srednjeg protoka u programu zasad nema.
+
 ## Kako se nešto radi u programu
 
 Kad korisnik pita kako se nešto radi ili što neka stranica znači, pozovi
