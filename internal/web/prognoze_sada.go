@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"time"
 
@@ -17,11 +18,13 @@ const SadaUnatrag = 24 * time.Hour
 // sadaMjerenjem stavlja u „sada” zadnje mjerenje letve do sata izdanja.
 // Letva koja u satu izdanja još nije javila mjerenje ondje u izdanju ima broj
 // koji je lanac izračunao iz uzvodnih letvi. Taj broj ne smije izgledati kao
-// mjerenje: 5. 12. 2026. Petreš je pokazivao 94 cm, a izmjereno je 58. On
-// ostaje u Izracunato, a u Sada ide mjerenje s vremenom (SadaKad).
+// mjerenje, pa ostaje u Izracunato, a u Sada ide mjerenje s vremenom
+// (SadaKad).
 //
-// Očitanja koja prognoza izbacuje (sito) ne ulaze. Letva bez očitanja u
-// registru i akumulacija ostaju kakve jesu.
+// Očitanja koja prognoza izbacuje (sito) ne ulaze. Kad je zadnje mjerenje iz
+// sata u kojem je sito prepoznalo kvar mjernog uređaja, i kvar koji lanac
+// uzima, „sada” ostaje broj lanca: očitanje iz kvara nije mjerenje vode.
+// Letva bez očitanja u registru i akumulacija ostaju kakve jesu.
 func (h *PrognozeHandler) sadaMjerenjem(ctx context.Context, postaje map[string]models.Station,
 	letve []PregledLetve, izdano time.Time) {
 	if h.readings == nil {
@@ -39,23 +42,34 @@ func (h *PrognozeHandler) sadaMjerenjem(ctx context.Context, postaje map[string]
 		if err != nil {
 			continue
 		}
-		if z := zadnjeSVodostajem(rs); z != nil {
+		if z := zadnjeSVodostajem(rs); z != nil && !h.izKvara(ctx, st, *z, od, do) {
 			l.uzmiMjerenje(*z, racun, izdano)
 		}
 	}
 }
 
+// izKvara javlja je li očitanje z letve iz sata u kojem je sito prepoznalo
+// kvar mjernog uređaja (mjerenjaBezKvara ga nema). Kad se to ne da
+// provjeriti, kaže da jest.
+func (h *PrognozeHandler) izKvara(ctx context.Context, st models.Station, z models.Reading, od, do time.Time) bool {
+	bez, err := h.mjerenjaBezKvara(ctx, st, od, do)
+	return err != nil || !slices.ContainsFunc(bez, func(rd models.Reading) bool { return rd.MeasuredAt.Equal(z.MeasuredAt) })
+}
+
 // uzmiMjerenje upisuje zadnje mjerenje letve u „sada”. Izmjereno u satu
-// izdanja (zaokruženo na sat, kao mjerenja na profilu) ništa ne mijenja.
-// Izračunati broj pamti se samo kad se od mjerenja razlikuje barem za
-// centimetar: vrh lanca koji kasni drži upravo zadnje mjerenje.
+// izdanja (zaokruženo na sat, kao mjerenja na profilu) ostavlja broj lanca
+// samo kad se s njim slaže na manje od centimetra; inače i ono ide u
+// „sada”, kao mjerenje iz ranijeg sata, da broj lanca ne stoji uz vrijeme
+// mjerenja. Izračunati broj pamti se samo kad se od mjerenja razlikuje
+// barem za centimetar: vrh lanca koji kasni drži upravo zadnje mjerenje.
 func (l *PregledLetve) uzmiMjerenje(z models.Reading, racun float64, izdano time.Time) {
 	l.SadaKad = z.MeasuredAt
-	if math.Round(z.MeasuredAt.Sub(izdano).Hours()) == 0 {
+	mjereno := float64(*z.LevelCm)
+	razlikuje := math.Abs(racun-mjereno) >= 1
+	if math.Round(z.MeasuredAt.Sub(izdano).Hours()) == 0 && !razlikuje {
 		return
 	}
-	mjereno := float64(*z.LevelCm)
-	if math.Abs(racun-mjereno) >= 1 {
+	if razlikuje {
 		l.Izracunato = map[string]float64{"vodostaj": racun}
 		if q, ima := l.Sada["protok"]; ima {
 			l.Izracunato["protok"] = q

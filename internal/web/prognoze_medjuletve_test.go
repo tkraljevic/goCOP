@@ -147,6 +147,29 @@ func TestMedjuletvaBezSrednjaka(t *testing.T) {
 	provjeriPolazisteLanca(t, prikazIzdanja(u)["srednja"])
 }
 
+// Međuletva sa srednjakom polazi od srednjaka i kad joj je stranica u
+// „sada” stavila mjerenje iz sata prije izdanja (130 cm), a broj lanca u
+// satu izdanja (110 cm) u Izracunato. Promjena susjeda tada se broji od
+// njihova dana 0, pa polazište mora biti srednjak, a ne broj iz sata
+// izdanja.
+func TestMedjuletvaSrednjakPrijeIzracunatog(t *testing.T) {
+	u, _ := probaMedjuletve(t)
+	u.pregled[1].Sada["vodostaj"] = 130
+	u.pregled[1].Izracunato = map[string]float64{"vodostaj": 110}
+	n := prikazIzdanja(u)["srednja"]
+	for _, h := range []int{24, 72, 120} {
+		w := prognoza.TezinaLanca(h)
+		if h > 96 {
+			w = 0 // satni lanac Srednje ide do 96. sata
+		}
+		dan := float64(h+12) / 24 // srednjak + ¾ promjene gornje + ¼ promjene donje od dana 0
+		want := w*100 + (1-w)*(100+0.75*20*dan+0.25*40*dan)
+		if math.Abs(n.Cm[h].Vrijednost-want) > 1e-9 {
+			t.Errorf("sat %d: %g, želim %g od srednjaka", h, n.Cm[h].Vrijednost, want)
+		}
+	}
+}
+
 // provjeriPolazisteLanca provjerava niz Srednje iz probaMedjuletve kad dani
 // iz susjeda kreću od njezina satnog lanca u satu izdanja (100 cm).
 func provjeriPolazisteLanca(t *testing.T, n nizPrikaza) {

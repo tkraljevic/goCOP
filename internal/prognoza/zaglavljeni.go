@@ -97,17 +97,18 @@ func kvaroviIzdanja(ctx context.Context) []KvarMjerila {
 }
 
 // bezZaglavljenih izbaci iz sati letve sate kvara mjerila koje potvrđuje
-// susjedna letva, a svaki kvar zabilježi za napomenu. Kad se kvar ne da
-// provjeriti (baza), sati ostaju kakvi jesu.
-func (o *Osvjezivac) bezZaglavljenih(ctx context.Context, letva string, sati map[int64]sirovoOcitanje) {
+// susjedna letva, a svaki kvar zabilježi za napomenu i vrati, i onaj koji
+// ostaje u računu. Kad se kvar ne da provjeriti (baza), sati ostaju kakvi
+// jesu.
+func (o *Osvjezivac) bezZaglavljenih(ctx context.Context, letva string, sati map[int64]sirovoOcitanje) []plato.Kvar {
 	if o.Kvarovi == nil {
-		return
+		return nil
 	}
 	redom, tocke := automatskiSati(sati)
 	kvarovi, err := o.Kvarovi.Kvarovi(ctx, letva, tocke)
 	if err != nil {
 		log.Printf("prognoza: kvar mjerila %s se ne da provjeriti: %v", letva, err)
-		return
+		return nil
 	}
 	for _, k := range kvarovi {
 		zabiljeziKvar(ctx, KvarMjerila{Letva: letva, Kvar: k})
@@ -115,6 +116,7 @@ func (o *Osvjezivac) bezZaglavljenih(ctx context.Context, letva string, sati map
 			izbaciSate(sati, redom, k)
 		}
 	}
+	return kvarovi
 }
 
 // drziVrhoveUKvaru: vrh lanca kojem prognoza ne uzima sate kvara mjerila
