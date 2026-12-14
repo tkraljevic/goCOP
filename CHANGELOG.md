@@ -4,6 +4,40 @@ Verzije prate [shemu iz administratorskih uputa](docs/INSTALACIJA.md#8-verzije):
 `0.y.x` od `0.1.0` (`v0.1.0-beta`), stabilno `z.y.x` od `1.0.0` (`v1.0.0`).
 Alfa traje dok se ne zaokruže funkcionalnosti koje program treba imati.
 
+## 0.0.87-alfa — 14. 12. 2026.
+
+Brzo izdanje zbog Dalja. Kad mjerni uređaj na Dalju ne javlja, prognoza
+Dalja više ne stoji iznad Aljmaša i Vukovara, a ni protok mu više nije
+veći nego na Vukovaru. Baza se ne mijenja, a razmjena s 0.0.86-alfa ide
+kao i dosad. Prvo se nadograđuje računalo koje izdaje prognozu.
+„Pripremi model” nije potrebno pokretati.
+
+- **Dalj i druge letve između dvije letve na Dunavu.** Kad mjerni uređaj
+  prestane javljati, pa ostane samo jutarnje ručno očitanje, letva je
+  pokazivala samo satni lanac, a njezini susjedi lanac i dnevni model
+  zajedno. U valu je lanac viši od dnevnog modela, pa je letva na
+  uzdužnom profilu stajala iznad oba susjeda kao grba, a protok joj je
+  bio prevelik. Sad dnevni dio od susjeda dobiva i bez satnih mjerenja:
+  kreće od satnog lanca u satu izdanja. Isto vrijedi za sve takve letve
+  Dunava, od Esztergoma do Mohova.
+- **Ulazi dnevnog modela.** Obrazac na Računima letvi Wildungsmauer,
+  Kienstock i Achleiten nudi samo Wildungsmaueru. Njihov dnevni niz
+  počinje tek 2012., pa bi kvačica kod druge letve skratila učenje i
+  izbacila poplave 2002. i 2006.
+- **Potrošnja resursa.** Globalni administrator stranicu sad otvara i
+  izvana, ne samo s računala ili iz lokalne mreže.
+- **Propisi.** Isječak pogotka u pretrazi kreće od početka rečenice ili
+  stavka, pa se više ne gubi tko što radi.
+- **Letvica.** Prvo pročita podatak alatom, pa tek onda odgovara.
+  Postupke obrane čita iz Pomoći, a imena zaduženih i propise iz alata.
+  Koje su letve najbliže pragu, alat sam poreda i izračuna. Na
+  stranicama se Letvica još ne vidi.
+- **Pomoćnik (MCP).** Stanje mjernog uređaja prvo kaže šalje li uređaj
+  uopće. Letva razdvaja izmjereni i preračunati dio niza. Prognoza kaže
+  kad vrh vala nije u dosegu i što je proglašeno. Usporedba s tuđim
+  prognozama bez zadane letve uspoređuje skupine letava. Pretraga znanja
+  bolje broji riječi iz pitanja i dvoslovne oznake.
+
 ## 0.0.86-alfa — 13. 12. 2026.
 
 Prognoza Dunava bolje prati val iz Austrije, a od Mohácsa do Iloka satni
