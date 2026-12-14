@@ -245,7 +245,7 @@ func (m *mjeracPretrage) izmjeri(pitanja []pitanjeMjeraca) (map[string]*brojkeMj
 func (m *mjeracPretrage) ishod(p pitanjeMjeraca) ishodMjeraca {
 	ulaz := p.Ulaz
 	if len(ulaz) == 0 {
-		ulaz, _ = json.Marshal(map[string]string{"query": p.Tekst})
+		ulaz, _ = json.Marshal(map[string]string{"query": p.Tekst}) // mapa tekstova se uvijek da složiti
 	}
 	rez, err := m.servis.Pozovi(context.Background(), m.tko, p.Alat, ulaz, "mjerac")
 	if err != nil {
