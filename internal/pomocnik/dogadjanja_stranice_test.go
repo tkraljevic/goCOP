@@ -129,3 +129,19 @@ func TestListEventsDalekiDogadjaji(t *testing.T) {
 		t.Errorf("nastavkom nađeno %d od 2, next %q", nadjeno, next)
 	}
 }
+
+// Prazna stranica s next kaže da ima još, a ne „Prikazano je 0”; uz
+// brojanje koje je stalo na granici napomena kaže da total nije točan zbroj
+func TestNapomenaDogadjanjaPraznaINajmanje(t *testing.T) {
+	prazna := napomenaDogadjanja(OdgovorDogadjanja{Total: 40, Next: "x"}, false)
+	if prazna != "Na ovoj stranici nema događaja, ali ima ih još. Pozovi ponovno s istim upitom i before jednakim next." {
+		t.Errorf("prazna: %q", prazna)
+	}
+	n := napomenaDogadjanja(OdgovorDogadjanja{Total: 500, TotalAtLeast: true, Events: make([]DogadjajJa, 3), Next: "x"}, false)
+	if n != "Prikazano je 3 događaja; za starije pozovi ponovno s istim upitom i before jednakim next. Brojanje je stalo kod 500: total je najmanji broj događaja, a ne točan zbroj." {
+		t.Errorf("najmanje: %q", n)
+	}
+	if n := napomenaDogadjanja(OdgovorDogadjanja{Total: 0, TotalAtLeast: true}, false); n == "" || strings.Contains(n, "Brojanje") {
+		t.Errorf("prazno bez stranica: %q", n)
+	}
+}

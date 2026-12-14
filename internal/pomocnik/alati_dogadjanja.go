@@ -243,8 +243,21 @@ func staneDogadjaja(out OdgovorDogadjanja, kasnija bool, sad time.Time) int {
 // napomenaDogadjanja: uz prazan popis kako ga proširiti, a uz skraćen
 // koliko je prikazano i kako do starijih. Na kasnijoj stranici (s before)
 // prikazani nisu najnoviji, a total broji cijelo razdoblje, pa se kaže
-// samo koliko ih je.
+// samo koliko ih je. Kad je brojanje stalo na granici, kaže da je total
+// najmanji broj.
 func napomenaDogadjanja(out OdgovorDogadjanja, kasnija bool) string {
+	n := napomenaStranice(out, kasnija)
+	if out.TotalAtLeast && out.Total > 0 && n != "" {
+		n += fmt.Sprintf(" Brojanje je stalo kod %d: total je najmanji broj događaja, a ne točan zbroj.", out.Total)
+	}
+	return n
+}
+
+// napomenaStranice je napomena bez rečenice o brojanju
+func napomenaStranice(out OdgovorDogadjanja, kasnija bool) string {
+	if len(out.Events) == 0 && out.Next != "" {
+		return "Na ovoj stranici nema događaja, ali ima ih još. Pozovi ponovno s istim upitom i before jednakim next."
+	}
 	if !out.Truncated && out.Next != "" {
 		return fmt.Sprintf("Prikazano je %d događaja; za starije pozovi ponovno s istim upitom i before jednakim next.", len(out.Events))
 	}

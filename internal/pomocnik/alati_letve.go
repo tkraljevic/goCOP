@@ -346,31 +346,49 @@ func (iz IzvoriOcitanja) listStations(ctx context.Context, _ Korisnik, ulaz json
 
 // napomenaVode: uz filtar vode, koliko je letava na samoj vodi, a koliko
 // ih je na drugim vodama s tim imenom, na akumulacijama ili kod
-// elektrana; prazno kad su sve na samoj vodi
+// elektrana; prazno kad su sve na samoj vodi. Ime vode je kako je upisano
+// u registru, a spominje se samo ono čega među letvama ima.
 func napomenaVode(voda string, letve []letvaUzSazetak) string {
 	voda = strings.TrimSpace(voda)
 	if voda == "" {
 		return ""
 	}
-	glavnih, druge := 0, []string{}
+	glavnih, akumulacija, elektrana, druge := 0, false, false, []string{}
 	for _, l := range letve {
 		ista := strings.EqualFold(strings.TrimSpace(l.st.Watercourse), voda)
 		switch {
-		case ista && !l.st.JeAkumulacija() && !strings.HasPrefix(l.st.Code, "he-"):
+		case l.st.JeAkumulacija():
+			akumulacija = true
+		case strings.HasPrefix(l.st.Code, "he-"):
+			elektrana = true
+		case !ista:
+			if !slices.Contains(druge, l.st.Watercourse) {
+				druge = append(druge, l.st.Watercourse)
+			}
+		default:
 			glavnih++
-		case !ista && !slices.Contains(druge, l.st.Watercourse):
-			druge = append(druge, l.st.Watercourse)
+			voda = strings.TrimSpace(l.st.Watercourse) // kako je u registru
 		}
 	}
 	if glavnih == len(letve) {
 		return ""
 	}
-	n := fmt.Sprintf("Na samoj vodi %s je %d od %d %s", voda, glavnih, len(letve), models.UzBrojHR(len(letve), "letve", "letve", "letava"))
-	ostale := "ostale su akumulacije ili letve kod elektrana"
+	var ostale []string
 	if len(druge) > 0 {
-		ostale = "ostale su na drugim vodama (" + strings.Join(druge, ", ") + "), akumulacije ili letve kod elektrana"
+		ostale = append(ostale, "na drugim vodama ("+strings.Join(druge, ", ")+")")
 	}
-	return n + "; " + ostale + ". Broj letava nije broj mjesta za protok."
+	if akumulacija {
+		ostale = append(ostale, "akumulacije")
+	}
+	if elektrana {
+		ostale = append(ostale, "letve kod elektrana")
+	}
+	popis := ostale[len(ostale)-1]
+	if len(ostale) > 1 {
+		popis = strings.Join(ostale[:len(ostale)-1], ", ") + " ili " + popis
+	}
+	return fmt.Sprintf("Na samoj vodi %s je %d od %d %s; ostale su %s. Broj letava nije broj mjesta za protok.",
+		voda, glavnih, len(letve), models.UzBrojHR(len(letve), "letve", "letve", "letava"), popis)
 }
 
 // pusta: letva prolazi filtre i, po izboru, ima očitanja; upit po imenu
