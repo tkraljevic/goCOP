@@ -47,19 +47,55 @@ func letveSPosudbom() []LetvaIzSusjeda {
 	return append(append([]LetvaIzSusjeda(nil), LetveIzSusjeda...), MedjuletveDunava...)
 }
 
-// dodajMedjuletve slaže nizove međuletava Dunava. Bez srednjaka letve ili bez
-// dnevne prognoze susjeda niz ostaje satni lanac.
+// dodajMedjuletve slaže nizove međuletava Dunava. Bez dnevne prognoze
+// susjeda niz ostaje satni lanac.
 func (u ulazPrikaza) dodajMedjuletve(po map[string]PregledLetve, out map[string]nizPrikaza) {
 	for _, s := range MedjuletveDunava {
 		l, imaX := po[s.Letva]
 		w, imaW := tezinaSusjeda(u.postaje, s)
-		srednjak, imaS := u.srednjak[s.Letva]
-		if !imaX || !imaW || !imaS || l.Nepovezana {
+		p, imaP := u.polazisteMedjuletve(l)
+		if !imaX || !imaW || !imaP || l.Nepovezana {
 			continue
 		}
-		dp := dnevniIzSusjeda(w, srednjak, u.dnevne[s.Uzvodna], u.dnevne[s.Nizvodna], u.izdanoH)
+		dp := dnevniIzSusjeda(w, p, u.dnevne[s.Uzvodna], u.dnevne[s.Nizvodna], u.izdanoH)
 		out[s.Letva] = u.nizMedjuletve(l, dp)
 	}
+}
+
+// polazisteMedjuletve je vrijednost međuletve kojoj se dodaje promjena
+// susjeda. Obično je to izmjereni srednjak 24 sata do izdanja, pa se promjena
+// susjeda broji od njihova dana 0. Kad srednjaka nema (mjerni uređaj ne
+// javlja, a ručno je očitanje jedno na dan), polazište je satni lanac u satu
+// izdanja, a promjena se broji od sata izdanja. Bez toga bi letva pokazivala
+// čisti satni lanac, a susjedi lanac i dnevni model zajedno (Dalj, 13. 12.
+// 2026.).
+type polazisteMedjuletve struct {
+	vrijednost float64
+	odSata     bool
+}
+
+// Stranica u Sada stavlja zadnje mjerenje (sadaMjerenjem), a broj lanca
+// ostaje u Izracunato. Uz jutarnje ručno očitanje i izdanje u 19 h polazište
+// je zato Izracunato: promjena susjeda broji se od 19 h, pa i polazište mora
+// biti iz 19 h.
+func (u ulazPrikaza) polazisteMedjuletve(l PregledLetve) (polazisteMedjuletve, bool) {
+	if v, ima := u.srednjak[l.Letva]; ima {
+		return polazisteMedjuletve{vrijednost: v}, true
+	}
+	if v, ima := l.Izracunato["vodostaj"]; ima {
+		return polazisteMedjuletve{vrijednost: v, odSata: true}, true
+	}
+	v, ima := l.Sada["vodostaj"]
+	return polazisteMedjuletve{vrijednost: v, odSata: true}, ima
+}
+
+// nula je vrijednost dnevne prognoze susjeda od koje se broji promjena.
+func (p polazisteMedjuletve) nula(dnevne []prognoza.DnevnaIzdana, izdanoH int64) (float64, bool) {
+	if !p.odSata {
+		return danNula(dnevne)
+	}
+	v, ok := dnevniU(dnevne, izdanoH)
+	return v.Vrijednost, ok
 }
 
 // nizMedjuletve je niz međuletve: uz kombinaciju satni lanac i dnevni dio iz
@@ -81,20 +117,20 @@ func (u ulazPrikaza) nizMedjuletve(l PregledLetve, dp izvorSata) nizPrikaza {
 	return nizPrikaza{Cm: spojiStupce(sidraDana(u.ciljevi, u.izdanoH), izvori, fje, SatiPrikaza), Q: q}
 }
 
-// dnevniIzSusjeda je dnevni dio letve iz dnevnih modela susjeda: srednjak
-// letve 24 sata do izdanja i promjena dnevne prognoze svakog susjeda od
-// njegova dana 0, utegnuta po kilometru (w je udio uzvodnog). Granice raspona
-// idu istim putem.
-func dnevniIzSusjeda(w, srednjak float64, gore, dolje []prognoza.DnevnaIzdana, izdanoH int64) izvorSata {
-	nulaG, imaG := danNula(gore)
-	nulaD, imaD := danNula(dolje)
+// dnevniIzSusjeda je dnevni dio letve iz dnevnih modela susjeda: polazište
+// letve i promjena dnevne prognoze svakog susjeda, utegnuta po kilometru (w
+// je udio uzvodnog). Granice raspona idu istim putem.
+func dnevniIzSusjeda(w float64, p polazisteMedjuletve, gore, dolje []prognoza.DnevnaIzdana, izdanoH int64) izvorSata {
+	nulaG, imaG := p.nula(gore, izdanoH)
+	nulaD, imaD := p.nula(dolje, izdanoH)
+	polaziste := p.vrijednost
 	return func(h int) (tockaPrikaza, bool, bool) {
 		g, okG := dnevniU(gore, izdanoH+int64(h))
 		d, okD := dnevniU(dolje, izdanoH+int64(h))
 		if !imaG || !imaD || !okG || !okD {
 			return tockaPrikaza{}, false, false
 		}
-		uz := func(a, b float64) float64 { return srednjak + w*(a-nulaG) + (1-w)*(b-nulaD) }
+		uz := func(a, b float64) float64 { return polaziste + w*(a-nulaG) + (1-w)*(b-nulaD) }
 		v := PregledVrijednost{Vrijednost: uz(g.Vrijednost, d.Vrijednost), Dolje: uz(g.Dolje, d.Dolje),
 			Gore: uz(g.Gore, d.Gore), BoljaOdPostojanosti: true}
 		return tockaPrikaza{PregledVrijednost: v, Ima: true, Susjedi: 1}, true, false

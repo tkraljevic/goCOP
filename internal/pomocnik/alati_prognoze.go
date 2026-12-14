@@ -46,6 +46,8 @@ type IzvoriPrognoze struct {
 	// Obrana čita proglašeni stadij dionica letve uz get_forecast; nil:
 	// stanje obrane nije pročitano
 	Obrana *IzvoriRegistara
+	// Skupine daju skupine letava za compare_forecasts bez letve; nil: nema
+	Skupine SkupineTudih
 }
 
 // sada je trenutak upita
