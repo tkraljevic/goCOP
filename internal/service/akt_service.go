@@ -44,7 +44,10 @@ type AktService struct {
 	episodes    *EpisodeService
 	cvor        string
 	kljuc       ed25519.PrivateKey // ključ čvora kojim se ovjera potpisuje
-	posta       posta.Postavke     // poslužitelj e-pošte za slanje akata
+	// vode su registar voda: iz njega akt piše vodu letve (vodaAkta); nil je
+	// voda kako je upisana uz letvu
+	vode  *repository.WatercourseRepository
+	posta posta.Postavke // poslužitelj e-pošte za slanje akata
 	// aktivna vraća otvoren dnevnik COP-a sektora: bez njega je obrana
 	// preventivna i akti se ne sastavljaju ni ne ovjeravaju; objavi upisuje
 	// ovjeren akt u dnevnike. Bez oboje (u testu) pravilo ne vrijedi.
@@ -114,6 +117,9 @@ func (s *AktService) trebaAktivnu(ctx context.Context, a *models.Akt) (*models.J
 
 // SetKljuc daje servisu ključ čvora; bez njega se ovjera ne potpisuje
 func (s *AktService) SetKljuc(k ed25519.PrivateKey) { s.kljuc = k }
+
+// SetVode daje servisu registar voda, iz kojeg akt piše vodu letve
+func (s *AktService) SetVode(v *repository.WatercourseRepository) { s.vode = v }
 
 // Stanja elektroničkog potpisa akta
 const (
@@ -205,7 +211,7 @@ func (s *AktService) Pripremi(ctx context.Context, perms *models.UserPermissions
 	}
 	a := &models.Akt{
 		Radnja: z.Radnja, Stupanj: z.Stupanj, StationID: st.ID.String(), StationName: st.Name,
-		Watercourse: nazivVode(st.Watercourse), Prognoza: strings.TrimSpace(z.Prognoza), Napomena: strings.TrimSpace(z.Napomena),
+		Watercourse: s.vodaAkta(ctx, st), Prognoza: strings.TrimSpace(z.Prognoza), Napomena: strings.TrimSpace(z.Napomena),
 		Vrijedi: z.Vrijedi, Status: models.AktNacrt, Led: z.Led,
 		IzradioID: u.ID.String(), Izradio: u.FullName, IzradenoAt: time.Now(),
 	}
@@ -603,7 +609,20 @@ func (s *AktService) UrediTekst(ctx context.Context, perms *models.UserPermissio
 	return a, nil
 }
 
-// nazivVode je voda kako stoji u rečenici akta: "r. Dunav"
+// vodaAkta je voda letve kako stoji u rečenici akta: iz registra voda kad
+// je letva vezana na vodu („p. Karašica”), inače kako je upisana uz letvu
+func (s *AktService) vodaAkta(ctx context.Context, st *models.Station) string {
+	if s.vode != nil && st.WatercourseCode != "" {
+		if w, err := s.vode.GetWatercourse(ctx, st.WatercourseCode); err == nil && w != nil {
+			if n := w.KratkiNaziv(); n != "" {
+				return n
+			}
+		}
+	}
+	return nazivVode(st.Watercourse)
+}
+
+// nazivVode je voda upisana uz letvu kako stoji u rečenici akta: "r. Dunav"
 func nazivVode(v string) string {
 	v = strings.TrimSpace(v)
 	if v == "" {

@@ -866,6 +866,7 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	models.SetVektorskaKarta(aktService.KartaBezInterneta(context.Background()))
 	led.SetSezona(aktService.SezonaLeda(context.Background()))
 	aktService.SetKljuc(node.PrivateKey())
+	aktService.SetVode(watercourseRepo)
 	aktService.SetPosta(posta.Postavke{Nacin: cfg.Posta.Nacin, Posluzitelj: cfg.Posta.Posluzitelj, Domena: cfg.Posta.Domena, Port: cfg.Posta.Port, Sigurnost: cfg.Posta.Sigurnost})
 	server.SetAkti(aktService)
 	drugiKorak.SetPosta(aktService.Posta)
