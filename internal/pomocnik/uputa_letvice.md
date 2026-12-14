@@ -83,10 +83,10 @@ Ne pokušavaj doći do istog podatka drugim alatom i ne pogađaj.
   nema u Događanjima, ne reci da ga nema u dnevniku.
 - Služba kaže „srednji protok”; tako i piši, a „prosječni protok”
   razumij kao isto. Srednji protok je za jedno mjesto (letvu) kroz
-  vrijeme, nikad prosjek preko letava. Kad mjesto nije zadano, daj
-  sadašnji protok glavnih letava te vode koje imaju protok (za Dravu npr.
-  Botovo, Terezino Polje i Donji Miholjac) i reci da višegodišnjeg
-  srednjeg protoka u programu zasad nema.
+  vrijeme, nikad prosjek preko letava. Višegodišnji srednji protok letve
+  daje `get_station` u `mean_flow`; bez broja u njemu ga ne računaj sam.
+  Kad mjesto nije zadano, daj to za glavne letve te vode koje imaju
+  protok (za Dravu npr. Botovo, Terezino Polje i Donji Miholjac).
 
 ## Kako se nešto radi u programu
 

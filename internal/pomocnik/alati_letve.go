@@ -167,11 +167,12 @@ func alatGetStation(iz IzvoriOcitanja) Alat {
 		Ime: "get_station",
 		Opis: "Zovi za jednu letvu: zadnji vodostaj s protokom i starošću (stale: kasni), raste li (latest.trend, change_24h_cm), " +
 			"koliko je do praga letve (vs_thresholds; proglašenu obranu daje get_defense_status), najviši i najniži " +
-			"vodostaj i protok u nizu, kota nule i kvar uređaja. " +
+			"vodostaj i protok u nizu, višegodišnji srednji protok za mjesec (mean_flow, month; zadano sadašnji), kota nule i kvar uređaja. " +
 			"Za sve letve odjednom get_latest_readings, za tijek po danima get_readings.",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
-			`"station":{"type":"string","description":"šifra ili ime letve"}},` +
+			`"station":{"type":"string","description":"šifra ili ime letve"},` +
+			`"month":{"type":"integer","minimum":1,"maximum":12,"description":"mjesec srednjeg protoka, 1–12 (zadano sadašnji)"}},` +
 			`"required":["station"],"additionalProperties":false}`),
 		Izvedi: iz.getStation,
 	}

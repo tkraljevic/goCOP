@@ -37,18 +37,21 @@ type LetvaJa struct {
 	HighestFlowReconstructed *PreracunProtokaJa   `json:"highest_flow_reconstructed,omitempty"`
 	LowestFlowReconstructed  *PreracunProtokaJa   `json:"lowest_flow_reconstructed,omitempty"`
 	ExtremesNote             string               `json:"extremes_note,omitempty"`
-	ZeroDatums               []KotaNuleJa         `json:"zero_datums"`
-	Thresholds               []PragJa             `json:"thresholds"`
-	Record                   *PragJa              `json:"record,omitempty"`
-	Sections                 []string             `json:"sections"`
-	FollowedBy               PracenjeJa           `json:"followed_by"`
-	AutomaticSource          string               `json:"automatic_source,omitempty"`
-	PublicURL                string               `json:"public_url,omitempty"`
-	MeterFault               KvarJa               `json:"meter_fault"`
-	TelemetryCorrection      *IspravakJa          `json:"telemetry_correction,omitempty"`
-	DeviceCalibration        *UmjerenjeJa         `json:"device_calibration,omitempty"`
-	Registry                 *RegistarJa          `json:"registry,omitempty"`
-	Page                     string               `json:"page"`
+	// MeanFlow je višegodišnji srednji protok za mjesec iz upita, iz
+	// vlastitih mjerenja u arhivi
+	MeanFlow            *SrednjiProtokJa `json:"mean_flow,omitempty"`
+	ZeroDatums          []KotaNuleJa     `json:"zero_datums"`
+	Thresholds          []PragJa         `json:"thresholds"`
+	Record              *PragJa          `json:"record,omitempty"`
+	Sections            []string         `json:"sections"`
+	FollowedBy          PracenjeJa       `json:"followed_by"`
+	AutomaticSource     string           `json:"automatic_source,omitempty"`
+	PublicURL           string           `json:"public_url,omitempty"`
+	MeterFault          KvarJa           `json:"meter_fault"`
+	TelemetryCorrection *IspravakJa      `json:"telemetry_correction,omitempty"`
+	DeviceCalibration   *UmjerenjeJa     `json:"device_calibration,omitempty"`
+	Registry            *RegistarJa      `json:"registry,omitempty"`
+	Page                string           `json:"page"`
 }
 
 // SadaLetveJa je zadnji vodostaj letve s protokom (latest: ime ne tvrdi da
@@ -205,10 +208,21 @@ type upitLetve struct {
 	Station string `json:"station"`
 }
 
+// upitStanice je ulaz alata get_station: letva i, po izboru, mjesec
+// srednjeg protoka
+type upitStanice struct {
+	upitLetve
+	Month int `json:"month"`
+}
+
 // getStation: jedna letva sa svime što o njoj kažu stranice Očitanja
 func (iz IzvoriOcitanja) getStation(ctx context.Context, k Korisnik, ulaz json.RawMessage) (any, error) {
-	var u upitLetve
+	var u upitStanice
 	if err := procitajUlaz("get_station", ulaz, &u); err != nil {
+		return nil, err
+	}
+	mjesec, ovaj, err := mjesecUpita(u.Month, iz.Sat())
+	if err != nil {
 		return nil, err
 	}
 	st, err := iz.nadjiLetvu(ctx, u.Station)
@@ -229,7 +243,26 @@ func (iz IzvoriOcitanja) getStation(ctx context.Context, k Korisnik, ulaz json.R
 	if err := iz.sadaIKrajnosti(ctx, *st, &out); err != nil {
 		return nil, err
 	}
+	out.MeanFlow = iz.srednjiProtok(ctx, *st, mjesec, ovaj, out.Latest)
 	return out, nil
+}
+
+// srednjiProtok je višegodišnji srednji protok letve za mjesec, kad ga
+// izvor krajnosti zna; greška arhive znači samo da ga nema, kao krajnosti
+func (iz IzvoriOcitanja) srednjiProtok(ctx context.Context, st models.Station, mjesec int, ovaj bool, sada *SadaLetveJa) *SrednjiProtokJa {
+	izvor, ima := iz.Krajnosti.(SrednjiProtokLetve)
+	if !ima {
+		return nil
+	}
+	s, err := izvor.SrednjiProtok(ctx, st)
+	if err != nil {
+		return nil
+	}
+	var q *float64
+	if sada != nil {
+		q = sada.FlowM3s
+	}
+	return srednjiProtokJa(s, mjesec, q, ovaj)
 }
 
 // sadaLetve je zadnje očitanje s vodostajem: starost, tijek i protok uz njega

@@ -166,3 +166,17 @@ func protokDana(ctx context.Context, a *repository.ArhivaRepository, letva, dan 
 	}
 	return nil
 }
+
+// SrednjiProtok je višegodišnji srednji protok letve iz vlastitih dnevnih
+// protoka arhive (pomocnik.SrednjiProtokLetve); bez arhive prazan
+func (p KrajnostiPomocnika) SrednjiProtok(ctx context.Context, st models.Station) (models.SrednjiProtok, error) {
+	h := p.s.stationsH
+	if h == nil || st.Code == "" {
+		return models.SrednjiProtok{}, nil
+	}
+	a := h.arh()
+	if a == nil {
+		return models.SrednjiProtok{}, nil
+	}
+	return a.SrednjiProtokZapamcen(ctx, st.Code)
+}
