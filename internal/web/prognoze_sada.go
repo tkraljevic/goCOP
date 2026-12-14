@@ -46,16 +46,19 @@ func (h *PrognozeHandler) sadaMjerenjem(ctx context.Context, postaje map[string]
 }
 
 // uzmiMjerenje upisuje zadnje mjerenje letve u „sada”. Izmjereno u satu
-// izdanja (zaokruženo na sat, kao mjerenja na profilu) ništa ne mijenja.
-// Izračunati broj pamti se samo kad se od mjerenja razlikuje barem za
-// centimetar: vrh lanca koji kasni drži upravo zadnje mjerenje.
+// izdanja (zaokruženo na sat, kao mjerenja na profilu) ostavlja broj lanca
+// samo kad se s njim slaže na manje od centimetra; inače i ono ide u
+// „sada”, kao mjerenje iz ranijeg sata, da broj lanca ne stoji uz vrijeme
+// mjerenja. Izračunati broj pamti se samo kad se od mjerenja razlikuje
+// barem za centimetar: vrh lanca koji kasni drži upravo zadnje mjerenje.
 func (l *PregledLetve) uzmiMjerenje(z models.Reading, racun float64, izdano time.Time) {
 	l.SadaKad = z.MeasuredAt
-	if math.Round(z.MeasuredAt.Sub(izdano).Hours()) == 0 {
+	mjereno := float64(*z.LevelCm)
+	razlikuje := math.Abs(racun-mjereno) >= 1
+	if math.Round(z.MeasuredAt.Sub(izdano).Hours()) == 0 && !razlikuje {
 		return
 	}
-	mjereno := float64(*z.LevelCm)
-	if math.Abs(racun-mjereno) >= 1 {
+	if razlikuje {
 		l.Izracunato = map[string]float64{"vodostaj": racun}
 		if q, ima := l.Sada["protok"]; ima {
 			l.Izracunato["protok"] = q
