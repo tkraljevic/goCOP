@@ -153,10 +153,41 @@ func TestJSONBrojkiImaSvaPolja(t *testing.T) {
 	}
 }
 
-// Stranicu i brojke vidi samo globalni administrator, svojim očima, s ovog
-// računala ili iz lokalne mreže; izvana i kroz tunel ni gledanje (Odluke
-// (2. 12. 2026.), 1)
-func TestPotrosnjaSamoAdministratoruNaRacunalu(t *testing.T) {
+// uvjetiPotrosnje: tko smije na Potrošnju resursa. Globalni administrator
+// svojim očima smije i izvana kroz tunel (Odluke (13. 12. 2026.)); tuđim
+// očima i bez prava administratora ne smije, ni s ovog računala ni izvana.
+func uvjetiPotrosnje() []struct {
+	opis   string
+	u      uvjetiZahtjeva
+	poruka string
+} {
+	izvana, tunel, tudjim, tudjimTunel := kaoAdmin, kaoAdmin, kaoAdmin, kaoAdmin
+	izvana.adresa = adresaIzvana
+	tunel.adresa, tunel.tunel = adresaTunela, true
+	tudjim.tudjim = true
+	tudjimTunel.adresa, tudjimTunel.tunel, tudjimTunel.tudjim = adresaTunela, true, true
+	obican := uvjetiZahtjeva{perms: &models.UserPermissions{}, adresa: adresaLokalno, korisnik: adminIvic}
+	obicanTunel := obican
+	obicanTunel.adresa, obicanTunel.tunel = adresaTunela, true
+	return []struct {
+		opis   string
+		u      uvjetiZahtjeva
+		poruka string
+	}{
+		{"administrator iz lokalne mreže", kaoAdmin, ""},
+		{"administrator izvana", izvana, ""},
+		{"administrator kroz tunel", tunel, ""},
+		{"bez prava", uvjetiZahtjeva{adresa: adresaLokalno}, zabranaNijeAdmin.potrosnja},
+		{"obični korisnik", obican, zabranaNijeAdmin.potrosnja},
+		{"obični korisnik kroz tunel", obicanTunel, zabranaNijeAdmin.potrosnja},
+		{"tuđim očima", tudjim, zabranaTudjimOcima.potrosnja},
+		{"tuđim očima kroz tunel", tudjimTunel, zabranaTudjimOcima.potrosnja},
+	}
+}
+
+// Stranicu i brojke vidi samo globalni administrator, svojim očima, i
+// izvana kroz tunel (Odluke (13. 12. 2026.))
+func TestPotrosnjaSamoAdministratoruSvojimOcima(t *testing.T) {
 	h := &potrosnjaStranica{tmpl: predlozakStranice(t, "administracija_potrosnja.html"), snimac: bezSnimaca, sad: time.Now, imeRacunala: func() string { return "Laptop za probu" },
 		ulaz: ulazZaProbu}
 	for _, ruta := range []struct {
@@ -167,7 +198,7 @@ func TestPotrosnjaSamoAdministratoruNaRacunalu(t *testing.T) {
 		{"/administracija/potrosnja", h.prikazi, "Laptop za probu"},
 		{"/administracija/potrosnja/brojke", h.brojke, `"procesor":"6 %"`},
 	} {
-		for _, x := range uvjetiRacunala(zaPotrosnju) {
+		for _, x := range uvjetiPotrosnje() {
 			w := httptest.NewRecorder()
 			ogradaPotrosnje(ruta.f).ServeHTTP(w, zahtjevPostavki(http.MethodGet, ruta.putanja, nil, x.u))
 			if x.poruka == "" {
@@ -181,8 +212,8 @@ func TestPotrosnjaSamoAdministratoruNaRacunalu(t *testing.T) {
 			}
 		}
 	}
-	if !strings.Contains(zabranaIzvana.potrosnja, "kroz tunel") {
-		t.Error("poruka izvana ne kaže da kroz tunel ne ide")
+	if strings.Contains(zabranaNijeAdmin.potrosnja, "lokalne mreže") {
+		t.Error("poruka za ne-administratora i dalje kaže da stranica radi samo iz lokalne mreže")
 	}
 }
 

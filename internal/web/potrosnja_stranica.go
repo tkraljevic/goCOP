@@ -2,10 +2,10 @@ package web
 
 // Administracija › Potrošnja resursa (crtež 18b · 7): koliko procesora i
 // memorije troši goCOP na ovom računalu i koji posao to troši. Stranica je
-// samo za globalnog administratora, svojim očima, s ovog računala ili iz
-// lokalne mreže (samoAdmin + samoNaCvoru), nikad kroz tunel (Odluke
-// (2. 12. 2026.), 1). Brojke uživo stranica pita svakih 5 s, i to samo dok
-// je vidljiva.
+// samo za globalnog administratora, svojim očima (samoAdmin +
+// ogradaPotrosnje), s ovog računala, iz lokalne mreže i izvana kroz tunel
+// (Odluke (13. 12. 2026.); dotad samo bez tunela, Odluke (2. 12. 2026.), 1).
+// Brojke uživo stranica pita svakih 5 s, i to samo dok je vidljiva.
 
 import (
 	"cmp"
@@ -426,12 +426,33 @@ func (s *Server) imeOvogRacunala() string {
 	return ime
 }
 
-// zaPotrosnju je poruka za zahtjev koji ne smije gledati potrošnju resursa
-func zaPotrosnju(z *zabranaCvora) string { return z.potrosnja }
+// zabranaPotrosnje kaže zašto zahtjev ne smije na Potrošnju resursa; nil
+// kad smije. Iste zabrane i poruke kao smijeMijenjatiCvor, ali bez provjere
+// odakle zahtjev dolazi.
+func zabranaPotrosnje(r *http.Request) *zabranaCvora {
+	perms, _ := r.Context().Value(contextKeyPerms).(*models.UserPermissions)
+	if perms == nil || !perms.IsGlobalAdmin {
+		return zabranaNijeAdmin
+	}
+	if gleda, _ := r.Context().Value(contextKeyViewing).(bool); gleda {
+		return zabranaTudjimOcima
+	}
+	return nil
+}
 
-// ogradaPotrosnje pušta samo globalnog administratora, svojim očima, s
-// ovog računala ili iz lokalne mreže; kroz tunel ni gledanje
-func ogradaPotrosnje(next http.HandlerFunc) http.Handler { return samoNaCvoru(zaPotrosnju, next) }
+// ogradaPotrosnje pušta samo globalnog administratora, svojim očima, i
+// izvana kroz tunel: sve na stranici, od pregleda uživo do brisanja snimki
+// (Odluke (13. 12. 2026.)). Ostale ograde čvora (samoNaCvoru) i dalje
+// traže ovo računalo ili lokalnu mrežu.
+func ogradaPotrosnje(next http.HandlerFunc) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if z := zabranaPotrosnje(r); z != nil {
+			http.Error(w, z.potrosnja, http.StatusForbidden)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
 
 // stranicaPotrosnje je stranica s pravim brojkama ovog programa
 func (s *Server) stranicaPotrosnje() *potrosnjaStranica {

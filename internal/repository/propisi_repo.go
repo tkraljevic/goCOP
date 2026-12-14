@@ -384,25 +384,55 @@ func (r *PropisiRepository) opsezi(ctx context.Context) (map[string]propisi.Opse
 var zaLike = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
 
 // Trazi su dijelovi propisa i izmjena čiji svedeni tekst sadrži svaki od
-// korijena, redom: propis, osnovni tekst prije izmjena, redni broj dijela.
-// Uz propisID traži samo u tom propisu i njegovim izmjenama. Iz svakog
-// propisa uzima najviše najvise dijelova (0 ili manje: sve). Bez korijena
-// ne nalazi ništa.
+// korijena, kao TraziGrupe sa svakim korijenom u svojoj grupi
 func (r *PropisiRepository) Trazi(ctx context.Context, korijeni []string, propisID string, najvise int) ([]RedakKazala, error) {
-	if len(korijeni) == 0 {
+	grupe := make([][]string, len(korijeni))
+	for i, k := range korijeni {
+		grupe[i] = []string{k}
+	}
+	return r.TraziGrupe(ctx, grupe, nil, propisID, najvise)
+}
+
+// TraziGrupe su dijelovi propisa i izmjena čiji svedeni tekst sadrži iz svake
+// grupe bar jedan korijen, ili su ispod cjeline (roditelj, „propis#oznaka”)
+// s popisa te grupe, redom: propis, osnovni tekst prije izmjena, redni broj
+// dijela. Uz propisID traži samo u tom propisu i njegovim izmjenama. Iz
+// svakog propisa uzima najviše najvise dijelova (0 ili manje: sve). Bez
+// grupa ne nalazi ništa.
+func (r *PropisiRepository) TraziGrupe(ctx context.Context, grupe, roditelji [][]string, propisID string, najvise int) ([]RedakKazala, error) {
+	if len(grupe) == 0 {
 		return nil, nil
 	}
-	uvjeti := make([]string, len(korijeni))
+	uvjeti := make([]string, len(grupe))
 	args := []any{propisID, propisID}
-	for i, k := range korijeni {
-		uvjeti[i] = `svedeno LIKE ? ESCAPE '\'`
-		args = append(args, "%"+zaLike.Replace(propisi.Svedi(k))+"%")
+	for i, g := range grupe {
+		var ili []string
+		for _, k := range g {
+			kk, _ := propisi.BezOznake(k) // cijelu riječ provjerava servis
+			ili = append(ili, `svedeno LIKE ? ESCAPE '\'`)
+			args = append(args, "%"+zaLike.Replace(propisi.Svedi(kk))+"%")
+		}
+		if i < len(roditelji) && len(roditelji[i]) > 0 {
+			ili = append(ili, `propis_id || '#' || roditelj IN (?`+strings.Repeat(", ?", len(roditelji[i])-1)+`)`)
+			for _, k := range roditelji[i] {
+				args = append(args, k)
+			}
+		}
+		uvjeti[i] = "(" + strings.Join(ili, " OR ") + ")"
 	}
 	args = append(args, najvise, najvise)
 	return r.redciKazala(ctx, `SELECT `+stupciKazala+` FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY propis_id
 			ORDER BY izmjena_id IS NOT NULL, izmjena_id, redni) AS poredak
 		FROM propisi_dijelovi WHERE (? = '' OR propis_id = ?) AND `+strings.Join(uvjeti, " AND ")+`)
 		WHERE ? <= 0 OR poredak <= ? ORDER BY propis_id, izmjena_id IS NOT NULL, izmjena_id, redni`, args...)
+}
+
+// CjelineKazala su dijelovi osnovnog teksta pod kojima stoje drugi
+// dijelovi (glave, odjeljci), s naslovom i svojim roditeljem
+func (r *PropisiRepository) CjelineKazala(ctx context.Context) ([]RedakKazala, error) {
+	return r.redciKazala(ctx, `SELECT `+stupciKazala+` FROM propisi_dijelovi d
+		WHERE izmjena_id IS NULL AND EXISTS (SELECT 1 FROM propisi_dijelovi c
+			WHERE c.propis_id = d.propis_id AND c.roditelj = d.oznaka) ORDER BY propis_id, redni`)
 }
 
 // DioPoOznaci su dijelovi osnovnog teksta s danom oznakom, u svim

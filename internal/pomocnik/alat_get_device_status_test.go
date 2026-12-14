@@ -106,6 +106,10 @@ func TestGetDeviceStatusIspadPaNoviIspravak(t *testing.T) {
 	if !u.Fault.Checked || u.Fault.Active {
 		t.Errorf("kvar %+v", u.Fault)
 	}
+	if !u.DeviceSending || u.LastManual != nil || len(u.DeviceState) != 2 ||
+		u.DeviceState[0] != "Mjerni uređaj šalje mjerenja; zaglavljena vrijednost nije otkrivena." {
+		t.Errorf("stanje uređaja %q", u.DeviceState)
+	}
 
 	// u JSON-u vremena nose dan riječima, a razlika ima predznak u imenu
 	rez, err := s.JSONRezultata(u)

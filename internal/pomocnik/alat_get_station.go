@@ -167,6 +167,10 @@ type KvarJa struct {
 	Last           *time.Time `json:"last,omitempty"`
 	ProbablyBottom bool       `json:"probably_meter_bottom,omitempty"`
 	ForecastSkips  bool       `json:"forecast_skips_fault,omitempty"`
+	// odskocio i cm su vrsta kvara i vrijednost na kojoj stoji, za
+	// sažeto stanje uređaja (get_device_status)
+	odskocio bool
+	cm       float64
 }
 
 // IspravakJa je ispravak telemetrije po ručnom očitanju
@@ -622,7 +626,7 @@ func (iz IzvoriOcitanja) kvarLetve(ctx context.Context, sifra string) KvarJa {
 func (iz IzvoriOcitanja) kvarJa(ctx context.Context, k plato.Kvar) KvarJa {
 	od, do := k.Od.In(models.Zagreb), k.Do.In(models.Zagreb)
 	return KvarJa{Checked: true, Active: true, Since: &od, Last: &do, ProbablyBottom: k.NaDnu, ForecastSkips: k.BezPrognoze(),
-		Text: plato.Recenica(k, func(s string) string { return iz.Kvarovi.Ime(ctx, s) })}
+		Text: plato.Recenica(k, func(s string) string { return iz.Kvarovi.Ime(ctx, s) }), odskocio: k.Vrsta == plato.Odskocio, cm: k.Cm}
 }
 
 // ispravakJa je ispravak telemetrije letve, kad ga ima ili kad postoji
