@@ -73,9 +73,11 @@ type LetvaModela struct {
 
 // DrugaObalaModela je letva s druge obale i razlika nula letava koju bi
 // popuna s druge obale sada uzela. Razlika je prazna kad zajedničkih sati
-// ima premalo, pa popuna sada ne bi radila.
+// ima premalo, pa popuna sada ne bi radila. NijeURegistru: šifre para nema
+// u registru (letva preimenovana ili obrisana), pa popuna ne radi.
 type DrugaObalaModela struct {
 	Ime, Kartica, Razlika string
+	NijeURegistru         bool
 }
 
 // ModelPrognozePageData je stranica „Model prognoze”.
@@ -313,9 +315,12 @@ func (h *PrognozeHandler) drugaObalaModela(ctx context.Context, kod string, post
 		return nil
 	}
 	d := &DrugaObalaModela{Ime: imeLetve(postaje, druga)}
-	if st, ok := postaje[druga]; ok {
-		d.Kartica = "/readings/station/" + st.ID.String()
+	st, ok := postaje[druga]
+	if !ok {
+		d.NijeURegistru = true
+		return d
 	}
+	d.Kartica = "/readings/station/" + st.ID.String()
 	if r := h.razlikaObala(ctx, postaje, kod, druga, sada); r.Ima {
 		d.Razlika = razlikaNula(r.Cm)
 	}

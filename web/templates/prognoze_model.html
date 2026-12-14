@@ -64,7 +64,8 @@
       <span role="cell">{{.Ime}}{{with .Druga}}
         <span class="mod-druga" title="Kad mjerenje ove letve zakasni, prognoza za te sate uzme letvu s druge obale, pomaknutu za razliku nula letava.">
           Druga obala: {{if .Kartica}}<a href="{{.Kartica}}">{{.Ime}}</a>{{else}}{{.Ime}}{{end}} ·
-          {{if .Razlika}}razlika nula letava {{.Razlika}}{{else}}<span class="rac-cip pozor">Premalo zajedničkih sati</span>{{end}}</span>{{end}}</span>
+          {{if .Razlika}}razlika nula letava {{.Razlika}}{{else if .NijeURegistru}}<span class="rac-cip pozor">Letve nema u registru</span>
+          {{- else}}<span class="rac-cip pozor">Premalo zajedničkih sati</span>{{end}}</span>{{end}}</span>
       <span role="cell" class="mod-broj" data-naslov="Sati">{{if .Sati}}{{brojHR .Sati}}{{else}}—{{end}}</span>
       <span role="cell" data-naslov="Arhiva završava">{{if .Kraj}}{{.Kraj}}{{else}}—{{end}}</span>
       <span role="cell"><span class="rac-cip{{with .Fali.Klasa}} {{.}}{{end}}">{{.Fali.Natpis}}</span></span>
