@@ -35,14 +35,15 @@ func cvorSKartom(t *testing.T, id string, sjeme uint32) (*peers.Service, *vektor
 
 // Polje karta ne prijavljuje NewService, nego Prijavi prijenosa karte: bez
 // njega granica nema polje karta, kao i prije, a s njim je polje karta u
-// granici i u pozdravu WEB synca ono što daje Znanje prijenosa, kao i prije
-// s dopunom znanja
-func TestDopuniZnanjeKartuDajePostaviKarte(t *testing.T) {
+// granici i u pozdravu WEB synca ono što daje Znanje prijenosa. Pločica
+// ovog računala kartu čita sama: web pita prijenos karte (Znanje), ne
+// razmjenu (TestKartaBezInternetaKrozPosluzitelj, web).
+func TestPoljeKarteDajePrijaviKarte(t *testing.T) {
 	s := rubniCvor(t, "cop-osijek")
-	if s.ImaDopunu() || s.ImaPoljeZnanja(vektorskakarta.ImePoljaZnanja) {
-		t.Fatal("NewService je postavio dopunu ili polje znanja")
+	if s.ImaPoljeZnanja(vektorskakarta.ImePoljaZnanja) {
+		t.Fatal("NewService je prijavio polje karta")
 	}
-	if z := s.MojeZnanje(ctxRub); z.Karta != nil || z.Dodatno != nil {
+	if z := s.MojeZnanje(ctxRub); z.Dodatno != nil {
 		t.Errorf("bez prijenosa karte: %+v", z)
 	}
 
@@ -68,63 +69,6 @@ func kartaUZnanju(t *testing.T, z razmjena.Znanje) *vektorskakarta.ZnanjeKarte {
 		}
 	}
 	return k
-}
-
-// Granica i pozdrav WEB synca dobivaju polje karta samo kroz dopunu. Dopuna
-// dobije prazno znanje i daje samo polje karta, a polja biblioteke ne može
-// promijeniti. Nova dopuna zamijeni staru, a nil je makne.
-// Pločica ovog računala kartu i dalje čita sama: web je pita prijenos
-// karte (Znanje), ne razmjenu. Da ključ karta u stanju razmjene ostaje i
-// bez dopune, provjerava TestKartaBezInternetaKrozPosluzitelj (web).
-func TestDopuniZnanje(t *testing.T) {
-	s, _ := cvorSKartom(t, "cop-osijek", 45)
-	biblioteke := s.MojeZnanje(ctxRub)
-	biblioteke.Karta = nil
-
-	s.DopuniZnanje(nil)
-	if s.ImaDopunu() {
-		t.Fatal("nil nije maknuo dopunu")
-	}
-	if z := s.MojeZnanje(ctxRub); !reflect.DeepEqual(z, biblioteke) {
-		t.Errorf("bez dopune: %+v, a očekivano %+v", z, biblioteke)
-	}
-	if z := s.ZnanjeZaPozdrav(); z.Karta != nil {
-		t.Errorf("pozdrav WEB synca bez dopune: %+v", z.Karta)
-	}
-
-	// dopuna dobije prazno znanje, a što upiše u polja biblioteke ne ide
-	// u granicu ni u pozdrav WEB synca
-	prva := &razmjena.ZnanjeKarte{Otisak: strings.Repeat("1", 64)}
-	var vidjela razmjena.Znanje
-	s.DopuniZnanje(func(z *razmjena.Znanje) {
-		vidjela = *z
-		z.Mogucnosti = []string{"probna-dopuna/1"}
-		z.Vrste = map[string]int{"probna-vrsta": 9}
-		z.CekaNadogradnju = 7
-		z.Uloge = []string{"probna-uloga"}
-		z.Karta = prva
-	})
-	ocekivano := biblioteke
-	ocekivano.Karta = prva
-	if z := s.MojeZnanje(ctxRub); !reflect.DeepEqual(z, ocekivano) {
-		t.Errorf("uz dopunu: %+v, a očekivano %+v", z, ocekivano)
-	}
-	if !reflect.DeepEqual(vidjela, razmjena.Znanje{}) {
-		t.Errorf("dopuna nije dobila prazno znanje: %+v", vidjela)
-	}
-	if z := s.ZnanjeZaPozdrav(); !reflect.DeepEqual(z.Mogucnosti, biblioteke.Mogucnosti) || z.CekaNadogradnju != biblioteke.CekaNadogradnju ||
-		z.Karta == nil || z.Karta.Otisak != prva.Otisak {
-		t.Errorf("pozdrav WEB synca uz dopunu: %+v", z)
-	}
-
-	druga := strings.Repeat("2", 64)
-	s.DopuniZnanje(func(z *razmjena.Znanje) { z.Karta = &razmjena.ZnanjeKarte{Otisak: druga} })
-	if z := s.MojeZnanje(ctxRub); z.Karta == nil || z.Karta.Otisak != druga {
-		t.Errorf("nova dopuna nije zamijenila staru: %+v", z.Karta)
-	}
-	if z := s.ZnanjeZaPozdrav(); z.Karta == nil || z.Karta.Otisak != druga {
-		t.Errorf("pozdrav WEB synca uz novu dopunu: %+v", z.Karta)
-	}
 }
 
 // Polje karta koje prijavi Prijavi smije se zvati istodobno iz više

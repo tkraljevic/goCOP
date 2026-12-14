@@ -138,8 +138,7 @@ func (r *razgovorSCvorom) mojaGranica(mine map[string]string, znanje razmjena.Zn
 
 // mojeZnanje je ono što ovaj čvor javlja u granici i u pozdravu WEB synca:
 // svoje oznake, vrste zapisa koje razumije, koliko zapisa kod njega čeka
-// nadogradnju i uloge, a na kraju očišćeno polje karta iz dopune
-// aplikacije (DopuniZnanje) i polja znanja aplikacije
+// nadogradnju i uloge, a na kraju polja znanja aplikacije
 // (PrijaviPoljeZnanja). Broj je samo obavijest, pa greška brojanja nije
 // greška razgovora: broja tada nema, a razlog ide u dnevnik.
 func (s *Service) mojeZnanje(ctx context.Context) razmjena.Znanje {
@@ -149,14 +148,6 @@ func (s *Service) mojeZnanje(ctx context.Context) razmjena.Znanje {
 	}
 	z := razmjena.Znanje{Mogucnosti: s.mojeMogucnosti(), Vrste: s.mojKatalog(), CekaNadogradnju: ceka,
 		Uloge: s.TrenutneUloge()}
-	if f := s.dopunaZnanja.Load(); f != nil {
-		var dopuna razmjena.Znanje
-		(*f)(&dopuna)
-		// karta iz dopune očisti se kao karta koju javi druga strana
-		// (Znanje.OciscenoUz), pa na žicu ne ide ništa što primatelj ne bi
-		// spremio
-		z.Karta = razmjena.Znanje{Karta: dopuna.Karta}.OciscenoUz(s.prednost(), nil).Karta
-	}
 	z.Dodatno = s.mojaPolja()
 	return z
 }

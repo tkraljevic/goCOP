@@ -303,9 +303,6 @@ func ProcitajCop(b []byte) error {
 // Prijavljeno je prijava dodatnog koraka čvora; nil bez prijave
 func (s *Service) Prijavljeno() *PrijavaKoraka { return s.korak.Load() }
 
-// ImaDopunu: čvor ima dopunu znanja (DopuniZnanje)
-func (s *Service) ImaDopunu() bool { return s.dopunaZnanja.Load() != nil }
-
 // ImaPoljeZnanja: čvor ima prijavljeno polje znanja tog imena
 // (PrijaviPoljeZnanja)
 func (s *Service) ImaPoljeZnanja(ime string) bool {

@@ -21,8 +21,10 @@ var otisakProbneKarte = strings.Repeat("ab", 32)
 // (vektorskakarta.Prijavi), da čvor pamti tuđu kartu u peer_sync.karta.
 // peers paket aplikacije ne uvozi, pa je čišćenje prepisano iz
 // vektorskakarta.ocistiZnanjeKarte; da daje isto, drži
-// TestCiscenjeKarteKaoUPeers (vektorskakarta). Ovo računalo kartu ne javlja.
-func prijaviProbnoPoljeKarte(t *testing.T, s *Service) {
+// TestCiscenjeKarteKaoUPeers (vektorskakarta). Ovo računalo kartu javlja
+// kad je moja zadana (*moja, JSON kakav daje prijenos karte), a bez nje
+// ne javlja ništa.
+func prijaviProbnoPoljeKarte(t *testing.T, s *Service, moja ...*string) {
 	t.Helper()
 	type znanjeKarte struct {
 		Otisak   string `json:"otisak"`
@@ -41,7 +43,13 @@ func prijaviProbnoPoljeKarte(t *testing.T, s *Service) {
 		svih := min(max(k.Svih, 0), 4096)
 		return json.Marshal(znanjeKarte{Otisak: k.Otisak, Slozena: k.Slozena && k.Otisak != "", Dijelova: min(max(k.Dijelova, 0), svih), Svih: svih})
 	}
-	if err := s.PrijaviPoljeZnanja(PrijavaPoljaZnanja{Ime: "karta", Daj: func() json.RawMessage { return nil }, Ocisti: ocisti}); err != nil {
+	daj := func() json.RawMessage {
+		if len(moja) == 0 || *moja[0] == "" {
+			return nil
+		}
+		return json.RawMessage(*moja[0])
+	}
+	if err := s.PrijaviPoljeZnanja(PrijavaPoljaZnanja{Ime: "karta", Daj: daj, Ocisti: ocisti}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -68,8 +76,8 @@ func postaviProbneUloge(t *testing.T, s *Service, izdaje, preuzima bool) {
 }
 
 // Zaključava bajtove granice i znanja u pozdravu WEB synca kako rastu:
-// bez uloga, s obje uloge (poredane: izdaje, preuzima), s dopunom karte bez
-// karte ({"otisak":""}) i s dopunom složene karte. Polje uloge ide iza
+// bez uloga, s obje uloge (poredane: izdaje, preuzima), s poljem karta bez
+// karte ({"otisak":""}) i sa složenom kartom. Polje uloge ide iza
 // mogucnosti, a karta iza uloga. Mogućnosti su zadane, da test gleda samo
 // uloge i kartu.
 func TestUlogeIKartaUZnanjuStalne(t *testing.T) {
@@ -99,12 +107,11 @@ func TestUlogeIKartaUZnanjuStalne(t *testing.T) {
 	provjeri("bez uloga", `{"mogucnosti":["razmjena/1"]}`)
 	postaviProbneUloge(t, s, true, true)
 	provjeri("obje uloge", `{"mogucnosti":["razmjena/1"],"uloge":["izdaje","preuzima"]}`)
-	s.DopuniZnanje(func(z *razmjena.Znanje) { z.Karta = &razmjena.ZnanjeKarte{} })
-	provjeri("dopuna bez karte", `{"mogucnosti":["razmjena/1"],"uloge":["izdaje","preuzima"],"karta":{"otisak":""}}`)
-	s.DopuniZnanje(func(z *razmjena.Znanje) {
-		z.Karta = &razmjena.ZnanjeKarte{Otisak: otisakProbneKarte, Slozena: true, Dijelova: 3, Svih: 5}
-	})
-	provjeri("dopuna sa složenom kartom", `{"mogucnosti":["razmjena/1"],"uloge":["izdaje","preuzima"],"karta":{"otisak":"`+
+	moja := `{"otisak":""}`
+	prijaviProbnoPoljeKarte(t, s, &moja)
+	provjeri("polje karta bez karte", `{"mogucnosti":["razmjena/1"],"uloge":["izdaje","preuzima"],"karta":{"otisak":""}}`)
+	moja = `{"otisak":"` + otisakProbneKarte + `","slozena":true,"dijelova":3,"svih":5}`
+	provjeri("polje karta sa složenom kartom", `{"mogucnosti":["razmjena/1"],"uloge":["izdaje","preuzima"],"karta":{"otisak":"`+
 		otisakProbneKarte+`","slozena":true,"dijelova":3,"svih":5}}`)
 }
 
@@ -167,29 +174,29 @@ func stupciUlogaIKarte(t *testing.T, s *Service, cvor string) string {
 func TestUlogeIKartaDrugogCvoraUStupcima(t *testing.T) {
 	s := rubniCvor(t, "cop-osijek")
 	prijaviProbnoPoljeKarte(t, s)
-	javi := func(z razmjena.Znanje) {
+	javi := func(uloge []string, karta string) {
 		t.Helper()
+		z := razmjena.Znanje{Uloge: uloge, Dodatno: []razmjena.PoljeZnanja{{Ime: "karta", Vrijednost: json.RawMessage(karta)}}}
 		zica, err := json.Marshal(z) // kartu nosi polje znanja, kao na žici
 		if err != nil {
 			t.Fatal(err)
 		}
 		s.zapamtiZnanje(ctxRub, "laptop-baranja", syncOutcome{program: "0.0.75-alfa", znanje: z, dodatno: razmjena.DodatnaPolja(zica)})
 	}
-	javi(razmjena.Znanje{Uloge: []string{"preuzima", "nepoznata", "izdaje"},
-		Karta: &razmjena.ZnanjeKarte{Otisak: otisakProbneKarte, Slozena: true, Dijelova: 7, Svih: 5}})
+	javi([]string{"preuzima", "nepoznata", "izdaje"}, `{"otisak":"`+otisakProbneKarte+`","slozena":true,"dijelova":7,"svih":5}`)
 	if g, treba := stupciUlogaIKarte(t, s, "laptop-baranja"),
 		`["izdaje","preuzima"] | {"otisak":"`+otisakProbneKarte+`","slozena":true,"dijelova":5,"svih":5}`; g != treba {
 		t.Errorf("uloge i karta:\n  %s\ntreba\n  %s", g, treba)
 	}
-	javi(razmjena.Znanje{Karta: &razmjena.ZnanjeKarte{}})
+	javi(nil, `{"otisak":""}`)
 	if g, treba := stupciUlogaIKarte(t, s, "laptop-baranja"), ` | {"otisak":""}`; g != treba {
 		t.Errorf("bez uloga, bez karte: %q, treba %q", g, treba)
 	}
-	javi(razmjena.Znanje{Uloge: []string{"izdaje"}, Karta: &razmjena.ZnanjeKarte{Otisak: "kriv"}})
+	javi([]string{"izdaje"}, `{"otisak":"kriv"}`)
 	if g, treba := stupciUlogaIKarte(t, s, "laptop-baranja"), `["izdaje"] | `; g != treba {
 		t.Errorf("kriv otisak: %q, treba %q", g, treba)
 	}
-	javi(razmjena.Znanje{Uloge: []string{"izdaje"}, Karta: &razmjena.ZnanjeKarte{Otisak: otisakProbneKarte}})
+	javi([]string{"izdaje"}, `{"otisak":"`+otisakProbneKarte+`"}`)
 
 	tx, err := s.db.BeginTx(ctxRub, nil)
 	if err != nil {
@@ -206,22 +213,19 @@ func TestUlogeIKartaDrugogCvoraUStupcima(t *testing.T) {
 	}
 }
 
-// Zaključava da kriv tip polja uloge ili karta u tuđoj granici sruši
-// razgovor odmah, za obje uloge (čvor nakon nje ne pošalje ništa i ne
-// upiše ništa u knjigu), a ostatak granice ipak ide u bilješku: granica
-// koju razgovor vrati i ono što se zapamti o drugom čvoru (peer_sync). Kod
-// "karta":"x" zapamti se karta s praznim otiskom. Tekst greške nije
-// zaključan.
-func TestKrivTipUlogaIliKarteRusiGranicu(t *testing.T) {
+// Zaključava da kriv tip polja uloge u tuđoj granici sruši razgovor
+// odmah, za obje uloge (čvor nakon nje ne pošalje ništa i ne upiše ništa u
+// knjigu), a ostatak granice ipak ide u bilješku: granica koju razgovor
+// vrati i ono što se zapamti o drugom čvoru (peer_sync). Tekst greške nije
+// zaključan. Kriv tip polja karta razgovor više ne ruši
+// (TestKrivTipKarteNeRusiGranicu).
+func TestKrivTipUlogaRusiGranicu(t *testing.T) {
 	for _, x := range []struct {
 		ime, payload, granica, stupci string
 	}{
 		{"uloge", `{"frontier":{},"wants":{"all":true},"program":"0.0.75-alfa","mogucnosti":["razmjena/1","rupe/1"],"uloge":"x","karta":{"otisak":""}}`,
 			`granica {"frontier":{},"wants":{"all":true},"program":"0.0.75-alfa","mogucnosti":["razmjena/1","rupe/1"],"karta":{"otisak":""}}`,
 			`["razmjena/1","rupe/1"] |  | {"otisak":""}`},
-		{"karta", `{"frontier":{},"wants":{"all":true},"program":"0.0.75-alfa","mogucnosti":["razmjena/1"],"uloge":["preuzima"],"karta":"x"}`,
-			`granica {"frontier":{},"wants":{"all":true},"program":"0.0.75-alfa","mogucnosti":["razmjena/1"],"uloge":["preuzima"],"karta":{"otisak":""}}`,
-			`["razmjena/1"] | ["preuzima"] | {"otisak":""}`},
 	} {
 		a, b := cistiPar(t)
 		prijaviProbnoPoljeKarte(t, b)
@@ -263,6 +267,63 @@ func TestKrivTipUlogaIliKarteRusiGranicu(t *testing.T) {
 		}
 		if g := mogucnosti + " | " + stupciUlogaIKarte(t, b, "cop-osijek"); g != x.stupci {
 			t.Errorf("%s, bilješka: %s, treba %s", x.ime, g, x.stupci)
+		}
+	}
+}
+
+// Namjerno promijenjeno: N05-PR41. Karta je polje znanja aplikacije, a ne
+// polje razmjene, pa kriv tip ("karta":"x") više ne ruši razgovor (do
+// N05-PR41 je rušio, kao uloge). Pokvarena karta druge strane ne smije
+// prekinuti razmjenu, posebno ne u obrani (odluka 13. 12. 2026.). U
+// peer_sync.karta ide karta s praznim otiskom, kao i prije.
+func TestKrivTipKarteNeRusiGranicu(t *testing.T) {
+	_, b := cistiPar(t)
+	prijaviProbnoPoljeKarte(t, b)
+	losa := razmjena.Envelope{Kind: kindFrontier, Payload: json.RawMessage(
+		`{"frontier":{},"wants":{"all":true},"program":"0.0.75-alfa","mogucnosti":["razmjena/1"],"uloge":["preuzima"],"karta":"x"}`)}
+	var f frontierMsg
+	if err := losa.Decode(&f); err != nil {
+		t.Fatalf("granica s kartom krivog tipa: %v", err)
+	}
+	b.zapamtiZnanje(ctxRub, "cop-osijek", ishodRazmjene(0, 0, f, b.prednost(), b.poznateUloge(), 0, nil))
+	var mogucnosti string
+	if err := b.db.QueryRow(`SELECT mogucnosti FROM peer_sync WHERE node_id = 'cop-osijek'`).Scan(&mogucnosti); err != nil {
+		t.Fatal(err)
+	}
+	if g, treba := mogucnosti+" | "+stupciUlogaIKarte(t, b, "cop-osijek"), `["razmjena/1"] | ["preuzima"] | {"otisak":""}`; g != treba {
+		t.Errorf("bilješka: %s, treba %s", g, treba)
+	}
+}
+
+// Namjerno promijenjeno: N05-PR41. Isto kao TestKrivTipKarteNeRusiGranicu,
+// ali cijelim razgovorom, za obje uloge: druga strana pošalje granicu s
+// "karta":"x", a delta, želje, sadržaj i kraj idu kao u pravilnom
+// razgovoru. Bilješku s praznim otiskom drži TestKrivTipKarteNeRusiGranicu.
+func TestKrivTipKarteRazgovorIdeDoKraja(t *testing.T) {
+	a, b := cistiPar(t)
+	prijaviProbnoPoljeKarte(t, b)
+	losa := razmjena.Envelope{Kind: kindFrontier, Payload: json.RawMessage(
+		`{"frontier":{},"wants":{"all":true},"program":"0.0.38-alfa","karta":"x"}`)}
+	for _, pozivatelj := range []bool{true, false} {
+		samoV1(t, b)
+		b.SetSpremiste(nil)
+		potezi := zamijeni(tokPozivatelja(), 1, saljeSirovo("granica s kartom krivog tipa", losa))
+		if !pozivatelj {
+			potezi = zamijeni(tokPozvanog(), 0, saljeSirovo("granica s kartom krivog tipa", losa))
+		}
+		potezi = append(potezi, cita(krajVeze))
+		dobiveno := snimiTijek(t, b, a, razgovor{pozivatelj: pozivatelj, potezi: potezi})
+		var ocekivano []string
+		for _, p := range potezi {
+			ocekivano = append(ocekivano, p.ocekuje)
+		}
+		// granica druge strane kakvu exchange vrati: karta ostaje u
+		// dodatnim poljima, a čisti je tek bilješka
+		ocekivano = append(ocekivano, "ishod applied=1 sent=1 err=nil",
+			`granica {"frontier":{"laptop-baranja|ocitanja/16/2026":"`+tijekV1+`"},"wants":{"all":true},"program":"0.0.38-alfa","karta":"x"}`,
+			obicno, "knjiga v1 d1")
+		if !slices.Equal(dobiveno, ocekivano) {
+			t.Errorf("%s: zapis razgovora se razlikuje (- očekivano, + dobiveno)\n%s", uloga(pozivatelj), razlikaZapisa(ocekivano, dobiveno))
 		}
 	}
 }

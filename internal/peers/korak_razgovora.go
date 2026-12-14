@@ -20,8 +20,7 @@ package peers
 //
 // Korak prijavi aplikacija (PrijaviKorak), prije Serve; bez prijave
 // razgovor nema dodatnog koraka. Ono što korak javlja drugoj strani u
-// znanju ide kroz PRIVREMENU dopunu znanja (DopuniZnanje), dok se ne
-// odluči kako korak javlja svoje znanje.
+// znanju aplikacija prijavi kao polje znanja (PrijaviPoljeZnanja).
 
 import (
 	"context"
@@ -180,31 +179,6 @@ func (s *Service) provjeriPrijavu(p PrijavaKoraka) error {
 		return fmt.Errorf("%w: nema koraka", ErrNeispravanKorak)
 	}
 	return nil
-}
-
-// DopuniZnanje je PRIVREMENO, dok se ne odluči kako korak javlja svoje
-// znanje: f upiše u prazno znanje ono što daje aplikacija, a biblioteka iz
-// njega uzme samo polje karta, očisti ga kao kartu koju javi druga strana
-// (neispravan otisak daje nil, brojevi se ograde) i doda ga znanju ovog
-// čvora (mojeZnanje). Ostala polja biblioteka piše sama, pa ih f ne može
-// promijeniti. Znanje ide u granicu i u pozdrav WEB synca. f se zove za
-// svaku granicu i svaki pozdrav, možda istodobno iz više goroutina, pa mora
-// biti siguran za istodobne pozive. Ne smije čekati na mrežu ni dugo
-// držati bravu, jer granica i pozdrav dotle čekaju. Smije pogledati disk i
-// kratko pričekati na svoju bravu dok je drugi dio aplikacije drži, npr.
-// dok preimenuje datoteku.
-//
-// f ne smije paničariti. Za granicu vrijedi isto što i uz DodatniKorak.
-// Pozdrav WEB synca priprema se izvan razgovora (WebSync.zovi, novaSesija),
-// gdje paniku ništa ne hvata, pa ona sruši cijeli čvor.
-//
-// Nova dopuna zamijeni staru, a nil je makne.
-func (s *Service) DopuniZnanje(f func(*razmjena.Znanje)) {
-	if f == nil {
-		s.dopunaZnanja.Store(nil)
-		return
-	}
-	s.dopunaZnanja.Store(&f)
 }
 
 // prednost su oznake koje ovaj program objavljuje, bez web/1: oznake

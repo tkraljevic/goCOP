@@ -138,9 +138,9 @@ func TestOznakeUzIstoKaoPrije(t *testing.T) {
 	}
 	// prednost ne mijenja ostala polja znanja: ona se čiste kao i bez nje
 	z := Znanje{Mogucnosti: []string{"rupe/1"}, Vrste: map[string]int{"akt": 2, "Losa": 1}, CekaNadogradnju: -3,
-		Uloge: []string{"preuzima", "nepoznata"}, Karta: &ZnanjeKarte{Otisak: strings.Repeat("a", 64), Slozena: true, Dijelova: 9, Svih: 5}}
+		Uloge: []string{"preuzima", "nepoznata"}}
 	want := Znanje{Mogucnosti: []string{"rupe/1"}, Vrste: map[string]int{"akt": 2}, CekaNadogradnju: 0,
-		Uloge: []string{"preuzima"}, Karta: &ZnanjeKarte{Otisak: strings.Repeat("a", 64), Slozena: true, Dijelova: 5, Svih: 5}}
+		Uloge: []string{"preuzima"}}
 	for _, prednost := range [][]string{nil, NaseMogucnosti(), {"rupe/1", "probni-korak/1"}} {
 		if got := z.OciscenoUz(prednost, []string{"izdaje", "preuzima"}); !reflect.DeepEqual(got, want) {
 			t.Errorf("OciscenoUz(%q) = %+v, želim %+v", prednost, got, want)

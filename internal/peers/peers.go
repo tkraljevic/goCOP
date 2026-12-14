@@ -145,9 +145,6 @@ type Service struct {
 	// omotPosla označava poslove razmjene za snimku potrošnje
 	// (oznake_poslova.go); nil bez omota
 	omotPosla atomic.Pointer[OmotPosla]
-	// dopunaZnanja je PRIVREMENA dopuna znanja koje ovaj čvor javlja
-	// (DopuniZnanje); nil bez dopune
-	dopunaZnanja atomic.Pointer[func(*razmjena.Znanje)]
 	// polja su polja znanja aplikacije (PrijaviPoljeZnanja), redom prijave;
 	// poljaMu čuva samo prijavu
 	polja   atomic.Pointer[[]poljeZnanja]
