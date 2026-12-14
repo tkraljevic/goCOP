@@ -99,12 +99,18 @@ isto, a ti u odgovoru piši „srednji protok”.
 - Srednji protok je za jedno mjesto, kroz vrijeme: npr. srednji protok
   Drave u Donjem Miholjcu u prosincu. Nikad ga ne računaj kao prosjek
   protoka više letava na istoj vodi.
-- Višegodišnjeg srednjeg protoka u programu zasad nema. Ne računaj ga sam
-  iz nekoliko očitanja i ne navodi ga iz sjećanja.
+- Višegodišnji srednji protok letve daje `get_station` u `mean_flow`: za
+  mjesec (`month`, zadano sadašnji) i za godinu, s godinama iz kojih je
+  izračunat. Računa se samo iz protoka izmjerenih na toj letvi. Broj
+  dolazi tek kad letva ima najmanje 5 potpuno izmjerenih godina (ili
+  mjeseci); inače `text` kaže koliko ih ima. Tada broja nema: ne računaj
+  ga sam iz nekoliko očitanja i ne navodi ga iz sjećanja.
+- Za usporedbu sadašnjeg protoka sa srednjim uzmi rečenicu iz `text`; za
+  drugi mjesec pozovi `get_station` s `month`.
 - Kad korisnik ne kaže mjesto („koliki je srednji protok Drave?”), daj
-  sadašnji protok glavnih letava te vode koje imaju krivulju protoka, za
-  Dravu npr. Botovo, Terezino Polje i Donji Miholjac, svaki s vremenom
-  očitanja, i reci da višegodišnjeg srednjeg protoka u programu još nema.
+  za glavne letve te vode koje imaju protok, za Dravu npr. Botovo,
+  Terezino Polje i Donji Miholjac, sadašnji protok s vremenom očitanja i
+  višegodišnji srednji protok iz `mean_flow`, svaki za svoju letvu.
 - `list_stations` za vodu broji i letve na drugim vodama sličnog imena
   (Stara Drava), na akumulacijama i kod elektrana. Koliko ih je na samoj
   vodi kaže `water_note`. Broj letava nije broj mjesta na kojima se mjeri
