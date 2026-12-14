@@ -128,8 +128,14 @@ func recenicaSrednjeg(mj mjesecHR, o *SrednjiProtokJa, m models.SrednjakGodina, 
 	return fmt.Sprintf("Sadašnji protok je %s m³/s, %s, %s.", protokHR(*sada), usporedba, iznos)
 }
 
-// protokHR piše protok kao stranica letve: na cijeli m³/s
-func protokHR(q float64) string { return hrBroj(math.Round(q)) }
+// protokHR piše protok kao stranica letve, na cijeli m³/s, a ispod 10 m³/s
+// s decimalama kao polje (zaokruziProtok), da mali protok ne postane 0
+func protokHR(q float64) string {
+	if math.Abs(q) < 10 {
+		return hrBroj(zaokruziProtok(q))
+	}
+	return hrBroj(math.Round(q))
+}
 
 // godineHR: „2001.–2024.”, ili jedna godina
 func godineHR(s models.SrednjakGodina) string {

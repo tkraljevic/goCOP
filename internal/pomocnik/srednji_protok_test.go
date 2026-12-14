@@ -3,6 +3,7 @@ package pomocnik
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -116,5 +117,41 @@ func TestRecenicaSrednjeg(t *testing.T) {
 	}
 	if m, ovaj, err := mjesecUpita(3, sad); m != 3 || ovaj || err != nil {
 		t.Errorf("ožujak %d %v %v", m, ovaj, err)
+	}
+}
+
+// Mali protok ispod 10 m³/s piše se s decimalama, kao u polju, a ne kao 0
+func TestSrednjiProtokMali(t *testing.T) {
+	var s models.SrednjiProtok
+	s.Dana = 3000
+	s.Godisnji = models.SrednjakGodina{Srednjak: 0.454, Od: 2011, Do: 2020, Godina: 10}
+	s.Mjesecni[2] = models.SrednjakGodina{Srednjak: 0.448, Od: 2011, Do: 2020, Godina: 10}
+	o := srednjiProtokJa(s, 3, nil, true)
+	if *o.MonthM3s != 0.45 || o.Text != "Višegodišnji srednji protok za ožujak je 0,45 m³/s (2011.–2020., 10 godina)." {
+		t.Errorf("mjesec %v %q", *o.MonthM3s, o.Text)
+	}
+	if o.YearText != "Višegodišnji srednji godišnji protok je 0,45 m³/s (2011.–2020., 10 godina)." {
+		t.Errorf("godina %q", o.YearText)
+	}
+	if o := srednjiProtokJa(s, 3, new(0.3), true); !strings.HasPrefix(o.Text, "Sadašnji protok je 0,3 m³/s, za 33 % manji") {
+		t.Errorf("sadašnji mali %q", o.Text)
+	}
+}
+
+// „Otprilike jednak” vrijedi dok razlika zaokružena na cijeli postotak
+// nije barem 1 %: 0,4 % je jednak, 0,6 % je za 1 % manji ili veći
+func TestSrednjiProtokGranicaJednakog(t *testing.T) {
+	var s models.SrednjiProtok
+	s.Dana = 3000
+	s.Mjesecni[2] = models.SrednjakGodina{Srednjak: 1000, Od: 2011, Do: 2020, Godina: 10}
+	for sada, want := range map[float64]string{
+		996:  "otprilike jednak višegodišnjem srednjem protoku za ožujak",
+		1004: "otprilike jednak višegodišnjem srednjem protoku za ožujak",
+		994:  "za 1 % manji od višegodišnjeg srednjeg protoka za ožujak",
+		1006: "za 1 % veći od višegodišnjeg srednjeg protoka za ožujak",
+	} {
+		if o := srednjiProtokJa(s, 3, new(sada), true); !strings.Contains(o.Text, want) {
+			t.Errorf("%v: %q", sada, o.Text)
+		}
 	}
 }
