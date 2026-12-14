@@ -423,11 +423,8 @@ func (m mjestaLetava) gdjeSu() string {
 	return strings.Join(dijelovi, ", ")
 }
 
-// nabrojiI: „A”, „A i B”, „A, B i C”
+// nabrojiI nabraja barem dva imena: „A i B”, „A, B i C”
 func nabrojiI(imena []string) string {
-	if len(imena) == 1 {
-		return imena[0]
-	}
 	return strings.Join(imena[:len(imena)-1], ", ") + " i " + imena[len(imena)-1]
 }
 
