@@ -209,6 +209,33 @@ func TestSrednjakDanaPreskaceKvarKojiLanacUzima(t *testing.T) {
 	}
 }
 
+// Srednjoj mjerni uređaj zadnjih 14 sati, i u satu izdanja, javlja 1400 cm,
+// a nijedna susjedna letva kvar ne potvrđuje. „Sada” tada ostaje broj lanca
+// (125 cm), bez vremena mjerenja: očitanje iz kvara nije mjerenje vode. Bez
+// kvara u „sada” ide mjerenje iz sata izdanja (120 cm), a broj lanca uz
+// oznaku.
+func TestSadaBezOcitanjaIzKvara(t *testing.T) {
+	izdano := time.Date(2026, 10, 12, 9, 0, 0, 0, time.UTC)
+	for _, s := range []struct {
+		opis       string
+		cm         func(time.Time) int
+		sada       float64
+		izracunato bool
+	}{
+		{"u kvaru", uKvaru(izdano.Add(-13*time.Hour), izdano), 125, false},
+		{"bez kvara", mirno(120), 120, true},
+	} {
+		r := novaRijekaSKvarom(t)
+		r.satno("srednja", izdano.Add(-71*time.Hour), izdano, s.cm)
+		letve := []PregledLetve{{Letva: "srednja", Sada: map[string]float64{"vodostaj": 125}}}
+		r.h.sadaMjerenjem(context.Background(), r.postaje, letve, izdano)
+		l := letve[0]
+		if l.Sada["vodostaj"] != s.sada || (l.Izracunato != nil) != s.izracunato || l.SadaKad.IsZero() == s.izracunato {
+			t.Errorf("%s: sada %v, izračunato %v, izmjereno %s", s.opis, l.Sada, l.Izracunato, l.SadaKad)
+		}
+	}
+}
+
 // sitoOd pamti od kada je sito zadnji put gledalo očitanja.
 type sitoOd struct {
 	SitoOcitanja

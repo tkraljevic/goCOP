@@ -25,6 +25,7 @@ func TestSadaMjerenjem(t *testing.T) {
 		{"kasni sat", []int{58}, []time.Duration{time.Hour}, 58, true, false, "izmjereno u 06:00", "izračunato za 07:00: 94 cm"},
 		{"izmjereno u satu izdanja", []int{58, 94}, []time.Duration{time.Hour, 10 * time.Minute}, 94, false, true, "", ""},
 		{"u satu izdanja, a lanac drugo", []int{94, 58}, []time.Duration{time.Hour, 10 * time.Minute}, 58, true, false, "", "izračunato za 07:00: 94 cm"},
+		{"u satu izdanja, dva centimetra niže", []int{94, 92}, []time.Duration{time.Hour, 10 * time.Minute}, 92, true, false, "", "izračunato za 07:00: 94 cm"},
 		{"vrh drži zadnje mjerenje", []int{94}, []time.Duration{2 * time.Hour}, 94, false, true, "izmjereno u 05:00", ""},
 		{"jučer navečer", []int{60}, []time.Duration{10 * time.Hour}, 60, true, false, "izmjereno 22. 9. u 21:00", "izračunato za 07:00: 94 cm"},
 		{"starije od dana", []int{60}, []time.Duration{25 * time.Hour}, 94, false, true, "", ""},

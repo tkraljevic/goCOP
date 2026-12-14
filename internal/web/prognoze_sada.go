@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"time"
 
@@ -17,11 +18,13 @@ const SadaUnatrag = 24 * time.Hour
 // sadaMjerenjem stavlja u „sada” zadnje mjerenje letve do sata izdanja.
 // Letva koja u satu izdanja još nije javila mjerenje ondje u izdanju ima broj
 // koji je lanac izračunao iz uzvodnih letvi. Taj broj ne smije izgledati kao
-// mjerenje: 5. 12. 2026. Petreš je pokazivao 94 cm, a izmjereno je 58. On
-// ostaje u Izracunato, a u Sada ide mjerenje s vremenom (SadaKad).
+// mjerenje, pa ostaje u Izracunato, a u Sada ide mjerenje s vremenom
+// (SadaKad).
 //
-// Očitanja koja prognoza izbacuje (sito) ne ulaze. Letva bez očitanja u
-// registru i akumulacija ostaju kakve jesu.
+// Očitanja koja prognoza izbacuje (sito) ne ulaze. Kad je zadnje mjerenje iz
+// sata u kojem je sito prepoznalo kvar mjernog uređaja, i kvar koji lanac
+// uzima, „sada” ostaje broj lanca: očitanje iz kvara nije mjerenje vode.
+// Letva bez očitanja u registru i akumulacija ostaju kakve jesu.
 func (h *PrognozeHandler) sadaMjerenjem(ctx context.Context, postaje map[string]models.Station,
 	letve []PregledLetve, izdano time.Time) {
 	if h.readings == nil {
@@ -39,10 +42,18 @@ func (h *PrognozeHandler) sadaMjerenjem(ctx context.Context, postaje map[string]
 		if err != nil {
 			continue
 		}
-		if z := zadnjeSVodostajem(rs); z != nil {
+		if z := zadnjeSVodostajem(rs); z != nil && !h.izKvara(ctx, st, *z, od, do) {
 			l.uzmiMjerenje(*z, racun, izdano)
 		}
 	}
+}
+
+// izKvara javlja je li očitanje z letve iz sata u kojem je sito prepoznalo
+// kvar mjernog uređaja (mjerenjaBezKvara ga nema). Kad se to ne da
+// provjeriti, kaže da jest.
+func (h *PrognozeHandler) izKvara(ctx context.Context, st models.Station, z models.Reading, od, do time.Time) bool {
+	bez, err := h.mjerenjaBezKvara(ctx, st, od, do)
+	return err != nil || !slices.ContainsFunc(bez, func(rd models.Reading) bool { return rd.MeasuredAt.Equal(z.MeasuredAt) })
 }
 
 // uzmiMjerenje upisuje zadnje mjerenje letve u „sada”. Izmjereno u satu
