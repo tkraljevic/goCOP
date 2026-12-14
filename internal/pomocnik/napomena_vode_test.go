@@ -45,6 +45,9 @@ func TestNapomenaVode(t *testing.T) {
 			t.Errorf("%s: %q", c.upit, n)
 		}
 	}
+	if s := nabrojiI([]string{"Ravnica", "Gaj", "Lipa"}); s != "Ravnica, Gaj i Lipa" {
+		t.Errorf("tri vode: %q", s)
+	}
 	if s := pronadjeneLetve(21); s != "Pronađena je 21 letva" {
 		t.Errorf("21: %q", s)
 	}
