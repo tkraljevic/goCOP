@@ -347,7 +347,8 @@ func (iz IzvoriOcitanja) listStations(ctx context.Context, _ Korisnik, ulaz json
 // napomenaVode: uz filtar vode, koliko je letava na samoj vodi, a koliko
 // ih je na drugim vodama s tim imenom, na akumulacijama ili kod
 // elektrana; prazno kad su sve na samoj vodi. Ime vode je kako je upisano
-// u registru, a spominje se samo ono čega među letvama ima.
+// u registru, a spominje se samo ono čega među letvama ima. Kad na vodi
+// točno tog imena nema nijedne letve, to kaže izravno, bez „0 od 3”.
 func napomenaVode(voda string, letve []letvaUzSazetak) string {
 	voda = strings.TrimSpace(voda)
 	if voda == "" {
@@ -373,8 +374,13 @@ func napomenaVode(voda string, letve []letvaUzSazetak) string {
 	if glavnih == len(letve) {
 		return ""
 	}
+	letava := models.UzBrojHR(len(letve), "letve", "letve", "letava")
+	if glavnih == 0 {
+		return fmt.Sprintf("Nijedna od %d %s nije na vodi koja se zove točno „%s”: sve su %s. Broj letava nije broj mjesta za protok.",
+			len(letve), letava, voda, ostaleLetve(druge, akumulacija, elektrana))
+	}
 	return fmt.Sprintf("Na samoj vodi %s je %d od %d %s; ostale su %s. Broj letava nije broj mjesta za protok.",
-		voda, glavnih, len(letve), models.UzBrojHR(len(letve), "letve", "letve", "letava"), ostaleLetve(druge, akumulacija, elektrana))
+		voda, glavnih, len(letve), letava, ostaleLetve(druge, akumulacija, elektrana))
 }
 
 // ostaleLetve nabraja što su letve izvan same vode, samo ono čega ima

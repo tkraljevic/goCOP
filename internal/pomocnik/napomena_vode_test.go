@@ -23,6 +23,10 @@ func TestNapomenaVode(t *testing.T) {
 		"akumulacije ili letve kod elektrana. Broj letava nije broj mjesta za protok." {
 		t.Errorf("napomena %q", n)
 	}
+	if n := napomenaVode("stara", []letvaUzSazetak{l("p-6", "Stara Ravnica"), l("p-7", "Stara Ravnica"), l("p-8", "Stara Brdska")}); n !=
+		"Nijedna od 3 letve nije na vodi koja se zove točno „stara”: sve su na drugim vodama (Stara Ravnica, Stara Brdska). Broj letava nije broj mjesta za protok." {
+		t.Errorf("nijedna na samoj vodi: %q", n)
+	}
 	if n := napomenaVode("Ravnica", letve[:2]); n != "" {
 		t.Errorf("sve na vodi, a napomena %q", n)
 	}

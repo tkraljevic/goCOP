@@ -154,11 +154,12 @@ func krajRetka(sv []rune, od int) int {
 	return len(sv)
 }
 
-// sviUnutar javlja počinje li svaki korijen neku riječ u sv[od:do]
+// sviUnutar javlja počinje li svaki korijen neku riječ u sv[od:do]; oblik s
+// oznakom cijele riječi mora biti cijela riječ
 func sviUnutar(sv []rune, korijeni []string, od, do int) bool {
 	for _, k := range korijeni {
-		kk, _ := BezOznake(k)
-		if !naPocetkuRijeci(sv[od:do], []rune(kk), od > 0 && !nijeDioRijeci(sv[od-1])) {
+		kk, cijela := BezOznake(k)
+		if !rijecPocinje(sv[od:do], []rune(kk), od > 0 && !nijeDioRijeci(sv[od-1]), cijela) {
 			return false
 		}
 	}
@@ -176,8 +177,14 @@ func ImaSveKorijene(svedeno string, korijeni []string) bool {
 // naPocetkuRijeci javlja počinje li k neku riječ u sv; usredRijeci kaže da
 // prvi znak sv nastavlja riječ s lijeve strane
 func naPocetkuRijeci(sv, k []rune, usredRijeci bool) bool {
+	return rijecPocinje(sv, k, usredRijeci, false)
+}
+
+// rijecPocinje je naPocetkuRijeci, a uz cijela k mora biti i cijela riječ
+func rijecPocinje(sv, k []rune, usredRijeci, cijela bool) bool {
 	for i := 0; i+len(k) <= len(sv); i++ {
-		if (i == 0 && !usredRijeci || i > 0 && nijeDioRijeci(sv[i-1])) && string(sv[i:i+len(k)]) == string(k) {
+		if (i == 0 && !usredRijeci || i > 0 && nijeDioRijeci(sv[i-1])) && string(sv[i:i+len(k)]) == string(k) &&
+			(!cijela || i+len(k) == len(sv) || nijeDioRijeci(sv[i+len(k)])) {
 			return true
 		}
 	}
