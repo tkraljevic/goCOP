@@ -112,6 +112,34 @@ func RijecniKm(stacionaza string) (float64, bool) {
 	return ParseStationingKm(stacionaza)
 }
 
+// reKmUzVodu je oznaka km uz vodu ispred broja: rkm, pkm, bkm ili kkm
+var reKmUzVodu = regexp.MustCompile(`(?i)\b(rkm|pkm|bkm|kkm)\s*[0-9]`)
+
+// KmUzVodu čita km letve uz vodu i njegovu vrstu (rkm, pkm, bkm ili kkm,
+// malim slovima); false za km uz nasip (nkm) i stacionažu bez km
+func KmUzVodu(stacionaza string) (float64, string, bool) {
+	m := reKmUzVodu.FindStringSubmatchIndex(stacionaza)
+	if m == nil {
+		return 0, "", false
+	}
+	km, ok := ParseStationingKm(stacionaza[m[0]:])
+	return km, strings.ToLower(stacionaza[m[2]:m[3]]), ok
+}
+
+// VrstaKmVode je vrsta km kojom se mjeri voda po vrsti iz registra: potok
+// pkm, bujica bkm, kanal kkm, a sve ostalo rkm
+func VrstaKmVode(vrsta string) string {
+	switch strings.ToLower(strings.TrimSpace(vrsta)) {
+	case "potok":
+		return StationingStream
+	case "bujica":
+		return StationingTorrent
+	case "kanal":
+		return StationingCanal
+	}
+	return StationingRiver
+}
+
 // ParseRange čita raspon stacionaže iz opisa dionice, uređen od manje prema većoj
 func ParseRange(desc string) (lo, hi float64, ok bool) {
 	m := reStationingRange.FindStringSubmatch(desc)

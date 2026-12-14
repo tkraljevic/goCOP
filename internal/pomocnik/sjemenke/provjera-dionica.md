@@ -30,6 +30,10 @@ vjerojatno su krive točke rkm, a ne letve. Medijan se računa od svih
 letava te vode, ne samo onih u području, bez letava dalje od crte vode
 nego `station_m`. Letva dolazi samo kad i njezina
 razlika i razlika bez medijana prelaze `station_km_m`.
+Letva na potoku (pkm), bujici (bkm) ili kanalu (kkm) provjerava se kad je
+voda te vrste i na njoj su ucrtani km; letva na rkm provjerava se na svakoj
+vodi. Inače `unchecked` kaže što fali, npr. „letva je na pkm, a km na vodi
+su rkm” ili „na vodi nisu ucrtani km”.
 
 Tolerancije su u metrima: `gap_m` (zadano 50), `off_line_m` (zadano 100),
 `end_m` (zadano 200), `station_m` za letvu od crte vode (zadano 500) i
