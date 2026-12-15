@@ -12,8 +12,9 @@ package arhiva
 // Uspoređuje se po skupini niza: izvor zajedno sa svojim -kvar nizom, ista
 // veličina i vrsta. Odvajanje kvarova očitanje samo seli u -kvar niz, pa iz
 // skupine ništa ne nestaje. Skupina koje u paketu nema uopće namjerno je
-// maknuta (Makni), jer gradnja niz bez datoteke ne briše. Spoj se ne gleda: on
-// se slaže iz ostalih nizova.
+// maknuta (Makni), jer gradnja niz bez datoteke ne briše. Izvedeni nizovi se
+// ne gledaju: spoj se slaže iz ostalih nizova, a -ispravljeno je izračunat
+// prema ručnim očitanjima, dok izmjereno ostaje u izvornom nizu.
 
 import (
 	"fmt"
@@ -53,11 +54,17 @@ func skupinaZa(izvor, velicina, vrsta string) skupinaNiza {
 	return skupinaNiza{strings.TrimSuffix(izvor, nastavakKvara), velicina, vrsta}
 }
 
+// izvedeni javlja je li niz izveden iz drugih (spoj, ispravljeni), pa se ne
+// uspoređuje
+func izvedeni(izvor string) bool {
+	return izvor == "spoj" || strings.HasSuffix(izvor, NastavakIspravljeno)
+}
+
 // vremenaSkupina su vremena očitanja po skupini, poredana i bez dvojnika.
 type vremenaSkupina map[skupinaNiza][]int64
 
 func (v vremenaSkupina) dodaj(izvor, velicina, vrsta string, t ...int64) {
-	if izvor == "spoj" {
+	if izvedeni(izvor) {
 		return
 	}
 	k := skupinaZa(izvor, velicina, vrsta)

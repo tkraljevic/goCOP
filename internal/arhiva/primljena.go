@@ -24,7 +24,9 @@ CREATE TABLE IF NOT EXISTS primljena_izdanja (
   izdao        TEXT NOT NULL DEFAULT '',
   potpis_valjan INTEGER NOT NULL DEFAULT 0,
   primljeno    TEXT NOT NULL,
-  napomena     TEXT NOT NULL DEFAULT ''
+  napomena     TEXT NOT NULL DEFAULT '',
+  nastalo      TEXT NOT NULL DEFAULT '',
+  nastalo_otisak TEXT NOT NULL DEFAULT ''
 );`
 
 // PrimljenoIzdanje je ono što čvor ima o jednoj letvi.
@@ -60,14 +62,31 @@ func Primljeno(db Izvrsitelj, letva string) (*PrimljenoIzdanje, error) {
 // SagradenoNakonPrimanja javlja je li ijedan niz letve sagrađen iz stabla ovog
 // računala nakon zadnjeg primljenog paketa. Tada letva više nije samo izdanje
 // iz kojeg je primljena: ured je primao pakete kućnog servera, a poslije je
-// letve sagradio iz svog stabla. Ugrađeni niz nosi vrijeme nastanka paketa
-// (Ugradi), pa noviji znači da ga je gradnja dotaknula.
+// letve sagradio iz svog stabla.
+//
+// Ugrađeni niz nosi vrijeme nastanka paketa (Ugradi), a to je sat
+// izdavatelja. Zato se uspoređuje s nastankom primljenog paketa, ne s
+// trenutkom primanja: uz sat primatelja koji kasni za izdavateljevim i
+// netaknuti niz izgledao bi kao sagrađen ovdje, pa bi paket istog
+// izdavatelja zapeo. Nastanak vrijedi samo uz paket kojem pripada
+// (nastalo_otisak): program prije ovog stupca ne zna za nj, pa nakon povratka
+// na stariji program redak nosi nastanak nekog prijašnjeg paketa. Bez
+// valjanog nastanka gleda se trenutak primanja s razmakom za razliku satova.
+// Izvedeni nizovi (spoj, ispravljeni) se ne gledaju.
 func SagradenoNakonPrimanja(db Izvrsitelj, letva string) (bool, error) {
 	var ima bool
 	err := db.QueryRow(`SELECT EXISTS (SELECT 1 FROM nizovi n JOIN primljena_izdanja p ON p.letva = n.letva
-		WHERE n.letva = ? AND n.izvor <> 'spoj' AND n.osvjezeno > p.primljeno)`, letva).Scan(&ima)
+		WHERE n.letva = ? AND n.izvor <> 'spoj' AND n.izvor NOT LIKE '%`+NastavakIspravljeno+`'
+		AND CASE WHEN p.nastalo <> '' AND p.nastalo_otisak = p.otisak THEN n.osvjezeno <> p.nastalo
+			ELSE n.osvjezeno > strftime('%Y-%m-%dT%H:%M:%SZ', p.primljeno, ?) END)`,
+		letva, razmakSatova).Scan(&ima)
 	return ima, err
 }
+
+// razmakSatova je koliko sat izdavatelja smije biti ispred sata primatelja
+// kad evidencija nema nastanak paketa; gradnja dolazi satima ili danima
+// nakon primanja, pa razmak ne skriva pravu gradnju
+const razmakSatova = "+10 minutes"
 
 // Unatrag je odbijanje paketa koji nije noviji od onoga što čvor već ima.
 type Unatrag struct {
@@ -118,13 +137,14 @@ func zapisiPrimljeno(db Izvrsitelj, m Manifest, potpisValjan bool, napomena stri
 		valjan = 1
 	}
 	_, err := db.Exec(`INSERT INTO primljena_izdanja
-		(letva, izdanje, otisak, izdao, potpis_valjan, primljeno, napomena)
-		VALUES (?,?,?,?,?,?,?)
+		(letva, izdanje, otisak, izdao, potpis_valjan, primljeno, napomena, nastalo, nastalo_otisak)
+		VALUES (?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(letva) DO UPDATE SET izdanje=excluded.izdanje, otisak=excluded.otisak,
 			izdao=excluded.izdao, potpis_valjan=excluded.potpis_valjan,
-			primljeno=excluded.primljeno, napomena=excluded.napomena`,
+			primljeno=excluded.primljeno, napomena=excluded.napomena, nastalo=excluded.nastalo,
+			nastalo_otisak=excluded.nastalo_otisak`,
 		m.Letva, m.Izdanje, m.Otisak, m.Izdao, valjan,
-		time.Now().UTC().Format(time.RFC3339), napomena)
+		time.Now().UTC().Format(time.RFC3339), napomena, m.Nastalo.UTC().Format(time.RFC3339), m.Otisak)
 	return err
 }
 

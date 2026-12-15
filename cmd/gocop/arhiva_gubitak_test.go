@@ -15,6 +15,7 @@ import (
 
 	"gocop/internal/arhiva"
 	"gocop/internal/ledger"
+	"gocop/internal/peers"
 	"gocop/internal/sadrzaj"
 )
 
@@ -56,7 +57,7 @@ func noviCvorArhive(t *testing.T, ime string) *cvorArhive {
 	}
 	c := &cvorArhive{t: t, rec: rec, sp: sp, put: put, arh: arh, paketi: filepath.Join(dir, "pakete")}
 	c.r = &razmjenaArhive{baza: baza, rec: rec, sp: sp, arhivaPut: put, paketiDir: c.paketi,
-		javljeno: map[string]bool{}, zapele: map[string]string{},
+		javljeno: map[string]bool{}, zapele: map[string]zapeliPaket{},
 		preuzima: func() bool { return false },
 		zeli:     func(context.Context, string, string) bool { return true },
 		ugradi: func(s *arhiva.Sadrzaj) error {
@@ -214,8 +215,8 @@ func TestPaketNovogIzdavateljaSRupomSeNeUgraduje(t *testing.T) {
 	if st.Odbijeno != 1 || st.Ceka != 0 || len(st.Zapele) != 1 {
 		t.Fatalf("stanje nakon odbijanja: %+v", st)
 	}
-	if z := st.Zapele[0]; !strings.HasPrefix(z, "Odbijeno:") || !strings.Contains(z, "vodograd") || !strings.Contains(z, "kucni") || strings.Contains(z, "..") {
-		t.Errorf("rečenica na pločici: %q", z)
+	if z := st.Zapele[0]; z.objava || z.letva != "vodograd" || z.racunalo != "kucni" || z.razdoblje == "" {
+		t.Errorf("zapeli paket: %+v", z)
 	}
 	if !strings.Contains(dnevnik.String(), "nije ugrađen, jer bi nestalo 6 očitanja") {
 		t.Errorf("dnevnik: %s", dnevnik)
@@ -263,6 +264,35 @@ func TestPaketIstogIzdavateljaSmijeSmanjiti(t *testing.T) {
 	}
 }
 
+// Sat laptopa kasni minutu za uredskim, pa ugrađena letva, koja nosi uredski
+// sat, izgleda novija od trenutka primanja. Ured poslije ukine šest sati
+// (ispravak): paket istog izdavatelja ugrađuje se kao i prije, ne zapne.
+func TestPaketIstogIzdavateljaUzSatKojiKasni(t *testing.T) {
+	ctx := context.Background()
+	ured, laptop := noviCvorArhive(t, "ured"), noviCvorArhive(t, "laptop")
+	ured.gradi("vodograd", sati(19))
+	ured.izdajIObjavi()
+	ured.prenesi(laptop, true)
+	laptop.r.primi(ctx)
+	if _, err := laptop.arh.Exec(`UPDATE primljena_izdanja SET primljeno = ?`,
+		time.Now().UTC().Add(-time.Minute).Format(time.RFC3339)); err != nil {
+		t.Fatal(err)
+	}
+
+	ured.gradi("vodograd", sati(19, 5, 6, 7, 8, 9, 10))
+	if n := ured.izdajIObjavi(); n != 1 {
+		t.Fatalf("ured: drugo izdanje objavljeno %d", n)
+	}
+	ured.prenesi(laptop, true)
+	laptop.r.primi(ctx)
+	if n := laptop.ocitanja("vodograd"); n != 14 {
+		t.Errorf("paket istog izdavatelja zapeo uz sat koji kasni: %d očitanja", n)
+	}
+	if st := laptop.r.stanje(ctx); st.Odbijeno != 0 || len(st.Zapele) != 0 {
+		t.Errorf("stanje: %+v", st)
+	}
+}
+
 // Kućni server je letvu sagradio iz svog stabla dok je preuzimao. Ured je
 // stablo preslikao i dodao nova očitanja: njegov prvi paket ugrađuje se. Paket
 // koji seže dalje i ima više zapisa, a nema sredinu, ne ugrađuje se.
@@ -286,7 +316,7 @@ func TestPrviPaketNovogIzdavateljaNadLetvomSagradenomOvdje(t *testing.T) {
 	if n := kucni.ocitanja("tvrdja"); n != 20 {
 		t.Errorf("paket bez sredine je ugrađen: %d očitanja", n)
 	}
-	if st := kucni.r.stanje(ctx); st.Odbijeno != 1 || len(st.Zapele) != 1 || !strings.Contains(st.Zapele[0], "tvrdja") {
+	if st := kucni.r.stanje(ctx); st.Odbijeno != 1 || len(st.Zapele) != 1 || st.Zapele[0].letva != "tvrdja" {
 		t.Errorf("stanje: %+v", st)
 	}
 }
@@ -300,7 +330,8 @@ func TestPaketIstogIzdavateljaNakonGradnjeOvdje(t *testing.T) {
 	kucni.izdajIObjavi()
 	kucni.prenesi(ured, true)
 	ured.r.primi(ctx)
-	if _, err := ured.arh.Exec(`UPDATE primljena_izdanja SET primljeno = '2026-01-01T00:00:00Z'`); err != nil {
+	// paket je nastao ranije, pa se gradnja ureda vidi i kad je u istoj sekundi
+	if _, err := ured.arh.Exec(`UPDATE primljena_izdanja SET nastalo = '2026-01-01T00:00:00Z'`); err != nil {
 		t.Fatal(err)
 	}
 	ured.gradi("vodograd", sati(25))
@@ -339,7 +370,7 @@ func TestObjavaNeOdnosiTudaOcitanja(t *testing.T) {
 		t.Errorf("neobjavljeni paket zapisan %d puta: %s", c, dnevnik)
 	}
 	st := kucni.r.stanje(ctx)
-	if len(st.Zapele) != 1 || !strings.HasPrefix(st.Zapele[0], "Nije objavljeno:") || !strings.Contains(st.Zapele[0], "ured") {
+	if len(st.Zapele) != 1 || !st.Zapele[0].objava || st.Zapele[0].racunalo != "ured" {
 		t.Fatalf("pločica: %+v", st.Zapele)
 	}
 
@@ -492,4 +523,35 @@ func TestObjavaUzPokvarenPaket(t *testing.T) {
 			t.Errorf("objavljeno %d, %v", n, err)
 		}
 	})
+}
+
+// Dežurni letvu i računalo zna po nazivu, ne po šifri: rečenica na pločici
+// nosi naziv letve iz registra i naziv računala kako ga pločica inače piše.
+// Bez naziva ostaje šifra.
+func TestZapeleRijecima(t *testing.T) {
+	ctx := context.Background()
+	c := noviCvorArhive(t, "laptop")
+	if _, err := c.r.baza.Exec(`INSERT INTO stations (id, code, name, created_at, updated_at)
+		VALUES ('s-1', 'vodograd', 'Vodograd most', datetime('now'), datetime('now'))`); err != nil {
+		t.Fatal(err)
+	}
+	cvorovi := naziviCvorova([]peers.PeerStatus{{NodeID: "kucni", Name: "Kućni server"}, {NodeID: "ured"}})
+	zapele := []zapeliPaket{
+		{letva: "vodograd", racunalo: "kucni", razdoblje: "za 15. 12. 2026."},
+		{objava: true, letva: "tvrdja", racunalo: "ured", razdoblje: "od 14. 12. 2026. do 15. 12. 2026."},
+	}
+	r := c.r.zapeleRijecima(ctx, zapele, cvorovi)
+	ocekivano := []string{
+		"Odbijeno: paket letve Vodograd most s računala Kućni server nije ugrađen, jer bi nestala očitanja za 15. 12. 2026. " +
+			"Na računalu Kućni server treba dopuniti izvorne datoteke (javi administratoru). Ovdje ostaju dosadašnja očitanja.",
+		"Nije objavljeno: paket letve tvrdja nema očitanja od 14. 12. 2026. do 15. 12. 2026. koja je objavilo računalo ured. " +
+			"Na ovom računalu treba dopuniti izvorne datoteke (javi administratoru). Na drugim računalima ostaju dosadašnja očitanja.",
+	}
+	if !slices.Equal(r, ocekivano) {
+		t.Errorf("rečenice:\n%q\nočekivano:\n%q", r, ocekivano)
+	}
+	c.r.baza = nil
+	if r := c.r.zapeleRijecima(ctx, zapele[:1], nil); !strings.Contains(r[0], "letve vodograd s računala kucni") {
+		t.Errorf("bez registra i naziva: %q", r)
+	}
 }

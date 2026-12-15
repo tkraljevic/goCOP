@@ -14,6 +14,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -95,10 +96,10 @@ type razmjenaArhive struct {
 	arhivaPut string
 	paketiDir string
 
-	mu       sync.Mutex        // jedan krug objave i primanja u isto vrijeme
-	jm       sync.Mutex        // čuva javljeno; stanje ga čita dok krug traje
-	javljeno map[string]bool   // što je jednom zapisano u dnevnik, da se ne ponavlja svaki krug
-	zapele   map[string]string // paket koji nije ugrađen ili objavljen jer bi nestala očitanja: „primanje:” ili „objava:” i letva → rečenica za pločicu (pod jm)
+	mu       sync.Mutex             // jedan krug objave i primanja u isto vrijeme
+	jm       sync.Mutex             // čuva javljeno; stanje ga čita dok krug traje
+	javljeno map[string]bool        // što je jednom zapisano u dnevnik, da se ne ponavlja svaki krug
+	zapele   map[string]zapeliPaket // paket koji nije ugrađen ili objavljen jer bi nestala očitanja, po „primanje:” ili „objava:” i letvi (pod jm)
 	potakni  chan struct{}
 	nakon    func() // zove se nakon ugradnje primljenih paketa (pod jm); nil bez nje
 }
@@ -114,7 +115,7 @@ func (r *razmjenaArhive) naUgradnju(f func()) {
 func novaRazmjenaArhive(baza *sql.DB, rec *ledger.Recorder, sp *sadrzaj.Spremiste, srv *web.Server, p *peers.Service, arhivaPut, paketiDir string) *razmjenaArhive {
 	return &razmjenaArhive{baza: baza, rec: rec, sp: sp, ugradi: srv.UgradiPaket, zeli: p.ZeliSadrzaj,
 		preuzima: func() bool { return ulogecvora.Preuzima(p) }, arhivaPut: arhivaPut, paketiDir: paketiDir,
-		javljeno: map[string]bool{}, zapele: map[string]string{}, potakni: make(chan struct{}, 1)}
+		javljeno: map[string]bool{}, zapele: map[string]zapeliPaket{}, potakni: make(chan struct{}, 1)}
 }
 
 // kanalLetve je kanal sadržaja paketa: područje prve dionice uz letvu, a
@@ -188,7 +189,7 @@ func (r *razmjenaArhive) objaviPaket(ctx context.Context, p arhiva.UPaketu) (boo
 	if err := r.upisiUKazalo(ctx, p, b); err != nil {
 		return false, err
 	}
-	r.zapamtiZapelu("objava:"+p.Letva, "")
+	r.makniZapelu("objava:" + p.Letva)
 	return true, nil
 }
 
@@ -202,7 +203,7 @@ func (r *razmjenaArhive) neObjavljuje(ctx context.Context, p arhiva.UPaketu) (bo
 	}
 	if vec {
 		// paket koji nije objavljen više nije važan
-		r.zapamtiZapelu("objava:"+p.Letva, "")
+		r.makniZapelu("objava:" + p.Letva)
 		return true, nil
 	}
 	return r.jeJavljeno(kljucNeobjavljenog(p)), nil
@@ -230,10 +231,9 @@ func (r *razmjenaArhive) odnosiObjavljeno(ctx context.Context, p arhiva.UPaketu,
 	if !g.Ima() {
 		return false
 	}
-	r.javiJednom(kljucNeobjavljenog(p), "arhiva: paket letve %s (v%d) nije objavljen: u njemu nema %d očitanja %s koja je objavilo računalo %s. Dopuni stablo ovog računala.",
+	r.javiJednom(kljucNeobjavljenog(p), "arhiva: paket letve %s (v%d) nije objavljen: u njemu nema %d očitanja %s koja je objavilo računalo %s. Na ovom računalu treba dopuniti izvorne datoteke.",
 		p.Letva, p.Izdanje, g.Ocitanja, g.Razdoblje(models.Zagreb), izdao)
-	r.zapamtiZapelu("objava:"+p.Letva, fmt.Sprintf("Nije objavljeno: paket letve %s nema očitanja %s koja je objavilo računalo %s. Dopuni stablo ovog računala.",
-		p.Letva, g.Razdoblje(models.Zagreb), izdao))
+	r.zapamtiZapelu("objava:"+p.Letva, zapeliPaket{objava: true, letva: p.Letva, racunalo: izdao, razdoblje: g.Razdoblje(models.Zagreb)})
 	return true
 }
 
@@ -259,18 +259,74 @@ func (r *razmjenaArhive) tudiPaketUKazalu(ctx context.Context, letva string) (*a
 	return s, v.NodeID
 }
 
-// zapamtiZapelu upisuje rečenicu za pločicu pod ključem; prazna je briše
-func (r *razmjenaArhive) zapamtiZapelu(kljuc, recenica string) {
+// zapeliPaket je paket koji nije ugrađen ili objavljen jer bi nestala
+// očitanja. Letva i računalo su šifre; rečenicu s nazivima slaže pločica
+// (zapeleRijecima), jer dežurni šifre ne zna.
+type zapeliPaket struct {
+	objava    bool   // ovo računalo nije objavilo svoj paket; inače nije ugradilo tuđi
+	letva     string // šifra letve
+	racunalo  string // tko je izdao paket koji nije ugrađen, ili tko je objavio očitanja koja nedostaju
+	razdoblje string // razdoblje očitanja koja bi nestala, arhiva.Gubitak.Razdoblje
+}
+
+// recenica je zapeli paket riječima dežurnog, uz naziv letve i računala
+func (z zapeliPaket) recenica(letva, racunalo string) string {
+	if z.objava {
+		return fmt.Sprintf("Nije objavljeno: paket letve %s nema očitanja %s koja je objavilo računalo %s. "+
+			"Na ovom računalu treba dopuniti izvorne datoteke (javi administratoru). Na drugim računalima ostaju dosadašnja očitanja.",
+			letva, z.razdoblje, racunalo)
+	}
+	return fmt.Sprintf("Odbijeno: paket letve %s s računala %s nije ugrađen, jer bi nestala očitanja %s "+
+		"Na računalu %s treba dopuniti izvorne datoteke (javi administratoru). Ovdje ostaju dosadašnja očitanja.",
+		letva, racunalo, z.razdoblje, racunalo)
+}
+
+// zapamtiZapelu pamti zapeli paket pod ključem
+func (r *razmjenaArhive) zapamtiZapelu(kljuc string, z zapeliPaket) {
 	r.jm.Lock()
 	defer r.jm.Unlock()
-	if recenica == "" {
-		delete(r.zapele, kljuc)
-		return
-	}
 	if r.zapele == nil {
-		r.zapele = map[string]string{}
+		r.zapele = map[string]zapeliPaket{}
 	}
-	r.zapele[kljuc] = recenica
+	r.zapele[kljuc] = z
+}
+
+// makniZapelu briše zapeli paket pod ključem: paket je ugrađen ili
+// objavljen, ili više nije važan
+func (r *razmjenaArhive) makniZapelu(kljuc string) {
+	r.jm.Lock()
+	defer r.jm.Unlock()
+	delete(r.zapele, kljuc)
+}
+
+// zapeleRijecima su rečenice zapelih paketa za pločicu: letva nazivom iz
+// registra, računalo nazivom koji pločica inače koristi (cvorovi, po šifri
+// čvora). Bez naziva ostaje šifra.
+func (r *razmjenaArhive) zapeleRijecima(ctx context.Context, zapele []zapeliPaket, cvorovi map[string]string) []string {
+	var out []string
+	for _, z := range zapele {
+		out = append(out, z.recenica(r.nazivLetve(ctx, z.letva), cmp.Or(cvorovi[z.racunalo], z.racunalo)))
+	}
+	return out
+}
+
+// nazivLetve je naziv letve iz registra; bez njega šifra
+func (r *razmjenaArhive) nazivLetve(ctx context.Context, letva string) string {
+	var naziv string
+	if r.baza != nil {
+		_ = r.baza.QueryRowContext(ctx, `SELECT name FROM stations WHERE code = ?`, letva).Scan(&naziv) // bez retka ostaje šifra
+	}
+	return cmp.Or(naziv, letva)
+}
+
+// naziviCvorova su nazivi računala po šifri čvora, kako ih pločica piše
+// (cvorRazmjene)
+func naziviCvorova(ps []peers.PeerStatus) map[string]string {
+	n := map[string]string{}
+	for _, p := range ps {
+		n[p.NodeID] = cmp.Or(p.Name, p.NodeID)
+	}
+	return n
 }
 
 // vecUKazalu kaže drži li kazalo u knjizi već to izdanje ili novije.
@@ -423,16 +479,15 @@ func (r *razmjenaArhive) ugradiPaket(ro *sql.DB, imamo *arhiva.PrimljenoIzdanje,
 	if g.Ima() {
 		izdao := s.Manifest.Izdao
 		r.javiJednom(fmt.Sprintf("neuspjelo:%s|%d", p.Letva, p.Izdanje),
-			"arhiva: paket letve %s (v%d) s računala %s nije ugrađen, jer bi nestalo %d očitanja %s Računalo %s treba dopuniti stablo.",
+			"arhiva: paket letve %s (v%d) s računala %s nije ugrađen, jer bi nestalo %d očitanja %s Na računalu %s treba dopuniti izvorne datoteke; ovdje ostaju dosadašnja očitanja.",
 			p.Letva, p.Izdanje, izdao, g.Ocitanja, g.Razdoblje(models.Zagreb), izdao)
-		r.zapamtiZapelu("primanje:"+p.Letva, fmt.Sprintf("Odbijeno: paket letve %s s računala %s nije ugrađen, jer bi nestala očitanja %s Računalo %s treba dopuniti stablo.",
-			p.Letva, izdao, g.Razdoblje(models.Zagreb), izdao))
+		r.zapamtiZapelu("primanje:"+p.Letva, zapeliPaket{letva: p.Letva, racunalo: izdao, razdoblje: g.Razdoblje(models.Zagreb)})
 		return true, nil
 	}
 	if err := r.ugradi(s); err != nil {
 		return false, err
 	}
-	r.zapamtiZapelu("primanje:"+p.Letva, "")
+	r.makniZapelu("primanje:" + p.Letva)
 	return false, nil
 }
 
@@ -504,9 +559,9 @@ type stanjeArhive struct {
 	NePrati     int    // pretplata ih ne pokriva
 	Odbijeno    int    // nisu se dali ugraditi
 	Trenutno    string // posao koji upravo drži arhivu
-	// Zapele su rečenice za pločicu, po letvi: paket koji nije ugrađen ili
-	// objavljen jer bi nestala očitanja
-	Zapele []string
+	// Zapele su paketi koji nisu ugrađeni ili objavljeni jer bi nestala
+	// očitanja, poredani po letvi
+	Zapele []zapeliPaket
 }
 
 // kazaloZaStanje čita kazalo iz verzije; verzija bez letve nije kazalo.
@@ -579,10 +634,19 @@ func (r *razmjenaArhive) stanje(ctx context.Context) stanjeArhive {
 		}
 	}
 	st.Trenutno = arhiva.PosaoUTijeku(r.arhivaPut)
-	r.jm.Lock()
-	st.Zapele = slices.Sorted(maps.Values(r.zapele))
-	r.jm.Unlock()
+	st.Zapele = r.zapeleRedom()
 	return st
+}
+
+// zapeleRedom su zapeli paketi poredani po ključu, dakle po letvi
+func (r *razmjenaArhive) zapeleRedom() []zapeliPaket {
+	r.jm.Lock()
+	defer r.jm.Unlock()
+	var z []zapeliPaket
+	for _, k := range slices.Sorted(maps.Keys(r.zapele)) {
+		z = append(z, r.zapele[k])
+	}
+	return z
 }
 
 // zapelihNaPlocici je koliko zapelih letvi pločica navodi rečenicom
@@ -778,7 +842,7 @@ func stanjeRazmjene(ctx context.Context, p *peers.Service, rec *ledger.Recorder,
 	a := ra.stanje(ctx)
 	out.Arhiva = web.ArhivaRazmjene{UKazalu: a.UKazalu, Vlastitih: a.Vlastitih, Ugradjeno: a.Ugradjeno, Ceka: a.Ceka,
 		CekaBajtova: a.CekaBajtova, NePrati: a.NePrati, Odbijeno: a.Odbijeno, Trenutno: a.Trenutno}
-	out.Arhiva.Zapele, out.Arhiva.ZapeleJos = najviseZapelih(a.Zapele)
+	out.Arhiva.Zapele, out.Arhiva.ZapeleJos = najviseZapelih(ra.zapeleRijecima(ctx, a.Zapele, naziviCvorova(st.Peers)))
 	if sp != nil {
 		if s, err := sp.Stanje(ctx); err == nil {
 			out.SadrzajCeka, out.SadrzajBajtova = s.Zeljenih, s.ZeljenihBajtova

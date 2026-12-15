@@ -167,7 +167,9 @@ func TestRazdobljeGubitka(t *testing.T) {
 // Ured je primao pakete kućnog servera, a poslije je letvu sagradio iz svog
 // stabla: tada ono što ima nije više samo primljeno izdanje.
 func TestSagradenoNakonPrimanja(t *testing.T) {
-	db := arhivaSNizovima(t, nizProbe{"cop", "vodostaj", satni(0, 9)}, nizProbe{"spoj", "vodostaj", satni(0, 9)})
+	db := arhivaSNizovima(t, nizProbe{"cop", "vodostaj", satni(0, 9)}, nizProbe{"spoj", "vodostaj", satni(0, 9)},
+		nizProbe{"cop" + NastavakIspravljeno, "vodostaj", satni(0, 9)})
+	// evidencija iz programa prije stupca nastalo
 	if _, err := db.Exec(`INSERT INTO primljena_izdanja (letva, izdanje, otisak, izdao, primljeno)
 		VALUES ('vodograd', 3, 'abc', 'cvor-a', '2026-12-10T08:00:00Z')`); err != nil {
 		t.Fatal(err)
@@ -190,7 +192,10 @@ func TestSagradenoNakonPrimanja(t *testing.T) {
 	}
 	osvjezi("cop", "2026-12-09T20:00:00Z")
 	osvjezi("spoj", "2026-12-15T13:00:00Z")
-	provjeri(false, "niz iz paketa, spoj složen poslije")
+	osvjezi("cop"+NastavakIspravljeno, "2026-12-15T13:00:00Z")
+	provjeri(false, "niz iz paketa, spoj i ispravak složeni poslije")
+	osvjezi("cop", "2026-12-10T08:05:00Z")
+	provjeri(false, "sat izdavatelja pet minuta ispred sata primatelja")
 	osvjezi("cop", "2026-12-15T13:00:00Z")
 	provjeri(true, "niz sagrađen iz stabla nakon primanja")
 }
@@ -214,5 +219,69 @@ func TestGubitakUArhiviKojaSeNeDaProcitati(t *testing.T) {
 	}
 	if _, err := GubitakUArhivi(krivoVrijeme, paket); err == nil {
 		t.Error("vrijeme koje nije broj: nema greške")
+	}
+}
+
+// Ugrađeni niz nosi sat izdavatelja, a primanje sat primatelja. Kad je sat
+// izdavatelja ispred, netaknuta letva ne smije izgledati kao sagrađena ovdje,
+// inače paket istog izdavatelja ide strogo i zapne. Gradnja ovdje mora se
+// vidjeti i kad sat primatelja kasni za izdavateljevim.
+func TestSagradenoNakonPrimanjaUzRazliciteSatove(t *testing.T) {
+	s := paketSNizovima(t, nizProbe{"cop", "vodostaj", satni(0, 9)})
+	s.Manifest.Nastalo = time.Now().UTC().Add(time.Hour).Truncate(time.Second)
+	put := filepath.Join(t.TempDir(), "primatelj.db")
+	db, err := sql.Open("sqlite", put)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	if err := PripremiPraznu(db); err != nil {
+		t.Fatal(err)
+	}
+	if err := Ugradi(db, put, s); err != nil {
+		t.Fatal(err)
+	}
+	provjeri := func(ocekivano bool, sto string) {
+		t.Helper()
+		ovdje, err := SagradenoNakonPrimanja(db, "vodograd")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ovdje != ocekivano {
+			t.Errorf("%s: sagrađeno nakon primanja = %v", sto, ovdje)
+		}
+	}
+	provjeri(false, "netaknuta letva, sat izdavatelja sat vremena ispred")
+	// stariji program je poslije ugradio drugi paket, a stupce nastanka nije
+	// dirao: zapisani nastanak ne pripada tom paketu, pa se gleda trenutak
+	// primanja, koji je ovdje nakon nastanka
+	if _, err := db.Exec(`UPDATE primljena_izdanja SET otisak = 'drugi', nastalo = '2026-01-01T00:00:00Z', primljeno = ?`,
+		time.Now().UTC().Add(2*time.Hour).Format(time.RFC3339)); err != nil {
+		t.Fatal(err)
+	}
+	provjeri(false, "nastanak tuđeg paketa nakon povratka na stariji program")
+	if _, err := db.Exec(`UPDATE primljena_izdanja SET nastalo_otisak = otisak`); err != nil {
+		t.Fatal(err)
+	}
+	provjeri(true, "nastanak pripada paketu, a niz nije iz njega")
+	if _, err := db.Exec(`UPDATE primljena_izdanja SET otisak = ?, nastalo = ?, nastalo_otisak = ?`,
+		s.Manifest.Otisak, s.Manifest.Nastalo.UTC().Format(time.RFC3339), s.Manifest.Otisak); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE nizovi SET osvjezeno = ? WHERE izvor = 'cop'`,
+		time.Now().UTC().Add(time.Minute).Format(time.RFC3339)); err != nil {
+		t.Fatal(err)
+	}
+	provjeri(true, "gradnja ovdje, sat primatelja kasni")
+}
+
+// Ispravljeni niz je izračunat prema ručnim očitanjima, a izmjereno ostaje u
+// izvornom nizu: kraći ispravak u paketu nije gubitak.
+func TestIspravljeniNizNijeGubitak(t *testing.T) {
+	ispravljeno := "cop" + NastavakIspravljeno
+	ovdje := []nizProbe{{"cop", "vodostaj", satni(0, 9)}, {ispravljeno, "vodostaj", satni(0, 9)}}
+	if g := gubitakUArhivi(t, ovdje, nizProbe{"cop", "vodostaj", satni(0, 9)},
+		nizProbe{ispravljeno, "vodostaj", satni(0, 2)}); g.Ima() {
+		t.Errorf("kraći ispravak javljen kao gubitak %+v", g)
 	}
 }

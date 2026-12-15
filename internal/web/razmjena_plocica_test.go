@@ -45,8 +45,9 @@ func TestPlocicaRazmjene(t *testing.T) {
 		{"paket zapeo", RazmjenaStanje{UMrezi: true,
 			Cvorovi: []CvorRazmjene{{Naziv: "laptop", Dostupnost: "online", Zadnja: &malo}},
 			Arhiva: ArhivaRazmjene{UKazalu: 40, Ugradjeno: 39, Odbijeno: 1, ZapeleJos: 2,
-				Zapele: []string{"Odbijeno: paket letve vodograd s računala kucni nije ugrađen, jer bi nestala očitanja za 15. 12. 2026. Računalo kucni treba dopuniti stablo."}}},
-			[]string{"Odbijeno: paket letve vodograd s računala kucni nije ugrađen", "Ima ih još 2, vidi dnevnik."}},
+				Zapele: []string{"Odbijeno: paket letve Vodograd most s računala Kućni server nije ugrađen, jer bi nestala očitanja za 15. 12. 2026. " +
+					"Na računalu Kućni server treba dopuniti izvorne datoteke (javi administratoru). Ovdje ostaju dosadašnja očitanja."}}},
+			[]string{"Odbijeno: paket letve Vodograd most s računala Kućni server nije ugrađen", "Ovdje ostaju dosadašnja očitanja.", "Ima ih još 2, vidi dnevnik."}},
 	} {
 		if slucaj.ime == "stariji program" && slucaj.st.Sredeno() {
 			t.Error("čvor na drugom izdanju ne smije dati „sve je usklađeno”")
