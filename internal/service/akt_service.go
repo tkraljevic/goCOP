@@ -44,7 +44,10 @@ type AktService struct {
 	episodes    *EpisodeService
 	cvor        string
 	kljuc       ed25519.PrivateKey // ključ čvora kojim se ovjera potpisuje
-	posta       posta.Postavke     // poslužitelj e-pošte za slanje akata
+	// vode su registar voda: iz njega akt piše vodu letve (vodaAkta); nil je
+	// voda kako je upisana uz letvu
+	vode  *repository.WatercourseRepository
+	posta posta.Postavke // poslužitelj e-pošte za slanje akata
 	// aktivna vraća otvoren dnevnik COP-a sektora: bez njega je obrana
 	// preventivna i akti se ne sastavljaju ni ne ovjeravaju; objavi upisuje
 	// ovjeren akt u dnevnike. Bez oboje (u testu) pravilo ne vrijedi.
@@ -115,6 +118,9 @@ func (s *AktService) trebaAktivnu(ctx context.Context, a *models.Akt) (*models.J
 // SetKljuc daje servisu ključ čvora; bez njega se ovjera ne potpisuje
 func (s *AktService) SetKljuc(k ed25519.PrivateKey) { s.kljuc = k }
 
+// SetVode daje servisu registar voda, iz kojeg akt piše vodu letve
+func (s *AktService) SetVode(v *repository.WatercourseRepository) { s.vode = v }
+
 // Stanja elektroničkog potpisa akta
 const (
 	PotpisVrijedi   = "VRIJEDI"
@@ -156,6 +162,10 @@ type ZahtjevAkta struct {
 	Prognoza  string // prazno = po izmjerenom vodostaju
 	Napomena  string
 	Dionice   []string // prazno = sve za koje je vodomjer mjerodavan u području
+	// Dijelovi su označeni dijelovi po dionici (brojevi dijelova). nil znači
+	// da obrazac dijelove nije nudio, pa se uzimaju zadani (DijeloviDionice);
+	// inače dionica s više dijelova bez ijednog označenog je greška unosa.
+	Dijelovi map[string][]int
 	// Podrucje je branjeno područje akta; 0 = jedino područje dionica.
 	// Akt se nikad ne izdaje za više područja (Odluke (9. 11. 2026.)).
 	Podrucje int
@@ -205,7 +215,7 @@ func (s *AktService) Pripremi(ctx context.Context, perms *models.UserPermissions
 	}
 	a := &models.Akt{
 		Radnja: z.Radnja, Stupanj: z.Stupanj, StationID: st.ID.String(), StationName: st.Name,
-		Watercourse: nazivVode(st.Watercourse), Prognoza: strings.TrimSpace(z.Prognoza), Napomena: strings.TrimSpace(z.Napomena),
+		Watercourse: s.vodaAkta(ctx, st), Prognoza: strings.TrimSpace(z.Prognoza), Napomena: strings.TrimSpace(z.Napomena),
 		Vrijedi: z.Vrijedi, Status: models.AktNacrt, Led: z.Led,
 		IzradioID: u.ID.String(), Izradio: u.FullName, IzradenoAt: time.Now(),
 	}
@@ -213,7 +223,7 @@ func (s *AktService) Pripremi(ctx context.Context, perms *models.UserPermissions
 		a.Vrijedi = time.Now().Truncate(time.Minute)
 	}
 
-	if err := s.dosegAkta(ctx, a, st, z.Dionice, z.Podrucje); err != nil {
+	if err := s.dosegAkta(ctx, a, st, z); err != nil {
 		return nil, err
 	}
 	if !s.smijeSastaviti(perms, a) {
@@ -304,18 +314,23 @@ func tendencijaPrema(cm int, prije []models.Reading) string {
 	return models.TendencijaStagnacija
 }
 
-// dosegAkta upisuje u akt njegove dionice (dioniceAkta), sektor i područje.
+// dosegAkta upisuje u akt njegove dionice (dioniceAkta) s opisom po
+// označenim dijelovima (opisDionice), sektor i područje.
 // Sve dionice akta su iz jednog branjenog područja (jednoPodrucje).
-func (s *AktService) dosegAkta(ctx context.Context, a *models.Akt, st *models.Station, zadane []string, podrucje int) error {
-	dionice, err := s.dioniceAkta(ctx, st, zadane)
+func (s *AktService) dosegAkta(ctx context.Context, a *models.Akt, st *models.Station, z ZahtjevAkta) error {
+	dionice, err := s.dioniceAkta(ctx, st, z.Dionice)
 	if err != nil {
 		return err
 	}
-	if dionice, err = jednoPodrucje(dionice, podrucje, len(zadane) > 0, st.Name); err != nil {
+	if dionice, err = jednoPodrucje(dionice, z.Podrucje, len(z.Dionice) > 0, st.Name); err != nil {
 		return err
 	}
 	for _, sec := range dionice {
-		a.Dionice = append(a.Dionice, models.AktDionica{Code: sec.Code, Opis: strings.TrimSpace(sec.Description)})
+		opis, err := s.opisDionice(ctx, st, sec, z.Dijelovi[sec.Code], z.Dijelovi != nil)
+		if err != nil {
+			return err
+		}
+		a.Dionice = append(a.Dionice, models.AktDionica{Code: sec.Code, Opis: opis})
 	}
 	a.Sektor, a.AreaID = dionice[0].SectorID, dionice[0].AreaID
 	return nil
@@ -603,7 +618,20 @@ func (s *AktService) UrediTekst(ctx context.Context, perms *models.UserPermissio
 	return a, nil
 }
 
-// nazivVode je voda kako stoji u rečenici akta: "r. Dunav"
+// vodaAkta je voda letve kako stoji u rečenici akta: iz registra voda kad
+// je letva vezana na vodu („p. Karašica”), inače kako je upisana uz letvu
+func (s *AktService) vodaAkta(ctx context.Context, st *models.Station) string {
+	if s.vode != nil && st.WatercourseCode != "" {
+		if w, err := s.vode.GetWatercourse(ctx, st.WatercourseCode); err == nil && w != nil {
+			if n := w.KratkiNaziv(); n != "" {
+				return n
+			}
+		}
+	}
+	return nazivVode(st.Watercourse)
+}
+
+// nazivVode je voda upisana uz letvu kako stoji u rečenici akta: "r. Dunav"
 func nazivVode(v string) string {
 	v = strings.TrimSpace(v)
 	if v == "" {
