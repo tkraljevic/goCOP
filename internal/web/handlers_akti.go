@@ -105,9 +105,11 @@ type AktiPageData struct {
 	SukobNaPopisu string
 
 	// obrazac
-	Station    *models.Station
-	Stanice    []models.Station
-	Dionice    []models.Section
+	Station *models.Station
+	Stanice []models.Station
+	Dionice []models.Section
+	// Dijelovi su dijelovi dionica letve s retkom za akt, po šifri dionice
+	Dijelovi   map[string][]service.DioAkta
 	Zadnje     *models.Reading
 	Ocitanja   []models.Reading // za izbor očitanja na koje se akt poziva
 	ZaPrekid   []models.Akt     // ovjereni akti o uspostavi po vodomjeru, za prekid
@@ -337,6 +339,10 @@ func (h *AktiHandler) letvaObrasca(ctx context.Context, id string, data *AktiPag
 	if s == nil {
 		return
 	}
+	data.Dijelovi = map[string][]service.DioAkta{}
+	for _, sec := range data.Dionice {
+		data.Dijelovi[sec.Code] = s.DijeloviDionice(ctx, st, sec)
+	}
 	if zadnja, err := s.ZadnjeOcitanje(ctx, st.ID.String()); err == nil {
 		data.Zadnje = zadnja
 	}
@@ -506,6 +512,7 @@ type UnosObrasca struct {
 	Zadrzan      bool
 	Podrucje     int
 	Dionice      []string
+	Dijelovi     []string // označeni dijelovi kao „B.16.1/2”
 	OcitanjeID   string
 	RucniCm      string // rukom upisan vodostaj i vrijeme (datetime-local)
 	RucnoKad     string
@@ -525,7 +532,7 @@ func unosObrasca(q url.Values) UnosObrasca {
 	if q.Get("potvrdi") != "vrijedi" {
 		return u
 	}
-	u.Zadrzan, u.Dionice, u.OcitanjeID = true, q["dionica"], q.Get("ocitanje_id")
+	u.Zadrzan, u.Dionice, u.Dijelovi, u.OcitanjeID = true, q["dionica"], q["dio"], q.Get("ocitanje_id")
 	u.Tendencija, u.RucniCm, u.RucnoKad = q.Get("tendencija"), q.Get("vodostaj_rucno"), q.Get("vodostaj_kad")
 	return u
 }
@@ -533,6 +540,45 @@ func unosObrasca(q url.Values) UnosObrasca {
 // ImaDionicu javlja je li dionica označena; bez zadržanog unosa jesu sve
 func (u UnosObrasca) ImaDionicu(kod string) bool {
 	return !u.Zadrzan || slices.Contains(u.Dionice, kod)
+}
+
+// ImaDio javlja je li dio dionice označen; bez zadržanog unosa označeni su
+// zadani dijelovi
+func (u UnosObrasca) ImaDio(kod string, d service.DioAkta) bool {
+	if !u.Zadrzan {
+		return d.Zadan
+	}
+	return slices.Contains(u.Dijelovi, kod+"/"+strconv.Itoa(d.Seq))
+}
+
+// ImaVisestrukih javlja nudi li obrazac kvačice dijelova: dionica letve ima
+// više od jednog dijela
+func (d AktiPageData) ImaVisestrukih() bool {
+	for _, x := range d.Dijelovi {
+		if len(x) > 1 {
+			return true
+		}
+	}
+	return false
+}
+
+// dijeloviIzObrasca su označeni dijelovi po dionici. Kad obrazac kvačice
+// dijelova nije nudio, nil: tada se uzimaju zadani dijelovi.
+func dijeloviIzObrasca(f url.Values) map[string][]int {
+	if f.Get("dijelovi") != "1" {
+		return nil
+	}
+	out := map[string][]int{}
+	for _, v := range f["dio"] {
+		i := strings.LastIndex(v, "/")
+		if i <= 0 {
+			continue
+		}
+		if n, err := strconv.Atoi(v[i+1:]); err == nil {
+			out[v[:i]] = append(out[v[:i]], n)
+		}
+	}
+	return out
 }
 
 // Ocitanje javlja je li očitanje odabrano; bez zadržanog izbora odabrano je
@@ -570,7 +616,7 @@ func natragNaObrazac(natrag string, r *http.Request, err error) string {
 	if !errors.As(err, &p) {
 		return natrag
 	}
-	q := url.Values{"vrijedi": {r.FormValue("vrijedi")}, "potvrdi": {"vrijedi"}, "dionica": r.Form["dionica"]}
+	q := url.Values{"vrijedi": {r.FormValue("vrijedi")}, "potvrdi": {"vrijedi"}, "dionica": r.Form["dionica"], "dio": r.Form["dio"]}
 	for _, k := range []string{"podrucje", "ocitanje_id", "vodostaj_rucno", "vodostaj_kad", "tendencija", "prekida_akt_id", "prognoza", "napomena", "led"} {
 		q.Set(k, r.FormValue(k))
 	}
@@ -638,7 +684,7 @@ func (h *AktiHandler) HandleCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	z := service.ZahtjevAkta{
 		StationID: r.FormValue("station_id"), Radnja: r.FormValue("radnja"), Stupanj: models.DefensePhase(r.FormValue("stupanj")),
-		Prognoza: r.FormValue("prognoza"), Napomena: r.FormValue("napomena"), Dionice: r.Form["dionica"],
+		Prognoza: r.FormValue("prognoza"), Napomena: r.FormValue("napomena"), Dionice: r.Form["dionica"], Dijelovi: dijeloviIzObrasca(r.Form),
 		OcitanjeID: r.FormValue("ocitanje_id"), Tendencija: r.FormValue("tendencija"), PrekidaAktID: r.FormValue("prekida_akt_id"),
 		PotvrdaVrijedi: r.FormValue("potvrda_vrijedi") == "1", Led: r.FormValue("led") == "1",
 	}

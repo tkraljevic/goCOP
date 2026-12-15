@@ -86,21 +86,7 @@ func pdfAkta(a *models.Akt, t models.OrgTerms, u UstrojAkta, nacin int, otisci m
 	d.Y -= 10
 	d.OdlomakU(stupac, sirina, podrucje, 9.5, false, pdfw.Lijevo)
 	d.Razmak(4)
-	natpis := "na dionicama:"
-	if len(a.Dionice) == 1 {
-		natpis = "na dionici:"
-	}
-	for i, dn := range a.Dionice {
-		d.Osiguraj(24)
-		d.Y += 10
-		if i == 0 {
-			d.TekstDesno(stupac-6, d.Y, 9.5, false, natpis)
-		}
-		d.Tekst(stupac, d.Y, 9.5, true, dn.Code)
-		d.Y -= 10
-		d.OdlomakU(stupac+48, sirina-48, dn.Opis, 9.5, false, pdfw.Lijevo)
-		d.Razmak(2)
-	}
+	pisiDioniceAkta(d, a.Dionice, stupac, sirina)
 	d.Razmak(4)
 	d.Osiguraj(16)
 	d.Y += 11
@@ -217,6 +203,38 @@ func pdfAkta(a *models.Akt, t models.OrgTerms, u UstrojAkta, nacin int, otisci m
 // blok centra obrane od poplava, kao na dosadašnjim aktima
 // zaglavlje crta memorandum; e-pošta centra ide samo na akte, dokumenti
 // vodočuvara je ne nose
+// pisiDioniceAkta piše dionice akta: šifru jednom, a do nje opis ili
+// dijelove dionice, svaki u svom retku. Crtica visi, a nastavak dugog
+// retka počinje ispod teksta, ne ispod crtice.
+func pisiDioniceAkta(d *pdfw.Doc, dionice []models.AktDionica, stupac, sirina float64) {
+	natpis := "na dionicama:"
+	if len(dionice) == 1 {
+		natpis = "na dionici:"
+	}
+	for i, dn := range dionice {
+		d.Osiguraj(24)
+		d.Y += 10
+		if i == 0 {
+			d.TekstDesno(stupac-6, d.Y, 9.5, false, natpis)
+		}
+		d.Tekst(stupac, d.Y, 9.5, true, dn.Code)
+		d.Y -= 10
+		retci := dn.RetciSCrticom()
+		if retci == nil {
+			d.OdlomakU(stupac+48, sirina-48, dn.Opis, 9.5, false, pdfw.Lijevo)
+		}
+		for j, redak := range retci {
+			if j > 0 {
+				d.Osiguraj(12)
+			}
+			d.Tekst(stupac+48, d.Y+10, 9.5, false, "–")
+			d.OdlomakU(stupac+58, sirina-58, redak, 9.5, false, pdfw.Lijevo)
+			d.Razmak(1)
+		}
+		d.Razmak(2)
+	}
+}
+
 func zaglavlje(d *pdfw.Doc, t models.OrgTerms, sek *models.Sector, sEpostom bool) {
 	crtajMemorandum(d, t, memorandumSektora(sek), sEpostom)
 }

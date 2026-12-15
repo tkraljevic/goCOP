@@ -7,7 +7,7 @@
   <p class="akt-sredina">o {{$a.RadnjaLabel}}<br><strong>{{$a.Predmet}}</strong></p>
   <p class="akt-sredina">na branjenom području {{$a.AreaID}}{{with .Podrucje}}: {{.Name}}{{end}}</p>
   <p class="akt-sredina">{{if eq (len $a.Dionice) 1}}na dionici:{{else}}na dionicama:{{end}}</p>
-  <dl class="akt-dionice">{{range $a.Dionice}}<dt class="mono">{{.Code}}</dt><dd>{{.Opis}}</dd>{{end}}</dl>
+  <dl class="akt-dionice">{{range $a.Dionice}}<dt class="mono">{{.Code}}</dt><dd>{{with .RetciSCrticom}}<ul class="akt-dijelovi-retci">{{range .}}<li>{{.}}</li>{{end}}</ul>{{else}}{{.Opis}}{{end}}</dd>{{end}}</dl>
   <p class="akt-sredina">dana:<br><strong>{{formatDate (localTime $a.Vrijedi)}}</strong></p>
   {{if $a.IzvanSnage}}<p><strong>{{$a.IzvanSnage}}</strong>{{with $a.PrekidaAktID}} <a href="/akti/{{.}}" class="reg-card-sub">otvori akt</a>{{end}}</p>{{end}}
   <p>{{$a.TekstZavrsni}}</p>
