@@ -4,6 +4,56 @@ Verzije prate [shemu iz administratorskih uputa](docs/INSTALACIJA.md#8-verzije):
 `0.y.x` od `0.1.0` (`v0.1.0-beta`), stabilno `z.y.x` od `1.0.0` (`v1.0.0`).
 Alfa traje dok se ne zaokruže funkcionalnosti koje program treba imati.
 
+## 0.0.88-alfa — 15. 12. 2026.
+
+Akti za dionicu s više dijelova sad kažu na kojem je dijelu problem.
+Registar voda više ne mijenja kategoriju vode pri spremanju, a prognoza
+u srednjak dana ne uzima sate kad mjerni uređaj ne radi. Paket arhive
+s drugog računala više ne briše primljena očitanja. Baza programa se ne
+mijenja, a arhiva vodostaja sama dobiva dva stupca pri prvom otvaranju.
+Razmjena s 0.0.87-alfa ide kao i dosad. Prvo se nadograđuje računalo
+koje izdaje prognozu.
+
+- **Akt po dijelovima dionice.** Obavijest i rješenje za dionicu s više
+  dijelova nabrajaju odabrane dijelove, svaki u svom retku: obala, voda,
+  km i opseg. Obrazac uz takvu dionicu nudi kvačice za dijelove, a
+  unaprijed su označeni dijelovi kojima je letva akta mjerodavna. Akt se
+  i dalje proglašava za cijelu dionicu. Ovjereni akti se ne mijenjaju.
+- **Voda u aktu.** Uvod akta i e-pošta pišu vodu kako je upisana u
+  registru voda, s kraticom vrste: „p. Karašica”, a ne „r. Karašica”.
+- **Registar voda.** Spremanje izmjene vode više ne mijenja kategoriju:
+  kanal I. reda ostaje kanal, a ne postaje „voda I. reda”. Vode kojima se
+  kategorija tako već promijenila ovo izdanje ne ispravlja samo. Stranica
+  vode pokazuje i letve kojima je na letvi upisan drugi naziv vode, npr.
+  nakon preimenovanja. Pod „Štićene dionice” svaka dionica ima cijeli
+  raspon s vrstom stacionaže, npr. „kkm 0+000 – 40+976”. Ušće piše
+  „→ Drava”, a letva bez pragova u cm na pregledu nosi „bez pragova”.
+  Nova voda sprema se bez greške.
+- **Prognoza: kvar mjernog uređaja.** Letve kojima dnevni dio daju
+  susjedi više ne uzimaju u srednjak dana sate u kojima je mjerni uređaj
+  u kvaru, ni kad kvar susjedna letva ne potvrđuje. „Sada” u satu
+  izdanja pokazuje mjerenje, osim kad je ono iz kvara.
+- **Druga obala.** Kad mjerenje Esztergoma zakasni, prognoza uzima
+  Štúrovo s druge obale, kao što Komárom uzima Komárno. Na stranici
+  Model prognoze letva s parom ima redak „Druga obala” s razlikom
+  između letava.
+- **Provjera dionica.** Letve na potocima i kanalima (pkm, kkm, bkm) sad
+  se provjeravaju. Kad se letva ne može provjeriti, piše točno što fali.
+- **Pomoćnik (MCP) i Letvica.** Letva daje višegodišnji srednji protok za
+  mjesec i za godinu. Pretraga propisa gleda i naslove glava, a obveze,
+  dužnosti i zadaće uzima kao isto. Događanja se čitaju do kraja.
+  Napomena kad nijedna letva nije na samoj vodi sad je jasnija.
+- **Arhiva: paket bez gubitka.** Kad uloge prijeđu na računalo sa
+  zastarjelom arhivom, njegov paket letve mogao je primateljima obrisati
+  razdoblje koje je prethodno računalo već objavilo. Sad se paket prije
+  ugradnje usporedi s arhivom. Ako bi nestalo više od dva očitanja
+  zaredom, paket se ne ugrađuje, a pločica razmjene piše „Odbijeno” s
+  letvom, računalom i danima. Na računalu koje je izdalo takav paket
+  treba dopuniti izvorne datoteke. Izdavatelj sam ne objavi paket koji bi
+  smanjio niz („Nije objavljeno”).
+- **Razmjena.** Pokvaren podatak o karti s drugog računala više ne
+  prekida razmjenu.
+
 ## 0.0.87-alfa — 14. 12. 2026.
 
 Brzo izdanje zbog Dalja. Kad mjerni uređaj na Dalju ne javlja, prognoza
