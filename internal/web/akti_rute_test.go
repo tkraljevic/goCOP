@@ -62,6 +62,7 @@ func TestAktOdVodomjeraDoOvjereKrozRute(t *testing.T) {
 	stations := service.NewStationService(stationRepo, sections, service.NewSSEBroker())
 	_, kljuc, _ := ed25519.GenerateKey(nil)
 	akti.SetKljuc(kljuc)
+	akti.SetVode(repository.NewWatercourseRepository(baza, rec))
 	// aktivna obrana = otvoren dnevnik COP-a; ovjeren akt ide u dnevnike
 	journalRepo := repository.NewJournalRepository(baza, rec)
 	js := service.NewJournalService(journalRepo, stationRepo, readingRepo)
@@ -200,6 +201,7 @@ func TestAktOdVodomjeraDoOvjereKrozRute(t *testing.T) {
 		`data-stupanj="IZVANREDNA"><span class="akt-bez-skripte">Izvanredna obrana: </span>Rukovoditelj obrane od poplava Sektora B ili viši. Rukovoditelj branjenog područja izvanrednu obranu ne ovjerava.</p>`)
 	promjenaLetve(t, stationRepo, baza, st, zovi, mora)
 	dvaPodrucja(t, stationRepo, baza, st, zovi, mora)
+	dijeloviDionice(t, stationRepo, aktiRepo, baza, zovi, mora)
 	mora(zovi(http.MethodGet, "/akti/spranca?sektor=B", nil), "špranca", "Pravna osnova", "XXIII", "N.N. br. 84/10", "Vrati zadano",
 		"Uvod akta", "Članak za redovnu obranu", "Članak za izvanredno stanje", `href="/akti/spranca?sektor=B" aria-pressed="true"`)
 
