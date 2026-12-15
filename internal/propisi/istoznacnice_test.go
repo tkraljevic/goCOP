@@ -2,6 +2,7 @@ package propisi
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -96,5 +97,21 @@ func TestSviKorijeniCijelaRijec(t *testing.T) {
 	}
 	if !ImaSveKorijene(Svedi("vodočuvari"), []string{"vodocuvar"}) {
 		t.Error("korijen bez oznake mora biti početak riječi")
+	}
+}
+
+// Prozor blizine ne reže riječ: „pravovremeno” odmah iza granice od 80
+// znakova nije cijela riječ „pravo”
+func TestKrajBlizineNeRezeRijec(t *testing.T) {
+	sv := []rune(Svedi("obveza " + strings.Repeat("a", 67) + " pravovremeno"))
+	if sviUnutar(sv, []string{"obvez", "pravo$"}, 0, blizina) != true {
+		t.Fatal("primjer ne reže riječ na granici")
+	}
+	kraj := krajBlizine(sv, 0)
+	if kraj != len(sv) || sviUnutar(sv, []string{"obvez", "pravo$"}, 0, kraj) {
+		t.Errorf("kraj %d od %d", kraj, len(sv))
+	}
+	if k := krajBlizine([]rune("ab\ncd"), 0); k != 2 {
+		t.Errorf("preko retka: %d", k)
 	}
 }
