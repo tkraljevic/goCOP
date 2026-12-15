@@ -15,7 +15,7 @@
 <div class="page-header list-glava">
   <div>
     <h1 class="page-title" data-naziv-stranice>{{$w.OfficialName}}</h1>
-    <p class="page-desc">{{if $w.Kind}}{{$w.Kind}} · {{end}}{{$w.CategoryLabel}}{{with $w.FlowsInto}} · ulijeva se u {{.}}{{end}}</p>
+    <p class="page-desc">{{if $w.Kind}}{{$w.Kind}} · {{end}}{{$w.CategoryLabel}}{{with $w.FlowsInto}} · → {{.}}{{end}}</p>
   </div>
   {{if .Permissions.IsGlobalAdmin}}
   <div class="page-actions">
@@ -122,7 +122,7 @@
 <section class="list-kartica dio-veze">
   <h2>Štićene dionice <span class="dio-broj">{{len .Sections}}</span></h2>
   {{range .Sections}}
-  <a class="redak" href="/sections/{{.Code}}">{{icon "file-text"}}<span class="redak-tekst"><span class="redak-glavno">{{.Code}}{{if .Bank}} · {{bankLabel .Bank}}{{end}}</span><span class="redak-sporedno">{{.SectorName}}{{if .AreaName}} · {{.AreaName}}{{end}}{{if .RkmFrom}} · rkm {{brojHRd .RkmFrom 3}}{{if .RkmTo}} – {{brojHRd .RkmTo 3}}{{end}}{{end}}</span></span>{{icon "chevron-right"}}</a>
+  <a class="redak" href="/sections/{{.Code}}">{{icon "file-text"}}<span class="redak-tekst"><span class="redak-glavno">{{.Code}}{{if .Bank}} · {{bankLabel .Bank}}{{end}}</span><span class="redak-sporedno">{{.SectorName}}{{if .AreaName}} · {{.AreaName}}{{end}}{{with .RasponiNaVodi $w.Code}} · {{.}}{{end}}</span></span>{{icon "chevron-right"}}</a>
   {{else}}
   <p class="form-help mb-0">Nijedna dionica nije vezana na ovu vodu.</p>
   {{end}}

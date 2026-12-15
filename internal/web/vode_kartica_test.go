@@ -19,13 +19,15 @@ func TestKarticaVodotokaPoCrtezu(t *testing.T) {
 		CurrentUser: &models.User{FullName: "P"}, Permissions: &models.UserPermissions{IsGlobalAdmin: true}, CanEdit: true,
 		Water: models.Watercourse{Code: "potok-proba", Name: "Proba", OfficialName: "potok Proba", Kind: "potok",
 			FlowsInto: "Dunav", Notes: "Tok iz OpenStreetMapa."},
-		Sections:     []models.Section{{Code: "B.16.2", SectorName: "Sektor B"}},
+		Sections: []models.Section{{Code: "B.16.2", SectorName: "Sektor B", WatercourseCode: "potok-proba", Parts: []models.SectionPart{
+			{Seq: 1, WatercourseCode: "potok-proba", StationingKind: "kkm", KmFrom: km(0), KmTo: km(18.142)},
+			{Seq: 2, WatercourseCode: "potok-proba", StationingKind: "kkm", KmFrom: km(18.142), KmTo: km(40.976)}}}},
 		Stations:     []models.Station{popovac},
 		DodatneLetve: []models.Station{batina},
 	}
 	html := iscrtaj(t, "watercourse_detail.html", d)
 	for _, want := range []string{
-		`class="povratna-poveznica">← Vodotoci`, `data-naziv-stranice>potok Proba</h1>`, "potok · ", "ulijeva se u Dunav",
+		`class="povratna-poveznica">← Vodotoci`, `data-naziv-stranice>potok Proba</h1>`, "potok · ", "· → Dunav</p>", "Sektor B · kkm 0&#43;000 – 40&#43;976</span>",
 		"<h2>Podaci</h2>", "<h2>Napomena</h2>", `href="/watercourses/potok-proba/edit"`,
 		`href="/sections/B.16.2"`, `href="/stations/` + popovac.ID.String() + `"`, `href="/stations/` + batina.ID.String() + `"`,
 		"na drugoj vodi: Dunav", "dodatna letva vodotoka", "/karta#uredi=vodotok:potok-proba",
