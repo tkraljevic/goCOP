@@ -2,8 +2,8 @@ package hydro
 
 import "testing"
 
-// Km uz vodu čita rkm, pkm, bkm i kkm s vrstom; nkm i stacionaža bez km
-// nisu km uz vodu. Vrsta km vode ide po vrsti vode iz registra.
+// Km uz vodu čita rkm, pkm, bkm i kkm s vrstom; nkm, oznaka unutar druge
+// riječi („xpkm”) i stacionaža bez km nisu km uz vodu. Vrsta km vode ide po vrsti vode iz registra.
 func TestKmUzVodu(t *testing.T) {
 	for _, c := range []struct {
 		stac  string
@@ -16,6 +16,7 @@ func TestKmUzVodu(t *testing.T) {
 		{"bkm 3", 3, "bkm", true},
 		{"kkm 1+650", 1.65, "kkm", true},
 		{"nkm 19,55", 0, "", false},
+		{"xpkm 5", 0, "", false},
 		{"kod mosta", 0, "", false},
 	} {
 		km, vrsta, ok := KmUzVodu(c.stac)

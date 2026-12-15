@@ -430,7 +430,8 @@ func TestCheckSectionsDvijeLetve(t *testing.T) {
 
 // Letve na potoku stoje na pkm i provjeravaju se kad na potoku ima
 // ucrtanih km: dobra letva nema nalaza, a letva 600 m dalje od upisanog km
-// ima. pkm na rijeci, potok bez km i letva bez stacionaže kažu što fali.
+// ima. Letva na rkm provjerava se i na potoku. pkm na rijeci, potok bez km
+// i letva bez stacionaže kažu što fali.
 func TestCheckSectionsLetvaNaPotoku(t *testing.T) {
 	iz, _ := okolinaProvjereDionica()
 	potok := `{"type":"FeatureCollection","features":[{"type":"Feature","properties":{},` +
@@ -447,7 +448,7 @@ func TestCheckSectionsLetvaNaPotoku(t *testing.T) {
 	}
 	letve := []models.Station{letva("Lipa gornja", "p-potok", "pkm 15,00", 15), letva("Lipa donja", "p-potok", "pkm 5,6", 5),
 		letva("Ravna na pkm", "p-ravna", "pkm 8,00", 8), letva("Jarak", "p-jarak", "kkm 3+000", 3),
-		letva("Bez stacionaže", "p-potok", "", 12)}
+		letva("Bez stacionaže", "p-potok", "", 12), letva("Lipa na rkm", "p-potok", "rkm 10,0", 10)}
 	var ids []string
 	for _, l := range letve {
 		ids = append(ids, l.ID.String())
@@ -466,7 +467,8 @@ func TestCheckSectionsLetvaNaPotoku(t *testing.T) {
 			t.Errorf("neprovjereno %q bez letve %s: %v", r, letva, razlozi)
 		}
 	}
-	if len(razlozi) != 3 || out.Checked.Stations != 5 {
+	// letva na rkm uz potok s pkm točkama provjerava se kao i na rijeci
+	if len(razlozi) != 3 || out.Checked.Stations != 6 {
 		t.Errorf("neprovjereno %v, letava %d", razlozi, out.Checked.Stations)
 	}
 	var km []string
@@ -477,5 +479,30 @@ func TestCheckSectionsLetvaNaPotoku(t *testing.T) {
 	}
 	if len(km) != 1 || !strings.Contains(km[0], "Lipa donja: letva je na karti na pkm 5+000, a upisana je na pkm 5+600 (razlika 600 m)") {
 		t.Errorf("nalazi km letava: %v", km)
+	}
+}
+
+// Letve na pkm ulaze u medijan pomaka vode kao letve na rkm: tri letve
+// potoka 2 km uzvodnije od upisa daju jedan nalaz za potok
+func TestCheckSectionsKalibracijaPotoka(t *testing.T) {
+	iz, _ := okolinaProvjereDionica()
+	potok := `{"type":"FeatureCollection","features":[{"type":"Feature","properties":{},` +
+		`"geometry":{"type":"LineString","coordinates":[[17.9,45],[18.4,45]]}},` +
+		tockaRkm(18, 20, "kalibrirano") + `,` + tockaRkm(18.3, 0, "kalibrirano") + `]}`
+	iz.Vode = vodeProvjere{vode: []models.Watercourse{{Code: "p-potok", Name: "Potok Lipa", Kind: "potok", Geometry: potok}}}
+	var letve []models.Station
+	var ids []string
+	for i, km := range []float64{3, 5, 7} {
+		l := models.Station{ID: uuid.New(), Name: fmt.Sprintf("Lipa %d", i+1), WatercourseCode: "p-potok",
+			Stationing: "pkm " + models.FormatStationing(km-2), Latitude: new(45.0005), Longitude: new(lonRavne(km))}
+		letve, ids = append(letve, l), append(ids, l.ID.String())
+	}
+	iz.Letve = lazneLetve{postaje: letve}
+	iz.Dionice = lazniRegistri{dionice: []models.Section{{Code: "P.93.2", AreaID: 93, Parts: []models.SectionPart{
+		{Seq: 1, WatercourseCode: "p-potok", KmFrom: new(0.0), KmTo: new(20.0), StationIDs: ids}}}}}
+	out := provjeriDionice(t, iz, `{"area":93}`)
+	if out.Total != 1 || out.Findings[0].Kind != nalazKalibracija || out.Findings[0].Name != "Potok Lipa" ||
+		out.Findings[0].DiffM < 1990 || out.Findings[0].DiffM > 2010 {
+		t.Fatalf("nalazi: %+v", out.Findings)
 	}
 }
