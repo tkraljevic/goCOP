@@ -156,3 +156,25 @@ func TestObrazacNoveVodeBezSkripteLetvi(t *testing.T) {
 		t.Error("izmjena vode ne sprema letve")
 	}
 }
+
+// Upisani red ostaje upisan i kad se poklapa s redom izvedenim iz skupine:
+// spremanje bez promjene ne smije ga isprazniti.
+func TestObrazacVodeCuvaUpisaniRed(t *testing.T) {
+	svc, repo, h := bazaVoda(t)
+	ctx := context.WithValue(context.Background(), contextKeyPerms, &models.UserPermissions{IsGlobalAdmin: true})
+	if err := repo.CreateWatercourse(context.Background(), &models.Watercourse{Code: "kanal-proba", OfficialName: "kanal Proba",
+		Name: "Proba", Subcategory: "kanal I. reda", Red: "I"}); err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest("POST", "/api/watercourses/update",
+		strings.NewReader("code=kanal-proba&official_name=kanal+Proba&name=Proba&subcategory=kanal+I.+reda&red=I")).WithContext(ctx)
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rr := httptest.NewRecorder()
+	h.HandleUpdateWatercourseAPI(rr, req)
+	if rr.Code != http.StatusSeeOther {
+		t.Fatalf("status %d: %s", rr.Code, rr.Body.String())
+	}
+	if w, err := svc.GetWatercourse(context.Background(), "kanal-proba"); err != nil || w == nil || w.Red != "I" {
+		t.Fatalf("upisani red izgubljen: %+v %v", w, err)
+	}
+}

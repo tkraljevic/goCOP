@@ -54,6 +54,8 @@ func dopuniShemu(db *sql.DB) error {
 		{"profili", "crtaj", "INTEGER NOT NULL DEFAULT 1"},
 		{"hq_odsjecci", "p4", "REAL NOT NULL DEFAULT 0"},
 		{"profili", "sustav_kote", "TEXT NOT NULL DEFAULT ''"},
+		{"primljena_izdanja", "nastalo", "TEXT NOT NULL DEFAULT ''"},
+		{"primljena_izdanja", "nastalo_otisak", "TEXT NOT NULL DEFAULT ''"},
 	}
 	for _, c := range stupci {
 		// Zatečena arhiva ne mora imati svaku tablicu; stupac se dodaje samo
