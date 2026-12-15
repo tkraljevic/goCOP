@@ -355,33 +355,86 @@ func napomenaVode(voda string, letve []letvaUzSazetak) string {
 	if voda == "" {
 		return ""
 	}
-	glavnih, akumulacija, elektrana, druge := 0, false, false, []string{}
-	for _, l := range letve {
-		ista := strings.EqualFold(strings.TrimSpace(l.st.Watercourse), voda)
-		switch {
-		case l.st.JeAkumulacija():
-			akumulacija = true
-		case strings.HasPrefix(l.st.Code, "he-"):
-			elektrana = true
-		case !ista:
-			if !slices.Contains(druge, l.st.Watercourse) {
-				druge = append(druge, l.st.Watercourse)
-			}
-		default:
-			glavnih++
-			voda = strings.TrimSpace(l.st.Watercourse) // kako je u registru
-		}
-	}
-	if glavnih == len(letve) {
+	m := razvrstajLetve(voda, letve)
+	if m.glavnih == len(letve) {
 		return ""
 	}
-	letava := models.UzBrojHR(len(letve), "letve", "letve", "letava")
-	if glavnih == 0 {
-		return fmt.Sprintf("Nijedna od %d %s nije na vodi koja se zove točno „%s”: sve su %s. Broj letava nije broj mjesta za protok.",
-			len(letve), letava, voda, ostaleLetve(druge, akumulacija, elektrana))
+	const kraj = " Broj letava nije broj mjesta za protok."
+	if m.glavnih == 0 {
+		return fmt.Sprintf("Na vodi koja se zove točno „%s” nema letve. %s, %s.", voda, pronadjeneLetve(len(letve)),
+			m.gdjeSu()) + kraj
 	}
-	return fmt.Sprintf("Na samoj vodi %s je %d od %d %s; ostale su %s. Broj letava nije broj mjesta za protok.",
-		voda, glavnih, len(letve), letava, ostaleLetve(druge, akumulacija, elektrana))
+	return fmt.Sprintf("Na samoj vodi %s je %d od %d %s; ostale su %s.", m.voda, m.glavnih, len(letve),
+		models.UzBrojHR(len(letve), "letve", "letve", "letava"),
+		ostaleLetve(m.druge, len(m.akumulacije) > 0, len(m.elektrane) > 0)) + kraj
+}
+
+// mjestaLetava su letve nađene uz filtar vode, razvrstane: broj na samoj
+// vodi (s imenom vode kako je u registru), imena drugih voda, akumulacija i
+// letava kod elektrana
+type mjestaLetava struct {
+	glavnih                       int
+	voda                          string
+	druge, akumulacije, elektrane []string
+}
+
+// razvrstajLetve razvrsta letve prema vodi voda; svako ime samo jednom
+func razvrstajLetve(voda string, letve []letvaUzSazetak) mjestaLetava {
+	m := mjestaLetava{voda: voda}
+	dodaj := func(popis *[]string, ime string) {
+		if !slices.Contains(*popis, ime) {
+			*popis = append(*popis, ime)
+		}
+	}
+	for _, l := range letve {
+		ime := strings.TrimSpace(l.st.Watercourse)
+		switch {
+		case l.st.JeAkumulacija():
+			dodaj(&m.akumulacije, l.st.Name)
+		case strings.HasPrefix(l.st.Code, "he-"):
+			dodaj(&m.elektrane, l.st.Name)
+		case !strings.EqualFold(ime, voda):
+			dodaj(&m.druge, ime)
+		default:
+			m.glavnih++
+			m.voda = ime
+		}
+	}
+	return m
+}
+
+// gdjeSu kaže gdje su letve kad nijedna nije na samoj vodi: „na vodama A i
+// B, na akumulaciji C, kod elektrane D”, samo ono čega ima
+func (m mjestaLetava) gdjeSu() string {
+	var dijelovi []string
+	for _, d := range []struct {
+		jedna, vise string
+		imena       []string
+	}{{"na vodi ", "na vodama ", m.druge}, {"na akumulaciji ", "na akumulacijama ", m.akumulacije},
+		{"kod elektrane ", "kod elektrana ", m.elektrane}} {
+		switch len(d.imena) {
+		case 0:
+		case 1:
+			dijelovi = append(dijelovi, d.jedna+d.imena[0])
+		default:
+			dijelovi = append(dijelovi, d.vise+nabrojiI(d.imena))
+		}
+	}
+	return strings.Join(dijelovi, ", ")
+}
+
+// nabrojiI nabraja barem dva imena: „A i B”, „A, B i C”
+func nabrojiI(imena []string) string {
+	return strings.Join(imena[:len(imena)-1], ", ") + " i " + imena[len(imena)-1]
+}
+
+// pronadjeneLetve: „Pronađena je jedna letva”, „Pronađene su 3 letve”,
+// „Pronađeno je 5 letava”
+func pronadjeneLetve(n int) string {
+	if n == 1 {
+		return "Pronađena je jedna letva"
+	}
+	return fmt.Sprintf(models.UzBrojHR(n, "Pronađena je %d letva", "Pronađene su %d letve", "Pronađeno je %d letava"), n)
 }
 
 // ostaleLetve nabraja što su letve izvan same vode, samo ono čega ima

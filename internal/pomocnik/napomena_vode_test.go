@@ -23,9 +23,36 @@ func TestNapomenaVode(t *testing.T) {
 		"akumulacije ili letve kod elektrana. Broj letava nije broj mjesta za protok." {
 		t.Errorf("napomena %q", n)
 	}
-	if n := napomenaVode("stara", []letvaUzSazetak{l("p-6", "Stara Ravnica"), l("p-7", "Stara Ravnica"), l("p-8", "Stara Brdska")}); n !=
-		"Nijedna od 3 letve nije na vodi koja se zove točno „stara”: sve su na drugim vodama (Stara Ravnica, Stara Brdska). Broj letava nije broj mjesta za protok." {
-		t.Errorf("nijedna na samoj vodi: %q", n)
+	k := " Broj letava nije broj mjesta za protok."
+	for _, c := range []struct {
+		upit  string
+		letve []letvaUzSazetak
+		want  string
+	}{
+		{"Stara Drava", []letvaUzSazetak{l("p-6", "Stara Drava (Bilje)"), l("p-7", "Stara Drava (Bilje)"), l("p-8", "Stara Drava – Repnjak")},
+			"Na vodi koja se zove točno „Stara Drava” nema letve. Pronađene su 3 letve, na vodama Stara Drava (Bilje) i Stara Drava – Repnjak."},
+		{"Stara", []letvaUzSazetak{l("p-6", "Stara Ravnica")},
+			"Na vodi koja se zove točno „Stara” nema letve. Pronađena je jedna letva, na vodi Stara Ravnica."},
+		{"Stara", []letvaUzSazetak{{st: models.Station{Code: "gvb-6", Name: "Jezero Stara", Watercourse: "Stara"}}},
+			"Na vodi koja se zove točno „Stara” nema letve. Pronađena je jedna letva, na akumulaciji Jezero Stara."},
+		{"Stara", []letvaUzSazetak{{st: models.Station{Code: "he-6", Name: "HE Stara", Watercourse: "Stara"}}},
+			"Na vodi koja se zove točno „Stara” nema letve. Pronađena je jedna letva, kod elektrane HE Stara."},
+		{"Stara", []letvaUzSazetak{{st: models.Station{Code: "he-6", Name: "HE Stara", Watercourse: "Stara"}},
+			{st: models.Station{Code: "gvb-6", Name: "Jezero Stara", Watercourse: "Stara"}}},
+			"Na vodi koja se zove točno „Stara” nema letve. Pronađene su 2 letve, na akumulaciji Jezero Stara, kod elektrane HE Stara."},
+		{"Brdo", []letvaUzSazetak{l("p-1", "Ravnica"), l("p-2", "Ravnica"), l("p-3", "Ravnica"), l("p-4", "Ravnica"), l("p-5", "Gaj"),
+			{st: models.Station{Code: "he-6", Name: "HE Brdo"}}, {st: models.Station{Code: "he-7", Name: "HE Gaj"}}},
+			"Na vodi koja se zove točno „Brdo” nema letve. Pronađeno je 7 letava, na vodama Ravnica i Gaj, kod elektrana HE Brdo i HE Gaj."},
+	} {
+		if n := napomenaVode(c.upit, c.letve); n != c.want+k {
+			t.Errorf("%s: %q", c.upit, n)
+		}
+	}
+	if s := nabrojiI([]string{"Ravnica", "Gaj", "Lipa"}); s != "Ravnica, Gaj i Lipa" {
+		t.Errorf("tri vode: %q", s)
+	}
+	if s := pronadjeneLetve(21); s != "Pronađena je 21 letva" {
+		t.Errorf("21: %q", s)
 	}
 	if n := napomenaVode("Ravnica", letve[:2]); n != "" {
 		t.Errorf("sve na vodi, a napomena %q", n)
