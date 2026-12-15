@@ -25,3 +25,14 @@ func TestRetciDijelovaBezPodataka(t *testing.T) {
 		t.Errorf("dionica s praznim dijelom: %q (%v)", opis, err)
 	}
 }
+
+// Dio uz obje obale nema oznake obale pred vodom, a opseg koji je u
+// registru već u zagradi ne dobiva drugu zagradu
+func TestRedakDijelaObjeObaleIZagrada(t *testing.T) {
+	s := &AktService{}
+	km := func(v float64) *float64 { return &v }
+	p := models.SectionPart{WatercourseName: "kanal Probnik", Bank: "LD", StationingKind: "kkm", KmFrom: km(0), KmTo: km(1.5), Extent: "(ušće - most kod Probnog Sela)"}
+	if r, ocek := s.redakDijela(context.Background(), p), "kanal Probnik, km 0+000 – 1+500, (ušće – most kod Probnog Sela)"; r != ocek {
+		t.Errorf("redak: %q, očekivano %q", r, ocek)
+	}
+}

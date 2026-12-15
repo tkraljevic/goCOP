@@ -72,7 +72,11 @@ func dijeloviDionice(t *testing.T, stationRepo *repository.StationRepository, ak
 		f.Set("stupanj", "PRIPREMNO")
 		f.Set("prognoza", "najavljen porast")
 		f.Set("podrucje", "34")
-		f.Set("dijelovi", "1")
+		if f.Has("bez_dijelova") {
+			f.Del("bez_dijelova") // obrazac bez kvačica dijelova (stariji ili spremljen)
+		} else {
+			f.Set("dijelovi", "1")
+		}
 		f.Set("dionica", "B.34.95")
 		f.Add("dionica", "B.34.96")
 		return zovi(http.MethodPost, "/akti/novi", f).Header().Get("Location")
@@ -108,5 +112,15 @@ func dijeloviDionice(t *testing.T, stationRepo *repository.StationRepository, ak
 		`<dt class="mono">B.34.96</dt><dd>l.o. r. Dunav, izmišljena dionica bez dijelova</dd>`)
 	if w := zovi(http.MethodPost, "/akti/"+id+"/obrisi", url.Values{}); w.Code != http.StatusSeeOther {
 		t.Fatalf("brisanje nacrta: %d", w.Code)
+	}
+
+	// obrazac bez polja „dijelovi”: zadani dijelovi, ne greška
+	l = nacrt(url.Values{"vrijedi": {"2026-09-15T12:00"}, "potvrda_vrijedi": {"1"}, "bez_dijelova": {"1"}})
+	id = strings.TrimPrefix(strings.SplitN(l, "?", 2)[0], "/akti/")
+	if a, err := aktiRepo.GetAkt(ctx, id); err != nil || a == nil || len(a.Dionice) != 2 || a.Dionice[0].Opis != "– "+primjerica {
+		t.Fatalf("nacrt bez polja dijelova: %s %+v (%v)", l, a, err)
+	}
+	if w := zovi(http.MethodPost, "/akti/"+id+"/obrisi", url.Values{}); w.Code != http.StatusSeeOther {
+		t.Fatalf("brisanje drugog nacrta: %d", w.Code)
 	}
 }
