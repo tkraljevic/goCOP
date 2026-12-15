@@ -17,7 +17,7 @@
   </div>
 </div>
 
-<form class="form-page form-wide" onsubmit="return spremiLetve()" method="POST" action="{{if .IsEdit}}/api/watercourses/update{{else}}/api/watercourses/create{{end}}">
+<form class="form-page form-wide"{{if .IsEdit}} onsubmit="return spremiLetve()"{{end}} method="POST" action="{{if .IsEdit}}/api/watercourses/update{{else}}/api/watercourses/create{{end}}">
   {{if .IsEdit}}<input type="hidden" name="code" value="{{.Water.Code}}">{{end}}
 
   <section class="list-kartica">

@@ -261,6 +261,7 @@ func (h *WatercoursesHandler) HandleUpdateWatercourseAPI(w http.ResponseWriter, 
 	if existing, err := h.watercourseService.GetWatercourse(ctx, code); err == nil && existing != nil {
 		water.Geometry = existing.Geometry
 		water.ExtraStationIDs = existing.ExtraStationIDs
+		water.Red = redIzObrasca(*existing, water)
 	}
 	if form.ExtraStations != nil {
 		ids, err := popisLetvi(*form.ExtraStations)
@@ -310,6 +311,18 @@ func (h *WatercoursesHandler) HandleUpdateWatercourseAPI(w http.ResponseWriter, 
 		return
 	}
 	writeJSON(w, map[string]any{"success": true, "watercourse": water})
+}
+
+// redIzObrasca je red koji se sprema iz obrasca. Zapis bez upisanog reda
+// obrascu pokazuje red izveden iz kategorije ili skupine (RedZaObrazac). Kad
+// se taj red vrati nepromijenjen, ostaje neupisan: inače bi samo spremanje
+// drugog polja promijenilo kategoriju na stranici vode („kanal I. reda”
+// postane „voda I. reda”).
+func redIzObrasca(prije, poslano models.Watercourse) string {
+	if prije.Red == "" && poslano.Category == prije.Category && poslano.Red == prije.RedZaObrazac() {
+		return ""
+	}
+	return poslano.Red
 }
 
 // popisLetvi čita JSON popis identiteta letvi iz obrasca

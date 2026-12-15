@@ -233,8 +233,10 @@ func (h *WatercoursesHandler) napuniLetve(ctx context.Context, data *Watercourse
 		return
 	}
 	water := data.Water
-	if st, err := h.stationService.ListStations(ctx, "", water.Name, "", false); err == nil {
-		// popis po nazivu vode hvata i istoimene vode; zadrži samo one s ovom šifrom ili povezanim nazivom
+	// Letva je na vodi po šifri iz registra; po nazivu vode upisanom na letvi
+	// samo kad šifre nema. Popis se ne smije suziti nazivom: letva vezana
+	// šifrom može nositi drugi naziv vode.
+	if st, err := h.stationService.ListStations(ctx, "", "", "", false); err == nil {
 		for _, s := range st {
 			if s.WatercourseCode == water.Code || (s.WatercourseCode == "" && s.Watercourse == water.Name) {
 				data.Stations = append(data.Stations, s)
