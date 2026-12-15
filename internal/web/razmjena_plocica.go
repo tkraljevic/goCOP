@@ -84,6 +84,10 @@ type ArhivaRazmjene struct {
 	NePrati     int
 	Odbijeno    int
 	Trenutno    string
+	// Zapele su rečenice o paketima koji nisu ugrađeni ili objavljeni jer bi
+	// nestala očitanja; ZapeleJos je koliko ih još ima izvan popisa
+	Zapele    []string
+	ZapeleJos int
 }
 
 // PrognozaRazmjene kaže tko izdaje prognozu
@@ -120,7 +124,7 @@ type DiskRazmjene struct {
 
 // Sredeno javlja je li sve usklađeno, pa pločica može biti jedan redak
 func (r RazmjenaStanje) Sredeno() bool {
-	if !r.UMrezi || len(r.Upozorenja) > 0 || len(r.Cvorovi) == 0 || r.Arhiva.Ceka > 0 || r.SadrzajCeka > 0 || r.PrognozaKasni() {
+	if !r.UMrezi || len(r.Upozorenja) > 0 || len(r.Cvorovi) == 0 || r.Arhiva.Ceka > 0 || len(r.Arhiva.Zapele) > 0 || r.SadrzajCeka > 0 || r.PrognozaKasni() {
 		return false
 	}
 	for _, c := range r.Cvorovi {
@@ -245,6 +249,8 @@ var razmjenaTmpl = template.Must(template.New("razmjena").Funcs(template.FuncMap
     {{else}}
     <div class="reg-card-sub">{{.UKazalu}} paketa u kazalu{{if .Vlastitih}}, {{.Vlastitih}} izdalo ovo računalo{{end}}{{if .NePrati}}; {{.NePrati}} ne prati (pretplata){{end}}</div>
     {{end}}
+    {{range .Zapele}}<div class="razmjena-upozorenje">{{icon "triangle-alert"}} {{.}}</div>{{end}}
+    {{if .ZapeleJos}}<div class="razmjena-upozorenje">Ima ih još {{.ZapeleJos}}, vidi dnevnik.</div>{{end}}
   </div>
   {{end}}{{end}}
   {{if .SadrzajCeka}}<div class="razmjena-red"><strong>Sadržaj</strong> <span class="reg-card-sub">čeka dohvat {{.SadrzajCeka}} (PDF-ovi, slike, paketi){{if .SadrzajBajtova}}, {{mb .SadrzajBajtova}}{{end}}</span></div>{{end}}

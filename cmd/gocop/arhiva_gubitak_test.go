@@ -1,0 +1,587 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"gocop/internal/arhiva"
+	"gocop/internal/ledger"
+	"gocop/internal/peers"
+	"gocop/internal/sadrzaj"
+)
+
+// Paket koji bi iz arhive odnio očitanja: uloge prijeđu na računalo čije je
+// stablo zastarjelo, ono letvu sagradi iznova i izda paket s većim brojem, a
+// u njemu nema razdoblja koje je prethodni izdavatelj već objavio. Brojevi
+// su izmišljeni; važna su samo vremena očitanja.
+
+const pocetakGubitka = int64(1_800_000_000)
+
+// cvorArhive je čvor s arhivom, mapom paketa i razmjenom arhive
+type cvorArhive struct {
+	t      *testing.T
+	rec    *ledger.Recorder
+	sp     *sadrzaj.Spremiste
+	put    string
+	arh    *sql.DB
+	paketi string
+	r      *razmjenaArhive
+}
+
+// noviCvorArhive je čvor koji ne preuzima vodostaje i prati sve pakete
+func noviCvorArhive(t *testing.T, ime string) *cvorArhive {
+	t.Helper()
+	baza, rec, _ := cvorZaTest(t, ime)
+	dir := t.TempDir()
+	put := filepath.Join(dir, "vodostaji.db")
+	arh, err := sql.Open("sqlite", put)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { arh.Close() })
+	if err := arhiva.PripremiPraznu(arh); err != nil {
+		t.Fatal(err)
+	}
+	sp, err := sadrzaj.Otvori("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &cvorArhive{t: t, rec: rec, sp: sp, put: put, arh: arh, paketi: filepath.Join(dir, "pakete")}
+	c.r = &razmjenaArhive{baza: baza, rec: rec, sp: sp, arhivaPut: put, paketiDir: c.paketi,
+		javljeno: map[string]bool{}, zapele: map[string]zapeliPaket{},
+		preuzima: func() bool { return false },
+		zeli:     func(context.Context, string, string) bool { return true },
+		ugradi: func(s *arhiva.Sadrzaj) error {
+			db, err := sql.Open("sqlite", put)
+			if err != nil {
+				return err
+			}
+			defer db.Close()
+			return arhiva.Ugradi(db, put, s)
+		}}
+	return c
+}
+
+// sati su sati od pocetakGubitka do do (uključivo), bez zadanih
+func sati(do int, bez ...int) []int {
+	var s []int
+	for h := 0; h <= do; h++ {
+		if !slices.Contains(bez, h) {
+			s = append(s, h)
+		}
+	}
+	return s
+}
+
+// gradi letvu iz stabla ovog čvora, kao ulaganje: niz se gradi cijeli, a
+// stari sadržaj se miče
+func (c *cvorArhive) gradi(letva string, s []int) {
+	c.t.Helper()
+	if _, err := c.arh.Exec(`DELETE FROM ocitanja WHERE niz IN (SELECT id FROM nizovi WHERE letva = ?)`, letva); err != nil {
+		c.t.Fatal(err)
+	}
+	if _, err := c.arh.Exec(`DELETE FROM nizovi WHERE letva = ?`, letva); err != nil {
+		c.t.Fatal(err)
+	}
+	dan := func(h int) string { return time.Unix(pocetakGubitka+int64(h)*3600, 0).UTC().Format("2006-01-02") }
+	res, err := c.arh.Exec(`INSERT INTO nizovi (zona, sliv, letva, izvor, velicina, vrsta, od, do_, zapisa, osvjezeno)
+		VALUES ('UTC', 'drava', ?, 'cop', 'vodostaj', 'satni', ?, ?, ?, ?)`,
+		letva, dan(s[0]), dan(s[len(s)-1]), len(s), time.Now().UTC().Format(time.RFC3339))
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	niz, err := res.LastInsertId()
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	for _, h := range s {
+		if _, err := c.arh.Exec(`INSERT INTO ocitanja (niz, vrijeme, vrijednost) VALUES (?, ?, ?)`,
+			niz, pocetakGubitka+int64(h)*3600, float64(200+h)); err != nil {
+			c.t.Fatal(err)
+		}
+	}
+}
+
+// izdajIObjavi izdaje arhivu i objavljuje pakete; vraća koliko je objavljeno
+func (c *cvorArhive) izdajIObjavi() int {
+	c.t.Helper()
+	if _, err := arhiva.Izdaj(c.arh, c.paketi, c.rec.Cvor(), "", false, c.r.uKazalu, io.Discard); err != nil {
+		c.t.Fatal(err)
+	}
+	n, err := c.r.objavi(context.Background())
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	return n
+}
+
+// prenesi daje čvoru d kazalo ovog čvora, a s bajtovima i pakete
+func (c *cvorArhive) prenesi(d *cvorArhive, sBajtovima bool) {
+	c.t.Helper()
+	ctx := context.Background()
+	sve, err := c.rec.Since(ctx, "", 0)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	var verzije []ledger.Version
+	for _, v := range sve {
+		if v.NodeID != d.rec.Cvor() {
+			verzije = append(verzije, v)
+		}
+	}
+	if _, err := d.rec.Apply(ctx, verzije); err != nil {
+		c.t.Fatal(err)
+	}
+	if !sBajtovima {
+		return
+	}
+	for _, v := range verzije {
+		var p paketUKnjizi
+		if v.Entity != EntitetArhive || json.Unmarshal(v.Payload, &p) != nil || p.Sadrzaj == "" ||
+			!c.sp.Ima(ctx, p.Sadrzaj) || d.sp.Ima(ctx, p.Sadrzaj) {
+			continue
+		}
+		b, vrsta, err := c.sp.Citaj(ctx, p.Sadrzaj)
+		if err != nil {
+			c.t.Fatal(err)
+		}
+		if err := d.sp.UpisiProvjereno(ctx, p.Sadrzaj, vrsta, b, c.rec.Cvor()); err != nil {
+			c.t.Fatal(err)
+		}
+	}
+}
+
+// ocitanja je broj očitanja letve u arhivi
+func (c *cvorArhive) ocitanja(letva string) int {
+	c.t.Helper()
+	var n int
+	if err := c.arh.QueryRow(`SELECT count(*) FROM ocitanja WHERE niz IN (SELECT id FROM nizovi WHERE letva = ?)`, letva).Scan(&n); err != nil {
+		c.t.Fatal(err)
+	}
+	return n
+}
+
+func (c *cvorArhive) primljeno(letva string) *arhiva.PrimljenoIzdanje {
+	c.t.Helper()
+	p, err := arhiva.Primljeno(c.arh, letva)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	return p
+}
+
+// Ured je izdavao, laptop primao. Uloge prijeđu na kućni server, čije stablo
+// nema šest sati koje je ured već objavio. Bez bajtova uredskog paketa kućni
+// server ne vidi razliku i objavi; laptop paket ne ugradi i to pokaže na
+// pločici. Kad kućni server dopuni stablo, novo izdanje prolazi.
+func TestPaketNovogIzdavateljaSRupomSeNeUgraduje(t *testing.T) {
+	ctx := context.Background()
+	dnevnik := zapisDnevnika(t)
+	ured, laptop, kucni := noviCvorArhive(t, "ured"), noviCvorArhive(t, "laptop"), noviCvorArhive(t, "kucni")
+
+	ured.gradi("vodograd", sati(19))
+	if n := ured.izdajIObjavi(); n != 1 {
+		t.Fatalf("ured: objavljeno %d", n)
+	}
+	ured.prenesi(laptop, true)
+	laptop.r.primi(ctx)
+	if p := laptop.primljeno("vodograd"); p == nil || p.Izdao != "ured" || laptop.ocitanja("vodograd") != 20 {
+		t.Fatalf("laptop nije ugradio uredski paket: %+v, %d očitanja", p, laptop.ocitanja("vodograd"))
+	}
+
+	ured.prenesi(kucni, false)
+	kucni.gradi("vodograd", sati(30, 6, 7, 8, 9, 10, 11))
+	if n := kucni.izdajIObjavi(); n != 1 {
+		t.Fatalf("kućni server bez uredskog paketa: objavljeno %d", n)
+	}
+	kucni.prenesi(laptop, true)
+	laptop.r.primi(ctx)
+	if n := laptop.ocitanja("vodograd"); n != 20 {
+		t.Errorf("laptop je ugradio paket s rupom: %d očitanja", n)
+	}
+	if p := laptop.primljeno("vodograd"); p == nil || p.Izdao != "ured" {
+		t.Errorf("primljeno izdanje se promijenilo: %+v", p)
+	}
+	st := laptop.r.stanje(ctx)
+	if st.Odbijeno != 1 || st.Ceka != 0 || len(st.Zapele) != 1 {
+		t.Fatalf("stanje nakon odbijanja: %+v", st)
+	}
+	if z := st.Zapele[0]; z.objava || z.letva != "vodograd" || z.racunalo != "kucni" || z.razdoblje == "" {
+		t.Errorf("zapeli paket: %+v", z)
+	}
+	if !strings.Contains(dnevnik.String(), "nije ugrađen, jer bi nestalo 6 očitanja") {
+		t.Errorf("dnevnik: %s", dnevnik)
+	}
+	laptop.r.primi(ctx)
+	if c := strings.Count(dnevnik.String(), "nije ugrađen"); c != 1 {
+		t.Errorf("odbijanje zapisano %d puta", c)
+	}
+
+	kucni.gradi("vodograd", sati(30))
+	if n := kucni.izdajIObjavi(); n != 1 {
+		t.Fatalf("kućni server s dopunjenim stablom: objavljeno %d", n)
+	}
+	kucni.prenesi(laptop, true)
+	laptop.r.primi(ctx)
+	if n := laptop.ocitanja("vodograd"); n != 31 {
+		t.Errorf("potpun paket novog izdavatelja nije ugrađen: %d očitanja", n)
+	}
+	if st := laptop.r.stanje(ctx); st.Odbijeno != 0 || len(st.Zapele) != 0 {
+		t.Errorf("stanje nakon ugradnje: %+v", st)
+	}
+}
+
+// Izdavatelj smije sam mijenjati svoje podatke: paket istog izdavatelja
+// ugrađuje se i kad je kraći (zamijenjen niz, ukinut ispravak).
+func TestPaketIstogIzdavateljaSmijeSmanjiti(t *testing.T) {
+	ctx := context.Background()
+	ured, laptop := noviCvorArhive(t, "ured"), noviCvorArhive(t, "laptop")
+	ured.gradi("vodograd", sati(19))
+	ured.izdajIObjavi()
+	ured.prenesi(laptop, true)
+	laptop.r.primi(ctx)
+
+	ured.gradi("vodograd", sati(19, 5, 6, 7, 8, 9, 10))
+	if n := ured.izdajIObjavi(); n != 1 {
+		t.Fatalf("ured: drugo izdanje objavljeno %d", n)
+	}
+	ured.prenesi(laptop, true)
+	laptop.r.primi(ctx)
+	if n := laptop.ocitanja("vodograd"); n != 14 {
+		t.Errorf("paket istog izdavatelja nije ugrađen: %d očitanja", n)
+	}
+	if st := laptop.r.stanje(ctx); st.Odbijeno != 0 || len(st.Zapele) != 0 {
+		t.Errorf("stanje: %+v", st)
+	}
+}
+
+// Sat laptopa kasni minutu za uredskim, pa ugrađena letva, koja nosi uredski
+// sat, izgleda novija od trenutka primanja. Ured poslije ukine šest sati
+// (ispravak): paket istog izdavatelja ugrađuje se kao i prije, ne zapne.
+func TestPaketIstogIzdavateljaUzSatKojiKasni(t *testing.T) {
+	ctx := context.Background()
+	ured, laptop := noviCvorArhive(t, "ured"), noviCvorArhive(t, "laptop")
+	ured.gradi("vodograd", sati(19))
+	ured.izdajIObjavi()
+	ured.prenesi(laptop, true)
+	laptop.r.primi(ctx)
+	if _, err := laptop.arh.Exec(`UPDATE primljena_izdanja SET primljeno = ?`,
+		time.Now().UTC().Add(-time.Minute).Format(time.RFC3339)); err != nil {
+		t.Fatal(err)
+	}
+
+	ured.gradi("vodograd", sati(19, 5, 6, 7, 8, 9, 10))
+	if n := ured.izdajIObjavi(); n != 1 {
+		t.Fatalf("ured: drugo izdanje objavljeno %d", n)
+	}
+	ured.prenesi(laptop, true)
+	laptop.r.primi(ctx)
+	if n := laptop.ocitanja("vodograd"); n != 14 {
+		t.Errorf("paket istog izdavatelja zapeo uz sat koji kasni: %d očitanja", n)
+	}
+	if st := laptop.r.stanje(ctx); st.Odbijeno != 0 || len(st.Zapele) != 0 {
+		t.Errorf("stanje: %+v", st)
+	}
+}
+
+// Računalo nadograđeno s 0.0.87 nema stupaca nastanka dok u arhivu ne ugradi
+// paket. Paket istog izdavatelja za letvu koja je već primljena i tada se
+// ugrađuje.
+func TestPaketIstogIzdavateljaUArhiviBezStupacaNastanka(t *testing.T) {
+	ctx := context.Background()
+	ured, laptop := noviCvorArhive(t, "ured"), noviCvorArhive(t, "laptop")
+	ured.gradi("vodograd", sati(19))
+	ured.izdajIObjavi()
+	ured.prenesi(laptop, true)
+	laptop.r.primi(ctx)
+	for _, stupac := range []string{"nastalo_otisak", "nastalo"} {
+		if _, err := laptop.arh.Exec(`ALTER TABLE primljena_izdanja DROP COLUMN ` + stupac); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	ured.gradi("vodograd", sati(19, 5, 6, 7, 8, 9, 10))
+	if n := ured.izdajIObjavi(); n != 1 {
+		t.Fatalf("ured: drugo izdanje objavljeno %d", n)
+	}
+	ured.prenesi(laptop, true)
+	laptop.r.primi(ctx)
+	if n := laptop.ocitanja("vodograd"); n != 14 {
+		t.Errorf("paket istog izdavatelja nije ugrađen u arhivu bez stupaca nastanka: %d očitanja", n)
+	}
+	if st := laptop.r.stanje(ctx); st.Odbijeno != 0 || len(st.Zapele) != 0 {
+		t.Errorf("stanje: %+v", st)
+	}
+}
+
+// Kućni server je letvu sagradio iz svog stabla dok je preuzimao. Ured je
+// stablo preslikao i dodao nova očitanja: njegov prvi paket ugrađuje se. Paket
+// koji seže dalje i ima više zapisa, a nema sredinu, ne ugrađuje se.
+func TestPrviPaketNovogIzdavateljaNadLetvomSagradenomOvdje(t *testing.T) {
+	ctx := context.Background()
+	kucni, ured, drugi := noviCvorArhive(t, "kucni"), noviCvorArhive(t, "ured"), noviCvorArhive(t, "drugi")
+	kucni.gradi("vodograd", sati(19))
+	kucni.gradi("tvrdja", sati(19))
+
+	ured.gradi("vodograd", sati(25))
+	ured.izdajIObjavi()
+	ured.prenesi(kucni, true)
+	drugi.gradi("tvrdja", sati(30, 6, 7, 8, 9, 10, 11))
+	drugi.izdajIObjavi()
+	drugi.prenesi(kucni, true)
+
+	kucni.r.primi(ctx)
+	if n := kucni.ocitanja("vodograd"); n != 26 {
+		t.Errorf("paket koji nosi sve i više nije ugrađen: %d očitanja", n)
+	}
+	if n := kucni.ocitanja("tvrdja"); n != 20 {
+		t.Errorf("paket bez sredine je ugrađen: %d očitanja", n)
+	}
+	if st := kucni.r.stanje(ctx); st.Odbijeno != 1 || len(st.Zapele) != 1 || st.Zapele[0].letva != "tvrdja" {
+		t.Errorf("stanje: %+v", st)
+	}
+}
+
+// Ured je primao pakete, a poslije je letvu sagradio iz svog stabla. Tada ni
+// paket istog izdavatelja ne smije odnijeti ono što je ured dodao.
+func TestPaketIstogIzdavateljaNakonGradnjeOvdje(t *testing.T) {
+	ctx := context.Background()
+	kucni, ured := noviCvorArhive(t, "kucni"), noviCvorArhive(t, "ured")
+	kucni.gradi("vodograd", sati(19))
+	kucni.izdajIObjavi()
+	kucni.prenesi(ured, true)
+	ured.r.primi(ctx)
+	// paket je nastao ranije, pa se gradnja ureda vidi i kad je u istoj sekundi
+	if _, err := ured.arh.Exec(`UPDATE primljena_izdanja SET nastalo = '2026-01-01T00:00:00Z'`); err != nil {
+		t.Fatal(err)
+	}
+	ured.gradi("vodograd", sati(25))
+
+	kucni.gradi("vodograd", sati(19, 3, 4, 5, 6, 7, 8))
+	kucni.izdajIObjavi()
+	kucni.prenesi(ured, true)
+	ured.r.primi(ctx)
+	if n := ured.ocitanja("vodograd"); n != 26 {
+		t.Errorf("paket je odnio ono što je ured sagradio: %d očitanja", n)
+	}
+	if st := ured.r.stanje(ctx); st.Odbijeno != 1 {
+		t.Errorf("stanje: %+v", st)
+	}
+}
+
+// Novi izdavatelj ne objavljuje paket kojem nedostaje ono što je prethodni
+// izdavatelj objavio, i to javi na pločici. Kad dopuni stablo, objavljuje.
+func TestObjavaNeOdnosiTudaOcitanja(t *testing.T) {
+	ctx := context.Background()
+	dnevnik := zapisDnevnika(t)
+	ured, kucni := noviCvorArhive(t, "ured"), noviCvorArhive(t, "kucni")
+	kucni.r.zapele = nil // razmjena složena bez mape, kao u starijim testovima
+	ured.gradi("vodograd", sati(19))
+	ured.izdajIObjavi()
+	ured.prenesi(kucni, true)
+
+	kucni.gradi("vodograd", sati(30, 6, 7, 8, 9, 10, 11))
+	if n := kucni.izdajIObjavi(); n != 0 {
+		t.Fatalf("objavljen paket bez šest uredskih sati (%d)", n)
+	}
+	if n, err := kucni.r.objavi(ctx); n != 0 || err != nil {
+		t.Fatalf("drugi krug objavio paket (%d, %v)", n, err)
+	}
+	if c := strings.Count(dnevnik.String(), "nije objavljen"); c != 1 {
+		t.Errorf("neobjavljeni paket zapisan %d puta: %s", c, dnevnik)
+	}
+	st := kucni.r.stanje(ctx)
+	if len(st.Zapele) != 1 || !st.Zapele[0].objava || st.Zapele[0].racunalo != "ured" {
+		t.Fatalf("pločica: %+v", st.Zapele)
+	}
+
+	kucni.gradi("vodograd", sati(30))
+	if n := kucni.izdajIObjavi(); n != 1 {
+		t.Fatalf("potpun paket nije objavljen (%d)", n)
+	}
+	if st := kucni.r.stanje(ctx); len(st.Zapele) != 0 {
+		t.Errorf("pločica nakon objave: %+v", st.Zapele)
+	}
+}
+
+// Bez bajtova prethodnog paketa nema usporedbe: objava ide kao prije, a
+// zaštitu daje primanje na drugim računalima.
+func TestObjavaBezPrethodnogPaketa(t *testing.T) {
+	ured, kucni := noviCvorArhive(t, "ured"), noviCvorArhive(t, "kucni")
+	ured.gradi("vodograd", sati(19))
+	ured.izdajIObjavi()
+	ured.prenesi(kucni, false)
+	kucni.gradi("vodograd", sati(30, 6, 7, 8, 9, 10, 11))
+	if n := kucni.izdajIObjavi(); n != 1 {
+		t.Errorf("objava bez prethodnog paketa u spremištu: %d", n)
+	}
+}
+
+func TestNajviseZapelih(t *testing.T) {
+	zapele := []string{"a", "b", "c", "d", "e", "f", "g"}
+	if p, jos := najviseZapelih(zapele); len(p) != zapelihNaPlocici || jos != 2 {
+		t.Errorf("sedam rečenica: %v, još %d", p, jos)
+	}
+	if p, jos := najviseZapelih(zapele[:3]); len(p) != 3 || jos != 0 {
+		t.Errorf("tri rečenice: %v, još %d", p, jos)
+	}
+}
+
+// kazaloOd upisuje čvoru c kazalo letve kao da ga je razmjenom poslalo
+// računalo izdao, novije od svega što c ima
+func (c *cvorArhive) kazaloOd(izdao string, p paketUKnjizi) {
+	c.t.Helper()
+	b, err := json.Marshal(p)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	if _, err := c.rec.Apply(context.Background(), []ledger.Version{{VersionID: "ffffffff-0000-7000-8000-000000000001",
+		Entity: EntitetArhive, EntityID: p.Letva, NodeID: izdao, Payload: b, SchemaVersion: ledger.SchemaVersion}}); err != nil {
+		c.t.Fatal(err)
+	}
+}
+
+// pokvarenPaket stavlja u spremište čvora c bajtove koji nisu paket i vraća
+// njihov otisak
+func (c *cvorArhive) pokvarenPaket() string {
+	c.t.Helper()
+	otisak, err := c.sp.Upisi(context.Background(), VrstaPaketa, []byte("ovo nije paket"), "ured",
+		sadrzaj.Veza{Entitet: EntitetArhive, EntitetID: "vodograd", Uloga: "paket"})
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	return otisak
+}
+
+// zadnjeKazalo je zadnje kazalo letve u knjizi čvora c
+func (c *cvorArhive) zadnjeKazalo(letva string) paketUKnjizi {
+	c.t.Helper()
+	v, err := c.rec.Latest(context.Background(), EntitetArhive, letva)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	var p paketUKnjizi
+	if err := json.Unmarshal(v.Payload, &p); err != nil {
+		c.t.Fatal(err)
+	}
+	return p
+}
+
+// Paket koji se ne da pročitati, koji nije ono što kazalo kaže, ili se ne da
+// ugraditi, ne ugrađuje se i ostaje zapisan u dnevniku. Isto kad se ne da
+// pročitati arhiva s kojom se uspoređuje: bez usporedbe nema ugradnje.
+func TestPaketKojiSeNeDaUgraditi(t *testing.T) {
+	for ime, pripremi := range map[string]func(ured, laptop *cvorArhive){
+		"pokvaren paket": func(_, laptop *cvorArhive) {
+			laptop.kazaloOd("ured", paketUKnjizi{Letva: "vodograd", Izdanje: 1, Otisak: "x", Sadrzaj: laptop.pokvarenPaket(), Izdao: "ured"})
+		},
+		"kazalo kaže drugo izdanje": func(ured, laptop *cvorArhive) {
+			p := ured.zadnjeKazalo("vodograd")
+			p.Izdanje = 5
+			laptop.kazaloOd("ured", p)
+		},
+		"ugradnja ne uspije": func(_, laptop *cvorArhive) {
+			laptop.r.ugradi = func(*arhiva.Sadrzaj) error { return errors.New("disk je pun") }
+		},
+		"arhiva se ne da pročitati": func(_, laptop *cvorArhive) {
+			laptop.r.arhivaPut = filepath.Join(t.TempDir(), "vodostaji.db")
+			if err := os.WriteFile(laptop.r.arhivaPut, []byte("ovo nije baza"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(ime, func(t *testing.T) {
+			ctx := context.Background()
+			dnevnik := zapisDnevnika(t)
+			ured, laptop := noviCvorArhive(t, "ured"), noviCvorArhive(t, "laptop")
+			ured.gradi("vodograd", sati(9))
+			ured.izdajIObjavi()
+			ured.prenesi(laptop, true)
+			pripremi(ured, laptop)
+
+			laptop.r.primi(ctx)
+			if n := laptop.ocitanja("vodograd"); n != 0 {
+				t.Errorf("ugrađeno %d očitanja", n)
+			}
+			if !strings.Contains(dnevnik.String(), "nije ugrađen") {
+				t.Errorf("dnevnik: %s", dnevnik)
+			}
+			if st := laptop.r.stanje(ctx); st.Odbijeno != 1 || len(st.Zapele) != 0 {
+				t.Errorf("stanje: %+v", st)
+			}
+		})
+	}
+}
+
+// Tuđi ili vlastiti paket koji se ne da pročitati ne zaustavlja objavu:
+// bez usporedbe objava ide kao i prije.
+func TestObjavaUzPokvarenPaket(t *testing.T) {
+	t.Run("tuđi", func(t *testing.T) {
+		kucni := noviCvorArhive(t, "kucni")
+		kucni.kazaloOd("ured", paketUKnjizi{Letva: "vodograd", Izdanje: 1, Otisak: "x", Sadrzaj: kucni.pokvarenPaket(), Izdao: "ured"})
+		kucni.gradi("vodograd", sati(9))
+		if n := kucni.izdajIObjavi(); n != 1 {
+			t.Errorf("objavljeno %d", n)
+		}
+	})
+	t.Run("vlastiti", func(t *testing.T) {
+		ured, kucni := noviCvorArhive(t, "ured"), noviCvorArhive(t, "kucni")
+		ured.gradi("vodograd", sati(19))
+		ured.izdajIObjavi()
+		ured.prenesi(kucni, true)
+		kucni.gradi("vodograd", sati(30, 6, 7, 8, 9, 10, 11))
+		if _, err := arhiva.Izdaj(kucni.arh, kucni.paketi, "kucni", "", false, kucni.r.uKazalu, io.Discard); err != nil {
+			t.Fatal(err)
+		}
+		k, err := arhiva.UcitajKatalog(kucni.paketi)
+		if err != nil || len(k.Paketi) != 1 {
+			t.Fatalf("katalog: %+v %v", k, err)
+		}
+		if err := os.WriteFile(filepath.Join(kucni.paketi, k.Paketi[0].Datoteka), []byte("ovo nije paket"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if n, err := kucni.r.objavi(context.Background()); n != 1 || err != nil {
+			t.Errorf("objavljeno %d, %v", n, err)
+		}
+	})
+}
+
+// Dežurni letvu i računalo zna po nazivu, ne po šifri: rečenica na pločici
+// nosi naziv letve iz registra i naziv računala kako ga pločica inače piše.
+// Bez naziva ostaje šifra.
+func TestZapeleRijecima(t *testing.T) {
+	ctx := context.Background()
+	c := noviCvorArhive(t, "laptop")
+	if _, err := c.r.baza.Exec(`INSERT INTO stations (id, code, name, created_at, updated_at)
+		VALUES ('s-1', 'vodograd', 'Vodograd most', datetime('now'), datetime('now'))`); err != nil {
+		t.Fatal(err)
+	}
+	cvorovi := naziviCvorova([]peers.PeerStatus{{NodeID: "kucni", Name: "Kućni server"}, {NodeID: "ured"}})
+	zapele := []zapeliPaket{
+		{letva: "vodograd", racunalo: "kucni", razdoblje: "za 15. 12. 2026."},
+		{objava: true, letva: "tvrdja", racunalo: "ured", razdoblje: "od 14. 12. 2026. do 15. 12. 2026."},
+	}
+	r := c.r.zapeleRijecima(ctx, zapele, cvorovi)
+	ocekivano := []string{
+		"Odbijeno: paket letve Vodograd most s računala Kućni server nije ugrađen, jer bi nestala očitanja za 15. 12. 2026. " +
+			"Na računalu Kućni server treba dopuniti izvorne datoteke (javi administratoru). Ovdje ostaju dosadašnja očitanja.",
+		"Nije objavljeno: paket letve tvrdja nema očitanja od 14. 12. 2026. do 15. 12. 2026. koja je objavilo računalo ured. " +
+			"Na ovom računalu treba dopuniti izvorne datoteke (javi administratoru). Na drugim računalima ostaju dosadašnja očitanja.",
+	}
+	if !slices.Equal(r, ocekivano) {
+		t.Errorf("rečenice:\n%q\nočekivano:\n%q", r, ocekivano)
+	}
+	c.r.baza = nil
+	if r := c.r.zapeleRijecima(ctx, zapele[:1], nil); !strings.Contains(r[0], "letve vodograd s računala kucni") {
+		t.Errorf("bez registra i naziva: %q", r)
+	}
+}
