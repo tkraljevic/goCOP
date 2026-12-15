@@ -131,7 +131,7 @@
 <section class="list-kartica dio-veze">
   <h2>Letve <span class="dio-broj">{{len .Stations}}{{if .DodatneLetve}} + {{len .DodatneLetve}}{{end}}</span></h2>
   {{range .Stations}}
-  <a class="redak" href="/stations/{{.ID}}">{{icon "ruler"}}<span class="redak-tekst"><span class="redak-glavno">{{.Name}}{{if .NeedsReview}} <span class="oznaka-stanja" title="{{.ReviewNote}}">za provjeru</span>{{end}}</span>{{$m := or .Stationing .WaterArea}}<span class="redak-sporedno">{{$m}}{{if .JeInozemna}}{{if $m}} · {{end}}{{.Zemlja}}{{end}}{{if .HasUsableThresholds}}{{if or $m .JeInozemna}} · {{end}}P {{.Prep.Label}} · R {{.Regular.Label}} · I {{.Emergency.Label}} · IS {{.State.Label}}{{end}}</span></span>{{icon "chevron-right"}}</a>
+  <a class="redak" href="/stations/{{.ID}}">{{icon "ruler"}}<span class="redak-tekst"><span class="redak-glavno">{{.Name}}{{if .NeedsReview}} <span class="oznaka-stanja" title="{{.ReviewNote}}">{{if .HasUsableThresholds}}za provjeru{{else}}bez pragova{{end}}</span>{{end}}</span>{{$m := or .Stationing .WaterArea}}<span class="redak-sporedno">{{$m}}{{if .JeInozemna}}{{if $m}} · {{end}}{{.Zemlja}}{{end}}{{if .HasUsableThresholds}}{{if or $m .JeInozemna}} · {{end}}P {{.Prep.Label}} · R {{.Regular.Label}} · I {{.Emergency.Label}} · IS {{.State.Label}}{{end}}</span></span>{{icon "chevron-right"}}</a>
   {{end}}
   {{range .DodatneLetve}}
   <a class="redak" href="/stations/{{.ID}}">{{icon "ruler"}}<span class="redak-tekst"><span class="redak-glavno">{{.Name}}</span><span class="redak-sporedno">na drugoj vodi{{if .Watercourse}}: {{.Watercourse}}{{end}}{{if .Stationing}} · {{.Stationing}}{{end}}{{if .JeInozemna}} · {{.Zemlja}}{{end}} · dodatna letva vodotoka</span></span>{{icon "chevron-right"}}</a>

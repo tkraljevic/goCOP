@@ -13,7 +13,9 @@ import (
 // naslov, Podaci, Napomena s „Uredi” samo za administratora, a dionice i letve
 // kao retci s poveznicom ravno na karticu (ne na pretragu).
 func TestKarticaVodotokaPoCrtezu(t *testing.T) {
-	popovac := models.Station{ID: uuid.MustParse("9f1c0b2e-0000-7000-8000-000000000051"), Name: "Popovac", Stationing: "pkm 17,62"}
+	popovac := models.Station{ID: uuid.MustParse("9f1c0b2e-0000-7000-8000-000000000051"), Name: "Popovac", Stationing: "pkm 17,62", NeedsReview: true}
+	prag := 120
+	gornja := models.Station{ID: uuid.MustParse("9f1c0b2e-0000-7000-8000-000000000053"), Name: "Proba Gornja", NeedsReview: true, ReviewNote: "kota nule nije potvrđena", Prep: models.Threshold{Cm: &prag}}
 	batina := models.Station{ID: uuid.MustParse("9f1c0b2e-0000-7000-8000-000000000052"), Name: "Batina", Watercourse: "Dunav"}
 	d := WatercoursePageData{
 		CurrentUser: &models.User{FullName: "P"}, Permissions: &models.UserPermissions{IsGlobalAdmin: true}, CanEdit: true,
@@ -22,12 +24,13 @@ func TestKarticaVodotokaPoCrtezu(t *testing.T) {
 		Sections: []models.Section{{Code: "B.16.2", SectorName: "Sektor B", WatercourseCode: "potok-proba", Parts: []models.SectionPart{
 			{Seq: 1, WatercourseCode: "potok-proba", StationingKind: "kkm", KmFrom: km(0), KmTo: km(18.142)},
 			{Seq: 2, WatercourseCode: "potok-proba", StationingKind: "kkm", KmFrom: km(18.142), KmTo: km(40.976)}}}},
-		Stations:     []models.Station{popovac},
+		Stations:     []models.Station{popovac, gornja},
 		DodatneLetve: []models.Station{batina},
 	}
 	html := iscrtaj(t, "watercourse_detail.html", d)
 	for _, want := range []string{
 		`class="povratna-poveznica">← Vodotoci`, `data-naziv-stranice>potok Proba</h1>`, "potok · ", "· → Dunav</p>", "Sektor B · kkm 0&#43;000 – 40&#43;976</span>",
+		`Popovac <span class="oznaka-stanja" title="">bez pragova</span>`, `Proba Gornja <span class="oznaka-stanja" title="kota nule nije potvrđena">za provjeru</span>`,
 		"<h2>Podaci</h2>", "<h2>Napomena</h2>", `href="/watercourses/potok-proba/edit"`,
 		`href="/sections/B.16.2"`, `href="/stations/` + popovac.ID.String() + `"`, `href="/stations/` + batina.ID.String() + `"`,
 		"na drugoj vodi: Dunav", "dodatna letva vodotoka", "/karta#uredi=vodotok:potok-proba",
