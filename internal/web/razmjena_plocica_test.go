@@ -42,6 +42,11 @@ func TestPlocicaRazmjene(t *testing.T) {
 			SadrzajCeka: 12, SadrzajBajtova: 3_000_000,
 			Prognoza: PrognozaRazmjene{Ima: true, Nastalo: sad.Add(-4 * time.Hour), Izdano: sad.Add(-4 * time.Hour)}},
 			[]string{"prima se još", "ugrađeno 168 od 298 paketa", "12 MB", "upravo: ugradnja paketa osijek", "width:56%", "čeka dohvat 12", "starije od tri sata"}},
+		{"paket zapeo", RazmjenaStanje{UMrezi: true,
+			Cvorovi: []CvorRazmjene{{Naziv: "laptop", Dostupnost: "online", Zadnja: &malo}},
+			Arhiva: ArhivaRazmjene{UKazalu: 40, Ugradjeno: 39, Odbijeno: 1, ZapeleJos: 2,
+				Zapele: []string{"Odbijeno: paket letve vodograd s računala kucni nije ugrađen, jer bi nestala očitanja za 15. 12. 2026. Računalo kucni treba dopuniti stablo."}}},
+			[]string{"Odbijeno: paket letve vodograd s računala kucni nije ugrađen", "Ima ih još 2, vidi dnevnik."}},
 	} {
 		if slucaj.ime == "stariji program" && slucaj.st.Sredeno() {
 			t.Error("čvor na drugom izdanju ne smije dati „sve je usklađeno”")

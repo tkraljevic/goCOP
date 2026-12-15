@@ -31,6 +31,7 @@ import (
 	"gocop/internal/db"
 	"gocop/internal/disk"
 	"gocop/internal/ledger"
+	"gocop/internal/models"
 	"gocop/internal/peers"
 	"gocop/internal/potrosnja"
 	"gocop/internal/prognoza"
@@ -94,9 +95,10 @@ type razmjenaArhive struct {
 	arhivaPut string
 	paketiDir string
 
-	mu       sync.Mutex      // jedan krug objave i primanja u isto vrijeme
-	jm       sync.Mutex      // čuva javljeno; stanje ga čita dok krug traje
-	javljeno map[string]bool // što je jednom zapisano u dnevnik, da se ne ponavlja svaki krug
+	mu       sync.Mutex        // jedan krug objave i primanja u isto vrijeme
+	jm       sync.Mutex        // čuva javljeno; stanje ga čita dok krug traje
+	javljeno map[string]bool   // što je jednom zapisano u dnevnik, da se ne ponavlja svaki krug
+	zapele   map[string]string // paket koji nije ugrađen ili objavljen jer bi nestala očitanja: „primanje:” ili „objava:” i letva → rečenica za pločicu (pod jm)
 	potakni  chan struct{}
 	nakon    func() // zove se nakon ugradnje primljenih paketa (pod jm); nil bez nje
 }
@@ -112,7 +114,7 @@ func (r *razmjenaArhive) naUgradnju(f func()) {
 func novaRazmjenaArhive(baza *sql.DB, rec *ledger.Recorder, sp *sadrzaj.Spremiste, srv *web.Server, p *peers.Service, arhivaPut, paketiDir string) *razmjenaArhive {
 	return &razmjenaArhive{baza: baza, rec: rec, sp: sp, ugradi: srv.UgradiPaket, zeli: p.ZeliSadrzaj,
 		preuzima: func() bool { return ulogecvora.Preuzima(p) }, arhivaPut: arhivaPut, paketiDir: paketiDir,
-		javljeno: map[string]bool{}, potakni: make(chan struct{}, 1)}
+		javljeno: map[string]bool{}, zapele: map[string]string{}, potakni: make(chan struct{}, 1)}
 }
 
 // kanalLetve je kanal sadržaja paketa: područje prve dionice uz letvu, a
@@ -172,7 +174,7 @@ func (r *razmjenaArhive) objaviPaket(ctx context.Context, p arhiva.UPaketu) (boo
 	if p.Letva == "" || p.Datoteka == "" || arhiva.ProvjeriRedKataloga(p) != nil {
 		return false, nil
 	}
-	if vec, err := r.vecUKazalu(ctx, p); vec || err != nil {
+	if preskoci, err := r.neObjavljuje(ctx, p); preskoci || err != nil {
 		return false, err
 	}
 	b, err := os.ReadFile(filepath.Join(r.paketiDir, p.Datoteka))
@@ -180,8 +182,95 @@ func (r *razmjenaArhive) objaviPaket(ctx context.Context, p arhiva.UPaketu) (boo
 		log.Printf("arhiva: paket %s nije pročitan: %v", p.Datoteka, err)
 		return false, nil
 	}
-	err = r.upisiUKazalo(ctx, p, b)
-	return err == nil, err
+	if r.odnosiObjavljeno(ctx, p, b) {
+		return false, nil
+	}
+	if err := r.upisiUKazalo(ctx, p, b); err != nil {
+		return false, err
+	}
+	r.zapamtiZapelu("objava:"+p.Letva, "")
+	return true, nil
+}
+
+// neObjavljuje: kazalo već ima ovo ili novije izdanje, ili je ovaj paket već
+// jednom zadržan jer bi odnio tuđa očitanja (isti otisak, pa se ne računa
+// iznova svaki krug).
+func (r *razmjenaArhive) neObjavljuje(ctx context.Context, p arhiva.UPaketu) (bool, error) {
+	vec, err := r.vecUKazalu(ctx, p)
+	if err != nil {
+		return true, err
+	}
+	if vec {
+		// paket koji nije objavljen više nije važan
+		r.zapamtiZapelu("objava:"+p.Letva, "")
+		return true, nil
+	}
+	return r.jeJavljeno(kljucNeobjavljenog(p)), nil
+}
+
+func kljucNeobjavljenog(p arhiva.UPaketu) string {
+	return "neobjavljeno:" + p.Letva + "|" + p.Otisak
+}
+
+// odnosiObjavljeno uspoređuje paket b sa zadnjim tuđim paketom letve u
+// kazalu. Uloge su prešle na ovo računalo, a njegovo stablo nema ono što je
+// međuvremeni izdavatelj već objavio: paket se tada ne objavljuje, to se
+// javi u dnevnik i na pločicu i vrati true. Paket koji se ne da pročitati
+// ide kao i prije.
+func (r *razmjenaArhive) odnosiObjavljeno(ctx context.Context, p arhiva.UPaketu, b []byte) bool {
+	prije, izdao := r.tudiPaketUKazalu(ctx, p.Letva)
+	if prije == nil {
+		return false
+	}
+	novi, err := arhiva.Procitaj(bytes.NewReader(b), int64(len(b)))
+	if err != nil {
+		return false
+	}
+	g := arhiva.GubitakPremaPaketu(prije, novi)
+	if !g.Ima() {
+		return false
+	}
+	r.javiJednom(kljucNeobjavljenog(p), "arhiva: paket letve %s (v%d) nije objavljen: u njemu nema %d očitanja %s koja je objavilo računalo %s. Dopuni stablo ovog računala.",
+		p.Letva, p.Izdanje, g.Ocitanja, g.Razdoblje(models.Zagreb), izdao)
+	r.zapamtiZapelu("objava:"+p.Letva, fmt.Sprintf("Nije objavljeno: paket letve %s nema očitanja %s koja je objavilo računalo %s. Dopuni stablo ovog računala.",
+		p.Letva, g.Razdoblje(models.Zagreb), izdao))
+	return true
+}
+
+// tudiPaketUKazalu čita zadnji paket letve u kazalu kad ga je izdalo drugo
+// računalo, i kaže koje. Paket koji je zadnji izdalo ovo računalo ne
+// uspoređuje se: izdavatelj smije sam mijenjati svoje podatke. Bez bajtova
+// prethodnog paketa (ErrNema) nema usporedbe; tada štiti primanje na drugim
+// računalima.
+func (r *razmjenaArhive) tudiPaketUKazalu(ctx context.Context, letva string) (*arhiva.Sadrzaj, string) {
+	v, err := r.rec.Latest(ctx, EntitetArhive, letva)
+	var bio paketUKnjizi
+	if err != nil || v.Archived || v.NodeID == r.rec.Cvor() || json.Unmarshal(v.Payload, &bio) != nil {
+		return nil, ""
+	}
+	b, _, err := r.sp.Citaj(ctx, bio.Sadrzaj)
+	if err != nil {
+		return nil, ""
+	}
+	s, err := arhiva.Procitaj(bytes.NewReader(b), int64(len(b)))
+	if err != nil {
+		return nil, ""
+	}
+	return s, v.NodeID
+}
+
+// zapamtiZapelu upisuje rečenicu za pločicu pod ključem; prazna je briše
+func (r *razmjenaArhive) zapamtiZapelu(kljuc, recenica string) {
+	r.jm.Lock()
+	defer r.jm.Unlock()
+	if recenica == "" {
+		delete(r.zapele, kljuc)
+		return
+	}
+	if r.zapele == nil {
+		r.zapele = map[string]string{}
+	}
+	r.zapele[kljuc] = recenica
 }
 
 // vecUKazalu kaže drži li kazalo u knjizi već to izdanje ili novije.
@@ -257,8 +346,9 @@ func (r *razmjenaArhive) primi(ctx context.Context) {
 		if err := json.Unmarshal(v.Payload, &p); err != nil || !ugradivo(p) {
 			continue
 		}
+		var imamo *arhiva.PrimljenoIzdanje
 		if ro != nil {
-			imamo, _ := arhiva.Primljeno(ro, p.Letva)
+			imamo, _ = arhiva.Primljeno(ro, p.Letva) // stara arhiva bez tablice: kao da paket nije primljen
 			if imamo != nil && imamo.Izdanje >= p.Izdanje {
 				continue
 			}
@@ -286,12 +376,9 @@ func (r *razmjenaArhive) primi(ctx context.Context) {
 		if err != nil {
 			continue
 		}
-		s, err := arhiva.Procitaj(bytes.NewReader(b), int64(len(b)))
-		if err == nil && (s.Manifest.Letva != p.Letva || s.Manifest.Izdanje != p.Izdanje || s.Manifest.Otisak != p.Otisak) {
-			err = fmt.Errorf("paket je %s v%d, a kazalo kaže %s v%d", s.Manifest.Letva, s.Manifest.Izdanje, p.Letva, p.Izdanje)
-		}
-		if err == nil {
-			err = r.ugradi(s)
+		odbijen, err := r.ugradiPaket(ro, imamo, p, b)
+		if odbijen {
+			continue
 		}
 		if err != nil {
 			r.javiJednom("neuspjelo:"+kljuc, "arhiva: paket %s v%d nije ugrađen: %v", p.Letva, p.Izdanje, err)
@@ -316,6 +403,56 @@ func (r *razmjenaArhive) primi(ctx context.Context) {
 			nakon()
 		}
 	}
+}
+
+// ugradiPaket čita primljeni paket b i ugrađuje ga. Kad bi paket odnio
+// očitanja koja arhiva ima (gubitakPrimanja), ne ugrađuje ga: to javi u
+// dnevnik i na pločicu i vrati true.
+func (r *razmjenaArhive) ugradiPaket(ro *sql.DB, imamo *arhiva.PrimljenoIzdanje, p paketUKnjizi, b []byte) (bool, error) {
+	s, err := arhiva.Procitaj(bytes.NewReader(b), int64(len(b)))
+	if err != nil {
+		return false, err
+	}
+	if s.Manifest.Letva != p.Letva || s.Manifest.Izdanje != p.Izdanje || s.Manifest.Otisak != p.Otisak {
+		return false, fmt.Errorf("paket je %s v%d, a kazalo kaže %s v%d", s.Manifest.Letva, s.Manifest.Izdanje, p.Letva, p.Izdanje)
+	}
+	g, err := gubitakPrimanja(ro, imamo, s)
+	if err != nil {
+		return false, err
+	}
+	if g.Ima() {
+		izdao := s.Manifest.Izdao
+		r.javiJednom(fmt.Sprintf("neuspjelo:%s|%d", p.Letva, p.Izdanje),
+			"arhiva: paket letve %s (v%d) s računala %s nije ugrađen, jer bi nestalo %d očitanja %s Računalo %s treba dopuniti stablo.",
+			p.Letva, p.Izdanje, izdao, g.Ocitanja, g.Razdoblje(models.Zagreb), izdao)
+		r.zapamtiZapelu("primanje:"+p.Letva, fmt.Sprintf("Odbijeno: paket letve %s s računala %s nije ugrađen, jer bi nestala očitanja %s Računalo %s treba dopuniti stablo.",
+			p.Letva, izdao, g.Razdoblje(models.Zagreb), izdao))
+		return true, nil
+	}
+	if err := r.ugradi(s); err != nil {
+		return false, err
+	}
+	r.zapamtiZapelu("primanje:"+p.Letva, "")
+	return false, nil
+}
+
+// gubitakPrimanja kaže što bi paket s odnio iz arhive ro. Paket istog
+// izdavatelja čije izdanje letva ovdje ima ugrađuje se kao i prije, bez
+// usporedbe: izdavatelj smije sam mijenjati svoje podatke (zamjena niza,
+// uvoz stranog izvora, ukinut ispravak po ručnom). Usporedba ide kad se
+// izdavatelj promijenio ili kad je letvu sagradilo ovo računalo: tada paket
+// s računala čije je stablo zastarjelo ne smije odnijeti ono što je već tu.
+func gubitakPrimanja(ro *sql.DB, imamo *arhiva.PrimljenoIzdanje, s *arhiva.Sadrzaj) (arhiva.Gubitak, error) {
+	if ro == nil {
+		return arhiva.Gubitak{}, nil
+	}
+	if imamo != nil && imamo.Izdao == s.Manifest.Izdao {
+		ovdje, err := arhiva.SagradenoNakonPrimanja(ro, s.Manifest.Letva)
+		if err != nil || !ovdje {
+			return arhiva.Gubitak{}, err
+		}
+	}
+	return arhiva.GubitakUArhivi(ro, s)
 }
 
 // ovdjeOstaje javlja da letvu koju je ovaj čvor sagradio iz svog stabla (a
@@ -367,6 +504,9 @@ type stanjeArhive struct {
 	NePrati     int    // pretplata ih ne pokriva
 	Odbijeno    int    // nisu se dali ugraditi
 	Trenutno    string // posao koji upravo drži arhivu
+	// Zapele su rečenice za pločicu, po letvi: paket koji nije ugrađen ili
+	// objavljen jer bi nestala očitanja
+	Zapele []string
 }
 
 // kazaloZaStanje čita kazalo iz verzije; verzija bez letve nije kazalo.
@@ -439,7 +579,21 @@ func (r *razmjenaArhive) stanje(ctx context.Context) stanjeArhive {
 		}
 	}
 	st.Trenutno = arhiva.PosaoUTijeku(r.arhivaPut)
+	r.jm.Lock()
+	st.Zapele = slices.Sorted(maps.Values(r.zapele))
+	r.jm.Unlock()
 	return st
+}
+
+// zapelihNaPlocici je koliko zapelih letvi pločica navodi rečenicom
+const zapelihNaPlocici = 5
+
+// najviseZapelih daje prvih zapelihNaPlocici rečenica i koliko ih je još
+func najviseZapelih(zapele []string) ([]string, int) {
+	if len(zapele) <= zapelihNaPlocici {
+		return zapele, 0
+	}
+	return zapele[:zapelihNaPlocici], len(zapele) - zapelihNaPlocici
 }
 
 // pospremanjeSvakih je razmak između dva pospremanja starih paketa u
@@ -624,6 +778,7 @@ func stanjeRazmjene(ctx context.Context, p *peers.Service, rec *ledger.Recorder,
 	a := ra.stanje(ctx)
 	out.Arhiva = web.ArhivaRazmjene{UKazalu: a.UKazalu, Vlastitih: a.Vlastitih, Ugradjeno: a.Ugradjeno, Ceka: a.Ceka,
 		CekaBajtova: a.CekaBajtova, NePrati: a.NePrati, Odbijeno: a.Odbijeno, Trenutno: a.Trenutno}
+	out.Arhiva.Zapele, out.Arhiva.ZapeleJos = najviseZapelih(a.Zapele)
 	if sp != nil {
 		if s, err := sp.Stanje(ctx); err == nil {
 			out.SadrzajCeka, out.SadrzajBajtova = s.Zeljenih, s.ZeljenihBajtova

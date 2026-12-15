@@ -57,6 +57,18 @@ func Primljeno(db Izvrsitelj, letva string) (*PrimljenoIzdanje, error) {
 	return &p, nil
 }
 
+// SagradenoNakonPrimanja javlja je li ijedan niz letve sagrađen iz stabla ovog
+// računala nakon zadnjeg primljenog paketa. Tada letva više nije samo izdanje
+// iz kojeg je primljena: ured je primao pakete kućnog servera, a poslije je
+// letve sagradio iz svog stabla. Ugrađeni niz nosi vrijeme nastanka paketa
+// (Ugradi), pa noviji znači da ga je gradnja dotaknula.
+func SagradenoNakonPrimanja(db Izvrsitelj, letva string) (bool, error) {
+	var ima bool
+	err := db.QueryRow(`SELECT EXISTS (SELECT 1 FROM nizovi n JOIN primljena_izdanja p ON p.letva = n.letva
+		WHERE n.letva = ? AND n.izvor <> 'spoj' AND n.osvjezeno > p.primljeno)`, letva).Scan(&ima)
+	return ima, err
+}
+
 // Unatrag je odbijanje paketa koji nije noviji od onoga što čvor već ima.
 type Unatrag struct {
 	Letva    string

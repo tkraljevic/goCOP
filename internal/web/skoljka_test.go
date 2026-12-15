@@ -41,6 +41,7 @@ func TestOznakaRazmjeneUGornjojTraci(t *testing.T) {
 		"malo mjesta ne smeta":    {&RazmjenaStanje{UMrezi: true, Cvorovi: online, Disk: []DiskRazmjene{{Poruka: "malo mjesta"}}}, "uskladjeno"},
 		"čvor ne odgovara":        {&RazmjenaStanje{UMrezi: true, Cvorovi: []CvorRazmjene{{Naziv: "laptop", Dostupnost: "offline", Zadnja: &malo}}}, "ceka"},
 		"arhiva čeka":             {&RazmjenaStanje{UMrezi: true, Cvorovi: online, Arhiva: ArhivaRazmjene{Ceka: 3}}, "ceka"},
+		"paket zapeo":             {&RazmjenaStanje{UMrezi: true, Cvorovi: online, Arhiva: ArhivaRazmjene{UKazalu: 1, Zapele: []string{"Odbijeno: paket letve x."}}}, "ceka"},
 		"upozorenje u mreži":      {&RazmjenaStanje{UMrezi: true, Cvorovi: online, Upozorenja: []string{"Sastajalište bez prijave."}}, "ceka"},
 	} {
 		s := &Server{}

@@ -1,0 +1,218 @@
+package arhiva
+
+import (
+	"bytes"
+	"database/sql"
+	"path/filepath"
+	"slices"
+	"testing"
+	"time"
+)
+
+// Brojevi su izmišljeni; važna su samo vremena očitanja.
+
+const pocetakProbe = int64(1_800_000_000)
+
+// satni su očitanja svakog sata od sata od do sata do (uključivo), bez
+// zadanih sati
+func satni(od, do int, bez ...int) []zapis {
+	var z []zapis
+	for h := od; h <= do; h++ {
+		if !slices.Contains(bez, h) {
+			z = append(z, zapis{t: pocetakProbe + int64(h)*3600, v: float64(100 + h)})
+		}
+	}
+	return z
+}
+
+func sat(h int) time.Time { return time.Unix(pocetakProbe+int64(h)*3600, 0).UTC() }
+
+type nizProbe struct {
+	izvor, velicina string
+	z               []zapis
+}
+
+// arhivaSNizovima je prazna arhiva s nizovima letve vodograd
+func arhivaSNizovima(t *testing.T, nizovi ...nizProbe) *sql.DB {
+	t.Helper()
+	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "a.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	if err := PripremiPraznu(db); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range nizovi {
+		upisiNiz(t, db, "vodograd", n.izvor, n.velicina, "satni", n.z...)
+	}
+	return db
+}
+
+// paketSNizovima je paket letve vodograd s tim nizovima, pročitan
+func paketSNizovima(t *testing.T, nizovi ...nizProbe) *Sadrzaj {
+	t.Helper()
+	db := arhivaSNizovima(t, nizovi...)
+	var b bytes.Buffer
+	if _, err := Izvezi(db, "vodograd", 1, "cvor-b", &b); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Procitaj(bytes.NewReader(b.Bytes()), int64(b.Len()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func gubitakUArhivi(t *testing.T, ovdje []nizProbe, paket ...nizProbe) Gubitak {
+	t.Helper()
+	g, err := GubitakUArhivi(arhivaSNizovima(t, ovdje...), paketSNizovima(t, paket...))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return g
+}
+
+func TestGubitakNemaKadPaketNosiSve(t *testing.T) {
+	ovdje := []nizProbe{{"cop", "vodostaj", satni(0, 9)}}
+	if g := gubitakUArhivi(t, ovdje, nizProbe{"cop", "vodostaj", satni(0, 14)}); g.Ima() {
+		t.Errorf("paket nosi sve i još pet sati, a javlja se gubitak %+v", g)
+	}
+}
+
+// Zastarjelo stablo: paket seže dalje i ima više zapisa, ali mu nedostaje
+// sredina koju je međuvremeni izdavatelj već objavio.
+func TestGubitakRupaUSredini(t *testing.T) {
+	ovdje := []nizProbe{{"cop", "vodostaj", satni(0, 19)}}
+	g := gubitakUArhivi(t, ovdje, nizProbe{"cop", "vodostaj", satni(0, 30, 6, 7, 8, 9, 10, 11)})
+	if g.Ocitanja != 6 || !g.Od.Equal(sat(6)) || !g.Do.Equal(sat(11)) {
+		t.Errorf("gubitak = %d očitanja od %v do %v, a treba 6 od %v do %v", g.Ocitanja, g.Od, g.Do, sat(6), sat(11))
+	}
+}
+
+func TestGubitakKadPaketSezeKraceOdArhive(t *testing.T) {
+	ovdje := []nizProbe{{"cop", "vodostaj", satni(0, 19)}}
+	if g := gubitakUArhivi(t, ovdje, nizProbe{"cop", "vodostaj", satni(0, 14)}); g.Ocitanja != 5 {
+		t.Errorf("paket je stao pet sati ranije, a gubitak je %d očitanja", g.Ocitanja)
+	}
+}
+
+// Odvajanje kvarova očitanja seli u -kvar niz istog izvora: ništa ne nestaje.
+func TestOdvojeniKvaroviNisuGubitak(t *testing.T) {
+	ovdje := []nizProbe{{"cop", "vodostaj", satni(0, 19)}}
+	g := gubitakUArhivi(t, ovdje,
+		nizProbe{"cop", "vodostaj", satni(0, 19, 5, 6, 7, 8, 9)},
+		nizProbe{Kvarni("cop"), "vodostaj", satni(5, 9)})
+	if g.Ima() {
+		t.Errorf("očitanja su samo odvojena u kvar, a javlja se gubitak %+v", g)
+	}
+}
+
+// I obrnuto: kad pravilo kvara prestane vrijediti, očitanja se vrate u izvorni niz.
+func TestVraceniKvaroviNisuGubitak(t *testing.T) {
+	ovdje := []nizProbe{{"cop", "vodostaj", satni(0, 19, 5, 6, 7)}, {Kvarni("cop"), "vodostaj", satni(5, 7)}}
+	if g := gubitakUArhivi(t, ovdje, nizProbe{"cop", "vodostaj", satni(0, 19)}); g.Ima() {
+		t.Errorf("očitanja su vraćena iz kvara, a javlja se gubitak %+v", g)
+	}
+}
+
+// Niz kojeg u paketu nema uopće namjerno je maknut (Makni).
+func TestMaknutNizNijeGubitak(t *testing.T) {
+	ovdje := []nizProbe{{"cop", "vodostaj", satni(0, 9)}, {"his", "temperatura", satni(0, 9)}}
+	if g := gubitakUArhivi(t, ovdje, nizProbe{"cop", "vodostaj", satni(0, 9)}); g.Ima() {
+		t.Errorf("cijeli niz temperature je maknut, a javlja se gubitak %+v", g)
+	}
+}
+
+func TestDvaOcitanjaZaredomSeTrpe(t *testing.T) {
+	ovdje := []nizProbe{{"cop", "vodostaj", satni(0, 19)}}
+	if g := gubitakUArhivi(t, ovdje, nizProbe{"cop", "vodostaj", satni(0, 19, 5, 6, 12)}); g.Ima() {
+		t.Errorf("nedostaju dva očitanja zaredom i jedno samo, a javlja se gubitak %+v", g)
+	}
+	if g := gubitakUArhivi(t, ovdje, nizProbe{"cop", "vodostaj", satni(0, 19, 5, 6, 7)}); g.Ocitanja != 3 {
+		t.Errorf("nedostaju tri očitanja zaredom, a gubitak je %d", g.Ocitanja)
+	}
+}
+
+// Spoj se slaže iz ostalih nizova, pa se ne uspoređuje.
+func TestSpojSeNeUsporeduje(t *testing.T) {
+	ovdje := []nizProbe{{"cop", "vodostaj", satni(0, 9)}, {"spoj", "vodostaj", satni(0, 19)}}
+	g := gubitakUArhivi(t, ovdje, nizProbe{"cop", "vodostaj", satni(0, 9)}, nizProbe{"spoj", "vodostaj", satni(0, 9)})
+	if g.Ima() {
+		t.Errorf("razlika je samo u spoju, a javlja se gubitak %+v", g)
+	}
+}
+
+func TestGubitakPremaPaketu(t *testing.T) {
+	prije := paketSNizovima(t, nizProbe{"cop", "vodostaj", satni(0, 19)})
+	novi := paketSNizovima(t, nizProbe{"cop", "vodostaj", satni(0, 30, 8, 9, 10, 11)})
+	if g := GubitakPremaPaketu(prije, novi); g.Ocitanja != 4 || !g.Od.Equal(sat(8)) {
+		t.Errorf("gubitak prema prethodnom paketu = %+v, a treba 4 očitanja od %v", g, sat(8))
+	}
+	if g := GubitakPremaPaketu(novi, novi); g.Ima() {
+		t.Errorf("isti paket, a javlja se gubitak %+v", g)
+	}
+}
+
+func TestRazdobljeGubitka(t *testing.T) {
+	dan := time.Date(2026, 12, 15, 3, 0, 0, 0, time.UTC)
+	if s := (Gubitak{Ocitanja: 3, Od: dan, Do: dan.Add(5 * time.Hour)}).Razdoblje(time.UTC); s != "za 15. 12. 2026." {
+		t.Errorf("isti dan: %q", s)
+	}
+	if s := (Gubitak{Ocitanja: 3, Od: dan, Do: dan.AddDate(0, 0, 5)}).Razdoblje(time.UTC); s != "od 15. 12. 2026. do 20. 12. 2026." {
+		t.Errorf("više dana: %q", s)
+	}
+}
+
+// Ured je primao pakete kućnog servera, a poslije je letvu sagradio iz svog
+// stabla: tada ono što ima nije više samo primljeno izdanje.
+func TestSagradenoNakonPrimanja(t *testing.T) {
+	db := arhivaSNizovima(t, nizProbe{"cop", "vodostaj", satni(0, 9)}, nizProbe{"spoj", "vodostaj", satni(0, 9)})
+	if _, err := db.Exec(`INSERT INTO primljena_izdanja (letva, izdanje, otisak, izdao, primljeno)
+		VALUES ('vodograd', 3, 'abc', 'cvor-a', '2026-12-10T08:00:00Z')`); err != nil {
+		t.Fatal(err)
+	}
+	osvjezi := func(izvor, kad string) {
+		t.Helper()
+		if _, err := db.Exec(`UPDATE nizovi SET osvjezeno = ? WHERE izvor = ?`, kad, izvor); err != nil {
+			t.Fatal(err)
+		}
+	}
+	provjeri := func(ocekivano bool, sto string) {
+		t.Helper()
+		ovdje, err := SagradenoNakonPrimanja(db, "vodograd")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ovdje != ocekivano {
+			t.Errorf("%s: sagrađeno nakon primanja = %v", sto, ovdje)
+		}
+	}
+	osvjezi("cop", "2026-12-09T20:00:00Z")
+	osvjezi("spoj", "2026-12-15T13:00:00Z")
+	provjeri(false, "niz iz paketa, spoj složen poslije")
+	osvjezi("cop", "2026-12-15T13:00:00Z")
+	provjeri(true, "niz sagrađen iz stabla nakon primanja")
+}
+
+// Arhiva koja se ne da pročitati nije „bez gubitka”: greška ide pozivatelju,
+// koji paket tada ne ugrađuje.
+func TestGubitakUArhiviKojaSeNeDaProcitati(t *testing.T) {
+	paket := paketSNizovima(t, nizProbe{"cop", "vodostaj", satni(0, 9)})
+	bezTablica, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "prazna.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { bezTablica.Close() })
+	if _, err := GubitakUArhivi(bezTablica, paket); err == nil {
+		t.Error("arhiva bez tablica: nema greške")
+	}
+
+	krivoVrijeme := arhivaSNizovima(t, nizProbe{"cop", "vodostaj", satni(0, 0)})
+	if _, err := krivoVrijeme.Exec(`UPDATE ocitanja SET vrijeme = 'jučer'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := GubitakUArhivi(krivoVrijeme, paket); err == nil {
+		t.Error("vrijeme koje nije broj: nema greške")
+	}
+}
