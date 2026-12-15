@@ -184,8 +184,9 @@ func roditeljiGrupa(grupe [][]string, naslovi map[string]string) [][]string {
 // samoCijeleRijeci ostavlja retke u kojima iz svake grupe upita neki
 // korijen počinje riječ stavke ili naslova nad njom, a bar jedna grupa je
 // u samoj stavci: naslov glave sam ne dovodi stavku u kojoj nema nijedne
-// riječi upita. Baza traži korijen bilo gdje, pa bi „stanje” našlo i
-// „ispuštanja”.
+// riječi upita. Iznimka je upit od jedne riječi („nadzor”): tada dolaze i
+// točke pod glavom s tom riječju, a poNaslovu ih stavlja na kraj. Baza
+// traži korijen bilo gdje, pa bi „stanje” našlo i „ispuštanja”.
 func samoCijeleRijeci(redci []repository.RedakKazala, grupe [][]string, naslovi map[string]string) []repository.RedakKazala {
 	out := redci[:0]
 	for _, r := range redci {
@@ -194,17 +195,18 @@ func samoCijeleRijeci(redci []repository.RedakKazala, grupe [][]string, naslovi 
 		for i, g := range grupe {
 			sve = sve && (uStavci[i] || propisi.ImaNekiKorijen(iznad, g))
 		}
-		if sve && slices.Contains(uStavci, true) {
+		if sve && (slices.Contains(uStavci, true) || len(grupe) == 1) {
 			out = append(out, r)
 		}
 	}
 	return out
 }
 
-// grupeUStavci za svaku grupu upita kaže je li u naslovu ili tekstu same
-// stavke
+// grupeUStavci za svaku grupu upita kaže je li u samoj stavci. Tekst
+// retka kazala počinje naslovom članka (propisi.TekstDijela), pa se
+// naslov članka gleda kroz tekst.
 func grupeUStavci(r repository.RedakKazala, grupe [][]string) []bool {
-	stavka := propisi.Svedi(r.Naslov + "\n" + r.Tekst)
+	stavka := propisi.Svedi(r.Tekst)
 	out := make([]bool, len(grupe))
 	for i, g := range grupe {
 		out[i] = propisi.ImaNekiKorijen(stavka, g)

@@ -112,7 +112,7 @@ func sredisteIsjecka(sv []rune, korijeni []string, pogoci []raspon) int {
 		return 0
 	}
 	for _, p := range pogoci {
-		if sviUnutar(sv, korijeni, p.od, min(p.od+blizina, krajRetka(sv, p.od))) {
+		if sviUnutar(sv, korijeni, p.od, krajBlizine(sv, p.od)) {
 			return p.od
 		}
 	}
@@ -141,6 +141,13 @@ func pocetakRetka(sv []rune, do int) int {
 		}
 	}
 	return 0
+}
+
+// krajBlizine je kraj prozora blizine od pogotka na od: najviše blizina
+// znakova, ne preko kraja retka i ne usred riječi, da prozor ne odreže
+// riječ („pravovremeno” u „pravo”)
+func krajBlizine(sv []rune, od int) int {
+	return izaRijeci(sv, min(od+blizina, krajRetka(sv, od)))
 }
 
 // krajRetka je položaj prvog prijeloma retka od od, ili kraj teksta: izraz
