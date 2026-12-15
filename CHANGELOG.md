@@ -10,9 +10,9 @@ Akti za dionicu s više dijelova sad kažu na kojem je dijelu problem.
 Registar voda više ne mijenja kategoriju vode pri spremanju, a prognoza
 u srednjak dana ne uzima sate kad mjerni uređaj ne radi. Paket arhive
 s drugog računala više ne briše primljena očitanja. Baza programa se ne
-mijenja, a arhiva vodostaja sama dobiva dva stupca pri prvom otvaranju.
-Razmjena s 0.0.87-alfa ide kao i dosad. Prvo se nadograđuje računalo
-koje izdaje prognozu.
+mijenja. Arhiva vodostaja sama dobiva dva stupca kad prvi put ugradi
+paket ili sagradi letvu. Razmjena s 0.0.87-alfa ide kao i dosad. Prvo se
+nadograđuje računalo koje izdaje prognozu.
 
 - **Akt po dijelovima dionice.** Obavijest i rješenje za dionicu s više
   dijelova nabrajaju odabrane dijelove, svaki u svom retku: obala, voda,
