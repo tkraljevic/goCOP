@@ -293,6 +293,36 @@ func TestPaketIstogIzdavateljaUzSatKojiKasni(t *testing.T) {
 	}
 }
 
+// Računalo nadograđeno s 0.0.87 nema stupaca nastanka dok u arhivu ne ugradi
+// paket. Paket istog izdavatelja za letvu koja je već primljena i tada se
+// ugrađuje.
+func TestPaketIstogIzdavateljaUArhiviBezStupacaNastanka(t *testing.T) {
+	ctx := context.Background()
+	ured, laptop := noviCvorArhive(t, "ured"), noviCvorArhive(t, "laptop")
+	ured.gradi("vodograd", sati(19))
+	ured.izdajIObjavi()
+	ured.prenesi(laptop, true)
+	laptop.r.primi(ctx)
+	for _, stupac := range []string{"nastalo_otisak", "nastalo"} {
+		if _, err := laptop.arh.Exec(`ALTER TABLE primljena_izdanja DROP COLUMN ` + stupac); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	ured.gradi("vodograd", sati(19, 5, 6, 7, 8, 9, 10))
+	if n := ured.izdajIObjavi(); n != 1 {
+		t.Fatalf("ured: drugo izdanje objavljeno %d", n)
+	}
+	ured.prenesi(laptop, true)
+	laptop.r.primi(ctx)
+	if n := laptop.ocitanja("vodograd"); n != 14 {
+		t.Errorf("paket istog izdavatelja nije ugrađen u arhivu bez stupaca nastanka: %d očitanja", n)
+	}
+	if st := laptop.r.stanje(ctx); st.Odbijeno != 0 || len(st.Zapele) != 0 {
+		t.Errorf("stanje: %+v", st)
+	}
+}
+
 // Kućni server je letvu sagradio iz svog stabla dok je preuzimao. Ured je
 // stablo preslikao i dodao nova očitanja: njegov prvi paket ugrađuje se. Paket
 // koji seže dalje i ima više zapisa, a nema sredinu, ne ugrađuje se.

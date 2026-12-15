@@ -74,13 +74,30 @@ func Primljeno(db Izvrsitelj, letva string) (*PrimljenoIzdanje, error) {
 // valjanog nastanka gleda se trenutak primanja s razmakom za razliku satova.
 // Izvedeni nizovi (spoj, ispravljeni) se ne gledaju.
 func SagradenoNakonPrimanja(db Izvrsitelj, letva string) (bool, error) {
+	nastanak, err := imaNastanak(db)
+	if err != nil {
+		return false, err
+	}
+	gradnja := `n.osvjezeno > strftime('%Y-%m-%dT%H:%M:%SZ', p.primljeno, ?)`
+	if nastanak {
+		gradnja = `CASE WHEN p.nastalo <> '' AND p.nastalo_otisak = p.otisak THEN n.osvjezeno <> p.nastalo
+			ELSE ` + gradnja + ` END`
+	}
 	var ima bool
-	err := db.QueryRow(`SELECT EXISTS (SELECT 1 FROM nizovi n JOIN primljena_izdanja p ON p.letva = n.letva
+	err = db.QueryRow(`SELECT EXISTS (SELECT 1 FROM nizovi n JOIN primljena_izdanja p ON p.letva = n.letva
 		WHERE n.letva = ? AND n.izvor <> 'spoj' AND n.izvor NOT LIKE '%`+NastavakIspravljeno+`'
-		AND CASE WHEN p.nastalo <> '' AND p.nastalo_otisak = p.otisak THEN n.osvjezeno <> p.nastalo
-			ELSE n.osvjezeno > strftime('%Y-%m-%dT%H:%M:%SZ', p.primljeno, ?) END)`,
-		letva, razmakSatova).Scan(&ima)
+		AND `+gradnja+`)`, letva, razmakSatova).Scan(&ima)
 	return ima, err
+}
+
+// imaNastanak javlja ima li evidencija primljenih stupce nastanka paketa.
+// Arhiva s programa prije njih dobije ih tek pri prvoj ugradnji ili gradnji,
+// a primanje je prije ugradnje čita vezom samo za čitanje.
+func imaNastanak(db Izvrsitelj) (bool, error) {
+	var n int
+	err := db.QueryRow(`SELECT count(*) FROM pragma_table_info('primljena_izdanja')
+		WHERE name IN ('nastalo', 'nastalo_otisak')`).Scan(&n)
+	return n == 2, err
 }
 
 // razmakSatova je koliko sat izdavatelja smije biti ispred sata primatelja

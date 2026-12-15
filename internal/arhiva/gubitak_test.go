@@ -166,6 +166,40 @@ func TestRazdobljeGubitka(t *testing.T) {
 
 // Ured je primao pakete kućnog servera, a poslije je letvu sagradio iz svog
 // stabla: tada ono što ima nije više samo primljeno izdanje.
+// Arhiva nadograđena sa starijeg programa nema stupaca nastanka dok se u
+// nju prvi put ne ugradi; provjera ih tada ne traži.
+func TestSagradenoNakonPrimanjaBezStupacaNastanka(t *testing.T) {
+	db := arhivaSNizovima(t, nizProbe{"cop", "vodostaj", satni(0, 9)})
+	for _, upit := range []string{
+		`ALTER TABLE primljena_izdanja DROP COLUMN nastalo_otisak`,
+		`ALTER TABLE primljena_izdanja DROP COLUMN nastalo`,
+		`INSERT INTO primljena_izdanja (letva, izdanje, otisak, izdao, primljeno)
+			VALUES ('vodograd', 3, 'abc', 'cvor-a', '2026-12-10T08:00:00Z')`,
+		`UPDATE nizovi SET osvjezeno = '2026-12-10T08:05:00Z'`,
+	} {
+		if _, err := db.Exec(upit); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if ovdje, err := SagradenoNakonPrimanja(db, "vodograd"); err != nil || ovdje {
+		t.Fatalf("sat izdavatelja pet minuta ispred: %v, %v", ovdje, err)
+	}
+	if _, err := db.Exec(`UPDATE nizovi SET osvjezeno = '2026-12-10T09:00:00Z'`); err != nil {
+		t.Fatal(err)
+	}
+	if ovdje, err := SagradenoNakonPrimanja(db, "vodograd"); err != nil || !ovdje {
+		t.Fatalf("gradnja sat nakon primanja: %v, %v", ovdje, err)
+	}
+}
+
+func TestSagradenoNakonPrimanjaUZatvorenojArhivi(t *testing.T) {
+	db := arhivaSNizovima(t, nizProbe{"cop", "vodostaj", satni(0, 9)})
+	db.Close()
+	if _, err := SagradenoNakonPrimanja(db, "vodograd"); err == nil {
+		t.Fatal("zatvorena arhiva bez greške")
+	}
+}
+
 func TestSagradenoNakonPrimanja(t *testing.T) {
 	db := arhivaSNizovima(t, nizProbe{"cop", "vodostaj", satni(0, 9)}, nizProbe{"spoj", "vodostaj", satni(0, 9)},
 		nizProbe{"cop" + NastavakIspravljeno, "vodostaj", satni(0, 9)})
