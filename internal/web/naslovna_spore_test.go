@@ -433,3 +433,21 @@ func TestKarticaSustavaMaloMjestaNaDisku(t *testing.T) {
 		t.Errorf("razmjena nije ispod diska: %+v", k.Redovi[1])
 	}
 }
+
+// Vodostaj upisan preko objekta stoji na letvi objekta, a objekt ga za prikaz
+// posudi. Kartica Vodostaji pokazuje samo redak letve, ne i isti vodostaj
+// još jednom kao redak objekta (prijava „Dva puta upozorenje za CS Draž”).
+func TestKarticaVodostajaBezObjekata(t *testing.T) {
+	ocitanje := &models.Reading{LevelCm: cmNaslovne(185), MeasuredAt: sadNaslovne.Add(-time.Hour)}
+	letve := []models.GaugeSummary{
+		{Name: "CS Proba", StationID: "s1", SectorID: "B", Kind: "POSTAJA", URL: "/readings/station/s1", Phase: models.PhasePrep, Latest: ocitanje},
+		{Name: "CS Proba", StructureID: "o1", SectorID: "B", Kind: "crpna stanica", URL: "/readings/structure/o1", Phase: models.PhasePrep, Latest: ocitanje},
+	}
+	bez := func(models.GaugeSummary) *int { return nil }
+	for opis, popis := range map[string][]models.GaugeSummary{"država": letve, "dežurni sektora B": letveSektora(letve, "B")} {
+		k := karticaVodostaja(popis, bez, sadNaslovne)
+		if len(k.Redovi) != 1 || k.Redovi[0].URL != "/readings/station/s1" || k.Vise() != "" {
+			t.Errorf("%s: redaka %d, %+v, više %q", opis, len(k.Redovi), k.Redovi, k.Vise())
+		}
+	}
+}
