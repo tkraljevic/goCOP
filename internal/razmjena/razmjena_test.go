@@ -11,6 +11,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -23,6 +24,60 @@ func freePort(t *testing.T) int {
 	}
 	defer ln.Close()
 	return ln.Addr().(*net.TCPAddr).Port
+}
+
+// naSlobodnomPortu pokrene poslužitelj na slobodnom portu i vrati se tek
+// kad on prima veze, s kanalom njegova ishoda i adresom za nazivanje.
+// freePort zna da je port slobodan samo na 127.0.0.1, a poslužitelj ga
+// zauzme na svim adresama tek poslije. Kad ga ondje drži drugi proces,
+// poslužitelj odmah vrati „address already in use”, pa se uzme drugi port.
+// Prva veza samo provjeri port i odmah se zatvori.
+func naSlobodnomPortu[T any](t *testing.T, pokreni func(port int) <-chan T, greska func(T) error) (<-chan T, string) {
+	t.Helper()
+pokusaj:
+	for range 5 {
+		port := freePort(t)
+		adresa := fmt.Sprintf("127.0.0.1:%d", port)
+		ch := pokreni(port)
+		for range 200 {
+			select {
+			case r := <-ch:
+				if errors.Is(greska(r), syscall.EADDRINUSE) {
+					continue pokusaj
+				}
+				t.Fatalf("poslužitelj je stao prije prve veze: %v", greska(r))
+			default:
+			}
+			if c, err := net.Dial("tcp", adresa); err == nil {
+				c.Close()
+				return ch, adresa
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		t.Fatal("poslužitelj ne prima veze")
+	}
+	t.Fatal("pet slobodnih portova zaredom bilo je zauzeto")
+	return nil, ""
+}
+
+// ishodCekanja je ono što vrati Listen
+type ishodCekanja struct {
+	res *PairResult
+	err error
+}
+
+// cekajUparivanje pokrene Listen na slobodnom portu (naSlobodnomPortu);
+// vezu koja samo provjeri port Listen preskoči
+func cekajUparivanje(t *testing.T, ctx context.Context, priv ed25519.PrivateKey, id Identity) (<-chan ishodCekanja, string) {
+	t.Helper()
+	return naSlobodnomPortu(t, func(port int) <-chan ishodCekanja {
+		ch := make(chan ishodCekanja, 1)
+		go func() {
+			res, err := Listen(ctx, priv, id, port)
+			ch <- ishodCekanja{res, err}
+		}()
+		return ch
+	}, func(r ishodCekanja) error { return r.err })
 }
 
 func newKey(t *testing.T) ed25519.PrivateKey {
@@ -69,29 +124,11 @@ func TestAFileThatIsNotAKeyIsNotOverwritten(t *testing.T) {
 // key — the identity a later exchange will pin.
 func TestPairingAgreesOnTheCodeAndTheKeys(t *testing.T) {
 	a, b := newKey(t), newKey(t)
-	port := freePort(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	type outcome struct {
-		res *PairResult
-		err error
-	}
-	listened := make(chan outcome, 1)
-	go func() {
-		res, err := Listen(ctx, a, Identity{Protocol: "testproto", DeviceID: "A"}, port)
-		listened <- outcome{res, err}
-	}()
-
-	var dialled *PairResult
-	var err error
-	for i := 0; i < 50; i++ {
-		dialled, err = Dial(ctx, b, Identity{Protocol: "testproto", DeviceID: "B"}, fmt.Sprintf("127.0.0.1:%d", port))
-		if err == nil {
-			break
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
+	listened, addr := cekajUparivanje(t, ctx, a, Identity{Protocol: "testproto", DeviceID: "A"})
+	dialled, err := Dial(ctx, b, Identity{Protocol: "testproto", DeviceID: "B"}, addr)
 	if err != nil {
 		t.Fatalf("dial: %v", err)
 	}
@@ -134,28 +171,11 @@ func TestPairingAgreesOnTheCodeAndTheKeys(t *testing.T) {
 // A refusal on either side fails the pairing and hands over nothing
 func TestARefusalHandsOverNothing(t *testing.T) {
 	a, b := newKey(t), newKey(t)
-	port := freePort(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	type outcome struct {
-		res *PairResult
-		err error
-	}
-	listened := make(chan outcome, 1)
-	go func() {
-		res, err := Listen(ctx, a, Identity{Protocol: "testproto", DeviceID: "A"}, port)
-		listened <- outcome{res, err}
-	}()
-	var dialled *PairResult
-	var err error
-	for i := 0; i < 50; i++ {
-		dialled, err = Dial(ctx, b, Identity{Protocol: "testproto", DeviceID: "B"}, fmt.Sprintf("127.0.0.1:%d", port))
-		if err == nil {
-			break
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
+	listened, addr := cekajUparivanje(t, ctx, a, Identity{Protocol: "testproto", DeviceID: "A"})
+	dialled, err := Dial(ctx, b, Identity{Protocol: "testproto", DeviceID: "B"}, addr)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -172,22 +192,11 @@ func TestARefusalHandsOverNothing(t *testing.T) {
 // matching codes if they did.
 func TestDevicesOfAnotherProtocolAreRefused(t *testing.T) {
 	a, b := newKey(t), newKey(t)
-	port := freePort(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	go Listen(ctx, a, Identity{Protocol: "app-one", DeviceID: "A"}, port)
-
-	// keep dialling until the listener is up and gives its verdict
-	var err error
-	for i := 0; i < 50; i++ {
-		_, err = Dial(ctx, b, Identity{Protocol: "app-two", DeviceID: "B"}, fmt.Sprintf("127.0.0.1:%d", port))
-		if errors.Is(err, ErrWrongProtocol) {
-			break
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-	if !errors.Is(err, ErrWrongProtocol) {
+	_, addr := cekajUparivanje(t, ctx, a, Identity{Protocol: "app-one", DeviceID: "A"})
+	if _, err := Dial(ctx, b, Identity{Protocol: "app-two", DeviceID: "B"}, addr); !errors.Is(err, ErrWrongProtocol) {
 		t.Errorf("want ErrWrongProtocol, got %v", err)
 	}
 
@@ -209,28 +218,31 @@ func TestDevicesOfAnotherProtocolAreRefused(t *testing.T) {
 // meets a different key than the one paired refuses to talk.
 func TestExchangePinsTheKey(t *testing.T) {
 	server, paired, stranger := newKey(t), newKey(t), newKey(t)
-	port := freePort(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
 	pairedPub := paired.Public().(ed25519.PublicKey)
 	served := make(chan string, 4)
-	go ServeExchange(ctx, server, "testproto", nil, port,
-		func(k ed25519.PublicKey, _ []byte) bool { return k.Equal(pairedPub) },
-		func(c *Conn) {
-			defer c.Close()
-			e, err := c.Receive()
-			if err != nil {
-				return
-			}
-			var body struct{ Text string }
-			e.Decode(&body)
-			served <- body.Text
-			reply, _ := NewEnvelope("ack", map[string]string{"got": body.Text})
-			c.Send(reply)
-		})
-
-	addr := fmt.Sprintf("127.0.0.1:%d", port)
+	_, addr := naSlobodnomPortu(t, func(port int) <-chan error {
+		stao := make(chan error, 1)
+		go func() {
+			stao <- ServeExchange(ctx, server, "testproto", nil, port,
+				func(k ed25519.PublicKey, _ []byte) bool { return k.Equal(pairedPub) },
+				func(c *Conn) {
+					defer c.Close()
+					e, err := c.Receive()
+					if err != nil {
+						return
+					}
+					var body struct{ Text string }
+					e.Decode(&body)
+					served <- body.Text
+					reply, _ := NewEnvelope("ack", map[string]string{"got": body.Text})
+					c.Send(reply)
+				})
+		}()
+		return stao
+	}, func(err error) error { return err })
 	serverPub := server.Public().(ed25519.PublicKey)
 
 	var conn *Conn
