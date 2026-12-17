@@ -33,14 +33,10 @@ func TestGreskaStablaKadDatotekaNeValja(t *testing.T) {
 	sDatotekom := func(redci string) func(*testing.T) (string, string) {
 		return cijela("vrijeme_utc;vodostaj_cm\n" + redci)
 	}
-	sPopisom := func(redak string) func(*testing.T) (string, string) {
-		return func(t *testing.T) (string, string) { return stabloSKvarom(t, glavaKvarova+redak) }
-	}
 	slucajevi := []struct {
 		ime, tekst string
 		slozi      func(*testing.T) (string, string)
 	}{
-		{"popis odvaja sve retke", "odvaja sve retke", sPopisom("aljmas;letva-dhmz;vodostaj;2025-01-01;2025-12-31;;;\n")},
 		{"samo zaglavlje", "nijedan čitljiv redak", sDatotekom("")},
 		{"prazna datoteka", "nema ni zaglavlja", cijela("")},
 		{"pokvareno zaglavlje", "redak 1", cijela("vrijeme\"utc;vodostaj_cm\n")},

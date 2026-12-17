@@ -284,6 +284,16 @@ type Izvjestaj struct {
 	// nije upisala, jer je letva stigla paketom s drugog računala, a arhiva od
 	// istog dana ima drukčiju krivulju.
 	NeupisaneKrivulje []MaknutaKrivulja
+	// CijeliUKvar su nizovi kojima je popis kvarova odvojio sve retke:
+	// gradnja ih je maknula iz arhive, a retke predala nizu -kvar.
+	CijeliUKvar []NizUKvaru
+}
+
+// NizUKvaru je niz letve koji je cijeli otišao u svoj niz -kvar, i koliko je
+// zapisa upisano u niz -kvar.
+type NizUKvaru struct {
+	Letva, Izvor, Velicina, Vrsta string
+	Zapisa                        int
 }
 
 // Sirotan je niz koji stoji u arhivi, a datoteke iz koje je nastao više nema u
@@ -403,15 +413,8 @@ func Izgradi(koren, baza, samo string, zapisi io.Writer) (Izvjestaj, error) {
 		return iz, err
 	}
 
-	kljucevi := redGradnje(nizovi)
-	for i, k := range kljucevi {
-		n := nizovi[k]
-		javi(zapisi, "upisujem "+n.letva+" · "+n.izvor+" · "+n.velicina, i, len(kljucevi))
-		upisano, err := gradiNiz(db, nizovi, k, kvarovi[n.letva], promjene[n.letva], zapisi)
-		if err != nil {
-			return iz, fmt.Errorf("%s: %w", k, err)
-		}
-		iz.Ocitanja += upisano
+	if err := gradiNizove(db, nizovi, kvarovi, promjene, &iz, zapisi); err != nil {
+		return iz, err
 	}
 	iz.Nizova = len(nizovi)
 
@@ -423,7 +426,7 @@ func Izgradi(koren, baza, samo string, zapisi io.Writer) (Izvjestaj, error) {
 		return iz, err
 	}
 
-	javi(zapisi, "spajam izvore u jedan niz", len(kljucevi), len(kljucevi))
+	javi(zapisi, "spajam izvore u jedan niz", len(nizovi), len(nizovi))
 	iz.Spojenih, err = spoji(db, samo)
 	if err != nil {
 		return iz, err
@@ -867,6 +870,9 @@ func makniPrazanKvar(db *sql.DB, n *niz, zapisi io.Writer) error {
 	return nil
 }
 
+// errNijedanRedak: u nizu nije ostao nijedan redak za upis.
+var errNijedanRedak = errors.New("nijedan čitljiv redak")
+
 func ubaci(db *sql.DB, n *niz, promjene []promjena) (int, string, string, string, error) {
 	zapisi, poDanu, err := procitajNiz(n)
 	if err != nil {
@@ -892,7 +898,7 @@ func ubaci(db *sql.DB, n *niz, promjene []promjena) (int, string, string, string
 	}
 	zapisi = saz
 	if len(zapisi) == 0 {
-		return 0, "", "", "", greskaStabla(fmt.Errorf("nijedan čitljiv redak"))
+		return 0, "", "", "", greskaStabla(errNijedanRedak)
 	}
 
 	h := sha256.New()
@@ -2312,9 +2318,11 @@ func upisiSpoj(db Izvrsitelj, letva, velicina string, satni, dnevni map[int64]sp
 }
 
 // MakniNiz briše niz iz arhive, s očitanjima i onim što je od njega ušlo u
-// spojeni niz. Zove se samo kad čovjek to zatraži — gradnja sama nikad ne
-// briše niz, jer izvor s nedostupnom mapom izgleda isto kao izvor kojeg više
-// nema.
+// spojeni niz. Zove se samo kad čovjek to zatraži. Gradnja sama ne briše niz
+// kojemu je nestala datoteka, jer izvor s nedostupnom mapom izgleda isto kao
+// izvor kojeg više nema. Sama miče samo niz -kvar koji popis više ne traži
+// (makniPrazanKvar) i niz kojemu popis kvarova odvaja sve retke
+// (makniOdvojeneNizove); retci tog niza ostaju u datoteci i u nizu -kvar.
 //
 // Arhiva se poslije ovoga i dalje da izgraditi iznova iz stabla: ondje te
 // datoteke nema, pa je i nema što vratiti.

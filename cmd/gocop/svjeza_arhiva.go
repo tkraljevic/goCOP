@@ -181,13 +181,14 @@ func (s *svjezaArhiva) izgradi() {
 	sort.Strings(letve)
 	pocetak, izgradjeno := time.Now(), 0
 	for _, l := range letve {
-		_, err := s.arh.IzgradiLetvu(l, nil)
+		izvj, err := s.arh.IzgradiLetvu(l, nil)
 		var zauzeto *arhiva.Zauzeto
 		if errors.As(err, &zauzeto) {
 			log.Printf("svježa arhiva: gradnja odgođena za idući krug, %d letvi čeka: %v", len(s.zaGradnju), err)
 			break
 		}
 		delete(s.zaGradnju, l)
+		javiCijeleUKvaru("svježa arhiva", izvj)
 		if s.neprolazna(l, err) {
 			continue
 		}
@@ -251,6 +252,17 @@ func (s *svjezaArhiva) neprolazna(l string, err error) bool {
 	return true
 }
 
+// javiCijeleUKvaru zapiše u dnevnik nizove koje je gradnja cijele
+// premjestila u kvarove. Gradnja ih javlja samo kad ih je doista maknula iz
+// arhive, pa je svaki u dnevniku jednom, a ne svaki krug. Zove se i kad
+// gradnja vrati grešku: niz je možda maknut prije nego što je pao kasniji
+// korak, a iduća gradnja ga više ne bi javila.
+func javiCijeleUKvaru(opis string, iz arhiva.Izvjestaj) {
+	if s := web.CijeliUKvarRijecima(iz.CijeliUKvar); s != "" {
+		log.Printf("%s:%s", opis, s)
+	}
+}
+
 // javiGresku zapiše grešku u dnevnik programa, kad je ima.
 func javiGresku(opis string, err error) {
 	if err != nil {
@@ -270,7 +282,9 @@ func (s *svjezaArhiva) izdaj(letve []string) ([]string, int) {
 			continue
 		}
 		if !s.izgradjene[l] {
-			if _, err := s.arh.IzgradiLetvu(l, nil); err != nil {
+			izvj, err := s.arh.IzgradiLetvu(l, nil)
+			javiCijeleUKvaru("svježa arhiva", izvj)
+			if err != nil {
 				if !s.neprolazna(l, err) {
 					log.Printf("svježa arhiva, gradnja %s: %v", l, err)
 				}
