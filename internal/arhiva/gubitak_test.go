@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 )
@@ -144,51 +143,35 @@ func primatelj(t *testing.T, paketi ...*Sadrzaj) *sql.DB {
 	return db
 }
 
-// Niz kojeg u novom paketu istog izdavatelja nema uopće namjerno je maknut
-// (Makni).
-func TestMaknutNizNijeGubitak(t *testing.T) {
-	db := primatelj(t, paketOd(t, "cvor-a", 1,
-		nizProbe{"cop", "vodostaj", satni(0, 9)}, nizProbe{"his", "temperatura", satni(0, 9)}))
-	g, err := GubitakUArhivi(db, paketOd(t, "cvor-a", 2, nizProbe{"cop", "vodostaj", satni(0, 9)}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if g.Ima() {
-		t.Errorf("izdavatelj je sam maknuo niz temperature, a javlja se gubitak %+v", g)
-	}
-}
-
-// Drugi izdavatelj ne zna za niz koji je donio prethodni, pa niz kojeg u
-// njegovu paketu nema ne može biti namjerno maknut: računalo A izda letvu,
-// B je izda s još jednim živim nizom, a novi paket s A tog niza nema.
-func TestNizKojegNemaUPaketuDrugogIzdavatelja(t *testing.T) {
+// Skupinu koju paket ne nosi ugradnja ne dira (Odluke (17. 12. 2026.)), pa
+// pri primanju nije gubitak: ni kad je paket izdao isti izdavatelj, ni drugi,
+// ni kad je letva sagrađena ovdje.
+func TestSkupinaKojuPaketNeNosiNijeGubitak(t *testing.T) {
 	cop := nizProbe{"cop", "vodostaj", satni(0, 9)}
-	zivi := nizProbe{"hv-uzivo", "vodostaj", satni(0, 9)}
-	db := primatelj(t, paketOd(t, "cvor-a", 1, cop), paketOd(t, "cvor-b", 2, cop, zivi))
-	g, err := GubitakUArhivi(db, paketOd(t, "cvor-a", 3, nizProbe{"cop", "vodostaj", satni(0, 14)}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if g.Ocitanja != 10 || !g.Od.Equal(sat(0)) || !g.Do.Equal(sat(9)) {
-		t.Errorf("gubitak = %+v, a treba svih 10 očitanja živog niza", g)
-	}
-	if !slices.Equal(g.Nizovi, []string{"hv-uzivo (vodostaj)"}) {
-		t.Errorf("nizovi kojih nema = %q, želim hv-uzivo (vodostaj)", g.Nizovi)
+	db := primatelj(t, paketOd(t, "cvor-a", 1, cop), paketOd(t, "cvor-b", 2, cop, nizProbe{"hv-uzivo", "vodostaj", satni(0, 9)}))
+	for _, izdao := range []string{"cvor-a", "cvor-b"} {
+		g, err := GubitakUArhivi(db, paketOd(t, izdao, 3, nizProbe{"cop", "vodostaj", satni(0, 14)}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if g.Ima() || len(g.Nizovi) > 0 {
+			t.Errorf("paket s %s bez živog niza: gubitak %+v", izdao, g)
+		}
 	}
 
-	// letva sagrađena ovdje: njezin niz drugi izdavatelj ne zna
 	ovdje := []nizProbe{{"cop", "vodostaj", satni(0, 9)}, {"his", "temperatura", satni(0, 1)}}
-	if g := gubitakUArhivi(t, ovdje, nizProbe{"cop", "vodostaj", satni(0, 9)}); g.Ocitanja != 2 ||
-		!slices.Equal(g.Nizovi, []string{"his (temperatura)"}) {
-		t.Errorf("letva sagrađena ovdje: gubitak %+v, a treba oba očitanja temperature", g)
+	if g := gubitakUArhivi(t, ovdje, nizProbe{"cop", "vodostaj", satni(0, 9)}); g.Ima() {
+		t.Errorf("letva sagrađena ovdje: gubitak %+v", g)
 	}
 }
 
-// Nizovi kojih u paketu nema idu abecedom; rupa u nizu koji paket nosi nije
-// niz kojeg nema. Vrsta se piše samo kad niz nije satni.
+// Pri objavi drugog izdavatelja skupine kojih u novom paketu nema idu
+// abecedom; rupa u skupini koju paket nosi nije skupina koje nema. Vrsta se
+// piše samo kad niz nije satni.
 func TestNizoviKojihNemaUGubitku(t *testing.T) {
-	ovdje := []nizProbe{{"cop", "vodostaj", satni(0, 9)}, {"radar", "vodostaj", satni(0, 9)}, {"his", "temperatura", satni(0, 9)}}
-	g := gubitakUArhivi(t, ovdje, nizProbe{"cop", "vodostaj", satni(0, 9, 3, 4, 5)})
+	prije := paketOd(t, "cvor-a", 1, nizProbe{"cop", "vodostaj", satni(0, 9)}, nizProbe{"radar", "vodostaj", satni(0, 9)},
+		nizProbe{"his", "temperatura", satni(0, 9)})
+	g := GubitakPremaPaketu(prije, paketOd(t, "cvor-b", 2, nizProbe{"cop", "vodostaj", satni(0, 9, 3, 4, 5)}))
 	if g.Ocitanja != 23 || !slices.Equal(g.Nizovi, []string{"his (temperatura)", "radar (vodostaj)"}) {
 		t.Errorf("gubitak %+v", g)
 	}
@@ -197,37 +180,19 @@ func TestNizoviKojihNemaUGubitku(t *testing.T) {
 	}
 }
 
-// izvrsiteljSKvarom je arhiva čiji upit sa zadanim tekstom ne prolazi
-type izvrsiteljSKvarom struct {
-	*sql.DB
-	kvar string
-}
-
-func (k izvrsiteljSKvarom) QueryRow(q string, args ...any) *sql.Row {
-	if strings.Contains(q, k.kvar) {
-		return k.DB.QueryRow("SELECT * FROM nema_tablice")
-	}
-	return k.DB.QueryRow(q, args...)
-}
-
-// Kad se ne da pročitati je li letva sagrađena ovdje, ne zna se smije li
-// paket istog izdavatelja maknuti niz: greška ide pozivatelju, a paket čeka.
-func TestIzdavateljKojiSeNeDaProcitati(t *testing.T) {
-	cop := nizProbe{"cop", "vodostaj", satni(0, 9)}
-	db := primatelj(t, paketOd(t, "cvor-a", 1, cop, nizProbe{"hv-uzivo", "vodostaj", satni(0, 9)}))
-	k := izvrsiteljSKvarom{DB: db, kvar: "JOIN primljena_izdanja"}
-	if _, err := GubitakUArhivi(k, paketOd(t, "cvor-a", 2, cop)); err == nil {
-		t.Error("greška čitanja gradnje nije javljena")
-	}
-}
-
-// Isto i pri objavi: paket ovog računala bez niza koji je objavilo drugo
-// računalo odnio bi taj niz, a novi paket istog izdavatelja smije ga maknuti.
+// Pri objavi: paket ovog računala bez niza koji je objavilo drugo računalo
+// odnio bi taj niz računalu na 0.0.88, osim kad ga je ovo računalo namjerno
+// maknulo (popis maknutih). Novi paket istog izdavatelja smije ga maknuti.
 func TestGubitakPremaPaketuDrugogIzdavatelja(t *testing.T) {
 	cop := nizProbe{"cop", "vodostaj", satni(0, 9)}
-	prije := paketOd(t, "cvor-a", 1, cop, nizProbe{"hv-uzivo", "vodostaj", satni(0, 9)})
-	if g := GubitakPremaPaketu(prije, paketOd(t, "cvor-b", 2, cop)); g.Ocitanja != 10 {
-		t.Errorf("drugi izdavatelj: gubitak %+v, a treba 10 očitanja", g)
+	prije := paketOd(t, "cvor-a", 1, cop, nizProbe{"hv-uzivo-kvar", "vodostaj", satni(0, 9)})
+	novi := paketOd(t, "cvor-b", 2, cop)
+	if g := GubitakPremaPaketu(prije, novi); g.Ocitanja != 10 || !slices.Equal(g.Nizovi, []string{"hv-uzivo (vodostaj)"}) {
+		t.Errorf("drugi izdavatelj: gubitak %+v, a treba 10 očitanja niza hv-uzivo", g)
+	}
+	novi.Manifest.Maknuto = []MaknutaSkupina{{"hv-uzivo", "vodostaj", "satni", "2027-01-16T08:00:00Z"}}
+	if g := GubitakPremaPaketu(prije, novi); g.Ima() {
+		t.Errorf("drugi izdavatelj je namjerno maknuo niz, a javlja se gubitak %+v", g)
 	}
 	if g := GubitakPremaPaketu(prije, paketOd(t, "cvor-a", 2, cop)); g.Ima() {
 		t.Errorf("isti izdavatelj je sam maknuo niz, a javlja se gubitak %+v", g)

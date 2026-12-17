@@ -270,8 +270,7 @@ type zapeliPaket struct {
 	letva     string   // šifra letve
 	racunalo  string   // tko je izdao paket koji nije ugrađen, ili tko je objavio očitanja koja nedostaju
 	razdoblje string   // razdoblje očitanja koja bi nestala, arhiva.Gubitak.Razdoblje
-	nizovi    []string // nizovi kojih u paketu nema uopće, arhiva.Gubitak.Nizovi
-	ovdje     bool     // letva je ovdje sagrađena iz vlastitih datoteka (ili nije primljena paketom)
+	nizovi    []string // nizovi kojih u paketu nema uopće, arhiva.Gubitak.Nizovi (samo pri objavi)
 }
 
 // recenica je zapeli paket riječima dežurnog, uz naziv letve i računala
@@ -281,8 +280,9 @@ func (z zapeliPaket) recenica(letva, racunalo string) string {
 			"Na ovom računalu treba dopuniti izvorne datoteke (javi administratoru). Na drugim računalima ostaju dosadašnja očitanja.",
 			letva, z.razdoblje, racunalo, nizoviRijecima(z.nizovi))
 	}
-	return fmt.Sprintf("Odbijeno: paket letve %s s računala %s nije ugrađen, jer bi nestala očitanja %s%s %s Ovdje ostaju dosadašnja očitanja.",
-		letva, racunalo, z.razdoblje, nizoviRijecima(z.nizovi), z.savjet(racunalo))
+	return fmt.Sprintf("Odbijeno: paket letve %s s računala %s nije ugrađen, jer bi nestala očitanja %s "+
+		"Na računalu %s treba dopuniti izvorne datoteke (javi administratoru). Ovdje ostaju dosadašnja očitanja.",
+		letva, racunalo, z.razdoblje, racunalo)
 }
 
 // nizoviRijecima je rečenica o nizovima kojih u paketu nema, s razmakom
@@ -295,20 +295,6 @@ func nizoviRijecima(nizovi []string) string {
 		return " U paketu nema niza " + nizovi[0] + "."
 	}
 	return " U paketu nema nizova " + strings.Join(nizovi, ", ") + "."
-}
-
-// savjet kaže gdje se popravlja paket koji nije ugrađen. Niz kojeg u paketu
-// nema, a letva je ovdje sagrađena, postoji samo na ovom računalu, pa
-// izdavatelj tu nema što dopuniti; inače izdavatelju nedostaju izvorne
-// datoteke.
-func (z zapeliPaket) savjet(racunalo string) string {
-	switch {
-	case z.ovdje && len(z.nizovi) == 1:
-		return "Taj niz postoji samo na ovom računalu, jer je letva ovdje sagrađena iz vlastitih izvornih datoteka (javi administratoru)."
-	case z.ovdje && len(z.nizovi) > 1:
-		return "Ti nizovi postoje samo na ovom računalu, jer je letva ovdje sagrađena iz vlastitih izvornih datoteka (javi administratoru)."
-	}
-	return "Na računalu " + racunalo + " treba dopuniti izvorne datoteke (javi administratoru)."
 }
 
 // zapamtiZapelu pamti zapeli paket pod ključem
@@ -493,8 +479,8 @@ func (r *razmjenaArhive) primi(ctx context.Context) {
 
 // ugradiPaket čita primljeni paket b, koji je u kazalo upisalo računalo
 // autor, i ugrađuje ga. Paket koji je izdalo drugo računalo nego ono koje ga
-// je upisalo ne ugrađuje se: po izdavatelju se odlučuje smije li paket
-// maknuti niz. Kad bi paket odnio očitanja koja arhiva ima
+// je upisalo ne ugrađuje se: po izdavatelju se odlučuje ide li usporedba
+// (gubitakPrimanja). Kad bi paket odnio očitanja koja arhiva ima
 // (gubitakPrimanja), ne ugrađuje ga: to javi u dnevnik i na pločicu i vrati
 // true. True vraća i kad se arhiva ne da pročitati; paket tada ide u idući
 // krug.
@@ -509,18 +495,18 @@ func (r *razmjenaArhive) ugradiPaket(ro *sql.DB, imamo *arhiva.PrimljenoIzdanje,
 	if s.Manifest.Izdao != autor {
 		return false, fmt.Errorf("paket je izdalo računalo %q, a u kazalo ga je upisalo %s", s.Manifest.Izdao, autor)
 	}
-	g, ovdje, err := gubitakPrimanja(ro, imamo, s)
+	g, err := gubitakPrimanja(ro, imamo, s)
 	if err != nil {
 		r.javiJednom(fmt.Sprintf("citanje:%s|%d", p.Letva, p.Izdanje),
 			"arhiva: paket letve %s (v%d) čeka idući krug, jer se arhiva ne da pročitati: %v", p.Letva, p.Izdanje, err)
 		return true, nil
 	}
 	if g.Ima() {
-		z := zapeliPaket{letva: p.Letva, racunalo: s.Manifest.Izdao, razdoblje: g.Razdoblje(models.Zagreb), nizovi: g.Nizovi, ovdje: ovdje}
+		izdao := s.Manifest.Izdao
 		r.javiJednom(fmt.Sprintf("neuspjelo:%s|%d", p.Letva, p.Izdanje),
-			"arhiva: paket letve %s (v%d) s računala %s nije ugrađen, jer bi nestalo %d očitanja %s%s %s Ovdje ostaju dosadašnja očitanja.",
-			p.Letva, p.Izdanje, z.racunalo, g.Ocitanja, z.razdoblje, nizoviRijecima(z.nizovi), z.savjet(z.racunalo))
-		r.zapamtiZapelu("primanje:"+p.Letva, z)
+			"arhiva: paket letve %s (v%d) s računala %s nije ugrađen, jer bi nestalo %d očitanja %s Na računalu %s treba dopuniti izvorne datoteke; ovdje ostaju dosadašnja očitanja.",
+			p.Letva, p.Izdanje, izdao, g.Ocitanja, g.Razdoblje(models.Zagreb), izdao)
+		r.zapamtiZapelu("primanje:"+p.Letva, zapeliPaket{letva: p.Letva, racunalo: izdao, razdoblje: g.Razdoblje(models.Zagreb)})
 		return true, nil
 	}
 	if err := r.ugradi(s); err != nil {
@@ -530,34 +516,25 @@ func (r *razmjenaArhive) ugradiPaket(ro *sql.DB, imamo *arhiva.PrimljenoIzdanje,
 	return false, nil
 }
 
-// gubitakPrimanja kaže što bi paket s odnio iz arhive ro i je li letva
-// ovdje sagrađena (ovdje: nije primljena paketom ili je sagrađena poslije
-// primanja). Paket istog izdavatelja čije izdanje letva ovdje ima ugrađuje
-// se kao i prije, bez usporedbe: izdavatelj smije sam mijenjati svoje
-// podatke (zamjena niza, uvoz stranog izvora, ukinut ispravak po ručnom).
-// Usporedba ide kad se izdavatelj promijenio ili kad je letvu sagradilo ovo
-// računalo: tada paket s računala čije je stablo zastarjelo ne smije
-// odnijeti ono što je već tu, pa ni cijeli niz kojeg u paketu nema
-// (arhiva.GubitakUArhivi).
-func gubitakPrimanja(ro *sql.DB, imamo *arhiva.PrimljenoIzdanje, s *arhiva.Sadrzaj) (arhiva.Gubitak, bool, error) {
+// gubitakPrimanja kaže što bi paket s odnio iz arhive ro: rupe u skupinama
+// koje paket nosi (arhiva.GubitakUArhivi). Paket istog izdavatelja čije
+// izdanje letva ovdje ima ugrađuje se kao i prije, bez usporedbe: izdavatelj
+// smije sam mijenjati svoje podatke (zamjena niza, uvoz stranog izvora,
+// ukinut ispravak po ručnom). Usporedba ide kad se izdavatelj promijenio ili
+// kad je ovo računalo poslije primanja gradilo skupine koje je primilo:
+// tada paket s računala čije je stablo zastarjelo ne smije odnijeti ono što
+// je već tu.
+func gubitakPrimanja(ro *sql.DB, imamo *arhiva.PrimljenoIzdanje, s *arhiva.Sadrzaj) (arhiva.Gubitak, error) {
 	if ro == nil {
-		return arhiva.Gubitak{}, false, nil
+		return arhiva.Gubitak{}, nil
 	}
-	ovdje, err := sagradenoOvdje(ro, imamo, s.Manifest.Letva)
-	if err != nil || (!ovdje && imamo.Izdao == s.Manifest.Izdao) {
-		return arhiva.Gubitak{}, false, err
+	if imamo != nil && imamo.Izdao == s.Manifest.Izdao {
+		ovdje, err := arhiva.SagradenoNakonPrimanja(ro, s.Manifest.Letva)
+		if err != nil || !ovdje {
+			return arhiva.Gubitak{}, err
+		}
 	}
-	g, err := arhiva.GubitakUArhivi(ro, s)
-	return g, ovdje, err
-}
-
-// sagradenoOvdje javlja je li letva ovdje sagrađena: nije primljena paketom
-// (imamo je nil) ili je sagrađena poslije primanja
-func sagradenoOvdje(ro *sql.DB, imamo *arhiva.PrimljenoIzdanje, letva string) (bool, error) {
-	if imamo == nil {
-		return true, nil
-	}
-	return arhiva.SagradenoNakonPrimanja(ro, letva)
+	return arhiva.GubitakUArhivi(ro, s)
 }
 
 // ovdjeOstaje javlja da letvu koju je ovaj čvor sagradio iz svog stabla (a
