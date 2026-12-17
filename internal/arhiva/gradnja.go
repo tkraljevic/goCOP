@@ -2426,8 +2426,8 @@ func nizJosBezDatoteke(db *sql.DB, koren, letva, izvor, velicina, vrsta string) 
 		return fmt.Errorf("ne da se provjeriti je li niz %s/%s/%s/%s još bez datoteke: %w", letva, izvor, velicina, vrsta, err)
 	}
 	if !naPopisu {
-		return fmt.Errorf("niz %s/%s/%s/%s nije na popisu nizova bez datoteke: u međuvremenu je dobio datoteku, "+
-			"stigao je paketom s drugog računala, mapa izvora nije dostupna ili ga u arhivi više nema", letva, izvor, velicina, vrsta)
+		return fmt.Errorf("niz %s/%s/%s/%s nije na popisu nizova bez datoteke: u međuvremenu je dobio datoteku "+
+			"ili je stigao paketom, mapa izvora nije dostupna, ili ga u arhivi više nema", letva, izvor, velicina, vrsta)
 	}
 	return nil
 }

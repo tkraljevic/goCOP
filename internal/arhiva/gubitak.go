@@ -18,6 +18,7 @@ package arhiva
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -115,6 +116,26 @@ func GubitakUArhivi(db Izvrsitelj, s *Sadrzaj) (Gubitak, error) {
 	if err != nil {
 		return Gubitak{}, fmt.Errorf("očitanja letve %s u arhivi: %w", s.Manifest.Letva, err)
 	}
+	return nestaje(imamo, s.vremena()), nil
+}
+
+// GubitakIstogIzdavatelja kaže što bi iz arhive nestalo kad bi se ugradio
+// paket s računala čiji je paket letve ovdje zadnji ugrađen. Izdavatelj
+// smije sam mijenjati svoje podatke (zamjena niza, uvoz stranog izvora,
+// ukinut ispravak po ručnom), pa se ne gleda skupina koju je donio njegov
+// zadnji paket, a ovo je računalo otad nije gradilo. Gleda se skupina koju
+// je ovo računalo sagradilo ili zadržalo od drugog izdavatelja
+// (sagradeneSkupine): nju paket iz zastarjelog stabla ne smije odnijeti.
+func GubitakIstogIzdavatelja(db Izvrsitelj, s *Sadrzaj) (Gubitak, error) {
+	sagradene, err := sagradeneSkupine(db, s.Manifest.Letva)
+	if err != nil {
+		return Gubitak{}, err
+	}
+	imamo, err := vremenaUArhivi(db, s.Manifest.Letva)
+	if err != nil {
+		return Gubitak{}, fmt.Errorf("očitanja letve %s u arhivi: %w", s.Manifest.Letva, err)
+	}
+	maps.DeleteFunc(imamo, func(k skupinaNiza, _ []int64) bool { return !sagradene[k] })
 	return nestaje(imamo, s.vremena()), nil
 }
 

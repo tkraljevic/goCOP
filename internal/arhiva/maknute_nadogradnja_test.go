@@ -22,6 +22,141 @@ func (r *racunaloProbe) starijiProgram() {
 	}
 }
 
+// starijiOd088 vraća arhivu u stanje programa 0.0.87 i starijih: nizovi
+// nemaju stupac primljen, a evidencija ne zna nastanak paketa. Dopuna sheme
+// te stupce doda prazne. Primanje je bilo malo prije, pa gradnja u istoj
+// sekundi ne izgleda kao niz koji je stigao paketom.
+func (r *racunaloProbe) starijiOd088() {
+	r.t.Helper()
+	r.starijiProgram()
+	if _, err := r.db.Exec(`UPDATE primljena_izdanja SET nastalo = '', nastalo_otisak = '',
+		primljeno = strftime('%Y-%m-%dT%H:%M:%SZ', primljeno, '-1 minutes')`); err != nil {
+		r.t.Fatal(err)
+	}
+}
+
+// Računalo je letvu primilo pod 0.0.87 ili ranije, kad evidencija nije
+// znala nastanak paketa, a onda se nadogradilo. Nizovi koje je paket donio
+// dobiju trenutak primanja po vremenu primanja, pa ih pregled i popis
+// maknutih vide kao primljene. Vlastiti niz sagrađen poslije ostaje.
+func TestNizoviPrimljeniPod087(t *testing.T) {
+	a, b := novoRacunalo(t, "a"), novoRacunalo(t, "b")
+	a.upisi("cop", 0, 9)
+	his := a.upisi("his", 0, 9)
+	a.gradi()
+	p1 := a.paket()
+	p1.Manifest.Nastalo = p1.Manifest.Nastalo.Add(-time.Hour)
+	b.ugradi(p1)
+	b.starijiOd088()
+	b.upisi("dhmz", 0, 3)
+	b.gradi()
+	if n := broj(t, b.db, `SELECT count(*) FROM nizovi WHERE primljen <> '' AND primljen = osvjezeno`); n != 2 {
+		t.Errorf("primljenih nizova je %d, a treba 2", n)
+	}
+	if n := broj(t, b.db, `SELECT count(*) FROM nizovi WHERE izvor = 'dhmz' AND primljen <> ''`); n != 0 {
+		t.Error("vlastiti niz dobio je trenutak primanja")
+	}
+
+	a.makni("his", his)
+	p2 := a.paket()
+	o, err := StoOdlazi(b.db, p2)
+	if err != nil || len(o.Micanje) != 1 || o.Micanje[0].Izvor != "his" {
+		t.Errorf("pregled ne vidi da odlazi primljeni his: %+v (%v)", o, err)
+	}
+	b.ugradi(p2)
+	b.imaNizove("nakon popisa maknutih", "cop", "dhmz")
+}
+
+// Letva primljena pod 0.0.87 poslije dobije paket drugog izdavatelja koji
+// nosi samo dio skupina. Zadržani primljeni nizovi i dalje vrijede kao
+// primljeni: popis bez datoteke ih ne javlja, a ispravljeni niz ostaje.
+func TestPrimljeniPod087PaZadrzaniPaketom(t *testing.T) {
+	a, d, b := novoRacunalo(t, "a"), novoRacunalo(t, "d"), novoRacunalo(t, "b")
+	a.upisi("cop", 0, 9)
+	a.upisi("his", 0, 9)
+	a.upisi(Ispravljeni("his"), 2, 3)
+	a.gradi()
+	p1 := a.paket()
+	p1.Manifest.Nastalo = p1.Manifest.Nastalo.Add(-time.Hour)
+	b.ugradi(p1)
+	b.starijiOd088()
+	b.upisi("dhmz", 0, 3)
+	b.gradi()
+
+	d.upisi("cop", 0, 12)
+	d.gradi()
+	d.izdanje = p1.Manifest.Izdanje
+	b.ugradi(d.paket())
+	b.gradi()
+	b.imaNizove("nakon paketa drugog izdavatelja", "cop", "dhmz", "his", Ispravljeni("his"))
+	s, err := Sirotani(b.db, b.koren)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, o := range s {
+		t.Errorf("niz koji je stigao paketom javlja se bez datoteke: %s", o.Izvor)
+	}
+}
+
+// Ured preuzme izdavanje od kućnog servera, a laptop zadrži skupinu koju je
+// donio kućni. Ured smije sam skratiti svoju skupinu (zamjena niza): laptop
+// njegov paket ne odbija, iako letva nije samo uredovo izdanje.
+func TestIstiIzdavateljSmijeSkratitiSvojuSkupinu(t *testing.T) {
+	k, u, l := novoRacunalo(t, "kucni"), novoRacunalo(t, "ured"), novoRacunalo(t, "laptop")
+	k.upisi("cop", 0, 19)
+	k.upisi("his", 0, 30)
+	k.gradi()
+	pk := k.paket()
+	pk.Manifest.Nastalo = pk.Manifest.Nastalo.Add(-2 * time.Hour)
+	l.ugradi(pk)
+
+	cop := u.upisi("cop", 0, 19)
+	u.gradi()
+	u.izdanje = pk.Manifest.Izdanje
+	pu := u.paket()
+	pu.Manifest.Nastalo = pu.Manifest.Nastalo.Add(-time.Hour)
+	l.ugradi(pu)
+	l.imaNizove("nakon uredova paketa", "cop", "his")
+	if !l.sagradenoOvdje() {
+		t.Error("laptop drži skupinu kućnog, a letva izgleda kao samo uredovo izdanje")
+	}
+
+	if err := os.Remove(cop); err != nil {
+		t.Fatal(err)
+	}
+	u.upisi("cop", 0, 4)
+	u.upisi("cop", 11, 19)
+	u.gradi()
+	p3 := u.paket()
+	sve, err := GubitakUArhivi(l.db, p3)
+	if err != nil || !sve.Ima() {
+		t.Fatalf("proba ne skraćuje niz: %+v (%v)", sve, err)
+	}
+	g, err := GubitakIstogIzdavatelja(l.db, p3)
+	if err != nil || g.Ima() {
+		t.Errorf("uredov paket sa skraćenim vlastitim nizom zapeo bi: %+v (%v)", g, err)
+	}
+}
+
+// Ispravljeni niz i zapis o micanju skupine upisuju se zajedno. Kad zapis ne
+// uspije, niz ostaje, pa ga iduća gradnja opet nađe bez datoteke.
+func TestIspravljeniIZapisMicanjaZajedno(t *testing.T) {
+	r := novoRacunalo(t, "r")
+	upisiNiz(t, r.db, "vodograd", Ispravljeni("his"), "vodostaj", "satni", satni(0, 1)...)
+	for _, upit := range []string{shemaMaknutih,
+		`CREATE TRIGGER kvar BEFORE INSERT ON maknute_skupine BEGIN SELECT RAISE(ABORT, 'disk je pun'); END`} {
+		if _, err := r.db.Exec(upit); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, err := makniIspravljeneBezDatoteke(r.db,
+		[]Sirotan{{Letva: "vodograd", Izvor: Ispravljeni("his"), Velicina: "vodostaj", Vrsta: "satni"}})
+	if err == nil {
+		t.Fatal("kvar zapisa se izgubio")
+	}
+	r.imaNizove("nakon neuspjelog zapisa", Ispravljeni("his"))
+}
+
 // Računalo je letvu primilo pod 0.0.88, a onda se nadogradilo. Nizovi koje
 // je paket donio dobiju trenutak primanja, pa ih popis bez datoteke ne
 // javlja, a popis maknutih ih briše. Vlastiti niz u istoj skupini ostaje.
@@ -165,7 +300,7 @@ func usporedbaPrijeUgradnje(t *testing.T, b *racunaloProbe, s *Sadrzaj) {
 	if !b.sagradenoOvdje() {
 		t.Error("letva ima skupinu koju zadnji izdavatelj nije donio, a paket bi prošao bez usporedbe")
 	}
-	g, err := GubitakUArhivi(b.db, s)
+	g, err := GubitakIstogIzdavatelja(b.db, s)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -202,9 +337,14 @@ func TestManifestBezPopisaNemaKljuca(t *testing.T) {
 	}
 }
 
-// Pregled paketa broji točno ono što ugradnja obriše: nizove skupina koje
-// paket nosi i primljene nizove skupina koje je izdavatelj maknuo. Vlastiti
-// nizovi ostaju i ne broje se.
+// istiOdlazak javlja jesu li dva odlaska jednaka
+func istiOdlazak(a, b Odlazak) bool {
+	return slices.Equal(a.Zamjena, b.Zamjena) && slices.Equal(a.Micanje, b.Micanje)
+}
+
+// Pregled paketa nabraja točno ono što ugradnja obriše: nizove skupina koje
+// paket nosi i, posebno, primljene nizove skupina s popisa maknutih.
+// Vlastiti nizovi koje paket ne nosi ostaju i ne nabrajaju se.
 func TestStoOdlaziKaoUgradnja(t *testing.T) {
 	a, b := novoRacunalo(t, "a"), novoRacunalo(t, "b")
 	a.upisi("cop", 0, 9)
@@ -220,20 +360,23 @@ func TestStoOdlaziKaoUgradnja(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := (Odlazak{Nizova: 2, Zapisa: 30, Maknutih: 1}); o != want {
+	want := Odlazak{Zamjena: []OdlazeciNiz{{"cop", "vodostaj", "satni", 10}},
+		Micanje: []OdlazeciNiz{{"his", "vodostaj", "satni", 20}}}
+	if !istiOdlazak(o, want) || o.Zapisa() != 10 {
 		t.Errorf("pregled: %+v, a treba %+v", o, want)
 	}
 	prije := broj(t, b.db, `SELECT count(*) FROM nizovi`)
 	b.ugradi(p2)
-	if poslije := broj(t, b.db, `SELECT count(*) FROM nizovi`); prije-poslije != o.Nizova-1 {
+	odlazi := len(o.Zamjena) + len(o.Micanje)
+	if poslije := broj(t, b.db, `SELECT count(*) FROM nizovi`); prije-poslije != odlazi-1 {
 		t.Errorf("ugradnja je od %d nizova ostavila %d, a pregled kaže da odlazi %d, a dolazi jedan",
-			prije, poslije, o.Nizova)
+			prije, poslije, odlazi)
 	}
 }
 
-// Arhivu koju je zadnji dirao 0.0.88 pregled čita vezom samo za čitanje, bez
-// stupca primljen i bez popisa maknutih, i ništa joj ne dodaje. Broji kao
-// ugradnja nakon dopune sheme.
+// Arhivu koju je zadnji dirao stariji program pregled čita vezom samo za
+// čitanje, bez stupca primljen i bez popisa maknutih, i ništa joj ne dodaje.
+// Broji kao ugradnja nakon dopune sheme, i bez stupaca nastanka (0.0.87).
 func TestStoOdlaziUArhiviStarijegPrograma(t *testing.T) {
 	a, b := novoRacunalo(t, "a"), novoRacunalo(t, "b")
 	a.upisi("cop", 0, 9)
@@ -256,7 +399,9 @@ func TestStoOdlaziUArhiviStarijegPrograma(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := (Odlazak{Nizova: 2, Zapisa: 20, Maknutih: 1}); o != want {
+	want := Odlazak{Zamjena: []OdlazeciNiz{{"cop", "vodostaj", "satni", 10}},
+		Micanje: []OdlazeciNiz{{"his", "vodostaj", "satni", 10}}}
+	if !istiOdlazak(o, want) {
 		t.Errorf("pregled arhive starijeg programa: %+v, a treba %+v", o, want)
 	}
 	if ima, err := imaStupac(b.db, "nizovi", "primljen"); err != nil || ima {
@@ -266,8 +411,9 @@ func TestStoOdlaziUArhiviStarijegPrograma(t *testing.T) {
 	if _, err := b.db.Exec(`ALTER TABLE primljena_izdanja DROP COLUMN nastalo_otisak`); err != nil {
 		t.Fatal(err)
 	}
-	if o, err := StoOdlazi(ro, p2); err != nil || o.Maknutih != 0 {
-		t.Errorf("bez nastanka paketa nijedan niz nije primljen, a pregled briše %+v (%v)", o, err)
+	o, err = StoOdlazi(ro, p2)
+	if err != nil || !istiOdlazak(o, want) {
+		t.Errorf("bez nastanka paketa pregled briše %+v (%v), a treba %+v", o, err, want)
 	}
 }
 

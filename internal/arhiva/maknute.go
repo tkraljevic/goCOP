@@ -110,33 +110,45 @@ func imaStupac(q Izvrsitelj, tablica, stupac string) (bool, error) {
 }
 
 // dopuniPrimljen upisuje trenutak primanja nizovima koje je ugradio stariji
-// program. Program 0.0.88 pri ugradnji je brisao cijelu letvu, a nizu je
-// upisivao osvježeno jednako nastanku paketa. Stupac primljen nije znao.
-// Ako je nizu osvježeno i sad jednako nastanku zadnjeg primljenog paketa
-// letve, niz je stigao tim paketom i gradnja ga otad nije dirala. Bez dopune
-// bi ga popis maknutih smatrao vlastitim, a popis bez datoteke nizom
-// sagrađenim ovdje.
+// program. Programi do 0.0.88 pri ugradnji su brisali cijelu letvu, a nizu
+// su upisivali osvježeno jednako nastanku paketa. Stupac primljen nisu
+// znali. Bez dopune bi takav niz popis maknutih smatrao vlastitim, a popis
+// bez datoteke nizom sagrađenim ovdje. Koji je niz stigao zadnjim paketom i
+// otad ga gradnja nije dirala kaže stigaoPaketom.
 //
 // Dopuna se radi svaki put kad se arhiva otvara za pisanje, ne samo kad se
-// dodaje stupac. Računalo koje se vrati na 0.0.88 i opet nadogradi ima iste
-// takve nizove. Niz sagrađen ovdje imao bi isto vrijeme samo slučajno, u
-// istoj sekundi u kojoj je izdavatelj složio paket.
+// dodaje stupac. Računalo koje se vrati na stariji program i opet nadogradi
+// ima iste takve nizove.
 func dopuniPrimljen(q Izvrsitelj) error {
 	if ima, err := imaTablicu(q, "nizovi"); !ima {
 		return err
 	}
+	// Dopuna sheme je stupce nastanka upravo dodala.
 	if _, err := q.Exec(`UPDATE nizovi SET primljen = osvjezeno WHERE primljen = '' AND ` +
-		stigaoZadnjimPaketom("nizovi")); err != nil {
+		stigaoPaketom("nizovi", true)); err != nil {
 		return fmt.Errorf("trenutak primanja nizova starijeg programa: %w", err)
 	}
 	return nil
 }
 
-// stigaoZadnjimPaketom je uvjet da je nizu iz tablice t osvježeno jednako
-// nastanku zadnjeg paketa letve, kakav ga je upisao i program 0.0.88.
-func stigaoZadnjimPaketom(t string) string {
-	return `EXISTS (SELECT 1 FROM primljena_izdanja p WHERE p.letva = ` + t + `.letva
-		AND p.nastalo <> '' AND p.nastalo_otisak = p.otisak AND p.nastalo = ` + t + `.osvjezeno)`
+// stigaoPaketom je uvjet da je niz iz tablice t stigao zadnjim primljenim
+// paketom letve i da ga gradnja otad nije dirala.
+//
+// Uz valjan nastanak paketa (0.0.88 i noviji, nastalo_otisak) nizu je
+// osvježeno jednako nastanku. Niz sagrađen ovdje imao bi isto vrijeme samo
+// slučajno, u istoj sekundi u kojoj je izdavatelj složio paket.
+//
+// Bez valjanog nastanka (0.0.87 i stariji, ili arhiva bez tih stupaca,
+// nastanak false) niz je osvježen najkasnije u trenutku primanja. Ugradnja
+// je tada brisala cijelu letvu, pa ništa vlastito starije od primanja nije
+// moglo ostati, a gradnja poslije primanja ima kasnije vrijeme po istom satu.
+func stigaoPaketom(t string, nastanak bool) string {
+	uvjet := t + `.osvjezeno <= strftime('%Y-%m-%dT%H:%M:%SZ', p.primljeno)`
+	if nastanak {
+		uvjet = `CASE WHEN p.nastalo <> '' AND p.nastalo_otisak = p.otisak THEN p.nastalo = ` + t + `.osvjezeno
+			ELSE ` + uvjet + ` END`
+	}
+	return `EXISTS (SELECT 1 FROM primljena_izdanja p WHERE p.letva = ` + t + `.letva AND ` + uvjet + `)`
 }
 
 // maknuteZaPaket je popis maknutih skupina letve za paket, poredan, bez
@@ -307,12 +319,30 @@ func citajZatecene(q Izvrsitelj, upit, letva string) ([]zatecenNiz, error) {
 	return out, rows.Err()
 }
 
+// OdlazeciNiz je niz koji bi ugradnja paketa obrisala.
+type OdlazeciNiz struct {
+	Izvor, Velicina, Vrsta string
+	Zapisa                 int
+}
+
 // Odlazak je ono što bi ugradnja paketa obrisala iz arhive.
 type Odlazak struct {
-	Nizova, Zapisa int
-	// Maknutih je koliko od tih nizova odlazi zato što je izdavatelj njihovu
-	// skupinu namjerno maknuo, a paket je ne nosi.
-	Maknutih int
+	// Zamjena su nizovi skupina koje paket nosi, i vlastiti: paket ih
+	// zamjenjuje svojima.
+	Zamjena []OdlazeciNiz
+	// Micanje su nizovi koje je ovo računalo dobilo paketom prije nego što
+	// je njihova skupina negdje u mreži namjerno maknuta (popis maknutih).
+	// Paket ih ne nosi, pa ih ništa ne zamjenjuje.
+	Micanje []OdlazeciNiz
+}
+
+// Zapisa je broj zapisa u nizovima koje paket zamjenjuje.
+func (o Odlazak) Zapisa() int {
+	n := 0
+	for _, z := range o.Zamjena {
+		n += z.Zapisa
+	}
+	return n
 }
 
 // StoOdlazi kaže što bi ugradnja paketa s obrisala iz arhive, istim pravilom
@@ -335,10 +365,11 @@ func StoOdlazi(q Izvrsitelj, s *Sadrzaj) (Odlazak, error) {
 		if !n.brise(nosi, maknute) {
 			continue
 		}
-		o.Nizova++
-		o.Zapisa += n.zapisa
-		if !nosi[n.skupina()] {
-			o.Maknutih++
+		odlazi := OdlazeciNiz{n.izvor, n.velicina, n.vrsta, n.zapisa}
+		if nosi[n.skupina()] {
+			o.Zamjena = append(o.Zamjena, odlazi)
+		} else {
+			o.Micanje = append(o.Micanje, odlazi)
 		}
 	}
 	return o, nil
@@ -365,8 +396,9 @@ func maknuteZaPregled(q Izvrsitelj, letva string, popis []MaknutaSkupina) (map[s
 }
 
 // zateceniZaPregled su nizovi letve kao zateceniNizovi, s trenutkom primanja
-// kakav bi upisala dopuna sheme. Arhiva koju je zadnji dirao 0.0.88 nema
-// stupac primljen, a ni dopunu je bez veze za pisanje nitko ne može upisati.
+// kakav bi upisala dopuna sheme. Arhiva koju je zadnji dirao stariji program
+// nema stupac primljen, a možda ni stupce nastanka, a dopunu bez veze za
+// pisanje nitko ne može upisati.
 func zateceniZaPregled(q Izvrsitelj, letva string) ([]zatecenNiz, error) {
 	primljen := "''"
 	ima, err := imaStupac(q, "nizovi", "primljen")
@@ -380,10 +412,8 @@ func zateceniZaPregled(q Izvrsitelj, letva string) ([]zatecenNiz, error) {
 	if err != nil {
 		return nil, err
 	}
-	if nastanak {
-		primljen = `CASE WHEN ` + primljen + ` = '' AND ` + stigaoZadnjimPaketom("n") +
-			` THEN n.osvjezeno ELSE ` + primljen + ` END`
-	}
+	primljen = `CASE WHEN ` + primljen + ` = '' AND ` + stigaoPaketom("n", nastanak) +
+		` THEN n.osvjezeno ELSE ` + primljen + ` END`
 	return citajZatecene(q, `SELECT id, izvor, velicina, vrsta, zapisa, `+primljen+`, osvjezeno FROM nizovi n
 		WHERE letva = ? ORDER BY id`, letva)
 }
