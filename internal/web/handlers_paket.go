@@ -98,6 +98,7 @@ type PaketData struct {
 	Kljuc      string
 	Manifest   arhiva.Manifest
 	Zateceno   *models.StanjeLetve // što je o toj letvi već u arhivi; nil kad ničega nema
+	Odlazi     *arhiva.Odlazak     // što bi ugradnja obrisala; nil kad se ne da izračunati
 	Greska     string
 	DrugaLetva bool // paket je za drugu letvu od one s koje se učitava
 
@@ -166,8 +167,9 @@ func drugaLetva(uPaketu, letva string) bool {
 }
 
 // PregledPaketa prima datoteku, provjerava je i pokazuje što bi se promijenilo.
-// Ništa se ne upisuje dok korisnik ne potvrdi — paket zamjenjuje nizove koje
-// nosi, pa mora vidjeti što odlazi.
+// Ništa se ne upisuje dok korisnik ne potvrdi: paket zamjenjuje nizove koje
+// nosi i briše primljene nizove koje je izdavatelj maknuo, pa čovjek mora
+// vidjeti što odlazi.
 func (h *StationsHandler) PregledPaketa(w http.ResponseWriter, r *http.Request) {
 	data, ok := h.podaciLetve(w, r)
 	if !ok {
@@ -240,6 +242,9 @@ func (h *StationsHandler) PregledPaketa(w http.ResponseWriter, r *http.Request) 
 	if put := h.arhivaPutFn(); put != "" {
 		if db, err := sql.Open("sqlite", gocopdb.SamoZaCitanje(put)); err == nil {
 			pd.RazlikeIzvora, _ = arhiva.RazlikeIzvora(db, sadrzaj)
+			if o, err := arhiva.StoOdlazi(db, sadrzaj); err == nil {
+				pd.Odlazi = &o
+			}
 			db.Close()
 		}
 	}

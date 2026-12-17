@@ -74,26 +74,13 @@ func Primljeno(db Izvrsitelj, letva string) (*PrimljenoIzdanje, error) {
 // valjanog nastanka gleda se trenutak primanja s razmakom za razliku satova.
 // Izvedeni nizovi (spoj, ispravljeni) se ne gledaju.
 //
-// Ugradnja čuva skupine koje paket ne nosi, pa letva može imati i skupine
-// koje je ovo računalo samo sagradilo, a nikad primilo. One ne čine letvu
-// sagrađenom ovdje: gleda se samo skupina u kojoj je bar jedan niz stigao
-// paketom. Svaki niz zna kad je stigao (stupac primljen), pa se gleda je li
-// ga gradnja otad dirala. Letva koju je zadnji ugradio stariji program nema
-// nijedan takav niz i ide po evidenciji primljenih izdanja.
+// Ugradnja čuva skupine koje paket ne nosi. Takav niz nosi nastanak starijeg
+// paketa, možda drugog izdavatelja, ili vrijeme vlastite gradnje, pa i on
+// čini letvu sagrađenom ovdje: zadnji izdavatelj nije donio sve što letva
+// ima, pa ni njegov paket ne smije proći bez usporedbe. Usporedba ionako
+// gleda samo skupine koje paket nosi (GubitakUArhivi), pa vlastita skupina
+// koju paket ne nosi ne smeta.
 func SagradenoNakonPrimanja(db Izvrsitelj, letva string) (bool, error) {
-	nizovi, err := primljeniNizovi(db, letva)
-	if err != nil {
-		return false, err
-	}
-	if primljena, ovdje := uPrimljenimSkupinama(nizovi); primljena {
-		return ovdje, nil
-	}
-	return sagradenoPoEvidenciji(db, letva)
-}
-
-// sagradenoPoEvidenciji gleda gradnju nakon primanja po evidenciji
-// primljenih izdanja, za letvu bez ijednog niza s trenutkom primanja.
-func sagradenoPoEvidenciji(db Izvrsitelj, letva string) (bool, error) {
 	nastanak, err := imaNastanak(db)
 	if err != nil {
 		return false, err

@@ -87,6 +87,9 @@ func dopuniShemu(db Izvrsitelj) error {
 			return fmt.Errorf("dodavanje stupca %s.%s: %w", c.tablica, c.stupac, err)
 		}
 	}
+	if err := dopuniPrimljen(db); err != nil {
+		return err
+	}
 	return upisiZadaneIzvore(db)
 }
 
@@ -912,6 +915,10 @@ func ubaci(db *sql.DB, n *niz, promjene []promjena) (int, string, string, string
 
 	// niz se gradi cijeli iz svojih datoteka, pa se stari sadržaj miče
 	if _, err := tx.Exec(`DELETE FROM ocitanja WHERE niz = ?`, id); err != nil {
+		return 0, "", "", "", err
+	}
+	// Skupina je opet sagrađena, pa više nije maknuta.
+	if err := zaboraviMaknutu(tx, n.letva, osnovnaSkupina(n.izvor, n.velicina, n.vrsta)); err != nil {
 		return 0, "", "", "", err
 	}
 	st, err := tx.Prepare(`INSERT INTO ocitanja (niz, vrijeme, vrijednost) VALUES (?,?,?)`)
@@ -2008,19 +2015,12 @@ type Izvrsitelj interface {
 	QueryRow(query string, args ...any) *sql.Row
 }
 
-// SpojiU slaže spojeni niz jedne letve unutar zadane transakcije. Prije toga
-// s popisa maknutih skida skupine koje letva opet ima.
+// SpojiU slaže spojeni niz jedne letve unutar zadane transakcije.
 func SpojiU(q Izvrsitelj, letva string) (int, error) {
-	if err := pospremiMaknute(q, letva); err != nil {
-		return 0, err
-	}
 	return spojiSve(q, letva, nil)
 }
 
 func spoji(db *sql.DB, samo string) (int, error) {
-	if err := pospremiMaknute(db, samo); err != nil {
-		return 0, err
-	}
 	// Svaka letva i veličina dobiva svoju transakciju: puna gradnja spaja
 	// preko deset milijuna vrijednosti, a to u jednoj transakciji napuhne
 	// dnevnik pisanja preko svake mjere.
@@ -2417,7 +2417,7 @@ func nizJosBezDatoteke(db *sql.DB, koren, letva, izvor, velicina, vrsta string) 
 	}
 	if !naPopisu {
 		return fmt.Errorf("niz %s/%s/%s/%s nije na popisu nizova bez datoteke: u međuvremenu je dobio datoteku, "+
-			"letva je stigla paketom s drugog računala, mapa izvora nije dostupna ili ga u arhivi više nema", letva, izvor, velicina, vrsta)
+			"stigao je paketom s drugog računala, mapa izvora nije dostupna ili ga u arhivi više nema", letva, izvor, velicina, vrsta)
 	}
 	return nil
 }

@@ -31,13 +31,19 @@ func TestPregledPaketaKazeStoOdlazi(t *testing.T) {
 	pd := probniPaket()
 	pd.Zateceno = &models.StanjeLetve{Nizova: 16, Zapisa: 921004,
 		Od: "1901-01-01", Do: "2025-12-31"}
+	pd.Odlazi = &arhiva.Odlazak{Nizova: 3, Zapisa: 815002, Maknutih: 1}
+	pd.Manifest.Maknuto = []arhiva.MaknutaSkupina{{Izvor: "his2000", Velicina: "vodostaj", Vrsta: "satni",
+		Maknuto: "2026-12-15T08:00:00Z"}}
 	html := iscrtaj(t, "paket_pregled.html", pd)
 
 	for _, want := range []string{
-		"933.686",         // što paket nosi
-		"921.004",         // što odlazi
-		"briše i zamjenjuje", // bez uljepšavanja
-		"Nizovi kojih u paketu nema ostaju",
+		"933.686",           // što paket nosi
+		"921.004",           // što arhiva drži
+		"815.002",           // što odlazi
+		"briše 815.002",     // bez uljepšavanja
+		"his2000",           // maknuta skupina
+		"odlaze i ovdje: 1", // koliko ih odlazi zbog micanja
+		"Niz koji paket ne nosi ostaje",
 		"Ugradi historijat",
 		"Odustani",
 		"abc123", // ključ pripreme putuje u potvrdu
@@ -48,6 +54,16 @@ func TestPregledPaketaKazeStoOdlazi(t *testing.T) {
 	}
 	if strings.Contains(html, "2025..") {
 		t.Error("dvostruka točka iza datuma")
+	}
+
+	// ništa ne odlazi, ili se ne da izračunati
+	pd.Odlazi = &arhiva.Odlazak{}
+	if html := iscrtaj(t, "paket_pregled.html", pd); !strings.Contains(html, "ne briše nijedan niz") {
+		t.Error("ne kaže da ništa ne odlazi")
+	}
+	pd.Odlazi = nil
+	if html := iscrtaj(t, "paket_pregled.html", pd); !strings.Contains(html, "briše i zamjenjuje") {
+		t.Error("bez izračuna ne kaže da se nošeni nizovi brišu")
 	}
 
 	// prazna arhiva: nema što izgubiti, i to se kaže
@@ -61,8 +77,8 @@ func TestPregledPaketaKazeStoOdlazi(t *testing.T) {
 	}
 }
 
-// Paket za drugu letvu ne smije se ugraditi na otvorenoj — ugradnja zamjenjuje
-// sve, pa bi promašaj obrisao tuđu povijest.
+// Paket za drugu letvu ne smije se ugraditi na otvorenoj: ugradnja briše
+// nizove koje paket nosi, pa bi promašaj obrisao tuđu povijest.
 func TestPaketZaDruguLetvuSeNeNudiNaUgradnju(t *testing.T) {
 	pd := probniPaket()
 	pd.Manifest.Letva = "vukovar"
