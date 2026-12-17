@@ -41,6 +41,7 @@ func TestPutDolazneVeze(t *testing.T) {
 	ctx, otkazi := context.WithCancel(ctxRub)
 	t.Cleanup(otkazi)
 	stala := make(chan error, 1)
+	t.Cleanup(pratiPoslove(d))
 	go func() { stala <- d.Serve(ctx) }()
 
 	for _, sl := range []struct {

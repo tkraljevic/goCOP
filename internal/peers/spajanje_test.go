@@ -126,6 +126,7 @@ func TestZauzetPortRazmjeneTunelPrima(t *testing.T) {
 	ctx, otkazi := context.WithCancel(ctxRub)
 	t.Cleanup(otkazi)
 	stala := make(chan error, 1)
+	t.Cleanup(pratiPoslove(b))
 	go func() { stala <- b.Serve(ctx) }()
 	select {
 	case err := <-stala:
@@ -156,6 +157,7 @@ func TestTunelIPortDijeleMjestaRazmjena(t *testing.T) {
 	ctx, otkazi := context.WithCancel(ctxRub)
 	t.Cleanup(otkazi)
 	stala := make(chan error, 1)
+	t.Cleanup(pratiPoslove(b))
 	go func() { stala <- b.Serve(ctx) }()
 	srv := httptest.NewTLSServer(b.TunelHandler())
 	t.Cleanup(srv.Close)
