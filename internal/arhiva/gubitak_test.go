@@ -52,9 +52,16 @@ func arhivaSNizovima(t *testing.T, nizovi ...nizProbe) *sql.DB {
 // paketSNizovima je paket letve vodograd s tim nizovima, pročitan
 func paketSNizovima(t *testing.T, nizovi ...nizProbe) *Sadrzaj {
 	t.Helper()
+	return paketOd(t, "cvor-b", 1, nizovi...)
+}
+
+// paketOd je paket letve vodograd s tim nizovima, izdanje izdanje, koji je
+// izdalo računalo izdao
+func paketOd(t *testing.T, izdao string, izdanje int, nizovi ...nizProbe) *Sadrzaj {
+	t.Helper()
 	db := arhivaSNizovima(t, nizovi...)
 	var b bytes.Buffer
-	if _, err := Izvezi(db, "vodograd", 1, "cvor-b", &b); err != nil {
+	if _, err := Izvezi(db, "vodograd", izdanje, izdao, &b); err != nil {
 		t.Fatal(err)
 	}
 	s, err := Procitaj(bytes.NewReader(b.Bytes()), int64(b.Len()))
@@ -116,11 +123,72 @@ func TestVraceniKvaroviNisuGubitak(t *testing.T) {
 	}
 }
 
-// Niz kojeg u paketu nema uopće namjerno je maknut (Makni).
+// primatelj je prazna arhiva u koju su redom ugrađeni paketi
+func primatelj(t *testing.T, paketi ...*Sadrzaj) *sql.DB {
+	t.Helper()
+	put := filepath.Join(t.TempDir(), "primatelj.db")
+	db, err := sql.Open("sqlite", put)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	if err := PripremiPraznu(db); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range paketi {
+		if err := Ugradi(db, put, s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return db
+}
+
+// Niz kojeg u novom paketu istog izdavatelja nema uopće namjerno je maknut
+// (Makni).
 func TestMaknutNizNijeGubitak(t *testing.T) {
-	ovdje := []nizProbe{{"cop", "vodostaj", satni(0, 9)}, {"his", "temperatura", satni(0, 9)}}
-	if g := gubitakUArhivi(t, ovdje, nizProbe{"cop", "vodostaj", satni(0, 9)}); g.Ima() {
-		t.Errorf("cijeli niz temperature je maknut, a javlja se gubitak %+v", g)
+	db := primatelj(t, paketOd(t, "cvor-a", 1,
+		nizProbe{"cop", "vodostaj", satni(0, 9)}, nizProbe{"his", "temperatura", satni(0, 9)}))
+	g, err := GubitakUArhivi(db, paketOd(t, "cvor-a", 2, nizProbe{"cop", "vodostaj", satni(0, 9)}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g.Ima() {
+		t.Errorf("izdavatelj je sam maknuo niz temperature, a javlja se gubitak %+v", g)
+	}
+}
+
+// Drugi izdavatelj ne zna za niz koji je donio prethodni, pa niz kojeg u
+// njegovu paketu nema ne može biti namjerno maknut: računalo A izda letvu,
+// B je izda s još jednim živim nizom, a novi paket s A tog niza nema.
+func TestNizKojegNemaUPaketuDrugogIzdavatelja(t *testing.T) {
+	cop := nizProbe{"cop", "vodostaj", satni(0, 9)}
+	zivi := nizProbe{"hv-uzivo", "vodostaj", satni(0, 9)}
+	db := primatelj(t, paketOd(t, "cvor-a", 1, cop), paketOd(t, "cvor-b", 2, cop, zivi))
+	g, err := GubitakUArhivi(db, paketOd(t, "cvor-a", 3, nizProbe{"cop", "vodostaj", satni(0, 14)}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g.Ocitanja != 10 || !g.Od.Equal(sat(0)) || !g.Do.Equal(sat(9)) {
+		t.Errorf("gubitak = %+v, a treba svih 10 očitanja živog niza", g)
+	}
+
+	// letva sagrađena ovdje: njezin niz drugi izdavatelj ne zna
+	ovdje := []nizProbe{{"cop", "vodostaj", satni(0, 9)}, {"his", "temperatura", satni(0, 1)}}
+	if g := gubitakUArhivi(t, ovdje, nizProbe{"cop", "vodostaj", satni(0, 9)}); g.Ocitanja != 2 {
+		t.Errorf("letva sagrađena ovdje: gubitak %+v, a treba oba očitanja temperature", g)
+	}
+}
+
+// Isto i pri objavi: paket ovog računala bez niza koji je objavilo drugo
+// računalo odnio bi taj niz, a novi paket istog izdavatelja smije ga maknuti.
+func TestGubitakPremaPaketuDrugogIzdavatelja(t *testing.T) {
+	cop := nizProbe{"cop", "vodostaj", satni(0, 9)}
+	prije := paketOd(t, "cvor-a", 1, cop, nizProbe{"hv-uzivo", "vodostaj", satni(0, 9)})
+	if g := GubitakPremaPaketu(prije, paketOd(t, "cvor-b", 2, cop)); g.Ocitanja != 10 {
+		t.Errorf("drugi izdavatelj: gubitak %+v, a treba 10 očitanja", g)
+	}
+	if g := GubitakPremaPaketu(prije, paketOd(t, "cvor-a", 2, cop)); g.Ima() {
+		t.Errorf("isti izdavatelj je sam maknuo niz, a javlja se gubitak %+v", g)
 	}
 }
 
@@ -317,5 +385,15 @@ func TestIspravljeniNizNijeGubitak(t *testing.T) {
 	if g := gubitakUArhivi(t, ovdje, nizProbe{"cop", "vodostaj", satni(0, 9)},
 		nizProbe{ispravljeno, "vodostaj", satni(0, 2)}); g.Ima() {
 		t.Errorf("kraći ispravak javljen kao gubitak %+v", g)
+	}
+}
+
+// Skupina bez ijednog očitanja (npr. niz bez redaka u paketu) ne broji se
+// u gubitak ni kad je paket izdao drugi izdavatelj.
+func TestPraznaSkupinaNijeGubitak(t *testing.T) {
+	imamo := vremenaSkupina{}
+	imamo.dodaj("his", "temperatura", "satni")
+	if g := nestaje(imamo, vremenaSkupina{}, true); g.Ima() {
+		t.Errorf("prazna skupina javlja gubitak %+v", g)
 	}
 }

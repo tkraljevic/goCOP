@@ -215,9 +215,10 @@ func kljucNeobjavljenog(p arhiva.UPaketu) string {
 
 // odnosiObjavljeno uspoređuje paket b sa zadnjim tuđim paketom letve u
 // kazalu. Uloge su prešle na ovo računalo, a njegovo stablo nema ono što je
-// međuvremeni izdavatelj već objavio: paket se tada ne objavljuje, to se
-// javi u dnevnik i na pločicu i vrati true. Paket koji se ne da pročitati
-// ide kao i prije.
+// međuvremeni izdavatelj već objavio, i ne cijeli niz koji tuđi paket ima
+// (arhiva.GubitakPremaPaketu, drugi izdavatelj): paket se tada ne
+// objavljuje, to se javi u dnevnik i na pločicu i vrati true. Paket koji se
+// ne da pročitati ide kao i prije.
 func (r *razmjenaArhive) odnosiObjavljeno(ctx context.Context, p arhiva.UPaketu, b []byte) bool {
 	prije, izdao := r.tudiPaketUKazalu(ctx, p.Letva)
 	if prije == nil {
@@ -496,7 +497,8 @@ func (r *razmjenaArhive) ugradiPaket(ro *sql.DB, imamo *arhiva.PrimljenoIzdanje,
 // usporedbe: izdavatelj smije sam mijenjati svoje podatke (zamjena niza,
 // uvoz stranog izvora, ukinut ispravak po ručnom). Usporedba ide kad se
 // izdavatelj promijenio ili kad je letvu sagradilo ovo računalo: tada paket
-// s računala čije je stablo zastarjelo ne smije odnijeti ono što je već tu.
+// s računala čije je stablo zastarjelo ne smije odnijeti ono što je već tu,
+// pa ni cijeli niz kojeg u paketu nema (arhiva.GubitakUArhivi).
 func gubitakPrimanja(ro *sql.DB, imamo *arhiva.PrimljenoIzdanje, s *arhiva.Sadrzaj) (arhiva.Gubitak, error) {
 	if ro == nil {
 		return arhiva.Gubitak{}, nil
