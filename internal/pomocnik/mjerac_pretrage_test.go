@@ -426,7 +426,9 @@ func tablicaMjeraca(mjere map[string]*brojkeMjeraca) string {
 // je letva drugog BP-a, prava druga) i m-23 (prvi je odlomak iz poglavlja Prognoze, pravi iz
 // Naslovne je treći); m-20 (pitanje bez područja) i m-21 (pravi prvi, iz drugog
 // propisa nego prvi očekivani) nisu krivo područje. m-24 („voda”) čuva da
-// kratka riječ ne dovuče vodostaje i vodotoke ispred pravog odlomka.
+// kratka riječ ne dovuče vodostaje i vodotoke ispred pravog odlomka. m-25
+// traži letvu s područjem: prvi je kriva letva u istom BP-u (Ravnica prije
+// Donje Ravnice), pa to je promašaj, ali ne krivo područje.
 func TestMjeracPretrage(t *testing.T) {
 	o := novaOkolinaRegistara(t)
 	repo := repository.NewPropisiRepository(o.baza, o.knjiga)
@@ -435,6 +437,8 @@ func TestMjeracPretrage(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	o.postaja(t, repository.NewStationRepository(o.baza, o.knjiga), models.Station{Code: "p-donja-ravnica",
+		Name: "Donja Ravnica", Watercourse: "Ravna", PratePodrucja: []int{91}})
 	m := noviMjerac(t, o.baza)
 	mjere, promasaji := m.izmjeri(citajPitanjaMjeraca(t, filepath.Join("testdata", "mjerac", "pitanja.jsonl")))
 	tablica := tablicaMjeraca(mjere)
@@ -444,10 +448,10 @@ func TestMjeracPretrage(t *testing.T) {
 		"| search_knowledge | 6 | 5 | 6 | 0,89 | 1 | 0 | 0 | 0 |\n" +
 		"| search_regulations | 5 | 4 | 4 | 0,80 | 0 | 1 | 0 | 1 |\n" +
 		"| get_regulation_part | 3 | 2 | 2 | 0,67 | 0 | 0 | 1 | 0 |\n" +
-		"| list_stations | 4 | 2 | 4 | 0,75 | 1 | 0 | 0 | 0 |\n" +
+		"| list_stations | 5 | 2 | 5 | 0,70 | 1 | 0 | 0 | 0 |\n" +
 		"| list_structures | 3 | 1 | 2 | 0,50 | 0 | 1 | 0 | 0 |\n" +
 		"| list_sections | 2 | 2 | 2 | 1,00 | 0 | 0 | 0 | 0 |\n" +
-		"| ukupno | 23 | 16 | 20 | 0,78 | 2 | 2 | 1 | 1 |\n"
+		"| ukupno | 24 | 16 | 21 | 0,76 | 2 | 2 | 1 | 1 |\n"
 	if tablica != want {
 		t.Errorf("tablica mjerača:\n%s\nželim:\n%s", tablica, want)
 	}
