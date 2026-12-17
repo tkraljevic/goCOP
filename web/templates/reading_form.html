@@ -73,7 +73,7 @@
         {{range ledenePojave}}<option value="{{.}}" {{if eq . $.Reading.Led}}selected{{end}}>{{nazivLeda .}}</option>{{end}}
         {{if eq .Reading.Led "led"}}<option value="led" selected>{{nazivLeda "led"}}</option>{{end}}
       </select>
-      <div class="form-help">Ako je letva pod ledom, upiši samo led, bez vodostaja.</div>
+      <div class="form-help">Ako je letva pod ledom, upiši samo led, bez vodostaja. Što znači koja pojava, piše u Pomoći: <a href="/pomoc#pojmovi-led">Ledene pojave</a>.</div>
     </div>
     <div class="form-group" data-led-postotak {{if ne .Reading.Led "ledohod"}}hidden{{end}}>
       <label class="form-label" for="led_posto">Ploveći led (% površine)</label>

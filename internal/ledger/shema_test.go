@@ -175,8 +175,14 @@ func TestZapisNovijeShemeSeNeUredjuje(t *testing.T) {
 		t.Errorf("novost nije javljena: %+v", javljeno)
 	}
 
-	// Kad se program nadogradi i zna shemu 3, uređuje i piše shemu 3
+	// Kad se program nadogradi i zna shemu 3, uređuje i piše shemu 3. Sheme
+	// su zajedničke cijelom procesu, pa se na kraju testa vraćaju.
 	PostaviShemu("shema_a", 3)
+	t.Cleanup(func() {
+		shemeMu.Lock()
+		defer shemeMu.Unlock()
+		delete(sheme, "shema_a")
+	})
 	if _, err := rec.Record(ctx, db, "shema_a", "z-1", stariZapis{Naziv: "y"}); err != nil {
 		t.Fatal(err)
 	}
