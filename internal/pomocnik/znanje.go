@@ -10,6 +10,7 @@ import (
 	"unicode"
 
 	"gocop/internal/db"
+	"gocop/internal/propisi"
 )
 
 // Vrste zapisa u znanju: ugrađena sjemenka (ide s programom), sjemenka
@@ -262,11 +263,31 @@ func (p Pogodak) odlomakH4() bool {
 // odgovaraju upitu, bez ponavljanja (sazmiPogotke), s najboljim odlomkom
 // Pomoći na prvom mjestu (pomocPrva). Upit su obične riječi;
 // svaka riječ traži i svoje oblike (početak riječi), bez obzira na kvačice.
+// Prvo dolaze odlomci sa svim riječima upita, a iza njih oni s bar jednom:
+// inače odlomak koji jednu riječ ponavlja mnogo puta pretekne onaj u kojem
+// stoje sve.
 func (z *Znanje) Trazi(ctx context.Context, upit string, n int) ([]Pogodak, error) {
-	izraz := izrazPretrage(upit)
-	if izraz == "" {
+	dijelovi := dijeloviPretrage(upit)
+	if len(dijelovi) == 0 {
 		return nil, nil
 	}
+	izrazi := []string{strings.Join(dijelovi, " AND ")}
+	if len(dijelovi) > 1 {
+		izrazi = append(izrazi, strings.Join(dijelovi, " OR "))
+	}
+	var sve []Pogodak
+	for _, izraz := range izrazi {
+		p, err := z.trazi(ctx, izraz, n)
+		if err != nil {
+			return nil, err
+		}
+		sve = append(sve, p...)
+	}
+	return pomocPrva(sazmiPogotke(sve, n)), nil
+}
+
+// trazi vraća do 3n pogodaka izraza FTS5, najbolji prvi
+func (z *Znanje) trazi(ctx context.Context, izraz string, n int) ([]Pogodak, error) {
 	rows, err := z.db.QueryContext(ctx, `SELECT h.vrsta, h.kljuc, h.naslov, h.tekst, h.isjecak, h.poveznica,
 			COALESCE(o.sidro, ''), COALESCE(o.podnaslov, ''), COALESCE(o.poglavlje, '')
 		FROM (SELECT vrsta, kljuc, naslov, tekst, poveznica, snippet(kazalo, 3, '', '', '…', ?) AS isjecak,
@@ -287,10 +308,7 @@ func (z *Znanje) Trazi(ctx context.Context, upit string, n int) ([]Pogodak, erro
 		p.Tekst, p.Isjecak = skratiNa(p.Tekst, najviseZnakovaPogotka), strings.TrimSpace(p.Isjecak)
 		sve = append(sve, p)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return pomocPrva(sazmiPogotke(sve, n)), nil
+	return sve, rows.Err()
 }
 
 // pomocPrva stavlja najbolji odlomak Pomoći na prvo mjesto, a ostale
@@ -341,17 +359,28 @@ const najviseRijeciUpita = 12
 
 // izrazPretrage slaže izraz FTS5 iz riječi upita: dvoslovna oznaka traži
 // se točno, a česte kratke riječi se preskaču (izrazRijeci); duža riječ
-// traži se po početku bez zadnja dva slova
-// (najmanje četiri), da „obrane” nađe i „obrana”. Riječi su samo slova i
-// znamenke, pa navodnici u izrazu ne mogu ništa otvoriti.
+// traži se po početku (korijen), da „obrane” nađe i „obrana”. Uz riječ
+// idu i njezine istoznačnice (istoznacniceRijeci), u istoj zagradi. Riječi
+// su samo slova i znamenke, pa navodnici u izrazu ne mogu ništa otvoriti.
 func izrazPretrage(upit string) string {
+	return strings.Join(dijeloviPretrage(upit), " OR ")
+}
+
+// dijeloviPretrage su dijelovi izraza FTS5, po jedan za svaku riječ upita
+// koja nešto nosi, najviše najviseRijeciUpita
+func dijeloviPretrage(upit string) []string {
 	var dijelovi []string
 	for _, r := range strings.FieldsFunc(strings.ToLower(upit), nijeSlovo) {
-		if d := izrazRijeci(r); d != "" && len(dijelovi) < najviseRijeciUpita {
-			dijelovi = append(dijelovi, d)
+		d := izrazRijeci(r)
+		if d == "" || len(dijelovi) == najviseRijeciUpita {
+			continue
 		}
+		if alt := istoznacniceRijeci(r); len(alt) > 0 {
+			d = "(" + strings.Join(append([]string{d}, alt...), " OR ") + ")"
+		}
+		dijelovi = append(dijelovi, d)
 	}
-	return strings.Join(dijelovi, " OR ")
+	return dijelovi
 }
 
 // nijeSlovo dijeli upit na riječi
@@ -359,12 +388,16 @@ func nijeSlovo(r rune) bool {
 	return !unicode.IsLetter(r) && !unicode.IsDigit(r)
 }
 
-// korijen je početak riječi po kojem se traži; prazno za kratku riječ
+// korijen je početak riječi po kojem se traži; prazno za kratku riječ.
+// Riječi od četiri slova sa samoglasnikom na kraju gubi zadnje slovo, da
+// „nula” nađe i „nule”.
 func korijen(rijec string) string {
 	r := []rune(rijec)
 	switch {
 	case len(r) < 3:
 		return ""
+	case len(r) == 4 && strings.ContainsRune("aeiou", r[3]):
+		return string(r[:3])
 	case len(r) <= 5:
 		return string(r[:min(len(r), 4)])
 	}
@@ -381,15 +414,65 @@ var cesteKratke = map[string]bool{
 
 // izrazRijeci je dio izraza pretrage za jednu riječ upita: duža riječ po
 // korijenu, a dvoslovna oznaka („ds”, „hq”) točno, jer bi po početku
-// našla gotovo sve; česte kratke riječi i jedno slovo se preskaču
+// našla gotovo sve; česte kratke riječi i jedno slovo se preskaču. Riječ
+// upisana s „dj” umjesto „đ” traži oba oblika: kazalo „đ” ne svodi na „d”,
+// pa „uredjaj” inače ne bi našao „uređaj”.
 func izrazRijeci(rijec string) string {
-	if k := korijen(rijec); k != "" {
+	k := korijen(rijec)
+	switch {
+	case k != "" && strings.Contains(k, "dj"):
+		return `("` + k + `"* OR "` + strings.ReplaceAll(k, "dj", "đ") + `"*)`
+	case k != "":
 		return `"` + k + `"*`
-	}
-	if len([]rune(rijec)) == 2 && !cesteKratke[rijec] {
+	case len([]rune(rijec)) == 2 && !cesteKratke[rijec]:
 		return `"` + rijec + `"`
 	}
 	return ""
+}
+
+// istoznacniceVremena su riječi kojima se u Pomoći piše o kiši: tko pita
+// za padaline, traži i kišu i oborine. Korijeni su svedeni, kao iz
+// propisi.Korijen.
+var istoznacniceVremena = []string{"padalin", "obori", "kis"}
+
+// obliciKise: „kiša” se kao istoznačnica traži samo u cijelim oblicima,
+// jer bi početak „kiš” našao i svaki kišomjer
+var obliciKise = []string{"kisa", "kise", "kisi", "kisu", "kisom"}
+
+// istoznacniceRijeci su dijelovi izraza za druge riječi istog pojma:
+// službene riječi kao u pretrazi propisa (obveze i dužnosti, prava i
+// ovlasti) i riječi o kiši (istoznacniceVremena)
+func istoznacniceRijeci(rijec string) []string {
+	k := propisi.Korijen(propisi.Svedi(rijec))
+	alt := propisi.Istoznacnice(k)[1:]
+	if len(alt) == 0 {
+		alt = drugeIzSkupine(k, istoznacniceVremena)
+	}
+	out := make([]string, 0, len(alt))
+	for _, a := range alt {
+		if a == "kis" {
+			for _, o := range obliciKise {
+				out = append(out, `"`+o+`"`)
+			}
+			continue
+		}
+		if oblik, cijela := propisi.BezOznake(a); cijela {
+			out = append(out, `"`+oblik+`"`)
+		} else {
+			out = append(out, `"`+oblik+`"*`)
+		}
+	}
+	return out
+}
+
+// drugeIzSkupine su ostali korijeni skupine kad korijen k počinje nekim od
+// njih; inače ništa
+func drugeIzSkupine(k string, skupina []string) []string {
+	i := slices.IndexFunc(skupina, func(a string) bool { return strings.HasPrefix(k, a) })
+	if i < 0 {
+		return nil
+	}
+	return slices.Concat(skupina[:i], skupina[i+1:])
 }
 
 // skratiNa reže tekst na najviše n znakova

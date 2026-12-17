@@ -226,6 +226,51 @@ func TestTraziDvoslovnuOznaku(t *testing.T) {
 	}
 }
 
+// Riječ s „dj” nalazi „đ”, „nula” nalazi „nule”, padaline nalaze kišu i
+// oborine (ali ne kišomjer), obveze nalaze dužnosti, a odlomak sa svim
+// riječima upita dolazi ispred odlomka koji jednu riječ samo ponavlja.
+// Odlomci su izmišljeni.
+func TestTraziIstoznacniceIOblike(t *testing.T) {
+	if got := izrazPretrage("uredjaj nula"); got != `("uredj"* OR "uređ"*) OR "nul"*` {
+		t.Errorf("izraz %s", got)
+	}
+	if got := izrazPretrage("padaline"); got != `("padali"* OR "obori"* OR "kisa" OR "kise" OR "kisi" OR "kisu" OR "kisom")` {
+		t.Errorf("izraz %s", got)
+	}
+	ctx := context.Background()
+	z := otvorenoZnanje(t)
+	if err := z.Ucitaj(ctx, nil, []Odlomak{
+		{Sidro: "kvar", Naslov: "Očitanja — Kvar", Tekst: "Kad mjerni uređaj stane, letva se čita ručno, a dežurni " +
+			"javlja kvar i upisuje vrijeme kad su očitanja prestala stizati s terena."},
+		{Sidro: "kota", Naslov: "Letve — Kota", Tekst: "Kota nule letve upisuje se u metrima."},
+		{Sidro: "kisa", Naslov: "Naslovna — Vrijeme", Tekst: "Kartica pokazuje kišu u zadnja 24 sata."},
+		{Sidro: "kisomjer", Naslov: "Slivovi — Kišomjer", Tekst: "Stranica kišomjera ima kartu."},
+		{Sidro: "duznost", Naslov: "Djelatnici — Dužnost", Tekst: "Dužnost rukovoditelja daje uprava."},
+		{Sidro: "karta-uredjivanje", Naslov: "Karta — Uređivanje", Tekst: "Uređivanje crte: uređuješ točke, uređivanje spremaš."},
+	}, "test"); err != nil {
+		t.Fatal(err)
+	}
+	slucajevi := []struct{ upit, prvi string }{
+		{"mjerni uredjaj", "/pomoc#kvar"},
+		{"nula letve", "/pomoc#kota"},
+		{"padaline", "/pomoc#kisa"},
+		{"obveze", "/pomoc#duznost"},
+	}
+	for _, s := range slucajevi {
+		if p := trazi(t, z, s.upit, 5); len(p) == 0 || p[0].Poveznica != s.prvi {
+			t.Errorf("%q: prvi treba biti %s: %+v", s.upit, s.prvi, p)
+		}
+	}
+	for _, x := range trazi(t, z, "padaline", 5) {
+		if x.Poveznica == "/pomoc#kisomjer" {
+			t.Error("padaline su našle kišomjer")
+		}
+	}
+	if p := trazi(t, z, "mjerni uredjaj", 5); len(p) != 2 || p[1].Poveznica != "/pomoc#karta-uredjivanje" {
+		t.Errorf("odlomak s jednom riječju ide iza: %+v", p)
+	}
+}
+
 func TestTraziGreskaRetka(t *testing.T) {
 	z := otvorenoZnanje(t)
 	if _, err := z.db.Exec(`INSERT INTO kazalo (naslov, alati, kada, tekst, vrsta, kljuc, poveznica)
