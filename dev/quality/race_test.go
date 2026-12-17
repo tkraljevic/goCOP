@@ -172,10 +172,12 @@ func TestIzvjestajNavodiPaketeBezRacea(t *testing.T) {
 func TestRokTestova(t *testing.T) {
 	for _, c := range []struct{ okolina, rok string }{{"", rokPaketaNaMacu}, {"true", rokPaketa}} {
 		t.Setenv("GITHUB_ACTIONS", c.okolina)
-		for _, args := range [][]string{argumentiTestova("coverage.out", []string{"./..."}), argumentiRacea(nil, []string{"./..."})} {
-			if !slices.Contains(args, "-timeout="+c.rok) {
-				t.Errorf("GITHUB_ACTIONS=%q: argumenti %v nemaju rok %s", c.okolina, args, c.rok)
-			}
+		if args := argumentiTestova("coverage.out", []string{"./..."}); !slices.Contains(args, "-timeout="+c.rok) {
+			t.Errorf("GITHUB_ACTIONS=%q: argumenti %v nemaju rok %s", c.okolina, args, c.rok)
+		}
+		rokRace := map[string]string{"": rokPaketaNaMacu, "true": rokPaketaRace}[c.okolina]
+		if args := argumentiRacea(nil, []string{"./..."}); !slices.Contains(args, "-timeout="+rokRace) {
+			t.Errorf("GITHUB_ACTIONS=%q: race argumenti %v nemaju rok %s", c.okolina, args, rokRace)
 		}
 	}
 }

@@ -226,7 +226,7 @@ func run(o options) error {
 			return err
 		}
 	}
-	fmt.Printf("goCOP CODE HEALTH · %s · %s\nTestovi + race + coverage… (log: %s)\n", r.Commit[:12], r.Platform, filepath.Join(o.out, "tests.log"))
+	fmt.Printf("goCOP CODE HEALTH · %s · %s\n%s (log: %s)\n", r.Commit[:12], r.Platform, najavaTestova(o.testovi), filepath.Join(o.out, "tests.log"))
 	measurementFailed := false
 	if err := runTests(o, &r); err != nil {
 		measurementFailed = true

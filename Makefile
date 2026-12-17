@@ -24,6 +24,7 @@ quality-report: quality-test
 	cd dev/quality && go run . -root "$(QUALITY_ROOT)" -out "$(QUALITY_OUT)" -baseline "$(QUALITY_BASELINE)" -report-only
 
 # Izričita odluka nakon pregleda diff-a izvještaja, nikad automatski u PR-u.
+# Mjeri bez racea (-testovi coverage), kao posao testovi na GitHubu.
 quality-baseline:
 	@test "$(ACCEPT_BASELINE)" = "yes" || (echo 'Potrebno: make quality-baseline ACCEPT_BASELINE=yes'; exit 1)
 	cd dev/quality && go run . -root "$(QUALITY_ROOT)" -out "$(QUALITY_OUT)" -baseline "$(QUALITY_BASELINE)" -record-baseline -testovi coverage

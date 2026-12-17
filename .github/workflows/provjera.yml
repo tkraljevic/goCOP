@@ -102,8 +102,9 @@ jobs:
   # 2–4 min (proba 17. 12. 2026.). race-ostali su svi paketi osim prognoze,
   # race-prognoza je prognoza u tri dijela usporedo (dijeloviPrognoze u
   # dev/quality; zadnji dio su svi ostali testovi, pa nijedan ne ispada, a
-  # zbroj dijelova provjerava se prema go test -list). Paket koji traje dulje
-  # od 5 min javlja se kao upozorenje. Rok kao u puni-race.
+  # nakon prolaza pokrenuti testovi uspoređuju se s go test -list). Paket
+  # koji pod raceom traje dulje od 10 min javlja se kao upozorenje. Rok
+  # paketa je 30 min (rokPaketaRace), pa posao ima rok 45 min.
   race:
     strategy:
       fail-fast: false
@@ -111,7 +112,7 @@ jobs:
         dio: [race-ostali, race-prognoza]
     name: race (${{ matrix.dio }})
     runs-on: ubuntu-latest
-    timeout-minutes: 170
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -127,7 +128,30 @@ jobs:
           include-hidden-files: true
           retention-days: 30
           if-no-files-found: ignore
-          path: .quality/race*.log
+          path: |
+            .quality/race*.log
+            .quality/race*.json
+
+  # Zbirni posao: zelen samo kad su zeleni i quality gate i oba race posla.
+  # Master nema zaštitu grane, a zeleni „testovi” više ne znače da je race
+  # prošao, pa se PR spaja prema ovom poslu. Test u dev/quality
+  # (TestProvjeraImaRaceIGotovo) pazi da matrica race i ovisnosti ostanu.
+  gotovo:
+    if: always()
+    needs: [testovi, race]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Svi poslovi provjere prošli
+        env:
+          ISHODI: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Ishodi: $ISHODI"
+          for i in $ISHODI; do
+            if [ "$i" != "success" ]; then
+              echo "::error title=Provjera::Neki posao provjere nije prošao ($ISHODI)"
+              exit 1
+            fi
+          done
 
   # Testovi pod race nadzorom i u tuđim paketima (SQLite i cijeli
   # golang.org/x/crypto), koje quality gate preskače jer s njima testovi traju

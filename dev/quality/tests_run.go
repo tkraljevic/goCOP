@@ -22,7 +22,18 @@ func evidence(o options, r *report) (testEvidence, error) {
 	if err != nil {
 		return testEvidence{}, err
 	}
-	return testEvidence{r.SourceHash, r.Platform, r.GoVersion, digest(p), digest(l), o.testovi + ": " + strings.Join(argumentiTestova("coverage.out", nil), " ")}, nil
+	return testEvidence{r.SourceHash, r.Platform, r.GoVersion, digest(p), digest(l), opisTestova(o)}, nil
+}
+
+// opisTestova su argumenti obaju prolaza za potvrdu -reuse-tests: u načinu
+// sve i race prolaz s iznimkama i dijelovima prognoze, da potvrda snimljena
+// s drukčijim race prolazom ne vrijedi
+func opisTestova(o options) string {
+	s := o.testovi + ": " + strings.Join(argumentiTestova("coverage.out", nil), " ")
+	if o.testovi != testoviCoverage {
+		s += " | race: " + opisRacea()
+	}
+	return s
 }
 
 // raceUzCoverage je ishod race za izvještaj kad su testovi s coverageom
@@ -60,6 +71,9 @@ func runTests(o options, r *report) error {
 	}
 	if err := logged(o.root, filepath.Join(o.out, "tests.log"), "go", argumentiTestova(profile, paketi)...); err != nil {
 		r.Tests = "FAIL"
+		if o.testovi == testoviCoverage {
+			r.Race = raceOdvojeno
+		}
 		log, readErr := os.ReadFile(filepath.Join(o.out, "tests.log"))
 		if readErr == nil {
 			fmt.Print(sazetakPada(log))
