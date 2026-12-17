@@ -87,6 +87,12 @@ func dopuniShemu(db Izvrsitelj) error {
 			return fmt.Errorf("dodavanje stupca %s.%s: %w", c.tablica, c.stupac, err)
 		}
 	}
+	return dopuniPodatke(db)
+}
+
+// dopuniPodatke upisuje ono što stariji program nije pisao: trenutak
+// primanja nizova i zadane izvore.
+func dopuniPodatke(db Izvrsitelj) error {
 	if err := dopuniPrimljen(db); err != nil {
 		return err
 	}
@@ -913,12 +919,7 @@ func ubaci(db *sql.DB, n *niz, promjene []promjena) (int, string, string, string
 		return 0, "", "", "", err
 	}
 
-	// niz se gradi cijeli iz svojih datoteka, pa se stari sadržaj miče
-	if _, err := tx.Exec(`DELETE FROM ocitanja WHERE niz = ?`, id); err != nil {
-		return 0, "", "", "", err
-	}
-	// Skupina je opet sagrađena, pa više nije maknuta.
-	if err := zaboraviMaknutu(tx, n.letva, osnovnaSkupina(n.izvor, n.velicina, n.vrsta)); err != nil {
+	if err := isprazniNiz(tx, id, n); err != nil {
 		return 0, "", "", "", err
 	}
 	st, err := tx.Prepare(`INSERT INTO ocitanja (niz, vrijeme, vrijednost) VALUES (?,?,?)`)
@@ -2013,6 +2014,15 @@ type Izvrsitelj interface {
 	Exec(query string, args ...any) (sql.Result, error)
 	Query(query string, args ...any) (*sql.Rows, error)
 	QueryRow(query string, args ...any) *sql.Row
+}
+
+// isprazniNiz miče stari sadržaj niza prije gradnje, jer se niz gradi cijeli
+// iz svojih datoteka. Skupina je time opet sagrađena, pa više nije maknuta.
+func isprazniNiz(q Izvrsitelj, id int64, n *niz) error {
+	if _, err := q.Exec(`DELETE FROM ocitanja WHERE niz = ?`, id); err != nil {
+		return err
+	}
+	return zaboraviMaknutu(q, n.letva, osnovnaSkupina(n.izvor, n.velicina, n.vrsta))
 }
 
 // SpojiU slaže spojeni niz jedne letve unutar zadane transakcije.

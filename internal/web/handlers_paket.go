@@ -240,16 +240,23 @@ func (h *StationsHandler) PregledPaketa(w http.ResponseWriter, r *http.Request) 
 	}
 	pd.StariPaket = sadrzaj.Manifest.Inacica < 2
 	if put := h.arhivaPutFn(); put != "" {
-		if db, err := sql.Open("sqlite", gocopdb.SamoZaCitanje(put)); err == nil {
-			pd.RazlikeIzvora, _ = arhiva.RazlikeIzvora(db, sadrzaj)
-			if o, err := arhiva.StoOdlazi(db, sadrzaj); err == nil {
-				pd.Odlazi = &o
-			}
-			db.Close()
-		}
+		usporediSArhivom(&pd, put, sadrzaj)
 	}
 	pd.Kljuc = cekaju.spremi(privremena.Name(), sadrzaj.Manifest.Letva)
 	h.pisiPregled(w, pd)
+}
+
+// usporediSArhivom dopunjuje pregled onim što arhiva o letvi već drži:
+// razlike izvora i koliko bi ugradnja obrisala. Arhiva se samo čita, a što
+// se ne da pročitati, na pregledu izostane.
+func usporediSArhivom(pd *PaketData, put string, sadrzaj *arhiva.Sadrzaj) {
+	if db, err := sql.Open("sqlite", gocopdb.SamoZaCitanje(put)); err == nil {
+		pd.RazlikeIzvora, _ = arhiva.RazlikeIzvora(db, sadrzaj)
+		if o, err := arhiva.StoOdlazi(db, sadrzaj); err == nil {
+			pd.Odlazi = &o
+		}
+		_ = db.Close() // samo čitanje: ništa nije upisano, pa nema što izgubiti
+	}
 }
 
 // UgradiPaket upisuje pripremljeni paket nakon potvrde.

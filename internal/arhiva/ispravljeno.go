@@ -124,17 +124,25 @@ func makniIspravljeneBezDatoteke(db Izvrsitelj, sirotani []Sirotan) ([]Sirotan, 
 			out = append(out, o)
 			continue
 		}
-		for _, upit := range brisanjeNiza {
-			if _, err := db.Exec(upit, o.Letva, o.Izvor, o.Velicina, o.Vrsta); err != nil {
-				return nil, fmt.Errorf("brisanje ispravljenog niza %s · %s: %w", o.Letva, o.Izvor, err)
-			}
-		}
-		// Izvorni niz je možda već maknut, pa je ovo bio zadnji niz skupine.
-		if err := zapamtiMaknutu(db, o.Letva, osnovnaSkupina(o.Izvor, o.Velicina, o.Vrsta)); err != nil {
-			return nil, fmt.Errorf("popis maknutih uz ispravljeni niz %s · %s: %w", o.Letva, o.Izvor, err)
+		if err := makniIspravljeni(db, o); err != nil {
+			return nil, err
 		}
 	}
 	return out, nil
+}
+
+// makniIspravljeni briše jedan ispravljeni niz s očitanjima. Izvorni niz je
+// možda već maknut, pa je ovo mogao biti zadnji niz skupine.
+func makniIspravljeni(db Izvrsitelj, o Sirotan) error {
+	for _, upit := range brisanjeNiza {
+		if _, err := db.Exec(upit, o.Letva, o.Izvor, o.Velicina, o.Vrsta); err != nil {
+			return fmt.Errorf("brisanje ispravljenog niza %s · %s: %w", o.Letva, o.Izvor, err)
+		}
+	}
+	if err := zapamtiMaknutu(db, o.Letva, osnovnaSkupina(o.Izvor, o.Velicina, o.Vrsta)); err != nil {
+		return fmt.Errorf("popis maknutih uz ispravljeni niz %s · %s: %w", o.Letva, o.Izvor, err)
+	}
+	return nil
 }
 
 // brisanjeNiza su naredbe koje brišu jedan niz s očitanjima, po letvi,
