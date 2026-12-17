@@ -9,6 +9,7 @@ package arhiva
 // vodostaj koji je čovjek vidio dok je očitanje bilo u bazi.
 
 import (
+	"database/sql"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -124,13 +125,39 @@ func makniIspravljeneBezDatoteke(db Izvrsitelj, sirotani []Sirotan) ([]Sirotan, 
 			out = append(out, o)
 			continue
 		}
-		for _, upit := range brisanjeNiza {
-			if _, err := db.Exec(upit, o.Letva, o.Izvor, o.Velicina, o.Vrsta); err != nil {
-				return nil, fmt.Errorf("brisanje ispravljenog niza %s · %s: %w", o.Letva, o.Izvor, err)
-			}
+		if err := makniIspravljeni(db, o); err != nil {
+			return nil, err
 		}
 	}
 	return out, nil
+}
+
+// makniIspravljeni briše jedan ispravljeni niz s očitanjima. Izvorni niz je
+// možda već maknut, pa je ovo mogao biti zadnji niz skupine; tada skupina
+// ide na popis maknutih. Brisanje i popis idu u istoj transakciji: niz
+// obrisan bez zapisa iduća gradnja više ne vidi, pa se zapis ne bi nikad
+// upisao.
+func makniIspravljeni(db Izvrsitelj, o Sirotan) error {
+	return uTransakcijiBaze(db, func(q Izvrsitelj) error {
+		for _, upit := range brisanjeNiza {
+			if _, err := q.Exec(upit, o.Letva, o.Izvor, o.Velicina, o.Vrsta); err != nil {
+				return fmt.Errorf("brisanje ispravljenog niza %s · %s: %w", o.Letva, o.Izvor, err)
+			}
+		}
+		if err := zapamtiMaknutu(q, o.Letva, osnovnaSkupina(o.Izvor, o.Velicina, o.Vrsta)); err != nil {
+			return fmt.Errorf("popis maknutih uz ispravljeni niz %s · %s: %w", o.Letva, o.Izvor, err)
+		}
+		return nil
+	})
+}
+
+// uTransakcijiBaze radi f u jednoj transakciji kad je q baza (uTransakciji).
+// Kad je q već transakcija, f radi u njoj.
+func uTransakcijiBaze(q Izvrsitelj, f func(Izvrsitelj) error) error {
+	if db, ok := q.(*sql.DB); ok {
+		return uTransakciji(db, f)
+	}
+	return f(q)
 }
 
 // brisanjeNiza su naredbe koje brišu jedan niz s očitanjima, po letvi,
