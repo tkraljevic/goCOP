@@ -337,8 +337,10 @@ func karticaVremena(p PlocaVremena) KarticaNaslovne {
 	if r, ima := redakSada(p); ima {
 		k.Redovi = append(k.Redovi, r)
 	}
+	// prognoza regije stoji cijela: DHMZ je piše u nekoliko rečenica, a
+	// odrezana na kraju gubi baš temperaturu i vjetar
 	if p.Prognoza != "" {
-		k.Redovi = append(k.Redovi, RedakKartice{Ikona: "calendar", Glavno: "Prognoza · " + p.Regija, Sporedno: skrati(p.Prognoza, 160)})
+		k.Redovi = append(k.Redovi, RedakKartice{Ikona: "calendar", Glavno: "Prognoza · " + p.Regija, Sporedno: p.Prognoza})
 	}
 	if len(k.Redovi) == 0 {
 		k.Prazno = &PraznaKartica{Vrsta: PraznoNedostupno, Tekst: "Podaci DHMZ-a trenutačno nisu dostupni."}
