@@ -15,11 +15,11 @@ import (
 // Probni modul testdata/utrka glumi goCOP s namjernom utrkom u vlastitom
 // paketu i istom utrkom u tuđim paketima (modernc.org/utrka i
 // golang.org/x/crypto/utrka, lokalno preko replace). S istim argumentima
-// kao provjera kvalitete race mora javiti utrku u našem kodu: iznimke ne
+// kao race prolaz provjere kvalitete race mora javiti utrku u našem kodu: iznimke ne
 // smiju ugasiti nadzor nad goCOP-om. Utrku u tuđem kodu ne smije javiti:
 // inače Go iznimke više ne poštuje i testovi su opet sporiji.
 func TestRaceNadzireNasKod(t *testing.T) {
-	args := argumentiTestova(filepath.Join(t.TempDir(), "coverage.out"), []string{"./..."})
+	args := argumentiRacea(nil, []string{"./..."})
 	cmd := exec.Command("go", args...)
 	cmd.Dir = procitajProbniModul(t)
 	// probni modul ne smije ovisiti o go.work ni o GOFLAGS onoga tko testira
@@ -74,9 +74,19 @@ func TestRaceIznimkeSamoZaTudjePakete(t *testing.T) {
 	if !slices.Equal(tudjiBezRacea, odobreni) {
 		t.Fatalf("tudjiBezRacea je %v, a odlučeno je %v", tudjiBezRacea, odobreni)
 	}
-	args := argumentiTestova("coverage.out", []string{"./..."})
+	args := argumentiRacea(nil, []string{"./..."})
 	if !slices.Contains(args, "-race") {
 		t.Fatalf("go test bez -race: %v", args)
+	}
+	for _, a := range args {
+		if strings.HasPrefix(a, "-cover") {
+			t.Errorf("race prolaz s %q: coverage ide u zasebnom prolazu", a)
+		}
+	}
+	for _, a := range argumentiTestova("coverage.out", []string{"./..."}) {
+		if a == "-race" || strings.HasPrefix(a, "-gcflags") {
+			t.Errorf("prolaz s coverageom s %q: race ide u zasebnom prolazu", a)
+		}
 	}
 	var gcflags []string
 	for _, a := range args {
@@ -162,9 +172,10 @@ func TestIzvjestajNavodiPaketeBezRacea(t *testing.T) {
 func TestRokTestova(t *testing.T) {
 	for _, c := range []struct{ okolina, rok string }{{"", rokPaketaNaMacu}, {"true", rokPaketa}} {
 		t.Setenv("GITHUB_ACTIONS", c.okolina)
-		args := argumentiTestova("coverage.out", []string{"./..."})
-		if !slices.Contains(args, "-timeout="+c.rok) {
-			t.Errorf("GITHUB_ACTIONS=%q: argumenti %v nemaju rok %s", c.okolina, args, c.rok)
+		for _, args := range [][]string{argumentiTestova("coverage.out", []string{"./..."}), argumentiRacea(nil, []string{"./..."})} {
+			if !slices.Contains(args, "-timeout="+c.rok) {
+				t.Errorf("GITHUB_ACTIONS=%q: argumenti %v nemaju rok %s", c.okolina, args, c.rok)
+			}
 		}
 	}
 }

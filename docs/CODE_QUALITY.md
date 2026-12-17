@@ -220,6 +220,21 @@ mijenja podatak koji pogonski program baze u isto vrijeme čita. Test u
 `dev/quality` na probnom paketu s namjernom utrkom provjerava da se utrka u
 kodu goCOP-a i dalje javlja i da iznimka vrijedi samo za te tuđe pakete.
 
+Race i mjerenje pokrivenosti ne idu u istom prolazu, jer zajedno testove
+usporavaju mnogo više nego svaki za sebe: prognoza je na GitHubu tako trajala
+23 do 39 minuta, a odvojeno 7 do 8 minuta pod raceom i 2 do 4 minute s
+pokrivenošću. Lokalno `make quality` zato pokrene testove dvaput, prvo s
+pokrivenošću, pa pod raceom. Na GitHubu pokrivenost ide u poslu „testovi”, a
+race u dva posla usporedo s njim: „race (race-ostali)” za sve pakete osim
+prognoze i „race (race-prognoza)” za prognozu (`make quality-race`).
+Prognoza se pod raceom vrti u tri dijela usporedo. Prva dva dijela su
+najdulji testovi po imenu (`dijeloviPrognoze` u `dev/quality`), a treći svi
+ostali, pa novi test ne može ispasti. Prije pokretanja provjera usporedi
+dijelove s popisom testova paketa: test koji nije ni u jednom dijelu, koji je
+u dva dijela, ili ime koje više ne postoji ruše provjeru. Paket koji traje
+dulje od pet minuta javlja se kao upozorenje, da se rast testova vidi na
+vrijeme.
+
 Zato jednom tjedno, i kad se pokrene ručno, GitHub pokreće sve testove s
 punom provjerom, bez iznimke (`make quality-puni-race`). Taj posao javlja
 samo utrku ili pad testa i ništa ne uspoređuje s referentnim mjerenjem.
@@ -234,7 +249,9 @@ njemu ponavljaju:
   granice, pokrivenost ispod cilja, upozorenja statičke analize), a `FAIL`
   kad je izmjena nešto pogoršala ili je pao test.
 - Race kaže je li prošla provjera istodobnog pristupa. U zagradi su tuđi
-  paketi koje ta provjera ne nadzire (vidi gore).
+  paketi koje ta provjera ne nadzire (vidi gore). Na GitHubu piše
+  `U ZASEBNOM POSLU`: ishod je u poslovima race, a pull request je spreman
+  tek kad prođu i oni.
 - CRAP je rizik izmjene, opisan gore. Funkcije se broje po razredima rizika:
   do 10, od 10 do 30, od 30 do 100 i iznad 100.
 - Exact duplication je udio koda koji se doslovno ponavlja u tijelima

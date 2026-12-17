@@ -18,8 +18,8 @@ import (
 )
 
 type options struct {
-	root, policy, out, baseline, mutationRoot, mutationPackage string
-	record, reportOnly, reuseTests, puniRace                   bool
+	root, policy, out, baseline, mutationRoot, mutationPackage, testovi string
+	record, reportOnly, reuseTests, puniRace                            bool
 }
 
 func main() {
@@ -33,6 +33,7 @@ func main() {
 	flag.BoolVar(&o.reuseTests, "reuse-tests", false, "ponovno analiziraj prethodno uspješne testove, samo uz identične izvore/Go/platformu")
 	flag.StringVar(&o.mutationRoot, "mutation-root", "", "zasebna čista kopija za Gremlins")
 	flag.StringVar(&o.mutationPackage, "mutation-package", "", "npr. internal/models")
+	flag.StringVar(&o.testovi, "testovi", testoviSve, "sve (coverage pa race, lokalno), coverage (bez racea, uz mjerenja), race, race-ostali ili race-prognoza (samo testovi pod raceom, posao race na GitHubu)")
 	flag.BoolVar(&o.puniRace, "puni-race", false, "samo testovi, pod race nadzorom i u tuđim paketima, bez coveragea i baselinea (tjedno na GitHubu)")
 	flag.Parse()
 	if err := run(o); err != nil {
@@ -144,6 +145,9 @@ func normalize(o options) (options, error) {
 	if err != nil {
 		return o, err
 	}
+	if o.testovi == "" {
+		o.testovi = testoviSve
+	}
 	if err := provjeriZastavice(o); err != nil {
 		return o, err
 	}
@@ -154,6 +158,12 @@ func normalize(o options) (options, error) {
 func provjeriZastavice(o options) error {
 	if o.record && o.reportOnly {
 		return fmt.Errorf("record-baseline i report-only ne mogu zajedno")
+	}
+	if !valjaniNacinTestova(o.testovi) {
+		return fmt.Errorf("nepoznat način testova %q (-testovi)", o.testovi)
+	}
+	if samoRace(o.testovi) && (o.record || o.reportOnly || o.reuseTests || o.mutationRoot != "" || o.puniRace) {
+		return fmt.Errorf("-testovi=%s pokreće samo testove pod raceom i ne ide uz druga mjerenja", o.testovi)
 	}
 	if o.puniRace && (o.record || o.reportOnly || o.reuseTests || o.mutationRoot != "") {
 		return fmt.Errorf("puni-race pokreće samo testove i ne ide uz druga mjerenja")
@@ -168,6 +178,9 @@ func run(o options) error {
 	}
 	if o.puniRace {
 		return puniRace(o)
+	}
+	if samoRace(o.testovi) {
+		return raceProlaz(o, o.testovi)
 	}
 	if o.mutationRoot != "" {
 		return mutation(o)
@@ -242,7 +255,7 @@ func run(o options) error {
 		measurementFailed = true
 		r.Failures = append(r.Failures, "konfiguracija se promijenila tijekom mjerenja; ponoviti analizu")
 	}
-	executionFailed := len(r.Failures) > 0 || r.Tests != "PASS" || r.Race != "PASS" || r.Static.Status != "PASS" || r.Measurements != "PASS"
+	executionFailed := len(r.Failures) > 0 || r.Tests != "PASS" || !raceProsao(r.Race) || r.Static.Status != "PASS" || r.Measurements != "PASS"
 	evaluate(&r, baseline, c, o.record)
 	if err := writeReport(o.out, r); err != nil {
 		return err
