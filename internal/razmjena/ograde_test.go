@@ -197,7 +197,7 @@ func razmijeni(ctx context.Context, klijent ed25519.PrivateKey, adresa string, j
 		return Envelope{}, err
 	}
 	defer c.Close()
-	c.Send(granica)
+	_ = c.Send(granica) // zauzet čvor odbije i zatvori vezu, pa slanje smije pasti; presuđuje odgovor
 	return c.Receive()
 }
 
