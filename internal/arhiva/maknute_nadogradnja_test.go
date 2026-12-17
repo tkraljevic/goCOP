@@ -120,7 +120,9 @@ func TestIstiIzdavateljSmijeSkratitiSvojuSkupinu(t *testing.T) {
 	pk.Manifest.Nastalo = pk.Manifest.Nastalo.Add(-2 * time.Hour)
 	l.ugradi(pk)
 
-	cop := u.upisi("cop", 0, 19)
+	// ured ima svoj cop, drukčiji od kućnog: niz istog sadržaja ostao bi
+	// kućnom (porijekla.izdavatelj)
+	cop := u.upisi("cop", 0, 21)
 	u.gradi()
 	u.izdanje = pk.Manifest.Izdanje
 	pu := u.paket()
@@ -135,7 +137,7 @@ func TestIstiIzdavateljSmijeSkratitiSvojuSkupinu(t *testing.T) {
 		t.Fatal(err)
 	}
 	u.upisi("cop", 0, 4)
-	u.upisi("cop", 11, 19)
+	u.upisi("cop", 11, 21)
 	u.gradi()
 	p3 := u.paket()
 	imamo, err := vremenaUArhivi(l.db, "vodograd")
@@ -148,10 +150,56 @@ func TestIstiIzdavateljSmijeSkratitiSvojuSkupinu(t *testing.T) {
 	}
 }
 
+// Posrednik koji tuđi niz samo prenese ne postaje njegov izdavatelj. R je his
+// dobio od V-a, pa ga je U-ov paket donio nedirnutog. Kad U poslije his
+// sagradi iz zastarjelog stabla, njegov paket na R-u zapne.
+func TestPosrednikNePostajeIzdavateljTudegNiza(t *testing.T) {
+	v, u, r := novoRacunalo(t, "v"), novoRacunalo(t, "u"), novoRacunalo(t, "r")
+	v.upisi("cop", 0, 9)
+	v.upisi("his", 0, 30)
+	v.gradi()
+	pv := v.paket()
+	pv.Manifest.Nastalo = pv.Manifest.Nastalo.Add(-2 * time.Hour)
+	u.ugradi(pv)
+	r.ugradi(pv)
+
+	u.upisi("cop", 0, 12)
+	u.gradi()
+	u.izdanje = pv.Manifest.Izdanje
+	pu := u.paket()
+	pu.Manifest.Nastalo = pu.Manifest.Nastalo.Add(-time.Hour)
+	if len(pu.nizovi) != 2 {
+		t.Fatalf("U-ov paket nosi %d nizova, a treba cop i his", len(pu.nizovi))
+	}
+	r.ugradi(pu)
+	izdavatelj := func(izvor string) string {
+		t.Helper()
+		var od string
+		if err := r.db.QueryRow(`SELECT primljen_od FROM nizovi WHERE izvor = ?`, izvor).Scan(&od); err != nil {
+			t.Fatal(err)
+		}
+		return od
+	}
+	if od := izdavatelj("his"); od != "v" {
+		t.Errorf("his koji je U samo prenio ima izdavatelja %q", od)
+	}
+	if od := izdavatelj("cop"); od != "u" {
+		t.Errorf("cop koji je U sagradio ima izdavatelja %q", od)
+	}
+
+	u.upisi("his", 0, 5)
+	u.gradi()
+	p3 := u.paket()
+	if g, err := GubitakUArhivi(r.db, p3); err != nil || g.Ocitanja != 25 {
+		t.Errorf("his iz zastarjelog U-ova stabla: gubitak %+v (%v), a treba 25 očitanja", g, err)
+	}
+}
+
 // Uloga izdavanja ode s kućnog servera na ured i vrati se. Laptop drži
 // skupinu kućnog, a zadnji je ugradio uredov paket. Kućni smije sam
 // skratiti skupinu koju je donio njegov paket, ali ne i onu koju je donio
-// ured.
+// ured. Ured paket kućnog nije ugradio, pa his kućnog nije nosio. Da ga je
+// nosio, paket kućnog zapeo bi već kod kućnog (odnosiObjavljeno).
 func TestIzdavateljKojemSeVratiUlogaSmijeSkratitiSvoje(t *testing.T) {
 	k, u, l := novoRacunalo(t, "kucni"), novoRacunalo(t, "ured"), novoRacunalo(t, "laptop")
 	k.upisi("cop", 0, 19)

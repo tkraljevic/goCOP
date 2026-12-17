@@ -92,7 +92,7 @@
     {{uzBroj .Zapisa "zapis" "zapisa" "zapisa"}}
     u {{brojHR (len .Zamjena)}} {{uzBroj (len .Zamjena) "nizu" "niza" "nizova"}}:
     {{range $i, $n := .Zamjena}}{{if $i}}, {{end}}<span class="mono">{{$n.Izvor}}</span>
-    ({{$n.Velicina}}, {{$n.Vrsta}}){{end}}. Paket nosi te izvore i zamjenjuje ih cijele.
+    ({{$n.Velicina}}, {{$n.Vrsta}}){{end}}. Umjesto njih dolaze nizovi iz paketa.
     {{else if not .Micanje}}Ugradnja od toga ne briše nijedan niz.{{end}}
     {{else}}Nizove koje paket nosi ugradnja <strong>briše i zamjenjuje</strong> onima iz paketa.{{end}}
     Krivulje protoka, profile korita i promjene kote nule paket zamjenjuje cijele.
@@ -102,14 +102,14 @@
     namjerno maknuti: {{range $i, $m := .}}{{if $i}}, {{end}}<span class="mono">{{$m.Izvor}}</span>
     ({{$m.Velicina}}, {{$m.Vrsta}}){{end}}.{{end}}
     {{with .Odlazi}}{{$jos := .Zamjena}}{{with .Micanje}}Ovdje se
-    <strong>briše{{if $jos}} još{{end}} {{brojHR (len .)}} {{uzBroj (len .) "niz" "niza" "nizova"}}</strong>
+    <strong>{{if $jos}}još {{end}}{{uzBroj (len .) "briše" "brišu" "briše"}} {{brojHR (len .)}} {{uzBroj (len .) "niz" "niza" "nizova"}}</strong>
     {{uzBroj (len .) "koji je stigao" "koja su stigla" "koji su stigli"}} paketom, a negdje u mreži
     {{uzBroj (len .) "je namjerno maknut" "su namjerno maknuta" "su namjerno maknuti"}}:
     {{range $i, $n := .}}{{if $i}}, {{end}}<span class="mono">{{$n.Izvor}}</span>
     ({{$n.Velicina}}, {{$n.Vrsta}}){{end}}.{{end}}{{end}}</p>
   {{end}}
-  <p class="page-desc">Nizovi izvora koje paket ne nosi ostaju, osim onih koje je ovo računalo
-    dobilo paketom, a poslije su namjerno maknuti. Novije izdanje mijenja i stare godine, jer
+  <p class="page-desc">Nizovi koje paket ne nosi ostaju, osim onih koje je ovo računalo dobilo
+    paketom, a poslije su namjerno maknuti. Novije izdanje mijenja i stare godine, jer
     ovjera zaostaje za mjerenjem.</p>
   {{else}}
   <div class="alert alert-success">{{icon "check"}} Arhiva o ovoj letvi zasad nema ništa — ugradnjom

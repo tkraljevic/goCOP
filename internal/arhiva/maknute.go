@@ -501,16 +501,26 @@ var brisanjeDodatakaLetve = []string{
 // primljene nizove skupina s popisa maknutih, krivulje, profile, promjene
 // kote i spoj letve. Popis maknutih iz paketa prije toga prepiše u svoj.
 // Ostali nizovi letve ostaju.
-func ocistiZaPaket(q Izvrsitelj, s *Sadrzaj) error {
+func ocistiZaPaket(q Izvrsitelj, s *Sadrzaj) (porijekla, error) {
 	letva := s.Manifest.Letva
 	if err := primiMaknute(q, letva, s.Manifest.Maknuto); err != nil {
-		return err
+		return nil, err
+	}
+	p, err := porijeklaNizova(q, letva)
+	if err != nil {
+		return nil, err
 	}
 	nosi := skupineNizova(s.nizovi)
 	ids, err := nizoviZaBrisanje(q, letva, nosi)
 	if err != nil {
-		return err
+		return nil, err
 	}
+	return p, obrisiZaPaket(q, letva, ids, nosi)
+}
+
+// obrisiZaPaket briše nizove ids i dodatke letve, a nošene skupine skida s
+// popisa maknutih.
+func obrisiZaPaket(q Izvrsitelj, letva string, ids []int64, nosi map[skupinaNiza]bool) error {
 	if err := obrisiNizove(q, ids); err != nil {
 		return err
 	}
@@ -522,6 +532,44 @@ func ocistiZaPaket(q Izvrsitelj, s *Sadrzaj) error {
 			return err
 		}
 	}
-	_, err = pisacNakonBrisanja(q, letva, "")
+	_, err := pisacNakonBrisanja(q, letva, "")
 	return err
+}
+
+// porijekloNiza je otisak primljenog niza i računalo koje ga je izdalo.
+type porijekloNiza struct{ otisak, izdao string }
+
+// porijekla su porijekla nizova letve koji su stigli paketom i otad ih
+// nitko nije gradio, po nizu (izvor, veličina, vrsta).
+type porijekla map[skupinaNiza]porijekloNiza
+
+// porijeklaNizova čita porijekla nizova letve prije ugradnje paketa.
+func porijeklaNizova(q Izvrsitelj, letva string) (porijekla, error) {
+	rows, err := q.Query(`SELECT izvor, velicina, vrsta, otisak, primljen_od FROM nizovi
+		WHERE letva = ? AND primljen <> '' AND primljen = osvjezeno AND otisak <> '' AND primljen_od <> ''`, letva)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	p := porijekla{}
+	for rows.Next() {
+		var k skupinaNiza
+		var z porijekloNiza
+		if err := rows.Scan(&k.izvor, &k.velicina, &k.vrsta, &z.otisak, &z.izdao); err != nil {
+			return nil, err
+		}
+		p[k] = z
+	}
+	return p, rows.Err()
+}
+
+// izdavatelj je računalo koje se upisuje nošenom nizu n uz paket izdavatelja
+// izdao. Kad je primatelj isti niz, istog sadržaja, već primio od nekoga
+// drugog, ostaje taj: posrednik koji tuđi niz samo prenese nije njegov
+// izdavatelj, pa ga poslije ne smije ni skratiti (GubitakUArhivi).
+func (p porijekla) izdavatelj(n nizUPaketu, izdao string) string {
+	if z, ok := p[skupinaNiza{n.Izvor, n.Velicina, n.Vrsta}]; ok && z.otisak == n.Otisak {
+		return z.izdao
+	}
+	return izdao
 }
