@@ -738,6 +738,12 @@ func TestGreskeBazeKodMaknutih(t *testing.T) {
 		"skidanje s popisa": func() error {
 			return zaboraviMaknutu(kvar("DELETE FROM maknute_skupine", nemaTablice), "vodograd", skupinaNiza{"cop", "vodostaj", "satni"})
 		},
+		"brisanje očitanja pri gradnji": func() error {
+			return isprazniNiz(kvar("DELETE FROM ocitanja", nemaTablice), 1, &niz{letva: "vodograd", izvor: "cop", velicina: "vodostaj", vrsta: "satni"})
+		},
+		"skidanje s popisa pri gradnji": func() error {
+			return isprazniNiz(kvar("DELETE FROM maknute_skupine", nemaTablice), 1, &niz{letva: "vodograd", izvor: "cop", velicina: "vodostaj", vrsta: "satni"})
+		},
 		"skidanje s popisa pri čišćenju": func() error {
 			return ocistiZaPaket(kvar("DELETE FROM maknute_skupine", nemaTablice), s)
 		},

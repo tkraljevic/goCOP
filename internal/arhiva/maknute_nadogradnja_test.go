@@ -192,7 +192,7 @@ func TestManifestBezPopisaNemaKljuca(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close() //nolint:errcheck // datoteka iz memorije, samo za čitanje
+	defer f.Close()
 	m, err := io.ReadAll(f)
 	if err != nil {
 		t.Fatal(err)
@@ -251,7 +251,7 @@ func TestStoOdlaziUArhiviStarijegPrograma(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer ro.Close() //nolint:errcheck // veza samo za čitanje
+	defer ro.Close()
 	o, err := StoOdlazi(ro, p2)
 	if err != nil {
 		t.Fatal(err)

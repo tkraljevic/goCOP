@@ -262,12 +262,6 @@ type zatecenNiz struct {
 
 func (n zatecenNiz) skupina() skupinaNiza { return osnovnaSkupina(n.izvor, n.velicina, n.vrsta) }
 
-// gradenOvdje javlja je li niz sagradilo ovo računalo, sam ili nakon što je
-// stigao paketom. Ispravljeni niz se ne gleda: izveden je iz izvornog.
-func (n zatecenNiz) gradenOvdje() bool {
-	return n.osvjezeno != n.primljen && !JeIspravljeno(n.izvor)
-}
-
 // primljenPrije javlja je li niz stigao paketom koji je nastao prije micanja
 // i otad ga ovo računalo nije gradilo. Satovi računala nisu isti, pa se
 // micanje gleda s istim razmakom kao kod gradnje nakon primanja: paket je
@@ -444,6 +438,17 @@ func obrisiNizove(q Izvrsitelj, ids []int64) error {
 	return nil
 }
 
+// zaboraviNosene skida s popisa maknutih skupine koje paket nosi: ugradnja
+// ih je upravo opet upisala.
+func zaboraviNosene(q Izvrsitelj, letva string, nosi map[skupinaNiza]bool) error {
+	for k := range nosi {
+		if err := zaboraviMaknutu(q, letva, k); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // brisanjeDodatakaLetve briše krivulje, profile i promjene kote letve. Njih
 // paket i dalje zamjenjuje cijele.
 var brisanjeDodatakaLetve = []string{
@@ -471,10 +476,8 @@ func ocistiZaPaket(q Izvrsitelj, s *Sadrzaj) error {
 	if err := obrisiNizove(q, ids); err != nil {
 		return err
 	}
-	for k := range nosi {
-		if err := zaboraviMaknutu(q, letva, k); err != nil {
-			return err
-		}
+	if err := zaboraviNosene(q, letva, nosi); err != nil {
+		return err
 	}
 	for _, upit := range brisanjeDodatakaLetve {
 		if _, err := q.Exec(upit, letva); err != nil {
