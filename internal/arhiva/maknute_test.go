@@ -765,7 +765,8 @@ func TestGreskeBazeKodMaknutih(t *testing.T) {
 			return err
 		},
 		"skidanje s popisa pri čišćenju": func() error {
-			return ocistiZaPaket(kvar("DELETE FROM maknute_skupine", nemaTablice), s)
+			_, err := ocistiZaPaket(kvar("DELETE FROM maknute_skupine", nemaTablice), s)
+			return err
 		},
 		"tablica nizova pri dopuni primljenog": func() error {
 			return dopuniPrimljen(kvar("sqlite_master", nemaTablice))
@@ -810,16 +811,29 @@ func TestGreskeBazeKodMaknutih(t *testing.T) {
 			return obrisiNizove(kvar("DELETE FROM ocitanja", nemaTablice), []int64{1})
 		},
 		"popis pri čišćenju": func() error {
-			return ocistiZaPaket(kvar("INSERT INTO maknute_skupine", nemaTablice), s)
+			_, err := ocistiZaPaket(kvar("INSERT INTO maknute_skupine", nemaTablice), s)
+			return err
 		},
 		"odluka pri čišćenju": func() error {
-			return ocistiZaPaket(kvar("SELECT id, izvor", nemaTablice), s)
+			_, err := ocistiZaPaket(kvar("SELECT id, izvor", nemaTablice), s)
+			return err
 		},
 		"brisanje pri čišćenju": func() error {
-			return ocistiZaPaket(kvar("DELETE FROM ocitanja", nemaTablice), s)
+			_, err := ocistiZaPaket(kvar("DELETE FROM ocitanja", nemaTablice), s)
+			return err
 		},
 		"krivulje pri čišćenju": func() error {
-			return ocistiZaPaket(kvar("DELETE FROM hq_odsjecci", nemaTablice), s)
+			_, err := ocistiZaPaket(kvar("DELETE FROM hq_odsjecci", nemaTablice), s)
+			return err
+		},
+		"porijekla pri čišćenju": func() error {
+			_, err := ocistiZaPaket(kvar("SELECT izvor, velicina, vrsta, otisak, primljen_od", nemaTablice), s)
+			return err
+		},
+		"redak porijekla": func() error {
+			_, err := porijeklaNizova(kvar("SELECT izvor, velicina, vrsta, otisak, primljen_od",
+				"SELECT NULL, NULL, NULL, NULL, NULL"), "vodograd")
+			return err
 		},
 		"provjera gradnje po evidenciji": func() error {
 			_, err := skupineZaUsporedbu(kvar("pragma_table_info", nemaTablice), "vodograd", "a")
