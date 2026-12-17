@@ -171,7 +171,7 @@ func TestPregledPaPotvrdaUgradnje(t *testing.T) {
 		t.Fatalf("pregled: %d %s", w.Code, w.Body.String())
 	}
 	html := w.Body.String()
-	imaSve(t, html, "pregled", []string{"Ugradi historijat", "Sve to se briše"})
+	imaSve(t, html, "pregled", []string{"Ugradi historijat", "briše 7", "u 2 niza"})
 	m := kljucPripreme.FindStringSubmatch(html)
 	if m == nil {
 		t.Fatal("pregled ne nosi ključ pripreme")
@@ -243,7 +243,8 @@ func TestPregledPaketaOdbijaKrivo(t *testing.T) {
 }
 
 // Paket druge letve se pokazuje, ali ne nudi na ugradnju i ne ostaje na
-// disku: ugradnja zamjenjuje sve, pa bi promašaj obrisao tuđu povijest.
+// disku: ugradnja zamjenjuje nizove koje paket nosi, pa bi promašaj obrisao
+// tuđu povijest.
 func TestPregledPaketaDrugeLetve(t *testing.T) {
 	tmp := t.TempDir()
 	t.Setenv("TMPDIR", tmp)

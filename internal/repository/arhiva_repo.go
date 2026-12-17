@@ -1127,9 +1127,9 @@ func (r *ArhivaRepository) izbrojiSatni(ctx context.Context, letva string) (satn
 	return s, nil
 }
 
-// StanjeLetve je kratak opis onoga što arhiva o letvi već drži — koliko
-// nizova i zapisa, i koje razdoblje. Služi da se prije ugradnje vidi što
-// odlazi, jer izdanje zamjenjuje sve.
+// StanjeLetve je kratak opis onoga što arhiva o letvi već drži: koliko
+// nizova i zapisa, i koje razdoblje. Pregled paketa ga pokazuje prije
+// ugradnje, a što bi ugradnja obrisala računa arhiva.StoOdlazi.
 func (r *ArhivaRepository) StanjeLetve(ctx context.Context, letva string) *models.StanjeLetve {
 	if r == nil || letva == "" {
 		return nil

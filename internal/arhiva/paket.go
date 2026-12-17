@@ -55,6 +55,12 @@ type Manifest struct {
 	// izdanje.
 	Dijelovi []DioPaketa `json:"dijelovi,omitempty"`
 	Potpis   *Potpis     `json:"potpis,omitempty"`
+
+	// Maknuto su skupine koje je čovjek namjerno maknuo, na ovom ili na
+	// računalu od kojeg je izdavatelj letvu primio. Primatelj briše njihove
+	// nizove koje je primio prije micanja. Popis je u potpisu, ali samo kad
+	// nije prazan: paket bez njega potpisan je kao i prije.
+	Maknuto []MaknutaSkupina `json:"maknuto,omitempty"`
 }
 
 // nizUPaketu je opis jednog niza. Mjerilo govori kojim je cijelim brojem
@@ -361,18 +367,11 @@ func Izvezi(db *sql.DB, letva string, izdanje int, izdao string, w io.Writer) (M
 	if len(nizovi) == 0 {
 		return m, fmt.Errorf("letva %q nema nizova u arhivi", letva)
 	}
-	krivulje, err := ucitajKrivulje(db, letva)
+	d, err := ucitajDodatke(db, letva, nizovi)
 	if err != nil {
 		return m, err
 	}
-	profili, err := ucitajProfile(db, letva)
-	if err != nil {
-		return m, err
-	}
-	promjene, err := ucitajPromjene(db, letva)
-	if err != nil {
-		return m, err
-	}
+	m.Maknuto = d.maknuto
 
 	sadrzaj := map[string][]byte{}
 	if sadrzaj["nizovi.json"], err = json.Marshal(nizovi); err != nil {
@@ -386,13 +385,13 @@ func Izvezi(db *sql.DB, letva string, izdanje int, izdao string, w io.Writer) (M
 		m.Zapisa += nizovi[i].Zapisa
 	}
 	sadrzaj["ocitanja.bin"] = vrijednostiBuf
-	if sadrzaj["krivulje.json"], err = json.Marshal(krivulje); err != nil {
+	if sadrzaj["krivulje.json"], err = json.Marshal(d.krivulje); err != nil {
 		return m, err
 	}
-	if sadrzaj["profili.json"], err = json.Marshal(profili); err != nil {
+	if sadrzaj["profili.json"], err = json.Marshal(d.profili); err != nil {
 		return m, err
 	}
-	if sadrzaj["promjene.json"], err = json.Marshal(promjene); err != nil {
+	if sadrzaj["promjene.json"], err = json.Marshal(d.promjene); err != nil {
 		return m, err
 	}
 	// Samo izvori koje ova letva doista koristi — postavke tuđih izvora nisu
@@ -433,6 +432,30 @@ func Izvezi(db *sql.DB, letva string, izdanje int, izdao string, w io.Writer) (M
 		}
 	}
 	return m, z.Close()
+}
+
+// dodaciPaketa je ono što paket letve nosi uz nizove.
+type dodaciPaketa struct {
+	krivulje []krivuljaUPaketu
+	profili  []profilUPaketu
+	promjene []promjenaUPaketu
+	maknuto  []MaknutaSkupina
+}
+
+// ucitajDodatke čita krivulje, profile, promjene kote i popis maknutih
+// skupina letve za paket.
+func ucitajDodatke(db *sql.DB, letva string, nizovi []nizUPaketu) (d dodaciPaketa, err error) {
+	if d.krivulje, err = ucitajKrivulje(db, letva); err != nil {
+		return d, err
+	}
+	if d.profili, err = ucitajProfile(db, letva); err != nil {
+		return d, err
+	}
+	if d.promjene, err = ucitajPromjene(db, letva); err != nil {
+		return d, err
+	}
+	d.maknuto, err = maknuteZaPaket(db, letva, nizovi)
+	return d, err
 }
 
 // bajtovi je io.Writer koji skuplja u memoriju; paket se ne piše u odgovor dok
@@ -866,7 +889,7 @@ func provjeriManifest(m Manifest) error {
 	if err := ProvjeriLetvu(m.Letva); err != nil {
 		return fmt.Errorf("paket: %w", err)
 	}
-	return nil
+	return provjeriMaknute(m)
 }
 
 func kratki(otisak string) string {
@@ -913,6 +936,10 @@ func UgradiUnatrag(db *sql.DB, baza string, s *Sadrzaj, razlog string) error {
 
 // Ugradi upisuje paket u arhivu i pregrađuje spojeni niz. Sve u jednoj
 // transakciji: arhiva ne smije ostati s pola letve.
+//
+// Paket zamjenjuje skupine nizova koje nosi, krivulje, profile i promjene
+// kote. Skupine koje ne nosi ostaju, osim primljenih nizova skupina s popisa
+// maknutih (ocistiZaPaket).
 func Ugradi(db *sql.DB, baza string, s *Sadrzaj) error {
 	if s == nil {
 		return fmt.Errorf("nema što ugraditi")
@@ -944,9 +971,9 @@ func Ugradi(db *sql.DB, baza string, s *Sadrzaj) error {
 	}
 	defer tx.Rollback()
 
-	// Izdanje zamjenjuje sve što je o toj letvi bilo — paket je cjelovita
-	// izjava o njoj, a ne dodatak.
-	if err := ocistiLetvu(tx, letva); err != nil {
+	// Skupine koje paket ne nosi ostaju: primatelj ih je možda sam sagradio,
+	// ili ih je primio od drugog izdavatelja.
+	if err := ocistiZaPaket(tx, s); err != nil {
 		return fmt.Errorf("čišćenje prethodnog izdanja: %w", err)
 	}
 	if err := pospremiSirotista(tx); err != nil {
@@ -954,8 +981,8 @@ func Ugradi(db *sql.DB, baza string, s *Sadrzaj) error {
 	}
 
 	upisNiz, err := tx.Prepare(`INSERT INTO nizovi (zona, sliv, letva, izvor, velicina, vrsta,
-		po_danu, od, do_, zapisa, otisak, datoteke, osvjezeno, napomena)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+		po_danu, od, do_, zapisa, otisak, datoteke, osvjezeno, napomena, primljen, primljen_od)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
 	if err != nil {
 		return err
 	}
@@ -966,12 +993,14 @@ func Ugradi(db *sql.DB, baza string, s *Sadrzaj) error {
 	}
 	defer upisVrijednost.Close()
 
+	// Osvjezeno ne putuje paketom, pa se upisuje trenutak nastanka paketa:
+	// za ovaj čvor niz je star koliko i izdanje iz kojeg je došao. Isti
+	// trenutak ide u primljen, da se vidi je li ga gradnja poslije dirala, a
+	// uz njega i tko je paket izdao.
+	nastalo := s.Manifest.Nastalo.UTC().Format(time.RFC3339)
 	for i, n := range s.nizovi {
-		// Osvjezeno ne putuje paketom, pa se upisuje trenutak nastanka paketa:
-		// za ovaj čvor niz je star koliko i izdanje iz kojeg je došao.
 		res, err := upisNiz.Exec(n.Zona, n.Sliv, letva, n.Izvor, n.Velicina, n.Vrsta,
-			n.PoDanu, n.Od, n.Do, n.Zapisa, n.Otisak, n.Datoteke,
-			s.Manifest.Nastalo.UTC().Format(time.RFC3339), n.Napomena)
+			n.PoDanu, n.Od, n.Do, n.Zapisa, n.Otisak, n.Datoteke, nastalo, n.Napomena, nastalo, s.Manifest.Izdao)
 		if err != nil {
 			return fmt.Errorf("upis niza %s/%s: %w", n.Izvor, n.Velicina, err)
 		}
@@ -1038,7 +1067,7 @@ func Ugradi(db *sql.DB, baza string, s *Sadrzaj) error {
 	// korisniku i suprotno onome što je pisalo iznad funkcije.
 	//
 	// Spoj je izveden i ne putuje paketom — gradi se ovdje, iz upravo
-	// ugrađenih nizova.
+	// ugrađenih i zadržanih nizova.
 	// Paket može donijeti izvor kojeg ovaj čvor još ne poznaje. Takav ulazi s
 	// postavkama iz paketa, i to UKLJUČEN ako je ondje bio: podaci tog izvora
 	// upravo stižu, nikoga drugoga ne diraju, a čvor koji je paket izdao za
@@ -1067,24 +1096,4 @@ func Ugradi(db *sql.DB, baza string, s *Sadrzaj) error {
 		return fmt.Errorf("evidencija primljenog izdanja: %w", err)
 	}
 	return tx.Commit()
-}
-
-// ocistiLetvu briše sve što arhiva drži o letvi, i spoj u obliku koji
-// arhiva ima, prije ugradnje novog izdanja.
-func ocistiLetvu(tx Izvrsitelj, letva string) error {
-	for _, q := range []string{
-		`DELETE FROM ocitanja WHERE niz IN (SELECT id FROM nizovi WHERE letva = ?)`,
-		`DELETE FROM nizovi WHERE letva = ?`,
-		`DELETE FROM hq_odsjecci WHERE krivulja IN (SELECT id FROM hq_krivulje WHERE letva = ?)`,
-		`DELETE FROM hq_krivulje WHERE letva = ?`,
-		`DELETE FROM profil_tocke WHERE profil IN (SELECT id FROM profili WHERE letva = ?)`,
-		`DELETE FROM profili WHERE letva = ?`,
-		`DELETE FROM promjene_kote WHERE letva = ?`,
-	} {
-		if _, err := tx.Exec(q, letva); err != nil {
-			return err
-		}
-	}
-	_, err := pisacNakonBrisanja(tx, letva, "")
-	return err
 }
