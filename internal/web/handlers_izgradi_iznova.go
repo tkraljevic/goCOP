@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"gocop/internal/arhiva"
+	"gocop/internal/models"
 	"gocop/internal/poslovi"
 )
 
@@ -68,7 +69,7 @@ func (h *UvozHandler) posaoGradnje(letva string) func(p *poslovi.Posao) error {
 				fmt.Fprintf(p, "\nizdanje se nije dalo provjeriti: %v\n", err)
 			}
 		}
-		sazetak := fmt.Sprintf("%s je ponovno izgrađena.", letva) + cijeliUKvarRijecima(izvj.CijeliUKvar)
+		sazetak := fmt.Sprintf("%s je ponovno izgrađena.", letva) + CijeliUKvarRijecima(izvj.CijeliUKvar)
 		if izvj.Nizova == 0 {
 			sazetak = fmt.Sprintf("Letva %s nema nijedan niz u stablu arhive; provjeri šifru.", letva)
 		}
@@ -77,13 +78,14 @@ func (h *UvozHandler) posaoGradnje(letva string) func(p *poslovi.Posao) error {
 	}
 }
 
-// cijeliUKvarRijecima je rečenica za svaki niz koji je gradnja cijeli
-// premjestila u kvarove, jer mu popis kvarova odvaja sve retke.
-func cijeliUKvarRijecima(nizovi []arhiva.NizUKvaru) string {
+// CijeliUKvarRijecima je rečenica za svaki niz koji je gradnja cijeli
+// premjestila u kvarove, jer mu popis kvarova odvaja sve retke. Svaka
+// počinje razmakom, pa se dopisuje iza poruke o gradnji.
+func CijeliUKvarRijecima(nizovi []arhiva.NizUKvaru) string {
 	var b strings.Builder
 	for _, n := range nizovi {
-		fmt.Fprintf(&b, " Na letvi %s popis kvarova odvaja sve retke niza %s · %s, pa je cijeli niz (%d zapisa) premješten među kvarove.",
-			n.Letva, n.Izvor, n.Velicina, n.Zapisa)
+		fmt.Fprintf(&b, " Na letvi %s popis kvarova odvaja sve retke niza %s · %s · %s, pa je cijeli niz (%d %s) premješten među kvarove.",
+			n.Letva, n.Izvor, n.Velicina, n.Vrsta, n.Zapisa, models.UzBrojHR(n.Zapisa, "zapis", "zapisa", "zapisa"))
 	}
 	return b.String()
 }

@@ -25,12 +25,13 @@ import (
 // neGradi se ne da izgraditi, letva trajno ne prolazi zbog datoteke u stablu,
 // letva neIzdaje se ne da izdati, a svaka druga izda dva paketa. Dok je
 // zauzeta, nijedna se ne gradi; zauzetoPuta prvih pokušaja gradnje nađe je
-// zauzetu.
+// zauzetu. Gradnja letve iz uKvaru jednom javi niz premješten u kvarove.
 type laznaArhiva struct {
 	neGradi, neIzdaje string
 	trajno            string
 	zauzeta           bool
 	zauzetoPuta       int
+	uKvaru            map[string][]arhiva.NizUKvaru
 	gradnji           int      // pokušaja gradnje
 	pokusane          []string // letve redom pokušaja gradnje
 	izgradjene        []string
@@ -52,7 +53,9 @@ func (a *laznaArhiva) IzgradiLetvu(letva string, _ io.Writer) (arhiva.Izvjestaj,
 			letva, &arhiva.GreskaStabla{Err: errors.New("nijedan čitljiv redak")})
 	}
 	a.izgradjene = append(a.izgradjene, letva)
-	return arhiva.Izvjestaj{}, nil
+	iz := arhiva.Izvjestaj{CijeliUKvar: a.uKvaru[letva]}
+	delete(a.uKvaru, letva) // gradnja javlja maknut niz samo dok ga makne
+	return iz, nil
 }
 
 func (a *laznaArhiva) IzdajArhivu(letva string, _ bool, _ io.Writer) (arhiva.IzvjestajIzdanja, error) {

@@ -303,43 +303,78 @@ func redGradnje(nizovi map[string]*niz) []string {
 	return append(kljucevi, kvarni...)
 }
 
+// gradiNizove gradi nizove redom (redGradnje), a nizove koje popis kvarova
+// cijele odvoji miče tek kad su svi prošli (makniOdvojeneNizove).
+func gradiNizove(db *sql.DB, nizovi map[string]*niz, kvarovi map[string][]pravilo, promjene map[string][]promjena, iz *Izvjestaj, zapisi io.Writer) error {
+	kljucevi := redGradnje(nizovi)
+	var cijeli []NizUKvaru
+	for i, k := range kljucevi {
+		n := nizovi[k]
+		javi(zapisi, "upisujem "+n.letva+" · "+n.izvor+" · "+n.velicina, i, len(kljucevi))
+		upisano, odvojen, err := gradiNiz(db, nizovi, k, kvarovi[n.letva], promjene[n.letva], zapisi)
+		if err != nil {
+			return fmt.Errorf("%s: %w", k, err)
+		}
+		cijeli = append(cijeli, odvojen...)
+		iz.Ocitanja += upisano
+	}
+	return makniOdvojeneNizove(db, cijeli, iz, zapisi)
+}
+
 // gradiNiz čita jedan niz, predaje kvarove njegovu nizu -kvar i upisuje ga.
 // Vraća koliko je zapisa upisano. Niz kojemu popis kvarova odvaja sve retke
-// cijeli ide u -kvar (makniOdvojeniNiz).
-func gradiNiz(db *sql.DB, nizovi map[string]*niz, k string, kv []pravilo, promjene []promjena, iz *Izvjestaj, zapisi io.Writer) (int, error) {
+// cijeli ide u -kvar i vraća se kao odvojen, a u arhivi ostaje dok ga
+// gradnja ne makne (makniOdvojeneNizove).
+func gradiNiz(db *sql.DB, nizovi map[string]*niz, k string, kv []pravilo, promjene []promjena, zapisi io.Writer) (int, []NizUKvaru, error) {
 	n := nizovi[k]
 	if jeKvar(n.izvor) && len(n.datoteke) == 0 && len(n.odvojeni) == 0 {
-		return 0, makniPrazanKvar(db, n, zapisi)
+		return 0, nil, makniPrazanKvar(db, n, zapisi)
 	}
 	n.pravila = kv
 	upisano, od, do, otisak, err := ubaci(db, n, promjene)
 	if errors.Is(err, errNijedanRedak) && len(n.losi) > 0 {
-		return 0, makniOdvojeniNiz(db, nizovi, n, iz, zapisi)
+		odvojen := NizUKvaru{Letva: n.letva, Izvor: n.izvor, Velicina: n.velicina, Vrsta: n.vrsta, Zapisa: len(n.losi)}
+		predajKvaru(nizovi, n, zapisi)
+		return 0, []NizUKvaru{odvojen}, nil
 	}
 	predajKvaru(nizovi, n, zapisi)
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	_, _ = fmt.Fprintf(zapisi, "%-8s %-16s %-22s %-12s %-10s %8d  %s .. %s  %s\n",
 		n.sliv, n.letva, n.izvor, n.velicina, n.vrsta, upisano, od, do, otisak[:8])
-	return upisano, nil
+	return upisano, nil, nil
 }
 
-// makniOdvojeniNiz: popis kvarova odvojio je sve retke niza (Odluke
-// (17. 12. 2026.), Dunaföldvár). Retci idu u njegov niz -kvar, a niz se
-// miče iz arhive; njegova očitanja briše baza sama (ON DELETE CASCADE, uz
-// foreign_keys iz AdresaZaPisanje), a spoj se poslije slaže bez njega.
-// Datoteka u stablu ostaje kakva jest. Prije je gradnja tu stala s
-// greškom, svaki put iznova.
-func makniOdvojeniNiz(db *sql.DB, nizovi map[string]*niz, n *niz, iz *Izvjestaj, zapisi io.Writer) error {
-	odvojeno := len(n.losi)
-	predajKvaru(nizovi, n, zapisi)
-	_, err := db.Exec(`DELETE FROM nizovi WHERE letva=? AND izvor=? AND velicina=? AND vrsta=?`,
-		n.letva, n.izvor, n.velicina, n.vrsta)
+// makniOdvojeneNizove miče iz arhive nizove kojima je popis kvarova odvojio
+// sve retke (Odluke (17. 12. 2026.), Dunaföldvár). Retci su već upisani u
+// njihove nizove -kvar, a spoj se poslije slaže bez njih; očitanja briše
+// baza sama (ON DELETE CASCADE, uz foreign_keys iz AdresaZaPisanje).
+// Brisanje ide tek kad su svi nizovi prošli, u jednoj transakciji: padne li
+// kasniji niz, maknuti niz ostaje, a njegovi retci nisu ni u -kvar.
+// Izvještaj i ispis dobiva samo niz koji je u arhivi doista bio. Datoteka u
+// stablu ostaje kakva jest.
+func makniOdvojeneNizove(db *sql.DB, cijeli []NizUKvaru, iz *Izvjestaj, zapisi io.Writer) error {
+	var maknuti []NizUKvaru
+	err := uTransakciji(db, func(q Izvrsitelj) error {
+		for _, c := range cijeli {
+			res, err := q.Exec(`DELETE FROM nizovi WHERE letva=? AND izvor=? AND velicina=? AND vrsta=?`,
+				c.Letva, c.Izvor, c.Velicina, c.Vrsta)
+			if err != nil {
+				return err
+			}
+			if n, _ := res.RowsAffected(); n > 0 {
+				maknuti = append(maknuti, c)
+			}
+		}
+		return nil
+	})
 	if err == nil {
-		iz.CijeliUKvar = append(iz.CijeliUKvar, NizUKvaru{Letva: n.letva, Izvor: n.izvor, Velicina: n.velicina, Vrsta: n.vrsta, Zapisa: odvojeno})
-		_, _ = fmt.Fprintf(zapisi, "%-8s %-16s %-22s %-12s %-10s sve odvojeno po popisu kvarova, niz maknut (%d zapisa)\n", // ispis gradnje je samo za čitanje
-			n.sliv, n.letva, n.izvor, n.velicina, n.vrsta, odvojeno)
+		iz.CijeliUKvar = append(iz.CijeliUKvar, maknuti...)
+		for _, c := range maknuti {
+			_, _ = fmt.Fprintf(zapisi, "%-8s %-16s %-22s %-12s %-10s sve odvojeno po popisu kvarova, niz maknut (%d zapisa)\n", // ispis gradnje je samo za čitanje
+				"", c.Letva, c.Izvor, c.Velicina, c.Vrsta, c.Zapisa)
+		}
 	}
 	return err
 }

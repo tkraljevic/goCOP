@@ -306,10 +306,12 @@ func (k *satniKrug) ulaziKisomjere(sada time.Time) bool {
 func izgradiIIzdaj(arh arhivaKisomjera, letve []string, opis string) int {
 	izdano := 0
 	for _, l := range letve {
-		if _, err := arh.IzgradiLetvu(l, nil); err != nil {
+		izvj, err := arh.IzgradiLetvu(l, nil)
+		if err != nil {
 			log.Printf("%s, gradnja %s: %v", opis, l, err)
 			continue
 		}
+		javiCijeleUKvaru(opis, izvj)
 		iz, err := arh.IzdajArhivu(l, false, nil)
 		if err != nil {
 			log.Printf("%s, izdavanje %s: %v", opis, l, err)

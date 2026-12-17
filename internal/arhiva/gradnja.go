@@ -392,15 +392,8 @@ func Izgradi(koren, baza, samo string, zapisi io.Writer) (Izvjestaj, error) {
 		return iz, err
 	}
 
-	kljucevi := redGradnje(nizovi)
-	for i, k := range kljucevi {
-		n := nizovi[k]
-		javi(zapisi, "upisujem "+n.letva+" · "+n.izvor+" · "+n.velicina, i, len(kljucevi))
-		upisano, err := gradiNiz(db, nizovi, k, kvarovi[n.letva], promjene[n.letva], &iz, zapisi)
-		if err != nil {
-			return iz, fmt.Errorf("%s: %w", k, err)
-		}
-		iz.Ocitanja += upisano
+	if err := gradiNizove(db, nizovi, kvarovi, promjene, &iz, zapisi); err != nil {
+		return iz, err
 	}
 	iz.Nizova = len(nizovi)
 
@@ -412,7 +405,7 @@ func Izgradi(koren, baza, samo string, zapisi io.Writer) (Izvjestaj, error) {
 		return iz, err
 	}
 
-	javi(zapisi, "spajam izvore u jedan niz", len(kljucevi), len(kljucevi))
+	javi(zapisi, "spajam izvore u jedan niz", len(nizovi), len(nizovi))
 	iz.Spojenih, err = spoji(db, samo)
 	if err != nil {
 		return iz, err
@@ -2272,7 +2265,7 @@ func upisiSpoj(db Izvrsitelj, letva, velicina string, satni, dnevni map[int64]sp
 // kojemu je nestala datoteka, jer izvor s nedostupnom mapom izgleda isto kao
 // izvor kojeg više nema. Sama miče samo niz -kvar koji popis više ne traži
 // (makniPrazanKvar) i niz kojemu popis kvarova odvaja sve retke
-// (makniOdvojeniNiz); retci tog niza ostaju u datoteci i u nizu -kvar.
+// (makniOdvojeneNizove); retci tog niza ostaju u datoteci i u nizu -kvar.
 //
 // Arhiva se poslije ovoga i dalje da izgraditi iznova iz stabla: ondje te
 // datoteke nema, pa je i nema što vratiti.

@@ -297,7 +297,7 @@ func (h *UvozHandler) izgradiLetve(p *poslovi.Posao, letve []string, izvor strin
 			ishod.Izdanja = &iz
 		}
 	}
-	p.Zavrsi(fmt.Sprintf("Upisano i ponovno izgrađeno: %s.", strings.Join(letve, ", "))+cijeliUKvarRijecima(uKvaru), ishod)
+	p.Zavrsi(fmt.Sprintf("Upisano i ponovno izgrađeno: %s.", strings.Join(letve, ", "))+CijeliUKvarRijecima(uKvaru), ishod)
 	return nil
 }
 

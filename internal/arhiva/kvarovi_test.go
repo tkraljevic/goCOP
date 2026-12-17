@@ -331,6 +331,7 @@ func nizovaIzvora(t *testing.T, db *sql.DB, izvor string) int {
 // Kad popis kvarova odvoji sve retke niza, gradnja ne staje (Odluke
 // (17. 12. 2026.)): cijeli niz ide u -kvar, izvornog niza nema u arhivi, a
 // u spoju nema nijedne njegove vrijednosti. Ostali nizovi letve se grade.
+// Niza u arhivi prije nije bilo, pa ga izvještaj ne javlja kao maknut.
 func TestPopisOdvajaCijeliNiz(t *testing.T) {
 	koren := stabloCijelogKvara(t)
 	popisCijeleGodine(t, koren)
@@ -340,11 +341,8 @@ func TestPopisOdvajaCijeliNiz(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []NizUKvaru{{Letva: "aljmas", Izvor: "letva-dhmz", Velicina: "vodostaj", Vrsta: "satni", Zapisa: 3}}; !slices.Equal(iz.CijeliUKvar, want) {
-		t.Errorf("izvještaj: %+v, želim %+v", iz.CijeliUKvar, want)
-	}
-	if !strings.Contains(ispis.String(), "sve odvojeno po popisu kvarova, niz maknut (3 zapisa)") {
-		t.Errorf("ispis gradnje nema redak o maknutom nizu:\n%s", ispis.String())
+	if len(iz.CijeliUKvar) != 0 || strings.Contains(ispis.String(), "niz maknut") {
+		t.Errorf("niz kojeg u arhivi nije bilo javljen je kao maknut: %+v\n%s", iz.CijeliUKvar, ispis.String())
 	}
 	db, err := sql.Open("sqlite", baza)
 	if err != nil {
@@ -388,8 +386,19 @@ func TestPopisOdvajaCijeliZateceniNiz(t *testing.T) {
 	}
 
 	popisCijeleGodine(t, koren)
-	if _, err := Izgradi(koren, baza, "aljmas", nil); err != nil {
+	var ispis strings.Builder
+	iz, err := Izgradi(koren, baza, "aljmas", &ispis)
+	if err != nil {
 		t.Fatal(err)
+	}
+	if want := []NizUKvaru{{Letva: "aljmas", Izvor: "letva-dhmz", Velicina: "vodostaj", Vrsta: "satni", Zapisa: 3}}; !slices.Equal(iz.CijeliUKvar, want) {
+		t.Errorf("izvještaj: %+v, želim %+v", iz.CijeliUKvar, want)
+	}
+	if !strings.Contains(ispis.String(), "sve odvojeno po popisu kvarova, niz maknut (3 zapisa)") {
+		t.Errorf("ispis gradnje nema redak o maknutom nizu:\n%s", ispis.String())
+	}
+	if iz, err := Izgradi(koren, baza, "aljmas", nil); err != nil || len(iz.CijeliUKvar) != 0 {
+		t.Errorf("treća gradnja ponovno javlja maknut niz: %+v, %v", iz.CijeliUKvar, err)
 	}
 	if n, k, s := nizovaIzvora(t, db, "letva-dhmz"), len(vrijednostiNiza(t, db, "letva-dhmz-kvar")), telemetrijaUSpoju(t, db); n != 0 || k != 3 || s != 0 {
 		t.Errorf("nakon druge gradnje: izvornih nizova %d, u -kvar %d, u spoju %d; želim 0, 3 i 0", n, k, s)
@@ -549,5 +558,58 @@ func TestRucnoOcitanjeUKvaruOstaje(t *testing.T) {
 func TestKvarni(t *testing.T) {
 	if k := Kvarni("hv-uzivo"); k != "hv-uzivo-kvar" || !jeKvar(k) {
 		t.Errorf("Kvarni = %q", k)
+	}
+}
+
+// zatecenaSPopisom je arhiva letve aljmas sagrađena bez popisa kvarova, uz
+// stablo kojemu je popis poslije dodan: iduća gradnja maknula bi izvorni
+// niz telemetrije.
+func zatecenaSPopisom(t *testing.T) (koren, baza string, db *sql.DB) {
+	t.Helper()
+	koren = stabloCijelogKvara(t)
+	baza = filepath.Join(t.TempDir(), "arhiva.db")
+	if _, err := Izgradi(koren, baza, "aljmas", nil); err != nil {
+		t.Fatal(err)
+	}
+	popisCijeleGodine(t, koren)
+	db, err := sql.Open("sqlite", baza)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	return koren, baza, db
+}
+
+// Izvorni niz miče se tek kad su prošli svi nizovi letve. Padne li kasniji
+// niz, izvorni niz ostaje sa svim očitanjima, jer njegovi retci još nisu u
+// nizu -kvar. Prije je nestajao odmah.
+func TestOdvojeniNizOstajeKadKasnijiPadne(t *testing.T) {
+	koren, baza, db := zatecenaSPopisom(t)
+	pokvarena := filepath.Join(koren, "dunav", "aljmas", "aljmas_zz-proba_vodostaj_jutarnji_2025.csv")
+	if err := os.WriteFile(pokvarena, []byte("datum;vodostaj_cm\n2025-03-03;\"70\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Izgradi(koren, baza, "aljmas", nil); err == nil {
+		t.Fatal("gradnja s pokvarenom datotekom prošla je bez greške")
+	}
+	if v := vrijednostiNiza(t, db, "letva-dhmz"); !slices.Equal(v, []float64{41, 42, 43}) {
+		t.Errorf("izvorni niz nakon pada kasnijeg niza: %v, želim [41 42 43]", v)
+	}
+}
+
+// Kad brisanje izvornog niza ne uspije, gradnja to javi, niz ostaje i ne
+// javlja se kao maknut.
+func TestOdvojeniNizKojiSeNeDaMaknuti(t *testing.T) {
+	koren, baza, db := zatecenaSPopisom(t)
+	if _, err := db.Exec(`CREATE TRIGGER ne_brisi BEFORE DELETE ON nizovi WHEN OLD.izvor = 'letva-dhmz'
+		BEGIN SELECT RAISE(ABORT, 'brisanje nije dopušteno'); END`); err != nil {
+		t.Fatal(err)
+	}
+	iz, err := Izgradi(koren, baza, "aljmas", nil)
+	if err == nil || !strings.Contains(err.Error(), "brisanje nije dopušteno") || len(iz.CijeliUKvar) != 0 {
+		t.Errorf("gradnja: %v, izvještaj %+v", err, iz.CijeliUKvar)
+	}
+	if n := nizovaIzvora(t, db, "letva-dhmz"); n != 1 {
+		t.Errorf("izvornih nizova %d, želim 1", n)
 	}
 }
