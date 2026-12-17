@@ -240,13 +240,15 @@ func (s *Service) Odbijeno(ctx context.Context, dana int) ([]ZapisOdbijenog, err
 	return out, rows.Err()
 }
 
-// KvaroviRazmjene su rečenice za pločicu razmjene: kvarovi koji se sami ne
-// poprave. Zasad jedan: poznato računalo u zadnja 24 sata zove ovo, a vrata
-// ga ne puste jer ovdje nije član mreže.
-func (s *Service) KvaroviRazmjene(ctx context.Context) []string {
+// KvaroviRazmjene su upozorenja za pločicu razmjene o kvarovima koji se
+// sami ne poprave: poznato računalo u zadnja 24 sata zove ovo, a vrata ga
+// ne puste jer ovdje nije član mreže (UpozorenjeZoveNijeClan), i promjene
+// s krivim potpisom autora (UpozorenjeKrivPotpis). Rečenice piše
+// aplikacija. Greška je greška čitanja zapisa odbijenog.
+func (s *Service) KvaroviRazmjene(ctx context.Context) ([]Upozorenje, error) {
 	zapisi, err := s.Odbijeno(ctx, 2)
 	if err != nil {
-		return []string{"Zapis odbijenih razmjena se ne da pročitati: " + err.Error()}
+		return nil, err
 	}
 	granica := time.Now().UTC().Add(-kvaroviOdbijenogUnatrag)
 	var ids []string
@@ -256,28 +258,29 @@ func (s *Service) KvaroviRazmjene(ctx context.Context) []string {
 		}
 	}
 	slices.Sort(ids)
-	out := make([]string, 0, len(ids))
+	var out []Upozorenje
 	for _, id := range ids {
-		out = append(out, s.imeRacunala(ctx, id)+" zove ovo računalo, ali ovdje nije član mreže (članstvo je isteklo ili je opozvano), pa razmjena s njim ne ide. Javi administratoru.")
+		out = append(out, Upozorenje{Vrsta: UpozorenjeZoveNijeClan, Racunalo: s.imeRacunala(ctx, id)})
 	}
-	return append(out, s.kvaroviPotpisa(ctx, zapisi, granica)...)
+	return append(out, s.kvaroviPotpisa(ctx, zapisi, granica)...), nil
 }
 
-// kvaroviPotpisa su rečenice za pločicu o promjenama s krivim potpisom
-// autora nakon granice: jedna po računalu od kojeg su stigle, i jedna za uvoz
-func (s *Service) kvaroviPotpisa(ctx context.Context, zapisi []ZapisOdbijenog, granica time.Time) []string {
-	var out []string
+// kvaroviPotpisa su upozorenja za pločicu o promjenama s krivim potpisom
+// autora nakon granice: jedno po računalu od kojeg su stigle, i jedno za
+// uvoz (bez računala)
+func (s *Service) kvaroviPotpisa(ctx context.Context, zapisi []ZapisOdbijenog, granica time.Time) []Upozorenje {
+	var out []Upozorenje
 	vidjeno := map[string]bool{}
 	for _, z := range zapisi {
 		if z.Vrsta != VrstaVerzija || z.Razlog != RazlogKrivPotpis || z.Zadnje.Before(granica) || vidjeno[z.Racunalo] {
 			continue
 		}
 		vidjeno[z.Racunalo] = true
-		od := "U uvezenoj datoteci bilo je"
+		u := Upozorenje{Vrsta: UpozorenjeKrivPotpis}
 		if z.Racunalo != "" {
-			od = "Od računala " + s.imeRacunala(ctx, z.Racunalo) + " stiglo je"
+			u.Racunalo = s.imeRacunala(ctx, z.Racunalo)
 		}
-		out = append(out, od+" promjena s potpisom autora koji ne vrijedi, pa nisu upisane. Javi administratoru.")
+		out = append(out, u)
 	}
 	return out
 }

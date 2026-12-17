@@ -6,6 +6,7 @@ package peers
 
 import (
 	"context"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -424,19 +425,20 @@ func TestNedostajeDulje(t *testing.T) {
 		t.Errorf("prije dana: %v", got)
 	}
 	s.satOdbijenih = func() time.Time { return stalnoVrijeme.Add(najduljeTrazi) }
+	// namjerno promijenjeno: N05-PR29, razmjena daje podatak, a rečenicu
+	// piše goCOP (razmjenarijecima)
 	got := s.NedostajeDulje(ctxRub)
-	if len(got) != 2 || got[0] != "Od računala Uredsko računalo možda nedostaju neki zapisi ili još čekaju provjeru potpisa. "+
-		"Program ih sam traži od ostalih računala." ||
-		!strings.HasPrefix(got[1], "Od računala laptop-drugi možda nedostaju neki zapisi") {
-		t.Errorf("nakon dana: %q", got)
+	if !reflect.DeepEqual(got, []Upozorenje{{Vrsta: UpozorenjeNedostaju, Racunalo: "Uredsko računalo"},
+		{Vrsta: UpozorenjeNedostaju, Racunalo: "laptop-drugi"}}) {
+		t.Errorf("nakon dana: %+v", got)
 	}
 	// kanal koji čvor ne prati ne traži se, pa se ni ne broji
 	s.SetWantsAll(false)
 	if _, err := pretplateNa(s).AddSubscription(ctxRub, pretplate.Subscription{Kind: "ocitanja", AreaID: 16}); err != nil {
 		t.Fatal(err)
 	}
-	if got := s.NedostajeDulje(ctxRub); len(got) != 1 || !strings.HasPrefix(got[0], "Od računala Uredsko računalo") {
-		t.Errorf("samo područje 16: %q", got)
+	if got := s.NedostajeDulje(ctxRub); len(got) != 1 || got[0].Racunalo != "Uredsko računalo" {
+		t.Errorf("samo područje 16: %+v", got)
 	}
 	kvarCitanjaRupa(t, s)
 	if got := s.NedostajeDulje(ctxRub); len(got) != 0 {

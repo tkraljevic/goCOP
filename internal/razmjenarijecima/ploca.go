@@ -46,7 +46,7 @@ func Upozorenje(u peers.Upozorenje) string {
 	if pisi, ok := upozorenjaSPodacima[u.Vrsta]; ok {
 		return pisi(u)
 	}
-	return u.Tekst
+	return ""
 }
 
 // upozorenjaSPodacima pišu rečenice upozorenja u koje idu podaci
@@ -72,6 +72,29 @@ var upozorenjaSPodacima = map[peers.VrstaUpozorenja]func(peers.Upozorenje) strin
 		return fmt.Sprintf("Razmjena drugim računalima ne šalje %d %s. Ostali podaci razmjenjuju se normalno. Javi administratoru: pojedinosti su u dnevniku programa.",
 			u.Broj, models.UzBrojHR(u.Broj, "zapis koji u bazi ovog računala nije ispravan", "zapisa koji u bazi ovog računala nisu ispravni", "zapisa koji u bazi ovog računala nisu ispravni"))
 	},
+	peers.UpozorenjeNedostaju: func(u peers.Upozorenje) string {
+		return fmt.Sprintf("Od računala %s možda nedostaju neki zapisi ili još čekaju provjeru potpisa. Program ih sam traži od ostalih računala.", u.Racunalo)
+	},
+	peers.UpozorenjeZoveNijeClan: func(u peers.Upozorenje) string {
+		return u.Racunalo + " zove ovo računalo, ali ovdje nije član mreže (članstvo je isteklo ili je opozvano), pa razmjena s njim ne ide. Javi administratoru."
+	},
+	peers.UpozorenjeKrivPotpis: upozorenjeKrivPotpis,
+}
+
+// upozorenjeKrivPotpis je rečenica o promjenama s krivim potpisom autora,
+// od računala ili, bez računala, iz uvezene datoteke
+func upozorenjeKrivPotpis(u peers.Upozorenje) string {
+	od := "U uvezenoj datoteci bilo je"
+	if u.Racunalo != "" {
+		od = "Od računala " + u.Racunalo + " stiglo je"
+	}
+	return od + " promjena s potpisom autora koji ne vrijedi, pa nisu upisane. Javi administratoru."
+}
+
+// OdbijenoSeNeCita je rečenica pločice kad se zapis odbijenih razmjena ne
+// da pročitati (greška iz KvaroviRazmjene)
+func OdbijenoSeNeCita(err error) string {
+	return "Zapis odbijenih razmjena se ne da pročitati: " + err.Error()
 }
 
 // upozorenjeNeOdgovara je rečenica o računalu koje ne odgovara

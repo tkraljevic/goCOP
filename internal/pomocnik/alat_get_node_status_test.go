@@ -36,7 +36,9 @@ func stanjeProbe() *peers.Status {
 	p2.Program = "0.0.1"
 	return &peers.Status{NodeName: "Probno računalo", Program: "0.0.9", Gradnja: "0.0.9 (proba)", Online: 1, Total: 2,
 		LastOK: &ok, Peers: []peers.PeerStatus{p1, p2, {Peer: peers.Peer{Name: "Novo"}, Reachability: "never"}},
-		Upozorenja: []peers.Upozorenje{{Vrsta: peers.UpozorenjeTekst, Tekst: "Teren zaostaje (100.64.0.7)"}}}
+		// namjerno promijenjeno: N05-PR29 ukida UpozorenjeTekst; adresa u
+		// imenu računala i dalje mora otpasti
+		Upozorenja: []peers.Upozorenje{{Vrsta: peers.UpozorenjeBezAdrese, Racunalo: "Teren (100.64.0.7)"}}}
 }
 
 func izvoriRacunalaProbe(st *peers.Status, dnevnik string) IzvoriRacunala {
@@ -77,7 +79,7 @@ func TestGetNodeStatus(t *testing.T) {
 
 	// administrator vidi i računala u mreži i dnevnik, bez tajni
 	admin := izvediRacunalo(t, iz, korisnik("admin", true))
-	if len(admin.Network) != 3 || admin.Note != "" || len(admin.Alerts) != 1 || admin.Alerts[0] != "Teren zaostaje (…)" {
+	if len(admin.Network) != 3 || admin.Note != "" || len(admin.Alerts) != 1 || admin.Alerts[0] != "Teren (…): nema nijednu poznatu adresu, pa ga ovaj čvor ne može nazvati." {
 		t.Fatalf("administrator: %+v", admin)
 	}
 	teren := admin.Network[1]
