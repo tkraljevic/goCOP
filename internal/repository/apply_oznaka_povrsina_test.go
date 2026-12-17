@@ -266,24 +266,33 @@ func TestPopravakPreskaceVerzijuDrugeOznake(t *testing.T) {
 	}
 }
 
+// prazneZabiljezeneOznake za jedan test počne bilježenje verzija s drugom
+// oznakom ispočetka, a na kraju vrati staro: zabilježene verzije i granica
+// najviseZabiljezenih zajedničke su cijelom procesu, pa bi ih drugi testovi
+// (ili isti test ponovljen s go test -count) mogli već potrošiti
+func prazneZabiljezeneOznake(t *testing.T) {
+	t.Helper()
+	zabiljezeneOznake.Lock()
+	staro, preko := zabiljezeneOznake.verzije, zabiljezeneOznake.preko
+	zabiljezeneOznake.verzije, zabiljezeneOznake.preko = map[string]bool{}, false
+	zabiljezeneOznake.Unlock()
+	t.Cleanup(func() {
+		zabiljezeneOznake.Lock()
+		zabiljezeneOznake.verzije, zabiljezeneOznake.preko = staro, preko
+		zabiljezeneOznake.Unlock()
+	})
+}
+
 // Zapis u dnevniku programa o verziji koja ne ide na površinu: polja s
 // druge strane idu u navodnicima, oznaka iz sadržaja najviše 80 znakova, a
 // nakon najviseZabiljezenih verzija jedan redak kaže da se dalje ne
 // bilježe. Pamti se najviše najviseZabiljezenih verzija.
 func TestZapisDrugeOznakeUDnevnikuOgranicen(t *testing.T) {
-	zabiljezeneOznake.Lock()
-	staro, preko := zabiljezeneOznake.verzije, zabiljezeneOznake.preko
-	zabiljezeneOznake.verzije, zabiljezeneOznake.preko = map[string]bool{}, false
-	zabiljezeneOznake.Unlock()
+	prazneZabiljezeneOznake(t)
 	var dnevnik bytes.Buffer
 	prijeIzlaz := log.Writer()
 	log.SetOutput(&dnevnik)
-	t.Cleanup(func() {
-		log.SetOutput(prijeIzlaz)
-		zabiljezeneOznake.Lock()
-		zabiljezeneOznake.verzije, zabiljezeneOznake.preko = staro, preko
-		zabiljezeneOznake.Unlock()
-	})
+	t.Cleanup(func() { log.SetOutput(prijeIzlaz) })
 
 	v := verzijaZa(t, EntitySluzbe, "drugi\nrazmjena: redak", noviVid(t), models.Sluzba{ID: strings.Repeat("š", 300)})
 	if IstaOznaka(v) {

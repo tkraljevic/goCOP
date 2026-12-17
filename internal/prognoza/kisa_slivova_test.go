@@ -130,6 +130,22 @@ func TestKisaSlivaPoDanima(t *testing.T) {
 	}
 }
 
+// Kiša za 6 dana zbraja dane 1–6; kad izdanju fali neki dan, zbroja nema
+// (ne piše se zbroj manje dana kao da je 6)
+func TestKisaSlivaSestDana(t *testing.T) {
+	n := DnevniNiz{-1: 9, 0: 9, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6.04, 7: 50}
+	if st := kisaSliva(n); !st.ImaDolazi6 || st.Dolazi6 != 21 {
+		t.Errorf("6 dana: %v (%v)", st.Dolazi6, st.ImaDolazi6)
+	}
+	delete(n, 4)
+	if st := kisaSliva(n); st.ImaDolazi6 || st.Dolazi6 != 0 {
+		t.Errorf("bez četvrtog dana: %v (%v)", st.Dolazi6, st.ImaDolazi6)
+	}
+	if DaniKiseUnaprijed != 6 {
+		t.Errorf("dana unaprijed: %d", DaniKiseUnaprijed)
+	}
+}
+
 // Treći dan unaprijed ne ulazi u očekivanih 48 h ni u razinu, ali se pamti,
 // da kartica može reći da kiša dolazi odmah iza 48 sati
 func TestKisaSlivaPoslije48(t *testing.T) {

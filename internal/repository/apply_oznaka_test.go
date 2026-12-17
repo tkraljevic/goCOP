@@ -268,6 +268,7 @@ func TestApplyOneProvjeravaOznaku(t *testing.T) {
 // Verzija s drugom oznakom zabilježi se u dnevnik jednom, i kad se primjena
 // ponovi.
 func TestDrugaOznakaJednomUDnevniku(t *testing.T) {
+	prazneZabiljezeneOznake(t)
 	var dnevnik bytes.Buffer
 	prije := log.Writer()
 	log.SetOutput(&dnevnik)

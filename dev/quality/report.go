@@ -19,6 +19,9 @@ func percent(c coverage) string {
 // raceOpis je ishod race uz tuđe pakete koje provjera ne nadzire
 // (tudjiBezRacea), da se iz izvještaja ne zaključi da je to bio puni race
 func raceOpis(race string) string {
+	if race == raceOdvojeno {
+		return race + " (race posao, bez nadzora: " + strings.Join(tudjiBezRacea, ", ") + ")"
+	}
 	if (race != "PASS" && race != "FAIL") || len(tudjiBezRacea) == 0 {
 		return race
 	}

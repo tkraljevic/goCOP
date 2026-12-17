@@ -379,3 +379,7 @@ func (r *RazgovorKoraka) Tijek() *SnimljeniTijek {
 	t, _ := r.r.korak.(*SnimljeniTijek)
 	return t
 }
+
+// PratiPoslove je pratiPoslove (petlja_test.go) za vanjske testove paketa:
+// primljene razmjene završe prije nego što test zatvori bazu
+func PratiPoslove(s *Service) func() { return pratiPoslove(s) }

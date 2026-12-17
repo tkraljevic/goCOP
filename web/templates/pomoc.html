@@ -1786,6 +1786,11 @@
       letve.</p>
     <p>Potpisani <code>.cop</code> paket letve računalo dohvaća od bilo kojeg računala koje ga ima, ako ga
       pokriva pretplata (vidi <a href="#profil-pracenje">Što ovo računalo prati</a>).</p>
+    <p><strong>Paket kojem fale očitanja.</strong> Prije ugradnje računalo paket letve usporedi sa
+      svojom arhivom. Paket koji bi obrisao očitanja koja ovdje postoje ne ugradi, nego zadrži
+      dosadašnja očitanja. Na Naslovnoj, na pločici <em>Razmjena s računalima</em>, tada piše
+      „Odbijeno”, s letvom, računalom koje je izdalo paket i razdobljem. Javi to administratoru:
+      on na tom računalu dopuni izvorne datoteke letve, pa sljedeći paket prolazi.</p>
     <p><strong>Paket s diska.</strong> Paket letve može se učitati i s diska, na historijatu letve.
       Ugrađuje se samo ako je potpisan, i to ključem ovog računala ili člana mreže. Pregled prije
       ugradnje kaže tko ga je potpisao.</p>
@@ -2148,6 +2153,8 @@
     </nav>
   </details>
   <div class="reg-card pomoc-tekst">
+    <p><strong>Gdje su Prognoze.</strong> U glavnom izborniku Prognoze su odmah ispod Očitanja. Na
+      mobitelu su u donjoj traci, uz Očitanja. Prognoze vidi svatko tko vidi Očitanja.</p>
     <p>Prognoza povezuje zadnja mjerenja s povijesnim ponašanjem postaja i procjenjuje kako bi se
       vodni val mogao kretati. Za svaku letvu pokazuje vodostaj za <strong>+6 i +12 sati</strong> te
       za šest dana, svaki dan u 7 h.</p>
@@ -2696,6 +2703,8 @@
       susjedna letva: Aljmaš od Dalja, Donji Miholjac od Moslavine. Kad je voda toplija od 1 °C,
       piše da se led obično javlja tek kad padne ispod 1 °C. U tablici dana voda stoji u stupcu
       <em>Voda</em>, uz stupac <em>Zrak</em>. Zbroj hladnih dana računa samo zrak.</p>
+    <p>Srednja dnevna temperatura je prosjek satnih temperatura toga dana. Zbroj počinje s prvim od
+      tri dana zaredom ispod 0 °C. Dan od 0 do ispod 2 °C zbroj ne mijenja.</p>
     <p><strong>Topli dani.</strong> Zbroj se vraća na nulu nakon dva dana zaredom s 2 °C ili više
       ili nakon jednog dana s 4 °C ili više. Uz takav dan u tablici piše „topao dan 1 od 2”, „topao
       dan 2 od 2, zbroj se vraća na nulu” ili „4 °C ili više, zbroj se vraća na nulu”. Temperatura
@@ -3145,20 +3154,26 @@
     <p>Rukovoditelj dionice ili zamjenik za svaki dan obrane dopunjava izvješće dionice i predaje
       ga podcentru. Predaja je oznaka u programu, a ne slanje.</p>
     <p>Izvješće se ne piše unaprijed. Program unaprijed nudi dionicu, vodotok, stadij obrane i
-      očitanje oko 07:00. Ostalo upisuje čovjek:</p>
+      očitanje oko 07:00. Ostalo upisuješ ti:</p>
     <ol>
+      <li>U izborniku otvori <em>Dokumenti</em>, pa <em>Dnevna izvješća</em>.</li>
+      <li>Pritisni <em>Novo izvješće</em> i provjeri dan i dionicu.</li>
       <li>Upiši mjere i sudionike.</li>
       <li>Upiši stanje na poplavljenom području.</li>
       <li>Izaberi tendenciju vodostaja.</li>
       <li>Po potrebi dodaj letve.</li>
+      <li>Pritisni <em>Spremi i predaj</em>.</li>
     </ol>
+    <p><strong>Rok je 08:00.</strong> Izvješće dionice predaje se podcentru do 08:00. Ako još nisi
+      gotov, pritisni <em>Spremi nacrt</em>, a kad završiš, na izvješću pritisni <em>Predaj</em>.
+      Program predaju poslije 08:00 ne odbija, ali uz izvješće ostaje vrijeme prve predaje.</p>
     <p>Izvješće dionice izvozi se u Excel kao obrazac na A4.</p>
     <p>Na stranici <em>Dnevna izvješća</em> izvješće dionice stoji na kartici <em>Dan</em>, uz ostala
       izvješća toga dana. Na kartici <em>Svi</em> nađe se čipom <em>Dionice</em> i traženjem po danu
       i dionici.</p>
     <p><strong>Tko piše, a tko čita.</strong> Izvješće dionice piše i predaje samo rukovoditelj
-      dionice ili njegov zamjenik. Uprava područja i sektora, globalni administrator i vodočuvar ga
-      čitaju, ali ga ne pišu.</p>
+      dionice ili njegov zamjenik. Uprava područja i sektora i vodočuvar ga čitaju, ali ga ne
+      pišu.</p>
     <p>Od izvješća dionica uprava sektora slaže izvješće sektora, kako piše u dijelu
       <a href="#izvjesca-sektora">Izvješće sektora</a>. Kako se mijenja ili briše izvješće koje je
       već predano, piše u dijelovima <a href="#izvjesca-predano">Izmjena predanog izvješća</a> i
@@ -3683,6 +3698,12 @@
       biti mjerodavna za dionice dvaju područja, na primjer Batina za BP 16 i BP 34. Tada se iznad
       dionica bira područje i vide se samo njegove dionice. Za drugo područje sastavlja se zaseban
       akt. Prekid se veže samo na akt o uspostavi istog područja.</p>
+    <p><strong>Dionica s više dijelova.</strong> Ispod takve dionice stoje kvačice <em>Dijelovi
+      dionice u tekstu akta</em>, a uz svaku piše kako će dio stajati na aktu: obala, voda, km i
+      opseg. Unaprijed su označeni dijelovi za koje je letva akta mjerodavna. Akt nabraja samo
+      označene dijelove, svaki u svom retku. Obrana se i dalje proglašava za cijelu dionicu, pa se
+      stanje obrane, primatelji i e-pošta ne mijenjaju. Dionica bez ijednog označenog dijela vraća
+      obrazac s porukom.</p>
 
     <h4 id="akti-ocitanje">Očitanje i „Vrijedi od”</h4>
     <p>Tko sastavlja nacrt, u obrascu <em>Novi akt</em> bira očitanje letve na koje se akt poziva.
@@ -5910,13 +5931,15 @@
       <dt><code>list_stations</code></dt><dd>Popis letava sa šiframa na jednoj vodi, u sektoru ili
         u branjenom području. Vodostaje ne daje.</dd>
       <dt><code>get_station</code></dt><dd>Jedna letva sada: zadnji vodostaj i protok, koliko je
-        očitanje staro, raste li ili pada i koliko je do pragova. Kotu nule i pragove vidi samo
-        tko ih vidi i u programu.</dd>
+        očitanje staro, raste li ili pada i koliko je do pragova. Daje i višegodišnji srednji
+        protok za godinu i za izabrani mjesec. Kotu nule i pragove vidi samo tko ih vidi i u
+        programu.</dd>
       <dt><code>get_readings</code></dt><dd>Kako se letva kretala kroz razdoblje do mjesec dana,
         s najvišim i najnižim vodostajem po danima. Korisno za pitanje „Kako se voda kretala
         zadnjih tjedan dana?”.</dd>
       <dt><code>get_latest_readings</code></dt><dd>Zadnje očitanje svih letava, ili samo na jednoj
-        vodi, u sektoru ili području. Daje brzi pregled stanja.</dd>
+        vodi, u sektoru ili području. Daje brzi pregled stanja. Na pitanje koje su letve najbliže
+        pragu nekog stadija daje ih već poredane.</dd>
       <dt><code>get_history</code></dt><dd>Daleka prošlost letve iz arhive vodostaja: kad je zadnji
         put bilo ovoliko, povratni vodostaji i veliki valovi.</dd>
       <dt><code>get_longitudinal_profile</code></dt><dd>Val uzduž rijeke: letve redom nizvodno,
@@ -5934,7 +5957,8 @@
         jedna voda, sektor ili područje, s vrhom vala i dosegnutim pragom za svaku letvu. Korisno
         za pitanje „Hoće li ijedna letva u sektoru doseći prag ovaj tjedan?”.</dd>
       <dt><code>compare_forecasts</code></dt><dd>Mađarska, srpska ili austrijska prognoza letve,
-        usporedo s našom, i koliko su više ili niže od naše.</dd>
+        usporedo s našom, i koliko su više ili niže od naše. Bez letve uspoređuje skupine
+        letava po danima.</dd>
     </dl>
 
     <h3 id="mcp-kisa">Kiša, snijeg i led</h3>
@@ -5966,7 +5990,8 @@
         dionici i, za jednu dionicu, kad je što proglašeno. Stadij čita iz proglašenja, a ne iz
         vodostaja ni prognoze. Dobiva ga svatko.</dd>
       <dt><code>list_events</code></dt><dd>Što se dogodilo: tko je što upisao, proglasio ili
-        promijenio, npr. u dnevniku COP-a ili u dežurstvima. Dobiva ga tko ima Dokumente.</dd>
+        promijenio, npr. u dnevniku COP-a ili u dežurstvima. Dobiva ga tko ima Dokumente. Uvezenih
+        prijepisa starih dnevnika i dnevnika A.2 i A.3 u Događanjima nema.</dd>
       <dt><code>check_completeness</code></dt><dd>Što još nedostaje u podacima: letve bez kote nule,
         pragova ili stacionaže, neucrtani objekti i vode, dionice bez nasipa ili letve.</dd>
       <dt><code>get_geometry</code></dt><dd>Crta ili točka jednog zapisa kako je ucrtan na Karti:
@@ -6000,8 +6025,8 @@
         zadnja razmjena s drugim računalima i kad je zadnje izdanje prognoze. Globalni
         administrator vidi i stanje ostalih računala u mreži.</dd>
       <dt><code>get_device_status</code></dt><dd>Radi li mjerni uređaj na letvi kako treba:
-        ispravak po ručnom očitanju, razlika prema ručnom očitanju, kvar, rupe u preuzimanju i
-        odbačene vrijednosti s razlogom.</dd>
+        šalje li uređaj uopće, ispravak po ručnom očitanju, razlika prema ručnom očitanju, kvar,
+        rupe u preuzimanju i odbačene vrijednosti s razlogom.</dd>
       <dt><code>list_bug_reports</code></dt><dd>Prijave grešaka, prijedlozi i pitanja poslani
         ikonom kukca, s odgovorima administratora. Globalni administrator vidi sve prijave, a
         ostali samo svoje.</dd>
@@ -6038,6 +6063,10 @@
   <div class="reg-card pomoc-tekst">
     <dl class="pomoc-pojmovi">
       <dt>Letva</dt><dd>Mjesto na kojem se mjeri vodostaj. U propisima se zove vodomjerna postaja.</dd>
+      <dt>Vodostaj</dt><dd>Visina vode na letvi, u centimetrima od nule letve. Nula letve nije
+        razina mora: svaka letva ima svoju nulu, pa se vodostaji dviju letava ne uspoređuju
+        izravno. Kad je voda ispod nule letve, vodostaj je negativan. Visinu vode prema moru daje
+        kota vode.</dd>
       <dt>Kota nule</dt><dd>Apsolutna visina na kojoj letva počinje mjeriti. Vodostaj + kota
         nule = kota vode.</dd>
       <dt>TRST i HVRS71</dt><dd>Dva visinska sustava. Isto mjesto ima u njima različitu kotu, pa

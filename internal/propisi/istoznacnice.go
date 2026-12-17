@@ -4,18 +4,21 @@ import "strings"
 
 // Istoznačnice službe u pretrazi propisa (proba Letvice uzivo14): Plan u
 // točki XXX. piše „dužnosti i ovlaštenja”, a glava nad njom „obveze i
-// prava”, pa pitanje o obvezama mora naći i dužnosti. Korijeni su svedeni
-// (bez kvačica), kao iz Korijen.
+// prava”, pa pitanje o obvezama mora naći i dužnosti. Zakon o vodama
+// piše „vodočuvari su dužni”, pa uz dužnosti ide i pridjev dužan. Korijeni
+// su svedeni (bez kvačica), kao iz Korijen.
 var skupineIstoznacnica = [][]string{
-	{"obvez", "obavez", "duznost", "zadac", "zadat"},
+	{"obvez", "obavez", "duznost", "duzn", "zadac", "zadat"},
 	{"prav", "ovlast"},
 }
 
 // obliciKratkih su cijeli oblici istoznačnice kraće od pet slova. Kao
 // početak riječi „prav” bi našao i pravilnik, pravovremeno i pravne
-// propise, pa se uz „ovlasti” traže samo oblici imenice pravo.
+// propise, pa se uz „ovlasti” traže samo oblici imenice pravo, a „duzn”
+// samo oblici pridjeva dužan.
 var obliciKratkih = map[string][]string{
 	"prav": {"pravo", "prava", "pravu", "pravom", "pravima"},
+	"duzn": {"duzan", "duzna", "duzni", "duzno", "duzne"},
 }
 
 // cijelaRijec na kraju oblika znači da se oblik u tekstu traži kao cijela
