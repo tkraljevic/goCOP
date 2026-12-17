@@ -60,6 +60,7 @@ type RezultatPretrage struct {
 	Sazetak   string // „Pronađeno: 5 točaka u propisu „…” i 2 članka u propisu „…”.”
 	Cipovi    []CipPretrage
 	USvima    string // pretraga istog upita u svim propisima, kad u odabranom nema pogodaka
+	Rasuto    bool   // upit od više riječi: nijedan pogodak nema sve riječi u istom stavku ili točki ili u naslovu nad njima
 }
 
 // Trazi traži upit u svim propisima i njihovim izmjenama. Broj točke ili
@@ -77,7 +78,7 @@ func (s *PropisiService) Trazi(ctx context.Context, upit, adresa string) (*Rezul
 	if err != nil {
 		return nil, err
 	}
-	redci, err := s.redciPretrage(ctx, u)
+	redci, rasuto, err := s.redciPretrage(ctx, u)
 	if err != nil {
 		return nil, err
 	}
@@ -86,6 +87,7 @@ func (s *PropisiService) Trazi(ctx context.Context, upit, adresa string) (*Rezul
 		return nil, err
 	}
 	rez.slozi(svi, odabran, len(u.Korijeni) == 0)
+	rez.Rasuto = rasuto && rez.Ukupno > 0
 	return rez, nil
 }
 
@@ -128,13 +130,14 @@ func (s *PropisiService) odabraniPropis(ctx context.Context, adresa string) (str
 // Riječ upita smije biti i u naslovu glave ili odjeljka nad dijelom (Plan u
 // točki XXX. piše „dužnosti”, a „obveze” samo u naslovu glave), a dijelovi
 // čiji naslov ili naslov nad njima ima riječi upita idu prvi.
-func (s *PropisiService) redciPretrage(ctx context.Context, u propisi.Upit) ([]repository.RedakKazala, error) {
+func (s *PropisiService) redciPretrage(ctx context.Context, u propisi.Upit) ([]repository.RedakKazala, bool, error) {
 	if oznaka := u.Tocka + u.Clanak; oznaka != "" {
-		return s.repo.DioPoOznaci(ctx, oznaka, "")
+		redci, err := s.repo.DioPoOznaci(ctx, oznaka, "")
+		return redci, false, err
 	}
 	cjeline, err := s.repo.CjelineKazala(ctx)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	naslovi, grupe := nasloviCjelina(cjeline), propisi.GrupeKorijena(u.Korijeni)
 	// Baza traži korijen bilo gdje u tekstu, pa se retci prvo pročitaju svi,
@@ -142,8 +145,49 @@ func (s *PropisiService) redciPretrage(ctx context.Context, u propisi.Upit) ([]r
 	// propisu, da pravi pogoci iza granice ne ispadnu.
 	redci, err := s.repo.TraziGrupe(ctx, grupe, roditeljiGrupa(grupe, naslovi), "", 0)
 	redci = samoCijeleRijeci(redci, grupe, naslovi)
+	if err != nil {
+		return nil, false, err
+	}
+	rasuto, err := s.rasuto(ctx, redci, grupe, naslovi)
 	poNaslovu(redci, grupe, naslovi)
-	return najviseUPropisu(redci, najvisePogodakaUPropisu), err
+	return najviseUPropisu(redci, najvisePogodakaUPropisu), rasuto, err
+}
+
+// rasuto: upit od više riječi kojem nijedan redak nema sve riječi zajedno
+// (zajedno); naziv propisa broji se kao naslov nad svakim njegovim dijelom
+func (s *PropisiService) rasuto(ctx context.Context, redci []repository.RedakKazala, grupe [][]string, naslovi map[string]string) (bool, error) {
+	if len(grupe) < 2 || len(redci) == 0 {
+		return false, nil
+	}
+	sazeci, err := s.repo.Popis(ctx)
+	if err != nil {
+		return false, err
+	}
+	nazivi := make(map[string]string, len(sazeci))
+	for _, p := range sazeci {
+		nazivi[p.ID] = propisi.Svedi(p.Naziv)
+	}
+	return !slices.ContainsFunc(redci, func(r repository.RedakKazala) bool {
+		return zajedno(r, grupe, nazivi[r.PropisID]+"\n"+naslovi[kljucCjeline(r.PropisID, r.Roditelj)])
+	}), nil
+}
+
+// zajedno javlja stoje li sve riječi upita u istom retku dijela (stavak ili
+// točka), uz naslov dijela i naslove nad njim. „naknada za uređenje voda” tako nije zajedno
+// u članku koji u jednom stavku ima naknadu štete, a u drugom ugovor o
+// uređenju voda.
+func zajedno(r repository.RedakKazala, grupe [][]string, iznad string) bool {
+	iznad += "\n" + propisi.Svedi(r.Naslov)
+	for _, redak := range strings.Split(propisi.Svedi(r.Tekst), "\n") {
+		sve := true
+		for _, g := range grupe {
+			sve = sve && (propisi.ImaNekiKorijen(redak, g) || propisi.ImaNekiKorijen(iznad, g))
+		}
+		if sve {
+			return true
+		}
+	}
+	return false
 }
 
 // kljucCjeline je „propis#oznaka” cjeline nad retkom

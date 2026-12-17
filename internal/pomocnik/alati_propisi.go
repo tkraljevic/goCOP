@@ -216,7 +216,7 @@ type OdgovorPretragePropisa struct {
 	Results   []PogodakPropisaJa `json:"results"`
 	Truncated bool               `json:"truncated,omitempty"`
 	Explained string             `json:"how_to_read"`
-	Note      string             `json:"note,omitempty"` // napomena uz prazan popis
+	Note      string             `json:"note,omitempty"` // napomena uz prazan popis ili razbacane riječi
 }
 
 // PogodakPropisaJa je jedan pogođeni dio propisa ili izmjene
@@ -269,8 +269,18 @@ func (iz IzvoriPropisa) searchRegulations(ctx context.Context, _ Korisnik, ulaz 
 	if !rez.Prekratko {
 		out.Note = napomenaPraznog(out.Total, "probaj druge riječi ili broj članka")
 	}
+	if rez.Rasuto {
+		out.Note = napomenaRasutog
+	}
 	return out, nil
 }
+
+// napomenaRasutog stoji uz pogotke u kojima riječi upita ne stoje zajedno:
+// „naknada za uređenje voda” daje članke s naknadom štete u jednom stavku i
+// uređenjem voda u drugom, a nijedan nije o toj naknadi
+const napomenaRasutog = "Nijedan pogodak nema sve riječi upita zajedno, u istom stavku ili točki ili u naslovu nad njima: " +
+	"riječi su razbacane po različitim stavcima, pa ovo vjerojatno nije odgovor. Probaj s manje riječi ili reci " +
+	"korisniku da to u učitanim propisima ne piše."
 
 // granicaPogodaka: zadano 20, najviše 50
 func granicaPogodaka(n int) int {
