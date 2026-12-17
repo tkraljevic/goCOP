@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -171,11 +172,52 @@ func TestNizKojegNemaUPaketuDrugogIzdavatelja(t *testing.T) {
 	if g.Ocitanja != 10 || !g.Od.Equal(sat(0)) || !g.Do.Equal(sat(9)) {
 		t.Errorf("gubitak = %+v, a treba svih 10 očitanja živog niza", g)
 	}
+	if !slices.Equal(g.Nizovi, []string{"hv-uzivo (vodostaj)"}) {
+		t.Errorf("nizovi kojih nema = %q, želim hv-uzivo (vodostaj)", g.Nizovi)
+	}
 
 	// letva sagrađena ovdje: njezin niz drugi izdavatelj ne zna
 	ovdje := []nizProbe{{"cop", "vodostaj", satni(0, 9)}, {"his", "temperatura", satni(0, 1)}}
-	if g := gubitakUArhivi(t, ovdje, nizProbe{"cop", "vodostaj", satni(0, 9)}); g.Ocitanja != 2 {
+	if g := gubitakUArhivi(t, ovdje, nizProbe{"cop", "vodostaj", satni(0, 9)}); g.Ocitanja != 2 ||
+		!slices.Equal(g.Nizovi, []string{"his (temperatura)"}) {
 		t.Errorf("letva sagrađena ovdje: gubitak %+v, a treba oba očitanja temperature", g)
+	}
+}
+
+// Nizovi kojih u paketu nema idu abecedom; rupa u nizu koji paket nosi nije
+// niz kojeg nema. Vrsta se piše samo kad niz nije satni.
+func TestNizoviKojihNemaUGubitku(t *testing.T) {
+	ovdje := []nizProbe{{"cop", "vodostaj", satni(0, 9)}, {"radar", "vodostaj", satni(0, 9)}, {"his", "temperatura", satni(0, 9)}}
+	g := gubitakUArhivi(t, ovdje, nizProbe{"cop", "vodostaj", satni(0, 9, 3, 4, 5)})
+	if g.Ocitanja != 23 || !slices.Equal(g.Nizovi, []string{"his (temperatura)", "radar (vodostaj)"}) {
+		t.Errorf("gubitak %+v", g)
+	}
+	if s := (skupinaNiza{"dhmz", "oborina", "dnevni"}).String(); s != "dhmz (oborina, dnevni)" {
+		t.Errorf("dnevni niz riječima: %q", s)
+	}
+}
+
+// izvrsiteljSKvarom je arhiva čiji upit sa zadanim tekstom ne prolazi
+type izvrsiteljSKvarom struct {
+	*sql.DB
+	kvar string
+}
+
+func (k izvrsiteljSKvarom) QueryRow(q string, args ...any) *sql.Row {
+	if strings.Contains(q, k.kvar) {
+		return k.DB.QueryRow("SELECT * FROM nema_tablice")
+	}
+	return k.DB.QueryRow(q, args...)
+}
+
+// Kad se ne da pročitati je li letva sagrađena ovdje, ne zna se smije li
+// paket istog izdavatelja maknuti niz: greška ide pozivatelju, a paket čeka.
+func TestIzdavateljKojiSeNeDaProcitati(t *testing.T) {
+	cop := nizProbe{"cop", "vodostaj", satni(0, 9)}
+	db := primatelj(t, paketOd(t, "cvor-a", 1, cop, nizProbe{"hv-uzivo", "vodostaj", satni(0, 9)}))
+	k := izvrsiteljSKvarom{DB: db, kvar: "JOIN primljena_izdanja"}
+	if _, err := GubitakUArhivi(k, paketOd(t, "cvor-a", 2, cop)); err == nil {
+		t.Error("greška čitanja gradnje nije javljena")
 	}
 }
 

@@ -32,10 +32,13 @@ import (
 const NajviseZaredom = 2
 
 // Gubitak je ono što bi nestalo: očitanja u rupama duljim od NajviseZaredom i
-// razdoblje od prvog do zadnjeg od njih.
+// razdoblje od prvog do zadnjeg od njih. Nizovi su skupine kojih u paketu
+// nema uopće, riječima („hv-uzivo (vodostaj)”), abecedom; njihova su
+// očitanja uključena u broj i razdoblje.
 type Gubitak struct {
 	Ocitanja int
 	Od, Do   time.Time
+	Nizovi   []string
 }
 
 // Ima javlja bi li išta nestalo.
@@ -56,6 +59,14 @@ type skupinaNiza struct{ izvor, velicina, vrsta string }
 
 func skupinaZa(izvor, velicina, vrsta string) skupinaNiza {
 	return skupinaNiza{strings.TrimSuffix(izvor, nastavakKvara), velicina, vrsta}
+}
+
+// String je skupina riječima: izvor i veličina, a vrsta samo kad nije satna.
+func (s skupinaNiza) String() string {
+	if s.vrsta == "satni" {
+		return s.izvor + " (" + s.velicina + ")"
+	}
+	return s.izvor + " (" + s.velicina + ", " + s.vrsta + ")"
 }
 
 // izvedeni javlja je li niz izveden iz drugih (spoj, ispravljeni), pa se ne
@@ -119,21 +130,23 @@ func GubitakUArhivi(db Izvrsitelj, s *Sadrzaj) (Gubitak, error) {
 	if err != nil {
 		return Gubitak{}, fmt.Errorf("očitanja letve %s u arhivi: %w", s.Manifest.Letva, err)
 	}
-	return nestaje(imamo, s.vremena(), drugiIzdavatelj(db, s)), nil
+	drugi, err := drugiIzdavatelj(db, s)
+	if err != nil {
+		return Gubitak{}, fmt.Errorf("izdavatelj letve %s u arhivi: %w", s.Manifest.Letva, err)
+	}
+	return nestaje(imamo, s.vremena(), drugi), nil
 }
 
 // drugiIzdavatelj javlja drži li arhiva o letvi paketa s nešto što nije
 // izdao izdavatelj tog paketa: zadnji primljeni paket letve izdao je netko
 // drugi, ili je letva sagrađena ovdje, bez primljenog paketa ili poslije
-// njega. Kad se to ne da pročitati, odgovor je da: paket koji bi maknuo
-// skupinu tada se ne ugrađuje, nego čeka idući krug.
-func drugiIzdavatelj(db Izvrsitelj, s *Sadrzaj) bool {
+// njega.
+func drugiIzdavatelj(db Izvrsitelj, s *Sadrzaj) (bool, error) {
 	p, _ := Primljeno(db, s.Manifest.Letva) // stara arhiva bez tablice: kao da paket nije primljen
 	if p == nil || p.Izdao != s.Manifest.Izdao {
-		return true
+		return true, nil
 	}
-	sagradeno, err := SagradenoNakonPrimanja(db, s.Manifest.Letva)
-	return sagradeno || err != nil
+	return SagradenoNakonPrimanja(db, s.Manifest.Letva)
 }
 
 // GubitakPremaPaketu kaže koja očitanja paketa prije nedostaju u paketu novi.
@@ -150,10 +163,12 @@ func nestaje(imamo, stize vremenaSkupina, drugi bool) Gubitak {
 		switch st := stize[k]; {
 		case len(st) > 0:
 			g.rupe(ima, st)
-		case drugi:
+		case drugi && len(ima) > 0:
 			g.upisi(ima)
+			g.Nizovi = append(g.Nizovi, k.String())
 		}
 	}
+	slices.Sort(g.Nizovi)
 	return g
 }
 
@@ -187,11 +202,9 @@ func (g *Gubitak) dodaj(rupa []int64) {
 	}
 }
 
-// upisi upisuje očitanja (poredana vremena) u gubitak, bez obzira na duljinu
+// upisi upisuje očitanja (poredana vremena, barem jedno) u gubitak, bez
+// obzira na duljinu
 func (g *Gubitak) upisi(rupa []int64) {
-	if len(rupa) == 0 {
-		return
-	}
 	od, do := time.Unix(rupa[0], 0).UTC(), time.Unix(rupa[len(rupa)-1], 0).UTC()
 	if g.Ocitanja == 0 || od.Before(g.Od) {
 		g.Od = od

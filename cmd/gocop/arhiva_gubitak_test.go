@@ -437,10 +437,12 @@ func TestPaketDrugogIzdavateljaBezCijelogNiza(t *testing.T) {
 	if n := laptop.ocitanja("vodograd"); n != 40 {
 		t.Errorf("laptop je ugradio paket bez živog niza: %d očitanja", n)
 	}
-	if st := laptop.r.stanje(ctx); st.Odbijeno != 1 || len(st.Zapele) != 1 || st.Zapele[0].racunalo != "ured" {
+	if st := laptop.r.stanje(ctx); st.Odbijeno != 1 || len(st.Zapele) != 1 || st.Zapele[0].racunalo != "ured" ||
+		!slices.Equal(st.Zapele[0].nizovi, []string{"hv-uzivo (vodostaj)"}) || st.Zapele[0].ovdje {
 		t.Errorf("stanje nakon odbijanja: %+v", st)
 	}
-	if !strings.Contains(dnevnik.String(), "nije ugrađen, jer bi nestalo 20 očitanja") {
+	if !strings.Contains(dnevnik.String(), "nije ugrađen, jer bi nestalo 20 očitanja") ||
+		!strings.Contains(dnevnik.String(), "U paketu nema niza hv-uzivo (vodostaj). Na računalu ured treba dopuniti") {
 		t.Errorf("dnevnik: %s", dnevnik)
 	}
 
@@ -561,9 +563,9 @@ func (c *cvorArhive) zadnjeKazalo(letva string) paketUKnjizi {
 	return p
 }
 
-// Paket koji se ne da pročitati, koji nije ono što kazalo kaže, ili se ne da
-// ugraditi, ne ugrađuje se i ostaje zapisan u dnevniku. Isto kad se ne da
-// pročitati arhiva s kojom se uspoređuje: bez usporedbe nema ugradnje.
+// Paket koji se ne da pročitati, koji nije ono što kazalo kaže, koji je
+// izdalo drugo računalo nego ono koje ga je upisalo u kazalo, ili se ne da
+// ugraditi, ne ugrađuje se i ostaje zapisan u dnevniku.
 func TestPaketKojiSeNeDaUgraditi(t *testing.T) {
 	for ime, pripremi := range map[string]func(ured, laptop *cvorArhive){
 		"pokvaren paket": func(_, laptop *cvorArhive) {
@@ -577,11 +579,8 @@ func TestPaketKojiSeNeDaUgraditi(t *testing.T) {
 		"ugradnja ne uspije": func(_, laptop *cvorArhive) {
 			laptop.r.ugradi = func(*arhiva.Sadrzaj) error { return errors.New("disk je pun") }
 		},
-		"arhiva se ne da pročitati": func(_, laptop *cvorArhive) {
-			laptop.r.arhivaPut = filepath.Join(t.TempDir(), "vodostaji.db")
-			if err := os.WriteFile(laptop.r.arhivaPut, []byte("ovo nije baza"), 0o600); err != nil {
-				t.Fatal(err)
-			}
+		"upisalo ga je drugo računalo": func(ured, laptop *cvorArhive) {
+			laptop.kazaloOd("kucni", ured.zadnjeKazalo("vodograd"))
 		},
 	} {
 		t.Run(ime, func(t *testing.T) {
@@ -604,6 +603,62 @@ func TestPaketKojiSeNeDaUgraditi(t *testing.T) {
 				t.Errorf("stanje: %+v", st)
 			}
 		})
+	}
+}
+
+// Letva koju je laptop sagradio sam ima niz koji drugo računalo ne zna. Paket
+// bez tog niza ne ugrađuje se, a poruka kaže da niz postoji samo ovdje, a ne
+// da izdavatelj treba dopuniti datoteke.
+func TestPaketBezNizaLetveSagradeneOvdje(t *testing.T) {
+	ctx := context.Background()
+	dnevnik := zapisDnevnika(t)
+	ured, laptop := noviCvorArhive(t, "ured"), noviCvorArhive(t, "laptop")
+	laptop.gradi("vodograd", sati(9))
+	laptop.dodajNiz("vodograd", "hv-uzivo", sati(9))
+	ured.gradi("vodograd", sati(25))
+	ured.izdajIObjavi()
+	ured.prenesi(laptop, true)
+
+	laptop.r.primi(ctx)
+	if n := laptop.ocitanja("vodograd"); n != 20 {
+		t.Errorf("laptop je ugradio paket bez svog niza: %d očitanja", n)
+	}
+	st := laptop.r.stanje(ctx)
+	if len(st.Zapele) != 1 || !st.Zapele[0].ovdje || !slices.Equal(st.Zapele[0].nizovi, []string{"hv-uzivo (vodostaj)"}) {
+		t.Errorf("stanje: %+v", st)
+	}
+	if !strings.Contains(dnevnik.String(), "Taj niz postoji samo na ovom računalu") ||
+		strings.Contains(dnevnik.String(), "treba dopuniti") {
+		t.Errorf("dnevnik: %s", dnevnik)
+	}
+}
+
+// Kad se arhiva s kojom se paket uspoređuje ne da pročitati, paket se ne
+// ugrađuje, ali ni ne odbija: čeka idući krug i ugradi se kad se arhiva opet
+// da pročitati.
+func TestPaketCekaArhivuKojaSeNeDaProcitati(t *testing.T) {
+	ctx := context.Background()
+	dnevnik := zapisDnevnika(t)
+	ured, laptop := noviCvorArhive(t, "ured"), noviCvorArhive(t, "laptop")
+	ured.gradi("vodograd", sati(9))
+	ured.izdajIObjavi()
+	ured.prenesi(laptop, true)
+	laptop.r.arhivaPut = filepath.Join(t.TempDir(), "vodostaji.db")
+	if err := os.WriteFile(laptop.r.arhivaPut, []byte("ovo nije baza"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	laptop.r.primi(ctx)
+	if !strings.Contains(dnevnik.String(), "čeka idući krug, jer se arhiva ne da pročitati") {
+		t.Errorf("dnevnik: %s", dnevnik)
+	}
+	if st := laptop.r.stanje(ctx); st.Odbijeno != 0 || st.Ceka != 1 || len(st.Zapele) != 0 {
+		t.Errorf("stanje: %+v", st)
+	}
+	laptop.r.arhivaPut = laptop.put
+	laptop.r.primi(ctx)
+	if n := laptop.ocitanja("vodograd"); n != 10 {
+		t.Errorf("idući krug ugradio je %d očitanja, želim 10", n)
 	}
 }
 
@@ -654,12 +709,28 @@ func TestZapeleRijecima(t *testing.T) {
 	zapele := []zapeliPaket{
 		{letva: "vodograd", racunalo: "kucni", razdoblje: "za 15. 12. 2026."},
 		{objava: true, letva: "tvrdja", racunalo: "ured", razdoblje: "od 14. 12. 2026. do 15. 12. 2026."},
+		{letva: "vodograd", racunalo: "kucni", razdoblje: "za 15. 12. 2026.", nizovi: []string{"hv-uzivo (vodostaj)"}},
+		{letva: "vodograd", racunalo: "kucni", razdoblje: "za 15. 12. 2026.", nizovi: []string{"hv-uzivo (vodostaj)"}, ovdje: true},
+		{letva: "vodograd", racunalo: "kucni", razdoblje: "za 15. 12. 2026.", nizovi: []string{"dhmz (oborina)", "hv-uzivo (vodostaj)"}, ovdje: true},
+		{objava: true, letva: "tvrdja", racunalo: "ured", razdoblje: "za 15. 12. 2026.", nizovi: []string{"geolux-uzivo (vodostaj)"}},
 	}
 	r := c.r.zapeleRijecima(ctx, zapele, cvorovi)
 	ocekivano := []string{
 		"Odbijeno: paket letve Vodograd most s računala Kućni server nije ugrađen, jer bi nestala očitanja za 15. 12. 2026. " +
 			"Na računalu Kućni server treba dopuniti izvorne datoteke (javi administratoru). Ovdje ostaju dosadašnja očitanja.",
 		"Nije objavljeno: paket letve tvrdja nema očitanja od 14. 12. 2026. do 15. 12. 2026. koja je objavilo računalo ured. " +
+			"Na ovom računalu treba dopuniti izvorne datoteke (javi administratoru). Na drugim računalima ostaju dosadašnja očitanja.",
+		"Odbijeno: paket letve Vodograd most s računala Kućni server nije ugrađen, jer bi nestala očitanja za 15. 12. 2026. " +
+			"U paketu nema niza hv-uzivo (vodostaj). " +
+			"Na računalu Kućni server treba dopuniti izvorne datoteke (javi administratoru). Ovdje ostaju dosadašnja očitanja.",
+		"Odbijeno: paket letve Vodograd most s računala Kućni server nije ugrađen, jer bi nestala očitanja za 15. 12. 2026. " +
+			"U paketu nema niza hv-uzivo (vodostaj). Taj niz postoji samo na ovom računalu, jer je letva ovdje sagrađena " +
+			"iz vlastitih izvornih datoteka (javi administratoru). Ovdje ostaju dosadašnja očitanja.",
+		"Odbijeno: paket letve Vodograd most s računala Kućni server nije ugrađen, jer bi nestala očitanja za 15. 12. 2026. " +
+			"U paketu nema nizova dhmz (oborina), hv-uzivo (vodostaj). Ti nizovi postoje samo na ovom računalu, jer je letva ovdje sagrađena " +
+			"iz vlastitih izvornih datoteka (javi administratoru). Ovdje ostaju dosadašnja očitanja.",
+		"Nije objavljeno: paket letve tvrdja nema očitanja za 15. 12. 2026. koja je objavilo računalo ured. " +
+			"U paketu nema niza geolux-uzivo (vodostaj). " +
 			"Na ovom računalu treba dopuniti izvorne datoteke (javi administratoru). Na drugim računalima ostaju dosadašnja očitanja.",
 	}
 	if !slices.Equal(r, ocekivano) {
