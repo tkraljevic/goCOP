@@ -2,7 +2,9 @@ package peers
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -55,13 +57,13 @@ func TestNovoCekanjeNakonPrekida(t *testing.T) {
 // dok novo čekanje ne počne.
 func TestPozivPrekinutogCekanjaDobijeOdbijanje(t *testing.T) {
 	a, b := rubniCvor(t, "cop-osijek"), rubniCvor(t, "cop-vukovar")
-	port := slobodanPort(t)
+	port, prihvati := slusalicaUparivanja(t, a)
 	prvo, pusti := make(chan struct{}, 1), make(chan struct{})
 	prvo <- struct{}{}
 	a.slusaj = func(ctx context.Context) (*razmjena.PairResult, error) {
 		select {
 		case <-prvo:
-			res, err := razmjena.Listen(context.Background(), a.node.key, a.identity(), port)
+			res, err := prihvati(context.Background())
 			<-pusti // poziv je stigao, a čekanje se u međuvremenu prekida i počinje novo
 			return res, err
 		default:
@@ -101,5 +103,52 @@ func TestPozivPrekinutogCekanjaDobijeOdbijanje(t *testing.T) {
 	}
 	if st := a.PairStatus(); !st.Waiting || st.Pending {
 		t.Errorf("novo čekanje: %+v", st)
+	}
+}
+
+// slusalicaUparivanja otvori slušalicu na loopbacku koju test drži do
+// kraja i vrati njezin port i čekanje uparivanja na njoj, kao
+// razmjena.Listen: veza bez rukovanja (cekajPort) se preskoči. Port koji
+// bi test zatvorio da ga Listen poslije otvori zna u međuvremenu uzeti
+// drugi proces. Veze čekaju u redu, pa se ne gubi ni ona koja stigne dok
+// se prethodna još obrađuje.
+func slusalicaUparivanja(t *testing.T, s *Service) (int, func(context.Context) (*razmjena.PairResult, error)) {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	kraj := make(chan struct{})
+	t.Cleanup(func() {
+		close(kraj)
+		ln.Close()
+	})
+	veze := make(chan net.Conn)
+	go func() {
+		for {
+			v, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			select {
+			case veze <- v:
+			case <-kraj:
+				v.Close()
+				return
+			}
+		}
+	}()
+	return ln.Addr().(*net.TCPAddr).Port, func(ctx context.Context) (*razmjena.PairResult, error) {
+		for {
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case v := <-veze:
+				res, err := razmjena.AcceptOn(v, s.node.key, s.identity())
+				if !errors.Is(err, razmjena.ErrNotAPeer) {
+					return res, err
+				}
+			}
+		}
 	}
 }
