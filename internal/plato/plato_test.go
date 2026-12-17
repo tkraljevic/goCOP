@@ -85,6 +85,63 @@ func TestZaglavljenSPotvrdomSusjeda(t *testing.T) {
 	}
 }
 
+// Odluke (17. 12. 2026.): uređaj stoji dulje od dana i pol, a susjed je na
+// početku imao val od šest sati i zatim miruje. Kroz cijelo vrijeme kvara
+// val se izgubi među mirnim satima (bez kliznog prozora potvrde nema s 40
+// sati), a u prozoru duljine Trajanje vidi se. Kvar mora biti potvrđen
+// koliko god dugo uređaj stoji.
+func TestPotvrdaSusjedaNeSlabiSDuljinomKvara(t *testing.T) {
+	s := svojstva()
+	s.Trajanje = 26 * time.Hour
+	s.Susjedi = []Susjed{{Letva: "gornji-brod", Prag: 30}}
+	for _, sati := range []int{39, 40} {
+		letva := niz(0, spoji([]float64{70, 72, 74, 76}, isto(80, sati+1))...)
+		susjed := niz(4, spoji([]float64{190, 188, 205, 228, 232, 226}, isto(200, sati-5))...)
+		k := Prepoznaj(letva, s, map[string][]Tocka{"gornji-brod": susjed})
+		if len(k) != 1 || k[0].Sati() != float64(sati) || k[0].Susjed == nil || !k[0].BezPrognoze() {
+			t.Fatalf("%d h: kvar %+v", sati, k)
+		}
+		if k[0].Susjed.Letva != "gornji-brod" || k[0].Susjed.Cm <= 30 {
+			t.Errorf("%d h: pomak susjeda %+v", sati, k[0].Susjed)
+		}
+	}
+}
+
+// Susjed koji cijelo vrijeme miruje ne potvrđuje kvar ni u jednom prozoru.
+// Uređaj koji samo stoji tada nije kvar; ako se u vrijednost ušlo skokom,
+// kvar jest, ali ga prognoza ne izbacuje (vrijednost ostaje, uz napomenu).
+// Ni susjed s vlastitim kvarom u tom vremenu ne potvrđuje, iako je val
+// imao prije njega.
+func TestMiranSusjedNePotvrdjujeNiUProzoru(t *testing.T) {
+	s := svojstva()
+	s.Trajanje = 26 * time.Hour
+	s.Susjedi = []Susjed{{Letva: "gornji-brod", Prag: 30}}
+	miran := map[string][]Tocka{"gornji-brod": niz(4, od(200, 0.1, 41)...)}
+	stoji := niz(0, spoji([]float64{70, 72, 74, 76}, isto(80, 41))...)
+	if k := Prepoznaj(stoji, s, miran); len(k) != 0 {
+		t.Errorf("bez skoka: %+v", k)
+	}
+	skokom := niz(0, spoji([]float64{20, 20, 20, 20}, isto(80, 41))...)
+	k := Prepoznaj(skokom, s, miran)
+	if len(k) != 1 || !k[0].Skokom || k[0].Susjed != nil || k[0].BezPrognoze() {
+		t.Errorf("skokom: %+v", k)
+	}
+	uKvaru := niz(4, spoji([]float64{190, 188, 205, 228, 232, 226}, isto(200, 35))...)
+	uKvaru[30].Cm = math.NaN()
+	if k := Prepoznaj(stoji, s, map[string][]Tocka{"gornji-brod": uKvaru}); len(k) != 0 {
+		t.Errorf("susjed u vlastitom kvaru: %+v", k)
+	}
+}
+
+// Kvar kraći od prozora mjeri se kroz cijelo vrijeme, kao prije.
+func TestNajveciPomakKraciOdProzora(t *testing.T) {
+	n := niz(0, 10, 20, 30, 40, 50, 60)
+	p, ima := najveciPomak(n, nil, sat(0), sat(5), 10*time.Hour)
+	if q, imaQ := PomakU(n, nil, sat(0), sat(5)); !ima || !imaQ || p != q {
+		t.Errorf("kraći od prozora: %v %v, cijelo %v %v", p, ima, q, imaQ)
+	}
+}
+
 // Mirna mala voda: letva stoji dan i pol, a susjed se pomiče nekoliko cm.
 // Bez skoka, unutar raspona i bez pomaka susjeda nema uzbune; ni kad je
 // niz kraći od najduljeg normalnog trajanja, a susjed se pomaknuo.
