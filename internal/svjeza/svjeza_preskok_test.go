@@ -135,3 +135,11 @@ func TestPreskoceneUkratko(t *testing.T) {
 		t.Errorf("jedna letva: %q", got)
 	}
 }
+
+// Letve i točke bez mape broje se odvojeno, uz prve tri šifre i broj ostalih.
+func TestBezMapeUkratko(t *testing.T) {
+	iz := Ishod{BezMape: []string{"a", "b", "c", "k-1", "k-2"}, BezMapeTocaka: 2}
+	if got, want := iz.BezMapeUkratko(), "3 letvi i 2 točaka sa živim podacima nema mapu u stablu, pa se ne ulažu: a, b, c, i još 2"; got != want {
+		t.Errorf("%q, želim %q", got, want)
+	}
+}
