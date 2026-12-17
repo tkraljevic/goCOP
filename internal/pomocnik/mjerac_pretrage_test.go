@@ -421,9 +421,9 @@ func tablicaMjeraca(mjere map[string]*brojkeMjeraca) string {
 
 // Mali skup u repozitoriju: izmišljeni propisi, letve, objekti i dionice
 // i prava Pomoć. Tablica je zaključana, pa promjena pretrage koja je mijenja
-// mora promijeniti i ovaj test, uz objašnjenje u PR-u. Krivo područje imaju
-// m-19 (prvi je drugi propis, pravi je treći), m-22 (prvi je letva drugog BP-a,
-// prava druga) i m-23 (prvi je odlomak iz poglavlja Prognoze, pravi iz
+// mora promijeniti i ovaj test, uz objašnjenje u PR-u. m-19 („obrane”) je
+// prvi jer riječ stoji u nazivu Plana obrane. Krivo područje imaju m-22 (prvi
+// je letva drugog BP-a, prava druga) i m-23 (prvi je odlomak iz poglavlja Prognoze, pravi iz
 // Naslovne je treći); m-20 (pitanje bez područja) i m-21 (pravi prvi, iz drugog
 // propisa nego prvi očekivani) nisu krivo područje. m-24 („voda”) čuva da
 // kratka riječ ne dovuče vodostaje i vodotoke ispred pravog odlomka.
@@ -442,12 +442,12 @@ func TestMjeracPretrage(t *testing.T) {
 	want := "| pretraga | pitanja | prvi | u prvih 5 | MRR | krivo područje | bez pogotka | ne mogu pročitati | nesigurno |\n" +
 		"|---|---|---|---|---|---|---|---|---|\n" +
 		"| search_knowledge | 6 | 5 | 6 | 0,89 | 1 | 0 | 0 | 0 |\n" +
-		"| search_regulations | 5 | 3 | 4 | 0,67 | 1 | 1 | 0 | 1 |\n" +
+		"| search_regulations | 5 | 4 | 4 | 0,80 | 0 | 1 | 0 | 1 |\n" +
 		"| get_regulation_part | 3 | 2 | 2 | 0,67 | 0 | 0 | 1 | 0 |\n" +
 		"| list_stations | 4 | 2 | 4 | 0,75 | 1 | 0 | 0 | 0 |\n" +
 		"| list_structures | 3 | 1 | 2 | 0,50 | 0 | 1 | 0 | 0 |\n" +
 		"| list_sections | 2 | 2 | 2 | 1,00 | 0 | 0 | 0 | 0 |\n" +
-		"| ukupno | 23 | 15 | 20 | 0,75 | 3 | 2 | 1 | 1 |\n"
+		"| ukupno | 23 | 16 | 20 | 0,78 | 2 | 2 | 1 | 1 |\n"
 	if tablica != want {
 		t.Errorf("tablica mjerača:\n%s\nželim:\n%s", tablica, want)
 	}
