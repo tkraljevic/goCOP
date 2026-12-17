@@ -40,10 +40,30 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: ${{ env.GO_VERSION }}
-      - run: make quality-tools quality-test
       - name: Identitet alata
         id: quality-env
-        run: echo "go=$(go env GOVERSION)" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "go=$(go env GOVERSION)" >> "$GITHUB_OUTPUT"
+          echo "lint=$(awk '/^GOLANGCI_VERSION/ {print $3}' Makefile)" >> "$GITHUB_OUTPUT"
+          # predmemorija analize golangci-linta (vidi korake Lint niže)
+          echo "GOLANGCI_LINT_CACHE=$RUNNER_TEMP/golangci-cache" >> "$GITHUB_ENV"
+      # Prevedeni golangci-lint iste verzije i istog Go-a čuva se između
+      # pokretanja, pa make quality-tools ne prevodi ga svaki put (oko 50 s).
+      - name: Lint (prevedeni alat)
+        uses: actions/cache@v4
+        with:
+          path: bin/quality/golangci-lint
+          key: golangci-lint-${{ runner.os }}-${{ runner.arch }}-${{ steps.quality-env.outputs.go }}-${{ steps.quality-env.outputs.lint }}
+      # Predmemorija analize lintera: ishod za nepromijenjene pakete uzima iz
+      # nje, a nalazi su isti. Sprema je samo master (korak na kraju posla),
+      # da PR-ovi ne pune predmemoriju repozitorija.
+      - name: Lint (predmemorija analize)
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/golangci-cache
+          key: golangci-cache-${{ runner.os }}-${{ runner.arch }}-${{ steps.quality-env.outputs.go }}-${{ steps.quality-env.outputs.lint }}-${{ github.sha }}
+          restore-keys: golangci-cache-${{ runner.os }}-${{ runner.arch }}-${{ steps.quality-env.outputs.go }}-${{ steps.quality-env.outputs.lint }}-
+      - run: make quality-tools quality-test
       # Prvi prolaz ponovno mjeri ISTI prihvaćeni commit na platformi CI-a.
       # Ne uspoređujemo Linux s macOS baselineom niti novi kod sa samim sobom.
       # Izmjereni baseline sprema se odmah nakon mjerenja (korak niže), a ne
@@ -76,6 +96,12 @@ jobs:
           key: ${{ steps.quality-base.outputs.cache-primary-key }}
       - name: Code Health & Quality Gate
         run: make quality QUALITY_BASELINE="$RUNNER_TEMP/gocop-quality-baseline.json" QUALITY_TESTOVI=coverage
+      - name: Lint (spremi predmemoriju analize)
+        if: always() && github.event_name != 'pull_request'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/golangci-cache
+          key: golangci-cache-${{ runner.os }}-${{ runner.arch }}-${{ steps.quality-env.outputs.go }}-${{ steps.quality-env.outputs.lint }}-${{ github.sha }}
       - name: Izvještaji (i kada provjera padne)
         if: always()
         uses: actions/upload-artifact@v4

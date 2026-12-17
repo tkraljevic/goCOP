@@ -167,6 +167,9 @@ func TestPricekajCekaPosao(t *testing.T) {
 // Posao pokrenut iz web zahtjeva se u snimci potrošnje vidi pod svojim
 // nazivom, ne kao web zahtjev, i trajanje mu se bilježi.
 func TestPosaoImaSvojuOznakuPotrosnje(t *testing.T) {
+	// potrošnja poslova zajednička je cijelom procesu, pa se broji razlika
+	// (go test -count=3 isti posao pokrene više puta)
+	prije, _ := potrosnja.Posao("Proba oznake posla")
 	r := NoviRegistar()
 	stani := make(chan struct{})
 	var p *Posao
@@ -194,7 +197,7 @@ func TestPosaoImaSvojuOznakuPotrosnje(t *testing.T) {
 	close(stani)
 	cekajKraj(t, p)
 	r.Pricekaj()
-	if s, ok := potrosnja.Posao("Proba oznake posla"); !ok || s.Pokretanja != 1 || s.RadiSada != 0 {
+	if s, ok := potrosnja.Posao("Proba oznake posla"); !ok || s.Pokretanja != prije.Pokretanja+1 || s.RadiSada != 0 {
 		t.Fatalf("trajanje posla nije zabilježeno: %+v", s)
 	}
 }
