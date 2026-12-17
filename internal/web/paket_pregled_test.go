@@ -24,7 +24,7 @@ func probniPaket() PaketData {
 	}
 }
 
-// Ugradnja briše sve što je o letvi bilo, pa se prije potvrde mora vidjeti što
+// Ugradnja briše nizove koje paket nosi, pa se prije potvrde mora vidjeti što
 // odlazi. Tiho zamijenjena povijest je gubitak koji nitko ne primijeti dok ne
 // zatreba stara brojka.
 func TestPregledPaketaKazeStoOdlazi(t *testing.T) {
@@ -36,7 +36,8 @@ func TestPregledPaketaKazeStoOdlazi(t *testing.T) {
 	for _, want := range []string{
 		"933.686",         // što paket nosi
 		"921.004",         // što odlazi
-		"Sve to se briše", // bez uljepšavanja
+		"briše i zamjenjuje", // bez uljepšavanja
+		"Nizovi kojih u paketu nema ostaju",
 		"Ugradi historijat",
 		"Odustani",
 		"abc123", // ključ pripreme putuje u potvrdu
@@ -52,7 +53,7 @@ func TestPregledPaketaKazeStoOdlazi(t *testing.T) {
 	// prazna arhiva: nema što izgubiti, i to se kaže
 	pd.Zateceno = nil
 	prazna := iscrtaj(t, "paket_pregled.html", pd)
-	if strings.Contains(prazna, "Sve to se briše") {
+	if strings.Contains(prazna, "briše i zamjenjuje") {
 		t.Error("prijeti brisanjem ondje gdje ništa ne postoji")
 	}
 	if !strings.Contains(prazna, "ne odlazi nijedan zapis") {

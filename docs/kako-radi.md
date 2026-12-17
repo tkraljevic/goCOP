@@ -343,6 +343,9 @@ Paket dohvaća računalo koje arhivu prati, od bilo kojeg računala koje ga
 ima, i ugradi ga tek kad ga provjeri. Novija inačica paketa smije
 promijeniti i stare godine, jer službeni podaci stižu ovjereni i godinu do
 dvije kasnije. Nenamjerni povratak na stariju inačicu primatelj odbija.
+Ugradnja zamjenjuje samo nizove koje paket nosi. Niz koji primatelj ima, a
+paket ga ne nosi, ostaje, osim kad ga je administrator namjerno maknuo na
+računalu koje je paket izdalo ili od kojeg ga je to računalo primilo.
 
 Računalo koje preuzima izvore svaki dan poslije ponoći uloži završene dane
 u arhivu. Ostalim računalima paketi idu najviše jednom tjedno, a odmah kod

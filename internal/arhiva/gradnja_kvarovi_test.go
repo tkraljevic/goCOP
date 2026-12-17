@@ -607,7 +607,7 @@ func TestDopunaShemeKojaNeUspije(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := db.Exec(`CREATE TABLE nizovi (id INTEGER PRIMARY KEY, letva TEXT, izvor TEXT);` +
-		shemaIzvora + shemaPrimljenih); err != nil {
+		shemaIzvora + shemaPrimljenih + shemaMaknutih); err != nil {
 		t.Fatal(err)
 	}
 	db.Close()

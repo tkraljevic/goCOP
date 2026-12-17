@@ -73,7 +73,27 @@ func Primljeno(db Izvrsitelj, letva string) (*PrimljenoIzdanje, error) {
 // na stariji program redak nosi nastanak nekog prijašnjeg paketa. Bez
 // valjanog nastanka gleda se trenutak primanja s razmakom za razliku satova.
 // Izvedeni nizovi (spoj, ispravljeni) se ne gledaju.
+//
+// Ugradnja čuva skupine koje paket ne nosi, pa letva može imati i skupine
+// koje je ovo računalo samo sagradilo, a nikad primilo. One ne čine letvu
+// sagrađenom ovdje: gleda se samo skupina u kojoj je bar jedan niz stigao
+// paketom. Svaki niz zna kad je stigao (stupac primljen), pa se gleda je li
+// ga gradnja otad dirala. Letva koju je zadnji ugradio stariji program nema
+// nijedan takav niz i ide po evidenciji primljenih izdanja.
 func SagradenoNakonPrimanja(db Izvrsitelj, letva string) (bool, error) {
+	nizovi, err := primljeniNizovi(db, letva)
+	if err != nil {
+		return false, err
+	}
+	if primljena, ovdje := uPrimljenimSkupinama(nizovi); primljena {
+		return ovdje, nil
+	}
+	return sagradenoPoEvidenciji(db, letva)
+}
+
+// sagradenoPoEvidenciji gleda gradnju nakon primanja po evidenciji
+// primljenih izdanja, za letvu bez ijednog niza s trenutkom primanja.
+func sagradenoPoEvidenciji(db Izvrsitelj, letva string) (bool, error) {
 	nastanak, err := imaNastanak(db)
 	if err != nil {
 		return false, err
@@ -100,10 +120,14 @@ func imaNastanak(db Izvrsitelj) (bool, error) {
 	return n == 2, err
 }
 
-// razmakSatova je koliko sat izdavatelja smije biti ispred sata primatelja
+// razmakSata je koliko sat izdavatelja smije biti ispred sata primatelja
 // kad evidencija nema nastanak paketa; gradnja dolazi satima ili danima
-// nakon primanja, pa razmak ne skriva pravu gradnju
-const razmakSatova = "+10 minutes"
+// nakon primanja, pa razmak ne skriva pravu gradnju. Isti razmak vrijedi
+// između micanja niza i nastanka paketa (primljenPrije).
+const razmakSata = 10 * time.Minute
+
+// razmakSatova je razmakSata u obliku za SQLite
+var razmakSatova = fmt.Sprintf("+%d minutes", int(razmakSata/time.Minute))
 
 // Unatrag je odbijanje paketa koji nije noviji od onoga što čvor već ima.
 type Unatrag struct {

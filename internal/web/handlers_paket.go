@@ -166,8 +166,8 @@ func drugaLetva(uPaketu, letva string) bool {
 }
 
 // PregledPaketa prima datoteku, provjerava je i pokazuje što bi se promijenilo.
-// Ništa se ne upisuje dok korisnik ne potvrdi — arhiva se zamjenjuje u
-// cijelosti, pa mora vidjeti što odlazi.
+// Ništa se ne upisuje dok korisnik ne potvrdi — paket zamjenjuje nizove koje
+// nosi, pa mora vidjeti što odlazi.
 func (h *StationsHandler) PregledPaketa(w http.ResponseWriter, r *http.Request) {
 	data, ok := h.podaciLetve(w, r)
 	if !ok {

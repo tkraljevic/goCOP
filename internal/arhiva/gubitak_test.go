@@ -286,9 +286,13 @@ func TestSagradenoNakonPrimanjaUzRazliciteSatove(t *testing.T) {
 		}
 	}
 	provjeri(false, "netaknuta letva, sat izdavatelja sat vremena ispred")
-	// stariji program je poslije ugradio drugi paket, a stupce nastanka nije
-	// dirao: zapisani nastanak ne pripada tom paketu, pa se gleda trenutak
-	// primanja, koji je ovdje nakon nastanka
+	// stariji program je poslije ugradio drugi paket: nizove je upisao bez
+	// trenutka primanja, a stupce nastanka nije dirao. Zapisani nastanak ne
+	// pripada tom paketu, pa se gleda trenutak primanja, koji je ovdje nakon
+	// nastanka.
+	if _, err := db.Exec(`UPDATE nizovi SET primljen = ''`); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := db.Exec(`UPDATE primljena_izdanja SET otisak = 'drugi', nastalo = '2026-01-01T00:00:00Z', primljeno = ?`,
 		time.Now().UTC().Add(2*time.Hour).Format(time.RFC3339)); err != nil {
 		t.Fatal(err)
