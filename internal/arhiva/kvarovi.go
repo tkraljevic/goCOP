@@ -363,7 +363,7 @@ func makniOdvojeneNizove(db *sql.DB, cijeli []NizUKvaru, iz *Izvjestaj, zapisi i
 			if err != nil {
 				return err
 			}
-			if n, _ := res.RowsAffected(); n > 0 {
+			if n, _ := res.RowsAffected(); n > 0 { // SQLite broj obrisanih redaka uvijek zna
 				maknuti = append(maknuti, c)
 			}
 		}
