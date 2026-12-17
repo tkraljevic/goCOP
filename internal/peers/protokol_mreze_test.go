@@ -404,6 +404,7 @@ func TestSimulacijaNeRazmjenjujeKrozTunel(t *testing.T) {
 		p.s.slusalica = ln
 		ctx, otkazi := context.WithCancel(ctxRub)
 		t.Cleanup(otkazi)
+		t.Cleanup(pratiPoslove(p.s))
 		go func() {
 			_ = p.s.Serve(ctx) // staje kad test završi; vrata koja se ne otvore test vidi kao neuspjelu razmjenu
 		}()

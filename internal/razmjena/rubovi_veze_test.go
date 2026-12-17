@@ -27,6 +27,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -307,33 +308,49 @@ func TestCekanjeUparivanjaKojeNePocneIliSePrekine(t *testing.T) {
 // prekine čekanje greškom. Potvrda na već završenom uparivanju ne prolazi.
 func TestCekanjeUparivanjaPreskaceOnoStoNijeCvor(t *testing.T) {
 	a, b := newKey(t), newKey(t)
-	port := freePort(t)
-	adresa := fmt.Sprintf("127.0.0.1:%d", port)
 	ctx, otkazi := context.WithTimeout(context.Background(), 20*time.Second)
 	defer otkazi()
 	type ishod struct {
 		res *PairResult
 		err error
 	}
-	cekaj := func() chan ishod {
-		ch := make(chan ishod, 1)
-		go func() {
-			res, err := Listen(ctx, a, Identity{Protocol: "testproto", DeviceID: "A"}, port)
-			ch <- ishod{res, err}
-		}()
-		// prva veza koja prođe samo provjerava port i odmah se zatvori
-		for i := 0; i < 200; i++ {
-			if c, err := net.Dial("tcp", adresa); err == nil {
-				c.Close()
-				return ch
+	// cekaj pokrene čekanje uparivanja na novom portu i vrati njegovu
+	// adresu. freePort zna da je port slobodan samo na 127.0.0.1, a Listen
+	// ga zauzme na svim adresama tek kasnije, pa zna dobiti „address
+	// already in use”; tada se uzme drugi port.
+	cekaj := func() (chan ishod, string) {
+	pokusaj:
+		for range 5 {
+			port := freePort(t)
+			adresa := fmt.Sprintf("127.0.0.1:%d", port)
+			ch := make(chan ishod, 1)
+			go func() {
+				res, err := Listen(ctx, a, Identity{Protocol: "testproto", DeviceID: "A"}, port)
+				ch <- ishod{res, err}
+			}()
+			// prva veza koja prođe samo provjerava port i odmah se zatvori
+			for range 200 {
+				select {
+				case r := <-ch:
+					if errors.Is(r.err, syscall.EADDRINUSE) {
+						continue pokusaj
+					}
+					t.Fatalf("čekanje uparivanja stalo je prije prve veze: %+v", r)
+				default:
+				}
+				if c, err := net.Dial("tcp", adresa); err == nil {
+					c.Close()
+					return ch, adresa
+				}
+				time.Sleep(20 * time.Millisecond)
 			}
-			time.Sleep(20 * time.Millisecond)
+			t.Fatal("čekanje uparivanja ne prima veze")
 		}
-		t.Fatal("čekanje uparivanja ne prima veze")
-		return nil
+		t.Fatal("pet slobodnih portova zaredom bilo je zauzeto")
+		return nil, ""
 	}
 
-	ch := cekaj()
+	ch, adresa := cekaj()
 	pozvao, err := Dial(ctx, b, Identity{Protocol: "testproto", DeviceID: "B"}, adresa)
 	if err != nil {
 		t.Fatalf("nazivanje nakon provjere porta: %v", err)
@@ -354,7 +371,7 @@ func TestCekanjeUparivanjaPreskaceOnoStoNijeCvor(t *testing.T) {
 		t.Error("druga potvrda na zatvorenoj vezi je prošla")
 	}
 
-	ch = cekaj()
+	ch, adresa = cekaj()
 	c, err := tls.Dial("tcp", adresa, &tls.Config{Certificates: []tls.Certificate{ecCertifikat(t)}, InsecureSkipVerify: true, MinVersion: tls.VersionTLS13})
 	if err != nil {
 		t.Fatal(err)
