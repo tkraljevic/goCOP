@@ -952,7 +952,7 @@ func (h *UvozHandler) UpisiUvoz(w http.ResponseWriter, r *http.Request) {
 					fmt.Fprintf(p, "\nizdanje se nije dalo provjeriti: %v\n", err)
 				}
 			}
-			p.Zavrsi(fmt.Sprintf("Zapisano u %s; %s je ponovno izgrađena.", put, u.Letva), ishod)
+			p.Zavrsi(fmt.Sprintf("Zapisano u %s; %s je ponovno izgrađena.", put, u.Letva)+cijeliUKvarRijecima(izvj.CijeliUKvar), ishod)
 			return nil
 		})
 	d.PosaoID, d.PosaoNaziv = p.ID, p.Naziv

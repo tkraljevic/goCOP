@@ -68,11 +68,22 @@ func (h *UvozHandler) posaoGradnje(letva string) func(p *poslovi.Posao) error {
 				fmt.Fprintf(p, "\nizdanje se nije dalo provjeriti: %v\n", err)
 			}
 		}
-		sazetak := fmt.Sprintf("%s je ponovno izgrađena.", letva)
+		sazetak := fmt.Sprintf("%s je ponovno izgrađena.", letva) + cijeliUKvarRijecima(izvj.CijeliUKvar)
 		if izvj.Nizova == 0 {
 			sazetak = fmt.Sprintf("Letva %s nema nijedan niz u stablu arhive; provjeri šifru.", letva)
 		}
 		p.Zavrsi(sazetak, ishod)
 		return nil
 	}
+}
+
+// cijeliUKvarRijecima je rečenica za svaki niz koji je gradnja cijeli
+// premjestila u kvarove, jer mu popis kvarova odvaja sve retke.
+func cijeliUKvarRijecima(nizovi []arhiva.NizUKvaru) string {
+	var b strings.Builder
+	for _, n := range nizovi {
+		fmt.Fprintf(&b, " Na letvi %s popis kvarova odvaja sve retke niza %s · %s, pa je cijeli niz (%d zapisa) premješten među kvarove.",
+			n.Letva, n.Izvor, n.Velicina, n.Zapisa)
+	}
+	return b.String()
 }

@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"gocop/internal/arhiva"
 	"gocop/internal/hidroview"
 	"gocop/internal/models"
 	"gocop/internal/poslovi"
@@ -276,6 +277,7 @@ func (h *UvozHandler) UpisiIzvor(w http.ResponseWriter, r *http.Request) {
 // ne vidi.
 func (h *UvozHandler) izgradiLetve(p *poslovi.Posao, letve []string, izvor string) error {
 	ishod := &ishodUvoza{}
+	var uKvaru []arhiva.NizUKvaru
 	for i, l := range letve {
 		p.Korak("gradim letvu "+l, i, len(letve))
 		izvj, err := h.izgradi(l, p)
@@ -284,6 +286,7 @@ func (h *UvozHandler) izgradiLetve(p *poslovi.Posao, letve []string, izvor strin
 		}
 		ishod.Letva = l
 		ishod.Sirotani = append(ishod.Sirotani, izvj.Sirotani...)
+		uKvaru = append(uKvaru, izvj.CijeliUKvar...)
 	}
 	if izvor != "" && !h.izvorUlaziUSpoj(izvor) {
 		ishod.Cekaizvor = izvor
@@ -294,7 +297,7 @@ func (h *UvozHandler) izgradiLetve(p *poslovi.Posao, letve []string, izvor strin
 			ishod.Izdanja = &iz
 		}
 	}
-	p.Zavrsi(fmt.Sprintf("Upisano i ponovno izgrađeno: %s.", strings.Join(letve, ", ")), ishod)
+	p.Zavrsi(fmt.Sprintf("Upisano i ponovno izgrađeno: %s.", strings.Join(letve, ", "))+cijeliUKvarRijecima(uKvaru), ishod)
 	return nil
 }
 

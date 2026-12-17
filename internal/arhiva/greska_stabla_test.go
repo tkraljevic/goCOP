@@ -36,7 +36,6 @@ func TestGreskaStablaKadDatotekaNeValja(t *testing.T) {
 		ime, tekst string
 		slozi      func(*testing.T) (string, string)
 	}{
-		{"popis odvaja sve retke", "odvaja sve retke", sPopisom("aljmas;letva-dhmz;vodostaj;2025-01-01;2025-12-31;;;\n")},
 		{"nečitljiv popis kvarova", "popis kvarova, redak 2", sPopisom("aljmas;letva-dhmz;vodostaj;;;;;\n")},
 		{"prazna datoteka", "nijedan čitljiv redak", sDatotekom("")},
 		{"nečitljivo vrijeme", "vrijeme", sDatotekom("jučer;80\n")},

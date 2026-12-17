@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"database/sql"
 	"encoding/csv"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -303,16 +304,17 @@ func redGradnje(nizovi map[string]*niz) []string {
 }
 
 // gradiNiz čita jedan niz, predaje kvarove njegovu nizu -kvar i upisuje ga.
-// Vraća koliko je zapisa upisano.
-func gradiNiz(db *sql.DB, nizovi map[string]*niz, k string, kv []pravilo, promjene []promjena, zapisi io.Writer) (int, error) {
+// Vraća koliko je zapisa upisano. Niz kojemu popis kvarova odvaja sve retke
+// cijeli ide u -kvar (makniOdvojeniNiz).
+func gradiNiz(db *sql.DB, nizovi map[string]*niz, k string, kv []pravilo, promjene []promjena, iz *Izvjestaj, zapisi io.Writer) (int, error) {
 	n := nizovi[k]
 	if jeKvar(n.izvor) && len(n.datoteke) == 0 && len(n.odvojeni) == 0 {
 		return 0, makniPrazanKvar(db, n, zapisi)
 	}
 	n.pravila = kv
 	upisano, od, do, otisak, err := ubaci(db, n, promjene)
-	if err != nil && len(n.losi) > 0 {
-		err = fmt.Errorf("popis kvarova odvaja sve retke niza: %w", err)
+	if errors.Is(err, errNijedanRedak) && len(n.losi) > 0 {
+		return 0, makniOdvojeniNiz(db, nizovi, n, iz, zapisi)
 	}
 	predajKvaru(nizovi, n, zapisi)
 	if err != nil {
@@ -321,6 +323,25 @@ func gradiNiz(db *sql.DB, nizovi map[string]*niz, k string, kv []pravilo, promje
 	_, _ = fmt.Fprintf(zapisi, "%-8s %-16s %-22s %-12s %-10s %8d  %s .. %s  %s\n",
 		n.sliv, n.letva, n.izvor, n.velicina, n.vrsta, upisano, od, do, otisak[:8])
 	return upisano, nil
+}
+
+// makniOdvojeniNiz: popis kvarova odvojio je sve retke niza (Odluke
+// (17. 12. 2026.), Dunaföldvár). Retci idu u njegov niz -kvar, a niz se
+// miče iz arhive; njegova očitanja briše baza sama (ON DELETE CASCADE, uz
+// foreign_keys iz AdresaZaPisanje), a spoj se poslije slaže bez njega.
+// Datoteka u stablu ostaje kakva jest. Prije je gradnja tu stala s
+// greškom, svaki put iznova.
+func makniOdvojeniNiz(db *sql.DB, nizovi map[string]*niz, n *niz, iz *Izvjestaj, zapisi io.Writer) error {
+	odvojeno := len(n.losi)
+	predajKvaru(nizovi, n, zapisi)
+	_, err := db.Exec(`DELETE FROM nizovi WHERE letva=? AND izvor=? AND velicina=? AND vrsta=?`,
+		n.letva, n.izvor, n.velicina, n.vrsta)
+	if err == nil {
+		iz.CijeliUKvar = append(iz.CijeliUKvar, NizUKvaru{Letva: n.letva, Izvor: n.izvor, Velicina: n.velicina, Vrsta: n.vrsta, Zapisa: odvojeno})
+		_, _ = fmt.Fprintf(zapisi, "%-8s %-16s %-22s %-12s %-10s sve odvojeno po popisu kvarova, niz maknut (%d zapisa)\n", // ispis gradnje je samo za čitanje
+			n.sliv, n.letva, n.izvor, n.velicina, n.vrsta, odvojeno)
+	}
+	return err
 }
 
 // predajKvaru seli ono što je čitanje izdvojilo iz niza u njegov niz -kvar.

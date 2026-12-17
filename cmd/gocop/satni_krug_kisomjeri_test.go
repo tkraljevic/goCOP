@@ -45,7 +45,7 @@ func (a *laznaArhiva) IzgradiLetvu(letva string, _ io.Writer) (arhiva.Izvjestaj,
 		return arhiva.Izvjestaj{}, errors.New("u stablu nema datoteka te letve")
 	}
 	if letva == a.trajno {
-		return arhiva.Izvjestaj{}, fmt.Errorf("%s|vituki|protok|satni: popis kvarova odvaja sve retke niza: %w",
+		return arhiva.Izvjestaj{}, fmt.Errorf("%s|vituki|protok|satni: %w",
 			letva, &arhiva.GreskaStabla{Err: errors.New("nijedan čitljiv redak")})
 	}
 	a.izgradjene = append(a.izgradjene, letva)
