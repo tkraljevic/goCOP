@@ -15,8 +15,8 @@ import (
 
 // Letva kojoj se niz u stablu ne da pročitati ne zaustavlja ulaganje:
 // dnevnik jednim retkom kaže koja nije uložena i zašto, letva bez mape
-// javi se svojim retkom, a ostala letva uloži se i ide na gradnju. Brojevi
-// su izmišljeni.
+// javi se svojim retkom, posebno brojena i sa šifrom, a ostala letva uloži
+// se i ide na gradnju. Brojevi su izmišljeni.
 func TestSvjezaArhivaJaviPreskoceneLetve(t *testing.T) {
 	baza, _, _ := cvorZaTest(t, "kucni-server")
 	upisiLetvuIOcitanja(t, baza)
@@ -44,7 +44,8 @@ func TestSvjezaArhivaJaviPreskoceneLetve(t *testing.T) {
 		t.Errorf("ulaže %v, gotovo %v, uložene %v", ulaze, gotovo, ulozene)
 	}
 	zapis := dnevnik.String()
-	for _, zeli := range []string{"1 letvi i točaka nije uloženo zbog greške, pokušat će se sutra: proba (", "nema mapu u stablu"} {
+	for _, zeli := range []string{"1 letvi i točaka nije uloženo zbog greške, pokušat će se sutra: proba (",
+		"1 letvi i 0 točaka sa živim podacima nema mapu u stablu, pa se ne ulažu: bez-mape"} {
 		if !strings.Contains(zapis, zeli) {
 			t.Errorf("dnevnik nema %q:\n%s", zeli, zapis)
 		}
