@@ -49,10 +49,19 @@ type StanjeSliva struct {
 	// koja dolazi odmah iza toga
 	Poslije48    float64
 	ImaPoslije48 bool
+	// Dolazi6 je kiša očekivana u idućih DaniKiseUnaprijed dana: s tolikom
+	// kišom računa porast vode. ImaDolazi6 je laž kad izdanju fali neki od
+	// tih dana, jer tada model porast i ne računa.
+	Dolazi6    float64
+	ImaDolazi6 bool
 	// Zadrzano: kiša je sad ispod praga razine, ali razina se drži jer je
 	// bila iznad u nekom od zadnjih IzdanjaZadrzavanja izdanja
 	Zadrzano bool
 }
+
+// DaniKiseUnaprijed je koliko dana prognozirane kiše model zbraja za porast
+// vode (najdulji od OborinskiDaniUnaprijed)
+var DaniKiseUnaprijed = OborinskiDaniUnaprijed[len(OborinskiDaniUnaprijed)-1]
 
 // IzdanjaZadrzavanja: upaljena razina kiše spušta se tek kad je kiša toliko
 // izdanja (sati) zaredom ispod praga, da upozorenje ne treperi kad se
@@ -246,6 +255,7 @@ func kisaSliva(n DnevniNiz) StanjeSliva {
 		st.Palo72 = math.Round((v0+v1+v2)*10) / 10
 	}
 	st.Poslije48, st.ImaPoslije48 = naDesetinku(n, 3)
+	st.Dolazi6, st.ImaDolazi6 = zbrojUnaprijed(n, DaniKiseUnaprijed)
 	if okf1 {
 		st.Dolazi48 = f1
 		if okf2 {
@@ -254,6 +264,20 @@ func kisaSliva(n DnevniNiz) StanjeSliva {
 		st.Dolazi48 = math.Round(st.Dolazi48*10) / 10
 	}
 	return st
+}
+
+// zbrojUnaprijed je kiša idućih dana dana na desetinku milimetra; nema je
+// kad niz nema svih tih dana
+func zbrojUnaprijed(n DnevniNiz, dana int) (float64, bool) {
+	var zbroj float64
+	for d := int64(1); d <= int64(dana); d++ {
+		v, ok := n[d]
+		if !ok {
+			return 0, false
+		}
+		zbroj += v
+	}
+	return math.Round(zbroj*10) / 10, true
 }
 
 // naDesetinku je kiša dana k niza na desetinku milimetra i ima li je niz

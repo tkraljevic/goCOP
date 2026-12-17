@@ -9,10 +9,11 @@ import (
 // Istoznačnice službe: korijen sa svojom skupinom, a kraći korijen samo
 // cijeli, da „pravilnik” ne postane „ovlast”
 func TestIstoznacnice(t *testing.T) {
-	if g := Istoznacnice("obvez"); !slices.Equal(g, []string{"obvez", "obavez", "duznost", "zadac", "zadat"}) {
+	if g := Istoznacnice("obvez"); !slices.Equal(g, []string{"obvez", "obavez", "duznost",
+		"duzan$", "duzna$", "duzni$", "duzno$", "duzne$", "zadac", "zadat"}) {
 		t.Errorf("obveze: %v", g)
 	}
-	if g := Istoznacnice("obavez"); len(g) != 5 || g[1] != "obvez" {
+	if g := Istoznacnice("obavez"); len(g) != 10 || g[1] != "obvez" {
 		t.Errorf("obaveze: %v", g)
 	}
 	if g := Istoznacnice("ovlastenj"); !slices.Equal(g, []string{"ovlastenj", "pravo$", "prava$", "pravu$", "pravom$", "pravima$"}) {
@@ -28,7 +29,7 @@ func TestIstoznacnice(t *testing.T) {
 	if len(grupe) != 2 || grupe[0][0] != "duznost" || len(grupe[1]) != 1 {
 		t.Fatalf("grupe: %v", grupe)
 	}
-	if svi := SviKorijeni(grupe); len(svi) != 6 || svi[5] != grupe[1][0] {
+	if svi := SviKorijeni(grupe); len(svi) != 11 || svi[10] != grupe[1][0] {
 		t.Errorf("svi korijeni: %v", svi)
 	}
 }
