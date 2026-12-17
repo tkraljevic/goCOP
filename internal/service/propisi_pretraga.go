@@ -278,25 +278,42 @@ func (s *PropisiService) skupiPogotke(ctx context.Context, redci []repository.Re
 	var out []PogociPropisa
 	for _, r := range redci {
 		if len(out) == 0 || out[len(out)-1].id != r.PropisID {
-			p := poID[r.PropisID]
-			out = append(out, PogociPropisa{id: r.PropisID, Adresa: p.Adresa, Naziv: p.Naziv,
-				naKraj: p.IzvanNN != "" && !propisi.ImaSveGrupe(propisi.Svedi(p.Naziv), grupe)})
+			out = append(out, noviPogociPropisa(r.PropisID, poID[r.PropisID], grupe))
 		}
 		g := &out[len(out)-1]
 		pg, err := s.pogodak(ctx, r, grupe, g.Adresa, naslovi)
 		if err != nil {
 			return nil, err
 		}
-		pg.uNaslovu = (r.Vrsta == models.DioClanak || r.Vrsta == models.DioTocka) &&
-			naslovImaSve(g.Naziv+"\n"+r.Naslov, grupe)
+		pg.uNaslovu = naslovDijelaImaSve(r, g.Naziv, grupe)
 		g.uNaslovu = g.uNaslovu || pg.uNaslovu
 		g.Pogoci = append(g.Pogoci, pg)
 	}
+	poredajPogotke(out)
+	return out, nil
+}
+
+// noviPogociPropisa je prazna skupina pogodaka propisa; akt izvan Narodnih
+// novina koji upit ne imenuje ide na kraj (iznadNN)
+func noviPogociPropisa(id string, p repository.SazetakPropisa, grupe [][]string) PogociPropisa {
+	return PogociPropisa{id: id, Adresa: p.Adresa, Naziv: p.Naziv,
+		naKraj: p.IzvanNN != "" && !propisi.ImaSveGrupe(propisi.Svedi(p.Naziv), grupe)}
+}
+
+// naslovDijelaImaSve: članak ili točka kojoj naslov, uz naziv propisa, ima
+// sve riječi upita
+func naslovDijelaImaSve(r repository.RedakKazala, naziv string, grupe [][]string) bool {
+	return (r.Vrsta == models.DioClanak || r.Vrsta == models.DioTocka) &&
+		naslovImaSve(naziv+"\n"+r.Naslov, grupe)
+}
+
+// poredajPogotke slaže pogotke unutar propisa (naslovPrvi), pa propise
+// (iznadNN)
+func poredajPogotke(out []PogociPropisa) {
 	for i := range out {
 		slices.SortStableFunc(out[i].Pogoci, naslovPrvi)
 	}
 	slices.SortStableFunc(out, iznadNN)
-	return out, nil
 }
 
 // iznadNN slaže propise: prvi su oni u kojima sve riječi upita stoje u
