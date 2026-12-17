@@ -107,13 +107,16 @@ func citajKvarove(koren string) (map[string][]pravilo, error) {
 	return procitajKvarove(bytes.NewReader(b))
 }
 
+// Greška popisa nije greška stabla: popis je zajednički svim letvama, pa bi
+// jedan loš redak zaustavio sve letve do idućeg ulaganja. Ovako se gradnja
+// ponavlja idući krug, a ispravak popisa pomaže odmah.
 func procitajKvarove(r io.Reader) (map[string][]pravilo, error) {
 	cr := csv.NewReader(r)
 	cr.Comma = ';'
 	cr.FieldsPerRecord = -1
 	sve, err := cr.ReadAll()
 	if err != nil {
-		return nil, greskaStabla(fmt.Errorf("popis kvarova: %w", err))
+		return nil, fmt.Errorf("popis kvarova: %w", err)
 	}
 	out := map[string][]pravilo{}
 	for i, r := range sve {
@@ -122,7 +125,7 @@ func procitajKvarove(r io.Reader) (map[string][]pravilo, error) {
 		}
 		letva, k, err := procitajKvar(r)
 		if err != nil {
-			return nil, greskaStabla(fmt.Errorf("popis kvarova, redak %d: %w", i+1, err))
+			return nil, fmt.Errorf("popis kvarova, redak %d: %w", i+1, err)
 		}
 		out[letva] = append(out[letva], k)
 	}
