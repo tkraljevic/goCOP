@@ -240,7 +240,7 @@ func (h *DashboardHandler) kartica(r *http.Request, perms *models.UserPermission
 	case kStanjeObrane:
 		return h.karticaStanja(perms, data)
 	case kDogadjanja:
-		return karticaDogadjanja(data.Zid, time.Now())
+		return karticaDogadjanja(data.Zid, data.uVodostajima(), time.Now())
 	case kDnevniList, kZadaci:
 		return h.karticaKnjige(r, id)
 	case kMojeDezurstvo, kDnevnikCOP, kStanjeSektora:

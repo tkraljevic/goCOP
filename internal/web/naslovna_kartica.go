@@ -121,6 +121,8 @@ type RedakKartice struct {
 	// Gumb je radnja retka desno („Upiši” uz letvu koja danas još nije
 	// očitana)
 	Gumb *GumbNaslovne
+	// Letva je letva retka u kartici Vodostaji; ne crta se
+	Letva string
 }
 
 // OznakaRetka je mala oznaka u retku: faza obrane (puna ploha) ili prognoza

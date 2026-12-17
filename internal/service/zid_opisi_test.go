@@ -601,10 +601,11 @@ func TestZidOpisiOcitanje(t *testing.T) {
 		{"redovna obrana", verzijaZida(t, e, redovna), true, ModulOcitanja, func(d *Dogadjaj) {
 			d.Naslov, d.Tekst = "Očitanje iznad praga", "Primjerovo: +520 cm · Redovna obrana · 20.10. 09:00"
 			d.Link, d.Tko, d.Sektor, d.josSektora = "/stations/"+idPrimjerova.String(), "Ana Anić", "P", "Q"
+			d.Letva = idPrimjerova.String()
 		}},
 		{"izvanredna obrana, letva bez praćenja", verzijaZida(t, e, ocitanje(idUzvodne, pint(700), "")), true, ModulOcitanja, func(d *Dogadjaj) {
 			d.Naslov, d.Vazno, d.Tekst = "Očitanje iznad praga", true, "Uzvodna: +700 cm · Izvanredna obrana · 20.10. 09:00"
-			d.Link = "/stations/" + idUzvodne.String()
+			d.Link, d.Letva = "/stations/"+idUzvodne.String(), idUzvodne.String()
 		}},
 		{"ispod praga", verzijaZida(t, e, ocitanje(idPrimjerova, pint(100), "")), false, ModulOcitanja, nil},
 		{"letva bez pragova", verzijaZida(t, e, ocitanje(idBezPragova, pint(900), "")), false, ModulOcitanja, nil},
