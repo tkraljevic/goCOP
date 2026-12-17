@@ -52,6 +52,12 @@ func kanonski(m Manifest, dijelovi []DioPaketa) []byte {
 	red("zapisa", strconv.Itoa(m.Zapisa))
 	red("od", m.Od)
 	red("do", m.Do)
+	// Popis maknutih ulazi samo kad ga ima, pa paket bez njega ima isti
+	// potpis kao prije popisa. Program koji popis ne zna takav paket odbije
+	// kao krivo potpisan, umjesto da ga ugradi bez micanja.
+	for _, s := range m.Maknuto {
+		red("maknuto", s.Izvor+" "+s.Velicina+" "+s.Vrsta+" "+s.Maknuto)
+	}
 
 	// Dijelovi idu po imenu, da poredak u ZIP-u ne mijenja potpis.
 	poredani := append([]DioPaketa(nil), dijelovi...)

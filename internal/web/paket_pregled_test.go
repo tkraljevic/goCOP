@@ -24,19 +24,35 @@ func probniPaket() PaketData {
 	}
 }
 
-// Ugradnja briše sve što je o letvi bilo, pa se prije potvrde mora vidjeti što
+// Ugradnja briše nizove koje paket nosi, pa se prije potvrde mora vidjeti što
 // odlazi. Tiho zamijenjena povijest je gubitak koji nitko ne primijeti dok ne
 // zatreba stara brojka.
 func TestPregledPaketaKazeStoOdlazi(t *testing.T) {
 	pd := probniPaket()
 	pd.Zateceno = &models.StanjeLetve{Nizova: 16, Zapisa: 921004,
 		Od: "1901-01-01", Do: "2025-12-31"}
+	pd.Odlazi = &arhiva.Odlazak{
+		Zamjena: []arhiva.OdlazeciNiz{{Izvor: "cop", Velicina: "vodostaj", Vrsta: "satni", Zapisa: 800000},
+			{Izvor: "hv-uzivo", Velicina: "vodostaj", Vrsta: "satni", Zapisa: 15002}},
+		Micanje: []arhiva.OdlazeciNiz{{Izvor: "his2000", Velicina: "vodostaj", Vrsta: "satni", Zapisa: 1000}}}
+	pd.Manifest.Maknuto = []arhiva.MaknutaSkupina{{Izvor: "his2000", Velicina: "vodostaj", Vrsta: "satni",
+		Maknuto: "2026-12-15T08:00:00Z"}}
 	html := iscrtaj(t, "paket_pregled.html", pd)
 
 	for _, want := range []string{
-		"933.686",         // što paket nosi
-		"921.004",         // što odlazi
-		"Sve to se briše", // bez uljepšavanja
+		"933.686",       // što paket nosi
+		"921.004",       // što arhiva drži
+		"815.002",       // što odlazi
+		"briše 815.002", // bez uljepšavanja
+		"u 2 niza",      // koliko nizova
+		"hv-uzivo",      // koji: i vlastiti niz koji paket nosi
+		"Umjesto njih dolaze nizovi iz paketa.",
+		"negdje u mreži", // popis nije nužno s računala izdavatelja
+		"još briše 1 niz</strong>",
+		"koji je stigao paketom",
+		"je namjerno maknut:",
+		"(vodostaj, satni).",
+		"Nizovi koje paket ne nosi ostaju, osim onih",
 		"Ugradi historijat",
 		"Odustani",
 		"abc123", // ključ pripreme putuje u potvrdu
@@ -49,10 +65,34 @@ func TestPregledPaketaKazeStoOdlazi(t *testing.T) {
 		t.Error("dvostruka točka iza datuma")
 	}
 
+	// ništa ne odlazi, ili se ne da izračunati
+	pd.Odlazi = &arhiva.Odlazak{}
+	if html := iscrtaj(t, "paket_pregled.html", pd); !strings.Contains(html, "ne briše nijedan niz") {
+		t.Error("ne kaže da ništa ne odlazi")
+	}
+	// odlazi samo ono što je maknuto, a popis je stigao prije
+	pd.Manifest.Maknuto = nil
+	pd.Odlazi = &arhiva.Odlazak{Micanje: []arhiva.OdlazeciNiz{{Izvor: "his2000", Velicina: "vodostaj", Vrsta: "satni"},
+		{Izvor: "dhmz", Velicina: "vodostaj", Vrsta: "dnevni"}}}
+	html = iscrtaj(t, "paket_pregled.html", pd)
+	if strings.Contains(html, "ne briše nijedan niz") || strings.Contains(html, "još brišu") {
+		t.Error("uz same maknute nizove pregled govori o zamjeni")
+	}
+	for _, want := range []string{"brišu 2 niza</strong>", "koja su stigla paketom", "su namjerno maknuta:",
+		"(vodostaj, dnevni)."} {
+		if !strings.Contains(html, want) {
+			t.Errorf("pregled maknutih nizova nema %q", want)
+		}
+	}
+	pd.Odlazi = nil
+	if html := iscrtaj(t, "paket_pregled.html", pd); !strings.Contains(html, "briše i zamjenjuje") {
+		t.Error("bez izračuna ne kaže da se nošeni nizovi brišu")
+	}
+
 	// prazna arhiva: nema što izgubiti, i to se kaže
 	pd.Zateceno = nil
 	prazna := iscrtaj(t, "paket_pregled.html", pd)
-	if strings.Contains(prazna, "Sve to se briše") {
+	if strings.Contains(prazna, "briše i zamjenjuje") {
 		t.Error("prijeti brisanjem ondje gdje ništa ne postoji")
 	}
 	if !strings.Contains(prazna, "ne odlazi nijedan zapis") {
@@ -60,15 +100,15 @@ func TestPregledPaketaKazeStoOdlazi(t *testing.T) {
 	}
 }
 
-// Paket za drugu letvu ne smije se ugraditi na otvorenoj — ugradnja zamjenjuje
-// sve, pa bi promašaj obrisao tuđu povijest.
+// Paket za drugu letvu ne smije se ugraditi na otvorenoj: ugradnja briše
+// nizove koje paket nosi, pa bi promašaj obrisao tuđu povijest.
 func TestPaketZaDruguLetvuSeNeNudiNaUgradnju(t *testing.T) {
 	pd := probniPaket()
 	pd.Manifest.Letva = "vukovar"
 	pd.DrugaLetva = true
 	html := iscrtaj(t, "paket_pregled.html", pd)
 
-	if !strings.Contains(html, "vukovar") || !strings.Contains(html, "Nije ugrađen") {
+	if !strings.Contains(html, "Ovaj paket je za letvu vukovar.") || !strings.Contains(html, "Nije ugrađen") {
 		t.Error("ne kaže da je paket za drugu letvu")
 	}
 	if strings.Contains(html, "Ugradi historijat") {

@@ -164,6 +164,18 @@ func TestRazdobljeGubitka(t *testing.T) {
 	}
 }
 
+// sagradenoNakonPrimanja javlja bi li paket zadnjeg izdavatelja letve išao
+// na usporedbu: je li ijedna skupina sagrađena ovdje ili primljena od
+// drugog izdavatelja.
+func sagradenoNakonPrimanja(db Izvrsitelj, letva string) (bool, error) {
+	p, err := Primljeno(db, letva)
+	if err != nil || p == nil {
+		return false, err
+	}
+	k, err := skupineZaUsporedbu(db, letva, p.Izdao)
+	return len(k) > 0, err
+}
+
 // Ured je primao pakete kućnog servera, a poslije je letvu sagradio iz svog
 // stabla: tada ono što ima nije više samo primljeno izdanje.
 // Arhiva nadograđena sa starijeg programa nema stupaca nastanka dok se u
@@ -181,13 +193,13 @@ func TestSagradenoNakonPrimanjaBezStupacaNastanka(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if ovdje, err := SagradenoNakonPrimanja(db, "vodograd"); err != nil || ovdje {
+	if ovdje, err := sagradenoNakonPrimanja(db, "vodograd"); err != nil || ovdje {
 		t.Fatalf("sat izdavatelja pet minuta ispred: %v, %v", ovdje, err)
 	}
 	if _, err := db.Exec(`UPDATE nizovi SET osvjezeno = '2026-12-10T09:00:00Z'`); err != nil {
 		t.Fatal(err)
 	}
-	if ovdje, err := SagradenoNakonPrimanja(db, "vodograd"); err != nil || !ovdje {
+	if ovdje, err := sagradenoNakonPrimanja(db, "vodograd"); err != nil || !ovdje {
 		t.Fatalf("gradnja sat nakon primanja: %v, %v", ovdje, err)
 	}
 }
@@ -195,7 +207,7 @@ func TestSagradenoNakonPrimanjaBezStupacaNastanka(t *testing.T) {
 func TestSagradenoNakonPrimanjaUZatvorenojArhivi(t *testing.T) {
 	db := arhivaSNizovima(t, nizProbe{"cop", "vodostaj", satni(0, 9)})
 	db.Close()
-	if _, err := SagradenoNakonPrimanja(db, "vodograd"); err == nil {
+	if _, err := sagradenoNakonPrimanja(db, "vodograd"); err == nil {
 		t.Fatal("zatvorena arhiva bez greške")
 	}
 }
@@ -216,7 +228,7 @@ func TestSagradenoNakonPrimanja(t *testing.T) {
 	}
 	provjeri := func(ocekivano bool, sto string) {
 		t.Helper()
-		ovdje, err := SagradenoNakonPrimanja(db, "vodograd")
+		ovdje, err := sagradenoNakonPrimanja(db, "vodograd")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -277,7 +289,7 @@ func TestSagradenoNakonPrimanjaUzRazliciteSatove(t *testing.T) {
 	}
 	provjeri := func(ocekivano bool, sto string) {
 		t.Helper()
-		ovdje, err := SagradenoNakonPrimanja(db, "vodograd")
+		ovdje, err := sagradenoNakonPrimanja(db, "vodograd")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -286,9 +298,13 @@ func TestSagradenoNakonPrimanjaUzRazliciteSatove(t *testing.T) {
 		}
 	}
 	provjeri(false, "netaknuta letva, sat izdavatelja sat vremena ispred")
-	// stariji program je poslije ugradio drugi paket, a stupce nastanka nije
-	// dirao: zapisani nastanak ne pripada tom paketu, pa se gleda trenutak
-	// primanja, koji je ovdje nakon nastanka
+	// stariji program je poslije ugradio drugi paket: nizove je upisao bez
+	// trenutka primanja, a stupce nastanka nije dirao. Zapisani nastanak ne
+	// pripada tom paketu, pa se gleda trenutak primanja, koji je ovdje nakon
+	// nastanka.
+	if _, err := db.Exec(`UPDATE nizovi SET primljen = ''`); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := db.Exec(`UPDATE primljena_izdanja SET otisak = 'drugi', nastalo = '2026-01-01T00:00:00Z', primljeno = ?`,
 		time.Now().UTC().Add(2*time.Hour).Format(time.RFC3339)); err != nil {
 		t.Fatal(err)

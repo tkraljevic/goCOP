@@ -335,6 +335,11 @@ func TestUgradnjaKojaPukneNaBiloKojemKoraku(t *testing.T) {
 				t.Fatal(err)
 			}
 		}, "osvjezeno"},
+		{"stupac koji treba samo upis niza", func(t *testing.T, db *sql.DB) {
+			if _, err := db.Exec(`ALTER TABLE nizovi DROP COLUMN datoteke`); err != nil {
+				t.Fatal(err)
+			}
+		}, "datoteke"},
 		{"stupac koji fali u očitanjima", func(t *testing.T, db *sql.DB) {
 			if _, err := db.Exec(`ALTER TABLE ocitanja RENAME COLUMN vrijednost TO iznos`); err != nil {
 				t.Fatal(err)

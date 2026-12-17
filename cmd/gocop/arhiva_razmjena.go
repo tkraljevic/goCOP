@@ -432,7 +432,7 @@ func (r *razmjenaArhive) primi(ctx context.Context) {
 		if err != nil {
 			continue
 		}
-		odbijen, err := r.ugradiPaket(ro, imamo, p, b)
+		odbijen, err := r.ugradiPaket(ro, p, b)
 		if odbijen {
 			continue
 		}
@@ -464,7 +464,7 @@ func (r *razmjenaArhive) primi(ctx context.Context) {
 // ugradiPaket čita primljeni paket b i ugrađuje ga. Kad bi paket odnio
 // očitanja koja arhiva ima (gubitakPrimanja), ne ugrađuje ga: to javi u
 // dnevnik i na pločicu i vrati true.
-func (r *razmjenaArhive) ugradiPaket(ro *sql.DB, imamo *arhiva.PrimljenoIzdanje, p paketUKnjizi, b []byte) (bool, error) {
+func (r *razmjenaArhive) ugradiPaket(ro *sql.DB, p paketUKnjizi, b []byte) (bool, error) {
 	s, err := arhiva.Procitaj(bytes.NewReader(b), int64(len(b)))
 	if err != nil {
 		return false, err
@@ -472,7 +472,7 @@ func (r *razmjenaArhive) ugradiPaket(ro *sql.DB, imamo *arhiva.PrimljenoIzdanje,
 	if s.Manifest.Letva != p.Letva || s.Manifest.Izdanje != p.Izdanje || s.Manifest.Otisak != p.Otisak {
 		return false, fmt.Errorf("paket je %s v%d, a kazalo kaže %s v%d", s.Manifest.Letva, s.Manifest.Izdanje, p.Letva, p.Izdanje)
 	}
-	g, err := gubitakPrimanja(ro, imamo, s)
+	g, err := gubitakPrimanja(ro, s)
 	if err != nil {
 		return false, err
 	}
@@ -491,21 +491,15 @@ func (r *razmjenaArhive) ugradiPaket(ro *sql.DB, imamo *arhiva.PrimljenoIzdanje,
 	return false, nil
 }
 
-// gubitakPrimanja kaže što bi paket s odnio iz arhive ro. Paket istog
-// izdavatelja čije izdanje letva ovdje ima ugrađuje se kao i prije, bez
-// usporedbe: izdavatelj smije sam mijenjati svoje podatke (zamjena niza,
-// uvoz stranog izvora, ukinut ispravak po ručnom). Usporedba ide kad se
-// izdavatelj promijenio ili kad je letvu sagradilo ovo računalo: tada paket
-// s računala čije je stablo zastarjelo ne smije odnijeti ono što je već tu.
-func gubitakPrimanja(ro *sql.DB, imamo *arhiva.PrimljenoIzdanje, s *arhiva.Sadrzaj) (arhiva.Gubitak, error) {
+// gubitakPrimanja kaže što bi paket s odnio iz arhive ro. Uspoređuju se
+// skupine koje je ovo računalo sagradilo ili primilo od drugog izdavatelja:
+// paket s računala čije je stablo zastarjelo ne smije odnijeti ono što je
+// već tu. Skupinu koju je izdavatelj paketa sam donio smije mijenjati
+// (zamjena niza, uvoz stranog izvora, ukinut ispravak po ručnom), i kad je
+// letvu u međuvremenu izdalo drugo računalo (arhiva.GubitakUArhivi).
+func gubitakPrimanja(ro *sql.DB, s *arhiva.Sadrzaj) (arhiva.Gubitak, error) {
 	if ro == nil {
 		return arhiva.Gubitak{}, nil
-	}
-	if imamo != nil && imamo.Izdao == s.Manifest.Izdao {
-		ovdje, err := arhiva.SagradenoNakonPrimanja(ro, s.Manifest.Letva)
-		if err != nil || !ovdje {
-			return arhiva.Gubitak{}, err
-		}
 	}
 	return arhiva.GubitakUArhivi(ro, s)
 }

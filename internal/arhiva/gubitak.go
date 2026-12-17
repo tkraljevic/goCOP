@@ -18,6 +18,7 @@ package arhiva
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -109,12 +110,20 @@ func vremenaUArhivi(db Izvrsitelj, letva string) (vremenaSkupina, error) {
 }
 
 // GubitakUArhivi kaže što bi iz arhive nestalo kad bi se paket s ugradio
-// umjesto onoga što arhiva o toj letvi ima.
+// umjesto onoga što arhiva o toj letvi ima. Gledaju se samo skupine koje je
+// ovo računalo sagradilo ili primilo od drugog izdavatelja
+// (skupineZaUsporedbu): njih paket iz zastarjelog stabla ne smije
+// odnijeti. Skupinu koju je izdavatelj paketa sam donio smije skratiti.
 func GubitakUArhivi(db Izvrsitelj, s *Sadrzaj) (Gubitak, error) {
+	usporedi, err := skupineZaUsporedbu(db, s.Manifest.Letva, s.Manifest.Izdao)
+	if err != nil {
+		return Gubitak{}, err
+	}
 	imamo, err := vremenaUArhivi(db, s.Manifest.Letva)
 	if err != nil {
 		return Gubitak{}, fmt.Errorf("očitanja letve %s u arhivi: %w", s.Manifest.Letva, err)
 	}
+	maps.DeleteFunc(imamo, func(k skupinaNiza, _ []int64) bool { return !usporedi[k] })
 	return nestaje(imamo, s.vremena()), nil
 }
 
