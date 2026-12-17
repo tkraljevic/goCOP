@@ -1064,27 +1064,37 @@ func citajIz(izvor io.Reader, ime string, zona *time.Location, velicina string) 
 	if err != nil {
 		return nil, false, greskaZaglavlja(ime, err)
 	}
-	poDanu := jeZaglavljeDana(glava)
-
 	var out []zapis
 	for i := 2; ; i++ {
-		r, err := cr.Read()
+		z, ima, err := zapisRetka(cr, ime, i, zona, velicina)
 		if err == io.EOF {
-			break
+			return out, jeZaglavljeDana(glava), nil
 		}
-		if err != nil {
-			return nil, false, greskaRetka(fmt.Errorf("%s redak %d: %w", ime, i, err))
-		}
-		rn, ima, err := procitajRedak(r, zona, ime, i)
 		if err != nil {
 			return nil, false, err
 		}
-		if !ima || !mogucaVrijednost(velicina, rn.v) {
-			continue
+		if ima {
+			out = append(out, z)
 		}
-		out = append(out, zapis{t: rn.t.UTC().Unix(), v: rn.v})
 	}
-	return out, poDanu, nil
+}
+
+// zapisRetka čita idući redak datoteke kao zapis. Prazan redak i vrijednost
+// koju mjerni uređaj nije mogao izmjeriti nisu zapis (ima je laž); kraj
+// datoteke je io.EOF.
+func zapisRetka(cr *csv.Reader, ime string, i int, zona *time.Location, velicina string) (zapis, bool, error) {
+	r, err := cr.Read()
+	if err == io.EOF {
+		return zapis{}, false, err
+	}
+	if err != nil {
+		return zapis{}, false, greskaRetka(fmt.Errorf("%s redak %d: %w", ime, i, err))
+	}
+	rn, ima, err := procitajRedak(r, zona, ime, i)
+	if err != nil || !ima || !mogucaVrijednost(velicina, rn.v) {
+		return zapis{}, false, err
+	}
+	return zapis{t: rn.t.UTC().Unix(), v: rn.v}, true, nil
 }
 
 // ocisti izbacuje ono što mjerilo nije moglo izmjeriti: kotu daleko od
