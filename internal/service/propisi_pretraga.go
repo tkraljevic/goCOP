@@ -1,6 +1,7 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"net/url"
@@ -29,6 +30,7 @@ type Pogodak struct {
 	JosStavaka int    // još toliko stavaka istog dijela ima pogodak
 	Jos        string // „Još 4 stavka u ovoj točki.”
 	vrsta      string
+	uNaslovu   bool // članak ili točka: sve riječi upita stoje u nazivu propisa i naslovu dijela
 }
 
 // PogociPropisa su pogoci u jednom propisu i njegovim izmjenama
@@ -36,6 +38,8 @@ type PogociPropisa struct {
 	Adresa, Naziv string
 	Pogoci        []Pogodak
 	id            string
+	naKraj        bool // akt izvan Narodnih novina koji upit ne imenuje (iznadNN)
+	uNaslovu      bool // neki pogodak ima sve riječi upita u nazivu propisa i svom naslovu
 }
 
 // CipPretrage je izbor propisa iznad rezultata: „Svi propisi (7)”
@@ -56,6 +60,7 @@ type RezultatPretrage struct {
 	Sazetak   string // „Pronađeno: 5 točaka u propisu „…” i 2 članka u propisu „…”.”
 	Cipovi    []CipPretrage
 	USvima    string // pretraga istog upita u svim propisima, kad u odabranom nema pogodaka
+	Rasuto    bool   // upit od više riječi: nijedan pogodak nema sve riječi u istom stavku ili točki ili u naslovu nad njima
 }
 
 // Trazi traži upit u svim propisima i njihovim izmjenama. Broj točke ili
@@ -73,7 +78,7 @@ func (s *PropisiService) Trazi(ctx context.Context, upit, adresa string) (*Rezul
 	if err != nil {
 		return nil, err
 	}
-	redci, err := s.redciPretrage(ctx, u)
+	redci, rasuto, err := s.redciPretrage(ctx, u)
 	if err != nil {
 		return nil, err
 	}
@@ -82,6 +87,7 @@ func (s *PropisiService) Trazi(ctx context.Context, upit, adresa string) (*Rezul
 		return nil, err
 	}
 	rez.slozi(svi, odabran, len(u.Korijeni) == 0)
+	rez.Rasuto = rasuto && rez.Ukupno > 0
 	return rez, nil
 }
 
@@ -124,13 +130,14 @@ func (s *PropisiService) odabraniPropis(ctx context.Context, adresa string) (str
 // Riječ upita smije biti i u naslovu glave ili odjeljka nad dijelom (Plan u
 // točki XXX. piše „dužnosti”, a „obveze” samo u naslovu glave), a dijelovi
 // čiji naslov ili naslov nad njima ima riječi upita idu prvi.
-func (s *PropisiService) redciPretrage(ctx context.Context, u propisi.Upit) ([]repository.RedakKazala, error) {
+func (s *PropisiService) redciPretrage(ctx context.Context, u propisi.Upit) ([]repository.RedakKazala, bool, error) {
 	if oznaka := u.Tocka + u.Clanak; oznaka != "" {
-		return s.repo.DioPoOznaci(ctx, oznaka, "")
+		redci, err := s.repo.DioPoOznaci(ctx, oznaka, "")
+		return redci, false, err
 	}
 	cjeline, err := s.repo.CjelineKazala(ctx)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	naslovi, grupe := nasloviCjelina(cjeline), propisi.GrupeKorijena(u.Korijeni)
 	// Baza traži korijen bilo gdje u tekstu, pa se retci prvo pročitaju svi,
@@ -138,8 +145,49 @@ func (s *PropisiService) redciPretrage(ctx context.Context, u propisi.Upit) ([]r
 	// propisu, da pravi pogoci iza granice ne ispadnu.
 	redci, err := s.repo.TraziGrupe(ctx, grupe, roditeljiGrupa(grupe, naslovi), "", 0)
 	redci = samoCijeleRijeci(redci, grupe, naslovi)
+	if err != nil {
+		return nil, false, err
+	}
+	rasuto, err := s.rasuto(ctx, redci, grupe, naslovi)
 	poNaslovu(redci, grupe, naslovi)
-	return najviseUPropisu(redci, najvisePogodakaUPropisu), err
+	return najviseUPropisu(redci, najvisePogodakaUPropisu), rasuto, err
+}
+
+// rasuto: upit od više riječi kojem nijedan redak nema sve riječi zajedno
+// (zajedno); naziv propisa broji se kao naslov nad svakim njegovim dijelom
+func (s *PropisiService) rasuto(ctx context.Context, redci []repository.RedakKazala, grupe [][]string, naslovi map[string]string) (bool, error) {
+	if len(grupe) < 2 || len(redci) == 0 {
+		return false, nil
+	}
+	sazeci, err := s.repo.Popis(ctx)
+	if err != nil {
+		return false, err
+	}
+	nazivi := make(map[string]string, len(sazeci))
+	for _, p := range sazeci {
+		nazivi[p.ID] = propisi.Svedi(p.Naziv)
+	}
+	return !slices.ContainsFunc(redci, func(r repository.RedakKazala) bool {
+		return zajedno(r, grupe, nazivi[r.PropisID]+"\n"+naslovi[kljucCjeline(r.PropisID, r.Roditelj)])
+	}), nil
+}
+
+// zajedno javlja stoje li sve riječi upita u istom retku dijela (stavak ili
+// točka), uz naslov dijela i naslove nad njim. „naknada za uređenje voda” tako nije zajedno
+// u članku koji u jednom stavku ima naknadu štete, a u drugom ugovor o
+// uređenju voda.
+func zajedno(r repository.RedakKazala, grupe [][]string, iznad string) bool {
+	iznad += "\n" + propisi.Svedi(r.Naslov)
+	for _, redak := range strings.Split(propisi.Svedi(r.Tekst), "\n") {
+		sve := true
+		for _, g := range grupe {
+			sve = sve && (propisi.ImaNekiKorijen(redak, g) || propisi.ImaNekiKorijen(iznad, g))
+		}
+		if sve {
+			return true
+		}
+	}
+	return false
 }
 
 // kljucCjeline je „propis#oznaka” cjeline nad retkom
@@ -255,7 +303,9 @@ func najviseUPropisu(redci []repository.RedakKazala, n int) []repository.RedakKa
 	return out
 }
 
-// skupiPogotke slaže retke kazala u pogotke po propisu, redom kazala
+// skupiPogotke slaže retke kazala u pogotke po propisu, redom kazala. Zatim
+// unutar propisa stavlja naprijed članke i točke kojima sve riječi upita
+// stoje u naslovu (naslovPrvi), a propise slaže po iznadNN.
 func (s *PropisiService) skupiPogotke(ctx context.Context, redci []repository.RedakKazala, grupe [][]string) ([]PogociPropisa, error) {
 	if len(redci) == 0 {
 		return nil, nil
@@ -272,17 +322,89 @@ func (s *PropisiService) skupiPogotke(ctx context.Context, redci []repository.Re
 	var out []PogociPropisa
 	for _, r := range redci {
 		if len(out) == 0 || out[len(out)-1].id != r.PropisID {
-			p := poID[r.PropisID]
-			out = append(out, PogociPropisa{id: r.PropisID, Adresa: p.Adresa, Naziv: p.Naziv})
+			out = append(out, noviPogociPropisa(r.PropisID, poID[r.PropisID], grupe))
 		}
 		g := &out[len(out)-1]
 		pg, err := s.pogodak(ctx, r, grupe, g.Adresa, naslovi)
 		if err != nil {
 			return nil, err
 		}
+		pg.uNaslovu = naslovDijelaImaSve(r, g.Naziv, grupe)
+		g.uNaslovu = g.uNaslovu || pg.uNaslovu
 		g.Pogoci = append(g.Pogoci, pg)
 	}
+	poredajPogotke(out)
 	return out, nil
+}
+
+// noviPogociPropisa je prazna skupina pogodaka propisa; akt izvan Narodnih
+// novina koji upit ne imenuje ide na kraj (iznadNN)
+func noviPogociPropisa(id string, p repository.SazetakPropisa, grupe [][]string) PogociPropisa {
+	return PogociPropisa{id: id, Adresa: p.Adresa, Naziv: p.Naziv,
+		naKraj: p.IzvanNN != "" && !propisi.ImaSveGrupe(propisi.Svedi(p.Naziv), grupe)}
+}
+
+// naslovDijelaImaSve: članak ili točka kojoj naslov, uz naziv propisa, ima
+// sve riječi upita
+func naslovDijelaImaSve(r repository.RedakKazala, naziv string, grupe [][]string) bool {
+	return (r.Vrsta == models.DioClanak || r.Vrsta == models.DioTocka) &&
+		naslovImaSve(naziv+"\n"+r.Naslov, grupe)
+}
+
+// poredajPogotke slaže pogotke unutar propisa (naslovPrvi), pa propise
+// (iznadNN)
+func poredajPogotke(out []PogociPropisa) {
+	for i := range out {
+		slices.SortStableFunc(out[i].Pogoci, naslovPrvi)
+	}
+	slices.SortStableFunc(out, iznadNN)
+}
+
+// iznadNN slaže propise: prvi su oni u kojima sve riječi upita stoje u
+// nazivu propisa i naslovu pogođenog dijela („ispit za vodočuvara” i
+// Pravilnik o polaganju ispita za vodočuvara, „vodočuvar” i članak
+// „Vodočuvari”), zatim propisi iz Narodnih novina, a na kraju akti izvan
+// njih koje upit ne imenuje; inače ostaje redoslijed kazala. Kazalo
+// propise daje po oznaci zapisa, a oznaka akta izvan NN počinje s „akt-”,
+// pa je bez toga međudržavni sporazum ili pravilnik za led uvijek stajao
+// ispred Državnog plana i Zakona o vodama.
+func iznadNN(a, b PogociPropisa) int {
+	if c := cmp.Compare(boolBroj(b.uNaslovu), boolBroj(a.uNaslovu)); c != 0 {
+		return c
+	}
+	return cmp.Compare(boolBroj(a.naKraj), boolBroj(b.naKraj))
+}
+
+// naslovImaSve javlja stoji li svaka riječ upita, bez istoznačnica, u
+// naslovu. Istoznačnica tu ne vrijedi: „ovlaštenja” bi preko „prava”
+// pogodila svaki članak s pravom u naslovu. Korijen kraći od pet slova
+// mora biti cijela riječ.
+func naslovImaSve(naslov string, grupe [][]string) bool {
+	sv := propisi.Svedi(naslov)
+	for _, g := range grupe {
+		k, _ := propisi.BezOznake(g[0])
+		if len([]rune(k)) < 5 {
+			k += "$"
+		}
+		if !propisi.ImaNekiKorijen(sv, []string{k}) {
+			return false
+		}
+	}
+	return true
+}
+
+// naslovPrvi: pogodak sa svim riječima upita u naslovu ide ispred ostalih,
+// inače ostaje redoslijed kazala
+func naslovPrvi(a, b Pogodak) int {
+	return cmp.Compare(boolBroj(b.uNaslovu), boolBroj(a.uNaslovu))
+}
+
+// boolBroj: true je 1, false 0
+func boolBroj(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 // pogodak je redak kazala kako ga pretraga pokazuje: put, isječak i

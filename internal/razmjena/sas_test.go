@@ -89,24 +89,13 @@ func TestUparivanjeOdbijaPrekrsenuObvezu(t *testing.T) {
 	defer cancel()
 	_, slusalica, _ := ed25519.GenerateKey(rand.Reader)
 	_, varalica, _ := ed25519.GenerateKey(rand.Reader)
-	port := slobodanPort(t)
-	gotovo := make(chan error, 1)
-	go func() {
-		_, err := Listen(ctx, slusalica, Identity{Protocol: "app", DeviceID: "slusalica"}, port)
-		gotovo <- err
-	}()
+	gotovo, adresa := cekajUparivanje(t, ctx, slusalica, Identity{Protocol: "app", DeviceID: "slusalica"})
 
 	cfg, err := tlsConfig(varalica, "app")
 	if err != nil {
 		t.Fatal(err)
 	}
-	var c *tls.Conn
-	for i := 0; i < 50; i++ {
-		if c, err = tls.Dial("tcp", fmt.Sprintf("127.0.0.1:%d", port), cfg); err == nil {
-			break
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
+	c, err := tls.Dial("tcp", adresa, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +117,8 @@ func TestUparivanjeOdbijaPrekrsenuObvezu(t *testing.T) {
 	_ = enc.Encode(sasPoruka{Broj: otkriven})
 
 	select {
-	case err := <-gotovo:
+	case r := <-gotovo:
+		err := r.err
 		if !errors.Is(err, ErrObveza) {
 			t.Fatalf("želim ErrObveza, dobio %v", err)
 		}

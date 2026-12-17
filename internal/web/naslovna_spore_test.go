@@ -133,7 +133,8 @@ func TestKarticaVremena(t *testing.T) {
 	if s := k.Redovi[2]; s.Glavno != "12 °C · kiša" || s.Sporedno != "južni vjetar 20 km/h · kišomjer Osijek: 6,2 mm danas" {
 		t.Errorf("sada: %+v", s)
 	}
-	if pr := k.Redovi[3]; pr.Glavno != "Prognoza · istočna Hrvatska" || !strings.HasSuffix(pr.Sporedno, "…") || len([]rune(pr.Sporedno)) > 161 {
+	// prognoza regije nije odrezana (prijava #4, 12. 11. 2026.)
+	if pr := k.Redovi[3]; pr.Glavno != "Prognoza · istočna Hrvatska" || pr.Sporedno != p.Prognoza {
 		t.Errorf("prognoza: %+v", pr)
 	}
 	if bez := karticaVremena(PlocaVremena{Postaja: &dhmz.Postaja{Opis: "vedro"}}); bez.Naslov != "Vrijeme" || bez.Redovi[0].Glavno != "vedro" || bez.Redovi[0].Sporedno != "" {
