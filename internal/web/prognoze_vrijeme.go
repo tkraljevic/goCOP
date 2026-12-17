@@ -38,6 +38,9 @@ type RegijaVremena struct {
 	Lat     float64
 	Lon     float64
 	Slivovi []string // međuslivovi kiše po slivovima u regiji
+	// Uzvodno su međuslivovi iznad regije s kojih voda dolazi na njezine
+	// letve: kartica ih pokazuje ispod međuslivova regije
+	Uzvodno []string
 }
 
 // regijeVremena su regije redom kao u dizajnu. Glavna mjesta su ondje gdje
@@ -45,14 +48,16 @@ type RegijaVremena struct {
 // ga ima (Osijek, Zagreb, Gospić, Rijeka, Split), a za Pazin sam grad.
 // Međuslivovi kiše postoje samo za Dravu, Muru i Dunav: istočnoj pripadaju
 // oni od Terezina Polja nizvodno i Dunav od Mohácsa, središnjoj Drava od
-// Borla i Letenyea do Terezina Polja. Ostale regije ih nemaju.
+// Borla i Letenyea do Terezina Polja. Ostale regije ih nemaju. Uzvodno su
+// međuslivovi koje dnevni model zbraja za letve regije, a nisu u regiji:
+// Drava i Mura iznad nje, a za istočnu i Dunav do Mohácsa.
 var regijeVremena = []RegijaVremena{
-	{"istocna", "Istočna Hrvatska", "istočnu Hrvatsku", "Osijek", 45.5549, 18.6954, []string{"E", "F", "G", "J"}},
-	{"sredisnja", "Središnja Hrvatska", "središnju Hrvatsku", "Zagreb", 45.8131, 15.9773, []string{"C", "D"}},
-	{"gorska", "Gorska Hrvatska", "gorsku Hrvatsku", "Gospić", 44.5464, 15.3754, nil},
-	{"sjjadran", "Sjeverni Jadran", "sjeverni Jadran", "Rijeka", 45.3268, 14.4422, nil},
-	{"istra", "Istra", "Istru", "Pazin", 45.2400, 13.9370, nil},
-	{"dalmacija", "Dalmacija", "Dalmaciju", "Split", 43.5116, 16.4400, nil},
+	{"istocna", "Istočna Hrvatska", "istočnu Hrvatsku", "Osijek", 45.5549, 18.6954, []string{"E", "F", "G", "J"}, []string{"A", "B", "C", "D", "H", "I"}},
+	{"sredisnja", "Središnja Hrvatska", "središnju Hrvatsku", "Zagreb", 45.8131, 15.9773, []string{"C", "D"}, []string{"A", "B"}},
+	{"gorska", "Gorska Hrvatska", "gorsku Hrvatsku", "Gospić", 44.5464, 15.3754, nil, nil},
+	{"sjjadran", "Sjeverni Jadran", "sjeverni Jadran", "Rijeka", 45.3268, 14.4422, nil, nil},
+	{"istra", "Istra", "Istru", "Pazin", 45.2400, 13.9370, nil, nil},
+	{"dalmacija", "Dalmacija", "Dalmaciju", "Split", 43.5116, 16.4400, nil, nil},
 }
 
 // regijaVremena vraća regiju po ključu
@@ -318,6 +323,9 @@ type VrijemeDio struct {
 
 	Slivovi       []RedakSliva
 	SlivoviPrazno *PraznaKartica
+	// Uzvodno su međuslivovi iznad regije, ispod njezinih; prazno kad
+	// regija nema svojih redaka
+	Uzvodno []RedakSliva
 
 	Prognoza       string
 	PrognozaDatum  string // „DHMZ, 5. 11.”
@@ -356,6 +364,7 @@ type RedakSliva struct {
 	Oznaka                                           string // međusliv, za poveznicu /slivovi#sliv-OZNAKA
 	Naziv, Palo24, Dolazi48, Ukratko, Rijetko, Raste string
 	Palo72                                           string // „—” kad fali jučer ili prekjučer
+	Dolazi6                                          string // „—” kad izdanju fali neki od 6 dana
 	Klasa                                            string // kisa-zuto…; prazno kad je uobičajeno
 }
 
@@ -376,6 +385,9 @@ func slaziDio(m MjestoVremena, p PlocaVremena, kisa *kisaSlivovaPodaci, sada tim
 	}
 	d.Sada, d.SadaPrazno = sadaDijela(p, sada)
 	d.Slivovi, d.SlivoviPrazno = slivoviDijela(m.Regija, kisa)
+	if len(d.Slivovi) > 0 {
+		d.Uzvodno = retciSlivova(kisa, m.Regija.Uzvodno)
+	}
 	d.Prognoza = p.Prognoza
 	if p.Prognoza == "" {
 		d.PrognozaPrazno = &PraznaKartica{Vrsta: PraznoNedostupno, Tekst: "Prognoza DHMZ-a trenutačno nije dostupna."}
@@ -603,13 +615,7 @@ func slivoviDijela(rg RegijaVremena, kisa *kisaSlivovaPodaci) ([]RedakSliva, *Pr
 	if kisa == nil {
 		return nil, nedostupno
 	}
-	var out []RedakSliva
-	for _, s := range kisa.Slivovi {
-		if slices.Contains(rg.Slivovi, s.Sliv) {
-			out = append(out, redakSliva(s))
-		}
-	}
-	if len(out) > 0 {
+	if out := retciSlivova(kisa, rg.Slivovi); len(out) > 0 {
 		return out, nil
 	}
 	if kisa.Greska != "" {
@@ -618,9 +624,20 @@ func slivoviDijela(rg RegijaVremena, kisa *kisaSlivovaPodaci) ([]RedakSliva, *Pr
 	return nil, nedostupno
 }
 
-// redakSliva: palo 24 h, očekivano 48 h, koliko je rijetko i gdje raste voda
+// retciSlivova su retci kiše za međuslivove s popisa, redom kao u kiši
+func retciSlivova(kisa *kisaSlivovaPodaci, slivovi []string) []RedakSliva {
+	var out []RedakSliva
+	for _, s := range kisa.Slivovi {
+		if slices.Contains(slivovi, s.Sliv) {
+			out = append(out, redakSliva(s))
+		}
+	}
+	return out
+}
+
+// redakSliva: palo 24 h, očekivano 48 h i 6 dana, koliko je rijetko i gdje raste voda
 func redakSliva(s SlivUKisi) RedakSliva {
-	r := RedakSliva{Oznaka: s.Sliv, Naziv: s.Naziv, Palo24: "—", Palo72: "—", Dolazi48: "—", Ukratko: "—", Rijetko: "—", Raste: "—", Klasa: s.Klasa}
+	r := RedakSliva{Oznaka: s.Sliv, Naziv: s.Naziv, Palo24: "—", Palo72: "—", Dolazi48: "—", Dolazi6: "—", Ukratko: "—", Rijetko: "—", Raste: "—", Klasa: s.Klasa}
 	if r.Naziv == "" {
 		r.Naziv = s.Sliv
 	}
@@ -630,6 +647,10 @@ func redakSliva(s SlivUKisi) RedakSliva {
 			r.Palo72 = mmSliva(s.Palo72)
 		}
 		r.Ukratko = strings.TrimSuffix(r.Palo24, " mm") + " · " + r.Dolazi48
+		if s.ImaDolazi6 {
+			r.Dolazi6 = mmSliva(s.Dolazi6)
+			r.Ukratko += " · " + strconv.Itoa(prognoza.DaniKiseUnaprijed) + " dana " + r.Dolazi6
+		}
 		r.Rijetko = rijetkostKise(s.Razina, s.Ucestalost, s.Zasto)
 		if s.Zadrzano {
 			r.Rijetko = spoji(" · ", r.Rijetko, prognoza.TekstZadrzano)

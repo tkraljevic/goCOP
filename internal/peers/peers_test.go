@@ -78,6 +78,7 @@ func pretplateNa(n *node) *pretplate.Tablica {
 func posluzi(t *testing.T, ctx context.Context, svc *peers.Service) {
 	t.Helper()
 	stala := make(chan error, 1)
+	pricekaj := peers.PratiPoslove(svc)
 	go func() { stala <- svc.Serve(ctx) }()
 	t.Cleanup(func() {
 		select {
@@ -87,6 +88,8 @@ func posluzi(t *testing.T, ctx context.Context, svc *peers.Service) {
 			}
 		default:
 		}
+		// primljene razmjene završe prije nego što test zatvori bazu
+		pricekaj()
 	})
 }
 

@@ -3,26 +3,42 @@ GREMLINS_VERSION := v0.6.0
 QUALITY_ROOT := $(CURDIR)
 QUALITY_OUT ?= $(QUALITY_ROOT)/.quality
 QUALITY_BASELINE ?= $(QUALITY_ROOT)/quality/baseline.json
+# sve: coverage pa race (lokalno); coverage: bez racea (posao testovi na GitHubu)
+QUALITY_TESTOVI ?= sve
+# race, race-ostali ili race-prognoza (poslovi race na GitHubu)
+RACE_DIO ?= race
 
-.PHONY: quality quality-tools quality-report quality-test quality-baseline quality-deep quality-puni-race provjera-registara stanje-registara
+.PHONY: quality quality-tools quality-report quality-test quality-baseline quality-deep quality-puni-race quality-race provjera-registara stanje-registara
 
+# Preskače prevođenje kad je ista verzija već prevedena (lokalno ili iz
+# predmemorije na GitHubu); dev/quality ionako provjerava verziju.
 quality-tools:
-	GOBIN="$(QUALITY_ROOT)/bin/quality" go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_VERSION)
+	@if "$(QUALITY_ROOT)/bin/quality/golangci-lint" version 2>/dev/null | grep -q "version $(GOLANGCI_VERSION:v%=%) "; then \
+		echo "golangci-lint $(GOLANGCI_VERSION) je već preveden"; \
+	else \
+		GOBIN="$(QUALITY_ROOT)/bin/quality" go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_VERSION); \
+	fi
 
 quality-test:
 	cd dev/quality && go test -race ./...
 
 quality: quality-test
-	cd dev/quality && go run . -root "$(QUALITY_ROOT)" -out "$(QUALITY_OUT)" -baseline "$(QUALITY_BASELINE)"
+	cd dev/quality && go run . -root "$(QUALITY_ROOT)" -out "$(QUALITY_OUT)" -baseline "$(QUALITY_BASELINE)" -testovi "$(QUALITY_TESTOVI)"
 	@$(MAKE) --no-print-directory stanje-registara
 
 quality-report: quality-test
 	cd dev/quality && go run . -root "$(QUALITY_ROOT)" -out "$(QUALITY_OUT)" -baseline "$(QUALITY_BASELINE)" -report-only
 
 # Izričita odluka nakon pregleda diff-a izvještaja, nikad automatski u PR-u.
+# Mjeri bez racea (-testovi coverage), kao posao testovi na GitHubu.
 quality-baseline:
 	@test "$(ACCEPT_BASELINE)" = "yes" || (echo 'Potrebno: make quality-baseline ACCEPT_BASELINE=yes'; exit 1)
-	cd dev/quality && go run . -root "$(QUALITY_ROOT)" -out "$(QUALITY_OUT)" -baseline "$(QUALITY_BASELINE)" -record-baseline
+	cd dev/quality && go run . -root "$(QUALITY_ROOT)" -out "$(QUALITY_OUT)" -baseline "$(QUALITY_BASELINE)" -record-baseline -testovi coverage
+
+# Samo testovi pod raceom, s istim iznimkama kao quality; prognoza u
+# dijelovima usporedo (poslovi race i race-prognoza u provjera.yml)
+quality-race:
+	cd dev/quality && go run . -root "$(QUALITY_ROOT)" -out "$(QUALITY_OUT)" -testovi "$(RACE_DIO)"
 
 # Jednom tjedno na GitHubu (posao puni-race u provjera.yml): svi testovi pod
 # race nadzorom i u tuđim paketima (SQLite, x/crypto), bez coveragea i bez

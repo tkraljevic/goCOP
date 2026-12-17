@@ -81,10 +81,8 @@ func TestPotvrdaPrimanjaPrekidaCekanjeUparivanja(t *testing.T) {
 // računalo koje je nazvalo dobije odbijanje, a odluke više nema
 func TestOsnivanjeMrezeOdbijaPozivNaCekanju(t *testing.T) {
 	a, b := rubniCvor(t, "cop-osijek"), rubniCvor(t, "cop-vukovar")
-	port := slobodanPort(t)
-	a.slusaj = func(ctx context.Context) (*razmjena.PairResult, error) {
-		return razmjena.Listen(ctx, a.node.key, a.identity(), port)
-	}
+	port, prihvati := slusalicaUparivanja(t, a)
+	a.slusaj = prihvati
 	if err := a.StartListening(); err != nil {
 		t.Fatal(err)
 	}

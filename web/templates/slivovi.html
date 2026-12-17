@@ -78,16 +78,17 @@
 {{if or .Kisa .KisaGreska}}
 <section class="detail-section" id="kisa">
   <h2>Kiša po međuslivovima</h2>
-  <p class="reg-card-sub">Prosjek kiše na dijelu sliva između dvije letve, iz izvedenih točaka (model): palo u zadnja 72 i 24 h i očekivano u idućih 48 h, jača kiša na vrhu. Pravi kišomjeri u taj broj ne ulaze; vide se ispod, u svakom međuslivu.</p>
+  <p class="reg-card-sub">Prosjek kiše na dijelu sliva između dvije letve, iz izvedenih točaka (model): palo u zadnja 72 i 24 h i očekivano u idućih 48 h i 6 dana, jača kiša na vrhu. Pravi kišomjeri u taj broj ne ulaze; vide se ispod, u svakom međuslivu.</p>
   {{if .Kisa}}
   <table class="pv-tablica sliv-kisa">
-    <thead><tr><th>Međusliv</th><th class="pv-samo-siroko">Palo 72 h</th><th class="pv-samo-siroko">Palo 24 h</th><th class="pv-samo-siroko">Očekivano 48 h</th><th class="pv-samo-siroko">Koliko je rijetko</th><th>Gdje raste voda</th></tr></thead>
+    <thead><tr><th>Međusliv</th><th class="pv-samo-siroko">Palo 72 h</th><th class="pv-samo-siroko">Palo 24 h</th><th class="pv-samo-siroko">Očekivano 48 h</th><th class="pv-samo-siroko">Očekivano 6 dana</th><th class="pv-samo-siroko">Koliko je rijetko</th><th>Gdje raste voda</th></tr></thead>
     <tbody>
     {{range .Kisa}}<tr{{if .Klasa}} class="{{.Klasa}}"{{end}}>
       <td class="pv-sliv-naziv"><a href="#sliv-{{.Oznaka}}">{{.Naziv}}</a><span class="pv-samo-usko pv-sliv-mm">{{.Ukratko}}</span></td>
       <td class="pv-samo-siroko">{{.Palo72}}</td>
       <td class="pv-samo-siroko">{{.Palo24}}</td>
       <td class="pv-samo-siroko">{{.Dolazi48}}</td>
+      <td class="pv-samo-siroko">{{.Dolazi6}}</td>
       <td class="pv-samo-siroko">{{.Rijetko}}</td>
       <td class="pv-raste{{if eq .Raste "—"}} pv-bez-porasta{{end}}">{{.Raste}}</td>
     </tr>
