@@ -16,10 +16,9 @@ func jeGreskaStabla(err error) bool {
 	return errors.As(err, &gs)
 }
 
-// Gradnja koja stane zbog datoteke u stablu ili zbog popisa kvarova javlja
-// grešku stabla, da je svježa arhiva ne ponavlja svaki sat. Tekst greške
-// ostaje isti. Zauzeta arhiva nije greška stabla, jer prođe sama. Brojevi su
-// izmišljeni.
+// Gradnja koja stane zbog datoteke letve u stablu javlja grešku stabla, da
+// je svježa arhiva ne ponavlja svaki sat. Tekst greške ostaje isti. Zauzeta
+// arhiva nije greška stabla, jer prođe sama. Brojevi su izmišljeni.
 func TestGreskaStablaKadDatotekaNeValja(t *testing.T) {
 	cijela := func(sadrzaj string) func(*testing.T) (string, string) {
 		return func(t *testing.T) (string, string) {
@@ -42,7 +41,6 @@ func TestGreskaStablaKadDatotekaNeValja(t *testing.T) {
 		slozi      func(*testing.T) (string, string)
 	}{
 		{"popis odvaja sve retke", "odvaja sve retke", sPopisom("aljmas;letva-dhmz;vodostaj;2025-01-01;2025-12-31;;;\n")},
-		{"nečitljiv popis kvarova", "popis kvarova, redak 2", sPopisom("aljmas;letva-dhmz;vodostaj;;;;;\n")},
 		{"samo zaglavlje", "nijedan čitljiv redak", sDatotekom("")},
 		{"prazna datoteka", "nema ni zaglavlja", cijela("")},
 		{"pokvareno zaglavlje", "redak 1", cijela("vrijeme\"utc;vodostaj_cm\n")},
@@ -73,6 +71,29 @@ func TestGreskaStablaKadDatotekaNeValja(t *testing.T) {
 	brava.Pusti()
 	if _, err := Izgradi(koren, baza, "aljmas", nil); err != nil {
 		t.Errorf("ispravno stablo: %v", err)
+	}
+}
+
+// Popis kvarova je zajednički svim letvama. Loš redak u njemu, i kad se
+// odnosi na drugu letvu, zaustavi gradnju, ali nije greška stabla: svježa
+// arhiva gradnju ponovi idući krug, pa ispravak popisa pomaže isti dan.
+func TestGreskaPopisaKvarovaNijeGreskaStabla(t *testing.T) {
+	for ime, redak := range map[string]string{
+		"redak bez granica":   "nekadruga;letva-dhmz;vodostaj;;;;;\n",
+		"navodnik u napomeni": "nekadruga;letva-dhmz;vodostaj;2025-01-01;2025-01-02;;;mjerilo \"zaglavilo\"\n",
+		"premalo stupaca":     "nekadruga;letva-dhmz\n",
+	} {
+		koren, baza := stabloSKvarom(t, glavaKvarova+redak)
+		_, err := Izgradi(koren, baza, "aljmas", nil)
+		if err == nil || !strings.Contains(err.Error(), "popis kvarova") || jeGreskaStabla(err) {
+			t.Errorf("%s: greška %v, greška stabla %v; želim grešku popisa koja nije greška stabla", ime, err, jeGreskaStabla(err))
+		}
+		if err := os.WriteFile(filepath.Join(koren, datotekaKvarova), []byte(glavaKvarova), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Izgradi(koren, baza, "aljmas", nil); err != nil {
+			t.Errorf("%s: nakon ispravka popisa: %v", ime, err)
+		}
 	}
 }
 
