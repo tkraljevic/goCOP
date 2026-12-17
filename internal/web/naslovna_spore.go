@@ -153,10 +153,18 @@ func (h *DashboardHandler) vodostaji(ctx context.Context, perms *models.UserPerm
 	if err != nil {
 		return nedostupna(kVodostaji, "Vodostaji trenutačno nisu dostupni.")
 	}
-	prije := func(g models.GaugeSummary) *int { return nil }
+	prije := bezPrije
 	if h.izvori.Prije != nil {
 		prije = func(g models.GaugeSummary) *int { return h.izvori.Prije(ctx, g) }
 	}
+	return karticaVodostajaZa(letve, perms, prije, sad)
+}
+
+// bezPrije: promjena u 24 h se ne zna
+func bezPrije(models.GaugeSummary) *int { return nil }
+
+// karticaVodostajaZa slaže karticu Vodostaji za ulogu osobe
+func karticaVodostajaZa(letve []models.GaugeSummary, perms *models.UserPermissions, prije func(models.GaugeSummary) *int, sad time.Time) KarticaNaslovne {
 	switch ulogaKartice(perms, kVodostaji, sad) {
 	case uSektor:
 		return vodostajiSektora(letve, prije, sektorOsobe(perms, sad), sad)
@@ -172,6 +180,39 @@ func (h *DashboardHandler) vodostaji(ctx context.Context, perms *models.UserPerm
 		return karticaVodostajaPodrucja(letvePodrucja(letve, area), prije, area, sad)
 	}
 	return karticaVodostaja(letve, prije, sad)
+}
+
+// letveUVodostajima su letve koje osoba vidi u kartici Vodostaji (retci
+// koji se crtaju, bez onih pod „Više”). Kartica Događanja po njima ne
+// ponavlja očitanje iznad praga iste letve (Odluke (17. 12. 2026.),
+// prijava #19). Pregled letava kreće odmah, usporedno sa zidom, a funkcija
+// koja se vrati čeka ga; nil kad osoba nema karticu Vodostaji ili pregleda
+// nema. Kartica Vodostaji zatim isti pregled uzme iz pamćenja.
+func (h *DashboardHandler) letveUVodostajima(ctx context.Context, perms *models.UserPermissions, sad time.Time) func() map[string]bool {
+	if ulogaKartice(perms, kVodostaji, sad) == "" || ulogaKartice(perms, kDogadjanja, sad) == "" {
+		return func() map[string]bool { return nil }
+	}
+	gotovo := make(chan map[string]bool, 1)
+	go func() {
+		letve, err := h.letve(ctx)
+		if err != nil {
+			gotovo <- nil
+			return
+		}
+		out := map[string]bool{}
+		for _, r := range karticaVodostajaZa(letve, perms, bezPrije, sad).Vidljivi() {
+			if r.Letva != "" {
+				out[r.Letva] = true
+			}
+		}
+		gotovo <- out
+	}()
+	var jednom sync.Once
+	var out map[string]bool
+	return func() map[string]bool {
+		jednom.Do(func() { out = <-gotovo })
+		return out
+	}
 }
 
 // letveSektora su letve koje pripadaju sektoru ili ih sektor prati: prvo
@@ -219,7 +260,7 @@ func karticaVodostaja(letve []models.GaugeSummary, prije func(models.GaugeSummar
 func redakLetve(g models.GaugeSummary, prije *int, sad time.Time) RedakKartice {
 	cm := *g.Latest.LevelCm
 	r := RedakKartice{Ikona: "minus", Glavno: g.Name, Sporedno: satOcitanja(g.Latest.MeasuredAt, sad), Vrijednost: fmt.Sprintf("%d cm", cm),
-		URL: g.URL, Hitno: true, Oznaka: &OznakaRetka{Tekst: g.Phase.Label(), Razred: g.Phase.PillClass()},
+		URL: g.URL, Hitno: true, Oznaka: &OznakaRetka{Tekst: g.Phase.Label(), Razred: g.Phase.PillClass()}, Letva: g.StationID,
 		Staro: sad.Sub(g.Latest.MeasuredAt) > StaroOcitanje}
 	if prije != nil {
 		d := cm - *prije
