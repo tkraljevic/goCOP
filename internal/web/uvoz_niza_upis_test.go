@@ -40,12 +40,13 @@ type gradnjaVrata struct {
 	sirotani []arhiva.Sirotan
 	nizova   int
 	greska   error
+	uKvaru   []arhiva.NizUKvaru
 }
 
 func (g *gradnjaVrata) izgradi(letva string, w io.Writer) (arhiva.Izvjestaj, error) {
 	g.letve = append(g.letve, letva)
 	_, _ = fmt.Fprintf(w, "gradim %s\n", letva)
-	return arhiva.Izvjestaj{Nizova: g.nizova, Sirotani: g.sirotani}, g.greska
+	return arhiva.Izvjestaj{Nizova: g.nizova, Sirotani: g.sirotani, CijeliUKvar: g.uKvaru}, g.greska
 }
 
 // okolinaUpisa je okolina vrata koja gradi i izdaje kroz zapisivače
@@ -479,6 +480,24 @@ func TestIzgradiLetvuIznovaSamoGlobalnom(t *testing.T) {
 	w := o.zovi(o.h.IzgradiIznova, o.ana, o.anaOvl, "/administracija/uvoz-niza/izgradi", url.Values{"letva": {"primjerovo"}})
 	if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "globalni administrator") {
 		t.Errorf("gradnja administratorici područja: %d %q", w.Code, w.Body.String())
+	}
+}
+
+// Gradnja koja niz premjesti u kvarove pa padne javlja i premješten niz, uz
+// grešku: iduća gradnja ga više ne bi javila. Brojevi su izmišljeni.
+func TestPadGradnjeJavljaNizUKvaru(t *testing.T) {
+	o, g, _ := okolinaUpisa(t)
+	g.greska = errors.New("spoj se ne da složiti")
+	g.uKvaru = []arhiva.NizUKvaru{{Letva: "primjerovo", Izvor: "hv-uzivo", Velicina: "vodostaj", Vrsta: "satni", Zapisa: 5}}
+	recenica := ". Na letvi primjerovo popis kvarova odvaja sve retke niza hv-uzivo · vodostaj · satni, pa je cijeli niz (5 zapisa) premješten među kvarove."
+	w := odgovor(o.h.IzgradiIznova, obicniObrazac("/administracija/uvoz-niza/izgradi", "letva=primjerovo"), o.pero, o.peroOvl)
+	if p := posaoSaStranice(t, o.h.poslovi, w.Body.String(), o.pero); p.Greska() != "gradnja letve nije uspjela: spoj se ne da složiti"+recenica {
+		t.Errorf("izgradi iznova: %q", p.Greska())
+	}
+	id := o.posalji(t, o.pero, o.peroOvl, "primjerovo_probni_vodostaj_dnevni.csv", dnevniPrimjerova)
+	w = odgovor(o.h.UpisiUvoz, obicniObrazac("/", "id="+id), o.pero, o.peroOvl)
+	if p := posaoSaStranice(t, o.h.poslovi, w.Body.String(), o.pero); !strings.HasSuffix(p.Greska(), "spoj se ne da složiti"+recenica) {
+		t.Errorf("upis niza: %q", p.Greska())
 	}
 }
 
