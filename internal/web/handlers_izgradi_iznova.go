@@ -58,7 +58,7 @@ func (h *UvozHandler) posaoGradnje(letva string) func(p *poslovi.Posao) error {
 	return func(p *poslovi.Posao) error {
 		izvj, err := h.izgradi(letva, p)
 		if err != nil {
-			return fmt.Errorf("gradnja letve nije uspjela: %w", err)
+			return greskaGradnje(fmt.Errorf("gradnja letve nije uspjela: %w", err), izvj.CijeliUKvar)
 		}
 		ishod := &ishodUvoza{Letva: letva, Sirotani: izvj.Sirotani}
 		if h.izdavanjeRadi() {
@@ -76,6 +76,16 @@ func (h *UvozHandler) posaoGradnje(letva string) func(p *poslovi.Posao) error {
 		p.Zavrsi(sazetak, ishod)
 		return nil
 	}
+}
+
+// greskaGradnje je greška gradnje s rečenicom za svaki niz koji je gradnja
+// premjestila u kvarove prije nego što je pala: niz je već maknut, a iduća
+// gradnja ga više ne bi javila.
+func greskaGradnje(err error, uKvaru []arhiva.NizUKvaru) error {
+	if len(uKvaru) == 0 {
+		return err
+	}
+	return fmt.Errorf("%w.%s", err, CijeliUKvarRijecima(uKvaru))
 }
 
 // CijeliUKvarRijecima je rečenica za svaki niz koji je gradnja cijeli

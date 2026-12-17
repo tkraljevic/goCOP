@@ -282,7 +282,8 @@ func (h *UvozHandler) izgradiLetve(p *poslovi.Posao, letve []string, izvor strin
 		p.Korak("gradim letvu "+l, i, len(letve))
 		izvj, err := h.izgradi(l, p)
 		if err != nil {
-			return fmt.Errorf("datoteke su zapisane, ali gradnja letve %s nije uspjela: %w", l, err)
+			return greskaGradnje(fmt.Errorf("datoteke su zapisane, ali gradnja letve %s nije uspjela: %w", l, err),
+				append(uKvaru, izvj.CijeliUKvar...))
 		}
 		ishod.Letva = l
 		ishod.Sirotani = append(ishod.Sirotani, izvj.Sirotani...)

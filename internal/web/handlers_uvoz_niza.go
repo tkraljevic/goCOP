@@ -931,7 +931,7 @@ func (h *UvozHandler) UpisiUvoz(w http.ResponseWriter, r *http.Request) {
 			fmt.Fprint(p, ostatak.String())
 			izvj, err := h.izgradi(u.Letva, p)
 			if err != nil {
-				return fmt.Errorf("datoteka je zapisana u %s, ali gradnja letve nije uspjela: %w", put, err)
+				return greskaGradnje(fmt.Errorf("datoteka je zapisana u %s, ali gradnja letve nije uspjela: %w", put, err), izvj.CijeliUKvar)
 			}
 			ishod := &ishodUvoza{Put: put, Letva: u.Letva, Sirotani: izvj.Sirotani}
 			// Novi izvor ulazi isključen — to je namjerno, ali čovjek bi inače

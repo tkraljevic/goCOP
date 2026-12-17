@@ -188,6 +188,7 @@ func (s *svjezaArhiva) izgradi() {
 			break
 		}
 		delete(s.zaGradnju, l)
+		javiCijeleUKvaru("svježa arhiva", izvj)
 		if s.neprolazna(l, err) {
 			continue
 		}
@@ -195,7 +196,6 @@ func (s *svjezaArhiva) izgradi() {
 			log.Printf("svježa arhiva, gradnja %s: %v", l, err)
 			continue
 		}
-		javiCijeleUKvaru("svježa arhiva", izvj)
 		s.izgradjene[l] = true
 		izgradjeno++
 	}
@@ -254,7 +254,9 @@ func (s *svjezaArhiva) neprolazna(l string, err error) bool {
 
 // javiCijeleUKvaru zapiše u dnevnik nizove koje je gradnja cijele
 // premjestila u kvarove. Gradnja ih javlja samo kad ih je doista maknula iz
-// arhive, pa je svaki u dnevniku jednom, a ne svaki krug.
+// arhive, pa je svaki u dnevniku jednom, a ne svaki krug. Zove se i kad
+// gradnja vrati grešku: niz je možda maknut prije nego što je pao kasniji
+// korak, a iduća gradnja ga više ne bi javila.
 func javiCijeleUKvaru(opis string, iz arhiva.Izvjestaj) {
 	if s := web.CijeliUKvarRijecima(iz.CijeliUKvar); s != "" {
 		log.Printf("%s:%s", opis, s)
@@ -281,13 +283,13 @@ func (s *svjezaArhiva) izdaj(letve []string) ([]string, int) {
 		}
 		if !s.izgradjene[l] {
 			izvj, err := s.arh.IzgradiLetvu(l, nil)
+			javiCijeleUKvaru("svježa arhiva", izvj)
 			if err != nil {
 				if !s.neprolazna(l, err) {
 					log.Printf("svježa arhiva, gradnja %s: %v", l, err)
 				}
 				continue
 			}
-			javiCijeleUKvaru("svježa arhiva", izvj)
 			s.izgradjene[l] = true
 			delete(s.zaGradnju, l)
 		}
