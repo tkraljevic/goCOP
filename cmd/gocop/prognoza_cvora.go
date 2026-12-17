@@ -184,11 +184,13 @@ func pokreniPrognozu(o ovisnostiPrognoze) *sql.DB {
 			podaci: o.podaci, razmjenaArh: razmjenaArh})
 	}
 	uloge := func() ulogecvora.Uloge { return ulogecvora.Trenutne(peersService) }
+	svjezaArh := novaSvjezaArhiva(database, oborineDB, o.podaci, uloge, arhivaURedu, razmjenaArh)
+	svjezaArh.ulagac.Arhiva = arhivaRO // sliv nove mape i zaštita nizova koje arhiva već drži
 	krug := &satniKrug{
 		uvoznik: javniUvoznik, mreza: peersService, baza: database, prognoze: pb,
 		osvjezivac: osvjezivac, oborine: oborineUvoznik, kisomjeri: kisUvoznik, led: ledUvoznik,
 		posluzitelj: arhivaURedu, razmjenaArh: razmjenaArh, podaci: o.podaci, objavi: objaviIzdanje,
-		svjeza: novaSvjezaArhiva(database, oborineDB, o.podaci, uloge, arhivaURedu, razmjenaArh),
+		svjeza: svjezaArh,
 	}
 	server.SetSvjezaArhiva(stanjeSvjezeZa(database, o.arhivaPut, o.podaci, uloge))
 	javniUvoznik.NakonPreuzimanja = krug.vrti

@@ -110,11 +110,19 @@ func Pripremi(baza *sql.DB) error {
 	return err
 }
 
+// NajviseNovihMapa je koliko novih mapa u stablu jedno ulaganje najviše
+// napravi. Prvo ulaganje u novu mapu uzme sva očitanja iz baze, a svaku
+// novu letvu treba izgraditi i izdati paketom, pa ostale čekaju iduću noć.
+const NajviseNovihMapa = 10
+
 // Ulagac ulaže svježe podatke ovog čvora u stablo.
 type Ulagac struct {
-	Baza    *sql.DB // baza čvora: očitanja, letve i evidencija ulaganja
+	Baza    *sql.DB // baza čvora: očitanja, letve, vodotoci i evidencija ulaganja
 	Oborine *sql.DB // baza oborina (satne); nil bez oborina
 	Koren   string  // stablo izvornih datoteka arhive
+	// Arhiva je arhiva ovog računala, samo za čitanje: iz nje se uzima sliv
+	// nove mape i provjerava drži li već isti niz. nil bez arhive.
+	Arhiva *sql.DB
 }
 
 // Ishod je što je jedno ulaganje napravilo.
@@ -122,9 +130,15 @@ type Ishod struct {
 	Letve  []string // letve u koje je nešto uloženo
 	Tocke  []string // točke u koje je nešto uloženo
 	Velike []string // letve i točke s velikom promjenom
-	// BezMape su letve i točke kojih u stablu nema: nemaju sliv, pa se ne
-	// ulažu (gradnja bi im inače povijest svela na nove dane). Letve su
-	// prve, a točaka je na kraju BezMapeTocaka.
+	// NoveMape su letve i točke kojima je ovo ulaganje napravilo mapu u
+	// stablu, najviše NajviseNovihMapa; CekajuMapu su one koje mapu nemaju,
+	// a čekaju iduće ulaganje jer je novih mapa već dosta.
+	NoveMape   []string
+	CekajuMapu []string
+	// BezMape su letve i točke bez mape u stablu kojima se mapa ne pravi,
+	// jer arhiva ovog računala već drži isti niz: gradnja iz stabla svela bi
+	// ga na nove dane. Ne ulažu se. Letve su prve, a točaka je na kraju
+	// BezMapeTocaka.
 	BezMape       []string
 	BezMapeTocaka int
 	// Preskocene su letve i točke koje nisu uložene zbog greške, s
@@ -153,8 +167,19 @@ func (iz Ishod) PreskoceneUkratko() string {
 // BezMapeUkratko su letve i točke bez mape u stablu u jednom retku: koliko
 // je kojih, prve tri šifre, pa koliko ih je još.
 func (iz Ishod) BezMapeUkratko() string {
-	return fmt.Sprintf("%d letvi i %d točaka sa živim podacima nema mapu u stablu, pa se ne ulažu: %s",
+	return fmt.Sprintf("%d letvi i %d točaka nema mapu u stablu, a nova se ne pravi jer arhiva već ima isti niz, pa se ne ulažu: %s",
 		len(iz.BezMape)-iz.BezMapeTocaka, iz.BezMapeTocaka, ukratko(len(iz.BezMape), func(i int) string { return iz.BezMape[i] }))
+}
+
+// NoveMapeUkratko su nove mape u stablu u jednom retku: koliko ih je, prve
+// tri šifre, i koliko letvi i točaka još čeka.
+func (iz Ishod) NoveMapeUkratko() string {
+	s := fmt.Sprintf("napravljena je mapa u stablu za %d letvi i točaka: %s",
+		len(iz.NoveMape), ukratko(len(iz.NoveMape), func(i int) string { return iz.NoveMape[i] }))
+	if len(iz.CekajuMapu) > 0 {
+		s += fmt.Sprintf("; još %d čeka iduću noć, jer se po noći pravi najviše %d novih mapa", len(iz.CekajuMapu), NajviseNovihMapa)
+	}
+	return s
 }
 
 // ukratko spaja prvih najviseUPoruci od n stavki u jedan redak, pa dopiše
@@ -256,10 +281,11 @@ type ocitanje struct {
 	ispravljeno *float64
 }
 
-// uloziLetve uloži očitanja živih izvora svake letve koja ima mapu u stablu.
-// Letva s greškom, na primjer s nizom u stablu koji se ne da pročitati, ide
-// u iz.Preskocene, a ulaganje nastavi sa sljedećom: jedna letva ne smije
-// danima ostaviti bez arhive letve iza sebe i oborinske točke.
+// uloziLetve uloži očitanja živih izvora svake letve, abecedom; letva bez
+// mape u stablu dobije novu (slivZa). Letva s greškom, na primjer s nizom u
+// stablu koji se ne da pročitati, ide u iz.Preskocene, a ulaganje nastavi
+// sa sljedećom: jedna letva ne smije danima ostaviti bez arhive letve iza
+// sebe i oborinske točke.
 func (u *Ulagac) uloziLetve(stablo map[string]string, kraj, sada time.Time, iz *Ishod, ostaci *error) error {
 	letve, err := stupac(u.Baza, `SELECT DISTINCT s.code FROM readings r JOIN stations s ON s.id = r.station_id
 		WHERE r.source = ? AND r.origin IN (`+mjesta(len(IzvoriUzivo))+`) ORDER BY s.code`,
@@ -276,10 +302,9 @@ func (u *Ulagac) uloziLetve(stablo map[string]string, kraj, sada time.Time, iz *
 }
 
 // uloziLetvu uloži očitanja jedne letve od zadnjeg uloženog dana (s
-// preklopom) do kraja; letva bez mape u stablu se ne ulaže.
+// preklopom) do kraja. Letva bez mape u stablu dobije novu mapu (slivZa).
 func (u *Ulagac) uloziLetvu(letva, sliv string, kraj, sada time.Time, iz *Ishod, ostaci *error) error {
-	if sliv == "" {
-		iz.BezMape = append(iz.BezMape, letva)
+	if iz.cekaMapu(letva, sliv) {
 		return nil
 	}
 	z, err := u.zapis(letva)
@@ -295,16 +320,34 @@ func (u *Ulagac) uloziLetvu(letva, sliv string, kraj, sada time.Time, iz *Ishod,
 		return err
 	}
 	nizovi := poNizovima(ocitanja, od)
-	if len(nizovi) == 0 {
-		return nil
+	sliv, nova, err := u.slivZa(letva, sliv, false, nizovi, iz)
+	if err != nil || sliv == "" {
+		return err
 	}
+	if err := u.upisiLetvu(sliv, letva, nizovi, ocitanja, od, kraj, ostaci); err != nil {
+		return err
+	}
+	if err := u.zabiljeziLetvu(iz, letva, z, ocitanja, kraj, sada, starije); err != nil {
+		return err
+	}
+	iz.zapamtiNovu(letva, nova)
+	return nil
+}
+
+// upisiLetvu upiše nizove letve u stablo, pa prepiše i njezine ispravljene
+// nizove.
+func (u *Ulagac) upisiLetvu(sliv, letva string, nizovi map[niz][]arhiva.Redak, ocitanja []ocitanje, od, kraj time.Time, ostaci *error) error {
 	if err := u.dopuni(sliv, nizovi, ostaci); err != nil {
 		return err
 	}
-	if err := u.prepisiIspravljene(sliv, letva, ocitanja, od, kraj, ostaci); err != nil {
-		return err
+	return u.prepisiIspravljene(sliv, letva, ocitanja, od, kraj, ostaci)
+}
+
+// zapamtiNovu doda letvu ili točku na popis novih mapa, kad je mapa nova.
+func (iz *Ishod) zapamtiNovu(kljuc string, nova bool) {
+	if nova {
+		iz.NoveMape = append(iz.NoveMape, kljuc)
 	}
-	return u.zabiljeziLetvu(iz, letva, z, ocitanja, kraj, sada, starije)
 }
 
 // zabiljeziLetvu zapamti uloženo u letvu, a uz jednokratno ulaganje starijih
@@ -626,12 +669,13 @@ type satTocke struct {
 	oborina, snijeg, temperatura sql.NullFloat64
 }
 
-// uloziTocke uloži prošle sate Open-Meteo svake točke koja ima mapu u
-// stablu: oborinu, snijeg i temperaturu zraka, kao satne nizove izvora
-// openmeteo (iza ERA5). Točka s greškom ide u iz.Preskocene, a ulaganje
-// nastavi sa sljedećom, kao i kod letvi. Točke temperature za led
-// („led-batina”) stoje u istoj tablici, ali u stablo ne idu: led ih čita
-// izravno iz baze oborina, pa se ne ulažu i nisu „bez mape”.
+// uloziTocke uloži prošle sate Open-Meteo svake točke, abecedom, iza letvi:
+// oborinu, snijeg i temperaturu zraka, kao satne nizove izvora openmeteo
+// (iza ERA5). Točka bez mape u stablu dobije novu (slivZa). Točka s greškom
+// ide u iz.Preskocene, a ulaganje nastavi sa sljedećom, kao i kod letvi.
+// Točke temperature za led („led-batina”) stoje u istoj tablici, ali u
+// stablo ne idu: led ih čita izravno iz baze oborina, pa se ne ulažu i ne
+// dobivaju mapu.
 func (u *Ulagac) uloziTocke(stablo map[string]string, kraj, sada time.Time, iz *Ishod, ostaci *error) error {
 	tocke, err := stupac(u.Oborine, `SELECT DISTINCT kisomjer FROM satne WHERE prognoza = 0 ORDER BY kisomjer`)
 	if err != nil {
@@ -649,12 +693,10 @@ func (u *Ulagac) uloziTocke(stablo map[string]string, kraj, sada time.Time, iz *
 }
 
 // uloziTocku uloži sate jedne točke od zadnjeg uloženog dana (s preklopom)
-// do kraja; točka bez mape u stablu se ne ulaže. Dan s puno kiše je velika
-// promjena.
+// do kraja. Točka bez mape u stablu dobije novu mapu (slivZa). Dan s puno
+// kiše je velika promjena.
 func (u *Ulagac) uloziTocku(t, sliv string, kraj, sada time.Time, iz *Ishod, ostaci *error) error {
-	if sliv == "" {
-		iz.BezMape = append(iz.BezMape, t)
-		iz.BezMapeTocaka++
+	if iz.cekaMapu(t, sliv) {
 		return nil
 	}
 	z, err := u.zapis(t)
@@ -666,13 +708,18 @@ func (u *Ulagac) uloziTocku(t, sliv string, kraj, sada time.Time, iz *Ishod, ost
 		return err
 	}
 	nizovi, kisa := nizoviTocke(t, sati)
-	if len(nizovi) == 0 {
-		return nil
+	sliv, nova, err := u.slivZa(t, sliv, true, nizovi, iz)
+	if err != nil || sliv == "" {
+		return err
 	}
 	if err := u.dopuni(sliv, nizovi, ostaci); err != nil {
 		return err
 	}
-	return u.zabiljezi(iz, t, VrstaTocka, kraj, sada, z.ima && jakaKisa(kisa, z.prviNovi()))
+	if err := u.zabiljezi(iz, t, VrstaTocka, kraj, sada, z.ima && jakaKisa(kisa, z.prviNovi())); err != nil {
+		return err
+	}
+	iz.zapamtiNovu(t, nova)
+	return nil
 }
 
 // nizoviTocke slaže sate točke u nizove po veličini i zbraja kišu po danu.

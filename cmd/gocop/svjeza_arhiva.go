@@ -146,6 +146,9 @@ func (s *svjezaArhiva) ulozi(sada time.Time) (ulaze, gotovo bool, ulozene []stri
 	}
 	iz, err := s.ulagac.Ulozi(sada, letve, tocke)
 	javiGresku("svježa arhiva, ulaganje", err)
+	if len(iz.NoveMape) > 0 {
+		log.Printf("svježa arhiva: %s", iz.NoveMapeUkratko())
+	}
 	if len(iz.BezMape) > 0 {
 		log.Printf("svježa arhiva: %s", iz.BezMapeUkratko())
 	}
