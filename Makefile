@@ -10,8 +10,14 @@ RACE_DIO ?= race
 
 .PHONY: quality quality-tools quality-report quality-test quality-baseline quality-deep quality-puni-race quality-race provjera-registara stanje-registara
 
+# Preskače prevođenje kad je ista verzija već prevedena (lokalno ili iz
+# predmemorije na GitHubu); dev/quality ionako provjerava verziju.
 quality-tools:
-	GOBIN="$(QUALITY_ROOT)/bin/quality" go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_VERSION)
+	@if "$(QUALITY_ROOT)/bin/quality/golangci-lint" version 2>/dev/null | grep -q "version $(GOLANGCI_VERSION:v%=%) "; then \
+		echo "golangci-lint $(GOLANGCI_VERSION) je već preveden"; \
+	else \
+		GOBIN="$(QUALITY_ROOT)/bin/quality" go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_VERSION); \
+	fi
 
 quality-test:
 	cd dev/quality && go test -race ./...
