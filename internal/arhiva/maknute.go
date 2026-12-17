@@ -123,9 +123,10 @@ func dopuniPrimljen(q Izvrsitelj) error {
 	if ima, err := imaTablicu(q, "nizovi"); !ima {
 		return err
 	}
-	// Dopuna sheme je stupce nastanka upravo dodala.
-	if _, err := q.Exec(`UPDATE nizovi SET primljen = osvjezeno WHERE primljen = '' AND ` +
-		stigaoPaketom("nizovi", true)); err != nil {
+	// Dopuna sheme je stupce nastanka i izdavatelja upravo dodala.
+	if _, err := q.Exec(`UPDATE nizovi SET primljen = osvjezeno,
+		primljen_od = (SELECT p.izdao FROM primljena_izdanja p WHERE p.letva = nizovi.letva)
+		WHERE primljen = '' AND ` + stigaoPaketom("nizovi", true)); err != nil {
 		return fmt.Errorf("trenutak primanja nizova starijeg programa: %w", err)
 	}
 	return nil
@@ -142,6 +143,13 @@ func dopuniPrimljen(q Izvrsitelj) error {
 // nastanak false) niz je osvježen najkasnije u trenutku primanja. Ugradnja
 // je tada brisala cijelu letvu, pa ništa vlastito starije od primanja nije
 // moglo ostati, a gradnja poslije primanja ima kasnije vrijeme po istom satu.
+//
+// Osvježeno je tada nastanak paketa po satu izdavatelja, a primanje po satu
+// primatelja. Kad je sat izdavatelja ispred više nego što je paket putovao,
+// primljeni niz ovdje ostaje vlastit: popis maknutih ga ne briše, a popis
+// nizova bez datoteke ga javlja. Razmak za razliku satova (razmakSata) se
+// namjerno ne dodaje: vlastitu gradnju odmah nakon primanja označio bi kao
+// primljenu, a takav niz popis maknutih briše.
 func stigaoPaketom(t string, nastanak bool) string {
 	uvjet := t + `.osvjezeno <= strftime('%Y-%m-%dT%H:%M:%SZ', p.primljeno)`
 	if nastanak {

@@ -46,11 +46,13 @@ func TestPregledPaketaKazeStoOdlazi(t *testing.T) {
 		"briše 815.002", // bez uljepšavanja
 		"u 2 niza",      // koliko nizova
 		"hv-uzivo",      // koji: i vlastiti niz koji paket nosi
-		"Paket ih zamjenjuje svojima",
+		"Paket nosi te izvore i zamjenjuje ih cijele",
 		"negdje u mreži", // popis nije nužno s računala izdavatelja
 		"briše još 1 niz</strong>",
-		"primljen paketom prije micanja",
-		"Nizovi kojih u paketu nema ostaju",
+		"koji je stigao paketom",
+		"je namjerno maknut:",
+		"(vodostaj, satni).",
+		"Nizovi izvora koje paket ne nosi ostaju",
 		"Ugradi historijat",
 		"Odustani",
 		"abc123", // ključ pripreme putuje u potvrdu
@@ -70,10 +72,17 @@ func TestPregledPaketaKazeStoOdlazi(t *testing.T) {
 	}
 	// odlazi samo ono što je maknuto, a popis je stigao prije
 	pd.Manifest.Maknuto = nil
-	pd.Odlazi = &arhiva.Odlazak{Micanje: []arhiva.OdlazeciNiz{{Izvor: "his2000", Velicina: "vodostaj", Vrsta: "satni"}}}
-	if html := iscrtaj(t, "paket_pregled.html", pd); strings.Contains(html, "ne briše nijedan niz") ||
-		!strings.Contains(html, "briše još 1 niz") {
-		t.Error("ne kaže da odlazi maknuti niz")
+	pd.Odlazi = &arhiva.Odlazak{Micanje: []arhiva.OdlazeciNiz{{Izvor: "his2000", Velicina: "vodostaj", Vrsta: "satni"},
+		{Izvor: "dhmz", Velicina: "vodostaj", Vrsta: "dnevni"}}}
+	html = iscrtaj(t, "paket_pregled.html", pd)
+	if strings.Contains(html, "ne briše nijedan niz") || strings.Contains(html, "briše još") {
+		t.Error("uz same maknute nizove pregled govori o zamjeni")
+	}
+	for _, want := range []string{"briše 2 niza</strong>", "koja su stigla paketom", "su namjerno maknuta:",
+		"(vodostaj, dnevni)."} {
+		if !strings.Contains(html, want) {
+			t.Errorf("pregled maknutih nizova nema %q", want)
+		}
 	}
 	pd.Odlazi = nil
 	if html := iscrtaj(t, "paket_pregled.html", pd); !strings.Contains(html, "briše i zamjenjuje") {
@@ -99,7 +108,7 @@ func TestPaketZaDruguLetvuSeNeNudiNaUgradnju(t *testing.T) {
 	pd.DrugaLetva = true
 	html := iscrtaj(t, "paket_pregled.html", pd)
 
-	if !strings.Contains(html, "vukovar") || !strings.Contains(html, "Nije ugrađen") {
+	if !strings.Contains(html, "Ovaj paket je za letvu vukovar.") || !strings.Contains(html, "Nije ugrađen") {
 		t.Error("ne kaže da je paket za drugu letvu")
 	}
 	if strings.Contains(html, "Ugradi historijat") {

@@ -152,7 +152,7 @@ func izvoriPopisa(s *Sadrzaj) []string {
 
 func (r *racunaloProbe) sagradenoOvdje() bool {
 	r.t.Helper()
-	ovdje, err := SagradenoNakonPrimanja(r.db, "vodograd")
+	ovdje, err := sagradenoNakonPrimanja(r.db, "vodograd")
 	if err != nil {
 		r.t.Fatal(err)
 	}
@@ -642,7 +642,7 @@ func TestArhivaStarijegPrograma(t *testing.T) {
 	if len(m.Maknuto) != 0 {
 		t.Errorf("paket stare arhive nosi popis %v", m.Maknuto)
 	}
-	if ovdje, err := SagradenoNakonPrimanja(db, "vodograd"); err != nil || ovdje {
+	if ovdje, err := sagradenoNakonPrimanja(db, "vodograd"); err != nil || ovdje {
 		t.Errorf("stara arhiva bez primljenih izdanja: %v, %v", ovdje, err)
 	}
 	// micanje u staroj arhivi samo dopuni tablicu
@@ -744,20 +744,24 @@ func TestGreskeBazeKodMaknutih(t *testing.T) {
 		"skidanje s popisa pri gradnji": func() error {
 			return isprazniNiz(kvar("DELETE FROM maknute_skupine", nemaTablice), 1, &niz{letva: "vodograd", izvor: "cop", velicina: "vodostaj", vrsta: "satni"})
 		},
-		"skupine sagrađene ovdje": func() error {
-			_, err := SagradenoNakonPrimanja(kvar("JOIN primljena_izdanja", nemaTablice), "vodograd")
+		"skupine za usporedbu": func() error {
+			_, err := skupineZaUsporedbu(kvar("SELECT DISTINCT n.izvor", nemaTablice), "vodograd", "a")
 			return err
 		},
-		"redak skupina sagrađenih ovdje": func() error {
-			_, err := SagradenoNakonPrimanja(kvar("JOIN primljena_izdanja", "SELECT NULL, NULL, NULL"), "vodograd")
+		"redak skupina za usporedbu": func() error {
+			_, err := skupineZaUsporedbu(kvar("SELECT DISTINCT n.izvor", "SELECT NULL, NULL, NULL"), "vodograd", "a")
 			return err
 		},
-		"skupine pri usporedbi istog izdavatelja": func() error {
-			_, err := GubitakIstogIzdavatelja(kvar("JOIN primljena_izdanja", nemaTablice), s)
+		"stupac izdavatelja za usporedbu": func() error {
+			_, err := skupineZaUsporedbu(kvar("FROM pragma_table_info(?) WHERE name = ?", nemaTablice), "vodograd", "a")
 			return err
 		},
-		"očitanja pri usporedbi istog izdavatelja": func() error {
-			_, err := GubitakIstogIzdavatelja(kvar("JOIN ocitanja o", nemaTablice), s)
+		"skupine pri usporedbi gubitka": func() error {
+			_, err := GubitakUArhivi(kvar("SELECT DISTINCT n.izvor", nemaTablice), s)
+			return err
+		},
+		"očitanja pri usporedbi gubitka": func() error {
+			_, err := GubitakUArhivi(kvar("JOIN ocitanja o", nemaTablice), s)
 			return err
 		},
 		"skidanje s popisa pri čišćenju": func() error {
@@ -818,7 +822,7 @@ func TestGreskeBazeKodMaknutih(t *testing.T) {
 			return ocistiZaPaket(kvar("DELETE FROM hq_odsjecci", nemaTablice), s)
 		},
 		"provjera gradnje po evidenciji": func() error {
-			_, err := SagradenoNakonPrimanja(kvar("pragma_table_info", nemaTablice), "vodograd")
+			_, err := skupineZaUsporedbu(kvar("pragma_table_info", nemaTablice), "vodograd", "a")
 			return err
 		},
 	} {

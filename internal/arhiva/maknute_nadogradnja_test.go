@@ -12,13 +12,15 @@ import (
 )
 
 // starijiProgram vraća arhivu u stanje u kakvom je ostavlja program 0.0.88:
-// nizovi nemaju stupac primljen. Ugradnja 0.0.88 upisuje nizu osvježeno
-// jednako nastanku paketa, a evidencija nosi nastanak i njegov otisak, kao
-// i sad.
+// nizovi nemaju stupce primljen i primljen_od. Ugradnja 0.0.88 upisuje nizu
+// osvježeno jednako nastanku paketa, a evidencija nosi nastanak i njegov
+// otisak, kao i sad.
 func (r *racunaloProbe) starijiProgram() {
 	r.t.Helper()
-	if _, err := r.db.Exec(`ALTER TABLE nizovi DROP COLUMN primljen`); err != nil {
-		r.t.Fatal(err)
+	for _, stupac := range []string{"primljen", "primljen_od"} {
+		if _, err := r.db.Exec(`ALTER TABLE nizovi DROP COLUMN ` + stupac); err != nil {
+			r.t.Fatal(err)
+		}
 	}
 }
 
@@ -48,10 +50,18 @@ func TestNizoviPrimljeniPod087(t *testing.T) {
 	p1.Manifest.Nastalo = p1.Manifest.Nastalo.Add(-time.Hour)
 	b.ugradi(p1)
 	b.starijiOd088()
+	// primanje usporedbu čita prije dopune, vezom samo za čitanje
+	if k, err := skupineZaUsporedbu(b.db, "vodograd", "a"); err != nil || len(k) != 0 {
+		t.Errorf("prije dopune paket od a uspoređivao bi %v (%v)", k, err)
+	}
+	if k, err := skupineZaUsporedbu(b.db, "vodograd", "c"); err != nil || len(k) != 2 {
+		t.Errorf("prije dopune paket drugog izdavatelja uspoređivao bi %v (%v)", k, err)
+	}
 	b.upisi("dhmz", 0, 3)
 	b.gradi()
-	if n := broj(t, b.db, `SELECT count(*) FROM nizovi WHERE primljen <> '' AND primljen = osvjezeno`); n != 2 {
-		t.Errorf("primljenih nizova je %d, a treba 2", n)
+	if n := broj(t, b.db, `SELECT count(*) FROM nizovi WHERE primljen <> '' AND primljen = osvjezeno
+		AND primljen_od = 'a'`); n != 2 {
+		t.Errorf("primljenih nizova od a je %d, a treba 2", n)
 	}
 	if n := broj(t, b.db, `SELECT count(*) FROM nizovi WHERE izvor = 'dhmz' AND primljen <> ''`); n != 0 {
 		t.Error("vlastiti niz dobio je trenutak primanja")
@@ -128,13 +138,61 @@ func TestIstiIzdavateljSmijeSkratitiSvojuSkupinu(t *testing.T) {
 	u.upisi("cop", 11, 19)
 	u.gradi()
 	p3 := u.paket()
-	sve, err := GubitakUArhivi(l.db, p3)
-	if err != nil || !sve.Ima() {
+	imamo, err := vremenaUArhivi(l.db, "vodograd")
+	if sve := nestaje(imamo, p3.vremena(), false); err != nil || !sve.Ima() {
 		t.Fatalf("proba ne skraćuje niz: %+v (%v)", sve, err)
 	}
-	g, err := GubitakIstogIzdavatelja(l.db, p3)
+	g, err := GubitakUArhivi(l.db, p3)
 	if err != nil || g.Ima() {
 		t.Errorf("uredov paket sa skraćenim vlastitim nizom zapeo bi: %+v (%v)", g, err)
+	}
+}
+
+// Uloga izdavanja ode s kućnog servera na ured i vrati se. Laptop drži
+// skupinu kućnog, a zadnji je ugradio uredov paket. Kućni smije sam
+// skratiti skupinu koju je donio njegov paket, ali ne i onu koju je donio
+// ured.
+func TestIzdavateljKojemSeVratiUlogaSmijeSkratitiSvoje(t *testing.T) {
+	k, u, l := novoRacunalo(t, "kucni"), novoRacunalo(t, "ured"), novoRacunalo(t, "laptop")
+	k.upisi("cop", 0, 19)
+	his := k.upisi("his", 0, 30)
+	k.gradi()
+	pk := k.paket()
+	pk.Manifest.Nastalo = pk.Manifest.Nastalo.Add(-2 * time.Hour)
+	l.ugradi(pk)
+
+	u.upisi("cop", 0, 25)
+	u.gradi()
+	u.izdanje = pk.Manifest.Izdanje
+	pu := u.paket()
+	pu.Manifest.Nastalo = pu.Manifest.Nastalo.Add(-time.Hour)
+	l.ugradi(pu)
+	l.imaNizove("nakon uredova paketa", "cop", "his")
+
+	if err := os.Remove(his); err != nil {
+		t.Fatal(err)
+	}
+	k.upisi("his", 11, 30)
+	k.upisi("cop", 0, 30)
+	k.gradi()
+	k.izdanje = pu.Manifest.Izdanje
+	p3 := k.paket()
+	if g, err := GubitakUArhivi(l.db, p3); err != nil || g.Ima() {
+		t.Fatalf("paket kućnog sa skraćenim vlastitim nizom zapeo bi: %+v (%v)", g, err)
+	}
+	l.ugradi(p3)
+	if n := broj(t, l.db, `SELECT zapisa FROM nizovi WHERE izvor = 'his'`); n != 20 {
+		t.Errorf("his nakon paketa kućnog ima %d zapisa, a treba 20", n)
+	}
+
+	// cop koji je donio ured kućni ne smije skratiti
+	l2 := novoRacunalo(t, "laptop2")
+	l2.ugradi(pk)
+	l2.ugradi(pu)
+	stari := paketSNizovima(t, nizProbe{"cop", "vodostaj", satni(0, 19)}, nizProbe{"his", "vodostaj", satni(11, 30)})
+	stari.Manifest.Izdao = "kucni"
+	if g, err := GubitakUArhivi(l2.db, stari); err != nil || g.Ocitanja != 6 {
+		t.Errorf("paket kućnog bez uredovih sati cop-a: gubitak %+v (%v), a treba 6 očitanja", g, err)
 	}
 }
 
@@ -178,8 +236,9 @@ func TestNizoviPrimljeniPrijeNadogradnje(t *testing.T) {
 		if err := PripremiPraznu(b.db); err != nil {
 			t.Fatal(err)
 		}
-		if n := broj(t, b.db, `SELECT count(*) FROM nizovi WHERE primljen <> '' AND primljen = osvjezeno`); n != 2 {
-			t.Errorf("nadogradnja %d: primljenih nizova je %d, a treba 2", i+1, n)
+		if n := broj(t, b.db, `SELECT count(*) FROM nizovi WHERE primljen <> '' AND primljen = osvjezeno
+			AND primljen_od = 'a'`); n != 2 {
+			t.Errorf("nadogradnja %d: primljenih nizova od a je %d, a treba 2", i+1, n)
 		}
 		if n := broj(t, b.db, `SELECT count(*) FROM nizovi WHERE izvor = 'dhmz' AND primljen <> ''`); n != 0 {
 			t.Errorf("nadogradnja %d: vlastiti niz dobio je trenutak primanja", i+1)
@@ -300,7 +359,7 @@ func usporedbaPrijeUgradnje(t *testing.T, b *racunaloProbe, s *Sadrzaj) {
 	if !b.sagradenoOvdje() {
 		t.Error("letva ima skupinu koju zadnji izdavatelj nije donio, a paket bi prošao bez usporedbe")
 	}
-	g, err := GubitakIstogIzdavatelja(b.db, s)
+	g, err := GubitakUArhivi(b.db, s)
 	if err != nil {
 		t.Fatal(err)
 	}

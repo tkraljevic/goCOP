@@ -448,7 +448,7 @@ func (r *razmjenaArhive) primi(ctx context.Context) {
 		if err != nil {
 			continue
 		}
-		odbijen, err := r.ugradiPaket(ro, imamo, v.NodeID, p, b)
+		odbijen, err := r.ugradiPaket(ro, v.NodeID, p, b)
 		if odbijen {
 			continue
 		}
@@ -479,12 +479,12 @@ func (r *razmjenaArhive) primi(ctx context.Context) {
 
 // ugradiPaket čita primljeni paket b, koji je u kazalo upisalo računalo
 // autor, i ugrađuje ga. Paket koji je izdalo drugo računalo nego ono koje ga
-// je upisalo ne ugrađuje se: po izdavatelju se odlučuje ide li usporedba
-// (gubitakPrimanja). Kad bi paket odnio očitanja koja arhiva ima
+// je upisalo ne ugrađuje se: po izdavatelju se odlučuje koje se skupine
+// uspoređuju (gubitakPrimanja). Kad bi paket odnio očitanja koja arhiva ima
 // (gubitakPrimanja), ne ugrađuje ga: to javi u dnevnik i na pločicu i vrati
 // true. True vraća i kad se arhiva ne da pročitati; paket tada ide u idući
 // krug.
-func (r *razmjenaArhive) ugradiPaket(ro *sql.DB, imamo *arhiva.PrimljenoIzdanje, autor string, p paketUKnjizi, b []byte) (bool, error) {
+func (r *razmjenaArhive) ugradiPaket(ro *sql.DB, autor string, p paketUKnjizi, b []byte) (bool, error) {
 	s, err := arhiva.Procitaj(bytes.NewReader(b), int64(len(b)))
 	if err != nil {
 		return false, err
@@ -495,7 +495,7 @@ func (r *razmjenaArhive) ugradiPaket(ro *sql.DB, imamo *arhiva.PrimljenoIzdanje,
 	if s.Manifest.Izdao != autor {
 		return false, fmt.Errorf("paket je izdalo računalo %q, a u kazalo ga je upisalo %s", s.Manifest.Izdao, autor)
 	}
-	g, err := gubitakPrimanja(ro, imamo, s)
+	g, err := gubitakPrimanja(ro, s)
 	if err != nil {
 		r.javiJednom(fmt.Sprintf("citanje:%s|%d", p.Letva, p.Izdanje),
 			"arhiva: paket letve %s (v%d) čeka idući krug, jer se arhiva ne da pročitati: %v", p.Letva, p.Izdanje, err)
@@ -517,19 +517,15 @@ func (r *razmjenaArhive) ugradiPaket(ro *sql.DB, imamo *arhiva.PrimljenoIzdanje,
 }
 
 // gubitakPrimanja kaže što bi paket s odnio iz arhive ro: rupe u skupinama
-// koje paket nosi. Kad se izdavatelj promijenio, uspoređuju se sve te
-// skupine (arhiva.GubitakUArhivi): paket s računala čije je stablo
-// zastarjelo ne smije odnijeti ono što je već tu. Paket istog izdavatelja
-// smije mijenjati skupine koje je donio njegov zadnji paket (zamjena niza,
-// uvoz stranog izvora, ukinut ispravak po ručnom), pa se uspoređuju samo
-// skupine koje je ovo računalo sagradilo ili zadržalo od drugog izdavatelja
-// (arhiva.GubitakIstogIzdavatelja).
-func gubitakPrimanja(ro *sql.DB, imamo *arhiva.PrimljenoIzdanje, s *arhiva.Sadrzaj) (arhiva.Gubitak, error) {
+// koje paket nosi, i to u onima koje je ovo računalo sagradilo ili primilo
+// od drugog izdavatelja. Paket s računala čije je stablo zastarjelo ne smije
+// odnijeti ono što je već tu. Skupinu koju je izdavatelj paketa sam donio
+// smije mijenjati (zamjena niza, uvoz stranog izvora, ukinut ispravak po
+// ručnom), i kad je letvu u međuvremenu izdalo drugo računalo
+// (arhiva.GubitakUArhivi).
+func gubitakPrimanja(ro *sql.DB, s *arhiva.Sadrzaj) (arhiva.Gubitak, error) {
 	if ro == nil {
 		return arhiva.Gubitak{}, nil
-	}
-	if imamo != nil && imamo.Izdao == s.Manifest.Izdao {
-		return arhiva.GubitakIstogIzdavatelja(ro, s)
 	}
 	return arhiva.GubitakUArhivi(ro, s)
 }

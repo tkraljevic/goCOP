@@ -59,47 +59,33 @@ func Primljeno(db Izvrsitelj, letva string) (*PrimljenoIzdanje, error) {
 	return &p, nil
 }
 
-// SagradenoNakonPrimanja javlja je li ijedan niz letve sagrađen iz stabla ovog
-// računala nakon zadnjeg primljenog paketa. Tada letva više nije samo izdanje
-// iz kojeg je primljena: ured je primao pakete kućnog servera, a poslije je
-// letve sagradio iz svog stabla.
+// skupineZaUsporedbu su skupine letve koje paket izdavatelja izdao ne smije
+// skratiti: one u kojima ijedan niz nije stigao paketom tog izdavatelja ili
+// ga je ovo računalo otad gradilo. Skupinu koju je izdavatelj sam donio
+// smije mijenjati (zamjena niza, uvoz stranog izvora, ukinut ispravak po
+// ručnom), i kad je letvu u međuvremenu izdalo drugo računalo, pa je
+// ugradnja njegovu skupinu zadržala. Izvedeni nizovi (spoj, ispravljeni) se
+// ne gledaju.
 //
-// Ugrađeni niz nosi vrijeme nastanka paketa (Ugradi), a to je sat
-// izdavatelja. Zato se uspoređuje s nastankom primljenog paketa, ne s
-// trenutkom primanja: uz sat primatelja koji kasni za izdavateljevim i
-// netaknuti niz izgledao bi kao sagrađen ovdje, pa bi paket istog
-// izdavatelja zapeo. Nastanak vrijedi samo uz paket kojem pripada
-// (nastalo_otisak): program prije ovog stupca ne zna za nj, pa nakon povratka
-// na stariji program redak nosi nastanak nekog prijašnjeg paketa. Bez
-// valjanog nastanka gleda se trenutak primanja s razmakom za razliku satova.
-// Izvedeni nizovi (spoj, ispravljeni) se ne gledaju.
-//
-// Ugradnja čuva skupine koje paket ne nosi. Takav niz nosi nastanak starijeg
-// paketa, možda drugog izdavatelja, ili vrijeme vlastite gradnje, pa i on
-// čini letvu sagrađenom ovdje (sagradeneSkupine).
-func SagradenoNakonPrimanja(db Izvrsitelj, letva string) (bool, error) {
-	k, err := sagradeneSkupine(db, letva)
-	return len(k) > 0, err
-}
-
-// sagradeneSkupine su skupine letve u kojima je ijedan niz drukčiji nego što
-// ga je donio zadnji primljeni paket: sagrađen ovdje nakon primanja, ili
-// zadržan pri ugradnji, jer ga paket nije nosio. Pravilo je opisano uz
-// SagradenoNakonPrimanja.
-func sagradeneSkupine(db Izvrsitelj, letva string) (map[skupinaNiza]bool, error) {
-	nastanak, err := imaNastanak(db)
+// Niz koji je stigao paketom nosi nastanak paketa (primljen) i izdavatelja
+// (primljen_od). Niz bez tih stupaca ugradio je stariji program, i to iz
+// zadnjeg paketa letve, jer je ugradnja tada brisala cijelu letvu. Za njega
+// se gleda evidencija primljenih: izdavatelj zadnjeg paketa i nastanak tog
+// paketa. Nastanak vrijedi samo uz paket kojem pripada (nastalo_otisak):
+// program prije ovog stupca ne zna za nj, pa nakon povratka na stariji
+// program redak nosi nastanak nekog prijašnjeg paketa. Bez valjanog
+// nastanka gleda se trenutak primanja s razmakom za razliku satova: niz
+// nosi sat izdavatelja, a primanje sat primatelja, pa bi bez razmaka
+// netaknuti niz uz sat izdavatelja koji je ispred izgledao kao sagrađen
+// ovdje, a paket bi zapeo.
+func skupineZaUsporedbu(db Izvrsitelj, letva, izdao string) (map[skupinaNiza]bool, error) {
+	donio, args, err := uvjetDonio(db, izdao)
 	if err != nil {
 		return nil, err
 	}
-	gradnja := `n.osvjezeno > strftime('%Y-%m-%dT%H:%M:%SZ', p.primljeno, ?)`
-	if nastanak {
-		gradnja = `CASE WHEN p.nastalo <> '' AND p.nastalo_otisak = p.otisak THEN n.osvjezeno <> p.nastalo
-			ELSE ` + gradnja + ` END`
-	}
 	rows, err := db.Query(`SELECT DISTINCT n.izvor, n.velicina, n.vrsta FROM nizovi n
-		JOIN primljena_izdanja p ON p.letva = n.letva
 		WHERE n.letva = ? AND n.izvor <> 'spoj' AND n.izvor NOT LIKE '%`+NastavakIspravljeno+`'
-		AND `+gradnja, letva, razmakSatova)
+		AND NOT (`+donio+`)`, append([]any{letva}, args...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -113,6 +99,31 @@ func sagradeneSkupine(db Izvrsitelj, letva string) (map[skupinaNiza]bool, error)
 		k[skupinaZa(izvor, velicina, vrsta)] = true
 	}
 	return k, rows.Err()
+}
+
+// uvjetDonio je uvjet nad nizom n da ga je donio paket izdavatelja izdao i
+// da ga otad nitko nije gradio, s argumentima upita. Kako se gleda niz sa
+// stupcima primanja i bez njih opisano je uz skupineZaUsporedbu.
+func uvjetDonio(db Izvrsitelj, izdao string) (string, []any, error) {
+	nastanak, err := imaNastanak(db)
+	if err != nil {
+		return "", nil, err
+	}
+	primljen, err := imaStupac(db, "nizovi", "primljen_od")
+	if err != nil {
+		return "", nil, err
+	}
+	netaknut := `n.osvjezeno <= strftime('%Y-%m-%dT%H:%M:%SZ', p.primljeno, ?)`
+	if nastanak {
+		netaknut = `CASE WHEN p.nastalo <> '' AND p.nastalo_otisak = p.otisak THEN n.osvjezeno = p.nastalo
+			ELSE ` + netaknut + ` END`
+	}
+	donio := `EXISTS (SELECT 1 FROM primljena_izdanja p WHERE p.letva = n.letva AND p.izdao = ? AND ` + netaknut + `)`
+	if !primljen {
+		return donio, []any{izdao, razmakSatova}, nil
+	}
+	return `CASE WHEN n.primljen <> '' THEN n.primljen = n.osvjezeno AND n.primljen_od = ? ELSE ` + donio + ` END`,
+		[]any{izdao, izdao, razmakSatova}, nil
 }
 
 // imaNastanak javlja ima li evidencija primljenih stupce nastanka paketa.

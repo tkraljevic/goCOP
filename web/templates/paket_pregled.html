@@ -27,8 +27,8 @@
   <div class="alert alert-danger">{{icon "triangle-alert"}}
     Ovaj paket nosi historijat letve <strong>{{.Manifest.Letva}}</strong>, a otvorena je
     <strong>{{.Station.Name}}</strong>. Nije ugrađen.</div>
-  <p class="page-desc">Otvori letvu {{.Manifest.Letva}} i ondje učitaj paket. Na krivoj letvi ugradnja
-    bi obrisala njezine nizove i krivulje.</p>
+  <p class="page-desc">Ovaj paket je za letvu {{.Manifest.Letva}}. Otvori letvu {{.Manifest.Letva}}
+    i ondje ga učitaj.</p>
   <a href="/stations/{{.Station.ID}}/historijat" class="btn btn-secondary">{{icon "arrow-left"}} Natrag na historijat</a>
 </section>
 
@@ -92,7 +92,7 @@
     {{uzBroj .Zapisa "zapis" "zapisa" "zapisa"}}
     u {{brojHR (len .Zamjena)}} {{uzBroj (len .Zamjena) "nizu" "niza" "nizova"}}:
     {{range $i, $n := .Zamjena}}{{if $i}}, {{end}}<span class="mono">{{$n.Izvor}}</span>
-    ({{$n.Velicina}}, {{$n.Vrsta}}){{end}}. Paket ih zamjenjuje svojima.
+    ({{$n.Velicina}}, {{$n.Vrsta}}){{end}}. Paket nosi te izvore i zamjenjuje ih cijele.
     {{else if not .Micanje}}Ugradnja od toga ne briše nijedan niz.{{end}}
     {{else}}Nizove koje paket nosi ugradnja <strong>briše i zamjenjuje</strong> onima iz paketa.{{end}}
     Krivulje protoka, profile korita i promjene kote nule paket zamjenjuje cijele.
@@ -101,13 +101,16 @@
   <p class="page-desc">{{with .Manifest.Maknuto}}Paket nosi popis nizova koji su negdje u mreži
     namjerno maknuti: {{range $i, $m := .}}{{if $i}}, {{end}}<span class="mono">{{$m.Izvor}}</span>
     ({{$m.Velicina}}, {{$m.Vrsta}}){{end}}.{{end}}
-    {{with .Odlazi}}{{with .Micanje}}Ovdje se zbog toga
-    <strong>briše još {{brojHR (len .)}} {{uzBroj (len .) "niz" "niza" "nizova"}}</strong>,
-    {{uzBroj (len .) "primljen" "primljena" "primljenih"}} paketom prije micanja: {{range $i, $n := .}}{{if $i}}, {{end}}<span class="mono">{{$n.Izvor}}</span>{{end}}.{{end}}{{end}}</p>
+    {{with .Odlazi}}{{$jos := .Zamjena}}{{with .Micanje}}Ovdje se
+    <strong>briše{{if $jos}} još{{end}} {{brojHR (len .)}} {{uzBroj (len .) "niz" "niza" "nizova"}}</strong>
+    {{uzBroj (len .) "koji je stigao" "koja su stigla" "koji su stigli"}} paketom, a negdje u mreži
+    {{uzBroj (len .) "je namjerno maknut" "su namjerno maknuta" "su namjerno maknuti"}}:
+    {{range $i, $n := .}}{{if $i}}, {{end}}<span class="mono">{{$n.Izvor}}</span>
+    ({{$n.Velicina}}, {{$n.Vrsta}}){{end}}.{{end}}{{end}}</p>
   {{end}}
-  <p class="page-desc">Nizovi kojih u paketu nema ostaju, osim onih koje je ovo računalo dobilo
-    paketom, a poslije su namjerno maknuti. Novije izdanje mijenja i stare godine, jer ovjera
-    zaostaje za mjerenjem.</p>
+  <p class="page-desc">Nizovi izvora koje paket ne nosi ostaju, osim onih koje je ovo računalo
+    dobilo paketom, a poslije su namjerno maknuti. Novije izdanje mijenja i stare godine, jer
+    ovjera zaostaje za mjerenjem.</p>
   {{else}}
   <div class="alert alert-success">{{icon "check"}} Arhiva o ovoj letvi zasad nema ništa — ugradnjom
     ne odlazi nijedan zapis.</div>
