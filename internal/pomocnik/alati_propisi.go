@@ -266,13 +266,20 @@ func (iz IzvoriPropisa) searchRegulations(ctx context.Context, _ Korisnik, ulaz 
 		out.Explained = "Upit nema ni riječi od tri slova ni broja članka ili točke. Upiši duže riječi."
 	}
 	out.Results, out.Truncated = pogociPretrage(rez, granicaPogodaka(u.Limit))
-	if !rez.Prekratko {
-		out.Note = napomenaPraznog(out.Total, "probaj druge riječi ili broj članka")
-	}
-	if rez.Rasuto {
-		out.Note = napomenaRasutog
-	}
+	out.Note = napomenaPretrage(rez, out.Total)
 	return out, nil
+}
+
+// napomenaPretrage: uz prazan popis kaže da se upit ne ponavlja, a uz
+// razbacane riječi da pogoci vjerojatno nisu odgovor
+func napomenaPretrage(rez *service.RezultatPretrage, ukupno int) string {
+	switch {
+	case rez.Prekratko:
+		return ""
+	case rez.Rasuto:
+		return napomenaRasutog
+	}
+	return napomenaPraznog(ukupno, "probaj druge riječi ili broj članka")
 }
 
 // napomenaRasutog stoji uz pogotke u kojima riječi upita ne stoje zajedno:
