@@ -343,13 +343,14 @@ Paket dohvaća računalo koje arhivu prati, od bilo kojeg računala koje ga
 ima, i ugradi ga tek kad ga provjeri. Novija inačica paketa smije
 promijeniti i stare godine, jer službeni podaci stižu ovjereni i godinu do
 dvije kasnije. Nenamjerni povratak na stariju inačicu primatelj odbija.
-Izvor koji paket nosi ugradnja zamjenjuje cijeli, zajedno s ispravljenim
-nizom i nizom kvarova, i kad ga je primatelj sam sagradio. Nizovi izvora
-koje paket ne nosi ostaju. Iznimka je niz koji je primatelj dobio paketom,
-a poslije ga je globalni administrator negdje u mreži namjerno maknuo.
-Popis takvih micanja putuje s paketima od računala do računala. Od izvora
-koje paket ne nosi uvijek ostaje niz koji je primatelj sam sagradio i niz
-iz paketa koji je nastao više od deset minuta poslije micanja. Pregled
+Niz koji paket nosi (isti izvor, veličina i vrsta) ugradnja zamjenjuje
+cijeli, zajedno s ispravljenim nizom i nizom kvarova te skupine, i kad ga
+je primatelj sam sagradio. Nizovi koje paket ne nosi ostaju. Iznimka je
+niz koji je primatelj dobio paketom, a poslije ga je globalni
+administrator negdje u mreži namjerno maknuo. Popis takvih micanja putuje
+s paketima od računala do računala. Od nizova koje paket ne nosi uvijek
+ostaje niz koji je primatelj sam sagradio i niz iz paketa koji je nastao
+više od deset minuta poslije micanja. Pregled
 paketa prije ugradnje nabraja nizove koji odlaze.
 
 Računalo koje preuzima izvore svaki dan poslije ponoći uloži završene dane

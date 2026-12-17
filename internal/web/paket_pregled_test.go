@@ -46,13 +46,13 @@ func TestPregledPaketaKazeStoOdlazi(t *testing.T) {
 		"briše 815.002", // bez uljepšavanja
 		"u 2 niza",      // koliko nizova
 		"hv-uzivo",      // koji: i vlastiti niz koji paket nosi
-		"Paket nosi te izvore i zamjenjuje ih cijele",
+		"Umjesto njih dolaze nizovi iz paketa.",
 		"negdje u mreži", // popis nije nužno s računala izdavatelja
-		"briše još 1 niz</strong>",
+		"još briše 1 niz</strong>",
 		"koji je stigao paketom",
 		"je namjerno maknut:",
 		"(vodostaj, satni).",
-		"Nizovi izvora koje paket ne nosi ostaju",
+		"Nizovi koje paket ne nosi ostaju, osim onih",
 		"Ugradi historijat",
 		"Odustani",
 		"abc123", // ključ pripreme putuje u potvrdu
@@ -75,10 +75,10 @@ func TestPregledPaketaKazeStoOdlazi(t *testing.T) {
 	pd.Odlazi = &arhiva.Odlazak{Micanje: []arhiva.OdlazeciNiz{{Izvor: "his2000", Velicina: "vodostaj", Vrsta: "satni"},
 		{Izvor: "dhmz", Velicina: "vodostaj", Vrsta: "dnevni"}}}
 	html = iscrtaj(t, "paket_pregled.html", pd)
-	if strings.Contains(html, "ne briše nijedan niz") || strings.Contains(html, "briše još") {
+	if strings.Contains(html, "ne briše nijedan niz") || strings.Contains(html, "još brišu") {
 		t.Error("uz same maknute nizove pregled govori o zamjeni")
 	}
-	for _, want := range []string{"briše 2 niza</strong>", "koja su stigla paketom", "su namjerno maknuta:",
+	for _, want := range []string{"brišu 2 niza</strong>", "koja su stigla paketom", "su namjerno maknuta:",
 		"(vodostaj, dnevni)."} {
 		if !strings.Contains(html, want) {
 			t.Errorf("pregled maknutih nizova nema %q", want)
