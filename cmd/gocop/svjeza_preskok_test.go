@@ -16,8 +16,9 @@ import (
 
 // Letva kojoj se niz u stablu ne da pročitati ne zaustavlja ulaganje:
 // dnevnik jednim retkom kaže koja nije uložena i zašto. Letva bez mape
-// dobije novu i javi se svojim retkom, a letva bez mape čiji živi niz
-// arhiva već drži javi se drugim, posebno brojena i sa šifrom. Ostale letve
+// dobije novu i javi se svojim retkom, a letva bez mape čiji niz arhiva
+// već drži javi se drugim, posebno brojena i sa šifrom. Novi niz koji
+// arhiva već drži, a u stablu nema datoteku, javi se trećim. Ostale letve
 // ulože se i idu na gradnju. Brojevi su izmišljeni.
 func TestSvjezaArhivaJaviPreskoceneLetve(t *testing.T) {
 	baza, _, _ := cvorZaTest(t, "kucni-server")
@@ -34,14 +35,21 @@ func TestSvjezaArhivaJaviPreskoceneLetve(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// arhiva ovog računala već drži živi niz letve „bez-mape”
+	// arhiva ovog računala već drži niz letve „bez-mape” i niz radara letve
+	// „druga”, koji u stablu nema datoteku
+	if _, err := baza.Exec(`INSERT INTO readings (id, station_id, measured_at, level_cm, source, origin, created_at, updated_at)
+		VALUES ('r-druga-radar', 'st-druga', ?, 91, ?, ?, datetime('now'), datetime('now'))`,
+		time.Date(2026, 11, 24, 8, 0, 0, 0, time.UTC), models.ReadingSourceImport, javnivodostaji.PodrijetloHidroView); err != nil {
+		t.Fatal(err)
+	}
 	arh, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "vodostaji.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { arh.Close() })
 	if _, err := arh.Exec(`CREATE TABLE nizovi (sliv TEXT, letva TEXT, izvor TEXT, velicina TEXT, vrsta TEXT);
-		INSERT INTO nizovi VALUES ('dunav', 'bez-mape', 'hv-uzivo', 'vodostaj', 'satni')`); err != nil {
+		INSERT INTO nizovi VALUES ('dunav', 'bez-mape', 'his2000', 'vodostaj', 'satni');
+		INSERT INTO nizovi VALUES ('dunav', 'druga', 'geolux-uzivo', 'vodostaj', 'satni')`); err != nil {
 		t.Fatal(err)
 	}
 	pokvaren := filepath.Join(podaci, "dunav", "proba", "proba_hv-uzivo_vodostaj_satni_2026.csv")
@@ -60,8 +68,9 @@ func TestSvjezaArhivaJaviPreskoceneLetve(t *testing.T) {
 	}
 	zapis := dnevnik.String()
 	for _, zeli := range []string{"1 letvi i točaka nije uloženo zbog greške, pokušat će se sutra: proba (",
-		"napravljena je mapa u stablu za 1 letvi i točaka: nova",
-		"1 letvi i 0 točaka nema mapu u stablu, a nova se ne pravi jer arhiva već ima isti niz, pa se ne ulažu: bez-mape"} {
+		"napravljena je mapa u stablu za 1 letvi i 0 točaka: nova",
+		"1 letvi i 0 točaka nema mapu u stablu, a nova se ne pravi jer već imaju podatke u arhivi ili paket s drugog računala, pa se ne ulažu: bez-mape",
+		"1 nizova nije uloženo, jer u stablu nemaju datoteku, a arhiva ih već drži, pa bi ih gradnja svela na nove dane: druga geolux-uzivo/vodostaj"} {
 		if !strings.Contains(zapis, zeli) {
 			t.Errorf("dnevnik nema %q:\n%s", zeli, zapis)
 		}

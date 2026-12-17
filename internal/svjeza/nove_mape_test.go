@@ -1,6 +1,7 @@
 package svjeza
 
 import (
+	"bytes"
 	"database/sql"
 	"fmt"
 	"os"
@@ -83,8 +84,6 @@ func TestNovaMapaPoTokuVode(t *testing.T) {
 	}
 }
 
-// probnaArhiva izgradi arhivu iz zasebnog stabla s nizovima koje je
-// računalo dobilo paketom ili od prije, i otvori je samo za čitanje.
 // Registar vodotoka koji se ne da pročitati ne smije poslati letvu u
 // krivi sliv: letva se preskoči s greškom, a mapa se ne napravi.
 func TestNovaMapaBezRegistraVodotoka(t *testing.T) {
@@ -105,6 +104,8 @@ func TestNovaMapaBezRegistraVodotoka(t *testing.T) {
 	}
 }
 
+// probnaArhiva izgradi arhivu iz zasebnog stabla i otvori je samo za
+// čitanje.
 func probnaArhiva(t *testing.T, datoteke map[string]string) (put string, ro *sql.DB) {
 	t.Helper()
 	stablo := t.TempDir()
@@ -129,22 +130,60 @@ func probnaArhiva(t *testing.T, datoteke map[string]string) (put string, ro *sql
 	return put, ro
 }
 
-// Letva čije nizove arhiva već drži dobije mapu u njihovu slivu, i kad
-// voda kaže drukčije. Letva čiji živi niz, ili ispravljeni vodostaj
-// njegova izvora, arhiva već drži pod istim imenom ne dobije mapu: gradnja
-// iz stabla svela bi taj niz na nove dane. Takva ostaje u poruci. Niz koji
-// je stigao paketom nakon gradnje ostaje u arhivi.
-func TestNovaMapaPremaArhivi(t *testing.T) {
+// primljenaArhiva je arhiva ovog računala u koju su ugrađeni paketi letvi
+// koje je izdalo drugo računalo iz svog stabla. Otvorena je samo za čitanje.
+func primljenaArhiva(t *testing.T, datoteke map[string]string, letve ...string) *sql.DB {
+	t.Helper()
+	_, izvor := probnaArhiva(t, datoteke)
+	put := filepath.Join(t.TempDir(), "vodostaji.db")
+	a, err := sql.Open("sqlite", put)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { a.Close() })
+	if err := arhiva.PripremiPraznu(a); err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range letve {
+		var b bytes.Buffer
+		if _, err := arhiva.Izvezi(izvor, l, 1, "drugo-racunalo", &b); err != nil {
+			t.Fatal(err)
+		}
+		paket, err := arhiva.Procitaj(bytes.NewReader(b.Bytes()), int64(b.Len()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := arhiva.Ugradi(a, put, paket); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ro, err := sql.Open("sqlite", db.SamoZaCitanje(put))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ro.Close() })
+	return ro
+}
+
+// dvaSata su dva sata vodostaja u ožujku 2025.
+const dvaSata = "vrijeme_utc;vodostaj_cm\n2025-03-01 00:00:00;50\n2025-03-01 01:00:00;51\n"
+
+// Mapa se pravi samo za letvu bez ikakve povijesti. Letva čiji je paket
+// ovdje ugrađen, i to pod drugim izvorom, i letva čiji je paket u mreži, a
+// ovdje nije ugrađen, mapu ne dobiju: gradnja iz nove mape i paket koji iz
+// nje nastane potisnuli bi tu povijest. Takve ostaju u poruci.
+func TestNovaMapaSamoBezPovijesti(t *testing.T) {
 	u, koren := cvor(t)
-	glava := "vrijeme_utc;vodostaj_cm\n2025-03-01 00:00:00;50\n2025-03-01 01:00:00;51\n"
-	put, ro := probnaArhiva(t, map[string]string{
-		"dunav/iz-paketa/iz-paketa_his2000_vodostaj_satni_2025.csv":                glava,
-		"dunav/isti-niz/isti-niz_hv-uzivo_vodostaj_satni_2025.csv":                 glava,
-		"dunav/ispravljen/ispravljen_hv-uzivo-ispravljeno_vodostaj_satni_2025.csv": glava,
-	})
-	u.Arhiva = ro
+	u.Arhiva = primljenaArhiva(t, map[string]string{
+		"dunav/iz-paketa/iz-paketa_his2000_vodostaj_satni_2025.csv": dvaSata,
+	}, "iz-paketa")
+	var pitano []string
+	u.UMrezi = func(kljuc string) (bool, error) {
+		pitano = append(pitano, kljuc)
+		return kljuc == "u-mrezi", nil
+	}
 	upisiVodotok(t, u, "proba-pritok", "Proba Pritok", "Drava")
-	for _, l := range []string{"iz-paketa", "isti-niz", "ispravljen"} {
+	for _, l := range []string{"iz-paketa", "nova", "u-mrezi"} {
 		letvaNaVodi(t, u, l, "proba-pritok", "Proba Pritok")
 	}
 
@@ -152,32 +191,103 @@ func TestNovaMapaPremaArhivi(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(iz.NoveMape, []string{"iz-paketa"}) || !slices.Equal(iz.BezMape, []string{"ispravljen", "isti-niz"}) ||
+	if !slices.Equal(iz.NoveMape, []string{"nova"}) || !slices.Equal(iz.BezMape, []string{"iz-paketa", "u-mrezi"}) ||
 		iz.BezMapeTocaka != 0 || len(iz.Preskocene) != 0 {
 		t.Fatalf("nove mape %v, bez mape %v (točaka %d), preskočene %v", iz.NoveMape, iz.BezMape, iz.BezMapeTocaka, iz.Preskocene)
 	}
-	m := mapeStabla(t, koren)
-	if m["iz-paketa"] != "dunav" || m["isti-niz"] != "" || m["ispravljen"] != "" {
-		t.Errorf("mape: iz-paketa u %q, isti-niz u %q, ispravljen u %q; želim dunav i nijednu", m["iz-paketa"], m["isti-niz"], m["ispravljen"])
+	if !slices.Equal(pitano, []string{"nova", "u-mrezi"}) {
+		t.Errorf("mreža je pitana za %v; za letvu s poviješću u arhivi ne treba", pitano)
 	}
-	if s := iz.BezMapeUkratko(); !strings.Contains(s, "2 letvi i 0 točaka") || !strings.Contains(s, "ispravljen, isti-niz") {
+	m := mapeStabla(t, koren)
+	if m["nova"] != "drava" || m["iz-paketa"] != "" || m["u-mrezi"] != "" {
+		t.Errorf("mape: nova u %q, iz-paketa u %q, u-mrezi u %q; želim drava i nijednu", m["nova"], m["iz-paketa"], m["u-mrezi"])
+	}
+	if s := iz.BezMapeUkratko(); !strings.Contains(s, "2 letvi i 0 točaka") || !strings.Contains(s, "iz-paketa, u-mrezi") {
 		t.Errorf("poruka: %q", s)
 	}
+}
 
-	if _, err := arhiva.Izgradi(koren, put, "iz-paketa", nil); err != nil {
-		t.Fatal(err)
+// Niz koji se kod izvora pojavi kad letva već ima mapu ne ulaže se ako ga
+// arhiva već drži (stigao je paketom), a u stablu nema datoteku: gradnja bi
+// ga svela na nove dane. Isto vrijedi za ispravljeni vodostaj. Ostali
+// nizovi letve ulože se, i novi niz koji arhiva nema.
+func TestNoviNizKojiArhivaVecDrzi(t *testing.T) {
+	u, koren := cvor(t)
+	letvaNaVodi(t, u, "dvije-noci", "", "")
+	if iz, err := u.Ulozi(zg(2026, 11, 25, 1), true, false); err != nil || !slices.Equal(iz.NoveMape, []string{"dvije-noci"}) {
+		t.Fatalf("prva noć: nove mape %v (%v)", iz.NoveMape, err)
 	}
-	izvori, err := stupac(ro, `SELECT izvor FROM nizovi WHERE letva = 'iz-paketa' ORDER BY izvor`)
+	sliv := mapeStabla(t, koren)["dvije-noci"]
+	u.Arhiva = primljenaArhiva(t, map[string]string{
+		sliv + "/dvije-noci/dvije-noci_hv-uzivo_vodostaj_satni_2025.csv":             dvaSata,
+		sliv + "/dvije-noci/dvije-noci_hv-uzivo-ispravljeno_vodostaj_satni_2025.csv": dvaSata,
+		sliv + "/dvije-noci/dvije-noci_hv-uzivo_protok_satni_2025.csv": "vrijeme_utc;protok_m3s\n" +
+			"2025-03-01 00:00:00;300\n2025-03-01 01:00:00;301\n",
+	}, "dvije-noci")
+	sirovo, protok := 118, 305.5
+	upisi(t, u, "dvije-noci", javnivodostaji.Podrijetlo, zg(2026, 11, 25, 10), 121, &sirovo, &protok, "")
+	upisi(t, u, "dvije-noci", javnivodostaji.PodrijetloHidroView, zg(2026, 11, 25, 10), 122, nil, nil, "")
+
+	iz, err := u.Ulozi(zg(2026, 11, 26, 1), true, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(izvori, []string{"his2000", "hv-uzivo"}) {
-		t.Errorf("nakon gradnje arhiva drži %v, želim [his2000 hv-uzivo]", izvori)
+	zateceni := []string{"dvije-noci hv-uzivo/protok", "dvije-noci hv-uzivo-ispravljeno/vodostaj"}
+	if !slices.Equal(iz.Zateceni, zateceni) || !slices.Equal(iz.Letve, []string{"dvije-noci"}) || len(iz.Preskocene) != 0 {
+		t.Fatalf("zatečeni %v, uloženo %v, preskočene %v", iz.Zateceni, iz.Letve, iz.Preskocene)
+	}
+	for _, n := range []struct {
+		izvor, velicina string
+		redaka          int
+	}{{"hv-uzivo", "protok", 0}, {"hv-uzivo-ispravljeno", "vodostaj", 0}, {"hv-uzivo", "vodostaj", 2}, {"geolux-uzivo", "vodostaj", 1}} {
+		if r := redci(t, koren, sliv, "dvije-noci", n.izvor, n.velicina); len(r) != n.redaka {
+			t.Errorf("%s/%s u stablu ima %d redaka, želim %d", n.izvor, n.velicina, len(r), n.redaka)
+		}
+	}
+	if s := iz.ZateceniUkratko(); !strings.HasPrefix(s, "2 nizova nije uloženo") || !strings.HasSuffix(s, strings.Join(zateceni, ", ")) {
+		t.Errorf("poruka: %q", s)
+	}
+}
+
+// Arhiva koja se ne da pročitati ne pušta ni novu mapu ni niz koji možda
+// već drži: letva se preskoči s greškom i uloži se idući put.
+func TestArhivaSeNeDaProcitati(t *testing.T) {
+	u, koren := cvor(t)
+	letvaNaVodi(t, u, "s-mapom", "", "")
+	if _, err := u.Ulozi(zg(2026, 11, 25, 1), true, false); err != nil {
+		t.Fatal(err)
+	}
+	letvaNaVodi(t, u, "nova-letva", "", "")
+	upisi(t, u, "s-mapom", javnivodostaji.PodrijetloHidroView, zg(2026, 11, 25, 10), 122, nil, nil, "")
+	zatvorena, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "vodostaji.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	zatvorena.Close()
+	u.Arhiva = zatvorena
+
+	iz, err := u.Ulozi(zg(2026, 11, 26, 1), true, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var preskocene []string
+	for _, p := range iz.Preskocene {
+		preskocene = append(preskocene, p.Kljuc)
+	}
+	if !slices.Equal(preskocene, []string{"nova-letva", "s-mapom"}) || len(iz.NoveMape) != 0 {
+		t.Fatalf("preskočene %v, nove mape %v", iz.Preskocene, iz.NoveMape)
+	}
+	m := mapeStabla(t, koren)
+	if m["nova-letva"] != "" {
+		t.Errorf("napravljena je mapa u %q", m["nova-letva"])
+	}
+	if r := redci(t, koren, m["s-mapom"], "s-mapom", "geolux-uzivo", "vodostaj"); len(r) != 0 {
+		t.Errorf("uložen je niz koji arhiva možda drži: %+v", r)
 	}
 }
 
 // Jedno ulaganje napravi najviše NajviseNovihMapa novih mapa, abecedom;
-// ostale čekaju iduću noć i poruka kaže koliko ih je.
+// ostale čekaju iduće ulaganje i poruka kaže koliko ih je.
 func TestNajviseDesetNovihMapa(t *testing.T) {
 	u, koren := cvor(t)
 	var letve []string
@@ -196,8 +306,8 @@ func TestNajviseDesetNovihMapa(t *testing.T) {
 	if m := mapeStabla(t, koren); m["l-10"] == "" || m["l-11"] != "" {
 		t.Errorf("mape: l-10 u %q, l-11 u %q", m["l-10"], m["l-11"])
 	}
-	if s := iz.NoveMapeUkratko(); !strings.Contains(s, "za 10 letvi i točaka: l-01, l-02, l-03, i još 7") ||
-		!strings.Contains(s, "još 2 čeka iduću noć") {
+	if s := iz.NoveMapeUkratko(); !strings.Contains(s, "za 10 letvi i 0 točaka: l-01, l-02, l-03, i još 7") ||
+		!strings.Contains(s, "još 2 čeka iduće ulaganje") {
 		t.Errorf("poruka: %q", s)
 	}
 

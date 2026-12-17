@@ -1,6 +1,7 @@
 package svjeza
 
 import (
+	"path/filepath"
 	"strings"
 
 	"gocop/internal/arhiva"
@@ -13,16 +14,6 @@ const (
 	slivDunav = "dunav"
 )
 
-// cekaMapu javlja čeka li letva ili točka bez mape iduće ulaganje, jer je
-// ovo već napravilo NajviseNovihMapa novih mapa; takvu doda u CekajuMapu.
-func (iz *Ishod) cekaMapu(kljuc, sliv string) bool {
-	if sliv != "" || len(iz.NoveMape) < NajviseNovihMapa {
-		return false
-	}
-	iz.CekajuMapu = append(iz.CekajuMapu, kljuc)
-	return true
-}
-
 // slivZa je sliv u koji se ulažu nizovi letve ili točke, a nova javlja da
 // mapu tek treba napraviti. Prazan je kad nema što uložiti ili kad se nova
 // mapa ne pravi (novaMapa).
@@ -33,73 +24,102 @@ func (u *Ulagac) slivZa(kljuc, sliv string, tocka bool, nizovi map[niz][]arhiva.
 	if sliv != "" {
 		return sliv, false, nil
 	}
-	s, err := u.novaMapa(kljuc, tocka, nizovi, iz)
+	s, err := u.novaMapa(kljuc, tocka, iz)
 	return s, s != "", err
 }
 
 // novaMapa je sliv nove mape za letvu ili točku koja u stablu mape nema.
-// Mapa se ne pravi kad arhiva ovog računala već drži koji od nizova za
-// ulaganje pod istim imenom: gradnja iz stabla svela bi taj niz na nove
-// dane. Tada je sliv prazan, a letva ili točka ide u BezMape.
+// Mapa se pravi samo za letvu ili točku bez ikakve povijesti: arhiva ovog
+// računala ne drži nijedan njezin niz, ni kojeg izvora, i mreža nema njezin
+// paket (Ulagac.UMrezi). Inače bi gradnja iz nove mape, u kojoj su samo
+// novi dani, i paket koji iz nje nastane potisnuli tu povijest; takva ide
+// u BezMape. Jedno ulaganje napravi najviše NajviseNovihMapa novih mapa,
+// a ostale čekaju iduće (CekajuMapu).
 //
 // Sliv je samo ime mape i nijedan račun o njemu ne ovisi, ali mora biti
-// predvidljiv: ako arhiva već drži nizove letve ili točke (npr. stigle
-// paketom), uzima se njihov sliv, da ista letva ne stoji u dvije mape.
-// Inače točka ide u sliv meteoroloških postaja, a letva po toku vode
-// (slivPoToku).
-func (u *Ulagac) novaMapa(kljuc string, tocka bool, nizovi map[niz][]arhiva.Redak, iz *Ishod) (string, error) {
-	isti, err := u.imaIstiNiz(kljuc, nizovi)
+// predvidljiv: točka ide u sliv meteoroloških postaja, a letva po toku
+// vode (slivPoToku).
+func (u *Ulagac) novaMapa(kljuc string, tocka bool, iz *Ishod) (string, error) {
+	povijest, err := u.imaPovijest(kljuc)
 	if err != nil {
 		return "", err
 	}
-	if isti {
+	switch {
+	case povijest:
 		iz.BezMape = append(iz.BezMape, kljuc)
 		if tocka {
 			iz.BezMapeTocaka++
 		}
 		return "", nil
-	}
-	if sliv, err := u.slivUArhivi(kljuc); err != nil || sliv != "" {
-		return sliv, err
-	}
-	if tocka {
+	case len(iz.NoveMape) >= NajviseNovihMapa:
+		iz.CekajuMapu = append(iz.CekajuMapu, kljuc)
+		return "", nil
+	case tocka:
 		return kisomjeri.SlivStabla, nil
 	}
 	return u.slivPoToku(kljuc)
 }
 
-// imaIstiNiz javlja drži li arhiva ovog računala već koji od nizova za
-// ulaganje, ili ispravljeni vodostaj njegova izvora, pod istim imenom
-// (letva, izvor, veličina, vrsta).
-func (u *Ulagac) imaIstiNiz(kljuc string, nizovi map[niz][]arhiva.Redak) (bool, error) {
-	if u.Arhiva == nil {
-		return false, nil
-	}
-	for n := range nizovi {
+// imaPovijest javlja drži li arhiva ovog računala ijedan niz letve ili
+// točke, ili ima li mreža njezin paket.
+func (u *Ulagac) imaPovijest(kljuc string) (bool, error) {
+	if u.Arhiva != nil {
 		var ima bool
-		err := u.Arhiva.QueryRow(`SELECT EXISTS (SELECT 1 FROM nizovi WHERE letva = ? AND vrsta = 'satni'
-			AND ((izvor = ? AND velicina = ?) OR (izvor = ? AND velicina = 'vodostaj')))`,
-			kljuc, n.izvor, n.velicina, arhiva.Ispravljeni(n.izvor)).Scan(&ima)
+		err := u.Arhiva.QueryRow(`SELECT EXISTS (SELECT 1 FROM nizovi WHERE letva = ?)`, kljuc).Scan(&ima)
 		if err != nil || ima {
 			return ima, err
 		}
 	}
-	return false, nil
+	if u.UMrezi == nil {
+		return false, nil
+	}
+	return u.UMrezi(kljuc)
 }
 
-// slivUArhivi je sliv u kojem arhiva ovog računala drži nizove letve ili
-// točke, prvi abecedom; prazan kad ih nema.
-func (u *Ulagac) slivUArhivi(kljuc string) (string, error) {
-	if u.Arhiva == nil {
-		return "", nil
-	}
-	slivovi, err := stupac(u.Arhiva, `SELECT DISTINCT sliv FROM nizovi WHERE letva = ? ORDER BY sliv`, kljuc)
-	for _, s := range slivovi {
-		if arhiva.ProvjeriSliv(s) == nil {
-			return s, err
+// bezZatecenih su nizovi koji se smiju uložiti. Niz koji u stablu još nema
+// datoteku, a arhiva ovog računala niz istog imena već drži (npr. stigao
+// je paketom), ne ulaže se: gradnja iz stabla svela bi ga na nove dane. Ide
+// u iz.Zateceni, a ostali nizovi letve ili točke se ulože. Provjera ide
+// pri svakom ulaganju, jer se niz kod izvora može pojaviti i kad mapa već
+// postoji.
+func (u *Ulagac) bezZatecenih(sliv string, nizovi map[niz][]arhiva.Redak, iz *Ishod) (map[niz][]arhiva.Redak, error) {
+	out := make(map[niz][]arhiva.Redak, len(nizovi))
+	for _, n := range poredani(nizovi) {
+		zatecen, err := u.zatecen(sliv, n, iz)
+		if err != nil {
+			return nil, err
+		}
+		if !zatecen {
+			out[n] = nizovi[n]
 		}
 	}
-	return "", err
+	return out, nil
+}
+
+// zatecen javlja da niz u stablu nema datoteku, a arhiva ga već drži; takav
+// doda u iz.Zateceni.
+func (u *Ulagac) zatecen(sliv string, n niz, iz *Ishod) (bool, error) {
+	if u.Arhiva == nil {
+		return false, nil
+	}
+	if ima, err := imaDatoteku(u.Koren, sliv, n); err != nil || ima {
+		return false, err
+	}
+	var drzi bool
+	err := u.Arhiva.QueryRow(`SELECT EXISTS (SELECT 1 FROM nizovi WHERE letva = ? AND izvor = ? AND velicina = ? AND vrsta = 'satni')`,
+		n.letva, n.izvor, n.velicina).Scan(&drzi)
+	if drzi {
+		iz.Zateceni = append(iz.Zateceni, n.letva+" "+n.izvor+"/"+n.velicina)
+	}
+	return drzi, err
+}
+
+// imaDatoteku javlja ima li satni niz u mapi letve ili točke ijednu datoteku.
+// Sliv i letva su iz stabla i baze; upis ih ionako provjerava (arhiva.Dopuni).
+func imaDatoteku(koren, sliv string, n niz) (bool, error) {
+	puts, err := filepath.Glob(filepath.Join(koren, sliv, n.letva,
+		strings.Join([]string{n.letva, n.izvor, n.velicina, "satni"}, "_")+"_*.csv"))
+	return len(puts) > 0, err
 }
 
 // slivPoToku je sliv letve po registru vodotoka: drava kad njezina voda,

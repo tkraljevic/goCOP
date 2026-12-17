@@ -139,7 +139,20 @@ func TestPreskoceneUkratko(t *testing.T) {
 // Letve i točke bez mape broje se odvojeno, uz prve tri šifre i broj ostalih.
 func TestBezMapeUkratko(t *testing.T) {
 	iz := Ishod{BezMape: []string{"a", "b", "c", "k-1", "k-2"}, BezMapeTocaka: 2}
-	if got, want := iz.BezMapeUkratko(), "3 letvi i 2 točaka nema mapu u stablu, a nova se ne pravi jer arhiva već ima isti niz, pa se ne ulažu: a, b, c, i još 2"; got != want {
+	if got, want := iz.BezMapeUkratko(), "3 letvi i 2 točaka nema mapu u stablu, a nova se ne pravi jer već imaju podatke u arhivi ili paket s drugog računala, pa se ne ulažu: a, b, c, i još 2"; got != want {
+		t.Errorf("%q, želim %q", got, want)
+	}
+}
+
+// I nove mape broje letve i točke odvojeno; nizovi koje arhiva već drži
+// nabrajaju se kao i letve.
+func TestNoveMapeIZateceniUkratko(t *testing.T) {
+	iz := Ishod{NoveMape: []string{"a", "k-1"}, NoveMapeTocaka: 1, CekajuMapu: []string{"b"},
+		Zateceni: []string{"a hv-uzivo/protok"}}
+	if got, want := iz.NoveMapeUkratko(), "napravljena je mapa u stablu za 1 letvi i 1 točaka: a, k-1; još 1 čeka iduće ulaganje, jer jedno ulaganje pravi najviše 10 novih mapa"; got != want {
+		t.Errorf("%q, želim %q", got, want)
+	}
+	if got, want := iz.ZateceniUkratko(), "1 nizova nije uloženo, jer u stablu nemaju datoteku, a arhiva ih već drži, pa bi ih gradnja svela na nove dane: a hv-uzivo/protok"; got != want {
 		t.Errorf("%q, želim %q", got, want)
 	}
 }

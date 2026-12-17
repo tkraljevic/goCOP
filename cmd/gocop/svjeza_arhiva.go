@@ -54,8 +54,11 @@ type svjezaArhiva struct {
 // novaSvjezaArhiva slaže dnevno ulaganje čvora; oborine su nil bez baze
 // oborina, a arh (gradnja i izdavanje, na čvoru poslužitelj) nil bez njih.
 func novaSvjezaArhiva(baza, oborineDB *sql.DB, podaci string, uloge func() ulogecvora.Uloge, arh arhivaKisomjera, ra *razmjenaArhive) *svjezaArhiva {
-	return &svjezaArhiva{ulagac: &svjeza.Ulagac{Baza: baza, Oborine: oborineDB, Koren: podaci},
-		uloge: uloge, arh: arh, razmjenaArh: ra, pamti: novoPamcenjeDana(baza, posaoSvjezaArhiva)}
+	u := &svjeza.Ulagac{Baza: baza, Oborine: oborineDB, Koren: podaci}
+	if ra != nil {
+		u.UMrezi = ra.uMrezi // nova mapa ne smije potisnuti paket koji je u mreži, a ovdje nije ugrađen
+	}
+	return &svjezaArhiva{ulagac: u, uloge: uloge, arh: arh, razmjenaArh: ra, pamti: novoPamcenjeDana(baza, posaoSvjezaArhiva)}
 }
 
 // jednomDnevno uloži svježe podatke ako danas još nisu uloženi i odmah
@@ -151,6 +154,9 @@ func (s *svjezaArhiva) ulozi(sada time.Time) (ulaze, gotovo bool, ulozene []stri
 	}
 	if len(iz.BezMape) > 0 {
 		log.Printf("svježa arhiva: %s", iz.BezMapeUkratko())
+	}
+	if len(iz.Zateceni) > 0 {
+		log.Printf("svježa arhiva: %s", iz.ZateceniUkratko())
 	}
 	if len(iz.Preskocene) > 0 {
 		log.Printf("svježa arhiva: %d letvi i točaka nije uloženo zbog greške, pokušat će se sutra: %s", len(iz.Preskocene), iz.PreskoceneUkratko())
