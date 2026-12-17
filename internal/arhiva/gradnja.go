@@ -20,6 +20,7 @@ import (
 	"database/sql"
 	"encoding/csv"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -891,7 +892,7 @@ func ubaci(db *sql.DB, n *niz, promjene []promjena) (int, string, string, string
 	}
 	zapisi = saz
 	if len(zapisi) == 0 {
-		return 0, "", "", "", fmt.Errorf("nijedan čitljiv redak")
+		return 0, "", "", "", greskaStabla(fmt.Errorf("nijedan čitljiv redak"))
 	}
 
 	h := sha256.New()
@@ -1091,33 +1092,47 @@ func citaj(put string, zona *time.Location, velicina string) ([]zapis, bool, err
 		return nil, false, err
 	}
 	defer f.Close()
-	cr := csvNiza(f)
+	return citajIz(f, filepath.Base(put), zona, velicina)
+}
 
+// citajIz čita retke niza iz izvor; ime je ime datoteke za poruke.
+func citajIz(izvor io.Reader, ime string, zona *time.Location, velicina string) ([]zapis, bool, error) {
+	cr := csvNiza(izvor)
 	glava, err := cr.Read()
 	if err != nil {
-		return nil, false, err
+		return nil, false, greskaZaglavlja(ime, err)
 	}
-	poDanu := jeZaglavljeDana(glava)
-
 	var out []zapis
 	for i := 2; ; i++ {
-		r, err := cr.Read()
+		z, ima, err := zapisRetka(cr, ime, i, zona, velicina)
 		if err == io.EOF {
-			break
+			return out, jeZaglavljeDana(glava), nil
 		}
-		if err != nil {
-			return nil, false, fmt.Errorf("%s redak %d: %w", filepath.Base(put), i, err)
-		}
-		rn, ima, err := procitajRedak(r, zona, filepath.Base(put), i)
 		if err != nil {
 			return nil, false, err
 		}
-		if !ima || !mogucaVrijednost(velicina, rn.v) {
-			continue
+		if ima {
+			out = append(out, z)
 		}
-		out = append(out, zapis{t: rn.t.UTC().Unix(), v: rn.v})
 	}
-	return out, poDanu, nil
+}
+
+// zapisRetka čita idući redak datoteke kao zapis. Prazan redak i vrijednost
+// koju mjerni uređaj nije mogao izmjeriti nisu zapis (ima je laž); kraj
+// datoteke je io.EOF.
+func zapisRetka(cr *csv.Reader, ime string, i int, zona *time.Location, velicina string) (zapis, bool, error) {
+	r, err := cr.Read()
+	if err == io.EOF {
+		return zapis{}, false, err
+	}
+	if err != nil {
+		return zapis{}, false, greskaRetka(fmt.Errorf("%s redak %d: %w", ime, i, err))
+	}
+	rn, ima, err := procitajRedak(r, zona, ime, i)
+	if err != nil || !ima || !mogucaVrijednost(velicina, rn.v) {
+		return zapis{}, false, err
+	}
+	return zapis{t: rn.t.UTC().Unix(), v: rn.v}, true, nil
 }
 
 // ocisti izbacuje ono što mjerilo nije moglo izmjeriti: kotu daleko od
@@ -1125,6 +1140,26 @@ func citaj(put string, zona *time.Location, velicina string) ([]zapis, bool, err
 // odnosno nad onim što je iz nje ostalo kad su kvarovi odvojeni.
 func ocisti(velicina string, z []zapis) []zapis {
 	return bezSiljaka(velicina, bezDalekih(velicina, z))
+}
+
+// greskaRetka: redak koji se ne da pročitati kao CSV (*csv.ParseError)
+// greška je stabla. Greška čitanja s diska (EIO, ENOTCONN na mrežnom disku)
+// nije, jer zna proći sama, pa se letva pokuša opet idući krug.
+func greskaRetka(err error) error {
+	var pe *csv.ParseError
+	if errors.As(err, &pe) {
+		return greskaStabla(err)
+	}
+	return err
+}
+
+// greskaZaglavlja je greška čitanja prvog retka: datoteka bez ijednog retka
+// nema ni zaglavlja, a ostalo ide kao redak.
+func greskaZaglavlja(ime string, err error) error {
+	if err == io.EOF {
+		return greskaStabla(fmt.Errorf("%s: datoteka je prazna, nema ni zaglavlja", ime))
+	}
+	return greskaRetka(fmt.Errorf("%s redak 1: %w", ime, err))
 }
 
 // csvNiza je čitač datoteke niza: točka-zarez, a redak smije imati i više
@@ -1160,11 +1195,11 @@ func procitajRedak(r []string, zona *time.Location, ime string, i int) (redakNiz
 	s := strings.TrimSpace(r[0])
 	t, imaSat, err := vrijemeNiza(s, zona)
 	if err != nil {
-		return redakNiza{}, false, fmt.Errorf("%s redak %d: vrijeme %q: %w", ime, i, s, err)
+		return redakNiza{}, false, greskaStabla(fmt.Errorf("%s redak %d: vrijeme %q: %w", ime, i, s, err))
 	}
 	v, err := strconv.ParseFloat(strings.ReplaceAll(strings.TrimSpace(r[1]), ",", "."), 64)
 	if err != nil {
-		return redakNiza{}, false, fmt.Errorf("%s redak %d: vrijednost %q: %w", ime, i, r[1], err)
+		return redakNiza{}, false, greskaStabla(fmt.Errorf("%s redak %d: vrijednost %q: %w", ime, i, r[1], err))
 	}
 	return redakNiza{t: t, imaSat: imaSat, v: v}, true, nil
 }

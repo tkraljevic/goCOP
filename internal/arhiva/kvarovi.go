@@ -106,6 +106,9 @@ func citajKvarove(koren string) (map[string][]pravilo, error) {
 	return procitajKvarove(bytes.NewReader(b))
 }
 
+// Greška popisa nije greška stabla: popis je zajednički svim letvama, pa bi
+// jedan loš redak zaustavio sve letve do idućeg ulaganja. Ovako se gradnja
+// ponavlja idući krug, a ispravak popisa pomaže odmah.
 func procitajKvarove(r io.Reader) (map[string][]pravilo, error) {
 	cr := csv.NewReader(r)
 	cr.Comma = ';'
