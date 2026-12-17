@@ -174,15 +174,31 @@ func TestZauzetCvorOdbijaRazmjenuSRazlogom(t *testing.T) {
 	if e, err := prvi.Receive(); err != nil || e.Kind != "frontier" {
 		t.Fatalf("prva razmjena: %+v %v", e, err)
 	}
-	treci, err := DialExchange(ctx, klijent, "testproto", nil, adresa, javni)
+	// Poslužitelj mjesto oslobađa tek kad prva razmjena završi, a to je
+	// malo nakon što je odgovor poslan. Treća razmjena zato smije još
+	// dobiti „zauzet”, pa se ponavlja dok mjesto ne bude slobodno; mora
+	// proći prije roka.
+	for {
+		e, err := razmijeni(ctx, klijent, adresa, javni, granica)
+		if err == nil && e.Kind == "frontier" {
+			break
+		}
+		if err != nil || e.Kind != VrstaOdbijeno || e.Kod != KodZauzet || ctx.Err() != nil {
+			t.Fatalf("razmjena nakon oslobođenog mjesta: %+v %v", e, err)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// razmijeni otvori razmjenu, pošalje granicu i vrati odgovor
+func razmijeni(ctx context.Context, klijent ed25519.PrivateKey, adresa string, javni ed25519.PublicKey, granica Envelope) (Envelope, error) {
+	c, err := DialExchange(ctx, klijent, "testproto", nil, adresa, javni)
 	if err != nil {
-		t.Fatal(err)
+		return Envelope{}, err
 	}
-	defer treci.Close()
-	treci.Send(granica)
-	if e, err := treci.Receive(); err != nil || e.Kind != "frontier" {
-		t.Fatalf("razmjena nakon oslobođenog mjesta: %+v %v", e, err)
-	}
+	defer c.Close()
+	c.Send(granica)
+	return c.Receive()
 }
 
 // Veza koja ne dovrši TLS drži mjesto za rukovanje najviše rok ograde:
