@@ -1786,6 +1786,11 @@
       letve.</p>
     <p>Potpisani <code>.cop</code> paket letve računalo dohvaća od bilo kojeg računala koje ga ima, ako ga
       pokriva pretplata (vidi <a href="#profil-pracenje">Što ovo računalo prati</a>).</p>
+    <p><strong>Paket kojem fale očitanja.</strong> Prije ugradnje računalo paket letve usporedi sa
+      svojom arhivom. Paket koji bi obrisao očitanja koja ovdje postoje ne ugradi, nego zadrži
+      dosadašnja očitanja. Na Naslovnoj, na pločici <em>Razmjena s računalima</em>, tada piše
+      „Odbijeno”, s letvom, računalom koje je izdalo paket i razdobljem. Javi to administratoru:
+      on na tom računalu dopuni izvorne datoteke letve, pa sljedeći paket prolazi.</p>
     <p><strong>Paket s diska.</strong> Paket letve može se učitati i s diska, na historijatu letve.
       Ugrađuje se samo ako je potpisan, i to ključem ovog računala ili člana mreže. Pregled prije
       ugradnje kaže tko ga je potpisao.</p>
@@ -3693,6 +3698,12 @@
       biti mjerodavna za dionice dvaju područja, na primjer Batina za BP 16 i BP 34. Tada se iznad
       dionica bira područje i vide se samo njegove dionice. Za drugo područje sastavlja se zaseban
       akt. Prekid se veže samo na akt o uspostavi istog područja.</p>
+    <p><strong>Dionica s više dijelova.</strong> Ispod takve dionice stoje kvačice <em>Dijelovi
+      dionice u tekstu akta</em>, a uz svaku piše kako će dio stajati na aktu: obala, voda, km i
+      opseg. Unaprijed su označeni dijelovi za koje je letva akta mjerodavna. Akt nabraja samo
+      označene dijelove, svaki u svom retku. Obrana se i dalje proglašava za cijelu dionicu, pa se
+      stanje obrane, primatelji i e-pošta ne mijenjaju. Dionica bez ijednog označenog dijela vraća
+      obrazac s porukom.</p>
 
     <h4 id="akti-ocitanje">Očitanje i „Vrijedi od”</h4>
     <p>Tko sastavlja nacrt, u obrascu <em>Novi akt</em> bira očitanje letve na koje se akt poziva.
@@ -5920,13 +5931,15 @@
       <dt><code>list_stations</code></dt><dd>Popis letava sa šiframa na jednoj vodi, u sektoru ili
         u branjenom području. Vodostaje ne daje.</dd>
       <dt><code>get_station</code></dt><dd>Jedna letva sada: zadnji vodostaj i protok, koliko je
-        očitanje staro, raste li ili pada i koliko je do pragova. Kotu nule i pragove vidi samo
-        tko ih vidi i u programu.</dd>
+        očitanje staro, raste li ili pada i koliko je do pragova. Daje i višegodišnji srednji
+        protok za godinu i za izabrani mjesec. Kotu nule i pragove vidi samo tko ih vidi i u
+        programu.</dd>
       <dt><code>get_readings</code></dt><dd>Kako se letva kretala kroz razdoblje do mjesec dana,
         s najvišim i najnižim vodostajem po danima. Korisno za pitanje „Kako se voda kretala
         zadnjih tjedan dana?”.</dd>
       <dt><code>get_latest_readings</code></dt><dd>Zadnje očitanje svih letava, ili samo na jednoj
-        vodi, u sektoru ili području. Daje brzi pregled stanja.</dd>
+        vodi, u sektoru ili području. Daje brzi pregled stanja. Na pitanje koje su letve najbliže
+        pragu nekog stadija daje ih već poredane.</dd>
       <dt><code>get_history</code></dt><dd>Daleka prošlost letve iz arhive vodostaja: kad je zadnji
         put bilo ovoliko, povratni vodostaji i veliki valovi.</dd>
       <dt><code>get_longitudinal_profile</code></dt><dd>Val uzduž rijeke: letve redom nizvodno,
@@ -5944,7 +5957,8 @@
         jedna voda, sektor ili područje, s vrhom vala i dosegnutim pragom za svaku letvu. Korisno
         za pitanje „Hoće li ijedna letva u sektoru doseći prag ovaj tjedan?”.</dd>
       <dt><code>compare_forecasts</code></dt><dd>Mađarska, srpska ili austrijska prognoza letve,
-        usporedo s našom, i koliko su više ili niže od naše.</dd>
+        usporedo s našom, i koliko su više ili niže od naše. Bez letve uspoređuje skupine
+        letava po danima.</dd>
     </dl>
 
     <h3 id="mcp-kisa">Kiša, snijeg i led</h3>
@@ -5976,7 +5990,8 @@
         dionici i, za jednu dionicu, kad je što proglašeno. Stadij čita iz proglašenja, a ne iz
         vodostaja ni prognoze. Dobiva ga svatko.</dd>
       <dt><code>list_events</code></dt><dd>Što se dogodilo: tko je što upisao, proglasio ili
-        promijenio, npr. u dnevniku COP-a ili u dežurstvima. Dobiva ga tko ima Dokumente.</dd>
+        promijenio, npr. u dnevniku COP-a ili u dežurstvima. Dobiva ga tko ima Dokumente. Uvezenih
+        prijepisa starih dnevnika i dnevnika A.2 i A.3 u Događanjima nema.</dd>
       <dt><code>check_completeness</code></dt><dd>Što još nedostaje u podacima: letve bez kote nule,
         pragova ili stacionaže, neucrtani objekti i vode, dionice bez nasipa ili letve.</dd>
       <dt><code>get_geometry</code></dt><dd>Crta ili točka jednog zapisa kako je ucrtan na Karti:
@@ -6010,8 +6025,8 @@
         zadnja razmjena s drugim računalima i kad je zadnje izdanje prognoze. Globalni
         administrator vidi i stanje ostalih računala u mreži.</dd>
       <dt><code>get_device_status</code></dt><dd>Radi li mjerni uređaj na letvi kako treba:
-        ispravak po ručnom očitanju, razlika prema ručnom očitanju, kvar, rupe u preuzimanju i
-        odbačene vrijednosti s razlogom.</dd>
+        šalje li uređaj uopće, ispravak po ručnom očitanju, razlika prema ručnom očitanju, kvar,
+        rupe u preuzimanju i odbačene vrijednosti s razlogom.</dd>
       <dt><code>list_bug_reports</code></dt><dd>Prijave grešaka, prijedlozi i pitanja poslani
         ikonom kukca, s odgovorima administratora. Globalni administrator vidi sve prijave, a
         ostali samo svoje.</dd>
