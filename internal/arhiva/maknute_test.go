@@ -744,6 +744,22 @@ func TestGreskeBazeKodMaknutih(t *testing.T) {
 		"skidanje s popisa pri gradnji": func() error {
 			return isprazniNiz(kvar("DELETE FROM maknute_skupine", nemaTablice), 1, &niz{letva: "vodograd", izvor: "cop", velicina: "vodostaj", vrsta: "satni"})
 		},
+		"skupine sagrađene ovdje": func() error {
+			_, err := SagradenoNakonPrimanja(kvar("JOIN primljena_izdanja", nemaTablice), "vodograd")
+			return err
+		},
+		"redak skupina sagrađenih ovdje": func() error {
+			_, err := SagradenoNakonPrimanja(kvar("JOIN primljena_izdanja", "SELECT NULL, NULL, NULL"), "vodograd")
+			return err
+		},
+		"skupine pri usporedbi istog izdavatelja": func() error {
+			_, err := GubitakIstogIzdavatelja(kvar("JOIN primljena_izdanja", nemaTablice), s)
+			return err
+		},
+		"očitanja pri usporedbi istog izdavatelja": func() error {
+			_, err := GubitakIstogIzdavatelja(kvar("JOIN ocitanja o", nemaTablice), s)
+			return err
+		},
 		"skidanje s popisa pri čišćenju": func() error {
 			return ocistiZaPaket(kvar("DELETE FROM maknute_skupine", nemaTablice), s)
 		},

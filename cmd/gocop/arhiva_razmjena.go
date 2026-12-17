@@ -517,22 +517,19 @@ func (r *razmjenaArhive) ugradiPaket(ro *sql.DB, imamo *arhiva.PrimljenoIzdanje,
 }
 
 // gubitakPrimanja kaže što bi paket s odnio iz arhive ro: rupe u skupinama
-// koje paket nosi (arhiva.GubitakUArhivi). Paket istog izdavatelja čije
-// izdanje letva ovdje ima ugrađuje se kao i prije, bez usporedbe: izdavatelj
-// smije sam mijenjati svoje podatke (zamjena niza, uvoz stranog izvora,
-// ukinut ispravak po ručnom). Usporedba ide kad se izdavatelj promijenio ili
-// kad je ovo računalo poslije primanja gradilo skupine koje je primilo:
-// tada paket s računala čije je stablo zastarjelo ne smije odnijeti ono što
-// je već tu.
+// koje paket nosi. Kad se izdavatelj promijenio, uspoređuju se sve te
+// skupine (arhiva.GubitakUArhivi): paket s računala čije je stablo
+// zastarjelo ne smije odnijeti ono što je već tu. Paket istog izdavatelja
+// smije mijenjati skupine koje je donio njegov zadnji paket (zamjena niza,
+// uvoz stranog izvora, ukinut ispravak po ručnom), pa se uspoređuju samo
+// skupine koje je ovo računalo sagradilo ili zadržalo od drugog izdavatelja
+// (arhiva.GubitakIstogIzdavatelja).
 func gubitakPrimanja(ro *sql.DB, imamo *arhiva.PrimljenoIzdanje, s *arhiva.Sadrzaj) (arhiva.Gubitak, error) {
 	if ro == nil {
 		return arhiva.Gubitak{}, nil
 	}
 	if imamo != nil && imamo.Izdao == s.Manifest.Izdao {
-		ovdje, err := arhiva.SagradenoNakonPrimanja(ro, s.Manifest.Letva)
-		if err != nil || !ovdje {
-			return arhiva.Gubitak{}, err
-		}
+		return arhiva.GubitakIstogIzdavatelja(ro, s)
 	}
 	return arhiva.GubitakUArhivi(ro, s)
 }

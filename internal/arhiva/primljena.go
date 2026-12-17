@@ -76,25 +76,43 @@ func Primljeno(db Izvrsitelj, letva string) (*PrimljenoIzdanje, error) {
 //
 // Ugradnja čuva skupine koje paket ne nosi. Takav niz nosi nastanak starijeg
 // paketa, možda drugog izdavatelja, ili vrijeme vlastite gradnje, pa i on
-// čini letvu sagrađenom ovdje: zadnji izdavatelj nije donio sve što letva
-// ima, pa ni njegov paket ne smije proći bez usporedbe. Usporedba ionako
-// gleda samo skupine koje paket nosi (GubitakUArhivi), pa vlastita skupina
-// koju paket ne nosi ne smeta.
+// čini letvu sagrađenom ovdje (sagradeneSkupine).
 func SagradenoNakonPrimanja(db Izvrsitelj, letva string) (bool, error) {
+	k, err := sagradeneSkupine(db, letva)
+	return len(k) > 0, err
+}
+
+// sagradeneSkupine su skupine letve u kojima je ijedan niz drukčiji nego što
+// ga je donio zadnji primljeni paket: sagrađen ovdje nakon primanja, ili
+// zadržan pri ugradnji, jer ga paket nije nosio. Pravilo je opisano uz
+// SagradenoNakonPrimanja.
+func sagradeneSkupine(db Izvrsitelj, letva string) (map[skupinaNiza]bool, error) {
 	nastanak, err := imaNastanak(db)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	gradnja := `n.osvjezeno > strftime('%Y-%m-%dT%H:%M:%SZ', p.primljeno, ?)`
 	if nastanak {
 		gradnja = `CASE WHEN p.nastalo <> '' AND p.nastalo_otisak = p.otisak THEN n.osvjezeno <> p.nastalo
 			ELSE ` + gradnja + ` END`
 	}
-	var ima bool
-	err = db.QueryRow(`SELECT EXISTS (SELECT 1 FROM nizovi n JOIN primljena_izdanja p ON p.letva = n.letva
+	rows, err := db.Query(`SELECT DISTINCT n.izvor, n.velicina, n.vrsta FROM nizovi n
+		JOIN primljena_izdanja p ON p.letva = n.letva
 		WHERE n.letva = ? AND n.izvor <> 'spoj' AND n.izvor NOT LIKE '%`+NastavakIspravljeno+`'
-		AND `+gradnja+`)`, letva, razmakSatova).Scan(&ima)
-	return ima, err
+		AND `+gradnja, letva, razmakSatova)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	k := map[skupinaNiza]bool{}
+	for rows.Next() {
+		var izvor, velicina, vrsta string
+		if err := rows.Scan(&izvor, &velicina, &vrsta); err != nil {
+			return nil, err
+		}
+		k[skupinaZa(izvor, velicina, vrsta)] = true
+	}
+	return k, rows.Err()
 }
 
 // imaNastanak javlja ima li evidencija primljenih stupce nastanka paketa.
