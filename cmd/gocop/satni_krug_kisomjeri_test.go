@@ -24,11 +24,13 @@ import (
 // laznaArhiva gradi i izdaje letve kišomjera bez prave arhive: letva
 // neGradi se ne da izgraditi, letva trajno ne prolazi zbog datoteke u stablu,
 // letva neIzdaje se ne da izdati, a svaka druga izda dva paketa. Dok je
-// zauzeta, nijedna se ne gradi.
+// zauzeta, nijedna se ne gradi; zauzetoPuta prvih pokušaja gradnje nađe je
+// zauzetu.
 type laznaArhiva struct {
 	neGradi, neIzdaje string
 	trajno            string
 	zauzeta           bool
+	zauzetoPuta       int
 	gradnji           int      // pokušaja gradnje
 	pokusane          []string // letve redom pokušaja gradnje
 	izgradjene        []string
@@ -38,7 +40,8 @@ type laznaArhiva struct {
 func (a *laznaArhiva) IzgradiLetvu(letva string, _ io.Writer) (arhiva.Izvjestaj, error) {
 	a.gradnji++
 	a.pokusane = append(a.pokusane, letva)
-	if a.zauzeta {
+	if a.zauzeta || a.zauzetoPuta > 0 {
+		a.zauzetoPuta--
 		return arhiva.Izvjestaj{}, &arhiva.Zauzeto{Sto: "ugradnja paketa", Tko: "kucni-server", PID: 1, Od: time.Now()}
 	}
 	if letva == a.neGradi {

@@ -5,7 +5,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 )
 
 // jeGreskaStabla javlja je li u lancu greške greška stabla.
@@ -19,15 +21,18 @@ func jeGreskaStabla(err error) bool {
 // ostaje isti. Zauzeta arhiva nije greška stabla, jer prođe sama. Brojevi su
 // izmišljeni.
 func TestGreskaStablaKadDatotekaNeValja(t *testing.T) {
-	sDatotekom := func(sadrzaj string) func(*testing.T) (string, string) {
+	cijela := func(sadrzaj string) func(*testing.T) (string, string) {
 		return func(t *testing.T) (string, string) {
 			koren, baza := stabloSKvarom(t, "")
 			put := filepath.Join(koren, "dunav", "aljmas", "aljmas_cop_vodostaj_satni_2025.csv")
-			if err := os.WriteFile(put, []byte("vrijeme_utc;vodostaj_cm\n"+sadrzaj), 0o644); err != nil {
+			if err := os.WriteFile(put, []byte(sadrzaj), 0o644); err != nil {
 				t.Fatal(err)
 			}
 			return koren, baza
 		}
+	}
+	sDatotekom := func(redci string) func(*testing.T) (string, string) {
+		return cijela("vrijeme_utc;vodostaj_cm\n" + redci)
 	}
 	sPopisom := func(redak string) func(*testing.T) (string, string) {
 		return func(t *testing.T) (string, string) { return stabloSKvarom(t, glavaKvarova+redak) }
@@ -38,7 +43,9 @@ func TestGreskaStablaKadDatotekaNeValja(t *testing.T) {
 	}{
 		{"popis odvaja sve retke", "odvaja sve retke", sPopisom("aljmas;letva-dhmz;vodostaj;2025-01-01;2025-12-31;;;\n")},
 		{"nečitljiv popis kvarova", "popis kvarova, redak 2", sPopisom("aljmas;letva-dhmz;vodostaj;;;;;\n")},
-		{"prazna datoteka", "nijedan čitljiv redak", sDatotekom("")},
+		{"samo zaglavlje", "nijedan čitljiv redak", sDatotekom("")},
+		{"prazna datoteka", "nema ni zaglavlja", cijela("")},
+		{"pokvareno zaglavlje", "redak 1", cijela("vrijeme\"utc;vodostaj_cm\n")},
 		{"nečitljivo vrijeme", "vrijeme", sDatotekom("jučer;80\n")},
 		{"nečitljiva vrijednost", "vrijednost", sDatotekom("2025-03-01 05:00:00;puno\n")},
 		{"pokvaren redak", "redak 2", sDatotekom("2025-03-01 05:00:00;\"80\n")},
@@ -77,5 +84,26 @@ func TestGreskaStablaOmata(t *testing.T) {
 	}
 	if greskaStabla(nil) != nil {
 		t.Error("bez greške nastala je greška stabla")
+	}
+}
+
+// greskaDiska čita zadane bajtove, a zatim javi grešku diska
+type greskaDiska struct{ prije *strings.Reader }
+
+func (g greskaDiska) Read(p []byte) (int, error) {
+	if g.prije.Len() > 0 {
+		return g.prije.Read(p)
+	}
+	return 0, syscall.EIO
+}
+
+// Greška čitanja s diska (npr. mrežni disk koji je na tren otpao) nije
+// greška stabla: datoteka je možda ispravna, pa letva ide opet idući krug.
+func TestGreskaDiskaNijeGreskaStabla(t *testing.T) {
+	for _, prije := range []string{"", "vrijeme_utc;vodostaj_cm\n", "vrijeme_utc;vodostaj_cm\n2025-03-01 05:00:00;80\n"} {
+		_, _, err := citajIz(greskaDiska{strings.NewReader(prije)}, "aljmas.csv", time.UTC, "vodostaj")
+		if !errors.Is(err, syscall.EIO) || jeGreskaStabla(err) {
+			t.Errorf("nakon %q: %v, greška stabla %v", prije, err, jeGreskaStabla(err))
+		}
 	}
 }

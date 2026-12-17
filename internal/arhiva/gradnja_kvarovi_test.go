@@ -369,7 +369,8 @@ func TestPokvarenaDatotekaNiza(t *testing.T) {
 	}
 	prazna := filepath.Join(mapa, "prazna.csv")
 	zapisiDatoteku(t, prazna, "")
-	if _, _, err := citaj(prazna, time.UTC, "vodostaj"); !errors.Is(err, io.EOF) {
+	if _, _, err := citaj(prazna, time.UTC, "vodostaj"); !jeGreskaStabla(err) ||
+		err.Error() != "prazna.csv: datoteka je prazna, nema ni zaglavlja" {
 		t.Errorf("prazna datoteka: %v", err)
 	}
 	for _, s := range []struct {
