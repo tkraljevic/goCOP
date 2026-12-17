@@ -26,6 +26,9 @@ tek kad su potvrđeni svi članci izmjene. Dok izmjena nije unesena, uz
   ovlaštenja. Prvi su dijelovi čiji naslov ili naslov nad njima ima riječi
   upita. Za „obveze rukovoditelja dionice” prva je točka iz glave o
   obvezama i pravima rukovoditelja, iako u njoj piše „dužnosti”.
+  Propisi iz Narodnih novina dolaze ispred akata izvan njih (međudržavni
+  sporazum, pravilnik za led), osim kad sve riječi upita stoje u nazivu
+  akta, npr. „obrana od leda”.
 - **Tekst članka ili točke**: `get_regulation_part` s propisom i brojem
   dijela. Bez izbora daje stanje kao stranica: zadnji potvrđeni
   pročišćeni tekst koji već vrijedi. Za tekst koji je vrijedio nekog dana
