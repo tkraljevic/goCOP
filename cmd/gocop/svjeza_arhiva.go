@@ -149,6 +149,12 @@ func (s *svjezaArhiva) ulozi(sada time.Time) (ulaze, gotovo bool, ulozene []stri
 	}
 	iz, err := s.ulagac.Ulozi(sada, letve, tocke)
 	javiGresku("svježa arhiva, ulaganje", err)
+	javiUlaganje(iz)
+	return true, true, iz.Letve
+}
+
+// javiUlaganje zapisuje u dnevnik što je ulaganje napravilo.
+func javiUlaganje(iz svjeza.Ishod) {
 	if len(iz.NoveMape) > 0 {
 		log.Printf("svježa arhiva: %s", iz.NoveMapeUkratko())
 	}
@@ -162,7 +168,6 @@ func (s *svjezaArhiva) ulozi(sada time.Time) (ulaze, gotovo bool, ulozene []stri
 		log.Printf("svježa arhiva: %d letvi i točaka nije uloženo zbog greške, pokušat će se sutra: %s", len(iz.Preskocene), iz.PreskoceneUkratko())
 	}
 	log.Printf("svježa arhiva: uloženo %d letvi i %d točaka, velika promjena na %d", len(iz.Letve), len(iz.Tocke), len(iz.Velike))
-	return true, true, iz.Letve
 }
 
 // izgradi izgradi uložene letve u arhivu ovog čvora, bez paketa. Kad je
