@@ -21,3 +21,4 @@
 {"id":"m-21","tekst":"obrane","uloga":"svi","alat":"search_regulations","ocekivano":["/propisi/plan-obrane-primjerova/ii","/propisi/zakon-o-cuvanju-nasipa/clanak-4"]}
 {"id":"m-22","tekst":"brdo","uloga":"svi","alat":"list_stations","ocekivano":["p-kanal"],"podrucje":"BP 91"}
 {"id":"m-23","tekst":"padaline","uloga":"svi","alat":"search_knowledge","ocekivano":["dashboard-vrijeme","ocitanja-uz-vodostaj"]}
+{"id":"m-24","tekst":"voda","uloga":"svi","alat":"search_knowledge","ocekivano":["letva-korito"]}

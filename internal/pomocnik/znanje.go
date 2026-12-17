@@ -360,7 +360,8 @@ const najviseRijeciUpita = 12
 // izrazPretrage slaže izraz FTS5 iz riječi upita: dvoslovna oznaka traži
 // se točno, a česte kratke riječi se preskaču (izrazRijeci); duža riječ
 // traži se po početku (korijen), da „obrane” nađe i „obrana”. Uz riječ
-// idu i njezine istoznačnice (istoznacniceRijeci), u istoj zagradi. Riječi
+// idu i njezini padežni oblici (oblici) i istoznačnice
+// (istoznacniceRijeci), u istoj zagradi. Riječi
 // su samo slova i znamenke, pa navodnici u izrazu ne mogu ništa otvoriti.
 func izrazPretrage(upit string) string {
 	return strings.Join(dijeloviPretrage(upit), " OR ")
@@ -375,7 +376,7 @@ func dijeloviPretrage(upit string) []string {
 		if d == "" || len(dijelovi) == najviseRijeciUpita {
 			continue
 		}
-		if alt := istoznacniceRijeci(r); len(alt) > 0 {
+		if alt := slices.Concat(oblici(r), istoznacniceRijeci(r)); len(alt) > 0 {
 			d = "(" + strings.Join(append([]string{d}, alt...), " OR ") + ")"
 		}
 		dijelovi = append(dijelovi, d)
@@ -388,20 +389,37 @@ func nijeSlovo(r rune) bool {
 	return !unicode.IsLetter(r) && !unicode.IsDigit(r)
 }
 
-// korijen je početak riječi po kojem se traži; prazno za kratku riječ.
-// Riječi od četiri slova sa samoglasnikom na kraju gubi zadnje slovo, da
-// „nula” nađe i „nule”.
+// korijen je početak riječi po kojem se traži; prazno za kratku riječ
 func korijen(rijec string) string {
 	r := []rune(rijec)
 	switch {
 	case len(r) < 3:
 		return ""
-	case len(r) == 4 && strings.ContainsRune("aeiou", r[3]):
-		return string(r[:3])
 	case len(r) <= 5:
 		return string(r[:min(len(r), 4)])
 	}
 	return string(r[:len(r)-2])
+}
+
+// padezniNastavci su nastavci kojima se kratka imenica traži u drugim
+// padežima (oblici)
+var padezniNastavci = []string{"a", "e", "i", "u", "om", "ama", "ima"}
+
+// oblici su cijeli padežni oblici riječi od četiri slova sa samoglasnikom
+// na kraju, bez nje same: „nula” nalazi „nule”. Traže se cijeli, jer bi
+// početak „vod” uz „voda” našao i svaki vodostaj i vodotok.
+func oblici(rijec string) []string {
+	r := []rune(rijec)
+	if len(r) != 4 || !strings.ContainsRune("aeiou", r[3]) {
+		return nil
+	}
+	var out []string
+	for _, n := range padezniNastavci {
+		if o := string(r[:3]) + n; o != rijec {
+			out = append(out, `"`+o+`"`)
+		}
+	}
+	return out
 }
 
 // cesteKratke su česte dvoslovne riječi koje u pretrazi ne nose ništa
@@ -430,10 +448,14 @@ func izrazRijeci(rijec string) string {
 	return ""
 }
 
-// istoznacniceVremena su riječi kojima se u Pomoći piše o kiši: tko pita
-// za padaline, traži i kišu i oborine. Korijeni su svedeni, kao iz
+// skupineZnanja su riječi istog pojma kojima se služe korisnik i Pomoć:
+// tko pita za padaline, traži i kišu i oborine, a tko pita za unos, traži
+// i upis, jer Pomoć piše „upisuje”. Korijeni su svedeni, kao iz
 // propisi.Korijen.
-var istoznacniceVremena = []string{"padalin", "obori", "kis"}
+var skupineZnanja = [][]string{
+	{"padalin", "obori", "kis"},
+	{"unos", "upis"},
+}
 
 // obliciKise: „kiša” se kao istoznačnica traži samo u cijelim oblicima,
 // jer bi početak „kiš” našao i svaki kišomjer
@@ -441,12 +463,14 @@ var obliciKise = []string{"kisa", "kise", "kisi", "kisu", "kisom"}
 
 // istoznacniceRijeci su dijelovi izraza za druge riječi istog pojma:
 // službene riječi kao u pretrazi propisa (obveze i dužnosti, prava i
-// ovlasti) i riječi o kiši (istoznacniceVremena)
+// ovlasti) i riječi iz skupineZnanja
 func istoznacniceRijeci(rijec string) []string {
 	k := propisi.Korijen(propisi.Svedi(rijec))
 	alt := propisi.Istoznacnice(k)[1:]
-	if len(alt) == 0 {
-		alt = drugeIzSkupine(k, istoznacniceVremena)
+	for _, sk := range skupineZnanja {
+		if len(alt) == 0 {
+			alt = drugeIzSkupine(k, sk)
+		}
 	}
 	out := make([]string, 0, len(alt))
 	for _, a := range alt {

@@ -227,14 +227,17 @@ func TestTraziDvoslovnuOznaku(t *testing.T) {
 }
 
 // Riječ s „dj” nalazi „đ”, „nula” nalazi „nule”, padaline nalaze kišu i
-// oborine (ali ne kišomjer), obveze nalaze dužnosti, a odlomak sa svim
+// oborine (ali ne kišomjer), unos nalazi upis, obveze nalaze dužnosti, a odlomak sa svim
 // riječima upita dolazi ispred odlomka koji jednu riječ samo ponavlja.
 // Odlomci su izmišljeni.
 func TestTraziIstoznacniceIOblike(t *testing.T) {
-	if got := izrazPretrage("uredjaj nula"); got != `("uredj"* OR "uređ"*) OR "nul"*` {
+	if got := izrazPretrage("uredjaj nula"); got != `("uredj"* OR "uređ"*) OR ("nula"* OR "nule" OR "nuli" OR "nulu" OR "nulom" OR "nulama" OR "nulima")` {
 		t.Errorf("izraz %s", got)
 	}
 	if got := izrazPretrage("padaline"); got != `("padali"* OR "obori"* OR "kisa" OR "kise" OR "kisi" OR "kisu" OR "kisom")` {
+		t.Errorf("izraz %s", got)
+	}
+	if got := izrazPretrage("unos"); got != `("unos"* OR "upis"*)` {
 		t.Errorf("izraz %s", got)
 	}
 	ctx := context.Background()
