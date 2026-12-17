@@ -1,6 +1,7 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"net/url"
@@ -36,6 +37,7 @@ type PogociPropisa struct {
 	Adresa, Naziv string
 	Pogoci        []Pogodak
 	id            string
+	naKraj        bool // akt izvan Narodnih novina koji upit ne imenuje (iznadNN)
 }
 
 // CipPretrage je izbor propisa iznad rezultata: „Svi propisi (7)”
@@ -255,7 +257,9 @@ func najviseUPropisu(redci []repository.RedakKazala, n int) []repository.RedakKa
 	return out
 }
 
-// skupiPogotke slaže retke kazala u pogotke po propisu, redom kazala
+// skupiPogotke slaže retke kazala u pogotke po propisu, redom kazala, a
+// zatim stavlja propise iz Narodnih novina ispred akata izvan njih
+// (iznadNN)
 func (s *PropisiService) skupiPogotke(ctx context.Context, redci []repository.RedakKazala, grupe [][]string) ([]PogociPropisa, error) {
 	if len(redci) == 0 {
 		return nil, nil
@@ -273,7 +277,8 @@ func (s *PropisiService) skupiPogotke(ctx context.Context, redci []repository.Re
 	for _, r := range redci {
 		if len(out) == 0 || out[len(out)-1].id != r.PropisID {
 			p := poID[r.PropisID]
-			out = append(out, PogociPropisa{id: r.PropisID, Adresa: p.Adresa, Naziv: p.Naziv})
+			out = append(out, PogociPropisa{id: r.PropisID, Adresa: p.Adresa, Naziv: p.Naziv,
+				naKraj: p.IzvanNN != "" && !propisi.ImaSveGrupe(propisi.Svedi(p.Naziv), grupe)})
 		}
 		g := &out[len(out)-1]
 		pg, err := s.pogodak(ctx, r, grupe, g.Adresa, naslovi)
@@ -282,7 +287,26 @@ func (s *PropisiService) skupiPogotke(ctx context.Context, redci []repository.Re
 		}
 		g.Pogoci = append(g.Pogoci, pg)
 	}
+	slices.SortStableFunc(out, iznadNN)
 	return out, nil
+}
+
+// iznadNN: propis iz Narodnih novina ide ispred akta izvan njih, osim kad
+// sve riječi upita stoje u nazivu akta („obrana od leda” i Pravilnik za
+// obranu od leda); inače ostaje redoslijed kazala. Kazalo propise daje po
+// oznaci zapisa, a oznaka akta izvan NN počinje s „akt-”, pa je bez toga
+// međudržavni sporazum ili pravilnik za led uvijek stajao ispred Državnog
+// plana i Zakona o vodama.
+func iznadNN(a, b PogociPropisa) int {
+	return cmp.Compare(boolBroj(a.naKraj), boolBroj(b.naKraj))
+}
+
+// boolBroj: true je 1, false 0
+func boolBroj(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 // pogodak je redak kazala kako ga pretraga pokazuje: put, isječak i
