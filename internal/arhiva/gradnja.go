@@ -852,7 +852,7 @@ func ubaci(db *sql.DB, n *niz, promjene []promjena) (int, string, string, string
 	}
 	zapisi = saz
 	if len(zapisi) == 0 {
-		return 0, "", "", "", fmt.Errorf("nijedan čitljiv redak")
+		return 0, "", "", "", greskaStabla(fmt.Errorf("nijedan čitljiv redak"))
 	}
 
 	h := sha256.New()
@@ -1068,7 +1068,7 @@ func citaj(put string, zona *time.Location, velicina string) ([]zapis, bool, err
 			break
 		}
 		if err != nil {
-			return nil, false, fmt.Errorf("%s redak %d: %w", filepath.Base(put), i, err)
+			return nil, false, greskaStabla(fmt.Errorf("%s redak %d: %w", filepath.Base(put), i, err))
 		}
 		rn, ima, err := procitajRedak(r, zona, filepath.Base(put), i)
 		if err != nil {
@@ -1122,11 +1122,11 @@ func procitajRedak(r []string, zona *time.Location, ime string, i int) (redakNiz
 	s := strings.TrimSpace(r[0])
 	t, imaSat, err := vrijemeNiza(s, zona)
 	if err != nil {
-		return redakNiza{}, false, fmt.Errorf("%s redak %d: vrijeme %q: %w", ime, i, s, err)
+		return redakNiza{}, false, greskaStabla(fmt.Errorf("%s redak %d: vrijeme %q: %w", ime, i, s, err))
 	}
 	v, err := strconv.ParseFloat(strings.ReplaceAll(strings.TrimSpace(r[1]), ",", "."), 64)
 	if err != nil {
-		return redakNiza{}, false, fmt.Errorf("%s redak %d: vrijednost %q: %w", ime, i, r[1], err)
+		return redakNiza{}, false, greskaStabla(fmt.Errorf("%s redak %d: vrijednost %q: %w", ime, i, r[1], err))
 	}
 	return redakNiza{t: t, imaSat: imaSat, v: v}, true, nil
 }

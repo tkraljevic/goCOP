@@ -8,6 +8,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -21,23 +22,31 @@ import (
 )
 
 // laznaArhiva gradi i izdaje letve kišomjera bez prave arhive: letva
-// neGradi se ne da izgraditi, letva neIzdaje se ne da izdati, a svaka druga
-// izda dva paketa. Dok je zauzeta, nijedna se ne gradi.
+// neGradi se ne da izgraditi, letva trajno ne prolazi zbog datoteke u stablu,
+// letva neIzdaje se ne da izdati, a svaka druga izda dva paketa. Dok je
+// zauzeta, nijedna se ne gradi.
 type laznaArhiva struct {
 	neGradi, neIzdaje string
+	trajno            string
 	zauzeta           bool
-	gradnji           int // pokušaja gradnje
+	gradnji           int      // pokušaja gradnje
+	pokusane          []string // letve redom pokušaja gradnje
 	izgradjene        []string
 	izdane            []string
 }
 
 func (a *laznaArhiva) IzgradiLetvu(letva string, _ io.Writer) (arhiva.Izvjestaj, error) {
 	a.gradnji++
+	a.pokusane = append(a.pokusane, letva)
 	if a.zauzeta {
 		return arhiva.Izvjestaj{}, &arhiva.Zauzeto{Sto: "ugradnja paketa", Tko: "kucni-server", PID: 1, Od: time.Now()}
 	}
 	if letva == a.neGradi {
 		return arhiva.Izvjestaj{}, errors.New("u stablu nema datoteka te letve")
+	}
+	if letva == a.trajno {
+		return arhiva.Izvjestaj{}, fmt.Errorf("%s|vituki|protok|satni: popis kvarova odvaja sve retke niza: %w",
+			letva, &arhiva.GreskaStabla{Err: errors.New("nijedan čitljiv redak")})
 	}
 	a.izgradjene = append(a.izgradjene, letva)
 	return arhiva.Izvjestaj{}, nil
