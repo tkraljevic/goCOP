@@ -28,6 +28,7 @@ func slusaNa(t *testing.T, m *mrezatest.Mreza, s *Service, adresa string) {
 		t.Fatal(err)
 	}
 	s.slusalica = ln
+	pricekaj := pratiPoslove(s)
 	ctx, otkazi := context.WithCancel(context.Background())
 	stao := make(chan struct{})
 	go func() {
@@ -37,6 +38,7 @@ func slusaNa(t *testing.T, m *mrezatest.Mreza, s *Service, adresa string) {
 	t.Cleanup(func() {
 		otkazi()
 		<-stao
+		pricekaj()
 	})
 }
 

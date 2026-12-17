@@ -120,3 +120,34 @@ func TestPretragaRijecSamoUNaslovuGlave(t *testing.T) {
 		t.Errorf("zamjenik prava: %+v, %v", rez, err)
 	}
 }
+
+// pravilnikLedaIzvanNN je izmišljen akt izvan Narodnih novina s obvezama
+// rukovoditelja; oznaka mu počinje s „akt-”, pa ga kazalo daje prvoga
+func pravilnikLedaIzvanNN() *models.Propis {
+	return &models.Propis{ID: models.IDAktaIzvanNN("pravilnik-leda", "2019-10-03"), Adresa: "pravilnik-leda",
+		Naziv: "Pravilnik za obranu od leda Primjerova", Skupina: "Ostali", IzvanNN: "Zapisnik izmišljene komisije, 2019.",
+		DatumObjave: "2019-10-03", Izvor: models.IzvorPropisaTekst,
+		Dijelovi: []models.DioPropisa{{Oznaka: "clanak-6", Vrsta: models.DioClanak, Broj: "6.",
+			Stavci: stavak("Rukovoditelj dionice ima obveze u obrani od leda.")}}}
+}
+
+// Akt izvan Narodnih novina ide iza propisa iz NN, osim kad sve riječi
+// upita stoje u njegovu nazivu
+func TestPretragaAktIzvanNNIza(t *testing.T) {
+	s, repo, _ := servisPropisa(t)
+	spremiPropise(t, repo, planDuznosti(), pravilnikLedaIzvanNN())
+	prvi := func(upit string) string {
+		t.Helper()
+		rez, err := s.Trazi(context.Background(), upit, "")
+		if err != nil || len(rez.PoPropisu) != 2 {
+			t.Fatalf("%q: %+v, %v", upit, rez, err)
+		}
+		return rez.PoPropisu[0].Adresa
+	}
+	if p := prvi("obveze rukovoditelja dionice"); p != "plan-duznosti" {
+		t.Errorf("akt izvan NN ispred plana: %s", p)
+	}
+	if p := prvi("obrana"); p != "pravilnik-leda" {
+		t.Errorf("akt imenovan upitom nije prvi: %s", p)
+	}
+}
