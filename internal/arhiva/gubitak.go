@@ -1,20 +1,24 @@
 package arhiva
 
-// Što bi nestalo iz arhive kad bi paket zamijenio letvu.
+// Što bi nestalo iz arhive kad bi se paket ugradio.
 //
-// Paket je cjelovita izjava o letvi: ugradnja briše sve što je o njoj bilo i
-// upisuje paket (Ugradi). Kad uloge prijeđu na računalo čije je stablo
-// zastarjelo, ulaganje na njemu niz gradi iznova iz vlastitih datoteka, pa u
-// paketu nedostaje razdoblje koje je prethodni izdavatelj već objavio, a broj
-// izdanja je ipak veći. Usporedba vremena očitanja to pokaže prije ugradnje i
-// prije objave.
+// Ugradnja zamjenjuje skupine nizova koje paket nosi, a ostale zadržava
+// (Ugradi, Odluke (17. 12. 2026.)). Kad uloge prijeđu na računalo čije je
+// stablo zastarjelo, ulaganje na njemu niz gradi iznova iz vlastitih
+// datoteka, pa u paketu nedostaje razdoblje koje je prethodni izdavatelj već
+// objavio, a broj izdanja je ipak veći. Usporedba vremena očitanja to pokaže
+// prije ugradnje i prije objave.
 //
 // Uspoređuje se po skupini niza: izvor zajedno sa svojim -kvar nizom, ista
 // veličina i vrsta. Odvajanje kvarova očitanje samo seli u -kvar niz, pa iz
-// skupine ništa ne nestaje. Skupina koje u paketu nema uopće namjerno je
-// maknuta (Makni), jer gradnja niz bez datoteke ne briše. Izvedeni nizovi se
-// ne gledaju: spoj se slaže iz ostalih nizova, a -ispravljeno je izračunat
-// prema ručnim očitanjima, dok izmjereno ostaje u izvornom nizu.
+// skupine ništa ne nestaje. Pri primanju se gledaju samo skupine koje paket
+// nosi: skupinu koju ne nosi ugradnja ne dira, a namjerno maknutu briše po
+// popisu maknutih. Pri objavi se broji i cijela skupina koje u novom paketu
+// nema, kad ga izdaje drugo računalo: računalo na 0.0.88 ugradnjom briše
+// cijelu letvu, pa bi kod njega skupina nestala. To vrijedi dok u mreži ima
+// takvih računala. Izvedeni nizovi se ne gledaju: spoj se slaže iz ostalih
+// nizova, a -ispravljeno je izračunat prema ručnim očitanjima, dok izmjereno
+// ostaje u izvornom nizu.
 
 import (
 	"fmt"
@@ -29,10 +33,13 @@ import (
 const NajviseZaredom = 2
 
 // Gubitak je ono što bi nestalo: očitanja u rupama duljim od NajviseZaredom i
-// razdoblje od prvog do zadnjeg od njih.
+// razdoblje od prvog do zadnjeg od njih. Nizovi su skupine kojih u novom
+// paketu nema uopće (samo pri objavi), riječima („hv-uzivo (vodostaj)”),
+// abecedom; njihova su očitanja uključena u broj i razdoblje.
 type Gubitak struct {
 	Ocitanja int
 	Od, Do   time.Time
+	Nizovi   []string
 }
 
 // Ima javlja bi li išta nestalo.
@@ -53,6 +60,14 @@ type skupinaNiza struct{ izvor, velicina, vrsta string }
 
 func skupinaZa(izvor, velicina, vrsta string) skupinaNiza {
 	return skupinaNiza{strings.TrimSuffix(izvor, nastavakKvara), velicina, vrsta}
+}
+
+// String je skupina riječima: izvor i veličina, a vrsta samo kad nije satna.
+func (s skupinaNiza) String() string {
+	if s.vrsta == "satni" {
+		return s.izvor + " (" + s.velicina + ")"
+	}
+	return s.izvor + " (" + s.velicina + ", " + s.vrsta + ")"
 }
 
 // izvedeni javlja je li niz izveden iz drugih (spoj, ispravljeni), pa se ne
@@ -109,11 +124,12 @@ func vremenaUArhivi(db Izvrsitelj, letva string) (vremenaSkupina, error) {
 	return v.sredi(), rows.Err()
 }
 
-// GubitakUArhivi kaže što bi iz arhive nestalo kad bi se paket s ugradio
-// umjesto onoga što arhiva o toj letvi ima. Gledaju se samo skupine koje je
+// GubitakUArhivi kaže što bi iz arhive nestalo kad bi se paket s ugradio:
+// rupe u skupinama koje paket nosi. Skupinu koju paket ne nosi ugradnja ne
+// dira, pa se ne broji. Od skupina koje nosi gledaju se samo one koje je
 // ovo računalo sagradilo ili primilo od drugog izdavatelja
-// (skupineZaUsporedbu): njih paket iz zastarjelog stabla ne smije
-// odnijeti. Skupinu koju je izdavatelj paketa sam donio smije skratiti.
+// (skupineZaUsporedbu): njih paket iz zastarjelog stabla ne smije odnijeti.
+// Skupinu koju je izdavatelj paketa sam donio smije skratiti.
 func GubitakUArhivi(db Izvrsitelj, s *Sadrzaj) (Gubitak, error) {
 	usporedi, err := skupineZaUsporedbu(db, s.Manifest.Letva, s.Manifest.Izdao)
 	if err != nil {
@@ -124,23 +140,37 @@ func GubitakUArhivi(db Izvrsitelj, s *Sadrzaj) (Gubitak, error) {
 		return Gubitak{}, fmt.Errorf("očitanja letve %s u arhivi: %w", s.Manifest.Letva, err)
 	}
 	maps.DeleteFunc(imamo, func(k skupinaNiza, _ []int64) bool { return !usporedi[k] })
-	return nestaje(imamo, s.vremena()), nil
+	return nestaje(imamo, s.vremena(), false), nil
 }
 
 // GubitakPremaPaketu kaže koja očitanja paketa prije nedostaju u paketu novi.
+// Kad je novi izdalo drugo računalo, broji se i cijela skupina koje u novom
+// paketu nema, osim one koju je novi izdavatelj namjerno maknuo (popis
+// maknutih): računalo na 0.0.88 ugradnjom briše cijelu letvu, pa bi kod
+// njega ta skupina nestala. Provjera ostaje dok u mreži ima takvih računala.
 func GubitakPremaPaketu(prije, novi *Sadrzaj) Gubitak {
-	return nestaje(prije.vremena(), novi.vremena())
+	imamo := prije.vremena()
+	for _, m := range novi.Manifest.Maknuto {
+		delete(imamo, skupinaNiza{m.Izvor, m.Velicina, m.Vrsta})
+	}
+	return nestaje(imamo, novi.vremena(), prije.Manifest.Izdao != novi.Manifest.Izdao)
 }
 
 // nestaje zbraja očitanja iz imamo kojih u stize nema, u rupama duljim od
-// NajviseZaredom. Skupina koje u stize nema uopće ne broji se.
-func nestaje(imamo, stize vremenaSkupina) Gubitak {
+// NajviseZaredom. Skupinu koje u stize nema uopće broji cijelu samo uz
+// cijele.
+func nestaje(imamo, stize vremenaSkupina, cijele bool) Gubitak {
 	var g Gubitak
 	for k, ima := range imamo {
-		if st := stize[k]; len(st) > 0 {
+		switch st := stize[k]; {
+		case len(st) > 0:
 			g.rupe(ima, st)
+		case cijele && len(ima) > 0:
+			g.upisi(ima)
+			g.Nizovi = append(g.Nizovi, k.String())
 		}
 	}
+	slices.Sort(g.Nizovi)
 	return g
 }
 
@@ -169,9 +199,14 @@ func sadrzi(st []int64, j *int, t int64) bool {
 // dodaj upisuje rupu (poredana vremena) u gubitak, kad je dulja od
 // NajviseZaredom
 func (g *Gubitak) dodaj(rupa []int64) {
-	if len(rupa) <= NajviseZaredom {
-		return
+	if len(rupa) > NajviseZaredom {
+		g.upisi(rupa)
 	}
+}
+
+// upisi upisuje očitanja (poredana vremena, barem jedno) u gubitak, bez
+// obzira na duljinu
+func (g *Gubitak) upisi(rupa []int64) {
 	od, do := time.Unix(rupa[0], 0).UTC(), time.Unix(rupa[len(rupa)-1], 0).UTC()
 	if g.Ocitanja == 0 || od.Before(g.Od) {
 		g.Od = od

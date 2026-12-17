@@ -141,7 +141,7 @@ func TestIstiIzdavateljSmijeSkratitiSvojuSkupinu(t *testing.T) {
 	u.gradi()
 	p3 := u.paket()
 	imamo, err := vremenaUArhivi(l.db, "vodograd")
-	if sve := nestaje(imamo, p3.vremena()); err != nil || !sve.Ima() {
+	if sve := nestaje(imamo, p3.vremena(), false); err != nil || !sve.Ima() {
 		t.Fatalf("proba ne skraćuje niz: %+v (%v)", sve, err)
 	}
 	g, err := GubitakUArhivi(l.db, p3)
