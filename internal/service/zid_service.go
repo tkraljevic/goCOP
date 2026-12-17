@@ -82,6 +82,9 @@ type Dogadjaj struct {
 	Link      string
 	Cvor      string
 	Vazno     bool // istaknuto: proglašena obrana, izvanredno stanje
+	// Letva je letva očitanja iznad praga; prazno za ostale događaje.
+	// Naslovna po njoj skriva redak letve koja je već u kartici Vodostaji.
+	Letva string
 
 	// prijava s terena kojoj redak pripada: njezin redak vidi samo tko
 	// smije čitati tu prijavu (vidiRedak)
@@ -1050,7 +1053,7 @@ func (c *opisivac) ocitanjeIznadPraga(d *Dogadjaj, v ledger.Version, nova bool) 
 	}
 	d.Naslov, d.Vazno = "Očitanje iznad praga", faza.Severity() >= models.PhaseEmergency.Severity()
 	d.Tekst = fmt.Sprintf("%s: %+d cm · %s · %s", st.Name, *r.LevelCm, faza.Label(), r.MeasuredAt.In(models.Zagreb).Format("2.1. 15:04"))
-	d.Link = "/stations/" + r.StationID
+	d.Link, d.Letva = "/stations/"+r.StationID, r.StationID
 	d.Tko = c.ime(r.UserID)
 	c.sektorLetve(d, st)
 	if p := c.brisanjeOcitanja(v.EntityID); p != nil {

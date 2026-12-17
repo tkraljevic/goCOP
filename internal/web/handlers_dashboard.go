@@ -88,6 +88,16 @@ type DashboardViewData struct {
 	ErrorMessage   string
 	ActiveNav      string
 	ViewAsBanner
+	// letveUVodostajima: letve kartice Vodostaji, za karticu Događanja
+	letveUVodostajima func() map[string]bool
+}
+
+// uVodostajima su letve kartice Vodostaji; nil kad se ne znaju
+func (d *DashboardViewData) uVodostajima() map[string]bool {
+	if d.letveUVodostajima == nil {
+		return nil
+	}
+	return d.letveUVodostajima()
 }
 
 func (h *DashboardHandler) ShowDashboard(w http.ResponseWriter, r *http.Request) {
@@ -100,6 +110,7 @@ func (h *DashboardHandler) ShowDashboard(w http.ResponseWriter, r *http.Request)
 		ActiveNav:    "dashboard",
 		ViewAsBanner: viewBanner(r),
 	}
+	data.letveUVodostajima = h.letveUVodostajima(r.Context(), perms, time.Now())
 	h.stanjeIZid(r, perms, &data)
 	data.Kartice = h.kartice(r, perms, &data)
 	h.glavaNaslovne(r, perms, &data, time.Now())
