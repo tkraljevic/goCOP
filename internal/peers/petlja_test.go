@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"maps"
 	"net"
+	"sync"
 	"testing"
 	"time"
 
@@ -54,6 +55,7 @@ func naPetlji(t *testing.T, s *Service) {
 	}
 	s.slusalica = ln
 	s.ports.Exchange = ln.Addr().(*net.TCPAddr).Port
+	pricekaj := pratiPoslove(s)
 	ctx, otkazi := context.WithCancel(ctxRub)
 	stala := make(chan error, 1)
 	go func() {
@@ -69,7 +71,44 @@ func naPetlji(t *testing.T, s *Service) {
 		if err := <-stala; err != nil {
 			t.Errorf("%s: razmjena je stala: %v", s.node.ID, err)
 		}
+		pricekaj()
 	})
+}
+
+// pratiPoslove broji poslove razmjene čvora koji su u tijeku (omot posla)
+// i vraća funkciju koja čeka da završe. Serve pri gašenju zatvori samo
+// slušalicu, a ne čeka veze koje je već primio: bez čekanja bi obrada
+// zadnje veze (put razmjene, bilješka razgovora) pisala u bazu nakon što
+// je test zatvori, a TempDir se ne bi dao obrisati. Posao koji krene tek
+// nakon čekanja ne radi ništa: test je gotov, a baza se zatvara.
+func pratiPoslove(s *Service) func() {
+	var mu sync.Mutex
+	gotovo := sync.NewCond(&mu)
+	u, gotov := 0, false
+	s.PostaviOmotPosla(func(ctx context.Context, _ string, f func(context.Context)) {
+		mu.Lock()
+		if gotov {
+			mu.Unlock()
+			return
+		}
+		u++
+		mu.Unlock()
+		defer func() {
+			mu.Lock()
+			u--
+			gotovo.Broadcast()
+			mu.Unlock()
+		}()
+		f(ctx)
+	})
+	return func() {
+		mu.Lock()
+		defer mu.Unlock()
+		gotov = true
+		for u > 0 {
+			gotovo.Wait()
+		}
+	}
 }
 
 // adresaNaPetlji je adresa porta razmjene čvora na loopbacku
