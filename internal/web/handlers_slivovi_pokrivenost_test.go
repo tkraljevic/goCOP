@@ -84,7 +84,7 @@ func TestStranicaSlivovaKrozPosluzitelj(t *testing.T) {
 		t.Errorf("tablica kiše: međusliv B s jakom kišom nije prvi (%d, %d)", b, z)
 	}
 	for _, zeli := range []string{
-		`id="kisa"`, "Kiša po međuslivovima", `class="kisa-narancasto"`, "Kiša sada: 23 mm palo u 24 h · 32 mm očekivano u 48 h",
+		`id="kisa"`, "Kiša po međuslivovima", "Očekivano 6 dana</th>", `class="kisa-narancasto"`, "Kiša sada: 23 mm palo u 24 h · 32 mm očekivano u 48 h",
 		"2 međusliva", "5 izvedenih točaka", "1 pravi kišomjer", "2 u prognozi", "Spremljeno",
 		`id="sliv-B"`, "Mura do Goričana", "10.500 km²", "izmišljeni opis",
 		"ulazi u dnevnu prognozu za:", "mursko-sredisce, Goričan, letenye", "iz 2 izvedene točke",

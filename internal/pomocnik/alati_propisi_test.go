@@ -218,6 +218,20 @@ func TestSearchRegulations(t *testing.T) {
 	if out := pozovi[OdgovorPretragePropisa](t, s, k, "search_regulations", `{"query":"a b"}`); !out.TooShort || out.Results == nil {
 		t.Errorf("prekratko: %+v", out)
 	}
+	// riječi u različitim stavcima istog članka: pogodak ostaje, uz napomenu
+	if out := pozovi[OdgovorPretragePropisa](t, s, k, "search_regulations", `{"query":"dežura noću"}`); out.Total != 1 ||
+		out.Note != napomenaRasutog {
+		t.Errorf("razbacano: %+v", out)
+	}
+	if out := pozovi[OdgovorPretragePropisa](t, s, k, "search_regulations", `{"query":"dežura centru"}`); out.Total != 1 ||
+		out.Note != "" {
+		t.Errorf("zajedno u stavku: %+v", out)
+	}
+	// „čuva” stoji i u nazivu Zakona o čuvanju nasipa, a naziv vrijedi kao naslov nad stavkom s „obilazi”
+	if out := pozovi[OdgovorPretragePropisa](t, s, k, "search_regulations", `{"query":"čuva obilazi"}`); out.Total != 1 ||
+		out.Note != "" {
+		t.Errorf("riječ u nazivu propisa: %+v", out)
+	}
 	greskaAlata(t, s, k, "search_regulations", `{"query":"nasip","regulation":"Zakon o šumama"}`, ErrNepoznatPropis)
 	greskaAlata(t, s, k, "search_regulations", `{"query":"nasip","regulation":"o"}`, nil) // dio naziva u oba propisa
 	greskaAlata(t, s, k, "search_regulations", `[]`, nil)

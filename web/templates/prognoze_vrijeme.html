@@ -138,21 +138,19 @@
 </div>
 
 <section class="pv-kartica pv-slivovi">
-  <div class="pv-glava"><h3 class="pv-naslov">Kiša po slivovima</h3><span class="pv-sitno"><span class="pv-samo-siroko">palo u zadnja 72 i 24 h i očekivano u idućih 48 h</span><span class="pv-samo-usko">palo 24 h · očekivano 48 h</span></span></div>
+  <div class="pv-glava"><h3 class="pv-naslov">Kiša po slivovima</h3><span class="pv-sitno"><span class="pv-samo-siroko">palo u zadnja 72 i 24 h i očekivano u idućih 48 h i 6 dana</span><span class="pv-samo-usko">palo 24 h · očekivano 48 h · 6 dana</span></span></div>
   {{if .Slivovi}}
   <table class="pv-tablica">
-    <thead><tr><th>Međusliv</th><th>Palo 72 h</th><th>Palo 24 h</th><th>Očekivano 48 h</th><th>Koliko je rijetko</th><th>Gdje raste voda</th></tr></thead>
+    <thead><tr><th>Međusliv</th><th>Palo 72 h</th><th>Palo 24 h</th><th>Očekivano 48 h</th><th>Očekivano 6 dana</th><th>Koliko je rijetko</th><th>Gdje raste voda</th></tr></thead>
     <tbody>
-    {{range .Slivovi}}<tr{{if .Klasa}} class="{{.Klasa}}"{{end}}>
-      <td class="pv-sliv-naziv"><a href="/slivovi#sliv-{{.Oznaka}}">{{.Naziv}}</a><span class="pv-samo-usko pv-sliv-mm">{{.Ukratko}}</span></td>
-      <td class="pv-samo-siroko">{{.Palo72}}</td>
-      <td class="pv-samo-siroko">{{.Palo24}}</td>
-      <td class="pv-samo-siroko">{{.Dolazi48}}</td>
-      <td class="pv-samo-siroko">{{.Rijetko}}</td>
-      <td class="pv-raste{{if eq .Raste "—"}} pv-bez-porasta{{end}}">{{.Raste}}</td>
-    </tr>
-    {{end}}
+    {{range .Slivovi}}{{template "redakSlivaVremena" .}}{{end}}
     </tbody>
+    {{with .Uzvodno}}
+    <tbody class="pv-uzvodno">
+    <tr><th colspan="7" scope="rowgroup">Uzvodno</th></tr>
+    {{range .}}{{template "redakSlivaVremena" .}}{{end}}
+    </tbody>
+    {{end}}
   </table>
   <p class="pv-sitno">Srednjak međusliva, prema onome što je na njemu uobičajeno (ERA5 od 1990.). <a href="/slivovi#kisa">Slivovi</a></p>
   {{else}}
@@ -207,3 +205,14 @@
 {{end}}
 
 {{define "redakDrugdje"}}<span class="pv-drugdje-ime">{{.Naziv}}<span class="pv-samo-usko"> · {{.BrojRijecima}}</span></span><span class="pv-drugdje-broj pv-samo-siroko">{{.BrojRijecima}}</span><span class="pv-drugdje-sazetak">{{.Sazetak}}</span>{{icon "chevron-right"}}{{end}}
+
+{{define "redakSlivaVremena"}}<tr{{if .Klasa}} class="{{.Klasa}}"{{end}}>
+      <td class="pv-sliv-naziv"><a href="/slivovi#sliv-{{.Oznaka}}">{{.Naziv}}</a><span class="pv-samo-usko pv-sliv-mm">{{.Ukratko}}</span></td>
+      <td class="pv-samo-siroko">{{.Palo72}}</td>
+      <td class="pv-samo-siroko">{{.Palo24}}</td>
+      <td class="pv-samo-siroko">{{.Dolazi48}}</td>
+      <td class="pv-samo-siroko">{{.Dolazi6}}</td>
+      <td class="pv-samo-siroko">{{.Rijetko}}</td>
+      <td class="pv-raste{{if eq .Raste "—"}} pv-bez-porasta{{end}}">{{.Raste}}</td>
+    </tr>
+{{end}}

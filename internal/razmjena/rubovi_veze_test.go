@@ -18,7 +18,6 @@ import (
 	"encoding/base64"
 	"encoding/pem"
 	"errors"
-	"fmt"
 	"math/big"
 	"net"
 	"net/http"
@@ -307,33 +306,13 @@ func TestCekanjeUparivanjaKojeNePocneIliSePrekine(t *testing.T) {
 // prekine čekanje greškom. Potvrda na već završenom uparivanju ne prolazi.
 func TestCekanjeUparivanjaPreskaceOnoStoNijeCvor(t *testing.T) {
 	a, b := newKey(t), newKey(t)
-	port := freePort(t)
-	adresa := fmt.Sprintf("127.0.0.1:%d", port)
 	ctx, otkazi := context.WithTimeout(context.Background(), 20*time.Second)
 	defer otkazi()
-	type ishod struct {
-		res *PairResult
-		err error
-	}
-	cekaj := func() chan ishod {
-		ch := make(chan ishod, 1)
-		go func() {
-			res, err := Listen(ctx, a, Identity{Protocol: "testproto", DeviceID: "A"}, port)
-			ch <- ishod{res, err}
-		}()
-		// prva veza koja prođe samo provjerava port i odmah se zatvori
-		for i := 0; i < 200; i++ {
-			if c, err := net.Dial("tcp", adresa); err == nil {
-				c.Close()
-				return ch
-			}
-			time.Sleep(20 * time.Millisecond)
-		}
-		t.Fatal("čekanje uparivanja ne prima veze")
-		return nil
+	cekaj := func() (<-chan ishodCekanja, string) {
+		return cekajUparivanje(t, ctx, a, Identity{Protocol: "testproto", DeviceID: "A"})
 	}
 
-	ch := cekaj()
+	ch, adresa := cekaj()
 	pozvao, err := Dial(ctx, b, Identity{Protocol: "testproto", DeviceID: "B"}, adresa)
 	if err != nil {
 		t.Fatalf("nazivanje nakon provjere porta: %v", err)
@@ -354,7 +333,7 @@ func TestCekanjeUparivanjaPreskaceOnoStoNijeCvor(t *testing.T) {
 		t.Error("druga potvrda na zatvorenoj vezi je prošla")
 	}
 
-	ch = cekaj()
+	ch, adresa = cekaj()
 	c, err := tls.Dial("tcp", adresa, &tls.Config{Certificates: []tls.Certificate{ecCertifikat(t)}, InsecureSkipVerify: true, MinVersion: tls.VersionTLS13})
 	if err != nil {
 		t.Fatal(err)

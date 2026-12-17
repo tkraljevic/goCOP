@@ -211,15 +211,18 @@ func dhmzProba(t *testing.T, upozorenje string) *dhmz.Klijent {
 		dhmz.AdresaRegije: srv.URL + "/r", dhmz.AdresaBilten: srv.URL + "/nema"}}
 }
 
-// kisaRegije su tri međusliva: dva istočna (jedan iznad praga) i jedan
-// slovenski, koji istočnoj regiji ne pripada
+// kisaRegije su četiri međusliva: dva istočna (jedan iznad praga), jedan
+// slovenski, koji je istočnoj regiji uzvodno, i bavarski, koji to nije
 func kisaRegije() kisaSlivovaPodaci {
 	kad := time.Date(2026, 11, 9, 7, 0, 0, 0, models.Zagreb) // ponedjeljak
+	e := kisaStanje("E", 3.2, 21, 0, "")
+	e.Dolazi6, e.ImaDolazi6 = 64, true
 	return kisaSlivovaPodaci{Slivovi: []SlivUKisi{
 		{StanjeSliva: kisaStanje("A", 40, 10, 0, ""), Naziv: "Drava iznad Borla"},
-		{StanjeSliva: kisaStanje("E", 3.2, 21, 0, ""), Naziv: "Terezino Polje → Donji Miholjac"},
+		{StanjeSliva: e, Naziv: "Terezino Polje → Donji Miholjac"},
 		{StanjeSliva: kisaStanje("G", 18, 32, 2, "ovoliko kiše padne prosječno jednom godišnje"), Naziv: "Belišće → Osijek", Klasa: "kisa-narancasto",
 			Letve: []PorastLetve{{Naziv: "Osijek", Cm: 45, Dan: 3, Ima: true, Kad: kad}, {Naziv: "Belišće", Cm: 2, Dan: 1, Ima: true}}},
+		{StanjeSliva: kisaStanje("O", 5, 5, 0, ""), Naziv: "Dunav iznad Hofkirchena"},
 	}}
 }
 
@@ -228,7 +231,7 @@ func kisaStanje(sliv string, palo, dolazi float64, razina int, ucestalost string
 }
 
 // Dio za Osijek: upozorenje crtom i natpisom, Sada s vjetrom u km/h,
-// kišomjer, samo međuslivovi regije i prognoza s danima.
+// kišomjer, međuslivovi regije pa uzvodni i prognoza s danima.
 func TestDioVremena(t *testing.T) {
 	o := novaKisaOkolina(t)
 	o.tocka("stv", models.KisomjerStvarni, 0.02, true)
@@ -256,17 +259,22 @@ func TestDioVremena(t *testing.T) {
 		"Sada · postaja Osijek-Čepin, 12 km", "12,0 °C", "slaba kiša, sjeverni vjetar 20 km/h", "vlaga 88 % · tlak 1.012 hPa · u 08:00",
 		">Osijek-Čepin · 08:00<", ">Kiša · kišomjer</span>", ">Kišomjer</span> Točka stv, 2 km", "<dt>zadnji sat</dt><dd>0,4 mm</dd>", "<dt>danas od ponoći</dt><dd>6,2 mm</dd>", "<dt>jučer</dt><dd>1,8 mm</dd>",
 		"javljeno u ", "· pljusak",
-		"Terezino Polje → Donji Miholjac", "3 mm", "21 mm", ">3 · 21 mm<", "palo 24 h · očekivano 48 h", "uobičajeno", `<tr class="kisa-narancasto">`, "jednom godišnje", "Osijek +45 cm u pon.",
+		"Terezino Polje → Donji Miholjac", "3 mm", "21 mm", "64 mm", ">3 · 21 mm · 6 dana 64 mm<", ">40 · 10 mm<", "palo 24 h · očekivano 48 h · 6 dana",
+		"<th>Očekivano 6 dana</th>", "uobičajeno", `<tr class="kisa-narancasto">`, "jednom godišnje", "Osijek +45 cm u pon.",
 		"Prognoza za istočnu Hrvatsku", "DHMZ, 26. 9.", "Oblačno s kišom.", "Danas", "kiša 12 mm", "Po danima: Open-Meteo za točku Točka izv, 6 km.",
 	} {
 		if !strings.Contains(s, trazi) {
 			t.Errorf("dio nema %q", trazi)
 		}
 	}
-	for _, ne := range []string{"Drava iznad Borla", "Belišće +2", "Nema podataka", "vrijeme-orange", "badge"} {
+	for _, ne := range []string{"Dunav iznad Hofkirchena", "Belišće +2", "Nema podataka", "vrijeme-orange", "badge"} {
 		if strings.Contains(s, ne) {
 			t.Errorf("dio ima %q", ne)
 		}
+	}
+	// uzvodni međusliv stoji ispod međuslivova regije, pod naslovom Uzvodno
+	if u, a, g := strings.Index(s, `<th colspan="7" scope="rowgroup">Uzvodno</th>`), strings.Index(s, "Drava iznad Borla"), strings.Index(s, "Belišće → Osijek"); u < 0 || a < u || g > u {
+		t.Errorf("uzvodno: naslov %d, Drava iznad Borla %d, Belišće → Osijek %d", u, a, g)
 	}
 	if strings.Count(s, `class="pv-dan"`) != 5 {
 		t.Errorf("dana: %d", strings.Count(s, `class="pv-dan"`))
@@ -471,7 +479,7 @@ func TestKisomjerDijela(t *testing.T) {
 // imena, porast bez dana dnevne piše redni dan.
 func TestRedakSliva(t *testing.T) {
 	r := redakSliva(SlivUKisi{StanjeSliva: prognoza.StanjeSliva{Sliv: "J"}, Letve: []PorastLetve{{Naziv: "Aljmaš", Cm: 12, Dan: 2, Ima: true}}})
-	if r != (RedakSliva{Oznaka: "J", Naziv: "J", Palo24: "—", Palo72: "—", Dolazi48: "—", Ukratko: "—", Rijetko: "—", Raste: "Aljmaš +12 cm (2. dan)"}) {
+	if r != (RedakSliva{Oznaka: "J", Naziv: "J", Palo24: "—", Palo72: "—", Dolazi48: "—", Dolazi6: "—", Ukratko: "—", Rijetko: "—", Raste: "Aljmaš +12 cm (2. dan)"}) {
 		t.Errorf("bez podataka: %+v", r)
 	}
 	if mmSliva(0.4) != "0,4 mm" || mmSliva(0) != "0 mm" || mmSliva(17.6) != "18 mm" {
@@ -484,8 +492,13 @@ func TestRedakSliva(t *testing.T) {
 	// stupci (palo 24 h, očekivano 48 h) ne pokazuju
 	r = redakSliva(SlivUKisi{StanjeSliva: prognoza.StanjeSliva{Sliv: "G", Ima: true, Palo24: 10, Dolazi48: 0, Palo72: 70, Razina: 2,
 		Zasto: "palo u zadnja 72 sata", Ucestalost: "ovoliko kiše padne prosječno jednom godišnje"}})
-	if r.Rijetko != "jednom godišnje · palo u 72 h" || r.Ukratko != "10 · 0 mm" {
+	if r.Rijetko != "jednom godišnje · palo u 72 h" || r.Ukratko != "10 · 0 mm" || r.Dolazi6 != "—" {
 		t.Errorf("tri dana: %+v", r)
+	}
+	// kiša za 6 dana stoji u stupcu i u kratkom retku za mobitel
+	r = redakSliva(SlivUKisi{StanjeSliva: prognoza.StanjeSliva{Sliv: "G", Ima: true, Palo24: 10, Dolazi48: 5, Dolazi6: 30, ImaDolazi6: true}})
+	if r.Dolazi6 != "30 mm" || r.Ukratko != "10 · 5 mm · 6 dana 30 mm" {
+		t.Errorf("6 dana: %+v", r)
 	}
 	r = redakSliva(SlivUKisi{StanjeSliva: prognoza.StanjeSliva{Sliv: "G", Ima: true, Razina: 1, Zadrzano: true,
 		Zasto: "palo i očekuje se u 72 sata", Ucestalost: "ovoliko kiše padne prosječno tri puta godišnje"}})

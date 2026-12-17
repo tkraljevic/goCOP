@@ -73,10 +73,15 @@ func sektorNaslovne(id, ime string) string {
 }
 
 // karticaDogadjanja slaže karticu Događanja iz zida: najnovije na vrhu,
-// važno (proglašena obrana) broji se kao hitno
-func karticaDogadjanja(zid []service.Dogadjaj, sad time.Time) KarticaNaslovne {
+// važno (proglašena obrana) broji se kao hitno. Očitanje iznad praga letve
+// koja je upravo u kartici Vodostaji (uVodostajima) se preskače, da ista
+// letva ne stoji dvaput; stranica Događanja ga i dalje ima.
+func karticaDogadjanja(zid []service.Dogadjaj, uVodostajima map[string]bool, sad time.Time) KarticaNaslovne {
 	k := KarticaNaslovne{ID: "dogadjanja", Naslov: "Događanja", Poveznica: "Sva događanja", URL: "/dogadjanja", HitnoNaziv: "važnih"}
 	for _, d := range zid {
+		if d.Letva != "" && d.Ponisteno == nil && uVodostajima[d.Letva] {
+			continue
+		}
 		var sporedno []string
 		for _, s := range []string{kadNaslovne(d.Kad, sad), d.Tekst, d.Tko} {
 			if s != "" {
