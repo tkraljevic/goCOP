@@ -33,9 +33,6 @@ jobs:
     # coverageom; race ide u poslovima race i race-prognoza. Rok je ostao od
     # vremena kad su race i coverage išli zajedno i ne smeta.
     timeout-minutes: 180
-    env:
-      # predmemorija analize golangci-linta (vidi korake Lint niže)
-      GOLANGCI_LINT_CACHE: ${{ runner.temp }}/golangci-cache
     steps:
       - uses: actions/checkout@v4
         with:
@@ -48,6 +45,8 @@ jobs:
         run: |
           echo "go=$(go env GOVERSION)" >> "$GITHUB_OUTPUT"
           echo "lint=$(awk '/^GOLANGCI_VERSION/ {print $3}' Makefile)" >> "$GITHUB_OUTPUT"
+          # predmemorija analize golangci-linta (vidi korake Lint niže)
+          echo "GOLANGCI_LINT_CACHE=$RUNNER_TEMP/golangci-cache" >> "$GITHUB_ENV"
       # Prevedeni golangci-lint iste verzije i istog Go-a čuva se između
       # pokretanja, pa make quality-tools ne prevodi ga svaki put (oko 50 s).
       - name: Lint (prevedeni alat)
