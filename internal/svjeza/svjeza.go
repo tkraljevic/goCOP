@@ -23,6 +23,7 @@ import (
 
 	"gocop/internal/arhiva"
 	"gocop/internal/javnivodostaji"
+	"gocop/internal/led"
 	"gocop/internal/mletva"
 	"gocop/internal/models"
 )
@@ -122,8 +123,10 @@ type Ishod struct {
 	Tocke  []string // točke u koje je nešto uloženo
 	Velike []string // letve i točke s velikom promjenom
 	// BezMape su letve i točke kojih u stablu nema: nemaju sliv, pa se ne
-	// ulažu (gradnja bi im inače povijest svela na nove dane).
-	BezMape []string
+	// ulažu (gradnja bi im inače povijest svela na nove dane). Letve su
+	// prve, a točaka je na kraju BezMapeTocaka.
+	BezMape       []string
+	BezMapeTocaka int
 	// Preskocene su letve i točke koje nisu uložene zbog greške, s
 	// razlogom. Uloži ih iduće ulaganje, od zadnjeg dana koji im je uložen.
 	Preskocene []Preskok
@@ -141,13 +144,28 @@ const najviseUPoruci = 3
 // PreskoceneUkratko su preskočene letve i točke s razlogom u jednom retku:
 // prve tri, pa koliko ih je još.
 func (iz Ishod) PreskoceneUkratko() string {
+	return ukratko(len(iz.Preskocene), func(i int) string {
+		p := iz.Preskocene[i]
+		return p.Kljuc + " (" + strings.ReplaceAll(p.Greska.Error(), "\n", "; ") + ")"
+	})
+}
+
+// BezMapeUkratko su letve i točke bez mape u stablu u jednom retku: koliko
+// je kojih, prve tri šifre, pa koliko ih je još.
+func (iz Ishod) BezMapeUkratko() string {
+	return fmt.Sprintf("%d letvi i %d točaka sa živim podacima nema mapu u stablu, pa se ne ulažu: %s",
+		len(iz.BezMape)-iz.BezMapeTocaka, iz.BezMapeTocaka, ukratko(len(iz.BezMape), func(i int) string { return iz.BezMape[i] }))
+}
+
+// ukratko spaja prvih najviseUPoruci od n stavki u jedan redak, pa dopiše
+// koliko ih je još.
+func ukratko(n int, stavka func(int) string) string {
 	dijelovi := make([]string, 0, najviseUPoruci+1)
-	for i, p := range iz.Preskocene {
-		if i == najviseUPoruci {
-			dijelovi = append(dijelovi, fmt.Sprintf("i još %d", len(iz.Preskocene)-najviseUPoruci))
-			break
-		}
-		dijelovi = append(dijelovi, p.Kljuc+" ("+strings.ReplaceAll(p.Greska.Error(), "\n", "; ")+")")
+	for i := range min(n, najviseUPoruci) {
+		dijelovi = append(dijelovi, stavka(i))
+	}
+	if n > najviseUPoruci {
+		dijelovi = append(dijelovi, fmt.Sprintf("i još %d", n-najviseUPoruci))
 	}
 	return strings.Join(dijelovi, ", ")
 }
@@ -611,13 +629,18 @@ type satTocke struct {
 // uloziTocke uloži prošle sate Open-Meteo svake točke koja ima mapu u
 // stablu: oborinu, snijeg i temperaturu zraka, kao satne nizove izvora
 // openmeteo (iza ERA5). Točka s greškom ide u iz.Preskocene, a ulaganje
-// nastavi sa sljedećom, kao i kod letvi.
+// nastavi sa sljedećom, kao i kod letvi. Točke temperature za led
+// („led-batina”) stoje u istoj tablici, ali u stablo ne idu: led ih čita
+// izravno iz baze oborina, pa se ne ulažu i nisu „bez mape”.
 func (u *Ulagac) uloziTocke(stablo map[string]string, kraj, sada time.Time, iz *Ishod, ostaci *error) error {
 	tocke, err := stupac(u.Oborine, `SELECT DISTINCT kisomjer FROM satne WHERE prognoza = 0 ORDER BY kisomjer`)
 	if err != nil {
 		return err
 	}
 	for _, t := range tocke {
+		if strings.HasPrefix(t, led.PrefiksTocke) {
+			continue
+		}
 		if err := u.uloziTocku(t, stablo[t], kraj, sada, iz, ostaci); err != nil {
 			iz.Preskocene = append(iz.Preskocene, Preskok{Kljuc: t, Greska: err})
 		}
@@ -631,6 +654,7 @@ func (u *Ulagac) uloziTocke(stablo map[string]string, kraj, sada time.Time, iz *
 func (u *Ulagac) uloziTocku(t, sliv string, kraj, sada time.Time, iz *Ishod, ostaci *error) error {
 	if sliv == "" {
 		iz.BezMape = append(iz.BezMape, t)
+		iz.BezMapeTocaka++
 		return nil
 	}
 	z, err := u.zapis(t)
