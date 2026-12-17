@@ -33,6 +33,11 @@ tek kad su potvrđeni svi članci izmjene. Dok izmjena nije unesena, uz
   Propisi iz Narodnih novina dolaze ispred akata izvan njih (međudržavni
   sporazum, pravilnik za led), osim kad sve riječi upita stoje u nazivu
   akta, npr. „obrana od leda”.
+  Kad nijedan pogodak nema sve riječi upita zajedno, u istom stavku ili
+  točki ili u naslovu nad njima, uz pogotke stoji napomena (`note`). Tada pogoci
+  vjerojatno nisu odgovor: za „naknada za uređenje voda” dolaze članci s
+  naknadom štete u jednom stavku i uređenjem voda u drugom. Probaj s manje
+  riječi ili reci korisniku da to u učitanim propisima ne piše.
 - **Tekst članka ili točke**: `get_regulation_part` s propisom i brojem
   dijela. Bez izbora daje stanje kao stranica: zadnji potvrđeni
   pročišćeni tekst koji već vrijedi. Za tekst koji je vrijedio nekog dana
