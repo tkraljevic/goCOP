@@ -4,9 +4,12 @@ import (
 	"database/sql"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
+	"time"
 
 	"gocop/internal/javnivodostaji"
+	"gocop/internal/models"
 
 	_ "modernc.org/sqlite"
 )
@@ -160,5 +163,30 @@ func TestLetvaBezNovogaSePreskace(t *testing.T) {
 	iz, err := u.Ulozi(zg(2026, 11, 25, 1), true, false)
 	if err != nil || len(iz.Letve) != 0 {
 		t.Errorf("uloženo %v %v", iz.Letve, err)
+	}
+}
+
+// Točke temperature za led stoje u istoj tablici kao točke Open-Meteo, ali
+// u stablo ne idu, pa nisu ni uložene ni „bez mape”. Točka bez mape u
+// stablu i dalje se javlja.
+func TestTockeLedaNisuBezMape(t *testing.T) {
+	u, koren := cvor(t)
+	if err := os.MkdirAll(filepath.Join(koren, "drava", "k-1"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	sat := time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC).Unix() / 3600
+	for _, k := range []string{"k-1", "k-2", "led-batina"} {
+		if _, err := u.Oborine.Exec(`INSERT INTO satne (kisomjer, sat, oborina, snijeg, temperatura, prognoza, preuzeto)
+			VALUES (?, ?, 0.4, 0, 3, 0, 0)`, k, sat); err != nil {
+			t.Fatal(err)
+		}
+	}
+	iz, err := u.Ulozi(time.Date(2026, 11, 25, 0, 45, 0, 0, models.Zagreb), false, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(iz.Tocke, []string{"k-1"}) || !slices.Equal(iz.BezMape, []string{"k-2"}) || iz.BezMapeTocaka != 1 || len(iz.Preskocene) != 0 {
+		t.Errorf("uložene %v, bez mape %v (točaka %d), preskočene %v; želim [k-1], [k-2] (1) i nijednu preskočenu",
+			iz.Tocke, iz.BezMape, iz.BezMapeTocaka, iz.Preskocene)
 	}
 }
