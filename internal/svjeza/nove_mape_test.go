@@ -249,6 +249,42 @@ func TestNoviNizKojiArhivaVecDrzi(t *testing.T) {
 	}
 }
 
+// Ispravljeni niz arhiva se pita samo kad izvor ima ispravaka. Bez njih
+// prepis nema što upisati, pa dnevnik ne javlja zatečen ispravljeni niz, a
+// letva s datotekom prođe i kad se arhiva ne da otvoriti (računalo bez
+// vodostaji.db).
+func TestIspravljeniSamoUzIspravke(t *testing.T) {
+	u, koren := cvor(t)
+	letvaNaVodi(t, u, "bez-ispravka", "", "")
+	if iz, err := u.Ulozi(zg(2026, 11, 25, 1), true, false); err != nil || !slices.Equal(iz.NoveMape, []string{"bez-ispravka"}) {
+		t.Fatalf("prva noć: nove mape %v (%v)", iz.NoveMape, err)
+	}
+	sliv := mapeStabla(t, koren)["bez-ispravka"]
+	u.Arhiva = primljenaArhiva(t, map[string]string{
+		sliv + "/bez-ispravka/bez-ispravka_hv-uzivo-ispravljeno_vodostaj_satni_2025.csv": dvaSata,
+	}, "bez-ispravka")
+	upisi(t, u, "bez-ispravka", javnivodostaji.Podrijetlo, zg(2026, 11, 25, 10), 121, nil, nil, "")
+	iz, err := u.Ulozi(zg(2026, 11, 26, 1), true, false)
+	if err != nil || len(iz.Zateceni) != 0 || !slices.Equal(iz.Letve, []string{"bez-ispravka"}) || len(iz.Preskocene) != 0 {
+		t.Fatalf("druga noć: zatečeni %v, uloženo %v, preskočene %v (%v)", iz.Zateceni, iz.Letve, iz.Preskocene, err)
+	}
+
+	zatvorena, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "nema", "vodostaji.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = zatvorena.Close() // arhiva koja se ne da otvoriti
+	u.Arhiva = zatvorena
+	upisi(t, u, "bez-ispravka", javnivodostaji.Podrijetlo, zg(2026, 11, 26, 10), 122, nil, nil, "")
+	iz, err = u.Ulozi(zg(2026, 11, 27, 1), true, false)
+	if err != nil || !slices.Equal(iz.Letve, []string{"bez-ispravka"}) || len(iz.Preskocene) != 0 {
+		t.Fatalf("treća noć: uloženo %v, preskočene %v (%v)", iz.Letve, iz.Preskocene, err)
+	}
+	if r := redci(t, koren, sliv, "bez-ispravka", "hv-uzivo", "vodostaj"); len(r) != 3 {
+		t.Errorf("hv-uzivo u stablu ima %d redaka, želim 3", len(r))
+	}
+}
+
 // Arhiva koja se ne da pročitati ne pušta ni novu mapu ni niz koji možda
 // već drži: letva se preskoči s greškom i uloži se idući put.
 func TestArhivaSeNeDaProcitati(t *testing.T) {

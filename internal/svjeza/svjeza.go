@@ -587,19 +587,33 @@ func (u *Ulagac) prepisiIspravljene(sliv, letva string, ocitanja []ocitanje, od,
 	}
 	sort.Strings(izvori)
 	for _, izvor := range izvori {
-		if zatecen, err := u.zatecen(sliv, niz{letva, arhiva.Ispravljeni(izvor), "vodostaj"}, iz); err != nil || zatecen {
-			if err != nil {
-				return fmt.Errorf("%s: %w", letva, err)
-			}
+		ide, err := u.prepisujeSe(sliv, letva, izvor, po[izvor], iz)
+		if err != nil {
+			return fmt.Errorf("%s: %w", letva, err)
+		}
+		if !ide {
 			continue
 		}
-		err := arhiva.PrepisiRazdoblje(u.Koren, sliv, letva, arhiva.Ispravljeni(izvor), "vodostaj", "satni",
+		err = arhiva.PrepisiRazdoblje(u.Koren, sliv, letva, arhiva.Ispravljeni(izvor), "vodostaj", "satni",
 			od.UTC(), kraj.UTC(), po[izvor])
 		if err = arhiva.SkupiOstatak(err, ostaci); err != nil {
 			return fmt.Errorf("%s: %w", letva, err)
 		}
 	}
 	return nil
+}
+
+// prepisujeSe javlja smije li se ispravljeni niz izvora prepisati. Arhiva
+// se pita samo kad izvor ima ispravaka (redci): bez njih prepis samo miče
+// ukinute ispravke iz datoteke koja već postoji, a bez datoteke ne upiše
+// ništa. Tako računalo kojem se arhiva ne da otvoriti ne preskoči letvu, a
+// dnevnik ne javlja zatečen ispravljeni niz koji se nije ni ulagao.
+func (u *Ulagac) prepisujeSe(sliv, letva, izvor string, redci []arhiva.Redak, iz *Ishod) (bool, error) {
+	if len(redci) == 0 {
+		return true, nil
+	}
+	zatecen, err := u.zatecen(sliv, niz{letva, arhiva.Ispravljeni(izvor), "vodostaj"}, iz)
+	return !zatecen, err
 }
 
 // dodajOcitanje doda vrijednosti očitanja u nizove njegovih veličina;
