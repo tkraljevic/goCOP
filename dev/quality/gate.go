@@ -235,7 +235,7 @@ func evaluate(r, base *report, c config, record bool) {
 	if r.Tests != "PASS" {
 		r.Failures = append(r.Failures, "tests: "+r.Tests)
 	}
-	if r.Race != "PASS" {
+	if !raceProsao(r.Race) {
 		r.Failures = append(r.Failures, "race: "+r.Race)
 	}
 	if r.Static.Status != "PASS" {

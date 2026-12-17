@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"os"
@@ -23,7 +22,28 @@ func evidence(o options, r *report) (testEvidence, error) {
 	if err != nil {
 		return testEvidence{}, err
 	}
-	return testEvidence{r.SourceHash, r.Platform, r.GoVersion, digest(p), digest(l), strings.Join(argumentiTestova("coverage.out", nil), " ")}, nil
+	return testEvidence{r.SourceHash, r.Platform, r.GoVersion, digest(p), digest(l), opisTestova(o)}, nil
+}
+
+// opisTestova su argumenti obaju prolaza za potvrdu -reuse-tests: u načinu
+// sve i race prolaz s iznimkama i dijelovima prognoze, da potvrda snimljena
+// s drukčijim race prolazom ne vrijedi
+func opisTestova(o options) string {
+	s := o.testovi + ": " + strings.Join(argumentiTestova("coverage.out", nil), " ")
+	if o.testovi != testoviCoverage {
+		s += " | race: " + opisRacea()
+	}
+	return s
+}
+
+// raceUzCoverage je ishod race za izvještaj kad su testovi s coverageom
+// prošli: lokalno (sve) race prolaz ide odmah iza, a na GitHubu (coverage)
+// u zasebnim poslovima
+func raceUzCoverage(o options) error {
+	if o.testovi == testoviCoverage {
+		return nil
+	}
+	return raceProlaz(o, testoviRace)
 }
 
 func runTests(o options, r *report) error {
@@ -41,7 +61,7 @@ func runTests(o options, r *report) error {
 			return fmt.Errorf("test evidence nije za iste izvore/Go/platformu/zastavice testova ili su izvještaji promijenjeni")
 		}
 		fmt.Println("Ponovna analiza provjerenog testnog izvještaja (testovi nisu ponovno pokrenuti).")
-		r.Tests, r.Race = "PASS", "PASS"
+		r.Tests, r.Race = "PASS", ishodRacea(o)
 		return nil
 	}
 	profile := filepath.Join(o.out, "coverage.out")
@@ -51,13 +71,22 @@ func runTests(o options, r *report) error {
 	}
 	if err := logged(o.root, filepath.Join(o.out, "tests.log"), "go", argumentiTestova(profile, paketi)...); err != nil {
 		r.Tests = "FAIL"
-		log, readErr := os.ReadFile(filepath.Join(o.out, "tests.log"))
-		if readErr == nil && bytes.Contains(log, []byte("DATA RACE")) {
-			r.Race = "FAIL"
+		if o.testovi == testoviCoverage {
+			r.Race = raceOdvojeno
 		}
+		log, readErr := os.ReadFile(filepath.Join(o.out, "tests.log"))
 		if readErr == nil {
 			fmt.Print(sazetakPada(log))
 		}
+		return err
+	}
+	if log, err := os.ReadFile(filepath.Join(o.out, "tests.log")); err == nil {
+		for _, u := range sporiPaketi(log, granicaPaketa) {
+			r.Warnings = append(r.Warnings, "spori paket: "+u)
+		}
+	}
+	if err := raceUzCoverage(o); err != nil {
+		r.Tests, r.Race = "FAIL", "FAIL"
 		return err
 	}
 	after, err := sourceHash(o.root)
@@ -67,7 +96,7 @@ func runTests(o options, r *report) error {
 	if after != r.SourceHash {
 		return fmt.Errorf("izvor se promijenio tijekom testiranja")
 	}
-	r.Tests, r.Race = "PASS", "PASS"
+	r.Tests, r.Race = "PASS", ishodRacea(o)
 	e, err := evidence(o, r)
 	if err != nil {
 		return err
@@ -75,12 +104,20 @@ func runTests(o options, r *report) error {
 	return writeJSON(receipt, e)
 }
 
+// ishodRacea je ishod race za izvještaj nakon prolaza testova
+func ishodRacea(o options) string {
+	if o.testovi == testoviCoverage {
+		return raceOdvojeno
+	}
+	return "PASS"
+}
+
 // argumentiTestova su argumenti naredbe go test u provjeri kvalitete: svi
-// paketi pod race nadzorom i s atomskim coverageom, osim tuđih paketa iz
-// tudjiBezRacea
+// paketi s atomskim coverageom, bez racea. Race ide u zasebnom prolazu
+// (argumentiRacea, raceProlaz), jer zajedno s coverageom testove višestruko
+// usporava.
 func argumentiTestova(profil string, paketi []string) []string {
-	a := append([]string{"test", "-race"}, raceIznimke()...)
-	a = append(a, "-covermode=atomic", "-coverprofile="+profil, "-count=1", "-timeout="+rokTestova())
+	a := []string{"test", "-covermode=atomic", "-coverprofile=" + profil, "-count=1", "-timeout=" + rokTestova()}
 	return append(a, paketi...)
 }
 
@@ -144,7 +181,8 @@ func argumentiPunogRacea(paketi []string) []string {
 }
 
 // rokPaketa je rok jednog testnog paketa. Race i atomski coverage zajedno
-// usporavaju testove nekoliko puta; najveći paket (internal/web) lokalno
+// usporavaju testove nekoliko puta (do 17. 12. 2026. išli su u istom
+// prolazu); najveći paket (internal/web) lokalno
 // traje oko 3,5 minute, a na sporijem stroju CI-ja i uz ostale pakete
 // usporedo prelazio je 10 minuta. 11. 10. 2026. internal/service (372 testa,
 // gotovo svaki s vlastitom bazom i shemom) lokalno s race traje oko 10

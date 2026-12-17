@@ -147,7 +147,7 @@ func (s *svjezaArhiva) ulozi(sada time.Time) (ulaze, gotovo bool, ulozene []stri
 	iz, err := s.ulagac.Ulozi(sada, letve, tocke)
 	javiGresku("svježa arhiva, ulaganje", err)
 	if len(iz.BezMape) > 0 {
-		log.Printf("svježa arhiva: %d letvi i točaka nema mapu u stablu, pa se ne ulažu (npr. %s)", len(iz.BezMape), iz.BezMape[0])
+		log.Printf("svježa arhiva: %s", iz.BezMapeUkratko())
 	}
 	if len(iz.Preskocene) > 0 {
 		log.Printf("svježa arhiva: %d letvi i točaka nije uloženo zbog greške, pokušat će se sutra: %s", len(iz.Preskocene), iz.PreskoceneUkratko())

@@ -1,5 +1,6 @@
 # Provjera koda na svako slanje i jednom tjedno: quality gate (uključuje vet,
-# testove, race, coverage, statiku i regresije) te
+# testove s coverageom, statiku i regresije), testovi pod race nadzorom u dva
+# zasebna posla (race i race-prognoza, usporedo s quality gateom) te
 # govulncheck (poznate ranjivosti u Go-u i ovisnostima koje kod stvarno
 # poziva). Tjedna provjera hvata ranjivosti objavljene nakon izdanja, a
 # tjedno idu i testovi pod punim race nadzorom (posao puni-race).
@@ -19,11 +20,18 @@ on:
 permissions:
   contents: read
 
+# Točna verzija Go-a, ista u svim poslovima. Podiže se namjerno, izmjenom
+# ovog retka: novo izdanje Go-a tako ne mijenja odjednom ključ predmemorije
+# baselinea (quality-base) ni predmemoriju setup-go.
+env:
+  GO_VERSION: "1.27.5"
+
 jobs:
   testovi:
     runs-on: ubuntu-latest
     # dva puna mjerenja (baseline iste platforme i ova verzija), svako s
-    # race i coverageom; testovi jednog smiju trajati do 90 min (rokNaredbe)
+    # coverageom; race ide u poslovima race i race-prognoza. Rok je ostao od
+    # vremena kad su race i coverage išli zajedno i ne smeta.
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
@@ -31,15 +39,18 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-go@v5
         with:
-          go-version: "1.27.x"
-          check-latest: true
+          go-version: ${{ env.GO_VERSION }}
       - run: make quality-tools quality-test
       - name: Identitet alata
         id: quality-env
         run: echo "go=$(go env GOVERSION)" >> "$GITHUB_OUTPUT"
       # Prvi prolaz ponovno mjeri ISTI prihvaćeni commit na platformi CI-a.
       # Ne uspoređujemo Linux s macOS baselineom niti novi kod sa samim sobom.
-      - uses: actions/cache@v4
+      # Izmjereni baseline sprema se odmah nakon mjerenja (korak niže), a ne
+      # tek na kraju posla: tako ostaje spremljen i kad provjera ovog koda
+      # padne, a na masteru je spreman za druge PR-ove nekoliko minuta nakon
+      # spajanja, umjesto nakon cijelog posla.
+      - uses: actions/cache/restore@v4
         id: quality-base
         with:
           path: ${{ runner.temp }}/gocop-quality-baseline.json
@@ -56,9 +67,15 @@ jobs:
           cd dev/quality
           go run . -root "$RUNNER_TEMP/gocop-quality-source" \
             -out "$RUNNER_TEMP/gocop-quality-baseline-output" \
-            -baseline "$RUNNER_TEMP/gocop-quality-baseline.json" -record-baseline
+            -baseline "$RUNNER_TEMP/gocop-quality-baseline.json" -record-baseline -testovi coverage
+      - name: Spremi baseline
+        if: steps.quality-base.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/gocop-quality-baseline.json
+          key: ${{ steps.quality-base.outputs.cache-primary-key }}
       - name: Code Health & Quality Gate
-        run: make quality QUALITY_BASELINE="$RUNNER_TEMP/gocop-quality-baseline.json"
+        run: make quality QUALITY_BASELINE="$RUNNER_TEMP/gocop-quality-baseline.json" QUALITY_TESTOVI=coverage
       - name: Izvještaji (i kada provjera padne)
         if: always()
         uses: actions/upload-artifact@v4
@@ -79,6 +96,63 @@ jobs:
             ${{ runner.temp }}/gocop-quality-baseline-output/code-health.md
             ${{ runner.temp }}/gocop-quality-baseline-output/tests.log
 
+  # Testovi pod race nadzorom, s istim iznimkama za tuđe pakete kao prije
+  # (tudjiBezRacea u dev/quality), ali bez coveragea: race i atomski coverage
+  # zajedno su prognozu na GitHubu vrtjeli 23–39 min, a odvojeno traju 7–8 i
+  # 2–4 min (proba 17. 12. 2026.). race-ostali su svi paketi osim prognoze,
+  # race-prognoza je prognoza u tri dijela usporedo (dijeloviPrognoze u
+  # dev/quality; zadnji dio su svi ostali testovi, pa nijedan ne ispada, a
+  # nakon prolaza pokrenuti testovi uspoređuju se s go test -list). Paket
+  # koji pod raceom traje dulje od 10 min javlja se kao upozorenje. Rok
+  # paketa je 30 min (rokPaketaRace), pa posao ima rok 45 min.
+  race:
+    strategy:
+      fail-fast: false
+      matrix:
+        dio: [race-ostali, race-prognoza]
+    name: race (${{ matrix.dio }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - name: Testovi pod race nadzorom
+        run: make quality-race RACE_DIO=${{ matrix.dio }}
+      - name: Zapisi testova (i kada padnu)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.dio }}-${{ runner.os }}-${{ runner.arch }}
+          include-hidden-files: true
+          retention-days: 30
+          if-no-files-found: ignore
+          path: |
+            .quality/race*.log
+            .quality/race*.json
+
+  # Zbirni posao: zelen samo kad su zeleni i quality gate i oba race posla.
+  # Master nema zaštitu grane, a zeleni „testovi” više ne znače da je race
+  # prošao, pa se PR spaja prema ovom poslu. Test u dev/quality
+  # (TestProvjeraImaRaceIGotovo) pazi da matrica race i ovisnosti ostanu.
+  gotovo:
+    if: always()
+    needs: [testovi, race]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Svi poslovi provjere prošli
+        env:
+          ISHODI: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Ishodi: $ISHODI"
+          for i in $ISHODI; do
+            if [ "$i" != "success" ]; then
+              echo "::error title=Provjera::Neki posao provjere nije prošao ($ISHODI)"
+              exit 1
+            fi
+          done
+
   # Testovi pod race nadzorom i u tuđim paketima (SQLite i cijeli
   # golang.org/x/crypto), koje quality gate preskače jer s njima testovi traju
   # višestruko dulje (Odluke (18. 10. 2026.), docs/CODE_QUALITY.md). Samo
@@ -97,8 +171,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version: "1.27.x"
-          check-latest: true
+          go-version: ${{ env.GO_VERSION }}
       - run: make quality-puni-race
       - name: Zapis testova (i kada padnu)
         if: always()
@@ -115,6 +188,5 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version: "1.27.x"
-          check-latest: true
+          go-version: ${{ env.GO_VERSION }}
       - run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
