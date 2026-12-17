@@ -197,7 +197,9 @@ func karticaVodostaja(letve []models.GaugeSummary, prije func(models.GaugeSummar
 	k := glavaKartice(kVodostaji)
 	k.HitnoNaziv = "iznad praga"
 	for _, g := range letve {
-		if g.Latest == nil || g.Latest.LevelCm == nil || !g.Phase.InForce() || sad.Sub(g.Latest.MeasuredAt) > NeaktualnoOcitanje {
+		// vodostaj upisan preko objekta stoji na letvi objekta, pa bi redak
+		// objekta bio ista letva još jednom
+		if g.StructureID != "" || g.Latest == nil || g.Latest.LevelCm == nil || !g.Phase.InForce() || sad.Sub(g.Latest.MeasuredAt) > NeaktualnoOcitanje {
 			continue
 		}
 		var p *int
@@ -233,7 +235,7 @@ const StaroOcitanje = 36 * time.Hour
 
 // NeaktualnoOcitanje je očitanje koje više ne govori o stanju: letva koja
 // se tri dana nije očitala ne stoji na kartici kao da je danas iznad praga
-// (npr. crpna stanica s očitanjem od prije mjesec dana)
+// (npr. letva s očitanjem od prije mjesec dana)
 const NeaktualnoOcitanje = 72 * time.Hour
 
 // satOcitanja: „07:00” za današnje očitanje, inače i datum „30. 10. 07:00”
