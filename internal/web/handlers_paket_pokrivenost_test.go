@@ -171,7 +171,7 @@ func TestPregledPaPotvrdaUgradnje(t *testing.T) {
 		t.Fatalf("pregled: %d %s", w.Code, w.Body.String())
 	}
 	html := w.Body.String()
-	imaSve(t, html, "pregled", []string{"Ugradi historijat", "briše i zamjenjuje"})
+	imaSve(t, html, "pregled", []string{"Ugradi historijat", "briše 7", "u 2 niza"})
 	m := kljucPripreme.FindStringSubmatch(html)
 	if m == nil {
 		t.Fatal("pregled ne nosi ključ pripreme")

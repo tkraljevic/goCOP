@@ -129,6 +129,10 @@ func makniIspravljeneBezDatoteke(db Izvrsitelj, sirotani []Sirotan) ([]Sirotan, 
 				return nil, fmt.Errorf("brisanje ispravljenog niza %s · %s: %w", o.Letva, o.Izvor, err)
 			}
 		}
+		// Izvorni niz je možda već maknut, pa je ovo bio zadnji niz skupine.
+		if err := zapamtiMaknutu(db, o.Letva, osnovnaSkupina(o.Izvor, o.Velicina, o.Vrsta)); err != nil {
+			return nil, fmt.Errorf("popis maknutih uz ispravljeni niz %s · %s: %w", o.Letva, o.Izvor, err)
+		}
 	}
 	return out, nil
 }

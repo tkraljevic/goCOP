@@ -161,8 +161,9 @@ func (r *racunaloProbe) sagradenoOvdje() bool {
 
 // Ured je letvu primio od laptopa, a uz to ima i niz koji je sam sagradio
 // iz svog stabla. Paket laptopa taj niz ne nosi, pa ga ugradnja ne smije
-// odnijeti, a spoj ga mora imati. Vlastiti niz ne čini letvu sagrađenom
-// ovdje: paket istog izdavatelja i dalje prolazi bez usporedbe.
+// odnijeti, a spoj ga mora imati. Zbog vlastitog niza letva je sagrađena
+// ovdje, pa i idući paket laptopa ide na usporedbu. Usporedba gleda samo
+// skupine koje paket nosi, pa paket koji vlastiti niz ne nosi ništa ne gubi.
 func TestUgradnjaCuvaVlastitiNizPrimatelja(t *testing.T) {
 	laptop, ured := novoRacunalo(t, "laptop"), novoRacunalo(t, "ured")
 	laptop.upisi("cop", 0, 9)
@@ -180,13 +181,13 @@ func TestUgradnjaCuvaVlastitiNizPrimatelja(t *testing.T) {
 		AND izvor = 'hv-uzivo'`); n == 0 {
 		t.Error("vlastiti niz nije ušao u spoj nakon ugradnje")
 	}
-	if ured.sagradenoOvdje() {
-		t.Error("vlastita skupina koju paket ne nosi čini letvu sagrađenom ovdje")
+	if !ured.sagradenoOvdje() {
+		t.Error("vlastita skupina koju paket ne nosi ne čini letvu sagrađenom ovdje")
+	}
+	if g, err := GubitakUArhivi(ured.db, laptop.paket()); err != nil || g.Ima() {
+		t.Errorf("paket koji ne nosi vlastiti niz odnio bi %d očitanja (%v)", g.Ocitanja, err)
 	}
 	ured.gradi()
-	if ured.sagradenoOvdje() {
-		t.Error("ponovna gradnja vlastitog niza čini letvu sagrađenom ovdje")
-	}
 	ured.imaNizove("nakon ponovne gradnje", "cop", "hv-uzivo")
 }
 
@@ -341,9 +342,10 @@ func TestMaknutiNizPutujePopisom(t *testing.T) {
 }
 
 // Popis briše samo nizove koje je primatelj primio paketom prije micanja.
-// Niz koji je primatelj sam sagradio ostaje, a s njim i skupina, pa zapis
-// s popisa nestaje. Niz primljen od paketa koji je nastao poslije micanja
-// ostaje. Sat se gleda s razmakom od deset minuta.
+// Niz koji je primatelj sam sagradio ostaje. Zapis s popisa ostaje dok
+// gradnja niz opet ne upiše, ali ga paket koji nosi skupinu ne šalje dalje.
+// Niz primljen od paketa koji je nastao poslije micanja ostaje. Sat se gleda
+// s razmakom od deset minuta.
 func TestPopisMaknutihBriseSamoStaroPrimljeno(t *testing.T) {
 	a := novoRacunalo(t, "a")
 	a.upisi("cop", 0, 9)
@@ -379,8 +381,16 @@ func TestPopisMaknutihBriseSamoStaroPrimljeno(t *testing.T) {
 
 	vlastiti.ugradi(p2)
 	vlastiti.imaNizove("vlastiti niz", "cop", "his")
+	if got := vlastiti.maknute(); !slices.Equal(got, []string{"his"}) {
+		t.Errorf("gradnja skupinu nije opet upisala, a popis maknutih je %v", got)
+	}
+	if p := vlastiti.paket(); len(p.Manifest.Maknuto) != 0 {
+		t.Errorf("paket nosi skupinu, a šalje je i kao maknutu: %v", izvoriPopisa(p))
+	}
+	vlastiti.upisi("his", 0, 13)
+	vlastiti.gradi()
 	if got := vlastiti.maknute(); len(got) != 0 {
-		t.Errorf("skupina postoji, a ostala je na popisu maknutih: %v", got)
+		t.Errorf("gradnja je opet upisala skupinu, a ona je ostala na popisu maknutih: %v", got)
 	}
 	poslije.ugradi(p2)
 	poslije.imaNizove("niz primljen jedanaest minuta poslije micanja", "cop", "his")
@@ -390,8 +400,8 @@ func TestPopisMaknutihBriseSamoStaroPrimljeno(t *testing.T) {
 
 // Preuzimanje izvora prelazi s ureda na laptop i natrag. Ured makne niz
 // kad ga prestane preuzimati, a laptop ga od tada gradi sam: popis s ureda
-// ne smije odnijeti laptopov niz. Kad laptop izda letvu, ured niz opet ima,
-// a popis maknutih se kod njega očisti.
+// ne smije odnijeti laptopov niz, a laptopov paket ga ne šalje dalje. Kad
+// laptop izda letvu, ured niz opet ima, a popis maknutih se kod njega očisti.
 func TestPovratakUloga(t *testing.T) {
 	ured, laptop := novoRacunalo(t, "ured"), novoRacunalo(t, "laptop")
 	ured.upisi("cop", 0, 9)
@@ -404,11 +414,12 @@ func TestPovratakUloga(t *testing.T) {
 	laptop.gradi()
 	laptop.ugradi(ured.paket())
 	laptop.imaNizove("laptop gradi niz koji je ured maknuo", "cop", "his")
-	if got := laptop.maknute(); len(got) != 0 {
-		t.Errorf("laptop ima skupinu, a ona je na popisu maknutih: %v", got)
+	pl := laptop.paket()
+	if len(pl.Manifest.Maknuto) != 0 {
+		t.Errorf("laptopov paket nosi niz, a šalje ga i kao maknut: %v", izvoriPopisa(pl))
 	}
 
-	ured.ugradi(laptop.paket())
+	ured.ugradi(pl)
 	ured.imaNizove("ured prima niz od laptopa", "cop", "his")
 	if got := ured.maknute(); len(got) != 0 {
 		t.Errorf("ured je niz primio natrag, a skupina je ostala na popisu: %v", got)
@@ -721,20 +732,29 @@ func TestGreskeBazeKodMaknutih(t *testing.T) {
 		"upis primljenog popisa": func() error {
 			return primiMaknute(kvar("INSERT INTO maknute_skupine", nemaTablice), "vodograd", s.Manifest.Maknuto)
 		},
-		"tablica pri pospremanju": func() error {
-			return pospremiMaknute(kvar("CREATE TABLE", nemaTablice), "")
+		"tablica pri skidanju s popisa": func() error {
+			return zaboraviMaknutu(kvar("CREATE TABLE", nemaTablice), "vodograd", skupinaNiza{"cop", "vodostaj", "satni"})
 		},
-		"popis pri pospremanju": func() error {
-			return pospremiMaknute(kvar("FROM maknute_skupine", nemaTablice), "")
+		"skidanje s popisa": func() error {
+			return zaboraviMaknutu(kvar("DELETE FROM maknute_skupine", nemaTablice), "vodograd", skupinaNiza{"cop", "vodostaj", "satni"})
 		},
-		"nizovi pri pospremanju": func() error {
-			return pospremiMaknute(kvar("FROM nizovi", nemaTablice), "")
+		"skidanje s popisa pri čišćenju": func() error {
+			return ocistiZaPaket(kvar("DELETE FROM maknute_skupine", nemaTablice), s)
 		},
-		"brisanje s popisa": func() error {
-			if err := primiMaknute(r.db, "vodograd", []MaknutaSkupina{{"cop", "vodostaj", "satni", "2027-01-16T08:00:00Z"}}); err != nil {
-				t.Fatal(err)
-			}
-			return pospremiMaknute(kvar("DELETE FROM maknute_skupine", nemaTablice), "vodograd")
+		"tablica nizova pri dopuni primljenog": func() error {
+			return dopuniPrimljen(kvar("sqlite_master", nemaTablice))
+		},
+		"dopuna primljenog": func() error {
+			return dopuniPrimljen(kvar("UPDATE nizovi SET primljen", nemaTablice))
+		},
+		"dopuna primljenog pri dopuni sheme": func() error {
+			return dopuniShemu(kvar("UPDATE nizovi SET primljen", nemaTablice))
+		},
+		"popis maknutih uz ispravljeni niz": func() error {
+			upisiNiz(t, r.db, "vodograd", Ispravljeni("his"), "vodostaj", "satni", satni(0, 1)...)
+			_, err := makniIspravljeneBezDatoteke(kvar("CREATE TABLE IF NOT EXISTS maknute_skupine", nemaTablice),
+				[]Sirotan{{Letva: "vodograd", Izvor: Ispravljeni("his"), Velicina: "vodostaj", Vrsta: "satni"}})
+			return err
 		},
 		"zatečeni nizovi": func() error {
 			_, err := zateceniNizovi(kvar("FROM nizovi", nemaTablice), "vodograd")
@@ -775,20 +795,8 @@ func TestGreskeBazeKodMaknutih(t *testing.T) {
 		"krivulje pri čišćenju": func() error {
 			return ocistiZaPaket(kvar("DELETE FROM hq_odsjecci", nemaTablice), s)
 		},
-		"stupac primljen": func() error {
-			_, err := primljeniNizovi(kvar("pragma_table_info", nemaTablice), "vodograd")
-			return err
-		},
-		"primljeni nizovi u provjeri gradnje": func() error {
-			_, err := SagradenoNakonPrimanja(kvar("SELECT id, izvor", nemaTablice), "vodograd")
-			return err
-		},
 		"provjera gradnje po evidenciji": func() error {
-			_, err := sagradenoPoEvidenciji(kvar("pragma_table_info", nemaTablice), "vodograd")
-			return err
-		},
-		"pospremanje pri spajanju": func() error {
-			_, err := SpojiU(kvar("CREATE TABLE IF NOT EXISTS maknute", nemaTablice), "vodograd")
+			_, err := SagradenoNakonPrimanja(kvar("pragma_table_info", nemaTablice), "vodograd")
 			return err
 		},
 	} {
@@ -799,20 +807,6 @@ func TestGreskeBazeKodMaknutih(t *testing.T) {
 		if err := f(); err == nil {
 			t.Errorf("%s: greška baze se izgubila", ime)
 		}
-	}
-
-	// Arhiva bez popisa maknutih otvorena samo za čitanje: spajanje ne može
-	// napraviti popis, pa stane s greškom umjesto da spoji bez pospremanja.
-	if _, err := r.db.Exec(`DROP TABLE maknute_skupine`); err != nil {
-		t.Fatal(err)
-	}
-	ro, err := sql.Open("sqlite", "file:"+r.baza+"?mode=ro")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer ro.Close()
-	if _, err := Spoji(ro, "vodograd"); err == nil || !strings.Contains(err.Error(), "tablica maknutih skupina") {
-		t.Errorf("spajanje arhive samo za čitanje bez popisa: %v", err)
 	}
 }
 
