@@ -60,6 +60,7 @@ func dopuniShemu(db Izvrsitelj) error {
 		{"primljena_izdanja", "nastalo", "TEXT NOT NULL DEFAULT ''"},
 		{"primljena_izdanja", "nastalo_otisak", "TEXT NOT NULL DEFAULT ''"},
 		{"nizovi", "primljen", "TEXT NOT NULL DEFAULT ''"},
+		{"nizovi", "primljen_od", "TEXT NOT NULL DEFAULT ''"},
 	}
 	for _, c := range stupci {
 		// Zatečena arhiva ne mora imati svaku tablicu; stupac se dodaje samo
@@ -137,6 +138,9 @@ CREATE TABLE IF NOT EXISTS nizovi (
 	-- Gradnja mijenja osvjezeno, pa niz kojem se ta dva razlikuju više nije
 	-- onakav kakav je stigao. Ne putuje paketom.
 	primljen  TEXT NOT NULL DEFAULT '',
+	-- Računalo koje je izdalo paket iz kojeg je niz stigao. Svoju skupinu
+	-- izdavatelj smije skratiti, a tuđu ne. Ne putuje paketom.
+	primljen_od TEXT NOT NULL DEFAULT '',
 	UNIQUE(letva, izvor, velicina, vrsta)
 );
 -- Spojeni niz: jedna vrijednost po trenutku, uzeta iz najboljeg izvora koji

@@ -981,8 +981,8 @@ func Ugradi(db *sql.DB, baza string, s *Sadrzaj) error {
 	}
 
 	upisNiz, err := tx.Prepare(`INSERT INTO nizovi (zona, sliv, letva, izvor, velicina, vrsta,
-		po_danu, od, do_, zapisa, otisak, datoteke, osvjezeno, napomena, primljen)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+		po_danu, od, do_, zapisa, otisak, datoteke, osvjezeno, napomena, primljen, primljen_od)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
 	if err != nil {
 		return err
 	}
@@ -995,11 +995,12 @@ func Ugradi(db *sql.DB, baza string, s *Sadrzaj) error {
 
 	// Osvjezeno ne putuje paketom, pa se upisuje trenutak nastanka paketa:
 	// za ovaj čvor niz je star koliko i izdanje iz kojeg je došao. Isti
-	// trenutak ide u primljen, da se vidi je li ga gradnja poslije dirala.
+	// trenutak ide u primljen, da se vidi je li ga gradnja poslije dirala, a
+	// uz njega i tko je paket izdao.
 	nastalo := s.Manifest.Nastalo.UTC().Format(time.RFC3339)
 	for i, n := range s.nizovi {
 		res, err := upisNiz.Exec(n.Zona, n.Sliv, letva, n.Izvor, n.Velicina, n.Vrsta,
-			n.PoDanu, n.Od, n.Do, n.Zapisa, n.Otisak, n.Datoteke, nastalo, n.Napomena, nastalo)
+			n.PoDanu, n.Od, n.Do, n.Zapisa, n.Otisak, n.Datoteke, nastalo, n.Napomena, nastalo, s.Manifest.Izdao)
 		if err != nil {
 			return fmt.Errorf("upis niza %s/%s: %w", n.Izvor, n.Velicina, err)
 		}
