@@ -41,12 +41,15 @@ import (
 // dopuniShemu dodaje stupce koji su nastali nakon prvih arhiva. CREATE TABLE
 // IF NOT EXISTS ih ne dodaje u postojeću tablicu, a arhiva se ne gradi iznova
 // zbog jednog stupca — 471 MB se ne prepisuje bez potrebe.
-func dopuniShemu(db *sql.DB) error {
-	if _, err := db.Exec(shemaIzvora); err != nil {
-		return fmt.Errorf("tablica izvora: %w", err)
-	}
-	if _, err := db.Exec(shemaPrimljenih); err != nil {
-		return fmt.Errorf("tablica primljenih izdanja: %w", err)
+func dopuniShemu(db Izvrsitelj) error {
+	for _, t := range []struct{ shema, opis string }{
+		{shemaIzvora, "tablica izvora"},
+		{shemaPrimljenih, "tablica primljenih izdanja"},
+		{shemaMaknutih, "tablica maknutih skupina"},
+	} {
+		if _, err := db.Exec(t.shema); err != nil {
+			return fmt.Errorf("%s: %w", t.opis, err)
+		}
 	}
 	stupci := []struct{ tablica, stupac, opis string }{
 		{"nizovi", "napomena", "TEXT NOT NULL DEFAULT ''"},
@@ -56,6 +59,7 @@ func dopuniShemu(db *sql.DB) error {
 		{"profili", "sustav_kote", "TEXT NOT NULL DEFAULT ''"},
 		{"primljena_izdanja", "nastalo", "TEXT NOT NULL DEFAULT ''"},
 		{"primljena_izdanja", "nastalo_otisak", "TEXT NOT NULL DEFAULT ''"},
+		{"nizovi", "primljen", "TEXT NOT NULL DEFAULT ''"},
 	}
 	for _, c := range stupci {
 		// Zatečena arhiva ne mora imati svaku tablicu; stupac se dodaje samo
@@ -120,6 +124,10 @@ CREATE TABLE IF NOT EXISTS nizovi (
 	-- mjerač, sumnjive zimske vrijednosti, prekid u mjerenju. Putuje s
 	-- podacima, da se ne otkriva iznova na svakom čvoru.
 	napomena  TEXT NOT NULL DEFAULT '',
+	-- Nastanak paketa iz kojeg je niz stigao; prazno za niz sagrađen ovdje.
+	-- Gradnja mijenja osvjezeno, pa niz kojem se ta dva razlikuju više nije
+	-- onakav kakav je stigao. Ne putuje paketom.
+	primljen  TEXT NOT NULL DEFAULT '',
 	UNIQUE(letva, izvor, velicina, vrsta)
 );
 -- Spojeni niz: jedna vrijednost po trenutku, uzeta iz najboljeg izvora koji
@@ -651,15 +659,9 @@ func nadiSirotane(db *sql.DB, nizovi map[string]*niz, samo string,
 		uStablu[n.letva+"|"+n.izvor+"|"+n.velicina+"|"+n.vrsta] = true
 		letve[n.letva] = true
 	}
-	// Niz koji je stigao paketom nije nastao iz ovog stabla, pa mu ni datoteka
-	// nije nestala; stoji onako kako ga je paket upisao, s vremenom nastanka
-	// paketa (Ugradi), sve dok ga gradnja ne izgradi iz vlastite datoteke.
-	q := `SELECT n.letva, n.izvor, n.velicina, n.vrsta, n.zapisa FROM nizovi n WHERE n.izvor <> 'spoj'
-		AND NOT EXISTS (SELECT 1 FROM primljena_izdanja p WHERE p.letva = n.letva AND n.osvjezeno <= p.primljeno)`
-	var args []any
-	if samo != "" {
-		q += ` AND n.letva = ?`
-		args = append(args, samo)
+	q, args, err := upitSirotana(db, samo)
+	if err != nil {
+		return nil, err
 	}
 	rows, err := db.Query(q, args...)
 	if err != nil {
@@ -686,6 +688,30 @@ func nadiSirotane(db *sql.DB, nizovi map[string]*niz, samo string,
 	}
 	brojiUSpoju(db, out)
 	return out, nil
+}
+
+// upitSirotana je upit za nizove arhive koji mogu biti bez datoteke.
+//
+// Niz koji je stigao paketom nije nastao iz ovog stabla, pa mu ni datoteka
+// nije nestala; stoji onako kako ga je paket upisao, s vremenom nastanka
+// paketa (Ugradi), sve dok ga gradnja ne izgradi iz vlastite datoteke.
+// Ugradnja čuva nizove koje paket ne nosi, pa se primljeni niz prepoznaje po
+// trenutku primanja koji nosi sam. Letva koju je zadnji ugradio stariji
+// program nema nijedan takav niz i ide po evidenciji primljenih izdanja.
+func upitSirotana(db *sql.DB, samo string) (string, []any, error) {
+	q := `SELECT n.letva, n.izvor, n.velicina, n.vrsta, n.zapisa FROM nizovi n WHERE n.izvor <> 'spoj'
+		AND NOT EXISTS (SELECT 1 FROM primljena_izdanja p WHERE p.letva = n.letva AND n.osvjezeno <= p.primljeno)`
+	ima, err := imaStupac(db, "nizovi", "primljen")
+	if ima {
+		q = `SELECT n.letva, n.izvor, n.velicina, n.vrsta, n.zapisa FROM nizovi n WHERE n.izvor <> 'spoj'
+		AND NOT (n.primljen <> '' AND n.osvjezeno = n.primljen)
+		AND (EXISTS (SELECT 1 FROM nizovi m WHERE m.letva = n.letva AND m.primljen <> '')
+			OR NOT EXISTS (SELECT 1 FROM primljena_izdanja p WHERE p.letva = n.letva AND n.osvjezeno <= p.primljeno))`
+	}
+	if samo == "" {
+		return q, nil, err
+	}
+	return q + ` AND n.letva = ?`, []any{samo}, err
 }
 
 // dodajIzVlastitihMapa dopunjuje popis nizovima iz stabala koja pojedini
@@ -1982,12 +2008,19 @@ type Izvrsitelj interface {
 	QueryRow(query string, args ...any) *sql.Row
 }
 
-// SpojiU slaže spojeni niz jedne letve unutar zadane transakcije.
+// SpojiU slaže spojeni niz jedne letve unutar zadane transakcije. Prije toga
+// s popisa maknutih skida skupine koje letva opet ima.
 func SpojiU(q Izvrsitelj, letva string) (int, error) {
+	if err := pospremiMaknute(q, letva); err != nil {
+		return 0, err
+	}
 	return spojiSve(q, letva, nil)
 }
 
 func spoji(db *sql.DB, samo string) (int, error) {
+	if err := pospremiMaknute(db, samo); err != nil {
+		return 0, err
+	}
 	// Svaka letva i veličina dobiva svoju transakciju: puna gradnja spaja
 	// preko deset milijuna vrijednosti, a to u jednoj transakciji napuhne
 	// dnevnik pisanja preko svake mjere.
@@ -2260,7 +2293,9 @@ func MakniNiz(db *sql.DB, baza, koren, letva, izvor, velicina, vrsta string) (in
 		return 0, err
 	}
 	obrisano, _ := res.RowsAffected()
-	if _, err := tx.Exec(`DELETE FROM nizovi WHERE id IN (`+niz+`)`, letva, izvor, velicina, vrsta); err != nil {
+	// Skupina bez ijednog niza ide u popis maknutih, da micanje stigne i do
+	// računala koja su niz primila paketom.
+	if err := makniIzNizova(tx, letva, izvor, velicina, vrsta); err != nil {
 		return 0, err
 	}
 	if err := tx.Commit(); err != nil {
