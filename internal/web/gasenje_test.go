@@ -1,0 +1,168 @@
+package web
+
+import (
+	"context"
+	"errors"
+	"io"
+	"net"
+	"net/http"
+	"testing"
+	"time"
+)
+
+// posluziZaTest pokrene web na slobodnom portu s rokovima po ruti; vraća
+// adresu, klijenta bez dijeljenih veza i kanal s ishodom posluživanja
+func posluziZaTest(t *testing.T, s *Server) (string, *http.Client, <-chan error) {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sluzi := make(chan error, 1)
+	go func() { sluzi <- s.posluzi(ln, s.rokovi(s.mux)) }()
+	klijent := &http.Client{Transport: &http.Transport{}}
+	t.Cleanup(klijent.CloseIdleConnections)
+	return "http://" + ln.Addr().String(), klijent, sluzi
+}
+
+// Gašenje prekine tok događaja odmah, a zahtjev u tijeku pričeka: Ugasi se
+// vrati tek kad on završi, a novi zahtjev poslije više ne prolazi.
+func TestUgasiCekaZahtjevUTijekuIPrekidaTok(t *testing.T) {
+	s := &Server{mux: http.NewServeMux(), slusa: make(chan struct{})}
+	krenuo, pusti := make(chan struct{}), make(chan struct{})
+	s.mux.HandleFunc("GET /sporo", func(w http.ResponseWriter, r *http.Request) {
+		close(krenuo)
+		<-pusti
+		_, _ = io.WriteString(w, "gotovo")
+	})
+	tokKrenuo, tokGotov := make(chan struct{}), make(chan struct{})
+	s.mux.HandleFunc("GET /api/events", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, "event: connected\n\n")
+		_ = http.NewResponseController(w).Flush()
+		close(tokKrenuo)
+		<-r.Context().Done()
+		close(tokGotov)
+	})
+	adresa, klijent, sluzi := posluziZaTest(t, s)
+
+	tok, err := klijent.Get(adresa + "/api/events")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tok.Body.Close()
+	<-tokKrenuo
+	select {
+	case <-s.Slusa():
+	default:
+		t.Fatal("Slusa nije javio da web sluša")
+	}
+
+	sporo := make(chan string, 1)
+	go func() {
+		odg, err := klijent.Get(adresa + "/sporo")
+		if err != nil {
+			sporo <- "greška: " + err.Error()
+			return
+		}
+		defer odg.Body.Close()
+		b, _ := io.ReadAll(odg.Body)
+		sporo <- string(b)
+	}()
+	<-krenuo
+
+	ctx, otkazi := context.WithTimeout(context.Background(), 5*time.Second)
+	defer otkazi()
+	ugasen := make(chan error, 1)
+	go func() { ugasen <- s.Ugasi(ctx) }()
+
+	select {
+	case <-tokGotov:
+	case <-time.After(2 * time.Second):
+		t.Fatal("gašenje nije prekinulo tok događaja")
+	}
+	select {
+	case err := <-ugasen:
+		t.Fatalf("Ugasi se vratio dok zahtjev još radi: %v", err)
+	case <-time.After(150 * time.Millisecond):
+	}
+
+	close(pusti)
+	if b := <-sporo; b != "gotovo" {
+		t.Fatalf("zahtjev u tijeku nije završio: %q", b)
+	}
+	if err := <-ugasen; err != nil {
+		t.Fatalf("Ugasi: %v", err)
+	}
+	if err := <-sluzi; !errors.Is(err, http.ErrServerClosed) {
+		t.Fatalf("posluživanje je završilo s %v", err)
+	}
+	if odg, err := klijent.Get(adresa + "/sporo"); err == nil {
+		odg.Body.Close()
+		t.Fatal("web prima nove zahtjeve nakon gašenja")
+	}
+}
+
+// Zahtjev koji ne završi u roku se prekida, a Ugasi javlja rok
+func TestUgasiPrekidaZahtjevPoslijeRoka(t *testing.T) {
+	s := &Server{mux: http.NewServeMux()}
+	krenuo, pusti := make(chan struct{}), make(chan struct{})
+	t.Cleanup(func() { close(pusti) })
+	s.mux.HandleFunc("GET /zapelo", func(w http.ResponseWriter, r *http.Request) {
+		close(krenuo)
+		<-pusti
+	})
+	adresa, klijent, _ := posluziZaTest(t, s)
+
+	odgovor := make(chan error, 1)
+	go func() {
+		odg, err := klijent.Get(adresa + "/zapelo")
+		if err == nil {
+			_, err = io.ReadAll(odg.Body)
+			odg.Body.Close()
+		}
+		odgovor <- err
+	}()
+	<-krenuo
+
+	ctx, otkazi := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer otkazi()
+	pocetak := time.Now()
+	if err := s.Ugasi(ctx); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("Ugasi nakon roka: %v", err)
+	}
+	if d := time.Since(pocetak); d > 2*time.Second {
+		t.Fatalf("Ugasi je čekao %s, a rok je 200 ms", d)
+	}
+	select {
+	case err := <-odgovor:
+		if err == nil {
+			t.Fatal("zapeli zahtjev je dobio cijeli odgovor")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("veza zapelog zahtjeva nije prekinuta")
+	}
+}
+
+// Web koji se ugasio prije nego što je počeo slušati ne sluša: slušalica
+// se zatvori, a Slusa ostaje otvoren
+func TestPosluziNakonGasenjaNeSlusa(t *testing.T) {
+	s := &Server{mux: http.NewServeMux(), slusa: make(chan struct{})}
+	if err := s.Ugasi(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.posluzi(ln, s.mux); !errors.Is(err, http.ErrServerClosed) {
+		t.Fatalf("posluzi nakon gašenja: %v", err)
+	}
+	if _, err := ln.Accept(); err == nil {
+		t.Fatal("slušalica je ostala otvorena")
+	}
+	select {
+	case <-s.Slusa():
+		t.Fatal("Slusa javlja da web sluša")
+	default:
+	}
+}

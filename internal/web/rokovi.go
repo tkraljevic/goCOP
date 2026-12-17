@@ -251,6 +251,10 @@ func (s *Server) rokoviZahtjeva(w http.ResponseWriter, r *http.Request, p pravil
 	case p.tok:
 		_ = rc.SetReadDeadline(time.Time{})
 		_ = rc.SetWriteDeadline(time.Time{})
+		// tok traje satima, pa ga gašenje weba prekida, a ne čeka
+		ctx, stani := s.gasenje.zaTok(r.Context())
+		defer stani()
+		r = r.WithContext(ctx)
 	case p.dugo:
 		_ = rc.SetReadDeadline(sad.Add(rokDugogPosla))
 		_ = rc.SetWriteDeadline(sad.Add(rokDugogPosla))
