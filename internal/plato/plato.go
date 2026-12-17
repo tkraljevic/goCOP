@@ -16,7 +16,11 @@
 //     naučeno iz arhive), i barem jedno od: (a) susjedna letva iste rijeke
 //     se u to vrijeme pomaknula više od svojeg praga (Susjed.Prag), (b) u
 //     tu se vrijednost ušlo skokom većim od praga skoka letve, (c)
-//     vrijednost je daleko izvan uobičajenog raspona letve.
+//     vrijednost je daleko izvan uobičajenog raspona letve. Pomak susjeda
+//     mjeri se kroz cijelo vrijeme kvara i u kliznim prozorima duljine
+//     Trajanje, i uzima se najveći (Odluke (17. 12. 2026.)): kratak val
+//     susjeda inače se u dugom kvaru izgubi među mirnim satima, pa uređaj
+//     koji dulje stoji prestane biti kvar (Botovo, prosinac 2026.).
 //   - Odskočilo mjerilo: razina je skočila više od praga skoka letve i
 //     drži se daleko od stare razine. Kvar je kad je barem dva očitanja
 //     daleko izvan uobičajenog raspona, a u to se ušlo skokom većim od
@@ -296,7 +300,7 @@ func zaglavljen(t []Tocka, i, j int, s Svojstva, susjedi map[string][]Tocka) Kva
 	k.Skokom = k.ImaPrije && math.Abs(k.Cm-k.Prije) > s.Prag && stalnaPrije(t, i, s.Prag) && s.dalje(k.Cm, k.Prije)
 	k.Izvan = s.Raspon.Daleko(k.Cm)
 	k.NaDnu, k.DnoSusjed = naDnu(k, s, susjedi)
-	k.Susjed = najviseMaknut(s.Susjedi, susjedi, k.Od, k.Do)
+	k.Susjed = najviseMaknut(s.Susjedi, susjedi, k.Od, k.Do, max(s.Trajanje, NajkraceTrajanje))
 	return k
 }
 
@@ -385,16 +389,56 @@ func prije(t []Tocka, i int) (float64, bool) {
 }
 
 // najviseMaknut je susjed koji se od od do do pomaknuo najviše, a više od
-// svojeg praga; nil kad takvog nema.
-func najviseMaknut(susjedi []Susjed, nizovi map[string][]Tocka, od, do time.Time) *Pomak {
+// svojeg praga (najveciPomak, u prozorima duljine prozor); nil kad takvog
+// nema.
+func najviseMaknut(susjedi []Susjed, nizovi map[string][]Tocka, od, do time.Time, prozor time.Duration) *Pomak {
 	var best *Pomak
 	for _, s := range susjedi {
-		m, ima := PomakU(nizovi[s.Letva], s.Raspon, od, do)
+		m, ima := najveciPomak(nizovi[s.Letva], s.Raspon, od, do, prozor)
 		if ima && m > s.Prag && (best == nil || m > best.Cm) {
 			best = &Pomak{Letva: s.Letva, Cm: m}
 		}
 	}
 	return best
+}
+
+// najveciPomak je najveći pomak niza (PomakU) od od do do: kroz cijelo
+// vrijeme i u kliznim prozorima duljine prozor, s korakom od sat. Cijelo
+// vrijeme ostaje u izboru, jer se spor i stalan pomak susjeda u kratkom
+// prozoru ne vidi. Susjed s nepoznatim očitanjem bilo gdje u tom vremenu
+// (njegov vlastiti kvar, BezKvarova) ne potvrđuje, kao u PomakU.
+func najveciPomak(niz []Tocka, r *Raspon, od, do time.Time, prozor time.Duration) (float64, bool) {
+	if nepoznatoU(niz, od, do) {
+		return 0, false
+	}
+	naj, ima := PomakU(niz, r, od, do)
+	if do.Sub(od) <= prozor {
+		return naj, ima
+	}
+	uzmi := func(a, b time.Time) {
+		if m, ok := PomakU(niz, r, a, b); ok && (!ima || m > naj) {
+			naj, ima = m, true
+		}
+	}
+	for p := od; p.Add(prozor).Before(do); p = p.Add(time.Hour) {
+		uzmi(p, p.Add(prozor))
+	}
+	uzmi(do.Add(-prozor), do)
+	return naj, ima
+}
+
+// nepoznatoU javlja ima li niz od od do do nepoznato očitanje (NaN).
+func nepoznatoU(niz []Tocka, od, do time.Time) bool {
+	a := sort.Search(len(niz), func(i int) bool { return !niz[i].Kad.Before(od) })
+	for _, x := range niz[a:] {
+		if x.Kad.After(do) {
+			return false
+		}
+		if math.IsNaN(x.Cm) {
+			return true
+		}
+	}
+	return false
 }
 
 // najmanjeMaknut je susjed koji se od od do do pomaknuo najmanje, a manje
