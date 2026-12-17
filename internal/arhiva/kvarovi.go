@@ -308,6 +308,7 @@ func redGradnje(nizovi map[string]*niz) []string {
 func gradiNizove(db *sql.DB, nizovi map[string]*niz, kvarovi map[string][]pravilo, promjene map[string][]promjena, iz *Izvjestaj, zapisi io.Writer) error {
 	kljucevi := redGradnje(nizovi)
 	var cijeli []NizUKvaru
+	upisanoPo := make(map[string]int, len(kljucevi))
 	for i, k := range kljucevi {
 		n := nizovi[k]
 		javi(zapisi, "upisujem "+n.letva+" · "+n.izvor+" · "+n.velicina, i, len(kljucevi))
@@ -316,9 +317,22 @@ func gradiNizove(db *sql.DB, nizovi map[string]*niz, kvarovi map[string][]pravil
 			return fmt.Errorf("%s: %w", k, err)
 		}
 		cijeli = append(cijeli, odvojen...)
+		upisanoPo[k] = upisano
 		iz.Ocitanja += upisano
 	}
-	return makniOdvojeneNizove(db, cijeli, iz, zapisi)
+	return makniOdvojeneNizove(db, upisanoUKvar(cijeli, upisanoPo), iz, zapisi)
+}
+
+// upisanoUKvar svakom nizu koji je cijeli otišao u kvar upiše koliko je
+// zapisa upisano u njegov niz -kvar. Sirovih redaka zna biti više: retci
+// dviju datoteka s istim trenutkom spoje se u jedan, a čišćenje makne
+// šiljke. Nizovi -kvar grade se zadnji (redGradnje), pa su do ovdje svi
+// upisani.
+func upisanoUKvar(cijeli []NizUKvaru, upisanoPo map[string]int) []NizUKvaru {
+	for i, c := range cijeli {
+		cijeli[i].Zapisa = upisanoPo[kljucNiza(c.Letva, c.Izvor+nastavakKvara, c.Velicina, c.Vrsta)]
+	}
+	return cijeli
 }
 
 // gradiNiz čita jedan niz, predaje kvarove njegovu nizu -kvar i upisuje ga.
@@ -333,7 +347,7 @@ func gradiNiz(db *sql.DB, nizovi map[string]*niz, k string, kv []pravilo, promje
 	n.pravila = kv
 	upisano, od, do, otisak, err := ubaci(db, n, promjene)
 	if errors.Is(err, errNijedanRedak) && len(n.losi) > 0 {
-		odvojen := NizUKvaru{Letva: n.letva, Izvor: n.izvor, Velicina: n.velicina, Vrsta: n.vrsta, Zapisa: len(n.losi)}
+		odvojen := NizUKvaru{Letva: n.letva, Izvor: n.izvor, Velicina: n.velicina, Vrsta: n.vrsta}
 		predajKvaru(nizovi, n, zapisi)
 		return 0, []NizUKvaru{odvojen}, nil
 	}

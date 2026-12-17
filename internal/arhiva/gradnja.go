@@ -290,7 +290,7 @@ type Izvjestaj struct {
 }
 
 // NizUKvaru je niz letve koji je cijeli otišao u svoj niz -kvar, i koliko je
-// zapisa odvojeno.
+// zapisa upisano u niz -kvar.
 type NizUKvaru struct {
 	Letva, Izvor, Velicina, Vrsta string
 	Zapisa                        int

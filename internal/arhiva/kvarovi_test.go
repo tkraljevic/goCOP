@@ -597,6 +597,30 @@ func TestOdvojeniNizOstajeKadKasnijiPadne(t *testing.T) {
 	}
 }
 
+// Uz maknut niz javlja se broj zapisa upisanih u niz -kvar, ne broj sirovih
+// redaka: dvije datoteke s istim satom daju jedan zapis.
+func TestCijeliNizUKvarBrojiUpisane(t *testing.T) {
+	koren, baza, db := zatecenaSPopisom(t)
+	dopuna := filepath.Join(koren, "dunav", "aljmas", "aljmas_letva-dhmz_vodostaj_satni_2025-dopuna.csv")
+	if err := os.WriteFile(dopuna, []byte("vrijeme_utc;vodostaj_cm\n2025-03-01 02:00:00;44\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var ispis strings.Builder
+	iz, err := Izgradi(koren, baza, "aljmas", &ispis)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []NizUKvaru{{Letva: "aljmas", Izvor: "letva-dhmz", Velicina: "vodostaj", Vrsta: "satni", Zapisa: 3}}; !slices.Equal(iz.CijeliUKvar, want) {
+		t.Errorf("izvještaj: %+v, želim %+v", iz.CijeliUKvar, want)
+	}
+	if !strings.Contains(ispis.String(), "niz maknut (3 zapisa)") {
+		t.Errorf("ispis gradnje nema redak o maknutom nizu s 3 zapisa:\n%s", ispis.String())
+	}
+	if k := len(vrijednostiNiza(t, db, "letva-dhmz-kvar")); k != 3 {
+		t.Errorf("u -kvar je %d zapisa, želim 3", k)
+	}
+}
+
 // Kad brisanje izvornog niza ne uspije, gradnja to javi, niz ostaje i ne
 // javlja se kao maknut.
 func TestOdvojeniNizKojiSeNeDaMaknuti(t *testing.T) {
