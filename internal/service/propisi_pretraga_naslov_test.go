@@ -64,7 +64,7 @@ func TestPretragaUzimaNaslovGlaveIIstoznacnice(t *testing.T) {
 
 // Istoznačnice: korijen sa svojom skupinom, kratki korijen samo cijeli
 func TestIstoznacnice(t *testing.T) {
-	if g := propisi.Istoznacnice("obvez"); len(g) != 5 || g[0] != "obvez" || g[2] != "duznost" {
+	if g := propisi.Istoznacnice("obvez"); len(g) != 10 || g[0] != "obvez" || g[2] != "duznost" || g[3] != "duzan$" {
 		t.Errorf("obveze: %v", g)
 	}
 	if g := propisi.Istoznacnice("ovlastenj"); len(g) != 6 || g[1] != "pravo$" {
@@ -149,5 +149,52 @@ func TestPretragaAktIzvanNNIza(t *testing.T) {
 	}
 	if p := prvi("obrana"); p != "pravilnik-leda" {
 		t.Errorf("akt imenovan upitom nije prvi: %s", p)
+	}
+}
+
+// zakonOCuvarima je izmišljen zakon s kasnijim izdanjem NN od plana, pa ga
+// kazalo daje iza plana. Riječ „vodočuvar” stoji u naslovu članka 9., a
+// pravo samo u naslovu članka 10.
+func zakonOCuvarima() *models.Propis {
+	nn := models.IzdanjeNN{Godina: 2027, Broj: 3, Akt: 45}
+	return &models.Propis{
+		ID: nn.ID(), Adresa: "zakon-o-cuvarima", Naziv: "Zakon o čuvanju voda Primjerske", Skupina: "O vodama",
+		NN: nn, DatumObjave: "2027-01-10", Izvor: models.IzvorPropisaNN,
+		Dijelovi: []models.DioPropisa{
+			{Oznaka: "clanak-5", Vrsta: models.DioClanak, Broj: "5.", Naslov: "Ophodnja",
+				Stavci: stavak("Ophodnju nasipa obavlja vodočuvar jednom tjedno.")},
+			{Oznaka: "clanak-9", Vrsta: models.DioClanak, Broj: "9.", Naslov: "Vodočuvari",
+				Stavci: stavak("Vodočuvari su dužni odmah javiti svaku promjenu na nasipu.")},
+			{Oznaka: "clanak-10", Vrsta: models.DioClanak, Broj: "10.", Naslov: "Prava zaposlenih",
+				Stavci: stavak("Zaposleni imaju pravo na odmor.")},
+		},
+	}
+}
+
+// Propis s člankom koji u naslovu ima sve riječi upita ide prvi, a taj
+// članak prvi među pogocima propisa. Istoznačnica u naslovu ne vrijedi.
+func TestPretragaRijecUNaslovuClanka(t *testing.T) {
+	s, repo, _ := servisPropisa(t)
+	spremiPropise(t, repo, planDuznosti(), zakonOCuvarima())
+	trazi := func(upit string) []PogociPropisa {
+		t.Helper()
+		rez, err := s.Trazi(context.Background(), upit, "")
+		if err != nil || len(rez.PoPropisu) == 0 {
+			t.Fatalf("%q: %+v, %v", upit, rez, err)
+		}
+		return rez.PoPropisu
+	}
+	if pp := trazi("vodočuvar"); pp[0].Adresa != "zakon-o-cuvarima" || pp[0].Pogoci[0].Adresa != "/propisi/zakon-o-cuvarima/clanak-9" {
+		t.Errorf("članak „Vodočuvari” nije prvi: %s %s", pp[0].Adresa, pp[0].Pogoci[0].Adresa)
+	}
+	// „dužni” u tekstu članka je istoznačnica dužnosti
+	pp := trazi("dužnosti vodočuvara")
+	if !slices.ContainsFunc(pp, func(p PogociPropisa) bool {
+		return slices.ContainsFunc(p.Pogoci, func(g Pogodak) bool { return g.Adresa == "/propisi/zakon-o-cuvarima/clanak-9" })
+	}) {
+		t.Errorf("„dužni” nije nađen kao dužnost: %+v", pp)
+	}
+	if pp := trazi("ovlaštenja"); pp[0].Adresa != "plan-duznosti" {
+		t.Errorf("„prava” u naslovu pogurala je članak ispred ovlaštenja: %s", pp[0].Adresa)
 	}
 }

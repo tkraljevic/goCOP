@@ -30,6 +30,7 @@ type Pogodak struct {
 	JosStavaka int    // još toliko stavaka istog dijela ima pogodak
 	Jos        string // „Još 4 stavka u ovoj točki.”
 	vrsta      string
+	uNaslovu   bool // članak ili točka: sve riječi upita stoje u nazivu propisa i naslovu dijela
 }
 
 // PogociPropisa su pogoci u jednom propisu i njegovim izmjenama
@@ -38,6 +39,7 @@ type PogociPropisa struct {
 	Pogoci        []Pogodak
 	id            string
 	naKraj        bool // akt izvan Narodnih novina koji upit ne imenuje (iznadNN)
+	uNaslovu      bool // neki pogodak ima sve riječi upita u nazivu propisa i svom naslovu
 }
 
 // CipPretrage je izbor propisa iznad rezultata: „Svi propisi (7)”
@@ -257,9 +259,9 @@ func najviseUPropisu(redci []repository.RedakKazala, n int) []repository.RedakKa
 	return out
 }
 
-// skupiPogotke slaže retke kazala u pogotke po propisu, redom kazala, a
-// zatim stavlja propise iz Narodnih novina ispred akata izvan njih
-// (iznadNN)
+// skupiPogotke slaže retke kazala u pogotke po propisu, redom kazala. Zatim
+// unutar propisa stavlja naprijed članke i točke kojima sve riječi upita
+// stoje u naslovu (naslovPrvi), a propise slaže po iznadNN.
 func (s *PropisiService) skupiPogotke(ctx context.Context, redci []repository.RedakKazala, grupe [][]string) ([]PogociPropisa, error) {
 	if len(redci) == 0 {
 		return nil, nil
@@ -285,20 +287,55 @@ func (s *PropisiService) skupiPogotke(ctx context.Context, redci []repository.Re
 		if err != nil {
 			return nil, err
 		}
+		pg.uNaslovu = (r.Vrsta == models.DioClanak || r.Vrsta == models.DioTocka) &&
+			naslovImaSve(g.Naziv+"\n"+r.Naslov, grupe)
+		g.uNaslovu = g.uNaslovu || pg.uNaslovu
 		g.Pogoci = append(g.Pogoci, pg)
+	}
+	for i := range out {
+		slices.SortStableFunc(out[i].Pogoci, naslovPrvi)
 	}
 	slices.SortStableFunc(out, iznadNN)
 	return out, nil
 }
 
-// iznadNN: propis iz Narodnih novina ide ispred akta izvan njih, osim kad
-// sve riječi upita stoje u nazivu akta („obrana od leda” i Pravilnik za
-// obranu od leda); inače ostaje redoslijed kazala. Kazalo propise daje po
-// oznaci zapisa, a oznaka akta izvan NN počinje s „akt-”, pa je bez toga
-// međudržavni sporazum ili pravilnik za led uvijek stajao ispred Državnog
-// plana i Zakona o vodama.
+// iznadNN slaže propise: prvi su oni u kojima sve riječi upita stoje u
+// nazivu propisa i naslovu pogođenog dijela („ispit za vodočuvara” i
+// Pravilnik o polaganju ispita za vodočuvara, „vodočuvar” i članak
+// „Vodočuvari”), zatim propisi iz Narodnih novina, a na kraju akti izvan
+// njih koje upit ne imenuje; inače ostaje redoslijed kazala. Kazalo
+// propise daje po oznaci zapisa, a oznaka akta izvan NN počinje s „akt-”,
+// pa je bez toga međudržavni sporazum ili pravilnik za led uvijek stajao
+// ispred Državnog plana i Zakona o vodama.
 func iznadNN(a, b PogociPropisa) int {
+	if c := cmp.Compare(boolBroj(b.uNaslovu), boolBroj(a.uNaslovu)); c != 0 {
+		return c
+	}
 	return cmp.Compare(boolBroj(a.naKraj), boolBroj(b.naKraj))
+}
+
+// naslovImaSve javlja stoji li svaka riječ upita, bez istoznačnica, u
+// naslovu. Istoznačnica tu ne vrijedi: „ovlaštenja” bi preko „prava”
+// pogodila svaki članak s pravom u naslovu. Korijen kraći od pet slova
+// mora biti cijela riječ.
+func naslovImaSve(naslov string, grupe [][]string) bool {
+	sv := propisi.Svedi(naslov)
+	for _, g := range grupe {
+		k, _ := propisi.BezOznake(g[0])
+		if len([]rune(k)) < 5 {
+			k += "$"
+		}
+		if !propisi.ImaNekiKorijen(sv, []string{k}) {
+			return false
+		}
+	}
+	return true
+}
+
+// naslovPrvi: pogodak sa svim riječima upita u naslovu ide ispred ostalih,
+// inače ostaje redoslijed kazala
+func naslovPrvi(a, b Pogodak) int {
+	return cmp.Compare(boolBroj(b.uNaslovu), boolBroj(a.uNaslovu))
 }
 
 // boolBroj: true je 1, false 0
