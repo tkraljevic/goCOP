@@ -1067,11 +1067,15 @@ func citaj(put string, zona *time.Location, velicina string) ([]zapis, bool, err
 		return nil, false, err
 	}
 	defer f.Close()
-	cr := csvNiza(f)
+	return citajIz(f, filepath.Base(put), zona, velicina)
+}
 
+// citajIz čita retke niza iz izvor; ime je ime datoteke za poruke.
+func citajIz(izvor io.Reader, ime string, zona *time.Location, velicina string) ([]zapis, bool, error) {
+	cr := csvNiza(izvor)
 	glava, err := cr.Read()
 	if err != nil {
-		return nil, false, err
+		return nil, false, greskaZaglavlja(ime, err)
 	}
 	poDanu := jeZaglavljeDana(glava)
 
@@ -1082,9 +1086,9 @@ func citaj(put string, zona *time.Location, velicina string) ([]zapis, bool, err
 			break
 		}
 		if err != nil {
-			return nil, false, greskaStabla(fmt.Errorf("%s redak %d: %w", filepath.Base(put), i, err))
+			return nil, false, greskaRetka(fmt.Errorf("%s redak %d: %w", ime, i, err))
 		}
-		rn, ima, err := procitajRedak(r, zona, filepath.Base(put), i)
+		rn, ima, err := procitajRedak(r, zona, ime, i)
 		if err != nil {
 			return nil, false, err
 		}
@@ -1101,6 +1105,26 @@ func citaj(put string, zona *time.Location, velicina string) ([]zapis, bool, err
 // odnosno nad onim što je iz nje ostalo kad su kvarovi odvojeni.
 func ocisti(velicina string, z []zapis) []zapis {
 	return bezSiljaka(velicina, bezDalekih(velicina, z))
+}
+
+// greskaRetka: redak koji se ne da pročitati kao CSV (*csv.ParseError)
+// greška je stabla. Greška čitanja s diska (EIO, ENOTCONN na mrežnom disku)
+// nije, jer zna proći sama, pa se letva pokuša opet idući krug.
+func greskaRetka(err error) error {
+	var pe *csv.ParseError
+	if errors.As(err, &pe) {
+		return greskaStabla(err)
+	}
+	return err
+}
+
+// greskaZaglavlja je greška čitanja prvog retka: datoteka bez ijednog retka
+// nema ni zaglavlja, a ostalo ide kao redak.
+func greskaZaglavlja(ime string, err error) error {
+	if err == io.EOF {
+		return greskaStabla(fmt.Errorf("%s: datoteka je prazna, nema ni zaglavlja", ime))
+	}
+	return greskaRetka(fmt.Errorf("%s redak 1: %w", ime, err))
 }
 
 // csvNiza je čitač datoteke niza: točka-zarez, a redak smije imati i više

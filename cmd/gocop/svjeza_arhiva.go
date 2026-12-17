@@ -234,9 +234,9 @@ func (s *svjezaArhiva) izdajNaRedu(sada time.Time) bool {
 }
 
 // neprolazna javlja je li greška letve greška stabla (arhiva.GreskaStabla).
-// Takvu letvu zapamti do idućeg ulaganja i javi je u dnevnik jednom, jer
-// bi gradnja svaki sat stala na istom mjestu dok netko ne ispravi datoteku
-// (Dunaföldvár, prosinac 2026.).
+// Takvu letvu zapamti do idućeg ulaganja, makni je s gradnje i javi je u
+// dnevnik jednom, jer bi gradnja svaki sat stala na istom mjestu dok netko
+// ne ispravi datoteku (Dunaföldvár, prosinac 2026.).
 func (s *svjezaArhiva) neprolazna(l string, err error) bool {
 	var gs *arhiva.GreskaStabla
 	if !errors.As(err, &gs) {
@@ -246,6 +246,7 @@ func (s *svjezaArhiva) neprolazna(l string, err error) bool {
 		s.neprolazne = map[string]bool{}
 	}
 	s.neprolazne[l] = true
+	delete(s.zaGradnju, l)
 	log.Printf("svježa arhiva: %s se ne da izgraditi dok se ne ispravi datoteka u stablu, pokušat će se opet nakon idućeg ulaganja: %v", l, err)
 	return true
 }
@@ -278,11 +279,10 @@ func (s *svjezaArhiva) izdaj(letve []string) ([]string, int) {
 			s.izgradjene[l] = true
 			delete(s.zaGradnju, l)
 		}
+		// izdavanje čita samo arhivu, ne stablo, pa greške stabla ovdje nema
 		iz, err := s.arh.IzdajArhivu(l, false, nil)
 		if err != nil {
-			if !s.neprolazna(l, err) {
-				log.Printf("svježa arhiva, izdavanje %s: %v", l, err)
-			}
+			log.Printf("svježa arhiva, izdavanje %s: %v", l, err)
 			continue
 		}
 		izdane = append(izdane, l)

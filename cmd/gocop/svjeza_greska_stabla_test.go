@@ -75,3 +75,33 @@ func TestSvjezaArhivaGreskaStablaJednomNaDan(t *testing.T) {
 		t.Errorf("treći dan: pokušaja gradnje %d, izdane %v, ostalo %v", pokusajaProbe(), la.izdane, s.ostalo)
 	}
 }
+
+// Arhiva je zauzeta pri prvoj gradnji dana, pa letve grade tek pri izdavanju
+// paketa. Letva s greškom stabla tada izlazi i s popisa za gradnju: idući
+// krug istog dana ne pokušava je ni ne javlja ponovno.
+func TestSvjezaArhivaGreskaStablaNakonZauzeca(t *testing.T) {
+	baza, _, _ := cvorZaTest(t, "kucni-server")
+	upisiLetvuIOcitanja(t, baza)
+	podaci := upisiDruguLetvu(t, baza)
+	dnevnik := zapisDnevnika(t)
+	la := &laznaArhiva{trajno: "proba", zauzetoPuta: 1}
+	s := novaSvjezaArhiva(baza, nil, podaci, nil, nil, nil)
+	s.uloge = func() ulogecvora.Uloge { return ulogecvora.Uloge{Preuzima: true} }
+	s.arh = la
+
+	prvi := time.Date(2026, 11, 25, 0, 45, 0, 0, models.Zagreb)
+	for h := range 3 {
+		s.jednomDnevno(prvi.Add(time.Duration(h) * time.Hour))
+	}
+	pokusaja := 0
+	for _, l := range la.pokusane {
+		if l == "proba" {
+			pokusaja++
+		}
+	}
+	javljeno := strings.Count(dnevnik.String(), "proba se ne da izgraditi")
+	if pokusaja != 1 || javljeno != 1 || s.ostalo || !slices.Equal(la.izdane, []string{"druga"}) {
+		t.Errorf("pokušaja gradnje probe %d, javljeno %d, ostalo %v, izdane %v; želim 1, 1, false, [druga]",
+			pokusaja, javljeno, s.ostalo, la.izdane)
+	}
+}
