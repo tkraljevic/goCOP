@@ -225,15 +225,19 @@ području.
 
 Jedna letva sada: zadnji vodostaj i protok, koliko je očitanje staro,
 raste li ili pada, koliko je do pragova, najviši i najniži vodostaj u nizu,
-kota nule i kvar mjernog uređaja.
+višegodišnji srednji protok, kota nule i kvar mjernog uređaja.
 
 - **Tko ga dobiva:** tko ima Očitanja. Kotu, pragove i stacionažu vidi
   samo tko ih vidi i u programu.
-- **Što mu se zadaje:** šifra ili ime letve (`station`).
-- **Što vraća:** sadašnje stanje letve i promjenu za 24 sata.
+- **Što mu se zadaje:** šifra ili ime letve (`station`); mjesec za
+  srednji protok (`month`, 1–12, zadano sadašnji).
+- **Što vraća:** sadašnje stanje letve i promjenu za 24 sata. Srednji
+  protok stiže za godinu i za izabrani mjesec, iz arhive.
 - **Pazi:** prag koji vodostaj doseže nije proglašena obrana. Je li obrana
-  proglašena, kaže `get_defense_status`.
-- **Primjer:** „Raste li Drava kod Osijeka?”
+  proglašena, kaže `get_defense_status`. Kad arhiva nema dovoljno punih
+  godina, srednjeg protoka nema, a odgovor kaže koliko godina ima.
+- **Primjer:** „Raste li Drava kod Osijeka?” ili „Koliki je srednji protok
+  Drave kod Osijeka u ožujku?”
 
 ### `get_readings`
 
@@ -255,11 +259,16 @@ Stanje svih letvi sada, ili samo na jednoj vodi, u sektoru ili području.
 
 - **Tko ga dobiva:** tko ima Očitanja.
 - **Što mu se zadaje:** voda (`water`), sektor (`sector`), područje
-  (`area`).
-- **Što vraća:** zadnje očitanje svake letve.
+  (`area`); prag stadija (`threshold`): pripremno stanje, redovna obrana,
+  izvanredna obrana ili izvanredno stanje.
+- **Što vraća:** zadnje očitanje svake letve. Uz prag stadija vraća
+  najviše 15 letava najbližih tom pragu, već poredanih, s time koliko do
+  praga nedostaje ili za koliko je voda iznad njega.
 - **Pazi:** promjena je prema prethodnom očitanju, ne za 24 sata. Dosegnut
-  prag nije proglašena obrana.
-- **Primjer:** „Kakvo je stanje na Dravi?”
+  prag nije proglašena obrana. Letve s kvarom mjernog uređaja ili starim
+  mjerenjem ne ulaze u poredak, nego stoje zasebno, s razlogom.
+- **Primjer:** „Kakvo je stanje na Dravi?” ili „Koje su letve najbliže
+  redovnoj obrani?”
 
 ### `get_history`
 
@@ -303,7 +312,10 @@ Prognoza jedne letve, s brojevima kakvi stoje na stranici prognoze.
   napomene izdanja i zadnje mjerenje.
 - **Pazi:** granice pojasa nisu najniži i najviši vodostaj. Dosegnut prag
   nije proglašena obrana. Kad letve nema u izdanju, razlog piše u
-  napomenama.
+  napomenama. Odgovor kaže i dokle seže satni lanac; to nije rok do kojeg
+  prognoza vrijedi. Kad vrha vala unutar prognoze nema, napomena kaže
+  raste li voda ili pada do kraja prognoze, a vrh koji je već prošao je
+  tako i označen.
 - **Primjer:** „Što kaže prognoza za Aljmaš?”
 
 ### `get_forecasts_summary`
@@ -324,7 +336,9 @@ Mađarska, srpska ili austrijska prognoza letve, usporedo s našom.
 - **Tko ga dobiva:** tko ima Očitanja.
 - **Što mu se zadaje:** letva (`station`); naše izdanje (`issued_at`);
   jedan sat koji se uspoređuje (`target`).
-- **Što vraća:** tuđe prognoze i koliko su više ili niže od naše.
+- **Što vraća:** tuđe prognoze i koliko su više ili niže od naše. Bez
+  letve vraća skupine letava s tuđim prognozama, po danima; tuđa letva s
+  druge obale preračuna se na našu.
 - **Pazi:** razlika je tuđa minus naša, pa je negativna kad je tuđa niža.
 - **Primjer:** „Kako se naša prognoza za Mohács slaže s mađarskom?”
 
@@ -452,9 +466,12 @@ dionicu, kad je što proglašeno.
 - **Što mu se zadaje:** razdoblje (`from`, `to`); vrsta događaja
   (`module`), npr. obrana, dnevnik, dežurstva ili očitanja; sektor,
   područje, osoba (`sector`, `area`, `person`); koliko najviše (`limit`,
-  zadano 50, najviše 200).
-- **Što vraća:** događaje redom.
-- **Pazi:** obrisan zapis je označen; on nije sadašnje stanje.
+  zadano 50, najviše 200); nastavak od prošlog odgovora (`before`).
+- **Što vraća:** događaje redom. Kad ih ima više, odgovor kaže odakle
+  nastaviti, pa se popis čita do kraja.
+- **Pazi:** obrisan zapis je označen; on nije sadašnje stanje. Uvezeni
+  prijepisi starih dnevnika i dnevnici A.2 i A.3 nisu u Događanjima, pa
+  „nema u Događanjima” ne znači „nema u dnevniku”.
 - **Primjer:** „Što je jučer upisano u dnevnik COP-a?”
 
 ### `check_completeness`
@@ -552,8 +569,9 @@ je vrijedio na neki dan.
 
 - **Tko ga dobiva:** svatko.
 - **Što mu se zadaje:** propis (`regulation`) i dio (`part`), npr. „članak
-  119”; dan za stariji tekst (`date`); najviše znakova (`max_chars`,
-  zadano 12.000, najviše 40.000).
+  119”; dan za stariji tekst (`date`) ili izvorni tekst i tekst poslije
+  pojedine izmjene (`state`, iz `get_regulation_history`); najviše znakova
+  (`max_chars`, zadano 12.000, najviše 40.000).
 - **Što vraća:** tekst dijela.
 - **Primjer:** „Pročitaj mi članak 119.”
 
@@ -588,7 +606,11 @@ preuzimanju i odbačene vrijednosti s razlogom.
 - **Tko ga dobiva:** tko ima Očitanja.
 - **Što mu se zadaje:** letva (`station`); koliko dana unatrag (`days`,
   zadano 30, najviše 90).
-- **Što vraća:** stanje uređaja kroz razdoblje.
+- **Što vraća:** stanje uređaja kroz razdoblje. Na početku stoji kratak
+  sažetak: šalje li uređaj uopće i od kada šuti, je li vrijednost
+  zaglavljena i kad je letva zadnji put ručno očitana.
+- **Pazi:** kvar znači zaglavljenu vrijednost. Uređaj koji ništa ne šalje
+  nije u kvaru, nego šuti, i sažetak to kaže zasebno.
 - **Primjer:** „Zašto su vrijednosti s mjernog uređaja na Vukovaru
   odbačene?”
 
