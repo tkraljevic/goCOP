@@ -12,7 +12,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"math/big"
 	"net/url"
@@ -210,23 +209,11 @@ func TestPozivateljOdbijaPokvarenuSlusalicu(t *testing.T) {
 
 // Slušalica odbija pozivatelja čija obveza nije sažetak
 func TestSlusalicaOdbijaKrivuObvezu(t *testing.T) {
-	port := slobodanPort(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	gotovo := make(chan error, 1)
-	go func() {
-		_, err := Listen(ctx, kljuc(t), Identity{Protocol: "app", DeviceID: "slusalica"}, port)
-		gotovo <- err
-	}()
+	gotovo, adresa := cekajUparivanje(t, ctx, kljuc(t), Identity{Protocol: "app", DeviceID: "slusalica"})
 	cfg, _ := tlsConfig(kljuc(t), "app")
-	var c *tls.Conn
-	var err error
-	for i := 0; i < 50; i++ {
-		if c, err = tls.Dial("tcp", fmt.Sprintf("127.0.0.1:%d", port), cfg); err == nil {
-			break
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
+	c, err := tls.Dial("tcp", adresa, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -237,7 +224,8 @@ func TestSlusalicaOdbijaKrivuObvezu(t *testing.T) {
 	_ = dec.Decode(&h)
 	_ = enc.Encode(sasPoruka{Obveza: []byte("prekratko")})
 	select {
-	case err := <-gotovo:
+	case r := <-gotovo:
+		err := r.err
 		if !errors.Is(err, ErrObveza) {
 			t.Fatalf("želim ErrObveza, dobio %v", err)
 		}
@@ -348,26 +336,14 @@ func TestClanstvoIzvanRokaOvlasti(t *testing.T) {
 // Dar uz potvrdu koji se ne da zapisati: uparivanje pada, druga strana ne
 // dobiva ništa
 func TestPotvrdaSNezapisivimDarom(t *testing.T) {
-	port := slobodanPort(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	slusano := make(chan *PairResult, 1)
-	go func() {
-		res, _ := Listen(ctx, kljuc(t), Identity{Protocol: "app", DeviceID: "A"}, port)
-		slusano <- res
-	}()
-	var nazvano *PairResult
-	var err error
-	for i := 0; i < 50; i++ {
-		if nazvano, err = Dial(ctx, kljuc(t), Identity{Protocol: "app", DeviceID: "B"}, fmt.Sprintf("127.0.0.1:%d", port)); err == nil {
-			break
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
+	slusano, adresa := cekajUparivanje(t, ctx, kljuc(t), Identity{Protocol: "app", DeviceID: "A"})
+	nazvano, err := Dial(ctx, kljuc(t), Identity{Protocol: "app", DeviceID: "B"}, adresa)
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := <-slusano
+	a := (<-slusano).res
 	if a == nil {
 		t.Fatal("slušalica nije dočekala uparivanje")
 	}

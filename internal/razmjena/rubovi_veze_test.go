@@ -18,7 +18,6 @@ import (
 	"encoding/base64"
 	"encoding/pem"
 	"errors"
-	"fmt"
 	"math/big"
 	"net"
 	"net/http"
@@ -27,7 +26,6 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"syscall"
 	"testing"
 	"time"
 )
@@ -310,44 +308,8 @@ func TestCekanjeUparivanjaPreskaceOnoStoNijeCvor(t *testing.T) {
 	a, b := newKey(t), newKey(t)
 	ctx, otkazi := context.WithTimeout(context.Background(), 20*time.Second)
 	defer otkazi()
-	type ishod struct {
-		res *PairResult
-		err error
-	}
-	// cekaj pokrene čekanje uparivanja na novom portu i vrati njegovu
-	// adresu. freePort zna da je port slobodan samo na 127.0.0.1, a Listen
-	// ga zauzme na svim adresama tek kasnije, pa zna dobiti „address
-	// already in use”; tada se uzme drugi port.
-	cekaj := func() (chan ishod, string) {
-	pokusaj:
-		for range 5 {
-			port := freePort(t)
-			adresa := fmt.Sprintf("127.0.0.1:%d", port)
-			ch := make(chan ishod, 1)
-			go func() {
-				res, err := Listen(ctx, a, Identity{Protocol: "testproto", DeviceID: "A"}, port)
-				ch <- ishod{res, err}
-			}()
-			// prva veza koja prođe samo provjerava port i odmah se zatvori
-			for range 200 {
-				select {
-				case r := <-ch:
-					if errors.Is(r.err, syscall.EADDRINUSE) {
-						continue pokusaj
-					}
-					t.Fatalf("čekanje uparivanja stalo je prije prve veze: %+v", r)
-				default:
-				}
-				if c, err := net.Dial("tcp", adresa); err == nil {
-					c.Close()
-					return ch, adresa
-				}
-				time.Sleep(20 * time.Millisecond)
-			}
-			t.Fatal("čekanje uparivanja ne prima veze")
-		}
-		t.Fatal("pet slobodnih portova zaredom bilo je zauzeto")
-		return nil, ""
+	cekaj := func() (<-chan ishodCekanja, string) {
+		return cekajUparivanje(t, ctx, a, Identity{Protocol: "testproto", DeviceID: "A"})
 	}
 
 	ch, adresa := cekaj()
