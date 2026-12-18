@@ -232,7 +232,7 @@ func TestDnevniKrugZapisaNapomenaBezPrognoze(t *testing.T) {
 		t.Fatalf("dnevnih %d, upozorenja %+v", dnevnihZa(i, "donja"), i.Upozorenja)
 	}
 	u := i.Upozorenja[0]
-	zelim := "nema dnevne prognoze, jer letva gornja nema mjerenja od " + satDnevnika(i.Sada-10)
+	zelim := "nema dnevne prognoze, jer letva gornja nema mjerenja od " + satOpisa(i.Sada-10)
 	if u.Vrsta != VrstaOdvojeni || u.Tezina != TezinaNapomena || u.Letva != "donja" || u.Opis != zelim {
 		t.Errorf("napomena: %+v, želim opis %q", u, zelim)
 	}
@@ -248,9 +248,9 @@ func TestRazlogDnevnogZapisa(t *testing.T) {
 		zelim string
 	}{
 		"vlastita rupa traje": {"vuka", &NepotpuniDani{Letva: "vuka", Fali: []string{"vuka"}, Rupe: []RupaUlaza{{Letva: "vuka", Zadnje: sat}}},
-			", jer nema mjerenja od 25.11. u 12:00"},
+			", jer nema mjerenja od 25. 11. u 12 h"},
 		"rupa ulaza zatvorena": {"bracevci", &NepotpuniDani{Letva: "bracevci", Fali: []string{"borovik"}, Rupe: []RupaUlaza{{Letva: "borovik", Zadnje: sat, Sljedece: sat + 16}}},
-			", jer letva borovik nema mjerenja od 25.11. u 12:00 do 26.11. u 04:00, a model traži potpune dane"},
+			", jer letva borovik nema mjerenja od 25. 11. u 12 h do 26. 11. u 4 h, a model traži potpune dane"},
 		"ulaz bez ijednog mjerenja i kiša": {"vuka", &NepotpuniDani{Letva: "vuka", Fali: []string{"bracevci", "oborina P"}},
 			", jer letva bracevci nema dovoljno mjerenja u zadnja četiri dana; nema kiše sliva P"},
 		"druga greška": {"vuka", fmt.Errorf("vuka: nema dnevnog niza u arhivi"), ": nema dnevnog niza u arhivi"},

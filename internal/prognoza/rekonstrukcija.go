@@ -229,13 +229,13 @@ func (r RekonstruiranaRupa) Opis() string {
 func (r RekonstruiranaRupa) zasto() string {
 	switch {
 	case r.KvarOd > 0 && r.Sljedece == 0:
-		return "mjerni uređaj je u kvaru od " + satDnevnika(r.KvarOd)
+		return "mjerni uređaj je u kvaru od " + satOpisa(r.KvarOd)
 	case r.KvarOd > 0:
-		return "mjerni uređaj je bio u kvaru od " + satDnevnika(r.KvarOd) + " do " + satDnevnika(r.Sljedece)
+		return "mjerni uređaj je bio u kvaru od " + satOpisa(r.KvarOd) + " do " + satOpisa(r.Sljedece)
 	case r.Sljedece == 0:
-		return "nema mjerenja od " + satDnevnika(r.Zadnje)
+		return "nema mjerenja od " + satOpisa(r.Zadnje)
 	}
-	return "mjerenja od " + satDnevnika(r.Zadnje) + " do " + satDnevnika(r.Sljedece) + " nema"
+	return "mjerenja od " + satOpisa(r.Zadnje) + " do " + satOpisa(r.Sljedece) + " nema"
 }
 
 // kvaroviRupa upisuje rupama letve početak potvrđenog kvara mjernog uređaja

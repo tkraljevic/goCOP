@@ -52,6 +52,34 @@ func TestDnevniPobjedujePostojanost(t *testing.T) {
 	}
 }
 
+// Bez Osijeka Aljmaš, Vukovar i Ilok imaju rezervu s Belišćem na njegovu
+// mjestu; ostali ulazi su kao u glavnom modelu. Rezerva ide i s kišom i bez
+// nje.
+func TestRezervaBelisceUmjestoOsijeka(t *testing.T) {
+	for _, letva := range []string{"aljmas", "vukovar", "ilok"} {
+		c, ima := ciljIzPrograma(letva)
+		if !ima {
+			t.Fatalf("%s nije dnevni cilj", letva)
+		}
+		zeli := slices.Clone(c.Ulazi)
+		zeli[slices.Index(zeli, "osijek")] = "belisce"
+		if !jeRezerva(DnevniCilj{Letva: letva, Ulazi: zeli}) {
+			t.Errorf("%s: nema rezerve %v među %v", letva, zeli, DnevneRezerve[letva])
+		}
+		var sKisom, bezKise int
+		for _, in := range c.Inacice() {
+			if slices.Equal(in.Ulazi, zeli) && in.BezOborine() {
+				bezKise++
+			} else if slices.Equal(in.Ulazi, zeli) {
+				sKisom++
+			}
+		}
+		if sKisom != 1 || bezKise != 1 {
+			t.Errorf("%s: rezerva s Belišćem %d puta s kišom i %d bez nje", letva, sKisom, bezKise)
+		}
+	}
+}
+
 // Dan 0 je srednjak 24 sata do sata izdavanja; dan kojem fali više od šest
 // sati izostaje, da prognoza ne krene iz pola dana.
 func TestDnevniIzSatnog(t *testing.T) {

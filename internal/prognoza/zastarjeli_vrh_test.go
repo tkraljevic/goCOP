@@ -308,7 +308,7 @@ func TestOsvjeziZastarjeliVrhNeDrziSatIzdanja(t *testing.T) {
 				t.Errorf("izdanje čeka %v", ishod.Ceka)
 			}
 			want := Izbor{Inacica: -1, Opis: "bez svježih podataka ni na ulazu (a-vrh) ni na letvi: nema prognoze u ovom izdanju" +
-				"; zadnje mjerenje: " + fmt.Sprintf(slucaj.zadnje, satDnevnika(sat-50))}
+				"; zadnje mjerenje: " + fmt.Sprintf(slucaj.zadnje, satOpisa(sat-50))}
 			if ishod.Izbor["a-prva"] != want {
 				t.Errorf("izbor a-prve: %+v, želim %+v", ishod.Izbor["a-prva"], want)
 			}
@@ -381,7 +381,7 @@ func TestOsvjeziZaostatakBezPrognoze(t *testing.T) {
 			if ishod.Sada != sat || len(ishod.Ceka) != 0 {
 				t.Errorf("izdano za %d, želim %d, čeka %v", ishod.Sada, sat, ishod.Ceka)
 			}
-			z := satDnevnika(sat - kasni)
+			z := satOpisa(sat - kasni)
 			want := Izbor{Inacica: -1, Opis: "bez svježih podataka ni na ulazu (a-vrh) ni na letvi: nema prognoze u ovom izdanju" +
 				"; zadnje mjerenje: a-vrh " + z + ", a-prva " + z}
 			if ishod.Izbor["a-prva"] != want || n != 0 {

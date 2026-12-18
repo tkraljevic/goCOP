@@ -106,7 +106,7 @@ func TestOsvjeziZamjenaKasniVrhIPregledne(t *testing.T) {
 		t.Fatalf("sat izdavanja %d, želim %d (ulaz karike stoji 13 sati, a karika nema mjerenja), čeka %v", ishod.Sada, sat, ishod.Ceka)
 	}
 	if iz := ishod.Izbor["dolje"]; iz.Inacica != -1 || iz.Opis != "bez svježih podataka ni na ulazu (kasni) ni na letvi: nema prognoze u ovom izdanju"+
-		"; zadnje mjerenje: kasni "+satDnevnika(sat-ZaostatakBezPrognoze-1)+", dolje nema" {
+		"; zadnje mjerenje: kasni "+satOpisa(sat-ZaostatakBezPrognoze-1)+", dolje nema" {
 		t.Errorf("dolje: %+v", iz)
 	}
 	if n, _ := izdanihLetve(ishod, "dolje"); n != 0 {
