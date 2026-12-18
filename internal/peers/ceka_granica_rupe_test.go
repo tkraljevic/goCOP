@@ -14,7 +14,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -462,8 +461,10 @@ func TestCekanjeZauvijekNePrikujeTrazenje(t *testing.T) {
 		t.Error("nepotpisana verzija prava ušla je u knjigu")
 	}
 	c.satOdbijenih = func() time.Time { return time.Now().Add(najduljeTrazi + time.Hour) }
-	if got := c.NedostajeDulje(ctxRub); len(got) != 1 || !strings.Contains(got[0], "čekaju provjeru potpisa") {
-		t.Errorf("pločica nakon dana: %q", got)
+	// namjerno promijenjeno: N05-PR29, razmjena daje podatak, a rečenicu
+	// piše goCOP (razmjenarijecima)
+	if got := c.NedostajeDulje(ctxRub); len(got) != 1 || got[0].Vrsta != UpozorenjeNedostaju {
+		t.Errorf("pločica nakon dana: %+v", got)
 	}
 }
 

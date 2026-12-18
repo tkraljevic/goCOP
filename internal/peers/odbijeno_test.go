@@ -7,6 +7,7 @@ package peers
 import (
 	"crypto/ed25519"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -90,8 +91,10 @@ func TestZapisOdbijenogKadBazaNeRadi(t *testing.T) {
 	if !strings.Contains(dnevnik.String(), "zapis odbijenog nije spremljen") {
 		t.Errorf("dnevnik bez greške upisa:\n%s", dnevnik)
 	}
-	if k := s.KvaroviRazmjene(ctxRub); len(k) != 1 || !strings.Contains(k[0], "ne da pročitati") {
-		t.Errorf("kvarovi bez tablice: %v", k)
+	// namjerno promijenjeno: N05-PR29, greška ide pozivatelju, a rečenicu
+	// o njoj piše goCOP
+	if k, err := s.KvaroviRazmjene(ctxRub); k != nil || err == nil {
+		t.Errorf("kvarovi bez tablice: %v, %v", k, err)
 	}
 }
 
@@ -188,9 +191,12 @@ func TestKvaroviRazmjene(t *testing.T) {
 	upisi(PutVrataPort, "nije-clan", "", sada)
 	upisi(PutVrataPort, "zauzeto", "windows-osijek", sada)
 	upisi(PutVrataPort, "nije-clan", "ured-vinkovci", sada.Add(-25*time.Hour))
-	k := s.KvaroviRazmjene(ctxRub)
-	if len(k) != 2 || !strings.HasPrefix(k[0], "Laptop Baranja zove ovo računalo") || !strings.HasPrefix(k[1], "ured-vukovar zove") {
-		t.Errorf("kvarovi %q", k)
+	// namjerno promijenjeno: N05-PR29, razmjena daje podatak, a rečenicu
+	// piše goCOP (razmjenarijecima)
+	k, err := s.KvaroviRazmjene(ctxRub)
+	if err != nil || !reflect.DeepEqual(k, []Upozorenje{{Vrsta: UpozorenjeZoveNijeClan, Racunalo: "Laptop Baranja"},
+		{Vrsta: UpozorenjeZoveNijeClan, Racunalo: "ured-vukovar"}}) {
+		t.Errorf("kvarovi %+v, %v", k, err)
 	}
 }
 
@@ -214,10 +220,12 @@ func TestKvaroviPotpisa(t *testing.T) {
 	upisi(RazlogKrivPotpis, "ured-vinkovci", sada.Add(-25*time.Hour))
 	upisi("drugo", "ured-vukovar", sada)
 	s.zabiljeziOdbijenoBroj(ctxRub, VrstaVerzija, "", RazlogKrivPotpis, "laptop-baranja", 2)
-	k := s.KvaroviRazmjene(ctxRub)
-	if len(k) != 2 || !strings.HasPrefix(k[0], "Od računala Laptop Baranja stiglo je promjena s potpisom") ||
-		!strings.HasPrefix(k[1], "U uvezenoj datoteci") {
-		t.Errorf("kvarovi %q", k)
+	// namjerno promijenjeno: N05-PR29, razmjena daje podatak, a rečenicu
+	// piše goCOP (razmjenarijecima); uvoz je upozorenje bez računala
+	k, err := s.KvaroviRazmjene(ctxRub)
+	if err != nil || !reflect.DeepEqual(k, []Upozorenje{{Vrsta: UpozorenjeKrivPotpis, Racunalo: "Laptop Baranja"},
+		{Vrsta: UpozorenjeKrivPotpis}}) {
+		t.Errorf("kvarovi %+v, %v", k, err)
 	}
 	if z, err := s.Odbijeno(ctxRub, 1); err != nil || len(z) == 0 || z[0].Broj != 5 {
 		t.Errorf("zbroj: %+v, %v", z, err)

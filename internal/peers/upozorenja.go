@@ -45,9 +45,15 @@ const (
 	// sat računala (Racunalo) ili ovog računala odstupa više od
 	// ledger.NajviseUnaprijed
 	UpozorenjeSatOdstupa VrstaUpozorenja = "sat_odstupa"
-	// UpozorenjeTekst je gotova rečenica (Tekst), dok i ostali izvori
-	// upozorenja ne postanu podatak
-	UpozorenjeTekst VrstaUpozorenja = "tekst"
+	// kvarovi razmjene koji se sami ne poprave (KvaroviRazmjene): poznato
+	// računalo (Racunalo) zove ovo, a ovdje nije član mreže; promjene s
+	// krivim potpisom autora od računala (Racunalo; prazno: uvezena
+	// datoteka)
+	UpozorenjeZoveNijeClan VrstaUpozorenja = "zove_nije_clan"
+	UpozorenjeKrivPotpis   VrstaUpozorenja = "kriv_potpis"
+	// od računala (Racunalo) možda nedostaju zapisi ili čekaju provjeru
+	// potpisa (NedostajeDulje)
+	UpozorenjeNedostaju VrstaUpozorenja = "nedostaju"
 )
 
 // Upozorenje je jedno upozorenje na ploči razmjene, kao podatak. Polja koja
@@ -62,7 +68,6 @@ type Upozorenje struct {
 	Nas      string        // izdanje programa ovog računala
 	Clanstvo Nevazenje     // zašto članstvo ne vrijedi, uz UpozorenjeNijeClan
 	Racunala []RokRacunala // računala s rokom, uz upozorenja o članovima
-	Tekst    string        // samo uz UpozorenjeTekst
 }
 
 // RokRacunala je ime računala i rok njegova članstva

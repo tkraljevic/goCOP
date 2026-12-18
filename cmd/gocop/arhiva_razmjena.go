@@ -171,7 +171,9 @@ func (r *razmjenaArhive) paketiZaObjavu() ([]arhiva.UPaketu, error) {
 // izdanje 0.0.37, paketa za njih nema, a pokušaj čitanja javljao je grešku u
 // dnevnik svake dvije minute. Isto i redak čija letva ili datoteka nije
 // obično ime u mapi paketa (arhiva.ProvjeriRedKataloga): sljedeće izdavanje
-// ga izbaci iz kataloga.
+// ga izbaci iz kataloga. Objavljeni paket je najnoviji paket letve, pa s
+// pločice odlazi i tuđi paket te letve koji ovdje nije ugrađen: primanje
+// vlastiti paket preskače, pa ga inače ne bi maknulo do ponovnog pokretanja.
 func (r *razmjenaArhive) objaviPaket(ctx context.Context, p arhiva.UPaketu) (bool, error) {
 	if p.Letva == "" || p.Datoteka == "" || arhiva.ProvjeriRedKataloga(p) != nil {
 		return false, nil
@@ -191,6 +193,7 @@ func (r *razmjenaArhive) objaviPaket(ctx context.Context, p arhiva.UPaketu) (boo
 		return false, err
 	}
 	r.makniZapelu("objava:" + p.Letva)
+	r.makniZapelu("primanje:" + p.Letva)
 	return true, nil
 }
 
@@ -260,6 +263,20 @@ func (r *razmjenaArhive) tudiPaketUKazalu(ctx context.Context, letva string) (*a
 		return nil, ""
 	}
 	return s, v.NodeID
+}
+
+// uMrezi javlja ima li kazalo paket arhive letve ili točke, s bilo kojeg
+// računala i bez obzira je li ovdje ugrađen. Povučen paket (spomenik) se
+// ne broji.
+func (r *razmjenaArhive) uMrezi(letva string) (bool, error) {
+	v, err := r.rec.Latest(context.Background(), EntitetArhive, letva)
+	if errors.Is(err, ledger.ErrNoVersion) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return !v.Archived, nil
 }
 
 // zapeliPaket je paket koji nije ugrađen ili objavljen jer bi nestala
@@ -846,9 +863,14 @@ func stanjeRazmjene(ctx context.Context, p *peers.Service, rec *ledger.Recorder,
 	// ograda povijesti uz računala sa starijim programom, i ono što se
 	// predugo traži (rupe u nizu, internal/peers/rupe.go)
 	out.Upozorenja = append(out.Upozorenja, upozorenjeOgrade(repository.MjeseciPovijestiOcitanja(), st.Peers)...)
-	out.Upozorenja = append(out.Upozorenja, p.NedostajeDulje(ctx)...)
-	// računala koja zovu ovo, a ovdje nisu članovi (zapis odbijenog, G7)
-	out.Upozorenja = append(out.Upozorenja, p.KvaroviRazmjene(ctx)...)
+	out.Upozorenja = append(out.Upozorenja, razmjenarijecima.Ploca(p.NedostajeDulje(ctx))...)
+	// računala koja zovu ovo, a ovdje nisu članovi, i promjene s krivim
+	// potpisom autora (zapis odbijenog, G7)
+	kvarovi, err := p.KvaroviRazmjene(ctx)
+	if err != nil {
+		out.Upozorenja = append(out.Upozorenja, razmjenarijecima.OdbijenoSeNeCita(err))
+	}
+	out.Upozorenja = append(out.Upozorenja, razmjenarijecima.Ploca(kvarovi)...)
 	// zapisi koje je poslao noviji program, ovdje i na drugim računalima:
 	// čuvaju se i prosljeđuju, a primijene nakon nadogradnje
 	out.Upozorenja = append(out.Upozorenja, upozorenjaNadogradnje(ctx, rec, st.Peers, time.Now())...)

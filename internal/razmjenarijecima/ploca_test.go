@@ -1,6 +1,7 @@
 package razmjenarijecima
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -10,7 +11,8 @@ import (
 )
 
 // Rečenice ploče prepisane su iz peers (TestUpozorenjaPloce prije
-// seljenja) i moraju ostati iste slovo po slovo, istim redom
+// seljenja, a kvarovi razmjene i rupe iz KvaroviRazmjene i NedostajeDulje)
+// i moraju ostati iste slovo po slovo, istim redom
 func TestRecenicePloce(t *testing.T) {
 	davno := time.Date(2026, 10, 13, 10, 0, 0, 0, time.UTC)
 	vrijeme := davno.Local().Format("02.01. 15:04")
@@ -29,7 +31,10 @@ func TestRecenicePloce(t *testing.T) {
 		{Vrsta: peers.UpozorenjeBezJavneAdrese},
 		{Vrsta: peers.UpozorenjeNeispravniZapisi, Broj: 1},
 		{Vrsta: peers.UpozorenjeNeispravniZapisi, Broj: 7},
-		{Vrsta: peers.UpozorenjeTekst, Tekst: "Kopija ključa mreže još nije spremljena."},
+		{Vrsta: peers.UpozorenjeNedostaju, Racunalo: "Uredsko računalo"},
+		{Vrsta: peers.UpozorenjeZoveNijeClan, Racunalo: "Laptop Baranja"},
+		{Vrsta: peers.UpozorenjeKrivPotpis, Racunalo: "Laptop Baranja"},
+		{Vrsta: peers.UpozorenjeKrivPotpis},
 	}}
 	ocekivano := []string{
 		"Ovaj čvor nije ni u jednoj mreži: nema razmjene ni s kim. Upari ga s uredom ili osnuj mrežu.",
@@ -46,7 +51,10 @@ func TestRecenicePloce(t *testing.T) {
 		"Nijedan čvor nema javnu adresu: razmjena radi samo unutar lokalne mreže.",
 		"Razmjena drugim računalima ne šalje 1 zapis koji u bazi ovog računala nije ispravan. Ostali podaci razmjenjuju se normalno. Javi administratoru: pojedinosti su u dnevniku programa.",
 		"Razmjena drugim računalima ne šalje 7 zapisa koji u bazi ovog računala nisu ispravni. Ostali podaci razmjenjuju se normalno. Javi administratoru: pojedinosti su u dnevniku programa.",
-		"Kopija ključa mreže još nije spremljena.",
+		"Od računala Uredsko računalo možda nedostaju neki zapisi ili još čekaju provjeru potpisa. Program ih sam traži od ostalih računala.",
+		"Laptop Baranja zove ovo računalo, ali ovdje nije član mreže (članstvo je isteklo ili je opozvano), pa razmjena s njim ne ide. Javi administratoru.",
+		"Od računala Laptop Baranja stiglo je promjena s potpisom autora koji ne vrijedi, pa nisu upisane. Javi administratoru.",
+		"U uvezenoj datoteci bilo je promjena s potpisom autora koji ne vrijedi, pa nisu upisane. Javi administratoru.",
 	}
 	Popuni(st)
 	if !slices.Equal(st.Alerts, ocekivano) {
@@ -58,5 +66,16 @@ func TestRecenicePloce(t *testing.T) {
 	Popuni(nil)
 	if prazno.Alerts != nil {
 		t.Errorf("bez upozorenja: %#v", prazno.Alerts)
+	}
+}
+
+// Kad se zapis odbijenih razmjena ne da pročitati, pločica kaže to i
+// grešku, kao prije u KvaroviRazmjene; vrsta koju paket ne zna nema rečenice
+func TestRecenicaNecitljivogOdbijenog(t *testing.T) {
+	if got := OdbijenoSeNeCita(errors.New("no such table: razmjena_odbijeno")); got != "Zapis odbijenih razmjena se ne da pročitati: no such table: razmjena_odbijeno" {
+		t.Errorf("rečenica %q", got)
+	}
+	if got := Upozorenje(peers.Upozorenje{Vrsta: "nepoznato"}); got != "" {
+		t.Errorf("nepoznata vrsta: %q", got)
 	}
 }

@@ -1,10 +1,12 @@
 package arhiva
 
 import (
+	"bytes"
 	"database/sql"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -272,18 +274,166 @@ func TestKvarSeOdvajaPrijeCiscenjaIspada(t *testing.T) {
 	}
 }
 
-// Gradnja mora stati, a ne tiho upisati prazno, kad popis ili datoteka ne
-// valjaju: kad popis odnosi cijeli niz, kad je datoteka niza prazna, kad se
-// popis ne da pročitati.
-func TestGradnjaStajeNaKrivomPopisuIliDatoteci(t *testing.T) {
-	sveVan := glavaKvarova + "aljmas;letva-dhmz;vodostaj;2025-01-01;2025-12-31;;;\n"
-	koren, baza := stabloSKvarom(t, sveVan)
-	if _, err := Izgradi(koren, baza, "aljmas", nil); err == nil ||
-		!strings.Contains(err.Error(), "odvaja sve retke") {
-		t.Errorf("popis koji odnosi cijeli niz prošao je: %v", err)
+// stabloCijelogKvara je letva aljmas s telemetrijom letva-dhmz od tri sata
+// (41, 42 i 43) i dva jutarnja očitanja cop. Niz zz-proba gradi se iza
+// telemetrije, pa maknuta telemetrija nema najveći broj niza i taj se broj
+// ne dodijeli ponovno nizu -kvar.
+func stabloCijelogKvara(t *testing.T) string {
+	t.Helper()
+	koren := t.TempDir()
+	d := filepath.Join(koren, "dunav", "aljmas")
+	if err := os.MkdirAll(d, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for ime, sadrzaj := range map[string]string{
+		"aljmas_letva-dhmz_vodostaj_satni_2025.csv": "vrijeme_utc;vodostaj_cm\n" +
+			"2025-03-01 00:00:00;41\n2025-03-01 01:00:00;42\n2025-03-01 02:00:00;43\n",
+		"aljmas_cop_vodostaj_jutarnji_2025.csv":      "datum;vodostaj_cm\n2025-03-01;60\n2025-03-02;61\n",
+		"aljmas_zz-proba_vodostaj_jutarnji_2025.csv": "datum;vodostaj_cm\n2025-03-03;70\n",
+	} {
+		if err := os.WriteFile(filepath.Join(d, ime), []byte(sadrzaj), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return koren
+}
+
+// popisCijeleGodine odvaja svu telemetriju letve aljmas u 2025.
+func popisCijeleGodine(t *testing.T, koren string) {
+	t.Helper()
+	redak := "aljmas;letva-dhmz;vodostaj;2025-01-01;2025-12-31;;;izmišljen kvar\n"
+	if err := os.WriteFile(filepath.Join(koren, datotekaKvarova), []byte(glavaKvarova+redak), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// telemetrijaUSpoju broji vrijednosti 41–43 u spojenom nizu letve aljmas,
+// u svim koracima.
+func telemetrijaUSpoju(t *testing.T, db *sql.DB) int {
+	t.Helper()
+	var n int
+	if err := db.QueryRow(`SELECT count(*) FROM spoj WHERE letva='aljmas' AND vrijednost BETWEEN 41 AND 43`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+// nizovaIzvora broji nizove letve aljmas izvora u arhivi.
+func nizovaIzvora(t *testing.T, db *sql.DB, izvor string) int {
+	t.Helper()
+	var n int
+	if err := db.QueryRow(`SELECT count(*) FROM nizovi WHERE letva='aljmas' AND izvor=?`, izvor).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+// Kad popis kvarova odvoji sve retke niza, gradnja ne staje (Odluke
+// (17. 12. 2026.)): cijeli niz ide u -kvar, izvornog niza nema u arhivi, a
+// u spoju nema nijedne njegove vrijednosti. Ostali nizovi letve se grade.
+// Niza u arhivi prije nije bilo, pa ga izvještaj ne javlja kao maknut.
+func TestPopisOdvajaCijeliNiz(t *testing.T) {
+	koren := stabloCijelogKvara(t)
+	popisCijeleGodine(t, koren)
+	baza := filepath.Join(t.TempDir(), "arhiva.db")
+	var ispis strings.Builder
+	iz, err := Izgradi(koren, baza, "aljmas", &ispis)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(iz.CijeliUKvar) != 0 || strings.Contains(ispis.String(), "niz maknut") {
+		t.Errorf("niz kojeg u arhivi nije bilo javljen je kao maknut: %+v\n%s", iz.CijeliUKvar, ispis.String())
+	}
+	db, err := sql.Open("sqlite", baza)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if n := nizovaIzvora(t, db, "letva-dhmz"); n != 0 {
+		t.Errorf("izvorni niz je ostao u arhivi (%d)", n)
+	}
+	if v := vrijednostiNiza(t, db, "letva-dhmz-kvar"); !slices.Equal(v, []float64{41, 42, 43}) {
+		t.Errorf("u -kvar je %v, želim [41 42 43]", v)
+	}
+	if v := vrijednostiNiza(t, db, "cop"); !slices.Equal(v, []float64{60, 61}) {
+		t.Errorf("cop je %v, želim [60 61]", v)
+	}
+	if n := telemetrijaUSpoju(t, db); n != 0 {
+		t.Errorf("u spoju je %d vrijednosti odvojene telemetrije", n)
+	}
+}
+
+// Zatečena arhiva: prva gradnja bez popisa upiše telemetriju i u spoj, a
+// druga, s popisom, izvorni niz makne i spoj složi bez njega. Paket nakon
+// toga nije gubitak za računalo koje još ima staru arhivu, pa ga razmjena
+// ne odbija.
+func TestPopisOdvajaCijeliZateceniNiz(t *testing.T) {
+	koren := stabloCijelogKvara(t)
+	prije := filepath.Join(t.TempDir(), "prije.db") // primatelj sa starom arhivom
+	baza := filepath.Join(t.TempDir(), "arhiva.db")
+	for _, b := range []string{prije, baza} {
+		if _, err := Izgradi(koren, b, "aljmas", nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	db, err := sql.Open("sqlite", baza)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if n := telemetrijaUSpoju(t, db); n == 0 {
+		t.Fatal("prva gradnja, bez popisa, nije upisala telemetriju u spoj")
 	}
 
-	koren, baza = stabloSKvarom(t, glavaKvarova+"aljmas;letva-dhmz;vodostaj;;;;;\n")
+	popisCijeleGodine(t, koren)
+	var ispis strings.Builder
+	iz, err := Izgradi(koren, baza, "aljmas", &ispis)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []NizUKvaru{{Letva: "aljmas", Izvor: "letva-dhmz", Velicina: "vodostaj", Vrsta: "satni", Zapisa: 3}}; !slices.Equal(iz.CijeliUKvar, want) {
+		t.Errorf("izvještaj: %+v, želim %+v", iz.CijeliUKvar, want)
+	}
+	if !strings.Contains(ispis.String(), "sve odvojeno po popisu kvarova, niz maknut (3 zapisa)") {
+		t.Errorf("ispis gradnje nema redak o maknutom nizu:\n%s", ispis.String())
+	}
+	if iz, err := Izgradi(koren, baza, "aljmas", nil); err != nil || len(iz.CijeliUKvar) != 0 {
+		t.Errorf("treća gradnja ponovno javlja maknut niz: %+v, %v", iz.CijeliUKvar, err)
+	}
+	if n, k, s := nizovaIzvora(t, db, "letva-dhmz"), len(vrijednostiNiza(t, db, "letva-dhmz-kvar")), telemetrijaUSpoju(t, db); n != 0 || k != 3 || s != 0 {
+		t.Errorf("nakon druge gradnje: izvornih nizova %d, u -kvar %d, u spoju %d; želim 0, 3 i 0", n, k, s)
+	}
+	var bezNiza int
+	if err := db.QueryRow(`SELECT count(*) FROM ocitanja WHERE niz NOT IN (SELECT id FROM nizovi)`).Scan(&bezNiza); err != nil {
+		t.Fatal(err)
+	}
+	if bezNiza != 0 {
+		t.Errorf("u arhivi je ostalo %d očitanja maknutog niza", bezNiza)
+	}
+
+	var b bytes.Buffer
+	if _, err := Izvezi(db, "aljmas", 1, "cvor-b", &b); err != nil {
+		t.Fatal(err)
+	}
+	paket, err := Procitaj(bytes.NewReader(b.Bytes()), int64(b.Len()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	stara, err := sql.Open("sqlite", prije)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stara.Close()
+	if g, err := GubitakUArhivi(stara, paket); err != nil || g.Ima() {
+		t.Errorf("paket s nizom u -kvar javlja gubitak %+v %v", g, err)
+	}
+}
+
+// Gradnja mora stati, a ne tiho upisati prazno, kad popis ili datoteka ne
+// valjaju: kad je datoteka niza prazna, kad se popis ne da pročitati (i kad
+// pravilo nema granica), kad se vrijeme ne da pročitati.
+func TestGradnjaStajeNaKrivomPopisuIliDatoteci(t *testing.T) {
+	koren, baza := stabloSKvarom(t, glavaKvarova+"aljmas;letva-dhmz;vodostaj;;;;;\n")
 	if _, err := Izgradi(koren, baza, "aljmas", nil); err == nil {
 		t.Error("nečitljiv popis kvarova prošao je")
 	}
@@ -408,5 +558,82 @@ func TestRucnoOcitanjeUKvaruOstaje(t *testing.T) {
 func TestKvarni(t *testing.T) {
 	if k := Kvarni("hv-uzivo"); k != "hv-uzivo-kvar" || !jeKvar(k) {
 		t.Errorf("Kvarni = %q", k)
+	}
+}
+
+// zatecenaSPopisom je arhiva letve aljmas sagrađena bez popisa kvarova, uz
+// stablo kojemu je popis poslije dodan: iduća gradnja maknula bi izvorni
+// niz telemetrije.
+func zatecenaSPopisom(t *testing.T) (koren, baza string, db *sql.DB) {
+	t.Helper()
+	koren = stabloCijelogKvara(t)
+	baza = filepath.Join(t.TempDir(), "arhiva.db")
+	if _, err := Izgradi(koren, baza, "aljmas", nil); err != nil {
+		t.Fatal(err)
+	}
+	popisCijeleGodine(t, koren)
+	db, err := sql.Open("sqlite", baza)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	return koren, baza, db
+}
+
+// Izvorni niz miče se tek kad su prošli svi nizovi letve. Padne li kasniji
+// niz, izvorni niz ostaje sa svim očitanjima, jer njegovi retci još nisu u
+// nizu -kvar. Prije je nestajao odmah.
+func TestOdvojeniNizOstajeKadKasnijiPadne(t *testing.T) {
+	koren, baza, db := zatecenaSPopisom(t)
+	pokvarena := filepath.Join(koren, "dunav", "aljmas", "aljmas_zz-proba_vodostaj_jutarnji_2025.csv")
+	if err := os.WriteFile(pokvarena, []byte("datum;vodostaj_cm\n2025-03-03;\"70\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Izgradi(koren, baza, "aljmas", nil); err == nil {
+		t.Fatal("gradnja s pokvarenom datotekom prošla je bez greške")
+	}
+	if v := vrijednostiNiza(t, db, "letva-dhmz"); !slices.Equal(v, []float64{41, 42, 43}) {
+		t.Errorf("izvorni niz nakon pada kasnijeg niza: %v, želim [41 42 43]", v)
+	}
+}
+
+// Uz maknut niz javlja se broj zapisa upisanih u niz -kvar, ne broj sirovih
+// redaka: dvije datoteke s istim satom daju jedan zapis.
+func TestCijeliNizUKvarBrojiUpisane(t *testing.T) {
+	koren, baza, db := zatecenaSPopisom(t)
+	dopuna := filepath.Join(koren, "dunav", "aljmas", "aljmas_letva-dhmz_vodostaj_satni_2025-dopuna.csv")
+	if err := os.WriteFile(dopuna, []byte("vrijeme_utc;vodostaj_cm\n2025-03-01 02:00:00;44\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var ispis strings.Builder
+	iz, err := Izgradi(koren, baza, "aljmas", &ispis)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []NizUKvaru{{Letva: "aljmas", Izvor: "letva-dhmz", Velicina: "vodostaj", Vrsta: "satni", Zapisa: 3}}; !slices.Equal(iz.CijeliUKvar, want) {
+		t.Errorf("izvještaj: %+v, želim %+v", iz.CijeliUKvar, want)
+	}
+	if !strings.Contains(ispis.String(), "niz maknut (3 zapisa)") {
+		t.Errorf("ispis gradnje nema redak o maknutom nizu s 3 zapisa:\n%s", ispis.String())
+	}
+	if k := len(vrijednostiNiza(t, db, "letva-dhmz-kvar")); k != 3 {
+		t.Errorf("u -kvar je %d zapisa, želim 3", k)
+	}
+}
+
+// Kad brisanje izvornog niza ne uspije, gradnja to javi, niz ostaje i ne
+// javlja se kao maknut.
+func TestOdvojeniNizKojiSeNeDaMaknuti(t *testing.T) {
+	koren, baza, db := zatecenaSPopisom(t)
+	if _, err := db.Exec(`CREATE TRIGGER ne_brisi BEFORE DELETE ON nizovi WHEN OLD.izvor = 'letva-dhmz'
+		BEGIN SELECT RAISE(ABORT, 'brisanje nije dopušteno'); END`); err != nil {
+		t.Fatal(err)
+	}
+	iz, err := Izgradi(koren, baza, "aljmas", nil)
+	if err == nil || !strings.Contains(err.Error(), "brisanje nije dopušteno") || len(iz.CijeliUKvar) != 0 {
+		t.Errorf("gradnja: %v, izvještaj %+v", err, iz.CijeliUKvar)
+	}
+	if n := nizovaIzvora(t, db, "letva-dhmz"); n != 1 {
+		t.Errorf("izvornih nizova %d, želim 1", n)
 	}
 }

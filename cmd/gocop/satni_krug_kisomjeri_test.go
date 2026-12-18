@@ -8,6 +8,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -21,26 +22,47 @@ import (
 )
 
 // laznaArhiva gradi i izdaje letve kišomjera bez prave arhive: letva
-// neGradi se ne da izgraditi, letva neIzdaje se ne da izdati, a svaka druga
-// izda dva paketa. Dok je zauzeta, nijedna se ne gradi.
+// neGradi se ne da izgraditi (niz iz uKvaru ipak javi, kao gradnja koja padne
+// nakon što ga je maknula), letva trajno ne prolazi zbog datoteke u stablu,
+// letva neIzdaje se ne da izdati, a svaka druga izda dva paketa. Dok je
+// zauzeta, nijedna se ne gradi; zauzetoPuta prvih pokušaja gradnje nađe je
+// zauzetu. Gradnja letve iz uKvaru jednom javi niz premješten u kvarove.
 type laznaArhiva struct {
 	neGradi, neIzdaje string
+	trajno            string
 	zauzeta           bool
-	gradnji           int // pokušaja gradnje
+	zauzetoPuta       int
+	uKvaru            map[string][]arhiva.NizUKvaru
+	gradnji           int      // pokušaja gradnje
+	pokusane          []string // letve redom pokušaja gradnje
 	izgradjene        []string
 	izdane            []string
 }
 
 func (a *laznaArhiva) IzgradiLetvu(letva string, _ io.Writer) (arhiva.Izvjestaj, error) {
 	a.gradnji++
-	if a.zauzeta {
+	a.pokusane = append(a.pokusane, letva)
+	if a.zauzeta || a.zauzetoPuta > 0 {
+		a.zauzetoPuta--
 		return arhiva.Izvjestaj{}, &arhiva.Zauzeto{Sto: "ugradnja paketa", Tko: "kucni-server", PID: 1, Od: time.Now()}
 	}
 	if letva == a.neGradi {
-		return arhiva.Izvjestaj{}, errors.New("u stablu nema datoteka te letve")
+		return a.maknuti(letva), errors.New("u stablu nema datoteka te letve")
+	}
+	if letva == a.trajno {
+		return arhiva.Izvjestaj{}, fmt.Errorf("%s|vituki|protok|satni: %w",
+			letva, &arhiva.GreskaStabla{Err: errors.New("nijedan čitljiv redak")})
 	}
 	a.izgradjene = append(a.izgradjene, letva)
-	return arhiva.Izvjestaj{}, nil
+	return a.maknuti(letva), nil
+}
+
+// maknuti je izvještaj s nizom iz uKvaru; gradnja javlja maknut niz samo
+// dok ga makne.
+func (a *laznaArhiva) maknuti(letva string) arhiva.Izvjestaj {
+	iz := arhiva.Izvjestaj{CijeliUKvar: a.uKvaru[letva]}
+	delete(a.uKvaru, letva)
+	return iz
 }
 
 func (a *laznaArhiva) IzdajArhivu(letva string, _ bool, _ io.Writer) (arhiva.IzvjestajIzdanja, error) {

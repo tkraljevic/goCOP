@@ -184,11 +184,13 @@ func pokreniPrognozu(o ovisnostiPrognoze) *sql.DB {
 			podaci: o.podaci, razmjenaArh: razmjenaArh})
 	}
 	uloge := func() ulogecvora.Uloge { return ulogecvora.Trenutne(peersService) }
+	svjezaArh := novaSvjezaArhiva(database, oborineDB, o.podaci, uloge, arhivaURedu, razmjenaArh)
+	svjezaArh.ulagac.Arhiva = arhivaRO // sliv nove mape i zaštita nizova koje arhiva već drži
 	krug := &satniKrug{
 		uvoznik: javniUvoznik, mreza: peersService, baza: database, prognoze: pb,
 		osvjezivac: osvjezivac, oborine: oborineUvoznik, kisomjeri: kisUvoznik, led: ledUvoznik,
 		posluzitelj: arhivaURedu, razmjenaArh: razmjenaArh, podaci: o.podaci, objavi: objaviIzdanje,
-		svjeza: novaSvjezaArhiva(database, oborineDB, o.podaci, uloge, arhivaURedu, razmjenaArh),
+		svjeza: svjezaArh,
 	}
 	server.SetSvjezaArhiva(stanjeSvjezeZa(database, o.arhivaPut, o.podaci, uloge))
 	javniUvoznik.NakonPreuzimanja = krug.vrti
@@ -224,17 +226,24 @@ func kisaSlivova(osvjezivac *prognoza.Osvjezivac, arhivaRO, pb *sql.DB, peersSer
 		if err != nil {
 			return nil, nil, err
 		}
-		// kartica gleda što je palo, pa ide oborina bez modela snijega
-		ziva := func() (map[string]prognoza.DnevniNiz, error) {
-			return prognoza.OborineOkoSada(ob.BezSnijega(), time.Now().Unix()/3600, 3, 3)
-		}
-		oborine, izdano, err := kisaZaStanje(ctx, pb, ziva, ulogecvora.Izdaje(peersService))
+		oborine, izdano, err := kisaZaStanje(ctx, pb, zivaKisa(ob), ulogecvora.Izdaje(peersService))
 		if err != nil {
 			return nil, nil, err
 		}
 		// Dnevna istog izdanja kao satna; izdanje bez dnevne nema je.
 		dnevne, _ := prognoza.DnevneIzdanja(pb, izdano)
 		return prognoza.StanjeSlivovaSZadrzavanjem(pb, izdano, oborine, pragovi), dnevne, nil
+	}
+}
+
+// zivaKisa je kiša po međuslivovima sada, kakvu izdavač pokazuje u kiši po
+// slivovima. Kartica gleda što je palo, pa ide oborina bez modela snijega:
+// tri dana unatrag za palo u 72 sata, a unaprijed onoliko dana koliko ih
+// model zbraja, kao u kiši uz izdanje. S manje dana izdavač nije imao
+// očekivano za 6 dana, a čvorovi koji kišu čitaju iz izdanja jesu.
+func zivaKisa(ob *prognoza.OborinskiIzvor) func() (map[string]prognoza.DnevniNiz, error) {
+	return func() (map[string]prognoza.DnevniNiz, error) {
+		return prognoza.OborineOkoSada(ob.BezSnijega(), time.Now().Unix()/3600, 3, prognoza.DaniKiseUnaprijed)
 	}
 }
 
