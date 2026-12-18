@@ -6,6 +6,7 @@ import (
 	"math"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sort"
 	"testing"
 
@@ -47,6 +48,34 @@ func TestDnevniPobjedujePostojanost(t *testing.T) {
 		mi, post = math.Sqrt(mi/float64(n)), math.Sqrt(post/float64(n))
 		if mi > post/3 {
 			t.Errorf("%d. dan: promašaj %.1f cm, postojanost %.1f — model ne zna ništa", k, mi, post)
+		}
+	}
+}
+
+// Bez Osijeka Aljmaš, Vukovar i Ilok imaju rezervu s Belišćem na njegovu
+// mjestu; ostali ulazi su kao u glavnom modelu. Rezerva ide i s kišom i bez
+// nje.
+func TestRezervaBelisceUmjestoOsijeka(t *testing.T) {
+	for _, letva := range []string{"aljmas", "vukovar", "ilok"} {
+		c, ima := ciljIzPrograma(letva)
+		if !ima {
+			t.Fatalf("%s nije dnevni cilj", letva)
+		}
+		zeli := slices.Clone(c.Ulazi)
+		zeli[slices.Index(zeli, "osijek")] = "belisce"
+		if !jeRezerva(DnevniCilj{Letva: letva, Ulazi: zeli}) {
+			t.Errorf("%s: nema rezerve %v među %v", letva, zeli, DnevneRezerve[letva])
+		}
+		var sKisom, bezKise int
+		for _, in := range c.Inacice() {
+			if slices.Equal(in.Ulazi, zeli) && in.BezOborine() {
+				bezKise++
+			} else if slices.Equal(in.Ulazi, zeli) {
+				sKisom++
+			}
+		}
+		if sKisom != 1 || bezKise != 1 {
+			t.Errorf("%s: rezerva s Belišćem %d puta s kišom i %d bez nje", letva, sKisom, bezKise)
 		}
 	}
 }
@@ -114,6 +143,34 @@ func nizSRupama(od, do int64, rupe ...[2]int64) Niz {
 		}
 	}
 	return NoviNiz(v)
+}
+
+// Bez Botova četiri dravske letve imaju rezervu s Donjom Dubravom na
+// njegovu mjestu; ostali ulazi su kao u glavnom modelu. Rezerva ide i s
+// kišom i bez nje.
+func TestRezervaDonjaDubravaUmjestoBotova(t *testing.T) {
+	for _, letva := range []string{"terezino-polje", "donji-miholjac", "belisce", "osijek"} {
+		c, ima := ciljIzPrograma(letva)
+		if !ima {
+			t.Fatalf("%s nije dnevni cilj", letva)
+		}
+		zeli := slices.Clone(c.Ulazi)
+		zeli[slices.Index(zeli, "botovo")] = "donja-dubrava"
+		if !jeRezerva(DnevniCilj{Letva: letva, Ulazi: zeli}) {
+			t.Errorf("%s: nema rezerve %v među %v", letva, zeli, DnevneRezerve[letva])
+		}
+		var sKisom, bezKise int
+		for _, in := range c.Inacice() {
+			if slices.Equal(in.Ulazi, zeli) && in.BezOborine() {
+				bezKise++
+			} else if slices.Equal(in.Ulazi, zeli) {
+				sKisom++
+			}
+		}
+		if sKisom != 1 || bezKise != 1 {
+			t.Errorf("%s: rezerva s Donjom Dubravom %d puta s kišom i %d bez nje", letva, sKisom, bezKise)
+		}
+	}
 }
 
 // Dnevni model kojem ulaz nema mjerenja mora reći koja letva i od kada do

@@ -109,6 +109,7 @@ type Server struct {
 	kljucPostave  string                  // ključ za potpis dopuštenja, od Postave; prazan uz uslugu sustava
 	slusa         chan struct{}           // zatvori se kad web prvi put sluša (Slusa)
 	slusaJednom   sync.Once
+	gasenje       gasenjeWeba     // Ugasi: slušalica, tokovi i zahtjevi u tijeku
 	povezivost    povezivostCvora // WEB sync u ovom pokretanju; prazno dok ga main ne da
 	signal        http.Handler    // rukovatelj sastajališta (F2b); nil dok ga nema
 	skenoviDir    string          // mapa sa skenovima prijava iz ranije evidencije
