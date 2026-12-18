@@ -66,8 +66,10 @@ func (r *KvarUredjajaRepository) Oznaci(ctx context.Context, k *models.KvarUredj
 	})
 }
 
-// Zatvori upisuje da je uređaj opet proradio u trenutku kad, kao novu
-// verziju oznake; zatvorena oznaka ostaje zatvorena.
+// Zatvori upisuje da je uređaj opet proradio u trenutku kad. Kraj dobivaju
+// oznaka i sve druge otvorene oznake iste letve, svaka kao nova verzija, u
+// jednoj transakciji: dvije otvorene oznake iste letve nastanu kad je dva
+// računala označe dok nisu povezana. Zatvorena oznaka ostaje zatvorena.
 func (r *KvarUredjajaRepository) Zatvori(ctx context.Context, id, tko, tkoID string, kad time.Time) error {
 	k, err := r.Kvar(ctx, id)
 	if err != nil || k == nil || !k.Aktivan() {
@@ -76,9 +78,29 @@ func (r *KvarUredjajaRepository) Zatvori(ctx context.Context, id, tko, tkoID str
 	if kad.Before(k.Od) {
 		return models.ErrKrajKvara
 	}
-	k.Do = &kad
-	k.Zatvorio, k.ZatvorioID, k.UpdatedAt = tko, tkoID, kad.UTC()
-	return r.uTransakciji(ctx, func(tx *sql.Tx) error { return r.upisi(ctx, tx, k) })
+	return r.uTransakciji(ctx, func(tx *sql.Tx) error { return r.zatvoriOtvorene(ctx, tx, k.Letva, tko, tkoID, kad) })
+}
+
+// zatvoriOtvorene daje kraj kad svim otvorenim oznakama letve; oznaka s
+// drugog računala koja je počela poslije toga završava na svom početku.
+func (r *KvarUredjajaRepository) zatvoriOtvorene(ctx context.Context, tx *sql.Tx, letva, tko, tkoID string, kad time.Time) error {
+	otvorene, err := oznakeIz(ctx, tx, ` WHERE letva = ? AND do_ IS NULL`, letva)
+	if err != nil {
+		return err
+	}
+	for i := range otvorene {
+		o := &otvorene[i]
+		kraj := kad
+		if kraj.Before(o.Od) {
+			kraj = o.Od
+		}
+		o.Do = &kraj
+		o.Zatvorio, o.ZatvorioID, o.UpdatedAt = tko, tkoID, kad.UTC()
+		if err := r.upisi(ctx, tx, o); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // uTransakciji radi posao u jednoj transakciji i potvrđuje je; greška
@@ -104,20 +126,37 @@ func (r *KvarUredjajaRepository) upisi(ctx context.Context, tx *sql.Tx, k *model
 	return err
 }
 
-// Obrisi miče pogrešnu oznaku i ostavlja spomenik u knjizi; oznaka koje
-// nema ne radi ništa
+// Obrisi miče pogrešnu oznaku i ostavlja spomenik u knjizi. Uz otvorenu
+// oznaku miču se i sve druge otvorene oznake iste letve, u istoj
+// transakciji: uređaj nije bio u kvaru. Oznaka koje nema ne radi ništa.
 func (r *KvarUredjajaRepository) Obrisi(ctx context.Context, id string) error {
 	k, err := r.Kvar(ctx, id)
 	if err != nil || k == nil {
 		return err
 	}
 	return r.uTransakciji(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM kvarovi_uredjaja WHERE id = ?`, id); err != nil {
+		pogresne := []models.KvarUredjaja{*k}
+		if k.Aktivan() {
+			if pogresne, err = oznakeIz(ctx, tx, ` WHERE letva = ? AND do_ IS NULL`, k.Letva); err != nil {
+				return err
+			}
+		}
+		return r.obrisiSve(ctx, tx, pogresne)
+	})
+}
+
+// obrisiSve miče oznake s površine i svakoj ostavlja spomenik u knjizi.
+func (r *KvarUredjajaRepository) obrisiSve(ctx context.Context, tx *sql.Tx, oznake []models.KvarUredjaja) error {
+	for i := range oznake {
+		o := &oznake[i]
+		if _, err := tx.ExecContext(ctx, `DELETE FROM kvarovi_uredjaja WHERE id = ?`, o.ID); err != nil {
 			return fmt.Errorf("oznaka kvara: %w", err)
 		}
-		_, err := r.rec.Archive(ctx, tx, EntityKvaroviUredjaja, id, k)
-		return err
-	})
+		if _, err := r.rec.Archive(ctx, tx, EntityKvaroviUredjaja, o.ID, o); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 const kvarUredjajaStupci = `SELECT id, letva, od, do_, razlog, oznacio, oznacio_id, zatvorio, zatvorio_id,
@@ -148,7 +187,17 @@ func (r *KvarUredjajaRepository) Kvar(ctx context.Context, id string) (*models.K
 
 // ZaLetvu su oznake kvara letve, najnovija prva
 func (r *KvarUredjajaRepository) ZaLetvu(ctx context.Context, letva string) ([]models.KvarUredjaja, error) {
-	rows, err := r.db.QueryContext(ctx, kvarUredjajaStupci+` WHERE letva = ? ORDER BY od DESC`, letva)
+	return oznakeIz(ctx, r.db, ` WHERE letva = ? ORDER BY od DESC`, letva)
+}
+
+// upitnik je baza ili transakcija.
+type upitnik interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+}
+
+// oznakeIz su oznake kvara koje odgovaraju uvjetu upita.
+func oznakeIz(ctx context.Context, q upitnik, uvjet string, args ...any) ([]models.KvarUredjaja, error) {
+	rows, err := q.QueryContext(ctx, kvarUredjajaStupci+uvjet, args...)
 	if err != nil {
 		return nil, fmt.Errorf("oznake kvara: %w", err)
 	}

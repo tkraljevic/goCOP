@@ -197,7 +197,8 @@ func TestGetStation(t *testing.T) {
 
 // Kvar mjernog uređaja kao okvir na stranici letve: provjera može izostati
 // (čvor bez provjere, letva bez šifre, izuzeta letva, greška), kvara može
-// nema, ili traje.
+// nema, ili traje. Kvar koji je označio operater vidi se i na izuzetoj
+// letvi.
 func TestKvarLetve(t *testing.T) {
 	ctx := context.Background()
 	od := time.Date(2026, 3, 9, 6, 0, 0, 0, time.UTC)
@@ -219,6 +220,11 @@ func TestKvarLetve(t *testing.T) {
 	}
 	if k := (IzvoriOcitanja{}).kvarLetve(ctx, "p-brdo"); k.Checked || k.WhyNotChecked == "" {
 		t.Errorf("bez provjere %+v", k)
+	}
+	oznacen := &plato.Kvar{Vrsta: plato.Zaglavljen, Od: od, Do: od.Add(3 * time.Hour), Traje: true, Oznaka: &plato.Oznaka{ID: "o1", Od: od}}
+	izOznake := IzvoriOcitanja{Kvarovi: lazniKvarovi{kvar: map[string]*plato.Kvar{"p-akumulacija": oznacen}, izuzeta: map[string]bool{"p-akumulacija": true}}}
+	if k := izOznake.kvarLetve(ctx, "p-akumulacija"); !k.Checked || !k.Active || !k.ForecastSkips || !k.oznacen || !strings.Contains(k.Text, "(označio operater)") {
+		t.Errorf("izuzeta letva s oznakom %+v", k)
 	}
 	// susjedna letva potvrđuje kvar: prognoza preskače sate kvara, a
 	// rečenica susjeda zove imenom

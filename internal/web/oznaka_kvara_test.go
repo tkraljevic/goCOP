@@ -88,7 +88,7 @@ func TestOkvirOznakeKvara(t *testing.T) {
 	stranica := kaoKorisnik(p.mux, http.MethodGet, "/readings/station/"+p.donji.ID.String(), nil, true).Body.String()
 	for _, dio := range []string{"data-oznaka-kvara", "Mjerni uređaj je u kvaru od 15. 12. u 15 h.", "Označio Ana Anić.",
 		"Prognoza ne uzima njegova očitanja.", "Razlog: ne javlja se", "Uređaj se opet mijenja. Ako radi, makni oznaku.",
-		"/kvar-uredjaja/o1/zatvori", "Uređaj opet radi", "/kvar-uredjaja/o1/obrisi", "Obriši oznaku"} {
+		"/kvar-uredjaja/o1/zatvori", "Uređaj opet radi", "/kvar-uredjaja/o1/obrisi", "Oznaka je pogrešna", "Uređaj nije bio u kvaru? Oznaka se briše"} {
 		if !strings.Contains(stranica, dio) {
 			t.Errorf("stranica nema %q", dio)
 		}
@@ -97,8 +97,44 @@ func TestOkvirOznakeKvara(t *testing.T) {
 		t.Error("uz oznaku i okvir automatskog kvara ili obrazac")
 	}
 	bezPrava := kaoKorisnik(p.mux, http.MethodGet, "/readings/station/"+p.donji.ID.String(), nil, false).Body.String()
-	if !strings.Contains(bezPrava, "data-oznaka-kvara") || strings.Contains(bezPrava, "Uređaj opet radi") {
-		t.Error("bez prava: okvir ili gumbi krivo")
+	if !strings.Contains(bezPrava, "data-oznaka-kvara") || strings.Contains(bezPrava, "Uređaj opet radi") || strings.Contains(bezPrava, "data-oznaka-mijenja") {
+		t.Error("bez prava: okvir, gumbi ili uputa krivo")
+	}
+}
+
+// Popis oznaka na stranici letve pokazuje i zatvorene: od, do, tko je
+// označio i tko zatvorio, uz gumb „Oznaka je pogrešna” samo s pravom.
+func TestPopisOznakaKvara(t *testing.T) {
+	p, uPrognozi, repo := postavaOznake(t, &kvaroviSPamcenjem{})
+	ctx := context.Background()
+	od := time.Date(2026, 12, 15, 14, 0, 0, 0, time.UTC)
+	k := models.KvarUredjaja{Letva: uPrognozi.Code, Od: od, Oznacio: "Ana Anić", Razlog: "ne javlja se"}
+	if err := repo.Oznaci(ctx, &k, od.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.Zatvori(ctx, k.ID, "Ivo Ivić", "iivic", od.Add(5*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	put := "/readings/station/" + uPrognozi.ID.String()
+	stranica := kaoKorisnik(p.mux, http.MethodGet, put, nil, true).Body.String()
+	for _, dio := range []string{"data-oznake-kvara", "Oznake kvara uređaja (1)", "Od 15. 12. u 15 h do 15. 12. u 20 h.",
+		"Označio Ana Anić.", "Zatvorio Ivo Ivić.", "/kvar-uredjaja/" + k.ID + "/obrisi"} {
+		if !strings.Contains(stranica, dio) {
+			t.Errorf("popis nema %q", dio)
+		}
+	}
+	if bezPrava := kaoKorisnik(p.mux, http.MethodGet, put, nil, false).Body.String(); !strings.Contains(bezPrava, "data-oznake-kvara") ||
+		strings.Contains(bezPrava, "Oznaka je pogrešna") {
+		t.Error("bez prava: popis ili gumb krivo")
+	}
+	if _, err := p.baza.Exec(`DROP TABLE kvarovi_uredjaja`); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(kaoKorisnik(p.mux, http.MethodGet, put, nil, true).Body.String(), "data-oznake-kvara") {
+		t.Error("popis iz baze bez oznaka")
+	}
+	if (&ReadingsHandler{}).popisOznaka(ctx, uPrognozi) != nil {
+		t.Error("popis bez repozitorija")
 	}
 }
 

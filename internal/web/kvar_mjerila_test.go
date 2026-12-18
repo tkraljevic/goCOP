@@ -276,6 +276,21 @@ func TestIzuzetaLetvaBezUpozorenja(t *testing.T) {
 	}
 }
 
+// Na izuzetoj letvi popis pokazuje kvar koji je označio operater, bez
+// „vjerojatno” i bez čestih skokova.
+func TestIzuzetaLetvaSRucnomOznakom(t *testing.T) {
+	od := time.Date(2026, 10, 25, 7, 0, 0, 0, models.Zagreb)
+	oznacen := &plato.Kvar{Vrsta: plato.Zaglavljen, Od: od, Do: od.Add(30 * time.Hour), Traje: true, Oznaka: &plato.Oznaka{ID: "o1", Od: od}}
+	kv := kvaroviZadani{stanje: map[string]*plato.Kvar{"donji-brod": oznacen}, sifre: map[string]string{}, izuzete: map[string]bool{"donji-brod": true}}
+	mux, donji, _, repo := stranicaKvara(t, kv)
+	kv.sifre[donji.ID.String()] = "donji-brod"
+	skokoviLetve(t, repo, donji, 4)
+	popis := zoviKao(t, mux, "/readings")
+	if !strings.Contains(popis, "data-znak-kvara") || !strings.Contains(popis, "Mjerni uređaj je u kvaru.") || strings.Contains(popis, "data-znak-skokova") {
+		t.Error("izuzeta letva s oznakom: znak krivo")
+	}
+}
+
 // Kad skokova ima više nego stane u popis, okvir piše sve, a nabraja zadnje.
 func TestCestiSkokoviSkraceniPopis(t *testing.T) {
 	kv := kvaroviZadani{sifre: map[string]string{}}

@@ -516,9 +516,11 @@ func automatskeLetve(ctx context.Context, baza *sql.DB) ([]string, error) {
 	return out, rows.Err()
 }
 
-// kvarKojiTraje je zadnji kvar, kad traje.
+// kvarKojiTraje je prvi kvar koji traje. Automatski kvar koji traje je
+// zadnji, a dvije otvorene ručne oznake iste letve (s dva računala) traju
+// obje, pa se pokaže ona od koje prognoza ne uzima očitanja.
 func kvarKojiTraje(kvarovi []Kvar) *Kvar {
-	for i := len(kvarovi) - 1; i >= 0; i-- {
+	for i := range kvarovi {
 		if kvarovi[i].Traje {
 			return &kvarovi[i]
 		}

@@ -368,6 +368,8 @@ type ReadingHistoryData struct {
 	OznakaKvara      *OznakaKvara
 	ObrazacKvara     *ObrazacKvara
 	SmijeMaknutiKvar bool
+	// OznakeKvara su zadnje ručne oznake letve, i zatvorene.
+	OznakeKvara []RedakOznake
 	// Ispravak je okvir o ispravku telemetrije po ručnom očitanju
 	Ispravak     *IspravakLetve
 	CestiSkokovi *CestiSkokovi

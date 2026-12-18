@@ -4,7 +4,8 @@ import "slices"
 
 // LetvaUlaziUPrognozu javlja čita li prognoza očitanja letve: račun ili ulaz
 // satnog lanca s rezervama, cilj ili ulaz dnevnog modela s rezervama,
-// rekonstrukcija iz susjeda, zamjena ulaza i druga obala. Samo na takvoj
+// rekonstrukcija iz susjeda, zamjena ulaza, druga obala, prenesena prognoza
+// i model ispuštanja elektrana. Samo na takvoj
 // letvi operater označava kvar mjernog uređaja (Odluke (18. 12. 2026.)).
 func LetvaUlaziUPrognozu(letva string) bool { return letvePrognoze()[letva] }
 
@@ -13,7 +14,7 @@ func LetvaUlaziUPrognozu(letva string) bool { return letvePrognoze()[letva] }
 // pitanju.
 func letvePrognoze() map[string]bool {
 	out := map[string]bool{}
-	for _, l := range slices.Concat(letveLanca(), letveDnevnog(), letveZamjena(), letveZamjenaUlaza()) {
+	for _, l := range slices.Concat(letveLanca(), letveDnevnog(), letveZamjena(), letveZamjenaUlaza(), letvePrenesenih(), letveOperatera()) {
 		out[sifraLetve(l)] = true
 	}
 	return out
@@ -69,6 +70,26 @@ func letveZamjena() []string {
 	}
 	for _, par := range ParoviObala {
 		out = append(out, par[0], par[1])
+	}
+	return out
+}
+
+// letvePrenesenih su letve s prenesenom prognozom i letve s kojih se
+// prenosi.
+func letvePrenesenih() []string {
+	var out []string
+	for _, p := range PreneseneLetve {
+		out = append(append(out, p.Letva), p.Izvori...)
+	}
+	return out
+}
+
+// letveOperatera su elektrane s modelom ispuštanja, njihove uzvodne
+// elektrane i letve razine akumulacije.
+func letveOperatera() []string {
+	var out []string
+	for _, o := range Operateri {
+		out = append(append(out, o.Letva, o.Razina), o.Ulazi...)
 	}
 	return out
 }

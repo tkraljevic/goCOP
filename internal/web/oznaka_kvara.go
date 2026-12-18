@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"errors"
 	"log"
 	"net/http"
@@ -16,9 +17,10 @@ import (
 // Ručna oznaka kvara mjernog uređaja na stranici letve (Odluke (18. 12.
 // 2026.)): gumb „Označi kvar uređaja”, okvir „Mjerni uređaj je u kvaru od …
 // Označio … Prognoza ne uzima njegova očitanja.” s gumbima „Uređaj opet
-// radi” i „Obriši oznaku” (pogrešno označeno). Stavlja, zatvara i briše tko
-// smije uređivati letvu ili ručno pokrenuti prognozu, a gumb je samo na
-// letvama koje prognoza čita (prognoza.LetvaUlaziUPrognozu).
+// radi” i „Oznaka je pogrešna” (briše oznaku). Ispod je popis zadnjih oznaka
+// letve, i zatvorenih, svaka s gumbom „Oznaka je pogrešna”. Stavlja, zatvara
+// i briše tko smije uređivati letvu ili ručno pokrenuti prognozu, a gumb je
+// samo na letvama koje prognoza čita (prognoza.LetvaUlaziUPrognozu).
 
 // OznakaKvara je okvir ručne oznake kvara na stranici letve.
 type OznakaKvara struct {
@@ -33,16 +35,36 @@ type OznakaKvara struct {
 // „Od kada” (datetime-local, po našem vremenu).
 type ObrazacKvara struct{ Od string }
 
+// RedakOznake je jedna ručna oznaka kvara u popisu na stranici letve; Do je
+// prazno dok oznaka traje.
+type RedakOznake struct {
+	ID, Od, Do        string
+	Oznacio, Zatvorio string
+	Razlog            string
+}
+
+// NajviseOznaka: popis oznaka na stranici letve pokazuje najviše toliko
+// zadnjih.
+const NajviseOznaka = 10
+
 // SetOznakeKvara daje rukovatelju ručne oznake kvara i pravo da ih se
 // stavlja; bez njih stranica letve gumba nema.
 func (h *ReadingsHandler) SetOznakeKvara(repo func() *repository.KvarUredjajaRepository, smije func(*models.UserPermissions, string) bool) {
 	h.oznakeKvara, h.smijeOznacitiKvar = repo, smije
 }
 
+// repoOznaka je repozitorij ručnih oznaka kvara; nil bez baze.
+func (h *ReadingsHandler) repoOznaka() *repository.KvarUredjajaRepository {
+	if h.oznakeKvara == nil {
+		return nil
+	}
+	return h.oznakeKvara()
+}
+
 // pravoNaOznaku javlja smije li osoba stavljati, zatvarati i brisati oznaku
 // kvara uređaja letve; bez baze oznaka nema.
 func (h *ReadingsHandler) pravoNaOznaku(perms *models.UserPermissions, st *models.Station) bool {
-	return st != nil && h.oznakeKvara != nil && h.oznakeKvara() != nil && h.smijeOznacitiKvar != nil && h.smijeOznacitiKvar(perms, st.Code)
+	return st != nil && h.repoOznaka() != nil && h.smijeOznacitiKvar != nil && h.smijeOznacitiKvar(perms, st.Code)
 }
 
 // smijeOznaciti javlja smije li osoba označiti kvar: uz pravo, samo na letvi
@@ -52,17 +74,42 @@ func (h *ReadingsHandler) smijeOznaciti(perms *models.UserPermissions, st *model
 }
 
 // oznakaNaStranici puni okvir ručne oznake, ili obrazac kad uređaj nije
-// označen; k je kvar koji traje na letvi (nil kad ga nema).
-func (h *ReadingsHandler) oznakaNaStranici(data *ReadingHistoryData, st *models.Station, k *plato.Kvar, sada time.Time) {
+// označen, i popis zadnjih oznaka letve; k je kvar koji traje na letvi (nil
+// kad ga nema).
+func (h *ReadingsHandler) oznakaNaStranici(ctx context.Context, data *ReadingHistoryData, st *models.Station, k *plato.Kvar, sada time.Time) {
+	data.SmijeMaknutiKvar = h.pravoNaOznaku(data.Permissions, st)
+	data.OznakeKvara = h.popisOznaka(ctx, st)
 	if k != nil && k.Oznaka != nil {
 		o := k.Oznaka
 		data.OznakaKvara = &OznakaKvara{ID: o.ID, Od: satOznake(o.Od), Oznacio: o.Oznacio, Razlog: o.Razlog, Mijenja: o.Mijenja}
-		data.SmijeMaknutiKvar = h.pravoNaOznaku(data.Permissions, st)
 		return
 	}
 	if h.smijeOznaciti(data.Permissions, st) {
 		data.ObrazacKvara = &ObrazacKvara{Od: prijedlogPocetka(k, data.Latest, sada)}
 	}
+}
+
+// popisOznaka su zadnje ručne oznake kvara letve, najnovija prva; prazno
+// bez baze ili kad se ne daju pročitati.
+func (h *ReadingsHandler) popisOznaka(ctx context.Context, st *models.Station) []RedakOznake {
+	repo := h.repoOznaka()
+	if repo == nil {
+		return nil
+	}
+	oznake, err := repo.ZaLetvu(ctx, st.Code)
+	if err != nil {
+		log.Printf("oznake kvara letve %s: %v", st.Code, err)
+		return nil
+	}
+	out := make([]RedakOznake, 0, min(len(oznake), NajviseOznaka))
+	for _, o := range oznake[:min(len(oznake), NajviseOznaka)] {
+		r := RedakOznake{ID: o.ID, Od: satOznake(o.Od), Oznacio: o.Oznacio, Zatvorio: o.Zatvorio, Razlog: o.Razlog}
+		if o.Do != nil {
+			r.Do = satOznake(*o.Do)
+		}
+		out = append(out, r)
+	}
+	return out
 }
 
 // prijedlogPocetka je početak kvara koji obrazac nudi: početak prepoznatog
@@ -122,7 +169,7 @@ func (h *ReadingsHandler) OznaciKvarUredjaja(w http.ResponseWriter, r *http.Requ
 	if u, _ := h.base(r); u != nil {
 		k.Oznacio, k.OznacioID = u.FullName, u.ID.String()
 	}
-	if err := h.oznakeKvara().Oznaci(r.Context(), &k, time.Now()); err != nil {
+	if err := h.repoOznaka().Oznaci(r.Context(), &k, time.Now()); err != nil {
 		redirectWith(w, r, back, "error", "Kvar nije označen: "+porukaOznakeKvara(err))
 		return
 	}
@@ -141,7 +188,7 @@ func (h *ReadingsHandler) ZatvoriKvarUredjaja(w http.ResponseWriter, r *http.Req
 	if u, _ := h.base(r); u != nil {
 		ime, id = u.FullName, u.ID.String()
 	}
-	if err := h.oznakeKvara().Zatvori(r.Context(), r.PathValue("kvar"), ime, id, time.Now()); err != nil {
+	if err := h.repoOznaka().Zatvori(r.Context(), r.PathValue("kvar"), ime, id, time.Now()); err != nil {
 		redirectWith(w, r, back, "error", "Oznaka nije zatvorena: "+porukaOznakeKvara(err))
 		return
 	}
@@ -149,19 +196,19 @@ func (h *ReadingsHandler) ZatvoriKvarUredjaja(w http.ResponseWriter, r *http.Req
 	redirectWith(w, r, back, "success", "Oznaka kvara je zatvorena. Prognoza opet uzima očitanja uređaja od sada.")
 }
 
-// ObrisiKvarUredjaja briše pogrešnu oznaku; prognoza opet uzima i očitanja
-// iz vremena oznake.
+// ObrisiKvarUredjaja briše pogrešnu oznaku, a uz otvorenu i sve druge
+// otvorene oznake letve; prognoza opet uzima i očitanja iz vremena oznake.
 func (h *ReadingsHandler) ObrisiKvarUredjaja(w http.ResponseWriter, r *http.Request) {
 	st, back, ok := h.oznakaLetve(w, r)
 	if !ok {
 		return
 	}
-	if err := h.oznakeKvara().Obrisi(r.Context(), r.PathValue("kvar")); err != nil {
+	if err := h.repoOznaka().Obrisi(r.Context(), r.PathValue("kvar")); err != nil {
 		redirectWith(w, r, back, "error", "Oznaka nije obrisana: "+porukaOznakeKvara(err))
 		return
 	}
 	h.zaboraviStanje(st.Code)
-	redirectWith(w, r, back, "success", "Oznaka kvara je obrisana kao pogrešna. Prognoza opet uzima sva očitanja uređaja.")
+	redirectWith(w, r, back, "success", "Oznaka kvara je obrisana kao pogrešna. Prognoza opet uzima očitanja uređaja iz vremena oznake.")
 }
 
 // oznakaLetve provjerava da oznaka iz adrese postoji i pripada letvi iz
@@ -171,7 +218,7 @@ func (h *ReadingsHandler) oznakaLetve(w http.ResponseWriter, r *http.Request) (*
 	if !ok {
 		return nil, "", false
 	}
-	k, err := h.oznakeKvara().Kvar(r.Context(), r.PathValue("kvar"))
+	k, err := h.repoOznaka().Kvar(r.Context(), r.PathValue("kvar"))
 	if err != nil || k == nil || k.Letva != st.Code {
 		redirectWith(w, r, back, "error", "Oznaka kvara nije pronađena; možda ju je netko u međuvremenu obrisao.")
 		return nil, "", false

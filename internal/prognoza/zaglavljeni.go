@@ -198,10 +198,15 @@ func automatskiSati(sati map[int64]sirovoOcitanje) ([]int64, []plato.Tocka) {
 	return redom, tocke
 }
 
-// izbaciSate briše automatske sate unutar kvara.
+// izbaciSate briše automatske sate s vodostajem unutar kvara, a pod ručnom
+// oznakom sve automatske sate, i one bez vodostaja (elektrana javlja samo
+// protok).
 func izbaciSate(sati map[int64]sirovoOcitanje, redom []int64, k plato.Kvar) {
+	if k.Oznaka != nil {
+		redom = slices.Collect(maps.Keys(sati))
+	}
 	for _, sat := range redom {
-		if k.U(time.Unix(sat*3600, 0)) {
+		if !sati[sat].rucno && k.U(time.Unix(sat*3600, 0)) {
 			delete(sati, sat)
 		}
 	}
@@ -250,10 +255,19 @@ func drziPrije(drzi bool) string {
 	return ""
 }
 
+// dodatakOznake kaže koja očitanja uređaja pod ručnom oznakom prognoza ne
+// uzima: dok oznaka traje sva, a za zatvorenu samo ona iz vremena kvara.
+func dodatakOznake(k KvarMjerila) string {
+	if !k.Oznaka.Otvorena() {
+		return ", prognoza ne uzima njegova očitanja iz tog vremena"
+	}
+	return ", prognoza ne uzima njegova očitanja" + drziPrije(k.Drzi)
+}
+
 func opisKvara(k KvarMjerila) string {
 	o := plato.Opis(k.Kvar, func(s string) string { return s })
 	if k.Oznaka != nil {
-		return o + ", prognoza ne uzima njegova očitanja" + drziPrije(k.Drzi)
+		return o + dodatakOznake(k)
 	}
 	switch {
 	case k.Izbacen():

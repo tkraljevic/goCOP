@@ -22,8 +22,9 @@ func oznaci(t *testing.T, baza *sql.DB, id, sifra string, od, do time.Time) {
 }
 
 // Otvorena oznaka pokrije sve do zadnje točke, s vrijednošću prije oznake;
-// automatski kvar pod njom otpada, a onaj koji je počeo prije nje ostaje.
-// Zatvorena izvan prozora ne ulazi, a ona u prozoru ulazi i ne traje.
+// automatski kvar pod njom otpada, a od onog koji je počeo prije nje ostaje
+// dio prije nje. Zatvorena izvan prozora ne ulazi, a ona u prozoru ulazi i
+// ne traje.
 func TestSOznakama(t *testing.T) {
 	tocke := niz(0, spoji([]float64{100, 101}, isto(150, 10))...)
 	auto := []Kvar{{Vrsta: Zaglavljen, Od: sat(4), Do: sat(8)}, {Vrsta: Zaglavljen, Od: sat(0), Do: sat(3)}}
@@ -37,7 +38,7 @@ func TestSOznakama(t *testing.T) {
 		{ID: "d", Od: sat(40), Do: sat(41)},
 	}
 	k := sOznakama(auto, oznake, tocke, sat(20))
-	if len(k) != 3 || k[0].Oznaka != nil || k[1].Oznaka == nil || k[1].Oznaka.ID != "b" || k[2].Oznaka == nil {
+	if len(k) != 3 || k[0].Oznaka != nil || !k[0].Do.Equal(sat(0)) || k[1].Oznaka == nil || k[1].Oznaka.ID != "b" || k[2].Oznaka == nil {
 		t.Fatalf("s oznakama %+v", k)
 	}
 	if k[1].Traje || !k[1].Do.Equal(sat(2)) {
@@ -55,10 +56,29 @@ func TestSOznakama(t *testing.T) {
 	if len(k) != 1 || !k[0].Od.Equal(sat(30)) || !k[0].Do.Equal(sat(30)) || !k[0].Traje || !k[0].ImaPrije || k[0].Prije != 150 {
 		t.Errorf("bez očitanja pod oznakom %+v", k)
 	}
-	// bez točaka oznaka traje do kraj
-	k = sOznakama(nil, []Oznaka{{Od: sat(3)}, {Od: sat(1), Do: sat(2)}}, nil, sat(9))
-	if len(k) != 1 || !k[0].Do.Equal(sat(9)) || k[0].ImaPrije {
+	// bez točaka (elektrana javlja samo protok) otvorena oznaka traje do
+	// kraj, a zatvorena ulazi kad je bila u zadnjih NajdaljeUnatrag
+	k = sOznakama(nil, []Oznaka{{Od: sat(3)}, {Od: sat(1), Do: sat(2)}, {Od: sat(-2000), Do: sat(-1990)}}, nil, sat(9))
+	if len(k) != 2 || !k[0].Do.Equal(sat(2)) || k[0].Traje || !k[1].Do.Equal(sat(9)) || k[1].ImaPrije {
 		t.Errorf("bez točaka %+v", k)
+	}
+}
+
+// Od automatskog kvara ostaje dio prije oznake, koji ne traje, i dio
+// poslije zatvorene oznake od prvog punog sata, koji traje kao i prije.
+func TestIzvanOznaka(t *testing.T) {
+	auto := Kvar{Vrsta: Zaglavljen, Od: sat(10), Do: sat(20), Traje: true, BaremOd: true}
+	zatvorena := Kvar{Od: sat(10), Do: sat(15).Add(37 * time.Minute)}
+	if d := izvanOznaka(auto, []Kvar{zatvorena}); len(d) != 1 || !d[0].Od.Equal(sat(16)) || !d[0].Do.Equal(sat(20)) || !d[0].Traje || d[0].BaremOd {
+		t.Errorf("poslije zatvorene %+v", d)
+	}
+	otvorena := Kvar{Od: sat(12), Do: sat(20), Traje: true}
+	if d := izvanOznaka(auto, []Kvar{otvorena}); len(d) != 1 || !d[0].Od.Equal(sat(10)) || !d[0].Do.Equal(sat(11)) || d[0].Traje {
+		t.Errorf("prije otvorene %+v", d)
+	}
+	usred := Kvar{Od: sat(12), Do: sat(14)}
+	if d := izvanOznaka(auto, []Kvar{usred, {Od: sat(30), Do: sat(31)}}); len(d) != 2 || !d[0].Do.Equal(sat(11)) || !d[1].Od.Equal(sat(15)) {
+		t.Errorf("oznaka usred kvara %+v", d)
 	}
 }
 
@@ -74,12 +94,25 @@ func TestOpetSeMijenja(t *testing.T) {
 		{"stoji", isto(150, 12), 2, false},
 		{"šum", spoji(isto(150, 8), []float64{151, 150, 151, 150}), 0, false},
 		{"opet radi", spoji(isto(150, 8), []float64{152, 155, 158}), 2, true},
+		{"šum s tri vrijednosti", spoji(isto(150, 8), []float64{149, 150, 151}), 2, false},
 		{"mijenjao se prije", spoji([]float64{100, 120, 140}, isto(150, 9)), 3, false},
 		{"dugo stoji pa krene", spoji(isto(150, 20), []float64{160, 170}), 0, true},
 	} {
 		if got := opetSeMijenja(niz(0, s.cm...), sat(s.od)); got != s.mijn {
 			t.Errorf("%s: %v", s.ime, got)
 		}
+	}
+}
+
+// Promjena uređaja gleda se otkad je oznaka stavljena: uređaj koji se
+// mijenjao prije stavljanja, a sad stoji, ne javlja da se opet mijenja.
+func TestMijenjaOtkadJeStavljena(t *testing.T) {
+	tocke := niz(0, 150, 152, 154, 156, 158, 158, 158)
+	if k := kvarIzOznake(Oznaka{Od: sat(0)}, tocke, sat(6)); !k.Oznaka.Mijenja {
+		t.Error("bez vremena stavljanja broji se od početka")
+	}
+	if k := kvarIzOznake(Oznaka{Od: sat(0), Stavljeno: sat(4).Add(20 * time.Minute)}, tocke, sat(6)); k.Oznaka.Mijenja {
+		t.Error("promjena prije stavljanja oznake")
 	}
 }
 

@@ -37,7 +37,10 @@ Zadano gleda zadnjih 30 dana; `days` može biti od 1 do 90.
   stranici letve. `fault.active` false ne znači da uređaj radi: uređaj
   koji ne šalje ništa nema zaglavljenu vrijednost. Je li uređaj prestao
   slati, kaže `device_state`. Kad `checked` nije true, ne tvrdi da
-  zaglavljene vrijednosti nema.
+  zaglavljene vrijednosti nema. Kad rečenica završava s „(označio
+  operater)”, kvar je označio čovjek, a ne program: uređaj je u kvaru,
+  ne „vjerojatno”, i prognoza ne uzima njegova očitanja dok oznaka
+  traje. Takva oznaka vrijedi i na letvi izuzetoj iz provjere.
 - `gaps`: rupe u preuzimanju dulje od dva sata, najnovije prve. `ongoing`
   znači da uređaj i sada šuti. `ended_with` kaže je li nakon rupe došao
   novi ispravak ili kvar mjernog uređaja.

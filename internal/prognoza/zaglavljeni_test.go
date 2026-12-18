@@ -2,6 +2,7 @@ package prognoza
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"slices"
 	"strings"
@@ -217,11 +218,35 @@ func TestOznakaKvaraIzbacujeSate(t *testing.T) {
 		t.Errorf("sati pod oznakom ostali u računu: %d", len(sati))
 	}
 	kv := kvaroviIzdanja(ctx)
-	if len(kv) != 1 || !kv[0].Izbacen() || !strings.HasSuffix(opisKvara(kv[0]), "(označio operater), prognoza ne uzima njegova očitanja") {
+	if len(kv) != 1 || !kv[0].Izbacen() || !strings.HasSuffix(opisKvara(kv[0]), "(označio operater), prognoza ne uzima njegova očitanja iz tog vremena") {
 		t.Errorf("kvar %+v: %s", kv, opisKvara(kv[0]))
+	}
+	kv[0].Oznaka.Do = time.Time{} // oznaka traje
+	if !strings.HasSuffix(opisKvara(kv[0]), "(označio operater), prognoza ne uzima njegova očitanja") {
+		t.Errorf("oznaka koja traje: %s", opisKvara(kv[0]))
 	}
 	kv[0].Drzi = true
 	if !strings.HasSuffix(opisKvara(kv[0]), "(označio operater), prognoza ne uzima njegova očitanja, nego drži zadnju vrijednost prije kvara") {
 		t.Errorf("vrh lanca: %s", opisKvara(kv[0]))
+	}
+}
+
+// Pod ručnom oznakom prognoza ne uzima ni sate bez vodostaja (elektrana
+// javlja samo protok); ručno upisano ostaje. Automatski kvar bez oznake
+// sate bez vodostaja ne dira.
+func TestOznakaIzbacujeSateProtoka(t *testing.T) {
+	sati := map[int64]sirovoOcitanje{}
+	for h := int64(0); h < 10; h++ {
+		sati[satOd(satDB(int(h)))] = sirovoOcitanje{q: sql.NullFloat64{Float64: 100, Valid: true}}
+	}
+	sati[satOd(satDB(5))] = sirovoOcitanje{q: sql.NullFloat64{Float64: 100, Valid: true}, rucno: true}
+	redom, _ := automatskiSati(sati)
+	izbaciSate(sati, redom, plato.Kvar{Od: satDB(3), Do: satDB(6)})
+	if len(sati) != 10 {
+		t.Fatalf("automatski kvar izbacio sate protoka: %d", len(sati))
+	}
+	izbaciSate(sati, redom, plato.Kvar{Od: satDB(3), Do: satDB(6), Oznaka: &plato.Oznaka{Od: satDB(3)}})
+	if _, ima := sati[satOd(satDB(4))]; ima || !sati[satOd(satDB(5))].rucno || len(sati) != 7 {
+		t.Errorf("pod oznakom ostalo %d sati", len(sati))
 	}
 }

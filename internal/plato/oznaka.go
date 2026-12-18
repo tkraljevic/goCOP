@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"math"
 	"slices"
 	"time"
 )
@@ -12,8 +13,7 @@ import (
 // mjerni uređaj letve u kvaru (models.KvarUredjaja, tablica
 // kvarovi_uredjaja u bazi čvora). Sati pod oznakom su kvar koji prognoza ne
 // uzima, i kad ga susjedna letva ne potvrđuje i kad bi bio dno mjerila.
-// Automatski prepoznat kvar koji leži cijeli pod oznakom otpada, a onaj koji
-// je počeo prije nje ostaje.
+// Od automatski prepoznatog kvara ostaje samo dio izvan oznaka.
 
 // Oznaka je ručna oznaka kvara mjernog uređaja.
 type Oznaka struct {
@@ -22,27 +22,38 @@ type Oznaka struct {
 	Do      time.Time // nula dok je uređaj u kvaru
 	Razlog  string
 	Oznacio string
-	// Mijenja: uređaj je u kvaru, a pod oznakom se opet mijenja
-	// (opetSeMijenja), pa ga možda treba odznačiti.
+	// Stavljeno je kad je operater oznaku stavio; početak (Od) smije biti i
+	// prije toga.
+	Stavljeno time.Time
+	// Mijenja: uređaj je u kvaru, a otkad je oznaka stavljena opet se
+	// mijenja (opetSeMijenja), pa ga možda treba odznačiti.
 	Mijenja bool
 }
 
 // Otvorena javlja je li uređaj još u kvaru.
 func (o Oznaka) Otvorena() bool { return o.Do.IsZero() }
 
+// uProzoru javlja seže li oznaka u vrijeme od pocetak do kraj; otvorena
+// seže uvijek.
+func (o Oznaka) uProzoru(pocetak, kraj time.Time) bool {
+	return o.Otvorena() || !o.Od.After(kraj) && !o.Do.Before(pocetak)
+}
+
 const (
 	// ZadnjihPodOznakom: promjenu uređaja pod oznakom gleda se u toliko
 	// zadnjih satnih očitanja.
 	ZadnjihPodOznakom = 6
 	// RazlicitihPodOznakom: uređaj se opet mijenja kad zadnja očitanja pod
-	// oznakom imaju barem toliko različitih vrijednosti. Zaglavljen uređaj
-	// ima jednu, a ±1 cm šuma najviše dvije.
+	// oznakom imaju barem toliko različitih vrijednosti, u rasponu većem od
+	// SumPodOznakom. Zaglavljen uređaj ima jednu vrijednost, a šum od ±1 cm
+	// (149, 150, 151) ostaje u rasponu od 2 cm.
 	RazlicitihPodOznakom = 3
+	SumPodOznakom        = 2.0
 )
 
 // oznake su ručne oznake kvara letve iz baze čvora, po početku.
 func (p *Procjenitelj) oznake(ctx context.Context, sifra string) ([]Oznaka, error) {
-	rows, err := p.ocitanja.QueryContext(ctx, `SELECT id, od, do_, razlog, oznacio FROM kvarovi_uredjaja
+	rows, err := p.ocitanja.QueryContext(ctx, `SELECT id, od, do_, razlog, oznacio, created_at FROM kvarovi_uredjaja
 		WHERE letva = ? ORDER BY od`, sifra)
 	if err != nil {
 		return nil, fmt.Errorf("oznake kvara %s: %w", sifra, err)
@@ -52,7 +63,7 @@ func (p *Procjenitelj) oznake(ctx context.Context, sifra string) ([]Oznaka, erro
 	for rows.Next() {
 		var o Oznaka
 		var do sql.NullTime
-		if err := rows.Scan(&o.ID, &o.Od, &do, &o.Razlog, &o.Oznacio); err != nil {
+		if err := rows.Scan(&o.ID, &o.Od, &do, &o.Razlog, &o.Oznacio, &o.Stavljeno); err != nil {
 			return nil, fmt.Errorf("oznake kvara %s: %w", sifra, err)
 		}
 		o.Do = do.Time
@@ -62,35 +73,74 @@ func (p *Procjenitelj) oznake(ctx context.Context, sifra string) ([]Oznaka, erro
 }
 
 // sOznakama su kvarovi uz otvorene ručne oznake i zatvorene koje sežu u
-// vrijeme točaka (do kraj kad točaka nema). Otvorena oznaka vrijedi i kad
-// uređaj od njezina početka ništa ne javlja. Automatski kvar koji leži
-// cijeli pod oznakom otpada. Kvarovi su poredani po početku.
+// vrijeme točaka. Kad točaka nema (elektrana javlja samo protok, akumulacija
+// kotu izvan raspona vodostaja), vrijeme je NajdaljeUnatrag do kraj.
+// Otvorena oznaka vrijedi i kad uređaj od njezina početka ništa ne javlja.
+// Od automatskog kvara ostaje samo dio izvan oznaka (izvanOznaka). Kvarovi
+// su poredani po početku.
 func sOznakama(kvarovi []Kvar, oznake []Oznaka, tocke []Tocka, kraj time.Time) []Kvar {
 	if len(oznake) == 0 {
 		return kvarovi
 	}
-	pocetak := kraj
+	pocetak := kraj.Add(-NajdaljeUnatrag)
 	if len(tocke) > 0 {
 		pocetak, kraj = tocke[0].Kad, tocke[len(tocke)-1].Kad
 	}
 	var rucni []Kvar
 	for _, o := range oznake {
-		if !o.Otvorena() && (o.Od.After(kraj) || o.Do.Before(pocetak)) {
-			continue
+		if o.uProzoru(pocetak, kraj) {
+			rucni = append(rucni, kvarIzOznake(o, tocke, kraj))
 		}
-		rucni = append(rucni, kvarIzOznake(o, tocke, kraj))
 	}
-	out := slices.DeleteFunc(slices.Clone(kvarovi), func(k Kvar) bool {
-		return slices.ContainsFunc(rucni, func(r Kvar) bool { return !k.Od.Before(r.Od) && !k.Do.After(r.Do) })
-	})
+	var out []Kvar
+	for _, k := range kvarovi {
+		out = append(out, izvanOznaka(k, rucni)...)
+	}
 	out = append(out, rucni...)
 	slices.SortStableFunc(out, func(a, b Kvar) int { return a.Od.Compare(b.Od) })
 	return out
 }
 
+// izvanOznaka su dijelovi automatskog kvara izvan ručnih oznaka: dio prije
+// oznake završava sat prije nje i ne traje, a dio poslije zatvorene oznake
+// počinje prvim punim satom poslije nje. Bez toga bi napomena izdanja
+// imala dva kvara s istim početkom, a kvar koji je počeo prije oznake bez
+// potvrde susjeda tvrdio bi da prognoza uzima i sate pod oznakom.
+func izvanOznaka(k Kvar, rucni []Kvar) []Kvar {
+	dijelovi := []Kvar{k}
+	for _, r := range rucni {
+		var ostali []Kvar
+		for _, d := range dijelovi {
+			ostali = append(ostali, odrezi(d, r)...)
+		}
+		dijelovi = ostali
+	}
+	return dijelovi
+}
+
+// odrezi su dijelovi kvara k prije i poslije kvara r.
+func odrezi(k, r Kvar) []Kvar {
+	if k.Do.Before(r.Od) || k.Od.After(r.Do) {
+		return []Kvar{k}
+	}
+	var out []Kvar
+	if prije := r.Od.Add(-time.Hour); !prije.Before(k.Od) {
+		d := k
+		d.Do, d.Traje = prije, false
+		out = append(out, d)
+	}
+	if poslije := r.Do.Truncate(time.Hour).Add(time.Hour); !poslije.After(k.Do) {
+		d := k
+		d.Od, d.BaremOd = poslije, false
+		out = append(out, d)
+	}
+	return out
+}
+
 // kvarIzOznake je kvar pod oznakom: otvorena oznaka traje do kraj (zadnje
 // točke), a kad poslije njezina početka točaka nema, ima samo početak.
-// Vrijednost prije kvara je zadnja točka prije oznake.
+// Vrijednost prije kvara je zadnja točka prije oznake. Promjena uređaja
+// gleda se samo u točkama otkad je oznaka stavljena.
 func kvarIzOznake(o Oznaka, tocke []Tocka, kraj time.Time) Kvar {
 	k := Kvar{Vrsta: Zaglavljen, Od: o.Od, Do: o.Do, Traje: o.Otvorena()}
 	if o.Otvorena() {
@@ -98,7 +148,7 @@ func kvarIzOznake(o Oznaka, tocke []Tocka, kraj time.Time) Kvar {
 		if kraj.Before(o.Od) {
 			k.Do = o.Od
 		}
-		o.Mijenja = opetSeMijenja(tocke, o.Od)
+		o.Mijenja = opetSeMijenja(tocke, kasnije(o.Od, o.Stavljeno))
 	}
 	if i := prvaOd(tocke, o.Od); i > 0 {
 		k.Prije, k.ImaPrije = tocke[i-1].Cm, true
@@ -113,16 +163,27 @@ func prvaOd(tocke []Tocka, t time.Time) int {
 	return i
 }
 
+// kasnije je kasniji od dva trenutka.
+func kasnije(a, b time.Time) time.Time {
+	if b.After(a) {
+		return b
+	}
+	return a
+}
+
 // opetSeMijenja javlja ima li ZadnjihPodOznakom zadnjih točaka od trenutka
-// od barem RazlicitihPodOznakom različitih vrijednosti.
+// od barem RazlicitihPodOznakom različitih vrijednosti, u rasponu većem od
+// SumPodOznakom.
 func opetSeMijenja(tocke []Tocka, od time.Time) bool {
 	pod := tocke[prvaOd(tocke, od):]
 	if len(pod) > ZadnjihPodOznakom {
 		pod = pod[len(pod)-ZadnjihPodOznakom:]
 	}
 	razlicite := map[float64]bool{}
+	najniza, najvisa := math.Inf(1), math.Inf(-1)
 	for _, t := range pod {
 		razlicite[t.Cm] = true
+		najniza, najvisa = math.Min(najniza, t.Cm), math.Max(najvisa, t.Cm)
 	}
-	return len(razlicite) >= RazlicitihPodOznakom
+	return len(razlicite) >= RazlicitihPodOznakom && najvisa-najniza > SumPodOznakom
 }

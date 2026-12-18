@@ -43,6 +43,7 @@ type KvarLetve struct {
 	Tekst   string // npr. „Mjerenje stoji na 412 cm od 25. 10. u 7 h, već 30 h, a …”
 	Izbacen bool   // prognoza ova očitanja ne uzima (potvrđuje susjedna letva)
 	NaDnu   bool   // vjerojatno nije kvar, nego je voda ispod dosega mjerila; prognoza ih uzima
+	Oznacen bool   // kvar je označio operater (ručna oznaka)
 }
 
 // NajviseUPopisu: okvir čestih skokova nabraja najviše toliko zadnjih.
@@ -71,6 +72,7 @@ type SkokLetve struct {
 type ZnakLetve struct {
 	Kvar    string // rečenica o kvaru koji traje; prazno kad ga nema
 	NaDnu   bool   // to nije kvar, nego je voda vjerojatno ispod dosega mjerila
+	Oznacen bool   // kvar je označio operater, pa nije „vjerojatno”
 	Skokova int    // odbačenih skokova u zadnjih CestiSkokoviDana dana, kad ih je barem CestiSkokovi
 	// Teren je rečenica koliko mjerni uređaj odstupa od ručnog očitanja, kad
 	// ga zbog toga treba ispraviti na terenu; prazno kad ne treba
@@ -177,7 +179,7 @@ func (h *ReadingsHandler) upozorenjaMjerila(ctx context.Context, data *ReadingHi
 	m := h.mjerila()
 	k := stanjeMjerila(ctx, m, st.Code)
 	// ručnu oznaku smije imati i izuzeta letva (elektrana), kad je prognoza čita
-	h.oznakaNaStranici(data, st, k, time.Now())
+	h.oznakaNaStranici(ctx, data, st, k, time.Now())
 	if m != nil && m.Izuzeta(ctx, st.Code) {
 		return
 	}
@@ -212,7 +214,8 @@ func stanjeMjerila(ctx context.Context, m KvaroviMjerila, sifra string) *plato.K
 
 // okvirKvara je ono što stranica i popis kažu o kvaru k.
 func okvirKvara(ctx context.Context, m KvaroviMjerila, k *plato.Kvar) *KvarLetve {
-	return &KvarLetve{Tekst: plato.Recenica(*k, func(s string) string { return m.Ime(ctx, s) }), Izbacen: k.BezPrognoze(), NaDnu: k.NaDnu}
+	return &KvarLetve{Tekst: plato.Recenica(*k, func(s string) string { return m.Ime(ctx, s) }), Izbacen: k.BezPrognoze(), NaDnu: k.NaDnu,
+		Oznacen: k.Oznaka != nil}
 }
 
 // cestiSkokovi su odbačeni skokovi letve u zadnjih CestiSkokoviDana dana od
@@ -256,24 +259,41 @@ func (h *ReadingsHandler) znakoviMjerila(ctx context.Context, letve []models.Gau
 }
 
 // znakLetve je znak uz jednu letvu: kvar koji traje (samo postaja, ne
-// objekt) i broj nedavnih skokova kad ih je dosta. Izuzeta letva i vodomjer
-// ustave ili crpne stanice nemaju znaka.
+// objekt) i broj nedavnih skokova kad ih je dosta. Vodomjer ustave ili
+// crpne stanice nema znaka, a izuzeta letva samo uz ručnu oznaku kvara.
 func (h *ReadingsHandler) znakLetve(ctx context.Context, m KvaroviMjerila, g models.GaugeSummary, skokova int) ZnakLetve {
-	var z ZnakLetve
 	if g.Kind == models.StructureKindSluice || g.Kind == models.StructureKindPumpingStation {
-		return z
+		return ZnakLetve{}
 	}
-	sifra := ""
-	if m != nil && g.StationID != "" {
-		if sifra = m.Sifra(ctx, g.StationID); m.Izuzeta(ctx, sifra) {
-			return z
-		}
+	sifra := sifraZnaka(ctx, m, g)
+	k := h.kvarLetve(ctx, m, sifra)
+	if sifra != "" && m.Izuzeta(ctx, sifra) {
+		return znakIzuzete(k)
 	}
+	var z ZnakLetve
 	if skokova >= models.CestiSkokovi {
 		z.Skokova = skokova
 	}
-	if k := h.kvarLetve(ctx, m, sifra); k != nil {
-		z.Kvar, z.NaDnu = k.Tekst, k.NaDnu
+	if k != nil {
+		z.Kvar, z.NaDnu, z.Oznacen = k.Tekst, k.NaDnu, k.Oznacen
 	}
 	return z
+}
+
+// sifraZnaka je šifra postaje uz letvu popisa; prazno za objekt i bez
+// provjere kvara.
+func sifraZnaka(ctx context.Context, m KvaroviMjerila, g models.GaugeSummary) string {
+	if m == nil || g.StationID == "" {
+		return ""
+	}
+	return m.Sifra(ctx, g.StationID)
+}
+
+// znakIzuzete je znak izuzete letve (elektrana, akumulacija): samo kvar koji
+// je označio operater.
+func znakIzuzete(k *KvarLetve) ZnakLetve {
+	if k == nil || !k.Oznacen {
+		return ZnakLetve{}
+	}
+	return ZnakLetve{Kvar: k.Tekst, Oznacen: true}
 }
