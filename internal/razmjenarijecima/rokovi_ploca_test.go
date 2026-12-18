@@ -40,7 +40,7 @@ func TestRecenicePloceORokovima(t *testing.T) {
 			"Ovlast ovog računala za primanje obnovljena je 7. 12. 2026. i vrijedi do 17. 12. 2028."},
 		{peers.Upozorenje{Vrsta: peers.UpozorenjeOvlastRacunalaObnovljena, Racunalo: "Ured Vukovar", Do: za5.AddDate(2, 0, 0)},
 			"Obnovljena je ovlast za primanje: Ured Vukovar (vrijedi do 17. 12. 2028.)."},
-		{peers.Upozorenje{Vrsta: peers.UpozorenjeTekst, Tekst: "x"}, ""},
+		{peers.Upozorenje{Vrsta: peers.UpozorenjeNedostaju, Racunalo: "x"}, ""},
 	} {
 		if got := upozorenjeRoka(c.u, sada); got != c.want {
 			t.Errorf("%s:\n%q\nočekivano\n%q", c.u.Vrsta, got, c.want)
