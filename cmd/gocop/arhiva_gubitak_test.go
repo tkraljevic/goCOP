@@ -401,6 +401,39 @@ func TestPaketIstogIzdavateljaNakonGradnjeOvdje(t *testing.T) {
 	}
 }
 
+// Ured odbije zastarjeli paket kućnog servera, a poslije sam objavi letvu
+// s većim brojem. Odbijeni paket tada više nije važan, pa ga pločica ureda
+// ne pokazuje, iako primanje vlastiti paket preskače.
+func TestVlastitaObjavaMicePaketKojiNijeUgraden(t *testing.T) {
+	ctx := context.Background()
+	kucni, ured := noviCvorArhive(t, "kucni"), noviCvorArhive(t, "ured")
+	kucni.gradi("vodograd", sati(19))
+	kucni.izdajIObjavi()
+	kucni.prenesi(ured, true)
+	ured.r.primi(ctx)
+	// paket je nastao ranije, pa se gradnja ureda vidi i kad je u istoj sekundi
+	if _, err := ured.arh.Exec(`UPDATE primljena_izdanja SET nastalo = '2026-01-01T00:00:00Z'`); err != nil {
+		t.Fatal(err)
+	}
+	ured.gradi("vodograd", sati(25))
+
+	kucni.gradi("vodograd", sati(19, 3, 4, 5, 6, 7, 8))
+	kucni.izdajIObjavi()
+	kucni.prenesi(ured, true)
+	ured.r.primi(ctx)
+	if st := ured.r.stanje(ctx); st.Odbijeno != 1 || len(st.Zapele) != 1 {
+		t.Fatalf("ured nije odbio zastarjeli paket: %+v", st)
+	}
+
+	if n := ured.izdajIObjavi(); n != 1 {
+		t.Fatalf("ured: objavljeno %d", n)
+	}
+	st := ured.r.stanje(ctx)
+	if st.Odbijeno != 0 || st.Vlastitih != 1 || len(st.Zapele) != 0 {
+		t.Errorf("nakon vlastite objave: %+v", st)
+	}
+}
+
 // Ured je izdavao, kućni server preuzeo uloge i letvi dodao živi niz. Ured
 // sa zastarjelim stablom za taj niz ne zna: njegov paket bez živog niza
 // laptop ugrađuje, a živi niz ostaje, jer ga paket ne nosi. Drugo računalo s
