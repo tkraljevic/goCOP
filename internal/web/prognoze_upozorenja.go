@@ -216,10 +216,13 @@ func (p pisacUpozorenja) sto(u prognoza.Upozorenje) string {
 	return p.uLetvi(u.Letva, o.uvod+p.imena(strings.TrimPrefix(u.Opis, o.prefiks)))
 }
 
-// stoUlaza piše letvu bez mjerenja: od kad do kad, i što je zbog nje stalo.
+// stoUlaza piše letvu bez mjerenja: od kad do kad, ili od kad je mjerni
+// uređaj u kvaru, i što je zbog nje stalo.
 func (p pisacUpozorenja) stoUlaza(u prognoza.Upozorenje) string {
 	s := p.imeSIzvorom(u.Letva) + ": nema mjerenja"
 	switch {
+	case u.KvarOd > 0:
+		s = p.imeSIzvorom(u.Letva) + ": mjerni uređaj je u kvaru od " + satUpozorenja(satOdEpohe(u.KvarOd))
 	case u.Zadnje > 0 && u.Sljedece > 0:
 		s += " od zadnjeg očitanja " + satUpozorenja(satOdEpohe(u.Zadnje)) + " do " + satUpozorenja(satOdEpohe(u.Sljedece))
 	case u.Zadnje > 0:

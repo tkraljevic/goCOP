@@ -75,6 +75,14 @@ func TestTekstUpozorenjaKarike(t *testing.T) {
 		"a zadnje Četvrti Most, najranije za 7 h. Dnevne prognoze nema za Donji Grad i Treće Selo") {
 		t.Errorf("upitno: %q", otvorena[0].Upitno)
 	}
+
+	// Mjerenja nema jer je mjerni uređaj u kvaru.
+	u.KvarOd = satUTC(7, 10)
+	otvorena, _ = p.slozi([]prognoza.Upozorenje{u})
+	if got, want := otvorena[0].Sto, "Srednji Brod (primjer.hu): mjerni uređaj je u kvaru od 7. 10. u 12 h, pa dnevni model nije računao za "+
+		"Donji Grad i Treće Selo; vrijednost u satu izdanja izračunata je iz uzvodnih letvi."; got != want {
+		t.Errorf("što:\n %q\nželim\n %q", got, want)
+	}
 }
 
 // Dani u tablici pišu se uz letve koje ih tako pokazuju: srpska letva s
