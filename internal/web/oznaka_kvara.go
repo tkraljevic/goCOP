@@ -52,6 +52,9 @@ type RedakOznake struct {
 	// PokrivaDruga: oznaka je zatvorena, a druga oznaka letve pokriva dio
 	// njezina vremena, pa prognoza ta očitanja ne uzima ni kad se ova obriše
 	PokrivaDruga bool
+	// Samo: oznaka je zatvorena u satu u kojem počinje, pa redak kaže samo
+	// taj sat („Samo 18. 12. u 21 h.”, Odluke (18. 12. 2026.))
+	Samo bool
 }
 
 // SetOznakeKvara daje rukovatelju ručne oznake kvara i pravo da ih se
@@ -147,12 +150,20 @@ func popisOznaka(oznake []models.KvarUredjaja, sada time.Time) []RedakOznake {
 		r := RedakOznake{ID: o.ID, Od: satOznake(o.Od), Oznacio: o.Oznacio, Zatvorio: o.Zatvorio, Razlog: o.Razlog,
 			DrugaOtvorena: o.Aktivan() && otvorene > 1,
 			PokrivaDruga:  !o.Aktivan() && pokrivaJos(o, slices.Concat(oznake[:i], oznake[i+1:]), sada)}
-		if o.Do != nil {
-			r.Do = satOznake(*o.Do)
-		}
+		r.zatvorena(o)
 		out = append(out, r)
 	}
 	return out
+}
+
+// zatvorena upisuje u redak kraj zatvorene oznake i kaže je li zatvorena u
+// satu u kojem počinje.
+func (r *RedakOznake) zatvorena(o models.KvarUredjaja) {
+	if o.Aktivan() {
+		return
+	}
+	r.Do = satOznake(*o.Do)
+	r.Samo = o.Od.Truncate(time.Hour).Equal(o.Do.Truncate(time.Hour))
 }
 
 // prijedlogPocetka je početak kvara koji obrazac nudi: početak prepoznatog

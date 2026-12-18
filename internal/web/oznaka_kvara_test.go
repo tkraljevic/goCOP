@@ -181,18 +181,19 @@ func TestBrisanjeDvijeOtvoreneOznake(t *testing.T) {
 		strings.Count(s, "Briše se samo ova oznaka. Uređaj ostaje označen kao pokvaren po drugoj otvorenoj oznaci, pa prognoza njegova očitanja i dalje ne uzima.") != 2 {
 		t.Error("potvrda u okviru ili u popisu ne kaže što se briše")
 	}
-	if v, tekst := poruka(t, kaoKorisnik(p.mux, http.MethodPost, put+"/kvar-uredjaja/"+id2+"/obrisi", url.Values{"samo": {"1"}}, true)); v != "success" ||
-		tekst != "Oznaka kvara je obrisana. Druga otvorena oznaka ostaje: uređaj je u kvaru od "+satOznake(od)+" i prognoza njegova očitanja ne uzima." {
+	// briše se ranija, a poruka kaže početak preostale, kasnije
+	if v, tekst := poruka(t, kaoKorisnik(p.mux, http.MethodPost, put+"/kvar-uredjaja/"+prva.ID+"/obrisi", url.Values{"samo": {"1"}}, true)); v != "success" ||
+		tekst != "Oznaka kvara je obrisana. Druga otvorena oznaka ostaje: uređaj je u kvaru od "+satOznake(od.Add(2*time.Hour))+" i prognoza njegova očitanja ne uzima." {
 		t.Errorf("brisanje jedne: %s %s", v, tekst)
 	}
-	if x, err := repo.Kvar(ctx, prva.ID); err != nil || x == nil {
+	if x, err := repo.Kvar(ctx, id2); err != nil || x == nil {
 		t.Errorf("gumb u popisu obrisao i drugu oznaku: %+v %v", x, err)
 	}
 	if s := kaoKorisnik(p.mux, http.MethodGet, put, nil, true).Body.String(); strings.Contains(s, "Briše se samo ova oznaka.") {
 		t.Error("potvrda „samo ova” uz jedinu otvorenu oznaku")
 	}
 	druga()
-	if v, tekst := poruka(t, kaoKorisnik(p.mux, http.MethodPost, put+"/kvar-uredjaja/"+prva.ID+"/obrisi", nil, true)); v != "success" || !strings.Contains(tekst, "Sve otvorene oznake kvara (2)") {
+	if v, tekst := poruka(t, kaoKorisnik(p.mux, http.MethodPost, put+"/kvar-uredjaja/"+id2+"/obrisi", nil, true)); v != "success" || !strings.Contains(tekst, "Sve otvorene oznake kvara (2)") {
 		t.Errorf("brisanje u okviru: %s %s", v, tekst)
 	}
 	if oznake, err := repo.ZaLetvu(ctx, uPrognozi.Code); err != nil || len(oznake) != 0 {
@@ -291,7 +292,8 @@ func TestRadnjeOznakeKvara(t *testing.T) {
 			t.Errorf("%s: %s %s", s.ime, v, tekst)
 		}
 	}
-	if v, tekst := poruka(t, kaoKorisnik(p.mux, http.MethodPost, put+"/"+id+"/zatvori", nil, true)); v != "success" || !strings.Contains(tekst, "zatvorena") {
+	if v, tekst := poruka(t, kaoKorisnik(p.mux, http.MethodPost, put+"/"+id+"/zatvori", nil, true)); v != "success" ||
+		tekst != "Oznaka kvara je zatvorena. Prognoza opet uzima očitanja uređaja od sada." {
 		t.Errorf("zatvaranje: %s %s", v, tekst)
 	}
 	if x, err := repo.Kvar(context.Background(), id); err != nil || x == nil || x.Aktivan() || x.Zatvorio != "Ana Anić" {
@@ -619,5 +621,52 @@ func TestPotvrdaZatvoreneKojuPokrivaDruga(t *testing.T) {
 		if r := popisOznaka(s.oznake, sada); r[1].PokrivaDruga != s.pokriva || r[0].PokrivaDruga {
 			t.Errorf("%s: %+v", s.ime, r)
 		}
+	}
+}
+
+// Oznaka zatvorena u satu u kojem počinje u popisu je jedan sat („Samo
+// 18. 12. u 21 h.”); zatvorena sat kasnije (i točno na punom satu), dulja
+// od dana s krajem u istom satu dana, i otvorena ostaju „Od … do …” i
+// „Od …, još traje.” (Odluke (18. 12. 2026.)).
+func TestRedakOznakeUJednomSatu(t *testing.T) {
+	k := &kvaroviSPamcenjem{}
+	p, uPrognozi, repo := postavaOznake(t, k)
+	ctx := context.Background()
+	sat := time.Now().Truncate(time.Hour)
+	oznaci := func(pocetak time.Time, zatvori time.Duration) models.KvarUredjaja {
+		t.Helper()
+		o := models.KvarUredjaja{Letva: uPrognozi.Code, Od: pocetak}
+		if err := repo.Oznaci(ctx, &o, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		if zatvori == 0 {
+			return o
+		}
+		kraj := pocetak.Add(zatvori)
+		if _, err := repo.Zatvori(ctx, o.ID, "Ana Anić", "aanic", kraj); err != nil {
+			t.Fatal(err)
+		}
+		o.Do = &kraj
+		return o
+	}
+	duljaOdDana := oznaci(sat.Add(-31*time.Hour), 24*time.Hour+30*time.Minute) // isti sat sutradan
+	jedanSat := oznaci(sat.Add(-6*time.Hour), 40*time.Minute)
+	naPunomSatu := oznaci(sat.Add(-5*time.Hour), time.Hour) // zatvorena točno u idućem punom satu
+	dvaSata := oznaci(sat.Add(-3*time.Hour), 70*time.Minute)
+	otvorena := oznaci(sat.Add(-time.Hour), 0)
+	s := kaoKorisnik(p.mux, http.MethodGet, "/readings/station/"+uPrognozi.ID.String(), nil, true).Body.String()
+	for _, tekst := range []string{
+		">Samo " + satOznake(jedanSat.Od) + ".",
+		">Od " + satOznake(naPunomSatu.Od) + " do " + satOznake(*naPunomSatu.Do) + ".",
+		">Od " + satOznake(duljaOdDana.Od) + " do " + satOznake(*duljaOdDana.Do) + ".",
+		">Od " + satOznake(dvaSata.Od) + " do " + satOznake(*dvaSata.Do) + ".",
+		">Od " + satOznake(otvorena.Od) + ", još traje.",
+	} {
+		if !strings.Contains(s, tekst) {
+			t.Errorf("u popisu nema %q", tekst)
+		}
+	}
+	if strings.Count(s, ">Samo ") != 1 || strings.Contains(s, "Od "+satOznake(jedanSat.Od)+" do") {
+		t.Error("„Samo” nije točno uz oznaku zatvorenu u satu u kojem počinje")
 	}
 }
