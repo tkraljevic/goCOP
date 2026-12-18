@@ -352,9 +352,11 @@ func (o *Osvjezivac) Osvjezi(ctx context.Context) (*Ishod, error) {
 	ishod.Izdane = append(ishod.Izdane, sidraDrugih(druge, sada)...)
 	var sidra []Izdana
 	var izborDnevni map[string]Izbor
+	var zamijenjeno map[string][]RekonstruiranaRupa
 	potrosnja.Korak(ctx, potrosnja.KorakDnevniModel, func(ctx context.Context) {
-		ishod.Dnevne, sidra, ishod.BezDnevne, izborDnevni, ishod.Kisa, ishod.Uzvodno = o.dnevno(ctx, sada, od)
+		ishod.Dnevne, sidra, ishod.BezDnevne, izborDnevni, ishod.Kisa, ishod.Uzvodno, zamijenjeno = o.dnevno(ctx, sada, od)
 	})
+	ishod.dodajRekonstruirano(zamijenjeno)
 	for k, v := range izborDnevni {
 		ishod.Izbor[k] = v
 	}
@@ -620,12 +622,14 @@ func uVeliciniDnevne(x DnevnaIzdana, vel string, krivulje []models.HQKrivulja) (
 // Kad glavni ulaz nema zadnja četiri dana (Borl I zna stati danima), ide
 // prva rezerva koja ih ima; izbor se zapiše pod ključem „dnevni:letva”.
 // Skup uzvodnog ispravka ide pod KljucUzvodno, a stanje ispravka za
-// napomene vraća se zasebno.
-func (o *Osvjezivac) dnevno(ctx context.Context, sada int64, od time.Time) ([]DnevnaIzdana, []Izdana, map[string]error, map[string]Izbor, map[string]DnevniNiz, UzvodnoIzdanja) {
+// napomene vraća se zasebno, kao i rupe ulaza koje je popunila zamjena
+// (ZamjeneUlaza).
+func (o *Osvjezivac) dnevno(ctx context.Context, sada int64, od time.Time) ([]DnevnaIzdana, []Izdana, map[string]error, map[string]Izbor, map[string]DnevniNiz, UzvodnoIzdanja, map[string][]RekonstruiranaRupa) {
 	bez := map[string]error{}
 	izbor := map[string]Izbor{}
+	zam := zamjeneDnevnog{izbor: izbor, rupe: map[string][]RekonstruiranaRupa{}}
 	if o.Arhiva == nil {
-		return nil, nil, bez, izbor, nil, UzvodnoIzdanja{}
+		return nil, nil, bez, izbor, nil, UzvodnoIzdanja{}, nil
 	}
 	modeli, greske := o.dnevniModeliZaDanas(ctx)
 	for l, err := range greske {
@@ -672,7 +676,7 @@ func (o *Osvjezivac) dnevno(ctx context.Context, sada int64, od time.Time) ([]Dn
 				if err != nil {
 					continue
 				}
-				satni[l] = n
+				satni[l] = o.uzZamjenu(ctx, l, n, od, sada, zam)
 			}
 		}
 		o.ucitajUzvodne(ctx, satni, c.Letva, od)
@@ -735,7 +739,7 @@ func (o *Osvjezivac) dnevno(ctx context.Context, sada int64, od time.Time) ([]Dn
 	}
 	uzvodno := uzvodnoIzdanja(satni, sada, out)
 	uzvodno.upisi(izbor)
-	return out, sidra, bez, izbor, kisa, uzvodno
+	return out, sidra, bez, izbor, kisa, uzvodno, zam.rupe
 }
 
 // opisZamjene kaže kojom je inačicom dnevni model računao umjesto glavne.

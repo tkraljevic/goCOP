@@ -234,11 +234,28 @@ func TestNaDnuPoSusjedu(t *testing.T) {
 	}
 	// susjed s nepoznatim očitanjem (vlastiti kvar) ne kaže ništa o dnu
 	kvar := niz(0, spoji(isto(100, 6), []float64{math.NaN()}, od(100, -3, 11))...)
-	if _, ima := digaoSe(kvar, sat(4), sat(17)); ima {
+	if _, ima := digaoSe(kvar, sat(4), sat(17), 10*time.Hour); ima {
 		t.Error("nepoznato očitanje susjeda")
 	}
-	if _, ima := digaoSe(niz(0, 100, 100), sat(4), sat(17)); ima {
+	if _, ima := digaoSe(niz(0, 100, 100), sat(4), sat(17), 10*time.Hour); ima {
 		t.Error("premalo očitanja susjeda")
+	}
+}
+
+// Odluke (18. 12. 2026.): uređaj stoji nisko danima, a susjed se malo
+// poslije početka kvara digao 30 cm na četiri sata pa se vratio. Voda je
+// kod letve narasla, pa to nije dno mjerila, i kvar ostaje izvan prognoze
+// koliko god dugo uređaj stoji. Kroz cijelo vrijeme val se izgubi među
+// mirnim satima, a u prozoru duljine Trajanje vidi se.
+func TestDnoNeSlabiSDuljinomKvara(t *testing.T) {
+	s := svojstva()
+	for _, sati := range []int{30, 96} {
+		letva := niz(0, spoji(od(58, -2, 4), isto(50, sati+1))...)
+		susjed := niz(0, spoji(isto(100, 12), isto(130, 4), isto(100, sati-11))...)
+		k := Prepoznaj(letva, s, map[string][]Tocka{"gornji-brod": susjed})
+		if len(k) != 1 || k[0].Sati() != float64(sati) || k[0].NaDnu || k[0].Susjed == nil || !k[0].BezPrognoze() {
+			t.Fatalf("%d h: kvar %+v", sati, k)
+		}
 	}
 }
 
