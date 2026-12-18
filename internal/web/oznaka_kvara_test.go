@@ -557,3 +557,67 @@ func TestBrisanjeOznakeKojuPokrivaDruga(t *testing.T) {
 		t.Error("poruka okvira za dvije otvorene")
 	}
 }
+
+// Potvrda brisanja zatvorene oznake u popisu kaže da prognoza ta očitanja
+// i dalje ne uzima kad dio njezina vremena pokriva druga oznaka: dvije
+// zatvorene koje se preklapaju, i zatvorena uz otvorenu koja počinje u
+// njezinu satu zatvaranja. Sama zatvorena oznaka ima dosadašnju potvrdu
+// (Odluke (18. 12. 2026.)).
+func TestPotvrdaZatvoreneKojuPokrivaDruga(t *testing.T) {
+	const pokriva = "Uređaj nije bio u kvaru? Oznaka se briše. Dio istog vremena pokriva druga oznaka kvara, pa prognoza ta očitanja i dalje ne uzima."
+	const sama = "Uređaj nije bio u kvaru? Oznaka se briše, a prognoza opet uzima sva njegova očitanja, i ona iz vremena oznake."
+	k := &kvaroviSPamcenjem{}
+	p, uPrognozi, repo := postavaOznake(t, k)
+	ctx := context.Background()
+	stranica := func() string {
+		return kaoKorisnik(p.mux, http.MethodGet, "/readings/station/"+uPrognozi.ID.String(), nil, true).Body.String()
+	}
+	od := time.Now().Add(-5 * time.Hour).Truncate(time.Hour)
+	x := models.KvarUredjaja{Letva: uPrognozi.Code, Od: od}
+	if err := repo.Oznaci(ctx, &x, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	y := uuid.NewString()
+	if _, err := p.baza.Exec(`INSERT INTO kvarovi_uredjaja (id, letva, od, razlog, oznacio, oznacio_id, zatvorio, zatvorio_id, created_at, updated_at)
+		VALUES (?, ?, ?, '', 'Ivo Ivić', 'iivic', '', '', ?, ?)`, y, uPrognozi.Code, od.Add(2*time.Hour).UTC(), time.Now().UTC(), time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := repo.Zatvori(ctx, x.ID, "Ana Anić", "aanic", time.Now()); err != nil || n != 2 {
+		t.Fatalf("zatvaranje obiju: %d %v", n, err)
+	}
+	if s := stranica(); strings.Count(s, pokriva) != 2 || strings.Contains(s, sama) {
+		t.Error("dvije zatvorene koje se preklapaju: potvrda ne kaže da druga pokriva isto vrijeme")
+	}
+	if _, err := repo.ObrisiSamo(ctx, y); err != nil {
+		t.Fatal(err)
+	}
+	if s := stranica(); strings.Contains(s, pokriva) || strings.Count(s, sama) != 1 {
+		t.Error("sama zatvorena oznaka: potvrda nije dosadašnja")
+	}
+	zatvorena, err := repo.Kvar(ctx, x.ID)
+	if err != nil || zatvorena == nil || zatvorena.Do == nil {
+		t.Fatalf("x nije zatvorena: %+v %v", zatvorena, err)
+	}
+	if err := repo.Oznaci(ctx, &models.KvarUredjaja{Letva: uPrognozi.Code, Od: zatvorena.Do.Truncate(time.Hour)}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if s := stranica(); strings.Count(s, pokriva) != 1 || strings.Count(s, sama) != 1 {
+		t.Error("zatvorena uz otvorenu iz njezina sata zatvaranja: potvrda zatvorene ili otvorene kriva")
+	}
+	// isto, bez baze i sata
+	sada := time.Date(2026, 12, 18, 15, 0, 0, 0, time.UTC)
+	kraj := sada.Add(-2 * time.Hour)
+	stara := models.KvarUredjaja{ID: "s", Od: sada.Add(-6 * time.Hour), Do: &kraj}
+	for _, s := range []struct {
+		ime     string
+		oznake  []models.KvarUredjaja
+		pokriva bool
+	}{
+		{"otvorena u satu zatvaranja", []models.KvarUredjaja{{ID: "o", Od: kraj.Truncate(time.Hour)}, stara}, true},
+		{"otvorena sat poslije", []models.KvarUredjaja{{ID: "o", Od: kraj.Add(time.Hour)}, stara}, false},
+	} {
+		if r := popisOznaka(s.oznake, sada); r[1].PokrivaDruga != s.pokriva || r[0].PokrivaDruga {
+			t.Errorf("%s: %+v", s.ime, r)
+		}
+	}
+}

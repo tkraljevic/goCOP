@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 
@@ -48,6 +49,9 @@ type RedakOznake struct {
 	// DrugaOtvorena: oznaka je otvorena, a letva ima još jednu otvorenu, pa
 	// uređaj ostaje označen i kad se ova obriše
 	DrugaOtvorena bool
+	// PokrivaDruga: oznaka je zatvorena, a druga oznaka letve pokriva dio
+	// njezina vremena, pa prognoza ta očitanja ne uzima ni kad se ova obriše
+	PokrivaDruga bool
 }
 
 // SetOznakeKvara daje rukovatelju ručne oznake kvara i pravo da ih se
@@ -82,7 +86,7 @@ func (h *ReadingsHandler) smijeOznaciti(perms *models.UserPermissions, st *model
 func (h *ReadingsHandler) oznakaNaStranici(ctx context.Context, data *ReadingHistoryData, st *models.Station, k *plato.Kvar, sada time.Time) {
 	data.SmijeMaknutiKvar = h.pravoNaOznaku(data.Permissions, st)
 	oznake := h.oznakeLetve(ctx, st)
-	data.OznakeKvara = popisOznaka(oznake)
+	data.OznakeKvara = popisOznaka(oznake, sada)
 	if k != nil && k.Oznaka != nil {
 		o := k.Oznaka
 		data.OznakaKvara = &OznakaKvara{ID: o.ID, Od: satOznake(o.Od), Oznacio: o.Oznacio, Razlog: o.Razlog, Mijenja: o.Mijenja,
@@ -133,13 +137,16 @@ func otvorenih(oznake []models.KvarUredjaja) int {
 
 // popisOznaka su retci popisa oznaka na stranici letve: sve oznake letve, i
 // stare, jer ni prognoza ni krajnosti i profil letve ne uzimaju sate ni
-// jedne od njih, pa svaka mora imati gumb za brisanje.
-func popisOznaka(oznake []models.KvarUredjaja) []RedakOznake {
+// jedne od njih, pa svaka mora imati gumb za brisanje. Potvrda brisanja
+// kaže ostaje li uređaj označen (DrugaOtvorena) ili vrijeme oznake pokriva
+// druga (PokrivaDruga).
+func popisOznaka(oznake []models.KvarUredjaja, sada time.Time) []RedakOznake {
 	otvorene := otvorenih(oznake)
 	out := make([]RedakOznake, 0, len(oznake))
-	for _, o := range oznake {
+	for i, o := range oznake {
 		r := RedakOznake{ID: o.ID, Od: satOznake(o.Od), Oznacio: o.Oznacio, Zatvorio: o.Zatvorio, Razlog: o.Razlog,
-			DrugaOtvorena: o.Aktivan() && otvorene > 1}
+			DrugaOtvorena: o.Aktivan() && otvorene > 1,
+			PokrivaDruga:  !o.Aktivan() && pokrivaJos(o, slices.Concat(oznake[:i], oznake[i+1:]), sada)}
 		if o.Do != nil {
 			r.Do = satOznake(*o.Do)
 		}
