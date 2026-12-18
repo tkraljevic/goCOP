@@ -311,8 +311,9 @@ func TestRadnjeOznakeKvara(t *testing.T) {
 	if x, err := repo.Kvar(context.Background(), id); err != nil || x != nil {
 		t.Errorf("obrisana %+v %v", x, err)
 	}
-	if len(k.zaboravljeno) != 3 || k.zaboravljeno[0] != uPrognozi.Code {
-		t.Errorf("zaboravljeno %v", k.zaboravljeno)
+	// i nepostojeća ili tuđa oznaka zaboravlja stanje svoje letve
+	if z := k.zaboravljeno; len(z) != 5 || z[0] != uPrognozi.Code || z[1] != uPrognozi.Code || z[2] != p.donji.Code {
+		t.Errorf("zaboravljeno %v", z)
 	}
 	if w := kaoKorisnik(p.mux, http.MethodPost, "/readings/station/"+uuid.NewString()+"/kvar-uredjaja", nil, true); w.Code != http.StatusNotFound {
 		t.Errorf("nepostojeća letva %d", w.Code)
@@ -464,8 +465,63 @@ func TestOkvirZastarjeleStranice(t *testing.T) {
 	if oznake, err := repo.ZaLetvu(ctx, uPrognozi.Code); err != nil || len(oznake) != 2 || otvorenih(oznake) != 1 {
 		t.Errorf("zastarjela stranica promijenila oznake: %+v %v", oznake, err)
 	}
-	// Zatvorenu oznaku i dalje briše gumb u popisu.
-	if v, tekst := poruka(t, kaoKorisnik(p.mux, http.MethodPost, put+"/obrisi", url.Values{"samo": {"1"}}, true)); v != "success" || tekst != porukaBrisanja(1) {
+	if z := k.zaboravljeno; len(z) != 5 {
+		t.Errorf("odbijeni klik ne zaboravlja stanje: %v", z)
+	}
+	// Zatvorenu oznaku i dalje briše gumb u popisu; nova počinje u satu u
+	// kojem je stara zatvorena, pa poruka o prognozi ništa ne tvrdi.
+	if v, tekst := poruka(t, kaoKorisnik(p.mux, http.MethodPost, put+"/obrisi", url.Values{"samo": {"1"}}, true)); v != "success" || tekst != "Oznaka kvara je obrisana kao pogrešna." {
 		t.Errorf("brisanje zatvorene iz popisa: %s %s", v, tekst)
+	}
+}
+
+// Kad druga oznaka letve pokriva dio vremena obrisane (dvije otvorene s
+// dva računala zatvorene zajedno), poruka ne tvrdi da prognoza opet uzima
+// očitanja iz vremena oznake.
+func TestBrisanjeOznakeKojuPokrivaDruga(t *testing.T) {
+	k := &kvaroviSPamcenjem{}
+	p, uPrognozi, repo := postavaOznake(t, k)
+	ctx := context.Background()
+	od := time.Now().Add(-5 * time.Hour).Truncate(time.Hour)
+	x := models.KvarUredjaja{Letva: uPrognozi.Code, Od: od}
+	if err := repo.Oznaci(ctx, &x, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	y := uuid.NewString()
+	if _, err := p.baza.Exec(`INSERT INTO kvarovi_uredjaja (id, letva, od, razlog, oznacio, oznacio_id, zatvorio, zatvorio_id, created_at, updated_at)
+		VALUES (?, ?, ?, '', 'Ivo Ivić', 'iivic', '', '', ?, ?)`, y, uPrognozi.Code, od.Add(2*time.Hour).UTC(), time.Now().UTC(), time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := repo.Zatvori(ctx, x.ID, "Ana Anić", "aanic", time.Now()); err != nil || n != 2 {
+		t.Fatalf("zatvaranje obiju: %d %v", n, err)
+	}
+	put := "/readings/station/" + uPrognozi.ID.String() + "/kvar-uredjaja/"
+	if v, tekst := poruka(t, kaoKorisnik(p.mux, http.MethodPost, put+x.ID+"/obrisi", url.Values{"samo": {"1"}}, true)); v != "success" || tekst != "Oznaka kvara je obrisana kao pogrešna." {
+		t.Errorf("brisanje oznake koju druga pokriva: %s %s", v, tekst)
+	}
+	if v, tekst := poruka(t, kaoKorisnik(p.mux, http.MethodPost, put+y+"/obrisi", url.Values{"samo": {"1"}}, true)); v != "success" || tekst != porukaBrisanja(1) {
+		t.Errorf("brisanje zadnje: %s %s", v, tekst)
+	}
+	sada := time.Date(2026, 12, 18, 15, 0, 0, 0, time.UTC)
+	sat := func(h int) time.Time { return sada.Add(time.Duration(h) * time.Hour) }
+	kraj := sat(-3)
+	zatvorena := models.KvarUredjaja{Od: sat(-5), Do: &kraj}
+	for _, s := range []struct {
+		ime    string
+		k      models.KvarUredjaja
+		ostale []models.KvarUredjaja
+		jos    bool
+	}{
+		{"otvorena počinje u zatvorenoj", zatvorena, []models.KvarUredjaja{{Od: sat(-3)}}, true},
+		{"otvorena iza zatvorene", zatvorena, []models.KvarUredjaja{{Od: sat(-2)}}, false},
+		{"zatvorena prije otvorene", models.KvarUredjaja{Od: sat(-2)}, []models.KvarUredjaja{zatvorena}, false},
+		{"zatvorena do početka otvorene", models.KvarUredjaja{Od: sat(-3)}, []models.KvarUredjaja{zatvorena}, true},
+	} {
+		if pokrivaJos(s.k, s.ostale, sada) != s.jos {
+			t.Errorf("%s: pokriva %v", s.ime, !s.jos)
+		}
+	}
+	if porukaJedne(nil, nil, sada) != porukaBrisanja(1) {
+		t.Error("poruka bez obrisane oznake")
 	}
 }

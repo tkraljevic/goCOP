@@ -985,8 +985,9 @@ func ulaziUKvaru(kvarovi []KvarMjerila, sada int64) map[string]KvarMjerila {
 }
 
 // spojeniKvar su dijelovi kvara i ručne oznake iste letve koji se
-// nastavljaju jedan na drugi: kraj i Traje su zadnjeg dijela, početak
-// (Pocetak) prvog, a izbačen je samo kad su izbačeni svi dijelovi.
+// nastavljaju jedan na drugi: kraj je zadnjeg dijela, početak (Pocetak)
+// prvog, traje kad traje ijedan dio (otvorena oznaka zna završiti prije
+// zatvorene koju nastavlja), a izbačen je samo kad su izbačeni svi.
 type spojeniKvar struct {
 	KvarMjerila
 	izbacen bool
@@ -1011,13 +1012,14 @@ func spojiNastavke(kvarovi []KvarMjerila) []spojeniKvar {
 
 // uz je spojeni kvar s dijelom k koji ga nastavlja.
 func (s spojeniKvar) uz(k KvarMjerila) spojeniKvar {
-	pocetak := s.Pocetak()
+	pocetak, traje := s.Pocetak(), s.Traje || k.Traje
 	if k.Do.After(s.Do) {
 		s.KvarMjerila = k
 	}
 	if pocetak.Before(s.Pocetak()) {
 		s.Izvorni = pocetak
 	}
+	s.Traje = traje
 	s.izbacen = s.izbacen && k.Izbacen()
 	return s
 }

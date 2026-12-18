@@ -98,11 +98,16 @@ func TestUlazUKvaruSOznakom(t *testing.T) {
 	}
 	iza := dio(995, 1000, true, potvrda)
 	iza.Izvorni = sat(990)
+	// „Uređaj opet radi” u 10:20 prerano, pa nova oznaka od 10 h: otvorena
+	// oznaka bez novih točaka završava prije zatvorene.
+	prerano := oznaka(990, 1000, false)
+	prerano.Do = sat(1000).Add(20 * time.Minute)
 	vrh := map[string]bool{"siga": true}
 	for ime, k := range map[string][]KvarMjerila{
 		"potvrđen dio prije otvorene oznake":        {dio(990, 993, false, potvrda), oznaka(994, 1000, true)},
 		"potvrđen kvar iza prerano zatvorene":       {oznaka(990, 994, false), iza},
 		"uz to i kvar koji je završio prije 2 dana": {dio(900, 950, false, nil), dio(990, 993, false, potvrda), oznaka(994, 1000, true)},
+		"nova oznaka u satu prerano zatvorene":      {prerano, oznaka(1000, 1000, true)},
 	} {
 		if odabrano, izbor := odaberiInacice(sRezervom, sviSvjezi, 0, vrh, k); odabrano["petres"][0].Inacica != 0 || len(izbor) != 0 {
 			t.Errorf("%s: %+v", ime, izbor)

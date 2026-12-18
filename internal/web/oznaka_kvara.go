@@ -291,6 +291,7 @@ func (h *ReadingsHandler) ObrisiKvarUredjaja(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	if !k.Aktivan() && r.FormValue("samo") != "1" {
+		h.zaboraviStanje(st.Code)
 		redirectWith(w, r, back, "error", h.vecZatvorena(r.Context(), st, "obrisano"))
 		return
 	}
@@ -317,11 +318,45 @@ func (h *ReadingsHandler) obrisiOznaku(r *http.Request, st *models.Station) (str
 	if err != nil {
 		return "", err
 	}
-	if druga := prvaOtvorena(h.oznakeLetve(r.Context(), st)); druga != nil && k != nil && k.Aktivan() {
-		return "Oznaka kvara je obrisana kao pogrešna. Uređaj je i dalje označen kao pokvaren od " + satOznake(druga.Od) +
-			", po drugoj otvorenoj oznaci, pa prognoza njegova očitanja ne uzima.", nil
+	return porukaJedne(k, h.oznakeLetve(r.Context(), st), time.Now()), nil
+}
+
+// porukaJedne je poruka kad je iz popisa obrisana samo oznaka k, a ostale
+// oznake letve ostaju. Kad druga oznaka pokriva dio njezina vremena,
+// prognoza ni nakon brisanja ne uzima sva očitanja iz tog vremena, pa
+// poruka o prognozi ništa ne tvrdi.
+func porukaJedne(k *models.KvarUredjaja, ostale []models.KvarUredjaja, sada time.Time) string {
+	if k == nil {
+		return porukaBrisanja(1)
 	}
-	return porukaBrisanja(1), nil
+	if druga := prvaOtvorena(ostale); druga != nil && k.Aktivan() {
+		return "Oznaka kvara je obrisana kao pogrešna. Uređaj je i dalje označen kao pokvaren od " + satOznake(druga.Od) +
+			", po drugoj otvorenoj oznaci, pa prognoza njegova očitanja ne uzima."
+	}
+	if pokrivaJos(*k, ostale, sada) {
+		return "Oznaka kvara je obrisana kao pogrešna."
+	}
+	return porukaBrisanja(1)
+}
+
+// pokrivaJos kaže pokriva li koja od ostalih oznaka letve dio vremena
+// oznake k (dvije otvorene s dva računala zatvaraju se zajedno, a nova
+// smije početi u satu zatvaranja stare). Otvorena oznaka traje do sada.
+func pokrivaJos(k models.KvarUredjaja, ostale []models.KvarUredjaja, sada time.Time) bool {
+	for _, o := range ostale {
+		if !o.Od.After(krajOznake(k, sada)) && !krajOznake(o, sada).Before(k.Od) {
+			return true
+		}
+	}
+	return false
+}
+
+// krajOznake je kraj oznake, a otvorene sada.
+func krajOznake(o models.KvarUredjaja, sada time.Time) time.Time {
+	if o.Aktivan() {
+		return sada
+	}
+	return *o.Do
 }
 
 // vecZatvorena je poruka kad je oznaka iz okvira u međuvremenu zatvorena
@@ -364,6 +399,7 @@ func (h *ReadingsHandler) oznakaLetve(w http.ResponseWriter, r *http.Request) (*
 	}
 	k, err := h.repoOznaka().Kvar(r.Context(), r.PathValue("kvar"))
 	if err != nil || k == nil || k.Letva != st.Code {
+		h.zaboraviStanje(st.Code) // okvir sa zastarjelom oznakom ne smije ostati
 		redirectWith(w, r, back, "error", "Oznaka kvara nije pronađena; možda ju je netko u međuvremenu obrisao.")
 		return nil, nil, "", false
 	}
