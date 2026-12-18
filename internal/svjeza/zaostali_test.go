@@ -121,3 +121,32 @@ func TestZaostaliGreske(t *testing.T) {
 		t.Errorf("pokvarena datoteka: %v, preskočene %v", err, iz.Preskocene)
 	}
 }
+
+// Niz koji se ne da zapisati preskoči letvu. Provjera zaostalih nizova čita
+// stablo prije dopune, pa datoteka koja se ne da pročitati pada već ondje;
+// dopuna pada tek kad se novi niz ne da zapisati.
+func TestNizKojiSeNeDaZapisati(t *testing.T) {
+	u, koren := cvor(t)
+	upisi(t, u, "proba", javnivodostaji.Podrijetlo, zg(2026, 11, 20, 11), 121, nil, nil, "")
+	if _, err := u.Ulozi(zg(2026, 11, 21, 1), true, false); err != nil {
+		t.Fatal(err)
+	}
+	niz := filepath.Join(koren, "dunav", "proba", "proba_hv-uzivo_vodostaj_satni_2026.csv")
+	prije, err := os.ReadFile(niz)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// mapa na mjestu privremene datoteke: novi niz se ne da zapisati
+	if err := os.MkdirAll(filepath.Join(niz+".nova", "zapreka"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	upisi(t, u, "proba", javnivodostaji.Podrijetlo, zg(2026, 11, 21, 11), 122, nil, nil, "")
+	iz, err := u.Ulozi(zg(2026, 11, 22, 1), true, false)
+	if err != nil || len(iz.Preskocene) != 1 || iz.Preskocene[0].Kljuc != "proba" ||
+		!strings.Contains(iz.Preskocene[0].Greska.Error(), "hv-uzivo/vodostaj") {
+		t.Errorf("niz koji se ne da zapisati: %v, preskočene %v", err, iz.Preskocene)
+	}
+	if sad, err := os.ReadFile(niz); err != nil || string(sad) != string(prije) {
+		t.Errorf("zatečeni niz se promijenio: %v", err)
+	}
+}
