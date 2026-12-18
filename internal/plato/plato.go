@@ -183,14 +183,34 @@ type Kvar struct {
 	DnoSusjed bool
 	Vratio    bool // odskok se unutar dana vratio na staru razinu
 	Traje     bool // zadnje očitanje niza je u kvaru
+	// Oznaka: kvar je označio operater (ručna oznaka, oznaka.go); nil za
+	// automatski prepoznat kvar.
+	Oznaka *Oznaka
+	// Izvorni je početak automatskog kvara kad mu je Od pomaknut iza
+	// zatvorene ručne oznake (odrezi); nula inače. Sati se izbacuju od Od,
+	// a opis kaže od kada uređaj stvarno stoji (Pocetak).
+	Izvorni time.Time
+	// DioPrijeOznake: od kvara je ostao i dio prije ručne oznake (odrezi),
+	// pa sati ovog kvara nisu svi od Pocetak do Od pod oznakom.
+	DioPrijeOznake bool
+}
+
+// Pocetak je kada je kvar stvarno počeo: Izvorni kad je kvar obrezan iza
+// ručne oznake, inače Od.
+func (k Kvar) Pocetak() time.Time {
+	if !k.Izvorni.IsZero() {
+		return k.Izvorni
+	}
+	return k.Od
 }
 
 // BezPrognoze javlja smije li prognoza ne uzeti sate kvara: kvar potvrđuje
 // susjedna letva, a vrijednost nije dno mjerila. Na dnu mjerila (Siga 19 cm
 // pri rekordno niskoj vodi u rujnu i listopadu 2026.) prava razina je
 // najviše toliko, a bez nje bi letva tjednima bila bez mjerenja, dok
-// rekonstrukcija iz susjeda popuni najviše dan.
-func (k Kvar) BezPrognoze() bool { return k.Susjed != nil && !k.NaDnu }
+// rekonstrukcija iz susjeda popuni najviše dan. Kvar koji je označio
+// operater (Oznaka) prognoza ne uzima nikad.
+func (k Kvar) BezPrognoze() bool { return k.Oznaka != nil || (k.Susjed != nil && !k.NaDnu) }
 
 // Sati je koliko kvar traje, od prvog do zadnjeg očitanja.
 func (k Kvar) Sati() float64 { return k.Do.Sub(k.Od).Hours() }

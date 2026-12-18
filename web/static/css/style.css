@@ -8437,6 +8437,8 @@ summary.ocitanja-cip { padding-right: 8px; }
 .letva-polje > label { font-size: 0.75rem; color: var(--text-secondary); }
 .letva-polje .filter-select { max-width: 16rem; }
 .letva-polje > .btn { align-self: flex-start; }
+/* obrazac „Označi kvar uređaja” ispod okvira kvara: polja kao u ostalim obrascima */
+.letva-oznaka-obrazac { max-width: 32rem; margin-top: 8px; }
 .letva-gumbi { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .letva-zalijepi { font-family: ui-monospace, monospace; font-size: 0.85rem; }
 

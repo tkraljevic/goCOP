@@ -90,10 +90,13 @@ func recenicaKvara(k KvarJa, salje, suti bool) []string {
 }
 
 // aktivniKvar je rečenica o kvaru koji traje: u prošlom vremenu kad uređaj
-// više ne šalje, a odskočio uređaj ne zove se zaglavljenim
+// više ne šalje, a odskočio uređaj ne zove se zaglavljenim. Kvar koji je
+// označio operater kaže samo što piše u oznaci.
 func aktivniKvar(k KvarJa, suti bool) string {
 	cm := fmt.Sprintf("%.0f", k.cm)
 	switch {
+	case k.oznacen:
+		return k.Text + " Prognoza ne uzima njegova očitanja."
 	case suti && k.odskocio:
 		return "Prije nego je prestao slati, uređaj je javljao vrijednosti daleko od prave razine (oko " + cm + " cm)."
 	case suti:

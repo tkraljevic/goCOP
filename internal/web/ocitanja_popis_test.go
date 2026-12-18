@@ -50,6 +50,9 @@ func TestRedakOcitanja(t *testing.T) {
 	if r := redakOcitanja(g, ProtokLetve{}, ZnakLetve{Kvar: "x", NaDnu: true}, sad); r.Kvar != "Voda je vjerojatno ispod dosega mjernog uređaja." {
 		t.Errorf("dno mjerila: %q", r.Kvar)
 	}
+	if r := redakOcitanja(g, ProtokLetve{}, ZnakLetve{Kvar: "x", Oznacen: true}, sad); r.Kvar != "Mjerni uređaj je u kvaru." {
+		t.Errorf("kvar koji je označio operater: %q", r.Kvar)
+	}
 	if r := redakOcitanja(models.GaugeSummary{Name: "Nova"}, ProtokLetve{}, ZnakLetve{}, sad); r.Vrijed != "" || r.Kad != "" || r.Trend != "" {
 		t.Errorf("letva bez očitanja: %+v", r)
 	}

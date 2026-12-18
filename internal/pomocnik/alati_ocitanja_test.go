@@ -197,7 +197,8 @@ func TestGetStation(t *testing.T) {
 
 // Kvar mjernog uređaja kao okvir na stranici letve: provjera može izostati
 // (čvor bez provjere, letva bez šifre, izuzeta letva, greška), kvara može
-// nema, ili traje.
+// nema, ili traje. Kvar koji je označio operater vidi se i na izuzetoj
+// letvi.
 func TestKvarLetve(t *testing.T) {
 	ctx := context.Background()
 	od := time.Date(2026, 3, 9, 6, 0, 0, 0, time.UTC)
@@ -220,12 +221,23 @@ func TestKvarLetve(t *testing.T) {
 	if k := (IzvoriOcitanja{}).kvarLetve(ctx, "p-brdo"); k.Checked || k.WhyNotChecked == "" {
 		t.Errorf("bez provjere %+v", k)
 	}
+	oznacen := &plato.Kvar{Vrsta: plato.Zaglavljen, Od: od, Do: od.Add(3 * time.Hour), Traje: true, Oznaka: &plato.Oznaka{ID: "o1", Od: od}}
+	izOznake := IzvoriOcitanja{Kvarovi: lazniKvarovi{kvar: map[string]*plato.Kvar{"p-akumulacija": oznacen}, izuzeta: map[string]bool{"p-akumulacija": true}}}
+	if k := izOznake.kvarLetve(ctx, "p-akumulacija"); !k.Checked || !k.Active || !k.ForecastSkips || !k.oznacen || !strings.Contains(k.Text, "(označio operater)") {
+		t.Errorf("izuzeta letva s oznakom %+v", k)
+	}
 	// susjedna letva potvrđuje kvar: prognoza preskače sate kvara, a
 	// rečenica susjeda zove imenom
 	sa := iz.kvarJa(ctx, plato.Kvar{Vrsta: plato.Zaglavljen, Od: od, Do: od.Add(5 * time.Hour), Cm: 40, Traje: true,
 		Susjed: &plato.Pomak{Letva: "p-ravnica", Cm: 30}})
-	if !sa.ForecastSkips || sa.ProbablyBottom || !strings.Contains(sa.Text, "letva p-ravnica") {
+	if !sa.ForecastSkips || sa.ProbablyBottom || !strings.Contains(sa.Text, "letva p-ravnica") || sa.ForecastUsesFrom != nil {
 		t.Errorf("kvar sa susjedom %+v", sa)
+	}
+	// kvar je počeo prije zatvorene oznake: since je pravi početak, a
+	// prognoza ga uzima tek iza oznake
+	iza := iz.kvarJa(ctx, plato.Kvar{Vrsta: plato.Zaglavljen, Od: od.Add(4 * time.Hour), Izvorni: od, Do: od.Add(5 * time.Hour), Cm: 40, Traje: true})
+	if iza.ForecastSkips || !iza.Since.Equal(od) || iza.ForecastUsesFrom == nil || !iza.ForecastUsesFrom.Equal(od.Add(4*time.Hour)) {
+		t.Errorf("kvar iza zatvorene oznake %+v", iza)
 	}
 	if zadaniTekst("", "HVRS71") != "HVRS71" || zadaniTekst("TRST", "HVRS71") != "TRST" {
 		t.Error("zadani sustav")

@@ -71,3 +71,56 @@ func TestUlazUKvaru(t *testing.T) {
 		t.Errorf("kasniji kvar: %+v", k)
 	}
 }
+
+// Dio kvara prije ručne oznake i oznaka koja ga nastavlja (operater je
+// označio kvar prije nego ga je program prepoznao, ili je oznaku zatvorio
+// prerano, a kvar ide dalje) jedan su kvar: dok traje i svi mu se sati
+// izbacuju, Petreš ostaje na glavnoj inačici; kad mu prognoza uzima dio
+// sati, Siga nije ulaz, a opis kaže od kada je kvar počeo. Kvar odvojen od
+// oznake više od sata ostaje zaseban.
+func TestUlazUKvaruSOznakom(t *testing.T) {
+	pojas := func(inacica int, ulaz string) Pojas {
+		return Pojas{Letva: "petres", Velicina: "vodostaj", Od: -1000, Do: 1000, Ulazi: []Ulaz{{Letva: ulaz, Velicina: "vodostaj", Nagib: 1}},
+			Inacica: inacica, R: 0.9, Rasap: 5}
+	}
+	sRezervom := map[string][][]Pojas{"petres": {{pojas(0, "siga")}, {pojas(1, "batina")}}}
+	iz := func(l string) Izvor { return Izvor{l, "vodostaj"} }
+	sviSvjezi := map[Izvor]Niz{iz("siga"): ravanNiz(800, 1000, 100, 0), iz("batina"): ravanNiz(800, 1000, 100, 0), iz("petres"): ravanNiz(800, 1000, 100, 0)}
+	sat := func(h int64) time.Time { return time.Unix(h*3600, 0) }
+	potvrda := &plato.Pomak{Letva: "bezdan", Cm: 2}
+	dio := func(od, do int64, traje bool, susjed *plato.Pomak) KvarMjerila {
+		return KvarMjerila{Letva: "siga", Kvar: plato.Kvar{Vrsta: plato.Zaglavljen, Od: sat(od), Do: sat(do), Traje: traje, Susjed: susjed}}
+	}
+	oznaka := func(od, do int64, traje bool) KvarMjerila {
+		k := dio(od, do, traje, nil)
+		k.Oznaka = &plato.Oznaka{ID: "o", Od: sat(od)}
+		return k
+	}
+	iza := dio(995, 1000, true, potvrda)
+	iza.Izvorni = sat(990)
+	// „Uređaj opet radi” u 10:20 prerano, pa nova oznaka od 10 h: otvorena
+	// oznaka bez novih točaka završava prije zatvorene.
+	prerano := oznaka(990, 1000, false)
+	prerano.Do = sat(1000).Add(20 * time.Minute)
+	vrh := map[string]bool{"siga": true}
+	for ime, k := range map[string][]KvarMjerila{
+		"potvrđen dio prije otvorene oznake":        {dio(990, 993, false, potvrda), oznaka(994, 1000, true)},
+		"potvrđen kvar iza prerano zatvorene":       {oznaka(990, 994, false), iza},
+		"uz to i kvar koji je završio prije 2 dana": {dio(900, 950, false, nil), dio(990, 993, false, potvrda), oznaka(994, 1000, true)},
+		"nova oznaka u satu prerano zatvorene":      {prerano, oznaka(1000, 1000, true)},
+	} {
+		if odabrano, izbor := odaberiInacice(sRezervom, sviSvjezi, 0, vrh, k); odabrano["petres"][0].Inacica != 0 || len(izbor) != 0 {
+			t.Errorf("%s: %+v", ime, izbor)
+		}
+	}
+	_, izbor := odaberiInacice(sRezervom, sviSvjezi, 0, vrh, []KvarMjerila{dio(990, 993, false, nil), oznaka(994, 1000, true)})
+	if izbor["petres"].Inacica != 1 || izbor["petres"].Opis != "rezerva: batina umjesto siga; siga: kvar mjernog uređaja od "+satOpisa(990)+
+		", ne ulazi u račun drugih letvi" {
+		t.Errorf("nepotvrđen dio prije otvorene oznake: %+v", izbor["petres"])
+	}
+	_, izbor = odaberiInacice(sRezervom, sviSvjezi, 0, vrh, []KvarMjerila{dio(980, 985, false, potvrda), oznaka(990, 1000, true)})
+	if izbor["petres"].Inacica != 1 || izbor["petres"].Opis != "rezerva: batina umjesto siga; siga: kvar mjernog uređaja do "+satOpisa(985)+
+		", ne ulazi u račun drugih letvi" {
+		t.Errorf("kvar odvojen od oznake: %+v", izbor["petres"])
+	}
+}

@@ -36,8 +36,14 @@ func Recenica(k Kvar, ime func(string) string) string {
 }
 
 // glavniDio kaže što mjerilo radi. Kvar koji je počeo prije najstarijeg
-// pročitanog očitanja (BaremOd) traje „barem od”, „već više od”.
+// pročitanog očitanja (BaremOd) traje „barem od”, „već više od”. Dio
+// kvara iza ručne oznake opisuje se od izvornog početka (Pocetak), jer
+// uređaj stoji od tada.
 func glavniDio(k Kvar) string {
+	if k.Oznaka != nil {
+		return oznakaDio(k)
+	}
+	k.Od = k.Pocetak()
 	odKad, vec := "od "+satHR(k.Od), "već "+satiHR(k.Sati())
 	if k.BaremOd {
 		odKad, vec = "barem "+odKad, "već više od "+satiHR(k.Sati())
@@ -46,6 +52,15 @@ func glavniDio(k Kvar) string {
 		return zaglavljenDio(k, odKad, vec)
 	}
 	return odskokDio(k, odKad, vec)
+}
+
+// oznakaDio kaže od kada do kada je uređaj u kvaru po oznaci operatera
+// (Odluke (18. 12. 2026.): „označio operater”).
+func oznakaDio(k Kvar) string {
+	if k.Oznaka.Otvorena() {
+		return "mjerni uređaj je u kvaru od " + satHR(k.Od) + " (označio operater)"
+	}
+	return "mjerni uređaj je bio u kvaru od " + satHR(k.Od) + " do " + satHR(k.Do) + " (označio operater)"
 }
 
 // zaglavljenDio kaže na čemu mjerilo stoji ili je stajalo.
@@ -108,6 +123,24 @@ func razlozi(k Kvar, ime func(string) string) []string {
 		out = append(out, "to je najniže što letva u arhivi bilježi, pa je voda možda ispod dosega mjernog uređaja")
 	}
 	return out
+}
+
+// UzimaOd je, za kvar koji je počeo pod zatvorenom ručnom oznakom
+// (Izvorni), od kada ga prognoza ipak uzima, npr. „od 20. 10. u 16 h”: sate
+// pod oznakom ne uzima. Kad je od kvara ostao i dio prije oznake
+// (DioPrijeOznake), prognoza je i njega uzela, pa je prazno, kao i za ostale
+// kvarove.
+func UzimaOd(k Kvar) string {
+	if od, ima := k.UzimaTekOd(); ima {
+		return "od " + satHR(od)
+	}
+	return ""
+}
+
+// UzimaTekOd je sat od kojeg prognoza uzima kvar čiji su svi raniji sati,
+// od Pocetak, bili pod zatvorenom ručnom oznakom; ima je false za ostale.
+func (k Kvar) UzimaTekOd() (time.Time, bool) {
+	return k.Od, !k.Izvorni.IsZero() && !k.DioPrijeOznake
 }
 
 // satHR je trenutak po zagrebačkom satu, npr. „25. 10. u 7 h”.

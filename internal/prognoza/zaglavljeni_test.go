@@ -2,6 +2,7 @@ package prognoza
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"slices"
 	"strings"
@@ -197,5 +198,123 @@ func TestNaDnuMjerilaOstajeUPrognozi(t *testing.T) {
 	kv := kvaroviIzdanja(ctx)
 	if len(kv) != 1 || kv[0].Izbacen() || !strings.HasSuffix(opisKvara(kv[0]), "pa je voda možda ispod dosega mjernog uređaja; prognoza ga ipak uzima, jer je voda ispod dosega mjernog uređaja") {
 		t.Errorf("kvar %+v: %s", kv, opisKvara(kv[0]))
+	}
+}
+
+// Ručna oznaka kvara (Odluke (18. 12. 2026.)): automatski sati pod oznakom
+// ne ulaze u račun ni bez potvrde susjeda, ručno upisano ostaje, a napomena
+// kaže da je kvar označio operater.
+func TestOznakaKvaraIzbacujeSate(t *testing.T) {
+	k := &kvaroviZadani{kvarovi: []plato.Kvar{{Vrsta: plato.Zaglavljen, Od: satDB(5), Do: satDB(20),
+		Oznaka: &plato.Oznaka{ID: "o1", Od: satDB(5), Do: satDB(20)}}}}
+	o := donjiBrodStoji(t, k)
+	ctx := sBiljeznikomKvarova(context.Background())
+	sati, err := o.ucitajSirovo(ctx, "donji-brod", satDB(0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// ostaje 8 sati izvan oznake i ručno očitanje u 12 h
+	if _, ima := sati[satOd(satDB(10))]; ima || !sati[satOd(satDB(12))].rucno || len(sati) != 9 {
+		t.Errorf("sati pod oznakom ostali u računu: %d", len(sati))
+	}
+	kv := kvaroviIzdanja(ctx)
+	if len(kv) != 1 || !kv[0].Izbacen() || !strings.HasSuffix(opisKvara(kv[0]), "(označio operater), prognoza ne uzima njegova očitanja iz tog vremena") {
+		t.Errorf("kvar %+v: %s", kv, opisKvara(kv[0]))
+	}
+	kv[0].Oznaka.Do = time.Time{} // oznaka traje
+	if !strings.HasSuffix(opisKvara(kv[0]), "(označio operater), prognoza ne uzima njegova očitanja") {
+		t.Errorf("oznaka koja traje: %s", opisKvara(kv[0]))
+	}
+	kv[0].Drzi = true
+	if !strings.HasSuffix(opisKvara(kv[0]), "(označio operater), prognoza ne uzima njegova očitanja, nego drži zadnju vrijednost prije kvara") {
+		t.Errorf("vrh lanca: %s", opisKvara(kv[0]))
+	}
+}
+
+// Automatski kvar koji su dvije zatvorene oznake razrezale napomena opisuje
+// jednom, od pravog početka; oznake svaku za sebe, redom po početku. Dio
+// prije prve oznake prognoza je uzela, pa napomena ne kaže „od 16 h”. Kad
+// je kvar počeo pod oznakom, kaže od kada ga prognoza uzima.
+func TestNapomenaRazrezanogKvara(t *testing.T) {
+	stoji := plato.Kvar{Vrsta: plato.Zaglavljen, Cm: 150, ImaPrije: true, Prije: 120}
+	dio := func(od, do int, traje bool) KvarMjerila {
+		k := stoji
+		k.Od, k.Do, k.Traje = satDB(od), satDB(do), traje
+		if od > 8 {
+			k.Izvorni, k.DioPrijeOznake = satDB(8), true
+		}
+		return KvarMjerila{Letva: "donji-brod", Kvar: k}
+	}
+	oznaka := func(od, do int) KvarMjerila {
+		return KvarMjerila{Letva: "donji-brod", Kvar: plato.Kvar{Vrsta: plato.Zaglavljen, Od: satDB(od), Do: satDB(do),
+			Oznaka: &plato.Oznaka{ID: "o", Od: satDB(od), Do: satDB(do)}}}
+	}
+	zadnji := dio(16, 22, true)
+	opis := opisKvarova([]KvarMjerila{dio(8, 10, false), oznaka(11, 12), dio(13, 13, false), oznaka(14, 15), zadnji})
+	if strings.Count(opis, "mjerenje") != 1 || strings.Contains(opis, "stajalo") || strings.Count(opis, "(označio operater)") != 2 ||
+		!strings.HasPrefix(opis, "mjerenje stoji na 150 cm od 22. 10. u 8 h, već 14 h") ||
+		!strings.Contains(opis, "; prognoza ga ipak uzima, jer to susjedna letva ne potvrđuje; mjerni uređaj je bio u kvaru od 22. 10. u 11 h") {
+		t.Errorf("napomena razrezanog kvara: %s", opis)
+	}
+	zadnji.DioPrijeOznake = false // kvar je počeo pod oznakom
+	if opis := opisKvarova([]KvarMjerila{zadnji}); !strings.HasSuffix(opis, "; prognoza ga od 22. 10. u 16 h ipak uzima, jer to susjedna letva ne potvrđuje") {
+		t.Errorf("kvar koji je počeo pod oznakom: %s", opis)
+	}
+}
+
+// Otvorena oznaka seže do zadnjeg automatskog sata letve, i sata samo s
+// protokom: kad vodostaj stane prije početka oznake, a elektrana javlja
+// protok dalje, prognoza ne uzima ni te sate. Ručno upisano ostaje, a sat
+// poslije sada ne produljuje oznaku.
+func TestOtvorenaOznakaDoZadnjegProtoka(t *testing.T) {
+	sati := map[int64]sirovoOcitanje{}
+	for h := 0; h < 21; h++ {
+		s := sirovoOcitanje{q: sql.NullFloat64{Float64: 100, Valid: true}}
+		if h <= 5 {
+			s.cm = sql.NullInt64{Int64: 300, Valid: true}
+		}
+		sati[satOd(satDB(h))] = s
+	}
+	sati[satOd(satDB(12))] = sirovoOcitanje{cm: sql.NullInt64{Int64: 310, Valid: true}, rucno: true}
+	buduci := time.Now().Add(48 * time.Hour).Truncate(time.Hour)
+	sati[satOd(buduci)] = sirovoOcitanje{q: sql.NullFloat64{Float64: 100, Valid: true}}
+	otvorena := plato.Kvar{Vrsta: plato.Zaglavljen, Od: satDB(8), Do: satDB(8), Traje: true, Oznaka: &plato.Oznaka{ID: "o", Od: satDB(8)}}
+	zatvorena := plato.Kvar{Vrsta: plato.Zaglavljen, Od: satDB(1), Do: satDB(2), Oznaka: &plato.Oznaka{ID: "z", Od: satDB(1), Do: satDB(2)}}
+	o := &Osvjezivac{Kvarovi: &kvaroviZadani{kvarovi: []plato.Kvar{zatvorena, otvorena}}}
+	ctx := sBiljeznikomKvarova(context.Background())
+	kvarovi := o.bezZaglavljenih(ctx, "donji-brod", sati)
+	for _, h := range []int{9, 15, 20} {
+		if _, ima := sati[satOd(satDB(h))]; ima {
+			t.Errorf("sat %d h samo s protokom ostao pod otvorenom oznakom", h)
+		}
+	}
+	if _, ima := sati[satOd(satDB(6))]; !ima || !sati[satOd(satDB(12))].rucno {
+		t.Error("izbačen sat prije oznake ili ručno očitanje")
+	}
+	if len(kvarovi) != 2 || !kvarovi[1].Do.Equal(satDB(20)) || !kvarovi[0].Do.Equal(satDB(2)) {
+		t.Errorf("kraj oznaka %+v", kvarovi)
+	}
+	if kv := kvaroviIzdanja(ctx); len(kv) != 2 || !kv[1].Do.Equal(satDB(20)) {
+		t.Errorf("napomena ne vidi produljenu oznaku %+v", kv)
+	}
+}
+
+// Pod ručnom oznakom prognoza ne uzima ni sate bez vodostaja (elektrana
+// javlja samo protok); ručno upisano ostaje. Automatski kvar bez oznake
+// sate bez vodostaja ne dira.
+func TestOznakaIzbacujeSateProtoka(t *testing.T) {
+	sati := map[int64]sirovoOcitanje{}
+	for h := int64(0); h < 10; h++ {
+		sati[satOd(satDB(int(h)))] = sirovoOcitanje{q: sql.NullFloat64{Float64: 100, Valid: true}}
+	}
+	sati[satOd(satDB(5))] = sirovoOcitanje{q: sql.NullFloat64{Float64: 100, Valid: true}, rucno: true}
+	redom, _ := automatskiSati(sati)
+	izbaciSate(sati, redom, plato.Kvar{Od: satDB(3), Do: satDB(6)})
+	if len(sati) != 10 {
+		t.Fatalf("automatski kvar izbacio sate protoka: %d", len(sati))
+	}
+	izbaciSate(sati, redom, plato.Kvar{Od: satDB(3), Do: satDB(6), Oznaka: &plato.Oznaka{Od: satDB(3)}})
+	if _, ima := sati[satOd(satDB(4))]; ima || !sati[satOd(satDB(5))].rucno || len(sati) != 7 {
+		t.Errorf("pod oznakom ostalo %d sati", len(sati))
 	}
 }

@@ -32,11 +32,46 @@
 {{with .KvarMjerila}}
 <div class="alert alert-warning" data-kvar-mjerila>
   {{if .NaDnu}}<strong>{{icon "triangle-alert"}} Voda je vjerojatno ispod dosega mjernog uređaja.</strong> {{.Tekst}}
-  Prognoza ova očitanja uzima, jer prava razina nije viša od njih. Okvir nestane sam kad se mjerenje opet pomakne.
+  Prognoza ova očitanja {{with .UzimaOd}}{{.}} {{end}}uzima, jer prava razina nije viša od njih. Okvir nestane sam kad se mjerenje opet pomakne.
   {{else}}<strong>{{icon "triangle-alert"}} Mjerni uređaj je vjerojatno u kvaru.</strong> {{.Tekst}}
-  {{if .Izbacen}}Prognoza ova očitanja ne uzima dok kvar traje.{{else}}Prognoza ih ipak uzima, jer to ne potvrđuje susjedna letva.{{end}}
+  {{if .Izbacen}}Prognoza ova očitanja ne uzima dok kvar traje.{{else}}Prognoza ih {{with .UzimaOd}}{{.}} {{end}}ipak uzima, jer to ne potvrđuje susjedna letva.{{end}}
   Očitanja se ne brišu, a okvir nestane sam kad mjerni uređaj opet radi.{{end}}
 </div>
+{{end}}
+{{/* Ručna oznaka kvara mjernog uređaja (Odluke (18. 12. 2026.)) */}}
+{{with .OznakaKvara}}
+<div class="alert alert-warning" data-oznaka-kvara>
+  <strong>{{icon "triangle-alert"}} Mjerni uređaj je u kvaru od {{.Od}}.</strong>{{with .Oznacio}} Označio {{.}}.{{end}} Prognoza ne uzima njegova očitanja.{{with .Razlog}} Razlog: {{.}}{{end}}
+  {{if and .Mijenja $.SmijeMaknutiKvar}}<div data-oznaka-mijenja><strong>Uređaj se opet mijenja. Ako radi, makni oznaku.</strong></div>{{end}}
+  {{if $.SmijeMaknutiKvar}}
+  <div class="d-flex gap-2" style="margin-top:0.5rem;">
+    <form method="POST" action="/readings/station/{{$.Station.ID}}/kvar-uredjaja/{{.ID}}/zatvori" class="m-0"><button type="submit" class="btn btn-sm btn-primary">Uređaj opet radi</button></form>
+    <form method="POST" action="/readings/station/{{$.Station.ID}}/kvar-uredjaja/{{.ID}}/obrisi" class="m-0" onsubmit="return confirm({{if gt .Otvorenih 1}}'Uređaj nije bio u kvaru? Brišu se sve otvorene oznake ({{.Otvorenih}}), a prognoza opet uzima sva njegova očitanja, i ona iz vremena oznaka.'{{else}}'Uređaj nije bio u kvaru? Oznaka se briše, a prognoza opet uzima sva njegova očitanja, i ona iz vremena oznake.'{{end}})"><button type="submit" class="btn btn-sm btn-link">Oznaka je pogrešna</button></form>
+  </div>
+  {{end}}
+</div>
+{{end}}
+{{with .ObrazacKvara}}
+<details class="letva-oznaka-kvara" data-obrazac-kvara>
+  <summary class="btn btn-sm btn-link">Označi kvar uređaja</summary>
+  <form method="POST" action="/readings/station/{{$.Station.ID}}/kvar-uredjaja" class="letva-polje letva-oznaka-obrazac">
+    <div class="form-group"><label class="form-label" for="kvar-od">Od kada</label>
+      <input type="datetime-local" id="kvar-od" name="od" class="form-control max-w-18" value="{{.Od}}" step="3600" required></div>
+    <div class="form-group"><label class="form-label" for="kvar-razlog">Razlog</label>
+      <input type="text" id="kvar-razlog" name="razlog" class="form-control" maxlength="500" placeholder="npr. vrijednost stoji, a voda raste"></div>
+    <button type="submit" class="btn btn-sm btn-primary">Spremi oznaku</button>
+  </form>
+</details>
+{{end}}
+{{with .OznakeKvara}}
+<details class="letva-oznake-kvara" data-oznake-kvara>
+  <summary class="btn btn-sm btn-link">Oznake kvara uređaja ({{len .}})</summary>
+  <ul style="margin:0.4rem 0 0; padding-left:1.25rem;">
+    {{range .}}<li data-oznaka="{{.ID}}">Od {{.Od}}{{if .Do}} do {{.Do}}{{else}}, još traje{{end}}.{{with .Oznacio}} Označio {{.}}.{{end}}{{with .Zatvorio}} Zatvorio {{.}}.{{end}}{{with .Razlog}} Razlog: {{.}}{{end}}
+      {{if $.SmijeMaknutiKvar}}<form method="POST" action="/readings/station/{{$.Station.ID}}/kvar-uredjaja/{{.ID}}/obrisi" class="m-0" style="display:inline;" onsubmit="return confirm({{if .DrugaOtvorena}}'Briše se samo ova oznaka. Uređaj ostaje označen kao pokvaren po drugoj otvorenoj oznaci, pa prognoza njegova očitanja i dalje ne uzima.'{{else if .PokrivaDruga}}'Uređaj nije bio u kvaru? Oznaka se briše. Dio istog vremena pokriva druga oznaka kvara, pa prognoza ta očitanja i dalje ne uzima.'{{else}}'Uređaj nije bio u kvaru? Oznaka se briše, a prognoza opet uzima sva njegova očitanja, i ona iz vremena oznake.'{{end}})"><input type="hidden" name="samo" value="1"><button type="submit" class="btn btn-sm btn-link">Oznaka je pogrešna</button></form>{{end}}</li>
+    {{end}}
+  </ul>
+</details>
 {{end}}
 {{with .Ispravak}}
 <div class="alert {{if .Teren}}alert-warning{{else}}alert-info{{end}}" data-ispravak-telemetrije>

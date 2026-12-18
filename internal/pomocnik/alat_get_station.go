@@ -167,10 +167,15 @@ type KvarJa struct {
 	Last           *time.Time `json:"last,omitempty"`
 	ProbablyBottom bool       `json:"probably_meter_bottom,omitempty"`
 	ForecastSkips  bool       `json:"forecast_skips_fault,omitempty"`
-	// odskocio i cm su vrsta kvara i vrijednost na kojoj stoji, za
-	// sažeto stanje uređaja (get_device_status)
+	// ForecastUsesFrom: kvar je počeo pod zatvorenom oznakom operatera, a
+	// prognoza ga uzima tek od tog sata (sate pod oznakom ne uzima)
+	ForecastUsesFrom *time.Time `json:"forecast_uses_from,omitempty"`
+	// odskocio i cm su vrsta kvara i vrijednost na kojoj stoji, a oznacen
+	// kaže da je kvar ručno označio operater, za sažeto stanje uređaja
+	// (get_device_status)
 	odskocio bool
 	cm       float64
+	oznacen  bool
 }
 
 // IspravakJa je ispravak telemetrije po ručnom očitanju
@@ -600,33 +605,51 @@ func (iz IzvoriOcitanja) naziviMjesta(ctx context.Context, sektori []string, pod
 }
 
 // kvarLetve je kvar mjernog uređaja koji traje, kao okvir na stranici
-// letve; izuzeta letva (akumulacija, elektrana) i čvor bez provjere nemaju
-// provjeru
+// letve. Izuzeta letva (akumulacija, elektrana) i čvor bez provjere nemaju
+// automatsku provjeru, ali kvar koji je označio operater vrijedi i na
+// izuzetoj letvi.
 func (iz IzvoriOcitanja) kvarLetve(ctx context.Context, sifra string) KvarJa {
-	switch {
-	case iz.Kvarovi == nil:
-		return KvarJa{WhyNotChecked: "ovo računalo ne provjerava kvar mjernog uređaja"}
-	case sifra == "":
-		return KvarJa{WhyNotChecked: "letva nema šifru"}
-	case iz.Kvarovi.Izuzeta(ctx, sifra):
-		return KvarJa{WhyNotChecked: "letva je izuzeta iz provjere kvara"}
+	if razlog := iz.bezProvjereKvara(sifra); razlog != "" {
+		return KvarJa{WhyNotChecked: razlog}
 	}
 	k, err := iz.Kvarovi.Stanje(ctx, sifra)
-	if err != nil {
+	switch {
+	case k != nil && k.Oznaka != nil:
+		return iz.kvarJa(ctx, *k)
+	case iz.Kvarovi.Izuzeta(ctx, sifra):
+		return KvarJa{WhyNotChecked: "letva je izuzeta iz provjere kvara"}
+	case err != nil:
 		log.Printf("pomoćnik: kvar mjerila %s se ne da provjeriti: %v", sifra, err)
 		return KvarJa{WhyNotChecked: "provjera kvara trenutno ne radi"}
-	}
-	if k == nil {
+	case k == nil:
 		return KvarJa{Checked: true}
 	}
 	return iz.kvarJa(ctx, *k)
 }
 
+// bezProvjereKvara je razlog zašto se kvar letve ne provjerava uopće;
+// prazno kad se provjerava.
+func (iz IzvoriOcitanja) bezProvjereKvara(sifra string) string {
+	switch {
+	case iz.Kvarovi == nil:
+		return "ovo računalo ne provjerava kvar mjernog uređaja"
+	case sifra == "":
+		return "letva nema šifru"
+	}
+	return ""
+}
+
 // kvarJa je kvar koji traje, s rečenicom kao na stranici letve
 func (iz IzvoriOcitanja) kvarJa(ctx context.Context, k plato.Kvar) KvarJa {
-	od, do := k.Od.In(models.Zagreb), k.Do.In(models.Zagreb)
-	return KvarJa{Checked: true, Active: true, Since: &od, Last: &do, ProbablyBottom: k.NaDnu, ForecastSkips: k.BezPrognoze(),
-		Text: plato.Recenica(k, func(s string) string { return iz.Kvarovi.Ime(ctx, s) }), odskocio: k.Vrsta == plato.Odskocio, cm: k.Cm}
+	od, do := k.Pocetak().In(models.Zagreb), k.Do.In(models.Zagreb)
+	out := KvarJa{Checked: true, Active: true, Since: &od, Last: &do, ProbablyBottom: k.NaDnu, ForecastSkips: k.BezPrognoze(),
+		Text: plato.Recenica(k, func(s string) string { return iz.Kvarovi.Ime(ctx, s) }), odskocio: k.Vrsta == plato.Odskocio, cm: k.Cm,
+		oznacen: k.Oznaka != nil}
+	if od, ima := k.UzimaTekOd(); ima && !k.BezPrognoze() {
+		uzima := od.In(models.Zagreb)
+		out.ForecastUsesFrom = &uzima
+	}
+	return out
 }
 
 // ispravakJa je ispravak telemetrije letve, kad ga ima ili kad postoji

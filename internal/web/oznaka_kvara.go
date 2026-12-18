@@ -1,0 +1,466 @@
+package web
+
+import (
+	"context"
+	"errors"
+	"log"
+	"net/http"
+	"slices"
+	"strconv"
+	"time"
+
+	"gocop/internal/models"
+	"gocop/internal/plato"
+	"gocop/internal/prognoza"
+	"gocop/internal/repository"
+)
+
+// Ručna oznaka kvara mjernog uređaja na stranici letve (Odluke (18. 12.
+// 2026.)): gumb „Označi kvar uređaja”, okvir „Mjerni uređaj je u kvaru od …
+// Označio … Prognoza ne uzima njegova očitanja.” s gumbima „Uređaj opet
+// radi” i „Oznaka je pogrešna” (briše oznaku). Ispod je popis svih oznaka
+// letve, i zatvorenih, svaka s gumbom „Oznaka je pogrešna”. Stavlja, zatvara
+// i briše tko smije uređivati letvu ili ručno pokrenuti prognozu, a gumb je
+// samo na letvama koje prognoza čita (prognoza.LetvaUlaziUPrognozu).
+
+// OznakaKvara je okvir ručne oznake kvara na stranici letve.
+type OznakaKvara struct {
+	ID      string
+	Od      string // npr. „15. 12. u 15 h”
+	Oznacio string
+	Razlog  string
+	Mijenja bool // uređaj se pod oznakom opet mijenja
+	// Otvorenih je koliko letva ima otvorenih oznaka: dvije nastanu kad je
+	// označe dva računala bez veze, a gumb „Oznaka je pogrešna” u okviru
+	// briše sve.
+	Otvorenih int
+}
+
+// ObrazacKvara je obrazac „Označi kvar uređaja”; Od je prijedlog za polje
+// „Od kada” (datetime-local, po našem vremenu).
+type ObrazacKvara struct{ Od string }
+
+// RedakOznake je jedna ručna oznaka kvara u popisu na stranici letve; Do je
+// prazno dok oznaka traje.
+type RedakOznake struct {
+	ID, Od, Do        string
+	Oznacio, Zatvorio string
+	Razlog            string
+	// DrugaOtvorena: oznaka je otvorena, a letva ima još jednu otvorenu, pa
+	// uređaj ostaje označen i kad se ova obriše
+	DrugaOtvorena bool
+	// PokrivaDruga: oznaka je zatvorena, a druga oznaka letve pokriva dio
+	// njezina vremena, pa prognoza ta očitanja ne uzima ni kad se ova obriše
+	PokrivaDruga bool
+}
+
+// SetOznakeKvara daje rukovatelju ručne oznake kvara i pravo da ih se
+// stavlja; bez njih stranica letve gumba nema.
+func (h *ReadingsHandler) SetOznakeKvara(repo func() *repository.KvarUredjajaRepository, smije func(*models.UserPermissions, string) bool) {
+	h.oznakeKvara, h.smijeOznacitiKvar = repo, smije
+}
+
+// repoOznaka je repozitorij ručnih oznaka kvara; nil bez baze.
+func (h *ReadingsHandler) repoOznaka() *repository.KvarUredjajaRepository {
+	if h.oznakeKvara == nil {
+		return nil
+	}
+	return h.oznakeKvara()
+}
+
+// pravoNaOznaku javlja smije li osoba stavljati, zatvarati i brisati oznaku
+// kvara uređaja letve; bez baze oznaka nema.
+func (h *ReadingsHandler) pravoNaOznaku(perms *models.UserPermissions, st *models.Station) bool {
+	return st != nil && h.repoOznaka() != nil && h.smijeOznacitiKvar != nil && h.smijeOznacitiKvar(perms, st.Code)
+}
+
+// smijeOznaciti javlja smije li osoba označiti kvar: uz pravo, samo na letvi
+// koju prognoza čita.
+func (h *ReadingsHandler) smijeOznaciti(perms *models.UserPermissions, st *models.Station) bool {
+	return h.pravoNaOznaku(perms, st) && prognoza.LetvaUlaziUPrognozu(st.Code)
+}
+
+// oznakaNaStranici puni okvir ručne oznake, ili obrazac kad uređaj nije
+// označen, i popis svih oznaka letve; k je kvar koji traje na letvi (nil
+// kad ga nema).
+func (h *ReadingsHandler) oznakaNaStranici(ctx context.Context, data *ReadingHistoryData, st *models.Station, k *plato.Kvar, sada time.Time) {
+	data.SmijeMaknutiKvar = h.pravoNaOznaku(data.Permissions, st)
+	oznake := h.oznakeLetve(ctx, st)
+	data.OznakeKvara = popisOznaka(oznake, sada)
+	if k != nil && k.Oznaka != nil {
+		o := k.Oznaka
+		data.OznakaKvara = &OznakaKvara{ID: o.ID, Od: satOznake(o.Od), Oznacio: o.Oznacio, Razlog: o.Razlog, Mijenja: o.Mijenja,
+			Otvorenih: max(otvorenih(oznake), 1)}
+		return
+	}
+	if h.smijeOznaciti(data.Permissions, st) {
+		data.ObrazacKvara = &ObrazacKvara{Od: prijedlogPocetka(k, data.Latest, sada, krajZadnje(oznake))}
+	}
+}
+
+// oznakeLetve su ručne oznake kvara letve, najnovija prva; prazno bez baze
+// ili kad se ne daju pročitati.
+func (h *ReadingsHandler) oznakeLetve(ctx context.Context, st *models.Station) []models.KvarUredjaja {
+	repo := h.repoOznaka()
+	if repo == nil {
+		return nil
+	}
+	oznake, err := repo.ZaLetvu(ctx, st.Code)
+	if err != nil {
+		log.Printf("oznake kvara letve %s: %v", st.Code, err)
+		return nil
+	}
+	return oznake
+}
+
+// krajZadnje je najkasniji kraj zatvorenih oznaka; nula kad ih nema.
+func krajZadnje(oznake []models.KvarUredjaja) time.Time {
+	var kraj time.Time
+	for _, o := range oznake {
+		if o.Do != nil && o.Do.After(kraj) {
+			kraj = *o.Do
+		}
+	}
+	return kraj
+}
+
+// otvorenih je broj otvorenih oznaka.
+func otvorenih(oznake []models.KvarUredjaja) int {
+	n := 0
+	for _, o := range oznake {
+		if o.Aktivan() {
+			n++
+		}
+	}
+	return n
+}
+
+// popisOznaka su retci popisa oznaka na stranici letve: sve oznake letve, i
+// stare, jer ni prognoza ni krajnosti i profil letve ne uzimaju sate ni
+// jedne od njih, pa svaka mora imati gumb za brisanje. Potvrda brisanja
+// kaže ostaje li uređaj označen (DrugaOtvorena) ili vrijeme oznake pokriva
+// druga (PokrivaDruga).
+func popisOznaka(oznake []models.KvarUredjaja, sada time.Time) []RedakOznake {
+	otvorene := otvorenih(oznake)
+	out := make([]RedakOznake, 0, len(oznake))
+	for i, o := range oznake {
+		r := RedakOznake{ID: o.ID, Od: satOznake(o.Od), Oznacio: o.Oznacio, Zatvorio: o.Zatvorio, Razlog: o.Razlog,
+			DrugaOtvorena: o.Aktivan() && otvorene > 1,
+			PokrivaDruga:  !o.Aktivan() && pokrivaJos(o, slices.Concat(oznake[:i], oznake[i+1:]), sada)}
+		if o.Do != nil {
+			r.Do = satOznake(*o.Do)
+		}
+		out = append(out, r)
+	}
+	return out
+}
+
+// prijedlogPocetka je početak kvara koji obrazac nudi: početak prepoznatog
+// kvara koji traje, inače zadnje očitanje (ono kojemu se još vjeruje), inače
+// sada; na puni sat. Nikad nije prije najranijeg početka koji obrazac prima
+// (najraniji, iza zatvorene oznake koja završava u poslije), ni poslije sada.
+func prijedlogPocetka(k *plato.Kvar, zadnje *models.Reading, sada, poslije time.Time) string {
+	t := sada
+	switch {
+	case k != nil && k.Traje:
+		t = k.Od
+	case zadnje != nil:
+		t = zadnje.MeasuredAt
+	}
+	t = t.Truncate(time.Hour)
+	if n := najraniji(poslije, sada); t.Before(n) {
+		t = n
+	}
+	if t.After(sada) {
+		t = sada.Truncate(time.Hour)
+	}
+	return t.In(models.Zagreb).Format("2006-01-02T15:04")
+}
+
+// satOznake je trenutak oznake po našem vremenu, npr. „15. 12. u 15 h”.
+func satOznake(t time.Time) string {
+	z := t.In(models.Zagreb)
+	return z.Format("2. 1.") + " u " + strconv.Itoa(z.Hour()) + " h"
+}
+
+// letvaOznake je letva iz adrese i stranica na koju se vraća; ok je false
+// kad letve nema, osoba nema pravo ili (oznaci: stavlja novu oznaku)
+// prognoza letvu ne čita, a odgovor je tada već poslan.
+func (h *ReadingsHandler) letvaOznake(w http.ResponseWriter, r *http.Request, oznaci bool) (*models.Station, string, bool) {
+	st, _ := h.gauge(r, r.PathValue("id"), "")
+	if st == nil {
+		http.NotFound(w, r)
+		return nil, "", false
+	}
+	back := "/readings/station/" + st.ID.String()
+	_, perms := h.base(r)
+	switch {
+	case !h.pravoNaOznaku(perms, st):
+		redirectWith(w, r, back, "error", "Nemaš pravo označavati kvar mjernog uređaja na letvi "+st.Name+".")
+		return nil, "", false
+	case oznaci && !prognoza.LetvaUlaziUPrognozu(st.Code):
+		redirectWith(w, r, back, "error", "Kvar nije označen: prognoza ne čita letvu "+st.Name+", pa se kvar njezina uređaja ne označava.")
+		return nil, "", false
+	}
+	return st, back, true
+}
+
+// OznaciKvarUredjaja stavlja ručnu oznaku kvara na mjerni uređaj letve.
+func (h *ReadingsHandler) OznaciKvarUredjaja(w http.ResponseWriter, r *http.Request) {
+	st, back, ok := h.letvaOznake(w, r, true)
+	if !ok {
+		return
+	}
+	od, err := time.ParseInLocation("2006-01-02T15:04", r.PostFormValue("od"), models.Zagreb)
+	if err != nil {
+		redirectWith(w, r, back, "error", "Kvar nije označen: "+models.ErrPocetakKvara.Error()+".")
+		return
+	}
+	k := models.KvarUredjaja{Letva: st.Code, Od: od.Truncate(time.Hour), Razlog: r.PostFormValue("razlog")}
+	sada := time.Now()
+	if poruka := preklapanje(k.Od, h.oznakeLetve(r.Context(), st), sada); poruka != "" {
+		redirectWith(w, r, back, "error", poruka)
+		return
+	}
+	if u, _ := h.base(r); u != nil {
+		k.Oznacio, k.OznacioID = u.FullName, u.ID.String()
+	}
+	if err := h.repoOznaka().Oznaci(r.Context(), &k, sada); err != nil {
+		redirectWith(w, r, back, "error", "Kvar nije označen: "+porukaOznakeKvara(err))
+		return
+	}
+	h.zaboraviStanje(st.Code)
+	redirectWith(w, r, back, "success", "Mjerni uređaj je označen kao pokvaren od "+satOznake(k.Od)+
+		". Prognoza od sljedećeg izdanja ne uzima njegova očitanja.")
+}
+
+// najraniji je najraniji početak nove oznake iza zatvorene oznake koja
+// završava u kraj: prvi puni sat iza kraja, jer sat u kojem je zatvorena
+// pripada njoj (i kad je zatvorena točno na sat, jer je kraj dio oznake).
+// Kad je zatvorena u tekućem satu (ili joj je kraj zbog sata drugog
+// računala u budućnosti), tekući sat: kvar se tada da označiti odmah nakon
+// preranog „Uređaj opet radi”, a prognozi jedan zajednički sat ne smeta.
+func najraniji(kraj, sada time.Time) time.Time {
+	prvi, sat := kraj.Truncate(time.Hour).Add(time.Hour), sada.Truncate(time.Hour)
+	if prvi.After(sat) {
+		return sat
+	}
+	return prvi
+}
+
+// preklapanje je poruka kad nova oznaka počinje prije najranijeg početka iza
+// zadnje zatvorene oznake letve; prazno inače (Odluke (18. 12. 2026.)). Sat
+// u poruci je kraj kakav se vidi u popisu oznaka, pa „poslije toga” znači
+// prvi sat koji program prima. Ništa se ne gubi: oznaka od tog sata pokrije
+// isto vrijeme.
+func preklapanje(od time.Time, oznake []models.KvarUredjaja, sada time.Time) string {
+	kraj := krajZadnje(oznake)
+	if !od.Before(najraniji(kraj, sada)) {
+		return ""
+	}
+	return "Kvar nije označen: uređaj je već bio označen kao pokvaren do " + satOznake(kraj) + ". Upiši početak poslije toga."
+}
+
+// ZatvoriKvarUredjaja zatvara oznaku: uređaj opet radi od sada.
+func (h *ReadingsHandler) ZatvoriKvarUredjaja(w http.ResponseWriter, r *http.Request) {
+	st, _, back, ok := h.oznakaLetve(w, r)
+	if !ok {
+		return
+	}
+	var ime, id string
+	if u, _ := h.base(r); u != nil {
+		ime, id = u.FullName, u.ID.String()
+	}
+	n, err := h.repoOznaka().Zatvori(r.Context(), r.PathValue("kvar"), ime, id, time.Now())
+	if err != nil {
+		redirectWith(w, r, back, "error", "Oznaka nije zatvorena: "+porukaOznakeKvara(err))
+		return
+	}
+	h.zaboraviStanje(st.Code)
+	if n == 0 {
+		redirectWith(w, r, back, "error", h.vecZatvorena(r.Context(), st, "zatvoreno", "Ako opet radi, klikni još jednom „Uređaj opet radi”."))
+		return
+	}
+	if n > 1 {
+		redirectWith(w, r, back, "success", "Sve otvorene oznake kvara ("+strconv.Itoa(n)+") su zatvorene. Prognoza opet uzima očitanja uređaja od sada.")
+		return
+	}
+	redirectWith(w, r, back, "success", "Oznaka kvara je zatvorena. Prognoza opet uzima očitanja uređaja od sada.")
+}
+
+// ObrisiKvarUredjaja briše pogrešnu oznaku: gumb u popisu oznaka (samo=1)
+// samo nju, a gumb u okviru uz otvorenu i sve druge otvorene oznake letve;
+// prognoza opet uzima i očitanja iz vremena oznake. Okvir stoji samo uz
+// otvorenu oznaku, pa gumb iz okvira nad zatvorenom ne briše ništa.
+func (h *ReadingsHandler) ObrisiKvarUredjaja(w http.ResponseWriter, r *http.Request) {
+	st, k, back, ok := h.oznakaLetve(w, r)
+	if !ok {
+		return
+	}
+	if !k.Aktivan() && r.FormValue("samo") != "1" {
+		h.zaboraviStanje(st.Code)
+		redirectWith(w, r, back, "error", h.vecZatvorena(r.Context(), st, "obrisano", "Ako nije bio u kvaru, klikni još jednom „Oznaka je pogrešna”."))
+		return
+	}
+	poruka, err := h.obrisiOznaku(r, st)
+	if err != nil {
+		redirectWith(w, r, back, "error", "Oznaka nije obrisana: "+porukaOznakeKvara(err))
+		return
+	}
+	h.zaboraviStanje(st.Code)
+	redirectWith(w, r, back, "success", poruka)
+}
+
+// obrisiOznaku briše oznaku iz adrese i vraća poruku o tome: gumb u okviru
+// briše i sve druge otvorene oznake letve, a gumb u popisu (samo=1) samo
+// nju. Kad je obrisana otvorena oznaka, a druga otvorena ostaje, poruka kaže
+// da je uređaj i dalje označen.
+func (h *ReadingsHandler) obrisiOznaku(r *http.Request, st *models.Station) (string, error) {
+	repo, id := h.repoOznaka(), r.PathValue("kvar")
+	if r.FormValue("samo") != "1" {
+		prije := h.oznakeLetve(r.Context(), st)
+		n, err := repo.Obrisi(r.Context(), id)
+		return porukaOkvira(n, prije, time.Now()), err
+	}
+	k, err := repo.ObrisiSamo(r.Context(), id)
+	if err != nil {
+		return "", err
+	}
+	return porukaJedne(k, h.oznakeLetve(r.Context(), st), time.Now()), nil
+}
+
+// porukaJedne je poruka kad je iz popisa obrisana samo oznaka k, a ostale
+// oznake letve ostaju. Kad druga oznaka pokriva dio njezina vremena,
+// prognoza ni nakon brisanja ne uzima sva očitanja iz tog vremena, pa
+// poruka o prognozi ništa ne tvrdi.
+func porukaJedne(k *models.KvarUredjaja, ostale []models.KvarUredjaja, sada time.Time) string {
+	if k == nil {
+		return porukaBrisanja(1)
+	}
+	if druga := prvaOtvorena(ostale); druga != nil && k.Aktivan() {
+		return "Oznaka kvara je obrisana. Druga otvorena oznaka ostaje: uređaj je u kvaru od " + satOznake(druga.Od) +
+			" i prognoza njegova očitanja ne uzima."
+	}
+	if pokrivaJos(*k, ostale, sada) {
+		return brisanjeOznaka(1)
+	}
+	return porukaBrisanja(1)
+}
+
+// porukaOkvira je poruka kad je gumb u okviru obrisao n otvorenih oznaka;
+// prije su oznake letve prije brisanja. Zatvorene ostaju, pa kad pokrivaju
+// dio vremena obrisanih, poruka o prognozi ništa ne tvrdi.
+func porukaOkvira(n int, prije []models.KvarUredjaja, sada time.Time) string {
+	var otvorene, zatvorene []models.KvarUredjaja
+	for _, o := range prije {
+		if o.Aktivan() {
+			otvorene = append(otvorene, o)
+		} else {
+			zatvorene = append(zatvorene, o)
+		}
+	}
+	for _, o := range otvorene {
+		if pokrivaJos(o, zatvorene, sada) {
+			return brisanjeOznaka(n)
+		}
+	}
+	return porukaBrisanja(n)
+}
+
+// pokrivaJos kaže pokriva li koja od ostalih oznaka letve dio vremena
+// oznake k (dvije otvorene s dva računala zatvaraju se zajedno, a nova
+// smije početi u satu zatvaranja stare). Otvorena oznaka traje do sada.
+func pokrivaJos(k models.KvarUredjaja, ostale []models.KvarUredjaja, sada time.Time) bool {
+	for _, o := range ostale {
+		if !o.Od.After(krajOznake(k, sada)) && !krajOznake(o, sada).Before(k.Od) {
+			return true
+		}
+	}
+	return false
+}
+
+// krajOznake je kraj oznake, a otvorene sada.
+func krajOznake(o models.KvarUredjaja, sada time.Time) time.Time {
+	if o.Aktivan() {
+		return sada
+	}
+	return *o.Do
+}
+
+// vecZatvorena je poruka kad je oznaka iz okvira u međuvremenu zatvorena
+// (stranica otvorena od prije, zatvorio ju je netko drugi): ništa nije
+// promijenjeno. Uz drugu otvorenu oznaku uređaj je po njoj i dalje
+// označen, pa poruka to kaže i daje uputu za isti gumb (Odluke
+// (18. 12. 2026.)).
+func (h *ReadingsHandler) vecZatvorena(ctx context.Context, st *models.Station, sto, uputa string) string {
+	p := "Ništa nije " + sto + ": ta je oznaka kvara u međuvremenu zatvorena."
+	if druga := prvaOtvorena(h.oznakeLetve(ctx, st)); druga != nil {
+		p += " Uređaj je i dalje označen kao pokvaren od " + satOznake(druga.Od) + ". " + uputa
+	}
+	return p
+}
+
+// porukaBrisanja je poruka kad je obrisano n oznaka.
+func porukaBrisanja(n int) string {
+	if n > 1 {
+		return brisanjeOznaka(n) + " Prognoza opet uzima očitanja uređaja iz vremena oznaka."
+	}
+	return brisanjeOznaka(n) + " Prognoza opet uzima očitanja uređaja iz vremena oznake."
+}
+
+// brisanjeOznaka je prva rečenica poruke kad je obrisano n oznaka, bez
+// tvrdnje o prognozi.
+func brisanjeOznaka(n int) string {
+	if n > 1 {
+		return "Sve otvorene oznake kvara (" + strconv.Itoa(n) + ") obrisane su kao pogrešne."
+	}
+	return "Oznaka kvara je obrisana kao pogrešna."
+}
+
+// prvaOtvorena je najranija otvorena oznaka; nil kad je nema.
+func prvaOtvorena(oznake []models.KvarUredjaja) *models.KvarUredjaja {
+	var prva *models.KvarUredjaja
+	for i := range oznake {
+		if o := &oznake[i]; o.Aktivan() && (prva == nil || o.Od.Before(prva.Od)) {
+			prva = o
+		}
+	}
+	return prva
+}
+
+// oznakaLetve provjerava da oznaka iz adrese postoji i pripada letvi iz
+// adrese, i vraća je; ok je false kad nije, a odgovor je tada već poslan.
+func (h *ReadingsHandler) oznakaLetve(w http.ResponseWriter, r *http.Request) (*models.Station, *models.KvarUredjaja, string, bool) {
+	st, back, ok := h.letvaOznake(w, r, false)
+	if !ok {
+		return nil, nil, "", false
+	}
+	k, err := h.repoOznaka().Kvar(r.Context(), r.PathValue("kvar"))
+	if err != nil || k == nil || k.Letva != st.Code {
+		h.zaboraviStanje(st.Code) // okvir sa zastarjelom oznakom ne smije ostati
+		redirectWith(w, r, back, "error", "Oznaka kvara nije pronađena; možda ju je netko u međuvremenu obrisao.")
+		return nil, nil, "", false
+	}
+	return st, k, back, true
+}
+
+// porukaOznakeKvara je razlog greške riječima korisnika; grešku baze
+// zabilježi i kaže da se pokuša ponovno.
+func porukaOznakeKvara(err error) string {
+	for _, poznata := range []error{models.ErrPocetakKvara, models.ErrKvarUBuducnosti, models.ErrKrajKvara,
+		models.ErrDugRazlogKvara, models.ErrKvarVecOznacen, models.ErrLetvaKvara} {
+		if errors.Is(err, poznata) {
+			return err.Error() + "."
+		}
+	}
+	log.Printf("oznaka kvara mjernog uređaja: %v", err)
+	return "spremanje nije uspjelo. Pokušaj ponovno."
+}
+
+// zaboraviStanje briše zapamćeno stanje kvara letve, da se promjena oznake
+// vidi odmah.
+func (h *ReadingsHandler) zaboraviStanje(sifra string) {
+	if z, ok := h.mjerila().(interface{ Zaboravi(string) }); ok {
+		z.Zaboravi(sifra)
+	}
+}

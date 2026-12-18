@@ -24,6 +24,8 @@ var primjeneHidrologije = map[string]primjena{
 	EntityBiljeske:   {upis: poSadrzaju(primijeniBiljesku), brisanje: makniBiljesku},
 	EntityEpisodes:   {upis: primijeniEpizodu, brisanje: obrisi(`DELETE FROM defense_episodes WHERE id = ?`)},
 	EntityCuvaniDani: {upis: primijeniCuvaniDan, brisanje: obrisi(`DELETE FROM cuvani_dani WHERE dan = ?`)},
+	EntityKvaroviUredjaja: {upis: primijeniKvarUredjaja,
+		brisanje: obrisi(`DELETE FROM kvarovi_uredjaja WHERE id = ?`)},
 }
 
 // primijeniCuvaniDan stavlja primljenu oznaku dana na površinu

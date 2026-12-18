@@ -379,6 +379,23 @@ func InitSchema(database *sql.DB) error {
 			oznacio_id TEXT NOT NULL DEFAULT '',
 			oznaceno DATETIME NOT NULL
 		);`,
+		// Ručne oznake kvara mjernog uređaja (models.KvarUredjaja); putuju
+		// razmjenom, a prepoznavanje kvara (plato) sate pod oznakom daje
+		// prognozi kao potvrđen kvar. do_ je prazno dok je uređaj u kvaru.
+		`CREATE TABLE IF NOT EXISTS kvarovi_uredjaja (
+			id TEXT PRIMARY KEY,
+			letva TEXT NOT NULL,
+			od DATETIME NOT NULL,
+			do_ DATETIME,
+			razlog TEXT NOT NULL DEFAULT '',
+			oznacio TEXT NOT NULL DEFAULT '',
+			oznacio_id TEXT NOT NULL DEFAULT '',
+			zatvorio TEXT NOT NULL DEFAULT '',
+			zatvorio_id TEXT NOT NULL DEFAULT '',
+			created_at DATETIME NOT NULL,
+			updated_at DATETIME NOT NULL
+		);`,
+		`CREATE INDEX IF NOT EXISTS idx_kvarovi_uredjaja_letva ON kvarovi_uredjaja(letva, od);`,
 		// Razdoblja u kojima su javna očitanja jedne letve i jednog
 		// podrijetla obrisana iz ove baze jer ih drži arhiva vodostaja
 		// (ReadingRepository.dopuniIzArhive). Lokalno: ne putuje, svako

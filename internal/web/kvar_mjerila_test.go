@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"html/template"
 	"io/fs"
@@ -46,6 +47,24 @@ func (k kvaroviZadani) Sifra(_ context.Context, id string) string { return k.sif
 // stranicaKvara je rukovatelj očitanja nad probnom bazom s dvije izmišljene
 // letve: Donji Brod (zaglavljen, s tri skoka u tjednu) i Srednji Brod.
 func stranicaKvara(t *testing.T, kvarovi KvaroviMjerila) (*http.ServeMux, *models.Station, *models.Station, *repository.ReadingRepository) {
+	t.Helper()
+	p := novaPostavaKvara(t, kvarovi)
+	return p.mux, p.donji, p.srednji, p.ocitanja
+}
+
+// postavaKvara je stranica letve nad probnom bazom (stranicaKvara), s
+// rukovateljem, bazom i knjigom za testove koji ih trebaju.
+type postavaKvara struct {
+	h              *ReadingsHandler
+	mux            *http.ServeMux
+	donji, srednji *models.Station
+	ocitanja       *repository.ReadingRepository
+	stanice        *repository.StationRepository
+	baza           *sql.DB
+	rec            *ledger.Recorder
+}
+
+func novaPostavaKvara(t *testing.T, kvarovi KvaroviMjerila) *postavaKvara {
 	t.Helper()
 	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "kvar.db"))
 	if err != nil {
@@ -92,7 +111,7 @@ func stranicaKvara(t *testing.T, kvarovi KvaroviMjerila) (*http.ServeMux, *model
 			t.Fatal(err)
 		}
 	}
-	return mux, donji, srednji, readingRepo
+	return &postavaKvara{h: h, mux: mux, donji: donji, srednji: srednji, ocitanja: readingRepo, stanice: stationRepo, baza: baza, rec: rec}
 }
 
 func zoviKao(t *testing.T, mux *http.ServeMux, putanja string) string {
@@ -174,6 +193,14 @@ func TestOkvirKvaraBezSusjedaIGreska(t *testing.T) {
 		!strings.Contains(tijelo, "Prognoza ih ipak uzima, jer to ne potvrđuje susjedna letva.") {
 		t.Error("okvir odskoka bez potvrde susjeda")
 	}
+	// kvar je počeo prije zatvorene oznake: okvir kaže od kada ga prognoza uzima
+	iza := *odskok
+	iza.Od, iza.Izvorni = odskok.Od.Add(9*time.Hour), odskok.Od
+	mux, donji, _, _ = stranicaKvara(t, kvaroviZadani{stanje: map[string]*plato.Kvar{"donji-brod": &iza}})
+	if tijelo := zoviKao(t, mux, "/readings/station/"+donji.ID.String()); !strings.Contains(tijelo, "25. 10. u 7 h skočilo") ||
+		!strings.Contains(tijelo, "Prognoza ih od 25. 10. u 16 h ipak uzima, jer to ne potvrđuje susjedna letva.") {
+		t.Error("okvir kvara iza zatvorene oznake")
+	}
 	naDnu := &plato.Kvar{Vrsta: plato.Zaglavljen, Od: odskok.Od, Do: odskok.Do, Cm: 19, Traje: true, NaDnu: true, DnoSusjed: true,
 		Susjed: &plato.Pomak{Letva: "gornji-brod", Cm: 42}}
 	kv := kvaroviZadani{stanje: map[string]*plato.Kvar{"donji-brod": naDnu}, sifre: map[string]string{}}
@@ -254,6 +281,21 @@ func TestIzuzetaLetvaBezUpozorenja(t *testing.T) {
 	}
 	if popis := zoviKao(t, mux, "/readings"); strings.Contains(popis, "data-znak-kvara") || strings.Contains(popis, "data-znak-skokova") {
 		t.Error("izuzeta letva ima znak")
+	}
+}
+
+// Na izuzetoj letvi popis pokazuje kvar koji je označio operater, bez
+// „vjerojatno” i bez čestih skokova.
+func TestIzuzetaLetvaSRucnomOznakom(t *testing.T) {
+	od := time.Date(2026, 10, 25, 7, 0, 0, 0, models.Zagreb)
+	oznacen := &plato.Kvar{Vrsta: plato.Zaglavljen, Od: od, Do: od.Add(30 * time.Hour), Traje: true, Oznaka: &plato.Oznaka{ID: "o1", Od: od}}
+	kv := kvaroviZadani{stanje: map[string]*plato.Kvar{"donji-brod": oznacen}, sifre: map[string]string{}, izuzete: map[string]bool{"donji-brod": true}}
+	mux, donji, _, repo := stranicaKvara(t, kv)
+	kv.sifre[donji.ID.String()] = "donji-brod"
+	skokoviLetve(t, repo, donji, 4)
+	popis := zoviKao(t, mux, "/readings")
+	if !strings.Contains(popis, "data-znak-kvara") || !strings.Contains(popis, "Mjerni uređaj je u kvaru.") || strings.Contains(popis, "data-znak-skokova") {
+		t.Error("izuzeta letva s oznakom: znak krivo")
 	}
 }
 
