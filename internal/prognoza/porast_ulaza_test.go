@@ -103,7 +103,7 @@ func TestPorastUlazaBezKise(t *testing.T) {
 	o.Oborine.Satne = func(od, do int64) (map[string]map[int64]float64, error) {
 		return nil, errors.New("baza oborina zaključana")
 	}
-	_, _, _, izbor, _, _ := o.dnevno(context.Background(), sada, zadnji.Add(-Unatrag))
+	_, _, _, izbor, _, _, _ := o.dnevno(context.Background(), sada, zadnji.Add(-Unatrag))
 	want := "dnevni model: ulaz bez oborine i bez porasta uzvodnih letvi umjesto ulaz s oborinom"
 	if iz := izbor["dnevni:cilj-a"]; iz.Inacica != 3 || iz.Opis != want {
 		t.Errorf("bez kiše i bez starijih mjerenja: %+v, želim 3 i %q", iz, want)
@@ -112,7 +112,7 @@ func TestPorastUlazaBezKise(t *testing.T) {
 	for _, l := range []string{"cilj-a", "ulaz"} {
 		dodajSatnaOcitanja(t, o.Ocitanja, l, zadnji.Add(-240*time.Hour), zadnji.Add(-121*time.Hour), func(int) int { return 100 })
 	}
-	dnevne, _, _, izbor, _, _ := o.dnevno(context.Background(), sada, zadnji.Add(-Unatrag))
+	dnevne, _, _, izbor, _, _, _ := o.dnevno(context.Background(), sada, zadnji.Add(-Unatrag))
 	want = "dnevni model: ulaz bez oborine umjesto ulaz s oborinom"
 	if iz := izbor["dnevni:cilj-a"]; iz.Inacica != 2 || iz.Opis != want || !modeli[iz.Inacica].Cilj.PorastUlaza {
 		t.Errorf("bez kiše s deset dana mjerenja: %+v, želim 2 i %q", iz, want)
