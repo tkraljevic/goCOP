@@ -76,15 +76,38 @@ func TestRasponIzNiza(t *testing.T) {
 func TestPragSusjeda(t *testing.T) {
 	letva := godisnjiSvakih(2020, 100, 30, 8, 100)
 	mirni := godisnji(2020, 50, 1, 0)
-	if p := PragSusjeda(letva, mirni); p != NajmanjiPomakSusjeda {
+	if p := PragSusjeda(letva, mirni, 12*time.Hour); p != NajmanjiPomakSusjeda {
 		t.Errorf("mirni susjed %v", p)
 	}
 	ziv := godisnji(2020, 50, 20, 0)
-	if p := PragSusjeda(letva, ziv); p < 3*30 || p > 3*41 {
+	if p := PragSusjeda(letva, ziv, 12*time.Hour); p < 3*30 || p > 3*41 {
 		t.Errorf("živ susjed %v", p)
 	}
-	if p := PragSusjeda(letva[:1000], ziv); !math.IsInf(p, 1) {
+	if p := PragSusjeda(letva[:1000], ziv, 12*time.Hour); !math.IsInf(p, 1) {
 		t.Errorf("premalo mirnih %v", p)
+	}
+}
+
+// Niz letve dulji od njezina trajanja je mogući kvar i prag susjeda ne
+// uči: tri kvara od 60 sati, u kojima je susjed imao val od 60 cm, inače
+// bi digla prag na 180 cm i više, pa isti kvar susjed više ne bi potvrdio.
+func TestPragSusjedaBezKvarovaLetve(t *testing.T) {
+	letva := godisnjiSvakih(2020, 100, 30, 8, 100)
+	susjed := godisnji(2020, 200, 5, 0)
+	normalno := PragSusjeda(letva, susjed, 12*time.Hour)
+	for _, h := range []int{2050, 4050, 6050} {
+		for i := h; i < h+60; i++ {
+			letva[i].Cm = 100
+		}
+		for i := h + 2; i < h+8; i++ {
+			susjed[i].Cm += 60
+		}
+	}
+	if p := PragSusjeda(letva, susjed, 12*time.Hour); p > normalno || p > 30 {
+		t.Errorf("prag s kvarovima letve %v, bez njih %v", p, normalno)
+	}
+	if p := PragSusjeda(letva, susjed, 1000*time.Hour); p < 3*60 {
+		t.Errorf("kvarovi uz dugo trajanje nisu dignuli prag: %v", p)
 	}
 }
 
