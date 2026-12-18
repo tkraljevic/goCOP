@@ -1620,6 +1620,9 @@
       umjesto oko −120 cm.</p>
     <p>Tada je na vrhu stranice letve okvir <em>Mjerni uređaj je vjerojatno u kvaru</em>, a u popisu
       Očitanja uz letvu trokut i ista rečenica. Okvir nestane sam kad mjerni uređaj opet radi.</p>
+    <p>Uređaj koji danima stoji na istoj vrijednosti ostaje prepoznat kao kvar dok ne proradi.
+      Program takvo dugo stajanje ne uzima kao normalno mirovanje letve ni njezinih susjeda, ni kad
+      je već u arhivi.</p>
     <p>Vrijednost koja je više od 100 cm iznad najvišeg zabilježenog vodostaja i najvišeg praga
       obrane letve program uopće ne upisuje (<a href="#ocitanja-raspon-preuzimanje">Odbačeno pri preuzimanju i uvozu</a>).</p>
     {{template "pomocSlika" (list "ocitanja-kvar" "Okvir na vrhu stranice letve: mjerenje stoji na istoj vrijednosti od jučer, a u nju se skočilo; ispod je zadnje očitanje s pragovima." "728")}}
@@ -1630,7 +1633,8 @@
     <p><strong>Voda ispod dosega uređaja.</strong> Niska vrijednost koja stoji dok se susjedne letve
       samo spuštaju vjerojatno nije kvar: voda je pala ispod dosega mjernog uređaja. Tada okvir kaže
       <em>Voda je vjerojatno ispod dosega mjernog uređaja</em>. Prognoza ta očitanja uzima, jer prava
-      razina nije viša od njih.</p>
+      razina nije viša od njih. Ako se ijedna susjedna letva za to vrijeme digla, makar samo na
+      početku, to je i dalje kvar, i kad traje danima.</p>
     <p><strong>Uređaj koji često odskoči.</strong> Mjerni uređaj koji u tjedan dana barem tri puta
       lažno odskoči i vrati se dobije okvir <em>Mjerni uređaj često odskoči</em> s popisom
       odbačenih skokova.</p>
@@ -1796,6 +1800,8 @@
     <p>Razlog je samo u dnevniku programa: koja letva, s kojeg računala je paket i koja bi
       očitanja nestala. Administrator računala koje je izdalo paket dopuni izvorne datoteke letve,
       pa sljedeći paket prolazi.</p>
+    <p>Točka opet postane zelena kad se paket te letve ugradi, ili kad ovo računalo samo objavi
+      noviji paket iste letve.</p>
     <p><strong>Paket s diska.</strong> Paket letve može se učitati i s diska, na historijatu letve.
       Ugrađuje se samo ako je potpisan, i to ključem ovog računala ili člana mreže. Pregled prije
       ugradnje kaže tko ga je potpisao.</p>
@@ -2364,6 +2370,15 @@
       (arhiva od 2015.). Kad je letva izvan tog raspona, kao na rekordno niskoj vodi u listopadu
       2026., rekonstrukcija i dalje računa. Tada uz izdanje stoji upozorenje da točnost nije
       provjerena.</p>
+    <p><strong>Duga rupa na ulazu dnevnog modela.</strong> Neke letve vode elektrane, pa im
+      rekonstrukcija ne pomaže. Kad je takva letva ulaz dnevnog modela, a mjerni uređaj joj danima
+      ne radi ili je u kvaru, dnevni model rupu popuni procjenom iz susjednih letvi. Vodostaje
+      susjeda pretvori u protok, zbroji ga i vrati u vodostaj letve. Tako računa nju i letve
+      nizvodno koje o njoj ovise.</p>
+    <p>Procjena vrijedi samo za dnevnu prognozu. Satni lanac računa kao i dosad, a procijenjeni
+      sati ne pokazuju se kao mjerenje. Pod <em>Napomene</em> tada piše da je vodostaj procijenjen
+      iz susjednih letvi i koliko je točan, u centimetrima. Što rupa dulje traje, procjena je manje
+      točna.</p>
 
     <h3 id="prognoze-profil">Uzdužni profil</h3>
     <p>Uzdužni profil na stranici Prognoze slaže letve odabranog vodotoka redom niz tok; nizvodno je
