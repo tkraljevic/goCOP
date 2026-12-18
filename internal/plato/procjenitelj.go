@@ -236,7 +236,7 @@ func (p *Procjenitelj) nauci(ctx context.Context, sifra string, susjedi []string
 		}
 		vn := vlastitaIzNiza(nn, p.pragovi.Za(n))
 		p.zapamti(p.vlastita, n, vn)
-		s.Susjedi = append(s.Susjedi, Susjed{Letva: n, Prag: PragSusjeda(niz, nn), Raspon: vn.Raspon})
+		s.Susjedi = append(s.Susjedi, Susjed{Letva: n, Prag: PragSusjeda(niz, nn, s.Trajanje), Raspon: vn.Raspon})
 	}
 	return s, true
 }
