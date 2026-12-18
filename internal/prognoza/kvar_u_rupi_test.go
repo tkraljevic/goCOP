@@ -30,19 +30,19 @@ func TestOpisRupeOdKvara(t *testing.T) {
 		want string
 	}{
 		"prava rupa traje": {traje,
-			"nema mjerenja od " + satDnevnika(z) + "; 30 h izračunato je iz kretanja vode letve gornja 2 h uzvodno" + tocnost},
+			"nema mjerenja od " + satOpisa(z) + "; 30 h izračunato je iz kretanja vode letve gornja 2 h uzvodno" + tocnost},
 		"prava rupa završila": {zavrsena,
-			"mjerenja od " + satDnevnika(z) + " do " + satDnevnika(z+31) + " nema (30 h), a vodostaj je izračunat iz letve gornja 2 h uzvodno" + tocnost},
+			"mjerenja od " + satOpisa(z) + " do " + satOpisa(z+31) + " nema (30 h), a vodostaj je izračunat iz letve gornja 2 h uzvodno" + tocnost},
 	}
 	traje.KvarOd, zavrsena.KvarOd = z+1, z+1
 	slucajevi["kvar traje"] = struct {
 		r    RekonstruiranaRupa
 		want string
-	}{traje, "mjerni uređaj je u kvaru od " + satDnevnika(z+1) + "; 30 h izračunato je iz kretanja vode letve gornja 2 h uzvodno" + tocnost}
+	}{traje, "mjerni uređaj je u kvaru od " + satOpisa(z+1) + "; 30 h izračunato je iz kretanja vode letve gornja 2 h uzvodno" + tocnost}
 	slucajevi["kvar završio"] = struct {
 		r    RekonstruiranaRupa
 		want string
-	}{zavrsena, "mjerni uređaj je bio u kvaru od " + satDnevnika(z+1) + " do " + satDnevnika(z+31) + " (30 h), a vodostaj je izračunat iz letve gornja 2 h uzvodno" + tocnost}
+	}{zavrsena, "mjerni uređaj je bio u kvaru od " + satOpisa(z+1) + " do " + satOpisa(z+31) + " (30 h), a vodostaj je izračunat iz letve gornja 2 h uzvodno" + tocnost}
 	for ime, c := range slucajevi {
 		if got := c.r.Opis(); got != c.want {
 			t.Errorf("%s:\n got %q\nwant %q", ime, got, c.want)
@@ -94,7 +94,7 @@ func TestZamjenaPiseKvarUredjaja(t *testing.T) {
 	if r := zam["ulaz-k"]; len(r) != 1 || r[0].KvarOd != sada-59 {
 		t.Fatalf("rupe: %+v", zam)
 	}
-	if opis := izbor["rekonstrukcija:ulaz-k"].Opis; !strings.HasPrefix(opis, "rekonstrukcija: mjerni uređaj je u kvaru od "+satDnevnika(sada-59)+";") {
+	if opis := izbor["rekonstrukcija:ulaz-k"].Opis; !strings.HasPrefix(opis, "rekonstrukcija: mjerni uređaj je u kvaru od "+satOpisa(sada-59)+";") {
 		t.Errorf("opis: %q", opis)
 	}
 }
