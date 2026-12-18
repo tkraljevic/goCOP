@@ -31,12 +31,17 @@ func TestOznakaKvaraUredjaja(t *testing.T) {
 	if v, err := c.rec.Latest(ctxRaz, EntityKvaroviUredjaja, k.ID); err != nil || v.Channel != "" {
 		t.Errorf("oznaka nije u zajedničkom kanalu: %+v %v", v, err)
 	}
-	if err := repo.Zatvori(ctxRaz, k.ID, "Iva Ivić", "iivic", sada.Add(-3*time.Hour)); !errors.Is(err, models.ErrKrajKvara) {
+	if _, err := repo.Zatvori(ctxRaz, k.ID, "Iva Ivić", "iivic", sada.Add(-3*time.Hour)); !errors.Is(err, models.ErrKrajKvara) {
 		t.Errorf("zatvaranje prije početka: %v", err)
 	}
-	nuzno(t, repo.Zatvori(ctxRaz, k.ID, "Iva Ivić", "iivic", sada.Add(time.Hour)))
-	nuzno(t, repo.Zatvori(ctxRaz, k.ID, "Netko Drugi", "x", sada.Add(5*time.Hour))) // zatvorena ostaje zatvorena
-	nuzno(t, repo.Zatvori(ctxRaz, "nema-je", "x", "x", sada))
+	if n, err := repo.Zatvori(ctxRaz, k.ID, "Iva Ivić", "iivic", sada.Add(time.Hour)); err != nil || n != 1 {
+		t.Errorf("zatvaranje: %d %v", n, err)
+	}
+	// zatvorena ostaje zatvorena, a oznake koje nema nema što zatvoriti
+	if n, err := repo.Zatvori(ctxRaz, k.ID, "Netko Drugi", "x", sada.Add(5*time.Hour)); err != nil || n != 0 {
+		t.Errorf("ponovno zatvaranje: %d %v", n, err)
+	}
+	nuzno(t, samoGreska(repo.Zatvori(ctxRaz, "nema-je", "x", "x", sada)))
 	x, err := repo.Kvar(ctxRaz, k.ID)
 	if err != nil || x == nil || x.Aktivan() || !x.Do.Equal(sada.Add(time.Hour)) || x.Zatvorio != "Iva Ivić" || x.Razlog != "ne javlja se" || x.OznacioID != "aanic" {
 		t.Fatalf("zatvorena: %+v %v", x, err)
@@ -55,7 +60,7 @@ func TestOznakaKvaraUredjaja(t *testing.T) {
 	if n, err := repo.Obrisi(ctxRaz, k.ID); err != nil || n != 0 { // druga ne radi ništa
 		t.Fatalf("drugo brisanje: %d %v", n, err)
 	}
-	nuzno(t, repo.ObrisiSamo(ctxRaz, k.ID))
+	nuzno(t, samoGreska(repo.ObrisiSamo(ctxRaz, k.ID)))
 	if x, err := repo.Kvar(ctxRaz, k.ID); err != nil || x != nil {
 		t.Errorf("obrisana oznaka: %+v %v", x, err)
 	}
@@ -67,7 +72,7 @@ func TestOznakaKvaraUredjaja(t *testing.T) {
 	if _, err := repo.Obrisi(ctxRaz, nova.ID); err == nil {
 		t.Error("brisanje na zatvorenoj bazi")
 	}
-	if err := repo.ObrisiSamo(ctxRaz, nova.ID); err == nil {
+	if _, err := repo.ObrisiSamo(ctxRaz, nova.ID); err == nil {
 		t.Error("brisanje jedne na zatvorenoj bazi")
 	}
 	if _, err := repo.ZaLetvu(ctxRaz, "izmisljena"); err == nil {
@@ -100,7 +105,7 @@ func TestOznakaKvaraGreskeBaze(t *testing.T) {
 	if err := repo.Oznaci(ctxRaz, &models.KvarUredjaja{Letva: "druga", Od: sada}, sada); err == nil {
 		t.Error("oznaka bez verzije u knjizi")
 	}
-	if err := repo.Zatvori(ctxRaz, k.ID, "x", "x", sada); err == nil {
+	if _, err := repo.Zatvori(ctxRaz, k.ID, "x", "x", sada); err == nil {
 		t.Error("zatvaranje bez verzije u knjizi")
 	}
 	if _, err := repo.Obrisi(ctxRaz, k.ID); err == nil {
@@ -115,14 +120,14 @@ func TestOznakaKvaraGreskeBaze(t *testing.T) {
 	izvedi(`DROP TRIGGER bez_verzije`)
 
 	izvedi(`CREATE TRIGGER bez_upisa BEFORE UPDATE ON kvarovi_uredjaja BEGIN SELECT RAISE(ABORT, 'upis'); END`)
-	if err := repo.Zatvori(ctxRaz, k.ID, "x", "x", sada); err == nil {
+	if _, err := repo.Zatvori(ctxRaz, k.ID, "x", "x", sada); err == nil {
 		t.Error("zaključan upis, a greška nije javljena")
 	}
 	izvedi(`CREATE TRIGGER bez_brisanja BEFORE DELETE ON kvarovi_uredjaja BEGIN SELECT RAISE(ABORT, 'brisanje'); END`)
 	if _, err := repo.Obrisi(ctxRaz, k.ID); err == nil {
 		t.Error("zaključano brisanje, a greška nije javljena")
 	}
-	if err := repo.ObrisiSamo(ctxRaz, k.ID); err == nil {
+	if _, err := repo.ObrisiSamo(ctxRaz, k.ID); err == nil {
 		t.Error("zaključano brisanje jedne, a greška nije javljena")
 	}
 	// zapis koji se ne da pročitati
@@ -133,7 +138,7 @@ func TestOznakaKvaraGreskeBaze(t *testing.T) {
 	}
 	izvedi(`INSERT INTO kvarovi_uredjaja (id, letva, od, razlog, oznacio, oznacio_id, zatvorio, zatvorio_id, created_at, updated_at)
 		VALUES ('kriv2', 'izmisljena', 'nije vrijeme', '', '', '', '', '', 'x', 'x')`)
-	if err := repo.Zatvori(ctxRaz, k.ID, "x", "x", sada); err == nil {
+	if _, err := repo.Zatvori(ctxRaz, k.ID, "x", "x", sada); err == nil {
 		t.Error("zatvaranje uz nečitljivu drugu oznaku letve")
 	}
 	if _, err := repo.Obrisi(ctxRaz, k.ID); err == nil {
@@ -180,7 +185,9 @@ func TestDvijeOtvoreneOznakeIzRazmjene(t *testing.T) {
 	}
 
 	ured, laptop, rb, _, kb := oznaciNaOba()
-	nuzno(t, rb.Zatvori(ctxRaz, kb.ID, "Ivo Ivić", "iivic", sada))
+	if n, err := rb.Zatvori(ctxRaz, kb.ID, "Ivo Ivić", "iivic", sada); err != nil || n != 2 {
+		t.Fatalf("zatvaranje otvorenih: %d %v", n, err)
+	}
 	posalji(t, laptop, ured)
 	if otvorenih(ured) != 0 || otvorenih(laptop) != 0 {
 		t.Errorf("nakon zatvaranja otvorenih: ured %d, laptop %d", otvorenih(ured), otvorenih(laptop))
@@ -201,7 +208,9 @@ func TestDvijeOtvoreneOznakeIzRazmjene(t *testing.T) {
 
 	// gumb u popisu oznaka briše samo svoju oznaku
 	ured, laptop, rb, ka, kb := oznaciNaOba()
-	nuzno(t, rb.ObrisiSamo(ctxRaz, kb.ID))
+	if o, err := rb.ObrisiSamo(ctxRaz, kb.ID); err != nil || o == nil || o.ID != kb.ID {
+		t.Fatalf("brisanje samo svoje: %+v %v", o, err)
+	}
 	posalji(t, laptop, ured)
 	if otvorenih(ured) != 1 || otvorenih(laptop) != 1 {
 		t.Errorf("nakon brisanja jedne: ured %d, laptop %d otvorenih", otvorenih(ured), otvorenih(laptop))
@@ -213,7 +222,7 @@ func TestDvijeOtvoreneOznakeIzRazmjene(t *testing.T) {
 	// zatvaranje prije početka druge oznake: ona završava na svom početku
 	ured, _, _, ka, kb = oznaciNaOba()
 	ra := NewKvarUredjajaRepository(ured.db, ured.rec)
-	nuzno(t, ra.Zatvori(ctxRaz, ka.ID, "Ana Anić", "aanic", sada.Add(-2*time.Hour)))
+	nuzno(t, samoGreska(ra.Zatvori(ctxRaz, ka.ID, "Ana Anić", "aanic", sada.Add(-2*time.Hour))))
 	if x, err := ra.Kvar(ctxRaz, kb.ID); err != nil || x == nil || x.Aktivan() || !x.Do.Equal(kb.Od) {
 		t.Errorf("kasnija oznaka: %+v %v", x, err)
 	}
@@ -226,7 +235,7 @@ func TestBrisanjeZatvoreneOznake(t *testing.T) {
 	sada := time.Date(2026, 12, 15, 15, 0, 0, 0, time.UTC)
 	stara := models.KvarUredjaja{Letva: "izmisljena", Od: sada.Add(-5 * time.Hour)}
 	nuzno(t, repo.Oznaci(ctxRaz, &stara, sada))
-	nuzno(t, repo.Zatvori(ctxRaz, stara.ID, "x", "x", sada.Add(-4*time.Hour)))
+	nuzno(t, samoGreska(repo.Zatvori(ctxRaz, stara.ID, "x", "x", sada.Add(-4*time.Hour))))
 	nova := models.KvarUredjaja{Letva: "izmisljena", Od: sada.Add(-2 * time.Hour)}
 	nuzno(t, repo.Oznaci(ctxRaz, &nova, sada))
 	if n, err := repo.Obrisi(ctxRaz, stara.ID); err != nil || n != 1 {
@@ -236,3 +245,6 @@ func TestBrisanjeZatvoreneOznake(t *testing.T) {
 		t.Errorf("nakon brisanja zatvorene: %+v %v", popis, err)
 	}
 }
+
+// samoGreska je greška iz para (vrijednost, greška), za nuzno.
+func samoGreska[T any](_ T, err error) error { return err }

@@ -80,6 +80,9 @@ func TestIzvanOznaka(t *testing.T) {
 	if got := Opis(d[0], func(s string) string { return s }); got != "mjerenje stoji na 150 cm od 20. 10. u 8 h, već 12 h" {
 		t.Errorf("opis dijela poslije zatvorene oznake %q", got)
 	}
+	if UzimaOd(d[0]) != "od 20. 10. u 16 h" || UzimaOd(auto) != "" {
+		t.Errorf("od kada prognoza uzima: %q, %q", UzimaOd(d[0]), UzimaOd(auto))
+	}
 	// obrezan dva puta: izvorni početak ostaje prvi
 	if d := izvanOznaka(auto, []Kvar{{Od: sat(9), Do: sat(10)}, {Od: sat(12), Do: sat(13)}}); len(d) != 3 || !d[2].Pocetak().Equal(sat(8)) || !d[1].Pocetak().Equal(sat(8)) {
 		t.Errorf("dva puta obrezan %+v", d)

@@ -1005,8 +1005,8 @@ func slucajeviRazmjene() []slucajRazmjene {
 				nuzno(t, NewKvarUredjajaRepository(a.db, a.rec).Oznaci(ctxRaz, &k, k.Od.Add(time.Hour)))
 			},
 			uredi: func(t *testing.T, b *cvor, id string, _ []byte) {
-				nuzno(t, NewKvarUredjajaRepository(b.db, b.rec).Zatvori(ctxRaz, id, "Ana Anić", "aanic",
-					time.Date(2026, 12, 17, 9, 0, 0, 0, time.UTC)))
+				nuzno(t, samoGreska(NewKvarUredjajaRepository(b.db, b.rec).Zatvori(ctxRaz, id, "Ana Anić", "aanic",
+					time.Date(2026, 12, 17, 9, 0, 0, 0, time.UTC))))
 			},
 			procitaj: func(_ *testing.T, n *cvor, id string, _ []byte) (any, error) {
 				return NewKvarUredjajaRepository(n.db, n.rec).Kvar(ctxRaz, id)

@@ -230,8 +230,14 @@ func TestKvarLetve(t *testing.T) {
 	// rečenica susjeda zove imenom
 	sa := iz.kvarJa(ctx, plato.Kvar{Vrsta: plato.Zaglavljen, Od: od, Do: od.Add(5 * time.Hour), Cm: 40, Traje: true,
 		Susjed: &plato.Pomak{Letva: "p-ravnica", Cm: 30}})
-	if !sa.ForecastSkips || sa.ProbablyBottom || !strings.Contains(sa.Text, "letva p-ravnica") {
+	if !sa.ForecastSkips || sa.ProbablyBottom || !strings.Contains(sa.Text, "letva p-ravnica") || sa.ForecastUsesFrom != nil {
 		t.Errorf("kvar sa susjedom %+v", sa)
+	}
+	// kvar je počeo prije zatvorene oznake: since je pravi početak, a
+	// prognoza ga uzima tek iza oznake
+	iza := iz.kvarJa(ctx, plato.Kvar{Vrsta: plato.Zaglavljen, Od: od.Add(4 * time.Hour), Izvorni: od, Do: od.Add(5 * time.Hour), Cm: 40, Traje: true})
+	if iza.ForecastSkips || !iza.Since.Equal(od) || iza.ForecastUsesFrom == nil || !iza.ForecastUsesFrom.Equal(od.Add(4*time.Hour)) {
+		t.Errorf("kvar iza zatvorene oznake %+v", iza)
 	}
 	if zadaniTekst("", "HVRS71") != "HVRS71" || zadaniTekst("TRST", "HVRS71") != "TRST" {
 		t.Error("zadani sustav")

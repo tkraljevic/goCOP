@@ -990,7 +990,7 @@ func (b *biracInacica) kvarUlaza(ps []Pojas) string {
 		if k, los := b.losi[u.Letva]; los {
 			kad := "do " + satDnevnika(k.Do.Unix()/3600)
 			if k.Traje {
-				kad = "od " + satDnevnika(k.Od.Unix()/3600)
+				kad = "od " + satDnevnika(k.Pocetak().Unix()/3600)
 			}
 			s = append(s, u.Letva+": kvar mjernog uređaja "+kad)
 		}

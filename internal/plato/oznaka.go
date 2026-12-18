@@ -103,10 +103,10 @@ func sOznakama(kvarovi []Kvar, oznake []Oznaka, tocke []Tocka, kraj time.Time) [
 
 // izvanOznaka su dijelovi automatskog kvara izvan ručnih oznaka: dio prije
 // oznake završava sat prije nje i ne traje, a dio poslije zatvorene oznake
-// počinje prvim punim satom poslije nje, uz izvorni početak za opis. Bez
-// toga bi napomena izdanja imala dva kvara s istim početkom, a kvar koji je
-// počeo prije oznake bez potvrde susjeda tvrdio bi da prognoza uzima i
-// sate pod oznakom.
+// počinje prvim punim satom poslije nje, uz izvorni početak (Izvorni).
+// Dijelovi služe izbacivanju sati; napomena izdanja kvar opisuje jednom, po
+// zadnjem dijelu, od izvornog početka. Kvar koji prognoza uzima opis kaže
+// od kada ga uzima (UzimaOd), jer sate pod oznakom ne uzima.
 func izvanOznaka(k Kvar, rucni []Kvar) []Kvar {
 	dijelovi := []Kvar{k}
 	for _, r := range rucni {

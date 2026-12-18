@@ -125,6 +125,16 @@ func razlozi(k Kvar, ime func(string) string) []string {
 	return out
 }
 
+// UzimaOd je, za kvar koji je počeo prije zatvorene ručne oznake (Izvorni),
+// od kada ga prognoza ipak uzima, npr. „od 20. 10. u 16 h”: sate pod
+// oznakom ne uzima. Za ostale kvarove prazno.
+func UzimaOd(k Kvar) string {
+	if k.Izvorni.IsZero() {
+		return ""
+	}
+	return "od " + satHR(k.Od)
+}
+
 // satHR je trenutak po zagrebačkom satu, npr. „25. 10. u 7 h”.
 func satHR(t time.Time) string {
 	z := t.In(models.Zagreb)

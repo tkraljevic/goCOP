@@ -44,6 +44,7 @@ type KvarLetve struct {
 	Izbacen bool   // prognoza ova očitanja ne uzima (potvrđuje susjedna letva)
 	NaDnu   bool   // vjerojatno nije kvar, nego je voda ispod dosega mjerila; prognoza ih uzima
 	Oznacen bool   // kvar je označio operater (ručna oznaka)
+	UzimaOd string // od kada prognoza ipak uzima kvar koji je počeo prije zatvorene oznake, npr. „od 20. 10. u 16 h”
 }
 
 // NajviseUPopisu: okvir čestih skokova nabraja najviše toliko zadnjih.
@@ -215,7 +216,7 @@ func stanjeMjerila(ctx context.Context, m KvaroviMjerila, sifra string) *plato.K
 // okvirKvara je ono što stranica i popis kažu o kvaru k.
 func okvirKvara(ctx context.Context, m KvaroviMjerila, k *plato.Kvar) *KvarLetve {
 	return &KvarLetve{Tekst: plato.Recenica(*k, func(s string) string { return m.Ime(ctx, s) }), Izbacen: k.BezPrognoze(), NaDnu: k.NaDnu,
-		Oznacen: k.Oznaka != nil}
+		Oznacen: k.Oznaka != nil, UzimaOd: plato.UzimaOd(*k)}
 }
 
 // cestiSkokovi su odbačeni skokovi letve u zadnjih CestiSkokoviDana dana od

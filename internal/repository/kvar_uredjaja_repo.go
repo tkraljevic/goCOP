@@ -70,23 +70,33 @@ func (r *KvarUredjajaRepository) Oznaci(ctx context.Context, k *models.KvarUredj
 // oznaka i sve druge otvorene oznake iste letve, svaka kao nova verzija, u
 // jednoj transakciji: dvije otvorene oznake iste letve nastanu kad je dva
 // računala označe dok nisu povezana. Zatvorena oznaka ostaje zatvorena.
-func (r *KvarUredjajaRepository) Zatvori(ctx context.Context, id, tko, tkoID string, kad time.Time) error {
+// Vraća koliko je oznaka zatvoreno; 0 kad oznake nema ili je već zatvorena.
+func (r *KvarUredjajaRepository) Zatvori(ctx context.Context, id, tko, tkoID string, kad time.Time) (int, error) {
 	k, err := r.Kvar(ctx, id)
 	if err != nil || k == nil || !k.Aktivan() {
-		return err
+		return 0, err
 	}
 	if kad.Before(k.Od) {
-		return models.ErrKrajKvara
+		return 0, models.ErrKrajKvara
 	}
-	return r.uTransakciji(ctx, func(tx *sql.Tx) error { return r.zatvoriOtvorene(ctx, tx, k.Letva, tko, tkoID, kad) })
+	var n int
+	err = r.uTransakciji(ctx, func(tx *sql.Tx) (e error) {
+		n, e = r.zatvoriOtvorene(ctx, tx, k.Letva, tko, tkoID, kad)
+		return e
+	})
+	if err != nil {
+		return 0, err
+	}
+	return n, nil
 }
 
-// zatvoriOtvorene daje kraj kad svim otvorenim oznakama letve; oznaka s
-// drugog računala koja je počela poslije toga završava na svom početku.
-func (r *KvarUredjajaRepository) zatvoriOtvorene(ctx context.Context, tx *sql.Tx, letva, tko, tkoID string, kad time.Time) error {
+// zatvoriOtvorene daje kraj kad svim otvorenim oznakama letve i vraća
+// koliko ih je; oznaka s drugog računala koja je počela poslije toga
+// završava na svom početku.
+func (r *KvarUredjajaRepository) zatvoriOtvorene(ctx context.Context, tx *sql.Tx, letva, tko, tkoID string, kad time.Time) (int, error) {
 	otvorene, err := oznakeIz(ctx, tx, ` WHERE letva = ? AND do_ IS NULL`, letva)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	for i := range otvorene {
 		o := &otvorene[i]
@@ -97,10 +107,10 @@ func (r *KvarUredjajaRepository) zatvoriOtvorene(ctx context.Context, tx *sql.Tx
 		o.Do = &kraj
 		o.Zatvorio, o.ZatvorioID, o.UpdatedAt = tko, tkoID, kad.UTC()
 		if err := r.upisi(ctx, tx, o); err != nil {
-			return err
+			return 0, err
 		}
 	}
-	return nil
+	return len(otvorene), nil
 }
 
 // uTransakciji radi posao u jednoj transakciji i potvrđuje je; greška
@@ -151,14 +161,17 @@ func (r *KvarUredjajaRepository) Obrisi(ctx context.Context, id string) (int, er
 }
 
 // ObrisiSamo miče samo ovu oznaku, i kad je letva ima još otvorenih (gumb
-// u popisu oznaka); spomenik ostaje u knjizi. Oznaka koje nema ne radi
-// ništa.
-func (r *KvarUredjajaRepository) ObrisiSamo(ctx context.Context, id string) error {
+// u popisu oznaka); spomenik ostaje u knjizi. Vraća obrisanu oznaku; oznaka
+// koje nema ne radi ništa i vraća nil.
+func (r *KvarUredjajaRepository) ObrisiSamo(ctx context.Context, id string) (*models.KvarUredjaja, error) {
 	k, err := r.Kvar(ctx, id)
 	if err != nil || k == nil {
-		return err
+		return nil, err
 	}
-	return r.uTransakciji(ctx, func(tx *sql.Tx) error { return r.obrisiSve(ctx, tx, []models.KvarUredjaja{*k}) })
+	if err := r.uTransakciji(ctx, func(tx *sql.Tx) error { return r.obrisiSve(ctx, tx, []models.KvarUredjaja{*k}) }); err != nil {
+		return nil, err
+	}
+	return k, nil
 }
 
 // obrisiSve miče oznake s površine i svakoj ostavlja spomenik u knjizi.

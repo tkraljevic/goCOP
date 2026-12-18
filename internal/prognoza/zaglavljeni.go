@@ -237,13 +237,38 @@ func upozorenjaKvarova(kvarovi []KvarMjerila, sada int64) []Upozorenje {
 // opisKvarova je napomena o kvarovima jedne letve, npr. „mjerenje stoji na
 // 412 cm od 25. 10. u 7 h, već 30 h, a susjedna letva gornji-brod se u tom
 // vremenu pomaknula za 38 cm; prognoza ga ne uzima”. Šifra susjeda stoji
-// kao zasebna riječ, da je stranica zamijeni imenom.
+// kao zasebna riječ, da je stranica zamijeni imenom. Automatski kvar koji su
+// ručne oznake razrezale opisuje jednom (jednomPoKvaru), a oznake svaku za
+// sebe.
 func opisKvarova(kvarovi []KvarMjerila) string {
+	kvarovi = jednomPoKvaru(kvarovi)
 	dijelovi := make([]string, len(kvarovi))
 	for i, k := range kvarovi {
 		dijelovi[i] = opisKvara(k)
 	}
 	return strings.Join(dijelovi, "; ")
+}
+
+// jednomPoKvaru od dijelova istog automatskog kvara (isti Pocetak) ostavi
+// samo zadnji: on ima izvorni početak, kraj i trajanje kvara. Redom po
+// početku.
+func jednomPoKvaru(kvarovi []KvarMjerila) []KvarMjerila {
+	gdje := map[int64]int{}
+	var out []KvarMjerila
+	for _, k := range kvarovi {
+		i, bilo := gdje[k.Pocetak().Unix()]
+		switch {
+		case k.Oznaka != nil || !bilo:
+			if k.Oznaka == nil {
+				gdje[k.Pocetak().Unix()] = len(out)
+			}
+			out = append(out, k)
+		case k.Do.After(out[i].Do):
+			out[i] = k
+		}
+	}
+	slices.SortStableFunc(out, func(a, b KvarMjerila) int { return a.Pocetak().Compare(b.Pocetak()) })
+	return out
 }
 
 // drziPrije je dodatak napomeni za vrh lanca koji kroz kvar drži zadnju
@@ -273,7 +298,16 @@ func opisKvara(k KvarMjerila) string {
 	case k.Izbacen():
 		return o + "; prognoza ga ne uzima" + drziPrije(k.Drzi)
 	case k.Susjed != nil:
-		return o + "; prognoza ga ipak uzima, jer je voda ispod dosega mjernog uređaja"
+		return o + ipakUzima(k) + ", jer je voda ispod dosega mjernog uređaja"
 	}
-	return o + "; prognoza ga ipak uzima, jer to susjedna letva ne potvrđuje"
+	return o + ipakUzima(k) + ", jer to susjedna letva ne potvrđuje"
+}
+
+// ipakUzima kaže da prognoza kvar uzima, a za kvar koji je počeo prije
+// zatvorene oznake i od kada (sate pod oznakom ne uzima).
+func ipakUzima(k KvarMjerila) string {
+	if od := plato.UzimaOd(k.Kvar); od != "" {
+		return "; prognoza ga " + od + " ipak uzima"
+	}
+	return "; prognoza ga ipak uzima"
 }

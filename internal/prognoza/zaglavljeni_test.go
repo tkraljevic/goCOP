@@ -231,6 +231,32 @@ func TestOznakaKvaraIzbacujeSate(t *testing.T) {
 	}
 }
 
+// Automatski kvar koji su dvije zatvorene oznake razrezale napomena opisuje
+// jednom, od pravog početka, i kaže od kada ga prognoza uzima; oznake svaku
+// za sebe, redom po početku.
+func TestNapomenaRazrezanogKvara(t *testing.T) {
+	stoji := plato.Kvar{Vrsta: plato.Zaglavljen, Cm: 150, ImaPrije: true, Prije: 120}
+	dio := func(od, do int, traje bool) KvarMjerila {
+		k := stoji
+		k.Od, k.Do, k.Traje = satDB(od), satDB(do), traje
+		if od > 8 {
+			k.Izvorni = satDB(8)
+		}
+		return KvarMjerila{Letva: "donji-brod", Kvar: k}
+	}
+	oznaka := func(od, do int) KvarMjerila {
+		return KvarMjerila{Letva: "donji-brod", Kvar: plato.Kvar{Vrsta: plato.Zaglavljen, Od: satDB(od), Do: satDB(do),
+			Oznaka: &plato.Oznaka{ID: "o", Od: satDB(od), Do: satDB(do)}}}
+	}
+	zadnji := dio(16, 22, true)
+	opis := opisKvarova([]KvarMjerila{dio(8, 10, false), oznaka(11, 12), dio(13, 13, false), oznaka(14, 15), zadnji})
+	if strings.Count(opis, "mjerenje") != 1 || strings.Contains(opis, "stajalo") || strings.Count(opis, "(označio operater)") != 2 ||
+		!strings.HasPrefix(opis, "mjerenje stoji na 150 cm od 22. 10. u 8 h, već 14 h") ||
+		!strings.Contains(opis, "; prognoza ga "+plato.UzimaOd(zadnji.Kvar)+" ipak uzima, jer to susjedna letva ne potvrđuje; mjerni uređaj je bio u kvaru od 22. 10. u 11 h") {
+		t.Errorf("napomena razrezanog kvara: %s", opis)
+	}
+}
+
 // Pod ručnom oznakom prognoza ne uzima ni sate bez vodostaja (elektrana
 // javlja samo protok); ručno upisano ostaje. Automatski kvar bez oznake
 // sate bez vodostaja ne dira.

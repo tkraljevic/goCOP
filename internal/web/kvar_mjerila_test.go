@@ -193,6 +193,14 @@ func TestOkvirKvaraBezSusjedaIGreska(t *testing.T) {
 		!strings.Contains(tijelo, "Prognoza ih ipak uzima, jer to ne potvrđuje susjedna letva.") {
 		t.Error("okvir odskoka bez potvrde susjeda")
 	}
+	// kvar je počeo prije zatvorene oznake: okvir kaže od kada ga prognoza uzima
+	iza := *odskok
+	iza.Od, iza.Izvorni = odskok.Od.Add(9*time.Hour), odskok.Od
+	mux, donji, _, _ = stranicaKvara(t, kvaroviZadani{stanje: map[string]*plato.Kvar{"donji-brod": &iza}})
+	if tijelo := zoviKao(t, mux, "/readings/station/"+donji.ID.String()); !strings.Contains(tijelo, "25. 10. u 7 h skočilo") ||
+		!strings.Contains(tijelo, "Prognoza ih od 25. 10. u 16 h ipak uzima, jer to ne potvrđuje susjedna letva.") {
+		t.Error("okvir kvara iza zatvorene oznake")
+	}
 	naDnu := &plato.Kvar{Vrsta: plato.Zaglavljen, Od: odskok.Od, Do: odskok.Do, Cm: 19, Traje: true, NaDnu: true, DnoSusjed: true,
 		Susjed: &plato.Pomak{Letva: "gornji-brod", Cm: 42}}
 	kv := kvaroviZadani{stanje: map[string]*plato.Kvar{"donji-brod": naDnu}, sifre: map[string]string{}}
