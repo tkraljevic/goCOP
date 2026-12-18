@@ -638,7 +638,7 @@ func (iz IzvoriOcitanja) bezProvjereKvara(sifra string) string {
 
 // kvarJa je kvar koji traje, s rečenicom kao na stranici letve
 func (iz IzvoriOcitanja) kvarJa(ctx context.Context, k plato.Kvar) KvarJa {
-	od, do := k.Od.In(models.Zagreb), k.Do.In(models.Zagreb)
+	od, do := k.Pocetak().In(models.Zagreb), k.Do.In(models.Zagreb)
 	return KvarJa{Checked: true, Active: true, Since: &od, Last: &do, ProbablyBottom: k.NaDnu, ForecastSkips: k.BezPrognoze(),
 		Text: plato.Recenica(k, func(s string) string { return iz.Kvarovi.Ime(ctx, s) }), odskocio: k.Vrsta == plato.Odskocio, cm: k.Cm,
 		oznacen: k.Oznaka != nil}

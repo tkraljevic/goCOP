@@ -128,14 +128,15 @@ func (r *KvarUredjajaRepository) upisi(ctx context.Context, tx *sql.Tx, k *model
 
 // Obrisi miče pogrešnu oznaku i ostavlja spomenik u knjizi. Uz otvorenu
 // oznaku miču se i sve druge otvorene oznake iste letve, u istoj
-// transakciji: uređaj nije bio u kvaru. Oznaka koje nema ne radi ništa.
-func (r *KvarUredjajaRepository) Obrisi(ctx context.Context, id string) error {
+// transakciji: uređaj nije bio u kvaru. Vraća koliko je oznaka obrisano;
+// oznaka koje nema ne radi ništa.
+func (r *KvarUredjajaRepository) Obrisi(ctx context.Context, id string) (int, error) {
 	k, err := r.Kvar(ctx, id)
 	if err != nil || k == nil {
-		return err
+		return 0, err
 	}
-	return r.uTransakciji(ctx, func(tx *sql.Tx) error {
-		pogresne := []models.KvarUredjaja{*k}
+	pogresne := []models.KvarUredjaja{*k}
+	err = r.uTransakciji(ctx, func(tx *sql.Tx) error {
 		if k.Aktivan() {
 			if pogresne, err = oznakeIz(ctx, tx, ` WHERE letva = ? AND do_ IS NULL`, k.Letva); err != nil {
 				return err
@@ -143,6 +144,21 @@ func (r *KvarUredjajaRepository) Obrisi(ctx context.Context, id string) error {
 		}
 		return r.obrisiSve(ctx, tx, pogresne)
 	})
+	if err != nil {
+		return 0, err
+	}
+	return len(pogresne), nil
+}
+
+// ObrisiSamo miče samo ovu oznaku, i kad je letva ima još otvorenih (gumb
+// u popisu oznaka); spomenik ostaje u knjizi. Oznaka koje nema ne radi
+// ništa.
+func (r *KvarUredjajaRepository) ObrisiSamo(ctx context.Context, id string) error {
+	k, err := r.Kvar(ctx, id)
+	if err != nil || k == nil {
+		return err
+	}
+	return r.uTransakciji(ctx, func(tx *sql.Tx) error { return r.obrisiSve(ctx, tx, []models.KvarUredjaja{*k}) })
 }
 
 // obrisiSve miče oznake s površine i svakoj ostavlja spomenik u knjizi.

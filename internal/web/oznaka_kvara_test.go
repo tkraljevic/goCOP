@@ -103,11 +103,13 @@ func TestOkvirOznakeKvara(t *testing.T) {
 }
 
 // Popis oznaka na stranici letve pokazuje i zatvorene: od, do, tko je
-// označio i tko zatvorio, uz gumb „Oznaka je pogrešna” samo s pravom.
+// označio i tko zatvorio, uz gumb „Oznaka je pogrešna” samo s pravom. U
+// popisu su sve oznake koje sežu u vrijeme koje prognoza čita, a starije
+// nisu.
 func TestPopisOznakaKvara(t *testing.T) {
 	p, uPrognozi, repo := postavaOznake(t, &kvaroviSPamcenjem{})
 	ctx := context.Background()
-	od := time.Date(2026, 12, 15, 14, 0, 0, 0, time.UTC)
+	od := time.Now().Add(-48 * time.Hour).Truncate(time.Hour)
 	k := models.KvarUredjaja{Letva: uPrognozi.Code, Od: od, Oznacio: "Ana Anić", Razlog: "ne javlja se"}
 	if err := repo.Oznaci(ctx, &k, od.Add(time.Hour)); err != nil {
 		t.Fatal(err)
@@ -115,13 +117,23 @@ func TestPopisOznakaKvara(t *testing.T) {
 	if err := repo.Zatvori(ctx, k.ID, "Ivo Ivić", "iivic", od.Add(5*time.Hour)); err != nil {
 		t.Fatal(err)
 	}
+	stara := models.KvarUredjaja{Letva: uPrognozi.Code, Od: od.Add(-plato.NajdaljeUnatrag - 72*time.Hour)}
+	if err := repo.Oznaci(ctx, &stara, stara.Od.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.Zatvori(ctx, stara.ID, "Ivo Ivić", "iivic", stara.Od.Add(2*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
 	put := "/readings/station/" + uPrognozi.ID.String()
 	stranica := kaoKorisnik(p.mux, http.MethodGet, put, nil, true).Body.String()
-	for _, dio := range []string{"data-oznake-kvara", "Oznake kvara uređaja (1)", "Od 15. 12. u 15 h do 15. 12. u 20 h.",
-		"Označio Ana Anić.", "Zatvorio Ivo Ivić.", "/kvar-uredjaja/" + k.ID + "/obrisi"} {
+	for _, dio := range []string{"data-oznake-kvara", "Oznake kvara uređaja (1)", "Od " + satOznake(od) + " do " + satOznake(od.Add(5*time.Hour)) + ".",
+		"Označio Ana Anić.", "Zatvorio Ivo Ivić.", "/kvar-uredjaja/" + k.ID + "/obrisi", `name="samo" value="1"`} {
 		if !strings.Contains(stranica, dio) {
 			t.Errorf("popis nema %q", dio)
 		}
+	}
+	if strings.Contains(stranica, stara.ID) {
+		t.Error("u popisu je oznaka starija od vremena koje prognoza čita")
 	}
 	if bezPrava := kaoKorisnik(p.mux, http.MethodGet, put, nil, false).Body.String(); !strings.Contains(bezPrava, "data-oznake-kvara") ||
 		strings.Contains(bezPrava, "Oznaka je pogrešna") {
@@ -133,8 +145,49 @@ func TestPopisOznakaKvara(t *testing.T) {
 	if strings.Contains(kaoKorisnik(p.mux, http.MethodGet, put, nil, true).Body.String(), "data-oznake-kvara") {
 		t.Error("popis iz baze bez oznaka")
 	}
-	if (&ReadingsHandler{}).popisOznaka(ctx, uPrognozi) != nil {
-		t.Error("popis bez repozitorija")
+	if (&ReadingsHandler{}).oznakeLetve(ctx, uPrognozi) != nil {
+		t.Error("oznake bez repozitorija")
+	}
+}
+
+// Dvije otvorene oznake iste letve (s dva računala): gumb u popisu briše
+// samo svoju, a gumb u okviru, uz potvrdu koja to kaže, obje.
+func TestBrisanjeDvijeOtvoreneOznake(t *testing.T) {
+	k := &kvaroviSPamcenjem{}
+	p, uPrognozi, repo := postavaOznake(t, k)
+	ctx := context.Background()
+	od := time.Now().Add(-5 * time.Hour).Truncate(time.Hour)
+	druga := func() string {
+		t.Helper()
+		id := uuid.NewString()
+		if _, err := p.baza.Exec(`INSERT INTO kvarovi_uredjaja (id, letva, od, razlog, oznacio, oznacio_id, zatvorio, zatvorio_id, created_at, updated_at)
+			VALUES (?, ?, ?, '', 'Ivo Ivić', 'iivic', '', '', ?, ?)`, id, uPrognozi.Code, od.Add(2*time.Hour).UTC(), time.Now().UTC(), time.Now().UTC()); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	prva := models.KvarUredjaja{Letva: uPrognozi.Code, Od: od, Oznacio: "Ana Anić"}
+	if err := repo.Oznaci(ctx, &prva, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	id2 := druga()
+	k.stanje = map[string]*plato.Kvar{uPrognozi.Code: {Vrsta: plato.Zaglavljen, Od: od, Traje: true, Oznaka: &plato.Oznaka{ID: prva.ID, Od: od}}}
+	put := "/readings/station/" + uPrognozi.ID.String()
+	if s := kaoKorisnik(p.mux, http.MethodGet, put, nil, true).Body.String(); !strings.Contains(s, "Brišu se sve otvorene oznake (2)") {
+		t.Error("potvrda u okviru ne kaže da se brišu obje")
+	}
+	if v, tekst := poruka(t, kaoKorisnik(p.mux, http.MethodPost, put+"/kvar-uredjaja/"+id2+"/obrisi", url.Values{"samo": {"1"}}, true)); v != "success" || !strings.Contains(tekst, "Oznaka kvara je obrisana") {
+		t.Errorf("brisanje jedne: %s %s", v, tekst)
+	}
+	if x, err := repo.Kvar(ctx, prva.ID); err != nil || x == nil {
+		t.Errorf("gumb u popisu obrisao i drugu oznaku: %+v %v", x, err)
+	}
+	druga()
+	if v, tekst := poruka(t, kaoKorisnik(p.mux, http.MethodPost, put+"/kvar-uredjaja/"+prva.ID+"/obrisi", nil, true)); v != "success" || !strings.Contains(tekst, "Sve otvorene oznake kvara (2)") {
+		t.Errorf("brisanje u okviru: %s %s", v, tekst)
+	}
+	if oznake, err := repo.ZaLetvu(ctx, uPrognozi.Code); err != nil || len(oznake) != 0 {
+		t.Errorf("nakon brisanja u okviru ostalo %+v %v", oznake, err)
 	}
 }
 
@@ -157,11 +210,22 @@ func TestObrazacOznakeKvara(t *testing.T) {
 		t.Error("obrazac na letvi koju prognoza ne čita")
 	}
 	zadnje := &models.Reading{MeasuredAt: od.Add(45 * time.Minute)}
-	if got := prijedlogPocetka(nil, zadnje, od); got != "2026-12-15T15:00" {
+	if got := prijedlogPocetka(nil, zadnje, od, time.Time{}); got != "2026-12-15T15:00" {
 		t.Errorf("prema zadnjem očitanju %s", got)
 	}
-	if got := prijedlogPocetka(&plato.Kvar{Od: od}, nil, od.Add(3*time.Hour)); got != "2026-12-15T18:00" {
+	if got := prijedlogPocetka(&plato.Kvar{Od: od}, nil, od.Add(3*time.Hour), time.Time{}); got != "2026-12-15T18:00" {
 		t.Errorf("bez kvara koji traje i očitanja %s", got)
+	}
+	// početak ne pada u zatvorenu oznaku: prvi puni sat iza nje, ali ne
+	// poslije sada
+	if got := prijedlogPocetka(nil, zadnje, od.Add(5*time.Hour), od.Add(90*time.Minute)); got != "2026-12-15T17:00" {
+		t.Errorf("iza zatvorene oznake %s", got)
+	}
+	if got := prijedlogPocetka(nil, zadnje, od.Add(100*time.Minute), od.Add(90*time.Minute)); got != "2026-12-15T16:00" {
+		t.Errorf("oznaka zatvorena maloprije %s", got)
+	}
+	if krajZadnje(nil) != (time.Time{}) {
+		t.Error("kraj bez oznaka")
 	}
 }
 

@@ -51,6 +51,9 @@ func TestSOznakama(t *testing.T) {
 	if kvarKojiTraje(k) != &k[2] {
 		t.Error("kvar koji traje")
 	}
+	if kvarKojiTraje(k[:2]) != nil {
+		t.Error("kvar koji traje bez ijednog koji traje")
+	}
 	// otvorena oznaka poslije zadnjeg očitanja: uređaj ništa ne javlja
 	k = sOznakama(nil, []Oznaka{{Od: sat(30)}}, tocke, sat(40))
 	if len(k) != 1 || !k[0].Od.Equal(sat(30)) || !k[0].Do.Equal(sat(30)) || !k[0].Traje || !k[0].ImaPrije || k[0].Prije != 150 {
@@ -65,13 +68,23 @@ func TestSOznakama(t *testing.T) {
 }
 
 // Od automatskog kvara ostaje dio prije oznake, koji ne traje, i dio
-// poslije zatvorene oznake od prvog punog sata, koji traje kao i prije.
+// poslije zatvorene oznake od prvog punog sata, koji traje kao i prije i
+// opisuje se od izvornog početka.
 func TestIzvanOznaka(t *testing.T) {
-	auto := Kvar{Vrsta: Zaglavljen, Od: sat(10), Do: sat(20), Traje: true, BaremOd: true}
-	zatvorena := Kvar{Od: sat(10), Do: sat(15).Add(37 * time.Minute)}
-	if d := izvanOznaka(auto, []Kvar{zatvorena}); len(d) != 1 || !d[0].Od.Equal(sat(16)) || !d[0].Do.Equal(sat(20)) || !d[0].Traje || d[0].BaremOd {
-		t.Errorf("poslije zatvorene %+v", d)
+	auto := Kvar{Vrsta: Zaglavljen, Od: sat(8), Do: sat(20), Traje: true, Cm: 150}
+	zatvorena := Kvar{Od: sat(8), Do: sat(15).Add(37 * time.Minute)}
+	d := izvanOznaka(auto, []Kvar{zatvorena})
+	if len(d) != 1 || !d[0].Od.Equal(sat(16)) || !d[0].Do.Equal(sat(20)) || !d[0].Traje || !d[0].Pocetak().Equal(sat(8)) {
+		t.Fatalf("poslije zatvorene %+v", d)
 	}
+	if got := Opis(d[0], func(s string) string { return s }); got != "mjerenje stoji na 150 cm od 20. 10. u 8 h, već 12 h" {
+		t.Errorf("opis dijela poslije zatvorene oznake %q", got)
+	}
+	// obrezan dva puta: izvorni početak ostaje prvi
+	if d := izvanOznaka(auto, []Kvar{{Od: sat(9), Do: sat(10)}, {Od: sat(12), Do: sat(13)}}); len(d) != 3 || !d[2].Pocetak().Equal(sat(8)) || !d[1].Pocetak().Equal(sat(8)) {
+		t.Errorf("dva puta obrezan %+v", d)
+	}
+	auto = Kvar{Vrsta: Zaglavljen, Od: sat(10), Do: sat(20), Traje: true, BaremOd: true}
 	otvorena := Kvar{Od: sat(12), Do: sat(20), Traje: true}
 	if d := izvanOznaka(auto, []Kvar{otvorena}); len(d) != 1 || !d[0].Od.Equal(sat(10)) || !d[0].Do.Equal(sat(11)) || d[0].Traje {
 		t.Errorf("prije otvorene %+v", d)
@@ -79,6 +92,28 @@ func TestIzvanOznaka(t *testing.T) {
 	usred := Kvar{Od: sat(12), Do: sat(14)}
 	if d := izvanOznaka(auto, []Kvar{usred, {Od: sat(30), Do: sat(31)}}); len(d) != 2 || !d[0].Do.Equal(sat(11)) || !d[1].Od.Equal(sat(15)) {
 		t.Errorf("oznaka usred kvara %+v", d)
+	}
+}
+
+// Kvar koji traje: ručna oznaka, i to najranija, ima prednost; zatim kvar
+// čije sate prognoza ne uzima (zaglavljen s potvrdom susjeda unutar odskoka
+// bez potvrde), inače zadnji.
+func TestKvarKojiTraje(t *testing.T) {
+	odskok := Kvar{Vrsta: Odskocio, Od: sat(4), Do: sat(13), Traje: true}
+	zaglavljen := Kvar{Vrsta: Zaglavljen, Od: sat(4), Do: sat(13), Traje: true, Susjed: &Pomak{Letva: "gornji-brod", Cm: 360}}
+	for _, kvarovi := range [][]Kvar{{odskok, zaglavljen}, {zaglavljen, odskok}} {
+		if k := kvarKojiTraje(kvarovi); k == nil || k.Vrsta != Zaglavljen || !k.BezPrognoze() {
+			t.Errorf("bez oznake %+v", k)
+		}
+	}
+	drugi := odskok
+	drugi.Od = sat(6)
+	if k := kvarKojiTraje([]Kvar{odskok, drugi}); k == nil || !k.Od.Equal(sat(6)) {
+		t.Errorf("bez potvrde susjeda zadnji %+v", k)
+	}
+	rana, kasna := Kvar{Od: sat(2), Traje: true, Oznaka: &Oznaka{ID: "a"}}, Kvar{Od: sat(3), Traje: true, Oznaka: &Oznaka{ID: "b"}}
+	if k := kvarKojiTraje([]Kvar{rana, kasna, zaglavljen}); k == nil || k.Oznaka == nil || k.Oznaka.ID != "a" {
+		t.Errorf("dvije oznake %+v", k)
 	}
 }
 

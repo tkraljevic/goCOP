@@ -36,11 +36,14 @@ func Recenica(k Kvar, ime func(string) string) string {
 }
 
 // glavniDio kaže što mjerilo radi. Kvar koji je počeo prije najstarijeg
-// pročitanog očitanja (BaremOd) traje „barem od”, „već više od”.
+// pročitanog očitanja (BaremOd) traje „barem od”, „već više od”. Dio
+// kvara iza ručne oznake opisuje se od izvornog početka (Pocetak), jer
+// uređaj stoji od tada.
 func glavniDio(k Kvar) string {
 	if k.Oznaka != nil {
 		return oznakaDio(k)
 	}
+	k.Od = k.Pocetak()
 	odKad, vec := "od "+satHR(k.Od), "već "+satiHR(k.Sati())
 	if k.BaremOd {
 		odKad, vec = "barem "+odKad, "već više od "+satiHR(k.Sati())

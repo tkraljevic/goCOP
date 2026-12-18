@@ -516,16 +516,28 @@ func automatskeLetve(ctx context.Context, baza *sql.DB) ([]string, error) {
 	return out, rows.Err()
 }
 
-// kvarKojiTraje je prvi kvar koji traje. Automatski kvar koji traje je
-// zadnji, a dvije otvorene ručne oznake iste letve (s dva računala) traju
-// obje, pa se pokaže ona od koje prognoza ne uzima očitanja.
+// kvarKojiTraje je kvar koji traje i koji se pokazuje na stranici i u
+// pomoćniku. Prednost ima ručna oznaka, i to najranija (dvije otvorene
+// oznake iste letve nastanu s dva računala). Zatim kvar čije sate prognoza
+// ne uzima: u odskoku koji susjed ne potvrđuje može trajati i zaglavljen
+// kvar koji potvrđuje (bezObuhvacenih), a okvir mora reći da prognoza te
+// sate ne uzima. Inače zadnji kvar koji traje.
 func kvarKojiTraje(kvarovi []Kvar) *Kvar {
+	var oznacen, bez, zadnji *Kvar
 	for i := range kvarovi {
-		if kvarovi[i].Traje {
-			return &kvarovi[i]
+		k := &kvarovi[i]
+		if !k.Traje {
+			continue
+		}
+		zadnji = k
+		if k.BezPrognoze() {
+			bez = k
+		}
+		if oznacen == nil && k.Oznaka != nil {
+			oznacen = k
 		}
 	}
-	return nil
+	return cmp.Or(oznacen, bez, zadnji)
 }
 
 // PoSatu svodi očitanja (po vremenu) na pune sate kao prognoza: svaki puni

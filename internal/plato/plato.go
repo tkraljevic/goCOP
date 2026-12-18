@@ -186,6 +186,19 @@ type Kvar struct {
 	// Oznaka: kvar je označio operater (ručna oznaka, oznaka.go); nil za
 	// automatski prepoznat kvar.
 	Oznaka *Oznaka
+	// Izvorni je početak automatskog kvara kad mu je Od pomaknut iza
+	// zatvorene ručne oznake (odrezi); nula inače. Sati se izbacuju od Od,
+	// a opis kaže od kada uređaj stvarno stoji (Pocetak).
+	Izvorni time.Time
+}
+
+// Pocetak je kada je kvar stvarno počeo: Izvorni kad je kvar obrezan iza
+// ručne oznake, inače Od.
+func (k Kvar) Pocetak() time.Time {
+	if !k.Izvorni.IsZero() {
+		return k.Izvorni
+	}
+	return k.Od
 }
 
 // BezPrognoze javlja smije li prognoza ne uzeti sate kvara: kvar potvrđuje
