@@ -231,7 +231,7 @@ func TestVrhBezProtokaILetvaStala(t *testing.T) {
 	}
 	if uLancu.Sada != zadnji.Unix()/3600 || len(uLancu.Ceka) != 0 || uLancu.Izbor["potok-dole"].Opis !=
 		"bez svježih podataka ni na ulazu (potok-vrh) ni na letvi: nema prognoze u ovom izdanju; zadnje mjerenje: potok-vrh (protok) "+
-			satDnevnika(stoji.Unix()/3600)+", potok-dole (protok) "+satDnevnika(stoji.Unix()/3600) {
+			satOpisa(stoji.Unix()/3600)+", potok-dole (protok) "+satOpisa(stoji.Unix()/3600) {
 		t.Errorf("u glavnom lancu: sat %d iza, čeka %v, izbor %+v", zadnji.Unix()/3600-uLancu.Sada, uLancu.Ceka, uLancu.Izbor["potok-dole"])
 	}
 

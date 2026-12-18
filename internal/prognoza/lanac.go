@@ -100,10 +100,13 @@ type Racun struct {
 // pri izdavanju se uzme prva čiji su ulazi svježi. Pravilo je „preskoči
 // jednu”: iduća uzvodna letva, pa srpske i mađarske letve preko puta. Kad
 // arhiva za rezervu nema dovoljno zajedničkih sati, namještanje je preskoči
-// i javi; tablicu je potvrdio korisnik 24. 9. 2026. Druga rezerva Komároma,
-// samo Nagybajcs, dodana je po Odlukama (18. 12. 2026.): kad stane
-// Wildungsmauer, Nagybajcs drži zadnje mjerenje, a Komárom se iz njega računa
-// bolje nego da sam drži svoje (pri visokoj vodi na 6 h pola cm lošije).
+// i javi; tablicu je potvrdio korisnik 24. 9. 2026. Rezerve Tikveša bez
+// Osijeka dodane su po Odlukama (18. 12. 2026.), nakon provjere unatrag: s
+// Batinom i Belišćem Tikveš griješi kao s Osijekom, a s Batinom i Aljmašem
+// malo više na kratkim dosezima. Druga rezerva Komároma, samo Nagybajcs,
+// dodana je po istim Odlukama: kad stane Wildungsmauer, Nagybajcs drži
+// zadnje mjerenje, a Komárom se iz njega računa bolje nego da sam drži svoje
+// (pri visokoj vodi na 6 h pola cm lošije).
 var Rezerve = map[string][][]string{
 	"varazdin":       {{"he-varazdin"}},
 	"komarom":        {{"wildungsmauer"}, {"nagybajcs"}},
@@ -134,6 +137,7 @@ var Rezerve = map[string][][]string{
 	"dravaszabolcs":  {{"moslavina"}},
 	"belisce":        {{"dravaszabolcs"}},
 	"osijek":         {{"dravaszabolcs", "aljmas"}, {"belisce", "batina"}, {"belisce", "dalj"}},
+	"tikves":         {{"batina", "belisce"}, {"batina", "aljmas"}},
 }
 
 // SamoPovezane su letve koje slijede ulaz samo pri dovoljnoj vodi: pojasi u

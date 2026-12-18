@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -214,14 +215,15 @@ var uzvodniKoefW = map[string][DnevniDosezi + 1][]float64{
 
 // uzvodniOtisak su postavke dnevnog modela s kojima su izračunate greške na
 // kojima su tablice naučene, i račun promjena uzvodnih letvi. Rezerve
-// Budimpešte (30. 11. 2026.) dodane su bez novog učenja: glavni model je isti,
-// a ispravak se na rezerve ne primjenjuje (jeRezerva).
+// Budimpešte (30. 11. 2026.) i rezerva s Belišćem umjesto Osijeka
+// (18. 12. 2026.) dodane su bez novog učenja: glavni model je isti, a
+// ispravak se na rezerve ne primjenjuje (jeRezerva).
 // TestUzvodniOtisak pada kad se koja promijeni: tablice tada treba
 // izračunati iznova (vidi gore), pa otisak prepisati.
 const uzvodniOtisak = `batina: ulazi [komarom budapest mohacs], kiša [H I J], rezerve [[komarom dunafoldvar mohacs] [komarom esztergom mohacs]]
-aljmas: ulazi [komarom budapest mohacs batina osijek donji-miholjac], kiša [H I J], rezerve [[komarom dunafoldvar mohacs batina osijek donji-miholjac] [komarom esztergom mohacs batina osijek donji-miholjac]]
-vukovar: ulazi [komarom budapest mohacs batina osijek donji-miholjac], kiša [H I J], rezerve [[komarom dunafoldvar mohacs batina osijek donji-miholjac] [komarom esztergom mohacs batina osijek donji-miholjac]]
-ilok: ulazi [komarom budapest mohacs batina osijek donji-miholjac], kiša [H I J], rezerve [[komarom dunafoldvar mohacs batina osijek donji-miholjac] [komarom esztergom mohacs batina osijek donji-miholjac]]
+aljmas: ulazi [komarom budapest mohacs batina osijek donji-miholjac], kiša [H I J], rezerve [[komarom dunafoldvar mohacs batina osijek donji-miholjac] [komarom esztergom mohacs batina osijek donji-miholjac] [komarom budapest mohacs batina belisce donji-miholjac]]
+vukovar: ulazi [komarom budapest mohacs batina osijek donji-miholjac], kiša [H I J], rezerve [[komarom dunafoldvar mohacs batina osijek donji-miholjac] [komarom esztergom mohacs batina osijek donji-miholjac] [komarom budapest mohacs batina belisce donji-miholjac]]
+ilok: ulazi [komarom budapest mohacs batina osijek donji-miholjac], kiša [H I J], rezerve [[komarom dunafoldvar mohacs batina osijek donji-miholjac] [komarom esztergom mohacs batina osijek donji-miholjac] [komarom budapest mohacs batina belisce donji-miholjac]]
 dosezi 6, udio regresije 0.75, analogija 25, težinske false, režim kiše 0, kvadrati kiše false
 kiša: dani [1 3 7], unaprijed [2 4 6] (true), korijen false, težina u analogijama 0.5
 dan uživo iz najmanje 18 sati
@@ -537,10 +539,11 @@ func (u UzvodnoIzdanja) opisRupe() string {
 	return sto + "; " + u.opis()
 }
 
-// satOpisa je sat od epohe po mjesnom vremenu, npr. „22. 10. u 17 h”, kako ga
-// piše i stranica.
+// satOpisa je sat od epohe po mjesnom vremenu, npr. „22. 10. u 17 h” ili
+// „8. 10. u 9 h”, kako ga piše i stranica.
 func satOpisa(sat int64) string {
-	return time.Unix(sat*3600, 0).In(models.Zagreb).Format("2. 1. u 15 h")
+	z := time.Unix(sat*3600, 0).In(models.Zagreb)
+	return z.Format("2. 1.") + " u " + strconv.Itoa(z.Hour()) + " h"
 }
 
 // opisPodizanja je napomena o podizanju, šiframa letvi, npr. „prema

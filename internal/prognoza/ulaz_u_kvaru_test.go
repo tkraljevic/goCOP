@@ -33,13 +33,13 @@ func TestUlazUKvaru(t *testing.T) {
 	// Kvar završio prije 8 h: Petreš prelazi na Batinu i kaže zašto.
 	odabrano, izbor := odaberiInacice(sRezervom, sviSvjezi, 0, nil, kvar(983, 992, false, potvrda))
 	if odabrano["petres"][0].Inacica != 1 ||
-		izbor["petres"].Opis != "rezerva: batina umjesto siga; siga: kvar mjernog uređaja do "+satDnevnika(992)+", ne ulazi u račun drugih letvi" {
+		izbor["petres"].Opis != "rezerva: batina umjesto siga; siga: kvar mjernog uređaja do "+satOpisa(992)+", ne ulazi u račun drugih letvi" {
 		t.Errorf("Petreš uz Sigu u kvaru: %+v", izbor["petres"])
 	}
 	// Kvar koji traje i nije potvrđen (vrijednosti ostaju u Siginu računu)
 	// također isključuje Sigu, a opis kaže od kada.
 	_, izbor = odaberiInacice(sRezervom, sviSvjezi, 0, nil, kvar(995, 1000, true, nil))
-	if izbor["petres"].Inacica != 1 || izbor["petres"].Opis != "rezerva: batina umjesto siga; siga: kvar mjernog uređaja od "+satDnevnika(995)+
+	if izbor["petres"].Inacica != 1 || izbor["petres"].Opis != "rezerva: batina umjesto siga; siga: kvar mjernog uređaja od "+satOpisa(995)+
 		", ne ulazi u račun drugih letvi" {
 		t.Errorf("kvar koji traje: %+v", izbor["petres"])
 	}
@@ -54,7 +54,7 @@ func TestUlazUKvaru(t *testing.T) {
 	bezRezerve := map[string][][]Pojas{"petres": {pojas("petres", 0, "siga")}}
 	odabrano, izbor = odaberiInacice(bezRezerve, sviSvjezi, 0, nil, kvar(983, 992, false, nil))
 	if _, ima := odabrano["petres"]; ima || izbor["petres"].Inacica != -1 ||
-		izbor["petres"].Opis != "bez svježeg ulaza (siga): drži se zadnje mjerenje; siga: kvar mjernog uređaja do "+satDnevnika(992)+
+		izbor["petres"].Opis != "bez svježeg ulaza (siga): drži se zadnje mjerenje; siga: kvar mjernog uređaja do "+satOpisa(992)+
 			", ne ulazi u račun drugih letvi" {
 		t.Errorf("Petreš bez rezerve: %+v", izbor["petres"])
 	}
@@ -62,7 +62,7 @@ func TestUlazUKvaru(t *testing.T) {
 	stari := map[Izvor]Niz{iz("siga"): niz(1000), iz("petres"): niz(995)}
 	odabrano, izbor = odaberiInacice(bezRezerve, stari, 0, nil, kvar(983, 992, false, nil))
 	if _, ima := odabrano["petres"]; ima || izbor["petres"].Opis != "bez ispravnog ulaza (siga) ni svježeg mjerenja na letvi: nema prognoze u ovom izdanju; siga: kvar mjernog uređaja do "+
-		satDnevnika(992)+", ne ulazi u račun drugih letvi" {
+		satOpisa(992)+", ne ulazi u račun drugih letvi" {
 		t.Errorf("Petreš bez ičega: %+v", izbor["petres"])
 	}
 	// Od dva kvara iste letve vrijedi kasniji.
