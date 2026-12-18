@@ -63,8 +63,8 @@ type Upozorenje struct {
 	Opis     string   `json:"opis,omitempty"`     // razlog kako ga program zna; šifre letvi kao zasebne riječi
 	Upitno   []Upitno `json:"upitno,omitempty"`
 	// KvarOd: letva nema mjerenja jer je mjerni uređaj u kvaru od tog sata
-	// (kvarOdUlaza); 0 kad rupa nije od kvara ili je završila. Stariji
-	// primatelj polje preskače i piše samo da mjerenja nema.
+	// (kvarOdUlaza); 0 kad rupa nije od kvara. Uz Sljedece je kvar završio.
+	// Stariji primatelj polje preskače i piše samo da mjerenja nema.
 	KvarOd int64 `json:"kvar_od,omitempty"`
 }
 
@@ -255,13 +255,10 @@ func upozorenjaUlaza(ishod *Ishod, pojasi map[string][]Pojas, nizovi map[Izvor]N
 }
 
 // kvarOdUlaza je sat od kojega je letva bez mjerenja u kvaru: mjerenja nema
-// jer ih prognoza ne uzima (rupaOdKvara). Samo dok rupa traje; inače, i kad
-// je rupa nastala zbog nečeg drugog, 0. Kvar koji smeta kao ulaz drugima
-// (ulaziUKvaru) je drugo: on je završio ili ga prognoza ipak uzima.
+// jer ih prognoza ne uzima (rupaOdKvara). Kad je rupa nastala zbog nečeg
+// drugog, 0. Kvar koji smeta kao ulaz drugima (ulaziUKvaru) je drugo: on je
+// završio ili ga prognoza ipak uzima.
 func kvarOdUlaza(kvarovi []KvarMjerila, u Upozorenje) int64 {
-	if u.Sljedece > 0 {
-		return 0
-	}
 	var od []int64
 	for _, k := range kvarovi {
 		if rupaOdKvara(k, u) {
@@ -275,9 +272,11 @@ func kvarOdUlaza(kvarovi []KvarMjerila, u Upozorenje) int64 {
 }
 
 // rupaOdKvara javlja je li rupa letve iz upozorenja od kvara k: prognoza ga
-// ne uzima, a počeo je iza zadnjeg mjerenja.
+// ne uzima, a počeo je iza zadnjeg mjerenja i, kad je rupa završila, prije
+// prvog sljedećeg.
 func rupaOdKvara(k KvarMjerila, u Upozorenje) bool {
-	return k.Letva == u.Letva && k.Izbacen() && k.Od.Unix()/3600 > u.Zadnje
+	h := k.Od.Unix() / 3600
+	return k.Letva == u.Letva && k.Izbacen() && h > u.Zadnje && (u.Sljedece == 0 || h < u.Sljedece)
 }
 
 // satnaNizvodno su dosezi od kojih je satna prognoza upitna kad nevolja

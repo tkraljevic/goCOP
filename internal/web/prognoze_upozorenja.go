@@ -219,15 +219,7 @@ func (p pisacUpozorenja) sto(u prognoza.Upozorenje) string {
 // stoUlaza piše letvu bez mjerenja: od kad do kad, ili od kad je mjerni
 // uređaj u kvaru, i što je zbog nje stalo.
 func (p pisacUpozorenja) stoUlaza(u prognoza.Upozorenje) string {
-	s := p.imeSIzvorom(u.Letva) + ": nema mjerenja"
-	switch {
-	case u.KvarOd > 0:
-		s = p.imeSIzvorom(u.Letva) + ": mjerni uređaj je u kvaru od " + satUpozorenja(satOdEpohe(u.KvarOd))
-	case u.Zadnje > 0 && u.Sljedece > 0:
-		s += " od zadnjeg očitanja " + satUpozorenja(satOdEpohe(u.Zadnje)) + " do " + satUpozorenja(satOdEpohe(u.Sljedece))
-	case u.Zadnje > 0:
-		s += " od " + satUpozorenja(satOdEpohe(u.Zadnje))
-	}
+	s := p.imeSIzvorom(u.Letva) + ": " + zastoBezMjerenja(u)
 	if d := p.imenaDnevnih(u.Upitno, true); len(d) > 0 {
 		s += ", pa dnevni model nije računao za " + nabroji(d)
 	}
@@ -235,6 +227,23 @@ func (p pisacUpozorenja) stoUlaza(u prognoza.Upozorenje) string {
 		s += "; vrijednost u satu izdanja izračunata je iz uzvodnih letvi"
 	}
 	return s + "."
+}
+
+// zastoBezMjerenja kaže zašto letvi fali mjerenje i otkad: od kvara
+// mjernog uređaja ili rupe, s krajem kad je završila.
+func zastoBezMjerenja(u prognoza.Upozorenje) string {
+	sat := func(h int64) string { return satUpozorenja(satOdEpohe(h)) }
+	switch {
+	case u.KvarOd > 0 && u.Sljedece > 0:
+		return "mjerni uređaj je bio u kvaru od " + sat(u.KvarOd) + " do " + sat(u.Sljedece)
+	case u.KvarOd > 0:
+		return "mjerni uređaj je u kvaru od " + sat(u.KvarOd)
+	case u.Zadnje > 0 && u.Sljedece > 0:
+		return "nema mjerenja od zadnjeg očitanja " + sat(u.Zadnje) + " do " + sat(u.Sljedece)
+	case u.Zadnje > 0:
+		return "nema mjerenja od " + sat(u.Zadnje)
+	}
+	return "nema mjerenja"
 }
 
 // stoUzvodnog piše napomenu uzvodnog ispravka kako ju je izdavač napisao:
@@ -452,14 +461,23 @@ func (p pisacUpozorenja) naKartici(u prognoza.Upozorenje, q prognoza.Upitno) str
 	return cmp.Or(glavaUpitnog(q.OdSata, dnevnaNaGrafu(u.Vrsta, q)), "Prognoza može biti manje točna") + p.uzrok(u) + "."
 }
 
+// uzrokUlaza je uzrok za letvu bez mjerenja: dok kvar mjernog uređaja
+// traje, kvar; inače da mjerenja nema ili da ga dio fali.
+func (p pisacUpozorenja) uzrokUlaza(u prognoza.Upozorenje) string {
+	switch {
+	case u.Sljedece > 0:
+		return ", jer letvi " + p.ime(u.Letva) + " fali dio mjerenja"
+	case u.KvarOd > 0:
+		return ", jer je mjerni uređaj letve " + p.ime(u.Letva) + " u kvaru"
+	}
+	return ", jer " + p.ime(u.Letva) + " nema mjerenja"
+}
+
 // uzrok je kratko zašto, za karticu, kao nastavak rečenice.
 func (p pisacUpozorenja) uzrok(u prognoza.Upozorenje) string {
 	switch u.Vrsta {
 	case prognoza.VrstaUlaz:
-		if u.Sljedece > 0 {
-			return ", jer letvi " + p.ime(u.Letva) + " fali dio mjerenja"
-		}
-		return ", jer " + p.ime(u.Letva) + " nema mjerenja"
+		return p.uzrokUlaza(u)
 	case prognoza.VrstaRezerva:
 		return ", jer se " + p.ime(u.Letva) + " računa iz rezerve"
 	case prognoza.VrstaDrzi, prognoza.VrstaVrh:

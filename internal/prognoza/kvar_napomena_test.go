@@ -44,8 +44,12 @@ func TestKarikaUKvaru(t *testing.T) {
 			t.Errorf("%s: %+v", ime, u)
 		}
 	}
+	// Kvar koji je završio piše se s krajem; kvar koji je počeo nakon rupe nije njezin.
 	zavrsena := Upozorenje{Letva: "srednja", Zadnje: sada - 30, Sljedece: sada - 10}
-	if od := kvarOdUlaza([]KvarMjerila{kvarUlazaProbe("srednja", sada-29, true)}, zavrsena); od != 0 {
-		t.Errorf("rupa je završila, a kvar od %d", od)
+	if od := kvarOdUlaza([]KvarMjerila{kvarUlazaProbe("srednja", sada-29, true)}, zavrsena); od != sada-29 {
+		t.Errorf("završen kvar: od %d", od)
+	}
+	if od := kvarOdUlaza([]KvarMjerila{kvarUlazaProbe("srednja", sada-5, true)}, zavrsena); od != 0 {
+		t.Errorf("kvar nakon rupe: od %d", od)
 	}
 }

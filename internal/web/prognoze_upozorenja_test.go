@@ -83,6 +83,24 @@ func TestTekstUpozorenjaKarike(t *testing.T) {
 		"Donji Grad i Treće Selo; vrijednost u satu izdanja izračunata je iz uzvodnih letvi."; got != want {
 		t.Errorf("što:\n %q\nželim\n %q", got, want)
 	}
+
+	// Uz zamjenu dnevni model računa, pa popisa nema: rečenica ne smije ostati bez njega.
+	u.Upitno = u.Upitno[:2]
+	otvorena, _ = p.slozi([]prognoza.Upozorenje{u})
+	if got, want := otvorena[0].Sto, "Srednji Brod (primjer.hu): mjerni uređaj je u kvaru od 7. 10. u 12 h; "+
+		"vrijednost u satu izdanja izračunata je iz uzvodnih letvi."; got != want {
+		t.Errorf("što:\n %q\nželim\n %q", got, want)
+	}
+
+	// Kvar je završio.
+	zavrsen := prognoza.Upozorenje{Vrsta: prognoza.VrstaUlaz, Tezina: prognoza.TezinaUpozorenje, Letva: "srednja",
+		Zadnje: satUTC(7, 9), Sljedece: satUTC(8, 7), KvarOd: satUTC(7, 10),
+		Upitno: []prognoza.Upitno{{Letva: "donja", OdSata: -1, Dnevno: true}, {Letva: "treca", OdSata: -1, Dnevno: true}}}
+	otvorena, _ = p.slozi([]prognoza.Upozorenje{zavrsen})
+	if got, want := otvorena[0].Sto, "Srednji Brod (primjer.hu): mjerni uređaj je bio u kvaru od 7. 10. u 12 h do 8. 10. u 9 h, "+
+		"pa dnevni model nije računao za Donji Grad i Treće Selo."; got != want {
+		t.Errorf("što:\n %q\nželim\n %q", got, want)
+	}
 }
 
 // Dani u tablici pišu se uz letve koje ih tako pokazuju: srpska letva s
@@ -196,6 +214,19 @@ func TestPutRacuna(t *testing.T) {
 	// rupa koja je završila: letva danas mjeri, pa kartica ne smije reći da nema mjerenja
 	if got := p.uzrok(prognoza.Upozorenje{Vrsta: prognoza.VrstaUlaz, Letva: "srednja", Sljedece: 5}); got != ", jer letvi Srednji Brod fali dio mjerenja" {
 		t.Errorf("%q", got)
+	}
+	// dok kvar mjernog uređaja traje, kartica kaže kvar; kad je završio, da fali dio mjerenja
+	for _, tc := range []struct {
+		u    prognoza.Upozorenje
+		want string
+	}{
+		{prognoza.Upozorenje{Vrsta: prognoza.VrstaUlaz, Letva: "srednja", KvarOd: 3}, ", jer je mjerni uređaj letve Srednji Brod u kvaru"},
+		{prognoza.Upozorenje{Vrsta: prognoza.VrstaUlaz, Letva: "srednja", KvarOd: 3, Sljedece: 5}, ", jer letvi Srednji Brod fali dio mjerenja"},
+		{prognoza.Upozorenje{Vrsta: prognoza.VrstaUlaz, Letva: "srednja"}, ", jer Srednji Brod nema mjerenja"},
+	} {
+		if got := p.uzrok(tc.u); got != tc.want {
+			t.Errorf("%+v: %q, želim %q", tc.u, got, tc.want)
+		}
 	}
 	// letva bez svježih podataka nema prognoze: napomena i kartica to kažu, a ne
 	// da se računa iz rezerve
