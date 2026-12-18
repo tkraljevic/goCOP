@@ -6,6 +6,8 @@ import (
 	"errors"
 	"io"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -90,6 +92,73 @@ func TestKisaZaStanjeRanijegIzdanja(t *testing.T) {
 	// Izdanje bez zapisane kiše ne smije reći da kiše nije bilo.
 	if _, _, err := kisaZaStanje(ranije(staro-1), pb, ziva, true); err == nil {
 		t.Error("izdanje bez zapisane kiše bez greške")
+	}
+}
+
+// Izdavač kišu po slivovima uzima živu, a ostali čvorovi onu uz izdanje. I
+// izdavač mora imati kišu za svih 6 dana unaprijed, inače mu stupac
+// „Očekivano 6 dana” ostane prazan; razina i ostali zbrojevi ostaju isti kao
+// iz kiše koju nosi izdanje.
+func TestIzdavacImaKisuZaSestDana(t *testing.T) {
+	var sliv string
+	for s := range prognoza.SlivoviUPrognozi() {
+		if sliv == "" || s < sliv {
+			sliv = s
+		}
+	}
+	if sliv == "" {
+		t.Fatal("dnevni model nema nijedan međusliv")
+	}
+	// na jedinoj točki međusliva svaki sat padne 1 mm
+	iz := &prognoza.OborinskiIzvor{
+		Tocke: []prognoza.OborinskaTocka{{Code: "proba-1", Sliv: sliv, Tezina: 1}},
+		Satne: func(od, do int64) (map[string]map[int64]float64, error) {
+			sati := map[int64]float64{}
+			for h := od; h <= do; h++ {
+				sati[h] = 1
+			}
+			return map[string]map[int64]float64{"proba-1": sati}, nil
+		},
+	}
+	pb, err := prognoza.Otvori(filepath.Join(t.TempDir(), "p.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pb.Close()
+	pragovi := map[string]prognoza.PragoviKise{sliv: {Dan1: [3]float64{10, 20, 30}, Dan3: [3]float64{60, 120, 180}, Godina: 30}}
+	stanje := func(izdaje bool) prognoza.StanjeSliva {
+		kisa, _, err := kisaZaStanje(context.Background(), pb, zivaKisa(iz), izdaje)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, s := range prognoza.StanjeSlivova(kisa, pragovi) {
+			if s.Sliv == sliv {
+				return s
+			}
+		}
+		t.Fatalf("međusliva %s nema u kiši po slivovima", sliv)
+		return prognoza.StanjeSliva{}
+	}
+
+	izdavac := stanje(true)
+	if !izdavac.ImaDolazi6 || izdavac.Dolazi6 != 144 {
+		t.Errorf("izdavač: očekivano 6 dana %v mm (ima %v), želim 144 mm", izdavac.Dolazi6, izdavac.ImaDolazi6)
+	}
+	if izdavac.Razina != 2 {
+		t.Errorf("izdavač: razina %d, želim 2 (24 mm u 24 sata)", izdavac.Razina)
+	}
+
+	// kiša uz izdanje ima onoliko dana unatrag koliko model gleda
+	sat := time.Now().Unix() / 3600
+	uzIzdanje, err := prognoza.OborineOkoSada(iz.BezSnijega(), sat, slices.Max(prognoza.OborinskiDani), prognoza.DaniKiseUnaprijed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := prognoza.SpremiZapisIzdanja(pb, prognoza.ZapisIzdanja{Izdano: sat, Kisa: uzIzdanje}); err != nil {
+		t.Fatal(err)
+	}
+	if primatelj := stanje(false); !reflect.DeepEqual(izdavac, primatelj) {
+		t.Errorf("izdavač i čvor koji kišu čita iz izdanja se razlikuju:\n%+v\n%+v", izdavac, primatelj)
 	}
 }
 
