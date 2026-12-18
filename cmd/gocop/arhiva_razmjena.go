@@ -171,7 +171,9 @@ func (r *razmjenaArhive) paketiZaObjavu() ([]arhiva.UPaketu, error) {
 // izdanje 0.0.37, paketa za njih nema, a pokušaj čitanja javljao je grešku u
 // dnevnik svake dvije minute. Isto i redak čija letva ili datoteka nije
 // obično ime u mapi paketa (arhiva.ProvjeriRedKataloga): sljedeće izdavanje
-// ga izbaci iz kataloga.
+// ga izbaci iz kataloga. Objavljeni paket je najnoviji paket letve, pa s
+// pločice odlazi i tuđi paket te letve koji ovdje nije ugrađen: primanje
+// vlastiti paket preskače, pa ga inače ne bi maknulo do ponovnog pokretanja.
 func (r *razmjenaArhive) objaviPaket(ctx context.Context, p arhiva.UPaketu) (bool, error) {
 	if p.Letva == "" || p.Datoteka == "" || arhiva.ProvjeriRedKataloga(p) != nil {
 		return false, nil
@@ -191,6 +193,7 @@ func (r *razmjenaArhive) objaviPaket(ctx context.Context, p arhiva.UPaketu) (boo
 		return false, err
 	}
 	r.makniZapelu("objava:" + p.Letva)
+	r.makniZapelu("primanje:" + p.Letva)
 	return true, nil
 }
 
