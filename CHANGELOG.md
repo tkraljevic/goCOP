@@ -4,6 +4,66 @@ Verzije prate [shemu iz administratorskih uputa](docs/INSTALACIJA.md#8-verzije):
 `0.y.x` od `0.1.0` (`v0.1.0-beta`), stabilno `z.y.x` od `1.0.0` (`v1.0.0`).
 Alfa traje dok se ne zaokruže funkcionalnosti koje program treba imati.
 
+## 0.0.89-alfa — 18. 12. 2026.
+
+Paket letve s drugog računala više ne briše nizove koje ne nosi. Svježa
+arhiva sama pravi mapu letvama koje još nemaju povijest, a jedan
+pokvaren niz više ne zaustavlja gradnju cijele letve. Mjerni uređaj koji
+danima javlja istu vrijednost ostaje prepoznat kao kvar. Baza programa
+se ne mijenja. Arhiva vodostaja sama dobiva novu tablicu i stupce kad ih
+prvi put zatreba. „Pripremi model” ne treba.
+
+**Nadogradnja ide ovim redom:**
+
+1. Na računalu koje izdaje arhivu, još pod 0.0.88-alfa, otvori
+   Administracija → Unos u arhivu i pritisni „Izdaj sve promijenjeno”.
+   Pričekaj da sva računala prime pakete i pokazuju „Čeka 0”.
+2. To računalo nadogradi prvo, a ostala poslije.
+3. Dok sva računala nisu na 0.0.89-alfa, arhivu izdaje samo ono, i nitko
+   ne miče nizove.
+
+Računalo vraćeno na 0.0.88-alfa odbija pakete s popisom maknutih nizova.
+U dnevniku piše „potpis ne odgovara sadržaju paketa”, a na pločici
+„Odbijeno”. Paket nije krivotvoren i ništa se ne gubi: kad se računalo
+opet nadogradi, primi ga normalno.
+
+- **Arhiva: paket ne briše tuđe nizove.** Ugradnja paketa letve brisala
+  je sve nizove te letve, pa i one koje je računalo samo sagradilo ili
+  primilo od drugog računala. Sad briše samo nizove koje paket nosi.
+  Niz koji je netko namjerno maknuo ide na popis maknutih u paketu, pa
+  nestaje i na drugim računalima. Pregled paketa nabraja što ugradnja
+  briše. Računalo s vlastitim nizom letve više ne odbija svaki paket te
+  letve, a poruka o objavi imenuje niz koji paketu nedostaje.
+- **Arhiva: niz cijeli u kvaru.** Kad popis kvarova pokrije sve retke
+  jednog niza, gradnja letve stajala je s greškom svaki put. Sad se svi
+  ti retci premjeste u niz kvarova, a letva se sagradi bez njega.
+- **Svježa arhiva.** Letva koja ne prolazi zbog svoje datoteke više se
+  ne pokušava svaki sat, nego se javi jednim retkom na dan. Letve i
+  točke sa živim podacima koje nemaju mapu u stablu dobiju mapu, ali
+  samo kad nigdje u mreži nemaju povijest. Poruka o letvama bez mape
+  broji letve i točke odvojeno, a točke temperature za led više ne
+  ulaze u nju.
+- **Kvar mjernog uređaja.** Uređaj koji je dulje stajao na istoj
+  vrijednosti prognoza je s vremenom prestala prepoznavati kao kvar
+  (Botovo). Sad se val susjedne letve traži i u kraćim razdobljima, pa
+  kvar ostaje prepoznat i kad traje danima.
+- **Kiša po slivovima.** Tablica na Prognoze → Vrijeme i na stranici
+  Slivovi ima stupac „Očekivano 6 dana”. Kad izdanju fali neki dan, piše
+  crtica. Kartica kraja ima dio „Uzvodno” s međuslivovima s kojih voda
+  dolazi.
+- **Naslovna.** Vodostaj upisan na objektu i očitanje iznad praga više
+  ne stoje dvaput. Prognoza regije u kartici Vrijeme više nije odrezana.
+  Događanja se ne čekaju sporo slaganje Vodostaja.
+- **Pomoć, propisi i pomoćnik (MCP).** Pomoć opisuje vodostaj, kišu
+  kroz 6 dana i odbijeni paket letve kako stvarno rade. Pretraga Pomoći
+  nalazi „uredjaj”, „nula” i padaline. „Vodočuvar” u propisima prvo daje
+  članke Zakona o vodama o vodočuvarima, a Pravilnik za led više ne
+  stoji ispred Državnog plana. Pomoćnik napominje kad su riječi upita
+  propisa razbacane.
+- **Provjere i testovi.** Testovi razmjene čekaju da čvor završi
+  primljene razmjene i uzmu drugi port kad je prvi zauzet. Testovi
+  prolaze i kad se ponove, a provjere na GitHubu rade brže.
+
 ## 0.0.88-alfa — 15. 12. 2026.
 
 Akti za dionicu s više dijelova sad kažu na kojem je dijelu problem.
