@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"html/template"
 	"io/fs"
@@ -46,6 +47,24 @@ func (k kvaroviZadani) Sifra(_ context.Context, id string) string { return k.sif
 // stranicaKvara je rukovatelj očitanja nad probnom bazom s dvije izmišljene
 // letve: Donji Brod (zaglavljen, s tri skoka u tjednu) i Srednji Brod.
 func stranicaKvara(t *testing.T, kvarovi KvaroviMjerila) (*http.ServeMux, *models.Station, *models.Station, *repository.ReadingRepository) {
+	t.Helper()
+	p := novaPostavaKvara(t, kvarovi)
+	return p.mux, p.donji, p.srednji, p.ocitanja
+}
+
+// postavaKvara je stranica letve nad probnom bazom (stranicaKvara), s
+// rukovateljem, bazom i knjigom za testove koji ih trebaju.
+type postavaKvara struct {
+	h              *ReadingsHandler
+	mux            *http.ServeMux
+	donji, srednji *models.Station
+	ocitanja       *repository.ReadingRepository
+	stanice        *repository.StationRepository
+	baza           *sql.DB
+	rec            *ledger.Recorder
+}
+
+func novaPostavaKvara(t *testing.T, kvarovi KvaroviMjerila) *postavaKvara {
 	t.Helper()
 	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "kvar.db"))
 	if err != nil {
@@ -92,7 +111,7 @@ func stranicaKvara(t *testing.T, kvarovi KvaroviMjerila) (*http.ServeMux, *model
 			t.Fatal(err)
 		}
 	}
-	return mux, donji, srednji, readingRepo
+	return &postavaKvara{h: h, mux: mux, donji: donji, srednji: srednji, ocitanja: readingRepo, stanice: stationRepo, baza: baza, rec: rec}
 }
 
 func zoviKao(t *testing.T, mux *http.ServeMux, putanja string) string {

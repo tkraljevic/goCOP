@@ -292,8 +292,23 @@ func (p *Procjenitelj) Ocitanja(ctx context.Context, sifra string, od, do time.T
 // vremenu, bez lažnih skokova), uz očitanja susjeda iz baze čvora. Kad
 // točke počinju usred mogućeg kvara, njegov početak traži se u starijim
 // očitanjima (sPocetkom), pa kvar smije početi prije prve točke. Izuzeta
-// letva (ustava, elektrana, akumulacija) nema kvarova.
+// letva (ustava, elektrana, akumulacija) nema automatski prepoznatih
+// kvarova. Uz njih su kvarovi po ručnim oznakama (sOznakama), i na izuzetoj
+// letvi.
 func (p *Procjenitelj) Kvarovi(ctx context.Context, sifra string, tocke []Tocka) ([]Kvar, error) {
+	oznake, err := p.oznake(ctx, sifra)
+	if err != nil {
+		return nil, err
+	}
+	kvarovi, err := p.automatski(ctx, sifra, tocke)
+	if err != nil {
+		return nil, err
+	}
+	return sOznakama(kvarovi, oznake, tocke, p.sada()), nil
+}
+
+// automatski su kvarovi koje Prepoznaj nađe u točkama letve.
+func (p *Procjenitelj) automatski(ctx context.Context, sifra string, tocke []Tocka) ([]Kvar, error) {
 	st, err := p.stanica(ctx, sifra)
 	if err != nil || len(tocke) == 0 || st.Izuzeta() {
 		return nil, err
@@ -374,13 +389,14 @@ func nejasanPocetak(t []Tocka, s Svojstva) bool {
 }
 
 // Stanje je kvar mjerila koji traje na letvi (zadnje automatsko očitanje u
-// zadnja dva tjedna je u kvaru), ili nil. Izračunato se pamti StanjeVrijedi.
-// Dok svojstva letve nisu naučena (učenje iz arhive traje oko sekunde po
-// letvi), stranica ne čeka: stanje je nil, a učenje ide u pozadini.
+// zadnja dva tjedna je u kvaru, ili je uređaj označen kao pokvaren), ili
+// nil. Izračunato se pamti StanjeVrijedi; Zaboravi ga briše. Dok svojstva
+// letve nisu naučena (učenje iz arhive traje oko sekunde po letvi), stranica
+// ne čeka: stanje je samo ručna oznaka, a učenje ide u pozadini.
 func (p *Procjenitelj) Stanje(ctx context.Context, sifra string) (*Kvar, error) {
 	if _, ima := p.zapamcena(p.svojstva, sifra); !ima {
 		p.uciUPozadini(sifra)
-		return nil, nil
+		return p.oznakaKojaTraje(ctx, sifra)
 	}
 	sada := p.sada()
 	p.mu.Lock()
@@ -404,16 +420,43 @@ func (p *Procjenitelj) Stanje(ctx context.Context, sifra string) (*Kvar, error) 
 	return k, nil
 }
 
+// oznakaKojaTraje je kvar po ručnoj oznaci koja traje, bez automatskog
+// prepoznavanja; nil kad uređaj nije označen.
+func (p *Procjenitelj) oznakaKojaTraje(ctx context.Context, sifra string) (*Kvar, error) {
+	oznake, err := p.oznake(ctx, sifra)
+	if err != nil || !slices.ContainsFunc(oznake, Oznaka.Otvorena) {
+		return nil, err
+	}
+	sada := p.sada()
+	tocke, err := p.Ocitanja(ctx, sifra, sada.Add(-ProzorStanja), sada)
+	if err != nil {
+		return nil, err
+	}
+	return kvarKojiTraje(sOznakama(nil, oznake, tocke, sada)), nil
+}
+
+// Zaboravi briše zapamćeno stanje letve, da se nova ručna oznaka vidi
+// odmah, a ne tek kad prođe StanjeVrijedi.
+func (p *Procjenitelj) Zaboravi(sifra string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	delete(p.stanja, sifra)
+}
+
 // BezCekanja prepoznaje kvarove kao Procjenitelj, ali ne čeka učenje iz
-// arhive, za stranice: dok svojstva letve nisu naučena, kvarova nema, a
-// učenje ide u pozadini (kao Stanje).
+// arhive, za stranice: dok svojstva letve nisu naučena, kvarovi su samo
+// ručne oznake, a učenje ide u pozadini (kao Stanje).
 type BezCekanja struct{ P *Procjenitelj }
 
 // Kvarovi su Procjenitelj.Kvarovi letve čija su svojstva već naučena.
 func (b BezCekanja) Kvarovi(ctx context.Context, sifra string, tocke []Tocka) ([]Kvar, error) {
 	if _, ima := b.P.zapamcena(b.P.svojstva, sifra); !ima {
 		b.P.uciUPozadini(sifra)
-		return nil, nil
+		oznake, err := b.P.oznake(ctx, sifra)
+		if err != nil {
+			return nil, err
+		}
+		return sOznakama(nil, oznake, tocke, b.P.sada()), nil
 	}
 	return b.P.Kvarovi(ctx, sifra, tocke)
 }

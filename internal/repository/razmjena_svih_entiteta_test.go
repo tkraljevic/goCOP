@@ -996,6 +996,23 @@ func slucajeviRazmjene() []slucajRazmjene {
 			},
 		},
 		{
+			entitet: EntityKvaroviUredjaja, tablica: "kvarovi_uredjaja", kljuc: "id",
+			napravi: func(t *testing.T, a *cvor) {
+				var k models.KvarUredjaja
+				puni(&k)
+				k.ID = "0193a1b2-0000-7000-8000-000000000001"
+				k.Od = time.Date(2026, 12, 15, 14, 0, 0, 0, time.UTC)
+				nuzno(t, NewKvarUredjajaRepository(a.db, a.rec).Oznaci(ctxRaz, &k, k.Od.Add(time.Hour)))
+			},
+			uredi: func(t *testing.T, b *cvor, id string, _ []byte) {
+				nuzno(t, NewKvarUredjajaRepository(b.db, b.rec).Zatvori(ctxRaz, id, "Ana Anić", "aanic",
+					time.Date(2026, 12, 17, 9, 0, 0, 0, time.UTC)))
+			},
+			procitaj: func(_ *testing.T, n *cvor, id string, _ []byte) (any, error) {
+				return NewKvarUredjajaRepository(n.db, n.rec).Kvar(ctxRaz, id)
+			},
+		},
+		{
 			entitet: EntityPrijaveGresaka, tablica: "prijave_gresaka", kljuc: "id",
 			napravi: func(t *testing.T, a *cvor) {
 				var x models.PrijavaGreske

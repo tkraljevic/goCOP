@@ -175,16 +175,30 @@ func (h *ReadingsHandler) upozorenjaMjerila(ctx context.Context, data *ReadingHi
 		data.Ispravak = u
 	}
 	m := h.mjerila()
+	k := stanjeMjerila(ctx, m, st.Code)
+	// ručnu oznaku smije imati i izuzeta letva (elektrana), kad je prognoza čita
+	h.oznakaNaStranici(data, st, k, time.Now())
 	if m != nil && m.Izuzeta(ctx, st.Code) {
 		return
 	}
-	data.KvarMjerila = h.kvarLetve(ctx, m, st.Code)
+	if k != nil && k.Oznaka == nil {
+		data.KvarMjerila = okvirKvara(ctx, m, k)
+	}
 	data.CestiSkokovi = h.cestiSkokovi(ctx, data.GaugeKey, time.Now())
 }
 
 // kvarLetve je kvar mjerila koji traje na letvi; nil kad ga nema ili se ne
 // da provjeriti.
 func (h *ReadingsHandler) kvarLetve(ctx context.Context, m KvaroviMjerila, sifra string) *KvarLetve {
+	if k := stanjeMjerila(ctx, m, sifra); k != nil {
+		return okvirKvara(ctx, m, k)
+	}
+	return nil
+}
+
+// stanjeMjerila je kvar mjerila (prepoznat ili ručno označen) koji traje na
+// letvi; nil kad ga nema ili se ne da provjeriti.
+func stanjeMjerila(ctx context.Context, m KvaroviMjerila, sifra string) *plato.Kvar {
 	if m == nil || sifra == "" {
 		return nil
 	}
@@ -193,9 +207,11 @@ func (h *ReadingsHandler) kvarLetve(ctx context.Context, m KvaroviMjerila, sifra
 		log.Printf("kvar mjerila %s se ne da provjeriti: %v", sifra, err)
 		return nil
 	}
-	if k == nil {
-		return nil
-	}
+	return k
+}
+
+// okvirKvara je ono što stranica i popis kažu o kvaru k.
+func okvirKvara(ctx context.Context, m KvaroviMjerila, k *plato.Kvar) *KvarLetve {
 	return &KvarLetve{Tekst: plato.Recenica(*k, func(s string) string { return m.Ime(ctx, s) }), Izbacen: k.BezPrognoze(), NaDnu: k.NaDnu}
 }
 

@@ -38,6 +38,29 @@
   Očitanja se ne brišu, a okvir nestane sam kad mjerni uređaj opet radi.{{end}}
 </div>
 {{end}}
+{{/* Ručna oznaka kvara mjernog uređaja (Odluke (18. 12. 2026.)) */}}
+{{with .OznakaKvara}}
+<div class="alert alert-warning" data-oznaka-kvara>
+  <strong>{{icon "triangle-alert"}} Mjerni uređaj je u kvaru od {{.Od}}.</strong>{{with .Oznacio}} Označio {{.}}.{{end}} Prognoza ne uzima njegova očitanja.{{with .Razlog}} Razlog: {{.}}{{end}}
+  {{if .Mijenja}}<div data-oznaka-mijenja><strong>Uređaj se opet mijenja. Ako radi, makni oznaku.</strong></div>{{end}}
+  {{if $.SmijeMaknutiKvar}}
+  <div class="d-flex gap-2" style="margin-top:0.5rem;">
+    <form method="POST" action="/readings/station/{{$.Station.ID}}/kvar-uredjaja/{{.ID}}/zatvori" class="m-0"><button type="submit" class="btn btn-sm btn-primary">Uređaj opet radi</button></form>
+    <form method="POST" action="/readings/station/{{$.Station.ID}}/kvar-uredjaja/{{.ID}}/obrisi" class="m-0" onsubmit="return confirm('Obrisati oznaku kao pogrešnu? Prognoza će opet uzimati očitanja uređaja i za vrijeme oznake.')"><button type="submit" class="btn btn-sm btn-link">Obriši oznaku</button></form>
+  </div>
+  {{end}}
+</div>
+{{end}}
+{{with .ObrazacKvara}}
+<details class="letva-oznaka-kvara" data-obrazac-kvara>
+  <summary class="btn btn-sm btn-link">Označi kvar uređaja</summary>
+  <form method="POST" action="/readings/station/{{$.Station.ID}}/kvar-uredjaja" class="letva-polje">
+    <label>Od kada <input type="datetime-local" name="od" value="{{.Od}}" step="3600" required></label>
+    <label>Razlog <input type="text" name="razlog" maxlength="500"></label>
+    <button type="submit" class="btn btn-sm btn-primary">Označi kvar uređaja</button>
+  </form>
+</details>
+{{end}}
 {{with .Ispravak}}
 <div class="alert {{if .Teren}}alert-warning{{else}}alert-info{{end}}" data-ispravak-telemetrije>
   <strong>{{icon "triangle-alert"}} {{.Naslov}}</strong>{{if .Ceka}} <span class="badge badge-pending">čeka potvrdu</span>{{end}} {{.Tekst}}

@@ -28,6 +28,10 @@ import (
 // (drziVrhoveUKvaru), kao što vrh drži zadnje mjerenje za sate poslije
 // izdanja.
 //
+// Kvar koji je operater ručno označio (plato.Oznaka, Odluke (18. 12.
+// 2026.)) prognoza ne uzima nikad, ni bez potvrde susjeda ni na dnu
+// mjerila, a napomena kaže da ga je označio operater.
+//
 // Filtar ide iza filtra lažnog skoka (bezSkokova) i gleda samo automatska
 // očitanja: ručno upisano uvijek ulazi.
 
@@ -237,13 +241,23 @@ func opisKvarova(kvarovi []KvarMjerila) string {
 	return strings.Join(dijelovi, "; ")
 }
 
+// drziPrije je dodatak napomeni za vrh lanca koji kroz kvar drži zadnju
+// vrijednost prije njega.
+func drziPrije(drzi bool) string {
+	if drzi {
+		return ", nego drži zadnju vrijednost prije kvara"
+	}
+	return ""
+}
+
 func opisKvara(k KvarMjerila) string {
 	o := plato.Opis(k.Kvar, func(s string) string { return s })
+	if k.Oznaka != nil {
+		return o + ", prognoza ne uzima njegova očitanja" + drziPrije(k.Drzi)
+	}
 	switch {
-	case k.Izbacen() && k.Drzi:
-		return o + "; prognoza ga ne uzima, nego drži zadnju vrijednost prije kvara"
 	case k.Izbacen():
-		return o + "; prognoza ga ne uzima"
+		return o + "; prognoza ga ne uzima" + drziPrije(k.Drzi)
 	case k.Susjed != nil:
 		return o + "; prognoza ga ipak uzima, jer je voda ispod dosega mjernog uređaja"
 	}

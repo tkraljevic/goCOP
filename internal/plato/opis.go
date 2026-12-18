@@ -38,6 +38,9 @@ func Recenica(k Kvar, ime func(string) string) string {
 // glavniDio kaže što mjerilo radi. Kvar koji je počeo prije najstarijeg
 // pročitanog očitanja (BaremOd) traje „barem od”, „već više od”.
 func glavniDio(k Kvar) string {
+	if k.Oznaka != nil {
+		return oznakaDio(k)
+	}
 	odKad, vec := "od "+satHR(k.Od), "već "+satiHR(k.Sati())
 	if k.BaremOd {
 		odKad, vec = "barem "+odKad, "već više od "+satiHR(k.Sati())
@@ -46,6 +49,15 @@ func glavniDio(k Kvar) string {
 		return zaglavljenDio(k, odKad, vec)
 	}
 	return odskokDio(k, odKad, vec)
+}
+
+// oznakaDio kaže od kada do kada je uređaj u kvaru po oznaci operatera
+// (Odluke (18. 12. 2026.): „označio operater”).
+func oznakaDio(k Kvar) string {
+	if k.Oznaka.Otvorena() {
+		return "mjerni uređaj je u kvaru od " + satHR(k.Od) + " (označio operater)"
+	}
+	return "mjerni uređaj je bio u kvaru od " + satHR(k.Od) + " do " + satHR(k.Do) + " (označio operater)"
 }
 
 // zaglavljenDio kaže na čemu mjerilo stoji ili je stajalo.

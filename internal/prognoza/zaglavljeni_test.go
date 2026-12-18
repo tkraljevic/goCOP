@@ -199,3 +199,29 @@ func TestNaDnuMjerilaOstajeUPrognozi(t *testing.T) {
 		t.Errorf("kvar %+v: %s", kv, opisKvara(kv[0]))
 	}
 }
+
+// Ručna oznaka kvara (Odluke (18. 12. 2026.)): automatski sati pod oznakom
+// ne ulaze u račun ni bez potvrde susjeda, ručno upisano ostaje, a napomena
+// kaže da je kvar označio operater.
+func TestOznakaKvaraIzbacujeSate(t *testing.T) {
+	k := &kvaroviZadani{kvarovi: []plato.Kvar{{Vrsta: plato.Zaglavljen, Od: satDB(5), Do: satDB(20),
+		Oznaka: &plato.Oznaka{ID: "o1", Od: satDB(5), Do: satDB(20)}}}}
+	o := donjiBrodStoji(t, k)
+	ctx := sBiljeznikomKvarova(context.Background())
+	sati, err := o.ucitajSirovo(ctx, "donji-brod", satDB(0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// ostaje 8 sati izvan oznake i ručno očitanje u 12 h
+	if _, ima := sati[satOd(satDB(10))]; ima || !sati[satOd(satDB(12))].rucno || len(sati) != 9 {
+		t.Errorf("sati pod oznakom ostali u računu: %d", len(sati))
+	}
+	kv := kvaroviIzdanja(ctx)
+	if len(kv) != 1 || !kv[0].Izbacen() || !strings.HasSuffix(opisKvara(kv[0]), "(označio operater), prognoza ne uzima njegova očitanja") {
+		t.Errorf("kvar %+v: %s", kv, opisKvara(kv[0]))
+	}
+	kv[0].Drzi = true
+	if !strings.HasSuffix(opisKvara(kv[0]), "(označio operater), prognoza ne uzima njegova očitanja, nego drži zadnju vrijednost prije kvara") {
+		t.Errorf("vrh lanca: %s", opisKvara(kv[0]))
+	}
+}

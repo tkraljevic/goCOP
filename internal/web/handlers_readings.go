@@ -48,6 +48,9 @@ type ReadingsHandler struct {
 	akti             func() *service.AktService
 	kvarovi          func() KvaroviMjerila
 	kisomjeri        func() *service.KisomjerService
+	// ručne oznake kvara mjernog uređaja (oznaka_kvara.go)
+	oznakeKvara       func() *repository.KvarUredjajaRepository
+	smijeOznacitiKvar func(*models.UserPermissions, string) bool
 }
 
 // SetAkti daje rukovatelju servis akata: gumb „Proglasi / prekini” vidi samo
@@ -359,6 +362,12 @@ type ReadingHistoryData struct {
 	// skokovi zadnjeg tjedna kad ih je dosta; okviri na vrhu stranice
 	// (kvar_mjerila.go). Nil kad ih nema.
 	KvarMjerila *KvarLetve
+	// OznakaKvara je okvir ručne oznake kvara uređaja koja traje, a
+	// ObrazacKvara gumb „Označi kvar uređaja” kad je nema (oznaka_kvara.go);
+	// SmijeMaknutiKvar daje okviru gumbe za zatvaranje i brisanje.
+	OznakaKvara      *OznakaKvara
+	ObrazacKvara     *ObrazacKvara
+	SmijeMaknutiKvar bool
 	// Ispravak je okvir o ispravku telemetrije po ručnom očitanju
 	Ispravak     *IspravakLetve
 	CestiSkokovi *CestiSkokovi

@@ -98,6 +98,15 @@ func TestStanjeUredjajaKvarIPrestanak(t *testing.T) {
 	if !slices.Equal(out.DeviceState, []string{"Uređaj šalje vrijednosti daleko od prave razine: Mjerenje je skočilo na oko 912 cm."}) {
 		t.Errorf("odskočio: %q", out.DeviceState)
 	}
+	// kvar koji je označio operater: samo rečenica oznake, i kad uređaj šuti
+	oznacen := KvarJa{Checked: true, Active: true, Text: "Mjerni uređaj je u kvaru od 9. 3. u 8 h (označio operater).", oznacen: true}
+	for _, h := range []float64{-0.5, -10} {
+		out = UredjajJa{PeriodDays: 30, Fault: oznacen}
+		out.stanjeUredjaja(nil, []models.Reading{rd(h, 100)}, nil, sadOcitanja)
+		if s := out.DeviceState[len(out.DeviceState)-1]; s != "Mjerni uređaj je u kvaru od 9. 3. u 8 h (označio operater). Prognoza ne uzima njegova očitanja." {
+			t.Errorf("označen (%v h): %q", h, out.DeviceState)
+		}
+	}
 }
 
 // Ispravak kaže riječima treba li uređaj provjeriti na terenu i čeka li

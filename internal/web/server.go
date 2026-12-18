@@ -892,6 +892,7 @@ func (s *Server) setupRoutes() {
 	})
 	readingsH.SetJavniUvoz(func() *javnivodostaji.Uvoznik { return s.javni })
 	readingsH.SetKvaroviMjerila(func() KvaroviMjerila { return s.kvarovi })
+	readingsH.SetOznakeKvara(s.oznakeKvara, s.smijeOznacitiKvar)
 	// Baza se poslužitelju daje tek nakon sastavljanja, pa se repozitorij gradi
 	// pri zahtjevu. Predana vrijednost bila bi zauvijek prazna.
 	readingsH.SetIspravci(func() *repository.IspravakRepository {
@@ -1272,6 +1273,9 @@ func (s *Server) setupRoutes() {
 	s.mux.Handle("POST /readings/station/{id}/zalijepi/potvrdi", s.authMiddleware(http.HandlerFunc(readingsH.HandleZalijepiPotvrda)))
 	s.mux.Handle("POST /readings/station/{id}/javni", s.authMiddleware(http.HandlerFunc(readingsH.HandlePreuzmiJavno)))
 	s.mux.Handle("POST /readings/station/{id}/uvoz/potvrdi", s.authMiddleware(http.HandlerFunc(readingsH.HandleArhivaPotvrda)))
+	s.mux.Handle("POST /readings/station/{id}/kvar-uredjaja", s.authMiddleware(http.HandlerFunc(readingsH.OznaciKvarUredjaja)))
+	s.mux.Handle("POST /readings/station/{id}/kvar-uredjaja/{kvar}/zatvori", s.authMiddleware(http.HandlerFunc(readingsH.ZatvoriKvarUredjaja)))
+	s.mux.Handle("POST /readings/station/{id}/kvar-uredjaja/{kvar}/obrisi", s.authMiddleware(http.HandlerFunc(readingsH.ObrisiKvarUredjaja)))
 
 	// Izvoz i ispravak operativnih očitanja. Iste tri rute i za postaju i za
 	// objekt, jer i jedno i drugo nosi letvu.
@@ -2632,6 +2636,24 @@ func (s *Server) smijeUrediLetvu(perms *models.UserPermissions, letva string) bo
 		}
 	}
 	return false
+}
+
+// oznakeKvara je repozitorij ručnih oznaka kvara mjernog uređaja; nil bez
+// baze.
+func (s *Server) oznakeKvara() *repository.KvarUredjajaRepository {
+	if s.db == nil {
+		return nil
+	}
+	return repository.NewKvarUredjajaRepository(s.db, s.recorder)
+}
+
+// smijeOznacitiKvar javlja smije li osoba stavljati, zatvarati i brisati
+// ručnu oznaku kvara mjernog uređaja letve (Odluke (18. 12. 2026.), pravo
+// b)): tko smije uređivati letvu ili ručno pokrenuti prognozu, a to su
+// globalni administrator, dežurni i uprava bilo kojeg sektora. Bez njih 36
+// letvi koje prognoza čita ne bi imao tko označiti, jer nemaju dionicu.
+func (s *Server) smijeOznacitiKvar(perms *models.UserPermissions, letva string) bool {
+	return perms != nil && (perms.SmijeGeneriratiPrognozu() || s.smijeUrediLetvu(perms, letva))
 }
 
 // letvaUStablu javlja drži li ovaj čvor izvorne datoteke letve: unos u
