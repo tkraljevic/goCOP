@@ -230,6 +230,8 @@ func (s *Server) rokoviZahtjeva(w http.ResponseWriter, r *http.Request, p pravil
 		next.ServeHTTP(w, r)
 		return
 	}
+	// gašenje weba čeka da rukovatelji izađu (tunel ne, njega zatvara razmjena)
+	defer s.gasenje.zahtjev()()
 
 	najvise := p.tijelo
 	if najvise <= 0 {
@@ -251,6 +253,10 @@ func (s *Server) rokoviZahtjeva(w http.ResponseWriter, r *http.Request, p pravil
 	case p.tok:
 		_ = rc.SetReadDeadline(time.Time{})
 		_ = rc.SetWriteDeadline(time.Time{})
+		// tok traje satima, pa ga gašenje weba prekida, a ne čeka
+		ctx, stani := s.gasenje.zaTok(r.Context())
+		defer stani()
+		r = r.WithContext(ctx)
 	case p.dugo:
 		_ = rc.SetReadDeadline(sad.Add(rokDugogPosla))
 		_ = rc.SetWriteDeadline(sad.Add(rokDugogPosla))

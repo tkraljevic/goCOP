@@ -100,6 +100,22 @@ func cekajZatvaranjeUlaza(ulaz io.Reader, stop chan<- os.Signal) {
 	}
 }
 
+// gasivWeb je web poslužitelj koji se zna ugasiti (web.Server)
+type gasivWeb interface {
+	Ugasi(ctx context.Context) error
+}
+
+// ugasiWeb gasi web: novi zahtjevi se više ne primaju, tok događaja se
+// prekida, a zahtjevi u tijeku imaju rok da završe. Što ne završi, javi se
+// u dnevniku.
+func ugasiWeb(w gasivWeb, rok time.Duration) {
+	ctx, otkazi := context.WithTimeout(context.Background(), rok)
+	defer otkazi()
+	if err := w.Ugasi(ctx); err != nil {
+		log.Printf("Web: rok gašenja od %s je istekao (%v)", rok, err)
+	}
+}
+
 // zastavice su zastavice naredbenog retka; zadane kaže koje su doista upisane
 // (za -podaci i -pakete zadano nije prazno, pa se samo tako zna)
 type zastavice struct {
@@ -1154,6 +1170,11 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 
 	kod := cekajKraj(ctx, stop, ponovno)
 	fmt.Println("\nZaustavljanje goCOP poslužitelja...")
+	// web se gasi prije razmjene i baze (odgođeni koraci gore), da zahtjevi
+	// u tijeku završe prije nego što se baza zatvori. Zahtjev koji ne završi
+	// u roku i ne prati svoj kontekst može i dalje raditi; to se upiše u
+	// dnevnik.
+	ugasiWeb(server, web.RokGasenja)
 	time.Sleep(500 * time.Millisecond)
 	fmt.Println("goCOP poslužitelj ugašen.")
 	return kod
