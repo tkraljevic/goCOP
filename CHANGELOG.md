@@ -10,20 +10,26 @@ Kad je mjerni uređaj na Botovu u kvaru, dnevni model Drave više ne
 staje i ne računa sa zaglavljenom vrijednošću. Vodostaj Botova procijeni
 iz Novog Virja te Donje Dubrave s Goričanom, a pod Napomene piše koliko
 je procjena točna. Baza programa se ne mijenja, a „Pripremi model” ne
-treba. Prvo nadogradi računalo koje izdaje prognozu.
+treba. Prvo nadogradi računalo koje izdaje prognozu. Kvar uređaja svako
+računalo prepoznaje samo, pa ga na stranici letve pokazuje tek kad se
+nadogradi.
 
 - **Kvar mjernog uređaja.** Uređaj koji danima stoji na istoj
   vrijednosti opet se prepoznaje kao kvar. Prepoznavanje je slabilo jer
-  je program pri pokretanju učio granicu susjedne letve i iz samog kvara,
-  pa ju je podigao. Sad ono što je već u arhivi kao kvar granicu ne diže.
-  Dugi kvar više ne prelazi u „dno mjerila” samo zato što se susjed na
-  početku kvara digao.
-- **Dnevni model bez ulazne letve.** Kad je ulazna letva dnevnog modela
-  dulje bez mjerenja ili joj je uređaj u kvaru, model je za cijeli tok
-  nizvodno prestajao računati. Za Botovo se rupa sad popuni procjenom iz
-  susjednih letava, preko protoka. Napomena kaže od kada je uređaj u
-  kvaru, iz kojih je letava vodostaj izračunat i koliko je procjena bila
-  točna na starim mjerenjima.
+  je program pri pokretanju granicu susjedne letve učio i iz samog
+  kvara, pa ju je podigao. Sad dugo stajanje na istoj vrijednosti u to
+  učenje ne ulazi. Dugi kvar više ne prelazi u „dno mjerila” kad se
+  susjedna letva digla samo na početku kvara.
+- **Botovo bez mjerenja.** Kad je Botovo dulje bez mjerenja ili mu je
+  uređaj u kvaru, dnevni model nije računao ni Botovo ni letve nizvodno
+  do Osijeka, jer Botovo nema rezervu. Sad se rupa popuni procjenom iz
+  susjednih letava, preko protoka. Ostali ulazi dnevnog modela rade kao
+  i dosad.
+- **Napomena o procjeni iz susjeda.** Kad prognoza ne uzima očitanja
+  letve jer je mjerni uređaj u kvaru, napomena više ne piše „nema
+  mjerenja od …”, nego „mjerni uređaj je u kvaru od …”, a za završen
+  kvar „mjerni uređaj je bio u kvaru od … do …”. To vrijedi za sve
+  letve koje popunjavaju susjedi.
 - **Kiša po slivovima.** Na računalu koje izdaje prognozu stupac
   „Očekivano 6 dana” imao je samo crtice. Sad ima brojke, kao i na
   ostalim računalima.
