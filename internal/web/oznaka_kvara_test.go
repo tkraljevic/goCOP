@@ -451,7 +451,11 @@ func TestOkvirZastarjeleStranice(t *testing.T) {
 			t.Errorf("%s bez otvorene: %s %s", x.radnja, v, tekst)
 		}
 	}
-	nova := models.KvarUredjaja{Letva: uPrognozi.Code, Od: time.Now().Truncate(time.Hour)}
+	zatvorena, err := repo.Kvar(ctx, stara.ID)
+	if err != nil || zatvorena == nil || zatvorena.Do == nil {
+		t.Fatalf("stara nije zatvorena: %+v %v", zatvorena, err)
+	}
+	nova := models.KvarUredjaja{Letva: uPrognozi.Code, Od: zatvorena.Do.Truncate(time.Hour)}
 	if err := repo.Oznaci(ctx, &nova, time.Now()); err != nil {
 		t.Fatal(err)
 	}
@@ -502,6 +506,26 @@ func TestBrisanjeOznakeKojuPokrivaDruga(t *testing.T) {
 	if v, tekst := poruka(t, kaoKorisnik(p.mux, http.MethodPost, put+y+"/obrisi", url.Values{"samo": {"1"}}, true)); v != "success" || tekst != porukaBrisanja(1) {
 		t.Errorf("brisanje zadnje: %s %s", v, tekst)
 	}
+	// Gumb u okviru: zatvorena oznaka i dalje pokriva sat u kojem počinje
+	// obrisana otvorena, pa je poruka ista kao iz popisa.
+	z := models.KvarUredjaja{Letva: uPrognozi.Code, Od: od.Add(-time.Hour)}
+	if err := repo.Oznaci(ctx, &z, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	zatvoreno := time.Now()
+	if _, err := repo.Zatvori(ctx, z.ID, "Ana Anić", "aanic", zatvoreno); err != nil {
+		t.Fatal(err)
+	}
+	o := models.KvarUredjaja{Letva: uPrognozi.Code, Od: zatvoreno.Truncate(time.Hour)}
+	if err := repo.Oznaci(ctx, &o, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if v, tekst := poruka(t, kaoKorisnik(p.mux, http.MethodPost, put+o.ID+"/obrisi", nil, true)); v != "success" || tekst != "Oznaka kvara je obrisana kao pogrešna." {
+		t.Errorf("brisanje u okviru uz zatvorenu koja pokriva sat: %s %s", v, tekst)
+	}
+	if x, err := repo.Kvar(ctx, z.ID); err != nil || x == nil {
+		t.Errorf("okvir obrisao zatvorenu oznaku: %+v %v", x, err)
+	}
 	sada := time.Date(2026, 12, 18, 15, 0, 0, 0, time.UTC)
 	sat := func(h int) time.Time { return sada.Add(time.Duration(h) * time.Hour) }
 	kraj := sat(-3)
@@ -523,5 +547,9 @@ func TestBrisanjeOznakeKojuPokrivaDruga(t *testing.T) {
 	}
 	if porukaJedne(nil, nil, sada) != porukaBrisanja(1) {
 		t.Error("poruka bez obrisane oznake")
+	}
+	dvije := []models.KvarUredjaja{zatvorena, {Od: sat(-3)}, {Od: sat(-2)}}
+	if porukaOkvira(2, dvije, sada) != "Sve otvorene oznake kvara (2) obrisane su kao pogrešne." || porukaOkvira(2, dvije[2:], sada) != porukaBrisanja(2) {
+		t.Error("poruka okvira za dvije otvorene")
 	}
 }

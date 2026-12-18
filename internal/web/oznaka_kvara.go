@@ -311,8 +311,9 @@ func (h *ReadingsHandler) ObrisiKvarUredjaja(w http.ResponseWriter, r *http.Requ
 func (h *ReadingsHandler) obrisiOznaku(r *http.Request, st *models.Station) (string, error) {
 	repo, id := h.repoOznaka(), r.PathValue("kvar")
 	if r.FormValue("samo") != "1" {
+		prije := h.oznakeLetve(r.Context(), st)
 		n, err := repo.Obrisi(r.Context(), id)
-		return porukaBrisanja(n), err
+		return porukaOkvira(n, prije, time.Now()), err
 	}
 	k, err := repo.ObrisiSamo(r.Context(), id)
 	if err != nil {
@@ -334,9 +335,29 @@ func porukaJedne(k *models.KvarUredjaja, ostale []models.KvarUredjaja, sada time
 			", po drugoj otvorenoj oznaci, pa prognoza njegova očitanja ne uzima."
 	}
 	if pokrivaJos(*k, ostale, sada) {
-		return "Oznaka kvara je obrisana kao pogrešna."
+		return brisanjeOznaka(1)
 	}
 	return porukaBrisanja(1)
+}
+
+// porukaOkvira je poruka kad je gumb u okviru obrisao n otvorenih oznaka;
+// prije su oznake letve prije brisanja. Zatvorene ostaju, pa kad pokrivaju
+// dio vremena obrisanih, poruka o prognozi ništa ne tvrdi.
+func porukaOkvira(n int, prije []models.KvarUredjaja, sada time.Time) string {
+	var otvorene, zatvorene []models.KvarUredjaja
+	for _, o := range prije {
+		if o.Aktivan() {
+			otvorene = append(otvorene, o)
+		} else {
+			zatvorene = append(zatvorene, o)
+		}
+	}
+	for _, o := range otvorene {
+		if pokrivaJos(o, zatvorene, sada) {
+			return brisanjeOznaka(n)
+		}
+	}
+	return porukaBrisanja(n)
 }
 
 // pokrivaJos kaže pokriva li koja od ostalih oznaka letve dio vremena
@@ -374,9 +395,18 @@ func (h *ReadingsHandler) vecZatvorena(ctx context.Context, st *models.Station, 
 // porukaBrisanja je poruka kad je obrisano n oznaka.
 func porukaBrisanja(n int) string {
 	if n > 1 {
-		return "Sve otvorene oznake kvara (" + strconv.Itoa(n) + ") obrisane su kao pogrešne. Prognoza opet uzima očitanja uređaja iz vremena oznaka."
+		return brisanjeOznaka(n) + " Prognoza opet uzima očitanja uređaja iz vremena oznaka."
 	}
-	return "Oznaka kvara je obrisana kao pogrešna. Prognoza opet uzima očitanja uređaja iz vremena oznake."
+	return brisanjeOznaka(n) + " Prognoza opet uzima očitanja uređaja iz vremena oznake."
+}
+
+// brisanjeOznaka je prva rečenica poruke kad je obrisano n oznaka, bez
+// tvrdnje o prognozi.
+func brisanjeOznaka(n int) string {
+	if n > 1 {
+		return "Sve otvorene oznake kvara (" + strconv.Itoa(n) + ") obrisane su kao pogrešne."
+	}
+	return "Oznaka kvara je obrisana kao pogrešna."
 }
 
 // prvaOtvorena je najranija otvorena oznaka; nil kad je nema.
