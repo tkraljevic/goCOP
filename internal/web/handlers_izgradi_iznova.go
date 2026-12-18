@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"gocop/internal/arhiva"
+	"gocop/internal/models"
 	"gocop/internal/poslovi"
 )
 
@@ -57,7 +58,7 @@ func (h *UvozHandler) posaoGradnje(letva string) func(p *poslovi.Posao) error {
 	return func(p *poslovi.Posao) error {
 		izvj, err := h.izgradi(letva, p)
 		if err != nil {
-			return fmt.Errorf("gradnja letve nije uspjela: %w", err)
+			return greskaGradnje(fmt.Errorf("gradnja letve nije uspjela: %w", err), izvj.CijeliUKvar)
 		}
 		ishod := &ishodUvoza{Letva: letva, Sirotani: izvj.Sirotani}
 		if h.izdavanjeRadi() {
@@ -68,11 +69,33 @@ func (h *UvozHandler) posaoGradnje(letva string) func(p *poslovi.Posao) error {
 				fmt.Fprintf(p, "\nizdanje se nije dalo provjeriti: %v\n", err)
 			}
 		}
-		sazetak := fmt.Sprintf("%s je ponovno izgrađena.", letva)
+		sazetak := fmt.Sprintf("%s je ponovno izgrađena.", letva) + CijeliUKvarRijecima(izvj.CijeliUKvar)
 		if izvj.Nizova == 0 {
 			sazetak = fmt.Sprintf("Letva %s nema nijedan niz u stablu arhive; provjeri šifru.", letva)
 		}
 		p.Zavrsi(sazetak, ishod)
 		return nil
 	}
+}
+
+// greskaGradnje je greška gradnje s rečenicom za svaki niz koji je gradnja
+// premjestila u kvarove prije nego što je pala: niz je već maknut, a iduća
+// gradnja ga više ne bi javila.
+func greskaGradnje(err error, uKvaru []arhiva.NizUKvaru) error {
+	if len(uKvaru) == 0 {
+		return err
+	}
+	return fmt.Errorf("%w.%s", err, CijeliUKvarRijecima(uKvaru))
+}
+
+// CijeliUKvarRijecima je rečenica za svaki niz koji je gradnja cijeli
+// premjestila u kvarove, jer mu popis kvarova odvaja sve retke. Svaka
+// počinje razmakom, pa se dopisuje iza poruke o gradnji.
+func CijeliUKvarRijecima(nizovi []arhiva.NizUKvaru) string {
+	var b strings.Builder
+	for _, n := range nizovi {
+		fmt.Fprintf(&b, " Na letvi %s popis kvarova odvaja sve retke niza %s · %s · %s, pa je cijeli niz (%d %s) premješten među kvarove.",
+			n.Letva, n.Izvor, n.Velicina, n.Vrsta, n.Zapisa, models.UzBrojHR(n.Zapisa, "zapis", "zapisa", "zapisa"))
+	}
+	return b.String()
 }

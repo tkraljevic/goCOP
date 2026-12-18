@@ -123,3 +123,34 @@ func TestDogadjanjaBezLetveIzVodostaja(t *testing.T) {
 		t.Errorf("bez kartice Događanja: %v", u)
 	}
 }
+
+// Spor pregled letava ne drži Naslovnu: Događanja ga čekaju najviše
+// rokVodostaja i onda ništa ne preskaču; panic u pregledu ne ruši program
+func TestDogadjanjaNeCekajuSporPregled(t *testing.T) {
+	sad := time.Now()
+	admin := dozvoleNaslovne(true)
+	staro := rokVodostaja
+	rokVodostaja = 20 * time.Millisecond
+	t.Cleanup(func() { rokVodostaja = staro })
+
+	pusti := make(chan struct{})
+	defer close(pusti)
+	h := &DashboardHandler{izvori: IzvoriNaslovne{Letve: func(context.Context) ([]models.GaugeSummary, error) {
+		<-pusti
+		return nil, nil
+	}}}
+	pocetak := time.Now()
+	if u := h.letveUVodostajima(context.Background(), admin, sad)(); u != nil {
+		t.Errorf("spor pregled: %v", u)
+	}
+	if d := time.Since(pocetak); d > time.Second {
+		t.Errorf("čekalo se %v", d)
+	}
+
+	h = &DashboardHandler{izvori: IzvoriNaslovne{Letve: func(context.Context) ([]models.GaugeSummary, error) {
+		panic("kvar pregleda")
+	}}}
+	if u := h.letveUVodostajima(context.Background(), admin, sad)(); u != nil {
+		t.Errorf("panic u pregledu: %v", u)
+	}
+}

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"gocop/internal/arhiva"
 	"gocop/internal/javnivodostaji"
 	"gocop/internal/models"
 
@@ -132,12 +133,16 @@ func TestUlaganjeTabliceSKvarom(t *testing.T) {
 	if iz, err := (&Ulagac{Baza: praznaBaza(t, staraEvidencija), Oborine: satiBezStupaca, Koren: koren}).Ulozi(sada, false, true); err != nil || !preskocenaSamo(iz, "k-1") {
 		t.Errorf("kriva evidencija točke: %+v %v", iz, err)
 	}
-	// točka bez mape u stablu se preskače
-	tockaBezMape := praznaBaza(t, `CREATE TABLE satne (kisomjer TEXT, sat INTEGER, prognoza INTEGER)`,
-		`INSERT INTO satne VALUES ('k-2', 1, 0)`)
-	iz, err := (&Ulagac{Baza: praznaBaza(t), Oborine: tockaBezMape, Koren: koren}).Ulozi(sada, false, true)
-	if err != nil || len(iz.BezMape) != 1 {
-		t.Errorf("točka bez mape: %+v %v", iz, err)
+	// točka bez mape u stablu, a arhiva se ne da pročitati: mapa se ne
+	// pravi naslijepo, nego se točka preskoči s razlogom
+	tockaBezMape := praznaBaza(t, `CREATE TABLE satne (kisomjer TEXT, sat INTEGER, oborina REAL, snijeg REAL,
+		temperatura REAL, prognoza INTEGER)`, `INSERT INTO satne VALUES ('k-2', 1, 1, 0, 3, 0)`)
+	iz, err := (&Ulagac{Baza: praznaBaza(t), Oborine: tockaBezMape, Koren: koren, Arhiva: praznaBaza(t)}).Ulozi(sada, false, true)
+	if err != nil || !preskocenaSamo(iz, "k-2") || len(iz.NoveMape) != 0 {
+		t.Errorf("točka bez mape uz nečitljivu arhivu: %+v %v", iz, err)
+	}
+	if _, err := os.Stat(filepath.Join(koren, "drava", "k-2")); !os.IsNotExist(err) {
+		t.Errorf("mapa napravljena uz nečitljivu arhivu: %v", err)
 	}
 	// izdavanje u evidenciju bez tablica
 	if err := Izdano(praznaBaza(t), []string{"a"}, 1, sada); err == nil {
@@ -167,8 +172,8 @@ func TestLetvaBezNovogaSePreskace(t *testing.T) {
 }
 
 // Točke temperature za led stoje u istoj tablici kao točke Open-Meteo, ali
-// u stablo ne idu, pa nisu ni uložene ni „bez mape”. Točka bez mape u
-// stablu i dalje se javlja.
+// u stablo ne idu, pa nisu ni uložene ni „bez mape”, i ne dobivaju mapu.
+// Točka Open-Meteo bez mape dobije mapu u slivu meteoroloških postaja.
 func TestTockeLedaNisuBezMape(t *testing.T) {
 	u, koren := cvor(t)
 	if err := os.MkdirAll(filepath.Join(koren, "drava", "k-1"), 0o755); err != nil {
@@ -185,8 +190,16 @@ func TestTockeLedaNisuBezMape(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(iz.Tocke, []string{"k-1"}) || !slices.Equal(iz.BezMape, []string{"k-2"}) || iz.BezMapeTocaka != 1 || len(iz.Preskocene) != 0 {
-		t.Errorf("uložene %v, bez mape %v (točaka %d), preskočene %v; želim [k-1], [k-2] (1) i nijednu preskočenu",
-			iz.Tocke, iz.BezMape, iz.BezMapeTocaka, iz.Preskocene)
+	if !slices.Equal(iz.Tocke, []string{"k-1", "k-2"}) || !slices.Equal(iz.NoveMape, []string{"k-2"}) ||
+		len(iz.BezMape) != 0 || len(iz.Preskocene) != 0 {
+		t.Errorf("uložene %v, nove mape %v, bez mape %v, preskočene %v; želim [k-1 k-2], [k-2] i nijednu bez mape ni preskočenu",
+			iz.Tocke, iz.NoveMape, iz.BezMape, iz.Preskocene)
+	}
+	stablo, err := arhiva.Letve(koren)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stablo["k-2"] != "drava" || stablo["led-batina"] != "" {
+		t.Errorf("mape u stablu: k-2 u %q, led-batina u %q; želim drava i nijednu", stablo["k-2"], stablo["led-batina"])
 	}
 }
