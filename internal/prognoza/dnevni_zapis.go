@@ -431,10 +431,10 @@ func cijaRupa(letva, fali string) string {
 func rupaRijecima(r RupaUlaza) string {
 	switch {
 	case r.Zadnje > 0 && r.Sljedece > 0:
-		return "nema mjerenja od " + satDnevnika(r.Zadnje) + " do " + satDnevnika(r.Sljedece) +
+		return "nema mjerenja od " + satOpisa(r.Zadnje) + " do " + satOpisa(r.Sljedece) +
 			", a model traži potpune dane"
 	case r.Zadnje > 0:
-		return "nema mjerenja od " + satDnevnika(r.Zadnje)
+		return "nema mjerenja od " + satOpisa(r.Zadnje)
 	}
 	return "nema dovoljno mjerenja u zadnja četiri dana"
 }
