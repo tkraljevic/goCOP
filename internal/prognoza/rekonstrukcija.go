@@ -36,7 +36,9 @@ package prognoza
 // u arhivi nepouzdano; kad zastane Barcs, popuni ga ono s druge obale prije
 // rekonstrukcije, a Batinu Bezdan, Goričan Letenye i Drávaszabolcs Donji
 // Miholjac. Botovo vode elektrane, pa mu susjedi ne pomažu (±36 do ±42);
-// Dalj, Sotin i Osijek dobili bi tek malo prema zadržanom mjerenju.
+// dnevnom modelu dugu rupu Botova popuni zamjena preko protoka
+// (ZamjeneUlaza). Dalj, Sotin i Osijek dobili bi tek malo prema zadržanom
+// mjerenju.
 //
 // Belišće je dodano 5. 11. 2026., kad od 4. 11. u 23 h nije javljalo: bez
 // njega dnevni model ne računa ni Belišće ni Osijek, pa su 5. i 6. dan
