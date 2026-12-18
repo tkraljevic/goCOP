@@ -33,13 +33,25 @@ func (s *Server) Start() error {
 	if err != nil {
 		return err
 	}
-	s.slusaJednom.Do(func() { close(s.slusa) })
+	return s.posluzi(ln, s.Handler())
+}
+
+// posluzi poslužuje h na slušalici dok se web ne ugasi (Ugasi). Kad je
+// gašenje već počelo, slušalicu zatvori i vrati http.ErrServerClosed.
+func (s *Server) posluzi(ln net.Listener, h http.Handler) error {
 	srv := &http.Server{
 		Addr:              s.addr,
-		Handler:           s.Handler(),
+		Handler:           h,
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
 		MaxHeaderBytes:    64 << 10,
+	}
+	if !s.gasenje.prijavi(srv) {
+		_ = ln.Close() // web se gasi prije nego što je počeo slušati
+		return http.ErrServerClosed
+	}
+	if s.slusa != nil {
+		s.slusaJednom.Do(func() { close(s.slusa) })
 	}
 	return srv.Serve(ln)
 }
