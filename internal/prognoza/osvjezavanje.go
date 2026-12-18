@@ -982,15 +982,15 @@ func ulaziUKvaru(kvarovi []KvarMjerila, sada int64) map[string]KvarMjerila {
 }
 
 // kvarUlaza je nastavak opisa izbora kad je neki ulaz glavne inačice u
-// kvaru: „; Siga: kvar mjernog uređaja do 5.12. u 10:00, ne ulazi u račun
+// kvaru: „; Siga: kvar mjernog uređaja do 5. 12. u 10 h, ne ulazi u račun
 // drugih letvi”. Prazno kad nijedan nije.
 func (b *biracInacica) kvarUlaza(ps []Pojas) string {
 	var s []string
 	for _, u := range ps[0].Ulazi {
 		if k, los := b.losi[u.Letva]; los {
-			kad := "do " + satDnevnika(k.Do.Unix()/3600)
+			kad := "do " + satOpisa(k.Do.Unix()/3600)
 			if k.Traje {
-				kad = "od " + satDnevnika(k.Pocetak().Unix()/3600)
+				kad = "od " + satOpisa(k.Pocetak().Unix()/3600)
 			}
 			s = append(s, u.Letva+": kvar mjernog uređaja "+kad)
 		}
@@ -1018,7 +1018,7 @@ func (b *biracInacica) zastario(ps []Pojas) bool {
 
 // zadnjaMjerenja je nastavak opisa letve bez prognoze: kad su ulazi i sama
 // letva zadnji put izmjereni, šiframa, npr. „; zadnje mjerenje: gornja
-// 4.12. u 22:00, donja 4.12. u 20:00”. Letva bez ijednog mjerenja piše
+// 4. 12. u 22 h, donja 4. 12. u 20 h”. Letva bez ijednog mjerenja piše
 // „nema”, a protok uz šifru nosi „(protok)”.
 func zadnjaMjerenja(nizovi map[Izvor]Niz, sada int64, letva string, ps []Pojas) string {
 	var s []string
@@ -1029,7 +1029,7 @@ func zadnjaMjerenja(nizovi map[Izvor]Niz, sada int64, letva string, ps []Pojas) 
 			ime += " (" + iz.Velicina + ")"
 		}
 		if z, ima := nizovi[iz].ZadnjiSatDo(sada); ima {
-			s = append(s, ime+" "+satDnevnika(z))
+			s = append(s, ime+" "+satOpisa(z))
 		} else {
 			s = append(s, ime+" nema")
 		}

@@ -278,7 +278,7 @@ func TestPrvaOcitanjaNakonIspadaNeUlazeUPrognozu(t *testing.T) {
 	if len(skokovi) != 3 {
 		t.Fatalf("izbačeno %+v", skokovi)
 	}
-	want := "prognoza ne uzima prva 3 očitanja nakon ispada mjernog uređaja (od 8. 12. u 05 h do 8. 12. u 07 h, od 0 do 300 cm): uređaj se smirio tek 8. 12. u 08 h na 602 cm"
+	want := "prognoza ne uzima prva 3 očitanja nakon ispada mjernog uređaja (od 8. 12. u 5 h do 8. 12. u 7 h, od 0 do 300 cm): uređaj se smirio tek 8. 12. u 8 h na 602 cm"
 	if got := opisSkokova(skokovi); got != want {
 		t.Errorf("opis %q", got)
 	}

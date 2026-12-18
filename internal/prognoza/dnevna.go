@@ -277,6 +277,13 @@ var VrhoviSamoSKisom = map[string]bool{"wildungsmauer": true}
 // najprije Dunaföldvár (nizvodno, bliže Batini), pa Esztergom (uzvodno);
 // obje imaju dnevni niz od 1901. Nagymaros i Vác javljaju se uživo, ali u
 // arhivi nemaju povijesti (Odluke (30. 11. 2026.)).
+//
+// Bez Osijeka Aljmaš, Vukovar i Ilok računaju se iz rezerve s Belišćem
+// umjesto Osijeka (Odluke (18. 12. 2026.)). Na provjeri 2022.–2026. (učeno
+// do 2022.) rezerva griješi preko svih dana 1.–6. dan najviše 0,3 cm više
+// od glavnog modela, a na danima visoke vode (iznad VisokaVoda) najviše
+// 1,1 cm više, Aljmaš 5. dan ±38,0 prema ±36,9 cm. Uzvodni ispravak
+// rezervi ne pripada, pa njegove tablice ostaju kakve jesu.
 var DnevneRezerve = map[string][][]string{
 	"botovo":         {{"mursko-sredisce", "varazdin"}},
 	"terezino-polje": {{"botovo", "mursko-sredisce", "varazdin"}, umjesto("terezino-polje", "botovo", "donja-dubrava")},
@@ -284,9 +291,9 @@ var DnevneRezerve = map[string][][]string{
 	"belisce":        {{"donji-miholjac", "terezino-polje", "botovo", "varazdin"}, umjesto("belisce", "botovo", "donja-dubrava")},
 	"osijek":         append(bezBudimpeste("belisce", "donji-miholjac", "botovo", "aljmas", "mohacs", "budapest", "komarom"), umjesto("osijek", "botovo", "donja-dubrava")),
 	"batina":         bezBudimpeste("komarom", "budapest", "mohacs"),
-	"aljmas":         bezBudimpeste("komarom", "budapest", "mohacs", "batina", "osijek", "donji-miholjac"),
-	"vukovar":        bezBudimpeste("komarom", "budapest", "mohacs", "batina", "osijek", "donji-miholjac"),
-	"ilok":           bezBudimpeste("komarom", "budapest", "mohacs", "batina", "osijek", "donji-miholjac"),
+	"aljmas":         append(bezBudimpeste("komarom", "budapest", "mohacs", "batina", "osijek", "donji-miholjac"), umjesto("aljmas", "osijek", "belisce")),
+	"vukovar":        append(bezBudimpeste("komarom", "budapest", "mohacs", "batina", "osijek", "donji-miholjac"), umjesto("vukovar", "osijek", "belisce")),
+	"ilok":           append(bezBudimpeste("komarom", "budapest", "mohacs", "batina", "osijek", "donji-miholjac"), umjesto("ilok", "osijek", "belisce")),
 }
 
 // RezerveBudimpeste su letve koje u rezervama dnevnog modela redom

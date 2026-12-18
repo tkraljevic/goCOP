@@ -573,7 +573,7 @@ func upozorenjaBezMjerenja(dobri map[string]ZapisLetve, odabrano map[string][]Po
 		u := Upozorenje{Vrsta: VrstaOdvojeni, Tezina: TezinaNapomena, Letva: l, Opis: "nema mjerenja, a prognoza se računa iz uzvodnih letvi"}
 		if ima {
 			u.Zadnje = z
-			u.Opis = "nema mjerenja od " + satDnevnika(z) + ", a prognoza se računa iz uzvodnih letvi"
+			u.Opis = "nema mjerenja od " + satOpisa(z) + ", a prognoza se računa iz uzvodnih letvi"
 		}
 		if _, karika := karike[l]; karika && dobri[l].Ugradjen {
 			s := skupUpitnog{}
