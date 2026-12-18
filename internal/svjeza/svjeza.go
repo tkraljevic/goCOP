@@ -319,7 +319,8 @@ func (u *Ulagac) uloziLetve(stablo map[string]string, kraj, sada time.Time, iz *
 }
 
 // uloziLetvu uloži očitanja jedne letve od zadnjeg uloženog dana (s
-// preklopom) do kraja. Letva bez mape u stablu dobije novu mapu (slivZa).
+// preklopom) do kraja, a od kraja datoteke kad neki niz u stablu zaostaje
+// (odZaostalih). Letva bez mape u stablu dobije novu mapu (slivZa).
 func (u *Ulagac) uloziLetvu(letva, sliv string, kraj, sada time.Time, iz *Ishod, ostaci *error) error {
 	z, err := u.zapis(letva)
 	if err != nil {
@@ -327,6 +328,9 @@ func (u *Ulagac) uloziLetvu(letva, sliv string, kraj, sada time.Time, iz *Ishod,
 	}
 	od, starije, err := u.odKada(letva, z)
 	if err != nil {
+		return err
+	}
+	if od, err = u.odZaostalih(sliv, letva, od); err != nil {
 		return err
 	}
 	ocitanja, err := u.ocitanja(letva, od.AddDate(0, 0, -prethodnihDana), kraj)
