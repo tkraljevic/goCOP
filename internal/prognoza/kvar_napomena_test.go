@@ -44,12 +44,40 @@ func TestKarikaUKvaru(t *testing.T) {
 			t.Errorf("%s: %+v", ime, u)
 		}
 	}
-	// Kvar koji je završio piše se s krajem; kvar koji je počeo nakon rupe nije njezin.
-	zavrsena := Upozorenje{Letva: "srednja", Zadnje: sada - 30, Sljedece: sada - 10}
-	if od := kvarOdUlaza([]KvarMjerila{kvarUlazaProbe("srednja", sada-29, true)}, zavrsena); od != sada-29 {
-		t.Errorf("završen kvar: od %d", od)
+}
+
+// Kraj kvara dolazi iz samog kvara, a ne iz prvog sata iza rupe: taj može
+// dati druga obala dok kvar traje. Kvar se veže uz rupu samo kad je počeo
+// odmah iza zadnjeg mjerenja.
+func TestKvarUlazaOdDo(t *testing.T) {
+	sada := int64(500000)
+	zavrsio := func(od, do int64) KvarMjerila {
+		k := kvarUlazaProbe("srednja", od, true)
+		k.Do, k.Traje = time.Unix(do*3600, 0), false
+		return k
 	}
-	if od := kvarOdUlaza([]KvarMjerila{kvarUlazaProbe("srednja", sada-5, true)}, zavrsena); od != 0 {
-		t.Errorf("kvar nakon rupe: od %d", od)
+	barem := kvarUlazaProbe("srednja", sada-2000, true)
+	barem.BaremOd = true
+	rupa := Upozorenje{Letva: "srednja", Zadnje: sada - 30, Sljedece: sada - 10}
+	for ime, c := range map[string]struct {
+		u       Upozorenje
+		k       []KvarMjerila
+		od, do  int64
+		baremOd bool
+	}{
+		"kvar završio":          {rupa, []KvarMjerila{zavrsio(sada-29, sada-12)}, sada - 29, sada - 12, false},
+		"kvar traje uz sat iza": {rupa, []KvarMjerila{kvarUlazaProbe("srednja", sada-29, true)}, sada - 29, 0, false},
+		"jedan od dva traje":    {rupa, []KvarMjerila{zavrsio(sada-29, sada-20), kvarUlazaProbe("srednja", sada-26, true)}, sada - 29, 0, false},
+		"oba završila":          {rupa, []KvarMjerila{zavrsio(sada-26, sada-14), zavrsio(sada-29, sada-20)}, sada - 29, sada - 14, false},
+		"kvar nakon rupe":       {rupa, []KvarMjerila{kvarUlazaProbe("srednja", sada-5, true)}, 0, 0, false},
+		"šutnja prije kvara":    {rupa, []KvarMjerila{kvarUlazaProbe("srednja", sada-30+RekonstrukcijaOd+1, true)}, 0, 0, false},
+		"kratka šutnja":         {rupa, []KvarMjerila{kvarUlazaProbe("srednja", sada-30+RekonstrukcijaOd, true)}, sada - 30 + RekonstrukcijaOd, 0, false},
+		"bez mjerenja u nizu":   {Upozorenje{Letva: "srednja"}, []KvarMjerila{barem}, sada - 2000, 0, true},
+	} {
+		u := c.u
+		u.dodajKvar(c.k)
+		if u.KvarOd != c.od || u.KvarDo != c.do || u.KvarBaremOd != c.baremOd {
+			t.Errorf("%s: od %d do %d barem %v, želim %d, %d, %v", ime, u.KvarOd, u.KvarDo, u.KvarBaremOd, c.od, c.do, c.baremOd)
+		}
 	}
 }

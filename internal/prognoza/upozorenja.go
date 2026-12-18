@@ -63,9 +63,14 @@ type Upozorenje struct {
 	Opis     string   `json:"opis,omitempty"`     // razlog kako ga program zna; šifre letvi kao zasebne riječi
 	Upitno   []Upitno `json:"upitno,omitempty"`
 	// KvarOd: letva nema mjerenja jer je mjerni uređaj u kvaru od tog sata
-	// (kvarOdUlaza); 0 kad rupa nije od kvara. Uz Sljedece je kvar završio.
-	// Stariji primatelj polje preskače i piše samo da mjerenja nema.
-	KvarOd int64 `json:"kvar_od,omitempty"`
+	// (dodajKvar); 0 kad rupa nije od kvara. KvarDo je zadnji sat kvara kad
+	// je kvar završio, a 0 dok traje; Sljedece to ne kaže, jer sat iza rupe
+	// može dati i druga obala ili rekonstrukcija. KvarBaremOd: kvar je počeo
+	// najkasnije u KvarOd (plato.Kvar.BaremOd). Stariji primatelj polja
+	// preskače i piše samo da mjerenja nema.
+	KvarOd      int64 `json:"kvar_od,omitempty"`
+	KvarDo      int64 `json:"kvar_do,omitempty"`
+	KvarBaremOd bool  `json:"kvar_barem_od,omitempty"`
 }
 
 // Upitno je letva čija je prognoza zbog upozorenja upitna.
@@ -248,35 +253,49 @@ func upozorenjaUlaza(ishod *Ishod, pojasi map[string][]Pojas, nizovi map[Izvor]N
 		s := g.upitno[letva]
 		s.dnevna(preneseneBezDnevne(s.dnevne(), ima)...)
 		u.Upitno = s.popis()
-		u.KvarOd = kvarOdUlaza(ishod.Kvarovi, *u)
+		u.dodajKvar(ishod.Kvarovi)
 		out = append(out, *u)
 	}
 	return out, pokriveno
 }
 
-// kvarOdUlaza je sat od kojega je letva bez mjerenja u kvaru: mjerenja nema
-// jer ih prognoza ne uzima (rupaOdKvara). Kad je rupa nastala zbog nečeg
-// drugog, 0. Kvar koji smeta kao ulaz drugima (ulaziUKvaru) je drugo: on je
-// završio ili ga prognoza ipak uzima.
-func kvarOdUlaza(kvarovi []KvarMjerila, u Upozorenje) int64 {
-	var od []int64
+// dodajKvar upisuje u upozorenje letve bez mjerenja kvar mjernog uređaja
+// zbog kojega mjerenja nema (rupaOdKvara): početak najranijeg takvog kvara, a
+// kraj zadnjeg tek kad su svi završili. Kad je rupa nastala zbog nečeg
+// drugog, ne upisuje ništa. Kvar koji smeta kao ulaz drugima (ulaziUKvaru)
+// je drugo: on je završio ili ga prognoza ipak uzima.
+func (u *Upozorenje) dodajKvar(kvarovi []KvarMjerila) {
+	var rupa []KvarMjerila
 	for _, k := range kvarovi {
-		if rupaOdKvara(k, u) {
-			od = append(od, k.Od.Unix()/3600)
+		if rupaOdKvara(k, *u) {
+			rupa = append(rupa, k)
 		}
 	}
-	if len(od) == 0 {
-		return 0
+	if len(rupa) == 0 {
+		return
 	}
-	return slices.Min(od)
+	prvi := slices.MinFunc(rupa, func(a, b KvarMjerila) int { return a.Od.Compare(b.Od) })
+	u.KvarOd, u.KvarBaremOd = prvi.Od.Unix()/3600, prvi.BaremOd
+	if !slices.ContainsFunc(rupa, func(k KvarMjerila) bool { return k.Traje }) {
+		u.KvarDo = slices.MaxFunc(rupa, func(a, b KvarMjerila) int { return a.Do.Compare(b.Do) }).Do.Unix() / 3600
+	}
 }
 
 // rupaOdKvara javlja je li rupa letve iz upozorenja od kvara k: prognoza ga
-// ne uzima, a počeo je iza zadnjeg mjerenja i, kad je rupa završila, prije
-// prvog sljedećeg.
+// ne uzima, a počeo je odmah iza zadnjeg mjerenja (odmahIza) i, kad je rupa
+// završila, prije prvog sljedećeg.
 func rupaOdKvara(k KvarMjerila, u Upozorenje) bool {
 	h := k.Od.Unix() / 3600
-	return k.Letva == u.Letva && k.Izbacen() && h > u.Zadnje && (u.Sljedece == 0 || h < u.Sljedece)
+	return k.Letva == u.Letva && k.Izbacen() && odmahIza(h, u.Zadnje) && (u.Sljedece == 0 || h < u.Sljedece)
+}
+
+// odmahIza javlja je li kvar u satu h počeo odmah iza zadnjeg mjerenja:
+// najviše RekonstrukcijaOd sati kasnije, jer kraću šutnju prognoza ionako
+// premosti. Kad je letva šutjela dulje, rupa nije od kvara i napomena kaže
+// od kada mjerenja nema. Bez ijednog mjerenja u nizu (zadnje 0) kvar je
+// počeo prije njega.
+func odmahIza(h, zadnje int64) bool {
+	return zadnje == 0 || (h > zadnje && h-zadnje <= RekonstrukcijaOd)
 }
 
 // satnaNizvodno su dosezi od kojih je satna prognoza upitna kad nevolja

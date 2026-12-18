@@ -92,14 +92,28 @@ func TestTekstUpozorenjaKarike(t *testing.T) {
 		t.Errorf("što:\n %q\nželim\n %q", got, want)
 	}
 
-	// Kvar je završio.
+	// Kvar je završio: kraj je zadnji sat kvara, a ne prvi sat iza rupe.
 	zavrsen := prognoza.Upozorenje{Vrsta: prognoza.VrstaUlaz, Tezina: prognoza.TezinaUpozorenje, Letva: "srednja",
-		Zadnje: satUTC(7, 9), Sljedece: satUTC(8, 7), KvarOd: satUTC(7, 10),
+		Zadnje: satUTC(7, 9), Sljedece: satUTC(8, 7), KvarOd: satUTC(7, 10), KvarDo: satUTC(8, 5),
 		Upitno: []prognoza.Upitno{{Letva: "donja", OdSata: -1, Dnevno: true}, {Letva: "treca", OdSata: -1, Dnevno: true}}}
 	otvorena, _ = p.slozi([]prognoza.Upozorenje{zavrsen})
-	if got, want := otvorena[0].Sto, "Srednji Brod (primjer.hu): mjerni uređaj je bio u kvaru od 7. 10. u 12 h do 8. 10. u 9 h, "+
+	if got, want := otvorena[0].Sto, "Srednji Brod (primjer.hu): mjerni uređaj je bio u kvaru od 7. 10. u 12 h do 8. 10. u 7 h, "+
 		"pa dnevni model nije računao za Donji Grad i Treće Selo."; got != want {
 		t.Errorf("što:\n %q\nželim\n %q", got, want)
+	}
+
+	// Sat iza rupe dala je druga obala, a kvar traje: piše se da je u kvaru.
+	zavrsen.KvarDo = 0
+	otvorena, _ = p.slozi([]prognoza.Upozorenje{zavrsen})
+	if got := otvorena[0].Sto; !strings.HasPrefix(got, "Srednji Brod (primjer.hu): mjerni uređaj je u kvaru od 7. 10. u 12 h, pa") {
+		t.Errorf("kvar traje: %q", got)
+	}
+
+	// Kvar dulji od onoga što program gleda unatrag ima samo donju granicu.
+	zavrsen.KvarBaremOd = true
+	otvorena, _ = p.slozi([]prognoza.Upozorenje{zavrsen})
+	if got := otvorena[0].Sto; !strings.HasPrefix(got, "Srednji Brod (primjer.hu): mjerni uređaj je u kvaru barem od 7. 10. u 12 h, pa") {
+		t.Errorf("barem od: %q", got)
 	}
 }
 
@@ -107,6 +121,25 @@ func TestTekstUpozorenjaKarike(t *testing.T) {
 // prenesenom dnevnom ima satnu 2.–4. dan i inače, bez oznake s, a cilj pri
 // visokoj vodi (dnevna tek od 5. dana) ima samo prazne dane. Dani koje sve
 // upitne letve pokazuju jednako pišu se bez imena.
+// Zašto letvi fali mjerenje: kvar koji traje ili je završio, rupa koja traje
+// ili je završila, ili ništa poznato. Sati su listopadski, UTC+2.
+func TestZastoBezMjerenja(t *testing.T) {
+	for _, c := range []struct {
+		u    prognoza.Upozorenje
+		want string
+	}{
+		{prognoza.Upozorenje{KvarOd: satUTC(7, 10), KvarDo: satUTC(8, 5)}, "mjerni uređaj je bio u kvaru od 7. 10. u 12 h do 8. 10. u 7 h"},
+		{prognoza.Upozorenje{KvarOd: satUTC(7, 10), KvarBaremOd: true}, "mjerni uređaj je u kvaru barem od 7. 10. u 12 h"},
+		{prognoza.Upozorenje{Zadnje: satUTC(7, 9), Sljedece: satUTC(8, 7)}, "nema mjerenja od zadnjeg očitanja 7. 10. u 11 h do 8. 10. u 9 h"},
+		{prognoza.Upozorenje{Zadnje: satUTC(7, 9)}, "nema mjerenja od 7. 10. u 11 h"},
+		{prognoza.Upozorenje{}, "nema mjerenja"},
+	} {
+		if got := zastoBezMjerenja(c.u); got != c.want {
+			t.Errorf("%+v: %q, želim %q", c.u, got, c.want)
+		}
+	}
+}
+
 func TestDaniBezDnevnePoLetvama(t *testing.T) {
 	izmisljeniCiljevi(t)
 	sa := []CelijaDana{{}, {IzSatne: true}, {IzSatne: true}, {IzSatne: true}, {BezDnevne: true}, {BezDnevne: true}}
@@ -215,13 +248,16 @@ func TestPutRacuna(t *testing.T) {
 	if got := p.uzrok(prognoza.Upozorenje{Vrsta: prognoza.VrstaUlaz, Letva: "srednja", Sljedece: 5}); got != ", jer letvi Srednji Brod fali dio mjerenja" {
 		t.Errorf("%q", got)
 	}
-	// dok kvar mjernog uređaja traje, kartica kaže kvar; kad je završio, da fali dio mjerenja
+	// dok kvar mjernog uređaja traje, kartica kaže kvar, i kad sat iza rupe
+	// dâ druga obala; kad je završio, da fali dio mjerenja
 	for _, tc := range []struct {
 		u    prognoza.Upozorenje
 		want string
 	}{
 		{prognoza.Upozorenje{Vrsta: prognoza.VrstaUlaz, Letva: "srednja", KvarOd: 3}, ", jer je mjerni uređaj letve Srednji Brod u kvaru"},
-		{prognoza.Upozorenje{Vrsta: prognoza.VrstaUlaz, Letva: "srednja", KvarOd: 3, Sljedece: 5}, ", jer letvi Srednji Brod fali dio mjerenja"},
+		{prognoza.Upozorenje{Vrsta: prognoza.VrstaUlaz, Letva: "srednja", KvarOd: 3, Sljedece: 5}, ", jer je mjerni uređaj letve Srednji Brod u kvaru"},
+		{prognoza.Upozorenje{Vrsta: prognoza.VrstaUlaz, Letva: "srednja", KvarOd: 3, KvarDo: 4, Sljedece: 5}, ", jer letvi Srednji Brod fali dio mjerenja"},
+		{prognoza.Upozorenje{Vrsta: prognoza.VrstaUlaz, Letva: "srednja", KvarOd: 3, KvarDo: 4}, ", jer Srednji Brod nema mjerenja"},
 		{prognoza.Upozorenje{Vrsta: prognoza.VrstaUlaz, Letva: "srednja"}, ", jer Srednji Brod nema mjerenja"},
 	} {
 		if got := p.uzrok(tc.u); got != tc.want {

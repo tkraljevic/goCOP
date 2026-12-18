@@ -234,16 +234,26 @@ func (p pisacUpozorenja) stoUlaza(u prognoza.Upozorenje) string {
 func zastoBezMjerenja(u prognoza.Upozorenje) string {
 	sat := func(h int64) string { return satUpozorenja(satOdEpohe(h)) }
 	switch {
-	case u.KvarOd > 0 && u.Sljedece > 0:
-		return "mjerni uređaj je bio u kvaru od " + sat(u.KvarOd) + " do " + sat(u.Sljedece)
+	case u.KvarOd > 0 && u.KvarDo > 0:
+		return "mjerni uređaj je bio u kvaru " + odKvara(u) + " do " + sat(u.KvarDo)
 	case u.KvarOd > 0:
-		return "mjerni uređaj je u kvaru od " + sat(u.KvarOd)
+		return "mjerni uređaj je u kvaru " + odKvara(u)
 	case u.Zadnje > 0 && u.Sljedece > 0:
 		return "nema mjerenja od zadnjeg očitanja " + sat(u.Zadnje) + " do " + sat(u.Sljedece)
 	case u.Zadnje > 0:
 		return "nema mjerenja od " + sat(u.Zadnje)
 	}
 	return "nema mjerenja"
+}
+
+// odKvara je početak kvara iz upozorenja, „od 15. 12. u 15 h”, a kad se zna
+// samo da je kvar počeo najkasnije tada, „barem od …”.
+func odKvara(u prognoza.Upozorenje) string {
+	od := "od " + satUpozorenja(satOdEpohe(u.KvarOd))
+	if u.KvarBaremOd {
+		return "barem " + od
+	}
+	return od
 }
 
 // stoUzvodnog piše napomenu uzvodnog ispravka kako ju je izdavač napisao:
@@ -465,10 +475,10 @@ func (p pisacUpozorenja) naKartici(u prognoza.Upozorenje, q prognoza.Upitno) str
 // traje, kvar; inače da mjerenja nema ili da ga dio fali.
 func (p pisacUpozorenja) uzrokUlaza(u prognoza.Upozorenje) string {
 	switch {
+	case u.KvarOd > 0 && u.KvarDo == 0:
+		return ", jer je mjerni uređaj letve " + p.ime(u.Letva) + " u kvaru"
 	case u.Sljedece > 0:
 		return ", jer letvi " + p.ime(u.Letva) + " fali dio mjerenja"
-	case u.KvarOd > 0:
-		return ", jer je mjerni uređaj letve " + p.ime(u.Letva) + " u kvaru"
 	}
 	return ", jer " + p.ime(u.Letva) + " nema mjerenja"
 }
