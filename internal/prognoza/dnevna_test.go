@@ -117,9 +117,6 @@ func nizSRupama(od, do int64, rupe ...[2]int64) Niz {
 	return NoviNiz(v)
 }
 
-// Dnevni model kojem ulaz nema mjerenja mora reći koja letva i od kada do
-// kada: upozorenje uz izdanje iz toga piše što ne radi. Tekst greške ostaje
-// isti, jer ga dnevnik i alati već ispisuju.
 // Bez Botova četiri dravske letve imaju rezervu s Donjom Dubravom na
 // njegovu mjestu; ostali ulazi su kao u glavnom modelu. Rezerva ide i s
 // kišom i bez nje.
@@ -148,6 +145,9 @@ func TestRezervaDonjaDubravaUmjestoBotova(t *testing.T) {
 	}
 }
 
+// Dnevni model kojem ulaz nema mjerenja mora reći koja letva i od kada do
+// kada: upozorenje uz izdanje iz toga piše što ne radi. Tekst greške ostaje
+// isti, jer ga dnevnik i alati već ispisuju.
 func TestDnevniBezUlazaImenujeRupu(t *testing.T) {
 	sada := int64(500000)
 	satni := map[string]Niz{

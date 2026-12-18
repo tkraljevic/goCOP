@@ -264,8 +264,9 @@ var VrhoviSamoSKisom = map[string]bool{"wildungsmauer": true}
 //
 // Bez Botova Terezino Polje, Donji Miholjac, Belišće i Osijek računaju se
 // iz rezerve s Donjom Dubravom umjesto Botova (Odluke (18. 12. 2026.)).
-// Donja Dubrava je ispod HE Dubrava, uzvodno od ušća Mure; u arhivi je to
-// istjecanje elektrane, a uživo protok iz vodostaja letve preko krivulje.
+// Donja Dubrava je ispod HE Dubrava, uzvodno od ušća Mure. Dnevni model
+// čita njezin vodostaj, iz arhive i uživo, i uzima samo njegove dnevne
+// promjene.
 // Na provjeri 2022.–2026. (učeno do 2022.) rezerva griješi gotovo kao glavni
 // model: preko svih dana 1.–6. dan najviše 1,1 cm više (Osijek 2. dan), a
 // na danima visoke vode (iznad VisokaVoda) najviše 2,5 cm više, Terezino
