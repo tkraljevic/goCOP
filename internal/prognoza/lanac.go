@@ -103,10 +103,13 @@ type Racun struct {
 // i javi; tablicu je potvrdio korisnik 24. 9. 2026. Rezerve Tikveša bez
 // Osijeka dodane su po Odlukama (18. 12. 2026.), nakon provjere unatrag: s
 // Batinom i Belišćem Tikveš griješi kao s Osijekom, a s Batinom i Aljmašem
-// malo više na kratkim dosezima.
+// malo više na kratkim dosezima. Druga rezerva Komároma, samo Nagybajcs,
+// dodana je po istim Odlukama: kad stane Wildungsmauer, Nagybajcs drži
+// zadnje mjerenje, a Komárom se iz njega računa bolje nego da sam drži svoje
+// (pri visokoj vodi na 6 h pola cm lošije).
 var Rezerve = map[string][][]string{
 	"varazdin":       {{"he-varazdin"}},
-	"komarom":        {{"wildungsmauer"}},
+	"komarom":        {{"wildungsmauer"}, {"nagybajcs"}},
 	"esztergom":      {{"komarno"}},
 	"budapest":       {{"komarom"}},
 	"dunafoldvar":    {{"esztergom"}},
