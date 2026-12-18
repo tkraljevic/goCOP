@@ -105,8 +105,9 @@ func sOznakama(kvarovi []Kvar, oznake []Oznaka, tocke []Tocka, kraj time.Time) [
 // oznake završava sat prije nje i ne traje, a dio poslije zatvorene oznake
 // počinje prvim punim satom poslije nje, uz izvorni početak (Izvorni).
 // Dijelovi služe izbacivanju sati; napomena izdanja kvar opisuje jednom, po
-// zadnjem dijelu, od izvornog početka. Kvar koji prognoza uzima opis kaže
-// od kada ga uzima (UzimaOd), jer sate pod oznakom ne uzima.
+// zadnjem dijelu, od izvornog početka. Za kvar koji je počeo pod zatvorenom
+// oznakom, a prognoza ga uzima, opis kaže od kada (UzimaOd); kad je ostao i
+// dio prije oznake (DioPrijeOznake), prognoza je uzela i njega, pa ne kaže.
 func izvanOznaka(k Kvar, rucni []Kvar) []Kvar {
 	dijelovi := []Kvar{k}
 	for _, r := range rucni {
@@ -133,6 +134,7 @@ func odrezi(k, r Kvar) []Kvar {
 	if poslije := r.Do.Truncate(time.Hour).Add(time.Hour); !poslije.After(k.Do) {
 		d := k
 		d.Od, d.Izvorni = poslije, k.Pocetak()
+		d.DioPrijeOznake = k.DioPrijeOznake || len(out) > 0
 		out = append(out, d)
 	}
 	return out

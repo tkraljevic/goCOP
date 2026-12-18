@@ -190,6 +190,9 @@ type Kvar struct {
 	// zatvorene ručne oznake (odrezi); nula inače. Sati se izbacuju od Od,
 	// a opis kaže od kada uređaj stvarno stoji (Pocetak).
 	Izvorni time.Time
+	// DioPrijeOznake: od kvara je ostao i dio prije ručne oznake (odrezi),
+	// pa sati ovog kvara nisu svi od Pocetak do Od pod oznakom.
+	DioPrijeOznake bool
 }
 
 // Pocetak je kada je kvar stvarno počeo: Izvorni kad je kvar obrezan iza

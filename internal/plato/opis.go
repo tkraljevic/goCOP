@@ -125,14 +125,22 @@ func razlozi(k Kvar, ime func(string) string) []string {
 	return out
 }
 
-// UzimaOd je, za kvar koji je počeo prije zatvorene ručne oznake (Izvorni),
-// od kada ga prognoza ipak uzima, npr. „od 20. 10. u 16 h”: sate pod
-// oznakom ne uzima. Za ostale kvarove prazno.
+// UzimaOd je, za kvar koji je počeo pod zatvorenom ručnom oznakom
+// (Izvorni), od kada ga prognoza ipak uzima, npr. „od 20. 10. u 16 h”: sate
+// pod oznakom ne uzima. Kad je od kvara ostao i dio prije oznake
+// (DioPrijeOznake), prognoza je i njega uzela, pa je prazno, kao i za ostale
+// kvarove.
 func UzimaOd(k Kvar) string {
-	if k.Izvorni.IsZero() {
-		return ""
+	if od, ima := k.UzimaTekOd(); ima {
+		return "od " + satHR(od)
 	}
-	return "od " + satHR(k.Od)
+	return ""
+}
+
+// UzimaTekOd je sat od kojeg prognoza uzima kvar čiji su svi raniji sati,
+// od Pocetak, bili pod zatvorenom ručnom oznakom; ima je false za ostale.
+func (k Kvar) UzimaTekOd() (time.Time, bool) {
+	return k.Od, !k.Izvorni.IsZero() && !k.DioPrijeOznake
 }
 
 // satHR je trenutak po zagrebačkom satu, npr. „25. 10. u 7 h”.

@@ -167,7 +167,7 @@ type KvarJa struct {
 	Last           *time.Time `json:"last,omitempty"`
 	ProbablyBottom bool       `json:"probably_meter_bottom,omitempty"`
 	ForecastSkips  bool       `json:"forecast_skips_fault,omitempty"`
-	// ForecastUsesFrom: kvar je počeo prije zatvorene oznake operatera, a
+	// ForecastUsesFrom: kvar je počeo pod zatvorenom oznakom operatera, a
 	// prognoza ga uzima tek od tog sata (sate pod oznakom ne uzima)
 	ForecastUsesFrom *time.Time `json:"forecast_uses_from,omitempty"`
 	// odskocio i cm su vrsta kvara i vrijednost na kojoj stoji, a oznacen
@@ -645,8 +645,8 @@ func (iz IzvoriOcitanja) kvarJa(ctx context.Context, k plato.Kvar) KvarJa {
 	out := KvarJa{Checked: true, Active: true, Since: &od, Last: &do, ProbablyBottom: k.NaDnu, ForecastSkips: k.BezPrognoze(),
 		Text: plato.Recenica(k, func(s string) string { return iz.Kvarovi.Ime(ctx, s) }), odskocio: k.Vrsta == plato.Odskocio, cm: k.Cm,
 		oznacen: k.Oznaka != nil}
-	if !k.Izvorni.IsZero() && !k.BezPrognoze() {
-		uzima := k.Od.In(models.Zagreb)
+	if od, ima := k.UzimaTekOd(); ima && !k.BezPrognoze() {
+		uzima := od.In(models.Zagreb)
 		out.ForecastUsesFrom = &uzima
 	}
 	return out

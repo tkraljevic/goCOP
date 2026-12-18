@@ -256,7 +256,7 @@ func preklapanje(od time.Time, oznake []models.KvarUredjaja, sada time.Time) str
 
 // ZatvoriKvarUredjaja zatvara oznaku: uređaj opet radi od sada.
 func (h *ReadingsHandler) ZatvoriKvarUredjaja(w http.ResponseWriter, r *http.Request) {
-	st, back, ok := h.oznakaLetve(w, r)
+	st, _, back, ok := h.oznakaLetve(w, r)
 	if !ok {
 		return
 	}
@@ -270,6 +270,10 @@ func (h *ReadingsHandler) ZatvoriKvarUredjaja(w http.ResponseWriter, r *http.Req
 		return
 	}
 	h.zaboraviStanje(st.Code)
+	if n == 0 {
+		redirectWith(w, r, back, "error", h.vecZatvorena(r.Context(), st, "zatvoreno"))
+		return
+	}
 	if n > 1 {
 		redirectWith(w, r, back, "success", "Sve otvorene oznake kvara ("+strconv.Itoa(n)+") su zatvorene. Prognoza opet uzima očitanja uređaja od sada.")
 		return
@@ -279,10 +283,15 @@ func (h *ReadingsHandler) ZatvoriKvarUredjaja(w http.ResponseWriter, r *http.Req
 
 // ObrisiKvarUredjaja briše pogrešnu oznaku: gumb u popisu oznaka (samo=1)
 // samo nju, a gumb u okviru uz otvorenu i sve druge otvorene oznake letve;
-// prognoza opet uzima i očitanja iz vremena oznake.
+// prognoza opet uzima i očitanja iz vremena oznake. Okvir stoji samo uz
+// otvorenu oznaku, pa gumb iz okvira nad zatvorenom ne briše ništa.
 func (h *ReadingsHandler) ObrisiKvarUredjaja(w http.ResponseWriter, r *http.Request) {
-	st, back, ok := h.oznakaLetve(w, r)
+	st, k, back, ok := h.oznakaLetve(w, r)
 	if !ok {
+		return
+	}
+	if !k.Aktivan() && r.FormValue("samo") != "1" {
+		redirectWith(w, r, back, "error", h.vecZatvorena(r.Context(), st, "obrisano"))
 		return
 	}
 	poruka, err := h.obrisiOznaku(r, st)
@@ -315,6 +324,18 @@ func (h *ReadingsHandler) obrisiOznaku(r *http.Request, st *models.Station) (str
 	return porukaBrisanja(1), nil
 }
 
+// vecZatvorena je poruka kad je oznaka iz okvira u međuvremenu zatvorena
+// (stranica otvorena od prije, zatvorio ju je netko drugi): ništa nije
+// promijenjeno, a uz drugu otvorenu oznaku uređaj je po njoj i dalje
+// označen.
+func (h *ReadingsHandler) vecZatvorena(ctx context.Context, st *models.Station, sto string) string {
+	p := "Ništa nije " + sto + ": ta je oznaka kvara u međuvremenu zatvorena."
+	if druga := prvaOtvorena(h.oznakeLetve(ctx, st)); druga != nil {
+		p += " Uređaj je i dalje označen kao pokvaren od " + satOznake(druga.Od) + ", po drugoj otvorenoj oznaci, pa prognoza njegova očitanja ne uzima."
+	}
+	return p
+}
+
 // porukaBrisanja je poruka kad je obrisano n oznaka.
 func porukaBrisanja(n int) string {
 	if n > 1 {
@@ -335,18 +356,18 @@ func prvaOtvorena(oznake []models.KvarUredjaja) *models.KvarUredjaja {
 }
 
 // oznakaLetve provjerava da oznaka iz adrese postoji i pripada letvi iz
-// adrese; ok je false kad nije, a odgovor je tada već poslan.
-func (h *ReadingsHandler) oznakaLetve(w http.ResponseWriter, r *http.Request) (*models.Station, string, bool) {
+// adrese, i vraća je; ok je false kad nije, a odgovor je tada već poslan.
+func (h *ReadingsHandler) oznakaLetve(w http.ResponseWriter, r *http.Request) (*models.Station, *models.KvarUredjaja, string, bool) {
 	st, back, ok := h.letvaOznake(w, r, false)
 	if !ok {
-		return nil, "", false
+		return nil, nil, "", false
 	}
 	k, err := h.repoOznaka().Kvar(r.Context(), r.PathValue("kvar"))
 	if err != nil || k == nil || k.Letva != st.Code {
 		redirectWith(w, r, back, "error", "Oznaka kvara nije pronađena; možda ju je netko u međuvremenu obrisao.")
-		return nil, "", false
+		return nil, nil, "", false
 	}
-	return st, back, true
+	return st, k, back, true
 }
 
 // porukaOznakeKvara je razlog greške riječima korisnika; grešku baze

@@ -1,6 +1,7 @@
 package prognoza
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -967,18 +968,58 @@ const NakonKvaraSati = 24
 // NakonKvaraSati prije sada ili još traje. Kvar koji traje i čije sate
 // prognoza ne uzima tu nije: vrh lanca drži vrijednost prije njega
 // (drziVrhoveUKvaru). Letva tada ostaje u svom računu, ali drugima nije
-// ulaz.
+// ulaz. Dijelove kvara i ručne oznake koji se nastavljaju jedan na drugi
+// gleda kao jedan kvar (spojiNastavke): dio kvara prije oznake nije kvar
+// koji je upravo završio.
 func ulaziUKvaru(kvarovi []KvarMjerila, sada int64) map[string]KvarMjerila {
 	out := map[string]KvarMjerila{}
-	for _, k := range kvarovi {
-		if (k.Izbacen() && k.Traje) || k.Do.Unix()/3600+NakonKvaraSati < sada {
+	for _, s := range spojiNastavke(kvarovi) {
+		if (s.izbacen && s.Traje) || s.Do.Unix()/3600+NakonKvaraSati < sada {
 			continue
 		}
-		if s, ima := out[k.Letva]; !ima || k.Do.After(s.Do) {
-			out[k.Letva] = k
+		if p, ima := out[s.Letva]; !ima || s.Do.After(p.Do) {
+			out[s.Letva] = s.KvarMjerila
 		}
 	}
 	return out
+}
+
+// spojeniKvar su dijelovi kvara i ručne oznake iste letve koji se
+// nastavljaju jedan na drugi: kraj i Traje su zadnjeg dijela, početak
+// (Pocetak) prvog, a izbačen je samo kad su izbačeni svi dijelovi.
+type spojeniKvar struct {
+	KvarMjerila
+	izbacen bool
+}
+
+// spojiNastavke spaja kvarove letve u kojima sljedeći počinje najkasnije
+// sat iza kraja prethodnog (odrezi ih tako razreže oko ručne oznake).
+func spojiNastavke(kvarovi []KvarMjerila) []spojeniKvar {
+	redom := slices.Clone(kvarovi)
+	slices.SortStableFunc(redom, func(a, b KvarMjerila) int { return cmp.Or(cmp.Compare(a.Letva, b.Letva), a.Od.Compare(b.Od)) })
+	var out []spojeniKvar
+	for _, k := range redom {
+		n := len(out)
+		if n == 0 || out[n-1].Letva != k.Letva || k.Od.After(out[n-1].Do.Add(time.Hour)) {
+			out = append(out, spojeniKvar{KvarMjerila: k, izbacen: k.Izbacen()})
+			continue
+		}
+		out[n-1] = out[n-1].uz(k)
+	}
+	return out
+}
+
+// uz je spojeni kvar s dijelom k koji ga nastavlja.
+func (s spojeniKvar) uz(k KvarMjerila) spojeniKvar {
+	pocetak := s.Pocetak()
+	if k.Do.After(s.Do) {
+		s.KvarMjerila = k
+	}
+	if pocetak.Before(s.Pocetak()) {
+		s.Izvorni = pocetak
+	}
+	s.izbacen = s.izbacen && k.Izbacen()
+	return s
 }
 
 // kvarUlaza je nastavak opisa izbora kad je neki ulaz glavne inačice u

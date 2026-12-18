@@ -83,8 +83,10 @@ func TestIzvanOznaka(t *testing.T) {
 	if UzimaOd(d[0]) != "od 20. 10. u 16 h" || UzimaOd(auto) != "" {
 		t.Errorf("od kada prognoza uzima: %q, %q", UzimaOd(d[0]), UzimaOd(auto))
 	}
-	// obrezan dva puta: izvorni početak ostaje prvi
-	if d := izvanOznaka(auto, []Kvar{{Od: sat(9), Do: sat(10)}, {Od: sat(12), Do: sat(13)}}); len(d) != 3 || !d[2].Pocetak().Equal(sat(8)) || !d[1].Pocetak().Equal(sat(8)) {
+	// obrezan dva puta: izvorni početak ostaje prvi, a dio prije prve oznake
+	// prognoza je uzela, pa se ne kaže od kada kvar uzima
+	if d := izvanOznaka(auto, []Kvar{{Od: sat(9), Do: sat(10)}, {Od: sat(12), Do: sat(13)}}); len(d) != 3 || !d[2].Pocetak().Equal(sat(8)) || !d[1].Pocetak().Equal(sat(8)) ||
+		!d[2].DioPrijeOznake || UzimaOd(d[2]) != "" || d[0].DioPrijeOznake {
 		t.Errorf("dva puta obrezan %+v", d)
 	}
 	auto = Kvar{Vrsta: Zaglavljen, Od: sat(10), Do: sat(20), Traje: true, BaremOd: true}

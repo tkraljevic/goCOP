@@ -114,13 +114,33 @@ func (o *Osvjezivac) bezZaglavljenih(ctx context.Context, letva string, sati map
 		log.Printf("prognoza: kvar mjerila %s se ne da provjeriti: %v", letva, err)
 		return nil
 	}
-	for _, k := range kvarovi {
+	sada := time.Now()
+	for i := range kvarovi {
+		kvarovi[i] = doZadnjegSata(kvarovi[i], sati, sada)
+		k := kvarovi[i]
 		zabiljeziKvar(ctx, KvarMjerila{Letva: letva, Kvar: k})
 		if k.BezPrognoze() {
 			izbaciSate(sati, redom, k)
 		}
 	}
 	return kvarovi
+}
+
+// doZadnjegSata produlji otvorenu ručnu oznaku do zadnjeg automatskog sata
+// letve bilo koje vrste, i sata samo s protokom, a najdalje do sada:
+// prepoznavanje je vodi samo do zadnje točke vodostaja, a elektrana zna
+// javljati protok i kad vodostaja nema. Tako izbaciSate i vrh lanca
+// (drziVrhoveUKvaru) pokriju i te sate.
+func doZadnjegSata(k plato.Kvar, sati map[int64]sirovoOcitanje, sada time.Time) plato.Kvar {
+	if k.Oznaka == nil || !k.Traje {
+		return k
+	}
+	for sat, s := range sati {
+		if t := time.Unix(sat*3600, 0).UTC(); !s.rucno && t.After(k.Do) && !t.After(sada) {
+			k.Do = t
+		}
+	}
+	return k
 }
 
 // drziVrhoveUKvaru: vrh lanca kojem prognoza ne uzima sate kvara mjerila

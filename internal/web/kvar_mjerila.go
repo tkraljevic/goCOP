@@ -44,7 +44,7 @@ type KvarLetve struct {
 	Izbacen bool   // prognoza ova očitanja ne uzima (potvrđuje susjedna letva)
 	NaDnu   bool   // vjerojatno nije kvar, nego je voda ispod dosega mjerila; prognoza ih uzima
 	Oznacen bool   // kvar je označio operater (ručna oznaka)
-	UzimaOd string // od kada prognoza ipak uzima kvar koji je počeo prije zatvorene oznake, npr. „od 20. 10. u 16 h”
+	UzimaOd string // od kada prognoza ipak uzima kvar koji je počeo pod zatvorenom oznakom, npr. „od 20. 10. u 16 h”
 }
 
 // NajviseUPopisu: okvir čestih skokova nabraja najviše toliko zadnjih.

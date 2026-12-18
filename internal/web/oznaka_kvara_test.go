@@ -304,7 +304,8 @@ func TestRadnjeOznakeKvara(t *testing.T) {
 			t.Errorf("%s: %s %s", s.ime, v, tekst)
 		}
 	}
-	if v, tekst := poruka(t, kaoKorisnik(p.mux, http.MethodPost, put+"/"+id+"/obrisi", nil, true)); v != "success" || !strings.Contains(tekst, "obrisana kao pogrešna") {
+	// zatvorenu oznaku briše gumb u popisu oznaka
+	if v, tekst := poruka(t, kaoKorisnik(p.mux, http.MethodPost, put+"/"+id+"/obrisi", url.Values{"samo": {"1"}}, true)); v != "success" || !strings.Contains(tekst, "obrisana kao pogrešna") {
 		t.Errorf("brisanje: %s %s", v, tekst)
 	}
 	if x, err := repo.Kvar(context.Background(), id); err != nil || x != nil {
@@ -423,5 +424,48 @@ func TestPravoNaOznakuKvara(t *testing.T) {
 	p := novaPostavaKvara(t, kvaroviZadani{})
 	if (&Server{db: p.baza, recorder: p.rec}).oznakeKvara() == nil {
 		t.Error("repozitorij uz bazu")
+	}
+}
+
+// Stranica otvorena od prije pokazuje okvir oznake koju je u međuvremenu
+// netko zatvorio i stavio novu: „Uređaj opet radi” i „Oznaka je pogrešna”
+// iz okvira ne javljaju uspjeh i ne diraju ni staru ni novu oznaku, nego
+// kažu da je uređaj i dalje označen po novoj.
+func TestOkvirZastarjeleStranice(t *testing.T) {
+	k := &kvaroviSPamcenjem{}
+	p, uPrognozi, repo := postavaOznake(t, k)
+	ctx := context.Background()
+	od := time.Now().Add(-5 * time.Hour).Truncate(time.Hour)
+	stara := models.KvarUredjaja{Letva: uPrognozi.Code, Od: od}
+	if err := repo.Oznaci(ctx, &stara, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	put := "/readings/station/" + uPrognozi.ID.String() + "/kvar-uredjaja/" + stara.ID
+	if v, _ := poruka(t, kaoKorisnik(p.mux, http.MethodPost, put+"/zatvori", nil, true)); v != "success" {
+		t.Fatalf("prvo zatvaranje: %s", v)
+	}
+	for _, x := range []struct{ radnja, sto string }{{"/zatvori", "zatvoreno"}, {"/obrisi", "obrisano"}} {
+		if v, tekst := poruka(t, kaoKorisnik(p.mux, http.MethodPost, put+x.radnja, nil, true)); v != "error" ||
+			tekst != "Ništa nije "+x.sto+": ta je oznaka kvara u međuvremenu zatvorena." {
+			t.Errorf("%s bez otvorene: %s %s", x.radnja, v, tekst)
+		}
+	}
+	nova := models.KvarUredjaja{Letva: uPrognozi.Code, Od: time.Now().Truncate(time.Hour)}
+	if err := repo.Oznaci(ctx, &nova, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	for _, x := range []struct{ radnja, sto string }{{"/zatvori", "zatvoreno"}, {"/obrisi", "obrisano"}} {
+		if v, tekst := poruka(t, kaoKorisnik(p.mux, http.MethodPost, put+x.radnja, nil, true)); v != "error" ||
+			tekst != "Ništa nije "+x.sto+": ta je oznaka kvara u međuvremenu zatvorena. Uređaj je i dalje označen kao pokvaren od "+
+				satOznake(nova.Od)+", po drugoj otvorenoj oznaci, pa prognoza njegova očitanja ne uzima." {
+			t.Errorf("%s uz novu otvorenu: %s %s", x.radnja, v, tekst)
+		}
+	}
+	if oznake, err := repo.ZaLetvu(ctx, uPrognozi.Code); err != nil || len(oznake) != 2 || otvorenih(oznake) != 1 {
+		t.Errorf("zastarjela stranica promijenila oznake: %+v %v", oznake, err)
+	}
+	// Zatvorenu oznaku i dalje briše gumb u popisu.
+	if v, tekst := poruka(t, kaoKorisnik(p.mux, http.MethodPost, put+"/obrisi", url.Values{"samo": {"1"}}, true)); v != "success" || tekst != porukaBrisanja(1) {
+		t.Errorf("brisanje zatvorene iz popisa: %s %s", v, tekst)
 	}
 }
