@@ -262,6 +262,15 @@ var VrhoviSamoSKisom = map[string]bool{"wildungsmauer": true}
 // zakazati danima; Varaždin je između Borla i Botova, dnevni niz ima od
 // 1900. i javna je letva uživo. Svaka rezerva je zaseban naučen model.
 //
+// Bez Botova Terezino Polje, Donji Miholjac, Belišće i Osijek računaju se
+// iz rezerve s Donjom Dubravom umjesto Botova (Odluke (18. 12. 2026.)).
+// Donja Dubrava je ispod HE Dubrava, uzvodno od ušća Mure; u arhivi je to
+// istjecanje elektrane, a uživo protok iz vodostaja letve preko krivulje.
+// Na provjeri 2022.–2026. (učeno do 2022.) rezerva griješi gotovo kao glavni
+// model: preko svih dana 1.–6. dan najviše 1,1 cm više (Osijek 2. dan), a
+// na danima visoke vode (iznad VisokaVoda) najviše 2,5 cm više, Terezino
+// Polje 1. dan ±16,7 prema ±14,2 cm.
+//
 // Budimpešta (vizugy.hu, a s njom i DanubeHIS) zna danima ne objaviti
 // mjerenja, a tada dnevni model Dunava i Osijeka nije računao. Rezerva je
 // najprije Dunaföldvár (nizvodno, bliže Batini), pa Esztergom (uzvodno);
@@ -269,10 +278,10 @@ var VrhoviSamoSKisom = map[string]bool{"wildungsmauer": true}
 // arhivi nemaju povijesti (Odluke (30. 11. 2026.)).
 var DnevneRezerve = map[string][][]string{
 	"botovo":         {{"mursko-sredisce", "varazdin"}},
-	"terezino-polje": {{"botovo", "mursko-sredisce", "varazdin"}},
-	"donji-miholjac": {{"terezino-polje", "botovo", "mursko-sredisce", "varazdin"}},
-	"belisce":        {{"donji-miholjac", "terezino-polje", "botovo", "varazdin"}},
-	"osijek":         bezBudimpeste("belisce", "donji-miholjac", "botovo", "aljmas", "mohacs", "budapest", "komarom"),
+	"terezino-polje": {{"botovo", "mursko-sredisce", "varazdin"}, umjesto("terezino-polje", "botovo", "donja-dubrava")},
+	"donji-miholjac": {{"terezino-polje", "botovo", "mursko-sredisce", "varazdin"}, umjesto("donji-miholjac", "botovo", "donja-dubrava")},
+	"belisce":        {{"donji-miholjac", "terezino-polje", "botovo", "varazdin"}, umjesto("belisce", "botovo", "donja-dubrava")},
+	"osijek":         append(bezBudimpeste("belisce", "donji-miholjac", "botovo", "aljmas", "mohacs", "budapest", "komarom"), umjesto("osijek", "botovo", "donja-dubrava")),
 	"batina":         bezBudimpeste("komarom", "budapest", "mohacs"),
 	"aljmas":         bezBudimpeste("komarom", "budapest", "mohacs", "batina", "osijek", "donji-miholjac"),
 	"vukovar":        bezBudimpeste("komarom", "budapest", "mohacs", "batina", "osijek", "donji-miholjac"),
@@ -293,6 +302,15 @@ func bezBudimpeste(ulazi ...string) [][]string {
 		out = append(out, r)
 	}
 	return out
+}
+
+// umjesto je rezerva letve: ulazi njezina glavnog dnevnog modela, a na
+// mjestu letve stari letva novi.
+func umjesto(letva, stari, novi string) []string {
+	c, _ := ciljIzPrograma(letva)
+	r := slices.Clone(c.Ulazi)
+	r[slices.Index(r, stari)] = novi
+	return r
 }
 
 // jeRezerva javlja je li inačica cilja jedna od njegovih rezervi.
