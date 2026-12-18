@@ -52,8 +52,6 @@ func TestDnevniPobjedujePostojanost(t *testing.T) {
 	}
 }
 
-// Dan 0 je srednjak 24 sata do sata izdavanja; dan kojem fali više od šest
-// sati izostaje, da prognoza ne krene iz pola dana.
 // Bez Osijeka Aljmaš, Vukovar i Ilok imaju rezervu s Belišćem na njegovu
 // mjestu; ostali ulazi su kao u glavnom modelu. Rezerva ide i s kišom i bez
 // nje.
@@ -82,6 +80,8 @@ func TestRezervaBelisceUmjestoOsijeka(t *testing.T) {
 	}
 }
 
+// Dan 0 je srednjak 24 sata do sata izdavanja; dan kojem fali više od šest
+// sati izostaje, da prognoza ne krene iz pola dana.
 func TestDnevniIzSatnog(t *testing.T) {
 	v := map[int64]float64{}
 	for h := int64(1000); h <= 1100; h++ {

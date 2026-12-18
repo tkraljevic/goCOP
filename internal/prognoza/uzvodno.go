@@ -214,8 +214,9 @@ var uzvodniKoefW = map[string][DnevniDosezi + 1][]float64{
 
 // uzvodniOtisak su postavke dnevnog modela s kojima su izračunate greške na
 // kojima su tablice naučene, i račun promjena uzvodnih letvi. Rezerve
-// Budimpešte (30. 11. 2026.) dodane su bez novog učenja: glavni model je isti,
-// a ispravak se na rezerve ne primjenjuje (jeRezerva).
+// Budimpešte (30. 11. 2026.) i rezerva s Belišćem umjesto Osijeka
+// (18. 12. 2026.) dodane su bez novog učenja: glavni model je isti, a
+// ispravak se na rezerve ne primjenjuje (jeRezerva).
 // TestUzvodniOtisak pada kad se koja promijeni: tablice tada treba
 // izračunati iznova (vidi gore), pa otisak prepisati.
 const uzvodniOtisak = `batina: ulazi [komarom budapest mohacs], kiša [H I J], rezerve [[komarom dunafoldvar mohacs] [komarom esztergom mohacs]]
