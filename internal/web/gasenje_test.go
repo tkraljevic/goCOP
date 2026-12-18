@@ -38,7 +38,9 @@ func TestUgasiCekaZahtjevUTijekuIPrekidaTok(t *testing.T) {
 	tokKrenuo, tokGotov := make(chan struct{}), make(chan struct{})
 	s.mux.HandleFunc("GET /api/events", func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, "event: connected\n\n")
-		_ = http.NewResponseController(w).Flush()
+		if err := http.NewResponseController(w).Flush(); err != nil {
+			t.Errorf("tok se ne da poslati: %v", err)
+		}
 		close(tokKrenuo)
 		<-r.Context().Done()
 		close(tokGotov)
@@ -65,7 +67,11 @@ func TestUgasiCekaZahtjevUTijekuIPrekidaTok(t *testing.T) {
 			return
 		}
 		defer odg.Body.Close()
-		b, _ := io.ReadAll(odg.Body)
+		b, err := io.ReadAll(odg.Body)
+		if err != nil {
+			sporo <- "greška čitanja: " + err.Error()
+			return
+		}
 		sporo <- string(b)
 	}()
 	<-krenuo
