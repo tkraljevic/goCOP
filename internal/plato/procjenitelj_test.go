@@ -189,6 +189,40 @@ func TestProcjeniteljSArhivom(t *testing.T) {
 	}
 }
 
+// Odluke (18. 12. 2026.): arhiva dobiva i svježe nizove, pa i kvar koji
+// upravo traje. Uređaj je skočio u vrijednost i stoji dulje od trajanja, a
+// susjed je imao val samo na početku. Kad program iznova uči iz takve
+// arhive, taj kvar ne smije dići prag susjeda: kvar mora ostati prepoznat i
+// izvan prognoze.
+func TestKvarUArhiviNeDizePragSusjeda(t *testing.T) {
+	ctx := context.Background()
+	letva := spoji(isto(60, 4), isto(80, 41))
+	susjed := spoji([]float64{190, 188, 200, 215, 230, 232, 226, 212}, isto(200, 33))
+	arhiva := probnaArhiva(t, map[string][]Tocka{
+		"donji-brod":  append(godisnjiSvakih(2020, 100, 30, 8, 100), niz(0, letva...)...),
+		"gornji-brod": append(godisnji(2020, 200, 5, 0), niz(4, susjed...)...),
+	})
+	baza := probnaBaza(t)
+	upisi(t, baza, "d", models.ReadingSourceImport, 0, letva...)
+	upisi(t, baza, "g", models.ReadingSourceImport, 4, susjed...)
+	p := Novi(baza, arhiva, skok.NoviPragovi(arhiva), nil)
+	tocke, err := p.Ocitanja(ctx, "donji-brod", sat(0), sat(44))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := p.Svojstva(ctx, "donji-brod")
+	if err != nil {
+		t.Fatal(err)
+	}
+	k, err := p.Kvarovi(ctx, "donji-brod", tocke)
+	if err != nil || len(k) != 1 || k[0].Susjed == nil || k[0].Susjed.Letva != "gornji-brod" || !k[0].BezPrognoze() {
+		t.Fatalf("kvar %+v %v, svojstva %+v", k, err, s)
+	}
+	if k[0].Sati() <= s.Trajanje.Hours() {
+		t.Errorf("kvar od %v h nije dulji od trajanja %v", k[0].Sati(), s.Trajanje)
+	}
+}
+
 func slicesInf(s []Susjed) bool {
 	return len(s) > 0 && !slices.ContainsFunc(s, func(x Susjed) bool { return x.Prag != BezPraga })
 }

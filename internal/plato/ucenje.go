@@ -135,11 +135,19 @@ func RasponIzNiza(t []Tocka) *Raspon {
 // na najmanjem protoku dok se Botovo, ispod odvodnog kanala elektrane,
 // diže i spušta 30 cm na dan (prag 96 cm); Siga i Bezdan na istom Dunavu
 // idu zajedno (prag 20 cm). Bez dovoljno mirnih nizova BezPraga.
-func PragSusjeda(letva, susjed []Tocka) float64 {
+//
+// Niz dulji od trajanja letve (a najmanje od dvaput MirnoOd) nije normalno
+// mirovanje nego mogući kvar, pa prag ne uči: inače svaki kvar u arhivi
+// digne prag, a isti kvar sljedeći put susjed više ne potvrdi. Tako je u
+// prosincu 2026. kvar koji je arhiva dobila uz svježe nizove nakon ponovnog
+// pokretanja digao prag susjeda točno do pomaka koji je susjed u tom kvaru
+// imao, pa kvar više nije bio prepoznat.
+func PragSusjeda(letva, susjed []Tocka, trajanje time.Duration) float64 {
+	najdulji := max(trajanje, 2*MirnoOd)
 	var m []float64
 	for i := 0; i < len(letva); {
 		j := krajNiza(letva, i)
-		if letva[j].Kad.Sub(letva[i].Kad) >= MirnoOd {
+		if d := letva[j].Kad.Sub(letva[i].Kad); d >= MirnoOd && d < najdulji {
 			if p, ima := PomakU(susjed, nil, letva[i].Kad, letva[j].Kad); ima {
 				m = append(m, p)
 			}

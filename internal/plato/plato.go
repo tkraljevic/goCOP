@@ -317,7 +317,7 @@ func naDnu(k Kvar, s Svojstva, nizovi map[string][]Tocka) (dno, poSusjedu bool) 
 	}
 	gledano := false
 	for _, n := range s.Susjedi {
-		digao, ima := digaoSe(nizovi[n.Letva], k.Od, k.Do)
+		digao, ima := digaoSe(nizovi[n.Letva], k.Od, k.Do, max(s.Trajanje, NajkraceTrajanje))
 		if digao {
 			return false, false
 		}
@@ -330,19 +330,63 @@ func naDnu(k Kvar, s Svojstva, nizovi map[string][]Tocka) (dno, poSusjedu bool) 
 }
 
 // digaoSe javlja je li se niz od od+UlazDna do do digao više od DizanjeDna
-// iznad najviše razine oko početka (od ± UlazDna); ima je false kad
-// očitanja nema dosta ili je neko od njih nepoznato (NaN).
-func digaoSe(niz []Tocka, od, do time.Time) (digao, ima bool) {
+// iznad najviše razine oko početka (od ± UlazDna): 95. percentil kroz cijelo
+// to vrijeme ili u kliznom prozoru duljine prozor, kao pomak susjeda
+// (najveciPomak). Bez prozora se val susjeda s početka dugog kvara izgubi
+// među mirnim satima, pa kvar nakon nekoliko dana postane „dno mjerila” i
+// prognoza opet uzima zaglavljenu vrijednost. ima je false kad očitanja
+// nema dosta ili je neko od njih nepoznato (NaN).
+func digaoSe(niz []Tocka, od, do time.Time, prozor time.Duration) (digao, ima bool) {
 	ulaz, poslije, ok := oPocetku(niz, od, do)
 	if !ok || len(ulaz) == 0 || len(poslije) < 2 {
 		return false, false
 	}
-	return percentil(poslije, GornjiPomak) > slices.Max(ulaz)+DizanjeDna, true
+	granica := slices.Max(ulaz) + DizanjeDna
+	if percentil(vrijednosti(poslije), GornjiPomak) > granica {
+		return true, true
+	}
+	iznad := func(a, b time.Time) bool {
+		t := izmedju(poslije, a, b)
+		return len(t) >= 2 && float64(len(t)) >= b.Sub(a).Hours()/2 &&
+			percentil(vrijednosti(t), GornjiPomak) > granica
+	}
+	return uNekomProzoru(poslije[0].Kad, do, prozor, iznad), true
+}
+
+// uNekomProzoru javlja vrijedi li f za neki klizni prozor duljine prozor od
+// od do do, s korakom od sata; zadnji prozor završava u do. Razdoblje koje
+// nije dulje od prozora nema kliznih prozora.
+func uNekomProzoru(od, do time.Time, prozor time.Duration, f func(a, b time.Time) bool) bool {
+	if do.Sub(od) <= prozor {
+		return false
+	}
+	for p := od; p.Add(prozor).Before(do); p = p.Add(time.Hour) {
+		if f(p, p.Add(prozor)) {
+			return true
+		}
+	}
+	return f(do.Add(-prozor), do)
+}
+
+// izmedju su točke niza (po vremenu) od od do do.
+func izmedju(t []Tocka, od, do time.Time) []Tocka {
+	a := sort.Search(len(t), func(i int) bool { return !t[i].Kad.Before(od) })
+	b := sort.Search(len(t), func(i int) bool { return t[i].Kad.After(do) })
+	return t[a:max(a, b)]
+}
+
+// vrijednosti su vrijednosti točaka, istim redom.
+func vrijednosti(t []Tocka) []float64 {
+	v := make([]float64, len(t))
+	for i, x := range t {
+		v[i] = x.Cm
+	}
+	return v
 }
 
 // oPocetku dijeli očitanja niza od od−UlazDna do do na ona oko početka i
 // ona poslije; ok je false kad je neko nepoznato (NaN).
-func oPocetku(niz []Tocka, od, do time.Time) (ulaz, poslije []float64, ok bool) {
+func oPocetku(niz []Tocka, od, do time.Time) (ulaz []float64, poslije []Tocka, ok bool) {
 	a := sort.Search(len(niz), func(i int) bool { return !niz[i].Kad.Before(od.Add(-UlazDna)) })
 	for _, x := range niz[a:] {
 		if x.Kad.After(do) {
@@ -352,7 +396,7 @@ func oPocetku(niz []Tocka, od, do time.Time) (ulaz, poslije []float64, ok bool) 
 			return nil, nil, false
 		}
 		if x.Kad.After(od.Add(UlazDna)) {
-			poslije = append(poslije, x.Cm)
+			poslije = append(poslije, x)
 		} else {
 			ulaz = append(ulaz, x.Cm)
 		}
