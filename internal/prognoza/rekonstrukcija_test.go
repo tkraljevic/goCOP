@@ -191,13 +191,13 @@ func TestOpisRekonstrukcije(t *testing.T) {
 		want string
 	}{
 		{RekonstruiranaRupa{Zadnje: sat("2026-10-07 09"), Sljedece: sat("2026-10-08 07"), Sati: 21, Iz: []Susjed{bezdan}, Tocnost: 2},
-			"mjerenja od 7.10. u 11:00 do 8.10. u 09:00 nema (21 h), a vodostaj je izračunat iz letve bezdan 5 h nizvodno; u provjeri na starim mjerenjima 95 % procjena bilo je unutar ±2 cm"},
+			"mjerenja od 7. 10. u 11 h do 8. 10. u 9 h nema (21 h), a vodostaj je izračunat iz letve bezdan 5 h nizvodno; u provjeri na starim mjerenjima 95 % procjena bilo je unutar ±2 cm"},
 		{RekonstruiranaRupa{Zadnje: sat("2026-10-07 09"), Sljedece: sat("2026-10-08 07"), Sati: 15, Iz: []Susjed{bezdan, dunaszekcso}, Tocnost: 3},
-			"mjerenja od 7.10. u 11:00 do 8.10. u 09:00 nema (15 od 21 h), a vodostaj je izračunat iz letvi bezdan 5 h nizvodno i dunaszekcso u istom satu; u provjeri na starim mjerenjima 95 % procjena bilo je unutar ±3 cm"},
+			"mjerenja od 7. 10. u 11 h do 8. 10. u 9 h nema (15 od 21 h), a vodostaj je izračunat iz letvi bezdan 5 h nizvodno i dunaszekcso u istom satu; u provjeri na starim mjerenjima 95 % procjena bilo je unutar ±3 cm"},
 		{RekonstruiranaRupa{Zadnje: sat("2026-10-11 02"), Sati: 10, Iz: []Susjed{{Letva: "barcs", Zastoj: 4}}, Tocnost: 10},
-			"nema mjerenja od 11.10. u 04:00; 10 h izračunato je iz kretanja vode letve barcs 4 h uzvodno; u provjeri na starim mjerenjima 95 % procjena bilo je unutar ±10 cm"},
+			"nema mjerenja od 11. 10. u 4 h; 10 h izračunato je iz kretanja vode letve barcs 4 h uzvodno; u provjeri na starim mjerenjima 95 % procjena bilo je unutar ±10 cm"},
 		{RekonstruiranaRupa{Zadnje: sat("2026-10-11 02"), Sati: 10, Iz: []Susjed{{Letva: "barcs", Zastoj: 4}}, Tocnost: 10, Izvan: true, Provjereno: Raspon{-107, 569}},
-			"nema mjerenja od 11.10. u 04:00; 10 h izračunato je iz kretanja vode letve barcs 4 h uzvodno; voda je izvan razine na kojoj je procjena provjerena (od -107 do 569 cm), pa se ne zna koliko je točna"},
+			"nema mjerenja od 11. 10. u 4 h; 10 h izračunato je iz kretanja vode letve barcs 4 h uzvodno; voda je izvan razine na kojoj je procjena provjerena (od -107 do 569 cm), pa se ne zna koliko je točna"},
 	} {
 		if got := c.r.Opis(); got != c.want {
 			t.Errorf("\n got %q\nwant %q", got, c.want)

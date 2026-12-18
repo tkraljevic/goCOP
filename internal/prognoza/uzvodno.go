@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -537,10 +538,11 @@ func (u UzvodnoIzdanja) opisRupe() string {
 	return sto + "; " + u.opis()
 }
 
-// satOpisa je sat od epohe po mjesnom vremenu, npr. „22. 10. u 17 h”, kako ga
-// piše i stranica.
+// satOpisa je sat od epohe po mjesnom vremenu, npr. „22. 10. u 17 h” ili
+// „8. 10. u 9 h”, kako ga piše i stranica.
 func satOpisa(sat int64) string {
-	return time.Unix(sat*3600, 0).In(models.Zagreb).Format("2. 1. u 15 h")
+	z := time.Unix(sat*3600, 0).In(models.Zagreb)
+	return z.Format("2. 1.") + " u " + strconv.Itoa(z.Hour()) + " h"
 }
 
 // opisPodizanja je napomena o podizanju, šiframa letvi, npr. „prema
