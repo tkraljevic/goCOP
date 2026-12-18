@@ -625,13 +625,14 @@ func TestPotvrdaZatvoreneKojuPokrivaDruga(t *testing.T) {
 }
 
 // Oznaka zatvorena u satu u kojem počinje u popisu je jedan sat („Samo
-// 18. 12. u 21 h.”); zatvorena sat kasnije i otvorena ostaju „Od … do …”
-// i „Od …, još traje.” (Odluke (18. 12. 2026.)).
+// 18. 12. u 21 h.”); zatvorena sat kasnije (i točno na punom satu), dulja
+// od dana s krajem u istom satu dana, i otvorena ostaju „Od … do …” i
+// „Od …, još traje.” (Odluke (18. 12. 2026.)).
 func TestRedakOznakeUJednomSatu(t *testing.T) {
 	k := &kvaroviSPamcenjem{}
 	p, uPrognozi, repo := postavaOznake(t, k)
 	ctx := context.Background()
-	od := time.Now().Add(-6 * time.Hour).Truncate(time.Hour)
+	sat := time.Now().Truncate(time.Hour)
 	oznaci := func(pocetak time.Time, zatvori time.Duration) models.KvarUredjaja {
 		t.Helper()
 		o := models.KvarUredjaja{Letva: uPrognozi.Code, Od: pocetak}
@@ -648,12 +649,16 @@ func TestRedakOznakeUJednomSatu(t *testing.T) {
 		o.Do = &kraj
 		return o
 	}
-	jedanSat := oznaci(od, 40*time.Minute)
-	dvaSata := oznaci(od.Add(2*time.Hour), 70*time.Minute)
-	otvorena := oznaci(od.Add(4*time.Hour), 0)
+	duljaOdDana := oznaci(sat.Add(-31*time.Hour), 24*time.Hour+30*time.Minute) // isti sat sutradan
+	jedanSat := oznaci(sat.Add(-6*time.Hour), 40*time.Minute)
+	naPunomSatu := oznaci(sat.Add(-5*time.Hour), time.Hour) // zatvorena točno u idućem punom satu
+	dvaSata := oznaci(sat.Add(-3*time.Hour), 70*time.Minute)
+	otvorena := oznaci(sat.Add(-time.Hour), 0)
 	s := kaoKorisnik(p.mux, http.MethodGet, "/readings/station/"+uPrognozi.ID.String(), nil, true).Body.String()
 	for _, tekst := range []string{
 		">Samo " + satOznake(jedanSat.Od) + ".",
+		">Od " + satOznake(naPunomSatu.Od) + " do " + satOznake(*naPunomSatu.Do) + ".",
+		">Od " + satOznake(duljaOdDana.Od) + " do " + satOznake(*duljaOdDana.Do) + ".",
 		">Od " + satOznake(dvaSata.Od) + " do " + satOznake(*dvaSata.Do) + ".",
 		">Od " + satOznake(otvorena.Od) + ", još traje.",
 	} {
@@ -661,7 +666,7 @@ func TestRedakOznakeUJednomSatu(t *testing.T) {
 			t.Errorf("u popisu nema %q", tekst)
 		}
 	}
-	if strings.Contains(s, "Od "+satOznake(jedanSat.Od)+" do") {
-		t.Error("oznaka u jednom satu i dalje kao „Od … do …”")
+	if strings.Count(s, ">Samo ") != 1 || strings.Contains(s, "Od "+satOznake(jedanSat.Od)+" do") {
+		t.Error("„Samo” nije točno uz oznaku zatvorenu u satu u kojem počinje")
 	}
 }
