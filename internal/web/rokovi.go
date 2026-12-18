@@ -230,6 +230,8 @@ func (s *Server) rokoviZahtjeva(w http.ResponseWriter, r *http.Request, p pravil
 		next.ServeHTTP(w, r)
 		return
 	}
+	// gašenje weba čeka da rukovatelji izađu (tunel ne, njega zatvara razmjena)
+	defer s.gasenje.zahtjev()()
 
 	najvise := p.tijelo
 	if najvise <= 0 {

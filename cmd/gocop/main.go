@@ -106,12 +106,13 @@ type gasivWeb interface {
 }
 
 // ugasiWeb gasi web: novi zahtjevi se više ne primaju, tok događaja se
-// prekida, a zahtjevi u tijeku imaju rok da završe
+// prekida, a zahtjevi u tijeku imaju rok da završe. Što ne završi, javi se
+// u dnevniku.
 func ugasiWeb(w gasivWeb, rok time.Duration) {
 	ctx, otkazi := context.WithTimeout(context.Background(), rok)
 	defer otkazi()
 	if err := w.Ugasi(ctx); err != nil {
-		log.Printf("Web: zahtjevi u tijeku nisu završili za %s, pa su prekinuti (%v)", rok, err)
+		log.Printf("Web: rok gašenja od %s je istekao (%v)", rok, err)
 	}
 }
 
@@ -1169,8 +1170,10 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 
 	kod := cekajKraj(ctx, stop, ponovno)
 	fmt.Println("\nZaustavljanje goCOP poslužitelja...")
-	// web se gasi prije razmjene i baza (odgođeni koraci gore), da zahtjev
-	// u tijeku ne piše u bazu koja se zatvara
+	// web se gasi prije razmjene i baze (odgođeni koraci gore), da zahtjevi
+	// u tijeku završe prije nego što se baza zatvori. Zahtjev koji ne završi
+	// u roku i ne prati svoj kontekst može i dalje raditi; to se upiše u
+	// dnevnik.
 	ugasiWeb(server, web.RokGasenja)
 	time.Sleep(500 * time.Millisecond)
 	fmt.Println("goCOP poslužitelj ugašen.")

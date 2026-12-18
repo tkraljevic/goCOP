@@ -6,6 +6,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 )
@@ -108,8 +109,12 @@ func TestUgasiCekaZahtjevUTijekuIPrekidaTok(t *testing.T) {
 	}
 }
 
-// Zahtjev koji ne završi u roku se prekida, a Ugasi javlja rok
+// Zahtjev koji ne završi u roku ostaje bez veze. Rukovatelj koji ne prati
+// kontekst radi i dalje, a Ugasi to javi nakon kratkog čekanja.
 func TestUgasiPrekidaZahtjevPoslijeRoka(t *testing.T) {
+	staro := CekanjeRukovatelja
+	CekanjeRukovatelja = 100 * time.Millisecond
+	t.Cleanup(func() { CekanjeRukovatelja = staro })
 	s := &Server{mux: http.NewServeMux()}
 	krenuo, pusti := make(chan struct{}), make(chan struct{})
 	t.Cleanup(func() { close(pusti) })
@@ -133,8 +138,13 @@ func TestUgasiPrekidaZahtjevPoslijeRoka(t *testing.T) {
 	ctx, otkazi := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer otkazi()
 	pocetak := time.Now()
-	if err := s.Ugasi(ctx); !errors.Is(err, context.DeadlineExceeded) {
+	err := s.Ugasi(ctx)
+	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("Ugasi nakon roka: %v", err)
+	}
+	var n *NedovrseniZahtjevi
+	if !errors.As(err, &n) || n.Zatvoreno != 1 || n.JosRadi != 1 {
+		t.Fatalf("Ugasi nakon roka javlja %#v, a jedan zahtjev još radi", err)
 	}
 	if d := time.Since(pocetak); d > 2*time.Second {
 		t.Fatalf("Ugasi je čekao %s, a rok je 200 ms", d)
@@ -146,6 +156,66 @@ func TestUgasiPrekidaZahtjevPoslijeRoka(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("veza zapelog zahtjeva nije prekinuta")
+	}
+}
+
+// Rukovatelj koji prati kontekst izađe čim mu se veza zatvori, pa Ugasi
+// javlja da nijedan više ne radi
+func TestUgasiCekaRukovateljaKojiPratiKontekst(t *testing.T) {
+	s := &Server{mux: http.NewServeMux()}
+	krenuo := make(chan struct{})
+	s.mux.HandleFunc("GET /dugo", func(w http.ResponseWriter, r *http.Request) {
+		close(krenuo)
+		<-r.Context().Done()
+	})
+	adresa, klijent, _ := posluziZaTest(t, s)
+	go func() {
+		if odg, err := klijent.Get(adresa + "/dugo"); err == nil {
+			odg.Body.Close()
+		}
+	}()
+	<-krenuo
+
+	ctx, otkazi := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer otkazi()
+	var n *NedovrseniZahtjevi
+	if err := s.Ugasi(ctx); !errors.As(err, &n) || n.Zatvoreno != 1 || n.JosRadi != 0 {
+		t.Fatalf("Ugasi javlja %v, a rukovatelj je stao čim je veza zatvorena", err)
+	}
+}
+
+// Veza bez zahtjeva (preconnect preglednika) ne drži gašenje do kraja roka
+// i ne javlja se kao prekinuti zahtjev
+func TestUgasiNeCekaPraznuVezu(t *testing.T) {
+	s := &Server{mux: http.NewServeMux()}
+	adresa, _, _ := posluziZaTest(t, s)
+	veza, err := net.Dial("tcp", strings.TrimPrefix(adresa, "http://"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer veza.Close()
+	// pričekaj da je poslužitelj vezu primio
+	for i := 0; ; i++ {
+		s.gasenje.mu.Lock()
+		n := len(s.gasenje.nove)
+		s.gasenje.mu.Unlock()
+		if n == 1 {
+			break
+		}
+		if i > 200 {
+			t.Fatal("poslužitelj nije primio vezu")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	ctx, otkazi := context.WithTimeout(context.Background(), 5*time.Second)
+	defer otkazi()
+	pocetak := time.Now()
+	if err := s.Ugasi(ctx); err != nil {
+		t.Fatalf("Ugasi uz praznu vezu: %v", err)
+	}
+	if d := time.Since(pocetak); d > time.Second {
+		t.Fatalf("prazna veza je držala gašenje %s", d)
 	}
 }
 
