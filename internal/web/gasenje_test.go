@@ -242,3 +242,36 @@ func TestPosluziNakonGasenjaNeSlusa(t *testing.T) {
 	default:
 	}
 }
+
+// Veza koja stigne kad je gašenje već počelo zatvara se odmah, a veza koja
+// je poslala zahtjev više se ne pamti kao prazna
+func TestStanjeVezeNakonGasenja(t *testing.T) {
+	var g gasenjeWeba
+	a, b := net.Pipe()
+	defer b.Close()
+	g.stanjeVeze(a, http.StateNew)
+	g.stanjeVeze(a, http.StateActive)
+	if len(g.nove) != 0 {
+		t.Fatal("veza sa zahtjevom ostala je među praznima")
+	}
+	g.ugasen = true
+	c, d := net.Pipe()
+	defer d.Close()
+	g.stanjeVeze(c, http.StateNew)
+	if _, err := c.Write([]byte("x")); err == nil {
+		t.Fatal("veza stigla nakon početka gašenja nije zatvorena")
+	}
+	a.Close()
+}
+
+// Poruka o nedovršenim zahtjevima kaže i radi li koji još
+func TestNedovrseniZahtjeviPoruka(t *testing.T) {
+	stali := (&NedovrseniZahtjevi{Zatvoreno: 2}).Error()
+	if !strings.Contains(stali, "2") || !strings.Contains(stali, "stali") {
+		t.Fatalf("poruka kad su svi stali: %q", stali)
+	}
+	rade := (&NedovrseniZahtjevi{Zatvoreno: 2, JosRadi: 1}).Error()
+	if !strings.Contains(rade, "1 ih i dalje radi") {
+		t.Fatalf("poruka kad jedan još radi: %q", rade)
+	}
+}
