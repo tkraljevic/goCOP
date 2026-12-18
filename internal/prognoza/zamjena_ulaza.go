@@ -3,9 +3,11 @@ package prognoza
 // Zamjena ulaza dnevnog modela preko protoka susjeda.
 //
 // Botovo je ulaz dnevnog modela Terezinom Polju, Donjem Miholjcu, Belišću i
-// Osijeku, a ima ga i svaka njihova rezerva (DnevneRezerve). Kad je mjerni
-// uređaj Botova u prosincu 2026. stao i program ga prepoznao kao kvar,
-// dnevni model nije računao ni za njih ni za samo Botovo. Rekonstrukcija iz
+// Osijeku, a imala ga je i svaka njihova rezerva. Kad je mjerni uređaj
+// Botova u prosincu 2026. stao i program ga prepoznao kao kvar, dnevni
+// model nije računao ni za njih ni za samo Botovo. Te četiri letve sad
+// imaju i rezervu s Donjom Dubravom umjesto Botova (DnevneRezerve), ali
+// zamjena je prva: s njom računa glavni model. Rekonstrukcija iz
 // promjena susjeda (Rekonstrukcije) Botovu ne pomaže, jer ga vode
 // elektrane, a i popunjava najviše dva dana.
 //
