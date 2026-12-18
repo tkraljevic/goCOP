@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"slices"
 	"sort"
@@ -182,18 +183,32 @@ func karticaVodostajaZa(letve []models.GaugeSummary, perms *models.UserPermissio
 	return karticaVodostaja(letve, prije, sad)
 }
 
+// rokVodostaja je koliko kartica Događanja čeka pregled letava. Pregled zna
+// trajati i dvije sekunde, a stranica se ne šalje dok se ne iscrta cijela.
+var rokVodostaja = 300 * time.Millisecond
+
 // letveUVodostajima su letve koje osoba vidi u kartici Vodostaji (retci
 // koji se crtaju, bez onih pod „Više”). Kartica Događanja po njima ne
 // ponavlja očitanje iznad praga iste letve (Odluke (17. 12. 2026.),
 // prijava #19). Pregled letava kreće odmah, usporedno sa zidom, a funkcija
-// koja se vrati čeka ga; nil kad osoba nema karticu Vodostaji ili pregleda
-// nema. Kartica Vodostaji zatim isti pregled uzme iz pamćenja.
+// koja se vrati čeka ga najviše rokVodostaja; nil kad osoba nema karticu
+// Vodostaji, kad pregleda nema ili kad nije stigao na vrijeme (Događanja
+// tada ništa ne preskaču, a stranica ne čeka). Kartica Vodostaji zatim isti
+// pregled uzme iz pamćenja.
 func (h *DashboardHandler) letveUVodostajima(ctx context.Context, perms *models.UserPermissions, sad time.Time) func() map[string]bool {
 	if ulogaKartice(perms, kVodostaji, sad) == "" || ulogaKartice(perms, kDogadjanja, sad) == "" {
 		return func() map[string]bool { return nil }
 	}
 	gotovo := make(chan map[string]bool, 1)
 	go func() {
+		// panic ovdje ne smije srušiti program: net/http hvata samo panic
+		// u gorutini zahtjeva
+		defer func() {
+			if p := recover(); p != nil {
+				log.Printf("naslovna: letve kartice Vodostaji: %v", p)
+				gotovo <- nil
+			}
+		}()
 		letve, err := h.letve(ctx)
 		if err != nil {
 			gotovo <- nil
@@ -210,7 +225,14 @@ func (h *DashboardHandler) letveUVodostajima(ctx context.Context, perms *models.
 	var jednom sync.Once
 	var out map[string]bool
 	return func() map[string]bool {
-		jednom.Do(func() { out = <-gotovo })
+		jednom.Do(func() {
+			rok := time.NewTimer(rokVodostaja)
+			defer rok.Stop()
+			select {
+			case out = <-gotovo:
+			case <-rok.C:
+			}
+		})
 		return out
 	}
 }

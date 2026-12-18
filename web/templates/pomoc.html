@@ -572,6 +572,8 @@
       COP-a samo onoga tko ima Dokumente, a izvođača ni tada.</p>
     <p>Kartica <em>Događanja</em> pokazuje zadnje zapise sa zida događanja. Cijeli zid je pod
       <em>Dokumenti → Događanja</em>, a na njemu su samo događaji modula koje vidiš.</p>
+    <p>Očitanje iznad praga ne ponavlja se u Događanjima kad je ta letva već u kartici
+      <em>Vodostaji</em>. Na zidu je i dalje.</p>
 
     <h3 id="dashboard-vrijeme">Vodostaji, vrijeme i kiša</h3>
     <p>Kartica <em>Vodostaji</em> na Naslovnoj pokazuje letve s vodostajem, vremenom očitanja i
@@ -1788,9 +1790,12 @@
       pokriva pretplata (vidi <a href="#profil-pracenje">Što ovo računalo prati</a>).</p>
     <p><strong>Paket kojem fale očitanja.</strong> Prije ugradnje računalo paket letve usporedi sa
       svojom arhivom. Paket koji bi obrisao očitanja koja ovdje postoje ne ugradi, nego zadrži
-      dosadašnja očitanja. Na Naslovnoj, na pločici <em>Razmjena s računalima</em>, tada piše
-      „Odbijeno”, s letvom, računalom koje je izdalo paket i razdobljem. Javi to administratoru:
-      on na tom računalu dopuni izvorne datoteke letve, pa sljedeći paket prolazi.</p>
+      dosadašnja očitanja. Točka na znaku razmjene u gornjoj traci tada ostaje žuta, a kad
+      zadržiš miš na znaku, piše „još nije sve usklađeno”. Kartica <em>Sustav</em> na Naslovnoj to
+      ne pokazuje.</p>
+    <p>Razlog je samo u dnevniku programa: koja letva, s kojeg računala je paket i koja bi
+      očitanja nestala. Administrator računala koje je izdalo paket dopuni izvorne datoteke letve,
+      pa sljedeći paket prolazi.</p>
     <p><strong>Paket s diska.</strong> Paket letve može se učitati i s diska, na historijatu letve.
       Ugrađuje se samo ako je potpisan, i to ključem ovog računala ili člana mreže. Pregled prije
       ugradnje kaže tko ga je potpisao.</p>
@@ -2164,6 +2169,12 @@
       <em>Vodostaji</em>, <em>Vrijeme</em> i <em>Led</em>. Ispod njih biraš sektor i vodotok, na
       mobitelu iz izbornika <em>Sektor</em> i <em>Vodotok</em>. Stranica se osvježi čim promijeniš
       izbor.</p>
+    <p><strong>Kiša po slivovima.</strong> Na kartici <em>Vrijeme</em> tablica <em>Kiša po
+      slivovima</em> pokazuje međuslivove Drave, Mure i Dunava u tvojoj regiji: što je palo u
+      zadnja 72 i 24 sata i što se očekuje u idućih 48 sati i 6 dana. Ispod njih, pod
+      <em>Uzvodno</em>, su međuslivovi iznad regije s kojih voda dolazi na njezine letve. Za
+      istočnu Hrvatsku to su Drava i Mura iznad Terezina Polja i Dunav do Mohácsa, a za središnju
+      Drava iznad Borla i Mura iznad Letenyea. Ostale regije zasad nemaju tablicu.</p>
 
     <h3 id="prognoze-citanje">Kako čitati prognozu</h3>
     <p>Na vrhu stranice Prognoze piše kad je prognoza izdana. Kad je izdanje stiglo s drugog
@@ -4870,7 +4881,8 @@
     <p>Naziv međusliva vodi na njegov odjeljak niže na stranici. Na mobitelu je svaki međusliv
       kartica.</p>
     <p>Ispod tablice međuslivova, a iznad karte, je tablica <strong>Kiša po međuslivovima</strong>.
-      Pokazuje što je palo u zadnja 72 i 24 sata i što se očekuje u idućih 48 sati. Pokazuje i
+      Pokazuje što je palo u zadnja 72 i 24 sata i što se očekuje u idućih 48 sati i 6 dana.
+      Kad prognoza kiše nema svih šest dana, u stupcu <em>Očekivano 6 dana</em> je crtica. Pokazuje i
       koliko je to rijetko te gdje će porasti voda. Jača kiša je na vrhu. Ista kiša piše i u
       zaglavlju svakog međusliva.</p>
     <p><strong>Kiša kroz pet dana.</strong> Ispod tablice su grafovi <em>Kiša kroz pet dana</em>,
@@ -5466,9 +5478,9 @@
 
     <h4 id="admin-provjera-razmjene">Provjera razmjene i arhive</h4>
     <p>Nakon pokretanja ili povezivanja računala razmjenu i arhivu provjeri ovako. Prva
-      automatska razmjena počinje oko 30 sekundi nakon pokretanja. Pločica
-      <em>Razmjena s računalima</em> na naslovnoj pokazuje posljednju razmjenu, sadržaj koji čeka
-      i napredak ugradnje arhive.</p>
+      automatska razmjena počinje oko 30 sekundi nakon pokretanja. Kartica <em>Sustav</em> na
+      Naslovnoj globalnog administratora pokazuje koliko je računala usklađeno i kad je bila
+      zadnja razmjena. Po računalima je to pod <a href="#sync">Stanje razmjene</a>.</p>
     <p>Oznaka <em>javlja se kroz tunel</em> znači da se udaljeno računalo uspješno povezuje prema tebi, iako
       ga ne možeš izravno nazvati. To nije kvar.</p>
     <p>Stupac <em>Usklađenost</em> kaže šalje li se drugom računalu još verzija ili ovo računalo od
@@ -6172,8 +6184,8 @@
       dohvaćaju se prema pretplati.</p>
     <p>Nove članove može primati nositelj ključa mreže ili ovlašteni primatelj. Primati ih
       može i na daljinu: zahtjevom, potvrdom i kodom dojavljenim drugim putem.</p>
-    <p>Na naslovnoj pločica <em>Razmjena s računalima</em> pokazuje tijek usklađivanja, napredak
-      arhive i tko je izdao posljednju prognozu.</p>
+    <p>Na Naslovnoj globalni administrator na kartici <em>Sustav</em> vidi koliko je računala
+      usklađeno i koje je računalo izdalo posljednju prognozu.</p>
 
     <h3>Razvojna faza i odgovornost</h3>
     <p>Program je u alfa fazi, za testiranje i daljnji razvoj, ne za operativnu upotrebu.

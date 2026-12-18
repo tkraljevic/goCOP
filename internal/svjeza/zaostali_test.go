@@ -80,6 +80,10 @@ func TestZaostaliSamoSOcitanjima(t *testing.T) {
 	if p, err := u.odZaostalih("dunav", "proba", od); err != nil || !p.Equal(od) {
 		t.Errorf("bez zaostalog niza početak %v (%v), želim %v", p, err, od)
 	}
+	// letva bez mape u stablu: mapu joj tek daje slivZa, pa nema što zaostaje
+	if p, err := u.odZaostalih("", "proba", od); err != nil || !p.Equal(od) {
+		t.Errorf("letva bez mape: početak %v (%v), želim %v", p, err, od)
+	}
 }
 
 // Datoteka koja se ne da pročitati preskoči letvu, kao i kad se ne da

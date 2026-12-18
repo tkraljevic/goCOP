@@ -16,8 +16,12 @@ import (
 // datoteke (s preklopom), pa niz dobije dane koje nije dobio, na primjer
 // dok je bio preskočen ili kad je stablo vraćeno iz starije kopije. Niz
 // kojemu je izvor prestao javljati početak ne pomiče. Niz bez datoteke i
-// ispravljeni niz ovdje se ne gledaju.
+// ispravljeni niz ovdje se ne gledaju, a ni letva bez mape u stablu (prazan
+// sliv): mapu joj tek daje slivZa, pa nema datoteke koja bi zaostajala.
 func (u *Ulagac) odZaostalih(sliv, letva string, od time.Time) (time.Time, error) {
+	if sliv == "" {
+		return od, nil
+	}
 	krajevi, err := krajeviPrije(u.Koren, sliv, letva, od)
 	if err != nil || len(krajevi) == 0 {
 		return od, err

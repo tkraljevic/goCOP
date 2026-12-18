@@ -262,6 +262,20 @@ func (r *razmjenaArhive) tudiPaketUKazalu(ctx context.Context, letva string) (*a
 	return s, v.NodeID
 }
 
+// uMrezi javlja ima li kazalo paket arhive letve ili točke, s bilo kojeg
+// računala i bez obzira je li ovdje ugrađen. Povučen paket (spomenik) se
+// ne broji.
+func (r *razmjenaArhive) uMrezi(letva string) (bool, error) {
+	v, err := r.rec.Latest(context.Background(), EntitetArhive, letva)
+	if errors.Is(err, ledger.ErrNoVersion) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return !v.Archived, nil
+}
+
 // zapeliPaket je paket koji nije ugrađen ili objavljen jer bi nestala
 // očitanja. Letva i računalo su šifre; rečenicu s nazivima slaže pločica
 // (zapeleRijecima), jer dežurni šifre ne zna.

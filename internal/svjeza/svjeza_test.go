@@ -113,8 +113,12 @@ func TestUlaganjeLetve(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(iz.Letve, []string{"proba"}) || !slices.Equal(iz.BezMape, []string{"bez-mape"}) {
-		t.Fatalf("uloženo %v, bez mape %v", iz.Letve, iz.BezMape)
+	// letva bez mape dobije novu (bez arhive i vode u registru, u dunav)
+	if !slices.Equal(iz.Letve, []string{"bez-mape", "proba"}) || !slices.Equal(iz.NoveMape, []string{"bez-mape"}) {
+		t.Fatalf("uloženo %v, nove mape %v", iz.Letve, iz.NoveMape)
+	}
+	if b := redci(t, koren, "dunav", "bez-mape", "hv-uzivo", "vodostaj"); len(b) != 1 || b[0].Vrijednost != 100 {
+		t.Errorf("nova mapa: %+v", b)
 	}
 	hv := redci(t, koren, "dunav", "proba", "hv-uzivo", "vodostaj")
 	if len(hv) != 1 || hv[0].Vrijednost != 205 || !hv[0].Vrijeme.Equal(zg(2026, 11, 24, 10)) {
