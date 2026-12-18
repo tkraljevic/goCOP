@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -63,5 +64,51 @@ func TestStanjeRazmjeneRupe(t *testing.T) {
 	}
 	if !ograda || !nedostaje {
 		t.Errorf("upozorenja: %q", st.Upozorenja)
+	}
+}
+
+// Pločica nosi kvarove razmjene iza onoga što se predugo traži, istim
+// rečenicama i redom kao prije seljenja rečenica iz razmjene (N05-PR29), a
+// kad se zapis odbijenog ne da pročitati, kaže to
+func TestStanjeRazmjeneKvarovi(t *testing.T) {
+	ctx := context.Background()
+	baza, rec, mreza, _ := cvorPlocice(t)
+	if err := mreza.CreateNetwork(ctx, "Proba"); err != nil {
+		t.Fatal(err)
+	}
+	mreza.SetWantsAll(true)
+	sad := time.Now().UTC().Truncate(time.Second)
+	if _, err := baza.Exec(`INSERT INTO peers (node_id, name, public_key, created_at) VALUES ('laptop-ana', 'Laptop Ana', 'k1', ?)`, sad); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := baza.Exec(`INSERT INTO rupe_knjige (node_id, channel, trazi_od, trazi_do, trazi_nastalo) VALUES ('laptop-ana', 'ocitanja/16/2024', '', 'v-1', ?)`,
+		sad.Add(-48*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range [][3]string{{"vrata", "nije-clan", "laptop-ana"}, {"verzija", peers.RazlogKrivPotpis, "laptop-ana"}, {"verzija", peers.RazlogKrivPotpis, ""}} {
+		if _, err := baza.Exec(`INSERT INTO razmjena_odbijeno (dan, vrsta, put, razlog, racunalo, broj, zadnje) VALUES (?, ?, 'port', ?, ?, 1, ?)`,
+			sad.Format(time.DateOnly), r[0], r[1], r[2], sad); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// isti broj i dan: zapis odbijenog ide po imenu računala, uvoz (bez
+	// računala) prvi
+	ocekivano := []string{
+		"Od računala Laptop Ana možda nedostaju neki zapisi ili još čekaju provjeru potpisa. Program ih sam traži od ostalih računala.",
+		"Laptop Ana zove ovo računalo, ali ovdje nije član mreže (članstvo je isteklo ili je opozvano), pa razmjena s njim ne ide. Javi administratoru.",
+		"U uvezenoj datoteci bilo je promjena s potpisom autora koji ne vrijedi, pa nisu upisane. Javi administratoru.",
+		"Od računala Laptop Ana stiglo je promjena s potpisom autora koji ne vrijedi, pa nisu upisane. Javi administratoru.",
+	}
+	st := stanjeRazmjene(ctx, mreza, rec, nil, nil, nil, nil)
+	i := slices.Index(st.Upozorenja, ocekivano[0])
+	if i < 0 || len(st.Upozorenja) < i+len(ocekivano) || !slices.Equal(st.Upozorenja[i:i+len(ocekivano)], ocekivano) {
+		t.Errorf("upozorenja:\n%s", strings.Join(st.Upozorenja, "\n"))
+	}
+	if _, err := baza.Exec(`DROP TABLE razmjena_odbijeno`); err != nil {
+		t.Fatal(err)
+	}
+	st = stanjeRazmjene(ctx, mreza, rec, nil, nil, nil, nil)
+	if !slices.ContainsFunc(st.Upozorenja, func(u string) bool { return strings.HasPrefix(u, "Zapis odbijenih razmjena se ne da pročitati: ") }) {
+		t.Errorf("bez tablice odbijenog:\n%s", strings.Join(st.Upozorenja, "\n"))
 	}
 }

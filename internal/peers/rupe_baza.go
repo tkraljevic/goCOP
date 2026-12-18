@@ -10,7 +10,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
 	"log"
 	"maps"
 	"slices"
@@ -328,7 +327,8 @@ const nedostajeDuljeSQL = `SELECT r.node_id, coalesce(nullif(p.name, ''), r.node
 	LEFT JOIN peers p ON p.node_id = r.node_id
 	WHERE r.trazi_do <> '' AND r.trazi_nastalo <= ? ORDER BY 2, 1`
 
-// NedostajeDulje su upozorenja za pločicu razmjene: po autoru, ima li
+// NedostajeDulje su upozorenja za pločicu razmjene (UpozorenjeNedostaju,
+// s imenom autora; rečenicu piše aplikacija): po autoru, ima li
 // ključ (područje i godina) koji traži dulje od najduljeTrazi. Ključ u
 // kanalu koji ovaj čvor ne prati ne broji se: trazi ga tamo samo čuva od
 // jamstva drugima (npr. nakon uvoza arhive), a ne traži se (trazim), pa ne
@@ -337,7 +337,7 @@ const nedostajeDuljeSQL = `SELECT r.node_id, coalesce(nullif(p.name, ''), r.node
 // (nepotpisana verzija prava napisana prije potpisivanja, zaCekanje) drži
 // traženje svog ključa trajno, pa je i upozorenje za njezina autora
 // trajno; po zapisu rupa ne razlikuje se od verzije koja nedostaje.
-func (s *Service) NedostajeDulje(ctx context.Context) []string {
+func (s *Service) NedostajeDulje(ctx context.Context) []Upozorenje {
 	var prati func(string) bool
 	if w, err := s.CurrentWants(ctx); err == nil {
 		prati = s.wantsFunc(ctx, &w)
@@ -354,8 +354,8 @@ func (s *Service) NedostajeDulje(ctx context.Context) []string {
 // ime, kanal): jedno po autoru, a redak u kanalu koji ovaj čvor ne prati
 // (prati) ne broji se; bez prati broje se svi. Redak koji se ne da
 // pročitati preskoči se.
-func upozorenjaNedostaje(rows *sql.Rows, prati func(string) bool) []string {
-	var out []string
+func upozorenjaNedostaje(rows *sql.Rows, prati func(string) bool) []Upozorenje {
+	var out []Upozorenje
 	javljen := map[string]bool{}
 	for rows.Next() {
 		var autor, ime, kanal string
@@ -363,12 +363,7 @@ func upozorenjaNedostaje(rows *sql.Rows, prati func(string) bool) []string {
 			continue
 		}
 		javljen[autor] = true
-		out = append(out, tekstNedostaje(ime))
+		out = append(out, Upozorenje{Vrsta: UpozorenjeNedostaju, Racunalo: ime})
 	}
 	return out
-}
-
-// tekstNedostaje je upozorenje pločice za jednog autora
-func tekstNedostaje(ime string) string {
-	return fmt.Sprintf("Od računala %s možda nedostaju neki zapisi ili još čekaju provjeru potpisa. Program ih sam traži od ostalih računala.", ime)
 }

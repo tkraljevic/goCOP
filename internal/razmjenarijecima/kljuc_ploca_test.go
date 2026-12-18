@@ -23,7 +23,7 @@ func TestRecenicePloceOKljucuISatu(t *testing.T) {
 			"Članstvo ovih računala opozvalo je računalo s ovlašću za primanje, a njihova ovlast za primanje i dalje vrijedi: laptop-baranja, ured-vukovar. Ovlast oduzima samo računalo s ključem mreže: na stranici Ovo računalo i mreža, pod Mreža, klikni Oduzmi ovlast za primanje uz svako od njih."},
 		{peers.Upozorenje{Vrsta: peers.UpozorenjeSatOdstupa, Racunalo: "COP Osijek"},
 			"Sat računala COP Osijek ili ovog računala odstupa više od 5 minuta, pa njegove nove podatke ovo računalo prima sa zakašnjenjem. Provjeri sat na oba računala."},
-		{peers.Upozorenje{Vrsta: peers.UpozorenjeTekst, Tekst: "x"}, ""},
+		{peers.Upozorenje{Vrsta: peers.UpozorenjeNedostaju, Racunalo: "x"}, ""},
 	} {
 		if got := upozorenjeKljucaISata(c.u); got != c.want {
 			t.Errorf("%s:\n%q\nočekivano\n%q", c.u.Vrsta, got, c.want)
