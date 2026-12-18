@@ -4,6 +4,38 @@ Verzije prate [shemu iz administratorskih uputa](docs/INSTALACIJA.md#8-verzije):
 `0.y.x` od `0.1.0` (`v0.1.0-beta`), stabilno `z.y.x` od `1.0.0` (`v1.0.0`).
 Alfa traje dok se ne zaokruže funkcionalnosti koje program treba imati.
 
+## 0.0.90-alfa — 18. 12. 2026.
+
+Kad je mjerni uređaj na Botovu u kvaru, dnevni model Drave više ne
+staje i ne računa sa zaglavljenom vrijednošću. Vodostaj Botova procijeni
+iz Novog Virja te Donje Dubrave s Goričanom, a pod Napomene piše koliko
+je procjena točna. Baza programa se ne mijenja, a „Pripremi model” ne
+treba. Prvo nadogradi računalo koje izdaje prognozu.
+
+- **Kvar mjernog uređaja.** Uređaj koji danima stoji na istoj
+  vrijednosti opet se prepoznaje kao kvar. Prepoznavanje je slabilo jer
+  je program pri pokretanju učio granicu susjedne letve i iz samog kvara,
+  pa ju je podigao. Sad ono što je već u arhivi kao kvar granicu ne diže.
+  Dugi kvar više ne prelazi u „dno mjerila” samo zato što se susjed na
+  početku kvara digao.
+- **Dnevni model bez ulazne letve.** Kad je ulazna letva dnevnog modela
+  dulje bez mjerenja ili joj je uređaj u kvaru, model je za cijeli tok
+  nizvodno prestajao računati. Za Botovo se rupa sad popuni procjenom iz
+  susjednih letava, preko protoka. Napomena kaže od kada je uređaj u
+  kvaru, iz kojih je letava vodostaj izračunat i koliko je procjena bila
+  točna na starim mjerenjima.
+- **Kiša po slivovima.** Na računalu koje izdaje prognozu stupac
+  „Očekivano 6 dana” imao je samo crtice. Sad ima brojke, kao i na
+  ostalim računalima.
+- **Razmjena arhive.** Redak „Odbijeno” na pločici razmjene ostajao je
+  do ponovnog pokretanja i kad je računalo poslije samo objavilo noviji
+  paket iste letve. Sad tada nestaje.
+- **Svježa arhiva.** Niz kojemu datoteka u stablu završava ranije, npr.
+  nakon vraćanja stabla iz starije kopije, nije dobivao dane između. Sad
+  ih dobije, dok su očitanja u bazi.
+- **Pomoć.** Opisuje kvar mjernog uređaja, procjenu ulaza dnevnog modela
+  i nestajanje retka „Odbijeno”.
+
 ## 0.0.89-alfa — 18. 12. 2026.
 
 Paket letve s drugog računala više ne briše nizove koje ne nosi. Svježa
