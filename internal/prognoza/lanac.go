@@ -100,10 +100,13 @@ type Racun struct {
 // pri izdavanju se uzme prva čiji su ulazi svježi. Pravilo je „preskoči
 // jednu”: iduća uzvodna letva, pa srpske i mađarske letve preko puta. Kad
 // arhiva za rezervu nema dovoljno zajedničkih sati, namještanje je preskoči
-// i javi; tablicu je potvrdio korisnik 24. 9. 2026.
+// i javi; tablicu je potvrdio korisnik 24. 9. 2026. Druga rezerva Komároma,
+// samo Nagybajcs, dodana je po Odlukama (18. 12. 2026.): kad stane
+// Wildungsmauer, Nagybajcs drži zadnje mjerenje, a Komárom se iz njega računa
+// bolje nego da sam drži svoje (pri visokoj vodi na 6 h pola cm lošije).
 var Rezerve = map[string][][]string{
 	"varazdin":       {{"he-varazdin"}},
-	"komarom":        {{"wildungsmauer"}},
+	"komarom":        {{"wildungsmauer"}, {"nagybajcs"}},
 	"esztergom":      {{"komarno"}},
 	"budapest":       {{"komarom"}},
 	"dunafoldvar":    {{"esztergom"}},
