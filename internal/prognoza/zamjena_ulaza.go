@@ -248,6 +248,7 @@ func (o *Osvjezivac) uzZamjenu(ctx context.Context, letva string, n Niz, od time
 		return n
 	}
 	out, rupe := Zamijeni(n, z, o.protociZamjene(ctx, z, od, sada), krivulje, pocetak, sada)
+	kvaroviRupa(ctx, letva, rupe)
 	zam.zabiljezi(letva, rupe, sada)
 	return out
 }

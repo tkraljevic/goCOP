@@ -188,6 +188,10 @@ type RekonstruiranaRupa struct {
 	// kojem je rekonstrukcija provjerena (Provjereno), pa točnost nije provjerena.
 	Izvan      bool
 	Provjereno Raspon
+	// KvarOd: rupa je nastala jer prognoza ne uzima očitanja potvrđenog
+	// kvara mjernog uređaja od tog sata (kvaroviRupa); 0 kad je rupa prava,
+	// bez mjerenja.
+	KvarOd int64
 }
 
 // dodaj bilježi sat t od susjeda.
@@ -209,15 +213,59 @@ func (r RekonstruiranaRupa) Opis() string {
 			r.Provjereno.Od, r.Provjereno.Do)
 	}
 	if r.Sljedece == 0 {
-		return fmt.Sprintf("nema mjerenja od %s; %d h izračunato je iz kretanja vode %s; %s",
-			satDnevnika(r.Zadnje), r.Sati, opisSusjeda(r.Iz), tocnost)
+		return fmt.Sprintf("%s; %d h izračunato je iz kretanja vode %s; %s",
+			r.zasto(), r.Sati, opisSusjeda(r.Iz), tocnost)
 	}
 	sati := fmt.Sprintf("%d h", r.Sati)
 	if rupa := int(r.Sljedece - r.Zadnje - 1); r.Sati < rupa {
 		sati = fmt.Sprintf("%d od %d h", r.Sati, rupa)
 	}
-	return fmt.Sprintf("mjerenja od %s do %s nema (%s), a vodostaj je izračunat iz %s; %s",
-		satDnevnika(r.Zadnje), satDnevnika(r.Sljedece), sati, opisSusjeda(r.Iz), tocnost)
+	return fmt.Sprintf("%s (%s), a vodostaj je izračunat iz %s; %s",
+		r.zasto(), sati, opisSusjeda(r.Iz), tocnost)
+}
+
+// zasto je početak opisa: zašto rupa postoji i otkad. Mjerenja u kvaru ima,
+// samo su kriva, pa rupa od kvara ne kaže „nema mjerenja”.
+func (r RekonstruiranaRupa) zasto() string {
+	switch {
+	case r.KvarOd > 0 && r.Sljedece == 0:
+		return "mjerni uređaj je u kvaru od " + satDnevnika(r.KvarOd)
+	case r.KvarOd > 0:
+		return "mjerni uređaj je bio u kvaru od " + satDnevnika(r.KvarOd) + " do " + satDnevnika(r.Sljedece)
+	case r.Sljedece == 0:
+		return "nema mjerenja od " + satDnevnika(r.Zadnje)
+	}
+	return "mjerenja od " + satDnevnika(r.Zadnje) + " do " + satDnevnika(r.Sljedece) + " nema"
+}
+
+// kvaroviRupa upisuje rupama letve početak potvrđenog kvara mjernog uređaja
+// zbog kojega prognoza ne uzima njegova očitanja (kvaroviIzdanja). Prava
+// rupa, bez mjerenja, ostaje bez njega.
+func kvaroviRupa(ctx context.Context, letva string, rupe []RekonstruiranaRupa) {
+	kvarovi := kvaroviIzdanja(ctx)
+	for i := range rupe {
+		rupe[i].KvarOd = kvarURupi(kvarovi, letva, rupe[i])
+	}
+}
+
+// kvarURupi je sat od kojega je letva u kvaru koji je počeo u rupi r, a
+// prognoza ga ne uzima; najraniji kad ih je više, 0 kad ga nema.
+func kvarURupi(kvarovi []KvarMjerila, letva string, r RekonstruiranaRupa) int64 {
+	var od []int64
+	for _, k := range kvarovi {
+		if pocinjeURupi(k, letva, r) {
+			od = append(od, k.Od.Unix()/3600)
+		}
+	}
+	if len(od) == 0 {
+		return 0
+	}
+	return slices.Min(od)
+}
+
+func pocinjeURupi(k KvarMjerila, letva string, r RekonstruiranaRupa) bool {
+	h := k.Od.Unix() / 3600
+	return k.Letva == letva && k.Izbacen() && h > r.Zadnje && (r.Sljedece == 0 || h < r.Sljedece)
 }
 
 // opisSusjeda: „letve barcs 4 h uzvodno” ili „letvi bezdan 5 h nizvodno i
@@ -485,5 +533,6 @@ func (o *Osvjezivac) rekonstrukcijaDo(ctx context.Context, letva string, od time
 		}
 	}
 	slices.SortFunc(out, func(a, b RekonstruiranaRupa) int { return cmp.Compare(a.Zadnje, b.Zadnje) })
+	kvaroviRupa(ctx, letva, out)
 	return out
 }
