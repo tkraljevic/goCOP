@@ -271,7 +271,7 @@ func (h *ReadingsHandler) ZatvoriKvarUredjaja(w http.ResponseWriter, r *http.Req
 	}
 	h.zaboraviStanje(st.Code)
 	if n == 0 {
-		redirectWith(w, r, back, "error", h.vecZatvorena(r.Context(), st, "zatvoreno"))
+		redirectWith(w, r, back, "error", h.vecZatvorena(r.Context(), st, "zatvoreno", "Ako opet radi, klikni još jednom „Uređaj opet radi”."))
 		return
 	}
 	if n > 1 {
@@ -292,7 +292,7 @@ func (h *ReadingsHandler) ObrisiKvarUredjaja(w http.ResponseWriter, r *http.Requ
 	}
 	if !k.Aktivan() && r.FormValue("samo") != "1" {
 		h.zaboraviStanje(st.Code)
-		redirectWith(w, r, back, "error", h.vecZatvorena(r.Context(), st, "obrisano"))
+		redirectWith(w, r, back, "error", h.vecZatvorena(r.Context(), st, "obrisano", "Ako nije bio u kvaru, klikni još jednom „Oznaka je pogrešna”."))
 		return
 	}
 	poruka, err := h.obrisiOznaku(r, st)
@@ -331,8 +331,8 @@ func porukaJedne(k *models.KvarUredjaja, ostale []models.KvarUredjaja, sada time
 		return porukaBrisanja(1)
 	}
 	if druga := prvaOtvorena(ostale); druga != nil && k.Aktivan() {
-		return "Oznaka kvara je obrisana kao pogrešna. Uređaj je i dalje označen kao pokvaren od " + satOznake(druga.Od) +
-			", po drugoj otvorenoj oznaci, pa prognoza njegova očitanja ne uzima."
+		return "Oznaka kvara je obrisana. Druga otvorena oznaka ostaje: uređaj je u kvaru od " + satOznake(druga.Od) +
+			" i prognoza njegova očitanja ne uzima."
 	}
 	if pokrivaJos(*k, ostale, sada) {
 		return brisanjeOznaka(1)
@@ -382,12 +382,13 @@ func krajOznake(o models.KvarUredjaja, sada time.Time) time.Time {
 
 // vecZatvorena je poruka kad je oznaka iz okvira u međuvremenu zatvorena
 // (stranica otvorena od prije, zatvorio ju je netko drugi): ništa nije
-// promijenjeno, a uz drugu otvorenu oznaku uređaj je po njoj i dalje
-// označen.
-func (h *ReadingsHandler) vecZatvorena(ctx context.Context, st *models.Station, sto string) string {
+// promijenjeno. Uz drugu otvorenu oznaku uređaj je po njoj i dalje
+// označen, pa poruka to kaže i daje uputu za isti gumb (Odluke
+// (18. 12. 2026.)).
+func (h *ReadingsHandler) vecZatvorena(ctx context.Context, st *models.Station, sto, uputa string) string {
 	p := "Ništa nije " + sto + ": ta je oznaka kvara u međuvremenu zatvorena."
 	if druga := prvaOtvorena(h.oznakeLetve(ctx, st)); druga != nil {
-		p += " Uređaj je i dalje označen kao pokvaren od " + satOznake(druga.Od) + ", po drugoj otvorenoj oznaci, pa prognoza njegova očitanja ne uzima."
+		p += " Uređaj je i dalje označen kao pokvaren od " + satOznake(druga.Od) + ". " + uputa
 	}
 	return p
 }

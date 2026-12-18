@@ -176,12 +176,13 @@ func TestBrisanjeDvijeOtvoreneOznake(t *testing.T) {
 	id2 := druga()
 	k.stanje = map[string]*plato.Kvar{uPrognozi.Code: {Vrsta: plato.Zaglavljen, Od: od, Traje: true, Oznaka: &plato.Oznaka{ID: prva.ID, Od: od}}}
 	put := "/readings/station/" + uPrognozi.ID.String()
-	if s := kaoKorisnik(p.mux, http.MethodGet, put, nil, true).Body.String(); !strings.Contains(s, "Brišu se sve otvorene oznake (2)") ||
-		strings.Count(s, "Briše se samo ova oznaka. Uređaj ostaje označen kao pokvaren po drugoj otvorenoj oznaci") != 2 {
+	if s := kaoKorisnik(p.mux, http.MethodGet, put, nil, true).Body.String(); !strings.Contains(s,
+		"Uređaj nije bio u kvaru? Brišu se sve otvorene oznake (2), a prognoza opet uzima sva njegova očitanja, i ona iz vremena oznaka.") ||
+		strings.Count(s, "Briše se samo ova oznaka. Uređaj ostaje označen kao pokvaren po drugoj otvorenoj oznaci, pa prognoza njegova očitanja i dalje ne uzima.") != 2 {
 		t.Error("potvrda u okviru ili u popisu ne kaže što se briše")
 	}
 	if v, tekst := poruka(t, kaoKorisnik(p.mux, http.MethodPost, put+"/kvar-uredjaja/"+id2+"/obrisi", url.Values{"samo": {"1"}}, true)); v != "success" ||
-		tekst != "Oznaka kvara je obrisana kao pogrešna. Uređaj je i dalje označen kao pokvaren od "+satOznake(od)+", po drugoj otvorenoj oznaci, pa prognoza njegova očitanja ne uzima." {
+		tekst != "Oznaka kvara je obrisana. Druga otvorena oznaka ostaje: uređaj je u kvaru od "+satOznake(od)+" i prognoza njegova očitanja ne uzima." {
 		t.Errorf("brisanje jedne: %s %s", v, tekst)
 	}
 	if x, err := repo.Kvar(ctx, prva.ID); err != nil || x == nil {
@@ -459,10 +460,13 @@ func TestOkvirZastarjeleStranice(t *testing.T) {
 	if err := repo.Oznaci(ctx, &nova, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	for _, x := range []struct{ radnja, sto string }{{"/zatvori", "zatvoreno"}, {"/obrisi", "obrisano"}} {
+	for _, x := range []struct{ radnja, sto, uputa string }{
+		{"/zatvori", "zatvoreno", "Ako opet radi, klikni još jednom „Uređaj opet radi”."},
+		{"/obrisi", "obrisano", "Ako nije bio u kvaru, klikni još jednom „Oznaka je pogrešna”."},
+	} {
 		if v, tekst := poruka(t, kaoKorisnik(p.mux, http.MethodPost, put+x.radnja, nil, true)); v != "error" ||
 			tekst != "Ništa nije "+x.sto+": ta je oznaka kvara u međuvremenu zatvorena. Uređaj je i dalje označen kao pokvaren od "+
-				satOznake(nova.Od)+", po drugoj otvorenoj oznaci, pa prognoza njegova očitanja ne uzima." {
+				satOznake(nova.Od)+". "+x.uputa {
 			t.Errorf("%s uz novu otvorenu: %s %s", x.radnja, v, tekst)
 		}
 	}
