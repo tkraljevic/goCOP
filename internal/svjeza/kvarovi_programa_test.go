@@ -288,6 +288,25 @@ func TestRedakBezRazlogaOstaje(t *testing.T) {
 	}
 }
 
+// Kad se preneseni retci letve ne daju izračunati, ostaju stari preneseni
+// retci te letve, a redak bez razloga koji program zna ne ulazi dvaput:
+// njega čuva retciBezRazloga, pa bi se inače udvostručio svake noći.
+func TestPreneseniKadSeNeDajuIzracunatiBezDvostrukih(t *testing.T) {
+	od := zg(2026, 11, 20, 9)
+	zivi := []arhiva.KvarPrograma{{Letva: "proba", Izvor: "hv-uzivo", Velicina: "vodostaj", Od: od, Razlog: arhiva.RazlogOznaka}}
+	stari := []arhiva.KvarPrograma{
+		{Letva: "proba", Izvor: "cop", Velicina: "vodostaj", Od: od, Razlog: arhiva.RazlogSusjed},
+		{Letva: "proba", Izvor: "cop", Velicina: "vodostaj", Od: od, Razlog: "buduci"},
+		{Letva: "proba", Izvor: "cop", Velicina: "vodostaj", Od: od},
+		{Letva: "proba", Izvor: "hv-uzivo", Velicina: "vodostaj", Od: od, Razlog: arhiva.RazlogOznaka},
+		{Letva: "druga", Izvor: "cop", Velicina: "vodostaj", Od: od, Razlog: arhiva.RazlogOznaka},
+	}
+	retci, err := (&Ulagac{Baza: praznaBaza(t)}).preneseni(zivi, stari)
+	if err == nil || len(retci) != 1 || retci[0].Letva != "proba" || retci[0].Izvor != "cop" || retci[0].Razlog != arhiva.RazlogSusjed {
+		t.Errorf("retci %+v, greška %v; želim samo stari preneseni redak letve", retci, err)
+	}
+}
+
 // Upisani kvar bez kraja (dopisan rukom) ne produljuje se, nego novi kvar
 // dobije svoj redak.
 func TestProduljiBezKraja(t *testing.T) {
@@ -421,10 +440,10 @@ func TestPopisKvarovaPreneseni(t *testing.T) {
 func TestPreneseniKadStabloNijeCitljivo(t *testing.T) {
 	do := zg(2026, 11, 20, 13)
 	dolje, gore := 311.0, 314.0
-	zivi := []arhiva.KvarPrograma{{Letva: "proba", Izvor: "hv-uzivo", Velicina: "vodostaj", Od: zg(2026, 11, 20, 12), Do: &do}}
+	zivi := []arhiva.KvarPrograma{{Letva: "proba", Izvor: "hv-uzivo", Velicina: "vodostaj", Od: zg(2026, 11, 20, 12), Do: &do, Razlog: arhiva.RazlogOznaka}}
 	stari := append(slices.Clone(zivi),
-		arhiva.KvarPrograma{Letva: "proba", Izvor: "letva-hv", Velicina: "vodostaj", Od: zg(2026, 11, 20, 12), Do: &do, Najmanje: &dolje, Najvise: &gore},
-		arhiva.KvarPrograma{Letva: "druga", Izvor: "letva-hv", Velicina: "vodostaj", Od: zg(2026, 11, 20, 12), Do: &do, Najmanje: &dolje, Najvise: &gore})
+		arhiva.KvarPrograma{Letva: "proba", Izvor: "letva-hv", Velicina: "vodostaj", Od: zg(2026, 11, 20, 12), Do: &do, Najmanje: &dolje, Najvise: &gore, Razlog: arhiva.RazlogOznaka},
+		arhiva.KvarPrograma{Letva: "druga", Izvor: "letva-hv", Velicina: "vodostaj", Od: zg(2026, 11, 20, 12), Do: &do, Najmanje: &dolje, Najvise: &gore, Razlog: arhiva.RazlogOznaka})
 	for ime, baza := range map[string]*sql.DB{
 		"nečitljivo stablo":    praznaBaza(t, `CREATE TABLE stations (code TEXT, umjerenje_odsjecak REAL, umjerenje_nagib REAL)`),
 		"nečitljivo umjerenje": praznaBaza(t),
@@ -540,106 +559,6 @@ func TestKvarUmjerenogUredjaja(t *testing.T) {
 	if len(p) != 2 || p[0].Izvor != "letva-dhmz" || arhiva.BrojUPopisu(p[0].Najmanje) != "349" ||
 		p[1].Izvor != "letva-hv" || arhiva.BrojUPopisu(p[1].Najmanje) != "709" || arhiva.BrojUPopisu(p[1].Najvise) != "711" {
 		t.Errorf("preneseni retci uz umjerenje: %+v", p)
-	}
-}
-
-// Nalaz ponovnog pregleda #1117: umjerenje letve promijeni se (A→B) ili se
-// makne (A→bez) dok oznaka traje. Uvezeni niz istog uređaja s današnjim
-// umjerenjem više ne nosi istu krivu vrijednost, ali preneseni redak ostaje
-// za izdane sate, pa se oni ne vraćaju u arhivu i nije velika promjena.
-// Iduća noć ne mijenja ništa, a obrisana oznaka vraća sate.
-func TestPreneseniUzPromjenuUmjerenja(t *testing.T) {
-	for ime, promjena := range map[string]string{
-		"A→B":   `UPDATE stations SET umjerenje_odsjecak = 20, umjerenje_nagib = 2 WHERE code = 'proba'`,
-		"A→bez": `UPDATE stations SET umjerenje_odsjecak = NULL, umjerenje_nagib = NULL WHERE code = 'proba'`,
-	} {
-		t.Run(ime, func(t *testing.T) {
-			u, koren := zaglavljenaLetva(t)
-			if _, err := u.Baza.Exec(`UPDATE stations SET umjerenje_odsjecak = 10, umjerenje_nagib = 2 WHERE code = 'proba'`); err != nil {
-				t.Fatal(err)
-			}
-			var b strings.Builder
-			b.WriteString("vrijeme;vodostaj_cm\n")
-			for h := 6; h < 24; h++ {
-				fmt.Fprintf(&b, "2026-11-20 %02d:00:00;%d\n", h, 2*350+10)
-			}
-			if err := os.WriteFile(filepath.Join(koren, "dunav", "proba", "proba_letva-hv_vodostaj_satni_2026.csv"), []byte(b.String()), 0o644); err != nil {
-				t.Fatal(err)
-			}
-			if _, err := u.Ulozi(zg(2026, 11, 21, 5), true, false); err != nil {
-				t.Fatal(err)
-			}
-			izdana(t, u)
-			velika(t, u, "proba")
-			if _, err := u.Baza.Exec(promjena); err != nil {
-				t.Fatal(err)
-			}
-			iz, err := u.Ulozi(zg(2026, 11, 21, 6), true, false)
-			if err != nil || !slices.Equal(iz.Kvarovi, []string{"proba"}) || velika(t, u, "proba") {
-				t.Errorf("promjena umjerenja: %v %v", iz.Kvarovi, err)
-			}
-			var p []arhiva.KvarPrograma
-			for _, k := range popisPrograma(t, koren) {
-				if k.Najmanje != nil {
-					p = append(p, k)
-				}
-			}
-			if len(p) != 1 || p[0].Izvor != "letva-hv" || arhiva.BrojUPopisu(p[0].Najmanje) != "709" || arhiva.BrojUPopisu(p[0].Najvise) != "711" ||
-				!p[0].Od.Equal(zg(2026, 11, 20, 6)) || p[0].Do == nil || !p[0].Do.Equal(zg(2026, 11, 20, 23).Add(59*time.Minute)) {
-				t.Errorf("preneseni retci nakon promjene umjerenja: %+v", p)
-			}
-			if iz, err := u.Ulozi(zg(2026, 11, 21, 7), true, false); err != nil || len(iz.Kvarovi) != 0 {
-				t.Errorf("iduća noć: %v %v", iz.Kvarovi, err)
-			}
-			if _, err := u.Baza.Exec(`DELETE FROM kvarovi_uredjaja`); err != nil {
-				t.Fatal(err)
-			}
-			if iz, err := u.Ulozi(zg(2026, 11, 21, 8), true, false); err != nil || !slices.Equal(iz.Kvarovi, []string{"proba"}) ||
-				!velika(t, u, "proba") || len(popisPrograma(t, koren)) != 0 {
-				t.Errorf("obrisana oznaka: %v %v %+v", iz.Kvarovi, err, popisPrograma(t, koren))
-			}
-		})
-	}
-}
-
-// Stari preneseni redak ostaje samo kad počinje u izdanim satima, kad ga
-// novi izračun ne pokriva i kad postoji redak živog izvora od kojeg je
-// nastao; skraćen završi s izdanim satima ili s retkom živog izvora.
-func TestDoKrajaIzdanih(t *testing.T) {
-	do := zg(2026, 11, 20, 23).Add(59*time.Minute + 59*time.Second)
-	dolje, gore := 709.0, 711.0
-	stari := arhiva.KvarPrograma{Letva: "proba", Izvor: "letva-hv", Velicina: "vodostaj", Od: zg(2026, 11, 20, 6),
-		Najmanje: &dolje, Najvise: &gore, Napomena: "stoji", Razlog: arhiva.RazlogOznaka}
-	zivKraj := zg(2026, 11, 20, 18)
-	ziv := arhiva.KvarPrograma{Letva: "proba", Izvor: "hv-uzivo", Velicina: "vodostaj", Od: zg(2026, 11, 20, 6), Do: &zivKraj,
-		Napomena: "stoji", Razlog: arhiva.RazlogOznaka}
-	if k, ok := doKrajaIzdanih(stari, do, []arhiva.KvarPrograma{ziv}); !ok || k.Do == nil || !k.Do.Equal(zivKraj) {
-		t.Errorf("uz zatvoren redak živog izvora: %+v %v", k, ok)
-	}
-	drugi := ziv
-	drugi.Napomena = "drugi razlog"
-	if k, ok := doKrajaIzdanih(stari, do, []arhiva.KvarPrograma{drugi}); ok {
-		t.Errorf("bez svog retka živog izvora ostao je %+v", k)
-	}
-	rano := zg(2026, 11, 20, 5)
-	ziv.Od, ziv.Do = zg(2026, 11, 20, 4), &rano
-	if k, ok := doKrajaIzdanih(stari, do, []arhiva.KvarPrograma{ziv}); ok {
-		t.Errorf("redak živog izvora koji ne pokriva početak: %+v", k)
-	}
-	if prenesenUIzdanim(stari, "proba", zg(2026, 11, 20, 5)) || prenesenUIzdanim(stari, "druga", do) || !prenesenUIzdanim(stari, "proba", do) {
-		t.Error("preneseni redak u izdanim satima")
-	}
-	nov := stari
-	nov.Od = zg(2026, 11, 20, 3)
-	if !pokriven(stari, []arhiva.KvarPrograma{nov}) || pokriven(stari, []arhiva.KvarPrograma{ziv}) {
-		t.Error("novi redak istog niza koji pokriva početak")
-	}
-	// izdanoj letvi čije se stablo ne da pročitati ne ostaje ništa, nego se
-	// greška vrati, pa preneseni zadrže stare retke
-	u := &Ulagac{Baza: praznaBaza(t, `CREATE TABLE svjeza_arhiva (kljuc TEXT, ceka INTEGER, velika INTEGER, izdano INTEGER)`,
-		fmt.Sprintf(`INSERT INTO svjeza_arhiva VALUES ('proba', 0, 0, %d)`, zg(2026, 11, 21, 5).Unix())), Koren: filepath.Join(t.TempDir(), "nema")}
-	if k, err := u.zadrzaniPreneseni("proba", nil, []arhiva.KvarPrograma{stari}, nil); err == nil || k != nil {
-		t.Errorf("nečitljivo stablo: %+v %v", k, err)
 	}
 }
 

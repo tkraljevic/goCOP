@@ -7,88 +7,59 @@ import (
 	"gocop/internal/arhiva"
 )
 
-// zadrzaniPreneseni su stari preneseni retci letve koje novi izračun više
-// ne daje, a pokrivaju već izdane sate (nalaz ponovnog pregleda #1117).
-// Uvezeni niz istog uređaja uspoređuje se s krivom vrijednošću preračunat
-// današnjim umjerenjem letve, pa nakon promjene umjerenja, ili kad ga
-// više nema, zapisi koje je oznaka proglasila krivima više nisu isti i
-// vratili bi se u izdane sate. Redak ostaje do kraja izdanih sati, dok traje
-// redak živog izvora od kojeg je nastao i dok je uvezeni niz u stablu.
-// Letva koja još nije izdana ne čuva ništa.
+// zadrzaniPreneseni su dijelovi starih prenesenih redaka letve koje novi
+// izračun više ne daje (nalaz pregleda #1117). Uvezeni niz istog uređaja
+// uspoređuje se s krivom vrijednošću preračunatom današnjim umjerenjem
+// letve, pa nakon promjene umjerenja, ili kad ga više nema, zapisi koje je
+// oznaka proglasila krivima više nisu isti i vratili bi se u arhivu. Zato
+// stari redak ostaje za zapise koji stoje isti kao kad ih je zadnja
+// gradnja odvojila u niz kvara (arhiva.ZadrzaniDijelovi), dok ih pokriva
+// redak živog izvora istog razloga, a novi izračun ih ne pokriva. Zapis
+// koji je izvor ispravio izlazi iz kvara. Bez arhive nema ni odvojenih
+// zapisa, pa ni zadržanih redaka.
 func (u *Ulagac) zadrzaniPreneseni(letva string, zivi, stari, novi []arhiva.KvarPrograma) ([]arhiva.KvarPrograma, error) {
-	do, izdana, err := u.izdaniDo(letva)
-	if err != nil || !izdana {
-		return nil, err
+	if u.Arhiva == nil {
+		return nil, nil
 	}
-	nizovi, err := arhiva.SatniNizoviLetve(u.Koren, letva)
-	if err != nil {
-		return nil, err
-	}
+	pokriveno := slices.Clone(novi)
 	var out []arhiva.KvarPrograma
 	for _, o := range stari {
-		if !izgubljen(o, letva, do, novi, nizovi) {
+		if !prenesenRedak(o, letva) {
 			continue
 		}
-		if k, ok := doKrajaIzdanih(o, do, zivi); ok {
-			out = append(out, k)
+		dijelovi, err := arhiva.ZadrzaniDijelovi(u.Koren, u.Arhiva, o, func(t int64, v float64) bool {
+			kad := time.Unix(t, 0)
+			return uOznaci(o, zivi, kad) && !slices.ContainsFunc(pokriveno, func(n arhiva.KvarPrograma) bool {
+				return n.Velicina == o.Velicina && n.Pogada(o.Izvor, kad, v)
+			})
+		})
+		if err != nil {
+			return nil, err
 		}
+		out = append(out, dijelovi...)
+		pokriveno = append(pokriveno, dijelovi...)
 	}
 	return out, nil
 }
 
-// izgubljen javlja je li stari redak preneseni redak izdanih sati
-// (prenesenUIzdanim) koji novi izračun ne pokriva, a niz mu je u stablu.
-func izgubljen(k arhiva.KvarPrograma, letva string, do time.Time, novi []arhiva.KvarPrograma, nizovi []arhiva.NizLetve) bool {
-	return prenesenUIzdanim(k, letva, do) && !pokriven(k, novi) && slices.Contains(nizovi, arhiva.NizLetve{Izvor: k.Izvor, Velicina: k.Velicina})
-}
-
-// prenesenUIzdanim javlja je li redak preneseni redak letve (dojava koja
-// nije živa, s rasponom i razlogom koji program piše) koji počinje u
-// izdanim satima, do do.
-func prenesenUIzdanim(k arhiva.KvarPrograma, letva string, do time.Time) bool {
+// prenesenRedak javlja je li redak preneseni redak letve: dojava koja nije
+// živa, s rasponom i razlogom koji program piše.
+func prenesenRedak(k arhiva.KvarPrograma, letva string) bool {
 	return k.Letva == letva && !ziv(k.Izvor) && k.Najmanje != nil &&
-		(k.Razlog == arhiva.RazlogOznaka || k.Razlog == arhiva.RazlogSusjed) && !k.Od.After(do)
+		(k.Razlog == arhiva.RazlogOznaka || k.Razlog == arhiva.RazlogSusjed)
 }
 
-// pokriven javlja daje li novi izračun redak istog niza koji pokriva
-// početak retka k.
-func pokriven(k arhiva.KvarPrograma, novi []arhiva.KvarPrograma) bool {
-	return slices.ContainsFunc(novi, func(n arhiva.KvarPrograma) bool {
-		return n.Izvor == k.Izvor && n.Velicina == k.Velicina && uRetku(n, k.Od)
+// uOznaci javlja pokriva li trenutak kad redak živog izvora od kojeg je
+// preneseni redak k mogao nastati: ista letva, veličina i razlog. Napomena
+// i početak oznake smiju se promijeniti; sati koje oznaka više ne pokriva
+// izlaze iz kvara.
+func uOznaci(k arhiva.KvarPrograma, zivi []arhiva.KvarPrograma, kad time.Time) bool {
+	return slices.ContainsFunc(zivi, func(z arhiva.KvarPrograma) bool {
+		return z.Letva == k.Letva && z.Velicina == k.Velicina && z.Razlog == k.Razlog && uRetku(z, kad)
 	})
 }
 
 // uRetku javlja je li trenutak t unutar retka k.
 func uRetku(k arhiva.KvarPrograma, t time.Time) bool {
 	return !t.Before(k.Od) && (k.Do == nil || !t.After(*k.Do))
-}
-
-// doKrajaIzdanih je preneseni redak k skraćen na izdane sate i na redak
-// živog izvora od kojeg je nastao (isti razlog i napomena, i pokriva mu
-// početak); bez takvog retka, ili kad bi skraćen završio prije početka, ne
-// ostaje.
-func doKrajaIzdanih(k arhiva.KvarPrograma, do time.Time, zivi []arhiva.KvarPrograma) (arhiva.KvarPrograma, bool) {
-	i := slices.IndexFunc(zivi, func(z arhiva.KvarPrograma) bool { return izvorRetka(z, k) })
-	if i < 0 {
-		return k, false
-	}
-	kraj := najraniji(do.Truncate(time.Minute), k.Do, zivi[i].Do)
-	k.Do = &kraj
-	return k.KaoUPopisu(), !kraj.Before(k.Od)
-}
-
-// izvorRetka javlja je li z redak živog izvora od kojeg je nastao preneseni
-// redak k: ista letva, veličina, razlog i napomena, i pokriva mu početak.
-func izvorRetka(z, k arhiva.KvarPrograma) bool {
-	return z.Letva == k.Letva && z.Velicina == k.Velicina && z.Razlog == k.Razlog && z.Napomena == k.Napomena && uRetku(z, k.Od)
-}
-
-// najraniji je najraniji od t i zadanih krajeva; kraj nil ne ograničava.
-func najraniji(t time.Time, krajevi ...*time.Time) time.Time {
-	for _, d := range krajevi {
-		if d != nil && d.Before(t) {
-			t = *d
-		}
-	}
-	return t
 }
