@@ -30,6 +30,9 @@ var slucajeviRucnog = []slucajRucnog{
 	{QualityMeasured, "", NajvisiMoguciVodostaj - 1, true},
 	{QualityMeasured, "", NajniziMoguciVodostaj, false},
 	{QualityMeasured, "", NajniziMoguciVodostaj + 1, true},
+	{QualityMeasured, BiljeskaDogadaj, 120, true},
+	{"NEPOZNATA", "", 120, false}, // vrijednost koju zna tek noviji program
+	{QualityMeasured, "NEPOZNATA", 120, false},
 }
 
 func TestRucnoZaRacun(t *testing.T) {
