@@ -358,3 +358,16 @@ func TestIzvozIzdanjaBezSatiUKvaru(t *testing.T) {
 		}
 	}
 }
+
+// Bez arhive, i dok arhiva još nije otvorena, nijedan sat nije izdvojen.
+func TestIzdvojeniUArhiviBezArhive(t *testing.T) {
+	h := &PrognozeHandler{}
+	od := time.Date(2026, 9, 6, 0, 0, 0, 0, time.UTC)
+	if sati, err := h.izdvojeniUArhivi(context.Background(), "srednja", od, od.Add(time.Hour)); err != nil || sati != nil {
+		t.Errorf("bez arhive: %v (%v)", sati, err)
+	}
+	h.SetArhiva(func() *repository.ArhivaRepository { return nil })
+	if sati, err := h.izdvojeniUArhivi(context.Background(), "srednja", od, od.Add(time.Hour)); err != nil || sati != nil {
+		t.Errorf("arhiva nije otvorena: %v (%v)", sati, err)
+	}
+}
