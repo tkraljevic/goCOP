@@ -2,10 +2,13 @@ package prognoza
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
+	"path/filepath"
 	"testing"
 	"time"
 
+	gocopdb "gocop/internal/db"
 	"gocop/internal/models"
 	"gocop/internal/plato"
 )
@@ -67,10 +70,20 @@ func TestDnevneIzEvidencijeKrozSito(t *testing.T) {
 	if got := (&Osvjezivac{}).dnevneIzEvidencije(ctx, "vodograd", sada); got != nil {
 		t.Errorf("bez evidencije: %v", got)
 	}
-	// bez arhive sati kvara iz nje se ne znaju, pa evidencija ne dopunjuje
-	// ništa (nalaz ponovnog pregleda #1117)
-	if got := (&Osvjezivac{Ocitanja: db}).dnevneIzEvidencije(ctx, "vodograd", sada); got != nil {
-		t.Errorf("bez arhive: %v", got)
+	// Bez arhive nema ni sati kvara u njoj, pa dani iz evidencije ulaze, i
+	// kad je arhive nema u postavkama i kad njezine datoteke nema (otvara se
+	// samo za čitanje; nalaz ponovnog pregleda #1117).
+	nema, err := sql.Open("sqlite", gocopdb.SamoZaCitanje(filepath.Join(t.TempDir(), "nema.db")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = nema.Close() }) // samo za čitanje, ništa se ne gubi
+	for ime, arhiva := range map[string]*sql.DB{"bez arhive": nil, "datoteke arhive nema": nema} {
+		o := &Osvjezivac{Ocitanja: db, Arhiva: arhiva, Kvarovi: &kvaroviZadani{kvarovi: []plato.Kvar{kvar}}}
+		got := o.dnevneIzEvidencije(ctx, "vodograd", sada)
+		if v, ima := got["2026-12-10"]; !ima || v != 100 {
+			t.Errorf("%s: dan s kvarom %v (ima %v), očekivano 100", ime, v, ima)
+		}
 	}
 }
 

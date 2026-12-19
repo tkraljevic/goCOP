@@ -19,7 +19,7 @@ var slucajeviRucnog = []slucajRucnog{
 	{QualityMeasured, "", 120, true},
 	{"", BiljeskaDno, -80, true},
 	{"", BiljeskaVrh, 300, true},
-	{QualityReconstructed, "", 120, RekonstruiranoRucnoURacunu},
+	{QualityReconstructed, "", 120, false}, // preračunato ručno ne ulazi nigdje
 	{QualityUncertain, "", 120, false},
 	{QualityMeasured, BiljeskaProcjena, 120, false},
 	{QualityMeasured, BiljeskaNepouzdano, 120, false},
@@ -37,22 +37,12 @@ func TestRucnoZaRacun(t *testing.T) {
 		if g := RucnoZaRacun(s.kvaliteta, s.vrsta, s.cm); g != s.zelim {
 			t.Errorf("%q %q %v: %v, želim %v", s.kvaliteta, s.vrsta, s.cm, g, s.zelim)
 		}
-		sLetve := s.zelim && s.kvaliteta != QualityReconstructed
-		if g := RucnoSLetve(s.kvaliteta, s.vrsta, s.cm); g != sLetve {
-			t.Errorf("s letve %q %q %v: %v, želim %v", s.kvaliteta, s.vrsta, s.cm, g, sLetve)
-		}
 	}
 }
 
-// Uvjet SQL-a propušta isto što i RucnoZaRacun odnosno RucnoSLetve, a
-// automatsko očitanje i ručno bez vodostaja propušta uvijek.
+// Uvjet SQL-a propušta isto što i RucnoZaRacun, a automatsko i uvezeno
+// očitanje (i uvezenu rekonstrukciju) te ručno bez vodostaja propušta uvijek.
 func TestUvjetRucnogZaRacunKaoUGou(t *testing.T) {
-	provjeriUvjet(t, UvjetRucnogZaRacun, RucnoZaRacun)
-	provjeriUvjet(t, UvjetRucnogSLetve, RucnoSLetve)
-}
-
-func provjeriUvjet(t *testing.T, uvjetZa func(string) (string, []any), goUvjet func(string, string, float64) bool) {
-	t.Helper()
 	db, err := sql.Open("sqlite", ":memory:")
 	if err != nil {
 		t.Fatal(err)
@@ -77,12 +67,13 @@ func provjeriUvjet(t *testing.T, uvjetZa func(string) (string, []any), goUvjet f
 		zelim[id] = prolazi
 	}
 	for _, s := range slucajeviRucnog {
-		upisi(s.cm, s.kvaliteta, s.vrsta, ReadingSourceManual, goUvjet(s.kvaliteta, s.vrsta, s.cm))
+		upisi(s.cm, s.kvaliteta, s.vrsta, ReadingSourceManual, s.zelim)
 		upisi(s.cm, s.kvaliteta, s.vrsta, ReadingSourceAutomatic, true)
+		upisi(s.cm, s.kvaliteta, s.vrsta, ReadingSourceImport, true)
 	}
 	upisi(nil, QualityMeasured, BiljeskaProcjena, ReadingSourceManual, true)
 
-	uvjet, args := uvjetZa("o")
+	uvjet, args := UvjetRucnogZaRacun("o")
 	rows, err := db.Query(`SELECT o.id FROM readings o WHERE `+uvjet, args...)
 	if err != nil {
 		t.Fatal(err)

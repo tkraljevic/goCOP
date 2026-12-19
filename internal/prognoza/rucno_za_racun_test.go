@@ -70,7 +70,8 @@ func TestNepouzdanoRucnoNeIzbacujeAutomatsko(t *testing.T) {
 // Bilješka uz vodostaj vrijedi samo za vodostaj: izmjereni protok uz
 // nepouzdan vodostaj ulazi, ali samo u sat bez drugog očitanja. Protok
 // izračunat iz takvog vodostaja ne ulazi, a od sumnjivog ručnog ne ulazi
-// ništa. Ručno bez vodostaja ulazi kakvo jest.
+// ništa. Ručno bez vodostaja ulazi kakvo jest. Preračunat vodostaj ručnog
+// očitanja ne ulazi, a uvezena rekonstrukcija ulazi kao i dosad.
 func TestRucnoBezPouzdanogVodostajaUSatima(t *testing.T) {
 	krivulja := redakOcitanja{izvor: models.ReadingSourceManual, vrsta: models.BiljeskaNepouzdano,
 		metoda: models.FlowMethodKrivulja, biljeskaProtoka: models.BiljeskaNaseKrivulje}
@@ -84,6 +85,7 @@ func TestRucnoBezPouzdanogVodostajaUSatima(t *testing.T) {
 		redakOcitanja{sat: 6, q: 70.0, izvor: models.ReadingSourceManual},
 		redakOcitanja{sat: 7, cm: 2500, izvor: models.ReadingSourceManual},
 		redakOcitanja{sat: 8, cm: 125, izvor: models.ReadingSourceManual, kvaliteta: models.QualityReconstructed},
+		redakOcitanja{sat: 9, cm: 126, izvor: models.ReadingSourceImport, kvaliteta: models.QualityReconstructed},
 	)
 	sati, err := o.citajSate(context.Background(), "proba", time.Date(2026, 10, 24, 0, 0, 0, 0, models.Zagreb), time.Time{})
 	if err != nil {
@@ -93,9 +95,7 @@ func TestRucnoBezPouzdanogVodostajaUSatima(t *testing.T) {
 		1: {q: sql.NullFloat64{Float64: 410, Valid: true}, rucno: true},
 		2: {cm: sql.NullInt64{Int64: 120, Valid: true}},
 		6: {q: sql.NullFloat64{Float64: 70, Valid: true}, rucno: true},
-	}
-	if models.RekonstruiranoRucnoURacunu {
-		zelim[8] = sirovoOcitanje{cm: sql.NullInt64{Int64: 125, Valid: true}, rucno: true}
+		9: {cm: sql.NullInt64{Int64: 126, Valid: true}},
 	}
 	if len(sati) != len(zelim) {
 		t.Errorf("sati %+v; želim %+v", sati, zelim)

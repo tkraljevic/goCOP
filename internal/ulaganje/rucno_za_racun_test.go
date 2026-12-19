@@ -53,3 +53,21 @@ func TestNepouzdanoRucnoUlazeSamoMjerenja(t *testing.T) {
 		t.Error("pospremanje bi obrisalo očitanje s vodostajem koji nije u arhivi")
 	}
 }
+
+// Preračunat vodostaj ručnog očitanja ne ulaže se ni bez bilješke i ostaje
+// u programu (Odluke (19. 12. 2026.)), a uvezena rekonstrukcija i dalje
+// ide u niz preračuna. Brojevi su izmišljeni.
+func TestPreracunatoRucnoNeUlazi(t *testing.T) {
+	rucno := ocit(8, 152, models.QualityReconstructed, "", "")
+	rucno.Source = models.ReadingSourceManual
+	uvezeno := ocit(9, 153, models.QualityReconstructed, "", "")
+	uvezeno.Source = models.ReadingSourceImport
+
+	iz, nisu := razvrstaj([]models.Reading{rucno, uvezeno})
+	if nisu.nepouzdanoRucno != 1 || len(iz.preracunato) != 1 || iz.preracunato[0].Vrijednost != 153 {
+		t.Errorf("ručnih izvan računa %d, preračun %+v; želim jedno i samo uvezeno", nisu.nepouzdanoRucno, iz.preracunato)
+	}
+	if len(iz.ulozeniID) != 1 || iz.ulozeniID[0] != uvezeno.ID.String() || !izvanArhive(rucno) {
+		t.Errorf("označeno za ulaganje %v; preračunato ručno mora ostati u programu", iz.ulozeniID)
+	}
+}
