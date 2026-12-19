@@ -46,7 +46,37 @@ func (u *Ulagac) popisiKvarove(sada time.Time, letve []string, iz *Ishod) error 
 		return err
 	}
 	potvrdjeni, greske := u.retciPotvrdjenih(sada, letve, stari)
-	return errors.Join(greske, u.zamijeniPopis(stari, append(novi, potvrdjeni...), iz))
+	zivi := append(novi, potvrdjeni...)
+	preneseni, gr := u.preneseni(zivi, stari)
+	return errors.Join(greske, gr, u.zamijeniPopis(stari, append(zivi, preneseni...), iz))
+}
+
+// ziv javlja je li izvor živ: njegove retke svježa arhiva piše sama, a
+// ostale dojave letve dobivaju ih prenesene.
+func ziv(izvor string) bool {
+	return slices.Contains(slices.Collect(maps.Values(IzvoriUzivo)), izvor)
+}
+
+// preneseni su retci živih izvora preneseni na ostale dojave iste letve
+// (arhiva.PreneseniRetci). Pišu se iznova svaki put iz redaka živih
+// izvora. Letvi kojoj se stablo ne da pročitati ostaju stari preneseni
+// retci, pa sati ne bi ušli u arhivu samo zato što stablo nije bilo čitljivo.
+func (u *Ulagac) preneseni(zivi, stari []arhiva.KvarPrograma) ([]arhiva.KvarPrograma, error) {
+	poLetvi := map[string][]arhiva.KvarPrograma{}
+	for _, k := range zivi {
+		poLetvi[k.Letva] = append(poLetvi[k.Letva], k)
+	}
+	var out []arhiva.KvarPrograma
+	var greske error
+	for _, letva := range slices.Sorted(maps.Keys(poLetvi)) {
+		retci, err := arhiva.PreneseniRetci(u.Koren, letva, poLetvi[letva], ziv)
+		if err != nil {
+			greske = errors.Join(greske, fmt.Errorf("preneseni kvar letve %s: %w", letva, err))
+			retci = slices.DeleteFunc(slices.Clone(stari), func(k arhiva.KvarPrograma) bool { return k.Letva != letva || ziv(k.Izvor) })
+		}
+		out = append(out, retci...)
+	}
+	return out, greske
 }
 
 // oznaka je ručna oznaka kvara mjernog uređaja letve.
@@ -103,16 +133,16 @@ func (u *Ulagac) retciOznaka() ([]arhiva.KvarPrograma, error) {
 // ziviNizovi su nizovi vodostaja i protoka živih izvora letve u stablu.
 func (u *Ulagac) ziviNizovi(letva string) ([]arhiva.NizLetve, error) {
 	svi, err := arhiva.SatniNizoviLetve(u.Koren, letva)
-	zivi := slices.Collect(maps.Values(IzvoriUzivo))
 	return slices.DeleteFunc(svi, func(n arhiva.NizLetve) bool {
-		return !slices.Contains(zivi, n.Izvor) || (n.Velicina != "vodostaj" && n.Velicina != "protok")
+		return !ziv(n.Izvor) || (n.Velicina != "vodostaj" && n.Velicina != "protok")
 	}), err
 }
 
-// retciPotvrdjenih su upisani kvarovi koje je potvrdila susjedna letva,
-// produljeni i dopunjeni onim što prepoznavanje sad nađe u uloženim letvama.
+// retciPotvrdjenih su upisani kvarovi živih izvora koje je potvrdila
+// susjedna letva, produljeni i dopunjeni onim što prepoznavanje sad nađe u
+// uloženim letvama. Preneseni retci se ne čuvaju, nego nastaju iznova.
 func (u *Ulagac) retciPotvrdjenih(sada time.Time, letve []string, stari []arhiva.KvarPrograma) ([]arhiva.KvarPrograma, error) {
-	out := slices.DeleteFunc(slices.Clone(stari), func(k arhiva.KvarPrograma) bool { return k.Razlog != arhiva.RazlogSusjed })
+	out := slices.DeleteFunc(slices.Clone(stari), func(k arhiva.KvarPrograma) bool { return k.Razlog != arhiva.RazlogSusjed || !ziv(k.Izvor) })
 	if u.Kvarovi == nil {
 		return out, nil
 	}
@@ -229,12 +259,14 @@ func istiRedak(a, b arhiva.KvarPrograma) bool {
 }
 
 // kljucRetka je redak bez kraja kvara koji je potvrdio susjed: niz, početak,
-// razlog, je li kvar zatvoren i kraj zatvorene oznake. Kraj kvara koji je
-// potvrdio susjed samo raste dok kvar traje (produlji), pa to nije velika
-// promjena. Kraj zatvorene oznake može se i skratiti (oznaku su zatvorila dva
-// računala bez veze), a skraćeni sati se vraćaju u arhivu.
+// razlog, je li kvar zatvoren, raspon i kraj zatvorene oznake. Kraj kvara
+// koji je potvrdio susjed samo raste dok kvar traje (produlji), pa to nije
+// velika promjena. Kraj zatvorene oznake može se i skratiti (oznaku su
+// zatvorila dva računala bez veze), a skraćeni sati se vraćaju u arhivu.
+// Novi raspon prenesenog retka mijenja i sate koji su već bili u kvaru.
 func kljucRetka(k arhiva.KvarPrograma) string {
-	kljuc := fmt.Sprintf("%s|%s|%s|%d|%s|%t", k.Letva, k.Izvor, k.Velicina, k.Od.Unix(), k.Razlog, k.Do == nil)
+	kljuc := fmt.Sprintf("%s|%s|%s|%d|%s|%t|%s|%s", k.Letva, k.Izvor, k.Velicina, k.Od.Unix(), k.Razlog, k.Do == nil,
+		arhiva.BrojUPopisu(k.Najmanje), arhiva.BrojUPopisu(k.Najvise))
 	if k.Razlog == arhiva.RazlogOznaka {
 		kljuc += fmt.Sprintf("|%d", kraj(k))
 	}

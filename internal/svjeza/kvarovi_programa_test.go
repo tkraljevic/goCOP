@@ -283,3 +283,74 @@ func TestPopisKvarovaGreske(t *testing.T) {
 		t.Error("maxVrijeme ne daje kasnije vrijeme")
 	}
 }
+
+// Redak živog izvora prenese se na uvezeni niz istog uređaja, s rasponom
+// vrijednosti koje je živi izvor javio u kvaru; redak drugog živog izvora
+// prenese se sa svojim rasponom. Preneseni retci nastaju iznova svaki put:
+// s uvezenim nizom nestanu i njegovi retci.
+func TestPopisKvarovaPreneseni(t *testing.T) {
+	u, koren := letvaSDvaIzvora(t)
+	if _, err := u.Ulozi(zg(2026, 11, 21, 5), true, false); err != nil {
+		t.Fatal(err)
+	}
+	velika(t, u, "proba")
+	mape, err := filepath.Glob(filepath.Join(koren, "*", "proba"))
+	if err != nil || len(mape) != 1 {
+		t.Fatalf("mapa letve u stablu: %v %v", mape, err)
+	}
+	uvezeni := filepath.Join(mape[0], "proba_letva-hv_vodostaj_satni_2026.csv")
+	if err := os.WriteFile(uvezeni, []byte("vrijeme;vodostaj_cm\n2026-11-20 12:00:00;312\n2026-11-20 13:00:00;520\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	p := &prepoznavacZadani{kvarovi: map[string][]KvarLetve{"proba": {{Od: zg(2026, 11, 20, 12), Do: zg(2026, 11, 20, 13), Susjed: "susjed-1"}}}}
+	u.Kvarovi = p.kvar
+	if _, err := u.Ulozi(zg(2026, 11, 21, 6), true, false); err != nil {
+		t.Fatal(err)
+	}
+	prenesen := func(najmanje string) *arhiva.KvarPrograma {
+		for _, k := range popisPrograma(t, koren) {
+			if k.Izvor == "letva-hv" && arhiva.BrojUPopisu(k.Najmanje) == najmanje {
+				return &k
+			}
+		}
+		return nil
+	}
+	if k := prenesen("321"); k == nil || arhiva.BrojUPopisu(k.Najvise) != "324" {
+		t.Errorf("redak drugog živog izvora: %+v", k)
+	}
+	k := prenesen("311")
+	if k == nil || arhiva.BrojUPopisu(k.Najvise) != "314" ||
+		k.Susjed() != "susjed-1" || k.Do == nil || !k.Do.Equal(zg(2026, 11, 20, 13).Add(29*time.Minute)) {
+		t.Fatalf("prenesen redak %+v", k)
+	}
+	velika(t, u, "proba")
+
+	// prepoznavanje kvar više ne vidi: redak ostaje isti i nije promjena
+	p.kvarovi = nil
+	if iz, err := u.Ulozi(zg(2026, 11, 21, 7), true, false); err != nil || len(iz.Kvarovi) != 0 || prenesen("311") == nil {
+		t.Errorf("isti preneseni redak: %v %v", iz.Kvarovi, err)
+	}
+
+	// uvezenog niza više nema: nema ni njegova retka, a to je velika promjena
+	if err := os.Remove(uvezeni); err != nil {
+		t.Fatal(err)
+	}
+	if iz, err := u.Ulozi(zg(2026, 11, 21, 8), true, false); err != nil || !slices.Equal(iz.Kvarovi, []string{"proba"}) || !velika(t, u, "proba") || prenesen("311") != nil || prenesen("321") != nil {
+		t.Errorf("bez uvezenog niza: %v %v", iz.Kvarovi, err)
+	}
+}
+
+// Kad se stablo letve ne da pročitati, ostaju stari preneseni retci te
+// letve, a greška se javi.
+func TestPreneseniKadStabloNijeCitljivo(t *testing.T) {
+	do := zg(2026, 11, 20, 13)
+	dolje, gore := 311.0, 314.0
+	zivi := []arhiva.KvarPrograma{{Letva: "proba", Izvor: "hv-uzivo", Velicina: "vodostaj", Od: zg(2026, 11, 20, 12), Do: &do}}
+	stari := append(slices.Clone(zivi),
+		arhiva.KvarPrograma{Letva: "proba", Izvor: "letva-hv", Velicina: "vodostaj", Od: zg(2026, 11, 20, 12), Do: &do, Najmanje: &dolje, Najvise: &gore},
+		arhiva.KvarPrograma{Letva: "druga", Izvor: "letva-hv", Velicina: "vodostaj", Od: zg(2026, 11, 20, 12), Do: &do, Najmanje: &dolje, Najvise: &gore})
+	out, err := (&Ulagac{Koren: filepath.Join(t.TempDir(), "nema")}).preneseni(zivi, stari)
+	if err == nil || !strings.Contains(err.Error(), "letve proba") || len(out) != 1 || out[0].Letva != "proba" || out[0].Izvor != "letva-hv" {
+		t.Errorf("nečitljivo stablo: %+v %v", out, err)
+	}
+}

@@ -5,9 +5,11 @@ import (
 	"cmp"
 	"encoding/csv"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -34,7 +36,10 @@ type KvarPrograma struct {
 	Letva, Izvor, Velicina string
 	Od                     time.Time
 	Do                     *time.Time // nil: bez kraja (oznaka koja traje)
-	Napomena, Razlog       string
+	// Najmanje i Najvise su raspon vrijednosti koje se odvajaju; nil: sve.
+	// Imaju ga samo retci preneseni na ostale dojave letve (PreneseniRetci).
+	Najmanje, Najvise *float64
+	Napomena, Razlog  string
 }
 
 // glavaPopisaPrograma je zaglavlje popisa programa. Gradnja ga preskače, pa
@@ -77,6 +82,9 @@ func kvarPrograma(r []string) (KvarPrograma, error) {
 		return KvarPrograma{}, fmt.Errorf("treba devet stupaca, a ima ih %d", len(r))
 	}
 	k := KvarPrograma{Letva: r[0], Izvor: r[1], Velicina: r[2], Napomena: r[7], Razlog: r[8]}
+	if err := k.procitajRaspon(r[5], r[6]); err != nil {
+		return k, err
+	}
 	zona := zonaIzvora(k.Izvor)
 	od, err := time.ParseInLocation(oblikVremena, r[3], zona)
 	if err != nil {
@@ -95,6 +103,17 @@ func kvarPrograma(r []string) (KvarPrograma, error) {
 	return k, nil
 }
 
+// procitajRaspon čita najmanje i najvise retka.
+func (k *KvarPrograma) procitajRaspon(najmanje, najvise string) (err error) {
+	if k.Najmanje, err = brojIliNista(najmanje); err != nil {
+		return fmt.Errorf("najmanje %q: %w", najmanje, err)
+	}
+	if k.Najvise, err = brojIliNista(najvise); err != nil {
+		return fmt.Errorf("najvise %q: %w", najvise, err)
+	}
+	return nil
+}
+
 // Susjed je šifra susjedne letve koja je kvar potvrdila; prazna kad razlog
 // nije susjed.
 func (k KvarPrograma) Susjed() string {
@@ -111,7 +130,16 @@ func (k KvarPrograma) redak() []string {
 	if k.Do != nil {
 		do = k.Do.In(zona).Format(oblikVremena)
 	}
-	return []string{k.Letva, k.Izvor, k.Velicina, k.Od.In(zona).Format(oblikVremena), do, "", "", cistaNapomena(k.Napomena), k.Razlog}
+	return []string{k.Letva, k.Izvor, k.Velicina, k.Od.In(zona).Format(oblikVremena), do,
+		BrojUPopisu(k.Najmanje), BrojUPopisu(k.Najvise), cistaNapomena(k.Napomena), k.Razlog}
+}
+
+// BrojUPopisu je granica raspona kako stoji u popisu; bez granice prazno.
+func BrojUPopisu(v *float64) string {
+	if v == nil {
+		return ""
+	}
+	return strconv.FormatFloat(*v, 'f', -1, 64)
 }
 
 // cistaNapomena je napomena bez znakova koji u ručnom popisu smetaju
@@ -133,12 +161,22 @@ func (k KvarPrograma) KaoUPopisu() KvarPrograma {
 }
 
 // PoredajKvarovePrograma slaže retke redom kojim stoje u datoteci: letva,
-// izvor, veličina, početak, razlog.
+// izvor, veličina, početak, razlog i raspon.
 func PoredajKvarovePrograma(kvarovi []KvarPrograma) {
 	slices.SortStableFunc(kvarovi, func(a, b KvarPrograma) int {
 		return cmp.Or(cmp.Compare(a.Letva, b.Letva), cmp.Compare(a.Izvor, b.Izvor),
-			cmp.Compare(a.Velicina, b.Velicina), a.Od.Compare(b.Od), cmp.Compare(a.Razlog, b.Razlog))
+			cmp.Compare(a.Velicina, b.Velicina), a.Od.Compare(b.Od), cmp.Compare(a.Razlog, b.Razlog),
+			cmp.Compare(granicaRaspona(a.Najmanje), granicaRaspona(b.Najmanje)),
+			cmp.Compare(granicaRaspona(a.Najvise), granicaRaspona(b.Najvise)))
 	})
+}
+
+// granicaRaspona je granica za redoslijed; bez granice ide prva.
+func granicaRaspona(v *float64) float64 {
+	if v == nil {
+		return math.Inf(-1)
+	}
+	return *v
 }
 
 // PisiKvarovePrograma piše popis kvarova programa iznova, poredan. Prije
