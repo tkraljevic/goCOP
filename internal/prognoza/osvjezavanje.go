@@ -88,6 +88,10 @@ type Osvjezivac struct {
 	// Kvarovi prepoznaju kvar mjerila (bezZaglavljenih); nil znači da se
 	// ne provjerava.
 	Kvarovi PrepoznavacKvarova
+	// CekaPotvrdu je prvo očitanje mjernog uređaja letve poslije dokazanog
+	// ispada dok ispravak od prije ispada čeka potvrdu ručnim očitanjem;
+	// nula kad ne čeka (cekanjePotvrde). nil znači da ništa ne čeka.
+	CekaPotvrdu func(ctx context.Context, letva string) (time.Time, error)
 	// Granica je gornja granica letve, ista kao pri preuzimanju
 	// (plato.Procjenitelj.GornjaGranica): automatsko očitanje iznad nje ne
 	// ulazi u prognozu (bezSkokova). Netočno kad je letva nema; nil znači da

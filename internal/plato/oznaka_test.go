@@ -169,6 +169,19 @@ func TestOpisOznake(t *testing.T) {
 	}
 }
 
+// Vrijednosti uređaja poslije ispada koje čekaju potvrdu ručnim očitanjem
+// (Odluke (19. 12. 2026.)) prognoza ne uzima kao cijeli uređaj u kvaru, a
+// napomena kaže od kada.
+func TestOpisCekaPotvrdu(t *testing.T) {
+	k := Kvar{Od: sat(15), Do: sat(18), Traje: true, CekaPotvrdu: true}
+	if !k.CijeliUredjaj() || !k.BezPrognoze() {
+		t.Error("vrijednosti koje čekaju potvrdu prognoza ipak uzima")
+	}
+	if got := Recenica(k, func(s string) string { return s }); got != "Mjerni uređaj se 20. 10. u 15 h javio poslije ispada, a ispravak od prije ispada čeka potvrdu ručnim očitanjem." {
+		t.Errorf("čeka potvrdu %q", got)
+	}
+}
+
 // Procjenitelj: oznaka se vidi u Kvarovima, u Stanju i prije nego što su
 // svojstva naučena (Stanje i BezCekanja), na izuzetoj letvi, i odmah nakon
 // Zaboravi; tuđa letva je ne vidi.

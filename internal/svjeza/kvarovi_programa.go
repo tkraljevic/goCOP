@@ -19,6 +19,9 @@ import (
 // obrisana oznaka nestane i gradnja vrati sate. Kvar koji je potvrdila
 // susjedna letva ostaje upisan i kad ga prepoznavanje više ne vidi, a dok
 // traje, kraj mu se pomiče do zadnjeg sata u kvaru, nikad unaprijed.
+// Vrijednosti uređaja poslije dokazanog ispada koje čekaju potvrdu ručnim
+// očitanjem pišu se iznova kao ručne oznake, i za ispravljeni vodostaj: kad
+// ručno stigne, redak nestane, a gradnja vrati sate s novim ispravkom.
 
 // DanaKvarova je koliko dana unatrag svježa arhiva traži kvar koji je
 // potvrdila susjedna letva; stariji kvar ide u ručni popis kvarova.
@@ -32,9 +35,10 @@ type KvarLetve struct {
 }
 
 // popisiKvarove napiše popis kvarova programa iznova: ručne oznake iz baze
-// čvora, upisane kvarove koje je potvrdila susjedna letva i nove kvarove
-// letvi koje su sad uložene. Letva kojoj se popis promijenio ide u
-// iz.Kvarovi i dobije veliku promjenu, pa se gradi i izdaje iste noći.
+// čvora, vrijednosti koje čekaju potvrdu ručnim očitanjem, upisane kvarove
+// koje je potvrdila susjedna letva i nove kvarove letvi koje su sad
+// uložene. Letva kojoj se popis promijenio ide u iz.Kvarovi i dobije
+// veliku promjenu, pa se gradi i izdaje iste noći.
 // Kvar letve koji se ne da provjeriti ne zaustavlja ostale.
 func (u *Ulagac) popisiKvarove(sada time.Time, letve []string, iz *Ishod) error {
 	stari, err := arhiva.CitajKvarovePrograma(u.Koren)
@@ -45,10 +49,14 @@ func (u *Ulagac) popisiKvarove(sada time.Time, letve []string, iz *Ishod) error 
 	if err != nil {
 		return err
 	}
+	cekanja, err := u.retciCekanja(sada)
+	if err != nil {
+		return err
+	}
 	potvrdjeni, greske := u.retciPotvrdjenih(sada, letve, stari)
-	zivi := append(novi, potvrdjeni...)
-	preneseni, gr := u.preneseni(zivi, stari)
-	return errors.Join(greske, gr, u.zamijeniPopis(stari, append(zivi, preneseni...), iz))
+	svoji := slices.Concat(novi, cekanja, potvrdjeni)
+	preneseni, gr := u.preneseni(svoji, stari)
+	return errors.Join(greske, gr, u.zamijeniPopis(stari, append(svoji, preneseni...), iz))
 }
 
 // ziv javlja je li izvor živ: njegove retke svježa arhiva piše sama, a
@@ -57,14 +65,22 @@ func ziv(izvor string) bool {
 	return slices.Contains(slices.Collect(maps.Values(IzvoriUzivo)), izvor)
 }
 
+// svoj javlja piše li svježa arhiva retke izvora sama: živ izvor i
+// ispravljeni vodostaj. Ostale dojave letve dobivaju retke prenesene.
+func svoj(izvor string) bool { return ziv(izvor) || arhiva.JeIspravljeno(izvor) }
+
 // preneseni su retci živih izvora preneseni na ostale dojave iste letve
 // (arhiva.PreneseniRetci). Pišu se iznova svaki put iz redaka živih
-// izvora. Letvi kojoj se stablo ne da pročitati ostaju stari preneseni
-// retci, pa sati ne bi ušli u arhivu samo zato što stablo nije bilo čitljivo.
-func (u *Ulagac) preneseni(zivi, stari []arhiva.KvarPrograma) ([]arhiva.KvarPrograma, error) {
+// izvora; redak ispravljenog vodostaja se ne prenosi, jer ostale dojave
+// drže vrijednosti uređaja. Letvi kojoj se stablo ne da pročitati ostaju
+// stari preneseni retci, pa sati ne bi ušli u arhivu samo zato što stablo
+// nije bilo čitljivo.
+func (u *Ulagac) preneseni(svoji, stari []arhiva.KvarPrograma) ([]arhiva.KvarPrograma, error) {
 	poLetvi := map[string][]arhiva.KvarPrograma{}
-	for _, k := range zivi {
-		poLetvi[k.Letva] = append(poLetvi[k.Letva], k)
+	for _, k := range svoji {
+		if ziv(k.Izvor) {
+			poLetvi[k.Letva] = append(poLetvi[k.Letva], k)
+		}
 	}
 	var out []arhiva.KvarPrograma
 	var greske error
@@ -72,7 +88,7 @@ func (u *Ulagac) preneseni(zivi, stari []arhiva.KvarPrograma) ([]arhiva.KvarProg
 		retci, err := arhiva.PreneseniRetci(u.Koren, letva, poLetvi[letva], ziv)
 		if err != nil {
 			greske = errors.Join(greske, fmt.Errorf("preneseni kvar letve %s: %w", letva, err))
-			retci = slices.DeleteFunc(slices.Clone(stari), func(k arhiva.KvarPrograma) bool { return k.Letva != letva || ziv(k.Izvor) })
+			retci = slices.DeleteFunc(slices.Clone(stari), func(k arhiva.KvarPrograma) bool { return k.Letva != letva || svoj(k.Izvor) })
 		}
 		out = append(out, retci...)
 	}
@@ -128,6 +144,44 @@ func (u *Ulagac) retciOznaka() ([]arhiva.KvarPrograma, error) {
 		}
 	}
 	return out, nil
+}
+
+// retciCekanja su retci za letve kojima vrijednosti uređaja poslije
+// dokazanog ispada čekaju potvrdu ručnim očitanjem: od prvog očitanja
+// poslije ispada, bez kraja, za svaki živi niz letve i za ispravljeni
+// vodostaj živih izvora u stablu.
+func (u *Ulagac) retciCekanja(sada time.Time) ([]arhiva.KvarPrograma, error) {
+	if u.CekanjaPotvrde == nil {
+		return nil, nil
+	}
+	cekanja, err := u.CekanjaPotvrde(sada)
+	if err != nil {
+		return nil, err
+	}
+	var out []arhiva.KvarPrograma
+	for _, letva := range slices.Sorted(maps.Keys(cekanja)) {
+		nizovi, err := u.nizoviCekanja(letva)
+		if err != nil {
+			return nil, err
+		}
+		for _, n := range nizovi {
+			out = append(out, arhiva.KvarPrograma{Letva: letva, Izvor: n.Izvor, Velicina: n.Velicina, Od: cekanja[letva],
+				Napomena: arhiva.NapomenaCekaPotvrdu, Razlog: arhiva.RazlogCekaPotvrdu}.KaoUPopisu())
+		}
+	}
+	return out, nil
+}
+
+// nizoviCekanja su živi nizovi letve u stablu (ziviNizovi) i ispravljeni
+// vodostaj živih izvora.
+func (u *Ulagac) nizoviCekanja(letva string) ([]arhiva.NizLetve, error) {
+	svi, err := arhiva.SatniNizoviLetve(u.Koren, letva)
+	return slices.DeleteFunc(svi, func(n arhiva.NizLetve) bool {
+		if izvorni, ispravljen := strings.CutSuffix(n.Izvor, arhiva.NastavakIspravljeno); ispravljen {
+			return n.Velicina != "vodostaj" || !ziv(izvorni)
+		}
+		return !ziv(n.Izvor) || (n.Velicina != "vodostaj" && n.Velicina != "protok")
+	}), err
 }
 
 // ziviNizovi su nizovi vodostaja i protoka živih izvora letve u stablu.

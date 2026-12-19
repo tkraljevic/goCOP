@@ -133,6 +133,10 @@ type Ulagac struct {
 	// prognoze ne uzima. nil bez prepoznavanja: popis kvarova programa tada
 	// drži samo ručne oznake i već upisane kvarove.
 	Kvarovi func(letva string, od, do time.Time) ([]KvarLetve, error)
+	// CekanjaPotvrde su letve kojima vrijednosti uređaja poslije dokazanog
+	// ispada čekaju potvrdu ručnim očitanjem, po šifri, s prvim očitanjem
+	// poslije ispada. nil kad ništa ne čeka.
+	CekanjaPotvrde func(sada time.Time) (map[string]time.Time, error)
 }
 
 // Ishod je što je jedno ulaganje napravilo.
