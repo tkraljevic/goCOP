@@ -32,8 +32,8 @@ func arhivaSVodom(t *testing.T, retci ...[]any) *sql.DB {
 
 // Temperatura vode za led: upis na letvi prije telemetrije iz očitanja,
 // HIS2000 i pohranjena telemetrija iz arhive, a susjedova mjerenja s
-// rangom susjeda i njegovim imenom. Satni HIS2000 i druge veličine ne
-// ulaze.
+// rangom susjeda i njegovim imenom. Satni HIS2000, druge veličine,
+// sumnjivo i preračunato ručno očitanje ne ulaze.
 func TestVodaZaLed(t *testing.T) {
 	k, _ := okolinaKruga(t, true)
 	if _, err := k.baza.Exec(`INSERT INTO stations (id, code, name, created_at, updated_at) VALUES
@@ -43,17 +43,19 @@ func TestVodaZaLed(t *testing.T) {
 	}
 	jutro := time.Date(2026, 12, 6, 7, 0, 0, 0, models.Zagreb)
 	for _, r := range []struct {
-		id, postaja, izvor string
-		kad                time.Time
-		temp               float64
+		id, postaja, izvor, kvaliteta string
+		kad                           time.Time
+		temp                          float64
 	}{
-		{"r1", "st-aljmas", "RUČNO", jutro, 2.5},
-		{"r2", "st-aljmas", "AUTOMATSKI", jutro.Add(time.Hour), 3.1},
-		{"r3", "st-dalj", "UVOZ", jutro, 2.2},
-		{"r4", "st-aljmas", "RUČNO", jutro.AddDate(0, -2, 0), 9},
+		{"r1", "st-aljmas", "RUČNO", "", jutro, 2.5},
+		{"r2", "st-aljmas", "AUTOMATSKI", "", jutro.Add(time.Hour), 3.1},
+		{"r3", "st-dalj", "UVOZ", models.QualityReconstructed, jutro, 2.2},
+		{"r4", "st-aljmas", "RUČNO", "", jutro.AddDate(0, -2, 0), 9},
+		{"r5", "st-aljmas", "RUČNO", models.QualityReconstructed, jutro.Add(2 * time.Hour), 7},
+		{"r6", "st-aljmas", "AUTOMATSKI", models.QualityUncertain, jutro.Add(3 * time.Hour), 8},
 	} {
-		if _, err := k.baza.Exec(`INSERT INTO readings (id, station_id, measured_at, temp_c, source, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, datetime('now'), datetime('now'))`, r.id, r.postaja, r.kad.UTC(), r.temp, r.izvor); err != nil {
+		if _, err := k.baza.Exec(`INSERT INTO readings (id, station_id, measured_at, temp_c, source, quality, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))`, r.id, r.postaja, r.kad.UTC(), r.temp, r.izvor, r.kvaliteta); err != nil {
 			t.Fatal(err)
 		}
 	}
