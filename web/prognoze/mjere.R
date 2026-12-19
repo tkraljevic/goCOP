@@ -178,6 +178,16 @@ upozori_na_isto_vrijeme <- function(izdanja, poredak) {
   }
 }
 
+# Sati koje je preuzimanje ostavilo prazne, iako ima mjerenja te letve i
+# veličine i poslije njih: izvoz ih je izostavio kao kvar mjernog uređaja.
+# Takav sat ne smije ući u račun ni iz jednog preuzimanja, bez obzira na
+# redoslijed, jer je u starijem možda bio prije nego što je kvar označen.
+prazni_sati <- function(x) {
+  niz <- paste(x$letva, x$velicina)
+  zadnji <- ave(ifelse(is.na(x$izmjereno), "", x$ciljni_utc), niz, FUN = max)
+  unique(paste(niz, x$ciljni_utc)[is.na(x$izmjereno) & x$ciljni_utc < zadnji])
+}
+
 mapa <- mapa_podataka()
 cat("Mapa s podacima:", normalizePath(mapa), "\n")
 skupljeno <- list(izdanja = list(), provjera = list(), valovi_sazetak = list(), valovi_nizovi = list())
@@ -215,10 +225,10 @@ if (all(lengths(skupljeno) == 0)) {
 rezultat <- list()
 if (length(skupljeno$izdanja) > 0) {
   # Ista izdana vrijednost u dva preuzimanja koja se preklapaju računa se
-  # jednom, iz novijeg preuzimanja: ono ima mjerenja koja su stigla poslije,
-  # a sat koji je u međuvremenu označen kao kvar u njemu je prazan. Novije je
-  # preuzimanje s mjerenjem do kasnijeg sata; vrijeme datoteke odlučuje samo
-  # kad su oba do istog sata.
+  # jednom, iz novijeg preuzimanja: ono ima mjerenja koja su stigla poslije.
+  # Novije je preuzimanje s mjerenjem do kasnijeg sata; vrijeme datoteke
+  # odlučuje samo kad su oba do istog sata. Sat koji je bilo koje preuzimanje
+  # ostavilo prazno kao kvar prazan je u svima (prazni_sati).
   izdanja <- skupljeno$izdanja
   do_sata <- sapply(izdanja, function(x) max(c("", x$ciljni_utc[!is.na(x$izmjereno)])))
   preuzeto <- sapply(izdanja, function(x) as.numeric(attr(x, "preuzeto")))
@@ -229,6 +239,7 @@ if (length(skupljeno$izdanja) > 0) {
   # kad ga je starije preuzimanje dalo uz drugo izdanje.
   sat <- paste(d$letva, d$velicina, d$ciljni_utc)
   d$izmjereno <- d$izmjereno[match(sat, sat)]
+  d$izmjereno[sat %in% unlist(lapply(izdanja, prazni_sati))] <- NA
   d <- dodaj_postojanost(d, c("letva", "velicina"))
   rezultat$izdanja <- ocijeni(d, c("velicina", "model"))
   rezultat$izdanja_po_letvi <- ocijeni(d, c("velicina", "letva"))
