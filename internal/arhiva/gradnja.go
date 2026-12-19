@@ -1084,7 +1084,7 @@ func mogucaVrijednost(velicina string, v float64) bool {
 	}
 	switch velicina {
 	case "vodostaj":
-		return v > -1500 && v < 2000 // cm; najdublje korito u nizu je -764
+		return models.MoguciVodostaj(v) // cm
 	case "temperatura":
 		return v >= -2 && v <= 45 // °C
 	case "koncentracija", "pronos":

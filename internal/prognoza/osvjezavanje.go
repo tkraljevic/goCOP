@@ -1230,9 +1230,12 @@ func (o *Osvjezivac) ucitajSirovo(ctx context.Context, letva string, od time.Tim
 
 // citajSate čita očitanja letve od od po satima, kako su u evidenciji; kad
 // je do zadan, samo do njega. Kad čitanje stane na pola, vraća pročitano uz
-// grešku, a kad ne krene, nil.
+// grešku, a kad ne krene, nil. Ručno očitanje ulazi samo s onim što smije u
+// račun (procitajOcitanje). Kad od njega ostane samo izmjereni protok, ulazi
+// samo u sat bez ijednog drugog očitanja, da ne istisne vodostaj tog sata.
 func (o *Osvjezivac) citajSate(ctx context.Context, letva string, od, do time.Time) (map[int64]sirovoOcitanje, error) {
-	upit := `SELECT o.measured_at, o.level_cm, o.flow_m3s, o.source = ?
+	upit := `SELECT o.measured_at, o.level_cm, o.flow_m3s, o.source = ?,
+			o.quality, o.vrsta_biljeske, o.flow_method, o.flow_note
 		FROM readings o JOIN stations s ON s.id = o.station_id
 		WHERE s.code = ? AND o.measured_at >= ?`
 	args := []any{models.ReadingSourceManual, letva, od}
@@ -1246,22 +1249,74 @@ func (o *Osvjezivac) citajSate(ctx context.Context, letva string, od, do time.Ti
 	}
 	defer r.Close()
 
-	sati := noviPoSatu[sirovoOcitanje]()
+	sati := satiOcitanja{noviPoSatu[sirovoOcitanje](), noviPoSatu[sirovoOcitanje]()}
 	for r.Next() {
-		// Stupac je DATETIME, pa ga upravljač sam pretvara u vrijeme; čitan
-		// kao tekst dolazi u drugom zapisu nego što u bazi stoji.
-		var t time.Time
-		var s sirovoOcitanje
-		if err := r.Scan(&t, &s.cm, &s.q, &s.rucno); err != nil {
+		t, s, bezVodostaja, err := procitajOcitanje(r)
+		if err != nil {
 			return nil, err
 		}
-		if !s.cm.Valid && !s.q.Valid {
-			continue
-		}
-		// Na pune sate isto kao namještanje iz arhive (poSatu).
-		sati.dodaj(t.Unix(), s)
+		sati.dodaj(t, s, bezVodostaja)
 	}
-	return sati.vrijednosti, r.Err()
+	return sati.vrijednosti(), r.Err()
+}
+
+// satiOcitanja su očitanja po satima i, odvojeno, ručna od kojih je ostao
+// samo izmjereni protok.
+type satiOcitanja struct{ sati, samoProtok poSatu[sirovoOcitanje] }
+
+// dodaj svede očitanje na puni sat isto kao namještanje iz arhive (poSatu);
+// očitanje bez ijedne vrijednosti preskoči.
+func (p satiOcitanja) dodaj(t time.Time, s sirovoOcitanje, bezVodostaja bool) {
+	switch {
+	case !s.cm.Valid && !s.q.Valid:
+	case bezVodostaja:
+		p.samoProtok.dodaj(t.Unix(), s)
+	default:
+		p.sati.dodaj(t.Unix(), s)
+	}
+}
+
+// vrijednosti su očitanja po satima; ručni protok bez vodostaja samo u
+// satu bez ijednog drugog očitanja.
+func (p satiOcitanja) vrijednosti() map[int64]sirovoOcitanje {
+	for sat, s := range p.samoProtok.vrijednosti {
+		if _, ima := p.sati.vrijednosti[sat]; !ima {
+			p.sati.vrijednosti[sat] = s
+		}
+	}
+	return p.sati.vrijednosti
+}
+
+// procitajOcitanje čita jedan redak upita citajSate. Ručnom očitanju čiji
+// vodostaj ne smije u račun (models.RucnoZaRacun) odbaci vodostaj i protok
+// izračunat iz njega, a sumnjivom sve (Odluke (19. 12. 2026.)). bezVodostaja
+// javlja da je od takvog očitanja ostao samo izmjereni protok.
+func procitajOcitanje(r *sql.Rows) (time.Time, sirovoOcitanje, bool, error) {
+	// Stupac je DATETIME, pa ga upravljač sam pretvara u vrijeme; čitan
+	// kao tekst dolazi u drugom zapisu nego što u bazi stoji.
+	var t time.Time
+	var s sirovoOcitanje
+	var kvaliteta, vrsta, metoda, biljeska string
+	if err := r.Scan(&t, &s.cm, &s.q, &s.rucno, &kvaliteta, &vrsta, &metoda, &biljeska); err != nil {
+		return t, s, false, err
+	}
+	if !s.rucno || rucnoUlazi(kvaliteta, vrsta, s.cm) {
+		return t, s, false, nil
+	}
+	s.cm = sql.NullInt64{}
+	if kvaliteta == models.QualityUncertain || models.ProtokIzNaseKrivulje(metoda, biljeska) {
+		s.q = sql.NullFloat64{}
+	}
+	return t, s, s.q.Valid, nil
+}
+
+// rucnoUlazi javlja ulazi li ručno očitanje u račun kakvo jest: nije
+// sumnjivo, a vodostaj, kad ga ima, smije u račun.
+func rucnoUlazi(kvaliteta, vrsta string, cm sql.NullInt64) bool {
+	if !cm.Valid {
+		return kvaliteta != models.QualityUncertain
+	}
+	return models.RucnoZaRacun(kvaliteta, vrsta, float64(cm.Int64))
 }
 
 func uVelicini(velicina string, cm sql.NullInt64, q sql.NullFloat64,

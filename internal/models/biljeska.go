@@ -1,6 +1,7 @@
 package models
 
 import (
+	"slices"
 	"strings"
 	"time"
 
@@ -91,13 +92,11 @@ func (b ArhivaBiljeska) JeKrajnost() bool { return b.JeVrh() || b.JeDno() }
 
 // Pouzdana javlja smije li vrijednost odlučivati o ekstremu i o fazi obrane.
 // Procjena, granica i nepouzdano očitanje ne smiju — svako iz svog razloga.
-func (b ArhivaBiljeska) Pouzdana() bool {
-	switch b.Vrsta {
-	case BiljeskaIznad, BiljeskaIspod, BiljeskaProcjena, BiljeskaNepouzdano:
-		return false
-	}
-	return true
-}
+func (b ArhivaBiljeska) Pouzdana() bool { return !slices.Contains(nepouzdaneVrste, b.Vrsta) }
+
+// nepouzdaneVrste su vrste bilješke uz koje vrijednost nije pouzdana
+// (Pouzdana); isti popis ide i u uvjet SQL-a (UvjetRucnogZaRacun).
+var nepouzdaneVrste = []string{BiljeskaIznad, BiljeskaIspod, BiljeskaProcjena, BiljeskaNepouzdano}
 
 // oznakeVrha i oznakeDna služe SAMO da se pri upisu predloži vrsta. Odluka je
 // čovjekova; pogađanje iz teksta ne smije odlučivati o brojkama, jer "nije bio

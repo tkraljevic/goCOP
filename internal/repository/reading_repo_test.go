@@ -521,6 +521,36 @@ func TestKrajnostiIzOcitanja(t *testing.T) {
 	}
 }
 
+// Ručno očitanje čiji vodostaj ne smije u račun nije krajnost letve:
+// procjena viša od svih i voda preko letve ne ulaze, a ni sumnjivo. Brojevi
+// su izmišljeni.
+func TestKrajnostiBezNepouzdanogRucnog(t *testing.T) {
+	o := novaOkolinaOcitanja(t)
+	ctx := context.Background()
+	o.upisi(t, letvaPrimjerovo, "", u2026(time.March, 9, 7, 0), cmVodostaja(210), models.ReadingOriginGoCOP)
+	o.upisi(t, letvaPrimjerovo, "", u2026(time.March, 10, 7, 0), cmVodostaja(90), models.ReadingOriginGoCOP)
+	for d, izmjena := range map[int][2]string{
+		11: {"", models.BiljeskaProcjena},
+		12: {"", models.BiljeskaIznad},
+		13: {models.QualityUncertain, ""},
+		14: {"", models.BiljeskaIspod},
+	} {
+		cm := 500 + d
+		if d == 14 {
+			cm = 20
+		}
+		rd := o.upisi(t, letvaPrimjerovo, "", u2026(time.March, d, 7, 0), cmVodostaja(cm), models.ReadingOriginGoCOP)
+		if _, err := o.baza.Exec(`UPDATE readings SET source = ?, quality = ?, vrsta_biljeske = ? WHERE id = ?`,
+			models.ReadingSourceManual, izmjena[0], izmjena[1], rd.ID.String()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	k := o.repo.KandidatiKrajnosti(ctx, letvaPrimjerovo, 5)
+	if len(k.Najvisa) != 2 || k.Najvisa[0].LevelCm != 210 || len(k.Najniza) != 2 || k.Najniza[0].LevelCm != 90 {
+		t.Errorf("kandidati: %+v", k)
+	}
+}
+
 // Greška baze ne prolazi tiho: iz zatvorene baze popisi i brojevi vraćaju
 // grešku, a ne prazan rezultat; prvo očitanje i krajnosti tada kažu da ih
 // nema. Zapis koji se ne da pročitati ruši pregled umjesto da ga preskoči.

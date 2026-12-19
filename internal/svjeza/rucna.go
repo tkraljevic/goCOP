@@ -170,7 +170,7 @@ func (u *Ulagac) upisiRucna(sliv, letva, vrsta string, p rucnaPromjene, ostaci *
 
 // rucnaUBazi su ručna očitanja vodostaja letve u bazi: ona koja ulaze u
 // arhivu (vrijede, po trenutku) i trenuci očitanja koja su u bazi, a ne
-// ulaze (iskljucena, arhiva.UlaziURucni). Kad dva stoje u istom trenutku, vrijedi
+// ulaze (iskljucena, models.RucnoSLetve). Kad dva stoje u istom trenutku, vrijedi
 // zadnje upisano.
 type rucnaUBazi struct {
 	vrijede    map[int64]float64
@@ -207,7 +207,7 @@ func (u *Ulagac) rucna(letva string, kraj time.Time) (rucnaUBazi, error) {
 		if err := r.Scan(&kad, &cm, &kvaliteta, &vrsta); err != nil {
 			return out, err
 		}
-		out.dodaj(kad.Unix(), cm, arhiva.UlaziURucni(kvaliteta, vrsta, cm))
+		out.dodaj(kad.Unix(), cm, models.RucnoSLetve(kvaliteta, vrsta, cm))
 	}
 	return out, r.Err()
 }
