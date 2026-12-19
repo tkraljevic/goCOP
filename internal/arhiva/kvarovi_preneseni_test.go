@@ -183,6 +183,10 @@ func TestPreneseniPrekoRupeZivog(t *testing.T) {
 		{"predugačka rupa", []float64{150, n, n, n, n, n, n, n, 150}, []float64{150, 150, 150, 150, 150, 150, 150, 150, 150}, 2, 0, 5},
 		{"između prije i poslije", []float64{140, n, 160}, []float64{140, 150, 160}, 1, 0, 0},
 		{"izvan prije i poslije", []float64{140, n, 160}, []float64{140, 170, 160}, 2, 0, 2},
+		// granica od 1 cm vrijedi i u rupi (nalaz ponovnog pregleda #1117)
+		{"1 cm iza poslije", []float64{140, n, 160}, []float64{140, 161, 160}, 1, 0, 0},
+		{"2 cm iza poslije", []float64{140, n, 160}, []float64{140, 162, 160}, 2, 0, 2},
+		{"1 cm ispod prije", []float64{140, n, 160}, []float64{140, 139, 160}, 1, 0, 0},
 		{"samo prije", []float64{150, 150, n}, []float64{150, 150, 150}, 1, 0, 0},
 		{"rupa na početku", []float64{n, 150, 150}, []float64{150, 150, 150}, 1, 0, 0},
 	} {
