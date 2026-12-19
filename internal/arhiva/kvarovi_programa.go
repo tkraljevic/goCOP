@@ -152,6 +152,12 @@ func (k KvarPrograma) redak() []string {
 		BrojUPopisu(k.Najmanje), BrojUPopisu(k.Najvise), cistaNapomena(k.Napomena), k.Razlog}
 }
 
+// IstiUPopisu javlja bi li dva retka u popisu programa stajala jednako:
+// isti niz, početak, kraj, raspon, napomena i razlog.
+func (k KvarPrograma) IstiUPopisu(d KvarPrograma) bool {
+	return slices.Equal(k.redak(), d.redak())
+}
+
 // BrojUPopisu je granica raspona kako stoji u popisu; bez granice prazno.
 func BrojUPopisu(v *float64) string {
 	if v == nil {

@@ -514,3 +514,39 @@ func TestKljucPrenesenogRetka(t *testing.T) {
 		t.Errorf("novi niz s prenesenim retkom: %v", l)
 	}
 }
+
+// Nalaz pregleda #1117: prenesenom retku oznake koja traje mijenjaju se
+// početak i raspon dok uređaj zanosi. Popis se tada upiše iznova, iako to
+// nije velika promjena; isti popis se ne piše.
+func TestUpisPrenesenogRetka(t *testing.T) {
+	r := func(od int, dolje, gore float64) arhiva.KvarPrograma {
+		return arhiva.KvarPrograma{Letva: "proba", Izvor: "letva-hv", Velicina: "vodostaj", Od: zg(2026, 11, 20, od),
+			Najmanje: &dolje, Najvise: &gore, Napomena: "oznaka", Razlog: arhiva.RazlogOznaka}
+	}
+	koren := t.TempDir()
+	u := &Ulagac{Baza: praznaBaza(t, `CREATE TABLE svjeza_arhiva (kljuc TEXT, ceka INTEGER, velika INTEGER)`,
+		`INSERT INTO svjeza_arhiva VALUES ('proba', 0, 0)`), Koren: koren}
+	stari := []arhiva.KvarPrograma{r(6, 349, 351)}
+	for ime, novi := range map[string]arhiva.KvarPrograma{"raspon": r(6, 349, 356), "početak": r(7, 349, 351)} {
+		iz := &Ishod{}
+		if err := u.zamijeniPopis(stari, []arhiva.KvarPrograma{novi}, iz); err != nil || len(iz.Kvarovi) != 0 {
+			t.Errorf("%s: %v %v", ime, iz.Kvarovi, err)
+		}
+		if p := popisPrograma(t, koren); len(p) != 1 || !p[0].IstiUPopisu(novi) {
+			t.Errorf("%s: u popisu je %+v, a izračun je %+v", ime, p, novi)
+		}
+	}
+	if err := os.Remove(filepath.Join(koren, "kvarovi-programa.csv")); err != nil {
+		t.Fatal(err)
+	}
+	if err := u.zamijeniPopis(stari, []arhiva.KvarPrograma{r(6, 349, 351)}, &Ishod{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(koren, "kvarovi-programa.csv")); !os.IsNotExist(err) {
+		t.Errorf("isti popis je napisan iznova: %v", err)
+	}
+	var v int
+	if err := u.Baza.QueryRow(`SELECT velika FROM svjeza_arhiva`).Scan(&v); err != nil || v != 0 {
+		t.Errorf("novi početak ili raspon prenesenog retka zapamćen je kao velika promjena: %d %v", v, err)
+	}
+}

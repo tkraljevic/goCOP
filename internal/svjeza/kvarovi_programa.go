@@ -317,15 +317,16 @@ func maxVrijeme(a, b time.Time) time.Time {
 	return a
 }
 
-// zamijeniPopis napiše novi popis kad se razlikuje od starog. Letvi kojoj se
-// promijenio koji redak (a ne samo kraj kvara koji je potvrdio susjed)
+// zamijeniPopis napiše novi popis kad bi u datoteci stajao drukčije od
+// starog, i kad se prenesenom retku promijene samo početak ili raspon (nalaz
+// pregleda #1117). Letvi kojoj se promijenio ključ kojeg retka (kljucRetka)
 // zapamti veliku promjenu i doda je u iz.Kvarovi. Velika promjena se
 // zapamti prije upisa: iduću noć stari je popis već jednak novom, pa bi se
 // izgubila kad bi upis prošao, a pamćenje ne. Paket koji ode bez promjene ne
 // smeta.
 func (u *Ulagac) zamijeniPopis(stari, novi []arhiva.KvarPrograma, iz *Ishod) error {
 	arhiva.PoredajKvarovePrograma(novi)
-	if slices.EqualFunc(stari, novi, istiRedak) {
+	if slices.EqualFunc(stari, novi, arhiva.KvarPrograma.IstiUPopisu) {
 		return nil
 	}
 	promijenjene := promijenjeneLetve(stari, novi)
@@ -341,11 +342,8 @@ func (u *Ulagac) zamijeniPopis(stari, novi []arhiva.KvarPrograma, iz *Ishod) err
 	return nil
 }
 
-func istiRedak(a, b arhiva.KvarPrograma) bool {
-	return kljucRetka(a) == kljucRetka(b) && a.Napomena == b.Napomena && kraj(a) == kraj(b)
-}
-
-// kljucRetka je redak bez kraja kvara koji je potvrdio susjed: niz, početak,
+// kljucRetka odlučuje samo o velikoj promjeni (promijenjeneLetve), ne o
+// upisu popisa. To je redak bez kraja kvara koji je potvrdio susjed: niz, početak,
 // razlog, je li kvar zatvoren i kraj zatvorene oznake. Kraj kvara koji je
 // potvrdio susjed samo raste dok kvar traje (produlji), pa to nije velika
 // promjena. Kraj zatvorene oznake može se i skratiti (oznaku su zatvorila

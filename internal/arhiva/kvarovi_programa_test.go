@@ -393,3 +393,32 @@ func TestCitajRucneKvarove(t *testing.T) {
 		t.Errorf("pokvaren ručni popis: %v", err)
 	}
 }
+
+// Dva retka su ista u popisu kad bi u datoteci stajala jednako: sekunde i
+// znakovi koje napomena ne smije imati ne mijenjaju ništa, a drugi početak,
+// kraj ili raspon mijenjaju.
+func TestIstiUPopisu(t *testing.T) {
+	od, do := time.Date(2026, 11, 20, 6, 0, 0, 0, time.UTC), time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
+	dolje, gore, vise := 349.0, 351.0, 356.0
+	a := KvarPrograma{Letva: "proba", Izvor: "letva-hv", Velicina: "vodostaj", Od: od, Do: &do, Najmanje: &dolje, Najvise: &gore,
+		Napomena: "kvar; provjera", Razlog: RazlogOznaka}
+	b := a
+	b.Od, b.Napomena = od.Add(20*time.Second), "kvar, provjera"
+	if !a.IstiUPopisu(b) {
+		t.Error("isti redak u popisu razlikuje se")
+	}
+	kasnije := od.Add(time.Hour)
+	for ime, izmijeni := range map[string]func(*KvarPrograma){
+		"početak":     func(k *KvarPrograma) { k.Od = kasnije },
+		"kraj":        func(k *KvarPrograma) { k.Do = nil },
+		"raspon":      func(k *KvarPrograma) { k.Najvise = &vise },
+		"bez raspona": func(k *KvarPrograma) { k.Najmanje, k.Najvise = nil, nil },
+		"razlog":      func(k *KvarPrograma) { k.Razlog = RazlogSusjed },
+	} {
+		c := a
+		izmijeni(&c)
+		if a.IstiUPopisu(c) {
+			t.Errorf("%s: drukčiji redak je isti u popisu", ime)
+		}
+	}
+}
