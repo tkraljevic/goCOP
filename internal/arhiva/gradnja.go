@@ -443,8 +443,9 @@ func Izgradi(koren, baza, samo string, zapisi io.Writer) (Izvjestaj, error) {
 // bezIspraznjenih makne iz arhive nizove koje je program ispraznio
 // (makniIspraznjene). To ide prije spajanja, da maknuta vrijednost ode i iz
 // spojenog niza. Kad u stablu nema nijednog niza, gradnja je gotova: bez
-// ispražnjenih to je greška, a s njima se samo spoji ono što je ostalo.
-// Uz grešku je gradnja uvijek gotova.
+// ispražnjenih to je greška, osim kad ni arhiva nema nijedan niz letve
+// (praznaLetva), a s njima se samo spoji ono što je ostalo. Uz grešku je
+// gradnja uvijek gotova.
 func bezIspraznjenih(db *sql.DB, koren string, nizovi map[string]*niz, samo string, iz *Izvjestaj, zapisi io.Writer) (bool, error) {
 	maknuto, err := makniIspraznjene(db, koren, nizovi, samo, zapisi)
 	switch {
@@ -453,7 +454,7 @@ func bezIspraznjenih(db *sql.DB, koren string, nizovi map[string]*niz, samo stri
 	case len(nizovi) > 0:
 		return false, nil
 	case maknuto == 0:
-		return true, fmt.Errorf("nema nijednog niza za uvoz")
+		return true, gradnjaBezNizova(db, samo, iz)
 	}
 	iz.Spojenih, err = spoji(db, samo)
 	return true, err
@@ -2581,4 +2582,31 @@ func MakniSnimku(db *sql.DB, baza, koren, letva, datum string) (int, error) {
 		return 0, err
 	}
 	return int(tocaka), tx.Commit()
+}
+
+// gradnjaBezNizova završi gradnju kad u stablu nema nijednog niza, a ništa
+// nije ispražnjeno: to je greška, osim kad ni arhiva nema nijedan niz letve
+// (praznaLetva). Tada se letva samo spoji, da ne ostane ni zaostali spoj.
+func gradnjaBezNizova(db *sql.DB, samo string, iz *Izvjestaj) error {
+	if !praznaLetva(db, samo) {
+		return fmt.Errorf("nema nijednog niza za uvoz")
+	}
+	var err error
+	iz.Spojenih, err = spoji(db, samo)
+	return err
+}
+
+// praznaLetva javlja da gradnja jedne letve nema što ni maknuti: ni arhiva
+// nema nijedan njezin niz (npr. letva je imala samo ručno očitanje, pa je
+// maknuto). Gradnja tada nije greška, da letva ne ostane na redu svaki krug
+// (nalaz ponovnog pregleda #1113). Kad arhiva još ima nizove, stablo bez
+// njih i dalje je greška: stablo je možda samo nedostupno. Upit koji ne
+// uspije znači da letva nije prazna.
+func praznaLetva(db *sql.DB, samo string) bool {
+	if samo == "" {
+		return false
+	}
+	var n int
+	err := db.QueryRow(`SELECT count(*) FROM nizovi WHERE letva = ?`, samo).Scan(&n)
+	return err == nil && n == 0
 }
