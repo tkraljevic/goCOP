@@ -4,6 +4,9 @@
 # Treba samo osnovni R, bez paketa koje treba instalirati. Iz naredbenog
 # retka: Rscript mjere.R <mapa s CSV-ovima>.
 #
+# Izdanja za cijelu godinu trebaju puno memorije, oko 16 GB. Bolje je
+# preuzimati i računati po mjesec.
+#
 # Što se računa, po dosegu (koliko sati unaprijed):
 #   - RMSE: korijen srednjeg kvadrata pogreške, pogreška = prognoza - izmjereno;
 #   - pristranost: srednja pogreška s predznakom (negativno = prognoza preniska);
@@ -38,10 +41,22 @@ interval_score <- function(y, dolje, gore) {
   mean((gore - dolje) + (2 / alfa) * (dolje - y) * (y < dolje) + (2 / alfa) * (y - gore) * (y > gore))
 }
 
+# Vrsta stupaca po imenu: tekst, broj ili NULL za stupac koji se ne čita.
+# Zadana vrsta štedi memoriju i vrijeme, jer R ne mora pogađati.
+vrste_stupaca <- c(izdano_utc = "character", ciljni_utc = "character", letva = "character",
+                   velicina = "character", model = "character", vrsta = "character", val = "character",
+                   doseg_h = "numeric", prognoza = "numeric", dolje = "numeric", gore = "numeric",
+                   izmjereno = "numeric", postojanost = "numeric", vrh_prognoze = "numeric",
+                   iz_krivulje = "NULL")
+
 # CSV iz goCOP-a: točka-zarez, decimalna točka, UTF-8 s oznakom na početku.
 citaj <- function(put) {
+  veza <- file(put, encoding = "UTF-8-BOM")
+  zaglavlje <- gsub("\"", "", strsplit(readLines(veza, n = 1, warn = FALSE), ";", fixed = TRUE)[[1]])
+  close(veza)
+  vrste <- unname(vrste_stupaca[zaglavlje])
   read.table(put, sep = ";", header = TRUE, dec = ".", quote = "\"", comment.char = "",
-             na.strings = c("", "NA"), fileEncoding = "UTF-8-BOM",
+             na.strings = c("", "NA"), fileEncoding = "UTF-8-BOM", colClasses = vrste,
              stringsAsFactors = FALSE, check.names = FALSE)
 }
 
@@ -158,6 +173,8 @@ for (put in datoteke_iz(mapa)) {
   # redaka na mjesec. Zadržavaju se samo dosezi koji se računaju i sat
   # izdanja, iz kojeg se uzima postojanost.
   if (vrsta == "izdanja") d <- d[d$doseg_h %in% c(0, dosezi), , drop = FALSE]
+  # Vrijeme datoteke je vrijeme preuzimanja; kopiranje ga može promijeniti.
+  attr(d, "preuzeto") <- file.mtime(put)
   skupljeno[[vrsta]][[basename(put)]] <- d
 }
 if (all(lengths(skupljeno) == 0)) {
@@ -167,8 +184,11 @@ if (all(lengths(skupljeno) == 0)) {
 
 rezultat <- list()
 if (length(skupljeno$izdanja) > 0) {
-  d <- do.call(rbind, unname(skupljeno$izdanja))
-  # Ista izdana vrijednost u dva preuzimanja koja se preklapaju računa se jednom.
+  # Ista izdana vrijednost u dva preuzimanja koja se preklapaju računa se
+  # jednom, iz novijeg preuzimanja: ono ima mjerenja koja su stigla poslije,
+  # a sat koji je u međuvremenu označen kao kvar u njemu je prazan.
+  preuzeto <- sapply(skupljeno$izdanja, function(x) as.numeric(attr(x, "preuzeto")))
+  d <- do.call(rbind, unname(skupljeno$izdanja[order(preuzeto, decreasing = TRUE)]))
   d <- d[!duplicated(paste(d$izdano_utc, d$letva, d$velicina, d$ciljni_utc)), , drop = FALSE]
   d <- dodaj_postojanost(d, c("letva", "velicina"))
   rezultat$izdanja <- ocijeni(d, c("velicina", "model"))

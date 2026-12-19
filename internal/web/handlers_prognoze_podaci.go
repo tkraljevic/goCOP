@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/csv"
 	"fmt"
+	"log"
 	"math"
 	"net/http"
 	"os"
@@ -42,15 +43,16 @@ var reOpisModela = regexp.MustCompile(`^opis-modela[A-Za-z0-9_.-]*\.pdf$`)
 const samoZaDjelatnike = "Ovaj dokument je samo za djelatnike."
 
 // vidiOpisModela kaže je li račun djelatnik: globalni administrator ili
-// račun s barem jednom važećom dužnošću koja nije Gost. Samo on vidi opis
-// modela. Gost (civilna zaštita, uprava, mediji), račun kojem je dužnost
-// istekla i račun bez prava ga ne vide.
+// račun s barem jednom važećom dužnošću poznate uloge koja nije Gost
+// (preglednik i vanjski suradnici jesu). Samo on vidi opis modela. Gost
+// (civilna zaštita, uprava, mediji), račun kojem je dužnost istekla, račun
+// s nepoznatom ili praznom ulogom i račun bez prava ga ne vide.
 func vidiOpisModela(p *models.UserPermissions, sad time.Time) bool {
 	if p == nil {
 		return false
 	}
 	return p.IsGlobalAdmin || slices.ContainsFunc(models.VazecaZaduzenja(p.User.Duties, sad),
-		func(d models.Duty) bool { return d.Role != models.RoleGuest })
+		func(d models.Duty) bool { return d.Role != models.RoleGuest && d.Role.Poznata() })
 }
 
 // vidiOpisModelaZahtjev kaže smije li prijavljeni račun vidjeti opis modela
@@ -243,12 +245,8 @@ func daNe(b bool) string {
 	return "ne"
 }
 
-// mjerenoZaIzvoz čita izmjerene vrijednosti letvi iz izvoza, po satu: vodostaj
-// iz očitanja, protok gdje je izmjeren. Očitanje koje nije na puni sat
-// pripisuje se najbližem. Uzimaju se samo mjerenja koja prolaze sito kao
-// srednjak dana (mjerenjaBezKvara): sati pod ručnom oznakom kvara i kvar
-// koji je sito prepoznalo ostaju prazni, da kriva vrijednost ne uđe u
-// mjere točnosti. Kad se sito ne da pročitati, letva ostaje bez mjerenja.
+// mjerenoZaIzvoz čita izmjerene vrijednosti letvi iz izvoza, po satu
+// (mjerenoLetve). Letva kojoj se mjerenja ne daju pročitati ostaje bez njih.
 func (h *PrognozeHandler) mjerenoZaIzvoz(ctx context.Context, postaje map[string]models.Station,
 	izdane []prognoza.Izdana) map[prognoza.Izvor]map[int64]float64 {
 	out := map[prognoza.Izvor]map[int64]float64{}
@@ -269,32 +267,62 @@ func (h *PrognozeHandler) mjerenoZaIzvoz(ctx context.Context, postaje map[string
 		if !ima {
 			continue
 		}
-		rs, err := h.mjerenjaBezKvara(ctx, st,
+		vod, pro, err := h.mjerenoLetve(ctx, st,
 			time.Unix(r[0]*3600, 0).Add(-30*time.Minute), time.Unix(r[1]*3600, 0).Add(30*time.Minute))
 		if err != nil {
+			log.Printf("izvoz izdanja, mjerenja letve %s: %v", letva, err)
 			continue
-		}
-		vod := map[int64]float64{}
-		pro := map[int64]float64{}
-		odmak := map[int64]time.Duration{}
-		for _, rd := range rs {
-			sat := rd.MeasuredAt.Round(time.Hour).Unix() / 3600
-			o := rd.MeasuredAt.Sub(time.Unix(sat*3600, 0)).Abs()
-			if prije, bilo := odmak[sat]; bilo && o >= prije {
-				continue
-			}
-			odmak[sat] = o
-			if rd.LevelCm != nil {
-				vod[sat] = float64(*rd.LevelCm)
-			}
-			if rd.FlowM3s != nil {
-				pro[sat] = *rd.FlowM3s
-			}
 		}
 		out[prognoza.Izvor{Letva: letva, Velicina: "vodostaj"}] = vod
 		out[prognoza.Izvor{Letva: letva, Velicina: "protok"}] = pro
 	}
 	return out
+}
+
+// mjerenoLetve su vodostaj i protok letve po satu od od do do. Očitanje koje
+// nije na puni sat pripisuje se najbližem. Kriva vrijednost ne smije ući u
+// mjere točnosti, pa ostaju prazni sati koje izbacuje sito kao za srednjak
+// dana (mjerenjaBezKvara: ručna oznaka kvara, kvar koji je sito prepoznalo)
+// i sati koje je noćna arhiva izdvojila kao kvar (popis kvarova programa,
+// ručni popis kvarova), jer ih živo sito ne vidi. Kad se sito ili arhiva ne
+// daju pročitati, vraća grešku: bolje bez mjerenja nego s kvarom.
+func (h *PrognozeHandler) mjerenoLetve(ctx context.Context, st models.Station, od, do time.Time) (vod, pro map[int64]float64, err error) {
+	rs, err := h.mjerenjaBezKvara(ctx, st, od, do)
+	if err != nil {
+		return nil, nil, err
+	}
+	vod, pro = map[int64]float64{}, map[int64]float64{}
+	odmak := map[int64]time.Duration{}
+	for _, rd := range rs {
+		sat := rd.MeasuredAt.Round(time.Hour).Unix() / 3600
+		o := rd.MeasuredAt.Sub(time.Unix(sat*3600, 0)).Abs()
+		if prije, bilo := odmak[sat]; bilo && o >= prije {
+			continue
+		}
+		odmak[sat] = o
+		if rd.LevelCm != nil {
+			vod[sat] = float64(*rd.LevelCm)
+		}
+		if rd.FlowM3s != nil {
+			pro[sat] = *rd.FlowM3s
+		}
+	}
+	if h.arhiva == nil {
+		return vod, pro, nil
+	}
+	arh := h.arhiva()
+	if arh == nil {
+		return vod, pro, nil
+	}
+	izdvojeni, err := arh.SatiIzdvojeni(ctx, st.Code, od, do)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, t := range izdvojeni {
+		delete(vod, t.Unix()/3600)
+		delete(pro, t.Unix()/3600)
+	}
+	return vod, pro, nil
 }
 
 // suradnja je rečenica o tome tko model radi i proučava; ide i na stranicu i

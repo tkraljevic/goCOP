@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"fmt"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -14,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"gocop/internal/arhiva"
 	"gocop/internal/ledger"
 	"gocop/internal/models"
 	"gocop/internal/prognoza"
@@ -106,7 +108,7 @@ func TestMjereRRacunaNaIzmisljenimPodacima(t *testing.T) {
 		t.Skip("nema Rscripta")
 	}
 	dir := t.TempDir()
-	// Pogreške na 24 h: −2 i +4 → pomak 1, RMSE √10 = 3,2. Postojanost
+	// Pogreške na 24 h: −2 i +4 → pristranost 1, RMSE √10 = 3,2. Postojanost
 	// (voda u satu izdanja) griješi −12 i −4 → RMSE √80 = 8,9, vještina 65 %.
 	// Prva vrijednost je u rasponu, druga 1 cm ispod → pokrivenost 50 %,
 	// interval score (12 + 6 + 1/0,15) / 2 = 12,3.
@@ -119,16 +121,23 @@ func TestMjereRRacunaNaIzmisljenimPodacima(t *testing.T) {
 	// Vrh 300 cm, najviša najava 296 → promašaj −4; postojanost 280 → 20.
 	valovi := "\ufeffvrsta;val;letva;doseg_h;izmjereno;prognoza;vrh_prognoze;postojanost\n" +
 		"vrh;Rijeka-2020-01-01;izmisljena;24;300;290;296;280\n"
+	const starije = "izdanja_2026-08-15_2026-09-10.csv"
 	for ime, sadrzaj := range map[string]string{
 		"izdanja_2026-09-01_2026-09-30.csv": izdanja, "hindcast_valovi_sazetak.csv": valovi, "mjere.R": string(webassets.MjereR),
-		// drugo preuzimanje koje se preklapa s prvim: isti redak broji se jednom
-		"izdanja_2026-09-06_2026-09-30.csv": zaglavljeIzdanja(t) + "\n" +
-			"2026-09-06 08:00;izmisljena;vodostaj;2026-09-07 08:00;24;120;117;123;lanac-1;ne;116\n" +
+		// Starije preuzimanje koje se preklapa s novijim (i ide prije njega po
+		// imenu): u njemu je za isti sat izmjereno 118, koje je poslije
+		// ispravljeno. Redak se broji jednom, s vrijednošću iz novijeg (116).
+		starije: zaglavljeIzdanja(t) + "\n" +
+			"2026-09-06 08:00;izmisljena;vodostaj;2026-09-07 08:00;24;120;117;123;lanac-1;ne;118\n" +
 			"2026-09-06 08:00;izmisljena;vodostaj;2026-09-07 14:00;30;121;117;125;lanac-1;ne;117\n",
 	} {
 		if err := os.WriteFile(filepath.Join(dir, ime), []byte(sadrzaj), 0o644); err != nil {
 			t.Fatal(err)
 		}
+	}
+	dan := time.Now().Add(-24 * time.Hour)
+	if err := os.Chtimes(filepath.Join(dir, starije), dan, dan); err != nil {
+		t.Fatal(err)
 	}
 	// Široki ispis, da tablica stane u jedan redak kao u RStudiju na širokom zaslonu.
 	skripta := strings.ReplaceAll(filepath.Join(dir, "mjere.R"), `'`, `\'`)
@@ -237,14 +246,17 @@ func TestVidiOpisModela(t *testing.T) {
 		p    *models.UserPermissions
 		vidi bool
 	}{
-		"samo gost":         {&models.UserPermissions{User: models.User{Duties: []models.Duty{gostDuznost}}}, false},
-		"gost i druga":      {&models.UserPermissions{User: models.User{Duties: []models.Duty{gostDuznost, preglednik}}}, true},
-		"globalni admin":    {&models.UserPermissions{IsGlobalAdmin: true, User: models.User{Duties: []models.Duty{gostDuznost}}}, true},
-		"bez dužnosti":      {&models.UserPermissions{}, false},
-		"istekao gost":      {&models.UserPermissions{User: models.User{Duties: []models.Duty{istekaoGost}}}, false},
-		"neaktivna dužnost": {&models.UserPermissions{User: models.User{Duties: []models.Duty{{Role: models.RoleViewer}}}}, false},
-		"istekla druga":     {&models.UserPermissions{User: models.User{Duties: []models.Duty{istekaoDrugi}}}, false},
-		"bez prava":         {nil, false},
+		"samo gost":             {&models.UserPermissions{User: models.User{Duties: []models.Duty{gostDuznost}}}, false},
+		"gost i druga":          {&models.UserPermissions{User: models.User{Duties: []models.Duty{gostDuznost, preglednik}}}, true},
+		"globalni admin":        {&models.UserPermissions{IsGlobalAdmin: true, User: models.User{Duties: []models.Duty{gostDuznost}}}, true},
+		"bez dužnosti":          {&models.UserPermissions{}, false},
+		"istekao gost":          {&models.UserPermissions{User: models.User{Duties: []models.Duty{istekaoGost}}}, false},
+		"neaktivna dužnost":     {&models.UserPermissions{User: models.User{Duties: []models.Duty{{Role: models.RoleViewer}}}}, false},
+		"prazna uloga":          {&models.UserPermissions{User: models.User{Duties: []models.Duty{{IsActive: true}}}}, false},
+		"nepoznata uloga":       {&models.UserPermissions{User: models.User{Duties: []models.Duty{{Role: "NEPOZNATA", IsActive: true}}}}, false},
+		"rukovoditelj izvođača": {&models.UserPermissions{User: models.User{Duties: []models.Duty{{Role: models.RoleContractorAreaLeader, IsActive: true}}}}, true},
+		"istekla druga":         {&models.UserPermissions{User: models.User{Duties: []models.Duty{istekaoDrugi}}}, false},
+		"bez prava":             {nil, false},
 	} {
 		if v := vidiOpisModela(slucaj.p, time.Now()); v != slucaj.vidi {
 			t.Errorf("%s: %v, očekivano %v", ime, v, slucaj.vidi)
@@ -273,15 +285,22 @@ func TestDatotekeIzMape(t *testing.T) {
 }
 
 // Srednjoj je operater ručno označio kvar mjernog uređaja od trećeg do
-// petog sata nakon izdanja. Uređaj je za to vrijeme javljao 1400 cm. U
-// izdanja.csv su u tim satima izmjereno prazno, a u ostalim satima je
-// izmjerena vrijednost, da kriva vrijednost ne uđe u mjere točnosti.
-func TestIzvozIzdanjaBezSatiPodOznakomKvara(t *testing.T) {
+// petog sata nakon izdanja, a sedmi sat je noćna arhiva izdvojila u niz
+// kvarova (popis kvarova programa). Uređaj je javljao uvjerljivih 118 cm,
+// pa sat ne izbacuje pravilo skoka nego samo oznaka i arhiva. U izdanja.csv
+// je u tim satima izmjereno prazno, a u ostalim satima izmjerena
+// vrijednost, da kriva vrijednost ne uđe u mjere točnosti.
+func TestIzvozIzdanjaBezSatiUKvaru(t *testing.T) {
 	r := novaRijekaSKvarom(t)
 	ctx := context.Background()
 	izdano := time.Now().UTC().Truncate(time.Hour).Add(-48 * time.Hour)
 	sat := func(h int) time.Time { return izdano.Add(time.Duration(h) * time.Hour) }
-	r.satno("srednja", sat(-24), sat(10), uKvaru(sat(3), sat(5)))
+	r.satno("srednja", sat(-24), sat(10), func(kad time.Time) int {
+		if !kad.Before(sat(3)) && !kad.After(sat(5)) {
+			return 118
+		}
+		return 120
+	})
 	r.satno("gornja", sat(-24), sat(10), mirno(60))
 	rec := ledger.New(r.baza, "test")
 	oznake := repository.NewKvarUredjajaRepository(r.baza, rec)
@@ -313,6 +332,9 @@ func TestIzvozIzdanjaBezSatiPodOznakomKvara(t *testing.T) {
 	defer c.Close()
 	r.h.citac = func() *CitacPrognoza { return c }
 	r.h.stations = service.NewStationService(repository.NewStationRepository(r.baza, rec), nil, service.NewSSEBroker())
+	arh := arhivaBrojki(t, []nizBrojki{{letva: "srednja", izvor: arhiva.Kvarni("hv-uzivo"), velicina: "vodostaj", vrsta: "satni"}},
+		fmt.Sprintf(`INSERT INTO ocitanja (niz, vrijeme, vrijednost) VALUES (1, %d, 118)`, sat(7).Unix()))
+	r.h.SetArhiva(func() *repository.ArhivaRepository { return arh })
 
 	w := httptest.NewRecorder()
 	dan := func(t time.Time) string { return t.In(models.Zagreb).Format("2006-01-02") }
@@ -325,12 +347,12 @@ func TestIzvozIzdanjaBezSatiPodOznakomKvara(t *testing.T) {
 	if len(izmjereno) != 8 {
 		t.Fatalf("očekivano 8 redaka, izvoz:\n%s", w.Body.String())
 	}
-	for _, doseg := range []string{"3", "4", "5"} {
+	for _, doseg := range []string{"3", "4", "5", "7"} {
 		if v := izmjereno[doseg]; v != "" {
-			t.Errorf("sat %s h nakon izdanja je pod oznakom kvara, a izmjereno je %q", doseg, v)
+			t.Errorf("sat %s h nakon izdanja je u kvaru, a izmjereno je %q", doseg, v)
 		}
 	}
-	for _, doseg := range []string{"1", "2", "7", "8"} {
+	for _, doseg := range []string{"1", "2", "6", "8"} {
 		if v := izmjereno[doseg]; v != "120" {
 			t.Errorf("sat %s h nakon izdanja: izmjereno %q, želim 120", doseg, v)
 		}
