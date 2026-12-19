@@ -290,9 +290,9 @@ func TestUcenjeIznovaNakonOznake(t *testing.T) {
 	}
 }
 
-// Otisak se zapamti tek kad je sve naučeno iznova: kad učenje ne uspije,
-// ostaju stara svojstva i stari otisak, pa se idući sat uči opet.
-func TestOtisakTekNakonUspjeha(t *testing.T) {
+// Kad učenje iznova ne uspije (registar se ne da pročitati), ostaju stara
+// svojstva, a letva se uči opet idući sat, i uz isti otisak.
+func TestNeuspjeloUcenjeIznovaPonavljaSe(t *testing.T) {
 	ctx := context.Background()
 	arhiva := probnaArhiva(t, map[string][]Tocka{"donji-brod": godinaSKvarom(1000)})
 	baza := probnaBaza(t)
@@ -310,8 +310,10 @@ func TestOtisakTekNakonUspjeha(t *testing.T) {
 	sada = sada.Add(time.Hour)
 	p.provjeriArhivu()
 	cekajUcenjeIznova(t, p)
-	if s, _ := p.zapamcena(p.svojstva, "donji-brod"); p.otisak != stari || s.Raspon == nil || s.Raspon.Do < 1400 {
-		t.Errorf("neuspjelo učenje: otisak promijenjen %v, raspon %+v", p.otisak != stari, s.Raspon)
+	novi := p.otisak
+	if s, _ := p.zapamcena(p.svojstva, "donji-brod"); novi == stari || s.Raspon == nil || s.Raspon.Do < 1400 ||
+		!slices.Equal(p.ponovi.svojstva, []string{"donji-brod"}) {
+		t.Errorf("neuspjelo učenje: otisak promijenjen %v, raspon %+v, za ponoviti %+v", novi != stari, s.Raspon, p.ponovi)
 	}
 	if _, err := baza.Exec(`ALTER TABLE structures_stara RENAME TO structures`); err != nil {
 		t.Fatal(err)
@@ -319,8 +321,68 @@ func TestOtisakTekNakonUspjeha(t *testing.T) {
 	sada = sada.Add(time.Hour)
 	p.provjeriArhivu()
 	cekajUcenjeIznova(t, p)
+	if s, _ := p.zapamcena(p.svojstva, "donji-brod"); p.otisak != novi || s.Raspon == nil || s.Raspon.Do != 230 || !p.ponovi.prazno() {
+		t.Errorf("iduće učenje: otisak isti %v, raspon %+v, za ponoviti %+v", p.otisak == novi, s.Raspon, p.ponovi)
+	}
+}
+
+// Letve kojima učenje iznova uspije zadrže nova svojstva i novi otisak.
+// Idući sat uči se opet samo letva kojoj nije uspjelo, a dotad vrijede
+// njezina stara svojstva. Radar Brod ima oznaku koja se ne da pročitati,
+// pa mu se ne daju naučiti ni svojstva ni vlastita svojstva. Nalaz pregleda
+// #1117.
+func TestUcenjeIznovaPonavljaSamoNeuspjele(t *testing.T) {
+	ctx := context.Background()
+	baza := probnaBaza(t)
+	p := Novi(baza, probnaArhiva(t, map[string][]Tocka{"donji-brod": godinaSKvarom(1000), "radar-brod": godinaSKvarom(2000)}), nil, nil)
+	sada := sat(10)
+	p.sada = func() time.Time { return sada }
+	for _, l := range []string{"donji-brod", "radar-brod"} {
+		if _, err := p.Svojstva(ctx, l); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stari := p.otisak
+	oznaci(t, baza, "o1", "donji-brod", satGodine(1000), satGodine(1099))
+	if _, err := baza.Exec(`INSERT INTO kvarovi_uredjaja (id, letva, od, razlog, oznacio, oznacio_id, zatvorio, zatvorio_id, created_at, updated_at)
+		VALUES ('o2', 'radar-brod', 'nije vrijeme', 'izmišljen razlog', 'Ana Anić', 'aanic', '', '', ?, ?)`, time.Now(), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	sada = sada.Add(time.Hour)
+	p.provjeriArhivu()
+	cekajUcenjeIznova(t, p)
 	if s, _ := p.zapamcena(p.svojstva, "donji-brod"); p.otisak == stari || s.Raspon == nil || s.Raspon.Do != 230 {
-		t.Errorf("iduće učenje: otisak promijenjen %v, raspon %+v", p.otisak != stari, s.Raspon)
+		t.Errorf("letva koja je uspjela: otisak promijenjen %v, raspon %+v", p.otisak != stari, s.Raspon)
+	}
+	if r, _ := p.zapamcena(p.svojstva, "radar-brod"); r.Raspon == nil || r.Raspon.Do < 1400 {
+		t.Errorf("letva koja nije uspjela izgubila je stara svojstva: %+v", r.Raspon)
+	}
+	samoRadar := zaPonoviti{svojstva: []string{"radar-brod"}, vlastita: []string{"radar-brod"}}
+	if !slices.Equal(p.ponovi.svojstva, samoRadar.svojstva) || !slices.Equal(p.ponovi.vlastita, samoRadar.vlastita) {
+		t.Errorf("za ponoviti %+v, želim samo Radar Brod", p.ponovi)
+	}
+
+	// idući sat, uz isti otisak, uči se samo Radar Brod
+	p.zapamti(p.svojstva, "donji-brod", Svojstva{Prag: -7})
+	sada = sada.Add(time.Hour)
+	p.provjeriArhivu()
+	cekajUcenjeIznova(t, p)
+	if s, _ := p.zapamcena(p.svojstva, "donji-brod"); s.Prag != -7 {
+		t.Errorf("Donji Brod je učen iznova uz isti otisak: %+v", s)
+	}
+	if !slices.Equal(p.ponovi.svojstva, samoRadar.svojstva) || !slices.Equal(p.ponovi.vlastita, samoRadar.vlastita) {
+		t.Errorf("za ponoviti nakon drugog pokušaja %+v", p.ponovi)
+	}
+
+	// kad se oznaka obriše, otisak se promijeni i sve se uči iznova
+	if _, err := baza.Exec(`DELETE FROM kvarovi_uredjaja WHERE id = 'o2'`); err != nil {
+		t.Fatal(err)
+	}
+	sada = sada.Add(time.Hour)
+	p.provjeriArhivu()
+	cekajUcenjeIznova(t, p)
+	if s, _ := p.zapamcena(p.svojstva, "donji-brod"); s.Prag == -7 || !p.ponovi.prazno() {
+		t.Errorf("nakon popravka: Donji Brod %+v, za ponoviti %+v", s, p.ponovi)
 	}
 }
 
@@ -383,7 +445,7 @@ func TestOtisakJednomNaSat(t *testing.T) {
 }
 
 // Kad se vlastita svojstva ne daju naučiti iznova (oznake se ne daju
-// pročitati), ostaju stara, a učenje iznova nije uspjelo.
+// pročitati), ostaju stara, a letva se uči opet.
 func TestVlastitaIznovaBezOznaka(t *testing.T) {
 	baza := probnaBaza(t)
 	if _, err := baza.Exec(`DROP TABLE kvarovi_uredjaja`); err != nil {
@@ -391,10 +453,36 @@ func TestVlastitaIznovaBezOznaka(t *testing.T) {
 	}
 	p := Novi(baza, probnaArhiva(t, map[string][]Tocka{"donji-brod": godinaSKvarom(1000)}), nil, nil)
 	p.vlastita["donji-brod"] = Svojstva{Prag: -1}
-	if p.nauciIznova() {
-		t.Error("učenje iznova bez oznaka uspjelo je")
+	if n := p.nauciIznova(zaPonoviti{vlastita: []string{"donji-brod"}}); !slices.Equal(n.vlastita, []string{"donji-brod"}) || len(n.svojstva) != 0 {
+		t.Errorf("učenje iznova bez oznaka: za ponoviti %+v", n)
 	}
 	if v, _ := p.zapamcena(p.vlastita, "donji-brod"); v.Prag != -1 {
 		t.Errorf("stara vlastita svojstva nisu ostala: %+v", v)
+	}
+}
+
+// Kad se oznake susjeda ne daju pročitati, svojstva se ne pamte, susjedi su
+// zadani, a greška ide u učenje, ne u registar: stranica i prognoza dobiju
+// zadana svojstva bez greške. Nalaz pregleda #1117.
+func TestSvojstvaKadSeSusjedNeDaProcitati(t *testing.T) {
+	ctx := context.Background()
+	baza := probnaBaza(t)
+	if _, err := baza.Exec(`INSERT INTO kvarovi_uredjaja (id, letva, od, razlog, oznacio, oznacio_id, zatvorio, zatvorio_id, created_at, updated_at)
+		VALUES ('o1', 'gornji-brod', 'nije vrijeme', 'izmišljen razlog', 'Ana Anić', 'aanic', '', '', ?, ?)`, time.Now(), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	p := Novi(baza, probnaArhiva(t, map[string][]Tocka{"donji-brod": godinaSKvarom(1000), "gornji-brod": godinaSKvarom(2000)}), nil, nil)
+	s, ucenje, err := p.uciSvojstva(ctx, "donji-brod")
+	if err != nil || ucenje == nil {
+		t.Fatalf("greška registra %v, greška učenja %v", err, ucenje)
+	}
+	if len(s.Susjedi) != 1 || s.Susjedi[0].Letva != "gornji-brod" || s.Susjedi[0].Prag != BezPraga {
+		t.Errorf("susjedi %+v, želim zadanog Gornjeg Broda", s.Susjedi)
+	}
+	if _, ima := p.zapamcena(p.svojstva, "donji-brod"); ima {
+		t.Error("svojstva su zapamćena iako se susjed nije dao pročitati")
+	}
+	if _, err := p.Svojstva(ctx, "donji-brod"); err != nil {
+		t.Errorf("stranica dobije grešku umjesto zadanih svojstava: %v", err)
 	}
 }
