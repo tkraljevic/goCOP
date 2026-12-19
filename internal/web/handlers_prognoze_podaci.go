@@ -83,53 +83,54 @@ func (h *PrognozeHandler) izvozi(gost bool) []IzvozDatoteka {
 	if h.podaciDir == nil {
 		return out
 	}
-	dir := h.podaciDir()
+	return append(out, datotekeIzMape(h.podaciDir(), gost)...)
+}
+
+// datotekeIzMape su opisi modela pa datoteke provjere unatrag iz mape
+// podataka, svaka skupina poredana po imenu. Opis modela gost ne dobiva.
+func datotekeIzMape(dir string, gost bool) []IzvozDatoteka {
 	if dir == "" {
-		return out
+		return nil
 	}
 	unosi, err := os.ReadDir(dir)
 	if err != nil {
-		return out
+		return nil
 	}
 	var opisi, datoteke []IzvozDatoteka
 	for _, u := range unosi {
-		if u.IsDir() {
-			continue
-		}
 		info, err := u.Info()
-		if err != nil {
+		if err != nil || u.IsDir() {
 			continue
 		}
-		if reOpisModela.MatchString(u.Name()) {
-			if !gost {
-				opisi = append(opisi, IzvozDatoteka{
-					Naziv: u.Name(), URL: "/prognoze/podaci/" + u.Name(),
-					Opis: "Opis modela za stručnjake (PDF): kako model radi, gdje griješi i otvorena pitanja (zapisano " +
-						info.ModTime().In(models.Zagreb).Format("2. 1. 2006.") + ")",
-					Velicina: velicinaDatoteke(info.Size()),
-				})
-			}
-			continue
+		switch ime := u.Name(); {
+		case reOpisModela.MatchString(ime) && !gost:
+			opisi = append(opisi, stavkaIzMape(info, "Opis modela za stručnjake (PDF): kako model radi, "+
+				"gdje griješi i otvorena pitanja (zapisano "+info.ModTime().In(models.Zagreb).Format("2. 1. 2006.")+")"))
+		case reHindcast.MatchString(ime):
+			datoteke = append(datoteke, stavkaIzMape(info,
+				opisProvjere(ime)+" (zapisano "+info.ModTime().In(models.Zagreb).Format("2.1.2006.")+")"))
 		}
-		if !reHindcast.MatchString(u.Name()) {
-			continue
-		}
-		opis := "provjera unatrag: prognoza puštena kroz arhivu, izdanje po izdanje, uz izmjerenu vrijednost i postojanost"
-		switch {
-		case strings.Contains(u.Name(), "valovi_nizovi"):
-			opis = "provjera na poplavnim valovima: za svaki val zaseban CSV s cijelim nizom — svako izdanje kroz val (svakih 6 h, od 10 dana prije vrha do 3 poslije), svaki sat unaprijed do 96 h, uz izmjereno; model koji val nije vidio"
-		case strings.Contains(u.Name(), "valovi_sazetak"):
-			opis = "provjera na poplavnim valovima, sažetak: najavljeni vrh 24/48/72/96 h unaprijed (vrsta „vrh”) i promašaj kroz val (vrsta „kroz”), uz postojanost; model koji val nije vidio"
-		}
-		datoteke = append(datoteke, IzvozDatoteka{
-			Naziv: u.Name(), URL: "/prognoze/podaci/" + u.Name(),
-			Opis:     opis + " (zapisano " + info.ModTime().In(models.Zagreb).Format("2.1.2006.") + ")",
-			Velicina: velicinaDatoteke(info.Size()),
-		})
 	}
 	sort.Slice(opisi, func(i, j int) bool { return opisi[i].Naziv < opisi[j].Naziv })
 	sort.Slice(datoteke, func(i, j int) bool { return datoteke[i].Naziv < datoteke[j].Naziv })
-	return append(append(out, opisi...), datoteke...)
+	return append(opisi, datoteke...)
+}
+
+// stavkaIzMape je datoteka iz mape podataka na popisu za preuzimanje
+func stavkaIzMape(info os.FileInfo, opis string) IzvozDatoteka {
+	return IzvozDatoteka{Naziv: info.Name(), URL: "/prognoze/podaci/" + info.Name(), Opis: opis,
+		Velicina: velicinaDatoteke(info.Size())}
+}
+
+// opisProvjere kaže što je u datoteci provjere unatrag, po imenu
+func opisProvjere(ime string) string {
+	switch {
+	case strings.Contains(ime, "valovi_nizovi"):
+		return "provjera na poplavnim valovima: za svaki val zaseban CSV s cijelim nizom — svako izdanje kroz val (svakih 6 h, od 10 dana prije vrha do 3 poslije), svaki sat unaprijed do 96 h, uz izmjereno; model koji val nije vidio"
+	case strings.Contains(ime, "valovi_sazetak"):
+		return "provjera na poplavnim valovima, sažetak: najavljeni vrh 24/48/72/96 h unaprijed (vrsta „vrh”) i promašaj kroz val (vrsta „kroz”), uz postojanost; model koji val nije vidio"
+	}
+	return "provjera unatrag: prognoza puštena kroz arhivu, izdanje po izdanje, uz izmjerenu vrijednost i postojanost"
 }
 
 func velicinaDatoteke(b int64) string {

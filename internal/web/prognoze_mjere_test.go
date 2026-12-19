@@ -134,11 +134,22 @@ func zahtjevKao(r *http.Request, uloga models.Role) *http.Request {
 func TestOpisModelaNijeZaGosta(t *testing.T) {
 	dir := t.TempDir()
 	pdf := []byte("%PDF-1.4 izmisljeno")
-	os.WriteFile(filepath.Join(dir, "opis-modela-2026.pdf"), pdf, 0o644)
-	os.WriteFile(filepath.Join(dir, "opis_modela.pdf"), pdf, 0o644)
-	os.WriteFile(filepath.Join(dir, "hindcast_2025.csv"), []byte("a;b\n"), 0o644)
+	for ime, sadrzaj := range map[string][]byte{
+		"opis-modela-2026.pdf": pdf, "opis_modela.pdf": pdf, "hindcast_2025.csv": []byte("a;b\n"),
+	} {
+		if err := os.WriteFile(filepath.Join(dir, ime), sadrzaj, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// mapa s imenom kao datoteka provjere ne ide na popis
+	if err := os.Mkdir(filepath.Join(dir, "hindcast_mapa.csv"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	h := &PrognozeHandler{}
 	h.SetPodaciDir(func() string { return dir })
+	if iz := h.izvozi(false); len(iz) != 4 {
+		t.Errorf("popis: očekivano izdanja.csv, mjere.R, opis modela i jedna provjera, a ima %+v", iz)
+	}
 
 	imaOpis := func(iz []IzvozDatoteka) bool {
 		for _, d := range iz {
@@ -199,6 +210,26 @@ func TestSamoGost(t *testing.T) {
 	} {
 		if g := samoGost(slucaj.p, time.Now()); g != slucaj.gost {
 			t.Errorf("%s: %v, očekivano %v", ime, g, slucaj.gost)
+		}
+	}
+}
+
+// Bez mape podataka, ili kad se mapa ne da pročitati, popis nema datoteka
+// iz nje; opis datoteke provjere ovisi o imenu.
+func TestDatotekeIzMape(t *testing.T) {
+	if d := datotekeIzMape("", false); d != nil {
+		t.Errorf("bez mape: %+v", d)
+	}
+	if d := datotekeIzMape(filepath.Join(t.TempDir(), "nema"), false); d != nil {
+		t.Errorf("mapa koje nema: %+v", d)
+	}
+	for ime, pocetak := range map[string]string{
+		"hindcast_valovi_nizovi.zip":  "provjera na poplavnim valovima: za svaki val",
+		"hindcast_valovi_sazetak.csv": "provjera na poplavnim valovima, sažetak",
+		"hindcast_2025.csv":           "provjera unatrag:",
+	} {
+		if o := opisProvjere(ime); !strings.HasPrefix(o, pocetak) {
+			t.Errorf("%s: %q", ime, o)
 		}
 	}
 }
