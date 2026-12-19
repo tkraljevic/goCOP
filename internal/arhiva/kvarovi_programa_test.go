@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // glavaPrograma je zaglavlje popisa koji piše program: uz stupce ručnog
@@ -139,5 +140,140 @@ func TestCitanjePopisaPrograma(t *testing.T) {
 	}
 	if _, err := citajKvarove(koren); err == nil {
 		t.Error("popis programa koji se ne da otvoriti nije javio grešku")
+	}
+}
+
+// Što program napiše, gradnja pročita i odvoji, a CitajKvarovePrograma
+// pročita natrag isto: hrvatski izvor u lokalnom satu, mađarski u UTC-u,
+// oznaka koja traje bez kraja.
+func TestPisanjePopisaPrograma(t *testing.T) {
+	koren, baza := stabloSKvarom(t, "")
+	do := time.Date(2025, 3, 1, 2, 0, 0, 0, time.UTC) // 3 h po zagrebačkom
+	kvarovi := []KvarPrograma{
+		{Letva: "aljmas", Izvor: "vituki", Velicina: "vodostaj", Od: time.Date(2025, 3, 1, 5, 0, 0, 0, time.UTC), Razlog: RazlogOznaka},
+		{Letva: "aljmas", Izvor: "letva-dhmz", Velicina: "vodostaj", Od: time.Date(2025, 3, 1, 1, 0, 0, 0, time.UTC), Do: &do,
+			Napomena: "potvrdila susjedna letva; zapis", Razlog: RazlogSusjed},
+	}
+	if err := PisiKvarovePrograma(koren, kvarovi); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(filepath.Join(koren, datotekaKvarovaPrograma))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), "aljmas;letva-dhmz;vodostaj;2025-03-01 02:00;2025-03-01 03:00;;;") ||
+		!strings.Contains(string(b), "aljmas;vituki;vodostaj;2025-03-01 05:00;;;;") || !strings.Contains(string(b), "ne uređuje se ručno") {
+		t.Errorf("popis programa:\n%s", b)
+	}
+	natrag, err := CitajKvarovePrograma(koren)
+	if err != nil || len(natrag) != 2 {
+		t.Fatalf("pročitano natrag %+v %v", natrag, err)
+	}
+	PoredajKvarovePrograma(kvarovi)
+	for i := range kvarovi {
+		if !natrag[i].Od.Equal(kvarovi[i].Od) || (natrag[i].Do == nil) != (kvarovi[i].Do == nil) ||
+			natrag[i].Napomena != kvarovi[i].Napomena || natrag[i].Razlog != kvarovi[i].Razlog {
+			t.Errorf("redak %d: napisano %+v, pročitano %+v", i, kvarovi[i], natrag[i])
+		}
+	}
+	if !natrag[0].Do.Equal(do) {
+		t.Errorf("kraj kvara %v, želim %v", natrag[0].Do, do)
+	}
+	if _, err := Izgradi(koren, baza, "aljmas", nil); err != nil {
+		t.Fatal(err)
+	}
+	if v := vrijednostiNiza(t, otvoriArhivu(t, baza), "letva-dhmz-kvar"); !slices.Equal(v, []float64{91, 91}) {
+		t.Errorf("gradnja je po napisanom popisu odvojila %v, a treba [91 91]", v)
+	}
+}
+
+// KaoUPopisu odreže sekunde, kao što ih odreže i datoteka.
+func TestKvarKaoUPopisu(t *testing.T) {
+	od := time.Date(2025, 3, 1, 14, 23, 41, 0, time.UTC)
+	k := KvarPrograma{Letva: "aljmas", Izvor: "letva-dhmz", Velicina: "vodostaj", Od: od, Razlog: RazlogOznaka}.KaoUPopisu()
+	if !k.Od.Equal(od.Truncate(time.Minute)) || k.Do != nil {
+		t.Errorf("kao u popisu: %+v", k)
+	}
+}
+
+// Pisanje odbija redak bez letve i redak s izvorom kvara, a ne ostavi pola
+// popisa kad se datoteka ne da napisati.
+func TestPisanjePopisaProgramaOdbija(t *testing.T) {
+	koren := t.TempDir()
+	od := time.Date(2025, 3, 1, 0, 0, 0, 0, time.UTC)
+	for _, k := range []KvarPrograma{
+		{Izvor: "letva-dhmz", Velicina: "vodostaj", Od: od},
+		{Letva: "aljmas", Izvor: "letva-dhmz-kvar", Velicina: "vodostaj", Od: od},
+	} {
+		if err := PisiKvarovePrograma(koren, []KvarPrograma{k}); err == nil {
+			t.Errorf("napisan je redak %+v", k)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(koren, datotekaKvarovaPrograma)); !os.IsNotExist(err) {
+		t.Errorf("odbijen popis ostao je na disku: %v", err)
+	}
+	if err := PisiKvarovePrograma(filepath.Join(koren, "nema"), nil); err == nil {
+		t.Error("popis u mapu koje nema napisan je bez greške")
+	}
+	// mapa na mjestu popisa: privremena se napiše, a zamjena ne uspije
+	if err := os.Mkdir(filepath.Join(koren, datotekaKvarovaPrograma), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(koren, datotekaKvarovaPrograma, "x"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := PisiKvarovePrograma(koren, nil); err == nil {
+		t.Error("zamjena popisa koja ne uspije prošla je bez greške")
+	}
+	if _, err := os.Stat(filepath.Join(koren, datotekaKvarovaPrograma+".nova")); !os.IsNotExist(err) {
+		t.Errorf("privremeni popis ostao je na disku: %v", err)
+	}
+}
+
+// Pokvaren popis programa CitajKvarovePrograma javlja s brojem retka.
+func TestCitajKvarovePrograma(t *testing.T) {
+	koren := t.TempDir()
+	if kv, err := CitajKvarovePrograma(koren); err != nil || kv != nil {
+		t.Errorf("bez popisa: %v %v", kv, err)
+	}
+	for _, redak := range []string{
+		"aljmas;letva-dhmz;vodostaj;2025-03-01 02:00;\n",
+		"aljmas;letva-dhmz;vodostaj;jučer;;;;;susjed\n",
+		"aljmas;letva-dhmz;vodostaj;2025-03-01 02:00;sutra;;;;susjed\n",
+		"aljmas;\"letva-dhmz;vodostaj\n",
+	} {
+		pisiPopisPrograma(t, koren, glavaPrograma+redak)
+		if _, err := CitajKvarovePrograma(koren); err == nil || !strings.Contains(err.Error(), datotekaKvarovaPrograma) {
+			t.Errorf("redak %q: %v", redak, err)
+		}
+	}
+	pisiPopisPrograma(t, koren, "")
+	if kv, err := CitajKvarovePrograma(koren); err != nil || len(kv) != 0 {
+		t.Errorf("prazan popis: %v %v", kv, err)
+	}
+	if err := os.Chmod(filepath.Join(koren, datotekaKvarovaPrograma), 0o000); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := CitajKvarovePrograma(koren); err == nil {
+		t.Error("popis koji se ne da otvoriti prošao je")
+	}
+}
+
+// Satni nizovi letve su iz stabla, bez nizova kvara i bez dnevnih.
+func TestSatniNizoviLetve(t *testing.T) {
+	koren, _ := stabloSKvarom(t, "")
+	d := filepath.Join(koren, "dunav", "aljmas")
+	for _, ime := range []string{"aljmas_letva-dhmz-kvar_vodostaj_satni_2025.csv", "aljmas_letva-dhmz_vodostaj_dnevni_2025.csv"} {
+		if err := os.WriteFile(filepath.Join(d, ime), []byte("vrijeme_utc;vodostaj_cm\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	n, err := SatniNizoviLetve(koren, "aljmas")
+	want := []NizLetve{{"his2000", "vodostaj"}, {"letva-dhmz", "vodostaj"}}
+	if err != nil || !slices.Equal(n, want) {
+		t.Errorf("satni nizovi %v %v, želim %v", n, err, want)
+	}
+	if _, err := SatniNizoviLetve(filepath.Join(koren, "nema"), "aljmas"); err == nil {
+		t.Error("stablo kojeg nema prošlo je bez greške")
 	}
 }

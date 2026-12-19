@@ -92,6 +92,25 @@ func (s *Sito) Prosij(ctx context.Context, letva string, od, do time.Time) (Pros
 	return p, nil
 }
 
+// PotvrdjeniKvarovi su automatski prepoznati kvarovi mjernog uređaja letve
+// od od do do čije sate prognoza ne uzima, jer ih je potvrdila susjedna
+// letva. Ručnih oznaka tu nema: njih svježa arhiva čita sama. Po ovim
+// kvarovima svježa arhiva izdvaja sate iz arhive (Odluke (19. 12. 2026.)).
+func (s *Sito) PotvrdjeniKvarovi(ctx context.Context, letva string, od, do time.Time) ([]plato.Kvar, error) {
+	sati, err := s.o.citajSate(ctx, letva, od.UTC(), do.UTC())
+	if err != nil {
+		return nil, err
+	}
+	s.o.bezSkokova(ctx, letva, sati)
+	var out []plato.Kvar
+	for _, k := range s.o.bezZaglavljenih(ctx, letva, sati) {
+		if k.Oznaka == nil && k.BezPrognoze() {
+			out = append(out, k)
+		}
+	}
+	return out, nil
+}
+
 // satiUKvaru su automatski sati unutar nekog od kvarova.
 func satiUKvaru(automatski map[int64]bool, kvarovi []plato.Kvar) map[int64]bool {
 	out := map[int64]bool{}

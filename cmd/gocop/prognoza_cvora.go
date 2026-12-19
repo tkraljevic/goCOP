@@ -94,6 +94,16 @@ func sitoPrognoze(dbPath string, pragovi *skok.Pragovi, kvarovi *plato.Procjenit
 	return prognoza.NovoSito(ocitanja, pragovi, plato.BezCekanja{P: kvarovi}).SGranicom(kvarovi.GornjaGranica)
 }
 
+// sitoArhive je sito po kojem svježa arhiva izdvaja sate kvara iz arhive:
+// ista pravila i isti prepoznavač kvara kao lanac. Ulaganje ide noću, pa
+// smije pričekati da se svojstva letve nauče. nil bez prepoznavača kvara.
+func sitoArhive(ocitanja *sql.DB, o ovisnostiPrognoze) *prognoza.Sito {
+	if o.kvarovi == nil {
+		return nil
+	}
+	return prognoza.NovoSito(ocitanja, o.pragovi, o.kvarovi).SGranicom(o.granica)
+}
+
 // pripremiKvarove uči svojstva letvi za kvar mjerila unaprijed, u
 // pozadini; greška se samo zabilježi (stranica i prognoza ih tada uče kad
 // zatrebaju).
@@ -186,6 +196,8 @@ func pokreniPrognozu(o ovisnostiPrognoze) *sql.DB {
 	uloge := func() ulogecvora.Uloge { return ulogecvora.Trenutne(peersService) }
 	svjezaArh := novaSvjezaArhiva(database, oborineDB, o.podaci, uloge, arhivaURedu, razmjenaArh)
 	svjezaArh.ulagac.Arhiva = arhivaRO // sliv nove mape i zaštita nizova koje arhiva već drži
+	// sati kvara koje je potvrdila susjedna letva ne ulaze u arhivu (Odluke (19. 12. 2026.))
+	svjezaArh.ulagac.Kvarovi = kvaroviZaArhivu(sitoArhive(ocitanjaRO, o))
 	krug := &satniKrug{
 		uvoznik: javniUvoznik, mreza: peersService, baza: database, prognoze: pb,
 		osvjezivac: osvjezivac, oborine: oborineUvoznik, kisomjeri: kisUvoznik, led: ledUvoznik,
