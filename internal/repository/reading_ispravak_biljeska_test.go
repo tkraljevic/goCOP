@@ -49,17 +49,17 @@ func TestIspravakBezNepouzdanogRucnog(t *testing.T) {
 			if err := NewStationRepository(baza, rec).CreateStation(ctx, jezero); err != nil {
 				t.Fatal(err)
 			}
-			sada := time.Date(2026, 11, 21, 12, 0, 0, 0, time.UTC)
+			sada := time.Date(2015, 3, 9, 12, 0, 0, 0, time.UTC)
 			sat := func(h int) time.Time { return sada.Add(time.Duration(h) * time.Hour) }
 			p := func(v int) *int { return &v }
 			uredjaj := []models.Reading{
-				{ID: uuid.New(), StationID: jezero.ID.String(), MeasuredAt: sat(-7), LevelCm: p(355), Source: models.ReadingSourceImport},
-				{ID: uuid.New(), StationID: jezero.ID.String(), MeasuredAt: sat(-6), LevelCm: p(356), Source: models.ReadingSourceImport},
+				{ID: uuid.New(), StationID: jezero.ID.String(), MeasuredAt: sat(-7), LevelCm: p(274), Source: models.ReadingSourceImport},
+				{ID: uuid.New(), StationID: jezero.ID.String(), MeasuredAt: sat(-6), LevelCm: p(275), Source: models.ReadingSourceImport},
 			}
 			if _, err := sp.Upisi(ctx, uredjaj); err != nil {
 				t.Fatal(err)
 			}
-			rucno := &models.Reading{StationID: jezero.ID.String(), MeasuredAt: sat(-6), LevelCm: p(312),
+			rucno := &models.Reading{StationID: jezero.ID.String(), MeasuredAt: sat(-6), LevelCm: p(231),
 				Source: models.ReadingSourceManual, VrstaBiljeske: sl.vrsta, Quality: sl.kvaliteta}
 			if err := readings.Create(ctx, rucno); err != nil {
 				t.Fatal(err)

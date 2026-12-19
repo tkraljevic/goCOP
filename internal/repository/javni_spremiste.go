@@ -96,7 +96,7 @@ func (s *JavniSpremiste) Razine(ctx context.Context, stationID string, od, do ti
 // Vodostaji vraća vodostaje koje letva ima u razdoblju, redom mjerenja, i
 // ono što ispravak telemetrije (javnivodostaji) treba znati o vremenu prije
 // njega: zadnji preuzeti, po kojem se zna koliki je ispravak vrijedio na
-// početku razdoblja, i zadnje ručno iz deset dana prije razdoblja sa svim
+// početku razdoblja, i zadnje pouzdano ručno iz deset dana prije razdoblja sa svim
 // preuzetima od njega do razdoblja, po kojima se zna je li prvo ručno u
 // razdoblju potvrdilo ispravak i je li uređaj u međuvremenu bio u ispadu.
 // Ručno koje nije pouzdano (rucnoPouzdano) ne daje ispravak, pa se ne vraća.

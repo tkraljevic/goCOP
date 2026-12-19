@@ -139,7 +139,8 @@ func (u *Uvoznik) ispraviPoRucnom(ctx context.Context, st *models.Station, podri
 // bez vodostaja, s vodostajem izvan raspona ili iznad gornje granice letve
 // (granica) i oni za trenutke u kojima je letvi vodostaj već odbačen
 // (odbaceni), te upisana preuzeta očitanja kojima je vrijednost uređaja iznad
-// granice. Ručna očitanja ostaju sva.
+// granice. Ručna očitanja koja stignu ostaju sva; nepouzdana ručna ovamo
+// ne stižu, jer ih spremište ne vraća (JavniSpremiste.Vodostaji).
 func zaIspravak(st *models.Station, redci []Redak, upisana []models.UpisanoOcitanje, odbaceni map[int64]bool, granica float64) ([]Redak, []models.UpisanoOcitanje) {
 	valjani := make([]Redak, 0, len(redci))
 	for _, r := range redci {

@@ -8,8 +8,8 @@ import (
 )
 
 // Vrsta bilješke dodana ili maknuta izmjenom očitanja ostaje na ovom
-// računalu i stiže na drugo, pa je vide prognoza, ulaganje ručnih i
-// pospremanje baze.
+// računalu i stiže na drugo, pa je vide ispravak mjernog uređaja, ulaganje
+// ručnih i pospremanje baze.
 func TestIzmjenaOcitanjaMijenjaVrstuBiljeske(t *testing.T) {
 	for ime, sl := range map[string]struct{ prije, poslije string }{
 		"dodana vrsta":  {"", models.BiljeskaProcjena},

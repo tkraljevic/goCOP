@@ -39,7 +39,7 @@ func (r *ReadingRepository) IspravciTelemetrije(ctx context.Context) (map[string
 }
 
 // StanjeIspravka vraća stanje ispravka jedne letve: ispravak zadnjeg
-// preuzetog očitanja i zadnje ručno očitanje iz zadnjih deset dana uz
+// preuzetog očitanja i zadnje pouzdano ručno očitanje iz zadnjih deset dana uz
 // vrijednost mjernog uređaja najbližu njemu (unutar sat i pol).
 func (r *ReadingRepository) StanjeIspravka(ctx context.Context, stationID string, sada time.Time) (models.StanjeIspravka, error) {
 	var s models.StanjeIspravka
@@ -58,7 +58,8 @@ func (r *ReadingRepository) StanjeIspravka(ctx context.Context, stationID string
 	return s, err
 }
 
-// zadnjeRucno upisuje u stanje zadnje ručno očitanje iz zadnjih deset dana i
+// zadnjeRucno upisuje u stanje zadnje pouzdano ručno očitanje (rucnoPouzdano)
+// iz zadnjih deset dana i
 // vrijednost uređaja uz njega. Vraća od kada se traži ispad: od tog ručnog
 // ili od vrijednosti uređaja uz njega, kad je kasnija, a bez ručnog od
 // početka deset dana.

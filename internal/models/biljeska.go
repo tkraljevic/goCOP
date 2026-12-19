@@ -1,6 +1,7 @@
 package models
 
 import (
+	"slices"
 	"strings"
 	"time"
 
@@ -92,11 +93,22 @@ func (b ArhivaBiljeska) JeKrajnost() bool { return b.JeVrh() || b.JeDno() }
 // Pouzdana javlja smije li vrijednost odlučivati o ekstremu i o fazi obrane.
 // Procjena, granica i nepouzdano očitanje ne smiju — svako iz svog razloga.
 func (b ArhivaBiljeska) Pouzdana() bool {
-	switch b.Vrsta {
-	case BiljeskaIznad, BiljeskaIspod, BiljeskaProcjena, BiljeskaNepouzdano:
-		return false
-	}
-	return true
+	return !slices.Contains(NepouzdaneVrsteBiljeske, b.Vrsta)
+}
+
+// NepouzdaneVrsteBiljeske su vrste uz koje vrijednost nije mjerenje:
+// procjena, granica i nepouzdano očitanje
+var NepouzdaneVrsteBiljeske = []string{BiljeskaIznad, BiljeskaIspod, BiljeskaProcjena, BiljeskaNepouzdano}
+
+// NepouzdaneKvalitete su kvalitete vrijednosti koja nije izmjerena kako jest
+var NepouzdaneKvalitete = []string{QualityUncertain, QualityReconstructed}
+
+// RucnoPouzdano javlja smije li ručno očitanje postaviti ispravak mjernom
+// uređaju i stajati uz njega kao usporedba: bilješka mu je pouzdana, a
+// vrijednost nije sumnjiva ni rekonstruirana. Isto pravilo u upitima
+// računa repository (rucnoPouzdano).
+func (r Reading) RucnoPouzdano() bool {
+	return !slices.Contains(NepouzdaneVrsteBiljeske, r.VrstaBiljeske) && !slices.Contains(NepouzdaneKvalitete, r.Quality)
 }
 
 // oznakeVrha i oznakeDna služe SAMO da se pri upisu predloži vrsta. Odluka je

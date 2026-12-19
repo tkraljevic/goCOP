@@ -1,11 +1,19 @@
 package repository
 
-import "gocop/internal/models"
+import (
+	"strings"
+
+	"gocop/internal/models"
+)
 
 // rucnoPouzdano je uvjet upita za ručno očitanje koje smije postaviti
-// ispravak mjernom uređaju: bilješka mu je pouzdana (nije procjena, granica
-// ni nepouzdano očitanje, kao models.ArhivaBiljeska.Pouzdana), a vrijednost
-// nije sumnjiva ni rekonstruirana.
-const rucnoPouzdano = `vrsta_biljeske NOT IN ('` + models.BiljeskaIznad + `', '` + models.BiljeskaIspod + `', '` +
-	models.BiljeskaProcjena + `', '` + models.BiljeskaNepouzdano + `')
-	AND quality NOT IN ('` + models.QualityUncertain + `', '` + models.QualityReconstructed + `')`
+// ispravak mjernom uređaju, isto pravilo kao models.Reading.RucnoPouzdano:
+// bilješka mu je pouzdana, a vrijednost nije sumnjiva ni rekonstruirana.
+var rucnoPouzdano = `vrsta_biljeske NOT IN (` + popisSQL(models.NepouzdaneVrsteBiljeske) + `)
+	AND quality NOT IN (` + popisSQL(models.NepouzdaneKvalitete) + `)`
+
+// popisSQL je popis stalnih vrijednosti za IN (…); vrijednosti su
+// konstante programa, ne unos
+func popisSQL(vrijednosti []string) string {
+	return "'" + strings.Join(vrijednosti, "', '") + "'"
+}

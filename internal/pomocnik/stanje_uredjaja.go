@@ -16,7 +16,7 @@ import (
 // 129 h rekao da kvara nema, a zatim da telemetrija ne radi. Rečenice
 // složi program iz rupe koja traje, kvara i odbačenih vrijednosti.
 
-// ZadnjeRucnoJa je zadnje ručno očitanje letve u razdoblju
+// ZadnjeRucnoJa je zadnje pouzdano ručno očitanje letve u razdoblju
 type ZadnjeRucnoJa struct {
 	At      time.Time `json:"at"`
 	LevelCm int       `json:"level_cm"`
@@ -59,7 +59,7 @@ func (out *UredjajJa) stanjeUredjaja(rucna, preuzeta []models.Reading, odbacene 
 	if r := odbaceneDana(odbacene, sada); r != "" {
 		out.DeviceState = append(out.DeviceState, r)
 	}
-	if r := zadnjeRucno(rucna, out.ManualVsDevice); r != nil {
+	if r := zadnjeRucno(pouzdanaRucna(rucna), out.ManualVsDevice); r != nil {
 		out.LastManual = r
 		out.DeviceState = append(out.DeviceState, fmt.Sprintf("Letva je ručno očitana %s.", trenutakRijecima(r.At)))
 	}
@@ -129,8 +129,8 @@ func odbaceneDana(odbacene []models.OdbacenaVrijednost, sada time.Time) string {
 		models.UzBrojHR(n, "vrijednost", "vrijednosti", "vrijednosti"), strings.Join(dijelovi, ", "))
 }
 
-// zadnjeRucno je zadnje ručno očitanje kad uz njega nema vrijednosti
-// uređaja, pa nije u parovima; nil inače
+// zadnjeRucno je zadnje pouzdano ručno očitanje kad uz njega nema
+// vrijednosti uređaja, pa nije u parovima; nil inače
 func zadnjeRucno(rucna []models.Reading, parovi ParoviJa) *ZadnjeRucnoJa {
 	if len(rucna) == 0 {
 		return nil
