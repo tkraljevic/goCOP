@@ -225,6 +225,28 @@ func TestPreneseniUmjerenje(t *testing.T) {
 	}
 }
 
+// Nalaz pregleda #1117: umjerenje letve promijenilo se usred oznake. Prije
+// promjene uvezeni niz istog uređaja nosio je isti broj kao živi izvor, a
+// poslije vrijednost prije preračuna. Zapis je isti u oba slučaja, pa
+// zaglavljena vrijednost ostaje jedan redak.
+func TestPreneseniUmjerenjeUsredOznake(t *testing.T) {
+	koren := t.TempDir()
+	pisiNiz(t, koren, "hv-uzivo", 150, 150, 150, 150)
+	pisiNiz(t, koren, "letva-hv", 150, 150, 310, 310) // od 2. sata uređaj = 2 × letva + 10
+	oznaka := KvarPrograma{Letva: "proba", Izvor: "hv-uzivo", Velicina: "vodostaj", Od: satProbe(0), Razlog: RazlogOznaka}
+	umjereno := Prijenos{Ziv: samoZivi, UJedinicama: func(izvor string, v float64) float64 {
+		if izvor != "letva-hv" {
+			return v
+		}
+		return (v - 10) / 2
+	}}
+	s, err := PreneseniRetci(koren, "proba", []KvarPrograma{oznaka}, umjereno)
+	if err != nil || len(s) != 1 || !s[0].Od.Equal(satProbe(0)) || s[0].Do != nil ||
+		BrojUPopisu(s[0].Najmanje) != "149" || BrojUPopisu(s[0].Najvise) != "311" {
+		t.Errorf("promjena umjerenja usred oznake: %+v %v", s, err)
+	}
+}
+
 // Odsječak koji preko prelaska na zimsko vrijeme u zoni izvora završava
 // prije nego što počinje (isti sat na satu dvaput) postane redak koji
 // gradnja prima; kraj sa sekundama zaokruži se na minutu prema gore.

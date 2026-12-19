@@ -35,8 +35,10 @@ type Prijenos struct {
 	// prenesene.
 	Ziv func(izvor string) bool
 	// UJedinicama je vodostaj izvora u jedinicama živih izvora letve, na
-	// primjer uvezeni niz istog uređaja preračunat umjerenjem letve; nil:
-	// vrijednost kakva jest.
+	// primjer uvezeni niz istog uređaja preračunat današnjim umjerenjem
+	// letve; nil: vrijednost kakva jest. Zapis je isti i kad se s krivom
+	// vrijednošću poklapa bez preračuna, jer se umjerenje moglo promijeniti
+	// usred oznake.
 	UJedinicama func(izvor string, vodostaj float64) float64
 }
 
@@ -147,14 +149,15 @@ type odsjecak struct {
 }
 
 // odsjecci dijele zapise drugog izvora na neprekinute nizove zapisa s
-// istom krivom vrijednošću kao živi izvor (istaKriva, u jedinicama živog
-// izvora). Zapis koji nije isti prekida niz. Uz otvoren redak živog izvora
-// zadnji odsječak nema kraja kad seže do zadnjeg zapisa.
+// istom krivom vrijednošću kao živi izvor (istaKriva), kakva jest ili u
+// jedinicama živog izvora. Zapis koji nije isti prekida niz. Uz otvoren
+// redak živog izvora zadnji odsječak nema kraja kad seže do zadnjeg zapisa.
 func odsjecci(drugi []zapis, krivo map[int64]float64, jedinice func(float64) float64, otvoren bool) []odsjecak {
 	var out []odsjecak
 	isti := false
 	for _, z := range drugi {
-		if !istaKriva(krivo, satZapisa(z.t), jedinice(z.v)) {
+		s := satZapisa(z.t)
+		if !istaKriva(krivo, s, z.v) && !istaKriva(krivo, s, jedinice(z.v)) {
 			isti = false
 			continue
 		}
