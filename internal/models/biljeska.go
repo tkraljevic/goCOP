@@ -100,15 +100,20 @@ func (b ArhivaBiljeska) Pouzdana() bool {
 // procjena, granica i nepouzdano očitanje
 var NepouzdaneVrsteBiljeske = []string{BiljeskaIznad, BiljeskaIspod, BiljeskaProcjena, BiljeskaNepouzdano}
 
-// NepouzdaneKvalitete su kvalitete vrijednosti koja nije izmjerena kako jest
-var NepouzdaneKvalitete = []string{QualityUncertain, QualityReconstructed}
+// PouzdaneVrsteRucnog su vrste bilješke uz koje je ručno očitanje mjerenje
+// s letve: obična napomena, očitan vrh ili dno i događaj. Vrsta koje nema na
+// popisu, i ona iz novijeg programa, nije pouzdana.
+var PouzdaneVrsteRucnog = []string{"", BiljeskaVrh, BiljeskaDno, BiljeskaDogadaj}
+
+// PouzdaneKvalitete su kvalitete izmjerene vrijednosti, kao u IsMeasured.
+var PouzdaneKvalitete = []string{"", QualityMeasured}
 
 // RucnoPouzdano javlja smije li ručno očitanje postaviti ispravak mjernom
-// uređaju i stajati uz njega kao usporedba: bilješka mu je pouzdana, a
-// vrijednost nije sumnjiva ni rekonstruirana. Isto pravilo u upitima
-// računa repository (rucnoPouzdano).
+// uređaju i stajati uz njega kao usporedba: vrsta bilješke i kvaliteta su mu
+// na popisu pouzdanih. Isto pravilo u upitima računa repository
+// (rucnoPouzdano).
 func (r Reading) RucnoPouzdano() bool {
-	return !slices.Contains(NepouzdaneVrsteBiljeske, r.VrstaBiljeske) && !slices.Contains(NepouzdaneKvalitete, r.Quality)
+	return slices.Contains(PouzdaneVrsteRucnog, r.VrstaBiljeske) && slices.Contains(PouzdaneKvalitete, r.Quality)
 }
 
 // oznakeVrha i oznakeDna služe SAMO da se pri upisu predloži vrsta. Odluka je

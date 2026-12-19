@@ -2,25 +2,26 @@ package models
 
 import "testing"
 
-// Ručno očitanje je pouzdano za ispravak mjernog uređaja kad mu bilješka nije
-// na popisu nepouzdanih i kad vrijednost nije sumnjiva ni rekonstruirana.
+// Ručno očitanje je pouzdano za ispravak mjernog uređaja samo kad su mu i
+// vrsta bilješke i kvaliteta na popisu pouzdanih. Vrsta iz novijeg programa
+// nije pouzdana, a svaka poznata vrsta je ili na popisu pouzdanih ručnih ili
+// na popisu vrsta uz koje vrijednost nije mjerenje.
 func TestRucnoPouzdano(t *testing.T) {
-	for _, r := range []Reading{{}, {Quality: QualityMeasured}, {VrstaBiljeske: BiljeskaVrh}} {
+	for _, r := range []Reading{{}, {Quality: QualityMeasured}, {VrstaBiljeske: BiljeskaVrh}, {VrstaBiljeske: BiljeskaDogadaj}} {
 		if !r.RucnoPouzdano() {
 			t.Errorf("%q/%q nije pouzdano", r.VrstaBiljeske, r.Quality)
 		}
 	}
-	for _, v := range NepouzdaneVrsteBiljeske {
-		if (Reading{VrstaBiljeske: v}).RucnoPouzdano() {
-			t.Errorf("vrsta %q je pouzdana", v)
+	for _, r := range []Reading{{VrstaBiljeske: "VRSTA_IZ_NOVIJEG_PROGRAMA"}, {Quality: QualityUncertain},
+		{Quality: QualityReconstructed}, {VrstaBiljeske: BiljeskaNepouzdano}, {VrstaBiljeske: BiljeskaIznad}} {
+		if r.RucnoPouzdano() {
+			t.Errorf("%q/%q je pouzdano", r.VrstaBiljeske, r.Quality)
 		}
 	}
-	for _, q := range NepouzdaneKvalitete {
-		if (Reading{Quality: q}).RucnoPouzdano() {
-			t.Errorf("kvaliteta %q je pouzdana", q)
+	for _, v := range VrsteBiljeske {
+		pouzdana, nije := (Reading{VrstaBiljeske: v.Vrsta}).RucnoPouzdano(), !(ArhivaBiljeska{Vrsta: v.Vrsta}).Pouzdana()
+		if pouzdana == nije {
+			t.Errorf("vrsta %q: pouzdano ručno %v, a nepouzdana bilješka %v", v.Vrsta, pouzdana, nije)
 		}
-	}
-	if len(NepouzdaneVrsteBiljeske) == 0 || len(NepouzdaneKvalitete) != 2 {
-		t.Errorf("popisi %v %v", NepouzdaneVrsteBiljeske, NepouzdaneKvalitete)
 	}
 }

@@ -59,10 +59,9 @@ func (r *ReadingRepository) StanjeIspravka(ctx context.Context, stationID string
 }
 
 // zadnjeRucno upisuje u stanje zadnje pouzdano ručno očitanje (rucnoPouzdano)
-// iz zadnjih deset dana i
-// vrijednost uređaja uz njega. Vraća od kada se traži ispad: od tog ručnog
-// ili od vrijednosti uređaja uz njega, kad je kasnija, a bez ručnog od
-// početka deset dana.
+// iz zadnjih deset dana i vrijednost uređaja uz njega. Vraća od kada se traži
+// ispad: od tog ručnog ili od vrijednosti uređaja uz njega, kad je kasnija, a
+// bez ručnog od početka deset dana.
 func (r *ReadingRepository) zadnjeRucno(ctx context.Context, stationID string, sada time.Time, s *models.StanjeIspravka) (time.Time, error) {
 	pocetak := sada.AddDate(0, 0, -10)
 	err := r.db.QueryRowContext(ctx, `SELECT measured_at, level_cm FROM readings

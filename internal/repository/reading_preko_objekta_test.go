@@ -246,6 +246,27 @@ func TestVrstaBiljeskePrekoObjekta(t *testing.T) {
 	}
 }
 
+// Sumnjivo očitanje upisano na objektu je sumnjivo i na letvama, pa ni na
+// gornjoj ni na donjoj ne postavlja ispravak mjernog uređaja; isto očitanje
+// bez oznake ga postavlja na obje.
+func TestSumnjivoPrekoObjektaBezIspravka(t *testing.T) {
+	for _, kvaliteta := range []string{models.QualityUncertain, ""} {
+		o := novaOkolinaPreko(t, "a")
+		ctx := context.Background()
+		rd := ocitanjeObjekta(o.ustava, cmPreko(143), cmPreko(97))
+		rd.Quality = kvaliteta
+		if err := o.repo.Create(ctx, rd); err != nil {
+			t.Fatal(err)
+		}
+		for _, letva := range []string{o.gornja, o.donja} {
+			s, err := o.repo.StanjeIspravka(ctx, letva, kadPreko.Add(time.Hour))
+			if err != nil || s.RucnoKad.IsZero() != (kvaliteta == models.QualityUncertain) {
+				t.Errorf("kvaliteta %q, letva %s: zadnje ručno %v (%v)", kvaliteta, letva, s.RucnoKad, err)
+			}
+		}
+	}
+}
+
 // provjeriPrikaz: Get, List, ListForGauges i LatestPerGauge pokazuju na
 // objektu vodostaje s letava
 func (o *okolinaPreko) provjeriPrikaz(t *testing.T, id uuid.UUID, gore, dolje *int) {

@@ -500,8 +500,8 @@ var ErrOdrazObjekta = errors.New("ovo očitanje je upisano na objektu, pa se isp
 const ZadrziVrstuBiljeske = "ZADRZI"
 
 // vrstaZaIzmjenu je vrsta bilješke koju izmjena sprema: nova kad je poznata
-// (i prazna, obična napomena), a zapisana kad izmjena traži ZadrziVrstuBiljeske ili donosi
-// vrstu iz novijeg programa.
+// (i prazna, obična napomena), a zapisana kad izmjena traži
+// ZadrziVrstuBiljeske ili donosi vrstu iz novijeg programa.
 func vrstaZaIzmjenu(nova, zapisana string) string {
 	if !models.JeVrstaBiljeske(nova) {
 		return zapisana

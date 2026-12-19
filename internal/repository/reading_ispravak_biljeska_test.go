@@ -2,8 +2,8 @@ package repository
 
 import (
 	"context"
+	"database/sql"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -90,12 +90,39 @@ func TestIspravakBezNepouzdanogRucnog(t *testing.T) {
 	}
 }
 
-// Uvjet upita isključuje točno one vrste bilješke koje nisu pouzdane.
-func TestRucnoPouzdanoPratiPouzdanuBiljesku(t *testing.T) {
+// Uvjet upita propušta točno ona ručna očitanja koja propušta i
+// models.Reading.RucnoPouzdano: za svaku vrstu bilješke i kvalitetu, i za
+// vrstu i kvalitetu koje ovaj program ne poznaje.
+func TestRucnoPouzdanoUUpituKaoUProgramu(t *testing.T) {
+	baza, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { baza.Close() })
+	vrste := []string{"VRSTA_IZ_NOVIJEG_PROGRAMA"}
 	for _, v := range models.VrsteBiljeske {
-		iskljucena := strings.Contains(rucnoPouzdano, "'"+v.Vrsta+"'")
-		if pouzdana := (models.ArhivaBiljeska{Vrsta: v.Vrsta}).Pouzdana(); iskljucena == pouzdana {
-			t.Errorf("%s: pouzdana %v, u uvjetu isključena %v", v.Vrsta, pouzdana, iskljucena)
+		vrste = append(vrste, v.Vrsta)
+	}
+	kvalitete := []string{"", models.QualityMeasured, models.QualityUncertain, models.QualityReconstructed, "NEPOZNATA"}
+	pouzdanih := 0
+	for _, v := range vrste {
+		for _, q := range kvalitete {
+			var uUpitu bool
+			if err := baza.QueryRow(`WITH r(vrsta_biljeske, quality) AS (VALUES (?, ?))
+				SELECT count(*) > 0 FROM r WHERE `+rucnoPouzdano, v, q).Scan(&uUpitu); err != nil {
+				t.Fatal(err)
+			}
+			uProgramu := models.Reading{VrstaBiljeske: v, Quality: q}.RucnoPouzdano()
+			if uUpitu != uProgramu {
+				t.Errorf("vrsta %q, kvaliteta %q: u upitu %v, u programu %v", v, q, uUpitu, uProgramu)
+			}
+			if uProgramu {
+				pouzdanih++
+			}
 		}
+	}
+	// obična napomena, vrh, dno i događaj, svaki uz praznu i izmjerenu kvalitetu
+	if pouzdanih != 8 {
+		t.Errorf("pouzdanih %d, želim 8", pouzdanih)
 	}
 }
