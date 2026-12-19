@@ -437,14 +437,19 @@ func (p *Procjenitelj) dopuniStarima(ctx context.Context, sifra string, od, do t
 	if err != nil {
 		return nil, err
 	}
+	return dodajStara(sirovo, stara, od, do), nil
+}
+
+// dodajStara dodaje točkama očitanja iz arhive u satima koje točke nemaju,
+// unutar [od, do], i vraća ih poredane po vremenu.
+func dodajStara(sirovo []Tocka, stara []models.Reading, od, do time.Time) []Tocka {
 	ima := make(map[int64]bool, len(sirovo))
 	for _, t := range sirovo {
 		ima[t.Kad.Unix()/3600] = true
 	}
 	dodano := false
 	for _, rd := range stara {
-		if rd.LevelCm == nil || rd.Source == models.ReadingSourceManual || ima[rd.MeasuredAt.Unix()/3600] ||
-			rd.MeasuredAt.Before(od) || rd.MeasuredAt.After(do) || !models.VodostajURasponu(float64(*rd.LevelCm), false) {
+		if !staroZaDopunu(rd, od, do) || ima[rd.MeasuredAt.Unix()/3600] {
 			continue
 		}
 		sirovo = append(sirovo, Tocka{Kad: rd.MeasuredAt.UTC(), Cm: float64(*rd.LevelCm)})
@@ -453,7 +458,14 @@ func (p *Procjenitelj) dopuniStarima(ctx context.Context, sifra string, od, do t
 	if dodano {
 		slices.SortStableFunc(sirovo, func(a, b Tocka) int { return a.Kad.Compare(b.Kad) })
 	}
-	return sirovo, nil
+	return sirovo
+}
+
+// staroZaDopunu javlja smije li očitanje iz arhive u dopunu: ima vodostaj u
+// rasponu, nije ručno i unutar je [od, do].
+func staroZaDopunu(rd models.Reading, od, do time.Time) bool {
+	return rd.LevelCm != nil && rd.Source != models.ReadingSourceManual && !rd.MeasuredAt.Before(od) &&
+		!rd.MeasuredAt.After(do) && models.VodostajURasponu(float64(*rd.LevelCm), false)
 }
 
 // Kvarovi su kvarovi mjerila u automatskim očitanjima letve (satnima, po
