@@ -75,8 +75,8 @@ func (h *PrognozeHandler) izvozi(djelatnik bool) []IzvozDatoteka {
 			"svaki sat izdanja i svaki ciljni sat, s izmjerenom vrijednošću gdje je već poznata",
 	}, {
 		Naziv: "mjere.R", URL: "/prognoze/mjere.R",
-		Opis: "R skripta za RStudio: čita izdanja.csv i datoteke provjere unatrag s ove stranice " +
-			"i računa iste mjere kao opis modela.",
+		Opis: "R skripta za RStudio: iz izdanja.csv i datoteka provjere unatrag s ove stranice računa " +
+			"koliko je prognoza točna za svaki doseg i koliko je promašila vrh vala.",
 	}}
 	if h.podaciDir == nil {
 		return out
