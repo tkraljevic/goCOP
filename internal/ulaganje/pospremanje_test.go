@@ -77,7 +77,7 @@ func probnaBaza(t *testing.T) *sql.DB {
 	if _, err := baza.Exec(`
 		CREATE TABLE stations (id TEXT PRIMARY KEY, code TEXT, name TEXT);
 		CREATE TABLE readings (id TEXT PRIMARY KEY, station_id TEXT, measured_at DATETIME,
-			level_cm INTEGER, quality TEXT DEFAULT '', source TEXT DEFAULT '',
+			level_cm INTEGER, temp_c REAL, flow_m3s REAL, quality TEXT DEFAULT '', source TEXT DEFAULT '',
 			observer TEXT DEFAULT '', note TEXT DEFAULT '', vrsta_biljeske TEXT DEFAULT '',
 			izdanje TEXT DEFAULT '', updated_at DATETIME);
 		CREATE TABLE record_versions (entity TEXT, entity_id TEXT);

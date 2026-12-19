@@ -156,10 +156,10 @@ func (r *ReadingRepository) izmijeni(ctx context.Context, tx *sql.Tx, rd, staro 
 func (r *ReadingRepository) prepisi(ctx context.Context, tx *sql.Tx, rd *models.Reading) (*models.Reading, error) {
 	if _, err := tx.ExecContext(ctx, `UPDATE readings SET measured_at = ?, level_cm = ?, level2_cm = ?, temp_c = ?, flow_m3s = ?, rain_mm = ?, led = ?, led_posto = ?,
 		temp_note = ?, flow_method = ?, flow_note = ?, source = ?,
-		observer = ?, structure_state = ?, gate = ?, gate_pct = ?, ag_hours_1 = ?, ag_hours_2 = ?, ag_hours_3 = ?, note = ?, izdanje = '', updated_at = ?
+		observer = ?, structure_state = ?, gate = ?, gate_pct = ?, ag_hours_1 = ?, ag_hours_2 = ?, ag_hours_3 = ?, note = ?, vrsta_biljeske = ?, izdanje = '', updated_at = ?
 		WHERE id = ?`,
 		rd.MeasuredAt.UTC(), rd.LevelCm, rd.Level2Cm, rd.TempC, rd.FlowM3s, rd.RainMm, rd.Led, rd.LedPosto, rd.TempNote, rd.FlowMethod, rd.FlowNote, rd.Source, rd.Observer, rd.StructureState, rd.Gate, rd.GatePct,
-		rd.AgHours1, rd.AgHours2, rd.AgHours3, rd.Note, rd.UpdatedAt, rd.ID.String()); err != nil {
+		rd.AgHours1, rd.AgHours2, rd.AgHours3, rd.Note, rd.VrstaBiljeske, rd.UpdatedAt, rd.ID.String()); err != nil {
 		return nil, fmt.Errorf("greška pri izmjeni očitanja: %w", err)
 	}
 	return r.zabiljeziUTx(ctx, tx, rd.ID.String())
@@ -190,23 +190,38 @@ func (r *ReadingRepository) upisiStranu(ctx context.Context, tx *sql.Tx, objekt 
 }
 
 // vodostajNaLetvi je očitanje letve s vodostajem cm iz očitanja objekta: isto
-// vrijeme, način, podrijetlo, očitavač i korisnik
+// vrijeme, način, podrijetlo, očitavač i korisnik i ista kvaliteta, jer
+// vrijedi za cijelo očitanje. Vrsta bilješke ide na letvu samo kad je
+// nepouzdana (models.VrstaZaLetveObjekta), a napomena samo uz nju, da
+// bilješka u arhivi ne ostane bez teksta.
 func vodostajNaLetvi(objekt *models.Reading, id uuid.UUID, letva string, cm *int) models.Reading {
-	return models.Reading{ID: id, StationID: letva, MeasuredAt: objekt.MeasuredAt, LevelCm: cm,
+	o := models.Reading{ID: id, StationID: letva, MeasuredAt: objekt.MeasuredAt, LevelCm: cm,
 		Source: objekt.Source, Origin: objekt.Origin, Observer: objekt.Observer, UserID: objekt.UserID,
+		VrstaBiljeske: models.VrstaZaLetveObjekta(objekt.VrstaBiljeske), Quality: objekt.Quality,
 		CreatedAt: objekt.CreatedAt, UpdatedAt: objekt.UpdatedAt}
+	if o.VrstaBiljeske != "" {
+		o.Note = objekt.Note
+	}
+	return o
 }
 
 // upisiNaLetvu upisuje ili mijenja očitanje letve nastalo iz očitanja
-// objekta i bilježi verziju u kanalu letve. Oznaku izdanja gubi samo kad mu
-// se promijeni vrijeme ili vodostaj, jer se upisuje pri svakoj izmjeni
-// očitanja objekta (prepisi).
+// objekta i bilježi verziju u kanalu letve. Napomena letve uvijek se
+// prepiše napomenom s objekta. Tako se izgubi i napomena koju je na takvu
+// letvu izravno upisao program stariji od 29. 11. 2026., što je prihvaćeno:
+// novi program letvu objekta izravno ne mijenja. Oznaku izdanja letva gubi
+// kad joj se promijeni vrijeme, vodostaj, vrsta bilješke, kvaliteta ili
+// napomena, jer arhiva tada drži staro. Inače je zadrži, jer se letva
+// upisuje pri svakoj izmjeni očitanja objekta (prepisi).
 func (r *ReadingRepository) upisiNaLetvu(ctx context.Context, tx *sql.Tx, o *models.Reading) error {
 	if _, err := tx.ExecContext(ctx, `INSERT INTO readings (`+readingColumns+`)
 		VALUES (`+readingMjesta+`)
 		ON CONFLICT(id) DO UPDATE SET measured_at = excluded.measured_at, level_cm = excluded.level_cm,
-			source = excluded.source, observer = excluded.observer, updated_at = excluded.updated_at,
+			source = excluded.source, observer = excluded.observer, note = excluded.note,
+			vrsta_biljeske = excluded.vrsta_biljeske, quality = excluded.quality, updated_at = excluded.updated_at,
 			izdanje = CASE WHEN readings.measured_at = excluded.measured_at AND readings.level_cm IS excluded.level_cm
+				AND readings.vrsta_biljeske IS excluded.vrsta_biljeske AND readings.quality IS excluded.quality
+				AND readings.note IS excluded.note
 				THEN readings.izdanje ELSE '' END`, readingArgs(o)...); err != nil {
 		return err
 	}
