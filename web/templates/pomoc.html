@@ -1973,6 +1973,9 @@
     </ul>
     <p>Uložena očitanja i dalje stoje u operativnoj bazi i knjizi verzija. Opterećivati ih prestaju
       tek nakon pospremanja, koje briše očitanja i njihove verzije.</p>
+    <p>Ako uloženo očitanje poslije ispraviš, sljedeće ulaganje uzme ga ponovno i u arhivi zamijeni
+      staru vrijednost. Pospremanje ga dotad preskače. Ako mu promijeniš vrijeme ili ga premjestiš na
+      drugu letvu, stara vrijednost ostaje u arhivi pod starim vremenom ili starom letvom.</p>
     <p><strong>Pospremanje uloženog</strong> je brisanje očitanja iz operativne baze nakon ulaganja
       u arhivu. Izvodi se kao zaseban korak, uz izričitu potvrdu. Program neposredno prije brisanja
       još jednom provjeri nalazi li se svaka pojedina vrijednost u arhivi. Ako ijedna nedostaje, ne
