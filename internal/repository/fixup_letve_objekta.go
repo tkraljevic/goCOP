@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"database/sql"
+	"strings"
 
 	"gocop/internal/ledger"
 	"gocop/internal/models"
@@ -62,6 +63,11 @@ func ocitanjaObjekataZaPrijepis(ctx context.Context, tx *sql.Tx, cvor string) ([
 		ids = append(ids, id)
 	}
 	return ids, rows.Err()
+}
+
+// popisSQL je popis stalnih vrijednosti za IN (…)
+func popisSQL(vrijednosti []string) string {
+	return "'" + strings.Join(vrijednosti, "', '") + "'"
 }
 
 // prepisiLetveObjekta upisuje očitanjima letava upisanima preko očitanja

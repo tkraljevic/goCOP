@@ -249,6 +249,29 @@ func TestSitoProsijOcitanjaKaoProsij(t *testing.T) {
 	}
 }
 
+// Sito nad zadanim očitanjima ručno uzima kao citajSate: procjena i
+// preračunato ručno nisu očitanje, a pouzdani ručni protok jest. Brojevi su
+// izmišljeni.
+func TestSitoProsijOcitanjaRucnoKaoCitajSate(t *testing.T) {
+	procjena, pouzdano, protok := 1800, 410, 312.5
+	rucno := func(h int, cm *int, q *float64, kvaliteta, vrsta string) models.Reading {
+		return models.Reading{MeasuredAt: satDB(h).UTC(), LevelCm: cm, FlowM3s: q, Quality: kvaliteta,
+			VrstaBiljeske: vrsta, Source: models.ReadingSourceManual}
+	}
+	p, err := NovoSito(praznaOcitanjaRacuna(t), nil, &kvaroviZadani{}).ProsijOcitanja(context.Background(), "donji-brod",
+		append(ocitanjaDonjegBroda(), rucno(30, &procjena, nil, "", models.BiljeskaProcjena),
+			rucno(31, nil, &protok, models.QualityReconstructed, ""), rucno(32, nil, &protok, "", ""),
+			rucno(33, &pouzdano, nil, "", "")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for h, gledano := range map[int]bool{30: false, 31: false, 32: true, 33: true} {
+		if p.Gledano(satDB(h)) != gledano {
+			t.Errorf("sat %d h: gledano %v, želim %v", h, p.Gledano(satDB(h)), gledano)
+		}
+	}
+}
+
 // Lanac uz prepoznavač kvarova koji pada računa isto kao bez prepoznavača:
 // greška se samo zapiše, a izbačen je samo lažni skok.
 func TestLanacIstiUzPrepoznavacKojiPada(t *testing.T) {

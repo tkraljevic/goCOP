@@ -71,3 +71,35 @@ func TestPreracunatoRucnoNeUlazi(t *testing.T) {
 		t.Errorf("označeno za ulaganje %v; preračunato ručno mora ostati u programu", iz.ulozeniID)
 	}
 }
+
+// Nalaz pregleda #1120: kvaliteta ručnog vrijedi za cijelo očitanje.
+// Preračunato ručno s izmjerenim protokom i temperaturom i ručno s
+// kvalitetom iz novijeg programa ne ulaze ni pod jednim izvorom i ostaju u
+// programu. Uz nepouzdan vodostaj temperatura ulazi, a protok iz krivulje
+// ne. Brojevi su izmišljeni.
+func TestRucnoNepouzdaneKvaliteteNeUlazi(t *testing.T) {
+	temp, q, izKrivulje := 7.0, 410.0, 400.0
+	preracunato := ocit(8, 152, models.QualityReconstructed, "", "")
+	preracunato.Source, preracunato.TempC, preracunato.FlowM3s = models.ReadingSourceManual, &temp, &q
+	preracunato.FlowMethod = models.FlowMethodADCP
+	nova := ocit(9, 0, "NOVA_KVALITETA", "", "")
+	nova.Source, nova.LevelCm, nova.TempC = models.ReadingSourceManual, nil, &temp
+	krivulja := ocit(10, 151, models.QualityMeasured, "", models.BiljeskaNepouzdano)
+	krivulja.Source, krivulja.TempC, krivulja.FlowM3s = models.ReadingSourceManual, &temp, &izKrivulje
+	krivulja.FlowMethod, krivulja.FlowNote = models.FlowMethodKrivulja, models.BiljeskaNaseKrivulje
+
+	iz, nisu := razvrstaj([]models.Reading{preracunato, nova, krivulja})
+	if nisu.nepouzdanoRucno != 3 {
+		t.Errorf("ručnih izvan računa %d, želim 3", nisu.nepouzdanoRucno)
+	}
+	if len(iz.rucno)+len(iz.mjereno)+len(iz.preracunato) != 0 || iz.broj("protok") != 0 || iz.broj("temperatura") != 1 {
+		t.Errorf("ušlo: vodostaj %d, protok %d, temperatura %d; želim samo temperaturu uz nepouzdan vodostaj",
+			len(iz.rucno)+len(iz.mjereno)+len(iz.preracunato), iz.broj("protok"), iz.broj("temperatura"))
+	}
+	if len(iz.ulozeniID) != 1 || iz.ulozeniID[0] != krivulja.ID.String() {
+		t.Errorf("označeno za ulaganje %v", iz.ulozeniID)
+	}
+	if !izvanArhive(preracunato) || !izvanArhive(nova) {
+		t.Error("pospremanje bi obrisalo ručno koje nije u arhivi")
+	}
+}

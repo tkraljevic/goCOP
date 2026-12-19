@@ -44,7 +44,8 @@ func TestRucnoZaRacun(t *testing.T) {
 }
 
 // Uvjet SQL-a propušta isto što i RucnoZaRacun, a automatsko i uvezeno
-// očitanje (i uvezenu rekonstrukciju) te ručno bez vodostaja propušta uvijek.
+// očitanje (i uvezenu rekonstrukciju) propušta uvijek. Ručno bez vodostaja
+// prolazi uz svaku vrstu bilješke, ali samo s pouzdanom kvalitetom.
 func TestUvjetRucnogZaRacunKaoUGou(t *testing.T) {
 	db, err := sql.Open("sqlite", ":memory:")
 	if err != nil {
@@ -75,9 +76,12 @@ func TestUvjetRucnogZaRacunKaoUGou(t *testing.T) {
 		upisi(s.cm, s.kvaliteta, s.vrsta, ReadingSourceImport, true)
 	}
 	upisi(nil, QualityMeasured, BiljeskaProcjena, ReadingSourceManual, true)
+	upisi(nil, QualityReconstructed, "", ReadingSourceManual, false)
+	upisi(nil, QualityUncertain, "", ReadingSourceManual, false)
+	upisi(nil, "NOVA_KVALITETA", "", ReadingSourceManual, false)
+	upisi(nil, "NOVA_KVALITETA", "", ReadingSourceAutomatic, true)
 
-	uvjet, args := UvjetRucnogZaRacun("o")
-	rows, err := db.Query(`SELECT o.id FROM readings o WHERE `+uvjet, args...)
+	rows, err := db.Query(`SELECT o.id FROM readings o WHERE ` + UvjetRucnogZaRacun("o"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,5 +101,20 @@ func TestUvjetRucnogZaRacunKaoUGou(t *testing.T) {
 		if proslo[id] != z {
 			t.Errorf("redak %d: prošao %v, želim %v", id, proslo[id], z)
 		}
+	}
+}
+
+// Kvaliteta vrijedi za cijelo ručno očitanje; ručno bez vodostaja pouzdano
+// je samo po popisima.
+func TestKvalitetaRucnogPouzdana(t *testing.T) {
+	for q, zelim := range map[string]bool{"": true, QualityMeasured: true, QualityUncertain: false,
+		QualityReconstructed: false, "NOVA_KVALITETA": false} {
+		if KvalitetaRucnogPouzdana(q) != zelim {
+			t.Errorf("%q: želim %v", q, zelim)
+		}
+	}
+	cm := 2500
+	if (Reading{LevelCm: &cm}).RucnoPouzdano() {
+		t.Error("broj koji ne može biti vodostaj je pouzdan")
 	}
 }

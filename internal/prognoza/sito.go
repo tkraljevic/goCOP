@@ -115,9 +115,10 @@ func (s *Sito) ProsijOcitanja(ctx context.Context, letva string, rs []models.Rea
 }
 
 // satiOcitanja su očitanja po satima kao iz citajSate: na najbliži puni
-// sat, bez očitanja koje nema ni vodostaja ni protoka.
+// sat, bez očitanja koje nema ni vodostaja ni protoka, a ručno samo onako
+// kako smije u račun (ocistiRucno).
 func satiOcitanja(rs []models.Reading) map[int64]sirovoOcitanje {
-	sati := noviPoSatu[sirovoOcitanje]()
+	sati := noviSatiOcitanja()
 	for _, rd := range rs {
 		x := sirovoOcitanje{rucno: rd.Source == models.ReadingSourceManual}
 		if rd.LevelCm != nil {
@@ -126,11 +127,10 @@ func satiOcitanja(rs []models.Reading) map[int64]sirovoOcitanje {
 		if rd.FlowM3s != nil {
 			x.q = sql.NullFloat64{Float64: *rd.FlowM3s, Valid: true}
 		}
-		if x.cm.Valid || x.q.Valid {
-			sati.dodaj(rd.MeasuredAt.Unix(), x)
-		}
+		x, bezVodostaja := ocistiRucno(x, rd.Quality, rd.VrstaBiljeske, rd.FlowMethod, rd.FlowNote)
+		sati.dodaj(rd.MeasuredAt, x, bezVodostaja)
 	}
-	return sati.vrijednosti
+	return sati.vrijednosti()
 }
 
 // gledaniSati je prosijano u kojem je svaki sat gledan, a nijedan još

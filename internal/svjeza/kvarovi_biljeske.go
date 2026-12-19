@@ -51,11 +51,10 @@ func (u *Ulagac) retciBiljeski(stari []arhiva.KvarPrograma) ([]arhiva.KvarProgra
 // preračunato i pod niz preračuna, jer je takvo očitanje moglo biti uloženo
 // i ondje.
 func (u *Ulagac) retciOcitanja() ([]arhiva.KvarPrograma, error) {
-	uvjet, args := models.UvjetRucnogZaRacun("r")
 	r, err := u.Baza.Query(`SELECT s.code, r.measured_at, r.quality, r.vrsta_biljeske
 		FROM readings r JOIN stations s ON s.id = r.station_id
-		WHERE r.source = ? AND r.level_cm IS NOT NULL AND NOT `+uvjet+`
-		ORDER BY s.code, r.measured_at`, append([]any{models.ReadingSourceManual}, args...)...)
+		WHERE r.source = ? AND r.level_cm IS NOT NULL AND NOT `+models.UvjetRucnogZaRacun("r")+`
+		ORDER BY s.code, r.measured_at`, models.ReadingSourceManual)
 	if err != nil {
 		return nil, err
 	}
