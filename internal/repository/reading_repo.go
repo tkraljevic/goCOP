@@ -394,9 +394,12 @@ func (r *ReadingRepository) ispraviPreuzeto(ctx context.Context, tx *sql.Tx, i m
 }
 
 // isprazniUTx upisuje očitanje bez vrijednosti u kvaru i bilježi verziju.
+// Kad se vodostaj promijeni, očitanje gubi oznaku izdanja, kao i pri
+// ispravku preuzetog (ispraviPreuzeto).
 func (r *ReadingRepository) isprazniUTx(ctx context.Context, tx *sql.Tx, rd models.Reading, sada time.Time) error {
-	_, err := tx.ExecContext(ctx, `UPDATE readings SET level_cm = ?, level2_cm = ?, sirovo_cm = ?, flow_m3s = ?, flow_method = ?, flow_note = ?, updated_at = ?
-		WHERE id = ?`, rd.LevelCm, rd.Level2Cm, rd.SirovoCm, rd.FlowM3s, rd.FlowMethod, rd.FlowNote, sada.UTC(), rd.ID.String())
+	_, err := tx.ExecContext(ctx, `UPDATE readings SET level_cm = ?, level2_cm = ?, sirovo_cm = ?, flow_m3s = ?, flow_method = ?, flow_note = ?,
+		izdanje = CASE WHEN level_cm IS ? THEN izdanje ELSE '' END, updated_at = ?
+		WHERE id = ?`, rd.LevelCm, rd.Level2Cm, rd.SirovoCm, rd.FlowM3s, rd.FlowMethod, rd.FlowNote, rd.LevelCm, sada.UTC(), rd.ID.String())
 	if err == nil {
 		_, err = r.zabiljeziUTx(ctx, tx, rd.ID.String())
 	}
