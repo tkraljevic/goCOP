@@ -15,7 +15,8 @@ import (
 // na stranici letve stoji koliko je sati u zadnjih 30 dana izdvojeno iz
 // arhive jer je mjerni uređaj bio u kvaru, i zašto. Najviše tri razdoblja,
 // najnovije prvo. Razlog je ručna oznaka (operater) ili redak popisa
-// kvarova programa (susjedna letva). Računalo koje razlog ne zna, npr. ono
+// kvarova programa (susjedna letva, ispravak koji čeka potvrdu ručnim
+// očitanjem). Računalo koje razlog ne zna, npr. ono
 // koje arhivu samo prima, piše da je uređaj bio u kvaru. Sat je izdvojeno
 // očitanje zaokruženo na najbliži puni sat.
 
@@ -26,6 +27,9 @@ const (
 
 // razlogUredjaja piše računalo koje ne zna zašto je sat izdvojen.
 const razlogUredjaja = "mjerni uređaj je bio u kvaru"
+
+// razlogCekanja je razlog sati poslije ispada dok ispravak čeka potvrdu.
+const razlogCekanja = "ispravak od prije ispada čeka potvrdu ručnim očitanjem"
 
 // SetStabloArhive daje rukovatelju stablo s izvornim datotekama arhive, u
 // kojem stoji popis kvarova programa; prazno na računalu koje samo prima
@@ -64,7 +68,7 @@ func (h *ReadingsHandler) izdvojeniSati(ctx context.Context, st *models.Station,
 		return nil
 	}
 	popis := retciLetve(h.popisPrograma(), st.Code, od)
-	razlozi := append(razloziOznaka(oznake, sada), h.razloziSusjeda(ctx, popis, sada)...)
+	razlozi := slices.Concat(razloziOznaka(oznake, sada), h.razloziSusjeda(ctx, popis, sada), razloziCekanja(popis, sada))
 	return natpisiIzdvojenih(razdoblja(sati, razlozi, obrisaneOznake(popis, oznake, sada)))
 }
 
@@ -74,6 +78,18 @@ func razloziOznaka(oznake []models.KvarUredjaja, sada time.Time) []razlogKvara {
 	out := make([]razlogKvara, 0, len(oznake))
 	for _, o := range oznake {
 		out = append(out, razlogKvara{od: o.Od, do: krajIliSada(o.Do, sada), tekst: "kvar je označio operater"})
+	}
+	return out
+}
+
+// razloziCekanja su retci popisa programa za sate poslije ispada dok
+// ispravak čeka potvrdu ručnim očitanjem; redak bez kraja vrijedi do sada.
+func razloziCekanja(popis []arhiva.KvarPrograma, sada time.Time) []razlogKvara {
+	var out []razlogKvara
+	for _, k := range popis {
+		if k.Razlog == arhiva.RazlogCekaPotvrdu {
+			out = append(out, razlogKvara{od: k.Od, do: krajIliSada(k.Do, sada), tekst: razlogCekanja})
+		}
 	}
 	return out
 }
