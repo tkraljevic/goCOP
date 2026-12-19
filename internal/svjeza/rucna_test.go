@@ -465,3 +465,39 @@ func TestRucnaKvarPopisaIArhive(t *testing.T) {
 		}
 	})
 }
+
+// Kad svježa iz stabla makne ručno očitanje (obrisano u programu ili više
+// ne ulazi), letva dobije veliku promjenu, da ga maknu i drugi čvorovi koji
+// su ga dobili paketom. Vrijedi i za letvu sa samo ručnima i za živu letvu;
+// novo i ispravljeno ručno nije velika promjena. Nalaz pregleda #1113.
+func TestMaknutoRucnoJeVelikaPromjena(t *testing.T) {
+	for _, ziva := range []bool{false, true} {
+		u, _ := cvor(t)
+		zivo := func(dan int) {
+			if ziva {
+				upisi(t, u, "proba", javnivodostaji.Podrijetlo, zg(2026, 11, dan, 10), 210, nil, nil, "")
+			}
+		}
+		zivo(24)
+		rucno(t, u, "r1", zg(2026, 11, 23, 7), 205, "", "")
+		rucno(t, u, "r2", zg(2026, 11, 24, 7), 206, "", "")
+		if iz, err := u.Ulozi(zg(2026, 11, 25, 1), true, false); err != nil || !slices.Contains(iz.Letve, "proba") {
+			t.Fatalf("živa %v, prva noć: %+v (%v)", ziva, iz, err)
+		}
+		velika(t, u, "proba")
+		zivo(25)
+		if _, err := u.Baza.Exec(`UPDATE readings SET level_cm = 204 WHERE id = 'r1'`); err != nil {
+			t.Fatal(err)
+		}
+		if iz, err := u.Ulozi(zg(2026, 11, 26, 1), true, false); err != nil || len(iz.Velike) != 0 || velika(t, u, "proba") {
+			t.Errorf("živa %v, ispravak: velike %v (%v)", ziva, iz.Velike, err)
+		}
+		zivo(26)
+		if _, err := u.Baza.Exec(`DELETE FROM readings WHERE id = 'r2'`); err != nil {
+			t.Fatal(err)
+		}
+		if iz, err := u.Ulozi(zg(2026, 11, 27, 1), true, false); err != nil || !slices.Equal(iz.Velike, []string{"proba"}) || !velika(t, u, "proba") {
+			t.Errorf("živa %v, brisanje: velike %v (%v)", ziva, iz.Velike, err)
+		}
+	}
+}

@@ -364,10 +364,11 @@ func (u *Ulagac) uloziLetvu(letva, sliv string, kraj, sada time.Time, iz *Ishod,
 	if err != nil || sliv == "" {
 		return err
 	}
-	if err := u.upisiLetvu(sliv, letva, nizovi, ocitanja, od, kraj, iz, ostaci); err != nil {
+	maknuto, err := u.upisiLetvu(sliv, letva, nizovi, ocitanja, od, kraj, iz, ostaci)
+	if err != nil {
 		return err
 	}
-	if err := u.zabiljeziLetvu(iz, letva, z, ocitanja, kraj, sada, starije); err != nil {
+	if err := u.zabiljeziLetvu(iz, letva, velikaLetve(z, ocitanja, maknuto), kraj, sada, starije); err != nil {
 		return err
 	}
 	iz.zapamtiNovu(letva, nova, false)
@@ -376,20 +377,21 @@ func (u *Ulagac) uloziLetvu(letva, sliv string, kraj, sada time.Time, iz *Ishod,
 
 // upisiLetvu upiše nizove letve u stablo, pa prepiše i njezine ispravljene
 // nizove i ručna očitanja (uloziRucna). Niz koji arhiva već drži, a u
-// stablu nema datoteku, preskoči (bezZatecenih).
-func (u *Ulagac) upisiLetvu(sliv, letva string, nizovi map[niz][]arhiva.Redak, ocitanja []ocitanje, od, kraj time.Time, iz *Ishod, ostaci *error) error {
+// stablu nema datoteku, preskoči (bezZatecenih). Javlja je li iz stabla
+// maknuto koje ručno očitanje.
+func (u *Ulagac) upisiLetvu(sliv, letva string, nizovi map[niz][]arhiva.Redak, ocitanja []ocitanje, od, kraj time.Time, iz *Ishod, ostaci *error) (bool, error) {
 	nizovi, err := u.bezZatecenih(sliv, nizovi, iz)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if err := u.dopuni(sliv, nizovi, ostaci); err != nil {
-		return err
+		return false, err
 	}
 	if err := u.prepisiIspravljene(sliv, letva, ocitanja, od, kraj, iz, ostaci); err != nil {
-		return err
+		return false, err
 	}
-	_, err = u.uloziRucna(sliv, letva, kraj, iz, ostaci)
-	return err
+	_, maknuto, err := u.uloziRucna(sliv, letva, kraj, iz, ostaci)
+	return maknuto, err
 }
 
 // zapamtiNovu doda letvu ili točku na popis novih mapa, kad je mapa nova.
@@ -403,10 +405,17 @@ func (iz *Ishod) zapamtiNovu(kljuc string, nova, tocka bool) {
 	}
 }
 
+// velikaLetve javlja je li uloženo u letvu velika promjena: promijenili su
+// se već uloženi dani (VelikaPromjena) ili je iz stabla maknuto ručno
+// očitanje.
+func velikaLetve(z zapis, ocitanja []ocitanje, maknutoRucno bool) bool {
+	return maknutoRucno || VelikaPromjena(vodostajiPoDanu(ocitanja), z.prviNovi())
+}
+
 // zabiljeziLetvu zapamti uloženo u letvu, a uz jednokratno ulaganje starijih
 // očitanja i da je obavljeno.
-func (u *Ulagac) zabiljeziLetvu(iz *Ishod, letva string, z zapis, ocitanja []ocitanje, kraj, sada time.Time, starije bool) error {
-	if err := u.zabiljezi(iz, letva, VrstaLetva, kraj, sada, VelikaPromjena(vodostajiPoDanu(ocitanja), z.prviNovi())); err != nil || !starije {
+func (u *Ulagac) zabiljeziLetvu(iz *Ishod, letva string, velika bool, kraj, sada time.Time, starije bool) error {
+	if err := u.zabiljezi(iz, letva, VrstaLetva, kraj, sada, velika); err != nil || !starije {
 		return err
 	}
 	_, err := u.Baza.Exec(`INSERT OR IGNORE INTO svjeza_starije (kljuc, ulozeno) VALUES (?, ?)`, letva, sada.Unix())

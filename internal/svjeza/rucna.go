@@ -42,24 +42,26 @@ func (p rucnaPromjene) mijenjaStablo() bool { return len(p.upisi)+len(p.makni) >
 // prepisRucnih dana, a one koje su u bazi, a više ne ulaze (rucnaUBazi),
 // bez obzira na starost. Retke iz pospremanja i uvoza ne dira. Niz koji u
 // stablu nema datoteku, a arhiva ga drži, ne dira se. Javlja je li
-// promijenila stablo.
-func (u *Ulagac) uloziRucna(sliv, letva string, kraj time.Time, iz *Ishod, ostaci *error) (bool, error) {
+// promijenila stablo i je li iz njega maknula koje ručno očitanje: tada
+// letva dobije veliku promjenu, da i drugi čvorovi maknu ono što je možda
+// već izdano (nalaz pregleda #1113).
+func (u *Ulagac) uloziRucna(sliv, letva string, kraj time.Time, iz *Ishod, ostaci *error) (promijenjeno, maknuto bool, err error) {
 	rucna, err := u.rucna(letva, kraj)
 	if err != nil {
-		return false, err
+		return false, false, err
 	}
 	p := promjeneRucnih(rucna, citajPopisRucnih(u.Koren)[letva], kraj.AddDate(0, 0, -prepisRucnih), kraj)
 	if !p.mijenjaStablo() {
-		return false, u.zapamtiRucna(letva, p)
+		return false, false, u.zapamtiRucna(letva, p)
 	}
 	vrsta, ide, err := u.nizRucnih(sliv, letva, p, iz)
 	if err != nil || !ide {
-		return false, err
+		return false, false, err
 	}
 	if err := u.upisiRucna(sliv, letva, vrsta, p, ostaci); err != nil {
-		return false, fmt.Errorf("%s/vodostaj: %w", IzvorRucnog, err)
+		return false, false, fmt.Errorf("%s/vodostaj: %w", IzvorRucnog, err)
 	}
-	return true, u.zapamtiRucna(letva, p)
+	return true, len(p.makni) > 0, u.zapamtiRucna(letva, p)
 }
 
 // promjeneRucnih uspoređuje ručna očitanja iz baze s onima koje je svježa
@@ -285,9 +287,9 @@ func (u *Ulagac) uloziSamoRucnu(letva, sliv string, ziva bool, kraj, sada time.T
 	case sliv == "":
 		return nil
 	}
-	promijenjeno, err := u.uloziRucna(sliv, letva, kraj, iz, ostaci)
+	promijenjeno, maknuto, err := u.uloziRucna(sliv, letva, kraj, iz, ostaci)
 	if err != nil || !promijenjeno {
 		return err
 	}
-	return u.zabiljezi(iz, letva, VrstaLetva, kraj, sada, false)
+	return u.zabiljezi(iz, letva, VrstaLetva, kraj, sada, maknuto)
 }
