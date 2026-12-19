@@ -461,7 +461,8 @@ func provjeriIzmjereno(t *testing.T, izmjereno map[string]map[string]string, vel
 // Srednjoj je operater ručno označio kvar mjernog uređaja od trećeg do
 // petog sata nakon izdanja. Sedmi sat je noćna arhiva izdvojila u niz
 // kvarova vodostaja, a šesti u niz kvarova protoka (popis kvarova
-// programa). Drugi sat je označen kao sumnjiv. Uređaj je javljao uvjerljivih
+// programa). Očitanje u drugom satu je označeno kao sumnjivo, a ispravno u
+// 20 minuta poslije ne stoji umjesto njega. Uređaj je javljao uvjerljivih
 // 118 cm, pa nijedan sat ne izbacuje pravilo skoka. U izdanja.csv je u tim
 // satima izmjereno prazno; kvar samo protoka ostavlja vodostaj, a kvar
 // vodostaja odnosi i protok.
@@ -480,6 +481,7 @@ func TestIzvozIzdanjaBezSatiUKvaru(t *testing.T) {
 		}
 		upisiSat(r, kad, cm, 50, kvaliteta)
 	}
+	upisiSat(r, sat(2).Add(20*time.Minute), 120, 50, "")
 	r.satno("gornja", sat(-24), sat(10), mirno(60))
 	oznake := repository.NewKvarUredjajaRepository(r.baza, ledger.New(r.baza, "test"))
 	k := models.KvarUredjaja{Letva: "srednja", Od: sat(3), Oznacio: "Ana Anić"}

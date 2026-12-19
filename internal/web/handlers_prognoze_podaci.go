@@ -287,7 +287,8 @@ func (h *PrognozeHandler) mjerenoZaIzvoz(ctx context.Context, postaje map[string
 }
 
 // mjerenoLetve su vodostaj i protok letve po satu od od do do. Očitanje koje
-// nije na puni sat pripisuje se najbližem. Kriva vrijednost ne smije ući u
+// nije na puni sat pripisuje se najbližem; kad je ono sumnjivo ili
+// rekonstruirano, sat ostaje prazan. Kriva vrijednost ne smije ući u
 // mjere točnosti, pa ostaju prazni sati koje izbacuje sito kao za srednjak
 // dana (mjerenjaBezKvara: ručna oznaka kvara, kvar koji je sito prepoznalo)
 // i sati koje je noćna arhiva izdvojila kao kvar (popis kvarova programa,
@@ -301,15 +302,17 @@ func (h *PrognozeHandler) mjerenoLetve(ctx context.Context, st models.Station, o
 	vod, pro = map[int64]float64{}, map[int64]float64{}
 	odmak := map[int64]time.Duration{}
 	for _, rd := range rs {
-		if rd.Quality != "" && rd.Quality != models.QualityMeasured {
-			continue // sumnjivo ili rekonstruirano nije izmjereno
-		}
 		sat := rd.MeasuredAt.Round(time.Hour).Unix() / 3600
 		o := rd.MeasuredAt.Sub(time.Unix(sat*3600, 0)).Abs()
 		if prije, bilo := odmak[sat]; bilo && o >= prije {
 			continue
 		}
 		odmak[sat] = o
+		delete(vod, sat)
+		delete(pro, sat)
+		if rd.Quality != "" && rd.Quality != models.QualityMeasured {
+			continue // sumnjivo ili rekonstruirano nije izmjereno
+		}
 		if rd.LevelCm != nil {
 			vod[sat] = float64(*rd.LevelCm)
 		}
