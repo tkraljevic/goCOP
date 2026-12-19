@@ -211,7 +211,7 @@ func (p *Procjenitelj) Vlastita(ctx context.Context, sifra string) Svojstva {
 	if s, ima := p.zapamcena(p.vlastita, sifra); ima {
 		return s
 	}
-	s, _ := p.uciVlastita(ctx, sifra)
+	s, _ := p.uciVlastita(ctx, sifra) // bez arhive vrijede zadana svojstva, a pokuša se opet
 	return s
 }
 

@@ -173,7 +173,7 @@ func (k KvarPrograma) KaoUPopisu() KvarPrograma {
 	r := k.redak()
 	zona := zonaIzvora(k.Izvor)
 	od, _ := granica(r[3], zona, false) // vrijeme koje je napisao redak uvijek se pročita
-	do, _ := granica(r[4], zona, true)
+	do, _ := granica(r[4], zona, true)  // i kraj koji je napisao redak
 	if od != 0 && do != 0 && do < od {
 		r[4] = r[3]
 	}
