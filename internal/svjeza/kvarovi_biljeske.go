@@ -79,14 +79,18 @@ func (u *Ulagac) retciOcitanja() ([]arhiva.KvarPrograma, error) {
 // zastoNeUlazi je kratak razlog zašto vodostaj ručnog očitanja ne ulazi.
 func zastoNeUlazi(kvaliteta, vrsta string) string {
 	switch {
-	case kvaliteta == models.QualityReconstructed || kvaliteta == models.QualityUncertain:
+	case !models.RucnoZaRacun(kvaliteta, "", 0):
 		return strings.ToLower(kvaliteta)
-	case vrsta != "":
+	case !pouzdanaVrsta(vrsta):
 		return models.NazivVrsteBiljeske(vrsta)
 	default:
 		return "broj nije moguć vodostaj"
 	}
 }
+
+// pouzdanaVrsta javlja je li vrsta bilješke na popisu pouzdanih ručnog
+// očitanja: RucnoZaRacun uz kvalitetu i vodostaj koji uvijek prolaze.
+func pouzdanaVrsta(vrsta string) bool { return models.RucnoZaRacun("", vrsta, 0) }
 
 // retciBiljeskiArhive su retci za bilješke arhive uz vodostaj koje kažu da
 // vrijednost nije pouzdana (procjena, granica letve, nepouzdano), kad im
@@ -124,10 +128,10 @@ type vrsteRucnog struct {
 	letve map[string][]string
 }
 
-// zaRucni javlja daje li bilješka redak: nije pouzdana, a korak joj je
-// vrsta ručnog niza letve.
+// zaRucni javlja daje li bilješka redak: vrsta joj nije na popisu
+// pouzdanih ručnog očitanja, a korak joj je vrsta ručnog niza letve.
 func (v vrsteRucnog) zaRucni(b models.ArhivaBiljeska) (bool, error) {
-	if b.Pouzdana() {
+	if pouzdanaVrsta(b.Vrsta) {
 		return false, nil
 	}
 	vrste, ima := v.letve[b.Letva]

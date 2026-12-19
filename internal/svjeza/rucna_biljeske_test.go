@@ -153,24 +153,27 @@ func TestRucnaNepouzdanoNeUpisanoPaUpisano(t *testing.T) {
 	}
 }
 
-// Bilješka arhive koja kaže da vrijednost nije pouzdana daje redak ručnom
-// nizu kad joj je korak vrsta ručnog niza u stablu; pouzdana bilješka i
-// bilješka drugog koraka ne daju ništa.
+// Bilješka arhive čija vrsta nije na popisu pouzdanih (i vrsta koju zna
+// tek noviji program) daje redak ručnom nizu kad joj je korak vrsta ručnog
+// niza u stablu; pouzdana bilješka i bilješka drugog koraka ne daju ništa.
 func TestRetciIzBiljeskiArhive(t *testing.T) {
 	u, koren := cvor(t)
-	satna, dnevna, vrh := zg(2026, 11, 24, 7), zg(2026, 11, 24, 8), zg(2026, 11, 24, 9)
+	satna, dnevna, vrh, nova := zg(2026, 11, 24, 7), zg(2026, 11, 24, 8), zg(2026, 11, 24, 9), zg(2026, 11, 24, 6)
 	upisi(t, u, "proba", javnivodostaji.Podrijetlo, zg(2026, 11, 24, 10), 210, nil, nil, "")
 	rucno(t, u, "r1", satna, 205, "", "")
 	for _, b := range []struct {
 		kad          time.Time
 		korak, vrsta string
-	}{{satna, "satni", models.BiljeskaProcjena}, {dnevna, "dnevni", models.BiljeskaIznad}, {vrh, "satni", models.BiljeskaVrh}} {
+	}{{satna, "satni", models.BiljeskaProcjena}, {dnevna, "dnevni", models.BiljeskaIznad}, {vrh, "satni", models.BiljeskaVrh},
+		{nova, "satni", "NOVA"}} {
 		postavi(t, u, `INSERT INTO arhiva_biljeske (id, letva, velicina, korak, vrijeme, vrsta, created_at, updated_at)
 			VALUES (?, 'proba', 'vodostaj', ?, ?, ?, datetime('now'), datetime('now'))`, b.korak+b.vrsta, b.korak, b.kad.UTC(), b.vrsta)
 	}
 	noc(t, u, zg(2026, 11, 25, 1))
-	if g := izdvojeni(t, koren, satna); !slices.Equal(g, []string{IzvorRucnog}) {
-		t.Errorf("bilješka satnog koraka: %v", g)
+	for _, kad := range []time.Time{satna, nova} {
+		if g := izdvojeni(t, koren, kad); !slices.Equal(g, []string{IzvorRucnog}) {
+			t.Errorf("bilješka satnog koraka %v: %v", kad, g)
+		}
 	}
 	for _, kad := range []time.Time{dnevna, vrh} {
 		if g := izdvojeni(t, koren, kad); len(g) != 0 {

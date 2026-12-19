@@ -58,6 +58,9 @@ func TestZastoNeUlazi(t *testing.T) {
 		{models.QualityUncertain, "", "sumnjivo"},
 		{models.QualityMeasured, models.BiljeskaIznad, models.NazivVrsteBiljeske(models.BiljeskaIznad)},
 		{models.QualityMeasured, "", "broj nije moguć vodostaj"},
+		{models.QualityMeasured, models.BiljeskaVrh, "broj nije moguć vodostaj"},
+		{"NOVA", "", "nova"}, // kvaliteta koju zna tek noviji program
+		{models.QualityMeasured, "NOVA", models.NazivVrsteBiljeske("NOVA")},
 	} {
 		if g := zastoNeUlazi(s.kvaliteta, s.vrsta); g != s.zelim {
 			t.Errorf("%q %q: %q, želim %q", s.kvaliteta, s.vrsta, g, s.zelim)
