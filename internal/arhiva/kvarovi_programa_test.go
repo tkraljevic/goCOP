@@ -250,8 +250,8 @@ func TestPisanjePopisaProgramaOdbija(t *testing.T) {
 	if err := PisiKvarovePrograma(koren, nil); err == nil {
 		t.Error("zamjena popisa koja ne uspije prošla je bez greške")
 	}
-	if ostalo, _ := filepath.Glob(filepath.Join(koren, "."+datotekaKvarovaPrograma+"-*")); len(ostalo) != 0 {
-		t.Errorf("privremeni popis ostao je na disku: %v", ostalo)
+	if ostalo, err := filepath.Glob(filepath.Join(koren, "."+datotekaKvarovaPrograma+"-*")); err != nil || len(ostalo) != 0 {
+		t.Errorf("privremeni popis ostao je na disku: %v %v", ostalo, err)
 	}
 }
 
