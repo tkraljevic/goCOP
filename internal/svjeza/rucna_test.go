@@ -618,3 +618,36 @@ func TestUredjajSutiOdPrveNoci(t *testing.T) {
 		t.Errorf("paket kad je na redu: %v (%v)", naRedu, err)
 	}
 }
+
+// Nalaz pregleda #1113: letva bez paketa više ne čeka, a velika promjena i
+// vrijeme zadnjeg paketa ostaju, pa iduće ulaganje odmah ide paketom.
+func TestBezPaketaZadrziVelikuPromjenu(t *testing.T) {
+	u, _ := cvor(t)
+	if err := Pripremi(u.Baza); err != nil {
+		t.Fatal(err)
+	}
+	sada := zg(2026, 12, 19, 1)
+	prije := sada.AddDate(0, 0, -2).Unix()
+	if _, err := u.Baza.Exec(`INSERT INTO svjeza_arhiva (kljuc, vrsta, do, ulozeno, ceka, velika, izdano)
+		VALUES ('proba', 'letva', ?, ?, 1, 1, ?)`, sada.Unix(), sada.Unix(), prije); err != nil {
+		t.Fatal(err)
+	}
+	if err := BezPaketa(u.Baza, []string{"proba"}); err != nil {
+		t.Fatal(err)
+	}
+	var ceka, velika int
+	var izdano int64
+	if err := u.Baza.QueryRow(`SELECT ceka, velika, izdano FROM svjeza_arhiva WHERE kljuc = 'proba'`).Scan(&ceka, &velika, &izdano); err != nil ||
+		ceka != 0 || velika != 1 || izdano != prije {
+		t.Errorf("ceka %d, velika %d, izdano %d (%v)", ceka, velika, izdano, err)
+	}
+	if naRedu, err := NaRedu(u.Baza, sada); err != nil || len(naRedu) != 0 {
+		t.Errorf("na redu bez novog ulaganja: %v (%v)", naRedu, err)
+	}
+	if _, err := u.Baza.Exec(`UPDATE svjeza_arhiva SET ceka = 1`); err != nil {
+		t.Fatal(err)
+	}
+	if naRedu, err := NaRedu(u.Baza, sada.Add(time.Hour)); err != nil || !slices.Equal(naRedu, []string{"proba"}) {
+		t.Errorf("na redu nakon idućeg ulaganja: %v (%v)", naRedu, err)
+	}
+}
