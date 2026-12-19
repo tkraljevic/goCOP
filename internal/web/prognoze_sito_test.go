@@ -295,6 +295,10 @@ func TestMjerenjaBezSitaISGreskom(t *testing.T) {
 	if s.trenutnoSito() == nil {
 		t.Error("poslužitelj nije zapamtio sito")
 	}
+	s.SetSitoIzvoza(r.sito)
+	if s.sitoIzvoza != r.sito {
+		t.Error("poslužitelj nije zapamtio sito izvoza")
+	}
 }
 
 // Uzdužni profil: Srednjoj je mjerni uređaj od ponoći do 8 h javljao 1400 cm.

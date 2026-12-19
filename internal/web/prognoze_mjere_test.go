@@ -619,8 +619,12 @@ func TestIzvozIzdanjaSOcitanjimaIzArhive(t *testing.T) {
 	r.ocitanja.PostaviJavnaIzArhive(func() *repository.ArhivaRepository { return arh }, map[string]string{"hv-javno": "hv-uzivo"})
 	t.Cleanup(func() {
 		// razdoblja zaborava pamte se u paketu; drugi testovi kreću bez njih
-		_, _ = r.baza.Exec(`DELETE FROM zaboravljena_javna`)
-		_ = repository.UcitajZaboravljeno(context.Background(), r.baza)
+		if _, err := r.baza.Exec(`DELETE FROM zaboravljena_javna`); err != nil {
+			t.Error(err)
+		}
+		if err := repository.UcitajZaboravljeno(context.Background(), r.baza); err != nil {
+			t.Error(err)
+		}
 	})
 	if err := r.ocitanja.ZapamtiZaboravljeno(ctx, repository.ZaboravljenoRazdoblje{StationID: srednja, Origin: "hv-javno",
 		Od: sat(-72), Do: sat(11)}); err != nil {
