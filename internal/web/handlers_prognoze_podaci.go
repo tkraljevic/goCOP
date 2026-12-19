@@ -294,6 +294,9 @@ func (h *PrognozeHandler) mjerenoLetve(ctx context.Context, st models.Station, o
 	vod, pro = map[int64]float64{}, map[int64]float64{}
 	odmak := map[int64]time.Duration{}
 	for _, rd := range rs {
+		if rd.Quality != "" && rd.Quality != models.QualityMeasured {
+			continue // sumnjivo ili rekonstruirano nije izmjereno
+		}
 		sat := rd.MeasuredAt.Round(time.Hour).Unix() / 3600
 		o := rd.MeasuredAt.Sub(time.Unix(sat*3600, 0)).Abs()
 		if prije, bilo := odmak[sat]; bilo && o >= prije {
@@ -307,20 +310,24 @@ func (h *PrognozeHandler) mjerenoLetve(ctx context.Context, st models.Station, o
 			pro[sat] = *rd.FlowM3s
 		}
 	}
-	izdvojeni, err := h.izdvojeniUArhivi(ctx, st.Code, od, do)
-	if err != nil {
-		return nil, nil, err
-	}
-	for _, t := range izdvojeni {
-		delete(vod, t.Unix()/3600)
-		delete(pro, t.Unix()/3600)
+	// kvar vodostaja kvari i protok iz njega; kvar samo protoka ne dira vodostaj
+	for velicina, iz := range map[string][]map[int64]float64{"vodostaj": {vod, pro}, "protok": {pro}} {
+		izdvojeni, err := h.izdvojeniUArhivi(ctx, st.Code, velicina, od, do)
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, t := range izdvojeni {
+			for _, m := range iz {
+				delete(m, t.Unix()/3600)
+			}
+		}
 	}
 	return vod, pro, nil
 }
 
-// izdvojeniUArhivi su sati letve koje je noćna arhiva izdvojila kao kvar;
-// bez arhive nijedan.
-func (h *PrognozeHandler) izdvojeniUArhivi(ctx context.Context, letva string, od, do time.Time) ([]time.Time, error) {
+// izdvojeniUArhivi su sati letve u kojima je noćna arhiva izdvojila
+// vrijednost veličine kao kvar; bez arhive nijedan.
+func (h *PrognozeHandler) izdvojeniUArhivi(ctx context.Context, letva, velicina string, od, do time.Time) ([]time.Time, error) {
 	if h.arhiva == nil {
 		return nil, nil
 	}
@@ -328,7 +335,7 @@ func (h *PrognozeHandler) izdvojeniUArhivi(ctx context.Context, letva string, od
 	if arh == nil {
 		return nil, nil
 	}
-	return arh.SatiIzdvojeni(ctx, letva, od, do)
+	return arh.SatiIzdvojeniVelicine(ctx, letva, velicina, od, do)
 }
 
 // suradnja je rečenica o tome tko model radi i proučava; ide i na stranicu i

@@ -284,42 +284,32 @@ func TestDatotekeIzMape(t *testing.T) {
 	}
 }
 
-// Srednjoj je operater ručno označio kvar mjernog uređaja od trećeg do
-// petog sata nakon izdanja, a sedmi sat je noćna arhiva izdvojila u niz
-// kvarova (popis kvarova programa). Uređaj je javljao uvjerljivih 118 cm,
-// pa sat ne izbacuje pravilo skoka nego samo oznaka i arhiva. U izdanja.csv
-// je u tim satima izmjereno prazno, a u ostalim satima izmjerena
-// vrijednost, da kriva vrijednost ne uđe u mjere točnosti.
-func TestIzvozIzdanjaBezSatiUKvaru(t *testing.T) {
-	r := novaRijekaSKvarom(t)
-	ctx := context.Background()
-	izdano := time.Now().UTC().Truncate(time.Hour).Add(-48 * time.Hour)
-	sat := func(h int) time.Time { return izdano.Add(time.Duration(h) * time.Hour) }
-	r.satno("srednja", sat(-24), sat(10), func(kad time.Time) int {
-		if !kad.Before(sat(3)) && !kad.After(sat(5)) {
-			return 118
-		}
-		return 120
-	})
-	r.satno("gornja", sat(-24), sat(10), mirno(60))
-	rec := ledger.New(r.baza, "test")
-	oznake := repository.NewKvarUredjajaRepository(r.baza, rec)
-	k := models.KvarUredjaja{Letva: "srednja", Od: sat(3), Oznacio: "Ana Anić"}
-	if err := oznake.Oznaci(ctx, &k, sat(3)); err != nil {
-		t.Fatal(err)
+// upisiSat upisuje automatsko očitanje Srednje s vodostajem cm, protokom q
+// i kvalitetom.
+func upisiSat(r *rijekaSKvarom, kad time.Time, cm int, q float64, kvaliteta string) {
+	r.t.Helper()
+	if err := r.ocitanja.Create(context.Background(), &models.Reading{StationID: r.postaje["srednja"].ID.String(),
+		MeasuredAt: kad, LevelCm: &cm, FlowM3s: &q, Quality: kvaliteta, Source: models.ReadingSourceImport}); err != nil {
+		r.t.Fatal(err)
 	}
-	if _, err := oznake.Zatvori(ctx, k.ID, "Ana Anić", "aanic", sat(5)); err != nil {
-		t.Fatal(err)
-	}
+}
+
+// izvozSrednje izveze izdanja.csv s izdanjem Srednje u satu izdano, za
+// vodostaj i protok i dosege od 1 do 8 h, i vraća izmjereno po veličini i
+// dosegu.
+func izvozSrednje(t *testing.T, r *rijekaSKvarom, izdano time.Time) map[string]map[string]string {
+	t.Helper()
 	put := filepath.Join(t.TempDir(), "p.db")
 	pdb, err := prognoza.Otvori(put)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var izdane []prognoza.Izdana
-	for h := 1; h <= 8; h++ {
-		izdane = append(izdane, prognoza.Izdana{Letva: "srednja", Velicina: "vodostaj", Izdano: izdano.Unix() / 3600,
-			Ciljni: sat(h).Unix() / 3600, Vrijednost: 121, Dolje: 115, Gore: 127, Model: "lanac-1"})
+	for _, velicina := range []string{"vodostaj", "protok"} {
+		for h := 1; h <= 8; h++ {
+			izdane = append(izdane, prognoza.Izdana{Letva: "srednja", Velicina: velicina, Izdano: izdano.Unix() / 3600,
+				Ciljni: izdano.Unix()/3600 + int64(h), Vrijednost: 121, Dolje: 115, Gore: 127, Model: "lanac-1"})
+		}
 	}
 	if err := prognoza.SpremiIzdane(pdb, izdane); err != nil {
 		t.Fatal(err)
@@ -329,33 +319,117 @@ func TestIzvozIzdanjaBezSatiUKvaru(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer c.Close()
+	t.Cleanup(func() { c.Close() })
 	r.h.citac = func() *CitacPrognoza { return c }
-	r.h.stations = service.NewStationService(repository.NewStationRepository(r.baza, rec), nil, service.NewSSEBroker())
-	arh := arhivaBrojki(t, []nizBrojki{{letva: "srednja", izvor: arhiva.Kvarni("hv-uzivo"), velicina: "vodostaj", vrsta: "satni"}},
-		fmt.Sprintf(`INSERT INTO ocitanja (niz, vrijeme, vrijednost) VALUES (1, %d, 118)`, sat(7).Unix()))
-	r.h.SetArhiva(func() *repository.ArhivaRepository { return arh })
-
+	r.h.stations = service.NewStationService(repository.NewStationRepository(r.baza, ledger.New(r.baza, "test")), nil, service.NewSSEBroker())
 	w := httptest.NewRecorder()
 	dan := func(t time.Time) string { return t.In(models.Zagreb).Format("2006-01-02") }
-	r.h.IzvoziIzdanja(w, httptest.NewRequest("GET", "/prognoze/izdanja.csv?od="+dan(sat(-24))+"&do="+dan(sat(24)), nil))
-	izmjereno := map[string]string{}
-	for _, redak := range strings.Split(strings.TrimSpace(w.Body.String()), "\n")[1:] {
+	r.h.IzvoziIzdanja(w, httptest.NewRequest("GET", "/prognoze/izdanja.csv?od="+dan(izdano.Add(-24*time.Hour))+
+		"&do="+dan(izdano.Add(24*time.Hour)), nil))
+	izmjereno := map[string]map[string]string{"vodostaj": {}, "protok": {}}
+	retci := strings.Split(strings.TrimSpace(w.Body.String()), "\n")[1:]
+	for _, redak := range retci {
 		polja := strings.Split(redak, ";")
-		izmjereno[polja[4]] = polja[10]
+		izmjereno[polja[2]][polja[4]] = polja[10]
 	}
-	if len(izmjereno) != 8 {
-		t.Fatalf("očekivano 8 redaka, izvoz:\n%s", w.Body.String())
+	if len(retci) != 16 {
+		t.Fatalf("očekivano 16 redaka, izvoz:\n%s", w.Body.String())
 	}
-	for _, doseg := range []string{"3", "4", "5", "7"} {
-		if v := izmjereno[doseg]; v != "" {
-			t.Errorf("sat %s h nakon izdanja je u kvaru, a izmjereno je %q", doseg, v)
+	return izmjereno
+}
+
+// provjeriIzmjereno javlja svaki doseg veličine čije izmjereno nije
+// očekivano (prazno za sat u kvaru).
+func provjeriIzmjereno(t *testing.T, izmjereno map[string]map[string]string, velicina, ocekivano string, dosezi ...string) {
+	t.Helper()
+	for _, doseg := range dosezi {
+		if v := izmjereno[velicina][doseg]; v != ocekivano {
+			t.Errorf("%s %s h nakon izdanja: izmjereno %q, očekivano %q", velicina, doseg, v, ocekivano)
 		}
 	}
-	for _, doseg := range []string{"1", "2", "6", "8"} {
-		if v := izmjereno[doseg]; v != "120" {
-			t.Errorf("sat %s h nakon izdanja: izmjereno %q, želim 120", doseg, v)
+}
+
+// Srednjoj je operater ručno označio kvar mjernog uređaja od trećeg do
+// petog sata nakon izdanja. Sedmi sat je noćna arhiva izdvojila u niz
+// kvarova vodostaja, a šesti u niz kvarova protoka (popis kvarova
+// programa). Drugi sat je označen kao sumnjiv. Uređaj je javljao uvjerljivih
+// 118 cm, pa nijedan sat ne izbacuje pravilo skoka. U izdanja.csv je u tim
+// satima izmjereno prazno; kvar samo protoka ostavlja vodostaj, a kvar
+// vodostaja odnosi i protok.
+func TestIzvozIzdanjaBezSatiUKvaru(t *testing.T) {
+	r := novaRijekaSKvarom(t)
+	ctx := context.Background()
+	izdano := time.Now().UTC().Truncate(time.Hour).Add(-48 * time.Hour)
+	sat := func(h int) time.Time { return izdano.Add(time.Duration(h) * time.Hour) }
+	for kad := sat(-24); !kad.After(sat(10)); kad = kad.Add(time.Hour) {
+		cm, kvaliteta := 120, ""
+		if !kad.Before(sat(3)) && !kad.After(sat(5)) {
+			cm = 118
 		}
+		if kad.Equal(sat(2)) {
+			kvaliteta = models.QualityUncertain
+		}
+		upisiSat(r, kad, cm, 50, kvaliteta)
+	}
+	r.satno("gornja", sat(-24), sat(10), mirno(60))
+	oznake := repository.NewKvarUredjajaRepository(r.baza, ledger.New(r.baza, "test"))
+	k := models.KvarUredjaja{Letva: "srednja", Od: sat(3), Oznacio: "Ana Anić"}
+	if err := oznake.Oznaci(ctx, &k, sat(3)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := oznake.Zatvori(ctx, k.ID, "Ana Anić", "aanic", sat(5)); err != nil {
+		t.Fatal(err)
+	}
+	arh := arhivaBrojki(t, []nizBrojki{
+		{letva: "srednja", izvor: arhiva.Kvarni("hv-uzivo"), velicina: "vodostaj", vrsta: "satni"},
+		{letva: "srednja", izvor: arhiva.Kvarni("hv-uzivo"), velicina: "protok", vrsta: "satni"},
+	}, fmt.Sprintf(`INSERT INTO ocitanja (niz, vrijeme, vrijednost) VALUES (1, %d, 118), (2, %d, 50)`, sat(7).Unix(), sat(6).Unix()))
+	r.h.SetArhiva(func() *repository.ArhivaRepository { return arh })
+
+	izmjereno := izvozSrednje(t, r, izdano)
+	provjeriIzmjereno(t, izmjereno, "vodostaj", "", "2", "3", "4", "5", "7")
+	provjeriIzmjereno(t, izmjereno, "vodostaj", "120", "1", "6", "8")
+	provjeriIzmjereno(t, izmjereno, "protok", "", "2", "3", "4", "5", "6", "7")
+	provjeriIzmjereno(t, izmjereno, "protok", "50", "1", "8")
+}
+
+// Srednjoj mjerni uređaj od deset sati prije izdanja do petog sata poslije
+// javlja 1400 cm, a nijedna susjedna letva kvar ne potvrđuje. Lanac ta
+// očitanja uzima, ali u mjere točnosti ne smiju: izmjereno je prazno.
+func TestIzvozIzdanjaBezKvaraKojiSusjedNePotvrdjuje(t *testing.T) {
+	izmisljeniSusjedi(t)
+	r := novaRijekaSKvarom(t)
+	izdano := time.Now().UTC().Truncate(time.Hour).Add(-48 * time.Hour)
+	sat := func(h int) time.Time { return izdano.Add(time.Duration(h) * time.Hour) }
+	r.satno("srednja", sat(-71), sat(10), uKvaru(sat(-10), sat(5)))
+	izmjereno := izvozSrednje(t, r, izdano)
+	provjeriIzmjereno(t, izmjereno, "vodostaj", "", "1", "2", "3", "4", "5")
+	provjeriIzmjereno(t, izmjereno, "vodostaj", "120", "6", "7", "8")
+}
+
+// Kad se sito ili arhiva ne daju pročitati, ne zna se koji su sati u kvaru,
+// pa letva ostaje bez izmjerenog, i uz ispravna očitanja.
+func TestIzvozIzdanjaBezIzmjerenogKadSeKvarNeZna(t *testing.T) {
+	for ime, pokvari := range map[string]func(r *rijekaSKvarom){
+		"sito s greškom": func(r *rijekaSKvarom) { r.h.SetSito(func() SitoOcitanja { return sitoSGreskom{} }) },
+		"zatvorena arhiva": func(r *rijekaSKvarom) {
+			arh := arhivaBrojki(t, nil)
+			arh.Close()
+			r.h.SetArhiva(func() *repository.ArhivaRepository { return arh })
+		},
+	} {
+		t.Run(ime, func(t *testing.T) {
+			r := novaRijekaSKvarom(t)
+			izdano := time.Now().UTC().Truncate(time.Hour).Add(-48 * time.Hour)
+			for kad := izdano.Add(-24 * time.Hour); !kad.After(izdano.Add(10 * time.Hour)); kad = kad.Add(time.Hour) {
+				upisiSat(r, kad, 120, 50, "")
+			}
+			pokvari(r)
+			izmjereno := izvozSrednje(t, r, izdano)
+			for _, velicina := range []string{"vodostaj", "protok"} {
+				provjeriIzmjereno(t, izmjereno, velicina, "", "1", "2", "3", "4", "5", "6", "7", "8")
+			}
+		})
 	}
 }
 
@@ -363,11 +437,11 @@ func TestIzvozIzdanjaBezSatiUKvaru(t *testing.T) {
 func TestIzdvojeniUArhiviBezArhive(t *testing.T) {
 	h := &PrognozeHandler{}
 	od := time.Date(2026, 9, 6, 0, 0, 0, 0, time.UTC)
-	if sati, err := h.izdvojeniUArhivi(context.Background(), "srednja", od, od.Add(time.Hour)); err != nil || sati != nil {
+	if sati, err := h.izdvojeniUArhivi(context.Background(), "srednja", "vodostaj", od, od.Add(time.Hour)); err != nil || sati != nil {
 		t.Errorf("bez arhive: %v (%v)", sati, err)
 	}
 	h.SetArhiva(func() *repository.ArhivaRepository { return nil })
-	if sati, err := h.izdvojeniUArhivi(context.Background(), "srednja", od, od.Add(time.Hour)); err != nil || sati != nil {
+	if sati, err := h.izdvojeniUArhivi(context.Background(), "srednja", "vodostaj", od, od.Add(time.Hour)); err != nil || sati != nil {
 		t.Errorf("arhiva nije otvorena: %v (%v)", sati, err)
 	}
 }
