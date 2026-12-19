@@ -615,8 +615,8 @@
       {{if .NepouzdanoRucno}}
       <div class="izdanje-red">
         <span class="izdanje-letva">Ručno bez pouzdane vrijednosti</span>
-        <span class="izdanje-isto">{{brojHR .NepouzdanoRucno}} — ne ulaže se i ostaje u programu: procjena, nepouzdano
-          očitanje, voda izvan letve ili nemoguć broj.</span>
+        <span class="izdanje-isto">{{brojHR .NepouzdanoRucno}} — ostaje u programu. Ne ulaže se vodostaj uz procjenu,
+          nepouzdano očitanje, vodu izvan letve ili nemoguć broj, a preračunato ručno očitanje ne ulaže se uopće.</span>
       </div>
       {{end}}
       {{if .BezVrijednosti}}
