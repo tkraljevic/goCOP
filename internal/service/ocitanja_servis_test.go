@@ -901,3 +901,36 @@ func TestKrajnostiBrojeCekanjeRucnog(t *testing.T) {
 		t.Errorf("krajnosti %+v, kvar %d, čekaju %d", k, kvar, cekaju)
 	}
 }
+
+// Čekanja ručnog očitanja po letvi: ručno 20 cm iznad uređaja čeka drugo
+// ručno. Kad se ne daju pročitati, popis je prazan, pa stranica ostane bez
+// znaka čekanja. Brojevi su izmišljeni.
+func TestCekanjaRucnogPoLetvi(t *testing.T) {
+	o := novaOkolinaCitanja(t)
+	ctx := context.Background()
+	id := o.primjerovo.ID.String()
+	if _, err := o.baza.Exec(`UPDATE stations SET javni_uvoz = 1, javni_url = 'https://vodostaji.voda.hr/Home/PregledVodostajaPostaje?postajaID=1' WHERE id = ?`, id); err != nil {
+		t.Fatal(err)
+	}
+	sat := time.Now().UTC().Truncate(time.Hour)
+	for _, h := range []int{-5, -3, -2} {
+		o.upisi(t, models.Reading{StationID: id, MeasuredAt: sat.Add(time.Duration(h) * time.Hour), LevelCm: cmP(412),
+			Source: models.ReadingSourceImport, Origin: "vodostaji.voda.hr"})
+	}
+	o.upisi(t, models.Reading{StationID: id, MeasuredAt: sat.Add(-4 * time.Hour), LevelCm: cmP(432), Source: models.ReadingSourceManual})
+	c := o.rs.CekanjaRucnog(ctx, sat)
+	if len(c) != 1 || c[id].Stanje != models.CekaDrugoRucno || !c[id].Od.Equal(sat.Add(-4*time.Hour)) {
+		t.Errorf("čekanja: %+v", c)
+	}
+	otkazan, odustani := context.WithCancel(ctx)
+	odustani()
+	if c := o.rs.CekanjaRucnog(otkazan, sat); len(c) != 0 {
+		t.Errorf("uz otkazan zahtjev: %+v", c)
+	}
+	if err := o.baza.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if c := o.rs.CekanjaRucnog(ctx, sat); len(c) != 0 {
+		t.Errorf("bez baze: %+v", c)
+	}
+}
