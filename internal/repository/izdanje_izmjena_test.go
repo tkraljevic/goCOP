@@ -164,3 +164,47 @@ func TestIzmjenaObjektaBriseOznakuSamoPromijenjeneLetve(t *testing.T) {
 		t.Errorf("letva s novim vremenom zadržala je oznaku %q", s)
 	}
 }
+
+// Letva preko objekta dobiva vrstu bilješke i napomenu objekta, pa i
+// promjena samo jednog od njih mijenja ono što je u arhivi: letva gubi
+// oznaku. Napomena uz pouzdanu vrstu na letvu ne ide i oznaku ne dira.
+func TestIzmjenaVrsteINapomeneObjektaBriseOznaku(t *testing.T) {
+	o := novaOkolinaPreko(t, "a")
+	ctx := context.Background()
+	rd := ocitanjeObjekta(o.ustava, cmPreko(120), cmPreko(80))
+	nuzno(t, o.repo.Create(ctx, rd))
+	letve := []uuid.UUID{idPrekoObjekta(rd.ID, prvaStrana), idPrekoObjekta(rd.ID, drugaStrana)}
+	provjeri := func(sto, ocekivano string) {
+		t.Helper()
+		for _, id := range letve {
+			if s := izdanjeNaPovrsini(t, o.db, id); s != ocekivano {
+				t.Errorf("%s: oznaka letve %q, želim %q", sto, s, ocekivano)
+			}
+			oznaciUlozenoProba(t, o.db, id)
+		}
+	}
+	provjeri("početak", "")
+
+	rd.VrstaBiljeske = models.BiljeskaProcjena
+	nuzno(t, o.repo.Update(ctx, rd))
+	provjeri("procjena bez napomene", "")
+
+	rd.Note = "procjena s obale"
+	nuzno(t, o.repo.Update(ctx, rd))
+	provjeri("samo napomena uz procjenu", "")
+
+	rd.VrstaBiljeske = models.BiljeskaNepouzdano
+	nuzno(t, o.repo.Update(ctx, rd))
+	provjeri("samo vrsta", "")
+
+	nuzno(t, o.repo.Update(ctx, rd))
+	provjeri("bez promjene", oznakaProbe)
+
+	rd.VrstaBiljeske = ""
+	nuzno(t, o.repo.Update(ctx, rd))
+	provjeri("pouzdana vrsta", "")
+
+	rd.Note = "voda mirna"
+	nuzno(t, o.repo.Update(ctx, rd))
+	provjeri("napomena uz pouzdanu vrstu", oznakaProbe)
+}
