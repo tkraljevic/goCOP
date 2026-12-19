@@ -227,3 +227,29 @@ func TestIspravljeniGreskeGradnje(t *testing.T) {
 		t.Error("popis izvora bez tablice nizova prošao je bez greške")
 	}
 }
+
+// MakniRetke makne samo zadane trenutke; niza kojeg nema nema ni što
+// maknuti, a niz bez ijednog retka nestane iz stabla.
+func TestMakniRetke(t *testing.T) {
+	koren := t.TempDir()
+	if err := MakniRetke(koren, "dunav", "proba", "cop-rucno", "vodostaj", "satni", []time.Time{satU(11, 1)}); err != nil {
+		t.Fatalf("niz kojeg nema: %v", err)
+	}
+	if _, err := Upisi(koren, "dunav", "proba", "cop-rucno", "vodostaj", "satni", []Redak{
+		{Vrijeme: satU(11, 1), Vrijednost: 100}, {Vrijeme: satU(11, 2), Vrijednost: 110}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := MakniRetke(koren, "dunav", "proba", "cop-rucno", "vodostaj", "satni",
+		[]time.Time{satU(11, 2), satU(11, 3)}); err != nil {
+		t.Fatal(err)
+	}
+	if got := ispravljeniUStablu(t, koren, "cop-rucno"); len(got) != 1 || got[satU(11, 1)] != 100 {
+		t.Fatalf("nakon micanja: %v", got)
+	}
+	if err := MakniRetke(koren, "dunav", "proba", "cop-rucno", "vodostaj", "satni", []time.Time{satU(11, 1)}); err != nil {
+		t.Fatal(err)
+	}
+	if puts, err := filepath.Glob(filepath.Join(koren, "dunav", "proba", "*.csv")); err != nil || len(puts) != 0 {
+		t.Errorf("niz bez redaka ostao je u stablu: %v %v", puts, err)
+	}
+}
