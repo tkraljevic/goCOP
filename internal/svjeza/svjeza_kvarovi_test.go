@@ -50,6 +50,9 @@ func TestUlaganjeJaviKvar(t *testing.T) {
 	if err := Izdano(zatvorena, nil, 0, sada); err != nil {
 		t.Error("prazno izdavanje ne dira bazu")
 	}
+	if err := BezPaketa(zatvorena, []string{"a"}); err == nil {
+		t.Error("letva bez paketa u zatvorenu bazu bez greške")
+	}
 
 	u, koren := cvor(t)
 	datoteka := filepath.Join(t.TempDir(), "datoteka")

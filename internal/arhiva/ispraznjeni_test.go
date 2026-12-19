@@ -136,6 +136,53 @@ func TestIspraznjenaJedinaRucnaLetva(t *testing.T) {
 	}
 }
 
+// Nalaz pregleda #1113: letva kojoj je maknuto jedino ručno očitanje, a u
+// stablu ima krivulje protoka, i dalje ih dobiva u arhivu. Gradnja prazne
+// letve ide dalje do krivulja, a ne završi odmah. Letva koje nema na popisu
+// ispražnjenih i bez nizova ostaje greška (krivo upisana šifra).
+func TestPraznaLetvaDobivaKrivulje(t *testing.T) {
+	koren, baza := t.TempDir(), filepath.Join(t.TempDir(), "arhiva.db")
+	db := novaArhiva(t, baza, true)
+	kad := time.Date(2026, 9, 11, 7, 0, 0, 0, time.UTC)
+	if _, err := Upisi(koren, "dunav", "vodograd", "cop-rucno", "vodostaj", "satni", []Redak{{Vrijeme: kad, Vrijednost: 555}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Izgradi(koren, baza, "vodograd", nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := MakniRetke(koren, "dunav", "vodograd", "cop-rucno", "vodostaj", "satni", []time.Time{kad}); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if _, err := Izgradi(koren, baza, "vodograd", nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	zapisiDatoteku(t, putKrivulja(koren, "dunav", "vodograd"),
+		"vrijedi_od;vrijedi_do;od_cm;do_cm;oblik;p1;p2;p3;p4;izvor;napomena\n"+
+			"2001-01-01;2010-12-31;-100;600;polinom;0,1;2,5;30;;DHMZ;izmišljena\n")
+	if _, err := Izgradi(koren, baza, "vodograd", nil); err != nil {
+		t.Fatalf("gradnja prazne letve s krivuljom: %v", err)
+	}
+	if k := odsjecciIzBaze(t, db, "vodograd"); len(k) != 1 {
+		t.Errorf("krivulja prazne letve nije ušla u arhivu: %+v", k)
+	}
+	zapisiDatoteku(t, putKrivulja(koren, "dunav", "krivograd"),
+		"vrijedi_od;vrijedi_do;od_cm;do_cm;oblik;p1;p2;p3;p4;izvor;napomena\n"+
+			"2001-01-01;2010-12-31;-100;600;polinom;0,1;2,5;30;;DHMZ;izmišljena\n")
+	if _, err := Izgradi(koren, baza, "krivograd", nil); err == nil || !strings.Contains(err.Error(), "nema nijednog niza") {
+		t.Errorf("letva bez nizova koje nema na popisu ispražnjenih: %v", err)
+	}
+	// popis koji se ne da pročitati: letva nije prazna
+	necitljiv := t.TempDir()
+	if err := os.Mkdir(filepath.Join(necitljiv, datotekaIspraznjenih), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if naPopisuIspraznjenih(necitljiv, "vodograd") || !naPopisuIspraznjenih(koren, "vodograd") {
+		t.Error("popis ispražnjenih krivo pročitan")
+	}
+}
+
 // Popis ispražnjenih koji se ne da pročitati: niz se ne isprazni, nego
 // ostane kakav jest, a gradnja javi grešku i ne miče ništa.
 func TestPopisIspraznjenihGreske(t *testing.T) {
@@ -180,7 +227,7 @@ func TestPopisIspraznjenihGreske(t *testing.T) {
 	baza := filepath.Join(t.TempDir(), "arhiva.db")
 	novaArhiva(t, baza, false)
 	if _, err := Izgradi(koren, baza, "vodograd", nil); err == nil || !strings.Contains(err.Error(), "popis ispražnjenih nizova") {
-		t.Errorf("gradnja uz nečitljiv popis: %v", err)
+		t.Errorf("gradnja uz necitljiv popis: %v", err)
 	}
 }
 
