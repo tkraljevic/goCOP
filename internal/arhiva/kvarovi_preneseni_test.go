@@ -296,6 +296,44 @@ func TestZapisiURazdoblju(t *testing.T) {
 	}
 }
 
+// Nalaz pregleda #1117: niz u dvije datoteke, kasnija godina prva na
+// popisu. Zapisi se slože po vremenu, pa zaglavljena vrijednost preko
+// Nove godine ostane jedan redak.
+func TestPreneseniIzDvijeDatoteke(t *testing.T) {
+	koren := t.TempDir()
+	d := filepath.Join(koren, "dunav", "proba")
+	if err := os.MkdirAll(d, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	sat := func(h int) time.Time {
+		return time.Date(2025, 12, 31, 22, 0, 0, 0, Zagreb).Add(time.Duration(h) * time.Hour)
+	}
+	pisi := func(ime string, od, do int) {
+		var b strings.Builder
+		b.WriteString("vrijeme;vrijednost\n")
+		for h := od; h <= do; h++ {
+			b.WriteString(sat(h).Format("2006-01-02 15:04:05") + ";150\n")
+		}
+		if err := os.WriteFile(filepath.Join(d, ime), []byte(b.String()), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pisi("proba_hv-uzivo_vodostaj_satni_2025-2026.csv", 0, 4)
+	pisi("proba_letva-hv_vodostaj_satni_2025.csv", 0, 1)
+	pisi("proba_letva-hv_vodostaj_satni_2026.csv", 2, 4)
+	n := &niz{izvor: "letva-hv", velicina: "vodostaj", vrsta: "satni", datoteke: []string{
+		filepath.Join(d, "proba_letva-hv_vodostaj_satni_2026.csv"), filepath.Join(d, "proba_letva-hv_vodostaj_satni_2025.csv")}}
+	z, err := zapisiURazdoblju(n, sat(0), nil)
+	if err != nil || len(z) != 5 || !slices.IsSortedFunc(z, func(a, b zapis) int { return int(a.t - b.t) }) {
+		t.Fatalf("zapisi nisu poredani: %v %v", z, err)
+	}
+	oznaka := KvarPrograma{Letva: "proba", Izvor: "hv-uzivo", Velicina: "vodostaj", Od: sat(0), Razlog: RazlogOznaka}
+	preneseni, err := PreneseniRetci(koren, "proba", []KvarPrograma{oznaka}, Prijenos{Ziv: samoZivi})
+	if err != nil || len(preneseni) != 1 || !preneseni[0].Od.Equal(sat(0)) || preneseni[0].Do != nil {
+		t.Errorf("preneseni preko Nove godine: %+v %v", preneseni, err)
+	}
+}
+
 // Raspon se piše u popis i čita natrag; kriva granica je greška retka.
 func TestRasponUPopisuPrograma(t *testing.T) {
 	koren := t.TempDir()

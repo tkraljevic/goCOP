@@ -1,6 +1,7 @@
 package arhiva
 
 import (
+	"cmp"
 	"maps"
 	"math"
 	"path/filepath"
@@ -281,7 +282,8 @@ func krajUSekundama(do *time.Time) int64 {
 }
 
 // zapisiURazdoblju su zapisi niza od od do do (do nil: bez kraja), iz
-// datoteka godina koje to razdoblje dodiruje.
+// datoteka godina koje to razdoblje dodiruje, poredani po vremenu: odsječci
+// se slažu redom, a datoteke niza ne idu nužno redom godina.
 func zapisiURazdoblju(n *niz, od time.Time, do *time.Time) ([]zapis, error) {
 	var out []zapis
 	for _, p := range n.datoteke {
@@ -294,6 +296,7 @@ func zapisiURazdoblju(n *niz, od time.Time, do *time.Time) ([]zapis, error) {
 		}
 		out = append(out, zapisiOdDo(z, od.Unix(), krajUSekundama(do))...)
 	}
+	slices.SortStableFunc(out, func(a, b zapis) int { return cmp.Compare(a.t, b.t) })
 	return out, nil
 }
 
