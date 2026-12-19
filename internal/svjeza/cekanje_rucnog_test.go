@@ -88,7 +88,7 @@ func zapisiSati(od, do, v int) []string {
 func TestPopisKvarovaCekanjeRucnog(t *testing.T) {
 	u, koren := letvaSIspadom(t)
 	cekanja := map[string]models.CekanjeRucnog{
-		"ceka":             {Od: zg(2026, 11, 24, 14).Add(20 * time.Second), Stanje: models.CekaNakonIspada},
+		"ceka":             {Od: zg(2026, 11, 24, 14).Add(20 * time.Second), Stanje: models.NakonIspada},
 		"nema-je-u-stablu": {Od: zg(2026, 11, 24, 9), Stanje: models.CekaDrugoRucno},
 	}
 	u.CekanjaRucnog = func(time.Time) (map[string]models.CekanjeRucnog, error) { return cekanja, nil }
@@ -153,7 +153,7 @@ func TestRetciCekanjaPoStanju(t *testing.T) {
 	if _, err := u.Ulozi(zg(2026, 11, 25, 1), true, false); err != nil {
 		t.Fatal(err)
 	}
-	for _, s := range []models.StanjeCekanja{models.CekaNakonIspada, models.CekaDrugoRucno, models.CekaRazlikaVecaOd150} {
+	for _, s := range []models.StanjeCekanja{models.NakonIspada, models.CekaDrugoRucno, models.RazlikaVecaOd150} {
 		u.CekanjaRucnog = func(time.Time) (map[string]models.CekanjeRucnog, error) {
 			return map[string]models.CekanjeRucnog{"ceka": {Od: zg(2026, 11, 24, 14), Stanje: s}}, nil
 		}
@@ -176,7 +176,7 @@ func TestPopisKvarovaCekanjeRucnogGreske(t *testing.T) {
 		t.Errorf("popis uz grešku čekanja: %+v", popis)
 	}
 	ceka := func(time.Time) (map[string]models.CekanjeRucnog, error) {
-		return map[string]models.CekanjeRucnog{"ceka": {Od: zg(2026, 11, 24, 14), Stanje: models.CekaNakonIspada}}, nil
+		return map[string]models.CekanjeRucnog{"ceka": {Od: zg(2026, 11, 24, 14), Stanje: models.NakonIspada}}, nil
 	}
 	if retci, err := (&Ulagac{Koren: filepath.Join(t.TempDir(), "nema"), CekanjaRucnog: ceka}).retciCekanja(zg(2026, 11, 25, 2)); err == nil {
 		t.Errorf("nečitljivo stablo letve koja čeka: %+v", retci)

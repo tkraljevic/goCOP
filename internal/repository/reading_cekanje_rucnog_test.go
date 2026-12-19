@@ -130,7 +130,7 @@ func TestCekanjeNakonIspada(t *testing.T) {
 	o.ceka("bez dokaza", sat(50), map[string]models.CekanjeRucnog{})
 	o.dokaz(o.jezero, sat(43), sat(35))
 	o.dokaz(o.bara, sat(43), sat(35))
-	nakon := models.CekanjeRucnog{Od: sat(30), Stanje: models.CekaNakonIspada}
+	nakon := models.CekanjeRucnog{Od: sat(30), Stanje: models.NakonIspada}
 	o.ceka("dokaz za drugu rupu", sat(50), map[string]models.CekanjeRucnog{"jezero": nakon})
 	o.ceka("petnaest dana poslije", sat(400), map[string]models.CekanjeRucnog{"jezero": nakon})
 	if c, err := o.readings.CekanjeRucnog(o.ctx, "nema-je", sat(50)); err != nil || c.Ceka() {
@@ -159,7 +159,7 @@ func TestCekanjeRazlike(t *testing.T) {
 	o.rucno(o.bara, sat(24), 290)
 	o.ceka("nova razlika", sat(30), map[string]models.CekanjeRucnog{"bara": {Od: sat(24), Stanje: models.CekaDrugoRucno}})
 	o.rucno(o.bara, sat(48), 470)
-	velika := models.CekanjeRucnog{Od: sat(48), Stanje: models.CekaRazlikaVecaOd150}
+	velika := models.CekanjeRucnog{Od: sat(48), Stanje: models.RazlikaVecaOd150}
 	o.ceka("razlika veća od 150", sat(50), map[string]models.CekanjeRucnog{"bara": velika})
 	o.rucno(o.bara, sat(72), 470)
 	o.ceka("dvije velike razlike", sat(80), map[string]models.CekanjeRucnog{"bara": velika})

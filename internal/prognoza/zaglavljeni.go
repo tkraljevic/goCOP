@@ -340,9 +340,9 @@ func drziPrije(drzi bool) string {
 func dodatakCekanja(k KvarMjerila) string {
 	dok, drzi := "; dok ono ne stigne, prognoza ne uzima vrijednosti uređaja", ", nego drži zadnju vrijednost prije ručnog očitanja"
 	switch k.CekaRucno {
-	case models.CekaNakonIspada:
+	case models.NakonIspada:
 		drzi = ", nego drži zadnju vrijednost prije ispada"
-	case models.CekaRazlikaVecaOd150:
+	case models.RazlikaVecaOd150:
 		dok = "; dok se opet ne slože, prognoza ne uzima vrijednosti uređaja"
 	}
 	if !k.Drzi {

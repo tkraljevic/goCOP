@@ -41,10 +41,10 @@ func TestRazlogCekanjaIzvanPoretka(t *testing.T) {
 // zašto ih prognoza ne uzima.
 func TestStanjeUredjajaCekaRucno(t *testing.T) {
 	out := UredjajJa{PeriodDays: 30, Fault: KvarJa{Checked: true}}
-	ceka := models.CekanjeRucnog{Od: sadOcitanja.Add(-5 * time.Hour), Stanje: models.CekaRazlikaVecaOd150}
+	ceka := models.CekanjeRucnog{Od: sadOcitanja.Add(-5 * time.Hour), Stanje: models.RazlikaVecaOd150}
 	out.stanjeUredjaja(nil, []models.Reading{{MeasuredAt: sadOcitanja.Add(-30 * time.Minute), LevelCm: new(200)}}, nil, ceka, sadOcitanja)
 	want := "Vrijednosti mjernog uređaja od 10. 3. u 04:00 čekaju ručno očitanje. Ručno očitanje i mjerni uređaj razlikuju se " +
-		"više od 150 cm. Dok se opet ne slože, prognoza ne uzima vrijednosti uređaja."
+		"za više od 150 cm. Dok se opet ne slože, prognoza ne uzima vrijednosti uređaja."
 	if !strings.Contains(strings.Join(out.DeviceState, "|"), want) {
 		t.Errorf("stanje %q", out.DeviceState)
 	}

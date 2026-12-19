@@ -179,9 +179,9 @@ func TestOpisCekanjaRucnog(t *testing.T) {
 		stanje models.StanjeCekanja
 		zelim  string
 	}{
-		{models.CekaNakonIspada, "Mjerni uređaj opet javlja od 20. 10. u 15 h, poslije ispada, a ispravak od prije ispada čeka potvrdu ručnim očitanjem."},
+		{models.NakonIspada, "Mjerni uređaj opet javlja od 20. 10. u 15 h, poslije ispada, a ispravak od prije ispada čeka potvrdu ručnim očitanjem."},
 		{models.CekaDrugoRucno, "Od 20. 10. u 15 h razlika prema ručnom očitanju čeka potvrdu drugim ručnim očitanjem."},
-		{models.CekaRazlikaVecaOd150, "Od 20. 10. u 15 h ručno očitanje i mjerni uređaj razlikuju se više od 150 cm."},
+		{models.RazlikaVecaOd150, "Od 20. 10. u 15 h ručno očitanje i mjerni uređaj razlikuju se za više od 150 cm."},
 	} {
 		k := Kvar{Od: sat(15), Do: sat(18), Traje: true, CekaRucno: s.stanje}
 		if !k.CijeliUredjaj() || !k.BezPrognoze() {

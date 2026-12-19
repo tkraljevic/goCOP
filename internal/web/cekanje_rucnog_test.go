@@ -21,10 +21,10 @@ import (
 func TestRazloziCekanjaUNatpisu(t *testing.T) {
 	sat := func(h int) time.Time { return time.Date(2026, 12, 15, h, 0, 0, 0, time.UTC) }
 	popis := []arhiva.KvarPrograma{
-		{Letva: "jezero", Izvor: "hv-uzivo", Velicina: "vodostaj", Od: sat(14), Razlog: string(models.CekaNakonIspada)},
+		{Letva: "jezero", Izvor: "hv-uzivo", Velicina: "vodostaj", Od: sat(14), Razlog: string(models.NakonIspada)},
 		{Letva: "jezero", Izvor: "hv-uzivo", Velicina: "vodostaj", Od: sat(2), Razlog: arhiva.RazlogOznaka},
 	}
-	ceka := models.CekanjeRucnog{Od: sat(14), Stanje: models.CekaNakonIspada}
+	ceka := models.CekanjeRucnog{Od: sat(14), Stanje: models.NakonIspada}
 	razlozi, vracaju := razloziCekanja(popis, ceka, sat(20))
 	if len(razlozi) != 1 || len(vracaju) != 0 || !razlozi[0].od.Equal(sat(14)) || !razlozi[0].do.Equal(sat(20)) ||
 		razlozi[0].tekst != "mjerni uređaj poslije ispada čeka ručno očitanje" {
@@ -35,7 +35,7 @@ func TestRazloziCekanjaUNatpisu(t *testing.T) {
 	if g := natpisiIzdvojenih(razdoblja([]time.Time{sat(14), sat(15), sat(16)}, razlozi, vracaju)); !slices.Equal(g, want) {
 		t.Errorf("natpis %q", g)
 	}
-	for _, s := range []models.StanjeCekanja{models.CekaDrugoRucno, models.CekaRazlikaVecaOd150} {
+	for _, s := range []models.StanjeCekanja{models.CekaDrugoRucno, models.RazlikaVecaOd150} {
 		popis[0].Razlog = string(s)
 		if r, _ := razloziCekanja(popis, ceka, sat(20)); len(r) != 1 || r[0].tekst != s.Napomena() {
 			t.Errorf("%s: %+v", s, r)
@@ -72,7 +72,7 @@ func TestZnakCekanjaUPopisu(t *testing.T) {
 		t.Errorf("znakova čekanja u popisu: %d, želim 1", n)
 	}
 	if !strings.Contains(popis, "Mjerni uređaj čeka ručno očitanje.") ||
-		!strings.Contains(popis, "a ona čeka potvrdu drugim ručnim očitanjem. Dok ne stigne ručno očitanje, prognoza ne uzima vrijednosti uređaja.") {
+		!strings.Contains(popis, "a ona čeka potvrdu drugim ručnim očitanjem. Dok ne stigne drugo ručno očitanje, prognoza ne uzima vrijednosti uređaja.") {
 		t.Error("znak čekanja ne kaže zašto")
 	}
 	if html := zoviKao(t, mux, "/readings/station/"+donji.ID.String()); !strings.Contains(html, "Do tada prognoza ne uzima vrijednosti uređaja.") {

@@ -85,7 +85,7 @@ func TestSitoPrognozeCekanjeRucnog(t *testing.T) {
 	}
 	nema := filepath.Join(t.TempDir(), "nema-arhive.db")
 	pragovi := pragoviSkoka(nema)
-	z := &cekanjeZadano{c: models.CekanjeRucnog{Od: sat(5), Stanje: models.CekaNakonIspada}}
+	z := &cekanjeZadano{c: models.CekanjeRucnog{Od: sat(5), Stanje: models.NakonIspada}}
 	p, err := sitoPrognoze(put, pragovi, kvaroviMjerila(put, nema, pragovi), z).Prosij(context.Background(), "donji-brod", sat(0), sat(7))
 	if err != nil {
 		t.Fatal(err)

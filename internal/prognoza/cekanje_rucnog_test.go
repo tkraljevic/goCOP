@@ -28,7 +28,7 @@ func cekaOd(od time.Time, stanje models.StanjeCekanja, err error) func(context.C
 func TestCekanjeRucnogIzbacujeSate(t *testing.T) {
 	o := donjiBrodStoji(t, nil)
 	o.Kvarovi = nil
-	o.CekanjeRucnog = cekaOd(satDB(14).Add(20*time.Minute), models.CekaNakonIspada, nil)
+	o.CekanjeRucnog = cekaOd(satDB(14).Add(20*time.Minute), models.NakonIspada, nil)
 	ctx := sBiljeznikomKvarova(context.Background())
 	sati, err := o.ucitajSirovo(ctx, "donji-brod", satDB(0))
 	if err != nil {
@@ -39,13 +39,13 @@ func TestCekanjeRucnogIzbacujeSate(t *testing.T) {
 		t.Errorf("sati koji čekaju ručno očitanje ostali u računu: %d", len(sati))
 	}
 	kv := kvaroviIzdanja(ctx)
-	if len(kv) != 1 || !kv[0].Izbacen() || !kv[0].Do.Equal(satDB(23)) || kv[0].CekaRucno != models.CekaNakonIspada {
+	if len(kv) != 1 || !kv[0].Izbacen() || !kv[0].Do.Equal(satDB(23)) || kv[0].CekaRucno != models.NakonIspada {
 		t.Fatalf("kvar %+v", kv)
 	}
 
 	for ime, ceka := range map[string]func(context.Context, string) (models.CekanjeRucnog, error){
 		"ne čeka":      cekaOd(time.Time{}, "", nil),
-		"ne da se":     cekaOd(satDB(14), models.CekaNakonIspada, errors.New("baza zaključana")),
+		"ne da se":     cekaOd(satDB(14), models.NakonIspada, errors.New("baza zaključana")),
 		"bez provjere": nil,
 	} {
 		o.CekanjeRucnog = ceka
@@ -63,7 +63,7 @@ func TestOpisCekanjaRucnog(t *testing.T) {
 		stanje     models.StanjeCekanja
 		opis, drzi string
 	}{
-		{models.CekaNakonIspada,
+		{models.NakonIspada,
 			"mjerni uređaj opet javlja od 22. 10. u 14 h, poslije ispada, a ispravak od prije ispada čeka potvrdu ručnim očitanjem; " +
 				"dok ono ne stigne, prognoza ne uzima vrijednosti uređaja",
 			", nego drži zadnju vrijednost prije ispada"},
@@ -71,8 +71,8 @@ func TestOpisCekanjaRucnog(t *testing.T) {
 			"od 22. 10. u 14 h razlika prema ručnom očitanju čeka potvrdu drugim ručnim očitanjem; " +
 				"dok ono ne stigne, prognoza ne uzima vrijednosti uređaja",
 			", nego drži zadnju vrijednost prije ručnog očitanja"},
-		{models.CekaRazlikaVecaOd150,
-			"od 22. 10. u 14 h ručno očitanje i mjerni uređaj razlikuju se više od 150 cm; " +
+		{models.RazlikaVecaOd150,
+			"od 22. 10. u 14 h ručno očitanje i mjerni uređaj razlikuju se za više od 150 cm; " +
 				"dok se opet ne slože, prognoza ne uzima vrijednosti uređaja",
 			", nego drži zadnju vrijednost prije ručnog očitanja"},
 	} {
@@ -103,8 +103,8 @@ func TestCekanjeRucnogCijeliUredjaj(t *testing.T) {
 	}
 
 	automatski := KvarMjerila{Letva: "donji-brod", Kvar: plato.Kvar{Vrsta: plato.Zaglavljen, Od: satDB(3), Do: satDB(8)}}
-	ceka := KvarMjerila{Letva: "donji-brod", Kvar: plato.Kvar{Od: satDB(3), Do: satDB(6), Traje: true, CekaRucno: models.CekaNakonIspada}}
-	if out := jednomPoKvaru([]KvarMjerila{automatski, ceka}); len(out) != 2 || out[1].CekaRucno != models.CekaNakonIspada {
+	ceka := KvarMjerila{Letva: "donji-brod", Kvar: plato.Kvar{Od: satDB(3), Do: satDB(6), Traje: true, CekaRucno: models.NakonIspada}}
+	if out := jednomPoKvaru([]KvarMjerila{automatski, ceka}); len(out) != 2 || out[1].CekaRucno != models.NakonIspada {
 		t.Errorf("čekanje i automatski kvar istog početka: %+v", out)
 	}
 }
@@ -114,8 +114,8 @@ func TestCekanjeRucnogCijeliUredjaj(t *testing.T) {
 // u arhivu svojim retkom).
 func TestSitoCekanjeRucnog(t *testing.T) {
 	ctx := context.Background()
-	k := &kvaroviZadani{kvarovi: []plato.Kvar{{Vrsta: plato.Zaglavljen, Od: satDB(5), Do: satDB(6), CekaRucno: models.CekaNakonIspada}}}
-	s := donjiBrodUKvaru(t, k).SCekanjemRucnog(cekaOd(satDB(20), models.CekaRazlikaVecaOd150, nil))
+	k := &kvaroviZadani{kvarovi: []plato.Kvar{{Vrsta: plato.Zaglavljen, Od: satDB(5), Do: satDB(6), CekaRucno: models.NakonIspada}}}
+	s := donjiBrodUKvaru(t, k).SCekanjemRucnog(cekaOd(satDB(20), models.RazlikaVecaOd150, nil))
 	p, err := s.Prosij(ctx, "donji-brod", satDB(0), satDB(23))
 	if err != nil {
 		t.Fatal(err)
@@ -139,7 +139,7 @@ func TestRupaOdCekanjaRucnog(t *testing.T) {
 	zabiljeziKvar(ctx, KvarMjerila{Letva: "srednja", Kvar: plato.Kvar{Od: time.Unix((z+2)*3600, 0), Traje: true, CekaRucno: models.CekaDrugoRucno}})
 	zabiljeziKvar(ctx, kvarRupe("srednja", z+4, true))
 	zabiljeziKvar(ctx, kvarRupe("donja", z+1, true))
-	zabiljeziKvar(ctx, KvarMjerila{Letva: "donja", Kvar: plato.Kvar{Od: time.Unix((z+3)*3600, 0), Traje: true, CekaRucno: models.CekaNakonIspada}})
+	zabiljeziKvar(ctx, KvarMjerila{Letva: "donja", Kvar: plato.Kvar{Od: time.Unix((z+3)*3600, 0), Traje: true, CekaRucno: models.NakonIspada}})
 	srednja := []RekonstruiranaRupa{{Zadnje: z, Sati: 30}, {Zadnje: z, Sljedece: z + 31, Sati: 30}}
 	kvaroviRupa(ctx, "srednja", srednja)
 	donja := []RekonstruiranaRupa{{Zadnje: z, Sati: 30}}

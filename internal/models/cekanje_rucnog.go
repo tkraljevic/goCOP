@@ -22,22 +22,22 @@ const DrziPreuzimanjaDana = 90
 type StanjeCekanja string
 
 const (
-	// CekaNakonIspada: uređaj se javio poslije dokazanog ispada, a ispravak
+	// NakonIspada: uređaj se javio poslije dokazanog ispada, a ispravak
 	// od prije ispada čeka potvrdu (StanjeIspravka.CekaRucnoNakonIspada).
-	CekaNakonIspada StanjeCekanja = "nakon-ispada"
+	NakonIspada StanjeCekanja = "nakon-ispada"
 	// CekaDrugoRucno: zadnje ručno očitanje dalo je novu razliku prema
 	// uređaju, koja čeka potvrdu drugim ručnim (StanjeIspravka.CekaPotvrdu).
 	CekaDrugoRucno StanjeCekanja = "ceka-drugo-rucno"
-	// CekaRazlikaVecaOd150: ručno očitanje i uređaj razlikuju se više od
+	// RazlikaVecaOd150: ručno očitanje i uređaj razlikuju se za više od
 	// NajveciIspravak (StanjeIspravka.PrevelikaRazlika).
-	CekaRazlikaVecaOd150 StanjeCekanja = "razlika-veca-od-150"
+	RazlikaVecaOd150 StanjeCekanja = "razlika-veca-od-150"
 )
 
 // JeCekanje javlja je li razlog retka popisa kvarova programa čekanje
 // ručnog očitanja.
 func JeCekanje(razlog string) bool {
 	switch StanjeCekanja(razlog) {
-	case CekaNakonIspada, CekaDrugoRucno, CekaRazlikaVecaOd150:
+	case NakonIspada, CekaDrugoRucno, RazlikaVecaOd150:
 		return true
 	}
 	return false
@@ -47,12 +47,12 @@ func JeCekanje(razlog string) bool {
 // izdvojenih sati.
 func (s StanjeCekanja) Napomena() string {
 	switch s {
-	case CekaNakonIspada:
+	case NakonIspada:
 		return "mjerni uređaj poslije ispada čeka ručno očitanje"
 	case CekaDrugoRucno:
 		return "razlika prema mjernom uređaju čeka drugo ručno očitanje"
 	}
-	return fmt.Sprintf("ručno očitanje i mjerni uređaj razlikuju se više od %d cm", NajveciIspravak)
+	return fmt.Sprintf("ručno očitanje i mjerni uređaj razlikuju se za više od %d cm", NajveciIspravak)
 }
 
 // CekanjeRucnog je razdoblje u kojem vrijednosti mjernog uređaja letve
@@ -74,12 +74,13 @@ func (c CekanjeRucnog) Recenica() string {
 	switch {
 	case !c.Ceka():
 		return ""
-	case c.Stanje == CekaNakonIspada:
+	case c.Stanje == NakonIspada:
 		return "Mjerni uređaj javlja se od " + DanSat(c.Od) + " poslije ispada, a ispravak od prije ispada čeka potvrdu ručnim očitanjem." + dok
 	case c.Stanje == CekaDrugoRucno:
-		return "Zadnje ručno očitanje dalo je novu razliku prema mjernom uređaju, a ona čeka potvrdu drugim ručnim očitanjem." + dok
+		return "Zadnje ručno očitanje dalo je novu razliku prema mjernom uređaju, a ona čeka potvrdu drugim ručnim očitanjem." +
+			" Dok ne stigne drugo ručno očitanje, prognoza ne uzima vrijednosti uređaja."
 	}
-	return fmt.Sprintf("Ručno očitanje i mjerni uređaj razlikuju se više od %d cm.", NajveciIspravak) +
+	return fmt.Sprintf("Ručno očitanje i mjerni uređaj razlikuju se za više od %d cm.", NajveciIspravak) +
 		" Dok se opet ne slože, prognoza ne uzima vrijednosti uređaja."
 }
 
@@ -101,13 +102,13 @@ func (s StanjeIspravka) Cekanje() CekanjeRucnog {
 	}
 	switch {
 	case s.PrevelikaRazlika():
-		return CekanjeRucnog{Od: od, Stanje: CekaRazlikaVecaOd150}
+		return CekanjeRucnog{Od: od, Stanje: RazlikaVecaOd150}
 	case s.CekaPotvrdu():
 		return CekanjeRucnog{Od: od, Stanje: CekaDrugoRucno}
 	case s.CekaRucnoNakonIspada() && !s.CekaOd.IsZero():
-		return CekanjeRucnog{Od: s.CekaOd, Stanje: CekaNakonIspada}
+		return CekanjeRucnog{Od: s.CekaOd, Stanje: NakonIspada}
 	case s.CekaRucnoNakonIspada():
-		return CekanjeRucnog{Od: s.IspadDo, Stanje: CekaNakonIspada}
+		return CekanjeRucnog{Od: s.IspadDo, Stanje: NakonIspada}
 	}
 	return CekanjeRucnog{}
 }
