@@ -119,6 +119,20 @@ type StationMapItem struct {
 	LatestTime  string   `json:"latest_time,omitempty"` // npr. "21.09. 13:00"
 }
 
+// zadnjeNaKarti je zadnje operativno očitanje letve za kartu; kad mu
+// vodostaj ne ide u račun (procjena, nepouzdano), zadnje koje ide.
+func (h *StationsHandler) zadnjeNaKarti(ctx context.Context, id string) ([]models.Reading, error) {
+	rs, err := h.readingService.List(ctx, repository.ReadingFilter{StationID: id, Limit: 1})
+	if err != nil || len(rs) == 0 || !rs[0].VodostajIzvanRacuna() {
+		return rs, err
+	}
+	zadnje, err := h.readingService.ZadnjeURacunu(ctx, rs[0])
+	if zadnje == nil {
+		return nil, err
+	}
+	return []models.Reading{*zadnje}, err
+}
+
 // stationMapThreshold izostavlja prazne pragove samo iz prikaza karte.
 func (h *StationsHandler) stationMapItem(ctx context.Context, st models.Station) StationMapItem {
 	idStr := st.ID.String()
@@ -140,7 +154,7 @@ func (h *StationsHandler) stationMapItem(ctx context.Context, st models.Station)
 	}
 	// Kao u pregledu očitanja: zadnje operativno očitanje, nikad historijat.
 	if h.readingService != nil {
-		if rs, err := h.readingService.List(ctx, repository.ReadingFilter{StationID: idStr, Limit: 1}); err == nil && len(rs) > 0 {
+		if rs, err := h.zadnjeNaKarti(ctx, idStr); err == nil && len(rs) > 0 {
 			if rs[0].LevelCm != nil {
 				item.LatestLevel = fmt.Sprintf("%+d cm", *rs[0].LevelCm)
 			}

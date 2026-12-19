@@ -632,10 +632,8 @@ func (s *ReadingService) Overview(ctx context.Context) ([]models.GaugeSummary, e
 		g.Sub = strings.TrimSpace(strings.Trim(st.Watercourse+" · "+st.Stationing, " ·"))
 		g.Voda = strings.TrimSpace(st.Watercourse)
 		fill(&g, latest, counts)
-		if g.Latest != nil && g.Latest.LevelCm != nil {
-			g.Phase = st.CalculateDefensePhase(*g.Latest.LevelCm)
-		} else {
-			g.Phase = models.PhaseUnknown
+		if err := s.uRacunu(ctx, &g, &st); err != nil {
+			return nil, err
 		}
 		out = append(out, g)
 	}
@@ -659,9 +657,12 @@ func (s *ReadingService) Overview(ctx context.Context) ([]models.GaugeSummary, e
 			g.Sub += " · BP " + fmt.Sprint(st.AreaID)
 		}
 		fill(&g, latest, counts)
-		g.Phase = models.PhaseUnknown
-		if gs, ok := stationByID[st.StationID]; ok && g.Latest != nil && g.Latest.LevelCm != nil {
-			g.Phase = gs.CalculateDefensePhase(*g.Latest.LevelCm)
+		var pragovi *models.Station
+		if gs, ok := stationByID[st.StationID]; ok {
+			pragovi = &gs
+		}
+		if err := s.uRacunu(ctx, &g, pragovi); err != nil {
+			return nil, err
 		}
 		out = append(out, g)
 	}
@@ -691,6 +692,72 @@ func fill(g *models.GaugeSummary, latest map[string][]models.Reading, counts map
 			g.Previous = &p
 		}
 	}
+}
+
+// uRacunu postavlja sažetku stadij iz zadnjeg očitanja čiji vodostaj ide u
+// račun (vodostajZaStadij), po pragovima letve; bez pragova ili vodostaja
+// stadij je nepoznat.
+func (s *ReadingService) uRacunu(ctx context.Context, g *models.GaugeSummary, pragovi *models.Station) error {
+	vodostaj, err := s.vodostajZaStadij(ctx, g)
+	g.Phase = models.PhaseUnknown
+	if pragovi != nil && vodostaj != nil && vodostaj.LevelCm != nil {
+		g.Phase = pragovi.CalculateDefensePhase(*vodostaj.LevelCm)
+	}
+	return err
+}
+
+// vodostajZaStadij je očitanje iz kojeg je stadij letve. Kad najnovije
+// očitanje ima vodostaj izvan računa (procjena, nepouzdano), ono ide u
+// IzvanRacuna, a stadij je iz zadnjeg očitanja u računu. Letvi tada zadnje i
+// prethodno postanu zadnja dva očitanja u računu, pa i vodostaj i trend idu
+// iz njih. Objekt zadrži najnovije očitanje, jer nosi stanje objekta.
+func (s *ReadingService) vodostajZaStadij(ctx context.Context, g *models.GaugeSummary) (*models.Reading, error) {
+	if !trebaZadnjaURacunu(g.Latest, g.Previous) {
+		return g.Latest, nil
+	}
+	zadnja, err := s.repo.ZadnjaURacunu(ctx, *g.Latest)
+	if err != nil {
+		return nil, err
+	}
+	prvo, drugo := prvaDva(zadnja)
+	if g.Latest.VodostajIzvanRacuna() {
+		g.IzvanRacuna = g.Latest
+	}
+	if g.StructureID == "" {
+		g.Latest, g.Previous = prvo, drugo
+	}
+	return prvo, nil
+}
+
+// ZadnjeURacunu je najnovije očitanje letve ili objekta očitanja rd čiji
+// vodostaj ide u račun; nil kad ga nema.
+func (s *ReadingService) ZadnjeURacunu(ctx context.Context, rd models.Reading) (*models.Reading, error) {
+	zadnja, err := s.repo.ZadnjaURacunu(ctx, rd)
+	prvo, _ := prvaDva(zadnja)
+	return prvo, err
+}
+
+// trebaZadnjaURacunu: najnovije očitanje ima vodostaj izvan računa, ili ga
+// ima prethodno uz najnovije u računu, pa bi trend išao prema njemu.
+func trebaZadnjaURacunu(zadnje, prethodno *models.Reading) bool {
+	if zadnje == nil {
+		return false
+	}
+	if zadnje.VodostajIzvanRacuna() {
+		return true
+	}
+	return zadnje.VodostajURacunu() && prethodno != nil && prethodno.VodostajIzvanRacuna()
+}
+
+// prvaDva su prva dva očitanja popisa; nil kad ih nema
+func prvaDva(rs []models.Reading) (prvo, drugo *models.Reading) {
+	if len(rs) > 0 {
+		prvo = &rs[0]
+	}
+	if len(rs) > 1 {
+		drugo = &rs[1]
+	}
+	return prvo, drugo
 }
 
 // PhaseFor računa fazu obrane za očitanje: postaja iz svojih pragova, objekt

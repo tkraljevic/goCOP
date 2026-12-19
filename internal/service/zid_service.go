@@ -1037,7 +1037,8 @@ func (c *opisivac) potrebaNabave(d *Dogadjaj, v ledger.Version, _ bool) bool {
 }
 
 // ocitanjeIznadPraga: novo očitanje vodostaja na zidu je samo kad je letva
-// u nekom stadiju obrane; izvanredna obrana i stanje su istaknuti
+// u nekom stadiju obrane; izvanredna obrana i stanje su istaknuti. Očitanje
+// čiji vodostaj ne ide u račun (procjena, nepouzdano) ne diže događaj.
 func (c *opisivac) ocitanjeIznadPraga(d *Dogadjaj, v ledger.Version, nova bool) bool {
 	r, ok := novoOcitanje(v, nova)
 	if !ok {
@@ -1124,13 +1125,14 @@ func (c *opisivac) ponistenjeOcitanja(spomenik ledger.Version) *Ponistenje {
 	return p
 }
 
-// novoOcitanje je novo, živo očitanje s vodostajem i letvom
+// novoOcitanje je novo, živo očitanje letve s vodostajem koji ide u račun
+// (models.Reading.VodostajURacunu)
 func novoOcitanje(v ledger.Version, nova bool) (models.Reading, bool) {
 	var r models.Reading
 	if json.Unmarshal(v.Payload, &r) != nil || v.Archived || !nova {
 		return r, false
 	}
-	return r, r.LevelCm != nil && r.StationID != ""
+	return r, r.VodostajURacunu() && r.StationID != ""
 }
 
 // novaDionica: u registru je na zidu samo novi zapis; izmjena i brisanje

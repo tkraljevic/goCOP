@@ -378,8 +378,17 @@ func (iz IzvoriOcitanja) ocitanjeJa(st *models.Station, rd models.Reading) Ocita
 	if rd.FlowM3s != nil {
 		o.FlowHow = models.OpisProtoka(rd.FlowMethod, rd.FlowNote)
 	}
-	o.Threshold = dosegnutiPrag(iz.Ocitanja.PhaseFor(st, rd.LevelCm))
+	o.Threshold = iz.pragOcitanja(st, rd)
 	return o
+}
+
+// pragOcitanja je stadij koji je očitanje dosegnulo po pragovima letve;
+// očitanje s vodostajem izvan računa (procjena, nepouzdano) nema stadij
+func (iz IzvoriOcitanja) pragOcitanja(st *models.Station, rd models.Reading) string {
+	if rd.VodostajIzvanRacuna() {
+		return ""
+	}
+	return dosegnutiPrag(iz.Ocitanja.PhaseFor(st, rd.LevelCm))
 }
 
 // dosegnutiPrag je prag letve koji vodostaj doseže („prag redovne

@@ -779,15 +779,10 @@ func (h *ReadingsHandler) podaciOcitanja(w http.ResponseWriter, r *http.Request)
 			thresholdStation, _ = h.stationService.GetStation(ctx, id)
 		}
 	}
-	for i := range all {
-		all[i].Phase = h.readingService.PhaseFor(thresholdStation, all[i].LevelCm)
-	}
+	postaviFaze(all, func(cm *int) models.DefensePhase { return h.readingService.PhaseFor(thresholdStation, cm) })
 	// Zadnje očitanje se uzima tek kad su faze izračunate, inače zaglavlje
 	// stranice ne zna je li koja faza obrane na snazi
-	if len(all) > 0 {
-		latest := all[0]
-		data.Latest = &latest
-	}
+	data.Latest = zadnjeZaZaglavlje(all)
 
 	years := map[int]bool{}
 	for _, rd := range all {
@@ -844,8 +839,8 @@ func (h *ReadingsHandler) podaciOcitanja(w http.ResponseWriter, r *http.Request)
 	// ispod njega laže o tome što se gleda.
 	var zaGraf []models.SpojenaVrijednost
 	for _, rd := range shown {
-		if rd.LevelCm == nil {
-			continue
+		if !rd.VodostajURacunu() {
+			continue // vodostaj izvan računa (procjena, nepouzdano) nije na crti
 		}
 		zaGraf = append(zaGraf, models.SpojenaVrijednost{
 			Kad: rd.MeasuredAt, Vrijednost: float64(*rd.LevelCm),
@@ -1710,4 +1705,27 @@ func kratkoPodrijetlo(metoda string) string {
 		return "iz krivulje"
 	}
 	return "izmjereno"
+}
+
+// postaviFaze upisuje očitanjima stadij po pragovima letve (faza). Očitanje
+// čiji vodostaj ne ide u račun (procjena, nepouzdano) nema stadij: vidi se uz
+// sivu značku vrste, ali program s njim ne računa.
+func postaviFaze(ocitanja []models.Reading, faza func(*int) models.DefensePhase) {
+	for i := range ocitanja {
+		ocitanja[i].Phase = models.PhaseUnknown
+		if !ocitanja[i].VodostajIzvanRacuna() {
+			ocitanja[i].Phase = faza(ocitanja[i].LevelCm)
+		}
+	}
+}
+
+// zadnjeZaZaglavlje je najnovije očitanje koje nema vodostaj izvan računa,
+// za veliku vrijednost i stadij na vrhu stranice letve; nil kad ga nema.
+func zadnjeZaZaglavlje(ocitanja []models.Reading) *models.Reading {
+	for _, rd := range ocitanja {
+		if !rd.VodostajIzvanRacuna() {
+			return &rd
+		}
+	}
+	return nil
 }
