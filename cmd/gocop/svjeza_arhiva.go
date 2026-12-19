@@ -316,15 +316,27 @@ func (s *svjezaArhiva) izdaj(letve []string) ([]string, int) {
 			delete(s.zaGradnju, l)
 		}
 		// izdavanje čita samo arhivu, ne stablo, pa greške stabla ovdje nema
-		iz, err := s.arh.IzdajArhivu(l, false, nil)
+		n, err := s.izdajLetvu(l)
 		if err != nil {
 			log.Printf("svježa arhiva, izdavanje %s: %v", l, err)
 			continue
 		}
 		izdane = append(izdane, l)
-		paketa += iz.Promijenjenih
+		paketa += n
 	}
 	return izdane, paketa
+}
+
+// izdajLetvu izda paket letve i javlja koliko je novih paketa. Letva bez
+// ijednog niza u arhivi (npr. imala je samo ručno očitanje, pa je maknuto)
+// nema što izdati: to nije greška, da ne ostane na redu i da se dan zatvori
+// (nalaz ponovnog pregleda #1113).
+func (s *svjezaArhiva) izdajLetvu(l string) (int, error) {
+	iz, err := s.arh.IzdajArhivu(l, false, nil)
+	if errors.Is(err, arhiva.ErrNemaLetve) {
+		return 0, nil
+	}
+	return iz.Promijenjenih, err
 }
 
 // stanjeSvjezeZa daje stranici Izvori arhive stanje svježe arhive čvora.

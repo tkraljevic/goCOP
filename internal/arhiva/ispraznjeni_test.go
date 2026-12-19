@@ -2,6 +2,7 @@ package arhiva
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -89,8 +90,11 @@ func TestIspraznjeniNizUGradnji(t *testing.T) {
 }
 
 // Letva koja je imala samo ručna očitanja: kad ode zadnje, gradnja nema
-// nijedan niz, ali nije greška; letva ostane bez niza i bez spoja. Bez
-// ispražnjenog niza stablo bez nizova i dalje je greška.
+// nijedan niz, ali nije greška; letva ostane bez niza i bez spoja. Nije
+// greška ni iduća gradnja, kad ni stablo ni arhiva nemaju nijedan niz letve,
+// da letva ne ostane na redu (nalaz ponovnog pregleda #1113), a izdavanje
+// javlja da nema što izdati. Stablo bez nizova dok ih arhiva ima i dalje je
+// greška.
 func TestIspraznjenaJedinaRucnaLetva(t *testing.T) {
 	koren, baza := t.TempDir(), filepath.Join(t.TempDir(), "arhiva.db")
 	db := novaArhiva(t, baza, true)
@@ -110,8 +114,25 @@ func TestIspraznjenaJedinaRucnaLetva(t *testing.T) {
 	if nizUArhivi(t, baza, "cop-rucno") || len(spojVelicine(t, db, "vodograd", "vodostaj")) != 0 {
 		t.Errorf("letva bez nizova zadržala je niz ili spoj:\n%s", strings.Join(spojKaoTekst(t, db), "\n"))
 	}
-	if _, err := Izgradi(koren, baza, "vodograd", nil); err == nil || !strings.Contains(err.Error(), "nema nijednog niza") {
-		t.Errorf("stablo bez nizova i bez pražnjenja: %v", err)
+	if _, err := Izgradi(koren, baza, "vodograd", nil); err != nil {
+		t.Errorf("iduća gradnja letve bez ijednog niza u stablu i arhivi: %v", err)
+	}
+	if _, err := Izdaj(db, t.TempDir(), "cvor-proba", "vodograd", false, nil, nil); !errors.Is(err, ErrNemaLetve) {
+		t.Errorf("izdavanje letve bez nizova: %v", err)
+	}
+
+	// druga letva: niz je u arhivi, a datoteke nema bez pražnjenja
+	if _, err := Upisi(koren, "dunav", "drugigrad", "cop-rucno", "vodostaj", "satni", []Redak{{Vrijeme: kad, Vrijednost: 555}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Izgradi(koren, baza, "drugigrad", nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(filepath.Join(koren, "dunav", "drugigrad")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Izgradi(koren, baza, "drugigrad", nil); err == nil || !strings.Contains(err.Error(), "nema nijednog niza") {
+		t.Errorf("stablo bez nizova dok ih arhiva ima: %v", err)
 	}
 }
 
@@ -200,5 +221,44 @@ func TestMicanjeIspraznjenihBaza(t *testing.T) {
 	}
 	if _, err := makniIspraznjene(db, koren, nil, "", &bytes.Buffer{}); err == nil {
 		t.Error("micanje bez tablice nizova prošlo je bez greške")
+	}
+}
+
+// Nalaz ponovnog pregleda #1113: niz koji je ispražnjen, a prije gradnje
+// opet dobio datoteku (ručno je upisano iznova), gradnja ne miče iz arhive i
+// ne stavlja na popis maknutih; ostaje s novom vrijednošću.
+func TestIspraznjeniNizSDatotekomOstaje(t *testing.T) {
+	koren, baza := t.TempDir(), filepath.Join(t.TempDir(), "arhiva.db")
+	db := novaArhiva(t, baza, true)
+	kad := time.Date(2026, 9, 11, 7, 0, 0, 0, time.UTC)
+	if _, err := Upisi(koren, "dunav", "vodograd", "letva-hv", "vodostaj", "satni",
+		[]Redak{{Vrijeme: kad.Add(time.Hour), Vrijednost: 124}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Upisi(koren, "dunav", "vodograd", "cop-rucno", "vodostaj", "satni", []Redak{{Vrijeme: kad, Vrijednost: 555}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Izgradi(koren, baza, "vodograd", nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := MakniRetke(koren, "dunav", "vodograd", "cop-rucno", "vodostaj", "satni", []time.Time{kad}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Upisi(koren, "dunav", "vodograd", "cop-rucno", "vodostaj", "satni", []Redak{{Vrijeme: kad, Vrijednost: 212}}); err != nil {
+		t.Fatal(err)
+	}
+	var ispis bytes.Buffer
+	if _, err := Izgradi(koren, baza, "vodograd", &ispis); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(ispis.String(), "maknuo zadnju vrijednost") {
+		t.Errorf("niz s datotekom maknut je kao ispražnjen:\n%s", ispis.String())
+	}
+	var maknuta int
+	if err := db.QueryRow(`SELECT count(*) FROM maknute_skupine WHERE letva = 'vodograd' AND izvor = 'cop-rucno'`).Scan(&maknuta); err != nil || maknuta != 0 {
+		t.Errorf("niz s datotekom na popisu maknutih: %d %v", maknuta, err)
+	}
+	if !nizUArhivi(t, baza, "cop-rucno") {
+		t.Error("niz s novom vrijednošću nije u arhivi")
 	}
 }
