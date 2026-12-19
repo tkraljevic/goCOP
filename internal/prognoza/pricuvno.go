@@ -90,82 +90,132 @@ type PricuvniPodaci struct {
 
 // PricuvniIzracun uči veze i skuplja što se zna. Veze se uče iz dnevnih
 // vrijednosti (arhiva zadnjih PrijenosGodina godina i evidencija zadnjih
-// dana); pomak je razlika današnjeg mjerenja i pravca, ograničena kao kod
-// prenesene prognoze. Baza prognoza (može biti nil) daje tuđe prognoze za
-// predupis.
-func PricuvniIzracun(ctx context.Context, arhiva, ocitanja, prognoze *sql.DB, sada time.Time, zona *time.Location) PricuvniPodaci {
-	out := PricuvniPodaci{Sada: sada, Veze: map[string][]PricuvnaVeza{},
+// dana, kroz isto sito kao satni lanac); pomak je razlika današnjeg mjerenja
+// i pravca, ograničena kao kod prenesene prognoze. Baza prognoza (može biti
+// nil) daje tuđe prognoze za predupis.
+func (o *Osvjezivac) PricuvniIzracun(ctx context.Context, prognoze *sql.DB, sada time.Time, zona *time.Location) PricuvniPodaci {
+	out := PricuvniPodaci{Sada: sada, Dani: pricuvniDani(sada, zona), Veze: map[string][]PricuvnaVeza{},
 		Ulazi: map[string][PricuvniDana + 1]*float64{}, Nase: map[string]float64{}, Izvori: map[string]string{}}
-	lok := sada.In(zona)
-	danas := time.Date(lok.Year(), lok.Month(), lok.Day(), 7, 0, 0, 0, zona)
-	for d := 0; d <= PricuvniDana; d++ {
-		out.Dani = append(out.Dani, danas.AddDate(0, 0, d))
-	}
-	dan := sada.UTC().Format("2006-01-02")
-	danasnje := func(letva string) (float64, bool) {
-		v, ima := dnevneVrijednosti(ctx, arhiva, ocitanja, letva, sada)[dan]
-		return v, ima
-	}
+	r := racunPricuvnog{o: o, sada: sada, dan: sada.UTC().Format("2006-01-02")}
 	for _, p := range PricuvniPutovi {
-		if v, ima := danasnje(p.Letva); ima {
+		if v, ima := r.danasnje(ctx, p.Letva); ima {
 			out.Nase[p.Letva] = math.Round(v)
 		}
 		for _, put := range p.Putovi {
-			veza := PricuvnaVeza{Letva: p.Letva, Izvori: put}
-			if len(put) == 1 && len(put[0]) > len(Madjarska) && put[0][:len(Madjarska)] == Madjarska {
-				veza.Koef = []float64{0, 1}
-				out.Veze[p.Letva] = append(out.Veze[p.Letva], veza)
-				continue
-			}
-			pr, err := NamjestiPrijenos(ctx, arhiva, ocitanja, p.Letva, put, sada)
-			if err != nil {
-				veza.Greska = err.Error()
-				out.Veze[p.Letva] = append(out.Veze[p.Letva], veza)
-				continue
-			}
-			veza.Koef, veza.Rasap, veza.Dana, veza.Od = pr.Koef, pr.Rasap, pr.Dana, pr.Od
-			// Današnji pomak: koliko mjerenje odstupa od pravca, ne više od
-			// PomakPrijenosaNajvise rasapa — veće je vjerojatnije kvar.
-			cilj, ok := danasnje(p.Letva)
-			vr := make([]float64, len(put))
-			for i, l := range put {
-				v, ima := danasnje(l)
-				ok = ok && ima
-				vr[i] = v
-			}
-			if ok {
-				g := PomakPrijenosaNajvise * math.Max(pr.Rasap, 1)
-				veza.Pomak = math.Round(math.Max(-g, math.Min(g, cilj-pr.U(vr))))
-			}
-			out.Veze[p.Letva] = append(out.Veze[p.Letva], veza)
+			out.Veze[p.Letva] = append(out.Veze[p.Letva], r.veza(ctx, p.Letva, put))
 		}
 	}
 	for _, u := range PricuvniUlazi {
-		letva := u.Letva
-		if len(letva) > len(Madjarska) && letva[:len(Madjarska)] == Madjarska {
-			letva = letva[len(Madjarska):]
-		}
-		var red [PricuvniDana + 1]*float64
-		if v, ima := danasnje(letva); ima {
-			x := math.Round(v)
-			red[0] = &x
-		}
-		if prognoze != nil {
-			od, do := sada.Unix()/3600-72, sada.Unix()/3600+1
-			if n, ima, err := TudaPrognoza(prognoze, u.Izvor, letva, od, do); err == nil && ima {
-				for d := 1; d <= PricuvniDana; d++ {
-					t := out.Dani[d].Unix() / 3600
-					if v, ok := n.U(t); ok {
-						x := math.Round(v)
-						red[d] = &x
-					}
-				}
-				out.Izvori[u.Letva] = u.Izvor
-			}
-		}
+		red, izTude := r.ulaz(ctx, prognoze, u.Letva, u.Izvor, out.Dani)
 		out.Ulazi[u.Letva] = red
+		if izTude {
+			out.Izvori[u.Letva] = u.Izvor
+		}
 	}
 	return out
+}
+
+// pricuvniDani su danas i sljedećih PricuvniDana dana, u 7 h po zoni.
+func pricuvniDani(sada time.Time, zona *time.Location) []time.Time {
+	lok := sada.In(zona)
+	danas := time.Date(lok.Year(), lok.Month(), lok.Day(), 7, 0, 0, 0, zona)
+	dani := make([]time.Time, 0, PricuvniDana+1)
+	for d := 0; d <= PricuvniDana; d++ {
+		dani = append(dani, danas.AddDate(0, 0, d))
+	}
+	return dani
+}
+
+// racunPricuvnog je jedan pričuvni izračun: tko čita dnevne vrijednosti,
+// trenutak i današnji dan (UTC).
+type racunPricuvnog struct {
+	o    *Osvjezivac
+	sada time.Time
+	dan  string
+}
+
+// danasnje je današnja dnevna vrijednost letve.
+func (r racunPricuvnog) danasnje(ctx context.Context, letva string) (float64, bool) {
+	v, ima := r.o.dnevneVrijednosti(ctx, letva, r.sada)[r.dan]
+	return v, ima
+}
+
+// veza je jedan put letve: mađarska letva preuzima se kakva jest, a za
+// ostale se uči pravac i današnji pomak; Greska kaže zašto puta nema.
+func (r racunPricuvnog) veza(ctx context.Context, letva string, put []string) PricuvnaVeza {
+	veza := PricuvnaVeza{Letva: letva, Izvori: put}
+	if len(put) == 1 && jeMadjarska(put[0]) {
+		veza.Koef = []float64{0, 1}
+		return veza
+	}
+	pr, err := r.o.NamjestiPrijenos(ctx, letva, put, r.sada)
+	if err != nil {
+		veza.Greska = err.Error()
+		return veza
+	}
+	veza.Koef, veza.Rasap, veza.Dana, veza.Od = pr.Koef, pr.Rasap, pr.Dana, pr.Od
+	veza.Pomak = r.pomak(ctx, letva, put, pr)
+	return veza
+}
+
+// pomak je koliko današnje mjerenje odstupa od pravca, ne više od
+// PomakPrijenosaNajvise rasapa (veće je vjerojatnije kvar); nula kad letva
+// ili koji izvor danas nema mjerenja.
+func (r racunPricuvnog) pomak(ctx context.Context, letva string, put []string, pr Prijenos) float64 {
+	cilj, ok := r.danasnje(ctx, letva)
+	vr := make([]float64, len(put))
+	for i, l := range put {
+		v, ima := r.danasnje(ctx, l)
+		ok = ok && ima
+		vr[i] = v
+	}
+	if !ok {
+		return 0
+	}
+	g := PomakPrijenosaNajvise * math.Max(pr.Rasap, 1)
+	return math.Round(math.Max(-g, math.Min(g, cilj-pr.U(vr))))
+}
+
+// ulaz je redak upisanih vrijednosti tuđe letve: danas njezino mjerenje, a
+// dalje zadnja tuđa prognoza iz zadnja tri dana. Drugo javlja je li upisana
+// tuđa prognoza.
+func (r racunPricuvnog) ulaz(ctx context.Context, prognoze *sql.DB, ulaz, izvor string, dani []time.Time) ([PricuvniDana + 1]*float64, bool) {
+	letva, _ := bezMadjarske(ulaz)
+	var red [PricuvniDana + 1]*float64
+	if v, ima := r.danasnje(ctx, letva); ima {
+		x := math.Round(v)
+		red[0] = &x
+	}
+	if prognoze == nil {
+		return red, false
+	}
+	od, do := r.sada.Unix()/3600-72, r.sada.Unix()/3600+1
+	n, ima, err := TudaPrognoza(prognoze, izvor, letva, od, do)
+	if err != nil || !ima {
+		return red, false
+	}
+	for d := 1; d <= PricuvniDana; d++ {
+		if v, ok := n.U(dani[d].Unix() / 3600); ok {
+			x := math.Round(v)
+			red[d] = &x
+		}
+	}
+	return red, true
+}
+
+// jeMadjarska javlja nosi li letva oznaku mađarske prognoze.
+func jeMadjarska(letva string) bool {
+	_, da := bezMadjarske(letva)
+	return da
+}
+
+// bezMadjarske je letva bez oznake mađarske prognoze (Madjarska) i je li je
+// imala.
+func bezMadjarske(letva string) (string, bool) {
+	if len(letva) > len(Madjarska) && letva[:len(Madjarska)] == Madjarska {
+		return letva[len(Madjarska):], true
+	}
+	return letva, false
 }
 
 // PricuvnoRacunaj računa vrijednosti naših letvi iz upisanih ulaza istim

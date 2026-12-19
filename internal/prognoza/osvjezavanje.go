@@ -72,8 +72,14 @@ type Osvjezivac struct {
 	Baza     *sql.DB // baza prognoza, otvorena za pisanje
 	Ocitanja *sql.DB // operativna baza, samo za čitanje
 	Arhiva   *sql.DB // arhiva, zbog krivulja protoka
-	Najdalje int     // dokle se računa, u satima
-	Model    string  // oznaka pod kojom se prognoza zapisuje
+	// ArhivaPut je staza datoteke arhive. Samo po njoj se zna da arhive
+	// nema (čvor smije raditi bez nje); prazna znači da se ne zna.
+	ArhivaPut string
+	// arhivaJavljena je 1 dok je javljeno da se sati kvara ne daju
+	// pročitati iz arhive (javiArhivu).
+	arhivaJavljena int32
+	Najdalje       int    // dokle se računa, u satima
+	Model          string // oznaka pod kojom se prognoza zapisuje
 	// Iznova računa i kad je za taj sat prognoza već izdana. Treba nakon
 	// namještanja: bez toga se učinak novih pojasa ne vidi do idućeg sata.
 	Iznova bool

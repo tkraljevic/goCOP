@@ -66,6 +66,11 @@ func dodajSatnaOcitanja(t *testing.T, db *sql.DB, letva string, od, do time.Time
 
 // arhivaDnevnihOdDana je arhiva s dnevnim vodostajima: nizovi[letva][d] je
 // vodostaj d dana nakon pocetka, u ponoć UTC.
+// tabliceNizovaArhive su nizovi i njihova očitanja, kao u arhivi: po njima
+// prognoza zna koje je sate arhiva odvojila u niz kvarova.
+const tabliceNizovaArhive = `CREATE TABLE nizovi (id INTEGER PRIMARY KEY, letva TEXT, izvor TEXT, velicina TEXT, vrsta TEXT);
+	CREATE TABLE ocitanja (niz INTEGER, vrijeme INTEGER, vrijednost REAL)`
+
 func arhivaDnevnihOdDana(t *testing.T, pocetak time.Time, nizovi map[string]map[int]float64) *sql.DB {
 	t.Helper()
 	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "arhiva.db"))
@@ -74,6 +79,9 @@ func arhivaDnevnihOdDana(t *testing.T, pocetak time.Time, nizovi map[string]map[
 	}
 	t.Cleanup(func() { db.Close() })
 	if _, err := db.Exec(`CREATE TABLE spoj (letva TEXT, velicina TEXT, korak TEXT, vrijeme INTEGER, vrijednost REAL, izvor TEXT, vrsta TEXT, tocnost REAL)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(tabliceNizovaArhive); err != nil {
 		t.Fatal(err)
 	}
 	tx, err := db.Begin()
