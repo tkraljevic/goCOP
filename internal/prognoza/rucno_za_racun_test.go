@@ -12,7 +12,7 @@ import (
 // redakOcitanja je jedno očitanje probne letve za račun. Brojevi su
 // izmišljeni.
 type redakOcitanja struct {
-	sat                     int
+	sat, minuta             int
 	cm, q                   any
 	izvor, kvaliteta, vrsta string
 	metoda, biljeskaProtoka string
@@ -30,7 +30,7 @@ func letvaSRucnim(t *testing.T, pocetak time.Time, redci ...redakOcitanja) (*Osv
 	for _, r := range redci {
 		if _, err := db.Exec(`INSERT INTO readings (station_id, measured_at, level_cm, flow_m3s, source,
 			quality, vrsta_biljeske, flow_method, flow_note) VALUES ('p', ?, ?, ?, ?, ?, ?, ?, ?)`,
-			kad(r.sat), r.cm, r.q, r.izvor, r.kvaliteta, r.vrsta, r.metoda, r.biljeskaProtoka); err != nil {
+			kad(r.sat).Add(time.Duration(r.minuta)*time.Minute), r.cm, r.q, r.izvor, r.kvaliteta, r.vrsta, r.metoda, r.biljeskaProtoka); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -96,6 +96,40 @@ func TestRucnoBezPouzdanogVodostajaUSatima(t *testing.T) {
 		2: {cm: sql.NullInt64{Int64: 120, Valid: true}},
 		6: {q: sql.NullFloat64{Float64: 70, Valid: true}, rucno: true},
 		9: {cm: sql.NullInt64{Int64: 126, Valid: true}},
+	}
+	if len(sati) != len(zelim) {
+		t.Errorf("sati %+v; želim %+v", sati, zelim)
+	}
+	for h, z := range zelim {
+		if g, ima := sati[sat(h)]; !ima || g != z {
+			t.Errorf("sat %d h: %+v, %v; želim %+v", h, g, ima, z)
+		}
+	}
+}
+
+// Nalaz pregleda #1120: kvaliteta ručnog vrijedi za cijelo očitanje.
+// Preračunato ručno s izmjerenim protokom i ručno s kvalitetom iz novijeg
+// programa ne ulaze ni bez vodostaja, pa ne istisnu uređaj. Izmjereni
+// protok uz nepouzdan vodostaj ne istisne uređaj ni kad je bliži punom
+// satu. Brojevi su izmišljeni.
+func TestRucnoNepouzdaneKvaliteteNeUlazi(t *testing.T) {
+	pocetak := time.Date(2026, 10, 24, 0, 0, 0, 0, models.Zagreb)
+	o, sat := letvaSRucnim(t, pocetak,
+		redakOcitanja{sat: 1, cm: 300, q: 410.0, izvor: models.ReadingSourceManual, kvaliteta: models.QualityReconstructed, metoda: models.FlowMethodADCP},
+		redakOcitanja{sat: 2, q: 70.0, izvor: models.ReadingSourceManual, kvaliteta: "NOVA_KVALITETA"},
+		redakOcitanja{sat: 3, q: 400.0, izvor: models.ReadingSourceManual, kvaliteta: models.QualityReconstructed, metoda: models.FlowMethodADCP},
+		redakOcitanja{sat: 4, minuta: 20, cm: 120, izvor: models.ReadingSourceAutomatic},
+		redakOcitanja{sat: 4, q: 60.0, izvor: models.ReadingSourceManual, kvaliteta: "NOVA_KVALITETA"},
+		redakOcitanja{sat: 5, minuta: 20, cm: 121, izvor: models.ReadingSourceAutomatic},
+		redakOcitanja{sat: 5, cm: 300, q: 410.0, izvor: models.ReadingSourceManual, vrsta: models.BiljeskaIznad, metoda: models.FlowMethodADCP},
+	)
+	sati, err := o.citajSate(context.Background(), "proba", pocetak, time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	zelim := map[int]sirovoOcitanje{
+		4: {cm: sql.NullInt64{Int64: 120, Valid: true}},
+		5: {cm: sql.NullInt64{Int64: 121, Valid: true}},
 	}
 	if len(sati) != len(zelim) {
 		t.Errorf("sati %+v; želim %+v", sati, zelim)

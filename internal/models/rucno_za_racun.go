@@ -1,18 +1,20 @@
 package models
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 )
 
 // Ručno očitanje u računu (Odluke (19. 12. 2026.)). Vodostaj ručnog
-// očitanja ulazi u arhivu, u prognozu i u krajnosti letve samo kad je
-// stvarno očitan na letvi. Bilješka uz vodostaj vrijedi samo za vodostaj:
-// izmjereni protok i temperatura istog očitanja i dalje ulaze, a protok
-// izračunat iz takvog vodostaja ne ulazi. Sumnjivo očitanje ne ulazi cijelo.
-// Preračunat (rekonstruiran) vodostaj ručnog očitanja ne ulazi nigdje: ni u
-// arhivu, ni u prognozu, ni u krajnosti, ni u ispravak telemetrije; ostaje
-// vidljiv u programu. Uvezene rekonstrukcije nisu ručne i ostaju kako jesu.
+// očitanja ulazi u arhivu, u prognozu, u krajnosti letve i u ispravak
+// mjernog uređaja samo kad je stvarno očitan na letvi. Bilješka uz vodostaj
+// vrijedi samo za vodostaj: izmjereni protok i temperatura istog očitanja i
+// dalje ulaze, a protok izračunat iz takvog vodostaja ne ulazi. Kvaliteta
+// vrijedi za cijelo očitanje: sumnjivo, preračunato (rekonstruirano) i
+// kvaliteta koju zna tek noviji program ne ulaze nigdje, ni s vodostajem, ni
+// s protokom, ni s temperaturom, a ostaju vidljivi u programu. Uvezene
+// rekonstrukcije nisu ručne i ostaju kako jesu.
 
 // Najniži i najviši broj koji može biti vodostaj (cm), obje granice
 // isključene. Po njima vodostaj prima i gradnja arhive.
@@ -26,44 +28,48 @@ func MoguciVodostaj(cm float64) bool {
 	return cm > NajniziMoguciVodostaj && cm < NajvisiMoguciVodostaj
 }
 
-// Popisi pouzdanog ručnog očitanja: što nije na popisu, i vrijednost koju
-// tek neki noviji program zna, ne ulazi. Isti popis drži i ispravak mjernog
-// uređaja.
-var (
-	// pouzdaneKvaliteteRucnog su kvalitete izmjerene vrijednosti, kao u
-	// IsMeasured; sumnjivo i preračunato nisu na njemu.
-	pouzdaneKvaliteteRucnog = []string{"", QualityMeasured}
-	// pouzdaneVrsteRucnog su vrste bilješke uz koje je vodostaj očitan na
-	// letvi; procjena, granica letve i nepouzdano očitanje nisu na njemu.
-	pouzdaneVrsteRucnog = []string{"", BiljeskaVrh, BiljeskaDno, BiljeskaDogadaj}
-)
+// KvalitetaRucnogPouzdana javlja smije li ručno očitanje te kvalitete
+// uopće u račun: kvaliteta je na popisu pouzdanih (PouzdaneKvalitete).
+func KvalitetaRucnogPouzdana(kvaliteta string) bool {
+	return slices.Contains(PouzdaneKvalitete, kvaliteta)
+}
 
 // RucnoZaRacun javlja je li vodostaj ručnog očitanja stvarno očitan na
-// letvi i smije u račun: kvaliteta i vrsta bilješke su na popisu pouzdanih,
-// a broj može biti vodostaj. To je zajednički uvjet za arhivu, prognozu i
-// krajnosti.
+// letvi i smije u račun: kvaliteta i vrsta bilješke su na popisu pouzdanih
+// (PouzdaneKvalitete, PouzdaneVrsteRucnog), a broj može biti vodostaj. To je
+// zajednički uvjet za arhivu, prognozu, krajnosti i ispravak mjernog uređaja.
 func RucnoZaRacun(kvaliteta, vrsta string, cm float64) bool {
-	return slices.Contains(pouzdaneKvaliteteRucnog, kvaliteta) && slices.Contains(pouzdaneVrsteRucnog, vrsta) &&
-		MoguciVodostaj(cm)
+	return KvalitetaRucnogPouzdana(kvaliteta) && slices.Contains(PouzdaneVrsteRucnog, vrsta) && MoguciVodostaj(cm)
 }
 
-// UvjetRucnogZaRacun je RucnoZaRacun kao uvjet SQL-a nad tablicom readings
-// s oznakom tablice t (npr. "o"), uz argumente redom. Automatsko očitanje
-// prolazi kakvo jest, a ručno samo kad bi prošlo RucnoZaRacun. Ručno bez
-// vodostaja prolazi, jer se uvjet tiče samo vodostaja.
-func UvjetRucnogZaRacun(t string) (string, []any) {
-	p := t + "."
-	uvjet := "(" + p + "source <> ? OR " + p + "level_cm IS NULL OR (" + p + "quality IN (" + upitnici(pouzdaneKvaliteteRucnog) +
-		") AND " + p + "vrsta_biljeske IN (" + upitnici(pouzdaneVrsteRucnog) + ") AND " +
-		p + "level_cm > ? AND " + p + "level_cm < ?))"
-	args := []any{ReadingSourceManual}
-	for _, v := range slices.Concat(pouzdaneKvaliteteRucnog, pouzdaneVrsteRucnog) {
-		args = append(args, v)
+// RucnoPouzdano javlja smije li ručno očitanje postaviti ispravak mjernom
+// uređaju i stajati uz njega kao usporedba (RucnoZaRacun). Očitanje bez
+// vodostaja sudi se samo po popisima.
+func (r Reading) RucnoPouzdano() bool {
+	cm := 0.0
+	if r.LevelCm != nil {
+		cm = float64(*r.LevelCm)
 	}
-	return uvjet, append(args, NajniziMoguciVodostaj, NajvisiMoguciVodostaj)
+	return RucnoZaRacun(r.Quality, r.VrstaBiljeske, cm)
 }
 
-// upitnici su mjesta za vrijednosti popisa u IN (…).
-func upitnici(popis []string) string {
-	return strings.TrimSuffix(strings.Repeat("?, ", len(popis)), ", ")
+// UvjetRucnogZaRacun je isto pravilo kao uvjet SQL-a nad tablicom readings
+// s oznakom tablice t (prazno bez oznake). Automatsko i uvezeno očitanje
+// prolazi kakvo jest. Ručno prolazi kad mu je kvaliteta pouzdana, a vodostaj,
+// kad ga ima, bi prošao RucnoZaRacun. Vrijednosti su stalne programa, ne
+// unos, pa stoje u tekstu upita.
+func UvjetRucnogZaRacun(t string) string {
+	p := ""
+	if t != "" {
+		p = t + "."
+	}
+	return fmt.Sprintf("(%[1]ssource <> %[2]s OR (%[1]squality IN (%[3]s) AND (%[1]slevel_cm IS NULL OR "+
+		"(%[1]svrsta_biljeske IN (%[4]s) AND %[1]slevel_cm > %[5]d AND %[1]slevel_cm < %[6]d))))",
+		p, popisSQL([]string{ReadingSourceManual}), popisSQL(PouzdaneKvalitete), popisSQL(PouzdaneVrsteRucnog),
+		NajniziMoguciVodostaj, NajvisiMoguciVodostaj)
+}
+
+// popisSQL je popis stalnih vrijednosti za IN (…)
+func popisSQL(vrijednosti []string) string {
+	return "'" + strings.Join(vrijednosti, "', '") + "'"
 }

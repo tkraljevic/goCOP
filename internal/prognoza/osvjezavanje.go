@@ -1295,8 +1295,9 @@ func (p satiOcitanja) vrijednosti() map[int64]sirovoOcitanje {
 
 // procitajOcitanje čita jedan redak upita citajSate. Ručnom očitanju čiji
 // vodostaj ne smije u račun (models.RucnoZaRacun) odbaci vodostaj i protok
-// izračunat iz njega, a sumnjivom sve (Odluke (19. 12. 2026.)). bezVodostaja
-// javlja da je od takvog očitanja ostao samo izmjereni protok.
+// izračunat iz njega, a ručnom čija kvaliteta nije na popisu pouzdanih
+// (sumnjivo, preračunato, nepoznato) sve (Odluke (19. 12. 2026.)).
+// bezVodostaja javlja da je od takvog očitanja ostao samo izmjereni protok.
 func procitajOcitanje(r *sql.Rows) (time.Time, sirovoOcitanje, bool, error) {
 	// Stupac je DATETIME, pa ga upravljač sam pretvara u vrijeme; čitan
 	// kao tekst dolazi u drugom zapisu nego što u bazi stoji.
@@ -1310,17 +1311,17 @@ func procitajOcitanje(r *sql.Rows) (time.Time, sirovoOcitanje, bool, error) {
 		return t, s, false, nil
 	}
 	s.cm = sql.NullInt64{}
-	if kvaliteta == models.QualityUncertain || models.ProtokIzNaseKrivulje(metoda, biljeska) {
+	if !models.KvalitetaRucnogPouzdana(kvaliteta) || models.ProtokIzNaseKrivulje(metoda, biljeska) {
 		s.q = sql.NullFloat64{}
 	}
 	return t, s, s.q.Valid, nil
 }
 
-// rucnoUlazi javlja ulazi li ručno očitanje u račun kakvo jest: nije
-// sumnjivo, a vodostaj, kad ga ima, smije u račun.
+// rucnoUlazi javlja ulazi li ručno očitanje u račun kakvo jest: kvaliteta
+// mu je na popisu pouzdanih, a vodostaj, kad ga ima, smije u račun.
 func rucnoUlazi(kvaliteta, vrsta string, cm sql.NullInt64) bool {
 	if !cm.Valid {
-		return kvaliteta != models.QualityUncertain
+		return models.KvalitetaRucnogPouzdana(kvaliteta)
 	}
 	return models.RucnoZaRacun(kvaliteta, vrsta, float64(cm.Int64))
 }

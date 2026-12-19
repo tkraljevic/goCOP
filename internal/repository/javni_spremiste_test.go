@@ -106,3 +106,39 @@ func TestJavnaVezaLetveIPostojecaOcitanja(t *testing.T) {
 		t.Error("zatvorena baza mora javiti grešku")
 	}
 }
+
+// Nalaz pregleda #1120: ručna procjena ili voda preko letve nije razina od
+// koje preuzimanje mjeri skok, ni u razdoblju ni kao zadnja prije njega, pa
+// ispravno mjerenje uređaja uz nju ne ispada kao skok. Brojevi su izmišljeni.
+func TestRazineBezNepouzdanogRucnog(t *testing.T) {
+	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "razine.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer baza.Close()
+	rec := ledger.New(baza, "test")
+	stations := NewStationRepository(baza, rec)
+	ctx := context.Background()
+	letva := &models.Station{ID: uuid.New(), Code: "proba", Name: "Proba"}
+	if err := stations.CreateStation(ctx, letva); err != nil {
+		t.Fatal(err)
+	}
+	sp := NewJavniSpremiste(baza, NewReadingRepository(baza, rec))
+	kad := time.Date(2026, 10, 24, 8, 0, 0, 0, time.UTC)
+	upisi := func(h int, cm int, izvor, vrsta string) {
+		t.Helper()
+		if _, err := baza.Exec(`INSERT INTO readings (id, station_id, measured_at, level_cm, source, vrsta_biljeske, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))`,
+			uuid.NewString(), letva.ID.String(), kad.Add(time.Duration(h)*time.Hour), cm, izvor, vrsta); err != nil {
+			t.Fatal(err)
+		}
+	}
+	upisi(-2, 120, models.ReadingSourceImport, "")
+	upisi(-1, 400, models.ReadingSourceManual, models.BiljeskaProcjena)
+	upisi(1, 400, models.ReadingSourceManual, models.BiljeskaIznad)
+	upisi(2, 119, models.ReadingSourceManual, "")
+	razine, err := sp.Razine(ctx, letva.ID.String(), kad, kad.Add(3*time.Hour))
+	if err != nil || len(razine) != 2 || razine[kad.Add(-2*time.Hour).Unix()] != 120 || razine[kad.Add(2*time.Hour).Unix()] != 119 {
+		t.Errorf("razine %v (%v); želim uređaj prije razdoblja i pouzdano ručno", razine, err)
+	}
+}
