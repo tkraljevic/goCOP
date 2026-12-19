@@ -365,9 +365,11 @@ func (u *Ulagac) zamijeniPopis(stari, novi []arhiva.KvarPrograma, iz *Ishod) err
 // zapise od starog u već izdanim satima, do kraja podataka zadnjeg paketa
 // letve (izdaniDo; nalaz pregleda #1117). Kraj kvara koji raste na nove
 // sate nije velika promjena, a skraćena oznaka, raniji početak ili raspon
-// koji pogodi već izdan zapis jest. Letva koja nikad nije izdana nema
-// izdanih sati. Letva čije se stablo ne da pročitati uzima se kao velika
-// promjena, a greška se vrati u greske; err je greška baze.
+// koji pogodi već izdan zapis jest. Letva koja još nije izdana nema izdanih
+// sati koje bi trebalo čuvati, pa joj je svaka promjena popisa velika: gradi
+// se iste noći, a prvi paket ionako ide. Letva čije se stablo ne da
+// pročitati uzima se kao velika promjena, a greška se vrati u greske; err je
+// greška baze.
 func (u *Ulagac) velikePromjene(stari, novi []arhiva.KvarPrograma) (velike []string, greske, err error) {
 	s, n := retciPoLetvi(stari), retciPoLetvi(novi)
 	letve := append(slices.Collect(maps.Keys(s)), slices.Collect(maps.Keys(n))...)
@@ -381,6 +383,7 @@ func (u *Ulagac) velikePromjene(stari, novi []arhiva.KvarPrograma) (velike []str
 			return nil, nil, err
 		}
 		if !izdana {
+			velike = append(velike, letva)
 			continue
 		}
 		isti, gr := arhiva.IstiIzdvojeni(u.Koren, letva, s[letva], n[letva], do)

@@ -570,6 +570,11 @@ func TestVelikePromjeneSamoPromijenjenih(t *testing.T) {
 	if err != nil || greske != nil || len(velike) != 0 {
 		t.Errorf("velike %v, greške %v %v", velike, greske, err)
 	}
+	// letva koja još nije izdana gradi se uz svaku promjenu popisa
+	velike, greske, err = u.velikePromjene(nil, []arhiva.KvarPrograma{r("nova", 6)})
+	if err != nil || greske != nil || !slices.Equal(velike, []string{"nova"}) {
+		t.Errorf("neizdana letva: velike %v, greške %v %v", velike, greske, err)
+	}
 }
 
 // Nalaz pregleda #1117: prenesenom retku oznake koja traje mijenjaju se
