@@ -35,8 +35,8 @@ type KvarLetve struct {
 
 // popisiKvarove napiše popis kvarova programa iznova: ručne oznake iz baze
 // čvora, upisane kvarove koje je potvrdila susjedna letva i nove kvarove
-// letvi koje su sad uložene. Letva kojoj se popis promijenio ide u
-// iz.Kvarovi i dobije veliku promjenu, pa se gradi i izdaje iste noći.
+// letvi koje su sad uložene. Letva kojoj se promijenilo što je već izdano
+// ide u iz.Kvarovi i dobije veliku promjenu, pa se gradi i izdaje iste noći.
 // Kvar letve koji se ne da provjeriti ne zaustavlja ostale.
 func (u *Ulagac) popisiKvarove(sada time.Time, letve []string, iz *Ishod) error {
 	stari, err := arhiva.CitajKvarovePrograma(u.Koren)
@@ -319,88 +319,86 @@ func maxVrijeme(a, b time.Time) time.Time {
 
 // zamijeniPopis napiše novi popis kad bi u datoteci stajao drukčije od
 // starog, i kad se prenesenom retku promijene samo početak ili raspon (nalaz
-// pregleda #1117). Letvi kojoj se promijenio ključ kojeg retka (kljucRetka)
-// zapamti veliku promjenu i doda je u iz.Kvarovi. Velika promjena se
-// zapamti prije upisa: iduću noć stari je popis već jednak novom, pa bi se
-// izgubila kad bi upis prošao, a pamćenje ne. Paket koji ode bez promjene ne
-// smeta.
+// pregleda #1117). Letvi kojoj se promijenilo što je već izdano
+// (velikePromjene) zapamti veliku promjenu i doda je u iz.Kvarovi. Velika
+// promjena se zapamti prije upisa: iduću noć stari je popis već jednak
+// novom, pa bi se izgubila kad bi upis prošao, a pamćenje ne. Paket koji ode
+// bez promjene ne smeta.
 func (u *Ulagac) zamijeniPopis(stari, novi []arhiva.KvarPrograma, iz *Ishod) error {
 	arhiva.PoredajKvarovePrograma(novi)
 	if slices.EqualFunc(stari, novi, arhiva.KvarPrograma.IstiUPopisu) {
 		return nil
 	}
-	promijenjene := promijenjeneLetve(stari, novi)
-	for _, letva := range promijenjene {
+	velike, greske, err := u.velikePromjene(stari, novi)
+	if err != nil {
+		return err
+	}
+	for _, letva := range velike {
 		if _, err := u.Baza.Exec(`UPDATE svjeza_arhiva SET ceka = 1, velika = 1 WHERE kljuc = ?`, letva); err != nil {
 			return err
 		}
 	}
 	if err := arhiva.PisiKvarovePrograma(u.Koren, novi); err != nil {
-		return err
+		return errors.Join(greske, err)
 	}
-	iz.Kvarovi = append(iz.Kvarovi, promijenjene...)
-	return nil
+	iz.Kvarovi = append(iz.Kvarovi, velike...)
+	return greske
 }
 
-// kljucRetka odlučuje samo o velikoj promjeni (promijenjeneLetve), ne o
-// upisu popisa. To je redak bez kraja kvara koji je potvrdio susjed: niz, početak,
-// razlog, je li kvar zatvoren i kraj zatvorene oznake. Kraj kvara koji je
-// potvrdio susjed samo raste dok kvar traje (produlji), pa to nije velika
-// promjena. Kraj zatvorene oznake može se i skratiti (oznaku su zatvorila
-// dva računala bez veze), a skraćeni sati se vraćaju u arhivu.
-//
-// Preneseni redak (ima raspon) nastaje svaki put iznova iz retka živog
-// izvora i iz zapisa, pa mu se početak, kraj, raspon i broj mijenjaju dok
-// uređaj stoji u kvaru. Njegov ključ je samo niz i razlog: velika je
-// promjena kad niz dobije ili izgubi prenesene retke, a ostalo nosi ključ
-// retka živog izvora.
-func kljucRetka(k arhiva.KvarPrograma) string {
-	if k.Najmanje != nil || k.Najvise != nil {
-		return fmt.Sprintf("%s|%s|%s|%s|preneseni", k.Letva, k.Izvor, k.Velicina, k.Razlog)
-	}
-	kljuc := fmt.Sprintf("%s|%s|%s|%d|%s|%t", k.Letva, k.Izvor, k.Velicina, k.Od.Unix(), k.Razlog, k.Do == nil)
-	if k.Razlog == arhiva.RazlogOznaka {
-		kljuc += fmt.Sprintf("|%d", kraj(k))
-	}
-	return kljuc
-}
-
-func kraj(k arhiva.KvarPrograma) int64 {
-	if k.Do == nil {
-		return 0
-	}
-	return k.Do.Unix()
-}
-
-// promijenjeneLetve su letve kojima se skup ključeva redaka razlikuje,
-// poredane.
-func promijenjeneLetve(stari, novi []arhiva.KvarPrograma) []string {
-	s, n := kljuceviLetvi(stari), kljuceviLetvi(novi)
-	var out []string
-	for letva := range n {
-		if s[letva] != n[letva] {
-			out = append(out, letva)
+// velikePromjene su letve, poredane, kojima novi popis izdvaja drukčije
+// zapise od starog u već izdanim satima, do kraja podataka zadnjeg paketa
+// letve (izdaniDo; nalaz pregleda #1117). Kraj kvara koji raste na nove
+// sate nije velika promjena, a skraćena oznaka, raniji početak ili raspon
+// koji pogodi već izdan zapis jest. Letva koja nikad nije izdana nema
+// izdanih sati. Letva čije se stablo ne da pročitati uzima se kao velika
+// promjena, a greška se vrati u greske; err je greška baze.
+func (u *Ulagac) velikePromjene(stari, novi []arhiva.KvarPrograma) (velike []string, greske, err error) {
+	s, n := retciPoLetvi(stari), retciPoLetvi(novi)
+	letve := append(slices.Collect(maps.Keys(s)), slices.Collect(maps.Keys(n))...)
+	slices.Sort(letve)
+	for _, letva := range slices.Compact(letve) {
+		if slices.EqualFunc(s[letva], n[letva], arhiva.KvarPrograma.IstiUPopisu) {
+			continue
+		}
+		do, izdana, err := u.izdaniDo(letva)
+		if err != nil {
+			return nil, nil, err
+		}
+		if !izdana {
+			continue
+		}
+		isti, gr := arhiva.IstiIzdvojeni(u.Koren, letva, s[letva], n[letva], do)
+		if gr != nil {
+			greske = errors.Join(greske, fmt.Errorf("izdani sati letve %s, uzeta je velika promjena: %w", letva, gr))
+		}
+		if !isti {
+			velike = append(velike, letva)
 		}
 	}
-	for letva := range s {
-		if _, ima := n[letva]; !ima {
-			out = append(out, letva)
-		}
+	return velike, greske, nil
+}
+
+// retciPoLetvi su retci popisa po letvi, redom kojim stoje.
+func retciPoLetvi(retci []arhiva.KvarPrograma) map[string][]arhiva.KvarPrograma {
+	out := map[string][]arhiva.KvarPrograma{}
+	for _, k := range retci {
+		out[k.Letva] = append(out[k.Letva], k)
 	}
-	slices.Sort(out)
 	return out
 }
 
-// kljuceviLetvi su različiti ključevi redaka po letvi, poredani i spojeni.
-func kljuceviLetvi(retci []arhiva.KvarPrograma) map[string]string {
-	po := map[string][]string{}
-	for _, r := range retci {
-		po[r.Letva] = append(po[r.Letva], kljucRetka(r))
+// izdaniDo je zadnji trenutak podataka u zadnjem paketu letve: svježa
+// arhiva ulaže samo završene dane, pa paket nosi podatke do ponoći dana u
+// kojem je izdan. Letva koja nikad nije izdana nema ga.
+func (u *Ulagac) izdaniDo(letva string) (time.Time, bool, error) {
+	var izdano int64
+	err := u.Baza.QueryRow(`SELECT izdano FROM svjeza_arhiva WHERE kljuc = ?`, letva).Scan(&izdano)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && izdano == 0) {
+		return time.Time{}, false, nil
 	}
-	out := make(map[string]string, len(po))
-	for letva, k := range po {
-		slices.Sort(k)
-		out[letva] = strings.Join(slices.Compact(k), ",")
+	if err != nil {
+		return time.Time{}, false, err
 	}
-	return out
+	l := time.Unix(izdano, 0).In(models.Zagreb)
+	return time.Date(l.Year(), l.Month(), l.Day(), 0, 0, 0, 0, models.Zagreb).Add(-time.Second), true, nil
 }
