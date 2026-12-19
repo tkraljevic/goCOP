@@ -577,3 +577,44 @@ func TestPopisRucnihSCRLF(t *testing.T) {
 		t.Errorf("popis %v, %v", p, err)
 	}
 }
+
+// Mjerni uređaj šuti od prve noći, a operater ispravi staro ručno očitanje
+// i upiše novo: iduće noći oba su u stablu, letva se gradi i čeka paket,
+// koji ide kad je na redu. Letva koja ima samo ručno bez vodostaja ne broji
+// se među letvama bez mape. Nalaz pregleda #1113.
+func TestUredjajSutiOdPrveNoci(t *testing.T) {
+	u, koren := cvor(t)
+	upisi(t, u, "proba", javnivodostaji.Podrijetlo, zg(2026, 11, 24, 10), 210, nil, nil, "")
+	rucno(t, u, "staro", zg(2026, 11, 1, 7), 190, "", "")
+	if _, err := u.Baza.Exec(`INSERT INTO readings (id, station_id, measured_at, temp_c, source, origin, created_at, updated_at)
+		VALUES ('samo-temp', 'st-bez-mape', ?, 4.5, ?, '', datetime('now'), datetime('now'))`, zg(2026, 11, 24, 7).UTC(), models.ReadingSourceManual); err != nil {
+		t.Fatal(err)
+	}
+	prva, err := u.Ulozi(zg(2026, 11, 25, 1), true, false)
+	if err != nil || !slices.Equal(prva.Letve, []string{"proba"}) || len(prva.RucneBezMape) != 0 {
+		t.Fatalf("prva noć: %+v (%v)", prva, err)
+	}
+	if err := Izdano(u.Baza, []string{"proba"}, 1, zg(2026, 11, 25, 2)); err != nil {
+		t.Fatal(err)
+	}
+
+	// uređaj od tada ne javlja ništa
+	if _, err := u.Baza.Exec(`UPDATE readings SET level_cm = 191 WHERE id = 'staro'`); err != nil {
+		t.Fatal(err)
+	}
+	rucno(t, u, "novo", zg(2026, 11, 25, 7), 207, "", "")
+	druga, err := u.Ulozi(zg(2026, 11, 26, 1), true, false)
+	if err != nil || !slices.Equal(druga.Letve, []string{"proba"}) || len(druga.Preskocene) != 0 {
+		t.Fatalf("druga noć: %+v (%v)", druga, err)
+	}
+	if r := vrijednosti(redci(t, koren, "dunav", "proba", IzvorRucnog, "vodostaj")); len(r) != 2 ||
+		r[zg(2026, 11, 1, 7).UTC()] != 191 || r[zg(2026, 11, 25, 7).UTC()] != 207 {
+		t.Errorf("ručna u stablu: %v", r)
+	}
+	if naRedu, err := NaRedu(u.Baza, zg(2026, 11, 26, 2)); err != nil || len(naRedu) != 0 {
+		t.Errorf("paket prije reda: %v (%v)", naRedu, err)
+	}
+	if naRedu, err := NaRedu(u.Baza, zg(2026, 11, 25, 2).Add(IzdajSvakih)); err != nil || !slices.Equal(naRedu, []string{"proba"}) {
+		t.Errorf("paket kad je na redu: %v (%v)", naRedu, err)
+	}
+}

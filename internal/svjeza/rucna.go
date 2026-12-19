@@ -269,11 +269,11 @@ func obradjene(iz *Ishod) []string {
 	return out
 }
 
-// letveSRucnima su letve koje u bazi imaju ručna očitanja ili ih ima popis
-// upisanih, redom.
+// letveSRucnima su letve koje u bazi imaju ručna očitanja vodostaja ili ih
+// ima popis upisanih, redom. Ručno bez vodostaja ne broji se.
 func (u *Ulagac) letveSRucnima() ([]string, error) {
 	letve, err := stupac(u.Baza, `SELECT DISTINCT s.code FROM readings r JOIN stations s ON s.id = r.station_id
-		WHERE r.source = ?`, models.ReadingSourceManual)
+		WHERE r.source = ? AND r.level_cm IS NOT NULL`, models.ReadingSourceManual)
 	popis, _ := citajPopisRucnih(u.Koren) // kad se ne da pročitati, ručna te noći preskoči uloziRucna
 	for letva := range popis {
 		if !slices.Contains(letve, letva) {

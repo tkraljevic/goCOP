@@ -104,8 +104,8 @@ func TestUlaganjeTabliceSKvarom(t *testing.T) {
 	ocitanja := []string{
 		`CREATE TABLE stations (id TEXT, code TEXT)`,
 		`INSERT INTO stations VALUES ('s1', 'proba')`,
-		`CREATE TABLE readings (station_id TEXT, source TEXT, origin TEXT, measured_at TEXT)`,
-		`INSERT INTO readings VALUES ('s1', 'UVOZ', 'vodostaji.voda.hr', '2026-11-24')`,
+		`CREATE TABLE readings (station_id TEXT, source TEXT, origin TEXT, measured_at TEXT, level_cm INTEGER)`,
+		`INSERT INTO readings VALUES ('s1', 'UVOZ', 'vodostaji.voda.hr', '2026-11-24', NULL)`,
 		`CREATE TABLE kvarovi_uredjaja (letva TEXT, od DATETIME, do_ DATETIME, razlog TEXT)`,
 	}
 	// bez tablice očitanja
