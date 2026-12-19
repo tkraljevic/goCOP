@@ -16,6 +16,7 @@ import (
 	"log"
 	"os"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -24,6 +25,7 @@ import (
 	"gocop/internal/db"
 	"gocop/internal/models"
 	"gocop/internal/potrosnja"
+	"gocop/internal/prognoza"
 	"gocop/internal/svjeza"
 	"gocop/internal/ulogecvora"
 	"gocop/internal/web"
@@ -159,7 +161,7 @@ func (s *svjezaArhiva) ulozi(sada time.Time) (ulaze, gotovo bool, ulozene []stri
 	iz, err := s.ulagac.Ulozi(sada, letve, tocke)
 	javiGresku("svježa arhiva, ulaganje", err)
 	javiUlaganje(iz)
-	return true, true, iz.Letve
+	return true, true, append(iz.Letve, iz.Kvarovi...)
 }
 
 // javiUlaganje zapisuje u dnevnik što je ulaganje napravilo.
@@ -175,6 +177,9 @@ func javiUlaganje(iz svjeza.Ishod) {
 	}
 	if len(iz.Preskocene) > 0 {
 		log.Printf("svježa arhiva: %d letvi i točaka nije uloženo zbog greške, pokušat će se sutra: %s", len(iz.Preskocene), iz.PreskoceneUkratko())
+	}
+	if len(iz.Kvarovi) > 0 {
+		log.Printf("svježa arhiva: promijenjen popis kvarova programa za %d letvi: %s", len(iz.Kvarovi), strings.Join(iz.Kvarovi, ", "))
 	}
 	log.Printf("svježa arhiva: uloženo %d letvi i %d točaka, velika promjena na %d", len(iz.Letve), len(iz.Tocke), len(iz.Velike))
 }
@@ -357,4 +362,21 @@ func zadnjiPrimljeniPaket(arhivaPut string) (time.Time, int) {
 	}
 	defer ro.Close() //nolint:errcheck // veza samo za čitanje; zatvaranje ne mijenja pročitano
 	return arhiva.ZadnjePrimljeno(ro, models.Zagreb)
+}
+
+// kvaroviZaArhivu daje svježoj arhivi kvarove mjernog uređaja koje je
+// potvrdila susjedna letva, istim pravilima kojima ih lanac prognoze ne
+// uzima; nil bez prepoznavanja kvara.
+func kvaroviZaArhivu(sito *prognoza.Sito) func(letva string, od, do time.Time) ([]svjeza.KvarLetve, error) {
+	if sito == nil {
+		return nil
+	}
+	return func(letva string, od, do time.Time) ([]svjeza.KvarLetve, error) {
+		kvarovi, err := sito.PotvrdjeniKvarovi(context.Background(), letva, od, do)
+		out := make([]svjeza.KvarLetve, 0, len(kvarovi))
+		for _, k := range kvarovi {
+			out = append(out, svjeza.KvarLetve{Od: k.Od, Do: k.Do, Susjed: k.Susjed.Letva})
+		}
+		return out, err
+	}
 }

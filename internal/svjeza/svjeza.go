@@ -128,6 +128,11 @@ type Ulagac struct {
 	// UMrezi javlja ima li mreža paket arhive letve ili točke, i kad ovdje
 	// nije ugrađen. nil bez razmjene.
 	UMrezi func(kljuc string) (bool, error)
+	// Kvarovi daje kvarove mjernog uređaja letve od od do do koje je
+	// potvrdila susjedna letva, istim prepoznavanjem kojim ih lanac
+	// prognoze ne uzima. nil bez prepoznavanja: popis kvarova programa tada
+	// drži samo ručne oznake i već upisane kvarove.
+	Kvarovi func(letva string, od, do time.Time) ([]KvarLetve, error)
 }
 
 // Ishod je što je jedno ulaganje napravilo.
@@ -154,6 +159,9 @@ type Ishod struct {
 	// Preskocene su letve i točke koje nisu uložene zbog greške, s
 	// razlogom. Uloži ih iduće ulaganje, od zadnjeg dana koji im je uložen.
 	Preskocene []Preskok
+	// Kvarovi su letve kojima se promijenio popis kvarova programa: grade
+	// se i dobiju veliku promjenu, i kad im ništa nije uloženo.
+	Kvarovi []string
 }
 
 // Preskok je letva ili točka koja nije uložena i zašto.
@@ -314,6 +322,9 @@ func (u *Ulagac) uloziLetve(stablo map[string]string, kraj, sada time.Time, iz *
 		if err := u.uloziLetvu(letva, stablo[letva], kraj, sada, iz, ostaci); err != nil {
 			iz.Preskocene = append(iz.Preskocene, Preskok{Kljuc: letva, Greska: err})
 		}
+	}
+	if err := u.popisiKvarove(sada, iz.Letve, iz); err != nil {
+		*ostaci = errors.Join(*ostaci, fmt.Errorf("popis kvarova programa: %w", err))
 	}
 	return nil
 }

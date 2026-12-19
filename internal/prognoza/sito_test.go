@@ -2,6 +2,7 @@ package prognoza
 
 import (
 	"context"
+	"errors"
 	"maps"
 	"slices"
 	"testing"
@@ -145,5 +146,42 @@ func TestSitoJavljaSateSvakogKvara(t *testing.T) {
 	bez, err := donjiBrodUKvaru(t, nil).Prosij(ctx, "donji-brod", satDB(0), satDB(23))
 	if err != nil || bez.UKvaru(satDB(12)) {
 		t.Errorf("bez prepoznavača kvarova sat 12 h u kvaru %v %v", bez.UKvaru(satDB(12)), err)
+	}
+}
+
+// Svježa arhiva dobiva samo kvarove čije sate lanac ne uzima jer ih je
+// potvrdila susjedna letva: bez nepotvrđenog, bez „dna mjerila” i bez ručne
+// oznake. Baza koja se ne da čitati daje grešku.
+func TestSitoPotvrdjeniKvarovi(t *testing.T) {
+	ctx := context.Background()
+	susjed := &plato.Pomak{Letva: "gornji-brod", Cm: 2}
+	potvrdjen := plato.Kvar{Vrsta: plato.Odskocio, Od: satDB(10), Do: satDB(12), Cm: 1511, Susjed: susjed}
+	k := &kvaroviZadani{kvarovi: []plato.Kvar{
+		potvrdjen,
+		{Vrsta: plato.Zaglavljen, Od: satDB(13), Do: satDB(14), Cm: 1513, Skokom: true},
+		{Vrsta: plato.Zaglavljen, Od: satDB(15), Do: satDB(15), Cm: 1515, NaDnu: true, Susjed: susjed},
+		{Vrsta: plato.Zaglavljen, Od: satDB(16), Do: satDB(18), Oznaka: &plato.Oznaka{}},
+	}}
+	sito := donjiBrodUKvaru(t, k)
+	kvarovi, err := sito.PotvrdjeniKvarovi(ctx, "donji-brod", satDB(0), satDB(23))
+	if err != nil || len(kvarovi) != 1 || !kvarovi[0].Od.Equal(potvrdjen.Od) || !kvarovi[0].Do.Equal(potvrdjen.Do) {
+		t.Errorf("potvrđeni kvarovi %+v %v, želim samo onaj od 10 do 12 h", kvarovi, err)
+	}
+	// lažni skok u 3 h prepoznavač kvarova ne vidi, kao u lancu
+	for _, tocka := range k.dobio {
+		if tocka.Kad.Equal(satDB(3)) {
+			t.Error("prepoznavač kvarova dobio je i lažni skok")
+		}
+	}
+	if _, err := NovoSito(zatvorenaArhiva(t), nil, k).PotvrdjeniKvarovi(ctx, "donji-brod", satDB(0), satDB(23)); err == nil {
+		t.Error("baza koja se ne da čitati prošla je bez greške")
+	}
+	// greška prepoznavanja se vraća: svježa arhiva ne smije misliti da kvara nema
+	k.greska = errors.New("arhiva zauzeta")
+	if kvarovi, err := sito.PotvrdjeniKvarovi(ctx, "donji-brod", satDB(0), satDB(23)); err == nil || kvarovi != nil {
+		t.Errorf("greška prepoznavanja: %+v %v", kvarovi, err)
+	}
+	if kvarovi, err := NovoSito(zatvorenaArhiva(t), nil, nil).PotvrdjeniKvarovi(ctx, "donji-brod", satDB(0), satDB(23)); err != nil || kvarovi != nil {
+		t.Errorf("bez prepoznavača: %+v %v", kvarovi, err)
 	}
 }
