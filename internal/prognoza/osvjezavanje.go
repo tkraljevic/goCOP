@@ -1255,7 +1255,7 @@ func (o *Osvjezivac) citajSate(ctx context.Context, letva string, od, do time.Ti
 	}
 	defer r.Close()
 
-	sati := ocitanjaPoSatu{noviPoSatu[sirovoOcitanje](), noviPoSatu[sirovoOcitanje]()}
+	sati := noviSatiOcitanja()
 	for r.Next() {
 		t, s, bezVodostaja, err := procitajOcitanje(r)
 		if err != nil {
@@ -1269,6 +1269,11 @@ func (o *Osvjezivac) citajSate(ctx context.Context, letva string, od, do time.Ti
 // ocitanjaPoSatu su očitanja po satima i, odvojeno, ručna od kojih je ostao
 // samo izmjereni protok.
 type ocitanjaPoSatu struct{ sati, samoProtok poSatu[sirovoOcitanje] }
+
+// noviSatiOcitanja su prazna očitanja po satima.
+func noviSatiOcitanja() ocitanjaPoSatu {
+	return ocitanjaPoSatu{noviPoSatu[sirovoOcitanje](), noviPoSatu[sirovoOcitanje]()}
+}
 
 // dodaj svede očitanje na puni sat isto kao namještanje iz arhive (poSatu);
 // očitanje bez ijedne vrijednosti preskoči.
@@ -1307,14 +1312,23 @@ func procitajOcitanje(r *sql.Rows) (time.Time, sirovoOcitanje, bool, error) {
 	if err := r.Scan(&t, &s.cm, &s.q, &s.rucno, &kvaliteta, &vrsta, &metoda, &biljeska); err != nil {
 		return t, s, false, err
 	}
+	s, bezVodostaja := ocistiRucno(s, kvaliteta, vrsta, metoda, biljeska)
+	return t, s, bezVodostaja, nil
+}
+
+// ocistiRucno primijeni na očitanje pravilo za ručno iz procitajOcitanje:
+// vodostaj koji ne smije u račun odbaci s protokom iz krivulje, a ručno
+// nepouzdane kvalitete odbaci cijelo. bezVodostaja javlja da je od ručnog
+// ostao samo izmjereni protok.
+func ocistiRucno(s sirovoOcitanje, kvaliteta, vrsta, metoda, biljeska string) (o sirovoOcitanje, bezVodostaja bool) {
 	if !s.rucno || rucnoUlazi(kvaliteta, vrsta, s.cm) {
-		return t, s, false, nil
+		return s, false
 	}
 	s.cm = sql.NullInt64{}
 	if !models.KvalitetaRucnogPouzdana(kvaliteta) || models.ProtokIzNaseKrivulje(metoda, biljeska) {
 		s.q = sql.NullFloat64{}
 	}
-	return t, s, s.q.Valid, nil
+	return s, s.q.Valid
 }
 
 // rucnoUlazi javlja ulazi li ručno očitanje u račun kakvo jest: kvaliteta

@@ -135,8 +135,8 @@ func rucnoIzvanRacuna(rd models.Reading) bool {
 }
 
 // mjerenjaIzvoza su očitanja letve od od do do za mjere točnosti u izvozu:
-// ručno upisana sva, a automatska bez sati koje sito izbacuje i bez sati u
-// bilo kojem kvaru koji je prepoznalo. Sito gleda i OkoSita prije i poslije.
+// ručna koja smiju u račun (rucnoIzvanRacuna), a automatska bez sati koje
+// sito izbacuje i bez sati u bilo kojem kvaru koji je prepoznalo. Sito gleda i OkoSita prije i poslije.
 // Bez ikakvog sita uzima sva očitanja, kao čvor bez provjere kvara. Grešku
 // vraća kad sito ne zna prosijati zadana očitanja, kad se kvar ne da
 // provjeriti i kad izvoz nema svoje sito, a stranica ima (errSitoBezIzvoza).
@@ -145,6 +145,7 @@ func (h *PrognozeHandler) mjerenjaIzvoza(ctx context.Context, st models.Station,
 	if err != nil {
 		return nil, err
 	}
+	rs = slices.DeleteFunc(rs, rucnoIzvanRacuna)
 	p, err := h.prosijanoZaIzvoz(ctx, st, rs)
 	if err != nil {
 		return nil, err
