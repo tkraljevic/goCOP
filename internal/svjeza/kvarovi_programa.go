@@ -63,17 +63,17 @@ func (u *Ulagac) popisiKvarove(sada time.Time, letve []string, iz *Ishod) error 
 }
 
 // retciOznakaICekanja su retci ručnih oznaka i vrijednosti koje čekaju
-// ručno očitanje. Kad se oznake ili čekanje ne daju pročitati, vraća
-// grešku err i popis se ne piše; oznaka koja se ne da upisati samo se
-// javlja (gr).
+// ručno očitanje. Kad se oznake ili čekanje ne daju pročitati ni za jednu
+// letvu, vraća grešku err i popis se ne piše; letva kojoj se oznaka ili
+// čekanje ne da upisati zadrži stare retke, a greška se samo javlja (gr).
 func (u *Ulagac) retciOznakaICekanja(sada time.Time, stari []arhiva.KvarPrograma) (retci []arhiva.KvarPrograma, gr, err error) {
 	oznake, lose, err := u.oznakeKvara()
 	if err != nil {
 		return nil, nil, err
 	}
 	novi, gr := u.retciOznaka(oznake, lose, stari)
-	cekanja, err := u.retciCekanja(sada)
-	return slices.Concat(novi, cekanja), gr, err
+	cekanja, grCekanja, err := u.retciCekanja(sada, stari)
+	return slices.Concat(novi, cekanja), errors.Join(gr, grCekanja), err
 }
 
 // razlogPrograma javlja je li razlog retka jedan od onih koje program
@@ -294,28 +294,60 @@ func (u *Ulagac) retciOznakaLetve(letva string, oznake []oznaka) ([]arhiva.KvarP
 
 // retciCekanja su retci za letve kojima vrijednosti uređaja čekaju ručno
 // očitanje: od prvog očitanja koje čeka, bez kraja, za svaki živi niz
-// letve, s razlogom po stanju čekanja.
-func (u *Ulagac) retciCekanja(sada time.Time) ([]arhiva.KvarPrograma, error) {
+// letve, s razlogom po stanju čekanja. Kad se čekanje ne da pročitati ni
+// za jednu letvu, vraća grešku err. Letva kojoj se ne da pročitati čekanje
+// ili stablo zadrži stare retke čekanja, a greška se samo javlja (gr), kao
+// kod oznaka.
+func (u *Ulagac) retciCekanja(sada time.Time, stari []arhiva.KvarPrograma) (retci []arhiva.KvarPrograma, gr, err error) {
 	if u.CekanjaRucnog == nil {
-		return nil, nil
+		return nil, nil, nil
 	}
 	cekanja, err := u.CekanjaRucnog(sada)
+	var lose models.GreskeCekanja
+	if err != nil && !errors.As(err, &lose) {
+		return nil, nil, err
+	}
+	for _, letva := range slices.Sorted(maps.Keys(cekanja)) {
+		r, err := u.retciCekanjaLetve(letva, cekanja[letva])
+		if err != nil {
+			gr = errors.Join(gr, fmt.Errorf("čekanje letve %s: %w", letva, err))
+			r = stareCekanja(stari, letva)
+		}
+		retci = append(retci, r...)
+	}
+	stare, grLosih := stareCekanjaLosih(stari, lose)
+	return append(retci, stare...), errors.Join(gr, grLosih), nil
+}
+
+// retciCekanjaLetve su retci čekanja jedne letve, za svaki živi niz.
+func (u *Ulagac) retciCekanjaLetve(letva string, c models.CekanjeRucnog) ([]arhiva.KvarPrograma, error) {
+	nizovi, err := u.ziviNizovi(letva)
 	if err != nil {
 		return nil, err
 	}
 	var out []arhiva.KvarPrograma
-	for _, letva := range slices.Sorted(maps.Keys(cekanja)) {
-		nizovi, err := u.ziviNizovi(letva)
-		if err != nil {
-			return nil, err
-		}
-		c := cekanja[letva]
-		for _, n := range nizovi {
-			out = append(out, arhiva.KvarPrograma{Letva: letva, Izvor: n.Izvor, Velicina: n.Velicina, Od: c.Od,
-				Napomena: c.Stanje.Napomena(), Razlog: string(c.Stanje)}.KaoUPopisu())
-		}
+	for _, n := range nizovi {
+		out = append(out, arhiva.KvarPrograma{Letva: letva, Izvor: n.Izvor, Velicina: n.Velicina, Od: c.Od,
+			Napomena: c.Stanje.Napomena(), Razlog: string(c.Stanje)}.KaoUPopisu())
 	}
 	return out, nil
+}
+
+// stareCekanjaLosih su upisani retci čekanja letvi kojima se čekanje ne da
+// pročitati, uz grešku svake.
+func stareCekanjaLosih(stari []arhiva.KvarPrograma, lose models.GreskeCekanja) (retci []arhiva.KvarPrograma, gr error) {
+	for _, letva := range slices.Sorted(maps.Keys(lose)) {
+		gr = errors.Join(gr, fmt.Errorf("čekanje letve %s: %w", letva, lose[letva]))
+		retci = append(retci, stareCekanja(stari, letva)...)
+	}
+	return retci, gr
+}
+
+// stareCekanja su upisani retci čekanja živih izvora letve.
+func stareCekanja(stari []arhiva.KvarPrograma, letva string) []arhiva.KvarPrograma {
+	return slices.DeleteFunc(slices.Clone(stari), func(k arhiva.KvarPrograma) bool {
+		return k.Letva != letva || !models.JeCekanje(k.Razlog) || !ziv(k.Izvor)
+	})
 }
 
 // stareOznake su upisani retci oznaka živih izvora letve.

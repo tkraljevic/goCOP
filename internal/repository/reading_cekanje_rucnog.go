@@ -48,6 +48,8 @@ func (r *ReadingRepository) CekanjaRucnogPoPostaji(ctx context.Context, sada tim
 type letvaCekanja struct{ id, sifra string }
 
 // cekanjaPo su čekanja letvi s uključenim preuzimanjem po ključu letve.
+// Letva kojoj se stanje ne da pročitati ne zaustavlja ostale: vraća se
+// čekanje ostalih, uz models.GreskeCekanja.
 func (r *ReadingRepository) cekanjaPo(ctx context.Context, sada time.Time, kljuc func(letvaCekanja) string) (map[string]models.CekanjeRucnog, error) {
 	var letve []letvaCekanja
 	rows, err := r.db.QueryContext(ctx, `SELECT s.id, s.code FROM stations s WHERE `+uvjetPreuzimanja)
@@ -61,14 +63,17 @@ func (r *ReadingRepository) cekanjaPo(ctx context.Context, sada time.Time, kljuc
 		return nil, err
 	}
 	out := map[string]models.CekanjeRucnog{}
+	lose := models.GreskeCekanja{}
 	for _, l := range letve {
 		s, err := r.StanjeIspravka(ctx, l.id, sada)
 		if err != nil {
-			return nil, err
-		}
-		if c := s.Cekanje(); c.Ceka() {
+			lose[kljuc(l)] = err
+		} else if c := s.Cekanje(); c.Ceka() {
 			out[kljuc(l)] = c
 		}
+	}
+	if len(lose) > 0 {
+		return out, lose
 	}
 	return out, nil
 }

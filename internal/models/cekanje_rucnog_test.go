@@ -1,6 +1,8 @@
 package models
 
 import (
+	"context"
+	"errors"
 	"testing"
 	"time"
 )
@@ -62,5 +64,18 @@ func TestStanjaCekanja(t *testing.T) {
 	}
 	if (CekanjeRucnog{}).Recenica() != "" || (CekanjeRucnog{}).Ceka() {
 		t.Error("čekanje bez početka ipak čeka")
+	}
+}
+
+// Greška čekanja nabroji letve redom šifre, a errors.Is vidi grešku svake
+// letve, pa prekinuto čitanje ostaje prepoznato.
+func TestGreskeCekanja(t *testing.T) {
+	g := GreskeCekanja{"jezero": context.Canceled, "bara": errors.New("vodostaj nije cijeli broj")}
+	want := "čekanje ručnog očitanja se ne da pročitati: bara: vodostaj nije cijeli broj; jezero: context canceled"
+	if g.Error() != want {
+		t.Errorf("greška %q", g.Error())
+	}
+	if !errors.Is(g, context.Canceled) {
+		t.Error("prekinuto čitanje letve nije prepoznato")
 	}
 }

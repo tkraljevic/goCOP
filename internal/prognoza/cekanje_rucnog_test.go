@@ -154,3 +154,60 @@ func TestRupaOdCekanjaRucnog(t *testing.T) {
 		t.Errorf("čekanje završilo: %q", got)
 	}
 }
+
+// Kad se čekanje ručnog ne da pročitati, lanac ipak izbaci sate kvara koji
+// potvrđuje susjed i sate pod ručnom oznakom, a kad se kvarovi ne daju
+// provjeriti, izbaci sate koji čekaju ručno. Greška jednog dijela ne baca
+// drugi, nego se samo zapiše.
+func TestGreskaJednogDijelaNeBacaDrugi(t *testing.T) {
+	k := &kvaroviZadani{kvarovi: []plato.Kvar{
+		{Vrsta: plato.Zaglavljen, Od: satDB(5), Do: satDB(8), Cm: 412, Susjed: &plato.Pomak{Letva: "gornji-brod", Cm: 38}},
+		{Vrsta: plato.Zaglavljen, Od: satDB(15), Do: satDB(18), Oznaka: &plato.Oznaka{ID: "o1", Od: satDB(15), Do: satDB(18)}},
+	}}
+	o := donjiBrodStoji(t, k)
+	o.CekanjeRucnog = cekaOd(satDB(20), models.NakonIspada, errors.New("vodostaj nije cijeli broj"))
+	ctx := sBiljeznikomKvarova(context.Background())
+	sati, err := o.ucitajSirovo(ctx, "donji-brod", satDB(0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, h := range []int{5, 8, 15, 18} {
+		if _, ima := sati[satOd(satDB(h))]; ima {
+			t.Errorf("uz grešku čekanja sat %d h u kvaru je u računu", h)
+		}
+	}
+	if _, ima := sati[satOd(satDB(21))]; !ima {
+		t.Error("uz grešku čekanja izbačen je sat koji ne čeka")
+	}
+	if kv := kvaroviIzdanja(ctx); len(kv) != 2 {
+		t.Errorf("kvarovi izdanja uz grešku čekanja: %+v", kv)
+	}
+	// sito svježe arhive isto: sati kvara su izbačeni i u kvaru
+	p, err := donjiBrodUKvaru(t, k).SCekanjemRucnog(o.CekanjeRucnog).Prosij(context.Background(), "donji-brod", satDB(0), satDB(23))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !p.Izbaceno(satDB(16)) || !p.UKvaru(satDB(16)) {
+		t.Errorf("sito uz grešku čekanja: sat pod oznakom izbačen %v, u kvaru %v", p.Izbaceno(satDB(16)), p.UKvaru(satDB(16)))
+	}
+
+	k.kvarovi, k.greska = nil, errors.New("arhiva zauzeta")
+	o.CekanjeRucnog = cekaOd(satDB(20), models.NakonIspada, nil)
+	sati, err = o.ucitajSirovo(context.Background(), "donji-brod", satDB(0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ima := sati[satOd(satDB(21))]; ima || len(sati) != 20 {
+		t.Errorf("uz grešku prepoznavača u računu %d sati, i oni koji čekaju ručno", len(sati))
+	}
+}
+
+// Izvoz izdanja uz grešku čekanja vraća grešku: sat koji možda čeka ručno
+// ne smije uzeti kao mjerenje.
+func TestProsijOcitanjaVracaGreskuCekanja(t *testing.T) {
+	s := NovoSito(praznaOcitanjaRacuna(t), nil, &kvaroviZadani{}).
+		SCekanjemRucnog(cekaOd(satDB(20), models.NakonIspada, errors.New("vodostaj nije cijeli broj")))
+	if _, err := s.ProsijOcitanja(context.Background(), "donji-brod", ocitanjaDonjegBroda()); err == nil {
+		t.Error("greška čekanja nije vraćena")
+	}
+}

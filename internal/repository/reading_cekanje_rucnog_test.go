@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"maps"
 	"path/filepath"
 	"testing"
@@ -233,5 +234,38 @@ func TestCekanjeGreske(t *testing.T) {
 	}
 	if _, err := o.readings.CekanjaRucnog(o.ctx, sada); err == nil {
 		t.Error("stanje bez tablice preuzimanja nije javilo grešku")
+	}
+}
+
+// Letva kojoj se stanje ne da pročitati (npr. vodostaj koji nije cijeli
+// broj) ne zaustavlja ostale: popis ima čekanje ostalih letvi, a greška
+// kaže koja letva nije pročitana.
+func TestCekanjeJedneLetveNeZaustavljaOstale(t *testing.T) {
+	o, kraj := novaOkolinaCekanja(t)
+	defer kraj()
+	sada := time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC)
+	o.preuzeto(o.jezero, 0, sada.Add(-3*time.Hour), sada.Add(-2*time.Hour), sada.Add(-time.Hour))
+	o.rucno(o.jezero, sada.Add(-2*time.Hour), 470)
+	jezero, err := o.readings.CekanjeRucnog(o.ctx, "jezero", sada)
+	if err != nil || !jezero.Ceka() {
+		t.Fatalf("jezero ne čeka: %+v %v", jezero, err)
+	}
+	o.preuzeto(o.bara, 0, sada.Add(-3*time.Hour), sada.Add(-2*time.Hour), sada.Add(-time.Hour))
+	o.rucno(o.bara, sada.Add(-2*time.Hour), 270)
+	if _, err := o.readings.db.Exec(`UPDATE readings SET level_cm = 271.5 WHERE station_id = ? AND source = ?`,
+		o.bara.ID.String(), models.ReadingSourceManual); err != nil {
+		t.Fatal(err)
+	}
+	g, err := o.readings.CekanjaRucnog(o.ctx, sada)
+	var lose models.GreskeCekanja
+	if !errors.As(err, &lose) || len(lose) != 1 || lose["bara"] == nil {
+		t.Fatalf("greška letve bara: %v", err)
+	}
+	if len(g) != 1 || !jednakoCekanje(g["jezero"], jezero) {
+		t.Errorf("uz grešku letve bara čekanja %v", g)
+	}
+	poPostaji, err := o.readings.CekanjaRucnogPoPostaji(o.ctx, sada)
+	if !errors.As(err, &lose) || lose[o.bara.ID.String()] == nil || len(poPostaji) != 1 {
+		t.Errorf("po postaji %v (%v)", poPostaji, err)
 	}
 }

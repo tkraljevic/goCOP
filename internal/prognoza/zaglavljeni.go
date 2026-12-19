@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"log"
 	"maps"
@@ -107,12 +108,12 @@ func kvaroviIzdanja(ctx context.Context) []KvarMjerila {
 }
 
 // bezZaglavljenih je kvaroviIIzbaci za lanac: kad se kvar ili čekanje ne da
-// provjeriti (baza), greška se samo zapiše, a sati ostaju kakvi jesu.
+// provjeriti (baza), greška se samo zapiše, a izbačeno je ono što se dalo
+// pročitati.
 func (o *Osvjezivac) bezZaglavljenih(ctx context.Context, letva string, sati map[int64]sirovoOcitanje) []plato.Kvar {
 	kvarovi, err := o.kvaroviIIzbaci(ctx, letva, sati)
 	if err != nil {
 		log.Printf("prognoza: kvar mjerila %s se ne da provjeriti: %v", letva, err)
-		return nil
 	}
 	return kvarovi
 }
@@ -120,13 +121,10 @@ func (o *Osvjezivac) bezZaglavljenih(ctx context.Context, letva string, sati map
 // kvaroviIIzbaci izbaci iz sati letve sate kvara mjerila koje potvrđuje
 // susjedna letva i sate koji čekaju ručno očitanje, a svaki kvar zabilježi
 // za napomenu i vrati, i onaj koji ostaje u računu. Kad se kvar ili
-// čekanje ne da provjeriti, vraća grešku, a sati ostaju kakvi jesu.
+// čekanje ne da provjeriti, izbaci ono što se dalo pročitati i vrati grešku.
 func (o *Osvjezivac) kvaroviIIzbaci(ctx context.Context, letva string, sati map[int64]sirovoOcitanje) ([]plato.Kvar, error) {
 	redom, tocke := automatskiSati(sati)
 	kvarovi, err := o.kvaroviICekanje(ctx, letva, tocke)
-	if err != nil {
-		return nil, err
-	}
 	sada := time.Now()
 	for i := range kvarovi {
 		kvarovi[i] = doZadnjegSata(kvarovi[i], sati, sada)
@@ -136,33 +134,34 @@ func (o *Osvjezivac) kvaroviIIzbaci(ctx context.Context, letva string, sati map[
 			izbaciSate(sati, redom, k)
 		}
 	}
-	return kvarovi, nil
+	return kvarovi, err
 }
 
 // kvaroviICekanje su kvarovi mjerila koje prepoznavač nađe u točkama
 // letve i, kad vrijednosti uređaja čekaju ručno očitanje, kvar čekanja.
+// Greška jednog dijela ne baca drugi: vraća se što se dalo pročitati,
+// uz grešku.
 func (o *Osvjezivac) kvaroviICekanje(ctx context.Context, letva string, tocke []plato.Tocka) ([]plato.Kvar, error) {
-	kvarovi, err := o.prepoznati(ctx, letva, tocke)
-	if err != nil {
-		return nil, err
-	}
-	k, ceka, err := o.cekanjeRucnog(ctx, letva)
-	if err != nil {
-		return nil, err
-	}
+	kvarovi, errKvarova := o.prepoznati(ctx, letva, tocke)
+	k, ceka, errCekanja := o.cekanjeRucnog(ctx, letva)
 	if ceka {
 		kvarovi = append(kvarovi, k)
 	}
-	return kvarovi, nil
+	return kvarovi, errors.Join(errKvarova, errCekanja)
 }
 
 // prepoznati su kvarovi mjerila koje prepoznavač nađe u točkama letve;
-// bez prepoznavača nijedan.
+// bez prepoznavača nijedan. Kad prepoznavač javi grešku, nijedan: ni dio
+// izračuna koji je pao nije kvar.
 func (o *Osvjezivac) prepoznati(ctx context.Context, letva string, tocke []plato.Tocka) ([]plato.Kvar, error) {
 	if o.Kvarovi == nil {
 		return nil, nil
 	}
-	return o.Kvarovi.Kvarovi(ctx, letva, tocke)
+	kvarovi, err := o.Kvarovi.Kvarovi(ctx, letva, tocke)
+	if err != nil {
+		return nil, err
+	}
+	return kvarovi, nil
 }
 
 // cekanjeRucnog je kvar od sata od kojega vrijednosti uređaja čekaju

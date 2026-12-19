@@ -2,6 +2,9 @@ package models
 
 import (
 	"fmt"
+	"maps"
+	"slices"
+	"strings"
 	"time"
 )
 
@@ -65,6 +68,23 @@ type CekanjeRucnog struct {
 
 // Ceka javlja čekaju li vrijednosti uređaja ručno očitanje.
 func (c CekanjeRucnog) Ceka() bool { return !c.Od.IsZero() }
+
+// GreskeCekanja su letve kojima se čekanje ručnog očitanja ne da pročitati,
+// po ključu letve, uz grešku. Ostale letve uz tu grešku imaju svoje čekanje.
+type GreskeCekanja map[string]error
+
+func (g GreskeCekanja) Error() string {
+	var dijelovi []string
+	for _, letva := range slices.Sorted(maps.Keys(g)) {
+		dijelovi = append(dijelovi, letva+": "+g[letva].Error())
+	}
+	return "čekanje ručnog očitanja se ne da pročitati: " + strings.Join(dijelovi, "; ")
+}
+
+// Unwrap daje greške letvi, za errors.Is.
+func (g GreskeCekanja) Unwrap() []error {
+	return slices.Collect(maps.Values(g))
+}
 
 // Recenica je ono što stranica letve, popis Očitanja i alati kažu o
 // čekanju: zašto i dokle prognoza ne uzima vrijednosti uređaja. Prazno kad
