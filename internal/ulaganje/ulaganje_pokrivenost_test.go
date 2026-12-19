@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -175,12 +176,12 @@ func TestOcitanjaZaUlaganjePreskaceUlozenoIRazdoblje(t *testing.T) {
 		probno{id: "a3", sat: 3, cm: cm(-118), izdanje: "2026-09-01"}, // već uloženo
 		probno{id: "a4", sat: 30, cm: cm(-100)},                       // izvan razdoblja
 	)
-	o, err := ocitanjaZaUlaganje(context.Background(), baza, idBatine, pocetak, pocetak.Add(24*time.Hour))
+	o, otisci, err := ocitanjaZaUlaganje(context.Background(), baza, idBatine, pocetak, pocetak.Add(24*time.Hour))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(o) != 2 {
-		t.Fatalf("očitanja %d, želim 2", len(o))
+	if len(o) != 2 || len(otisci) != 2 || otisci[idOcitanja("a1")] == "" || otisci[idOcitanja("a1")] == otisci[idOcitanja("a2")] {
+		t.Fatalf("očitanja %d, otisci %v; želim dva različita", len(o), otisci)
 	}
 	if o[0].LevelCm == nil || *o[0].LevelCm != -120 || o[0].TempC != nil || o[0].FlowM3s != nil {
 		t.Errorf("prvo očitanje %+v", o[0])
@@ -192,7 +193,7 @@ func TestOcitanjaZaUlaganjePreskaceUlozenoIRazdoblje(t *testing.T) {
 		t.Errorf("id ili vrijeme prvog očitanja: %s, %s", o[0].ID, o[0].MeasuredAt)
 	}
 	baza.Close()
-	if _, err := ocitanjaZaUlaganje(context.Background(), baza, idBatine, pocetak, pocetak); err == nil {
+	if _, _, err := ocitanjaZaUlaganje(context.Background(), baza, idBatine, pocetak, pocetak); err == nil {
 		t.Error("zatvorena baza nije javila grešku")
 	}
 }
@@ -620,20 +621,59 @@ func TestProvjeriUArhiviGreske(t *testing.T) {
 	}
 }
 
+// Oznaka ide samo očitanju koje postoji i kojem je otisak isti kao pri
+// čitanju; očitanje bez otiska ili s drugim ostaje bez oznake.
 func TestOznaciUlozeno(t *testing.T) {
-	baza := probnaBaza(t)
-	defer baza.Close()
-	n, err := oznaciUlozeno(context.Background(), baza, []string{"r3", "nema"}, "2026-09-20")
+	baza := operativa(t)
+	upisiOcitanja(t, baza, idBatine, probno{id: "r1", sat: 1, cm: cm(-120)}, probno{id: "r2", sat: 2, cm: cm(-118)},
+		probno{id: "r3", sat: 3, cm: cm(-116)})
+	_, otisci, err := ocitanjaZaUlaganje(context.Background(), baza, idBatine, pocetak, pocetak.Add(24*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	otisci[idOcitanja("r2")] = otisci[idOcitanja("r1")]
+	delete(otisci, idOcitanja("r3"))
+	ids := []string{idOcitanja("r1"), idOcitanja("r2"), idOcitanja("r3"), "nema"}
+	n, err := oznaciUlozeno(context.Background(), baza, ids, otisci, "2026-09-20")
 	if err != nil || n != 1 {
 		t.Fatalf("označeno %d, %v; želim 1", n, err)
 	}
-	var izd string
-	if err := baza.QueryRow(`SELECT izdanje FROM readings WHERE id='r3'`).Scan(&izd); err != nil || izd != "2026-09-20" {
-		t.Errorf("izdanje %q, %v", izd, err)
+	if izd := []string{izdanjeOcitanja(t, baza, "r1"), izdanjeOcitanja(t, baza, "r2"), izdanjeOcitanja(t, baza, "r3")}; !slices.Equal(izd, []string{"2026-09-20", "", ""}) {
+		t.Errorf("izdanja %v", izd)
 	}
 	baza.Close()
-	if _, err := oznaciUlozeno(context.Background(), baza, []string{"r3"}, "x"); err == nil {
+	if _, err := oznaciUlozeno(context.Background(), baza, ids, otisci, "x"); err == nil {
 		t.Error("zatvorena baza nije javila grešku")
+	}
+}
+
+// Očitanje koje se promijeni između čitanja i označavanja (razmjena ili
+// korisnik) ostaje bez oznake izdanja: u arhivi je stara vrijednost, pa ga
+// iduće ulaganje uzima ponovno, a pospremanje ga dotad ne briše. Ostala
+// očitanja dobiju oznaku.
+func TestPromijenjenoPrijeOznakeOstajeBezNje(t *testing.T) {
+	baza := operativa(t)
+	upisiOcitanja(t, baza, idBatine, probno{id: "m1", sat: 1, cm: cm(-120)}, probno{id: "m2", sat: 2, cm: cm(-118)},
+		probno{id: "m3", sat: 3, cm: cm(-116)})
+	z := Zahtjev{Baza: baza, Koren: stablo(t), ArhivaPut: filepath.Join(t.TempDir(), "arhiva.db"),
+		Cvor: "cvor-probni", Letva: "batina", Od: pocetak, Do: pocetak.Add(24 * time.Hour), Izdanje: "2026-09-20"}
+	p, err := Pripremi(context.Background(), z)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := baza.Exec(`UPDATE readings SET level_cm = -112 WHERE id = ?`, idOcitanja("m2")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := baza.Exec(`UPDATE readings SET observer = 'Marko Marić' WHERE id = ?`, idOcitanja("m3")); err != nil {
+		t.Fatal(err)
+	}
+	iz, err := p.Ulozi(context.Background(), z, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if izd := []string{izdanjeOcitanja(t, baza, "m1"), izdanjeOcitanja(t, baza, "m2"), izdanjeOcitanja(t, baza, "m3")}; iz.Oznaceno != 1 ||
+		!slices.Equal(izd, []string{"2026-09-20", "", ""}) {
+		t.Errorf("označeno %d, izdanja %v", iz.Oznaceno, izd)
 	}
 }
 

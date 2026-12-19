@@ -23,6 +23,11 @@ var stupciArhive = []string{"station_id", "measured_at", "level_cm", "temp_c", "
 // otisakArhive spoji stupce arhive retka u jednu vrijednost za usporedbu.
 var otisakArhive = "json_array(" + strings.Join(stupciArhive, ", ") + ")"
 
+// OtisakArhive je SQL izraz koji spoji stupce arhive retka očitanja u jednu
+// vrijednost, da ulaganje označi samo očitanje koje se od čitanja nije
+// promijenilo.
+func OtisakArhive() string { return otisakArhive }
+
 // StupciArhive vraća stupce očitanja koji idu u arhivu, da ulaganje može
 // provjeriti da ne čita nijedan drugi.
 func StupciArhive() []string {

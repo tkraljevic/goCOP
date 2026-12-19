@@ -129,8 +129,8 @@ func upsertStation(ctx context.Context, tx *sql.Tx, st models.Station) error {
 // primijeniOcitanje stavlja primljeno očitanje na površinu, ako je u
 // razdoblju koje ovaj čvor drži. Oznaka izdanja kaže da je očitanje uloženo
 // u arhivu ovog računala, pa se tuđa ne preuzima: novo očitanje stiže bez
-// nje, a izmijenjeno zadrži svoju dok su letva, vrijeme, vodostaj,
-// kvaliteta, vrsta bilješke i napomena isti, jer arhiva tada drži isto.
+// nje, a izmijenjeno zadrži svoju dok mu se ne promijeni ništa od onoga što
+// ide u arhivu (pazeciNaArhivu, stupciArhive).
 func primijeniOcitanje(ctx context.Context, tx *sql.Tx, v ledger.Version) error {
 	if !KeepReadingVersion(v.Payload) {
 		return nil // izvan razdoblja koje ovaj čvor drži

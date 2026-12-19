@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -218,6 +219,20 @@ func TestStupciArhiveKopija(t *testing.T) {
 	s[0] = "promijenjeno"
 	if stupciArhive[0] == "promijenjeno" {
 		t.Error("izmjena kopije promijenila je popis")
+	}
+}
+
+// Otisak kojim ulaganje provjerava je li se očitanje promijenilo spaja sve
+// stupce arhive, pa ga mijenja promjena bilo kojeg od njih.
+func TestOtisakArhiveSpajaSveStupce(t *testing.T) {
+	o := OtisakArhive()
+	if !strings.HasPrefix(o, "json_array(") {
+		t.Fatalf("otisak %q", o)
+	}
+	for _, s := range stupciArhive {
+		if !strings.Contains(o, s) {
+			t.Errorf("otisak nema stupac %s", s)
+		}
 	}
 }
 
