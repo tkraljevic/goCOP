@@ -228,7 +228,7 @@ func TestUlaganjeRazdvajaDojavuOdRucnog(t *testing.T) {
 	d.UlLetva, d.UlOd, d.UlDo = "batina", "2026-09-01", "2026-09-11"
 	d.Ulaganje = &ulaganje.Pregled{
 		Postaja: models.Station{Name: "Batina", Code: "batina"},
-		Ukupno:  87, Mjereno: 78, Rucno: 9, Sumnjivo: 2, BezVrijednosti: 1, SBiljeskom: 5,
+		Ukupno:  87, Mjereno: 78, Rucno: 9, Sumnjivo: 2, NepouzdanoRucno: 3, BezVrijednosti: 1, SBiljeskom: 5,
 		Izvor: "cop", IzvorRucnog: "cop-rucno", Vrsta: "satni", VrstaRucnog: "satni",
 	}
 	html := iscrtaj(t, "uvoz_niza.html", d)
@@ -242,6 +242,11 @@ func TestUlaganjeRazdvajaDojavuOdRucnog(t *testing.T) {
 	// mjerenje.
 	if !strings.Contains(html, "ne ulaže se") {
 		t.Error("ne piše da se sumnjivo ne ulaže")
+	}
+	// ručno koje svježa arhiva ne bi uložila broji se odvojeno od sumnjivog
+	// (nalaz pregleda #1113)
+	if !strings.Contains(html, "Ručno bez pouzdane vrijednosti") || !strings.Contains(html, "3 — ne ulaže se i ostaje u programu: procjena") {
+		t.Error("ne piše koliko se ručnih ne ulaže i zašto")
 	}
 }
 

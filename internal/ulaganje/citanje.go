@@ -16,15 +16,11 @@ import (
 
 // razvrstaj dijeli očitanja po tome smiju li i kako u arhivu. Sumnjivo se ne
 // ulaže: arhiva nema mjesto za sumnju po vrijednosti, pa bi ondje izgledalo
-// kao mjerenje.
-func razvrstaj(o []models.Reading) (iz razvrstano, sumnjivo, bezVrijednosti int) {
+// kao mjerenje. Ne ulaže se ni ručno očitanje koje svježa arhiva ne bi
+// uložila (nepouzdanoRucno).
+func razvrstaj(o []models.Reading) (iz razvrstano, nisu nisuUlozena) {
 	for _, r := range o {
-		if !r.HasLevel() && !r.HasTemp() && !r.HasFlow() {
-			bezVrijednosti++
-			continue
-		}
-		if r.Quality == models.QualityUncertain {
-			sumnjivo++
+		if nisu.preskoci(r) {
 			continue
 		}
 		rucno := r.Quality != models.QualityReconstructed && r.Source == models.ReadingSourceManual
@@ -67,7 +63,44 @@ func razvrstaj(o []models.Reading) (iz razvrstano, sumnjivo, bezVrijednosti int)
 		}
 		iz.ulozeniID = append(iz.ulozeniID, r.ID.String())
 	}
-	return iz, sumnjivo, bezVrijednosti
+	return iz, nisu
+}
+
+// nisuUlozena broji očitanja koja razvrstaj ne ulaže, po razlogu.
+type nisuUlozena struct {
+	sumnjivo, nepouzdanoRucno, bezVrijednosti int
+}
+
+// preskoci javlja da se očitanje ne ulaže i izbroji ga pod razlogom.
+func (n *nisuUlozena) preskoci(r models.Reading) bool {
+	switch {
+	case !r.HasLevel() && !r.HasTemp() && !r.HasFlow():
+		n.bezVrijednosti++
+	case r.Quality == models.QualityUncertain:
+		n.sumnjivo++
+	case nepouzdanoRucno(r):
+		n.nepouzdanoRucno++
+	default:
+		return false
+	}
+	return true
+}
+
+// nepouzdanoRucno javlja da je očitanje ručno s vodostajem koji svježa
+// arhiva ne bi uložila (arhiva.UlaziURucni): procjena, nepouzdano, voda
+// izvan letve ili broj koji ne može biti vodostaj. Preračunato ručno ide u
+// niz preračuna, pa se ovdje ne broji.
+func nepouzdanoRucno(r models.Reading) bool {
+	return r.Source == models.ReadingSourceManual && r.Quality != models.QualityReconstructed && r.LevelCm != nil &&
+		!arhiva.UlaziURucni(r.Quality, r.VrstaBiljeske, float64(*r.LevelCm))
+}
+
+// izvanArhive javlja da očitanje ima vrijednost, a ne ide u arhivu
+// (sumnjivo ili nepouzdanoRucno): pospremanje ga ne traži u arhivi i ne
+// briše ga iz baze.
+func izvanArhive(r models.Reading) bool {
+	ima := r.HasLevel() || r.HasTemp() || r.HasFlow()
+	return ima && (r.Quality == models.QualityUncertain || nepouzdanoRucno(r))
 }
 
 // zatecenaVrsta javlja pod kojom vrstom taj izvor već stoji u arhivi. Prazno
