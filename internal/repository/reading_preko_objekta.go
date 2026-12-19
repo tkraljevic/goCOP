@@ -210,19 +210,18 @@ func vodostajNaLetvi(objekt *models.Reading, id uuid.UUID, letva string, cm *int
 // prepiše napomenom s objekta. Tako se izgubi i napomena koju je na takvu
 // letvu izravno upisao program stariji od 29. 11. 2026., što je prihvaćeno:
 // novi program letvu objekta izravno ne mijenja. Oznaku izdanja letva gubi
-// kad joj se promijeni vrijeme, vodostaj, vrsta bilješke, kvaliteta ili
-// napomena, jer arhiva tada drži staro. Inače je zadrži, jer se letva
-// upisuje pri svakoj izmjeni očitanja objekta (prepisi).
+// kad joj se promijeni nešto što ide u arhivu (pazeciNaArhivu). Inače je
+// zadrži, jer se letva upisuje pri svakoj izmjeni očitanja objekta
+// (prepisi).
 func (r *ReadingRepository) upisiNaLetvu(ctx context.Context, tx *sql.Tx, o *models.Reading) error {
-	if _, err := tx.ExecContext(ctx, `INSERT INTO readings (`+readingColumns+`)
+	if err := pazeciNaArhivu(ctx, tx, o.ID.String(), func() error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO readings (`+readingColumns+`)
 		VALUES (`+readingMjesta+`)
 		ON CONFLICT(id) DO UPDATE SET measured_at = excluded.measured_at, level_cm = excluded.level_cm,
 			source = excluded.source, observer = excluded.observer, note = excluded.note,
-			vrsta_biljeske = excluded.vrsta_biljeske, quality = excluded.quality, updated_at = excluded.updated_at,
-			izdanje = CASE WHEN readings.measured_at = excluded.measured_at AND readings.level_cm IS excluded.level_cm
-				AND readings.vrsta_biljeske IS excluded.vrsta_biljeske AND readings.quality IS excluded.quality
-				AND readings.note IS excluded.note
-				THEN readings.izdanje ELSE '' END`, readingArgs(o)...); err != nil {
+			vrsta_biljeske = excluded.vrsta_biljeske, quality = excluded.quality, updated_at = excluded.updated_at`, readingArgs(o)...)
+		return err
+	}); err != nil {
 		return err
 	}
 	_, err := r.zabiljeziUTx(ctx, tx, o.ID.String())

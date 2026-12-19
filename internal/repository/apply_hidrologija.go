@@ -143,7 +143,8 @@ func primijeniOcitanje(ctx context.Context, tx *sql.Tx, v ledger.Version) error 
 		return err
 	}
 	rd.Izdanje = ""
-	_, err := tx.ExecContext(ctx, `
+	err := pazeciNaArhivu(ctx, tx, rd.ID.String(), func() error {
+		_, err := tx.ExecContext(ctx, `
 		INSERT INTO readings (`+readingColumns+`)
 		VALUES (`+readingMjesta+`)
 		ON CONFLICT(id) DO UPDATE SET
@@ -158,12 +159,10 @@ func primijeniOcitanje(ctx context.Context, tx *sql.Tx, v ledger.Version) error 
 			structure_state = excluded.structure_state, gate = excluded.gate, gate_pct = excluded.gate_pct, ag_hours_1 = excluded.ag_hours_1,
 			ag_hours_2 = excluded.ag_hours_2, ag_hours_3 = excluded.ag_hours_3, note = excluded.note,
 			vrsta_biljeske = excluded.vrsta_biljeske,
-			izdanje = CASE WHEN readings.station_id = excluded.station_id AND readings.measured_at = excluded.measured_at
-				AND readings.level_cm IS excluded.level_cm AND readings.quality IS excluded.quality
-				AND readings.vrsta_biljeske IS excluded.vrsta_biljeske AND readings.note IS excluded.note
-				THEN readings.izdanje ELSE '' END,
 			preko_objekta = excluded.preko_objekta, updated_at = excluded.updated_at
 	`, readingArgs(&rd)...)
+		return err
+	})
 	if err != nil {
 		return err
 	}

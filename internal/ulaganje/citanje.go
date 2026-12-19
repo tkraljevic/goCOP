@@ -236,13 +236,18 @@ func PostajaPoSifri(ctx context.Context, baza *sql.DB, sifra string) (models.Sta
 	return st, err
 }
 
+// stupciUlaganja su stupci koje ulaganje čita iz očitanja. Što od njih ide
+// u arhivu, mora biti u repository.StupciArhive: izmjena tih stupaca briše
+// oznaku izdanja, pa se očitanje ulaže ponovno.
+const stupciUlaganja = "id, measured_at, level_cm, temp_c, flow_m3s, temp_note, flow_method, flow_note, quality, source, observer, note, vrsta_biljeske, izdanje"
+
 // ocitanjaZaUlaganje vraća ona koja još nisu uložena. Već uloženo se preskače:
 // drugo ulaganje istoga ne bi ništa pokvarilo, ali bi ga drugi put označilo
 // novim izdanjem i sakrilo kad je zapravo ušlo.
 func ocitanjaZaUlaganje(ctx context.Context, baza *sql.DB, stationID string,
 	od, do time.Time) ([]models.Reading, error) {
 	rows, err := baza.QueryContext(ctx, `
-		SELECT id, measured_at, level_cm, temp_c, flow_m3s, temp_note, flow_method, flow_note, quality, source, observer, note, vrsta_biljeske, izdanje
+		SELECT `+stupciUlaganja+`
 		FROM readings WHERE station_id = ? AND measured_at BETWEEN ? AND ?
 		ORDER BY measured_at`, stationID, od.UTC(), do.UTC())
 	if err != nil {
