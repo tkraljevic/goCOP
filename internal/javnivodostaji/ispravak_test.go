@@ -649,18 +649,71 @@ func TestIspravakOdKrajaIspadaNajviseDesetDana(t *testing.T) {
 	}
 }
 
-// Uz dvije rupe vrijedi početak zadnje dokazane, a kad nijedna nije
-// dokazana, početak prve nepoznate.
+// Uz dvije rupe i ijedan dokazani ispad vrijedi početak zadnje rupe, bila
+// ona dokazana ili ne, a kad nijedna nije dokazana, početak prve nepoznate.
 func TestStanjeIzmedjuPocetakRupe(t *testing.T) {
 	vremena := []time.Time{uSat(0, 0), uSat(0, 10), uSat(0, 11), uSat(1, 0), uSat(1, 1)}
 	dokaz := []models.Preuzimanje{{Kad: uSat(0, 7), Zadnje: uSat(0, 0)}, {Kad: uSat(0, 20), Zadnje: uSat(0, 11)}}
 	if r, od := stanjeIzmedju(vremena, time.Time{}, uSat(1, 1), dokaz); r != models.RupaIspad || !od.Equal(uSat(0, 11)) {
 		t.Errorf("dvije dokazane: %v od %v, želim ispad od 11 h", r, od)
 	}
+	if r, od := stanjeIzmedju(vremena, time.Time{}, uSat(1, 1), dokaz[:1]); r != models.RupaIspad || !od.Equal(uSat(0, 11)) {
+		t.Errorf("dokazana samo prva: %v od %v, želim ispad od 11 h", r, od)
+	}
 	if r, od := stanjeIzmedju(vremena, time.Time{}, uSat(1, 1), nil); r != models.RupaNepoznata || !od.Equal(uSat(0, 0)) {
 		t.Errorf("bez dokaza: %v od %v, želim nepoznato od 0 h", r, od)
 	}
 	if r, _ := stanjeIzmedju(vremena, uSat(1, 0), uSat(1, 1), nil); r != models.RupaUredjajRadio {
 		t.Errorf("bez rupe: %v", r)
+	}
+}
+
+// dvijeRupe su upisana očitanja letve kojoj je ispravak −30 potvrdilo ručno
+// (izmišljeni brojevi): uređaj šuti od 0 h do 8 h i od 10 h do 18 h, u
+// međuvremenu javlja 337 upisano po starom ispravku (307), a ručno idućeg
+// jutra čita 335.
+func dvijeRupe() []models.UpisanoOcitanje {
+	upisana := []models.UpisanoOcitanje{rucno(-2, 270), preuzeto(-2, 0, 300, 300), rucno(-1, 270), preuzeto(-1, 0, 270, 300)}
+	for h := 1; h <= 24; h++ {
+		upisana = append(upisana, preuzeto(-1, h, 270, 300))
+	}
+	for _, h := range []int{32, 33, 34, 42, 43, 44, 45, 46, 47, 48} {
+		upisana = append(upisana, preuzeto(-1, h, 307, 337))
+	}
+	return append(upisana, rucno(1, 335), preuzeto(1, 1, 337, 337))
+}
+
+// Dvije rupe dulje od šest sati između dva ručna, a računala imaju dokaz
+// za različite rupe: za obje i samo za prvu, ili samo za prvu i samo za
+// drugu. Svako računa od iste rupe, pa od drugog kruga nijedno ne
+// prepravlja očitanja, kojim god redom rade.
+func TestDvijeRupeRazlicitDokaz(t *testing.T) {
+	prva := models.Preuzimanje{Kad: uSat(0, 7), Zadnje: uSat(0, 0)}
+	druga := models.Preuzimanje{Kad: uSat(0, 17), Zadnje: uSat(0, 10)}
+	uskladi := func(upisana []models.UpisanoOcitanje, preuzimanja []models.Preuzimanje) []models.IspravljenoOcitanje {
+		return sloziPlanIspravka(upisana, nil, probnoPodrijetlo, time.Time{}, bezUmjerenja, preuzimanja).
+			zaUpisana(upisana, probnoPodrijetlo, bezUmjerenja)
+	}
+	for _, s := range []struct {
+		ime  string
+		a, b []models.Preuzimanje
+	}{
+		{"obje i prva", []models.Preuzimanje{prva, druga}, []models.Preuzimanje{prva}},
+		{"prva i druga", []models.Preuzimanje{prva}, []models.Preuzimanje{druga}},
+	} {
+		for _, red := range [][2][]models.Preuzimanje{{s.a, s.b}, {s.b, s.a}} {
+			upisana := dvijeRupe()
+			prvi := uskladi(upisana, red[0])
+			if len(prvi) == 0 {
+				t.Fatalf("%s: prvo računalo ništa ne ispravlja", s.ime)
+			}
+			upisana = primijeni(upisana, prvi)
+			upisana = primijeni(upisana, uskladi(upisana, red[1]))
+			for i, preuzimanja := range red {
+				if p := uskladi(upisana, preuzimanja); len(p) != 0 {
+					t.Errorf("%s: računalo %d u drugom krugu prepravlja %d očitanja", s.ime, i+1, len(p))
+				}
+			}
+		}
 	}
 }

@@ -325,26 +325,30 @@ func vremenaUredjaja(redci []Redak, preuzeta []models.UpisanoOcitanje) []time.Ti
 // (vremena) koje završavaju poslije trenutka od, a najkasnije u do: ispad
 // kad je ijedna dokazani ispad, nepoznato kad za ijednu ne zna, a inače da
 // je uređaj radio (i kad rupe nema). Uz to vraća početak rupe: uz ispad
-// početak zadnjeg dokazanog, a uz nepoznato početak prve nepoznate.
+// početak zadnje duge rupe, i kad baš za nju ovo računalo nema dokaza, a uz
+// nepoznato početak prve nepoznate. Računala s dokazom za različite rupe
+// tako računaju od iste rupe i jedno drugome ne vraćaju zapis.
 func stanjeIzmedju(vremena []time.Time, od, do time.Time, preuzimanja []models.Preuzimanje) (models.Rupa, time.Time) {
 	stanje, pocetak := models.RupaUredjajRadio, time.Time{}
-	var ispad *time.Time
+	var zadnja time.Time
+	ispad := false
 	for i := 1; i < len(vremena); i++ {
 		a, b := vremena[i-1], vremena[i]
 		if !dugaRupa(a, b, od, do) {
 			continue
 		}
+		zadnja = a
 		switch models.StanjeRupe(a, b, preuzimanja) {
 		case models.RupaIspad:
-			ispad = &vremena[i-1]
+			ispad = true
 		case models.RupaNepoznata:
 			if stanje != models.RupaNepoznata {
 				stanje, pocetak = models.RupaNepoznata, a
 			}
 		}
 	}
-	if ispad != nil {
-		return models.RupaIspad, *ispad
+	if ispad {
+		return models.RupaIspad, zadnja
 	}
 	return stanje, pocetak
 }
