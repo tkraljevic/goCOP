@@ -29,14 +29,33 @@ type ZaPospremanje struct {
 	Oznake    string // izdanja pod kojima su uložena
 }
 
+// NeZaboravljajRucnoDana je koliko dana ručno očitanje ostaje u bazi i kad
+// je uloženo. Svježa arhiva svake noći iznova upisuje ručna očitanja iz
+// zadnjih dvanaest dana, i to iz baze, pa bi ručno očitanje koje je
+// pospremanje već obrisalo nestalo i iz arhive. Odluke (19. 12. 2026.).
+const NeZaboravljajRucnoDana = 13
+
+// sat je trenutak po kojem se računa starost ručnog očitanja; testovi ga
+// pomiču.
+var sat = time.Now
+
+// zaZaboravljanje je uvjet upita za uložena očitanja koja se smiju
+// zaboraviti, uz izvor RUČNO i granicu starosti ručnog kao argumente.
+const zaZaboravljanje = `r.izdanje IS NOT NULL AND r.izdanje <> '' AND NOT (r.source = ? AND r.measured_at >= ?)`
+
+// mladoRucno su argumenti uvjeta zaZaboravljanje.
+func mladoRucno() []any {
+	return []any{models.ReadingSourceManual, sat().UTC().AddDate(0, 0, -NeZaboravljajRucnoDana)}
+}
+
 // Pospremivo popisuje što čeka zaboravljanje, po letvi.
 func Pospremivo(ctx context.Context, baza *sql.DB) ([]ZaPospremanje, error) {
 	rows, err := baza.QueryContext(ctx, `
 		SELECT s.id, s.code, s.name, count(*), min(r.measured_at), max(r.measured_at),
 		       group_concat(DISTINCT r.izdanje)
 		FROM readings r JOIN stations s ON s.id = r.station_id
-		WHERE r.izdanje IS NOT NULL AND r.izdanje <> ''
-		GROUP BY s.id ORDER BY s.name`)
+		WHERE `+zaZaboravljanje+`
+		GROUP BY s.id ORDER BY s.name`, mladoRucno()...)
 	if err != nil {
 		return nil, err
 	}
@@ -85,6 +104,7 @@ type IshodPospremanja struct {
 // Zaboravi briše uložena očitanja jedne letve i njihove verzije — ali tek
 // nakon što je svaka vrijednost ponovno nađena u arhivi. Ako i jedna nedostaje,
 // ne briše se ništa: bolje da baza ostane velika nego da mjerenje nestane.
+// Ručno očitanje mlađe od NeZaboravljajRucnoDana ostaje.
 func Zaboravi(ctx context.Context, baza *sql.DB, arhivaPut, stationID string,
 	zapisi io.Writer) (*IshodPospremanja, error) {
 	if zapisi == nil {
@@ -96,8 +116,8 @@ func Zaboravi(ctx context.Context, baza *sql.DB, arhivaPut, stationID string,
 	rows, err := baza.QueryContext(ctx, `
 		SELECT r.id, r.measured_at, r.level_cm, r.temp_c, r.flow_m3s, r.quality, r.source, s.code
 		FROM readings r JOIN stations s ON s.id = r.station_id
-		WHERE r.station_id = ? AND r.izdanje IS NOT NULL AND r.izdanje <> ''
-		ORDER BY r.measured_at`, stationID)
+		WHERE r.station_id = ? AND `+zaZaboravljanje+`
+		ORDER BY r.measured_at`, append([]any{stationID}, mladoRucno()...)...)
 	if err != nil {
 		return nil, err
 	}

@@ -342,7 +342,7 @@ func (u *Ulagac) uloziLetvu(letva, sliv string, kraj, sada time.Time, iz *Ishod,
 	if err != nil || sliv == "" {
 		return err
 	}
-	if err := u.upisiLetvu(sliv, letva, nizovi, ocitanja, od, kraj, iz, ostaci); err != nil {
+	if err := u.upisiLetvu(sliv, letva, nizovi, ocitanja, od, kraj, sada, iz, ostaci); err != nil {
 		return err
 	}
 	if err := u.zabiljeziLetvu(iz, letva, z, ocitanja, kraj, sada, starije); err != nil {
@@ -353,9 +353,9 @@ func (u *Ulagac) uloziLetvu(letva, sliv string, kraj, sada time.Time, iz *Ishod,
 }
 
 // upisiLetvu upiše nizove letve u stablo, pa prepiše i njezine ispravljene
-// nizove. Niz koji arhiva već drži, a u stablu nema datoteku, preskoči
-// (bezZatecenih).
-func (u *Ulagac) upisiLetvu(sliv, letva string, nizovi map[niz][]arhiva.Redak, ocitanja []ocitanje, od, kraj time.Time, iz *Ishod, ostaci *error) error {
+// nizove i ručna očitanja (uloziRucna). Niz koji arhiva već drži, a u
+// stablu nema datoteku, preskoči (bezZatecenih).
+func (u *Ulagac) upisiLetvu(sliv, letva string, nizovi map[niz][]arhiva.Redak, ocitanja []ocitanje, od, kraj, sada time.Time, iz *Ishod, ostaci *error) error {
 	nizovi, err := u.bezZatecenih(sliv, nizovi, iz)
 	if err != nil {
 		return err
@@ -363,7 +363,10 @@ func (u *Ulagac) upisiLetvu(sliv, letva string, nizovi map[niz][]arhiva.Redak, o
 	if err := u.dopuni(sliv, nizovi, ostaci); err != nil {
 		return err
 	}
-	return u.prepisiIspravljene(sliv, letva, ocitanja, od, kraj, iz, ostaci)
+	if err := u.prepisiIspravljene(sliv, letva, ocitanja, od, kraj, iz, ostaci); err != nil {
+		return err
+	}
+	return u.uloziRucna(sliv, letva, kraj, sada, iz, ostaci)
 }
 
 // zapamtiNovu doda letvu ili točku na popis novih mapa, kad je mapa nova.
@@ -591,7 +594,7 @@ func (u *Ulagac) prepisiIspravljene(sliv, letva string, ocitanja []ocitanje, od,
 	}
 	sort.Strings(izvori)
 	for _, izvor := range izvori {
-		ide, err := u.prepisujeSe(sliv, letva, izvor, po[izvor], iz)
+		ide, err := u.prepisujeSe(sliv, niz{letva, arhiva.Ispravljeni(izvor), "vodostaj"}, po[izvor], iz)
 		if err != nil {
 			return fmt.Errorf("%s: %w", letva, err)
 		}
@@ -607,16 +610,16 @@ func (u *Ulagac) prepisiIspravljene(sliv, letva string, ocitanja []ocitanje, od,
 	return nil
 }
 
-// prepisujeSe javlja smije li se ispravljeni niz izvora prepisati. Arhiva
-// se pita samo kad izvor ima ispravaka (redci): bez njih prepis samo miče
-// ukinute ispravke iz datoteke koja već postoji, a bez datoteke ne upiše
-// ništa. Tako računalo kojem se arhiva ne da otvoriti ne preskoči letvu, a
-// dnevnik ne javlja zatečen ispravljeni niz koji se nije ni ulagao.
-func (u *Ulagac) prepisujeSe(sliv, letva, izvor string, redci []arhiva.Redak, iz *Ishod) (bool, error) {
+// prepisujeSe javlja smije li se niz (ispravljeni ili ručni) prepisati.
+// Arhiva se pita samo kad niz ima što upisati (redci): bez toga prepis samo
+// miče ukinute vrijednosti iz datoteke koja već postoji, a bez datoteke ne
+// upiše ništa. Tako računalo kojem se arhiva ne da otvoriti ne preskoči
+// letvu, a dnevnik ne javlja zatečen niz koji se nije ni ulagao.
+func (u *Ulagac) prepisujeSe(sliv string, n niz, redci []arhiva.Redak, iz *Ishod) (bool, error) {
 	if len(redci) == 0 {
 		return true, nil
 	}
-	zatecen, err := u.zatecen(sliv, niz{letva, arhiva.Ispravljeni(izvor), "vodostaj"}, iz)
+	zatecen, err := u.zatecen(sliv, n, iz)
 	return !zatecen, err
 }
 
