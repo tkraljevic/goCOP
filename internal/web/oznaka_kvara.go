@@ -88,9 +88,9 @@ func (h *ReadingsHandler) smijeOznaciti(perms *models.UserPermissions, st *model
 // kad ga nema).
 func (h *ReadingsHandler) oznakaNaStranici(ctx context.Context, data *ReadingHistoryData, st *models.Station, k *plato.Kvar, sada time.Time) {
 	data.SmijeMaknutiKvar = h.pravoNaOznaku(data.Permissions, st)
-	oznake := h.oznakeLetve(ctx, st)
+	oznake, procitane := h.procitaneOznake(ctx, st)
 	data.OznakeKvara = popisOznaka(oznake, sada)
-	data.IzdvojeniSati = h.izdvojeniSati(ctx, st, oznake, sada)
+	data.IzdvojeniSati = h.izdvojeniSati(ctx, st, oznake, procitane, sada)
 	if k != nil && k.Oznaka != nil {
 		o := k.Oznaka
 		data.OznakaKvara = &OznakaKvara{ID: o.ID, Od: satOznake(o.Od), Oznacio: o.Oznacio, Razlog: o.Razlog, Mijenja: o.Mijenja,
@@ -105,16 +105,23 @@ func (h *ReadingsHandler) oznakaNaStranici(ctx context.Context, data *ReadingHis
 // oznakeLetve su ručne oznake kvara letve, najnovija prva; prazno bez baze
 // ili kad se ne daju pročitati.
 func (h *ReadingsHandler) oznakeLetve(ctx context.Context, st *models.Station) []models.KvarUredjaja {
+	oznake, _ := h.procitaneOznake(ctx, st)
+	return oznake
+}
+
+// procitaneOznake su ručne oznake kvara letve i jesu li pročitane: bez
+// spremišta oznaka ili kad čitanje padne nisu.
+func (h *ReadingsHandler) procitaneOznake(ctx context.Context, st *models.Station) ([]models.KvarUredjaja, bool) {
 	repo := h.repoOznaka()
 	if repo == nil {
-		return nil
+		return nil, false
 	}
 	oznake, err := repo.ZaLetvu(ctx, st.Code)
 	if err != nil {
 		log.Printf("oznake kvara letve %s: %v", st.Code, err)
-		return nil
+		return nil, false
 	}
-	return oznake
+	return oznake, true
 }
 
 // krajZadnje je najkasniji kraj zatvorenih oznaka; nula kad ih nema.

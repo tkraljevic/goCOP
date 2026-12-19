@@ -298,7 +298,7 @@ func TestCitajKvarovePrograma(t *testing.T) {
 		t.Errorf("bez popisa: %v %v", kv, err)
 	}
 	for _, redak := range []string{
-		"aljmas;letva-dhmz;vodostaj;2025-03-01 02:00;\n",
+		"aljmas;letva-dhmz;vodostaj\n",
 		"aljmas;letva-dhmz;vodostaj;jučer;;;;;susjed\n",
 		"aljmas;letva-dhmz;vodostaj;2025-03-01 02:00;sutra;;;;susjed\n",
 		"aljmas;\"letva-dhmz;vodostaj\n",
@@ -311,6 +311,14 @@ func TestCitajKvarovePrograma(t *testing.T) {
 	pisiPopisPrograma(t, koren, "")
 	if kv, err := CitajKvarovePrograma(koren); err != nil || len(kv) != 0 {
 		t.Errorf("prazan popis: %v %v", kv, err)
+	}
+	// Ručno uređen popis čita se kao u gradnji: prazni retci, osam stupaca,
+	// sekunde i sam datum (do do kraja dana).
+	pisiPopisPrograma(t, koren, glavaPrograma+"\n;;\n\ufeffaljmas ; letva-dhmz ;vodostaj;2025-03-01 02:00:30;2025-03-01;;;rukom\n")
+	kv, err := CitajKvarovePrograma(koren)
+	if err != nil || len(kv) != 1 || kv[0].Letva != "aljmas" || kv[0].Izvor != "letva-dhmz" || kv[0].Razlog != "" ||
+		!kv[0].Od.Equal(time.Date(2025, 3, 1, 2, 0, 30, 0, Zagreb)) || !kv[0].Do.Equal(time.Date(2025, 3, 1, 23, 59, 59, 0, Zagreb)) {
+		t.Errorf("ručno uređen popis: %+v %v", kv, err)
 	}
 	bezPrava(t, filepath.Join(koren, datotekaKvarovaPrograma), 0o000)
 	if _, err := CitajKvarovePrograma(koren); err == nil {
@@ -334,5 +342,83 @@ func TestSatniNizoviLetve(t *testing.T) {
 	}
 	if _, err := SatniNizoviLetve(filepath.Join(koren, "nema"), "aljmas"); err == nil {
 		t.Error("stablo kojeg nema prošlo je bez greške")
+	}
+}
+
+// Pogada drži zapis kao gradnja: isti izvor, od i do uključeni, bez početka
+// ili kraja nema granice, a raspon suzuje na vrijednosti u njemu.
+func TestPogada(t *testing.T) {
+	sat := func(h int) time.Time { return time.Date(2025, 3, 1, h, 0, 0, 0, time.UTC) }
+	do := sat(12)
+	dolje, gore := 300.0, 400.0
+	k := KvarPrograma{Izvor: "letva-hv", Od: sat(10), Do: &do, Najmanje: &dolje, Najvise: &gore}
+	for _, s := range []struct {
+		izvor string
+		kad   time.Time
+		v     float64
+		drzi  bool
+	}{
+		{"letva-hv", sat(10), 300, true}, {"letva-hv", sat(12), 400, true}, {"letva-hv", sat(9), 350, false},
+		{"letva-hv", sat(13), 350, false}, {"letva-hv", sat(11), 299, false}, {"letva-hv", sat(11), 401, false},
+		{"hv-uzivo", sat(11), 350, false},
+	} {
+		if g := k.Pogada(s.izvor, s.kad, s.v); g != s.drzi {
+			t.Errorf("%s u %v s %v: %v, želim %v", s.izvor, s.kad, s.v, g, s.drzi)
+		}
+	}
+	if !(KvarPrograma{Izvor: "letva-hv"}).Pogada("letva-hv", sat(1), 1e6) {
+		t.Error("redak bez granica ne drži zapis")
+	}
+}
+
+// Ručni popis čita se kao popis programa, bez razloga; bez datoteke je
+// prazan, a pokvaren javlja grešku s imenom datoteke.
+func TestCitajRucneKvarove(t *testing.T) {
+	koren := t.TempDir()
+	if kv, err := CitajRucneKvarove(koren); err != nil || kv != nil {
+		t.Errorf("bez popisa: %v %v", kv, err)
+	}
+	put := filepath.Join(koren, datotekaKvarova)
+	if err := os.WriteFile(put, []byte(glavaPrograma+"aljmas;letva-dhmz;vodostaj;;2025-03-01 02:00;;;ručno;oznaka\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	kv, err := CitajRucneKvarove(koren)
+	if err != nil || len(kv) != 1 || !kv[0].Od.IsZero() || kv[0].Razlog != "" || kv[0].Napomena != "ručno" {
+		t.Errorf("ručni popis %+v %v", kv, err)
+	}
+	if err := os.WriteFile(put, []byte(glavaPrograma+"aljmas\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := CitajRucneKvarove(koren); err == nil || !strings.Contains(err.Error(), datotekaKvarova) {
+		t.Errorf("pokvaren ručni popis: %v", err)
+	}
+}
+
+// Dva retka su ista u popisu kad bi u datoteci stajala jednako: sekunde i
+// znakovi koje napomena ne smije imati ne mijenjaju ništa, a drugi početak,
+// kraj ili raspon mijenjaju.
+func TestIstiUPopisu(t *testing.T) {
+	od, do := time.Date(2026, 11, 20, 6, 0, 0, 0, time.UTC), time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
+	dolje, gore, vise := 349.0, 351.0, 356.0
+	a := KvarPrograma{Letva: "proba", Izvor: "letva-hv", Velicina: "vodostaj", Od: od, Do: &do, Najmanje: &dolje, Najvise: &gore,
+		Napomena: "kvar; provjera", Razlog: RazlogOznaka}
+	b := a
+	b.Od, b.Napomena = od.Add(20*time.Second), "kvar, provjera"
+	if !a.IstiUPopisu(b) {
+		t.Error("isti redak u popisu razlikuje se")
+	}
+	kasnije := od.Add(time.Hour)
+	for ime, izmijeni := range map[string]func(*KvarPrograma){
+		"početak":     func(k *KvarPrograma) { k.Od = kasnije },
+		"kraj":        func(k *KvarPrograma) { k.Do = nil },
+		"raspon":      func(k *KvarPrograma) { k.Najvise = &vise },
+		"bez raspona": func(k *KvarPrograma) { k.Najmanje, k.Najvise = nil, nil },
+		"razlog":      func(k *KvarPrograma) { k.Razlog = RazlogSusjed },
+	} {
+		c := a
+		izmijeni(&c)
+		if a.IstiUPopisu(c) {
+			t.Errorf("%s: drukčiji redak je isti u popisu", ime)
+		}
 	}
 }

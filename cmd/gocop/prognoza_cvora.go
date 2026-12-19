@@ -179,7 +179,7 @@ func pokreniPrognozu(o ovisnostiPrognoze) *sql.DB {
 		return nil
 	}
 	osvjezivac := &prognoza.Osvjezivac{Baza: pb, Ocitanja: ocitanjaRO,
-		Arhiva: arhivaRO, Najdalje: 96, Model: prognoza.ModelLanac, Cvor: nazivCvora, Pragovi: o.pragovi, Kvarovi: o.kvarovi, Granica: o.granica}
+		Arhiva: arhivaRO, ArhivaPut: o.arhivaPut, Najdalje: 96, Model: prognoza.ModelLanac, Cvor: nazivCvora, Pragovi: o.pragovi, Kvarovi: o.kvarovi, Granica: o.granica}
 	// Izdanje putuje razmjenom: ostali čvorovi ga upišu u svoju bazu
 	// prognoza, a namješteni model ide uz njega kad se promijeni.
 	var oborineDB *sql.DB // baza oborina; kiša ide uz izdanje
@@ -203,7 +203,7 @@ func pokreniPrognozu(o ovisnostiPrognoze) *sql.DB {
 	// Pričuvni Excel: veze naših letvi s mađarskim i srpskim iz arhive, uz
 	// predupis zadnjih tuđih prognoza — za dan kad naša prognoza ne radi.
 	server.SetPricuvno(func(ctx context.Context) prognoza.PricuvniPodaci {
-		return prognoza.PricuvniIzracun(ctx, arhivaRO, ocitanjaRO, pb, time.Now(), models.Zagreb)
+		return osvjezivac.PricuvniIzracun(ctx, pb, time.Now(), models.Zagreb)
 	})
 	server.SetKisaSlivova(kisaSlivova(osvjezivac, arhivaRO, pb, peersService))
 	oborineUvoznik, kisUvoznik, ob := pripremiOborine(database, dbPath, node, server, osvjezivac)

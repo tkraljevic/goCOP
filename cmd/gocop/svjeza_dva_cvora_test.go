@@ -316,3 +316,45 @@ func TestSvjezaArhivaGradiDnevnoIzdajeTjedno(t *testing.T) {
 		t.Errorf("točka: gradnji %d, paketa %d, želim 2 i 2 (samo kad je paket na redu)", b.gradnje["k-a-1"], b.izdavanja["k-a-1"])
 	}
 }
+
+// Letva kojoj se promijenio samo popis kvarova programa gradi se iste noći,
+// iako joj ništa nije uloženo: ručna oznaka kvara odvoji njezine sate u
+// niz -kvar već te noći. Brojevi su izmišljeni.
+func TestSvjezaGradiLetvuSPromijenjenimKvarovima(t *testing.T) {
+	sada := time.Date(2026, 11, 25, 0, 45, 0, 0, models.Zagreb)
+	baza, rec, _ := cvorZaTest(t, "kucni-server")
+	if _, err := baza.Exec(`INSERT INTO stations (id, code, name, created_at, updated_at)
+		VALUES ('st-proba', 'proba', 'Letva Proba', datetime('now'), datetime('now'))`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := baza.Exec(`INSERT INTO kvarovi_uredjaja (id, letva, od, razlog, created_at, updated_at)
+		VALUES ('o-1', 'proba', ?, 'stoji', datetime('now'), datetime('now'))`, time.Date(2026, 11, 20, 5, 0, 0, 0, time.UTC)); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	podaci := filepath.Join(dir, "stablo")
+	mapa := filepath.Join(podaci, "dunav", "proba")
+	if err := os.MkdirAll(mapa, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(mapa, "proba_hv-uzivo_vodostaj_satni_2026.csv"),
+		[]byte("vrijeme;vodostaj_cm\n2026-11-20 04:00:00;150\n2026-11-20 08:00:00;151\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	put, paketi := filepath.Join(dir, "vodostaji.db"), filepath.Join(dir, "pakete")
+	ra := &razmjenaArhive{baza: baza, rec: rec, sp: spremisteZaTest(t), arhivaPut: put, paketiDir: paketi,
+		javljeno: map[string]bool{}, potakni: make(chan struct{}, 1)}
+	s := novaSvjezaArhiva(baza, nil, podaci, nil, nil, ra)
+	s.uloge = func() ulogecvora.Uloge { return ulogecvora.Uloge{Preuzima: true} }
+	s.arh = arhivaIzStabla{podaci: podaci, put: put, paketi: paketi, cvor: rec.Cvor()}
+	s.jednomDnevno(sada)
+	arh := bazaZaTest(t, db.SamoZaCitanje(put))
+	var kvar, dobro int
+	if err := arh.QueryRow(`SELECT count(*) FILTER (WHERE n.izvor = 'hv-uzivo-kvar'), count(*) FILTER (WHERE n.izvor = 'hv-uzivo')
+		FROM ocitanja o JOIN nizovi n ON n.id = o.niz WHERE n.letva = 'proba'`).Scan(&kvar, &dobro); err != nil {
+		t.Fatal(err)
+	}
+	if kvar != 1 || dobro != 1 {
+		t.Errorf("iste noći u nizu -kvar je %d, a u nizu izvora %d očitanja; želim po jedno", kvar, dobro)
+	}
+}
