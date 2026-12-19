@@ -2287,15 +2287,15 @@ func (s *Server) SetKvaroviMjerila(k KvaroviMjerila) { s.kvarovi = k }
 // jutro i mjerilo uzdužnog profila.
 // Isto sito čisti i krajnosti iz očitanja na stranici letve i u
 // get_station.
-// SetSitoIzvoza daje izvozu izdanja sito koje čeka da se svojstva letve
-// nauče. Sito stranice (SetSitoPrognoze) dotad vidi samo ručne oznake kvara,
-// pa bi automatski prepoznat kvar ušao u izmjereno.
-func (s *Server) SetSitoIzvoza(k SitoIzvoza) { s.sitoIzvoza = k }
-
 func (s *Server) SetSitoPrognoze(k SitoOcitanja) {
 	s.sito = k
 	s.readingService.SetSitoKrajnosti(sitoKrajnosti(s.trenutnoSito))
 }
+
+// SetSitoIzvoza daje izvozu izdanja sito koje čeka da se svojstva letve
+// nauče. Sito stranice (SetSitoPrognoze) dotad vidi samo ručne oznake kvara,
+// pa bi automatski prepoznat kvar ušao u izmjereno.
+func (s *Server) SetSitoIzvoza(k SitoIzvoza) { s.sitoIzvoza = k }
 
 // trenutnoSito je sito koje poslužitelj sada ima; krajnosti ga pitaju pri
 // svakom čitanju.

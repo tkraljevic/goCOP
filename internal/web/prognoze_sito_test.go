@@ -398,3 +398,25 @@ func TestSitoSePamtiDoNovogOcitanja(t *testing.T) {
 		t.Errorf("mjerenja %d, želim tri (9, 10 i 11 h)", len(rs))
 	}
 }
+
+// Poslužitelj sito izvoza predaje ruti izvoza izdanja: bez toga bi izvoz
+// ostao bez sita koje čeka učenje letve, a svi drugi testovi bi prolazili.
+func TestRutaIzvozaDobivaSitoIzvoza(t *testing.T) {
+	_, baza := cvorIBazaZaWeb(t, "ured-test")
+	rec := ledger.New(baza, "ured-test")
+	korisnici := repository.NewUserRepository(baza, rec)
+	auth := service.NewAuthService(korisnici, repository.NewSessionRepository(baza))
+	s, err := NewServer("", auth, service.NewUserService(korisnici, auth, service.NewSSEBroker()), nil, nil, nil, nil, nil, nil, nil,
+		nil, nil, nil, nil, SupportContact{}, nil, nil, nil, rec, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := novaRijekaSKvarom(t)
+	if s.prognozeH.sitoIzvoza() != nil {
+		t.Fatal("ruta izvoza ima sito prije nego što ga je poslužitelj dobio")
+	}
+	s.SetSitoIzvoza(r.sito)
+	if s.prognozeH.sitoIzvoza() != r.sito {
+		t.Error("ruta izvoza nije dobila sito izvoza")
+	}
+}

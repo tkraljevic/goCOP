@@ -103,6 +103,22 @@ func sitoIzvoza(dbPath string, pragovi *skok.Pragovi, kvarovi *plato.Procjenitel
 	return prognoza.NovoSito(ocitanja, pragovi, kvarovi).SGranicom(kvarovi.GornjaGranica)
 }
 
+// sitaPosluzitelja su sita koja poslužitelj predaje stranici i izvozu.
+type sitaPosluzitelja interface {
+	SetSitoPrognoze(web.SitoOcitanja)
+	SetSitoIzvoza(web.SitoIzvoza)
+}
+
+// spojiSita daje stranici Prognoze i izvozu izdanja njihova sita. Uz to
+// prepoznavač kvarova susjede, kao i samu letvu, za sate koje baza čvora
+// više nema čita iz arhive: bez toga izvoz izdanja starijeg od roka brisanja
+// ne bi vidio kvar koji potvrđuje samo susjed.
+func spojiSita(s sitaPosluzitelja, ocitanja *repository.ReadingRepository, dbPath string, pragovi *skok.Pragovi, kvarovi *plato.Procjenitelj) {
+	kvarovi.PostaviStaraOcitanja(ocitanja.JavnaIzArhive)
+	s.SetSitoPrognoze(sitoPrognoze(dbPath, pragovi, kvarovi))
+	s.SetSitoIzvoza(sitoIzvoza(dbPath, pragovi, kvarovi))
+}
+
 // sitoArhive je sito po kojem svježa arhiva izdvaja sate kvara iz arhive:
 // ista pravila i isti prepoznavač kvara kao lanac. Ulaganje ide noću, pa
 // smije pričekati da se svojstva letve nauče. nil bez prepoznavača kvara.

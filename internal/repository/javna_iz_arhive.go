@@ -136,6 +136,12 @@ func (r *ReadingRepository) dopuniIzArhive(ctx context.Context, stationIDs []str
 	return out, nil
 }
 
+// JavnaIzArhive su javna očitanja letve od od do do koja su iz ove baze
+// obrisana, a čita ih arhiva; bez dopune iz arhive nijedno.
+func (r *ReadingRepository) JavnaIzArhive(ctx context.Context, stationID string, od, do time.Time) ([]models.Reading, error) {
+	return r.dopuniIzArhive(ctx, []string{stationID}, od, do, nil)
+}
+
 // noviIdentiteti pamti koja su očitanja već na popisu, da se isto očitanje
 // iz baze i iz arhive ne pokaže dvaput.
 type noviIdentiteti struct {
