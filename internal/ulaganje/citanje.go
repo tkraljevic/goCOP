@@ -222,7 +222,9 @@ type UNizu struct {
 // bi se obrisao iz operative.
 //
 // Zato se gleda sirova tablica ocitanja kroz identitet niza — letva, izvor,
-// veličina, vrsta — i traži se baš ta vrijednost.
+// veličina, vrsta — i traži se baš ta vrijednost. Vrijednost koju popis
+// kvarova pogađa gradnja odvoji u niz kvara istog izvora (arhiva.Kvarni):
+// ondje je u arhivi, samo ne ulazi u spoj, pa se traži i u njemu.
 func ProvjeriUArhivi(put, letva string, nizovi []UNizu) (int, error) {
 	a, err := sql.Open("sqlite", gocopdb.SamoZaCitanje(put))
 	if err != nil {
@@ -232,35 +234,73 @@ func ProvjeriUArhivi(put, letva string, nizovi []UNizu) (int, error) {
 
 	nedostaje := 0
 	for _, n := range nizovi {
-		if len(n.Redci) == 0 {
-			continue
-		}
-		var id int64
-		err := a.QueryRow(`SELECT id FROM nizovi WHERE letva=? AND izvor=? AND velicina=? AND vrsta=?`,
-			letva, n.Izvor, n.Velicina, n.Vrsta).Scan(&id)
-		if err == sql.ErrNoRows {
-			// Niza uopće nema: nijedna njegova vrijednost nije u arhivi.
-			nedostaje += len(n.Redci)
-			continue
-		}
+		k, err := nedostajeUNizu(a, letva, n)
+		nedostaje += k
 		if err != nil {
 			return nedostaje, err
 		}
-		for _, r := range n.Redci {
-			var k int
-			// Vrijednosti su cjelobrojni centimetri pisani kao realan broj;
-			// usporedba ide preko razlike, ne preko jednakosti.
-			if err := a.QueryRow(`SELECT count(*) FROM ocitanja
-				WHERE niz=? AND vrijeme=? AND abs(vrijednost - ?) < 0.001`,
-				id, r.Vrijeme.Unix(), r.Vrijednost).Scan(&k); err != nil {
-				return nedostaje, err
-			}
-			if k == 0 {
-				nedostaje++
-			}
+	}
+	return nedostaje, nil
+}
+
+// nedostajeUNizu broji vrijednosti niza n kojih nema ni u njegovom nizu ni u
+// njegovom nizu kvara.
+func nedostajeUNizu(a *sql.DB, letva string, n UNizu) (int, error) {
+	if len(n.Redci) == 0 {
+		return 0, nil
+	}
+	idovi, err := idoviNiza(a, letva, n)
+	if err != nil {
+		return 0, err
+	}
+	nedostaje := 0
+	for _, r := range n.Redci {
+		ima, err := uNizovima(a, idovi, r)
+		if err != nil {
+			return nedostaje, err
+		}
+		if !ima {
+			nedostaje++
 		}
 	}
 	return nedostaje, nil
+}
+
+// idoviNiza su oznake niza n i njegova niza kvara koji postoje u arhivi.
+// Bez ijednog nijedna vrijednost niza nije u arhivi.
+func idoviNiza(a *sql.DB, letva string, n UNizu) ([]int64, error) {
+	var idovi []int64
+	for _, izvor := range []string{n.Izvor, arhiva.Kvarni(n.Izvor)} {
+		var id int64
+		err := a.QueryRow(`SELECT id FROM nizovi WHERE letva=? AND izvor=? AND velicina=? AND vrsta=?`,
+			letva, izvor, n.Velicina, n.Vrsta).Scan(&id)
+		if err == sql.ErrNoRows {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		idovi = append(idovi, id)
+	}
+	return idovi, nil
+}
+
+// uNizovima javlja stoji li vrijednost r na svom trenutku u jednom od nizova.
+func uNizovima(a *sql.DB, idovi []int64, r arhiva.Redak) (bool, error) {
+	for _, id := range idovi {
+		var k int
+		// Vrijednosti su cjelobrojni centimetri pisani kao realan broj;
+		// usporedba ide preko razlike, ne preko jednakosti.
+		if err := a.QueryRow(`SELECT count(*) FROM ocitanja
+			WHERE niz=? AND vrijeme=? AND abs(vrijednost - ?) < 0.001`,
+			id, r.Vrijeme.Unix(), r.Vrijednost).Scan(&k); err != nil {
+			return false, err
+		}
+		if k > 0 {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func oznaciUlozeno(ctx context.Context, baza *sql.DB, ids []string, oznaka string) (int, error) {
