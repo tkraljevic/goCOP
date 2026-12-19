@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -94,6 +95,10 @@ func TestPopisProgramaMaknutVracaRetke(t *testing.T) {
 	if _, err := Izgradi(koren, baza, "aljmas", nil); err != nil {
 		t.Fatal(err)
 	}
+	db := otvoriArhivu(t, baza)
+	if v := vrijednostiNiza(t, db, "letva-dhmz-kvar"); !slices.Equal(v, []float64{91, 91}) {
+		t.Fatalf("prije micanja u kvar je odvojeno %v, a treba [91 91]", v)
+	}
 	pisiPopisPrograma(t, koren, glavaPrograma)
 	iz, err := Izgradi(koren, baza, "aljmas", nil)
 	if err != nil {
@@ -102,7 +107,6 @@ func TestPopisProgramaMaknutVracaRetke(t *testing.T) {
 	if len(iz.Sirotani) != 0 {
 		t.Errorf("nakon micanja retka ostao sirotan: %+v", iz.Sirotani)
 	}
-	db := otvoriArhivu(t, baza)
 	if v := vrijednostiNiza(t, db, "letva-dhmz"); len(v) != 12 {
 		t.Errorf("telemetrija ima %d zapisa, a treba svih 12", len(v))
 	}
@@ -115,16 +119,23 @@ func TestPopisProgramaMaknutVracaRetke(t *testing.T) {
 	}
 }
 
-// Pokvaren popis programa zaustavi gradnju i provjeru sirotana kao i ručni,
-// a greška kaže koja je datoteka kriva.
+// Pokvaren popis zaustavi gradnju i provjeru sirotana, a greška kaže koja je
+// datoteka kriva. Nije greška stabla, pa se gradnja ponavlja idući krug.
 func TestPokvarenPopisPrograma(t *testing.T) {
 	koren, baza := stabloSKvarom(t, "")
 	pisiPopisPrograma(t, koren, glavaPrograma+"aljmas;letva-dhmz;vodostaj;;;;;;oznaka\n")
-	if _, err := Izgradi(koren, baza, "aljmas", nil); err == nil || !strings.Contains(err.Error(), datotekaKvarovaPrograma) {
+	if _, err := Izgradi(koren, baza, "aljmas", nil); err == nil || !strings.Contains(err.Error(), datotekaKvarovaPrograma) || jeGreskaStabla(err) {
 		t.Errorf("pokvaren popis programa: %v", err)
 	}
-	if _, err := Sirotani(nil, koren); err == nil || !strings.Contains(err.Error(), datotekaKvarovaPrograma) {
+	if _, err := Sirotani(otvoriArhivu(t, baza), koren); err == nil || !strings.Contains(err.Error(), datotekaKvarovaPrograma) {
 		t.Errorf("provjera sirotana s pokvarenim popisom programa: %v", err)
+	}
+	pisiPopisPrograma(t, koren, glavaPrograma)
+	if err := os.WriteFile(filepath.Join(koren, datotekaKvarova), []byte(glavaKvarova+"aljmas;letva-dhmz;vodostaj;;\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Izgradi(koren, baza, "aljmas", nil); err == nil || !strings.HasPrefix(err.Error(), datotekaKvarova+": ") || jeGreskaStabla(err) {
+		t.Errorf("pokvaren ručni popis: %v", err)
 	}
 }
 
@@ -135,9 +146,7 @@ func TestCitanjePopisaPrograma(t *testing.T) {
 	if err != nil || len(kv["aljmas"]) != 1 {
 		t.Errorf("samo popis programa: %v, %v", kv, err)
 	}
-	if err := os.Chmod(filepath.Join(koren, datotekaKvarovaPrograma), 0o000); err != nil {
-		t.Fatal(err)
-	}
+	bezPrava(t, filepath.Join(koren, datotekaKvarovaPrograma), 0o000)
 	if _, err := citajKvarove(koren); err == nil {
 		t.Error("popis programa koji se ne da otvoriti nije javio grešku")
 	}
@@ -172,11 +181,11 @@ func TestPisanjePopisaPrograma(t *testing.T) {
 	PoredajKvarovePrograma(kvarovi)
 	for i := range kvarovi {
 		if !natrag[i].Od.Equal(kvarovi[i].Od) || (natrag[i].Do == nil) != (kvarovi[i].Do == nil) ||
-			natrag[i].Napomena != kvarovi[i].Napomena || natrag[i].Razlog != kvarovi[i].Razlog {
+			natrag[i].Napomena != kvarovi[i].KaoUPopisu().Napomena || natrag[i].Razlog != kvarovi[i].Razlog {
 			t.Errorf("redak %d: napisano %+v, pročitano %+v", i, kvarovi[i], natrag[i])
 		}
 	}
-	if !natrag[0].Do.Equal(do) {
+	if !natrag[0].Do.Equal(do) || natrag[0].Napomena != "potvrdila susjedna letva, zapis" || natrag[0].Susjed() != "" {
 		t.Errorf("kraj kvara %v, želim %v", natrag[0].Do, do)
 	}
 	if _, err := Izgradi(koren, baza, "aljmas", nil); err != nil {
@@ -184,6 +193,22 @@ func TestPisanjePopisaPrograma(t *testing.T) {
 	}
 	if v := vrijednostiNiza(t, otvoriArhivu(t, baza), "letva-dhmz-kvar"); !slices.Equal(v, []float64{91, 91}) {
 		t.Errorf("gradnja je po napisanom popisu odvojila %v, a treba [91 91]", v)
+	}
+}
+
+// Šifru susjeda ima samo redak s razlogom susjed i napomenom programa.
+func TestSusjedKvaraPrograma(t *testing.T) {
+	for _, k := range []struct {
+		k    KvarPrograma
+		want string
+	}{
+		{KvarPrograma{Napomena: NapomenaSusjeda + "gornji-brod", Razlog: RazlogSusjed}, "gornji-brod"},
+		{KvarPrograma{Napomena: NapomenaSusjeda + "gornji-brod", Razlog: RazlogOznaka}, ""},
+		{KvarPrograma{Napomena: "ručno", Razlog: RazlogSusjed}, ""},
+	} {
+		if got := k.k.Susjed(); got != k.want {
+			t.Errorf("susjed %+v: %q, želim %q", k.k, got, k.want)
+		}
 	}
 }
 
@@ -225,8 +250,44 @@ func TestPisanjePopisaProgramaOdbija(t *testing.T) {
 	if err := PisiKvarovePrograma(koren, nil); err == nil {
 		t.Error("zamjena popisa koja ne uspije prošla je bez greške")
 	}
-	if _, err := os.Stat(filepath.Join(koren, datotekaKvarovaPrograma+".nova")); !os.IsNotExist(err) {
-		t.Errorf("privremeni popis ostao je na disku: %v", err)
+	if ostalo, _ := filepath.Glob(filepath.Join(koren, "."+datotekaKvarovaPrograma+"-*")); len(ostalo) != 0 {
+		t.Errorf("privremeni popis ostao je na disku: %v", ostalo)
+	}
+}
+
+// Popis koji gradnja ne bi primila ne upisuje se, a stari ostaje. Novi
+// popis zadrži prava zatečenog, a napomena ne smije pokvariti stupce.
+func TestPisanjePopisaProvjeraIPrava(t *testing.T) {
+	koren := t.TempDir()
+	put := filepath.Join(koren, datotekaKvarovaPrograma)
+	staro := glavaPrograma + "aljmas;letva-dhmz;vodostaj;2025-03-01 02:00;;;;;oznaka\n"
+	pisiPopisPrograma(t, koren, staro)
+	if err := os.Chmod(put, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	od := time.Date(2025, 3, 1, 5, 0, 0, 0, time.UTC)
+	prije := od.Add(-time.Hour)
+	krivi := KvarPrograma{Letva: "aljmas", Izvor: "letva-dhmz", Velicina: "vodostaj", Od: od, Do: &prije, Razlog: RazlogSusjed}
+	if err := PisiKvarovePrograma(koren, []KvarPrograma{krivi}); err == nil || !strings.Contains(err.Error(), "ostaje stari") {
+		t.Errorf("popis s krajem prije početka: %v", err)
+	}
+	if b, err := os.ReadFile(put); err != nil || string(b) != staro {
+		t.Errorf("stari popis nije ostao: %q %v", b, err)
+	}
+	if k := krivi.KaoUPopisu(); k.Do == nil || !k.Do.Equal(k.Od) {
+		t.Errorf("kraj prije početka kao u popisu: %+v", k)
+	}
+	napomena := KvarPrograma{Letva: "aljmas", Izvor: "letva-dhmz", Velicina: "vodostaj", Od: od,
+		Napomena: "uređaj \"zaglavio\"; javio Ivo\r\nnovi red", Razlog: RazlogOznaka}
+	if err := PisiKvarovePrograma(koren, []KvarPrograma{napomena}); err != nil {
+		t.Fatal(err)
+	}
+	natrag, err := CitajKvarovePrograma(koren)
+	if err != nil || len(natrag) != 1 || natrag[0].Napomena != "uređaj 'zaglavio', javio Ivo novi red" {
+		t.Errorf("napomena %+v %v", natrag, err)
+	}
+	if fi, err := os.Stat(put); err != nil || (runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600) {
+		t.Errorf("prava novog popisa: %v %v", fi.Mode(), err)
 	}
 }
 
@@ -251,9 +312,7 @@ func TestCitajKvarovePrograma(t *testing.T) {
 	if kv, err := CitajKvarovePrograma(koren); err != nil || len(kv) != 0 {
 		t.Errorf("prazan popis: %v %v", kv, err)
 	}
-	if err := os.Chmod(filepath.Join(koren, datotekaKvarovaPrograma), 0o000); err != nil {
-		t.Fatal(err)
-	}
+	bezPrava(t, filepath.Join(koren, datotekaKvarovaPrograma), 0o000)
 	if _, err := CitajKvarovePrograma(koren); err == nil {
 		t.Error("popis koji se ne da otvoriti prošao je")
 	}

@@ -145,7 +145,7 @@ func (u *Ulagac) potvrdjeniLetve(letva string, sada time.Time) ([]arhiva.KvarPro
 	for _, k := range kvarovi {
 		for _, n := range nizoviUKvaru(ocitanja, k) {
 			out = append(out, arhiva.KvarPrograma{Letva: letva, Izvor: n.izvor, Velicina: n.velicina, Od: k.Od, Do: &k.Do,
-				Napomena: "potvrdila susjedna letva " + k.Susjed, Razlog: arhiva.RazlogSusjed}.KaoUPopisu())
+				Napomena: arhiva.NapomenaSusjeda + k.Susjed, Razlog: arhiva.RazlogSusjed}.KaoUPopisu())
 		}
 	}
 	return out, nil

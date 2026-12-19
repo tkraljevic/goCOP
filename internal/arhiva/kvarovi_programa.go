@@ -25,6 +25,10 @@ const (
 	RazlogSusjed = "susjed" // kvar koji je potvrdila susjedna letva
 )
 
+// NapomenaSusjeda je početak napomene retka s razlogom RazlogSusjed; iza
+// nje stoji šifra susjedne letve.
+const NapomenaSusjeda = "potvrdila susjedna letva "
+
 // KvarPrograma je redak popisa kvarova koji piše program.
 type KvarPrograma struct {
 	Letva, Izvor, Velicina string
@@ -91,6 +95,15 @@ func kvarPrograma(r []string) (KvarPrograma, error) {
 	return k, nil
 }
 
+// Susjed je šifra susjedne letve koja je kvar potvrdila; prazna kad razlog
+// nije susjed.
+func (k KvarPrograma) Susjed() string {
+	if s, ima := strings.CutPrefix(k.Napomena, NapomenaSusjeda); ima && k.Razlog == RazlogSusjed {
+		return strings.TrimSpace(s)
+	}
+	return ""
+}
+
 // redak je kvar kako stoji u datoteci.
 func (k KvarPrograma) redak() []string {
 	zona := zonaIzvora(k.Izvor)
@@ -98,13 +111,24 @@ func (k KvarPrograma) redak() []string {
 	if k.Do != nil {
 		do = k.Do.In(zona).Format(oblikVremena)
 	}
-	return []string{k.Letva, k.Izvor, k.Velicina, k.Od.In(zona).Format(oblikVremena), do, "", "", k.Napomena, k.Razlog}
+	return []string{k.Letva, k.Izvor, k.Velicina, k.Od.In(zona).Format(oblikVremena), do, "", "", cistaNapomena(k.Napomena), k.Razlog}
 }
+
+// cistaNapomena je napomena bez znakova koji u ručnom popisu smetaju
+// čitanju: točka-zarez dijeli stupce, navodnik otvara navod, a novi red
+// prelama redak. Razlog oznake piše operater, pa ih smije imati.
+var cistaNapomena = strings.NewReplacer(";", ",", `"`, "'", "\r\n", " ", "\n", " ", "\r", " ").Replace
 
 // KaoUPopisu je redak kakav se pročita iz datoteke: na minutu, a sat koji se
 // pri prelasku na zimsko vrijeme ponavlja onako kako ga gradnja čita.
+// Kraj koji bi tako pao prije početka postaje početak, jer gradnja popis s
+// takvim retkom ne prima.
 func (k KvarPrograma) KaoUPopisu() KvarPrograma {
 	p, _ := kvarPrograma(k.redak()) // redak koji je napisao redak uvijek se pročita
+	if p.Do != nil && p.Do.Before(p.Od) {
+		od := p.Od
+		p.Do = &od
+	}
 	return p
 }
 
@@ -117,24 +141,25 @@ func PoredajKvarovePrograma(kvarovi []KvarPrograma) {
 	})
 }
 
-// PisiKvarovePrograma piše popis kvarova programa iznova, poredan, preko
-// privremene datoteke, pa gradnja nikad ne pročita pola popisa.
+// PisiKvarovePrograma piše popis kvarova programa iznova, poredan. Prije
+// upisa popis pročita isti čitač kao gradnja (procitajKvarove): loš popis
+// zaustavio bi gradnju svih letvi, pa se ne upisuje, a stari ostaje. Upis
+// ide preko privremene datoteke u istoj mapi, s pravima zatečenog popisa,
+// pa gradnja nikad ne pročita pola popisa.
 func PisiKvarovePrograma(koren string, kvarovi []KvarPrograma) error {
 	sadrzaj, err := sadrzajPopisa(kvarovi)
 	if err != nil {
 		return err
 	}
+	if _, err := procitajKvarove(bytes.NewReader(sadrzaj)); err != nil {
+		return fmt.Errorf("%s nije prošao provjeru, ostaje stari: %w", datotekaKvarovaPrograma, err)
+	}
 	put := filepath.Join(koren, datotekaKvarovaPrograma)
-	privremeno := put + ".nova"
-	if err := os.WriteFile(privremeno, sadrzaj, 0o644); err != nil {
-		return err
+	prava := os.FileMode(0o644)
+	if fi, err := os.Stat(put); err == nil {
+		prava = fi.Mode().Perm()
 	}
-	if err := os.Rename(privremeno, put); err != nil {
-		_ = os.Remove(privremeno) // privremena datoteka ionako ne vrijedi
-		return err
-	}
-	trajno.SpustiMapu(koren)
-	return nil
+	return trajno.Zapisi(put, sadrzaj, prava)
 }
 
 // sadrzajPopisa je popis programa kako ide u datoteku, poredan. Redak bez
