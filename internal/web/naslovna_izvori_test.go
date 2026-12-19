@@ -57,6 +57,16 @@ func TestIzvoriNaslovne(t *testing.T) {
 	if p := s.vodostajPrijeDan(ctx, g); p != nil {
 		t.Errorf("prestaro očitanje za promjenu u 24 h: %v", *p)
 	}
+	// nepouzdano očitanje dan ranije ne daje promjenu u 24 h
+	nepouzdano := 900
+	if err := readingRepo.Create(ctx, &models.Reading{ID: uuid.New(), StationID: st.ID.String(), MeasuredAt: sad.Add(-24*time.Hour - 30*time.Minute),
+		LevelCm: &nepouzdano, Source: models.ReadingSourceManual, VrstaBiljeske: models.BiljeskaNepouzdano}); err != nil {
+		t.Fatal(err)
+	}
+	g.Latest.MeasuredAt = sad
+	if p := s.vodostajPrijeDan(ctx, g); p != nil {
+		t.Errorf("promjena prema nepouzdanom očitanju: %v", *p)
+	}
 	if s.vodostajPrijeDan(ctx, models.GaugeSummary{}) != nil {
 		t.Error("letva bez očitanja ima vodostaj dan ranije")
 	}

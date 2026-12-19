@@ -632,10 +632,8 @@ func (s *ReadingService) Overview(ctx context.Context) ([]models.GaugeSummary, e
 		g.Sub = strings.TrimSpace(strings.Trim(st.Watercourse+" · "+st.Stationing, " ·"))
 		g.Voda = strings.TrimSpace(st.Watercourse)
 		fill(&g, latest, counts)
-		if g.Latest != nil && g.Latest.LevelCm != nil {
-			g.Phase = st.CalculateDefensePhase(*g.Latest.LevelCm)
-		} else {
-			g.Phase = models.PhaseUnknown
+		if err := s.postaviStadij(ctx, &g, &st); err != nil {
+			return nil, err
 		}
 		out = append(out, g)
 	}
@@ -659,9 +657,12 @@ func (s *ReadingService) Overview(ctx context.Context) ([]models.GaugeSummary, e
 			g.Sub += " · BP " + fmt.Sprint(st.AreaID)
 		}
 		fill(&g, latest, counts)
-		g.Phase = models.PhaseUnknown
-		if gs, ok := stationByID[st.StationID]; ok && g.Latest != nil && g.Latest.LevelCm != nil {
-			g.Phase = gs.CalculateDefensePhase(*g.Latest.LevelCm)
+		var pragovi *models.Station
+		if gs, ok := stationByID[st.StationID]; ok {
+			pragovi = &gs
+		}
+		if err := s.postaviStadij(ctx, &g, pragovi); err != nil {
+			return nil, err
 		}
 		out = append(out, g)
 	}
@@ -691,6 +692,72 @@ func fill(g *models.GaugeSummary, latest map[string][]models.Reading, counts map
 			g.Previous = &p
 		}
 	}
+}
+
+// postaviStadij postavlja sažetku stadij iz zadnjeg očitanja čiji vodostaj
+// diže stadij (vodostajZaStadij), po pragovima letve; bez pragova ili
+// vodostaja stadij je nepoznat.
+func (s *ReadingService) postaviStadij(ctx context.Context, g *models.GaugeSummary, pragovi *models.Station) error {
+	vodostaj, err := s.vodostajZaStadij(ctx, g)
+	g.Phase = models.PhaseUnknown
+	if pragovi != nil && vodostaj != nil && vodostaj.LevelCm != nil {
+		g.Phase = pragovi.CalculateDefensePhase(*vodostaj.LevelCm)
+	}
+	return err
+}
+
+// vodostajZaStadij je očitanje iz kojeg je stadij letve. Kad najnovije
+// očitanje ima vodostaj izvan stadija (procjena, nepouzdano), ono ide u
+// IzvanStadija, a stadij je iz zadnjeg očitanja koje ga diže
+// (models.Reading.VodostajZaStadij). Letvi tada zadnje i prethodno postanu
+// zadnja dva takva očitanja, pa i vodostaj i trend idu iz njih. Objekt zadrži najnovije očitanje, jer nosi stanje objekta.
+func (s *ReadingService) vodostajZaStadij(ctx context.Context, g *models.GaugeSummary) (*models.Reading, error) {
+	if !trebaZadnjaZaStadij(g.Latest, g.Previous) {
+		return g.Latest, nil
+	}
+	zadnja, err := s.repo.ZadnjaZaStadij(ctx, *g.Latest)
+	if err != nil {
+		return nil, err
+	}
+	prvo, drugo := prvaDva(zadnja)
+	if g.Latest.VodostajIzvanStadija() {
+		g.IzvanStadija = g.Latest
+	}
+	if g.StructureID == "" {
+		g.Latest, g.Previous = prvo, drugo
+	}
+	return prvo, nil
+}
+
+// ZadnjeZaStadij je najnovije očitanje letve ili objekta očitanja rd čiji
+// vodostaj diže stadij; nil kad ga nema.
+func (s *ReadingService) ZadnjeZaStadij(ctx context.Context, rd models.Reading) (*models.Reading, error) {
+	zadnja, err := s.repo.ZadnjaZaStadij(ctx, rd)
+	prvo, _ := prvaDva(zadnja)
+	return prvo, err
+}
+
+// trebaZadnjaZaStadij: najnovije očitanje ima vodostaj izvan stadija, ili ga
+// ima prethodno uz najnovije koje diže stadij, pa bi trend išao prema njemu.
+func trebaZadnjaZaStadij(zadnje, prethodno *models.Reading) bool {
+	if zadnje == nil {
+		return false
+	}
+	if zadnje.VodostajIzvanStadija() {
+		return true
+	}
+	return zadnje.VodostajZaStadij() && prethodno != nil && prethodno.VodostajIzvanStadija()
+}
+
+// prvaDva su prva dva očitanja popisa; nil kad ih nema
+func prvaDva(rs []models.Reading) (prvo, drugo *models.Reading) {
+	if len(rs) > 0 {
+		prvo = &rs[0]
+	}
+	if len(rs) > 1 {
+		drugo = &rs[1]
+	}
+	return prvo, drugo
 }
 
 // PhaseFor računa fazu obrane za očitanje: postaja iz svojih pragova, objekt

@@ -389,6 +389,11 @@ type GaugeSummary struct {
 	Previous       *Reading
 	Phase          DefensePhase
 	Count          int
+	// IzvanStadija je najnovije očitanje kad mu vodostaj ne diže stadij
+	// (Reading.VodostajIzvanStadija). Letvi su tada Latest i Previous zadnja
+	// dva očitanja koja ga dižu. Objekt zadrži najnovije očitanje u
+	// Latest, jer nosi stanje objekta, a stadij mu je iz zadnjeg pouzdanog.
+	IzvanStadija *Reading
 
 	// Za terenski pogled
 	DoneToday bool     // danas ju je očitao čovjek (Danas nije nil)

@@ -430,15 +430,15 @@ func datumHR(d string) string {
 	return d
 }
 
-// zadnjiVodostaj je najnovije očitanje letve s vodostajem (kao historijat
-// letve); nil kad ga nema
+// zadnjiVodostaj je najnovije očitanje letve s vodostajem koji ide u račun
+// (kao vrh stranice letve); nil kad ga nema
 func (iz IzvoriOcitanja) zadnjiVodostaj(ctx context.Context, st models.Station) (*models.Reading, error) {
 	ocitanja, err := iz.Ocitanja.List(ctx, repository.ReadingFilter{StationID: st.ID.String(), Limit: 20})
 	if err != nil {
 		return nil, err
 	}
 	for i := range ocitanja {
-		if ocitanja[i].LevelCm != nil {
+		if ocitanja[i].VodostajZaStadij() {
 			return &ocitanja[i], nil
 		}
 	}
