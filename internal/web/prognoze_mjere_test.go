@@ -464,7 +464,7 @@ func provjeriIzmjereno(t *testing.T, izmjereno map[string]map[string]string, vel
 // petog sata nakon izdanja. Sedmi sat je noćna arhiva izdvojila u niz
 // kvarova vodostaja, a šesti u niz kvarova protoka (popis kvarova
 // programa). Očitanje u drugom satu je označeno kao sumnjivo, a ispravno u
-// 20 minuta poslije ne stoji umjesto njega. Uređaj je javljao uvjerljivih
+// 20 minuta poslije ne stoji umjesto njega; ono u osmom je rekonstruirano. Uređaj je javljao uvjerljivih
 // 118 cm, pa nijedan sat ne izbacuje pravilo skoka. U izdanja.csv je u tim
 // satima izmjereno prazno; kvar samo protoka ostavlja vodostaj, a kvar
 // vodostaja odnosi i protok.
@@ -478,8 +478,11 @@ func TestIzvozIzdanjaBezSatiUKvaru(t *testing.T) {
 		if !kad.Before(sat(3)) && !kad.After(sat(5)) {
 			cm = 118
 		}
-		if kad.Equal(sat(2)) {
+		switch {
+		case kad.Equal(sat(2)):
 			kvaliteta = models.QualityUncertain
+		case kad.Equal(sat(8)):
+			kvaliteta = models.QualityReconstructed
 		}
 		upisiSat(r, kad, cm, 50, kvaliteta)
 	}
@@ -500,10 +503,10 @@ func TestIzvozIzdanjaBezSatiUKvaru(t *testing.T) {
 	r.h.SetArhiva(func() *repository.ArhivaRepository { return arh })
 
 	izmjereno := izvozSrednje(t, r, izdano)
-	provjeriIzmjereno(t, izmjereno, "vodostaj", "", "2", "3", "4", "5", "7")
-	provjeriIzmjereno(t, izmjereno, "vodostaj", "120", "1", "6", "8")
-	provjeriIzmjereno(t, izmjereno, "protok", "", "2", "3", "4", "5", "6", "7")
-	provjeriIzmjereno(t, izmjereno, "protok", "50", "1", "8")
+	provjeriIzmjereno(t, izmjereno, "vodostaj", "", "2", "3", "4", "5", "7", "8")
+	provjeriIzmjereno(t, izmjereno, "vodostaj", "120", "1", "6")
+	provjeriIzmjereno(t, izmjereno, "protok", "", "2", "3", "4", "5", "6", "7", "8")
+	provjeriIzmjereno(t, izmjereno, "protok", "50", "1")
 }
 
 // Srednjoj mjerni uređaj od deset sati prije izdanja do petog sata poslije
@@ -518,6 +521,48 @@ func TestIzvozIzdanjaBezKvaraKojiSusjedNePotvrdjuje(t *testing.T) {
 	izmjereno := izvozSrednje(t, r, izdano)
 	provjeriIzmjereno(t, izmjereno, "vodostaj", "", "1", "2", "3", "4", "5")
 	provjeriIzmjereno(t, izmjereno, "vodostaj", "120", "6", "7", "8")
+}
+
+// Izdanje je od prije sto dana, pa su javna očitanja Srednje oko njega već
+// obrisana iz baze i stoje samo u arhivi (120 cm). U bazi je ostalo jedno, u
+// četvrtom satu: lažni skok na 900 cm, kojeg arhiva nema. Sito ga prepoznaje
+// samo uz očitanja iz arhive oko njega, pa i izmjereno u tom satu mora biti
+// prazno.
+func TestIzvozIzdanjaSOcitanjimaIzArhive(t *testing.T) {
+	r := novaRijekaSKvarom(t)
+	ctx := context.Background()
+	izdano := time.Now().UTC().Truncate(time.Hour).Add(-100 * 24 * time.Hour)
+	sat := func(h int) time.Time { return izdano.Add(time.Duration(h) * time.Hour) }
+	srednja := r.postaje["srednja"].ID.String()
+	cm, q := 900, 50.0
+	if err := r.ocitanja.Create(ctx, &models.Reading{StationID: srednja, MeasuredAt: sat(4), LevelCm: &cm, FlowM3s: &q,
+		Source: models.ReadingSourceImport, Origin: "hv-javno"}); err != nil {
+		t.Fatal(err)
+	}
+	var vrijednosti []string
+	for h := -48; h <= 10; h++ {
+		if h != 4 {
+			vrijednosti = append(vrijednosti, fmt.Sprintf("(1, %d, 120), (2, %d, 50)", sat(h).Unix(), sat(h).Unix()))
+		}
+	}
+	arh := arhivaBrojki(t, []nizBrojki{
+		{letva: "srednja", izvor: "hv-uzivo", velicina: "vodostaj", vrsta: "satni"},
+		{letva: "srednja", izvor: "hv-uzivo", velicina: "protok", vrsta: "satni"},
+	}, `INSERT INTO ocitanja (niz, vrijeme, vrijednost) VALUES `+strings.Join(vrijednosti, ", "))
+	r.ocitanja.PostaviJavnaIzArhive(func() *repository.ArhivaRepository { return arh }, map[string]string{"hv-javno": "hv-uzivo"})
+	t.Cleanup(func() {
+		// razdoblja zaborava pamte se u paketu; drugi testovi kreću bez njih
+		_, _ = r.baza.Exec(`DELETE FROM zaboravljena_javna`)
+		_ = repository.UcitajZaboravljeno(context.Background(), r.baza)
+	})
+	if err := r.ocitanja.ZapamtiZaboravljeno(ctx, repository.ZaboravljenoRazdoblje{StationID: srednja, Origin: "hv-javno",
+		Od: sat(-72), Do: sat(11)}); err != nil {
+		t.Fatal(err)
+	}
+	izmjereno := izvozSrednje(t, r, izdano)
+	provjeriIzmjereno(t, izmjereno, "vodostaj", "", "4")
+	provjeriIzmjereno(t, izmjereno, "vodostaj", "120", "1", "2", "3", "5", "6", "7", "8")
+	provjeriIzmjereno(t, izmjereno, "protok", "", "4")
 }
 
 // Četvrti sat nakon izdanja nema očitanja u punom satu, nego jedno deset
