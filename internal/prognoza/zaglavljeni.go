@@ -100,19 +100,29 @@ func kvaroviIzdanja(ctx context.Context) []KvarMjerila {
 	return out
 }
 
-// bezZaglavljenih izbaci iz sati letve sate kvara mjerila koje potvrđuje
-// susjedna letva, a svaki kvar zabilježi za napomenu i vrati, i onaj koji
-// ostaje u računu. Kad se kvar ne da provjeriti (baza), sati ostaju kakvi
-// jesu.
+// bezZaglavljenih je kvaroviIIzbaci za lanac: kad se kvar ne da provjeriti
+// (baza), greška se samo zapiše, a sati ostaju kakvi jesu.
 func (o *Osvjezivac) bezZaglavljenih(ctx context.Context, letva string, sati map[int64]sirovoOcitanje) []plato.Kvar {
-	if o.Kvarovi == nil {
+	kvarovi, err := o.kvaroviIIzbaci(ctx, letva, sati)
+	if err != nil {
+		log.Printf("prognoza: kvar mjerila %s se ne da provjeriti: %v", letva, err)
 		return nil
+	}
+	return kvarovi
+}
+
+// kvaroviIIzbaci izbaci iz sati letve sate kvara mjerila koje potvrđuje
+// susjedna letva, a svaki kvar zabilježi za napomenu i vrati, i onaj koji
+// ostaje u računu. Kad se kvar ne da provjeriti, vraća grešku, a sati
+// ostaju kakvi jesu.
+func (o *Osvjezivac) kvaroviIIzbaci(ctx context.Context, letva string, sati map[int64]sirovoOcitanje) ([]plato.Kvar, error) {
+	if o.Kvarovi == nil {
+		return nil, nil
 	}
 	redom, tocke := automatskiSati(sati)
 	kvarovi, err := o.Kvarovi.Kvarovi(ctx, letva, tocke)
 	if err != nil {
-		log.Printf("prognoza: kvar mjerila %s se ne da provjeriti: %v", letva, err)
-		return nil
+		return nil, err
 	}
 	sada := time.Now()
 	for i := range kvarovi {
@@ -123,7 +133,7 @@ func (o *Osvjezivac) bezZaglavljenih(ctx context.Context, letva string, sati map
 			izbaciSate(sati, redom, k)
 		}
 	}
-	return kvarovi
+	return kvarovi, nil
 }
 
 // doZadnjegSata produlji otvorenu ručnu oznaku do zadnjeg automatskog sata
