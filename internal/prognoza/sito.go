@@ -92,6 +92,58 @@ func (s *Sito) Prosij(ctx context.Context, letva string, od, do time.Time) (Pros
 	return p, nil
 }
 
+// ProsijOcitanja je Prosij nad zadanim očitanjima letve, a ne nad živom
+// tablicom: izvoz izdanja treba i očitanja koja su već u arhivi
+// (ReadingRepository.List). Sat očitanja, skokovi i kvarovi idu istim
+// pravilima. Za razliku od Prosij, greška prepoznavanja kvarova se vraća:
+// izvoz tada ne smije uzeti sat u kvaru kao mjerenje.
+func (s *Sito) ProsijOcitanja(ctx context.Context, letva string, rs []models.Reading) (Prosijano, error) {
+	sati := satiOcitanja(rs)
+	p, automatski := gledaniSati(sati)
+	s.o.bezSkokova(ctx, letva, sati)
+	kvarovi, err := s.o.kvaroviIIzbaci(ctx, letva, sati)
+	if err != nil {
+		return Prosijano{}, err
+	}
+	for sat, auto := range automatski {
+		if _, ostao := sati[sat]; auto && !ostao {
+			p.izbaceni[sat] = true
+		}
+	}
+	p.uKvaru = satiUKvaru(automatski, kvarovi)
+	return p, nil
+}
+
+// satiOcitanja su očitanja po satima kao iz citajSate: na najbliži puni
+// sat, bez očitanja koje nema ni vodostaja ni protoka.
+func satiOcitanja(rs []models.Reading) map[int64]sirovoOcitanje {
+	sati := noviPoSatu[sirovoOcitanje]()
+	for _, rd := range rs {
+		x := sirovoOcitanje{rucno: rd.Source == models.ReadingSourceManual}
+		if rd.LevelCm != nil {
+			x.cm = sql.NullInt64{Int64: int64(*rd.LevelCm), Valid: true}
+		}
+		if rd.FlowM3s != nil {
+			x.q = sql.NullFloat64{Float64: *rd.FlowM3s, Valid: true}
+		}
+		if x.cm.Valid || x.q.Valid {
+			sati.dodaj(rd.MeasuredAt.Unix(), x)
+		}
+	}
+	return sati.vrijednosti
+}
+
+// gledaniSati je prosijano u kojem je svaki sat gledan, a nijedan još
+// izbačen, i koji su od tih sati automatski.
+func gledaniSati(sati map[int64]sirovoOcitanje) (Prosijano, map[int64]bool) {
+	p := Prosijano{gledani: map[int64]bool{}, izbaceni: map[int64]bool{}}
+	automatski := map[int64]bool{}
+	for sat, x := range sati {
+		p.gledani[sat], automatski[sat] = true, !x.rucno
+	}
+	return p, automatski
+}
+
 // PotvrdjeniKvarovi su automatski prepoznati kvarovi mjernog uređaja letve
 // od od do do čije sate prognoza ne uzima, jer ih je potvrdila susjedna
 // letva. Ručnih oznaka tu nema: njih svježa arhiva čita sama. Po ovim

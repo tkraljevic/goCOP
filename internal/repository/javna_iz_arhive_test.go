@@ -262,3 +262,29 @@ func TestJavnaIzArhiveIspravljeno(t *testing.T) {
 		t.Error("vodostaj kojeg nema dobio je vrijednost")
 	}
 }
+
+// JavnaIzArhive daje samo ono što čita arhiva, i za sat koji je još u bazi:
+// izvoz starog izdanja tako dopuni rupe, a sat iz baze ionako ima.
+func TestJavnaIzArhiveSamoIzArhive(t *testing.T) {
+	repo, _ := bazaSJavnim(t)
+	ctx := context.Background()
+	if nista, err := repo.JavnaIzArhive(ctx, letvaJavna, satJavni(1, 0), satJavni(4, 0)); err != nil || len(nista) != 0 {
+		t.Errorf("bez zaborava: %v (%v)", razine(nista), err)
+	}
+	if err := repo.ZapamtiZaboravljeno(ctx, ZaboravljenoRazdoblje{StationID: letvaJavna, Origin: podrijetloJ,
+		Od: satJavni(1, 0), Do: satJavni(4, 0)}); err != nil {
+		t.Fatal(err)
+	}
+	iz, err := repo.JavnaIzArhive(ctx, letvaJavna, satJavni(1, 12), satJavni(4, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := razine(iz); !jednako(got, []int{143, 130}) {
+		t.Errorf("iz arhive od 1. 3. u 12 h: %v, očekivano 143 i 130", got)
+	}
+	for _, rd := range iz {
+		if !rd.IzArhive || rd.StationID != letvaJavna {
+			t.Errorf("očitanje %+v nije iz arhive ili nije s letve", rd)
+		}
+	}
+}
