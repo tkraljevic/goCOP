@@ -307,14 +307,7 @@ func (h *PrognozeHandler) mjerenoLetve(ctx context.Context, st models.Station, o
 			pro[sat] = *rd.FlowM3s
 		}
 	}
-	if h.arhiva == nil {
-		return vod, pro, nil
-	}
-	arh := h.arhiva()
-	if arh == nil {
-		return vod, pro, nil
-	}
-	izdvojeni, err := arh.SatiIzdvojeni(ctx, st.Code, od, do)
+	izdvojeni, err := h.izdvojeniUArhivi(ctx, st.Code, od, do)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -323,6 +316,19 @@ func (h *PrognozeHandler) mjerenoLetve(ctx context.Context, st models.Station, o
 		delete(pro, t.Unix()/3600)
 	}
 	return vod, pro, nil
+}
+
+// izdvojeniUArhivi su sati letve koje je noćna arhiva izdvojila kao kvar;
+// bez arhive nijedan.
+func (h *PrognozeHandler) izdvojeniUArhivi(ctx context.Context, letva string, od, do time.Time) ([]time.Time, error) {
+	if h.arhiva == nil {
+		return nil, nil
+	}
+	arh := h.arhiva()
+	if arh == nil {
+		return nil, nil
+	}
+	return arh.SatiIzdvojeni(ctx, letva, od, do)
 }
 
 // suradnja je rečenica o tome tko model radi i proučava; ide i na stranicu i
