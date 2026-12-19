@@ -202,6 +202,27 @@ func TestPreneseniPrekoRupeZivog(t *testing.T) {
 	}
 }
 
+// Nalaz ponovnog pregleda #1117: ista kriva vrijednost je ona najviše 1 cm
+// od vrijednosti živog izvora u istom satu, s obje strane i uključivo; već
+// malo dalje nije ista i prekida redak. Brojevi su izmišljeni.
+func TestPreneseniUzJedanCm(t *testing.T) {
+	krivo := map[int64]float64{10: 150}
+	for v, isti := range map[float64]bool{150: true, 151: true, 149: true, 151.01: false, 148.99: false} {
+		if g := istaKriva(krivo, 10, v); g != isti {
+			t.Errorf("%v uz krivu 150: %v, želim %v", v, g, isti)
+		}
+	}
+	koren := t.TempDir()
+	pisiNiz(t, koren, "hv-uzivo", 150, 150, 150, 150)
+	pisiNiz(t, koren, "letva-hv", 151, 149, 151.5, 150)
+	oznaka := KvarPrograma{Letva: "proba", Izvor: "hv-uzivo", Velicina: "vodostaj", Od: satProbe(0), Razlog: RazlogOznaka}
+	p, err := PreneseniRetci(koren, "proba", []KvarPrograma{oznaka}, Prijenos{Ziv: samoZivi})
+	if err != nil || len(p) != 2 || !p[0].Od.Equal(satProbe(0)) || p[0].Do == nil || !p[0].Do.Equal(satProbe(1)) ||
+		BrojUPopisu(p[0].Najmanje) != "148" || BrojUPopisu(p[0].Najvise) != "152" || !p[1].Od.Equal(satProbe(3)) {
+		t.Errorf("preneseni uz granicu od 1 cm: %+v %v", p, err)
+	}
+}
+
 // Uvezeni niz istog uređaja nosi vrijednost uređaja prije umjerenja letve,
 // a živi izvor preračunatu: uspoređuju se u istim jedinicama.
 func TestPreneseniUmjerenje(t *testing.T) {
