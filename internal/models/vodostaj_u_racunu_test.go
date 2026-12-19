@@ -87,3 +87,54 @@ func TestUvjetVodostajaZaStadijKaoUGou(t *testing.T) {
 		}
 	}
 }
+
+// S5: pravila u Go-u i u SQL-u slažu se za svaku vrstu bilješke, kvalitetu,
+// izvor i vodostaj, i za vrstu ili kvalitetu iz novijeg programa.
+func TestPravilaUGoUiSQLuJednaka(t *testing.T) {
+	db, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(`CREATE TABLE readings (id INTEGER PRIMARY KEY, level_cm INTEGER,
+		quality TEXT NOT NULL DEFAULT '', vrsta_biljeske TEXT NOT NULL DEFAULT '', source TEXT NOT NULL)`); err != nil {
+		t.Fatal(err)
+	}
+	vrste := []string{"", "NOVA_VRSTA"}
+	for _, v := range VrsteBiljeske {
+		vrste = append(vrste, v.Vrsta)
+	}
+	kvalitete := []string{"", QualityMeasured, QualityReconstructed, QualityUncertain, "NOVA_KVALITETA"}
+	cm := []int{NajniziMoguciVodostaj, NajniziMoguciVodostaj + 1, 300, NajvisiMoguciVodostaj - 1, NajvisiMoguciVodostaj}
+	var ocitanja []Reading
+	for _, izvor := range ReadingSources {
+		for _, v := range vrste {
+			for _, k := range kvalitete {
+				for _, c := range cm {
+					ocitanja = append(ocitanja, Reading{Source: izvor, VrstaBiljeske: v, Quality: k, LevelCm: &c})
+				}
+			}
+		}
+	}
+	for i, r := range ocitanja {
+		if _, err := db.Exec(`INSERT INTO readings (id, level_cm, quality, vrsta_biljeske, source) VALUES (?, ?, ?, ?, ?)`,
+			i, *r.LevelCm, r.Quality, r.VrstaBiljeske, r.Source); err != nil {
+			t.Fatal(err)
+		}
+	}
+	prolazi := func(uvjet string, i int) bool {
+		var n int
+		if err := db.QueryRow(`SELECT count(*) FROM readings o WHERE o.id = ? AND `+uvjet, i).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n == 1
+	}
+	for i, r := range ocitanja {
+		if g, s := r.VodostajURacunu(), prolazi(UvjetRucnogZaRacun("o"), i); g != s {
+			t.Errorf("u računu %s %q %q %d: Go %v, SQL %v", r.Source, r.VrstaBiljeske, r.Quality, *r.LevelCm, g, s)
+		}
+		if g, s := r.VodostajZaStadij(), prolazi(UvjetVodostajaZaStadij("o"), i); g != s {
+			t.Errorf("za stadij %s %q %q %d: Go %v, SQL %v", r.Source, r.VrstaBiljeske, r.Quality, *r.LevelCm, g, s)
+		}
+	}
+}

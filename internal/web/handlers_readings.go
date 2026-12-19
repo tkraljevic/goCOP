@@ -782,7 +782,7 @@ func (h *ReadingsHandler) podaciOcitanja(w http.ResponseWriter, r *http.Request)
 	postaviFaze(all, func(cm *int) models.DefensePhase { return h.readingService.PhaseFor(thresholdStation, cm) })
 	// Zadnje očitanje se uzima tek kad su faze izračunate, inače zaglavlje
 	// stranice ne zna je li koja faza obrane na snazi
-	data.Latest = zadnjeZaZaglavlje(all)
+	data.Latest = zadnjeZaVrh(all, structure != nil)
 
 	years := map[int]bool{}
 	for _, rd := range all {
@@ -884,7 +884,8 @@ func (h *ReadingsHandler) podaciOcitanja(w http.ResponseWriter, r *http.Request)
 
 // koritoUzGraf priprema presjek korita ispod grafa: voda po zadnjem očitanju
 // razdoblja, pojas kroz koji je u tom razdoblju išla, i stupnjevi obrane
-// ucrtani na korito. Tek s pragovima na crtežu vidi se ono zbog čega se i
+// ucrtani na korito. Gledaju se samo očitanja koja smiju dići stadij
+// (models.Reading.VodostajZaStadij), pa procjena ne crta vodu. Tek s pragovima na crtežu vidi se ono zbog čega se i
 // gleda — koliko korita ostaje iznad zadnjeg stupnja obrane.
 func (h *ReadingsHandler) koritoUzGraf(ctx context.Context, data *ReadingHistoryData,
 	station *models.Station, prikazano []models.Reading) {
@@ -900,7 +901,7 @@ func (h *ReadingsHandler) koritoUzGraf(ctx context.Context, data *ReadingHistory
 	najn, najv := 0, 0
 	for i := range prikazano {
 		rd := &prikazano[i]
-		if rd.LevelCm == nil {
+		if !rd.VodostajZaStadij() {
 			continue
 		}
 		if zadnji == nil {
@@ -1719,8 +1720,8 @@ func postaviFaze(ocitanja []models.Reading, faza func(*int) models.DefensePhase)
 	}
 }
 
-// zadnjeZaZaglavlje je najnovije očitanje koje nema vodostaj izvan računa,
-// za veliku vrijednost i stadij na vrhu stranice letve; nil kad ga nema.
+// zadnjeZaZaglavlje je najnovije očitanje čiji vodostaj diže stadij, za
+// veliku vrijednost i stadij na vrhu stranice letve; nil kad ga nema.
 func zadnjeZaZaglavlje(ocitanja []models.Reading) *models.Reading {
 	for _, rd := range ocitanja {
 		if !rd.VodostajIzvanStadija() {
@@ -1728,4 +1729,21 @@ func zadnjeZaZaglavlje(ocitanja []models.Reading) *models.Reading {
 		}
 	}
 	return nil
+}
+
+// zadnjeZaVrh je očitanje za vrh stranice. Letvi je to zadnje čiji vodostaj
+// diže stadij (zadnjeZaZaglavlje). Objektu najnovije očitanje nosi stanje i
+// zapornicu, pa ostaje na vrhu, a vodostaj i stadij su iz zadnjeg koje diže
+// stadij, kao u pregledu Očitanja.
+func zadnjeZaVrh(ocitanja []models.Reading, objekt bool) *models.Reading {
+	pouzdano := zadnjeZaZaglavlje(ocitanja)
+	if !objekt || len(ocitanja) == 0 {
+		return pouzdano
+	}
+	vrh := ocitanja[0]
+	vrh.LevelCm, vrh.Level2Cm, vrh.Phase, vrh.VrstaBiljeske = nil, nil, models.PhaseUnknown, ""
+	if pouzdano != nil {
+		vrh.LevelCm, vrh.Level2Cm, vrh.Phase, vrh.VrstaBiljeske = pouzdano.LevelCm, pouzdano.Level2Cm, pouzdano.Phase, pouzdano.VrstaBiljeske
+	}
+	return &vrh
 }
