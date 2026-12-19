@@ -3,6 +3,7 @@ package plato
 import (
 	"context"
 	"database/sql"
+	"slices"
 	"testing"
 	"time"
 )
@@ -165,5 +166,235 @@ func TestOtisakArhive(t *testing.T) {
 	mem.Close()
 	if o := otisakArhive(mem); o != "" {
 		t.Errorf("otisak zatvorene arhive %q", o)
+	}
+}
+
+// Prvi i zadnji sat pod oznakom ne uče; sat prije i sat poslije uče.
+// Oznaka koja ne počne ni završi na puni sat pokrije samo sate u svojim
+// granicama.
+func TestBezOznakaGranice(t *testing.T) {
+	tocke := niz(0, 1, 2, 3, 4, 5, 6, 7, 8)
+	sati := func(tt []Tocka) []int {
+		var out []int
+		for _, x := range tt {
+			out = append(out, x.Kad.Hour())
+		}
+		return out
+	}
+	for ime, slucaj := range map[string]struct {
+		oznake []Oznaka
+		ostaje []int
+	}{
+		"puni sati":    {[]Oznaka{{Od: sat(2), Do: sat(5)}}, []int{0, 1, 6, 7}},
+		"usred sata":   {[]Oznaka{{Od: sat(2).Add(20 * time.Minute), Do: sat(5).Add(50 * time.Minute)}}, []int{0, 1, 2, 6, 7}},
+		"otvorena":     {[]Oznaka{{Od: sat(6)}}, []int{0, 1, 2, 3, 4, 5}},
+		"dvije oznake": {[]Oznaka{{Od: sat(0), Do: sat(0)}, {Od: sat(7), Do: sat(9)}}, []int{1, 2, 3, 4, 5, 6}},
+		"bez oznaka":   {nil, []int{0, 1, 2, 3, 4, 5, 6, 7}},
+	} {
+		if got := sati(bezOznaka(tocke, slucaj.oznake)); !slices.Equal(got, slucaj.ostaje) {
+			t.Errorf("%s: ostaju sati %v, želim %v", ime, got, slucaj.ostaje)
+		}
+	}
+	if len(tocke) != 8 || tocke[2].Kad.Hour() != 2 {
+		t.Error("bezOznaka je promijenila ulazni niz")
+	}
+}
+
+// Otisak oznaka mijenja se s novom, zatvorenom, obrisanom i razmjenom
+// stiglom oznakom, i onom sa starijim vremenom izmjene; bez tablice je
+// prazan.
+func TestOtisakOznaka(t *testing.T) {
+	baza := probnaBaza(t)
+	vidjeno := map[string]string{}
+	pogledaj := func(korak string) {
+		t.Helper()
+		o := otisakOznaka(baza)
+		if o == "" {
+			t.Fatalf("%s: prazan otisak", korak)
+		}
+		for k, v := range vidjeno {
+			if v == o {
+				t.Errorf("%s: otisak isti kao nakon „%s”", korak, k)
+			}
+		}
+		vidjeno[korak] = o
+	}
+	pogledaj("bez oznaka")
+	oznaci(t, baza, "o1", "donji-brod", satGodine(1000), time.Time{})
+	pogledaj("nova")
+	if _, err := baza.Exec(`UPDATE kvarovi_uredjaja SET do_ = ? WHERE id = 'o1'`, satGodine(1099)); err != nil {
+		t.Fatal(err)
+	}
+	pogledaj("zatvorena")
+	oznaci(t, baza, "o2", "gornji-brod", satGodine(10), satGodine(20))
+	pogledaj("druga")
+	if _, err := baza.Exec(`UPDATE kvarovi_uredjaja SET od = ?, updated_at = ? WHERE id = 'o2'`, satGodine(11), time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)); err != nil {
+		t.Fatal(err)
+	}
+	pogledaj("starija izmjena")
+	if _, err := baza.Exec(`DELETE FROM kvarovi_uredjaja WHERE id = 'o1'`); err != nil {
+		t.Fatal(err)
+	}
+	pogledaj("obrisana")
+	if o := otisakOznaka(baza); o != vidjeno["obrisana"] {
+		t.Error("otisak se mijenja bez promjene")
+	}
+	if _, err := baza.Exec(`DROP TABLE kvarovi_uredjaja`); err != nil {
+		t.Fatal(err)
+	}
+	if o := otisakOznaka(baza); o != "" {
+		t.Errorf("otisak bez tablice %q", o)
+	}
+	p := Novi(baza, probnaArhiva(t, nil), nil, nil)
+	if o := p.otisakUcenja(); o != "" {
+		t.Errorf("otisak učenja bez oznaka %q", o)
+	}
+}
+
+// Nova ručna oznaka pokrene učenje iznova i kad se arhiva nije
+// promijenila: sati pod njom više ne uče ni svojstva ni vlastita svojstva.
+// Vlastita svojstva dotad vrijede stara, pa ih stranica ne čeka.
+func TestUcenjeIznovaNakonOznake(t *testing.T) {
+	ctx := context.Background()
+	arhiva := probnaArhiva(t, map[string][]Tocka{
+		"donji-brod":  godinaSKvarom(1000),
+		"gornji-brod": godisnji(2020, 60, 1, 0),
+		"ustava-brod": godinaSKvarom(2000),
+	})
+	baza := probnaBaza(t)
+	p := Novi(baza, arhiva, nil, nil)
+	sada := sat(10)
+	p.sada = func() time.Time { return sada }
+	if s, err := p.Svojstva(ctx, "donji-brod"); err != nil || s.Raspon == nil || s.Raspon.Do < 1400 {
+		t.Fatalf("prije oznake %+v %v", s.Raspon, err)
+	}
+	if v := p.Vlastita(ctx, "ustava-brod"); v.Raspon == nil || v.Raspon.Do < 1400 {
+		t.Fatalf("vlastita prije oznake %+v", v.Raspon)
+	}
+	oznaci(t, baza, "o1", "donji-brod", satGodine(1000), satGodine(1099))
+	oznaci(t, baza, "o2", "ustava-brod", satGodine(2000), satGodine(2099))
+	sada = sada.Add(time.Hour)
+	p.provjeriArhivu()
+	if _, ima := p.zapamcena(p.vlastita, "ustava-brod"); !ima {
+		t.Error("vlastita svojstva zaboravljena dok se uči iznova")
+	}
+	cekajUcenjeIznova(t, p)
+	if s, _ := p.zapamcena(p.svojstva, "donji-brod"); s.Raspon == nil || s.Raspon.Do != 230 {
+		t.Errorf("svojstva nakon oznake %+v", s.Raspon)
+	}
+	if v, _ := p.zapamcena(p.vlastita, "donji-brod"); v.Raspon == nil || v.Raspon.Do != 230 {
+		t.Errorf("vlastita letve nakon oznake %+v", v.Raspon)
+	}
+	if v, _ := p.zapamcena(p.vlastita, "ustava-brod"); v.Raspon == nil || v.Raspon.Do != 230 {
+		t.Errorf("vlastita druge letve nakon oznake %+v", v.Raspon)
+	}
+}
+
+// Otisak se zapamti tek kad je sve naučeno iznova: kad učenje ne uspije,
+// ostaju stara svojstva i stari otisak, pa se idući sat uči opet.
+func TestOtisakTekNakonUspjeha(t *testing.T) {
+	ctx := context.Background()
+	arhiva := probnaArhiva(t, map[string][]Tocka{"donji-brod": godinaSKvarom(1000)})
+	baza := probnaBaza(t)
+	p := Novi(baza, arhiva, nil, nil)
+	sada := sat(10)
+	p.sada = func() time.Time { return sada }
+	if _, err := p.Svojstva(ctx, "donji-brod"); err != nil {
+		t.Fatal(err)
+	}
+	stari := p.otisak
+	if _, err := baza.Exec(`ALTER TABLE structures RENAME TO structures_stara`); err != nil {
+		t.Fatal(err)
+	}
+	oznaci(t, baza, "o1", "donji-brod", satGodine(1000), satGodine(1099))
+	sada = sada.Add(time.Hour)
+	p.provjeriArhivu()
+	cekajUcenjeIznova(t, p)
+	if s, _ := p.zapamcena(p.svojstva, "donji-brod"); p.otisak != stari || s.Raspon == nil || s.Raspon.Do < 1400 {
+		t.Errorf("neuspjelo učenje: otisak promijenjen %v, raspon %+v", p.otisak != stari, s.Raspon)
+	}
+	if _, err := baza.Exec(`ALTER TABLE structures_stara RENAME TO structures`); err != nil {
+		t.Fatal(err)
+	}
+	sada = sada.Add(time.Hour)
+	p.provjeriArhivu()
+	cekajUcenjeIznova(t, p)
+	if s, _ := p.zapamcena(p.svojstva, "donji-brod"); p.otisak == stari || s.Raspon == nil || s.Raspon.Do != 230 {
+		t.Errorf("iduće učenje: otisak promijenjen %v, raspon %+v", p.otisak != stari, s.Raspon)
+	}
+}
+
+// Kad se otisak promijeni dok se uči iznova, uči se još jednom, za novi
+// otisak, i tek se on zapamti.
+func TestUcenjeIznovaZaNoviOtisak(t *testing.T) {
+	arhiva := probnaArhiva(t, map[string][]Tocka{"donji-brod": godinaSKvarom(1000)})
+	p := Novi(probnaBaza(t), arhiva, nil, nil)
+	p.svojstva["donji-brod"] = Svojstva{}
+	promijenjen := false
+	sada := sat(10)
+	// registar zove sat pod p.mu, usred učenja: tada stigne novi otisak
+	p.sada = func() time.Time {
+		if p.iznova && !promijenjen {
+			promijenjen = true
+			p.novi = "drugi"
+		}
+		return sada
+	}
+	p.novi, p.iznova = "prvi", true
+	p.uciIznova()
+	if !promijenjen || p.otisak != "drugi" || p.iznova {
+		t.Errorf("otisak %q, uči se %v, promijenjen usred učenja %v", p.otisak, p.iznova, promijenjen)
+	}
+}
+
+// Otisak se gleda jednom na sat: dvije promjene oznaka u istom satu
+// pokrenu jedno učenje, a promjena u idućem satu drugo.
+func TestOtisakJednomNaSat(t *testing.T) {
+	ctx := context.Background()
+	baza := probnaBaza(t)
+	p := Novi(baza, probnaArhiva(t, map[string][]Tocka{"donji-brod": godinaSKvarom(1000)}), nil, nil)
+	sada := sat(10)
+	p.sada = func() time.Time { return sada }
+	if _, err := p.Svojstva(ctx, "donji-brod"); err != nil {
+		t.Fatal(err)
+	}
+	prvi := p.otisak
+	oznaci(t, baza, "o1", "donji-brod", satGodine(1000), satGodine(1049))
+	sada = sada.Add(30 * time.Minute)
+	p.provjeriArhivu()
+	if p.otisak != prvi || p.iznova {
+		t.Error("otisak pogledan dvaput u istom satu")
+	}
+	sada = sada.Add(30 * time.Minute)
+	p.provjeriArhivu()
+	cekajUcenjeIznova(t, p)
+	drugi := p.otisak
+	oznaci(t, baza, "o2", "donji-brod", satGodine(1050), satGodine(1099))
+	p.provjeriArhivu()
+	if p.otisak != drugi || drugi == prvi {
+		t.Error("u istom satu otisak je pogledan opet")
+	}
+	sada = sada.Add(time.Hour)
+	p.provjeriArhivu()
+	cekajUcenjeIznova(t, p)
+	if p.otisak == drugi {
+		t.Error("u idućem satu otisak nije pogledan")
+	}
+}
+
+// Kad se vlastita svojstva ne daju naučiti iznova (oznake se ne daju
+// pročitati), ostaju stara, a učenje iznova nije uspjelo.
+func TestVlastitaIznovaBezOznaka(t *testing.T) {
+	baza := probnaBaza(t)
+	if _, err := baza.Exec(`DROP TABLE kvarovi_uredjaja`); err != nil {
+		t.Fatal(err)
+	}
+	p := Novi(baza, probnaArhiva(t, map[string][]Tocka{"donji-brod": godinaSKvarom(1000)}), nil, nil)
+	p.vlastita["donji-brod"] = Svojstva{Prag: -1}
+	if p.nauciIznova() {
+		t.Error("učenje iznova bez oznaka uspjelo je")
+	}
+	if v, _ := p.zapamcena(p.vlastita, "donji-brod"); v.Prag != -1 {
+		t.Errorf("stara vlastita svojstva nisu ostala: %+v", v)
 	}
 }

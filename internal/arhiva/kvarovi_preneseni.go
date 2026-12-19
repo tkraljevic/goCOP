@@ -28,15 +28,38 @@ func Dojava(izvor string) bool {
 	return false
 }
 
+// Prijenos kaže kako se kvar živog izvora prenosi na ostale dojave letve.
+type Prijenos struct {
+	// Ziv javlja je li izvor živ; živ izvor ima svoje retke i ne dobiva
+	// prenesene.
+	Ziv func(izvor string) bool
+	// UJedinicama je vodostaj izvora u jedinicama živih izvora letve, na
+	// primjer uvezeni niz istog uređaja preračunat umjerenjem letve; nil:
+	// vrijednost kakva jest.
+	UJedinicama func(izvor string, vodostaj float64) float64
+}
+
+// jedinice je preračun vrijednosti niza n u jedinice živog izvora.
+func (p Prijenos) jedinice(n *niz) func(float64) float64 {
+	if p.UJedinicama == nil || n.velicina != "vodostaj" {
+		return func(v float64) float64 { return v }
+	}
+	return func(v float64) float64 { return p.UJedinicama(n.izvor, v) }
+}
+
+// blizu je najveća razlika (cm ili m³/s) po kojoj je vrijednost drugog
+// izvora ista kao kriva vrijednost živog izvora u istom satu.
+const blizu = 1
+
 // PreneseniRetci su retci kvara živih izvora letve preneseni na ostale
-// dojave iste letve (Odluke (19. 12. 2026.)). Za svaki redak živog izvora
-// nastaje isti redak, s istim od i do, za svaki drugi satni niz dojave iste
-// veličine koji u tim satima ima zapis. Raspon mu je od najmanje − 1 do
-// najveće + 1 vrijednosti koju je živi izvor imao u tim satima: iz uvezenog
-// niza istog uređaja tako odlazi samo ista kriva vrijednost, a ispravan
-// drugi uređaj ostaje. Izvor za koji ziv javi da ima svoje retke ne dobiva
-// prenesene.
-func PreneseniRetci(koren, letva string, zivi []KvarPrograma, ziv func(string) bool) ([]KvarPrograma, error) {
+// dojave iste letve (Odluke (19. 12. 2026.)). S drugog izvora odlazi samo
+// ista kriva vrijednost, sat po sat: zapis koji je u svom satu blizu
+// vrijednosti živog izvora u istom satu. Svaki neprekinut niz takvih
+// zapisa postane jedan redak, s rasponom njegovih vrijednosti, pa ispravan
+// drugi uređaj ostaje. Kad redak živog izvora nema kraja, a i zadnji zapis
+// drugog izvora je isti, ni zadnji preneseni redak nema kraja. Svaki se niz
+// letve čita jednom.
+func PreneseniRetci(koren, letva string, zivi []KvarPrograma, p Prijenos) ([]KvarPrograma, error) {
 	nizovi, err := popisi(koren, letva)
 	if err != nil {
 		return nil, err
@@ -45,9 +68,10 @@ func PreneseniRetci(koren, letva string, zivi []KvarPrograma, ziv func(string) b
 	for _, kljuc := range slices.Sorted(maps.Keys(nizovi)) {
 		poredani = append(poredani, nizovi[kljuc])
 	}
+	c := noviCitac(zivi)
 	var out []KvarPrograma
 	for _, k := range zivi {
-		retci, err := prenesi(poredani, k, ziv)
+		retci, err := prenesi(poredani, k, p, c)
 		if err != nil {
 			return nil, err
 		}
@@ -57,24 +81,23 @@ func PreneseniRetci(koren, letva string, zivi []KvarPrograma, ziv func(string) b
 }
 
 // prenesi su retci jednog retka živog izvora za ostale dojave letve.
-func prenesi(nizovi []*niz, k KvarPrograma, ziv func(string) bool) ([]KvarPrograma, error) {
-	dolje, gore, ima, err := rasponNiza(satniNiz(nizovi, k.Izvor, k.Velicina), k.Od, k.Do)
-	if err != nil || !ima {
+func prenesi(nizovi []*niz, k KvarPrograma, p Prijenos, c *citacNizova) ([]KvarPrograma, error) {
+	zivi, err := c.zapisi(satniNiz(nizovi, k.Izvor, k.Velicina), k.Od, k.Do)
+	if err != nil || len(zivi) == 0 {
 		return nil, err
 	}
-	dolje, gore = dolje-1, gore+1
+	krivo := poSatu(zivi)
 	var out []KvarPrograma
 	for _, n := range nizovi {
-		if !prenosiSe(n, k, ziv) {
+		if !prenosiSe(n, k, p.Ziv) {
 			continue
 		}
-		_, _, imaZapis, err := rasponNiza(n, k.Od, k.Do)
+		drugi, err := c.zapisi(n, k.Od, k.Do)
 		if err != nil {
 			return nil, err
 		}
-		if imaZapis {
-			out = append(out, KvarPrograma{Letva: k.Letva, Izvor: n.izvor, Velicina: k.Velicina, Od: k.Od, Do: k.Do,
-				Najmanje: &dolje, Najvise: &gore, Napomena: k.Napomena, Razlog: k.Razlog})
+		for _, o := range odsjecci(drugi, krivo, p.jedinice(n), k.Do == nil) {
+			out = append(out, o.redak(k, n.izvor))
 		}
 	}
 	return out, nil
@@ -95,30 +118,135 @@ func satniNiz(nizovi []*niz, izvor, velicina string) *niz {
 	return nizovi[i]
 }
 
-// rasponNiza je najmanja i najveća vrijednost niza od od do do (do nil: bez
-// kraja); ima je laž kad u tim satima nema zapisa.
-func rasponNiza(n *niz, od time.Time, do *time.Time) (najmanja, najveca float64, ima bool, err error) {
+// satZapisa je najbliži puni sat zapisa, kako prepoznavanje kvara svodi
+// očitanja na sat.
+func satZapisa(t int64) int64 { return (t + 1800) / 3600 }
+
+// poSatu su vrijednosti zapisa po najbližem punom satu.
+func poSatu(zapisi []zapis) map[int64]float64 {
+	out := make(map[int64]float64, len(zapisi))
+	for _, z := range zapisi {
+		out[satZapisa(z.t)] = z.v
+	}
+	return out
+}
+
+// odsjecak je neprekinut niz zapisa drugog izvora s istom krivom
+// vrijednošću kao živi izvor: prvi i zadnji trenutak (bezKraja: bez
+// zadnjeg) i raspon vrijednosti.
+type odsjecak struct {
+	od, do            int64
+	najmanja, najveca float64
+	bezKraja          bool
+}
+
+// odsjecci dijele zapise drugog izvora na neprekinute nizove zapisa koji su
+// u svom satu blizu krive vrijednosti živog izvora (u jedinicama živog
+// izvora). Zapis koji nije isti, ili mu u tom satu nema vrijednosti živog
+// izvora, prekida niz. Uz otvoren redak živog izvora zadnji odsječak nema
+// kraja kad seže do zadnjeg zapisa.
+func odsjecci(drugi []zapis, krivo map[int64]float64, jedinice func(float64) float64, otvoren bool) []odsjecak {
+	var out []odsjecak
+	isti := false
+	for _, z := range drugi {
+		v, ima := krivo[satZapisa(z.t)]
+		if !ima || math.Abs(jedinice(z.v)-v) > blizu {
+			isti = false
+			continue
+		}
+		if isti {
+			out[len(out)-1].dodaj(z)
+		} else {
+			out = append(out, odsjecak{od: z.t, do: z.t, najmanja: z.v, najveca: z.v})
+		}
+		isti = true
+	}
+	if isti && otvoren {
+		out[len(out)-1].bezKraja = true
+	}
+	return out
+}
+
+func (o *odsjecak) dodaj(z zapis) {
+	o.do, o.najmanja, o.najveca = z.t, min(o.najmanja, z.v), max(o.najveca, z.v)
+}
+
+// redak je odsječak kao redak popisa za izvor, s napomenom i razlogom
+// retka živog izvora, kakav se pročita iz datoteke u zoni tog izvora. Kraj
+// se zaokruži na minutu prema gore, da zapis sa sekundama ostane u retku.
+func (o odsjecak) redak(k KvarPrograma, izvor string) KvarPrograma {
+	dolje, gore := o.najmanja-blizu, o.najveca+blizu
+	r := KvarPrograma{Letva: k.Letva, Izvor: izvor, Velicina: k.Velicina, Od: time.Unix(o.od, 0).UTC(),
+		Najmanje: &dolje, Najvise: &gore, Napomena: k.Napomena, Razlog: k.Razlog}
+	if !o.bezKraja {
+		do := time.Unix(o.do, 0).UTC().Add(time.Minute - time.Second).Truncate(time.Minute)
+		r.Do = &do
+	}
+	return r.KaoUPopisu()
+}
+
+// citacNizova čita svaki niz letve jednom, za cijelo razdoblje svih redaka
+// živih izvora, i iz pročitanog daje zapise jednog retka.
+type citacNizova struct {
+	od        time.Time
+	do        *time.Time // nil: bez kraja
+	procitano map[*niz][]zapis
+}
+
+// noviCitac je čitač za razdoblje od najranijeg početka do najkasnijeg
+// kraja redaka; redak bez kraja ostavlja razdoblje bez kraja.
+func noviCitac(retci []KvarPrograma) *citacNizova {
+	c := &citacNizova{procitano: map[*niz][]zapis{}}
+	for i, k := range retci {
+		if i == 0 {
+			c.od, c.do = k.Od, k.Do
+		}
+		if k.Od.Before(c.od) {
+			c.od = k.Od
+		}
+		c.do = kasnijiKraj(c.do, k.Do)
+	}
+	return c
+}
+
+// kasnijiKraj je kasniji od dva kraja; bez kraja je najkasniji.
+func kasnijiKraj(a, b *time.Time) *time.Time {
+	if a == nil || b == nil {
+		return nil
+	}
+	if b.After(*a) {
+		return b
+	}
+	return a
+}
+
+// zapisi su zapisi niza od od do do (do nil: bez kraja); nil niz ih nema.
+func (c *citacNizova) zapisi(n *niz, od time.Time, do *time.Time) ([]zapis, error) {
 	if n == nil {
-		return 0, 0, false, nil
+		return nil, nil
 	}
-	zapisi, err := zapisiURazdoblju(n, od, do)
-	if err != nil || len(zapisi) == 0 {
-		return 0, 0, false, err
+	z, ima := c.procitano[n]
+	if !ima {
+		var err error
+		if z, err = zapisiURazdoblju(n, c.od, c.do); err != nil {
+			return nil, err
+		}
+		c.procitano[n] = z
 	}
-	najmanja, najveca = zapisi[0].v, zapisi[0].v
-	for _, z := range zapisi[1:] {
-		najmanja, najveca = min(najmanja, z.v), max(najveca, z.v)
+	return zapisiOdDo(z, od.Unix(), krajUSekundama(do)), nil
+}
+
+// krajUSekundama je do u sekundama; bez kraja najveći broj.
+func krajUSekundama(do *time.Time) int64 {
+	if do == nil {
+		return math.MaxInt64
 	}
-	return najmanja, najveca, true, nil
+	return do.Unix()
 }
 
 // zapisiURazdoblju su zapisi niza od od do do (do nil: bez kraja), iz
 // datoteka godina koje to razdoblje dodiruje.
 func zapisiURazdoblju(n *niz, od time.Time, do *time.Time) ([]zapis, error) {
-	pocetak, kraj := od.Unix(), int64(math.MaxInt64)
-	if do != nil {
-		kraj = do.Unix()
-	}
 	var out []zapis
 	for _, p := range n.datoteke {
 		if !godinaURazdoblju(p, od, do) {
@@ -128,7 +256,7 @@ func zapisiURazdoblju(n *niz, od time.Time, do *time.Time) ([]zapis, error) {
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, zapisiOdDo(z, pocetak, kraj)...)
+		out = append(out, zapisiOdDo(z, od.Unix(), krajUSekundama(do))...)
 	}
 	return out, nil
 }
@@ -144,14 +272,28 @@ func zapisiOdDo(zapisi []zapis, pocetak, kraj int64) []zapis {
 	return out
 }
 
-// godinaURazdoblju javlja dodiruje li godina iz imena datoteke razdoblje, uz
-// godinu prije i poslije zbog zone izvora. Datoteka bez godine u imenu
-// čita se.
+// godinaURazdoblju javlja dodiruju li godine iz imena datoteke (jedna
+// godina ili raspon poput 2008-2026) razdoblje, uz godinu prije i poslije
+// zbog zone izvora. Datoteka bez godine u imenu čita se.
 func godinaURazdoblju(put string, od time.Time, do *time.Time) bool {
 	dijelovi := strings.Split(strings.TrimSuffix(filepath.Base(put), ".csv"), "_")
-	g, err := strconv.Atoi(dijelovi[len(dijelovi)-1])
-	if err != nil {
+	prva, zadnja, ima := godineIzImena(dijelovi[len(dijelovi)-1])
+	if !ima {
 		return true
 	}
-	return g >= od.Year()-1 && (do == nil || g <= do.Year()+1)
+	return zadnja >= od.Year()-1 && (do == nil || prva <= do.Year()+1)
+}
+
+// godineIzImena su prva i zadnja godina iz zadnjeg dijela imena datoteke.
+func godineIzImena(s string) (prva, zadnja int, ima bool) {
+	a, b, raspon := strings.Cut(s, "-")
+	prva, err := strconv.Atoi(a)
+	if err != nil {
+		return 0, 0, false
+	}
+	if !raspon {
+		return prva, prva, true
+	}
+	zadnja, err = strconv.Atoi(b)
+	return prva, zadnja, err == nil
 }

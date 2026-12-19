@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -57,10 +58,10 @@ func samoZivi(izvor string) bool { return izvor == "hv-uzivo" || izvor == "geolu
 
 func satAljmasa(h int) time.Time { return time.Date(2025, 3, 1, h, 0, 0, 0, Zagreb) }
 
-// Redak živog izvora prenese se na ostale dojave letve iste veličine koje
-// u tim satima imaju zapis, s rasponom krivih vrijednosti živog izvora.
-// Gradnja iz uvezenog niza odvoji samo istu krivu vrijednost, a druga
-// vrijednost istog niza u tim satima i ispravan drugi uređaj ostaju.
+// S drugog izvora odlazi samo ista kriva vrijednost, sat po sat: uvezeni
+// niz istog uređaja ima istu krivu vrijednost u 2 h i drugu u 3 h, pa dobije
+// redak samo za 2 h, a ispravan drugi uređaj ne dobije ništa. Gradnja iz
+// uvezenog niza odvoji samo tu vrijednost.
 func TestPreneseniRetci(t *testing.T) {
 	koren, baza := stabloSDojavama(t)
 	do := satAljmasa(3)
@@ -69,20 +70,13 @@ func TestPreneseniRetci(t *testing.T) {
 			Napomena: NapomenaSusjeda + "bilje", Razlog: RazlogSusjed},
 		{Letva: "aljmas", Izvor: "geolux-uzivo", Velicina: "vodostaj", Od: satAljmasa(2), Do: &do, Razlog: RazlogSusjed},
 	}
-	preneseni, err := PreneseniRetci(koren, "aljmas", zivi, samoZivi)
-	if err != nil {
-		t.Fatal(err)
+	preneseni, err := PreneseniRetci(koren, "aljmas", zivi, Prijenos{Ziv: samoZivi})
+	if err != nil || len(preneseni) != 1 {
+		t.Fatalf("preneseni: %+v %v", preneseni, err)
 	}
-	var izvori []string
-	for _, k := range preneseni {
-		izvori = append(izvori, k.Izvor+"/"+k.Velicina)
-		if !k.Od.Equal(satAljmasa(2)) || k.Do == nil || !k.Do.Equal(do) || BrojUPopisu(k.Najmanje) != "90" ||
-			BrojUPopisu(k.Najvise) != "93" || k.Susjed() != "bilje" {
-			t.Errorf("prenesen redak %+v", k)
-		}
-	}
-	if want := []string{"geolux/vodostaj", "letva-dhmz/vodostaj"}; !slices.Equal(izvori, want) {
-		t.Errorf("preneseno na %v, želim %v", izvori, want)
+	if k := preneseni[0]; k.Izvor != "letva-dhmz" || !k.Od.Equal(satAljmasa(2)) || k.Do == nil || !k.Do.Equal(satAljmasa(2)) ||
+		BrojUPopisu(k.Najmanje) != "90" || BrojUPopisu(k.Najvise) != "92" || k.Susjed() != "bilje" {
+		t.Errorf("prenesen redak %+v", k)
 	}
 
 	if err := PisiKvarovePrograma(koren, append(zivi[:1], preneseni...)); err != nil {
@@ -102,29 +96,116 @@ func TestPreneseniRetci(t *testing.T) {
 	}
 }
 
-// Oznaka koja traje prenese se bez kraja, s rasponom svega što je živi
-// izvor javio od početka oznake.
+// Uz oznaku koja traje zadnji preneseni redak nema kraja kad je i zadnji
+// zapis drugog izvora isti; inače ima kraj.
 func TestPreneseniRetciOznakeKojaTraje(t *testing.T) {
 	koren, _ := stabloSDojavama(t)
 	oznaka := KvarPrograma{Letva: "aljmas", Izvor: "hv-uzivo", Velicina: "vodostaj", Od: satAljmasa(3), Napomena: "stoji", Razlog: RazlogOznaka}
-	preneseni, err := PreneseniRetci(koren, "aljmas", []KvarPrograma{oznaka}, samoZivi)
-	if err != nil || len(preneseni) != 3 {
+	preneseni, err := PreneseniRetci(koren, "aljmas", []KvarPrograma{oznaka}, Prijenos{Ziv: samoZivi})
+	if err != nil || len(preneseni) != 1 {
 		t.Fatalf("oznaka koja traje: %+v %v", preneseni, err)
 	}
-	for _, k := range preneseni {
-		if k.Do != nil || BrojUPopisu(k.Najmanje) != "83" || BrojUPopisu(k.Najvise) != "93" || k.Razlog != RazlogOznaka {
-			t.Errorf("prenesena oznaka %+v", k)
-		}
+	if k := preneseni[0]; k.Izvor != "letva-dhmz" || !k.Od.Equal(satAljmasa(4)) || k.Do != nil ||
+		BrojUPopisu(k.Najmanje) != "83" || BrojUPopisu(k.Najvise) != "85" || k.Razlog != RazlogOznaka {
+		t.Errorf("prenesena oznaka %+v", k)
 	}
 	// živi izvor bez zapisa u tim satima nema što prenijeti
 	oznaka.Od = satAljmasa(5)
-	if preneseni, err := PreneseniRetci(koren, "aljmas", []KvarPrograma{oznaka}, samoZivi); err != nil || len(preneseni) != 0 {
+	if preneseni, err := PreneseniRetci(koren, "aljmas", []KvarPrograma{oznaka}, Prijenos{Ziv: samoZivi}); err != nil || len(preneseni) != 0 {
 		t.Errorf("bez zapisa živog izvora: %+v %v", preneseni, err)
 	}
 }
 
+func satProbe(h int) time.Time { return time.Date(2025, 3, 1, h, 0, 0, 0, Zagreb) }
+
+// pisiNiz upiše satni niz letve „proba” od ponoći 1. 3. 2025., sat po sat.
+func pisiNiz(t *testing.T, koren, izvor string, vrijednosti ...float64) {
+	t.Helper()
+	d := filepath.Join(koren, "dunav", "proba")
+	if err := os.MkdirAll(d, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var b strings.Builder
+	b.WriteString("vrijeme;vrijednost\n")
+	for h, v := range vrijednosti {
+		b.WriteString(satProbe(h).Format("2006-01-02 15:04:05") + ";" +
+			strconv.FormatFloat(v, 'f', -1, 64) + "\n")
+	}
+	if err := os.WriteFile(filepath.Join(d, "proba_"+izvor+"_vodostaj_satni_2025.csv"), []byte(b.String()), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Odluke (19. 12. 2026.), nalaz pregleda #1110: uz ručnu oznaku za uređaj
+// koji ima pomak (svaka vrijednost za 20 viša) ispravan drugi uređaj ne
+// gubi nijedan sat, a uvezeni niz uređaja koji stoji zaglavljen izgubi samo
+// zaglavljene sate.
+func TestPreneseniPomakIZaglavljen(t *testing.T) {
+	koren := t.TempDir()
+	pisiNiz(t, koren, "hv-uzivo", 120, 125, 130, 150, 150, 150, 150)
+	pisiNiz(t, koren, "geolux", 100, 105, 110, 115, 120, 125, 130)
+	pisiNiz(t, koren, "letva-dhmz", 120, 124, 140, 150, 150, 150, 150)
+	oznaka := KvarPrograma{Letva: "proba", Izvor: "hv-uzivo", Velicina: "vodostaj", Od: satProbe(0), Razlog: RazlogOznaka}
+	preneseni, err := PreneseniRetci(koren, "proba", []KvarPrograma{oznaka}, Prijenos{Ziv: samoZivi})
+	if err != nil || len(preneseni) != 2 {
+		t.Fatalf("preneseni: %+v %v", preneseni, err)
+	}
+	prvi, drugi := preneseni[0], preneseni[1]
+	if prvi.Izvor != "letva-dhmz" || !prvi.Od.Equal(satProbe(0)) || prvi.Do == nil || !prvi.Do.Equal(satProbe(1)) ||
+		BrojUPopisu(prvi.Najmanje) != "119" || BrojUPopisu(prvi.Najvise) != "125" {
+		t.Errorf("prvi odsječak %+v", prvi)
+	}
+	if drugi.Izvor != "letva-dhmz" || !drugi.Od.Equal(satProbe(3)) || drugi.Do != nil ||
+		BrojUPopisu(drugi.Najmanje) != "149" || BrojUPopisu(drugi.Najvise) != "151" {
+		t.Errorf("zaglavljeni odsječak %+v", drugi)
+	}
+}
+
+// Uvezeni niz istog uređaja nosi vrijednost uređaja prije umjerenja letve,
+// a živi izvor preračunatu: uspoređuju se u istim jedinicama.
+func TestPreneseniUmjerenje(t *testing.T) {
+	koren := t.TempDir()
+	pisiNiz(t, koren, "hv-uzivo", 150, 150, 150)
+	pisiNiz(t, koren, "letva-hv", 310, 310, 310) // uređaj = 2 × letva + 10
+	oznaka := KvarPrograma{Letva: "proba", Izvor: "hv-uzivo", Velicina: "vodostaj", Od: satProbe(0), Razlog: RazlogOznaka}
+	bez, err := PreneseniRetci(koren, "proba", []KvarPrograma{oznaka}, Prijenos{Ziv: samoZivi})
+	if err != nil || len(bez) != 0 {
+		t.Fatalf("bez umjerenja: %+v %v", bez, err)
+	}
+	umjereno := Prijenos{Ziv: samoZivi, UJedinicama: func(izvor string, v float64) float64 {
+		if izvor != "letva-hv" {
+			return v
+		}
+		return (v - 10) / 2
+	}}
+	s, err := PreneseniRetci(koren, "proba", []KvarPrograma{oznaka}, umjereno)
+	if err != nil || len(s) != 1 || BrojUPopisu(s[0].Najmanje) != "309" || BrojUPopisu(s[0].Najvise) != "311" {
+		t.Errorf("s umjerenjem: %+v %v", s, err)
+	}
+}
+
+// Odsječak koji preko prelaska na zimsko vrijeme u zoni izvora završava
+// prije nego što počinje (isti sat na satu dvaput) postane redak koji
+// gradnja prima; kraj sa sekundama zaokruži se na minutu prema gore.
+func TestOdsjecakKaoRedak(t *testing.T) {
+	k := KvarPrograma{Letva: "proba", Izvor: "hv-uzivo", Velicina: "vodostaj", Razlog: RazlogOznaka}
+	o := odsjecak{od: time.Date(2025, 10, 26, 0, 30, 0, 0, time.UTC).Unix(), do: time.Date(2025, 10, 26, 1, 10, 0, 0, time.UTC).Unix(),
+		najmanja: 100, najveca: 100}
+	r := o.redak(k, "letva-dhmz")
+	if r.Do == nil || r.Do.Before(r.Od) {
+		t.Errorf("redak preko zimskog vremena: %+v", r)
+	}
+	if err := PisiKvarovePrograma(t.TempDir(), []KvarPrograma{r}); err != nil {
+		t.Errorf("popis ga ne prima: %v", err)
+	}
+	o = odsjecak{od: time.Date(2025, 3, 1, 2, 0, 0, 0, time.UTC).Unix(), do: time.Date(2025, 3, 1, 3, 0, 30, 0, time.UTC).Unix()}
+	if r := o.redak(k, "letva-dhmz"); !r.Do.Equal(time.Date(2025, 3, 1, 3, 1, 0, 0, time.UTC)) {
+		t.Errorf("kraj sa sekundama: %v", r.Do)
+	}
+}
+
 func TestPreneseniRetciGreske(t *testing.T) {
-	if _, err := PreneseniRetci(filepath.Join(t.TempDir(), "nema"), "aljmas", nil, samoZivi); err == nil {
+	if _, err := PreneseniRetci(filepath.Join(t.TempDir(), "nema"), "aljmas", nil, Prijenos{Ziv: samoZivi}); err == nil {
 		t.Error("stablo kojeg nema prošlo je bez greške")
 	}
 	do := satAljmasa(3)
@@ -134,7 +215,7 @@ func TestPreneseniRetciGreske(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(koren, "dunav", "aljmas", kvaran), []byte("vrijeme;vrijednost\nnije vrijeme;91\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := PreneseniRetci(koren, "aljmas", []KvarPrograma{k}, samoZivi); err == nil {
+		if _, err := PreneseniRetci(koren, "aljmas", []KvarPrograma{k}, Prijenos{Ziv: samoZivi}); err == nil {
 			t.Errorf("nečitljiv %s prošao je bez greške", kvaran)
 		}
 	}
@@ -163,6 +244,10 @@ func TestZapisiURazdoblju(t *testing.T) {
 		{"aljmas_letva-dhmz_vodostaj_satni_2027.csv", nil, true},
 		{"aljmas_letva-dhmz_vodostaj_satni_2019.csv", nil, false},
 		{"bez-godine.csv", &do, true},
+		{"aljmas_letva-dhmz_vodostaj_satni_2008-2026.csv", &do, true},
+		{"aljmas_letva-dhmz_vodostaj_satni_2008-2020.csv", &do, false},
+		{"aljmas_letva-dhmz_vodostaj_satni_2026-2027.csv", &do, true},
+		{"aljmas_letva-dhmz_vodostaj_satni_2008-x.csv", &do, true},
 	} {
 		if g := godinaURazdoblju(c.ime, satAljmasa(2), c.do); g != c.want {
 			t.Errorf("godinaURazdoblju(%s, do %v) = %t", c.ime, c.do, g)
@@ -192,5 +277,22 @@ func TestRasponUPopisuPrograma(t *testing.T) {
 		if _, err := CitajKvarovePrograma(koren); err == nil || !strings.Contains(err.Error(), "naj") {
 			t.Errorf("kriva granica %q: %v", redak, err)
 		}
+	}
+}
+
+// Čitač nizova čita razdoblje od najranijeg početka do najkasnijeg kraja
+// redaka, a redak bez kraja ostavlja razdoblje bez kraja.
+func TestNoviCitac(t *testing.T) {
+	sat := func(h int) time.Time { return time.Date(2025, 3, 1, h, 0, 0, 0, time.UTC) }
+	r := func(od, do int) KvarPrograma {
+		d := sat(do)
+		return KvarPrograma{Od: sat(od), Do: &d}
+	}
+	c := noviCitac([]KvarPrograma{r(5, 8), r(3, 10), r(4, 6)})
+	if !c.od.Equal(sat(3)) || c.do == nil || !c.do.Equal(sat(10)) {
+		t.Errorf("razdoblje %v–%v, želim 3–10 h", c.od, c.do)
+	}
+	if c := noviCitac([]KvarPrograma{r(5, 8), {Od: sat(6)}, r(4, 9)}); !c.od.Equal(sat(4)) || c.do != nil {
+		t.Errorf("uz redak bez kraja razdoblje %v–%v", c.od, c.do)
 	}
 }
