@@ -237,8 +237,9 @@ func (s *svjezaArhiva) izdajNaRedu(sada time.Time) bool {
 	if len(naRedu) == 0 {
 		return true
 	}
-	izdane, paketa := s.izdaj(naRedu)
+	izdane, bezPaketa, paketa := s.izdaj(naRedu)
 	javiGresku("svježa arhiva, zapis izdavanja", svjeza.Izdano(s.ulagac.Baza, izdane, paketa, sada))
+	s.bezPaketa(bezPaketa)
 	if paketa > 0 && s.razmjenaArh != nil {
 		s.razmjenaArh.potakniKrug() // kazalo novih paketa ide u razmjenu odmah
 	}
@@ -253,7 +254,7 @@ func (s *svjezaArhiva) izdajNaRedu(sada time.Time) bool {
 		ispravak = fmt.Sprintf(", a %d čeka ispravak datoteke u stablu", cekaju)
 	}
 	log.Printf("svježa arhiva: izgrađeno %d od %d letvi i točaka na redu, novih paketa %d%s", len(izdane), len(naRedu), paketa, ispravak)
-	return len(izdane)+cekaju == len(naRedu)
+	return len(izdane)+len(bezPaketa)+cekaju == len(naRedu)
 }
 
 // neprolazna javlja je li greška letve greška stabla (arhiva.GreskaStabla).
@@ -292,51 +293,60 @@ func javiGresku(opis string, err error) {
 	}
 }
 
-// izdaj izda pakete letava redom (letvu koja danas još nije izgrađena prvo
-// izgradi); vraća izdane i koliko je novih paketa. Letva kojoj gradnja ili
-// izdavanje ne uspije ostaje na redu; letva koja ne prolazi zbog datoteke u
-// stablu do idućeg ulaganja se preskače.
-func (s *svjezaArhiva) izdaj(letve []string) ([]string, int) {
-	var izdane []string
-	paketa := 0
-	for _, l := range letve {
-		if s.neprolazne[l] {
-			continue
-		}
-		if !s.izgradjene[l] {
-			izvj, err := s.arh.IzgradiLetvu(l, nil)
-			javiCijeleUKvaru("svježa arhiva", izvj)
-			if err != nil {
-				if !s.neprolazna(l, err) {
-					log.Printf("svježa arhiva, gradnja %s: %v", l, err)
-				}
-				continue
-			}
-			s.izgradjene[l] = true
-			delete(s.zaGradnju, l)
-		}
-		// izdavanje čita samo arhivu, ne stablo, pa greške stabla ovdje nema
-		n, err := s.izdajLetvu(l)
-		if err != nil {
-			log.Printf("svježa arhiva, izdavanje %s: %v", l, err)
-			continue
-		}
-		izdane = append(izdane, l)
-		paketa += n
+// bezPaketa zapamti letve koje u arhivi nemaju ništa za paket i javi ih u
+// dnevnik jednim retkom.
+func (s *svjezaArhiva) bezPaketa(letve []string) {
+	if len(letve) == 0 {
+		return
 	}
-	return izdane, paketa
+	javiGresku("svježa arhiva, zapis letava bez paketa", svjeza.BezPaketa(s.ulagac.Baza, letve))
+	log.Printf("svježa arhiva: u arhivi nema ništa za paket letava %s; paket ide čim im se uloži novo očitanje", strings.Join(letve, ", "))
 }
 
-// izdajLetvu izda paket letve i javlja koliko je novih paketa. Letva bez
-// ijednog niza u arhivi (npr. imala je samo ručno očitanje, pa je maknuto)
-// nema što izdati: to nije greška, da ne ostane na redu i da se dan zatvori
-// (nalaz ponovnog pregleda #1113).
-func (s *svjezaArhiva) izdajLetvu(l string) (int, error) {
-	iz, err := s.arh.IzdajArhivu(l, false, nil)
-	if errors.Is(err, arhiva.ErrNemaLetve) {
-		return 0, nil
+// izdaj izgradi i izda letve; vraća izdane, one koje u arhivi nemaju
+// ništa za paket (npr. imale su samo ručno očitanje, pa je maknuto) i broj
+// novih paketa. Letva koja se ne da izgraditi ni izdati nije ni u jednom
+// popisu, pa ostaje na redu.
+func (s *svjezaArhiva) izdaj(letve []string) (izdane, bezPaketa []string, paketa int) {
+	for _, l := range letve {
+		if !s.izgradjenaZaPaket(l) {
+			continue
+		}
+		// izdavanje čita samo arhivu, ne stablo, pa greške stabla ovdje nema
+		iz, err := s.arh.IzdajArhivu(l, false, nil)
+		switch {
+		case errors.Is(err, arhiva.ErrNemaLetve):
+			bezPaketa = append(bezPaketa, l)
+		case err != nil:
+			log.Printf("svježa arhiva, izdavanje %s: %v", l, err)
+		default:
+			izdane = append(izdane, l)
+			paketa += iz.Promijenjenih
+		}
 	}
-	return iz.Promijenjenih, err
+	return izdane, bezPaketa, paketa
+}
+
+// izgradjenaZaPaket izgradi letvu ako dosad nije izgrađena i javlja smije
+// li se izdati. Letva koja čeka ispravak datoteke u stablu ne smije.
+func (s *svjezaArhiva) izgradjenaZaPaket(l string) bool {
+	if s.neprolazne[l] {
+		return false
+	}
+	if s.izgradjene[l] {
+		return true
+	}
+	izvj, err := s.arh.IzgradiLetvu(l, nil)
+	javiCijeleUKvaru("svježa arhiva", izvj)
+	if err != nil {
+		if !s.neprolazna(l, err) {
+			log.Printf("svježa arhiva, gradnja %s: %v", l, err)
+		}
+		return false
+	}
+	s.izgradjene[l] = true
+	delete(s.zaGradnju, l)
+	return true
 }
 
 // stanjeSvjezeZa daje stranici Izvori arhive stanje svježe arhive čvora.

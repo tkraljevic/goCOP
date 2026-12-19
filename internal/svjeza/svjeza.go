@@ -893,6 +893,19 @@ func Izdano(baza *sql.DB, letve []string, paketa int, sada time.Time) error {
 	return tx.Commit()
 }
 
+// BezPaketa zapamti da letve nemaju u arhivi ništa za paket (nalaz pregleda
+// #1113): više ne čekaju, a velika promjena i vrijeme zadnjeg paketa ostaju,
+// pa novo ulaganje odmah ide paketom. Letva zapisana kao izdana čekala bi
+// tjedan, a drugo bi računalo dotad držalo obrisanu vrijednost.
+func BezPaketa(baza *sql.DB, letve []string) error {
+	for _, l := range letve {
+		if _, err := baza.Exec(`UPDATE svjeza_arhiva SET ceka = 0 WHERE kljuc = ?`, l); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // Stanje je sažetak zadnjeg ulaganja i izdavanja ovog čvora.
 type Stanje struct {
 	Ulozeno       time.Time // zadnje ulaganje; nula kad ga nije bilo
