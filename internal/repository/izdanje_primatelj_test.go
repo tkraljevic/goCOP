@@ -70,9 +70,8 @@ func protokNa(t *testing.T, c *cvor, id uuid.UUID) {
 // Oznaku izdanja ulaganje upisuje na svakom računalu za sebe. Kad prvo
 // računalo uloženo očitanje isprazni, mu zamijeni protok ili ispravi samo
 // sirovu vrijednost, drugo ne preuzima njegovu oznaku: očitanje koje nije
-// imalo stiže bez oznake, a ono koje je samo uložilo zadrži svoju dok se ne
-// promijeni ono što ide u arhivu. Sirova vrijednost u arhivu ne ide, pa uz
-// nju oba računala oznaku zadrže.
+// imalo stiže bez oznake. Sve to ide u arhivu (sirovu vrijednost čita
+// svježa arhiva), pa oznaku gube oba računala.
 func TestPrimateljNePreuzimaTudjuOznaku(t *testing.T) {
 	for _, sl := range []struct {
 		ime            string
@@ -83,8 +82,8 @@ func TestPrimateljNePreuzimaTudjuOznaku(t *testing.T) {
 		{"ispražnjeno, drugo ga nema", isprazniNa, false, "", ""},
 		{"ispražnjeno, drugo uložilo", isprazniNa, true, "", ""},
 		{"samo protok, drugo uložilo", protokNa, true, "", ""},
-		{"samo sirovo, drugo ga nema", sirovoNa, false, oznakaProbe, ""},
-		{"samo sirovo, drugo uložilo", sirovoNa, true, oznakaProbe, oznakaDrugog},
+		{"samo sirovo, drugo ga nema", sirovoNa, false, "", ""},
+		{"samo sirovo, drugo uložilo", sirovoNa, true, "", ""},
 	} {
 		t.Run(sl.ime, func(t *testing.T) {
 			a, b := noviCvor(t, "izd-a"), noviCvor(t, "izd-b")
@@ -172,6 +171,8 @@ func TestPrimljenaIzmjenaIOznakaIzdanja(t *testing.T) {
 		{"observer", func(r *models.Reading) { r.Observer = "Marko Marić" }, ""},
 		{"note", func(r *models.Reading) { r.Note = "letva zamućena" }, ""},
 		{"vrsta_biljeske", func(r *models.Reading) { r.VrstaBiljeske = models.BiljeskaProcjena }, ""},
+		{"sirovo_cm", func(r *models.Reading) { cm := 150; r.SirovoCm = &cm }, ""},
+		{"origin", func(r *models.Reading) { r.Origin = "vodostaji.voda.hr" }, ""},
 	}
 	pokriveni := map[string]bool{}
 	for _, sl := range slucajevi {
