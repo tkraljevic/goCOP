@@ -520,15 +520,35 @@ func TestIzvozIzdanjaBezKvaraKojiSusjedNePotvrdjuje(t *testing.T) {
 	provjeriIzmjereno(t, izmjereno, "vodostaj", "120", "6", "7", "8")
 }
 
-// Kad sito ne zna prosijati zadana očitanja, kad prepoznavač kvarova pada
+// Sita spojena kao na čvoru: stranica ima sito koje ne čeka učenje letve
+// (plato.BezCekanja) i dok svojstva nisu naučena vidi samo ručne oznake, a
+// izvoz svoje, koje čeka. Kvar koji susjed ne potvrđuje izvoz zato ne uzima
+// ni odmah nakon pokretanja.
+func TestIzvozIzdanjaSaSitimaKaoNaCvoru(t *testing.T) {
+	izmisljeniSusjedi(t)
+	r := novaRijekaSKvarom(t)
+	izdano := time.Now().UTC().Truncate(time.Hour).Add(-48 * time.Hour)
+	sat := func(h int) time.Time { return izdano.Add(time.Duration(h) * time.Hour) }
+	r.satno("srednja", sat(-71), sat(10), uKvaru(sat(-10), sat(5)))
+	p := plato.Novi(r.baza, nil, nil, nil)
+	stranica := prognoza.NovoSito(r.baza, nil, plato.BezCekanja{P: p})
+	izvoz := prognoza.NovoSito(r.baza, nil, p)
+	r.h.SetSito(func() SitoOcitanja { return stranica })
+	r.h.SetSitoIzvoza(func() SitoIzvoza { return izvoz })
+	izmjereno := izvozSrednje(t, r, izdano)
+	provjeriIzmjereno(t, izmjereno, "vodostaj", "", "1", "2", "3", "4", "5")
+	provjeriIzmjereno(t, izmjereno, "vodostaj", "120", "6", "7", "8")
+}
+
+// Kad izvoz nema svoje sito (a stranica ima), kad prepoznavač kvarova pada
 // ili kad se arhiva ne da pročitati, ne zna se koji su sati u kvaru, pa
 // letva ostaje bez izmjerenog, i uz ispravna očitanja.
 func TestIzvozIzdanjaBezIzmjerenogKadSeKvarNeZna(t *testing.T) {
 	for ime, pokvari := range map[string]func(r *rijekaSKvarom){
-		"sito bez prosijavanja očitanja": func(r *rijekaSKvarom) { r.h.SetSito(func() SitoOcitanja { return sitoSGreskom{} }) },
+		"izvoz bez svog sita": func(r *rijekaSKvarom) { r.h.SetSitoIzvoza(func() SitoIzvoza { return nil }) },
 		"prepoznavač kvarova pada": func(r *rijekaSKvarom) {
 			s := prognoza.NovoSito(r.baza, nil, prepoznavacKojiPada{})
-			r.h.SetSito(func() SitoOcitanja { return s })
+			r.h.SetSitoIzvoza(func() SitoIzvoza { return s })
 		},
 		"zatvorena arhiva": func(r *rijekaSKvarom) {
 			arh := arhivaBrojki(t, nil)

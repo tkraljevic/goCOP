@@ -86,6 +86,7 @@ type Server struct {
 	javni        *javnivodostaji.Uvoznik                           // preuzimanje javnih vodostaja; prazno kad nije uključeno
 	kvarovi      KvaroviMjerila                                    // kvar mjerila letve; nil kad se ne provjerava
 	sito         SitoOcitanja                                      // očitanja koja prognoza ne uzima; nil kad se ne provjerava
+	sitoIzvoza   SitoIzvoza                                        // sito izvoza izdanja, čeka učenje letve; nil kad se ne provjerava
 	pricuvno     func(ctx context.Context) prognoza.PricuvniPodaci // pričuvni Excel prognoze
 	// ključ kojim se zaključavaju lozinke za Geolux HydroView; izveden iz
 	// ključa čvora, pa lozinka vrijedi samo na ovom računalu
@@ -1053,6 +1054,7 @@ func (s *Server) setupRoutes() {
 	prognozeH.SetCuvaniDani(s.cuvaniDani)
 	prognozeH.SetReadings(s.readingService)
 	prognozeH.SetSito(func() SitoOcitanja { return s.sito })
+	prognozeH.SetSitoIzvoza(func() SitoIzvoza { return s.sitoIzvoza })
 	prognozeH.kisa = func() KisaSlivovaFunc { return s.kisaSlivova }
 	prognozeH.SetWatercourses(s.watercourseService)
 	prognozeH.SetArhiva(s.Arhiva)
@@ -2285,6 +2287,11 @@ func (s *Server) SetKvaroviMjerila(k KvaroviMjerila) { s.kvarovi = k }
 // jutro i mjerilo uzdužnog profila.
 // Isto sito čisti i krajnosti iz očitanja na stranici letve i u
 // get_station.
+// SetSitoIzvoza daje izvozu izdanja sito koje čeka da se svojstva letve
+// nauče. Sito stranice (SetSitoPrognoze) dotad vidi samo ručne oznake kvara,
+// pa bi automatski prepoznat kvar ušao u izmjereno.
+func (s *Server) SetSitoIzvoza(k SitoIzvoza) { s.sitoIzvoza = k }
+
 func (s *Server) SetSitoPrognoze(k SitoOcitanja) {
 	s.sito = k
 	s.readingService.SetSitoKrajnosti(sitoKrajnosti(s.trenutnoSito))

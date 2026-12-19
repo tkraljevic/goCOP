@@ -94,6 +94,15 @@ func sitoPrognoze(dbPath string, pragovi *skok.Pragovi, kvarovi *plato.Procjenit
 	return prognoza.NovoSito(ocitanja, pragovi, plato.BezCekanja{P: kvarovi}).SGranicom(kvarovi.GornjaGranica)
 }
 
+// sitoIzvoza je sito po kojem izvoz izdanja ostavlja prazno izmjereno u
+// satima kvara: ista pravila kao sito stranice, ali čeka da se svojstva
+// letve nauče. Bez čekanja bi do tada vidio samo ručne oznake, pa bi
+// automatski prepoznat kvar ušao u mjere točnosti.
+func sitoIzvoza(dbPath string, pragovi *skok.Pragovi, kvarovi *plato.Procjenitelj) *prognoza.Sito {
+	ocitanja, _ := sql.Open("sqlite", db.SamoZaCitanje(dbPath)) // upravljač postoji, pa ne pada
+	return prognoza.NovoSito(ocitanja, pragovi, kvarovi).SGranicom(kvarovi.GornjaGranica)
+}
+
 // sitoArhive je sito po kojem svježa arhiva izdvaja sate kvara iz arhive:
 // ista pravila i isti prepoznavač kvara kao lanac. Ulaganje ide noću, pa
 // smije pričekati da se svojstva letve nauče. nil bez prepoznavača kvara.

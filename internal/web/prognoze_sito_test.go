@@ -57,6 +57,7 @@ func novaRijekaSKvarom(t *testing.T) *rijekaSKvarom {
 	r.sito = prognoza.NovoSito(baza, nil, plato.Novi(baza, nil, nil, nil))
 	r.h = &PrognozeHandler{readings: service.NewReadingService(r.ocitanja, stanice, nil, nil, nil)}
 	r.h.SetSito(func() SitoOcitanja { return r.sito })
+	r.h.SetSitoIzvoza(func() SitoIzvoza { return r.sito })
 	return r
 }
 

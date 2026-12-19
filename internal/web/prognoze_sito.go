@@ -30,14 +30,18 @@ type SitoOcitanja interface {
 
 // SitoIzvoza prosije zadana očitanja letve (prognoza.Sito.ProsijOcitanja).
 // Izvoz izdanja njime gleda i očitanja koja su već u arhivi, a greška
-// prepoznavanja kvarova mu se vraća.
+// prepoznavanja kvarova mu se vraća. Za razliku od sita stranice čeka da se
+// svojstva letve nauče, pa vidi i kvar koji prepoznavač tek treba naučiti.
 type SitoIzvoza interface {
 	ProsijOcitanja(ctx context.Context, letva string, rs []models.Reading) (prognoza.Prosijano, error)
 }
 
-// errSitoBezIzvoza: sito ne zna prosijati zadana očitanja, pa se ne zna koji
+// errSitoBezIzvoza: stranica ima sito, a izvoz nema svoje, pa se ne zna koji
 // su sati u kvaru.
-var errSitoBezIzvoza = errors.New("sito ne prosijava zadana očitanja")
+var errSitoBezIzvoza = errors.New("izvoz nema sito koje čeka učenje letve")
+
+// SetSitoIzvoza daje izvozu izdanja sito (SitoIzvoza).
+func (h *PrognozeHandler) SetSitoIzvoza(f func() SitoIzvoza) { h.sitoIzvoza = f }
 
 // OkoSita je koliko prije i poslije traženog razdoblja sito gleda očitanja:
 // pravila skoka i kvara mjere od razine prije i čekaju očitanje poslije
@@ -138,18 +142,22 @@ func (h *PrognozeHandler) mjerenjaIzvoza(ctx context.Context, st models.Station,
 	}), nil
 }
 
-// prosijanoZaIzvoz je odgovor sita izvoza za očitanja rs; nil kad sita nema.
+// prosijanoZaIzvoz je odgovor sita izvoza za očitanja rs; nil kad čvor ne
+// provjerava kvar (nema ni sita stranice). Sito stranice se za izvoz ne
+// uzima: dok svojstva letve nisu naučena, ne vidi automatski prepoznat kvar.
 func (h *PrognozeHandler) prosijanoZaIzvoz(ctx context.Context, st models.Station, rs []models.Reading) (*prognoza.Prosijano, error) {
-	if h.sito == nil || st.Code == "" {
+	if st.Code == "" {
 		return nil, nil
 	}
-	sito := h.sito()
-	if sito == nil {
-		return nil, nil
+	var s SitoIzvoza
+	if h.sitoIzvoza != nil {
+		s = h.sitoIzvoza()
 	}
-	s, ima := sito.(SitoIzvoza)
-	if !ima {
-		return nil, errSitoBezIzvoza
+	if s == nil {
+		if h.sito != nil && h.sito() != nil {
+			return nil, errSitoBezIzvoza
+		}
+		return nil, nil
 	}
 	p, err := s.ProsijOcitanja(ctx, st.Code, rs)
 	if err != nil {

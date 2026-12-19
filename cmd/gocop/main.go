@@ -1059,6 +1059,7 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	// granice letve, kvar koji potvrđuje susjedna letva), ne uzima ni
 	// stranica Prognoze kad sama čita očitanja.
 	server.SetSitoPrognoze(sitoPrognoze(*dbPath, pragovi, kvarovi))
+	server.SetSitoIzvoza(sitoIzvoza(*dbPath, pragovi, kvarovi))
 	go potrosnja.Radi(syncCtx, potrosnja.KvaroviMjerila, func(ctx context.Context) { pripremiKvarove(ctx, kvarovi) })
 	// procesor zadnjih 10 minuta za stranicu Potrošnja resursa
 	go potrosnja.Uzorkuj(syncCtx)
