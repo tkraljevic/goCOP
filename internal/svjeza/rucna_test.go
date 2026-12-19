@@ -249,8 +249,8 @@ func TestSamoRucneLetve(t *testing.T) {
 	if r := vrijednosti(redci(t, koren, "dunav", "proba", IzvorRucnog, "vodostaj")); r[zg(2026, 11, 24, 7).UTC()] != 205 {
 		t.Fatalf("ručno nije uloženo: %v", r)
 	}
-	if puts, _ := filepath.Glob(filepath.Join(koren, "*", "bez-mape")); len(puts) != 0 { // greška samo uz kriv uzorak
-		t.Errorf("letvi bez mape napravljena je mapa: %v", puts)
+	if puts, err := filepath.Glob(filepath.Join(koren, "*", "bez-mape")); err != nil || len(puts) != 0 {
+		t.Errorf("letvi bez mape napravljena je mapa: %v %v", puts, err)
 	}
 	druga, err := u.Ulozi(zg(2026, 11, 26, 1), true, false)
 	if err != nil || len(druga.Letve) != 0 || len(druga.Preskocene) != 0 {
