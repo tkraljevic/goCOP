@@ -231,6 +231,15 @@ func TestSitoProsijOcitanjaKaoProsij(t *testing.T) {
 				izPopisa.Gledano(satDB(h)), izTablice.Gledano(satDB(h)))
 		}
 	}
+	// očitanje samo s protokom sito vidi, a ono bez ijedne vrijednosti ne
+	protok := 312.5
+	samoProtok, err := prazna.ProsijOcitanja(ctx, "donji-brod", append(ocitanjaDonjegBroda(),
+		models.Reading{MeasuredAt: satDB(25).UTC(), FlowM3s: &protok, Source: models.ReadingSourceImport},
+		models.Reading{MeasuredAt: satDB(26).UTC(), Source: models.ReadingSourceImport}))
+	if err != nil || !samoProtok.Gledano(satDB(25)) || samoProtok.Izbaceno(satDB(25)) || samoProtok.Gledano(satDB(26)) {
+		t.Errorf("samo protok gledan %v, izbačen %v; bez vrijednosti gledan %v (%v)",
+			samoProtok.Gledano(satDB(25)), samoProtok.Izbaceno(satDB(25)), samoProtok.Gledano(satDB(26)), err)
+	}
 	k.greska = errors.New("arhiva zauzeta")
 	if _, err := prazna.ProsijOcitanja(ctx, "donji-brod", ocitanjaDonjegBroda()); err == nil {
 		t.Error("greška prepoznavanja nije vraćena")
