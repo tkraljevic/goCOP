@@ -50,7 +50,12 @@ func (u *Ulagac) uloziRucna(sliv, letva string, kraj time.Time, iz *Ishod, ostac
 	if err != nil {
 		return false, false, err
 	}
-	p := promjeneRucnih(rucna, citajPopisRucnih(u.Koren)[letva], kraj.AddDate(0, 0, -prepisRucnih), kraj)
+	popis, err := citajPopisRucnih(u.Koren)
+	if err != nil {
+		javiPopisRucnih(ostaci, err)
+		return false, false, nil
+	}
+	p := promjeneRucnih(rucna, popis[letva], kraj.AddDate(0, 0, -prepisRucnih), kraj)
 	if !p.mijenjaStablo() {
 		return false, false, u.zapamtiRucna(letva, p)
 	}
@@ -213,7 +218,10 @@ func (u *Ulagac) zapamtiRucna(letva string, p rucnaPromjene) error {
 	if len(p.upisi)+len(p.makni)+len(p.zaboravi) == 0 {
 		return nil
 	}
-	popis := citajPopisRucnih(u.Koren)
+	popis, err := citajPopisRucnih(u.Koren)
+	if err != nil {
+		return err
+	}
 	for _, r := range p.upisi {
 		popis.upisi(letva, r.Vrijeme.Unix(), r.Vrijednost)
 	}
@@ -266,7 +274,8 @@ func obradjene(iz *Ishod) []string {
 func (u *Ulagac) letveSRucnima() ([]string, error) {
 	letve, err := stupac(u.Baza, `SELECT DISTINCT s.code FROM readings r JOIN stations s ON s.id = r.station_id
 		WHERE r.source = ?`, models.ReadingSourceManual)
-	for letva := range citajPopisRucnih(u.Koren) {
+	popis, _ := citajPopisRucnih(u.Koren) // kad se ne da pročitati, ručna te noći preskoči uloziRucna
+	for letva := range popis {
 		if !slices.Contains(letve, letva) {
 			letve = append(letve, letva)
 		}

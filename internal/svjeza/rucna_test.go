@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -273,7 +274,11 @@ func TestSamoRucneLetve(t *testing.T) {
 // upisanih je koliko ručnih letve drži popis onoga što je svježa upisala.
 func upisanih(t *testing.T, u *Ulagac, letva string) int {
 	t.Helper()
-	return len(citajPopisRucnih(u.Koren)[letva])
+	p, err := citajPopisRucnih(u.Koren)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return len(p[letva])
 }
 
 // Ručni niz koji arhiva drži, a u stablu nema datoteku, ne dira se, kao ni
@@ -422,11 +427,19 @@ func TestPokvarenIspravljeniPrijeRucnih(t *testing.T) {
 // zatečeni niz i baze pri izboru letava ne prolazi tiho.
 func TestRucnaKvarPopisaIArhive(t *testing.T) {
 	t.Run("upis u popis odbijen", func(t *testing.T) {
+		if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+			t.Skip("prava na mapi ovdje ne zaustavljaju upis")
+		}
 		u, koren := cvor(t)
 		rucno(t, u, "r1", zg(2026, 11, 24, 7), 205, "", "")
-		if err := os.Mkdir(filepath.Join(koren, datotekaRucnih), 0o755); err != nil { // mapa umjesto popisa
+		// u mapu letve smije se pisati, a u korijen stabla, gdje stoji popis, ne
+		if err := os.MkdirAll(filepath.Join(koren, "dunav", "proba"), 0o755); err != nil {
 			t.Fatal(err)
 		}
+		if err := os.Chmod(koren, 0o555); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(koren, 0o755) }) //nolint:errcheck // da TempDir može obrisati stablo
 		if iz, err := u.Ulozi(zg(2026, 11, 25, 1), true, false); err != nil || !preskocenaSamo(iz, "proba") {
 			t.Errorf("upis odbijen: %+v (%v)", iz, err)
 		}
@@ -499,5 +512,68 @@ func TestMaknutoRucnoJeVelikaPromjena(t *testing.T) {
 		if iz, err := u.Ulozi(zg(2026, 11, 27, 1), true, false); err != nil || !slices.Equal(iz.Velike, []string{"proba"}) || !velika(t, u, "proba") {
 			t.Errorf("živa %v, brisanje: velike %v (%v)", ziva, iz.Velike, err)
 		}
+	}
+}
+
+// Popis upisanih koji postoji, a ne da se pročitati, ne smije se pregaziti
+// praznim: ručna se te noći preskaču, ostatak ulaganja ide, a greška se
+// javi jednom. Kad se popis opet da pročitati, ručna se ulože i maknu kao
+// inače. Nalaz pregleda #1113.
+func TestPopisRucnihKojiSeNeDaProcitati(t *testing.T) {
+	for _, ziva := range []bool{false, true} {
+		u, koren := cvor(t)
+		zivo := func(dan int) {
+			if ziva {
+				upisi(t, u, "proba", javnivodostaji.Podrijetlo, zg(2026, 11, dan, 10), 210, nil, nil, "")
+			}
+		}
+		zivo(24)
+		rucno(t, u, "r1", zg(2026, 11, 24, 7), 205, "", "")
+		if _, err := u.Ulozi(zg(2026, 11, 25, 1), true, false); err != nil {
+			t.Fatal(err)
+		}
+		put := filepath.Join(koren, datotekaRucnih)
+		if err := os.Rename(put, put+".sa-strane"); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Mkdir(put, 0o755); err != nil { // mapa umjesto datoteke: postoji, a ne da se pročitati
+			t.Fatal(err)
+		}
+		zivo(25)
+		if _, err := u.Baza.Exec(`DELETE FROM readings WHERE id = 'r1'`); err != nil {
+			t.Fatal(err)
+		}
+		rucno(t, u, "r2", zg(2026, 11, 25, 7), 206, "", "")
+		iz, err := u.Ulozi(zg(2026, 11, 26, 1), true, false)
+		if err == nil || strings.Count(err.Error(), "ručna te noći nisu uložena") != 1 || len(iz.Preskocene) != 0 {
+			t.Errorf("živa %v, nečitljiv popis: %+v, %v", ziva, iz, err)
+		}
+		if r := vrijednosti(redci(t, koren, "dunav", "proba", IzvorRucnog, "vodostaj")); len(r) != 1 || r[zg(2026, 11, 24, 7).UTC()] != 205 {
+			t.Errorf("živa %v, uz nečitljiv popis ručna su %v, želim ih netaknuta", ziva, r)
+		}
+		if st, err := os.Stat(put); err != nil || !st.IsDir() {
+			t.Errorf("živa %v, nečitljiv popis je pregažen: %v", ziva, err)
+		}
+		if err := os.Remove(put); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(put+".sa-strane", put); err != nil {
+			t.Fatal(err)
+		}
+		zivo(26)
+		if _, err := u.Ulozi(zg(2026, 11, 27, 1), true, false); err != nil {
+			t.Fatal(err)
+		}
+		if r := vrijednosti(redci(t, koren, "dunav", "proba", IzvorRucnog, "vodostaj")); len(r) != 1 || r[zg(2026, 11, 25, 7).UTC()] != 206 {
+			t.Errorf("živa %v, nakon popravka ručna su %v", ziva, r)
+		}
+	}
+}
+
+// Popis upisanih čita se i kad su mu redci završeni s „\r\n”.
+func TestPopisRucnihSCRLF(t *testing.T) {
+	p, err := razumiPopisRucnih(glavaRucnih + "\r\nproba;2026-11-24T06:00:00Z;205\r\n")
+	if err != nil || p["proba"][zg(2026, 11, 24, 7).Unix()] != 205 {
+		t.Errorf("popis %v, %v", p, err)
 	}
 }

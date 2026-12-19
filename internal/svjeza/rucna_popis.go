@@ -1,6 +1,7 @@
 package svjeza
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -27,29 +28,45 @@ const glavaRucnih = "letva;vrijeme_utc;vodostaj_cm"
 // popisRucnih su upisana ručna očitanja po letvi i trenutku (Unix sekunde).
 type popisRucnih map[string]map[int64]float64
 
-// citajPopisRucnih čita popis upisanih. Kad ga nema ili se ne da pročitati,
-// popis je prazan: svježa tada samo dopunjuje i ne miče ništa, kao prvi put.
-// Popis koji se ne da razumjeti preimenuje se u <ime>.ostecen, da ostane za
-// pregled.
-func citajPopisRucnih(koren string) popisRucnih {
+// errPopisRucnih javlja da popis upisanih postoji, a ne da se pročitati.
+var errPopisRucnih = errors.New("popis upisanih ručnih očitanja se ne da pročitati, pa ručna te noći nisu uložena")
+
+// citajPopisRucnih čita popis upisanih. Kad ga nema, popis je prazan:
+// svježa tada samo dopunjuje i ne miče ništa, kao prvi put. Tako je i s
+// popisom koji se ne da razumjeti; on se preimenuje u <ime>.ostecen, da
+// ostane za pregled. Popis koji postoji, a ne da se pročitati, vraća
+// errPopisRucnih: ručna se te noći preskaču i popis se ne piše, da se ne
+// izgubi (nalaz pregleda #1113).
+func citajPopisRucnih(koren string) (popisRucnih, error) {
 	put := filepath.Join(koren, datotekaRucnih)
 	b, err := os.ReadFile(put)
-	if err != nil {
-		return popisRucnih{}
+	if os.IsNotExist(err) {
+		return popisRucnih{}, nil
+	} else if err != nil {
+		return nil, fmt.Errorf("%w: %w", errPopisRucnih, err)
 	}
 	p, err := razumiPopisRucnih(string(b))
 	if err != nil {
 		_ = os.Rename(put, put+".ostecen") // kad ne uspije, idući upis ionako zamijeni oštećen popis
-		return popisRucnih{}
+		return popisRucnih{}, nil
 	}
-	return p
+	return p, nil
+}
+
+// javiPopisRucnih doda grešku popisa upisanih u ostatke, samo jednom po
+// ulaganju.
+func javiPopisRucnih(ostaci *error, err error) {
+	if !errors.Is(*ostaci, errPopisRucnih) {
+		*ostaci = errors.Join(*ostaci, err)
+	}
 }
 
 // razumiPopisRucnih čita sadržaj popisa; svaki redak mora biti ispravan.
+// Kraj retka smije biti i „\r\n”.
 func razumiPopisRucnih(s string) (popisRucnih, error) {
 	redci := strings.Split(strings.TrimSuffix(s, "\n"), "\n")
-	if redci[0] != glavaRucnih {
-		return nil, fmt.Errorf("glava popisa je %q", redci[0])
+	if glava := strings.TrimRight(redci[0], "\r"); glava != glavaRucnih {
+		return nil, fmt.Errorf("glava popisa je %q", glava)
 	}
 	p := popisRucnih{}
 	for i, r := range redci[1:] {
@@ -62,7 +79,7 @@ func razumiPopisRucnih(s string) (popisRucnih, error) {
 
 // dodajRedak doda u popis jedan redak „letva;vrijeme;vrijednost”.
 func (p popisRucnih) dodajRedak(r string) error {
-	d := strings.Split(r, ";")
+	d := strings.Split(strings.TrimRight(r, "\r"), ";")
 	if len(d) != 3 || d[0] == "" {
 		return fmt.Errorf("%q nije letva, vrijeme i vrijednost", r)
 	}
