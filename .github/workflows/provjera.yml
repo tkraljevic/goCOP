@@ -63,6 +63,10 @@ jobs:
           path: ${{ runner.temp }}/golangci-cache
           key: golangci-cache-${{ runner.os }}-${{ runner.arch }}-${{ steps.quality-env.outputs.go }}-${{ steps.quality-env.outputs.lint }}-${{ github.sha }}
           restore-keys: golangci-cache-${{ runner.os }}-${{ runner.arch }}-${{ steps.quality-env.outputs.go }}-${{ steps.quality-env.outputs.lint }}-
+      # R za testove skripte mjere.R s „O prognozi”: u CI-u bez njega ti
+      # testovi padaju, ne preskaču se (trebaRscript u internal/web).
+      - name: R za mjere.R
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends r-base-core
       - run: make quality-tools quality-test
       # Prvi prolaz ponovno mjeri ISTI prihvaćeni commit na platformi CI-a.
       # Ne uspoređujemo Linux s macOS baselineom niti novi kod sa samim sobom.
@@ -144,6 +148,11 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: ${{ env.GO_VERSION }}
+      # R za testove skripte mjere.R s „O prognozi”: u CI-u bez njega ti
+      # testovi padaju, ne preskaču se (trebaRscript u internal/web).
+      - name: R za mjere.R
+        if: matrix.dio == 'race-ostali'
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends r-base-core
       - name: Testovi pod race nadzorom
         run: make quality-race RACE_DIO=${{ matrix.dio }}
       - name: Zapisi testova (i kada padnu)
@@ -198,6 +207,10 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: ${{ env.GO_VERSION }}
+      # R za testove skripte mjere.R s „O prognozi”: u CI-u bez njega ti
+      # testovi padaju, ne preskaču se (trebaRscript u internal/web).
+      - name: R za mjere.R
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends r-base-core
       - run: make quality-puni-race
       - name: Zapis testova (i kada padnu)
         if: always()

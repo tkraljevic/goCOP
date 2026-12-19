@@ -70,12 +70,15 @@ func (s *JavniSpremiste) Postojeca(ctx context.Context, stationID string, od, do
 // njega, kako god davno bio, po trenutku (UTC, unix), iz bilo kojeg izvora:
 // od njih preuzimanje mjeri skok nove vrijednosti (paket skok). Zadnji
 // prije razdoblja kaže da je ispred novih rupa, a ne nova letva: prvo
-// očitanje nakon ispada mjeri se prema idućima (skok.PoRupi).
+// očitanje nakon ispada mjeri se prema idućima (skok.PoRupi). Ručno čiji
+// vodostaj ne smije u račun (models.UvjetRucnogZaRacun) nije razina: uz
+// procjenu ili vodu preko letve ispravno mjerenje izgledalo bi kao skok.
 func (s *JavniSpremiste) Razine(ctx context.Context, stationID string, od, do time.Time) (map[int64]int, error) {
+	uvjet := models.UvjetRucnogZaRacun("")
 	rows, err := s.db.QueryContext(ctx, `SELECT measured_at, level_cm FROM readings
-		WHERE station_id = ? AND measured_at BETWEEN ? AND ? AND level_cm IS NOT NULL
+		WHERE station_id = ? AND measured_at BETWEEN ? AND ? AND level_cm IS NOT NULL AND `+uvjet+`
 		UNION ALL SELECT * FROM (SELECT measured_at, level_cm FROM readings
-		WHERE station_id = ? AND measured_at < ? AND level_cm IS NOT NULL ORDER BY measured_at DESC LIMIT 1)`,
+		WHERE station_id = ? AND measured_at < ? AND level_cm IS NOT NULL AND `+uvjet+` ORDER BY measured_at DESC LIMIT 1)`,
 		stationID, od.UTC(), do.UTC(), stationID, od.UTC())
 	if err != nil {
 		return nil, err
@@ -96,20 +99,22 @@ func (s *JavniSpremiste) Razine(ctx context.Context, stationID string, od, do ti
 // Vodostaji vraća vodostaje koje letva ima u razdoblju, redom mjerenja, i
 // ono što ispravak telemetrije (javnivodostaji) treba znati o vremenu prije
 // njega: zadnji preuzeti, po kojem se zna koliki je ispravak vrijedio na
-// početku razdoblja, i zadnje ručno iz deset dana prije razdoblja sa svim
-// preuzetima od njega do razdoblja, po kojima se zna je li prvo ručno u
-// razdoblju potvrdilo ispravak i je li uređaj u međuvremenu bio u ispadu.
+// početku razdoblja, i zadnje pouzdano ručno iz deset dana prije razdoblja
+// sa svim preuzetima od njega do razdoblja, po kojima se zna je li prvo ručno
+// u razdoblju potvrdilo ispravak i je li uređaj u međuvremenu bio u ispadu.
+// Ručno čiji vodostaj ne smije u račun (models.UvjetRucnogZaRacun) ne daje
+// ispravak, pa se ne vraća.
 func (s *JavniSpremiste) Vodostaji(ctx context.Context, stationID string, od, do time.Time) ([]models.UpisanoOcitanje, error) {
 	const vodostaji = `SELECT id, measured_at, level_cm, sirovo_cm, source, origin FROM readings
 		WHERE station_id = ? AND level_cm IS NOT NULL AND `
 	rows, err := s.db.QueryContext(ctx, `WITH rucno AS (`+vodostaji+`source = ? AND measured_at >= ? AND measured_at < ?
-			ORDER BY measured_at DESC LIMIT 1)
+			AND `+models.UvjetRucnogZaRacun("")+` ORDER BY measured_at DESC LIMIT 1)
 		SELECT * FROM (`+vodostaji+`source = ? AND measured_at < ? ORDER BY measured_at DESC LIMIT 1)
 		UNION SELECT * FROM rucno
 		UNION `+vodostaji+`source = ? AND measured_at < ? AND measured_at >= COALESCE((SELECT MAX(measured_at) FROM readings
 			WHERE station_id = ? AND source = ? AND level_cm IS NOT NULL AND measured_at <= (SELECT measured_at FROM rucno)),
 			(SELECT measured_at FROM rucno))
-		UNION `+vodostaji+`measured_at BETWEEN ? AND ?
+		UNION `+vodostaji+`measured_at BETWEEN ? AND ? AND `+models.UvjetRucnogZaRacun("")+`
 		ORDER BY measured_at`,
 		stationID, models.ReadingSourceManual, od.Add(-10*24*time.Hour).UTC(), od.UTC(), // isto kao rasponIspravka
 		stationID, models.ReadingSourceImport, od.UTC(),

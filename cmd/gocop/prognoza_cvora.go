@@ -135,6 +135,34 @@ func uzCekanje(osvjezivac *prognoza.Osvjezivac, ulagac *svjeza.Ulagac, p cekanje
 	ulagac.CekanjaRucnog = cekanjaLetvi(p)
 }
 
+// sitoIzvoza je sito po kojem izvoz izdanja ostavlja prazno izmjereno u
+// satima kvara i u satima koji čekaju ručno očitanje: ista pravila kao sito
+// stranice, ali čeka da se svojstva letve nauče. Bez čekanja bi do tada
+// vidio samo ručne oznake, pa bi automatski prepoznat kvar ušao u mjere
+// točnosti.
+func sitoIzvoza(dbPath string, pragovi *skok.Pragovi, kvarovi *plato.Procjenitelj, cekanje cekanjeRucnog) *prognoza.Sito {
+	ocitanja, _ := sql.Open("sqlite", db.SamoZaCitanje(dbPath)) // upravljač postoji, pa ne pada
+	return prognoza.NovoSito(ocitanja, pragovi, kvarovi).SGranicom(kvarovi.GornjaGranica).
+		SCekanjemRucnog(cekanjeLetve(cekanje))
+}
+
+// sitaPosluzitelja su sita koja poslužitelj predaje stranici i izvozu.
+type sitaPosluzitelja interface {
+	SetSitoPrognoze(web.SitoOcitanja)
+	SetSitoIzvoza(web.SitoIzvoza)
+}
+
+// spojiSita daje stranici Prognoze i izvozu izdanja njihova sita, oba s
+// čekanjem ručnog očitanja iz očitanja čvora. Uz to prepoznavač kvarova
+// susjede, kao i samu letvu, za sate koje baza čvora više nema čita iz
+// arhive: bez toga izvoz izdanja starijeg od roka brisanja ne bi vidio kvar
+// koji potvrđuje samo susjed.
+func spojiSita(s sitaPosluzitelja, ocitanja *repository.ReadingRepository, dbPath string, pragovi *skok.Pragovi, kvarovi *plato.Procjenitelj) {
+	kvarovi.PostaviStaraOcitanja(ocitanja.JavnaIzArhive)
+	s.SetSitoPrognoze(sitoPrognoze(dbPath, pragovi, kvarovi, ocitanja))
+	s.SetSitoIzvoza(sitoIzvoza(dbPath, pragovi, kvarovi, ocitanja))
+}
+
 // sitoArhive je sito po kojem svježa arhiva izdvaja sate kvara iz arhive:
 // ista pravila i isti prepoznavač kvara kao lanac. Ulaganje ide noću, pa
 // smije pričekati da se svojstva letve nauče. nil bez prepoznavača kvara.
@@ -195,7 +223,7 @@ func pokreniPrognozu(o ovisnostiPrognoze) *sql.DB {
 		return nil
 	}
 	osvjezivac := &prognoza.Osvjezivac{Baza: pb, Ocitanja: ocitanjaRO,
-		Arhiva: arhivaRO, Najdalje: 96, Model: prognoza.ModelLanac, Cvor: nazivCvora, Pragovi: o.pragovi, Kvarovi: o.kvarovi, Granica: o.granica}
+		Arhiva: arhivaRO, ArhivaPut: o.arhivaPut, Najdalje: 96, Model: prognoza.ModelLanac, Cvor: nazivCvora, Pragovi: o.pragovi, Kvarovi: o.kvarovi, Granica: o.granica}
 	// Izdanje putuje razmjenom: ostali čvorovi ga upišu u svoju bazu
 	// prognoza, a namješteni model ide uz njega kad se promijeni.
 	var oborineDB *sql.DB // baza oborina; kiša ide uz izdanje
@@ -219,7 +247,7 @@ func pokreniPrognozu(o ovisnostiPrognoze) *sql.DB {
 	// Pričuvni Excel: veze naših letvi s mađarskim i srpskim iz arhive, uz
 	// predupis zadnjih tuđih prognoza — za dan kad naša prognoza ne radi.
 	server.SetPricuvno(func(ctx context.Context) prognoza.PricuvniPodaci {
-		return prognoza.PricuvniIzracun(ctx, arhivaRO, ocitanjaRO, pb, time.Now(), models.Zagreb)
+		return osvjezivac.PricuvniIzracun(ctx, pb, time.Now(), models.Zagreb)
 	})
 	server.SetKisaSlivova(kisaSlivova(osvjezivac, arhivaRO, pb, peersService))
 	oborineUvoznik, kisUvoznik, ob := pripremiOborine(database, dbPath, node, server, osvjezivac)

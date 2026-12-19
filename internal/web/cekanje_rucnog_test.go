@@ -11,13 +11,15 @@ import (
 
 	"gocop/internal/arhiva"
 	"gocop/internal/models"
+	"gocop/internal/repository"
 )
 
 // Brojevi u ovim provjerama su izmišljeni.
 
 // Sati koji čekaju ručno očitanje dobiju u natpisu razlog po stanju čekanja;
 // ostali retci popisa nisu razlog čekanja. Kad letva više ne čeka, ručno je
-// stiglo i sati se iduće noći vraćaju u arhivu, pa ih natpis preskače.
+// stiglo i sati se iduće noći vraćaju u arhivu, pa ih natpis preskače kao
+// sate obrisane oznake. Drugi redak koji drži isti sat ostavlja ga.
 func TestRazloziCekanjaUNatpisu(t *testing.T) {
 	sat := func(h int) time.Time { return time.Date(2026, 12, 15, h, 0, 0, 0, time.UTC) }
 	popis := []arhiva.KvarPrograma{
@@ -25,29 +27,58 @@ func TestRazloziCekanjaUNatpisu(t *testing.T) {
 		{Letva: "jezero", Izvor: "hv-uzivo", Velicina: "vodostaj", Od: sat(2), Razlog: arhiva.RazlogOznaka},
 	}
 	ceka := models.CekanjeRucnog{Od: sat(14), Stanje: models.NakonIspada}
-	razlozi, vracaju := razloziCekanja(popis, ceka, sat(20))
-	if len(razlozi) != 1 || len(vracaju) != 0 || !razlozi[0].od.Equal(sat(14)) || !razlozi[0].do.Equal(sat(20)) ||
+	razlozi := razloziCekanja(popis, ceka, sat(20))
+	if len(razlozi) != 1 || !razlozi[0].od.Equal(sat(14)) || !razlozi[0].do.Equal(sat(20)) ||
 		razlozi[0].tekst != "mjerni uređaj poslije ispada čeka ručno očitanje" {
-		t.Fatalf("razlozi čekanja %+v, vraćaju %+v", razlozi, vracaju)
+		t.Fatalf("razlozi čekanja %+v", razlozi)
+	}
+	if vracaju, ostali := vracajuSe(popis, ceka, sat(20)); len(vracaju) != 0 || len(ostali) != len(popis) {
+		t.Errorf("letva čeka, a retci se vraćaju: %+v %+v", vracaju, ostali)
 	}
 	want := []string{"Iz arhive su izdvojena 3 sata, od 15. 12. u 15 h do 15. 12. u 17 h: " +
 		"mjerni uređaj poslije ispada čeka ručno očitanje." + nisuObrisani}
-	if g := natpisiIzdvojenih(razdoblja([]time.Time{sat(14), sat(15), sat(16)}, razlozi, vracaju)); !slices.Equal(g, want) {
+	if g := natpisiIzdvojenih(razdoblja(izdvojena(sat(14), sat(15), sat(16)), razlozi, skrivanje{})); !slices.Equal(g, want) {
 		t.Errorf("natpis %q", g)
 	}
 	for _, s := range []models.StanjeCekanja{models.CekaDrugoRucno, models.RazlikaVecaOd150} {
 		popis[0].Razlog = string(s)
-		if r, _ := razloziCekanja(popis, ceka, sat(20)); len(r) != 1 || r[0].tekst != s.Napomena() {
+		if r := razloziCekanja(popis, ceka, sat(20)); len(r) != 1 || r[0].tekst != s.Napomena() {
 			t.Errorf("%s: %+v", s, r)
 		}
 	}
 
-	razlozi, vracaju = razloziCekanja(popis, models.CekanjeRucnog{}, sat(20))
-	if len(razlozi) != 0 || len(vracaju) != 1 {
-		t.Fatalf("letva više ne čeka: razlozi %+v, vraćaju %+v", razlozi, vracaju)
+	if r := razloziCekanja(popis, models.CekanjeRucnog{}, sat(20)); len(r) != 0 {
+		t.Fatalf("letva više ne čeka: razlozi %+v", r)
 	}
-	if g := natpisiIzdvojenih(razdoblja([]time.Time{sat(14), sat(15), sat(16)}, razlozi, vracaju)); len(g) != 0 {
+	vracaju, ostali := vracajuSe(popis, models.CekanjeRucnog{}, sat(20))
+	if len(vracaju) != 1 || len(ostali) != 1 || ostali[0].Razlog != arhiva.RazlogOznaka {
+		t.Fatalf("letva više ne čeka: vraćaju %+v, ostali %+v", vracaju, ostali)
+	}
+	if g := natpisiIzdvojenih(razdoblja(izdvojena(sat(14), sat(15), sat(16)), nil, skrivanje{obrisane: vracaju})); len(g) != 0 {
 		t.Errorf("natpis sati koji se vraćaju %q", g)
+	}
+	drugi := []arhiva.KvarPrograma{{Letva: "jezero", Izvor: "hv-uzivo", Velicina: "vodostaj", Od: sat(15), Razlog: arhiva.RazlogSusjed}}
+	if g := natpisiIzdvojenih(razdoblja(izdvojena(sat(14), sat(15), sat(16)), nil, skrivanje{obrisane: vracaju, drugi: drugi})); len(g) != 1 {
+		t.Errorf("sati koje drži i drugi redak: natpis %q", g)
+	}
+
+	// Skrivanje stranice: redak čekanja letve koja više ne čeka skriva sat,
+	// dok letva čeka ne skriva ga, a bez pročitanih oznaka ne skriva se ništa.
+	h, sada := &ReadingsHandler{}, sat(20)
+	o := repository.IzdvojenoOcitanje{Izvor: "hv-uzivo", Vrijeme: sat(15), Vrijednost: 1}
+	for _, sl := range []struct {
+		ime       string
+		ceka      models.CekanjeRucnog
+		procitano bool
+		skriva    bool
+	}{
+		{"ne čeka", models.CekanjeRucnog{}, true, true},
+		{"čeka", ceka, true, false},
+		{"oznake nisu pročitane", models.CekanjeRucnog{}, false, false},
+	} {
+		if g := h.skrivanjeZa("jezero", popis[:1], nil, sl.ceka, sl.procitano, sat(0), sada).skriva(o); g != sl.skriva {
+			t.Errorf("%s: skriva %v, želim %v", sl.ime, g, sl.skriva)
+		}
 	}
 }
 

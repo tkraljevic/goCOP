@@ -66,8 +66,15 @@ func (o *okolinaCekanja) preuzeto(st *models.Station, pomak int, sati ...time.Ti
 // rucno upisuje ručno očitanje letve.
 func (o *okolinaCekanja) rucno(st *models.Station, kad time.Time, cm int) {
 	o.t.Helper()
+	o.rucnoS(st, kad, cm, "", "")
+}
+
+// rucnoS upisuje ručno očitanje letve sa zadanom kvalitetom i vrstom
+// bilješke.
+func (o *okolinaCekanja) rucnoS(st *models.Station, kad time.Time, cm int, kvaliteta, vrsta string) {
+	o.t.Helper()
 	if err := o.readings.Create(o.ctx, &models.Reading{StationID: st.ID.String(), MeasuredAt: kad, LevelCm: &cm,
-		Source: models.ReadingSourceManual}); err != nil {
+		Source: models.ReadingSourceManual, Quality: kvaliteta, VrstaBiljeske: vrsta}); err != nil {
 		o.t.Fatal(err)
 	}
 }
@@ -167,6 +174,44 @@ func TestCekanjeRazlike(t *testing.T) {
 	o.ceka("nova razlika iza velikih", sat(100), map[string]models.CekanjeRucnog{"bara": {Od: sat(48), Stanje: models.CekaDrugoRucno}})
 	o.rucno(o.bara, sat(120), 272)
 	o.ceka("ručno se slaže s uređajem", sat(130), map[string]models.CekanjeRucnog{})
+}
+
+// Preračunato ručno očitanje i procjena ne završavaju čekanje i ne
+// postavljaju ispravak, ni poslije ispada ni uz razliku prema uređaju, i
+// kad iza njih ima preuzetih očitanja. Pouzdano ručno čekanje završi.
+func TestNepouzdanoRucnoNeZavrsavaCekanje(t *testing.T) {
+	o, kraj := novaOkolinaCekanja(t)
+	defer kraj()
+	pocetak := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	sat := func(h int) time.Time { return pocetak.Add(time.Duration(h) * time.Hour) }
+	var sati []time.Time
+	for h := 0; h <= 100; h++ {
+		if h <= 20 || h >= 30 {
+			sati = append(sati, sat(h))
+		}
+	}
+	o.preuzeto(o.jezero, -30, sati...)
+	o.preuzeto(o.bara, 0, sati...)
+	o.rucno(o.jezero, sat(10), 270)
+	o.dokaz(o.jezero, sat(28), sat(20))
+	o.rucno(o.bara, sat(10), 290)
+	cekaju := map[string]models.CekanjeRucnog{"jezero": {Od: sat(30), Stanje: models.NakonIspada},
+		"bara": {Od: sat(10), Stanje: models.CekaDrugoRucno}}
+	o.ceka("prije nepouzdanog ručnog", sat(40), cekaju)
+	for i, nepouzdano := range []struct{ kvaliteta, vrsta string }{
+		{models.QualityReconstructed, ""}, {"", models.BiljeskaProcjena}, {models.QualityUncertain, ""},
+	} {
+		kad := sat(50 + 10*i)
+		o.rucnoS(o.jezero, kad, 270, nepouzdano.kvaliteta, nepouzdano.vrsta)
+		o.rucnoS(o.bara, kad, 272, nepouzdano.kvaliteta, nepouzdano.vrsta)
+		o.ceka("ručno "+nepouzdano.kvaliteta+nepouzdano.vrsta, kad.Add(2*time.Hour), cekaju)
+		if s, err := o.readings.StanjeIspravka(o.ctx, o.jezero.ID.String(), kad.Add(2*time.Hour)); err != nil || !s.RucnoKad.Equal(sat(10)) {
+			t.Errorf("ručno %+v postavlja ispravak: %+v (%v)", nepouzdano, s, err)
+		}
+	}
+	o.rucno(o.jezero, sat(90), 270)
+	o.rucno(o.bara, sat(90), 272)
+	o.ceka("pouzdano ručno", sat(92), map[string]models.CekanjeRucnog{})
 }
 
 // Greške čitanja javljaju se, a ne pretvaraju u „ne čeka”.

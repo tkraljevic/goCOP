@@ -182,3 +182,31 @@ func TestPopisKvarovaCekanjeRucnogGreske(t *testing.T) {
 		t.Errorf("nečitljivo stablo letve koja čeka: %+v", retci)
 	}
 }
+
+// Retke čekanja program piše sam, kao retke oznaka i susjeda: stari redak
+// čekanja nije redak bez razloga, a preneseni redak čekanja na dojavi koja
+// nije živa ostaje uz grešku prijenosa i kao zadržani redak. Redak s
+// razlogom koji program ne zna ostaje kakav jest. Brojevi su izmišljeni.
+func TestRetciCekanjaKaoRetciPrograma(t *testing.T) {
+	dolje, gore := 299.0, 301.0
+	for _, s := range []models.StanjeCekanja{models.NakonIspada, models.CekaDrugoRucno, models.RazlikaVecaOd150} {
+		k := arhiva.KvarPrograma{Letva: "proba", Izvor: "letva-hv", Velicina: "vodostaj", Od: zg(2026, 11, 24, 14),
+			Najmanje: &dolje, Najvise: &gore, Razlog: string(s)}
+		if ostali, err := retciBezRazloga([]arhiva.KvarPrograma{k}); len(ostali) != 0 || err != nil {
+			t.Errorf("%s: redak bez razloga %+v (%v)", s, ostali, err)
+		}
+		if g := stariPreneseni([]arhiva.KvarPrograma{k}, "proba"); len(g) != 1 {
+			t.Errorf("%s: stari preneseni %+v", s, g)
+		}
+		if !prenesenRedak(k, "proba") {
+			t.Errorf("%s: nije preneseni redak", s)
+		}
+	}
+	nepoznat := arhiva.KvarPrograma{Letva: "proba", Izvor: "letva-hv", Velicina: "vodostaj", Najmanje: &dolje, Najvise: &gore, Razlog: "nepoznat"}
+	if ostali, err := retciBezRazloga([]arhiva.KvarPrograma{nepoznat}); len(ostali) != 1 || err == nil {
+		t.Errorf("nepoznat razlog: %+v (%v)", ostali, err)
+	}
+	if g := stariPreneseni([]arhiva.KvarPrograma{nepoznat}, "proba"); len(g) != 0 || prenesenRedak(nepoznat, "proba") {
+		t.Errorf("nepoznat razlog kao preneseni redak: %+v", g)
+	}
+}

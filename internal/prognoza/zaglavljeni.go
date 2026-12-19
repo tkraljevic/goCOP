@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
+	"fmt"
 	"log"
 	"maps"
 	"math"
@@ -105,15 +106,26 @@ func kvaroviIzdanja(ctx context.Context) []KvarMjerila {
 	return out
 }
 
-// bezZaglavljenih izbaci iz sati letve sate kvara mjerila koje potvrđuje
-// susjedna letva, a svaki kvar zabilježi za napomenu i vrati, i onaj koji
-// ostaje u računu. Kad se kvar ne da provjeriti (baza), sati ostaju kakvi
-// jesu.
+// bezZaglavljenih je kvaroviIIzbaci za lanac: kad se kvar ili čekanje ne da
+// provjeriti (baza), greška se samo zapiše, a sati ostaju kakvi jesu.
 func (o *Osvjezivac) bezZaglavljenih(ctx context.Context, letva string, sati map[int64]sirovoOcitanje) []plato.Kvar {
+	kvarovi, err := o.kvaroviIIzbaci(ctx, letva, sati)
+	if err != nil {
+		log.Printf("prognoza: kvar mjerila %s se ne da provjeriti: %v", letva, err)
+		return nil
+	}
+	return kvarovi
+}
+
+// kvaroviIIzbaci izbaci iz sati letve sate kvara mjerila koje potvrđuje
+// susjedna letva i sate koji čekaju ručno očitanje, a svaki kvar zabilježi
+// za napomenu i vrati, i onaj koji ostaje u računu. Kad se kvar ili
+// čekanje ne da provjeriti, vraća grešku, a sati ostaju kakvi jesu.
+func (o *Osvjezivac) kvaroviIIzbaci(ctx context.Context, letva string, sati map[int64]sirovoOcitanje) ([]plato.Kvar, error) {
 	redom, tocke := automatskiSati(sati)
-	kvarovi := o.prepoznati(ctx, letva, tocke)
-	if k, ceka := o.cekanjeRucnog(ctx, letva); ceka {
-		kvarovi = append(kvarovi, k)
+	kvarovi, err := o.kvaroviICekanje(ctx, letva, tocke)
+	if err != nil {
+		return nil, err
 	}
 	sada := time.Now()
 	for i := range kvarovi {
@@ -124,41 +136,52 @@ func (o *Osvjezivac) bezZaglavljenih(ctx context.Context, letva string, sati map
 			izbaciSate(sati, redom, k)
 		}
 	}
-	return kvarovi
+	return kvarovi, nil
+}
+
+// kvaroviICekanje su kvarovi mjerila koje prepoznavač nađe u točkama
+// letve i, kad vrijednosti uređaja čekaju ručno očitanje, kvar čekanja.
+func (o *Osvjezivac) kvaroviICekanje(ctx context.Context, letva string, tocke []plato.Tocka) ([]plato.Kvar, error) {
+	kvarovi, err := o.prepoznati(ctx, letva, tocke)
+	if err != nil {
+		return nil, err
+	}
+	k, ceka, err := o.cekanjeRucnog(ctx, letva)
+	if err != nil {
+		return nil, err
+	}
+	if ceka {
+		kvarovi = append(kvarovi, k)
+	}
+	return kvarovi, nil
 }
 
 // prepoznati su kvarovi mjerila koje prepoznavač nađe u točkama letve;
-// bez prepoznavača ili kad se ne da provjeriti (baza), nijedan.
-func (o *Osvjezivac) prepoznati(ctx context.Context, letva string, tocke []plato.Tocka) []plato.Kvar {
+// bez prepoznavača nijedan.
+func (o *Osvjezivac) prepoznati(ctx context.Context, letva string, tocke []plato.Tocka) ([]plato.Kvar, error) {
 	if o.Kvarovi == nil {
-		return nil
+		return nil, nil
 	}
-	kvarovi, err := o.Kvarovi.Kvarovi(ctx, letva, tocke)
-	if err != nil {
-		log.Printf("prognoza: kvar mjerila %s se ne da provjeriti: %v", letva, err)
-		return nil
-	}
-	return kvarovi
+	return o.Kvarovi.Kvarovi(ctx, letva, tocke)
 }
 
 // cekanjeRucnog je kvar od sata od kojega vrijednosti uređaja čekaju
 // ručno očitanje. Traje do zadnjeg sata (doZadnjegSata), jer ručnog još
-// nema. Kad se stanje ne da pročitati, ništa ne čeka, kao i kad se kvar ne
+// nema. Kad se stanje ne da pročitati, vraća grešku, kao i kad se kvar ne
 // da provjeriti.
-func (o *Osvjezivac) cekanjeRucnog(ctx context.Context, letva string) (plato.Kvar, bool) {
+func (o *Osvjezivac) cekanjeRucnog(ctx context.Context, letva string) (plato.Kvar, bool, error) {
 	if o.CekanjeRucnog == nil {
-		return plato.Kvar{}, false
+		return plato.Kvar{}, false, nil
 	}
 	c, err := o.CekanjeRucnog(ctx, letva)
 	if err != nil {
-		log.Printf("prognoza: ne da se provjeriti čeka li %s ručno očitanje: %v", letva, err)
-		return plato.Kvar{}, false
+		return plato.Kvar{}, false, fmt.Errorf("čeka li ručno očitanje: %w", err)
 	}
 	if !c.Ceka() {
-		return plato.Kvar{}, false
+		return plato.Kvar{}, false, nil
 	}
 	od := time.Unix(satOcitanja(c.Od.Unix())*3600, 0).UTC()
-	return plato.Kvar{Od: od, Do: od, Traje: true, CekaRucno: c.Stanje}, true
+	return plato.Kvar{Od: od, Do: od, Traje: true, CekaRucno: c.Stanje}, true, nil
 }
 
 // doZadnjegSata produlji otvorenu ručnu oznaku i čekanje ručnog do

@@ -1418,8 +1418,13 @@
     </ul>
     <p>Izbor ostaje uz vodostaj i kad očitanje uđe u arhivu. Tada se vidi kao značka uz vrijednost
       na kartici <strong>Historijat</strong>.</p>
-    <p>Oznaka zasad ne mijenja zabilježeni najviši i najniži vodostaj letve. On se računa iz arhive i
-      svih očitanja, s oznakom ili bez nje.</p>
+    <p>Procjena, voda preko letve, letva na suhom i nepouzdano očitanje vide se uz očitanje, ali
+      program s njima ne računa: ne ispravljaju mjerni uređaj i ne ulaze u prognozu ni u arhivu. Isto
+      vrijedi za očitanje označeno kao sumnjivo ili preračunato. Obična napomena, maksimum, minimum i
+      događaj ispravljaju uređaj kao i dosad.</p>
+    <p>Oznaka maksimuma ili minimuma zasad ne mijenja zabilježeni najviši i najniži vodostaj letve. On
+      se računa iz arhive i iz očitanja s kojima program računa, pa procjena, voda preko letve, letva na
+      suhom i nepouzdano očitanje u njega ne ulaze.</p>
     <p>Kad u napomenu upišeš npr. „maksimum” ili „minimum”, program sam predloži vrstu.</p>
     <p>Uz to obrazac ima još ova polja:</p>
     <ul>
@@ -1516,6 +1521,10 @@
       kod crpne stanice unutarnju i vanjsku stranu. Tako ulazi i u graf i u prognozu letve.</p>
     <p><strong>Ispravak prenesenog vodostaja.</strong> Takvo očitanje letve ispravlja se i briše
       samo na objektu.</p>
+    <p><strong>Vrsta uz vodostaj objekta.</strong> Obrazac objekta zasad ima jedno polje
+      <em>Što ovo očitanje jest</em> za oba vodostaja. Procjena, voda preko letve, letva na suhom i
+      nepouzdano očitanje zato vrijede za obje letve. Maksimum, minimum i događaj ostaju samo na
+      objektu, a na letvama je vodostaj obično očitanje.</p>
 
     <h3 id="ocitanja-vaznost">Zašto je ručno očitanje važno</h3>
     <p>Mjerni uređaj s vremenom zna odlutati, zastati ili odskočiti, a letva ne griješi. Zato je
@@ -1650,11 +1659,12 @@
       znamenka tako ne pomiče ništa.</p>
     <p><strong>Poslije ispada uređaja.</strong> Kad uređaj ne javlja dulje od 6 sati, ispravak od
       prije ispada više ne služi kao potvrda. Okvir tada dobiva oznaku <em>čeka potvrdu</em> i kaže
-      od kada do kada uređaj nije javljao. Prvo ručno očitanje poslije ispada odmah postavlja novi
-      ispravak, bez čekanja drugog. Ispad se broji samo kad je računalo za to vrijeme preuzimalo
-      očitanja, a izvor nije dao ništa novo. Računalo koje je za vrijeme ispada bilo ugašeno računa
-      po starom pravilu dok ne stigne drugo ručno očitanje, a očitanja koja su već upisana ne
-      prepravlja.</p>
+      od kada do kada uređaj nije javljao. Do prvog ručnog očitanja poslije ispada vrijedi stari
+      ispravak. To ručno očitanje odmah postavlja novi ispravak, bez čekanja drugog. Novi ispravak
+      vrijedi i za očitanja od kraja ispada do tog ručnog, najviše deset dana unatrag. Ispad se
+      broji samo kad je računalo za to vrijeme preuzimalo očitanja, a izvor nije dao ništa novo.
+      Računalo koje je za vrijeme ispada bilo ugašeno računa po starom pravilu dok ne stigne drugo
+      ručno očitanje, a očitanja koja su već upisana ne prepravlja.</p>
     <p>Od tada svako preuzeto očitanje dobiva tu razliku, sve do sljedećeg ručnog očitanja. Uz
       ispravljeno očitanje piše što je pokazao uređaj i za koliko je ispravljeno, npr. <em>uređaj
       355 cm, ispravljeno −43 cm po ručnom očitanju</em>.</p>
@@ -1938,6 +1948,12 @@
       vodostaj ispravljen po ručnom očitanju. Ručno
       očitanje može promijeniti ispravak do deset dana unatrag, pa računalo pri svakom ulaganju
       letve iznova upiše ispravljene vodostaje za barem zadnjih 11 dana.</p>
+    <p>Na isti način ulaže i ručna očitanja s letve, kao zaseban izvor, onakva kakva su očitana. To
+      radi i za letvu koja ima samo ručna očitanja, ako ovo računalo drži izvorne datoteke arhive te
+      letve. Ne ulazi očitanje uz koje je bilješka „procjena, nije očitano”, „nepouzdano očitanje”,
+      „voda preko letve” ili „letva na suhom”. Ako ručno očitanje ispraviš, ispravak stigne i u arhivu dok je očitanje
+      još u programu. Ako ga obrišeš ili mu promijeniš vrijeme, arhiva to dobije samo za očitanja
+      mlađa od 12 dana.</p>
     <p>Računalo s ulogom <em>Izdaje prognozu</em> isto radi s kišom, snijegom i temperaturom zraka
       oborinskih točaka.</p>
     <p>Letve odmah ugradi u svoju arhivu, a ostalima izda paket letve najviše jednom tjedno. Paket
@@ -1978,14 +1994,18 @@
       <li>ručno očitano na letvi ide u <code>cop-rucno</code>, jer je čovjek pred letvom neovisna
         kontrola telemetrije i ne stapa se s njom,</li>
       <li>rekonstruirano ide u <code>preracun-cop</code>,</li>
-      <li>sumnjiva očitanja se ne ulažu.</li>
+      <li>sumnjiva očitanja se ne ulažu,</li>
+      <li>ne ulaže se ni ručno očitanje uz bilješku „procjena, nije očitano”, „nepouzdano
+        očitanje”, „voda preko letve” ili „letva na suhom”, kao ni pri noćnom ulaganju.</li>
     </ul>
     <p>Uložena očitanja i dalje stoje u operativnoj bazi i knjizi verzija. Opterećivati ih prestaju
       tek nakon pospremanja, koje briše očitanja i njihove verzije.</p>
     <p><strong>Pospremanje uloženog</strong> je brisanje očitanja iz operativne baze nakon ulaganja
       u arhivu. Izvodi se kao zaseban korak, uz izričitu potvrdu. Program neposredno prije brisanja
       još jednom provjeri nalazi li se svaka pojedina vrijednost u arhivi. Ako ijedna nedostaje, ne
-      briše se ništa.</p>
+      briše se ništa. Ručno očitanje pospremanje preskače prvih 13 dana, i kad je uloženo. Po njemu
+      svježa arhiva zna koje je ručno očitanje obrisano u programu, pa ga makne i iz arhive.
+      Sumnjivo očitanje i ručno koje se ne ulaže pospremanje ne briše.</p>
 
     <h4 id="arhiva-izdanja">Izdanja i izvori arhive</h4>
     <p>Izdanja arhive i izvore arhive vodi globalni administrator. <strong>Izdanja arhive</strong>
@@ -2560,8 +2580,12 @@
     <p>Modeli se provjeravaju unatrag na arhivi i na poplavnim valovima iz arhive kojima je vrh bio
       iznad pripremnog stanja. Svaki val provjerava se modelom koji ga nije vidio. Rezultate
       pokazuje stranica <em>O prognozi</em>.</p>
-    <p>U odjeljku <em>Suradnja i podaci</em> mogu se preuzeti izdanja kao CSV (zadano zadnji mjesec,
-      vremena u UTC) i datoteke provjere unatrag, kad postoje.</p>
+    <p>Na stranici <a href="/prognoze/o-prognozi#suradnja">O prognozi</a>, u odjeljku <em>Suradnja i
+      podaci</em>, mogu se preuzeti izdanja kao CSV (zadano zadnji mjesec, vremena u UTC) i datoteke
+      provjere unatrag, kad postoje. Djelatnici uz njih dobiju R skriptu koja računa točnost prognoze
+      i opis modela u PDF-u. Gost ne vidi ni jedno ni drugo.</p>
+    <p>Što je u kojem stupcu, kad mjerenje ostaje prazno i kad je mjesec najbolje preuzeti, piše
+      ondje, ispod gumba za preuzimanje.</p>
     <p><strong>Pričuvni izračun.</strong> Za dan kad naša prognoza ne radi, gumb <em>Pričuvni
       izračun</em> na stranici <em>O prognozi</em> daje Excel. On iz mađarskih i srpskih prognoza
       računa naše letve bez programa. Žuta polja su za upis; program ih unaprijed popuni današnjim

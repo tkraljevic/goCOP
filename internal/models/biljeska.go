@@ -1,6 +1,7 @@
 package models
 
 import (
+	"slices"
 	"strings"
 	"time"
 
@@ -55,8 +56,8 @@ var VrsteBiljeske = []struct{ Vrsta, Naziv, Opis string }{
 	{BiljeskaDno, "očitan minimum", "očitano je dno vala; zabilježeni najniži vodostaj letve zasad se ne mijenja"},
 	{BiljeskaIznad, "voda preko letve", "vrijednost je donja granica, ne mjerenje"},
 	{BiljeskaIspod, "letva na suhom", "vrijednost je gornja granica"},
-	{BiljeskaProcjena, "procjena, nije očitano", "vrijednost je čovjekova procjena"},
-	{BiljeskaNepouzdano, "nepouzdano očitanje", "vrijednost je upitna; uz nju stoji siva značka, a vodostaj se i dalje broji kao očitan"},
+	{BiljeskaProcjena, "procjena, nije očitano", "vrijednost je procjena mjeritelja"},
+	{BiljeskaNepouzdano, "nepouzdano očitanje", "vrijednost je upitna; vidi se uz sivu značku, ali program s njom ne računa"},
 	{BiljeskaDogadaj, "događaj", "kontekst; ne dira brojku"},
 }
 
@@ -89,14 +90,32 @@ func (b ArhivaBiljeska) JeDno() bool { return b.Vrsta == BiljeskaDno }
 // JeKrajnost javlja tvrdi li bilješka bilo koju krajnost.
 func (b ArhivaBiljeska) JeKrajnost() bool { return b.JeVrh() || b.JeDno() }
 
-// Pouzdana javlja smije li vrijednost odlučivati o ekstremu i o fazi obrane.
-// Procjena, granica i nepouzdano očitanje ne smiju — svako iz svog razloga.
-func (b ArhivaBiljeska) Pouzdana() bool {
-	switch b.Vrsta {
-	case BiljeskaIznad, BiljeskaIspod, BiljeskaProcjena, BiljeskaNepouzdano:
-		return false
+// Pouzdana javlja smije li vrijednost odlučivati o ekstremu i o fazi obrane:
+// vrsta joj je na popisu pouzdanih (PouzdaneVrsteRucnog). Procjena, granica i
+// nepouzdano očitanje ne smiju, svako iz svog razloga, a ni vrsta koju zna
+// tek noviji program.
+func (b ArhivaBiljeska) Pouzdana() bool { return slices.Contains(PouzdaneVrsteRucnog, b.Vrsta) }
+
+// PouzdaneVrsteRucnog su vrste bilješke uz koje je ručno očitanje mjerenje
+// s letve: obična napomena, očitan vrh ili dno i događaj. Vrsta koje nema na
+// popisu, i ona iz novijeg programa, nije pouzdana.
+var PouzdaneVrsteRucnog = []string{"", BiljeskaVrh, BiljeskaDno, BiljeskaDogadaj}
+
+// PouzdaneKvalitete su kvalitete izmjerene vrijednosti, kao u IsMeasured.
+var PouzdaneKvalitete = []string{"", QualityMeasured}
+
+// VrstaZaLetveObjekta je vrsta bilješke koju očitanje objekta daje
+// vodostajima na obje letve. Obrazac objekta ima jedno polje vrste za oba
+// vodostaja, pa se ne zna na koju se stranu vrh, dno ili događaj odnose: te
+// vrste ostaju samo na objektu, a letve dobiju praznu. Procjena, granica,
+// nepouzdano i vrsta iz novijeg programa idu na obje letve, jer je bolje
+// izgubiti jednu ispravnu vrijednost nego pustiti krivu u ispravak i arhivu
+// (Odluke (19. 12. 2026.)). U 0.0.92 obrazac dobiva vrstu za svaku stranu.
+func VrstaZaLetveObjekta(vrsta string) string {
+	if slices.Contains(PouzdaneVrsteRucnog, vrsta) {
+		return ""
 	}
-	return true
+	return vrsta
 }
 
 // oznakeVrha i oznakeDna služe SAMO da se pri upisu predloži vrsta. Odluka je

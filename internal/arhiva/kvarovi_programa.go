@@ -52,8 +52,26 @@ var glavaPopisaPrograma = []string{"letva", "izvor", "velicina", "od", "do", "na
 const oblikVremena = "2006-01-02 15:04"
 
 // CitajKvarovePrograma čita popis kvarova programa; bez datoteke je prazan.
+// Čita ga jednako blago kao gradnja (procitajKvar): prazan redak preskoči,
+// a od i do primi sa sekundama ili kao sam datum. Razlog je deveti stupac i
+// smije ga ne biti.
 func CitajKvarovePrograma(koren string) ([]KvarPrograma, error) {
-	b, err := os.ReadFile(filepath.Join(koren, datotekaKvarovaPrograma))
+	return citajPopisKvarova(koren, datotekaKvarovaPrograma)
+}
+
+// CitajRucneKvarove čita ručni popis kvarova (kvarovi.csv) istim pravilima
+// kao gradnja; bez datoteke je prazan. Razloga u njemu nema.
+func CitajRucneKvarove(koren string) ([]KvarPrograma, error) {
+	popis, err := citajPopisKvarova(koren, datotekaKvarova)
+	for i := range popis {
+		popis[i].Razlog = ""
+	}
+	return popis, err
+}
+
+// citajPopisKvarova čita jedan popis kvarova iz korijena stabla.
+func citajPopisKvarova(koren, ime string) ([]KvarPrograma, error) {
+	b, err := os.ReadFile(filepath.Join(koren, ime))
 	if os.IsNotExist(err) {
 		return nil, nil
 	} else if err != nil {
@@ -64,55 +82,51 @@ func CitajKvarovePrograma(koren string) ([]KvarPrograma, error) {
 	cr.FieldsPerRecord = -1
 	sve, err := cr.ReadAll()
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", datotekaKvarovaPrograma, err)
+		return nil, fmt.Errorf("%s: %w", ime, err)
 	}
+	return retciPopisa(ime, sve)
+}
+
+// retciPopisa su retci popisa kvarova bez glave i praznih redaka.
+func retciPopisa(ime string, sve [][]string) ([]KvarPrograma, error) {
 	out := make([]KvarPrograma, 0, len(sve))
-	for i, r := range sve[min(1, len(sve)):] {
+	for i, r := range sve {
+		if i == 0 || strings.TrimSpace(strings.Join(r, "")) == "" {
+			continue
+		}
 		k, err := kvarPrograma(r)
 		if err != nil {
-			return nil, fmt.Errorf("%s, redak %d: %w", datotekaKvarovaPrograma, i+2, err)
+			return nil, fmt.Errorf("%s, redak %d: %w", ime, i+1, err)
 		}
 		out = append(out, k)
 	}
 	return out, nil
 }
 
-// kvarPrograma čita jedan redak popisa programa.
-func kvarPrograma(r []string) (KvarPrograma, error) {
-	if len(r) < 9 {
-		return KvarPrograma{}, fmt.Errorf("treba devet stupaca, a ima ih %d", len(r))
-	}
-	k := KvarPrograma{Letva: r[0], Izvor: r[1], Velicina: r[2], Napomena: r[7], Razlog: r[8]}
-	if err := k.procitajRaspon(r[5], r[6]); err != nil {
-		return k, err
-	}
-	zona := zonaIzvora(k.Izvor)
-	od, err := time.ParseInLocation(oblikVremena, r[3], zona)
-	if err != nil {
-		return k, fmt.Errorf("od %q: %w", r[3], err)
-	}
-	k.Od = od.UTC()
-	if r[4] == "" {
-		return k, nil
-	}
-	do, err := time.ParseInLocation(oblikVremena, r[4], zona)
-	if err != nil {
-		return k, fmt.Errorf("do %q: %w", r[4], err)
-	}
-	do = do.UTC()
-	k.Do = &do
-	return k, nil
+// Pogada javlja odvaja li redak u niz -kvar zapis izvora s vremenom t i
+// vrijednošću v, kao gradnja: od i do uključeni, nula ili bez kraja znači
+// da s te strane granice nema, a raspon suzuje na vrijednosti u njemu.
+func (k KvarPrograma) Pogada(izvor string, t time.Time, v float64) bool {
+	return k.Izvor == izvor && (k.Od.IsZero() || !t.Before(k.Od)) && (k.Do == nil || !t.After(*k.Do)) &&
+		uRasponu(k.Najmanje, v, k.Najvise)
 }
 
-// procitajRaspon čita najmanje i najvise retka.
-func (k *KvarPrograma) procitajRaspon(najmanje, najvise string) (err error) {
-	if k.Najmanje, err = brojIliNista(najmanje); err != nil {
-		return fmt.Errorf("najmanje %q: %w", najmanje, err)
+// kvarPrograma čita jedan redak popisa programa pravilima gradnje.
+func kvarPrograma(r []string) (KvarPrograma, error) {
+	letva, p, err := procitajKvar(r)
+	if err != nil {
+		return KvarPrograma{}, err
 	}
-	if k.Najvise, err = brojIliNista(najvise); err != nil {
-		return fmt.Errorf("najvise %q: %w", najvise, err)
+	k := KvarPrograma{Letva: letva, Izvor: p.izvor, Velicina: p.velicina, Najmanje: p.najmanje, Najvise: p.najvise,
+		Napomena: nth(r, 7), Razlog: strings.TrimSpace(nth(r, 8))}
+	if p.od != 0 {
+		k.Od = time.Unix(p.od, 0).UTC()
 	}
-	return nil
+	if p.do != 0 {
+		do := time.Unix(p.do, 0).UTC()
+		k.Do = &do
+	}
+	return k, nil
 }
 
 // Susjed je šifra susjedne letve koja je kvar potvrdila; prazna kad razlog
@@ -131,8 +145,18 @@ func (k KvarPrograma) redak() []string {
 	if k.Do != nil {
 		do = k.Do.In(zona).Format(oblikVremena)
 	}
-	return []string{k.Letva, k.Izvor, k.Velicina, k.Od.In(zona).Format(oblikVremena), do,
+	od := ""
+	if !k.Od.IsZero() {
+		od = k.Od.In(zona).Format(oblikVremena)
+	}
+	return []string{k.Letva, k.Izvor, k.Velicina, od, do,
 		BrojUPopisu(k.Najmanje), BrojUPopisu(k.Najvise), cistaNapomena(k.Napomena), k.Razlog}
+}
+
+// IstiUPopisu javlja bi li dva retka u popisu programa stajala jednako:
+// isti niz, početak, kraj, raspon, napomena i razlog.
+func (k KvarPrograma) IstiUPopisu(d KvarPrograma) bool {
+	return slices.Equal(k.redak(), d.redak())
 }
 
 // BrojUPopisu je granica raspona kako stoji u popisu; bez granice prazno.
@@ -153,11 +177,14 @@ var cistaNapomena = strings.NewReplacer(";", ",", `"`, "'", "\r\n", " ", "\n", "
 // Kraj koji bi tako pao prije početka postaje početak, jer gradnja popis s
 // takvim retkom ne prima.
 func (k KvarPrograma) KaoUPopisu() KvarPrograma {
-	p, _ := kvarPrograma(k.redak()) // redak koji je napisao redak uvijek se pročita
-	if p.Do != nil && p.Do.Before(p.Od) {
-		od := p.Od
-		p.Do = &od
+	r := k.redak()
+	zona := zonaIzvora(k.Izvor)
+	od, _ := granica(r[3], zona, false) // vrijeme koje je napisao redak uvijek se pročita
+	do, _ := granica(r[4], zona, true)  // i kraj koji je napisao redak
+	if od != 0 && do != 0 && do < od {
+		r[4] = r[3]
 	}
+	p, _ := kvarPrograma(r) // redak s letvom, izvorom, veličinom i početkom uvijek se pročita
 	return p
 }
 

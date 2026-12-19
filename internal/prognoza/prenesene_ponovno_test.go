@@ -134,7 +134,7 @@ func TestPrijenosiSvjeziUlaziDajuIstoKaoPrije(t *testing.T) {
 	// ispuštala do sutra.
 	staro := map[string]Prijenos{}
 	for _, pl := range PreneseneLetve {
-		if p, err := NamjestiPrijenos(ctx, o.Arhiva, o.Ocitanja, pl.Letva, pl.Izvori, sada); err == nil {
+		if p, err := o.NamjestiPrijenos(ctx, pl.Letva, pl.Izvori, sada); err == nil {
 			staro[pl.Letva] = p
 		}
 	}

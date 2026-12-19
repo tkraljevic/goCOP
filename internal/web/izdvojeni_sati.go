@@ -9,6 +9,7 @@ import (
 
 	"gocop/internal/arhiva"
 	"gocop/internal/models"
+	"gocop/internal/repository"
 )
 
 // Natpis o izdvojenim satima (Odluke (19. 12. 2026.)): ispod popisa oznaka
@@ -17,8 +18,9 @@ import (
 // najnovije prvo. Razlog je ručna oznaka (operater) ili redak popisa
 // kvarova programa (susjedna letva, vrijednosti koje čekaju ručno
 // očitanje). Računalo koje razlog ne zna, npr. ono koje arhivu samo prima,
-// piše da je uređaj bio u kvaru. Sat je izdvojeno očitanje zaokruženo na
-// najbliži puni sat.
+// piše da je uređaj bio u kvaru. Razlog se gleda po stvarnom vremenu
+// očitanja, a sat je očitanje zaokruženo na najbliži puni sat, tek za
+// prikaz.
 
 const (
 	danaIzdvojenih    = 30
@@ -49,27 +51,48 @@ type razdobljeKvara struct {
 }
 
 // izdvojeniSati su retci natpisa za letvu; prazno kad u zadnjih 30 dana
-// ništa nije izdvojeno ili se arhiva ne da pročitati. ceka je čekanje
-// ručnog očitanja letve sada.
-func (h *ReadingsHandler) izdvojeniSati(ctx context.Context, st *models.Station, oznake []models.KvarUredjaja,
+// ništa nije izdvojeno ili se arhiva ne da pročitati. Kad se oznake nisu
+// dale pročitati (procitane je false), nijedan sat se ne skriva
+// (skrivanjeZa). ceka je čekanje ručnog očitanja letve sada.
+func (h *ReadingsHandler) izdvojeniSati(ctx context.Context, st *models.Station, oznake []models.KvarUredjaja, procitane bool,
 	ceka models.CekanjeRucnog, sada time.Time) []string {
 	arh := h.arh()
 	if arh == nil {
 		return nil
 	}
 	od := sada.AddDate(0, 0, -danaIzdvojenih)
-	sati, err := arh.SatiIzdvojeni(ctx, st.Code, od, sada)
+	ocitanja, err := arh.IzdvojenaOcitanja(ctx, st.Code, od, sada)
 	if err != nil {
 		log.Printf("izdvojeni sati letve %s: %v", st.Code, err)
 		return nil
 	}
-	if len(sati) == 0 {
+	if len(ocitanja) == 0 {
 		return nil
 	}
-	popis := retciLetve(h.popisPrograma(), st.Code, od)
-	cekanja, vracaju := razloziCekanja(popis, ceka, sada)
-	razlozi := slices.Concat(razloziOznaka(oznake, sada), h.razloziSusjeda(ctx, popis, sada), cekanja)
-	return natpisiIzdvojenih(razdoblja(sati, razlozi, append(obrisaneOznake(popis, oznake, sada), vracaju...)))
+	popis, err := h.popisPrograma()
+	popis = retciLetve(popis, st.Code, od)
+	razlozi := slices.Concat(razloziOznaka(oznake, sada), h.razloziSusjeda(ctx, popis, sada), razloziCekanja(popis, ceka, sada))
+	s := h.skrivanjeZa(st.Code, popis, oznake, ceka, procitane && err == nil, od, sada)
+	return natpisiIzdvojenih(razdoblja(ocitanja, razlozi, s))
+}
+
+// skrivanjeZa je ono što natpis letve ne pokazuje. Kad se oznake, popis
+// programa ili ručni popis kvarova nisu dali pročitati (procitano je false
+// ili čitanje vrati grešku), ne skriva se ništa: bez njih se ne zna koji sat
+// drži samo obrisana oznaka. Nalaz pregleda #1117. Retke čekanja letve koja
+// više ne čeka skriva kao obrisane oznake (vracajuSe).
+func (h *ReadingsHandler) skrivanjeZa(letva string, popis []arhiva.KvarPrograma, oznake []models.KvarUredjaja,
+	ceka models.CekanjeRucnog, procitano bool, od, sada time.Time) skrivanje {
+	if !procitano {
+		return skrivanje{}
+	}
+	rucni, err := h.rucniPopis()
+	if err != nil {
+		return skrivanje{}
+	}
+	obrisane, drugi := obrisaneOznake(popis, oznake, sada)
+	vracaju, drugi := vracajuSe(drugi, ceka, sada)
+	return skrivanje{obrisane: append(obrisane, vracaju...), drugi: append(drugi, retciLetve(rucni, letva, od)...)}
 }
 
 // razloziOznaka su ručne oznake kvara letve kao razlozi; oznaka koja traje
@@ -83,23 +106,37 @@ func razloziOznaka(oznake []models.KvarUredjaja, sada time.Time) []razlogKvara {
 }
 
 // razloziCekanja su retci popisa programa za vrijednosti koje čekaju ručno
-// očitanje, s tekstom po stanju; redak bez kraja vrijedi do sada. Kad letva
-// više ne čeka, ručno je stiglo, a popis i arhiva to doznaju tek iduće
-// noći, kad se sati vrate u arhivu: tada su retci među onima koji se
-// vraćaju, kao obrisane oznake.
-func razloziCekanja(popis []arhiva.KvarPrograma, ceka models.CekanjeRucnog, sada time.Time) (razlozi, vracaju []razlogKvara) {
+// očitanje, s tekstom po stanju, dok letva čeka; redak bez kraja vrijedi do
+// sada.
+func razloziCekanja(popis []arhiva.KvarPrograma, ceka models.CekanjeRucnog, sada time.Time) []razlogKvara {
+	if !ceka.Ceka() {
+		return nil
+	}
+	var out []razlogKvara
 	for _, k := range popis {
-		if !models.JeCekanje(k.Razlog) {
-			continue
-		}
-		r := razlogKvara{od: k.Od, do: krajIliSada(k.Do, sada), tekst: models.StanjeCekanja(k.Razlog).Napomena()}
-		if ceka.Ceka() {
-			razlozi = append(razlozi, r)
-		} else {
-			vracaju = append(vracaju, r)
+		if models.JeCekanje(k.Razlog) {
+			out = append(out, razlogKvara{od: k.Od, do: krajIliSada(k.Do, sada), tekst: models.StanjeCekanja(k.Razlog).Napomena()})
 		}
 	}
-	return razlozi, vracaju
+	return out
+}
+
+// vracajuSe odvaja od drugih redaka popisa retke čekanja ručnog očitanja
+// kad letva više ne čeka: ručno je stiglo, a popis i arhiva to doznaju tek
+// iduće noći, kad se sati vrate u arhivu. Takvi retci skrivaju se kao
+// obrisane oznake.
+func vracajuSe(drugi []arhiva.KvarPrograma, ceka models.CekanjeRucnog, sada time.Time) (vracaju []razlogKvara, ostali []arhiva.KvarPrograma) {
+	if ceka.Ceka() {
+		return nil, drugi
+	}
+	for _, k := range drugi {
+		if models.JeCekanje(k.Razlog) {
+			vracaju = append(vracaju, razlogKvara{od: k.Od, do: krajIliSada(k.Do, sada)})
+		} else {
+			ostali = append(ostali, k)
+		}
+	}
+	return vracaju, ostali
 }
 
 // krajIliSada je kraj, a bez kraja sada.
@@ -147,31 +184,72 @@ func (h *ReadingsHandler) razloziSusjeda(ctx context.Context, popis []arhiva.Kva
 
 // obrisaneOznake su retci ručnih oznaka iz popisa programa kojih oznake
 // više nema: operater je oznaku obrisao kao pogrešnu, a popis i arhiva to
-// doznaju tek iduće noći, kad se sati vrate u arhivu. Redak se uz oznaku
-// veže po početku, koji popis drži na minutu.
-func obrisaneOznake(popis []arhiva.KvarPrograma, oznake []models.KvarUredjaja, sada time.Time) []razlogKvara {
-	var out []razlogKvara
+// doznaju tek iduće noći, kad se sati vrate u arhivu. Redak pripada oznaci
+// koja ga drži cijelog (drziRedak), pa i redak prenesen na drugi niz koji
+// počne kasnije od oznake. Ostali retci popisa su drugi.
+func obrisaneOznake(popis []arhiva.KvarPrograma, oznake []models.KvarUredjaja, sada time.Time) (obrisane []razlogKvara, drugi []arhiva.KvarPrograma) {
 	for _, k := range popis {
-		postoji := slices.ContainsFunc(oznake, func(o models.KvarUredjaja) bool { return o.Od.Truncate(time.Minute).Equal(k.Od) })
+		do := krajIliSada(k.Do, sada)
+		postoji := slices.ContainsFunc(oznake, func(o models.KvarUredjaja) bool { return drziRedak(o, k, do, sada) })
 		if k.Razlog == arhiva.RazlogOznaka && !postoji {
-			out = append(out, razlogKvara{od: k.Od, do: krajIliSada(k.Do, sada)})
+			obrisane = append(obrisane, razlogKvara{od: k.Od, do: do})
+		} else {
+			drugi = append(drugi, k)
 		}
 	}
-	return out
+	return obrisane, drugi
 }
 
-// popisPrograma je popis kvarova programa iz stabla; prazno bez stabla ili
-// kad se popis ne da pročitati.
-func (h *ReadingsHandler) popisPrograma() []arhiva.KvarPrograma {
+// drziRedak javlja drži li oznaka cijeli redak popisa koji traje do do:
+// redak počne kad i oznaka ili kasnije i završi najkasnije minutu nakon nje.
+// Oznaka se prvo svede na redak kakav stoji u popisu (KaoUPopisu): na
+// minutu, a sat koji se pri prelasku na zimsko vrijeme ponavlja onako kako
+// ga gradnja čita. Samo preklapanje nije dosta: obrisana oznaka koja se
+// preklapa sa živom inače ne bi bila obrisana (nalaz pregleda #1117).
+func drziRedak(o models.KvarUredjaja, k arhiva.KvarPrograma, do, sada time.Time) bool {
+	p := arhiva.KvarPrograma{Letva: k.Letva, Izvor: k.Izvor, Velicina: k.Velicina, Od: o.Od, Do: o.Do}.KaoUPopisu()
+	return !k.Od.Before(p.Od) && !do.After(krajIliSada(p.Do, sada).Add(time.Minute))
+}
+
+// skrivanje odlučuje koje se izdvojeno očitanje ne pokazuje: ono koje drži
+// samo redak obrisane oznake. Svaki drugi redak popisa programa ili ručnog
+// popisa koji ga odvaja ostavlja ga u natpisu.
+type skrivanje struct {
+	obrisane []razlogKvara
+	drugi    []arhiva.KvarPrograma
+}
+
+// skriva javlja drži li očitanje samo redak obrisane oznake.
+func (s skrivanje) skriva(o repository.IzdvojenoOcitanje) bool {
+	_, pod := razlogSata(o.Vrijeme, s.obrisane)
+	return pod && !slices.ContainsFunc(s.drugi, func(k arhiva.KvarPrograma) bool { return k.Pogada(o.Izvor, o.Vrijeme, o.Vrijednost) })
+}
+
+// popisPrograma je popis kvarova programa iz stabla; prazno bez stabla.
+// Greška znači da se popis ne da pročitati.
+func (h *ReadingsHandler) popisPrograma() ([]arhiva.KvarPrograma, error) {
+	return h.popisIzStabla(arhiva.CitajKvarovePrograma, "popis kvarova programa")
+}
+
+// rucniPopis je ručni popis kvarova iz stabla; prazno bez stabla. Greška
+// znači da se popis ne da pročitati.
+func (h *ReadingsHandler) rucniPopis() ([]arhiva.KvarPrograma, error) {
+	return h.popisIzStabla(arhiva.CitajRucneKvarove, "ručni popis kvarova")
+}
+
+// popisIzStabla čita jedan popis kvarova iz stabla arhive. Računalo bez
+// stabla nema popisa i to nije greška; popis koji se ne da pročitati vraća
+// grešku i bilježi je u dnevnik.
+func (h *ReadingsHandler) popisIzStabla(citaj func(string) ([]arhiva.KvarPrograma, error), ime string) ([]arhiva.KvarPrograma, error) {
 	if h.stablo == nil || h.stablo() == "" {
-		return nil
+		return nil, nil
 	}
-	popis, err := arhiva.CitajKvarovePrograma(h.stablo())
+	popis, err := citaj(h.stablo())
 	if err != nil {
-		log.Printf("popis kvarova programa: %v", err)
-		return nil
+		log.Printf("%s: %v", ime, err)
+		return nil, err
 	}
-	return popis
+	return popis, nil
 }
 
 // imeLetve je ime letve po šifri; prazno kad se letva ne nađe.
@@ -184,31 +262,46 @@ func (h *ReadingsHandler) imeLetve(ctx context.Context, sifra string) string {
 	return ""
 }
 
-// razdoblja slaže izdvojene sate, poredane od najstarijeg, u razdoblja
-// sati istog razloga koji idu jedan za drugim. Sat obrisane oznake bez
-// drugog razloga se preskače, jer se iste noći vraća u arhivu.
-func razdoblja(sati []time.Time, razlozi, obrisane []razlogKvara) []razdobljeKvara {
+// razdoblja slaže izdvojena očitanja, poredana od najstarijeg, u razdoblja
+// punih sati istog razloga koji idu jedan za drugim. Razlog se traži po
+// stvarnom vremenu očitanja. Očitanje koje drži samo redak obrisane oznake
+// se preskače, jer se iste noći vraća u arhivu.
+func razdoblja(ocitanja []repository.IzdvojenoOcitanje, razlozi []razlogKvara, s skrivanje) []razdobljeKvara {
 	var out []razdobljeKvara
-	for _, s := range sati {
-		r, ima := razlogSata(s, razlozi)
-		if _, vraca := razlogSata(s, obrisane); !ima && vraca {
+	for _, o := range ocitanja {
+		r, ima := razlogSata(o.Vrijeme, razlozi)
+		if !ima && s.skriva(o) {
 			continue
 		}
-		if n := len(out); n > 0 && out[n-1].tekst == r.tekst && s.Sub(out[n-1].do) <= time.Hour {
-			out[n-1].do, out[n-1].sati = s, out[n-1].sati+1
-			continue
-		}
-		out = append(out, razdobljeKvara{od: s, do: s, sati: 1, tekst: r.tekst})
+		out = dodajSat(out, punSat(o.Vrijeme), r.tekst)
 	}
 	return out
 }
 
-// razlogSata je prvi razlog čije razdoblje drži puni sat, kao u gradnji
-// arhive (od i do uključeni); bez njega razlog je samo da je uređaj bio u
-// kvaru.
-func razlogSata(sat time.Time, razlozi []razlogKvara) (razlogKvara, bool) {
+// dodajSat dodaje puni sat razdoblju istog razloga koje završava sat prije
+// ili u istom satu, a inače otvori novo razdoblje.
+func dodajSat(out []razdobljeKvara, sat time.Time, tekst string) []razdobljeKvara {
+	n := len(out)
+	if n == 0 || out[n-1].tekst != tekst || sat.Sub(out[n-1].do) > time.Hour {
+		return append(out, razdobljeKvara{od: sat, do: sat, sati: 1, tekst: tekst})
+	}
+	if sat.After(out[n-1].do) {
+		out[n-1].do, out[n-1].sati = sat, out[n-1].sati+1
+	}
+	return out
+}
+
+// punSat je vrijeme zaokruženo na najbliži puni sat.
+func punSat(t time.Time) time.Time {
+	return time.Unix((t.Unix()+1800)/3600*3600, 0).UTC()
+}
+
+// razlogSata je prvi razlog čije razdoblje drži vrijeme očitanja, kao u
+// gradnji arhive (od i do uključeni); bez njega razlog je samo da je uređaj
+// bio u kvaru.
+func razlogSata(kad time.Time, razlozi []razlogKvara) (razlogKvara, bool) {
 	for _, r := range razlozi {
-		if !sat.Before(r.od) && !sat.After(r.do) {
+		if !kad.Before(r.od) && !kad.After(r.do) {
 			return r, true
 		}
 	}

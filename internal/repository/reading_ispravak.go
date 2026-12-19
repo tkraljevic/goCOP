@@ -39,10 +39,11 @@ func (r *ReadingRepository) IspravciTelemetrije(ctx context.Context) (map[string
 }
 
 // StanjeIspravka vraća stanje ispravka jedne letve: ispravak zadnjeg
-// preuzetog očitanja, zadnje ručno očitanje iza kojeg je preuzeto barem
-// jedno očitanje uređaja, uz vrijednost uređaja najbližu njemu (unutar sat i
-// pol), i ispade uređaja poslije tog ručnog. Ručnom se ne gleda starost:
-// čekanje ručnog očitanja traje dok ono ne stigne (Odluke (19. 12. 2026.)).
+// preuzetog očitanja, zadnje pouzdano ručno očitanje iza kojeg je preuzeto
+// barem jedno očitanje uređaja, uz vrijednost uređaja najbližu njemu (unutar
+// sat i pol), i ispade uređaja poslije tog ručnog. Ručnom se ne gleda
+// starost: čekanje ručnog očitanja traje dok ono ne stigne (Odluke (19. 12.
+// 2026.)).
 func (r *ReadingRepository) StanjeIspravka(ctx context.Context, stationID string, sada time.Time) (models.StanjeIspravka, error) {
 	var s models.StanjeIspravka
 	var pomak sql.NullInt64
@@ -70,11 +71,11 @@ type rucnoZaStanje struct {
 	cm  int
 }
 
-// zadnjeRucno upisuje u stanje zadnje ručno očitanje iza kojeg je preuzeto
-// barem jedno očitanje uređaja, vrijednost uređaja uz njega i početak niza
-// ručnih s prevelikom razlikom. Vraća od kada se traži ispad: od tog ručnog
-// ili od vrijednosti uređaja uz njega, kad je kasnija, a bez ručnog od
-// početka deset dana.
+// zadnjeRucno upisuje u stanje zadnje pouzdano ručno očitanje iza kojeg je
+// preuzeto barem jedno očitanje uređaja, vrijednost uređaja uz njega i
+// početak niza ručnih s prevelikom razlikom. Vraća od kada se traži ispad:
+// od tog ručnog ili od vrijednosti uređaja uz njega, kad je kasnija, a bez
+// ručnog od početka deset dana.
 func (r *ReadingRepository) zadnjeRucno(ctx context.Context, stationID string, sada time.Time, s *models.StanjeIspravka) (time.Time, error) {
 	rucna, err := r.rucnaZaStanje(ctx, stationID)
 	if err != nil || len(rucna) == 0 {
@@ -94,12 +95,14 @@ func (r *ReadingRepository) zadnjeRucno(ctx context.Context, stationID string, s
 	return s.RucnoKad, err
 }
 
-// rucnaZaStanje su ručna očitanja letve iza kojih je preuzeto barem jedno
-// očitanje uređaja, najnovije prvo, najviše najviseRucnihUNizu.
+// rucnaZaStanje su pouzdana ručna očitanja letve (models.UvjetRucnogZaRacun)
+// iza kojih je preuzeto barem jedno očitanje uređaja, najnovije prvo,
+// najviše najviseRucnihUNizu. Procjena ili preračunato ne postavlja
+// ispravak, ne završava čekanje i ne prekida niz velikih razlika.
 func (r *ReadingRepository) rucnaZaStanje(ctx context.Context, stationID string) ([]rucnoZaStanje, error) {
 	rows, err := r.db.QueryContext(ctx, `SELECT measured_at, level_cm FROM readings
-		WHERE station_id = ? AND source = ? AND level_cm IS NOT NULL AND measured_at < (SELECT MAX(measured_at) FROM readings
-			WHERE station_id = ? AND source = ? AND level_cm IS NOT NULL)
+		WHERE station_id = ? AND source = ? AND level_cm IS NOT NULL AND `+models.UvjetRucnogZaRacun("")+`
+			AND measured_at < (SELECT MAX(measured_at) FROM readings WHERE station_id = ? AND source = ? AND level_cm IS NOT NULL)
 		ORDER BY measured_at DESC LIMIT ?`, stationID, models.ReadingSourceManual, stationID, models.ReadingSourceImport, najviseRucnihUNizu)
 	var out []rucnoZaStanje
 	err = zaRedove(rows, err, func() error {

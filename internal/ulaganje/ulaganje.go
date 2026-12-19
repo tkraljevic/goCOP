@@ -81,15 +81,16 @@ type Pregled struct {
 	Postaja models.Station
 	Sliv    string
 
-	Ukupno         int
-	Mjereno        int
-	Rucno          int
-	Preracunato    int
-	Temperatura    int // očitanja s temperaturom vode, idu kao niz temperatura
-	Protok         int // očitanja s izmjerenim protokom, idu kao niz protok
-	Sumnjivo       int
-	BezVrijednosti int
-	SBiljeskom     int
+	Ukupno          int
+	Mjereno         int
+	Rucno           int
+	Preracunato     int
+	Temperatura     int // očitanja s temperaturom vode, idu kao niz temperatura
+	Protok          int // očitanja s izmjerenim protokom, idu kao niz protok
+	Sumnjivo        int
+	NepouzdanoRucno int // ručno koje svježa arhiva ne bi uložila (nepouzdanoRucno)
+	BezVrijednosti  int
+	SBiljeskom      int
 
 	Izvor       string
 	IzvorRucnog string
@@ -184,7 +185,9 @@ func Pripremi(ctx context.Context, z Zahtjev) (*Pregled, error) {
 	}
 	p := &Pregled{Postaja: postaja, Sliv: sliv, Ukupno: len(ocitanja),
 		Izvor: z.izvor(), IzvorRucnog: z.izvorRucnog()}
-	p.razvrstano, p.Sumnjivo, p.BezVrijednosti = razvrstaj(ocitanja)
+	var nisu nisuUlozena
+	p.razvrstano, nisu = razvrstaj(ocitanja)
+	p.Sumnjivo, p.NepouzdanoRucno, p.BezVrijednosti = nisu.sumnjivo, nisu.nepouzdanoRucno, nisu.bezVrijednosti
 	p.Mjereno, p.Rucno, p.Preracunato = len(p.mjereno), len(p.rucno), len(p.preracunato)
 	p.Temperatura, p.Protok = p.broj("temperatura"), p.broj("protok")
 	p.SBiljeskom = len(p.biljeske)

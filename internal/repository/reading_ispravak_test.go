@@ -270,10 +270,12 @@ func TestIspravakTelemetrijeGreskeUsredPosla(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	ubaci(models.ReadingSourceManual, -2, "nije broj", nil)
+	// tekst nije mogući vodostaj, pa ga uvjet za ručno ni ne pušta; broj s
+	// decimalom pušta, a ne da se pročitati kao cijeli broj
+	ubaci(models.ReadingSourceManual, -2, 325.5, nil)
 	ubaci(models.ReadingSourceImport, -1, 335, 335)
 	if _, err := readings.StanjeIspravka(ctx, jezero.ID.String(), sada); err == nil {
-		t.Error("ručno očitanje koje nije broj: bez greške")
+		t.Error("ručno očitanje koje nije cijeli broj: bez greške")
 	}
 	if _, err := baza.Exec(`UPDATE readings SET level_cm = 325 WHERE source = ?`, models.ReadingSourceManual); err != nil {
 		t.Fatal(err)

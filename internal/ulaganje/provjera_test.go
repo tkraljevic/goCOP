@@ -153,3 +153,20 @@ func TestZaboravljanjeStajeKadSeVrijednostRazlikuje(t *testing.T) {
 		t.Errorf("nakon pale provjere ostalo %d očitanja, a mora ostati svih 3", n)
 	}
 }
+
+// Vrijednost koju je gradnja odvojila u niz kvara istog izvora je u arhivi;
+// niz kvara drugog izvora ne vrijedi.
+func TestProvjeraNalaziVrijednostUNizuKvara(t *testing.T) {
+	kad := time.Date(2026, 9, 11, 7, 0, 0, 0, time.UTC)
+	nase := arhiva.Redak{Vrijeme: kad, Vrijednost: -160}
+	trazi := []UNizu{{Izvor: "cop", Velicina: "vodostaj", Vrsta: "satni", Redci: []arhiva.Redak{nase}}}
+
+	put := arhivaSNizom(t, "batina", arhiva.Kvarni("cop"), "satni", []arhiva.Redak{nase}, nil)
+	if n, err := ProvjeriUArhivi(put, "batina", trazi); err != nil || n != 0 {
+		t.Errorf("u nizu kvara istog izvora: nedostaje %d, %v; želim 0", n, err)
+	}
+	tudji := arhivaSNizom(t, "batina", arhiva.Kvarni("hv-uzivo"), "satni", []arhiva.Redak{nase}, nil)
+	if n, err := ProvjeriUArhivi(tudji, "batina", trazi); err != nil || n != 1 {
+		t.Errorf("u nizu kvara drugog izvora: nedostaje %d, %v; želim 1", n, err)
+	}
+}

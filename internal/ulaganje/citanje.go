@@ -16,62 +16,140 @@ import (
 
 // razvrstaj dijeli očitanja po tome smiju li i kako u arhivu. Sumnjivo se ne
 // ulaže: arhiva nema mjesto za sumnju po vrijednosti, pa bi ondje izgledalo
-// kao mjerenje.
-func razvrstaj(o []models.Reading) (iz razvrstano, sumnjivo, bezVrijednosti int) {
+// kao mjerenje. Ručno čija kvaliteta nije na popisu pouzdanih ne ulaže se
+// cijelo. Ne ulaže se ni vodostaj ručnog očitanja koji ne smije u račun
+// (nepouzdanoRucno), ni bilješka uz njega. Bilješka uz vodostaj vrijedi samo
+// za vodostaj, pa izmjerena temperatura i protok istog očitanja ulaze
+// (Odluke (19. 12. 2026.)).
+func razvrstaj(o []models.Reading) (iz razvrstano, nisu nisuUlozena) {
 	for _, r := range o {
-		if !r.HasLevel() && !r.HasTemp() && !r.HasFlow() {
-			bezVrijednosti++
+		if nisu.preskoci(r) {
 			continue
 		}
-		if r.Quality == models.QualityUncertain {
-			sumnjivo++
-			continue
+		rucno := r.Source == models.ReadingSourceManual
+		vodostaj := !nepouzdanoRucno(r)
+		if vodostaj {
+			iz.vodostaj(r, rucno)
 		}
-		rucno := r.Quality != models.QualityReconstructed && r.Source == models.ReadingSourceManual
-		if r.LevelCm != nil {
-			red := arhiva.Redak{Vrijeme: r.MeasuredAt.UTC(), Vrijednost: float64(*r.LevelCm)}
-			switch {
-			case r.Quality == models.QualityReconstructed:
-				iz.preracunato = append(iz.preracunato, red)
-			case rucno:
-				// Čovjek pred letvom nije dojava. Podrijetlo se ne smije stopiti:
-				// pri maloj vodi je ručno očitanje jedina neovisna provjera onoga
-				// što telemetrija javlja.
-				iz.rucno = append(iz.rucno, red)
-			default:
-				iz.mjereno = append(iz.mjereno, red)
-			}
-		}
-		// Temperatura i izmjereni protok su mjerenja, ne preračun, pa idu pod
-		// ručni ili dojavni izvor bez obzira je li vodostaj rekonstruiran.
-		if r.TempC != nil {
-			iz.dodaj("temperatura", rucno, arhiva.Redak{Vrijeme: r.MeasuredAt.UTC(), Vrijednost: *r.TempC})
-			if r.TempNote != "" {
-				iz.biljeske = append(iz.biljeske, sBiljeskom{Vrijeme: r.MeasuredAt.UTC(), Velicina: "temperatura", Tekst: r.TempNote, Tko: r.Observer})
-			}
-		}
-		if r.FlowM3s != nil {
-			iz.dodaj("protok", rucno, arhiva.Redak{Vrijeme: r.MeasuredAt.UTC(), Vrijednost: *r.FlowM3s})
-			tekst := r.FlowNote
-			if r.FlowMethod != "" {
-				tekst = strings.TrimSpace(models.FlowMethodLabel(r.FlowMethod) + "; " + tekst)
-				tekst = strings.TrimSuffix(tekst, ";")
-			}
-			if tekst != "" {
-				iz.biljeske = append(iz.biljeske, sBiljeskom{Vrijeme: r.MeasuredAt.UTC(), Velicina: "protok", Tekst: tekst, Tko: r.Observer})
-			}
-		}
-		if r.Note != "" || r.VrstaBiljeske != "" {
-			iz.biljeske = append(iz.biljeske, sBiljeskom{
-				Vrijeme: r.MeasuredAt.UTC(), Vrsta: r.VrstaBiljeske, Tekst: r.Note, Tko: r.Observer})
-		}
+		iz.temperatura(r, rucno)
+		iz.protok(r, rucno, vodostaj)
 		iz.ulozeniID = append(iz.ulozeniID, r.ID.String())
 	}
-	return iz, sumnjivo, bezVrijednosti
+	return iz, nisu
+}
+
+// vodostaj razvrsta vodostaj očitanja i dodaje bilješku uz njega.
+func (iz *razvrstano) vodostaj(r models.Reading, rucno bool) {
+	if r.LevelCm != nil {
+		red := arhiva.Redak{Vrijeme: r.MeasuredAt.UTC(), Vrijednost: float64(*r.LevelCm)}
+		switch {
+		case r.Quality == models.QualityReconstructed:
+			iz.preracunato = append(iz.preracunato, red)
+		case rucno:
+			// Čovjek pred letvom nije dojava. Podrijetlo se ne smije stopiti:
+			// pri maloj vodi je ručno očitanje jedina neovisna provjera onoga
+			// što telemetrija javlja.
+			iz.rucno = append(iz.rucno, red)
+		default:
+			iz.mjereno = append(iz.mjereno, red)
+		}
+	}
+	if r.Note != "" || r.VrstaBiljeske != "" {
+		iz.biljeske = append(iz.biljeske, sBiljeskom{
+			Vrijeme: r.MeasuredAt.UTC(), Vrsta: r.VrstaBiljeske, Tekst: r.Note, Tko: r.Observer})
+	}
+}
+
+// temperatura dodaje temperaturu vode i bilješku uz nju. Temperatura i
+// izmjereni protok su mjerenja, ne preračun, pa idu pod ručni ili dojavni
+// izvor bez obzira je li vodostaj rekonstruiran.
+func (iz *razvrstano) temperatura(r models.Reading, rucno bool) {
+	if r.TempC == nil {
+		return
+	}
+	iz.dodaj("temperatura", rucno, arhiva.Redak{Vrijeme: r.MeasuredAt.UTC(), Vrijednost: *r.TempC})
+	if r.TempNote != "" {
+		iz.biljeske = append(iz.biljeske, sBiljeskom{Vrijeme: r.MeasuredAt.UTC(), Velicina: "temperatura", Tekst: r.TempNote, Tko: r.Observer})
+	}
+}
+
+// protok dodaje protok i bilješku uz njega. Uz vodostaj koji ne ulazi ne
+// ulazi ni protok izračunat iz njega.
+func (iz *razvrstano) protok(r models.Reading, rucno, vodostaj bool) {
+	if r.FlowM3s == nil || !vodostaj && models.ProtokIzNaseKrivulje(r.FlowMethod, r.FlowNote) {
+		return
+	}
+	iz.dodaj("protok", rucno, arhiva.Redak{Vrijeme: r.MeasuredAt.UTC(), Vrijednost: *r.FlowM3s})
+	tekst := r.FlowNote
+	if r.FlowMethod != "" {
+		tekst = strings.TrimSpace(models.FlowMethodLabel(r.FlowMethod) + "; " + tekst)
+		tekst = strings.TrimSuffix(tekst, ";")
+	}
+	if tekst != "" {
+		iz.biljeske = append(iz.biljeske, sBiljeskom{Vrijeme: r.MeasuredAt.UTC(), Velicina: "protok", Tekst: tekst, Tko: r.Observer})
+	}
+}
+
+// nisuUlozena broji očitanja koja razvrstaj ne ulaže, po razlogu.
+type nisuUlozena struct {
+	sumnjivo, nepouzdanoRucno, bezVrijednosti int
+}
+
+// preskoci javlja da se očitanje ne ulaže i izbroji ga pod razlogom. Ručno
+// s vodostajem koji ne smije u račun broji se, a preskače samo kad uz njega
+// nema mjerenja koje ulazi.
+func (n *nisuUlozena) preskoci(r models.Reading) bool {
+	switch {
+	case !r.HasLevel() && !r.HasTemp() && !r.HasFlow():
+		n.bezVrijednosti++
+	case r.Quality == models.QualityUncertain:
+		n.sumnjivo++
+	case nepouzdanaKvalitetaRucnog(r):
+		n.nepouzdanoRucno++
+	case nepouzdanoRucno(r):
+		n.nepouzdanoRucno++
+		return !mjerenjeUzVodostaj(r)
+	default:
+		return false
+	}
+	return true
+}
+
+// mjerenjeUzVodostaj javlja ima li očitanje temperaturu ili izmjereni
+// protok, koji ulaze i kad vodostaj ne smije u račun.
+func mjerenjeUzVodostaj(r models.Reading) bool {
+	return r.TempC != nil || r.FlowM3s != nil && !models.ProtokIzNaseKrivulje(r.FlowMethod, r.FlowNote)
+}
+
+// nepouzdanaKvalitetaRucnog javlja da je očitanje ručno s kvalitetom koja
+// nije na popisu pouzdanih (models.KvalitetaRucnogPouzdana): preračunato ili
+// kvaliteta iz novijeg programa. Takvo ne ulazi cijelo.
+func nepouzdanaKvalitetaRucnog(r models.Reading) bool {
+	return r.Source == models.ReadingSourceManual && !models.KvalitetaRucnogPouzdana(r.Quality)
+}
+
+// nepouzdanoRucno javlja da je očitanje ručno s vodostajem koji ne smije u
+// račun (models.RucnoZaRacun): procjena, nepouzdano, voda izvan letve ili
+// broj koji ne može biti vodostaj.
+func nepouzdanoRucno(r models.Reading) bool {
+	return r.Source == models.ReadingSourceManual && r.LevelCm != nil &&
+		!models.RucnoZaRacun(r.Quality, r.VrstaBiljeske, float64(*r.LevelCm))
+}
+
+// izvanArhive javlja da očitanje ima vrijednost, a ne ide cijelo u arhivu
+// (sumnjivo, nepouzdanaKvalitetaRucnog ili nepouzdanoRucno): pospremanje ga
+// ne traži u arhivi i ne briše ga iz baze, pa ono što nije uloženo ostaje u
+// programu.
+func izvanArhive(r models.Reading) bool {
+	ima := r.HasLevel() || r.HasTemp() || r.HasFlow()
+	return ima && (r.Quality == models.QualityUncertain || nepouzdanaKvalitetaRucnog(r) || nepouzdanoRucno(r))
 }
 
 // zatecenaVrsta javlja pod kojom vrstom taj izvor već stoji u arhivi. Prazno
-// znači da ga ondje nema, pa se vrsta tek bira.
+// znači da ga ondje nema, pa se vrsta tek bira. Kad je popis kvarova cijeli
+// niz izvora odvojio u niz kvara, gradnja niz izvora makne, pa vrstu daje niz
+// kvara (nalaz pregleda #1117). Vodostaj ima prednost, a bez njega vrijedi
+// druga veličina istog izvora, jer sve stoje pod istom vrstom.
 func zatecenaVrsta(arhivaPut, letva, izvor string) string {
 	if arhivaPut == "" {
 		return ""
@@ -82,8 +160,8 @@ func zatecenaVrsta(arhivaPut, letva, izvor string) string {
 	}
 	defer db.Close()
 	var v string
-	err = db.QueryRow(`SELECT vrsta FROM nizovi WHERE letva=? AND izvor=? AND velicina='vodostaj'
-		ORDER BY zapisa DESC LIMIT 1`, letva, izvor).Scan(&v)
+	err = db.QueryRow(`SELECT vrsta FROM nizovi WHERE letva=? AND izvor IN (?, ?)
+		ORDER BY izvor = ? DESC, velicina = 'vodostaj' DESC, zapisa DESC LIMIT 1`, letva, izvor, arhiva.Kvarni(izvor), izvor).Scan(&v)
 	if err != nil {
 		return ""
 	}
@@ -222,7 +300,9 @@ type UNizu struct {
 // bi se obrisao iz operative.
 //
 // Zato se gleda sirova tablica ocitanja kroz identitet niza — letva, izvor,
-// veličina, vrsta — i traži se baš ta vrijednost.
+// veličina, vrsta — i traži se baš ta vrijednost. Vrijednost koju popis
+// kvarova pogađa gradnja odvoji u niz kvara istog izvora (arhiva.Kvarni):
+// ondje je u arhivi, samo ne ulazi u spoj, pa se traži i u njemu.
 func ProvjeriUArhivi(put, letva string, nizovi []UNizu) (int, error) {
 	a, err := sql.Open("sqlite", gocopdb.SamoZaCitanje(put))
 	if err != nil {
@@ -232,35 +312,73 @@ func ProvjeriUArhivi(put, letva string, nizovi []UNizu) (int, error) {
 
 	nedostaje := 0
 	for _, n := range nizovi {
-		if len(n.Redci) == 0 {
-			continue
-		}
-		var id int64
-		err := a.QueryRow(`SELECT id FROM nizovi WHERE letva=? AND izvor=? AND velicina=? AND vrsta=?`,
-			letva, n.Izvor, n.Velicina, n.Vrsta).Scan(&id)
-		if err == sql.ErrNoRows {
-			// Niza uopće nema: nijedna njegova vrijednost nije u arhivi.
-			nedostaje += len(n.Redci)
-			continue
-		}
+		k, err := nedostajeUNizu(a, letva, n)
+		nedostaje += k
 		if err != nil {
 			return nedostaje, err
 		}
-		for _, r := range n.Redci {
-			var k int
-			// Vrijednosti su cjelobrojni centimetri pisani kao realan broj;
-			// usporedba ide preko razlike, ne preko jednakosti.
-			if err := a.QueryRow(`SELECT count(*) FROM ocitanja
-				WHERE niz=? AND vrijeme=? AND abs(vrijednost - ?) < 0.001`,
-				id, r.Vrijeme.Unix(), r.Vrijednost).Scan(&k); err != nil {
-				return nedostaje, err
-			}
-			if k == 0 {
-				nedostaje++
-			}
+	}
+	return nedostaje, nil
+}
+
+// nedostajeUNizu broji vrijednosti niza n kojih nema ni u njegovom nizu ni u
+// njegovom nizu kvara.
+func nedostajeUNizu(a *sql.DB, letva string, n UNizu) (int, error) {
+	if len(n.Redci) == 0 {
+		return 0, nil
+	}
+	idovi, err := idoviNiza(a, letva, n)
+	if err != nil {
+		return 0, err
+	}
+	nedostaje := 0
+	for _, r := range n.Redci {
+		ima, err := uNizovima(a, idovi, r)
+		if err != nil {
+			return nedostaje, err
+		}
+		if !ima {
+			nedostaje++
 		}
 	}
 	return nedostaje, nil
+}
+
+// idoviNiza su oznake niza n i njegova niza kvara koji postoje u arhivi.
+// Bez ijednog nijedna vrijednost niza nije u arhivi.
+func idoviNiza(a *sql.DB, letva string, n UNizu) ([]int64, error) {
+	var idovi []int64
+	for _, izvor := range []string{n.Izvor, arhiva.Kvarni(n.Izvor)} {
+		var id int64
+		err := a.QueryRow(`SELECT id FROM nizovi WHERE letva=? AND izvor=? AND velicina=? AND vrsta=?`,
+			letva, izvor, n.Velicina, n.Vrsta).Scan(&id)
+		if err == sql.ErrNoRows {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		idovi = append(idovi, id)
+	}
+	return idovi, nil
+}
+
+// uNizovima javlja stoji li vrijednost r na svom trenutku u jednom od nizova.
+func uNizovima(a *sql.DB, idovi []int64, r arhiva.Redak) (bool, error) {
+	for _, id := range idovi {
+		var k int
+		// Vrijednosti su cjelobrojni centimetri pisani kao realan broj;
+		// usporedba ide preko razlike, ne preko jednakosti.
+		if err := a.QueryRow(`SELECT count(*) FROM ocitanja
+			WHERE niz=? AND vrijeme=? AND abs(vrijednost - ?) < 0.001`,
+			id, r.Vrijeme.Unix(), r.Vrijednost).Scan(&k); err != nil {
+			return false, err
+		}
+		if k > 0 {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func oznaciUlozeno(ctx context.Context, baza *sql.DB, ids []string, oznaka string) (int, error) {

@@ -612,6 +612,13 @@
           pa bi ondje izgledalo kao mjerenje</span>
       </div>
       {{end}}
+      {{if .NepouzdanoRucno}}
+      <div class="izdanje-red">
+        <span class="izdanje-letva">Ručno bez pouzdane vrijednosti</span>
+        <span class="izdanje-isto">{{brojHR .NepouzdanoRucno}} — ostaje u programu. Ne ulaže se vodostaj uz procjenu,
+          nepouzdano očitanje, vodu izvan letve ili nemoguć broj, a preračunato ručno očitanje ne ulaže se uopće.</span>
+      </div>
+      {{end}}
       {{if .BezVrijednosti}}
       <div class="izdanje-red">
         <span class="izdanje-letva">Bez vrijednosti</span>
@@ -643,7 +650,7 @@
     <p class="reading-meta mt-1 mb-2">
       Ovo je već u arhivi, ali još stoji i u operativnoj bazi. Brisanje je jedino mjesto u programu koje mȃkne
       izmjerenu vrijednost, pa se prije njega još jednom provjerava da je svaka doista u arhivi. Ako i jedna
-      nedostaje, ne briše se ništa.
+      nedostaje, ne briše se ništa. Ručna očitanja mlađa od 13 dana pospremanje preskače.
     </p>
     {{range .Pospremivo}}
     <div class="izdanje-red">

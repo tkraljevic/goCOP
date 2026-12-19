@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"path/filepath"
 	"testing"
 	"time"
@@ -16,16 +17,18 @@ import (
 // Brojevi u ovoj provjeri su izmišljeni.
 
 // cekanjeZadano je stanje ispravka u kojem letva „donji-brod” čeka ručno
-// očitanje od zadanog trenutka; pamti trenutak koji je dobilo.
+// očitanje od zadanog trenutka; pamti trenutak koji je dobilo. Uz grešku
+// stanje se ne da pročitati.
 type cekanjeZadano struct {
 	c    models.CekanjeRucnog
 	sada time.Time
+	err  error
 }
 
 func (z *cekanjeZadano) CekanjeRucnog(_ context.Context, sifra string, sada time.Time) (models.CekanjeRucnog, error) {
 	z.sada = sada
-	if sifra != "donji-brod" {
-		return models.CekanjeRucnog{}, nil
+	if sifra != "donji-brod" || z.err != nil {
+		return models.CekanjeRucnog{}, z.err
 	}
 	return z.c, nil
 }
@@ -59,8 +62,9 @@ func TestCekanjeRucnogUProgramu(t *testing.T) {
 	}
 }
 
-// Sito stranice Prognoze izbacuje vrijednosti uređaja koje čekaju ručno
-// očitanje, kao i lanac.
+// Sito stranice Prognoze i sito izvoza izdanja izbacuju vrijednosti uređaja
+// koje čekaju ručno očitanje, kao i lanac. Kad se čekanje ne da pročitati,
+// izvoz javlja grešku umjesto da sate pusti.
 func TestSitoPrognozeCekanjeRucnog(t *testing.T) {
 	put := filepath.Join(t.TempDir(), "gocop.db")
 	if err := db.UpisiPredlozak(put); err != nil {
@@ -90,9 +94,25 @@ func TestSitoPrognozeCekanjeRucnog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	var rs []models.Reading
 	for h := range 8 {
 		if izbacen := h >= 5; p.Izbaceno(sat(h)) != izbacen {
 			t.Errorf("sat %d h: izbačen %v, želim %v", h, p.Izbaceno(sat(h)), izbacen)
 		}
+		cm := 300
+		rs = append(rs, models.Reading{MeasuredAt: sat(h), LevelCm: &cm, Source: models.ReadingSourceImport})
+	}
+	izvoz, err := sitoIzvoza(put, pragovi, kvaroviMjerila(put, nema, pragovi), z).ProsijOcitanja(context.Background(), "donji-brod", rs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for h := range 8 {
+		if izbacen := h >= 5; izvoz.Izbaceno(sat(h)) != izbacen {
+			t.Errorf("izvoz, sat %d h: izbačen %v, želim %v", h, izvoz.Izbaceno(sat(h)), izbacen)
+		}
+	}
+	z.err = errors.New("baza se ne da pročitati")
+	if _, err := sitoIzvoza(put, pragovi, kvaroviMjerila(put, nema, pragovi), z).ProsijOcitanja(context.Background(), "donji-brod", rs); !errors.Is(err, z.err) {
+		t.Errorf("izvoz uz grešku čekanja: %v", err)
 	}
 }

@@ -13,6 +13,7 @@ import (
 	"database/sql"
 	"fmt"
 	"io"
+	"slices"
 	"time"
 
 	"gocop/internal/models"
@@ -29,14 +30,54 @@ type ZaPospremanje struct {
 	Oznake    string // izdanja pod kojima su uložena
 }
 
-// Pospremivo popisuje što čeka zaboravljanje, po letvi.
+// NeZaboravljajRucnoDana je koliko kalendarskih dana ručno očitanje ostaje
+// u bazi i kad je uloženo, računato od zagrebačke ponoći. Svježa arhiva iz
+// stabla miče ručno očitanje koje je sama upisala, a u bazi ga više nema,
+// za zadnjih dvanaest dana, pa bi bez toga maknula i ono što je
+// pospremanje obrisalo. Odluke (19. 12. 2026.).
+const NeZaboravljajRucnoDana = 13
+
+// sat je trenutak po kojem se računa starost ručnog očitanja; testovi ga
+// pomiču.
+var sat = time.Now
+
+// zaZaboravljanje je uvjet upita za uložena očitanja koja se smiju
+// zaboraviti, uz izvor RUČNO i granicu starosti ručnog kao argumente.
+const zaZaboravljanje = `r.izdanje IS NOT NULL AND r.izdanje <> '' AND NOT (r.source = ? AND r.measured_at >= ?)`
+
+// mladoRucno su argumenti uvjeta zaZaboravljanje: ručno očitanje od
+// zagrebačke ponoći prije NeZaboravljajRucnoDana dana ostaje.
+func mladoRucno() []any {
+	d := sat().In(models.Zagreb)
+	granica := time.Date(d.Year(), d.Month(), d.Day()-NeZaboravljajRucnoDana, 0, 0, 0, 0, models.Zagreb)
+	return []any{models.ReadingSourceManual, granica.UTC()}
+}
+
+// Pospremivo popisuje što čeka zaboravljanje, po letvi. Uložena očitanja
+// koja pospremanje ne briše (ostajuUBazi) ne broje se.
 func Pospremivo(ctx context.Context, baza *sql.DB) ([]ZaPospremanje, error) {
+	out, err := ulozenoPoLetvi(ctx, baza)
+	if err != nil {
+		return nil, err
+	}
+	ostaju, err := ostajuUBazi(ctx, baza)
+	if err != nil {
+		return nil, err
+	}
+	for i := range out {
+		out[i].Broj -= ostaju[out[i].StationID]
+	}
+	return slices.DeleteFunc(out, func(z ZaPospremanje) bool { return z.Broj <= 0 }), nil
+}
+
+// ulozenoPoLetvi broji uložena očitanja po letvi.
+func ulozenoPoLetvi(ctx context.Context, baza *sql.DB) ([]ZaPospremanje, error) {
 	rows, err := baza.QueryContext(ctx, `
 		SELECT s.id, s.code, s.name, count(*), min(r.measured_at), max(r.measured_at),
 		       group_concat(DISTINCT r.izdanje)
 		FROM readings r JOIN stations s ON s.id = r.station_id
-		WHERE r.izdanje IS NOT NULL AND r.izdanje <> ''
-		GROUP BY s.id ORDER BY s.name`)
+		WHERE `+zaZaboravljanje+`
+		GROUP BY s.id ORDER BY s.name`, mladoRucno()...)
 	if err != nil {
 		return nil, err
 	}
@@ -55,6 +96,51 @@ func Pospremivo(ctx context.Context, baza *sql.DB) ([]ZaPospremanje, error) {
 		out = append(out, z)
 	}
 	return out, rows.Err()
+}
+
+// ostajuUBazi broji po letvi uložena očitanja koja pospremanje ne briše
+// (izvanArhive), da se letva s njima ne nudi za pospremanje zauvijek.
+// Takva su samo sumnjiva i ručna, pa se čitaju samo ona.
+func ostajuUBazi(ctx context.Context, baza *sql.DB) (map[string]int, error) {
+	rows, err := baza.QueryContext(ctx, `
+		SELECT r.station_id, r.level_cm, r.temp_c, r.flow_m3s, r.quality, r.source, r.vrsta_biljeske
+		FROM readings r
+		WHERE `+zaZaboravljanje+` AND (r.quality = ? OR r.source = ?)`,
+		append(mladoRucno(), models.QualityUncertain, models.ReadingSourceManual)...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]int{}
+	for rows.Next() {
+		var id string
+		var r models.Reading
+		var level sql.NullInt64
+		var temp, flow sql.NullFloat64
+		if err := rows.Scan(&id, &level, &temp, &flow, &r.Quality, &r.Source, &r.VrstaBiljeske); err != nil {
+			return nil, err
+		}
+		r.LevelCm, r.TempC, r.FlowM3s = brojIliNil(level), decimalniIliNil(temp), decimalniIliNil(flow)
+		if izvanArhive(r) {
+			out[id]++
+		}
+	}
+	return out, rows.Err()
+}
+
+func brojIliNil(n sql.NullInt64) *int {
+	if !n.Valid {
+		return nil
+	}
+	v := int(n.Int64)
+	return &v
+}
+
+func decimalniIliNil(n sql.NullFloat64) *float64 {
+	if !n.Valid {
+		return nil
+	}
+	return &n.Float64
 }
 
 // procitajVrijeme čita ono što upravljač vrati iz agregata. Neupotrebljiv zapis
@@ -85,6 +171,8 @@ type IshodPospremanja struct {
 // Zaboravi briše uložena očitanja jedne letve i njihove verzije — ali tek
 // nakon što je svaka vrijednost ponovno nađena u arhivi. Ako i jedna nedostaje,
 // ne briše se ništa: bolje da baza ostane velika nego da mjerenje nestane.
+// Ručno očitanje mlađe od NeZaboravljajRucnoDana ostaje, a ostaje i
+// očitanje koje ne ide u arhivu (izvanArhive).
 func Zaboravi(ctx context.Context, baza *sql.DB, arhivaPut, stationID string,
 	zapisi io.Writer) (*IshodPospremanja, error) {
 	if zapisi == nil {
@@ -94,10 +182,10 @@ func Zaboravi(ctx context.Context, baza *sql.DB, arhivaPut, stationID string,
 	// biti. Brisanje se ne smije osloniti na to da je negdje u arhivi nešto s
 	// istim vremenom — mora biti baš ta vrijednost u baš tom nizu.
 	rows, err := baza.QueryContext(ctx, `
-		SELECT r.id, r.measured_at, r.level_cm, r.temp_c, r.flow_m3s, r.quality, r.source, s.code
+		SELECT r.id, r.measured_at, r.level_cm, r.temp_c, r.flow_m3s, r.quality, r.source, r.vrsta_biljeske, s.code
 		FROM readings r JOIN stations s ON s.id = r.station_id
-		WHERE r.station_id = ? AND r.izdanje IS NOT NULL AND r.izdanje <> ''
-		ORDER BY r.measured_at`, stationID)
+		WHERE r.station_id = ? AND `+zaZaboravljanje+`
+		ORDER BY r.measured_at`, append([]any{stationID}, mladoRucno()...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -109,24 +197,16 @@ func Zaboravi(ctx context.Context, baza *sql.DB, arhivaPut, stationID string,
 		var id, code string
 		var level sql.NullInt64
 		var temp, flow sql.NullFloat64
-		if err := rows.Scan(&id, &r.MeasuredAt, &level, &temp, &flow, &r.Quality, &r.Source, &code); err != nil {
+		if err := rows.Scan(&id, &r.MeasuredAt, &level, &temp, &flow, &r.Quality, &r.Source, &r.VrstaBiljeske, &code); err != nil {
 			rows.Close()
 			return nil, err
 		}
 		letva = code
+		r.LevelCm, r.TempC, r.FlowM3s = brojIliNil(level), decimalniIliNil(temp), decimalniIliNil(flow)
+		if izvanArhive(r) {
+			continue // nije u arhivi, pa ostaje u bazi
+		}
 		ids = append(ids, id)
-		if level.Valid {
-			v := int(level.Int64)
-			r.LevelCm = &v
-		}
-		if temp.Valid {
-			v := temp.Float64
-			r.TempC = &v
-		}
-		if flow.Valid {
-			v := flow.Float64
-			r.FlowM3s = &v
-		}
 		ocitanja = append(ocitanja, r)
 	}
 	rows.Close()
@@ -137,7 +217,7 @@ func Zaboravi(ctx context.Context, baza *sql.DB, arhivaPut, stationID string,
 		return nil, fmt.Errorf("ta letva nema uloženih očitanja koja bi se pospremila")
 	}
 
-	razvrstano, _, _ := razvrstaj(ocitanja)
+	razvrstano, _ := razvrstaj(ocitanja)
 	nizovi := []UNizu{
 		{Izvor: IzvorDojave, Velicina: "vodostaj",
 			Vrsta: zatecenaVrsta(arhivaPut, letva, IzvorDojave), Redci: razvrstano.mjereno},
