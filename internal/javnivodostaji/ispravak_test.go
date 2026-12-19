@@ -383,8 +383,8 @@ func ispisQ(q *float64) any {
 // 337 u 8 h, a motritelj čita 318. Ručno u 7:40 uspoređuje se s uređajem u
 // 8 h (najbliže) i daje −19. To je 11 cm od −30, pa bi bez pravila o ispadu
 // ispravak ostao −30 do drugog ručnog. Poslije ispada stari ispravak nije
-// potvrda: −19 vrijedi odmah, a već upisano očitanje u 8 h se usklađuje.
-// Drugo ručno bez novog ispada opet traži potvrdu.
+// potvrda: −19 vrijedi odmah i od kraja ispada, pa se usklađuju već upisana
+// očitanja u 7 h i u 8 h. Drugo ručno bez novog ispada opet traži potvrdu.
 func TestRucnoNakonIspadaOdmahPostavljaIspravak(t *testing.T) {
 	preuzeta := []models.UpisanoOcitanje{preuzeto(0, 0, 270, 300), preuzeto(1, 0, 309, 339), preuzeto(1, 1, 307, 337)}
 	rucnoU := func(kad time.Time, cm int) models.UpisanoOcitanje {
@@ -396,8 +396,8 @@ func TestRucnoNakonIspadaOdmahPostavljaIspravak(t *testing.T) {
 		t.Errorf("ručno poslije ispada: ispravak u 8 h %d, želim −19 odmah (plan %+v)", got, plan)
 	}
 	p := plan.zaUpisana(u740, probnoPodrijetlo, bezUmjerenja)
-	if len(p) != 1 || p[0].LevelCm != 318 || p[0].PomakCm != -19 {
-		t.Errorf("usklađeno %+v, želim 8 h na 318 (−19)", p)
+	if len(p) != 2 || p[0].LevelCm != 320 || p[1].LevelCm != 318 || p[1].PomakCm != -19 {
+		t.Errorf("usklađeno %+v, želim 7 h na 320 i 8 h na 318 (−19)", p)
 	}
 	// Uređaj javlja svaki sat do idućeg jutra: drugo ručno s razlikom −35
 	// (16 cm od −19) čeka potvrdu, jer ispada nije bilo.
@@ -474,9 +474,10 @@ func TestIspadZavrsioPrijeRaspona(t *testing.T) {
 
 // Laptop je za vrijeme ispada bio ugašen, a server je dokazao ispad
 // (izmišljeni brojevi, kao u TestIspadSamoUzDokazPreuzimanja). Laptop je
-// preuzeta poslije ručnog upisao po starom pravilu (−30), a server ih
-// jednom ispravi na −19. Poslije toga ni laptop ni server ne mijenjaju
-// očitanja onog drugog, a drugo ručno koje potvrđuje −19 izjednači ih.
+// preuzeta od kraja ispada upisao po starom pravilu (−30), a server ih
+// jednom ispravi na −19, i ono u trenutku ručnog. Poslije toga ni laptop ni
+// server ne mijenjaju očitanja onog drugog, a drugo ručno koje potvrđuje
+// −19 izjednači ih.
 func TestRazlicitoSaznanjeNePrepisujeTudje(t *testing.T) {
 	upisana := []models.UpisanoOcitanje{preuzeto(0, 0, 270, 300), preuzeto(1, 1, 307, 337),
 		{ID: uuid.New(), Kad: uSat(1, 1), Cm: 318, Rucno: true}}
@@ -492,8 +493,8 @@ func TestRazlicitoSaznanjeNePrepisujeTudje(t *testing.T) {
 		t.Errorf("laptop prepravlja svoja očitanja: %+v", p)
 	}
 	server := uskladi(upisana, izvorSutio)
-	if len(server) != 5 || server[0].PomakCm != -19 {
-		t.Fatalf("server: %+v, želim pet očitanja na −19", server)
+	if len(server) != 6 || server[0].PomakCm != -19 {
+		t.Fatalf("server: %+v, želim šest očitanja na −19", server)
 	}
 	upisana = primijeni(upisana, server)
 	for ime, preuzimanja := range map[string][]models.Preuzimanje{"laptop": laptop, "server": izvorSutio} {
@@ -573,5 +574,93 @@ func TestPreuzimanjeBiljeziOdgovorIzvora(t *testing.T) {
 	if s.Greska != "disk je pun" || len(sp.upisano) != 0 ||
 		!slices.ContainsFunc(dnevnik, func(d string) bool { return strings.Contains(d, "preuzimanje se ne da zabilježiti") }) {
 		t.Errorf("greška traga: stanje %+v, upisano %d, dnevnik %v", s, len(sp.upisano), dnevnik)
+	}
+}
+
+// ispadPaUredjaj su upisana očitanja letve kojoj je ispravak −30 potvrdilo
+// ručno očitanje dan prije ispada (izmišljeni brojevi): uređaj zatim šuti od
+// 7 h do 17 h, a od tada javlja svaki sat 337 i upisan je po starom
+// ispravku (307). Ručno idućeg jutra u 7 h čita 335, dakle uređaj je opet
+// točan.
+func ispadPaUredjaj() []models.UpisanoOcitanje {
+	upisana := []models.UpisanoOcitanje{rucno(-2, 270), preuzeto(-2, 0, 300, 300), rucno(-1, 270), preuzeto(-1, 0, 270, 300)}
+	for h := 1; h <= 24; h++ {
+		upisana = append(upisana, preuzeto(-1, h, 270, 300))
+	}
+	for h := 34; h <= 48; h++ {
+		upisana = append(upisana, preuzeto(-1, h, 307, 337))
+	}
+	return append(upisana, rucno(1, 335), preuzeto(1, 1, 337, 337))
+}
+
+// Odluke (19. 12. 2026.): ručno poslije dokazanog ispada ispravlja i
+// očitanja od kraja ispada do sebe, jer se uređaj u međuvremenu nije
+// mijenjao. Računalo bez dokaza ta očitanja ne dira, ni prije ni poslije
+// nego ih računalo s dokazom ispravi, pa jedno drugome ne vraćaju zapis.
+func TestIspravakOdKrajaIspada(t *testing.T) {
+	upisana := ispadPaUredjaj()
+	server := []models.Preuzimanje{{Kad: uSat(0, 7), Zadnje: uSat(0, 0)}}
+	laptop := []models.Preuzimanje{{Kad: uSat(1, 0).Add(10 * time.Minute), Zadnje: uSat(1, 0)}}
+	uskladi := func(upisana []models.UpisanoOcitanje, preuzimanja []models.Preuzimanje) []models.IspravljenoOcitanje {
+		return sloziPlanIspravka(upisana, nil, probnoPodrijetlo, time.Time{}, bezUmjerenja, preuzimanja).
+			zaUpisana(upisana, probnoPodrijetlo, bezUmjerenja)
+	}
+	p := uskladi(upisana, server)
+	if len(p) != 15 {
+		t.Fatalf("server je uskladio %d očitanja, želim 15 od kraja ispada do ručnog", len(p))
+	}
+	for _, i := range p {
+		if i.LevelCm != 337 || i.PomakCm != 0 || i.SirovoCm != nil {
+			t.Fatalf("server: %+v, želim vrijednost uređaja bez ispravka", i)
+		}
+	}
+	if l := uskladi(upisana, laptop); len(l) != 0 {
+		t.Errorf("laptop bez dokaza prepravlja očitanja od kraja ispada: %+v", l)
+	}
+	upisana = primijeni(upisana, p)
+	for ime, preuzimanja := range map[string][]models.Preuzimanje{"laptop": laptop, "server": server} {
+		if l := uskladi(upisana, preuzimanja); len(l) != 0 {
+			t.Errorf("%s poslije ispravka mijenja očitanja: %+v", ime, l)
+		}
+	}
+	plan := sloziPlanIspravka(upisana, nil, probnoPodrijetlo, time.Time{}, bezUmjerenja, laptop)
+	if got := plan.pomakU(uSat(1, 2)); got != 0 {
+		t.Errorf("laptop poslije ručnog: ispravak %d, želim 0", got)
+	}
+}
+
+// Uređaj je poslije ispada javljao dvanaest dana bez ručnog očitanja
+// (izmišljeni brojevi). Novi ispravak tada ne seže dalje od deset dana
+// prije ručnog: starija očitanja ostaju kakva jesu.
+func TestIspravakOdKrajaIspadaNajviseDesetDana(t *testing.T) {
+	upisana := []models.UpisanoOcitanje{preuzeto(0, 0, 270, 300)}
+	for h := 8; h <= 12*24; h++ {
+		upisana = append(upisana, preuzeto(0, h, 307, 337))
+	}
+	upisana = append(upisana, rucno(12, 335))
+	server := []models.Preuzimanje{{Kad: uSat(0, 7), Zadnje: uSat(0, 0)}}
+	plan := sloziPlanIspravka(upisana, nil, probnoPodrijetlo, time.Time{}, bezUmjerenja, server)
+	if len(plan) != 2 || !plan[1].od.Equal(uSat(2, 0)) || plan[1].pomak != 0 {
+		t.Fatalf("plan %+v, želim 0 od desetog dana prije ručnog", plan)
+	}
+	p := plan.zaUpisana(upisana, probnoPodrijetlo, bezUmjerenja)
+	if len(p) != 10*24 {
+		t.Errorf("usklađeno %d očitanja, želim %d", len(p), 10*24)
+	}
+}
+
+// Uz dvije rupe vrijedi početak zadnje dokazane, a kad nijedna nije
+// dokazana, početak prve nepoznate.
+func TestStanjeIzmedjuPocetakRupe(t *testing.T) {
+	vremena := []time.Time{uSat(0, 0), uSat(0, 10), uSat(0, 11), uSat(1, 0), uSat(1, 1)}
+	dokaz := []models.Preuzimanje{{Kad: uSat(0, 7), Zadnje: uSat(0, 0)}, {Kad: uSat(0, 20), Zadnje: uSat(0, 11)}}
+	if r, od := stanjeIzmedju(vremena, time.Time{}, uSat(1, 1), dokaz); r != models.RupaIspad || !od.Equal(uSat(0, 11)) {
+		t.Errorf("dvije dokazane: %v od %v, želim ispad od 11 h", r, od)
+	}
+	if r, od := stanjeIzmedju(vremena, time.Time{}, uSat(1, 1), nil); r != models.RupaNepoznata || !od.Equal(uSat(0, 0)) {
+		t.Errorf("bez dokaza: %v od %v, želim nepoznato od 0 h", r, od)
+	}
+	if r, _ := stanjeIzmedju(vremena, uSat(1, 0), uSat(1, 1), nil); r != models.RupaUredjajRadio {
+		t.Errorf("bez rupe: %v", r)
 	}
 }
