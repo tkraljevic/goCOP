@@ -16,7 +16,10 @@ import (
 	"gocop/internal/repository"
 )
 
-const nisuObrisani = " Sati nisu obrisani, ali prognoza iz njih ne uči."
+const (
+	nisuObrisani = " Sati nisu obrisani, ali prognoza iz njih ne uči."
+	nijeObrisan  = " Sat nije obrisan, ali prognoza iz njega ne uči."
+)
 
 // Glagol i imenica slažu se s brojem sati.
 func TestIzdvojenoSati(t *testing.T) {
@@ -32,36 +35,62 @@ func TestIzdvojenoSati(t *testing.T) {
 	}
 }
 
-// Sati s istim razlogom su jedno razdoblje i kad među njima ima rupa; sati
-// bez razloga samo dok idu jedan za drugim. Natpis ima najviše tri retka,
-// najnoviji prvi, a jedan sat piše se bez „od … do”.
+// Razdoblje su sati istog razloga koji idu jedan za drugim; rupa ga
+// prekida i uz isti razlog. Sat pripada retku samo ako je u [od, do], pa
+// sat prije početka retka susjeda nije njegov. Natpis ima najviše tri
+// retka, najnoviji prvi, a jedan sat piše se bez „od … do” i u jednini.
 func TestRazdobljaIzdvojenih(t *testing.T) {
 	sat := func(h int) time.Time { return time.Date(2026, 12, 15, h, 0, 0, 0, time.UTC) }
 	razlozi := []razlogKvara{
-		{od: sat(10), do: sat(12), kljuc: "oznaka o1", tekst: "kvar je označio operater"},
-		{od: sat(19).Add(30 * time.Minute), do: sat(21).Add(29 * time.Minute), kljuc: "susjed", tekst: "kvar je potvrdila susjedna letva Gornji Brod"},
+		{od: sat(10), do: sat(12), tekst: "kvar je označio operater"},
+		{od: sat(11), do: sat(13), tekst: "kvar je označio operater"},
+		{od: sat(19).Add(30 * time.Minute), do: sat(21).Add(29 * time.Minute), tekst: "kvar je potvrdila susjedna letva Gornji Brod"},
 	}
-	r := razdoblja([]time.Time{sat(5), sat(6), sat(8), sat(10), sat(12), sat(19), sat(20), sat(21)}, razlozi)
+	r := razdoblja([]time.Time{sat(5), sat(6), sat(8), sat(10), sat(11), sat(12), sat(13), sat(15), sat(19), sat(20), sat(21)}, razlozi, nil)
 	var sati []int
 	for _, x := range r {
 		sati = append(sati, x.sati)
 	}
-	if !slices.Equal(sati, []int{2, 1, 2, 3}) {
-		t.Fatalf("razdoblja po satima %v, želim [2 1 2 3]", sati)
+	if !slices.Equal(sati, []int{2, 1, 4, 1, 1, 2}) {
+		t.Fatalf("razdoblja po satima %v, želim [2 1 4 1 1 2]", sati)
 	}
 	want := []string{
-		"Iz arhive su izdvojena 3 sata, od 15. 12. u 20 h do 15. 12. u 22 h: kvar je potvrdila susjedna letva Gornji Brod." + nisuObrisani,
-		"Iz arhive su izdvojena 2 sata, od 15. 12. u 11 h do 15. 12. u 13 h: kvar je označio operater." + nisuObrisani,
-		"Iz arhive je izdvojen 1 sat, 15. 12. u 9 h: mjerni uređaj je bio u kvaru." + nisuObrisani,
+		"Iz arhive su izdvojena 2 sata, od 15. 12. u 21 h do 15. 12. u 22 h: kvar je potvrdila susjedna letva Gornji Brod." + nisuObrisani,
+		"Iz arhive je izdvojen 1 sat, 15. 12. u 20 h: mjerni uređaj je bio u kvaru." + nijeObrisan,
+		"Iz arhive je izdvojen 1 sat, 15. 12. u 16 h: mjerni uređaj je bio u kvaru." + nijeObrisan,
 	}
 	if g := natpisiIzdvojenih(r); !slices.Equal(g, want) {
 		t.Errorf("natpis:\n%s\nželim:\n%s", strings.Join(g, "\n"), strings.Join(want, "\n"))
 	}
 }
 
+// Operater je oznaku obrisao kao pogrešnu, a popis programa i arhiva to
+// doznaju tek iduće noći. Sati te oznake se ne pokazuju, osim kad za njih
+// postoji drugi razlog. Redak oznake koja još postoji ne skriva ništa.
+func TestObrisanaOznakaNijeUNatpisu(t *testing.T) {
+	sat := func(h int) time.Time { return time.Date(2026, 12, 15, h, 0, 0, 0, time.UTC) }
+	sada := sat(23)
+	do := sat(14)
+	popis := []arhiva.KvarPrograma{
+		{Letva: "proba", Izvor: "hv-uzivo", Velicina: "vodostaj", Od: sat(10), Do: &do, Razlog: arhiva.RazlogOznaka},
+		{Letva: "proba", Izvor: "hv-uzivo", Velicina: "vodostaj", Od: sat(18), Razlog: arhiva.RazlogOznaka},
+		{Letva: "proba", Izvor: "hv-uzivo", Velicina: "vodostaj", Od: sat(20), Razlog: arhiva.RazlogSusjed},
+	}
+	zive := []models.KvarUredjaja{{ID: "o2", Od: sat(18).Add(20 * time.Second)}}
+	obrisane := obrisaneOznake(popis, zive, sada)
+	if len(obrisane) != 1 || !obrisane[0].od.Equal(sat(10)) {
+		t.Fatalf("obrisane oznake %+v, želim samo onu od 10 h", obrisane)
+	}
+	razlozi := append(razloziOznaka(zive, sada), razlogKvara{od: sat(12), do: sat(12), tekst: "kvar je potvrdila susjedna letva Gornji Brod"})
+	r := razdoblja([]time.Time{sat(10), sat(11), sat(12), sat(13), sat(18)}, razlozi, obrisane)
+	if len(r) != 2 || r[0].sati != 1 || !r[0].od.Equal(sat(12)) || r[1].sati != 1 || !r[1].od.Equal(sat(18)) {
+		t.Errorf("razdoblja %+v, želim sat susjeda u 12 h i sat žive oznake u 18 h", r)
+	}
+}
+
 // Bez arhive, s arhivom koja se ne da čitati i bez izdvojenih sati natpisa
-// nema. Pokvaren popis programa ne daje razlog, a letva koje nema piše se
-// šifrom.
+// nema. Pokvaren popis programa ne daje razlog, a susjed kojeg nema u
+// registru ne daje razlog, pa šifra nigdje ne piše.
 func TestIzdvojeniSatiRubovi(t *testing.T) {
 	ctx := context.Background()
 	sada := time.Now()
@@ -97,8 +126,8 @@ func TestIzdvojeniSatiRubovi(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if r := h.razloziSusjeda(ctx, "proba", sada); len(r) != 1 || r[0].tekst != "kvar je potvrdila susjedna letva gornji-brod" {
-		t.Errorf("razlozi susjeda %+v", r)
+	if r := h.razloziSusjeda(ctx, retciLetve(h.popisPrograma(), "proba", sada.AddDate(0, 0, -30)), sada); len(r) != 0 {
+		t.Errorf("susjed kojeg nema u registru dao je razlog: %+v", r)
 	}
 	if err := os.WriteFile(filepath.Join(stablo, "kvarovi-programa.csv"), []byte("letva;izvor\nproba;hv-uzivo\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -141,8 +170,8 @@ func TestNatpisIzdvojenihSati(t *testing.T) {
 	}
 	prije := -1
 	for _, dio := range []string{
-		"Iz arhive je izdvojen 1 sat, " + satOznake(sat(20)) + ": mjerni uređaj je bio u kvaru." + nisuObrisani,
-		"Iz arhive je izdvojen 1 sat, " + satOznake(sat(10)) + ": kvar je označio operater." + nisuObrisani,
+		"Iz arhive je izdvojen 1 sat, " + satOznake(sat(20)) + ": mjerni uređaj je bio u kvaru." + nijeObrisan,
+		"Iz arhive je izdvojen 1 sat, " + satOznake(sat(10)) + ": kvar je označio operater." + nijeObrisan,
 		"Iz arhive su izdvojena 2 sata, od " + satOznake(sat(0)) + " do " + satOznake(sat(1)) + ": kvar je potvrdila susjedna letva Srednji Brod." + nisuObrisani,
 	} {
 		i := strings.Index(stranica, dio)
@@ -153,5 +182,33 @@ func TestNatpisIzdvojenihSati(t *testing.T) {
 	}
 	if s := kaoKorisnik(p.mux, http.MethodGet, "/readings/station/"+p.srednji.ID.String(), nil, false).Body.String(); strings.Contains(s, "data-izdvojeni-sati") {
 		t.Error("letva bez izdvojenih sati ima natpis")
+	}
+}
+
+// Popis programa za natpis daje samo retke vodostaja letve koji sežu u
+// zadnjih 30 dana, a arhiva samo izdvojene sate iz tih 30 dana: sat star
+// 31 dan ne ulazi u natpis.
+func TestIzdvojeniSatiZadnjih30Dana(t *testing.T) {
+	sada := time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
+	staro, novo := sada.AddDate(0, 0, -31), sada.AddDate(0, 0, -1)
+	davno := staro.Add(time.Hour)
+	popis := []arhiva.KvarPrograma{
+		{Letva: "proba", Izvor: "hv-uzivo", Velicina: "vodostaj", Od: staro, Do: &davno, Razlog: arhiva.RazlogSusjed},
+		{Letva: "proba", Izvor: "hv-uzivo", Velicina: "protok", Od: novo, Razlog: arhiva.RazlogSusjed},
+		{Letva: "druga", Izvor: "hv-uzivo", Velicina: "vodostaj", Od: novo, Razlog: arhiva.RazlogSusjed},
+		{Letva: "proba", Izvor: "hv-uzivo", Velicina: "vodostaj", Od: novo, Razlog: arhiva.RazlogSusjed},
+	}
+	if r := retciLetve(popis, "proba", sada.AddDate(0, 0, -30)); len(r) != 1 || !r[0].Od.Equal(novo) {
+		t.Errorf("retci letve %+v, želim samo vodostaj iz zadnjih 30 dana", r)
+	}
+	arh := arhivaBrojki(t, []nizBrojki{{letva: "proba", izvor: "hv-uzivo-kvar", velicina: "vodostaj", vrsta: "satni"},
+		{letva: "proba", izvor: "hv-uzivo-kvar", velicina: "vodostaj", vrsta: "jutarnji"}},
+		fmt.Sprintf(`INSERT INTO ocitanja (niz, vrijeme, vrijednost) VALUES (1, %d, 1), (1, %d, 1), (2, %d, 1)`,
+			staro.Unix(), novo.Add(-20*time.Minute).Unix(), novo.Add(3*time.Hour).Unix()))
+	h := &ReadingsHandler{}
+	h.SetArhiva(func() *repository.ArhivaRepository { return arh })
+	want := []string{"Iz arhive je izdvojen 1 sat, " + satOznake(novo) + ": mjerni uređaj je bio u kvaru." + nijeObrisan}
+	if g := h.izdvojeniSati(context.Background(), &models.Station{Code: "proba"}, nil, sada); !slices.Equal(g, want) {
+		t.Errorf("natpis %q, želim %q", g, want)
 	}
 }

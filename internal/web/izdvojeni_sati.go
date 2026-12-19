@@ -16,7 +16,8 @@ import (
 // arhive jer je mjerni uređaj bio u kvaru, i zašto. Najviše tri razdoblja,
 // najnovije prvo. Razlog je ručna oznaka (operater) ili redak popisa
 // kvarova programa (susjedna letva). Računalo koje razlog ne zna, npr. ono
-// koje arhivu samo prima, piše da je uređaj bio u kvaru.
+// koje arhivu samo prima, piše da je uređaj bio u kvaru. Sat je izdvojeno
+// očitanje zaokruženo na najbliži puni sat.
 
 const (
 	danaIzdvojenih    = 30
@@ -31,19 +32,19 @@ const razlogUredjaja = "mjerni uređaj je bio u kvaru"
 // pakete.
 func (h *ReadingsHandler) SetStabloArhive(f func() string) { h.stablo = f }
 
-// razlogKvara je razdoblje s poznatim razlogom kvara; razdoblje izdvojenih
-// sati s istim ključem je jedan redak natpisa.
+// razlogKvara je razdoblje s poznatim razlogom kvara; sati u njemu s istim
+// tekstom koji idu jedan za drugim su jedan redak natpisa.
 type razlogKvara struct {
-	od, do       time.Time
-	kljuc, tekst string
+	od, do time.Time
+	tekst  string
 }
 
-// razdobljeKvara su izdvojeni sati s istim razlogom: prvi i zadnji sat i
-// koliko ih je.
+// razdobljeKvara su izdvojeni sati s istim razlogom koji idu jedan za
+// drugim: prvi i zadnji sat i koliko ih je.
 type razdobljeKvara struct {
-	od, do       time.Time
-	sati         int
-	kljuc, tekst string
+	od, do time.Time
+	sati   int
+	tekst  string
 }
 
 // izdvojeniSati su retci natpisa za letvu; prazno kad u zadnjih 30 dana
@@ -53,7 +54,8 @@ func (h *ReadingsHandler) izdvojeniSati(ctx context.Context, st *models.Station,
 	if arh == nil {
 		return nil
 	}
-	sati, err := arh.SatiIzdvojeni(ctx, st.Code, sada.AddDate(0, 0, -danaIzdvojenih), sada)
+	od := sada.AddDate(0, 0, -danaIzdvojenih)
+	sati, err := arh.SatiIzdvojeni(ctx, st.Code, od, sada)
 	if err != nil {
 		log.Printf("izdvojeni sati letve %s: %v", st.Code, err)
 		return nil
@@ -61,8 +63,9 @@ func (h *ReadingsHandler) izdvojeniSati(ctx context.Context, st *models.Station,
 	if len(sati) == 0 {
 		return nil
 	}
-	razlozi := append(razloziOznaka(oznake, sada), h.razloziSusjeda(ctx, st.Code, sada)...)
-	return natpisiIzdvojenih(razdoblja(sati, razlozi))
+	popis := retciLetve(h.popisPrograma(), st.Code, od)
+	razlozi := append(razloziOznaka(oznake, sada), h.razloziSusjeda(ctx, popis, sada)...)
+	return natpisiIzdvojenih(razdoblja(sati, razlozi, obrisaneOznake(popis, oznake, sada)))
 }
 
 // razloziOznaka su ručne oznake kvara letve kao razlozi; oznaka koja traje
@@ -70,7 +73,7 @@ func (h *ReadingsHandler) izdvojeniSati(ctx context.Context, st *models.Station,
 func razloziOznaka(oznake []models.KvarUredjaja, sada time.Time) []razlogKvara {
 	out := make([]razlogKvara, 0, len(oznake))
 	for _, o := range oznake {
-		out = append(out, razlogKvara{od: o.Od, do: krajIliSada(o.Do, sada), kljuc: "oznaka " + o.ID, tekst: "kvar je označio operater"})
+		out = append(out, razlogKvara{od: o.Od, do: krajIliSada(o.Do, sada), tekst: "kvar je označio operater"})
 	}
 	return out
 }
@@ -83,14 +86,51 @@ func krajIliSada(do *time.Time, sada time.Time) time.Time {
 	return *do
 }
 
-// razloziSusjeda su retci popisa kvarova programa za letvu koje je
-// potvrdila susjedna letva.
-func (h *ReadingsHandler) razloziSusjeda(ctx context.Context, letva string, sada time.Time) []razlogKvara {
+// retciLetve su retci popisa kvarova programa za vodostaj letve koji
+// sežu u razdoblje od trenutka od.
+func retciLetve(popis []arhiva.KvarPrograma, letva string, od time.Time) []arhiva.KvarPrograma {
+	var out []arhiva.KvarPrograma
+	for _, k := range popis {
+		if k.Letva == letva && k.Velicina == "vodostaj" && (k.Do == nil || !k.Do.Before(od)) {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
+// razloziSusjeda su retci popisa kvarova programa koje je potvrdila
+// susjedna letva. Susjed kojeg nema u registru ne daje razlog, pa ti sati
+// pišu samo da je uređaj bio u kvaru.
+func (h *ReadingsHandler) razloziSusjeda(ctx context.Context, popis []arhiva.KvarPrograma, sada time.Time) []razlogKvara {
 	var out []razlogKvara
-	for _, k := range h.popisPrograma() {
-		if k.Letva == letva && k.Susjed() != "" {
-			out = append(out, razlogKvara{od: k.Od, do: krajIliSada(k.Do, sada), kljuc: "susjed " + k.Od.String() + " " + k.Susjed(),
-				tekst: "kvar je potvrdila susjedna letva " + h.imeLetve(ctx, k.Susjed())})
+	imena := map[string]string{}
+	for _, k := range popis {
+		susjed := k.Susjed()
+		if susjed == "" {
+			continue
+		}
+		ime, ima := imena[susjed]
+		if !ima {
+			ime = h.imeLetve(ctx, susjed)
+			imena[susjed] = ime
+		}
+		if ime != "" {
+			out = append(out, razlogKvara{od: k.Od, do: krajIliSada(k.Do, sada), tekst: "kvar je potvrdila susjedna letva " + ime})
+		}
+	}
+	return out
+}
+
+// obrisaneOznake su retci ručnih oznaka iz popisa programa kojih oznake
+// više nema: operater je oznaku obrisao kao pogrešnu, a popis i arhiva to
+// doznaju tek iduće noći, kad se sati vrate u arhivu. Redak se uz oznaku
+// veže po početku, koji popis drži na minutu.
+func obrisaneOznake(popis []arhiva.KvarPrograma, oznake []models.KvarUredjaja, sada time.Time) []razlogKvara {
+	var out []razlogKvara
+	for _, k := range popis {
+		postoji := slices.ContainsFunc(oznake, func(o models.KvarUredjaja) bool { return o.Od.Truncate(time.Minute).Equal(k.Od) })
+		if k.Razlog == arhiva.RazlogOznaka && !postoji {
+			out = append(out, razlogKvara{od: k.Od, do: krajIliSada(k.Do, sada)})
 		}
 	}
 	return out
@@ -110,41 +150,45 @@ func (h *ReadingsHandler) popisPrograma() []arhiva.KvarPrograma {
 	return popis
 }
 
-// imeLetve je ime letve po šifri; šifra kad se letva ne nađe.
+// imeLetve je ime letve po šifri; prazno kad se letva ne nađe.
 func (h *ReadingsHandler) imeLetve(ctx context.Context, sifra string) string {
 	if h.stationService != nil {
 		if st, err := h.stationService.GetStationByCode(ctx, sifra); err == nil && st != nil {
 			return st.Name
 		}
 	}
-	return sifra
+	return ""
 }
 
-// razdoblja slaže izdvojene sate, poredane od najstarijeg, u razdoblja s
-// istim razlogom. Sati bez poznatog razloga dijele razdoblje samo dok idu
-// jedan za drugim.
-func razdoblja(sati []time.Time, razlozi []razlogKvara) []razdobljeKvara {
+// razdoblja slaže izdvojene sate, poredane od najstarijeg, u razdoblja
+// sati istog razloga koji idu jedan za drugim. Sat obrisane oznake bez
+// drugog razloga se preskače, jer se iste noći vraća u arhivu.
+func razdoblja(sati []time.Time, razlozi, obrisane []razlogKvara) []razdobljeKvara {
 	var out []razdobljeKvara
 	for _, s := range sati {
-		r := razlogSata(s, razlozi)
-		if n := len(out); n > 0 && out[n-1].kljuc == r.kljuc && (r.kljuc != "" || s.Sub(out[n-1].do) <= time.Hour) {
+		r, ima := razlogSata(s, razlozi)
+		if _, vraca := razlogSata(s, obrisane); !ima && vraca {
+			continue
+		}
+		if n := len(out); n > 0 && out[n-1].tekst == r.tekst && s.Sub(out[n-1].do) <= time.Hour {
 			out[n-1].do, out[n-1].sati = s, out[n-1].sati+1
 			continue
 		}
-		out = append(out, razdobljeKvara{od: s, do: s, sati: 1, kljuc: r.kljuc, tekst: r.tekst})
+		out = append(out, razdobljeKvara{od: s, do: s, sati: 1, tekst: r.tekst})
 	}
 	return out
 }
 
-// razlogSata je prvi razlog čije razdoblje dodiruje sat; bez njega razlog
-// je samo da je uređaj bio u kvaru.
-func razlogSata(sat time.Time, razlozi []razlogKvara) razlogKvara {
+// razlogSata je prvi razlog čije razdoblje drži puni sat, kao u gradnji
+// arhive (od i do uključeni); bez njega razlog je samo da je uređaj bio u
+// kvaru.
+func razlogSata(sat time.Time, razlozi []razlogKvara) (razlogKvara, bool) {
 	for _, r := range razlozi {
-		if sat.Add(time.Hour).After(r.od) && !sat.After(r.do) {
-			return r
+		if !sat.Before(r.od) && !sat.After(r.do) {
+			return r, true
 		}
 	}
-	return razlogKvara{tekst: razlogUredjaja}
+	return razlogKvara{tekst: razlogUredjaja}, false
 }
 
 // natpisiIzdvojenih su retci natpisa, najnovije razdoblje prvo, najviše
@@ -154,12 +198,11 @@ func natpisiIzdvojenih(razdoblja []razdobljeKvara) []string {
 	razdoblja = razdoblja[:min(len(razdoblja), najviseIzdvojenih)]
 	out := make([]string, 0, len(razdoblja))
 	for _, r := range razdoblja {
-		kad := satOznake(r.od)
+		kad, kraj := satOznake(r.od), " Sat nije obrisan, ali prognoza iz njega ne uči."
 		if r.sati > 1 {
-			kad = "od " + kad + " do " + satOznake(r.do)
+			kad, kraj = "od "+kad+" do "+satOznake(r.do), " Sati nisu obrisani, ali prognoza iz njih ne uči."
 		}
-		out = append(out, "Iz arhive "+izdvojenoSati(r.sati)+", "+kad+": "+r.tekst+
-			". Sati nisu obrisani, ali prognoza iz njih ne uči.")
+		out = append(out, "Iz arhive "+izdvojenoSati(r.sati)+", "+kad+": "+r.tekst+"."+kraj)
 	}
 	return out
 }
