@@ -1,6 +1,9 @@
 package models
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // Ručno očitanje u računu (Odluke (19. 12. 2026.)). Vodostaj ručnog
 // očitanja ulazi u arhivu, u prognozu i u krajnosti letve samo kad je
@@ -23,14 +26,25 @@ func MoguciVodostaj(cm float64) bool {
 	return cm > NajniziMoguciVodostaj && cm < NajvisiMoguciVodostaj
 }
 
+// Popisi pouzdanog ručnog očitanja: što nije na popisu, i vrijednost koju
+// tek neki noviji program zna, ne ulazi. Isti popis drži i ispravak mjernog
+// uređaja.
+var (
+	// pouzdaneKvaliteteRucnog su kvalitete izmjerene vrijednosti, kao u
+	// IsMeasured; sumnjivo i preračunato nisu na njemu.
+	pouzdaneKvaliteteRucnog = []string{"", QualityMeasured}
+	// pouzdaneVrsteRucnog su vrste bilješke uz koje je vodostaj očitan na
+	// letvi; procjena, granica letve i nepouzdano očitanje nisu na njemu.
+	pouzdaneVrsteRucnog = []string{"", BiljeskaVrh, BiljeskaDno, BiljeskaDogadaj}
+)
+
 // RucnoZaRacun javlja je li vodostaj ručnog očitanja stvarno očitan na
-// letvi i smije u račun: očitanje nije sumnjivo ni preračunato, bilješka uz
-// vodostaj ne kaže da je procjena, granica ili nepouzdano očitanje
-// (ArhivaBiljeska.Pouzdana), a broj može biti vodostaj. To je zajednički
-// uvjet za arhivu, prognozu, krajnosti i ispravak telemetrije.
+// letvi i smije u račun: kvaliteta i vrsta bilješke su na popisu pouzdanih,
+// a broj može biti vodostaj. To je zajednički uvjet za arhivu, prognozu i
+// krajnosti.
 func RucnoZaRacun(kvaliteta, vrsta string, cm float64) bool {
-	return kvaliteta != QualityUncertain && kvaliteta != QualityReconstructed &&
-		ArhivaBiljeska{Vrsta: vrsta}.Pouzdana() && MoguciVodostaj(cm)
+	return slices.Contains(pouzdaneKvaliteteRucnog, kvaliteta) && slices.Contains(pouzdaneVrsteRucnog, vrsta) &&
+		MoguciVodostaj(cm)
 }
 
 // UvjetRucnogZaRacun je RucnoZaRacun kao uvjet SQL-a nad tablicom readings
@@ -39,12 +53,17 @@ func RucnoZaRacun(kvaliteta, vrsta string, cm float64) bool {
 // vodostaja prolazi, jer se uvjet tiče samo vodostaja.
 func UvjetRucnogZaRacun(t string) (string, []any) {
 	p := t + "."
-	uvjet := "(" + p + "source <> ? OR " + p + "level_cm IS NULL OR (" + p + "quality NOT IN (?, ?) AND " +
-		p + "vrsta_biljeske NOT IN (?" + strings.Repeat(", ?", len(nepouzdaneVrste)-1) + ") AND " +
+	uvjet := "(" + p + "source <> ? OR " + p + "level_cm IS NULL OR (" + p + "quality IN (" + upitnici(pouzdaneKvaliteteRucnog) +
+		") AND " + p + "vrsta_biljeske IN (" + upitnici(pouzdaneVrsteRucnog) + ") AND " +
 		p + "level_cm > ? AND " + p + "level_cm < ?))"
-	args := []any{ReadingSourceManual, QualityUncertain, QualityReconstructed}
-	for _, v := range nepouzdaneVrste {
+	args := []any{ReadingSourceManual}
+	for _, v := range slices.Concat(pouzdaneKvaliteteRucnog, pouzdaneVrsteRucnog) {
 		args = append(args, v)
 	}
 	return uvjet, append(args, NajniziMoguciVodostaj, NajvisiMoguciVodostaj)
+}
+
+// upitnici su mjesta za vrijednosti popisa u IN (…).
+func upitnici(popis []string) string {
+	return strings.TrimSuffix(strings.Repeat("?, ", len(popis)), ", ")
 }
