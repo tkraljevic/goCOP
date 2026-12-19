@@ -9,7 +9,8 @@ import (
 // Zaključava da jutarnje ručno očitanje ne pregazi srednjak dana, ni
 // ovjereni ni izveden iz satnog, iako ima najbolju točnost. Za dan bez
 // srednjaka ulazi kao i dosad, a izjednačenje s drugim jutarnjim nizom
-// dobiva onaj koji je u redu spajanja prije.
+// dobiva onaj koji je u redu spajanja prije. Jutarnje ručno koje se ne da
+// pročitati prekida spajanje greškom.
 func TestJutarnjeRucnoSamoZaDanBezSrednjaka(t *testing.T) {
 	db := praznaArhiva(t)
 	dan := time.Date(2024, 9, 14, 0, 0, 0, 0, time.UTC)
@@ -44,4 +45,12 @@ func TestJutarnjeRucnoSamoZaDanBezSrednjaka(t *testing.T) {
 			t.Errorf("%s: %+v (ima %v), očekivano %+v", c.ime, r, ok, c.want)
 		}
 	}
+	if _, err := db.Exec(`UPDATE ocitanja SET vrijednost = 'x' WHERE niz IN (SELECT id FROM nizovi WHERE izvor = ?)`, izvorRucnog); err != nil {
+		t.Fatal(err)
+	}
+	uhvatiIspis(t, &os.Stdout, func() {
+		if _, err := Spoji(db, "vodograd"); err == nil {
+			t.Error("jutarnje ručno koje se ne da pročitati spojeno je bez greške")
+		}
+	})
 }
