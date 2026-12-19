@@ -393,3 +393,54 @@ func TestSitoSePamtiDoNovogOcitanja(t *testing.T) {
 		t.Errorf("mjerenja %d, želim tri (9, 10 i 11 h)", len(rs))
 	}
 }
+
+// Nalaz pregleda #1120: uređaj 24 sata javlja 300 cm, a u jednom satu
+// stoji i ručna procjena od 540 cm, upisana poslije uređaja. Procjena nije
+// mjerenje: ne ulazi u srednjak dana ni u mjerenja, ni bez sita. Ručno
+// preračunato ne ulazi ni bez vodostaja, a pouzdano ručno i uvezena
+// rekonstrukcija ostaju. Brojevi su izmišljeni.
+func TestRucnaProcjenaNijeMjerenje(t *testing.T) {
+	izmisljeniSusjedi(t)
+	izdano := time.Date(2026, 10, 12, 9, 0, 0, 0, time.UTC)
+	r := novaRijekaSKvarom(t)
+	r.satno("srednja", izdano.Add(-23*time.Hour), izdano, mirno(300))
+	r.satno("gornja", izdano.Add(-23*time.Hour), izdano, mirno(60))
+	ctx := context.Background()
+	upisi := func(kad time.Time, cm *int, kvaliteta, vrsta string) {
+		t.Helper()
+		if err := r.ocitanja.Create(ctx, &models.Reading{StationID: r.postaje["srednja"].ID.String(), MeasuredAt: kad,
+			LevelCm: cm, Quality: kvaliteta, VrstaBiljeske: vrsta, Source: models.ReadingSourceManual}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	procjena, pouzdano := 540, 302
+	temp := 6.0
+	upisi(izdano.Add(-6*time.Hour), &procjena, "", models.BiljeskaProcjena)
+	upisi(izdano.Add(-3*time.Hour), &pouzdano, models.QualityMeasured, "")
+	if err := r.ocitanja.Create(ctx, &models.Reading{StationID: r.postaje["srednja"].ID.String(), MeasuredAt: izdano.Add(-2 * time.Hour),
+		TempC: &temp, Quality: models.QualityReconstructed, Source: models.ReadingSourceManual}); err != nil {
+		t.Fatal(err)
+	}
+	uvezeno := 300
+	if err := r.ocitanja.Create(ctx, &models.Reading{StationID: r.postaje["srednja"].ID.String(), MeasuredAt: izdano.Add(-90 * time.Minute),
+		LevelCm: &uvezeno, Quality: models.QualityReconstructed, Source: models.ReadingSourceImport}); err != nil {
+		t.Fatal(err)
+	}
+	if s := r.h.srednjaciDana(ctx, r.postaje, izdano); math.Abs(s["srednja"]-300) > 0.5 {
+		t.Errorf("srednjak %v, želim 300 bez procjene", s["srednja"])
+	}
+	for _, sito := range []bool{true, false} {
+		if !sito {
+			r.h.SetSito(func() SitoOcitanja { return nil })
+		}
+		rs, err := r.h.mjerenja(ctx, r.postaje["srednja"], izdano.Add(-7*time.Hour), izdano)
+		if err != nil || len(rs) != 10 {
+			t.Errorf("sito %v: mjerenja %d (%v), želim osam sati uređaja, pouzdano ručno i uvezenu rekonstrukciju", sito, len(rs), err)
+		}
+		for _, rd := range rs {
+			if rd.LevelCm == nil || *rd.LevelCm == procjena {
+				t.Errorf("sito %v: u mjerenjima je %+v", sito, rd)
+			}
+		}
+	}
+}

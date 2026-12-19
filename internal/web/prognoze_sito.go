@@ -65,7 +65,8 @@ type zapamcenoSito struct {
 func (h *PrognozeHandler) SetSito(f func() SitoOcitanja) { h.sito = f }
 
 // mjerenja su očitanja letve od od do do koja prognoza uzima kao mjerenje:
-// ručno upisana sva, a automatska bez sati koje je izbacilo sito. Kad se
+// ručna koja smiju u račun (rucnoIzvanRacuna), a automatska bez sati koje je
+// izbacilo sito. Kad se
 // sito ne da pročitati, vraća grešku, pa letva ostaje bez vrijednosti:
 // bolje ništa nego kvar prikazan kao voda.
 func (h *PrognozeHandler) mjerenja(ctx context.Context, st models.Station, od, do time.Time) ([]models.Reading, error) {
@@ -83,11 +84,12 @@ func (h *PrognozeHandler) mjerenjaBezKvara(ctx context.Context, st models.Statio
 	})
 }
 
-// prosijanaMjerenja su očitanja letve od od do do bez automatskih kojima
-// sito kaže da ne valjaju (ne).
+// prosijanaMjerenja su očitanja letve od od do do bez ručnih koja ne smiju
+// u račun i bez automatskih kojima sito kaže da ne valjaju (ne).
 func (h *PrognozeHandler) prosijanaMjerenja(ctx context.Context, st models.Station, od, do time.Time,
 	ne func(prognoza.Prosijano, time.Time) bool) ([]models.Reading, error) {
 	rs, err := h.readings.List(ctx, repository.ReadingFilter{StationID: st.ID.String(), From: od, To: do})
+	rs = slices.DeleteFunc(rs, rucnoIzvanRacuna)
 	if err != nil || h.sito == nil || st.Code == "" {
 		return rs, err
 	}
@@ -102,6 +104,18 @@ func (h *PrognozeHandler) prosijanaMjerenja(ctx context.Context, st models.Stati
 	return slices.DeleteFunc(rs, func(rd models.Reading) bool {
 		return rd.Source != models.ReadingSourceManual && ne(p, rd.MeasuredAt)
 	}), nil
+}
+
+// rucnoIzvanRacuna javlja da ručno očitanje ne smije u račun prognoze:
+// kvaliteta mu nije na popisu pouzdanih ili vodostaj ne prolazi
+// models.RucnoZaRacun (procjena, granica letve, nepouzdano). Uz uređaj u
+// istom satu takvo bi očitanje istisnulo mjerenje.
+func rucnoIzvanRacuna(rd models.Reading) bool {
+	if rd.Source != models.ReadingSourceManual {
+		return false
+	}
+	return !models.KvalitetaRucnogPouzdana(rd.Quality) ||
+		rd.LevelCm != nil && !models.RucnoZaRacun(rd.Quality, rd.VrstaBiljeske, float64(*rd.LevelCm))
 }
 
 // prosijano vraća odgovor sita za očitanja rs letve, zapamćen ili nov.
