@@ -105,9 +105,10 @@ func (u *Ulagac) prijenos(letva string) (arhiva.Prijenos, error) {
 
 // preneseni su retci živih izvora preneseni na ostale dojave iste letve
 // (arhiva.PreneseniRetci). Pišu se iznova svaki put iz redaka živih
-// izvora. Letvi kojoj se stablo ili umjerenje ne da pročitati ostaju stari
-// preneseni retci, pa sati ne bi ušli u arhivu samo zato što stablo nije
-// bilo čitljivo.
+// izvora, uz stare retke za izdane sate koje novi izračun više ne daje
+// (zadrzaniPreneseni). Letvi kojoj se stablo, umjerenje ili evidencija
+// ulaganja ne da pročitati ostaju stari preneseni retci, pa sati ne bi ušli
+// u arhivu samo zato što stablo nije bilo čitljivo.
 func (u *Ulagac) preneseni(zivi, stari []arhiva.KvarPrograma) ([]arhiva.KvarPrograma, error) {
 	poLetvi := map[string][]arhiva.KvarPrograma{}
 	for _, k := range zivi {
@@ -116,7 +117,7 @@ func (u *Ulagac) preneseni(zivi, stari []arhiva.KvarPrograma) ([]arhiva.KvarProg
 	var out []arhiva.KvarPrograma
 	var greske error
 	for _, letva := range slices.Sorted(maps.Keys(poLetvi)) {
-		retci, err := u.preneseniLetve(letva, poLetvi[letva])
+		retci, err := u.preneseniLetve(letva, poLetvi[letva], stari)
 		if err != nil {
 			greske = errors.Join(greske, fmt.Errorf("preneseni kvar letve %s: %w", letva, err))
 			retci = slices.DeleteFunc(slices.Clone(stari), func(k arhiva.KvarPrograma) bool { return k.Letva != letva || ziv(k.Izvor) })
@@ -126,13 +127,19 @@ func (u *Ulagac) preneseni(zivi, stari []arhiva.KvarPrograma) ([]arhiva.KvarProg
 	return out, greske
 }
 
-// preneseniLetve su preneseni retci jedne letve.
-func (u *Ulagac) preneseniLetve(letva string, zivi []arhiva.KvarPrograma) ([]arhiva.KvarPrograma, error) {
+// preneseniLetve su preneseni retci jedne letve: novi izračun i stari
+// retci izdanih sati koje on više ne daje.
+func (u *Ulagac) preneseniLetve(letva string, zivi, stari []arhiva.KvarPrograma) ([]arhiva.KvarPrograma, error) {
 	p, err := u.prijenos(letva)
 	if err != nil {
 		return nil, err
 	}
-	return arhiva.PreneseniRetci(u.Koren, letva, zivi, p)
+	novi, err := arhiva.PreneseniRetci(u.Koren, letva, zivi, p)
+	if err != nil {
+		return nil, err
+	}
+	zadrzani, err := u.zadrzaniPreneseni(letva, zivi, stari, novi)
+	return append(novi, zadrzani...), err
 }
 
 // oznaka je ručna oznaka kvara mjernog uređaja letve.
