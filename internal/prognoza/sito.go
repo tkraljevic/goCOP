@@ -96,14 +96,24 @@ func (s *Sito) Prosij(ctx context.Context, letva string, od, do time.Time) (Pros
 // od od do do čije sate prognoza ne uzima, jer ih je potvrdila susjedna
 // letva. Ručnih oznaka tu nema: njih svježa arhiva čita sama. Po ovim
 // kvarovima svježa arhiva izdvaja sate iz arhive (Odluke (19. 12. 2026.)).
+// Greška prepoznavanja se vraća, a ne samo zapiše kao u lancu: svježa arhiva
+// tada ne smije zaključiti da kvara nema.
 func (s *Sito) PotvrdjeniKvarovi(ctx context.Context, letva string, od, do time.Time) ([]plato.Kvar, error) {
+	if s.o.Kvarovi == nil {
+		return nil, nil
+	}
 	sati, err := s.o.citajSate(ctx, letva, od.UTC(), do.UTC())
 	if err != nil {
 		return nil, err
 	}
 	s.o.bezSkokova(ctx, letva, sati)
+	_, tocke := automatskiSati(sati)
+	kvarovi, err := s.o.Kvarovi.Kvarovi(ctx, letva, tocke)
+	if err != nil {
+		return nil, err
+	}
 	var out []plato.Kvar
-	for _, k := range s.o.bezZaglavljenih(ctx, letva, sati) {
+	for _, k := range kvarovi {
 		if k.Oznaka == nil && k.BezPrognoze() {
 			out = append(out, k)
 		}

@@ -129,6 +129,9 @@ func (u *Ulagac) retciPotvrdjenih(sada time.Time, letve []string, stari []arhiva
 	return out, greske
 }
 
+// pola je pola sata.
+const pola = 30 * time.Minute
+
 // potvrdjeniLetve su retci za kvarove letve u zadnjih DanaKvarova dana: po
 // jedan za svaki niz čija su očitanja bila u kvaru.
 func (u *Ulagac) potvrdjeniLetve(letva string, sada time.Time) ([]arhiva.KvarPrograma, error) {
@@ -143,6 +146,9 @@ func (u *Ulagac) potvrdjeniLetve(letva string, sada time.Time) ([]arhiva.KvarPro
 	}
 	var out []arhiva.KvarPrograma
 	for _, k := range kvarovi {
+		// Sat kvara pokriva očitanja do pola sata prije i poslije punog sata,
+		// jer ih prepoznavanje tako svodi na sat (plato.PoSatu).
+		k.Od, k.Do = k.Od.Add(-pola), k.Do.Add(pola-time.Minute)
 		for _, n := range nizoviUKvaru(ocitanja, k) {
 			out = append(out, arhiva.KvarPrograma{Letva: letva, Izvor: n.izvor, Velicina: n.velicina, Od: k.Od, Do: &k.Do,
 				Napomena: arhiva.NapomenaSusjeda + k.Susjed, Razlog: arhiva.RazlogSusjed}.KaoUPopisu())
@@ -195,22 +201,26 @@ func maxVrijeme(a, b time.Time) time.Time {
 }
 
 // zamijeniPopis napiše novi popis kad se razlikuje od starog. Letvi kojoj se
-// promijenio koji redak (a ne samo kraj kvara koji traje) zapamti veliku
-// promjenu i doda je u iz.Kvarovi.
+// promijenio koji redak (a ne samo kraj kvara koji je potvrdio susjed)
+// zapamti veliku promjenu i doda je u iz.Kvarovi. Velika promjena se
+// zapamti prije upisa: iduću noć stari je popis već jednak novom, pa bi se
+// izgubila kad bi upis prošao, a pamćenje ne. Paket koji ode bez promjene ne
+// smeta.
 func (u *Ulagac) zamijeniPopis(stari, novi []arhiva.KvarPrograma, iz *Ishod) error {
 	arhiva.PoredajKvarovePrograma(novi)
 	if slices.EqualFunc(stari, novi, istiRedak) {
 		return nil
 	}
-	if err := arhiva.PisiKvarovePrograma(u.Koren, novi); err != nil {
-		return err
-	}
-	for _, letva := range promijenjeneLetve(stari, novi) {
+	promijenjene := promijenjeneLetve(stari, novi)
+	for _, letva := range promijenjene {
 		if _, err := u.Baza.Exec(`UPDATE svjeza_arhiva SET ceka = 1, velika = 1 WHERE kljuc = ?`, letva); err != nil {
 			return err
 		}
-		iz.Kvarovi = append(iz.Kvarovi, letva)
 	}
+	if err := arhiva.PisiKvarovePrograma(u.Koren, novi); err != nil {
+		return err
+	}
+	iz.Kvarovi = append(iz.Kvarovi, promijenjene...)
 	return nil
 }
 
@@ -218,10 +228,17 @@ func istiRedak(a, b arhiva.KvarPrograma) bool {
 	return kljucRetka(a) == kljucRetka(b) && a.Napomena == b.Napomena && kraj(a) == kraj(b)
 }
 
-// kljucRetka je redak bez kraja kvara koji traje: niz, početak, razlog i je li
-// kvar zatvoren.
+// kljucRetka je redak bez kraja kvara koji je potvrdio susjed: niz, početak,
+// razlog, je li kvar zatvoren i kraj zatvorene oznake. Kraj kvara koji je
+// potvrdio susjed samo raste dok kvar traje (produlji), pa to nije velika
+// promjena. Kraj zatvorene oznake može se i skratiti (oznaku su zatvorila dva
+// računala bez veze), a skraćeni sati se vraćaju u arhivu.
 func kljucRetka(k arhiva.KvarPrograma) string {
-	return fmt.Sprintf("%s|%s|%s|%d|%s|%t", k.Letva, k.Izvor, k.Velicina, k.Od.Unix(), k.Razlog, k.Do == nil)
+	kljuc := fmt.Sprintf("%s|%s|%s|%d|%s|%t", k.Letva, k.Izvor, k.Velicina, k.Od.Unix(), k.Razlog, k.Do == nil)
+	if k.Razlog == arhiva.RazlogOznaka {
+		kljuc += fmt.Sprintf("|%d", kraj(k))
+	}
+	return kljuc
 }
 
 func kraj(k arhiva.KvarPrograma) int64 {

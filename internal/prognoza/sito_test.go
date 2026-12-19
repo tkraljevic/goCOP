@@ -2,6 +2,7 @@ package prognoza
 
 import (
 	"context"
+	"errors"
 	"maps"
 	"slices"
 	"testing"
@@ -174,5 +175,13 @@ func TestSitoPotvrdjeniKvarovi(t *testing.T) {
 	}
 	if _, err := NovoSito(zatvorenaArhiva(t), nil, k).PotvrdjeniKvarovi(ctx, "donji-brod", satDB(0), satDB(23)); err == nil {
 		t.Error("baza koja se ne da čitati prošla je bez greške")
+	}
+	// greška prepoznavanja se vraća: svježa arhiva ne smije misliti da kvara nema
+	k.greska = errors.New("arhiva zauzeta")
+	if kvarovi, err := sito.PotvrdjeniKvarovi(ctx, "donji-brod", satDB(0), satDB(23)); err == nil || kvarovi != nil {
+		t.Errorf("greška prepoznavanja: %+v %v", kvarovi, err)
+	}
+	if kvarovi, err := NovoSito(zatvorenaArhiva(t), nil, nil).PotvrdjeniKvarovi(ctx, "donji-brod", satDB(0), satDB(23)); err != nil || kvarovi != nil {
+		t.Errorf("bez prepoznavača: %+v %v", kvarovi, err)
 	}
 }
