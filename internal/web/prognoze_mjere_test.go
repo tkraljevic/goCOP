@@ -103,6 +103,28 @@ func TestMjereRAlfaPratiRaspon(t *testing.T) {
 	}
 }
 
+// izvozIzdanja je izdanja.csv kakav program šalje, izvezen u izvezeno (UTC):
+// zaglavlje i redci, svaki do stupca razlog uključivo.
+func izvozIzdanja(t *testing.T, izvezeno string, redci ...string) string {
+	t.Helper()
+	out := zaglavljeIzdanja(t) + "\n"
+	for _, r := range redci {
+		out += r + ";" + izvezeno + "\n"
+	}
+	return out
+}
+
+// upisiDatoteke upisuje datoteke u mapu dir, uz skriptu mjere.R.
+func upisiDatoteke(t *testing.T, dir string, datoteke map[string]string) {
+	t.Helper()
+	datoteke["mjere.R"] = string(webassets.MjereR)
+	for ime, sadrzaj := range datoteke {
+		if err := os.WriteFile(filepath.Join(dir, ime), []byte(sadrzaj), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 // Skripta se izvrši na izmišljenom izdanja.csv i sažetku valova i ispiše
 // mjere izračunate na ruke. Treba Rscript (trebaRscript).
 func TestMjereRRacunaNaIzmisljenimPodacima(t *testing.T) {
@@ -112,57 +134,45 @@ func TestMjereRRacunaNaIzmisljenimPodacima(t *testing.T) {
 	// (voda u satu izdanja) griješi −12 i −4 → RMSE √80 = 8,9, vještina 65 %.
 	// Prva vrijednost je u rasponu, druga 1 cm ispod → pokrivenost 50 %,
 	// interval score (12 + 6 + 1/0,15) / 2 = 12,3.
-	novije := "2026-09-06 08:00;izmisljena;vodostaj;2026-09-07 08:00;24;120;117;123;lanac-1;ne;116\n"
-	izdanja := zaglavljeIzdanja(t) + "\n" +
-		"2026-09-05 08:00;izmisljena;vodostaj;2026-09-05 08:00;0;100;100;100;lanac-1;ne;100\n" +
-		"2026-09-05 08:00;izmisljena;vodostaj;2026-09-06 08:00;24;110;104;116;lanac-1;ne;112\n" +
-		"2026-09-06 08:00;izmisljena;vodostaj;2026-09-06 08:00;0;112;112;112;lanac-1;ne;112\n" + novije +
-		"2026-09-06 08:00;izmisljena;vodostaj;2026-09-08 08:00;48;125;;;lanac-1;ne;\n" +
-		"2026-09-09 08:00;izmisljena;vodostaj;2026-09-09 08:00;0;125;125;125;lanac-1;ne;125\n"
+	novije := "2026-09-06 08:00;izmisljena;vodostaj;2026-09-07 08:00;24;120;117;123;lanac-1;ne;116;"
+	redci := []string{
+		"2026-09-05 08:00;izmisljena;vodostaj;2026-09-05 08:00;0;100;100;100;lanac-1;ne;100;",
+		"2026-09-05 08:00;izmisljena;vodostaj;2026-09-06 08:00;24;110;104;116;lanac-1;ne;112;",
+		"2026-09-06 08:00;izmisljena;vodostaj;2026-09-06 08:00;0;112;112;112;lanac-1;ne;112;", novije,
+		"2026-09-06 08:00;izmisljena;vodostaj;2026-09-08 08:00;48;125;;;lanac-1;ne;;",
+		"2026-09-09 08:00;izmisljena;vodostaj;2026-09-09 08:00;0;125;125;125;lanac-1;ne;125;",
+	}
+	uz := func(staro, novo string) []string {
+		out := slices.Clone(redci)
+		out[3] = strings.Replace(novije, staro, novo, 1)
+		return out
+	}
 	// Vrh 300 cm, najviša najava 296 → promašaj −4; postojanost 280 → 20.
 	valovi := "\ufeffvrsta;val;letva;doseg_h;izmjereno;prognoza;vrh_prognoze;postojanost\n" +
 		"vrh;Rijeka-2020-01-01;izmisljena;24;300;290;296;280\n"
-	// Tri preuzimanja izdanja koja se preklapaju; računa se novije (mjerenja
-	// do 9. 9.), s izmjerenih 116 cm u 8 h 7. 9.
-	//   - Starije ima mjerenja samo do 8. 9., iako mu je datoteka kopirana
-	//     poslije, a ime ide iza novijeg. U njemu je 7. 9. izmjereno 118,
-	//     koje je poslije ispravljeno. U 8 h 8. 9. ima izmjerenih 119 uz
-	//     izdanje od 5. 9., a novije taj sat ima prazan (kvar označen
-	//     poslije), pa ni doseg 72 h ne smije ući u račun.
-	//   - Kopija ima mjerenja do istog sata kao novije, ali je preuzeta prije,
-	//     a ime joj ide ispred novijeg. U njoj je 7. 9. izmjereno 114.
-	//   - Zadnja isto ima mjerenja do istog sata i preuzeta je prije novijeg,
-	//     a ime joj ide iza njega, pa red po imenu ne smije odlučiti. U njoj
-	//     je 7. 9. izmjereno 112.
-	const (
-		ime     = "izdanja_2026-09-01_2026-09-30.csv"
-		starije = "izdanja_2026-09-05_2026-09-10.csv"
-		kopija  = "izdanja_2026-08-01_kopija.csv"
-		zadnja  = "izdanja_2026-09-01_zadnja.csv"
-	)
+	// Četiri preuzimanja izdanja koja se preklapaju; za svaki sat odlučuje
+	// najnoviji izvoz (10. 9.), s izmjerenih 116 cm u 8 h 7. 9.
+	//   - Starije je izvezeno 8. 9., a ime mu ide iza ostalih. U njemu je
+	//     7. 9. izmjereno 118, poslije ispravljeno. U 8 h 8. 9. ima
+	//     izmjerenih 119 uz izdanje od 5. 9., a najnoviji izvoz taj sat ima
+	//     prazan (kvar označen poslije), pa ni doseg 72 h ne smije ući.
+	//   - Kopija je izvezena 9. 9., a ime joj ide ispred najnovijeg. U njoj je
+	//     7. 9. izmjereno 114.
+	//   - Zadnja je izvezena 9. 9. u podne, a ime joj ide iza najnovijeg. U
+	//     njoj je 7. 9. izmjereno 112.
 	datoteke := map[string]string{
-		ime: izdanja, "hindcast_valovi_sazetak.csv": valovi, "mjere.R": string(webassets.MjereR),
+		"izdanja_2026-09-01_2026-09-30.csv": izvozIzdanja(t, "2026-09-10 08:00", redci...),
+		"hindcast_valovi_sazetak.csv":       valovi,
 		// isti sažetak preuzet dvaput broji se jednom
 		"hindcast_valovi_sazetak (1).csv": valovi,
-		starije: zaglavljeIzdanja(t) + "\n" +
-			"2026-09-06 08:00;izmisljena;vodostaj;2026-09-07 08:00;24;120;117;123;lanac-1;ne;118\n" +
-			"2026-09-06 08:00;izmisljena;vodostaj;2026-09-07 14:00;30;121;117;125;lanac-1;ne;117\n" +
-			"2026-09-05 08:00;izmisljena;vodostaj;2026-09-08 08:00;72;130;120;140;lanac-1;ne;119\n",
-		kopija: strings.Replace(izdanja, novije, strings.Replace(novije, ";116", ";114", 1), 1),
-		zadnja: strings.Replace(izdanja, novije, strings.Replace(novije, ";116", ";112", 1), 1),
+		"izdanja_2026-09-05_2026-09-10.csv": izvozIzdanja(t, "2026-09-08 09:00",
+			"2026-09-06 08:00;izmisljena;vodostaj;2026-09-07 08:00;24;120;117;123;lanac-1;ne;118;",
+			"2026-09-06 08:00;izmisljena;vodostaj;2026-09-07 14:00;30;121;117;125;lanac-1;ne;117;",
+			"2026-09-05 08:00;izmisljena;vodostaj;2026-09-08 08:00;72;130;120;140;lanac-1;ne;119;"),
+		"izdanja_2026-08-01_kopija.csv": izvozIzdanja(t, "2026-09-09 08:00", uz(";116;", ";114;")...),
+		"izdanja_2026-09-01_zadnja.csv": izvozIzdanja(t, "2026-09-09 12:00", uz(";116;", ";112;")...),
 	}
-	for ime, sadrzaj := range datoteke {
-		if err := os.WriteFile(filepath.Join(dir, ime), []byte(sadrzaj), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	sad := time.Now()
-	for ime, kad := range map[string]time.Time{ime: sad.Add(-time.Hour), starije: sad, kopija: sad.Add(-48 * time.Hour),
-		zadnja: sad.Add(-24 * time.Hour)} {
-		if err := os.Chtimes(filepath.Join(dir, ime), kad, kad); err != nil {
-			t.Fatal(err)
-		}
-	}
+	upisiDatoteke(t, dir, datoteke)
 	izlaz := pokreniMjereR(t, rscript, dir)
 	sazeto := strings.Join(strings.Fields(string(izlaz)), " ")
 	for _, ocekivano := range []string{
@@ -171,76 +181,138 @@ func TestMjereRRacunaNaIzmisljenimPodacima(t *testing.T) {
 		"Nije nađeno: provjera unatrag, nizovi valova",
 		"Čitam izdanja_2026-09-05_2026-09-10.csv (3 retka)",
 		"Preskačem hindcast_valovi_sazetak.csv: ista je kao hindcast_valovi_sazetak (1).csv.",
+		// 7. 9. i 8. 9. u 8 h imaju sva četiri, 5., 6. i 9. 9. tri; razlikuju se 7. i 8. 9.
+		"Sati koje ima više izvoza: 5; u 2 se razlikuju, a odlučio je najnoviji izvoz.",
 	} {
 		if !strings.Contains(sazeto, ocekivano) {
 			t.Errorf("u izlazu nema %q:\n%s", ocekivano, izlaz)
 		}
 	}
-	for _, krivo := range []string{"lanac-1 72", "Upozorenje"} {
+	for _, krivo := range []string{"lanac-1 72", "Upozorenje", "Bez vremena izvoza"} {
 		if strings.Contains(sazeto, krivo) {
 			t.Errorf("u izlazu je %q:\n%s", krivo, izlaz)
 		}
 	}
 }
 
-// Mjesečna preuzimanja preuzeta obrnutim redom: prosinac 9. 12., dok kvar
-// 3. 12. u 8 h još nije bio označen (999 cm), a studeni poslije, kad je taj
-// sat već prazan. Prosinac ima mjerenja do kasnijeg sata, pa je novije, ali
-// kvar ne smije ući ni kroz njegov redak (doseg 48 h) ni kroz redak studenog
-// (doseg 72 h). Isto vrijedi za sat izdanja: 1. 12. u 8 h je prazan u
-// prosincu, a pun u studenom, a 3. 12. u 8 h je kvar, pa izdanja od 1. i 3.
-// 12. nemaju postojanosti. Sat 6. 12. u 8 h u studenom je prazan samo zato
-// što mjerenje još nije stiglo, pa se uzima iz prosinca; to se gleda po
-// letvi, a ne po mjerenjima druge letve, koja u studenom sežu dalje.
-func TestMjereRPrazanSatPrazanUSvimPreuzimanjima(t *testing.T) {
+// Mjesečna preuzimanja preuzeta obrnutim redom. Prosinac je izvezen 9. 12.,
+// dok kvar od 3. 12. u 8 h još nije bio označen (999 cm do kraja repa), a
+// studeni 15. 12., kad su ti sati već prazni, iako poslije njih studeni
+// nema mjerenja. Najnoviji izvoz odlučuje, pa 999 ne ulazi ni u jedan doseg
+// ni u postojanost. Sat 1. 12. u 8 h u prosincu je bio prazan, a studeni ga
+// ima, pa se ne gubi. Treći izvoz, od 20. 12., letvu ima uz razlog, a drugu
+// letvu bez ijednog izmjerenog sata: ni za jednu ne odlučuje. Sat 7. 12. u
+// 8 h prazan je u oba izvoza, pa je isti; sat 9. 12. u 8 h je dvaput samo u
+// prosincu i ne broji se kao sat više izvoza.
+func TestMjereRNajnovijiIzvozOdlucuje(t *testing.T) {
 	rscript := trebaRscript(t)
 	dir := t.TempDir()
-	prosinac := zaglavljeIzdanja(t) + "\n" +
-		"2026-12-01 08:00;izmisljena;vodostaj;2026-12-01 08:00;0;100;100;100;lanac-1;ne;\n" +
-		"2026-12-01 08:00;izmisljena;vodostaj;2026-12-02 08:00;24;108;102;114;lanac-1;ne;106\n" +
-		"2026-12-01 08:00;izmisljena;vodostaj;2026-12-03 08:00;48;110;100;120;lanac-1;ne;999\n" +
-		"2026-12-03 08:00;izmisljena;vodostaj;2026-12-03 08:00;0;999;999;999;lanac-1;ne;999\n" +
-		"2026-12-03 08:00;izmisljena;vodostaj;2026-12-04 08:00;24;114;108;120;lanac-1;ne;113\n" +
-		"2026-12-05 08:00;izmisljena;vodostaj;2026-12-06 08:00;24;118;112;124;lanac-1;ne;117\n" +
-		"2026-12-08 08:00;izmisljena;vodostaj;2026-12-09 08:00;24;120;114;126;lanac-1;ne;121\n" +
-		"2026-12-10 08:00;druga;protok;2026-12-11 08:00;24;82;76;88;lanac-1;ne;83\n"
-	studeni := zaglavljeIzdanja(t) + "\n" +
-		"2026-11-30 08:00;izmisljena;vodostaj;2026-11-30 08:00;0;95;95;95;lanac-1;ne;95\n" +
-		"2026-11-30 08:00;izmisljena;vodostaj;2026-12-01 08:00;24;98;92;104;lanac-1;ne;100\n" +
-		"2026-11-30 08:00;izmisljena;vodostaj;2026-12-03 08:00;72;111;101;121;lanac-1;ne;\n" +
-		"2026-11-30 08:00;izmisljena;vodostaj;2026-12-04 08:00;96;112;102;122;lanac-1;ne;113\n" +
-		"2026-12-02 08:00;izmisljena;vodostaj;2026-12-06 08:00;96;118;108;128;lanac-1;ne;\n" +
-		"2026-12-09 08:00;druga;protok;2026-12-10 08:00;24;80;74;86;lanac-1;ne;81\n"
-	sad := time.Now()
-	for ime, d := range map[string]struct {
-		sadrzaj string
-		kad     time.Time
-	}{
-		"izdanja_2026-12.csv": {prosinac, sad.Add(-48 * time.Hour)}, "izdanja_2026-11.csv": {studeni, sad},
-		"mjere.R": {string(webassets.MjereR), sad},
-	} {
-		put := filepath.Join(dir, ime)
-		if err := os.WriteFile(put, []byte(d.sadrzaj), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.Chtimes(put, d.kad, d.kad); err != nil {
-			t.Fatal(err)
-		}
-	}
+	upisiDatoteke(t, dir, map[string]string{
+		"izdanja_2026-12.csv": izvozIzdanja(t, "2026-12-09 10:00",
+			"2026-12-01 08:00;izmisljena;vodostaj;2026-12-01 08:00;0;100;100;100;lanac-1;ne;;",
+			"2026-12-01 08:00;izmisljena;vodostaj;2026-12-02 08:00;24;108;102;114;lanac-1;ne;106;",
+			"2026-12-01 08:00;izmisljena;vodostaj;2026-12-03 08:00;48;110;100;120;lanac-1;ne;999;",
+			"2026-12-03 08:00;izmisljena;vodostaj;2026-12-03 08:00;0;999;999;999;lanac-1;ne;999;",
+			"2026-12-03 08:00;izmisljena;vodostaj;2026-12-04 08:00;24;114;108;120;lanac-1;ne;999;",
+			"2026-12-05 08:00;izmisljena;vodostaj;2026-12-06 08:00;24;118;112;124;lanac-1;ne;117;",
+			"2026-12-05 08:00;izmisljena;vodostaj;2026-12-07 08:00;48;119;109;129;lanac-1;ne;;",
+			"2026-12-08 08:00;izmisljena;vodostaj;2026-12-09 08:00;24;120;114;126;lanac-1;ne;121;",
+			"2026-12-09 08:00;izmisljena;vodostaj;2026-12-09 08:00;0;121;121;121;lanac-1;ne;121;",
+			"2026-12-10 08:00;druga;protok;2026-12-11 08:00;24;82;76;88;lanac-1;ne;83;"),
+		"izdanja_2026-11.csv": izvozIzdanja(t, "2026-12-15 10:00",
+			"2026-11-30 08:00;izmisljena;vodostaj;2026-11-30 08:00;0;95;95;95;lanac-1;ne;95;",
+			"2026-11-30 08:00;izmisljena;vodostaj;2026-12-01 08:00;24;98;92;104;lanac-1;ne;100;",
+			"2026-11-30 08:00;izmisljena;vodostaj;2026-12-02 08:00;48;104;94;114;lanac-1;ne;106;",
+			"2026-11-30 08:00;izmisljena;vodostaj;2026-12-03 08:00;72;111;101;121;lanac-1;ne;;",
+			"2026-11-30 08:00;izmisljena;vodostaj;2026-12-04 08:00;96;112;102;122;lanac-1;ne;;",
+			"2026-12-03 08:00;izmisljena;vodostaj;2026-12-07 08:00;96;119;109;129;lanac-1;ne;;"),
+		"izdanja_2026-12-kratko.csv": izvozIzdanja(t, "2026-12-20 10:00",
+			"2026-12-01 08:00;izmisljena;vodostaj;2026-12-02 08:00;24;108;102;114;lanac-1;ne;;"+RazlogBezProvjere,
+			"2026-12-10 08:00;druga;protok;2026-12-11 08:00;24;82;76;88;lanac-1;ne;;"),
+	})
 	izlaz := strings.Join(strings.Fields(pokreniMjereR(t, rscript, dir)), " ")
-	// 24 h: 108 − 106, 114 − 113, 118 − 117 i 120 − 121, bez postojanosti
-	// (pristranost 0,75, RMSE √1,75 = 1,3). 96 h: 112 − 113 i 118 − 117
-	// (izmjereno iz prosinca), a postojanost 95 i 106 griješi 18 i 11 (RMSE
-	// √222,5 = 14,9).
-	for _, ocekivano := range []string{"vodostaj lanac-1 24 4 0.8 1.3 0 ", "vodostaj lanac-1 96 2 0.0 1.0 2 14.9 "} {
+	// 24 h: 108 − 106, 118 − 117, 120 − 121 i 98 − 100 → pristranost 0, RMSE
+	// √2,5 = 1,6. Postojanost za izdanja od 1. 12. (100 iz studenog) i 30. 11.
+	// (95) griješi −6 i −5 → RMSE √30,5 = 5,5; prognoza na tim dvama 2 →
+	// vještina 64 %. 48 h: samo 104 − 106 iz studenog, postojanost 95 − 106.
+	// Protok druge letve: 82 − 83 iz prosinca.
+	for _, ocekivano := range []string{
+		"vodostaj lanac-1 24 4 0 1.6 2 5.5 64 100 12",
+		"vodostaj lanac-1 48 1 -2 2.0 1 11.0 82 100 20",
+		"protok lanac-1 24 1 -1 1.0 0 NA NA 100 12",
+		"U izdanja_2026-12-kratko.csv letva izmisljena nema izmjerenog: " + RazlogBezProvjere + ".",
+		"Sati koje ima više izvoza: 5; u 3 se razlikuju, a odlučio je najnoviji izvoz.",
+	} {
 		if !strings.Contains(izlaz, ocekivano) {
 			t.Errorf("u izlazu nema %q:\n%s", ocekivano, izlaz)
 		}
 	}
-	for _, krivo := range []string{"lanac-1 48", "lanac-1 72"} {
+	for _, krivo := range []string{"lanac-1 72", "lanac-1 96", "Upozorenje"} {
 		if strings.Contains(izlaz, krivo) {
-			t.Errorf("u izlazu je %q (kvar iz prosinca):\n%s", krivo, izlaz)
+			t.Errorf("u izlazu je %q:\n%s", krivo, izlaz)
 		}
+	}
+}
+
+// Dva preuzimanja s istim vremenom izvoza kažu različito za isti sat:
+// skripta ne zna koje je novije i kaže to. Druga dva s istim vremenom za
+// iste sate kažu isto, pa za njih upozorenja nema.
+func TestMjereRUpozoravaKadSeNeZnaKojeJeNovije(t *testing.T) {
+	rscript := trebaRscript(t)
+	dir := t.TempDir()
+	redak := "2026-09-06 08:00;izmisljena;vodostaj;2026-09-07 08:00;24;120;117;123;lanac-1;ne;"
+	drugi := "2026-09-06 08:00;izmisljena;vodostaj;2026-09-08 08:00;48;125;115;135;lanac-1;ne;"
+	upisiDatoteke(t, dir, map[string]string{
+		"izdanja_a.csv": izvozIzdanja(t, "2026-09-10 08:00", redak+"116;"),
+		"izdanja_b.csv": izvozIzdanja(t, "2026-09-10 08:00", redak+"118;"),
+		"izdanja_c.csv": izvozIzdanja(t, "2026-09-11 08:00", drugi+";"),
+		"izdanja_d.csv": izvozIzdanja(t, "2026-09-11 08:00", drugi+";",
+			"2026-09-07 08:00;izmisljena;vodostaj;2026-09-08 08:00;24;124;118;130;lanac-1;ne;;"),
+	})
+	izlaz := strings.Join(strings.Fields(pokreniMjereR(t, rscript, dir)), " ")
+	if !strings.Contains(izlaz, "Upozorenje: izdanja_a.csv, izdanja_b.csv imaju isto vrijeme izvoza, a za 1 sati kažu različito. Uzimam izdanja_a.csv.") ||
+		strings.Count(izlaz, "Upozorenje") != 1 {
+		t.Errorf("upozorenja:\n%s", izlaz)
+	}
+}
+
+// Izvoz u kojem nijedna letva nema izmjerenog: skripta kaže zašto nema mjera.
+// Datoteka iz starijeg programa nema vremena izvoza ni razloga.
+func TestMjereRBezIzmjerenog(t *testing.T) {
+	rscript := trebaRscript(t)
+	dir := t.TempDir()
+	staro := "\ufeffizdano_utc;letva;velicina;ciljni_utc;doseg_h;prognoza;dolje;gore;model;iz_krivulje;izmjereno\n" +
+		"2026-09-06 08:00;druga;vodostaj;2026-09-07 08:00;24;120;117;123;lanac-1;ne;\n"
+	upisiDatoteke(t, dir, map[string]string{
+		"izdanja_novo.csv": izvozIzdanja(t, "2026-09-10 08:00",
+			"2026-09-06 08:00;izmisljena;vodostaj;2026-09-07 08:00;24;120;117;123;lanac-1;ne;;"+RazlogBezProvjere),
+		"izdanja_staro.csv": staro,
+	})
+	izlaz := strings.Join(strings.Fields(pokreniMjereR(t, rscript, dir)), " ")
+	for _, ocekivano := range []string{
+		"U izdanjima nema nijednog izmjerenog sata",
+		"U izdanja_novo.csv letva izmisljena nema izmjerenog: " + RazlogBezProvjere + ".",
+		"Bez vremena izvoza (preuzeto starijim programom): izdanja_staro.csv.",
+	} {
+		if !strings.Contains(izlaz, ocekivano) {
+			t.Errorf("u izlazu nema %q:\n%s", ocekivano, izlaz)
+		}
+	}
+}
+
+// Kad voda ostane točno kakva je bila u satu izdanja, postojanost nema
+// pogreške i s njom se nema što usporediti: vještina je NA, a ne −Inf.
+func TestMjereRVjestinaBezPogreskePostojanosti(t *testing.T) {
+	rscript := trebaRscript(t)
+	dir := t.TempDir()
+	upisiDatoteke(t, dir, map[string]string{
+		"izdanja.csv": izvozIzdanja(t, "2026-09-10 08:00",
+			"2026-09-06 08:00;izmisljena;vodostaj;2026-09-06 08:00;0;100;100;100;lanac-1;ne;100;",
+			"2026-09-06 08:00;izmisljena;vodostaj;2026-09-07 08:00;24;102;96;108;lanac-1;ne;100;"),
+	})
+	izlaz := strings.Join(strings.Fields(pokreniMjereR(t, rscript, dir)), " ")
+	if !strings.Contains(izlaz, "vodostaj lanac-1 24 1 2 2 1 0 NA 100 12") {
+		t.Errorf("vještina uz postojanost bez pogreške:\n%s", izlaz)
 	}
 }
 
@@ -254,31 +326,6 @@ func pokreniMjereR(t *testing.T, rscript, dir string) string {
 		t.Fatalf("Rscript: %v\n%s", err, izlaz)
 	}
 	return string(izlaz)
-}
-
-// Dva preuzimanja koja se preklapaju, s mjerenjima do istog sata i istim
-// vremenom datoteke: skripta ne zna koje je novije i kaže to.
-func TestMjereRUpozoravaKadSeNeZnaKojeJeNovije(t *testing.T) {
-	rscript := trebaRscript(t)
-	dir := t.TempDir()
-	redak := "2026-09-06 08:00;izmisljena;vodostaj;2026-09-07 08:00;24;120;117;123;lanac-1;ne;"
-	kad := time.Now().Add(-time.Hour)
-	for ime, sadrzaj := range map[string]string{
-		"izdanja_a.csv": zaglavljeIzdanja(t) + "\n" + redak + "116\n", "izdanja_b.csv": zaglavljeIzdanja(t) + "\n" + redak + "118\n",
-		"mjere.R": string(webassets.MjereR),
-	} {
-		put := filepath.Join(dir, ime)
-		if err := os.WriteFile(put, []byte(sadrzaj), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.Chtimes(put, kad, kad); err != nil {
-			t.Fatal(err)
-		}
-	}
-	izlaz := strings.Join(strings.Fields(pokreniMjereR(t, rscript, dir)), " ")
-	if !strings.Contains(izlaz, "Upozorenje: izdanja_a.csv, izdanja_b.csv se preklapaju") {
-		t.Errorf("nema upozorenja:\n%s", izlaz)
-	}
 }
 
 // trebaRscript daje put do Rscripta. Bez njega test se preskače, osim u
@@ -302,7 +349,7 @@ func zahtjevKao(r *http.Request, duznosti ...models.Duty) *http.Request {
 }
 
 // Na stranici „O prognozi” R skriptu i opis modela vide samo djelatnici, a
-// Gostu ih adresa ne da (Odluke (19. 12. 2026.)). Podaci su za sve.
+// Gostu ih adresa ne da, po Odlukama od 19. 12. 2026. Podaci su za sve.
 func TestRSkriptaIOpisModelaSamoZaDjelatnike(t *testing.T) {
 	dir := t.TempDir()
 	for _, ime := range []string{"opis-modela.pdf", "hindcast_2023-2025.csv"} {
@@ -504,11 +551,13 @@ func izvozSrednje(t *testing.T, r *rijekaSKvarom, izdano time.Time) map[string]m
 	dan := func(t time.Time) string { return t.In(models.Zagreb).Format("2006-01-02") }
 	r.h.IzvoziIzdanja(w, httptest.NewRequest("GET", "/prognoze/izdanja.csv?od="+dan(izdano.Add(-24*time.Hour))+
 		"&do="+dan(izdano.Add(24*time.Hour)), nil))
-	izmjereno := map[string]map[string]string{"vodostaj": {}, "protok": {}}
+	// izmjereno po veličini i dosegu, a pod „razlog” razlog po veličini i dosegu
+	izmjereno := map[string]map[string]string{"vodostaj": {}, "protok": {}, "razlog": {}}
 	retci := strings.Split(strings.TrimSpace(w.Body.String()), "\n")[1:]
 	for _, redak := range retci {
 		polja := strings.Split(redak, ";")
 		izmjereno[polja[2]][polja[4]] = polja[10]
+		izmjereno["razlog"][polja[2]+" "+polja[4]] = polja[11]
 	}
 	if len(retci) != 16 {
 		t.Fatalf("očekivano 16 redaka, izvoz:\n%s", w.Body.String())
@@ -572,6 +621,7 @@ func TestIzvozIzdanjaBezSatiUKvaru(t *testing.T) {
 	izmjereno := izvozSrednje(t, r, izdano)
 	provjeriIzmjereno(t, izmjereno, "vodostaj", "", "2", "3", "4", "5", "7", "8")
 	provjeriIzmjereno(t, izmjereno, "vodostaj", "120", "1", "6")
+	provjeriIzmjereno(t, izmjereno, "razlog", "", "vodostaj 3", "protok 6")
 	provjeriIzmjereno(t, izmjereno, "protok", "", "2", "3", "4", "5", "6", "7", "8")
 	provjeriIzmjereno(t, izmjereno, "protok", "50", "1")
 }
@@ -701,6 +751,7 @@ func TestIzvozIzdanjaBezIzmjerenogKadSeKvarNeZna(t *testing.T) {
 			izmjereno := izvozSrednje(t, r, izdano)
 			for _, velicina := range []string{"vodostaj", "protok"} {
 				provjeriIzmjereno(t, izmjereno, velicina, "", "1", "2", "3", "4", "5", "6", "7", "8")
+				provjeriIzmjereno(t, izmjereno, "razlog", RazlogBezProvjere, velicina+" 1", velicina+" 8")
 			}
 		})
 	}

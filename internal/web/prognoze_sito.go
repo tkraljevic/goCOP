@@ -36,9 +36,9 @@ type SitoIzvoza interface {
 	ProsijOcitanja(ctx context.Context, letva string, rs []models.Reading) (prognoza.Prosijano, error)
 }
 
-// errSitoBezIzvoza: stranica ima sito, a izvoz nema svoje, pa se ne zna koji
-// su sati u kvaru.
-var errSitoBezIzvoza = errors.New("izvoz nema sito koje čeka učenje letve")
+// errSitoBezIzvoza: izvoz nema svoje sito, a stranica ima. Sito stranice ne
+// čeka učenje letve, pa se ne zna koji su sati u kvaru.
+var errSitoBezIzvoza = errors.New("izvoz nema svoje sito")
 
 // SetSitoIzvoza daje izvozu izdanja sito (SitoIzvoza).
 func (h *PrognozeHandler) SetSitoIzvoza(f func() SitoIzvoza) { h.sitoIzvoza = f }
@@ -123,8 +123,9 @@ func (h *PrognozeHandler) prosijanaMjerenja(ctx context.Context, st models.Stati
 // mjerenjaIzvoza su očitanja letve od od do do za mjere točnosti u izvozu:
 // ručno upisana sva, a automatska bez sati koje sito izbacuje i bez sati u
 // bilo kojem kvaru koji je prepoznalo. Sito gleda i OkoSita prije i poslije.
-// Bez sita uzima sva očitanja, kao čvor bez provjere kvara. Kad sito ne zna
-// prosijati zadana očitanja ili se kvar ne da provjeriti, vraća grešku.
+// Bez ikakvog sita uzima sva očitanja, kao čvor bez provjere kvara. Grešku
+// vraća kad sito ne zna prosijati zadana očitanja, kad se kvar ne da
+// provjeriti i kad izvoz nema svoje sito, a stranica ima (errSitoBezIzvoza).
 func (h *PrognozeHandler) mjerenjaIzvoza(ctx context.Context, st models.Station, od, do time.Time) ([]models.Reading, error) {
 	rs, err := h.readings.List(ctx, repository.ReadingFilter{StationID: st.ID.String(), From: od.Add(-OkoSita), To: do.Add(OkoSita)})
 	if err != nil {

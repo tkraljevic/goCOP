@@ -46,7 +46,7 @@ const samoZaDjelatnike = "Ovaj dokument je samo za djelatnike."
 // vidiOpisModela kaže je li račun djelatnik: globalni administrator ili
 // račun s barem jednom važećom dužnošću poznate uloge koja nije Gost
 // (preglednik i vanjski suradnici jesu). Samo on vidi opis modela i R
-// skriptu (Odluke (19. 12. 2026.)). Gost
+// skriptu, po Odlukama od 19. 12. 2026. Gost
 // (civilna zaštita, uprava, mediji), račun kojem je dužnost istekla, račun
 // s nepoznatom ili praznom ulogom i račun bez prava ga ne vide.
 func vidiOpisModela(p *models.UserPermissions, sad time.Time) bool {
@@ -216,7 +216,10 @@ func (h *PrognozeHandler) IzvoziIzdanja(w http.ResponseWriter, r *http.Request) 
 	}
 	izdane := c.Izdanja(od, do)
 	postaje := h.postaje(r.Context())
-	mjereno := h.mjerenoZaIzvoz(r.Context(), postaje, izdane)
+	mjereno, razlozi := h.mjerenoZaIzvoz(r.Context(), postaje, izdane)
+	// Vrijeme izvoza je u svakom retku: kad se preuzimanja preklapaju, skripta
+	// za svaki sat uzme ono što kaže najnoviji izvoz (mjere.R).
+	izvezeno := time.Now().UTC().Format("2006-01-02 15:04")
 
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="izdanja_%s_%s.csv"`,
@@ -226,14 +229,14 @@ func (h *PrognozeHandler) IzvoziIzdanja(w http.ResponseWriter, r *http.Request) 
 	cw := csv.NewWriter(w)
 	cw.Comma = ';'
 	cw.Write([]string{"izdano_utc", "letva", "velicina", "ciljni_utc", "doseg_h", "prognoza", "dolje", "gore",
-		"model", "iz_krivulje", "izmjereno"})
+		"model", "iz_krivulje", "izmjereno", "razlog", "izvezeno_utc"})
 	for _, i := range izdane {
 		red := []string{
 			time.Unix(i.Izdano*3600, 0).UTC().Format("2006-01-02 15:04"),
 			i.Letva, i.Velicina,
 			time.Unix(i.Ciljni*3600, 0).UTC().Format("2006-01-02 15:04"),
 			strconv.FormatInt(i.Ciljni-i.Izdano, 10),
-			broj(i.Vrijednost), broj(i.Dolje), broj(i.Gore), i.Model, daNe(i.Racunata), "",
+			broj(i.Vrijednost), broj(i.Dolje), broj(i.Gore), i.Model, daNe(i.Racunata), "", razlozi[i.Letva], izvezeno,
 		}
 		if v, ima := mjereno[prognoza.Izvor{Letva: i.Letva, Velicina: i.Velicina}][i.Ciljni]; ima {
 			red[10] = broj(v)
@@ -252,13 +255,18 @@ func daNe(b bool) string {
 	return "ne"
 }
 
+// RazlogBezProvjere stoji u izdanja.csv uz letvu koja je ostala bez
+// izmjerenog jer se mjerenja ili kvar mjernog uređaja nisu dali provjeriti.
+const RazlogBezProvjere = "kvar mjernog uređaja nije se dao provjeriti"
+
 // mjerenoZaIzvoz čita izmjerene vrijednosti letvi iz izvoza, po satu
-// (mjerenoLetve). Letva kojoj se mjerenja ne daju pročitati ostaje bez njih.
+// (mjerenoLetve). Letva kojoj se mjerenja ili kvar ne daju provjeriti ostaje
+// bez njih, a u razlozima ima RazlogBezProvjere.
 func (h *PrognozeHandler) mjerenoZaIzvoz(ctx context.Context, postaje map[string]models.Station,
-	izdane []prognoza.Izdana) map[prognoza.Izvor]map[int64]float64 {
-	out := map[prognoza.Izvor]map[int64]float64{}
+	izdane []prognoza.Izdana) (map[prognoza.Izvor]map[int64]float64, map[string]string) {
+	out, razlozi := map[prognoza.Izvor]map[int64]float64{}, map[string]string{}
 	if h.readings == nil || len(izdane) == 0 {
-		return out
+		return out, razlozi
 	}
 	letve := map[string][2]int64{}
 	for _, i := range izdane {
@@ -278,12 +286,13 @@ func (h *PrognozeHandler) mjerenoZaIzvoz(ctx context.Context, postaje map[string
 			time.Unix(r[0]*3600, 0).Add(-30*time.Minute), time.Unix(r[1]*3600, 0).Add(30*time.Minute))
 		if err != nil {
 			log.Printf("izvoz izdanja, mjerenja letve %s: %v", letva, err)
+			razlozi[letva] = RazlogBezProvjere
 			continue
 		}
 		out[prognoza.Izvor{Letva: letva, Velicina: "vodostaj"}] = vod
 		out[prognoza.Izvor{Letva: letva, Velicina: "protok"}] = pro
 	}
-	return out
+	return out, razlozi
 }
 
 // mjerenoLetve su vodostaj i protok letve po satu od od do do, za mjere
@@ -342,7 +351,9 @@ func poSatu(rs []models.Reading) (vod, pro map[int64]float64) {
 }
 
 // blizeSatu javlja ima li očitanje iz t prednost pred onim iz prije za sat
-// (od epohe): bliže je punom satu, ili jednako blizu, a ranije.
+// (od epohe): bliže je punom satu, ili jednako blizu, a ranije, kao u situ.
+// Sat zato ostaje prazan i kad je to ranije očitanje u :30 ili bez
+// vrijednosti, a kasnije bi je imalo.
 func blizeSatu(t, prije time.Time, sat int64) bool {
 	pun := time.Unix(sat*3600, 0)
 	d, dPrije := t.Sub(pun).Abs(), prije.Sub(pun).Abs()

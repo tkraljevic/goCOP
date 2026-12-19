@@ -157,7 +157,11 @@
     </ul>
     <p class="reg-card-sub">Stupci: izdano_utc, letva, velicina, ciljni_utc, doseg_h, prognoza, dolje, gore (granice raspona),
       model (lanac-1 za satni lanac; dnevni-1 samo uz mjerenje u satu izdanja na letvama dnevnog modela izvan lanca),
-      iz_krivulje (da kad je vrijednost preračunata krivuljom protoka), izmjereno (prazno dok mjerenje ne stigne i u satima u kvaru).
+      iz_krivulje (da kad je vrijednost preračunata krivuljom protoka), izmjereno, razlog i izvezeno_utc (kad je datoteka preuzeta).
+      Izmjereno je prazno dok mjerenje ne stigne, u satima u kvaru mjernog uređaja i uz sumnjivo ili rekonstruirano očitanje.
+      Kad se kvar ne da provjeriti, letva ostaje bez izmjerenog, a stupac razlog kaže zašto.
+      Kad se preuzimanja preklapaju, R skripta za svaki sat uzima izmjereno iz najnovijeg preuzimanja.
+      Mjesec je najbolje preuzeti nekoliko dana nakon njegova kraja, kad su stigla sva mjerenja.
       Prognoza dnevnog modela (1.–6. dan) u izdanja.csv ne ulazi. Provjera unatrag nema stupaca model i iz_krivulje,
       a ima stupac postojanost — vrijednost u satu izdanja, kao pretpostavka da se ništa neće promijeniti.</p>
   </section>

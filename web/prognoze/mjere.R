@@ -6,14 +6,19 @@
 #
 # Izdanja za cijelu godinu u jednoj datoteci trebaju puno memorije, oko
 # 16 GB. Zato ih preuzmi po mjesec u istu mapu: skripta čita datoteku po
-# datoteku i od svake zadrži samo dosege koje računa.
+# datoteku i od svake zadrži samo dosege koje računa. Mjesec preuzmi
+# nekoliko dana nakon njegova kraja, kad su stigla sva mjerenja.
+#
+# Kad se preuzimanja preklapaju, za svaki sat izmjereno daje najnoviji izvoz
+# (stupac izvezeno_utc): on zna i za kvar mjernog uređaja označen poslije.
 #
 # Što se računa, po dosegu (koliko sati unaprijed):
 #   - RMSE: korijen srednjeg kvadrata pogreške, pogreška = prognoza - izmjereno;
 #   - pristranost: srednja pogreška s predznakom (negativno = prognoza preniska);
 #   - vještina prema postojanosti: 1 - RMSE / RMSE postojanosti. Postojanost
 #     je pretpostavka da voda ostaje kakva je bila u satu izdanja. Pozitivno
-#     znači da je prognoza bolja od te pretpostavke;
+#     znači da je prognoza bolja od te pretpostavke. Kad postojanost nema
+#     nijedne pogreške (RMSE postojanosti 0), vještina je NA;
 #   - pokrivenost: udio izmjerenih vrijednosti unutar raspona dolje–gore;
 #   - interval score (Gneiting i Raftery, 2007): širina raspona i kazna za
 #     svaku izmjerenu vrijednost izvan njega. Manje je bolje;
@@ -48,7 +53,7 @@ vrste_stupaca <- c(izdano_utc = "character", ciljni_utc = "character", letva = "
                    velicina = "character", model = "character", vrsta = "character", val = "character",
                    doseg_h = "numeric", prognoza = "numeric", dolje = "numeric", gore = "numeric",
                    izmjereno = "numeric", postojanost = "numeric", vrh_prognoze = "numeric",
-                   iz_krivulje = "NULL")
+                   razlog = "character", izvezeno_utc = "character", iz_krivulje = "NULL")
 
 # CSV iz goCOP-a: točka-zarez, decimalna točka, UTF-8 s oznakom na početku.
 citaj <- function(put) {
@@ -89,8 +94,9 @@ ocijeni <- function(d, skupine) {
     red$rmse <- round(rmse(e), 1)
     sp <- !is.na(x$postojanost)
     red$n_postojanosti <- sum(sp)
-    red$rmse_postojanosti <- if (any(sp)) round(rmse(x$postojanost[sp] - x$izmjereno[sp]), 1) else NA
-    red$vjestina_posto <- if (any(sp)) round(100 * (1 - rmse(e[sp]) / rmse(x$postojanost[sp] - x$izmjereno[sp]))) else NA
+    rp <- if (any(sp)) rmse(x$postojanost[sp] - x$izmjereno[sp]) else NA
+    red$rmse_postojanosti <- round(rp, 1)
+    red$vjestina_posto <- if (!is.na(rp) && rp > 0) round(100 * (1 - rmse(e[sp]) / rp)) else NA
     if (ima_raspon) {
       r <- !is.na(x$dolje) & !is.na(x$gore)
       red$pokrivenost_posto <- if (any(r)) round(100 * pokrivenost(x$izmjereno[r], x$dolje[r], x$gore[r])) else NA
@@ -166,26 +172,51 @@ ispisi <- function(naslov, tablica) {
   print(tablica, row.names = FALSE)
 }
 
-# Preuzimanja izdanja koja se preklapaju, a mjerenja imaju do istog sata i
-# isto vrijeme datoteke: ne zna se koje je novije, pa se uzima prvo po imenu.
-upozori_na_isto_vrijeme <- function(izdanja, poredak) {
-  for (p in unique(poredak[duplicated(poredak)])) {
-    ista <- izdanja[poredak == p]
-    kljucevi <- lapply(ista, function(x) paste(x$izdano_utc, x$letva, x$velicina, x$ciljni_utc))
-    if (!any(duplicated(unlist(lapply(kljucevi, unique))))) next
-    cat("Upozorenje: ", paste(names(ista), collapse = ", "), " se preklapaju, a ne vidi se koje je novije ",
-        "preuzimanje. Gdje se razlikuju, uzimam ", names(ista)[1], ". Obriši starije preuzimanje iz mape.\n", sep = "")
+# Vrijeme izvoza preuzimanja; prazno za datoteku iz starijeg programa, koja
+# ga nema.
+vrijeme_izvoza <- function(x) {
+  if (!"izvezeno_utc" %in% names(x) || is.na(x$izvezeno_utc[1])) return("")
+  x$izvezeno_utc[1]
+}
+
+# Presude jednog izvoza: za svaki sat letve i veličine koji izvoz ima
+# izmjereno ili NA (kvar mjernog uređaja ili mjerenja nema). Letva i
+# veličina bez ijednog izmjerenog sata ne odlučuju: izvoz za njih nije znao
+# ništa, i kad se kvar nije dao provjeriti (tada uz letvu piše razlog).
+presude <- function(x, izvoz) {
+  niz <- paste(x$letva, x$velicina)
+  odlucuje <- tapply(!is.na(x$izmjereno), niz, any)[niz]
+  sat <- paste(niz, x$ciljni_utc)[odlucuje]
+  izmjereno <- x$izmjereno[odlucuje]
+  prvi <- !duplicated(sat)
+  data.frame(sat = sat[prvi], izmjereno = izmjereno[prvi], izvoz = rep(izvoz, sum(prvi)), stringsAsFactors = FALSE)
+}
+
+# Isto izmjereno: obje vrijednosti prazne ili obje iste.
+isto <- function(a, b) (is.na(a) & is.na(b)) | (!is.na(a) & !is.na(b) & a == b)
+
+# Preuzimanja s istim vremenom izvoza koja za isti sat kažu različito: ne zna
+# se koje je novije, pa se uzima prvo.
+upozori_na_isto_vrijeme <- function(p, izvezeno, imena) {
+  for (v in unique(izvezeno[duplicated(izvezeno)])) {
+    ista <- which(izvezeno == v)
+    q <- p[p$izvoz %in% ista, , drop = FALSE]
+    prvo <- q[!duplicated(q$sat), , drop = FALSE]
+    razliciti <- unique(q$sat[!isto(q$izmjereno, prvo$izmjereno[match(q$sat, prvo$sat)])])
+    if (length(razliciti) == 0) next
+    cat("Upozorenje: ", paste(imena[ista], collapse = ", "), " imaju isto vrijeme izvoza, a za ", length(razliciti),
+        " sati kažu različito. Uzimam ", imena[ista[1]], ". Obriši suvišno preuzimanje iz mape.\n", sep = "")
   }
 }
 
-# Sati koje je preuzimanje ostavilo prazne, iako ima mjerenja te letve i
-# veličine i poslije njih: izvoz ih je izostavio kao kvar mjernog uređaja.
-# Takav sat ne smije ući u račun ni iz jednog preuzimanja, bez obzira na
-# redoslijed, jer je u starijem možda bio prije nego što je kvar označen.
-prazni_sati <- function(x) {
-  niz <- paste(x$letva, x$velicina)
-  zadnji <- ave(ifelse(is.na(x$izmjereno), "", x$ciljni_utc), niz, FUN = max)
-  unique(paste(niz, x$ciljni_utc)[is.na(x$izmjereno) & x$ciljni_utc < zadnji])
+# Letve koje je izvoz ostavio bez izmjerenog jer se nešto nije dalo provjeriti.
+ispisi_razloge <- function(izdanja) {
+  for (ime in names(izdanja)) {
+    x <- izdanja[[ime]]
+    if (!"razlog" %in% names(x)) next
+    r <- unique(x[!is.na(x$razlog), c("letva", "razlog"), drop = FALSE])
+    for (i in seq_len(nrow(r))) cat("U ", ime, " letva ", r$letva[i], " nema izmjerenog: ", r$razlog[i], ".\n", sep = "")
+  }
 }
 
 mapa <- mapa_podataka()
@@ -212,9 +243,6 @@ for (put in datoteke_iz(mapa)) {
   # redaka na mjesec. Zadržavaju se samo dosezi koji se računaju i sat
   # izdanja, iz kojeg se uzima postojanost.
   if (vrsta == "izdanja") d <- d[d$doseg_h %in% c(0, dosezi), , drop = FALSE]
-  # Vrijeme datoteke je vrijeme preuzimanja, ali kopiranje ga može
-  # promijeniti, pa odlučuje tek kad sadržaj ne kaže koje je preuzimanje novije.
-  attr(d, "preuzeto") <- file.mtime(put)
   skupljeno[[vrsta]][[basename(put)]] <- d
 }
 if (all(lengths(skupljeno) == 0)) {
@@ -225,21 +253,40 @@ if (all(lengths(skupljeno) == 0)) {
 rezultat <- list()
 if (length(skupljeno$izdanja) > 0) {
   # Ista izdana vrijednost u dva preuzimanja koja se preklapaju računa se
-  # jednom, iz novijeg preuzimanja: ono ima mjerenja koja su stigla poslije.
-  # Novije je preuzimanje s mjerenjem do kasnijeg sata; vrijeme datoteke
-  # odlučuje samo kad su oba do istog sata. Sat koji je bilo koje preuzimanje
-  # ostavilo prazno kao kvar prazan je u svima (prazni_sati).
+  # jednom. Izmjereno za svaki sat daje najnoviji izvoz koji za taj sat
+  # odlučuje (presude), i kad ga je stariji dao uz drugo izdanje: najnoviji
+  # zna za mjerenja stigla poslije i za kvar označen poslije. Iz sadržaja se
+  # kvar ne razlikuje od sata koji još nije izmjeren, pa redoslijed daje samo
+  # vrijeme izvoza.
   izdanja <- skupljeno$izdanja
-  do_sata <- sapply(izdanja, function(x) max(c("", x$ciljni_utc[!is.na(x$izmjereno)])))
-  preuzeto <- sapply(izdanja, function(x) as.numeric(attr(x, "preuzeto")))
-  upozori_na_isto_vrijeme(izdanja, paste(do_sata, preuzeto))
-  d <- do.call(rbind, unname(izdanja[order(do_sata, preuzeto, decreasing = TRUE)]))
+  izvezeno <- sapply(izdanja, vrijeme_izvoza)
+  if (any(izvezeno == "")) {
+    cat("Bez vremena izvoza (preuzeto starijim programom): ", paste(names(izdanja)[izvezeno == ""], collapse = ", "),
+        ". Gdje ih pokriva noviji izvoz, odlučuje on.\n", sep = "")
+  }
+  poredak <- order(izvezeno, decreasing = TRUE)
+  izdanja <- izdanja[poredak]
+  izvezeno <- izvezeno[poredak]
+  ispisi_razloge(izdanja)
+  p <- do.call(rbind, Map(presude, unname(izdanja), seq_along(izdanja)))
+  upozori_na_isto_vrijeme(p, izvezeno, names(izdanja))
+  izabrano <- p[!duplicated(p$sat), , drop = FALSE]
+  vise <- p[p$sat %in% p$sat[duplicated(p$sat)], , drop = FALSE]
+  if (nrow(vise) > 0) {
+    razlicito <- !isto(vise$izmjereno, izabrano$izmjereno[match(vise$sat, izabrano$sat)])
+    cat("Sati koje ima više izvoza: ", length(unique(vise$sat)), "; u ", length(unique(vise$sat[razlicito])),
+        " se razlikuju, a odlučio je najnoviji izvoz.\n", sep = "")
+  }
+  # Starija datoteka nema stupaca razlog i izvezeno_utc, pa se slažu samo
+  # zajednički.
+  d <- do.call(rbind, lapply(unname(izdanja), function(x) x[stupci_izdanja]))
   d <- d[!duplicated(paste(d$izdano_utc, d$letva, d$velicina, d$ciljni_utc)), , drop = FALSE]
-  # Isti sat ima jedno izmjereno, iz najnovijeg preuzimanja koje ga ima, i
-  # kad ga je starije preuzimanje dalo uz drugo izdanje.
-  sat <- paste(d$letva, d$velicina, d$ciljni_utc)
-  d$izmjereno <- d$izmjereno[match(sat, sat)]
-  d$izmjereno[sat %in% unlist(lapply(izdanja, prazni_sati))] <- NA
+  d$izmjereno <- izabrano$izmjereno[match(paste(d$letva, d$velicina, d$ciljni_utc), izabrano$sat)]
+  if (all(is.na(d$izmjereno))) {
+    cat("U izdanjima nema nijednog izmjerenog sata, pa se mjere ne mogu izračunati. Ili se kvar nije dao ",
+        "provjeriti (razlog piše gore), ili mjerenja za te sate još nisu stigla. Preuzmi izdanja nekoliko dana ",
+        "nakon kraja razdoblja.\n", sep = "")
+  }
   d <- dodaj_postojanost(d, c("letva", "velicina"))
   rezultat$izdanja <- ocijeni(d, c("velicina", "model"))
   rezultat$izdanja_po_letvi <- ocijeni(d, c("velicina", "letva"))
