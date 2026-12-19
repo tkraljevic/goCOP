@@ -85,12 +85,13 @@ func (h *ReadingsHandler) smijeOznaciti(perms *models.UserPermissions, st *model
 
 // oznakaNaStranici puni okvir ručne oznake, ili obrazac kad uređaj nije
 // označen, i popis svih oznaka letve; k je kvar koji traje na letvi (nil
-// kad ga nema).
-func (h *ReadingsHandler) oznakaNaStranici(ctx context.Context, data *ReadingHistoryData, st *models.Station, k *plato.Kvar, sada time.Time) {
+// kad ga nema), a ceka čekanje ručnog očitanja letve.
+func (h *ReadingsHandler) oznakaNaStranici(ctx context.Context, data *ReadingHistoryData, st *models.Station, k *plato.Kvar,
+	ceka models.CekanjeRucnog, sada time.Time) {
 	data.SmijeMaknutiKvar = h.pravoNaOznaku(data.Permissions, st)
 	oznake, procitane := h.procitaneOznake(ctx, st)
 	data.OznakeKvara = popisOznaka(oznake, sada)
-	data.IzdvojeniSati = h.izdvojeniSati(ctx, st, oznake, procitane, sada)
+	data.IzdvojeniSati = h.izdvojeniSati(ctx, st, oznake, procitane, ceka, sada)
 	if k != nil && k.Oznaka != nil {
 		o := k.Oznaka
 		data.OznakaKvara = &OznakaKvara{ID: o.ID, Od: satOznake(o.Od), Oznacio: o.Oznacio, Razlog: o.Razlog, Mijenja: o.Mijenja,

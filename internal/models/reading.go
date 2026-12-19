@@ -512,17 +512,27 @@ type IspravljenoOcitanje struct {
 type StanjeIspravka struct {
 	// PomakCm je ispravak zadnjeg preuzetog očitanja; nula kad ga nema.
 	PomakCm int
-	// Zadnje pouzdano ručno očitanje (Reading.RucnoPouzdano) iz zadnjih
-	// deset dana i vrijednost mjernog uređaja uz njega; ImaRucno je netočno
-	// kad jednog od toga nema.
+	// Zadnje pouzdano ručno očitanje (Reading.RucnoPouzdano) iza kojeg je
+	// preuzeto barem jedno očitanje mjernog uređaja, i vrijednost uređaja uz
+	// njega; ImaRucno je netočno kad jednog od toga nema. Ručno bez
+	// preuzetog iza sebe još nije ispravilo uređaj unatrag, pa se gleda
+	// prethodno (Odluke (19. 12. 2026.)).
 	ImaRucno bool
 	RucnoKad time.Time
 	RucnoCm  int
 	SirovoCm int
+	// RazlikaOd je prvo od uzastopnih ručnih očitanja s razlikom većom od
+	// NajveciIspravak koja završavaju neposredno prije zadnjeg ručnog ili
+	// na njemu; nula kad ih nema (Cekanje).
+	RazlikaOd time.Time
 	// IspadOd i IspadDo su zadnji ispad mjernog uređaja (između dva preuzeta
 	// očitanja više od IspadUredjajaSati sati) poslije zadnjeg ručnog
 	// očitanja; nula kad ga nema.
 	IspadOd, IspadDo time.Time
+	// CekaOd je kraj prve duge rupe poslije zadnjeg ručnog očitanja, kad je
+	// ijedna od tih rupa dokazani ispad; nula kad nije. Od tada vrijednosti
+	// uređaja čekaju ručno očitanje (Cekanje).
+	CekaOd time.Time
 }
 
 // Preuzimanje je jedno uspješno preuzimanje letve na ovom računalu: kad je
@@ -586,7 +596,7 @@ func (s StanjeIspravka) TekstNakonIspada() string {
 	}
 	od, do := s.IspadOd.In(Zagreb), s.IspadDo.In(Zagreb)
 	return fmt.Sprintf("Uređaj nije javljao od %d. %d. u %s do %d. %d. u %s, pa ispravak od prije ispada čeka potvrdu. "+
-		"Prvo ručno očitanje poslije ispada odmah postavlja novi ispravak.",
+		"Prvo ručno očitanje poslije ispada odmah postavlja novi ispravak. Do tada prognoza ne uzima vrijednosti uređaja.",
 		od.Day(), int(od.Month()), od.Format("15:04"), do.Day(), int(do.Month()), do.Format("15:04"))
 }
 

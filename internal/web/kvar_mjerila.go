@@ -78,6 +78,9 @@ type ZnakLetve struct {
 	// Teren je rečenica koliko mjerni uređaj odstupa od ručnog očitanja, kad
 	// ga zbog toga treba ispraviti na terenu; prazno kad ne treba
 	Teren string
+	// CekaRucno je rečenica zašto vrijednosti uređaja čekaju ručno
+	// očitanje (models.CekanjeRucnog); prazno kad ne čekaju
+	CekaRucno string
 }
 
 // IspravakLetve je ono što stranica letve kaže o ispravku telemetrije po
@@ -105,7 +108,8 @@ func ispravakLetve(s models.StanjeIspravka) *IspravakLetve {
 		t := s.RucnoKad.In(models.Zagreb)
 		return &IspravakLetve{Teren: true, Naslov: "Ručno očitanje i mjerni uređaj jako se razlikuju.",
 			Tekst: fmt.Sprintf("Ručno očitanje od %d. %d. u %s je %d cm, a uređaj je tada pokazivao %d cm. "+
-				"Razliku veću od %d cm program ne ispravlja, jer to nije odstupanje nego kvar uređaja. Dok uređaj ne proradi, vrijedi ručno očitanje.",
+				"Razliku veću od %d cm program ne ispravlja, jer to nije odstupanje nego kvar uređaja. Dok uređaj ne proradi, vrijedi ručno očitanje. "+
+				"Dok se ručno očitanje i uređaj opet ne slože, prognoza ne uzima vrijednosti uređaja.",
 				t.Day(), int(t.Month()), t.Format("15:04"), s.RucnoCm, s.SirovoCm, models.NajveciIspravak)}
 	case s.PrevelikIspravak():
 		return &IspravakLetve{Teren: true, Naslov: "Mjerni uređaj je vjerojatno u kvaru.",
@@ -122,7 +126,7 @@ func ispravakLetve(s models.StanjeIspravka) *IspravakLetve {
 		t := s.RucnoKad.In(models.Zagreb)
 		return &IspravakLetve{Ceka: true, Naslov: "Ručno očitanje odstupa od mjernog uređaja.",
 			Tekst: fmt.Sprintf("Ručno očitanje od %d. %d. u %s je %d cm, a uređaj je tada pokazivao %d cm. "+
-				"Program počinje ispravljati očitanja uređaja kad razliku potvrdi sljedeće ručno očitanje.",
+				"Program počinje ispravljati očitanja uređaja kad razliku potvrdi sljedeće ručno očitanje. Do tada prognoza ne uzima vrijednosti uređaja.",
 				t.Day(), int(t.Month()), t.Format("15:04"), s.RucnoCm, s.SirovoCm)}
 	}
 	return nil
@@ -145,7 +149,7 @@ func nepotvrdjen(s models.StanjeIspravka, o *IspravakLetve) *IspravakLetve {
 	t := s.RucnoKad.In(models.Zagreb)
 	o.Ceka = true
 	o.Tekst += fmt.Sprintf(" Zadnje ručno očitanje od %d. %d. u %s je %d cm, a uređaj je tada pokazivao %d cm. "+
-		"Ta razlika čeka potvrdu sljedećeg ručnog očitanja, a do tada vrijedi dosadašnji ispravak.",
+		"Ta razlika čeka potvrdu sljedećeg ručnog očitanja, a do tada vrijedi dosadašnji ispravak. Do tada prognoza ne uzima vrijednosti uređaja.",
 		t.Day(), int(t.Month()), t.Format("15:04"), s.RucnoCm, s.SirovoCm)
 	return o
 }
@@ -173,14 +177,15 @@ func (h *ReadingsHandler) upozorenjaMjerila(ctx context.Context, data *ReadingHi
 	// Ispravak po ručnom očitanju vrijedi i za letve izuzete iz provjere
 	// kvara: razinu akumulacije vodi čovjek, ali je mjeri uređaj koji zna
 	// odlutati.
-	data.Ispravak = ispravakLetve(h.readingService.StanjeIspravka(ctx, st.ID.String(), time.Now()))
+	s := h.readingService.StanjeIspravka(ctx, st.ID.String(), time.Now())
+	data.Ispravak = ispravakLetve(s)
 	if u := umjerenjeLetve(st); u != nil {
 		data.Ispravak = u
 	}
 	m := h.mjerila()
 	k := stanjeMjerila(ctx, m, st.Code)
 	// ručnu oznaku smije imati i izuzeta letva (elektrana), kad je prognoza čita
-	h.oznakaNaStranici(ctx, data, st, k, time.Now())
+	h.oznakaNaStranici(ctx, data, st, k, s.Cekanje(), time.Now())
 	if m != nil && m.Izuzeta(ctx, st.Code) {
 		return
 	}
@@ -245,18 +250,29 @@ func (h *ReadingsHandler) znakoviMjerila(ctx context.Context, letve []models.Gau
 		log.Printf("skokovi letvi se ne daju pročitati: %v", err)
 	}
 	ispravci := h.readingService.IspravciTelemetrije(ctx)
+	cekanja := h.readingService.CekanjaRucnog(ctx, sada)
 	m := h.mjerila()
 	out := map[string]ZnakLetve{}
 	for _, g := range letve {
 		z := h.znakLetve(ctx, m, g, broj[g.Key])
-		if s := (models.StanjeIspravka{PomakCm: ispravci[g.StationID]}); g.StationID != "" && s.TrebaTeren() {
-			z.Teren = odstupanjeUredjaja(s.PomakCm)
+		if g.StationID != "" {
+			z.Teren, z.CekaRucno = znakIspravka(ispravci[g.StationID], cekanja[g.StationID])
 		}
 		if z != (ZnakLetve{}) {
 			out[g.Key] = z
 		}
 	}
 	return out
+}
+
+// znakIspravka su rečenice znaka uz letvu o ispravku po ručnom očitanju:
+// koliko uređaj odstupa kad ga treba ispraviti na terenu, i zašto
+// vrijednosti uređaja čekaju ručno očitanje; prazno kad ništa od toga.
+func znakIspravka(pomak int, ceka models.CekanjeRucnog) (teren, cekaRucno string) {
+	if s := (models.StanjeIspravka{PomakCm: pomak}); s.TrebaTeren() {
+		teren = odstupanjeUredjaja(pomak)
+	}
+	return teren, ceka.Recenica()
 }
 
 // znakLetve je znak uz jednu letvu: kvar koji traje (samo postaja, ne

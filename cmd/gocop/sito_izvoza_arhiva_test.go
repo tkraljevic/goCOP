@@ -96,7 +96,7 @@ func TestIzvozVidiKvarKojiPotvrdjujeSusjedIzArhive(t *testing.T) {
 	susjedi := map[string][]string{"srednja": {"gornja"}}
 	kvar, miran := sat(12), sat(-6)
 
-	bez, err := sitoIzvoza(put, nil, plato.Novi(baza, arhDB, nil, susjedi)).ProsijOcitanja(ctx, "srednja", rs)
+	bez, err := sitoIzvoza(put, nil, plato.Novi(baza, arhDB, nil, susjedi), nil).ProsijOcitanja(ctx, "srednja", rs)
 	if err != nil || bez.UKvaru(kvar) {
 		t.Fatalf("bez dopune iz arhive: sat kvara u kvaru %v (%v); provjera ne bi ništa dokazala", bez.UKvaru(kvar), err)
 	}

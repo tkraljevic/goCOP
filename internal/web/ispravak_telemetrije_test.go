@@ -98,7 +98,7 @@ func TestOkvirIspravkaNakonIspada(t *testing.T) {
 	htio := "Mjerni uređaj pokazuje 30 cm više od ručnog očitanja. Dok se ne ispravi, program njegova očitanja ispravlja za -30 cm, " +
 		"a uz svako čuva i vrijednost uređaja. Ispravak prestaje sam kad se ručno očitanje i uređaj opet slože. " +
 		"Uređaj nije javljao od 7. 12. u 22:00 do 8. 12. u 05:00, pa ispravak od prije ispada čeka potvrdu. " +
-		"Prvo ručno očitanje poslije ispada odmah postavlja novi ispravak."
+		"Prvo ručno očitanje poslije ispada odmah postavlja novi ispravak. Do tada prognoza ne uzima vrijednosti uređaja."
 	if o == nil || !o.Ceka || o.Tekst != htio {
 		t.Errorf("okvir nakon ispada: %+v", o)
 	}

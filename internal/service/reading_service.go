@@ -109,6 +109,17 @@ func (s *ReadingService) StanjeIspravka(ctx context.Context, stationID string, s
 	return stanje
 }
 
+// CekanjaRucnog vraća, po id-u postaje, letve kojima vrijednosti mjernog
+// uređaja čekaju ručno očitanje (models.CekanjeRucnog). Kad se ne da
+// pročitati, popis ostaje bez znaka čekanja, a greška ide u dnevnik.
+func (s *ReadingService) CekanjaRucnog(ctx context.Context, sada time.Time) map[string]models.CekanjeRucnog {
+	cekanja, err := s.repo.CekanjaRucnogPoPostaji(ctx, sada)
+	if err != nil && !errors.Is(err, context.Canceled) {
+		log.Printf("čekanja ručnog očitanja se ne daju pročitati: %v", err)
+	}
+	return cekanja
+}
+
 // hasAnyWriteRight javlja upisuje li osoba igdje (UserPermissions.UpisujeIgdje)
 func hasAnyWriteRight(perms *models.UserPermissions) bool { return perms.UpisujeIgdje() }
 
@@ -152,16 +163,17 @@ func (s *ReadingService) Krajnosti(ctx context.Context, stationID string) []mode
 }
 
 // KrajnostiBezKvara vraća najviše i najniže operativno očitanje letve koje
-// je mjerenje, i koliko je očitanja pritom izostavljeno kao kvar. Najmanje
+// je mjerenje, koliko je očitanja pritom izostavljeno kao kvar i koliko jer
+// čekaju ručno očitanje (models.CekanjeRucnog). Najmanje
 // znači da je sito izbacilo sve kandidate jedne strane, pa je broj samo
 // donja granica. Izostavlja
 // očitanja izvan općeg raspona i automatska očitanja koja prognoza ne uzima
 // kao mjerenje. Do 5. 12. 2026. Vladislavci su kao najniži pokazivali
 // vrijednost uređaja u kvaru. Kad sito izbaci sve kandidate jedne strane,
 // ta krajnost izostaje: bolje ništa nego kvar prikazan kao voda.
-func (s *ReadingService) KrajnostiBezKvara(ctx context.Context, stationID string) (k []models.KrajnostIzNiza, izostavljeno int, najmanje bool) {
+func (s *ReadingService) KrajnostiBezKvara(ctx context.Context, stationID string) (k []models.KrajnostIzNiza, kvar, cekaju int, najmanje bool) {
 	if s == nil || s.repo == nil {
-		return nil, 0, false
+		return nil, 0, 0, false
 	}
 	n := s.kandidataKrajnosti()
 	kand := s.repo.KandidatiKrajnosti(ctx, stationID, n)
@@ -174,7 +186,24 @@ func (s *ReadingService) KrajnostiBezKvara(ctx context.Context, stationID string
 		}
 		najmanje = najmanje || sviKandidatiIzbaceni(nadjena, len(niz), n)
 	}
-	return k, kand.IzvanRaspona + len(izbaceni), najmanje
+	cekaju = s.cekajuMedju(ctx, stationID, izbaceni)
+	return k, kand.IzvanRaspona + len(izbaceni) - cekaju, cekaju, najmanje
+}
+
+// cekajuMedju je koliko izbačenih očitanja letve čeka ručno očitanje: ona
+// od početka čekanja nadalje.
+func (s *ReadingService) cekajuMedju(ctx context.Context, stationID string, izbaceni map[time.Time]bool) int {
+	if len(izbaceni) == 0 {
+		return 0
+	}
+	c := s.StanjeIspravka(ctx, stationID, time.Now()).Cekanje()
+	n := 0
+	for kad := range izbaceni {
+		if c.Ceka() && !kad.Before(c.Od) {
+			n++
+		}
+	}
+	return n
 }
 
 // kandidataKrajnosti je koliko kandidata za krajnost treba pročitati: uz

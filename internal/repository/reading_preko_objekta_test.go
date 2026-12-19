@@ -87,6 +87,20 @@ func ocitanjeObjekta(objekt string, gore, dolje *int) *models.Reading {
 }
 
 // naPovrsini je očitanje s površine kakvo je u bazi, bez dopune s letava
+// uredjajIza upiše letvama očitanje mjernog uređaja pola sata iza
+// očitanja objekta: stanje ispravka gleda samo ručno iza kojeg je preuzeto
+// barem jedno očitanje uređaja. Broj je izmišljen.
+func (o *okolinaPreko) uredjajIza(t *testing.T, letve ...string) {
+	t.Helper()
+	cm := 300
+	for _, letva := range letve {
+		if _, err := o.repo.ImportBatch(context.Background(), []models.Reading{{ID: uuid.New(), StationID: letva,
+			MeasuredAt: kadPreko.Add(30 * time.Minute), LevelCm: &cm, Source: models.ReadingSourceImport, Origin: "proba"}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func (o *okolinaPreko) naPovrsini(t *testing.T, id uuid.UUID) *models.Reading {
 	t.Helper()
 	rd, err := getReadingTx(context.Background(), o.db, id.String())
@@ -226,6 +240,7 @@ func TestVrstaBiljeskePrekoObjekta(t *testing.T) {
 	if err := a.repo.Create(ctx, rd); err != nil {
 		t.Fatal(err)
 	}
+	a.uredjajIza(t, a.gornja)
 	if s, err := a.repo.StanjeIspravka(ctx, a.gornja, kadPreko.Add(time.Hour)); err != nil || !s.RucnoKad.IsZero() {
 		t.Errorf("granica preko objekta postavlja ispravak: %+v, %v", s, err)
 	}
@@ -278,6 +293,7 @@ func TestSumnjivoPrekoObjektaBezIspravka(t *testing.T) {
 		if err := o.repo.Create(ctx, rd); err != nil {
 			t.Fatal(err)
 		}
+		o.uredjajIza(t, o.gornja, o.donja)
 		for _, letva := range []string{o.gornja, o.donja} {
 			s, err := o.repo.StanjeIspravka(ctx, letva, kadPreko.Add(time.Hour))
 			if err != nil || s.RucnoKad.IsZero() != (kvaliteta == models.QualityUncertain) {

@@ -25,7 +25,9 @@ type RedakLetve struct {
 	KvarZa  string // dulji opis kvara (title)
 	Skokova int
 	Teren   string // koliko mjerni uređaj odstupa, kad ga treba ispraviti na terenu
-	Odabran bool
+	// CekaRucno je rečenica zašto vrijednosti uređaja čekaju ručno očitanje
+	CekaRucno string
+	Odabran   bool
 }
 
 // SkupinaLetava su letve iste vode; objekti s letvom imaju svoju skupinu
@@ -87,7 +89,8 @@ func kvarUPopisu(znak ZnakLetve) string {
 // redakOcitanja slaže redak za letvu iz zadnjeg očitanja, protoka i znakova
 // mjernog uređaja
 func redakOcitanja(g models.GaugeSummary, protok ProtokLetve, znak ZnakLetve, sad time.Time) RedakLetve {
-	r := RedakLetve{G: g, Trend: smjerTrenda(g), Skokova: znak.Skokova, KvarZa: znak.Kvar, Teren: znak.Teren, Kvar: kvarUPopisu(znak)}
+	r := RedakLetve{G: g, Trend: smjerTrenda(g), Skokova: znak.Skokova, KvarZa: znak.Kvar, Teren: znak.Teren, CekaRucno: znak.CekaRucno,
+		Kvar: kvarUPopisu(znak)}
 	l := g.Latest
 	if l == nil {
 		return r
