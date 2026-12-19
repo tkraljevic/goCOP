@@ -39,12 +39,14 @@ var reHindcast = regexp.MustCompile(`^hindcast[A-Za-z0-9_.-]*\.(csv|zip)$`)
 // ručno; nikad nije u repozitoriju
 var reOpisModela = regexp.MustCompile(`^opis-modela[A-Za-z0-9_.-]*\.pdf$`)
 
-// samoZaDjelatnike je poruka kad opis modela otvori netko tko nije djelatnik
+// samoZaDjelatnike je poruka kad opis modela ili R skriptu otvori netko tko
+// nije djelatnik
 const samoZaDjelatnike = "Ovaj dokument je samo za djelatnike."
 
 // vidiOpisModela kaže je li račun djelatnik: globalni administrator ili
 // račun s barem jednom važećom dužnošću poznate uloge koja nije Gost
-// (preglednik i vanjski suradnici jesu). Samo on vidi opis modela. Gost
+// (preglednik i vanjski suradnici jesu). Samo on vidi opis modela i R
+// skriptu (Odluke (19. 12. 2026.)). Gost
 // (civilna zaštita, uprava, mediji), račun kojem je dužnost istekla, račun
 // s nepoznatom ili praznom ulogom i račun bez prava ga ne vide.
 func vidiOpisModela(p *models.UserPermissions, sad time.Time) bool {
@@ -65,8 +67,8 @@ func vidiOpisModelaZahtjev(r *http.Request) bool {
 // unatrag; traži se pri svakom pozivu, jer se putanja baze veže poslije ruta.
 func (h *PrognozeHandler) SetPodaciDir(dir func() string) { h.podaciDir = dir }
 
-// izvozi nabraja što se s „O prognozi” može preuzeti; opis modela samo
-// djelatniku.
+// izvozi nabraja što se s „O prognozi” može preuzeti; R skriptu i opis
+// modela samo djelatniku.
 func (h *PrognozeHandler) izvozi(djelatnik bool) []IzvozDatoteka {
 	do := time.Now().In(models.Zagreb)
 	od := do.AddDate(0, -1, 0)
@@ -75,11 +77,12 @@ func (h *PrognozeHandler) izvozi(djelatnik bool) []IzvozDatoteka {
 		URL:   "/prognoze/izdanja.csv?od=" + od.Format("2006-01-02") + "&do=" + do.Format("2006-01-02"),
 		Opis: "izdane prognoze iz žive baze za zadnjih mjesec dana (parametri od i do u adresi), " +
 			"svaki sat izdanja i svaki ciljni sat, s izmjerenom vrijednošću gdje je već poznata",
-	}, {
-		Naziv: "mjere.R", URL: "/prognoze/mjere.R",
-		Opis: "R skripta za RStudio: iz izdanja.csv i datoteka provjere unatrag s ove stranice računa " +
-			"koliko je prognoza točna za svaki doseg i koliko je promašila vrh vala.",
 	}}
+	if djelatnik {
+		out = append(out, IzvozDatoteka{Naziv: "mjere.R", URL: "/prognoze/mjere.R",
+			Opis: "R skripta za RStudio: iz izdanja.csv i datoteka provjere unatrag s ove stranice računa " +
+				"koliko je prognoza točna za svaki doseg i koliko je promašila vrh vala."})
+	}
 	if h.podaciDir == nil {
 		return out
 	}
@@ -173,8 +176,12 @@ func (h *PrognozeHandler) PosluziPodatke(w http.ResponseWriter, r *http.Request)
 	http.ServeFile(w, r, put)
 }
 
-// PosluziMjereR šalje R skriptu ugrađenu u program.
-func (h *PrognozeHandler) PosluziMjereR(w http.ResponseWriter, _ *http.Request) {
+// PosluziMjereR šalje R skriptu ugrađenu u program, samo djelatniku.
+func (h *PrognozeHandler) PosluziMjereR(w http.ResponseWriter, r *http.Request) {
+	if !vidiOpisModelaZahtjev(r) {
+		http.Error(w, samoZaDjelatnike, http.StatusForbidden)
+		return
+	}
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Header().Set("Content-Disposition", `attachment; filename="mjere.R"`)
 	w.Write(webassets.MjereR)

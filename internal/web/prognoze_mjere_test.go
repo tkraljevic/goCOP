@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -53,7 +54,7 @@ func zaglavljeIzdanja(t *testing.T) string {
 // R skripta se poslužuje kao datoteka za preuzimanje, ista kao ugrađena.
 func TestMjereRSePosluzuje(t *testing.T) {
 	rec := httptest.NewRecorder()
-	(&PrognozeHandler{}).PosluziMjereR(rec, httptest.NewRequest("GET", "/prognoze/mjere.R", nil))
+	(&PrognozeHandler{}).PosluziMjereR(rec, zahtjevKao(httptest.NewRequest("GET", "/prognoze/mjere.R", nil), preglednik))
 	if rec.Code != http.StatusOK || rec.Body.String() != string(webassets.MjereR) {
 		t.Fatalf("mjere.R: %d, %d bajtova", rec.Code, rec.Body.Len())
 	}
@@ -161,6 +162,46 @@ func TestMjereRRacunaNaIzmisljenimPodacima(t *testing.T) {
 func zahtjevKao(r *http.Request, duznosti ...models.Duty) *http.Request {
 	p := &models.UserPermissions{User: models.User{Duties: duznosti}}
 	return r.WithContext(context.WithValue(r.Context(), contextKeyPerms, p))
+}
+
+// Na stranici „O prognozi” R skriptu i opis modela vide samo djelatnici, a
+// Gostu ih adresa ne da (Odluke (19. 12. 2026.)). Podaci su za sve.
+func TestRSkriptaIOpisModelaSamoZaDjelatnike(t *testing.T) {
+	dir := t.TempDir()
+	for _, ime := range []string{"opis-modela.pdf", "hindcast_2023-2025.csv"} {
+		if err := os.WriteFile(filepath.Join(dir, ime), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h := &PrognozeHandler{}
+	h.SetPodaciDir(func() string { return dir })
+	izvodjac := models.Duty{Role: models.RoleContractorAreaLeader, IsActive: true}
+	for ime, sl := range map[string]struct {
+		duznosti  []models.Duty
+		djelatnik bool
+	}{
+		"Gost": {[]models.Duty{gostDuznost}, false}, "Gost s isteklom dužnošću": {[]models.Duty{istekaoGost}, false},
+		"bez dužnosti": {nil, false}, "preglednik": {[]models.Duty{preglednik}, true},
+		"rukovoditelj izvođača": {[]models.Duty{izvodjac}, true},
+	} {
+		m := h.metoda(zahtjevKao(httptest.NewRequest("GET", "/prognoze/metoda", nil), sl.duznosti...))
+		var nazivi []string
+		for _, d := range m.Izvozi {
+			nazivi = append(nazivi, d.Naziv)
+		}
+		if slices.Contains(nazivi, "mjere.R") != sl.djelatnik || slices.Contains(nazivi, "opis-modela.pdf") != sl.djelatnik ||
+			!slices.Contains(nazivi, "izdanja.csv") || !slices.Contains(nazivi, "hindcast_2023-2025.csv") {
+			t.Errorf("%s: na popisu %v", ime, nazivi)
+		}
+		rec := httptest.NewRecorder()
+		h.PosluziMjereR(rec, zahtjevKao(httptest.NewRequest("GET", "/prognoze/mjere.R", nil), sl.duznosti...))
+		if ocekivano := map[bool]int{true: http.StatusOK, false: http.StatusForbidden}[sl.djelatnik]; rec.Code != ocekivano {
+			t.Errorf("%s: mjere.R %d, očekivano %d", ime, rec.Code, ocekivano)
+		}
+		if !sl.djelatnik && !strings.Contains(rec.Body.String(), samoZaDjelatnike) {
+			t.Errorf("%s: poruka %.60q", ime, rec.Body.String())
+		}
+	}
 }
 
 // dužnosti za testove opisa modela
