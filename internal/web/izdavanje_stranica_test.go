@@ -245,7 +245,7 @@ func TestUlaganjeRazdvajaDojavuOdRucnog(t *testing.T) {
 	}
 	// ručno koje svježa arhiva ne bi uložila broji se odvojeno od sumnjivog
 	// (nalaz pregleda #1113)
-	if !strings.Contains(html, "Ručno nepouzdano") || !strings.Contains(html, "3 — ne ulaže se: uz očitanje piše da je procjena") {
+	if !strings.Contains(html, "Ručno bez pouzdane vrijednosti") || !strings.Contains(html, "3 — ne ulaže se i ostaje u programu: procjena") {
 		t.Error("ne piše koliko se ručnih ne ulaže i zašto")
 	}
 }
