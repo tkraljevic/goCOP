@@ -26,24 +26,14 @@ func MoguciVodostaj(cm float64) bool {
 	return cm > NajniziMoguciVodostaj && cm < NajvisiMoguciVodostaj
 }
 
-// Popisi pouzdanog ručnog očitanja: što nije na popisu, i vrijednost koju
-// tek neki noviji program zna, ne ulazi. Isti popis drži i ispravak mjernog
-// uređaja.
-var (
-	// pouzdaneKvaliteteRucnog su kvalitete izmjerene vrijednosti, kao u
-	// IsMeasured; sumnjivo i preračunato nisu na njemu.
-	pouzdaneKvaliteteRucnog = []string{"", QualityMeasured}
-	// pouzdaneVrsteRucnog su vrste bilješke uz koje je vodostaj očitan na
-	// letvi; procjena, granica letve i nepouzdano očitanje nisu na njemu.
-	pouzdaneVrsteRucnog = []string{"", BiljeskaVrh, BiljeskaDno, BiljeskaDogadaj}
-)
-
 // RucnoZaRacun javlja je li vodostaj ručnog očitanja stvarno očitan na
 // letvi i smije u račun: kvaliteta i vrsta bilješke su na popisu pouzdanih,
 // a broj može biti vodostaj. To je zajednički uvjet za arhivu, prognozu i
-// krajnosti.
+// krajnosti. Popisi su isti kao za ispravak mjernog uređaja
+// (PouzdaneKvalitete, PouzdaneVrsteRucnog): što nije na njima, i vrijednost
+// koju tek neki noviji program zna, ne ulazi.
 func RucnoZaRacun(kvaliteta, vrsta string, cm float64) bool {
-	return slices.Contains(pouzdaneKvaliteteRucnog, kvaliteta) && slices.Contains(pouzdaneVrsteRucnog, vrsta) &&
+	return slices.Contains(PouzdaneKvalitete, kvaliteta) && slices.Contains(PouzdaneVrsteRucnog, vrsta) &&
 		MoguciVodostaj(cm)
 }
 
@@ -53,11 +43,11 @@ func RucnoZaRacun(kvaliteta, vrsta string, cm float64) bool {
 // vodostaja prolazi, jer se uvjet tiče samo vodostaja.
 func UvjetRucnogZaRacun(t string) (string, []any) {
 	p := t + "."
-	uvjet := "(" + p + "source <> ? OR " + p + "level_cm IS NULL OR (" + p + "quality IN (" + upitnici(pouzdaneKvaliteteRucnog) +
-		") AND " + p + "vrsta_biljeske IN (" + upitnici(pouzdaneVrsteRucnog) + ") AND " +
+	uvjet := "(" + p + "source <> ? OR " + p + "level_cm IS NULL OR (" + p + "quality IN (" + upitnici(PouzdaneKvalitete) +
+		") AND " + p + "vrsta_biljeske IN (" + upitnici(PouzdaneVrsteRucnog) + ") AND " +
 		p + "level_cm > ? AND " + p + "level_cm < ?))"
 	args := []any{ReadingSourceManual}
-	for _, v := range slices.Concat(pouzdaneKvaliteteRucnog, pouzdaneVrsteRucnog) {
+	for _, v := range slices.Concat(PouzdaneKvalitete, PouzdaneVrsteRucnog) {
 		args = append(args, v)
 	}
 	return uvjet, append(args, NajniziMoguciVodostaj, NajvisiMoguciVodostaj)

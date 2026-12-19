@@ -92,11 +92,43 @@ func (b ArhivaBiljeska) JeKrajnost() bool { return b.JeVrh() || b.JeDno() }
 
 // Pouzdana javlja smije li vrijednost odlučivati o ekstremu i o fazi obrane.
 // Procjena, granica i nepouzdano očitanje ne smiju — svako iz svog razloga.
-func (b ArhivaBiljeska) Pouzdana() bool { return !slices.Contains(nepouzdaneVrste, b.Vrsta) }
+func (b ArhivaBiljeska) Pouzdana() bool {
+	return !slices.Contains(NepouzdaneVrsteBiljeske, b.Vrsta)
+}
 
-// nepouzdaneVrste su vrste bilješke uz koje vrijednost nije pouzdana
-// (Pouzdana); isti popis ide i u uvjet SQL-a (UvjetRucnogZaRacun).
-var nepouzdaneVrste = []string{BiljeskaIznad, BiljeskaIspod, BiljeskaProcjena, BiljeskaNepouzdano}
+// NepouzdaneVrsteBiljeske su vrste uz koje vrijednost nije mjerenje:
+// procjena, granica i nepouzdano očitanje
+var NepouzdaneVrsteBiljeske = []string{BiljeskaIznad, BiljeskaIspod, BiljeskaProcjena, BiljeskaNepouzdano}
+
+// PouzdaneVrsteRucnog su vrste bilješke uz koje je ručno očitanje mjerenje
+// s letve: obična napomena, očitan vrh ili dno i događaj. Vrsta koje nema na
+// popisu, i ona iz novijeg programa, nije pouzdana.
+var PouzdaneVrsteRucnog = []string{"", BiljeskaVrh, BiljeskaDno, BiljeskaDogadaj}
+
+// PouzdaneKvalitete su kvalitete izmjerene vrijednosti, kao u IsMeasured.
+var PouzdaneKvalitete = []string{"", QualityMeasured}
+
+// VrstaZaLetveObjekta je vrsta bilješke koju očitanje objekta daje
+// vodostajima na obje letve. Obrazac objekta ima jedno polje vrste za oba
+// vodostaja, pa se ne zna na koju se stranu vrh, dno ili događaj odnose: te
+// vrste ostaju samo na objektu, a letve dobiju praznu. Procjena, granica,
+// nepouzdano i vrsta iz novijeg programa idu na obje letve, jer je bolje
+// izgubiti jednu ispravnu vrijednost nego pustiti krivu u ispravak i arhivu
+// (Odluke (19. 12. 2026.)). U 0.0.92 obrazac dobiva vrstu za svaku stranu.
+func VrstaZaLetveObjekta(vrsta string) string {
+	if slices.Contains(PouzdaneVrsteRucnog, vrsta) {
+		return ""
+	}
+	return vrsta
+}
+
+// RucnoPouzdano javlja smije li ručno očitanje postaviti ispravak mjernom
+// uređaju i stajati uz njega kao usporedba: vrsta bilješke i kvaliteta su mu
+// na popisu pouzdanih. Isto pravilo u upitima računa repository
+// (rucnoPouzdano).
+func (r Reading) RucnoPouzdano() bool {
+	return slices.Contains(PouzdaneVrsteRucnog, r.VrstaBiljeske) && slices.Contains(PouzdaneKvalitete, r.Quality)
+}
 
 // oznakeVrha i oznakeDna služe SAMO da se pri upisu predloži vrsta. Odluka je
 // čovjekova; pogađanje iz teksta ne smije odlučivati o brojkama, jer "nije bio
