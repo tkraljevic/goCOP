@@ -385,7 +385,7 @@ func (iz IzvoriOcitanja) ocitanjeJa(st *models.Station, rd models.Reading) Ocita
 // pragOcitanja je stadij koji je očitanje dosegnulo po pragovima letve;
 // očitanje s vodostajem izvan računa (procjena, nepouzdano) nema stadij
 func (iz IzvoriOcitanja) pragOcitanja(st *models.Station, rd models.Reading) string {
-	if rd.VodostajIzvanRacuna() {
+	if rd.VodostajIzvanStadija() {
 		return ""
 	}
 	return dosegnutiPrag(iz.Ocitanja.PhaseFor(st, rd.LevelCm))

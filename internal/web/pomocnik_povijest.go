@@ -116,7 +116,7 @@ func zadnjeOcitanje(ctx context.Context, h *StationsHandler, st models.Station) 
 		return nil
 	}
 	for _, rd := range ocitanja {
-		if rd.VodostajURacunu() {
+		if rd.VodostajZaStadij() {
 			return &pomocnik.VrijednostLetve{Cm: float64(*rd.LevelCm), Kad: rd.MeasuredAt, Izvor: "očitanja"}
 		}
 	}

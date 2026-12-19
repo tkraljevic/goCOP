@@ -28,10 +28,10 @@ type RedakLetve struct {
 	// CekaRucno je rečenica zašto vrijednosti uređaja čekaju ručno očitanje
 	CekaRucno string
 	Odabran   bool
-	// IzvanRacuna je siva značka kad najnovije očitanje ima vodostaj izvan
-	// računa (naziv vrste bilješke ili kvalitete), a IzvanRacunaZa kad je
+	// IzvanStadija je siva značka kad najnovije očitanje ima vodostaj izvan
+	// stadija (naziv vrste bilješke ili kvalitete), a IzvanStadijaZa kad je
 	// očitano i koliko; vodostaj i stadij u retku su iz zadnjeg pouzdanog.
-	IzvanRacuna, IzvanRacunaZa string
+	IzvanStadija, IzvanStadijaZa string
 }
 
 // SkupinaLetava su letve iste vode; objekti s letvom imaju svoju skupinu
@@ -95,7 +95,7 @@ func kvarUPopisu(znak ZnakLetve) string {
 func redakOcitanja(g models.GaugeSummary, protok ProtokLetve, znak ZnakLetve, sad time.Time) RedakLetve {
 	r := RedakLetve{G: g, Trend: smjerTrenda(g), Skokova: znak.Skokova, KvarZa: znak.Kvar, Teren: znak.Teren, CekaRucno: znak.CekaRucno,
 		Kvar: kvarUPopisu(znak)}
-	r.IzvanRacuna, r.IzvanRacunaZa = izvanRacunaURetku(g.IzvanRacuna, sad)
+	r.IzvanStadija, r.IzvanStadijaZa = izvanStadijaURetku(g.IzvanStadija, sad)
 	l := g.Latest
 	if l == nil {
 		return r
@@ -115,10 +115,10 @@ func redakOcitanja(g models.GaugeSummary, protok ProtokLetve, znak ZnakLetve, sa
 	return r
 }
 
-// izvanRacunaURetku je siva značka uz letvu kojoj najnovije očitanje ima
-// vodostaj izvan računa: naziv vrste bilješke, a kad je razlog kvaliteta,
+// izvanStadijaURetku je siva značka uz letvu kojoj najnovije očitanje ima
+// vodostaj izvan stadija: naziv vrste bilješke, a kad je razlog kvaliteta,
 // njezin naziv. Uz nju ide kad je očitano i koliko.
-func izvanRacunaURetku(rd *models.Reading, sad time.Time) (znacka, kad string) {
+func izvanStadijaURetku(rd *models.Reading, sad time.Time) (znacka, kad string) {
 	if rd == nil || rd.LevelCm == nil {
 		return "", ""
 	}

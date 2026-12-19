@@ -171,7 +171,7 @@ func (s *EpisodeService) dopuniPrag(ctx context.Context, e *models.DefenseEpisod
 	}
 	var niz []ocitanje
 	for _, r := range sve {
-		if r.VodostajURacunu() { // procjena ili nepouzdano ne prelazi prag
+		if r.VodostajZaStadij() { // procjena ili nepouzdano ne prelazi prag
 			niz = append(niz, ocitanje{r.MeasuredAt, *r.LevelCm})
 		}
 	}

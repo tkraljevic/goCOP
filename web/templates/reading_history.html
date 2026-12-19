@@ -105,6 +105,7 @@
       </div>
       {{if .Latest.Level2Cm}}<span class="reading-meta">nizvodno <strong>{{intOf .Latest.Level2Cm}} cm</strong></span>{{end}}
       {{if .Latest.Phase.InForce}}<span class="badge {{.Latest.Phase.BadgeClass}}">{{.Latest.Phase.Label}}</span>{{end}}
+      {{with .Latest.VrstaIzvanRacuna}}<span class="badge badge-inactive" data-vrsta-zadnjeg>{{.}}</span>{{end}}
     </div>
     <div class="reading-meta letva-kad">
       zadnje očitanje {{ago .Latest.MeasuredAt}}{{if zastarjelo .Latest.LocalTime}}

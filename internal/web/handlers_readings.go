@@ -1713,7 +1713,7 @@ func kratkoPodrijetlo(metoda string) string {
 func postaviFaze(ocitanja []models.Reading, faza func(*int) models.DefensePhase) {
 	for i := range ocitanja {
 		ocitanja[i].Phase = models.PhaseUnknown
-		if !ocitanja[i].VodostajIzvanRacuna() {
+		if !ocitanja[i].VodostajIzvanStadija() {
 			ocitanja[i].Phase = faza(ocitanja[i].LevelCm)
 		}
 	}
@@ -1723,7 +1723,7 @@ func postaviFaze(ocitanja []models.Reading, faza func(*int) models.DefensePhase)
 // za veliku vrijednost i stadij na vrhu stranice letve; nil kad ga nema.
 func zadnjeZaZaglavlje(ocitanja []models.Reading) *models.Reading {
 	for _, rd := range ocitanja {
-		if !rd.VodostajIzvanRacuna() {
+		if !rd.VodostajIzvanStadija() {
 			return &rd
 		}
 	}

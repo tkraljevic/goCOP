@@ -245,15 +245,16 @@ func (r *ReadingRepository) zadnjaOcitanja(ctx context.Context, stupac, uvjet st
 	return nil
 }
 
-// ZadnjaURacunu vraća zadnja dva očitanja letve ili objekta očitanja rd
-// čiji vodostaj ide u račun (models.UvjetRucnogZaRacun). Iz njih su stadij
-// i zadnja vrijednost kad najnovije očitanje ima vodostaj izvan računa.
-func (r *ReadingRepository) ZadnjaURacunu(ctx context.Context, rd models.Reading) ([]models.Reading, error) {
+// ZadnjaZaStadij vraća zadnja dva očitanja letve ili objekta očitanja rd
+// čiji vodostaj diže stadij (models.UvjetVodostajaZaStadij). Iz njih su
+// stadij i zadnja vrijednost kad najnovije očitanje ima vodostaj izvan
+// stadija.
+func (r *ReadingRepository) ZadnjaZaStadij(ctx context.Context, rd models.Reading) ([]models.Reading, error) {
 	if rd.StructureID != "" {
-		return r.zadnjaObjektaURacunu(ctx, rd.StructureID)
+		return r.zadnjaObjektaZaStadij(ctx, rd.StructureID)
 	}
 	rows, err := r.db.QueryContext(ctx, `SELECT `+readingColumns+` FROM readings WHERE station_id = ? AND +structure_id = ''
-		AND level_cm IS NOT NULL AND `+models.UvjetRucnogZaRacun("")+`
+		AND level_cm IS NOT NULL AND `+models.UvjetVodostajaZaStadij("")+`
 		ORDER BY measured_at DESC, created_at DESC LIMIT 2`, rd.StationID)
 	if err != nil {
 		return nil, err
@@ -262,13 +263,13 @@ func (r *ReadingRepository) ZadnjaURacunu(ctx context.Context, rd models.Reading
 }
 
 // najviseOcitanjaObjekta je koliko se zadnjih očitanja objekta gleda kad se
-// traže ona čiji vodostaj ide u račun
+// traže ona čiji vodostaj diže stadij
 const najviseOcitanjaObjekta = 20
 
-// zadnjaObjektaURacunu su zadnja dva očitanja objekta čiji vodostaj ide u
-// račun. Vodostaj očitanja objekta stoji na letvi (dopuniSLetava), pa se
-// pravilo (models.Reading.VodostajURacunu) primjenjuje tek nakon dopune.
-func (r *ReadingRepository) zadnjaObjektaURacunu(ctx context.Context, id string) ([]models.Reading, error) {
+// zadnjaObjektaZaStadij su zadnja dva očitanja objekta čiji vodostaj diže
+// stadij. Vodostaj očitanja objekta stoji na letvi (dopuniSLetava), pa se
+// pravilo (models.Reading.VodostajZaStadij) primjenjuje tek nakon dopune.
+func (r *ReadingRepository) zadnjaObjektaZaStadij(ctx context.Context, id string) ([]models.Reading, error) {
 	rows, err := r.db.QueryContext(ctx, `SELECT `+readingColumns+` FROM readings WHERE structure_id = ?
 		ORDER BY measured_at DESC, created_at DESC LIMIT ?`, id, najviseOcitanjaObjekta)
 	if err != nil {
@@ -283,7 +284,7 @@ func (r *ReadingRepository) zadnjaObjektaURacunu(ctx context.Context, id string)
 	}
 	var out []models.Reading
 	for _, o := range sva {
-		if o.VodostajURacunu() && len(out) < 2 {
+		if o.VodostajZaStadij() && len(out) < 2 {
 			out = append(out, o)
 		}
 	}

@@ -123,10 +123,10 @@ type StationMapItem struct {
 // vodostaj ne ide u račun (procjena, nepouzdano), zadnje koje ide.
 func (h *StationsHandler) zadnjeNaKarti(ctx context.Context, id string) ([]models.Reading, error) {
 	rs, err := h.readingService.List(ctx, repository.ReadingFilter{StationID: id, Limit: 1})
-	if err != nil || len(rs) == 0 || !rs[0].VodostajIzvanRacuna() {
+	if err != nil || len(rs) == 0 || !rs[0].VodostajIzvanStadija() {
 		return rs, err
 	}
-	zadnje, err := h.readingService.ZadnjeURacunu(ctx, rs[0])
+	zadnje, err := h.readingService.ZadnjeZaStadij(ctx, rs[0])
 	if zadnje == nil {
 		return nil, err
 	}

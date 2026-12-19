@@ -438,7 +438,7 @@ func (iz IzvoriOcitanja) zadnjiVodostaj(ctx context.Context, st models.Station) 
 		return nil, err
 	}
 	for i := range ocitanja {
-		if ocitanja[i].VodostajURacunu() {
+		if ocitanja[i].VodostajZaStadij() {
 			return &ocitanja[i], nil
 		}
 	}

@@ -77,7 +77,7 @@ func TestNepouzdanoNaStraniciLetveIPopisu(t *testing.T) {
 		t.Error("stranica letve: vrh nije zadnje pouzdano ili nema sive značke")
 	}
 	popis := zoviKao(t, p.mux, "/readings")
-	if !strings.Contains(popis, `data-izvan-racuna>nepouzdano očitanje</span>`) || !strings.Contains(popis, `<span class="ocitanja-vrijednost">120 cm</span>`) ||
+	if !strings.Contains(popis, `data-izvan-stadija>nepouzdano očitanje</span>`) || !strings.Contains(popis, `<span class="ocitanja-vrijednost">120 cm</span>`) ||
 		strings.Contains(popis, "Izvanredno stanje") {
 		t.Error("popis Očitanja: vrijednost, stadij ili siva značka nisu iz pravila")
 	}
@@ -89,7 +89,7 @@ func TestNepouzdanoNaStraniciLetveIPopisu(t *testing.T) {
 
 // Redak popisa i značka: vrsta bilješke kad je ona razlog, inače kvaliteta;
 // bez očitanja izvan računa ništa.
-func TestIzvanRacunaURetku(t *testing.T) {
+func TestIzvanStadijaURetku(t *testing.T) {
 	sad := time.Date(2026, 12, 19, 20, 0, 0, 0, models.Zagreb)
 	kad := time.Date(2026, 12, 19, 7, 0, 0, 0, models.Zagreb)
 	for _, s := range []struct {
@@ -104,13 +104,13 @@ func TestIzvanRacunaURetku(t *testing.T) {
 		{"sumnjivo", &models.Reading{LevelCm: cm(700), Source: models.ReadingSourceManual, Quality: models.QualityUncertain, MeasuredAt: kad},
 			models.QualityLabel(models.QualityUncertain), "07:00 · 700 cm"},
 	} {
-		if z, o := izvanRacunaURetku(s.rd, sad); z != s.znacka || o != s.opis {
+		if z, o := izvanStadijaURetku(s.rd, sad); z != s.znacka || o != s.opis {
 			t.Errorf("%s: %q, %q", s.ime, z, o)
 		}
 	}
-	g := models.GaugeSummary{Name: "Primjerovo", IzvanRacuna: &models.Reading{LevelCm: cm(700), Source: models.ReadingSourceManual,
+	g := models.GaugeSummary{Name: "Primjerovo", IzvanStadija: &models.Reading{LevelCm: cm(700), Source: models.ReadingSourceManual,
 		VrstaBiljeske: models.BiljeskaNepouzdano, MeasuredAt: kad}}
-	if r := redakOcitanja(g, ProtokLetve{}, ZnakLetve{}, sad); r.IzvanRacuna != "nepouzdano očitanje" || r.IzvanRacunaZa != "07:00 · 700 cm" || r.Vrijed != "" {
+	if r := redakOcitanja(g, ProtokLetve{}, ZnakLetve{}, sad); r.IzvanStadija != "nepouzdano očitanje" || r.IzvanStadijaZa != "07:00 · 700 cm" || r.Vrijed != "" {
 		t.Errorf("redak letve bez pouzdanog: %+v", r)
 	}
 }
@@ -167,5 +167,55 @@ func TestZadnjeNaKarti(t *testing.T) {
 	o.baza.Close()
 	if item := sh.stationMapItem(ctx, *o.st); item.LatestLevel != "" {
 		t.Errorf("zatvorena baza: %q", item.LatestLevel)
+	}
+}
+
+// Voda preko letve stoji na vrhu stranice letve i u popisu Očitanja kao
+// zadnji vodostaj sa stadijem i značkom vrste, ali nije na crti grafa.
+func TestVodaPrekoLetveNaStraniciIPopisu(t *testing.T) {
+	p := novaPostavaKvara(t, kvaroviZadani{stanje: map[string]*plato.Kvar{}, sifre: map[string]string{}})
+	ctx := context.Background()
+	prag := func(v int) models.Threshold { return models.Threshold{Cm: &v} }
+	st := &models.Station{ID: uuid.New(), Code: "primjerovo", Name: "Primjerovo",
+		Prep: prag(300), Regular: prag(500), Emergency: prag(650), State: prag(800)}
+	if err := p.stanice.CreateStation(ctx, st); err != nil {
+		t.Fatal(err)
+	}
+	pocetak := time.Now().Add(-4 * time.Hour).Truncate(time.Minute)
+	for i, o := range []struct {
+		cm    int
+		vrsta string
+	}{{100, ""}, {120, ""}, {820, models.BiljeskaIznad}} {
+		v := o.cm
+		if err := p.ocitanja.Create(ctx, &models.Reading{ID: uuid.New(), StationID: st.ID.String(), MeasuredAt: pocetak.Add(time.Duration(i) * time.Hour),
+			LevelCm: &v, Source: models.ReadingSourceManual, VrstaBiljeske: o.vrsta}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	id := st.ID.String()
+	r := httptest.NewRequest(http.MethodGet, "/readings/station/"+id, nil)
+	r.SetPathValue("id", id)
+	admin := &models.User{ID: uuid.New(), FullName: "Uprava", IsGlobalAdmin: true, IsActive: true}
+	data, _, ok := p.h.podaciOcitanja(httptest.NewRecorder(), zahtjevSKorisnikom(r, admin, &models.UserPermissions{IsGlobalAdmin: true, User: *admin}))
+	if !ok || data.Latest == nil || *data.Latest.LevelCm != 820 || data.Latest.Phase != models.PhaseState {
+		t.Fatalf("vrh stranice: %+v", data.Latest)
+	}
+	if data.Chart == nil || len(data.Chart.Points) != 2 {
+		t.Errorf("graf: %+v", data.Chart)
+	}
+	sh := &StationsHandler{readingService: p.h.readingService}
+	if item := sh.stationMapItem(ctx, *st); item.LatestLevel != "+820 cm" {
+		t.Errorf("karta: zadnji vodostaj %q", item.LatestLevel)
+	}
+	if v := zadnjeOcitanje(ctx, sh, *st); v == nil || v.Cm != 820 {
+		t.Errorf("sadašnji vodostaj za pomoćnika %+v", v)
+	}
+	znacka := `data-vrsta-zadnjeg>voda preko letve</span>`
+	if stranica := zoviKao(t, p.mux, "/readings/station/"+id); !strings.Contains(stranica, znacka) {
+		t.Error("vrh stranice letve nema značke „voda preko letve”")
+	}
+	popis := zoviKao(t, p.mux, "/readings")
+	if !strings.Contains(popis, znacka) || !strings.Contains(popis, `<span class="ocitanja-vrijednost">820 cm</span>`) || !strings.Contains(popis, "Izvanredno stanje") {
+		t.Error("popis Očitanja: voda preko letve bez stadija ili značke")
 	}
 }
