@@ -51,6 +51,8 @@ type ReadingsHandler struct {
 	// ručne oznake kvara mjernog uređaja (oznaka_kvara.go)
 	oznakeKvara       func() *repository.KvarUredjajaRepository
 	smijeOznacitiKvar func(*models.UserPermissions, string) bool
+	// stablo arhive s popisom kvarova programa (izdvojeni_sati.go)
+	stablo func() string
 }
 
 // SetAkti daje rukovatelju servis akata: gumb „Proglasi / prekini” vidi samo
@@ -370,6 +372,9 @@ type ReadingHistoryData struct {
 	SmijeMaknutiKvar bool
 	// OznakeKvara su zadnje ručne oznake letve, i zatvorene.
 	OznakeKvara []RedakOznake
+	// IzdvojeniSati su retci natpisa o satima izdvojenima iz arhive zbog
+	// kvara mjernog uređaja (izdvojeni_sati.go)
+	IzdvojeniSati []string
 	// Ispravak je okvir o ispravku telemetrije po ručnom očitanju
 	Ispravak     *IspravakLetve
 	CestiSkokovi *CestiSkokovi
