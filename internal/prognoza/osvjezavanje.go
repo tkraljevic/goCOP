@@ -1321,7 +1321,7 @@ func procitajOcitanje(r *sql.Rows) (time.Time, sirovoOcitanje, bool, error) {
 // nepouzdane kvalitete odbaci cijelo. bezVodostaja javlja da je od ručnog
 // ostao samo izmjereni protok.
 func ocistiRucno(s sirovoOcitanje, kvaliteta, vrsta, metoda, biljeska string) (o sirovoOcitanje, bezVodostaja bool) {
-	if !s.rucno || rucnoUlazi(kvaliteta, vrsta, s.cm) {
+	if !s.rucno || models.RucnoUlazi(kvaliteta, vrsta, vodostajIliNil(s.cm)) {
 		return s, false
 	}
 	s.cm = sql.NullInt64{}
@@ -1331,13 +1331,13 @@ func ocistiRucno(s sirovoOcitanje, kvaliteta, vrsta, metoda, biljeska string) (o
 	return s, s.q.Valid
 }
 
-// rucnoUlazi javlja ulazi li ručno očitanje u račun kakvo jest: kvaliteta
-// mu je na popisu pouzdanih, a vodostaj, kad ga ima, smije u račun.
-func rucnoUlazi(kvaliteta, vrsta string, cm sql.NullInt64) bool {
+// vodostajIliNil je vodostaj iz baze; nil kad ga nema.
+func vodostajIliNil(cm sql.NullInt64) *int {
 	if !cm.Valid {
-		return models.KvalitetaRucnogPouzdana(kvaliteta)
+		return nil
 	}
-	return models.RucnoZaRacun(kvaliteta, vrsta, float64(cm.Int64))
+	v := int(cm.Int64)
+	return &v
 }
 
 func uVelicini(velicina string, cm sql.NullInt64, q sql.NullFloat64,

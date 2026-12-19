@@ -17,9 +17,9 @@ import (
 // razvrstaj dijeli očitanja po tome smiju li i kako u arhivu. Sumnjivo se ne
 // ulaže: arhiva nema mjesto za sumnju po vrijednosti, pa bi ondje izgledalo
 // kao mjerenje. Ručno čija kvaliteta nije na popisu pouzdanih ne ulaže se
-// cijelo. Ne ulaže se ni vodostaj ručnog očitanja koji ne smije u račun
-// (nepouzdanoRucno), ni bilješka uz njega. Bilješka uz vodostaj vrijedi samo
-// za vodostaj, pa izmjerena temperatura i protok istog očitanja ulaze
+// cijelo. Ne ulaže se ni vodostaj ručnog očitanja koji ne smije u račun, ni
+// bilješka uz njega (vodostajUlazi). Bilješka uz vodostaj vrijedi samo za
+// vodostaj, pa izmjerena temperatura i protok istog očitanja ulaze
 // (Odluke (19. 12. 2026.)).
 func razvrstaj(o []models.Reading) (iz razvrstano, nisu nisuUlozena) {
 	for _, r := range o {
@@ -27,7 +27,7 @@ func razvrstaj(o []models.Reading) (iz razvrstano, nisu nisuUlozena) {
 			continue
 		}
 		rucno := r.Source == models.ReadingSourceManual
-		vodostaj := !nepouzdanoRucno(r)
+		vodostaj := vodostajUlazi(r)
 		if vodostaj {
 			iz.vodostaj(r, rucno)
 		}
@@ -62,7 +62,8 @@ func (iz *razvrstano) vodostaj(r models.Reading, rucno bool) {
 
 // temperatura dodaje temperaturu vode i bilješku uz nju. Temperatura i
 // izmjereni protok su mjerenja, ne preračun, pa idu pod ručni ili dojavni
-// izvor bez obzira je li vodostaj rekonstruiran.
+// izvor. Preračunato ručno očitanje ovamo ne dolazi (preskoci), pa to
+// vrijedi za uvezeno očitanje s rekonstruiranim vodostajem.
 func (iz *razvrstano) temperatura(r models.Reading, rucno bool) {
 	if r.TempC == nil {
 		return
@@ -104,11 +105,9 @@ func (n *nisuUlozena) preskoci(r models.Reading) bool {
 		n.bezVrijednosti++
 	case r.Quality == models.QualityUncertain:
 		n.sumnjivo++
-	case nepouzdanaKvalitetaRucnog(r):
-		n.nepouzdanoRucno++
 	case nepouzdanoRucno(r):
 		n.nepouzdanoRucno++
-		return !mjerenjeUzVodostaj(r)
+		return !models.KvalitetaRucnogPouzdana(r.Quality) || !mjerenjeUzVodostaj(r)
 	default:
 		return false
 	}
@@ -121,28 +120,35 @@ func mjerenjeUzVodostaj(r models.Reading) bool {
 	return r.TempC != nil || r.FlowM3s != nil && !models.ProtokIzNaseKrivulje(r.FlowMethod, r.FlowNote)
 }
 
-// nepouzdanaKvalitetaRucnog javlja da je očitanje ručno s kvalitetom koja
-// nije na popisu pouzdanih (models.KvalitetaRucnogPouzdana): preračunato ili
-// kvaliteta iz novijeg programa. Takvo ne ulazi cijelo.
-func nepouzdanaKvalitetaRucnog(r models.Reading) bool {
-	return r.Source == models.ReadingSourceManual && !models.KvalitetaRucnogPouzdana(r.Quality)
+// nepouzdanoRucno javlja da ručno očitanje ne ulazi kakvo jest
+// (models.RucnoUlazi): kvaliteta mu nije pouzdana (preračunato, kvaliteta iz
+// novijeg programa), pa ne ulazi cijelo, ili mu vodostaj ne smije u račun
+// (procjena, nepouzdano, voda izvan letve, broj koji ne može biti vodostaj).
+func nepouzdanoRucno(r models.Reading) bool {
+	return r.Source == models.ReadingSourceManual && !models.RucnoUlazi(r.Quality, r.VrstaBiljeske, r.LevelCm)
 }
 
-// nepouzdanoRucno javlja da je očitanje ručno s vodostajem koji ne smije u
-// račun (models.RucnoZaRacun): procjena, nepouzdano, voda izvan letve ili
-// broj koji ne može biti vodostaj.
-func nepouzdanoRucno(r models.Reading) bool {
-	return r.Source == models.ReadingSourceManual && r.LevelCm != nil &&
-		!models.RucnoZaRacun(r.Quality, r.VrstaBiljeske, float64(*r.LevelCm))
+// vodostajUlazi javlja ulazi li vodostaj očitanja s bilješkom uz njega.
+// Ručnom je kvaliteta i vrsta bilješke pouzdana, a vodostaj, kad ga ima,
+// moguć broj (models.RucnoZaRacun). Procjena bez broja ne ulazi ni kao
+// bilješka.
+func vodostajUlazi(r models.Reading) bool {
+	if r.Source != models.ReadingSourceManual {
+		return true
+	}
+	cm := 0.0 // bez vodostaja sudi se po kvaliteti i vrsti
+	if r.LevelCm != nil {
+		cm = float64(*r.LevelCm)
+	}
+	return models.RucnoZaRacun(r.Quality, r.VrstaBiljeske, cm)
 }
 
 // izvanArhive javlja da očitanje ima vrijednost, a ne ide cijelo u arhivu
-// (sumnjivo, nepouzdanaKvalitetaRucnog ili nepouzdanoRucno): pospremanje ga
-// ne traži u arhivi i ne briše ga iz baze, pa ono što nije uloženo ostaje u
-// programu.
+// (sumnjivo ili nepouzdanoRucno): pospremanje ga ne traži u arhivi i ne
+// briše ga iz baze, pa ono što nije uloženo ostaje u programu.
 func izvanArhive(r models.Reading) bool {
 	ima := r.HasLevel() || r.HasTemp() || r.HasFlow()
-	return ima && (r.Quality == models.QualityUncertain || nepouzdanaKvalitetaRucnog(r) || nepouzdanoRucno(r))
+	return ima && (r.Quality == models.QualityUncertain || nepouzdanoRucno(r))
 }
 
 // zatecenaVrsta javlja pod kojom vrstom taj izvor već stoji u arhivi. Prazno

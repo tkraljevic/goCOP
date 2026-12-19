@@ -690,33 +690,40 @@ func TestIzvozIzdanjaSOcitanjimaIzArhive(t *testing.T) {
 // 540 cm uz uređaj koji javlja 120 cm, a u šestom, kad uređaj nije javio
 // ništa, procjenu i preračunato ručno s protokom. Procjena nije mjerenje:
 // u četvrtom je izmjereno ono s uređaja, a u šestom ništa. Pouzdano ručno
-// u sedmom satu ostaje.
+// u sedmom satu ostaje. Izmjereni protok uz procjenu ulazi kao u lancu:
+// u drugom satu, bez uređaja, ostaje, a u petom ga istisne uređaj, iako
+// je ručno bliže punom satu.
 func TestIzvozIzdanjaBezRucneProcjene(t *testing.T) {
 	r := novaRijekaSKvarom(t)
 	ctx := context.Background()
 	izdano := time.Now().UTC().Truncate(time.Hour).Add(-48 * time.Hour)
 	sat := func(h int) time.Time { return izdano.Add(time.Duration(h) * time.Hour) }
 	for kad := sat(-24); !kad.After(sat(10)); kad = kad.Add(time.Hour) {
-		if !kad.Equal(sat(6)) && !kad.Equal(sat(7)) {
+		if !kad.Equal(sat(2)) && !kad.Equal(sat(5)) && !kad.Equal(sat(6)) && !kad.Equal(sat(7)) {
 			upisiSat(r, kad, 120, 50, "")
 		}
 	}
+	upisiSat(r, sat(5).Add(20*time.Minute), 120, 50, "")
 	rucno := func(kad time.Time, cm *int, q *float64, kvaliteta, vrsta string) {
 		if err := r.ocitanja.Create(ctx, &models.Reading{StationID: r.postaje["srednja"].ID.String(), MeasuredAt: kad,
 			LevelCm: cm, FlowM3s: q, Quality: kvaliteta, VrstaBiljeske: vrsta, Source: models.ReadingSourceManual}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	procjena, pouzdano, protok := 540, 121, 80.0
+	procjena, pouzdano, protok, mjereni := 540, 121, 80.0, 75.0
+	rucno(sat(2), &procjena, &mjereni, "", models.BiljeskaProcjena)
+	rucno(sat(5), &procjena, &mjereni, "", models.BiljeskaProcjena)
 	rucno(sat(4).Add(5*time.Minute), &procjena, nil, "", models.BiljeskaProcjena)
 	rucno(sat(6), &procjena, nil, "", models.BiljeskaProcjena)
 	rucno(sat(6).Add(10*time.Minute), nil, &protok, models.QualityReconstructed, "")
 	rucno(sat(7), &pouzdano, nil, "", "")
 	izmjereno := izvozSrednje(t, r, izdano)
 	provjeriIzmjereno(t, izmjereno, "vodostaj", "120", "3", "4", "5", "8")
-	provjeriIzmjereno(t, izmjereno, "vodostaj", "", "6")
+	provjeriIzmjereno(t, izmjereno, "vodostaj", "", "2", "6")
 	provjeriIzmjereno(t, izmjereno, "vodostaj", "121", "7")
 	provjeriIzmjereno(t, izmjereno, "protok", "", "6")
+	provjeriIzmjereno(t, izmjereno, "protok", "75", "2")
+	provjeriIzmjereno(t, izmjereno, "protok", "50", "5")
 }
 
 // Četvrti sat nakon izdanja nema očitanja u punom satu, nego jedno deset

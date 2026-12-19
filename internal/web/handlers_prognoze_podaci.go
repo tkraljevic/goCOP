@@ -302,11 +302,12 @@ func (h *PrognozeHandler) mjerenoZaIzvoz(ctx context.Context, postaje map[string
 // jer ih živo sito ne vidi. Kad se sito ili arhiva ne daju pročitati, vraća
 // grešku: bolje bez mjerenja nego s kvarom.
 func (h *PrognozeHandler) mjerenoLetve(ctx context.Context, st models.Station, od, do time.Time) (vod, pro map[int64]float64, err error) {
-	rs, err := h.mjerenjaIzvoza(ctx, st, od, do)
+	rs, samoProtok, err := h.mjerenjaIzvoza(ctx, st, od, do)
 	if err != nil {
 		return nil, nil, err
 	}
 	vod, pro = poSatu(rs)
+	dodajRucniProtok(vod, pro, samoProtok)
 	// kvar vodostaja kvari i protok iz njega; kvar samo protoka ne dira vodostaj
 	for velicina, iz := range map[string][]map[int64]float64{"vodostaj": {vod, pro}, "protok": {pro}} {
 		izdvojeni, err := h.izdvojeniUArhivi(ctx, st.Code, velicina, od, do)
@@ -337,7 +338,7 @@ func poSatu(rs []models.Reading) (vod, pro map[int64]float64) {
 		kad[sat] = rd.MeasuredAt
 		delete(vod, sat)
 		delete(pro, sat)
-		if rd.Quality != "" && rd.Quality != models.QualityMeasured {
+		if !rd.IsMeasured() {
 			continue // sumnjivo ili rekonstruirano nije izmjereno
 		}
 		if rd.LevelCm != nil {
@@ -348,6 +349,19 @@ func poSatu(rs []models.Reading) (vod, pro map[int64]float64) {
 		}
 	}
 	return vod, pro
+}
+
+// dodajRucniProtok upiše ručni protok bez vodostaja (rucnoZaRacun) po satu,
+// samo u sat u kojem nema ni vodostaja ni protoka, kao lanac
+// (prognoza.ocitanjaPoSatu): uz uređaj u istom satu istisnuo bi mjerenje.
+func dodajRucniProtok(vod, pro map[int64]float64, samoProtok []models.Reading) {
+	_, rucni := poSatu(samoProtok)
+	for sat, q := range rucni {
+		_, imaV := vod[sat]
+		if _, imaQ := pro[sat]; !imaV && !imaQ {
+			pro[sat] = q
+		}
+	}
 }
 
 // blizeSatu javlja ima li očitanje iz t prednost pred onim iz prije za sat

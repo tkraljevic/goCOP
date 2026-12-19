@@ -497,16 +497,21 @@ func stupac(db *sql.DB, upit string, args ...any) ([]string, error) {
 }
 
 // ocitanja čita očitanja letve iz živih izvora od–do (do isključivo). Ne
-// uzima već uloženo (ručnim ulaganjem, pod izvorom cop), ni sumnjivo ni
+// uzima već uloženo (ručnim ulaganjem, pod izvorom cop), ni ono čija
+// kvaliteta nije izmjerena (models.PouzdaneKvalitete): sumnjivo,
 // rekonstruirano.
 func (u *Ulagac) ocitanja(letva string, od, do time.Time) ([]ocitanje, error) {
 	upit := `SELECT r.measured_at, r.origin, r.level_cm, r.sirovo_cm, r.flow_m3s, r.flow_method, r.flow_note, r.temp_c,
 			s.umjerenje_odsjecak, s.umjerenje_nagib
 		FROM readings r JOIN stations s ON s.id = r.station_id
-		WHERE s.code = ? AND r.source = ? AND r.izdanje = '' AND r.quality IN ('', ?)
+		WHERE s.code = ? AND r.source = ? AND r.izdanje = '' AND r.quality IN (` + mjesta(len(models.PouzdaneKvalitete)) + `)
 			AND r.measured_at >= ? AND r.measured_at < ? AND r.origin IN (` + mjesta(len(IzvoriUzivo)) + `)
 		ORDER BY r.measured_at`
-	args := append([]any{letva, models.ReadingSourceImport, models.QualityMeasured, od.UTC(), do.UTC()}, podrijetla()...)
+	args := []any{letva, models.ReadingSourceImport}
+	for _, k := range models.PouzdaneKvalitete {
+		args = append(args, k)
+	}
+	args = append(append(args, od.UTC(), do.UTC()), podrijetla()...)
 	r, err := u.Baza.Query(upit, args...)
 	if err != nil {
 		return nil, err
