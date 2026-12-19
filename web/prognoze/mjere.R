@@ -4,8 +4,9 @@
 # Treba samo osnovni R, bez paketa koje treba instalirati. Iz naredbenog
 # retka: Rscript mjere.R <mapa s CSV-ovima>.
 #
-# Izdanja za cijelu godinu trebaju puno memorije, oko 16 GB. Bolje je
-# preuzimati i računati po mjesec.
+# Izdanja za cijelu godinu u jednoj datoteci trebaju puno memorije, oko
+# 16 GB. Zato ih preuzmi po mjesec u istu mapu: skripta čita datoteku po
+# datoteku i od svake zadrži samo dosege koje računa.
 #
 # Što se računa, po dosegu (koliko sati unaprijed):
 #   - RMSE: korijen srednjeg kvadrata pogreške, pogreška = prognoza - izmjereno;
@@ -152,28 +153,57 @@ vrsta_datoteke <- function(stupci) {
   ""
 }
 
+# „1 redak”, „2 retka”, „5 redaka”
+redaka <- function(n) {
+  if (n %% 10 == 1 && n %% 100 != 11) return("redak")
+  if (n %% 10 %in% 2:4 && !(n %% 100 %in% 12:14)) return("retka")
+  "redaka"
+}
+
 ispisi <- function(naslov, tablica) {
   if (is.null(tablica) || nrow(tablica) == 0) return(invisible())
   cat("\n", naslov, "\n", sep = "")
   print(tablica, row.names = FALSE)
 }
 
+# Preuzimanja izdanja koja se preklapaju, a mjerenja imaju do istog sata i
+# isto vrijeme datoteke: ne zna se koje je novije, pa se uzima prvo po imenu.
+upozori_na_isto_vrijeme <- function(izdanja, poredak) {
+  for (p in unique(poredak[duplicated(poredak)])) {
+    ista <- izdanja[poredak == p]
+    kljucevi <- lapply(ista, function(x) paste(x$izdano_utc, x$letva, x$velicina, x$ciljni_utc))
+    if (!any(duplicated(unlist(lapply(kljucevi, unique))))) next
+    cat("Upozorenje: ", paste(names(ista), collapse = ", "), " se preklapaju, a ne vidi se koje je novije ",
+        "preuzimanje. Gdje se razlikuju, uzimam ", names(ista)[1], ". Obriši starije preuzimanje iz mape.\n", sep = "")
+  }
+}
+
 mapa <- mapa_podataka()
 cat("Mapa s podacima:", normalizePath(mapa), "\n")
 skupljeno <- list(izdanja = list(), provjera = list(), valovi_sazetak = list(), valovi_nizovi = list())
+procitano <- character()
 for (put in datoteke_iz(mapa)) {
+  # Ista datoteka preuzeta dvaput (npr. „hindcast_valovi_sazetak (1).csv”)
+  # broji se jednom.
+  otisak <- unname(tools::md5sum(put))
+  if (otisak %in% procitano) {
+    cat("Preskačem ", basename(put), ": ista je kao ", names(procitano)[procitano == otisak][1], ".\n", sep = "")
+    next
+  }
+  procitano[basename(put)] <- otisak
   d <- citaj(put)
   vrsta <- vrsta_datoteke(names(d))
   if (vrsta == "") {
-    cat("Preskačem", basename(put), ": stupci nisu ni izdanja ni provjere unatrag.\n")
+    cat("Preskačem ", basename(put), ": stupci nisu ni izdanja ni provjere unatrag.\n", sep = "")
     next
   }
-  cat("Čitam", basename(put), "(", nrow(d), "redaka )\n")
+  cat("Čitam ", basename(put), " (", nrow(d), " ", redaka(nrow(d)), ")\n", sep = "")
   # Izdanja imaju svaki sat do četiri dana unaprijed, nekoliko milijuna
   # redaka na mjesec. Zadržavaju se samo dosezi koji se računaju i sat
   # izdanja, iz kojeg se uzima postojanost.
   if (vrsta == "izdanja") d <- d[d$doseg_h %in% c(0, dosezi), , drop = FALSE]
-  # Vrijeme datoteke je vrijeme preuzimanja; kopiranje ga može promijeniti.
+  # Vrijeme datoteke je vrijeme preuzimanja, ali kopiranje ga može
+  # promijeniti, pa odlučuje tek kad sadržaj ne kaže koje je preuzimanje novije.
   attr(d, "preuzeto") <- file.mtime(put)
   skupljeno[[vrsta]][[basename(put)]] <- d
 }
@@ -186,10 +216,19 @@ rezultat <- list()
 if (length(skupljeno$izdanja) > 0) {
   # Ista izdana vrijednost u dva preuzimanja koja se preklapaju računa se
   # jednom, iz novijeg preuzimanja: ono ima mjerenja koja su stigla poslije,
-  # a sat koji je u međuvremenu označen kao kvar u njemu je prazan.
-  preuzeto <- sapply(skupljeno$izdanja, function(x) as.numeric(attr(x, "preuzeto")))
-  d <- do.call(rbind, unname(skupljeno$izdanja[order(preuzeto, decreasing = TRUE)]))
+  # a sat koji je u međuvremenu označen kao kvar u njemu je prazan. Novije je
+  # preuzimanje s mjerenjem do kasnijeg sata; vrijeme datoteke odlučuje samo
+  # kad su oba do istog sata.
+  izdanja <- skupljeno$izdanja
+  do_sata <- sapply(izdanja, function(x) max(c("", x$ciljni_utc[!is.na(x$izmjereno)])))
+  preuzeto <- sapply(izdanja, function(x) as.numeric(attr(x, "preuzeto")))
+  upozori_na_isto_vrijeme(izdanja, paste(do_sata, preuzeto))
+  d <- do.call(rbind, unname(izdanja[order(do_sata, preuzeto, decreasing = TRUE)]))
   d <- d[!duplicated(paste(d$izdano_utc, d$letva, d$velicina, d$ciljni_utc)), , drop = FALSE]
+  # Isti sat ima jedno izmjereno, iz najnovijeg preuzimanja koje ga ima, i
+  # kad ga je starije preuzimanje dalo uz drugo izdanje.
+  sat <- paste(d$letva, d$velicina, d$ciljni_utc)
+  d$izmjereno <- d$izmjereno[match(sat, sat)]
   d <- dodaj_postojanost(d, c("letva", "velicina"))
   rezultat$izdanja <- ocijeni(d, c("velicina", "model"))
   rezultat$izdanja_po_letvi <- ocijeni(d, c("velicina", "letva"))

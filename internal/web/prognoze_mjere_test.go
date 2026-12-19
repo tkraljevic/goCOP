@@ -102,60 +102,128 @@ func TestMjereRAlfaPratiRaspon(t *testing.T) {
 }
 
 // Skripta se izvrši na izmišljenom izdanja.csv i sažetku valova i ispiše
-// mjere izračunate na ruke. Treba Rscript, pa se bez njega preskače.
+// mjere izračunate na ruke. Treba Rscript (trebaRscript).
 func TestMjereRRacunaNaIzmisljenimPodacima(t *testing.T) {
-	rscript, err := exec.LookPath("Rscript")
-	if err != nil {
-		t.Skip("nema Rscripta")
-	}
+	rscript := trebaRscript(t)
 	dir := t.TempDir()
 	// Pogreške na 24 h: −2 i +4 → pristranost 1, RMSE √10 = 3,2. Postojanost
 	// (voda u satu izdanja) griješi −12 i −4 → RMSE √80 = 8,9, vještina 65 %.
 	// Prva vrijednost je u rasponu, druga 1 cm ispod → pokrivenost 50 %,
 	// interval score (12 + 6 + 1/0,15) / 2 = 12,3.
+	novije := "2026-09-06 08:00;izmisljena;vodostaj;2026-09-07 08:00;24;120;117;123;lanac-1;ne;116\n"
 	izdanja := zaglavljeIzdanja(t) + "\n" +
 		"2026-09-05 08:00;izmisljena;vodostaj;2026-09-05 08:00;0;100;100;100;lanac-1;ne;100\n" +
 		"2026-09-05 08:00;izmisljena;vodostaj;2026-09-06 08:00;24;110;104;116;lanac-1;ne;112\n" +
-		"2026-09-06 08:00;izmisljena;vodostaj;2026-09-06 08:00;0;112;112;112;lanac-1;ne;112\n" +
-		"2026-09-06 08:00;izmisljena;vodostaj;2026-09-07 08:00;24;120;117;123;lanac-1;ne;116\n" +
-		"2026-09-06 08:00;izmisljena;vodostaj;2026-09-08 08:00;48;125;;;lanac-1;ne;\n"
+		"2026-09-06 08:00;izmisljena;vodostaj;2026-09-06 08:00;0;112;112;112;lanac-1;ne;112\n" + novije +
+		"2026-09-06 08:00;izmisljena;vodostaj;2026-09-08 08:00;48;125;;;lanac-1;ne;\n" +
+		"2026-09-09 08:00;izmisljena;vodostaj;2026-09-09 08:00;0;125;125;125;lanac-1;ne;125\n"
 	// Vrh 300 cm, najviša najava 296 → promašaj −4; postojanost 280 → 20.
 	valovi := "\ufeffvrsta;val;letva;doseg_h;izmjereno;prognoza;vrh_prognoze;postojanost\n" +
 		"vrh;Rijeka-2020-01-01;izmisljena;24;300;290;296;280\n"
-	const starije = "izdanja_2026-08-15_2026-09-10.csv"
-	for ime, sadrzaj := range map[string]string{
-		"izdanja_2026-09-01_2026-09-30.csv": izdanja, "hindcast_valovi_sazetak.csv": valovi, "mjere.R": string(webassets.MjereR),
-		// Starije preuzimanje koje se preklapa s novijim (i ide prije njega po
-		// imenu): u njemu je za isti sat izmjereno 118, koje je poslije
-		// ispravljeno. Redak se broji jednom, s vrijednošću iz novijeg (116).
+	// Tri preuzimanja izdanja koja se preklapaju; računa se novije (mjerenja
+	// do 9. 9.), s izmjerenih 116 cm u 8 h 7. 9.
+	//   - Starije ima mjerenja samo do 8. 9., iako mu je datoteka kopirana
+	//     poslije, a ime ide iza novijeg. U njemu je 7. 9. izmjereno 118,
+	//     koje je poslije ispravljeno. U 8 h 8. 9. ima izmjerenih 119 uz
+	//     izdanje od 5. 9., a novije taj sat ima prazan (kvar označen
+	//     poslije), pa ni doseg 72 h ne smije ući u račun.
+	//   - Kopija ima mjerenja do istog sata kao novije, ali je preuzeta prije,
+	//     a ime joj ide ispred novijeg. U njoj je 7. 9. izmjereno 114.
+	const (
+		ime     = "izdanja_2026-09-01_2026-09-30.csv"
+		starije = "izdanja_2026-09-05_2026-09-10.csv"
+		kopija  = "izdanja_2026-08-01_kopija.csv"
+	)
+	datoteke := map[string]string{
+		ime: izdanja, "hindcast_valovi_sazetak.csv": valovi, "mjere.R": string(webassets.MjereR),
+		// isti sažetak preuzet dvaput broji se jednom
+		"hindcast_valovi_sazetak (1).csv": valovi,
 		starije: zaglavljeIzdanja(t) + "\n" +
 			"2026-09-06 08:00;izmisljena;vodostaj;2026-09-07 08:00;24;120;117;123;lanac-1;ne;118\n" +
-			"2026-09-06 08:00;izmisljena;vodostaj;2026-09-07 14:00;30;121;117;125;lanac-1;ne;117\n",
-	} {
+			"2026-09-06 08:00;izmisljena;vodostaj;2026-09-07 14:00;30;121;117;125;lanac-1;ne;117\n" +
+			"2026-09-05 08:00;izmisljena;vodostaj;2026-09-08 08:00;72;130;120;140;lanac-1;ne;119\n",
+		kopija: strings.Replace(izdanja, novije, strings.Replace(novije, ";116", ";114", 1), 1),
+	}
+	for ime, sadrzaj := range datoteke {
 		if err := os.WriteFile(filepath.Join(dir, ime), []byte(sadrzaj), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
-	dan := time.Now().Add(-24 * time.Hour)
-	if err := os.Chtimes(filepath.Join(dir, starije), dan, dan); err != nil {
-		t.Fatal(err)
+	sad := time.Now()
+	for ime, kad := range map[string]time.Time{ime: sad.Add(-time.Hour), starije: sad, kopija: sad.Add(-48 * time.Hour)} {
+		if err := os.Chtimes(filepath.Join(dir, ime), kad, kad); err != nil {
+			t.Fatal(err)
+		}
 	}
+	izlaz := pokreniMjereR(t, rscript, dir)
+	sazeto := strings.Join(strings.Fields(string(izlaz)), " ")
+	for _, ocekivano := range []string{
+		"vodostaj lanac-1 24 2 1 3.2 2 8.9 65 50 12.3",
+		"Rijeka 24 1 -4 4 4 1 20",
+		"Nije nađeno: provjera unatrag, nizovi valova",
+		"Čitam izdanja_2026-09-05_2026-09-10.csv (3 retka)",
+		"Preskačem hindcast_valovi_sazetak.csv: ista je kao hindcast_valovi_sazetak (1).csv.",
+	} {
+		if !strings.Contains(sazeto, ocekivano) {
+			t.Errorf("u izlazu nema %q:\n%s", ocekivano, izlaz)
+		}
+	}
+	for _, krivo := range []string{"lanac-1 72", "Upozorenje"} {
+		if strings.Contains(sazeto, krivo) {
+			t.Errorf("u izlazu je %q:\n%s", krivo, izlaz)
+		}
+	}
+}
+
+// pokreniMjereR izvrši mjere.R iz mape dir nad CSV-ovima u njoj.
+func pokreniMjereR(t *testing.T, rscript, dir string) string {
+	t.Helper()
 	// Široki ispis, da tablica stane u jedan redak kao u RStudiju na širokom zaslonu.
 	skripta := strings.ReplaceAll(filepath.Join(dir, "mjere.R"), `'`, `\'`)
 	izlaz, err := exec.Command(rscript, "--vanilla", "-e", "options(width = 500); source('"+skripta+"')", dir).CombinedOutput()
 	if err != nil {
 		t.Fatalf("Rscript: %v\n%s", err, izlaz)
 	}
-	sazeto := strings.Join(strings.Fields(string(izlaz)), " ")
-	for _, ocekivano := range []string{
-		"vodostaj lanac-1 24 2 1 3.2 2 8.9 65 50 12.3",
-		"Rijeka 24 1 -4 4 4 1 20",
-		"Nije nađeno: provjera unatrag, nizovi valova",
+	return string(izlaz)
+}
+
+// Dva preuzimanja koja se preklapaju, s mjerenjima do istog sata i istim
+// vremenom datoteke: skripta ne zna koje je novije i kaže to.
+func TestMjereRUpozoravaKadSeNeZnaKojeJeNovije(t *testing.T) {
+	rscript := trebaRscript(t)
+	dir := t.TempDir()
+	redak := "2026-09-06 08:00;izmisljena;vodostaj;2026-09-07 08:00;24;120;117;123;lanac-1;ne;"
+	kad := time.Now().Add(-time.Hour)
+	for ime, sadrzaj := range map[string]string{
+		"izdanja_a.csv": zaglavljeIzdanja(t) + "\n" + redak + "116\n", "izdanja_b.csv": zaglavljeIzdanja(t) + "\n" + redak + "118\n",
+		"mjere.R": string(webassets.MjereR),
 	} {
-		if !strings.Contains(sazeto, ocekivano) {
-			t.Errorf("u izlazu nema %q:\n%s", ocekivano, izlaz)
+		put := filepath.Join(dir, ime)
+		if err := os.WriteFile(put, []byte(sadrzaj), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(put, kad, kad); err != nil {
+			t.Fatal(err)
 		}
 	}
+	izlaz := strings.Join(strings.Fields(pokreniMjereR(t, rscript, dir)), " ")
+	if !strings.Contains(izlaz, "Upozorenje: izdanja_a.csv, izdanja_b.csv se preklapaju") {
+		t.Errorf("nema upozorenja:\n%s", izlaz)
+	}
+}
+
+// trebaRscript daje put do Rscripta. Bez njega test se preskače, osim u
+// CI-u, gdje je R postavljen i test mora proći.
+func trebaRscript(t *testing.T) string {
+	t.Helper()
+	rscript, err := exec.LookPath("Rscript")
+	if err != nil {
+		if os.Getenv("CI") == "true" {
+			t.Fatal("u CI-u nema Rscripta, a testovi skripte mjere.R ga trebaju")
+		}
+		t.Skip("nema Rscripta")
+	}
+	return rscript
 }
 
 // zahtjevKao stavi u kontekst zahtjeva račun sa zadanim dužnostima
