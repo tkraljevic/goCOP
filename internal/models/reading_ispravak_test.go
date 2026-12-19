@@ -61,7 +61,8 @@ func TestStanjeIspravka(t *testing.T) {
 	od, do := time.Date(2026, 12, 7, 21, 0, 0, 0, time.UTC), time.Date(2026, 12, 8, 4, 0, 0, 0, time.UTC)
 	ispad := StanjeIspravka{PomakCm: -30, IspadOd: od, IspadDo: do}
 	if !ispad.CekaRucnoNakonIspada() || ispad.TekstNakonIspada() != "Uređaj nije javljao od 7. 12. u 22:00 do 8. 12. u 05:00, "+
-		"pa ispravak od prije ispada čeka potvrdu. Prvo ručno očitanje poslije ispada odmah postavlja novi ispravak." {
+		"pa ispravak od prije ispada čeka potvrdu. Prvo ručno očitanje poslije ispada odmah postavlja novi ispravak. "+
+		"Do tada prognoza ne uzima vrijednosti uređaja." {
 		t.Errorf("nakon ispada: %q", ispad.TekstNakonIspada())
 	}
 	for _, s := range []StanjeIspravka{{PomakCm: -30}, {IspadOd: od, IspadDo: do}, {PomakCm: -NajveciIspravak - 1, IspadOd: od, IspadDo: do}} {

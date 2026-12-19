@@ -585,7 +585,7 @@ func (s StanjeIspravka) TekstNakonIspada() string {
 	}
 	od, do := s.IspadOd.In(Zagreb), s.IspadDo.In(Zagreb)
 	return fmt.Sprintf("Uređaj nije javljao od %d. %d. u %s do %d. %d. u %s, pa ispravak od prije ispada čeka potvrdu. "+
-		"Prvo ručno očitanje poslije ispada odmah postavlja novi ispravak.",
+		"Prvo ručno očitanje poslije ispada odmah postavlja novi ispravak. Do tada prognoza ne uzima vrijednosti uređaja.",
 		od.Day(), int(od.Month()), od.Format("15:04"), do.Day(), int(do.Month()), do.Format("15:04"))
 }
 

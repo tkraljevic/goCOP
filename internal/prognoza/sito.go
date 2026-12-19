@@ -14,7 +14,8 @@ import (
 // Sito kaže koja automatska očitanja letve prognoza ne uzima kao mjerenje:
 // lažni skok, vrijednost iznad gornje granice letve i vrijednost koja još
 // čeka potvrdu (bezSkokova) te sate kvara mjerila koji potvrđuje susjedna
-// letva (bezZaglavljenih). Radi istim čitanjem i istim pravilima kao lanac
+// letva i vrijednosti uređaja poslije ispada koje čekaju potvrdu ručnim
+// očitanjem (bezZaglavljenih). Radi istim čitanjem i istim pravilima kao lanac
 // (ucitajSirovo), samo bez napomena.
 //
 // Treba stranicama koje očitanja čitaju same, mimo izdanja: srednjak dana
@@ -38,6 +39,14 @@ func NovoSito(ocitanja *sql.DB, pragovi *skok.Pragovi, kvarovi PrepoznavacKvarov
 // skok pred njim. Vraća isto sito.
 func (s *Sito) SGranicom(granica func(ctx context.Context, letva string) (models.GranicaLetve, bool)) *Sito {
 	s.o.Granica = granica
+	return s
+}
+
+// SCekanjemPotvrde daje situ čekanje potvrde ručnim očitanjem kakvo ima i
+// lanac (Osvjezivac.CekaPotvrdu): vrijednosti uređaja poslije dokazanog
+// ispada sito izbacuje dok ih ručno ne potvrdi. Vraća isto sito.
+func (s *Sito) SCekanjemPotvrde(ceka func(ctx context.Context, letva string) (time.Time, error)) *Sito {
+	s.o.CekaPotvrdu = ceka
 	return s
 }
 
@@ -114,7 +123,7 @@ func (s *Sito) PotvrdjeniKvarovi(ctx context.Context, letva string, od, do time.
 	}
 	var out []plato.Kvar
 	for _, k := range kvarovi {
-		if k.Oznaka == nil && k.BezPrognoze() {
+		if !k.CijeliUredjaj() && k.BezPrognoze() {
 			out = append(out, k)
 		}
 	}

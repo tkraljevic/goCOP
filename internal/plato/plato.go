@@ -193,6 +193,10 @@ type Kvar struct {
 	// DioPrijeOznake: od kvara je ostao i dio prije ručne oznake (odrezi),
 	// pa sati ovog kvara nisu svi od Pocetak do Od pod oznakom.
 	DioPrijeOznake bool
+	// CekaPotvrdu: uređaj se javio poslije dokazanog ispada (Od), a ispravak
+	// od prije ispada čeka potvrdu ručnim očitanjem (Odluke (19. 12.
+	// 2026.)). Kvar ne nalazi prepoznavanje, nego ga dodaje prognoza.
+	CekaPotvrdu bool
 }
 
 // Pocetak je kada je kvar stvarno počeo: Izvorni kad je kvar obrezan iza
@@ -209,8 +213,14 @@ func (k Kvar) Pocetak() time.Time {
 // pri rekordno niskoj vodi u rujnu i listopadu 2026.) prava razina je
 // najviše toliko, a bez nje bi letva tjednima bila bez mjerenja, dok
 // rekonstrukcija iz susjeda popuni najviše dan. Kvar koji je označio
-// operater (Oznaka) prognoza ne uzima nikad.
-func (k Kvar) BezPrognoze() bool { return k.Oznaka != nil || (k.Susjed != nil && !k.NaDnu) }
+// operater (Oznaka) i vrijednosti koje čekaju potvrdu ručnim očitanjem
+// (CekaPotvrdu) prognoza ne uzima nikad.
+func (k Kvar) BezPrognoze() bool { return k.CijeliUredjaj() || (k.Susjed != nil && !k.NaDnu) }
+
+// CijeliUredjaj javlja ne uzima li prognoza nijedno očitanje mjernog
+// uređaja iz vremena kvara, ni protok: uređaj je označio operater ili mu
+// vrijednosti čekaju potvrdu ručnim očitanjem.
+func (k Kvar) CijeliUredjaj() bool { return k.Oznaka != nil || k.CekaPotvrdu }
 
 // Sati je koliko kvar traje, od prvog do zadnjeg očitanja.
 func (k Kvar) Sati() float64 { return k.Do.Sub(k.Od).Hours() }

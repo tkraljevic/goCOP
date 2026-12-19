@@ -43,6 +43,9 @@ func glavniDio(k Kvar) string {
 	if k.Oznaka != nil {
 		return oznakaDio(k)
 	}
+	if k.CekaPotvrdu {
+		return "mjerni uređaj se " + satHR(k.Od) + " javio poslije ispada, a ispravak od prije ispada čeka potvrdu ručnim očitanjem"
+	}
 	k.Od = k.Pocetak()
 	odKad, vec := "od "+satHR(k.Od), "već "+satiHR(k.Sati())
 	if k.BaremOd {

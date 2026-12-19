@@ -25,7 +25,13 @@ import (
 const (
 	RazlogOznaka = "oznaka" // ručna oznaka kvara mjernog uređaja
 	RazlogSusjed = "susjed" // kvar koji je potvrdila susjedna letva
+	// RazlogCekaPotvrdu: vrijednosti uređaja poslije dokazanog ispada čekaju
+	// potvrdu ručnim očitanjem.
+	RazlogCekaPotvrdu = "ceka-potvrdu"
 )
+
+// NapomenaCekaPotvrdu je napomena retka s razlogom RazlogCekaPotvrdu.
+const NapomenaCekaPotvrdu = "čeka potvrdu ručnim očitanjem"
 
 // NapomenaSusjeda je početak napomene retka s razlogom RazlogSusjed; iza
 // nje stoji šifra susjedne letve.
