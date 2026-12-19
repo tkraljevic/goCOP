@@ -51,7 +51,8 @@ type razdobljeKvara struct {
 
 // izdvojeniSati su retci natpisa za letvu; prazno kad u zadnjih 30 dana
 // ništa nije izdvojeno ili se arhiva ne da pročitati. Kad se oznake nisu
-// dale pročitati (procitane je false), nijedan sat se ne skriva.
+// dale pročitati (procitane je false), nijedan sat se ne skriva
+// (skrivanjeZa).
 func (h *ReadingsHandler) izdvojeniSati(ctx context.Context, st *models.Station, oznake []models.KvarUredjaja, procitane bool, sada time.Time) []string {
 	arh := h.arh()
 	if arh == nil {
@@ -66,14 +67,27 @@ func (h *ReadingsHandler) izdvojeniSati(ctx context.Context, st *models.Station,
 	if len(ocitanja) == 0 {
 		return nil
 	}
-	popis := retciLetve(h.popisPrograma(), st.Code, od)
+	popis, err := h.popisPrograma()
+	popis = retciLetve(popis, st.Code, od)
 	razlozi := append(razloziOznaka(oznake, sada), h.razloziSusjeda(ctx, popis, sada)...)
-	var s skrivanje
-	if procitane {
-		s.obrisane, s.drugi = obrisaneOznake(popis, oznake, sada)
-		s.drugi = append(s.drugi, retciLetve(h.rucniPopis(), st.Code, od)...)
-	}
+	s := h.skrivanjeZa(st.Code, popis, oznake, procitane && err == nil, od, sada)
 	return natpisiIzdvojenih(razdoblja(ocitanja, razlozi, s))
+}
+
+// skrivanjeZa je ono što natpis letve ne pokazuje. Kad se oznake, popis
+// programa ili ručni popis kvarova nisu dali pročitati (procitano je false
+// ili čitanje vrati grešku), ne skriva se ništa: bez njih se ne zna koji sat
+// drži samo obrisana oznaka. Nalaz pregleda #1117.
+func (h *ReadingsHandler) skrivanjeZa(letva string, popis []arhiva.KvarPrograma, oznake []models.KvarUredjaja, procitano bool, od, sada time.Time) skrivanje {
+	if !procitano {
+		return skrivanje{}
+	}
+	rucni, err := h.rucniPopis()
+	if err != nil {
+		return skrivanje{}
+	}
+	obrisane, drugi := obrisaneOznake(popis, oznake, sada)
+	return skrivanje{obrisane: obrisane, drugi: append(drugi, retciLetve(rucni, letva, od)...)}
 }
 
 // razloziOznaka su ručne oznake kvara letve kao razlozi; oznaka koja traje
@@ -132,14 +146,12 @@ func (h *ReadingsHandler) razloziSusjeda(ctx context.Context, popis []arhiva.Kva
 // obrisaneOznake su retci ručnih oznaka iz popisa programa kojih oznake
 // više nema: operater je oznaku obrisao kao pogrešnu, a popis i arhiva to
 // doznaju tek iduće noći, kad se sati vrate u arhivu. Redak pripada oznaci
-// koja se s njim vremenski preklapa, pa i redak prenesen na drugi niz koji
+// koja ga drži cijelog (drziRedak), pa i redak prenesen na drugi niz koji
 // počne kasnije od oznake. Ostali retci popisa su drugi.
 func obrisaneOznake(popis []arhiva.KvarPrograma, oznake []models.KvarUredjaja, sada time.Time) (obrisane []razlogKvara, drugi []arhiva.KvarPrograma) {
 	for _, k := range popis {
 		do := krajIliSada(k.Do, sada)
-		postoji := slices.ContainsFunc(oznake, func(o models.KvarUredjaja) bool {
-			return !o.Od.Truncate(time.Minute).After(do) && !k.Od.After(krajIliSada(o.Do, sada))
-		})
+		postoji := slices.ContainsFunc(oznake, func(o models.KvarUredjaja) bool { return drziRedak(o, k, do, sada) })
 		if k.Razlog == arhiva.RazlogOznaka && !postoji {
 			obrisane = append(obrisane, razlogKvara{od: k.Od, do: do})
 		} else {
@@ -147,6 +159,17 @@ func obrisaneOznake(popis []arhiva.KvarPrograma, oznake []models.KvarUredjaja, s
 		}
 	}
 	return obrisane, drugi
+}
+
+// drziRedak javlja drži li oznaka cijeli redak popisa koji traje do do:
+// redak počne kad i oznaka ili kasnije i završi najkasnije minutu nakon nje.
+// Oznaka se prvo svede na redak kakav stoji u popisu (KaoUPopisu): na
+// minutu, a sat koji se pri prelasku na zimsko vrijeme ponavlja onako kako
+// ga gradnja čita. Samo preklapanje nije dosta: obrisana oznaka koja se
+// preklapa sa živom inače ne bi bila obrisana (nalaz pregleda #1117).
+func drziRedak(o models.KvarUredjaja, k arhiva.KvarPrograma, do, sada time.Time) bool {
+	p := arhiva.KvarPrograma{Letva: k.Letva, Izvor: k.Izvor, Velicina: k.Velicina, Od: o.Od, Do: o.Do}.KaoUPopisu()
+	return !k.Od.Before(p.Od) && !do.After(krajIliSada(p.Do, sada).Add(time.Minute))
 }
 
 // skrivanje odlučuje koje se izdvojeno očitanje ne pokazuje: ono koje drži
@@ -163,29 +186,31 @@ func (s skrivanje) skriva(o repository.IzdvojenoOcitanje) bool {
 	return pod && !slices.ContainsFunc(s.drugi, func(k arhiva.KvarPrograma) bool { return k.Pogada(o.Izvor, o.Vrijeme, o.Vrijednost) })
 }
 
-// popisPrograma je popis kvarova programa iz stabla; prazno bez stabla ili
-// kad se popis ne da pročitati.
-func (h *ReadingsHandler) popisPrograma() []arhiva.KvarPrograma {
+// popisPrograma je popis kvarova programa iz stabla; prazno bez stabla.
+// Greška znači da se popis ne da pročitati.
+func (h *ReadingsHandler) popisPrograma() ([]arhiva.KvarPrograma, error) {
 	return h.popisIzStabla(arhiva.CitajKvarovePrograma, "popis kvarova programa")
 }
 
-// rucniPopis je ručni popis kvarova iz stabla; prazno bez stabla ili kad se
-// popis ne da pročitati.
-func (h *ReadingsHandler) rucniPopis() []arhiva.KvarPrograma {
+// rucniPopis je ručni popis kvarova iz stabla; prazno bez stabla. Greška
+// znači da se popis ne da pročitati.
+func (h *ReadingsHandler) rucniPopis() ([]arhiva.KvarPrograma, error) {
 	return h.popisIzStabla(arhiva.CitajRucneKvarove, "ručni popis kvarova")
 }
 
-// popisIzStabla čita jedan popis kvarova iz stabla arhive.
-func (h *ReadingsHandler) popisIzStabla(citaj func(string) ([]arhiva.KvarPrograma, error), ime string) []arhiva.KvarPrograma {
+// popisIzStabla čita jedan popis kvarova iz stabla arhive. Računalo bez
+// stabla nema popisa i to nije greška; popis koji se ne da pročitati vraća
+// grešku i bilježi je u dnevnik.
+func (h *ReadingsHandler) popisIzStabla(citaj func(string) ([]arhiva.KvarPrograma, error), ime string) ([]arhiva.KvarPrograma, error) {
 	if h.stablo == nil || h.stablo() == "" {
-		return nil
+		return nil, nil
 	}
 	popis, err := citaj(h.stablo())
 	if err != nil {
 		log.Printf("%s: %v", ime, err)
-		return nil
+		return nil, err
 	}
-	return popis
+	return popis, nil
 }
 
 // imeLetve je ime letve po šifri; prazno kad se letva ne nađe.

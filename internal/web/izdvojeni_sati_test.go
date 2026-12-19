@@ -125,8 +125,8 @@ func TestIzdvojeniSatiRubovi(t *testing.T) {
 	if r := razloziOznaka([]models.KvarUredjaja{{ID: "o1", Od: sada.Add(-time.Hour)}}, sada); len(r) != 1 || !r[0].do.Equal(sada) {
 		t.Errorf("oznaka koja traje vrijedi do sada: %+v", r)
 	}
-	if h.popisPrograma() != nil {
-		t.Error("popis bez stabla")
+	if p, err := h.popisPrograma(); p != nil || err != nil {
+		t.Errorf("popis bez stabla: %v, %v", p, err)
 	}
 	stablo := t.TempDir()
 	h.SetStabloArhive(func() string { return stablo })
@@ -138,14 +138,18 @@ func TestIzdvojeniSatiRubovi(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if r := h.razloziSusjeda(ctx, retciLetve(h.popisPrograma(), "proba", sada.AddDate(0, 0, -30)), sada); len(r) != 0 {
+	popis, err := h.popisPrograma()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := h.razloziSusjeda(ctx, retciLetve(popis, "proba", sada.AddDate(0, 0, -30)), sada); len(r) != 0 {
 		t.Errorf("susjed kojeg nema u registru dao je razlog: %+v", r)
 	}
 	if err := os.WriteFile(filepath.Join(stablo, "kvarovi-programa.csv"), []byte("letva;izvor\nproba;hv-uzivo\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if h.popisPrograma() != nil {
-		t.Error("pokvaren popis dao je retke")
+	if p, err := h.popisPrograma(); p != nil || err == nil {
+		t.Errorf("pokvaren popis: %v, %v", p, err)
 	}
 }
 
@@ -263,12 +267,52 @@ func TestObrisanaOznakaIDrugiRetci(t *testing.T) {
 	if g := h.izdvojeniSati(context.Background(), &models.Station{Code: "proba"}, nil, true, sada); !slices.Equal(g, want) {
 		t.Errorf("natpis:\n%s\nželim:\n%s", strings.Join(g, "\n"), strings.Join(want, "\n"))
 	}
-	// pokvaren ručni popis ne daje retke, pa sati drži samo obrisana oznaka
+	// Pokvaren ručni popis ne daje retke, pa se ne zna koji sat drži samo
+	// obrisana oznaka: ne skriva se ništa. Nalaz pregleda #1117.
 	if err := os.WriteFile(filepath.Join(stablo, "kvarovi.csv"), []byte("letva;izvor\nproba;letva-hv\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if h.rucniPopis() != nil {
-		t.Error("pokvaren ručni popis dao je retke")
+	if p, err := h.rucniPopis(); p != nil || err == nil {
+		t.Errorf("pokvaren ručni popis: %v, %v", p, err)
+	}
+	want = []string{"Iz arhive je izdvojeno 6 sati, od " + satOznake(sat(10)) + " do " + satOznake(sat(15)) + ": mjerni uređaj je bio u kvaru." + nisuObrisani}
+	if g := h.izdvojeniSati(context.Background(), &models.Station{Code: "proba"}, nil, true, sada); !slices.Equal(g, want) {
+		t.Errorf("uz pokvaren ručni popis:\n%s\nželim:\n%s", strings.Join(g, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// Obrisana oznaka koja se preklapa sa živom ostaje obrisana: redak pripada
+// samo oznaci koja ga drži cijelog, a preneseni redak smije završiti
+// najviše minutu nakon nje. Oznaka koja završi u satu koji se pri prelasku
+// na zimsko vrijeme ponavlja drži svoj redak i kad ga popis pročita sat
+// kasnije. Nalaz pregleda #1117.
+func TestObrisanaOznakaPreklapaZivu(t *testing.T) {
+	sat := func(h int) time.Time { return time.Date(2026, 12, 15, h, 0, 0, 0, time.UTC) }
+	sada := sat(23)
+	red := func(izvor string, od time.Time, do *time.Time) arhiva.KvarPrograma {
+		return arhiva.KvarPrograma{Letva: "proba", Izvor: izvor, Velicina: "vodostaj", Od: od, Do: do, Razlog: arhiva.RazlogOznaka}.KaoUPopisu()
+	}
+	do14, do20 := sat(14), sat(20)
+	zive := []models.KvarUredjaja{{ID: "o2", Od: sat(12), Do: &do20}}
+	obrisane, drugi := obrisaneOznake([]arhiva.KvarPrograma{red("hv-uzivo", sat(10), &do14), red("hv-uzivo", sat(12), &do20)}, zive, sada)
+	if len(obrisane) != 1 || !obrisane[0].od.Equal(sat(10)) || len(drugi) != 1 || !drugi[0].Od.Equal(sat(12)) {
+		t.Errorf("obrisane %+v, drugi %+v; želim obrisanu od 10 h i živu od 12 h", obrisane, drugi)
+	}
+	minutKasnije, dvijeKasnije := sat(20).Add(time.Minute), sat(20).Add(2*time.Minute)
+	if k := red("letva-hv", sat(13), &minutKasnije); !drziRedak(zive[0], k, *k.Do, sada) {
+		t.Error("preneseni redak do minute nakon oznake ne pripada oznaci")
+	}
+	if k := red("letva-hv", sat(13), &dvijeKasnije); drziRedak(zive[0], k, *k.Do, sada) {
+		t.Error("redak dvije minute dulji od oznake pripada oznaci")
+	}
+
+	pocetak, ponovljeni := time.Date(2026, 10, 24, 22, 0, 0, 0, time.UTC), time.Date(2026, 10, 25, 0, 30, 0, 0, time.UTC) // 2:30 po ljetnom vremenu
+	k := red("hv-uzivo", pocetak, &ponovljeni)
+	if k.Do.Equal(ponovljeni) {
+		t.Fatalf("popis čita ponovljeni sat kao %v, test ne provjerava ništa", k.Do)
+	}
+	if o, _ := obrisaneOznake([]arhiva.KvarPrograma{k}, []models.KvarUredjaja{{ID: "o3", Od: pocetak, Do: &ponovljeni}}, sada); len(o) != 0 {
+		t.Errorf("oznaka koja završi u ponovljenom satu ne drži svoj redak: %+v", o)
 	}
 }
 
