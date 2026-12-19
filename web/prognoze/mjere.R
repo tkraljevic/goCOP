@@ -1,4 +1,4 @@
-# Mjere točnosti prognoze vodostaja, računate kao u opisu modela na stranici „O prognozi” u goCOP-u.
+# Mjere točnosti prognoze vodostaja iz goCOP-a (stranica „O prognozi”).
 # Preuzmi izdanja.csv i datoteke provjere unatrag s te stranice u istu mapu kao ovu skriptu, otvori je u RStudiju i klikni Source.
 #
 # Treba samo osnovni R, bez paketa koje treba instalirati. Iz naredbenog
@@ -6,7 +6,7 @@
 #
 # Što se računa, po dosegu (koliko sati unaprijed):
 #   - RMSE: korijen srednjeg kvadrata pogreške, pogreška = prognoza - izmjereno;
-#   - pomak: srednja pogreška s predznakom (negativno = prognoza preniska);
+#   - pristranost: srednja pogreška s predznakom (negativno = prognoza preniska);
 #   - vještina prema postojanosti: 1 - RMSE / RMSE postojanosti. Postojanost
 #     je pretpostavka da voda ostaje kakva je bila u satu izdanja. Pozitivno
 #     znači da je prognoza bolja od te pretpostavke;
@@ -57,7 +57,8 @@ dodaj_postojanost <- function(d, niz) {
 }
 
 # Mjere po skupini (npr. veličina i model) i dosegu. Vještina se računa samo
-# na slučajevima za koje se zna i postojanost, da obje strane imaju iste.
+# na slučajevima za koje se zna i postojanost (n_postojanosti), da obje
+# strane imaju iste.
 ocijeni <- function(d, skupine) {
   d <- d[!is.na(d$prognoza) & !is.na(d$izmjereno) & d$doseg_h %in% dosezi, , drop = FALSE]
   if (nrow(d) == 0) return(NULL)
@@ -68,9 +69,10 @@ ocijeni <- function(d, skupine) {
     e <- x$prognoza - x$izmjereno
     red <- x[1, c(skupine, "doseg_h"), drop = FALSE]
     red$n <- nrow(x)
-    red$pomak <- round(mean(e), 1)
+    red$pristranost <- round(mean(e), 1)
     red$rmse <- round(rmse(e), 1)
     sp <- !is.na(x$postojanost)
+    red$n_postojanosti <- sum(sp)
     red$rmse_postojanosti <- if (any(sp)) round(rmse(x$postojanost[sp] - x$izmjereno[sp]), 1) else NA
     red$vjestina_posto <- if (any(sp)) round(100 * (1 - rmse(e[sp]) / rmse(x$postojanost[sp] - x$izmjereno[sp]))) else NA
     if (ima_raspon) {
@@ -100,9 +102,10 @@ promasaj_vrha <- function(s) {
     sp <- !is.na(x$postojanost)
     red <- x[1, c(skupine, "doseg_h"), drop = FALSE]
     red$valova <- length(unique(x$val))
-    red$pomak <- round(mean(e), 1)
+    red$pristranost <- round(mean(e), 1)
     red$mae <- round(mean(abs(e)), 1)
     red$rmse <- round(rmse(e), 1)
+    red$n_postojanosti <- sum(sp)
     red$mae_postojanosti <- if (any(sp)) round(mean(abs(x$postojanost[sp] - x$izmjereno[sp])), 1) else NA
     red
   }))
@@ -119,7 +122,9 @@ datoteke_iz <- function(mapa) {
   for (zip in imena[grepl("\\.zip$", imena)]) {
     raspakirano <- file.path(tempdir(), sub("\\.zip$", "", basename(zip)))
     utils::unzip(zip, exdir = raspakirano)
-    csv <- c(csv, list.files(raspakirano, pattern = "\\.csv$", full.names = TRUE, recursive = TRUE))
+    u_zipu <- list.files(raspakirano, pattern = "\\.csv$", full.names = TRUE, recursive = TRUE)
+    if (length(u_zipu) == 0) cat("U", basename(zip), "nema nijednog CSV-a.\n")
+    csv <- c(csv, u_zipu)
   }
   csv
 }
@@ -149,6 +154,10 @@ for (put in datoteke_iz(mapa)) {
     next
   }
   cat("Čitam", basename(put), "(", nrow(d), "redaka )\n")
+  # Izdanja imaju svaki sat do četiri dana unaprijed, nekoliko milijuna
+  # redaka na mjesec. Zadržavaju se samo dosezi koji se računaju i sat
+  # izdanja, iz kojeg se uzima postojanost.
+  if (vrsta == "izdanja") d <- d[d$doseg_h %in% c(0, dosezi), , drop = FALSE]
   skupljeno[[vrsta]][[basename(put)]] <- d
 }
 if (all(lengths(skupljeno) == 0)) {
@@ -158,7 +167,10 @@ if (all(lengths(skupljeno) == 0)) {
 
 rezultat <- list()
 if (length(skupljeno$izdanja) > 0) {
-  d <- dodaj_postojanost(unique(do.call(rbind, unname(skupljeno$izdanja))), c("letva", "velicina"))
+  d <- do.call(rbind, unname(skupljeno$izdanja))
+  # Ista izdana vrijednost u dva preuzimanja koja se preklapaju računa se jednom.
+  d <- d[!duplicated(paste(d$izdano_utc, d$letva, d$velicina, d$ciljni_utc)), , drop = FALSE]
+  d <- dodaj_postojanost(d, c("letva", "velicina"))
   rezultat$izdanja <- ocijeni(d, c("velicina", "model"))
   rezultat$izdanja_po_letvi <- ocijeni(d, c("velicina", "letva"))
   ispisi("Izdane prognoze (izdanja.csv), sve letve zajedno:", rezultat$izdanja)
@@ -187,5 +199,10 @@ if (length(skupljeno$valovi_nizovi) > 0) {
   n$rijeka <- sub("-.*", "", n$val)
   rezultat$nizovi_valova <- ocijeni(n, "rijeka")
   ispisi("Poplavni valovi, svako izdanje kroz val (nizovi):", rezultat$nizovi_valova)
+}
+nazivi <- c(izdanja = "izdanja.csv", provjera = "provjera unatrag", valovi_sazetak = "sažetak valova",
+            valovi_nizovi = "nizovi valova")
+if (any(lengths(skupljeno) == 0)) {
+  cat("\nNije nađeno:", paste(nazivi[names(skupljeno)[lengths(skupljeno) == 0]], collapse = ", "), "\n")
 }
 cat("\nTablice su i u varijabli `rezultat`, npr. View(rezultat$izdanja).\n")

@@ -209,7 +209,7 @@ func TestPodaciSamoHindcast(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "gocop.db"), []byte("x"), 0o644)
 	h := &PrognozeHandler{}
 	h.SetPodaciDir(func() string { return dir })
-	iz := h.izvozi(false)
+	iz := h.izvozi(true)
 	if len(iz) != 3 || iz[1].Naziv != "mjere.R" || iz[2].Naziv != "hindcast_2023-2025.csv" {
 		t.Fatalf("izvozi: %+v", iz)
 	}

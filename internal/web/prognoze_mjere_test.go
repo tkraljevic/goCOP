@@ -2,18 +2,23 @@ package web
 
 import (
 	"context"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"gocop/internal/ledger"
 	"gocop/internal/models"
 	"gocop/internal/prognoza"
+	"gocop/internal/repository"
+	"gocop/internal/service"
 	webassets "gocop/web"
 )
 
@@ -78,6 +83,21 @@ func TestMjereRCitaStupceIzdanja(t *testing.T) {
 	}
 }
 
+// Razina intervala u skripti prati udio u rasponu koji program cilja.
+func TestMjereRAlfaPratiRaspon(t *testing.T) {
+	m := regexp.MustCompile(`(?m)^alfa <- ([0-9.]+)$`).FindSubmatch(webassets.MjereR)
+	if m == nil {
+		t.Fatal("u mjere.R nema retka alfa <- …")
+	}
+	alfa, err := strconv.ParseFloat(string(m[1]), 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if math.Abs(alfa-(1-prognoza.UdioURasponu)) > 1e-9 {
+		t.Errorf("alfa u mjere.R je %v, a program cilja %v u rasponu", alfa, prognoza.UdioURasponu)
+	}
+}
+
 // Skripta se izvrši na izmišljenom izdanja.csv i sažetku valova i ispiše
 // mjere izračunate na ruke. Treba Rscript, pa se bez njega preskače.
 func TestMjereRRacunaNaIzmisljenimPodacima(t *testing.T) {
@@ -101,20 +121,26 @@ func TestMjereRRacunaNaIzmisljenimPodacima(t *testing.T) {
 		"vrh;Rijeka-2020-01-01;izmisljena;24;300;290;296;280\n"
 	for ime, sadrzaj := range map[string]string{
 		"izdanja_2026-09-01_2026-09-30.csv": izdanja, "hindcast_valovi_sazetak.csv": valovi, "mjere.R": string(webassets.MjereR),
+		// drugo preuzimanje koje se preklapa s prvim: isti redak broji se jednom
+		"izdanja_2026-09-06_2026-09-30.csv": zaglavljeIzdanja(t) + "\n" +
+			"2026-09-06 08:00;izmisljena;vodostaj;2026-09-07 08:00;24;120;117;123;lanac-1;ne;116\n" +
+			"2026-09-06 08:00;izmisljena;vodostaj;2026-09-07 14:00;30;121;117;125;lanac-1;ne;117\n",
 	} {
 		if err := os.WriteFile(filepath.Join(dir, ime), []byte(sadrzaj), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
-	izlaz, err := exec.Command(rscript, filepath.Join(dir, "mjere.R"), dir).CombinedOutput()
+	// Široki ispis, da tablica stane u jedan redak kao u RStudiju na širokom zaslonu.
+	skripta := strings.ReplaceAll(filepath.Join(dir, "mjere.R"), `'`, `\'`)
+	izlaz, err := exec.Command(rscript, "--vanilla", "-e", "options(width = 500); source('"+skripta+"')", dir).CombinedOutput()
 	if err != nil {
 		t.Fatalf("Rscript: %v\n%s", err, izlaz)
 	}
 	sazeto := strings.Join(strings.Fields(string(izlaz)), " ")
 	for _, ocekivano := range []string{
-		"vodostaj lanac-1 24 2 1 3.2 8.9 65",
-		"pokrivenost_posto interval_score 50 12.3",
-		"Rijeka 24 1 -4 4 4 20",
+		"vodostaj lanac-1 24 2 1 3.2 2 8.9 65 50 12.3",
+		"Rijeka 24 1 -4 4 4 1 20",
+		"Nije nađeno: provjera unatrag, nizovi valova",
 	} {
 		if !strings.Contains(sazeto, ocekivano) {
 			t.Errorf("u izlazu nema %q:\n%s", ocekivano, izlaz)
@@ -122,16 +148,25 @@ func TestMjereRRacunaNaIzmisljenimPodacima(t *testing.T) {
 	}
 }
 
-// s Gostom ili djelatnikom u kontekstu zahtjeva
-func zahtjevKao(r *http.Request, uloga models.Role) *http.Request {
-	p := &models.UserPermissions{User: models.User{Duties: []models.Duty{{Role: uloga, IsActive: true}}}}
+// zahtjevKao stavi u kontekst zahtjeva račun sa zadanim dužnostima
+func zahtjevKao(r *http.Request, duznosti ...models.Duty) *http.Request {
+	p := &models.UserPermissions{User: models.User{Duties: duznosti}}
 	return r.WithContext(context.WithValue(r.Context(), contextKeyPerms, p))
 }
 
-// Opis modela (PDF iz mape podataka) Gost ne vidi na popisu i ne može ga
-// preuzeti; svi ostali prijavljeni ga vide i preuzmu. Ime izvan uzorka se
-// ne poslužuje.
-func TestOpisModelaNijeZaGosta(t *testing.T) {
+// dužnosti za testove opisa modela
+var (
+	prosla       = time.Now().Add(-24 * time.Hour)
+	gostDuznost  = models.Duty{Role: models.RoleGuest, IsActive: true}
+	istekaoGost  = models.Duty{Role: models.RoleGuest, IsActive: true, ExpiresAt: &prosla}
+	preglednik   = models.Duty{Role: models.RoleViewer, IsActive: true}
+	istekaoDrugi = models.Duty{Role: models.RoleViewer, IsActive: true, ExpiresAt: &prosla}
+)
+
+// Opis modela (PDF iz mape podataka) vidi i preuzima samo djelatnik. Gost,
+// Gost kojem je dužnost istekla i račun bez važeće dužnosti ga ne vide na
+// popisu i dobiju 403. Ime izvan uzorka se ne poslužuje.
+func TestOpisModelaSamoZaDjelatnike(t *testing.T) {
 	dir := t.TempDir()
 	pdf := []byte("%PDF-1.4 izmisljeno")
 	for ime, sadrzaj := range map[string][]byte{
@@ -147,7 +182,7 @@ func TestOpisModelaNijeZaGosta(t *testing.T) {
 	}
 	h := &PrognozeHandler{}
 	h.SetPodaciDir(func() string { return dir })
-	if iz := h.izvozi(false); len(iz) != 4 {
+	if iz := h.izvozi(true); len(iz) != 4 {
 		t.Errorf("popis: očekivano izdanja.csv, mjere.R, opis modela i jedna provjera, a ima %+v", iz)
 	}
 
@@ -160,56 +195,59 @@ func TestOpisModelaNijeZaGosta(t *testing.T) {
 		}
 		return false
 	}
-	if imaOpis(h.izvozi(true)) {
-		t.Error("Gost vidi opis modela na popisu")
-	}
-	if !imaOpis(h.izvozi(false)) {
-		t.Errorf("djelatnik ne vidi opis modela: %+v", h.izvozi(false))
-	}
-
-	posluzi := func(ime string, uloga models.Role) *httptest.ResponseRecorder {
-		req := zahtjevKao(httptest.NewRequest("GET", "/prognoze/podaci/x", nil), uloga)
+	posluzi := func(ime string, duznosti ...models.Duty) *httptest.ResponseRecorder {
+		req := zahtjevKao(httptest.NewRequest("GET", "/prognoze/podaci/x", nil), duznosti...)
 		req.SetPathValue("ime", ime)
 		rec := httptest.NewRecorder()
 		h.PosluziPodatke(rec, req)
 		return rec
 	}
-	if rec := posluzi("opis-modela-2026.pdf", models.RoleGuest); rec.Code != http.StatusForbidden ||
-		!strings.Contains(rec.Body.String(), "Ovaj dokument je samo za djelatnike.") {
-		t.Errorf("Gost: %d %q", rec.Code, rec.Body.String())
+	for ime, duznosti := range map[string][]models.Duty{
+		"Gost": {gostDuznost}, "Gost s isteklom dužnošću": {istekaoGost}, "bez važeće dužnosti": {istekaoDrugi}, "bez dužnosti": nil,
+	} {
+		if imaOpis(h.izvozi(vidiOpisModelaZahtjev(zahtjevKao(httptest.NewRequest("GET", "/", nil), duznosti...)))) {
+			t.Errorf("%s vidi opis modela na popisu", ime)
+		}
+		if rec := posluzi("opis-modela-2026.pdf", duznosti...); rec.Code != http.StatusForbidden ||
+			!strings.Contains(rec.Body.String(), "Ovaj dokument je samo za djelatnike.") {
+			t.Errorf("%s: %d %q", ime, rec.Code, rec.Body.String())
+		}
+		if rec := posluzi("hindcast_2025.csv", duznosti...); rec.Code != http.StatusOK {
+			t.Errorf("%s ne dobiva provjeru unatrag: %d", ime, rec.Code)
+		}
 	}
-	if rec := posluzi("hindcast_2025.csv", models.RoleGuest); rec.Code != http.StatusOK {
-		t.Errorf("Gost ne dobiva provjeru unatrag: %d", rec.Code)
+	if !imaOpis(h.izvozi(true)) {
+		t.Errorf("djelatnik ne vidi opis modela: %+v", h.izvozi(true))
 	}
-	rec := posluzi("opis-modela-2026.pdf", models.RoleViewer)
+	rec := posluzi("opis-modela-2026.pdf", preglednik)
 	if rec.Code != http.StatusOK || rec.Body.String() != string(pdf) || rec.Header().Get("Content-Type") != "application/pdf" {
 		t.Errorf("djelatnik: %d %q %q", rec.Code, rec.Header().Get("Content-Type"), rec.Body.String())
 	}
 	for _, ime := range []string{"opis_modela.pdf", "../opis-modela-2026.pdf", "opis-modela-2026.pdf.exe", "opis-modela-nema.pdf"} {
-		if rec := posluzi(ime, models.RoleViewer); rec.Code != http.StatusNotFound {
+		if rec := posluzi(ime, preglednik); rec.Code != http.StatusNotFound {
 			t.Errorf("%s: %d, očekivano 404", ime, rec.Code)
 		}
 	}
 }
 
-// Gost je račun kojem su sve važeće dužnosti Gost; tko uz Gosta ima i drugu
-// dužnost, globalni administrator i račun bez dužnosti nisu gosti. Bez
-// podataka o pravima račun se smatra gostom.
-func TestSamoGost(t *testing.T) {
-	gost := models.Duty{Role: models.RoleGuest, IsActive: true}
+// Djelatnik je globalni administrator ili račun s barem jednom važećom
+// dužnošću koja nije Gost; samo on vidi opis modela.
+func TestVidiOpisModela(t *testing.T) {
 	for ime, slucaj := range map[string]struct {
 		p    *models.UserPermissions
-		gost bool
+		vidi bool
 	}{
-		"samo gost":      {&models.UserPermissions{User: models.User{Duties: []models.Duty{gost}}}, true},
-		"gost i druga":   {&models.UserPermissions{User: models.User{Duties: []models.Duty{gost, {Role: models.RoleViewer, IsActive: true}}}}, false},
-		"globalni admin": {&models.UserPermissions{IsGlobalAdmin: true, User: models.User{Duties: []models.Duty{gost}}}, false},
-		"bez dužnosti":   {&models.UserPermissions{}, false},
-		"istekao gost":   {&models.UserPermissions{User: models.User{Duties: []models.Duty{{Role: models.RoleGuest}}}}, false},
-		"bez prava":      {nil, true},
+		"samo gost":         {&models.UserPermissions{User: models.User{Duties: []models.Duty{gostDuznost}}}, false},
+		"gost i druga":      {&models.UserPermissions{User: models.User{Duties: []models.Duty{gostDuznost, preglednik}}}, true},
+		"globalni admin":    {&models.UserPermissions{IsGlobalAdmin: true, User: models.User{Duties: []models.Duty{gostDuznost}}}, true},
+		"bez dužnosti":      {&models.UserPermissions{}, false},
+		"istekao gost":      {&models.UserPermissions{User: models.User{Duties: []models.Duty{istekaoGost}}}, false},
+		"neaktivna dužnost": {&models.UserPermissions{User: models.User{Duties: []models.Duty{{Role: models.RoleViewer}}}}, false},
+		"istekla druga":     {&models.UserPermissions{User: models.User{Duties: []models.Duty{istekaoDrugi}}}, false},
+		"bez prava":         {nil, false},
 	} {
-		if g := samoGost(slucaj.p, time.Now()); g != slucaj.gost {
-			t.Errorf("%s: %v, očekivano %v", ime, g, slucaj.gost)
+		if v := vidiOpisModela(slucaj.p, time.Now()); v != slucaj.vidi {
+			t.Errorf("%s: %v, očekivano %v", ime, v, slucaj.vidi)
 		}
 	}
 }
@@ -217,10 +255,10 @@ func TestSamoGost(t *testing.T) {
 // Bez mape podataka, ili kad se mapa ne da pročitati, popis nema datoteka
 // iz nje; opis datoteke provjere ovisi o imenu.
 func TestDatotekeIzMape(t *testing.T) {
-	if d := datotekeIzMape("", false); d != nil {
+	if d := datotekeIzMape("", true); d != nil {
 		t.Errorf("bez mape: %+v", d)
 	}
-	if d := datotekeIzMape(filepath.Join(t.TempDir(), "nema"), false); d != nil {
+	if d := datotekeIzMape(filepath.Join(t.TempDir(), "nema"), true); d != nil {
 		t.Errorf("mapa koje nema: %+v", d)
 	}
 	for ime, pocetak := range map[string]string{
@@ -230,6 +268,71 @@ func TestDatotekeIzMape(t *testing.T) {
 	} {
 		if o := opisProvjere(ime); !strings.HasPrefix(o, pocetak) {
 			t.Errorf("%s: %q", ime, o)
+		}
+	}
+}
+
+// Srednjoj je operater ručno označio kvar mjernog uređaja od trećeg do
+// petog sata nakon izdanja. Uređaj je za to vrijeme javljao 1400 cm. U
+// izdanja.csv su u tim satima izmjereno prazno, a u ostalim satima je
+// izmjerena vrijednost, da kriva vrijednost ne uđe u mjere točnosti.
+func TestIzvozIzdanjaBezSatiPodOznakomKvara(t *testing.T) {
+	r := novaRijekaSKvarom(t)
+	ctx := context.Background()
+	izdano := time.Now().UTC().Truncate(time.Hour).Add(-48 * time.Hour)
+	sat := func(h int) time.Time { return izdano.Add(time.Duration(h) * time.Hour) }
+	r.satno("srednja", sat(-24), sat(10), uKvaru(sat(3), sat(5)))
+	r.satno("gornja", sat(-24), sat(10), mirno(60))
+	rec := ledger.New(r.baza, "test")
+	oznake := repository.NewKvarUredjajaRepository(r.baza, rec)
+	k := models.KvarUredjaja{Letva: "srednja", Od: sat(3), Oznacio: "Ana Anić"}
+	if err := oznake.Oznaci(ctx, &k, sat(3)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := oznake.Zatvori(ctx, k.ID, "Ana Anić", "aanic", sat(5)); err != nil {
+		t.Fatal(err)
+	}
+	put := filepath.Join(t.TempDir(), "p.db")
+	pdb, err := prognoza.Otvori(put)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var izdane []prognoza.Izdana
+	for h := 1; h <= 8; h++ {
+		izdane = append(izdane, prognoza.Izdana{Letva: "srednja", Velicina: "vodostaj", Izdano: izdano.Unix() / 3600,
+			Ciljni: sat(h).Unix() / 3600, Vrijednost: 121, Dolje: 115, Gore: 127, Model: "lanac-1"})
+	}
+	if err := prognoza.SpremiIzdane(pdb, izdane); err != nil {
+		t.Fatal(err)
+	}
+	pdb.Close()
+	c, err := OtvoriPrognoze(put)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	r.h.citac = func() *CitacPrognoza { return c }
+	r.h.stations = service.NewStationService(repository.NewStationRepository(r.baza, rec), nil, service.NewSSEBroker())
+
+	w := httptest.NewRecorder()
+	dan := func(t time.Time) string { return t.In(models.Zagreb).Format("2006-01-02") }
+	r.h.IzvoziIzdanja(w, httptest.NewRequest("GET", "/prognoze/izdanja.csv?od="+dan(sat(-24))+"&do="+dan(sat(24)), nil))
+	izmjereno := map[string]string{}
+	for _, redak := range strings.Split(strings.TrimSpace(w.Body.String()), "\n")[1:] {
+		polja := strings.Split(redak, ";")
+		izmjereno[polja[4]] = polja[10]
+	}
+	if len(izmjereno) != 8 {
+		t.Fatalf("očekivano 8 redaka, izvoz:\n%s", w.Body.String())
+	}
+	for _, doseg := range []string{"3", "4", "5"} {
+		if v := izmjereno[doseg]; v != "" {
+			t.Errorf("sat %s h nakon izdanja je pod oznakom kvara, a izmjereno je %q", doseg, v)
+		}
+	}
+	for _, doseg := range []string{"1", "2", "7", "8"} {
+		if v := izmjereno[doseg]; v != "120" {
+			t.Errorf("sat %s h nakon izdanja: izmjereno %q, želim 120", doseg, v)
 		}
 	}
 }

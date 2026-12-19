@@ -712,7 +712,7 @@ func (h *PrognozeHandler) metoda(r *http.Request) PrognozeMetodaData {
 		Izdaje: izdaje, Izdano: data.Izdano,
 		Odjeljci: OpisMetode(int(math.Round(prognoza.UdioURasponu*100)), izdaje),
 		RasponDo: DoseziRaspona,
-		Suradnja: suradnja, SuradnjaVeza: suradnjaVeza, Izvozi: h.izvozi(gostZahtjeva(r)),
+		Suradnja: suradnja, SuradnjaVeza: suradnjaVeza, Izvozi: h.izvozi(vidiOpisModelaZahtjev(r)),
 	}
 	if h.podaciDir != nil {
 		m.Valovi = provjeraValovaIz(h.podaciDir())

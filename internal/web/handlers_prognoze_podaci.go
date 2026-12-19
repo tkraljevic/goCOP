@@ -17,7 +17,6 @@ import (
 
 	"gocop/internal/models"
 	"gocop/internal/prognoza"
-	"gocop/internal/repository"
 	webassets "gocop/web"
 )
 
@@ -39,35 +38,34 @@ var reHindcast = regexp.MustCompile(`^hindcast[A-Za-z0-9_.-]*\.(csv|zip)$`)
 // ručno; nikad nije u repozitoriju
 var reOpisModela = regexp.MustCompile(`^opis-modela[A-Za-z0-9_.-]*\.pdf$`)
 
-// samoZaDjelatnike je poruka kad Gost otvori opis modela
+// samoZaDjelatnike je poruka kad opis modela otvori netko tko nije djelatnik
 const samoZaDjelatnike = "Ovaj dokument je samo za djelatnike."
 
-// samoGost je račun čije su sve važeće dužnosti Gost (civilna zaštita,
-// uprava, mediji). Opis modela takvom računu se ne pokazuje. Bez podataka o
-// pravima račun se smatra gostom.
-func samoGost(p *models.UserPermissions, sad time.Time) bool {
+// vidiOpisModela kaže je li račun djelatnik: globalni administrator ili
+// račun s barem jednom važećom dužnošću koja nije Gost. Samo on vidi opis
+// modela. Gost (civilna zaštita, uprava, mediji), račun kojem je dužnost
+// istekla i račun bez prava ga ne vide.
+func vidiOpisModela(p *models.UserPermissions, sad time.Time) bool {
 	if p == nil {
-		return true
-	}
-	if p.IsGlobalAdmin {
 		return false
 	}
-	duznosti := models.VazecaZaduzenja(p.User.Duties, sad)
-	return len(duznosti) > 0 && !slices.ContainsFunc(duznosti, func(d models.Duty) bool { return d.Role != models.RoleGuest })
+	return p.IsGlobalAdmin || slices.ContainsFunc(models.VazecaZaduzenja(p.User.Duties, sad),
+		func(d models.Duty) bool { return d.Role != models.RoleGuest })
 }
 
-// gostZahtjeva kaže je li prijavljeni račun samo Gost
-func gostZahtjeva(r *http.Request) bool {
+// vidiOpisModelaZahtjev kaže smije li prijavljeni račun vidjeti opis modela
+func vidiOpisModelaZahtjev(r *http.Request) bool {
 	p, _ := r.Context().Value(contextKeyPerms).(*models.UserPermissions)
-	return samoGost(p, time.Now())
+	return vidiOpisModela(p, time.Now())
 }
 
 // SetPodaciDir daje stranici mapu u kojoj alati ostavljaju datoteke provjere
 // unatrag; traži se pri svakom pozivu, jer se putanja baze veže poslije ruta.
 func (h *PrognozeHandler) SetPodaciDir(dir func() string) { h.podaciDir = dir }
 
-// izvozi nabraja što se s „O prognozi” može preuzeti; gostu bez opisa modela.
-func (h *PrognozeHandler) izvozi(gost bool) []IzvozDatoteka {
+// izvozi nabraja što se s „O prognozi” može preuzeti; opis modela samo
+// djelatniku.
+func (h *PrognozeHandler) izvozi(djelatnik bool) []IzvozDatoteka {
 	do := time.Now().In(models.Zagreb)
 	od := do.AddDate(0, -1, 0)
 	out := []IzvozDatoteka{{
@@ -83,12 +81,12 @@ func (h *PrognozeHandler) izvozi(gost bool) []IzvozDatoteka {
 	if h.podaciDir == nil {
 		return out
 	}
-	return append(out, datotekeIzMape(h.podaciDir(), gost)...)
+	return append(out, datotekeIzMape(h.podaciDir(), djelatnik)...)
 }
 
 // datotekeIzMape su opisi modela pa datoteke provjere unatrag iz mape
-// podataka, svaka skupina poredana po imenu. Opis modela gost ne dobiva.
-func datotekeIzMape(dir string, gost bool) []IzvozDatoteka {
+// podataka, svaka skupina poredana po imenu. Opis modela samo djelatnik.
+func datotekeIzMape(dir string, djelatnik bool) []IzvozDatoteka {
 	if dir == "" {
 		return nil
 	}
@@ -103,12 +101,12 @@ func datotekeIzMape(dir string, gost bool) []IzvozDatoteka {
 			continue
 		}
 		switch ime := u.Name(); {
-		case reOpisModela.MatchString(ime) && !gost:
+		case reOpisModela.MatchString(ime) && djelatnik:
 			opisi = append(opisi, stavkaIzMape(info, "Opis modela za stručnjake (PDF): kako model radi, "+
 				"gdje griješi i otvorena pitanja (zapisano "+info.ModTime().In(models.Zagreb).Format("2. 1. 2006.")+")"))
 		case reHindcast.MatchString(ime):
 			datoteke = append(datoteke, stavkaIzMape(info,
-				opisProvjere(ime)+" (zapisano "+info.ModTime().In(models.Zagreb).Format("2.1.2006.")+")"))
+				opisProvjere(ime)+" (zapisano "+info.ModTime().In(models.Zagreb).Format("2. 1. 2006.")+")"))
 		}
 	}
 	sort.Slice(opisi, func(i, j int) bool { return opisi[i].Naziv < opisi[j].Naziv })
@@ -144,7 +142,7 @@ func velicinaDatoteke(b int64) string {
 }
 
 // PosluziPodatke šalje jednu datoteku provjere unatrag ili opis modela iz
-// mape podataka. Opis modela Gost ne dobiva.
+// mape podataka. Opis modela dobiva samo djelatnik.
 func (h *PrognozeHandler) PosluziPodatke(w http.ResponseWriter, r *http.Request) {
 	ime := r.PathValue("ime")
 	opis := reOpisModela.MatchString(ime)
@@ -152,7 +150,7 @@ func (h *PrognozeHandler) PosluziPodatke(w http.ResponseWriter, r *http.Request)
 		http.NotFound(w, r)
 		return
 	}
-	if opis && gostZahtjeva(r) {
+	if opis && !vidiOpisModelaZahtjev(r) {
 		http.Error(w, samoZaDjelatnike, http.StatusForbidden)
 		return
 	}
@@ -247,7 +245,10 @@ func daNe(b bool) string {
 
 // mjerenoZaIzvoz čita izmjerene vrijednosti letvi iz izvoza, po satu: vodostaj
 // iz očitanja, protok gdje je izmjeren. Očitanje koje nije na puni sat
-// pripisuje se najbližem.
+// pripisuje se najbližem. Uzimaju se samo mjerenja koja prolaze sito kao
+// srednjak dana (mjerenjaBezKvara): sati pod ručnom oznakom kvara i kvar
+// koji je sito prepoznalo ostaju prazni, da kriva vrijednost ne uđe u
+// mjere točnosti. Kad se sito ne da pročitati, letva ostaje bez mjerenja.
 func (h *PrognozeHandler) mjerenoZaIzvoz(ctx context.Context, postaje map[string]models.Station,
 	izdane []prognoza.Izdana) map[prognoza.Izvor]map[int64]float64 {
 	out := map[prognoza.Izvor]map[int64]float64{}
@@ -268,8 +269,8 @@ func (h *PrognozeHandler) mjerenoZaIzvoz(ctx context.Context, postaje map[string
 		if !ima {
 			continue
 		}
-		rs, err := h.readings.List(ctx, repository.ReadingFilter{StationID: st.ID.String(),
-			From: time.Unix(r[0]*3600, 0).Add(-30 * time.Minute), To: time.Unix(r[1]*3600, 0).Add(30 * time.Minute)})
+		rs, err := h.mjerenjaBezKvara(ctx, st,
+			time.Unix(r[0]*3600, 0).Add(-30*time.Minute), time.Unix(r[1]*3600, 0).Add(30*time.Minute))
 		if err != nil {
 			continue
 		}
