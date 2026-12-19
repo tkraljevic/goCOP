@@ -512,8 +512,9 @@ type IspravljenoOcitanje struct {
 type StanjeIspravka struct {
 	// PomakCm je ispravak zadnjeg preuzetog očitanja; nula kad ga nema.
 	PomakCm int
-	// Zadnje ručno očitanje iz zadnjih deset dana i vrijednost mjernog
-	// uređaja uz njega; ImaRucno je netočno kad jednog od toga nema.
+	// Zadnje pouzdano ručno očitanje (Reading.RucnoPouzdano) iz zadnjih
+	// deset dana i vrijednost mjernog uređaja uz njega; ImaRucno je netočno
+	// kad jednog od toga nema.
 	ImaRucno bool
 	RucnoKad time.Time
 	RucnoCm  int

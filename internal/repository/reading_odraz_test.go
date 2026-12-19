@@ -64,6 +64,29 @@ func TestOdrazStarogaOcitanjaPratiObjekt(t *testing.T) {
 	}
 }
 
+// Odraz upisan od 15. do 29. 11. 2026. nije nosio vrstu, napomenu ni
+// kvalitetu. Kad se objekt ponovno spremi, odraz ih dobije kao i letva novog
+// očitanja: procjena i sumnjivo s napomenom.
+func TestOdrazDobivaVrstuIKvalitetuPriIzmjeni(t *testing.T) {
+	o := novaOkolinaPreko(t, "a")
+	ctx := context.Background()
+	staro := staroSOdrazom(t, o, cmPreko(120), cmPreko(80))
+	if _, err := o.db.Exec(`UPDATE readings SET vrsta_biljeske = ?, note = ?, quality = ? WHERE id = ?`,
+		models.BiljeskaProcjena, "letva pod ledom", models.QualityUncertain, staro.ID.String()); err != nil {
+		t.Fatal(err)
+	}
+	staro.VrstaBiljeske, staro.Note, staro.Quality = models.BiljeskaProcjena, "letva pod ledom", models.QualityUncertain
+	if err := o.repo.Update(ctx, staro); err != nil {
+		t.Fatal(err)
+	}
+	for strana := 1; strana <= 2; strana++ {
+		l := o.naPovrsini(t, idOdraza(staro.ID.String(), strana))
+		if l == nil || l.VrstaBiljeske != models.BiljeskaProcjena || l.Note != "letva pod ledom" || l.Quality != models.QualityUncertain {
+			t.Errorf("odraz %d nakon izmjene objekta: %+v", strana, l)
+		}
+	}
+}
+
 // Greška baze u odrazu vraća se, pa se cijela izmjena na objektu poništi
 func TestOdrazGreskeBaze(t *testing.T) {
 	o := novaOkolinaPreko(t, "a")
