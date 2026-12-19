@@ -1113,6 +1113,7 @@ func (s *Server) setupRoutes() {
 	s.mux.Handle("GET /prognoze/napredak", s.authMiddleware(http.HandlerFunc(prognozeH.NapredakJSON)))
 	s.mux.Handle("GET /prognoze/izdanja.csv", s.authMiddleware(http.HandlerFunc(prognozeH.IzvoziIzdanja)))
 	s.mux.Handle("GET /prognoze/podaci/{ime}", s.authMiddleware(http.HandlerFunc(prognozeH.PosluziPodatke)))
+	s.mux.Handle("GET /prognoze/mjere.R", s.authMiddleware(http.HandlerFunc(prognozeH.PosluziMjereR)))
 
 	// Administracija: ulazna stranica i sve što radi samo administrator
 	adminH := NewAdminHandler(s.orgService, s.userService, s.peersService, s.templates["administracija.html"], s.templates["uvozi.html"])

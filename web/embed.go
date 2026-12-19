@@ -6,3 +6,9 @@ import "embed"
 //
 //go:embed static/* templates/*
 var Files embed.FS
+
+// MjereR je R skripta koja iz preuzetih CSV-ova prognoze računa iste mjere
+// kao opis modela; poslužuje se na stranici „O prognozi”
+//
+//go:embed prognoze/mjere.R
+var MjereR []byte

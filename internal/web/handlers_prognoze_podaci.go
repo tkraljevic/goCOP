@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -17,6 +18,7 @@ import (
 	"gocop/internal/models"
 	"gocop/internal/prognoza"
 	"gocop/internal/repository"
+	webassets "gocop/web"
 )
 
 // Podaci za ponavljanje računa: tko model proučava izvan aplikacije treba
@@ -33,12 +35,39 @@ type IzvozDatoteka struct {
 // reHindcast dopušta samo datoteke koje alat zapisuje, i samo po imenu — nikakav put.
 var reHindcast = regexp.MustCompile(`^hindcast[A-Za-z0-9_.-]*\.(csv|zip)$`)
 
+// reOpisModela je PDF opisa modela za stručnjake, koji se na računalo kopira
+// ručno; nikad nije u repozitoriju
+var reOpisModela = regexp.MustCompile(`^opis-modela[A-Za-z0-9_.-]*\.pdf$`)
+
+// samoZaDjelatnike je poruka kad Gost otvori opis modela
+const samoZaDjelatnike = "Ovaj dokument je samo za djelatnike."
+
+// samoGost je račun čije su sve važeće dužnosti Gost (civilna zaštita,
+// uprava, mediji). Opis modela takvom računu se ne pokazuje. Bez podataka o
+// pravima račun se smatra gostom.
+func samoGost(p *models.UserPermissions, sad time.Time) bool {
+	if p == nil {
+		return true
+	}
+	if p.IsGlobalAdmin {
+		return false
+	}
+	duznosti := models.VazecaZaduzenja(p.User.Duties, sad)
+	return len(duznosti) > 0 && !slices.ContainsFunc(duznosti, func(d models.Duty) bool { return d.Role != models.RoleGuest })
+}
+
+// gostZahtjeva kaže je li prijavljeni račun samo Gost
+func gostZahtjeva(r *http.Request) bool {
+	p, _ := r.Context().Value(contextKeyPerms).(*models.UserPermissions)
+	return samoGost(p, time.Now())
+}
+
 // SetPodaciDir daje stranici mapu u kojoj alati ostavljaju datoteke provjere
 // unatrag; traži se pri svakom pozivu, jer se putanja baze veže poslije ruta.
 func (h *PrognozeHandler) SetPodaciDir(dir func() string) { h.podaciDir = dir }
 
-// izvozi nabraja što se s „O prognozi” može preuzeti.
-func (h *PrognozeHandler) izvozi() []IzvozDatoteka {
+// izvozi nabraja što se s „O prognozi” može preuzeti; gostu bez opisa modela.
+func (h *PrognozeHandler) izvozi(gost bool) []IzvozDatoteka {
 	do := time.Now().In(models.Zagreb)
 	od := do.AddDate(0, -1, 0)
 	out := []IzvozDatoteka{{
@@ -46,6 +75,10 @@ func (h *PrognozeHandler) izvozi() []IzvozDatoteka {
 		URL:   "/prognoze/izdanja.csv?od=" + od.Format("2006-01-02") + "&do=" + do.Format("2006-01-02"),
 		Opis: "izdane prognoze iz žive baze za zadnjih mjesec dana (parametri od i do u adresi), " +
 			"svaki sat izdanja i svaki ciljni sat, s izmjerenom vrijednošću gdje je već poznata",
+	}, {
+		Naziv: "mjere.R", URL: "/prognoze/mjere.R",
+		Opis: "R skripta za RStudio: čita izdanja.csv i datoteke provjere unatrag s ove stranice " +
+			"i računa iste mjere kao opis modela.",
 	}}
 	if h.podaciDir == nil {
 		return out
@@ -58,13 +91,27 @@ func (h *PrognozeHandler) izvozi() []IzvozDatoteka {
 	if err != nil {
 		return out
 	}
-	var datoteke []IzvozDatoteka
+	var opisi, datoteke []IzvozDatoteka
 	for _, u := range unosi {
-		if u.IsDir() || !reHindcast.MatchString(u.Name()) {
+		if u.IsDir() {
 			continue
 		}
 		info, err := u.Info()
 		if err != nil {
+			continue
+		}
+		if reOpisModela.MatchString(u.Name()) {
+			if !gost {
+				opisi = append(opisi, IzvozDatoteka{
+					Naziv: u.Name(), URL: "/prognoze/podaci/" + u.Name(),
+					Opis: "Opis modela za stručnjake (PDF): kako model radi, gdje griješi i otvorena pitanja (zapisano " +
+						info.ModTime().In(models.Zagreb).Format("2. 1. 2006.") + ")",
+					Velicina: velicinaDatoteke(info.Size()),
+				})
+			}
+			continue
+		}
+		if !reHindcast.MatchString(u.Name()) {
 			continue
 		}
 		opis := "provjera unatrag: prognoza puštena kroz arhivu, izdanje po izdanje, uz izmjerenu vrijednost i postojanost"
@@ -80,8 +127,9 @@ func (h *PrognozeHandler) izvozi() []IzvozDatoteka {
 			Velicina: velicinaDatoteke(info.Size()),
 		})
 	}
+	sort.Slice(opisi, func(i, j int) bool { return opisi[i].Naziv < opisi[j].Naziv })
 	sort.Slice(datoteke, func(i, j int) bool { return datoteke[i].Naziv < datoteke[j].Naziv })
-	return append(out, datoteke...)
+	return append(append(out, opisi...), datoteke...)
 }
 
 func velicinaDatoteke(b int64) string {
@@ -94,11 +142,17 @@ func velicinaDatoteke(b int64) string {
 	return strconv.FormatInt(b, 10) + " B"
 }
 
-// PosluziPodatke šalje jednu datoteku provjere unatrag iz mape podataka.
+// PosluziPodatke šalje jednu datoteku provjere unatrag ili opis modela iz
+// mape podataka. Opis modela Gost ne dobiva.
 func (h *PrognozeHandler) PosluziPodatke(w http.ResponseWriter, r *http.Request) {
 	ime := r.PathValue("ime")
-	if h.podaciDir == nil || !reHindcast.MatchString(ime) {
+	opis := reOpisModela.MatchString(ime)
+	if h.podaciDir == nil || !opis && !reHindcast.MatchString(ime) {
 		http.NotFound(w, r)
+		return
+	}
+	if opis && gostZahtjeva(r) {
+		http.Error(w, samoZaDjelatnike, http.StatusForbidden)
 		return
 	}
 	put := filepath.Join(h.podaciDir(), ime)
@@ -106,13 +160,23 @@ func (h *PrognozeHandler) PosluziPodatke(w http.ResponseWriter, r *http.Request)
 		http.NotFound(w, r)
 		return
 	}
-	if strings.HasSuffix(ime, ".zip") {
+	switch {
+	case opis:
+		w.Header().Set("Content-Type", "application/pdf")
+	case strings.HasSuffix(ime, ".zip"):
 		w.Header().Set("Content-Type", "application/zip")
-	} else {
+	default:
 		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 	}
 	w.Header().Set("Content-Disposition", `attachment; filename="`+ime+`"`)
 	http.ServeFile(w, r, put)
+}
+
+// PosluziMjereR šalje R skriptu ugrađenu u program.
+func (h *PrognozeHandler) PosluziMjereR(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="mjere.R"`)
+	w.Write(webassets.MjereR)
 }
 
 // IzvoziIzdanja šalje izdane prognoze iz žive baze kao CSV, spojene s
