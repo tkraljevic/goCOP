@@ -47,16 +47,27 @@ func PrepisiRazdoblje(koren, sliv, letva, izvor, velicina, vrsta string, od, do 
 }
 
 // MakniRetke makne iz niza retke zadanih trenutaka, a ostale ostavi. Niz
-// koji ostane bez ijednog retka makne se iz stabla. Nepromijenjen niz se ne
-// prepisuje, a niza kojeg nema nema ni što maknuti.
+// koji ostane bez ijednog retka makne se iz stabla, a prije toga ide na
+// popis ispražnjenih (zabiljeziIspraznjen), da ga gradnja makne i iz
+// arhive. Kad se to ne da zapisati, niz ostaje kakav jest. Nepromijenjen
+// niz se ne prepisuje, a niza kojeg nema nema ni što maknuti.
 func MakniRetke(koren, sliv, letva, izvor, velicina, vrsta string, trenuci []time.Time) error {
 	makni := make(map[int64]bool, len(trenuci))
 	for _, t := range trenuci {
 		makni[t.Unix()] = true
 	}
-	return zamijeniRetke(koren, sliv, letva, izvor, velicina, vrsta, func(stare []Redak) []Redak {
-		return slices.DeleteFunc(slices.Clone(stare), func(r Redak) bool { return makni[r.Vrijeme.Unix()] })
+	var popis error
+	err := zamijeniRetke(koren, sliv, letva, izvor, velicina, vrsta, func(stare []Redak) []Redak {
+		ostaju := slices.DeleteFunc(slices.Clone(stare), func(r Redak) bool { return makni[r.Vrijeme.Unix()] })
+		if len(stare) == 0 || len(ostaju) > 0 {
+			return ostaju
+		}
+		if popis = zabiljeziIspraznjen(koren, ispraznjen{letva, izvor, velicina, vrsta}, time.Now()); popis != nil {
+			return stare
+		}
+		return ostaju
 	})
+	return errors.Join(popis, err)
 }
 
 // zamijeniRetke upiše niz kakav daje nove iz zatečenih redaka u stablu.
@@ -159,20 +170,25 @@ func makniIspravljeneBezDatoteke(db Izvrsitelj, sirotani []Sirotan) ([]Sirotan, 
 	return out, nil
 }
 
-// makniIspravljeni briše jedan ispravljeni niz s očitanjima. Izvorni niz je
-// možda već maknut, pa je ovo mogao biti zadnji niz skupine; tada skupina
-// ide na popis maknutih. Brisanje i popis idu u istoj transakciji: niz
-// obrisan bez zapisa iduća gradnja više ne vidi, pa se zapis ne bi nikad
-// upisao.
+// makniIspravljeni briše jedan ispravljeni niz s očitanjima (makniNiz).
 func makniIspravljeni(db Izvrsitelj, o Sirotan) error {
+	return makniNiz(db, o, "ispravljenog niza")
+}
+
+// makniNiz briše jedan niz s očitanjima. Ostali nizovi skupine možda su već
+// maknuti, pa je ovo mogao biti zadnji niz skupine; tada skupina ide na
+// popis maknutih. Brisanje i popis idu u istoj transakciji: niz obrisan bez
+// zapisa iduća gradnja više ne vidi, pa se zapis ne bi nikad upisao. Što je
+// niz, kaže sto u porukama o grešci.
+func makniNiz(db Izvrsitelj, o Sirotan, sto string) error {
 	return uTransakcijiBaze(db, func(q Izvrsitelj) error {
 		for _, upit := range brisanjeNiza {
 			if _, err := q.Exec(upit, o.Letva, o.Izvor, o.Velicina, o.Vrsta); err != nil {
-				return fmt.Errorf("brisanje ispravljenog niza %s · %s: %w", o.Letva, o.Izvor, err)
+				return fmt.Errorf("brisanje %s %s · %s: %w", sto, o.Letva, o.Izvor, err)
 			}
 		}
 		if err := zapamtiMaknutu(q, o.Letva, osnovnaSkupina(o.Izvor, o.Velicina, o.Vrsta)); err != nil {
-			return fmt.Errorf("popis maknutih uz ispravljeni niz %s · %s: %w", o.Letva, o.Izvor, err)
+			return fmt.Errorf("popis maknutih uz brisanje %s %s · %s: %w", sto, o.Letva, o.Izvor, err)
 		}
 		return nil
 	})

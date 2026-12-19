@@ -382,8 +382,8 @@ func Izgradi(koren, baza, samo string, zapisi io.Writer) (Izvjestaj, error) {
 	if err != nil {
 		return iz, err
 	}
-	if len(nizovi) == 0 {
-		return iz, fmt.Errorf("nema nijednog niza za uvoz")
+	if gotovo, err := bezIspraznjenih(db, koren, nizovi, samo, &iz, zapisi); gotovo {
+		return iz, err
 	}
 
 	javi(zapisi, "čitam promjene kote nule", 0, 0)
@@ -438,6 +438,25 @@ func Izgradi(koren, baza, samo string, zapisi io.Writer) (Izvjestaj, error) {
 	}
 	javiBezDatoteke(zapisi, iz.Sirotani)
 	return iz, nil
+}
+
+// bezIspraznjenih makne iz arhive nizove koje je program ispraznio
+// (makniIspraznjene). To ide prije spajanja, da maknuta vrijednost ode i iz
+// spojenog niza. Kad u stablu nema nijednog niza, gradnja je gotova: bez
+// ispražnjenih to je greška, a s njima se samo spoji ono što je ostalo.
+// Uz grešku je gradnja uvijek gotova.
+func bezIspraznjenih(db *sql.DB, koren string, nizovi map[string]*niz, samo string, iz *Izvjestaj, zapisi io.Writer) (bool, error) {
+	maknuto, err := makniIspraznjene(db, koren, nizovi, samo, zapisi)
+	switch {
+	case err != nil:
+		return true, fmt.Errorf("popis ispražnjenih nizova: %w", err)
+	case len(nizovi) > 0:
+		return false, nil
+	case maknuto == 0:
+		return true, fmt.Errorf("nema nijednog niza za uvoz")
+	}
+	iz.Spojenih, err = spoji(db, samo)
+	return true, err
 }
 
 // javiBezDatoteke piše u ispis gradnje nizove i snimke korita koji su ostali u
