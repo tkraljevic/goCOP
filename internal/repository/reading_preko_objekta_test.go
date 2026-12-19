@@ -212,6 +212,40 @@ func TestUpisPrekoObjektaPiseNaLetve(t *testing.T) {
 	}
 }
 
+// Procjena upisana na ustavi je procjena i na obje letve ustave, pa ručno
+// očitanje uzvodne letve ne postavlja ispravak mjernom uređaju. Izmjena vrste
+// na objektu stiže na obje letve, i na drugom računalu.
+func TestVrstaBiljeskePrekoObjekta(t *testing.T) {
+	a, b := novaOkolinaPreko(t, "a"), novaOkolinaPreko(t, "b")
+	ctx := context.Background()
+	rd := ocitanjeObjekta(a.ustava, cmPreko(143), cmPreko(97))
+	rd.VrstaBiljeske = models.BiljeskaProcjena
+	if err := a.repo.Create(ctx, rd); err != nil {
+		t.Fatal(err)
+	}
+	if s, err := a.repo.StanjeIspravka(ctx, a.gornja, kadPreko.Add(time.Hour)); err != nil || !s.RucnoKad.IsZero() {
+		t.Errorf("procjena preko objekta postavlja ispravak: %+v, %v", s, err)
+	}
+	vrste := func(ime string, c *okolinaPreko, vrsta string) {
+		t.Helper()
+		for _, strana := range []int{prvaStrana, drugaStrana} {
+			if l := c.naPovrsini(t, idPrekoObjekta(rd.ID, strana)); l == nil || l.VrstaBiljeske != vrsta {
+				t.Errorf("%s, strana %d: očitanje letve %+v, očekivana vrsta %q", ime, strana, l, vrsta)
+			}
+		}
+	}
+	vrste("a", a, models.BiljeskaProcjena)
+	for _, vrsta := range []string{"", models.BiljeskaNepouzdano} {
+		rd.VrstaBiljeske = vrsta
+		if err := a.repo.Update(ctx, rd); err != nil {
+			t.Fatal(err)
+		}
+		a.posalji(t, b.cvorZaRazmjenu, "")
+		vrste("a", a, vrsta)
+		vrste("b", b, vrsta)
+	}
+}
+
 // provjeriPrikaz: Get, List, ListForGauges i LatestPerGauge pokazuju na
 // objektu vodostaje s letava
 func (o *okolinaPreko) provjeriPrikaz(t *testing.T, id uuid.UUID, gore, dolje *int) {
