@@ -9,8 +9,9 @@ import (
 )
 
 // Promjena kote nule letve u registru ne preračunava očitanja u bazi: ručno
-// očitanje ostaje kako je očitano na letvi, a na današnju kotu ga svodi tek
-// gradnja arhive, jednom. Brojevi su izmišljeni.
+// očitanje ostaje kako je očitano na letvi. Da ga na današnju kotu svodi
+// gradnja arhive, i to jednom, provjerava TestRucnoNaKotuJednom (svjeza).
+// Brojevi su izmišljeni.
 func TestPromjenaKoteNeDiraOcitanja(t *testing.T) {
 	o := novaOkolinaPostaja(t)
 	ctx := context.Background()

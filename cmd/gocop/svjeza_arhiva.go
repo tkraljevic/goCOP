@@ -175,6 +175,9 @@ func javiUlaganje(iz svjeza.Ishod) {
 	if len(iz.Zateceni) > 0 {
 		log.Printf("svježa arhiva: %s", iz.ZateceniUkratko())
 	}
+	if len(iz.RucneBezMape) > 0 {
+		log.Printf("svježa arhiva: %s", iz.RucneBezMapeUkratko())
+	}
 	if len(iz.Preskocene) > 0 {
 		log.Printf("svježa arhiva: %d letvi i točaka nije uloženo zbog greške, pokušat će se sutra: %s", len(iz.Preskocene), iz.PreskoceneUkratko())
 	}

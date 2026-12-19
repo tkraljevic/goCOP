@@ -1929,10 +1929,11 @@
       vodostaj ispravljen po ručnom očitanju. Ručno
       očitanje može promijeniti ispravak do deset dana unatrag, pa računalo pri svakom ulaganju
       letve iznova upiše ispravljene vodostaje za barem zadnjih 11 dana.</p>
-    <p>Na isti način ulaže i ručna očitanja s letve, pod <code>cop-rucno</code>, onakva kakva su
-      očitana. Prvi put uloži sva ručna očitanja letve, a poslije svake noći iznova upiše zadnjih 12
-      dana. Tako u arhivu stigne i ispravljeno ili obrisano ručno očitanje. Sumnjiva i
-      rekonstruirana ručna očitanja ne ulaže.</p>
+    <p>Na isti način ulaže i ručna očitanja s letve, kao zaseban izvor, onakva kakva su očitana. To
+      radi i za letvu koja ima samo ručna očitanja, ako je ta letva već u arhivi. Ispravak ručnog
+      očitanja stigne u arhivu dok je očitanje u programu. Brisanje ručnog očitanja i promjena
+      njegova vremena stižu samo za očitanja mlađa od 12 dana. Sumnjiva i rekonstruirana ručna
+      očitanja ne ulaže.</p>
     <p>Računalo s ulogom <em>Izdaje prognozu</em> isto radi s kišom, snijegom i temperaturom zraka
       oborinskih točaka.</p>
     <p>Letve odmah ugradi u svoju arhivu, a ostalima izda paket letve najviše jednom tjedno. Paket
@@ -1980,8 +1981,8 @@
     <p><strong>Pospremanje uloženog</strong> je brisanje očitanja iz operativne baze nakon ulaganja
       u arhivu. Izvodi se kao zaseban korak, uz izričitu potvrdu. Program neposredno prije brisanja
       još jednom provjeri nalazi li se svaka pojedina vrijednost u arhivi. Ako ijedna nedostaje, ne
-      briše se ništa. Ručno očitanje mlađe od 13 dana ostaje u bazi, jer ga svježa arhiva svake noći
-      iznova upisuje iz nje.</p>
+      briše se ništa. Ručno očitanje mlađe od 13 dana ostaje u bazi dok ne navrši 13 dana, jer po
+      bazi svježa arhiva prepoznaje ručno očitanje obrisano u programu.</p>
 
     <h4 id="arhiva-izdanja">Izdanja i izvori arhive</h4>
     <p>Izdanja arhive i izvore arhive vodi globalni administrator. <strong>Izdanja arhive</strong>

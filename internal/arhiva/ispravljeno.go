@@ -15,6 +15,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -40,6 +41,28 @@ func Ispravljeni(izvor string) string { return izvor + NastavakIspravljeno }
 // u međuvremenu ukinut tako nestane iz niza. Niz koji ostane bez ijednog
 // retka makne se iz stabla. Nepromijenjen niz se ne prepisuje.
 func PrepisiRazdoblje(koren, sliv, letva, izvor, velicina, vrsta string, od, do time.Time, redci []Redak) error {
+	return zamijeniRetke(koren, sliv, letva, izvor, velicina, vrsta, func(stare []Redak) []Redak {
+		return prepisani(stare, redci, od, do)
+	})
+}
+
+// MakniRetke makne iz niza retke zadanih trenutaka, a ostale ostavi. Niz
+// koji ostane bez ijednog retka makne se iz stabla. Nepromijenjen niz se ne
+// prepisuje, a niza kojeg nema nema ni što maknuti.
+func MakniRetke(koren, sliv, letva, izvor, velicina, vrsta string, trenuci []time.Time) error {
+	makni := make(map[int64]bool, len(trenuci))
+	for _, t := range trenuci {
+		makni[t.Unix()] = true
+	}
+	return zamijeniRetke(koren, sliv, letva, izvor, velicina, vrsta, func(stare []Redak) []Redak {
+		return slices.DeleteFunc(slices.Clone(stare), func(r Redak) bool { return makni[r.Vrijeme.Unix()] })
+	})
+}
+
+// zamijeniRetke upiše niz kakav daje nove iz zatečenih redaka u stablu.
+// Niz koji ostane bez ijednog retka makne se iz stabla, a nepromijenjen se
+// ne prepisuje.
+func zamijeniRetke(koren, sliv, letva, izvor, velicina, vrsta string, nove func([]Redak) []Redak) error {
 	if err := ProvjeriDjelove(letva, izvor, velicina, vrsta); err != nil {
 		return err
 	}
@@ -51,14 +74,18 @@ func PrepisiRazdoblje(koren, sliv, letva, izvor, velicina, vrsta string, od, do 
 	if err != nil {
 		return fmt.Errorf("niz nije prepisan, jer se zatečeni niz u stablu ne da pročitati do kraja: %w", err)
 	}
-	nove := prepisani(stare, redci, od, do)
+	return upisiZamijenjene(koren, sliv, letva, izvor, velicina, vrsta, mapa, stare, nove(stare))
+}
+
+// upisiZamijenjene upiše nove retke niza umjesto zatečenih.
+func upisiZamijenjene(koren, sliv, letva, izvor, velicina, vrsta, mapa string, stare, nove []Redak) error {
 	switch {
 	case istiRedci(stare, nove):
 		return nil
 	case len(nove) == 0:
 		return makniDatotekeNiza(mapa, letva, izvor, velicina, vrsta)
 	}
-	_, err = Upisi(koren, sliv, letva, izvor, velicina, vrsta, nove)
+	_, err := Upisi(koren, sliv, letva, izvor, velicina, vrsta, nove)
 	return err
 }
 

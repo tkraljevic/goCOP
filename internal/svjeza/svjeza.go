@@ -99,6 +99,12 @@ func Pripremi(baza *sql.DB) error {
 		kljuc TEXT PRIMARY KEY,
 		ulozeno INTEGER NOT NULL
 	);
+	CREATE TABLE IF NOT EXISTS svjeza_rucna (
+		letva TEXT NOT NULL,
+		trenutak INTEGER NOT NULL,
+		vrijednost REAL NOT NULL,
+		PRIMARY KEY (letva, trenutak)
+	);
 	CREATE TABLE IF NOT EXISTS svjeza_arhiva_krug (
 		id INTEGER PRIMARY KEY CHECK (id = 1),
 		ulozeno INTEGER NOT NULL DEFAULT 0,
@@ -162,6 +168,9 @@ type Ishod struct {
 	// Kvarovi su letve kojima se promijenio popis kvarova programa: grade
 	// se i dobiju veliku promjenu, i kad im ništa nije uloženo.
 	Kvarovi []string
+	// RucneBezMape su letve koje imaju samo ručna očitanja, a u stablu
+	// nemaju mapu. Svježa im mapu ne pravi, pa se ne ulažu.
+	RucneBezMape []string
 }
 
 // Preskok je letva ili točka koja nije uložena i zašto.
@@ -198,6 +207,13 @@ func (iz Ishod) NoveMapeUkratko() string {
 		s += fmt.Sprintf("; još %d čeka iduće ulaganje, jer jedno ulaganje pravi najviše %d novih mapa", len(iz.CekajuMapu), NajviseNovihMapa)
 	}
 	return s
+}
+
+// RucneBezMapeUkratko su letve sa samo ručnim očitanjima bez mape u
+// stablu, u jednom retku: koliko ih je, prve tri, pa koliko ih je još.
+func (iz Ishod) RucneBezMapeUkratko() string {
+	return fmt.Sprintf("%d letvi ima samo ručna očitanja, a mapu u stablu nemaju, pa im se ručna ne ulažu: %s",
+		len(iz.RucneBezMape), ukratko(len(iz.RucneBezMape), func(i int) string { return iz.RucneBezMape[i] }))
 }
 
 // ZateceniUkratko su nizovi koji nisu uloženi jer ih arhiva već drži, u
@@ -323,6 +339,9 @@ func (u *Ulagac) uloziLetve(stablo map[string]string, kraj, sada time.Time, iz *
 			iz.Preskocene = append(iz.Preskocene, Preskok{Kljuc: letva, Greska: err})
 		}
 	}
+	if err := u.uloziSamoRucne(stablo, letve, kraj, sada, iz, ostaci); err != nil {
+		return err
+	}
 	if err := u.popisiKvarove(sada, iz.Letve, iz); err != nil {
 		*ostaci = errors.Join(*ostaci, fmt.Errorf("popis kvarova programa: %w", err))
 	}
@@ -353,7 +372,7 @@ func (u *Ulagac) uloziLetvu(letva, sliv string, kraj, sada time.Time, iz *Ishod,
 	if err != nil || sliv == "" {
 		return err
 	}
-	if err := u.upisiLetvu(sliv, letva, nizovi, ocitanja, od, kraj, sada, iz, ostaci); err != nil {
+	if err := u.upisiLetvu(sliv, letva, nizovi, ocitanja, od, kraj, iz, ostaci); err != nil {
 		return err
 	}
 	if err := u.zabiljeziLetvu(iz, letva, z, ocitanja, kraj, sada, starije); err != nil {
@@ -366,7 +385,7 @@ func (u *Ulagac) uloziLetvu(letva, sliv string, kraj, sada time.Time, iz *Ishod,
 // upisiLetvu upiše nizove letve u stablo, pa prepiše i njezine ispravljene
 // nizove i ručna očitanja (uloziRucna). Niz koji arhiva već drži, a u
 // stablu nema datoteku, preskoči (bezZatecenih).
-func (u *Ulagac) upisiLetvu(sliv, letva string, nizovi map[niz][]arhiva.Redak, ocitanja []ocitanje, od, kraj, sada time.Time, iz *Ishod, ostaci *error) error {
+func (u *Ulagac) upisiLetvu(sliv, letva string, nizovi map[niz][]arhiva.Redak, ocitanja []ocitanje, od, kraj time.Time, iz *Ishod, ostaci *error) error {
 	nizovi, err := u.bezZatecenih(sliv, nizovi, iz)
 	if err != nil {
 		return err
@@ -377,7 +396,8 @@ func (u *Ulagac) upisiLetvu(sliv, letva string, nizovi map[niz][]arhiva.Redak, o
 	if err := u.prepisiIspravljene(sliv, letva, ocitanja, od, kraj, iz, ostaci); err != nil {
 		return err
 	}
-	return u.uloziRucna(sliv, letva, kraj, sada, iz, ostaci)
+	_, err = u.uloziRucna(sliv, letva, kraj, iz, ostaci)
+	return err
 }
 
 // zapamtiNovu doda letvu ili točku na popis novih mapa, kad je mapa nova.

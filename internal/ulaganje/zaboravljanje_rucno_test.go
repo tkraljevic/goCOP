@@ -49,3 +49,23 @@ func TestMladoRucnoSeNeZaboravlja(t *testing.T) {
 		t.Errorf("ostalo je %q (%v), želim samo mlado ručno", id, err)
 	}
 }
+
+// Granica zaborava ručnog je zagrebačka ponoć prije trinaest kalendarskih
+// dana, kao i prepis svježe arhive, a ne trinaest puta 24 sata po UTC-u:
+// pola sata iza ponoći ručno s početka dana prije trinaest dana ostaje, a
+// i preko pomaka sata granica ostaje u ponoć.
+func TestGranicaRucnogPoZagrebackojPonoci(t *testing.T) {
+	stari := sat
+	t.Cleanup(func() { sat = stari })
+	for _, s := range []struct{ sada, granica time.Time }{
+		{time.Date(2026, 12, 19, 0, 30, 0, 0, models.Zagreb), time.Date(2026, 12, 6, 0, 0, 0, 0, models.Zagreb)},
+		{time.Date(2026, 3, 30, 12, 0, 0, 0, models.Zagreb), time.Date(2026, 3, 17, 0, 0, 0, 0, models.Zagreb)},
+		{time.Date(2026, 10, 26, 23, 59, 0, 0, models.Zagreb), time.Date(2026, 10, 13, 0, 0, 0, 0, models.Zagreb)},
+	} {
+		sat = func() time.Time { return s.sada.UTC() }
+		arg := mladoRucno()
+		if g, ok := arg[1].(time.Time); !ok || !g.Equal(s.granica) || arg[0] != models.ReadingSourceManual {
+			t.Errorf("%v: granica %v, želim %v", s.sada, arg, s.granica)
+		}
+	}
+}

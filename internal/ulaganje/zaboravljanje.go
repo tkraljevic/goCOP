@@ -29,10 +29,11 @@ type ZaPospremanje struct {
 	Oznake    string // izdanja pod kojima su uložena
 }
 
-// NeZaboravljajRucnoDana je koliko dana ručno očitanje ostaje u bazi i kad
-// je uloženo. Svježa arhiva svake noći iznova upisuje ručna očitanja iz
-// zadnjih dvanaest dana, i to iz baze, pa bi ručno očitanje koje je
-// pospremanje već obrisalo nestalo i iz arhive. Odluke (19. 12. 2026.).
+// NeZaboravljajRucnoDana je koliko kalendarskih dana ručno očitanje ostaje
+// u bazi i kad je uloženo, računato od zagrebačke ponoći. Svježa arhiva iz
+// stabla miče ručno očitanje koje je sama upisala, a u bazi ga više nema,
+// za zadnjih dvanaest dana, pa bi bez toga maknula i ono što je
+// pospremanje obrisalo. Odluke (19. 12. 2026.).
 const NeZaboravljajRucnoDana = 13
 
 // sat je trenutak po kojem se računa starost ručnog očitanja; testovi ga
@@ -43,9 +44,12 @@ var sat = time.Now
 // zaboraviti, uz izvor RUČNO i granicu starosti ručnog kao argumente.
 const zaZaboravljanje = `r.izdanje IS NOT NULL AND r.izdanje <> '' AND NOT (r.source = ? AND r.measured_at >= ?)`
 
-// mladoRucno su argumenti uvjeta zaZaboravljanje.
+// mladoRucno su argumenti uvjeta zaZaboravljanje: ručno očitanje od
+// zagrebačke ponoći prije NeZaboravljajRucnoDana dana ostaje.
 func mladoRucno() []any {
-	return []any{models.ReadingSourceManual, sat().UTC().AddDate(0, 0, -NeZaboravljajRucnoDana)}
+	d := sat().In(models.Zagreb)
+	granica := time.Date(d.Year(), d.Month(), d.Day()-NeZaboravljajRucnoDana, 0, 0, 0, 0, models.Zagreb)
+	return []any{models.ReadingSourceManual, granica.UTC()}
 }
 
 // Pospremivo popisuje što čeka zaboravljanje, po letvi.
