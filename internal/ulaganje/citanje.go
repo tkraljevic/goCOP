@@ -71,7 +71,10 @@ func razvrstaj(o []models.Reading) (iz razvrstano, sumnjivo, bezVrijednosti int)
 }
 
 // zatecenaVrsta javlja pod kojom vrstom taj izvor već stoji u arhivi. Prazno
-// znači da ga ondje nema, pa se vrsta tek bira.
+// znači da ga ondje nema, pa se vrsta tek bira. Kad je popis kvarova cijeli
+// niz izvora odvojio u niz kvara, gradnja niz izvora makne, pa vrstu daje niz
+// kvara (nalaz pregleda #1117). Vodostaj ima prednost, a bez njega vrijedi
+// druga veličina istog izvora, jer sve stoje pod istom vrstom.
 func zatecenaVrsta(arhivaPut, letva, izvor string) string {
 	if arhivaPut == "" {
 		return ""
@@ -82,8 +85,8 @@ func zatecenaVrsta(arhivaPut, letva, izvor string) string {
 	}
 	defer db.Close()
 	var v string
-	err = db.QueryRow(`SELECT vrsta FROM nizovi WHERE letva=? AND izvor=? AND velicina='vodostaj'
-		ORDER BY zapisa DESC LIMIT 1`, letva, izvor).Scan(&v)
+	err = db.QueryRow(`SELECT vrsta FROM nizovi WHERE letva=? AND izvor IN (?, ?)
+		ORDER BY izvor = ? DESC, velicina = 'vodostaj' DESC, zapisa DESC LIMIT 1`, letva, izvor, arhiva.Kvarni(izvor), izvor).Scan(&v)
 	if err != nil {
 		return ""
 	}
