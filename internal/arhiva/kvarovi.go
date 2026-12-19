@@ -27,6 +27,13 @@ import (
 // tiho vratio. Popis vrijedi bez obzira na to koliko se puta podaci uvezu.
 const datotekaKvarova = "kvarovi.csv"
 
+// datotekaKvarovaPrograma je popis kvarova koji piše sam program, a ne
+// čovjek (Odluke (19. 12. 2026.)): sati pod ručnom oznakom kvara mjernog
+// uređaja i sati kvara koji je potvrdila susjedna letva. Gradnja ga čita uz
+// ručni popis, istim pravilima i u isti niz -kvar. Ručno se ne uređuje:
+// program ga piše iznova, a ručni kvar ide u kvarovi.csv.
+const datotekaKvarovaPrograma = "kvarovi-programa.csv"
+
 // pravilo je jedan redak popisa kvarova. Vremena su u sekundama UTC-a, uključivo; nula
 // znači da s te strane granice nema. Najmanje i najviše suzuju odsječak na
 // vrijednosti u tom rasponu — tako se hvata ispad poput 1550 cm na Belišću,
@@ -91,14 +98,34 @@ func pravilaNiza(n *niz) []pravilo {
 	return moja
 }
 
-// citajKvarove čita popis kvarova i vraća ga po letvi. Datoteke ne mora biti.
+// citajKvarove čita ručni popis kvarova i popis koji piše program, i vraća
+// ih zajedno po letvi. Nijedne datoteke ne mora biti; bez obje je nil.
 //
 // Stupci: letva;izvor;velicina;od;do;najmanje;najvise;napomena. Od i do su
 // datum ili datum sa satom, onako kako stoje u izvornoj datoteci — u lokalnom
 // satu za hrvatske izvore — a do uključuje cijeli dan kad sata nema. Prazno
-// polje znači da s te strane granice nema.
+// polje znači da s te strane granice nema. Stupci iza napomene se ne čitaju.
 func citajKvarove(koren string) (map[string][]pravilo, error) {
-	b, err := os.ReadFile(filepath.Join(koren, datotekaKvarova))
+	rucni, err := citajPopis(koren, datotekaKvarova)
+	if err != nil {
+		return nil, err
+	}
+	programa, err := citajPopis(koren, datotekaKvarovaPrograma)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", datotekaKvarovaPrograma, err)
+	}
+	for letva, p := range programa {
+		if rucni == nil {
+			rucni = map[string][]pravilo{}
+		}
+		rucni[letva] = append(rucni[letva], p...)
+	}
+	return rucni, nil
+}
+
+// citajPopis čita jedan popis kvarova iz korijena stabla; bez datoteke nil.
+func citajPopis(koren, ime string) (map[string][]pravilo, error) {
+	b, err := os.ReadFile(filepath.Join(koren, ime))
 	if os.IsNotExist(err) {
 		return nil, nil
 	} else if err != nil {
