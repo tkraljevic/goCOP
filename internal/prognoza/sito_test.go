@@ -185,3 +185,76 @@ func TestSitoPotvrdjeniKvarovi(t *testing.T) {
 		t.Errorf("bez prepoznavača: %+v %v", kvarovi, err)
 	}
 }
+
+// ocitanjaDonjegBroda su očitanja Donjeg Broda iz donjiBrodUKvaru kao popis
+// kakav vraća ReadingRepository.List.
+func ocitanjaDonjegBroda() []models.Reading {
+	var rs []models.Reading
+	for h := range 24 {
+		cm := 400 + h
+		switch {
+		case h == 3:
+			cm = 900
+		case h >= 10 && h <= 15:
+			cm = 1500 + h
+		}
+		rs = append(rs, models.Reading{MeasuredAt: satDB(h).UTC(), LevelCm: &cm, Source: models.ReadingSourceImport})
+	}
+	rucno := 405
+	return append(rs, models.Reading{MeasuredAt: satDB(12).Add(10 * time.Minute).UTC(), LevelCm: &rucno, Source: models.ReadingSourceManual})
+}
+
+// Sito nad zadanim očitanjima kaže isto što i nad živom tablicom, i kad tih
+// očitanja u tablici nema (stara očitanja su u arhivi). Greška prepoznavanja
+// kvarova se vraća, a Prosij je, kao lanac, samo zapiše.
+func TestSitoProsijOcitanjaKaoProsij(t *testing.T) {
+	ctx := context.Background()
+	k := &kvaroviZadani{kvarovi: []plato.Kvar{
+		{Vrsta: plato.Odskocio, Od: satDB(10), Do: satDB(12), Cm: 1511, ImaPrije: true, Prije: 409, Susjed: &plato.Pomak{Letva: "gornji-brod", Cm: 2}},
+		{Vrsta: plato.Zaglavljen, Od: satDB(13), Do: satDB(15), Cm: 1513, Skokom: true},
+	}}
+	izTablice, err := donjiBrodUKvaru(t, k).Prosij(ctx, "donji-brod", satDB(0), satDB(23))
+	if err != nil {
+		t.Fatal(err)
+	}
+	prazna := NovoSito(praznaOcitanjaRacuna(t), nil, k)
+	izPopisa, err := prazna.ProsijOcitanja(ctx, "donji-brod", ocitanjaDonjegBroda())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(satiSita(izPopisa), satiSita(izTablice)) || izPopisa.Izbacenih() != 4 {
+		t.Errorf("izbačeni iz popisa %v, iz tablice %v", satiSita(izPopisa), satiSita(izTablice))
+	}
+	for h := range 25 {
+		if izPopisa.UKvaru(satDB(h)) != izTablice.UKvaru(satDB(h)) || izPopisa.Gledano(satDB(h)) != izTablice.Gledano(satDB(h)) {
+			t.Errorf("sat %d h: u kvaru %v/%v, gledano %v/%v", h, izPopisa.UKvaru(satDB(h)), izTablice.UKvaru(satDB(h)),
+				izPopisa.Gledano(satDB(h)), izTablice.Gledano(satDB(h)))
+		}
+	}
+	k.greska = errors.New("arhiva zauzeta")
+	if _, err := prazna.ProsijOcitanja(ctx, "donji-brod", ocitanjaDonjegBroda()); err == nil {
+		t.Error("greška prepoznavanja nije vraćena")
+	}
+	if _, err := donjiBrodUKvaru(t, k).Prosij(ctx, "donji-brod", satDB(0), satDB(23)); err != nil {
+		t.Errorf("Prosij grešku prepoznavanja vraća: %v", err)
+	}
+}
+
+// Lanac uz prepoznavač kvarova koji pada računa isto kao bez prepoznavača:
+// greška se samo zapiše, a izbačen je samo lažni skok.
+func TestLanacIstiUzPrepoznavacKojiPada(t *testing.T) {
+	ctx := context.Background()
+	pada := &kvaroviZadani{greska: errors.New("arhiva zauzeta"), kvarovi: []plato.Kvar{
+		{Vrsta: plato.Odskocio, Od: satDB(10), Do: satDB(15), Cm: 1512, Susjed: &plato.Pomak{Letva: "gornji-brod", Cm: 2}}}}
+	sPadom, err := donjiBrodUKvaru(t, pada).o.ucitajSirovo(ctx, "donji-brod", satDB(0).UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	bez, err := donjiBrodUKvaru(t, nil).o.ucitajSirovo(ctx, "donji-brod", satDB(0).UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !maps.Equal(sPadom, bez) || len(bez) != 23 {
+		t.Errorf("lanac uz prepoznavač koji pada: %d sati, bez prepoznavača %d", len(sPadom), len(bez))
+	}
+}

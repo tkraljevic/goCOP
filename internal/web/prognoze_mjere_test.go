@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"net/http"
@@ -19,6 +20,7 @@ import (
 	"gocop/internal/arhiva"
 	"gocop/internal/ledger"
 	"gocop/internal/models"
+	"gocop/internal/plato"
 	"gocop/internal/prognoza"
 	"gocop/internal/repository"
 	"gocop/internal/service"
@@ -518,11 +520,16 @@ func TestIzvozIzdanjaBezKvaraKojiSusjedNePotvrdjuje(t *testing.T) {
 	provjeriIzmjereno(t, izmjereno, "vodostaj", "120", "6", "7", "8")
 }
 
-// Kad se sito ili arhiva ne daju pročitati, ne zna se koji su sati u kvaru,
-// pa letva ostaje bez izmjerenog, i uz ispravna očitanja.
+// Kad sito ne zna prosijati zadana očitanja, kad prepoznavač kvarova pada
+// ili kad se arhiva ne da pročitati, ne zna se koji su sati u kvaru, pa
+// letva ostaje bez izmjerenog, i uz ispravna očitanja.
 func TestIzvozIzdanjaBezIzmjerenogKadSeKvarNeZna(t *testing.T) {
 	for ime, pokvari := range map[string]func(r *rijekaSKvarom){
-		"sito s greškom": func(r *rijekaSKvarom) { r.h.SetSito(func() SitoOcitanja { return sitoSGreskom{} }) },
+		"sito bez prosijavanja očitanja": func(r *rijekaSKvarom) { r.h.SetSito(func() SitoOcitanja { return sitoSGreskom{} }) },
+		"prepoznavač kvarova pada": func(r *rijekaSKvarom) {
+			s := prognoza.NovoSito(r.baza, nil, prepoznavacKojiPada{})
+			r.h.SetSito(func() SitoOcitanja { return s })
+		},
 		"zatvorena arhiva": func(r *rijekaSKvarom) {
 			arh := arhivaBrojki(t, nil)
 			arh.Close()
@@ -555,4 +562,12 @@ func TestIzdvojeniUArhiviBezArhive(t *testing.T) {
 	if sati, err := h.izdvojeniUArhivi(context.Background(), "srednja", "vodostaj", od, od.Add(time.Hour)); err != nil || sati != nil {
 		t.Errorf("arhiva nije otvorena: %v (%v)", sati, err)
 	}
+}
+
+// prepoznavacKojiPada je prepoznavač kvarova mjernog uređaja koji se ne da
+// pročitati.
+type prepoznavacKojiPada struct{}
+
+func (prepoznavacKojiPada) Kvarovi(context.Context, string, []plato.Tocka) ([]plato.Kvar, error) {
+	return nil, errors.New("arhiva zauzeta")
 }

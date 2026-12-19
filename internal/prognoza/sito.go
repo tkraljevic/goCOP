@@ -92,6 +92,44 @@ func (s *Sito) Prosij(ctx context.Context, letva string, od, do time.Time) (Pros
 	return p, nil
 }
 
+// ProsijOcitanja je Prosij nad zadanim očitanjima letve, a ne nad živom
+// tablicom: izvoz izdanja treba i očitanja koja su već u arhivi
+// (ReadingRepository.List). Sat očitanja, skokovi i kvarovi idu istim
+// pravilima. Za razliku od Prosij, greška prepoznavanja kvarova se vraća:
+// izvoz tada ne smije uzeti sat u kvaru kao mjerenje.
+func (s *Sito) ProsijOcitanja(ctx context.Context, letva string, rs []models.Reading) (Prosijano, error) {
+	sati := noviPoSatu[sirovoOcitanje]()
+	for _, rd := range rs {
+		x := sirovoOcitanje{rucno: rd.Source == models.ReadingSourceManual}
+		if rd.LevelCm != nil {
+			x.cm = sql.NullInt64{Int64: int64(*rd.LevelCm), Valid: true}
+		}
+		if rd.FlowM3s != nil {
+			x.q = sql.NullFloat64{Float64: *rd.FlowM3s, Valid: true}
+		}
+		if x.cm.Valid || x.q.Valid {
+			sati.dodaj(rd.MeasuredAt.Unix(), x)
+		}
+	}
+	p := Prosijano{gledani: map[int64]bool{}, izbaceni: map[int64]bool{}}
+	automatski := map[int64]bool{}
+	for sat, x := range sati.vrijednosti {
+		p.gledani[sat], automatski[sat] = true, !x.rucno
+	}
+	s.o.bezSkokova(ctx, letva, sati.vrijednosti)
+	kvarovi, err := s.o.kvaroviIIzbaci(ctx, letva, sati.vrijednosti)
+	if err != nil {
+		return Prosijano{}, err
+	}
+	for sat, auto := range automatski {
+		if _, ostao := sati.vrijednosti[sat]; auto && !ostao {
+			p.izbaceni[sat] = true
+		}
+	}
+	p.uKvaru = satiUKvaru(automatski, kvarovi)
+	return p, nil
+}
+
 // PotvrdjeniKvarovi su automatski prepoznati kvarovi mjernog uređaja letve
 // od od do do čije sate prognoza ne uzima, jer ih je potvrdila susjedna
 // letva. Ručnih oznaka tu nema: njih svježa arhiva čita sama. Po ovim

@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"sync"
 	"time"
@@ -26,6 +27,17 @@ import (
 type SitoOcitanja interface {
 	Prosij(ctx context.Context, letva string, od, do time.Time) (prognoza.Prosijano, error)
 }
+
+// SitoIzvoza prosije zadana očitanja letve (prognoza.Sito.ProsijOcitanja).
+// Izvoz izdanja njime gleda i očitanja koja su već u arhivi, a greška
+// prepoznavanja kvarova mu se vraća.
+type SitoIzvoza interface {
+	ProsijOcitanja(ctx context.Context, letva string, rs []models.Reading) (prognoza.Prosijano, error)
+}
+
+// errSitoBezIzvoza: sito ne zna prosijati zadana očitanja, pa se ne zna koji
+// su sati u kvaru.
+var errSitoBezIzvoza = errors.New("sito ne prosijava zadana očitanja")
 
 // OkoSita je koliko prije i poslije traženog razdoblja sito gleda očitanja:
 // pravila skoka i kvara mjere od razine prije i čekaju očitanje poslije
@@ -102,6 +114,48 @@ func (h *PrognozeHandler) prosijanaMjerenja(ctx context.Context, st models.Stati
 	return slices.DeleteFunc(rs, func(rd models.Reading) bool {
 		return rd.Source != models.ReadingSourceManual && ne(p, rd.MeasuredAt)
 	}), nil
+}
+
+// mjerenjaIzvoza su očitanja letve od od do do za mjere točnosti u izvozu:
+// ručno upisana sva, a automatska bez sati koje sito izbacuje i bez sati u
+// bilo kojem kvaru koji je prepoznalo. Sito gleda i OkoSita prije i poslije.
+// Bez sita uzima sva očitanja, kao čvor bez provjere kvara. Kad sito ne zna
+// prosijati zadana očitanja ili se kvar ne da provjeriti, vraća grešku.
+func (h *PrognozeHandler) mjerenjaIzvoza(ctx context.Context, st models.Station, od, do time.Time) ([]models.Reading, error) {
+	rs, err := h.readings.List(ctx, repository.ReadingFilter{StationID: st.ID.String(), From: od.Add(-OkoSita), To: do.Add(OkoSita)})
+	if err != nil {
+		return nil, err
+	}
+	p, err := h.prosijanoZaIzvoz(ctx, st, rs)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(rs, func(rd models.Reading) bool {
+		if rd.MeasuredAt.Before(od) || rd.MeasuredAt.After(do) {
+			return true
+		}
+		return p != nil && rd.Source != models.ReadingSourceManual && (p.Izbaceno(rd.MeasuredAt) || p.UKvaru(rd.MeasuredAt))
+	}), nil
+}
+
+// prosijanoZaIzvoz je odgovor sita izvoza za očitanja rs; nil kad sita nema.
+func (h *PrognozeHandler) prosijanoZaIzvoz(ctx context.Context, st models.Station, rs []models.Reading) (*prognoza.Prosijano, error) {
+	if h.sito == nil || st.Code == "" {
+		return nil, nil
+	}
+	sito := h.sito()
+	if sito == nil {
+		return nil, nil
+	}
+	s, ima := sito.(SitoIzvoza)
+	if !ima {
+		return nil, errSitoBezIzvoza
+	}
+	p, err := s.ProsijOcitanja(ctx, st.Code, rs)
+	if err != nil {
+		return nil, err
+	}
+	return &p, nil
 }
 
 // prosijano vraća odgovor sita za očitanja rs letve, zapamćen ili nov.

@@ -76,7 +76,7 @@ func (h *PrognozeHandler) izvozi(djelatnik bool) []IzvozDatoteka {
 		Naziv: "izdanja.csv",
 		URL:   "/prognoze/izdanja.csv?od=" + od.Format("2006-01-02") + "&do=" + do.Format("2006-01-02"),
 		Opis: "izdane prognoze iz žive baze za zadnjih mjesec dana (parametri od i do u adresi), " +
-			"svaki sat izdanja i svaki ciljni sat, s izmjerenom vrijednošću gdje je već poznata",
+			"svaki sat izdanja i svaki ciljni sat, s izmjerenom vrijednošću gdje je poznata, bez sati u kvaru",
 	}}
 	if djelatnik {
 		out = append(out, IzvozDatoteka{Naziv: "mjere.R", URL: "/prognoze/mjere.R",
@@ -286,19 +286,37 @@ func (h *PrognozeHandler) mjerenoZaIzvoz(ctx context.Context, postaje map[string
 	return out
 }
 
-// mjerenoLetve su vodostaj i protok letve po satu od od do do. Očitanje koje
-// nije na puni sat pripisuje se najbližem; kad je ono sumnjivo ili
-// rekonstruirano, sat ostaje prazan. Kriva vrijednost ne smije ući u
-// mjere točnosti, pa ostaju prazni sati koje izbacuje sito kao za srednjak
-// dana (mjerenjaBezKvara: ručna oznaka kvara, kvar koji je sito prepoznalo)
-// i sati koje je noćna arhiva izdvojila kao kvar (popis kvarova programa,
-// ručni popis kvarova), jer ih živo sito ne vidi. Kad se sito ili arhiva ne
-// daju pročitati, vraća grešku: bolje bez mjerenja nego s kvarom.
+// mjerenoLetve su vodostaj i protok letve po satu od od do do, za mjere
+// točnosti. Kriva vrijednost u njih ne smije ući, pa ostaju prazni sati koje
+// sito ne uzima ili u njima vidi kvar (mjerenjaIzvoza) i sati koje je noćna
+// arhiva izdvojila kao kvar (popis kvarova programa, ručni popis kvarova),
+// jer ih živo sito ne vidi. Kad se sito ili arhiva ne daju pročitati, vraća
+// grešku: bolje bez mjerenja nego s kvarom.
 func (h *PrognozeHandler) mjerenoLetve(ctx context.Context, st models.Station, od, do time.Time) (vod, pro map[int64]float64, err error) {
-	rs, err := h.mjerenjaBezKvara(ctx, st, od, do)
+	rs, err := h.mjerenjaIzvoza(ctx, st, od, do)
 	if err != nil {
 		return nil, nil, err
 	}
+	vod, pro = poSatu(rs)
+	// kvar vodostaja kvari i protok iz njega; kvar samo protoka ne dira vodostaj
+	for velicina, iz := range map[string][]map[int64]float64{"vodostaj": {vod, pro}, "protok": {pro}} {
+		izdvojeni, err := h.izdvojeniUArhivi(ctx, st.Code, velicina, od, do)
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, t := range izdvojeni {
+			for _, m := range iz {
+				delete(m, t.Unix()/3600)
+			}
+		}
+	}
+	return vod, pro, nil
+}
+
+// poSatu su vodostaj i protok očitanja po punom satu. Očitanje koje nije na
+// puni sat pripisuje se najbližem; kad je ono sumnjivo ili rekonstruirano,
+// sat ostaje prazan, a ne uzima se drugo očitanje istog sata.
+func poSatu(rs []models.Reading) (vod, pro map[int64]float64) {
 	vod, pro = map[int64]float64{}, map[int64]float64{}
 	odmak := map[int64]time.Duration{}
 	for _, rd := range rs {
@@ -320,19 +338,7 @@ func (h *PrognozeHandler) mjerenoLetve(ctx context.Context, st models.Station, o
 			pro[sat] = *rd.FlowM3s
 		}
 	}
-	// kvar vodostaja kvari i protok iz njega; kvar samo protoka ne dira vodostaj
-	for velicina, iz := range map[string][]map[int64]float64{"vodostaj": {vod, pro}, "protok": {pro}} {
-		izdvojeni, err := h.izdvojeniUArhivi(ctx, st.Code, velicina, od, do)
-		if err != nil {
-			return nil, nil, err
-		}
-		for _, t := range izdvojeni {
-			for _, m := range iz {
-				delete(m, t.Unix()/3600)
-			}
-		}
-	}
-	return vod, pro, nil
+	return vod, pro
 }
 
 // izdvojeniUArhivi su sati letve u kojima je noćna arhiva izdvojila
