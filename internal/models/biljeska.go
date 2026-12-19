@@ -57,7 +57,7 @@ var VrsteBiljeske = []struct{ Vrsta, Naziv, Opis string }{
 	{BiljeskaIznad, "voda preko letve", "vrijednost je donja granica, ne mjerenje"},
 	{BiljeskaIspod, "letva na suhom", "vrijednost je gornja granica"},
 	{BiljeskaProcjena, "procjena, nije očitano", "vrijednost je procjena mjeritelja"},
-	{BiljeskaNepouzdano, "nepouzdano očitanje", "vrijednost je upitna; uz nju stoji siva značka, a vodostaj se i dalje broji kao očitan"},
+	{BiljeskaNepouzdano, "nepouzdano očitanje", "vrijednost je upitna; vidi se uz sivu značku, ali program s njom ne računa"},
 	{BiljeskaDogadaj, "događaj", "kontekst; ne dira brojku"},
 }
 
