@@ -34,8 +34,8 @@ type KvarLetve struct {
 }
 
 // popisiKvarove napiše popis kvarova programa iznova: ručne oznake iz baze
-// čvora, upisane kvarove koje je potvrdila susjedna letva i nove kvarove
-// letvi koje su sad uložene. Letva kojoj se popis promijenio ide u
+// čvora, upisane kvarove koje je potvrdila susjedna letva, nove kvarove
+// letvi koje su sad uložene i ručna očitanja koja ne ulaze (retciBiljeski). Letva kojoj se popis promijenio ide u
 // iz.Kvarovi i gradi se iste noći; veliku promjenu, pa i paket iste noći,
 // dobije samo kad se promijenilo što je već izdano. Kvar letve koji se ne
 // da provjeriti ne zaustavlja ostale.
@@ -52,18 +52,24 @@ func (u *Ulagac) popisiKvarove(sada time.Time, letve []string, iz *Ishod) error 
 	potvrdjeni, greske := u.retciPotvrdjenih(sada, letve, stari)
 	zivi := append(novi, potvrdjeni...)
 	preneseni, gr := u.preneseni(zivi, stari)
+	biljeske, grBiljeski := u.retciBiljeski(stari)
 	ostali, grOstalih := retciBezRazloga(stari)
-	return errors.Join(grOznaka, greske, gr, grOstalih, u.zamijeniPopis(stari, slices.Concat(zivi, preneseni, ostali), iz))
+	return errors.Join(grOznaka, greske, gr, grBiljeski, grOstalih,
+		u.zamijeniPopis(stari, slices.Concat(zivi, preneseni, biljeske, ostali), iz))
 }
 
-// retciBezRazloga su retci popisa kojima razlog nije ni oznaka ni susjed:
-// redak bez devetog stupca ili s razlogom koji ovaj program ne zna.
+// razloziPrograma su razlozi redaka koje program piše iznova svaki put.
+var razloziPrograma = []string{arhiva.RazlogOznaka, arhiva.RazlogSusjed, arhiva.RazlogBiljeska}
+
+// retciBezRazloga su retci popisa kojima razlog nije ni oznaka, ni susjed,
+// ni bilješka: redak bez devetog stupca ili s razlogom koji ovaj program ne
+// zna.
 // Program ih ne zna napisati iznova, pa ostaju kakvi jesu, da se njihovi
 // sati ne vrate tiho u arhivu, a greška u dnevniku kaže koliko ih je
 // (nalaz pregleda #1117).
 func retciBezRazloga(stari []arhiva.KvarPrograma) ([]arhiva.KvarPrograma, error) {
 	out := slices.DeleteFunc(slices.Clone(stari), func(k arhiva.KvarPrograma) bool {
-		return k.Razlog == arhiva.RazlogOznaka || k.Razlog == arhiva.RazlogSusjed
+		return slices.Contains(razloziPrograma, k.Razlog)
 	})
 	if len(out) == 0 {
 		return nil, nil

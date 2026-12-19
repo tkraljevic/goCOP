@@ -3,8 +3,10 @@ package svjeza
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"gocop/internal/arhiva"
 	"gocop/internal/javnivodostaji"
@@ -56,10 +58,12 @@ func TestRucnaBiljeskeNeUlaze(t *testing.T) {
 	}
 }
 
-// Odluke (19. 12. 2026.), dopuna 1: kad uloženo ručno očitanje u bazi
-// dobije bilješku ili kvalitetu koja ga isključuje, svježa ga makne iz
-// stabla bez obzira na starost; kad se to makne, redak se vrati.
-func TestRucnaIskljucenoSeMiceIVraca(t *testing.T) {
+// Odluke (19. 12. 2026.), dopuna 1, za 0.0.92: kad uloženo ručno očitanje
+// u bazi dobije bilješku ili kvalitetu koja ga isključuje, ostaje u stablu i
+// u popisu upisanih, a popis kvarova programa ga izdvaja, bez obzira na
+// starost; kad se to makne, redak nestane. Preračunato dobije redak i za niz
+// preračuna.
+func TestRucnaIskljucenoSeIzdvajaIVraca(t *testing.T) {
 	for ime, s := range map[string]struct{ stupac, vrijednost string }{
 		"procjena":       {"vrsta_biljeske", models.BiljeskaProcjena},
 		"nepouzdano":     {"vrsta_biljeske", models.BiljeskaNepouzdano},
@@ -73,35 +77,132 @@ func TestRucnaIskljucenoSeMiceIVraca(t *testing.T) {
 			staro := zg(2026, 11, 1, 7)
 			upisi(t, u, "proba", javnivodostaji.Podrijetlo, zg(2026, 11, 4, 10), 210, nil, nil, "")
 			rucno(t, u, "staro", staro, 190, "", "")
-			if _, err := u.Ulozi(zg(2026, 11, 5, 1), true, false); err != nil {
-				t.Fatal(err)
-			}
-			uStablu := func() (float64, bool) {
-				v, ima := vrijednosti(redci(t, koren, "dunav", "proba", IzvorRucnog, "vodostaj"))[staro.UTC()]
-				return v, ima
-			}
-			if v, ima := uStablu(); !ima || v != 190 {
-				t.Fatalf("prva noć: %v (ima %v)", v, ima)
-			}
+			noc(t, u, zg(2026, 11, 5, 1))
 			postavi(t, u, `UPDATE readings SET `+s.stupac+` = ? WHERE id = 'staro'`, s.vrijednost)
-			if _, err := u.Ulozi(zg(2026, 11, 25, 1), true, false); err != nil {
-				t.Fatal(err)
+			noc(t, u, zg(2026, 11, 25, 1))
+			if v, ima := vrijednosti(redci(t, koren, "dunav", "proba", IzvorRucnog, "vodostaj"))[staro.UTC()]; !ima || v != 190 {
+				t.Errorf("isključeno ručno nije ostalo u stablu: %v (ima %v)", v, ima)
 			}
-			if v, ima := uStablu(); ima {
-				t.Errorf("isključeno ručno starije od 12 dana ostalo je u stablu: %v", v)
+			if n := upisanih(t, u, "proba"); n != 1 {
+				t.Errorf("popis upisanih drži %d ručnih", n)
 			}
-			if n := upisanih(t, u, "proba"); n != 0 {
-				t.Errorf("popis upisanih drži još %d ručnih", n)
+			zelim := []string{IzvorRucnog}
+			if s.vrijednost == models.QualityReconstructed {
+				zelim = append(zelim, izvorPreracuna)
+			}
+			if g := izdvojeni(t, koren, staro); !slices.Equal(g, zelim) {
+				t.Errorf("izdvojeno pod %v; želim %v", g, zelim)
 			}
 			postavi(t, u, `UPDATE readings SET `+s.stupac+` = '' WHERE id = 'staro'`)
-			if _, err := u.Ulozi(zg(2026, 11, 26, 1), true, false); err != nil {
-				t.Fatal(err)
-			}
-			if v, ima := uStablu(); !ima || v != 190 {
-				t.Errorf("ručno se nije vratilo: %v (ima %v)", v, ima)
+			noc(t, u, zg(2026, 11, 26, 1))
+			if g := izdvojeni(t, koren, staro); len(g) != 0 {
+				t.Errorf("redak je ostao: %v", g)
 			}
 		})
 	}
+}
+
+// Isključeno ručno koje se poslije obriše svježa miče iz stabla i kad je
+// starije od 12 dana, jer pospremanje takvo očitanje ne briše. Obrisano
+// staro koje nije bilo izdvojeno samo se zaboravlja, kao i prije.
+func TestRucnaIzdvojenoObrisanoSeMice(t *testing.T) {
+	u, koren := cvor(t)
+	staro, drugo := zg(2026, 11, 1, 7), zg(2026, 11, 2, 7)
+	upisi(t, u, "proba", javnivodostaji.Podrijetlo, zg(2026, 11, 4, 10), 210, nil, nil, "")
+	rucno(t, u, "staro", staro, 190, "", "")
+	rucno(t, u, "drugo", drugo, 191, "", "")
+	noc(t, u, zg(2026, 11, 5, 1))
+	postavi(t, u, `UPDATE readings SET vrsta_biljeske = ? WHERE id = 'staro'`, models.BiljeskaProcjena)
+	noc(t, u, zg(2026, 11, 25, 1))
+	postavi(t, u, `DELETE FROM readings WHERE id IN ('staro', 'drugo')`)
+	noc(t, u, zg(2026, 11, 26, 1))
+	u2 := vrijednosti(redci(t, koren, "dunav", "proba", IzvorRucnog, "vodostaj"))
+	if v, ima := u2[staro.UTC()]; ima {
+		t.Errorf("obrisano izdvojeno ostalo je u stablu: %v", v)
+	}
+	if v, ima := u2[drugo.UTC()]; !ima || v != 191 {
+		t.Errorf("obrisano staro koje nije bilo izdvojeno: %v (ima %v)", v, ima)
+	}
+	if g := izdvojeni(t, koren, staro); len(g) != 0 {
+		t.Errorf("redak obrisanog je ostao: %v", g)
+	}
+}
+
+// Ručno koje od početka ne ulazi svježa ne upisuje, a redak ga ipak
+// izdvaja; kad bilješka nestane, svježa ga upiše normalno.
+func TestRucnaNepouzdanoNeUpisanoPaUpisano(t *testing.T) {
+	u, koren := cvor(t)
+	kad := zg(2026, 11, 24, 7)
+	upisi(t, u, "proba", javnivodostaji.Podrijetlo, zg(2026, 11, 24, 10), 210, nil, nil, "")
+	rucno(t, u, "r1", kad, 205, "", "")
+	postavi(t, u, `UPDATE readings SET vrsta_biljeske = ? WHERE id = 'r1'`, models.BiljeskaProcjena)
+	noc(t, u, zg(2026, 11, 25, 1))
+	if v, ima := vrijednosti(redci(t, koren, "dunav", "proba", IzvorRucnog, "vodostaj"))[kad.UTC()]; ima {
+		t.Errorf("procjena je upisana: %v", v)
+	}
+	if g := izdvojeni(t, koren, kad); !slices.Equal(g, []string{IzvorRucnog}) {
+		t.Errorf("izdvojeno pod %v", g)
+	}
+	postavi(t, u, `UPDATE readings SET vrsta_biljeske = '' WHERE id = 'r1'`)
+	noc(t, u, zg(2026, 11, 26, 1))
+	if v, ima := vrijednosti(redci(t, koren, "dunav", "proba", IzvorRucnog, "vodostaj"))[kad.UTC()]; !ima || v != 205 {
+		t.Errorf("ručno bez bilješke nije upisano: %v (ima %v)", v, ima)
+	}
+	if g := izdvojeni(t, koren, kad); len(g) != 0 {
+		t.Errorf("redak je ostao: %v", g)
+	}
+}
+
+// Bilješka arhive koja kaže da vrijednost nije pouzdana daje redak ručnom
+// nizu kad joj je korak vrsta ručnog niza u stablu; pouzdana bilješka i
+// bilješka drugog koraka ne daju ništa.
+func TestRetciIzBiljeskiArhive(t *testing.T) {
+	u, koren := cvor(t)
+	satna, dnevna, vrh := zg(2026, 11, 24, 7), zg(2026, 11, 24, 8), zg(2026, 11, 24, 9)
+	upisi(t, u, "proba", javnivodostaji.Podrijetlo, zg(2026, 11, 24, 10), 210, nil, nil, "")
+	rucno(t, u, "r1", satna, 205, "", "")
+	for _, b := range []struct {
+		kad          time.Time
+		korak, vrsta string
+	}{{satna, "satni", models.BiljeskaProcjena}, {dnevna, "dnevni", models.BiljeskaIznad}, {vrh, "satni", models.BiljeskaVrh}} {
+		postavi(t, u, `INSERT INTO arhiva_biljeske (id, letva, velicina, korak, vrijeme, vrsta, created_at, updated_at)
+			VALUES (?, 'proba', 'vodostaj', ?, ?, ?, datetime('now'), datetime('now'))`, b.korak+b.vrsta, b.korak, b.kad.UTC(), b.vrsta)
+	}
+	noc(t, u, zg(2026, 11, 25, 1))
+	if g := izdvojeni(t, koren, satna); !slices.Equal(g, []string{IzvorRucnog}) {
+		t.Errorf("bilješka satnog koraka: %v", g)
+	}
+	for _, kad := range []time.Time{dnevna, vrh} {
+		if g := izdvojeni(t, koren, kad); len(g) != 0 {
+			t.Errorf("%v: redak %v", kad, g)
+		}
+	}
+}
+
+// noc pokrene svježu arhivu u trenutku sada.
+func noc(t *testing.T, u *Ulagac, sada time.Time) {
+	t.Helper()
+	if _, err := u.Ulozi(sada, true, false); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// izdvojeni su izvori pod kojima popis kvarova programa izdvaja ručno
+// očitanje letve proba iz trenutka kad, poredani.
+func izdvojeni(t *testing.T, koren string, kad time.Time) []string {
+	t.Helper()
+	kvarovi, err := arhiva.CitajKvarovePrograma(koren)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, k := range kvarovi {
+		if k.Letva == "proba" && k.Razlog == arhiva.RazlogBiljeska && k.Od.Equal(kad) && k.Do != nil && k.Do.Equal(kad) {
+			out = append(out, k.Izvor)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 // Odluke (19. 12. 2026.), dopuna 2: popis upisanih stoji u korijenu stabla,

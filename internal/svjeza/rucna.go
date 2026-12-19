@@ -38,9 +38,12 @@ func (p rucnaPromjene) mijenjaStablo() bool { return len(p.upisi)+len(p.makni) >
 // uloziRucna upiše u stablo ručna očitanja vodostaja letve, onakva kakva
 // su očitana: svako novo ili ispravljeno očitanje iz baze, bez obzira na
 // starost. Iz stabla miče samo retke koje je svježa sama upisala (popis
-// upisanih, rucna_popis.go): one kojih u bazi više nema samo zadnjih
-// prepisRucnih dana, a one koje su u bazi, a više ne ulaze (rucnaUBazi),
-// bez obzira na starost. Retke iz pospremanja i uvoza ne dira. Niz koji u
+// upisanih, rucna_popis.go), i to samo obrisana očitanja: ona kojih u bazi
+// više nema zadnjih prepisRucnih dana, a starija samo kad ih je zadnji
+// popis kvarova programa vodio kao očitanja koja ne ulaze (izdvojenaRucna),
+// jer takva pospremanje ne briše. Očitanje koje je u bazi, a više ne ulazi
+// (rucnaUBazi), ostaje u stablu, a izdvaja ga popis kvarova programa
+// (retciBiljeski). Retke iz pospremanja i uvoza ne dira. Niz koji u
 // stablu nema datoteku, a arhiva ga drži, ne dira se. Javlja je li
 // promijenila stablo i je li iz njega maknula koje ručno očitanje: tada
 // letva dobije veliku promjenu, da i drugi čvorovi maknu ono što je možda
@@ -55,7 +58,8 @@ func (u *Ulagac) uloziRucna(sliv, letva string, kraj time.Time, iz *Ishod, ostac
 		javiPopisRucnih(ostaci, err)
 		return false, false, nil
 	}
-	p := promjeneRucnih(rucna, popis[letva], kraj.AddDate(0, 0, -prepisRucnih), kraj)
+	stari, _ := arhiva.CitajKvarovePrograma(u.Koren) // nečitljiv popis kvarova javi popisiKvarove; bez njega miče se samo po starosti
+	p := promjeneRucnih(rucna, popis[letva], izdvojenaRucna(stari, letva), kraj.AddDate(0, 0, -prepisRucnih), kraj)
 	if !p.mijenjaStablo() {
 		return false, false, u.zapamtiRucna(letva, p)
 	}
@@ -70,15 +74,15 @@ func (u *Ulagac) uloziRucna(sliv, letva string, kraj time.Time, iz *Ishod, ostac
 }
 
 // promjeneRucnih uspoređuje ručna očitanja iz baze s onima koje je svježa
-// upisala. Upisano koje je u bazi, a više ne ulazi, miče se iz stabla uvijek.
-// Upisano kojeg u bazi više nema miče se samo od trenutka prepis do kraja;
-// starije se samo zaboravlja.
-func promjeneRucnih(rucna rucnaUBazi, upisana map[int64]float64, prepis, kraj time.Time) rucnaPromjene {
+// upisala. Upisano koje je u bazi ostaje, i kad više ne ulazi. Upisano kojeg
+// u bazi više nema miče se od trenutka prepis do kraja, a starije samo kad
+// je bilo izdvojeno (trenutak na minutu); ostalo se samo zaboravlja.
+func promjeneRucnih(rucna rucnaUBazi, upisana map[int64]float64, izdvojena map[int64]bool, prepis, kraj time.Time) rucnaPromjene {
 	p := rucnaPromjene{upisi: noviRucni(rucna.vrijede, upisana)}
 	for t := range upisana {
-		switch _, ima := rucna.vrijede[t]; {
-		case ima || t >= kraj.Unix():
-		case rucna.iskljucena[t] || t >= prepis.Unix():
+		switch {
+		case rucna.uBazi(t) || t >= kraj.Unix():
+		case izdvojena[t-t%60] || t >= prepis.Unix():
 			p.makni = append(p.makni, t)
 		default:
 			p.zaboravi = append(p.zaboravi, t)
@@ -175,6 +179,12 @@ func (u *Ulagac) upisiRucna(sliv, letva, vrsta string, p rucnaPromjene, ostaci *
 type rucnaUBazi struct {
 	vrijede    map[int64]float64
 	iskljucena map[int64]bool
+}
+
+// uBazi javlja je li ručno očitanje iz trenutka t u bazi, ulazilo ili ne.
+func (r rucnaUBazi) uBazi(t int64) bool {
+	_, ima := r.vrijede[t]
+	return ima || r.iskljucena[t]
 }
 
 // dodaj upiše očitanje iz trenutka t; ono zamjenjuje ranije upisano.
