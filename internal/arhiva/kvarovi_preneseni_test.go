@@ -1,6 +1,7 @@
 package arhiva
 
 import (
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -128,6 +129,9 @@ func pisiNiz(t *testing.T, koren, izvor string, vrijednosti ...float64) {
 	var b strings.Builder
 	b.WriteString("vrijeme;vrijednost\n")
 	for h, v := range vrijednosti {
+		if math.IsNaN(v) {
+			continue // sat bez zapisa
+		}
 		b.WriteString(satProbe(h).Format("2006-01-02 15:04:05") + ";" +
 			strconv.FormatFloat(v, 'f', -1, 64) + "\n")
 	}
@@ -158,6 +162,43 @@ func TestPreneseniPomakIZaglavljen(t *testing.T) {
 	if drugi.Izvor != "letva-dhmz" || !drugi.Od.Equal(satProbe(3)) || drugi.Do != nil ||
 		BrojUPopisu(drugi.Najmanje) != "149" || BrojUPopisu(drugi.Najvise) != "151" {
 		t.Errorf("zaglavljeni odsječak %+v", drugi)
+	}
+}
+
+// Nalaz pregleda #1117: sat bez vrijednosti živog izvora ne prekida
+// usporedbu. Drugi izvor u rupi uspoređuje se s najbližim krivim
+// vrijednostima prije i poslije, najviše tri sata daleko, pa zaglavljena
+// vrijednost ostaje jedan redak. Rupa dulja od toga prekida redak, a
+// vrijednost izvan krivih vrijednosti oko rupe nije ista.
+func TestPreneseniPrekoRupeZivog(t *testing.T) {
+	n := math.NaN()
+	oznaka := KvarPrograma{Letva: "proba", Izvor: "hv-uzivo", Velicina: "vodostaj", Od: satProbe(0), Razlog: RazlogOznaka}
+	for _, c := range []struct {
+		ime         string
+		ziv, drugi  []float64
+		odsjecaka   int
+		od, drugiOd int
+	}{
+		{"rupa od dva sata", []float64{150, 150, n, n, 150}, []float64{150, 150, 150, 150, 150}, 1, 0, 0},
+		{"predugačka rupa", []float64{150, n, n, n, n, n, n, n, 150}, []float64{150, 150, 150, 150, 150, 150, 150, 150, 150}, 2, 0, 5},
+		{"između prije i poslije", []float64{140, n, 160}, []float64{140, 150, 160}, 1, 0, 0},
+		{"izvan prije i poslije", []float64{140, n, 160}, []float64{140, 170, 160}, 2, 0, 2},
+		{"samo prije", []float64{150, 150, n}, []float64{150, 150, 150}, 1, 0, 0},
+		{"rupa na početku", []float64{n, 150, 150}, []float64{150, 150, 150}, 1, 0, 0},
+	} {
+		t.Run(c.ime, func(t *testing.T) {
+			koren := t.TempDir()
+			pisiNiz(t, koren, "hv-uzivo", c.ziv...)
+			pisiNiz(t, koren, "letva-hv", c.drugi...)
+			preneseni, err := PreneseniRetci(koren, "proba", []KvarPrograma{oznaka}, Prijenos{Ziv: samoZivi})
+			if err != nil || len(preneseni) != c.odsjecaka {
+				t.Fatalf("preneseni: %+v %v", preneseni, err)
+			}
+			if !preneseni[0].Od.Equal(satProbe(c.od)) || !preneseni[len(preneseni)-1].Od.Equal(satProbe(c.drugiOd)) ||
+				preneseni[len(preneseni)-1].Do != nil {
+				t.Errorf("retci: %+v", preneseni)
+			}
+		})
 	}
 }
 

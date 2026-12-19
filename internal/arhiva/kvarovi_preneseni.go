@@ -51,10 +51,15 @@ func (p Prijenos) jedinice(n *niz) func(float64) float64 {
 // izvora ista kao kriva vrijednost živog izvora u istom satu.
 const blizu = 1
 
+// rupaZivog je najviše sati od sata bez vrijednosti živog izvora do njegove
+// najbliže krive vrijednosti prije ili poslije, s kojom se drugi izvor u
+// tom satu uspoređuje.
+const rupaZivog = 3
+
 // PreneseniRetci su retci kvara živih izvora letve preneseni na ostale
 // dojave iste letve (Odluke (19. 12. 2026.)). S drugog izvora odlazi samo
 // ista kriva vrijednost, sat po sat: zapis koji je u svom satu blizu
-// vrijednosti živog izvora u istom satu. Svaki neprekinut niz takvih
+// vrijednosti živog izvora u istom satu (istaKriva). Svaki neprekinut niz takvih
 // zapisa postane jedan redak, s rasponom njegovih vrijednosti, pa ispravan
 // drugi uređaj ostaje. Kad redak živog izvora nema kraja, a i zadnji zapis
 // drugog izvora je isti, ni zadnji preneseni redak nema kraja. Svaki se niz
@@ -140,17 +145,15 @@ type odsjecak struct {
 	bezKraja          bool
 }
 
-// odsjecci dijele zapise drugog izvora na neprekinute nizove zapisa koji su
-// u svom satu blizu krive vrijednosti živog izvora (u jedinicama živog
-// izvora). Zapis koji nije isti, ili mu u tom satu nema vrijednosti živog
-// izvora, prekida niz. Uz otvoren redak živog izvora zadnji odsječak nema
-// kraja kad seže do zadnjeg zapisa.
+// odsjecci dijele zapise drugog izvora na neprekinute nizove zapisa s
+// istom krivom vrijednošću kao živi izvor (istaKriva, u jedinicama živog
+// izvora). Zapis koji nije isti prekida niz. Uz otvoren redak živog izvora
+// zadnji odsječak nema kraja kad seže do zadnjeg zapisa.
 func odsjecci(drugi []zapis, krivo map[int64]float64, jedinice func(float64) float64, otvoren bool) []odsjecak {
 	var out []odsjecak
 	isti := false
 	for _, z := range drugi {
-		v, ima := krivo[satZapisa(z.t)]
-		if !ima || math.Abs(jedinice(z.v)-v) > blizu {
+		if !istaKriva(krivo, satZapisa(z.t), jedinice(z.v)) {
 			isti = false
 			continue
 		}
@@ -165,6 +168,39 @@ func odsjecci(drugi []zapis, krivo map[int64]float64, jedinice func(float64) flo
 		out[len(out)-1].bezKraja = true
 	}
 	return out
+}
+
+// istaKriva javlja je li vrijednost v u satu s ista kao kriva vrijednost
+// živog izvora: blizu njegove vrijednosti u tom satu. Sat bez vrijednosti
+// živog izvora ne prekida usporedbu: v je ista kad je između najbliže
+// krive vrijednosti prije i poslije, ili blizu jedine od njih, najviše
+// rupaZivog sati daleko. Bez ijedne nije ista.
+func istaKriva(krivo map[int64]float64, s int64, v float64) bool {
+	if k, ima := krivo[s]; ima {
+		return math.Abs(v-k) <= blizu
+	}
+	prije, imaPrije := najblizaKriva(krivo, s, -1)
+	poslije, imaPoslije := najblizaKriva(krivo, s, 1)
+	if !imaPrije && !imaPoslije {
+		return false
+	}
+	if !imaPrije {
+		prije = poslije
+	} else if !imaPoslije {
+		poslije = prije
+	}
+	return v >= min(prije, poslije)-blizu && v <= max(prije, poslije)+blizu
+}
+
+// najblizaKriva je najbliža kriva vrijednost živog izvora od sata s u
+// smjeru (−1 prije, 1 poslije), najviše rupaZivog sati daleko.
+func najblizaKriva(krivo map[int64]float64, s, smjer int64) (float64, bool) {
+	for d := int64(1); d <= rupaZivog; d++ {
+		if k, ima := krivo[s+smjer*d]; ima {
+			return k, true
+		}
+	}
+	return 0, false
 }
 
 func (o *odsjecak) dodaj(z zapis) {
