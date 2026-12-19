@@ -47,6 +47,9 @@ type Procjenitelj struct {
 	// prognoze), po šifri letve.
 	dodatni map[string][]string
 	sada    func() time.Time
+	// stara daje očitanja koja baza čvora više nema (PostaviStaraOcitanja);
+	// nil kad ih nitko ne daje.
+	stara StaraOcitanja
 
 	// uciMu: iz arhive uči samo jedan u isto vrijeme (priprema pri
 	// pokretanju, stranica, prognoza), a tko čeka, nauči se iz pamćenja.
@@ -484,9 +487,19 @@ func zadaniSusjedi(sifre []string) []Susjed {
 	return out
 }
 
+// StaraOcitanja su očitanja letve (po ID-u iz registra) od od do do koja
+// baza čvora više nema jer ih drži arhiva vodostaja.
+type StaraOcitanja func(ctx context.Context, stanicaID string, od, do time.Time) ([]models.Reading, error)
+
+// PostaviStaraOcitanja daje procjenitelju očitanja obrisana iz baze čvora.
+// Bez njih izvoz izdanja starijeg od roka brisanja ne bi vidio susjeda, pa
+// ni kvar koji potvrđuje samo susjed. Postavlja se prije prve upotrebe.
+func (p *Procjenitelj) PostaviStaraOcitanja(f StaraOcitanja) { p.stara = f }
+
 // Ocitanja su automatska očitanja vodostaja letve od od do do (ručno
 // upisana ne: čovjek ne zaglavi), svedena na pune sate i bez lažnih
-// skokova.
+// skokova. Sati koje baza čvora više nema dopune se iz arhive
+// (dopuniStarima).
 func (p *Procjenitelj) Ocitanja(ctx context.Context, sifra string, od, do time.Time) ([]Tocka, error) {
 	rows, err := p.ocitanja.QueryContext(ctx, `SELECT o.measured_at, o.level_cm
 		FROM readings o JOIN stations s ON s.id = o.station_id
@@ -511,7 +524,56 @@ func (p *Procjenitelj) Ocitanja(ctx context.Context, sifra string, od, do time.T
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("očitanja %s: %w", sifra, err)
 	}
+	sirovo, err = p.dopuniStarima(ctx, sifra, od, do, sirovo)
+	if err != nil {
+		return nil, fmt.Errorf("očitanja %s iz arhive: %w", sifra, err)
+	}
 	return BezSkokova(PoSatu(sirovo), p.pragovi.Za(sifra)), nil
+}
+
+// dopuniStarima dodaje točkama automatska očitanja iz arhive (StaraOcitanja)
+// za sate u kojima baza čvora nema nijednog, redom vremena.
+func (p *Procjenitelj) dopuniStarima(ctx context.Context, sifra string, od, do time.Time, sirovo []Tocka) ([]Tocka, error) {
+	if p.stara == nil {
+		return sirovo, nil
+	}
+	st, err := p.stanica(ctx, sifra)
+	if err != nil || st.ID == "" {
+		return sirovo, err
+	}
+	stara, err := p.stara(ctx, st.ID, od, do)
+	if err != nil {
+		return nil, err
+	}
+	return dodajStara(sirovo, stara, od, do), nil
+}
+
+// dodajStara dodaje točkama očitanja iz arhive u satima koje točke nemaju,
+// unutar [od, do], i vraća ih poredane po vremenu.
+func dodajStara(sirovo []Tocka, stara []models.Reading, od, do time.Time) []Tocka {
+	ima := make(map[int64]bool, len(sirovo))
+	for _, t := range sirovo {
+		ima[t.Kad.Unix()/3600] = true
+	}
+	dodano := false
+	for _, rd := range stara {
+		if !staroZaDopunu(rd, od, do) || ima[rd.MeasuredAt.Unix()/3600] {
+			continue
+		}
+		sirovo = append(sirovo, Tocka{Kad: rd.MeasuredAt.UTC(), Cm: float64(*rd.LevelCm)})
+		dodano = true
+	}
+	if dodano {
+		slices.SortStableFunc(sirovo, func(a, b Tocka) int { return a.Kad.Compare(b.Kad) })
+	}
+	return sirovo
+}
+
+// staroZaDopunu javlja smije li očitanje iz arhive u dopunu: ima vodostaj u
+// rasponu, nije ručno i unutar je [od, do].
+func staroZaDopunu(rd models.Reading, od, do time.Time) bool {
+	return rd.LevelCm != nil && rd.Source != models.ReadingSourceManual && !rd.MeasuredAt.Before(od) &&
+		!rd.MeasuredAt.After(do) && models.VodostajURasponu(float64(*rd.LevelCm), false)
 }
 
 // Kvarovi su kvarovi mjerila u automatskim očitanjima letve (satnima, po

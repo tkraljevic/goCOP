@@ -93,7 +93,7 @@ func provjeraValovaIz(dir string) *ProvjeraValova {
 		return nil
 	}
 	p.Datoteka = filepath.Base(put)
-	p.Zapisano = info.ModTime().In(models.Zagreb).Format("2.1.2006.")
+	p.Zapisano = info.ModTime().In(models.Zagreb).Format("2. 1. 2006.")
 	provjeraValova.put, provjeraValova.kad, provjeraValova.ishod = put, info.ModTime(), p
 	return p
 }

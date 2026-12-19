@@ -239,3 +239,71 @@ func TestZadrzaniRetciPoOznaci(t *testing.T) {
 		t.Errorf("nečitljivo stablo: %+v %v", k, err)
 	}
 }
+
+// Nalaz pregleda #1117: arhiva se na računalu otvara tek pri prvom čitanju,
+// pa se greška vidi tek u zadržanim retcima. Uređaj sutradan stoji na
+// drugoj vrijednosti, izvan raspona starog retka. Kad se arhiva ne da
+// pročitati, popis ipak dobije redak za nove sate, a stari redak ostane i
+// ne stoji dvaput, kao uz izgrađenu arhivu. Brojevi su izmišljeni.
+func TestPreneseniKadSeArhivaNeDaProcitati(t *testing.T) {
+	for ime, arhivaZa := range map[string]func(t *testing.T, u *Ulagac, koren string){
+		"nema datoteke": func(t *testing.T, u *Ulagac, _ string) {
+			nema, err := sql.Open("sqlite", db.SamoZaCitanje(filepath.Join(t.TempDir(), "nema.db")))
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = nema.Close() }) // samo za čitanje, ništa se ne gubi
+			u.Arhiva = nema
+		},
+		"bez tablica": func(t *testing.T, u *Ulagac, _ string) { u.Arhiva = praznaBaza(t) },
+		"izgrađena":   sagradi,
+	} {
+		t.Run(ime, func(t *testing.T) {
+			u, koren := zaglavljenaLetva(t)
+			if _, err := u.Ulozi(zg(2026, 11, 21, 5), true, false); err != nil {
+				t.Fatal(err)
+			}
+			izdana(t, u)
+			stari := preneseniUPopisu(t, koren)
+			if len(stari) != 1 || !stari[0].Pogada("letva-hv", zg(2026, 11, 20, 12), 350) {
+				t.Fatalf("prvi preneseni redak: %+v", stari)
+			}
+			arhivaZa(t, u, koren)
+			drugiDan := zg(2026, 11, 21, 0)
+			for _, k := range sati(drugiDan, 24) {
+				upisi(t, u, "proba", javnivodostaji.Podrijetlo, k, 360, nil, nil, "")
+			}
+			pisiNiz(t, koren, "letva-hv", sati(zg(2026, 11, 20, 0), 48), func(k time.Time) int {
+				switch {
+				case !k.Before(drugiDan):
+					return 360
+				case k.Before(zg(2026, 11, 20, 6)):
+					return 340 + k.Hour()
+				}
+				return 350
+			})
+			_, err := u.Ulozi(zg(2026, 11, 22, 1), true, false)
+			if (ime == "izgrađena") != (err == nil) {
+				t.Errorf("greška ulaganja: %v", err)
+			}
+			p := preneseniUPopisu(t, koren)
+			pogada := func(kad time.Time, v float64) bool {
+				return slices.ContainsFunc(p, func(k arhiva.KvarPrograma) bool { return k.Pogada("letva-hv", kad, v) })
+			}
+			if !pogada(zg(2026, 11, 21, 12), 360) || !pogada(zg(2026, 11, 20, 12), 350) {
+				t.Errorf("preneseni retci drugog dana: %+v", p)
+			}
+			if ime != "izgrađena" && !slices.ContainsFunc(p, stari[0].IstiUPopisu) {
+				t.Errorf("stari redak nije ostao uz arhivu koja se ne da pročitati: %+v", p)
+			}
+			for i, k := range p {
+				if slices.ContainsFunc(p[i+1:], k.IstiUPopisu) {
+					t.Errorf("redak dvaput u popisu: %+v", k)
+				}
+			}
+			if s := sStarima(stari, []arhiva.KvarPrograma{stari[0], stari[0]}); len(s) != 1 {
+				t.Errorf("stari redak koji novi izračun ponavlja: %+v", s)
+			}
+		})
+	}
+}

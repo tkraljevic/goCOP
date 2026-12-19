@@ -1255,7 +1255,7 @@ func (o *Osvjezivac) citajSate(ctx context.Context, letva string, od, do time.Ti
 	}
 	defer r.Close()
 
-	sati := satiOcitanja{noviPoSatu[sirovoOcitanje](), noviPoSatu[sirovoOcitanje]()}
+	sati := ocitanjaPoSatu{noviPoSatu[sirovoOcitanje](), noviPoSatu[sirovoOcitanje]()}
 	for r.Next() {
 		t, s, bezVodostaja, err := procitajOcitanje(r)
 		if err != nil {
@@ -1266,13 +1266,13 @@ func (o *Osvjezivac) citajSate(ctx context.Context, letva string, od, do time.Ti
 	return sati.vrijednosti(), r.Err()
 }
 
-// satiOcitanja su očitanja po satima i, odvojeno, ručna od kojih je ostao
+// ocitanjaPoSatu su očitanja po satima i, odvojeno, ručna od kojih je ostao
 // samo izmjereni protok.
-type satiOcitanja struct{ sati, samoProtok poSatu[sirovoOcitanje] }
+type ocitanjaPoSatu struct{ sati, samoProtok poSatu[sirovoOcitanje] }
 
 // dodaj svede očitanje na puni sat isto kao namještanje iz arhive (poSatu);
 // očitanje bez ijedne vrijednosti preskoči.
-func (p satiOcitanja) dodaj(t time.Time, s sirovoOcitanje, bezVodostaja bool) {
+func (p ocitanjaPoSatu) dodaj(t time.Time, s sirovoOcitanje, bezVodostaja bool) {
 	switch {
 	case !s.cm.Valid && !s.q.Valid:
 	case bezVodostaja:
@@ -1284,7 +1284,7 @@ func (p satiOcitanja) dodaj(t time.Time, s sirovoOcitanje, bezVodostaja bool) {
 
 // vrijednosti su očitanja po satima; ručni protok bez vodostaja samo u
 // satu bez ijednog drugog očitanja.
-func (p satiOcitanja) vrijednosti() map[int64]sirovoOcitanje {
+func (p ocitanjaPoSatu) vrijednosti() map[int64]sirovoOcitanje {
 	for sat, s := range p.samoProtok.vrijednosti {
 		if _, ima := p.sati.vrijednosti[sat]; !ima {
 			p.sati.vrijednosti[sat] = s

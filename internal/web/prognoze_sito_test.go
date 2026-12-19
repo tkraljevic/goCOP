@@ -57,6 +57,7 @@ func novaRijekaSKvarom(t *testing.T) *rijekaSKvarom {
 	r.sito = prognoza.NovoSito(baza, nil, plato.Novi(baza, nil, nil, nil))
 	r.h = &PrognozeHandler{readings: service.NewReadingService(r.ocitanja, stanice, nil, nil, nil)}
 	r.h.SetSito(func() SitoOcitanja { return r.sito })
+	r.h.SetSitoIzvoza(func() SitoIzvoza { return r.sito })
 	return r
 }
 
@@ -294,6 +295,10 @@ func TestMjerenjaBezSitaISGreskom(t *testing.T) {
 	if s.trenutnoSito() == nil {
 		t.Error("poslužitelj nije zapamtio sito")
 	}
+	s.SetSitoIzvoza(r.sito)
+	if s.sitoIzvoza != r.sito {
+		t.Error("poslužitelj nije zapamtio sito izvoza")
+	}
 }
 
 // Uzdužni profil: Srednjoj je mjerni uređaj od ponoći do 8 h javljao 1400 cm.
@@ -442,5 +447,27 @@ func TestRucnaProcjenaNijeMjerenje(t *testing.T) {
 				t.Errorf("sito %v: u mjerenjima je %+v", sito, rd)
 			}
 		}
+	}
+}
+
+// Poslužitelj sito izvoza predaje ruti izvoza izdanja: bez toga bi izvoz
+// ostao bez sita koje čeka učenje letve, a svi drugi testovi bi prolazili.
+func TestRutaIzvozaDobivaSitoIzvoza(t *testing.T) {
+	_, baza := cvorIBazaZaWeb(t, "ured-test")
+	rec := ledger.New(baza, "ured-test")
+	korisnici := repository.NewUserRepository(baza, rec)
+	auth := service.NewAuthService(korisnici, repository.NewSessionRepository(baza))
+	s, err := NewServer("", auth, service.NewUserService(korisnici, auth, service.NewSSEBroker()), nil, nil, nil, nil, nil, nil, nil,
+		nil, nil, nil, nil, SupportContact{}, nil, nil, nil, rec, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := novaRijekaSKvarom(t)
+	if s.prognozeH.sitoIzvoza() != nil {
+		t.Fatal("ruta izvoza ima sito prije nego što ga je poslužitelj dobio")
+	}
+	s.SetSitoIzvoza(r.sito)
+	if s.prognozeH.sitoIzvoza() != r.sito {
+		t.Error("ruta izvoza nije dobila sito izvoza")
 	}
 }
