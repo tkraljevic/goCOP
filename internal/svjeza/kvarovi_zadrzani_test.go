@@ -107,8 +107,12 @@ func TestPreneseniUzPromjenuUmjerenja(t *testing.T) {
 				!p[0].Od.Equal(zg(2026, 11, 20, 6)) || p[0].Do == nil || !p[0].Do.Equal(zg(2026, 11, 21, 2)) {
 				t.Errorf("preneseni retci nakon promjene umjerenja: %+v", p)
 			}
+			// novo izdanje ne mijenja zadržane retke
+			if err := Izdano(u.Baza, []string{"proba"}, 2, zg(2026, 11, 21, 6)); err != nil {
+				t.Fatal(err)
+			}
 			if iz, err := u.Ulozi(zg(2026, 11, 21, 7), true, false); err != nil || len(iz.Kvarovi) != 0 {
-				t.Errorf("iduća noć: %v %v", iz.Kvarovi, err)
+				t.Errorf("iduća noć nakon novog izdanja: %v %v", iz.Kvarovi, err)
 			}
 			// dva ista stara retka daju jedan zadržani
 			zivi := slices.DeleteFunc(popisPrograma(t, koren), func(k arhiva.KvarPrograma) bool { return k.Najmanje != nil })

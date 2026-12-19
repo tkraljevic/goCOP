@@ -37,7 +37,8 @@ type KvarLetve struct {
 // čvora, upisane kvarove koje je potvrdila susjedna letva i nove kvarove
 // letvi koje su sad uložene. Letva kojoj se popis promijenio ide u
 // iz.Kvarovi i gradi se iste noći; veliku promjenu, pa i paket iste noći,
-// dobije samo kad se promijenilo što je već izdano. Kvar letve koji se ne
+// dobije samo kad se promijenilo što je već izdano, osim letve koja još
+// nije izdana: ona je dobije uz svaku promjenu. Kvar letve koji se ne
 // da provjeriti ne zaustavlja ostale.
 func (u *Ulagac) popisiKvarove(sada time.Time, letve []string, iz *Ishod) error {
 	stari, err := arhiva.CitajKvarovePrograma(u.Koren)

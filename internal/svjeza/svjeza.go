@@ -161,7 +161,8 @@ type Ishod struct {
 	Preskocene []Preskok
 	// Kvarovi su letve kojima se promijenio popis kvarova programa: grade
 	// se iste noći i kad im ništa nije uloženo, a veliku promjenu dobiju
-	// samo kad se promijene već izdani sati.
+	// samo kad se promijene već izdani sati, osim letve koja još nije
+	// izdana: ona je dobije uz svaku promjenu popisa.
 	Kvarovi []string
 }
 
