@@ -136,9 +136,22 @@ func (r *ReadingRepository) dopuniIzArhive(ctx context.Context, stationIDs []str
 	return out, nil
 }
 
+// ErrArhivaZaboravljenih: očitanja su iz ove baze obrisana jer ih drži
+// arhiva, a arhiva se ne da pročitati, pa se ne zna što je u tim satima bilo.
+var ErrArhivaZaboravljenih = errors.New("očitanja su samo u arhivi, a arhiva nije otvorena")
+
 // JavnaIzArhive su javna očitanja letve od od do do koja su iz ove baze
-// obrisana, a čita ih arhiva; bez dopune iz arhive nijedno.
+// obrisana, a čita ih arhiva. Letva bez zaboravljenih razdoblja ne pita ni
+// bazu ni arhivu. Kad razdoblja postoje, a arhive nema, vraća
+// ErrArhivaZaboravljenih: tko računa kvar, ne smije misliti da tih
+// očitanja nije bilo.
 func (r *ReadingRepository) JavnaIzArhive(ctx context.Context, stationID string, od, do time.Time) ([]models.Reading, error) {
+	if !ImaZaboravljenih(stationID, od, do) {
+		return nil, nil
+	}
+	if r.javna == nil || r.javna.arhiva() == nil {
+		return nil, ErrArhivaZaboravljenih
+	}
 	return r.dopuniIzArhive(ctx, []string{stationID}, od, do, nil)
 }
 

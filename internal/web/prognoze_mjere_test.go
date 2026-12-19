@@ -25,6 +25,8 @@ import (
 	"gocop/internal/repository"
 	"gocop/internal/service"
 	webassets "gocop/web"
+
+	"github.com/google/uuid"
 )
 
 // zaglavljeIzdanja je prvi redak izdanja.csv kakav program stvarno šalje
@@ -270,7 +272,7 @@ func TestMjereRUpozoravaKadSeNeZnaKojeJeNovije(t *testing.T) {
 			"2026-09-07 08:00;izmisljena;vodostaj;2026-09-08 08:00;24;124;118;130;lanac-1;ne;;"),
 	})
 	izlaz := strings.Join(strings.Fields(pokreniMjereR(t, rscript, dir)), " ")
-	if !strings.Contains(izlaz, "Upozorenje: izdanja_a.csv, izdanja_b.csv imaju isto vrijeme izvoza, a za 1 sati kažu različito. Uzimam izdanja_a.csv.") ||
+	if !strings.Contains(izlaz, "Upozorenje: izdanja_a.csv, izdanja_b.csv imaju isto vrijeme izvoza, a za 1 sat kažu različito. Uzimam izdanja_a.csv.") ||
 		strings.Count(izlaz, "Upozorenje") != 1 {
 		t.Errorf("upozorenja:\n%s", izlaz)
 	}
@@ -667,6 +669,7 @@ func TestIzvozIzdanjaSOcitanjimaIzArhive(t *testing.T) {
 		{letva: "srednja", izvor: "hv-uzivo", velicina: "protok", vrsta: "satni"},
 	}, `INSERT INTO ocitanja (niz, vrijeme, vrijednost) VALUES `+strings.Join(vrijednosti, ", "))
 	r.ocitanja.PostaviJavnaIzArhive(func() *repository.ArhivaRepository { return arh }, map[string]string{"hv-javno": "hv-uzivo"})
+	r.h.SetArhiva(func() *repository.ArhivaRepository { return arh })
 	t.Cleanup(func() {
 		// razdoblja zaborava pamte se u paketu; drugi testovi kreću bez njih
 		if _, err := r.baza.Exec(`DELETE FROM zaboravljena_javna`); err != nil {
@@ -758,15 +761,50 @@ func TestIzvozIzdanjaBezIzmjerenogKadSeKvarNeZna(t *testing.T) {
 }
 
 // Bez arhive, i dok arhiva još nije otvorena, nijedan sat nije izdvojen.
+// Kad su očitanja letve u tom razdoblju samo u arhivi, ne zna se koji su
+// sati u kvaru, pa izvoz za tu letvu ne piše izmjereno, nego razlog.
 func TestIzdvojeniUArhiviBezArhive(t *testing.T) {
 	h := &PrognozeHandler{}
+	srednja := models.Station{ID: uuid.New(), Code: "srednja"}
 	od := time.Date(2026, 9, 6, 0, 0, 0, 0, time.UTC)
-	if sati, err := h.izdvojeniUArhivi(context.Background(), "srednja", "vodostaj", od, od.Add(time.Hour)); err != nil || sati != nil {
+	if sati, err := h.izdvojeniUArhivi(context.Background(), srednja, "vodostaj", od, od.Add(time.Hour)); err != nil || sati != nil {
 		t.Errorf("bez arhive: %v (%v)", sati, err)
 	}
 	h.SetArhiva(func() *repository.ArhivaRepository { return nil })
-	if sati, err := h.izdvojeniUArhivi(context.Background(), "srednja", "vodostaj", od, od.Add(time.Hour)); err != nil || sati != nil {
+	if sati, err := h.izdvojeniUArhivi(context.Background(), srednja, "vodostaj", od, od.Add(time.Hour)); err != nil || sati != nil {
 		t.Errorf("arhiva nije otvorena: %v (%v)", sati, err)
+	}
+
+	r := novaRijekaSKvarom(t)
+	izdano := time.Now().UTC().Truncate(time.Hour).Add(-48 * time.Hour)
+	for kad := izdano.Add(-24 * time.Hour); !kad.After(izdano.Add(10 * time.Hour)); kad = kad.Add(time.Hour) {
+		upisiSat(r, kad, 120, 50, "")
+	}
+	ctx := context.Background()
+	st := r.postaje["srednja"]
+	t.Cleanup(func() {
+		// razdoblja zaborava pamte se u paketu; drugi testovi kreću bez njih
+		if _, err := r.baza.Exec(`DELETE FROM zaboravljena_javna`); err != nil {
+			t.Error(err)
+		}
+		if err := repository.UcitajZaboravljeno(context.Background(), r.baza); err != nil {
+			t.Error(err)
+		}
+	})
+	if err := r.ocitanja.ZapamtiZaboravljeno(ctx, repository.ZaboravljenoRazdoblje{StationID: st.ID.String(), Origin: "hv-javno",
+		Od: izdano.Add(-72 * time.Hour), Do: izdano.Add(11 * time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.izdvojeniUArhivi(ctx, st, "vodostaj", izdano.Add(-48*time.Hour), izdano); !errors.Is(err, repository.ErrArhivaZaboravljenih) {
+		t.Errorf("zaboravljeno bez arhive: %v", err)
+	}
+	if sati, err := h.izdvojeniUArhivi(ctx, st, "vodostaj", izdano.Add(11*time.Hour), izdano.Add(12*time.Hour)); err != nil || sati != nil {
+		t.Errorf("izvan zaboravljenog: %v (%v)", sati, err)
+	}
+	izmjereno := izvozSrednje(t, r, izdano)
+	for _, velicina := range []string{"vodostaj", "protok"} {
+		provjeriIzmjereno(t, izmjereno, velicina, "", "1", "8")
+		provjeriIzmjereno(t, izmjereno, "razlog", RazlogBezProvjere, velicina+" 1", velicina+" 8")
 	}
 }
 
@@ -776,4 +814,26 @@ type prepoznavacKojiPada struct{}
 
 func (prepoznavacKojiPada) Kvarovi(context.Context, string, []plato.Tocka) ([]plato.Kvar, error) {
 	return nil, errors.New("arhiva zauzeta")
+}
+
+// Broj sati u ispisu skripte ima pravi oblik riječi.
+func TestMjereRSatiRijecima(t *testing.T) {
+	rscript := trebaRscript(t)
+	dir := t.TempDir()
+	put := filepath.Join(dir, "mjere.R")
+	if err := os.WriteFile(put, webassets.MjereR, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// samo funkcija, bez računa skripte
+	izraz := `src <- readLines('` + strings.ReplaceAll(put, `'`, `\'`) + `', encoding = "UTF-8"); ` +
+		`i <- grep("^sati_rijecima <- ", src); j <- i + which(src[(i + 1):length(src)] == "}")[1]; ` +
+		`eval(parse(text = src[i:j])); cat(sapply(c(1, 2, 4, 5, 11, 12, 14, 21, 22, 25, 101, 111), sati_rijecima), sep = "|")`
+	izlaz, err := exec.Command(rscript, "--vanilla", "-e", izraz).CombinedOutput()
+	if err != nil {
+		t.Fatalf("Rscript: %v\n%s", err, izlaz)
+	}
+	zeli := "1 sat|2 sata|4 sata|5 sati|11 sati|12 sati|14 sati|21 sat|22 sata|25 sati|101 sat|111 sati"
+	if string(izlaz) != zeli {
+		t.Errorf("oblici %q, želi %q", izlaz, zeli)
+	}
 }

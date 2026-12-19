@@ -18,6 +18,7 @@ import (
 
 	"gocop/internal/models"
 	"gocop/internal/prognoza"
+	"gocop/internal/repository"
 	webassets "gocop/web"
 )
 
@@ -309,7 +310,7 @@ func (h *PrognozeHandler) mjerenoLetve(ctx context.Context, st models.Station, o
 	vod, pro = poSatu(rs)
 	// kvar vodostaja kvari i protok iz njega; kvar samo protoka ne dira vodostaj
 	for velicina, iz := range map[string][]map[int64]float64{"vodostaj": {vod, pro}, "protok": {pro}} {
-		izdvojeni, err := h.izdvojeniUArhivi(ctx, st.Code, velicina, od, do)
+		izdvojeni, err := h.izdvojeniUArhivi(ctx, st, velicina, od, do)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -361,16 +362,21 @@ func blizeSatu(t, prije time.Time, sat int64) bool {
 }
 
 // izdvojeniUArhivi su sati letve u kojima je noćna arhiva izdvojila
-// vrijednost veličine kao kvar; bez arhive nijedan.
-func (h *PrognozeHandler) izdvojeniUArhivi(ctx context.Context, letva, velicina string, od, do time.Time) ([]time.Time, error) {
-	if h.arhiva == nil {
-		return nil, nil
+// vrijednost veličine kao kvar. Bez arhive nijedan, osim kad su očitanja
+// letve u tom razdoblju samo u arhivi: tada se ne zna koji su sati bili u
+// kvaru, pa vraća grešku.
+func (h *PrognozeHandler) izdvojeniUArhivi(ctx context.Context, st models.Station, velicina string, od, do time.Time) ([]time.Time, error) {
+	var arh *repository.ArhivaRepository
+	if h.arhiva != nil {
+		arh = h.arhiva()
 	}
-	arh := h.arhiva()
 	if arh == nil {
+		if repository.ImaZaboravljenih(st.ID.String(), od, do) {
+			return nil, repository.ErrArhivaZaboravljenih
+		}
 		return nil, nil
 	}
-	return arh.SatiIzdvojeniVelicine(ctx, letva, velicina, od, do)
+	return arh.SatiIzdvojeniVelicine(ctx, st.Code, velicina, od, do)
 }
 
 // suradnja je rečenica o tome tko model radi i proučava; ide i na stranicu i

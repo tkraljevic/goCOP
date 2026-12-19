@@ -192,6 +192,12 @@ presude <- function(x, izvoz) {
   data.frame(sat = sat[prvi], izmjereno = izmjereno[prvi], izvoz = rep(izvoz, sum(prvi)), stringsAsFactors = FALSE)
 }
 
+# Broj sati s pravim oblikom riječi: 1 sat, 2 sata, 5 sati, 21 sat, 12 sati.
+sati_rijecima <- function(n) {
+  oblik <- if (n %% 10 == 1 && n %% 100 != 11) "sat" else if (n %% 10 %in% 2:4 && !(n %% 100 %in% 12:14)) "sata" else "sati"
+  paste(n, oblik)
+}
+
 # Isto izmjereno: obje vrijednosti prazne ili obje iste.
 isto <- function(a, b) (is.na(a) & is.na(b)) | (!is.na(a) & !is.na(b) & a == b)
 
@@ -204,8 +210,8 @@ upozori_na_isto_vrijeme <- function(p, izvezeno, imena) {
     prvo <- q[!duplicated(q$sat), , drop = FALSE]
     razliciti <- unique(q$sat[!isto(q$izmjereno, prvo$izmjereno[match(q$sat, prvo$sat)])])
     if (length(razliciti) == 0) next
-    cat("Upozorenje: ", paste(imena[ista], collapse = ", "), " imaju isto vrijeme izvoza, a za ", length(razliciti),
-        " sati kažu različito. Uzimam ", imena[ista[1]], ". Obriši suvišno preuzimanje iz mape.\n", sep = "")
+    cat("Upozorenje: ", paste(imena[ista], collapse = ", "), " imaju isto vrijeme izvoza, a za ", sati_rijecima(length(razliciti)),
+        " kažu različito. Uzimam ", imena[ista[1]], ". Obriši suvišno preuzimanje iz mape.\n", sep = "")
   }
 }
 

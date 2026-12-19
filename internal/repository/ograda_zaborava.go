@@ -76,6 +76,23 @@ func uZaboravu(stationID, origin, source string, kad time.Time) bool {
 	return false
 }
 
+// ImaZaboravljenih javlja ima li letva ijedno razdoblje zaborava koje siječe
+// [od, do], bilo kojeg podrijetla. Čita ogradu u memoriji, bez upita bazi.
+func ImaZaboravljenih(stationID string, od, do time.Time) bool {
+	z := zaboravljenaJavna.Load()
+	if z == nil {
+		return false
+	}
+	for _, razdoblja := range *z {
+		for _, r := range razdoblja {
+			if r.StationID == stationID && r.Do.After(od) && !r.Od.After(do) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // tragCovjeka javlja nosi li očitanje trag čovjeka: bilješku, tvrdnju ili
 // kakvoću različitu od izmjerenog. Isto pravilo drži brisanje
 // (kandidatiZaborava): takvo očitanje se ne briše.
