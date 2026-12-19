@@ -612,6 +612,13 @@
           pa bi ondje izgledalo kao mjerenje</span>
       </div>
       {{end}}
+      {{if .NepouzdanoRucno}}
+      <div class="izdanje-red">
+        <span class="izdanje-letva">Ručno nepouzdano</span>
+        <span class="izdanje-isto">{{brojHR .NepouzdanoRucno}} — ne ulaže se: uz očitanje piše da je procjena, da je
+          nepouzdano ili da je voda izvan letve, ili broj ne može biti vodostaj</span>
+      </div>
+      {{end}}
       {{if .BezVrijednosti}}
       <div class="izdanje-red">
         <span class="izdanje-letva">Bez vrijednosti</span>

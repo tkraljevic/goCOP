@@ -163,7 +163,7 @@ func (u *Ulagac) upisiRucna(sliv, letva, vrsta string, p rucnaPromjene, ostaci *
 
 // rucnaUBazi su ručna očitanja vodostaja letve u bazi: ona koja ulaze u
 // arhivu (vrijede, po trenutku) i trenuci očitanja koja su u bazi, a ne
-// ulaze (iskljucena, ulaziURucni). Kad dva stoje u istom trenutku, vrijedi
+// ulaze (iskljucena, arhiva.UlaziURucni). Kad dva stoje u istom trenutku, vrijedi
 // zadnje upisano.
 type rucnaUBazi struct {
 	vrijede    map[int64]float64
@@ -179,16 +179,6 @@ func (b rucnaUBazi) dodaj(t int64, cm float64, ulazi bool) {
 	}
 	delete(b.vrijede, t)
 	b.iskljucena[t] = true
-}
-
-// ulaziURucni javlja ide li ručno očitanje u arhivu: samo stvarno očitanje
-// s letve. Ne ide sumnjivo ni preračunato (kao pri pospremanju,
-// ulaganje.razvrstaj), ni očitanje uz koje je bilješka „procjena”,
-// „nepouzdano”, „voda preko letve” ili „letva na suhom”
-// (ArhivaBiljeska.Pouzdana), ni vrijednost koja ne može biti vodostaj.
-func ulaziURucni(kvaliteta, vrsta string, cm float64) bool {
-	return kvaliteta != models.QualityUncertain && kvaliteta != models.QualityReconstructed &&
-		models.ArhivaBiljeska{Vrsta: vrsta}.Pouzdana() && arhiva.MogucaVrijednost("vodostaj", cm)
 }
 
 // rucna su ručna očitanja vodostaja letve prije kraja (rucnaUBazi), izvor
@@ -210,7 +200,7 @@ func (u *Ulagac) rucna(letva string, kraj time.Time) (rucnaUBazi, error) {
 		if err := r.Scan(&kad, &cm, &kvaliteta, &vrsta); err != nil {
 			return out, err
 		}
-		out.dodaj(kad.Unix(), cm, ulaziURucni(kvaliteta, vrsta, cm))
+		out.dodaj(kad.Unix(), cm, arhiva.UlaziURucni(kvaliteta, vrsta, cm))
 	}
 	return out, r.Err()
 }
