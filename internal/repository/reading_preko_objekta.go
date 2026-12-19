@@ -204,7 +204,10 @@ func vodostajNaLetvi(objekt *models.Reading, id uuid.UUID, letva string, cm *int
 }
 
 // upisiNaLetvu upisuje ili mijenja očitanje letve nastalo iz očitanja
-// objekta i bilježi verziju u kanalu letve
+// objekta i bilježi verziju u kanalu letve. Napomena letve uvijek se
+// prepiše napomenom s objekta. Tako se izgubi i napomena koju je na takvu
+// letvu izravno upisao program stariji od 29. 11. 2026., što je prihvaćeno:
+// novi program letvu objekta izravno ne mijenja.
 func (r *ReadingRepository) upisiNaLetvu(ctx context.Context, tx *sql.Tx, o *models.Reading) error {
 	if _, err := tx.ExecContext(ctx, `INSERT INTO readings (`+readingColumns+`)
 		VALUES (`+readingMjesta+`)

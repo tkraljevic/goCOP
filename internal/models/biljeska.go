@@ -56,7 +56,7 @@ var VrsteBiljeske = []struct{ Vrsta, Naziv, Opis string }{
 	{BiljeskaDno, "očitan minimum", "očitano je dno vala; zabilježeni najniži vodostaj letve zasad se ne mijenja"},
 	{BiljeskaIznad, "voda preko letve", "vrijednost je donja granica, ne mjerenje"},
 	{BiljeskaIspod, "letva na suhom", "vrijednost je gornja granica"},
-	{BiljeskaProcjena, "procjena, nije očitano", "vrijednost je čovjekova procjena"},
+	{BiljeskaProcjena, "procjena, nije očitano", "vrijednost je procjena mjeritelja"},
 	{BiljeskaNepouzdano, "nepouzdano očitanje", "vrijednost je upitna; uz nju stoji siva značka, a vodostaj se i dalje broji kao očitan"},
 	{BiljeskaDogadaj, "događaj", "kontekst; ne dira brojku"},
 }
