@@ -84,15 +84,15 @@ func TestMjerenoZaIzvozPoSatu(t *testing.T) {
 		{Letva: "drugovo", Velicina: "vodostaj"}:    {},
 		{Letva: "drugovo", Velicina: "protok"}:      {},
 	}
-	if dobio := h.mjerenoZaIzvoz(ctx, postaje, izdane); !reflect.DeepEqual(dobio, zeli) {
-		t.Errorf("izmjereno %v, želi %v", dobio, zeli)
+	if dobio, razlozi := h.mjerenoZaIzvoz(ctx, postaje, izdane); !reflect.DeepEqual(dobio, zeli) || len(razlozi) != 0 {
+		t.Errorf("izmjereno %v, želi %v; razlozi %v", dobio, zeli, razlozi)
 	}
 
 	// Bez izdanih prognoza i bez očitanja nema se što čitati.
-	if dobio := h.mjerenoZaIzvoz(ctx, postaje, nil); len(dobio) != 0 {
+	if dobio, _ := h.mjerenoZaIzvoz(ctx, postaje, nil); len(dobio) != 0 {
 		t.Errorf("bez izdanih: %v", dobio)
 	}
-	if dobio := (&PrognozeHandler{}).mjerenoZaIzvoz(ctx, postaje, izdane); dobio == nil || len(dobio) != 0 {
+	if dobio, _ := (&PrognozeHandler{}).mjerenoZaIzvoz(ctx, postaje, izdane); dobio == nil || len(dobio) != 0 {
 		t.Errorf("bez očitanja: %v", dobio)
 	}
 
@@ -103,8 +103,9 @@ func TestMjerenoZaIzvozPoSatu(t *testing.T) {
 	}
 	zatvorena.Close()
 	k := &PrognozeHandler{readings: service.NewReadingService(repository.NewReadingRepository(zatvorena, rec), nil, nil, nil, nil)}
-	if dobio := k.mjerenoZaIzvoz(ctx, postaje, izdane); len(dobio) != 0 {
-		t.Errorf("iz zatvorene baze: %v", dobio)
+	dobio, razlozi := k.mjerenoZaIzvoz(ctx, postaje, izdane)
+	if len(dobio) != 0 || razlozi["primjerovo"] != RazlogBezProvjere || razlozi["drugovo"] != RazlogBezProvjere || len(razlozi) != 2 {
+		t.Errorf("iz zatvorene baze: %v, razlozi %v", dobio, razlozi)
 	}
 }
 
@@ -151,15 +152,18 @@ func TestIzvozIzdanjaSIzmjerenim(t *testing.T) {
 		stations: service.NewStationService(stanice, nil, service.NewSSEBroker()),
 		readings: service.NewReadingService(ocitanja, stanice, nil, nil, nil)}
 	w := httptest.NewRecorder()
+	prije := time.Now().UTC().Format("2006-01-02 15:04")
 	h.IzvoziIzdanja(w, httptest.NewRequest("GET", "/prognoze/izdanja.csv?od=2026-09-01&do=2026-09-30", nil))
+	poslije := time.Now().UTC().Format("2006-01-02 15:04")
 	tijelo := w.Body.String()
+	// Razlog je prazan, a vrijeme izvoza je u svakom retku.
 	for _, mora := range []string{
-		"2026-09-05 08:00;primjerovo;vodostaj;2026-09-05 20:00;12;-97;-99;-95;lanac-1;ne;\n",
-		"2026-09-05 08:00;primjerovo;vodostaj;2026-09-06 08:00;24;-95.3;-101;-89;lanac-1;ne;-93\n",
-		"2026-09-05 08:00;primjerovo;protok;2026-09-06 08:00;24;500;480;520;lanac-1;da;512.3\n",
+		"2026-09-05 08:00;primjerovo;vodostaj;2026-09-05 20:00;12;-97;-99;-95;lanac-1;ne;;;",
+		"2026-09-05 08:00;primjerovo;vodostaj;2026-09-06 08:00;24;-95.3;-101;-89;lanac-1;ne;-93;;",
+		"2026-09-05 08:00;primjerovo;protok;2026-09-06 08:00;24;500;480;520;lanac-1;da;512.3;;",
 	} {
-		if !strings.Contains(tijelo, mora) {
-			t.Errorf("nema retka %q u:\n%s", mora, tijelo)
+		if !strings.Contains(tijelo, mora+prije+"\n") && !strings.Contains(tijelo, mora+poslije+"\n") {
+			t.Errorf("nema retka %q s vremenom izvoza u:\n%s", mora, tijelo)
 		}
 	}
 }

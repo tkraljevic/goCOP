@@ -266,6 +266,51 @@ func TestVrstaBiljeskePrekoObjekta(t *testing.T) {
 	}
 }
 
+// Sumnjivo očitanje upisano na objektu je sumnjivo i na letvama, pa ni na
+// gornjoj ni na donjoj ne postavlja ispravak mjernog uređaja; isto očitanje
+// bez oznake ga postavlja na obje.
+func TestSumnjivoPrekoObjektaBezIspravka(t *testing.T) {
+	for _, kvaliteta := range []string{models.QualityUncertain, ""} {
+		o := novaOkolinaPreko(t, "a")
+		ctx := context.Background()
+		rd := ocitanjeObjekta(o.ustava, cmPreko(143), cmPreko(97))
+		rd.Quality = kvaliteta
+		if err := o.repo.Create(ctx, rd); err != nil {
+			t.Fatal(err)
+		}
+		for _, letva := range []string{o.gornja, o.donja} {
+			s, err := o.repo.StanjeIspravka(ctx, letva, kadPreko.Add(time.Hour))
+			if err != nil || s.RucnoKad.IsZero() != (kvaliteta == models.QualityUncertain) {
+				t.Errorf("kvaliteta %q, letva %s: zadnje ručno %v (%v)", kvaliteta, letva, s.RucnoKad, err)
+			}
+		}
+	}
+}
+
+// Letve sumnjivog očitanja objekta koje je stariji program ostavio bez
+// kvalitete dobiju je natrag kad se objekt ponovno spremi.
+func TestSumnjivoSeVracaNaLetvePriIzmjeni(t *testing.T) {
+	o := novaOkolinaPreko(t, "a")
+	ctx := context.Background()
+	rd := ocitanjeObjekta(o.ustava, cmPreko(143), cmPreko(97))
+	rd.Quality = models.QualityUncertain
+	if err := o.repo.Create(ctx, rd); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := o.db.Exec(`UPDATE readings SET quality = '' WHERE id IN (?, ?)`,
+		idPrekoObjekta(rd.ID, prvaStrana).String(), idPrekoObjekta(rd.ID, drugaStrana).String()); err != nil {
+		t.Fatal(err)
+	}
+	if err := o.repo.Update(ctx, rd); err != nil {
+		t.Fatal(err)
+	}
+	for _, strana := range []int{prvaStrana, drugaStrana} {
+		if l := o.naPovrsini(t, idPrekoObjekta(rd.ID, strana)); l == nil || l.Quality != models.QualityUncertain {
+			t.Errorf("strana %d nakon izmjene objekta: %+v", strana, l)
+		}
+	}
+}
+
 // provjeriPrikaz: Get, List, ListForGauges i LatestPerGauge pokazuju na
 // objektu vodostaje s letava
 func (o *okolinaPreko) provjeriPrikaz(t *testing.T, id uuid.UUID, gore, dolje *int) {

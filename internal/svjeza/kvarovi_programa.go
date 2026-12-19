@@ -113,9 +113,9 @@ func (u *Ulagac) prijenos(letva string) (arhiva.Prijenos, error) {
 // preneseni su retci živih izvora preneseni na ostale dojave iste letve
 // (arhiva.PreneseniRetci). Pišu se iznova svaki put iz redaka živih
 // izvora, uz dijelove starih redaka koje novi izračun više ne daje, a
-// zadnja ih je gradnja odvojila (zadrzaniPreneseni). Letvi kojoj se stablo, umjerenje ili evidencija
-// ulaganja ne da pročitati ostaju stari preneseni retci, pa sati ne bi ušli
-// u arhivu samo zato što stablo nije bilo čitljivo.
+// zadnja ih je gradnja odvojila (zadrzaniPreneseni). Uz grešku letva ipak
+// dobije retke (preneseniLetve), pa sati ne bi ušli u arhivu samo zato što
+// stablo ili arhiva nisu bili čitljivi.
 func (u *Ulagac) preneseni(zivi, stari []arhiva.KvarPrograma) ([]arhiva.KvarPrograma, error) {
 	poLetvi := map[string][]arhiva.KvarPrograma{}
 	for _, k := range zivi {
@@ -127,7 +127,6 @@ func (u *Ulagac) preneseni(zivi, stari []arhiva.KvarPrograma) ([]arhiva.KvarProg
 		retci, err := u.preneseniLetve(letva, poLetvi[letva], stari)
 		if err != nil {
 			greske = errors.Join(greske, fmt.Errorf("preneseni kvar letve %s: %w", letva, err))
-			retci = stariPreneseni(stari, letva)
 		}
 		out = append(out, retci...)
 	}
@@ -144,18 +143,41 @@ func stariPreneseni(stari []arhiva.KvarPrograma, letva string) []arhiva.KvarProg
 }
 
 // preneseniLetve su preneseni retci jedne letve: novi izračun i stari
-// retci izdanih sati koje on više ne daje.
+// retci izdanih sati koje on više ne daje. Kad se stablo, umjerenje ili
+// evidencija ulaganja ne da pročitati, ostaju stari preneseni retci. Kad se
+// ne da pročitati arhiva, ostaju novi retci i svi stari (nalaz pregleda
+// #1117): bez novih bi sati koje uređaj sad krivo javlja ušli u arhivu.
 func (u *Ulagac) preneseniLetve(letva string, zivi, stari []arhiva.KvarPrograma) ([]arhiva.KvarPrograma, error) {
+	novi, err := u.noviPreneseni(letva, zivi)
+	if err != nil {
+		return stariPreneseni(stari, letva), err
+	}
+	zadrzani, err := u.zadrzaniPreneseni(letva, zivi, stari, novi)
+	if err != nil {
+		return sStarima(novi, stariPreneseni(stari, letva)), err
+	}
+	return append(novi, zadrzani...), nil
+}
+
+// noviPreneseni su preneseni retci letve iz današnjeg stabla i umjerenja.
+func (u *Ulagac) noviPreneseni(letva string, zivi []arhiva.KvarPrograma) ([]arhiva.KvarPrograma, error) {
 	p, err := u.prijenos(letva)
 	if err != nil {
 		return nil, err
 	}
-	novi, err := arhiva.PreneseniRetci(u.Koren, letva, zivi, p)
-	if err != nil {
-		return nil, err
+	return arhiva.PreneseniRetci(u.Koren, letva, zivi, p)
+}
+
+// sStarima su novi retci i stari koje novi izračun ne ponavlja, da isti
+// redak ne bude dvaput u popisu.
+func sStarima(novi, stari []arhiva.KvarPrograma) []arhiva.KvarPrograma {
+	out := slices.Clone(novi)
+	for _, s := range stari {
+		if !slices.ContainsFunc(out, s.IstiUPopisu) {
+			out = append(out, s)
+		}
 	}
-	zadrzani, err := u.zadrzaniPreneseni(letva, zivi, stari, novi)
-	return append(novi, zadrzani...), err
+	return out
 }
 
 // oznaka je ručna oznaka kvara mjernog uređaja letve.
