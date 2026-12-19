@@ -1842,7 +1842,7 @@ var zadaniIzvori = []Izvor{
 	{"his2000-ukinuto", 0, 10, false, "", "Donji Miholjac — odlučuje se kad dođe Drava"},
 	// s letve — ono što je čovjek očitao; ovjereni niz je zaglađen i takve
 	// trenutke zna izgubiti, pa stoji ispred dojava
-	{"cop-rucno", 1, 15, true, "", "očitanje s letve, upisano u programu"},
+	{izvorRucnog, 1, 15, true, "", "očitanje s letve, upisano u programu"},
 	// operativno — dojave automatike
 	{"letva-dhmz", 1, 20, true, "", ""},
 	{"cop", 3, 20, true, "", ""},

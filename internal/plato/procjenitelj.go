@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"log"
 	"maps"
+	"os"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -56,6 +58,11 @@ type Procjenitelj struct {
 	citano   time.Time
 	stanja   map[string]zapamceno
 	uci      map[string]bool // letve čija se svojstva uče u pozadini
+	// otisak je otisak arhive iz koje je naučeno (otisakArhive), a
+	// provjereno sat (od epohe) kad je zadnji put gledan.
+	otisak     string
+	provjereno int64
+	iznova     bool // svojstva se uče iznova u pozadini (uciIznova)
 }
 
 type zapamceno struct {
@@ -159,7 +166,8 @@ func (p *Procjenitelj) susjediLetve(sifra string, stanice []Stanica) []string {
 // Svojstva letve: prag skoka, a iz arhive trajanje, raspon i pragovi
 // susjeda. Naučeno se pamti do gašenja programa (kao prag skoka); kad se
 // arhiva ne da pročitati, vrijede zadane vrijednosti i ne pamte se, pa se
-// idući put pokuša opet.
+// idući put pokuša opet. Kad se arhiva promijeni, uči se iznova
+// (provjeriArhivu).
 func (p *Procjenitelj) Svojstva(ctx context.Context, sifra string) (Svojstva, error) {
 	if s, ima := p.zapamcena(p.svojstva, sifra); ima {
 		return s, nil
@@ -169,6 +177,12 @@ func (p *Procjenitelj) Svojstva(ctx context.Context, sifra string) (Svojstva, er
 	if s, ima := p.zapamcena(p.svojstva, sifra); ima {
 		return s, nil
 	}
+	return p.uciSvojstva(ctx, sifra)
+}
+
+// uciSvojstva uči svojstva letve iz arhive i pamti ih kad se arhiva dala
+// pročitati. Zove se pod uciMu.
+func (p *Procjenitelj) uciSvojstva(ctx context.Context, sifra string) (Svojstva, error) {
 	stanice, err := p.registar(ctx)
 	if err != nil {
 		return Svojstva{}, err
@@ -193,7 +207,7 @@ func (p *Procjenitelj) Vlastita(ctx context.Context, sifra string) Svojstva {
 	if s, ima := p.zapamcena(p.vlastita, sifra); ima {
 		return s
 	}
-	niz, err := p.izArhive(ctx, sifra)
+	niz, err := p.izArhiveBezOznaka(ctx, sifra)
 	s := vlastitaIzNiza(niz, p.pragovi.Za(sifra))
 	if err == nil {
 		p.zapamti(p.vlastita, sifra, s)
@@ -207,10 +221,67 @@ func vlastitaIzNiza(niz []Tocka, prag float64) Svojstva {
 }
 
 func (p *Procjenitelj) zapamcena(m map[string]Svojstva, sifra string) (Svojstva, bool) {
+	p.provjeriArhivu()
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	s, ima := m[sifra]
 	return s, ima
+}
+
+// provjeriArhivu uči naučeno iznova kad se arhiva promijenila (Odluke
+// (19. 12. 2026.)): gradnja je iz nje mogla izdvojiti sate kvara, a paket
+// donijeti nove godine. Arhiva se gleda najviše jednom na sat. Dok se
+// svojstva letvi uče iznova u pozadini, vrijede stara, pa ni stranica ni
+// prognoza ne čekaju. Vlastita svojstva susjeda se zaborave i nauče kad
+// zatrebaju.
+func (p *Procjenitelj) provjeriArhivu() {
+	if p.arhiva == nil || !p.naRedu() {
+		return
+	}
+	otisak := otisakArhive(p.arhiva)
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if otisak == "" || otisak == p.otisak {
+		return
+	}
+	promijenjena := p.otisak != ""
+	p.otisak = otisak
+	if !promijenjena || p.iznova {
+		return
+	}
+	clear(p.vlastita)
+	p.iznova = true
+	go p.uciIznova(slices.Sorted(maps.Keys(p.svojstva)))
+}
+
+// naRedu javlja je li arhivu vrijeme ponovno pogledati: prvi put u satu.
+func (p *Procjenitelj) naRedu() bool {
+	sat := p.sada().Unix() / 3600
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if sat == p.provjereno {
+		return false
+	}
+	p.provjereno = sat
+	return true
+}
+
+// uciIznova uči iznova svojstva letvi iz promijenjene arhive, jednu po
+// jednu, da letva koja svojstva još nema ne čeka sve ostale.
+func (p *Procjenitelj) uciIznova(sifre []string) {
+	defer func() {
+		p.mu.Lock()
+		p.iznova = false
+		p.mu.Unlock()
+	}()
+	for _, sifra := range sifre {
+		p.uciMu.Lock()
+		_, err := p.uciSvojstva(context.Background(), sifra)
+		p.uciMu.Unlock()
+		if err != nil {
+			log.Printf("kvar mjerila %s: svojstva se ne daju naučiti iznova: %v", sifra, err)
+		}
+	}
 }
 
 func (p *Procjenitelj) zapamti(m map[string]Svojstva, sifra string, s Svojstva) {
@@ -222,14 +293,14 @@ func (p *Procjenitelj) zapamti(m map[string]Svojstva, sifra string, s Svojstva) 
 // nauci računa svojstva iz arhive; pamti je false kad se arhiva nije dala
 // pročitati.
 func (p *Procjenitelj) nauci(ctx context.Context, sifra string, susjedi []string) (Svojstva, bool) {
-	niz, err := p.izArhive(ctx, sifra)
+	niz, err := p.izArhiveBezOznaka(ctx, sifra)
 	s := vlastitaIzNiza(niz, p.pragovi.Za(sifra))
 	if err != nil {
 		s.Susjedi = zadaniSusjedi(susjedi)
 		return s, false
 	}
 	for _, n := range susjedi {
-		nn, err := p.izArhive(ctx, n)
+		nn, err := p.izArhiveBezOznaka(ctx, n)
 		if err != nil {
 			s.Susjedi = zadaniSusjedi(susjedi)
 			return s, false
@@ -247,6 +318,53 @@ func (p *Procjenitelj) izArhive(ctx context.Context, sifra string) ([]Tocka, err
 		return nil, nil
 	}
 	return NizIzArhive(ctx, p.arhiva, sifra)
+}
+
+// izArhiveBezOznaka je niz letve iz arhive bez sati pod ručnim oznakama
+// kvara (Odluke (19. 12. 2026.)): sati u kojima je mjerni uređaj bio u
+// kvaru ne uče ni trajanje mirovanja, ni raspon, ni prag susjeda. Gradnja
+// ih iz arhive izdvaja tek iduće noći, a na drugim računalima s paketom.
+func (p *Procjenitelj) izArhiveBezOznaka(ctx context.Context, sifra string) ([]Tocka, error) {
+	niz, err := p.izArhive(ctx, sifra)
+	if err != nil || len(niz) == 0 {
+		return niz, err
+	}
+	oznake, err := p.oznake(ctx, sifra)
+	if err != nil {
+		return nil, err
+	}
+	return bezOznaka(niz, oznake), nil
+}
+
+// bezOznaka su točke niza izvan svih oznaka.
+func bezOznaka(niz []Tocka, oznake []Oznaka) []Tocka {
+	if len(oznake) == 0 {
+		return niz
+	}
+	return slices.DeleteFunc(slices.Clone(niz), func(t Tocka) bool {
+		return slices.ContainsFunc(oznake, func(o Oznaka) bool { return o.pokriva(t.Kad) })
+	})
+}
+
+// otisakArhive je veličina i vrijeme izmjene datoteke arhive i njezina
+// zapisnika; prazan kad se datoteka ne zna. Mijenja se i kad SQLite pri
+// zatvaranju zadnje veze prepiše zapisnik u bazu; tada se iznova uči iz
+// istih podataka, pa krivog učenja nema.
+func otisakArhive(arhiva *sql.DB) string {
+	var redni int
+	var ime, put string
+	if err := arhiva.QueryRow(`PRAGMA database_list`).Scan(&redni, &ime, &put); err != nil || put == "" {
+		return ""
+	}
+	var b strings.Builder
+	for _, f := range []string{put, put + "-wal"} {
+		if fi, err := os.Stat(f); err == nil {
+			fmt.Fprintf(&b, "%d/%d;", fi.Size(), fi.ModTime().UnixNano())
+		} else {
+			b.WriteString("-;")
+		}
+	}
+	return b.String()
 }
 
 // zadaniSusjedi su susjedi bez naučenog praga (BezPraga) i bez raspona.

@@ -90,6 +90,7 @@ func (h *ReadingsHandler) oznakaNaStranici(ctx context.Context, data *ReadingHis
 	data.SmijeMaknutiKvar = h.pravoNaOznaku(data.Permissions, st)
 	oznake := h.oznakeLetve(ctx, st)
 	data.OznakeKvara = popisOznaka(oznake, sada)
+	data.IzdvojeniSati = h.izdvojeniSati(ctx, st, oznake, sada)
 	if k != nil && k.Oznaka != nil {
 		o := k.Oznaka
 		data.OznakaKvara = &OznakaKvara{ID: o.ID, Od: satOznake(o.Od), Oznacio: o.Oznacio, Razlog: o.Razlog, Mijenja: o.Mijenja,

@@ -108,7 +108,7 @@ func pravilaNiza(n *niz) []pravilo {
 func citajKvarove(koren string) (map[string][]pravilo, error) {
 	rucni, err := citajPopis(koren, datotekaKvarova)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%s: %w", datotekaKvarova, err)
 	}
 	programa, err := citajPopis(koren, datotekaKvarovaPrograma)
 	if err != nil {
