@@ -313,19 +313,19 @@ func (h *PrognozeHandler) mjerenoLetve(ctx context.Context, st models.Station, o
 	return vod, pro, nil
 }
 
-// poSatu su vodostaj i protok očitanja po punom satu. Očitanje koje nije na
-// puni sat pripisuje se najbližem; kad je ono sumnjivo ili rekonstruirano,
-// sat ostaje prazan, a ne uzima se drugo očitanje istog sata.
+// poSatu su vodostaj i protok očitanja po punom satu. Satu pripada njemu
+// najbliže očitanje, a od dva jednako udaljena ranije, kao u situ
+// (prognoza.poSatu). Kad je ono sumnjivo ili rekonstruirano, sat ostaje
+// prazan, a ne uzima se drugo očitanje istog sata.
 func poSatu(rs []models.Reading) (vod, pro map[int64]float64) {
 	vod, pro = map[int64]float64{}, map[int64]float64{}
-	odmak := map[int64]time.Duration{}
+	kad := map[int64]time.Time{}
 	for _, rd := range rs {
 		sat := rd.MeasuredAt.Round(time.Hour).Unix() / 3600
-		o := rd.MeasuredAt.Sub(time.Unix(sat*3600, 0)).Abs()
-		if prije, bilo := odmak[sat]; bilo && o >= prije {
+		if prije, bilo := kad[sat]; bilo && !blizeSatu(rd.MeasuredAt, prije, sat) {
 			continue
 		}
-		odmak[sat] = o
+		kad[sat] = rd.MeasuredAt
 		delete(vod, sat)
 		delete(pro, sat)
 		if rd.Quality != "" && rd.Quality != models.QualityMeasured {
@@ -339,6 +339,14 @@ func poSatu(rs []models.Reading) (vod, pro map[int64]float64) {
 		}
 	}
 	return vod, pro
+}
+
+// blizeSatu javlja ima li očitanje iz t prednost pred onim iz prije za sat
+// (od epohe): bliže je punom satu, ili jednako blizu, a ranije.
+func blizeSatu(t, prije time.Time, sat int64) bool {
+	pun := time.Unix(sat*3600, 0)
+	d, dPrije := t.Sub(pun).Abs(), prije.Sub(pun).Abs()
+	return d < dPrije || d == dPrije && t.Before(prije)
 }
 
 // izdvojeniUArhivi su sati letve u kojima je noćna arhiva izdvojila

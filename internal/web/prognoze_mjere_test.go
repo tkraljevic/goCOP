@@ -520,6 +520,25 @@ func TestIzvozIzdanjaBezKvaraKojiSusjedNePotvrdjuje(t *testing.T) {
 	provjeriIzmjereno(t, izmjereno, "vodostaj", "120", "6", "7", "8")
 }
 
+// Četvrti sat nakon izdanja nema očitanja u punom satu, nego jedno deset
+// minuta prije (120 cm) i jedno deset minuta poslije (900 cm). Sito sudi
+// ranije, pa i izmjereno mora biti ranije, a ne kasnije koje sito nije ni
+// pogledalo.
+func TestIzvozIzdanjaJednakoUdaljenaOcitanja(t *testing.T) {
+	r := novaRijekaSKvarom(t)
+	izdano := time.Now().UTC().Truncate(time.Hour).Add(-48 * time.Hour)
+	for kad := izdano.Add(-24 * time.Hour); !kad.After(izdano.Add(10 * time.Hour)); kad = kad.Add(time.Hour) {
+		if !kad.Equal(izdano.Add(4 * time.Hour)) {
+			upisiSat(r, kad, 120, 50, "")
+		}
+	}
+	upisiSat(r, izdano.Add(3*time.Hour+50*time.Minute), 120, 50, "")
+	upisiSat(r, izdano.Add(4*time.Hour+10*time.Minute), 900, 70, "")
+	izmjereno := izvozSrednje(t, r, izdano)
+	provjeriIzmjereno(t, izmjereno, "vodostaj", "120", "3", "4", "5")
+	provjeriIzmjereno(t, izmjereno, "protok", "50", "4")
+}
+
 // Sita spojena kao na čvoru: stranica ima sito koje ne čeka učenje letve
 // (plato.BezCekanja) i dok svojstva nisu naučena vidi samo ručne oznake, a
 // izvoz svoje, koje čeka. Kvar koji susjed ne potvrđuje izvoz zato ne uzima
