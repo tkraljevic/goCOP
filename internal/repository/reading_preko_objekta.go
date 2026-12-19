@@ -188,14 +188,19 @@ func (r *ReadingRepository) upisiStranu(ctx context.Context, tx *sql.Tx, objekt 
 }
 
 // vodostajNaLetvi je očitanje letve s vodostajem cm iz očitanja objekta: isto
-// vrijeme, način, podrijetlo, očitavač i korisnik, i ista vrsta bilješke i
-// kvaliteta, jer vrijede za cijelo očitanje (procjena na objektu je procjena
-// i na letvi)
+// vrijeme, način, podrijetlo, očitavač i korisnik i ista kvaliteta, jer
+// vrijedi za cijelo očitanje. Vrsta bilješke ide na letvu samo kad je
+// nepouzdana (models.VrstaZaLetveObjekta), a napomena samo uz nju, da
+// bilješka u arhivi ne ostane bez teksta.
 func vodostajNaLetvi(objekt *models.Reading, id uuid.UUID, letva string, cm *int) models.Reading {
-	return models.Reading{ID: id, StationID: letva, MeasuredAt: objekt.MeasuredAt, LevelCm: cm,
+	o := models.Reading{ID: id, StationID: letva, MeasuredAt: objekt.MeasuredAt, LevelCm: cm,
 		Source: objekt.Source, Origin: objekt.Origin, Observer: objekt.Observer, UserID: objekt.UserID,
-		VrstaBiljeske: objekt.VrstaBiljeske, Quality: objekt.Quality,
+		VrstaBiljeske: models.VrstaZaLetveObjekta(objekt.VrstaBiljeske), Quality: objekt.Quality,
 		CreatedAt: objekt.CreatedAt, UpdatedAt: objekt.UpdatedAt}
+	if o.VrstaBiljeske != "" {
+		o.Note = objekt.Note
+	}
+	return o
 }
 
 // upisiNaLetvu upisuje ili mijenja očitanje letve nastalo iz očitanja
@@ -204,8 +209,8 @@ func (r *ReadingRepository) upisiNaLetvu(ctx context.Context, tx *sql.Tx, o *mod
 	if _, err := tx.ExecContext(ctx, `INSERT INTO readings (`+readingColumns+`)
 		VALUES (`+readingMjesta+`)
 		ON CONFLICT(id) DO UPDATE SET measured_at = excluded.measured_at, level_cm = excluded.level_cm,
-			source = excluded.source, observer = excluded.observer, vrsta_biljeske = excluded.vrsta_biljeske,
-			quality = excluded.quality, updated_at = excluded.updated_at`, readingArgs(o)...); err != nil {
+			source = excluded.source, observer = excluded.observer, note = excluded.note,
+			vrsta_biljeske = excluded.vrsta_biljeske, quality = excluded.quality, updated_at = excluded.updated_at`, readingArgs(o)...); err != nil {
 		return err
 	}
 	_, err := r.zabiljeziUTx(ctx, tx, o.ID.String())

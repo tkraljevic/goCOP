@@ -25,3 +25,17 @@ func TestRucnoPouzdano(t *testing.T) {
 		}
 	}
 }
+
+// Na letve objekta idu samo vrste koje nisu na popisu pouzdanih, i vrsta iz
+// novijeg programa; vrh, dno, događaj i obična napomena daju praznu.
+func TestVrstaZaLetveObjekta(t *testing.T) {
+	for vrsta, ocekivano := range map[string]string{
+		"": "", BiljeskaVrh: "", BiljeskaDno: "", BiljeskaDogadaj: "",
+		BiljeskaIznad: BiljeskaIznad, BiljeskaIspod: BiljeskaIspod, BiljeskaProcjena: BiljeskaProcjena,
+		BiljeskaNepouzdano: BiljeskaNepouzdano, "VRSTA_IZ_NOVIJEG_PROGRAMA": "VRSTA_IZ_NOVIJEG_PROGRAMA",
+	} {
+		if v := VrstaZaLetveObjekta(vrsta); v != ocekivano {
+			t.Errorf("%q daje %q, želim %q", vrsta, v, ocekivano)
+		}
+	}
+}

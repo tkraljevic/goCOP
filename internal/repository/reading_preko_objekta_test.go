@@ -212,58 +212,57 @@ func TestUpisPrekoObjektaPiseNaLetve(t *testing.T) {
 	}
 }
 
-// Procjena upisana na ustavi je procjena i na obje letve ustave, pa ručno
-// očitanje uzvodne letve ne postavlja ispravak mjernom uređaju. Izmjena vrste
-// na objektu stiže na obje letve, i na drugom računalu.
+// Obrazac objekta ima jedno polje vrste za oba vodostaja. Granica upisana na
+// ustavi ide na obje letve, s napomenom, pa ručno očitanje ni na jednoj ne
+// postavlja ispravak. Vrh ostaje samo na objektu: letve dobiju praznu vrstu i
+// bez napomene, a izmjena s granice na vrh briše vrstu s letava. Drugo
+// računalo dobiva isto.
 func TestVrstaBiljeskePrekoObjekta(t *testing.T) {
 	a, b := novaOkolinaPreko(t, "a"), novaOkolinaPreko(t, "b")
 	ctx := context.Background()
 	rd := ocitanjeObjekta(a.ustava, cmPreko(143), cmPreko(97))
-	rd.VrstaBiljeske = models.BiljeskaProcjena
+	rd.VrstaBiljeske = models.BiljeskaIznad
+	rd.Note = "voda preko letve"
 	if err := a.repo.Create(ctx, rd); err != nil {
 		t.Fatal(err)
 	}
 	if s, err := a.repo.StanjeIspravka(ctx, a.gornja, kadPreko.Add(time.Hour)); err != nil || !s.RucnoKad.IsZero() {
-		t.Errorf("procjena preko objekta postavlja ispravak: %+v, %v", s, err)
+		t.Errorf("granica preko objekta postavlja ispravak: %+v, %v", s, err)
 	}
-	vrste := func(ime string, c *okolinaPreko, vrsta string) {
+	letve := func(ime string, c *okolinaPreko, vrsta, napomena string) {
 		t.Helper()
 		for _, strana := range []int{prvaStrana, drugaStrana} {
-			if l := c.naPovrsini(t, idPrekoObjekta(rd.ID, strana)); l == nil || l.VrstaBiljeske != vrsta {
-				t.Errorf("%s, strana %d: očitanje letve %+v, očekivana vrsta %q", ime, strana, l, vrsta)
+			l := c.naPovrsini(t, idPrekoObjekta(rd.ID, strana))
+			if l == nil || l.VrstaBiljeske != vrsta || l.Note != napomena {
+				t.Errorf("%s, strana %d: očitanje letve %+v, očekivana vrsta %q i napomena %q", ime, strana, l, vrsta, napomena)
 			}
 		}
 	}
-	vrste("a", a, models.BiljeskaProcjena)
-	for _, vrsta := range []string{"", models.BiljeskaNepouzdano} {
-		rd.VrstaBiljeske = vrsta
+	letve("a", a, models.BiljeskaIznad, "voda preko letve")
+	for _, k := range []struct{ objekt, letve, napomena string }{
+		{models.BiljeskaVrh, "", ""},
+		{models.BiljeskaNepouzdano, models.BiljeskaNepouzdano, "voda preko letve"},
+		{models.BiljeskaDogadaj, "", ""},
+		{models.BiljeskaProcjena, models.BiljeskaProcjena, "voda preko letve"},
+		{"", "", ""},
+	} {
+		rd.VrstaBiljeske = k.objekt
 		if err := a.repo.Update(ctx, rd); err != nil {
 			t.Fatal(err)
 		}
 		a.posalji(t, b.cvorZaRazmjenu, "")
-		vrste("a", a, vrsta)
-		vrste("b", b, vrsta)
+		letve("a", a, k.letve, k.napomena)
+		letve("b", b, k.letve, k.napomena)
+		if o := a.naPovrsini(t, rd.ID); o.VrstaBiljeske != k.objekt {
+			t.Errorf("objekt ima vrstu %q, a upisano je %q", o.VrstaBiljeske, k.objekt)
+		}
 	}
-}
-
-// Sumnjivo očitanje upisano na objektu je sumnjivo i na letvama, pa ni na
-// gornjoj ni na donjoj ne postavlja ispravak mjernog uređaja; isto očitanje
-// bez oznake ga postavlja na obje.
-func TestSumnjivoPrekoObjektaBezIspravka(t *testing.T) {
-	for _, kvaliteta := range []string{models.QualityUncertain, ""} {
-		o := novaOkolinaPreko(t, "a")
-		ctx := context.Background()
-		rd := ocitanjeObjekta(o.ustava, cmPreko(143), cmPreko(97))
-		rd.Quality = kvaliteta
-		if err := o.repo.Create(ctx, rd); err != nil {
-			t.Fatal(err)
-		}
-		for _, letva := range []string{o.gornja, o.donja} {
-			s, err := o.repo.StanjeIspravka(ctx, letva, kadPreko.Add(time.Hour))
-			if err != nil || s.RucnoKad.IsZero() != (kvaliteta == models.QualityUncertain) {
-				t.Errorf("kvaliteta %q, letva %s: zadnje ručno %v (%v)", kvaliteta, letva, s.RucnoKad, err)
-			}
-		}
+	rd.VrstaBiljeske = models.BiljeskaVrh
+	if err := a.repo.Update(ctx, rd); err != nil {
+		t.Fatal(err)
+	}
+	if s, err := a.repo.StanjeIspravka(ctx, a.gornja, kadPreko.Add(time.Hour)); err != nil || s.RucnoKad.IsZero() {
+		t.Errorf("vrh na objektu ne postavlja ispravak na letvi: %+v, %v", s, err)
 	}
 }
 

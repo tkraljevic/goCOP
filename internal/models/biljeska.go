@@ -108,6 +108,20 @@ var PouzdaneVrsteRucnog = []string{"", BiljeskaVrh, BiljeskaDno, BiljeskaDogadaj
 // PouzdaneKvalitete su kvalitete izmjerene vrijednosti, kao u IsMeasured.
 var PouzdaneKvalitete = []string{"", QualityMeasured}
 
+// VrstaZaLetveObjekta je vrsta bilješke koju očitanje objekta daje
+// vodostajima na obje letve. Obrazac objekta ima jedno polje vrste za oba
+// vodostaja, pa se ne zna na koju se stranu vrh, dno ili događaj odnose: te
+// vrste ostaju samo na objektu, a letve dobiju praznu. Procjena, granica,
+// nepouzdano i vrsta iz novijeg programa idu na obje letve, jer je bolje
+// izgubiti jednu ispravnu vrijednost nego pustiti krivu u ispravak i arhivu
+// (Odluke (19. 12. 2026.)). U 0.0.92 obrazac dobiva vrstu za svaku stranu.
+func VrstaZaLetveObjekta(vrsta string) string {
+	if slices.Contains(PouzdaneVrsteRucnog, vrsta) {
+		return ""
+	}
+	return vrsta
+}
+
 // RucnoPouzdano javlja smije li ručno očitanje postaviti ispravak mjernom
 // uređaju i stajati uz njega kao usporedba: vrsta bilješke i kvaliteta su mu
 // na popisu pouzdanih. Isto pravilo u upitima računa repository
