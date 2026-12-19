@@ -121,3 +121,14 @@ func TestVisiVrhNePremoscujeRupu(t *testing.T) {
 		t.Errorf("rupa u nizu premoštena: %+v", v)
 	}
 }
+
+// Niz kvarova ne daje viši vrh: u njemu su vrijednosti mjernog uređaja u
+// kvaru, i kad su blizu spojenog niza. Nalaz pregleda #1117.
+func TestVisiVrhBezNizaKvarova(t *testing.T) {
+	r := arhivaSVrhom(t,
+		map[string][]float64{"letva-hv-kvar": {642, 645, 649, 652, 654, 651, 647, 644}},
+		[]float64{636, 637, 639, 640, 640, 640, 639, 638})
+	if v := r.visiVrh(context.Background(), "primjer", "vodostaj", "2019-04-09", 640); v != nil {
+		t.Errorf("niz kvarova dao je viši vrh: %+v", v)
+	}
+}
