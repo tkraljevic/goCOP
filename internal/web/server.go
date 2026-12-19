@@ -241,6 +241,7 @@ func templateFuncs() template.FuncMap {
 		"svjeze":             func() int64 { return time.Now().Unix() },
 		"osStacionaze":       models.OsStacionaze,
 		"vrsteBiljeske":      func() []struct{ Vrsta, Naziv, Opis string } { return models.VrsteBiljeske },
+		"jeVrstaBiljeske":    models.JeVrstaBiljeske,
 		"ledenePojave":       func() []string { return models.LedenePojave },
 		"nazivLeda":          models.NazivLeda,
 		"vrstaBiljeskeNaziv": models.NazivVrsteBiljeske,

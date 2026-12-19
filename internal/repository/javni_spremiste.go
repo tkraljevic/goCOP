@@ -96,25 +96,26 @@ func (s *JavniSpremiste) Razine(ctx context.Context, stationID string, od, do ti
 // Vodostaji vraća vodostaje koje letva ima u razdoblju, redom mjerenja, i
 // ono što ispravak telemetrije (javnivodostaji) treba znati o vremenu prije
 // njega: zadnji preuzeti, po kojem se zna koliki je ispravak vrijedio na
-// početku razdoblja, i zadnje ručno iz deset dana prije razdoblja sa svim
-// preuzetima od njega do razdoblja, po kojima se zna je li prvo ručno u
-// razdoblju potvrdilo ispravak i je li uređaj u međuvremenu bio u ispadu.
+// početku razdoblja, i zadnje pouzdano ručno iz deset dana prije razdoblja
+// sa svim preuzetima od njega do razdoblja, po kojima se zna je li prvo ručno
+// u razdoblju potvrdilo ispravak i je li uređaj u međuvremenu bio u ispadu.
+// Ručno koje nije pouzdano (rucnoPouzdano) ne daje ispravak, pa se ne vraća.
 func (s *JavniSpremiste) Vodostaji(ctx context.Context, stationID string, od, do time.Time) ([]models.UpisanoOcitanje, error) {
 	const vodostaji = `SELECT id, measured_at, level_cm, sirovo_cm, source, origin FROM readings
 		WHERE station_id = ? AND level_cm IS NOT NULL AND `
 	rows, err := s.db.QueryContext(ctx, `WITH rucno AS (`+vodostaji+`source = ? AND measured_at >= ? AND measured_at < ?
-			ORDER BY measured_at DESC LIMIT 1)
+			AND `+rucnoPouzdano+` ORDER BY measured_at DESC LIMIT 1)
 		SELECT * FROM (`+vodostaji+`source = ? AND measured_at < ? ORDER BY measured_at DESC LIMIT 1)
 		UNION SELECT * FROM rucno
 		UNION `+vodostaji+`source = ? AND measured_at < ? AND measured_at >= COALESCE((SELECT MAX(measured_at) FROM readings
 			WHERE station_id = ? AND source = ? AND level_cm IS NOT NULL AND measured_at <= (SELECT measured_at FROM rucno)),
 			(SELECT measured_at FROM rucno))
-		UNION `+vodostaji+`measured_at BETWEEN ? AND ?
+		UNION `+vodostaji+`measured_at BETWEEN ? AND ? AND (source <> ? OR `+rucnoPouzdano+`)
 		ORDER BY measured_at`,
 		stationID, models.ReadingSourceManual, od.Add(-10*24*time.Hour).UTC(), od.UTC(), // isto kao rasponIspravka
 		stationID, models.ReadingSourceImport, od.UTC(),
 		stationID, models.ReadingSourceImport, od.UTC(), stationID, models.ReadingSourceImport,
-		stationID, od.UTC(), do.UTC())
+		stationID, od.UTC(), do.UTC(), models.ReadingSourceManual)
 	if err != nil {
 		return nil, err
 	}

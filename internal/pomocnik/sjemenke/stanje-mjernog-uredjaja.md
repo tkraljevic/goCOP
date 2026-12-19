@@ -21,7 +21,10 @@ Zadano gleda zadnjih 30 dana; `days` može biti od 1 do 90.
   sam iz ostalih polja. `device_sending` false i `silent_since` znače da
   uređaj ne šalje mjerenja od tog trenutka.
 - `last_manual`: zadnje ručno očitanje, kad je novije od zadnjeg para
-  ručno/uređaj. Tada reci da je letva očitana ručno.
+  ručno/uređaj. Tada reci da je letva očitana ručno. Procjena, voda preko
+  letve, letva na suhom, nepouzdano očitanje i sumnjiva ili
+  rekonstruirana vrijednost nisu ni ovdje ni u `manual_vs_device`, jer ne
+  postavljaju ispravak.
 - `correction`: za koliko se preuzeta očitanja sada ispravljaju po
   ručnom (`offset_cm`, s predznakom) i od kada (`since_at`). Kad je
   `since_before_period` true, isti ispravak vrijedi od prije početka

@@ -1334,6 +1334,9 @@ func (h *ReadingsHandler) HandleUpdate(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Nedostaje identifikator očitanja", http.StatusBadRequest)
 		return
 	}
+	if zadrziVrstu(r) {
+		rd.VrstaBiljeske = service.ZadrziVrstuBiljeske
+	}
 	if err := h.readingService.Update(r.Context(), perms, rd); err != nil {
 		redirectWith(w, r, "/readings/edit/"+rd.ID.String(), "error", err.Error())
 		return
@@ -1456,6 +1459,17 @@ func primijeniIspravke(vals []models.SpojenaVrijednost, ispravci map[int64]model
 		vals[i].Ispravljeno = true
 		vals[i].Razlog = is.Razlog
 	}
+}
+
+// zadrziVrstu kaže da izmjena ostavlja zapisanu vrstu bilješke: obrazac je
+// nije mijenjao (ostaje i vrsta koja je s drugog računala stigla dok je
+// obrazac bio otvoren) ili je to vrsta iz novijeg programa koju ovaj ne zna
+func zadrziVrstu(r *http.Request) bool {
+	v := strings.TrimSpace(r.FormValue("vrsta_biljeske"))
+	if v != "" && vrstaBiljeskeIz(v) == "" {
+		return true
+	}
+	return r.Form.Has("vrsta_biljeske_prije") && v == r.FormValue("vrsta_biljeske_prije")
 }
 
 // vrstaBiljeskeIz prima samo ono što je na zatvorenom popisu. Vrsta ima
