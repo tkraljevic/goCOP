@@ -686,6 +686,39 @@ func TestIzvozIzdanjaSOcitanjimaIzArhive(t *testing.T) {
 	provjeriIzmjereno(t, izmjereno, "protok", "", "4")
 }
 
+// Srednjoj je operater u četvrtom satu nakon izdanja upisao procjenu od
+// 540 cm uz uređaj koji javlja 120 cm, a u šestom, kad uređaj nije javio
+// ništa, procjenu i preračunato ručno s protokom. Procjena nije mjerenje:
+// u četvrtom je izmjereno ono s uređaja, a u šestom ništa. Pouzdano ručno
+// u sedmom satu ostaje.
+func TestIzvozIzdanjaBezRucneProcjene(t *testing.T) {
+	r := novaRijekaSKvarom(t)
+	ctx := context.Background()
+	izdano := time.Now().UTC().Truncate(time.Hour).Add(-48 * time.Hour)
+	sat := func(h int) time.Time { return izdano.Add(time.Duration(h) * time.Hour) }
+	for kad := sat(-24); !kad.After(sat(10)); kad = kad.Add(time.Hour) {
+		if !kad.Equal(sat(6)) && !kad.Equal(sat(7)) {
+			upisiSat(r, kad, 120, 50, "")
+		}
+	}
+	rucno := func(kad time.Time, cm *int, q *float64, kvaliteta, vrsta string) {
+		if err := r.ocitanja.Create(ctx, &models.Reading{StationID: r.postaje["srednja"].ID.String(), MeasuredAt: kad,
+			LevelCm: cm, FlowM3s: q, Quality: kvaliteta, VrstaBiljeske: vrsta, Source: models.ReadingSourceManual}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	procjena, pouzdano, protok := 540, 121, 80.0
+	rucno(sat(4).Add(5*time.Minute), &procjena, nil, "", models.BiljeskaProcjena)
+	rucno(sat(6), &procjena, nil, "", models.BiljeskaProcjena)
+	rucno(sat(6).Add(10*time.Minute), nil, &protok, models.QualityReconstructed, "")
+	rucno(sat(7), &pouzdano, nil, "", "")
+	izmjereno := izvozSrednje(t, r, izdano)
+	provjeriIzmjereno(t, izmjereno, "vodostaj", "120", "3", "4", "5", "8")
+	provjeriIzmjereno(t, izmjereno, "vodostaj", "", "6")
+	provjeriIzmjereno(t, izmjereno, "vodostaj", "121", "7")
+	provjeriIzmjereno(t, izmjereno, "protok", "", "6")
+}
+
 // Četvrti sat nakon izdanja nema očitanja u punom satu, nego jedno deset
 // minuta prije (120 cm) i jedno deset minuta poslije (900 cm). Sito sudi
 // ranije, pa i izmjereno mora biti ranije, a ne kasnije koje sito nije ni

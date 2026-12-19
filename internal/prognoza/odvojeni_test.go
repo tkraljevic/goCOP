@@ -916,7 +916,10 @@ func TestNizvodnoOdOdbijeneLetve(t *testing.T) {
 	dodajLetvuPotoka(t, oc, "4", "potok-sredina", zadnji.Add(-6*time.Hour), 48)
 	dodajLetvuPotoka(t, oc, "5", "potok-dole", zadnji, 48)
 	dodajLetvuPotoka(t, oc, "6", "potok-ispod", zadnji, 48)
-	if _, err := oc.Exec(`UPDATE readings SET level_cm = 20000 WHERE station_id = '3'`); err != nil {
+	// nemogući broj javlja mjerni uređaj; ručni takav broj ne ulazi ni u
+	// račun (models.RucnoZaRacun)
+	if _, err := oc.Exec(`UPDATE readings SET level_cm = 20000, source = ? WHERE station_id = '3'`,
+		models.ReadingSourceAutomatic); err != nil {
 		t.Fatal(err)
 	}
 	sredina := zapisPotoka("potok-sredina", "potok-vrh", 2)

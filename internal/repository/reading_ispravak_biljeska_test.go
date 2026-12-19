@@ -108,11 +108,12 @@ func TestRucnoPouzdanoUUpituKaoUProgramu(t *testing.T) {
 	for _, v := range vrste {
 		for _, q := range kvalitete {
 			var uUpitu bool
-			if err := baza.QueryRow(`WITH r(vrsta_biljeske, quality) AS (VALUES (?, ?))
-				SELECT count(*) > 0 FROM r WHERE `+rucnoPouzdano, v, q).Scan(&uUpitu); err != nil {
+			if err := baza.QueryRow(`WITH readings(source, level_cm, vrsta_biljeske, quality) AS (VALUES (?, 120, ?, ?))
+				SELECT count(*) > 0 FROM readings WHERE `+models.UvjetRucnogZaRacun(""), models.ReadingSourceManual, v, q).Scan(&uUpitu); err != nil {
 				t.Fatal(err)
 			}
-			uProgramu := models.Reading{VrstaBiljeske: v, Quality: q}.RucnoPouzdano()
+			cm := 120
+			uProgramu := models.Reading{VrstaBiljeske: v, Quality: q, LevelCm: &cm}.RucnoPouzdano()
 			if uUpitu != uProgramu {
 				t.Errorf("vrsta %q, kvaliteta %q: u upitu %v, u programu %v", v, q, uUpitu, uProgramu)
 			}

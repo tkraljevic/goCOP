@@ -1422,8 +1422,9 @@
       program s njima ne računa: ne ispravljaju mjerni uređaj i ne ulaze u prognozu ni u arhivu. Isto
       vrijedi za očitanje označeno kao sumnjivo ili preračunato. Obična napomena, maksimum, minimum i
       događaj ispravljaju uređaj kao i dosad.</p>
-    <p>Oznaka zasad ne mijenja zabilježeni najviši i najniži vodostaj letve. On se računa iz arhive i
-      svih očitanja, s oznakom ili bez nje.</p>
+    <p>Oznaka maksimuma ili minimuma zasad ne mijenja zabilježeni najviši i najniži vodostaj letve. On
+      se računa iz arhive i iz očitanja s kojima program računa, pa procjena, voda preko letve, letva na
+      suhom i nepouzdano očitanje u njega ne ulaze.</p>
     <p>Kad u napomenu upišeš npr. „maksimum” ili „minimum”, program sam predloži vrstu.</p>
     <p>Uz to obrazac ima još ova polja:</p>
     <ul>
@@ -1941,7 +1942,8 @@
     <p>Na isti način ulaže i ručna očitanja s letve, kao zaseban izvor, onakva kakva su očitana. To
       radi i za letvu koja ima samo ručna očitanja, ako ovo računalo drži izvorne datoteke arhive te
       letve. Ne ulazi očitanje uz koje je bilješka „procjena, nije očitano”, „nepouzdano očitanje”,
-      „voda preko letve” ili „letva na suhom”. Ako ručno očitanje ispraviš, ispravak stigne i u arhivu dok je očitanje
+      „voda preko letve” ili „letva na suhom”, ni očitanje označeno kao sumnjivo ili preračunato.
+      Ako ručno očitanje ispraviš, ispravak stigne i u arhivu dok je očitanje
       još u programu. Ako ga obrišeš ili mu promijeniš vrijeme, arhiva to dobije samo za očitanja
       mlađa od 12 dana.</p>
     <p>Računalo s ulogom <em>Izdaje prognozu</em> isto radi s kišom, snijegom i temperaturom zraka
@@ -1983,10 +1985,11 @@
       <li>dojava ide u izvor <code>cop</code>,</li>
       <li>ručno očitano na letvi ide u <code>cop-rucno</code>, jer je čovjek pred letvom neovisna
         kontrola telemetrije i ne stapa se s njom,</li>
-      <li>rekonstruirano ide u <code>preracun-cop</code>,</li>
-      <li>sumnjiva očitanja se ne ulažu,</li>
-      <li>ne ulaže se ni ručno očitanje uz bilješku „procjena, nije očitano”, „nepouzdano
-        očitanje”, „voda preko letve” ili „letva na suhom”, kao ni pri noćnom ulaganju.</li>
+      <li>rekonstruirano očitanje koje nije ručno ide u <code>preracun-cop</code>,</li>
+      <li>sumnjiva očitanja se ne ulažu, a ni ručno očitanje označeno kao preračunato,</li>
+      <li>uz bilješku „procjena, nije očitano”, „nepouzdano očitanje”, „voda preko letve” ili
+        „letva na suhom” ne ulaže se vodostaj ručnog očitanja, kao ni pri noćnom ulaganju.
+        Izmjerena temperatura vode i protok tog očitanja ulažu se.</li>
     </ul>
     <p>Uložena očitanja i dalje stoje u operativnoj bazi i knjizi verzija. Opterećivati ih prestaju
       tek nakon pospremanja, koje briše očitanja i njihove verzije.</p>
