@@ -495,11 +495,21 @@ func (s *ReadingService) Create(ctx context.Context, perms *models.UserPermissio
 // ErrOdrazObjekta: očitanje letve upisano je na objektu, pa se ispravlja ondje
 var ErrOdrazObjekta = errors.New("ovo očitanje je upisano na objektu, pa se ispravlja i briše na objektu")
 
-// Update mijenja postojeće očitanje; letva se ne mijenja
 // ZadrziVrstuBiljeske kao vrsta bilješke u izmjeni znači da vrsta ostaje
 // kakva je zapisana
 const ZadrziVrstuBiljeske = "ZADRZI"
 
+// vrstaZaIzmjenu je vrsta bilješke koju izmjena sprema: nova kad je poznata
+// (i prazna, obična napomena), a zapisana kad izmjena traži ZadrziVrstuBiljeske ili donosi
+// vrstu iz novijeg programa.
+func vrstaZaIzmjenu(nova, zapisana string) string {
+	if !models.JeVrstaBiljeske(nova) {
+		return zapisana
+	}
+	return nova
+}
+
+// Update mijenja postojeće očitanje; letva se ne mijenja
 func (s *ReadingService) Update(ctx context.Context, perms *models.UserPermissions, rd *models.Reading) error {
 	existing, err := s.repo.Get(ctx, rd.ID)
 	if err != nil {
@@ -516,10 +526,7 @@ func (s *ReadingService) Update(ctx context.Context, perms *models.UserPermissio
 	}
 	rd.StationID, rd.StructureID = existing.StationID, existing.StructureID
 	rd.Origin, rd.SourceRef, rd.UserID, rd.CreatedAt = existing.Origin, existing.SourceRef, existing.UserID, existing.CreatedAt
-	if rd.VrstaBiljeske != "" && !models.JeVrstaBiljeske(rd.VrstaBiljeske) {
-		// ZadrziVrstuBiljeske ili vrsta iz novijeg programa: ostaje zapisana
-		rd.VrstaBiljeske = existing.VrstaBiljeske
-	}
+	rd.VrstaBiljeske = vrstaZaIzmjenu(rd.VrstaBiljeske, existing.VrstaBiljeske)
 	if err := s.validate(rd, s.kotaLetve(ctx, rd.StationID)); err != nil {
 		return err
 	}
