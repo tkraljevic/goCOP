@@ -105,8 +105,8 @@ func (u *Ulagac) prijenos(letva string) (arhiva.Prijenos, error) {
 
 // preneseni su retci živih izvora preneseni na ostale dojave iste letve
 // (arhiva.PreneseniRetci). Pišu se iznova svaki put iz redaka živih
-// izvora, uz stare retke za izdane sate koje novi izračun više ne daje
-// (zadrzaniPreneseni). Letvi kojoj se stablo, umjerenje ili evidencija
+// izvora, uz dijelove starih redaka koje novi izračun više ne daje, a
+// zadnja ih je gradnja odvojila (zadrzaniPreneseni). Letvi kojoj se stablo, umjerenje ili evidencija
 // ulaganja ne da pročitati ostaju stari preneseni retci, pa sati ne bi ušli
 // u arhivu samo zato što stablo nije bilo čitljivo.
 func (u *Ulagac) preneseni(zivi, stari []arhiva.KvarPrograma) ([]arhiva.KvarPrograma, error) {
