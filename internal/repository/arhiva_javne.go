@@ -103,3 +103,23 @@ func (r *ArhivaRepository) SatiKvara(ctx context.Context, letva, izvor string, o
 	}
 	return out, nil
 }
+
+// SatiIzdvojeni su puni sati u [od, do) u kojima je bar jedan vodostaj
+// letve odvojen u niz kvarova (arhiva.Kvarni), od najstarijeg. Natpis na
+// stranici letve po njima kaže koliko je sati izdvojeno iz arhive.
+func (r *ArhivaRepository) SatiIzdvojeni(ctx context.Context, letva string, od, do time.Time) ([]time.Time, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT DISTINCT o.vrijeme - o.vrijeme % 3600 AS sat FROM nizovi n JOIN ocitanja o ON o.niz = n.id
+		WHERE n.letva = ? AND n.izvor LIKE ? AND n.velicina = 'vodostaj' AND o.vrijeme >= ? AND o.vrijeme < ? ORDER BY sat`,
+		letva, "%"+arhiva.Kvarni(""), od.Unix(), do.Unix())
+	var out []time.Time
+	err = zaRedove(rows, err, func() error {
+		var sat int64
+		err := rows.Scan(&sat)
+		out = append(out, time.Unix(sat, 0).UTC())
+		return err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("izdvojeni sati iz arhive: %w", err)
+	}
+	return out, nil
+}

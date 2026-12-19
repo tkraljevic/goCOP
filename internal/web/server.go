@@ -872,6 +872,7 @@ func (s *Server) setupRoutes() {
 		s.templates["readings.html"], s.templates["reading_history.html"], s.templates["reading_form.html"])
 	readingsH.SetFollow(s.followRepo, s.onFollowChange)
 	readingsH.SetArhiva(s.Arhiva)
+	readingsH.SetStabloArhive(func() string { return s.podaciDir })
 	readingsH.SetPrognoze(s.Prognoze)
 	readingsH.SetAkti(func() *service.AktService { return s.akti })
 	readingsH.SetKisomjeri(func() *service.KisomjerService { return s.kisomjeri })
