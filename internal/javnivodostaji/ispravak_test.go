@@ -649,19 +649,28 @@ func TestIspravakOdKrajaIspadaNajviseDesetDana(t *testing.T) {
 	}
 }
 
-// Uz dvije rupe i ijedan dokazani ispad vrijedi početak zadnje rupe, bila
-// ona dokazana ili ne, a kad nijedna nije dokazana, početak prve nepoznate.
+// Uz dvije rupe vrijedi početak prve duge rupe, bez obzira na to za koju
+// rupu računalo ima dokaz: uz ijedan dokazani ispad to je ispad, a bez njega
+// nepoznato, i kad je uređaj u prvoj rupi radio, a za drugu se ne zna.
 func TestStanjeIzmedjuPocetakRupe(t *testing.T) {
 	vremena := []time.Time{uSat(0, 0), uSat(0, 10), uSat(0, 11), uSat(1, 0), uSat(1, 1)}
-	dokaz := []models.Preuzimanje{{Kad: uSat(0, 7), Zadnje: uSat(0, 0)}, {Kad: uSat(0, 20), Zadnje: uSat(0, 11)}}
-	if r, od := stanjeIzmedju(vremena, time.Time{}, uSat(1, 1), dokaz); r != models.RupaIspad || !od.Equal(uSat(0, 11)) {
-		t.Errorf("dvije dokazane: %v od %v, želim ispad od 11 h", r, od)
-	}
-	if r, od := stanjeIzmedju(vremena, time.Time{}, uSat(1, 1), dokaz[:1]); r != models.RupaIspad || !od.Equal(uSat(0, 11)) {
-		t.Errorf("dokazana samo prva: %v od %v, želim ispad od 11 h", r, od)
-	}
-	if r, od := stanjeIzmedju(vremena, time.Time{}, uSat(1, 1), nil); r != models.RupaNepoznata || !od.Equal(uSat(0, 0)) {
-		t.Errorf("bez dokaza: %v od %v, želim nepoznato od 0 h", r, od)
+	prva := models.Preuzimanje{Kad: uSat(0, 7), Zadnje: uSat(0, 0)}
+	druga := models.Preuzimanje{Kad: uSat(0, 20), Zadnje: uSat(0, 11)}
+	radila := models.Preuzimanje{Kad: uSat(0, 5), Zadnje: uSat(0, 3)}
+	for _, s := range []struct {
+		ime   string
+		dokaz []models.Preuzimanje
+		zelim models.Rupa
+	}{
+		{"obje dokazane", []models.Preuzimanje{prva, druga}, models.RupaIspad},
+		{"dokazana prva", []models.Preuzimanje{prva}, models.RupaIspad},
+		{"dokazana druga", []models.Preuzimanje{druga}, models.RupaIspad},
+		{"bez dokaza", nil, models.RupaNepoznata},
+		{"u prvoj radio, druga nepoznata", []models.Preuzimanje{radila}, models.RupaNepoznata},
+	} {
+		if r, od := stanjeIzmedju(vremena, time.Time{}, uSat(1, 1), s.dokaz); r != s.zelim || !od.Equal(uSat(0, 0)) {
+			t.Errorf("%s: %v od %v, želim %v od 0 h", s.ime, r, od, s.zelim)
+		}
 	}
 	if r, _ := stanjeIzmedju(vremena, uSat(1, 0), uSat(1, 1), nil); r != models.RupaUredjajRadio {
 		t.Errorf("bez rupe: %v", r)
@@ -684,12 +693,14 @@ func dvijeRupe() []models.UpisanoOcitanje {
 }
 
 // Dvije rupe dulje od šest sati između dva ručna, a računala imaju dokaz
-// za različite rupe: za obje i samo za prvu, ili samo za prvu i samo za
-// drugu. Svako računa od iste rupe, pa od drugog kruga nijedno ne
-// prepravlja očitanja, kojim god redom rade.
+// za različite rupe. Svako s dokazom računa od prve rupe, pa novi ispravak
+// dobiju i sati između rupa, a od drugog kruga nijedno računalo ne
+// prepravlja očitanja, kojim god redom rade. Računalo bez dokaza, i ono
+// kojem je u prvoj rupi uređaj radio, a za drugu ne zna, unatrag ne piše.
 func TestDvijeRupeRazlicitDokaz(t *testing.T) {
 	prva := models.Preuzimanje{Kad: uSat(0, 7), Zadnje: uSat(0, 0)}
 	druga := models.Preuzimanje{Kad: uSat(0, 17), Zadnje: uSat(0, 10)}
+	radila := models.Preuzimanje{Kad: uSat(0, 5), Zadnje: uSat(0, 3)}
 	uskladi := func(upisana []models.UpisanoOcitanje, preuzimanja []models.Preuzimanje) []models.IspravljenoOcitanje {
 		return sloziPlanIspravka(upisana, nil, probnoPodrijetlo, time.Time{}, bezUmjerenja, preuzimanja).
 			zaUpisana(upisana, probnoPodrijetlo, bezUmjerenja)
@@ -698,17 +709,21 @@ func TestDvijeRupeRazlicitDokaz(t *testing.T) {
 		ime  string
 		a, b []models.Preuzimanje
 	}{
-		{"obje i prva", []models.Preuzimanje{prva, druga}, []models.Preuzimanje{prva}},
 		{"prva i druga", []models.Preuzimanje{prva}, []models.Preuzimanje{druga}},
+		{"obje i druga", []models.Preuzimanje{prva, druga}, []models.Preuzimanje{druga}},
+		{"obje i prva", []models.Preuzimanje{prva, druga}, []models.Preuzimanje{prva}},
+		{"prva i bez dokaza", []models.Preuzimanje{prva}, nil},
+		{"druga i radila u prvoj", []models.Preuzimanje{druga}, []models.Preuzimanje{radila}},
 	} {
 		for _, red := range [][2][]models.Preuzimanje{{s.a, s.b}, {s.b, s.a}} {
 			upisana := dvijeRupe()
-			prvi := uskladi(upisana, red[0])
-			if len(prvi) == 0 {
-				t.Fatalf("%s: prvo računalo ništa ne ispravlja", s.ime)
-			}
-			upisana = primijeni(upisana, prvi)
+			upisana = primijeni(upisana, uskladi(upisana, red[0]))
 			upisana = primijeni(upisana, uskladi(upisana, red[1]))
+			for _, h := range []int{8, 9} {
+				if cm := preuzetoU(upisana, uSat(0, h)); cm != 337 {
+					t.Errorf("%s: između rupa u %d h upisano %d, želim vrijednost po novom ispravku", s.ime, h, cm)
+				}
+			}
 			for i, preuzimanja := range red {
 				if p := uskladi(upisana, preuzimanja); len(p) != 0 {
 					t.Errorf("%s: računalo %d u drugom krugu prepravlja %d očitanja", s.ime, i+1, len(p))
@@ -716,4 +731,33 @@ func TestDvijeRupeRazlicitDokaz(t *testing.T) {
 			}
 		}
 	}
+	for _, preuzimanja := range [][]models.Preuzimanje{nil, {radila}} {
+		upisana := dvijeRupe()
+		for _, p := range uskladi(upisana, preuzimanja) {
+			if kad := kadOcitanja(upisana, p.ID); kad.Before(uSat(1, 0)) {
+				t.Errorf("računalo bez dokaza ispada prepravlja očitanje iz %v", kad)
+			}
+		}
+	}
+}
+
+// preuzetoU je upisani vodostaj preuzetog očitanja u trenutku kad; 0 kad
+// ga nema.
+func preuzetoU(upisana []models.UpisanoOcitanje, kad time.Time) int {
+	for _, o := range upisana {
+		if !o.Rucno && o.Kad.Equal(kad) {
+			return o.Cm
+		}
+	}
+	return 0
+}
+
+// kadOcitanja je vrijeme upisanog očitanja id.
+func kadOcitanja(upisana []models.UpisanoOcitanje, id uuid.UUID) time.Time {
+	for _, o := range upisana {
+		if o.ID == id {
+			return o.Kad
+		}
+	}
+	return time.Time{}
 }

@@ -19,7 +19,9 @@ package javnivodostaji
 //     (Odluke (9. 12. 2026.)). Do tog ručnog vrijedi ispravak od prije
 //     ispada, a novi vrijedi i za očitanja od kraja ispada do ručnog, najviše
 //     rasponIspravka unatrag: uređaj se poslije ispada ne mijenja dok ga
-//     motritelj ne očita (Odluke (19. 12. 2026.)). Ispad se broji samo kad
+//     motritelj ne očita (Odluke (19. 12. 2026.)). Kad je od prethodnog
+//     ručnog bilo više rupa, novi vrijedi od prve, pa i za sate između
+//     rupa, bez obzira na to za koju rupu računalo ima dokaz. Ispad se broji samo kad
 //     je ovo računalo za vrijeme rupe uspješno preuzimalo letvu, a izvor
 //     nije dao ništa novo (models.StanjeRupe); računalo koje je tada bilo
 //     ugašeno računa po starom pravilu dok ne stigne drugo ručno očitanje, a
@@ -324,31 +326,30 @@ func vremenaUredjaja(redci []Redak, preuzeta []models.UpisanoOcitanje) []time.Ti
 // stanjeIzmedju je što ovo računalo zna o rupama u javljanju mjernog uređaja
 // (vremena) koje završavaju poslije trenutka od, a najkasnije u do: ispad
 // kad je ijedna dokazani ispad, nepoznato kad za ijednu ne zna, a inače da
-// je uređaj radio (i kad rupe nema). Uz to vraća početak rupe: uz ispad
-// početak zadnje duge rupe, i kad baš za nju ovo računalo nema dokaza, a uz
-// nepoznato početak prve nepoznate. Računala s dokazom za različite rupe
-// tako računaju od iste rupe i jedno drugome ne vraćaju zapis.
+// je uređaj radio (i kad rupe nema). Uz to vraća početak prve duge rupe,
+// bez obzira na to za koju rupu ovo računalo ima dokaz. Računala s dokazom
+// za različite rupe tako računaju od iste rupe i jedno drugome ne vraćaju
+// zapis, a sati između rupa dobiju novi ispravak (Odluke (19. 12. 2026.)).
 func stanjeIzmedju(vremena []time.Time, od, do time.Time, preuzimanja []models.Preuzimanje) (models.Rupa, time.Time) {
 	stanje, pocetak := models.RupaUredjajRadio, time.Time{}
-	var zadnja time.Time
 	ispad := false
 	for i := 1; i < len(vremena); i++ {
 		a, b := vremena[i-1], vremena[i]
 		if !dugaRupa(a, b, od, do) {
 			continue
 		}
-		zadnja = a
+		if pocetak.IsZero() {
+			pocetak = a
+		}
 		switch models.StanjeRupe(a, b, preuzimanja) {
 		case models.RupaIspad:
 			ispad = true
 		case models.RupaNepoznata:
-			if stanje != models.RupaNepoznata {
-				stanje, pocetak = models.RupaNepoznata, a
-			}
+			stanje = models.RupaNepoznata
 		}
 	}
 	if ispad {
-		return models.RupaIspad, zadnja
+		return models.RupaIspad, pocetak
 	}
 	return stanje, pocetak
 }
