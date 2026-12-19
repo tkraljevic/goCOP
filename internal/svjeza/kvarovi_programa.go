@@ -5,11 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math"
 	"slices"
 	"strings"
 	"time"
 
 	"gocop/internal/arhiva"
+	"gocop/internal/models"
 )
 
 // Popis kvarova programa (Odluke (19. 12. 2026.)): sate za koje program zna
@@ -33,22 +35,39 @@ type KvarLetve struct {
 
 // popisiKvarove napiše popis kvarova programa iznova: ručne oznake iz baze
 // čvora, upisane kvarove koje je potvrdila susjedna letva i nove kvarove
-// letvi koje su sad uložene. Letva kojoj se popis promijenio ide u
-// iz.Kvarovi i dobije veliku promjenu, pa se gradi i izdaje iste noći.
+// letvi koje su sad uložene. Letva kojoj se promijenilo što je već izdano
+// ide u iz.Kvarovi i dobije veliku promjenu, pa se gradi i izdaje iste noći.
 // Kvar letve koji se ne da provjeriti ne zaustavlja ostale.
 func (u *Ulagac) popisiKvarove(sada time.Time, letve []string, iz *Ishod) error {
 	stari, err := arhiva.CitajKvarovePrograma(u.Koren)
 	if err != nil {
 		return err // preko pokvarenog popisa se ne piše; gradnja na njemu ionako staje
 	}
-	novi, err := u.retciOznaka()
+	oznake, lose, err := u.oznakeKvara()
 	if err != nil {
 		return err
 	}
+	novi, grOznaka := u.retciOznaka(oznake, lose, stari)
 	potvrdjeni, greske := u.retciPotvrdjenih(sada, letve, stari)
 	zivi := append(novi, potvrdjeni...)
 	preneseni, gr := u.preneseni(zivi, stari)
-	return errors.Join(greske, gr, u.zamijeniPopis(stari, append(zivi, preneseni...), iz))
+	ostali, grOstalih := retciBezRazloga(stari)
+	return errors.Join(grOznaka, greske, gr, grOstalih, u.zamijeniPopis(stari, slices.Concat(zivi, preneseni, ostali), iz))
+}
+
+// retciBezRazloga su retci popisa kojima razlog nije ni oznaka ni susjed:
+// redak bez devetog stupca ili s razlogom koji ovaj program ne zna.
+// Program ih ne zna napisati iznova, pa ostaju kakvi jesu, da se njihovi
+// sati ne vrate tiho u arhivu, a greška u dnevniku kaže koliko ih je
+// (nalaz pregleda #1117).
+func retciBezRazloga(stari []arhiva.KvarPrograma) ([]arhiva.KvarPrograma, error) {
+	out := slices.DeleteFunc(slices.Clone(stari), func(k arhiva.KvarPrograma) bool {
+		return k.Razlog == arhiva.RazlogOznaka || k.Razlog == arhiva.RazlogSusjed
+	})
+	if len(out) == 0 {
+		return nil, nil
+	}
+	return out, fmt.Errorf("retci bez razloga koji program zna ostaju kakvi jesu (%d); popis piše program, a ručni kvar ide u kvarovi.csv", len(out))
 }
 
 // ziv javlja je li izvor živ: njegove retke svježa arhiva piše sama, a
@@ -57,10 +76,37 @@ func ziv(izvor string) bool {
 	return slices.Contains(slices.Collect(maps.Values(IzvoriUzivo)), izvor)
 }
 
+// sirovi su uvezeni nizovi mjernih uređaja Hrvatskih voda. Nose vrijednost
+// uređaja prije umjerenja letve, jer se umjerava samo pri preuzimanju, a
+// živi izvori iste letve nose preračunatu (Station.Umjeri).
+var sirovi = []string{"letva-hv", "geolux", "geolux-seba", "geolux-radar"}
+
+// prijenos su pravila prijenosa kvara za letvu: živi izvori i umjerenje
+// letve za vodostaj uvezenih nizova istog uređaja.
+func (u *Ulagac) prijenos(letva string) (arhiva.Prijenos, error) {
+	var st models.Station
+	err := u.Baza.QueryRow(`SELECT umjerenje_odsjecak, umjerenje_nagib FROM stations WHERE code = ?`, letva).
+		Scan(&st.UmjerenjeOdsjecak, &st.UmjerenjeNagib)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return arhiva.Prijenos{}, err
+	}
+	p := arhiva.Prijenos{Ziv: ziv}
+	if st.ImaUmjerenje() {
+		p.UJedinicama = func(izvor string, v float64) float64 {
+			if !slices.Contains(sirovi, izvor) {
+				return v
+			}
+			return float64(st.Umjeri(int(math.Round(v))))
+		}
+	}
+	return p, nil
+}
+
 // preneseni su retci živih izvora preneseni na ostale dojave iste letve
 // (arhiva.PreneseniRetci). Pišu se iznova svaki put iz redaka živih
-// izvora. Letvi kojoj se stablo ne da pročitati ostaju stari preneseni
-// retci, pa sati ne bi ušli u arhivu samo zato što stablo nije bilo čitljivo.
+// izvora. Letvi kojoj se stablo ili umjerenje ne da pročitati ostaju stari
+// preneseni retci, pa sati ne bi ušli u arhivu samo zato što stablo nije
+// bilo čitljivo.
 func (u *Ulagac) preneseni(zivi, stari []arhiva.KvarPrograma) ([]arhiva.KvarPrograma, error) {
 	poLetvi := map[string][]arhiva.KvarPrograma{}
 	for _, k := range zivi {
@@ -69,7 +115,7 @@ func (u *Ulagac) preneseni(zivi, stari []arhiva.KvarPrograma) ([]arhiva.KvarProg
 	var out []arhiva.KvarPrograma
 	var greske error
 	for _, letva := range slices.Sorted(maps.Keys(poLetvi)) {
-		retci, err := arhiva.PreneseniRetci(u.Koren, letva, poLetvi[letva], ziv)
+		retci, err := u.preneseniLetve(letva, poLetvi[letva])
 		if err != nil {
 			greske = errors.Join(greske, fmt.Errorf("preneseni kvar letve %s: %w", letva, err))
 			retci = slices.DeleteFunc(slices.Clone(stari), func(k arhiva.KvarPrograma) bool { return k.Letva != letva || ziv(k.Izvor) })
@@ -79,6 +125,15 @@ func (u *Ulagac) preneseni(zivi, stari []arhiva.KvarPrograma) ([]arhiva.KvarProg
 	return out, greske
 }
 
+// preneseniLetve su preneseni retci jedne letve.
+func (u *Ulagac) preneseniLetve(letva string, zivi []arhiva.KvarPrograma) ([]arhiva.KvarPrograma, error) {
+	p, err := u.prijenos(letva)
+	if err != nil {
+		return nil, err
+	}
+	return arhiva.PreneseniRetci(u.Koren, letva, zivi, p)
+}
+
 // oznaka je ručna oznaka kvara mjernog uređaja letve.
 type oznaka struct {
 	letva, razlog string
@@ -86,48 +141,96 @@ type oznaka struct {
 	do            *time.Time // nil dok uređaj nije proradio
 }
 
-// oznakeKvara su sve ručne oznake kvara u bazi čvora. Obrisana oznaka u
-// tablici više ne stoji.
-func (u *Ulagac) oznakeKvara() ([]oznaka, error) {
+// oznakeKvara su ručne oznake kvara u bazi čvora, po letvi. Obrisana
+// oznaka u tablici više ne stoji. Oznaka koja se ne da pročitati ne
+// zaustavlja ostale: njezina letva ide u lose, uz grešku.
+func (u *Ulagac) oznakeKvara() (oznake map[string][]oznaka, lose map[string]error, err error) {
 	r, err := u.Baza.Query(`SELECT letva, od, do_, razlog FROM kvarovi_uredjaja ORDER BY letva, od`)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer r.Close()
-	var out []oznaka
+	oznake, lose = map[string][]oznaka{}, map[string]error{}
 	for r.Next() {
 		var o oznaka
-		var do sql.NullTime
-		if err := r.Scan(&o.letva, &o.od, &do, &o.razlog); err != nil {
-			return nil, err
+		var od, do any
+		if err := r.Scan(&o.letva, &od, &do, &o.razlog); err != nil {
+			return nil, nil, err
 		}
-		if do.Valid {
-			o.do = &do.Time
+		if err := o.vremena(od, do); err != nil {
+			lose[o.letva] = errors.Join(lose[o.letva], err)
+			continue
 		}
-		out = append(out, o)
+		oznake[o.letva] = append(oznake[o.letva], o)
 	}
-	return out, r.Err()
+	return oznake, lose, r.Err()
+}
+
+// vremena upiše od i do oznake kako ih je dala baza; do je prazan dok
+// uređaj nije proradio.
+func (o *oznaka) vremena(od, do any) error {
+	t, ok := od.(time.Time)
+	if !ok {
+		return fmt.Errorf("oznaka od %v se ne da pročitati", od)
+	}
+	o.od = t
+	if do == nil {
+		return nil
+	}
+	d, ok := do.(time.Time)
+	if !ok {
+		return fmt.Errorf("oznaka do %v se ne da pročitati", do)
+	}
+	o.do = &d
+	return nil
 }
 
 // retciOznaka su retci za ručne oznake: po jedan za svaki živi niz letve u
 // stablu, jer oznaka kaže da je kriv mjerni uređaj letve, a ne jedan izvor.
-func (u *Ulagac) retciOznaka() ([]arhiva.KvarPrograma, error) {
-	oznake, err := u.oznakeKvara()
+// Letvi s oznakom koja se ne da pročitati, ili sa stablom koje se ne da
+// pročitati, ostaju stari retci oznaka, a greška se javi; ostale letve idu
+// dalje.
+func (u *Ulagac) retciOznaka(oznake map[string][]oznaka, lose map[string]error, stari []arhiva.KvarPrograma) ([]arhiva.KvarPrograma, error) {
+	var out []arhiva.KvarPrograma
+	var greske error
+	for _, letva := range slices.Sorted(maps.Keys(oznake)) {
+		retci, err := u.retciOznakaLetve(letva, oznake[letva])
+		if err == nil && lose[letva] == nil {
+			out = append(out, retci...)
+			continue
+		}
+		greske = errors.Join(greske, fmt.Errorf("oznaka letve %s: %w", letva, errors.Join(lose[letva], err)))
+		out = append(out, stareOznake(stari, letva)...)
+		delete(lose, letva)
+	}
+	for _, letva := range slices.Sorted(maps.Keys(lose)) {
+		greske = errors.Join(greske, fmt.Errorf("oznaka letve %s: %w", letva, lose[letva]))
+		out = append(out, stareOznake(stari, letva)...)
+	}
+	return out, greske
+}
+
+// retciOznakaLetve su retci oznaka jedne letve.
+func (u *Ulagac) retciOznakaLetve(letva string, oznake []oznaka) ([]arhiva.KvarPrograma, error) {
+	nizovi, err := u.ziviNizovi(letva)
 	if err != nil {
 		return nil, err
 	}
 	var out []arhiva.KvarPrograma
 	for _, o := range oznake {
-		nizovi, err := u.ziviNizovi(o.letva)
-		if err != nil {
-			return nil, err
-		}
 		for _, n := range nizovi {
 			out = append(out, arhiva.KvarPrograma{Letva: o.letva, Izvor: n.Izvor, Velicina: n.Velicina, Od: o.od, Do: o.do,
 				Napomena: strings.Join(strings.Fields(o.razlog), " "), Razlog: arhiva.RazlogOznaka}.KaoUPopisu())
 		}
 	}
 	return out, nil
+}
+
+// stareOznake su upisani retci oznaka živih izvora letve.
+func stareOznake(stari []arhiva.KvarPrograma, letva string) []arhiva.KvarPrograma {
+	return slices.DeleteFunc(slices.Clone(stari), func(k arhiva.KvarPrograma) bool {
+		return k.Letva != letva || k.Razlog != arhiva.RazlogOznaka || !ziv(k.Izvor)
+	})
 }
 
 // ziviNizovi su nizovi vodostaja i protoka živih izvora letve u stablu.
@@ -230,85 +333,91 @@ func maxVrijeme(a, b time.Time) time.Time {
 	return a
 }
 
-// zamijeniPopis napiše novi popis kad se razlikuje od starog. Letvi kojoj se
-// promijenio koji redak (a ne samo kraj kvara koji je potvrdio susjed)
-// zapamti veliku promjenu i doda je u iz.Kvarovi. Velika promjena se
-// zapamti prije upisa: iduću noć stari je popis već jednak novom, pa bi se
-// izgubila kad bi upis prošao, a pamćenje ne. Paket koji ode bez promjene ne
-// smeta.
+// zamijeniPopis napiše novi popis kad bi u datoteci stajao drukčije od
+// starog, i kad se prenesenom retku promijene samo početak ili raspon (nalaz
+// pregleda #1117). Letvi kojoj se promijenilo što je već izdano
+// (velikePromjene) zapamti veliku promjenu i doda je u iz.Kvarovi. Velika
+// promjena se zapamti prije upisa: iduću noć stari je popis već jednak
+// novom, pa bi se izgubila kad bi upis prošao, a pamćenje ne. Paket koji ode
+// bez promjene ne smeta.
 func (u *Ulagac) zamijeniPopis(stari, novi []arhiva.KvarPrograma, iz *Ishod) error {
 	arhiva.PoredajKvarovePrograma(novi)
-	if slices.EqualFunc(stari, novi, istiRedak) {
+	if slices.EqualFunc(stari, novi, arhiva.KvarPrograma.IstiUPopisu) {
 		return nil
 	}
-	promijenjene := promijenjeneLetve(stari, novi)
-	for _, letva := range promijenjene {
+	velike, greske, err := u.velikePromjene(stari, novi)
+	if err != nil {
+		return err
+	}
+	for _, letva := range velike {
 		if _, err := u.Baza.Exec(`UPDATE svjeza_arhiva SET ceka = 1, velika = 1 WHERE kljuc = ?`, letva); err != nil {
 			return err
 		}
 	}
 	if err := arhiva.PisiKvarovePrograma(u.Koren, novi); err != nil {
-		return err
+		return errors.Join(greske, err)
 	}
-	iz.Kvarovi = append(iz.Kvarovi, promijenjene...)
-	return nil
+	iz.Kvarovi = append(iz.Kvarovi, velike...)
+	return greske
 }
 
-func istiRedak(a, b arhiva.KvarPrograma) bool {
-	return kljucRetka(a) == kljucRetka(b) && a.Napomena == b.Napomena && kraj(a) == kraj(b)
-}
-
-// kljucRetka je redak bez kraja kvara koji je potvrdio susjed: niz, početak,
-// razlog, je li kvar zatvoren, raspon i kraj zatvorene oznake. Kraj kvara
-// koji je potvrdio susjed samo raste dok kvar traje (produlji), pa to nije
-// velika promjena. Kraj zatvorene oznake može se i skratiti (oznaku su
-// zatvorila dva računala bez veze), a skraćeni sati se vraćaju u arhivu.
-// Novi raspon prenesenog retka mijenja i sate koji su već bili u kvaru.
-func kljucRetka(k arhiva.KvarPrograma) string {
-	kljuc := fmt.Sprintf("%s|%s|%s|%d|%s|%t|%s|%s", k.Letva, k.Izvor, k.Velicina, k.Od.Unix(), k.Razlog, k.Do == nil,
-		arhiva.BrojUPopisu(k.Najmanje), arhiva.BrojUPopisu(k.Najvise))
-	if k.Razlog == arhiva.RazlogOznaka {
-		kljuc += fmt.Sprintf("|%d", kraj(k))
-	}
-	return kljuc
-}
-
-func kraj(k arhiva.KvarPrograma) int64 {
-	if k.Do == nil {
-		return 0
-	}
-	return k.Do.Unix()
-}
-
-// promijenjeneLetve su letve kojima se skup ključeva redaka razlikuje,
-// poredane.
-func promijenjeneLetve(stari, novi []arhiva.KvarPrograma) []string {
-	s, n := kljuceviLetvi(stari), kljuceviLetvi(novi)
-	var out []string
-	for letva := range n {
-		if s[letva] != n[letva] {
-			out = append(out, letva)
+// velikePromjene su letve, poredane, kojima novi popis izdvaja drukčije
+// zapise od starog u već izdanim satima, do kraja podataka zadnjeg paketa
+// letve (izdaniDo; nalaz pregleda #1117). Kraj kvara koji raste na nove
+// sate nije velika promjena, a skraćena oznaka, raniji početak ili raspon
+// koji pogodi već izdan zapis jest. Letva koja još nije izdana nema izdanih
+// sati koje bi trebalo čuvati, pa joj je svaka promjena popisa velika: gradi
+// se iste noći, a prvi paket ionako ide. Letva čije se stablo ne da
+// pročitati uzima se kao velika promjena, a greška se vrati u greske; err je
+// greška baze.
+func (u *Ulagac) velikePromjene(stari, novi []arhiva.KvarPrograma) (velike []string, greske, err error) {
+	s, n := retciPoLetvi(stari), retciPoLetvi(novi)
+	letve := append(slices.Collect(maps.Keys(s)), slices.Collect(maps.Keys(n))...)
+	slices.Sort(letve)
+	for _, letva := range slices.Compact(letve) {
+		if slices.EqualFunc(s[letva], n[letva], arhiva.KvarPrograma.IstiUPopisu) {
+			continue
+		}
+		do, izdana, err := u.izdaniDo(letva)
+		if err != nil {
+			return nil, nil, err
+		}
+		if !izdana {
+			velike = append(velike, letva)
+			continue
+		}
+		isti, gr := arhiva.IstiIzdvojeni(u.Koren, letva, s[letva], n[letva], do)
+		if gr != nil {
+			greske = errors.Join(greske, fmt.Errorf("izdani sati letve %s, uzeta je velika promjena: %w", letva, gr))
+		}
+		if !isti {
+			velike = append(velike, letva)
 		}
 	}
-	for letva := range s {
-		if _, ima := n[letva]; !ima {
-			out = append(out, letva)
-		}
+	return velike, greske, nil
+}
+
+// retciPoLetvi su retci popisa po letvi, redom kojim stoje.
+func retciPoLetvi(retci []arhiva.KvarPrograma) map[string][]arhiva.KvarPrograma {
+	out := map[string][]arhiva.KvarPrograma{}
+	for _, k := range retci {
+		out[k.Letva] = append(out[k.Letva], k)
 	}
-	slices.Sort(out)
 	return out
 }
 
-// kljuceviLetvi su ključevi redaka po letvi, poredani i spojeni.
-func kljuceviLetvi(retci []arhiva.KvarPrograma) map[string]string {
-	po := map[string][]string{}
-	for _, r := range retci {
-		po[r.Letva] = append(po[r.Letva], kljucRetka(r))
+// izdaniDo je zadnji trenutak podataka u zadnjem paketu letve: svježa
+// arhiva ulaže samo završene dane, pa paket nosi podatke do ponoći dana u
+// kojem je izdan. Letva koja nikad nije izdana nema ga.
+func (u *Ulagac) izdaniDo(letva string) (time.Time, bool, error) {
+	var izdano int64
+	err := u.Baza.QueryRow(`SELECT izdano FROM svjeza_arhiva WHERE kljuc = ?`, letva).Scan(&izdano)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && izdano == 0) {
+		return time.Time{}, false, nil
 	}
-	out := make(map[string]string, len(po))
-	for letva, k := range po {
-		slices.Sort(k)
-		out[letva] = strings.Join(k, ",")
+	if err != nil {
+		return time.Time{}, false, err
 	}
-	return out
+	l := time.Unix(izdano, 0).In(models.Zagreb)
+	return time.Date(l.Year(), l.Month(), l.Day(), 0, 0, 0, 0, models.Zagreb).Add(-time.Second), true, nil
 }

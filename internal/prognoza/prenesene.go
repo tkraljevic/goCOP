@@ -55,6 +55,11 @@ const PrijenosNagibDana = 180
 // (arhiva kasni za živim očitanjima nekoliko tjedana).
 const PrijenosIzEvidencijeDana = 90
 
+// SatiProslogDana je koliko sati nakon sita treba prošlom danu iz
+// evidencije da dobije srednjak; s manje sati srednjak nosi doba dana, a ne
+// vodu. Današnji dan smije s dva sata, ali ne ulazi u učenje odnosa.
+const SatiProslogDana = 20
+
 // Prijenos je naučen odnos letve prema izvorima: Koef[0] je odsječak, a
 // Koef[i] nagib po Izvori[i-1].
 type Prijenos struct {
@@ -100,89 +105,195 @@ func (p Prijenos) Opis(imena map[string]string) string {
 
 // dnevneVrijednosti čita dnevne vodostaje letve: arhivu (izmjereno, bez
 // preračuna) zadnjih PrijenosGodina godina, dopunjenu srednjacima operativnih
-// očitanja zadnjih PrijenosIzEvidencijeDana dana.
-func dnevneVrijednosti(ctx context.Context, arhiva, ocitanja *sql.DB, letva string, sada time.Time) map[string]float64 {
-	out := map[string]float64{}
-	if arhiva != nil {
-		od := sada.AddDate(-PrijenosGodina, 0, 0).Unix()
-		if rows, err := arhiva.QueryContext(ctx, `SELECT date(vrijeme, 'unixepoch'), vrijednost FROM spoj
-			WHERE letva = ? AND velicina = 'vodostaj' AND korak = 'dnevni' AND izvor NOT LIKE 'preracun-%'
-			AND vrijeme >= ?`, letva, od); err == nil {
-			for rows.Next() {
-				var d string
-				var v float64
-				if rows.Scan(&d, &v) == nil {
-					out[d] = v
-				}
-			}
-			rows.Close()
-		}
-	}
-	if ocitanja != nil {
-		od := sada.AddDate(0, 0, -PrijenosIzEvidencijeDana).UTC().Format("2006-01-02")
-		if rows, err := ocitanja.QueryContext(ctx, `SELECT substr(r.measured_at, 1, 10), avg(r.level_cm)
-			FROM readings r JOIN stations s ON s.id = r.station_id
-			WHERE s.code = ? AND r.level_cm IS NOT NULL AND r.measured_at >= ?
-			GROUP BY 1 HAVING count(*) >= 2`, letva, od); err == nil {
-			for rows.Next() {
-				var d string
-				var v float64
-				if rows.Scan(&d, &v) == nil {
-					if _, ima := out[d]; !ima {
-						out[d] = v
-					}
-				}
-			}
-			rows.Close()
+// očitanja zadnjih PrijenosIzEvidencijeDana dana (dnevneIzEvidencije).
+func (o *Osvjezivac) dnevneVrijednosti(ctx context.Context, letva string, sada time.Time) map[string]float64 {
+	out := dnevneIzArhive(ctx, o.Arhiva, letva, sada)
+	for d, v := range o.dnevneIzEvidencije(ctx, letva, sada) {
+		if _, ima := out[d]; !ima {
+			out[d] = v
 		}
 	}
 	return out
 }
 
+// dnevneIzArhive su dnevne vrijednosti spoja letve zadnjih PrijenosGodina
+// godina, bez preračuna.
+func dnevneIzArhive(ctx context.Context, arhiva *sql.DB, letva string, sada time.Time) map[string]float64 {
+	out := map[string]float64{}
+	if arhiva == nil {
+		return out
+	}
+	od := sada.AddDate(-PrijenosGodina, 0, 0).Unix()
+	rows, err := arhiva.QueryContext(ctx, `SELECT date(vrijeme, 'unixepoch'), vrijednost FROM spoj
+		WHERE letva = ? AND velicina = 'vodostaj' AND korak = 'dnevni' AND izvor NOT LIKE 'preracun-%'
+		AND vrijeme >= ?`, letva, od)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var d string
+		var v float64
+		if rows.Scan(&d, &v) == nil {
+			out[d] = v
+		}
+	}
+	return out
+}
+
+// dnevneIzEvidencije su srednjaci dana (UTC) iz operativnih očitanja letve
+// zadnjih PrijenosIzEvidencijeDana dana, po satima kakve uzima satni lanac
+// (ucitajSirovo): bez lažnih skokova i bez sati kvara mjernog uređaja. Ne
+// ulaze ni sati koje arhiva drži u nizu kvarova (nalaz pregleda #1117), a
+// kad se oni ne daju pročitati, evidencija ne dopunjuje ništa. Prošli dan
+// treba barem SatiProslogDana sati, a današnji dva. Kvarovi i skokovi
+// pročitani ovdje ne idu u napomene izdanja (bezBiljezenja): za danas ih
+// ondje već bilježi lanac.
+func (o *Osvjezivac) dnevneIzEvidencije(ctx context.Context, letva string, sada time.Time) map[string]float64 {
+	if o.Ocitanja == nil {
+		return nil
+	}
+	od := sada.AddDate(0, 0, -PrijenosIzEvidencijeDana).UTC().Truncate(24 * time.Hour)
+	kvar, err := satiKvaraUArhivi(ctx, o.Arhiva, letva, od)
+	if err != nil {
+		log.Printf("prognoza: sati kvara letve %s nisu pročitani iz arhive, pa evidencija ne dopunjuje dnevne vrijednosti: %v", letva, err)
+		return nil
+	}
+	sati, _ := o.ucitajSirovo(bezBiljezenja{ctx}, letva, od) // kad čitanje stane, vrijedi pročitano; prije se dan tada samo preskočio
+	zbroj, broj := map[string]float64{}, map[string]int{}
+	for sat, s := range sati {
+		if s.cm.Valid && !kvar[sat] {
+			d := time.Unix(sat*3600, 0).UTC().Format("2006-01-02")
+			zbroj[d] += float64(s.cm.Int64)
+			broj[d]++
+		}
+	}
+	return srednjaciDana(zbroj, broj, sada.UTC().Format("2006-01-02"))
+}
+
+// srednjaciDana su srednjaci dana koji imaju dosta sati: prošli dan barem
+// SatiProslogDana, a današnji barem dva.
+func srednjaciDana(zbroj map[string]float64, broj map[string]int, danas string) map[string]float64 {
+	out := map[string]float64{}
+	for d, n := range broj {
+		if n >= SatiProslogDana || (d == danas && n >= 2) {
+			out[d] = zbroj[d] / float64(n)
+		}
+	}
+	return out
+}
+
+// satiKvaraUArhivi su sati (puni sat od epohe, kao u satnom lancu) od od
+// nadalje u kojima arhiva drži koji vodostaj letve odvojen u niz kvarova.
+// Bez arhive ih nema.
+func satiKvaraUArhivi(ctx context.Context, arhiva *sql.DB, letva string, od time.Time) (map[int64]bool, error) {
+	out := map[int64]bool{}
+	if arhiva == nil {
+		return out, nil
+	}
+	rows, err := arhiva.QueryContext(ctx, `SELECT o.vrijeme FROM nizovi n JOIN ocitanja o ON o.niz = n.id
+		WHERE n.letva = ? AND n.izvor LIKE '%-kvar' AND n.velicina = 'vodostaj' AND o.vrijeme >= ?`, letva, od.Unix())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var kad int64
+		if err := rows.Scan(&kad); err != nil {
+			return nil, err
+		}
+		sat := satOcitanja(kad)
+		out[sat] = true
+		if kad-sat*3600 == -1800 {
+			out[sat-1] = true // pola sata ide i satu prije, kao u lancu
+		}
+	}
+	return out, rows.Err()
+}
+
+// bezBiljezenja je kontekst u kojem se kvarovi mjernog uređaja i lažni
+// skokovi izbacuju, ali ne bilježe za napomene izdanja.
+type bezBiljezenja struct{ context.Context }
+
+func (c bezBiljezenja) Value(k any) any {
+	switch k.(type) {
+	case kljucKvarova, kljucSkokova:
+		return nil
+	}
+	return c.Context.Value(k)
+}
+
 // NamjestiPrijenos uči odnos letve prema izvorima najmanjim kvadratima na
-// danima kad su sve mjerene.
-func NamjestiPrijenos(ctx context.Context, arhiva, ocitanja *sql.DB, letva string, izvori []string, sada time.Time) (Prijenos, error) {
-	cilj := dnevneVrijednosti(ctx, arhiva, ocitanja, letva, sada)
+// danima kad su sve mjerene. Današnji dan ne ulazi: još nije gotov, a
+// srednjak mu nosi samo sate do sada.
+func (o *Osvjezivac) NamjestiPrijenos(ctx context.Context, letva string, izvori []string, sada time.Time) (Prijenos, error) {
+	cilj := o.dnevneVrijednosti(ctx, letva, sada)
+	delete(cilj, sada.UTC().Format("2006-01-02")) // današnji dan još nije gotov
 	iz := make([]map[string]float64, len(izvori))
 	for i, l := range izvori {
-		iz[i] = dnevneVrijednosti(ctx, arhiva, ocitanja, l, sada)
+		iz[i] = o.dnevneVrijednosti(ctx, l, sada)
 	}
+	dani := zajednickiDani(cilj, iz)
+	switch {
+	case len(dani) < PrijenosNajmanjeDana:
+		return Prijenos{}, fmt.Errorf("%s: premalo zajedničkih dana s %s (%d)", letva, strings.Join(izvori, ", "), len(dani))
+	case len(dani) >= PrijenosNagibDana:
+		return pravacPrijenosa(letva, izvori, cilj, iz, dani)
+	case len(izvori) != 1:
+		return Prijenos{}, fmt.Errorf("%s: za dva izvora treba barem %d dana (%d)", letva, PrijenosNagibDana, len(dani))
+	}
+	return pomakPrijenosa(letva, izvori, cilj, iz, dani), nil
+}
+
+// zajednickiDani su dani letve koje imaju i svi izvori, redom.
+func zajednickiDani(cilj map[string]float64, iz []map[string]float64) []string {
 	var dani []string
 	for d := range cilj {
-		ok := true
-		for _, m := range iz {
-			if _, ima := m[d]; !ima {
-				ok = false
-				break
-			}
-		}
-		if ok {
+		if uSvima(d, iz) {
 			dani = append(dani, d)
 		}
 	}
-	if len(dani) < PrijenosNajmanjeDana {
-		return Prijenos{}, fmt.Errorf("%s: premalo zajedničkih dana s %s (%d)", letva, strings.Join(izvori, ", "), len(dani))
-	}
 	sort.Strings(dani)
-	if len(dani) < PrijenosNagibDana {
-		if len(izvori) != 1 {
-			return Prijenos{}, fmt.Errorf("%s: za dva izvora treba barem %d dana (%d)", letva, PrijenosNagibDana, len(dani))
+	return dani
+}
+
+// uSvima javlja imaju li svi izvori dan d.
+func uSvima(d string, iz []map[string]float64) bool {
+	for _, m := range iz {
+		if _, ima := m[d]; !ima {
+			return false
 		}
-		var zbroj float64
-		for _, d := range dani {
-			zbroj += cilj[d] - iz[0][d]
-		}
-		p := Prijenos{Letva: letva, Izvori: izvori, Koef: []float64{zbroj / float64(len(dani)), 1}, Dana: len(dani), Od: dani[0]}
-		var ss float64
-		for _, d := range dani {
-			e := cilj[d] - p.U([]float64{iz[0][d]})
-			ss += e * e
-		}
-		p.Rasap = math.Max(math.Sqrt(ss/float64(len(dani))), 2) // kratak niz ne smije obećati više od 2 cm
-		return p, nil
 	}
-	n := len(izvori) + 1
-	// normalne jednadžbe (XᵀX) b = Xᵀy
+	return true
+}
+
+// pomakPrijenosa je odnos prema jednom izvoru na kratkom nizu: nagib 1 i
+// srednja razlika. Kratak niz ne smije obećati više od 2 cm.
+func pomakPrijenosa(letva string, izvori []string, cilj map[string]float64, iz []map[string]float64, dani []string) Prijenos {
+	var zbroj float64
+	for _, d := range dani {
+		zbroj += cilj[d] - iz[0][d]
+	}
+	p := Prijenos{Letva: letva, Izvori: izvori, Koef: []float64{zbroj / float64(len(dani)), 1}, Dana: len(dani), Od: dani[0]}
+	p.Rasap = math.Max(rasapPrijenosa(p, cilj, iz, dani), 2)
+	return p
+}
+
+// pravacPrijenosa je odnos najmanjim kvadratima: slobodni član i nagib po
+// svakom izvoru.
+func pravacPrijenosa(letva string, izvori []string, cilj map[string]float64, iz []map[string]float64, dani []string) (Prijenos, error) {
+	koef, err := rijesi(normalneJednadzbe(cilj, iz, dani))
+	if err != nil {
+		return Prijenos{}, fmt.Errorf("%s: %w", letva, err)
+	}
+	p := Prijenos{Letva: letva, Izvori: izvori, Koef: koef, Dana: len(dani), Od: dani[0]}
+	p.Rasap = rasapPrijenosa(p, cilj, iz, dani)
+	return p, nil
+}
+
+// normalneJednadzbe su (XᵀX) b = Xᵀy za pravac kroz zajedničke dane.
+func normalneJednadzbe(cilj map[string]float64, iz []map[string]float64, dani []string) ([][]float64, []float64) {
+	n := len(iz) + 1
 	a := make([][]float64, n)
 	for i := range a {
 		a[i] = make([]float64, n)
@@ -194,20 +305,20 @@ func NamjestiPrijenos(ctx context.Context, arhiva, ocitanja *sql.DB, letva strin
 		for i, m := range iz {
 			red[i+1] = m[d]
 		}
-		for i := 0; i < n; i++ {
-			for j := 0; j < n; j++ {
+		for i := range n {
+			for j := range n {
 				a[i][j] += red[i] * red[j]
 			}
 			b[i] += red[i] * cilj[d]
 		}
 	}
-	koef, err := rijesi(a, b)
-	if err != nil {
-		return Prijenos{}, fmt.Errorf("%s: %w", letva, err)
-	}
-	p := Prijenos{Letva: letva, Izvori: izvori, Koef: koef, Dana: len(dani), Od: dani[0]}
+	return a, b
+}
+
+// rasapPrijenosa je standardno odstupanje letve od odnosa na danima.
+func rasapPrijenosa(p Prijenos, cilj map[string]float64, iz []map[string]float64, dani []string) float64 {
 	var ss float64
-	vr := make([]float64, len(izvori))
+	vr := make([]float64, len(iz))
 	for _, d := range dani {
 		for i, m := range iz {
 			vr[i] = m[d]
@@ -215,8 +326,7 @@ func NamjestiPrijenos(ctx context.Context, arhiva, ocitanja *sql.DB, letva strin
 		e := cilj[d] - p.U(vr)
 		ss += e * e
 	}
-	p.Rasap = math.Sqrt(ss / float64(len(dani)))
-	return p, nil
+	return math.Sqrt(ss / float64(len(dani)))
 }
 
 // rijesi rješava mali linearni sustav Gaussovom eliminacijom.
@@ -300,7 +410,7 @@ func nauciPrijenos(ctx context.Context, o *Osvjezivac, odnosi map[string]Prijeno
 		odnosi[letva] = p
 		return
 	}
-	p, err := NamjestiPrijenos(ctx, o.Arhiva, o.Ocitanja, letva, izvori, sada)
+	p, err := o.NamjestiPrijenos(ctx, letva, izvori, sada)
 	if err != nil {
 		javiPrijenos(dan, letva, err)
 		return

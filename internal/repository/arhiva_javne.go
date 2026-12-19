@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"strings"
 	"time"
 
 	"gocop/internal/arhiva"
@@ -104,25 +105,35 @@ func (r *ArhivaRepository) SatiKvara(ctx context.Context, letva, izvor string, o
 	return out, nil
 }
 
-// SatiIzdvojeni su puni sati u kojima je bar jedan satni vodostaj letve
-// iz [od, do) odvojen u niz kvarova (arhiva.Kvarni), od najstarijeg. Očitanje
-// se zaokruži na najbliži puni sat. Natpis na stranici letve po njima kaže
-// koliko je sati izdvojeno iz arhive.
-func (r *ArhivaRepository) SatiIzdvojeni(ctx context.Context, letva string, od, do time.Time) ([]time.Time, error) {
-	rows, err := r.db.QueryContext(ctx, `SELECT DISTINCT (o.vrijeme + 1800) - (o.vrijeme + 1800) % 3600 AS sat
+// IzdvojenoOcitanje je satni vodostaj letve odvojen u niz kvarova: izvor
+// iz kojeg je odvojen, stvarno vrijeme očitanja i vrijednost.
+type IzdvojenoOcitanje struct {
+	Izvor      string
+	Vrijeme    time.Time
+	Vrijednost float64
+}
+
+// IzdvojenaOcitanja su satni vodostaji letve iz [od, do) odvojeni u niz
+// kvarova (arhiva.Kvarni), od najstarijeg. Natpis na stranici letve po
+// njima kaže koliko je sati izdvojeno iz arhive i zašto; razlog gleda po
+// stvarnom vremenu očitanja, a sat zaokruži tek za prikaz.
+func (r *ArhivaRepository) IzdvojenaOcitanja(ctx context.Context, letva string, od, do time.Time) ([]IzdvojenoOcitanje, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT n.izvor, o.vrijeme, o.vrijednost
 		FROM nizovi n JOIN ocitanja o ON o.niz = n.id
 		WHERE n.letva = ? AND n.izvor LIKE ? AND n.velicina = 'vodostaj' AND n.vrsta = 'satni'
-			AND o.vrijeme >= ? AND o.vrijeme < ? ORDER BY sat`,
+			AND o.vrijeme >= ? AND o.vrijeme < ? ORDER BY o.vrijeme, n.izvor`,
 		letva, "%"+arhiva.Kvarni(""), od.Unix(), do.Unix())
-	var out []time.Time
+	var out []IzdvojenoOcitanje
 	err = zaRedove(rows, err, func() error {
-		var sat int64
-		err := rows.Scan(&sat)
-		out = append(out, time.Unix(sat, 0).UTC())
+		var o IzdvojenoOcitanje
+		var kad int64
+		err := rows.Scan(&o.Izvor, &kad, &o.Vrijednost)
+		o.Izvor, o.Vrijeme = strings.TrimSuffix(o.Izvor, arhiva.Kvarni("")), time.Unix(kad, 0).UTC()
+		out = append(out, o)
 		return err
 	})
 	if err != nil {
-		return nil, fmt.Errorf("izdvojeni sati iz arhive: %w", err)
+		return nil, fmt.Errorf("izdvojena očitanja iz arhive: %w", err)
 	}
 	return out, nil
 }

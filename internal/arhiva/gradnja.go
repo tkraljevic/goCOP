@@ -1917,8 +1917,9 @@ func zadanaTocnost(izvor string) float64 {
 
 // JePreracun javlja je li izvor preračun s druge letve. Preračun ne ulazi u
 // red spajanja nego uvijek na kraj, samo ondje gdje mjerenja nema, pa mu
-// uključenost ništa ne mijenja; vrijedi samo točnost.
-func JePreracun(izvor string) bool { return strings.HasPrefix(izvor, "preracun-") }
+// uključenost ništa ne mijenja; vrijedi samo točnost. Niz kvarova
+// preračuna nije preračun: on ne ulazi u spoj (nalaz pregleda #1117).
+func JePreracun(izvor string) bool { return strings.HasPrefix(izvor, "preracun-") && !jeKvar(izvor) }
 
 // ZadanaTocnost je točnost izvora koji nije na popisu izvora (vidi
 // zadanaTocnost); stranica Izvora njome opisuje preračun kojeg popis nema.
@@ -2015,12 +2016,13 @@ func PostaviIzvor(db *sql.DB, i Izvor) ([]string, error) {
 }
 
 // zaUpis je izvor kako se upisuje: preračunu kvačica ostaje kakva je bila,
-// jer je spajanje ne čita, a stranica je i ne šalje
+// jer je spajanje ne čita, a stranica je i ne šalje. Ispravljeni izvor i
+// niz kvarova uvijek su isključeni.
 func zaUpis(prije, i Izvor) Izvor {
 	switch {
 	case JePreracun(i.Naziv):
 		i.Ukljucen = prije.Ukljucen
-	case JeIspravljeno(i.Naziv):
+	case JeIspravljeno(i.Naziv), jeKvar(i.Naziv):
 		i.Ukljucen = false
 	}
 	return i
@@ -2053,8 +2055,9 @@ func citajIzvore(db Izvrsitelj) (red []string, tocnosti map[string]float64, err 
 			return nil, nil, err
 		}
 		tocnosti[n] = t
-		// ispravljeni izvor ne ulazi u spoj ni kad ga netko uključi
-		if ukljucen && !JeIspravljeno(n) {
+		// ispravljeni izvor i niz kvarova ne ulaze u spoj ni kad ih netko
+		// uključi: u nizu kvarova su vrijednosti mjernog uređaja u kvaru
+		if ukljucen && !JeIspravljeno(n) && !jeKvar(n) {
 			red = append(red, n)
 		}
 	}
@@ -2286,9 +2289,10 @@ func spojiJedan(db Izvrsitelj, letva, velicina string, redSpajanja []string, toc
 			}
 		}
 	}
-	// preračun ide na kraj, samo tamo gdje ničega drugoga nema
+	// preračun ide na kraj, samo tamo gdje ničega drugoga nema; sati koje je
+	// popis kvarova iz njega izdvojio (-kvar) ne ulaze nikad
 	for _, n := range nizovi {
-		if strings.HasPrefix(n.izvor, "preracun-") {
+		if JePreracun(n.izvor) {
 			cilj, vrsta := dnevni, n.vrsta
 			if n.vrsta == "satni" {
 				cilj, vrsta = satni, "trenutna"
