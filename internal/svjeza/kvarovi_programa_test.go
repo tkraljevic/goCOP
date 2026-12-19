@@ -264,6 +264,30 @@ func TestPokvarenPopisKvarovaPrograma(t *testing.T) {
 	}
 }
 
+// Redak bez devetog stupca i redak s razlogom koji program ne zna ostaju u
+// popisu kakvi jesu, a ulaganje javi koliko ih je: inače bi se njihovi sati
+// tiho vratili u arhivu. Nalaz pregleda #1117.
+func TestRedakBezRazlogaOstaje(t *testing.T) {
+	u, koren := letvaSDvaIzvora(t)
+	put := filepath.Join(koren, "kvarovi-programa.csv")
+	if err := os.WriteFile(put, []byte("glava\n"+
+		"proba;hv-uzivo;vodostaj;2026-11-20 10:00;2026-11-20 11:00;;;dopisano rukom\n"+
+		"proba;geolux-uzivo;vodostaj;2026-11-20 12:00;2026-11-20 13:00;;;novije računalo;buduci\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, sat := range []int{5, 6} {
+		if _, err := u.Ulozi(zg(2026, 11, 21, sat), true, false); err == nil || !strings.Contains(err.Error(), "bez razloga koji program zna ostaju kakvi jesu (2)") {
+			t.Errorf("u %d h: %v", sat, err)
+		}
+		popis := popisPrograma(t, koren)
+		if len(popis) != 2 || popis[0].Izvor != "geolux-uzivo" || popis[0].Razlog != "buduci" ||
+			popis[1].Izvor != "hv-uzivo" || popis[1].Razlog != "" || popis[1].Napomena != "dopisano rukom" ||
+			!popis[1].Od.Equal(zg(2026, 11, 20, 10)) || popis[1].Do == nil || !popis[1].Do.Equal(zg(2026, 11, 20, 11)) {
+			t.Errorf("u %d h popis %+v", sat, popis)
+		}
+	}
+}
+
 // Upisani kvar bez kraja (dopisan rukom) ne produljuje se, nego novi kvar
 // dobije svoj redak.
 func TestProduljiBezKraja(t *testing.T) {

@@ -51,7 +51,23 @@ func (u *Ulagac) popisiKvarove(sada time.Time, letve []string, iz *Ishod) error 
 	potvrdjeni, greske := u.retciPotvrdjenih(sada, letve, stari)
 	zivi := append(novi, potvrdjeni...)
 	preneseni, gr := u.preneseni(zivi, stari)
-	return errors.Join(grOznaka, greske, gr, u.zamijeniPopis(stari, append(zivi, preneseni...), iz))
+	ostali, grOstalih := retciBezRazloga(stari)
+	return errors.Join(grOznaka, greske, gr, grOstalih, u.zamijeniPopis(stari, slices.Concat(zivi, preneseni, ostali), iz))
+}
+
+// retciBezRazloga su retci popisa kojima razlog nije ni oznaka ni susjed:
+// redak bez devetog stupca ili s razlogom koji ovaj program ne zna.
+// Program ih ne zna napisati iznova, pa ostaju kakvi jesu, da se njihovi
+// sati ne vrate tiho u arhivu, a greška u dnevniku kaže koliko ih je
+// (nalaz pregleda #1117).
+func retciBezRazloga(stari []arhiva.KvarPrograma) ([]arhiva.KvarPrograma, error) {
+	out := slices.DeleteFunc(slices.Clone(stari), func(k arhiva.KvarPrograma) bool {
+		return k.Razlog == arhiva.RazlogOznaka || k.Razlog == arhiva.RazlogSusjed
+	})
+	if len(out) == 0 {
+		return nil, nil
+	}
+	return out, fmt.Errorf("retci bez razloga koji program zna ostaju kakvi jesu (%d); popis piše program, a ručni kvar ide u kvarovi.csv", len(out))
 }
 
 // ziv javlja je li izvor živ: njegove retke svježa arhiva piše sama, a
