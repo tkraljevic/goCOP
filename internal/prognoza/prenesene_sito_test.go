@@ -1,10 +1,15 @@
 package prognoza
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
+	"log"
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -73,18 +78,67 @@ func TestDnevneIzEvidencijeKrozSito(t *testing.T) {
 	// Bez arhive nema ni sati kvara u njoj, pa dani iz evidencije ulaze, i
 	// kad je arhive nema u postavkama i kad njezine datoteke nema (otvara se
 	// samo za čitanje; nalaz ponovnog pregleda #1117).
-	nema, err := sql.Open("sqlite", gocopdb.SamoZaCitanje(filepath.Join(t.TempDir(), "nema.db")))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = nema.Close() }) // samo za čitanje, ništa se ne gubi
+	put := filepath.Join(t.TempDir(), "nema.db")
+	nema := arhivaSamoZaCitanje(t, put)
 	for ime, arhiva := range map[string]*sql.DB{"bez arhive": nil, "datoteke arhive nema": nema} {
-		o := &Osvjezivac{Ocitanja: db, Arhiva: arhiva, Kvarovi: &kvaroviZadani{kvarovi: []plato.Kvar{kvar}}}
+		o := &Osvjezivac{Ocitanja: db, Arhiva: arhiva, ArhivaPut: put, Kvarovi: &kvaroviZadani{kvarovi: []plato.Kvar{kvar}}}
 		got := o.dnevneIzEvidencije(ctx, "vodograd", sada)
 		if v, ima := got["2026-12-10"]; !ima || v != 100 {
 			t.Errorf("%s: dan s kvarom %v (ima %v), očekivano 100", ime, v, ima)
 		}
 	}
+	// Bez staze se ne zna da arhive nema, pa ni dana nema.
+	o = &Osvjezivac{Ocitanja: db, Arhiva: nema, Kvarovi: &kvaroviZadani{kvarovi: []plato.Kvar{kvar}}}
+	if got := o.dnevneIzEvidencije(ctx, "vodograd", sada); got != nil {
+		t.Errorf("arhiva bez staze koja se ne da otvoriti: %v", got)
+	}
+}
+
+// Nalaz pregleda #1117: datoteka arhive koja postoji, a ne da se otvoriti
+// (prava, zaključan disk, krivi vlasnik), nije „arhive nema”. Kvarovi se
+// tada ne znaju, pa evidencija ne dopunjuje ništa, a to se javi jednom.
+func TestDnevneIzEvidencijeArhivaBezPravaCitanja(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root čita i datoteku bez prava čitanja")
+	}
+	sada := time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
+	ocitanja := praznaOcitanjaRacuna(t)
+	for h := range 24 {
+		dodajOcitanje(t, ocitanja, "vodograd", time.Date(2026, 12, 10, h, 0, 0, 0, time.UTC), 100, nil)
+	}
+	put := filepath.Join(t.TempDir(), "arhiva.db")
+	if err := os.WriteFile(put, nil, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	o := &Osvjezivac{Ocitanja: ocitanja, Arhiva: arhivaSamoZaCitanje(t, put), ArhivaPut: put}
+	var zapis bytes.Buffer
+	log.SetOutput(&zapis)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+	for range 2 {
+		if got := o.dnevneIzEvidencije(context.Background(), "vodograd", sada); got != nil {
+			t.Errorf("arhiva bez prava čitanja: %v", got)
+		}
+	}
+	if n := strings.Count(zapis.String(), "sati kvara nisu pročitani"); n != 1 {
+		t.Errorf("poruka %d puta, želim jednom: %q", n, zapis.String())
+	}
+	o.javiArhivu(nil) // arhiva se opet pročitala
+	o.javiArhivu(errors.New("opet ne"))
+	if n := strings.Count(zapis.String(), "sati kvara nisu pročitani"); n != 2 {
+		t.Errorf("nakon čitanja poruka mora doći opet: %q", zapis.String())
+	}
+}
+
+// arhivaSamoZaCitanje otvara arhivu na stazi put samo za čitanje, kao
+// program; datoteka se ne stvara.
+func arhivaSamoZaCitanje(t *testing.T, put string) *sql.DB {
+	t.Helper()
+	arhiva, err := sql.Open("sqlite", gocopdb.SamoZaCitanje(put))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = arhiva.Close() }) // samo za čitanje, ništa se ne gubi
+	return arhiva
 }
 
 // Nalaz pregleda #1117: sat koji arhiva drži u nizu kvarova ne ulazi u

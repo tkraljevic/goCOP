@@ -37,7 +37,8 @@ type KvarLetve struct {
 // čvora, upisane kvarove koje je potvrdila susjedna letva, nove kvarove
 // letvi koje su sad uložene i ručna očitanja koja ne ulaze (retciBiljeski). Letva kojoj se popis promijenio ide u
 // iz.Kvarovi i gradi se iste noći; veliku promjenu, pa i paket iste noći,
-// dobije samo kad se promijenilo što je već izdano. Kvar letve koji se ne
+// dobije samo kad se promijenilo što je već izdano, osim letve koja još
+// nije izdana: ona je dobije uz svaku promjenu. Kvar letve koji se ne
 // da provjeriti ne zaustavlja ostale.
 func (u *Ulagac) popisiKvarove(sada time.Time, letve []string, iz *Ishod) error {
 	stari, err := arhiva.CitajKvarovePrograma(u.Koren)
@@ -111,8 +112,8 @@ func (u *Ulagac) prijenos(letva string) (arhiva.Prijenos, error) {
 
 // preneseni su retci živih izvora preneseni na ostale dojave iste letve
 // (arhiva.PreneseniRetci). Pišu se iznova svaki put iz redaka živih
-// izvora, uz stare retke za izdane sate koje novi izračun više ne daje
-// (zadrzaniPreneseni). Letvi kojoj se stablo, umjerenje ili evidencija
+// izvora, uz dijelove starih redaka koje novi izračun više ne daje, a
+// zadnja ih je gradnja odvojila (zadrzaniPreneseni). Letvi kojoj se stablo, umjerenje ili evidencija
 // ulaganja ne da pročitati ostaju stari preneseni retci, pa sati ne bi ušli
 // u arhivu samo zato što stablo nije bilo čitljivo.
 func (u *Ulagac) preneseni(zivi, stari []arhiva.KvarPrograma) ([]arhiva.KvarPrograma, error) {
@@ -126,11 +127,20 @@ func (u *Ulagac) preneseni(zivi, stari []arhiva.KvarPrograma) ([]arhiva.KvarProg
 		retci, err := u.preneseniLetve(letva, poLetvi[letva], stari)
 		if err != nil {
 			greske = errors.Join(greske, fmt.Errorf("preneseni kvar letve %s: %w", letva, err))
-			retci = slices.DeleteFunc(slices.Clone(stari), func(k arhiva.KvarPrograma) bool { return k.Letva != letva || ziv(k.Izvor) })
+			retci = stariPreneseni(stari, letva)
 		}
 		out = append(out, retci...)
 	}
 	return out, greske
+}
+
+// stariPreneseni su upisani preneseni retci letve: retci oznake i susjeda
+// pod izvorom koji nije živ. Ostale stare retke čuva retciBezRazloga, pa ne
+// smiju ući dvaput.
+func stariPreneseni(stari []arhiva.KvarPrograma, letva string) []arhiva.KvarPrograma {
+	return slices.DeleteFunc(slices.Clone(stari), func(k arhiva.KvarPrograma) bool {
+		return k.Letva != letva || ziv(k.Izvor) || (k.Razlog != arhiva.RazlogOznaka && k.Razlog != arhiva.RazlogSusjed)
+	})
 }
 
 // preneseniLetve su preneseni retci jedne letve: novi izračun i stari

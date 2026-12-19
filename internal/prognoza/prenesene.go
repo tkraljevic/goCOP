@@ -19,15 +19,15 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log"
 	"math"
+	"os"
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
-
-	"modernc.org/sqlite"
-	sqlite3 "modernc.org/sqlite/lib"
 )
 
 // PreneseneLetve su letve s prenesenom prognozom i letve s kojih se prenosi.
@@ -149,9 +149,9 @@ func dnevneIzArhive(ctx context.Context, arhiva *sql.DB, letva string, sada time
 // zadnjih PrijenosIzEvidencijeDana dana, po satima kakve uzima satni lanac
 // (ucitajSirovo): bez lažnih skokova i bez sati kvara mjernog uređaja. Ne
 // ulaze ni sati koje arhiva drži u nizu kvarova (nalaz pregleda #1117), a
-// kad se oni iz postojeće arhive ne daju pročitati, evidencija ne dopunjuje
-// ništa. Bez arhive nema ni sati kvara u njoj, pa dani ulaze (čvor smije
-// raditi bez arhive, nalaz ponovnog pregleda #1117). Prošli dan
+// kad se oni iz arhive ne daju pročitati, evidencija ne dopunjuje ništa.
+// Bez arhive nema ni sati kvara u njoj, pa dani ulaze (čvor smije raditi
+// bez arhive, nalaz ponovnog pregleda #1117). Prošli dan
 // treba barem SatiProslogDana sati, a današnji dva. Kvarovi i skokovi
 // pročitani ovdje ne idu u napomene izdanja (bezBiljezenja): za danas ih
 // ondje već bilježi lanac.
@@ -160,9 +160,9 @@ func (o *Osvjezivac) dnevneIzEvidencije(ctx context.Context, letva string, sada 
 		return nil
 	}
 	od := sada.AddDate(0, 0, -PrijenosIzEvidencijeDana).UTC().Truncate(24 * time.Hour)
-	kvar, err := satiKvaraUArhivi(ctx, o.Arhiva, letva, od)
+	kvar, err := satiKvaraUArhivi(ctx, o.Arhiva, o.ArhivaPut, letva, od)
+	o.javiArhivu(err)
 	if err != nil {
-		log.Printf("prognoza: sati kvara letve %s nisu pročitani iz arhive, pa evidencija ne dopunjuje dnevne vrijednosti: %v", letva, err)
 		return nil
 	}
 	sati, _ := o.ucitajSirovo(bezBiljezenja{ctx}, letva, od) // kad čitanje stane, vrijedi pročitano; prije se dan tada samo preskočio
@@ -191,19 +191,16 @@ func srednjaciDana(zbroj map[string]float64, broj map[string]int, danas string) 
 
 // satiKvaraUArhivi su sati (puni sat od epohe, kao u satnom lancu) od od
 // nadalje u kojima arhiva drži koji vodostaj letve odvojen u niz kvarova.
-// Bez arhive ih nema: kad je nema u postavkama ili se njezina datoteka ne
-// da otvoriti (arhivaNema), mapa je prazna, a greška je samo kad postojeća
-// arhiva ne da pročitati sate.
-func satiKvaraUArhivi(ctx context.Context, arhiva *sql.DB, letva string, od time.Time) (map[int64]bool, error) {
+// Bez arhive ih nema: kad je nema u postavkama ili njezine datoteke nema
+// (arhivaNema), mapa je prazna. Svaka druga greška, i datoteka koja postoji
+// a ne da se otvoriti, vraća se: tada se kvarovi ne znaju.
+func satiKvaraUArhivi(ctx context.Context, arhiva *sql.DB, put, letva string, od time.Time) (map[int64]bool, error) {
 	out := map[int64]bool{}
-	if arhiva == nil {
+	if arhiva == nil || arhivaNema(put) {
 		return out, nil
 	}
 	rows, err := arhiva.QueryContext(ctx, `SELECT o.vrijeme FROM nizovi n JOIN ocitanja o ON o.niz = n.id
 		WHERE n.letva = ? AND n.izvor LIKE '%-kvar' AND n.velicina = 'vodostaj' AND o.vrijeme >= ?`, letva, od.Unix())
-	if arhivaNema(err) {
-		return out, nil
-	}
 	if err != nil {
 		return nil, err
 	}
@@ -563,10 +560,27 @@ func (o *Osvjezivac) prenesene(ctx context.Context, ishod *Ishod, od time.Time) 
 	return izdane, dnevneOut, izbor
 }
 
-// arhivaNema javlja da se datoteka arhive ne da otvoriti. Arhiva se otvara
-// samo za čitanje, pa se ne stvara: na čvoru bez arhive (smije raditi bez
-// nje) upit javi SQLITE_CANTOPEN. Tada u arhivi nema ni sati kvara.
-func arhivaNema(err error) bool {
-	var e *sqlite.Error
-	return errors.As(err, &e) && e.Code()&0xff == sqlite3.SQLITE_CANTOPEN
+// arhivaNema javlja da datoteke arhive na stazi put nema: čvor smije
+// raditi bez arhive, pa u njoj nema ni sati kvara. Datoteka koja postoji, a
+// ne da se otvoriti (prava, zaključan disk, krivi vlasnik nakon
+// nadogradnje), nije to: tada se kvarovi ne znaju (nalaz pregleda #1117).
+func arhivaNema(put string) bool {
+	if put == "" {
+		return false
+	}
+	_, err := os.Stat(put)
+	return errors.Is(err, fs.ErrNotExist)
+}
+
+// javiArhivu jednom zapiše da se sati kvara ne daju pročitati iz arhive, pa
+// evidencija ne dopunjuje dnevne vrijednosti; ponovno tek kad se arhiva
+// između opet pročita.
+func (o *Osvjezivac) javiArhivu(err error) {
+	if err == nil {
+		atomic.StoreInt32(&o.arhivaJavljena, 0)
+		return
+	}
+	if atomic.CompareAndSwapInt32(&o.arhivaJavljena, 0, 1) {
+		log.Printf("prognoza: sati kvara nisu pročitani iz arhive, pa evidencija ne dopunjuje dnevne vrijednosti: %v", err)
+	}
 }
