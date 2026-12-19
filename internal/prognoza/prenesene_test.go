@@ -21,6 +21,9 @@ func arhivaDnevnih(t *testing.T, nizovi map[string]func(d int) float64, dana int
 	if _, err := db.Exec(`CREATE TABLE spoj (letva TEXT, velicina TEXT, korak TEXT, vrijeme INTEGER, vrijednost REAL, izvor TEXT, vrsta TEXT, tocnost REAL)`); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := db.Exec(tabliceNizovaArhive); err != nil {
+		t.Fatal(err)
+	}
 	pocetak := time.Now().UTC().AddDate(0, 0, -dana).Truncate(24 * time.Hour)
 	for letva, f := range nizovi {
 		for d := 0; d < dana; d++ {

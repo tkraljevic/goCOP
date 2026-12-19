@@ -2,6 +2,7 @@ package prognoza
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -65,5 +66,63 @@ func TestDnevneIzEvidencijeKrozSito(t *testing.T) {
 	}
 	if got := (&Osvjezivac{}).dnevneIzEvidencije(ctx, "vodograd", sada); got != nil {
 		t.Errorf("bez evidencije: %v", got)
+	}
+}
+
+// Nalaz pregleda #1117: sat koji arhiva drži u nizu kvarova ne ulazi u
+// srednjak dana iz evidencije, ni kad arhiva taj dan nema. Prošli dan treba
+// barem SatiProslogDana sati, a današnji dva. Kad se sati kvara ne daju
+// pročitati, evidencija ne dopunjuje ništa. Brojevi su izmišljeni.
+func TestDnevneIzEvidencijeBezSatiKvaraArhive(t *testing.T) {
+	sada := time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
+	dan := func(d, h int) time.Time { return time.Date(2026, 12, d, h, 0, 0, 0, time.UTC) }
+	ocitanja := praznaOcitanjaRacuna(t)
+	for h := range 24 {
+		cm := 100
+		if h == 5 || h == 7 || h == 8 {
+			cm = 500 // arhiva ih drži kao kvar
+		}
+		dodajOcitanje(t, ocitanja, "vodograd", dan(10, h), cm, nil)
+	}
+	for h := range SatiProslogDana - 1 {
+		dodajOcitanje(t, ocitanja, "vodograd", dan(11, h), 100, nil)
+	}
+	dodajOcitanje(t, ocitanja, "vodograd", dan(19, 1), 120, nil)
+	dodajOcitanje(t, ocitanja, "vodograd", dan(19, 3), 120, nil)
+	arhiva := arhivaDnevnihOdDana(t, dan(1, 0), map[string]map[int]float64{"vodograd": {0: 90}})
+	for _, q := range []string{
+		`INSERT INTO nizovi VALUES (1, 'vodograd', 'hv-uzivo-kvar', 'vodostaj', 'satni'), (2, 'vodograd', 'hv-uzivo', 'vodostaj', 'satni')`,
+		fmt.Sprintf(`INSERT INTO ocitanja VALUES (1, %d, 500), (1, %d, 500), (2, %d, 100)`,
+			dan(10, 5).Unix(), dan(10, 7).Add(30*time.Minute).Unix(), dan(10, 6).Unix()),
+	} {
+		if _, err := arhiva.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	o := &Osvjezivac{Ocitanja: ocitanja, Arhiva: arhiva}
+	got := o.dnevneVrijednosti(context.Background(), "vodograd", sada)
+	if v, ima := got["2026-12-10"]; !ima || v != 100 {
+		t.Errorf("dan sa satima kvara iz arhive: %v (ima %v), očekivano 100", v, ima)
+	}
+	if v, ima := got["2026-12-11"]; ima {
+		t.Errorf("prošli dan s premalo sati dobio je srednjak %v", v)
+	}
+	if v, ima := got["2026-12-19"]; !ima || v != 120 {
+		t.Errorf("današnji dan s dva sata: %v (ima %v)", v, ima)
+	}
+	if v := got["2026-12-01"]; v != 90 {
+		t.Errorf("dan iz arhive: %v", v)
+	}
+	if _, err := arhiva.Exec(`INSERT INTO ocitanja VALUES (1, 'nije broj', 500)`); err != nil {
+		t.Fatal(err)
+	}
+	if got := o.dnevneIzEvidencije(context.Background(), "vodograd", sada); got != nil {
+		t.Errorf("uz nečitljivo vrijeme kvara: %v", got)
+	}
+	if _, err := arhiva.Exec(`DROP TABLE nizovi`); err != nil {
+		t.Fatal(err)
+	}
+	if got := o.dnevneIzEvidencije(context.Background(), "vodograd", sada); got != nil {
+		t.Errorf("bez sati kvara iz arhive: %v", got)
 	}
 }

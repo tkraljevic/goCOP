@@ -55,6 +55,11 @@ const PrijenosNagibDana = 180
 // (arhiva kasni za živim očitanjima nekoliko tjedana).
 const PrijenosIzEvidencijeDana = 90
 
+// SatiProslogDana je koliko sati nakon sita treba prošlom danu iz
+// evidencije da dobije srednjak; s manje sati srednjak nosi doba dana, a ne
+// vodu. Današnji dan smije s dva sata, ali ne ulazi u učenje odnosa.
+const SatiProslogDana = 20
+
 // Prijenos je naučen odnos letve prema izvorima: Koef[0] je odsječak, a
 // Koef[i] nagib po Izvori[i-1].
 type Prijenos struct {
@@ -138,30 +143,72 @@ func dnevneIzArhive(ctx context.Context, arhiva *sql.DB, letva string, sada time
 
 // dnevneIzEvidencije su srednjaci dana (UTC) iz operativnih očitanja letve
 // zadnjih PrijenosIzEvidencijeDana dana, po satima kakve uzima satni lanac
-// (ucitajSirovo): bez lažnih skokova i bez sati kvara mjernog uređaja. Dan
-// treba barem dva sata. Kvarovi i skokovi pročitani ovdje ne idu u napomene
-// izdanja (bezBiljezenja): za danas ih ondje već bilježi lanac.
+// (ucitajSirovo): bez lažnih skokova i bez sati kvara mjernog uređaja. Ne
+// ulaze ni sati koje arhiva drži u nizu kvarova (nalaz pregleda #1117), a
+// kad se oni ne daju pročitati, evidencija ne dopunjuje ništa. Prošli dan
+// treba barem SatiProslogDana sati, a današnji dva. Kvarovi i skokovi
+// pročitani ovdje ne idu u napomene izdanja (bezBiljezenja): za danas ih
+// ondje već bilježi lanac.
 func (o *Osvjezivac) dnevneIzEvidencije(ctx context.Context, letva string, sada time.Time) map[string]float64 {
 	if o.Ocitanja == nil {
 		return nil
 	}
 	od := sada.AddDate(0, 0, -PrijenosIzEvidencijeDana).UTC().Truncate(24 * time.Hour)
+	kvar, err := satiKvaraUArhivi(ctx, o.Arhiva, letva, od)
+	if err != nil {
+		log.Printf("prognoza: sati kvara letve %s nisu pročitani iz arhive, pa evidencija ne dopunjuje dnevne vrijednosti: %v", letva, err)
+		return nil
+	}
 	sati, _ := o.ucitajSirovo(bezBiljezenja{ctx}, letva, od) // kad čitanje stane, vrijedi pročitano; prije se dan tada samo preskočio
 	zbroj, broj := map[string]float64{}, map[string]int{}
 	for sat, s := range sati {
-		if s.cm.Valid {
+		if s.cm.Valid && !kvar[sat] {
 			d := time.Unix(sat*3600, 0).UTC().Format("2006-01-02")
 			zbroj[d] += float64(s.cm.Int64)
 			broj[d]++
 		}
 	}
+	return srednjaciDana(zbroj, broj, sada.UTC().Format("2006-01-02"))
+}
+
+// srednjaciDana su srednjaci dana koji imaju dosta sati: prošli dan barem
+// SatiProslogDana, a današnji barem dva.
+func srednjaciDana(zbroj map[string]float64, broj map[string]int, danas string) map[string]float64 {
 	out := map[string]float64{}
 	for d, n := range broj {
-		if n >= 2 {
+		if n >= SatiProslogDana || (d == danas && n >= 2) {
 			out[d] = zbroj[d] / float64(n)
 		}
 	}
 	return out
+}
+
+// satiKvaraUArhivi su sati (puni sat od epohe, kao u satnom lancu) od od
+// nadalje u kojima arhiva drži koji vodostaj letve odvojen u niz kvarova.
+// Bez arhive ih nema.
+func satiKvaraUArhivi(ctx context.Context, arhiva *sql.DB, letva string, od time.Time) (map[int64]bool, error) {
+	out := map[int64]bool{}
+	if arhiva == nil {
+		return out, nil
+	}
+	rows, err := arhiva.QueryContext(ctx, `SELECT o.vrijeme FROM nizovi n JOIN ocitanja o ON o.niz = n.id
+		WHERE n.letva = ? AND n.izvor LIKE '%-kvar' AND n.velicina = 'vodostaj' AND o.vrijeme >= ?`, letva, od.Unix())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var kad int64
+		if err := rows.Scan(&kad); err != nil {
+			return nil, err
+		}
+		sat := satOcitanja(kad)
+		out[sat] = true
+		if kad-sat*3600 == -1800 {
+			out[sat-1] = true // pola sata ide i satu prije, kao u lancu
+		}
+	}
+	return out, rows.Err()
 }
 
 // bezBiljezenja je kontekst u kojem se kvarovi mjernog uređaja i lažni
@@ -177,9 +224,11 @@ func (c bezBiljezenja) Value(k any) any {
 }
 
 // NamjestiPrijenos uči odnos letve prema izvorima najmanjim kvadratima na
-// danima kad su sve mjerene.
+// danima kad su sve mjerene. Današnji dan ne ulazi: još nije gotov, a
+// srednjak mu nosi samo sate do sada.
 func (o *Osvjezivac) NamjestiPrijenos(ctx context.Context, letva string, izvori []string, sada time.Time) (Prijenos, error) {
 	cilj := o.dnevneVrijednosti(ctx, letva, sada)
+	delete(cilj, sada.UTC().Format("2006-01-02")) // današnji dan još nije gotov
 	iz := make([]map[string]float64, len(izvori))
 	for i, l := range izvori {
 		iz[i] = o.dnevneVrijednosti(ctx, l, sada)

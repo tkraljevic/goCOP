@@ -12,7 +12,8 @@ import (
 )
 
 // Pričuvni izračun na izmišljenim podacima: 400 dana arhive Batine i
-// Bezdana, dvadeset dana operativnih očitanja Aljmaša, Ilok i Bačka Palanka
+// Bezdana, devetnaest punih dana i današnji dan operativnih očitanja
+// Aljmaša, Ilok i Bačka Palanka
 // bez današnjeg dana, i tuđe prognoze Bezdana (srpska, tri dana) i Botova
 // (mađarska, šest dana). Sat je zadan, pa račun ne ovisi o satu računala.
 
@@ -52,11 +53,16 @@ func pricuvniPodaci(t *testing.T) (arhiva, ocitanja, prognoze *sql.DB) {
 	dan := func(d int, sat int) time.Time {
 		return pricuvnoPocetak.AddDate(0, 0, d).Add(time.Duration(sat) * time.Hour)
 	}
-	for d := 380; d <= 399; d++ {
-		dodajOcitanje(t, ocitanja, "aljmas", dan(d, 1), pricuvnoAljmas(d), nil)
-		dodajOcitanje(t, ocitanja, "aljmas", dan(d, 3), pricuvnoAljmas(d), nil)
+	for d := 380; d <= 398; d++ {
+		for h := range 24 {
+			dodajOcitanje(t, ocitanja, "aljmas", dan(d, h), pricuvnoAljmas(d), nil)
+		}
 	}
-	dodajOcitanje(t, ocitanja, "aljmas", dan(379, 2), 0, nil) // jedno očitanje dana ne daje srednjak
+	dodajOcitanje(t, ocitanja, "aljmas", dan(399, 1), pricuvnoAljmas(399), nil) // danas smije s dva sata
+	dodajOcitanje(t, ocitanja, "aljmas", dan(399, 3), pricuvnoAljmas(399), nil)
+	for h := range SatiProslogDana - 1 {
+		dodajOcitanje(t, ocitanja, "aljmas", dan(379, h), 0, nil) // prošlom danu sat manje nije dosta
+	}
 	dodajOcitanje(t, ocitanja, "aljmas", dan(300, 1), 0, nil) // starije od 90 dana
 	dodajOcitanje(t, ocitanja, "aljmas", dan(300, 2), 0, nil)
 	// Batinu danas ima i arhiva, pa očitanja ne smiju prepisati njezin dan.
@@ -101,13 +107,14 @@ func TestPricuvniIzracunUciVezeIPredupisuje(t *testing.T) {
 		}
 	}
 
-	// Batina iz Bezdana: pravac naučen na 400 dana, a današnji pomak od 10
-	// cm ograničen je na četiri rasapa (rasap ispod 1 cm vrijedi kao 1).
+	// Batina iz Bezdana: pravac naučen na 399 dana (današnji ne ulazi), a
+	// današnji pomak od 10 cm ograničen je na četiri rasapa (rasap ispod
+	// 1 cm vrijedi kao 1).
 	b := p.Veze["batina"][0]
 	if b.Greska != "" || len(b.Koef) != 2 || math.Abs(b.Koef[0]-21) > 0.2 || math.Abs(b.Koef[1]-1) > 0.002 {
 		t.Fatalf("Batina iz Bezdana: %+v", b)
 	}
-	if b.Rasap >= 1 || b.Dana != 400 || b.Od != pricuvnoPocetak.Format("2006-01-02") || b.Pomak != PomakPrijenosaNajvise {
+	if b.Rasap >= 1 || b.Dana != 399 || b.Od != pricuvnoPocetak.Format("2006-01-02") || b.Pomak != PomakPrijenosaNajvise {
 		t.Errorf("Batina iz Bezdana: rasap %v, %d dana od %s, pomak %v", b.Rasap, b.Dana, b.Od, b.Pomak)
 	}
 	if m := p.Veze["batina"][1]; m.Koef != nil || m.Greska != "batina: premalo zajedničkih dana s mohacs (0)" {
@@ -117,21 +124,22 @@ func TestPricuvniIzracunUciVezeIPredupisuje(t *testing.T) {
 		t.Errorf("današnja Batina %v, želim %v iz arhive, ne iz očitanja", v, math.Round(pricuvnoBatina(399)))
 	}
 
-	// Aljmaš: dvadeset dana iz očitanja (dan s jednim očitanjem i dan stariji
-	// od 90 dana ne ulaze), pa samo pomak uz nagib 1 i rasap barem 2 cm.
+	// Aljmaš: devetnaest dana iz očitanja (današnji dan, dan s premalo sati
+	// i dan stariji od 90 dana ne ulaze), pa samo pomak uz nagib 1 i rasap
+	// barem 2 cm.
 	for i, greska := range []string{"aljmas: premalo zajedničkih dana s apatin, bogojevo (0)", "aljmas: premalo zajedničkih dana s bogojevo (0)"} {
 		if v := p.Veze["aljmas"][i]; v.Greska != greska || v.Koef != nil {
 			t.Errorf("Aljmaš, put %d: %+v", i, v)
 		}
 	}
 	var zbroj float64
-	for d := 380; d <= 399; d++ {
+	for d := 380; d <= 398; d++ {
 		zbroj += float64(pricuvnoAljmas(d)) - pricuvnoBatina(d)
 	}
-	odsjecak := zbroj / 20
+	odsjecak := zbroj / 19
 	a := p.Veze["aljmas"][2]
-	if a.Greska != "" || a.Dana != 20 || a.Rasap != 2 || math.Abs(a.Koef[0]-odsjecak) > 1e-9 || a.Koef[1] != 1 {
-		t.Fatalf("Aljmaš iz Batine: %+v, želim odsječak %v, 20 dana, rasap 2", a, odsjecak)
+	if a.Greska != "" || a.Dana != 19 || a.Rasap != 2 || math.Abs(a.Koef[0]-odsjecak) > 1e-9 || a.Koef[1] != 1 {
+		t.Fatalf("Aljmaš iz Batine: %+v, želim odsječak %v, 19 dana, rasap 2", a, odsjecak)
 	}
 	if want := math.Round(float64(pricuvnoAljmas(399)) - (odsjecak + pricuvnoBatina(399))); a.Pomak != want {
 		t.Errorf("Aljmaš: pomak %v, želim %v", a.Pomak, want)
