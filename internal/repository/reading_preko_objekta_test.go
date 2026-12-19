@@ -212,6 +212,105 @@ func TestUpisPrekoObjektaPiseNaLetve(t *testing.T) {
 	}
 }
 
+// Obrazac objekta ima jedno polje vrste za oba vodostaja. Granica upisana na
+// ustavi ide na obje letve, s napomenom, pa ručno očitanje ni na jednoj ne
+// postavlja ispravak. Vrh ostaje samo na objektu: letve dobiju praznu vrstu i
+// bez napomene, a izmjena s granice na vrh briše vrstu s letava. Drugo
+// računalo dobiva isto.
+func TestVrstaBiljeskePrekoObjekta(t *testing.T) {
+	a, b := novaOkolinaPreko(t, "a"), novaOkolinaPreko(t, "b")
+	ctx := context.Background()
+	rd := ocitanjeObjekta(a.ustava, cmPreko(143), cmPreko(97))
+	rd.VrstaBiljeske = models.BiljeskaIznad
+	rd.Note = "voda preko letve"
+	if err := a.repo.Create(ctx, rd); err != nil {
+		t.Fatal(err)
+	}
+	if s, err := a.repo.StanjeIspravka(ctx, a.gornja, kadPreko.Add(time.Hour)); err != nil || !s.RucnoKad.IsZero() {
+		t.Errorf("granica preko objekta postavlja ispravak: %+v, %v", s, err)
+	}
+	letve := func(ime string, c *okolinaPreko, vrsta, napomena string) {
+		t.Helper()
+		for _, strana := range []int{prvaStrana, drugaStrana} {
+			l := c.naPovrsini(t, idPrekoObjekta(rd.ID, strana))
+			if l == nil || l.VrstaBiljeske != vrsta || l.Note != napomena {
+				t.Errorf("%s, strana %d: očitanje letve %+v, očekivana vrsta %q i napomena %q", ime, strana, l, vrsta, napomena)
+			}
+		}
+	}
+	letve("a", a, models.BiljeskaIznad, "voda preko letve")
+	for _, k := range []struct{ objekt, letve, napomena string }{
+		{models.BiljeskaVrh, "", ""},
+		{models.BiljeskaNepouzdano, models.BiljeskaNepouzdano, "voda preko letve"},
+		{models.BiljeskaDogadaj, "", ""},
+		{models.BiljeskaProcjena, models.BiljeskaProcjena, "voda preko letve"},
+		{"", "", ""},
+	} {
+		rd.VrstaBiljeske = k.objekt
+		if err := a.repo.Update(ctx, rd); err != nil {
+			t.Fatal(err)
+		}
+		a.posalji(t, b.cvorZaRazmjenu, "")
+		letve("a", a, k.letve, k.napomena)
+		letve("b", b, k.letve, k.napomena)
+		if o := a.naPovrsini(t, rd.ID); o.VrstaBiljeske != k.objekt {
+			t.Errorf("objekt ima vrstu %q, a upisano je %q", o.VrstaBiljeske, k.objekt)
+		}
+	}
+	rd.VrstaBiljeske = models.BiljeskaVrh
+	if err := a.repo.Update(ctx, rd); err != nil {
+		t.Fatal(err)
+	}
+	if s, err := a.repo.StanjeIspravka(ctx, a.gornja, kadPreko.Add(time.Hour)); err != nil || s.RucnoKad.IsZero() {
+		t.Errorf("vrh na objektu ne postavlja ispravak na letvi: %+v, %v", s, err)
+	}
+}
+
+// Sumnjivo očitanje upisano na objektu je sumnjivo i na letvama, pa ni na
+// gornjoj ni na donjoj ne postavlja ispravak mjernog uređaja; isto očitanje
+// bez oznake ga postavlja na obje.
+func TestSumnjivoPrekoObjektaBezIspravka(t *testing.T) {
+	for _, kvaliteta := range []string{models.QualityUncertain, ""} {
+		o := novaOkolinaPreko(t, "a")
+		ctx := context.Background()
+		rd := ocitanjeObjekta(o.ustava, cmPreko(143), cmPreko(97))
+		rd.Quality = kvaliteta
+		if err := o.repo.Create(ctx, rd); err != nil {
+			t.Fatal(err)
+		}
+		for _, letva := range []string{o.gornja, o.donja} {
+			s, err := o.repo.StanjeIspravka(ctx, letva, kadPreko.Add(time.Hour))
+			if err != nil || s.RucnoKad.IsZero() != (kvaliteta == models.QualityUncertain) {
+				t.Errorf("kvaliteta %q, letva %s: zadnje ručno %v (%v)", kvaliteta, letva, s.RucnoKad, err)
+			}
+		}
+	}
+}
+
+// Letve sumnjivog očitanja objekta koje je stariji program ostavio bez
+// kvalitete dobiju je natrag kad se objekt ponovno spremi.
+func TestSumnjivoSeVracaNaLetvePriIzmjeni(t *testing.T) {
+	o := novaOkolinaPreko(t, "a")
+	ctx := context.Background()
+	rd := ocitanjeObjekta(o.ustava, cmPreko(143), cmPreko(97))
+	rd.Quality = models.QualityUncertain
+	if err := o.repo.Create(ctx, rd); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := o.db.Exec(`UPDATE readings SET quality = '' WHERE id IN (?, ?)`,
+		idPrekoObjekta(rd.ID, prvaStrana).String(), idPrekoObjekta(rd.ID, drugaStrana).String()); err != nil {
+		t.Fatal(err)
+	}
+	if err := o.repo.Update(ctx, rd); err != nil {
+		t.Fatal(err)
+	}
+	for _, strana := range []int{prvaStrana, drugaStrana} {
+		if l := o.naPovrsini(t, idPrekoObjekta(rd.ID, strana)); l == nil || l.Quality != models.QualityUncertain {
+			t.Errorf("strana %d nakon izmjene objekta: %+v", strana, l)
+		}
+	}
+}
+
 // provjeriPrikaz: Get, List, ListForGauges i LatestPerGauge pokazuju na
 // objektu vodostaje s letava
 func (o *okolinaPreko) provjeriPrikaz(t *testing.T, id uuid.UUID, gore, dolje *int) {

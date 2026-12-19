@@ -39,7 +39,7 @@ func (r *ReadingRepository) IspravciTelemetrije(ctx context.Context) (map[string
 }
 
 // StanjeIspravka vraća stanje ispravka jedne letve: ispravak zadnjeg
-// preuzetog očitanja i zadnje ručno očitanje iz zadnjih deset dana uz
+// preuzetog očitanja i zadnje pouzdano ručno očitanje iz zadnjih deset dana uz
 // vrijednost mjernog uređaja najbližu njemu (unutar sat i pol).
 func (r *ReadingRepository) StanjeIspravka(ctx context.Context, stationID string, sada time.Time) (models.StanjeIspravka, error) {
 	var s models.StanjeIspravka
@@ -58,14 +58,14 @@ func (r *ReadingRepository) StanjeIspravka(ctx context.Context, stationID string
 	return s, err
 }
 
-// zadnjeRucno upisuje u stanje zadnje ručno očitanje iz zadnjih deset dana i
-// vrijednost uređaja uz njega. Vraća od kada se traži ispad: od tog ručnog
-// ili od vrijednosti uređaja uz njega, kad je kasnija, a bez ručnog od
-// početka deset dana.
+// zadnjeRucno upisuje u stanje zadnje pouzdano ručno očitanje (rucnoPouzdano)
+// iz zadnjih deset dana i vrijednost uređaja uz njega. Vraća od kada se traži
+// ispad: od tog ručnog ili od vrijednosti uređaja uz njega, kad je kasnija, a
+// bez ručnog od početka deset dana.
 func (r *ReadingRepository) zadnjeRucno(ctx context.Context, stationID string, sada time.Time, s *models.StanjeIspravka) (time.Time, error) {
 	pocetak := sada.AddDate(0, 0, -10)
 	err := r.db.QueryRowContext(ctx, `SELECT measured_at, level_cm FROM readings
-		WHERE station_id = ? AND source = ? AND level_cm IS NOT NULL AND measured_at >= ?
+		WHERE station_id = ? AND source = ? AND level_cm IS NOT NULL AND measured_at >= ? AND `+rucnoPouzdano+`
 		ORDER BY measured_at DESC LIMIT 1`, stationID, models.ReadingSourceManual, pocetak.UTC()).Scan(&s.RucnoKad, &s.RucnoCm)
 	if err == sql.ErrNoRows {
 		return pocetak, nil
