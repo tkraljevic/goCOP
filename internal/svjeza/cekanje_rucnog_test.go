@@ -13,6 +13,7 @@ import (
 	"gocop/internal/arhiva"
 	"gocop/internal/db"
 	"gocop/internal/javnivodostaji"
+	"gocop/internal/models"
 )
 
 // Brojevi u ovim provjerama su izmišljeni.
@@ -77,38 +78,38 @@ func zapisiSati(od, do, v int) []string {
 	return out
 }
 
-// Dok vrijednosti uređaja poslije ispada čekaju potvrdu ručnim očitanjem,
-// svježa arhiva za njih upiše redak u popis kvarova programa, za živi niz i
-// za ispravljeni vodostaj, od prvog očitanja poslije ispada i bez kraja. Ti
-// sati nisu ni u živom nizu ni u spoju. Kad ručno stigne, redak nestane, a
-// gradnja vrati sate: ispravljeni vodostaj s novim ispravkom, a kad se
-// ručno slaže s uređajem, samo vrijednost uređaja.
-func TestPopisKvarovaCekaPotvrdu(t *testing.T) {
+// Dok vrijednosti uređaja čekaju ručno očitanje, svježa arhiva za njih
+// upiše redak u popis kvarova programa, samo za živi niz, od prvog
+// očitanja koje čeka i bez kraja, s razlogom po stanju čekanja. Ti sati
+// nisu ni u živom nizu ni u spoju. Ispravljeni vodostaj retka nema, jer bi
+// zaustavio objavu paketa. Kad ručno stigne, redak nestane, a gradnja
+// vrati sate: ispravljeni vodostaj s novim ispravkom, a kad se ručno slaže
+// s uređajem, samo vrijednost uređaja.
+func TestPopisKvarovaCekanjeRucnog(t *testing.T) {
 	u, koren := letvaSIspadom(t)
-	cekanja := map[string]time.Time{"ceka": zg(2026, 11, 24, 14).Add(20 * time.Second), "nema-je-u-stablu": zg(2026, 11, 24, 9)}
-	u.CekanjaPotvrde = func(time.Time) (map[string]time.Time, error) { return cekanja, nil }
+	cekanja := map[string]models.CekanjeRucnog{
+		"ceka":             {Od: zg(2026, 11, 24, 14).Add(20 * time.Second), Stanje: models.CekaNakonIspada},
+		"nema-je-u-stablu": {Od: zg(2026, 11, 24, 9), Stanje: models.CekaDrugoRucno},
+	}
+	u.CekanjaRucnog = func(time.Time) (map[string]models.CekanjeRucnog, error) { return cekanja, nil }
 	iz, err := u.Ulozi(zg(2026, 11, 25, 1), true, false)
 	if err != nil || !slices.Contains(iz.Letve, "ceka") {
 		t.Fatalf("ulaganje: %+v %v", iz, err)
 	}
 	popis := popisPrograma(t, koren)
-	var izvori []string
-	for _, k := range popis {
-		izvori = append(izvori, k.Izvor+"/"+k.Velicina)
-		if k.Letva != "ceka" || !k.Od.Equal(zg(2026, 11, 24, 14)) || k.Do != nil || k.Razlog != arhiva.RazlogCekaPotvrdu ||
-			k.Napomena != "čeka potvrdu ručnim očitanjem" {
-			t.Errorf("redak čekanja %+v", k)
-		}
+	if len(popis) != 1 {
+		t.Fatalf("retci čekanja %+v, želim jedan", popis)
 	}
-	if want := []string{"hv-uzivo/vodostaj", "hv-uzivo-ispravljeno/vodostaj"}; !slices.Equal(izvori, want) {
-		t.Errorf("nizovi čekanja %v, želim %v", izvori, want)
+	if k := popis[0]; k.Letva != "ceka" || k.Izvor != "hv-uzivo" || k.Velicina != "vodostaj" || !k.Od.Equal(zg(2026, 11, 24, 14)) ||
+		k.Do != nil || k.Razlog != "nakon-ispada" || k.Napomena != "mjerni uređaj poslije ispada čeka ručno očitanje" {
+		t.Errorf("redak čekanja %+v", k)
 	}
 	// UTC: 24. 11. u 0 h po našem je 23 h prethodnog dana, pa su sati
 	// prije ispada 23 i 0–4, a poslije ispada 13–22
 	prije := append([]string{"23=300"}, zapisiSati(0, 4, 300)...)
 	v := vrijednostiArhive(t, koren, "ceka")
 	if !slices.Equal(v["spoj"], prije) || !slices.Equal(v["hv-uzivo"], prije) || !slices.Equal(v["hv-uzivo-kvar"], zapisiSati(13, 22, 300)) ||
-		!slices.Equal(v["hv-uzivo-ispravljeno-kvar"], zapisiSati(13, 22, 270)) {
+		len(v["hv-uzivo-ispravljeno-kvar"]) != 0 {
 		t.Errorf("dok čeka: %v", v)
 	}
 
@@ -145,37 +146,39 @@ func TestPopisKvarovaCekaPotvrdu(t *testing.T) {
 	}
 }
 
+// Svako stanje čekanja daje redak sa svojim razlogom i napomenom, a
+// gradnja ih sve čita kao čekanje ručnog očitanja.
+func TestRetciCekanjaPoStanju(t *testing.T) {
+	u, _ := letvaSIspadom(t)
+	if _, err := u.Ulozi(zg(2026, 11, 25, 1), true, false); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []models.StanjeCekanja{models.CekaNakonIspada, models.CekaDrugoRucno, models.CekaRazlikaVecaOd150} {
+		u.CekanjaRucnog = func(time.Time) (map[string]models.CekanjeRucnog, error) {
+			return map[string]models.CekanjeRucnog{"ceka": {Od: zg(2026, 11, 24, 14), Stanje: s}}, nil
+		}
+		retci, err := u.retciCekanja(zg(2026, 11, 25, 2))
+		if err != nil || len(retci) != 1 || retci[0].Razlog != string(s) || retci[0].Napomena != s.Napomena() || !models.JeCekanje(retci[0].Razlog) {
+			t.Errorf("%s: %+v %v", s, retci, err)
+		}
+	}
+}
+
 // Kad se čekanje ne da pročitati, ili stablo letve koja čeka, popis se ne
-// piše, a ulaganje to javi. Redak ispravljenog vodostaja ne prenosi se na
-// ostale dojave letve, ni kad se stablo letve ne da pročitati.
-func TestPopisKvarovaCekaPotvrduGreske(t *testing.T) {
+// piše, a ulaganje to javi.
+func TestPopisKvarovaCekanjeRucnogGreske(t *testing.T) {
 	u, koren := letvaSIspadom(t)
-	u.CekanjaPotvrde = func(time.Time) (map[string]time.Time, error) { return nil, errors.New("baza zaključana") }
+	u.CekanjaRucnog = func(time.Time) (map[string]models.CekanjeRucnog, error) { return nil, errors.New("baza zaključana") }
 	if _, err := u.Ulozi(zg(2026, 11, 25, 1), true, false); err == nil || !strings.Contains(err.Error(), "baza zaključana") {
 		t.Errorf("greška čekanja: %v", err)
 	}
 	if popis := popisPrograma(t, koren); len(popis) != 0 {
 		t.Errorf("popis uz grešku čekanja: %+v", popis)
 	}
-	u.CekanjaPotvrde = func(time.Time) (map[string]time.Time, error) {
-		return map[string]time.Time{"ceka": zg(2026, 11, 24, 14)}, nil
+	ceka := func(time.Time) (map[string]models.CekanjeRucnog, error) {
+		return map[string]models.CekanjeRucnog{"ceka": {Od: zg(2026, 11, 24, 14), Stanje: models.CekaNakonIspada}}, nil
 	}
-	if retci, err := (&Ulagac{Koren: filepath.Join(t.TempDir(), "nema"), CekanjaPotvrde: u.CekanjaPotvrde}).retciCekanja(zg(2026, 11, 25, 2)); err == nil {
+	if retci, err := (&Ulagac{Koren: filepath.Join(t.TempDir(), "nema"), CekanjaRucnog: ceka}).retciCekanja(zg(2026, 11, 25, 2)); err == nil {
 		t.Errorf("nečitljivo stablo letve koja čeka: %+v", retci)
-	}
-
-	stari := []arhiva.KvarPrograma{
-		{Letva: "ceka", Izvor: "letva-hv", Velicina: "vodostaj", Od: zg(2026, 11, 24, 14), Razlog: arhiva.RazlogCekaPotvrdu},
-		{Letva: "ceka", Izvor: "hv-uzivo-ispravljeno", Velicina: "vodostaj", Od: zg(2026, 11, 24, 14), Razlog: arhiva.RazlogCekaPotvrdu},
-	}
-	svoji := []arhiva.KvarPrograma{stari[1], {Letva: "ceka", Izvor: "hv-uzivo", Velicina: "vodostaj", Od: zg(2026, 11, 24, 14),
-		Razlog: arhiva.RazlogCekaPotvrdu}}
-	u.Koren = filepath.Join(t.TempDir(), "nema")
-	retci, err := u.preneseni(svoji, stari)
-	if err == nil || len(retci) != 1 || retci[0].Izvor != "letva-hv" {
-		t.Errorf("preneseni uz nečitljivo stablo: %+v %v", retci, err)
-	}
-	if retci, err := u.preneseni(svoji[:1], stari); err != nil || len(retci) != 0 {
-		t.Errorf("redak ispravljenog vodostaja prenesen je: %+v %v", retci, err)
 	}
 }

@@ -101,6 +101,14 @@ func TestIspravakTelemetrijeUBazi(t *testing.T) {
 	if err := readings.Create(ctx, daleko); err != nil {
 		t.Fatal(err)
 	}
+	// ručno bez preuzetog iza sebe još nije ispravilo uređaj, pa se ne gleda
+	if s, err := readings.StanjeIspravka(ctx, bez.ID.String(), sada); err != nil || s != (models.StanjeIspravka{}) {
+		t.Errorf("ručno bez preuzetog iza sebe: %+v (%v)", s, err)
+	}
+	if _, err := readings.ImportBatch(ctx, []models.Reading{{ID: uuid.New(), StationID: bez.ID.String(), MeasuredAt: sat(-1), LevelCm: p(60),
+		Source: models.ReadingSourceImport, Origin: "vodostaji.voda.hr"}}); err != nil {
+		t.Fatal(err)
+	}
 	if s, err := readings.StanjeIspravka(ctx, bez.ID.String(), sada); err != nil || s.ImaRucno || s.RucnoCm != 50 {
 		t.Errorf("ručno bez mjerenja uređaja: %+v (%v)", s, err)
 	}
@@ -262,7 +270,8 @@ func TestIspravakTelemetrijeGreskeUsredPosla(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	ubaci(models.ReadingSourceManual, -1, "nije broj", nil)
+	ubaci(models.ReadingSourceManual, -2, "nije broj", nil)
+	ubaci(models.ReadingSourceImport, -1, 335, 335)
 	if _, err := readings.StanjeIspravka(ctx, jezero.ID.String(), sada); err == nil {
 		t.Error("ručno očitanje koje nije broj: bez greške")
 	}
@@ -320,13 +329,13 @@ func TestStanjeIspravkaNakonIspada(t *testing.T) {
 	if s, err := readings.StanjeIspravka(ctx, jezero.ID.String(), sada); err != nil || !s.IspadDo.IsZero() || s.CekaRucnoNakonIspada() {
 		t.Errorf("bez dokaza: %+v (%v)", s, err)
 	}
-	// staro preuzimanje briše se kad se zabilježi novo
-	for _, p := range []models.Preuzimanje{{Kad: sat(-30 * 24)}, {Kad: sat(-12), Zadnje: sat(-20)}} {
+	// preuzimanje starije od 90 dana briše se kad se zabilježi novo
+	for _, p := range []models.Preuzimanje{{Kad: sat(-91 * 24)}, {Kad: sat(-12), Zadnje: sat(-20)}} {
 		if err := sp.ZabiljeziPreuzimanje(ctx, jezero.ID.String(), p); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if p, err := sp.Preuzimanja(ctx, jezero.ID.String(), sat(-40*24)); err != nil || len(p) != 1 || !p[0].Kad.Equal(sat(-12)) || !p[0].Zadnje.Equal(sat(-20)) {
+	if p, err := sp.Preuzimanja(ctx, jezero.ID.String(), sat(-100*24)); err != nil || len(p) != 1 || !p[0].Kad.Equal(sat(-12)) || !p[0].Zadnje.Equal(sat(-20)) {
 		t.Errorf("preuzimanja: %+v (%v)", p, err)
 	}
 	s, err := readings.StanjeIspravka(ctx, jezero.ID.String(), sada)
@@ -354,7 +363,7 @@ func TestStanjeIspravkaNakonIspada(t *testing.T) {
 	}
 	prekinut, prekini := context.WithCancel(ctx)
 	prekini()
-	if _, _, err := readings.ispadPoslije(prekinut, jezero.ID.String(), sat(-10)); err == nil {
+	if err := readings.ispadiPoslije(prekinut, jezero.ID.String(), sat(-10), &models.StanjeIspravka{}); err == nil {
 		t.Error("prekinuto čitanje ispada nije javilo grešku")
 	}
 }

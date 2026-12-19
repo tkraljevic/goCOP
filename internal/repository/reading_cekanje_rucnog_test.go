@@ -1,0 +1,192 @@
+package repository
+
+import (
+	"context"
+	"maps"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"gocop/internal/db"
+	"gocop/internal/ledger"
+	"gocop/internal/models"
+)
+
+// okolinaCekanja su dvije letve s uključenim preuzimanjem (izmišljeni
+// brojevi): jezero s ispravkom −30, bara bez ispravka.
+type okolinaCekanja struct {
+	t            *testing.T
+	ctx          context.Context
+	readings     *ReadingRepository
+	sp           *JavniSpremiste
+	jezero, bara *models.Station
+}
+
+func novaOkolinaCekanja(t *testing.T) (*okolinaCekanja, func()) {
+	t.Helper()
+	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "ceka.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := ledger.New(baza, "test")
+	readings := NewReadingRepository(baza, rec)
+	o := &okolinaCekanja{t: t, ctx: context.Background(), readings: readings, sp: NewJavniSpremiste(baza, readings)}
+	url := "https://vodostaji.voda.hr/Home/PregledVodostajaPostaje?postajaID="
+	o.jezero = &models.Station{ID: uuid.New(), Code: "jezero", Name: "Jezero", JavniURL: url + "1", JavniUvoz: true}
+	o.bara = &models.Station{ID: uuid.New(), Code: "bara", Name: "Bara", JavniURL: url + "2", JavniUvoz: true}
+	for _, st := range []*models.Station{o.jezero, o.bara} {
+		if err := NewStationRepository(baza, rec).CreateStation(o.ctx, st); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return o, func() { baza.Close() }
+}
+
+// preuzeto upisuje preuzeta očitanja letve u zadanim satima: upisano 270,
+// a uređaj 300 kad je pomak −30.
+func (o *okolinaCekanja) preuzeto(st *models.Station, pomak int, sati ...time.Time) {
+	o.t.Helper()
+	var preuzeta []models.Reading
+	for _, kad := range sati {
+		upisano, sirovo := 270, 270-pomak
+		r := models.Reading{ID: uuid.New(), StationID: st.ID.String(), MeasuredAt: kad, LevelCm: &upisano,
+			Source: models.ReadingSourceImport, Origin: "vodostaji.voda.hr"}
+		if pomak != 0 {
+			r.SirovoCm = &sirovo
+		}
+		preuzeta = append(preuzeta, r)
+	}
+	if _, err := o.sp.Upisi(o.ctx, preuzeta); err != nil {
+		o.t.Fatal(err)
+	}
+}
+
+// rucno upisuje ručno očitanje letve.
+func (o *okolinaCekanja) rucno(st *models.Station, kad time.Time, cm int) {
+	o.t.Helper()
+	if err := o.readings.Create(o.ctx, &models.Reading{StationID: st.ID.String(), MeasuredAt: kad, LevelCm: &cm,
+		Source: models.ReadingSourceManual}); err != nil {
+		o.t.Fatal(err)
+	}
+}
+
+// dokaz bilježi uspješno preuzimanje u rupi: izvor nije dao ništa novije
+// od zadnje.
+func (o *okolinaCekanja) dokaz(st *models.Station, kad, zadnje time.Time) {
+	o.t.Helper()
+	if err := o.sp.ZabiljeziPreuzimanje(o.ctx, st.ID.String(), models.Preuzimanje{Kad: kad, Zadnje: zadnje}); err != nil {
+		o.t.Fatal(err)
+	}
+}
+
+// ceka provjerava čekanje letve po šifri i u popisu svih letvi.
+func (o *okolinaCekanja) ceka(opis string, sada time.Time, want map[string]models.CekanjeRucnog) {
+	o.t.Helper()
+	g, err := o.readings.CekanjaRucnog(o.ctx, sada)
+	if err != nil || !maps.EqualFunc(g, want, jednakoCekanje) {
+		o.t.Errorf("%s: čekanja %v (%v), želim %v", opis, g, err, want)
+	}
+	poPostaji, err := o.readings.CekanjaRucnogPoPostaji(o.ctx, sada)
+	for _, st := range []*models.Station{o.jezero, o.bara} {
+		c, err := o.readings.CekanjeRucnog(o.ctx, st.Code, sada)
+		if err != nil || !jednakoCekanje(c, want[st.Code]) {
+			o.t.Errorf("%s: %s čeka %+v (%v), želim %+v", opis, st.Code, c, err, want[st.Code])
+		}
+		if c, ima := poPostaji[st.ID.String()]; ima != c.Ceka() || !jednakoCekanje(c, want[st.Code]) {
+			o.t.Errorf("%s: po postaji %s čeka %+v, želim %+v", opis, st.Code, c, want[st.Code])
+		}
+	}
+	if err != nil || len(poPostaji) != len(want) {
+		o.t.Errorf("%s: po postaji %v (%v)", opis, poPostaji, err)
+	}
+}
+
+func jednakoCekanje(a, b models.CekanjeRucnog) bool { return a.Od.Equal(b.Od) && a.Stanje == b.Stanje }
+
+// Poslije ispada: ručno očitanje, pa preuzeta očitanja svaki sat s dvije
+// rupe dulje od šest sati, a dokaz ima samo druga. Jezero s ispravkom čeka
+// od kraja prve rupe, bara bez ispravka ne čeka. Čekanje traje i petnaest
+// dana poslije ispada,
+// i dok poslije ručnog nema preuzetog očitanja; tek s njim završi. Letva
+// koje nema ne čeka.
+func TestCekanjeNakonIspada(t *testing.T) {
+	o, kraj := novaOkolinaCekanja(t)
+	defer kraj()
+	pocetak := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	sat := func(h int) time.Time { return pocetak.Add(time.Duration(h) * time.Hour) }
+	var sati []time.Time
+	for h := 0; h <= 400; h++ {
+		if (h > 20 && h < 30) || (h > 35 && h < 45) {
+			continue
+		}
+		sati = append(sati, sat(h))
+	}
+	o.preuzeto(o.jezero, -30, sati...)
+	o.preuzeto(o.bara, 0, sati...)
+	o.rucno(o.jezero, sat(10), 270)
+	o.rucno(o.bara, sat(10), 270)
+	o.ceka("bez dokaza", sat(50), map[string]models.CekanjeRucnog{})
+	o.dokaz(o.jezero, sat(43), sat(35))
+	o.dokaz(o.bara, sat(43), sat(35))
+	nakon := models.CekanjeRucnog{Od: sat(30), Stanje: models.CekaNakonIspada}
+	o.ceka("dokaz za drugu rupu", sat(50), map[string]models.CekanjeRucnog{"jezero": nakon})
+	o.ceka("petnaest dana poslije", sat(400), map[string]models.CekanjeRucnog{"jezero": nakon})
+	if c, err := o.readings.CekanjeRucnog(o.ctx, "nema-je", sat(50)); err != nil || c.Ceka() {
+		t.Errorf("letva koje nema: %+v (%v)", c, err)
+	}
+	o.rucno(o.jezero, sat(400).Add(20*time.Minute), 270)
+	o.ceka("ručno bez preuzetog iza sebe", sat(401), map[string]models.CekanjeRucnog{"jezero": nakon})
+	o.preuzeto(o.jezero, -30, sat(401))
+	o.ceka("preuzeto poslije ručnog", sat(401), map[string]models.CekanjeRucnog{})
+}
+
+// Razlika prema uređaju (izmišljeni brojevi, bara bez ispravka, uređaj
+// 270): ručno 20 cm dalje čeka drugo ručno od sebe; ručno 200 cm dalje
+// čeka od sebe, a iduće takvo od prvog u nizu; nova manja razlika iza niza
+// čeka od prvog u nizu; ručno koje se slaže s uređajem čekanje završi.
+func TestCekanjeRazlike(t *testing.T) {
+	o, kraj := novaOkolinaCekanja(t)
+	defer kraj()
+	pocetak := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	sat := func(h int) time.Time { return pocetak.Add(time.Duration(h) * time.Hour) }
+	var sati []time.Time
+	for h := 0; h <= 200; h++ {
+		sati = append(sati, sat(h))
+	}
+	o.preuzeto(o.bara, 0, sati...)
+	o.rucno(o.bara, sat(24), 290)
+	o.ceka("nova razlika", sat(30), map[string]models.CekanjeRucnog{"bara": {Od: sat(24), Stanje: models.CekaDrugoRucno}})
+	o.rucno(o.bara, sat(48), 470)
+	velika := models.CekanjeRucnog{Od: sat(48), Stanje: models.CekaRazlikaVecaOd150}
+	o.ceka("razlika veća od 150", sat(50), map[string]models.CekanjeRucnog{"bara": velika})
+	o.rucno(o.bara, sat(72), 470)
+	o.ceka("dvije velike razlike", sat(80), map[string]models.CekanjeRucnog{"bara": velika})
+	o.rucno(o.bara, sat(96), 290)
+	o.ceka("nova razlika iza velikih", sat(100), map[string]models.CekanjeRucnog{"bara": {Od: sat(48), Stanje: models.CekaDrugoRucno}})
+	o.rucno(o.bara, sat(120), 272)
+	o.ceka("ručno se slaže s uređajem", sat(130), map[string]models.CekanjeRucnog{})
+}
+
+// Greške čitanja javljaju se, a ne pretvaraju u „ne čeka”.
+func TestCekanjeGreske(t *testing.T) {
+	o, kraj := novaOkolinaCekanja(t)
+	defer kraj()
+	sada := time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC)
+	o.preuzeto(o.jezero, -30, sada.Add(-30*time.Hour), sada)
+	prekinut, prekini := context.WithCancel(o.ctx)
+	prekini()
+	if _, err := o.readings.CekanjeRucnog(prekinut, "jezero", sada); err == nil {
+		t.Error("prekinuto čitanje letve nije javilo grešku")
+	}
+	if _, err := o.readings.CekanjaRucnog(prekinut, sada); err == nil {
+		t.Error("prekinuto čitanje letvi nije javilo grešku")
+	}
+	if _, err := o.readings.db.Exec(`DROP TABLE preuzimanja_letve`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := o.readings.CekanjaRucnog(o.ctx, sada); err == nil {
+		t.Error("stanje bez tablice preuzimanja nije javilo grešku")
+	}
+}

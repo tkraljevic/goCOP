@@ -14,8 +14,7 @@ import (
 // Sito kaže koja automatska očitanja letve prognoza ne uzima kao mjerenje:
 // lažni skok, vrijednost iznad gornje granice letve i vrijednost koja još
 // čeka potvrdu (bezSkokova) te sate kvara mjerila koji potvrđuje susjedna
-// letva i vrijednosti uređaja poslije ispada koje čekaju potvrdu ručnim
-// očitanjem (bezZaglavljenih). Radi istim čitanjem i istim pravilima kao lanac
+// letva i vrijednosti uređaja koje čekaju ručno očitanje (bezZaglavljenih). Radi istim čitanjem i istim pravilima kao lanac
 // (ucitajSirovo), samo bez napomena.
 //
 // Treba stranicama koje očitanja čitaju same, mimo izdanja: srednjak dana
@@ -42,11 +41,11 @@ func (s *Sito) SGranicom(granica func(ctx context.Context, letva string) (models
 	return s
 }
 
-// SCekanjemPotvrde daje situ čekanje potvrde ručnim očitanjem kakvo ima i
-// lanac (Osvjezivac.CekaPotvrdu): vrijednosti uređaja poslije dokazanog
-// ispada sito izbacuje dok ih ručno ne potvrdi. Vraća isto sito.
-func (s *Sito) SCekanjemPotvrde(ceka func(ctx context.Context, letva string) (time.Time, error)) *Sito {
-	s.o.CekaPotvrdu = ceka
+// SCekanjemRucnog daje situ čekanje ručnog očitanja kakvo ima i lanac
+// (Osvjezivac.CekanjeRucnog): vrijednosti uređaja koje čekaju ručno
+// očitanje sito izbacuje dok ono ne stigne. Vraća isto sito.
+func (s *Sito) SCekanjemRucnog(ceka func(ctx context.Context, letva string) (models.CekanjeRucnog, error)) *Sito {
+	s.o.CekanjeRucnog = ceka
 	return s
 }
 

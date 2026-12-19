@@ -15,10 +15,10 @@ import (
 // na stranici letve stoji koliko je sati u zadnjih 30 dana izdvojeno iz
 // arhive jer je mjerni uređaj bio u kvaru, i zašto. Najviše tri razdoblja,
 // najnovije prvo. Razlog je ručna oznaka (operater) ili redak popisa
-// kvarova programa (susjedna letva, ispravak koji čeka potvrdu ručnim
-// očitanjem). Računalo koje razlog ne zna, npr. ono
-// koje arhivu samo prima, piše da je uređaj bio u kvaru. Sat je izdvojeno
-// očitanje zaokruženo na najbliži puni sat.
+// kvarova programa (susjedna letva, vrijednosti koje čekaju ručno
+// očitanje). Računalo koje razlog ne zna, npr. ono koje arhivu samo prima,
+// piše da je uređaj bio u kvaru. Sat je izdvojeno očitanje zaokruženo na
+// najbliži puni sat.
 
 const (
 	danaIzdvojenih    = 30
@@ -27,9 +27,6 @@ const (
 
 // razlogUredjaja piše računalo koje ne zna zašto je sat izdvojen.
 const razlogUredjaja = "mjerni uređaj je bio u kvaru"
-
-// razlogCekanja je razlog sati poslije ispada dok ispravak čeka potvrdu.
-const razlogCekanja = "ispravak od prije ispada čeka potvrdu ručnim očitanjem"
 
 // SetStabloArhive daje rukovatelju stablo s izvornim datotekama arhive, u
 // kojem stoji popis kvarova programa; prazno na računalu koje samo prima
@@ -52,8 +49,10 @@ type razdobljeKvara struct {
 }
 
 // izdvojeniSati su retci natpisa za letvu; prazno kad u zadnjih 30 dana
-// ništa nije izdvojeno ili se arhiva ne da pročitati.
-func (h *ReadingsHandler) izdvojeniSati(ctx context.Context, st *models.Station, oznake []models.KvarUredjaja, sada time.Time) []string {
+// ništa nije izdvojeno ili se arhiva ne da pročitati. ceka je čekanje
+// ručnog očitanja letve sada.
+func (h *ReadingsHandler) izdvojeniSati(ctx context.Context, st *models.Station, oznake []models.KvarUredjaja,
+	ceka models.CekanjeRucnog, sada time.Time) []string {
 	arh := h.arh()
 	if arh == nil {
 		return nil
@@ -68,8 +67,9 @@ func (h *ReadingsHandler) izdvojeniSati(ctx context.Context, st *models.Station,
 		return nil
 	}
 	popis := retciLetve(h.popisPrograma(), st.Code, od)
-	razlozi := slices.Concat(razloziOznaka(oznake, sada), h.razloziSusjeda(ctx, popis, sada), razloziCekanja(popis, sada))
-	return natpisiIzdvojenih(razdoblja(sati, razlozi, obrisaneOznake(popis, oznake, sada)))
+	cekanja, vracaju := razloziCekanja(popis, ceka, sada)
+	razlozi := slices.Concat(razloziOznaka(oznake, sada), h.razloziSusjeda(ctx, popis, sada), cekanja)
+	return natpisiIzdvojenih(razdoblja(sati, razlozi, append(obrisaneOznake(popis, oznake, sada), vracaju...)))
 }
 
 // razloziOznaka su ručne oznake kvara letve kao razlozi; oznaka koja traje
@@ -82,16 +82,24 @@ func razloziOznaka(oznake []models.KvarUredjaja, sada time.Time) []razlogKvara {
 	return out
 }
 
-// razloziCekanja su retci popisa programa za sate poslije ispada dok
-// ispravak čeka potvrdu ručnim očitanjem; redak bez kraja vrijedi do sada.
-func razloziCekanja(popis []arhiva.KvarPrograma, sada time.Time) []razlogKvara {
-	var out []razlogKvara
+// razloziCekanja su retci popisa programa za vrijednosti koje čekaju ručno
+// očitanje, s tekstom po stanju; redak bez kraja vrijedi do sada. Kad letva
+// više ne čeka, ručno je stiglo, a popis i arhiva to doznaju tek iduće
+// noći, kad se sati vrate u arhivu: tada su retci među onima koji se
+// vraćaju, kao obrisane oznake.
+func razloziCekanja(popis []arhiva.KvarPrograma, ceka models.CekanjeRucnog, sada time.Time) (razlozi, vracaju []razlogKvara) {
 	for _, k := range popis {
-		if k.Razlog == arhiva.RazlogCekaPotvrdu {
-			out = append(out, razlogKvara{od: k.Od, do: krajIliSada(k.Do, sada), tekst: razlogCekanja})
+		if !models.JeCekanje(k.Razlog) {
+			continue
+		}
+		r := razlogKvara{od: k.Od, do: krajIliSada(k.Do, sada), tekst: models.StanjeCekanja(k.Razlog).Napomena()}
+		if ceka.Ceka() {
+			razlozi = append(razlozi, r)
+		} else {
+			vracaju = append(vracaju, r)
 		}
 	}
-	return out
+	return razlozi, vracaju
 }
 
 // krajIliSada je kraj, a bez kraja sada.

@@ -32,10 +32,10 @@ import (
 // 2026.)) prognoza ne uzima nikad, ni bez potvrde susjeda ni na dnu
 // mjerila, a napomena kaže da ga je označio operater.
 //
-// Isto vrijedi za vrijednosti uređaja poslije dokazanog ispada dok ispravak
-// od prije ispada čeka potvrdu ručnim očitanjem (Odluke (19. 12. 2026.),
-// cekanjePotvrde): od prvog očitanja poslije ispada do prvog ručnog prognoza
-// radi kao da mjerenja nema, a napomena kaže da čeka potvrdu.
+// Isto vrijedi za vrijednosti uređaja koje čekaju ručno očitanje (Odluke
+// (19. 12. 2026.), cekanjeRucnog): poslije dokazanog ispada, uz novu
+// razliku koja čeka drugo ručno i uz razliku veću od 150 cm prognoza do
+// ručnog očitanja radi kao da mjerenja nema, a napomena kaže zašto.
 //
 // Filtar ide iza filtra lažnog skoka (bezSkokova) i gleda samo automatska
 // očitanja: ručno upisano uvijek ulazi.
@@ -112,7 +112,7 @@ func kvaroviIzdanja(ctx context.Context) []KvarMjerila {
 func (o *Osvjezivac) bezZaglavljenih(ctx context.Context, letva string, sati map[int64]sirovoOcitanje) []plato.Kvar {
 	redom, tocke := automatskiSati(sati)
 	kvarovi := o.prepoznati(ctx, letva, tocke)
-	if k, ceka := o.cekanjePotvrde(ctx, letva); ceka {
+	if k, ceka := o.cekanjeRucnog(ctx, letva); ceka {
 		kvarovi = append(kvarovi, k)
 	}
 	sada := time.Now()
@@ -141,27 +141,27 @@ func (o *Osvjezivac) prepoznati(ctx context.Context, letva string, tocke []plato
 	return kvarovi
 }
 
-// cekanjePotvrde je kvar od sata prvog očitanja uređaja poslije dokazanog
-// ispada, dok ispravak od prije ispada čeka potvrdu ručnim očitanjem. Traje
-// do zadnjeg sata (doZadnjegSata), jer potvrde još nema. Kad se stanje ne
-// da pročitati, ništa ne čeka, kao i kad se kvar ne da provjeriti.
-func (o *Osvjezivac) cekanjePotvrde(ctx context.Context, letva string) (plato.Kvar, bool) {
-	if o.CekaPotvrdu == nil {
+// cekanjeRucnog je kvar od sata od kojega vrijednosti uređaja čekaju
+// ručno očitanje. Traje do zadnjeg sata (doZadnjegSata), jer ručnog još
+// nema. Kad se stanje ne da pročitati, ništa ne čeka, kao i kad se kvar ne
+// da provjeriti.
+func (o *Osvjezivac) cekanjeRucnog(ctx context.Context, letva string) (plato.Kvar, bool) {
+	if o.CekanjeRucnog == nil {
 		return plato.Kvar{}, false
 	}
-	od, err := o.CekaPotvrdu(ctx, letva)
+	c, err := o.CekanjeRucnog(ctx, letva)
 	if err != nil {
-		log.Printf("prognoza: ne da se provjeriti čeka li %s potvrdu ručnim očitanjem: %v", letva, err)
+		log.Printf("prognoza: ne da se provjeriti čeka li %s ručno očitanje: %v", letva, err)
 		return plato.Kvar{}, false
 	}
-	if od.IsZero() {
+	if !c.Ceka() {
 		return plato.Kvar{}, false
 	}
-	od = time.Unix(satOcitanja(od.Unix())*3600, 0).UTC()
-	return plato.Kvar{Od: od, Do: od, Traje: true, CekaPotvrdu: true}, true
+	od := time.Unix(satOcitanja(c.Od.Unix())*3600, 0).UTC()
+	return plato.Kvar{Od: od, Do: od, Traje: true, CekaRucno: c.Stanje}, true
 }
 
-// doZadnjegSata produlji otvorenu ručnu oznaku i čekanje potvrde do
+// doZadnjegSata produlji otvorenu ručnu oznaku i čekanje ručnog do
 // zadnjeg automatskog sata letve bilo koje vrste, i sata samo s protokom, a
 // najdalje do sada: prepoznavanje je vodi samo do zadnje točke vodostaja,
 // a elektrana zna javljati protok i kad vodostaja nema. Tako izbaciSate i
@@ -254,7 +254,7 @@ func automatskiSati(sati map[int64]sirovoOcitanje) ([]int64, []plato.Tocka) {
 }
 
 // izbaciSate briše automatske sate s vodostajem unutar kvara, a pod ručnom
-// oznakom i dok vrijednosti čekaju potvrdu sve automatske sate, i one bez
+// oznakom i dok vrijednosti čekaju ručno očitanje sve automatske sate, i one bez
 // vodostaja (elektrana javlja samo protok).
 func izbaciSate(sati map[int64]sirovoOcitanje, redom []int64, k plato.Kvar) {
 	if k.CijeliUredjaj() {
@@ -294,7 +294,7 @@ func upozorenjaKvarova(kvarovi []KvarMjerila, sada int64) []Upozorenje {
 // vremenu pomaknula za 38 cm; prognoza ga ne uzima”. Šifra susjeda stoji
 // kao zasebna riječ, da je stranica zamijeni imenom. Automatski kvar koji su
 // ručne oznake razrezale opisuje jednom (jednomPoKvaru), a oznake i
-// čekanje potvrde svako za sebe.
+// čekanje ručnog svako za sebe.
 func opisKvarova(kvarovi []KvarMjerila) string {
 	kvarovi = jednomPoKvaru(kvarovi)
 	dijelovi := make([]string, len(kvarovi))
@@ -335,6 +335,22 @@ func drziPrije(drzi bool) string {
 	return ""
 }
 
+// dodatakCekanja kaže dokle prognoza ne uzima vrijednosti uređaja koje
+// čekaju ručno očitanje, i koju vrijednost vrh lanca drži.
+func dodatakCekanja(k KvarMjerila) string {
+	dok, drzi := "; dok ono ne stigne, prognoza ne uzima vrijednosti uređaja", ", nego drži zadnju vrijednost prije ručnog očitanja"
+	switch k.CekaRucno {
+	case models.CekaNakonIspada:
+		drzi = ", nego drži zadnju vrijednost prije ispada"
+	case models.CekaRazlikaVecaOd150:
+		dok = "; dok se opet ne slože, prognoza ne uzima vrijednosti uređaja"
+	}
+	if !k.Drzi {
+		drzi = ""
+	}
+	return dok + drzi
+}
+
 // dodatakOznake kaže koja očitanja uređaja pod ručnom oznakom prognoza ne
 // uzima: dok oznaka traje sva, a za zatvorenu samo ona iz vremena kvara.
 func dodatakOznake(k KvarMjerila) string {
@@ -349,8 +365,8 @@ func opisKvara(k KvarMjerila) string {
 	if k.Oznaka != nil {
 		return o + dodatakOznake(k)
 	}
-	if k.CekaPotvrdu {
-		return o + "; prognoza ne uzima vrijednosti uređaja dok ih ručno očitanje ne potvrdi" + drziPrije(k.Drzi)
+	if k.CekaRucno != "" {
+		return o + dodatakCekanja(k)
 	}
 	switch {
 	case k.Izbacen():

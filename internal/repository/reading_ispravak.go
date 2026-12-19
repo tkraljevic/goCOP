@@ -39,8 +39,10 @@ func (r *ReadingRepository) IspravciTelemetrije(ctx context.Context) (map[string
 }
 
 // StanjeIspravka vraća stanje ispravka jedne letve: ispravak zadnjeg
-// preuzetog očitanja i zadnje ručno očitanje iz zadnjih deset dana uz
-// vrijednost mjernog uređaja najbližu njemu (unutar sat i pol).
+// preuzetog očitanja, zadnje ručno očitanje iza kojeg je preuzeto barem
+// jedno očitanje uređaja, uz vrijednost uređaja najbližu njemu (unutar sat i
+// pol), i ispade uređaja poslije tog ručnog. Ručnom se ne gleda starost:
+// čekanje ručnog očitanja traje dok ono ne stigne (Odluke (19. 12. 2026.)).
 func (r *ReadingRepository) StanjeIspravka(ctx context.Context, stationID string, sada time.Time) (models.StanjeIspravka, error) {
 	var s models.StanjeIspravka
 	var pomak sql.NullInt64
@@ -53,26 +55,36 @@ func (r *ReadingRepository) StanjeIspravka(ctx context.Context, stationID string
 	s.PomakCm = int(pomak.Int64)
 	pocetak, err := r.zadnjeRucno(ctx, stationID, sada, &s)
 	if err == nil && s.PomakCm != 0 {
-		s.IspadOd, s.IspadDo, err = r.ispadPoslije(ctx, stationID, pocetak)
+		err = r.ispadiPoslije(ctx, stationID, pocetak, &s)
 	}
 	return s, err
 }
 
-// zadnjeRucno upisuje u stanje zadnje ručno očitanje iz zadnjih deset dana i
-// vrijednost uređaja uz njega. Vraća od kada se traži ispad: od tog ručnog
+// najviseRucnihUNizu je koliko se ručnih očitanja najviše čita unatrag za
+// niz s prevelikom razlikom (RazlikaOd).
+const najviseRucnihUNizu = 20
+
+// rucnoZaStanje je ručno očitanje letve s vremenom.
+type rucnoZaStanje struct {
+	kad time.Time
+	cm  int
+}
+
+// zadnjeRucno upisuje u stanje zadnje ručno očitanje iza kojeg je preuzeto
+// barem jedno očitanje uređaja, vrijednost uređaja uz njega i početak niza
+// ručnih s prevelikom razlikom. Vraća od kada se traži ispad: od tog ručnog
 // ili od vrijednosti uređaja uz njega, kad je kasnija, a bez ručnog od
 // početka deset dana.
 func (r *ReadingRepository) zadnjeRucno(ctx context.Context, stationID string, sada time.Time, s *models.StanjeIspravka) (time.Time, error) {
-	pocetak := sada.AddDate(0, 0, -10)
-	err := r.db.QueryRowContext(ctx, `SELECT measured_at, level_cm FROM readings
-		WHERE station_id = ? AND source = ? AND level_cm IS NOT NULL AND measured_at >= ?
-		ORDER BY measured_at DESC LIMIT 1`, stationID, models.ReadingSourceManual, pocetak.UTC()).Scan(&s.RucnoKad, &s.RucnoCm)
-	if err == sql.ErrNoRows {
-		return pocetak, nil
+	rucna, err := r.rucnaZaStanje(ctx, stationID)
+	if err != nil || len(rucna) == 0 {
+		return sada.AddDate(0, 0, -10), err
 	}
+	s.RucnoKad, s.RucnoCm = rucna[0].kad, rucna[0].cm
 	var uredjajKad time.Time
+	s.SirovoCm, uredjajKad, s.ImaRucno, err = r.uredjajUz(ctx, stationID, s.RucnoKad)
 	if err == nil {
-		s.SirovoCm, uredjajKad, s.ImaRucno, err = r.uredjajUz(ctx, stationID, s.RucnoKad)
+		s.RazlikaOd, err = r.razlikaOd(ctx, stationID, rucna, s.PrevelikaRazlika())
 	}
 	// ispad se traži iza vrijednosti uređaja s kojom se ručno uspoređuje:
 	// kad se uređaj javio tek iza ručnog, ručno je već postavilo ispravak
@@ -82,18 +94,55 @@ func (r *ReadingRepository) zadnjeRucno(ctx context.Context, stationID string, s
 	return s.RucnoKad, err
 }
 
-// ispadPoslije je zadnji ispad mjernog uređaja kojem je kraj poslije trenutka
-// od: razmak između dva preuzeta očitanja dulji od
-// models.IspadUredjajaSati sati za koji ovo računalo ima dokaz da je izvor
-// šutio. Broji se i ispad koji je počeo prije trenutka od. Nula kad ispada
-// nema.
-func (r *ReadingRepository) ispadPoslije(ctx context.Context, stationID string, od time.Time) (pocetak, kraj time.Time, err error) {
+// rucnaZaStanje su ručna očitanja letve iza kojih je preuzeto barem jedno
+// očitanje uređaja, najnovije prvo, najviše najviseRucnihUNizu.
+func (r *ReadingRepository) rucnaZaStanje(ctx context.Context, stationID string) ([]rucnoZaStanje, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT measured_at, level_cm FROM readings
+		WHERE station_id = ? AND source = ? AND level_cm IS NOT NULL AND measured_at < (SELECT MAX(measured_at) FROM readings
+			WHERE station_id = ? AND source = ? AND level_cm IS NOT NULL)
+		ORDER BY measured_at DESC LIMIT ?`, stationID, models.ReadingSourceManual, stationID, models.ReadingSourceImport, najviseRucnihUNizu)
+	var out []rucnoZaStanje
+	err = zaRedove(rows, err, func() error {
+		var o rucnoZaStanje
+		err := rows.Scan(&o.kad, &o.cm)
+		out = append(out, o)
+		return err
+	})
+	return out, err
+}
+
+// razlikaOd je prvo od uzastopnih ručnih očitanja s razlikom prema uređaju
+// većom od models.NajveciIspravak koja završavaju neposredno prije zadnjeg
+// ručnog (rucna[0]) ili na njemu, kad je i ono takvo (zadnjeVelika). Nula
+// kad ispred njega takvih nema. Ručno bez vrijednosti uređaja uz sebe
+// prekida niz.
+func (r *ReadingRepository) razlikaOd(ctx context.Context, stationID string, rucna []rucnoZaStanje, zadnjeVelika bool) (time.Time, error) {
+	var od time.Time
+	if zadnjeVelika {
+		od = rucna[0].kad
+	}
+	for _, o := range rucna[1:] {
+		sirovo, _, ima, err := r.uredjajUz(ctx, stationID, o.kad)
+		if err != nil || !ima || !(models.StanjeIspravka{ImaRucno: true, RucnoCm: o.cm, SirovoCm: sirovo}).PrevelikaRazlika() {
+			return od, err
+		}
+		od = o.kad
+	}
+	return od, nil
+}
+
+// ispadiPoslije upisuje u stanje ispade mjernog uređaja kojima je kraj
+// poslije trenutka od: razmake između dva preuzeta očitanja dulje od
+// models.IspadUredjajaSati sati. Zadnji dokazani ispad ide u IspadOd i
+// IspadDo, a kraj prve duge rupe u CekaOd, kad je ijedna dokazana. Broji se
+// i ispad koji je počeo prije trenutka od.
+func (r *ReadingRepository) ispadiPoslije(ctx context.Context, stationID string, od time.Time, s *models.StanjeIspravka) error {
 	rows, err := r.db.QueryContext(ctx, `SELECT measured_at FROM readings
 		WHERE station_id = ? AND source = ? AND level_cm IS NOT NULL AND measured_at >= COALESCE((SELECT MAX(measured_at) FROM readings
 			WHERE station_id = ? AND source = ? AND level_cm IS NOT NULL AND measured_at <= ?), ?)
 		ORDER BY measured_at`, stationID, models.ReadingSourceImport, stationID, models.ReadingSourceImport, od.UTC(), od.UTC())
 	if err != nil {
-		return pocetak, kraj, err
+		return err
 	}
 	defer rows.Close()
 	var vremena []time.Time
@@ -103,23 +152,34 @@ func (r *ReadingRepository) ispadPoslije(ctx context.Context, stationID string, 
 		vremena = append(vremena, t)
 	}
 	vremena, err = procitano(vremena, rows, err)
-	// preuzimanja se čuvaju tri tjedna, pa se čitaju sva
+	// preuzimanja se čuvaju koliko i javna očitanja, pa se čitaju sva
 	preuzimanja, errP := preuzimanjaLetve(ctx, r.db, stationID, time.Time{})
-	pocetak, kraj = zadnjiIspad(vremena, od, preuzimanja)
-	return pocetak, kraj, errors.Join(err, errP)
+	s.IspadOd, s.IspadDo, s.CekaOd = ispadi(vremena, od, preuzimanja)
+	return errors.Join(err, errP)
 }
 
-// zadnjiIspad je zadnji razmak dulji od models.IspadUredjajaSati sati među
-// vremenima (redom) koji završava poslije trenutka od, a za koji ovo računalo
-// ima dokaz da je uređaj šutio (models.DokazanIspad).
-func zadnjiIspad(vremena []time.Time, od time.Time, preuzimanja []models.Preuzimanje) (pocetak, kraj time.Time) {
+// ispadi su zadnji razmak dulji od models.IspadUredjajaSati sati među
+// vremenima (redom) koji završava poslije trenutka od, a za koji ovo
+// računalo ima dokaz da je uređaj šutio (models.DokazanIspad), i kraj prve
+// takve rupe, s dokazom ili bez njega, kad je ijedna dokazana. Prva rupa
+// je ista na svakom računalu, pa i čekanje počinje u istom satu.
+func ispadi(vremena []time.Time, od time.Time, preuzimanja []models.Preuzimanje) (pocetak, kraj, prviKraj time.Time) {
+	var prva time.Time
 	for i := 1; i < len(vremena); i++ {
-		if vremena[i].After(od) && vremena[i].Sub(vremena[i-1]) > models.IspadUredjajaSati*time.Hour &&
-			models.DokazanIspad(vremena[i-1], vremena[i], preuzimanja) {
+		if !vremena[i].After(od) || vremena[i].Sub(vremena[i-1]) <= models.IspadUredjajaSati*time.Hour {
+			continue
+		}
+		if prva.IsZero() {
+			prva = vremena[i]
+		}
+		if models.DokazanIspad(vremena[i-1], vremena[i], preuzimanja) {
 			pocetak, kraj = vremena[i-1], vremena[i]
 		}
 	}
-	return pocetak, kraj
+	if kraj.IsZero() {
+		return pocetak, kraj, time.Time{}
+	}
+	return pocetak, kraj, prva
 }
 
 // uredjajUz je vrijednost mjernog uređaja najbliža zadanom trenutku, unutar

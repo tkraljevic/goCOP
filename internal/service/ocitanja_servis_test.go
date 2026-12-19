@@ -855,25 +855,49 @@ func TestKrajnostiKadSitoIzbaciSveKandidate(t *testing.T) {
 	}
 	o.upisi(t, models.Reading{StationID: id, MeasuredAt: pocetak.AddDate(0, 0, 10), LevelCm: cmP(40), Source: models.ReadingSourceImport})
 	// bez sita su krajnosti prvi kandidati
-	if k, n, najmanje := o.rs.KrajnostiBezKvara(ctx, id); len(k) != 2 || k[0].LevelCm != 900 || n != 0 || najmanje {
+	if k, n, _, najmanje := o.rs.KrajnostiBezKvara(ctx, id); len(k) != 2 || k[0].LevelCm != 900 || n != 0 || najmanje {
 		t.Errorf("bez sita: %+v, izostavljeno %d, najmanje %v", k, n, najmanje)
 	}
 	var bezUsluge *ReadingService
-	if k, n, najmanje := bezUsluge.KrajnostiBezKvara(ctx, id); k != nil || n != 0 || najmanje {
+	if k, n, _, najmanje := bezUsluge.KrajnostiBezKvara(ctx, id); k != nil || n != 0 || najmanje {
 		t.Errorf("bez usluge: %+v %d %v", k, n, najmanje)
 	}
 	o.rs.SetSitoKrajnosti(func(context.Context, string) func(time.Time) bool {
 		return func(kad time.Time) bool { return kvar[kad.UTC()] }
 	})
 	// letva koje nema u registru nema ni krajnosti
-	if k, n, _ := o.rs.KrajnostiBezKvara(ctx, "nepostojeca"); k != nil || n != 0 {
+	if k, n, _, _ := o.rs.KrajnostiBezKvara(ctx, "nepostojeca"); k != nil || n != 0 {
 		t.Errorf("nepostojeća letva: %+v %d", k, n)
 	}
-	k, n, najmanje := o.rs.KrajnostiBezKvara(ctx, id)
+	k, n, _, najmanje := o.rs.KrajnostiBezKvara(ctx, id)
 	if len(k) != 1 || k[0].Kind != models.ExtremeMin || k[0].LevelCm != 40 {
 		t.Errorf("krajnosti: %+v", k)
 	}
 	if n != KandidataKrajnosti || !najmanje {
 		t.Errorf("izostavljeno %d, najmanje %v", n, najmanje)
+	}
+}
+
+// Izbačena očitanja koja čekaju ručno očitanje broje se zasebno od kvara:
+// ručno 20 cm iznad uređaja čeka drugo ručno, pa očitanja uređaja od njega
+// nadalje čekaju, a ono prije njega je kvar. Brojevi su izmišljeni.
+func TestKrajnostiBrojeCekanjeRucnog(t *testing.T) {
+	o := novaOkolinaCitanja(t)
+	ctx := context.Background()
+	id := o.primjerovo.ID.String()
+	sat := time.Now().UTC().Truncate(time.Hour)
+	izbaceno := map[time.Time]bool{}
+	for _, h := range []int{-5, -3, -2} {
+		kad := sat.Add(time.Duration(h) * time.Hour)
+		izbaceno[kad] = true
+		o.upisi(t, models.Reading{StationID: id, MeasuredAt: kad, LevelCm: cmP(412), Source: models.ReadingSourceImport})
+	}
+	o.upisi(t, models.Reading{StationID: id, MeasuredAt: sat.Add(-4 * time.Hour), LevelCm: cmP(432), Source: models.ReadingSourceManual})
+	o.rs.SetSitoKrajnosti(func(context.Context, string) func(time.Time) bool {
+		return func(kad time.Time) bool { return izbaceno[kad.UTC()] }
+	})
+	k, kvar, cekaju, _ := o.rs.KrajnostiBezKvara(ctx, id)
+	if len(k) != 2 || k[0].LevelCm != 432 || kvar != 1 || cekaju != 2 {
+		t.Errorf("krajnosti %+v, kvar %d, čekaju %d", k, kvar, cekaju)
 	}
 }

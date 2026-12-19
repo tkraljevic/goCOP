@@ -33,9 +33,10 @@ const (
 )
 
 // stanjeUredjaja upisuje u odgovor sažeto stanje uređaja (device_state),
-// šalje li uređaj i od kada šuti, i zadnje ručno očitanje kad je novije od
-// zadnjeg para ručno/uređaj
-func (out *UredjajJa) stanjeUredjaja(rucna, preuzeta []models.Reading, odbacene []models.OdbacenaVrijednost, sada time.Time) {
+// šalje li uređaj i od kada šuti, čekaju li vrijednosti ručno očitanje i
+// zadnje ručno očitanje kad je novije od zadnjeg para ručno/uređaj
+func (out *UredjajJa) stanjeUredjaja(rucna, preuzeta []models.Reading, odbacene []models.OdbacenaVrijednost,
+	ceka models.CekanjeRucnog, sada time.Time) {
 	out.DeviceState = []string{}
 	if n := len(preuzeta); n == 0 {
 		out.DeviceState = append(out.DeviceState, bezUredjaja(out.PeriodDays, len(rucna) > 0))
@@ -56,6 +57,9 @@ func (out *UredjajJa) stanjeUredjaja(rucna, preuzeta []models.Reading, odbacene 
 		}
 	}
 	out.DeviceState = append(out.DeviceState, recenicaKvara(out.Fault, out.DeviceSending, out.SilentSince != nil)...)
+	if ceka.Ceka() {
+		out.DeviceState = append(out.DeviceState, "Vrijednosti mjernog uređaja od "+models.DanSat(ceka.Od)+" čekaju ručno očitanje. "+ceka.Recenica())
+	}
 	if r := odbaceneDana(odbacene, sada); r != "" {
 		out.DeviceState = append(out.DeviceState, r)
 	}

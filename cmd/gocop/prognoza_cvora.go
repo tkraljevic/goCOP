@@ -28,6 +28,7 @@ import (
 	"gocop/internal/repository"
 	"gocop/internal/skok"
 	"gocop/internal/snijeg"
+	"gocop/internal/svjeza"
 	"gocop/internal/ulogecvora"
 	"gocop/internal/web"
 )
@@ -56,9 +57,9 @@ type ovisnostiPrognoze struct {
 	// obrana javlja traje li obrana od poplava i po kojim aktima; tjedna
 	// priprema lanca tada se preskače
 	obrana func(context.Context) (string, bool)
-	// potvrda je stanje ispravka po ručnom očitanju: koje letve poslije
-	// dokazanog ispada čekaju potvrdu; nil kad se ne gleda
-	potvrda cekanjePotvrde
+	// cekanje kaže koje letve čekaju ručno očitanje (stanje ispravka po
+	// ručnom očitanju); nil kad se ne gleda
+	cekanje cekanjeRucnog
 }
 
 // pragoviSkoka su pragovi lažnog skoka iz arhive, kroz vlastitu vezu samo
@@ -92,39 +93,46 @@ func kvaroviMjerila(dbPath, arhivaPut string, pragovi *skok.Pragovi) *plato.Proc
 // očitanja, kroz vlastitu vezu samo za čitanje. Stranica ne čeka učenje iz
 // arhive (plato.BezCekanja): dok svojstva letve nisu naučena, izbacuje samo
 // lažne skokove.
-func sitoPrognoze(dbPath string, pragovi *skok.Pragovi, kvarovi *plato.Procjenitelj, potvrda cekanjePotvrde) *prognoza.Sito {
+func sitoPrognoze(dbPath string, pragovi *skok.Pragovi, kvarovi *plato.Procjenitelj, cekanje cekanjeRucnog) *prognoza.Sito {
 	ocitanja, _ := sql.Open("sqlite", db.SamoZaCitanje(dbPath)) // upravljač postoji, pa ne pada
 	return prognoza.NovoSito(ocitanja, pragovi, plato.BezCekanja{P: kvarovi}).SGranicom(kvarovi.GornjaGranica).
-		SCekanjemPotvrde(cekaPotvrdu(potvrda))
+		SCekanjemRucnog(cekanjeLetve(cekanje))
 }
 
-// cekanjePotvrde je stanje ispravka po ručnom očitanju poslije dokazanog
-// ispada mjernog uređaja (repository.ReadingRepository).
-type cekanjePotvrde interface {
-	CekaPotvrdu(ctx context.Context, sifra string, sada time.Time) (time.Time, error)
-	CekanjaPotvrde(ctx context.Context, sada time.Time) (map[string]time.Time, error)
+// cekanjeRucnog kaže koje letve čekaju ručno očitanje
+// (repository.ReadingRepository, models.CekanjeRucnog).
+type cekanjeRucnog interface {
+	CekanjeRucnog(ctx context.Context, sifra string, sada time.Time) (models.CekanjeRucnog, error)
+	CekanjaRucnog(ctx context.Context, sada time.Time) (map[string]models.CekanjeRucnog, error)
 }
 
-// cekaPotvrdu daje lancu i stranici Prognoze prvo očitanje letve poslije
-// ispada dok ispravak čeka potvrdu ručnim očitanjem; nil bez stanja.
-func cekaPotvrdu(p cekanjePotvrde) func(context.Context, string) (time.Time, error) {
+// cekanjeLetve daje lancu i stranici Prognoze čekanje ručnog očitanja
+// letve sada; nil bez stanja.
+func cekanjeLetve(p cekanjeRucnog) func(context.Context, string) (models.CekanjeRucnog, error) {
 	if p == nil {
 		return nil
 	}
-	return func(ctx context.Context, letva string) (time.Time, error) {
-		return p.CekaPotvrdu(ctx, letva, time.Now())
+	return func(ctx context.Context, letva string) (models.CekanjeRucnog, error) {
+		return p.CekanjeRucnog(ctx, letva, time.Now())
 	}
 }
 
-// cekanjaPotvrde daje svježoj arhivi sve letve koje čekaju potvrdu ručnim
-// očitanjem; nil bez stanja.
-func cekanjaPotvrde(p cekanjePotvrde) func(time.Time) (map[string]time.Time, error) {
+// cekanjaLetvi daje svježoj arhivi sve letve koje čekaju ručno očitanje;
+// nil bez stanja.
+func cekanjaLetvi(p cekanjeRucnog) func(time.Time) (map[string]models.CekanjeRucnog, error) {
 	if p == nil {
 		return nil
 	}
-	return func(sada time.Time) (map[string]time.Time, error) {
-		return p.CekanjaPotvrde(context.Background(), sada)
+	return func(sada time.Time) (map[string]models.CekanjeRucnog, error) {
+		return p.CekanjaRucnog(context.Background(), sada)
 	}
+}
+
+// uzCekanje daje lancu i svježoj arhivi čekanje ručnog očitanja: lanac ne
+// uzima vrijednosti uređaja koje čekaju, a svježa arhiva ih izdvaja.
+func uzCekanje(osvjezivac *prognoza.Osvjezivac, ulagac *svjeza.Ulagac, p cekanjeRucnog) {
+	osvjezivac.CekanjeRucnog = cekanjeLetve(p)
+	ulagac.CekanjaRucnog = cekanjaLetvi(p)
 }
 
 // sitoArhive je sito po kojem svježa arhiva izdvaja sate kvara iz arhive:
@@ -187,8 +195,7 @@ func pokreniPrognozu(o ovisnostiPrognoze) *sql.DB {
 		return nil
 	}
 	osvjezivac := &prognoza.Osvjezivac{Baza: pb, Ocitanja: ocitanjaRO,
-		Arhiva: arhivaRO, Najdalje: 96, Model: prognoza.ModelLanac, Cvor: nazivCvora, Pragovi: o.pragovi, Kvarovi: o.kvarovi, Granica: o.granica,
-		CekaPotvrdu: cekaPotvrdu(o.potvrda)}
+		Arhiva: arhivaRO, Najdalje: 96, Model: prognoza.ModelLanac, Cvor: nazivCvora, Pragovi: o.pragovi, Kvarovi: o.kvarovi, Granica: o.granica}
 	// Izdanje putuje razmjenom: ostali čvorovi ga upišu u svoju bazu
 	// prognoza, a namješteni model ide uz njega kad se promijeni.
 	var oborineDB *sql.DB // baza oborina; kiša ide uz izdanje
@@ -232,8 +239,8 @@ func pokreniPrognozu(o ovisnostiPrognoze) *sql.DB {
 	svjezaArh.ulagac.Arhiva = arhivaRO // sliv nove mape i zaštita nizova koje arhiva već drži
 	// sati kvara koje je potvrdila susjedna letva ne ulaze u arhivu (Odluke (19. 12. 2026.))
 	svjezaArh.ulagac.Kvarovi = kvaroviZaArhivu(sitoArhive(ocitanjaRO, o))
-	// ni sati poslije ispada dok ispravak čeka potvrdu ručnim očitanjem
-	svjezaArh.ulagac.CekanjaPotvrde = cekanjaPotvrde(o.potvrda)
+	// ni sati koji čekaju ručno očitanje
+	uzCekanje(osvjezivac, svjezaArh.ulagac, o.cekanje)
 	krug := &satniKrug{
 		uvoznik: javniUvoznik, mreza: peersService, baza: database, prognoze: pb,
 		osvjezivac: osvjezivac, oborine: oborineUvoznik, kisomjeri: kisUvoznik, led: ledUvoznik,

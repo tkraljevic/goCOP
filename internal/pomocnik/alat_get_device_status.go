@@ -177,14 +177,15 @@ func (iz IzvoriOcitanja) getDeviceStatus(ctx context.Context, _ Korisnik, ulaz j
 		return nil, err
 	}
 	rucna, preuzeta := razdvojiOcitanja(ocitanja)
+	stanje := iz.Ocitanja.StanjeIspravka(ctx, st.ID.String(), sada)
 	out := UredjajJa{Station: st.Name, Code: st.Code, PeriodDays: dana, Calibration: umjerenje(*st),
-		Correction:     ispravakOd(iz.Ocitanja.StanjeIspravka(ctx, st.ID.String(), sada), preuzeta),
+		Correction:     ispravakOd(stanje, preuzeta),
 		ManualVsDevice: paroviRucnoUredjaj(rucna, preuzeta),
 		Fault:          iz.kvarLetve(ctx, st.Code),
 		Rejected:       odbaceneJa(odbacene)}
 	out.Gaps = rupePreuzimanja(preuzeta, odbacene, out.Fault, sada)
 	statusIspravka(out.Correction)
-	out.stanjeUredjaja(rucna, preuzeta, odbacene, sada)
+	out.stanjeUredjaja(rucna, preuzeta, odbacene, stanje.Cekanje(), sada)
 	if len(preuzeta) == 0 {
 		out.Note = "Letva u ovom razdoblju nema preuzetih očitanja mjernog uređaja, pa nema ni rupa ni usporedbe s ručnim."
 	}

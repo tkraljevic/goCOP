@@ -96,17 +96,17 @@ func TestIzdvojeniSatiRubovi(t *testing.T) {
 	sada := time.Now()
 	st := &models.Station{Code: "proba"}
 	h := &ReadingsHandler{}
-	if g := h.izdvojeniSati(ctx, st, nil, sada); g != nil {
+	if g := h.izdvojeniSati(ctx, st, nil, models.CekanjeRucnog{}, sada); g != nil {
 		t.Errorf("bez arhive: %v", g)
 	}
 	kvarna := arhivaBrojki(t, nil, "DROP TABLE ocitanja")
 	h.SetArhiva(func() *repository.ArhivaRepository { return kvarna })
-	if g := h.izdvojeniSati(ctx, st, nil, sada); g != nil {
+	if g := h.izdvojeniSati(ctx, st, nil, models.CekanjeRucnog{}, sada); g != nil {
 		t.Errorf("arhiva bez očitanja: %v", g)
 	}
 	prazna := arhivaBrojki(t, nil)
 	h.SetArhiva(func() *repository.ArhivaRepository { return prazna })
-	if g := h.izdvojeniSati(ctx, st, nil, sada); g != nil {
+	if g := h.izdvojeniSati(ctx, st, nil, models.CekanjeRucnog{}, sada); g != nil {
 		t.Errorf("bez izdvojenih sati: %v", g)
 	}
 
@@ -208,7 +208,7 @@ func TestIzdvojeniSatiZadnjih30Dana(t *testing.T) {
 	h := &ReadingsHandler{}
 	h.SetArhiva(func() *repository.ArhivaRepository { return arh })
 	want := []string{"Iz arhive je izdvojen 1 sat, " + satOznake(novo) + ": mjerni uređaj je bio u kvaru." + nijeObrisan}
-	if g := h.izdvojeniSati(context.Background(), &models.Station{Code: "proba"}, nil, sada); !slices.Equal(g, want) {
+	if g := h.izdvojeniSati(context.Background(), &models.Station{Code: "proba"}, nil, models.CekanjeRucnog{}, sada); !slices.Equal(g, want) {
 		t.Errorf("natpis %q, želim %q", g, want)
 	}
 }
