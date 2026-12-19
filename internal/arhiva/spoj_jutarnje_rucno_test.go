@@ -54,3 +54,15 @@ func TestJutarnjeRucnoSamoZaDanBezSrednjaka(t *testing.T) {
 		}
 	})
 }
+
+// Spoj letve kojoj se nizovi ne daju pročitati javlja grešku, a ne prazan
+// spoj.
+func TestSpojiJedanBezTabliceNizova(t *testing.T) {
+	db := praznaArhiva(t)
+	if _, err := db.Exec(`DROP TABLE nizovi`); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := spojiJedan(db, "vodograd", "vodostaj", nil, nil); err == nil {
+		t.Errorf("spoj bez tablice nizova prošao je bez greške (%d vrijednosti)", n)
+	}
+}
