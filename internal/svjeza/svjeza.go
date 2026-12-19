@@ -99,12 +99,6 @@ func Pripremi(baza *sql.DB) error {
 		kljuc TEXT PRIMARY KEY,
 		ulozeno INTEGER NOT NULL
 	);
-	CREATE TABLE IF NOT EXISTS svjeza_rucna (
-		letva TEXT NOT NULL,
-		trenutak INTEGER NOT NULL,
-		vrijednost REAL NOT NULL,
-		PRIMARY KEY (letva, trenutak)
-	);
 	CREATE TABLE IF NOT EXISTS svjeza_arhiva_krug (
 		id INTEGER PRIMARY KEY CHECK (id = 1),
 		ulozeno INTEGER NOT NULL DEFAULT 0,
@@ -339,9 +333,7 @@ func (u *Ulagac) uloziLetve(stablo map[string]string, kraj, sada time.Time, iz *
 			iz.Preskocene = append(iz.Preskocene, Preskok{Kljuc: letva, Greska: err})
 		}
 	}
-	if err := u.uloziSamoRucne(stablo, letve, kraj, sada, iz, ostaci); err != nil {
-		return err
-	}
+	u.uloziSamoRucne(stablo, letve, obradjene(iz), kraj, sada, iz, ostaci)
 	if err := u.popisiKvarove(sada, iz.Letve, iz); err != nil {
 		*ostaci = errors.Join(*ostaci, fmt.Errorf("popis kvarova programa: %w", err))
 	}

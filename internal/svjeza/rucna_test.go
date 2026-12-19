@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"testing"
 	"time"
@@ -272,11 +273,7 @@ func TestSamoRucneLetve(t *testing.T) {
 // upisanih je koliko ručnih letve drži popis onoga što je svježa upisala.
 func upisanih(t *testing.T, u *Ulagac, letva string) int {
 	t.Helper()
-	var n int
-	if err := u.Baza.QueryRow(`SELECT count(*) FROM svjeza_rucna WHERE letva = ?`, letva).Scan(&n); err != nil {
-		t.Fatal(err)
-	}
-	return n
+	return len(citajPopisRucnih(u.Koren)[letva])
 }
 
 // Ručni niz koji arhiva drži, a u stablu nema datoteku, ne dira se, kao ni
@@ -386,14 +383,6 @@ func TestRucnaKvarBaze(t *testing.T) {
 	for ime, kvar := range map[string]string{
 		"ručno koje nije broj": `INSERT INTO readings (id, station_id, measured_at, level_cm, source, origin, created_at, updated_at)
 			VALUES ('kvar', 'st-proba', '2026-11-20 06:00:00', 'nije-broj', 'RUČNO', '', datetime('now'), datetime('now'))`,
-		"popis upisanih bez trenutka": `CREATE TABLE svjeza_rucna (letva TEXT)`,
-		"popis upisanih s krivom vrijednošću": `CREATE TABLE svjeza_rucna (letva TEXT, trenutak INTEGER, vrijednost);
-			INSERT INTO svjeza_rucna VALUES ('proba', 1, 'nije-broj')`,
-		"upis u popis odbijen": `CREATE TABLE svjeza_rucna (letva TEXT NOT NULL, trenutak INTEGER NOT NULL, vrijednost REAL NOT NULL,
-			PRIMARY KEY (letva, trenutak));
-			CREATE TRIGGER odbij BEFORE INSERT ON svjeza_rucna BEGIN SELECT RAISE(ABORT, 'odbijeno'); END;
-			INSERT INTO readings (id, station_id, measured_at, level_cm, source, origin, created_at, updated_at)
-			VALUES ('r1', 'st-proba', '2026-11-20 06:00:00', 205, 'RUČNO', '', datetime('now'), datetime('now'))`,
 	} {
 		t.Run(ime, func(t *testing.T) {
 			u, _ := cvor(t)
@@ -429,19 +418,35 @@ func TestPokvarenIspravljeniPrijeRucnih(t *testing.T) {
 	}
 }
 
-// Greška popisa upisanih pri micanju, arhive pri pitanju za zatečeni niz i
-// baze pri izboru letava ne prolazi tiho.
+// Greška popisa upisanih pri upisu i micanju, arhive pri pitanju za
+// zatečeni niz i baze pri izboru letava ne prolazi tiho.
 func TestRucnaKvarPopisaIArhive(t *testing.T) {
+	t.Run("upis u popis odbijen", func(t *testing.T) {
+		u, koren := cvor(t)
+		rucno(t, u, "r1", zg(2026, 11, 24, 7), 205, "", "")
+		if err := os.Mkdir(filepath.Join(koren, datotekaRucnih), 0o755); err != nil { // mapa umjesto popisa
+			t.Fatal(err)
+		}
+		if iz, err := u.Ulozi(zg(2026, 11, 25, 1), true, false); err != nil || !preskocenaSamo(iz, "proba") {
+			t.Errorf("upis odbijen: %+v (%v)", iz, err)
+		}
+	})
 	t.Run("micanje iz popisa odbijeno", func(t *testing.T) {
-		u, _ := cvor(t)
+		if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+			t.Skip("prava na mapi ovdje ne zaustavljaju upis")
+		}
+		u, koren := cvor(t)
 		rucno(t, u, "r1", zg(2026, 11, 24, 7), 205, "", "")
 		if _, err := u.Ulozi(zg(2026, 11, 25, 1), true, false); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := u.Baza.Exec(`DELETE FROM readings WHERE id = 'r1';
-			CREATE TRIGGER odbij BEFORE DELETE ON svjeza_rucna BEGIN SELECT RAISE(ABORT, 'odbijeno'); END`); err != nil {
+		if _, err := u.Baza.Exec(`DELETE FROM readings WHERE id = 'r1'`); err != nil {
 			t.Fatal(err)
 		}
+		if err := os.Chmod(koren, 0o555); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(koren, 0o755) }) //nolint:errcheck // da TempDir može obrisati stablo
 		if iz, err := u.Ulozi(zg(2026, 11, 26, 1), true, false); err != nil || !preskocenaSamo(iz, "proba") {
 			t.Errorf("micanje odbijeno: %+v (%v)", iz, err)
 		}
@@ -457,15 +462,6 @@ func TestRucnaKvarPopisaIArhive(t *testing.T) {
 		u.Arhiva = prazna
 		if iz, err := u.Ulozi(zg(2026, 11, 25, 1), true, false); err != nil || !preskocenaSamo(iz, "proba") {
 			t.Errorf("arhiva bez nizova: %+v (%v)", iz, err)
-		}
-	})
-	t.Run("popis upisanih bez letve", func(t *testing.T) {
-		u, _ := cvor(t)
-		if _, err := u.Baza.Exec(`CREATE TABLE svjeza_rucna (drugo TEXT)`); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := u.Ulozi(zg(2026, 11, 25, 1), true, false); err == nil {
-			t.Error("izbor letava bez popisa upisanih prošao je bez greške")
 		}
 	})
 }

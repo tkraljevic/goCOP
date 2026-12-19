@@ -1,7 +1,7 @@
 package svjeza
 
 import (
-	"database/sql"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"slices"
@@ -37,20 +37,18 @@ func (p rucnaPromjene) mijenjaStablo() bool { return len(p.upisi)+len(p.makni) >
 
 // uloziRucna upiše u stablo ručna očitanja vodostaja letve, onakva kakva
 // su očitana: svako novo ili ispravljeno očitanje iz baze, bez obzira na
-// starost. Iz stabla miče samo retke koje je svježa sama upisala
-// (svjeza_rucna), a u bazi ih više nema, i to samo zadnjih prepisRucnih
-// dana; retke iz pospremanja i uvoza ne dira. Niz koji u stablu nema
-// datoteku, a arhiva ga drži, ne dira se. Javlja je li promijenila stablo.
+// starost. Iz stabla miče samo retke koje je svježa sama upisala (popis
+// upisanih, rucna_popis.go): one kojih u bazi više nema samo zadnjih
+// prepisRucnih dana, a one koje su u bazi, a više ne ulaze (rucnaUBazi),
+// bez obzira na starost. Retke iz pospremanja i uvoza ne dira. Niz koji u
+// stablu nema datoteku, a arhiva ga drži, ne dira se. Javlja je li
+// promijenila stablo.
 func (u *Ulagac) uloziRucna(sliv, letva string, kraj time.Time, iz *Ishod, ostaci *error) (bool, error) {
 	rucna, err := u.rucna(letva, kraj)
 	if err != nil {
 		return false, err
 	}
-	upisana, err := u.upisanaRucna(letva)
-	if err != nil {
-		return false, err
-	}
-	p := promjeneRucnih(rucna, upisana, kraj.AddDate(0, 0, -prepisRucnih), kraj)
+	p := promjeneRucnih(rucna, citajPopisRucnih(u.Koren)[letva], kraj.AddDate(0, 0, -prepisRucnih), kraj)
 	if !p.mijenjaStablo() {
 		return false, u.zapamtiRucna(letva, p)
 	}
@@ -65,14 +63,15 @@ func (u *Ulagac) uloziRucna(sliv, letva string, kraj time.Time, iz *Ishod, ostac
 }
 
 // promjeneRucnih uspoređuje ručna očitanja iz baze s onima koje je svježa
-// upisala. Upisano kojeg u bazi više nema miče se iz stabla samo od
-// trenutka prepis do kraja; starije se samo zaboravlja.
-func promjeneRucnih(rucna, upisana map[int64]float64, prepis, kraj time.Time) rucnaPromjene {
-	p := rucnaPromjene{upisi: noviRucni(rucna, upisana)}
+// upisala. Upisano koje je u bazi, a više ne ulazi, miče se iz stabla uvijek.
+// Upisano kojeg u bazi više nema miče se samo od trenutka prepis do kraja;
+// starije se samo zaboravlja.
+func promjeneRucnih(rucna rucnaUBazi, upisana map[int64]float64, prepis, kraj time.Time) rucnaPromjene {
+	p := rucnaPromjene{upisi: noviRucni(rucna.vrijede, upisana)}
 	for t := range upisana {
-		switch _, ima := rucna[t]; {
+		switch _, ima := rucna.vrijede[t]; {
 		case ima || t >= kraj.Unix():
-		case t >= prepis.Unix():
+		case rucna.iskljucena[t] || t >= prepis.Unix():
 			p.makni = append(p.makni, t)
 		default:
 			p.zaboravi = append(p.zaboravi, t)
@@ -162,48 +161,56 @@ func (u *Ulagac) upisiRucna(sliv, letva, vrsta string, p rucnaPromjene, ostaci *
 	return arhiva.SkupiOstatak(err, ostaci)
 }
 
-// rucna su ručna očitanja vodostaja letve prije kraja, po trenutku:
-// izvor RUČNO, bez sumnjivih i preračunatih (kao pri pospremanju,
-// ulaganje.razvrstaj), bilo da su već uložena ili ne. Kad dva stoje u
-// istom trenutku, vrijedi zadnje upisano.
-func (u *Ulagac) rucna(letva string, kraj time.Time) (map[int64]float64, error) {
-	r, err := u.Baza.Query(`SELECT r.measured_at, r.level_cm FROM readings r JOIN stations s ON s.id = r.station_id
-		WHERE s.code = ? AND r.source = ? AND r.quality NOT IN (?, ?) AND r.level_cm IS NOT NULL AND r.measured_at < ?
-		ORDER BY r.measured_at, r.updated_at, r.id`,
-		letva, models.ReadingSourceManual, models.QualityUncertain, models.QualityReconstructed, kraj.UTC())
+// rucnaUBazi su ručna očitanja vodostaja letve u bazi: ona koja ulaze u
+// arhivu (vrijede, po trenutku) i trenuci očitanja koja su u bazi, a ne
+// ulaze (iskljucena, ulaziURucni). Kad dva stoje u istom trenutku, vrijedi
+// zadnje upisano.
+type rucnaUBazi struct {
+	vrijede    map[int64]float64
+	iskljucena map[int64]bool
+}
+
+// dodaj upiše očitanje iz trenutka t; ono zamjenjuje ranije upisano.
+func (b rucnaUBazi) dodaj(t int64, cm float64, ulazi bool) {
+	if ulazi {
+		b.vrijede[t] = cm
+		delete(b.iskljucena, t)
+		return
+	}
+	delete(b.vrijede, t)
+	b.iskljucena[t] = true
+}
+
+// ulaziURucni javlja ide li ručno očitanje u arhivu: samo stvarno očitanje
+// s letve. Ne ide sumnjivo ni preračunato (kao pri pospremanju,
+// ulaganje.razvrstaj), ni očitanje uz koje je bilješka „procjena”,
+// „nepouzdano”, „voda preko letve” ili „letva na suhom”
+// (ArhivaBiljeska.Pouzdana), ni vrijednost koja ne može biti vodostaj.
+func ulaziURucni(kvaliteta, vrsta string, cm float64) bool {
+	return kvaliteta != models.QualityUncertain && kvaliteta != models.QualityReconstructed &&
+		models.ArhivaBiljeska{Vrsta: vrsta}.Pouzdana() && arhiva.MogucaVrijednost("vodostaj", cm)
+}
+
+// rucna su ručna očitanja vodostaja letve prije kraja (rucnaUBazi), izvor
+// RUČNO, bilo da su već uložena ili ne. Ručno bez vodostaja ne broji se.
+func (u *Ulagac) rucna(letva string, kraj time.Time) (rucnaUBazi, error) {
+	out := rucnaUBazi{vrijede: map[int64]float64{}, iskljucena: map[int64]bool{}}
+	r, err := u.Baza.Query(`SELECT r.measured_at, r.level_cm, r.quality, r.vrsta_biljeske
+		FROM readings r JOIN stations s ON s.id = r.station_id
+		WHERE s.code = ? AND r.source = ? AND r.level_cm IS NOT NULL AND r.measured_at < ?
+		ORDER BY r.measured_at, r.updated_at, r.id`, letva, models.ReadingSourceManual, kraj.UTC())
 	if err != nil {
-		return nil, err
+		return out, err
 	}
 	defer r.Close()
-	out := map[int64]float64{}
 	for r.Next() {
 		var kad time.Time
 		var cm float64
-		if err := r.Scan(&kad, &cm); err != nil {
-			return nil, err
+		var kvaliteta, vrsta string
+		if err := r.Scan(&kad, &cm, &kvaliteta, &vrsta); err != nil {
+			return out, err
 		}
-		if arhiva.MogucaVrijednost("vodostaj", cm) {
-			out[kad.Unix()] = cm
-		}
-	}
-	return out, r.Err()
-}
-
-// upisanaRucna su ručna očitanja letve koja je svježa upisala u stablo.
-func (u *Ulagac) upisanaRucna(letva string) (map[int64]float64, error) {
-	r, err := u.Baza.Query(`SELECT trenutak, vrijednost FROM svjeza_rucna WHERE letva = ?`, letva)
-	if err != nil {
-		return nil, err
-	}
-	defer r.Close()
-	out := map[int64]float64{}
-	for r.Next() {
-		var t int64
-		var v float64
-		if err := r.Scan(&t, &v); err != nil {
-			return nil, err
-		}
-		out[t] = v
+		out.dodaj(kad.Unix(), cm, ulaziURucni(kvaliteta, vrsta, cm))
 	}
 	return out, r.Err()
 }
@@ -214,61 +221,80 @@ func (u *Ulagac) zapamtiRucna(letva string, p rucnaPromjene) error {
 	if len(p.upisi)+len(p.makni)+len(p.zaboravi) == 0 {
 		return nil
 	}
-	tx, err := u.Baza.Begin()
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }() // nakon Commit ne radi ništa
+	popis := citajPopisRucnih(u.Koren)
 	for _, r := range p.upisi {
-		if _, err := tx.Exec(`INSERT OR REPLACE INTO svjeza_rucna (letva, trenutak, vrijednost) VALUES (?, ?, ?)`,
-			letva, r.Vrijeme.Unix(), r.Vrijednost); err != nil {
-			return err
-		}
+		popis.upisi(letva, r.Vrijeme.Unix(), r.Vrijednost)
 	}
-	if err := makniUpisana(tx, letva, slices.Concat(p.makni, p.zaboravi)); err != nil {
-		return err
+	for _, t := range slices.Concat(p.makni, p.zaboravi) {
+		delete(popis[letva], t)
 	}
-	return tx.Commit()
+	if len(popis[letva]) == 0 {
+		delete(popis, letva)
+	}
+	return popis.zapisi(u.Koren)
 }
 
-// makniUpisana makne trenutke iz popisa upisanih ručnih očitanja letve.
-func makniUpisana(tx *sql.Tx, letva string, trenuci []int64) error {
-	for _, t := range trenuci {
-		if _, err := tx.Exec(`DELETE FROM svjeza_rucna WHERE letva = ? AND trenutak = ?`, letva, t); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// uloziSamoRucne uloži ručna očitanja letava koje nemaju živi izvor (zive),
-// a mapu u stablu već imaju; letvi bez mape mapu ne pravi, nego je samo
-// broji (Ishod.RucneBezMape). Obilazi i letvu kojoj su sva ručna obrisana,
+// uloziSamoRucne uloži ručna očitanja letava koje ulaganje živih izvora
+// nije obradilo (obradjene): letve bez živog izvora, i letve čiji mjerni
+// uređaj od zadnjeg ulaganja nije javio ništa, pa ispravak ili bilješka uz
+// ručno ne čeka da se uređaj vrati. Letvi bez mape mapu ne pravi, nego je
+// samo broji (Ishod.RucneBezMape), osim letve sa živim izvorom (zive), kojoj
+// mapu pravi ulaganje uređaja. Obilazi i letvu kojoj su sva ručna obrisana,
 // a svježa ih je upisala, da ih makne. Letva s greškom ide u
-// Ishod.Preskocene.
-func (u *Ulagac) uloziSamoRucne(stablo map[string]string, zive []string, kraj, sada time.Time, iz *Ishod, ostaci *error) error {
-	letve, err := stupac(u.Baza, `SELECT s.code FROM readings r JOIN stations s ON s.id = r.station_id WHERE r.source = ?
-		UNION SELECT letva FROM svjeza_rucna ORDER BY 1`, models.ReadingSourceManual)
+// Ishod.Preskocene, a greška pri izboru letava u ostaci, da ulaganje
+// oborinskih točaka ide dalje.
+func (u *Ulagac) uloziSamoRucne(stablo map[string]string, zive, obradjene []string, kraj, sada time.Time, iz *Ishod, ostaci *error) {
+	letve, err := u.letveSRucnima()
 	if err != nil {
-		return err
+		*ostaci = errors.Join(*ostaci, fmt.Errorf("letve sa samo ručnim očitanjima: %w", err))
+		return
 	}
 	for _, letva := range letve {
-		switch sliv := stablo[letva]; {
-		case slices.Contains(zive, letva):
-		case sliv == "":
-			iz.RucneBezMape = append(iz.RucneBezMape, letva)
-		default:
-			if err := u.uloziSamoRucnu(letva, sliv, kraj, sada, iz, ostaci); err != nil {
-				iz.Preskocene = append(iz.Preskocene, Preskok{Kljuc: letva, Greska: err})
-			}
+		if slices.Contains(obradjene, letva) {
+			continue
+		}
+		if err := u.uloziSamoRucnu(letva, stablo[letva], slices.Contains(zive, letva), kraj, sada, iz, ostaci); err != nil {
+			iz.Preskocene = append(iz.Preskocene, Preskok{Kljuc: letva, Greska: err})
 		}
 	}
-	return nil
 }
 
-// uloziSamoRucnu uloži ručna očitanja letve bez živog izvora i zabilježi
-// letvu za gradnju i paket samo kad se stablo promijenilo.
-func (u *Ulagac) uloziSamoRucnu(letva, sliv string, kraj, sada time.Time, iz *Ishod, ostaci *error) error {
+// obradjene su letve koje je ulaganje živih izvora već obradilo: uložene,
+// s njihovim ručnim očitanjima, i preskočene zbog greške.
+func obradjene(iz *Ishod) []string {
+	out := slices.Clone(iz.Letve)
+	for _, p := range iz.Preskocene {
+		out = append(out, p.Kljuc)
+	}
+	return out
+}
+
+// letveSRucnima su letve koje u bazi imaju ručna očitanja ili ih ima popis
+// upisanih, redom.
+func (u *Ulagac) letveSRucnima() ([]string, error) {
+	letve, err := stupac(u.Baza, `SELECT DISTINCT s.code FROM readings r JOIN stations s ON s.id = r.station_id
+		WHERE r.source = ?`, models.ReadingSourceManual)
+	for letva := range citajPopisRucnih(u.Koren) {
+		if !slices.Contains(letve, letva) {
+			letve = append(letve, letva)
+		}
+	}
+	slices.Sort(letve)
+	return letve, err
+}
+
+// uloziSamoRucnu uloži ručna očitanja letve koju ulaganje živih izvora nije
+// obradilo i zabilježi letvu za gradnju i paket samo kad se stablo
+// promijenilo. Letvu bez mape (sliv) samo broji, a letvu sa živim izvorom
+// (ziva) bez mape preskoči.
+func (u *Ulagac) uloziSamoRucnu(letva, sliv string, ziva bool, kraj, sada time.Time, iz *Ishod, ostaci *error) error {
+	switch {
+	case sliv == "" && !ziva:
+		iz.RucneBezMape = append(iz.RucneBezMape, letva)
+		return nil
+	case sliv == "":
+		return nil
+	}
 	promijenjeno, err := u.uloziRucna(sliv, letva, kraj, iz, ostaci)
 	if err != nil || !promijenjeno {
 		return err
