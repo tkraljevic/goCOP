@@ -16,12 +16,16 @@ package javnivodostaji
 //   - nakon ispada mjernog uređaja (između dva preuzeta očitanja više od
 //     models.IspadUredjajaSati sati) ispravak od prije ispada nije potvrda:
 //     prvo ručno očitanje poslije ispada odmah postavlja novi ispravak
-//     (Odluke (9. 12. 2026.)). Ispad se broji samo kad je ovo računalo za
-//     vrijeme rupe uspješno preuzimalo letvu, a izvor nije dao ništa novo
-//     (models.StanjeRupe); računalo koje je tada bilo ugašeno računa po
-//     starom pravilu dok ne stigne drugo ručno očitanje, a već upisana
-//     očitanja iza tog ručnog ne prepravlja (odsječak je nesiguran), da dva
-//     računala s različitim saznanjem ne vraćaju jedno drugome isti zapis;
+//     (Odluke (9. 12. 2026.)). Do tog ručnog vrijedi ispravak od prije
+//     ispada, a novi vrijedi i za očitanja od kraja ispada do ručnog, najviše
+//     rasponIspravka unatrag: uređaj se poslije ispada ne mijenja dok ga
+//     motritelj ne očita (Odluke (19. 12. 2026.)). Ispad se broji samo kad
+//     je ovo računalo za vrijeme rupe uspješno preuzimalo letvu, a izvor
+//     nije dao ništa novo (models.StanjeRupe); računalo koje je tada bilo
+//     ugašeno računa po starom pravilu dok ne stigne drugo ručno očitanje, a
+//     već upisana očitanja od rupe nadalje ne prepravlja (odsječak je
+//     nesiguran), da dva računala s različitim saznanjem ne vraćaju jedno
+//     drugome isti zapis;
 //   - ispravak vrijedi do sljedećeg ručnog očitanja, koliko god ga dugo nema;
 //   - uz ispravljeno očitanje ostaje vrijednost mjernog uređaja (SirovoCm);
 //   - protok uz ispravljeni vodostaj računa goCOP svojom krivuljom, a protok
@@ -210,8 +214,7 @@ func sloziPlanIspravka(upisana []models.UpisanoOcitanje, redci []Redak, podrijet
 	if prvo < 0 {
 		prvo = len(rucna)
 	}
-	vrijedi := pocetniIspravak(rucna[prvo:], preuzeta, umjeri)
-	plan := planIspravka{{pomak: vrijedi}}
+	plan := planIspravka{{pomak: pocetniIspravak(rucna[prvo:], preuzeta, umjeri)}}
 	var prethodna *int
 	var prethodnaKad time.Time
 	uredjaj := vremenaUredjaja(redci, preuzeta)
@@ -227,17 +230,36 @@ func sloziPlanIspravka(upisana []models.UpisanoOcitanje, redci []Redak, podrijet
 		if i >= prvo {
 			// ispad se broji do vrijednosti uređaja s kojom se ručno
 			// uspoređuje, i kad je uređaj proradio tek iza ručnog
-			rupa := stanjeIzmedju(uredjaj, prethodnaKad, kasnije(r.Kad, uredjajKad), preuzimanja)
-			zadnji := plan[len(plan)-1]
-			novi, nesigurno := odlukaRucnog(razlika, vrijedi, prethodna, rupa, zadnji.nesigurno)
-			if novi != vrijedi || nesigurno != zadnji.nesigurno {
-				plan = append(plan, odsjecakIspravka{od: r.Kad, pomak: novi, nesigurno: nesigurno})
-				vrijedi = novi
-			}
+			rupa, pocetakRupe := stanjeIzmedju(uredjaj, prethodnaKad, kasnije(r.Kad, uredjajKad), preuzimanja)
+			plan = plan.poslijeRucnog(r.Kad, razlika, prethodna, rupa, pocetakRupe)
 		}
 		prethodna, prethodnaKad = &razlika, r.Kad
 	}
 	return plan
+}
+
+// poslijeRucnog dodaje planu ono što vrijedi poslije ručnog očitanja u
+// trenutku kad, s razlikom prema mjernom uređaju. rupa i pocetakRupe su ono
+// što ovo računalo zna o rupama u javljanju uređaja od prethodnog ručnog
+// (stanjeIzmedju). Poslije dokazanog ispada novi ispravak vrijedi od
+// početka ispada, pa i za očitanja od kraja ispada do ručnog, a najviše
+// rasponIspravka unatrag. Kad se ne zna je li rupa bila ispad, a računalo
+// koje to zna ispravilo bi ta očitanja drukčije, ona postaju nesigurna:
+// ovo računalo ih ne prepravlja (zaUpisana).
+func (p planIspravka) poslijeRucnog(kad time.Time, razlika int, prethodna *int, rupa models.Rupa, pocetakRupe time.Time) planIspravka {
+	zadnji := p[len(p)-1]
+	novi, nesigurno := odlukaRucnog(razlika, zadnji.pomak, prethodna, rupa, zadnji.nesigurno)
+	od, unatrag := kad, kasnije(kasnije(pocetakRupe, kad.Add(-rasponIspravka)), zadnji.od)
+	switch {
+	case rupa == models.RupaIspad:
+		od = unatrag
+	case rupa == models.RupaNepoznata && poIspadu(razlika, novi) != zadnji.pomak:
+		p = append(p, odsjecakIspravka{od: unatrag, pomak: zadnji.pomak, nesigurno: true})
+	}
+	if zadnji = p[len(p)-1]; novi != zadnji.pomak || nesigurno != zadnji.nesigurno {
+		p = append(p, odsjecakIspravka{od: od, pomak: novi, nesigurno: nesigurno})
+	}
+	return p
 }
 
 // noviIspravak je ispravak koji vrijedi nakon ručnog očitanja s razlikom
@@ -302,22 +324,39 @@ func vremenaUredjaja(redci []Redak, preuzeta []models.UpisanoOcitanje) []time.Ti
 // stanjeIzmedju je što ovo računalo zna o rupama u javljanju mjernog uređaja
 // (vremena) koje završavaju poslije trenutka od, a najkasnije u do: ispad
 // kad je ijedna dokazani ispad, nepoznato kad za ijednu ne zna, a inače da
-// je uređaj radio (i kad rupe nema).
-func stanjeIzmedju(vremena []time.Time, od, do time.Time, preuzimanja []models.Preuzimanje) models.Rupa {
-	stanje := models.RupaUredjajRadio
+// je uređaj radio (i kad rupe nema). Uz to vraća početak rupe: uz ispad
+// početak zadnje duge rupe, i kad baš za nju ovo računalo nema dokaza, a uz
+// nepoznato početak prve nepoznate. Računala s dokazom za različite rupe
+// tako računaju od iste rupe i jedno drugome ne vraćaju zapis.
+func stanjeIzmedju(vremena []time.Time, od, do time.Time, preuzimanja []models.Preuzimanje) (models.Rupa, time.Time) {
+	stanje, pocetak := models.RupaUredjajRadio, time.Time{}
+	var zadnja time.Time
+	ispad := false
 	for i := 1; i < len(vremena); i++ {
 		a, b := vremena[i-1], vremena[i]
-		if !b.After(od) || b.After(do) || b.Sub(a) <= models.IspadUredjajaSati*time.Hour {
+		if !dugaRupa(a, b, od, do) {
 			continue
 		}
+		zadnja = a
 		switch models.StanjeRupe(a, b, preuzimanja) {
 		case models.RupaIspad:
-			return models.RupaIspad
+			ispad = true
 		case models.RupaNepoznata:
-			stanje = models.RupaNepoznata
+			if stanje != models.RupaNepoznata {
+				stanje, pocetak = models.RupaNepoznata, a
+			}
 		}
 	}
-	return stanje
+	if ispad {
+		return models.RupaIspad, zadnja
+	}
+	return stanje, pocetak
+}
+
+// dugaRupa javlja je li razmak od a do b dulji od models.IspadUredjajaSati
+// sati i završava li poslije trenutka od, a najkasnije u do.
+func dugaRupa(a, b, od, do time.Time) bool {
+	return b.After(od) && !b.After(do) && b.Sub(a) > models.IspadUredjajaSati*time.Hour
 }
 
 // odlukaRucnog je ispravak poslije ručnog očitanja s razlikom prema uređaju i
@@ -432,8 +471,9 @@ func sirovoUKad(t time.Time, redci []Redak, preuzeta []models.UpisanoOcitanje, u
 }
 
 // zaUpisana su već upisana preuzeta očitanja kojima se vrijednost mijenja:
-// ona poslije prvog ručnog očitanja koje je promijenilo ispravak. Starija
-// ostaju kakva jesu, jer se po njima zna koji je ispravak vrijedio.
+// ona poslije prve promjene ispravka (ručno očitanje, a poslije dokazanog
+// ispada početak ispada). Starija ostaju kakva jesu, jer se po njima zna
+// koji je ispravak vrijedio.
 func (p planIspravka) zaUpisana(upisana []models.UpisanoOcitanje, podrijetlo string, umjeri func(int) int) []models.IspravljenoOcitanje {
 	if len(p) < 2 {
 		return nil
