@@ -179,7 +179,7 @@ func (iz IzvoriOcitanja) getDeviceStatus(ctx context.Context, _ Korisnik, ulaz j
 	rucna, preuzeta := razdvojiOcitanja(ocitanja)
 	out := UredjajJa{Station: st.Name, Code: st.Code, PeriodDays: dana, Calibration: umjerenje(*st),
 		Correction:     ispravakOd(iz.Ocitanja.StanjeIspravka(ctx, st.ID.String(), sada), preuzeta),
-		ManualVsDevice: paroviRucnoUredjaj(rucna, preuzeta),
+		ManualVsDevice: paroviRucnoUredjaj(pouzdanaRucna(rucna), preuzeta),
 		Fault:          iz.kvarLetve(ctx, st.Code),
 		Rejected:       odbaceneJa(odbacene)}
 	out.Gaps = rupePreuzimanja(preuzeta, odbacene, out.Fault, sada)
@@ -228,6 +228,20 @@ func razdvojiOcitanja(ocitanja []models.Reading) (rucna, preuzeta []models.Readi
 	slices.SortFunc(rucna, poVremenu)
 	slices.SortFunc(preuzeta, poVremenu)
 	return rucna, preuzeta
+}
+
+// pouzdanaRucna su ručna očitanja koja smiju postaviti ispravak
+// (models.Reading.RucnoPouzdano). Samo ona stoje u parovima s uređajem i
+// kao zadnje ručno, da se slažu s ispravkom: procjena ili nepouzdano
+// očitanje ne mjeri uređaj.
+func pouzdanaRucna(rucna []models.Reading) []models.Reading {
+	var out []models.Reading
+	for _, rd := range rucna {
+		if rd.RucnoPouzdano() {
+			out = append(out, rd)
+		}
+	}
+	return out
 }
 
 // ispravakOd je ispravak telemetrije s trenutkom od kojeg vrijedi; nil kad
