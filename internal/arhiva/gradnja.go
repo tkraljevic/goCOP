@@ -2267,9 +2267,10 @@ func spojiJedan(db Izvrsitelj, letva, velicina string, redSpajanja []string, toc
 			}
 		}
 	}
-	// preračun ide na kraj, samo tamo gdje ničega drugoga nema
+	// preračun ide na kraj, samo tamo gdje ničega drugoga nema; sati koje je
+	// popis kvarova iz njega izdvojio (-kvar) ne ulaze nikad
 	for _, n := range nizovi {
-		if strings.HasPrefix(n.izvor, "preracun-") {
+		if JePreracun(n.izvor) && !jeKvar(n.izvor) {
 			cilj, vrsta := dnevni, n.vrsta
 			if n.vrsta == "satni" {
 				cilj, vrsta = satni, "trenutna"

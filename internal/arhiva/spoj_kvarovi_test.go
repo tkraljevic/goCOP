@@ -85,6 +85,31 @@ func TestPreracunPopunjavaSamoPraznine(t *testing.T) {
 	}
 }
 
+// Zaključava da sati koje je redak kvara izdvojio iz preračuna (niz
+// preracun-…-kvar) ne ulaze u spoj, ni satni ni dnevni, nego ostaje rupa.
+func TestIzdvojeniPreracunNeUlaziUSpoj(t *testing.T) {
+	db := praznaArhiva(t)
+	dan := time.Date(2024, 9, 14, 0, 0, 0, 0, time.UTC)
+	upisiSatniNiz(t, db, "vodograd", "preracun-proba", "vodostaj", dan, 300, 301)
+	upisiSatniNiz(t, db, "vodograd", "preracun-proba"+nastavakKvara, "vodostaj", dan.Add(2*time.Hour), 999, 998)
+	drugiDan := dan.AddDate(0, 0, 1).Unix()
+	upisiNiz(t, db, "vodograd", "preracun-proba"+nastavakKvara, "vodostaj", "srednjak", zapis{t: drugiDan + 3600, v: 999})
+	uhvatiIspis(t, &os.Stdout, func() {
+		if _, err := Spoji(db, "vodograd"); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if r, ok := spojeno(t, db, "vodograd", "satni", dan.Add(time.Hour).Unix()); !ok || r.izvor != "preracun-proba" {
+		t.Errorf("sat 1: %+v (ima %v), očekivan preračun", r, ok)
+	}
+	if n := broj(t, db, `SELECT count(*) FROM spoj WHERE izvor LIKE '%-kvar'`); n != 0 {
+		t.Errorf("u spoj je ušlo %d izdvojenih vrijednosti preračuna", n)
+	}
+	if _, ok := spojeno(t, db, "vodograd", "dnevni", drugiDan); ok {
+		t.Error("izdvojeni dnevni srednjak preračuna ušao je u spoj")
+	}
+}
+
 // Zaključava da očitanje koje se ne da pročitati, iz bilo koje vrste niza,
 // zaustavlja spajanje i ostavlja stari spojeni niz.
 func TestNecitljivoOcitanjeCuvaStariSpoj(t *testing.T) {

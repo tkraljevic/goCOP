@@ -82,7 +82,7 @@ func pricuvniPodaci(t *testing.T) (arhiva, ocitanja, prognoze *sql.DB) {
 
 func TestPricuvniIzracunUciVezeIPredupisuje(t *testing.T) {
 	arhiva, ocitanja, prognoze := pricuvniPodaci(t)
-	p := PricuvniIzracun(context.Background(), arhiva, ocitanja, prognoze, pricuvnoSada, models.Zagreb)
+	p := (&Osvjezivac{Arhiva: arhiva, Ocitanja: ocitanja}).PricuvniIzracun(context.Background(), prognoze, pricuvnoSada, models.Zagreb)
 
 	if !p.Sada.Equal(pricuvnoSada) || len(p.Dani) != PricuvniDana+1 {
 		t.Fatalf("sada %v, %d dana", p.Sada, len(p.Dani))
@@ -218,7 +218,7 @@ func TestPricuvniIzracunUciVezeIPredupisuje(t *testing.T) {
 // Bez baze prognoza ulazi nose samo današnje mjerenje, a izvora nema.
 func TestPricuvniIzracunBezBazePrognoza(t *testing.T) {
 	arhiva, ocitanja, _ := pricuvniPodaci(t)
-	p := PricuvniIzracun(context.Background(), arhiva, ocitanja, nil, pricuvnoSada, time.UTC)
+	p := (&Osvjezivac{Arhiva: arhiva, Ocitanja: ocitanja}).PricuvniIzracun(context.Background(), nil, pricuvnoSada, time.UTC)
 	if len(p.Izvori) != 0 {
 		t.Errorf("izvori bez baze prognoza: %v", p.Izvori)
 	}
@@ -239,7 +239,7 @@ func TestPricuvniIzracunBezBazePrognoza(t *testing.T) {
 
 // Bez arhive i očitanja nijedan put nema vezu, a svaka greška to kaže.
 func TestPricuvniIzracunBezIcega(t *testing.T) {
-	p := PricuvniIzracun(context.Background(), nil, nil, nil, pricuvnoSada, models.Zagreb)
+	p := (&Osvjezivac{}).PricuvniIzracun(context.Background(), nil, pricuvnoSada, models.Zagreb)
 	if len(p.Nase) != 0 {
 		t.Errorf("mjerenja bez baza: %v", p.Nase)
 	}

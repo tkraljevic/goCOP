@@ -164,7 +164,7 @@ func TestPrijenosiZaDanasUceJednomNaDan(t *testing.T) {
 		"apatin": func(d int) float64 { return 170 + float64(d%4) },
 	}, 30)
 	// Apatin ima dva izvora, a 30 dana je premalo za nagib: ne uči se.
-	if _, err := NamjestiPrijenos(context.Background(), arhiva, nil, "apatin", []string{"batina", "aljmas"}, time.Now()); err == nil ||
+	if _, err := (&Osvjezivac{Arhiva: arhiva}).NamjestiPrijenos(context.Background(), "apatin", []string{"batina", "aljmas"}, time.Now()); err == nil ||
 		err.Error() != "apatin: za dva izvora treba barem 180 dana (30)" {
 		t.Errorf("Apatin na kratkom nizu: %v", err)
 	}
@@ -192,12 +192,12 @@ func TestNamjestiPrijenosLinearnoOvisniIzvori(t *testing.T) {
 		"a": a,
 		"c": func(d int) float64 { return 10 + a(d) },
 	}, 200)
-	_, err := NamjestiPrijenos(context.Background(), db, nil, "c", []string{"a", "a"}, time.Now())
+	_, err := (&Osvjezivac{Arhiva: db}).NamjestiPrijenos(context.Background(), "c", []string{"a", "a"}, time.Now())
 	if err == nil || err.Error() != "c: izvori su linearno ovisni" {
 		t.Errorf("dva ista izvora: %v", err)
 	}
 	// premalo zajedničkih dana
-	_, err = NamjestiPrijenos(context.Background(), db, nil, "c", []string{"nema"}, time.Now())
+	_, err = (&Osvjezivac{Arhiva: db}).NamjestiPrijenos(context.Background(), "c", []string{"nema"}, time.Now())
 	if err == nil || !strings.Contains(err.Error(), "premalo zajedničkih dana s nema (0)") {
 		t.Errorf("izvor bez podataka: %v", err)
 	}

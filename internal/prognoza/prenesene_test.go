@@ -41,7 +41,7 @@ func TestNamjestiPrijenos(t *testing.T) {
 		"a": a, "b": b,
 		"c": func(d int) float64 { return 20 + 0.6*a(d) + 0.3*b(d) },
 	}, 400)
-	p, err := NamjestiPrijenos(context.Background(), db, nil, "c", []string{"a", "b"}, time.Now())
+	p, err := (&Osvjezivac{Arhiva: db}).NamjestiPrijenos(context.Background(), "c", []string{"a", "b"}, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,14 +56,14 @@ func TestNamjestiPrijenos(t *testing.T) {
 		"ilok": func(d int) float64 { return 30 + float64(d%3) },
 		"bp":   func(d int) float64 { return 31 + 1.2*float64(d%3) },
 	}, 11)
-	p, err = NamjestiPrijenos(context.Background(), kratka, nil, "bp", []string{"ilok"}, time.Now())
+	p, err = (&Osvjezivac{Arhiva: kratka}).NamjestiPrijenos(context.Background(), "bp", []string{"ilok"}, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
 	if p.Koef[1] != 1 || p.Rasap < 2 {
 		t.Errorf("kratki niz: %+v — treba nagib 1 i rasap barem 2 cm", p)
 	}
-	if _, err := NamjestiPrijenos(context.Background(), kratka, nil, "bp", []string{"ilok", "ilok"}, time.Now()); err == nil {
+	if _, err := (&Osvjezivac{Arhiva: kratka}).NamjestiPrijenos(context.Background(), "bp", []string{"ilok", "ilok"}, time.Now()); err == nil {
 		t.Errorf("dva izvora na kratkom nizu ne smiju proći")
 	}
 }
