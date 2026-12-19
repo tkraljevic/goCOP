@@ -149,14 +149,14 @@ func TestPopisKvarovaPotvrdjenih(t *testing.T) {
 	}
 
 	// iduća noć: kvar traje dalje samo na sate 21. 11., koji još nisu
-	// izdani, pa to nije velika promjena
+	// izdani: letva se gradi, ali to nije velika promjena
 	p.greska = nil
 	for h := range 4 {
 		protok := 400.0 + float64(h)
 		upisi(t, u, "proba", javnivodostaji.Podrijetlo, zg(2026, 11, 21, h), 300+h, nil, &protok, "")
 	}
 	p.kvarovi = map[string][]KvarLetve{"proba": {{Od: zg(2026, 11, 20, 23), Do: zg(2026, 11, 21, 2), Susjed: "susjed-1"}}}
-	if iz, err := u.Ulozi(zg(2026, 11, 22, 5), true, false); err != nil || len(iz.Kvarovi) != 0 || velika(t, u, "proba") {
+	if iz, err := u.Ulozi(zg(2026, 11, 22, 5), true, false); err != nil || !slices.Equal(iz.Kvarovi, []string{"proba"}) || velika(t, u, "proba") {
 		t.Errorf("kvar na nove sate: %v %v", iz.Kvarovi, err)
 	}
 	if popis := popisPrograma(t, koren); len(popis) != 5 || popis[4].Do == nil || !popis[4].Do.Equal(zg(2026, 11, 21, 2).Add(29*time.Minute)) {
@@ -405,11 +405,13 @@ func TestPopisKvarovaPreneseni(t *testing.T) {
 	}
 
 	// uvezenog niza više nema: nema ni njegovih redaka, a ni zapisa koje bi
-	// izdvajali, pa to nije velika promjena kvarova
+	// izdvajali, pa to nije velika promjena kvarova; popis se promijenio,
+	// pa se letva gradi
 	if err := os.Remove(uvezeni); err != nil {
 		t.Fatal(err)
 	}
-	if iz, err := u.Ulozi(zg(2026, 11, 21, 8), true, false); err != nil || len(iz.Kvarovi) != 0 || velika(t, u, "proba") || prenesen("311") != nil || prenesen("322") != nil {
+	if iz, err := u.Ulozi(zg(2026, 11, 21, 8), true, false); err != nil || !slices.Equal(iz.Kvarovi, []string{"proba"}) || velika(t, u, "proba") ||
+		prenesen("311") != nil || prenesen("322") != nil {
 		t.Errorf("bez uvezenog niza: %v %v", iz.Kvarovi, err)
 	}
 }
@@ -500,7 +502,7 @@ func TestKvarZaglavljenogUredjaja(t *testing.T) {
 		t.Fatal(err)
 	}
 	iz, err := u.Ulozi(zg(2026, 11, 22, 5), true, false)
-	if err != nil || len(iz.Kvarovi) != 0 || velika(t, u, "proba") {
+	if err != nil || !slices.Equal(iz.Kvarovi, []string{"proba"}) || velika(t, u, "proba") {
 		t.Errorf("zaglavljen uređaj iduću noć: %v %v", iz.Kvarovi, err)
 	}
 	if p := preneseni(); len(p) != 2 || p[0].Do == nil || p[1].Do != nil || !p[1].Od.Equal(zg(2026, 11, 21, 1)) {
@@ -558,28 +560,36 @@ func TestNecitljivaOznakaNeZaustavljaOstale(t *testing.T) {
 	}
 }
 
-// Letva čiji se retci nisu promijenili ne gleda se, i kad se drugoj letvi
-// popis promijenio.
+// Letva čiji se retci nisu promijenili ne gleda se i ne gradi se, i kad se
+// drugoj letvi popis promijenio.
 func TestVelikePromjeneSamoPromijenjenih(t *testing.T) {
 	r := func(letva string, od int) arhiva.KvarPrograma {
 		return arhiva.KvarPrograma{Letva: letva, Izvor: "hv-uzivo", Velicina: "vodostaj", Od: zg(2026, 11, 20, od), Razlog: arhiva.RazlogOznaka}
 	}
 	u := &Ulagac{Baza: praznaBaza(t, `CREATE TABLE svjeza_arhiva (kljuc TEXT, ceka INTEGER, velika INTEGER, izdano INTEGER)`,
 		fmt.Sprintf(`INSERT INTO svjeza_arhiva VALUES ('proba', 0, 0, %d)`, zg(2026, 11, 21, 5).Unix())), Koren: t.TempDir()}
-	velike, greske, err := u.velikePromjene([]arhiva.KvarPrograma{r("druga", 6), r("proba", 6)}, []arhiva.KvarPrograma{r("druga", 6), r("proba", 7)})
-	if err != nil || greske != nil || len(velike) != 0 {
-		t.Errorf("velike %v, greške %v %v", velike, greske, err)
+	velike := func(stari, novi []arhiva.KvarPrograma) ([]string, []string, error, error) {
+		s, n := retciPoLetvi(stari), retciPoLetvi(novi)
+		promijenjene := promijenjeneLetve(s, n)
+		v, greske, err := u.velikePromjene(s, n, promijenjene)
+		return promijenjene, v, greske, err
 	}
-	// letva koja još nije izdana gradi se uz svaku promjenu popisa
-	velike, greske, err = u.velikePromjene(nil, []arhiva.KvarPrograma{r("nova", 6)})
-	if err != nil || greske != nil || !slices.Equal(velike, []string{"nova"}) {
-		t.Errorf("neizdana letva: velike %v, greške %v %v", velike, greske, err)
+	promijenjene, v, greske, err := velike([]arhiva.KvarPrograma{r("druga", 6), r("proba", 6)}, []arhiva.KvarPrograma{r("druga", 6), r("proba", 7)})
+	if err != nil || greske != nil || len(v) != 0 || !slices.Equal(promijenjene, []string{"proba"}) {
+		t.Errorf("promijenjene %v, velike %v, greške %v %v", promijenjene, v, greske, err)
+	}
+	// letva koja još nije izdana dobije veliku promjenu uz svaku promjenu popisa
+	promijenjene, v, greske, err = velike(nil, []arhiva.KvarPrograma{r("nova", 6)})
+	if err != nil || greske != nil || !slices.Equal(v, []string{"nova"}) || !slices.Equal(promijenjene, []string{"nova"}) {
+		t.Errorf("neizdana letva: velike %v, greške %v %v", v, greske, err)
 	}
 }
 
 // Nalaz pregleda #1117: prenesenom retku oznake koja traje mijenjaju se
-// početak i raspon dok uređaj zanosi. Popis se tada upiše iznova, iako to
-// nije velika promjena; isti popis se ne piše.
+// početak i raspon dok uređaj zanosi. Popis se tada upiše iznova i letva se
+// gradi iste noći, iako to nije velika promjena (nalaz ponovnog pregleda
+// #1117: izdana letva kojoj ništa nije uloženo inače se ne bi izgradila);
+// isti popis se ne piše.
 func TestUpisPrenesenogRetka(t *testing.T) {
 	r := func(od int, dolje, gore float64) arhiva.KvarPrograma {
 		return arhiva.KvarPrograma{Letva: "proba", Izvor: "letva-hv", Velicina: "vodostaj", Od: zg(2026, 11, 20, od),
@@ -591,7 +601,7 @@ func TestUpisPrenesenogRetka(t *testing.T) {
 	stari := []arhiva.KvarPrograma{r(6, 349, 351)}
 	for ime, novi := range map[string]arhiva.KvarPrograma{"raspon": r(6, 349, 356), "početak": r(7, 349, 351)} {
 		iz := &Ishod{}
-		if err := u.zamijeniPopis(stari, []arhiva.KvarPrograma{novi}, iz); err != nil || len(iz.Kvarovi) != 0 {
+		if err := u.zamijeniPopis(stari, []arhiva.KvarPrograma{novi}, iz); err != nil || !slices.Equal(iz.Kvarovi, []string{"proba"}) || velika(t, u, "proba") {
 			t.Errorf("%s: %v %v", ime, iz.Kvarovi, err)
 		}
 		if p := popisPrograma(t, koren); len(p) != 1 || !p[0].IstiUPopisu(novi) {
