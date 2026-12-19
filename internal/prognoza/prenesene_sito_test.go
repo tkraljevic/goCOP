@@ -42,7 +42,7 @@ func TestDnevneIzEvidencijeKrozSito(t *testing.T) {
 	}
 	upisi(dan.AddDate(0, 0, 2).Add(3*time.Hour), 100) // jedan sat ne daje srednjak
 	kvar := plato.Kvar{Od: dan.Add(10 * time.Hour), Do: dan.Add(13 * time.Hour), Susjed: &plato.Pomak{}}
-	o := &Osvjezivac{Ocitanja: db, Kvarovi: &kvaroviZadani{kvarovi: []plato.Kvar{kvar}}}
+	o := &Osvjezivac{Ocitanja: db, Arhiva: arhivaDnevnihOdDana(t, dan, nil), Kvarovi: &kvaroviZadani{kvarovi: []plato.Kvar{kvar}}}
 	ctx := sBiljeznikomSkokova(sBiljeznikomKvarova(context.Background()))
 
 	got := o.dnevneIzEvidencije(ctx, "vodograd", sada)
@@ -66,6 +66,11 @@ func TestDnevneIzEvidencijeKrozSito(t *testing.T) {
 	}
 	if got := (&Osvjezivac{}).dnevneIzEvidencije(ctx, "vodograd", sada); got != nil {
 		t.Errorf("bez evidencije: %v", got)
+	}
+	// bez arhive sati kvara iz nje se ne znaju, pa evidencija ne dopunjuje
+	// ništa (nalaz ponovnog pregleda #1117)
+	if got := (&Osvjezivac{Ocitanja: db}).dnevneIzEvidencije(ctx, "vodograd", sada); got != nil {
+		t.Errorf("bez arhive: %v", got)
 	}
 }
 

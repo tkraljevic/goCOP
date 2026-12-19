@@ -145,12 +145,13 @@ func dnevneIzArhive(ctx context.Context, arhiva *sql.DB, letva string, sada time
 // zadnjih PrijenosIzEvidencijeDana dana, po satima kakve uzima satni lanac
 // (ucitajSirovo): bez lažnih skokova i bez sati kvara mjernog uređaja. Ne
 // ulaze ni sati koje arhiva drži u nizu kvarova (nalaz pregleda #1117), a
-// kad se oni ne daju pročitati, evidencija ne dopunjuje ništa. Prošli dan
+// kad se oni ne daju pročitati, ili arhive nema, evidencija ne dopunjuje
+// ništa (nalaz ponovnog pregleda #1117). Prošli dan
 // treba barem SatiProslogDana sati, a današnji dva. Kvarovi i skokovi
 // pročitani ovdje ne idu u napomene izdanja (bezBiljezenja): za danas ih
 // ondje već bilježi lanac.
 func (o *Osvjezivac) dnevneIzEvidencije(ctx context.Context, letva string, sada time.Time) map[string]float64 {
-	if o.Ocitanja == nil {
+	if o.Ocitanja == nil || o.Arhiva == nil {
 		return nil
 	}
 	od := sada.AddDate(0, 0, -PrijenosIzEvidencijeDana).UTC().Truncate(24 * time.Hour)
@@ -185,12 +186,8 @@ func srednjaciDana(zbroj map[string]float64, broj map[string]int, danas string) 
 
 // satiKvaraUArhivi su sati (puni sat od epohe, kao u satnom lancu) od od
 // nadalje u kojima arhiva drži koji vodostaj letve odvojen u niz kvarova.
-// Bez arhive ih nema.
 func satiKvaraUArhivi(ctx context.Context, arhiva *sql.DB, letva string, od time.Time) (map[int64]bool, error) {
 	out := map[int64]bool{}
-	if arhiva == nil {
-		return out, nil
-	}
 	rows, err := arhiva.QueryContext(ctx, `SELECT o.vrijeme FROM nizovi n JOIN ocitanja o ON o.niz = n.id
 		WHERE n.letva = ? AND n.izvor LIKE '%-kvar' AND n.velicina = 'vodostaj' AND o.vrijeme >= ?`, letva, od.Unix())
 	if err != nil {
