@@ -752,10 +752,12 @@ func (r *ReadingRepository) sifraPostaje(ctx context.Context, stationID string) 
 }
 
 // kandidatiKrajnosti čita do n očitanja letve u rasponu od–do poredanih po
-// vodostaju u smjeru smjer; uz jednake vrijednosti prvo ranije.
+// vodostaju u smjeru smjer; uz jednake vrijednosti prvo ranije. Ručno
+// očitanje je kandidat samo kad mu vodostaj smije u račun
+// (models.UvjetRucnogZaRacun): procjena ili voda preko letve nije krajnost.
 func (r *ReadingRepository) kandidatiKrajnosti(ctx context.Context, stationID, kind, smjer string, od, do, n int) ([]KandidatKrajnosti, error) {
 	rows, err := r.db.QueryContext(ctx, `SELECT level_cm, measured_at, origin, source = ? FROM readings
-		WHERE station_id = ? AND level_cm IS NOT NULL AND level_cm BETWEEN ? AND ?
+		WHERE station_id = ? AND level_cm IS NOT NULL AND level_cm BETWEEN ? AND ? AND `+models.UvjetRucnogZaRacun("")+`
 		ORDER BY level_cm `+smjer+`, measured_at ASC LIMIT ?`,
 		models.ReadingSourceManual, stationID, od, do, n)
 	if err != nil {

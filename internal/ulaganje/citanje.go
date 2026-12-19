@@ -16,54 +16,78 @@ import (
 
 // razvrstaj dijeli očitanja po tome smiju li i kako u arhivu. Sumnjivo se ne
 // ulaže: arhiva nema mjesto za sumnju po vrijednosti, pa bi ondje izgledalo
-// kao mjerenje. Ne ulaže se ni ručno očitanje koje svježa arhiva ne bi
-// uložila (nepouzdanoRucno).
+// kao mjerenje. Ručno čija kvaliteta nije na popisu pouzdanih ne ulaže se
+// cijelo. Ne ulaže se ni vodostaj ručnog očitanja koji ne smije u račun
+// (nepouzdanoRucno), ni bilješka uz njega. Bilješka uz vodostaj vrijedi samo
+// za vodostaj, pa izmjerena temperatura i protok istog očitanja ulaze
+// (Odluke (19. 12. 2026.)).
 func razvrstaj(o []models.Reading) (iz razvrstano, nisu nisuUlozena) {
 	for _, r := range o {
 		if nisu.preskoci(r) {
 			continue
 		}
-		rucno := r.Quality != models.QualityReconstructed && r.Source == models.ReadingSourceManual
-		if r.LevelCm != nil {
-			red := arhiva.Redak{Vrijeme: r.MeasuredAt.UTC(), Vrijednost: float64(*r.LevelCm)}
-			switch {
-			case r.Quality == models.QualityReconstructed:
-				iz.preracunato = append(iz.preracunato, red)
-			case rucno:
-				// Čovjek pred letvom nije dojava. Podrijetlo se ne smije stopiti:
-				// pri maloj vodi je ručno očitanje jedina neovisna provjera onoga
-				// što telemetrija javlja.
-				iz.rucno = append(iz.rucno, red)
-			default:
-				iz.mjereno = append(iz.mjereno, red)
-			}
+		rucno := r.Source == models.ReadingSourceManual
+		vodostaj := !nepouzdanoRucno(r)
+		if vodostaj {
+			iz.vodostaj(r, rucno)
 		}
-		// Temperatura i izmjereni protok su mjerenja, ne preračun, pa idu pod
-		// ručni ili dojavni izvor bez obzira je li vodostaj rekonstruiran.
-		if r.TempC != nil {
-			iz.dodaj("temperatura", rucno, arhiva.Redak{Vrijeme: r.MeasuredAt.UTC(), Vrijednost: *r.TempC})
-			if r.TempNote != "" {
-				iz.biljeske = append(iz.biljeske, sBiljeskom{Vrijeme: r.MeasuredAt.UTC(), Velicina: "temperatura", Tekst: r.TempNote, Tko: r.Observer})
-			}
-		}
-		if r.FlowM3s != nil {
-			iz.dodaj("protok", rucno, arhiva.Redak{Vrijeme: r.MeasuredAt.UTC(), Vrijednost: *r.FlowM3s})
-			tekst := r.FlowNote
-			if r.FlowMethod != "" {
-				tekst = strings.TrimSpace(models.FlowMethodLabel(r.FlowMethod) + "; " + tekst)
-				tekst = strings.TrimSuffix(tekst, ";")
-			}
-			if tekst != "" {
-				iz.biljeske = append(iz.biljeske, sBiljeskom{Vrijeme: r.MeasuredAt.UTC(), Velicina: "protok", Tekst: tekst, Tko: r.Observer})
-			}
-		}
-		if r.Note != "" || r.VrstaBiljeske != "" {
-			iz.biljeske = append(iz.biljeske, sBiljeskom{
-				Vrijeme: r.MeasuredAt.UTC(), Vrsta: r.VrstaBiljeske, Tekst: r.Note, Tko: r.Observer})
-		}
+		iz.temperatura(r, rucno)
+		iz.protok(r, rucno, vodostaj)
 		iz.ulozeniID = append(iz.ulozeniID, r.ID.String())
 	}
 	return iz, nisu
+}
+
+// vodostaj razvrsta vodostaj očitanja i dodaje bilješku uz njega.
+func (iz *razvrstano) vodostaj(r models.Reading, rucno bool) {
+	if r.LevelCm != nil {
+		red := arhiva.Redak{Vrijeme: r.MeasuredAt.UTC(), Vrijednost: float64(*r.LevelCm)}
+		switch {
+		case r.Quality == models.QualityReconstructed:
+			iz.preracunato = append(iz.preracunato, red)
+		case rucno:
+			// Čovjek pred letvom nije dojava. Podrijetlo se ne smije stopiti:
+			// pri maloj vodi je ručno očitanje jedina neovisna provjera onoga
+			// što telemetrija javlja.
+			iz.rucno = append(iz.rucno, red)
+		default:
+			iz.mjereno = append(iz.mjereno, red)
+		}
+	}
+	if r.Note != "" || r.VrstaBiljeske != "" {
+		iz.biljeske = append(iz.biljeske, sBiljeskom{
+			Vrijeme: r.MeasuredAt.UTC(), Vrsta: r.VrstaBiljeske, Tekst: r.Note, Tko: r.Observer})
+	}
+}
+
+// temperatura dodaje temperaturu vode i bilješku uz nju. Temperatura i
+// izmjereni protok su mjerenja, ne preračun, pa idu pod ručni ili dojavni
+// izvor bez obzira je li vodostaj rekonstruiran.
+func (iz *razvrstano) temperatura(r models.Reading, rucno bool) {
+	if r.TempC == nil {
+		return
+	}
+	iz.dodaj("temperatura", rucno, arhiva.Redak{Vrijeme: r.MeasuredAt.UTC(), Vrijednost: *r.TempC})
+	if r.TempNote != "" {
+		iz.biljeske = append(iz.biljeske, sBiljeskom{Vrijeme: r.MeasuredAt.UTC(), Velicina: "temperatura", Tekst: r.TempNote, Tko: r.Observer})
+	}
+}
+
+// protok dodaje protok i bilješku uz njega. Uz vodostaj koji ne ulazi ne
+// ulazi ni protok izračunat iz njega.
+func (iz *razvrstano) protok(r models.Reading, rucno, vodostaj bool) {
+	if r.FlowM3s == nil || !vodostaj && models.ProtokIzNaseKrivulje(r.FlowMethod, r.FlowNote) {
+		return
+	}
+	iz.dodaj("protok", rucno, arhiva.Redak{Vrijeme: r.MeasuredAt.UTC(), Vrijednost: *r.FlowM3s})
+	tekst := r.FlowNote
+	if r.FlowMethod != "" {
+		tekst = strings.TrimSpace(models.FlowMethodLabel(r.FlowMethod) + "; " + tekst)
+		tekst = strings.TrimSuffix(tekst, ";")
+	}
+	if tekst != "" {
+		iz.biljeske = append(iz.biljeske, sBiljeskom{Vrijeme: r.MeasuredAt.UTC(), Velicina: "protok", Tekst: tekst, Tko: r.Observer})
+	}
 }
 
 // nisuUlozena broji očitanja koja razvrstaj ne ulaže, po razlogu.
@@ -71,36 +95,54 @@ type nisuUlozena struct {
 	sumnjivo, nepouzdanoRucno, bezVrijednosti int
 }
 
-// preskoci javlja da se očitanje ne ulaže i izbroji ga pod razlogom.
+// preskoci javlja da se očitanje ne ulaže i izbroji ga pod razlogom. Ručno
+// s vodostajem koji ne smije u račun broji se, a preskače samo kad uz njega
+// nema mjerenja koje ulazi.
 func (n *nisuUlozena) preskoci(r models.Reading) bool {
 	switch {
 	case !r.HasLevel() && !r.HasTemp() && !r.HasFlow():
 		n.bezVrijednosti++
 	case r.Quality == models.QualityUncertain:
 		n.sumnjivo++
+	case nepouzdanaKvalitetaRucnog(r):
+		n.nepouzdanoRucno++
 	case nepouzdanoRucno(r):
 		n.nepouzdanoRucno++
+		return !mjerenjeUzVodostaj(r)
 	default:
 		return false
 	}
 	return true
 }
 
-// nepouzdanoRucno javlja da je očitanje ručno s vodostajem koji svježa
-// arhiva ne bi uložila (arhiva.UlaziURucni): procjena, nepouzdano, voda
-// izvan letve ili broj koji ne može biti vodostaj. Preračunato ručno ide u
-// niz preračuna, pa se ovdje ne broji.
-func nepouzdanoRucno(r models.Reading) bool {
-	return r.Source == models.ReadingSourceManual && r.Quality != models.QualityReconstructed && r.LevelCm != nil &&
-		!arhiva.UlaziURucni(r.Quality, r.VrstaBiljeske, float64(*r.LevelCm))
+// mjerenjeUzVodostaj javlja ima li očitanje temperaturu ili izmjereni
+// protok, koji ulaze i kad vodostaj ne smije u račun.
+func mjerenjeUzVodostaj(r models.Reading) bool {
+	return r.TempC != nil || r.FlowM3s != nil && !models.ProtokIzNaseKrivulje(r.FlowMethod, r.FlowNote)
 }
 
-// izvanArhive javlja da očitanje ima vrijednost, a ne ide u arhivu
-// (sumnjivo ili nepouzdanoRucno): pospremanje ga ne traži u arhivi i ne
-// briše ga iz baze.
+// nepouzdanaKvalitetaRucnog javlja da je očitanje ručno s kvalitetom koja
+// nije na popisu pouzdanih (models.KvalitetaRucnogPouzdana): preračunato ili
+// kvaliteta iz novijeg programa. Takvo ne ulazi cijelo.
+func nepouzdanaKvalitetaRucnog(r models.Reading) bool {
+	return r.Source == models.ReadingSourceManual && !models.KvalitetaRucnogPouzdana(r.Quality)
+}
+
+// nepouzdanoRucno javlja da je očitanje ručno s vodostajem koji ne smije u
+// račun (models.RucnoZaRacun): procjena, nepouzdano, voda izvan letve ili
+// broj koji ne može biti vodostaj.
+func nepouzdanoRucno(r models.Reading) bool {
+	return r.Source == models.ReadingSourceManual && r.LevelCm != nil &&
+		!models.RucnoZaRacun(r.Quality, r.VrstaBiljeske, float64(*r.LevelCm))
+}
+
+// izvanArhive javlja da očitanje ima vrijednost, a ne ide cijelo u arhivu
+// (sumnjivo, nepouzdanaKvalitetaRucnog ili nepouzdanoRucno): pospremanje ga
+// ne traži u arhivi i ne briše ga iz baze, pa ono što nije uloženo ostaje u
+// programu.
 func izvanArhive(r models.Reading) bool {
 	ima := r.HasLevel() || r.HasTemp() || r.HasFlow()
-	return ima && (r.Quality == models.QualityUncertain || nepouzdanoRucno(r))
+	return ima && (r.Quality == models.QualityUncertain || nepouzdanaKvalitetaRucnog(r) || nepouzdanoRucno(r))
 }
 
 // zatecenaVrsta javlja pod kojom vrstom taj izvor već stoji u arhivi. Prazno

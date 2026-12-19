@@ -90,15 +90,11 @@ func (b ArhivaBiljeska) JeDno() bool { return b.Vrsta == BiljeskaDno }
 // JeKrajnost javlja tvrdi li bilješka bilo koju krajnost.
 func (b ArhivaBiljeska) JeKrajnost() bool { return b.JeVrh() || b.JeDno() }
 
-// Pouzdana javlja smije li vrijednost odlučivati o ekstremu i o fazi obrane.
-// Procjena, granica i nepouzdano očitanje ne smiju — svako iz svog razloga.
-func (b ArhivaBiljeska) Pouzdana() bool {
-	return !slices.Contains(NepouzdaneVrsteBiljeske, b.Vrsta)
-}
-
-// NepouzdaneVrsteBiljeske su vrste uz koje vrijednost nije mjerenje:
-// procjena, granica i nepouzdano očitanje
-var NepouzdaneVrsteBiljeske = []string{BiljeskaIznad, BiljeskaIspod, BiljeskaProcjena, BiljeskaNepouzdano}
+// Pouzdana javlja smije li vrijednost odlučivati o ekstremu i o fazi obrane:
+// vrsta joj je na popisu pouzdanih (PouzdaneVrsteRucnog). Procjena, granica i
+// nepouzdano očitanje ne smiju, svako iz svog razloga, a ni vrsta koju zna
+// tek noviji program.
+func (b ArhivaBiljeska) Pouzdana() bool { return slices.Contains(PouzdaneVrsteRucnog, b.Vrsta) }
 
 // PouzdaneVrsteRucnog su vrste bilješke uz koje je ručno očitanje mjerenje
 // s letve: obična napomena, očitan vrh ili dno i događaj. Vrsta koje nema na
@@ -120,14 +116,6 @@ func VrstaZaLetveObjekta(vrsta string) string {
 		return ""
 	}
 	return vrsta
-}
-
-// RucnoPouzdano javlja smije li ručno očitanje postaviti ispravak mjernom
-// uređaju i stajati uz njega kao usporedba: vrsta bilješke i kvaliteta su mu
-// na popisu pouzdanih. Isto pravilo u upitima računa repository
-// (rucnoPouzdano).
-func (r Reading) RucnoPouzdano() bool {
-	return slices.Contains(PouzdaneVrsteRucnog, r.VrstaBiljeske) && slices.Contains(PouzdaneKvalitete, r.Quality)
 }
 
 // oznakeVrha i oznakeDna služe SAMO da se pri upisu predloži vrsta. Odluka je
