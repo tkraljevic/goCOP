@@ -186,6 +186,7 @@ var fixups = []fixup{
 		name: "letve-akumulacija-kota",
 		run:  oznaciLetveAkumulacija,
 	},
+	prijepisLetavaObjekta,
 }
 
 // oznaciLetveAkumulacija upisuje oznaku kote letvama akumulacija koje čvor
