@@ -3,6 +3,7 @@ package plato
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"fmt"
 	"log"
@@ -61,12 +62,22 @@ type Procjenitelj struct {
 	citano   time.Time
 	stanja   map[string]zapamceno
 	uci      map[string]bool // letve čija se svojstva uče u pozadini
-	// otisak je otisak arhive iz koje je naučeno (otisakArhive), a
-	// provjereno sat (od epohe) kad je zadnji put gledan.
+	// otisak je otisak arhive i oznaka iz kojih je naučeno (otisakUcenja),
+	// novi otisak koji se uči iznova, a provjereno sat (od epohe) kad je
+	// otisak zadnji put gledan.
 	otisak     string
+	novi       string
 	provjereno int64
 	iznova     bool // svojstva se uče iznova u pozadini (uciIznova)
+	// ponovi su letve kojima učenje iznova nije uspjelo; uče se opet idući
+	// sat, same, a dotad vrijede njihova stara svojstva.
+	ponovi zaPonoviti
 }
+
+// zaPonoviti su letve kojima se svojstva i vlastita svojstva uče iznova.
+type zaPonoviti struct{ svojstva, vlastita []string }
+
+func (z zaPonoviti) prazno() bool { return len(z.svojstva)+len(z.vlastita) == 0 }
 
 type zapamceno struct {
 	kvar *Kvar
@@ -180,21 +191,24 @@ func (p *Procjenitelj) Svojstva(ctx context.Context, sifra string) (Svojstva, er
 	if s, ima := p.zapamcena(p.svojstva, sifra); ima {
 		return s, nil
 	}
-	return p.uciSvojstva(ctx, sifra)
+	s, _, err := p.uciSvojstva(ctx, sifra) // bez arhive vrijede zadana svojstva, a pokuša se opet
+	return s, err
 }
 
-// uciSvojstva uči svojstva letve iz arhive i pamti ih kad se arhiva dala
-// pročitati. Zove se pod uciMu.
-func (p *Procjenitelj) uciSvojstva(ctx context.Context, sifra string) (Svojstva, error) {
+// uciSvojstva uči svojstva letve iz arhive i pamti ih kad se arhiva i
+// oznake daju pročitati. err je greška registra, a ucenje greška arhive ili
+// oznaka, uz koju vrijede zadana svojstva koja se ne pamte. Zove se pod
+// uciMu.
+func (p *Procjenitelj) uciSvojstva(ctx context.Context, sifra string) (s Svojstva, ucenje, err error) {
 	stanice, err := p.registar(ctx)
 	if err != nil {
-		return Svojstva{}, err
+		return Svojstva{}, nil, err
 	}
-	s, pamti := p.nauci(ctx, sifra, p.susjediLetve(sifra, stanice))
-	if pamti {
+	s, ucenje = p.nauci(ctx, sifra, p.susjediLetve(sifra, stanice))
+	if ucenje == nil {
 		p.zapamti(p.svojstva, sifra, s)
 	}
-	return s, nil
+	return s, ucenje, nil
 }
 
 // Vlastita su svojstva letve bez susjeda: trajanje, raspon i prag skoka.
@@ -210,12 +224,19 @@ func (p *Procjenitelj) Vlastita(ctx context.Context, sifra string) Svojstva {
 	if s, ima := p.zapamcena(p.vlastita, sifra); ima {
 		return s
 	}
+	s, _ := p.uciVlastita(ctx, sifra) // bez arhive vrijede zadana svojstva, a pokuša se opet
+	return s
+}
+
+// uciVlastita uči vlastita svojstva letve iz arhive i pamti ih kad se
+// arhiva dala pročitati. Zove se pod uciMu.
+func (p *Procjenitelj) uciVlastita(ctx context.Context, sifra string) (Svojstva, error) {
 	niz, err := p.izArhiveBezOznaka(ctx, sifra)
 	s := vlastitaIzNiza(niz, p.pragovi.Za(sifra))
 	if err == nil {
 		p.zapamti(p.vlastita, sifra, s)
 	}
-	return s
+	return s, err
 }
 
 // vlastitaIzNiza su svojstva letve bez susjeda iz njezina niza u arhivi.
@@ -231,33 +252,46 @@ func (p *Procjenitelj) zapamcena(m map[string]Svojstva, sifra string) (Svojstva,
 	return s, ima
 }
 
-// provjeriArhivu uči naučeno iznova kad se arhiva promijenila (Odluke
-// (19. 12. 2026.)): gradnja je iz nje mogla izdvojiti sate kvara, a paket
-// donijeti nove godine. Arhiva se gleda najviše jednom na sat. Dok se
-// svojstva letvi uče iznova u pozadini, vrijede stara, pa ni stranica ni
-// prognoza ne čekaju. Vlastita svojstva susjeda se zaborave i nauče kad
-// zatrebaju.
+// provjeriArhivu uči naučeno iznova kad se promijenila arhiva ili ručne
+// oznake kvara (Odluke (19. 12. 2026.)): gradnja je iz arhive mogla
+// izdvojiti sate kvara, paket donijeti nove godine, a nova, zatvorena,
+// obrisana ili razmjenom stigla oznaka mijenja sate koji ne uče. Otisak se
+// gleda najviše jednom na sat. Dok se svojstva uče iznova u pozadini,
+// vrijede stara, i vlastita svojstva susjeda, pa ni stranica ni prognoza
+// ne čekaju.
 func (p *Procjenitelj) provjeriArhivu() {
 	if p.arhiva == nil || !p.naRedu() {
 		return
 	}
-	otisak := otisakArhive(p.arhiva)
+	otisak := p.otisakUcenja()
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if otisak == "" || otisak == p.otisak {
+	if !p.zaUcenjeIznova(otisak) {
 		return
 	}
-	promijenjena := p.otisak != ""
-	p.otisak = otisak
-	if !promijenjena || p.iznova {
-		return
+	p.novi = otisak
+	if p.iznova {
+		return // uciIznova vidi novi otisak kad završi
 	}
-	clear(p.vlastita)
 	p.iznova = true
-	go p.uciIznova(slices.Sorted(maps.Keys(p.svojstva)))
+	go p.uciIznova()
 }
 
-// naRedu javlja je li arhivu vrijeme ponovno pogledati: prvi put u satu.
+// zaUcenjeIznova javlja treba li učiti iznova uz otisak: kad se otisak
+// promijenio ili kad koja letva čeka ponovni pokušaj. Prvi pogled samo
+// zapamti otisak. Zove se pod p.mu.
+func (p *Procjenitelj) zaUcenjeIznova(otisak string) bool {
+	switch {
+	case otisak == "":
+		return false
+	case p.otisak == "": // prvi pogled: uči se iz onoga što jest
+		p.otisak = otisak
+		return false
+	}
+	return otisak != p.otisak || !p.ponovi.prazno()
+}
+
+// naRedu javlja je li otisak vrijeme ponovno pogledati: prvi put u satu.
 func (p *Procjenitelj) naRedu() bool {
 	sat := p.sada().Unix() / 3600
 	p.mu.Lock()
@@ -269,22 +303,71 @@ func (p *Procjenitelj) naRedu() bool {
 	return true
 }
 
-// uciIznova uči iznova svojstva letvi iz promijenjene arhive, jednu po
-// jednu, da letva koja svojstva još nema ne čeka sve ostale.
-func (p *Procjenitelj) uciIznova(sifre []string) {
-	defer func() {
+// uciIznova uči iznova za otisak p.novi: sve naučeno kad se otisak
+// promijenio, a inače samo letve kojima učenje zadnji put nije uspjelo.
+// Otisak se zapamti nakon učenja, pa letve koje su uspjele ne uče se
+// iznova svaki sat. One koje nisu uspjele uče se opet idući sat, same, a
+// dotad vrijede njihova stara svojstva (nalaz pregleda #1117). Ako se
+// otisak dok se uči promijenio, uči se opet.
+func (p *Procjenitelj) uciIznova() {
+	for {
 		p.mu.Lock()
-		p.iznova = false
+		otisak, letve := p.novi, p.ponovi
+		if otisak != p.otisak {
+			letve = p.svaNaucena()
+		}
 		p.mu.Unlock()
-	}()
-	for _, sifra := range sifre {
+		neuspjele := p.nauciIznova(letve)
+		p.mu.Lock()
+		p.otisak, p.ponovi = otisak, neuspjele
+		if p.novi == otisak {
+			p.iznova = false
+			p.mu.Unlock()
+			return
+		}
+		p.mu.Unlock()
+	}
+}
+
+// svaNaucena su sve letve s naučenim svojstvima i vlastitim svojstvima.
+// Zove se pod p.mu.
+func (p *Procjenitelj) svaNaucena() zaPonoviti {
+	return zaPonoviti{svojstva: slices.Sorted(maps.Keys(p.svojstva)), vlastita: slices.Sorted(maps.Keys(p.vlastita))}
+}
+
+// nauciIznova uči iznova svojstva zadanih letvi, jednu po jednu, da letva
+// koja svojstva još nema ne čeka sve ostale, pa zadana vlastita svojstva
+// letvi koje nisu naučene uz njih. Vraća letve kojima učenje nije uspjelo.
+func (p *Procjenitelj) nauciIznova(letve zaPonoviti) zaPonoviti {
+	var neuspjele zaPonoviti
+	ostale := map[string]bool{}
+	for _, sifra := range letve.vlastita {
+		ostale[sifra] = true
+	}
+	for _, sifra := range letve.svojstva {
 		p.uciMu.Lock()
-		_, err := p.uciSvojstva(context.Background(), sifra)
+		s, ucenje, err := p.uciSvojstva(context.Background(), sifra)
 		p.uciMu.Unlock()
-		if err != nil {
+		if err = cmp.Or(err, ucenje); err != nil {
 			log.Printf("kvar mjerila %s: svojstva se ne daju naučiti iznova: %v", sifra, err)
+			neuspjele.svojstva = append(neuspjele.svojstva, sifra)
+			continue
+		}
+		delete(ostale, sifra)
+		for _, n := range s.Susjedi {
+			delete(ostale, n.Letva)
 		}
 	}
+	for _, sifra := range slices.Sorted(maps.Keys(ostale)) {
+		p.uciMu.Lock()
+		_, err := p.uciVlastita(context.Background(), sifra)
+		p.uciMu.Unlock()
+		if err != nil {
+			log.Printf("kvar mjerila %s: vlastita svojstva se ne daju naučiti iznova: %v", sifra, err)
+			neuspjele.vlastita = append(neuspjele.vlastita, sifra)
+		}
+	}
+	return neuspjele
 }
 
 func (p *Procjenitelj) zapamti(m map[string]Svojstva, sifra string, s Svojstva) {
@@ -293,26 +376,27 @@ func (p *Procjenitelj) zapamti(m map[string]Svojstva, sifra string, s Svojstva) 
 	m[sifra] = s
 }
 
-// nauci računa svojstva iz arhive; pamti je false kad se arhiva nije dala
-// pročitati.
-func (p *Procjenitelj) nauci(ctx context.Context, sifra string, susjedi []string) (Svojstva, bool) {
+// nauci računa svojstva iz arhive. Greška znači da se arhiva ili oznake
+// letve ili kojeg susjeda nisu dale pročitati; tada su susjedi zadani.
+func (p *Procjenitelj) nauci(ctx context.Context, sifra string, susjedi []string) (Svojstva, error) {
 	niz, err := p.izArhiveBezOznaka(ctx, sifra)
 	s := vlastitaIzNiza(niz, p.pragovi.Za(sifra))
 	if err != nil {
 		s.Susjedi = zadaniSusjedi(susjedi)
-		return s, false
+		return s, err
 	}
+	p.zapamti(p.vlastita, sifra, s)
 	for _, n := range susjedi {
 		nn, err := p.izArhiveBezOznaka(ctx, n)
 		if err != nil {
 			s.Susjedi = zadaniSusjedi(susjedi)
-			return s, false
+			return s, err
 		}
 		vn := vlastitaIzNiza(nn, p.pragovi.Za(n))
 		p.zapamti(p.vlastita, n, vn)
 		s.Susjedi = append(s.Susjedi, Susjed{Letva: n, Prag: PragSusjeda(niz, nn, s.Trajanje), Raspon: vn.Raspon})
 	}
-	return s, true
+	return s, nil
 }
 
 // izArhive je satni niz letve iz arhive; bez arhive prazan.
@@ -347,6 +431,30 @@ func bezOznaka(niz []Tocka, oznake []Oznaka) []Tocka {
 	return slices.DeleteFunc(slices.Clone(niz), func(t Tocka) bool {
 		return slices.ContainsFunc(oznake, func(o Oznaka) bool { return o.pokriva(t.Kad) })
 	})
+}
+
+// otisakUcenja je otisak arhive i ručnih oznaka kvara; prazan kad se jedan
+// od njih ne zna.
+func (p *Procjenitelj) otisakUcenja() string {
+	a, o := otisakArhive(p.arhiva), otisakOznaka(p.ocitanja)
+	if a == "" || o == "" {
+		return ""
+	}
+	return a + "|" + o
+}
+
+// otisakOznaka je sažetak svih ručnih oznaka kvara: mijenja se s novom,
+// zatvorenom, obrisanom ili izmijenjenom oznakom, i onom koja je razmjenom
+// stigla sa starijim vremenom izmjene. Prazan je kad se oznake ne daju
+// pročitati.
+func otisakOznaka(baza *sql.DB) string {
+	var n int
+	var sve string
+	if err := baza.QueryRow(`SELECT count(*), coalesce(group_concat(id || ';' || od || ';' || coalesce(do_, '') || ';' || updated_at, '|'), '')
+		FROM (SELECT id, od, do_, updated_at FROM kvarovi_uredjaja ORDER BY id)`).Scan(&n, &sve); err != nil {
+		return ""
+	}
+	return fmt.Sprintf("%d/%x", n, sha256.Sum256([]byte(sve)))
 }
 
 // otisakArhive je veličina i vrijeme izmjene datoteke arhive i njezina

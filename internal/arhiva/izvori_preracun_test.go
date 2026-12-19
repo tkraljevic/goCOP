@@ -37,7 +37,7 @@ func TestUkljucenostPreracunaNistaNeMijenja(t *testing.T) {
 	if err != nil || len(r) != 0 {
 		t.Errorf("razlika u kvačici preračuna javljena kao važna: %+v, %v", r, err)
 	}
-	if !JePreracun("preracun-mohacs") || JePreracun("his2000") || ZadanaTocnost("preracun-mohacs") != 14 {
+	if !JePreracun("preracun-mohacs") || JePreracun("his2000") || JePreracun(Kvarni("preracun-mohacs")) || ZadanaTocnost("preracun-mohacs") != 14 {
 		t.Error("prepoznavanje preračuna ili zadana točnost")
 	}
 }
