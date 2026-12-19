@@ -120,11 +120,20 @@ func (u *Ulagac) preneseni(zivi, stari []arhiva.KvarPrograma) ([]arhiva.KvarProg
 		retci, err := u.preneseniLetve(letva, poLetvi[letva], stari)
 		if err != nil {
 			greske = errors.Join(greske, fmt.Errorf("preneseni kvar letve %s: %w", letva, err))
-			retci = slices.DeleteFunc(slices.Clone(stari), func(k arhiva.KvarPrograma) bool { return k.Letva != letva || ziv(k.Izvor) })
+			retci = stariPreneseni(stari, letva)
 		}
 		out = append(out, retci...)
 	}
 	return out, greske
+}
+
+// stariPreneseni su upisani preneseni retci letve: retci oznake i susjeda
+// pod izvorom koji nije živ. Ostale stare retke čuva retciBezRazloga, pa ne
+// smiju ući dvaput.
+func stariPreneseni(stari []arhiva.KvarPrograma, letva string) []arhiva.KvarPrograma {
+	return slices.DeleteFunc(slices.Clone(stari), func(k arhiva.KvarPrograma) bool {
+		return k.Letva != letva || ziv(k.Izvor) || (k.Razlog != arhiva.RazlogOznaka && k.Razlog != arhiva.RazlogSusjed)
+	})
 }
 
 // preneseniLetve su preneseni retci jedne letve: novi izračun i stari

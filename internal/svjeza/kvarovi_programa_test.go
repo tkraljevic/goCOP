@@ -288,6 +288,25 @@ func TestRedakBezRazlogaOstaje(t *testing.T) {
 	}
 }
 
+// Kad se preneseni retci letve ne daju izračunati, ostaju stari preneseni
+// retci te letve, a redak bez razloga koji program zna ne ulazi dvaput:
+// njega čuva retciBezRazloga, pa bi se inače udvostručio svake noći.
+func TestPreneseniKadSeNeDajuIzracunatiBezDvostrukih(t *testing.T) {
+	od := zg(2026, 11, 20, 9)
+	zivi := []arhiva.KvarPrograma{{Letva: "proba", Izvor: "hv-uzivo", Velicina: "vodostaj", Od: od, Razlog: arhiva.RazlogOznaka}}
+	stari := []arhiva.KvarPrograma{
+		{Letva: "proba", Izvor: "cop", Velicina: "vodostaj", Od: od, Razlog: arhiva.RazlogSusjed},
+		{Letva: "proba", Izvor: "cop", Velicina: "vodostaj", Od: od, Razlog: "buduci"},
+		{Letva: "proba", Izvor: "cop", Velicina: "vodostaj", Od: od},
+		{Letva: "proba", Izvor: "hv-uzivo", Velicina: "vodostaj", Od: od, Razlog: arhiva.RazlogOznaka},
+		{Letva: "druga", Izvor: "cop", Velicina: "vodostaj", Od: od, Razlog: arhiva.RazlogOznaka},
+	}
+	retci, err := (&Ulagac{Baza: praznaBaza(t)}).preneseni(zivi, stari)
+	if err == nil || len(retci) != 1 || retci[0].Letva != "proba" || retci[0].Izvor != "cop" || retci[0].Razlog != arhiva.RazlogSusjed {
+		t.Errorf("retci %+v, greška %v; želim samo stari preneseni redak letve", retci, err)
+	}
+}
+
 // Upisani kvar bez kraja (dopisan rukom) ne produljuje se, nego novi kvar
 // dobije svoj redak.
 func TestProduljiBezKraja(t *testing.T) {
@@ -421,10 +440,10 @@ func TestPopisKvarovaPreneseni(t *testing.T) {
 func TestPreneseniKadStabloNijeCitljivo(t *testing.T) {
 	do := zg(2026, 11, 20, 13)
 	dolje, gore := 311.0, 314.0
-	zivi := []arhiva.KvarPrograma{{Letva: "proba", Izvor: "hv-uzivo", Velicina: "vodostaj", Od: zg(2026, 11, 20, 12), Do: &do}}
+	zivi := []arhiva.KvarPrograma{{Letva: "proba", Izvor: "hv-uzivo", Velicina: "vodostaj", Od: zg(2026, 11, 20, 12), Do: &do, Razlog: arhiva.RazlogOznaka}}
 	stari := append(slices.Clone(zivi),
-		arhiva.KvarPrograma{Letva: "proba", Izvor: "letva-hv", Velicina: "vodostaj", Od: zg(2026, 11, 20, 12), Do: &do, Najmanje: &dolje, Najvise: &gore},
-		arhiva.KvarPrograma{Letva: "druga", Izvor: "letva-hv", Velicina: "vodostaj", Od: zg(2026, 11, 20, 12), Do: &do, Najmanje: &dolje, Najvise: &gore})
+		arhiva.KvarPrograma{Letva: "proba", Izvor: "letva-hv", Velicina: "vodostaj", Od: zg(2026, 11, 20, 12), Do: &do, Najmanje: &dolje, Najvise: &gore, Razlog: arhiva.RazlogOznaka},
+		arhiva.KvarPrograma{Letva: "druga", Izvor: "letva-hv", Velicina: "vodostaj", Od: zg(2026, 11, 20, 12), Do: &do, Najmanje: &dolje, Najvise: &gore, Razlog: arhiva.RazlogOznaka})
 	for ime, baza := range map[string]*sql.DB{
 		"nečitljivo stablo":    praznaBaza(t, `CREATE TABLE stations (code TEXT, umjerenje_odsjecak REAL, umjerenje_nagib REAL)`),
 		"nečitljivo umjerenje": praznaBaza(t),
