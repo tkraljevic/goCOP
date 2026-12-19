@@ -1929,10 +1929,10 @@
       vodostaj ispravljen po ručnom očitanju. Ručno
       očitanje može promijeniti ispravak do deset dana unatrag, pa računalo pri svakom ulaganju
       letve iznova upiše ispravljene vodostaje za barem zadnjih 11 dana.</p>
-    <p>Na isti način ulaže i ručna očitanja s letve, kao zaseban izvor, onakva kakva su očitana. Ne
-      ulazi očitanje uz koje je bilješka „procjena, nije očitano”, „nepouzdano očitanje”, „voda
-      preko letve” ili „letva na suhom”. To radi i za letvu koja ima samo ručna očitanja, ako je ta
-      letva već u arhivi. Ako ručno očitanje ispraviš, ispravak stigne i u arhivu dok je očitanje
+    <p>Na isti način ulaže i ručna očitanja s letve, kao zaseban izvor, onakva kakva su očitana. To
+      radi i za letvu koja ima samo ručna očitanja, ako ovo računalo drži izvorne datoteke arhive te
+      letve. Ne ulazi očitanje uz koje je bilješka „procjena, nije očitano”, „nepouzdano očitanje”,
+      „voda preko letve” ili „letva na suhom”. Ako ručno očitanje ispraviš, ispravak stigne i u arhivu dok je očitanje
       još u programu. Ako ga obrišeš ili mu promijeniš vrijeme, arhiva to dobije samo za očitanja
       mlađa od 12 dana.</p>
     <p>Računalo s ulogom <em>Izdaje prognozu</em> isto radi s kišom, snijegom i temperaturom zraka
@@ -1975,15 +1975,18 @@
       <li>ručno očitano na letvi ide u <code>cop-rucno</code>, jer je čovjek pred letvom neovisna
         kontrola telemetrije i ne stapa se s njom,</li>
       <li>rekonstruirano ide u <code>preracun-cop</code>,</li>
-      <li>sumnjiva očitanja se ne ulažu.</li>
+      <li>sumnjiva očitanja se ne ulažu,</li>
+      <li>ne ulaže se ni ručno očitanje uz bilješku „procjena, nije očitano”, „nepouzdano
+        očitanje”, „voda preko letve” ili „letva na suhom”, kao ni pri noćnom ulaganju.</li>
     </ul>
     <p>Uložena očitanja i dalje stoje u operativnoj bazi i knjizi verzija. Opterećivati ih prestaju
       tek nakon pospremanja, koje briše očitanja i njihove verzije.</p>
     <p><strong>Pospremanje uloženog</strong> je brisanje očitanja iz operativne baze nakon ulaganja
       u arhivu. Izvodi se kao zaseban korak, uz izričitu potvrdu. Program neposredno prije brisanja
       još jednom provjeri nalazi li se svaka pojedina vrijednost u arhivi. Ako ijedna nedostaje, ne
-      briše se ništa. Ručno očitanje mlađe od 13 dana ostaje u bazi dok ne navrši 13 dana, jer po
-      bazi svježa arhiva prepoznaje ručno očitanje obrisano u programu.</p>
+      briše se ništa. Ručno očitanje pospremanje preskače prvih 13 dana, i kad je uloženo. Po njemu
+      svježa arhiva zna koje je ručno očitanje obrisano u programu, pa ga makne i iz arhive.
+      Sumnjivo očitanje i ručno koje se ne ulaže pospremanje ne briše.</p>
 
     <h4 id="arhiva-izdanja">Izdanja i izvori arhive</h4>
     <p>Izdanja arhive i izvore arhive vodi globalni administrator. <strong>Izdanja arhive</strong>
