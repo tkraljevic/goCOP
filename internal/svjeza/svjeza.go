@@ -160,7 +160,8 @@ type Ishod struct {
 	// razlogom. Uloži ih iduće ulaganje, od zadnjeg dana koji im je uložen.
 	Preskocene []Preskok
 	// Kvarovi su letve kojima se promijenio popis kvarova programa: grade
-	// se i dobiju veliku promjenu, i kad im ništa nije uloženo.
+	// se iste noći i kad im ništa nije uloženo, a veliku promjenu dobiju
+	// samo kad se promijene već izdani sati.
 	Kvarovi []string
 	// RucneBezMape su letve koje imaju samo ručna očitanja, a u stablu
 	// nemaju mapu. Svježa im mapu ne pravi, pa se ne ulažu.
