@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"gocop/internal/db"
+	"gocop/internal/models"
 )
 
 // registarSKisomjerom je gocop.db s letvom „lipa” i kišomjerom k-lipa uz nju
@@ -115,6 +116,28 @@ func TestKisaSOcitanjaNaKisomjeru(t *testing.T) {
 		t.Fatal(err)
 	}
 	provjeri("brisanje", map[string]float64{"16. 11. hv": 3})
+}
+
+// Kiša sumnjivog i preračunatog ručnog očitanja ne ide na kišomjer, a kiša
+// uz ručno izmjereno ide. Brojevi su izmišljeni.
+func TestKisaSOcitanjaBezSumnjivogIPreracunatog(t *testing.T) {
+	registar := registarSKisomjerom(t)
+	jutro := time.Date(2026, 11, 22, 7, 0, 0, 0, Zagreb)
+	ocitanjeSKisom(t, registar, "o1", "lipa-id", jutro, 12.4)
+	ocitanjeSKisom(t, registar, "o2", "lipa-id", jutro.AddDate(0, 0, -1), 5.0)
+	ocitanjeSKisom(t, registar, "o3", "lipa-id", jutro.AddDate(0, 0, -2), 6.0)
+	for id, kvaliteta := range map[string]string{"o1": models.QualityMeasured, "o2": models.QualityReconstructed, "o3": models.QualityUncertain} {
+		if _, err := registar.Exec(`UPDATE readings SET quality = ? WHERE id = ?`, kvaliteta, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m, err := KisaSOcitanja(context.Background(), registar)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(m) != 1 || m[0].Oborina != 12.4 {
+		t.Errorf("kiša s očitanja %+v; želim samo izmjereno", m)
+	}
 }
 
 // Bez registra kiša s očitanja se ne prenosi; registar koji ne odgovara
