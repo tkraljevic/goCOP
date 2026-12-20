@@ -423,3 +423,15 @@ func TestNoviCitac(t *testing.T) {
 		t.Errorf("uz redak bez kraja razdoblje %v–%v", c.od, c.do)
 	}
 }
+
+// Ručni izvori su očitanja s letve upisana u programu i njihov preračun;
+// ostali preračuni i dojave nisu.
+func TestRucniIzvor(t *testing.T) {
+	for izvor, want := range map[string]bool{
+		"cop-rucno": true, IzvorPreracunaRucnog: true, "preracun-bezdan": false, "hv-uzivo": false, "cop-rucno-kvar": false,
+	} {
+		if g := RucniIzvor(izvor); g != want {
+			t.Errorf("RucniIzvor(%q) = %v, želim %v", izvor, g, want)
+		}
+	}
+}

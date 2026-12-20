@@ -138,21 +138,31 @@ func (r *ArhivaRepository) IzdvojenaOcitanja(ctx context.Context, letva string, 
 	return out, nil
 }
 
+// IzdvojenSat je puni sat u kojem je satni niz izvora odvojen u niz
+// kvarova (arhiva.Kvarni); izvor je bez nastavka kvara.
+type IzdvojenSat struct {
+	Sat   time.Time
+	Izvor string
+}
+
 // SatiIzdvojeniVelicine su puni sati u kojima je bar jedan satni niz zadane
 // veličine (vodostaj, protok) letve iz [od, do) odvojen u niz kvarova
-// (arhiva.Kvarni), od najstarijeg. Očitanje se zaokruži na najbliži puni
-// sat. Po njima izvoz za R izostavlja izdvojene sate.
-func (r *ArhivaRepository) SatiIzdvojeniVelicine(ctx context.Context, letva, velicina string, od, do time.Time) ([]time.Time, error) {
-	rows, err := r.db.QueryContext(ctx, `SELECT DISTINCT (o.vrijeme + 1800) - (o.vrijeme + 1800) % 3600 AS sat
+// (arhiva.Kvarni), s izvorom, od najstarijeg; sat i izvor svaki jednom.
+// Očitanje se zaokruži na najbliži puni sat. Po njima izvoz za R izostavlja
+// izdvojene sate, a kad je izdvojeno samo ručno očitanje, samo njega.
+func (r *ArhivaRepository) SatiIzdvojeniVelicine(ctx context.Context, letva, velicina string, od, do time.Time) ([]IzdvojenSat, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT DISTINCT (o.vrijeme + 1800) - (o.vrijeme + 1800) % 3600 AS sat, n.izvor
 		FROM nizovi n JOIN ocitanja o ON o.niz = n.id
 		WHERE n.letva = ? AND n.izvor LIKE ? AND n.velicina = ? AND n.vrsta = 'satni'
-			AND o.vrijeme >= ? AND o.vrijeme < ? ORDER BY sat`,
+			AND o.vrijeme >= ? AND o.vrijeme < ? ORDER BY sat, n.izvor`,
 		letva, "%"+arhiva.Kvarni(""), velicina, od.Unix(), do.Unix())
-	var out []time.Time
+	var out []IzdvojenSat
 	err = zaRedove(rows, err, func() error {
+		var s IzdvojenSat
 		var sat int64
-		err := rows.Scan(&sat)
-		out = append(out, time.Unix(sat, 0).UTC())
+		err := rows.Scan(&sat, &s.Izvor)
+		s.Sat, s.Izvor = time.Unix(sat, 0).UTC(), strings.TrimSuffix(s.Izvor, arhiva.Kvarni(""))
+		out = append(out, s)
 		return err
 	})
 	if err != nil {

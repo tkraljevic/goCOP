@@ -20,7 +20,9 @@ import (
 // očitanje). Računalo koje razlog ne zna, npr. ono koje arhivu samo prima,
 // piše da je uređaj bio u kvaru. Razlog se gleda po stvarnom vremenu
 // očitanja, a sat je očitanje zaokruženo na najbliži puni sat, tek za
-// prikaz.
+// prikaz. Izdvojeno ručno očitanje (procjena, voda preko letve, nepouzdano,
+// preračunato) ne govori o mjernom uređaju, pa ima svoj razlog i na
+// računalu koje popis ne zna (nalaz pregleda #1123).
 
 const (
 	danaIzdvojenih    = 30
@@ -29,6 +31,9 @@ const (
 
 // razlogUredjaja piše računalo koje ne zna zašto je sat izdvojen.
 const razlogUredjaja = "mjerni uređaj je bio u kvaru"
+
+// razlogRucnog piše se za izdvojeno ručno očitanje (arhiva.RucniIzvor).
+const razlogRucnog = "ručno očitanje nije izmjereno ili nije pouzdano"
 
 // SetStabloArhive daje rukovatelju stablo s izvornim datotekama arhive, u
 // kojem stoji popis kvarova programa; prazno na računalu koje samo prima
@@ -269,7 +274,7 @@ func (h *ReadingsHandler) imeLetve(ctx context.Context, sifra string) string {
 func razdoblja(ocitanja []repository.IzdvojenoOcitanje, razlozi []razlogKvara, s skrivanje) []razdobljeKvara {
 	var out []razdobljeKvara
 	for _, o := range ocitanja {
-		r, ima := razlogSata(o.Vrijeme, razlozi)
+		r, ima := razlogOcitanja(o, razlozi)
 		if !ima && s.skriva(o) {
 			continue
 		}
@@ -294,6 +299,16 @@ func dodajSat(out []razdobljeKvara, sat time.Time, tekst string) []razdobljeKvar
 // punSat je vrijeme zaokruženo na najbliži puni sat.
 func punSat(t time.Time) time.Time {
 	return time.Unix((t.Unix()+1800)/3600*3600, 0).UTC()
+}
+
+// razlogOcitanja je razlog izdvojenog očitanja. Ručno očitanje ima svoj
+// razlog, jer ga ne odvaja kvar uređaja nego bilješka ili kvaliteta;
+// ostala očitanja razlog traže po vremenu (razlogSata).
+func razlogOcitanja(o repository.IzdvojenoOcitanje, razlozi []razlogKvara) (razlogKvara, bool) {
+	if arhiva.RucniIzvor(o.Izvor) {
+		return razlogKvara{tekst: razlogRucnog}, true
+	}
+	return razlogSata(o.Vrijeme, razlozi)
 }
 
 // razlogSata je prvi razlog čije razdoblje drži vrijeme očitanja, kao u

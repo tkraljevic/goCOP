@@ -2,9 +2,11 @@ package repository
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
+	"gocop/internal/ledger"
 	"gocop/internal/models"
 
 	"github.com/google/uuid"
@@ -178,8 +180,11 @@ func TestPrijepisBriseOznakuIzdanjaNaObaRacunala(t *testing.T) {
 }
 
 // Očitanje objekta s vodostajem samo za jednu stranu prepisuje samo tu
-// letvu, a očitanje koje je upisao novi program ne mijenja. Greška baze
-// vraća se.
+// letvu, a očitanje koje je upisao novi program ne mijenja. Očitanje
+// objekta čija se letva ili ono samo ne da pročitati ili upisati preskoči
+// se, a ostala se prepišu: pokretanje ne smije pasti zbog jednog retka
+// (nalaz pregleda #1123). Letva bez verzije u knjizi se ne dira. Greška
+// čitanja popisa vraća se.
 func TestPrijepisLetavaObjektaGreske(t *testing.T) {
 	ctx := context.Background()
 	o := novaOkolinaPreko(t, "a")
@@ -219,9 +224,10 @@ func TestPrijepisLetavaObjektaGreske(t *testing.T) {
 	}
 	u(`SELECT 1`, 2)
 	u(`ALTER TABLE record_versions RENAME TO rv2`, -1)
-	u(`UPDATE readings SET measured_at = 'nije vrijeme' WHERE id = '`+idPrekoObjekta(rd.ID, prvaStrana).String()+`'`, -1)
-	u(`UPDATE readings SET measured_at = 'nije vrijeme' WHERE id = '`+rd.ID.String()+`'`, -1)
-	u(`CREATE TEMP TRIGGER ne_letvi BEFORE UPDATE ON readings BEGIN SELECT RAISE(ABORT, 'ne'); END`, -1)
+	u(`UPDATE readings SET measured_at = 'nije vrijeme' WHERE id = '`+idPrekoObjekta(rd.ID, prvaStrana).String()+`'`, 1)
+	u(`UPDATE readings SET measured_at = 'nije vrijeme' WHERE id = '`+rd.ID.String()+`'`, 1)
+	u(`CREATE TEMP TRIGGER ne_letvi BEFORE UPDATE ON readings BEGIN SELECT RAISE(ABORT, 'ne'); END`, 0)
+	u(`DELETE FROM record_versions WHERE entity_id = '`+idPrekoObjekta(rd.ID, prvaStrana).String()+`'`, 1)
 	if err := RunFixups(ctx, o.db, o.rec); err != nil {
 		t.Fatal(err)
 	}
@@ -230,5 +236,146 @@ func TestPrijepisLetavaObjektaGreske(t *testing.T) {
 	}
 	if l := o.naPovrsini(t, idPrekoObjekta(dolje.ID, drugaStrana)); l.VrstaBiljeske != models.BiljeskaProcjena {
 		t.Errorf("nizvodna letva nakon prijepisa: %+v", l)
+	}
+}
+
+// Kad prijepis druge letve istog očitanja objekta ne uspije, vrati se i
+// prva: ni na letvi ni u knjizi ne ostaje pola prijepisa, a ostala
+// očitanja objekta se prepišu.
+func TestPrijepisLosegRetkaVracaCijeloOcitanje(t *testing.T) {
+	ctx := context.Background()
+	o := novaOkolinaPreko(t, "a")
+	rd := o.staroOcitanjeObjekta(t, 0, models.BiljeskaProcjena, "")
+	drugo := o.staroOcitanjeObjekta(t, 1, models.BiljeskaProcjena, "")
+	gore, dolje := idPrekoObjekta(rd.ID, prvaStrana), idPrekoObjekta(rd.ID, drugaStrana)
+	prije := len(o.kanali(t, gore))
+	if _, err := o.db.Exec(`UPDATE readings SET measured_at = 'nije vrijeme' WHERE id = ?`, dolje.String()); err != nil {
+		t.Fatal(err)
+	}
+	nuzno(t, RunFixups(ctx, o.db, o.rec))
+	if l := o.naPovrsini(t, gore); l.VrstaBiljeske != "" || len(o.kanali(t, gore)) != prije {
+		t.Errorf("prva letva lošeg očitanja: vrsta %q, %d verzija (prije %d)", l.VrstaBiljeske, len(o.kanali(t, gore)), prije)
+	}
+	for _, l := range o.letveObjekta(t, drugo) {
+		if l.vrsta != models.BiljeskaProcjena {
+			t.Errorf("drugo očitanje objekta nije prepisano: %+v", l)
+		}
+	}
+}
+
+// Odraz (15.–29. 11. 2026.) procjene s objekta nema vrstu ni napomenu, pa
+// je ulazio u račun kao izmjeren. Prijepis mu ih upiše s verzijom, a odraz
+// ostaje odraz istog očitanja objekta (nalaz pregleda #1123).
+func TestPrijepisOdrazaObjekta(t *testing.T) {
+	ctx := context.Background()
+	o := novaOkolinaPreko(t, "a")
+	staro := ocitanjeObjekta(o.ustava, cmPreko(120), cmPreko(80))
+	staro.ID = uuid.New()
+	staro.VrstaBiljeske, staro.Note = models.BiljeskaProcjena, "procjena s mosta"
+	if _, err := o.repo.ImportBatch(ctx, []models.Reading{*staro}); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := o.db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := o.repo.odrazi(ctx, tx, staro); err != nil {
+		t.Fatal(err)
+	}
+	nuzno(t, tx.Commit())
+	verzija := map[int]int{}
+	for _, s := range []int{prvaStrana, drugaStrana} {
+		o.staraLetva(t, idOdraza(staro.ID.String(), s))
+		verzija[s] = len(o.kanali(t, idOdraza(staro.ID.String(), s)))
+	}
+	nuzno(t, RunFixups(ctx, o.db, o.rec))
+	for _, s := range []int{prvaStrana, drugaStrana} {
+		id := idOdraza(staro.ID.String(), s)
+		l := o.naPovrsini(t, id)
+		if l.VrstaBiljeske != models.BiljeskaProcjena || l.Note != staro.Note || l.SourceRef != models.IzvorOdrazaObjekta+staro.ID.String() ||
+			l.PrekoObjekta != "" || len(o.kanali(t, id)) != verzija[s]+1 {
+			t.Errorf("odraz strane %d nakon prijepisa: vrsta %q, napomena %q, izvor %q, preko %q, %d verzija",
+				s, l.VrstaBiljeske, l.Note, l.SourceRef, l.PrekoObjekta, len(o.kanali(t, id)))
+		}
+	}
+}
+
+// posaljiKanal prenosi drugom čvoru samo nove verzije zadanog kanala, kao
+// razmjena računalu koje prati samo njega
+func (o *okolinaPreko) posaljiKanal(t *testing.T, b *okolinaPreko, kanal string) {
+	t.Helper()
+	ctx := context.Background()
+	vs, err := o.rec.Since(ctx, o.do, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	o.do = vs[len(vs)-1].VersionID
+	vs = slices.DeleteFunc(vs, func(v ledger.Version) bool { return v.Channel != kanal })
+	if _, err := b.rec.Apply(ctx, vs); err != nil {
+		t.Fatal(err)
+	}
+	nuzno(t, ApplyVersions(ctx, b.db, b.rec, vs))
+}
+
+// B je upisao očitanje objekta, a A ga je ispravio u pouzdano. B prati
+// kanal nizvodne letve, ali ne i kanal objekta, pa ispravak objekta nije
+// dobio, a ispravljenu letvu jest. B pri prijepisu tu letvu ne dira, jer joj
+// zadnju verziju nije napisao on: stari objekt joj ne vraća procjenu (K1,
+// nalaz pregleda #1123).
+func TestPrijepisNeDiraLetvuKojuJeIspraviloDrugoRacunalo(t *testing.T) {
+	ctx := context.Background()
+	a, b := novaOkolinaPreko(t, "a"), novaOkolinaPreko(t, "b")
+	rd := b.staroOcitanjeObjekta(t, 0, models.BiljeskaProcjena, "")
+	b.posalji(t, a.cvorZaRazmjenu, "")
+	izm := *rd
+	izm.LevelCm, izm.Level2Cm, izm.VrstaBiljeske, izm.Note = cmPreko(155), cmPreko(95), "", ""
+	izm.UpdatedAt = time.Now().UTC()
+	nuzno(t, a.repo.Update(ctx, &izm))
+	a.posaljiKanal(t, b, a.kanal2)
+	dolje := idPrekoObjekta(rd.ID, drugaStrana)
+	if l := b.naPovrsini(t, dolje); *l.LevelCm != 95 || l.VrstaBiljeske != "" {
+		t.Fatalf("B nije dobio ispravljenu letvu: %+v", l)
+	}
+	nuzno(t, RunFixups(ctx, b.db, b.rec))
+	if l := b.naPovrsini(t, dolje); *l.LevelCm != 95 || l.VrstaBiljeske != "" {
+		t.Errorf("prijepis je pregazio letvu koju je ispravio A: %d cm, vrsta %q", *l.LevelCm, l.VrstaBiljeske)
+	}
+	if l := b.naPovrsini(t, idPrekoObjekta(rd.ID, prvaStrana)); l.VrstaBiljeske != models.BiljeskaProcjena {
+		t.Errorf("vlastita letva B nije prepisana: vrsta %q", l.VrstaBiljeske)
+	}
+}
+
+// Letvu čiju je zadnju verziju napisao noviji program prijepis ne smije
+// prepisati: cijeli popravak se vrati i pokuša ponovno nakon nadogradnje,
+// kao i drugi popravci, a pokretanje ne pada. Prijepis na završenoj
+// transakciji vraća grešku.
+func TestPrijepisLetveNovijeSheme(t *testing.T) {
+	ctx := context.Background()
+	o := novaOkolinaPreko(t, "a")
+	rd := o.staroOcitanjeObjekta(t, 0, models.BiljeskaProcjena, "")
+	gore := idPrekoObjekta(rd.ID, prvaStrana)
+	if _, err := o.db.Exec(`UPDATE record_versions SET schema_version = ?
+		WHERE version_id = (SELECT MAX(version_id) FROM record_versions WHERE entity_id = ?)`,
+		ledger.ShemaEntiteta(EntityReadings)+1, gore.String()); err != nil {
+		t.Fatal(err)
+	}
+	nuzno(t, RunFixups(ctx, o.db, o.rec))
+	for _, l := range o.letveObjekta(t, rd) {
+		if l.vrsta != "" {
+			t.Errorf("letva je prepisana uz zapis novije sheme: %+v", l)
+		}
+	}
+	var izveden int
+	nuzno(t, o.db.QueryRow(`SELECT COUNT(*) FROM data_fixups WHERE name = ?`, prijepisLetavaObjekta.name).Scan(&izveden))
+	if izveden != 0 {
+		t.Error("prijepis je zabilježen kao izveden")
+	}
+	tx, err := o.db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nuzno(t, tx.Rollback())
+	if _, err := (&ReadingRepository{rec: o.rec}).prepisiPodTockom(ctx, tx, rd.ID.String()); err == nil {
+		t.Error("prijepis na završenoj transakciji bez greške")
 	}
 }

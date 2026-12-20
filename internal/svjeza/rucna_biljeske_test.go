@@ -155,19 +155,20 @@ func TestRucnaNepouzdanoNeUpisanoPaUpisano(t *testing.T) {
 
 // Bilješka arhive čija vrsta nije na popisu pouzdanih (i vrsta koju zna
 // tek noviji program) daje redak ručnom nizu kad joj je korak vrsta ručnog
-// niza u stablu; pouzdana bilješka i bilješka drugog koraka ne daju ništa.
+// niza u stablu. Pouzdana bilješka i bilješka drugog koraka ne daju ništa,
+// a ni bilješka minute u kojoj je u bazi ručno očitanje: tada vrijedi baza
+// (nalaz pregleda #1123).
 func TestRetciIzBiljeskiArhive(t *testing.T) {
 	u, koren := cvor(t)
-	satna, dnevna, vrh, nova := zg(2026, 11, 24, 7), zg(2026, 11, 24, 8), zg(2026, 11, 24, 9), zg(2026, 11, 24, 6)
+	uBazi, satna, dnevna, vrh, nova := zg(2026, 11, 24, 7), zg(2026, 11, 24, 5), zg(2026, 11, 24, 8), zg(2026, 11, 24, 9), zg(2026, 11, 24, 6)
 	upisi(t, u, "proba", javnivodostaji.Podrijetlo, zg(2026, 11, 24, 10), 210, nil, nil, "")
-	rucno(t, u, "r1", satna, 205, "", "")
+	rucno(t, u, "r1", uBazi, 205, "", "")
 	for _, b := range []struct {
 		kad          time.Time
 		korak, vrsta string
-	}{{satna, "satni", models.BiljeskaProcjena}, {dnevna, "dnevni", models.BiljeskaIznad}, {vrh, "satni", models.BiljeskaVrh},
-		{nova, "satni", "NOVA"}} {
-		postavi(t, u, `INSERT INTO arhiva_biljeske (id, letva, velicina, korak, vrijeme, vrsta, created_at, updated_at)
-			VALUES (?, 'proba', 'vodostaj', ?, ?, ?, datetime('now'), datetime('now'))`, b.korak+b.vrsta, b.korak, b.kad.UTC(), b.vrsta)
+	}{{satna, "satni", models.BiljeskaProcjena}, {uBazi, "satni", models.BiljeskaProcjena}, {dnevna, "dnevni", models.BiljeskaIznad},
+		{vrh, "satni", models.BiljeskaVrh}, {nova, "satni", "NOVA"}} {
+		biljeskaArhive(t, u, b.kad, b.korak, b.vrsta)
 	}
 	noc(t, u, zg(2026, 11, 25, 1))
 	for _, kad := range []time.Time{satna, nova} {
@@ -175,11 +176,18 @@ func TestRetciIzBiljeskiArhive(t *testing.T) {
 			t.Errorf("bilješka satnog koraka %v: %v", kad, g)
 		}
 	}
-	for _, kad := range []time.Time{dnevna, vrh} {
+	for _, kad := range []time.Time{uBazi, dnevna, vrh} {
 		if g := izdvojeni(t, koren, kad); len(g) != 0 {
 			t.Errorf("%v: redak %v", kad, g)
 		}
 	}
+}
+
+// biljeskaArhive upiše bilješku arhive uz vodostaj letve proba.
+func biljeskaArhive(t *testing.T, u *Ulagac, kad time.Time, korak, vrsta string) {
+	t.Helper()
+	postavi(t, u, `INSERT INTO arhiva_biljeske (id, letva, velicina, korak, vrijeme, vrsta, created_at, updated_at)
+		VALUES (?, 'proba', 'vodostaj', ?, ?, ?, datetime('now'), datetime('now'))`, korak+vrsta+kad.String(), korak, kad.UTC(), vrsta)
 }
 
 // noc pokrene svježu arhivu u trenutku sada.

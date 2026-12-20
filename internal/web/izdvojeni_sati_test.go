@@ -73,6 +73,32 @@ func TestRazdobljaIzdvojenih(t *testing.T) {
 	}
 }
 
+// Izdvojeno ručno očitanje i preračunato ručno imaju svoj razlog, i kad
+// sat drži oznaka kvara uređaja ili kad popisa nema, jer ne govore o
+// mjernom uređaju (nalaz pregleda #1123). Dojava uređaja u istom satu
+// zadržava razlog oznake.
+func TestRazlogIzdvojenogRucnog(t *testing.T) {
+	sat := func(h int) time.Time { return time.Date(2026, 12, 15, h, 0, 0, 0, time.UTC) }
+	razlozi := []razlogKvara{{od: sat(10), do: sat(10), tekst: "kvar je označio operater"}}
+	ocitanja := []repository.IzdvojenoOcitanje{
+		{Izvor: "cop-rucno", Vrijeme: sat(7), Vrijednost: 1},
+		{Izvor: "hv-uzivo", Vrijeme: sat(10), Vrijednost: 1},
+		{Izvor: "cop-rucno", Vrijeme: sat(10), Vrijednost: 1},
+		{Izvor: arhiva.IzvorPreracunaRucnog, Vrijeme: sat(12), Vrijednost: 1},
+	}
+	want := []string{
+		"Iz arhive je izdvojen 1 sat, 15. 12. u 13 h: " + razlogRucnog + "." + nijeObrisan,
+		"Iz arhive je izdvojen 1 sat, 15. 12. u 11 h: " + razlogRucnog + "." + nijeObrisan,
+		"Iz arhive je izdvojen 1 sat, 15. 12. u 11 h: kvar je označio operater." + nijeObrisan,
+	}
+	if g := natpisiIzdvojenih(razdoblja(ocitanja, razlozi, skrivanje{})); !slices.Equal(g, want) {
+		t.Errorf("natpis:\n%s\nželim:\n%s", strings.Join(g, "\n"), strings.Join(want, "\n"))
+	}
+	if g := natpisiIzdvojenih(razdoblja(ocitanja[:1], nil, skrivanje{})); len(g) != 1 || !strings.Contains(g[0], razlogRucnog) {
+		t.Errorf("bez popisa: %v", g)
+	}
+}
+
 // Operater je oznaku obrisao kao pogrešnu, a popis programa i arhiva to
 // doznaju tek iduće noći. Sati te oznake se ne pokazuju, osim kad za njih
 // postoji drugi razlog. Redak oznake koja još postoji ne skriva ništa, ni

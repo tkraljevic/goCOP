@@ -15,6 +15,14 @@ import (
 // stoje odmah ispred skupine dojava.
 const izvorRucnog = "cop-rucno"
 
+// IzvorPreracunaRucnog su preračunata ručna očitanja upisana u programu.
+const IzvorPreracunaRucnog = "preracun-cop"
+
+// RucniIzvor javlja jesu li vrijednosti izvora ručna očitanja upisana u
+// programu, izravna ili preračunata. Kvar takvog izvora odnosi samo ručnu
+// vrijednost, ne i dojave automatike iz istog sata.
+func RucniIzvor(izvor string) bool { return izvor == izvorRucnog || izvor == IzvorPreracunaRucnog }
+
 // Dojava javlja je li izvor iz skupine dojava automatike u zadanim izvorima:
 // stoji iza očitanja s letve i ima red 20 ili veći. Ovjereni nizovi,
 // očitanja s letve, preračuni, ispravci i nizovi kvara nisu dojave.
