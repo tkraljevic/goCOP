@@ -271,7 +271,7 @@ func TestPrijepisLosegRetkaVracaCijeloOcitanje(t *testing.T) {
 	}
 	z := dnevnik.String()
 	for _, dio := range []string{"preskočeno očitanje objekta Ustava Primjerovo, ", rd.ID.String() + ": letva Donjevo, nije vrijeme, " + dolje.String(),
-		"više neće ponoviti; ponovno spremi to očitanje objekta", "prepisano 2 očitanja letava, preskočeno 1 očitanja objekta"} {
+		"Kad se prijepis dovrši, za njega se više neće ponavljati; ponovno spremi to očitanje objekta", "prepisano 2 očitanja letava, preskočeno 1 očitanja objekta"} {
 		if !strings.Contains(z, dio) {
 			t.Errorf("u dnevniku nema %q:\n%s", dio, z)
 		}

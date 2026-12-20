@@ -23,6 +23,14 @@ const IzvorRucnog = "cop-rucno"
 // maknuti ono što je samo pospremljeno.
 const prepisRucnih = 12
 
+// pocetakPrepisa je ponoć (po zagrebačkom vremenu) prepisRucnih dana prije
+// dana sada: od tog trenutka svježa miče obrisano ručno očitanje, a
+// pospremanje ga ne briše.
+func pocetakPrepisa(sada time.Time) time.Time {
+	l := sada.In(models.Zagreb)
+	return time.Date(l.Year(), l.Month(), l.Day()-prepisRucnih, 0, 0, 0, 0, models.Zagreb)
+}
+
 // rucnaPromjene su ručna očitanja letve koja treba upisati u stablo (nova
 // i ispravljena) i trenuci koje treba maknuti iz stabla.
 type rucnaPromjene struct {
@@ -57,7 +65,7 @@ func (u *Ulagac) uloziRucna(sliv, letva string, kraj time.Time, iz *Ishod, ostac
 		return false, false, nil
 	}
 	stari, _ := arhiva.CitajKvarovePrograma(u.Koren) // nečitljiv popis kvarova javi popisiKvarove; bez njega miče se samo po starosti
-	p := promjeneRucnih(rucna, popis[letva], izdvojenaRucna(stari, letva), kraj.AddDate(0, 0, -prepisRucnih), kraj)
+	p := promjeneRucnih(rucna, popis[letva], izdvojenaRucna(stari, letva), pocetakPrepisa(kraj), kraj)
 	if !p.mijenjaStablo() {
 		return false, false, u.zapamtiRucna(letva, p)
 	}

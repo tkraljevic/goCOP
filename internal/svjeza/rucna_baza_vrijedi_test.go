@@ -99,6 +99,43 @@ func TestRucnoIstaSekundaPospremljenoPouzdanoOstaje(t *testing.T) {
 	}
 }
 
+// Pouzdano očitanje koje je svježa upisala, a operater ga u zadnjih 12
+// dana ispravi u procjenu s drugim vodostajem ili ga obriše dok je u istoj
+// sekundi procjena, ide u kvar: razlika prema popisu upisanih ondje ne može
+// doći od pospremanja. Izdvojeno ostaje izdvojeno i kad trenutak postane
+// stariji od 12 dana (drugi pregled #1123).
+func TestRucnoIspravljenoPouzdanoIdeUKvar(t *testing.T) {
+	kad := zg(2026, 11, 24, 7)
+	for ime, ispravi := range map[string]func(*testing.T, *Ulagac){
+		"pouzdano postalo procjena s drugim vodostajem": func(t *testing.T, u *Ulagac) {
+			postavi(t, u, `UPDATE readings SET vrsta_biljeske = ?, level_cm = 210 WHERE id = 'izravno'`, models.BiljeskaProcjena)
+		},
+		"obrisano pouzdano uz procjenu iz iste sekunde": func(t *testing.T, u *Ulagac) {
+			postavi(t, u, `DELETE FROM readings WHERE id = 'izravno'`)
+		},
+	} {
+		t.Run(ime, func(t *testing.T) {
+			u, koren := cvor(t)
+			upisi(t, u, "proba", javnivodostaji.Podrijetlo, zg(2026, 11, 24, 10), 210, nil, nil, "")
+			rucno(t, u, "objekt", kad, 200, "", "")
+			rucno(t, u, "izravno", kad, 205, "", "")
+			postavi(t, u, `UPDATE readings SET vrsta_biljeske = ? WHERE id = 'objekt'`, models.BiljeskaProcjena)
+			postavi(t, u, `UPDATE readings SET updated_at = datetime('now', '+1 minute') WHERE id = 'izravno'`)
+			noc(t, u, zg(2026, 11, 25, 1))
+			ispravi(t, u)
+			for _, sada := range []time.Time{zg(2026, 11, 26, 1), zg(2026, 12, 10, 1)} {
+				noc(t, u, sada)
+				if g := izdvojeni(t, koren, kad); !slices.Equal(g, []string{IzvorRucnog}) {
+					t.Errorf("%v: izdvojeno pod %v", sada, g)
+				}
+				if a := rucniUArhivi(t, koren); len(a[IzvorRucnog]) != 0 || !slices.Equal(a[arhiva.Kvarni(IzvorRucnog)], []string{"24 06:00=205"}) {
+					t.Errorf("%v: arhiva %v", sada, a)
+				}
+			}
+		})
+	}
+}
+
 // Dva ručna očitanja u istoj minuti, npr. izravno i preko objekta: u stablo
 // ide zadnje upisano. Kad je zadnje pouzdano, ono ostaje u arhivi, iako je
 // drugo procjena. Kad je zadnja procjena, minuta se izdvaja.
@@ -180,7 +217,7 @@ func TestRetciBiljeskiNecitljivoVrijeme(t *testing.T) {
 	upisi(t, u, "proba", javnivodostaji.Podrijetlo, zg(2026, 11, 24, 10), 210, nil, nil, "")
 	postavi(t, u, `INSERT INTO readings (id, station_id, measured_at, level_cm, source, origin, created_at, updated_at)
 		VALUES ('kvar', 'st-proba', 'nije vrijeme', 200, ?, '', datetime('now'), datetime('now'))`, models.ReadingSourceManual)
-	got, err := u.retciBiljeski(stari)
+	got, err := u.retciBiljeski(zg(2026, 12, 1, 1), stari)
 	if err == nil || len(got) != 1 || got[0].Razlog != arhiva.RazlogBiljeska {
 		t.Errorf("retci %v, greška %v", got, err)
 	}
@@ -198,7 +235,7 @@ func TestRetciBiljeskiArhiveKvarBaze(t *testing.T) {
 			u, _ := cvor(t)
 			postavi(t, u, kvar)
 			stari := []arhiva.KvarPrograma{redakBiljeske("proba", IzvorRucnog, zg(2026, 11, 1, 7), napomenaBiljeske+"procjena")}
-			if got, err := u.retciBiljeski(stari); err == nil || len(got) != 1 {
+			if got, err := u.retciBiljeski(zg(2026, 12, 1, 1), stari); err == nil || len(got) != 1 {
 				t.Errorf("retci %v, greška %v", got, err)
 			}
 		})

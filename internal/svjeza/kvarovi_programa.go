@@ -60,7 +60,7 @@ func (u *Ulagac) popisiKvarove(sada time.Time, letve []string, iz *Ishod, ostaci
 	potvrdjeni, greske := u.retciPotvrdjenih(sada, letve, stari)
 	zivi := slices.Concat(novi, potvrdjeni)
 	preneseni, gr := u.preneseni(zivi, stari)
-	biljeske, grBiljeski := u.retciBiljeski(stari)
+	biljeske, grBiljeski := u.retciBiljeski(sada, stari)
 	if errors.Is(grBiljeski, errPopisRucnih) {
 		javiPopisRucnih(ostaci, grBiljeski)
 		grBiljeski = nil

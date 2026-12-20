@@ -43,7 +43,7 @@ func TestRetciBiljeskiKadSeNeDaProcitati(t *testing.T) {
 	} {
 		t.Run(ime, func(t *testing.T) {
 			u := &Ulagac{Baza: praznaBaza(t, s.upiti...), Koren: s.koren}
-			retci, err := u.retciBiljeski(stari)
+			retci, err := u.retciBiljeski(zg(2026, 12, 1, 1), stari)
 			if err == nil || len(retci) != 1 || retci[0].Razlog != arhiva.RazlogBiljeska {
 				t.Errorf("retci %+v, greška %v; želim stari redak bilješke i grešku", retci, err)
 			}

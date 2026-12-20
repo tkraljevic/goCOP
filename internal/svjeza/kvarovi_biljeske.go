@@ -35,10 +35,11 @@ const napomenaBiljeske = "bilješka arhive: "
 // Gdje je u bazi ručno očitanje, vrijedi ono, a bilješka arhive samo za
 // trenutke kojih u bazi više nema (nalaz pregleda #1123). Vrijednost koju
 // je svježa upisala iz pouzdanog očitanja (popis upisanih) ne izdvaja se ni
-// kad pospremanje to očitanje obriše. Kad se baza, popis upisanih ili
-// stablo ne da pročitati, ostaju stari retci, a greška se javi.
-func (u *Ulagac) retciBiljeski(stari []arhiva.KvarPrograma) ([]arhiva.KvarPrograma, error) {
-	out, err := u.sviRetciBiljeski()
+// kad pospremanje to očitanje obriše, a vrijeme sada kaže dokle pospremanje
+// ne briše (pocetakPrepisa). Kad se baza, popis upisanih ili stablo ne da
+// pročitati, ostaju stari retci, a greška se javi.
+func (u *Ulagac) retciBiljeski(sada time.Time, stari []arhiva.KvarPrograma) ([]arhiva.KvarPrograma, error) {
+	out, err := u.sviRetciBiljeski(pocetakPrepisa(sada), stari)
 	if err != nil {
 		return slices.DeleteFunc(slices.Clone(stari), func(k arhiva.KvarPrograma) bool { return k.Razlog != arhiva.RazlogBiljeska }),
 			fmt.Errorf("retci bilješki: %w", err)
@@ -47,7 +48,7 @@ func (u *Ulagac) retciBiljeski(stari []arhiva.KvarPrograma) ([]arhiva.KvarProgra
 }
 
 // sviRetciBiljeski su retci iz ručnih očitanja u bazi i iz bilježaka arhive.
-func (u *Ulagac) sviRetciBiljeski() ([]arhiva.KvarPrograma, error) {
+func (u *Ulagac) sviRetciBiljeski(prepis time.Time, stari []arhiva.KvarPrograma) ([]arhiva.KvarPrograma, error) {
 	letve, err := u.rucnaSvihLetava()
 	if err != nil {
 		return nil, err
@@ -57,7 +58,7 @@ func (u *Ulagac) sviRetciBiljeski() ([]arhiva.KvarPrograma, error) {
 		return nil, err
 	}
 	arh, err := u.retciBiljeskiArhive(letve, popis)
-	return append(retciOcitanja(letve, popis), arh...), err
+	return append(retciOcitanja(letve, popis, prepis, stari), arh...), err
 }
 
 // rucnoOcitanje je ručno očitanje vodostaja u bazi: trenutak, vodostaj
@@ -129,17 +130,27 @@ func imaTrenutak(m map[int64]int, t int64) bool {
 // upravo ono očitanje koje rucna stavlja u stablo, a u stablu može biti
 // njegova vrijednost (moguceUStablu). Preračunato dobije redak i pod
 // nizom preračuna, jer je moglo biti uloženo i ondje.
-func retciOcitanja(letve map[string]*rucnaLetve, popis popisRucnih) []arhiva.KvarPrograma {
+func retciOcitanja(letve map[string]*rucnaLetve, popis popisRucnih, prepis time.Time, stari []arhiva.KvarPrograma) []arhiva.KvarPrograma {
 	var out []arhiva.KvarPrograma
 	for _, letva := range slices.Sorted(maps.Keys(letve)) {
-		out = append(out, letve[letva].retci(letva, popis[letva])...)
+		upisana := upisanaLetve{vrijednosti: popis[letva], prepis: prepis.Unix(), izdvojena: izdvojenaRucna(stari, letva)}
+		out = append(out, letve[letva].retci(letva, upisana)...)
 	}
 	return out
 }
 
+// upisanaLetve su ručna očitanja letve iz popisa upisanih, trenutak od
+// kojeg pospremanje ručno očitanje ne briše (prepis) i trenuci koje je
+// zadnji popis kvarova već izdvajao kao očitanja u bazi koja ne ulaze.
+type upisanaLetve struct {
+	vrijednosti map[int64]float64
+	prepis      int64
+	izdvojena   map[int64]bool
+}
+
 // retci su retci jedne letve (retciOcitanja), najviše jedan po trenutku i
-// nizu; upisana su njezina ručna očitanja iz popisa upisanih.
-func (l *rucnaLetve) retci(letva string, upisana map[int64]float64) []arhiva.KvarPrograma {
+// nizu.
+func (l *rucnaLetve) retci(letva string, upisana upisanaLetve) []arhiva.KvarPrograma {
 	vec := map[string]bool{}
 	var out []arhiva.KvarPrograma
 	for i, o := range l.sva {
@@ -156,7 +167,7 @@ func (l *rucnaLetve) retci(letva string, upisana map[int64]float64) []arhiva.Kva
 // izvoriRetka su nizovi pod kojima isključeno ručno očitanje iz pune
 // minute dobiva redak: ručni niz kad je ono zadnje upisano u svom trenutku
 // i u stablu može biti njegova vrijednost, i niz preračuna za preračunato.
-func (l *rucnaLetve) izvoriRetka(i int, upisana map[int64]float64) []string {
+func (l *rucnaLetve) izvoriRetka(i int, upisana upisanaLetve) []string {
 	o := l.sva[i]
 	if o.ulazi || o.kad.Unix()%60 != 0 {
 		return nil
@@ -171,15 +182,19 @@ func (l *rucnaLetve) izvoriRetka(i int, upisana map[int64]float64) []string {
 	return out
 }
 
-// moguceUStablu javlja može li u stablu biti vrijednost ovog očitanja.
-// Kad je svježa u njegov trenutak upisala drugu vrijednost, ta je došla iz
-// drugog, pouzdanog očitanja iz istog trenutka koje je pospremanje u
-// međuvremenu obrisalo, pa ostaje u arhivi. Ista vrijednost znači da je
-// očitanje poslije upisa postalo isključeno; svježa ga ne razlikuje od
-// drugog očitanja s istim vodostajem.
-func (o rucnoOcitanje) moguceUStablu(upisana map[int64]float64) bool {
-	v, upisano := upisana[o.kad.Unix()]
-	return !upisano || o.cm.Valid && o.cm.Float64 == v
+// moguceUStablu javlja može li u stablu biti vrijednost koju ovo očitanje
+// isključuje. Ista vrijednost u popisu upisanih znači da je očitanje
+// poslije upisa postalo isključeno. Druga vrijednost znači ili da je
+// operater očitanje ispravio, ili da je došla iz drugog, pouzdanog očitanja
+// iz istog trenutka koje je pospremanje u međuvremenu obrisalo, pa ostaje u
+// arhivi. Pospremanje ne briše od trenutka prepis, pa je razlika ondje
+// ispravak i vrijednost se izdvaja, a jednom izdvojen trenutak ostaje
+// izdvojen i kad postane stariji (drugi pregled #1123). Ispravak starijeg
+// očitanja koje još nije pospremljeno svježa ne razlikuje od pospremanja.
+func (o rucnoOcitanje) moguceUStablu(upisana upisanaLetve) bool {
+	t := o.kad.Unix()
+	v, upisano := upisana.vrijednosti[t]
+	return !upisano || o.cm.Valid && o.cm.Float64 == v || t >= upisana.prepis || upisana.izdvojena[t]
 }
 
 // zastoNeUlazi je kratak razlog zašto vodostaj ručnog očitanja ne ulazi.

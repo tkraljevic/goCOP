@@ -75,7 +75,7 @@ func (r *ReadingRepository) prepisiPodTockom(ctx context.Context, tx *sql.Tx, id
 	case errors.Is(err, ledger.ErrNovijaShema):
 		return n, false, err
 	case err != nil:
-		log.Printf("Prijepis letava objekta: preskočeno očitanje objekta %s: %v. Prijepis se za njega više neće ponoviti; "+
+		log.Printf("Prijepis letava objekta: preskočeno očitanje objekta %s: %v. Kad se prijepis dovrši, za njega se više neće ponavljati; "+
 			"ponovno spremi to očitanje objekta, da mu letve dobiju vrstu, kvalitetu i napomenu.", opisOcitanja(ctx, tx, id), err)
 		if _, err := tx.ExecContext(ctx, `ROLLBACK TO prijepis_objekta`); err != nil {
 			return 0, true, err
