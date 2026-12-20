@@ -1937,6 +1937,10 @@ func JePreracun(izvor string) bool { return strings.HasPrefix(izvor, "preracun-"
 // zadanaTocnost); stranica Izvora njome opisuje preračun kojeg popis nema.
 func ZadanaTocnost(izvor string) float64 { return zadanaTocnost(izvor) }
 
+// ZadaniIzvori je kopija zadane tablice izvora. Paket za analizu po njoj
+// kaže je li točnost, red ili uključenost izvora postavka ovog računala.
+func ZadaniIzvori() []Izvor { return slices.Clone(zadaniIzvori) }
+
 // upisiZadaneIzvore puni tablicu prvi put i dopunjuje ju izvorima koji su se
 // u međuvremenu pojavili u nizovima. Novi izvor ulazi **isključen**: bolje da
 // čeka odluku nego da tiho promijeni brojeve po kojima se brani od poplave.
